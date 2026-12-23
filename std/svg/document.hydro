@@ -1,0 +1,3240 @@
+// std/svg/document.hydro — Native Freestanding SVG Document Parser & VEX v1 Text Emitter
+// Layer 1 freestanding: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
+// Supports SVG paths and basic primitives, groups, transforms, viewBox and paint state.
+// Unsupported visual constructs are rejected with a non-zero error instead of silently dropped.
+//
+// Public API:
+//   convert(input, length, output, capacity) -> (size, error)
+//   - output == nil: sizing pass; returns exact required byte count and OK (or parse error).
+//   - output != nil: writes up to capacity bytes; returns required size.
+//     If required size exceeds capacity, returns (required_size, ERR_BUFFER).
+//   Input and output must not overlap.
+
+module_version 1, 0, 0
+
+// ---- Error Codes (VEX-compatible numbering) ----
+
+export const OK: u32            = 0
+export const ERR_SYNTAX: u32    = 1
+export const ERR_UNSUPPORTED: u32 = 2
+export const ERR_RANGE: u32     = 3
+export const ERR_LIMIT: u32     = 4
+export const ERR_UNBALANCED: u32 = 5
+export const ERR_BAD_ARG: u32   = 9
+export const ERR_BUFFER: u32    = 10
+
+// ---- Resource Limits ----
+
+export const MAX_INPUT_BYTES: u64  = 16777216 // 16 MiB (VEX source limit)
+export const MAX_DEPTH: u32        = 32
+export const MAX_CANVAS: i64       = 65536
+export const MAX_COORD: i64        = 1048576
+export const MAX_CTM_LINEAR: i64   = 4096
+export const MAX_NAMED_COLOR_LEN: u32 = 32
+
+// Q32.32 fixed point
+const ONE: i64 = 4294967296
+const MAX_COORD_Q: i64 = 4503599627370496 // 1048576 << 32
+const MAX_CANVAS_Q: i64 = 281474976710656 // 65536 << 32
+const MAX_LINEAR_Q: i64 = 17592186044416 // 4096 << 32
+
+// Shape kinds
+const SK_SVG: u32 = 1
+const SK_GROUP: u32 = 2
+const SK_RECT: u32 = 3
+const SK_CIRCLE: u32 = 4
+const SK_ELLIPSE: u32 = 5
+const SK_LINE: u32 = 6
+const SK_POLYLINE: u32 = 7
+const SK_POLYGON: u32 = 8
+const SK_PATH: u32 = 9
+
+// Paint kinds
+const PAINT_NONE: u8 = 0
+const PAINT_RGBA: u8 = 1
+const PAINT_CURRENT: u8 = 2
+
+// Visibility
+const VIS_VISIBLE: u8 = 0
+const VIS_HIDDEN: u8 = 1
+
+// ---- Internal Structs ----
+
+struct Style
+	fill_kind: u8
+	stroke_kind: u8
+	fill_rule: u8
+	cap: u8
+	join: u8
+	vis: u8
+	has_color: u8
+	_pad1: u8
+	fill_rgba: u32
+	stroke_rgba: u32
+	color_rgba: u32
+	_pad2: u32
+	fill_opacity: i64
+	stroke_opacity: i64
+	stroke_width: i64
+	miter: i64
+end
+
+struct Geo
+	gx: i64
+	gy: i64
+	gw: i64
+	gh: i64
+	grx: i64
+	gry: i64
+	gcx: i64
+	gcy: i64
+	gr: i64
+	gx1: i64
+	gy1: i64
+	gx2: i64
+	gy2: i64
+	vb0: i64
+	vb1: i64
+	vb2: i64
+	vb3: i64
+	has_w: u32
+	has_h: u32
+	has_rx: u32
+	has_ry: u32
+	has_vb: u32
+	_pad: u32
+	points_ptr: *const u8
+	points_len: u64
+	d_ptr: *const u8
+	d_len: u64
+	par_ptr: *const u8
+	par_len: u64
+end
+
+struct Props
+	style: Style
+	geo: Geo
+	opacity: i64
+	display_none: u32
+	has_xform: u32
+	has_style: u32
+	_pad0: u32
+	seen: u64
+	xform_ptr: *const u8
+	xform_len: u64
+	style_ptr: *const u8
+	style_len: u64
+end
+
+struct EmitState
+	fill_kind: u32
+	fill_rgba: u32
+	stroke_kind: u32
+	stroke_rgba: u32
+	width: i64
+	miter: i64
+	winding: u32
+	cap: u32
+	join: u32
+	opacity: i64
+end
+
+struct Ctx
+	src: *const u8
+	len: u64
+	pos: u64
+	dst: *u8
+	cap: u64
+	out_pos: u64
+	err: u32
+	body_started: u32
+	path_open: u32
+	push_depth: u32
+	saw_op: u32
+	canvas_w: i64
+	canvas_h: i64
+	cur: EmitState
+	state_stack: [34]EmitState
+end
+
+const assert(sizeof(Style) == 56)
+const assert(sizeof(Geo) == 208)
+const assert(sizeof(Props) == 328)
+const assert(sizeof(EmitState) == 56)
+const assert(sizeof(Ctx) == 2048)
+
+region text
+
+// ============================================================================
+// Small Helpers
+// ============================================================================
+
+function _err(c: *Ctx, code: u32)
+	if c.err == OK then
+		c.err = code
+	end
+end
+
+function _abs64(v: i64): i64
+	if v < 0 then
+		return 0 - v
+	end
+	return v
+end
+
+function _min64(a: i64, b: i64): i64
+	if a < b then return a end
+	return b
+end
+
+function _is_ws(ch: u8): bool
+	return ch == 32 or ch == 9 or ch == 10 or ch == 13
+end
+
+function _is_digit(ch: u8): bool
+	return ch >= 48 and ch <= 57
+end
+
+function _is_alpha(ch: u8): bool
+	return (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122)
+end
+
+function _cont(ch: u8): bool
+	return ch >= 128 and ch <= 191
+end
+
+function _valid_utf8(p: *const u8, n: u64): bool
+	local i: u64 = 0
+	while i < n do
+		local c: u8 = p[i]
+		if c < 0x80 then
+			if c < 32 and c ~= 9 and c ~= 10 and c ~= 13 then
+				return false
+			end
+			i = i + 1
+		elseif c >= 0xC2 and c <= 0xDF then
+			if i + 1 >= n or not _cont(p[i + 1]) then return false end
+			i = i + 2
+		elseif c == 0xE0 then
+			if i + 2 >= n or p[i + 1] < 0xA0 or p[i + 1] > 0xBF or not _cont(p[i + 2]) then return false end
+			i = i + 3
+		elseif c >= 0xE1 and c <= 0xEC then
+			if i + 2 >= n or not _cont(p[i + 1]) or not _cont(p[i + 2]) then return false end
+			i = i + 3
+		elseif c == 0xED then
+			if i + 2 >= n or p[i + 1] < 0x80 or p[i + 1] > 0x9F or not _cont(p[i + 2]) then return false end
+			i = i + 3
+		elseif c >= 0xEE and c <= 0xEF then
+			if i + 2 >= n or not _cont(p[i + 1]) or not _cont(p[i + 2]) then return false end
+			i = i + 3
+		elseif c == 0xF0 then
+			if i + 3 >= n or p[i + 1] < 0x90 or p[i + 1] > 0xBF or not _cont(p[i + 2]) or not _cont(p[i + 3]) then return false end
+			i = i + 4
+		elseif c >= 0xF1 and c <= 0xF3 then
+			if i + 3 >= n or not _cont(p[i + 1]) or not _cont(p[i + 2]) or not _cont(p[i + 3]) then return false end
+			i = i + 4
+		elseif c == 0xF4 then
+			if i + 3 >= n or p[i + 1] < 0x80 or p[i + 1] > 0x8F or not _cont(p[i + 2]) or not _cont(p[i + 3]) then return false end
+			i = i + 4
+		else
+			return false
+		end
+	end
+	return true
+end
+
+function _mul_128(a: u64, b: u64, out_hi: *u64, out_lo: *u64)
+	local al: u64 = a & 0xFFFFFFFF
+	local ah: u64 = a >> 32
+	local bl: u64 = b & 0xFFFFFFFF
+	local bh: u64 = b >> 32
+	local ll: u64 = al * bl
+	local mid: u64 = (ll >> 32) + ah * bl + al * bh
+	local lo: u64 = (mid << 32) | (ll & 0xFFFFFFFF)
+	local hi: u64 = ah * bh + (mid >> 32)
+	out_hi.* = hi
+	out_lo.* = lo
+end
+
+function _mul_cmp(a: u64, b: u64, c: u64, d: u64): i32
+	local h1: u64 = 0
+	local l1: u64 = 0
+	local h2: u64 = 0
+	local l2: u64 = 0
+	_mul_128(a, b, &h1, &l1)
+	_mul_128(c, d, &h2, &l2)
+	if h1 < h2 then return -1 end
+	if h1 > h2 then return 1 end
+	if l1 < l2 then return -1 end
+	if l1 > l2 then return 1 end
+	return 0
+end
+
+function _lower(ch: u8): u8
+	if ch >= 65 and ch <= 90 then
+		return ch + 32
+	end
+	return ch
+end
+
+function _lit_len(s: *const u8): u64
+	local n: u64 = 0
+	while s[n] ~= 0 do
+		n = n + 1
+	end
+	return n
+end
+
+function _eq_lit(p: *const u8, n: u64, lit: *const u8): bool
+	local ln: u64 = _lit_len(lit)
+	if n ~= ln then return false end
+	local i: u64 = 0
+	while i < n do
+		if p[i] ~= lit[i] then return false end
+		i = i + 1
+	end
+	return true
+end
+
+function _eq_slice(a: *const u8, alen: u64, b: *const u8, blen: u64): bool
+	if alen ~= blen then return false end
+	local i: u64 = 0
+	while i < alen do
+		if a[i] ~= b[i] then return false end
+		i = i + 1
+	end
+	return true
+end
+
+function _eq_ci_lit(p: *const u8, n: u64, lit: *const u8): bool
+	local ln: u64 = _lit_len(lit)
+	if n ~= ln then return false end
+	local i: u64 = 0
+	while i < n do
+		if _lower(p[i]) ~= lit[i] then return false end
+		i = i + 1
+	end
+	return true
+end
+
+function _slice_eq_ci(a: *const u8, alen: u64, b: *const u8, blen: u64): bool
+	if alen ~= blen then return false end
+	local i: u64 = 0
+	while i < alen do
+		if _lower(a[i]) ~= _lower(b[i]) then return false end
+		i = i + 1
+	end
+	return true
+end
+
+function _starts_ci(p: *const u8, n: u64, lit: *const u8): bool
+	local ln: u64 = _lit_len(lit)
+	if n < ln then return false end
+	local i: u64 = 0
+	while i < ln do
+		if _lower(p[i]) ~= lit[i] then return false end
+		i = i + 1
+	end
+	return true
+end
+
+function _has_nonws(p: *const u8, n: u64): bool
+	local i: u64 = 0
+	while i < n do
+		if not _is_ws(p[i]) then return true end
+		i = i + 1
+	end
+	return false
+end
+
+function _trim_bounds(p: *const u8, n: u64, out_s: *u64, out_e: *u64)
+	local s: u64 = 0
+	local e: u64 = n
+	while s < e and _is_ws(p[s]) do s = s + 1 end
+	while e > s and _is_ws(p[e - 1]) do e = e - 1 end
+	out_s.* = s
+	out_e.* = e
+end
+
+function _slice_ptr(p: *const u8, off: u64): *const u8
+	return ((p as u64) + off) as *const u8
+end
+
+function _pow10(dec: u32): u64
+	local r: u64 = 1
+	local i: u32 = 0
+	while i < dec do
+		r = r * 10
+		i = i + 1
+	end
+	return r
+end
+
+// ============================================================================
+// Output Writer (counting + bounded write; null dst is a sizing pass)
+// ============================================================================
+
+function _w_byte(c: *Ctx, b: u8)
+	if c.dst ~= nil and c.out_pos < c.cap then
+		local p: *u8 = ((c.dst as u64) + c.out_pos) as *u8
+		p.* = b
+	end
+	c.out_pos = c.out_pos + 1
+end
+
+function _w_mem(c: *Ctx, p: *const u8, n: u64)
+	local i: u64 = 0
+	while i < n do
+		_w_byte(c, p[i])
+		i = i + 1
+	end
+end
+
+function _w_lit(c: *Ctx, s: *const u8)
+	local n: u64 = _lit_len(s)
+	_w_mem(c, s, n)
+end
+
+function _w_u64(c: *Ctx, v: u64)
+	if v == 0 then
+		_w_byte(c, 48)
+		return
+	end
+	local buf: [24]u8
+	local n: u64 = 0
+	local x: u64 = v
+	while x > 0 do
+		buf[n] = (48 + (x % 10)) as u8
+		x = x / 10
+		n = n + 1
+	end
+	while n > 0 do
+		n = n - 1
+		_w_byte(c, buf[n])
+	end
+end
+
+function _body(c: *Ctx)
+	if c.body_started == 0 then
+		_w_byte(c, 10)
+		c.body_started = 1
+	end
+end
+
+// Format signed Q32.32 value with up to `dec` fractional digits (rounded).
+function _fmt_num(c: *Ctx, q: i64, dec: u32)
+	if q == 0 then
+		_w_byte(c, 48)
+		return
+	end
+	local neg: bool = q < 0
+	local aq: u64 = 0
+	if neg then
+		aq = (0 - q) as u64
+	else
+		aq = q as u64
+	end
+	local intp: u64 = aq >> 32
+	local fracbits: u64 = aq & 0xFFFFFFFF
+	local scale: u64 = _pow10(dec)
+	local fu: u64 = 0
+	if dec > 0 then
+		fu = (fracbits * scale + 2147483648) / 4294967296
+		if fu >= scale then
+			intp = intp + 1
+			fu = fu - scale
+		end
+	end
+	if neg and (intp ~= 0 or fu ~= 0) then
+		_w_byte(c, 45)
+	end
+	_w_u64(c, intp)
+	if dec > 0 and fu ~= 0 then
+		_w_byte(c, 46)
+		local buf: [10]u8
+		local div: u64 = scale / 10
+		local j: u64 = 0
+		while j < (dec as u64) do
+			local dg: u64 = fu / div
+			buf[j] = (48 + dg) as u8
+			fu = fu % div
+			div = div / 10
+			j = j + 1
+		end
+		local k: u64 = dec as u64
+		while k > 0 and buf[k - 1] == 48 do
+			k = k - 1
+		end
+		j = 0
+		while j < k do
+			_w_byte(c, buf[j])
+			j = j + 1
+		end
+	end
+end
+
+// Format positive ratio num/den (both Q32.32) with rounded fractional digits.
+function _fmt_ratio(c: *Ctx, num: i64, den: i64, dec: u32)
+	local intp: u64 = (num / den) as u64
+	local rem: u64 = (num % den) as u64
+	local du: u64 = den as u64
+	local buf: [10]u8
+	local j: u64 = 0
+	while j < (dec as u64) do
+		rem = rem * 10
+		local dg: u64 = rem / du
+		rem = rem % du
+		buf[j] = (48 + dg) as u8
+		j = j + 1
+	end
+	if rem * 2 >= du then
+		local carry: u64 = 1
+		local k: u64 = dec as u64
+		while k > 0 and carry ~= 0 do
+			k = k - 1
+			local val: u64 = (buf[k] as u64) - 48 + carry
+			if val >= 10 then
+				buf[k] = (48 + val - 10) as u8
+				carry = 1
+			else
+				buf[k] = (48 + val) as u8
+				carry = 0
+			end
+		end
+		intp = intp + carry
+	end
+	_w_u64(c, intp)
+	if dec > 0 then
+		local k: u64 = dec as u64
+		while k > 0 and buf[k - 1] == 48 do
+			k = k - 1
+		end
+		if k > 0 then
+			_w_byte(c, 46)
+			j = 0
+			while j < k do
+				_w_byte(c, buf[j])
+				j = j + 1
+			end
+		end
+	end
+end
+
+function _hex_char(v: u32): u8
+	if v < 10 then
+		return (48 + v) as u8
+	end
+	return (55 + v) as u8 // 'A'..'F'
+end
+
+function _w_rgba(c: *Ctx, rgba: u32)
+	_w_byte(c, 35)
+	_w_byte(c, _hex_char((rgba >> 28) & 15))
+	_w_byte(c, _hex_char((rgba >> 24) & 15))
+	_w_byte(c, _hex_char((rgba >> 20) & 15))
+	_w_byte(c, _hex_char((rgba >> 16) & 15))
+	_w_byte(c, _hex_char((rgba >> 12) & 15))
+	_w_byte(c, _hex_char((rgba >> 8) & 15))
+	local a: u32 = rgba & 255
+	if a ~= 255 then
+		_w_byte(c, _hex_char((a >> 4) & 15))
+		_w_byte(c, _hex_char(a & 15))
+	end
+end
+
+// ============================================================================
+// Number Parsing (SVG decimal -> Q32.32)
+// ============================================================================
+
+function _parse_number(src: *const u8, pos_in: u64, end_pos: u64, out_q: *i64): (u64, bool)
+	local pos: u64 = pos_in
+	if pos >= end_pos then return pos, false end
+	local neg: bool = false
+	local ch: u8 = src[pos]
+	if ch == 45 or ch == 43 then
+		if ch == 45 then neg = true end
+		pos = pos + 1
+		if pos >= end_pos then return pos, false end
+	end
+	local int_part: u64 = 0
+	local int_digits: u32 = 0
+	while pos < end_pos and _is_digit(src[pos]) do
+		local dig: u64 = (src[pos] as u64) - 48
+		int_part = int_part * 10 + dig
+		if int_part > 1000000000 then
+			return pos, false
+		end
+		int_digits = int_digits + 1
+		pos = pos + 1
+	end
+	local frac_val: u64 = 0
+	local frac_digits: u32 = 0
+	local frac_seen: u32 = 0
+	if pos < end_pos and src[pos] == 46 then
+		pos = pos + 1
+		while pos < end_pos and _is_digit(src[pos]) do
+			if frac_digits < 9 then
+				frac_val = frac_val * 10 + ((src[pos] as u64) - 48)
+				frac_digits = frac_digits + 1
+			end
+			frac_seen = frac_seen + 1
+			pos = pos + 1
+		end
+	end
+	if int_digits == 0 and frac_seen == 0 then
+		return pos, false
+	end
+	local exp_val: i32 = 0
+	if pos < end_pos and (src[pos] == 101 or src[pos] == 69) then
+		pos = pos + 1
+		local eneg: bool = false
+		if pos < end_pos and (src[pos] == 45 or src[pos] == 43) then
+			if src[pos] == 45 then eneg = true end
+			pos = pos + 1
+		end
+		local ed: u32 = 0
+		while pos < end_pos and _is_digit(src[pos]) do
+			if ed >= 4 then return pos, false end
+			exp_val = exp_val * 10 + ((src[pos] as i32) - 48)
+			ed = ed + 1
+			pos = pos + 1
+		end
+		if ed == 0 then return pos, false end
+		if eneg then exp_val = 0 - exp_val end
+		if exp_val > 64 or exp_val < -64 then return pos, false end
+	end
+	local q: i64 = (int_part as i64) << 32
+	if frac_digits > 0 then
+		local p10: u64 = _pow10(frac_digits)
+		local fq: u64 = (frac_val * 4294967296 + (p10 / 2)) / p10
+		q = q + (fq as i64)
+	end
+	if exp_val > 0 then
+		local k: i32 = 0
+		while k < exp_val do
+			if q > 900000000000000000 then return pos, false end
+			q = q * 10
+			k = k + 1
+		end
+	elseif exp_val < 0 then
+		local k: i32 = 0
+		local steps: i32 = 0 - exp_val
+		while k < steps do
+			q = (q + 5) / 10
+			k = k + 1
+		end
+	end
+	if neg then
+		q = 0 - q
+	end
+	if _abs64(q) > MAX_COORD_Q then
+		return pos, false
+	end
+	out_q.* = q
+	return pos, true
+end
+
+function _parse_num_trim(c: *Ctx, p: *const u8, n: u64, out_q: *i64): bool
+	local s: u64 = 0
+	local e: u64 = 0
+	_trim_bounds(p, n, &s, &e)
+	local q: i64 = 0
+	local np, ok = _parse_number(p, s, e, &q)
+	if (not ok) or np ~= e then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	out_q.* = q
+	return true
+end
+
+function _parse_length_trim(c: *Ctx, p: *const u8, n: u64, out_q: *i64): bool
+	local s: u64 = 0
+	local e: u64 = 0
+	_trim_bounds(p, n, &s, &e)
+	if s >= e then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	local pe: u64 = e
+	local mul: i64 = 1
+	local div: i64 = 1
+	local last: u8 = p[e - 1]
+	if last == 37 then
+		_err(c, ERR_UNSUPPORTED)
+		return false
+	end
+	if _is_alpha(last) then
+		if (e - s) >= 2 and _lower(p[e - 2]) == 112 and _lower(p[e - 1]) == 120 then
+			pe = e - 2
+		elseif (e - s) >= 2 and _lower(p[e - 2]) == 112 and _lower(p[e - 1]) == 116 then
+			pe = e - 2
+			mul = 4
+			div = 3
+		elseif (e - s) >= 2 and _lower(p[e - 2]) == 112 and _lower(p[e - 1]) == 99 then
+			pe = e - 2
+			mul = 16
+		elseif (e - s) >= 2 and _lower(p[e - 2]) == 105 and _lower(p[e - 1]) == 110 then
+			pe = e - 2
+			mul = 96
+		else
+			_err(c, ERR_UNSUPPORTED)
+			return false
+		end
+	end
+	if pe <= s then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	local q: i64 = 0
+	local np, ok = _parse_number(p, s, pe, &q)
+	if (not ok) or np ~= pe then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	if mul ~= 1 or div ~= 1 then
+		q = (q * mul) / div
+	end
+	if _abs64(q) > MAX_COORD_Q then
+		_err(c, ERR_RANGE)
+		return false
+	end
+	out_q.* = q
+	return true
+end
+
+function _parse_opacity_trim(c: *Ctx, p: *const u8, n: u64, out_q: *i64): bool
+	local q: i64 = 0
+	if not _parse_num_trim(c, p, n, &q) then return false end
+	if q < 0 then q = 0 end
+	if q > ONE then q = ONE end
+	out_q.* = q
+	return true
+end
+
+// ============================================================================
+// Color Parsing
+// ============================================================================
+
+function _hex_digit(ch: u8): u32
+	if ch >= 48 and ch <= 57 then return (ch as u32) - 48 end
+	if ch >= 65 and ch <= 70 then return (ch as u32) - 55 end
+	if ch >= 97 and ch <= 102 then return (ch as u32) - 87 end
+	return 999
+end
+
+function _hex_byte(p: *const u8, off: u64): u32
+	local hi: u32 = _hex_digit(p[off])
+	local lo: u32 = _hex_digit(p[off + 1])
+	if hi > 15 or lo > 15 then return 999 end
+	return (hi << 4) | lo
+end
+
+function _parse_hex_color(p: *const u8, n: u64, out_rgba: *u32): bool
+	if n < 4 or p[0] ~= 35 then return false end
+	local d: u64 = n - 1
+	local r: u32 = 0
+	local g: u32 = 0
+	local b: u32 = 0
+	local a: u32 = 255
+	if d == 3 then
+		local h0: u32 = _hex_digit(p[1])
+		local h1: u32 = _hex_digit(p[2])
+		local h2: u32 = _hex_digit(p[3])
+		if h0 > 15 or h1 > 15 or h2 > 15 then return false end
+		r = h0 * 17
+		g = h1 * 17
+		b = h2 * 17
+	elseif d == 4 then
+		local h0: u32 = _hex_digit(p[1])
+		local h1: u32 = _hex_digit(p[2])
+		local h2: u32 = _hex_digit(p[3])
+		local h3: u32 = _hex_digit(p[4])
+		if h0 > 15 or h1 > 15 or h2 > 15 or h3 > 15 then return false end
+		r = h0 * 17
+		g = h1 * 17
+		b = h2 * 17
+		a = h3 * 17
+	elseif d == 6 then
+		r = _hex_byte(p, 1)
+		g = _hex_byte(p, 3)
+		b = _hex_byte(p, 5)
+		if r > 255 or g > 255 or b > 255 then return false end
+	elseif d == 8 then
+		r = _hex_byte(p, 1)
+		g = _hex_byte(p, 3)
+		b = _hex_byte(p, 5)
+		a = _hex_byte(p, 7)
+		if r > 255 or g > 255 or b > 255 or a > 255 then return false end
+	else
+		return false
+	end
+	out_rgba.* = (r << 24) | (g << 16) | (b << 8) | a
+	return true
+end
+
+function _named_lookup(p: *const u8, n: u64, out_rgba: *u32): bool
+	if n == 0 or n > (MAX_NAMED_COLOR_LEN as u64) then return false end
+	local table: *const u8 = "aliceblue #F0F8FF\nantiquewhite #FAEBD7\naqua #00FFFF\naquamarine #7FFFD4\nazure #F0FFFF\nbeige #F5F5DC\nbisque #FFE4C4\nblack #000000\nblanchedalmond #FFEBCD\nblue #0000FF\nblueviolet #8A2BE2\nbrown #A52A2A\nburlywood #DEB887\ncadetblue #5F9EA0\nchartreuse #7FFF00\nchocolate #D2691E\ncoral #FF7F50\ncornflowerblue #6495ED\ncornsilk #FFF8DC\ncrimson #DC143C\ncyan #00FFFF\ndarkblue #00008B\ndarkcyan #008B8B\ndarkgoldenrod #B8860B\ndarkgray #A9A9A9\ndarkgreen #006400\ndarkgrey #A9A9A9\ndarkkhaki #BDB76B\ndarkmagenta #8B008B\ndarkolivegreen #556B2F\ndarkorange #FF8C00\ndarkorchid #9932CC\ndarkred #8B0000\ndarksalmon #E9967A\ndarkseagreen #8FBC8F\ndarkslateblue #483D8B\ndarkslategray #2F4F4F\ndarkslategrey #2F4F4F\ndarkturquoise #00CED1\ndarkviolet #9400D3\ndeeppink #FF1493\ndeepskyblue #00BFFF\ndimgray #696969\ndimgrey #696969\ndodgerblue #1E90FF\nfirebrick #B22222\nfloralwhite #FFFAF0\nforestgreen #228B22\nfuchsia #FF00FF\ngainsboro #DCDCDC\nghostwhite #F8F8FF\ngold #FFD700\ngoldenrod #DAA520\ngray #808080\ngreen #008000\ngreenyellow #ADFF2F\ngrey #808080\nhoneydew #F0FFF0\nhotpink #FF69B4\nindianred #CD5C5C\nindigo #4B0082\nivory #FFFFF0\nkhaki #F0E68C\nlavender #E6E6FA\nlavenderblush #FFF0F5\nlawngreen #7CFC00\nlemonchiffon #FFFACD\nlightblue #ADD8E6\nlightcoral #F08080\nlightcyan #E0FFFF\nlightgoldenrodyellow #FAFAD2\nlightgray #D3D3D3\nlightgreen #90EE90\nlightgrey #D3D3D3\nlightpink #FFB6C1\nlightsalmon #FFA07A\nlightseagreen #20B2AA\nlightskyblue #87CEFA\nlightslategray #778899\nlightslategrey #778899\nlightsteelblue #B0C4DE\nlightyellow #FFFFE0\nlime #00FF00\nlimegreen #32CD32\nlinen #FAF0E6\nmagenta #FF00FF\nmaroon #800000\nmediumaquamarine #66CDAA\nmediumblue #0000CD\nmediumorchid #BA55D3\nmediumpurple #9370DB\nmediumseagreen #3CB371\nmediumslateblue #7B68EE\nmediumspringgreen #00FA9A\nmediumturquoise #48D1CC\nmediumvioletred #C71585\nmidnightblue #191970\nmintcream #F5FFFA\nmistyrose #FFE4E1\nmoccasin #FFE4B5\nnavajowhite #FFDEAD\nnavy #000080\noldlace #FDF5E6\nolive #808000\nolivedrab #6B8E23\norange #FFA500\norangered #FF4500\norchid #DA70D6\npalegoldenrod #EEE8AA\npalegreen #98FB98\npaleturquoise #AFEEEE\npalevioletred #DB7093\npapayawhip #FFEFD5\npeachpuff #FFDAB9\nperu #CD853F\npink #FFC0CB\nplum #DDA0DD\npowderblue #B0E0E6\npurple #800080\nrebeccapurple #663399\nred #FF0000\nrosybrown #BC8F8F\nroyalblue #4169E1\nsaddlebrown #8B4513\nsalmon #FA8072\nsandybrown #F4A460\nseagreen #2E8B57\nseashell #FFF5EE\nsienna #A0522D\nsilver #C0C0C0\nskyblue #87CEEB\nslateblue #6A5ACD\nslategray #708090\nslategrey #708090\nsnow #FFFAFA\nspringgreen #00FF7F\nsteelblue #4682B4\ntan #D2B48C\nteal #008080\nthistle #D8BFD8\ntomato #FF6347\ntransparent #00000000\nturquoise #40E0D0\nviolet #EE82EE\nwheat #F5DEB3\nwhite #FFFFFF\nwhitesmoke #F5F5F5\nyellow #FFFF00\nyellowgreen #9ACD32\n"
+	local pos: u64 = 0
+	while table[pos] ~= 0 do
+		local ns: u64 = pos
+		local ne: u64 = pos
+		while table[ne] ~= 0 and table[ne] ~= 32 do
+			ne = ne + 1
+		end
+		if (ne - ns) == n then
+			local okcmp: bool = true
+			local i: u64 = 0
+			while i < n do
+				if _lower(p[i]) ~= table[ns + i] then
+					okcmp = false
+				end
+				i = i + 1
+			end
+			if okcmp then
+				local hs: u64 = ne + 1
+				local he: u64 = hs
+				while table[he] ~= 0 and table[he] ~= 10 do
+					he = he + 1
+				end
+				local hp: *const u8 = _slice_ptr(table, hs)
+				if _parse_hex_color(hp, he - hs, out_rgba) then
+					return true
+				end
+				return false
+			end
+		end
+		while table[pos] ~= 0 and table[pos] ~= 10 do
+			pos = pos + 1
+		end
+		if table[pos] == 10 then
+			pos = pos + 1
+		end
+	end
+	return false
+end
+
+function _round_to_u32_from_q(q: i64, scale_one: i64): u32
+	if q <= 0 then return 0 end
+	local v: i64 = (q + (scale_one / 2)) / scale_one
+	if v > 255 then v = 255 end
+	return v as u32
+end
+
+function _parse_rgb(c: *Ctx, p: *const u8, n: u64, out_rgba: *u32): bool
+	if n < 5 then return false end
+	local start: u64 = 0
+	if n >= 5 and _lower(p[0]) == 114 and _lower(p[1]) == 103 and _lower(p[2]) == 98 and _lower(p[3]) == 97 and p[4] == 40 then
+		start = 5
+	elseif _lower(p[0]) == 114 and _lower(p[1]) == 103 and _lower(p[2]) == 98 and p[3] == 40 then
+		start = 4
+	else
+		return false
+	end
+	if p[n - 1] ~= 41 then return false end
+	local endp: u64 = n - 1
+	local compt: [4]i64
+	local pct: [4]u32
+	local count: u32 = 0
+	local pos: u64 = start
+	while true do
+		// skip whitespace and separators
+		while pos < endp and (_is_ws(p[pos]) or p[pos] == 44 or p[pos] == 47) do
+			pos = pos + 1
+		end
+		if pos >= endp then
+			break
+		end
+		if count >= 4 then return false end
+		local q: i64 = 0
+		local np, ok = _parse_number(p, pos, endp, &q)
+		if not ok then return false end
+		pos = np
+		local isp: u32 = 0
+		if pos < endp and p[pos] == 37 then
+			isp = 1
+			pos = pos + 1
+		end
+		compt[count] = q
+		pct[count] = isp
+		count = count + 1
+	end
+	if count < 3 or count > 4 then return false end
+	local rgbv: [3]u32
+	local j: u64 = 0
+	while j < 3 do
+		local q: i64 = compt[j]
+		if pct[j] ~= 0 then
+			q = (q * 255 + 50) / 100
+		end
+		rgbv[j] = _round_to_u32_from_q(q, ONE)
+		j = j + 1
+	end
+	local a: u32 = 255
+	if count == 4 then
+		local aq: i64 = compt[3]
+		if pct[3] ~= 0 then
+			aq = aq / 100
+		end
+		if aq < 0 then aq = 0 end
+		if aq > ONE then aq = ONE end
+		local av: i64 = (aq * 255 + (ONE / 2)) / ONE
+		if av > 255 then av = 255 end
+		a = av as u32
+	end
+	out_rgba.* = (rgbv[0] << 24) | (rgbv[1] << 16) | (rgbv[2] << 8) | a
+	return true
+end
+
+function _parse_color_trim(c: *Ctx, p: *const u8, n: u64, out_rgba: *u32): bool
+	local s: u64 = 0
+	local e: u64 = 0
+	_trim_bounds(p, n, &s, &e)
+	if s >= e then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	local sp: *const u8 = _slice_ptr(p, s)
+	local sl: u64 = e - s
+	local rgba: u32 = 0
+	if sp[0] == 35 then
+		if _parse_hex_color(sp, sl, &rgba) then
+			out_rgba.* = rgba
+			return true
+		end
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	if _starts_ci(sp, sl, "rgb") then
+		if _parse_rgb(c, sp, sl, &rgba) then
+			out_rgba.* = rgba
+			return true
+		end
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	if _named_lookup(sp, sl, &rgba) then
+		out_rgba.* = rgba
+		return true
+	end
+	_err(c, ERR_UNSUPPORTED)
+	return false
+end
+
+function _parse_paint(c: *Ctx, p: *const u8, n: u64, out_kind: *u8, out_rgba: *u32): bool
+	local s: u64 = 0
+	local e: u64 = 0
+	_trim_bounds(p, n, &s, &e)
+	if s >= e then
+		out_kind.* = PAINT_NONE
+		out_rgba.* = 0
+		return true
+	end
+	local sp: *const u8 = _slice_ptr(p, s)
+	local sl: u64 = e - s
+	if _eq_ci_lit(sp, sl, "none") then
+		out_kind.* = PAINT_NONE
+		out_rgba.* = 0
+		return true
+	end
+	if _eq_ci_lit(sp, sl, "currentcolor") then
+		out_kind.* = PAINT_CURRENT
+		out_rgba.* = 0
+		return true
+	end
+	if _starts_ci(sp, sl, "url(") then
+		_err(c, ERR_UNSUPPORTED)
+		return false
+	end
+	local rgba: u32 = 0
+	if not _parse_color_trim(c, sp, sl, &rgba) then
+		return false
+	end
+	out_kind.* = PAINT_RGBA
+	out_rgba.* = rgba
+	return true
+end
+
+// ============================================================================
+// State Emission & Push/Pop
+// ============================================================================
+
+function _resolve_paint(st: *const Style, kind: u8, rgba: u32, op_q: i64, out_kind: *u32, out_rgba: *u32)
+	if kind == PAINT_NONE then
+		out_kind.* = 0
+		out_rgba.* = 0
+		return
+	end
+	local base: u32 = rgba
+	if kind == PAINT_CURRENT then
+		if st.has_color == 0 and op_q == ONE then
+			out_kind.* = 2
+			out_rgba.* = 0
+			return
+		end
+		base = st.color_rgba
+	end
+	local a: u32 = base & 255
+	local eff: i64 = (a as i64) * op_q
+	eff = (eff + (ONE / 2)) / ONE
+	if eff <= 0 then
+		out_kind.* = 0
+		out_rgba.* = 0
+		return
+	end
+	if eff > 255 then eff = 255 end
+	out_kind.* = 1
+	out_rgba.* = (base & 0xFFFFFF00) | (eff as u32)
+end
+
+function _emit_state(c: *Ctx, fk: u32, frgba: u32, sk: u32, srgba: u32, width: i64, cap: u32, join: u32, miter: i64, winding: u32, opacity: i64)
+	if (c.cur.fill_kind ~= fk) or (fk ~= 0 and c.cur.fill_rgba ~= frgba) then
+		_body(c)
+		_w_lit(c, "fill ")
+		if fk == 0 then
+			_w_lit(c, "none")
+		elseif fk == 2 then
+			_w_lit(c, "current")
+		else
+			_w_rgba(c, frgba)
+		end
+		_w_byte(c, 10)
+		c.cur.fill_kind = fk
+		c.cur.fill_rgba = frgba
+	end
+	if (c.cur.stroke_kind ~= sk) or (sk ~= 0 and c.cur.stroke_rgba ~= srgba) then
+		_body(c)
+		_w_lit(c, "stroke ")
+		if sk == 0 then
+			_w_lit(c, "none")
+		elseif sk == 2 then
+			_w_lit(c, "current")
+		else
+			_w_rgba(c, srgba)
+		end
+		_w_byte(c, 10)
+		c.cur.stroke_kind = sk
+		c.cur.stroke_rgba = srgba
+	end
+	if sk ~= 0 then
+		if c.cur.width ~= width then
+			_body(c)
+			_w_lit(c, "width ")
+			_fmt_num(c, width, 4)
+			_w_byte(c, 10)
+			c.cur.width = width
+		end
+		if c.cur.cap ~= cap then
+			_body(c)
+			_w_lit(c, "cap ")
+			if cap == 1 then
+				_w_lit(c, "round")
+			elseif cap == 2 then
+				_w_lit(c, "square")
+			else
+				_w_lit(c, "butt")
+			end
+			_w_byte(c, 10)
+			c.cur.cap = cap
+		end
+		if c.cur.join ~= join then
+			_body(c)
+			_w_lit(c, "join ")
+			if join == 1 then
+				_w_lit(c, "round")
+			elseif join == 2 then
+				_w_lit(c, "bevel")
+			else
+				_w_lit(c, "miter")
+			end
+			_w_byte(c, 10)
+			c.cur.join = join
+		end
+		if c.cur.miter ~= miter then
+			_body(c)
+			_w_lit(c, "miter ")
+			_fmt_num(c, miter, 4)
+			_w_byte(c, 10)
+			c.cur.miter = miter
+		end
+	end
+	if fk ~= 0 then
+		if c.cur.winding ~= winding then
+			_body(c)
+			_w_lit(c, "winding ")
+			if winding == 1 then
+				_w_lit(c, "evenodd")
+			else
+				_w_lit(c, "nonzero")
+			end
+			_w_byte(c, 10)
+			c.cur.winding = winding
+		end
+	end
+	if c.cur.opacity ~= opacity then
+		_body(c)
+		_w_lit(c, "opacity ")
+		_fmt_num(c, opacity, 4)
+		_w_byte(c, 10)
+		c.cur.opacity = opacity
+	end
+end
+
+function _vex_push(c: *Ctx)
+	if c.push_depth >= MAX_DEPTH then
+		_err(c, ERR_LIMIT)
+		return
+	end
+	_body(c)
+	_w_lit(c, "push")
+	_w_byte(c, 10)
+	local d: u64 = c.push_depth as u64
+	c.state_stack[d] = c.cur
+	c.push_depth = c.push_depth + 1
+end
+
+function _vex_pop(c: *Ctx)
+	if c.push_depth == 0 then
+		_err(c, ERR_UNBALANCED)
+		return
+	end
+	_body(c)
+	_w_lit(c, "pop")
+	_w_byte(c, 10)
+	c.push_depth = c.push_depth - 1
+	local d: u64 = c.push_depth as u64
+	c.cur = c.state_stack[d]
+end
+
+// ============================================================================
+// Transform Parser & Emitter (emits VEX transform lines)
+// ============================================================================
+
+function _tf_skip(src: *const u8, pos: u64, end_pos: u64): u64
+	local p: u64 = pos
+	while p < end_pos and (_is_ws(src[p]) or src[p] == 44) do
+		p = p + 1
+	end
+	return p
+end
+
+function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
+	local pos: u64 = 0
+	local endp: u64 = n
+	while true do
+		pos = _tf_skip(p, pos, endp)
+		if pos >= endp then
+			return
+		end
+		local ns: u64 = pos
+		while pos < endp and _is_alpha(p[pos]) do
+			pos = pos + 1
+		end
+		local nl: u64 = pos - ns
+		if nl == 0 then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		while pos < endp and _is_ws(p[pos]) do
+			pos = pos + 1
+		end
+		if pos >= endp or p[pos] ~= 40 then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		pos = pos + 1
+		local cs: u64 = pos
+		while pos < endp and p[pos] ~= 41 do
+			if p[pos] == 40 then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			pos = pos + 1
+		end
+		if pos >= endp then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		local ce: u64 = pos
+		pos = pos + 1
+		// parse args
+		local vals: [6]i64
+		local count: u32 = 0
+		local ap: u64 = cs
+		while true do
+			ap = _tf_skip(p, ap, ce)
+			if ap >= ce then
+				break
+			end
+			if count >= 6 then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			local q: i64 = 0
+			local np, ok = _parse_number(p, ap, ce, &q)
+			if not ok then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			vals[count] = q
+			count = count + 1
+			ap = np
+			if ap < ce and p[ap] ~= 44 and not _is_ws(p[ap]) then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+		end
+		local namep: *const u8 = _slice_ptr(p, ns)
+		if _eq_lit(namep, nl, "matrix") then
+			if count ~= 6 then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			local j: u64 = 0
+			while j < 4 do
+				if _abs64(vals[j]) > MAX_LINEAR_Q then
+					_err(c, ERR_RANGE)
+					return
+				end
+				j = j + 1
+			end
+			if do_write ~= 0 then
+				_w_lit(c, "matrix ")
+				_fmt_num(c, vals[0], 6)
+				_w_byte(c, 32)
+				_fmt_num(c, vals[1], 6)
+				_w_byte(c, 32)
+				_fmt_num(c, vals[2], 6)
+				_w_byte(c, 32)
+				_fmt_num(c, vals[3], 6)
+				_w_byte(c, 32)
+				_fmt_num(c, vals[4], 4)
+				_w_byte(c, 32)
+				_fmt_num(c, vals[5], 4)
+				_w_byte(c, 10)
+			end
+		elseif _eq_lit(namep, nl, "translate") then
+			if count < 1 or count > 2 then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			local ty: i64 = 0
+			if count == 2 then ty = vals[1] end
+			if do_write ~= 0 then
+				_w_lit(c, "translate ")
+				_fmt_num(c, vals[0], 4)
+				_w_byte(c, 32)
+				_fmt_num(c, ty, 4)
+				_w_byte(c, 10)
+			end
+		elseif _eq_lit(namep, nl, "scale") then
+			if count < 1 or count > 2 then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			local sy: i64 = vals[0]
+			if count == 2 then sy = vals[1] end
+			if vals[0] == 0 or sy == 0 then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if _abs64(vals[0]) > MAX_LINEAR_Q or _abs64(sy) > MAX_LINEAR_Q then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if do_write ~= 0 then
+				_w_lit(c, "scale ")
+				_fmt_num(c, vals[0], 4)
+				_w_byte(c, 32)
+				_fmt_num(c, sy, 4)
+				_w_byte(c, 10)
+			end
+		elseif _eq_lit(namep, nl, "rotate") then
+			if count ~= 1 and count ~= 3 then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			if do_write ~= 0 then
+				if count == 3 then
+					_w_lit(c, "translate ")
+					_fmt_num(c, vals[1], 4)
+					_w_byte(c, 32)
+					_fmt_num(c, vals[2], 4)
+					_w_byte(c, 10)
+				end
+				_w_lit(c, "rotate ")
+				_fmt_num(c, vals[0], 4)
+				_w_byte(c, 10)
+				if count == 3 then
+					_w_lit(c, "translate ")
+					_fmt_num(c, 0 - vals[1], 4)
+					_w_byte(c, 32)
+					_fmt_num(c, 0 - vals[2], 4)
+					_w_byte(c, 10)
+				end
+			end
+		else
+			_err(c, ERR_UNSUPPORTED)
+			return
+		end
+	end
+end
+
+// ============================================================================
+// Path Emission Primitives
+// ============================================================================
+
+function _coord_ok(v: i64): bool
+	return _abs64(v) <= MAX_COORD_Q
+end
+
+function _path_is_cmd(ch: u8): bool
+	if ch == 77 or ch == 109 then return true end
+	if ch == 76 or ch == 108 then return true end
+	if ch == 72 or ch == 104 then return true end
+	if ch == 86 or ch == 118 then return true end
+	if ch == 67 or ch == 99 then return true end
+	if ch == 83 or ch == 115 then return true end
+	if ch == 81 or ch == 113 then return true end
+	if ch == 84 or ch == 116 then return true end
+	if ch == 65 or ch == 97 then return true end
+	if ch == 90 or ch == 122 then return true end
+	return false
+end
+
+function _path_skip_sep(src: *const u8, pos_in: u64, end_pos: u64): u64
+	local p: u64 = pos_in
+	while p < end_pos and (_is_ws(src[p]) or src[p] == 44) do
+		p = p + 1
+	end
+	return p
+end
+
+function _p_begin(c: *Ctx, do_write: u32)
+	if do_write == 0 then return end
+	_body(c)
+	if c.path_open == 0 then
+		_w_lit(c, "path")
+		_w_byte(c, 10)
+		c.path_open = 1
+	end
+end
+
+function _p_move(c: *Ctx, do_write: u32, qx: i64, qy: i64)
+	if do_write == 0 then return end
+	_p_begin(c, do_write)
+	_w_lit(c, "    move ")
+	_fmt_num(c, qx, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, qy, 4)
+	_w_byte(c, 10)
+end
+
+function _p_line(c: *Ctx, do_write: u32, qx: i64, qy: i64)
+	if do_write == 0 then return end
+	_p_begin(c, do_write)
+	_w_lit(c, "    line ")
+	_fmt_num(c, qx, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, qy, 4)
+	_w_byte(c, 10)
+end
+
+function _p_quad(c: *Ctx, do_write: u32, qcx: i64, qcy: i64, qx: i64, qy: i64)
+	if do_write == 0 then return end
+	_p_begin(c, do_write)
+	_w_lit(c, "    quad ")
+	_fmt_num(c, qcx, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, qcy, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, qx, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, qy, 4)
+	_w_byte(c, 10)
+end
+
+function _p_cubic(c: *Ctx, do_write: u32, c1x: i64, c1y: i64, c2x: i64, c2y: i64, qx: i64, qy: i64)
+	if do_write == 0 then return end
+	_p_begin(c, do_write)
+	_w_lit(c, "    cubic ")
+	_fmt_num(c, c1x, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, c1y, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, c2x, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, c2y, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, qx, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, qy, 4)
+	_w_byte(c, 10)
+end
+
+function _p_arc(c: *Ctx, do_write: u32, rx: i64, ry: i64, rot: i64, large: u32, sweep: u32, qx: i64, qy: i64)
+	if do_write == 0 then return end
+	_p_begin(c, do_write)
+	_w_lit(c, "    arc ")
+	_fmt_num(c, rx, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, ry, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, rot, 4)
+	_w_byte(c, 32)
+	_w_u64(c, large as u64)
+	_w_byte(c, 32)
+	_w_u64(c, sweep as u64)
+	_w_byte(c, 32)
+	_fmt_num(c, qx, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, qy, 4)
+	_w_byte(c, 10)
+end
+
+function _p_close(c: *Ctx, do_write: u32)
+	if do_write == 0 then return end
+	_p_begin(c, do_write)
+	_w_lit(c, "    close")
+	_w_byte(c, 10)
+end
+
+function _p_end(c: *Ctx)
+	if c.path_open ~= 0 then
+		_w_lit(c, "end")
+		_w_byte(c, 10)
+		c.path_open = 0
+	end
+end
+
+function _take_num(c: *Ctx, src: *const u8, pos_in: u64, end_pos: u64, out_q: *i64): u64
+	local pos: u64 = _path_skip_sep(src, pos_in, end_pos)
+	if pos >= end_pos then
+		_err(c, ERR_SYNTAX)
+		return pos
+	end
+	local q: i64 = 0
+	local np, ok = _parse_number(src, pos, end_pos, &q)
+	if not ok then
+		_err(c, ERR_SYNTAX)
+		return pos
+	end
+	out_q.* = q
+	return np
+end
+
+function _take_flag(c: *Ctx, src: *const u8, pos_in: u64, end_pos: u64, out_u: *u32): u64
+	local pos: u64 = _path_skip_sep(src, pos_in, end_pos)
+	if pos >= end_pos then
+		_err(c, ERR_SYNTAX)
+		return pos
+	end
+	local ch: u8 = src[pos]
+	if ch == 48 then
+		out_u.* = 0
+		return pos + 1
+	end
+	if ch == 49 then
+		out_u.* = 1
+		return pos + 1
+	end
+	_err(c, ERR_SYNTAX)
+	return pos
+end
+
+// ============================================================================
+// SVG Path Data Parser (validates always; emits VEX path lines when do_write != 0)
+// ============================================================================
+
+function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
+	local pos: u64 = 0
+	local endp: u64 = n
+	local cur_cmd: u8 = 0
+	local first_tuple: bool = true
+	local cx: i64 = 0
+	local cy: i64 = 0
+	local sx: i64 = 0
+	local sy: i64 = 0
+	local need_move: bool = true
+	local last_op: u32 = 0 // 0 none, 1 cubic, 2 quad
+	local ctrl_x: i64 = 0
+	local ctrl_y: i64 = 0
+	local any: bool = false
+	while true do
+		pos = _path_skip_sep(p, pos, endp)
+		if pos >= endp then
+			return
+		end
+		local ch: u8 = p[pos]
+		if _path_is_cmd(ch) then
+			pos = pos + 1
+			if ch == 90 or ch == 122 then
+				if any and not need_move then
+					_p_close(c, do_write)
+					c.saw_op = 1
+				end
+				cx = sx
+				cy = sy
+				need_move = true
+				last_op = 0
+				cur_cmd = 0
+				first_tuple = true
+			else
+				cur_cmd = ch
+				first_tuple = true
+			end
+		elseif cur_cmd == 0 then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		if cur_cmd ~= 0 then
+		// Dispatch one tuple
+		if cur_cmd == 77 or cur_cmd == 109 then // M m
+			local ax: i64 = 0
+			local ay: i64 = 0
+			pos = _take_num(c, p, pos, endp, &ax)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ay)
+			if c.err ~= OK then return end
+			local rel: bool = cur_cmd == 109
+			if rel then
+				ax = ax + cx
+				ay = ay + cy
+			end
+			if not (_coord_ok(ax) and _coord_ok(ay)) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if first_tuple then
+				sx = ax
+				sy = ay
+				cx = ax
+				cy = ay
+				_p_move(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+				need_move = false
+			else
+				if need_move then
+					_p_move(c, do_write, cx, cy)
+					c.saw_op = 1
+					any = true
+					need_move = false
+				end
+				cx = ax
+				cy = ay
+				_p_line(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+			end
+			last_op = 0
+			first_tuple = false
+		elseif cur_cmd == 76 or cur_cmd == 108 then // L l
+			local ax: i64 = 0
+			local ay: i64 = 0
+			pos = _take_num(c, p, pos, endp, &ax)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ay)
+			if c.err ~= OK then return end
+			if cur_cmd == 108 then
+				ax = ax + cx
+				ay = ay + cy
+			end
+			if not (_coord_ok(ax) and _coord_ok(ay)) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if need_move then
+				_p_move(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+				need_move = false
+			end
+			cx = ax
+			cy = ay
+			_p_line(c, do_write, cx, cy)
+			c.saw_op = 1
+			any = true
+			last_op = 0
+			first_tuple = false
+		elseif cur_cmd == 72 or cur_cmd == 104 then // H h
+			local ax: i64 = 0
+			pos = _take_num(c, p, pos, endp, &ax)
+			if c.err ~= OK then return end
+			if cur_cmd == 104 then ax = ax + cx end
+			if not _coord_ok(ax) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if need_move then
+				_p_move(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+				need_move = false
+			end
+			cx = ax
+			_p_line(c, do_write, cx, cy)
+			c.saw_op = 1
+			any = true
+			last_op = 0
+			first_tuple = false
+		elseif cur_cmd == 86 or cur_cmd == 118 then // V v
+			local ay: i64 = 0
+			pos = _take_num(c, p, pos, endp, &ay)
+			if c.err ~= OK then return end
+			if cur_cmd == 118 then ay = ay + cy end
+			if not _coord_ok(ay) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if need_move then
+				_p_move(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+				need_move = false
+			end
+			cy = ay
+			_p_line(c, do_write, cx, cy)
+			c.saw_op = 1
+			any = true
+			last_op = 0
+			first_tuple = false
+		elseif cur_cmd == 67 or cur_cmd == 99 then // C c
+			local x1v: i64 = 0
+			local y1v: i64 = 0
+			local x2v: i64 = 0
+			local y2v: i64 = 0
+			local ax: i64 = 0
+			local ay: i64 = 0
+			pos = _take_num(c, p, pos, endp, &x1v)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &y1v)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &x2v)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &y2v)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ax)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ay)
+			if c.err ~= OK then return end
+			if cur_cmd == 99 then
+				x1v = x1v + cx
+				y1v = y1v + cy
+				x2v = x2v + cx
+				y2v = y2v + cy
+				ax = ax + cx
+				ay = ay + cy
+			end
+			if not (_coord_ok(x1v) and _coord_ok(y1v) and _coord_ok(x2v) and _coord_ok(y2v) and _coord_ok(ax) and _coord_ok(ay)) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if need_move then
+				_p_move(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+				need_move = false
+			end
+			cx = ax
+			cy = ay
+			_p_cubic(c, do_write, x1v, y1v, x2v, y2v, cx, cy)
+			c.saw_op = 1
+			any = true
+			last_op = 1
+			ctrl_x = x2v
+			ctrl_y = y2v
+			first_tuple = false
+		elseif cur_cmd == 83 or cur_cmd == 115 then // S s
+			local x1v: i64 = cx
+			local y1v: i64 = cy
+			if last_op == 1 then
+				x1v = 2 * cx - ctrl_x
+				y1v = 2 * cy - ctrl_y
+			end
+			local x2v: i64 = 0
+			local y2v: i64 = 0
+			local ax: i64 = 0
+			local ay: i64 = 0
+			pos = _take_num(c, p, pos, endp, &x2v)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &y2v)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ax)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ay)
+			if c.err ~= OK then return end
+			if cur_cmd == 115 then
+				x2v = x2v + cx
+				y2v = y2v + cy
+				ax = ax + cx
+				ay = ay + cy
+			end
+			if not (_coord_ok(x1v) and _coord_ok(y1v) and _coord_ok(x2v) and _coord_ok(y2v) and _coord_ok(ax) and _coord_ok(ay)) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if need_move then
+				_p_move(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+				need_move = false
+			end
+			cx = ax
+			cy = ay
+			_p_cubic(c, do_write, x1v, y1v, x2v, y2v, cx, cy)
+			c.saw_op = 1
+			any = true
+			last_op = 1
+			ctrl_x = x2v
+			ctrl_y = y2v
+			first_tuple = false
+		elseif cur_cmd == 81 or cur_cmd == 113 then // Q q
+			local qx: i64 = 0
+			local qy: i64 = 0
+			local ax: i64 = 0
+			local ay: i64 = 0
+			pos = _take_num(c, p, pos, endp, &qx)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &qy)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ax)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ay)
+			if c.err ~= OK then return end
+			if cur_cmd == 113 then
+				qx = qx + cx
+				qy = qy + cy
+				ax = ax + cx
+				ay = ay + cy
+			end
+			if not (_coord_ok(qx) and _coord_ok(qy) and _coord_ok(ax) and _coord_ok(ay)) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if need_move then
+				_p_move(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+				need_move = false
+			end
+			cx = ax
+			cy = ay
+			_p_quad(c, do_write, qx, qy, cx, cy)
+			c.saw_op = 1
+			any = true
+			last_op = 2
+			ctrl_x = qx
+			ctrl_y = qy
+			first_tuple = false
+		elseif cur_cmd == 84 or cur_cmd == 116 then // T t
+			local qx: i64 = cx
+			local qy: i64 = cy
+			if last_op == 2 then
+				qx = 2 * cx - ctrl_x
+				qy = 2 * cy - ctrl_y
+			end
+			local ax: i64 = 0
+			local ay: i64 = 0
+			pos = _take_num(c, p, pos, endp, &ax)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ay)
+			if c.err ~= OK then return end
+			if cur_cmd == 116 then
+				ax = ax + cx
+				ay = ay + cy
+			end
+			if not (_coord_ok(qx) and _coord_ok(qy) and _coord_ok(ax) and _coord_ok(ay)) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if need_move then
+				_p_move(c, do_write, cx, cy)
+				c.saw_op = 1
+				any = true
+				need_move = false
+			end
+			cx = ax
+			cy = ay
+			_p_quad(c, do_write, qx, qy, cx, cy)
+			c.saw_op = 1
+			any = true
+			last_op = 2
+			ctrl_x = qx
+			ctrl_y = qy
+			first_tuple = false
+		elseif cur_cmd == 65 or cur_cmd == 97 then // A a
+			local rx: i64 = 0
+			local ry: i64 = 0
+			local rot: i64 = 0
+			local large: u32 = 0
+			local sweep: u32 = 0
+			local ax: i64 = 0
+			local ay: i64 = 0
+			pos = _take_num(c, p, pos, endp, &rx)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ry)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &rot)
+			if c.err ~= OK then return end
+			pos = _take_flag(c, p, pos, endp, &large)
+			if c.err ~= OK then return end
+			pos = _take_flag(c, p, pos, endp, &sweep)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ax)
+			if c.err ~= OK then return end
+			pos = _take_num(c, p, pos, endp, &ay)
+			if c.err ~= OK then return end
+			rx = _abs64(rx)
+			ry = _abs64(ry)
+			if cur_cmd == 97 then
+				ax = ax + cx
+				ay = ay + cy
+			end
+			if not (_coord_ok(ax) and _coord_ok(ay)) then
+				_err(c, ERR_RANGE)
+				return
+			end
+			if ax == cx and ay == cy then
+				last_op = 0
+				first_tuple = false
+			else
+				if need_move then
+					_p_move(c, do_write, cx, cy)
+					c.saw_op = 1
+					any = true
+					need_move = false
+				end
+				if rx == 0 or ry == 0 then
+					cx = ax
+					cy = ay
+					_p_line(c, do_write, cx, cy)
+				else
+					cx = ax
+					cy = ay
+					_p_arc(c, do_write, rx, ry, rot, large, sweep, cx, cy)
+				end
+				c.saw_op = 1
+				any = true
+				last_op = 0
+				first_tuple = false
+			end
+		else
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		end
+	end
+end
+
+// ============================================================================
+// Points List Parser
+// ============================================================================
+
+function _points_validate(c: *Ctx, p: *const u8, n: u64, out_count: *u64)
+	local pos: u64 = 0
+	local cnt: u64 = 0
+	while true do
+		pos = _path_skip_sep(p, pos, n)
+		if pos >= n then break end
+		local q: i64 = 0
+		local np, ok = _parse_number(p, pos, n, &q)
+		if not ok then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		pos = np
+		if pos < n and p[pos] ~= 44 and not _is_ws(p[pos]) and p[pos] ~= 45 and p[pos] ~= 43 and p[pos] ~= 46 then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		cnt = cnt + 1
+	end
+	if (cnt & 1) ~= 0 then
+		_err(c, ERR_SYNTAX)
+		return
+	end
+	out_count.* = cnt
+end
+
+function _points_emit(c: *Ctx, p: *const u8, n: u64, count: u64, is_polygon: bool)
+	if count < 4 then return end
+	local npairs: u64 = count / 2
+	local pos: u64 = 0
+	local vx: [2]i64
+	local idx: u64 = 0
+	if is_polygon and npairs >= 3 then
+		_body(c)
+		_w_lit(c, "polygon")
+		while pos < n do
+			pos = _path_skip_sep(p, pos, n)
+			if pos >= n then break end
+			local q: i64 = 0
+			local np, ok = _parse_number(p, pos, n, &q)
+			if not ok then return end
+			pos = np
+			_w_byte(c, 32)
+			_fmt_num(c, q, 4)
+		end
+		_w_byte(c, 10)
+		return
+	end
+	local first: bool = true
+	while pos < n do
+		pos = _path_skip_sep(p, pos, n)
+		if pos >= n then break end
+		local q: i64 = 0
+		local np, ok = _parse_number(p, pos, n, &q)
+		if not ok then return end
+		pos = np
+		vx[idx] = q
+		if idx == 0 then
+			idx = 1
+		else
+			idx = 0
+			if first then
+				_p_move(c, 1, vx[0], vx[1])
+				first = false
+			else
+				_p_line(c, 1, vx[0], vx[1])
+			end
+		end
+	end
+	if is_polygon then
+		_p_close(c, 1)
+	end
+end
+
+// ============================================================================
+// Presentation Properties & Attribute Parsing
+// ============================================================================
+
+function _mark_seen(c: *Ctx, pr: *Props, bit: u32): bool
+	local mask: u64 = (1 as u64) << (bit as u64)
+	if (pr.seen & mask) ~= 0 then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	pr.seen = pr.seen | mask
+	return true
+end
+
+// Returns true if the property was recognized; errors are recorded in c.err.
+function _apply_present_prop(c: *Ctx, pr: *Props, kp: *const u8, kn: u64, vp: *const u8, vn: u64): bool
+	local ins: u64 = 0
+	local ine: u64 = 0
+	_trim_bounds(vp, vn, &ins, &ine)
+	if ine > ins and _eq_ci_lit(_slice_ptr(vp, ins), ine - ins, "inherit") then
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "fill") then
+		local kind: u8 = 0
+		local rgba: u32 = 0
+		if not _parse_paint(c, vp, vn, &kind, &rgba) then return true end
+		pr.style.fill_kind = kind
+		pr.style.fill_rgba = rgba
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "stroke") then
+		local kind: u8 = 0
+		local rgba: u32 = 0
+		if not _parse_paint(c, vp, vn, &kind, &rgba) then return true end
+		pr.style.stroke_kind = kind
+		pr.style.stroke_rgba = rgba
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "stroke-width") then
+		local q: i64 = 0
+		if not _parse_length_trim(c, vp, vn, &q) then return true end
+		if q < 0 then
+			_err(c, ERR_RANGE)
+			return true
+		end
+		pr.style.stroke_width = q
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "fill-rule") then
+		local s: u64 = 0
+		local e: u64 = 0
+		_trim_bounds(vp, vn, &s, &e)
+		local sp: *const u8 = _slice_ptr(vp, s)
+		local sl: u64 = e - s
+		if _eq_ci_lit(sp, sl, "evenodd") then
+			pr.style.fill_rule = 1
+		elseif _eq_ci_lit(sp, sl, "nonzero") then
+			pr.style.fill_rule = 0
+		else
+			_err(c, ERR_SYNTAX)
+		end
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "fill-opacity") then
+		local q: i64 = 0
+		if not _parse_opacity_trim(c, vp, vn, &q) then return true end
+		pr.style.fill_opacity = q
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "stroke-opacity") then
+		local q: i64 = 0
+		if not _parse_opacity_trim(c, vp, vn, &q) then return true end
+		pr.style.stroke_opacity = q
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "opacity") then
+		local q: i64 = 0
+		if not _parse_opacity_trim(c, vp, vn, &q) then return true end
+		pr.opacity = q
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "stroke-linecap") then
+		local s: u64 = 0
+		local e: u64 = 0
+		_trim_bounds(vp, vn, &s, &e)
+		local sp: *const u8 = _slice_ptr(vp, s)
+		local sl: u64 = e - s
+		if _eq_ci_lit(sp, sl, "round") then
+			pr.style.cap = 1
+		elseif _eq_ci_lit(sp, sl, "square") then
+			pr.style.cap = 2
+		elseif _eq_ci_lit(sp, sl, "butt") then
+			pr.style.cap = 0
+		else
+			_err(c, ERR_SYNTAX)
+		end
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "stroke-linejoin") then
+		local s: u64 = 0
+		local e: u64 = 0
+		_trim_bounds(vp, vn, &s, &e)
+		local sp: *const u8 = _slice_ptr(vp, s)
+		local sl: u64 = e - s
+		if _eq_ci_lit(sp, sl, "round") then
+			pr.style.join = 1
+		elseif _eq_ci_lit(sp, sl, "bevel") then
+			pr.style.join = 2
+		elseif _eq_ci_lit(sp, sl, "miter") then
+			pr.style.join = 0
+		else
+			_err(c, ERR_SYNTAX)
+		end
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "stroke-miterlimit") then
+		local q: i64 = 0
+		if not _parse_num_trim(c, vp, vn, &q) then return true end
+		if q < ONE then q = ONE end
+		pr.style.miter = q
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "stroke-dasharray") then
+		local s: u64 = 0
+		local e: u64 = 0
+		_trim_bounds(vp, vn, &s, &e)
+		local sp: *const u8 = _slice_ptr(vp, s)
+		local sl: u64 = e - s
+		if not _eq_ci_lit(sp, sl, "none") then
+			_err(c, ERR_UNSUPPORTED)
+		end
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "stroke-dashoffset") then
+		local q: i64 = 0
+		if not _parse_length_trim(c, vp, vn, &q) then return true end
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "color") then
+		local rgba: u32 = 0
+		if not _parse_color_trim(c, vp, vn, &rgba) then return true end
+		pr.style.color_rgba = rgba
+		pr.style.has_color = 1
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "display") then
+		local s: u64 = 0
+		local e: u64 = 0
+		_trim_bounds(vp, vn, &s, &e)
+		local sp: *const u8 = _slice_ptr(vp, s)
+		local sl: u64 = e - s
+		if sl == 0 then
+			_err(c, ERR_SYNTAX)
+			return true
+		end
+		if _eq_ci_lit(sp, sl, "none") then
+			pr.display_none = 1
+		else
+			pr.display_none = 0
+		end
+		return true
+	end
+	if _eq_ci_lit(kp, kn, "visibility") then
+		local s: u64 = 0
+		local e: u64 = 0
+		_trim_bounds(vp, vn, &s, &e)
+		local sp: *const u8 = _slice_ptr(vp, s)
+		local sl: u64 = e - s
+		if _eq_ci_lit(sp, sl, "visible") then
+			pr.style.vis = VIS_VISIBLE
+		elseif _eq_ci_lit(sp, sl, "hidden") or _eq_ci_lit(sp, sl, "collapse") then
+			pr.style.vis = VIS_HIDDEN
+		elseif _eq_ci_lit(sp, sl, "inherit") then
+			// inherited value already present in style copy
+		else
+			_err(c, ERR_SYNTAX)
+		end
+		return true
+	end
+	return false
+end
+
+function _parse_viewbox(c: *Ctx, pr: *Props, vp: *const u8, vn: u64): bool
+	local vals: [4]i64
+	local pos: u64 = 0
+	local i: u64 = 0
+	while i < 4 do
+		pos = _path_skip_sep(vp, pos, vn)
+		if pos >= vn then
+			_err(c, ERR_SYNTAX)
+			return false
+		end
+		local q: i64 = 0
+		local np, ok = _parse_number(vp, pos, vn, &q)
+		if not ok then
+			_err(c, ERR_SYNTAX)
+			return false
+		end
+		vals[i] = q
+		pos = np
+		i = i + 1
+	end
+	pos = _path_skip_sep(vp, pos, vn)
+	if pos ~= vn then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	pr.geo.vb0 = vals[0]
+	pr.geo.vb1 = vals[1]
+	pr.geo.vb2 = vals[2]
+	pr.geo.vb3 = vals[3]
+	pr.geo.has_vb = 1
+	return true
+end
+
+function _apply_attr(c: *Ctx, pr: *Props, kp: *const u8, kn: u64, vp: *const u8, vn: u64): bool
+	// Presentation / element style properties
+	if _apply_present_prop(c, pr, kp, kn, vp, vn) then
+		return c.err == OK
+	end
+	if _eq_lit(kp, kn, "style") then
+		if not _mark_seen(c, pr, 16) then return false end
+		pr.style_ptr = vp
+		pr.style_len = vn
+		pr.has_style = 1
+		return true
+	end
+	if _eq_lit(kp, kn, "transform") then
+		if not _mark_seen(c, pr, 15) then return false end
+		pr.xform_ptr = vp
+		pr.xform_len = vn
+		pr.has_xform = 1
+		return true
+	end
+	if _eq_lit(kp, kn, "points") then
+		if not _mark_seen(c, pr, 30) then return false end
+		pr.geo.points_ptr = vp
+		pr.geo.points_len = vn
+		return true
+	end
+	if _eq_lit(kp, kn, "d") then
+		if not _mark_seen(c, pr, 31) then return false end
+		pr.geo.d_ptr = vp
+		pr.geo.d_len = vn
+		return true
+	end
+	if _eq_lit(kp, kn, "viewBox") then
+		if not _mark_seen(c, pr, 32) then return false end
+		return _parse_viewbox(c, pr, vp, vn)
+	end
+	if _eq_lit(kp, kn, "preserveAspectRatio") then
+		if not _mark_seen(c, pr, 33) then return false end
+		pr.geo.par_ptr = vp
+		pr.geo.par_len = vn
+		return true
+	end
+	if _eq_lit(kp, kn, "x") then
+		if not _mark_seen(c, pr, 19) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gx)
+	end
+	if _eq_lit(kp, kn, "y") then
+		if not _mark_seen(c, pr, 20) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gy)
+	end
+	if _eq_lit(kp, kn, "width") then
+		if not _mark_seen(c, pr, 17) then return false end
+		local ts: u64 = 0
+		local te: u64 = 0
+		_trim_bounds(vp, vn, &ts, &te)
+		if te > ts and vp[te - 1] == 37 then
+			local q: i64 = 0
+			local np, ok = _parse_number(vp, ts, te - 1, &q)
+			if (not ok) or np ~= te - 1 then
+				_err(c, ERR_SYNTAX)
+				return false
+			end
+			pr.geo.gw = q
+			pr.geo.has_w = 2
+			return true
+		end
+		if not _parse_length_trim(c, vp, vn, &pr.geo.gw) then return false end
+		pr.geo.has_w = 1
+		return true
+	end
+	if _eq_lit(kp, kn, "height") then
+		if not _mark_seen(c, pr, 18) then return false end
+		local ts: u64 = 0
+		local te: u64 = 0
+		_trim_bounds(vp, vn, &ts, &te)
+		if te > ts and vp[te - 1] == 37 then
+			local q: i64 = 0
+			local np, ok = _parse_number(vp, ts, te - 1, &q)
+			if (not ok) or np ~= te - 1 then
+				_err(c, ERR_SYNTAX)
+				return false
+			end
+			pr.geo.gh = q
+			pr.geo.has_h = 2
+			return true
+		end
+		if not _parse_length_trim(c, vp, vn, &pr.geo.gh) then return false end
+		pr.geo.has_h = 1
+		return true
+	end
+	if _eq_lit(kp, kn, "rx") then
+		if not _mark_seen(c, pr, 21) then return false end
+		if not _parse_length_trim(c, vp, vn, &pr.geo.grx) then return false end
+		pr.geo.has_rx = 1
+		return true
+	end
+	if _eq_lit(kp, kn, "ry") then
+		if not _mark_seen(c, pr, 22) then return false end
+		if not _parse_length_trim(c, vp, vn, &pr.geo.gry) then return false end
+		pr.geo.has_ry = 1
+		return true
+	end
+	if _eq_lit(kp, kn, "cx") then
+		if not _mark_seen(c, pr, 23) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gcx)
+	end
+	if _eq_lit(kp, kn, "cy") then
+		if not _mark_seen(c, pr, 24) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gcy)
+	end
+	if _eq_lit(kp, kn, "r") then
+		if not _mark_seen(c, pr, 25) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gr)
+	end
+	if _eq_lit(kp, kn, "x1") then
+		if not _mark_seen(c, pr, 26) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gx1)
+	end
+	if _eq_lit(kp, kn, "y1") then
+		if not _mark_seen(c, pr, 27) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gy1)
+	end
+	if _eq_lit(kp, kn, "x2") then
+		if not _mark_seen(c, pr, 28) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gx2)
+	end
+	if _eq_lit(kp, kn, "y2") then
+		if not _mark_seen(c, pr, 29) then return false end
+		return _parse_length_trim(c, vp, vn, &pr.geo.gy2)
+	end
+	if _eq_lit(kp, kn, "clip-path") then
+		if not _mark_seen(c, pr, 34) then return false end
+		if not _is_none_value(vp, vn) then _err(c, ERR_UNSUPPORTED); return false end
+		return true
+	end
+	if _eq_lit(kp, kn, "mask") then
+		if not _mark_seen(c, pr, 35) then return false end
+		if not _is_none_value(vp, vn) then _err(c, ERR_UNSUPPORTED); return false end
+		return true
+	end
+	if _eq_lit(kp, kn, "filter") then
+		if not _mark_seen(c, pr, 36) then return false end
+		if not _is_none_value(vp, vn) then _err(c, ERR_UNSUPPORTED); return false end
+		return true
+	end
+	if _eq_lit(kp, kn, "vector-effect") then
+		if not _mark_seen(c, pr, 37) then return false end
+		if not _is_none_value(vp, vn) then _err(c, ERR_UNSUPPORTED); return false end
+		return true
+	end
+	if _eq_lit(kp, kn, "mix-blend-mode") then
+		if not _mark_seen(c, pr, 38) then return false end
+		local s: u64 = 0
+		local e: u64 = 0
+		_trim_bounds(vp, vn, &s, &e)
+		local sp: *const u8 = _slice_ptr(vp, s)
+		local sl: u64 = e - s
+		if not _eq_ci_lit(sp, sl, "normal") then
+			_err(c, ERR_UNSUPPORTED)
+			return false
+		end
+		return true
+	end
+	// Ignored non-visual metadata attributes
+	if _eq_lit(kp, kn, "id") or _eq_lit(kp, kn, "class") or _eq_lit(kp, kn, "version") or _eq_lit(kp, kn, "role") or _eq_lit(kp, kn, "focusable") or _eq_lit(kp, kn, "tabindex") or _eq_lit(kp, kn, "lang") or _eq_lit(kp, kn, "space") then
+		return true
+	end
+	if _starts_ci(kp, kn, "xmlns") or _starts_ci(kp, kn, "xml:") or _starts_ci(kp, kn, "aria-") or _starts_ci(kp, kn, "data-") then
+		return true
+	end
+	_err(c, ERR_UNSUPPORTED)
+	return false
+end
+
+function _is_none_value(vp: *const u8, vn: u64): bool
+	local s: u64 = 0
+	local e: u64 = 0
+	_trim_bounds(vp, vn, &s, &e)
+	if s >= e then return true end
+	return _eq_ci_lit(_slice_ptr(vp, s), e - s, "none")
+end
+
+function _apply_style_attr(c: *Ctx, pr: *Props)
+	if pr.has_style == 0 then return end
+	local p: *const u8 = pr.style_ptr
+	local n: u64 = pr.style_len
+	local pos: u64 = 0
+	while pos < n do
+		local ds: u64 = pos
+		while pos < n and p[pos] ~= 59 do
+			pos = pos + 1
+		end
+		local de: u64 = pos
+		if pos < n then pos = pos + 1 end
+		local s: u64 = 0
+		local e: u64 = 0
+		_trim_bounds(_slice_ptr(p, ds), de - ds, &s, &e)
+		if e > s then
+			local decl: *const u8 = _slice_ptr(p, ds + s)
+			local dl: u64 = e - s
+			// find ':'
+			local ci: u64 = 0
+			while ci < dl and decl[ci] ~= 58 do
+				ci = ci + 1
+			end
+			if ci >= dl then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			local ks: u64 = 0
+			local ke: u64 = 0
+			_trim_bounds(decl, ci, &ks, &ke)
+			local vs: u64 = 0
+			local ve: u64 = 0
+			_trim_bounds(_slice_ptr(decl, ci + 1), dl - (ci + 1), &vs, &ve)
+			// Strip trailing !important case-insensitively
+			local vp: *const u8 = _slice_ptr(decl, ci + 1 + vs)
+			local vl: u64 = ve - vs
+			if vl >= 10 and _eq_ci_lit(_slice_ptr(vp, vl - 10), 10, "!important") then
+				vl = vl - 10
+				local ts: u64 = 0
+				local te: u64 = 0
+				_trim_bounds(vp, vl, &ts, &te)
+				vp = _slice_ptr(vp, ts)
+				vl = te - ts
+			end
+			local kp: *const u8 = _slice_ptr(decl, ks)
+			local kl: u64 = ke - ks
+			if not _apply_present_prop(c, pr, kp, kl, vp, vl) then
+				_err(c, ERR_UNSUPPORTED)
+				return
+			end
+			if c.err ~= OK then return end
+		end
+	end
+end
+
+// ============================================================================
+// Shape Handling
+// ============================================================================
+
+function _emit_rect_line(c: *Ctx, x: i64, y: i64, w: i64, h: i64)
+	_body(c)
+	_w_lit(c, "rect ")
+	_fmt_num(c, x, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, y, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, w, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, h, 4)
+	_w_byte(c, 10)
+end
+
+function _emit_roundrect_line(c: *Ctx, x: i64, y: i64, w: i64, h: i64, r: i64)
+	_body(c)
+	_w_lit(c, "roundrect ")
+	_fmt_num(c, x, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, y, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, w, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, h, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, r, 4)
+	_w_byte(c, 10)
+end
+
+function _emit_circle_line(c: *Ctx, x: i64, y: i64, r: i64)
+	_body(c)
+	_w_lit(c, "circle ")
+	_fmt_num(c, x, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, y, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, r, 4)
+	_w_byte(c, 10)
+end
+
+function _emit_ellipse_line(c: *Ctx, x: i64, y: i64, rx: i64, ry: i64)
+	_body(c)
+	_w_lit(c, "ellipse ")
+	_fmt_num(c, x, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, y, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, rx, 4)
+	_w_byte(c, 32)
+	_fmt_num(c, ry, 4)
+	_w_byte(c, 10)
+end
+
+function _emit_rounded_rect_path(c: *Ctx, x: i64, y: i64, w: i64, h: i64, rx: i64, ry: i64)
+	local xr: i64 = x + w
+	local yb: i64 = y + h
+	_p_move(c, 1, x + rx, y)
+	if w - 2 * rx > 0 then
+		_p_line(c, 1, xr - rx, y)
+	end
+	_p_arc(c, 1, rx, ry, 0, 0, 1, xr, y + ry)
+	if h - 2 * ry > 0 then
+		_p_line(c, 1, xr, yb - ry)
+	end
+	_p_arc(c, 1, rx, ry, 0, 0, 1, xr - rx, yb)
+	if w - 2 * rx > 0 then
+		_p_line(c, 1, x + rx, yb)
+	end
+	_p_arc(c, 1, rx, ry, 0, 0, 1, x, yb - ry)
+	if h - 2 * ry > 0 then
+		_p_line(c, 1, x, y + ry)
+	end
+	_p_arc(c, 1, rx, ry, 0, 0, 1, x + rx, y)
+	_p_close(c, 1)
+end
+
+function _handle_shape(c: *Ctx, kind: u32, pr: *Props)
+	local st: Style = pr.style
+	local drawable: bool = false
+	local rw: i64 = pr.geo.gw
+	local rh: i64 = pr.geo.gh
+	local rrx: i64 = pr.geo.grx
+	local rry: i64 = pr.geo.gry
+	local pcnt: u64 = 0
+	if kind == SK_RECT then
+		if pr.geo.has_w == 2 or pr.geo.has_h == 2 then
+			_err(c, ERR_UNSUPPORTED)
+			return
+		end
+		if rw < 0 or rh < 0 then _err(c, ERR_RANGE); return end
+		if pr.geo.has_rx == 0 and pr.geo.has_ry ~= 0 then rrx = rry end
+		if pr.geo.has_ry == 0 and pr.geo.has_rx ~= 0 then rry = rrx end
+		if rrx < 0 or rry < 0 then _err(c, ERR_RANGE); return end
+		if rrx > rw / 2 then rrx = rw / 2 end
+		if rry > rh / 2 then rry = rh / 2 end
+		drawable = rw > 0 and rh > 0
+	elseif kind == SK_CIRCLE then
+		if pr.geo.gr < 0 then _err(c, ERR_RANGE); return end
+		drawable = pr.geo.gr > 0
+	elseif kind == SK_ELLIPSE then
+		if rrx < 0 or rry < 0 then _err(c, ERR_RANGE); return end
+		drawable = rrx > 0 and rry > 0
+	elseif kind == SK_LINE then
+		drawable = true
+	elseif kind == SK_POLYLINE or kind == SK_POLYGON then
+		if pr.geo.points_ptr ~= nil and pr.geo.points_len > 0 then
+			_points_validate(c, pr.geo.points_ptr, pr.geo.points_len, &pcnt)
+			if c.err ~= OK then return end
+		end
+		drawable = pcnt >= 4
+	elseif kind == SK_PATH then
+		if pr.geo.d_ptr ~= nil and _has_nonws(pr.geo.d_ptr, pr.geo.d_len) then
+			c.saw_op = 0
+			_parse_path(c, pr.geo.d_ptr, pr.geo.d_len, 0)
+			if c.err ~= OK then return end
+			drawable = c.saw_op ~= 0
+		end
+	end
+	if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
+		_emit_transform(c, pr.xform_ptr, pr.xform_len, 0)
+		if c.err ~= OK then return end
+	end
+	// Resolve effective paints
+	local fk: u32 = 0
+	local frgba: u32 = 0
+	local sk: u32 = 0
+	local srgba: u32 = 0
+	if st.has_color == 0 and ((st.fill_kind == PAINT_CURRENT and st.fill_opacity ~= ONE) or (st.stroke_kind == PAINT_CURRENT and st.stroke_opacity ~= ONE)) then
+		_err(c, ERR_UNSUPPORTED)
+		return
+	end
+	_resolve_paint(&st, st.fill_kind, st.fill_rgba, st.fill_opacity, &fk, &frgba)
+	_resolve_paint(&st, st.stroke_kind, st.stroke_rgba, st.stroke_opacity, &sk, &srgba)
+	if sk ~= 0 and st.stroke_width > 0 then
+		if st.stroke_width <= 900000000000000 then
+			local w_r4: i64 = (st.stroke_width * 10000 + (ONE / 2)) / ONE
+			if w_r4 <= 0 then sk = 0 end
+		end
+	else
+		sk = 0
+	end
+	if not drawable or st.vis ~= VIS_VISIBLE then return end
+	if pr.opacity <= 0 then return end
+	if fk == 0 and sk == 0 then return end
+	local pushed: bool = false
+	if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
+		_vex_push(c)
+		if c.err ~= OK then return end
+		_emit_transform(c, pr.xform_ptr, pr.xform_len, 1)
+		if c.err ~= OK then return end
+		pushed = true
+	end
+	_emit_state(c, fk, frgba, sk, srgba, st.stroke_width, st.cap as u32, st.join as u32, st.miter, st.fill_rule as u32, pr.opacity)
+	if kind == SK_RECT then
+		if rrx <= 0 or rry <= 0 then
+			_emit_rect_line(c, pr.geo.gx, pr.geo.gy, rw, rh)
+		elseif rrx == rry then
+			local rmax: i64 = _min64(rw, rh) / 2
+			local rad: i64 = _min64(_min64(rrx, rry), rmax)
+			_emit_roundrect_line(c, pr.geo.gx, pr.geo.gy, rw, rh, rad)
+		else
+			_emit_rounded_rect_path(c, pr.geo.gx, pr.geo.gy, rw, rh, rrx, rry)
+			_p_end(c)
+		end
+	elseif kind == SK_CIRCLE then
+		_emit_circle_line(c, pr.geo.gcx, pr.geo.gcy, pr.geo.gr)
+	elseif kind == SK_ELLIPSE then
+		_emit_ellipse_line(c, pr.geo.gcx, pr.geo.gcy, rrx, rry)
+	elseif kind == SK_LINE then
+		_p_move(c, 1, pr.geo.gx1, pr.geo.gy1)
+		_p_line(c, 1, pr.geo.gx2, pr.geo.gy2)
+		_p_end(c)
+	elseif kind == SK_POLYLINE or kind == SK_POLYGON then
+		_points_emit(c, pr.geo.points_ptr, pr.geo.points_len, pcnt, kind == SK_POLYGON)
+		_p_end(c)
+	elseif kind == SK_PATH then
+		_parse_path(c, pr.geo.d_ptr, pr.geo.d_len, 1)
+		_p_end(c)
+	end
+	if pushed then
+		_vex_pop(c)
+	end
+end
+
+// ============================================================================
+// XML Scanner & Element Recursion
+// ============================================================================
+
+function _skip_ws_bytes(c: *Ctx): u64
+	local p: u64 = c.pos
+	while p < c.len and _is_ws(c.src[p]) do
+		p = p + 1
+	end
+	c.pos = p
+	return p
+end
+
+function _starts_at(c: *Ctx, pos: u64, lit: *const u8): bool
+	local ln: u64 = _lit_len(lit)
+	if pos + ln > c.len then return false end
+	local i: u64 = 0
+	while i < ln do
+		if c.src[pos + i] ~= lit[i] then return false end
+		i = i + 1
+	end
+	return true
+end
+
+function _find_seq(c: *Ctx, start: u64, lit: *const u8): u64
+	local ln: u64 = _lit_len(lit)
+	local p: u64 = start
+	while p + ln <= c.len do
+		if _starts_at(c, p, lit) then return p end
+		p = p + 1
+	end
+	return c.len + 1
+end
+
+function _skip_misc(c: *Ctx)
+	while true do
+		_skip_ws_bytes(c)
+		if c.pos >= c.len then return end
+		if _starts_at(c, c.pos, "<!--") then
+			local e: u64 = _find_seq(c, c.pos + 4, "-->")
+			if e > c.len then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			c.pos = e + 3
+		elseif _starts_at(c, c.pos, "<?") then
+			local e: u64 = _find_seq(c, c.pos + 2, "?>")
+			if e > c.len then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			c.pos = e + 2
+		elseif _starts_at(c, c.pos, "<!") then
+			_err(c, ERR_UNSUPPORTED)
+			return
+		else
+			return
+		end
+	end
+end
+
+function _parse_tag_name(c: *Ctx, out_p: **const u8, out_n: *u64): bool
+	local start: u64 = c.pos
+	local pos: u64 = start
+	if pos >= c.len then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	local c0: u8 = c.src[pos]
+	if not (_is_alpha(c0) or c0 == 95) then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	while pos < c.len do
+		local ch: u8 = c.src[pos]
+		if _is_alpha(ch) or _is_digit(ch) or ch == 95 or ch == 45 or ch == 58 or ch == 46 then
+			pos = pos + 1
+		else
+			break
+		end
+	end
+	out_p.* = _slice_ptr(c.src, start)
+	out_n.* = pos - start
+	c.pos = pos
+	return true
+end
+
+function _scan_open_tag_end(c: *Ctx, out_self: *u32): bool
+	local quote: u8 = 0
+	while c.pos < c.len do
+		local ch: u8 = c.src[c.pos]
+		if quote ~= 0 then
+			if ch == quote then quote = 0 end
+			c.pos = c.pos + 1
+		else
+			if ch == 34 or ch == 39 then
+				quote = ch
+				c.pos = c.pos + 1
+			elseif ch == 62 then
+				local prev: u8 = 0
+				if c.pos > 0 then prev = c.src[c.pos - 1] end
+				if prev == 47 then
+					out_self.* = 1
+				else
+					out_self.* = 0
+				end
+				c.pos = c.pos + 1
+				return true
+			else
+				c.pos = c.pos + 1
+			end
+		end
+	end
+	_err(c, ERR_SYNTAX)
+	return false
+end
+
+function _skip_until_close(c: *Ctx, name_p: *const u8, name_n: u64)
+	local depth: u32 = 1
+	while depth > 0 do
+		// scan to next '<'
+		while c.pos < c.len and c.src[c.pos] ~= 60 do
+			c.pos = c.pos + 1
+		end
+		if c.pos >= c.len then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		c.pos = c.pos + 1
+		if c.pos < c.len and c.src[c.pos] == 47 then
+			c.pos = c.pos + 1
+			local np: *const u8 = nil
+			local nl: u64 = 0
+			if not _parse_tag_name(c, &np, &nl) then return end
+			_skip_ws_bytes(c)
+			if c.pos >= c.len or c.src[c.pos] ~= 62 then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			c.pos = c.pos + 1
+			if nl == name_n and _eq_slice(np, nl, name_p, name_n) then
+				depth = depth - 1
+			end
+		elseif c.pos < c.len and c.src[c.pos] == 33 then
+			if _starts_at(c, c.pos, "!--") then
+				local e: u64 = _find_seq(c, c.pos + 3, "-->")
+				if e > c.len then
+					_err(c, ERR_SYNTAX)
+					return
+				end
+				c.pos = e + 3
+			elseif _starts_at(c, c.pos, "![CDATA[") then
+				local e: u64 = _find_seq(c, c.pos + 8, "]]>")
+				if e > c.len then
+					_err(c, ERR_SYNTAX)
+					return
+				end
+				c.pos = e + 3
+			else
+				local e: u64 = _find_seq(c, c.pos, ">")
+				if e > c.len then
+					_err(c, ERR_SYNTAX)
+					return
+				end
+				c.pos = e + 1
+			end
+		elseif c.pos < c.len and c.src[c.pos] == 63 then
+			local e: u64 = _find_seq(c, c.pos, "?>")
+			if e > c.len then
+				_err(c, ERR_SYNTAX)
+				return
+			end
+			c.pos = e + 2
+		else
+			local np: *const u8 = nil
+			local nl: u64 = 0
+			if not _parse_tag_name(c, &np, &nl) then return end
+			local self: u32 = 0
+			if not _scan_open_tag_end(c, &self) then return end
+			if self == 0 and nl == name_n and _eq_slice(np, nl, name_p, name_n) then
+				depth = depth + 1
+			end
+		end
+	end
+end
+
+function _consume_close_tag(c: *Ctx, name_p: *const u8, name_n: u64): bool
+	if c.pos + 2 > c.len or c.src[c.pos] ~= 60 or c.src[c.pos + 1] ~= 47 then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	c.pos = c.pos + 2
+	local np: *const u8 = nil
+	local nl: u64 = 0
+	if not _parse_tag_name(c, &np, &nl) then return false end
+	_skip_ws_bytes(c)
+	if c.pos >= c.len or c.src[c.pos] ~= 62 then
+		_err(c, ERR_SYNTAX)
+		return false
+	end
+	c.pos = c.pos + 1
+	if nl ~= name_n or not _eq_slice(np, nl, name_p, name_n) then
+		_err(c, ERR_UNBALANCED)
+		return false
+	end
+	return true
+end
+
+function _consume_empty_children(c: *Ctx, name_p: *const u8, name_n: u64)
+	while true do
+		_skip_misc(c)
+		if c.err ~= OK then return end
+		if c.pos >= c.len then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		if c.src[c.pos] == 60 then
+			if c.pos + 1 < c.len and c.src[c.pos + 1] == 47 then
+				_consume_close_tag(c, name_p, name_n)
+				return
+			end
+			_err(c, ERR_UNSUPPORTED)
+			return
+		end
+		// character data: only whitespace allowed
+		while c.pos < c.len and c.src[c.pos] ~= 60 do
+			if not _is_ws(c.src[c.pos]) then
+				_err(c, ERR_UNSUPPORTED)
+				return
+			end
+			c.pos = c.pos + 1
+		end
+	end
+end
+
+function _skip_element_raw(c: *Ctx, name_p: *const u8, name_n: u64)
+	local self: u32 = 0
+	if not _scan_open_tag_end(c, &self) then return end
+	if self ~= 0 then return end
+	_skip_until_close(c, name_p, name_n)
+end
+
+function _parse_children(c: *Ctx, parent_style: *const Style, depth: u32, close_p: *const u8, close_n: u64)
+	while true do
+		_skip_misc(c)
+		if c.err ~= OK then return end
+		if c.pos >= c.len then
+			_err(c, ERR_SYNTAX)
+			return
+		end
+		if c.src[c.pos] == 60 then
+			if c.pos + 1 < c.len and c.src[c.pos + 1] == 47 then
+				_consume_close_tag(c, close_p, close_n)
+				return
+			end
+			if depth >= MAX_DEPTH then
+				_err(c, ERR_LIMIT)
+				return
+			end
+			_parse_element(c, parent_style, depth + 1, 0)
+			if c.err ~= OK then return end
+		else
+			// character data outside text is non-rendering; reject non-whitespace to avoid loss
+			while c.pos < c.len and c.src[c.pos] ~= 60 do
+				if not _is_ws(c.src[c.pos]) then
+					_err(c, ERR_UNSUPPORTED)
+					return
+				end
+				c.pos = c.pos + 1
+			end
+		end
+	end
+end
+
+// ============================================================================
+// Element Parsing
+// ============================================================================
+
+function _parse_attrs(c: *Ctx, pr: *Props, out_self: *u32): bool
+	while true do
+		_skip_ws_bytes(c)
+		if c.pos >= c.len then
+			_err(c, ERR_SYNTAX)
+			return false
+		end
+		local ch: u8 = c.src[c.pos]
+		if ch == 62 then
+			c.pos = c.pos + 1
+			out_self.* = 0
+			return true
+		end
+		if ch == 47 and c.pos + 1 < c.len and c.src[c.pos + 1] == 62 then
+			c.pos = c.pos + 2
+			out_self.* = 1
+			return true
+		end
+		// attribute name
+		local astart: u64 = c.pos
+		while c.pos < c.len do
+			local ac: u8 = c.src[c.pos]
+			if _is_ws(ac) or ac == 61 or ac == 62 or ac == 47 then
+				break
+			end
+			if not (_is_alpha(ac) or _is_digit(ac) or ac == 95 or ac == 45 or ac == 58 or ac == 46) then
+				_err(c, ERR_SYNTAX)
+				return false
+			end
+			c.pos = c.pos + 1
+		end
+		if c.pos == astart then
+			_err(c, ERR_SYNTAX)
+			return false
+		end
+		local np: *const u8 = _slice_ptr(c.src, astart)
+		local nl: u64 = c.pos - astart
+		_skip_ws_bytes(c)
+		if c.pos >= c.len or c.src[c.pos] ~= 61 then
+			_err(c, ERR_SYNTAX)
+			return false
+		end
+		c.pos = c.pos + 1
+		_skip_ws_bytes(c)
+		if c.pos >= c.len or (c.src[c.pos] ~= 34 and c.src[c.pos] ~= 39) then
+			_err(c, ERR_SYNTAX)
+			return false
+		end
+		local quote: u8 = c.src[c.pos]
+		c.pos = c.pos + 1
+		local vs: u64 = c.pos
+		while c.pos < c.len and c.src[c.pos] ~= quote do
+			local vc: u8 = c.src[c.pos]
+			if vc == 60 then
+				_err(c, ERR_SYNTAX)
+				return false
+			end
+			if vc == 38 then
+				_err(c, ERR_UNSUPPORTED)
+				return false
+			end
+			c.pos = c.pos + 1
+		end
+		if c.pos >= c.len then
+			_err(c, ERR_SYNTAX)
+			return false
+		end
+		local vp: *const u8 = _slice_ptr(c.src, vs)
+		local vl: u64 = c.pos - vs
+		c.pos = c.pos + 1
+		if not _apply_attr(c, pr, np, nl, vp, vl) then
+			return false
+		end
+	end
+end
+
+function _identify_tag(np: *const u8, nl: u64): u32
+	if _eq_lit(np, nl, "svg") then return SK_SVG end
+	if _eq_lit(np, nl, "g") then return SK_GROUP end
+	if _eq_lit(np, nl, "rect") then return SK_RECT end
+	if _eq_lit(np, nl, "circle") then return SK_CIRCLE end
+	if _eq_lit(np, nl, "ellipse") then return SK_ELLIPSE end
+	if _eq_lit(np, nl, "line") then return SK_LINE end
+	if _eq_lit(np, nl, "polyline") then return SK_POLYLINE end
+	if _eq_lit(np, nl, "polygon") then return SK_POLYGON end
+	if _eq_lit(np, nl, "path") then return SK_PATH end
+	return 0
+end
+
+function _is_skip_tag(np: *const u8, nl: u64): bool
+	if _eq_lit(np, nl, "title") then return true end
+	if _eq_lit(np, nl, "desc") then return true end
+	if _eq_lit(np, nl, "metadata") then return true end
+	return false
+end
+
+function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root: u32)
+	if c.pos >= c.len or c.src[c.pos] ~= 60 then
+		_err(c, ERR_SYNTAX)
+		return
+	end
+	c.pos = c.pos + 1
+	if c.pos < c.len and (c.src[c.pos] == 47 or c.src[c.pos] == 33 or c.src[c.pos] == 63) then
+		_err(c, ERR_SYNTAX)
+		return
+	end
+	local tag_p: *const u8 = nil
+	local tag_n: u64 = 0
+	if not _parse_tag_name(c, &tag_p, &tag_n) then return end
+	// Non-rendering metadata elements: skip subtree
+	if is_root == 0 and _is_skip_tag(tag_p, tag_n) then
+		_skip_element_raw(c, tag_p, tag_n)
+		return
+	end
+	if _eq_lit(tag_p, tag_n, "svg") and is_root == 0 then
+		_err(c, ERR_UNSUPPORTED)
+		return
+	end
+	if is_root ~= 0 and not _eq_lit(tag_p, tag_n, "svg") then
+		_err(c, ERR_SYNTAX)
+		return
+	end
+	local kind: u32 = _identify_tag(tag_p, tag_n)
+	if kind == 0 then
+		_err(c, ERR_UNSUPPORTED)
+		return
+	end
+	local pr: Props
+	pr.style = parent_style.*
+	pr.geo.gx = 0
+	pr.geo.gy = 0
+	pr.geo.gw = 0
+	pr.geo.gh = 0
+	pr.geo.grx = 0
+	pr.geo.gry = 0
+	pr.geo.gcx = 0
+	pr.geo.gcy = 0
+	pr.geo.gr = 0
+	pr.geo.gx1 = 0
+	pr.geo.gy1 = 0
+	pr.geo.gx2 = 0
+	pr.geo.gy2 = 0
+	pr.geo.vb0 = 0
+	pr.geo.vb1 = 0
+	pr.geo.vb2 = 0
+	pr.geo.vb3 = 0
+	pr.geo.has_w = 0
+	pr.geo.has_h = 0
+	pr.geo.has_rx = 0
+	pr.geo.has_ry = 0
+	pr.geo.has_vb = 0
+	pr.geo.points_ptr = nil
+	pr.geo.points_len = 0
+	pr.geo.d_ptr = nil
+	pr.geo.d_len = 0
+	pr.geo.par_ptr = nil
+	pr.geo.par_len = 0
+	pr.opacity = ONE
+	pr.display_none = 0
+	pr.has_xform = 0
+	pr.has_style = 0
+	pr.seen = 0
+	pr.xform_ptr = nil
+	pr.xform_len = 0
+	pr.style_ptr = nil
+	pr.style_len = 0
+	local self_closing: u32 = 0
+	if not _parse_attrs(c, &pr, &self_closing) then return end
+	_apply_style_attr(c, &pr)
+	if c.err ~= OK then return end
+
+	if kind == SK_SVG then
+		local cw: i64 = 16 * ONE
+		local chh: i64 = 16 * ONE
+		if pr.geo.has_w == 1 then
+			cw = pr.geo.gw
+		elseif pr.geo.has_vb ~= 0 then
+			cw = pr.geo.vb2
+		end
+		if pr.geo.has_h == 1 then
+			chh = pr.geo.gh
+		elseif pr.geo.has_vb ~= 0 then
+			chh = pr.geo.vb3
+		end
+		if cw <= 0 or chh <= 0 or cw > MAX_CANVAS_Q or chh > MAX_CANVAS_Q then
+			_err(c, ERR_RANGE)
+			return
+		end
+		if pr.geo.has_vb ~= 0 then
+			if pr.geo.vb2 <= 0 or pr.geo.vb3 <= 0 or pr.geo.vb2 > MAX_CANVAS_Q or pr.geo.vb3 > MAX_CANVAS_Q then
+				_err(c, ERR_RANGE)
+				return
+			end
+		end
+		if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
+			_err(c, ERR_UNSUPPORTED)
+			return
+		end
+		if pr.opacity > 0 and pr.opacity < ONE then
+			_err(c, ERR_UNSUPPORTED)
+			return
+		end
+		c.canvas_w = cw
+		c.canvas_h = chh
+		// do_write header
+		_w_lit(c, "vex 1")
+		_w_byte(c, 10)
+		_w_lit(c, "canvas ")
+		_fmt_num(c, cw, 4)
+		_w_byte(c, 32)
+		_fmt_num(c, chh, 4)
+		_w_byte(c, 10)
+		local blank: bool = pr.display_none ~= 0 or pr.opacity <= 0
+		local pushed_vb: bool = false
+		if not blank and pr.geo.has_vb ~= 0 then
+			local need_sx: bool = pr.geo.vb2 ~= cw
+			local need_sy: bool = pr.geo.vb3 ~= chh
+			local need_tr: bool = pr.geo.vb0 ~= 0 or pr.geo.vb1 ~= 0
+			local meet = true
+			if pr.geo.par_ptr ~= nil then
+				local s: u64 = 0
+				local e: u64 = 0
+				_trim_bounds(pr.geo.par_ptr, pr.geo.par_len, &s, &e)
+				local pp: *const u8 = _slice_ptr(pr.geo.par_ptr, s)
+				local pl: u64 = e - s
+				meet = not _eq_lit(pp, pl, "none")
+				if meet and not _eq_lit(pp, pl, "xMidYMid meet") and not _eq_lit(pp, pl, "xMidYMid") then
+					_err(c, ERR_UNSUPPORTED)
+					return
+				end
+			end
+			if need_sx or need_sy or need_tr then
+				_vex_push(c)
+				if c.err ~= OK then return end
+				pushed_vb = true
+				// Center both coordinate systems before applying the smaller scale.
+				if meet and _mul_cmp(pr.geo.vb2 as u64, chh as u64, pr.geo.vb3 as u64, cw as u64) ~= 0 then
+					_w_lit(c, "translate ")
+					_fmt_num(c, cw / 2, 4)
+					_w_byte(c, 32)
+					_fmt_num(c, chh / 2, 4)
+					_w_byte(c, 10)
+					pr.geo.vb0 += pr.geo.vb2 / 2
+					pr.geo.vb1 += pr.geo.vb3 / 2
+					need_tr = true
+					if _mul_cmp(pr.geo.vb2 as u64, chh as u64, pr.geo.vb3 as u64, cw as u64) > 0 then
+						chh = cw
+						pr.geo.vb3 = pr.geo.vb2
+					else
+						cw = chh
+						pr.geo.vb2 = pr.geo.vb3
+					end
+				end
+				if need_sx or need_sy then
+					_w_lit(c, "scale ")
+					_fmt_ratio(c, cw, pr.geo.vb2, 6)
+					_w_byte(c, 32)
+					_fmt_ratio(c, chh, pr.geo.vb3, 6)
+					_w_byte(c, 10)
+				end
+				if need_tr then
+					_w_lit(c, "translate ")
+					_fmt_num(c, 0 - pr.geo.vb0, 4)
+					_w_byte(c, 32)
+					_fmt_num(c, 0 - pr.geo.vb1, 4)
+					_w_byte(c, 10)
+				end
+			end
+		end
+		if blank then
+			if self_closing == 0 then
+				_skip_until_close(c, tag_p, tag_n)
+			end
+		else
+			if self_closing == 0 then
+				_parse_children(c, &pr.style, depth, tag_p, tag_n)
+				if c.err ~= OK then return end
+			end
+		end
+		if pushed_vb then
+			_vex_pop(c)
+		end
+		return
+	end
+
+	if pr.display_none ~= 0 or pr.opacity <= 0 then
+		if self_closing == 0 then
+			_skip_until_close(c, tag_p, tag_n)
+		end
+		return
+	end
+	if pr.opacity < ONE and kind == SK_GROUP then
+		_err(c, ERR_UNSUPPORTED)
+		return
+	end
+
+	if kind == SK_GROUP then
+		local xpushed: bool = false
+		if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
+			_emit_transform(c, pr.xform_ptr, pr.xform_len, 0)
+			if c.err ~= OK then return end
+		end
+		if self_closing ~= 0 then
+			return
+		end
+		if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
+			_vex_push(c)
+			if c.err ~= OK then return end
+			_emit_transform(c, pr.xform_ptr, pr.xform_len, 1)
+			if c.err ~= OK then return end
+			xpushed = true
+		end
+		_parse_children(c, &pr.style, depth, tag_p, tag_n)
+		if c.err ~= OK then return end
+		if xpushed then
+			_vex_pop(c)
+		end
+		return
+	end
+
+	// Shape
+	if self_closing == 0 then
+		_consume_empty_children(c, tag_p, tag_n)
+		if c.err ~= OK then return
+		end
+	end
+	_handle_shape(c, kind, &pr)
+end
+
+// ============================================================================
+// Public Entry Point
+// ============================================================================
+
+export function convert(input: *const u8, length: usize, output: *u8, capacity: usize): (usize, u32)
+	if input == nil or length == 0 then
+		return 0, ERR_BAD_ARG
+	end
+	if (length as u64) > MAX_INPUT_BYTES then
+		return 0, ERR_LIMIT
+	end
+	if not _valid_utf8(input, length as u64) then
+		return 0, ERR_SYNTAX
+	end
+	local c: Ctx
+	c.src = input
+	c.len = length as u64
+	c.pos = 0
+	c.dst = output
+	c.cap = capacity as u64
+	c.out_pos = 0
+	c.err = OK
+	c.body_started = 0
+	c.path_open = 0
+	c.push_depth = 0
+	c.saw_op = 0
+	c.canvas_w = 0
+	c.canvas_h = 0
+	// Default VEX do_write state: black fill, no stroke, width 1, miter 4, nonzero, opaque
+	c.cur.fill_kind = 1
+	c.cur.fill_rgba = 0x000000FF
+	c.cur.stroke_kind = 0
+	c.cur.stroke_rgba = 0
+	c.cur.width = ONE
+	c.cur.miter = 4 * ONE
+	c.cur.winding = 0
+	c.cur.cap = 0
+	c.cur.join = 0
+	c.cur.opacity = ONE
+	// Optional UTF-8 BOM
+	if c.len >= 3 and c.src[0] == 0xEF and c.src[1] == 0xBB and c.src[2] == 0xBF then
+		c.pos = 3
+	end
+	_skip_misc(&c)
+	if c.err ~= OK then return 0, c.err end
+	if c.pos >= c.len then
+		return 0, ERR_SYNTAX
+	end
+	local root_style: Style
+	root_style.fill_kind = PAINT_RGBA
+	root_style.stroke_kind = PAINT_NONE
+	root_style.fill_rule = 0
+	root_style.cap = 0
+	root_style.join = 0
+	root_style.vis = VIS_VISIBLE
+	root_style.has_color = 0
+	root_style._pad1 = 0
+	root_style.fill_rgba = 0x000000FF
+	root_style.stroke_rgba = 0
+	root_style.color_rgba = 0x000000FF
+	root_style._pad2 = 0
+	root_style.fill_opacity = ONE
+	root_style.stroke_opacity = ONE
+	root_style.stroke_width = ONE
+	root_style.miter = 4 * ONE
+	_parse_element(&c, &root_style, 0, 1)
+	if c.err ~= OK then
+		return 0, c.err
+	end
+	if c.path_open ~= 0 then
+		_p_end(&c)
+	end
+	if c.push_depth ~= 0 then
+		return 0, ERR_UNBALANCED
+	end
+	_skip_misc(&c)
+	if c.err ~= OK then return 0, c.err end
+	if c.pos ~= c.len then
+		return 0, ERR_SYNTAX
+	end
+	if output ~= nil and c.out_pos > c.cap then
+		return c.out_pos as usize, ERR_BUFFER
+	end
+	return c.out_pos as usize, OK
+end
+
+end
