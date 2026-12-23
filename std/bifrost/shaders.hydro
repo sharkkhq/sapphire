@@ -1064,6 +1064,7 @@ export shader fragment standard_tex_fs
 	texture tex0: texture2d @ 0
 	texture tex1: texture2d @ 1
 	texture tex2: texture2d @ 2
+	texture tex3: texture2d @ 3
 	mrt 0, rgba
 	input v: TexStandardLink @ varyings
 	output out_col: f32x4 @ mrt0
@@ -1097,7 +1098,12 @@ export shader fragment standard_tex_fs
 		local sn: f32x4 = sample2d(tex2, v.uv_x, v.uv_y)
 		sn.x = fma(sn.x, 2.0, -1.0)
 		sn.y = fma(sn.y, 2.0, -1.0)
-		sn.z = fma(sn.z, 2.0, -1.0)
+		// Two-channel normals (e.g. BC5) have no authored blue channel.
+		if (u.mat_flags & 256) ~= 0 then
+			sn.z = sqrt(max(1.0 - sn.x * sn.x - sn.y * sn.y, 0.0))
+		else
+			sn.z = fma(sn.z, 2.0, -1.0)
+		end
 		nx = nx * sn.z
 		ny = ny * sn.z
 		nz = nz * sn.z
@@ -1314,16 +1320,26 @@ export shader fragment standard_tex_fs
 	out_col.z = fma(out_col.a, u.light_col_amb.z, out_col.z)
 	out_col.z = out_col.z + u.emissive_rough.z
 
-	// Interleaved Reinhard tonemap
-	nx = out_col.x + 1.0
-	ny = out_col.y + 1.0
-	nz = out_col.z + 1.0
-	nx = rcp(nx)
-	ny = rcp(ny)
-	nz = rcp(nz)
-	out_col.x = out_col.x * nx
-	out_col.y = out_col.y * ny
-	out_col.z = out_col.z * nz
+	// Optional emissive map (bit 3)
+	if (u.mat_flags & 8) ~= 0 then
+		local sem: f32x4 = sample2d(tex3, v.uv_x, v.uv_y)
+		out_col.x = out_col.x + sem.x
+		out_col.y = out_col.y + sem.y
+		out_col.z = out_col.z + sem.z
+	end
+
+	// Interleaved Reinhard tonemap (skipped when bit 5 MAT_FLG_LINEAR_HDR is set for PostChain HDR)
+	if (u.mat_flags & 32) == 0 then
+		nx = out_col.x + 1.0
+		ny = out_col.y + 1.0
+		nz = out_col.z + 1.0
+		nx = rcp(nx)
+		ny = rcp(ny)
+		nz = rcp(nz)
+		out_col.x = out_col.x * nx
+		out_col.y = out_col.y * ny
+		out_col.z = out_col.z * nz
+	end
 
 	// 8. Optional linear/exp distance fog
 	local fm: u32 = u.fog_packed >> 24
@@ -1514,23 +1530,28 @@ export shader fragment standard_multilight_fs
 			lu = lu + 0.5
 			lu = lu * inv_w
 			local r0: f32x4 = sample2d(tex0, lu, 0.25)
+			local r1: f32x4 = sample2d(tex0, lu, 0.75)
 			out_col.w = 0.0
-			if r0.w <= 0.0 then
-				// Directional light
-				r0.w = r0.x * r0.x
-				r0.w = fma(r0.y, r0.y, r0.w)
-				r0.w = fma(r0.z, r0.z, r0.w)
-				r0.w = max(r0.w, 0.00001)
-				r0.w = rsqrt(r0.w)
+			if r1.w < 0.0 then
+				// Ambient light
+				out_col.w = r0.w
+			elseif r1.w <= 0.0 then
+				// Directional light (r0.xyz = -dir, r0.w = intensity)
+				r1.w = r0.x * r0.x
+				r1.w = fma(r0.y, r0.y, r1.w)
+				r1.w = fma(r0.z, r0.z, r1.w)
+				r1.w = max(r1.w, 0.00001)
+				r1.w = rsqrt(r1.w)
 				out_col.w = v.wnx * r0.x
 				out_col.w = fma(v.wny, r0.y, out_col.w)
 				out_col.w = fma(v.wnz, r0.z, out_col.w)
 				out_col.w = out_col.w * n_inv
-				out_col.w = out_col.w * r0.w
+				out_col.w = out_col.w * r1.w
 				out_col.w = max(out_col.w, 0.0)
+				out_col.w = out_col.w * r0.w
 				out_col.w = out_col.w * sh
 			else
-				// Point / spot light with smooth range window
+				// Point / spot light (r0.xyz = pos, r0.w = intensity, r1.w = inv_range2)
 				r0.x = r0.x - v.wpx
 				r0.y = r0.y - v.wpy
 				r0.z = r0.z - v.wpz
@@ -1545,16 +1566,16 @@ export shader fragment standard_multilight_fs
 				r0.y = rsqrt(r0.y)
 				r0.x = r0.x * r0.y
 				r0.x = max(r0.x, 0.0)
-				r0.z = fma(-out_col.w, r0.w, 1.0)
+				r0.z = fma(-out_col.w, r1.w, 1.0)
 				r0.z = saturate(r0.z)
 				r0.z = r0.z * r0.z
 				out_col.w = fma(out_col.w, 0.12, 1.0)
 				out_col.w = rcp(out_col.w)
 				out_col.w = out_col.w * r0.z
 				out_col.w = out_col.w * r0.x
+				out_col.w = out_col.w * r0.w
 			end
 			if out_col.w > 0.0 then
-				local r1: f32x4 = sample2d(tex0, lu, 0.75)
 				out_col.x = fma(r1.x, out_col.w, out_col.x)
 				out_col.y = fma(r1.y, out_col.w, out_col.y)
 				out_col.z = fma(r1.z, out_col.w, out_col.z)

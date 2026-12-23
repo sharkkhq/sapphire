@@ -8,6 +8,7 @@ module_version 1, 0, 0
 
 import "std/mem.asm" as smem
 import "std/scene/mex.asm" as mex
+import "std/image/tex.asm" as tex
 import "std/scene/mex_mat.asm" as mmat
 import "std/scene/mex_filter.asm" as mflt
 import "std/bifrost/types.asm" as bt
@@ -40,6 +41,15 @@ export struct MexLoadDesc
 	out_geo:        *three.Geometry
 end
 const assert(sizeof(MexLoadDesc) == 120)
+
+// Optional caller-owned node handles, indexed by source slot and joint.
+// Unused material slots are zero. Handles are valid only on successful load.
+export struct MexSceneBindings
+	meshes: *u64
+	joints: *u64
+	mesh_capacity: u32
+	joint_capacity: u32
+end
 
 // Internal helper structs (not exported)
 struct MexStreams
@@ -286,12 +296,13 @@ function _mex_decode_vertices(buf: *const u8, hdr: *const mex.MexHeader, st: *co
 				nx = nx,
 				ny = ny,
 				nz = nz,
-				nw = 1.0,
+				nw = 0.0,
 				u  = u,
 				v  = v,
-				cr = 1.0,
-				cg = 1.0
+				cr = 0.0,
+				cg = 0.0
 			}
+			three.vertex_set_rgba_pick(&dst_verts[gv as usize], 0xFFFFFFFF, 0)
 		end
 	end
 	return bt.OK
@@ -454,20 +465,35 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 		out_mat.cull = bt.CULL_BACK
 	end
 
-	// Alpha mode
+	// Alpha mode (0=opaque, 1=mask/cutout, 2=alpha blend, 3=additive)
 	local alpha_mode: u32 = (params.material_flags & mmat.MEX_MAT_F_ALPHA_MODE_MASK) >> mmat.MEX_MAT_F_ALPHA_MODE_SHIFT
-	if alpha_mode == 2 then
+	if alpha_mode == 1 then
+		out_mat.blend = bt.BLEND_OPAQUE
+		out_mat.depth_write = 1
+		out_mat.alpha_cutoff = params.alpha_cutoff
+		if out_mat.alpha_cutoff <= 0.0 then out_mat.alpha_cutoff = 0.5 end
+		out_mat.flags = out_mat.flags | three.MAT_FLG_ALPHA_KILL
+	elseif alpha_mode == 2 then
 		out_mat.blend = bt.BLEND_ALPHA
 		out_mat.depth_write = 0
+		out_mat.alpha_cutoff = 0.0
 	elseif alpha_mode == 3 then
 		out_mat.blend = bt.BLEND_ADDITIVE
 		out_mat.depth_write = 0
+		out_mat.alpha_cutoff = 0.0
 	else
 		out_mat.blend = bt.BLEND_OPAQUE
 		out_mat.depth_write = 1
+		out_mat.alpha_cutoff = 0.0
+	end
+	if (params.material_flags & mmat.MEX_MAT_F_DOUBLE_SIDED) ~= 0 then
+		out_mat.flags = out_mat.flags | three.MAT_FLG_DOUBLE_SIDED
 	end
 
 	// Auto-resolve MexTextureRef.tex_blake3 from AssetPack & write hardware texture table!
+	// Maps MATS canonical slots to standard_tex_fs bindings:
+	//   MATS ALBEDO(0) -> tex0 (bit 0), MATS MRAO(2) -> tex1 (bit 1),
+	//   MATS NORMAL(1) -> tex2 (bit 2), MATS EMISSIVE(3) -> tex3 (bit 3), others pass through.
 	if desc.pack ~= nil and desc.tex_pool ~= nil and slot.tex_ref_count > 0 then
 		local binds: [8]bt.TexBinding
 		local _zb = smem.zero((&binds[0]) as *u8, sizeof(bt.TexBinding) * 8)
@@ -480,21 +506,39 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 				local tref: mmat.MexTextureRef
 				local _tr = smem.copy((&tref) as *u8, (mats_base + (mhdr.tex_refs_off as usize) + ((ref_idx as usize) * sizeof(mmat.MexTextureRef))) as *const u8, sizeof(mmat.MexTextureRef))
 				local pool_idx: u32 = tex_loaded.*
+				local texture_header: tex.TexHeader
 				local tdesc: ptex.PackTexLoadDesc = {
 					dev         = desc.r.dev,
 					key_kind    = ptex.PACK_TEX_BY_BLAKE3,
 					key_len     = 32,
 					key_ptr     = &tref.tex_blake3[0],
-					mip_level   = 0,
+					mip_level   = ptex.TEX_MIP_ALL,
 					mem_flags   = bt.MEM_UPLOAD | bt.MEM_GPU,
 					scratch     = work_sc,
 					scratch_cap = work_cap,
 					out_tex     = &desc.tex_pool[pool_idx as usize],
-					out_hdr     = nil
+					out_hdr     = &texture_header
 				}
 				if ptex.pack_load_tex(desc.pack, &tdesc) == bt.OK then
 					tex_loaded.* = pool_idx + 1
-					local s_idx: u32 = tref.slot_index as u32
+					local raw_slot: u32 = tref.slot_index as u32
+					local s_idx: u32 = raw_slot
+					if raw_slot == mmat.MEX_TEX_SLOT_ALBEDO then
+						s_idx = 0
+						out_mat.flags = out_mat.flags | three.MAT_FLG_ALBEDO_MAP
+					elseif raw_slot == mmat.MEX_TEX_SLOT_MRAO then
+						s_idx = 1
+						out_mat.flags = out_mat.flags | three.MAT_FLG_MR_MAP
+					elseif raw_slot == mmat.MEX_TEX_SLOT_NORMAL then
+						s_idx = 2
+						out_mat.flags = out_mat.flags | three.MAT_FLG_NORMAL_MAP
+						if (texture_header.flags & tex.TEX_F_NORMAL_DERIVE_Z) ~= 0 then
+							out_mat.flags |= three.MAT_FLG_NORMAL_DERIVE_Z
+						end
+					elseif raw_slot == mmat.MEX_TEX_SLOT_EMISSIVE then
+						s_idx = 3
+						out_mat.flags = out_mat.flags | three.MAT_FLG_EMISSIVE_MAP
+					end
 					if s_idx < 8 then
 						binds[s_idx as usize] = {
 							tex    = (&desc.tex_pool[pool_idx as usize]) as u64,
@@ -532,7 +576,7 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 	return bt.OK
 end
 
-function _mex_build_skeleton(desc: *const MexLoadDesc, root_h: u64, work_sc: *u8, work_cap: u64): i32
+function _mex_build_skeleton(desc: *const MexLoadDesc, root_h: u64, work_sc: *u8, work_cap: u64, bindings: *const MexSceneBindings): i32
 	local skel_sec: mex.MexSectionDesc
 	if mex.mex_find_section(desc.mex_buf, desc.mex_len as usize, mex.MEX_SEC_SKEL, &skel_sec) ~= mex.MEX_OK then
 		return bt.OK
@@ -545,7 +589,10 @@ function _mex_build_skeleton(desc: *const MexLoadDesc, root_h: u64, work_sc: *u8
 	local stack_bones: [64]u64
 	local bone_hs: *u64 = &stack_bones[0]
 	local need_bytes: u64 = (bcnt as u64) * 8
-	if bcnt > 64 then
+	if bindings ~= nil and bindings.joints ~= nil then
+		if bindings.joint_capacity < bcnt then return bt.ERR_OOM end
+		bone_hs = bindings.joints
+	elseif bcnt > 64 then
 		if work_sc == nil or work_cap < need_bytes then
 			return bt.ERR_OOM
 		end
@@ -585,6 +632,10 @@ function _mex_build_skeleton(desc: *const MexLoadDesc, root_h: u64, work_sc: *u8
 end
 
 export function mex_load_scene(desc: *const MexLoadDesc): i32
+	return mex_load_scene_with_bindings(desc, nil)
+end
+
+export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings: *const MexSceneBindings): i32
 	if desc == nil or desc.r == nil or desc.scene == nil or desc.mex_buf == nil or desc.mex_len == 0 then
 		return bt.ERR_INVALID
 	end
@@ -672,6 +723,10 @@ export function mex_load_scene(desc: *const MexLoadDesc): i32
 		if has_mats ~= 0 then
 			slot_count = mhdr.material_count
 		end
+		if bindings ~= nil and bindings.meshes ~= nil then
+			if bindings.mesh_capacity < slot_count then return bt.ERR_OOM end
+			smem.zero(bindings.meshes as *u8, (slot_count as usize) * 8)
+		end
 
 		for s in 0 ..< slot_count do
 			local slot_first_ib: u32 = ib_pos
@@ -740,6 +795,7 @@ export function mex_load_scene(desc: *const MexLoadDesc): i32
 				end
 				rc = three.Scene.set_parent(desc.scene, mh, root_h)
 				if rc ~= bt.OK then return rc end
+				if bindings ~= nil and bindings.meshes ~= nil then bindings.meshes[s] = mh end
 				mesh_created = mesh_created + 1
 			end
 		end
@@ -761,7 +817,7 @@ export function mex_load_scene(desc: *const MexLoadDesc): i32
 	end
 
 	// Build topological SKEL bone SceneNode hierarchy if present
-	rc = _mex_build_skeleton(desc, root_h, work_sc, work_cap)
+	rc = _mex_build_skeleton(desc, root_h, work_sc, work_cap, bindings)
 	if rc ~= bt.OK then return rc end
 
 	if desc.out_tex_count ~= nil then
@@ -770,6 +826,75 @@ export function mex_load_scene(desc: *const MexLoadDesc): i32
 	if desc.out_mesh_count ~= nil then
 		desc.out_mesh_count.* = mesh_created
 	end
+	return bt.OK
+end
+
+// Decode MEX_SEC_VSKIN (2-bone, 4-compact, or 4-wide) directly into anim.SkinVertWeight[]
+export function mex_load_skin_weights(mex_buf: *const u8, mex_len: u64, out_weights: *anim.SkinVertWeight, cap: u32, out_count: *u32): i32
+	if mex_buf == nil or mex_len == 0 or out_weights == nil then
+		return bt.ERR_INVALID
+	end
+	local hdr: mex.MexHeader
+	local rc = _mex_open_header(mex_buf, mex_len, &hdr)
+	if rc ~= bt.OK then return rc end
+
+	local skin_sec: mex.MexSectionDesc
+	if mex.mex_find_section(mex_buf, mex_len as usize, mex.MEX_SEC_VSKIN, &skin_sec) ~= mex.MEX_OK then
+		if out_count ~= nil then out_count.* = 0 end
+		return bt.OK
+	end
+	local vcnt: u32 = skin_sec.elem_count
+	if vcnt > cap then
+		return bt.ERR_OOM
+	end
+	local base: usize = (mex_buf as usize) + (skin_sec.byte_off as usize)
+	local inv255: f32 = 1.0 / 255.0
+	local inv65535: f32 = 1.0 / 65535.0
+
+	if (skin_sec.flags & mex.MEX_SEC_F_SKIN_2BONE) ~= 0 then
+		for i in 0 ..< vcnt do
+			local s2: mex.MexSkin2Bone
+			local _c = smem.copy((&s2) as *u8, (base + ((i as usize) * sizeof(mex.MexSkin2Bone))) as *const u8, sizeof(mex.MexSkin2Bone))
+			local dst = &out_weights[i as usize]
+			dst.joints[0] = (s2.joints_u16x2 & 0xFFFF) as u16
+			dst.joints[1] = ((s2.joints_u16x2 >> 16) & 0xFFFF) as u16
+			dst.joints[2] = 0
+			dst.joints[3] = 0
+			dst.weights[0] = ((s2.weights_u16x2 & 0xFFFF) as f32) * inv65535
+			dst.weights[1] = (((s2.weights_u16x2 >> 16) & 0xFFFF) as f32) * inv65535
+			dst.weights[2] = 0.0
+			dst.weights[3] = 0.0
+		end
+	elseif (skin_sec.flags & mex.MEX_SEC_F_SKIN_4WIDE) ~= 0 then
+		for i in 0 ..< vcnt do
+			local sw: mex.MexSkin4Wide
+			local _c = smem.copy((&sw) as *u8, (base + ((i as usize) * sizeof(mex.MexSkin4Wide))) as *const u8, sizeof(mex.MexSkin4Wide))
+			local dst = &out_weights[i as usize]
+			dst.joints[0] = (sw.joints_01 & 0xFFFF) as u16
+			dst.joints[1] = ((sw.joints_01 >> 16) & 0xFFFF) as u16
+			dst.joints[2] = (sw.joints_23 & 0xFFFF) as u16
+			dst.joints[3] = ((sw.joints_23 >> 16) & 0xFFFF) as u16
+			dst.weights[0] = ((sw.weights_01 & 0xFFFF) as f32) * inv65535
+			dst.weights[1] = (((sw.weights_01 >> 16) & 0xFFFF) as f32) * inv65535
+			dst.weights[2] = ((sw.weights_23 & 0xFFFF) as f32) * inv65535
+			dst.weights[3] = (((sw.weights_23 >> 16) & 0xFFFF) as f32) * inv65535
+		end
+	else
+		for i in 0 ..< vcnt do
+			local sc: mex.MexSkin4Compact
+			local _c = smem.copy((&sc) as *u8, (base + ((i as usize) * sizeof(mex.MexSkin4Compact))) as *const u8, sizeof(mex.MexSkin4Compact))
+			local dst = &out_weights[i as usize]
+			dst.joints[0] = (sc.joints_u8x4 & 0xFF) as u16
+			dst.joints[1] = ((sc.joints_u8x4 >> 8) & 0xFF) as u16
+			dst.joints[2] = ((sc.joints_u8x4 >> 16) & 0xFF) as u16
+			dst.joints[3] = ((sc.joints_u8x4 >> 24) & 0xFF) as u16
+			dst.weights[0] = ((sc.weights_u8x4 & 0xFF) as f32) * inv255
+			dst.weights[1] = (((sc.weights_u8x4 >> 8) & 0xFF) as f32) * inv255
+			dst.weights[2] = (((sc.weights_u8x4 >> 16) & 0xFF) as f32) * inv255
+			dst.weights[3] = (((sc.weights_u8x4 >> 24) & 0xFF) as f32) * inv255
+		end
+	end
+	if out_count ~= nil then out_count.* = vcnt end
 	return bt.OK
 end
 

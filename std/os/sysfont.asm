@@ -1,29 +1,34 @@
 // std/os/sysfont.asm — Layer 2: Cross-Platform System Font Discovery, Enumeration & SFNT Metadata
-// Targets: Linux (`sysv_x64`, `aapcs64`) and Windows (`win64_x64`, `win64_a64`).
+// Targets: Linux (`sysv_x64`, `aapcs64`), macOS (`darwin_x64`, `darwin_a64`) and Windows (`win64_x64`, `win64_a64`).
 // Dependencies:
 //   - Linux:   std/abi/linux.asm, std/str.asm, std/cli.asm, std/unicode.asm,
 //              std/os/linux_fs.asm, std/os/linux_proc.asm
+//   - macOS:   std/abi/darwin.asm, std/str.asm, std/cli.asm, std/unicode.asm,
+//              std/os/darwin_fs.asm, std/os/darwin_proc.asm
 //   - Windows: std/abi/win32.asm, std/os/win32_fs.asm, std/os/win32_proc.asm
 // Regions: text (0 bytes emitted on import; zero writable globals; strict W^X)
 //
 // Callers emit:
 //   - Linux:   str.text, cli.text, uni.rodata, uni.text, lfs.text, proc.text, sf.text
+//   - macOS:   str.text, cli.text, uni.rodata, uni.text, lfs.text, sf.text
 //   - Windows: wfs.text, wproc.text, sf.text (plus wfs/wproc iat/idt/rdata)
 
 module_version 1, 0, 0
 
 // ---- Shared Constants (0 bytes emitted) ----
 
-SYSFONT_FLAG_MONO       = 1
-SYSFONT_FLAG_BOLD       = 2
-SYSFONT_FLAG_ITALIC     = 4
-SYSFONT_FLAG_MONO_KNOWN = 8
-SYSFONT_FLAG_HAS_REG    = 16
-SYSFONT_FLAG_HAS_BOLD   = 32
+SYSFONT_FLAG_MONO       = 1 // advise:ignore prefix-stutter
+SYSFONT_FLAG_BOLD       = 2 // advise:ignore prefix-stutter
+SYSFONT_FLAG_ITALIC     = 4 // advise:ignore prefix-stutter
+SYSFONT_FLAG_MONO_KNOWN = 8 // advise:ignore prefix-stutter
+SYSFONT_FLAG_HAS_REG    = 16 // advise:ignore prefix-stutter
+SYSFONT_FLAG_HAS_BOLD   = 32 // advise:ignore prefix-stutter
 
-SYSFONT_FILTER_ALL      = 0
-SYSFONT_FILTER_MONO     = 1
-SYSFONT_FILTER_PROP     = 2
+SYSFONT_FILTER_ALL      = 0 // advise:ignore prefix-stutter
+SYSFONT_FILTER_MONO     = 1 // advise:ignore prefix-stutter
+SYSFONT_FILTER_PROP     = 2 // advise:ignore prefix-stutter
+
+_SF_DT_DIR              = 4
 
 // ---- Shared Caller-Owned Structs (0 bytes emitted) ----
 
@@ -59,6 +64,13 @@ if_abi win64
 	import "../abi/win32.asm" as w32
 	import "win32_fs.asm" as wfs
 	import "win32_proc.asm" as wproc
+elseif_abi darwin
+	import "../abi/darwin.asm" as dar
+	import "../str.asm" as str
+	import "../cli.asm" as cli
+	import "../unicode.asm" as uni
+	import "darwin_fs.asm" as lfs
+	import "darwin_proc.asm" as proc
 elseif_abi none
 else
 	import "../abi/linux.asm" as sys
@@ -193,6 +205,160 @@ else
 			stack_net 0
 		end
 
+
+	elseif_abi darwin
+
+		// ---- macOS (Darwin) Public Routine Contracts ----
+
+		// hydro: function resolve_darwin(query_cstr: *const u8, envp_or_null: **const u8, out_reg_path: *u8, out_bold_path: *u8): u64
+		contract resolve_darwin
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+			stack_max 6144
+			stack_net 0
+		end
+
+		// hydro: function parse_sfnt(buf: *const u8, buf_len: usize, out_meta: *SysfontMeta): u64
+		contract parse_sfnt
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.lr, flags
+			stack_max 512
+			stack_net 0
+		end
+
+		// hydro: function enumerate(filter_flags: u64, envp_or_null: **const u8, out_entries: *SysfontEntry, max_entries: usize): usize
+		contract enumerate
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+			stack_max 9216
+			stack_net 0
+		end
+
+		// ---- macOS Internal Helper Contracts ----
+
+		contract _sysfont_is_reg_file
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+			stack_max 256
+			stack_net 0
+		end
+
+		contract _sysfont_is_ttf_or_ttc
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_max 96
+			stack_net 0
+		end
+
+		contract _sysfont_score_face
+			inputs    abi.arg0
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_max 96
+			stack_net 0
+		end
+
+		contract _sysfont_root_path
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_max 128
+			stack_net 0
+		end
+
+		contract _sysfont_scan_roots
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+			stack_max 4800
+			stack_net 0
+		end
+
+		contract _sysfont_be16
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.t0, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract _sysfont_be32
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract _sysfont_parse_post
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_max 64
+			stack_net 0
+		end
+
+		contract _sysfont_parse_os2
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_max 64
+			stack_net 0
+		end
+
+		contract _sysfont_parse_name_buf
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_max 256
+			stack_net 0
+		end
+
+		contract _sysfont_read_file_meta
+			inputs    abi.arg0, abi.arg1
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+			stack_max 4352
+			stack_net 0
+		end
+
+		contract _sysfont_fallback_stem
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_max 64
+			stack_net 0
+		end
+
+		contract _sysfont_is_font_ext
+			inputs    abi.arg0
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_max 64
+			stack_net 0
+		end
+
+		contract _sysfont_enum_dir
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+			stack_max 8448
+			stack_net 0
+		end
+
+		contract scan_dir
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+			stack_max 4096
+			stack_net 0
+		end
+
 	else
 
 		// ---- Linux Public Routine Contracts ----
@@ -324,6 +490,14 @@ else
 			outputs   abi.ret0, abi.ret1
 			clobbers  abi.volatile_gp, flags
 			stack_max 96
+			stack_net 0
+		end
+
+		contract _sysfont_root_path
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_max 128
 			stack_net 0
 		end
 
@@ -3548,207 +3722,390 @@ else
 
 		// ---- Internal Helpers ----
 
-		// _sysfont_is_reg_file(arg0=path) -> ret0=1 if readable regular file (S_IFREG), else 0
-		_sysfont_is_reg_file:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-				let res @ abi.ret0
-				let fd @ abi.s0, ok @ abi.s1
-				frame save abi.s0, abi.s1, locals(st: sys.LinuxStat), align 16
-					ok = 0
-					if a0 ~= 0 then
-						a1 = a0
-						a0 = sys.AT_FDCWD
-						movi @a2, sys.O_RDONLY | sys.O_NONBLOCK | sys.O_CLOEXEC
-						if_arch x86
-							xor r10d, r10d
-						elseif_arch aarch64
-							mov @a3, 0
-						end
-						sys_trap sys.SYS_OPENAT
-						if res >=s 0 then
-							fd = res
-							a0 = fd
+		if_abi darwin
+
+			// _sysfont_is_reg_file(arg0=path) -> ret0=1 if readable regular file (S_IFREG), else 0
+			_sysfont_is_reg_file:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+					let ok @ abi.s1
+					frame save abi.lr, abi.s1, locals(st: u8[160]), align 16
+						ok = 0
+						if a0 ~= 0 then
 							addr_stack @a1, frame.st
-							sys_trap sys.SYS_FSTAT
-							if res >=s 0 then
-								a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
-								movi @a1, sys.S_IFMT
+							invoke lfs.stat64
+							if res == 0 then
+								a0 = mem16[stack + frame.st + dar.STAT64_OFF_MODE]
+								movi @a1, dar.S_IFMT
 								a0 &= a1
-								movi @a1, sys.S_IFREG
+								movi @a1, dar.S_IFREG
 								if a0 == a1 then
 									ok = 1
 								end
 							end
-							a0 = fd
-							sys_trap sys.SYS_CLOSE
 						end
+						res = ok
 					end
-					res = ok
+					ret
 				end
-				ret
-			end
 
-		// _sysfont_is_ttf_or_ttc(arg0=path) -> ret0=1 if ends with .ttf or .ttc (case-insensitive)
-		_sysfont_is_ttf_or_ttc:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
-				let p @ abi.s0
-				frame save abi.lr, abi.s0, align 16
-					p = a0
-					addr.near @a1, _sf_ext_ttf
-					invoke str.ends_with_ci
-					if res == 0 then
-						a0 = p
-						addr.near @a1, _sf_ext_ttc
+			// _sysfont_root_path(arg0=envp, arg1=index, arg2=dst_buf, arg3=cap) -> ret0=path ptr or 0
+			// Resolves macOS font root directory: $HOME/Library/Fonts, /Library/Fonts, /System/Library/Fonts, Supplemental.
+			_sysfont_root_path:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a5 @ abi.arg5
+					let res @ abi.ret0
+					let envp @ abi.s0, idx @ abi.s1, dst @ abi.s2, cap @ abi.s3
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+						envp = a0
+						idx = a1
+						dst = a2
+						cap = a3
+						a5 = 0
+						if dst ~= 0 then
+							if cap >=u 2 then
+								match idx
+									when 0 then
+										if envp ~= 0 then
+											a0 = envp
+											addr.near @a1, _sf_env_home
+											invoke cli.env_get
+											if res ~= 0 then
+												a1 = mem8[res]
+												if a1 ~= 0 then
+													a1 = res
+													a0 = dst
+													addr.near @a2, _sf_sub_library_fonts
+													a3 = cap
+													invoke str.path_join
+													if res ~= 0 then
+														a5 = dst
+													end
+												end
+											end
+										end
+									when 1 then
+										addr.near @a5, _sf_root_library_fonts
+									when 2 then
+										addr.near @a5, _sf_root_system_fonts
+									when 3 then
+										addr.near @a5, _sf_root_system_supplemental
+									else
+										a5 = 0
+								end
+							end
+						end
+						res = a5
+					end
+					ret
+				end
+
+			// _sysfont_is_ttf_or_ttc(arg0=path) -> ret0=1 if .ttf/.otf/.ttc (case-insensitive)
+			_sysfont_is_ttf_or_ttc:
+				do
+					let a0 @ abi.arg0, res @ abi.ret0
+					frame save abi.lr, align 16
+						invoke _sysfont_is_font_ext
+					end
+					ret
+				end
+
+		elseif_abi linux
+
+			// _sysfont_is_reg_file(arg0=path) -> ret0=1 if readable regular file (S_IFREG), else 0
+			_sysfont_is_reg_file:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+					let res @ abi.ret0
+					let fd @ abi.s0, ok @ abi.s1
+					frame save abi.s0, abi.s1, locals(st: u8[160]), align 16
+						ok = 0
+						if a0 ~= 0 then
+							a1 = a0
+							a0 = sys.AT_FDCWD
+							movi @a2, sys.O_RDONLY | sys.O_NONBLOCK | sys.O_CLOEXEC
+							if_arch x86
+								xor r10d, r10d
+							elseif_arch aarch64
+								mov @a3, 0
+							end
+							sys_trap sys.SYS_OPENAT
+							if res >=s 0 then
+								fd = res
+								a0 = fd
+								addr_stack @a1, frame.st
+								sys_trap sys.SYS_FSTAT
+								if res >=s 0 then
+									a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
+									movi @a1, sys.S_IFMT
+									a0 &= a1
+									movi @a1, sys.S_IFREG
+									if a0 == a1 then
+										ok = 1
+									end
+								end
+								a0 = fd
+								sys_trap sys.SYS_CLOSE
+							end
+						end
+						res = ok
+					end
+					ret
+				end
+
+			// _sysfont_root_path(arg0=envp, arg1=index, arg2=dst_buf, arg3=cap) -> ret0=path ptr or 0
+			// Resolves Linux font root directory: XDG/HOME user dirs and /usr/local/share/fonts, /usr/share/fonts.
+			_sysfont_root_path:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a5 @ abi.arg5
+					let res @ abi.ret0
+					let envp @ abi.s0, idx @ abi.s1, dst @ abi.s2, cap @ abi.s3
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+						envp = a0
+						idx = a1
+						dst = a2
+						cap = a3
+						a5 = 0
+						if dst ~= 0 then
+							if cap >=u 2 then
+								match idx
+									when 0 then
+										if envp ~= 0 then
+											a0 = envp
+											addr.near @a1, _sf_env_xdg_data
+											invoke cli.env_get
+											if res ~= 0 then
+												a1 = mem8[res]
+												if a1 ~= 0 then
+													a1 = res
+													a0 = dst
+													addr.near @a2, _sf_sub_fonts
+													a3 = cap
+													invoke str.path_join
+													if res ~= 0 then
+														a5 = dst
+													end
+												end
+											end
+										end
+									when 1 then
+										if envp ~= 0 then
+											a0 = envp
+											addr.near @a1, _sf_env_home
+											invoke cli.env_get
+											if res ~= 0 then
+												a1 = mem8[res]
+												if a1 ~= 0 then
+													a1 = res
+													a0 = dst
+													addr.near @a2, _sf_sub_local_fonts
+													a3 = cap
+													invoke str.path_join
+													if res ~= 0 then
+														a5 = dst
+													end
+												end
+											end
+										end
+									when 2 then
+										if envp ~= 0 then
+											a0 = envp
+											addr.near @a1, _sf_env_home
+											invoke cli.env_get
+											if res ~= 0 then
+												a1 = mem8[res]
+												if a1 ~= 0 then
+													a1 = res
+													a0 = dst
+													addr.near @a2, _sf_sub_dot_fonts
+													a3 = cap
+													invoke str.path_join
+													if res ~= 0 then
+														a5 = dst
+													end
+												end
+											end
+										end
+									when 3 then
+										addr.near @a5, _sf_root_usr_local
+									when 4 then
+										addr.near @a5, _sf_root_usr_share
+									else
+										a5 = 0
+								end
+							end
+						end
+						res = a5
+					end
+					ret
+				end
+
+			// _sysfont_is_ttf_or_ttc(arg0=path) -> ret0=1 if .ttf/.ttc (case-insensitive)
+			_sysfont_is_ttf_or_ttc:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+					let p @ abi.s0
+					frame save abi.lr, abi.s0, align 16
+						p = a0
+						addr.near @a1, _sf_ext_ttf
 						invoke str.ends_with_ci
+						if res == 0 then
+							a0 = p
+							addr.near @a1, _sf_ext_ttc
+							invoke str.ends_with_ci
+						end
 					end
+					ret
 				end
-				ret
-			end
 
-		// _sysfont_span_eq_cstr(arg0=ptr, arg1=len, arg2=cstr) -> ret0=1 if exact match, else 0
-		_sysfont_span_eq_cstr:
-			do
-				let ptr @ abi.arg0, slen @ abi.arg1, target @ abi.arg2
-				let i @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5, res @ abi.ret0
-				i = 0
-				while i <u slen do
-					c1 = mem8[ptr + i]
-					c2 = mem8[target + i]
+		end
+
+		if_abi linux
+
+			// _sysfont_span_eq_cstr(arg0=ptr, arg1=len, arg2=cstr) -> ret0=1 if exact match, else 0
+			_sysfont_span_eq_cstr:
+				do
+					let ptr @ abi.arg0, slen @ abi.arg1, target @ abi.arg2
+					let i @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5, res @ abi.ret0
+					i = 0
+					while i <u slen do
+						c1 = mem8[ptr + i]
+						c2 = mem8[target + i]
+						if c2 == 0 then
+							res = 0
+							ret
+						end
+						if c1 ~= c2 then
+							res = 0
+							ret
+						end
+						i += 1
+					end
+					c2 = mem8[target + slen]
 					if c2 == 0 then
+						res = 1
+					else
 						res = 0
-						ret
 					end
-					if c1 ~= c2 then
-						res = 0
-						ret
-					end
-					i += 1
+					ret
 				end
-				c2 = mem8[target + slen]
-				if c2 == 0 then
-					res = 1
-				else
-					res = 0
-				end
-				ret
-			end
 
-		// _sysfont_span_eq_cstr_ci(arg0=ptr, arg1=len, arg2=cstr) -> ret0=1 if ASCII case-insensitive match
-		_sysfont_span_eq_cstr_ci:
-			do
-				let ptr @ abi.arg0, slen @ abi.arg1, target @ abi.arg2
-				let i @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5
-				let t0 @ abi.t0, res @ abi.ret0
-				i = 0
-				while i <u slen do
-					c1 = mem8[ptr + i]
-					c2 = mem8[target + i]
+			// _sysfont_span_eq_cstr_ci(arg0=ptr, arg1=len, arg2=cstr) -> ret0=1 if ASCII case-insensitive match
+			_sysfont_span_eq_cstr_ci:
+				do
+					let ptr @ abi.arg0, slen @ abi.arg1, target @ abi.arg2
+					let i @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5
+					let t0 @ abi.t0, res @ abi.ret0
+					i = 0
+					while i <u slen do
+						c1 = mem8[ptr + i]
+						c2 = mem8[target + i]
+						if c2 == 0 then
+							res = 0
+							ret
+						end
+						t0 = c1
+						t0 -= 65
+						if t0 <=u 25 then
+							c1 += 32
+						end
+						t0 = c2
+						t0 -= 65
+						if t0 <=u 25 then
+							c2 += 32
+						end
+						if c1 ~= c2 then
+							res = 0
+							ret
+						end
+						i += 1
+					end
+					c2 = mem8[target + slen]
 					if c2 == 0 then
+						res = 1
+					else
 						res = 0
-						ret
 					end
-					t0 = c1
-					t0 -= 65
-					if t0 <=u 25 then
-						c1 += 32
-					end
-					t0 = c2
-					t0 -= 65
-					if t0 <=u 25 then
-						c2 += 32
-					end
-					if c1 ~= c2 then
-						res = 0
-						ret
-					end
-					i += 1
+					ret
 				end
-				c2 = mem8[target + slen]
-				if c2 == 0 then
-					res = 1
-				else
-					res = 0
-				end
-				ret
-			end
 
-		// _sysfont_conf_cmp(arg0=a, arg1=b) -> ret0=<0 if a<b, 0 if a==b, >0 if a>b
-		// Orders numeric-prefixed filenames by numeric prefix first, then bytewise str.cmp tie-breaker.
-		_sysfont_conf_cmp:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-				let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, res @ abi.ret0
-				let pa @ abi.s0, pb @ abi.s1
-				frame save abi.lr, abi.s0, abi.s1, align 16
-					pa = a0
-					pb = a1
+			// _sysfont_conf_cmp(arg0=a, arg1=b) -> ret0=<0 if a<b, 0 if a==b, >0 if a>b
+			// Orders numeric-prefixed filenames by numeric prefix first, then bytewise str.cmp tie-breaker.
+			_sysfont_conf_cmp:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+					let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, res @ abi.ret0
+					let pa @ abi.s0, pb @ abi.s1
+					frame save abi.lr, abi.s0, abi.s1, align 16
+						pa = a0
+						pb = a1
 
-					// Parse optional leading unsigned decimal integer from a -> (a2=has_a, a3=val_a)
-					a2 = 0
-					a3 = 0
-					a4 = 0
-					while a4 <u 18 do
-						a5 = mem8[pa + a4]
-						t0 = a5
-						t0 -= '0'
-						if t0 >u 9 then
-							break
+						// Parse optional leading unsigned decimal integer from a -> (a2=has_a, a3=val_a)
+						a2 = 0
+						a3 = 0
+						a4 = 0
+						while a4 <u 18 do
+							a5 = mem8[pa + a4]
+							t0 = a5
+							t0 -= '0'
+							if t0 >u 9 then
+								break
+							end
+							a2 = 1
+							a5 = a3
+							a5 <<= 3
+							a3 += a3
+							a3 += a5
+							a3 += t0
+							a4 += 1
 						end
-						a2 = 1
-						a5 = a3
-						a5 <<= 3
-						a3 += a3
-						a3 += a5
-						a3 += t0
-						a4 += 1
-					end
 
-					// Parse optional leading unsigned decimal integer from b -> (a4=has_b, a5=val_b)
-					a4 = 0
-					a5 = 0
-					a0 = 0
-					while a0 <u 18 do
-						a1 = mem8[pb + a0]
-						t0 = a1
-						t0 -= '0'
-						if t0 >u 9 then
-							break
+						// Parse optional leading unsigned decimal integer from b -> (a4=has_b, a5=val_b)
+						a4 = 0
+						a5 = 0
+						a0 = 0
+						while a0 <u 18 do
+							a1 = mem8[pb + a0]
+							t0 = a1
+							t0 -= '0'
+							if t0 >u 9 then
+								break
+							end
+							a4 = 1
+							a1 = a5
+							a1 <<= 3
+							a5 += a5
+							a5 += a1
+							a5 += t0
+							a0 += 1
 						end
-						a4 = 1
-						a1 = a5
-						a1 <<= 3
-						a5 += a5
-						a5 += a1
-						a5 += t0
-						a0 += 1
-					end
 
-					if a2 ~= a4 then
-						if a2 ~= 0 then
-							res = -1
-						else
-							res = 1
-						end
-					elseif a2 ~= 0 then
-						if a3 <u a5 then
-							res = -1
-						elseif a3 >u a5 then
-							res = 1
+						if a2 ~= a4 then
+							if a2 ~= 0 then
+								res = -1
+							else
+								res = 1
+							end
+						elseif a2 ~= 0 then
+							if a3 <u a5 then
+								res = -1
+							elseif a3 >u a5 then
+								res = 1
+							else
+								a0 = pa
+								a1 = pb
+								invoke str.cmp
+							end
 						else
 							a0 = pa
 							a1 = pb
 							invoke str.cmp
 						end
-					else
-						a0 = pa
-						a1 = pb
-						invoke str.cmp
 					end
+					ret
 				end
-				ret
-			end
+
+		end
 
 		// _sysfont_score_face(arg0=basename) -> (ret0=reg_score, ret1=bold_score)
 		// Scores Regular (never picks Bold; prefers upright Regular/Book/Medium over neutral over Light/Thin/Condensed over Italic/Oblique)
@@ -3919,15 +4276,14 @@ else
 			end
 
 		// _sysfont_scan_roots(arg0=envp, arg1=family_cstr, arg2=out_reg_path, arg3=out_bold_path, arg4=cap) -> ret0=1 if found, else 0
-		// Scans $XDG_DATA_HOME/fonts, $HOME/.local/share/fonts, $HOME/.fonts, /usr/local/share/fonts, /usr/share/fonts.
-		// Copies Regular into out_bold_path when Bold was requested and missing.
+		// Scans platform font roots via _sysfont_root_path. Copies Regular into out_bold_path when Bold was missing.
 		_sysfont_scan_roots:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let res @ abi.ret0
 				let envp @ abi.s0, fam @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap @ abi.s4
 				let t0 @ abi.t0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, found_v: u64, dir_buf: u8[512]), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, found_v: u64, root_count: u64, dir_buf: u8[512]), align 16
 					envp = a0
 					fam = a1
 					out_reg = a2
@@ -3936,55 +4292,18 @@ else
 					a0 = 0
 					mem64[stack + frame.found_v] = a0
 					mem64[stack + frame.idx_v] = a0
-					t0 = 0
-					while t0 <u 5 do
-						a0 = 0
-						match t0
-							when 0, 1, 2 then
-								match t0
-									when 0 then
-										// $XDG_DATA_HOME/fonts
-										addr.near @a1, _sf_env_xdg_data
-									else
-										// $HOME/.local/share/fonts or $HOME/.fonts
-										addr.near @a1, _sf_env_home
-								end
-								a0 = envp
-								invoke cli.env_get
-								if res ~= 0 then
-									a1 = mem8[res]
-									if a1 ~= 0 then
-										a1 = res
-										addr_stack @a0, frame.dir_buf
-										t0 = mem64[stack + frame.idx_v]
-										match t0
-											when 0 then
-												addr.near @a2, _sf_sub_fonts
-											when 1 then
-												addr.near @a2, _sf_sub_local_fonts
-											else
-												addr.near @a2, _sf_sub_dot_fonts
-										end
-										movi @a3, 512
-										invoke str.path_join
-										if res ~= 0 then
-											addr_stack @a0, frame.dir_buf
-										else
-											a0 = 0
-										end
-									else
-										a0 = 0
-									end
-								else
-									a0 = 0
-								end
-							when 3 then
-								addr.near @a0, _sf_root_usr_local
-							else
-								addr.near @a0, _sf_root_usr_share
-						end
-
-						if a0 ~= 0 then
+					a1 = 5
+					mem64[stack + frame.root_count] = a1
+					t0 = a0
+					a0 = mem64[stack + frame.root_count]
+					while t0 <u a0 do
+						a0 = envp
+						a1 = t0
+						addr_stack @a2, frame.dir_buf
+						movi @a3, 512
+						invoke _sysfont_root_path
+						if res ~= 0 then
+							a0 := res
 							if out_bold ~= 0 then
 								a1 = 0
 								mem8[out_bold] = a1
@@ -4012,6 +4331,7 @@ else
 						t0 = mem64[stack + frame.idx_v]
 						t0 += 1
 						mem64[stack + frame.idx_v] = t0
+						a0 = mem64[stack + frame.root_count]
 					end
 					res = mem64[stack + frame.found_v]
 					if res == 0 then
@@ -4023,170 +4343,173 @@ else
 				ret
 			end
 
-		// _sysfont_try_fc_file(arg0=file_path, arg1=alias_cstr, arg2=envp, arg3=out_reg, arg4=out_bold, arg5=cap) -> ret0=1 if resolved
-		_sysfont_try_fc_file:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-				let res @ abi.ret0, res1 @ abi.ret1
-				let alias_p @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ok_v: u64, m_addr: u64, m_len: u64, fam: u8[128]), align 16
-					alias_p = a1
-					envp = a2
-					out_reg = a3
-					out_bold = a4
-					cap = a5
-					a1 = 0
-					mem64[stack + frame.ok_v] = a1
-					movi @a1, 262144
-					invoke lfs.mmap_file_ro
-					if res >s 0 then
-						if res1 >u 0 then
-							mem64[stack + frame.m_addr] = res
-							mem64[stack + frame.m_len] = res1
-							a0 := res
-							a1 := res1
-							a2 = alias_p
-							addr_stack @a3, frame.fam
-							a4 = 128
-							invoke parse_fontconfig
-							mem64[stack + frame.ok_v] = res
-							a0 = mem64[stack + frame.m_addr]
-							a1 = mem64[stack + frame.m_len]
-							sys_trap sys.SYS_MUNMAP
-							a0 = mem64[stack + frame.ok_v]
-							if a0 == 1 then
-								a0 = envp
-								addr_stack @a1, frame.fam
-								a2 = out_reg
-								a3 = out_bold
-								a4 = cap
-								invoke _sysfont_scan_roots
+		if_abi linux
+
+			// _sysfont_try_fc_file(arg0=file_path, arg1=alias_cstr, arg2=envp, arg3=out_reg, arg4=out_bold, arg5=cap) -> ret0=1 if resolved
+			_sysfont_try_fc_file:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+					let res @ abi.ret0, res1 @ abi.ret1
+					let alias_p @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap @ abi.s4
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ok_v: u64, m_addr: u64, m_len: u64, fam: u8[128]), align 16
+						alias_p = a1
+						envp = a2
+						out_reg = a3
+						out_bold = a4
+						cap = a5
+						a1 = 0
+						mem64[stack + frame.ok_v] = a1
+						movi @a1, 262144
+						invoke lfs.mmap_file_ro
+						if res >s 0 then
+							if res1 >u 0 then
+								mem64[stack + frame.m_addr] = res
+								mem64[stack + frame.m_len] = res1
+								a0 := res
+								a1 := res1
+								a2 = alias_p
+								addr_stack @a3, frame.fam
+								a4 = 128
+								invoke parse_fontconfig
 								mem64[stack + frame.ok_v] = res
+								a0 = mem64[stack + frame.m_addr]
+								a1 = mem64[stack + frame.m_len]
+								sys_trap sys.SYS_MUNMAP
+								a0 = mem64[stack + frame.ok_v]
+								if a0 == 1 then
+									a0 = envp
+									addr_stack @a1, frame.fam
+									a2 = out_reg
+									a3 = out_bold
+									a4 = cap
+									invoke _sysfont_scan_roots
+									mem64[stack + frame.ok_v] = res
+								end
 							end
 						end
+						res = mem64[stack + frame.ok_v]
 					end
-					res = mem64[stack + frame.ok_v]
+					ret
 				end
-				ret
-			end
 
-		// ---- Public Functions ----
+			// ---- Public Functions ----
 
-		// fc_match_exe(arg0=exe_path, arg1=query_cstr, arg2=envp, arg3=out_path, arg4=cap) -> ret0=1 on success, 0 on failure
-		fc_match_exe:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-				let res @ abi.ret0
-				let exe_p @ abi.s0, query_p @ abi.s1, envp_p @ abi.s2, out_p @ abi.s3, cap_v @ abi.s4, n @ abi.s0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[512], argv: u64[6], empty_env: u64, wstat: u64, found_v: u64), align 16
-					exe_p = a0
-					query_p = a1
-					envp_p = a2
-					out_p = a3
-					cap_v = a4
-					a0 = 0
-					mem64[stack + frame.found_v] = a0
+			// fc_match_exe(arg0=exe_path, arg1=query_cstr, arg2=envp, arg3=out_path, arg4=cap) -> ret0=1 on success, 0 on failure
+			fc_match_exe:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+					let res @ abi.ret0
+					let exe_p @ abi.s0, query_p @ abi.s1, envp_p @ abi.s2, out_p @ abi.s3, cap_v @ abi.s4, n @ abi.s0
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u8[512], argv: u64[6], empty_env: u64, wstat: u64, found_v: u64), align 16
+						exe_p = a0
+						query_p = a1
+						envp_p = a2
+						out_p = a3
+						cap_v = a4
+						a0 = 0
+						mem64[stack + frame.found_v] = a0
 
-					if exe_p ~= 0 then
-						if query_p ~= 0 then
-							if out_p ~= 0 then
-								if cap_v ~= 0 then
-									a0 = exe_p
-									invoke _sysfont_is_reg_file
-									if res == 1 then
-										// Build argv = [exe_path, "-f", "%{file}\n", "--", query_cstr, NULL]
-										mem64[stack + frame.argv] = exe_p
-										addr.near @a0, _sf_arg_f
-										mem64[stack + frame.argv + 8] = a0
-										addr.near @a0, _sf_arg_fmt
-										mem64[stack + frame.argv + 16] = a0
-										addr.near @a0, _sf_arg_dd
-										mem64[stack + frame.argv + 24] = a0
-										mem64[stack + frame.argv + 32] = query_p
-										a0 = 0
-										mem64[stack + frame.argv + 40] = a0
-										mem64[stack + frame.empty_env] = a0
-										a0 = 1
-										mem64[stack + frame.wstat] = a0
-
+						if exe_p ~= 0 then
+							if query_p ~= 0 then
+								if out_p ~= 0 then
+									if cap_v ~= 0 then
 										a0 = exe_p
-										addr_stack @a1, frame.argv
-										if envp_p ~= 0 then
-											a2 = envp_p
-										else
-											addr_stack @a2, frame.empty_env
-										end
-										addr_stack @a3, frame.buf
-										movi @a4, 512
-										addr_stack @a5, frame.wstat
-										invoke proc.spawn_capture
-										n = res
+										invoke _sysfont_is_reg_file
+										if res == 1 then
+											// Build argv = [exe_path, "-f", "%{file}\n", "--", query_cstr, NULL]
+											mem64[stack + frame.argv] = exe_p
+											addr.near @a0, _sf_arg_f
+											mem64[stack + frame.argv + 8] = a0
+											addr.near @a0, _sf_arg_fmt
+											mem64[stack + frame.argv + 16] = a0
+											addr.near @a0, _sf_arg_dd
+											mem64[stack + frame.argv + 24] = a0
+											mem64[stack + frame.argv + 32] = query_p
+											a0 = 0
+											mem64[stack + frame.argv + 40] = a0
+											mem64[stack + frame.empty_env] = a0
+											a0 = 1
+											mem64[stack + frame.wstat] = a0
 
-										res = 0
-										a0 = mem32[stack + frame.wstat]
-										if a0:32 == 0 then
-											if n >s 0 then
-												movi @a1, 512
-												if n <u a1 then
-													// Strip trailing \r / \n
-													addr_stack @a0, frame.buf
-													while n >u 0 do
-														a1 = n
-														a1 -= 1
-														a2 = mem8[a0 + a1]
-														if a2 == 10 then
-															n = a1
-														elseif a2 == 13 then
-															n = a1
-														else
-															break
-														end
-													end
-													if n >u 0 then
-														// Reject embedded NUL, \n, \r
-														a1 = 0
-														a3 = 1
-														while a1 <u n do
+											a0 = exe_p
+											addr_stack @a1, frame.argv
+											if envp_p ~= 0 then
+												a2 = envp_p
+											else
+												addr_stack @a2, frame.empty_env
+											end
+											addr_stack @a3, frame.buf
+											movi @a4, 512
+											addr_stack @a5, frame.wstat
+											invoke proc.spawn_capture
+											n = res
+
+											res = 0
+											a0 = mem32[stack + frame.wstat]
+											if a0:32 == 0 then
+												if n >s 0 then
+													movi @a1, 512
+													if n <u a1 then
+														// Strip trailing \r / \n
+														addr_stack @a0, frame.buf
+														while n >u 0 do
+															a1 = n
+															a1 -= 1
 															a2 = mem8[a0 + a1]
-															if a2 == 0 then
-																a3 = 0
-																break
-															elseif a2 == 10 then
-																a3 = 0
-																break
+															if a2 == 10 then
+																n = a1
 															elseif a2 == 13 then
-																a3 = 0
+																n = a1
+															else
 																break
 															end
-															a1 += 1
 														end
-														// Require absolute path (buf[0] == '/') and n + 1 <= cap
-														if a3 == 1 then
-															a2 = mem8[a0]
-															if a2 == '/' then
-																a1 = n
+														if n >u 0 then
+															// Reject embedded NUL, \n, \r
+															a1 = 0
+															a3 = 1
+															while a1 <u n do
+																a2 = mem8[a0 + a1]
+																if a2 == 0 then
+																	a3 = 0
+																	break
+																elseif a2 == 10 then
+																	a3 = 0
+																	break
+																elseif a2 == 13 then
+																	a3 = 0
+																	break
+																end
 																a1 += 1
-																if a1 <=u cap_v then
-																	a2 = 0
-																	mem8[a0 + n] = a2
-																	// Check .ttf / .ttc suffix
-																	invoke _sysfont_is_ttf_or_ttc
-																	if res == 1 then
-																		// Validate readable regular file (rejects directories named *.ttf)
-																		addr_stack @a0, frame.buf
-																		invoke _sysfont_is_reg_file
+															end
+															// Require absolute path (buf[0] == '/') and n + 1 <= cap
+															if a3 == 1 then
+																a2 = mem8[a0]
+																if a2 == '/' then
+																	a1 = n
+																	a1 += 1
+																	if a1 <=u cap_v then
+																		a2 = 0
+																		mem8[a0 + n] = a2
+																		// Check .ttf / .ttc suffix
+																		invoke _sysfont_is_ttf_or_ttc
 																		if res == 1 then
+																			// Validate readable regular file (rejects directories named *.ttf)
 																			addr_stack @a0, frame.buf
-																			a1 = 0
-																			while a1 <u n do
-																				a2 = mem8[a0 + a1]
-																				mem8[out_p + a1] = a2
-																				a1 += 1
+																			invoke _sysfont_is_reg_file
+																			if res == 1 then
+																				addr_stack @a0, frame.buf
+																				a1 = 0
+																				while a1 <u n do
+																					a2 = mem8[a0 + a1]
+																					mem8[out_p + a1] = a2
+																					a1 += 1
+																				end
+																				a2 = 0
+																				mem8[out_p + n] = a2
+																				a0 = 1
+																				mem64[stack + frame.found_v] = a0
 																			end
-																			a2 = 0
-																			mem8[out_p + n] = a2
-																			a0 = 1
-																			mem64[stack + frame.found_v] = a0
 																		end
 																	end
 																end
@@ -4200,553 +4523,553 @@ else
 								end
 							end
 						end
+						res = mem64[stack + frame.found_v]
 					end
-					res = mem64[stack + frame.found_v]
+					ret
 				end
-				ret
-			end
 
-		// parse_kdeglobals(arg0=buf, arg1=len, arg2=key_cstr, arg3=out_family, arg4=cap) -> ret0=1 on match, 0 else
-		parse_kdeglobals:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-				let res @ abi.ret0
-				let buf @ abi.s0, blen @ abi.s1, key @ abi.s2, pos @ abi.s3, in_gen @ abi.s4, line_end @ abi.t0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_p: u64, cap_v: u64, next_pos: u64, val_start: u64, found_v: u64), align 16
-					buf = a0
-					blen = a1
-					key = a2
-					mem64[stack + frame.out_p] = a3
-					mem64[stack + frame.cap_v] = a4
-					a0 = 0
-					mem64[stack + frame.found_v] = a0
+			// parse_kdeglobals(arg0=buf, arg1=len, arg2=key_cstr, arg3=out_family, arg4=cap) -> ret0=1 on match, 0 else
+			parse_kdeglobals:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+					let res @ abi.ret0
+					let buf @ abi.s0, blen @ abi.s1, key @ abi.s2, pos @ abi.s3, in_gen @ abi.s4, line_end @ abi.t0
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_p: u64, cap_v: u64, next_pos: u64, val_start: u64, found_v: u64), align 16
+						buf = a0
+						blen = a1
+						key = a2
+						mem64[stack + frame.out_p] = a3
+						mem64[stack + frame.cap_v] = a4
+						a0 = 0
+						mem64[stack + frame.found_v] = a0
 
-					if buf ~= 0 then
-						if blen ~= 0 then
-							if key ~= 0 then
-								if a3 ~= 0 then
-									if a4 ~= 0 then
-										a0 = mem8[key]
-										if a0 ~= 0 then
-											pos = 0
-											in_gen = 0
-											while pos <u blen do
-												// Find end of line
-												line_end = pos
-												while line_end <u blen do
-													a0 = mem8[buf + line_end]
-													if a0 == 10 then
-														break
+						if buf ~= 0 then
+							if blen ~= 0 then
+								if key ~= 0 then
+									if a3 ~= 0 then
+										if a4 ~= 0 then
+											a0 = mem8[key]
+											if a0 ~= 0 then
+												pos = 0
+												in_gen = 0
+												while pos <u blen do
+													// Find end of line
+													line_end = pos
+													while line_end <u blen do
+														a0 = mem8[buf + line_end]
+														if a0 == 10 then
+															break
+														end
+														line_end += 1
 													end
-													line_end += 1
-												end
-												a0 = line_end
-												if a0 <u blen then
-													a0 += 1
-												end
-												mem64[stack + frame.next_pos] = a0
-
-												// Strip trailing \r
-												if line_end >u pos then
 													a0 = line_end
-													a0 -= 1
-													a1 = mem8[buf + a0]
-													if a1 == 13 then
-														line_end = a0
+													if a0 <u blen then
+														a0 += 1
 													end
-												end
+													mem64[stack + frame.next_pos] = a0
 
-												// Trim leading spaces/tabs
-												while pos <u line_end do
-													a0 = mem8[buf + pos]
-													if a0 == ' ' then
+													// Strip trailing \r
+													if line_end >u pos then
+														a0 = line_end
+														a0 -= 1
+														a1 = mem8[buf + a0]
+														if a1 == 13 then
+															line_end = a0
+														end
+													end
+
+													// Trim leading spaces/tabs
+													while pos <u line_end do
+														a0 = mem8[buf + pos]
+														if a0 == ' ' then
+															pos += 1
+														elseif a0 == 9 then
+															pos += 1
+														else
+															break
+														end
+													end
+
+													if pos <u line_end then
+														a0 = mem8[buf + pos]
+														if a0 == '[' then
+															// Section header: find ']'
+															pos += 1
+															a1 = pos
+															while a1 <u line_end do
+																a2 = mem8[buf + a1]
+																if a2 == ']' then
+																	break
+																end
+																a1 += 1
+															end
+															if a1 <u line_end then
+																// Trim spaces inside [...]
+																while pos <u a1 do
+																	a2 = mem8[buf + pos]
+																	if a2 == ' ' then
+																		pos += 1
+																	elseif a2 == 9 then
+																		pos += 1
+																	else
+																		break
+																	end
+																end
+																while a1 >u pos do
+																	a2 = a1
+																	a2 -= 1
+																	a3 = mem8[buf + a2]
+																	if a3 == ' ' then
+																		a1 = a2
+																	elseif a3 == 9 then
+																		a1 = a2
+																	else
+																		break
+																	end
+																end
+																a0 = buf
+																a0 += pos
+																a1 -= pos
+																addr.near @a2, _sf_sec_general
+																invoke _sysfont_span_eq_cstr
+																in_gen = res
+																res = 0
+															else
+																in_gen = 0
+															end
+														elseif a0 == '#' then
+															// comment
+														elseif a0 == ';' then
+															// comment
+														elseif in_gen == 1 then
+															// Match key_cstr at line start
+															a1 = 0
+															a4 = 1
+															repeat
+																a2 = mem8[key + a1]
+																if a2 == 0 then
+																	break
+																end
+																a3 = pos
+																a3 += a1
+																if a3 >=u line_end then
+																	a4 = 0
+																	break
+																end
+																a0 = mem8[buf + a3]
+																if a0 ~= a2 then
+																	a4 = 0
+																	break
+																end
+																a1 += 1
+															until a1 <s 0
+
+															if a4 == 1 then
+																pos += a1
+																// Skip optional spaces/tabs before '='
+																while pos <u line_end do
+																	a0 = mem8[buf + pos]
+																	if a0 == ' ' then
+																		pos += 1
+																	elseif a0 == 9 then
+																		pos += 1
+																	else
+																		break
+																	end
+																end
+																if pos <u line_end then
+																	a0 = mem8[buf + pos]
+																	if a0 == '=' then
+																		pos += 1
+																		// Skip optional spaces/tabs after '='
+																		while pos <u line_end do
+																			a0 = mem8[buf + pos]
+																			if a0 == ' ' then
+																				pos += 1
+																			elseif a0 == 9 then
+																				pos += 1
+																			else
+																				break
+																			end
+																		end
+																		mem64[stack + frame.val_start] = pos
+																		// Scan to first ',' or line_end
+																		a1 = pos
+																		while a1 <u line_end do
+																			a0 = mem8[buf + a1]
+																			if a0 == ',' then
+																				break
+																			end
+																			a1 += 1
+																		end
+																		// Trim trailing spaces/tabs
+																		while a1 >u pos do
+																			a2 = a1
+																			a2 -= 1
+																			a0 = mem8[buf + a2]
+																			if a0 == ' ' then
+																				a1 = a2
+																			elseif a0 == 9 then
+																				a1 = a2
+																			else
+																				break
+																			end
+																		end
+																		a1 -= pos
+																		if a1 >u 0 then
+																			a2 = a1
+																			a2 += 1
+																			a3 = mem64[stack + frame.cap_v]
+																			if a2 >u a3 then
+																				res = 0
+																				break
+																			end
+																			a3 = mem64[stack + frame.out_p]
+																			a4 = mem64[stack + frame.val_start]
+																			a0 = 0
+																			while a0 <u a1 do
+																				a2 = a4
+																				a2 += a0
+																				a2 = mem8[buf + a2]
+																				mem8[a3 + a0] = a2
+																				a0 += 1
+																			end
+																			a2 = 0
+																			mem8[a3 + a1] = a2
+																			a0 = 1
+																			mem64[stack + frame.found_v] = a0
+																			break
+																		end
+																	end
+																end
+															end
+														end
+													end
+													pos = mem64[stack + frame.next_pos]
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+						res = mem64[stack + frame.found_v]
+					end
+					ret
+				end
+
+			// parse_fontconfig(arg0=buf, arg1=len, arg2=alias_cstr, arg3=out_family, arg4=cap) -> ret0=1 on match, 0 else
+			parse_fontconfig:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+					let res @ abi.ret0
+					let buf @ abi.s0, blen @ abi.s1, alias_p @ abi.s2, pos @ abi.s3, state @ abi.s4
+					let t0 @ abi.t0
+					// state bits: 1=in_alias, 2=matched_alias, 4=in_prefer
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_p: u64, cap_v: u64, is_close: u64, is_self: u64, name_start: u64, name_len: u64, found_v: u64, tstart_v: u64), align 16
+						buf = a0
+						blen = a1
+						alias_p = a2
+						mem64[stack + frame.out_p] = a3
+						mem64[stack + frame.cap_v] = a4
+						a0 = 0
+						mem64[stack + frame.found_v] = a0
+
+						if buf ~= 0 then
+							if blen ~= 0 then
+								if alias_p ~= 0 then
+									if a3 ~= 0 then
+										if a4 ~= 0 then
+											a0 = mem8[alias_p]
+											if a0 ~= 0 then
+												pos = 0
+												state = 0
+												while pos <u blen do
+													// Find next '<'
+													while pos <u blen do
+														a0 = mem8[buf + pos]
+														if a0 == '<' then
+															break
+														end
 														pos += 1
-													elseif a0 == 9 then
-														pos += 1
-													else
+													end
+													if pos >=u blen then
 														break
 													end
-												end
 
-												if pos <u line_end then
-													a0 = mem8[buf + pos]
-													if a0 == '[' then
-														// Section header: find ']'
-														pos += 1
-														a1 = pos
-														while a1 <u line_end do
-															a2 = mem8[buf + a1]
-															if a2 == ']' then
-																break
+													// Check for XML comment "<!-- ... -->"
+													a0 = pos
+													a0 += 4
+													a4 = 0
+													if a0 <=u blen then
+														a2 = buf
+														a2 += pos
+														a1 = mem8[a2 + 1]
+														if a1 == '!' then
+															a1 = mem8[a2 + 2]
+															if a1 == '-' then
+																a1 = mem8[a2 + 3]
+																if a1 == '-' then
+																	a4 = 1
+																end
 															end
-															a1 += 1
 														end
-														if a1 <u line_end then
-															// Trim spaces inside [...]
-															while pos <u a1 do
-																a2 = mem8[buf + pos]
-																if a2 == ' ' then
-																	pos += 1
-																elseif a2 == 9 then
-																	pos += 1
-																else
-																	break
-																end
-															end
-															while a1 >u pos do
-																a2 = a1
-																a2 -= 1
-																a3 = mem8[buf + a2]
-																if a3 == ' ' then
-																	a1 = a2
-																elseif a3 == 9 then
-																	a1 = a2
-																else
-																	break
-																end
-															end
-															a0 = buf
-															a0 += pos
-															a1 -= pos
-															addr.near @a2, _sf_sec_general
-															invoke _sysfont_span_eq_cstr
-															in_gen = res
-															res = 0
-														else
-															in_gen = 0
-														end
-													elseif a0 == '#' then
-														// comment
-													elseif a0 == ';' then
-														// comment
-													elseif in_gen == 1 then
-														// Match key_cstr at line start
-														a1 = 0
-														a4 = 1
-														repeat
-															a2 = mem8[key + a1]
-															if a2 == 0 then
+													end
+													if a4 == 1 then
+														pos += 4
+														while pos <u blen do
+															a0 = pos
+															a0 += 3
+															if a0 >u blen then
+																pos = blen
 																break
 															end
-															a3 = pos
-															a3 += a1
-															if a3 >=u line_end then
-																a4 = 0
-																break
-															end
-															a0 = mem8[buf + a3]
-															if a0 ~= a2 then
-																a4 = 0
-																break
-															end
-															a1 += 1
-														until a1 <s 0
-
-														if a4 == 1 then
-															pos += a1
-															// Skip optional spaces/tabs before '='
-															while pos <u line_end do
-																a0 = mem8[buf + pos]
-																if a0 == ' ' then
-																	pos += 1
-																elseif a0 == 9 then
-																	pos += 1
-																else
-																	break
-																end
-															end
-															if pos <u line_end then
-																a0 = mem8[buf + pos]
-																if a0 == '=' then
-																	pos += 1
-																	// Skip optional spaces/tabs after '='
-																	while pos <u line_end do
-																		a0 = mem8[buf + pos]
-																		if a0 == ' ' then
-																			pos += 1
-																		elseif a0 == 9 then
-																			pos += 1
-																		else
-																			break
-																		end
-																	end
-																	mem64[stack + frame.val_start] = pos
-																	// Scan to first ',' or line_end
-																	a1 = pos
-																	while a1 <u line_end do
-																		a0 = mem8[buf + a1]
-																		if a0 == ',' then
-																			break
-																		end
-																		a1 += 1
-																	end
-																	// Trim trailing spaces/tabs
-																	while a1 >u pos do
-																		a2 = a1
-																		a2 -= 1
-																		a0 = mem8[buf + a2]
-																		if a0 == ' ' then
-																			a1 = a2
-																		elseif a0 == 9 then
-																			a1 = a2
-																		else
-																			break
-																		end
-																	end
-																	a1 -= pos
-																	if a1 >u 0 then
-																		a2 = a1
-																		a2 += 1
-																		a3 = mem64[stack + frame.cap_v]
-																		if a2 >u a3 then
-																			res = 0
-																			break
-																		end
-																		a3 = mem64[stack + frame.out_p]
-																		a4 = mem64[stack + frame.val_start]
-																		a0 = 0
-																		while a0 <u a1 do
-																			a2 = a4
-																			a2 += a0
-																			a2 = mem8[buf + a2]
-																			mem8[a3 + a0] = a2
-																			a0 += 1
-																		end
-																		a2 = 0
-																		mem8[a3 + a1] = a2
-																		a0 = 1
-																		mem64[stack + frame.found_v] = a0
+															a2 = buf
+															a2 += pos
+															a1 = mem8[a2]
+															if a1 == '-' then
+																a1 = mem8[a2 + 1]
+																if a1 == '-' then
+																	a1 = mem8[a2 + 2]
+																	if a1 == '>' then
+																		pos += 3
 																		break
 																	end
 																end
 															end
-														end
-													end
-												end
-												pos = mem64[stack + frame.next_pos]
-											end
-										end
-									end
-								end
-							end
-						end
-					end
-					res = mem64[stack + frame.found_v]
-				end
-				ret
-			end
-
-		// parse_fontconfig(arg0=buf, arg1=len, arg2=alias_cstr, arg3=out_family, arg4=cap) -> ret0=1 on match, 0 else
-		parse_fontconfig:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-				let res @ abi.ret0
-				let buf @ abi.s0, blen @ abi.s1, alias_p @ abi.s2, pos @ abi.s3, state @ abi.s4
-				let t0 @ abi.t0
-				// state bits: 1=in_alias, 2=matched_alias, 4=in_prefer
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_p: u64, cap_v: u64, is_close: u64, is_self: u64, name_start: u64, name_len: u64, found_v: u64, tstart_v: u64), align 16
-					buf = a0
-					blen = a1
-					alias_p = a2
-					mem64[stack + frame.out_p] = a3
-					mem64[stack + frame.cap_v] = a4
-					a0 = 0
-					mem64[stack + frame.found_v] = a0
-
-					if buf ~= 0 then
-						if blen ~= 0 then
-							if alias_p ~= 0 then
-								if a3 ~= 0 then
-									if a4 ~= 0 then
-										a0 = mem8[alias_p]
-										if a0 ~= 0 then
-											pos = 0
-											state = 0
-											while pos <u blen do
-												// Find next '<'
-												while pos <u blen do
-													a0 = mem8[buf + pos]
-													if a0 == '<' then
-														break
-													end
-													pos += 1
-												end
-												if pos >=u blen then
-													break
-												end
-
-												// Check for XML comment "<!-- ... -->"
-												a0 = pos
-												a0 += 4
-												a4 = 0
-												if a0 <=u blen then
-													a2 = buf
-													a2 += pos
-													a1 = mem8[a2 + 1]
-													if a1 == '!' then
-														a1 = mem8[a2 + 2]
-														if a1 == '-' then
-															a1 = mem8[a2 + 3]
-															if a1 == '-' then
-																a4 = 1
-															end
-														end
-													end
-												end
-												if a4 == 1 then
-													pos += 4
-													while pos <u blen do
-														a0 = pos
-														a0 += 3
-														if a0 >u blen then
-															pos = blen
-															break
-														end
-														a2 = buf
-														a2 += pos
-														a1 = mem8[a2]
-														if a1 == '-' then
-															a1 = mem8[a2 + 1]
-															if a1 == '-' then
-																a1 = mem8[a2 + 2]
-																if a1 == '>' then
-																	pos += 3
-																	break
-																end
-															end
-														end
-														pos += 1
-													end
-												else
-													pos += 1
-													if pos >=u blen then
-														break
-													end
-													a0 = mem8[buf + pos]
-													// Skip processing instructions <?...?> or <!DOCTYPE ...>
-													if a0 == '?' then
-														while pos <u blen do
-															a1 = mem8[buf + pos]
 															pos += 1
-															if a1 == '>' then
-																break
-															end
-														end
-													elseif a0 == '!' then
-														while pos <u blen do
-															a1 = mem8[buf + pos]
-															pos += 1
-															if a1 == '>' then
-																break
-															end
 														end
 													else
-														a1 = 0
-														if a0 == '/' then
-															a1 = 1
-															pos += 1
+														pos += 1
+														if pos >=u blen then
+															break
 														end
-														mem64[stack + frame.is_close] = a1
-
-														// Skip whitespace before tag name
-														while pos <u blen do
-															a0 = mem8[buf + pos]
-															match a0
-																when ' ', 9, 10, 13 then
-																	pos += 1
-																else
+														a0 = mem8[buf + pos]
+														// Skip processing instructions <?...?> or <!DOCTYPE ...>
+														if a0 == '?' then
+															while pos <u blen do
+																a1 = mem8[buf + pos]
+																pos += 1
+																if a1 == '>' then
 																	break
+																end
 															end
-														end
-
-														// Capture tag name
-														mem64[stack + frame.name_start] = pos
-														while pos <u blen do
-															a0 = mem8[buf + pos]
-															match a0
-																when ' ', 9, 10, 13, '>', '/' then
+														elseif a0 == '!' then
+															while pos <u blen do
+																a1 = mem8[buf + pos]
+																pos += 1
+																if a1 == '>' then
 																	break
+																end
 															end
-															pos += 1
-														end
-														a0 = pos
-														t0 = mem64[stack + frame.name_start]
-														a0 -= t0
-														mem64[stack + frame.name_len] = a0
+														else
+															a1 = 0
+															if a0 == '/' then
+																a1 = 1
+																pos += 1
+															end
+															mem64[stack + frame.is_close] = a1
 
-														// Scan to '>' respecting quotes; detect self-closing '/>'
-														a1 = 0
-														mem64[stack + frame.is_self] = a1
-														while pos <u blen do
-															a0 = mem8[buf + pos]
-															match a0
-																when '>' then
-																	pos += 1
-																	break
-																when 34 then
-																	// Double-quoted attr
-																	pos += 1
-																	while pos <u blen do
-																		a2 = mem8[buf + pos]
+															// Skip whitespace before tag name
+															while pos <u blen do
+																a0 = mem8[buf + pos]
+																match a0
+																	when ' ', 9, 10, 13 then
 																		pos += 1
-																		if a2 == 34 then
-																			break
-																		end
-																	end
-																when 39 then
-																	// Single-quoted attr
-																	pos += 1
-																	while pos <u blen do
-																		a2 = mem8[buf + pos]
+																	else
+																		break
+																end
+															end
+
+															// Capture tag name
+															mem64[stack + frame.name_start] = pos
+															while pos <u blen do
+																a0 = mem8[buf + pos]
+																match a0
+																	when ' ', 9, 10, 13, '>', '/' then
+																		break
+																end
+																pos += 1
+															end
+															a0 = pos
+															t0 = mem64[stack + frame.name_start]
+															a0 -= t0
+															mem64[stack + frame.name_len] = a0
+
+															// Scan to '>' respecting quotes; detect self-closing '/>'
+															a1 = 0
+															mem64[stack + frame.is_self] = a1
+															while pos <u blen do
+																a0 = mem8[buf + pos]
+																match a0
+																	when '>' then
 																		pos += 1
-																		if a2 == 39 then
-																			break
-																		end
-																	end
-																else
-																	if a0 == '/' then
-																		a2 = pos
-																		a2 += 1
-																		if a2 <u blen then
-																			a3 = mem8[buf + a2]
-																			if a3 == '>' then
-																				a1 = 1
-																				mem64[stack + frame.is_self] = a1
+																		break
+																	when 34 then
+																		// Double-quoted attr
+																		pos += 1
+																		while pos <u blen do
+																			a2 = mem8[buf + pos]
+																			pos += 1
+																			if a2 == 34 then
+																				break
 																			end
 																		end
-																	end
-																	pos += 1
-															end
-														end
-
-														a1 = mem64[stack + frame.is_self]
-														if a1 == 0 then
-															// Check tag == "alias"
-															a0 = mem64[stack + frame.name_start]
-															a0 += buf
-															a1 = mem64[stack + frame.name_len]
-															addr.near @a2, _sf_tag_alias
-															invoke _sysfont_span_eq_cstr
-															if res == 1 then
-																res = 0
-																a0 = mem64[stack + frame.is_close]
-																if a0 == 0 then
-																	state = 1
-																else
-																	state = 0
-																end
-															else
-																// Check tag == "prefer" (when in_alias)
-																a3 = state
-																a3 &= 1
-																if a3 ~= 0 then
-																	a0 = mem64[stack + frame.name_start]
-																	a0 += buf
-																	a1 = mem64[stack + frame.name_len]
-																	addr.near @a2, _sf_tag_prefer
-																	invoke _sysfont_span_eq_cstr
-																	if res == 1 then
-																		res = 0
-																		a0 = mem64[stack + frame.is_close]
-																		if a0 == 0 then
-																			state |= 4
-																		else
-																			a1 = -5
-																			state &= a1
+																	when 39 then
+																		// Single-quoted attr
+																		pos += 1
+																		while pos <u blen do
+																			a2 = mem8[buf + pos]
+																			pos += 1
+																			if a2 == 39 then
+																				break
+																			end
 																		end
 																	else
-																		// Check opening <family ...>
-																		a0 = mem64[stack + frame.is_close]
-																		if a0 == 0 then
-																			a0 = mem64[stack + frame.name_start]
-																			a0 += buf
-																			a1 = mem64[stack + frame.name_len]
-																			addr.near @a2, _sf_tag_family
-																			invoke _sysfont_span_eq_cstr
-																			if res == 1 then
-																				res = 0
-																				t0 = pos
-																				while pos <u blen do
-																					a0 = mem8[buf + pos]
-																					if a0 == '<' then
-																						break
-																					end
-																					pos += 1
+																		if a0 == '/' then
+																			a2 = pos
+																			a2 += 1
+																			if a2 <u blen then
+																				a3 = mem8[buf + a2]
+																				if a3 == '>' then
+																					a1 = 1
+																					mem64[stack + frame.is_self] = a1
 																				end
-																				a1 = pos
-																				// Trim leading whitespace
-																				while t0 <u a1 do
-																					a0 = mem8[buf + t0]
-																					match a0
-																						when ' ', 9, 10, 13 then
-																							t0 += 1
-																						else
+																			end
+																		end
+																		pos += 1
+																end
+															end
+
+															a1 = mem64[stack + frame.is_self]
+															if a1 == 0 then
+																// Check tag == "alias"
+																a0 = mem64[stack + frame.name_start]
+																a0 += buf
+																a1 = mem64[stack + frame.name_len]
+																addr.near @a2, _sf_tag_alias
+																invoke _sysfont_span_eq_cstr
+																if res == 1 then
+																	res = 0
+																	a0 = mem64[stack + frame.is_close]
+																	if a0 == 0 then
+																		state = 1
+																	else
+																		state = 0
+																	end
+																else
+																	// Check tag == "prefer" (when in_alias)
+																	a3 = state
+																	a3 &= 1
+																	if a3 ~= 0 then
+																		a0 = mem64[stack + frame.name_start]
+																		a0 += buf
+																		a1 = mem64[stack + frame.name_len]
+																		addr.near @a2, _sf_tag_prefer
+																		invoke _sysfont_span_eq_cstr
+																		if res == 1 then
+																			res = 0
+																			a0 = mem64[stack + frame.is_close]
+																			if a0 == 0 then
+																				state |= 4
+																			else
+																				a1 = -5
+																				state &= a1
+																			end
+																		else
+																			// Check opening <family ...>
+																			a0 = mem64[stack + frame.is_close]
+																			if a0 == 0 then
+																				a0 = mem64[stack + frame.name_start]
+																				a0 += buf
+																				a1 = mem64[stack + frame.name_len]
+																				addr.near @a2, _sf_tag_family
+																				invoke _sysfont_span_eq_cstr
+																				if res == 1 then
+																					res = 0
+																					t0 = pos
+																					while pos <u blen do
+																						a0 = mem8[buf + pos]
+																						if a0 == '<' then
 																							break
-																					end
-																				end
-																				// Trim trailing whitespace
-																				while a1 >u t0 do
-																					a2 = a1
-																					a2 -= 1
-																					a0 = mem8[buf + a2]
-																					match a0
-																						when ' ', 9, 10, 13 then
-																							a1 = a2
-																						else
-																							break
-																					end
-																				end
-																				mem64[stack + frame.tstart_v] = t0
-																				a1 -= t0
-																				if a1 >u 0 then
-																					a3 = state
-																					a3 &= 4
-																					if a3 == 0 then
-																						// Outside <prefer>: match alias_cstr
-																						a0 = buf
-																						a0 += t0
-																						a2 = alias_p
-																						invoke _sysfont_span_eq_cstr_ci
-																						if res == 1 then
-																							state |= 2
 																						end
-																						res = 0
-																					else
-																						// Inside <prefer>: if matched_alias, extract first != alias_cstr
+																						pos += 1
+																					end
+																					a1 = pos
+																					// Trim leading whitespace
+																					while t0 <u a1 do
+																						a0 = mem8[buf + t0]
+																						match a0
+																							when ' ', 9, 10, 13 then
+																								t0 += 1
+																							else
+																								break
+																						end
+																					end
+																					// Trim trailing whitespace
+																					while a1 >u t0 do
+																						a2 = a1
+																						a2 -= 1
+																						a0 = mem8[buf + a2]
+																						match a0
+																							when ' ', 9, 10, 13 then
+																								a1 = a2
+																							else
+																								break
+																						end
+																					end
+																					mem64[stack + frame.tstart_v] = t0
+																					a1 -= t0
+																					if a1 >u 0 then
 																						a3 = state
-																						a3 &= 2
-																						if a3 ~= 0 then
-																							mem64[stack + frame.name_len] = a1
+																						a3 &= 4
+																						if a3 == 0 then
+																							// Outside <prefer>: match alias_cstr
 																							a0 = buf
 																							a0 += t0
 																							a2 = alias_p
 																							invoke _sysfont_span_eq_cstr_ci
-																							if res == 0 then
-																								a1 = mem64[stack + frame.name_len]
-																								a2 = a1
-																								a2 += 1
-																								a3 = mem64[stack + frame.cap_v]
-																								if a2 >u a3 then
-																									res = 0
-																									break
-																								end
-																								a3 = mem64[stack + frame.out_p]
-																								t0 = mem64[stack + frame.tstart_v]
-																								a0 = 0
-																								while a0 <u a1 do
-																									a2 = t0
-																									a2 += a0
-																									a2 = mem8[buf + a2]
-																									mem8[a3 + a0] = a2
-																									a0 += 1
-																								end
-																								a2 = 0
-																								mem8[a3 + a1] = a2
-																								a0 = 1
-																								mem64[stack + frame.found_v] = a0
-																								break
+																							if res == 1 then
+																								state |= 2
 																							end
 																							res = 0
+																						else
+																							// Inside <prefer>: if matched_alias, extract first != alias_cstr
+																							a3 = state
+																							a3 &= 2
+																							if a3 ~= 0 then
+																								mem64[stack + frame.name_len] = a1
+																								a0 = buf
+																								a0 += t0
+																								a2 = alias_p
+																								invoke _sysfont_span_eq_cstr_ci
+																								if res == 0 then
+																									a1 = mem64[stack + frame.name_len]
+																									a2 = a1
+																									a2 += 1
+																									a3 = mem64[stack + frame.cap_v]
+																									if a2 >u a3 then
+																										res = 0
+																										break
+																									end
+																									a3 = mem64[stack + frame.out_p]
+																									t0 = mem64[stack + frame.tstart_v]
+																									a0 = 0
+																									while a0 <u a1 do
+																										a2 = t0
+																										a2 += a0
+																										a2 = mem8[buf + a2]
+																										mem8[a3 + a0] = a2
+																										a0 += 1
+																									end
+																									a2 = 0
+																									mem8[a3 + a1] = a2
+																									a0 = 1
+																									mem64[stack + frame.found_v] = a0
+																									break
+																								end
+																								res = 0
+																							end
 																						end
 																					end
 																				end
@@ -4764,181 +5087,181 @@ else
 								end
 							end
 						end
+						res = mem64[stack + frame.found_v]
 					end
-					res = mem64[stack + frame.found_v]
+					ret
 				end
-				ret
-			end
 
-		// scan_confd(arg0=conf_d_path, arg1=alias_cstr, arg2=out_family, arg3=cap) -> ret0=1 on match, 0 else
-		// Heapless min-selection scan over conf_d_path/*.conf ordered by numeric prefix first, then str.cmp.
-		scan_confd:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-				let res @ abi.ret0, res1 @ abi.ret1
-				let dir_p @ abi.s0, count @ abi.s1, has_prev @ abi.s2, has_best @ abi.s3, dirfd @ abi.s4
-				let t0 @ abi.t0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nread_v: u64, prev_name: u8[256], best_name: u8[256], full_path: u8[512], dent_buf: u8[2048], alias_p: u64, out_p: u64, cap_v: u64, off: u64, reclen: u64, m_addr: u64, m_len: u64, found_v: u64), align 16
-					dir_p = a0
-					mem64[stack + frame.alias_p] = a1
-					mem64[stack + frame.out_p] = a2
-					mem64[stack + frame.cap_v] = a3
-					a0 = 0
-					mem64[stack + frame.found_v] = a0
+			// scan_confd(arg0=conf_d_path, arg1=alias_cstr, arg2=out_family, arg3=cap) -> ret0=1 on match, 0 else
+			// Heapless min-selection scan over conf_d_path/*.conf ordered by numeric prefix first, then str.cmp.
+			scan_confd:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+					let res @ abi.ret0, res1 @ abi.ret1
+					let dir_p @ abi.s0, count @ abi.s1, has_prev @ abi.s2, has_best @ abi.s3, dirfd @ abi.s4
+					let t0 @ abi.t0
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nread_v: u64, prev_name: u8[256], best_name: u8[256], full_path: u8[512], dent_buf: u8[2048], alias_p: u64, out_p: u64, cap_v: u64, off: u64, reclen: u64, m_addr: u64, m_len: u64, found_v: u64), align 16
+						dir_p = a0
+						mem64[stack + frame.alias_p] = a1
+						mem64[stack + frame.out_p] = a2
+						mem64[stack + frame.cap_v] = a3
+						a0 = 0
+						mem64[stack + frame.found_v] = a0
 
-					if dir_p ~= 0 then
-						if a1 ~= 0 then
-							if a2 ~= 0 then
-								if a3 ~= 0 then
-									count = 0
-									has_prev = 0
-									while count <u 128 do
-										// Open conf_d_path directory
-										a0 = sys.AT_FDCWD
-										a1 = dir_p
-										movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
-										if_arch x86
-											xor r10d, r10d
-										elseif_arch aarch64
-											mov @a3, 0
-										end
-										sys_trap sys.SYS_OPENAT
-										if res <s 0 then
-											res = 0
-											break
-										end
-										dirfd = res
-										has_best = 0
-
-										// Scan all dirents to find minimum *.conf strictly > prev_name
-										repeat
-											a0 = dirfd
-											addr_stack @a1, frame.dent_buf
-											movi @a2, 2048
-											invoke lfs.getdents64
-											if res <=s 0 then
+						if dir_p ~= 0 then
+							if a1 ~= 0 then
+								if a2 ~= 0 then
+									if a3 ~= 0 then
+										count = 0
+										has_prev = 0
+										while count <u 128 do
+											// Open conf_d_path directory
+											a0 = sys.AT_FDCWD
+											a1 = dir_p
+											movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+											if_arch x86
+												xor r10d, r10d
+											elseif_arch aarch64
+												mov @a3, 0
+											end
+											sys_trap sys.SYS_OPENAT
+											if res <s 0 then
+												res = 0
 												break
 											end
-											mem64[stack + frame.nread_v] = res
-											t0 = res
-											a0 = 0
-											mem64[stack + frame.off] = a0
-											while a0 <u t0 do
+											dirfd = res
+											has_best = 0
+
+											// Scan all dirents to find minimum *.conf strictly > prev_name
+											repeat
+												a0 = dirfd
 												addr_stack @a1, frame.dent_buf
-												a1 += a0
-												a2 = mem16[a1 + lfs.LinuxDirent64.d_reclen]
-												if a2 == 0 then
+												movi @a2, 2048
+												invoke lfs.getdents64
+												if res <=s 0 then
 													break
 												end
-												mem64[stack + frame.reclen] = a2
-												// name = a1 + LinuxDirent64.SIZE
-												a0 = a1
-												a0 += lfs.LinuxDirent64.SIZE
-												addr.near @a1, _sf_ext_conf
-												invoke str.ends_with_ci
-												if res == 1 then
-													a0 = mem64[stack + frame.off]
+												mem64[stack + frame.nread_v] = res
+												t0 = res
+												a0 = 0
+												mem64[stack + frame.off] = a0
+												while a0 <u t0 do
 													addr_stack @a1, frame.dent_buf
-													a0 += a1
+													a1 += a0
+													a2 = mem16[a1 + lfs.LinuxDirent64.d_reclen]
+													if a2 == 0 then
+														break
+													end
+													mem64[stack + frame.reclen] = a2
+													// name = a1 + LinuxDirent64.SIZE
+													a0 = a1
 													a0 += lfs.LinuxDirent64.SIZE
-													invoke str.len
-													if res <u 256 then
-														a4 = 1
-														if has_prev == 1 then
-															a0 = mem64[stack + frame.off]
-															addr_stack @a1, frame.dent_buf
-															a0 += a1
-															a0 += lfs.LinuxDirent64.SIZE
-															addr_stack @a1, frame.prev_name
-															invoke _sysfont_conf_cmp
-															if res <=s 0 then
-																a4 = 0
-															else
-																a4 = 1
-															end
-														end
-														if a4 == 1 then
-															if has_best == 1 then
+													addr.near @a1, _sf_ext_conf
+													invoke str.ends_with_ci
+													if res == 1 then
+														a0 = mem64[stack + frame.off]
+														addr_stack @a1, frame.dent_buf
+														a0 += a1
+														a0 += lfs.LinuxDirent64.SIZE
+														invoke str.len
+														if res <u 256 then
+															a4 = 1
+															if has_prev == 1 then
 																a0 = mem64[stack + frame.off]
 																addr_stack @a1, frame.dent_buf
 																a0 += a1
 																a0 += lfs.LinuxDirent64.SIZE
-																addr_stack @a1, frame.best_name
+																addr_stack @a1, frame.prev_name
 																invoke _sysfont_conf_cmp
-																if res >=s 0 then
+																if res <=s 0 then
 																	a4 = 0
 																else
 																	a4 = 1
 																end
 															end
-														end
-														if a4 == 1 then
-															addr_stack @a0, frame.best_name
-															a1 = mem64[stack + frame.off]
-															addr_stack @a2, frame.dent_buf
-															a1 += a2
-															a1 += lfs.LinuxDirent64.SIZE
-															a2 = 256
-															invoke str.copy_z
-															has_best = 1
+															if a4 == 1 then
+																if has_best == 1 then
+																	a0 = mem64[stack + frame.off]
+																	addr_stack @a1, frame.dent_buf
+																	a0 += a1
+																	a0 += lfs.LinuxDirent64.SIZE
+																	addr_stack @a1, frame.best_name
+																	invoke _sysfont_conf_cmp
+																	if res >=s 0 then
+																		a4 = 0
+																	else
+																		a4 = 1
+																	end
+																end
+															end
+															if a4 == 1 then
+																addr_stack @a0, frame.best_name
+																a1 = mem64[stack + frame.off]
+																addr_stack @a2, frame.dent_buf
+																a1 += a2
+																a1 += lfs.LinuxDirent64.SIZE
+																a2 = 256
+																invoke str.copy_z
+																has_best = 1
+															end
 														end
 													end
-												end
-												a0 = mem64[stack + frame.off]
-												a2 = mem64[stack + frame.reclen]
-												a0 += a2
-												mem64[stack + frame.off] = a0
-												t0 = mem64[stack + frame.nread_v]
-											end
-											t0 = mem64[stack + frame.nread_v]
-										until t0 <=s 0
-
-										// Close dirfd
-										a0 = dirfd
-										sys_trap sys.SYS_CLOSE
-
-										if has_best == 0 then
-											res = 0
-											break
-										end
-
-										// prev_name = best_name
-										addr_stack @a0, frame.prev_name
-										addr_stack @a1, frame.best_name
-										a2 = 256
-										invoke str.copy_z
-										has_prev = 1
-										count += 1
-
-										// Build full_path and parse
-										addr_stack @a0, frame.full_path
-										a1 = dir_p
-										addr_stack @a2, frame.best_name
-										movi @a3, 512
-										invoke str.path_join
-										if res ~= 0 then
-											addr_stack @a0, frame.full_path
-											movi @a1, 262144
-											invoke lfs.mmap_file_ro
-											if res >s 0 then
-												if res1 >u 0 then
-													mem64[stack + frame.m_addr] = res
-													mem64[stack + frame.m_len] = res1
-													a0 := res
-													a1 := res1
-													a2 = mem64[stack + frame.alias_p]
-													a3 = mem64[stack + frame.out_p]
-													a4 = mem64[stack + frame.cap_v]
-													invoke parse_fontconfig
-													mem64[stack + frame.nread_v] = res
-													a0 = mem64[stack + frame.m_addr]
-													a1 = mem64[stack + frame.m_len]
-													sys_trap sys.SYS_MUNMAP
+													a0 = mem64[stack + frame.off]
+													a2 = mem64[stack + frame.reclen]
+													a0 += a2
+													mem64[stack + frame.off] = a0
 													t0 = mem64[stack + frame.nread_v]
-													if t0 == 1 then
-														a0 = 1
-														mem64[stack + frame.found_v] = a0
-														break
+												end
+												t0 = mem64[stack + frame.nread_v]
+											until t0 <=s 0
+
+											// Close dirfd
+											a0 = dirfd
+											sys_trap sys.SYS_CLOSE
+
+											if has_best == 0 then
+												res = 0
+												break
+											end
+
+											// prev_name = best_name
+											addr_stack @a0, frame.prev_name
+											addr_stack @a1, frame.best_name
+											a2 = 256
+											invoke str.copy_z
+											has_prev = 1
+											count += 1
+
+											// Build full_path and parse
+											addr_stack @a0, frame.full_path
+											a1 = dir_p
+											addr_stack @a2, frame.best_name
+											movi @a3, 512
+											invoke str.path_join
+											if res ~= 0 then
+												addr_stack @a0, frame.full_path
+												movi @a1, 262144
+												invoke lfs.mmap_file_ro
+												if res >s 0 then
+													if res1 >u 0 then
+														mem64[stack + frame.m_addr] = res
+														mem64[stack + frame.m_len] = res1
+														a0 := res
+														a1 := res1
+														a2 = mem64[stack + frame.alias_p]
+														a3 = mem64[stack + frame.out_p]
+														a4 = mem64[stack + frame.cap_v]
+														invoke parse_fontconfig
+														mem64[stack + frame.nread_v] = res
+														a0 = mem64[stack + frame.m_addr]
+														a1 = mem64[stack + frame.m_len]
+														sys_trap sys.SYS_MUNMAP
+														t0 = mem64[stack + frame.nread_v]
+														if t0 == 1 then
+															a0 = 1
+															mem64[stack + frame.found_v] = a0
+															break
+														end
 													end
 												end
 											end
@@ -4947,11 +5270,12 @@ else
 								end
 							end
 						end
+						res = mem64[stack + frame.found_v]
 					end
-					res = mem64[stack + frame.found_v]
+					ret
 				end
-				ret
-			end
+
+		end
 
 		// scan_dir(arg0=dir_path, arg1=family_cstr, arg2=out_reg_path, arg3=out_bold_path, arg4=cap) -> ret0=1 if Regular found, else 0
 		scan_dir:
@@ -4999,7 +5323,7 @@ else
 
 												// Skip known directories
 												a0 = mem8[stack + frame.ent + lfs.DirWalkEntry.d_type]
-												if a0 ~= sys.DT_DIR then
+												if a0 ~= _SF_DT_DIR then
 													a1 = mem64[stack + frame.ent + lfs.DirWalkEntry.path_ptr]
 													a2 = mem32[stack + frame.ent + lfs.DirWalkEntry.path_len]
 													a2 += 1
@@ -5089,281 +5413,356 @@ else
 				ret
 			end
 
-		// resolve(arg0=query_cstr, arg1=envp, arg2=out_reg_path, arg3=out_bold_path, arg4=cap) -> ret0=1 on success, 0 on failure
-		resolve:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-				let res @ abi.ret0, res1 @ abi.ret1
-				let query @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap_v @ abi.s4
-				let t0 @ abi.t0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, cfg_base: u8[256], path_buf: u8[512], fam_buf: u8[128], bold_q: u8[256], qkind: u64, done: u64, m_addr: u64, m_len: u64), align 16
-					query = a0
-					envp = a1
-					out_reg = a2
-					out_bold = a3
-					cap_v = a4
-					a0 = 0
-					mem64[stack + frame.done] = a0
+		if_abi linux
 
-					if out_reg == 0 then
-						res = 0
-					elseif cap_v == 0 then
-						res = 0
-					else
-						// Zero output buffers at entry
+			// resolve(arg0=query_cstr, arg1=envp, arg2=out_reg_path, arg3=out_bold_path, arg4=cap) -> ret0=1 on success, 0 on failure
+			resolve:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+					let res @ abi.ret0, res1 @ abi.ret1
+					let query @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, cap_v @ abi.s4
+					let t0 @ abi.t0
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, cfg_base: u8[256], path_buf: u8[512], fam_buf: u8[128], bold_q: u8[256], qkind: u64, done: u64, m_addr: u64, m_len: u64), align 16
+						query = a0
+						envp = a1
+						out_reg = a2
+						out_bold = a3
+						cap_v = a4
 						a0 = 0
-						mem8[out_reg] = a0
-						if out_bold ~= 0 then
-							mem8[out_bold] = a0
-						end
+						mem64[stack + frame.done] = a0
 
-						// Default NULL or empty query to "monospace"
-						if query == 0 then
-							addr.near @query, _sf_q_mono
+						if out_reg == 0 then
+							res = 0
+						elseif cap_v == 0 then
+							res = 0
 						else
-							a0 = mem8[query]
-							if a0 == 0 then
-								addr.near @query, _sf_q_mono
+							// Zero output buffers at entry
+							a0 = 0
+							mem8[out_reg] = a0
+							if out_bold ~= 0 then
+								mem8[out_bold] = a0
 							end
-						end
 
-						// ---- Tier 1: fc-match (unless SYSFONT_NO_FCMATCH == "1") ----
-						a0 = envp
-						addr.near @a1, _sf_env_no_fc
-						invoke cli.env_get
-						a1 = 0
-						if res ~= 0 then
-							a0 := res
-							addr.near @a1, _sf_str_1
-							invoke str.eq
-							a1 = res
-						end
-
-						if a1 == 0 then
-							t0 = 0
-							mem64[stack + frame.idx_v] = t0
-							while t0 <u 4 do
-								match t0
-									when 0 then
-										addr.near @a0, _sf_fc_exe0
-									when 1 then
-										addr.near @a0, _sf_fc_exe1
-									when 2 then
-										addr.near @a0, _sf_fc_exe2
-									else
-										addr.near @a0, _sf_fc_exe3
+							// Default NULL or empty query to "monospace"
+							if query == 0 then
+								addr.near @query, _sf_q_mono
+							else
+								a0 = mem8[query]
+								if a0 == 0 then
+									addr.near @query, _sf_q_mono
 								end
-								a1 = query
-								a2 = envp
-								a3 = out_reg
-								a4 = cap_v
-								invoke fc_match_exe
-								if res == 1 then
-									if out_bold ~= 0 then
-										// Build "<query>:bold"
-										a0 = query
-										invoke str.len
-										a1 = res
-										a2 = a1
-										a2 += 6
-										a3 = 0
-										if a2 <=u 256 then
-											addr_stack @a0, frame.bold_q
-											a2 = 0
-											while a2 <u a1 do
-												a4 = mem8[query + a2]
+							end
+
+							// ---- Tier 1: fc-match (unless SYSFONT_NO_FCMATCH == "1") ----
+							a0 = envp
+							addr.near @a1, _sf_env_no_fc
+							invoke cli.env_get
+							a1 = 0
+							if res ~= 0 then
+								a0 := res
+								addr.near @a1, _sf_str_1
+								invoke str.eq
+								a1 = res
+							end
+
+							if a1 == 0 then
+								t0 = 0
+								mem64[stack + frame.idx_v] = t0
+								while t0 <u 4 do
+									match t0
+										when 0 then
+											addr.near @a0, _sf_fc_exe0
+										when 1 then
+											addr.near @a0, _sf_fc_exe1
+										when 2 then
+											addr.near @a0, _sf_fc_exe2
+										else
+											addr.near @a0, _sf_fc_exe3
+									end
+									a1 = query
+									a2 = envp
+									a3 = out_reg
+									a4 = cap_v
+									invoke fc_match_exe
+									if res == 1 then
+										if out_bold ~= 0 then
+											// Build "<query>:bold"
+											a0 = query
+											invoke str.len
+											a1 = res
+											a2 = a1
+											a2 += 6
+											a3 = 0
+											if a2 <=u 256 then
+												addr_stack @a0, frame.bold_q
+												a2 = 0
+												while a2 <u a1 do
+													a4 = mem8[query + a2]
+													mem8[a0 + a2] = a4
+													a2 += 1
+												end
+												a4 = ':'
 												mem8[a0 + a2] = a4
 												a2 += 1
-											end
-											a4 = ':'
-											mem8[a0 + a2] = a4
-											a2 += 1
-											a4 = 'b'
-											mem8[a0 + a2] = a4
-											a2 += 1
-											a4 = 'o'
-											mem8[a0 + a2] = a4
-											a2 += 1
-											a4 = 'l'
-											mem8[a0 + a2] = a4
-											a2 += 1
-											a4 = 'd'
-											mem8[a0 + a2] = a4
-											a2 += 1
-											a4 = 0
-											mem8[a0 + a2] = a4
+												a4 = 'b'
+												mem8[a0 + a2] = a4
+												a2 += 1
+												a4 = 'o'
+												mem8[a0 + a2] = a4
+												a2 += 1
+												a4 = 'l'
+												mem8[a0 + a2] = a4
+												a2 += 1
+												a4 = 'd'
+												mem8[a0 + a2] = a4
+												a2 += 1
+												a4 = 0
+												mem8[a0 + a2] = a4
 
-											t0 = mem64[stack + frame.idx_v]
-											match t0
-												when 0 then
-													addr.near @a0, _sf_fc_exe0
-												when 1 then
-													addr.near @a0, _sf_fc_exe1
-												when 2 then
-													addr.near @a0, _sf_fc_exe2
-												else
-													addr.near @a0, _sf_fc_exe3
+												t0 = mem64[stack + frame.idx_v]
+												match t0
+													when 0 then
+														addr.near @a0, _sf_fc_exe0
+													when 1 then
+														addr.near @a0, _sf_fc_exe1
+													when 2 then
+														addr.near @a0, _sf_fc_exe2
+													else
+														addr.near @a0, _sf_fc_exe3
+												end
+												addr_stack @a1, frame.bold_q
+												a2 = envp
+												a3 = out_bold
+												a4 = cap_v
+												invoke fc_match_exe
+												a3 = res
 											end
-											addr_stack @a1, frame.bold_q
-											a2 = envp
-											a3 = out_bold
-											a4 = cap_v
-											invoke fc_match_exe
-											a3 = res
+											if a3 == 0 then
+												a0 = out_bold
+												a1 = out_reg
+												a2 = cap_v
+												invoke str.copy_z
+											end
 										end
-										if a3 == 0 then
-											a0 = out_bold
-											a1 = out_reg
-											a2 = cap_v
-											invoke str.copy_z
-										end
+										a0 = 1
+										mem64[stack + frame.done] = a0
+										break
 									end
-									a0 = 1
-									mem64[stack + frame.done] = a0
-									break
+									t0 = mem64[stack + frame.idx_v]
+									t0 += 1
+									mem64[stack + frame.idx_v] = t0
 								end
-								t0 = mem64[stack + frame.idx_v]
-								t0 += 1
-								mem64[stack + frame.idx_v] = t0
 							end
-						end
 
-						// ---- Tier 2: Pure-syscall config extraction ----
-						a0 = mem64[stack + frame.done]
-						if a0 == 0 then
-							// Classify query: 0=monospace, 1=sans-serif, 2=serif, 3=explicit
-							a0 = query
-							addr.near @a1, _sf_q_mono
-							invoke str.eq_ci
-							if res == 1 then
-								a0 = 0
-							else
+							// ---- Tier 2: Pure-syscall config extraction ----
+							a0 = mem64[stack + frame.done]
+							if a0 == 0 then
+								// Classify query: 0=monospace, 1=sans-serif, 2=serif, 3=explicit
 								a0 = query
-								addr.near @a1, _sf_q_sans
+								addr.near @a1, _sf_q_mono
 								invoke str.eq_ci
 								if res == 1 then
-									a0 = 1
+									a0 = 0
 								else
 									a0 = query
-									addr.near @a1, _sf_q_serif
+									addr.near @a1, _sf_q_sans
 									invoke str.eq_ci
 									if res == 1 then
-										a0 = 2
+										a0 = 1
 									else
-										a0 = 3
+										a0 = query
+										addr.near @a1, _sf_q_serif
+										invoke str.eq_ci
+										if res == 1 then
+											a0 = 2
+										else
+											a0 = 3
+										end
 									end
 								end
-							end
-							mem64[stack + frame.qkind] = a0
+								mem64[stack + frame.qkind] = a0
 
-							// Compute cfg_base: absolute nonempty XDG_CONFIG_HOME, else $HOME/.config
-							a0 = 0
-							mem8[stack + frame.cfg_base] = a0
-							a0 = envp
-							addr.near @a1, _sf_env_xdg_cfg
-							invoke cli.env_get
-							a2 = 0
-							if res ~= 0 then
-								a1 = mem8[res]
-								if a1 == '/' then
-									mem64[stack + frame.idx_v] = res
-									a0 := res
-									invoke str.len
-									if res <u 256 then
-										addr_stack @a0, frame.cfg_base
-										a1 = mem64[stack + frame.idx_v]
-										a2 = 256
-										invoke str.copy_z
-									end
-									a2 = 1
-								end
-							end
-							if a2 == 0 then
+								// Compute cfg_base: absolute nonempty XDG_CONFIG_HOME, else $HOME/.config
+								a0 = 0
+								mem8[stack + frame.cfg_base] = a0
 								a0 = envp
-								addr.near @a1, _sf_env_home
+								addr.near @a1, _sf_env_xdg_cfg
 								invoke cli.env_get
+								a2 = 0
 								if res ~= 0 then
 									a1 = mem8[res]
-									if a1 ~= 0 then
-										a1 = res
-										addr_stack @a0, frame.cfg_base
-										addr.near @a2, _sf_sub_dot_config
-										a3 = 256
-										invoke str.path_join
+									if a1 == '/' then
+										mem64[stack + frame.idx_v] = res
+										a0 := res
+										invoke str.len
+										if res <u 256 then
+											addr_stack @a0, frame.cfg_base
+											a1 = mem64[stack + frame.idx_v]
+											a2 = 256
+											invoke str.copy_z
+										end
+										a2 = 1
 									end
 								end
-							end
-
-							// 2a. KDE (<cfg_base>/kdeglobals) for monospace ("fixed") or sans-serif ("font")
-							a0 = mem8[stack + frame.cfg_base]
-							a1 = mem64[stack + frame.qkind]
-							if a0 ~= 0 then
-								if a1 <=u 1 then
-									addr_stack @a0, frame.path_buf
-									addr_stack @a1, frame.cfg_base
-									addr.near @a2, _sf_file_kdeglobals
-									movi @a3, 512
-									invoke str.path_join
+								if a2 == 0 then
+									a0 = envp
+									addr.near @a1, _sf_env_home
+									invoke cli.env_get
 									if res ~= 0 then
+										a1 = mem8[res]
+										if a1 ~= 0 then
+											a1 = res
+											addr_stack @a0, frame.cfg_base
+											addr.near @a2, _sf_sub_dot_config
+											a3 = 256
+											invoke str.path_join
+										end
+									end
+								end
+
+								// 2a. KDE (<cfg_base>/kdeglobals) for monospace ("fixed") or sans-serif ("font")
+								a0 = mem8[stack + frame.cfg_base]
+								a1 = mem64[stack + frame.qkind]
+								if a0 ~= 0 then
+									if a1 <=u 1 then
 										addr_stack @a0, frame.path_buf
-										movi @a1, 262144
-										invoke lfs.mmap_file_ro
-										if res >s 0 then
-											if res1 >u 0 then
-												mem64[stack + frame.m_addr] = res
-												mem64[stack + frame.m_len] = res1
-												a0 := res
-												a1 := res1
-												a3 = mem64[stack + frame.qkind]
-												if a3 == 0 then
-													addr.near @a2, _sf_kde_fixed
-												else
-													addr.near @a2, _sf_kde_font
-												end
-												addr_stack @a3, frame.fam_buf
-												a4 = 128
-												invoke parse_kdeglobals
-												mem64[stack + frame.idx_v] = res
-												a0 = mem64[stack + frame.m_addr]
-												a1 = mem64[stack + frame.m_len]
-												sys_trap sys.SYS_MUNMAP
-												t0 = mem64[stack + frame.idx_v]
-												if t0 == 1 then
-													a0 = envp
-													addr_stack @a1, frame.fam_buf
-													a2 = out_reg
-													a3 = out_bold
-													a4 = cap_v
-													invoke _sysfont_scan_roots
-													if res == 1 then
-														a0 = 1
-														mem64[stack + frame.done] = a0
+										addr_stack @a1, frame.cfg_base
+										addr.near @a2, _sf_file_kdeglobals
+										movi @a3, 512
+										invoke str.path_join
+										if res ~= 0 then
+											addr_stack @a0, frame.path_buf
+											movi @a1, 262144
+											invoke lfs.mmap_file_ro
+											if res >s 0 then
+												if res1 >u 0 then
+													mem64[stack + frame.m_addr] = res
+													mem64[stack + frame.m_len] = res1
+													a0 := res
+													a1 := res1
+													a3 = mem64[stack + frame.qkind]
+													if a3 == 0 then
+														addr.near @a2, _sf_kde_fixed
+													else
+														addr.near @a2, _sf_kde_font
+													end
+													addr_stack @a3, frame.fam_buf
+													a4 = 128
+													invoke parse_kdeglobals
+													mem64[stack + frame.idx_v] = res
+													a0 = mem64[stack + frame.m_addr]
+													a1 = mem64[stack + frame.m_len]
+													sys_trap sys.SYS_MUNMAP
+													t0 = mem64[stack + frame.idx_v]
+													if t0 == 1 then
+														a0 = envp
+														addr_stack @a1, frame.fam_buf
+														a2 = out_reg
+														a3 = out_bold
+														a4 = cap_v
+														invoke _sysfont_scan_roots
+														if res == 1 then
+															a0 = 1
+															mem64[stack + frame.done] = a0
+														end
 													end
 												end
 											end
 										end
 									end
 								end
-							end
 
-							// 2b. Fontconfig XML: <cfg_base>/fontconfig/fonts.conf
-							a0 = mem64[stack + frame.done]
-							if a0 == 0 then
-								a0 = mem8[stack + frame.cfg_base]
-								if a0 ~= 0 then
-									addr_stack @a0, frame.path_buf
-									addr_stack @a1, frame.cfg_base
-									addr.near @a2, _sf_sub_fc_fonts
-									movi @a3, 512
-									invoke str.path_join
-									if res ~= 0 then
+								// 2b. Fontconfig XML: <cfg_base>/fontconfig/fonts.conf
+								a0 = mem64[stack + frame.done]
+								if a0 == 0 then
+									a0 = mem8[stack + frame.cfg_base]
+									if a0 ~= 0 then
 										addr_stack @a0, frame.path_buf
+										addr_stack @a1, frame.cfg_base
+										addr.near @a2, _sf_sub_fc_fonts
+										movi @a3, 512
+										invoke str.path_join
+										if res ~= 0 then
+											addr_stack @a0, frame.path_buf
+											a1 = query
+											a2 = envp
+											a3 = out_reg
+											a4 = out_bold
+											a5 = cap_v
+											invoke _sysfont_try_fc_file
+											if res == 1 then
+												a0 = 1
+												mem64[stack + frame.done] = a0
+											end
+										end
+									end
+								end
+
+								// 2c. /etc/fonts/local.conf
+								a0 = mem64[stack + frame.done]
+								if a0 == 0 then
+									addr.near @a0, _sf_etc_local_conf
+									a1 = query
+									a2 = envp
+									a3 = out_reg
+									a4 = out_bold
+									a5 = cap_v
+									invoke _sysfont_try_fc_file
+									if res == 1 then
+										a0 = 1
+										mem64[stack + frame.done] = a0
+									end
+								end
+
+								// 2d. /etc/fonts/conf.d
+								a0 = mem64[stack + frame.done]
+								if a0 == 0 then
+									addr.near @a0, _sf_etc_conf_d
+									a1 = query
+									addr_stack @a2, frame.fam_buf
+									a3 = 128
+									invoke scan_confd
+									if res == 1 then
+										a0 = envp
+										addr_stack @a1, frame.fam_buf
+										a2 = out_reg
+										a3 = out_bold
+										a4 = cap_v
+										invoke _sysfont_scan_roots
+										if res == 1 then
+											a0 = 1
+											mem64[stack + frame.done] = a0
+										end
+									end
+								end
+
+								// 2e. /etc/fonts/fonts.conf
+								a0 = mem64[stack + frame.done]
+								if a0 == 0 then
+									addr.near @a0, _sf_etc_fonts_conf
+									a1 = query
+									a2 = envp
+									a3 = out_reg
+									a4 = out_bold
+									a5 = cap_v
+									invoke _sysfont_try_fc_file
+									if res == 1 then
+										a0 = 1
+										mem64[stack + frame.done] = a0
+									end
+								end
+
+								// 2f. Explicit non-generic family scan
+								a0 = mem64[stack + frame.done]
+								if a0 == 0 then
+									a1 = mem64[stack + frame.qkind]
+									if a1 == 3 then
+										a0 = envp
 										a1 = query
-										a2 = envp
-										a3 = out_reg
-										a4 = out_bold
-										a5 = cap_v
-										invoke _sysfont_try_fc_file
+										a2 = out_reg
+										a3 = out_bold
+										a4 = cap_v
+										invoke _sysfont_scan_roots
 										if res == 1 then
 											a0 = 1
 											mem64[stack + frame.done] = a0
@@ -5372,195 +5771,124 @@ else
 								end
 							end
 
-							// 2c. /etc/fonts/local.conf
-							a0 = mem64[stack + frame.done]
-							if a0 == 0 then
-								addr.near @a0, _sf_etc_local_conf
-								a1 = query
-								a2 = envp
-								a3 = out_reg
-								a4 = out_bold
-								a5 = cap_v
-								invoke _sysfont_try_fc_file
-								if res == 1 then
-									a0 = 1
-									mem64[stack + frame.done] = a0
-								end
-							end
-
-							// 2d. /etc/fonts/conf.d
-							a0 = mem64[stack + frame.done]
-							if a0 == 0 then
-								addr.near @a0, _sf_etc_conf_d
-								a1 = query
-								addr_stack @a2, frame.fam_buf
-								a3 = 128
-								invoke scan_confd
-								if res == 1 then
-									a0 = envp
-									addr_stack @a1, frame.fam_buf
-									a2 = out_reg
-									a3 = out_bold
-									a4 = cap_v
-									invoke _sysfont_scan_roots
-									if res == 1 then
-										a0 = 1
-										mem64[stack + frame.done] = a0
-									end
-								end
-							end
-
-							// 2e. /etc/fonts/fonts.conf
-							a0 = mem64[stack + frame.done]
-							if a0 == 0 then
-								addr.near @a0, _sf_etc_fonts_conf
-								a1 = query
-								a2 = envp
-								a3 = out_reg
-								a4 = out_bold
-								a5 = cap_v
-								invoke _sysfont_try_fc_file
-								if res == 1 then
-									a0 = 1
-									mem64[stack + frame.done] = a0
-								end
-							end
-
-							// 2f. Explicit non-generic family scan
+							// ---- Tier 3: Priority fallback families ----
 							a0 = mem64[stack + frame.done]
 							if a0 == 0 then
 								a1 = mem64[stack + frame.qkind]
-								if a1 == 3 then
-									a0 = envp
-									a1 = query
-									a2 = out_reg
-									a3 = out_bold
-									a4 = cap_v
-									invoke _sysfont_scan_roots
-									if res == 1 then
-										a0 = 1
-										mem64[stack + frame.done] = a0
-									end
+								match a1
+									when 0 then
+										// monospace fallbacks (10)
+										t0 = 0
+										mem64[stack + frame.idx_v] = t0
+										while t0 <u 10 do
+											match t0
+												when 0 then
+													addr.near @a1, _sf_fb_m0
+												when 1 then
+													addr.near @a1, _sf_fb_m1
+												when 2 then
+													addr.near @a1, _sf_fb_m2
+												when 3 then
+													addr.near @a1, _sf_fb_m3
+												when 4 then
+													addr.near @a1, _sf_fb_m4
+												when 5 then
+													addr.near @a1, _sf_fb_m5
+												when 6 then
+													addr.near @a1, _sf_fb_m6
+												when 7 then
+													addr.near @a1, _sf_fb_m7
+												when 8 then
+													addr.near @a1, _sf_fb_m8
+												else
+													addr.near @a1, _sf_fb_m9
+											end
+											a0 = envp
+											a2 = out_reg
+											a3 = out_bold
+											a4 = cap_v
+											invoke _sysfont_scan_roots
+											if res == 1 then
+												a0 = 1
+												mem64[stack + frame.done] = a0
+												break
+											end
+											t0 = mem64[stack + frame.idx_v]
+											t0 += 1
+											mem64[stack + frame.idx_v] = t0
+										end
+									when 1 then
+										// sans-serif fallbacks (6)
+										t0 = 0
+										mem64[stack + frame.idx_v] = t0
+										while t0 <u 6 do
+											match t0
+												when 0 then
+													addr.near @a1, _sf_fb_s0
+												when 1 then
+													addr.near @a1, _sf_fb_s1
+												when 2 then
+													addr.near @a1, _sf_fb_s2
+												when 3 then
+													addr.near @a1, _sf_fb_s3
+												when 4 then
+													addr.near @a1, _sf_fb_s4
+												else
+													addr.near @a1, _sf_fb_s5
+											end
+											a0 = envp
+											a2 = out_reg
+											a3 = out_bold
+											a4 = cap_v
+											invoke _sysfont_scan_roots
+											if res == 1 then
+												a0 = 1
+												mem64[stack + frame.done] = a0
+												break
+											end
+											t0 = mem64[stack + frame.idx_v]
+											t0 += 1
+											mem64[stack + frame.idx_v] = t0
+										end
+									when 2 then
+										// serif fallbacks (4)
+										t0 = 0
+										mem64[stack + frame.idx_v] = t0
+										while t0 <u 4 do
+											match t0
+												when 0 then
+													addr.near @a1, _sf_fb_r0
+												when 1 then
+													addr.near @a1, _sf_fb_r1
+												when 2 then
+													addr.near @a1, _sf_fb_r2
+												else
+													addr.near @a1, _sf_fb_r3
+											end
+											a0 = envp
+											a2 = out_reg
+											a3 = out_bold
+											a4 = cap_v
+											invoke _sysfont_scan_roots
+											if res == 1 then
+												a0 = 1
+												mem64[stack + frame.done] = a0
+												break
+											end
+											t0 = mem64[stack + frame.idx_v]
+											t0 += 1
+											mem64[stack + frame.idx_v] = t0
+										end
 								end
 							end
-						end
 
-						// ---- Tier 3: Priority fallback families ----
-						a0 = mem64[stack + frame.done]
-						if a0 == 0 then
-							a1 = mem64[stack + frame.qkind]
-							match a1
-								when 0 then
-									// monospace fallbacks (10)
-									t0 = 0
-									mem64[stack + frame.idx_v] = t0
-									while t0 <u 10 do
-										match t0
-											when 0 then
-												addr.near @a1, _sf_fb_m0
-											when 1 then
-												addr.near @a1, _sf_fb_m1
-											when 2 then
-												addr.near @a1, _sf_fb_m2
-											when 3 then
-												addr.near @a1, _sf_fb_m3
-											when 4 then
-												addr.near @a1, _sf_fb_m4
-											when 5 then
-												addr.near @a1, _sf_fb_m5
-											when 6 then
-												addr.near @a1, _sf_fb_m6
-											when 7 then
-												addr.near @a1, _sf_fb_m7
-											when 8 then
-												addr.near @a1, _sf_fb_m8
-											else
-												addr.near @a1, _sf_fb_m9
-										end
-										a0 = envp
-										a2 = out_reg
-										a3 = out_bold
-										a4 = cap_v
-										invoke _sysfont_scan_roots
-										if res == 1 then
-											a0 = 1
-											mem64[stack + frame.done] = a0
-											break
-										end
-										t0 = mem64[stack + frame.idx_v]
-										t0 += 1
-										mem64[stack + frame.idx_v] = t0
-									end
-								when 1 then
-									// sans-serif fallbacks (6)
-									t0 = 0
-									mem64[stack + frame.idx_v] = t0
-									while t0 <u 6 do
-										match t0
-											when 0 then
-												addr.near @a1, _sf_fb_s0
-											when 1 then
-												addr.near @a1, _sf_fb_s1
-											when 2 then
-												addr.near @a1, _sf_fb_s2
-											when 3 then
-												addr.near @a1, _sf_fb_s3
-											when 4 then
-												addr.near @a1, _sf_fb_s4
-											else
-												addr.near @a1, _sf_fb_s5
-										end
-										a0 = envp
-										a2 = out_reg
-										a3 = out_bold
-										a4 = cap_v
-										invoke _sysfont_scan_roots
-										if res == 1 then
-											a0 = 1
-											mem64[stack + frame.done] = a0
-											break
-										end
-										t0 = mem64[stack + frame.idx_v]
-										t0 += 1
-										mem64[stack + frame.idx_v] = t0
-									end
-								when 2 then
-									// serif fallbacks (4)
-									t0 = 0
-									mem64[stack + frame.idx_v] = t0
-									while t0 <u 4 do
-										match t0
-											when 0 then
-												addr.near @a1, _sf_fb_r0
-											when 1 then
-												addr.near @a1, _sf_fb_r1
-											when 2 then
-												addr.near @a1, _sf_fb_r2
-											else
-												addr.near @a1, _sf_fb_r3
-										end
-										a0 = envp
-										a2 = out_reg
-										a3 = out_bold
-										a4 = cap_v
-										invoke _sysfont_scan_roots
-										if res == 1 then
-											a0 = 1
-											mem64[stack + frame.done] = a0
-											break
-										end
-										t0 = mem64[stack + frame.idx_v]
-										t0 += 1
-										mem64[stack + frame.idx_v] = t0
-									end
-							end
+							res = mem64[stack + frame.done]
 						end
-
-						res = mem64[stack + frame.done]
 					end
+					ret
 				end
-				ret
-			end
+
+		end
 
 		// ============================================================================
 		// SFNT Metadata Parser & Cross-Platform Font Enumeration (Linux)
@@ -6155,281 +6483,325 @@ else
 				ret
 			end
 
-		// _sysfont_read_file_meta(arg0=path, arg1=out_meta) -> ret0=1 on valid SFNT/TTC, 0 on failure
-		// Uses pread64 on header + exact post/OS2/name table ranges so arbitrarily large CJK fonts work with tiny stack.
-		_sysfont_read_file_meta:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-				let res @ abi.ret0
-				let fd @ abi.s0, meta @ abi.s1, fsz @ abi.s2, nread @ abi.s3, sfnt_rel @ abi.s4, idx @ abi.s3
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: sys.LinuxStat, hdr: u8[3584], ttc_cnt: u64, ntbl: u64, post_off: u64, post_len: u64, os2_off: u64, os2_len: u64, name_off: u64, name_len: u64, cur_rec: u64, cur_tag: u64, cur_off: u64, ok_v: u64), align 16
-					meta = a1
-					a2 = 0
-					mem64[stack + frame.ok_v] = a2
-					mem64[stack + frame.post_off] = a2
-					mem64[stack + frame.post_len] = a2
-					mem64[stack + frame.os2_off] = a2
-					mem64[stack + frame.os2_len] = a2
-					mem64[stack + frame.name_off] = a2
-					mem64[stack + frame.name_len] = a2
-
-					if a0 ~= 0 then
-						if meta ~= 0 then
-							mem8[meta + SysfontMeta.family] = a2
-							mem8[meta + SysfontMeta.subfamily] = a2
-							mem32[meta + SysfontMeta.flags] = a2:32
-							mem32[meta + SysfontMeta.ttc_count] = a2:32
-
-							// openat(AT_FDCWD, path, O_RDONLY | O_NONBLOCK | O_CLOEXEC, 0)
-							a1 = a0
-							a0 = sys.AT_FDCWD
-							movi @a2, sys.O_RDONLY | sys.O_NONBLOCK | sys.O_CLOEXEC
-							if_arch x86
-								xor r10d, r10d
-							elseif_arch aarch64
-								mov @a3, 0
+		if_abi darwin
+			// _sysfont_read_file_meta(arg0=path, arg1=out_meta) -> ret0=1 on valid SFNT/TTC, 0 on failure
+			// Maps the file read-only via darwin_fs.mmap_file_ro, parses with parse_sfnt, then unmaps.
+			_sysfont_read_file_meta:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0, res1 @ abi.ret1
+					let path @ abi.s0, meta @ abi.s1
+					frame save abi.lr, abi.s0, abi.s1, locals(m_addr: u64, m_len: u64, ok_v: u64), align 16
+						a2 = 0
+						mem64[stack + frame.ok_v] = a2
+						if a0 ~= 0 then
+							if a1 ~= 0 then
+								path = a0
+								meta = a1
+								mem8[meta + SysfontMeta.family] = a2
+								mem8[meta + SysfontMeta.subfamily] = a2
+								mem32[meta + SysfontMeta.flags] = a2:32
+								mem32[meta + SysfontMeta.ttc_count] = a2:32
+								a0 = path
+								a1 = 0
+								invoke lfs.mmap_file_ro
+								if res >s 0 then
+									if res1 >u 0 then
+										mem64[stack + frame.m_addr] = res
+										mem64[stack + frame.m_len] = res1
+										a0 = mem64[stack + frame.m_addr]
+										a1 = mem64[stack + frame.m_len]
+										a2 = meta
+										invoke parse_sfnt
+										mem64[stack + frame.ok_v] = res
+										a0 = mem64[stack + frame.m_addr]
+										a1 = mem64[stack + frame.m_len]
+										invoke lfs.unmap_file_ro
+									end
+								end
 							end
-							sys_trap sys.SYS_OPENAT
-							if res >=s 0 then
-								fd = res
-								a0 = fd
-								addr_stack @a1, frame.st
-								sys_trap sys.SYS_FSTAT
+						end
+						res = mem64[stack + frame.ok_v]
+					end
+					ret
+				end
+		elseif_abi linux
+			// _sysfont_read_file_meta(arg0=path, arg1=out_meta) -> ret0=1 on valid SFNT/TTC, 0 on failure
+			// Uses pread64 on header + exact post/OS2/name table ranges so arbitrarily large CJK fonts work with tiny stack.
+			_sysfont_read_file_meta:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+					let res @ abi.ret0
+					let fd @ abi.s0, meta @ abi.s1, fsz @ abi.s2, nread @ abi.s3, sfnt_rel @ abi.s4, idx @ abi.s3
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st: sys.LinuxStat, hdr: u8[3584], ttc_cnt: u64, ntbl: u64, post_off: u64, post_len: u64, os2_off: u64, os2_len: u64, name_off: u64, name_len: u64, cur_rec: u64, cur_tag: u64, cur_off: u64, ok_v: u64), align 16
+						meta = a1
+						a2 = 0
+						mem64[stack + frame.ok_v] = a2
+						mem64[stack + frame.post_off] = a2
+						mem64[stack + frame.post_len] = a2
+						mem64[stack + frame.os2_off] = a2
+						mem64[stack + frame.os2_len] = a2
+						mem64[stack + frame.name_off] = a2
+						mem64[stack + frame.name_len] = a2
+
+						if a0 ~= 0 then
+							if meta ~= 0 then
+								mem8[meta + SysfontMeta.family] = a2
+								mem8[meta + SysfontMeta.subfamily] = a2
+								mem32[meta + SysfontMeta.flags] = a2:32
+								mem32[meta + SysfontMeta.ttc_count] = a2:32
+
+								// openat(AT_FDCWD, path, O_RDONLY | O_NONBLOCK | O_CLOEXEC, 0)
+								a1 = a0
+								a0 = sys.AT_FDCWD
+								movi @a2, sys.O_RDONLY | sys.O_NONBLOCK | sys.O_CLOEXEC
+								if_arch x86
+									xor r10d, r10d
+								elseif_arch aarch64
+									mov @a3, 0
+								end
+								sys_trap sys.SYS_OPENAT
 								if res >=s 0 then
-									a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
-									movi @a1, sys.S_IFMT
-									a0 &= a1
-									movi @a1, sys.S_IFREG
-									if a0 == a1 then
-										fsz = mem64[stack + frame.st + sys.LinuxStat.st_size]
-										if fsz >=u 12 then
-											// Read first min(fsz, 2048) bytes
-											a2 = fsz
-											movi @a3, 2048
-											if a2 >u a3 then
-												a2 = a3
-											end
-											a0 = fd
-											addr_stack @a1, frame.hdr
-											a3 = 0
-											invoke lfs.pread64
-											if res >=s 12 then
-												nread = res
-												addr_stack @a0, frame.hdr
-												invoke _sysfont_be32
-												a1 = res
+									fd = res
+									a0 = fd
+									addr_stack @a1, frame.st
+									sys_trap sys.SYS_FSTAT
+									if res >=s 0 then
+										a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
+										movi @a1, sys.S_IFMT
+										a0 &= a1
+										movi @a1, sys.S_IFREG
+										if a0 == a1 then
+											fsz = mem64[stack + frame.st + sys.LinuxStat.st_size]
+											if fsz >=u 12 then
+												// Read first min(fsz, 2048) bytes
+												a2 = fsz
+												movi @a3, 2048
+												if a2 >u a3 then
+													a2 = a3
+												end
+												a0 = fd
+												addr_stack @a1, frame.hdr
+												a3 = 0
+												invoke lfs.pread64
+												if res >=s 12 then
+													nread = res
+													addr_stack @a0, frame.hdr
+													invoke _sysfont_be32
+													a1 = res
 
-												sfnt_rel = 0
-												a2 = 1
-												mem64[stack + frame.ttc_cnt] = a2
-												a3 = 1
+													sfnt_rel = 0
+													a2 = 1
+													mem64[stack + frame.ttc_cnt] = a2
+													a3 = 1
 
-												// Handle TTC ('ttcf')
-												movi @a2, 0x74746366
-												if a1 == a2 then
-													a3 = 0
-													if nread >=u 16 then
-														addr_stack @a0, frame.hdr
-														a0 += 8
-														invoke _sysfont_be32
-														a2 = res
-														if a2 >u 0 then
-															mem64[stack + frame.ttc_cnt] = a2
+													// Handle TTC ('ttcf')
+													movi @a2, 0x74746366
+													if a1 == a2 then
+														a3 = 0
+														if nread >=u 16 then
 															addr_stack @a0, frame.hdr
-															a0 += 12
+															a0 += 8
 															invoke _sysfont_be32
 															a2 = res
-															// Check face0_off + 12 <= fsz
-															a0 = a2
-															a0 += 12
-															if a0 <=u fsz then
-																if a0 <=u nread then
-																	sfnt_rel = a2
-																	addr_stack @a0, frame.hdr
-																	a0 += sfnt_rel
-																	invoke _sysfont_be32
-																	a1 = res
-																	a3 = 1
-																else
-																	// pread 2048 bytes starting at face0_off
-																	a0 = fd
-																	addr_stack @a1, frame.hdr
-																	a3 = a2
-																	movi @a2, 2048
-																	invoke lfs.pread64
-																	if res >=s 12 then
-																		nread = res
-																		sfnt_rel = 0
+															if a2 >u 0 then
+																mem64[stack + frame.ttc_cnt] = a2
+																addr_stack @a0, frame.hdr
+																a0 += 12
+																invoke _sysfont_be32
+																a2 = res
+																// Check face0_off + 12 <= fsz
+																a0 = a2
+																a0 += 12
+																if a0 <=u fsz then
+																	if a0 <=u nread then
+																		sfnt_rel = a2
 																		addr_stack @a0, frame.hdr
+																		a0 += sfnt_rel
 																		invoke _sysfont_be32
 																		a1 = res
 																		a3 = 1
 																	else
-																		a3 = 0
+																		// pread 2048 bytes starting at face0_off
+																		a0 = fd
+																		addr_stack @a1, frame.hdr
+																		a3 = a2
+																		movi @a2, 2048
+																		invoke lfs.pread64
+																		if res >=s 12 then
+																			nread = res
+																			sfnt_rel = 0
+																			addr_stack @a0, frame.hdr
+																			invoke _sysfont_be32
+																			a1 = res
+																			a3 = 1
+																		else
+																			a3 = 0
+																		end
 																	end
 																end
-															end
-														end
-													end
-												end
-
-												if a3 == 1 then
-													// Validate SFNT scaler type
-													a3 = 0
-													movi @a2, 0x00010000
-													if a1 == a2 then
-														a3 = 1
-													else
-														movi @a2, 0x4F54544F
-														if a1 == a2 then
-															a3 = 1
-														else
-															movi @a2, 0x74727565
-															if a1 == a2 then
-																a3 = 1
 															end
 														end
 													end
 
 													if a3 == 1 then
-														addr_stack @a0, frame.hdr
-														a0 += sfnt_rel
-														a0 += 4
-														invoke _sysfont_be16
-														a1 = res
-														// Clamp ntbl to records present in hdr[sfnt_rel+12 .. nread]
-														a2 = nread
-														a2 -= sfnt_rel
-														a2 -= 12
-														a2 >>= 4
-														if a1 >u a2 then
-															a1 = a2
+														// Validate SFNT scaler type
+														a3 = 0
+														movi @a2, 0x00010000
+														if a1 == a2 then
+															a3 = 1
+														else
+															movi @a2, 0x4F54544F
+															if a1 == a2 then
+																a3 = 1
+															else
+																movi @a2, 0x74727565
+																if a1 == a2 then
+																	a3 = 1
+																end
+															end
 														end
-														mem64[stack + frame.ntbl] = a1
 
-														a2 = mem64[stack + frame.ttc_cnt]
-														mem32[meta + SysfontMeta.ttc_count] = a2:32
+														if a3 == 1 then
+															addr_stack @a0, frame.hdr
+															a0 += sfnt_rel
+															a0 += 4
+															invoke _sysfont_be16
+															a1 = res
+															// Clamp ntbl to records present in hdr[sfnt_rel+12 .. nread]
+															a2 = nread
+															a2 -= sfnt_rel
+															a2 -= 12
+															a2 >>= 4
+															if a1 >u a2 then
+																a1 = a2
+															end
+															mem64[stack + frame.ntbl] = a1
 
-														idx = 0
-														a2 = mem64[stack + frame.ntbl]
-														while idx <u a2 do
-															addr_stack @a1, frame.hdr
-															a1 += sfnt_rel
-															a1 += 12
-															a3 = idx
-															a3 <<= 4
-															a1 += a3
-															mem64[stack + frame.cur_rec] = a1
+															a2 = mem64[stack + frame.ttc_cnt]
+															mem32[meta + SysfontMeta.ttc_count] = a2:32
 
-															a0 = a1
-															invoke _sysfont_be32
-															mem64[stack + frame.cur_tag] = res
+															idx = 0
+															a2 = mem64[stack + frame.ntbl]
+															while idx <u a2 do
+																addr_stack @a1, frame.hdr
+																a1 += sfnt_rel
+																a1 += 12
+																a3 = idx
+																a3 <<= 4
+																a1 += a3
+																mem64[stack + frame.cur_rec] = a1
 
-															a0 = mem64[stack + frame.cur_rec]
-															a0 += 8
-															invoke _sysfont_be32
-															mem64[stack + frame.cur_off] = res
+																a0 = a1
+																invoke _sysfont_be32
+																mem64[stack + frame.cur_tag] = res
 
-															a0 = mem64[stack + frame.cur_rec]
-															a0 += 12
-															invoke _sysfont_be32
-															a2 = res
+																a0 = mem64[stack + frame.cur_rec]
+																a0 += 8
+																invoke _sysfont_be32
+																mem64[stack + frame.cur_off] = res
 
-															a1 = mem64[stack + frame.cur_off]
-															a3 = a1
-															a3 += a2
-															if a3 <=u fsz then
-																a0 = mem64[stack + frame.cur_tag]
-																movi @a3, 0x706F7374
-																if a0 == a3 then
-																	mem64[stack + frame.post_off] = a1
-																	mem64[stack + frame.post_len] = a2
-																else
-																	movi @a3, 0x4F532F32
+																a0 = mem64[stack + frame.cur_rec]
+																a0 += 12
+																invoke _sysfont_be32
+																a2 = res
+
+																a1 = mem64[stack + frame.cur_off]
+																a3 = a1
+																a3 += a2
+																if a3 <=u fsz then
+																	a0 = mem64[stack + frame.cur_tag]
+																	movi @a3, 0x706F7374
 																	if a0 == a3 then
-																		mem64[stack + frame.os2_off] = a1
-																		mem64[stack + frame.os2_len] = a2
+																		mem64[stack + frame.post_off] = a1
+																		mem64[stack + frame.post_len] = a2
 																	else
-																		movi @a3, 0x6E616D65
+																		movi @a3, 0x4F532F32
 																		if a0 == a3 then
-																			mem64[stack + frame.name_off] = a1
-																			mem64[stack + frame.name_len] = a2
+																			mem64[stack + frame.os2_off] = a1
+																			mem64[stack + frame.os2_len] = a2
+																		else
+																			movi @a3, 0x6E616D65
+																			if a0 == a3 then
+																				mem64[stack + frame.name_off] = a1
+																				mem64[stack + frame.name_len] = a2
+																			end
 																		end
 																	end
 																end
+																idx += 1
+																a2 = mem64[stack + frame.ntbl]
 															end
-															idx += 1
-															a2 = mem64[stack + frame.ntbl]
-														end
 
-														// Read & parse 'post' (16 bytes needed)
-														a1 = mem64[stack + frame.post_len]
-														if a1 >=u 16 then
-															a0 = fd
-															addr_stack @a1, frame.hdr
-															a2 = 16
-															a3 = mem64[stack + frame.post_off]
-															invoke lfs.pread64
-															if res >=s 16 then
-																a1 = res
-																addr_stack @a0, frame.hdr
-																a2 = meta
-																invoke _sysfont_parse_post
+															// Read & parse 'post' (16 bytes needed)
+															a1 = mem64[stack + frame.post_len]
+															if a1 >=u 16 then
+																a0 = fd
+																addr_stack @a1, frame.hdr
+																a2 = 16
+																a3 = mem64[stack + frame.post_off]
+																invoke lfs.pread64
+																if res >=s 16 then
+																	a1 = res
+																	addr_stack @a0, frame.hdr
+																	a2 = meta
+																	invoke _sysfont_parse_post
+																end
 															end
-														end
 
-														// Read & parse 'OS/2' (64 bytes needed)
-														a1 = mem64[stack + frame.os2_len]
-														if a1 >=u 64 then
-															a0 = fd
-															addr_stack @a1, frame.hdr
-															a2 = 64
-															a3 = mem64[stack + frame.os2_off]
-															invoke lfs.pread64
-															if res >=s 64 then
-																a1 = res
-																addr_stack @a0, frame.hdr
-																a2 = meta
-																invoke _sysfont_parse_os2
+															// Read & parse 'OS/2' (64 bytes needed)
+															a1 = mem64[stack + frame.os2_len]
+															if a1 >=u 64 then
+																a0 = fd
+																addr_stack @a1, frame.hdr
+																a2 = 64
+																a3 = mem64[stack + frame.os2_off]
+																invoke lfs.pread64
+																if res >=s 64 then
+																	a1 = res
+																	addr_stack @a0, frame.hdr
+																	a2 = meta
+																	invoke _sysfont_parse_os2
+																end
 															end
-														end
 
-														// Read & parse 'name' (up to 3584 bytes)
-														a2 = mem64[stack + frame.name_len]
-														if a2 >=u 6 then
-															movi @a3, 3584
-															if a2 >u a3 then
-																a2 = a3
+															// Read & parse 'name' (up to 3584 bytes)
+															a2 = mem64[stack + frame.name_len]
+															if a2 >=u 6 then
+																movi @a3, 3584
+																if a2 >u a3 then
+																	a2 = a3
+																end
+																a0 = fd
+																addr_stack @a1, frame.hdr
+																a3 = mem64[stack + frame.name_off]
+																invoke lfs.pread64
+																if res >=s 6 then
+																	a1 = res
+																	addr_stack @a0, frame.hdr
+																	a2 = meta
+																	invoke _sysfont_parse_name_buf
+																end
 															end
-															a0 = fd
-															addr_stack @a1, frame.hdr
-															a3 = mem64[stack + frame.name_off]
-															invoke lfs.pread64
-															if res >=s 6 then
-																a1 = res
-																addr_stack @a0, frame.hdr
-																a2 = meta
-																invoke _sysfont_parse_name_buf
-															end
-														end
 
-														a0 = 1
-														mem64[stack + frame.ok_v] = a0
+															a0 = 1
+															mem64[stack + frame.ok_v] = a0
+														end
 													end
 												end
 											end
 										end
 									end
+									a0 = fd
+									sys_trap sys.SYS_CLOSE
 								end
-								a0 = fd
-								sys_trap sys.SYS_CLOSE
 							end
 						end
+						res = mem64[stack + frame.ok_v]
 					end
-					res = mem64[stack + frame.ok_v]
+					ret
 				end
-				ret
-			end
+
+		end
 
 		// _sysfont_fallback_stem(arg0=basename, arg1=out_fam, arg2=cap)
 		// Copies basename without extension (and strips trailing -Regular/-Bold/-Italic if present).
@@ -6515,7 +6887,7 @@ else
 								end
 
 								a0 = mem8[stack + frame.ent + lfs.DirWalkEntry.d_type]
-								if a0 ~= sys.DT_DIR then
+								if a0 ~= _SF_DT_DIR then
 									a1 = mem64[stack + frame.ent + lfs.DirWalkEntry.path_ptr]
 									a2 = mem32[stack + frame.ent + lfs.DirWalkEntry.path_len]
 									if a2 <u 256 then
@@ -6728,7 +7100,7 @@ else
 				let res @ abi.ret0
 				let flt @ abi.s0, envp @ abi.s1, entries @ abi.s2, max_e @ abi.s3, cnt @ abi.s4
 				let t0 @ abi.t0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, dir_buf: u8[512]), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, root_count: u64, dir_buf: u8[512]), align 16
 					flt = a0
 					envp = a1
 					entries = a2
@@ -6737,58 +7109,19 @@ else
 
 					if entries ~= 0 then
 						if max_e >u 0 then
+							a0 = 5
+							mem64[stack + frame.root_count] = a0
 							t0 = 0
 							mem64[stack + frame.idx_v] = t0
-							while t0 <u 5 do
-								a0 = 0
-								match t0
-									when 0, 1, 2 then
-										if envp ~= 0 then
-											match t0
-												when 0 then
-													// $XDG_DATA_HOME/fonts
-													addr.near @a1, _sf_env_xdg_data
-												else
-													// $HOME/.local/share/fonts or $HOME/.fonts
-													addr.near @a1, _sf_env_home
-											end
-											a0 = envp
-											invoke cli.env_get
-											if res ~= 0 then
-												a1 = mem8[res]
-												if a1 ~= 0 then
-													a1 = res
-													addr_stack @a0, frame.dir_buf
-													t0 = mem64[stack + frame.idx_v]
-													match t0
-														when 0 then
-															addr.near @a2, _sf_sub_fonts
-														when 1 then
-															addr.near @a2, _sf_sub_local_fonts
-														else
-															addr.near @a2, _sf_sub_dot_fonts
-													end
-													movi @a3, 512
-													invoke str.path_join
-													if res ~= 0 then
-														addr_stack @a0, frame.dir_buf
-													else
-														a0 = 0
-													end
-												else
-													a0 = 0
-												end
-											else
-												a0 = 0
-											end
-										end
-									when 3 then
-										addr.near @a0, _sf_root_usr_local
-									else
-										addr.near @a0, _sf_root_usr_share
-								end
-
-								if a0 ~= 0 then
+							a0 = mem64[stack + frame.root_count]
+							while t0 <u a0 do
+								a0 = envp
+								a1 = t0
+								addr_stack @a2, frame.dir_buf
+								movi @a3, 512
+								invoke _sysfont_root_path
+								if res ~= 0 then
+									a0 := res
 									a1 = flt
 									a2 = entries
 									a3 = max_e
@@ -6799,6 +7132,7 @@ else
 								t0 = mem64[stack + frame.idx_v]
 								t0 += 1
 								mem64[stack + frame.idx_v] = t0
+								a0 = mem64[stack + frame.root_count]
 							end
 						end
 					end
@@ -6807,24 +7141,150 @@ else
 				ret
 			end
 
+		if_abi darwin
+			// resolve_darwin(arg0=query_cstr, arg1=envp, arg2=out_reg_path, arg3=out_bold_path) -> ret0=1 on success, 0 on failure
+			// Output paths are caller-owned 256-byte slots (matching SysfontEntry path fields).
+			resolve_darwin:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+					let res @ abi.ret0
+					let query @ abi.s0, envp @ abi.s1, out_reg @ abi.s2, out_bold @ abi.s3, qkind @ abi.s4
+					let t0 @ abi.t0
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx_v: u64, done_v: u64, fam_count: u64), align 16
+						query = a0
+						envp = a1
+						out_reg = a2
+						out_bold = a3
+						a0 = 0
+						mem64[stack + frame.done_v] = a0
+						if out_reg == 0 then
+							res = 0
+						else
+							mem8[out_reg] = a0
+							if out_bold ~= 0 then
+								mem8[out_bold] = a0
+							end
+							if query == 0 then
+								addr.near @query, _sf_q_mono
+							else
+								a0 = mem8[query]
+								if a0 == 0 then
+									addr.near @query, _sf_q_mono
+								end
+							end
+							// Classify query: 0=monospace, 1=sans-serif, 2=serif, 3=explicit
+							a0 = query
+							addr.near @a1, _sf_q_mono
+							invoke str.eq_ci
+							if res == 1 then
+								a0 = 0
+							else
+								a0 = query
+								addr.near @a1, _sf_q_sans
+								invoke str.eq_ci
+								if res == 1 then
+									a0 = 1
+								else
+									a0 = query
+									addr.near @a1, _sf_q_serif
+									invoke str.eq_ci
+									if res == 1 then
+										a0 = 2
+									else
+										a0 = 3
+									end
+								end
+							end
+							qkind = a0
+							if qkind == 3 then
+								a0 = envp
+								a1 = query
+								a2 = out_reg
+								a3 = out_bold
+								movi @a4, 256
+								invoke _sysfont_scan_roots
+								if res == 1 then
+									a0 = 1
+									mem64[stack + frame.done_v] = a0
+								end
+							else
+								a0 = 0
+								mem64[stack + frame.idx_v] = a0
+								a1 = 5
+								mem64[stack + frame.fam_count] = a1
+								t0 = a0
+								a0 = mem64[stack + frame.fam_count]
+								while t0 <u a0 do
+									a1 = qkind
+									a2 = t0
+									match a1
+										when 0 then
+											match a2
+												when 0 then
+													addr.near @a1, _sf_dm0
+												when 1 then
+													addr.near @a1, _sf_dm1
+												when 2 then
+													addr.near @a1, _sf_dm2
+												when 3 then
+													addr.near @a1, _sf_dm3
+												else
+													addr.near @a1, _sf_dm4
+											end
+										when 1 then
+											match a2
+												when 0 then
+													addr.near @a1, _sf_ds0
+												when 1 then
+													addr.near @a1, _sf_ds1
+												when 2 then
+													addr.near @a1, _sf_ds2
+												when 3 then
+													addr.near @a1, _sf_ds3
+												else
+													addr.near @a1, _sf_ds4
+											end
+										else
+											match a2
+												when 0 then
+													addr.near @a1, _sf_dr0
+												when 1 then
+													addr.near @a1, _sf_dr1
+												when 2 then
+													addr.near @a1, _sf_dr2
+												when 3 then
+													addr.near @a1, _sf_dr3
+												else
+													addr.near @a1, _sf_dr4
+											end
+									end
+									a0 = envp
+									a2 = out_reg
+									a3 = out_bold
+									movi @a4, 256
+									invoke _sysfont_scan_roots
+									if res == 1 then
+										a0 = 1
+										mem64[stack + frame.done_v] = a0
+										break
+									end
+									t0 = mem64[stack + frame.idx_v]
+									t0 += 1
+									mem64[stack + frame.idx_v] = t0
+									a0 = mem64[stack + frame.fam_count]
+								end
+							end
+							res = mem64[stack + frame.done_v]
+						end
+					end
+					ret
+				end
+		end
+
 		// ---- Immutable String Literals (in text region, PC-relative via addr.near) ----
 		_sf_ext_ttf:         byte ".ttf", 0
 		_sf_ext_otf:         byte ".otf", 0
 		_sf_ext_ttc:         byte ".ttc", 0
-		_sf_ext_conf:        byte ".conf", 0
-
-		_sf_arg_f:           byte "-f", 0
-		_sf_arg_fmt:         byte "%{file}", 10, 0
-		_sf_arg_dd:          byte "--", 0
-
-		_sf_sec_general:     byte "General", 0
-		_sf_kde_fixed:       byte "fixed", 0
-		_sf_kde_font:        byte "font", 0
-
-		_sf_tag_alias:       byte "alias", 0
-		_sf_tag_prefer:      byte "prefer", 0
-		_sf_tag_family:      byte "family", 0
-
 		_sf_tok_bold:        byte "bold", 0
 		_sf_tok_dash_bd:     byte "-bd", 0
 		_sf_tok_bd_dot:      byte "bd.", 0
@@ -6841,62 +7301,88 @@ else
 		_sf_tok_demibold:    byte "demibold", 0
 		_sf_tok_ultrabold:   byte "ultrabold", 0
 		_sf_tok_mono:        byte "mono", 0
-
-		_sf_env_no_fc:       byte "SYSFONT_NO_FCMATCH", 0
-		_sf_str_1:           byte "1", 0
-		_sf_env_xdg_cfg:     byte "XDG_CONFIG_HOME", 0
-		_sf_env_xdg_data:    byte "XDG_DATA_HOME", 0
 		_sf_env_home:        byte "HOME", 0
-
 		_sf_q_mono:          byte "monospace", 0
 		_sf_q_sans:          byte "sans-serif", 0
 		_sf_q_serif:         byte "serif", 0
 
-		_sf_fc_exe0:         byte "/usr/bin/fc-match", 0
-		_sf_fc_exe1:         byte "/bin/fc-match", 0
-		_sf_fc_exe2:         byte "/usr/local/bin/fc-match", 0
-		_sf_fc_exe3:         byte "/run/current-system/sw/bin/fc-match", 0
+		if_abi linux
+			_sf_ext_conf:        byte ".conf", 0
+			_sf_arg_f:           byte "-f", 0
+			_sf_arg_fmt:         byte "%{file}", 10, 0
+			_sf_arg_dd:          byte "--", 0
+			_sf_sec_general:     byte "General", 0
+			_sf_kde_fixed:       byte "fixed", 0
+			_sf_kde_font:        byte "font", 0
+			_sf_tag_alias:       byte "alias", 0
+			_sf_tag_prefer:      byte "prefer", 0
+			_sf_tag_family:      byte "family", 0
+			_sf_env_no_fc:       byte "SYSFONT_NO_FCMATCH", 0
+			_sf_str_1:           byte "1", 0
+			_sf_env_xdg_cfg:     byte "XDG_CONFIG_HOME", 0
+			_sf_env_xdg_data:    byte "XDG_DATA_HOME", 0
+			_sf_fc_exe0:         byte "/usr/bin/fc-match", 0
+			_sf_fc_exe1:         byte "/bin/fc-match", 0
+			_sf_fc_exe2:         byte "/usr/local/bin/fc-match", 0
+			_sf_fc_exe3:         byte "/run/current-system/sw/bin/fc-match", 0
+			_sf_sub_fonts:       byte "fonts", 0
+			_sf_sub_local_fonts: byte ".local/share/fonts", 0
+			_sf_sub_dot_fonts:   byte ".fonts", 0
+			_sf_sub_dot_config:  byte ".config", 0
+			_sf_file_kdeglobals: byte "kdeglobals", 0
+			_sf_sub_fc_fonts:    byte "fontconfig/fonts.conf", 0
+			_sf_root_usr_local:  byte "/usr/local/share/fonts", 0
+			_sf_root_usr_share:  byte "/usr/share/fonts", 0
+			_sf_etc_local_conf:  byte "/etc/fonts/local.conf", 0
+			_sf_etc_conf_d:      byte "/etc/fonts/conf.d", 0
+			_sf_etc_fonts_conf:  byte "/etc/fonts/fonts.conf", 0
+			// Tier 3 monospace fallbacks
+			_sf_fb_m0:           byte "JetBrains Mono", 0
+			_sf_fb_m1:           byte "Fira Code", 0
+			_sf_fb_m2:           byte "Cascadia", 0
+			_sf_fb_m3:           byte "Hack", 0
+			_sf_fb_m4:           byte "DejaVu Sans Mono", 0
+			_sf_fb_m5:           byte "Liberation Mono", 0
+			_sf_fb_m6:           byte "Noto Sans Mono", 0
+			_sf_fb_m7:           byte "Ubuntu Mono", 0
+			_sf_fb_m8:           byte "Droid Sans Mono", 0
+			_sf_fb_m9:           byte "FreeMono", 0
+			// Tier 3 sans-serif fallbacks
+			_sf_fb_s0:           byte "Noto Sans", 0
+			_sf_fb_s1:           byte "DejaVu Sans", 0
+			_sf_fb_s2:           byte "Liberation Sans", 0
+			_sf_fb_s3:           byte "Ubuntu", 0
+			_sf_fb_s4:           byte "Cantarell", 0
+			_sf_fb_s5:           byte "FreeSans", 0
+			// Tier 3 serif fallbacks
+			_sf_fb_r0:           byte "Noto Serif", 0
+			_sf_fb_r1:           byte "DejaVu Serif", 0
+			_sf_fb_r2:           byte "Liberation Serif", 0
+			_sf_fb_r3:           byte "FreeSerif", 0
+		elseif_abi darwin
+			_sf_sub_library_fonts:        byte "Library/Fonts", 0
+			_sf_root_library_fonts:       byte "/Library/Fonts", 0
+			_sf_root_system_fonts:        byte "/System/Library/Fonts", 0
+			_sf_root_system_supplemental: byte "/System/Library/Fonts/Supplemental", 0
+			// macOS fallback families
+			_sf_dm0:             byte "Menlo", 0
+			_sf_dm1:             byte "SF Mono", 0
+			_sf_dm2:             byte "Monaco", 0
+			_sf_dm3:             byte "Courier New", 0
+			_sf_dm4:             byte "Courier", 0
+			_sf_ds0:             byte "Helvetica Neue", 0
+			_sf_ds1:             byte "Helvetica", 0
+			_sf_ds2:             byte "Arial", 0
+			_sf_ds3:             byte "SF Pro", 0
+			_sf_ds4:             byte "San Francisco", 0
+			_sf_dr0:             byte "Times New Roman", 0
+			_sf_dr1:             byte "Times", 0
+			_sf_dr2:             byte "Georgia", 0
+			_sf_dr3:             byte "New York", 0
+			_sf_dr4:             byte "Palatino", 0
+		end
 
-		_sf_sub_fonts:       byte "fonts", 0
-		_sf_sub_local_fonts: byte ".local/share/fonts", 0
-		_sf_sub_dot_fonts:   byte ".fonts", 0
-		_sf_sub_dot_config:  byte ".config", 0
-		_sf_file_kdeglobals: byte "kdeglobals", 0
-		_sf_sub_fc_fonts:    byte "fontconfig/fonts.conf", 0
-
-		_sf_root_usr_local:  byte "/usr/local/share/fonts", 0
-		_sf_root_usr_share:  byte "/usr/share/fonts", 0
-		_sf_etc_local_conf:  byte "/etc/fonts/local.conf", 0
-		_sf_etc_conf_d:      byte "/etc/fonts/conf.d", 0
-		_sf_etc_fonts_conf:  byte "/etc/fonts/fonts.conf", 0
-
-		// Tier 3 monospace fallbacks
-		_sf_fb_m0:           byte "JetBrains Mono", 0
-		_sf_fb_m1:           byte "Fira Code", 0
-		_sf_fb_m2:           byte "Cascadia", 0
-		_sf_fb_m3:           byte "Hack", 0
-		_sf_fb_m4:           byte "DejaVu Sans Mono", 0
-		_sf_fb_m5:           byte "Liberation Mono", 0
-		_sf_fb_m6:           byte "Noto Sans Mono", 0
-		_sf_fb_m7:           byte "Ubuntu Mono", 0
-		_sf_fb_m8:           byte "Droid Sans Mono", 0
-		_sf_fb_m9:           byte "FreeMono", 0
-
-		// Tier 3 sans-serif fallbacks
-		_sf_fb_s0:           byte "Noto Sans", 0
-		_sf_fb_s1:           byte "DejaVu Sans", 0
-		_sf_fb_s2:           byte "Liberation Sans", 0
-		_sf_fb_s3:           byte "Ubuntu", 0
-		_sf_fb_s4:           byte "Cantarell", 0
-		_sf_fb_s5:           byte "FreeSans", 0
-
-		// Tier 3 serif fallbacks
-		_sf_fb_r0:           byte "Noto Serif", 0
-		_sf_fb_r1:           byte "DejaVu Serif", 0
-		_sf_fb_r2:           byte "Liberation Serif", 0
-		_sf_fb_r3:           byte "FreeSerif", 0
-
-	end // end if_abi win64 ... else (Linux)
+	end // end if_abi win64 ... else (Linux/macOS)
 
 	align 4
 	end // end region text

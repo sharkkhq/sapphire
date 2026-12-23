@@ -24,8 +24,9 @@ export const MODE_GLYPH_R8:  f32 = 2.0
 export const MODE_DISC:      f32 = 3.0
 export const MODE_ROUNDED:   f32 = 4.0
 export const MODE_SDF_GLYPH: f32 = 5.0
-export const MODE_SHADOW:    f32 = 6.0
-export const MODE_BORDER:    f32 = 7.0
+export const MODE_SHADOW:     f32 = 6.0
+export const MODE_BORDER:     f32 = 7.0
+export const MODE_MSDF_GLYPH: f32 = 8.0
 
 // ============================================================================
 // GPU & Batcher POD Types
@@ -219,6 +220,24 @@ export struct UiNineSlice
 	_pad0: u32
 end
 const assert(sizeof(UiNineSlice) == 72)
+
+export struct UiThreeSlice
+	x:     f32
+	y:     f32
+	w:     f32
+	h:     f32
+	pad_l: f32 // left cap width (px)
+	pad_r: f32 // right cap width (px)
+	u0:    f32 // outer atlas UV
+	v0:    f32
+	u1:    f32
+	v1:    f32
+	iu0:   f32 // inner atlas UV (center stretch)
+	iu1:   f32
+	rgba:  u32 // 0xRRGGBBAA tint
+	_pad0: u32
+end
+const assert(sizeof(UiThreeSlice) == 56)
 
 export struct UiGlyph
 	x:           f32
@@ -1017,6 +1036,66 @@ export function nine_slice(b: *Ui2dBatcher, desc: *const UiNineSlice): i32
 	return bt.OK
 end
 
+export function three_slice(b: *Ui2dBatcher, desc: *const UiThreeSlice): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+
+	local pl = desc.pad_l
+	local pr = desc.pad_r
+	if pl < 0.0 then pl = 0.0 end
+	if pr < 0.0 then pr = 0.0 end
+	if pl + pr > desc.w then
+		local sc = desc.w / (pl + pr)
+		pl = pl * sc
+		pr = pr * sc
+	end
+
+	local xs: [4]f32
+	xs[0] = desc.x
+	xs[1] = desc.x + pl
+	xs[2] = desc.x + desc.w - pr
+	xs[3] = desc.x + desc.w
+
+	local us: [4]f32
+	us[0] = desc.u0
+	us[1] = desc.iu0
+	us[2] = desc.iu1
+	us[3] = desc.u1
+
+	local y0 = desc.y
+	local y1 = desc.y + desc.h
+	for col in 0 ..< 3 do
+		local qx0 = xs[col]
+		local qx1 = xs[col + 1]
+		if qx1 > qx0 then
+			local base, rc = reserve_quad(b)
+			if rc == 1 then return bt.OK end
+			if rc ~= bt.OK then return rc end
+			local vs = b.vb_buf.cpu_va as *UiVertex
+			local v0 = &vs[(base + 0) as usize]
+			local v1 = &vs[(base + 1) as usize]
+			local v2 = &vs[(base + 2) as usize]
+			local v3 = &vs[(base + 3) as usize]
+
+			write_v_pos(v0, qx0, y0, -1.0, -1.0)
+			write_v_pos(v1, qx1, y0,  1.0, -1.0)
+			write_v_pos(v2, qx1, y1,  1.0,  1.0)
+			write_v_pos(v3, qx0, y1, -1.0,  1.0)
+
+			unpack_rgba(desc.rgba, v0)
+			v1.r = v0.r; v1.g = v0.g; v1.b = v0.b; v1.a = v0.a
+			v2.r = v0.r; v2.g = v0.g; v2.b = v0.b; v2.a = v0.a
+			v3.r = v0.r; v3.g = v0.g; v3.b = v0.b; v3.a = v0.a
+
+			write_v_uv(v0, us[col],     desc.v0, 0.0, MODE_SPRITE)
+			write_v_uv(v1, us[col + 1], desc.v0, 0.0, MODE_SPRITE)
+			write_v_uv(v2, us[col + 1], desc.v1, 0.0, MODE_SPRITE)
+			write_v_uv(v3, us[col],     desc.v1, 0.0, MODE_SPRITE)
+		end
+	end
+	return bt.OK
+end
+
 function emit_glyph_quad(b: *Ui2dBatcher, x: f32, y: f32, desc: *const UiGlyph, rgba: u32, mode: f32): i32
 	local base, rc = reserve_quad(b)
 	if rc == 1 then return bt.OK end
@@ -1074,6 +1153,16 @@ export function glyph_sdf(b: *Ui2dBatcher, desc: *const UiGlyph): i32
 		if rc ~= bt.OK then return rc end
 	end
 	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba, MODE_SDF_GLYPH)
+end
+
+export function glyph_msdf(b: *Ui2dBatcher, desc: *const UiGlyph): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+	if desc.shadow_rgba ~= 0 then
+		local rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba, MODE_MSDF_GLYPH)
+		if rc ~= bt.OK then return rc end
+	end
+	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba, MODE_MSDF_GLYPH)
 end
 
 // ============================================================================

@@ -27,6 +27,7 @@ DEFOGGER_FLAGS += $(if $(filter darwin_%,$(DEFOGGER_ABI)),--sign-macho,)
 ifeq ($(DEFOGGER_SUFFIX),)
 ifneq ($(MILOTIC_DIR),)
 DEFOGGER_FLAGS += -DDEFOGGER_STUDIO -I $(abspath $(MILOTIC_DIR))
+DEFOGGER_FLAGS += $(if $(wildcard $(MILOTIC_DIR)/font_glyf.asm),-DMILOTIC_BUNDLED_GLYF)
 DEFOGGER_DESKTOP_DEPS := $(DEFOGGER_STUDIO_ASM) $(DEFOGGER_STUDIO_CFG_ASM)
 endif
 endif
@@ -67,7 +68,7 @@ $(DEFOGGER_STUDIO_CFG_ASM): $(STUDIO_DIR)/cfg_render.hydro $(HYDRO) | $(MILOTIC_
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
 	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) $< -o $@
 
-$(DEFOGGER_STUDIO_ASM): $(STUDIO_DIR)/studio.hydro $(DEFOGGER_STUDIO_CFG_ASM) tools/defogger/wb/config.asm $(HYDRO) | $(MILOTIC_GEN_DEP)
+$(DEFOGGER_STUDIO_ASM): $(STUDIO_DIR)/studio.hydro $(DEFOGGER_STUDIO_CFG_ASM) tools/defogger/wb/config.asm std/font/glyf.asm $(HYDRO) | $(MILOTIC_GEN_DEP)
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
 	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) $< -o $@
 

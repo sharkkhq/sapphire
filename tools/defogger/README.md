@@ -58,7 +58,9 @@ The host build matrix includes `sysv_x64`, `aapcs64`, `darwin_x64`,
 with the portable CLI; native WOW64 inspection is selected on `win64_x64`.
 The i386 object profiles are for libraries and debug targets. For a prepared
 Milotic checkout, pass `-DDEFOGGER_STUDIO -I /path/to/milotic` on Linux or
-macOS. `bash tools/build_release.sh --studio` uses a pinned Milotic revision.
+macOS. Add `-DMILOTIC_BUNDLED_GLYF` if that checkout provides `font_glyf.asm`.
+`make defogger` and `bash tools/build_release.sh --studio` detect this automatically.
+The release script defaults to a pinned Milotic revision.
 
 The Windows archive `sapphire-VERSION-windows-x86_64.zip` includes
 `defogger.exe` and `SHA256SUMS`. Verify the ZIP against the release's

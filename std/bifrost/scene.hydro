@@ -21,7 +21,15 @@ export const NODE_INSTANCED: u32 = 3
 export const MAT_BASIC:          u32 = 0
 export const MAT_STANDARD:       u32 = 1
 export const MAT_SHADER:         u32 = 2
+export const MAT_FLG_ALBEDO_MAP: u32 = 1
+export const MAT_FLG_MR_MAP:     u32 = 2
+export const MAT_FLG_NORMAL_MAP: u32 = 4
+export const MAT_FLG_EMISSIVE_MAP: u32 = 8
 export const MAT_FLG_ALPHA_KILL: u32 = 16
+export const MAT_FLG_LINEAR_HDR: u32 = 32
+export const MAT_FLG_SHADOW_MAP: u32 = 64
+export const MAT_FLG_DOUBLE_SIDED: u32 = 128
+export const MAT_FLG_NORMAL_DERIVE_Z: u32 = 256
 
 export const LIGHT_DIR:      u32 = 1
 export const LIGHT_POINT:    u32 = 2
@@ -134,6 +142,21 @@ export struct Aabb
 	_pad1: f32
 end
 const assert(sizeof(Aabb) == 32)
+
+// Three.js-style OrbitControls camera rig (zero heap, spherical orbit + sphere framing)
+export struct OrbitCamera
+	target:    Vec3
+	distance:  f32
+	yaw:       f32
+	pitch:     f32
+	min_dist:  f32
+	max_dist:  f32
+	min_pitch: f32
+	max_pitch: f32
+	zoom:      f32
+	_pad0:     f32
+end
+const assert(sizeof(OrbitCamera) == 48)
 
 export struct DrawSortItem
 	key:     u64
@@ -4035,6 +4058,76 @@ export function renderer_pick_query(r: *Renderer, scene: *Scene, cam: *Camera, x
 	local x = (xy_packed & 0xFFFFFFFF) as u32
 	local y = (xy_packed >> 32) as u32
 	return renderer_pick_at(r, scene, cam, x, y)
+end
+
+// Three.js-style OrbitCamera helpers (spherical orbit, zoom, bounding-sphere framing)
+export function orbit_init(o: *OrbitCamera, tx: f32, ty: f32, tz: f32, dist: f32)
+	if o == nil then return end
+	local d = dist
+	if d < 0.05 then d = 0.05 end
+	o.* = {
+		target    = { x = tx, y = ty, z = tz },
+		distance  = d,
+		yaw       = 0.0,
+		pitch     = 0.08,
+		min_dist  = 0.15,
+		max_dist  = 5000.0,
+		min_pitch = -1.35,
+		max_pitch = 1.35,
+		zoom      = 1.0,
+		_pad0     = 0.0
+	}
+end
+
+export function orbit_rotate(o: *OrbitCamera, dyaw: f32, dpitch: f32)
+	if o == nil then return end
+	o.yaw = o.yaw + dyaw
+	local p = o.pitch + dpitch
+	if p < o.min_pitch then p = o.min_pitch end
+	if p > o.max_pitch then p = o.max_pitch end
+	o.pitch = p
+end
+
+export function orbit_zoom(o: *OrbitCamera, delta: f32, min_z: f32, max_z: f32)
+	if o == nil then return end
+	local z = o.zoom + delta
+	if z < min_z then z = min_z end
+	if z > max_z then z = max_z end
+	o.zoom = z
+end
+
+export function orbit_fit_sphere(o: *OrbitCamera, cx: f32, cy: f32, cz: f32, radius: f32, fovy_deg: f32, aspect: f32)
+	if o == nil then return end
+	o.target = { x = cx, y = cy, z = cz }
+	local r = radius
+	if r < 0.01 then r = 0.01 end
+	local half_v = (fovy_deg * 0.5) * 0.0174532925
+	local sv, cv = sincos_f32(half_v)
+	local sin_lim = sv
+	if aspect > 0.01 and aspect < 1.0 and cv > 0.0001 then
+		local tv = (sv / cv) * aspect
+		sin_lim = tv / sqrt_f32(1.0 + tv * tv)
+	end
+	if sin_lim < 0.05 then sin_lim = 0.05 end
+	o.distance = (r / sin_lim) * 1.15
+	if o.distance < o.min_dist then o.distance = o.min_dist end
+	if o.distance > o.max_dist then o.distance = o.max_dist end
+end
+
+export function orbit_apply(o: *const OrbitCamera, cam: *Camera)
+	if o == nil or cam == nil then return end
+	local eff_z = o.zoom
+	if eff_z < 0.05 then eff_z = 0.05 end
+	local d = o.distance / eff_z
+	if d < o.min_dist then d = o.min_dist end
+	if d > o.max_dist then d = o.max_dist end
+	local sy, cy = sincos_f32(o.yaw)
+	local sp, cp = sincos_f32(o.pitch)
+	local ex = o.target.x + d * cp * sy
+	local ey = o.target.y + d * sp
+	local ez = o.target.z + d * cp * cy
+	Camera.set_position(cam, ex, ey, ez)
+	Camera.look_at(cam, o.target.x, o.target.y, o.target.z)
 end
 
 end

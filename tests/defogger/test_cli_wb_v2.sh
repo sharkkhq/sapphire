@@ -292,10 +292,8 @@ exec "{target}" "$@"
 """)
     os.chmod(w, 0o755)
 
-font_src = "/home/sky/Projects/milotic/assets/fonts.glyf"
-have_font = os.path.isfile(font_src)
-if have_font:
-    os.symlink(font_src, os.path.join(assets, "fonts.glyf"))
+font_src = os.path.join(ROOT, "std", "font", "fonts.glyf")
+os.symlink(font_src, os.path.join(assets, "fonts.glyf"))
 
 cfg_text = f"""# test project config
 [packages]
@@ -311,7 +309,7 @@ hydro = "../bin/hydro"
 
 [defogger]
 theme = "light"
-fonts = "{'../assets/fonts.glyf' if have_font else 'embedded'}"
+fonts = "../assets/fonts.glyf"
 notes = "auto"
 """
 open(os.path.join(projdir, "sapphire.toml"), "w").write(cfg_text)
@@ -402,7 +400,9 @@ if [ -z "${MILOTIC_DIR:-}" ]; then
         if [ -f "$cand/c_api.asm" ]; then MILOTIC_DIR="$cand"; break; fi
     done
 fi
-"$SAP" build --opt safe -t "$HOST_ABI" -DDEFOGGER_STUDIO -I "${MILOTIC_DIR:?Studio tests require Milotic}" "$ROOT/tools/defogger/main.asm" -o "$STUDIO"
+studio_flags=(-DDEFOGGER_STUDIO -I "${MILOTIC_DIR:?Studio tests require Milotic}")
+if [[ -f $MILOTIC_DIR/font_glyf.asm ]]; then studio_flags+=(-DMILOTIC_BUNDLED_GLYF); fi
+"$SAP" build --opt safe -t "$HOST_ABI" "${studio_flags[@]}" "$ROOT/tools/defogger/main.asm" -o "$STUDIO"
 chmod +x "$STUDIO"
 test -x "$STUDIO" || { echo "FAIL: defogger-studio not executable: $STUDIO" >&2; exit 1; }
 
@@ -423,7 +423,7 @@ def render(cwd, config_path, binpath, out, *extra):
     subprocess.run(cmd, cwd=cwd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     return open(out, "rb").read()
 
-# Build a config tree with [defogger] defaults (theme + fonts) and optional custom relative font pack
+# Build a config tree with [defogger] defaults (theme + fonts) and a relative font pack
 base = os.path.join(TMP, "studiocfg")
 proj = os.path.join(base, "proj")
 sub = os.path.join(proj, "sub")
@@ -431,14 +431,8 @@ assets = os.path.join(base, "assets")
 os.makedirs(sub, exist_ok=True)
 os.makedirs(assets, exist_ok=True)
 
-font_src = "/home/sky/Projects/milotic/assets/fonts.glyf"
-have_font = os.path.isfile(font_src)
-font_rel = "../assets/fonts.glyf"
-if have_font:
-    os.symlink(font_src, os.path.join(assets, "fonts.glyf"))
-    fonts_val = font_rel
-else:
-    fonts_val = "embedded"
+font_src = os.path.join(ROOT, "std", "font", "fonts.glyf")
+os.symlink(font_src, os.path.join(assets, "fonts.glyf"))
 
 light_cfg = os.path.join(proj, "sapphire.toml")
 open(light_cfg, "w").write(f"""[packages]
@@ -446,12 +440,12 @@ defogger = "tools/defogger"
 
 [defogger]
 theme = "light"
-fonts = "{fonts_val}"
+fonts = "../assets/fonts.glyf"
 """)
 
-# Auto-discovery from nested cwd: theme light + custom/embedded fonts become defaults
+# Auto-discovery from nested cwd: theme light + custom fonts become defaults
 auto_light = render(sub, None, SAP_BIN, os.path.join(TMP, "st_auto_light.ppm"))
-tail_explicit = ["--fonts", font_src] if have_font else []
+tail_explicit = ["--fonts", font_src]
 explicit_light = render(sub, None, SAP_BIN, os.path.join(TMP, "st_exp_light.ppm"), "--light", *tail_explicit)
 assert auto_light == explicit_light, "sapphire.toml [defogger] theme+fonts defaults did not match explicit --light/--fonts"
 
@@ -461,12 +455,9 @@ exp_dark = render(sub, None, SAP_BIN, os.path.join(TMP, "st_exp_dark.ppm"), "--d
 assert cfg_dark == exp_dark, "CLI --dark override failed to preserve config fonts / theme precedence"
 assert auto_light != cfg_dark, "light and dark renders unexpectedly identical"
 
-# Explicit --fonts overrides config font path (use embedded render as a contrasting baseline)
-if have_font:
-    cfg_exp_font = render(sub, None, SAP_BIN, os.path.join(TMP, "st_cfg_expfont.ppm"), "--dark", "--fonts", font_src)
-    assert cfg_exp_font == exp_dark, "--fonts explicit should match resolved config font path"
-else:
-    assert explicit_light == auto_light
+# Explicit --fonts should match the resolved config path.
+cfg_exp_font = render(sub, None, SAP_BIN, os.path.join(TMP, "st_cfg_expfont.ppm"), "--dark", "--fonts", font_src)
+assert cfg_exp_font == exp_dark, "--fonts explicit should match resolved config font path"
 
 # Explicit --config resolves relative [defogger] fonts path against config dir even from unrelated cwd
 explicit_cfg_light = render(TMP, light_cfg, SAP_BIN, os.path.join(TMP, "st_explicit_cfg.ppm"))

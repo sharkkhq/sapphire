@@ -30,7 +30,13 @@ import "ui_color.asm" as color
 import "ui_motion.asm" as motion
 import "ui_surface.asm" as surf
 import "ui_effects.asm" as effects
-import "font_glyf.asm" as font
+// Emit the same module that Milotic's generated renderer imports.
+if_const cli_defined(MILOTIC_BUNDLED_GLYF)
+	import "font_glyf.asm" as font
+else
+	import "std/font/glyf.asm" as font
+end
+import "std/hash/crc32c.asm" as crc32c
 import "std/vex/vex.asm" as vec
 import "types.asm" as mtypes
 import "render_sink.asm" as msink
@@ -117,6 +123,7 @@ end
 	emit_once motion.text
 	emit_once surf.text
 	emit_once effects.text
+	emit_once crc32c.text
 	emit_once font.text
 	emit_once vec.text
 	emit_once mtypes.text
@@ -150,6 +157,7 @@ end
 
 region rodata, align=16
 	emit_once deflate.rodata
+	emit_once crc32c.rodata
 	emit_once codec.rodata
 	emit_once math.rodata
 	emit_once color.rodata

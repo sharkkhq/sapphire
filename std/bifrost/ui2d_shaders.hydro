@@ -57,6 +57,7 @@ end
 //   mode 5.0: R8 SDF glyph from tex0 (smooth Hermite fwidth anti-aliased threshold at 0.5)
 //   mode 6.0: analytical soft rounded-box elevation drop shadow (uv = half_w, half_h; param = blur_px)
 //   mode 7.0: analytical SDF hollow rounded border (param = border_w * 1024.0 + radius_px)
+//   mode 8.0: RGB MSDF glyph from RGBA8 tex0 (median(r,g,b) + fwidth AA; param = smoothing_px, default 0.5)
 // ============================================================================
 
 export shader fragment ui2d_fs
@@ -127,7 +128,7 @@ export shader fragment ui2d_fs
 			local t: f32 = clamp(0.5 - (d * rcp(blur + blur)), 0.0, 1.0)
 			local sm: f32 = t * t * fma(-2.0, t, 3.0)
 			out_col.w = out_col.w * (sm * sm)
-		else
+		elseif v.meta.y < 7.5 then
 			// Mode 7: Analytical SDF hollow rounded border stroke (param = border_w * 1024 + radius)
 			local bw: f32 = floor(v.meta.x * 0.0009765625)
 			local rad: f32 = min(max(v.meta.x - bw * 1024.0, 0.0), min(v.uv.x, v.uv.y))
@@ -140,6 +141,17 @@ export shader fragment ui2d_fs
 			local c_out: f32 = clamp(0.5 - d, 0.0, 1.0)
 			local c_in: f32 = clamp(0.5 - (d + bw), 0.0, 1.0)
 			out_col.w = out_col.w * clamp(c_out - c_in, 0.0, 1.0)
+		else
+			// Mode 8: RGB MSDF glyph (median(r,g,b) + screen-space fwidth AA)
+			local m: f32x4 = sample2d(tex0, v.uv)
+			local sd: f32 = max(min(m.x, m.y), min(max(m.x, m.y), m.z))
+			m.y = abs(ddx(sd)) + abs(ddy(sd))
+			m.z = max(v.meta.x, 0.5)
+			m.y = max(m.y * m.z, 0.015)
+			m.z = 0.5 - m.y
+			m.x = clamp((sd - m.z) * rcp(m.y + m.y), 0.0, 1.0)
+			m.y = fma(-2.0, m.x, 3.0)
+			out_col.w = out_col.w * (m.x * m.x * m.y)
 		end
 	end
 end

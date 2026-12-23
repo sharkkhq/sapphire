@@ -80,7 +80,9 @@ if [[ $STUDIO == 1 || -n ${MILOTIC_DIR:-} ]]; then
 	fi
 	make hydro
 	make -C "$MILOTIC_DIR" SAPPHIRE="$SAP" HYDRO="$ROOT/hydro" hydro host/sys_fonts.asm
-	debugger=(-DDEFOGGER_STUDIO -I "$MILOTIC_DIR" tools/defogger/main.asm)
+	debugger=(-DDEFOGGER_STUDIO -I "$MILOTIC_DIR")
+	if [[ -f $MILOTIC_DIR/font_glyf.asm ]]; then debugger+=(-DMILOTIC_BUNDLED_GLYF); fi
+	debugger+=(tools/defogger/main.asm)
 fi
 
 # Pack a reproducible gzip-compressed tar archive from $1 (directory) -> $2 (tar.gz path)

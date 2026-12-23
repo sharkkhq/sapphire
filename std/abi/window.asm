@@ -37,6 +37,8 @@ EV_STATE          = 9           // flags=complete new WIN_STATE_* mask
 EV_TEXT           = 10          // a=unicode_scalar, b=mods (committed text / IME)
 EV_POINTER_LEAVE  = 11          // pointer exited client surface
 EV_APPEARANCE     = 12          // system light/dark theme or accent color changed
+EV_IME_PREEDIT    = 13          // a=cursor_start_bytes, b=cursor_end_bytes, c=utf8_len, d=0
+EV_DROP_FILES     = 14          // a=x_px, b=y_px, c=file_count, d=total_bytes (query via drop_paths)
 
 // ---- InputEvent.flags ----
 EVF_PRESS         = 1 << 0
@@ -82,6 +84,7 @@ WIN_OP_WARP_POINTER      = 8    // advise:ignore prefix-stutter
 WIN_OP_SET_CURSOR_IMAGE  = 9    // advise:ignore prefix-stutter (arg = *const WinCursorImage or 0 to revert)
 WIN_OP_SET_SIZE          = 10   // advise:ignore prefix-stutter (arg = (h << 32) | w; client size in px)
 WIN_OP_SET_CAPTURE       = 11   // advise:ignore prefix-stutter (arg = 1 capture, 0 release)
+WIN_OP_SET_IME_RECT      = 12   // advise:ignore prefix-stutter (arg = *const DamageRect caret anchor)
 
 // ---- Pointer Cursor Modes (WIN_OP_SET_CURSOR_MODE arg) ----
 CURSOR_MODE_NORMAL = 0          // advise:ignore enum-opportunity
@@ -176,6 +179,7 @@ WIN_CFG_HIDDEN       = 1 << 1   // advise:ignore prefix-stutter
 WIN_CFG_DARK_MODE    = 1 << 2   // advise:ignore prefix-stutter
 WIN_CFG_ALLOW_LEGACY = 1 << 3   // advise:ignore prefix-stutter
 WIN_CFG_NO_ESC_QUIT  = 1 << 4   // advise:ignore prefix-stutter
+WIN_CFG_POPUP        = 1 << 5   // advise:ignore prefix-stutter (borderless floating popup window)
 
 // ---- Present Flags (win_present flags arg) ----
 WIN_PRESENT_DEFAULT  = 0        // advise:ignore prefix-stutter
@@ -306,3 +310,21 @@ assert WinNativeHandle.backend_id == 0
 assert WinNativeHandle.display == 8
 assert WinNativeHandle.window == 16
 assert WinNativeHandle.extra == 24
+
+// ---- Floating Popup Window Specification (32 bytes, layout=c) ----
+struct WinPopupSpec, layout=c
+	parent_win: u64             // +0  *const Window parent handle (nullable)
+	x:          i32             // +8  offset X relative to parent client origin (px)
+	y:          i32             // +12 offset Y relative to parent client origin (px)
+	width:      u32             // +16 popup width in pixels (> 0)
+	height:     u32             // +20 popup height in pixels (> 0)
+	flags:      u32             // +24 reserved (0)
+	_pad0:      u32             // +28
+end
+assert WinPopupSpec.SIZE == 32
+assert WinPopupSpec.parent_win == 0
+assert WinPopupSpec.x == 8
+assert WinPopupSpec.y == 12
+assert WinPopupSpec.width == 16
+assert WinPopupSpec.height == 20
+assert WinPopupSpec.flags == 24

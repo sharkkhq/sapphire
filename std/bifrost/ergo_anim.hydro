@@ -645,7 +645,7 @@ export function anim_mixer_update(m: *AnimMixer, scene: *three.Scene, dt: f32)
 	if m == nil or m.tracks == nil or scene == nil then return end
 	for i in 0 ..< m.track_count do
 		local tr = &m.tracks[i as usize]
-		if tr.playing ~= 0 and tr.clip ~= nil and tr.clip.samplers ~= nil and tr.clip.channels ~= nil then
+		if tr.playing ~= 0 and tr.weight > 0.0 and tr.clip ~= nil and tr.clip.samplers ~= nil and tr.clip.channels ~= nil then
 			local t = tr.time + dt * tr.speed
 			local dur = tr.clip.duration
 			if dur > 0.000001 then
@@ -845,6 +845,38 @@ export function skin_deform_vertices_cpu(desc: *const SkinDeformDesc): i32
 		dv.cr = cr
 		dv.cg = cg
 	end
+	return OK
+end
+
+// Single-pass CPU linear blend skinning + exact posed AABB computation
+export function skin_deform_vertices_cpu_bounds(desc: *const SkinDeformDesc, out_aabb: *three.Aabb): i32
+	local rc = skin_deform_vertices_cpu(desc)
+	if rc ~= OK or out_aabb == nil then
+		return rc
+	end
+	if desc.vert_count == 0 then
+		out_aabb.min = { x = 0.0, y = 0.0, z = 0.0 }
+		out_aabb.max = { x = 0.0, y = 0.0, z = 0.0 }
+		return OK
+	end
+	local vs = desc.dst_verts
+	local min_x = vs[0].px
+	local min_y = vs[0].py
+	local min_z = vs[0].pz
+	local max_x = min_x
+	local max_y = min_y
+	local max_z = min_z
+	for i in 1 ..< desc.vert_count do
+		local p = &vs[i as usize]
+		if p.px < min_x then min_x = p.px end
+		if p.py < min_y then min_y = p.py end
+		if p.pz < min_z then min_z = p.pz end
+		if p.px > max_x then max_x = p.px end
+		if p.py > max_y then max_y = p.py end
+		if p.pz > max_z then max_z = p.pz end
+	end
+	out_aabb.min = { x = min_x, y = min_y, z = min_z }
+	out_aabb.max = { x = max_x, y = max_y, z = max_z }
 	return OK
 end
 

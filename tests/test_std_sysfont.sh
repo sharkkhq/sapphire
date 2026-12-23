@@ -11,15 +11,15 @@ else
     RUN_X64="$(command -v qemu-x86_64 || echo /usr/local/bin/qemu-x86_64)"
 fi
 
-TMP="$(mktemp -d /tmp/opencode/test_std_sysfont.XXXXXX)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_sysfont.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Import-Only 0-Byte Guarantee (aapcs64, sysv_x64, win64_a64, win64_x64) ==="
+echo "=== 1. Import-Only 0-Byte Guarantee (All 6 ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/os/sysfont.asm" as sf
 EOF
 
-for target in aapcs64 sysv_x64 win64_a64 win64_x64; do
+for target in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
     "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
@@ -27,7 +27,62 @@ for target in aapcs64 sysv_x64 win64_a64 win64_x64; do
         exit 1
     fi
 done
-echo "PASS: Import-only emits 0 bytes on aapcs64, sysv_x64, win64_a64, and win64_x64."
+echo "PASS: Import-only emits 0 bytes on sysv_x64, aapcs64, win64_x64, win64_a64, darwin_x64, and darwin_a64."
+
+echo "=== 1b. 6-ABI Standalone Proof (--check-unemitted --std-pin --pin-safe --lint --fmt) ==="
+set +e
+ALL6_SF_OUT=$("$KY" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 \
+    --check-unemitted --std-pin --pin-safe --lint --fmt std/os/sysfont.asm 2>&1)
+ALL6_SF_RC=$?
+set -e
+if [ "$ALL6_SF_RC" -ne 0 ]; then
+    printf '%s\n' "$ALL6_SF_OUT"
+    echo "FAIL: 6-ABI standalone check exited with status $ALL6_SF_RC"
+    exit 1
+fi
+if printf '%s\n' "$ALL6_SF_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    printf '%s\n' "$ALL6_SF_OUT"
+    echo "FAIL: 6-ABI standalone check had VIOLATED or UNPROVEN entries"
+    exit 1
+fi
+ALL6_SF_CLEAN=$(printf '%s\n' "$ALL6_SF_OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
+if [ "$ALL6_SF_CLEAN" -ne 6 ]; then
+    printf '%s\n' "$ALL6_SF_OUT"
+    echo "FAIL: expected 0 violated/0 unproven/0 findings on all 6 ABIs (got $ALL6_SF_CLEAN)"
+    exit 1
+fi
+echo "PASS: std/os/sysfont.asm proves 0 violations, 0 unproven, 0 findings across all 6 ABIs."
+
+echo "=== 1c. macOS Darwin Payload Build & Root Directory Verification ==="
+cat > "$TMP/darwin_sysfont.asm" <<'EOF'
+import "std/abi/darwin.asm" as dar
+import "std/str.asm" as str
+import "std/cli.asm" as cli
+import "std/unicode.asm" as uni
+import "std/os/darwin_fs.asm" as dfs
+import "std/os/sysfont.asm" as sf
+org 0x100000000
+emit str.text
+emit cli.text
+emit uni.rodata
+emit uni.text
+emit dfs.text
+emit sf.text
+EOF
+for dt in darwin_x64 darwin_a64; do
+    "$KY" build --target "$dt" "$TMP/darwin_sysfont.asm" -o "$TMP/darwin_sf_${dt}.bin"
+    python3 - "$TMP/darwin_sf_${dt}.bin" <<'PYVAL'
+import sys
+data = open(sys.argv[1], "rb").read()
+assert b"Library/Fonts" in data, "missing macOS $HOME/Library/Fonts lookup"
+assert b"/Library/Fonts" in data, "missing /Library/Fonts lookup"
+assert b"/System/Library/Fonts" in data, "missing /System/Library/Fonts lookup"
+assert b"/System/Library/Fonts/Supplemental" in data, "missing Supplemental lookup"
+assert b"/usr/bin/fc-match" not in data, "Linux fc-match string leaked into Darwin sysfont"
+assert b"XDG_CONFIG_HOME" not in data, "Linux XDG config string leaked into Darwin sysfont"
+PYVAL
+done
+echo "PASS: Darwin sysfont payloads contain macOS font roots and zero Linux fallback leakage."
 
 echo "=== 2. Setup Synthetic Font Tree & Config Fixtures ==="
 FONT_DIR="$TMP/fonts"

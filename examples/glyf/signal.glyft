@@ -1,0 +1,81 @@
+glyf 3
+family "Signal"
+units 1000
+ascent 800
+descent 200
+
+face regular
+	meta description "Signal lettering and alert symbol"
+	axis weight 400 400 700
+	palette default
+		accent #FF6040
+	end
+	palette dark
+		accent #FEBF48
+	end
+	glyph space U+0020
+		advance 250
+	end
+	glyph A U+0041
+		advance 700
+		move 25 0
+		line 300 700
+		line 400 700
+		line 675 0
+		line 560 0
+		line 480 210
+		line 220 210
+		line 140 0
+		close
+		move 260 310
+		line 440 310
+		line 350 555
+		close
+		anchor top 350 720
+		delta weight 700 0 -25 0
+		delta weight 700 3 25 0
+	end
+	glyph V U+0056
+		advance 700
+		move 25 700
+		line 145 700
+		line 350 150
+		line 555 700
+		line 675 700
+		line 400 0
+		line 300 0
+		close
+	end
+	glyph dot U+0307
+		advance 0
+		mark top 0 0
+		move -50 50
+		quad -50 0 0 0
+		quad 50 0 50 50
+		quad 50 100 0 100
+		quad -50 100 -50 50
+		close
+	end
+	glyph Adot U+0226
+		advance 700
+		use A
+		use dot at 350 720
+	end
+	glyph alert U+E001
+		advance 700
+		layer A current
+		layer dot accent 350 720
+	end
+	glyph doubleV U+0057
+		advance 1240
+		use V
+		use V at 540 0
+		caret 620
+	end
+	class upper A Adot
+	class diagonal V
+	kern @upper @diagonal -60
+	kern A V -80
+	vkern A V -20
+	ligature V V -> doubleV
+end

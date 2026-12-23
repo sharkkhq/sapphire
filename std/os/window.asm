@@ -45,6 +45,7 @@ if_abi linux
 		clip_len:    u32
 		_pad0:       u32
 		clip_buf:    u8[4096]
+		ime_rect:    wabi.DamageRect
 	end
 	WIN_BACKEND_BYTES = LinuxWinAdapter.SIZE // advise:ignore prefix-stutter
 elseif_abi win64
@@ -125,6 +126,42 @@ else
 	// hydro: function evdev_to_hid(evdev: i32): u32
 	contract evdev_to_hid
 		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function uri_list_to_paths(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (i64, u32)
+	contract uri_list_to_paths
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	// hydro: function evq_push_ime_preedit(q: *wabi.WinEventQueue, cur_start: u32, cur_end: u32, utf8_len: u32): i64
+	contract evq_push_ime_preedit
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 80
+		stack_net 0
+	end
+
+	// hydro: function evq_push_drop_files(q: *wabi.WinEventQueue, x_px: i32, y_px: i32, count_and_bytes: u64): i64
+	contract evq_push_drop_files
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 80
+		stack_net 0
+	end
+
+	// hydro: function ime_rect_get(win: *const wabi.Window, out_rect: *wabi.DamageRect): i64
+	contract ime_rect_get
+		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.t0, abi.t1, flags
 		stack_max 0
@@ -679,6 +716,339 @@ else
 		byte 0x58, 0xE4, 0x54, 0x46, 0xE6, 0x00, 0x4A, 0x52, 0x4B, 0x50, 0x4F, 0x4D, 0x51, 0x4E, 0x49, 0x4C
 		// 112..127: 0..0, LMeta(125), RMeta(126), Compose(127)
 		byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xE3, 0xE7, 0x65
+
+		// uri_list_to_paths(src, src_len, dst, dst_cap) -> (written_bytes_or_err: i64, file_count: u32)
+		// Parses RFC 2483 / 3986 `text/uri-list` (`file://[localhost]/path%20name\r\n`) into NUL-separated UTF-8 paths.
+		align 16
+	uri_list_to_paths:
+		do
+			let src_in @ abi.arg0, slen_in @ abi.arg1, dst_in @ abi.arg2, dcap_in @ abi.arg3
+			let r0 @ abi.ret0, r1 @ abi.ret1
+			let t0 @ abi.t0, t1 @ abi.t1
+
+			if dst_in == 0 then
+				r0 = wabi.WIN_EINVAL
+				r1 = 0
+				ret
+			end
+			if dcap_in == 0 then
+				r0 = wabi.WIN_ENOMEM
+				r1 = 0
+				ret
+			end
+			if slen_in ~= 0 then
+				if src_in == 0 then
+					r0 = wabi.WIN_EINVAL
+					r1 = 0
+					ret
+				end
+			end
+
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, slen: u64, dst: u64, dcap: u64, count: u64), align 16
+				let pos @ abi.s0, out_pos @ abi.s1, cur @ abi.s2, nxt @ abi.s3, tmp @ abi.s4
+				mem64[stack + frame.src] = src_in
+				mem64[stack + frame.slen] = slen_in
+				mem64[stack + frame.dst] = dst_in
+				mem64[stack + frame.dcap] = dcap_in
+				t0 = 0
+				mem64[stack + frame.count] = t0
+				pos = 0
+				out_pos = 0
+
+				while pos <u slen_in do
+					// Find end of line (LF or EOF)
+					cur := pos
+					t0 = mem64[stack + frame.src]
+					while cur <u slen_in do
+						t1:32 = mem8[t0 + cur]
+						if t1:32 == 10 then
+							break
+						end
+						cur += 1
+					end
+					// Advance nxt past LF; trim trailing CR on [pos..cur)
+					nxt := cur
+					if nxt <u slen_in then
+						nxt += 1
+					end
+					if cur >u pos then
+						t1 := cur
+						t1 -= 1
+						t1:32 = mem8[t0 + t1]
+						if t1:32 == 13 then
+							cur -= 1
+						end
+					end
+
+					// Skip empty lines & '#' comments
+					if cur >u pos then
+						t1:32 = mem8[t0 + pos]
+						if t1:32 ~= '#' then
+							// Strip optional "file://" prefix (7 bytes)
+							tmp := cur
+							tmp -= pos
+							if tmp >=u 7 then
+								tmp := t0
+								tmp += pos
+								t1:32 = mem8[tmp]
+								if t1:32 == 'f' then
+									t1:32 = mem8[tmp + 1]
+									if t1:32 == 'i' then
+										t1:32 = mem8[tmp + 2]
+										if t1:32 == 'l' then
+											t1:32 = mem8[tmp + 3]
+											if t1:32 == 'e' then
+												t1:32 = mem8[tmp + 4]
+												if t1:32 == ':' then
+													t1:32 = mem8[tmp + 5]
+													if t1:32 == '/' then
+														t1:32 = mem8[tmp + 6]
+														if t1:32 == '/' then
+															pos += 7
+															// Skip optional host component before '/' (e.g. "localhost")
+															if pos <u cur then
+																t1:32 = mem8[t0 + pos]
+																if t1:32 ~= '/' then
+																	while pos <u cur do
+																		t1:32 = mem8[t0 + pos]
+																		if t1:32 == '/' then
+																			break
+																		end
+																		pos += 1
+																	end
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+
+							if pos <u cur then
+								// Copy line decoding %XX escapes into dst
+								while pos <u cur do
+									t0 = mem64[stack + frame.src]
+									tmp := t0
+									tmp += pos
+									t1:32 = mem8[tmp]
+									if t1:32 == '%' then
+										t0 := pos
+										t0 += 2
+										if t0 <u cur then
+											// Decode high hex nibble
+											t1:32 = mem8[tmp + 1]
+											if t1:32 >=u '0' then
+												if t1:32 <=u '9' then
+													t1 -= '0'
+													goto .ul_hi_ok
+												end
+											end
+											if t1:32 >=u 'A' then
+												if t1:32 <=u 'F' then
+													t1 -= 'A'
+													t1 += 10
+													goto .ul_hi_ok
+												end
+											end
+											if t1:32 >=u 'a' then
+												if t1:32 <=u 'f' then
+													t1 -= 'a'
+													t1 += 10
+													goto .ul_hi_ok
+												end
+											end
+											t1 = '%'
+											goto .ul_emit_ch
+											.ul_hi_ok:
+											t0 := t1
+											t0 <<= 4
+											t1:32 = mem8[tmp + 2]
+											if t1:32 >=u '0' then
+												if t1:32 <=u '9' then
+													t1 -= '0'
+													goto .ul_lo_ok
+												end
+											end
+											if t1:32 >=u 'A' then
+												if t1:32 <=u 'F' then
+													t1 -= 'A'
+													t1 += 10
+													goto .ul_lo_ok
+												end
+											end
+											if t1:32 >=u 'a' then
+												if t1:32 <=u 'f' then
+													t1 -= 'a'
+													t1 += 10
+													goto .ul_lo_ok
+												end
+											end
+											t1 = '%'
+											goto .ul_emit_ch
+											.ul_lo_ok:
+											t1 |= t0
+											pos += 2
+										end
+									end
+									.ul_emit_ch:
+									// Reject embedded NUL bytes inside a single URI path
+									if t1:32 ~= 0 then
+										t0 = mem64[stack + frame.dcap]
+										if out_pos >=u t0 then
+											r0 = wabi.WIN_ENOMEM
+											r1 = 0
+											goto .ul_done
+										end
+										tmp = mem64[stack + frame.dst]
+										mem8[tmp + out_pos] = t1:32
+										out_pos += 1
+									end
+									pos += 1
+								end
+								// NUL-terminate this path
+								t0 = mem64[stack + frame.dcap]
+								if out_pos >=u t0 then
+									r0 = wabi.WIN_ENOMEM
+									r1 = 0
+									goto .ul_done
+								end
+								tmp = mem64[stack + frame.dst]
+								t1 = 0
+								mem8[tmp + out_pos] = t1:32
+								out_pos += 1
+								t0 = mem64[stack + frame.count]
+								t0 += 1
+								mem64[stack + frame.count] = t0
+							end
+						end
+					end
+					pos := nxt
+					slen_in = mem64[stack + frame.slen]
+				end
+
+				if out_pos == 0 then
+					tmp = mem64[stack + frame.dst]
+					t1 = 0
+					mem8[tmp] = t1:32
+				end
+				r0 := out_pos
+				r1 = mem64[stack + frame.count]
+				.ul_done:
+			end
+			ret
+		end
+
+	// evq_push_ime_preedit(q, cur_start, cur_end, utf8_len) -> 1 pushed / 0 full / WIN_EINVAL
+	align 16
+	evq_push_ime_preedit:
+		do
+			let q @ abi.arg0, cstart @ abi.arg1, cend @ abi.arg2, ulen @ abi.arg3
+			let r0 @ abi.ret0, t0 @ abi.t0
+			if q == 0 then
+				r0 = wabi.WIN_EINVAL
+				ret
+			end
+			frame save abi.lr, locals(ev: wabi.InputEvent), align 16
+				t0 = wabi.EV_IME_PREEDIT
+				mem32[stack + frame.ev + wabi.InputEvent.kind] = t0:32
+				t0 = 0
+				mem32[stack + frame.ev + wabi.InputEvent.flags] = t0:32
+				mem32[stack + frame.ev + wabi.InputEvent.a] = cstart:32
+				mem32[stack + frame.ev + wabi.InputEvent.b] = cend:32
+				mem32[stack + frame.ev + wabi.InputEvent.c] = ulen:32
+				mem32[stack + frame.ev + wabi.InputEvent.d] = t0:32
+				mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
+				addr_stack @cstart, frame.ev
+				invoke evq_push
+			end
+			ret
+		end
+
+	// evq_push_drop_files(q, x_px, y_px, count_and_bytes = count | (bytes << 32)) -> 1 pushed / 0 full / WIN_EINVAL
+	align 16
+	evq_push_drop_files:
+		do
+			let q @ abi.arg0, xp @ abi.arg1, yp @ abi.arg2, packed @ abi.arg3
+			let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			if q == 0 then
+				r0 = wabi.WIN_EINVAL
+				ret
+			end
+			frame save abi.lr, locals(ev: wabi.InputEvent), align 16
+				t0 = wabi.EV_DROP_FILES
+				mem32[stack + frame.ev + wabi.InputEvent.kind] = t0:32
+				t0 = 0
+				mem32[stack + frame.ev + wabi.InputEvent.flags] = t0:32
+				mem32[stack + frame.ev + wabi.InputEvent.a] = xp:32
+				mem32[stack + frame.ev + wabi.InputEvent.b] = yp:32
+				mem32[stack + frame.ev + wabi.InputEvent.c] = packed:32
+				t1 := packed
+				t1 >>= 32
+				mem32[stack + frame.ev + wabi.InputEvent.d] = t1:32
+				mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
+				addr_stack @xp, frame.ev
+				invoke evq_push
+			end
+			ret
+		end
+
+	// ime_rect_get(win, out_rect) -> WIN_OK / WIN_EINVAL / WIN_ECLOSED / WIN_EUNSUPPORTED
+	align 16
+	ime_rect_get:
+		if_abi linux
+			do
+				let win @ abi.arg0, out_r @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+				if win == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				if out_r == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				t0:32 = mem32[win + wabi.Window.backend_id]
+				if t0:32 == wabi.WIN_BACKEND_NONE then
+					r0 = wabi.WIN_ECLOSED
+					ret
+				end
+				t0 = mem64[win + wabi.Window.backend_storage]
+				if t0 == 0 then
+					r0 = wabi.WIN_EINVAL
+					ret
+				end
+				t1 = mem64[t0 + LinuxWinAdapter.ime_rect]
+				mem64[out_r] = t1
+				t1 = mem64[t0 + LinuxWinAdapter.ime_rect + 8]
+				mem64[out_r + 8] = t1
+				r0 = 0
+				ret
+			end
+	else
+		do
+			let win @ abi.arg0, out_r @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+			if win == 0 then
+				r0 = wabi.WIN_EINVAL
+				ret
+			end
+			if out_r == 0 then
+				r0 = wabi.WIN_EINVAL
+				ret
+			end
+			t0:32 = mem32[win + wabi.Window.backend_id]
+			if t0:32 == wabi.WIN_BACKEND_NONE then
+				r0 = wabi.WIN_ECLOSED
+				ret
+			end
+			t0 = 0
+			mem64[out_r] = t0
+			mem64[out_r + 8] = t0
+			r0 = wabi.WIN_EUNSUPPORTED
+			ret
+		end
+		end
 
 		// csd_hit_test(arg0=const Window*, arg1=x:i32, arg2=y:i32, arg3=border_px:u32 | (titlebar_h:u32 << 16))
 		// -> ret0 = WIN_HIT_NONE (0) | EDGE_* (1..10) | WIN_HIT_CLIENT (16) | WIN_HIT_CAPTION (17)
@@ -2435,6 +2805,22 @@ else
 								goto .wop_done
 							end
 						when wabi.WIN_OP_SET_CAPTURE then
+							r0 = 0
+							goto .wop_done
+						when wabi.WIN_OP_SET_IME_RECT then
+							if arg == 0 then
+								r0 = wabi.WIN_EINVAL
+								goto .wop_done
+							end
+							t0 = mem64[win + wabi.Window.backend_storage]
+							if t0 == 0 then
+								r0 = wabi.WIN_EINVAL
+								goto .wop_done
+							end
+							t1 = mem64[arg]
+							mem64[t0 + LinuxWinAdapter.ime_rect] = t1
+							t1 = mem64[arg + 8]
+							mem64[t0 + LinuxWinAdapter.ime_rect + 8] = t1
 							r0 = 0
 							goto .wop_done
 						else

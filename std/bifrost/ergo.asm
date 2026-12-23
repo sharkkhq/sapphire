@@ -58,7 +58,15 @@ alias NODE_INSTANCED                = sc.NODE_INSTANCED
 alias MAT_BASIC                     = sc.MAT_BASIC
 alias MAT_STANDARD                  = sc.MAT_STANDARD
 alias MAT_SHADER                    = sc.MAT_SHADER
+alias MAT_FLG_ALBEDO_MAP            = sc.MAT_FLG_ALBEDO_MAP
+alias MAT_FLG_MR_MAP                = sc.MAT_FLG_MR_MAP
+alias MAT_FLG_NORMAL_MAP            = sc.MAT_FLG_NORMAL_MAP
+alias MAT_FLG_EMISSIVE_MAP          = sc.MAT_FLG_EMISSIVE_MAP
 alias MAT_FLG_ALPHA_KILL            = sc.MAT_FLG_ALPHA_KILL
+alias MAT_FLG_LINEAR_HDR            = sc.MAT_FLG_LINEAR_HDR
+alias MAT_FLG_SHADOW_MAP            = sc.MAT_FLG_SHADOW_MAP
+alias MAT_FLG_DOUBLE_SIDED          = sc.MAT_FLG_DOUBLE_SIDED
+alias MAT_FLG_NORMAL_DERIVE_Z       = sc.MAT_FLG_NORMAL_DERIVE_Z
 alias LIGHT_DIR                     = sc.LIGHT_DIR
 alias LIGHT_POINT                   = sc.LIGHT_POINT
 alias LIGHT_AMBIENT                 = sc.LIGHT_AMBIENT
@@ -93,6 +101,7 @@ alias DrawUniforms                  = sc.DrawUniforms
 alias OrthoDesc                     = sc.OrthoDesc
 alias Ray                           = sc.Ray
 alias Aabb                          = sc.Aabb
+alias OrbitCamera                   = sc.OrbitCamera
 alias DrawSortItem                  = sc.DrawSortItem
 alias SpotLightDesc                 = sc.SpotLightDesc
 alias TargetSyncDesc                = sc.TargetSyncDesc
@@ -254,6 +263,11 @@ alias Renderer__render              = sc.Renderer__render
 alias Renderer__snap_hash           = sc.Renderer__snap_hash
 alias renderer_pick_at              = sc.renderer_pick_at
 alias renderer_pick_query           = sc.renderer_pick_query
+alias orbit_init                    = sc.orbit_init
+alias orbit_rotate                  = sc.orbit_rotate
+alias orbit_zoom                    = sc.orbit_zoom
+alias orbit_fit_sphere              = sc.orbit_fit_sphere
+alias orbit_apply                   = sc.orbit_apply
 alias hash_mix                      = sc.hash_mix
 
 // ---- Zero-Byte Re-Exports: Scene 2D Texture Binding Helpers ----
@@ -278,6 +292,7 @@ alias MODE_ROUNDED                  = ui.MODE_ROUNDED
 alias MODE_SDF_GLYPH                = ui.MODE_SDF_GLYPH
 alias MODE_SHADOW                   = ui.MODE_SHADOW
 alias MODE_BORDER                   = ui.MODE_BORDER
+alias MODE_MSDF_GLYPH               = ui.MODE_MSDF_GLYPH
 alias UiVertex                      = ui.UiVertex
 alias UiUniforms                    = ui.UiUniforms
 alias UiBatch                       = ui.UiBatch
@@ -291,6 +306,7 @@ alias UiOutline                     = ui.UiOutline
 alias UiDisc                        = ui.UiDisc
 alias UiSprite                      = ui.UiSprite
 alias UiNineSlice                   = ui.UiNineSlice
+alias UiThreeSlice                  = ui.UiThreeSlice
 alias UiGlyph                       = ui.UiGlyph
 alias ui_init                       = ui.init
 alias ui_begin                      = ui.begin
@@ -308,8 +324,10 @@ alias ui_rect_outline               = ui.rect_outline
 alias ui_disc                       = ui.disc
 alias ui_sprite                     = ui.sprite
 alias ui_nine_slice                 = ui.nine_slice
+alias ui_three_slice                = ui.three_slice
 alias ui_glyph_r8                   = ui.glyph_r8
 alias ui_glyph_sdf                  = ui.glyph_sdf
+alias ui_glyph_msdf                 = ui.glyph_msdf
 alias ui_flush                      = ui.flush
 
 // ---- Zero-Byte Re-Exports: HDR Post-Processing, Shadow Maps & GPU/CPU Culler ----
@@ -392,6 +410,7 @@ alias anim_mixer_update             = anim.anim_mixer_update
 alias skin_compute_matrices         = anim.skin_compute_matrices
 alias skin_pack_rgba32f_tex         = anim.skin_pack_rgba32f_tex
 alias skin_deform_vertices_cpu      = anim.skin_deform_vertices_cpu
+alias skin_deform_vertices_cpu_bounds = anim.skin_deform_vertices_cpu_bounds
 
 // ---- Zero-Byte Re-Exports: 3D Debug Draw & Hardware GPU Profiler ----
 alias SPHERE_SEGMENTS               = dbg.SPHERE_SEGMENTS
@@ -474,6 +493,7 @@ alias TexResidencyEntry             = ptex.TexResidencyEntry
 alias TexResidencyCache             = ptex.TexResidencyCache
 alias TexCacheAcquireDesc           = ptex.TexCacheAcquireDesc
 alias MexLoadDesc                   = pack.MexLoadDesc
+alias MexSceneBindings              = pack.MexSceneBindings
 alias pack_open_single              = ptex.pack_open_single
 alias pack_open_single_ex           = ptex.pack_open_single_ex
 alias pack_open_sidx                = ptex.pack_open_sidx
@@ -490,6 +510,8 @@ alias pack_tex_cache_destroy        = ptex.pack_tex_cache_destroy
 alias pack_tex_cache_acquire        = ptex.pack_tex_cache_acquire
 alias mex_load_geometry             = pack.mex_load_geometry
 alias mex_load_scene                = pack.mex_load_scene
+alias mex_load_scene_with_bindings  = pack.mex_load_scene_with_bindings
+alias mex_load_skin_weights         = pack.mex_load_skin_weights
 
 // ---- Pay-Only-For-What-You-Emit Composable Fine-Grained Regions ----
 

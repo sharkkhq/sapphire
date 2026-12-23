@@ -43,7 +43,9 @@ fi
 
 echo "=== 1. Build the integrated Studio frontend ==="
 STUDIO="$TMP/defogger"
-"$SAP" build --opt safe --target "$HOST_ABI" -DDEFOGGER_STUDIO -I "$MILOTIC_DIR" "$ROOT/tools/defogger/main.asm" -o "$STUDIO"
+studio_flags=(-DDEFOGGER_STUDIO -I "$MILOTIC_DIR")
+if [[ -f $MILOTIC_DIR/font_glyf.asm ]]; then studio_flags+=(-DMILOTIC_BUNDLED_GLYF); fi
+"$SAP" build --opt safe --target "$HOST_ABI" "${studio_flags[@]}" "$ROOT/tools/defogger/main.asm" -o "$STUDIO"
 chmod +x "$STUDIO"
 test -x "$STUDIO" || { echo "FAIL: defogger-studio binary missing: $STUDIO" >&2; exit 1; }
 python3 - "$ROOT/tools/defogger/studio/app.uiml" "$ROOT/tools/defogger/studio/app.css" <<'PY'
@@ -588,8 +590,8 @@ print("  PASS: all tabs and light/dark renders are distinct")
 PY
 
 echo "=== 5. Cross-Architecture aapcs64 Build + Optional QEMU Bit-Identical PPM Check ==="
-"$SAP" build --opt safe --target aapcs64 -I "$MILOTIC_DIR" -I "$MILOTIC_DIR/build/inc" \
-    -DDEFOGGER_STUDIO "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-studio-a64"
+"$SAP" build --opt safe --target aapcs64 "${studio_flags[@]}" -I "$MILOTIC_DIR/build/inc" \
+    "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-studio-a64"
 chmod +x "$TMP/defogger-studio-a64"
 python3 - "$TMP/defogger-studio-a64" <<'PY'
 import sys, struct

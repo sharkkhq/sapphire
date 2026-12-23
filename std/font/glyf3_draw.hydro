@@ -1,0 +1,113 @@
+// Optional GLYA software compositor. Draw at the page's native pixel size.
+module_version 1, 0, 0
+
+import "std/font/glyf3.asm" as font
+import "std/draw2d/blit.asm" as blit
+import "std/draw2d/color.asm" as color
+
+export struct Target
+	surface: *const blit.BlitSurface
+	bytes: u64
+	x: i32
+	baseline: i32
+	argb: u32
+end
+
+region text
+	function median(pixel: *const u8): i64
+		local a = pixel[0]
+		local b = pixel[1]
+		local c = pixel[2]
+		if a > b then
+			local temp = a
+			a = b
+			b = temp
+		end
+		if c < a then return a as i64 end
+		if c > b then return b as i64 end
+		return c as i64
+	end
+
+	function sample(atlas: *const font.Atlas, x: u32, y: u32, argb: u32): (u32, u32)
+		local page = atlas.page
+		if page.kind <= font.A8 then return argb, font.coverage(atlas, x, y) as u32 end
+		local row = &atlas.pixels[(y as u64) * (page.stride as u64)]
+		if page.kind == font.RGBA then
+			local p = &row[(x as u64) * 4]
+			local rgb = ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | (p[2] as u32)
+			return rgb | ((p[3] as u32) << 24), 255
+		end
+		local value: i64 = 0
+		if page.kind == font.SDF then value = row[x] as i64
+		elseif page.kind == font.MSDF then value = median(&row[(x as u64) * 3])
+		else value = median(&row[(x as u64) * 4]) end
+		local alpha = 128 + (value * 2 - 255) * (page.distance as i64)
+		if alpha < 0 then alpha = 0 end
+		if alpha > 255 then alpha = 255 end
+		return argb, alpha as u32
+	end
+
+	function draw_tile(target: *const Target, atlas: *const font.Atlas, tile: *const font.Tile, left: i64, top: i64)
+		local surface = target.surface
+		local pixels = surface.pixels as *u32
+		local x0 = left
+		local y0 = top
+		local x1 = left + (tile.width as i64)
+		local y1 = top + (tile.height as i64)
+		if x0 < (surface.clip_x0 as i64) then x0 = surface.clip_x0 as i64 end
+		if y0 < (surface.clip_y0 as i64) then y0 = surface.clip_y0 as i64 end
+		if x1 > (surface.clip_x1 as i64) then x1 = surface.clip_x1 as i64 end
+		if y1 > (surface.clip_y1 as i64) then y1 = surface.clip_y1 as i64 end
+		if x0 < 0 then x0 = 0 end
+		if y0 < 0 then y0 = 0 end
+		if x1 > (surface.width as i64) then x1 = surface.width as i64 end
+		if y1 > (surface.height as i64) then y1 = surface.height as i64 end
+		while y0 < y1 do
+			local row = (y0 as u64) * (surface.stride_px as u64)
+			local x = x0
+			while x < x1 do
+				local ink, alpha = sample(atlas, tile.x + ((x - left) as u32), tile.y + ((y0 - top) as u32), target.argb)
+				local index = row + (x as u64)
+				if alpha > 0 then pixels[index] = color.blend_linear_over(pixels[index], ink, alpha) end
+				x += 1
+			end
+			y0 += 1
+		end
+	end
+
+	function add_checked(a: i64, b: i64): (i64, bool)
+		local result = a + b
+		return result, (b >= 0 and result >= a) or (b < 0 and result < a)
+	end
+
+	export function draw_run(target: *const Target, atlas: *const font.Atlas, run: *const font.Run): u32
+		if target == nil or atlas == nil or run == nil or target.surface == nil or target.bytes == 0 then return font.INVALID end
+		if blit.surface_validate(target.surface, target.bytes) ~= 0 then return font.INVALID end
+		if run.count > run.capacity or (run.count > 0 and run.items == nil) then return font.INVALID end
+		local pen_x: i64 = 0
+		local pen_y: i64 = 0
+		local units = atlas.page.units as i64
+		local ppem = atlas.page.ppem as i64
+		// Reserve headroom for the signed origin, bearings and unsigned tile size.
+		local limit = 0x7ffffffdffffffff / ppem
+		local i: u32 = 0
+		while i < run.count do
+			local item = &run.items[i]
+			local tile = font.tile(atlas, item.glyph)
+			if tile == nil then return font.MISSING end
+			local x, ok_x = add_checked(pen_x, item.offset_x)
+			local y, ok_y = add_checked(pen_y, item.offset_y)
+			if not ok_x or not ok_y or x < -limit or x > limit or y < -limit or y > limit then return font.INVALID end
+			local left = (target.x as i64) + x * ppem / units + (tile.left as i64)
+			local top = (target.baseline as i64) - y * ppem / units + (tile.top as i64)
+			draw_tile(target, atlas, tile, left, top)
+			local next_x, valid_x = add_checked(pen_x, item.advance_x)
+			local next_y, valid_y = add_checked(pen_y, item.advance_y)
+			if not valid_x or not valid_y then return font.INVALID end
+			pen_x = next_x
+			pen_y = next_y
+			i += 1
+		end
+		return font.OK
+	end
+end

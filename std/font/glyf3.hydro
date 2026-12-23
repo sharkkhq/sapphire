@@ -1,0 +1,673 @@
+// GLYF 3 core, outline, positioning and sequence reader. See docs/glyf-v3.md.
+module_version 1, 0, 0
+
+import "std/hash/crc32c.asm" as crc
+import "std/enc/codec.asm" as codec
+
+export const OK: u32 = 0
+export const INVALID: u32 = 1
+export const CHECKSUM: u32 = 2
+export const BAD_TEXT: u32 = 3
+export const MISSING: u32 = 4
+export const NO_SPACE: u32 = 5
+
+export const MOVE: u8 = 0
+export const LINE: u8 = 1
+export const QUAD: u8 = 2
+export const CUBIC: u8 = 3
+export const CLOSE: u8 = 4
+export const OPEN: u8 = 5
+
+struct Header, packed
+	magic: u32
+	version: u16
+	size: u16
+	length: u32
+	faces: u32
+	count: u32
+	checksum: u32
+end
+const assert(sizeof(Header) == 24)
+
+struct Entry, packed
+	face: u32
+	tag: u32
+	start: u32
+	length: u32
+	checksum: u32
+end
+const assert(sizeof(Entry) == 20)
+
+export struct Info, packed
+	units: u32
+	ascent: u32
+	descent: u32
+	weight: u32
+	cost: u64
+end
+const assert(sizeof(Info) == 24)
+
+export struct Glyph, packed
+	start: u32
+	advance: i32
+	vertical: i32
+	left_class: u16
+	right_class: u16
+end
+const assert(sizeof(Glyph) == 16)
+
+export struct Mapping, packed
+	code: u32
+	glyph: u32
+end
+
+export struct Record, packed
+	first: u32
+	second: u32
+	value: u32
+end
+const assert(sizeof(Record) == 12)
+
+export struct Table
+	rows: *const Record
+	count: u32
+end
+
+struct Cell, packed
+	column: u8
+	value: i16
+end
+const assert(sizeof(Cell) == 3)
+
+export struct Links, packed
+	cost: u64
+	start: u32
+	count: u32
+end
+const assert(sizeof(Links) == 16)
+
+export const COMPONENT: u8 = 0
+export const CURRENT: u8 = 1
+export const SOLID: u8 = 2
+
+export struct Link, packed
+	glyph: u32
+	x: i32
+	y: i32
+	rgba: u32
+	kind: u8
+	opacity: u8
+	reserved: u16
+end
+const assert(sizeof(Link) == 20)
+
+export struct Anchor, packed
+	key: u32
+	label: u32
+	x: i16
+	y: i16
+end
+const assert(sizeof(Anchor) == 12)
+
+export struct Face
+	info: *const Info
+	metadata: *const u8
+	metadata_length: u32
+	mapping: *const Mapping
+	codes: u32
+	glyphs: *const Glyph
+	count: u32
+	paths: *const u8
+	length: u32
+	horizontal: Table
+	vertical: Table
+	sequences: Table
+	classes: *const u16
+	vertical_classes: *const u16
+	ranges: *const Links
+	links: *const Link
+	anchors: *const Anchor
+	anchor_count: u32
+	evenodd: *const u8
+end
+
+export struct Outline
+	data: *const u8
+	length: u32
+	position: u32
+	x: i32
+	y: i32
+	active: bool
+end
+
+export struct Command
+	kind: u8
+	points: u8
+	coordinates: [6]i32
+end
+
+export const A1: u16 = 1
+export const A4: u16 = 2
+export const A8: u16 = 3
+export const RGBA: u16 = 4
+export const SDF: u16 = 5
+export const MSDF: u16 = 6
+export const MTSDF: u16 = 7
+
+export struct Page, packed
+	magic: u32
+	version: u16
+	kind: u16
+	width: u32
+	height: u32
+	stride: u32
+	ppem: u32
+	units: u32
+	distance: u32
+	padding: u32
+	count: u32
+end
+const assert(sizeof(Page) == 40)
+
+export struct Tile, packed
+	x: u32
+	y: u32
+	width: u32
+	height: u32
+	left: i32
+	top: i32
+end
+const assert(sizeof(Tile) == 24)
+
+export struct Atlas
+	page: *const Page
+	tiles: *const Tile
+	pixels: *const u8
+end
+
+export struct Placement
+	glyph: u32
+	cluster_start: u32
+	cluster_length: u32
+	advance_x: i64
+	advance_y: i64
+	offset_x: i64
+	offset_y: i64
+end
+
+export struct Run
+	items: *Placement
+	capacity: u32
+	count: u32
+	vertical: bool
+end
+
+region text
+	export function init_atlas(atlas: *Atlas, data: *const u8, length: u64): u32
+		if atlas == nil or data == nil or length < 44 then return INVALID end
+		local page = data as *const Page
+		if page.magic ~= 0x41594c47 or page.version ~= 1 or page.count == 0 then return INVALID end
+		if page.width == 0 or page.height == 0 or page.units == 0 or page.ppem == 0 then return INVALID end
+		local kind = page.kind
+		if kind < A1 or kind > MTSDF then return INVALID end
+		if kind >= SDF then
+			if page.distance == 0 or page.padding < page.distance then return INVALID end
+		elseif page.distance ~= 0 then return INVALID end
+		local bits: u64 = 8
+		if kind == A1 then bits = 1
+		elseif kind == A4 then bits = 4
+		elseif kind == MSDF then bits = 24
+		elseif kind == MTSDF or kind == RGBA then bits = 32 end
+		if (page.stride as u64) ~= ((page.width as u64) * bits + 7) / 8 then return INVALID end
+		local start = 40 + (page.count as u64) * 24
+		if start > length - 4 or length - 4 - start ~= (page.height as u64) * (page.stride as u64) then return INVALID end
+		local stored = &data[length - 4] as *const u32
+		if crc.hash(data, (length - 4) as usize) ~= stored[0] then return CHECKSUM end
+		local tiles = &data[40] as *const Tile
+		local i: u32 = 0
+		while i < page.count do
+			local tile = &tiles[i]
+			if tile.width == 0 or tile.width > page.width or tile.x > page.width - tile.width then return INVALID end
+			if tile.height == 0 or tile.height > page.height or tile.y > page.height - tile.height then return INVALID end
+			i += 1
+		end
+		atlas.page = page
+		atlas.tiles = tiles
+		atlas.pixels = &data[start]
+		return OK
+	end
+
+	export function tile(atlas: *const Atlas, glyph: u32): *const Tile
+		if glyph == 0 or glyph > atlas.page.count then return nil end
+		return &atlas.tiles[glyph - 1]
+	end
+
+	// Expand one packed coverage texel; -1 means outside the page or not coverage.
+	export function coverage(atlas: *const Atlas, x: u32, y: u32): i32
+		local page = atlas.page
+		if x >= page.width or y >= page.height then return -1 end
+		local row = &atlas.pixels[(y as u64) * (page.stride as u64)]
+		if page.kind == A8 then return row[x] as i32 end
+		if page.kind == A4 then return ((((row[x >> 1] as u32) >> (4 - (x & 1) * 4)) & 15) * 17) as i32 end
+		if page.kind == A1 then return ((((row[x >> 3] as u32) >> (7 - (x & 7))) & 1) * 255) as i32 end
+		return -1
+	end
+
+	export function glyph_metrics(face: *const Face, glyph: u32): *const Glyph
+		if glyph == 0 or glyph > face.count then return nil end
+		return &face.glyphs[glyph - 1]
+	end
+
+	export function outline(face: *const Face, glyph: u32, path: *Outline): bool
+		local row = glyph_metrics(face, glyph)
+		if row == nil then return false end
+		local limit = face.length
+		if glyph < face.count then limit = face.glyphs[glyph].start end
+		if row.start > limit or limit > face.length then return false end
+		path.data = &face.paths[row.start]
+		path.length = limit - row.start
+		path.position = 0
+		path.x = 0
+		path.y = 0
+		path.active = false
+		return true
+	end
+
+	// 1 command, 0 end of path, -1 malformed.
+	export function next_command(path: *Outline, command: *Command): i32
+		if path.position >= path.length then
+			if path.active then return -1 end
+			return 0
+		end
+		local op = path.data[path.position]
+		path.position += 1
+		if op > OPEN or (op == MOVE) == path.active then return -1 end
+		path.active = op < CLOSE
+		command.kind = op
+		command.points = 0
+		if not path.active then return 1 end
+		command.points = op
+		if op == MOVE then command.points = 1 end
+		local i: u32 = 0
+		while i < (command.points as u32) * 2 do
+			local value: u32 = 0
+			local shift: u32 = 0
+			while true do
+				if path.position >= path.length or shift > 14 then return -1 end
+				local byte = path.data[path.position] as u32
+				path.position += 1
+				value = value | ((byte & 127) << shift)
+				if byte < 128 then
+					if shift > 0 and byte == 0 then return -1 end
+					break
+				end
+				shift += 7
+			end
+			local coordinate = (value >> 1) as i32
+			if (value & 1) ~= 0 then coordinate = -1 - coordinate end
+			if (i & 1) == 0 then
+				coordinate += path.x
+				path.x = coordinate
+			else
+				coordinate += path.y
+				path.y = coordinate
+			end
+			if coordinate < -32768 or coordinate > 32767 then return -1 end
+			command.coordinates[i] = coordinate
+			i += 1
+		end
+		return 1
+	end
+
+	function scalar(code: u32): bool
+		return code <= 0x10ffff and (code < 0xd800 or code > 0xdfff)
+	end
+
+	function table_valid(table: *const Table, count: u32, sequence: bool): bool
+		local i: u32 = 0
+		while i < table.count do
+			local row = &table.rows[i]
+			if i > 0 then
+				local prev = &table.rows[i - 1]
+				if row.first < prev.first or (row.first == prev.first and row.second <= prev.second) then return false end
+			end
+			if sequence then
+				if row.first > i or not scalar(row.second) or row.value > count then return false end
+				if row.first == 0 and row.value ~= 0 then return false end
+			else
+				if row.first == 0 or row.second == 0 then return false end
+				if row.first > count or row.second > count then
+					if row.first <= 0x80000000 or row.first > 0x8000ffff then return false end
+					if row.second <= 0x80000000 or row.second > 0x8000ffff then return false end
+				end
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function matrix_valid(data: *const u16, length: u32): bool
+		if length < 4 then return false end
+		local rows = data[0] as u32
+		local start = rows * 2 + 4
+		if start > length or data[1] ~= 0 then return false end
+		local count = data[rows + 1] as u32
+		if start + count * 3 ~= length then return false end
+		local cells = &data[rows + 2] as *const Cell
+		local row: u32 = 1
+		local i: u32 = 0
+		while row <= rows do
+			local limit = data[row + 1] as u32
+			if limit < i or limit > count then return false end
+			local previous: u8 = 0
+			while i < limit do
+				if cells[i].column <= previous then return false end
+				previous = cells[i].column
+				i += 1
+			end
+			row += 1
+		end
+		return true
+	end
+
+	function matrix_value(data: *const u16, row: u32, column: u32): i32
+		if row == 0 or row > (data[0] as u32) then return 0 end
+		local cells = &data[(data[0] as u32) + 2] as *const Cell
+		local lo = data[row] as u32
+		local hi = data[row + 1] as u32
+		while lo < hi do
+			local mid = (lo + hi) >> 1
+			local key = cells[mid].column as u32
+			if key == column then return cells[mid].value as i32 end
+			if key < column then lo = mid + 1 else hi = mid end
+		end
+		return 0
+	end
+
+	function valid(face: *Face, link_bytes: u32, rule_bytes: u32): bool
+		if face.info == nil or face.metadata == nil or face.mapping == nil or face.paths == nil or face.count == 0 then return false end
+		if face.info.units == 0 or face.info.ascent == 0 or face.info.weight == 0 or face.info.weight > 1000 or face.glyphs[0].start ~= 0 then return false end
+		local i: u32 = 0
+		while i < face.codes do
+			local item = &face.mapping[i]
+			if not scalar(item.code) or item.glyph == 0 or item.glyph > face.count then return false end
+			if i > 0 and face.mapping[i - 1].code >= item.code then return false end
+			i += 1
+		end
+		i = 0
+		while i < face.anchor_count do
+			local anchor = &face.anchors[i]
+			if anchor.key < 2 or (anchor.key >> 1) > face.count or anchor.label == 0 then return false end
+			if i > 0 then
+				local prev = &face.anchors[i - 1]
+				if prev.key > anchor.key or (prev.key == anchor.key and prev.label >= anchor.label) then return false end
+			end
+			i += 1
+		end
+		if face.evenodd ~= nil and rule_bytes ~= face.count then return false end
+		local total: u32 = 0
+		local next_link: u32 = 0
+		if face.ranges ~= nil then
+			local start = face.count * 16
+			if start > link_bytes or (link_bytes - start) % 20 ~= 0 then return false end
+			total = (link_bytes - start) / 20
+			face.links = &face.ranges[face.count] as *const Link
+		end
+		local maximum: u64 = 0
+		local path: Outline
+		local command: Command
+		i = 1
+		while i <= face.count do
+			if not outline(face, i, &path) then return false end
+			local cost: u64 = 1
+			local result = next_command(&path, &command)
+			while result > 0 do
+				cost += 1
+				result = next_command(&path, &command)
+			end
+			if result < 0 or cost > face.info.cost then return false end
+			if face.evenodd ~= nil and face.evenodd[i - 1] > 1 then return false end
+			if face.ranges ~= nil then
+				local group = &face.ranges[i - 1]
+				if group.start ~= next_link or group.count > total - next_link then return false end
+				local layer = false
+				while next_link < group.start + group.count do
+					local link = &face.links[next_link]
+					if link.glyph == 0 or link.glyph >= i or link.reserved ~= 0 or link.kind > SOLID then return false end
+					if link.kind ~= SOLID and link.rgba ~= 0 then return false end
+					if link.kind == COMPONENT and (layer or link.opacity ~= 255) then return false end
+					layer = link.kind ~= COMPONENT
+					local child = &face.ranges[link.glyph - 1]
+					if child.count > 0 and face.links[child.start + child.count - 1].kind ~= COMPONENT then return false end
+					if child.cost > face.info.cost - cost then return false end
+					cost += child.cost
+					next_link += 1
+				end
+				if cost ~= group.cost then return false end
+			end
+			if cost > maximum then maximum = cost end
+			i += 1
+		end
+		if next_link ~= total or maximum ~= face.info.cost then return false end
+		return table_valid(&face.horizontal, face.count, false) and table_valid(&face.vertical, face.count, false) and table_valid(&face.sequences, face.count, true)
+	end
+
+	export function init(face: *Face, data: *const u8, length: u64, index: u32): u32
+		if face == nil or data == nil or length < 24 then return INVALID end
+		local header = data as *const Header
+		if header.magic ~= 0x46594c47 or header.version ~= 3 or header.size ~= 24 then return INVALID end
+		if length ~= (header.length as u64) or index >= header.faces or header.faces > header.count then return INVALID end
+		local size = (header.count as u64) * 20
+		if size > length - 24 then return INVALID end
+		if crc.hash(&data[24], size as usize) ~= header.checksum then return CHECKSUM end
+		local entries = &data[24] as *const Entry
+		local cursor = size + 24
+		local view: Face = { ..0 }
+		local link_bytes: u32 = 0
+		local rule_bytes: u32 = 0
+		local i: u32 = 0
+		while i < header.count do
+			local entry = &entries[i]
+			if entry.face >= header.faces or (entry.start as u64) ~= cursor then return INVALID end
+			cursor += entry.length as u64
+			if cursor > length then return INVALID end
+			if entry.face == index then
+				local bytes = &data[entry.start]
+				local n = entry.length
+				if crc.hash(bytes, n as usize) ~= entry.checksum then return CHECKSUM end
+				if entry.tag == 0x4f464e49 then
+					if view.info ~= nil or n ~= 24 then return INVALID end
+					view.info = bytes as *const Info
+				elseif entry.tag == 0x4154454d then
+					if view.metadata ~= nil or n == 0 then return INVALID end
+					view.metadata = bytes
+					view.metadata_length = n
+				elseif entry.tag == 0x50414d43 then
+					if view.mapping ~= nil or n % 8 ~= 0 then return INVALID end
+					view.mapping = bytes as *const Mapping
+					view.codes = n / 8
+				elseif entry.tag == 0x50594c47 then
+					if view.glyphs ~= nil or n % 16 ~= 0 then return INVALID end
+					view.glyphs = bytes as *const Glyph
+					view.count = n / 16
+				elseif entry.tag == 0x48544150 then
+					if view.paths ~= nil then return INVALID end
+					view.paths = bytes
+					view.length = n
+				elseif entry.tag == 0x4b4e494c then
+					if view.ranges ~= nil then return INVALID end
+					view.ranges = bytes as *const Links
+					link_bytes = n
+				elseif entry.tag == 0x454c5552 then
+					if view.evenodd ~= nil then return INVALID end
+					view.evenodd = bytes
+					rule_bytes = n
+				elseif entry.tag == 0x48434e41 then
+					if view.anchors ~= nil or n % 12 ~= 0 then return INVALID end
+					view.anchors = bytes as *const Anchor
+					view.anchor_count = n / 12
+				elseif entry.tag == 0x534c434b or entry.tag == 0x534c4356 then
+					local data16 = bytes as *const u16
+					if not matrix_valid(data16, n) then return INVALID end
+					if entry.tag == 0x534c434b then
+						if view.classes ~= nil then return INVALID end
+						view.classes = data16
+					else
+						if view.vertical_classes ~= nil then return INVALID end
+						view.vertical_classes = data16
+					end
+				else
+					local table = &view.horizontal
+					if entry.tag == 0x54524556 then table = &view.vertical
+					elseif entry.tag == 0x45495254 then table = &view.sequences
+					elseif entry.tag ~= 0x4e52454b then return INVALID end
+					if table.rows ~= nil or n % 12 ~= 0 then return INVALID end
+					table.rows = bytes as *const Record
+					table.count = n / 12
+				end
+			end
+			i += 1
+		end
+		if cursor ~= length or not valid(&view, link_bytes, rule_bytes) then return INVALID end
+		face[0] = view
+		return OK
+	end
+
+	export function lookup(face: *const Face, code: u32): u32
+		local lo: u32 = 0
+		local hi = face.codes
+		while lo < hi do
+			local mid = (lo + hi) >> 1
+			local row = &face.mapping[mid]
+			if row.code == code then return row.glyph end
+			if row.code < code then lo = mid + 1 else hi = mid end
+		end
+		return 0
+	end
+
+	function find(table: *const Table, first: u32, second: u32): u32
+		local lo: u32 = 0
+		local hi = table.count
+		while lo < hi do
+			local mid = (lo + hi) >> 1
+			local row = &table.rows[mid]
+			if row.first == first and row.second == second then return mid + 1 end
+			if row.first < first or (row.first == first and row.second < second) then lo = mid + 1 else hi = mid end
+		end
+		return 0
+	end
+
+	export function kerning(face: *const Face, left: u32, right: u32, vertical: bool): i32
+		local a = glyph_metrics(face, left)
+		local b = glyph_metrics(face, right)
+		if a == nil or b == nil then return 0 end
+		local table = &face.horizontal
+		if vertical then table = &face.vertical end
+		local index = find(table, left, right)
+		if index == 0 then
+			local matrix = face.classes
+			if vertical then matrix = face.vertical_classes end
+			if matrix ~= nil then return matrix_value(matrix, a.left_class as u32, b.right_class as u32) end
+			index = find(table, 0x80000000 | (a.left_class as u32), 0x80000000 | (b.right_class as u32))
+		end
+		if index == 0 then return 0 end
+		return table.rows[index - 1].value as i32
+	end
+
+	function anchor_start(face: *const Face, key: u32): u32
+		local lo: u32 = 0
+		local hi = face.anchor_count
+		while lo < hi do
+			local mid = (lo + hi) >> 1
+			if face.anchors[mid].key < key then lo = mid + 1 else hi = mid end
+		end
+		return lo
+	end
+
+	function attach(face: *const Face, item: *Placement, parent: *const Placement, base: *const Placement): bool
+		local key = parent.glyph * 2
+		local mark = item.glyph * 2 + 1
+		local i = anchor_start(face, key)
+		local j = anchor_start(face, mark)
+		while i < face.anchor_count and j < face.anchor_count do
+			local a = &face.anchors[i]
+			local b = &face.anchors[j]
+			if a.key ~= key or b.key ~= mark then break end
+			if a.label == b.label then
+				item.offset_x = parent.offset_x + (a.x as i64) - (b.x as i64)
+				item.offset_y = parent.offset_y + (a.y as i64) - (b.y as i64)
+				if parent == base then
+					item.offset_x -= base.advance_x
+					item.offset_y -= base.advance_y
+				end
+				item.advance_x = 0
+				item.advance_y = 0
+				return true
+			end
+			if a.label < b.label then i += 1 else j += 1 end
+		end
+		return false
+	end
+
+	export function shape(face: *const Face, text: *const u8, length: u32, run: *Run): u32
+		if run == nil then return INVALID end
+		run.count = 0
+		if face == nil or (length > 0 and text == nil) or (run.capacity > 0 and run.items == nil) then return INVALID end
+		local start: u32 = 0
+		local count: u32 = 0
+		local base: u32 = 0
+		while start < length do
+			local pos = start
+			local node: u32 = 0
+			local glyph: u32 = 0
+			local stop: u32 = 0
+			while pos < length do
+				local cp, used = codec.utf8_decode_next(&text[pos], (length - pos) as usize)
+				if used == 0 then return BAD_TEXT end
+				if pos == start then
+					glyph = lookup(face, cp)
+					stop = pos + (used as u32)
+				end
+				pos += used as u32
+				node = find(&face.sequences, node, cp)
+				if node == 0 then break end
+				local value = face.sequences.rows[node - 1].value
+				if value ~= 0 then glyph = value stop = pos end
+			end
+			if glyph == 0 then return MISSING end
+			if count >= run.capacity then return NO_SPACE end
+			local item = &run.items[count]
+			item.glyph = glyph
+			item.cluster_start = start
+			item.cluster_length = stop - start
+			item.offset_x = 0
+			item.offset_y = 0
+			item.advance_x = 0
+			item.advance_y = 0
+			if run.vertical then item.advance_y = -(face.glyphs[glyph - 1].vertical as i64)
+			else item.advance_x = face.glyphs[glyph - 1].advance as i64 end
+			if count > 0 then
+				local prev = &run.items[base]
+				local attached = false
+				if face.anchor_count > 0 then
+					attached = attach(face, item, &run.items[count - 1], prev)
+					if not attached and base ~= count - 1 then attached = attach(face, item, prev, prev) end
+				end
+				if not attached then
+					local delta = kerning(face, prev.glyph, glyph, run.vertical) as i64
+					if run.vertical then prev.advance_y -= delta else prev.advance_x += delta end
+					// Keep attached marks stationary when the base advance changes.
+					base += 1
+					while base < count do
+						if run.vertical then run.items[base].offset_y += delta else run.items[base].offset_x -= delta end
+						base += 1
+					end
+				end
+			end
+			count += 1
+			start = stop
+		end
+		run.count = count
+		return OK
+	end
+end

@@ -231,40 +231,79 @@ shader fragment ui2d_fs
 								v21 = fmul(v3, v22)
 								v3 = v21
 							else
-								v21 = fmul(v12, 981467136)
-								v14 = ffloor(v21)
-								v23 = fmul(v14, 1149239296)
-								v22 = fsub(v12, v23)
-								v21 = fmax(v22, 0)
-								v22 = fmin(v8, v9)
-								v15 = fmin(v21, v22)
-								v14 = fmax(v14, 1065353216)
-								v21 = fabs(v10)
-								v22 = fsub(v8, v15)
-								v16 = fsub(v21, v22)
-								v21 = fabs(v11)
-								v22 = fsub(v9, v15)
-								v17 = fsub(v21, v22)
-								v18 = fmax(v16, 0)
-								v19 = fmax(v17, 0)
-								v24 = fmul(v19, v19)
-								v23 = fma(v18, v18, v24)
-								v22 = fsqrt(v23)
-								v24 = fmax(v16, v17)
-								v23 = fmin(v24, 0)
-								v21 = fadd(v22, v23)
-								v20 = fsub(v21, v15)
-								v22 = 1056964608
-								v21 = fsub(v22, v20)
-								v15 = fsat(v21)
-								v22 = 1056964608
-								v23 = fadd(v20, v14)
-								v21 = fsub(v22, v23)
-								v16 = fsat(v21)
-								v23 = fsub(v15, v16)
-								v22 = fsat(v23)
-								v21 = fmul(v3, v22)
-								v3 = v21
+								v21 = 1089470464
+								if f32 v13 < v21 then
+									v21 = fmul(v12, 981467136)
+									v14 = ffloor(v21)
+									v23 = fmul(v14, 1149239296)
+									v22 = fsub(v12, v23)
+									v21 = fmax(v22, 0)
+									v22 = fmin(v8, v9)
+									v15 = fmin(v21, v22)
+									v14 = fmax(v14, 1065353216)
+									v21 = fabs(v10)
+									v22 = fsub(v8, v15)
+									v16 = fsub(v21, v22)
+									v21 = fabs(v11)
+									v22 = fsub(v9, v15)
+									v17 = fsub(v21, v22)
+									v18 = fmax(v16, 0)
+									v19 = fmax(v17, 0)
+									v24 = fmul(v19, v19)
+									v23 = fma(v18, v18, v24)
+									v22 = fsqrt(v23)
+									v24 = fmax(v16, v17)
+									v23 = fmin(v24, 0)
+									v21 = fadd(v22, v23)
+									v20 = fsub(v21, v15)
+									v22 = 1056964608
+									v21 = fsub(v22, v20)
+									v15 = fsat(v21)
+									v22 = 1056964608
+									v23 = fadd(v20, v14)
+									v21 = fsub(v22, v23)
+									v16 = fsat(v21)
+									v23 = fsub(v15, v16)
+									v22 = fsat(v23)
+									v21 = fmul(v3, v22)
+									v3 = v21
+								else
+									v21 = v8
+									v22 = v9
+									(v14, v15, v16, v17) = sample2d(tex0, v21, v22)
+									v21 = fmin(v14, v15)
+									v23 = fmax(v14, v15)
+									v22 = fmin(v23, v16)
+									v18 = fmax(v21, v22)
+									v23 = ddx(v18)
+									v22 = fabs(v23)
+									v24 = ddy(v18)
+									v23 = fabs(v24)
+									v21 = fadd(v22, v23)
+									v15 = v21
+									v21 = fmax(v12, 1056964608)
+									v16 = v21
+									v22 = fmul(v15, v16)
+									v21 = fmax(v22, 1014350479)
+									v15 = v21
+									v22 = 1056964608
+									v21 = fsub(v22, v15)
+									v16 = v21
+									v23 = fsub(v18, v16)
+									v25 = fadd(v15, v15)
+									v24 = frcp(v25)
+									v22 = fmul(v23, v24)
+									v21 = fsat(v22)
+									v14 = v21
+									v22 = 3221225472
+									v23 = 1077936128
+									v21 = fma(v22, v14, v23)
+									v15 = v21
+									v23 = fmul(v14, v14)
+									v22 = fmul(v23, v15)
+									v21 = fmul(v3, v22)
+									v3 = v21
+								end
 							end
 						end
 					end
@@ -277,5 +316,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/bifrost/ui2d_shaders.hydro ver=1.0.0 blake3=630d1d7f902a5f5eced1e21c16782812645d6332f01461d4277cb949230948ee
+// @hydro-input kind=hydro path=std/bifrost/ui2d_shaders.hydro ver=1.0.0 blake3=54e73c09008431994ad74d3a9a345f0f02cc3fd75addf86f7f7ec00d80b6a69c
 // @hydro-provenance-end
