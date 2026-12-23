@@ -58,7 +58,7 @@ sapphire test [path|dir] [--target <abi,...>] [--filter <q>] [--json]
 
 ## Bifrost
 
-Read `std/bifrost/AGENTS.md`. Use Ergo for scenes, `std/bifrost/static.asm` for a fixed target, or `std/bifrost/auto.asm` for runtime selection with the `bifrost.asm` operations. Direct `std/bifrost/drivers/` imports are for backend work and tests, not applications.
+Read `std/bifrost/AGENTS.md`. Use Ergo for scenes, `std/bifrost/static.asm` for a fixed target, or `std/bifrost/auto.asm` for runtime selection with the `bifrost.asm` operations. With a native `--gpu` target, emit the static facade's `core` region (also `pe_iat`, `pe_idt`, `pe_rdata` for PE). Use `format_info`, `can_sample` and `binding_stride` for layout and sampling decisions. Direct `std/bifrost/drivers/` imports are for backend work and tests, not applications.
 
 ## Critical Footguns
 1. **Reserved keywords & register names:** NEVER name labels, `let` aliases, or `as <mod>` after keywords (`reserve`, `fill`, `emit`, `str`, `f32`, `f64`, `push`, `pop`, `frame`, `pin`, `match`, `when`, `goto`, `stack`) OR **any x86/AArch64 register** (`fs`, `ds`, `cs`, `es`, `gs`, `ss`, `ch`, `al`, `sp`, `lr`, `b0..b31`, `s0..s31`, `d0..d31`, `q0..q31`, `v0`, `x11`).

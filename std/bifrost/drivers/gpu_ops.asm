@@ -1,15 +1,21 @@
 // std/bifrost/drivers/gpu_ops.asm — Layer 1: Universal 6-ABI Bridge Adapting Any `std/gpu/backend/*` (`GpuBackendOps`)
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
-// Dependencies: std/bifrost/types.asm, std/bifrost/core.asm, std/gpu/types.asm, std/gpu/mem.asm.
+// Dependencies: std/bifrost/types.asm, std/bifrost/core.asm, std/gpu/types.asm, std/mem.asm.
 // Adapts Intel (Gen8..Xe3 i915/xe), NVIDIA (SM30..SM89 Nouveau/RM), Qualcomm Adreno (A7xx DXG/Win32),
 // Apple Silicon (Metal), and any future `std/gpu/backend/*` driver into Bifrost `DriverOps` with
 // ZERO duplicated boilerplate, zero hidden globals, zero heap allocations, 0 bytes on import.
 
 module_version 1, 0, 0
 
+import "std/mem.asm" as smem
 import "std/gpu/types.asm" as gt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
+
+// Unimplemented slots use the standard Core status path.
+alias draw_indirect = core.draw_indirect
+alias dispatch_indirect = core.dispatch_indirect
+alias submit_batch = core.submit_batch
 
 BRIDGE_SHADER_SLAB_BYTES = 1024 * 1024
 
@@ -531,6 +537,7 @@ contract cb_gpu_1
 							end
 							t0 = 0
 							mem64[dev + bt.Device.state] = t0
+							mem64[dev + bt.Device.ops] = t0
 							r0 = bt.Status.OK
 							.done:
 						end
@@ -1446,4 +1453,9 @@ contract cb_gpu_1
 						ret
 					end
 
+				end
+
+				region core, align=16
+					emit_once smem.text
+					emit_once text
 				end

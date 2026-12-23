@@ -10,6 +10,10 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "amd_layout.asm" as tiled
 import "transport.asm" as xport
+if_abi linux
+	import "std/mem.asm" as smem
+	import "std/os/linux.asm" as linux
+end
 
 // Safe VAPOR fault-injection & recovery state (48 bytes; embedded in AmdState.faults)
 // Never submits corrupt PM4 or invalid GPU VAs to hardware — zero desktop/kernel TDR risk!
@@ -6048,6 +6052,9 @@ end
 // Composable backend regions (emits internal AMD PM4/DRM/gmem dependencies cleanly)
 region core, align=16
 if_abi linux
+	emit_once smem.text
+	emit_once linux.text
+	emit_once xport.text
 	emit_once vm.text
 	emit_once rdna.text
 	emit_once gmem.text

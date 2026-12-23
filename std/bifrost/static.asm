@@ -1,6 +1,6 @@
 // std/bifrost/static.asm — Layer 2: Compile-Time Zero-Overhead `--gpu` Static Backend Selector
 // Selected automatically by `--gpu <target>` + `--target <abi>`.
-// Bind native hot paths directly; incompatible AMD and Adreno targets reject open.
+// Bind native hot paths directly; incompatible native target/ABI pairs reject open.
 
 module_version 1, 0, 0
 
@@ -27,106 +27,133 @@ alias binding_stride     = core.binding_stride
 alias write_tex_table    = core.write_tex_table
 alias open_ops           = core.open_ops
 
-if_gpu amd_rdna2
+// The DRM bridge implements common operations; its drivers override the graphics verbs.
+// Import aliases share a module instance, not a second copy of the implementation.
+if_gpu amd
+	import "drivers/amd.asm" as driver
 	if_abi linux
 		import "drivers/amd.asm" as impl
-		alias open = impl.open
-		region core, align=16
-			emit_once core.text
-			emit_once impl.core
-		end
+		import "drivers/amd.asm" as base
 	else
 		import "core.asm" as impl
-		import "drivers/amd.asm" as stub
-		alias open = stub.open
-		region core, align=16
-			emit_once core.text
-			emit_once stub.text
-		end
+		import "core.asm" as base
 	end
-elseif_gpu amd_rdna3
-	if_abi linux
-		import "drivers/amd.asm" as impl
-		alias open = impl.open
-		region core, align=16
-			emit_once core.text
-			emit_once impl.core
-		end
-	else
-		import "core.asm" as impl
-		import "drivers/amd.asm" as stub
-		alias open = stub.open
-		region core, align=16
-			emit_once core.text
-			emit_once stub.text
-		end
-	end
+	alias open = driver.open
 elseif_gpu adreno_a7xx
-	import "drivers/adreno.asm" as adreno
+	import "drivers/adreno.asm" as driver
 	if_abi aapcs64
 		import "drivers/adreno.asm" as impl
+		import "drivers/adreno.asm" as base
 	elseif_abi win64_a64
 		import "drivers/adreno.asm" as impl
+		import "drivers/adreno.asm" as base
 	else
 		import "core.asm" as impl
+		import "core.asm" as base
 	end
-	alias open = adreno.open_device
-	region core, align=16
-		emit_once core.text
-		emit_once adreno.static_core
+	alias open = driver.open_device
+elseif_gpu intel
+	import "drivers/intel.asm" as driver
+	if_abi linux
+		import "drivers/intel.asm" as impl
+		import "drivers/gpu_ops.asm" as base
+	else
+		import "core.asm" as impl
+		import "core.asm" as base
 	end
+	alias open = driver.open_device
+elseif_gpu nvidia
+	import "drivers/nvidia.asm" as driver
+	if_abi linux
+		import "drivers/nvidia.asm" as impl
+		import "drivers/gpu_ops.asm" as base
+	else
+		import "core.asm" as impl
+		import "core.asm" as base
+	end
+	alias open = driver.open_device
+elseif_gpu apple_msl
+	import "drivers/metal.asm" as driver
+	if_abi darwin
+		import "drivers/metal.asm" as impl
+		import "drivers/metal.asm" as base
+	else
+		import "core.asm" as impl
+		import "core.asm" as base
+	end
+	alias open = driver.open_device
 elseif_gpu cpu
-	// Pure-CPU multi-core tiled SIMD backend (NEON / SSE2 / AVX2 + 92-opcode ShaderIr)
+	import "drivers/cpu.asm" as driver
 	import "drivers/cpu.asm" as impl
-	import "../os/vm.asm" as vm
-
-	alias open = impl.open
-
-	region core, align=16
-		emit_once core.text
-		emit_once vm.text
-		emit_once impl.core
-	end
+	import "drivers/cpu.asm" as base
+	alias open = driver.open
 else
-	// Default / `--gpu shader_ir` / freestanding targets -> deterministic zero-syscall SIM backend
+	// No native target: deterministic freestanding simulator.
+	import "drivers/sim.asm" as driver
 	import "drivers/sim.asm" as impl
-
-	alias open = impl.open
-
-	region core, align=16
-		emit_once core.text
-		emit_once impl.text
-	end
+	import "drivers/sim.asm" as base
+	alias open = driver.open
 end
 
-alias close             = impl.close
-alias caps              = impl.caps
-alias alloc_slab        = impl.alloc_slab
-alias free_slab         = impl.free_slab
-alias sync_host         = impl.sync_host
-alias new_buffer        = impl.new_buffer
-alias free_buffer       = impl.free_buffer
+region core, align=16
+	emit_once core.text
+	emit_once driver.core
+end
+
+if_gpu adreno_a7xx
+	HAS_PE_IMPORTS = 1
+elseif_gpu cpu
+	HAS_PE_IMPORTS = 1
+else
+	HAS_PE_IMPORTS = 0
+end
+
+region pe_iat, align=8
+if_const HAS_PE_IMPORTS
+	emit_once driver.pe_iat
+end
+end
+
+region pe_idt, align=4
+if_const HAS_PE_IMPORTS
+	emit_once driver.pe_idt
+end
+end
+
+region pe_rdata, align=8
+if_const HAS_PE_IMPORTS
+	emit_once driver.pe_rdata
+end
+end
+
+alias close             = base.close
+alias caps              = base.caps
+alias alloc_slab        = base.alloc_slab
+alias free_slab         = base.free_slab
+alias sync_host         = base.sync_host
+alias new_buffer        = base.new_buffer
+alias free_buffer       = base.free_buffer
 alias new_texture       = impl.new_texture
 alias free_texture      = impl.free_texture
 alias new_compute       = impl.new_compute
 alias new_gfx           = impl.new_gfx
-alias free_pipeline     = impl.free_pipeline
-alias begin             = impl.begin
-alias finish            = impl.finish
-alias bind              = impl.bind
+alias free_pipeline     = base.free_pipeline
+alias begin             = base.begin
+alias finish            = base.finish
+alias bind              = base.bind
 alias constants         = impl.constants
 alias begin_pass        = impl.begin_pass
 alias viewport          = impl.viewport
 alias scissor           = impl.scissor
 alias draw              = impl.draw
-alias draw_indirect     = impl.draw_indirect
+alias draw_indirect     = base.draw_indirect
 alias end_pass          = impl.end_pass
-alias dispatch          = impl.dispatch
-alias dispatch_indirect = impl.dispatch_indirect
+alias dispatch          = base.dispatch
+alias dispatch_indirect = base.dispatch_indirect
 alias copy              = impl.copy
-alias barrier           = impl.barrier
-alias timestamp         = impl.timestamp
-alias submit            = impl.submit
-alias submit_batch      = impl.submit_batch
-alias wait              = impl.wait
-alias poll              = impl.poll
+alias barrier           = base.barrier
+alias timestamp         = base.timestamp
+alias submit            = base.submit
+alias submit_batch      = base.submit_batch
+alias wait              = base.wait
+alias poll              = base.poll

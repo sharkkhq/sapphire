@@ -26,6 +26,29 @@ if [ "$(wc -c < "$TMP/imp_st_amd.bin")" -ne 0 ] || [ "$(wc -c < "$TMP/imp_st_sim
 fi
 echo "PASS: static.asm 0-byte import verified for --gpu amd_rdna2 and --gpu shader_ir."
 
+# Force every alias to resolve and link, not just the subset called by the live test.
+awk '/^struct DriverOps,/ { ops=1; next } ops && /^end/ { exit }
+     ops { sub(/:/,"",$1); print "qword bfs." $1 }' "$ROOT/std/bifrost/types.asm" > "$TMP/verbs.asm"
+for target in sysv_x64:amd_rdna2:amd aapcs64:amd_rdna3:amd \
+	sysv_x64:intel_xe:intel sysv_x64:nvidia_sm80:nvidia darwin_a64:apple_msl:metal \
+	aapcs64:adreno_a7xx:adreno win64_a64:adreno_a7xx:adreno win64_x64:cpu:cpu \
+	sysv_x64:shader_ir:sim sysv_x64:adreno_a7xx:adreno darwin_x64:amd_rdna2:amd; do
+	IFS=: read -r abi gpu driver <<< "$target"
+	entry=open_device
+	case "$driver" in amd|cpu|sim) entry=open ;; esac
+	cat > "$TMP/static_ops.asm" <<EOF
+import "std/bifrost/static.asm" as bfs
+import "std/bifrost/drivers/$driver.asm" as expected
+emit bfs.core
+emit bfs.pe_iat
+emit bfs.pe_idt
+emit bfs.pe_rdata
+assert bfs.open == expected.$entry
+EOF
+	cat "$TMP/verbs.asm" >> "$TMP/static_ops.asm"
+	"$KY" build --target "$abi" --gpu "$gpu" "$TMP/static_ops.asm" -o "$TMP/static_ops.bin"
+done
+
 echo "=== 2. Build Bare-Metal Bifrost Live Silicon Test (Compute + 3D Raster + Multi-GPU Scoring) ==="
 cat > "$TMP/bf_live.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf

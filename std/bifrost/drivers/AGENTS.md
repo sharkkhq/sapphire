@@ -2,5 +2,6 @@
 
 - Own native memory layout, texture descriptors, shader lowering, command encoding and transport here. Reuse `std/gpu` primitives. Never import Ergo.
 - Keep freestanding layout code independent of OS runtimes. Share algorithms; specialize only genuine hardware differences.
+- `driver.core` emits its own dependencies with `emit_once`. Register the family in `static.asm` and `auto.asm`. The static link matrix in `tests/test_std_bifrost_live.sh` must resolve every `DriverOps` verb and the selected open routine, including unsupported ABI stubs.
 - Implement the Core contract. Advertise only supported operations and reject unsupported combinations explicitly; never silently substitute simulation or lower quality.
 - Check six-ABI import and pin safety. Compare layouts, bytes and errors with CPU/SIM, then exercise available hardware. Use VAPOR for fault paths and Defogger for emitted command and memory assertions.

@@ -11,19 +11,12 @@ import "core.asm" as core
 import "drivers/sim.asm" as sim
 import "bifrost.asm" as bf
 import "drivers/transport.asm" as xport
-import "drivers/gpu_ops.asm" as gpu_br
 import "drivers/amd.asm" as amd_drv
 import "drivers/intel.asm" as intel_drv
 import "drivers/nvidia.asm" as nv_drv
 import "drivers/adreno.asm" as adreno_drv
 import "drivers/metal.asm" as metal_drv
 import "drivers/cpu.asm" as cpu_drv
-import "../os/vm.asm" as vm
-if_abi linux
-	import "../gpu/mem.asm" as gmem
-elseif_abi win64_a64
-	import "../gpu/mem.asm" as gmem
-end
 
 alias adapters        = xport.adapters
 alias drm_render_path = xport.drm_render_path
@@ -285,14 +278,7 @@ end
 // Composable Layer 2 regions
 region core, align=16
 	emit_once bf.core
-	emit_once vm.text
-if_abi linux
-	emit_once gmem.text
-elseif_abi win64_a64
-	emit_once gmem.text
-end
 	emit_once xport.text
-	emit_once gpu_br.text
 	emit_once amd_drv.core
 	emit_once intel_drv.core
 	emit_once nv_drv.core

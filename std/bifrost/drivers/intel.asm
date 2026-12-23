@@ -84,7 +84,7 @@ contract open_device
 end
 
 if_abi linux
-	contract _intel_new_texture
+	contract new_texture
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
@@ -92,7 +92,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_free_texture
+	contract free_texture
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
@@ -116,7 +116,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_new_compute
+	contract new_compute
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
@@ -124,7 +124,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_new_gfx
+	contract new_gfx
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
@@ -132,7 +132,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_constants
+	contract constants
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.t0, flags
@@ -140,7 +140,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_viewport
+	contract viewport
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.t0, abi.t1, flags
@@ -148,7 +148,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_scissor
+	contract scissor
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.t0, abi.t1, flags
@@ -156,7 +156,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_begin_pass
+	contract begin_pass
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
@@ -164,7 +164,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_draw
+	contract draw
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
@@ -172,7 +172,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_end_pass
+	contract end_pass
 		inputs    abi.arg0
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
@@ -180,7 +180,7 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _intel_copy
+	contract copy
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
@@ -262,27 +262,27 @@ if_abi linux
 				a0 := ops_p
 				invoke br.get_ops
 				// Wire Intel Gen8..Xe3 3D Graphics DriverOps overrides
-				addr.near @t0, _intel_new_texture
+				addr.near @t0, new_texture
 				mem64[ops_p + bt.DriverOps.new_texture] = t0
-				addr.near @t0, _intel_free_texture
+				addr.near @t0, free_texture
 				mem64[ops_p + bt.DriverOps.free_texture] = t0
-				addr.near @t0, _intel_new_compute
+				addr.near @t0, new_compute
 				mem64[ops_p + bt.DriverOps.new_compute] = t0
-				addr.near @t0, _intel_new_gfx
+				addr.near @t0, new_gfx
 				mem64[ops_p + bt.DriverOps.new_gfx] = t0
-				addr.near @t0, _intel_constants
+				addr.near @t0, constants
 				mem64[ops_p + bt.DriverOps.constants] = t0
-				addr.near @t0, _intel_begin_pass
+				addr.near @t0, begin_pass
 				mem64[ops_p + bt.DriverOps.begin_pass] = t0
-				addr.near @t0, _intel_viewport
+				addr.near @t0, viewport
 				mem64[ops_p + bt.DriverOps.viewport] = t0
-				addr.near @t0, _intel_scissor
+				addr.near @t0, scissor
 				mem64[ops_p + bt.DriverOps.scissor] = t0
-				addr.near @t0, _intel_draw
+				addr.near @t0, draw
 				mem64[ops_p + bt.DriverOps.draw] = t0
-				addr.near @t0, _intel_end_pass
+				addr.near @t0, end_pass
 				mem64[ops_p + bt.DriverOps.end_pass] = t0
-				addr.near @t0, _intel_copy
+				addr.near @t0, copy
 				mem64[ops_p + bt.DriverOps.copy] = t0
 				// Zero 128B IntelPassState at ops_p + 256
 				a0 = ops_p
@@ -312,7 +312,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_new_texture:
+	new_texture:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
@@ -496,7 +496,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_free_texture:
+	free_texture:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let dev @ abi.s0, tex @ abi.s1, st @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -774,9 +774,9 @@ if_abi linux
 			ret
 		end
 
-	// _intel_new_compute(dev: arg0, desc: arg1, out_handle: arg2) -> Status
+	// new_compute(dev: arg0, desc: arg1, out_handle: arg2) -> Status
 	align 4
-	_intel_new_compute:
+	new_compute:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3
@@ -893,7 +893,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_new_gfx:
+	new_gfx:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, gp @ abi.s4
@@ -1192,7 +1192,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_constants:
+	constants:
 		do
 			let cmd @ abi.arg0, stages @ abi.arg1, data @ abi.arg2, bytes @ abi.arg3
 			let t0 @ abi.t0, r0 @ abi.ret0
@@ -1213,7 +1213,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_viewport:
+	viewport:
 		do
 			let cmd @ abi.arg0, vp @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			if cmd == 0 then
@@ -1238,7 +1238,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_scissor:
+	scissor:
 		do
 			let cmd @ abi.arg0, sc @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			if cmd == 0 then
@@ -1263,7 +1263,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_begin_pass:
+	begin_pass:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let cmd @ abi.s0, pass @ abi.s1, st @ abi.s2, ps @ abi.s3, sl @ abi.s4
@@ -1441,7 +1441,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_draw:
+	draw:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let cmd @ abi.s0, dr @ abi.s1, ps @ abi.s2, gp @ abi.s3, st @ abi.s4
@@ -1626,7 +1626,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_end_pass:
+	end_pass:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let cmd @ abi.s0, ps @ abi.s1, st @ abi.s2, t0 @ abi.t0, r0 @ abi.ret0
@@ -1684,7 +1684,7 @@ if_abi linux
 			ret
 		end
 
-	_intel_copy:
+	copy:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let t0 @ abi.t0, r0 @ abi.ret0
@@ -1756,6 +1756,7 @@ end
 
 region core, align=16
 if_abi linux
+	emit_once br.core
 	emit_once vm.text
 	emit_once eu.text
 	emit icmd.text

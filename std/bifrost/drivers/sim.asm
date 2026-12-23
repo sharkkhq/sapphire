@@ -3476,3 +3476,7 @@ check_invariants:
 	end
 
 end
+
+region core, align=16
+	emit_once text
+end

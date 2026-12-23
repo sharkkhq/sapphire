@@ -36,6 +36,12 @@ for f in "${portable[@]}"; do
 done
 echo "PASS: 0-byte import verified across 4 targets; types/core/sim/swapchain are Layer 0/1 freestanding."
 
+# Device identity belongs to driver selection and encoding, not portable rendering policy.
+if sed 's|//.*||' "$ROOT/std/bifrost/core.asm" "$ROOT/std/bifrost/scene.hydro" "$ROOT"/std/bifrost/ergo*.hydro | grep -En 'bt\.(BackendKind\.|BACKEND_[A-Z])|^[[:space:]]*if_gpu '; then
+	echo "FAIL: use a capability query instead of branching on hardware in Core or Ergo"
+	exit 1
+fi
+
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
 for f in "${portable[@]}" std/bifrost/bifrost.asm std/bifrost/window_present.asm; do
 	"$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \

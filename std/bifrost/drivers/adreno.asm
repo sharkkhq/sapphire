@@ -10,6 +10,7 @@ import "std/bifrost/core.asm" as core
 import "gpu_ops.asm" as br
 
 if_abi aapcs64
+	import "std/os/linux.asm" as linux
 	import "std/os/vm.asm" as vm
 	import "std/gpu/shader_ir.asm" as shir
 	import "std/gpu/adreno/ir3.asm" as ir3
@@ -3692,6 +3693,9 @@ end
 
 region core, align=16
 if_abi aapcs64
+	emit_once linux.text
+	emit_once br.core
+	emit_once gmem.text
 	emit_once vm.text
 	emit_once ir3.text
 	emit pm4.text
@@ -3701,6 +3705,8 @@ if_abi aapcs64
 	emit dxgrt.text
 	emit be.text
 elseif_abi win64_a64
+	emit_once br.core
+	emit_once gmem.text
 	emit pm4.text
 	emit adcs.text
 	emit acmd.text
@@ -3708,17 +3714,6 @@ elseif_abi win64_a64
 	emit be.text
 end
 	emit text
-end
-
-region static_core, align=16
-if_abi aapcs64
-	emit_once gmem.text
-	emit_once br.text
-elseif_abi win64_a64
-	emit_once gmem.text
-	emit_once br.text
-end
-	emit_once core
 end
 
 // Composable Win64 ARM64 PE32+ import regions (0 bytes on all non-win64_a64 ABIs)

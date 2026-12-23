@@ -9,6 +9,11 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/gpu/shader_ir.asm" as shir
 
+// Unimplemented slots use the standard Core status path.
+alias dispatch_indirect = core.dispatch_indirect
+alias submit_batch = core.submit_batch
+alias timestamp = core.timestamp
+
 if_abi darwin
 	import "std/gpu/types.asm" as gt
 	import "std/gpu/apple/msl.asm" as msl
@@ -3577,6 +3582,7 @@ end
 // Composable region emitting Metal driver text (shared vm.text is emitted once by the umbrella/consumer)
 region core, align=16
 if_abi darwin
+	emit_once vm.text
 	emit_once msl.text
 	emit mtl.text
 	emit mgfx.text
