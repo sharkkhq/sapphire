@@ -15,7 +15,7 @@
 #       error paths (ERR_OOM, ERR_INVALID, ERR_OVERFLOW with zero resource leak)
 #     - #253: `game_tex_vs` + `game_tex_fs` + 2-MRT `game_tex_pick_fs` with `MAT_FLG_ALPHA_KILL` + `alpha_cutoff=0.5`
 #       on sysv_x64 (AVX2), aapcs64 (QEMU NEON, bit-identical color & pick hashes!), and Live AMD GPU (Radeon 610M)
-#     - #254: On-demand 2x2 scissored CPU picking (`set_cpu_pick_pipe`, `cpu_pick_on_demand == 1`, 1-MRT main pass,
+#     - #254: On-demand 2x2 scissored CPU picking (`set_pick_pipeline`, `pick_on_demand == 1`, 1-MRT main pass,
 #       `renderer_pick_at`, `renderer_pick_query`, `snap_hash` invariant, `dev.res_alive == 0`)
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
@@ -67,7 +67,7 @@ function verify_type_surface(): u32
 	cbd.width = 8
 	m4.m[0] = 1.0
 	vtx.pw = 1.0
-	rnd.cpu_pick_on_demand = 0
+	rnd.pick_on_demand = 0
 	scn.node_alive = 0
 	cam.fov_deg = 60.0
 	uib.batch_count = 0
@@ -856,9 +856,9 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 			end
 		end
 
-		st.renderer:set_cpu_pick_pipe(pack_handle(&pipe_pick_only), depth_tex.cpu_va, depth_tex.pitch)
-		st.renderer:set_cpu_pick_tex_pipe(pack_handle(&pipe_pick_only_tex))
-		if st.renderer.cpu_pick_on_demand ~= 1 then return 81 end
+		st.renderer:set_pick_pipeline(pack_handle(&pipe_pick_only), depth_tex.cpu_va, depth_tex.pitch)
+		st.renderer:set_textured_pick_pipeline(pack_handle(&pipe_pick_only_tex))
+		if st.renderer.pick_on_demand ~= 1 then return 81 end
 
 		if st.renderer:render_to_target(&st.scene, &st.cam, pack_handle(&col_tex.handle), &fence) ~= bt.OK then return 82 end
 		if bf.wait(&st.dev, &fence, 5000000000) ~= bt.OK then return 83 end

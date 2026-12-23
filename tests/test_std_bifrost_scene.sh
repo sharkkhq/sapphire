@@ -106,6 +106,15 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64): (i3
 	}
 	if renderer:init(&dev, &sc, &rcfg) ~= bt.OK then return 6, 0 end
 
+	// The vertices fit, but not the indices. Neither reservation may survive failure.
+	local rejected: three.Geometry
+	local mark = renderer.geo_slab.size - 192
+	if renderer:reset_geometry(mark) ~= bt.OK then return 81, 0 end
+	if three.plane_geometry(&renderer, 1.0, 1.0, &rejected) ~= bt.ERR_OOM then return 82, 0 end
+	if renderer:mark_geometry() ~= mark then return 83, 0 end
+	if three.sphere_geometry(&renderer, 1.0, 0xFFFFFFFF, 3, &rejected) ~= bt.ERR_OVERFLOW then return 84, 0 end
+	if renderer:mark_geometry() ~= mark or renderer:reset_geometry(0) ~= bt.OK then return 85, 0 end
+
 	// Test all 4 procedural geometries: Plane, Box, Sphere, Torus
 	local g_plane: three.Geometry
 	local g_box: three.Geometry

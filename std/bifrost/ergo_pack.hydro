@@ -78,6 +78,7 @@ struct MexMatCtx
 end
 
 region text
+	asm [=[	emit_once three.geometry]=]
 
 // ============================================================================
 // Private Utilities (Freestanding, Zero Globals, Zero Caps)
@@ -85,16 +86,6 @@ region text
 
 function _mex_align64(v: u64): u64
 	return (v + 63) & 0xFFFFFFFFFFFFFFC0
-end
-
-function _geo_alloc(r: *three.Renderer, bytes: u64): (u64, u64)
-	local aligned = _mex_align64(bytes)
-	if aligned == 0 or r.geo_cursor + aligned > r.geo_slab.size then
-		return 0, 0
-	end
-	local off = r.geo_cursor
-	r.geo_cursor = r.geo_cursor + aligned
-	return r.geo_slab.gpu_va + off, r.geo_slab.cpu_va + off
 end
 
 function _f16_to_f32(h: u16): f32
@@ -392,16 +383,14 @@ export function mex_load_geometry(r: *three.Renderer, mex_buf: *const u8, mex_le
 		return bt.ERR_INVALID
 	end
 
-	local vb_va, vb_cpu = _geo_alloc(r, (hdr.vertex_count as u64) * (three.VERTEX_STRIDE as u64))
-	local ib_va, ib_cpu = _geo_alloc(r, total_indices * 4)
-	if vb_va == 0 or ib_va == 0 then
-		return bt.ERR_OOM
-	end
+	local storage: three.Geometry
+	local allocated = three.allocate_geometry(r, (hdr.vertex_count as u64), total_indices, &storage)
+	if allocated ~= bt.OK then return allocated end
 
-	rc = _mex_decode_vertices(mex_buf, &hdr, &st, vb_cpu as *three.Vertex)
+	rc = _mex_decode_vertices(mex_buf, &hdr, &st, storage.vb_cpu as *three.Vertex)
 	if rc ~= bt.OK then return rc end
 
-	local dst_ib = ib_cpu as *u32
+	local dst_ib = storage.ib_cpu as *u32
 	local ib_pos: u32 = 0
 	for m in 0 ..< st.mdesc_sec.elem_count do
 		local md: mex.MexMeshletDesc
@@ -411,18 +400,9 @@ export function mex_load_geometry(r: *three.Renderer, mex_buf: *const u8, mex_le
 		ib_pos = ib_pos + wrote
 	end
 
-	out_geo.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = hdr.vertex_count,
-		idx_count    = ib_pos,
-		vb_stride    = three.VERTEX_STRIDE,
-		idx_type     = bt.IDX_U32,
-		bound_radius = hdr.static_conservative_radius,
-		first_index  = 0
-	}
+	storage.idx_count = ib_pos
+	storage.bound_radius = hdr.static_conservative_radius
+	out_geo.* = storage
 	return bt.OK
 end
 
@@ -691,13 +671,11 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 			return bt.ERR_INVALID
 		end
 
-		local vb_va, vb_cpu = _geo_alloc(desc.r, (hdr.vertex_count as u64) * (three.VERTEX_STRIDE as u64))
-		local ib_va, ib_cpu = _geo_alloc(desc.r, total_indices * 4)
-		if vb_va == 0 or ib_va == 0 then
-			return bt.ERR_OOM
-		end
+		local storage: three.Geometry
+		local allocated = three.allocate_geometry(desc.r, (hdr.vertex_count as u64), total_indices, &storage)
+		if allocated ~= bt.OK then return allocated end
 
-		rc = _mex_decode_vertices(desc.mex_buf, &hdr, &st, vb_cpu as *three.Vertex)
+		rc = _mex_decode_vertices(desc.mex_buf, &hdr, &st, storage.vb_cpu as *three.Vertex)
 		if rc ~= bt.OK then return rc end
 
 		// Check optional MATS section
@@ -716,7 +694,8 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 			end
 		end
 
-		local dst_ib = ib_cpu as *u32
+		storage.bound_radius = hdr.static_conservative_radius
+		local dst_ib = storage.ib_cpu as *u32
 		local ib_pos: u32 = 0
 		local cull_idx: u32 = 0
 		local slot_count: u32 = 1
@@ -776,18 +755,10 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 					three.material_standard(0xCCCCCC, 0.5, 0.0, &slot_mat)
 				end
 
-				local slot_geo: three.Geometry = {
-					vb_va        = vb_va,
-					vb_cpu       = vb_cpu,
-					ib_va        = ib_va + ((slot_first_ib as u64) * 4),
-					ib_cpu       = ib_cpu + ((slot_first_ib as u64) * 4),
-					vert_count   = hdr.vertex_count,
-					idx_count    = slot_idx_cnt,
-					vb_stride    = three.VERTEX_STRIDE,
-					idx_type     = bt.IDX_U32,
-					bound_radius = hdr.static_conservative_radius,
-					first_index  = 0
-				}
+				local slot_geo = storage
+				slot_geo.ib_va += (slot_first_ib as u64) * 4
+				slot_geo.ib_cpu += (slot_first_ib as u64) * 4
+				slot_geo.idx_count = slot_idx_cnt
 
 				local mh = three.Scene.add_mesh(desc.scene, &slot_geo, &slot_mat)
 				if mh == 0 then
@@ -801,18 +772,8 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 		end
 
 		if desc.out_geo ~= nil then
-			desc.out_geo.* = {
-				vb_va        = vb_va,
-				vb_cpu       = vb_cpu,
-				ib_va        = ib_va,
-				ib_cpu       = ib_cpu,
-				vert_count   = hdr.vertex_count,
-				idx_count    = ib_pos,
-				vb_stride    = three.VERTEX_STRIDE,
-				idx_type     = bt.IDX_U32,
-				bound_radius = hdr.static_conservative_radius,
-				first_index  = 0
-			}
+			storage.idx_count = ib_pos
+			desc.out_geo.* = storage
 		end
 	end
 

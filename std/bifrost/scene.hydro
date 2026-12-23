@@ -522,7 +522,7 @@ export struct Renderer
 	pick_only_pipe:     bt.Handle
 	depth_cpu_va:       u64
 	depth_pitch:        u32
-	cpu_pick_on_demand: u32
+	pick_on_demand: u32
 	pick_only_tex_pipe: bt.Handle
 end
 
@@ -1395,7 +1395,55 @@ end
 
 end
 
+region geometry
+
+function _reserve_geometry(r: *Renderer, bytes: u64): (u64, u64)
+	local off = r.geo_cursor
+	if bytes == 0 or off > r.geo_slab.size or bytes > r.geo_slab.size - off then return 0, 0 end
+	if r.geo_slab.gpu_va == 0 or r.geo_slab.cpu_va == 0 then return 0, 0 end
+	r.geo_cursor = off + bytes
+	return r.geo_slab.gpu_va + off, r.geo_slab.cpu_va + off
+end
+
+// Geometry counts are u32. Reserve both aligned ranges atomically with respect to the cursor.
+export function allocate_geometry(r: *Renderer, vertices: u64, indices: u64, out: *Geometry): i32
+	if r == nil or out == nil or vertices == 0 or indices == 0 then return bt.ERR_INVALID end
+	if vertices > 0xFFFFFFFF or indices > 0xFFFFFFFF then return bt.ERR_OVERFLOW end
+	local vertex_bytes = (vertices * (VERTEX_STRIDE as u64) + 63) & 0xFFFFFFFFFFFFFFC0
+	local index_bytes = (indices * 4 + 63) & 0xFFFFFFFFFFFFFFC0
+	local gpu, cpu = _reserve_geometry(r, vertex_bytes + index_bytes)
+	if gpu == 0 then return bt.ERR_OOM end
+	out.* = {
+		vb_va = gpu, vb_cpu = cpu,
+		ib_va = gpu + vertex_bytes, ib_cpu = cpu + vertex_bytes,
+		vert_count = vertices as u32, idx_count = indices as u32,
+		vb_stride = VERTEX_STRIDE, idx_type = bt.IDX_U32, ..0
+	}
+	return bt.OK
+end
+
+export function write_vert_pos(v: *Vertex, px: f32, py: f32, pz: f32)
+	v.px = px
+	v.py = py
+	v.pz = pz
+	v.pw = 1.0
+	v.cr = 1.0
+	v.cg = 1.0
+end
+
+export function write_vert_nrm_uv(v: *Vertex, nx: f32, ny: f32, nz: f32, u: f32, vv: f32)
+	v.nx = nx
+	v.ny = ny
+	v.nz = nz
+	v.nw = 1.0
+	v.u  = u
+	v.v  = vv
+end
+
+end
+
 region scene
+	asm [=[	emit_once geometry]=]
 
 function hash_mix(h: u64, v: u64): u64
 	local x = (h ^ v) + 0x9e3779b97f4a7c15
@@ -1474,44 +1522,15 @@ end
 // Procedural Geometry Generators (Box, Plane, Sphere, Torus — Zero Artificial Caps!)
 // ============================================================================
 
-function geo_alloc(r: *Renderer, bytes: u64): (u64, u64)
-	// Bump-allocate 64B-aligned GPU memory directly from renderer.geo_slab (0 kernel syscalls!)
-	local aligned = (bytes + 63) & 0xFFFFFFFFFFFFFFC0
-	if aligned == 0 or r.geo_cursor + aligned > r.geo_slab.size then
-		return 0, 0
-	end
-	local off = r.geo_cursor
-	r.geo_cursor = r.geo_cursor + aligned
-	return r.geo_slab.gpu_va + off, r.geo_slab.cpu_va + off
-end
-
-function write_vert_pos(v: *Vertex, px: f32, py: f32, pz: f32)
-	v.px = px
-	v.py = py
-	v.pz = pz
-	v.pw = 1.0
-	v.cr = 1.0
-	v.cg = 1.0
-end
-
-function write_vert_nrm_uv(v: *Vertex, nx: f32, ny: f32, nz: f32, u: f32, vv: f32)
-	v.nx = nx
-	v.ny = ny
-	v.nz = nz
-	v.nw = 1.0
-	v.u  = u
-	v.v  = vv
-end
-
 export function plane_geometry(r: *Renderer, w: f32, h: f32, out: *Geometry): i32
 	if r == nil or out == nil then return bt.ERR_INVALID end
-	local vb_va, vb_cpu = geo_alloc(r, 4 * 48)
-	local ib_va, ib_cpu = geo_alloc(r, 6 * 4)
-	if vb_va == 0 or ib_va == 0 then return bt.ERR_OOM end
+	local storage: Geometry
+	local allocated = allocate_geometry(r, 4, 6, &storage)
+	if allocated ~= bt.OK then return allocated end
 
 	local hw = w * 0.5
 	local hh = h * 0.5
-	local vs = vb_cpu as *Vertex
+	local vs = storage.vb_cpu as *Vertex
 	write_vert_pos(&vs[0], -hw, 0.0,  hh)
 	write_vert_nrm_uv(&vs[0], 0.0, 1.0, 0.0, 0.0, 0.0)
 	write_vert_pos(&vs[1],  hw, 0.0,  hh)
@@ -1521,7 +1540,7 @@ export function plane_geometry(r: *Renderer, w: f32, h: f32, out: *Geometry): i3
 	write_vert_pos(&vs[3], -hw, 0.0, -hh)
 	write_vert_nrm_uv(&vs[3], 0.0, 1.0, 0.0, 0.0, 1.0)
 
-	local idx = ib_cpu as *u32
+	local idx = storage.ib_cpu as *u32
 	idx[0] = 0
 	idx[1] = 1
 	idx[2] = 2
@@ -1529,18 +1548,8 @@ export function plane_geometry(r: *Renderer, w: f32, h: f32, out: *Geometry): i3
 	idx[4] = 2
 	idx[5] = 3
 
-	out.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = 4,
-		idx_count    = 6,
-		vb_stride    = VERTEX_STRIDE,
-		idx_type     = bt.IDX_U32,
-		bound_radius = sqrt_f32(hw * hw + hh * hh),
-		first_index  = 0
-	}
+	storage.bound_radius = sqrt_f32(hw * hw + hh * hh)
+	out.* = storage
 	return bt.OK
 end
 
@@ -1555,15 +1564,15 @@ end
 
 export function box_geometry(r: *Renderer, w: f32, h: f32, d: f32, out: *Geometry): i32
 	if r == nil or out == nil then return bt.ERR_INVALID end
-	local vb_va, vb_cpu = geo_alloc(r, 24 * 48)
-	local ib_va, ib_cpu = geo_alloc(r, 36 * 4)
-	if vb_va == 0 or ib_va == 0 then return bt.ERR_OOM end
+	local storage: Geometry
+	local allocated = allocate_geometry(r, 24, 36, &storage)
+	if allocated ~= bt.OK then return allocated end
 
 	local hw = w * 0.5
 	local hh = h * 0.5
 	local hd = d * 0.5
-	local vs = vb_cpu as *Vertex
-	local idx = ib_cpu as *u32
+	local vs = storage.vb_cpu as *Vertex
+	local idx = storage.ib_cpu as *u32
 
 	// +Z front
 	write_vert_pos(&vs[0], -hw, -hh,  hd)
@@ -1631,31 +1640,22 @@ export function box_geometry(r: *Renderer, w: f32, h: f32, d: f32, out: *Geometr
 	write_vert_nrm_uv(&vs[23], 0.0, -1.0, 0.0, 0.0, 1.0)
 	emit_quad_idx(idx, 30, 20)
 
-	out.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = 24,
-		idx_count    = 36,
-		vb_stride    = VERTEX_STRIDE,
-		idx_type     = bt.IDX_U32,
-		bound_radius = sqrt_f32(hw * hw + hh * hh + hd * hd),
-		first_index  = 0
-	}
+	storage.bound_radius = sqrt_f32(hw * hw + hh * hh + hd * hd)
+	out.* = storage
 	return bt.OK
 end
 
 export function sphere_geometry(r: *Renderer, radius: f32, segs_u: u32, segs_v: u32, out: *Geometry): i32
 	if r == nil or out == nil or segs_u < 3 or segs_v < 2 then return bt.ERR_INVALID end
+	if (segs_u as u64) * (segs_v as u64) > 0xFFFFFFFF / 6 then return bt.ERR_OVERFLOW end
 	local vcnt = ((segs_u + 1) as u64) * ((segs_v + 1) as u64)
 	local icnt = (segs_u as u64) * (segs_v as u64) * 6
-	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
-	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
-	if vb_va == 0 or ib_va == 0 then return bt.ERR_OOM end
+	local storage: Geometry
+	local allocated = allocate_geometry(r, vcnt, icnt, &storage)
+	if allocated ~= bt.OK then return allocated end
 
-	local vs = vb_cpu as *Vertex
-	local idx = ib_cpu as *u32
+	local vs = storage.vb_cpu as *Vertex
+	local idx = storage.ib_cpu as *u32
 	local pi: f32 = 3.14159265
 	local two_pi: f32 = 6.28318530
 	local inv_u = 1.0 / (segs_u as f32)
@@ -1695,31 +1695,22 @@ export function sphere_geometry(r: *Renderer, radius: f32, segs_u: u32, segs_v: 
 		end
 	end
 
-	out.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = vcnt as u32,
-		idx_count    = icnt as u32,
-		vb_stride    = VERTEX_STRIDE,
-		idx_type     = bt.IDX_U32,
-		bound_radius = f32_abs(radius),
-		first_index  = 0
-	}
+	storage.bound_radius = f32_abs(radius)
+	out.* = storage
 	return bt.OK
 end
 
 export function torus_geometry(r: *Renderer, radius: f32, tube: f32, radial_segs: u32, tubular_segs: u32, out: *Geometry): i32
 	if r == nil or out == nil or radial_segs < 3 or tubular_segs < 3 then return bt.ERR_INVALID end
+	if (radial_segs as u64) * (tubular_segs as u64) > 0xFFFFFFFF / 6 then return bt.ERR_OVERFLOW end
 	local vcnt = ((radial_segs + 1) as u64) * ((tubular_segs + 1) as u64)
 	local icnt = (radial_segs as u64) * (tubular_segs as u64) * 6
-	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
-	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
-	if vb_va == 0 or ib_va == 0 then return bt.ERR_OOM end
+	local storage: Geometry
+	local allocated = allocate_geometry(r, vcnt, icnt, &storage)
+	if allocated ~= bt.OK then return allocated end
 
-	local vs = vb_cpu as *Vertex
-	local idx = ib_cpu as *u32
+	local vs = storage.vb_cpu as *Vertex
+	local idx = storage.ib_cpu as *u32
 	local two_pi: f32 = 6.28318530
 	local inv_r = 1.0 / (radial_segs as f32)
 	local inv_t = 1.0 / (tubular_segs as f32)
@@ -1762,18 +1753,8 @@ export function torus_geometry(r: *Renderer, radius: f32, tube: f32, radial_segs
 		end
 	end
 
-	out.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = vcnt as u32,
-		idx_count    = icnt as u32,
-		vb_stride    = VERTEX_STRIDE,
-		idx_type     = bt.IDX_U32,
-		bound_radius = f32_abs(radius) + f32_abs(tube),
-		first_index  = 0
-	}
+	storage.bound_radius = f32_abs(radius) + f32_abs(tube)
+	out.* = storage
 	return bt.OK
 end
 
@@ -2794,7 +2775,7 @@ function renderer_init_core(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchain,
 	self.pick_only_pipe.gen     = 0
 	self.depth_cpu_va           = 0
 	self.depth_pitch            = 0
-	self.cpu_pick_on_demand     = 0
+	self.pick_on_demand     = 0
 	self.pick_only_tex_pipe.id  = 0
 	self.pick_only_tex_pipe.gen = 0
 
@@ -2965,6 +2946,19 @@ export function Renderer.set_depth_texture(self: *Renderer, depth_tex_h: u64)
 	end
 end
 
+function _update_pick_strategy(self: *Renderer)
+	self.pick_on_demand = 0
+	if self.pick_only_pipe.gen == 0 and self.pick_only_tex_pipe.gen == 0 then return end
+	if self.max_mrts < 2 or self.pick_pipe.gen == 0 then
+		self.pick_on_demand = 1
+		return
+	end
+	local caps: bt.Caps
+	if bf.caps(self.dev, &caps) == bt.OK and (caps.flags & bt.CAP_SW_EXEC) ~= 0 then
+		self.pick_on_demand = 1
+	end
+end
+
 export function Renderer.set_extra_pipes(self: *Renderer, sky_h: u64, trans_h: u64, cull_none_h: u64, pick_h: u64)
 	if self == nil then return end
 	self.sky_pipe.id        = (sky_h & 0xFFFFFFFF) as u32
@@ -2975,6 +2969,7 @@ export function Renderer.set_extra_pipes(self: *Renderer, sky_h: u64, trans_h: u
 	self.cull_none_pipe.gen = (cull_none_h >> 32) as u32
 	self.pick_pipe.id       = (pick_h & 0xFFFFFFFF) as u32
 	self.pick_pipe.gen      = (pick_h >> 32) as u32
+	_update_pick_strategy(self)
 end
 
 export function Renderer.set_pick_target(self: *Renderer, pick_tex_h: u64, cpu_va: u64, pitch: u32, wh: u64)
@@ -2987,7 +2982,7 @@ export function Renderer.set_pick_target(self: *Renderer, pick_tex_h: u64, cpu_v
 	self.pick_h       = (wh >> 32) as u32
 end
 
-export function Renderer.set_cpu_pick_pipe(self: *Renderer, pick_only_h: u64, depth_cpu_va: u64, depth_pitch: u32)
+export function Renderer.set_pick_pipeline(self: *Renderer, pick_only_h: u64, depth_cpu_va: u64, depth_pitch: u32)
 	if self == nil or self.dev == nil then return end
 	local p_id  = (pick_only_h & 0xFFFFFFFF) as u32
 	local p_gen = (pick_only_h >> 32) as u32
@@ -2995,24 +2990,16 @@ export function Renderer.set_cpu_pick_pipe(self: *Renderer, pick_only_h: u64, de
 	self.pick_only_pipe.gen = p_gen
 	self.depth_cpu_va       = depth_cpu_va
 	self.depth_pitch        = depth_pitch
-	if (self.pick_only_pipe.gen ~= 0 or self.pick_only_tex_pipe.gen ~= 0) and (self.dev.kind == bt.BACKEND_CPU or self.max_mrts < 2 or self.pick_pipe.gen == 0) then
-		self.cpu_pick_on_demand = 1
-	else
-		self.cpu_pick_on_demand = 0
-	end
+	_update_pick_strategy(self)
 end
 
-export function Renderer.set_cpu_pick_tex_pipe(self: *Renderer, pick_only_tex_h: u64)
+export function Renderer.set_textured_pick_pipeline(self: *Renderer, pick_only_tex_h: u64)
 	if self == nil or self.dev == nil then return end
 	local p_id  = (pick_only_tex_h & 0xFFFFFFFF) as u32
 	local p_gen = (pick_only_tex_h >> 32) as u32
 	self.pick_only_tex_pipe.id  = p_id
 	self.pick_only_tex_pipe.gen = p_gen
-	if (self.pick_only_pipe.gen ~= 0 or self.pick_only_tex_pipe.gen ~= 0) and (self.dev.kind == bt.BACKEND_CPU or self.max_mrts < 2 or self.pick_pipe.gen == 0) then
-		self.cpu_pick_on_demand = 1
-	else
-		self.cpu_pick_on_demand = 0
-	end
+	_update_pick_strategy(self)
 end
 
 export function Renderer.sync_targets(self: *Renderer, desc: *const TargetSyncDesc)
@@ -3279,7 +3266,7 @@ end
 
 function record_sky_pass(self: *Renderer, scene: *const Scene, cmd: *bt.Cmd, ubo_base: u64): i32
 	if self.sky_vb_va == 0 then
-		local vb_va, vb_cpu = geo_alloc(self, 3 * 48)
+		local vb_va, vb_cpu = _reserve_geometry(self, (3 * (VERTEX_STRIDE as u64) + 63) & 0xFFFFFFFFFFFFFFC0)
 		if vb_va == 0 then return bt.ERR_OOM end
 		local vs = vb_cpu as *Vertex
 		write_vert_pos(&vs[0], -1.0, -1.0, 0.9999)
@@ -3458,7 +3445,7 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 
 	local use_mrt_pick: u32 = 0
 	local use_2pass_pick: u32 = 0
-	if self.cpu_pick_on_demand == 0 and rt == nil and self.pick_tex.gen ~= 0 and self.pick_pipe.gen ~= 0 then
+	if self.pick_on_demand == 0 and rt == nil and self.pick_tex.gen ~= 0 and self.pick_pipe.gen ~= 0 then
 		if self.max_mrts >= 2 then
 			use_mrt_pick = 1
 		else
@@ -3840,7 +3827,7 @@ export function Renderer.snap_hash(self: *const Renderer, scene: *const Scene): 
 end
 
 // On-demand 2x2 scissored + conservative screen-space AABB-culled CPU R32U picking.
-// Falls back to O(1) renderer_pick_sample when cpu_pick_on_demand == 0 (hardware 2-MRT GPUs).
+// Falls back to O(1) renderer_pick_sample when pick_on_demand == 0 (hardware 2-MRT GPUs).
 export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u32, y: u32): u32
 	if r == nil or r.pick_cpu_va == 0 or x >= r.pick_w or y >= r.pick_h then
 		return 0
@@ -3848,7 +3835,7 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 	if (r.pick_pitch as u64) < (r.pick_w as u64) * 4 then
 		return 0
 	end
-	if r.cpu_pick_on_demand == 0 or (r.pick_only_pipe.gen == 0 and r.pick_only_tex_pipe.gen == 0) or r.dev == nil or r.pick_tex.gen == 0 or scene == nil or cam == nil then
+	if r.pick_on_demand == 0 or (r.pick_only_pipe.gen == 0 and r.pick_only_tex_pipe.gen == 0) or r.dev == nil or r.pick_tex.gen == 0 or scene == nil or cam == nil then
 		return renderer_pick_sample(r, x, y)
 	end
 	if r.ubo_slab.cpu_va == 0 or r.ib_slab.cpu_va == 0 then

@@ -5,7 +5,7 @@
 #              6-ABI pin-safe + lint + fmt proof gate on std/bifrost/ergo.asm (0 findings).
 #   Section 2: Dual-Arch Zero-Cap Stress & Full-Stack Ergo Suite (sysv_x64 AVX2 == aapcs64 NEON
 #              bit-identical ERGO_CPU_HASH!):
-#                - Assets: geo_capsule, geo_cylinder, geo_icosphere, obj_load_geometry,
+#                - Assets: capsule_geometry, cylinder_geometry, icosphere_geometry, obj_load_geometry,
 #                  glb_load_scene (real 2-node GLB 2.0 + hostile truncated GLB rejected),
 #                  tex_gen_checkerboard, tex_gen_mip_rgba8
 #                - Animation: quat_slerp, AnimMixer binary-search playback + looping + dead-node
@@ -687,14 +687,17 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	// ---- 4. Assets: Procedural Geo, OBJ, GLB 2.0 (+ Hostile Truncated), Checkerboard + Mipmap ----
 	local geo_cap: sc.Geometry
 	local cap_d: ast.CapsuleDesc = { radius = 0.35, length = 0.6, cap_segs = 4, radial_segs = 8 }
-	if ast.geo_capsule(&st.renderer, &cap_d, &geo_cap) ~= bt.OK or geo_cap.idx_count == 0 then out.err_code = 30; return 30 end
+	if ast.capsule_geometry(&st.renderer, &cap_d, &geo_cap) ~= bt.OK or geo_cap.idx_count == 0 then out.err_code = 30; return 30 end
 
 	local geo_cyl: sc.Geometry
 	local cyl_d: ast.CylinderDesc = { radius_top = 0.25, radius_bot = 0.4, height = 0.8, radial_segs = 8, height_segs = 2, open_ended = 0 }
-	if ast.geo_cylinder(&st.renderer, &cyl_d, &geo_cyl) ~= bt.OK or geo_cyl.idx_count == 0 then out.err_code = 31; return 31 end
+	if ast.cylinder_geometry(&st.renderer, &cyl_d, &geo_cyl) ~= bt.OK or geo_cyl.idx_count == 0 then out.err_code = 31; return 31 end
 
 	local geo_ico: sc.Geometry
-	if ast.geo_icosphere(&st.renderer, 0.45, 1, &geo_ico) ~= bt.OK or geo_ico.idx_count == 0 then out.err_code = 32; return 32 end
+	local before_ico = st.renderer:mark_geometry()
+	if ast.icosphere_geometry(&st.renderer, 0.45, 5, &geo_ico) ~= bt.ERR_OOM then return 132 end
+	if st.renderer:mark_geometry() ~= before_ico then return 133 end
+	if ast.icosphere_geometry(&st.renderer, 0.45, 1, &geo_ico) ~= bt.OK or geo_ico.idx_count == 0 then out.err_code = 32; return 32 end
 
 	// Wavefront OBJ with quad + negative indices + normals + UVs
 	local obj_str = "v -0.5 -0.5 0\nv 0.5 -0.5 0\nv 0.5 0.5 0\nv -0.5 0.5 0\nvn 0 0 1\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nf -4/1/1 -3/2/1 -2/3/1 -1/4/1\n"
@@ -1193,7 +1196,7 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	local geo_box: sc.Geometry
 	sc.box_geometry(&st.renderer, 0.45, 0.45, 0.45, &geo_box)
 	local geo_ico: sc.Geometry
-	ast.geo_icosphere(&st.renderer, 0.55, 1, &geo_ico)
+	ast.icosphere_geometry(&st.renderer, 0.55, 1, &geo_ico)
 
 	// ---- 3. GpuCuller (LIVE cull_cs Compute!) ----
 	local ccfg: post.GpuCullConfig = { dev = &st.dev, cull_pipe = cull_pipe, max_items = 16, _pad0 = 0 }

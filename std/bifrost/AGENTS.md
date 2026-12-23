@@ -7,5 +7,6 @@ Core describes hardware operations. Drivers encode them. Ergo chooses which oper
 - Express variation as descriptors and capabilities. One canonical public name per operation. Preserve zero-byte imports, caller storage, explicit errors and bounded writes.
 - Ergo users describe scenes, cameras, meshes, materials and lights. Resolve targets, pipelines and bindings for them. Keep OS setup optional and explicit overrides out of the common path.
 - Use `ergo_setup.asm` and its `runtime` region for automatic device, surface and pipeline setup. `scene.asm` and `ergo.asm` remain freestanding. `RendererSetup` borrows the window, storage and shader programs; close it before releasing them.
+- Geometry builders use `<shape>_geometry` and reserve vertices and indices together through `scene.allocate_geometry`. Keep shared writers in the standalone `geometry` region. Choose picking by capabilities (`set_pick_pipeline` / `set_textured_pick_pipeline`), not device kind.
 - Asset adapters translate through `std/image`, `std/scene` and `std/storage`. Preserve precision and color space; report unsupported representations and binding failures.
 - Exercise the smallest real scene and compare native and reference paths. Run `make sync-hydro-std` after changing Hydro or its imported interfaces.

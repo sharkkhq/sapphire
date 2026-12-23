@@ -3,7 +3,7 @@
 // Zero GC, zero hidden heap, zero artificial caps. Pay only for the regions you emit:
 //   - `region tex`:  Procedural textures, mipmaps, scratch sizing & 1-call create+bind
 //                    (depends ONLY on bt, bf core & scene.tex2d — zero json/prs/geo/rodata!)
-//   - `region geo`:  Procedural Geometry Builders: Cylinder/Cone/Frustum (`geo_cylinder`), Capsule (`geo_capsule`), Icosphere (`geo_icosphere`)
+//   - `region geo`:  Procedural Geometry Builders: Cylinder/Cone/Frustum (`cylinder_geometry`), Capsule (`capsule_geometry`), Icosphere (`icosphere_geometry`)
 //   - `region gltf`: 6-ABI Sans-IO Wavefront `.obj` Loader (`obj_load_geometry`) with n-gon fan triangulation,
 //                    negative indices & auto-normals; 6-ABI Sans-IO GLB 2.0 (`.glb`) Loader (`glb_load_scene`)
 //                    via `std/json.asm` with strict OOB/truncation/cycle validation
@@ -21,7 +21,6 @@ import "std/parse.asm" as prs
 const STATUS_OK:   i32 = 0
 const ERR_INVALID: i32 = -1
 const ERR_OOM:     i32 = -2
-const IDX_U32:     u32 = 2
 
 export const GLB_MAGIC:      u32 = 0x46546C67 // "glTF"
 export const GLB_VERSION:    u32 = 2
@@ -169,6 +168,7 @@ union FloatBits
 end
 
 region geo
+	asm [=[	emit_once three.geometry]=]
 
 // ============================================================================
 // Internal Math & Slab Helpers (Geometry)
@@ -205,45 +205,11 @@ function atan2_approx(y: f32, x: f32): f32
 	return a
 end
 
-function geo_alloc(r: *three.Renderer, bytes: u64): (u64, u64)
-	if bytes == 0 then
-		return 0, 0
-	end
-	local aligned = (bytes + 63) & 0xFFFFFFFFFFFFFFC0
-	if aligned < bytes or r.geo_cursor > r.geo_slab.size then
-		return 0, 0
-	end
-	if aligned > r.geo_slab.size - r.geo_cursor then
-		return 0, 0
-	end
-	local off = r.geo_cursor
-	r.geo_cursor = r.geo_cursor + aligned
-	return r.geo_slab.gpu_va + off, r.geo_slab.cpu_va + off
-end
-
-function write_vert_pos(v: *three.Vertex, px: f32, py: f32, pz: f32)
-	v.px = px
-	v.py = py
-	v.pz = pz
-	v.pw = 1.0
-	v.cr = 1.0
-	v.cg = 1.0
-end
-
-function write_vert_nrm_uv(v: *three.Vertex, nx: f32, ny: f32, nz: f32, u: f32, vv: f32)
-	v.nx = nx
-	v.ny = ny
-	v.nz = nz
-	v.nw = 1.0
-	v.u  = u
-	v.v  = vv
-end
-
 // ============================================================================
 // 1. Procedural Geometry Builders (Cylinder, Capsule, Icosphere)
 // ============================================================================
 
-export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_geo: *three.Geometry): i32
+export function cylinder_geometry(r: *three.Renderer, desc: *const CylinderDesc, out_geo: *three.Geometry): i32
 	if r == nil or desc == nil or out_geo == nil then
 		return ERR_INVALID
 	end
@@ -267,6 +233,7 @@ export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_
 		if desc.radius_bot > 0.0 then has_bot = 1 end
 	end
 
+	if (rsegs as u64) * (hsegs as u64) > 0xFFFFFFFF / 6 then return bt.ERR_OVERFLOW end
 	local vcnt: u64 = ((rsegs + 1) as u64) * ((hsegs + 1) as u64)
 	local icnt: u64 = (rsegs as u64) * (hsegs as u64) * 6
 	if has_top ~= 0 then
@@ -278,14 +245,12 @@ export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_
 		icnt = icnt + (rsegs as u64) * 3
 	end
 
-	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
-	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
-	if vb_va == 0 or ib_va == 0 then
-		return ERR_OOM
-	end
+	local storage: three.Geometry
+	local allocated = three.allocate_geometry(r, vcnt, icnt, &storage)
+	if allocated ~= bt.OK then return allocated end
 
-	local vs = vb_cpu as *three.Vertex
-	local idx = ib_cpu as *u32
+	local vs = storage.vb_cpu as *three.Vertex
+	local idx = storage.ib_cpu as *u32
 	local two_pi: f32 = 6.28318530
 	local half_h = desc.height * 0.5
 	local inv_r = 1.0 / (rsegs as f32)
@@ -304,8 +269,8 @@ export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_
 			local uf = (ix as f32) * inv_r
 			local theta = uf * two_pi
 			local st, ct = three.sincos_f32(theta)
-			write_vert_pos(&vs[vi], rad * ct, py, rad * st)
-			write_vert_nrm_uv(&vs[vi], ct * n_inv, slope * n_inv, st * n_inv, uf, vf)
+			three.write_vert_pos(&vs[vi], rad * ct, py, rad * st)
+			three.write_vert_nrm_uv(&vs[vi], ct * n_inv, slope * n_inv, st * n_inv, uf, vf)
 			vi = vi + 1
 		end
 	end
@@ -330,16 +295,16 @@ export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_
 	// Optional top cap (+Y)
 	if has_top ~= 0 then
 		local center_v = vi as u32
-		write_vert_pos(&vs[vi], 0.0, half_h, 0.0)
-		write_vert_nrm_uv(&vs[vi], 0.0, 1.0, 0.0, 0.5, 0.5)
+		three.write_vert_pos(&vs[vi], 0.0, half_h, 0.0)
+		three.write_vert_nrm_uv(&vs[vi], 0.0, 1.0, 0.0, 0.5, 0.5)
 		vi = vi + 1
 		local ring_start = vi as u32
 		for ix in 0 ..< (rsegs + 1) do
 			local uf = (ix as f32) * inv_r
 			local theta = uf * two_pi
 			local st, ct = three.sincos_f32(theta)
-			write_vert_pos(&vs[vi], desc.radius_top * ct, half_h, desc.radius_top * st)
-			write_vert_nrm_uv(&vs[vi], 0.0, 1.0, 0.0, 0.5 + 0.5 * ct, 0.5 + 0.5 * st)
+			three.write_vert_pos(&vs[vi], desc.radius_top * ct, half_h, desc.radius_top * st)
+			three.write_vert_nrm_uv(&vs[vi], 0.0, 1.0, 0.0, 0.5 + 0.5 * ct, 0.5 + 0.5 * st)
 			vi = vi + 1
 		end
 		for ix in 0 ..< rsegs do
@@ -353,16 +318,16 @@ export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_
 	// Optional bottom cap (-Y)
 	if has_bot ~= 0 then
 		local center_v = vi as u32
-		write_vert_pos(&vs[vi], 0.0, -half_h, 0.0)
-		write_vert_nrm_uv(&vs[vi], 0.0, -1.0, 0.0, 0.5, 0.5)
+		three.write_vert_pos(&vs[vi], 0.0, -half_h, 0.0)
+		three.write_vert_nrm_uv(&vs[vi], 0.0, -1.0, 0.0, 0.5, 0.5)
 		vi = vi + 1
 		local ring_start = vi as u32
 		for ix in 0 ..< (rsegs + 1) do
 			local uf = (ix as f32) * inv_r
 			local theta = uf * two_pi
 			local st, ct = three.sincos_f32(theta)
-			write_vert_pos(&vs[vi], desc.radius_bot * ct, -half_h, desc.radius_bot * st)
-			write_vert_nrm_uv(&vs[vi], 0.0, -1.0, 0.0, 0.5 + 0.5 * ct, 0.5 - 0.5 * st)
+			three.write_vert_pos(&vs[vi], desc.radius_bot * ct, -half_h, desc.radius_bot * st)
+			three.write_vert_nrm_uv(&vs[vi], 0.0, -1.0, 0.0, 0.5 + 0.5 * ct, 0.5 - 0.5 * st)
 			vi = vi + 1
 		end
 		for ix in 0 ..< rsegs do
@@ -378,22 +343,12 @@ export function geo_cylinder(r: *three.Renderer, desc: *const CylinderDesc, out_
 		max_r = desc.radius_bot
 	end
 
-	out_geo.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = vcnt as u32,
-		idx_count    = icnt as u32,
-		vb_stride    = three.VERTEX_STRIDE,
-		idx_type     = IDX_U32,
-		bound_radius = three.sqrt_f32(max_r * max_r + half_h * half_h),
-		first_index  = 0
-	}
+	storage.bound_radius = three.sqrt_f32(max_r * max_r + half_h * half_h)
+	out_geo.* = storage
 	return STATUS_OK
 end
 
-export function geo_capsule(r: *three.Renderer, desc: *const CapsuleDesc, out_geo: *three.Geometry): i32
+export function capsule_geometry(r: *three.Renderer, desc: *const CapsuleDesc, out_geo: *three.Geometry): i32
 	if r == nil or desc == nil or out_geo == nil then
 		return ERR_INVALID
 	end
@@ -403,19 +358,19 @@ export function geo_capsule(r: *three.Renderer, desc: *const CapsuleDesc, out_ge
 
 	local csegs = desc.cap_segs
 	local rsegs = desc.radial_segs
+	if csegs > 0x7FFFFFFE then return bt.ERR_OVERFLOW end
 	local rows = csegs * 2 + 2
 	local row_strips = rows - 1
+	if (row_strips as u64) * (rsegs as u64) > 0xFFFFFFFF / 6 then return bt.ERR_OVERFLOW end
 	local vcnt: u64 = (rows as u64) * ((rsegs + 1) as u64)
 	local icnt: u64 = (row_strips as u64) * (rsegs as u64) * 6
 
-	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
-	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
-	if vb_va == 0 or ib_va == 0 then
-		return ERR_OOM
-	end
+	local storage: three.Geometry
+	local allocated = three.allocate_geometry(r, vcnt, icnt, &storage)
+	if allocated ~= bt.OK then return allocated end
 
-	local vs = vb_cpu as *three.Vertex
-	local idx = ib_cpu as *u32
+	local vs = storage.vb_cpu as *three.Vertex
+	local idx = storage.ib_cpu as *u32
 	local half_pi: f32 = 1.57079633
 	local two_pi: f32 = 6.28318530
 	local half_len = desc.length * 0.5
@@ -436,8 +391,8 @@ export function geo_capsule(r: *three.Renderer, desc: *const CapsuleDesc, out_ge
 			local nx = sp * ct
 			local ny = cp
 			local nz = sp * st
-			write_vert_pos(&vs[vi], nx * desc.radius, half_len + ny * desc.radius, nz * desc.radius)
-			write_vert_nrm_uv(&vs[vi], nx, ny, nz, uf, vf)
+			three.write_vert_pos(&vs[vi], nx * desc.radius, half_len + ny * desc.radius, nz * desc.radius)
+			three.write_vert_nrm_uv(&vs[vi], nx, ny, nz, uf, vf)
 			vi = vi + 1
 		end
 	end
@@ -454,8 +409,8 @@ export function geo_capsule(r: *three.Renderer, desc: *const CapsuleDesc, out_ge
 			local nx = sp * ct
 			local ny = cp
 			local nz = sp * st
-			write_vert_pos(&vs[vi], nx * desc.radius, -half_len + ny * desc.radius, nz * desc.radius)
-			write_vert_nrm_uv(&vs[vi], nx, ny, nz, uf, vf)
+			three.write_vert_pos(&vs[vi], nx * desc.radius, -half_len + ny * desc.radius, nz * desc.radius)
+			three.write_vert_nrm_uv(&vs[vi], nx, ny, nz, uf, vf)
 			vi = vi + 1
 		end
 	end
@@ -476,37 +431,25 @@ export function geo_capsule(r: *three.Renderer, desc: *const CapsuleDesc, out_ge
 		end
 	end
 
-	out_geo.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = vcnt as u32,
-		idx_count    = icnt as u32,
-		vb_stride    = three.VERTEX_STRIDE,
-		idx_type     = IDX_U32,
-		bound_radius = half_len + desc.radius,
-		first_index  = 0
-	}
+	storage.bound_radius = half_len + desc.radius
+	out_geo.* = storage
 	return STATUS_OK
 end
 
-export function geo_icosphere(r: *three.Renderer, radius: f32, subdivisions: u32, out_geo: *three.Geometry): i32
-	if r == nil or out_geo == nil or radius <= 0.0 or subdivisions > 4 then
-		return ERR_INVALID
-	end
-
+export function icosphere_geometry(r: *three.Renderer, radius: f32, subdivisions: u32, out_geo: *three.Geometry): i32
+	if r == nil or out_geo == nil or radius <= 0.0 then return ERR_INVALID end
+	// Twenty triangular faces, each with n*n triangles and three u32 indices per triangle.
+	if subdivisions >= 32 then return bt.ERR_OVERFLOW end
 	local n: u32 = 1 << subdivisions
+	if (n as u64) * (n as u64) > 0xFFFFFFFF / 60 then return bt.ERR_OVERFLOW end
 	local vpf: u64 = ((n + 1) as u64) * ((n + 2) as u64) / 2
 	local ipf: u64 = (n as u64) * (n as u64) * 3
 	local vcnt: u64 = 20 * vpf
 	local icnt: u64 = 20 * ipf
 
-	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
-	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
-	if vb_va == 0 or ib_va == 0 then
-		return ERR_OOM
-	end
+	local storage: three.Geometry
+	local allocated = three.allocate_geometry(r, vcnt, icnt, &storage)
+	if allocated ~= bt.OK then return allocated end
 
 	// 12 normalized icosahedron vertices
 	local a: f32 = 0.52573111
@@ -574,8 +517,8 @@ export function geo_icosphere(r: *three.Renderer, radius: f32, subdivisions: u32
 	faces[18] = 8 | (6 << 4)  | (7 << 8)
 	faces[19] = 9 | (8 << 4)  | (1 << 8)
 
-	local vs = vb_cpu as *three.Vertex
-	local idx = ib_cpu as *u32
+	local vs = storage.vb_cpu as *three.Vertex
+	local idx = storage.ib_cpu as *u32
 	local inv_n = 1.0 / (n as f32)
 	local inv_two_pi: f32 = 0.15915494
 
@@ -615,8 +558,8 @@ export function geo_icosphere(r: *three.Renderer, radius: f32, subdivisions: u32
 				local nz = pz * inv_l
 				local u = 0.5 + atan2_approx(nz, nx) * inv_two_pi
 				local vv = 0.5 - ny * 0.5
-				write_vert_pos(&vs[vi], nx * radius, ny * radius, nz * radius)
-				write_vert_nrm_uv(&vs[vi], nx, ny, nz, u, vv)
+				three.write_vert_pos(&vs[vi], nx * radius, ny * radius, nz * radius)
+				three.write_vert_nrm_uv(&vs[vi], nx, ny, nz, u, vv)
 				vi = vi + 1
 			end
 		end
@@ -639,18 +582,8 @@ export function geo_icosphere(r: *three.Renderer, radius: f32, subdivisions: u32
 		end
 	end
 
-	out_geo.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = vcnt as u32,
-		idx_count    = icnt as u32,
-		vb_stride    = three.VERTEX_STRIDE,
-		idx_type     = IDX_U32,
-		bound_radius = radius,
-		first_index  = 0
-	}
+	storage.bound_radius = radius
+	out_geo.* = storage
 	return STATUS_OK
 end
 
@@ -803,7 +736,7 @@ function obj_fill_vert(dst: *three.Vertex, scratch: *const ObjScratch, pi: i64, 
 	local px = scratch.pos_buf[pbase + 0]
 	local py = scratch.pos_buf[pbase + 1]
 	local pz = scratch.pos_buf[pbase + 2]
-	write_vert_pos(dst, px, py, pz)
+	three.write_vert_pos(dst, px, py, pz)
 
 	local u: f32 = 0.0
 	local vv: f32 = 0.0
@@ -815,10 +748,10 @@ function obj_fill_vert(dst: *three.Vertex, scratch: *const ObjScratch, pi: i64, 
 
 	if ni >= 0 and scratch.nrm_buf ~= nil then
 		local nbase = (ni as usize) * 3
-		write_vert_nrm_uv(dst, scratch.nrm_buf[nbase + 0], scratch.nrm_buf[nbase + 1], scratch.nrm_buf[nbase + 2], u, vv)
+		three.write_vert_nrm_uv(dst, scratch.nrm_buf[nbase + 0], scratch.nrm_buf[nbase + 1], scratch.nrm_buf[nbase + 2], u, vv)
 		return true
 	end
-	write_vert_nrm_uv(dst, 0.0, 1.0, 0.0, u, vv)
+	three.write_vert_nrm_uv(dst, 0.0, 1.0, 0.0, u, vv)
 	return false
 end
 
@@ -916,14 +849,12 @@ export function obj_load_geometry(r: *three.Renderer, obj_bytes: *const u8, obj_
 
 	local vcnt: u64 = tri_cnt * 3
 	local icnt: u64 = tri_cnt * 3
-	local vb_va, vb_cpu = geo_alloc(r, vcnt * 48)
-	local ib_va, ib_cpu = geo_alloc(r, icnt * 4)
-	if vb_va == 0 or ib_va == 0 then
-		return ERR_OOM
-	end
+	local storage: three.Geometry
+	local allocated = three.allocate_geometry(r, vcnt, icnt, &storage)
+	if allocated ~= bt.OK then return allocated end
 
-	local vs = vb_cpu as *three.Vertex
-	local idx = ib_cpu as *u32
+	local vs = storage.vb_cpu as *three.Vertex
+	local idx = storage.ib_cpu as *u32
 	local out_v: usize = 0
 	local max_r2: f32 = 0.0
 
@@ -1070,18 +1001,8 @@ export function obj_load_geometry(r: *three.Renderer, obj_bytes: *const u8, obj_
 		cur = next_line
 	end
 
-	out_geo.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = vcnt as u32,
-		idx_count    = icnt as u32,
-		vb_stride    = three.VERTEX_STRIDE,
-		idx_type     = IDX_U32,
-		bound_radius = three.sqrt_f32(max_r2),
-		first_index  = 0
-	}
+	storage.bound_radius = three.sqrt_f32(max_r2)
+	out_geo.* = storage
 	return STATUS_OK
 end
 
@@ -1356,14 +1277,12 @@ function glb_load_primitive(ctx: *const GlbCtx, prim_tok: u32, out_geo: *three.G
 		icnt = idx_v.count
 	end
 
-	local vb_va, vb_cpu = geo_alloc(ctx.r, (pos_v.count as u64) * 48)
-	local ib_va, ib_cpu = geo_alloc(ctx.r, (icnt as u64) * 4)
-	if vb_va == 0 or ib_va == 0 then
-		return ERR_OOM
-	end
+	local storage: three.Geometry
+	local allocated = three.allocate_geometry(ctx.r, (pos_v.count as u64), (icnt as u64), &storage)
+	if allocated ~= bt.OK then return allocated end
 
-	local vs = vb_cpu as *three.Vertex
-	local idx = ib_cpu as *u32
+	local vs = storage.vb_cpu as *three.Vertex
+	local idx = storage.ib_cpu as *u32
 	local max_r2: f32 = 0.0
 
 	for i in 0 ..< pos_v.count do
@@ -1371,7 +1290,7 @@ function glb_load_primitive(ctx: *const GlbCtx, prim_tok: u32, out_geo: *three.G
 		local px = read_f32_le(pos_v.data_ptr, po + 0)
 		local py = read_f32_le(pos_v.data_ptr, po + 4)
 		local pz = read_f32_le(pos_v.data_ptr, po + 8)
-		write_vert_pos(&vs[i as usize], px, py, pz)
+		three.write_vert_pos(&vs[i as usize], px, py, pz)
 
 		local nx: f32 = 0.0
 		local ny: f32 = 1.0
@@ -1390,7 +1309,7 @@ function glb_load_primitive(ctx: *const GlbCtx, prim_tok: u32, out_geo: *three.G
 			u  = read_f32_le(uv_v.data_ptr, uo + 0)
 			vv = read_f32_le(uv_v.data_ptr, uo + 4)
 		end
-		write_vert_nrm_uv(&vs[i as usize], nx, ny, nz, u, vv)
+		three.write_vert_nrm_uv(&vs[i as usize], nx, ny, nz, u, vv)
 
 		local r2 = px * px + py * py + pz * pz
 		if r2 > max_r2 then
@@ -1466,18 +1385,8 @@ function glb_load_primitive(ctx: *const GlbCtx, prim_tok: u32, out_geo: *three.G
 	end
 	glb_load_material(ctx, mat_idx, out_mat)
 
-	out_geo.* = {
-		vb_va        = vb_va,
-		vb_cpu       = vb_cpu,
-		ib_va        = ib_va,
-		ib_cpu       = ib_cpu,
-		vert_count   = pos_v.count,
-		idx_count    = icnt,
-		vb_stride    = three.VERTEX_STRIDE,
-		idx_type     = IDX_U32,
-		bound_radius = three.sqrt_f32(max_r2),
-		first_index  = 0
-	}
+	storage.bound_radius = three.sqrt_f32(max_r2)
+	out_geo.* = storage
 	return STATUS_OK
 end
 
