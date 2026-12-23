@@ -458,12 +458,18 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 	tref.expected_cs = 0
 	tref.expected_dim = 1
 
+	// A sparse last slot must not truncate the table or overwrite the next material.
+	local refs: [2]mmat.MexTextureRef
+	refs[0] = tref
+	refs[1] = tref
+	refs[1].slot_index = mmat.MEX_TEX_SLOT_AUX_TSEQ as u8
+
 	local mslot: mmat.MexMaterialSlotDesc
 	_z = smem.zero((&mslot) as *u8, sizeof(mmat.MexMaterialSlotDesc))
 	mslot.name_hash64 = 0x4845524F
 	mslot.params_index = 0
 	mslot.tex_ref_first = 0
-	mslot.tex_ref_count = 1
+	mslot.tex_ref_count = 2
 	mslot.cull_mode = 0
 	mslot.color_write_mask = 0x0F
 	mslot.depth_flags = 0x03
@@ -471,10 +477,10 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 	local mbi: mmat.MexMatsBuildInput
 	_z = smem.zero((&mbi) as *u8, sizeof(mmat.MexMatsBuildInput))
 	mbi.material_count = 1
-	mbi.tex_ref_count = 1
+	mbi.tex_ref_count = 2
 	mbi.slots = &mslot
 	mbi.params = &mp
-	mbi.tex_refs = &tref
+	mbi.tex_refs = &refs[0]
 	local mats_len, mats_rc = mmat.mex_build_mats(&mbi, mats_sec_buf, 16384)
 	if mats_rc ~= mmat.MAT_OK or mats_len == 0 then out.err_code = 26; return 26 end
 
@@ -734,8 +740,19 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 		out_mesh_count = &mex_mesh_cnt,
 		out_geo        = nil
 	}
+	local before = st.renderer:mark_geometry()
+	local live_before = dev.res_alive
+	mex_tbl_buf.size = escene.MATERIAL_TABLE_BYTES - 1
+	if escene.mex_load_scene(&mld) ~= bt.ERR_OVERFLOW then return 169 end
+	if dev.res_alive ~= live_before or mex_tex_cnt ~= 0 then return 170 end
+	if st.scene:remove(hero_root) ~= bt.OK or st.renderer:reset_geometry(before) ~= bt.OK then return 171 end
+	mex_tbl_buf.size = escene.MATERIAL_TABLE_BYTES
+	local table_words = mex_tbl_buf.cpu_va as *u64
+	table_words[escene.MATERIAL_TABLE_BYTES / 8] = 12345
 	if escene.mex_load_scene(&mld) ~= bt.OK then out.err_code = 69; return 69 end
-	if hero_root == 0 or mex_tex_cnt ~= 1 or mex_mesh_cnt ~= 1 then out.err_code = 70; return 70 end
+	if table_words[escene.MATERIAL_TABLE_BYTES / 8] ~= 12345 then return 172 end
+	if table_words[bf.binding_stride(dev) * 7 / 8] == 0 then return 173 end
+	if hero_root == 0 or mex_tex_cnt ~= 2 or mex_mesh_cnt ~= 1 then out.err_code = 70; return 70 end
 	out.mex_tex_count = mex_tex_cnt
 	out.mex_mesh_count = mex_mesh_cnt
 

@@ -22,6 +22,10 @@ import "std/bifrost/ergo_pack_tex.asm" as ptex
 // 3. MEX1 / MATS / SKEL Scene & Geometry Loader Descriptor
 // ============================================================================
 
+// MATS defines slots 0..7. The allocation budget is distinct from the packed driver stride.
+const MATERIAL_SLOTS: u32 = mmat.MEX_TEX_SLOT_AUX_TSEQ + 1
+export const MATERIAL_TABLE_BYTES: u64 = (MATERIAL_SLOTS as u64) * (bt.TEX_SLOT_STRIDE as u64)
+
 export struct MexLoadDesc
 	r:              *three.Renderer
 	scene:          *three.Scene
@@ -31,8 +35,8 @@ export struct MexLoadDesc
 	tex_pool:       *bt.Texture
 	tex_pool_cap:   u32
 	_pad0:          u32
-	out_tex_count:  *u32
-	tex_tbl_buf:    *bt.Buffer
+	out_tex_count:  *u32 // Number of caller-owned textures, including on a later scene error.
+	tex_tbl_buf:    *bt.Buffer // MATERIAL_TABLE_BYTES per material when texture references are present.
 	culler:         *post.GpuCuller
 	scratch:        *u8
 	scratch_cap:    u64
@@ -474,86 +478,89 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 	// Maps MATS canonical slots to standard_tex_fs bindings:
 	//   MATS ALBEDO(0) -> tex0 (bit 0), MATS MRAO(2) -> tex1 (bit 1),
 	//   MATS NORMAL(1) -> tex2 (bit 2), MATS EMISSIVE(3) -> tex3 (bit 3), others pass through.
-	if desc.pack ~= nil and desc.tex_pool ~= nil and slot.tex_ref_count > 0 then
-		local binds: [8]bt.TexBinding
-		local _zb = smem.zero((&binds[0]) as *u8, sizeof(bt.TexBinding) * 8)
-		local max_slot: u32 = 0
-		local any_bound: u32 = 0
+	if slot.tex_ref_count == 0 then return bt.OK end
+	if desc.pack == nil or desc.tex_pool == nil or desc.tex_tbl_buf == nil then return bt.ERR_INVALID end
+	local table = desc.tex_tbl_buf
+	if table.cpu_va == 0 or table.gpu_va == 0 then return bt.ERR_INVALID end
+	local offset = (slot_idx as u64) * MATERIAL_TABLE_BYTES
+	if offset + MATERIAL_TABLE_BYTES > table.size then return bt.ERR_OVERFLOW end
+	local first = tex_loaded.*
+	if first > desc.tex_pool_cap or (slot.tex_ref_count as u32) > desc.tex_pool_cap - first then return bt.ERR_OOM end
 
-		for ri in 0 ..< (slot.tex_ref_count as u32) do
-			local ref_idx: u32 = slot.tex_ref_first + ri
-			if ref_idx < mhdr.tex_ref_count and tex_loaded.* < desc.tex_pool_cap then
-				local tref: mmat.MexTextureRef
-				local _tr = smem.copy((&tref) as *u8, (mats_base + (mhdr.tex_refs_off as usize) + ((ref_idx as usize) * sizeof(mmat.MexTextureRef))) as *const u8, sizeof(mmat.MexTextureRef))
-				local pool_idx: u32 = tex_loaded.*
-				local texture_header: tex.TexHeader
-				local tdesc: ptex.PackTexLoadDesc = {
-					dev         = desc.r.dev,
-					key_kind    = ptex.PACK_TEX_BY_BLAKE3,
-					key_len     = 32,
-					key_ptr     = &tref.tex_blake3[0],
-					mip_level   = ptex.TEX_MIP_ALL,
-					mem_flags   = bt.MEM_UPLOAD | bt.MEM_GPU,
-					scratch     = work_sc,
-					scratch_cap = work_cap,
-					out_tex     = &desc.tex_pool[pool_idx as usize],
-					out_hdr     = &texture_header
-				}
-				if ptex.pack_load_tex(desc.pack, &tdesc) == bt.OK then
-					tex_loaded.* = pool_idx + 1
-					local raw_slot: u32 = tref.slot_index as u32
-					local s_idx: u32 = raw_slot
-					if raw_slot == mmat.MEX_TEX_SLOT_ALBEDO then
-						s_idx = 0
-						out_mat.flags = out_mat.flags | three.MAT_FLG_ALBEDO_MAP
-					elseif raw_slot == mmat.MEX_TEX_SLOT_MRAO then
-						s_idx = 1
-						out_mat.flags = out_mat.flags | three.MAT_FLG_MR_MAP
-					elseif raw_slot == mmat.MEX_TEX_SLOT_NORMAL then
-						s_idx = 2
-						out_mat.flags = out_mat.flags | three.MAT_FLG_NORMAL_MAP
-						if (texture_header.flags & tex.TEX_F_NORMAL_DERIVE_Z) ~= 0 then
-							out_mat.flags |= three.MAT_FLG_NORMAL_DERIVE_Z
-						end
-					elseif raw_slot == mmat.MEX_TEX_SLOT_EMISSIVE then
-						s_idx = 3
-						out_mat.flags = out_mat.flags | three.MAT_FLG_EMISSIVE_MAP
-					end
-					if s_idx < 8 then
-						binds[s_idx as usize] = {
-							tex    = (&desc.tex_pool[pool_idx as usize]) as u64,
-							filter = 1,
-							wrap   = 0
-						}
-						if s_idx + 1 > max_slot then
-							max_slot = s_idx + 1
-						end
-						any_bound = 1
-					end
-				end
+	local binds: [MATERIAL_SLOTS]bt.TexBinding
+	local _zb = smem.zero((&binds[0]) as *u8, sizeof(bt.TexBinding) * (MATERIAL_SLOTS as usize))
+	local count: u32 = 0
+	local rc: i32 = bt.OK
+	for ri in 0 ..< (slot.tex_ref_count as u32) do
+		local ref_idx = slot.tex_ref_first + ri
+		local tref: mmat.MexTextureRef
+		local _tr = smem.copy((&tref) as *u8, (mats_base + (mhdr.tex_refs_off as usize) + ((ref_idx as usize) * sizeof(mmat.MexTextureRef))) as *const u8, sizeof(mmat.MexTextureRef))
+		local pool_idx: u32 = tex_loaded.*
+		local texture_header: tex.TexHeader
+		local tdesc: ptex.PackTexLoadDesc = {
+			dev         = desc.r.dev,
+			key_kind    = ptex.PACK_TEX_BY_BLAKE3,
+			key_len     = 32,
+			key_ptr     = &tref.tex_blake3[0],
+			mip_level   = ptex.TEX_MIP_ALL,
+			mem_flags   = bt.MEM_UPLOAD | bt.MEM_GPU,
+			scratch     = work_sc,
+			scratch_cap = work_cap,
+			out_tex     = &desc.tex_pool[pool_idx as usize],
+			out_hdr     = &texture_header
+		}
+		rc = ptex.pack_load_tex(desc.pack, &tdesc)
+		if rc ~= bt.OK then break end
+		tex_loaded.* = pool_idx + 1
+		local raw_slot: u32 = tref.slot_index as u32
+		local s_idx: u32 = raw_slot
+		if raw_slot == mmat.MEX_TEX_SLOT_ALBEDO then
+			s_idx = 0
+			out_mat.flags = out_mat.flags | three.MAT_FLG_ALBEDO_MAP
+		elseif raw_slot == mmat.MEX_TEX_SLOT_MRAO then
+			s_idx = 1
+			out_mat.flags = out_mat.flags | three.MAT_FLG_MR_MAP
+		elseif raw_slot == mmat.MEX_TEX_SLOT_NORMAL then
+			s_idx = 2
+			out_mat.flags = out_mat.flags | three.MAT_FLG_NORMAL_MAP
+			if (texture_header.flags & tex.TEX_F_NORMAL_DERIVE_Z) ~= 0 then
+				out_mat.flags |= three.MAT_FLG_NORMAL_DERIVE_Z
 			end
+		elseif raw_slot == mmat.MEX_TEX_SLOT_EMISSIVE then
+			s_idx = 3
+			out_mat.flags = out_mat.flags | three.MAT_FLG_EMISSIVE_MAP
 		end
-
-		if any_bound ~= 0 and desc.tex_tbl_buf ~= nil then
-			local tbl_off: u64 = (slot_idx as u64) * ptex.TEX_TBL_STRIDE
-			if tbl_off + ptex.TEX_TBL_STRIDE <= desc.tex_tbl_buf.size then
-				local sub: bt.Buffer = {
-					gpu_va = desc.tex_tbl_buf.gpu_va + tbl_off,
-					cpu_va = desc.tex_tbl_buf.cpu_va + tbl_off,
-					size   = ptex.TEX_TBL_STRIDE,
-					offset = desc.tex_tbl_buf.offset + tbl_off,
-					handle = desc.tex_tbl_buf.handle,
-					mem    = desc.tex_tbl_buf.mem,
-					_pad0  = 0
-				}
-				if bf.write_tex_table(desc.r.dev, &sub, &binds[0], max_slot) == bt.OK then
-					out_mat.tex_table_va = sub.gpu_va
-				end
-			end
-		end
+		binds[s_idx] = { tex = (&desc.tex_pool[pool_idx]) as u64, filter = bt.FILTER_LINEAR, wrap = 0 }
+		if s_idx + 1 > count then count = s_idx + 1 end
 	end
 
-	return bt.OK
+	if rc == bt.OK then
+		// Sparse MATS slots still need a dense descriptor prefix. Material flags gate sampling.
+		for i in 0 ..< count do
+			if binds[i].tex == 0 then binds[i].tex = (&desc.tex_pool[first]) as u64 end
+		end
+		local sub = table.*
+		sub.gpu_va += offset
+		sub.cpu_va += offset
+		sub.offset += offset
+		sub.size = MATERIAL_TABLE_BYTES
+		local _zero = smem.zero(sub.cpu_va as *u8, sub.size as usize)
+		rc = bf.write_tex_table(desc.r.dev, &sub, &binds[0], count)
+		if rc == bt.OK then out_mat.tex_table_va = sub.gpu_va end
+	end
+	if rc ~= bt.OK then
+		while tex_loaded.* > first do
+			local last = tex_loaded.* - 1
+			local released = bf.free_texture(desc.r.dev, &desc.tex_pool[last])
+			if released ~= bt.OK then
+				if desc.out_tex_count ~= nil then desc.out_tex_count.* = tex_loaded.* end
+				return released
+			end
+			tex_loaded.* = last
+		end
+	end
+	if desc.out_tex_count ~= nil then desc.out_tex_count.* = tex_loaded.* end
+	return rc
 end
 
 function _mex_build_skeleton(desc: *const MexLoadDesc, root_h: u64, work_sc: *u8, work_cap: u64, bindings: *const MexSceneBindings): i32
@@ -781,9 +788,6 @@ export function mex_load_scene_with_bindings(desc: *const MexLoadDesc, bindings:
 	rc = _mex_build_skeleton(desc, root_h, work_sc, work_cap, bindings)
 	if rc ~= bt.OK then return rc end
 
-	if desc.out_tex_count ~= nil then
-		desc.out_tex_count.* = tex_loaded
-	end
 	if desc.out_mesh_count ~= nil then
 		desc.out_mesh_count.* = mesh_created
 	end

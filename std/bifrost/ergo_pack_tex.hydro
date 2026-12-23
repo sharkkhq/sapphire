@@ -20,7 +20,6 @@ export const TEX_MIP_TAIL:      u32 = 0xFFFFFFFF
 export const PACK_TEX_BY_PATH:  u32 = 0
 export const PACK_TEX_BY_BLAKE3: u32 = 1
 export const PACK_DIR_NONE:     u32 = 0xFFFFFFFF
-export const TEX_TBL_STRIDE:    u64 = 128
 
 // ============================================================================
 // 1. AssetPack / AssetMount Types (SPK1 + SIDX Virtual Asset Store, Zero Cap)
