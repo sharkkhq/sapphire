@@ -608,6 +608,12 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	}
 	local probe = cbd_cut
 	probe.anisotropy = 1
+	probe.filter = 0x100 // MAG value without override
+	if ergo.tex_create_and_bind(&probe) ~= bt.ERR_INVALID then return 106 end
+	probe.filter = bt.FILTER_MAG_LINEAR
+	if ergo.tex_create_and_bind(&probe) ~= bt.OK then return 107 end
+	if cutout_t2d.min_filter ~= ergo.NEAREST_FILTER or cutout_t2d.mag_filter ~= ergo.LINEAR_FILTER then return 108 end
+	bf.free_texture(&st.dev, &cutout_tex)
 	probe.filter = 0
 	if ergo.tex_create_and_bind(&probe) ~= bt.OK then return 101 end
 	if cutout_t2d.min_filter ~= ergo.LINEAR_MIPMAP_LINEAR_FILTER or cutout_t2d.mag_filter ~= ergo.LINEAR_FILTER then return 102 end

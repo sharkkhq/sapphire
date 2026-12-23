@@ -1799,7 +1799,9 @@ end
 // USAGE_LINEAR describes spatial filtering, not interpolation between mip levels.
 function _resolve_filter(dev: *const bt.Device, fmt: u32, mips: u32, word: u32): (i32, u32)
 	local aniso = word & 0x70
-	if (word & 0xFFFFFE02) ~= 0 or (word & 0x0C) == 0x0C or aniso > bt.FILTER_ANISO_16X then
+	local mag = word & bt.FILTER_MAG_LINEAR
+	// The MAG value bit is only defined with MAG_OVERRIDE set.
+	if mag == 0x100 or (word & 0xFFFFFE02) ~= 0 or (word & 0x0C) == 0x0C or aniso > bt.FILTER_ANISO_16X then
 		return ERR_INVALID, 0
 	end
 	local caps: bt.Caps
@@ -1815,7 +1817,7 @@ function _resolve_filter(dev: *const bt.Device, fmt: u32, mips: u32, word: u32):
 		if mips > 1 then return STATUS_OK, bt.FILTER_LINEAR_MIPMAP_LINEAR end
 		return STATUS_OK, bt.FILTER_LINEAR
 	end
-	local linear = (word & bt.FILTER_LINEAR) ~= 0 or (word & bt.FILTER_MAG_LINEAR) == bt.FILTER_MAG_LINEAR or aniso ~= 0
+	local linear = (word & bt.FILTER_LINEAR) ~= 0 or mag == bt.FILTER_MAG_LINEAR or aniso ~= 0
 	if linear and (usage & bt.USAGE_LINEAR) == 0 then return bt.ERR_UNSUPPORTED, 0 end
 	return STATUS_OK, word
 end
