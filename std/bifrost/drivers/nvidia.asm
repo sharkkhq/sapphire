@@ -1620,6 +1620,16 @@ if_abi linux
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[dr + bt.Draw.idx_type]
+				if t0:32 ~= bt.IndexType.NONE then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				t0:32 = mem32[dr + bt.Draw.instances]
+				if t0:32 >u 1 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
 				t0:32 = mem32[dr + bt.Draw.count]
 				if t0:32 == 0 then
 					r0 = bt.Status.INVALID

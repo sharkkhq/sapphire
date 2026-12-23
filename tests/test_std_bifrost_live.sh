@@ -54,8 +54,8 @@ done
 # Real Intel/NVIDIA packet encoders, without opening a device. The destination is a GPU VA only.
 source "$ROOT/tests/test_common.sh"
 for family in intel nvidia; do
-	packet=16; low=4; high=8
-	if [ "$family" = nvidia ]; then packet=20; low=8; high=4; fi
+	packet=16; low=4; high=8; gpu=intel_xe; pass=IntelPassState
+	if [ "$family" = nvidia ]; then packet=20; low=8; high=4; gpu=nvidia_sm80; pass=NvPassState; fi
 	cat > "$TMP/fill.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as proc
@@ -63,6 +63,13 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/drivers/gpu_ops.asm" as bridge
 import "std/bifrost/drivers/$family.asm" as driver
+if_gpu intel
+	is_intel = 1
+	test_tag = driver.GFX_TAG
+else
+	is_intel = 0
+	test_tag = 0
+end
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=mem_end)
 _start:
@@ -79,6 +86,13 @@ _start:
 			mem64[t0 + bt.Device.state] = a0
 			a0 += bridge.BridgeState.cfg
 			invoke driver.fill_cfg
+			addr.near @t0, storage
+			t0:32 = mem32[t0 + bridge.BridgeState.cfg + bridge.BridgeCfg.flags]
+			t0 &= bt.CAP_INDEXED
+			movi @t1, is_intel * bt.CAP_INDEXED
+			if t0 ~= t1 then
+				goto .fail
+			end
 			mem64[cmd + bt.Cmd.ib_cpu_va] = stream
 			t0 = 256
 			mem64[cmd + bt.Cmd.ib_cap] = t0
@@ -150,6 +164,63 @@ _start:
 			if t0 ~= 256 - $packet then
 				goto .fail
 			end
+
+			// The cached-pipeline draw path must preserve the submesh index range.
+			addr.near @desc, mesh
+			addr.near @stream, packets
+			t0 = 0
+			mem64[cmd + bt.Cmd.cursor] = t0
+			addr.near @t0, ops
+			mem64[cmd + bt.Cmd.ops] = t0
+			t1 = 1
+			mem32[t0 + 256 + driver.$pass.in_pass] = t1:32
+			mem32[desc + bt.Draw.pipeline + bt.Handle.gen] = t1:32
+			t1 = bt.IndexType.U16
+			mem32[desc + bt.Draw.idx_type] = t1:32
+			t1 = 3
+			mem32[desc + bt.Draw.count] = t1:32
+			t1 = 5
+			mem32[desc + bt.Draw.first_index] = t1:32
+			movi @t1, 0x3000
+			mem64[desc + bt.Draw.ib_va] = t1
+			t1 = is_intel
+			if t1 == 1 then
+				addr.near @t1, pipeline
+				mem64[t0 + 256 + driver.$pass.last_pipe] = t1
+				addr.near @t0, slot
+				mem64[t0 + bt.ResSlot.aux0] = t1
+				movi @t1, test_tag
+				mem64[t0 + bt.ResSlot.aux1] = t1
+				t1 = bt.ResKind.PIPELINE
+				mem32[t0 + bt.ResSlot.kind] = t1:32
+				t1 = 1
+				mem32[t0 + bt.ResSlot.gen] = t1:32
+				addr.near @a0, storage
+				mem64[a0 + bt.ResTable.slots] = t0
+				mem32[a0 + bt.ResTable.bump] = t1:32
+			end
+			a0 := cmd
+			a1 := desc
+			invoke driver.draw
+			t1 = is_intel
+			if t1 == 1 then
+				if r0 ~= 0 then
+					goto .fail
+				end
+				t0:32 = mem32[stream + 16]
+				if t0 ~= 16 then
+					goto .fail
+				end
+				t0:32 = mem32[stream + 32]
+				if t0 ~= 5 then
+					goto .fail
+				end
+			else
+				movi @t1, bt.Status.UNSUPPORTED
+				if r0 ~= t1 then
+					goto .fail
+				end
+			end
 			a0 = 0
 			invoke proc.exit
 			.fail:
@@ -168,10 +239,14 @@ request = command + bt.Cmd.SIZE
 device = request + bt.Copy.SIZE
 storage = device + bt.Device.SIZE
 packets = storage + bridge.BridgeState.SIZE
-mem_end = packets + 256
+ops = packets + 256
+mesh = ops + 256 + driver.$pass.SIZE
+slot = mesh + bt.Draw.SIZE
+pipeline = slot + bt.ResSlot.SIZE
+mem_end = pipeline + 128
 EOF
 	for abi in sysv_x64 aapcs64; do
-		"$KY" build --target "$abi" "$TMP/fill.asm" -o "$TMP/fill_$abi"
+		"$KY" build --target "$abi" --gpu "$gpu" "$TMP/fill.asm" -o "$TMP/fill_$abi"
 		chmod +x "$TMP/fill_$abi"
 	done
 	run_x64 "$TMP/fill_sysv_x64"

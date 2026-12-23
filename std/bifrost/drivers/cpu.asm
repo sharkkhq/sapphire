@@ -1761,7 +1761,7 @@ contract cpu_aot_cb
 				mem32[out + bt.Caps.vendor_id] = t0:32
 				t0:32 = mem32[cdev + CpuDev.host_isa]
 				mem32[out + bt.Caps.device_id] = t0:32
-				t0:32 = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CapFlags.HDR16F | bt.CapFlags.SW_EXEC | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
+				t0:32 = bt.CAP_INDEXED | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CapFlags.HDR16F | bt.CapFlags.SW_EXEC | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 				mem32[out + bt.Caps.flags] = t0:32
 				movi @t0, 0x100000000 // 4 GiB virtual address space
 				mem64[out + bt.Caps.vram_bytes] = t0

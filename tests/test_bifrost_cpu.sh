@@ -358,9 +358,9 @@ _start:
 			end
 
 			t0:32 = mem32[a1 + bt.Caps.flags]
-			movi @t1, bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT
+			movi @t1, bt.CAP_INDEXED | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT
 			t0 &= t1
-			movi @t1, bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT
+			movi @t1, bt.CAP_INDEXED | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT
 			if t0 ~= t1 then
 				err = 59
 				goto .fail

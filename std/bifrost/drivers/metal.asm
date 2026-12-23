@@ -2651,6 +2651,21 @@ if_abi darwin
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[dr + bt.Draw.idx_type]
+				if t0:32 ~= bt.IndexType.NONE then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				t0:32 = mem32[dr + bt.Draw.first_vertex]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				t0:32 = mem32[dr + bt.Draw.first_instance]
+				if t0 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
 				pipe_h = mem64[dr + bt.Draw.pipeline]
 				if pipe_h ~= 0 then
 					mem64[cmd + bt.Cmd.cur_pipe] = pipe_h
@@ -2694,6 +2709,16 @@ if_abi darwin
 				idr := a1
 				t0:32 = mem32[cmd + bt.Cmd.state]
 				if t0:32 ~= bt.CmdState.IN_PASS then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[idr + bt.IndirectDraw.idx_type]
+				if t0:32 ~= bt.IndexType.NONE then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				t0 = mem64[idr + bt.IndirectDraw.args_va]
+				if t0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
@@ -3423,9 +3448,25 @@ if_abi darwin
 							t1 = mem64[cur + 16 + bt.IndirectDraw.args_va]
 							t0 += t1
 							t1:32 = mem32[t0 + bt.IndirectDrawCmd.index_count]
+							if t1:32 == 0 then
+								goto .next_indirect
+							end
 							mem32[stack + frame.tmp_dr + bt.Draw.count] = t1:32
 							t1:32 = mem32[t0 + bt.IndirectDrawCmd.instance_count]
+							if t1:32 == 0 then
+								goto .next_indirect
+							end
 							mem32[stack + frame.tmp_dr + bt.Draw.instances] = t1:32
+							t1 = mem64[t0 + bt.IndirectDrawCmd.first_index]
+							if t1 ~= 0 then
+								r0 = bt.Status.UNSUPPORTED
+								goto .done
+							end
+							t1:32 = mem32[t0 + bt.IndirectDrawCmd.first_instance]
+							if t1:32 ~= 0 then
+								r0 = bt.Status.UNSUPPORTED
+								goto .done
+							end
 							t1 = mem64[cur + 16 + bt.IndirectDraw.vb_va]
 							mem64[stack + frame.tmp_dr + bt.Draw.vb_va] = t1
 							t1 = mem64[cur + 16 + bt.IndirectDraw.ib_va]
@@ -3441,6 +3482,7 @@ if_abi darwin
 							if r0 ~= bt.Status.OK then
 								goto .done
 							end
+							.next_indirect:
 							t0:32 = mem32[stack + frame.ind_i]
 							t0:32 += 1
 							mem32[stack + frame.ind_i] = t0:32

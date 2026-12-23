@@ -217,7 +217,7 @@ if_abi linux
 				mem32[out + br.BridgeCfg.info_offset] = t0:32
 				t0 = 1
 				mem32[out + br.BridgeCfg.poll_takes_dev] = t0:32
-				movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
+				movi @t0, bt.CAP_INDEXED | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
 				mem32[out + br.BridgeCfg.flags] = t0:32
 				t0 = 1
 				mem32[out + br.BridgeCfg.max_mrts] = t0:32
@@ -1552,12 +1552,20 @@ if_abi linux
 				if t0 ~= 0 then
 					if t1:32 ~= bt.IndexType.NONE then
 						a2:32 = mem32[dr + bt.Draw.count]
+						a3:32 = mem32[dr + bt.Draw.first_index]
+						a2 += a3
 						if t1:32 == bt.IndexType.U16 then
 							a2 <<= 1
 							a3 = gt.GPU_IDX_U16
 						else
 							a2 <<= 2
 							a3 = gt.GPU_IDX_U32
+						end
+						a0 := a2
+						a0 >>= 32
+						if a0 ~= 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
 						end
 						addr_stack @a0, frame.stream
 						a1 := t0
@@ -1587,8 +1595,6 @@ if_abi linux
 					t0 = 1
 				end
 				mem32[stack + frame.dd + igfx.DrawDesc.instance_count] = t0:32
-				t0:32 = mem32[dr + bt.Draw.first_vertex]
-				mem32[stack + frame.dd + igfx.DrawDesc.start_vertex] = t0:32
 				t0:32 = mem32[dr + bt.Draw.first_instance]
 				mem32[stack + frame.dd + igfx.DrawDesc.start_instance] = t0:32
 				t0 = mem64[dr + bt.Draw.ib_va]
@@ -1600,6 +1606,12 @@ if_abi linux
 					end
 				end
 				mem32[stack + frame.dd + igfx.DrawDesc.indexed] = a0:32
+				if a0 ~= 0 then
+					t0:32 = mem32[dr + bt.Draw.first_index]
+				else
+					t0:32 = mem32[dr + bt.Draw.first_vertex]
+				end
+				mem32[stack + frame.dd + igfx.DrawDesc.start_vertex] = t0:32
 				t0:32 = mem32[dr + bt.Draw.vertex_offset]
 				mem32[stack + frame.dd + igfx.DrawDesc.base_vertex] = t0:32
 				t0 = 0
