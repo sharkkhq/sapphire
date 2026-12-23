@@ -17,7 +17,9 @@
 //   get_sockopt(fd, level, optname, out_i32)                   -> 0 or -errno
 //   send_all(fd, buf, len)                                     -> bytes sent or -errno
 //   recv_some(fd, buf, len)                                    -> bytes read, 0=EOF, or -errno
-//   udp_socket, udp_bind, udp_sendto, udp_recvfrom, shutdown, close
+//   udp_socket, udp_bind, udp_sendto, udp_recvfrom,
+//   udp_socket6, udp_socket6_dual, udp_bind6, udp_connect6,
+//   udp_sendto6, udp_recvfrom6, shutdown, close
 //   resolve_ipv4(host_cstr)                                    -> net-order IPv4 u32 or -1
 
 module_version 1, 0, 0
@@ -28,6 +30,8 @@ if_abi darwin
 
 	_SYS_GETSOCKOPT = 118
 	_IPPROTO_TCP    = 6
+	_IPPROTO_IPV6   = 41
+	_IPV6_V6ONLY    = 27
 	_TCP_NODELAY    = 1
 	_SO_KEEPALIVE   = 0x0008
 	_SO_SNDBUF      = 0x1001
@@ -285,6 +289,60 @@ if_abi darwin
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_max 64
+		stack_net 0
+	end
+
+	// hydro: function udp_socket6(): i32
+	contract udp_socket6
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	// hydro: function udp_socket6_dual(): i32
+	contract udp_socket6_dual
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 128
+		stack_net 0
+	end
+
+	// hydro: function udp_bind6(sock: i32, addr: *const u8, port_host: u16): i32
+	contract udp_bind6
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 96
+		stack_net 0
+	end
+
+	// hydro: function udp_connect6(sock: i32, addr: *const u8, port_host: u16): i32
+	contract udp_connect6
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 96
+		stack_net 0
+	end
+
+	// hydro: function udp_sendto6(sock: i32, buf: *const u8, len: usize, dst_addr: *const u8): isize
+	contract udp_sendto6
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 96
+		stack_net 0
+	end
+
+	// hydro: function udp_recvfrom6(sock: i32, buf: *u8, len: usize, src_addr: *u8): isize
+	contract udp_recvfrom6
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 96
 		stack_net 0
 	end
 
@@ -1463,6 +1521,289 @@ if_abi darwin
 					end
 					if retry == 0 then
 						break
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+			end
+			ret
+		end
+
+	// udp_socket6() -> ret0=fd or -errno (AF_INET6, IPV6_V6ONLY=1)
+	align 16
+	udp_socket6:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, err @ abi.s1
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				a0 = _AF_INET6
+				a1 = dar.SOCK_DGRAM
+				a2 = 0
+				if_arch aarch64
+					mov x16, dar.SYS_SOCKET
+					svc 0x80
+					b.cc .us6a_ok
+					neg x0, x0
+					.us6a_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_SOCKET
+					syscall
+					jnc .us6a_ok
+					neg rax
+					.us6a_ok:
+				end
+				if rv <s 0 then
+					goto .ret
+				end
+				fd = rv
+				a0 = fd
+				a1 = _IPPROTO_IPV6
+				a2 = _IPV6_V6ONLY
+				a3 = 1
+				invoke set_sockopt
+				if rv <s 0 then
+					err = rv
+					a0 = fd
+					invoke close
+					rv = err
+					goto .ret
+				end
+				rv = fd
+				.ret:
+			end
+			ret
+		end
+
+	// udp_socket6_dual() -> ret0=fd or -errno (AF_INET6, IPV6_V6ONLY=0)
+	align 16
+	udp_socket6_dual:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, err @ abi.s1
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				a0 = _AF_INET6
+				a1 = dar.SOCK_DGRAM
+				a2 = 0
+				if_arch aarch64
+					mov x16, dar.SYS_SOCKET
+					svc 0x80
+					b.cc .us6d_ok
+					neg x0, x0
+					.us6d_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_SOCKET
+					syscall
+					jnc .us6d_ok
+					neg rax
+					.us6d_ok:
+				end
+				if rv <s 0 then
+					goto .ret
+				end
+				fd = rv
+				a0 = fd
+				a1 = _IPPROTO_IPV6
+				a2 = _IPV6_V6ONLY
+				a3 = 0
+				invoke set_sockopt
+				if rv <s 0 then
+					err = rv
+					a0 = fd
+					invoke close
+					rv = err
+					goto .ret
+				end
+				rv = fd
+				.ret:
+			end
+			ret
+		end
+
+	// udp_bind6(arg0=sock, arg1=ipv6_addr_16bytes_ptr_or_0, arg2=port_host_u16) -> ret0=0 or -errno
+	align 16
+	udp_bind6:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			frame locals(sa: SockAddrIn6), align 16
+				t0 = 0
+				mem64[stack + frame.sa + 0] = t0
+				mem64[stack + frame.sa + 8] = t0
+				mem64[stack + frame.sa + 16] = t0
+				mem32[stack + frame.sa + 24] = t0:32
+				t0 = SockAddrIn6.SIZE
+				mem8[stack + frame.sa + SockAddrIn6.sin6_len] = t0:32
+				t0 = _AF_INET6
+				mem8[stack + frame.sa + SockAddrIn6.sin6_family] = t0:32
+				t0 = a2
+				t0 &= 0xFF
+				t0 <<= 8
+				t1 = a2
+				t1 >>= 8
+				t1 &= 0xFF
+				t0 |= t1
+				mem16[stack + frame.sa + SockAddrIn6.sin6_port] = t0:32
+				if a1 ~= 0 then
+					t0 = mem64[a1 + 0]
+					mem64[stack + frame.sa + SockAddrIn6.sin6_addr + 0] = t0
+					t0 = mem64[a1 + 8]
+					mem64[stack + frame.sa + SockAddrIn6.sin6_addr + 8] = t0
+				end
+				addr_stack @a1, frame.sa
+				a2 = SockAddrIn6.SIZE
+				if_arch aarch64
+					mov x16, dar.SYS_BIND
+					svc 0x80
+					b.cc .ub6_ok
+					neg x0, x0
+					.ub6_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_BIND
+					syscall
+					jnc .ub6_ok
+					neg rax
+					.ub6_ok:
+				end
+			end
+			ret
+		end
+
+	// udp_connect6(arg0=sock, arg1=ipv6_addr_16bytes_ptr_or_0, arg2=port_host_u16) -> ret0=0 or -errno
+	align 16
+	udp_connect6:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			let fd @ abi.s0, addr @ abi.s1
+			frame save abi.s0, abi.s1, locals(sa: SockAddrIn6), align 16
+				fd = a0
+				addr = a1
+				t0 = 0
+				mem64[stack + frame.sa + 0] = t0
+				mem64[stack + frame.sa + 8] = t0
+				mem64[stack + frame.sa + 16] = t0
+				mem32[stack + frame.sa + 24] = t0:32
+				t0 = SockAddrIn6.SIZE
+				mem8[stack + frame.sa + SockAddrIn6.sin6_len] = t0:32
+				t0 = _AF_INET6
+				mem8[stack + frame.sa + SockAddrIn6.sin6_family] = t0:32
+				t0 = a2
+				t0 &= 0xFF
+				t0 <<= 8
+				t1 = a2
+				t1 >>= 8
+				t1 &= 0xFF
+				t0 |= t1
+				mem16[stack + frame.sa + SockAddrIn6.sin6_port] = t0:32
+				if addr ~= 0 then
+					t0 = mem64[addr + 0]
+					mem64[stack + frame.sa + SockAddrIn6.sin6_addr + 0] = t0
+					t0 = mem64[addr + 8]
+					mem64[stack + frame.sa + SockAddrIn6.sin6_addr + 8] = t0
+				end
+				repeat
+					a0 = fd
+					addr_stack @a1, frame.sa
+					a2 = SockAddrIn6.SIZE
+					if_arch aarch64
+						mov x16, dar.SYS_CONNECT
+						svc 0x80
+						b.cc .uc6_ok
+						neg x0, x0
+						.uc6_ok:
+					elseif_arch x86_64
+						mov eax, 0x2000000 | dar.SYS_CONNECT
+						syscall
+						jnc .uc6_ok
+						neg rax
+						.uc6_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+			end
+			ret
+		end
+
+	// udp_sendto6(arg0=sock, arg1=buf, arg2=len, arg3=SockAddrIn6*) -> ret0=bytes_sent or -errno
+	align 16
+	udp_sendto6:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, dst @ abi.s3
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				fd = a0
+				buf = a1
+				len = a2
+				dst = a3
+				repeat
+					a0 = fd
+					a1 = buf
+					a2 = len
+					a3 = 0
+					a4 = dst
+					a5 = SockAddrIn6.SIZE
+					if_arch aarch64
+						mov x16, dar.SYS_SENDTO
+						svc 0x80
+						b.cc .ust6_ok
+						neg x0, x0
+						.ust6_ok:
+					elseif_arch x86_64
+						xor r10d, r10d
+						mov eax, 0x2000000 | dar.SYS_SENDTO
+						syscall
+						jnc .ust6_ok
+						neg rax
+						.ust6_ok:
+					end
+					t0 = -dar.EINTR
+				until rv ~= t0
+			end
+			ret
+		end
+
+	// udp_recvfrom6(arg0=sock, arg1=buf, arg2=len, arg3=SockAddrIn6*_or_0) -> ret0=bytes_read or -errno
+	align 16
+	udp_recvfrom6:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, src @ abi.s3
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(slen: u32), align 16
+				fd = a0
+				buf = a1
+				len = a2
+				src = a3
+				repeat
+					a0 = fd
+					a1 = buf
+					a2 = len
+					a3 = 0
+					a4 = src
+					if a4 ~= 0 then
+						t0 = SockAddrIn6.SIZE
+						mem32[stack + frame.slen] = t0:32
+						addr_stack @a5, frame.slen
+					else
+						a5 = 0
+					end
+					if_arch aarch64
+						mov x16, dar.SYS_RECVFROM
+						svc 0x80
+						b.cc .urf6_ok
+						neg x0, x0
+						.urf6_ok:
+					elseif_arch x86_64
+						xor r10d, r10d
+						mov eax, 0x2000000 | dar.SYS_RECVFROM
+						syscall
+						jnc .urf6_ok
+						neg rax
+						.urf6_ok:
 					end
 					t0 = -dar.EINTR
 				until rv ~= t0
