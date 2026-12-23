@@ -16,6 +16,7 @@ export struct Part
 	length: usize
 	opacity: u8
 	evenodd: bool
+	color: [9]u8
 end
 
 export struct Icon

@@ -46,7 +46,17 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
   pack, including metadata, outline deltas, layer costs and CRC32C. The CLI
   selects this path for `.glyf` output. For VEX input, call `glyf3_vex.read_icon`
   with a zeroed `Icon` to size the `parts` and `paths` arrays, allocate `count`
-  parts and `length` bytes, then call again. Paint slices borrow the input.
+  parts and `length` bytes, then call again. Each returned part owns its paint
+  bytes; keep the parts array at a stable address.
+- `std/vex/geometry.hydro`: `Sink` receives a canvas and painted shapes in
+  top-left coordinates. Events are borrowed during the callback. The first
+  callback error stops delivery. Open filled contours close on move or shape end.
+  `std/vex/filled.hydro` consumes immutable, previously validated VEX using
+  `std/vex/scan.asm` (exact decimal millionths, before renderer Q16 rounding).
+- `std/font/glyf3_source.hydro`: `init` directs the sink to an `Icon` or to
+  GLYFT. For GLYFT, measure with nil output, call `finish` and use `out.length`
+  as the split for the writing pass. This writes outlines and layers in parallel
+  without replaying the input for layer declarations.
 - `std/font/glyf3_vex.hydro`: `import_icon` validates VEX text and emits an
   editable GLYFT face with one mapped `icon` (CLI default U+E000). Canvas
   height sets units and baseline; width sets advance. Supports solid/current

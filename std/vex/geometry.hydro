@@ -1,0 +1,66 @@
+// Streaming, integral, filled artwork in top-left canvas coordinates.
+// A paint or event is borrowed only until the receiver returns.
+module_version 1, 0, 0
+
+export const MOVE: u8 = 0
+export const LINE: u8 = 1
+export const QUAD: u8 = 2
+export const CUBIC: u8 = 3
+export const CLOSE: u8 = 4
+export const CANVAS: u8 = 5
+export const BEGIN_SHAPE: u8 = 6
+export const END_SHAPE: u8 = 7
+
+export struct Paint
+	ink: *const u8
+	length: usize
+	x: i64
+	y: i64
+	opacity: u8
+	evenodd: bool
+end
+
+export struct Event
+	kind: u8
+	paint: *const Paint
+	xy: [6]i64
+end
+
+export struct Sink
+	state: *u8
+	receive: function(*u8, *const Event): u32
+	status: u32
+	active: bool
+end
+
+region text
+	export function send(s: *Sink, event: *const Event)
+		if s.status ~= 0 then return end
+		if s.active and (event.kind == MOVE or event.kind == END_SHAPE) then
+			local close: Event = { kind = CLOSE, ..0 }
+			s.status = s.receive(s.state, &close)
+			if s.status ~= 0 then return end
+		end
+		s.active = event.kind < CLOSE
+		s.status = s.receive(s.state, event)
+	end
+
+	export function begin_shape(s: *Sink, paint: *const Paint)
+		local event: Event = { kind = BEGIN_SHAPE, paint = paint, ..0 }
+		send(s, &event)
+	end
+
+	export function point(s: *Sink, kind: u8, x: i64, y: i64)
+		local event: Event = { kind = kind, ..0 }
+		event.xy[0] = x
+		event.xy[1] = y
+		send(s, &event)
+	end
+
+	export function rectangle(s: *Sink, x: i64, y: i64, width: i64, height: i64)
+		point(s, MOVE, x, y)
+		point(s, LINE, x + width, y)
+		point(s, LINE, x + width, y + height)
+		point(s, LINE, x, y + height)
+	end
+end

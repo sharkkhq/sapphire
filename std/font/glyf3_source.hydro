@@ -1,0 +1,180 @@
+// Integral artwork -> layered GLYFT or compact icon paths. The sizing pass
+// supplies the split between outlines and layers so neither needs replay.
+module_version 1, 0, 0
+
+import "std/vex/geometry.asm" as geo
+import "std/ds/writer.asm" as writer
+import "std/font/glyf3_icon.asm" as icons
+import "std/font/glyf3.asm" as font
+import "std/mem.asm" as mem
+
+export const UNSUPPORTED: u32 = 2
+export const RANGE: u32 = 3
+
+const assert(geo.MOVE == font.MOVE and geo.LINE == font.LINE and geo.QUAD == font.QUAD)
+const assert(geo.CUBIC == font.CUBIC and geo.CLOSE == font.CLOSE)
+
+export struct Builder
+	sink: geo.Sink
+	out: writer.Writer
+	layers: writer.Writer
+	icon: *icons.Icon
+	count: u32
+	width: i64
+	height: i64
+	x: i64
+	y: i64
+end
+
+region text
+	function delta(w: *writer.Writer, difference: i64)
+		local value = (difference * 2) as u32
+		if difference < 0 then value = ~value end
+		while value >= 128 do
+			writer.put_byte(w, (128 | (value & 127)) as u8)
+			value >>= 7
+		end
+		writer.put_byte(w, value as u8)
+	end
+
+	function start(b: *Builder, paint: *const geo.Paint): u32
+		if paint == nil or paint.ink == nil or (paint.length ~= 7 and paint.length ~= 9) then return font.INVALID end
+		if paint.x < -2147483648 or paint.x > 2147483647 or paint.y < -2147483647 or paint.y > 2147483648 then return RANGE end
+		local w = &b.out
+		if b.icon ~= nil then
+			b.x = 0
+			b.y = 0
+			if b.icon.parts ~= nil then
+				if b.count >= b.icon.count then return font.NO_SPACE end
+				local part = &b.icon.parts[b.count]
+				part.start = w.length as u32
+				part.commands = 0
+				part.x = paint.x as i32
+				part.y = (0 - paint.y) as i32
+				part.opacity = paint.opacity
+				part.evenodd = paint.evenodd
+				local _ = mem.copy(&part.color[0], paint.ink, paint.length)
+				part.ink = &part.color[0]
+				part.length = paint.length
+			end
+		else
+			writer.text(w, "\tglyph part")
+			writer.unsigned(w, b.count as u64)
+			writer.text(w, "\n\t\tadvance ")
+			writer.number(w, b.width)
+			writer.put_byte(w, 10)
+			if paint.evenodd then writer.text(w, "\t\tfill evenodd\n") end
+			local layers = &b.layers
+			writer.text(layers, "\t\tlayer part")
+			writer.unsigned(layers, b.count as u64)
+			writer.put_byte(layers, 32)
+			writer.append(layers, paint.ink, paint.length)
+			if paint.x ~= 0 or paint.y ~= 0 or paint.opacity ~= 255 then
+				writer.put_byte(layers, 32)
+				writer.number(layers, paint.x)
+				writer.put_byte(layers, 32)
+				writer.number(layers, 0 - paint.y)
+				writer.put_byte(layers, 32)
+				writer.unsigned(layers, paint.opacity as u64)
+			end
+			writer.put_byte(layers, 10)
+		end
+		b.count += 1
+		return font.OK
+	end
+
+	function receive(state: *u8, event: *const geo.Event): u32
+		local b = state as *Builder
+		local w = &b.out
+		local kind = event.kind
+		if kind == geo.CANVAS then
+			b.width = event.xy[0]
+			b.height = event.xy[1]
+			if b.width <= 0 or b.height <= 0 or b.width > 0x7fffffff or b.height > 0x7fffffff then return RANGE end
+			if b.icon == nil then
+				writer.text(w, "glyf 3\nfamily Icon\nunits ")
+				writer.number(w, b.height)
+				writer.text(w, "\nascent ")
+				writer.number(w, b.height)
+				writer.text(w, "\ndescent 0\nface regular\n")
+			end
+			return font.OK
+		elseif kind == geo.BEGIN_SHAPE then return start(b, event.paint)
+		elseif kind == geo.END_SHAPE then
+			if b.icon == nil then writer.text(w, "\tend\n") end
+			return font.OK
+		end
+		if kind > geo.CLOSE or b.count == 0 then return font.INVALID end
+		if b.icon ~= nil then
+			writer.put_byte(w, kind)
+			if b.icon.parts ~= nil then b.icon.parts[b.count - 1].commands += 1 end
+		elseif kind == geo.MOVE then writer.text(w, "\t\tmove")
+		elseif kind == geo.LINE then writer.text(w, "\t\tline")
+		elseif kind == geo.QUAD then writer.text(w, "\t\tquad")
+		elseif kind == geo.CUBIC then writer.text(w, "\t\tcubic")
+		else writer.text(w, "\t\tclose") end
+		local points = kind as u32
+		if kind == geo.MOVE then points = 1 elseif kind == geo.CLOSE then points = 0 end
+		local i: u32 = 0
+		while i < points * 2 do
+			local x = event.xy[i]
+			local y = b.height - event.xy[i + 1]
+			if x < -32768 or x > 32767 or y < -32768 or y > 32767 then return RANGE end
+			if b.icon ~= nil then
+				delta(w, x - b.x)
+				delta(w, y - b.y)
+				b.x = x
+				b.y = y
+			else
+				writer.put_byte(w, 32)
+				writer.number(w, x)
+				writer.put_byte(w, 32)
+				writer.number(w, y)
+			end
+			i += 2
+		end
+		if b.icon == nil then writer.put_byte(w, 10) end
+		return font.OK
+	end
+
+	export function init(b: *Builder, icon: *icons.Icon, output: *u8, capacity: usize, split: usize)
+		local empty: Builder = { ..0 }
+		b.* = empty
+		b.sink.state = b as *u8
+		b.sink.receive = receive
+		b.icon = icon
+		if icon ~= nil then
+			if (icon.paths == nil) ~= (icon.parts == nil) then b.sink.status = font.INVALID end
+			writer.init(&b.out, icon.paths, icon.length as usize)
+		elseif output ~= nil then
+			if split > capacity then split = capacity end
+			writer.init(&b.out, output, split)
+			writer.init(&b.layers, &output[split], capacity - split)
+		end
+	end
+
+	export function finish(b: *Builder, code: u32): (usize, u32)
+		if b.sink.status ~= 0 then return 0, b.sink.status end
+		if b.count == 0 then return 0, UNSUPPORTED end
+		if b.icon == nil then
+			if code > 0x10ffff or (code >= 0xd800 and code <= 0xdfff) then return 0, font.INVALID end
+			writer.text(&b.out, "\tglyph icon U+")
+			writer.hex(&b.out, code as u64, 1, false)
+			writer.text(&b.out, "\n\t\tadvance ")
+			writer.number(&b.out, b.width)
+			writer.put_byte(&b.out, 10)
+			writer.text(&b.layers, "\tend\nend\n")
+		end
+		local a, first = writer.status(&b.out)
+		local z, last = writer.status(&b.layers)
+		if first > writer.NO_SPACE or last > writer.NO_SPACE or a > 0xffffffff then return 0, font.INVALID end
+		if first ~= writer.OK or last ~= writer.OK then return a + z, font.NO_SPACE end
+		if b.icon ~= nil then
+			b.icon.width = b.width as u32
+			b.icon.height = b.height as u32
+			b.icon.count = b.count
+			b.icon.length = a as u32
+		elseif b.out.output ~= nil and b.out.capacity ~= a then return 0, font.INVALID end
+		return a + z, font.OK
+	end
+end

@@ -19,6 +19,9 @@ import "std/font/glyf3.asm" as font
 import "std/font/glyf3_svg.asm" as glyph_svg
 import "std/font/glyf3_pack.asm" as packs
 import "std/font/glyf3_icon.asm" as icons
+import "std/vex/filled.asm" as filled
+import "std/vex/geometry.asm" as geo
+import "std/font/glyf3_source.asm" as source
 import "std/font/glyf3_vex.asm" as glyph_vex
 import "std/font/sfnt.asm" as sfnt
 import "build/glyf/cli.asm" as cli
@@ -55,8 +58,12 @@ emit glyph_svg.rodata
 emit packs.text
 emit icons.text
 emit icons.rodata
+emit geo.text
+emit source.text
+emit source.rodata
 emit glyph_vex.text
-emit glyph_vex.rodata
+emit filled.text
+emit filled.rodata
 emit sfnt.text
 emit cli.text
 emit cli.rodata

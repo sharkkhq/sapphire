@@ -15,8 +15,9 @@ struct Part, layout=c
 	length: u64 // hydro: usize
 	opacity: u8
 	evenodd: u8 // hydro: bool
+	color: u8[9] // hydro: [9]u8
 end
-assert Part.SIZE == 40
+assert Part.SIZE == 48
 assert Part.start == 0
 assert Part.commands == 4
 assert Part.x == 8
@@ -25,6 +26,7 @@ assert Part.ink == 16
 assert Part.length == 24
 assert Part.opacity == 32
 assert Part.evenodd == 33
+assert Part.color == 34
 
 struct Icon, layout=c
 	parts: u64 // hydro: *Part
@@ -62,11 +64,11 @@ contract write
 	stack_net 0
 end
 region text
-// @hydro-local paint part const*Part glyf3_icon.hydro 31 1 0 0 8 7
-// @hydro-local paint link *font.Link glyf3_icon.hydro 31 1 1 0 8 7
-// @hydro-local paint bytes [4]u8 glyf3_icon.hydro 39 0 0 8 4 2
-// @hydro-local paint ok bool glyf3_icon.hydro 41 1 0 0 1 6
-// @loc glyf3_icon.hydro:31
+// @hydro-local paint part const*Part glyf3_icon.hydro 32 1 0 0 8 7
+// @hydro-local paint link *font.Link glyf3_icon.hydro 32 1 1 0 8 7
+// @hydro-local paint bytes [4]u8 glyf3_icon.hydro 40 0 0 8 4 2
+// @hydro-local paint ok bool glyf3_icon.hydro 42 1 0 0 1 6
+// @loc glyf3_icon.hydro:32
 align 4
 paint:
 	do
@@ -77,20 +79,20 @@ paint:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc glyf3_icon.hydro:32
+			// @loc glyf3_icon.hydro:33
 			t0 = mem64[r_s0 + 16]
 			if t0 == 0 then
 				r0 = 0
 				goto .L0
 			end
-			// @loc glyf3_icon.hydro:33
+			// @loc glyf3_icon.hydro:34
 			t0 = mem64[r_s0 + 24]
 			if t0 ~= 7 then
 				goto .L1
 			end
 			t0 = mem64[r_s0 + 16]
 			a0 := t0
-			addr @t0, _hstr_71
+			addr @t0, _hstr_75
 			a1 := t0
 			a2 = 7
 			invoke mem.eq
@@ -98,17 +100,17 @@ paint:
 			if t0 == 0 then
 				goto .L1
 			end
-			// @loc glyf3_icon.hydro:34
+			// @loc glyf3_icon.hydro:35
 			t0 = 1
 			mem8[r_s1 + 16] = t0
-			// @loc glyf3_icon.hydro:35
+			// @loc glyf3_icon.hydro:36
 			t0 = 0
 			mem32[r_s1 + 12] = t0
-			// @loc glyf3_icon.hydro:36
+			// @loc glyf3_icon.hydro:37
 			r0 = 1
 			goto .L0
 			.L1:
-			// @loc glyf3_icon.hydro:38
+			// @loc glyf3_icon.hydro:39
 			t0 = mem64[r_s0 + 24]
 			if t0 == 7 then
 				goto .L4
@@ -127,8 +129,8 @@ paint:
 			r0 = 0
 			goto .L0
 			.L2:
-			// @loc glyf3_icon.hydro:39
 			// @loc glyf3_icon.hydro:40
+			// @loc glyf3_icon.hydro:41
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -137,7 +139,7 @@ paint:
 			t1 := t0
 			t0 = 255
 			mem8[t1] = t0
-			// @loc glyf3_icon.hydro:41
+			// @loc glyf3_icon.hydro:42
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -156,17 +158,17 @@ paint:
 			a3 = 4
 			invoke codec.hex_decode
 			r_s0 := r1
-			// @loc glyf3_icon.hydro:42
+			// @loc glyf3_icon.hydro:43
 			if r_s0 ~= 0 then
 				goto .L5
 			end
 			r0 = 0
 			goto .L0
 			.L5:
-			// @loc glyf3_icon.hydro:43
+			// @loc glyf3_icon.hydro:44
 			t0 = 2
 			mem8[r_s1 + 16] = t0
-			// @loc glyf3_icon.hydro:44
+			// @loc glyf3_icon.hydro:45
 			addr_stack @t0, frame.l2
 			t0 = mem8[t0]
 			t0:32 <<= 24
@@ -191,19 +193,19 @@ paint:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			mem32[r_s1 + 12] = t0
-			// @loc glyf3_icon.hydro:45
+			// @loc glyf3_icon.hydro:46
 			r0 = 1
 			.L0:
 		end
 		ret
 	end
 
-// @hydro-local metadata w *writer.Writer glyf3_icon.hydro 48 1 1 0 8 7
-// @hydro-local metadata icon const*Icon glyf3_icon.hydro 48 1 2 0 8 7
-// @hydro-local metadata rules bool glyf3_icon.hydro 48 1 4 0 1 7
-// @hydro-local metadata i u32 glyf3_icon.hydro 50 1 0 0 4 6
-// @hydro-local metadata part *Part glyf3_icon.hydro 52 1 3 0 8 6
-// @loc glyf3_icon.hydro:48
+// @hydro-local metadata w *writer.Writer glyf3_icon.hydro 49 1 1 0 8 7
+// @hydro-local metadata icon const*Icon glyf3_icon.hydro 49 1 2 0 8 7
+// @hydro-local metadata rules bool glyf3_icon.hydro 49 1 4 0 1 7
+// @hydro-local metadata i u32 glyf3_icon.hydro 51 1 0 0 4 6
+// @hydro-local metadata part *Part glyf3_icon.hydro 53 1 3 0 8 6
+// @loc glyf3_icon.hydro:49
 align 4
 metadata:
 	do
@@ -215,142 +217,142 @@ metadata:
 			r_s1 := a0
 			r_s2 := a1
 			r_s4 := a2
-			// @loc glyf3_icon.hydro:49
+			// @loc glyf3_icon.hydro:50
 			a0 := r_s1
-			addr @t0, _hstr_195
+			addr @t0, _hstr_199
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:50
-			r_s0 = 0
 			// @loc glyf3_icon.hydro:51
+			r_s0 = 0
+			// @loc glyf3_icon.hydro:52
 			.L7:
 			t0 = mem32[r_s2 + 16]
 			if r_s0 >=u t0 then
 				goto .L8
 			end
-			// @loc glyf3_icon.hydro:52
+			// @loc glyf3_icon.hydro:53
 			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t1 = 40
+			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc glyf3_icon.hydro:53
+			// @loc glyf3_icon.hydro:54
 			if r_s0 >u 0 then
 				a0 := r_s1
-				addr @t0, _hstr_219
+				addr @t0, _hstr_223
 				a1 := t0
 				invoke writer.text
 			end
-			// @loc glyf3_icon.hydro:54
+			// @loc glyf3_icon.hydro:55
 			a0 := r_s1
-			addr @t0, _hstr_226
+			addr @t0, _hstr_230
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:55
+			// @loc glyf3_icon.hydro:56
 			a0 := r_s1
 			t0 := r_s0
 			a1 := t0
 			invoke writer.number
-			// @loc glyf3_icon.hydro:56
+			// @loc glyf3_icon.hydro:57
 			a0 := r_s1
-			addr @t0, _hstr_240
+			addr @t0, _hstr_244
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:57
+			// @loc glyf3_icon.hydro:58
 			a0 := r_s1
 			t0 = mem64[r_s3 + 16]
 			a1 := t0
 			t0 = mem64[r_s3 + 24]
 			a2 := t0
 			invoke writer.append
-			// @loc glyf3_icon.hydro:58
+			// @loc glyf3_icon.hydro:59
 			a0 := r_s1
-			addr @t0, _hstr_255
+			addr @t0, _hstr_259
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:59
+			// @loc glyf3_icon.hydro:60
 			a0 := r_s1
 			t0 = smem32[r_s3 + 8]
 			a1 := t0
 			invoke writer.number
-			// @loc glyf3_icon.hydro:60
+			// @loc glyf3_icon.hydro:61
 			a0 := r_s1
-			addr @t0, _hstr_270
+			addr @t0, _hstr_274
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:61
+			// @loc glyf3_icon.hydro:62
 			a0 := r_s1
 			t0 = smem32[r_s3 + 12]
 			a1 := t0
 			invoke writer.number
-			// @loc glyf3_icon.hydro:62
+			// @loc glyf3_icon.hydro:63
 			a0 := r_s1
-			addr @t0, _hstr_285
+			addr @t0, _hstr_289
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:63
+			// @loc glyf3_icon.hydro:64
 			a0 := r_s1
 			t0 = mem8[r_s3 + 32]
 			a1 := t0
 			invoke writer.number
-			// @loc glyf3_icon.hydro:64
+			// @loc glyf3_icon.hydro:65
 			a0 := r_s1
-			addr @t0, _hstr_300
+			addr @t0, _hstr_304
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:65
+			// @loc glyf3_icon.hydro:66
 			r_s0:32 += 1
 			goto .L7
 			.L8:
-			// @loc glyf3_icon.hydro:67
+			// @loc glyf3_icon.hydro:68
 			a0 := r_s1
-			addr @t0, _hstr_310
+			addr @t0, _hstr_314
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:69
+			// @loc glyf3_icon.hydro:70
 			if r_s4 ~= 0 then
-				// @loc glyf3_icon.hydro:70
-				r_s0 = 0
 				// @loc glyf3_icon.hydro:71
+				r_s0 = 0
+				// @loc glyf3_icon.hydro:72
 				.L9:
 				t0 = mem32[r_s2 + 16]
 				if r_s0 >=u t0 then
 					goto .L10
 				end
-				// @loc glyf3_icon.hydro:72
+				// @loc glyf3_icon.hydro:73
 				t0 = mem64[r_s2]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				t1 = 40
+				t1 = 48
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0 + 33]
 				if t0 ~= 0 then
-					// @loc glyf3_icon.hydro:73
+					// @loc glyf3_icon.hydro:74
 					a0 := r_s1
-					addr @t0, _hstr_332
+					addr @t0, _hstr_336
 					a1 := t0
 					invoke writer.text
-					// @loc glyf3_icon.hydro:74
+					// @loc glyf3_icon.hydro:75
 					a0 := r_s1
 					t0 := r_s0
 					a1 := t0
 					invoke writer.number
-					// @loc glyf3_icon.hydro:75
+					// @loc glyf3_icon.hydro:76
 					a0 := r_s1
-					addr @t0, _hstr_346
+					addr @t0, _hstr_350
 					a1 := t0
 					invoke writer.text
 				end
-				// @loc glyf3_icon.hydro:77
+				// @loc glyf3_icon.hydro:78
 				if r_s0 == 0 then
 					r_s0 = 1
 				else
-					// @loc glyf3_icon.hydro:78
+					// @loc glyf3_icon.hydro:79
 					t0 = mem32[r_s2 + 16]
 					t0:32 -= 1
 					movi @t1, 2576980378
@@ -366,7 +368,7 @@ metadata:
 						t0 = 10
 						r_s0:32 *= t0:32
 					else
-						// @loc glyf3_icon.hydro:80
+						// @loc glyf3_icon.hydro:81
 						.L11:
 						if r_s0 <=u 0 then
 							goto .L12
@@ -411,52 +413,52 @@ metadata:
 						r_s0 := t0
 						goto .L11
 						.L12:
-						// @loc glyf3_icon.hydro:81
+						// @loc glyf3_icon.hydro:82
 						if r_s0 == 0 then
 							goto .L10
 						end
-						// @loc glyf3_icon.hydro:82
+						// @loc glyf3_icon.hydro:83
 						r_s0:32 += 1
 					end
 				end
 				goto .L9
 				.L10:
 			end
-			// @loc glyf3_icon.hydro:86
+			// @loc glyf3_icon.hydro:87
 			a0 := r_s1
-			addr @t0, _hstr_407
+			addr @t0, _hstr_411
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:87
-			r_s0 = 0
 			// @loc glyf3_icon.hydro:88
+			r_s0 = 0
+			// @loc glyf3_icon.hydro:89
 			.L14:
 			t0 = mem32[r_s2 + 16]
 			if r_s0 >=u t0 then
 				goto .L15
 			end
-			// @loc glyf3_icon.hydro:89
+			// @loc glyf3_icon.hydro:90
 			a0 := r_s1
-			addr @t0, _hstr_421
+			addr @t0, _hstr_425
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:90
+			// @loc glyf3_icon.hydro:91
 			a0 := r_s1
 			t0 := r_s0
 			a1 := t0
 			invoke writer.number
-			// @loc glyf3_icon.hydro:91
+			// @loc glyf3_icon.hydro:92
 			a0 := r_s1
-			addr @t0, _hstr_435
+			addr @t0, _hstr_439
 			a1 := t0
 			invoke writer.text
-			// @loc glyf3_icon.hydro:92
+			// @loc glyf3_icon.hydro:93
 			r_s0:32 += 1
 			goto .L14
 			.L15:
-			// @loc glyf3_icon.hydro:94
+			// @loc glyf3_icon.hydro:95
 			a0 := r_s1
-			addr @t0, _hstr_445
+			addr @t0, _hstr_449
 			a1 := t0
 			invoke writer.text
 			.L6:
@@ -464,36 +466,36 @@ metadata:
 		ret
 	end
 
-// @hydro-local write icon const*Icon glyf3_icon.hydro 97 1 1 0 8 7
-// @hydro-local write code u32 glyf3_icon.hydro 97 1 3 0 4 7
-// @hydro-local write output *u8 glyf3_icon.hydro 97 0 0 8 8 3
-// @hydro-local write capacity usize glyf3_icon.hydro 97 1 4 0 8 7
-// @hydro-local write rules bool glyf3_icon.hydro 100 0 0 16 1 2
-// @hydro-local write cost u64 glyf3_icon.hydro 101 0 0 24 8 2
-// @hydro-local write i u32 glyf3_icon.hydro 102 1 0 0 4 6
-// @hydro-local write link font.Link glyf3_icon.hydro 103 0 0 96 20 2
-// @hydro-local write part *Part glyf3_icon.hydro 105 1 2 0 8 6
-// @hydro-local write count u32 glyf3_icon.hydro 111 0 0 32 4 2
-// @hydro-local write entries u32 glyf3_icon.hydro 112 1 2 0 4 6
-// @hydro-local write meta writer.Writer glyf3_icon.hydro 114 0 0 120 32 2
-// @hydro-local write pack packs.Pack glyf3_icon.hydro 117 0 0 152 40 2
-// @hydro-local write info *font.Info glyf3_icon.hydro 119 1 2 0 8 6
-// @hydro-local write json *u8 glyf3_icon.hydro 120 0 0 40 8 2
-// @hydro-local write mapping *font.Mapping glyf3_icon.hydro 121 0 0 48 8 2
-// @hydro-local write glyphs *font.Glyph glyf3_icon.hydro 122 0 0 56 8 2
-// @hydro-local write paths *u8 glyf3_icon.hydro 123 0 0 64 8 2
-// @hydro-local write winding *u8 glyf3_icon.hydro 124 0 0 72 8 2
-// @hydro-local write links usize glyf3_icon.hydro 126 1 4 0 8 6
-// @hydro-local write ranges *font.Links glyf3_icon.hydro 127 1 4 0 8 6
-// @hydro-local write expected usize glyf3_icon.hydro 135 1 2 0 8 6
-// @hydro-local write _ *u8 glyf3_icon.hydro 141 0 0 80 8 2
-// @hydro-local write records *font.Link glyf3_icon.hydro 142 0 0 88 8 2
-// @hydro-local write glyph *font.Glyph glyf3_icon.hydro 145 1 3 0 8 6
-// @hydro-local write part *Part glyf3_icon.hydro 157 1 2 0 8 6
-// @hydro-local write size usize glyf3_icon.hydro 171 1 0 0 8 6
-// @hydro-local write status u32 glyf3_icon.hydro 171 1 1 0 4 6
-// @hydro-local write view font.Face glyf3_icon.hydro 173 0 0 192 176 2
-// @loc glyf3_icon.hydro:97
+// @hydro-local write icon const*Icon glyf3_icon.hydro 98 1 1 0 8 7
+// @hydro-local write code u32 glyf3_icon.hydro 98 1 3 0 4 7
+// @hydro-local write output *u8 glyf3_icon.hydro 98 0 0 8 8 3
+// @hydro-local write capacity usize glyf3_icon.hydro 98 1 4 0 8 7
+// @hydro-local write rules bool glyf3_icon.hydro 101 0 0 16 1 2
+// @hydro-local write cost u64 glyf3_icon.hydro 102 0 0 24 8 2
+// @hydro-local write i u32 glyf3_icon.hydro 103 1 0 0 4 6
+// @hydro-local write link font.Link glyf3_icon.hydro 104 0 0 96 20 2
+// @hydro-local write part *Part glyf3_icon.hydro 106 1 2 0 8 6
+// @hydro-local write count u32 glyf3_icon.hydro 112 0 0 32 4 2
+// @hydro-local write entries u32 glyf3_icon.hydro 113 1 2 0 4 6
+// @hydro-local write meta writer.Writer glyf3_icon.hydro 115 0 0 120 32 2
+// @hydro-local write pack packs.Pack glyf3_icon.hydro 118 0 0 152 40 2
+// @hydro-local write info *font.Info glyf3_icon.hydro 120 1 2 0 8 6
+// @hydro-local write json *u8 glyf3_icon.hydro 121 0 0 40 8 2
+// @hydro-local write mapping *font.Mapping glyf3_icon.hydro 122 0 0 48 8 2
+// @hydro-local write glyphs *font.Glyph glyf3_icon.hydro 123 0 0 56 8 2
+// @hydro-local write paths *u8 glyf3_icon.hydro 124 0 0 64 8 2
+// @hydro-local write winding *u8 glyf3_icon.hydro 125 0 0 72 8 2
+// @hydro-local write links usize glyf3_icon.hydro 127 1 4 0 8 6
+// @hydro-local write ranges *font.Links glyf3_icon.hydro 128 1 4 0 8 6
+// @hydro-local write expected usize glyf3_icon.hydro 136 1 2 0 8 6
+// @hydro-local write _ *u8 glyf3_icon.hydro 142 0 0 80 8 2
+// @hydro-local write records *font.Link glyf3_icon.hydro 143 0 0 88 8 2
+// @hydro-local write glyph *font.Glyph glyf3_icon.hydro 146 1 3 0 8 6
+// @hydro-local write part *Part glyf3_icon.hydro 158 1 2 0 8 6
+// @hydro-local write size usize glyf3_icon.hydro 172 1 0 0 8 6
+// @hydro-local write status u32 glyf3_icon.hydro 172 1 1 0 4 6
+// @hydro-local write view font.Face glyf3_icon.hydro 174 0 0 192 176 2
+// @loc glyf3_icon.hydro:98
 align 4
 write:
 	do
@@ -506,7 +508,7 @@ write:
 			r_s3:32 := a1:32
 			mem64[stack + frame.l2] = a2
 			r_s4 := a3
-			// @loc glyf3_icon.hydro:98
+			// @loc glyf3_icon.hydro:99
 			if r_s1 == 0 then
 				goto .L18
 			end
@@ -535,7 +537,7 @@ write:
 			r0 = mem64[stack + frame.e0]
 			goto .L16
 			.L17:
-			// @loc glyf3_icon.hydro:99
+			// @loc glyf3_icon.hydro:100
 			movi @t0, 1114111
 			if r_s3 >u t0 then
 				goto .L20
@@ -575,15 +577,15 @@ write:
 			r0 = mem64[stack + frame.e0]
 			goto .L16
 			.L19:
-			// @loc glyf3_icon.hydro:100
+			// @loc glyf3_icon.hydro:101
 			t0 = 0
 			mem64[stack + frame.l4] = t0
-			// @loc glyf3_icon.hydro:101
+			// @loc glyf3_icon.hydro:102
 			t0 = 1
 			mem64[stack + frame.l5] = t0
-			// @loc glyf3_icon.hydro:102
-			r_s0 = 0
 			// @loc glyf3_icon.hydro:103
+			r_s0 = 0
+			// @loc glyf3_icon.hydro:104
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -591,22 +593,22 @@ write:
 			mem64[t1] = t0
 			mem64[t1 + 8] = t0
 			mem32[t1 + 16] = t0
-			// @loc glyf3_icon.hydro:104
+			// @loc glyf3_icon.hydro:105
 			.L22:
 			t0 = mem32[r_s1 + 16]
 			if r_s0 >=u t0 then
 				goto .L23
 			end
-			// @loc glyf3_icon.hydro:105
+			// @loc glyf3_icon.hydro:106
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t1 = 40
+			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc glyf3_icon.hydro:106
+			// @loc glyf3_icon.hydro:107
 			a0 := r_s2
 			addr_stack @t0, frame.l7
 			a1 := t0
@@ -622,7 +624,7 @@ write:
 			r0 = mem64[stack + frame.e0]
 			goto .L16
 			.L24:
-			// @loc glyf3_icon.hydro:107
+			// @loc glyf3_icon.hydro:108
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
 				goto .L25
@@ -630,43 +632,43 @@ write:
 			t0 = mem8[r_s2 + 33]
 			.L25:
 			mem64[stack + frame.l4] = t0
-			// @loc glyf3_icon.hydro:108
+			// @loc glyf3_icon.hydro:109
 			t0 = mem32[r_s2 + 4]
 			t0 += 1
 			t1 := t0
 			t0 = mem64[stack + frame.l5]
 			t0 += t1
 			mem64[stack + frame.l5] = t0
-			// @loc glyf3_icon.hydro:109
+			// @loc glyf3_icon.hydro:110
 			r_s0:32 += 1
 			goto .L22
 			.L23:
-			// @loc glyf3_icon.hydro:111
+			// @loc glyf3_icon.hydro:112
 			t0 = mem32[r_s1 + 16]
 			t0:32 += 1
 			mem64[stack + frame.l9] = t0
-			// @loc glyf3_icon.hydro:112
-			r_s2 = 6
 			// @loc glyf3_icon.hydro:113
+			r_s2 = 6
+			// @loc glyf3_icon.hydro:114
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
 				r_s2:32 += 1
 			end
-			// @loc glyf3_icon.hydro:114
 			// @loc glyf3_icon.hydro:115
+			// @loc glyf3_icon.hydro:116
 			addr_stack @t0, frame.l11
 			a0 := t0
 			a1 = 0
 			a2 = 0
 			invoke writer.init
-			// @loc glyf3_icon.hydro:116
+			// @loc glyf3_icon.hydro:117
 			addr_stack @t0, frame.l11
 			a0 := t0
 			a1 := r_s1
 			a2 = mem64[stack + frame.l4]
 			invoke metadata
-			// @loc glyf3_icon.hydro:117
 			// @loc glyf3_icon.hydro:118
+			// @loc glyf3_icon.hydro:119
 			addr_stack @t0, frame.l12
 			a0 := t0
 			a1 = mem64[stack + frame.l2]
@@ -681,7 +683,7 @@ write:
 				mov x4, @t0
 			end
 			invoke packs.init
-			// @loc glyf3_icon.hydro:119
+			// @loc glyf3_icon.hydro:120
 			addr_stack @t0, frame.l12
 			a0 := t0
 			a1 = 0
@@ -690,7 +692,7 @@ write:
 			invoke packs.section
 			t0 := r0
 			r_s2 := t0
-			// @loc glyf3_icon.hydro:120
+			// @loc glyf3_icon.hydro:121
 			addr_stack @t0, frame.l12
 			a0 := t0
 			a1 = 0
@@ -701,7 +703,7 @@ write:
 			invoke packs.section
 			t0 := r0
 			mem64[stack + frame.l14] = t0
-			// @loc glyf3_icon.hydro:121
+			// @loc glyf3_icon.hydro:122
 			addr_stack @t0, frame.l12
 			a0 := t0
 			a1 = 0
@@ -710,7 +712,7 @@ write:
 			invoke packs.section
 			t0 := r0
 			mem64[stack + frame.l15] = t0
-			// @loc glyf3_icon.hydro:122
+			// @loc glyf3_icon.hydro:123
 			addr_stack @t0, frame.l12
 			a0 := t0
 			a1 = 0
@@ -721,7 +723,7 @@ write:
 			invoke packs.section
 			t0 := r0
 			mem64[stack + frame.l16] = t0
-			// @loc glyf3_icon.hydro:123
+			// @loc glyf3_icon.hydro:124
 			addr_stack @t0, frame.l12
 			a0 := t0
 			a1 = 0
@@ -731,10 +733,10 @@ write:
 			invoke packs.section
 			t0 := r0
 			mem64[stack + frame.l17] = t0
-			// @loc glyf3_icon.hydro:124
+			// @loc glyf3_icon.hydro:125
 			t0 = 0
 			mem64[stack + frame.l18] = t0
-			// @loc glyf3_icon.hydro:125
+			// @loc glyf3_icon.hydro:126
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
 				addr_stack @t0, frame.l12
@@ -747,7 +749,7 @@ write:
 				t0 := r0
 				mem64[stack + frame.l18] = t0
 			end
-			// @loc glyf3_icon.hydro:126
+			// @loc glyf3_icon.hydro:127
 			t0 = mem64[stack + frame.l9]
 			t0 <<= 4
 			mem64[stack + frame.e0] = t0
@@ -758,7 +760,7 @@ write:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s4 := t0
-			// @loc glyf3_icon.hydro:127
+			// @loc glyf3_icon.hydro:128
 			addr_stack @t0, frame.l12
 			a0 := t0
 			a1 = 0
@@ -767,7 +769,7 @@ write:
 			invoke packs.section
 			t0 := r0
 			r_s4 := t0
-			// @loc glyf3_icon.hydro:128
+			// @loc glyf3_icon.hydro:129
 			addr_stack @t0, frame.l12
 			t0 = mem32[t0 + 36]
 			if t0 == 1 then
@@ -778,7 +780,7 @@ write:
 				r0 = mem64[stack + frame.e0]
 				goto .L16
 			end
-			// @loc glyf3_icon.hydro:129
+			// @loc glyf3_icon.hydro:130
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
 				goto .L27
@@ -798,38 +800,38 @@ write:
 			r0 = mem64[stack + frame.e0]
 			goto .L16
 			.L26:
-			// @loc glyf3_icon.hydro:130
-			t0 = mem32[r_s1 + 28]
-			mem32[r_s2] = t0
 			// @loc glyf3_icon.hydro:131
 			t0 = mem32[r_s1 + 28]
-			mem32[r_s2 + 4] = t0
+			mem32[r_s2] = t0
 			// @loc glyf3_icon.hydro:132
+			t0 = mem32[r_s1 + 28]
+			mem32[r_s2 + 4] = t0
+			// @loc glyf3_icon.hydro:133
 			t0 = 0
 			mem32[r_s2 + 8] = t0
-			// @loc glyf3_icon.hydro:133
+			// @loc glyf3_icon.hydro:134
 			t0 = 400
 			mem32[r_s2 + 12] = t0
-			// @loc glyf3_icon.hydro:134
+			// @loc glyf3_icon.hydro:135
 			t0 = mem64[stack + frame.l5]
 			mem64[r_s2 + 16] = t0
-			// @loc glyf3_icon.hydro:135
+			// @loc glyf3_icon.hydro:136
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 16]
 			r_s2 := t0
-			// @loc glyf3_icon.hydro:136
+			// @loc glyf3_icon.hydro:137
 			addr_stack @t0, frame.l11
 			a0 := t0
 			a1 = mem64[stack + frame.l14]
 			a2 := r_s2
 			invoke writer.init
-			// @loc glyf3_icon.hydro:137
+			// @loc glyf3_icon.hydro:138
 			addr_stack @t0, frame.l11
 			a0 := t0
 			a1 := r_s1
 			a2 = mem64[stack + frame.l4]
 			invoke metadata
-			// @loc glyf3_icon.hydro:138
+			// @loc glyf3_icon.hydro:139
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 16]
 			if t0 ~= r_s2 then
@@ -840,18 +842,18 @@ write:
 				r0 = mem64[stack + frame.e0]
 				goto .L16
 			end
-			// @loc glyf3_icon.hydro:139
+			// @loc glyf3_icon.hydro:140
 			t0 = mem64[stack + frame.l15]
 			t1 := t0
 			t0 := r_s3
 			mem32[t1] = t0
-			// @loc glyf3_icon.hydro:140
+			// @loc glyf3_icon.hydro:141
 			t0 = mem64[stack + frame.l15]
 			t0 += 4
 			t1 := t0
 			t0 = mem64[stack + frame.l9]
 			mem32[t1] = t0
-			// @loc glyf3_icon.hydro:141
+			// @loc glyf3_icon.hydro:142
 			a0 = mem64[stack + frame.l17]
 			t0 = mem64[r_s1 + 8]
 			a1 := t0
@@ -860,39 +862,39 @@ write:
 			invoke mem.copy
 			t0 := r0
 			mem64[stack + frame.l22] = t0
-			// @loc glyf3_icon.hydro:142
+			// @loc glyf3_icon.hydro:143
 			t0 = mem64[stack + frame.l9]
 			t0 <<= 4
 			t1 := r_s4
 			t0 += t1
 			mem64[stack + frame.l23] = t0
-			// @loc glyf3_icon.hydro:143
-			r_s0 = 0
 			// @loc glyf3_icon.hydro:144
+			r_s0 = 0
+			// @loc glyf3_icon.hydro:145
 			.L28:
 			t0 = mem64[stack + frame.l9]
 			if r_s0 >=u t0 then
 				goto .L29
 			end
-			// @loc glyf3_icon.hydro:145
+			// @loc glyf3_icon.hydro:146
 			t0 := r_s0
 			t0 <<= 4
 			t1 = mem64[stack + frame.l16]
 			t0 += t1
 			r_s3 := t0
-			// @loc glyf3_icon.hydro:146
+			// @loc glyf3_icon.hydro:147
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s3 + 4] = t0
-			// @loc glyf3_icon.hydro:147
+			// @loc glyf3_icon.hydro:148
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s3 + 8] = t0
-			// @loc glyf3_icon.hydro:148
-			t0 = 0
-			mem16[r_s3 + 12] = t0
 			// @loc glyf3_icon.hydro:149
 			t0 = 0
-			mem16[r_s3 + 14] = t0
+			mem16[r_s3 + 12] = t0
 			// @loc glyf3_icon.hydro:150
+			t0 = 0
+			mem16[r_s3 + 14] = t0
+			// @loc glyf3_icon.hydro:151
 			t0 := r_s0
 			t0 <<= 4
 			t1 := r_s4
@@ -901,13 +903,13 @@ write:
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc glyf3_icon.hydro:151
+			// @loc glyf3_icon.hydro:152
 			t0 = mem32[r_s1 + 16]
 			if r_s0 == t0 then
-				// @loc glyf3_icon.hydro:152
+				// @loc glyf3_icon.hydro:153
 				t0 = mem32[r_s1 + 20]
 				mem32[r_s3] = t0
-				// @loc glyf3_icon.hydro:153
+				// @loc glyf3_icon.hydro:154
 				t0 := r_s0
 				t0 <<= 4
 				t1 := r_s4
@@ -915,7 +917,7 @@ write:
 				t1 := t0
 				t0 = mem64[stack + frame.l5]
 				mem64[t1] = t0
-				// @loc glyf3_icon.hydro:154
+				// @loc glyf3_icon.hydro:155
 				t0 := r_s0
 				t0 <<= 4
 				t1 := r_s4
@@ -924,7 +926,7 @@ write:
 				t1 := t0
 				t0 = mem32[r_s1 + 16]
 				mem32[t1] = t0
-				// @loc glyf3_icon.hydro:155
+				// @loc glyf3_icon.hydro:156
 				t0 = mem64[stack + frame.l4]
 				if t0 ~= 0 then
 					t0 = 0
@@ -932,19 +934,19 @@ write:
 					mem8[t1 + r_s0] = t0
 				end
 			else
-				// @loc glyf3_icon.hydro:157
+				// @loc glyf3_icon.hydro:158
 				t0 = mem64[r_s1]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				t1 = 40
+				t1 = 48
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s2 := t0
-				// @loc glyf3_icon.hydro:158
+				// @loc glyf3_icon.hydro:159
 				t0 = mem32[r_s2]
 				mem32[r_s3] = t0
-				// @loc glyf3_icon.hydro:159
+				// @loc glyf3_icon.hydro:160
 				t0 := r_s0
 				t0 <<= 4
 				t1 := r_s4
@@ -954,7 +956,7 @@ write:
 				t0 += 1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc glyf3_icon.hydro:160
+				// @loc glyf3_icon.hydro:161
 				t0 := r_s0
 				t0 <<= 4
 				t1 := r_s4
@@ -963,7 +965,7 @@ write:
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc glyf3_icon.hydro:161
+				// @loc glyf3_icon.hydro:162
 				t0 = mem64[stack + frame.l4]
 				if t0 ~= 0 then
 					t0 = mem8[r_s2 + 33]
@@ -971,32 +973,32 @@ write:
 					t1 = mem64[stack + frame.l18]
 					mem8[t1 + r_s0] = t0
 				end
-				// @loc glyf3_icon.hydro:162
+				// @loc glyf3_icon.hydro:163
 				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t0:32 += 1
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc glyf3_icon.hydro:163
+				// @loc glyf3_icon.hydro:164
 				addr_stack @t0, frame.l7
 				t0 += 4
 				t1 := t0
 				t0 = smem32[r_s2 + 8]
 				mem32[t1] = t0
-				// @loc glyf3_icon.hydro:164
+				// @loc glyf3_icon.hydro:165
 				addr_stack @t0, frame.l7
 				t0 += 8
 				t1 := t0
 				t0 = smem32[r_s2 + 12]
 				mem32[t1] = t0
-				// @loc glyf3_icon.hydro:165
+				// @loc glyf3_icon.hydro:166
 				addr_stack @t0, frame.l7
 				t0 += 17
 				t1 := t0
 				t0 = mem8[r_s2 + 32]
 				mem8[t1] = t0
-				// @loc glyf3_icon.hydro:166
+				// @loc glyf3_icon.hydro:167
 				a0 := r_s2
 				addr_stack @t0, frame.l7
 				a1 := t0
@@ -1012,7 +1014,7 @@ write:
 				r0 = mem64[stack + frame.e0]
 				goto .L16
 				.L30:
-				// @loc glyf3_icon.hydro:167
+				// @loc glyf3_icon.hydro:168
 				t0 := r_s0
 				t1 = 20
 				t0 *= t1
@@ -1028,18 +1030,18 @@ write:
 				a0 = mem32[t0 + 16]
 				mem32[t1 + 16] = a0
 			end
-			// @loc glyf3_icon.hydro:169
+			// @loc glyf3_icon.hydro:170
 			r_s0:32 += 1
 			goto .L28
 			.L29:
-			// @loc glyf3_icon.hydro:171
+			// @loc glyf3_icon.hydro:172
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke packs.finish
 			r_s0 := r0
 			t0:32 := r1:32
 			r_s1 := t0
-			// @loc glyf3_icon.hydro:172
+			// @loc glyf3_icon.hydro:173
 			if r_s1 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
@@ -1048,8 +1050,8 @@ write:
 				r0 = mem64[stack + frame.e0]
 				goto .L16
 			end
-			// @loc glyf3_icon.hydro:173
 			// @loc glyf3_icon.hydro:174
+			// @loc glyf3_icon.hydro:175
 			addr_stack @t0, frame.l28
 			a0 := t0
 			a1 = mem64[stack + frame.l2]
@@ -1066,7 +1068,7 @@ write:
 				r0 = mem64[stack + frame.e0]
 				goto .L16
 			end
-			// @loc glyf3_icon.hydro:175
+			// @loc glyf3_icon.hydro:176
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1080,37 +1082,37 @@ write:
 end
 
 region rodata
-_hstr_71:
+_hstr_75:
 	byte "current", 0
-_hstr_195:
+_hstr_199:
 	byte "{", 34, "axes", 34, ":{},", 34, "classes", 34, ":[],", 34, "extras", 34, ":{", 34, "icon", 34, ":{", 34, "layers", 34, ":[", 0
-_hstr_219:
+_hstr_223:
 	byte ",", 0
-_hstr_226:
+_hstr_230:
 	byte "[", 34, "part", 0
-_hstr_240:
+_hstr_244:
 	byte 34, ",", 34, 0
-_hstr_255:
+_hstr_259:
 	byte 34, ",", 0
-_hstr_270:
+_hstr_274:
 	byte ",", 0
-_hstr_285:
+_hstr_289:
 	byte ",", 0
-_hstr_300:
+_hstr_304:
 	byte "]", 0
-_hstr_310:
+_hstr_314:
 	byte "]}", 0
-_hstr_332:
+_hstr_336:
 	byte ",", 34, "part", 0
-_hstr_346:
+_hstr_350:
 	byte 34, ":{", 34, "fill", 34, ":", 34, "evenodd", 34, "}", 0
-_hstr_407:
+_hstr_411:
 	byte "},", 34, "family", 34, ":", 34, "Icon", 34, ",", 34, "metadata", 34, ":{},", 34, "name", 34, ":", 34, "regular", 34, ",", 34, "names", 34, ":[", 0
-_hstr_421:
+_hstr_425:
 	byte 34, "part", 0
-_hstr_435:
+_hstr_439:
 	byte 34, ",", 0
-_hstr_445:
+_hstr_449:
 	byte 34, "icon", 34, "],", 34, "palettes", 34, ":{}}", 0
 end
 // @hydro-provenance v1
@@ -1119,7 +1121,7 @@ end
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
 // @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=dc7ccafbab888c52b7d8df2c2abb871a8af9bc4899519009b1dffb9dda254fce
-// @hydro-input kind=hydro path=std/font/glyf3_icon.hydro ver=1.0.0 blake3=83152fc244f4ffd1eaaef3ffe0d6ad70dbb06e927a28e5aaeaa657913d1e2b1e
+// @hydro-input kind=hydro path=std/font/glyf3_icon.hydro ver=1.0.0 blake3=86568c33be2e0652b3ac1a1cd0486088f72eaa4c0518ab0ae79b42d07ed53fae
 // @hydro-input kind=asm path=std/font/glyf3_pack.asm ver=1.0.0 blake3=b8eb5f15d5ad06f4d59defa430ae678c02e1177d07d274fd5a7abd13bfbe5e2e
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3

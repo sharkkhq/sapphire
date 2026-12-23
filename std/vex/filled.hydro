@@ -1,0 +1,158 @@
+// Integral static subset of a validated VEX document. No renderer dependency.
+module_version 1, 0, 0
+
+import "std/vex/geometry.asm" as geo
+import "std/vex/scan.asm" as scan
+import "std/str.asm" as strings
+
+export const OK: u32 = 0
+export const INVALID: u32 = 1
+export const UNSUPPORTED: u32 = 2
+export const RANGE: u32 = 3
+
+struct Span
+	data: *const u8
+	length: usize
+end
+
+struct Reader
+	cursor: scan.Cursor
+	line: scan.LineScanner
+	token: Span
+end
+
+region text
+	function next(r: *Reader): bool
+		local token: scan.TokenSpan
+		if not scan.lex_next_tok(&r.line, &token) then
+			if not scan.lex_next_line(&r.cursor, &r.line) or not scan.lex_next_tok(&r.line, &token) then return false end
+		end
+		r.token.data = token.ptr as *const u8
+		r.token.length = token.len as usize
+		return true
+	end
+
+	function is_token(r: *const Reader, value: *const u8): bool
+		return strings.span_eq(r.token.data, r.token.length, value, strings.len(value))
+	end
+
+	function integer(r: *Reader): (i64, bool)
+		if not next(r) then return 0, false end
+		local value, status = scan.decimal(r.token.data, r.token.length)
+		return value / 1000000, status == 0 and value % 1000000 == 0
+	end
+
+	function path(r: *Reader, sink: *geo.Sink): u32
+		while next(r) do
+			if is_token(r, "end") then return OK end
+			local event: geo.Event = { ..0 }
+			local n: u32 = 2
+			if is_token(r, "move") then event.kind = geo.MOVE
+			elseif is_token(r, "line") then event.kind = geo.LINE
+			elseif is_token(r, "close") then event.kind = geo.CLOSE n = 0
+			elseif is_token(r, "quad") then event.kind = geo.QUAD n = 4
+			elseif is_token(r, "cubic") then event.kind = geo.CUBIC n = 6
+			else return UNSUPPORTED end
+			local i: u32 = 0
+			while i < n do
+				local value, ok = integer(r)
+				if not ok then return RANGE end
+				event.xy[i] = value
+				i += 1
+			end
+			geo.send(sink, &event)
+			if sink.status ~= OK then return sink.status end
+		end
+		return INVALID
+	end
+
+	function polygon(r: *Reader, sink: *geo.Sink): u32
+		local kind: u8 = geo.MOVE
+		local token: scan.TokenSpan
+		while scan.lex_next_tok(&r.line, &token) do
+			local x, status = scan.decimal(token.ptr as *const u8, token.len as usize)
+			local y, ok = integer(r)
+			if status ~= 0 or x % 1000000 ~= 0 or not ok then return RANGE end
+			geo.point(sink, kind, x / 1000000, y)
+			kind = geo.LINE
+		end
+		return sink.status
+	end
+
+	function shapes(r: *Reader, sink: *geo.Sink): u32
+		local states: [33]geo.Paint
+		local depth: u32 = 0
+		local paint = &states[0]
+		paint.ink = "#000000"
+		paint.length = 7
+		paint.evenodd = false
+		paint.opacity = 255
+		paint.x = 0
+		paint.y = 0
+		while next(r) do
+			if is_token(r, "fill") then
+				if not next(r) then return INVALID end
+				if not is_token(r, "current") and r.token.data[0] ~= 35 then return UNSUPPORTED end
+				paint.ink = r.token.data
+				paint.length = r.token.length
+			elseif is_token(r, "opacity") then
+				if not next(r) then return INVALID end
+				local value, status = scan.decimal(r.token.data, r.token.length)
+				if status ~= 0 or value < 0 or value > 1000000 then return RANGE end
+				paint.opacity = ((value * 255 + 500000) / 1000000) as u8
+			elseif is_token(r, "push") then
+				if depth >= 32 then return RANGE end
+				depth += 1
+				states[depth] = paint.*
+				paint = &states[depth]
+			elseif is_token(r, "pop") then
+				if depth == 0 then return INVALID end
+				depth -= 1
+				paint = &states[depth]
+			elseif is_token(r, "translate") then
+				local x, a = integer(r)
+				local y, b = integer(r)
+				if not a or not b then return RANGE end
+				paint.x += x
+				paint.y += y
+			elseif is_token(r, "winding") then
+				if not next(r) then return INVALID end
+				paint.evenodd = is_token(r, "evenodd")
+			elseif is_token(r, "stroke") then
+				if not next(r) or not is_token(r, "none") then return UNSUPPORTED end
+			elseif is_token(r, "path") or is_token(r, "rect") or is_token(r, "polygon") then
+				geo.begin_shape(sink, paint)
+				local status = sink.status
+				if status ~= OK then return status end
+				if is_token(r, "rect") then
+					local x, a = integer(r)
+					local y, b = integer(r)
+					local width, c = integer(r)
+					local height, d = integer(r)
+					if not a or not b or not c or not d then return RANGE end
+					geo.rectangle(sink, x, y, width, height)
+				elseif is_token(r, "polygon") then status = polygon(r, sink)
+				else status = path(r, sink) end
+				if status ~= OK then return status end
+				geo.point(sink, geo.END_SHAPE, 0, 0)
+				if sink.status ~= OK then return sink.status end
+			else return UNSUPPORTED end
+		end
+		return sink.status
+	end
+
+	// Call vex.validate once before traversing the same immutable bytes.
+	export function read_validated(data: *const u8, length: usize, sink: *geo.Sink): u32
+		if data == nil or sink == nil then return INVALID end
+		local r: Reader = { ..0 }
+		r.cursor.src_ptr = data as u64
+		r.cursor.src_len = length as u64
+		if not next(&r) or not is_token(&r, "vex") or not next(&r) or not is_token(&r, "1") then return UNSUPPORTED end
+		if not next(&r) or not is_token(&r, "canvas") then return UNSUPPORTED end
+		local width, a = integer(&r)
+		local height, b = integer(&r)
+		if not a or not b or width <= 0 or height <= 0 then return RANGE end
+		geo.point(sink, geo.CANVAS, width, height)
+		return shapes(&r, sink)
+	end
+end
