@@ -1097,7 +1097,7 @@ if_abi win64
 				end
 				invoke _win_get_last_error
 				movi @t0, _E_NO_MORE_ITEMS
-				if rv == t0 then
+				if rv:32 == t0:32 then // DWORD return: upper 32 bits are undefined
 					t0 = mem32[tun + t.Tun.flags]
 					t0 &= t.TUN_NONBLOCK
 					if t0 ~= 0 then
@@ -1114,7 +1114,7 @@ if_abi win64
 					goto .ret
 				end
 				movi @t0, _E_HANDLE_EOF
-				if rv == t0 then
+				if rv:32 == t0:32 then
 					movi @rv, t.ERR_CLOSED
 					goto .ret
 				end
@@ -1166,12 +1166,12 @@ if_abi win64
 				if rv == 0 then
 					invoke _win_get_last_error
 					movi @t0, _E_BUFFER_OVERFLOW
-					if rv == t0 then
+					if rv:32 == t0:32 then // DWORD return: upper 32 bits are undefined
 						movi @rv, t.ERR_AGAIN
 						goto .ret
 					end
 					movi @t0, _E_HANDLE_EOF
-					if rv == t0 then
+					if rv:32 == t0:32 then
 						movi @rv, t.ERR_CLOSED
 						goto .ret
 					end
