@@ -932,7 +932,13 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 		bright_pipe = bright_pipe, blur_pipe = blur_pipe, aces_pipe = aces_pipe,
 		threshold = 0.6, knee = 0.25, bloom_intensity = 0.35, exposure = 1.2, blur_passes = 2, _pad0 = 0
 	}
+	pcfg.blur_passes = 0xFFFFFFFF
+	if post.post_init(&st.pchain, &pcfg) ~= bt.ERR_OVERFLOW then return 214 end
+	pcfg.blur_passes = 2
 	if post.post_init(&st.pchain, &pcfg) ~= bt.OK then out.err_code = 61; return 61 end
+	local excessive: post.PostParams = { blur_passes = 3, ..0 }
+	if post.post_set_params(&st.pchain, &excessive) ~= bt.ERR_OVERFLOW then return 215 end
+	if st.pchain.blur_passes ~= 2 or st.pchain.exposure ~= pcfg.exposure then return 216 end
 
 	// Failed rebinding preserves the live targets and releases only the replacements.
 	local old_hdr = st.pchain.hdr_tex.handle

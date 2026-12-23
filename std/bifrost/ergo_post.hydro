@@ -344,6 +344,7 @@ export function post_init(p: *PostChain, cfg: *const PostConfig): i32
 	if p == nil or cfg == nil or cfg.dev == nil or cfg.width == 0 or cfg.height == 0 then
 		return bt.ERR_INVALID
 	end
+	if cfg.blur_passes > 0xFFFFFFFD then return bt.ERR_OVERFLOW end
 	p.* = {
 		dev             = cfg.dev,
 		width           = cfg.width,
@@ -461,10 +462,18 @@ export function post_resize(p: *PostChain, width: u32, height: u32): i32
 	return bt.OK
 end
 
+// Each queued pass needs a distinct uniform slot until execution completes.
+function _check_blur_slots(p: *const PostChain, passes: u32): i32
+	if (passes as u64) + 2 > (p.ubo_slots as u64) then return bt.ERR_OVERFLOW end
+	return bt.OK
+end
+
 export function post_set_params(p: *PostChain, params: *const PostParams): i32
-	if p == nil or params == nil then
+	if p == nil or params == nil or p.dev == nil then
 		return bt.ERR_INVALID
 	end
+	local rc = _check_blur_slots(p, params.blur_passes)
+	if rc ~= bt.OK then return rc end
 	p.threshold       = params.threshold
 	p.knee            = params.knee
 	p.bloom_intensity = params.bloom_intensity
@@ -514,8 +523,11 @@ export function post_record(p: *PostChain, cmd: *bt.Cmd, dst_ldr_tex_h: u64): i3
 		return bt.ERR_INVALID
 	end
 
+	local rc = _check_blur_slots(p, p.blur_passes)
+	if rc ~= bt.OK then return rc end
+
 	// Barrier after Renderer.record_scene wrote hdr_tex (same bt.Cmd, 0 extra submits!)
-	local rc = bf.barrier(cmd, bt.BARRIER_GFX)
+	rc = bf.barrier(cmd, bt.BARRIER_GFX)
 	if rc ~= bt.OK then return rc end
 
 	local inv_w:  f32 = 1.0 / (p.width as f32)
@@ -554,11 +566,7 @@ export function post_record(p: *PostChain, cmd: *bt.Cmd, dst_ldr_tex_h: u64): i3
 	local bloom_in_b: u32 = 0
 	if p.blur_passes > 0 and p.blur_pipe.gen ~= 0 then
 		for k in 0 ..< p.blur_passes do
-			local slot_idx: u32 = k + 2
-			if slot_idx >= p.ubo_slots then
-				slot_idx = p.ubo_slots - 1
-			end
-			local ubo_off = (slot_idx as u64) * POST_UBO_STRIDE
+			local ubo_off = ((k as u64) + 2) * POST_UBO_STRIDE
 			local u_blur = (p.ubo_buf.cpu_va + ubo_off) as *PostUniforms
 			u_blur.* = {
 				texel_x   = inv_bw,
