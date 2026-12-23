@@ -871,7 +871,19 @@ export function run(): i64
 		return 664
 	end
 	msg.has_username = false
+	msg.has_software = true
+	msg.software = "x"
+	msg.software_length = ~(0 as usize)
+	if stun.encode(&out[0], 600, &msg) ~= stun.ERR_LENGTH then return 201 end
+	msg.has_software = false
 	msg.has_error = true
+	msg.error_code = 400
+	msg.has_reason = true
+	msg.reason = "x"
+	msg.reason_length = ~(0 as usize)
+	if stun.encode(&out[0], 600, &msg) ~= stun.ERR_LENGTH then return 202 end
+	if stun.encode_error_code(&out[0], 600, 400, "x", 65532) ~= stun.ERR_LENGTH then return 203 end
+	msg.has_reason = false
 	msg.error_code = 200
 	if stun.encode(&out[0], 600, &msg) ~= stun.ERR_ERROR_CODE then
 		return 665

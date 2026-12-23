@@ -510,7 +510,7 @@ region text
 		if cls < 3 or cls > 6 then
 			return ERR_ERROR_CODE
 		end
-		if reason_len > MAX_BODY then
+		if reason_len > MAX_BODY - 4 then
 			return ERR_LENGTH
 		end
 		local total: usize = ATTR_HEADER_SIZE + _padded(4 + reason_len)
@@ -865,6 +865,7 @@ region text
 			if msg.software_length > 0 and msg.software == nil then
 				return ERR_ARGUMENT
 			end
+			if msg.software_length > MAX_BODY then return ERR_LENGTH end
 			body = body + ATTR_HEADER_SIZE + _padded(msg.software_length)
 		end
 		if msg.has_error then
@@ -879,6 +880,7 @@ region text
 			if msg.has_reason then
 				rlen = msg.reason_length
 			end
+			if rlen > MAX_BODY - 4 then return ERR_LENGTH end
 			body = body + ATTR_HEADER_SIZE + _padded(4 + rlen)
 		end
 		if msg.has_fingerprint then

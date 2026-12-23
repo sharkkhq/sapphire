@@ -2679,7 +2679,7 @@ encode_error_code:
 			goto .L85
 			.L87:
 			// @loc stun.hydro:513
-			t0 = 65535
+			t0 = 65531
 			if r_s0 >u t0 then
 				// @loc stun.hydro:514
 				movi @t0, 18446744073709551611
@@ -3935,19 +3935,19 @@ decode:
 // @hydro-local encode msg const*Message stun.hydro 837 1 0 0 8 7
 // @hydro-local encode body usize stun.hydro 847 1 1 0 8 6
 // @hydro-local encode alen usize stun.hydro 849 1 4 0 8 6
-// @hydro-local encode cls u16 stun.hydro 871 1 4 0 2 6
-// @hydro-local encode rlen usize stun.hydro 878 1 4 0 8 6
-// @hydro-local encode total usize stun.hydro 890 0 0 32 8 2
-// @hydro-local encode header Header stun.hydro 895 0 0 40 20 2
-// @hydro-local encode hrc isize stun.hydro 896 1 1 0 8 6
-// @hydro-local encode off usize stun.hydro 900 1 1 0 8 6
-// @hydro-local encode wrc isize stun.hydro 901 1 4 0 8 6
-// @hydro-local encode arc isize stun.hydro 908 1 4 0 8 6
-// @hydro-local encode urc isize stun.hydro 920 1 4 0 8 6
-// @hydro-local encode src isize stun.hydro 927 1 4 0 8 6
-// @hydro-local encode rlen usize stun.hydro 934 1 4 0 8 6
-// @hydro-local encode erc isize stun.hydro 938 1 4 0 8 6
-// @hydro-local encode frc isize stun.hydro 945 1 0 0 8 6
+// @hydro-local encode cls u16 stun.hydro 872 1 4 0 2 6
+// @hydro-local encode rlen usize stun.hydro 879 1 4 0 8 6
+// @hydro-local encode total usize stun.hydro 892 0 0 32 8 2
+// @hydro-local encode header Header stun.hydro 897 0 0 40 20 2
+// @hydro-local encode hrc isize stun.hydro 898 1 1 0 8 6
+// @hydro-local encode off usize stun.hydro 902 1 1 0 8 6
+// @hydro-local encode wrc isize stun.hydro 903 1 4 0 8 6
+// @hydro-local encode arc isize stun.hydro 910 1 4 0 8 6
+// @hydro-local encode urc isize stun.hydro 922 1 4 0 8 6
+// @hydro-local encode src isize stun.hydro 929 1 4 0 8 6
+// @hydro-local encode rlen usize stun.hydro 936 1 4 0 8 6
+// @hydro-local encode erc isize stun.hydro 940 1 4 0 8 6
+// @hydro-local encode frc isize stun.hydro 947 1 0 0 8 6
 // @loc stun.hydro:837
 align 4
 encode:
@@ -4087,6 +4087,14 @@ encode:
 				goto .L125
 				.L130:
 				// @loc stun.hydro:868
+				t0 = mem64[r_s0 + 72]
+				t1 = 65535
+				if t0 >u t1 then
+					movi @t0, 18446744073709551611
+					r0 := t0
+					goto .L125
+				end
+				// @loc stun.hydro:869
 				t0 := r_s1
 				t0 += 4
 				mem64[stack + frame.e0] = t0
@@ -4100,10 +4108,10 @@ encode:
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc stun.hydro:870
+			// @loc stun.hydro:871
 			t0 = mem8[r_s0 + 101]
 			if t0 ~= 0 then
-				// @loc stun.hydro:871
+				// @loc stun.hydro:872
 				t0 = mem16[r_s0 + 92]
 				t1 = 18351
 				t1 *= t0
@@ -4115,7 +4123,7 @@ encode:
 				r0 >>= 6
 				t0 := r0
 				r_s4 := t0
-				// @loc stun.hydro:872
+				// @loc stun.hydro:873
 				if r_s4 <u 3 then
 					goto .L132
 				end
@@ -4123,12 +4131,12 @@ encode:
 					goto .L131
 				end
 				.L132:
-				// @loc stun.hydro:873
+				// @loc stun.hydro:874
 				movi @t0, 18446744073709551606
 				r0 := t0
 				goto .L125
 				.L131:
-				// @loc stun.hydro:875
+				// @loc stun.hydro:876
 				t0 = mem8[r_s0 + 100]
 				if t0 == 0 then
 					goto .L133
@@ -4141,21 +4149,28 @@ encode:
 				if t0 ~= 0 then
 					goto .L133
 				end
-				// @loc stun.hydro:876
+				// @loc stun.hydro:877
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L125
 				.L133:
-				// @loc stun.hydro:878
-				r_s4 = 0
 				// @loc stun.hydro:879
+				r_s4 = 0
+				// @loc stun.hydro:880
 				t0 = mem8[r_s0 + 100]
 				if t0 ~= 0 then
-					// @loc stun.hydro:880
+					// @loc stun.hydro:881
 					t0 = mem64[r_s0 + 80]
 					r_s4 := t0
 				end
-				// @loc stun.hydro:882
+				// @loc stun.hydro:883
+				t0 = 65531
+				if r_s4 >u t0 then
+					movi @t0, 18446744073709551611
+					r0 := t0
+					goto .L125
+				end
+				// @loc stun.hydro:884
 				t0 := r_s1
 				t0 += 4
 				mem64[stack + frame.e0] = t0
@@ -4170,35 +4185,35 @@ encode:
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc stun.hydro:884
+			// @loc stun.hydro:886
 			t0 = mem8[r_s0 + 103]
 			if t0 ~= 0 then
-				// @loc stun.hydro:885
+				// @loc stun.hydro:887
 				t0 := r_s1
 				t0 += 8
 				r_s1 := t0
 			end
-			// @loc stun.hydro:887
+			// @loc stun.hydro:889
 			t0 = 65535
 			if r_s1 >u t0 then
-				// @loc stun.hydro:888
+				// @loc stun.hydro:890
 				movi @t0, 18446744073709551611
 				r0 := t0
 				goto .L125
 			end
-			// @loc stun.hydro:890
+			// @loc stun.hydro:892
 			t0 := r_s1
 			t0 += 20
 			mem64[stack + frame.l7] = t0
-			// @loc stun.hydro:891
+			// @loc stun.hydro:893
 			if r_s3 <u t0 then
-				// @loc stun.hydro:892
+				// @loc stun.hydro:894
 				movi @t0, 18446744073709551608
 				r0 := t0
 				goto .L125
 			end
-			// @loc stun.hydro:895
-			// @loc stun.hydro:896
+			// @loc stun.hydro:897
+			// @loc stun.hydro:898
 			addr_stack @t0, frame.l8
 			a0 := t0
 			t0 := r_s0
@@ -4217,15 +4232,15 @@ encode:
 			invoke init_header
 			t0 := r0
 			r_s1 := t0
-			// @loc stun.hydro:897
+			// @loc stun.hydro:899
 			if r_s1 ~= 0 then
-				// @loc stun.hydro:898
+				// @loc stun.hydro:900
 				r0 := r_s1
 				goto .L125
 			end
-			// @loc stun.hydro:900
+			// @loc stun.hydro:902
 			r_s1 = 0
-			// @loc stun.hydro:901
+			// @loc stun.hydro:903
 			a0 := r_s2
 			a1 := r_s3
 			addr_stack @t0, frame.l8
@@ -4233,24 +4248,24 @@ encode:
 			invoke encode_header
 			t0 := r0
 			r_s4 := t0
-			// @loc stun.hydro:902
+			// @loc stun.hydro:904
 			if r_s4 <s 0 then
-				// @loc stun.hydro:903
+				// @loc stun.hydro:905
 				r0 := r_s4
 				goto .L125
 			end
-			// @loc stun.hydro:905
+			// @loc stun.hydro:907
 			t0 := r_s4
 			r_s1 := t0
-			// @loc stun.hydro:907
+			// @loc stun.hydro:909
 			t0 = mem8[r_s0 + 96]
 			if t0 ~= 0 then
-				// @loc stun.hydro:908
+				// @loc stun.hydro:910
 				r_s4 = 0
-				// @loc stun.hydro:909
+				// @loc stun.hydro:911
 				t0 = mem8[r_s0 + 97]
 				if t0 ~= 0 then
-					// @loc stun.hydro:910
+					// @loc stun.hydro:912
 					t0 := r_s1
 					t1 := r_s2
 					t0 += t1
@@ -4285,7 +4300,7 @@ encode:
 					.L134:
 					r_s4 := t0
 				else
-					// @loc stun.hydro:912
+					// @loc stun.hydro:914
 					t0 := r_s1
 					t1 := r_s2
 					t0 += t1
@@ -4313,23 +4328,23 @@ encode:
 					.L135:
 					r_s4 := t0
 				end
-				// @loc stun.hydro:914
+				// @loc stun.hydro:916
 				if r_s4 <s 0 then
-					// @loc stun.hydro:915
+					// @loc stun.hydro:917
 					r0 := r_s4
 					goto .L125
 				end
-				// @loc stun.hydro:917
+				// @loc stun.hydro:919
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s1
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc stun.hydro:919
+			// @loc stun.hydro:921
 			t0 = mem8[r_s0 + 98]
 			if t0 ~= 0 then
-				// @loc stun.hydro:920
+				// @loc stun.hydro:922
 				t0 := r_s1
 				t1 := r_s2
 				t0 += t1
@@ -4351,23 +4366,23 @@ encode:
 				invoke encode_attr
 				t0 := r0
 				r_s4 := t0
-				// @loc stun.hydro:921
+				// @loc stun.hydro:923
 				if r_s4 <s 0 then
-					// @loc stun.hydro:922
+					// @loc stun.hydro:924
 					r0 := r_s4
 					goto .L125
 				end
-				// @loc stun.hydro:924
+				// @loc stun.hydro:926
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s1
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc stun.hydro:926
+			// @loc stun.hydro:928
 			t0 = mem8[r_s0 + 99]
 			if t0 ~= 0 then
-				// @loc stun.hydro:927
+				// @loc stun.hydro:929
 				t0 := r_s1
 				t1 := r_s2
 				t0 += t1
@@ -4389,32 +4404,32 @@ encode:
 				invoke encode_attr
 				t0 := r0
 				r_s4 := t0
-				// @loc stun.hydro:928
+				// @loc stun.hydro:930
 				if r_s4 <s 0 then
-					// @loc stun.hydro:929
+					// @loc stun.hydro:931
 					r0 := r_s4
 					goto .L125
 				end
-				// @loc stun.hydro:931
+				// @loc stun.hydro:933
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s1
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc stun.hydro:933
+			// @loc stun.hydro:935
 			t0 = mem8[r_s0 + 101]
 			if t0 ~= 0 then
-				// @loc stun.hydro:934
+				// @loc stun.hydro:936
 				r_s4 = 0
-				// @loc stun.hydro:935
+				// @loc stun.hydro:937
 				t0 = mem8[r_s0 + 100]
 				if t0 ~= 0 then
-					// @loc stun.hydro:936
+					// @loc stun.hydro:938
 					t0 = mem64[r_s0 + 80]
 					r_s4 := t0
 				end
-				// @loc stun.hydro:938
+				// @loc stun.hydro:940
 				t0 := r_s1
 				t1 := r_s2
 				t0 += t1
@@ -4437,43 +4452,43 @@ encode:
 				invoke encode_error_code
 				t0 := r0
 				r_s4 := t0
-				// @loc stun.hydro:939
+				// @loc stun.hydro:941
 				if r_s4 <s 0 then
-					// @loc stun.hydro:940
+					// @loc stun.hydro:942
 					r0 := r_s4
 					goto .L125
 				end
-				// @loc stun.hydro:942
+				// @loc stun.hydro:944
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s1
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc stun.hydro:944
+			// @loc stun.hydro:946
 			t0 = mem8[r_s0 + 103]
 			if t0 ~= 0 then
-				// @loc stun.hydro:945
+				// @loc stun.hydro:947
 				a0 := r_s2
 				a1 := r_s3
 				a2 = mem64[stack + frame.l7]
 				invoke encode_fingerprint
 				t0 := r0
 				r_s0 := t0
-				// @loc stun.hydro:946
+				// @loc stun.hydro:948
 				if r_s0 <s 0 then
-					// @loc stun.hydro:947
+					// @loc stun.hydro:949
 					r0 := r_s0
 					goto .L125
 				end
-				// @loc stun.hydro:949
+				// @loc stun.hydro:951
 				t0 := r_s0
 				t1 := t0
 				t0 := r_s1
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc stun.hydro:951
+			// @loc stun.hydro:953
 			t0 := r_s1
 			r0 := t0
 			.L125:
@@ -4481,12 +4496,12 @@ encode:
 		ret
 	end
 
-// @hydro-local encode_binding_request out *u8 stun.hydro 955 1 0 0 8 7
-// @hydro-local encode_binding_request capacity usize stun.hydro 955 1 2 0 8 7
-// @hydro-local encode_binding_request txid const*u8 stun.hydro 955 1 1 0 8 7
-// @hydro-local encode_binding_request header Header stun.hydro 959 0 0 0 20 2
-// @hydro-local encode_binding_request hrc isize stun.hydro 960 1 1 0 8 6
-// @loc stun.hydro:955
+// @hydro-local encode_binding_request out *u8 stun.hydro 957 1 0 0 8 7
+// @hydro-local encode_binding_request capacity usize stun.hydro 957 1 2 0 8 7
+// @hydro-local encode_binding_request txid const*u8 stun.hydro 957 1 1 0 8 7
+// @hydro-local encode_binding_request header Header stun.hydro 961 0 0 0 20 2
+// @hydro-local encode_binding_request hrc isize stun.hydro 962 1 1 0 8 6
+// @loc stun.hydro:957
 align 4
 encode_binding_request:
 	do
@@ -4498,7 +4513,7 @@ encode_binding_request:
 			r_s0 := a0
 			r_s2 := a1
 			r_s1 := a2
-			// @loc stun.hydro:956
+			// @loc stun.hydro:958
 			if r_s0 == 0 then
 				goto .L138
 			end
@@ -4506,13 +4521,13 @@ encode_binding_request:
 				goto .L137
 			end
 			.L138:
-			// @loc stun.hydro:957
+			// @loc stun.hydro:959
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L136
 			.L137:
-			// @loc stun.hydro:959
-			// @loc stun.hydro:960
+			// @loc stun.hydro:961
+			// @loc stun.hydro:962
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 = 1
@@ -4521,13 +4536,13 @@ encode_binding_request:
 			invoke init_header
 			t0 := r0
 			r_s1 := t0
-			// @loc stun.hydro:961
+			// @loc stun.hydro:963
 			if r_s1 ~= 0 then
-				// @loc stun.hydro:962
+				// @loc stun.hydro:964
 				r0 := r_s1
 				goto .L136
 			end
-			// @loc stun.hydro:964
+			// @loc stun.hydro:966
 			a0 := r_s0
 			a1 := r_s2
 			addr_stack @t0, frame.l3
@@ -4538,18 +4553,18 @@ encode_binding_request:
 		ret
 	end
 
-// @hydro-local encode_binding_response out *u8 stun.hydro 968 1 0 0 8 7
-// @hydro-local encode_binding_response capacity usize stun.hydro 968 1 4 0 8 7
-// @hydro-local encode_binding_response txid const*u8 stun.hydro 968 1 1 0 8 7
-// @hydro-local encode_binding_response addr const*Address stun.hydro 968 1 2 0 8 7
-// @hydro-local encode_binding_response alen usize stun.hydro 972 1 3 0 8 6
-// @hydro-local encode_binding_response body usize stun.hydro 976 1 3 0 8 6
-// @hydro-local encode_binding_response header Header stun.hydro 977 0 0 16 20 2
-// @hydro-local encode_binding_response hrc isize stun.hydro 978 1 3 0 8 6
-// @hydro-local encode_binding_response wrc isize stun.hydro 982 1 3 0 8 6
-// @hydro-local encode_binding_response off usize stun.hydro 986 1 3 0 8 6
-// @hydro-local encode_binding_response arc isize stun.hydro 987 1 0 0 8 6
-// @loc stun.hydro:968
+// @hydro-local encode_binding_response out *u8 stun.hydro 970 1 0 0 8 7
+// @hydro-local encode_binding_response capacity usize stun.hydro 970 1 4 0 8 7
+// @hydro-local encode_binding_response txid const*u8 stun.hydro 970 1 1 0 8 7
+// @hydro-local encode_binding_response addr const*Address stun.hydro 970 1 2 0 8 7
+// @hydro-local encode_binding_response alen usize stun.hydro 974 1 3 0 8 6
+// @hydro-local encode_binding_response body usize stun.hydro 978 1 3 0 8 6
+// @hydro-local encode_binding_response header Header stun.hydro 979 0 0 16 20 2
+// @hydro-local encode_binding_response hrc isize stun.hydro 980 1 3 0 8 6
+// @hydro-local encode_binding_response wrc isize stun.hydro 984 1 3 0 8 6
+// @hydro-local encode_binding_response off usize stun.hydro 988 1 3 0 8 6
+// @hydro-local encode_binding_response arc isize stun.hydro 989 1 0 0 8 6
+// @loc stun.hydro:970
 align 4
 encode_binding_response:
 	do
@@ -4562,7 +4577,7 @@ encode_binding_response:
 			r_s4 := a1
 			r_s1 := a2
 			r_s2 := a3
-			// @loc stun.hydro:969
+			// @loc stun.hydro:971
 			if r_s0 == 0 then
 				goto .L141
 			end
@@ -4573,12 +4588,12 @@ encode_binding_response:
 				goto .L140
 			end
 			.L141:
-			// @loc stun.hydro:970
+			// @loc stun.hydro:972
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L139
 			.L140:
-			// @loc stun.hydro:972
+			// @loc stun.hydro:974
 			t0 = mem8[r_s2]
 			mem64[stack + frame.e0] = t0
 			if t0 == 1 then
@@ -4593,19 +4608,19 @@ encode_binding_response:
 			t0 = 0
 			.L142:
 			r_s3 := t0
-			// @loc stun.hydro:973
+			// @loc stun.hydro:975
 			if r_s3 == 0 then
-				// @loc stun.hydro:974
+				// @loc stun.hydro:976
 				movi @t0, 18446744073709551609
 				r0 := t0
 				goto .L139
 			end
-			// @loc stun.hydro:976
+			// @loc stun.hydro:978
 			t0 := r_s3
 			t0 += 8
 			r_s3 := t0
-			// @loc stun.hydro:977
-			// @loc stun.hydro:978
+			// @loc stun.hydro:979
+			// @loc stun.hydro:980
 			addr_stack @t0, frame.l6
 			a0 := t0
 			a1 = 257
@@ -4616,13 +4631,13 @@ encode_binding_response:
 			invoke init_header
 			t0 := r0
 			r_s3 := t0
-			// @loc stun.hydro:979
+			// @loc stun.hydro:981
 			if r_s3 ~= 0 then
-				// @loc stun.hydro:980
+				// @loc stun.hydro:982
 				r0 := r_s3
 				goto .L139
 			end
-			// @loc stun.hydro:982
+			// @loc stun.hydro:984
 			a0 := r_s0
 			a1 := r_s4
 			addr_stack @t0, frame.l6
@@ -4630,16 +4645,16 @@ encode_binding_response:
 			invoke encode_header
 			t0 := r0
 			r_s3 := t0
-			// @loc stun.hydro:983
+			// @loc stun.hydro:985
 			if r_s3 <s 0 then
-				// @loc stun.hydro:984
+				// @loc stun.hydro:986
 				r0 := r_s3
 				goto .L139
 			end
-			// @loc stun.hydro:986
+			// @loc stun.hydro:988
 			t0 := r_s3
 			r_s3 := t0
-			// @loc stun.hydro:987
+			// @loc stun.hydro:989
 			t0 := r_s3
 			t1 := r_s0
 			t0 += t1
@@ -4663,13 +4678,13 @@ encode_binding_response:
 			t0 := r0
 			.L143:
 			r_s0 := t0
-			// @loc stun.hydro:988
+			// @loc stun.hydro:990
 			if r_s0 <s 0 then
-				// @loc stun.hydro:989
+				// @loc stun.hydro:991
 				r0 := r_s0
 				goto .L139
 			end
-			// @loc stun.hydro:991
+			// @loc stun.hydro:993
 			t0 := r_s0
 			t1 := t0
 			t0 := r_s3
@@ -4685,5 +4700,5 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/hash/crc32.asm ver=1.0.0 blake3=9e829757f1fc11ff3bb7944b7e18e9e03d066ee8b7d8e1c5227f49e037f53cc0
-// @hydro-input kind=hydro path=std/net/stun.hydro ver=1.0.0 blake3=c381b56fa7ddb1e9c6a034795359a7049cf557ff06328072ab265a13db1d7aab
+// @hydro-input kind=hydro path=std/net/stun.hydro ver=1.0.0 blake3=3f0c57b634fa99cc58347c1c134b7cfa17ab798036c0b4d35a04ff8e46b08746
 // @hydro-provenance-end
