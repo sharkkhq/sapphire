@@ -10,7 +10,7 @@ import "resources.asm" as res
 import "drivers/textures.asm" as textures
 
 alias format_info = res.format_info
-alias can_sample = textures.can_sample
+alias format_usage = textures.format_usage
 alias _copy = res._copy
 alias linear_mip_total_bytes = res.linear_mip_total_bytes
 alias tex_mip_layout = textures.tex_mip_layout

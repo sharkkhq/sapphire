@@ -350,9 +350,29 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	if is_amd ~= 0 then
 		td_unsup.format = bt.FMT_ASTC_4X4
 	end
-	if bf.can_sample(&caps, td_unsup.format) ~= 0 then bf.close(&st.dev); return 71 end
-	if bf.can_sample(&caps, bt.FMT_BC1) == 0 then bf.close(&st.dev); return 72 end
-	if bf.can_sample(&caps, 0xFFFFFFFF) ~= 0 then bf.close(&st.dev); return 73 end
+	local filtered: u32 = bt.USAGE_SAMPLE | bt.USAGE_LINEAR
+	if bf.format_usage(&caps, td_unsup.format) ~= 0 then bf.close(&st.dev); return 71 end
+	if bf.format_usage(&caps, bt.FMT_BC1) ~= filtered then bf.close(&st.dev); return 72 end
+	if bf.format_usage(&caps, 0xFFFFFFFF) ~= 0 then bf.close(&st.dev); return 73 end
+	if bf.format_usage(&caps, bt.FMT_BGRA8) ~= (filtered | bt.USAGE_COLOR) then bf.close(&st.dev); return 74 end
+	if bf.format_usage(&caps, bt.FMT_R32U) ~= (bt.USAGE_SAMPLE | bt.USAGE_COLOR) then bf.close(&st.dev); return 75 end
+	if (bf.format_usage(&caps, bt.FMT_D32F) & (bt.USAGE_DEPTH | bt.USAGE_COLOR)) ~= bt.USAGE_DEPTH then bf.close(&st.dev); return 76 end
+	if bf.format_usage(nil, bt.FMT_RGBA8) ~= 0 then bf.close(&st.dev); return 77 end
+	local limited = caps
+	limited.flags = bt.CAP_GFX
+	if bf.format_usage(&limited, bt.FMT_BC1) ~= 0 then bf.close(&st.dev); return 78 end
+	limited.flags = 0
+	if bf.format_usage(&limited, bt.FMT_RGBA8) ~= 0 then bf.close(&st.dev); return 79 end
+	limited.flags = bt.CAP_GFX
+	limited.kind = bt.BACKEND_METAL
+	if bf.format_usage(&limited, bt.FMT_RG16F) ~= 0 then bf.close(&st.dev); return 80 end
+	if (bf.format_usage(&limited, bt.FMT_RGBA8_SRGB) & bt.USAGE_COLOR) == 0 then bf.close(&st.dev); return 81 end
+	limited.kind = bt.BACKEND_INTEL
+	if (bf.format_usage(&limited, bt.FMT_R32U) & bt.USAGE_COLOR) ~= 0 then bf.close(&st.dev); return 82 end
+	limited.kind = bt.BACKEND_ADRENO
+	if (bf.format_usage(&limited, bt.FMT_R32U) & bt.USAGE_COLOR) == 0 then bf.close(&st.dev); return 83 end
+	limited.kind = bt.BACKEND_NVIDIA
+	if (bf.format_usage(&limited, bt.FMT_RGBA32F) & bt.USAGE_COLOR) == 0 then bf.close(&st.dev); return 84 end
 	rc = bf.new_texture(&st.dev, &td_unsup, &neg_tex)
 	if rc ~= bt.ERR_UNSUPPORTED then bf.close(&st.dev); return 7 end
 

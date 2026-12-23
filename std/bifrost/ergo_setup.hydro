@@ -86,6 +86,8 @@ function _setup(out: *RendererSetup, d: *const SetupDesc): i32
 	local caps: bt.Caps
 	rc = bf.caps(&out.dev, &caps)
 	if rc ~= bt.OK then return rc end
+	if (bf.format_usage(&caps, bt.FMT_BGRA8) & bt.USAGE_COLOR) == 0 then return bt.ERR_UNSUPPORTED end
+	if (bf.format_usage(&caps, bt.FMT_D32F) & bt.USAGE_DEPTH) == 0 then return bt.ERR_UNSUPPORTED end
 	local lib = d.shaders
 	if (caps.flags & bt.CAP_SW_EXEC) ~= 0 and d.software ~= nil then lib = d.software end
 	if lib.std_vs.code_ptr == 0 or lib.std_fs.code_ptr == 0 or lib.basic_vs.code_ptr == 0 or lib.basic_fs.code_ptr == 0 then

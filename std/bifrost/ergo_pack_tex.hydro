@@ -617,7 +617,8 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 	local fmt = _source_format(hdr.pixel_format, hdr.color_space)
 	local info = bf.format_info(fmt)
 	if info == nil then return bt.ERR_UNSUPPORTED end
-	local decode = bf.can_sample(&caps, fmt) == 0
+	local required: u32 = bt.USAGE_SAMPLE | bt.USAGE_LINEAR
+	local decode = (bf.format_usage(&caps, fmt) & required) ~= required
 	if decode then
 		if info.block_width == 1 or fmt == bt.FMT_BC6H_UF16 then return bt.ERR_UNSUPPORTED end
 		if fmt == bt.FMT_BC4 then
@@ -627,7 +628,7 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 		else
 			fmt = bt.FMT_RGBA8
 		end
-		if bf.can_sample(&caps, fmt) == 0 then return bt.ERR_UNSUPPORTED end
+		if (bf.format_usage(&caps, fmt) & required) ~= required then return bt.ERR_UNSUPPORTED end
 	end
 
 	local mem_flags: u32 = desc.mem_flags

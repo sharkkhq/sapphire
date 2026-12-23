@@ -30,8 +30,20 @@ contract cpu_format
 	stack_net 0
 end
 
-// hydro: function can_sample(caps: *const bt.Caps, fmt: u32): u32
-contract can_sample
+// Driver sets sharing a color attachment encoding. Custom drivers are not inferred.
+_amd = 1 << bt.BackendKind.AMD
+_intel = 1 << bt.BackendKind.INTEL
+_nvidia = 1 << bt.BackendKind.NVIDIA
+_adreno = 1 << bt.BackendKind.ADRENO
+_metal = 1 << bt.BackendKind.METAL
+_cpu = 1 << bt.BackendKind.CPU
+_hdr = _amd | _nvidia | _metal | _cpu
+_pick = _hdr | _adreno
+_targets = _pick | _intel
+assert bt.BackendKind.CUSTOM <= 64
+
+// hydro: function format_usage(caps: *const bt.Caps, fmt: u32): u32
+contract format_usage
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
@@ -528,12 +540,13 @@ cpu_format:
 		ret
 	end
 
-can_sample:
+format_usage:
 	do
-		let a0 @ abi.arg0, fmt @ abi.arg1, caps @ abi.s0, r0 @ abi.ret0
-		let flags_in @ abi.t0, required @ abi.t1
-		frame save abi.lr, abi.s0, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, caps @ abi.s0, fmt @ abi.s1, r0 @ abi.ret0
+		let flags_in @ abi.t0, required @ abi.t1, kind @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			caps := a0
+			fmt:32 = a1:32
 			if caps == 0 then
 				goto .unsupported
 			end
@@ -549,15 +562,60 @@ can_sample:
 			if flags_in:32 ~= required:32 then
 				goto .unsupported
 			end
-			flags_in:32 = mem32[caps + bt.Caps.kind]
-			if flags_in:32 == bt.BackendKind.CPU then
+			kind:32 = mem32[caps + bt.Caps.kind]
+			if kind:32 == bt.BackendKind.CPU then
 				a0:32 = fmt:32
 				invoke cpu_format
 				if r0 <s 0 then
 					goto .unsupported
 				end
+			elseif kind:32 == bt.BackendKind.METAL then
+				if fmt:32 == bt.Format.RG16F then
+					goto .unsupported
+				end
 			end
-			r0 = 1
+			r0 = bt.USAGE_SAMPLE
+			if fmt:32 ~= bt.Format.R32U then
+				r0 |= bt.USAGE_LINEAR
+			end
+			if kind:32 >=u bt.BackendKind.CUSTOM then
+				goto .done
+			end
+			flags_in = 1
+			flags_in <<= kind
+			flags_in &= _targets
+			if flags_in == 0 then
+				goto .unsupported
+			end
+			match fmt
+				when bt.Format.D32F then
+					r0 |= bt.USAGE_DEPTH
+					goto .done
+				when bt.Format.RGBA8 then
+					required = _targets
+				when bt.Format.BGRA8 then
+					required = _targets
+				when bt.Format.R32U then
+					required = _pick
+				when bt.Format.RGBA16F then
+					required = _hdr
+				when bt.Format.RGBA32F then
+					required = _nvidia | _metal | _cpu
+				when bt.Format.R32F then
+					required = _amd | _metal | _cpu
+				when bt.Format.R8 then
+					required = _metal
+				when bt.Format.RGBA8_SRGB then
+					required = _metal
+				when bt.Format.RGBA8_SNORM then
+					required = _metal
+				else
+					goto .done
+			end
+			flags_in &= required
+			if flags_in ~= 0 then
+				r0 |= bt.USAGE_COLOR
+			end
 			goto .done
 			.unsupported:
 			r0 = 0

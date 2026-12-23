@@ -111,6 +111,12 @@ FMT_ASTC_4X4      = 21
 FMT_ASTC_4X4_SRGB = 22
 FORMAT_COUNT = 23
 
+// Independent single-level texture uses. LINEAR means spatial filtering.
+USAGE_SAMPLE = 1
+USAGE_LINEAR = 2
+USAGE_COLOR = 4
+USAGE_DEPTH = 8
+
 // Uncompressed formats occupy one texel per block. Sample requirements are capability bits.
 struct FormatInfo, layout=c
 	block_width: u8

@@ -246,7 +246,11 @@ end
 
 // ---- Zero-Byte Prefix-Free Re-Exports of Core Functions ----
 alias format_info        = core.format_info
-alias can_sample         = core.can_sample
+alias format_usage       = core.format_usage
+alias USAGE_SAMPLE = bt.USAGE_SAMPLE
+alias USAGE_LINEAR = bt.USAGE_LINEAR
+alias USAGE_COLOR = bt.USAGE_COLOR
+alias USAGE_DEPTH = bt.USAGE_DEPTH
 alias copy_wc_to_wb      = core.copy_wc_to_wb
 alias calc_mip_levels    = core.calc_mip_levels
 alias resolve_mip_levels = core.resolve_mip_levels

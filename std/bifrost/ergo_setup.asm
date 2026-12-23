@@ -215,10 +215,10 @@ contract _hydro_cb_798
 		// @hydro-local _setup device bt.DeviceDesc ergo_setup.hydro 74 0 0 8 80 2
 		// @hydro-local _setup rc i32 ergo_setup.hydro 82 1 1 0 4 6
 		// @hydro-local _setup caps bt.Caps ergo_setup.hydro 86 0 0 88 64 2
-		// @hydro-local _setup lib const*three.ShaderLibrary ergo_setup.hydro 89 1 3 0 8 6
-		// @hydro-local _setup depth bt.TextureDesc ergo_setup.hydro 95 0 0 152 48 2
-		// @hydro-local _setup surface bt.SwapchainDesc ergo_setup.hydro 102 0 0 200 56 2
-		// @hydro-local _setup cfg three.RendererConfigEx ergo_setup.hydro 119 0 0 256 168 2
+		// @hydro-local _setup lib const*three.ShaderLibrary ergo_setup.hydro 91 1 3 0 8 6
+		// @hydro-local _setup depth bt.TextureDesc ergo_setup.hydro 97 0 0 152 48 2
+		// @hydro-local _setup surface bt.SwapchainDesc ergo_setup.hydro 104 0 0 200 56 2
+		// @hydro-local _setup cfg three.RendererConfigEx ergo_setup.hydro 121 0 0 256 168 2
 		// @loc ergo_setup.hydro:73
 		align 4
 		_setup:
@@ -295,9 +295,35 @@ contract _hydro_cb_798
 						goto .L1
 					end
 					// @loc ergo_setup.hydro:89
+					addr_stack @t0, frame.l4
+					a0 := t0
+					a1 = 2
+					invoke bf.format_usage
+					t0:32 := r0:32
+					t1 = 4
+					t0:32 &= t1:32
+					if t0 == 0 then
+						movi @t0, 18446744073709551607
+						r0 := t0
+						goto .L1
+					end
+					// @loc ergo_setup.hydro:90
+					addr_stack @t0, frame.l4
+					a0 := t0
+					a1 = 6
+					invoke bf.format_usage
+					t0:32 := r0:32
+					t1 = 8
+					t0:32 &= t1:32
+					if t0 == 0 then
+						movi @t0, 18446744073709551607
+						r0 := t0
+						goto .L1
+					end
+					// @loc ergo_setup.hydro:91
 					t0 = mem64[r_s0]
 					r_s3 := t0
-					// @loc ergo_setup.hydro:90
+					// @loc ergo_setup.hydro:92
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 12]
 					t1 = 256
@@ -312,7 +338,7 @@ contract _hydro_cb_798
 					t0 = mem64[r_s0 + 8]
 					r_s3 := t0
 					.L3:
-					// @loc ergo_setup.hydro:91
+					// @loc ergo_setup.hydro:93
 					t0 := r_s3
 					t0 = mem64[t0 + 8]
 					if t0 == 0 then
@@ -337,12 +363,12 @@ contract _hydro_cb_798
 						goto .L4
 					end
 					.L5:
-					// @loc ergo_setup.hydro:92
+					// @loc ergo_setup.hydro:94
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L1
 					.L4:
-					// @loc ergo_setup.hydro:95
+					// @loc ergo_setup.hydro:97
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -368,7 +394,7 @@ contract _hydro_cb_798
 					t1 = mem64[stack + frame.e0]
 					t1 += 20
 					mem32[t1] = t0
-					// @loc ergo_setup.hydro:98
+					// @loc ergo_setup.hydro:100
 					t0 := r_s2
 					a0 := t0
 					addr_stack @t0, frame.l6
@@ -380,15 +406,15 @@ contract _hydro_cb_798
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc ergo_setup.hydro:99
+					// @loc ergo_setup.hydro:101
 					if r_s1 ~= 0 then
 						r0 := r_s1
 						goto .L1
 					end
-					// @loc ergo_setup.hydro:100
+					// @loc ergo_setup.hydro:102
 					t0 = 2
 					mem32[r_s2 + 712] = t0
-					// @loc ergo_setup.hydro:102
+					// @loc ergo_setup.hydro:104
 					addr_stack @t0, frame.l7
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -423,7 +449,7 @@ contract _hydro_cb_798
 					t1 = mem64[stack + frame.e0]
 					t1 += 28
 					mem32[t1] = t0
-					// @loc ergo_setup.hydro:111
+					// @loc ergo_setup.hydro:113
 					t0 := r_s2
 					a0 := t0
 					t0 := r_s2
@@ -435,18 +461,18 @@ contract _hydro_cb_798
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc ergo_setup.hydro:112
+					// @loc ergo_setup.hydro:114
 					if r_s1 ~= 0 then
 						r0 := r_s1
 						goto .L1
 					end
-					// @loc ergo_setup.hydro:113
+					// @loc ergo_setup.hydro:115
 					t0 = 3
 					mem32[r_s2 + 712] = t0
-					// @loc ergo_setup.hydro:114
+					// @loc ergo_setup.hydro:116
 					t0 = mem64[r_s0 + 24]
 					if t0 ~= 0 then
-						// @loc ergo_setup.hydro:115
+						// @loc ergo_setup.hydro:117
 						t0 := r_s2
 						t0 += 144
 						a0 := t0
@@ -456,13 +482,13 @@ contract _hydro_cb_798
 						t0 := r0
 						t0 = sext32(t0)
 						r_s1 := t0
-						// @loc ergo_setup.hydro:116
+						// @loc ergo_setup.hydro:118
 						if r_s1 ~= 0 then
 							r0 := r_s1
 							goto .L1
 						end
 					end
-					// @loc ergo_setup.hydro:119
+					// @loc ergo_setup.hydro:121
 					addr_stack @t0, frame.l8
 					mem64[stack + frame.e0] = t0
 					a0 = 0
@@ -522,7 +548,7 @@ contract _hydro_cb_798
 					t1 = mem64[stack + frame.e0]
 					t1 += 40
 					mem64[t1] = t0
-					// @loc ergo_setup.hydro:132
+					// @loc ergo_setup.hydro:134
 					t0 := r_s2
 					t0 += 232
 					a0 := t0
@@ -537,23 +563,23 @@ contract _hydro_cb_798
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc ergo_setup.hydro:133
+					// @loc ergo_setup.hydro:135
 					if r_s1 == 0 then
 						t0 = 4
 						mem32[r_s2 + 712] = t0
 					end
-					// @loc ergo_setup.hydro:134
+					// @loc ergo_setup.hydro:136
 					r0 := r_s1
 					.L1:
 				end
 				ret
 			end
 
-		// @hydro-local RendererSetup__open self *RendererSetup ergo_setup.hydro 138 1 1 0 8 7
-		// @hydro-local RendererSetup__open desc const*SetupDesc ergo_setup.hydro 138 1 0 0 8 7
-		// @hydro-local RendererSetup__open rc i32 ergo_setup.hydro 143 1 0 0 4 6
-		// @hydro-local RendererSetup__open cleanup i32 ergo_setup.hydro 145 1 1 0 4 6
-		// @loc ergo_setup.hydro:138
+		// @hydro-local RendererSetup__open self *RendererSetup ergo_setup.hydro 140 1 1 0 8 7
+		// @hydro-local RendererSetup__open desc const*SetupDesc ergo_setup.hydro 140 1 0 0 8 7
+		// @hydro-local RendererSetup__open rc i32 ergo_setup.hydro 145 1 0 0 4 6
+		// @hydro-local RendererSetup__open cleanup i32 ergo_setup.hydro 147 1 1 0 4 6
+		// @loc ergo_setup.hydro:140
 		align 4
 		RendererSetup__open:
 			do
@@ -564,7 +590,7 @@ contract _hydro_cb_798
 				frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 					r_s1 := a0
 					r_s0 := a1
-					// @loc ergo_setup.hydro:139
+					// @loc ergo_setup.hydro:141
 					if r_s1 == 0 then
 						goto .L9
 					end
@@ -580,7 +606,7 @@ contract _hydro_cb_798
 					r0 := t0
 					goto .L7
 					.L8:
-					// @loc ergo_setup.hydro:140
+					// @loc ergo_setup.hydro:142
 					t0 = mem32[r_s0 + 60]
 					if t0 == 0 then
 						goto .L11
@@ -598,7 +624,7 @@ contract _hydro_cb_798
 					r0 := t0
 					goto .L7
 					.L10:
-					// @loc ergo_setup.hydro:141
+					// @loc ergo_setup.hydro:143
 					t0 = mem64[r_s0 + 48]
 					if t0 == 0 then
 						goto .L13
@@ -620,7 +646,7 @@ contract _hydro_cb_798
 					r0 := t0
 					goto .L7
 					.L12:
-					// @loc ergo_setup.hydro:142
+					// @loc ergo_setup.hydro:144
 					t0 = mem64[r_s0 + 16]
 					t1 = 0
 					if_arch aarch64
@@ -649,28 +675,28 @@ contract _hydro_cb_798
 						r0 := t0
 						goto .L7
 					end
-					// @loc ergo_setup.hydro:143
+					// @loc ergo_setup.hydro:145
 					a0 := r_s1
 					a1 := r_s0
 					invoke _setup
 					t0 := r0
 					t0 = sext32(t0)
 					r_s0 := t0
-					// @loc ergo_setup.hydro:144
+					// @loc ergo_setup.hydro:146
 					if r_s0 ~= 0 then
-						// @loc ergo_setup.hydro:145
+						// @loc ergo_setup.hydro:147
 						a0 := r_s1
 						invoke RendererSetup__close
 						t0 := r0
 						t0 = sext32(t0)
 						r_s1 := t0
-						// @loc ergo_setup.hydro:146
+						// @loc ergo_setup.hydro:148
 						if r_s1 ~= 0 then
 							r0 := r_s1
 							goto .L7
 						end
 					end
-					// @loc ergo_setup.hydro:148
+					// @loc ergo_setup.hydro:150
 					r0 := r_s0
 					.L7:
 				end
@@ -693,8 +719,8 @@ contract _hydro_cb_798
 		// @hydro-input kind=asm path=std/abi/window.asm ver=1.0.0 blake3=944a80c34d3f9f6f2aa4e111e6cb0603e8ad993d0d61ebd73b75c49a6a440a8d
 		// @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
 		// @hydro-input kind=asm path=std/bifrost/auto.asm ver=1.0.0 blake3=ac7929eafa3e7571a6c2149a87bc7e0e1a2f5c2ff5a60b8f40664f3effe13a7b
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=3a211a453ea63dfae9024b90582c7226fbfbf3df24e1d8c35fb407f110a5a134
-		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=a05a12461e814daa9bf9d0be18e0da62fa336b7d524e433bd398a98a1ab12a9c
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=b51e4098c74394fa93666ac5f86c92a1e67c9370bde3d22edadee2cad303b4d4
+		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=046486affd0679b05faf062961599fa5c5ab3bff06949ebae519d5d10ee89f37
 		// @hydro-input kind=asm path=std/bifrost/drivers/adreno.asm ver=1.0.0 blake3=05c1d87ee610561959c8c8ac57196dfb113f9b331d2b2fad6412863ac3de1494
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd.asm ver=1.0.0 blake3=5b86c7fab6a6393162d90cfa6464a3e5f17831a0a42a1adad7bc6cef8a882d41
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
@@ -705,13 +731,13 @@ contract _hydro_cb_798
 		// @hydro-input kind=asm path=std/bifrost/drivers/metal.asm ver=1.0.0 blake3=e058eedb3d21a1cb6212a91c59e3d8fdb5cb15b602f66c7baacd71cbb94685c6
 		// @hydro-input kind=asm path=std/bifrost/drivers/nvidia.asm ver=1.0.0 blake3=4e0a861b6ff59623b23ca5667559b43bbdc4e0575e381e65dd0f0463cea6e320
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=af6b7ac8dd913e08852ce6d85df2b64c6e13c5884eb992d7a26bd25109861540
-		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=4b4e3a765fc24f26c8f79a15a27abd25c99b2cedb4b25e4eefc70d03ff996a98
+		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=70a697d567584007226bd17ae1e0a360d566bd550372e7d0068c5dfc8d95dab8
 		// @hydro-input kind=asm path=std/bifrost/drivers/transport.asm ver=1.0.0 blake3=ffe836b57b8531c9431a4da9d8f4b6e70d7ee13bd40de17663149121c4f3d83b
-		// @hydro-input kind=hydro path=std/bifrost/ergo_setup.hydro ver=1.0.0 blake3=cc4f2cc3885f74315303d56752dbbfbdf77f4f19d911c2dfd92ab3c9bde1d73e
+		// @hydro-input kind=hydro path=std/bifrost/ergo_setup.hydro ver=1.0.0 blake3=bdf58d11fde01311fb8ababdfc247b0082616d315a55c5e70b89bcbbe3dacee8
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=778297ebef1991d1fd08f5aca3798f572b578f177f998936bed29d51d4e5713b
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=71092958885deda60af97a3db3a895ae04aef78db0b14dcbc6dc59b1f02df14c
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=929d28cdbd41727312b1867abdbbe4e52e7729a7a58b4495588122a29cbb1bc1
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8b614130e8684925e6ebd11e09c25251444c330fc2b1fafcf56089311200b930
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=1b1b5568dac1837528534f9545c2ee99b389217b42c6ac39773e44f9a69f9253
 		// @hydro-input kind=asm path=std/gpu/amd/cmd.asm ver=1.0.0 blake3=3485dc803710f520bc7dfab9c35c6751942ceb25e5f23cc824fad823176f27d4
 		// @hydro-input kind=asm path=std/gpu/amd/cmd_gfx.asm ver=1.0.0 blake3=ac04d833fc2137d89c4543867c69a992e550d6e5b672cd93bca550059bb5a984
 		// @hydro-input kind=asm path=std/gpu/amd/compute.asm ver=1.0.0 blake3=36ae5c4169eb2a8549868b1b3769c7f3a87fff10212a0b4b9b73ab8aa2ca293c

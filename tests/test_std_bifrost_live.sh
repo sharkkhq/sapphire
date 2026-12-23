@@ -44,6 +44,7 @@ emit bfs.pe_iat
 emit bfs.pe_idt
 emit bfs.pe_rdata
 assert bfs.open == expected.$entry
+qword bfs.format_usage
 EOF
 	cat "$TMP/verbs.asm" >> "$TMP/static_ops.asm"
 	"$KY" build --target "$abi" --gpu "$gpu" "$TMP/static_ops.asm" -o "$TMP/static_ops.bin"
