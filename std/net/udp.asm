@@ -45,6 +45,7 @@ assert UdpSocket._pad == 7
 assert UdpSocket.local_port == 8
 assert UdpSocket._pad2 == 10
 
+SOCK_MAGIC = 21828
 if_arch x86
 	contract _os_is_darwin
 		inputs    none
@@ -149,6 +150,99 @@ else
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
 	end
+end
+if_arch x86
+	contract _os_af_inet6
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _os_af_inet6
+		inputs    none
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+contract _pack_sockaddr_in6
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract _unpack_sockaddr_in6
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+if_arch x86
+	contract _reset_socket
+		inputs    abi.arg0
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _reset_socket
+		inputs    abi.arg0
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _parse_ipv4_dotted
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _parse_ipv4_dotted
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _parse_ipv6_literal
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _parse_ipv6_literal
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _write_hex16
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _write_hex16
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+contract _format_ipv6_literal
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 contract _pack_sockaddr_in
 	inputs    abi.arg0, abi.arg1
@@ -208,6 +302,27 @@ contract addr_any
 end
 // hydro: function addr_loopback(port: u16, out: *UdpAddr)
 contract addr_loopback
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+// hydro: function addr_ipv6(ip16: *const u8, port: u16, out: *UdpAddr)
+contract addr_ipv6
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+// hydro: function addr_any6(port: u16, out: *UdpAddr)
+contract addr_any6
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+// hydro: function addr_loopback6(port: u16, out: *UdpAddr)
+contract addr_loopback6
 	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile_gp, flags
@@ -273,8 +388,36 @@ contract resolve
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
+// hydro: function resolve6(host_cstr: *const u8, port: u16, out: *UdpAddr): bool
+contract resolve6
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 // hydro: function open(sock: *UdpSocket): i64
 contract open
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function open6(sock: *UdpSocket): i64
+contract open6
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function open_ipv6(sock: *UdpSocket): i64
+contract open_ipv6
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function open_dual(sock: *UdpSocket): i64
+contract open_dual
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -289,6 +432,20 @@ contract bind_addr
 end
 // hydro: function bind(sock: *UdpSocket, port: u16): i64
 contract bind
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function bind6(sock: *UdpSocket, port: u16): i64
+contract bind6
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function bind_dual(sock: *UdpSocket, port: u16): i64
+contract bind_dual
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -411,8 +568,8 @@ contract close
 	stack_net 0
 end
 region text
-// @hydro-local _os_is_darwin out u32 udp.hydro 52 1 0 0 4 6
-// @loc udp.hydro:51
+// @hydro-local _os_is_darwin out u32 udp.hydro 55 1 0 0 4 6
+// @loc udp.hydro:54
 align 4
 _os_is_darwin:
 	do
@@ -421,9 +578,9 @@ _os_is_darwin:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc udp.hydro:52
+			// @loc udp.hydro:55
 			r_s0 = 0
-			// @loc udp.hydro:53
+			// @loc udp.hydro:56
 			let r @ abi.ret0
 
 			if_abi darwin
@@ -435,15 +592,15 @@ _os_is_darwin:
 			t0 := r0
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc udp.hydro:60
+			// @loc udp.hydro:63
 			r0 := r_s0
 			.L0:
 		end
 		ret
 	end
 
-// @hydro-local _os_sol_socket out u32 udp.hydro 64 1 0 0 4 6
-// @loc udp.hydro:63
+// @hydro-local _os_sol_socket out u32 udp.hydro 67 1 0 0 4 6
+// @loc udp.hydro:66
 align 4
 _os_sol_socket:
 	do
@@ -452,9 +609,9 @@ _os_sol_socket:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc udp.hydro:64
+			// @loc udp.hydro:67
 			r_s0 = 0
-			// @loc udp.hydro:65
+			// @loc udp.hydro:68
 			let r @ abi.ret0
 
 			if_abi linux
@@ -466,15 +623,15 @@ _os_sol_socket:
 			t0 := r0
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc udp.hydro:72
+			// @loc udp.hydro:75
 			r0 := r_s0
 			.L1:
 		end
 		ret
 	end
 
-// @hydro-local _os_so_reuseaddr out u32 udp.hydro 76 1 0 0 4 6
-// @loc udp.hydro:75
+// @hydro-local _os_so_reuseaddr out u32 udp.hydro 79 1 0 0 4 6
+// @loc udp.hydro:78
 align 4
 _os_so_reuseaddr:
 	do
@@ -483,9 +640,9 @@ _os_so_reuseaddr:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc udp.hydro:76
+			// @loc udp.hydro:79
 			r_s0 = 0
-			// @loc udp.hydro:77
+			// @loc udp.hydro:80
 			let r @ abi.ret0
 
 			if_abi linux
@@ -497,15 +654,15 @@ _os_so_reuseaddr:
 			t0 := r0
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc udp.hydro:84
+			// @loc udp.hydro:87
 			r0 := r_s0
 			.L2:
 		end
 		ret
 	end
 
-// @hydro-local _os_so_broadcast out u32 udp.hydro 88 1 0 0 4 6
-// @loc udp.hydro:87
+// @hydro-local _os_so_broadcast out u32 udp.hydro 91 1 0 0 4 6
+// @loc udp.hydro:90
 align 4
 _os_so_broadcast:
 	do
@@ -514,9 +671,9 @@ _os_so_broadcast:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc udp.hydro:88
+			// @loc udp.hydro:91
 			r_s0 = 0
-			// @loc udp.hydro:89
+			// @loc udp.hydro:92
 			let r @ abi.ret0
 
 			if_abi linux
@@ -528,15 +685,15 @@ _os_so_broadcast:
 			t0 := r0
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc udp.hydro:96
+			// @loc udp.hydro:99
 			r0 := r_s0
 			.L3:
 		end
 		ret
 	end
 
-// @hydro-local _os_so_rcvbuf out u32 udp.hydro 100 1 0 0 4 6
-// @loc udp.hydro:99
+// @hydro-local _os_so_rcvbuf out u32 udp.hydro 103 1 0 0 4 6
+// @loc udp.hydro:102
 align 4
 _os_so_rcvbuf:
 	do
@@ -545,9 +702,9 @@ _os_so_rcvbuf:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc udp.hydro:100
+			// @loc udp.hydro:103
 			r_s0 = 0
-			// @loc udp.hydro:101
+			// @loc udp.hydro:104
 			let r @ abi.ret0
 
 			if_abi linux
@@ -559,15 +716,15 @@ _os_so_rcvbuf:
 			t0 := r0
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc udp.hydro:108
+			// @loc udp.hydro:111
 			r0 := r_s0
 			.L4:
 		end
 		ret
 	end
 
-// @hydro-local _os_so_sndbuf out u32 udp.hydro 112 1 0 0 4 6
-// @loc udp.hydro:111
+// @hydro-local _os_so_sndbuf out u32 udp.hydro 115 1 0 0 4 6
+// @loc udp.hydro:114
 align 4
 _os_so_sndbuf:
 	do
@@ -576,9 +733,9 @@ _os_so_sndbuf:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc udp.hydro:112
+			// @loc udp.hydro:115
 			r_s0 = 0
-			// @loc udp.hydro:113
+			// @loc udp.hydro:116
 			let r @ abi.ret0
 
 			if_abi linux
@@ -590,15 +747,15 @@ _os_so_sndbuf:
 			t0 := r0
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc udp.hydro:120
+			// @loc udp.hydro:123
 			r0 := r_s0
 			.L5:
 		end
 		ret
 	end
 
-// @hydro-local _os_eagain out i64 udp.hydro 124 1 0 0 8 6
-// @loc udp.hydro:123
+// @hydro-local _os_eagain out i64 udp.hydro 127 1 0 0 8 6
+// @loc udp.hydro:126
 align 4
 _os_eagain:
 	do
@@ -607,9 +764,9 @@ _os_eagain:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
 		frame save abi.s0, align 16
-			// @loc udp.hydro:124
+			// @loc udp.hydro:127
 			r_s0 = 0
-			// @loc udp.hydro:125
+			// @loc udp.hydro:128
 			let r @ abi.ret0
 
 			if_abi linux
@@ -622,16 +779,1599 @@ _os_eagain:
 
 			t0 := r0
 			r_s0 := t0
-			// @loc udp.hydro:134
+			// @loc udp.hydro:137
 			r0 := r_s0
 			.L6:
 		end
 		ret
 	end
 
-// @hydro-local _pack_sockaddr_in addr const*UdpAddr udp.hydro 137 1 1 0 8 7
-// @hydro-local _pack_sockaddr_in out_sa *u8 udp.hydro 137 1 0 0 8 7
-// @loc udp.hydro:137
+// @hydro-local _os_af_inet6 out u32 udp.hydro 141 1 0 0 4 6
+// @loc udp.hydro:140
+align 4
+_os_af_inet6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0
+		frame save abi.s0, align 16
+			// @loc udp.hydro:141
+			r_s0 = 0
+			// @loc udp.hydro:142
+			let r @ abi.ret0
+
+			if_abi linux
+				movi @r, 10
+			elseif_abi darwin
+				movi @r, 30
+			else
+				movi @r, 23
+			end
+
+			t0 := r0
+			t0:32 := t0:32
+			r_s0 := t0
+			// @loc udp.hydro:151
+			r0 := r_s0
+			.L7:
+		end
+		ret
+	end
+
+// @hydro-local _pack_sockaddr_in6 addr const*UdpAddr udp.hydro 154 1 2 0 8 7
+// @hydro-local _pack_sockaddr_in6 out_sa *u8 udp.hydro 154 1 1 0 8 7
+// @hydro-local _pack_sockaddr_in6 i usize udp.hydro 165 1 0 0 8 6
+// @loc udp.hydro:154
+align 4
+_pack_sockaddr_in6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
+			r_s2 := a0
+			r_s1 := a1
+			// @loc udp.hydro:155
+			a0 := r_s1
+			a1 = 28
+			invoke mem.zero
+			t0 := r0
+			// @loc udp.hydro:156
+			invoke _os_is_darwin
+			t0:32 := r0:32
+			if t0 ~= 0 then
+				// @loc udp.hydro:157
+				t0 = 28
+				mem8[r_s1] = t0
+				// @loc udp.hydro:158
+				t0 = 30
+				mem8[r_s1 + 1] = t0
+			else
+				// @loc udp.hydro:160
+				invoke _os_af_inet6
+				t0:32 := r0:32
+				mem8[r_s1] = t0
+				// @loc udp.hydro:161
+				t0 = 0
+				mem8[r_s1 + 1] = t0
+			end
+			// @loc udp.hydro:163
+			t0 = mem16[r_s2 + 16]
+			t0 >>= 8
+			t0 &= 255
+			t0 = zext16(t0)
+			mem8[r_s1 + 2] = t0
+			// @loc udp.hydro:164
+			t0 = mem16[r_s2 + 16]
+			t0 &= 255
+			t0 = zext16(t0)
+			mem8[r_s1 + 3] = t0
+			// @loc udp.hydro:165
+			r_s0 = 0
+			// @loc udp.hydro:166
+			.L9:
+			if r_s0 >=u 16 then
+				goto .L10
+			end
+			// @loc udp.hydro:167
+			t0 := r_s0
+			t0 += 8
+			t1 := r_s1
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			mem64[stack + frame.e1] = t0
+			t0 := r_s0
+			t1 = mem64[stack + frame.e1]
+			t0 += t1
+			t0 = mem8[t0]
+			t1 = mem64[stack + frame.e0]
+			mem8[t1] = t0
+			// @loc udp.hydro:168
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L9
+			.L10:
+			.L8:
+		end
+		ret
+	end
+
+// @hydro-local _unpack_sockaddr_in6 sa const*u8 udp.hydro 172 1 2 0 8 7
+// @hydro-local _unpack_sockaddr_in6 out *UdpAddr udp.hydro 172 1 1 0 8 7
+// @hydro-local _unpack_sockaddr_in6 p_hi u16 udp.hydro 173 1 0 0 2 6
+// @hydro-local _unpack_sockaddr_in6 p_lo u16 udp.hydro 174 1 3 0 2 6
+// @hydro-local _unpack_sockaddr_in6 port u16 udp.hydro 175 1 0 0 2 6
+// @hydro-local _unpack_sockaddr_in6 i usize udp.hydro 180 1 0 0 8 6
+// @loc udp.hydro:172
+align 4
+_unpack_sockaddr_in6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+			r_s2 := a0
+			r_s1 := a1
+			// @loc udp.hydro:173
+			t0 = mem8[r_s2 + 2]
+			t0 <<= 8
+			t0 = zext16(t0)
+			r_s0 := t0
+			// @loc udp.hydro:174
+			t0 = mem8[r_s2 + 3]
+			r_s3 := t0
+			// @loc udp.hydro:175
+			t0 := r_s0
+			t0 |= r_s3
+			r_s0 := t0
+			// @loc udp.hydro:176
+			t0 := r_s1
+			a0 := t0
+			a1 = 20
+			invoke mem.zero
+			t0 := r0
+			// @loc udp.hydro:177
+			t0 := r_s0
+			mem16[r_s1 + 16] = t0
+			// @loc udp.hydro:178
+			t0 = 6
+			mem8[r_s1 + 18] = t0
+			// @loc udp.hydro:179
+			t0 = 0
+			mem8[r_s1 + 19] = t0
+			// @loc udp.hydro:180
+			r_s0 = 0
+			// @loc udp.hydro:181
+			.L12:
+			if r_s0 >=u 16 then
+				goto .L13
+			end
+			// @loc udp.hydro:182
+			t0 := r_s1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 += 8
+			t0 = mem8[r_s2 + t0]
+			t1 = mem64[stack + frame.e0]
+			mem8[t1] = t0
+			// @loc udp.hydro:183
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L12
+			.L13:
+			.L11:
+		end
+		ret
+	end
+
+// @hydro-local _reset_socket sock *UdpSocket udp.hydro 187 2 0 0 8 7
+// @loc udp.hydro:187
+align 4
+_reset_socket:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0
+		// @loc udp.hydro:188
+		movi @t0, 18446744073709551615
+		mem32[r_s5] = t0
+		// @loc udp.hydro:189
+		t0 = 0
+		mem8[r_s5 + 4] = t0
+		// @loc udp.hydro:190
+		t0 = 0
+		mem8[r_s5 + 5] = t0
+		// @loc udp.hydro:191
+		t0 = 0
+		mem8[r_s5 + 6] = t0
+		// @loc udp.hydro:192
+		t0 = 0
+		mem8[r_s5 + 7] = t0
+		// @loc udp.hydro:193
+		t0 = 0
+		mem16[r_s5 + 8] = t0
+		// @loc udp.hydro:194
+		t0 = 0
+		mem16[r_s5 + 10] = t0
+		.L14:
+		ret
+	end
+
+// @hydro-local _parse_ipv4_dotted s const*u8 udp.hydro 197 1 0 0 8 7
+// @hydro-local _parse_ipv4_dotted len usize udp.hydro 197 1 2 0 8 7
+// @hydro-local _parse_ipv4_dotted out4 *u8 udp.hydro 197 1 4 0 8 7
+// @hydro-local _parse_ipv4_dotted octs [4]u8 udp.hydro 201 0 0 8 4 2
+// @hydro-local _parse_ipv4_dotted pos usize udp.hydro 202 2 3 0 8 6
+// @hydro-local _parse_ipv4_dotted idx usize udp.hydro 203 1 3 0 8 6
+// @hydro-local _parse_ipv4_dotted c0 u8 udp.hydro 208 1 1 0 1 6
+// @hydro-local _parse_ipv4_dotted val u32 udp.hydro 212 2 2 0 4 6
+// @hydro-local _parse_ipv4_dotted digits usize udp.hydro 219 1 1 0 8 6
+// @loc udp.hydro:197
+align 4
+_parse_ipv4_dotted:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64), align 16
+			r_s0 := a0
+			r_s2 := a1
+			r_s4 := a2
+			// @loc udp.hydro:198
+			t0 := r_s0
+			if t0 == 0 then
+				goto .L17
+			end
+			t0 := r_s4
+			if t0 == 0 then
+				goto .L17
+			end
+			if r_s2 <u 7 then
+				goto .L17
+			end
+			if r_s2 <=u 15 then
+				goto .L16
+			end
+			.L17:
+			// @loc udp.hydro:199
+			r0 = 0
+			goto .L15
+			.L16:
+			// @loc udp.hydro:201
+			// @loc udp.hydro:202
+			r_s8 = 0
+			// @loc udp.hydro:203
+			r_s3 = 0
+			// @loc udp.hydro:204
+			.L18:
+			if r_s3 >=u 4 then
+				goto .L19
+			end
+			// @loc udp.hydro:205
+			if r_s8 >=u r_s2 then
+				// @loc udp.hydro:206
+				r0 = 0
+				goto .L15
+			end
+			// @loc udp.hydro:208
+			t0 = mem8[r_s0 + r_s8]
+			r_s1 := t0
+			// @loc udp.hydro:209
+			if r_s1 <u 48 then
+				goto .L21
+			end
+			if r_s1 <=u 57 then
+				goto .L20
+			end
+			.L21:
+			// @loc udp.hydro:210
+			r0 = 0
+			goto .L15
+			.L20:
+			// @loc udp.hydro:212
+			t0 := r_s1
+			t0 -= 48
+			t0 = zext8(t0)
+			r_s7 := t0
+			// @loc udp.hydro:213
+			t0 := r_s8
+			t0 += 1
+			r_s8 := t0
+			// @loc udp.hydro:214
+			if r_s1 == 48 then
+				// @loc udp.hydro:215
+				if r_s8 >=u r_s2 then
+					goto .L22
+				end
+				t0 = mem8[r_s0 + r_s8]
+				if t0 <u 48 then
+					goto .L22
+				end
+				t0 = mem8[r_s0 + r_s8]
+				if t0 >u 57 then
+					goto .L22
+				end
+				// @loc udp.hydro:216
+				r0 = 0
+				goto .L15
+				.L22:
+			else
+				// @loc udp.hydro:219
+				r_s1 = 1
+				// @loc udp.hydro:220
+				.L23:
+				if r_s8 >=u r_s2 then
+					goto .L24
+				end
+				t0 = mem8[r_s0 + r_s8]
+				if t0 <u 48 then
+					goto .L24
+				end
+				t0 = mem8[r_s0 + r_s8]
+				if t0 >u 57 then
+					goto .L24
+				end
+				// @loc udp.hydro:221
+				t0 := r_s1
+				t0 += 1
+				r_s1 := t0
+				// @loc udp.hydro:222
+				if r_s1 >u 3 then
+					// @loc udp.hydro:223
+					r0 = 0
+					goto .L15
+				end
+				// @loc udp.hydro:225
+				t0 := r_s7
+				t1 = 10
+				t0:32 *= t1:32
+				mem64[stack + frame.e0] = t0
+				t0 = mem8[r_s0 + r_s8]
+				t0 -= 48
+				t0 = zext8(t0)
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0:32 += t1:32
+				r_s7 := t0
+				// @loc udp.hydro:226
+				if r_s7 >u 255 then
+					// @loc udp.hydro:227
+					r0 = 0
+					goto .L15
+				end
+				// @loc udp.hydro:229
+				t0 := r_s8
+				t0 += 1
+				r_s8 := t0
+				goto .L23
+				.L24:
+			end
+			// @loc udp.hydro:232
+			t0 := r_s7
+			addr_stack @t1, frame.l3
+			mem8[t1 + r_s3] = t0
+			// @loc udp.hydro:233
+			if r_s3 <u 3 then
+				// @loc udp.hydro:234
+				if r_s8 >=u r_s2 then
+					goto .L26
+				end
+				t0 = mem8[r_s0 + r_s8]
+				if t0 == 46 then
+					goto .L25
+				end
+				.L26:
+				// @loc udp.hydro:235
+				r0 = 0
+				goto .L15
+				.L25:
+				// @loc udp.hydro:237
+				t0 := r_s8
+				t0 += 1
+				r_s8 := t0
+			else
+				// @loc udp.hydro:239
+				if r_s8 ~= r_s2 then
+					// @loc udp.hydro:240
+					r0 = 0
+					goto .L15
+				end
+			end
+			// @loc udp.hydro:243
+			t0 := r_s3
+			t0 += 1
+			r_s3 := t0
+			goto .L18
+			.L19:
+			// @loc udp.hydro:245
+			addr_stack @t0, frame.l3
+			t0 = mem8[t0]
+			mem8[r_s4] = t0
+			// @loc udp.hydro:246
+			addr_stack @t0, frame.l3
+			t0 = mem8[t0 + 1]
+			mem8[r_s4 + 1] = t0
+			// @loc udp.hydro:247
+			addr_stack @t0, frame.l3
+			t0 = mem8[t0 + 2]
+			mem8[r_s4 + 2] = t0
+			// @loc udp.hydro:248
+			addr_stack @t0, frame.l3
+			t0 = mem8[t0 + 3]
+			mem8[r_s4 + 3] = t0
+			// @loc udp.hydro:249
+			r0 = 1
+			.L15:
+		end
+		ret
+	end
+
+// @hydro-local _parse_ipv6_literal s const*u8 udp.hydro 252 1 4 0 8 7
+// @hydro-local _parse_ipv6_literal len usize udp.hydro 252 0 0 16 8 3
+// @hydro-local _parse_ipv6_literal out16 *u8 udp.hydro 252 0 0 24 8 3
+// @hydro-local _parse_ipv6_literal groups [8]u16 udp.hydro 256 0 0 104 16 2
+// @hydro-local _parse_ipv6_literal z usize udp.hydro 257 0 0 32 8 2
+// @hydro-local _parse_ipv6_literal gcount usize udp.hydro 262 0 0 40 8 2
+// @hydro-local _parse_ipv6_literal has_dc bool udp.hydro 263 0 0 48 1 2
+// @hydro-local _parse_ipv6_literal dc_index usize udp.hydro 264 0 0 56 8 2
+// @hydro-local _parse_ipv6_literal pos usize udp.hydro 265 1 3 0 8 6
+// @hydro-local _parse_ipv6_literal tok_start usize udp.hydro 283 1 2 0 8 6
+// @hydro-local _parse_ipv6_literal tok_end usize udp.hydro 284 1 1 0 8 6
+// @hydro-local _parse_ipv6_literal has_dot bool udp.hydro 291 0 0 64 1 2
+// @hydro-local _parse_ipv6_literal q usize udp.hydro 292 1 0 0 8 6
+// @hydro-local _parse_ipv6_literal v4 [4]u8 udp.hydro 306 0 0 72 4 2
+// @hydro-local _parse_ipv6_literal val u32 udp.hydro 315 0 0 80 4 2
+// @hydro-local _parse_ipv6_literal digs usize udp.hydro 316 0 0 88 8 2
+// @hydro-local _parse_ipv6_literal k usize udp.hydro 317 0 0 96 8 2
+// @hydro-local _parse_ipv6_literal ch u8 udp.hydro 319 1 0 0 1 6
+// @hydro-local _parse_ipv6_literal d u32 udp.hydro 320 1 2 0 4 6
+// @hydro-local _parse_ipv6_literal outgroups [8]u16 udp.hydro 368 0 0 120 16 2
+// @hydro-local _parse_ipv6_literal i usize udp.hydro 378 1 0 0 8 6
+// @hydro-local _parse_ipv6_literal tail_count usize udp.hydro 383 1 1 0 8 6
+// @hydro-local _parse_ipv6_literal dest usize udp.hydro 384 1 2 0 8 6
+// @hydro-local _parse_ipv6_literal i usize udp.hydro 394 1 0 0 8 6
+// @hydro-local _parse_ipv6_literal j usize udp.hydro 400 1 0 0 8 6
+// @loc udp.hydro:252
+align 4
+_parse_ipv6_literal:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l3: u8[16], l19: u8[16]), align 16
+			r_s4 := a0
+			mem64[stack + frame.l1] = a1
+			mem64[stack + frame.l2] = a2
+			// @loc udp.hydro:253
+			t0 := r_s4
+			if t0 == 0 then
+				goto .L29
+			end
+			t0 = mem64[stack + frame.l2]
+			if t0 == 0 then
+				goto .L29
+			end
+			t0 = mem64[stack + frame.l1]
+			if t0 <u 2 then
+				goto .L29
+			end
+			t0 = mem64[stack + frame.l1]
+			if t0 <=u 45 then
+				goto .L28
+			end
+			.L29:
+			// @loc udp.hydro:254
+			r0 = 0
+			goto .L27
+			.L28:
+			// @loc udp.hydro:256
+			// @loc udp.hydro:257
+			t0 = 0
+			mem64[stack + frame.l4] = t0
+			// @loc udp.hydro:258
+			.L30:
+			t0 = mem64[stack + frame.l4]
+			if t0 >=u 8 then
+				goto .L31
+			end
+			// @loc udp.hydro:259
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem16[t1] = t0
+			// @loc udp.hydro:260
+			t0 = mem64[stack + frame.l4]
+			t0 += 1
+			mem64[stack + frame.l4] = t0
+			goto .L30
+			.L31:
+			// @loc udp.hydro:262
+			t0 = 0
+			mem64[stack + frame.l5] = t0
+			// @loc udp.hydro:263
+			t0 = 0
+			mem64[stack + frame.l6] = t0
+			// @loc udp.hydro:264
+			t0 = 0
+			mem64[stack + frame.l7] = t0
+			// @loc udp.hydro:265
+			r_s3 = 0
+			// @loc udp.hydro:267
+			t0 = mem8[r_s4]
+			if t0 == 58 then
+				// @loc udp.hydro:268
+				t0 = mem64[stack + frame.l1]
+				if t0 <u 2 then
+					goto .L33
+				end
+				t0 = mem8[r_s4 + 1]
+				if t0 == 58 then
+					goto .L32
+				end
+				.L33:
+				// @loc udp.hydro:269
+				r0 = 0
+				goto .L27
+				.L32:
+				// @loc udp.hydro:271
+				t0 = 1
+				mem64[stack + frame.l6] = t0
+				// @loc udp.hydro:272
+				t0 = 0
+				mem64[stack + frame.l7] = t0
+				// @loc udp.hydro:273
+				r_s3 = 2
+				// @loc udp.hydro:274
+				t0 = mem64[stack + frame.l1]
+				if r_s3 >=u t0 then
+					goto .L34
+				end
+				t0 = mem8[r_s4 + r_s3]
+				if t0 ~= 58 then
+					goto .L34
+				end
+				// @loc udp.hydro:275
+				r0 = 0
+				goto .L27
+				.L34:
+			end
+			// @loc udp.hydro:279
+			.L35:
+			t0 = mem64[stack + frame.l1]
+			if r_s3 >=u t0 then
+				goto .L36
+			end
+			// @loc udp.hydro:280
+			t0 = mem64[stack + frame.l5]
+			if t0 >=u 8 then
+				// @loc udp.hydro:281
+				r0 = 0
+				goto .L27
+			end
+			// @loc udp.hydro:283
+			r_s2 := r_s3
+			// @loc udp.hydro:284
+			r_s1 := r_s3
+			// @loc udp.hydro:285
+			.L37:
+			t0 = mem64[stack + frame.l1]
+			if r_s1 >=u t0 then
+				goto .L38
+			end
+			t0 = mem8[r_s4 + r_s1]
+			if t0 == 58 then
+				goto .L38
+			end
+			// @loc udp.hydro:286
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			goto .L37
+			.L38:
+			// @loc udp.hydro:288
+			if r_s1 == r_s2 then
+				// @loc udp.hydro:289
+				r0 = 0
+				goto .L27
+			end
+			// @loc udp.hydro:291
+			t0 = 0
+			mem64[stack + frame.l11] = t0
+			// @loc udp.hydro:292
+			r_s0 := r_s2
+			// @loc udp.hydro:293
+			.L39:
+			if r_s0 >=u r_s1 then
+				goto .L40
+			end
+			// @loc udp.hydro:294
+			t0 = mem8[r_s4 + r_s0]
+			if t0 == 46 then
+				// @loc udp.hydro:295
+				t0 = 1
+				mem64[stack + frame.l11] = t0
+			end
+			// @loc udp.hydro:297
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L39
+			.L40:
+			// @loc udp.hydro:299
+			t0 = mem64[stack + frame.l11]
+			if t0 ~= 0 then
+				// @loc udp.hydro:300
+				t0 = mem64[stack + frame.l1]
+				if r_s1 ~= t0 then
+					// @loc udp.hydro:301
+					r0 = 0
+					goto .L27
+				end
+				// @loc udp.hydro:303
+				t0 = mem64[stack + frame.l5]
+				if t0 >u 6 then
+					// @loc udp.hydro:304
+					r0 = 0
+					goto .L27
+				end
+				// @loc udp.hydro:306
+				// @loc udp.hydro:307
+				t0 := r_s2
+				t1 := r_s4
+				t0 += t1
+				a0 := t0
+				t0 := r_s1
+				t0 -= r_s2
+				a1 := t0
+				addr_stack @t0, frame.l13
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a2 := t0
+				invoke _parse_ipv4_dotted
+				t0 := r0
+				if t0 ~= 0 then
+					goto .L41
+				end
+				// @loc udp.hydro:308
+				r0 = 0
+				goto .L27
+				.L41:
+				// @loc udp.hydro:310
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l5]
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l13
+				t0 = mem8[t0]
+				t0 <<= 8
+				t0 = zext16(t0)
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l13
+				t0 = mem8[t0 + 1]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 |= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc udp.hydro:311
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l5]
+				t0 += 1
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l13
+				t0 = mem8[t0 + 2]
+				t0 <<= 8
+				t0 = zext16(t0)
+				mem64[stack + frame.e1] = t0
+				addr_stack @t0, frame.l13
+				t0 = mem8[t0 + 3]
+				t1 := t0
+				t0 = mem64[stack + frame.e1]
+				t0 |= t1
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc udp.hydro:312
+				t0 = mem64[stack + frame.l5]
+				t0 += 2
+				mem64[stack + frame.l5] = t0
+				// @loc udp.hydro:313
+				r_s3 := r_s1
+			else
+				// @loc udp.hydro:315
+				t0 = 0
+				mem64[stack + frame.l14] = t0
+				// @loc udp.hydro:316
+				t0 = 0
+				mem64[stack + frame.l15] = t0
+				// @loc udp.hydro:317
+				t0 := r_s2
+				mem64[stack + frame.l16] = t0
+				// @loc udp.hydro:318
+				.L42:
+				t0 = mem64[stack + frame.l16]
+				if t0 >=u r_s1 then
+					goto .L43
+				end
+				// @loc udp.hydro:319
+				t0 = mem64[stack + frame.l16]
+				t0 = mem8[r_s4 + t0]
+				r_s0 := t0
+				// @loc udp.hydro:320
+				r_s2 = 0
+				// @loc udp.hydro:321
+				if r_s0 <u 48 then
+					goto .L44
+				end
+				if r_s0 >u 57 then
+					goto .L44
+				end
+				// @loc udp.hydro:322
+				t0 := r_s0
+				t0 -= 48
+				t0 = zext8(t0)
+				r_s2 := t0
+				goto .L45
+				.L44:
+				// @loc udp.hydro:323
+				if r_s0 <u 97 then
+					goto .L46
+				end
+				if r_s0 >u 102 then
+					goto .L46
+				end
+				// @loc udp.hydro:324
+				t0 := r_s0
+				t0 -= 97
+				t0 = zext8(t0)
+				t0 += 10
+				t0 = zext8(t0)
+				r_s2 := t0
+				goto .L47
+				.L46:
+				// @loc udp.hydro:325
+				if r_s0 <u 65 then
+					goto .L48
+				end
+				if r_s0 >u 70 then
+					goto .L48
+				end
+				// @loc udp.hydro:326
+				t0 := r_s0
+				t0 -= 65
+				t0 = zext8(t0)
+				t0 += 10
+				t0 = zext8(t0)
+				r_s2 := t0
+				goto .L49
+				.L48:
+				// @loc udp.hydro:328
+				r0 = 0
+				goto .L27
+				.L49:
+				.L47:
+				.L45:
+				// @loc udp.hydro:330
+				t0 = mem64[stack + frame.l15]
+				t0 += 1
+				mem64[stack + frame.l15] = t0
+				// @loc udp.hydro:331
+				if t0 >u 4 then
+					// @loc udp.hydro:332
+					r0 = 0
+					goto .L27
+				end
+				// @loc udp.hydro:334
+				t0 = mem64[stack + frame.l14]
+				t0:32 <<= 4
+				t0:32 |= r_s2:32
+				mem64[stack + frame.l14] = t0
+				// @loc udp.hydro:335
+				t0 = mem64[stack + frame.l16]
+				t0 += 1
+				mem64[stack + frame.l16] = t0
+				goto .L42
+				.L43:
+				// @loc udp.hydro:337
+				t0 = mem64[stack + frame.l15]
+				if t0 == 0 then
+					// @loc udp.hydro:338
+					r0 = 0
+					goto .L27
+				end
+				// @loc udp.hydro:340
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l5]
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l14]
+				mem16[t1] = t0
+				// @loc udp.hydro:341
+				t0 = mem64[stack + frame.l5]
+				t0 += 1
+				mem64[stack + frame.l5] = t0
+				// @loc udp.hydro:342
+				r_s3 := r_s1
+			end
+			// @loc udp.hydro:344
+			t0 = mem64[stack + frame.l1]
+			if r_s3 <u t0 then
+				// @loc udp.hydro:345
+				t0 = mem8[r_s4 + r_s3]
+				if t0 ~= 58 then
+					// @loc udp.hydro:346
+					r0 = 0
+					goto .L27
+				end
+				// @loc udp.hydro:348
+				t0 := r_s3
+				t0 += 1
+				r_s3 := t0
+				// @loc udp.hydro:349
+				t0 = mem64[stack + frame.l1]
+				if r_s3 >=u t0 then
+					goto .L50
+				end
+				t0 = mem8[r_s4 + r_s3]
+				if t0 ~= 58 then
+					goto .L50
+				end
+				// @loc udp.hydro:350
+				t0 = mem64[stack + frame.l6]
+				if t0 ~= 0 then
+					// @loc udp.hydro:351
+					r0 = 0
+					goto .L27
+				end
+				// @loc udp.hydro:353
+				t0 = 1
+				mem64[stack + frame.l6] = t0
+				// @loc udp.hydro:354
+				t0 = mem64[stack + frame.l5]
+				mem64[stack + frame.l7] = t0
+				// @loc udp.hydro:355
+				t0 := r_s3
+				t0 += 1
+				r_s3 := t0
+				// @loc udp.hydro:356
+				t0 = mem64[stack + frame.l1]
+				if r_s3 >=u t0 then
+					goto .L51
+				end
+				t0 = mem8[r_s4 + r_s3]
+				if t0 ~= 58 then
+					goto .L51
+				end
+				// @loc udp.hydro:357
+				r0 = 0
+				goto .L27
+				.L51:
+				// @loc udp.hydro:359
+				t0 = mem64[stack + frame.l1]
+				if r_s3 >=u t0 then
+					// @loc udp.hydro:360
+					goto .L36
+				end
+				goto .L52
+				.L50:
+				// @loc udp.hydro:362
+				t0 = mem64[stack + frame.l1]
+				if r_s3 >=u t0 then
+					// @loc udp.hydro:363
+					r0 = 0
+					goto .L27
+				end
+				.L52:
+			end
+			goto .L35
+			.L36:
+			// @loc udp.hydro:368
+			// @loc udp.hydro:369
+			t0 = 0
+			mem64[stack + frame.l4] = t0
+			// @loc udp.hydro:370
+			.L53:
+			t0 = mem64[stack + frame.l4]
+			if t0 >=u 8 then
+				goto .L54
+			end
+			// @loc udp.hydro:371
+			addr_stack @t0, frame.l19
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l4]
+			t0 <<= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem16[t1] = t0
+			// @loc udp.hydro:372
+			t0 = mem64[stack + frame.l4]
+			t0 += 1
+			mem64[stack + frame.l4] = t0
+			goto .L53
+			.L54:
+			// @loc udp.hydro:374
+			t0 = mem64[stack + frame.l6]
+			if t0 ~= 0 then
+				// @loc udp.hydro:375
+				t0 = mem64[stack + frame.l5]
+				if t0 >u 7 then
+					// @loc udp.hydro:376
+					r0 = 0
+					goto .L27
+				end
+				// @loc udp.hydro:378
+				r_s0 = 0
+				// @loc udp.hydro:379
+				.L55:
+				t0 = mem64[stack + frame.l7]
+				if r_s0 >=u t0 then
+					goto .L56
+				end
+				// @loc udp.hydro:380
+				addr_stack @t1, frame.l3
+				t0 = mem16[t1 + r_s0 * 2]
+				addr_stack @t1, frame.l19
+				mem16[t1 + r_s0 * 2] = t0
+				// @loc udp.hydro:381
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L55
+				.L56:
+				// @loc udp.hydro:383
+				t0 = mem64[stack + frame.l5]
+				t1 = mem64[stack + frame.l7]
+				t0 -= t1
+				r_s1 := t0
+				// @loc udp.hydro:384
+				t0 = 8
+				t0 -= r_s1
+				r_s2 := t0
+				// @loc udp.hydro:385
+				r_s0 = 0
+				// @loc udp.hydro:386
+				.L57:
+				if r_s0 >=u r_s1 then
+					goto .L58
+				end
+				// @loc udp.hydro:387
+				addr_stack @t0, frame.l19
+				mem64[stack + frame.e0] = t0
+				t0 := r_s2
+				t0 += r_s0
+				t0 <<= 1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l7]
+				t0 += r_s0
+				addr_stack @t1, frame.l3
+				t0 = mem16[t1 + t0 * 2]
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+				// @loc udp.hydro:388
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L57
+				.L58:
+			else
+				// @loc udp.hydro:391
+				t0 = mem64[stack + frame.l5]
+				if t0 ~= 8 then
+					// @loc udp.hydro:392
+					r0 = 0
+					goto .L27
+				end
+				// @loc udp.hydro:394
+				r_s0 = 0
+				// @loc udp.hydro:395
+				.L59:
+				if r_s0 >=u 8 then
+					goto .L60
+				end
+				// @loc udp.hydro:396
+				addr_stack @t1, frame.l3
+				t0 = mem16[t1 + r_s0 * 2]
+				addr_stack @t1, frame.l19
+				mem16[t1 + r_s0 * 2] = t0
+				// @loc udp.hydro:397
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L59
+				.L60:
+			end
+			// @loc udp.hydro:400
+			r_s0 = 0
+			// @loc udp.hydro:401
+			.L61:
+			if r_s0 >=u 8 then
+				goto .L62
+			end
+			// @loc udp.hydro:402
+			t0 := r_s0
+			t0 <<= 1
+			t1 = mem64[stack + frame.l2]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.l19
+			t0 = mem16[t1 + r_s0 * 2]
+			t0 >>= 8
+			t0 &= 255
+			t0 = zext16(t0)
+			t1 = mem64[stack + frame.e0]
+			mem8[t1] = t0
+			// @loc udp.hydro:403
+			t0 := r_s0
+			t0 <<= 1
+			t0 += 1
+			t1 = mem64[stack + frame.l2]
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.l19
+			t0 = mem16[t1 + r_s0 * 2]
+			t0 &= 255
+			t0 = zext16(t0)
+			t1 = mem64[stack + frame.e0]
+			mem8[t1] = t0
+			// @loc udp.hydro:404
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L61
+			.L62:
+			// @loc udp.hydro:406
+			r0 = 1
+			.L27:
+		end
+		ret
+	end
+
+// @hydro-local _write_hex16 v_in u16 udp.hydro 409 1 0 0 2 7
+// @hydro-local _write_hex16 dst *u8 udp.hydro 409 1 4 0 8 7
+// @hydro-local _write_hex16 pos usize udp.hydro 409 2 3 0 8 7
+// @hydro-local _write_hex16 p usize udp.hydro 410 1 1 0 8 6
+// @hydro-local _write_hex16 div u32 udp.hydro 411 2 3 0 4 6
+// @hydro-local _write_hex16 started bool udp.hydro 412 1 3 0 1 6
+// @hydro-local _write_hex16 v u32 udp.hydro 413 0 0 0 4 2
+// @hydro-local _write_hex16 nib u32 udp.hydro 415 1 0 0 4 6
+// @hydro-local _write_hex16 ch u32 udp.hydro 418 1 2 0 4 6
+// @loc udp.hydro:409
+align 4
+_write_hex16:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l6: u64), align 16
+			r_s0 := a0
+			r_s0 = zext16(r_s0)
+			r_s4 := a1
+			r_s8 := a2
+			// @loc udp.hydro:410
+			r_s1 := r_s8
+			// @loc udp.hydro:411
+			r_s8 = 4096
+			// @loc udp.hydro:412
+			r_s3 = 0
+			// @loc udp.hydro:413
+			t0:32 := r_s0:32
+			mem64[stack + frame.l6] = t0
+			// @loc udp.hydro:414
+			.L64:
+			if r_s8 <=u 0 then
+				goto .L65
+			end
+			// @loc udp.hydro:415
+			t0 = mem64[stack + frame.l6]
+			t1 := r_s8
+			if t1 == 0 then
+				t0 = 0
+			else
+				if_arch x86
+					mov rax, @t0
+					xor edx, edx
+					div @t1
+					mov @t0, rax
+				elseif_arch aarch64
+					udiv @t0, @t0, @t1
+				end
+			end
+			t0:32 := t0:32
+			t0:32 &= 15
+			r_s0 := t0
+			// @loc udp.hydro:416
+			if r_s0 ~= 0 then
+				goto .L67
+			end
+			if r_s3 ~= 0 then
+				goto .L67
+			end
+			if r_s8 ~= 1 then
+				goto .L66
+			end
+			.L67:
+			// @loc udp.hydro:417
+			r_s3 = 1
+			// @loc udp.hydro:418
+			t0 := r_s0
+			t0:32 += 48
+			r_s2 := t0
+			// @loc udp.hydro:419
+			if r_s0 >=u 10 then
+				// @loc udp.hydro:420
+				t0 := r_s0
+				t0:32 += 87
+				r_s2 := t0
+			end
+			// @loc udp.hydro:422
+			t0 := r_s2
+			mem8[r_s4 + r_s1] = t0
+			// @loc udp.hydro:423
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			.L66:
+			// @loc udp.hydro:425
+			t0 := r_s8
+			t0 >>= 4
+			r_s8 := t0
+			goto .L64
+			.L65:
+			// @loc udp.hydro:427
+			r0 := r_s1
+			.L63:
+		end
+		ret
+	end
+
+// @hydro-local _format_ipv6_literal ip16 const*u8 udp.hydro 430 1 2 0 8 7
+// @hydro-local _format_ipv6_literal dst *u8 udp.hydro 430 0 0 8 8 3
+// @hydro-local _format_ipv6_literal cap usize udp.hydro 430 0 0 16 8 3
+// @hydro-local _format_ipv6_literal g [8]u16 udp.hydro 434 0 0 32 16 2
+// @hydro-local _format_ipv6_literal i usize udp.hydro 435 1 0 0 8 6
+// @hydro-local _format_ipv6_literal tmp [64]u8 udp.hydro 440 0 0 48 64 2
+// @hydro-local _format_ipv6_literal p usize udp.hydro 441 1 1 0 8 6
+// @hydro-local _format_ipv6_literal best_start usize udp.hydro 462 1 4 0 8 6
+// @hydro-local _format_ipv6_literal best_len usize udp.hydro 463 1 3 0 8 6
+// @hydro-local _format_ipv6_literal start usize udp.hydro 467 0 0 24 8 2
+// @hydro-local _format_ipv6_literal run usize udp.hydro 468 1 2 0 8 6
+// @loc udp.hydro:430
+align 4
+_format_ipv6_literal:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l9: u64, l3: u8[16], l5: u8[64]), align 16
+			r_s2 := a0
+			mem64[stack + frame.l1] = a1
+			mem64[stack + frame.l2] = a2
+			// @loc udp.hydro:431
+			t0 := r_s2
+			if t0 == 0 then
+				goto .L70
+			end
+			t0 = mem64[stack + frame.l1]
+			if t0 ~= 0 then
+				goto .L69
+			end
+			.L70:
+			// @loc udp.hydro:432
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L68
+			.L69:
+			// @loc udp.hydro:434
+			// @loc udp.hydro:435
+			r_s0 = 0
+			// @loc udp.hydro:436
+			.L71:
+			if r_s0 >=u 8 then
+				goto .L72
+			end
+			// @loc udp.hydro:437
+			t0 := r_s0
+			t0 <<= 1
+			t0 = mem8[r_s2 + t0]
+			t0 <<= 8
+			t0 = zext16(t0)
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 <<= 1
+			t0 += 1
+			t0 = mem8[r_s2 + t0]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			addr_stack @t1, frame.l3
+			mem16[t1 + r_s0 * 2] = t0
+			// @loc udp.hydro:438
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L71
+			.L72:
+			// @loc udp.hydro:440
+			// @loc udp.hydro:441
+			r_s1 = 0
+			// @loc udp.hydro:442
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0]
+			if t0 ~= 0 then
+				goto .L73
+			end
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 2]
+			if t0 ~= 0 then
+				goto .L73
+			end
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 4]
+			if t0 ~= 0 then
+				goto .L73
+			end
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 6]
+			if t0 ~= 0 then
+				goto .L73
+			end
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 8]
+			if t0 ~= 0 then
+				goto .L73
+			end
+			addr_stack @t0, frame.l3
+			t0 = mem16[t0 + 10]
+			t1 = 65535
+			if t0 ~= t1 then
+				goto .L73
+			end
+			// @loc udp.hydro:443
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 58
+			mem8[t1] = t0
+			// @loc udp.hydro:444
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 58
+			mem8[t1] = t0
+			// @loc udp.hydro:445
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 102
+			mem8[t1] = t0
+			// @loc udp.hydro:446
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 3
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 102
+			mem8[t1] = t0
+			// @loc udp.hydro:447
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 4
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 102
+			mem8[t1] = t0
+			// @loc udp.hydro:448
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 5
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 102
+			mem8[t1] = t0
+			// @loc udp.hydro:449
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 6
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 58
+			mem8[t1] = t0
+			// @loc udp.hydro:450
+			r_s1 = 7
+			// @loc udp.hydro:451
+			t0 = mem8[r_s2 + 12]
+			a0 := t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 := r_s1
+			invoke _write_u32_dec
+			t0 := r0
+			r_s1 := t0
+			// @loc udp.hydro:452
+			t0 = 46
+			addr_stack @t1, frame.l5
+			mem8[t1 + r_s1] = t0
+			// @loc udp.hydro:453
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			// @loc udp.hydro:454
+			t0 = mem8[r_s2 + 13]
+			a0 := t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 := r_s1
+			invoke _write_u32_dec
+			t0 := r0
+			r_s1 := t0
+			// @loc udp.hydro:455
+			t0 = 46
+			addr_stack @t1, frame.l5
+			mem8[t1 + r_s1] = t0
+			// @loc udp.hydro:456
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			// @loc udp.hydro:457
+			t0 = mem8[r_s2 + 14]
+			a0 := t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 := r_s1
+			invoke _write_u32_dec
+			t0 := r0
+			r_s1 := t0
+			// @loc udp.hydro:458
+			t0 = 46
+			addr_stack @t1, frame.l5
+			mem8[t1 + r_s1] = t0
+			// @loc udp.hydro:459
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			// @loc udp.hydro:460
+			t0 = mem8[r_s2 + 15]
+			a0 := t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 := r_s1
+			invoke _write_u32_dec
+			t0 := r0
+			r_s1 := t0
+			goto .L74
+			.L73:
+			// @loc udp.hydro:462
+			r_s4 = 0
+			// @loc udp.hydro:463
+			r_s3 = 0
+			// @loc udp.hydro:464
+			r_s0 = 0
+			// @loc udp.hydro:465
+			.L75:
+			if r_s0 >=u 8 then
+				goto .L76
+			end
+			// @loc udp.hydro:466
+			addr_stack @t1, frame.l3
+			t0 = mem16[t1 + r_s0 * 2]
+			if t0 == 0 then
+				// @loc udp.hydro:467
+				t0 := r_s0
+				mem64[stack + frame.l9] = t0
+				// @loc udp.hydro:468
+				r_s2 = 0
+				// @loc udp.hydro:469
+				.L77:
+				if r_s0 >=u 8 then
+					goto .L78
+				end
+				addr_stack @t1, frame.l3
+				t0 = mem16[t1 + r_s0 * 2]
+				if t0 ~= 0 then
+					goto .L78
+				end
+				// @loc udp.hydro:470
+				t0 := r_s2
+				t0 += 1
+				r_s2 := t0
+				// @loc udp.hydro:471
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L77
+				.L78:
+				// @loc udp.hydro:473
+				if r_s2 <u 2 then
+					goto .L79
+				end
+				if r_s2 <=u r_s3 then
+					goto .L79
+				end
+				// @loc udp.hydro:474
+				r_s3 := r_s2
+				// @loc udp.hydro:475
+				r_s4 = mem64[stack + frame.l9]
+				.L79:
+			else
+				// @loc udp.hydro:478
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+			end
+			goto .L75
+			.L76:
+			// @loc udp.hydro:481
+			r_s0 = 0
+			// @loc udp.hydro:482
+			.L80:
+			if r_s0 >=u 8 then
+				goto .L81
+			end
+			// @loc udp.hydro:483
+			if r_s3 <u 2 then
+				goto .L82
+			end
+			if r_s0 ~= r_s4 then
+				goto .L82
+			end
+			// @loc udp.hydro:484
+			t0 = 58
+			addr_stack @t1, frame.l5
+			mem8[t1 + r_s1] = t0
+			// @loc udp.hydro:485
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			// @loc udp.hydro:486
+			t0 = 58
+			addr_stack @t1, frame.l5
+			mem8[t1 + r_s1] = t0
+			// @loc udp.hydro:487
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			// @loc udp.hydro:488
+			t0 := r_s0
+			t0 += r_s3
+			r_s0 := t0
+			goto .L83
+			.L82:
+			// @loc udp.hydro:490
+			if r_s1 <=u 0 then
+				goto .L84
+			end
+			t0 := r_s1
+			t0 -= 1
+			addr_stack @t1, frame.l5
+			t0 = mem8[t1 + t0]
+			if t0 == 58 then
+				goto .L84
+			end
+			// @loc udp.hydro:491
+			t0 = 58
+			addr_stack @t1, frame.l5
+			mem8[t1 + r_s1] = t0
+			// @loc udp.hydro:492
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			.L84:
+			// @loc udp.hydro:494
+			addr_stack @t1, frame.l3
+			t0 = mem16[t1 + r_s0 * 2]
+			a0 := t0
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 := r_s1
+			invoke _write_hex16
+			t0 := r0
+			r_s1 := t0
+			// @loc udp.hydro:495
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			.L83:
+			goto .L80
+			.L81:
+			.L74:
+			// @loc udp.hydro:499
+			t0 = mem64[stack + frame.l2]
+			if r_s1 >u t0 then
+				// @loc udp.hydro:500
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L68
+			end
+			// @loc udp.hydro:502
+			a0 = mem64[stack + frame.l1]
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 := r_s1
+			invoke mem.copy
+			t0 := r0
+			// @loc udp.hydro:503
+			t0 := r_s1
+			r0 := t0
+			.L68:
+		end
+		ret
+	end
+
+// @hydro-local _pack_sockaddr_in addr const*UdpAddr udp.hydro 506 1 1 0 8 7
+// @hydro-local _pack_sockaddr_in out_sa *u8 udp.hydro 506 1 0 0 8 7
+// @loc udp.hydro:506
 align 4
 _pack_sockaddr_in:
 	do
@@ -642,66 +2382,66 @@ _pack_sockaddr_in:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc udp.hydro:138
+			// @loc udp.hydro:507
 			a0 := r_s0
 			a1 = 16
 			invoke mem.zero
 			t0 := r0
-			// @loc udp.hydro:139
+			// @loc udp.hydro:508
 			invoke _os_is_darwin
 			t0:32 := r0:32
 			if t0 ~= 0 then
-				// @loc udp.hydro:140
+				// @loc udp.hydro:509
 				t0 = 16
 				mem8[r_s0] = t0
-				// @loc udp.hydro:141
+				// @loc udp.hydro:510
 				t0 = 2
 				mem8[r_s0 + 1] = t0
 			else
-				// @loc udp.hydro:143
+				// @loc udp.hydro:512
 				t0 = 2
 				mem8[r_s0] = t0
-				// @loc udp.hydro:144
+				// @loc udp.hydro:513
 				t0 = 0
 				mem8[r_s0 + 1] = t0
 			end
-			// @loc udp.hydro:146
+			// @loc udp.hydro:515
 			t0 = mem16[r_s1 + 16]
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
 			mem8[r_s0 + 2] = t0
-			// @loc udp.hydro:147
+			// @loc udp.hydro:516
 			t0 = mem16[r_s1 + 16]
 			t0 &= 255
 			t0 = zext16(t0)
 			mem8[r_s0 + 3] = t0
-			// @loc udp.hydro:148
+			// @loc udp.hydro:517
 			t0 := r_s1
 			t0 = mem8[t0]
 			mem8[r_s0 + 4] = t0
-			// @loc udp.hydro:149
+			// @loc udp.hydro:518
 			t0 := r_s1
 			t0 = mem8[t0 + 1]
 			mem8[r_s0 + 5] = t0
-			// @loc udp.hydro:150
+			// @loc udp.hydro:519
 			t0 := r_s1
 			t0 = mem8[t0 + 2]
 			mem8[r_s0 + 6] = t0
-			// @loc udp.hydro:151
+			// @loc udp.hydro:520
 			t0 := r_s1
 			t0 = mem8[t0 + 3]
 			mem8[r_s0 + 7] = t0
-			.L7:
+			.L85:
 		end
 		ret
 	end
 
-// @hydro-local _unpack_sockaddr_in sa const*u8 udp.hydro 154 1 0 0 8 7
-// @hydro-local _unpack_sockaddr_in out *UdpAddr udp.hydro 154 1 1 0 8 7
-// @hydro-local _unpack_sockaddr_in p_hi u16 udp.hydro 155 1 2 0 2 6
-// @hydro-local _unpack_sockaddr_in p_lo u16 udp.hydro 156 1 3 0 2 6
-// @loc udp.hydro:154
+// @hydro-local _unpack_sockaddr_in sa const*u8 udp.hydro 523 1 0 0 8 7
+// @hydro-local _unpack_sockaddr_in out *UdpAddr udp.hydro 523 1 1 0 8 7
+// @hydro-local _unpack_sockaddr_in p_hi u16 udp.hydro 524 1 2 0 2 6
+// @hydro-local _unpack_sockaddr_in p_lo u16 udp.hydro 525 1 3 0 2 6
+// @loc udp.hydro:523
 align 4
 _unpack_sockaddr_in:
 	do
@@ -712,15 +2452,15 @@ _unpack_sockaddr_in:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc udp.hydro:155
+			// @loc udp.hydro:524
 			t0 = mem8[r_s0 + 2]
 			t0 <<= 8
 			t0 = zext16(t0)
 			r_s2 := t0
-			// @loc udp.hydro:156
+			// @loc udp.hydro:525
 			t0 = mem8[r_s0 + 3]
 			r_s3 := t0
-			// @loc udp.hydro:157
+			// @loc udp.hydro:526
 			t0 = mem8[r_s0 + 4]
 			a0 := t0
 			t0 = mem8[r_s0 + 5]
@@ -747,21 +2487,21 @@ _unpack_sockaddr_in:
 				mov x5, @t0
 			end
 			invoke addr_ipv4
-			.L8:
+			.L86:
 		end
 		ret
 	end
 
-// @hydro-local _write_u32_dec v_in u32 udp.hydro 160 1 0 0 4 7
-// @hydro-local _write_u32_dec dst *u8 udp.hydro 160 1 3 0 8 7
-// @hydro-local _write_u32_dec pos usize udp.hydro 160 1 4 0 8 7
-// @hydro-local _write_u32_dec tmp [12]u8 udp.hydro 161 0 0 0 12 2
-// @hydro-local _write_u32_dec n usize udp.hydro 162 2 3 0 8 6
-// @hydro-local _write_u32_dec v u32 udp.hydro 163 1 0 0 4 6
-// @hydro-local _write_u32_dec q u32 udp.hydro 169 1 1 0 4 6
-// @hydro-local _write_u32_dec rem u32 udp.hydro 170 1 2 0 4 6
-// @hydro-local _write_u32_dec p usize udp.hydro 175 1 0 0 8 6
-// @loc udp.hydro:160
+// @hydro-local _write_u32_dec v_in u32 udp.hydro 529 1 0 0 4 7
+// @hydro-local _write_u32_dec dst *u8 udp.hydro 529 1 3 0 8 7
+// @hydro-local _write_u32_dec pos usize udp.hydro 529 1 4 0 8 7
+// @hydro-local _write_u32_dec tmp [12]u8 udp.hydro 530 0 0 0 12 2
+// @hydro-local _write_u32_dec n usize udp.hydro 531 2 3 0 8 6
+// @hydro-local _write_u32_dec v u32 udp.hydro 532 1 0 0 4 6
+// @hydro-local _write_u32_dec q u32 udp.hydro 538 1 1 0 4 6
+// @hydro-local _write_u32_dec rem u32 udp.hydro 539 1 2 0 4 6
+// @hydro-local _write_u32_dec p usize udp.hydro 544 1 0 0 8 6
+// @loc udp.hydro:529
 align 4
 _write_u32_dec:
 	do
@@ -773,27 +2513,27 @@ _write_u32_dec:
 			r_s0:32 := a0:32
 			r_s3 := a1
 			r_s4 := a2
-			// @loc udp.hydro:161
-			// @loc udp.hydro:162
+			// @loc udp.hydro:530
+			// @loc udp.hydro:531
 			r_s8 = 0
-			// @loc udp.hydro:163
-			// @loc udp.hydro:164
+			// @loc udp.hydro:532
+			// @loc udp.hydro:533
 			if r_s0 == 0 then
-				// @loc udp.hydro:165
+				// @loc udp.hydro:534
 				t0 = 48
 				mem8[r_s3 + r_s4] = t0
-				// @loc udp.hydro:166
+				// @loc udp.hydro:535
 				t0 := r_s4
 				t0 += 1
 				r0 := t0
-				goto .L9
+				goto .L87
 			end
-			// @loc udp.hydro:168
-			.L10:
+			// @loc udp.hydro:537
+			.L88:
 			if r_s0 <=u 0 then
-				goto .L11
+				goto .L89
 			end
-			// @loc udp.hydro:169
+			// @loc udp.hydro:538
 			t0 := r_s0
 			movi @t1, 2576980378
 			t1 *= t0
@@ -805,7 +2545,7 @@ _write_u32_dec:
 			r0 >>= 3
 			t0 := r0
 			r_s1 := t0
-			// @loc udp.hydro:170
+			// @loc udp.hydro:539
 			t0 := r_s1
 			t1 = 10
 			t0:32 *= t1:32
@@ -813,54 +2553,54 @@ _write_u32_dec:
 			t0 := r_s0
 			t0:32 -= t1:32
 			r_s2 := t0
-			// @loc udp.hydro:171
+			// @loc udp.hydro:540
 			t0 := r_s2
 			t0:32 += 48
 			addr_stack @t1, frame.l3
 			mem8[t1 + r_s8] = t0
-			// @loc udp.hydro:172
+			// @loc udp.hydro:541
 			t0 := r_s8
 			t0 += 1
 			r_s8 := t0
-			// @loc udp.hydro:173
+			// @loc udp.hydro:542
 			r_s0 := r_s1
-			goto .L10
-			.L11:
-			// @loc udp.hydro:175
+			goto .L88
+			.L89:
+			// @loc udp.hydro:544
 			r_s0 := r_s4
-			// @loc udp.hydro:176
-			.L12:
+			// @loc udp.hydro:545
+			.L90:
 			if r_s8 <=u 0 then
-				goto .L13
+				goto .L91
 			end
-			// @loc udp.hydro:177
+			// @loc udp.hydro:546
 			t0 := r_s8
 			t0 -= 1
 			r_s8 := t0
-			// @loc udp.hydro:178
+			// @loc udp.hydro:547
 			addr_stack @t1, frame.l3
 			t0 = mem8[t1 + r_s8]
 			mem8[r_s3 + r_s0] = t0
-			// @loc udp.hydro:179
+			// @loc udp.hydro:548
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L12
-			.L13:
-			// @loc udp.hydro:181
+			goto .L90
+			.L91:
+			// @loc udp.hydro:550
 			r0 := r_s0
-			.L9:
+			.L87:
 		end
 		ret
 	end
 
-// @hydro-local _wait_readable fd i32 udp.hydro 184 1 1 0 4 7
-// @hydro-local _wait_readable timeout_ms i32 udp.hydro 184 1 2 0 4 7
-// @hydro-local _wait_readable p_buf [198]u64 udp.hydro 186 0 0 8 1584 2
-// @hydro-local _wait_readable p *poll.Poller udp.hydro 187 1 0 0 8 6
-// @hydro-local _wait_readable ev poll.PollEvent udp.hydro 195 0 0 1592 16 2
-// @hydro-local _wait_readable n i64 udp.hydro 196 1 1 0 8 6
-// @loc udp.hydro:184
+// @hydro-local _wait_readable fd i32 udp.hydro 553 1 1 0 4 7
+// @hydro-local _wait_readable timeout_ms i32 udp.hydro 553 1 2 0 4 7
+// @hydro-local _wait_readable p_buf [198]u64 udp.hydro 555 0 0 8 1584 2
+// @hydro-local _wait_readable p *poll.Poller udp.hydro 556 1 0 0 8 6
+// @hydro-local _wait_readable ev poll.PollEvent udp.hydro 564 0 0 1592 16 2
+// @hydro-local _wait_readable n i64 udp.hydro 565 1 1 0 8 6
+// @loc udp.hydro:553
 align 4
 _wait_readable:
 	do
@@ -873,8 +2613,8 @@ _wait_readable:
 			r_s1 = sext32(r_s1)
 			r_s2 := a1
 			r_s2 = sext32(r_s2)
-			// @loc udp.hydro:186
-			// @loc udp.hydro:187
+			// @loc udp.hydro:555
+			// @loc udp.hydro:556
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -882,17 +2622,17 @@ _wait_readable:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc udp.hydro:188
+			// @loc udp.hydro:557
 			a0 := r_s0
 			invoke poll.open
 			t0 := r0
 			if t0 <s 0 then
-				// @loc udp.hydro:189
+				// @loc udp.hydro:558
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L14
+				goto .L92
 			end
-			// @loc udp.hydro:191
+			// @loc udp.hydro:560
 			a0 := r_s0
 			t0 := r_s1
 			a1 := t0
@@ -901,17 +2641,17 @@ _wait_readable:
 			invoke poll.add
 			t0 := r0
 			if t0 <s 0 then
-				// @loc udp.hydro:192
+				// @loc udp.hydro:561
 				a0 := r_s0
 				invoke poll.close
 				t0 := r0
-				// @loc udp.hydro:193
+				// @loc udp.hydro:562
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L14
+				goto .L92
 			end
-			// @loc udp.hydro:195
-			// @loc udp.hydro:196
+			// @loc udp.hydro:564
+			// @loc udp.hydro:565
 			a0 := r_s0
 			addr_stack @t0, frame.l4
 			a1 := t0
@@ -920,38 +2660,38 @@ _wait_readable:
 			invoke poll.wait
 			t0 := r0
 			r_s1 := t0
-			// @loc udp.hydro:197
+			// @loc udp.hydro:566
 			a0 := r_s0
 			invoke poll.close
 			t0 := r0
-			// @loc udp.hydro:198
+			// @loc udp.hydro:567
 			if r_s1 == 0 then
-				// @loc udp.hydro:199
+				// @loc udp.hydro:568
 				movi @t0, 18446744073709551610
 				r0 := t0
-				goto .L14
+				goto .L92
 			end
-			// @loc udp.hydro:201
+			// @loc udp.hydro:570
 			if r_s1 <s 0 then
-				// @loc udp.hydro:202
+				// @loc udp.hydro:571
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L14
+				goto .L92
 			end
-			// @loc udp.hydro:204
+			// @loc udp.hydro:573
 			r0 = 0
-			.L14:
+			.L92:
 		end
 		ret
 	end
 
-// @hydro-local addr_ipv4 a u8 udp.hydro 211 1 1 0 1 7
-// @hydro-local addr_ipv4 b u8 udp.hydro 211 1 2 0 1 7
-// @hydro-local addr_ipv4 c u8 udp.hydro 211 1 3 0 1 7
-// @hydro-local addr_ipv4 d u8 udp.hydro 211 1 4 0 1 7
-// @hydro-local addr_ipv4 port u16 udp.hydro 211 0 0 8 2 3
-// @hydro-local addr_ipv4 out *UdpAddr udp.hydro 211 1 0 0 8 7
-// @loc udp.hydro:211
+// @hydro-local addr_ipv4 a u8 udp.hydro 580 1 1 0 1 7
+// @hydro-local addr_ipv4 b u8 udp.hydro 580 1 2 0 1 7
+// @hydro-local addr_ipv4 c u8 udp.hydro 580 1 3 0 1 7
+// @hydro-local addr_ipv4 d u8 udp.hydro 580 1 4 0 1 7
+// @hydro-local addr_ipv4 port u16 udp.hydro 580 0 0 8 2 3
+// @hydro-local addr_ipv4 out *UdpAddr udp.hydro 580 1 0 0 8 7
+// @loc udp.hydro:580
 align 4
 addr_ipv4:
 	do
@@ -982,18 +2722,18 @@ addr_ipv4:
 			r_s3 = zext8(r_s3)
 			r_s4 := a3
 			r_s4 = zext8(r_s4)
-			// @loc udp.hydro:212
+			// @loc udp.hydro:581
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L15
+				goto .L93
 			end
-			// @loc udp.hydro:213
+			// @loc udp.hydro:582
 			t0 := r_s0
 			a0 := t0
 			a1 = 20
 			invoke mem.zero
 			t0 := r0
-			// @loc udp.hydro:214
+			// @loc udp.hydro:583
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1002,7 +2742,7 @@ addr_ipv4:
 			t1 := t0
 			t0 := r_s1
 			mem8[t1] = t0
-			// @loc udp.hydro:215
+			// @loc udp.hydro:584
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -1011,7 +2751,7 @@ addr_ipv4:
 			t1 := t0
 			t0 := r_s2
 			mem8[t1] = t0
-			// @loc udp.hydro:216
+			// @loc udp.hydro:585
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -1020,7 +2760,7 @@ addr_ipv4:
 			t1 := t0
 			t0 := r_s3
 			mem8[t1] = t0
-			// @loc udp.hydro:217
+			// @loc udp.hydro:586
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -1029,23 +2769,23 @@ addr_ipv4:
 			t1 := t0
 			t0 := r_s4
 			mem8[t1] = t0
-			// @loc udp.hydro:218
+			// @loc udp.hydro:587
 			t0 = mem64[stack + frame.l4]
 			mem16[r_s0 + 16] = t0
-			// @loc udp.hydro:219
+			// @loc udp.hydro:588
 			t0 = 4
 			mem8[r_s0 + 18] = t0
-			// @loc udp.hydro:220
+			// @loc udp.hydro:589
 			t0 = 0
 			mem8[r_s0 + 19] = t0
-			.L15:
+			.L93:
 		end
 		ret
 	end
 
-// @hydro-local addr_any port u16 udp.hydro 223 1 0 0 2 7
-// @hydro-local addr_any out *UdpAddr udp.hydro 223 1 1 0 8 7
-// @loc udp.hydro:223
+// @hydro-local addr_any port u16 udp.hydro 592 1 0 0 2 7
+// @hydro-local addr_any out *UdpAddr udp.hydro 592 1 1 0 8 7
+// @loc udp.hydro:592
 align 4
 addr_any:
 	do
@@ -1057,7 +2797,7 @@ addr_any:
 			r_s0 := a0
 			r_s0 = zext16(r_s0)
 			r_s1 := a1
-			// @loc udp.hydro:224
+			// @loc udp.hydro:593
 			a0 = 0
 			a1 = 0
 			a2 = 0
@@ -1079,14 +2819,14 @@ addr_any:
 				mov x5, @t0
 			end
 			invoke addr_ipv4
-			.L16:
+			.L94:
 		end
 		ret
 	end
 
-// @hydro-local addr_loopback port u16 udp.hydro 227 1 0 0 2 7
-// @hydro-local addr_loopback out *UdpAddr udp.hydro 227 1 1 0 8 7
-// @loc udp.hydro:227
+// @hydro-local addr_loopback port u16 udp.hydro 596 1 0 0 2 7
+// @hydro-local addr_loopback out *UdpAddr udp.hydro 596 1 1 0 8 7
+// @loc udp.hydro:596
 align 4
 addr_loopback:
 	do
@@ -1098,7 +2838,7 @@ addr_loopback:
 			r_s0 := a0
 			r_s0 = zext16(r_s0)
 			r_s1 := a1
-			// @loc udp.hydro:228
+			// @loc udp.hydro:597
 			a0 = 127
 			a1 = 0
 			a2 = 0
@@ -1120,19 +2860,176 @@ addr_loopback:
 				mov x5, @t0
 			end
 			invoke addr_ipv4
-			.L17:
+			.L95:
 		end
 		ret
 	end
 
-// @hydro-local addr_from_u32 ipv4_net u32 udp.hydro 231 1 0 0 4 7
-// @hydro-local addr_from_u32 port u16 udp.hydro 231 1 1 0 2 7
-// @hydro-local addr_from_u32 out *UdpAddr udp.hydro 231 1 2 0 8 7
-// @hydro-local addr_from_u32 a u8 udp.hydro 232 1 3 0 1 6
-// @hydro-local addr_from_u32 b u8 udp.hydro 233 1 4 0 1 6
-// @hydro-local addr_from_u32 c u8 udp.hydro 234 0 0 0 1 2
-// @hydro-local addr_from_u32 d u8 udp.hydro 235 1 0 0 1 6
-// @loc udp.hydro:231
+// @hydro-local addr_ipv6 ip16 const*u8 udp.hydro 600 1 2 0 8 7
+// @hydro-local addr_ipv6 port u16 udp.hydro 600 1 3 0 2 7
+// @hydro-local addr_ipv6 out *UdpAddr udp.hydro 600 1 1 0 8 7
+// @hydro-local addr_ipv6 i usize udp.hydro 604 1 0 0 8 6
+// @loc udp.hydro:600
+align 4
+addr_ipv6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+			r_s2 := a0
+			r_s3 := a1
+			r_s3 = zext16(r_s3)
+			r_s1 := a2
+			// @loc udp.hydro:601
+			t0 := r_s1
+			if t0 == 0 then
+				goto .L96
+			end
+			// @loc udp.hydro:602
+			t0 := r_s1
+			a0 := t0
+			a1 = 20
+			invoke mem.zero
+			t0 := r0
+			// @loc udp.hydro:603
+			t0 := r_s2
+			if t0 ~= 0 then
+				// @loc udp.hydro:604
+				r_s0 = 0
+				// @loc udp.hydro:605
+				.L97:
+				if r_s0 >=u 16 then
+					goto .L98
+				end
+				// @loc udp.hydro:606
+				t0 := r_s1
+				mem64[stack + frame.e0] = t0
+				t0 := r_s0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				t0 = mem8[r_s2 + r_s0]
+				t1 = mem64[stack + frame.e0]
+				mem8[t1] = t0
+				// @loc udp.hydro:607
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L97
+				.L98:
+			end
+			// @loc udp.hydro:610
+			t0 := r_s3
+			mem16[r_s1 + 16] = t0
+			// @loc udp.hydro:611
+			t0 = 6
+			mem8[r_s1 + 18] = t0
+			// @loc udp.hydro:612
+			t0 = 0
+			mem8[r_s1 + 19] = t0
+			.L96:
+		end
+		ret
+	end
+
+// @hydro-local addr_any6 port u16 udp.hydro 615 1 0 0 2 7
+// @hydro-local addr_any6 out *UdpAddr udp.hydro 615 1 1 0 8 7
+// @loc udp.hydro:615
+align 4
+addr_any6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			r_s0 := a0
+			r_s0 = zext16(r_s0)
+			r_s1 := a1
+			// @loc udp.hydro:616
+			t0 = 0
+			a0 := t0
+			a1 := r_s0
+			a2 := r_s1
+			invoke addr_ipv6
+			.L99:
+		end
+		ret
+	end
+
+// @hydro-local addr_loopback6 port u16 udp.hydro 619 1 2 0 2 7
+// @hydro-local addr_loopback6 out *UdpAddr udp.hydro 619 1 1 0 8 7
+// @hydro-local addr_loopback6 ipb [16]u8 udp.hydro 621 0 0 8 16 2
+// @hydro-local addr_loopback6 i usize udp.hydro 622 1 0 0 8 6
+// @loc udp.hydro:619
+align 4
+addr_loopback6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l2: u8[16]), align 16
+			r_s2 := a0
+			r_s2 = zext16(r_s2)
+			r_s1 := a1
+			// @loc udp.hydro:620
+			t0 := r_s1
+			if t0 == 0 then
+				goto .L100
+			end
+			// @loc udp.hydro:621
+			// @loc udp.hydro:622
+			r_s0 = 0
+			// @loc udp.hydro:623
+			.L101:
+			if r_s0 >=u 16 then
+				goto .L102
+			end
+			// @loc udp.hydro:624
+			t0 = 0
+			addr_stack @t1, frame.l2
+			mem8[t1 + r_s0] = t0
+			// @loc udp.hydro:625
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L101
+			.L102:
+			// @loc udp.hydro:627
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 15
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 := t0
+			t0 = 1
+			mem8[t1] = t0
+			// @loc udp.hydro:628
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 := r_s2
+			a2 := r_s1
+			invoke addr_ipv6
+			.L100:
+		end
+		ret
+	end
+
+// @hydro-local addr_from_u32 ipv4_net u32 udp.hydro 631 1 0 0 4 7
+// @hydro-local addr_from_u32 port u16 udp.hydro 631 1 1 0 2 7
+// @hydro-local addr_from_u32 out *UdpAddr udp.hydro 631 1 2 0 8 7
+// @hydro-local addr_from_u32 a u8 udp.hydro 632 1 3 0 1 6
+// @hydro-local addr_from_u32 b u8 udp.hydro 633 1 4 0 1 6
+// @hydro-local addr_from_u32 c u8 udp.hydro 634 0 0 0 1 2
+// @hydro-local addr_from_u32 d u8 udp.hydro 635 1 0 0 1 6
+// @loc udp.hydro:631
 align 4
 addr_from_u32:
 	do
@@ -1145,30 +3042,30 @@ addr_from_u32:
 			r_s1 := a1
 			r_s1 = zext16(r_s1)
 			r_s2 := a2
-			// @loc udp.hydro:232
+			// @loc udp.hydro:632
 			t0 := r_s0
 			t0:32 &= 255
 			t0 = zext8(t0)
 			r_s3 := t0
-			// @loc udp.hydro:233
+			// @loc udp.hydro:633
 			t0 := r_s0
 			t0 >>= 8
 			t0:32 &= 255
 			t0 = zext8(t0)
 			r_s4 := t0
-			// @loc udp.hydro:234
+			// @loc udp.hydro:634
 			t0 := r_s0
 			t0 >>= 16
 			t0:32 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.l5] = t0
-			// @loc udp.hydro:235
+			// @loc udp.hydro:635
 			t0 := r_s0
 			t0 >>= 24
 			t0:32 &= 255
 			t0 = zext8(t0)
 			r_s0 := t0
-			// @loc udp.hydro:236
+			// @loc udp.hydro:636
 			a0 := r_s3
 			a1 := r_s4
 			a2 = mem64[stack + frame.l5]
@@ -1190,17 +3087,17 @@ addr_from_u32:
 				mov x5, @t0
 			end
 			invoke addr_ipv4
-			.L18:
+			.L103:
 		end
 		ret
 	end
 
-// @hydro-local addr_to_u32 addr const*UdpAddr udp.hydro 239 2 0 0 8 7
-// @hydro-local addr_to_u32 b0 u32 udp.hydro 243 2 3 0 4 6
-// @hydro-local addr_to_u32 b1 u32 udp.hydro 244 2 2 0 4 6
-// @hydro-local addr_to_u32 b2 u32 udp.hydro 245 2 1 0 4 6
-// @hydro-local addr_to_u32 b3 u32 udp.hydro 246 2 0 0 4 6
-// @loc udp.hydro:239
+// @hydro-local addr_to_u32 addr const*UdpAddr udp.hydro 639 2 0 0 8 7
+// @hydro-local addr_to_u32 b0 u32 udp.hydro 643 2 3 0 4 6
+// @hydro-local addr_to_u32 b1 u32 udp.hydro 644 2 2 0 4 6
+// @hydro-local addr_to_u32 b2 u32 udp.hydro 645 2 1 0 4 6
+// @hydro-local addr_to_u32 b3 u32 udp.hydro 646 2 0 0 4 6
+// @loc udp.hydro:639
 align 4
 addr_to_u32:
 	do
@@ -1209,63 +3106,70 @@ addr_to_u32:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			// @loc udp.hydro:240
+			// @loc udp.hydro:640
 			t0 := r_s5
 			if t0 == 0 then
-				goto .L21
+				goto .L106
 			end
 			t0 = mem8[r_s5 + 18]
 			if t0 == 4 then
-				goto .L20
+				goto .L105
 			end
-			.L21:
-			// @loc udp.hydro:241
+			.L106:
+			// @loc udp.hydro:641
 			r0 = 0
-			goto .L19
-			.L20:
-			// @loc udp.hydro:243
+			goto .L104
+			.L105:
+			// @loc udp.hydro:643
 			t0 := r_s5
 			t0 = mem8[t0]
 			r_s8 := t0
-			// @loc udp.hydro:244
+			// @loc udp.hydro:644
 			t0 := r_s5
 			t0 = mem8[t0 + 1]
 			t0:32 <<= 8
 			r_s7 := t0
-			// @loc udp.hydro:245
+			// @loc udp.hydro:645
 			t0 := r_s5
 			t0 = mem8[t0 + 2]
 			t0:32 <<= 16
 			r_s6 := t0
-			// @loc udp.hydro:246
+			// @loc udp.hydro:646
 			t0 := r_s5
 			t0 = mem8[t0 + 3]
 			t0:32 <<= 24
 			r_s5 := t0
-			// @loc udp.hydro:247
+			// @loc udp.hydro:647
 			t0 := r_s8
 			t0:32 |= r_s7:32
 			t0:32 |= r_s6:32
 			t0:32 |= r_s5:32
 			r0 := t0
-			.L19:
+			.L104:
 		end
 		ret
 	end
 
-// @hydro-local addr_parse s const*u8 udp.hydro 250 1 1 0 8 7
-// @hydro-local addr_parse len usize udp.hydro 250 1 4 0 8 7
-// @hydro-local addr_parse out *UdpAddr udp.hydro 250 0 0 8 8 3
-// @hydro-local addr_parse octs [4]u8 udp.hydro 254 0 0 16 4 2
-// @hydro-local addr_parse pos usize udp.hydro 255 1 0 0 8 6
-// @hydro-local addr_parse idx usize udp.hydro 256 0 0 24 8 2
-// @hydro-local addr_parse c0 u8 udp.hydro 261 1 3 0 1 6
-// @hydro-local addr_parse val u32 udp.hydro 265 1 2 0 4 6
-// @hydro-local addr_parse digits usize udp.hydro 273 1 3 0 8 6
-// @hydro-local addr_parse p0 u8 udp.hydro 305 1 2 0 1 6
-// @hydro-local addr_parse port u32 udp.hydro 309 1 3 0 4 6
-// @hydro-local addr_parse ch u8 udp.hydro 317 1 2 0 1 6
-// @loc udp.hydro:250
+// @hydro-local addr_parse s const*u8 udp.hydro 650 1 1 0 8 7
+// @hydro-local addr_parse len usize udp.hydro 650 1 3 0 8 7
+// @hydro-local addr_parse out *UdpAddr udp.hydro 650 0 0 8 8 3
+// @hydro-local addr_parse close usize udp.hydro 656 1 0 0 8 6
+// @hydro-local addr_parse ipb [16]u8 udp.hydro 666 0 0 32 16 2
+// @hydro-local addr_parse ppos usize udp.hydro 670 1 0 0 8 6
+// @hydro-local addr_parse p0 u8 udp.hydro 674 1 2 0 1 6
+// @hydro-local addr_parse port u32 udp.hydro 678 1 4 0 4 6
+// @hydro-local addr_parse ch u8 udp.hydro 686 1 2 0 1 6
+// @hydro-local addr_parse j usize udp.hydro 698 1 0 0 8 6
+// @hydro-local addr_parse octs [4]u8 udp.hydro 709 0 0 16 4 2
+// @hydro-local addr_parse pos usize udp.hydro 710 1 0 0 8 6
+// @hydro-local addr_parse idx usize udp.hydro 711 0 0 24 8 2
+// @hydro-local addr_parse c0 u8 udp.hydro 716 1 4 0 1 6
+// @hydro-local addr_parse val u32 udp.hydro 720 1 2 0 4 6
+// @hydro-local addr_parse digits usize udp.hydro 728 1 4 0 8 6
+// @hydro-local addr_parse p0 u8 udp.hydro 760 1 2 0 1 6
+// @hydro-local addr_parse port u32 udp.hydro 764 1 4 0 4 6
+// @hydro-local addr_parse ch u8 udp.hydro 772 1 2 0 1 6
+// @loc udp.hydro:650
 align 4
 addr_parse:
 	do
@@ -1273,114 +3177,328 @@ addr_parse:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l5: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l10: u64, l12: u64, l4: u8[16]), outargs 48, align 16
 			r_s1 := a0
-			r_s4 := a1
+			r_s3 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc udp.hydro:251
+			// @loc udp.hydro:651
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L24
+				goto .L109
 			end
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L24
+				goto .L109
 			end
-			if r_s4 ~= 0 then
-				goto .L23
+			if r_s3 ~= 0 then
+				goto .L108
 			end
-			.L24:
-			// @loc udp.hydro:252
+			.L109:
+			// @loc udp.hydro:652
 			r0 = 0
-			goto .L22
-			.L23:
-			// @loc udp.hydro:254
-			// @loc udp.hydro:255
-			r_s0 = 0
-			// @loc udp.hydro:256
-			t0 = 0
-			mem64[stack + frame.l5] = t0
-			// @loc udp.hydro:257
-			.L25:
-			t0 = mem64[stack + frame.l5]
-			if t0 >=u 4 then
-				goto .L26
-			end
-			// @loc udp.hydro:258
-			if r_s0 >=u r_s4 then
-				// @loc udp.hydro:259
+			goto .L107
+			.L108:
+			// @loc udp.hydro:654
+			t0 = mem8[r_s1]
+			if t0 == 91 then
+				// @loc udp.hydro:656
+				r_s0 = 1
+				// @loc udp.hydro:657
+				.L110:
+				if r_s0 >=u r_s3 then
+					goto .L111
+				end
+				t0 = mem8[r_s1 + r_s0]
+				if t0 == 93 then
+					goto .L111
+				end
+				// @loc udp.hydro:658
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L110
+				.L111:
+				// @loc udp.hydro:660
+				if r_s0 >=u r_s3 then
+					goto .L113
+				end
+				if r_s0 ~= 1 then
+					goto .L112
+				end
+				.L113:
+				// @loc udp.hydro:661
 				r0 = 0
-				goto .L22
+				goto .L107
+				.L112:
+				// @loc udp.hydro:663
+				t0 := r_s0
+				t0 += 1
+				if t0 >=u r_s3 then
+					goto .L115
+				end
+				t0 := r_s0
+				t0 += 1
+				t0 = mem8[r_s1 + t0]
+				if t0 == 58 then
+					goto .L114
+				end
+				.L115:
+				// @loc udp.hydro:664
+				r0 = 0
+				goto .L107
+				.L114:
+				// @loc udp.hydro:666
+				// @loc udp.hydro:667
+				t0 = 1
+				t1 := r_s1
+				t0 += t1
+				a0 := t0
+				t0 := r_s0
+				t0 -= 1
+				a1 := t0
+				addr_stack @t0, frame.l4
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a2 := t0
+				invoke _parse_ipv6_literal
+				t0 := r0
+				if t0 ~= 0 then
+					goto .L116
+				end
+				// @loc udp.hydro:668
+				r0 = 0
+				goto .L107
+				.L116:
+				// @loc udp.hydro:670
+				t0 := r_s0
+				t0 += 2
+				r_s0 := t0
+				// @loc udp.hydro:671
+				if r_s0 >=u r_s3 then
+					// @loc udp.hydro:672
+					r0 = 0
+					goto .L107
+				end
+				// @loc udp.hydro:674
+				t0 = mem8[r_s1 + r_s0]
+				r_s2 := t0
+				// @loc udp.hydro:675
+				if r_s2 <u 48 then
+					goto .L118
+				end
+				if r_s2 <=u 57 then
+					goto .L117
+				end
+				.L118:
+				// @loc udp.hydro:676
+				r0 = 0
+				goto .L107
+				.L117:
+				// @loc udp.hydro:678
+				t0 := r_s2
+				t0 -= 48
+				t0 = zext8(t0)
+				r_s4 := t0
+				// @loc udp.hydro:679
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				// @loc udp.hydro:680
+				if r_s2 == 48 then
+					// @loc udp.hydro:681
+					if r_s0 ~= r_s3 then
+						// @loc udp.hydro:682
+						r0 = 0
+						goto .L107
+					end
+				else
+					// @loc udp.hydro:685
+					.L119:
+					if r_s0 >=u r_s3 then
+						goto .L120
+					end
+					// @loc udp.hydro:686
+					t0 = mem8[r_s1 + r_s0]
+					r_s2 := t0
+					// @loc udp.hydro:687
+					if r_s2 <u 48 then
+						goto .L122
+					end
+					if r_s2 <=u 57 then
+						goto .L121
+					end
+					.L122:
+					// @loc udp.hydro:688
+					r0 = 0
+					goto .L107
+					.L121:
+					// @loc udp.hydro:690
+					t0 := r_s4
+					t1 = 10
+					t0:32 *= t1:32
+					mem64[stack + frame.e0] = t0
+					t0 := r_s2
+					t0 -= 48
+					t0 = zext8(t0)
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					t0:32 += t1:32
+					r_s4 := t0
+					// @loc udp.hydro:691
+					t0 = 65535
+					if r_s4 >u t0 then
+						// @loc udp.hydro:692
+						r0 = 0
+						goto .L107
+					end
+					// @loc udp.hydro:694
+					t0 := r_s0
+					t0 += 1
+					r_s0 := t0
+					goto .L119
+					.L120:
+				end
+				// @loc udp.hydro:697
+				t0 = mem64[stack + frame.l2]
+				a0 := t0
+				a1 = 20
+				invoke mem.zero
+				t0 := r0
+				// @loc udp.hydro:698
+				r_s0 = 0
+				// @loc udp.hydro:699
+				.L123:
+				if r_s0 >=u 16 then
+					goto .L124
+				end
+				// @loc udp.hydro:700
+				t0 = mem64[stack + frame.l2]
+				mem64[stack + frame.e0] = t0
+				t0 := r_s0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[stack + frame.e0] = t0
+				addr_stack @t1, frame.l4
+				t0 = mem8[t1 + r_s0]
+				t1 = mem64[stack + frame.e0]
+				mem8[t1] = t0
+				// @loc udp.hydro:701
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L123
+				.L124:
+				// @loc udp.hydro:703
+				t0 = mem64[stack + frame.l2]
+				t0 += 16
+				t1 := t0
+				t0 := r_s4
+				mem16[t1] = t0
+				// @loc udp.hydro:704
+				t0 = mem64[stack + frame.l2]
+				t0 += 18
+				t1 := t0
+				t0 = 6
+				mem8[t1] = t0
+				// @loc udp.hydro:705
+				t0 = mem64[stack + frame.l2]
+				t0 += 19
+				t1 := t0
+				t0 = 0
+				mem8[t1] = t0
+				// @loc udp.hydro:706
+				r0 = 1
+				goto .L107
 			end
-			// @loc udp.hydro:261
+			// @loc udp.hydro:709
+			// @loc udp.hydro:710
+			r_s0 = 0
+			// @loc udp.hydro:711
+			t0 = 0
+			mem64[stack + frame.l12] = t0
+			// @loc udp.hydro:712
+			.L125:
+			t0 = mem64[stack + frame.l12]
+			if t0 >=u 4 then
+				goto .L126
+			end
+			// @loc udp.hydro:713
+			if r_s0 >=u r_s3 then
+				// @loc udp.hydro:714
+				r0 = 0
+				goto .L107
+			end
+			// @loc udp.hydro:716
 			t0 = mem8[r_s1 + r_s0]
-			r_s3 := t0
-			// @loc udp.hydro:262
-			if r_s3 <u 48 then
-				goto .L28
+			r_s4 := t0
+			// @loc udp.hydro:717
+			if r_s4 <u 48 then
+				goto .L128
 			end
-			if r_s3 <=u 57 then
-				goto .L27
+			if r_s4 <=u 57 then
+				goto .L127
 			end
-			.L28:
-			// @loc udp.hydro:263
+			.L128:
+			// @loc udp.hydro:718
 			r0 = 0
-			goto .L22
-			.L27:
-			// @loc udp.hydro:265
-			t0 := r_s3
+			goto .L107
+			.L127:
+			// @loc udp.hydro:720
+			t0 := r_s4
 			t0 -= 48
 			t0 = zext8(t0)
 			r_s2 := t0
-			// @loc udp.hydro:266
+			// @loc udp.hydro:721
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			// @loc udp.hydro:267
-			if r_s3 == 48 then
-				// @loc udp.hydro:269
-				if r_s0 >=u r_s4 then
-					goto .L29
+			// @loc udp.hydro:722
+			if r_s4 == 48 then
+				// @loc udp.hydro:724
+				if r_s0 >=u r_s3 then
+					goto .L129
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 <u 48 then
-					goto .L29
+					goto .L129
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 >u 57 then
-					goto .L29
+					goto .L129
 				end
-				// @loc udp.hydro:270
+				// @loc udp.hydro:725
 				r0 = 0
-				goto .L22
-				.L29:
+				goto .L107
+				.L129:
 			else
-				// @loc udp.hydro:273
-				r_s3 = 1
-				// @loc udp.hydro:274
-				.L30:
-				if r_s0 >=u r_s4 then
-					goto .L31
+				// @loc udp.hydro:728
+				r_s4 = 1
+				// @loc udp.hydro:729
+				.L130:
+				if r_s0 >=u r_s3 then
+					goto .L131
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 <u 48 then
-					goto .L31
+					goto .L131
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 >u 57 then
-					goto .L31
+					goto .L131
 				end
-				// @loc udp.hydro:275
-				t0 := r_s3
+				// @loc udp.hydro:730
+				t0 := r_s4
 				t0 += 1
-				r_s3 := t0
-				// @loc udp.hydro:276
-				if r_s3 >u 3 then
-					// @loc udp.hydro:277
+				r_s4 := t0
+				// @loc udp.hydro:731
+				if r_s4 >u 3 then
+					// @loc udp.hydro:732
 					r0 = 0
-					goto .L22
+					goto .L107
 				end
-				// @loc udp.hydro:279
+				// @loc udp.hydro:734
 				t0 := r_s2
 				t1 = 10
 				t0:32 *= t1:32
@@ -1392,134 +3510,134 @@ addr_parse:
 				t0 = mem64[stack + frame.e0]
 				t0:32 += t1:32
 				r_s2 := t0
-				// @loc udp.hydro:280
+				// @loc udp.hydro:735
 				if r_s2 >u 255 then
-					// @loc udp.hydro:281
+					// @loc udp.hydro:736
 					r0 = 0
-					goto .L22
+					goto .L107
 				end
-				// @loc udp.hydro:283
+				// @loc udp.hydro:738
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L30
-				.L31:
+				goto .L130
+				.L131:
 			end
-			// @loc udp.hydro:286
-			addr_stack @t0, frame.l3
+			// @loc udp.hydro:741
+			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l5]
+			t0 = mem64[stack + frame.l12]
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t1 := t0
 			t0 := r_s2
 			mem8[t1] = t0
-			// @loc udp.hydro:287
-			t0 = mem64[stack + frame.l5]
+			// @loc udp.hydro:742
+			t0 = mem64[stack + frame.l12]
 			if t0 <u 3 then
-				// @loc udp.hydro:288
-				if r_s0 >=u r_s4 then
-					goto .L33
+				// @loc udp.hydro:743
+				if r_s0 >=u r_s3 then
+					goto .L133
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 == 46 then
-					goto .L32
+					goto .L132
 				end
-				.L33:
-				// @loc udp.hydro:289
+				.L133:
+				// @loc udp.hydro:744
 				r0 = 0
-				goto .L22
-				.L32:
-				// @loc udp.hydro:291
+				goto .L107
+				.L132:
+				// @loc udp.hydro:746
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
 			else
-				// @loc udp.hydro:293
-				if r_s0 >=u r_s4 then
-					goto .L35
+				// @loc udp.hydro:748
+				if r_s0 >=u r_s3 then
+					goto .L135
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 == 58 then
-					goto .L34
+					goto .L134
 				end
-				.L35:
-				// @loc udp.hydro:294
+				.L135:
+				// @loc udp.hydro:749
 				r0 = 0
-				goto .L22
-				.L34:
-				// @loc udp.hydro:296
+				goto .L107
+				.L134:
+				// @loc udp.hydro:751
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
 			end
-			// @loc udp.hydro:298
-			t0 = mem64[stack + frame.l5]
+			// @loc udp.hydro:753
+			t0 = mem64[stack + frame.l12]
 			t0 += 1
-			mem64[stack + frame.l5] = t0
-			goto .L25
-			.L26:
-			// @loc udp.hydro:302
-			if r_s0 >=u r_s4 then
-				// @loc udp.hydro:303
+			mem64[stack + frame.l12] = t0
+			goto .L125
+			.L126:
+			// @loc udp.hydro:757
+			if r_s0 >=u r_s3 then
+				// @loc udp.hydro:758
 				r0 = 0
-				goto .L22
+				goto .L107
 			end
-			// @loc udp.hydro:305
+			// @loc udp.hydro:760
 			t0 = mem8[r_s1 + r_s0]
 			r_s2 := t0
-			// @loc udp.hydro:306
+			// @loc udp.hydro:761
 			if r_s2 <u 48 then
-				goto .L37
+				goto .L137
 			end
 			if r_s2 <=u 57 then
-				goto .L36
+				goto .L136
 			end
-			.L37:
-			// @loc udp.hydro:307
+			.L137:
+			// @loc udp.hydro:762
 			r0 = 0
-			goto .L22
-			.L36:
-			// @loc udp.hydro:309
+			goto .L107
+			.L136:
+			// @loc udp.hydro:764
 			t0 := r_s2
 			t0 -= 48
 			t0 = zext8(t0)
-			r_s3 := t0
-			// @loc udp.hydro:310
+			r_s4 := t0
+			// @loc udp.hydro:765
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			// @loc udp.hydro:311
+			// @loc udp.hydro:766
 			if r_s2 == 48 then
-				// @loc udp.hydro:312
-				if r_s0 ~= r_s4 then
-					// @loc udp.hydro:313
+				// @loc udp.hydro:767
+				if r_s0 ~= r_s3 then
+					// @loc udp.hydro:768
 					r0 = 0
-					goto .L22
+					goto .L107
 				end
 			else
-				// @loc udp.hydro:316
-				.L38:
-				if r_s0 >=u r_s4 then
-					goto .L39
+				// @loc udp.hydro:771
+				.L138:
+				if r_s0 >=u r_s3 then
+					goto .L139
 				end
-				// @loc udp.hydro:317
+				// @loc udp.hydro:772
 				t0 = mem8[r_s1 + r_s0]
 				r_s2 := t0
-				// @loc udp.hydro:318
+				// @loc udp.hydro:773
 				if r_s2 <u 48 then
-					goto .L41
+					goto .L141
 				end
 				if r_s2 <=u 57 then
-					goto .L40
+					goto .L140
 				end
-				.L41:
-				// @loc udp.hydro:319
+				.L141:
+				// @loc udp.hydro:774
 				r0 = 0
-				goto .L22
-				.L40:
-				// @loc udp.hydro:321
-				t0 := r_s3
+				goto .L107
+				.L140:
+				// @loc udp.hydro:776
+				t0 := r_s4
 				t1 = 10
 				t0:32 *= t1:32
 				mem64[stack + frame.e0] = t0
@@ -1529,35 +3647,35 @@ addr_parse:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0:32 += t1:32
-				r_s3 := t0
-				// @loc udp.hydro:322
+				r_s4 := t0
+				// @loc udp.hydro:777
 				t0 = 65535
-				if r_s3 >u t0 then
-					// @loc udp.hydro:323
+				if r_s4 >u t0 then
+					// @loc udp.hydro:778
 					r0 = 0
-					goto .L22
+					goto .L107
 				end
-				// @loc udp.hydro:325
+				// @loc udp.hydro:780
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L38
-				.L39:
+				goto .L138
+				.L139:
 			end
-			// @loc udp.hydro:329
-			addr_stack @t0, frame.l3
+			// @loc udp.hydro:784
+			addr_stack @t0, frame.l10
 			t0 = mem8[t0]
 			a0 := t0
-			addr_stack @t0, frame.l3
+			addr_stack @t0, frame.l10
 			t0 = mem8[t0 + 1]
 			a1 := t0
-			addr_stack @t0, frame.l3
+			addr_stack @t0, frame.l10
 			t0 = mem8[t0 + 2]
 			a2 := t0
-			addr_stack @t0, frame.l3
+			addr_stack @t0, frame.l10
 			t0 = mem8[t0 + 3]
 			a3 := t0
-			t0 := r_s3
+			t0 := r_s4
 			t0 = zext16(t0)
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -1575,162 +3693,271 @@ addr_parse:
 				mov x5, @t0
 			end
 			invoke addr_ipv4
-			// @loc udp.hydro:330
+			// @loc udp.hydro:785
 			r0 = 1
-			.L22:
+			.L107:
 		end
 		ret
 	end
 
-// @hydro-local addr_format addr const*UdpAddr udp.hydro 333 1 1 0 8 7
-// @hydro-local addr_format dst *u8 udp.hydro 333 1 2 0 8 7
-// @hydro-local addr_format cap usize udp.hydro 333 1 3 0 8 7
-// @hydro-local addr_format tmp [32]u8 udp.hydro 337 0 0 8 32 2
-// @hydro-local addr_format p usize udp.hydro 338 1 0 0 8 6
-// @loc udp.hydro:333
+// @hydro-local addr_format addr const*UdpAddr udp.hydro 788 1 2 0 8 7
+// @hydro-local addr_format dst *u8 udp.hydro 788 1 3 0 8 7
+// @hydro-local addr_format cap usize udp.hydro 788 1 4 0 8 7
+// @hydro-local addr_format tmp [64]u8 udp.hydro 795 0 0 8 64 2
+// @hydro-local addr_format p usize udp.hydro 796 1 0 0 8 6
+// @hydro-local addr_format ipb [16]u8 udp.hydro 812 0 0 72 16 2
+// @hydro-local addr_format i usize udp.hydro 813 1 1 0 8 6
+// @hydro-local addr_format n isize udp.hydro 820 1 1 0 8 6
+// @loc udp.hydro:788
 align 4
 addr_format:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u8[32]), align 16
-			r_s1 := a0
-			r_s2 := a1
-			r_s3 := a2
-			// @loc udp.hydro:334
-			t0 := r_s1
-			if t0 == 0 then
-				goto .L44
-			end
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u8[64], l5: u8[16]), align 16
+			r_s2 := a0
+			r_s3 := a1
+			r_s4 := a2
+			// @loc udp.hydro:789
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L44
+				goto .L144
 			end
-			t0 = mem8[r_s1 + 18]
-			if t0 == 4 then
-				goto .L43
+			t0 := r_s3
+			if t0 ~= 0 then
+				goto .L143
 			end
-			.L44:
-			// @loc udp.hydro:335
+			.L144:
+			// @loc udp.hydro:790
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L42
-			.L43:
-			// @loc udp.hydro:337
-			// @loc udp.hydro:338
+			goto .L142
+			.L143:
+			// @loc udp.hydro:792
+			t0 = mem8[r_s2 + 18]
+			if t0 == 4 then
+				goto .L145
+			end
+			t0 = mem8[r_s2 + 18]
+			if t0 == 6 then
+				goto .L145
+			end
+			// @loc udp.hydro:793
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L142
+			.L145:
+			// @loc udp.hydro:795
+			// @loc udp.hydro:796
 			r_s0 = 0
-			// @loc udp.hydro:339
-			t0 := r_s1
-			t0 = mem8[t0]
-			a0 := t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			a2 := r_s0
-			invoke _write_u32_dec
-			t0 := r0
-			r_s0 := t0
-			// @loc udp.hydro:340
-			t0 = 46
-			addr_stack @t1, frame.l3
-			mem8[t1 + r_s0] = t0
-			// @loc udp.hydro:341
-			t0 := r_s0
-			t0 += 1
-			r_s0 := t0
-			// @loc udp.hydro:342
-			t0 := r_s1
-			t0 = mem8[t0 + 1]
-			a0 := t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			a2 := r_s0
-			invoke _write_u32_dec
-			t0 := r0
-			r_s0 := t0
-			// @loc udp.hydro:343
-			t0 = 46
-			addr_stack @t1, frame.l3
-			mem8[t1 + r_s0] = t0
-			// @loc udp.hydro:344
-			t0 := r_s0
-			t0 += 1
-			r_s0 := t0
-			// @loc udp.hydro:345
-			t0 := r_s1
-			t0 = mem8[t0 + 2]
-			a0 := t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			a2 := r_s0
-			invoke _write_u32_dec
-			t0 := r0
-			r_s0 := t0
-			// @loc udp.hydro:346
-			t0 = 46
-			addr_stack @t1, frame.l3
-			mem8[t1 + r_s0] = t0
-			// @loc udp.hydro:347
-			t0 := r_s0
-			t0 += 1
-			r_s0 := t0
-			// @loc udp.hydro:348
-			t0 := r_s1
-			t0 = mem8[t0 + 3]
-			a0 := t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			a2 := r_s0
-			invoke _write_u32_dec
-			t0 := r0
-			r_s0 := t0
-			// @loc udp.hydro:349
-			t0 = 58
-			addr_stack @t1, frame.l3
-			mem8[t1 + r_s0] = t0
-			// @loc udp.hydro:350
-			t0 := r_s0
-			t0 += 1
-			r_s0 := t0
-			// @loc udp.hydro:351
-			t0 = mem16[r_s1 + 16]
-			a0 := t0
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			a2 := r_s0
-			invoke _write_u32_dec
-			t0 := r0
-			r_s0 := t0
-			// @loc udp.hydro:352
-			if r_s0 >u r_s3 then
-				// @loc udp.hydro:353
+			// @loc udp.hydro:797
+			t0 = mem8[r_s2 + 18]
+			if t0 == 4 then
+				// @loc udp.hydro:798
+				t0 := r_s2
+				t0 = mem8[t0]
+				a0 := t0
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				a2 := r_s0
+				invoke _write_u32_dec
+				t0 := r0
+				r_s0 := t0
+				// @loc udp.hydro:799
+				t0 = 46
+				addr_stack @t1, frame.l3
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:800
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				// @loc udp.hydro:801
+				t0 := r_s2
+				t0 = mem8[t0 + 1]
+				a0 := t0
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				a2 := r_s0
+				invoke _write_u32_dec
+				t0 := r0
+				r_s0 := t0
+				// @loc udp.hydro:802
+				t0 = 46
+				addr_stack @t1, frame.l3
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:803
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				// @loc udp.hydro:804
+				t0 := r_s2
+				t0 = mem8[t0 + 2]
+				a0 := t0
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				a2 := r_s0
+				invoke _write_u32_dec
+				t0 := r0
+				r_s0 := t0
+				// @loc udp.hydro:805
+				t0 = 46
+				addr_stack @t1, frame.l3
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:806
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				// @loc udp.hydro:807
+				t0 := r_s2
+				t0 = mem8[t0 + 3]
+				a0 := t0
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				a2 := r_s0
+				invoke _write_u32_dec
+				t0 := r0
+				r_s0 := t0
+				// @loc udp.hydro:808
+				t0 = 58
+				addr_stack @t1, frame.l3
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:809
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				// @loc udp.hydro:810
+				t0 = mem16[r_s2 + 16]
+				a0 := t0
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				a2 := r_s0
+				invoke _write_u32_dec
+				t0 := r0
+				r_s0 := t0
+			else
+				// @loc udp.hydro:812
+				// @loc udp.hydro:813
+				r_s1 = 0
+				// @loc udp.hydro:814
+				.L146:
+				if r_s1 >=u 16 then
+					goto .L147
+				end
+				// @loc udp.hydro:815
+				t0 := r_s2
+				mem64[stack + frame.e0] = t0
+				t0 := r_s1
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				t0 = mem8[t0]
+				addr_stack @t1, frame.l5
+				mem8[t1 + r_s1] = t0
+				// @loc udp.hydro:816
+				t0 := r_s1
+				t0 += 1
+				r_s1 := t0
+				goto .L146
+				.L147:
+				// @loc udp.hydro:818
+				t0 = 91
+				addr_stack @t1, frame.l3
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:819
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				// @loc udp.hydro:820
+				addr_stack @t0, frame.l5
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 := r_s0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				t0 = 64
+				t0 -= r_s0
+				a2 := t0
+				invoke _format_ipv6_literal
+				t0 := r0
+				r_s1 := t0
+				// @loc udp.hydro:821
+				if r_s1 <s 0 then
+					// @loc udp.hydro:822
+					r0 := r_s1
+					goto .L142
+				end
+				// @loc udp.hydro:824
+				t0 := r_s1
+				t1 := t0
+				t0 := r_s0
+				t0 += t1
+				r_s0 := t0
+				// @loc udp.hydro:825
+				t0 = 93
+				addr_stack @t1, frame.l3
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:826
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				// @loc udp.hydro:827
+				t0 = 58
+				addr_stack @t1, frame.l3
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:828
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				// @loc udp.hydro:829
+				t0 = mem16[r_s2 + 16]
+				a0 := t0
+				addr_stack @t0, frame.l3
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				a2 := r_s0
+				invoke _write_u32_dec
+				t0 := r0
+				r_s0 := t0
+			end
+			// @loc udp.hydro:831
+			if r_s0 >u r_s4 then
+				// @loc udp.hydro:832
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L42
+				goto .L142
 			end
-			// @loc udp.hydro:355
-			a0 := r_s2
+			// @loc udp.hydro:834
+			a0 := r_s3
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1740,19 +3967,19 @@ addr_format:
 			a2 := r_s0
 			invoke mem.copy
 			t0 := r0
-			// @loc udp.hydro:356
+			// @loc udp.hydro:835
 			t0 := r_s0
 			r0 := t0
-			.L42:
+			.L142:
 		end
 		ret
 	end
 
-// @hydro-local addr_eq a const*UdpAddr udp.hydro 359 2 0 0 8 7
-// @hydro-local addr_eq b const*UdpAddr udp.hydro 359 2 1 0 8 7
-// @hydro-local addr_eq n usize udp.hydro 366 2 2 0 8 6
-// @hydro-local addr_eq i usize udp.hydro 370 2 3 0 8 6
-// @loc udp.hydro:359
+// @hydro-local addr_eq a const*UdpAddr udp.hydro 838 2 0 0 8 7
+// @hydro-local addr_eq b const*UdpAddr udp.hydro 838 2 1 0 8 7
+// @hydro-local addr_eq n usize udp.hydro 845 2 2 0 8 6
+// @hydro-local addr_eq i usize udp.hydro 849 2 3 0 8 6
+// @loc udp.hydro:838
 align 4
 addr_eq:
 	do
@@ -1761,52 +3988,52 @@ addr_eq:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64, e1: u64), align 16
-			// @loc udp.hydro:360
+			// @loc udp.hydro:839
 			t0 := r_s5
 			if t0 == 0 then
-				goto .L47
+				goto .L150
 			end
 			t0 := r_s6
 			if t0 ~= 0 then
-				goto .L46
+				goto .L149
 			end
-			.L47:
-			// @loc udp.hydro:361
+			.L150:
+			// @loc udp.hydro:840
 			r0 = 0
-			goto .L45
-			.L46:
-			// @loc udp.hydro:363
+			goto .L148
+			.L149:
+			// @loc udp.hydro:842
 			t0 = mem8[r_s5 + 18]
 			t1 = mem8[r_s6 + 18]
 			if t0 ~= t1 then
-				goto .L49
+				goto .L152
 			end
 			t0 = mem16[r_s5 + 16]
 			t1 = mem16[r_s6 + 16]
 			if t0 == t1 then
-				goto .L48
+				goto .L151
 			end
-			.L49:
-			// @loc udp.hydro:364
+			.L152:
+			// @loc udp.hydro:843
 			r0 = 0
-			goto .L45
-			.L48:
-			// @loc udp.hydro:366
+			goto .L148
+			.L151:
+			// @loc udp.hydro:845
 			r_s7 = 16
-			// @loc udp.hydro:367
+			// @loc udp.hydro:846
 			t0 = mem8[r_s5 + 18]
 			if t0 == 4 then
-				// @loc udp.hydro:368
+				// @loc udp.hydro:847
 				r_s7 = 4
 			end
-			// @loc udp.hydro:370
+			// @loc udp.hydro:849
 			r_s8 = 0
-			// @loc udp.hydro:371
-			.L50:
+			// @loc udp.hydro:850
+			.L153:
 			if r_s8 >=u r_s7 then
-				goto .L51
+				goto .L154
 			end
-			// @loc udp.hydro:372
+			// @loc udp.hydro:851
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -1823,66 +4050,181 @@ addr_eq:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				// @loc udp.hydro:373
+				// @loc udp.hydro:852
 				r0 = 0
-				goto .L45
+				goto .L148
 			end
-			// @loc udp.hydro:375
+			// @loc udp.hydro:854
 			t0 := r_s8
 			t0 += 1
 			r_s8 := t0
-			goto .L50
-			.L51:
-			// @loc udp.hydro:377
+			goto .L153
+			.L154:
+			// @loc udp.hydro:856
 			r0 = 1
-			.L45:
+			.L148:
 		end
 		ret
 	end
 
-// @hydro-local resolve host_cstr const*u8 udp.hydro 380 1 0 0 8 7
-// @hydro-local resolve port u16 udp.hydro 380 1 2 0 2 7
-// @hydro-local resolve out *UdpAddr udp.hydro 380 1 1 0 8 7
-// @hydro-local resolve ip i64 udp.hydro 384 1 0 0 8 6
-// @loc udp.hydro:380
+// @hydro-local resolve host_cstr const*u8 udp.hydro 859 1 1 0 8 7
+// @hydro-local resolve port u16 udp.hydro 859 0 0 40 2 3
+// @hydro-local resolve out *UdpAddr udp.hydro 859 0 0 48 8 3
+// @hydro-local resolve slen usize udp.hydro 863 1 0 0 8 6
+// @hydro-local resolve start usize udp.hydro 868 1 4 0 8 6
+// @hydro-local resolve hend usize udp.hydro 869 1 2 0 8 6
+// @hydro-local resolve has_colon bool udp.hydro 874 1 3 0 1 6
+// @hydro-local resolve i usize udp.hydro 875 1 0 0 8 6
+// @hydro-local resolve ipb [16]u8 udp.hydro 883 0 0 56 16 2
+// @hydro-local resolve ip i64 udp.hydro 891 1 0 0 8 6
+// @loc udp.hydro:859
 align 4
 resolve:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), outargs 48, align 16
-			r_s0 := a0
-			r_s2 := a1
-			r_s2 = zext16(r_s2)
-			r_s1 := a2
-			// @loc udp.hydro:381
-			t0 := r_s0
-			if t0 == 0 then
-				goto .L54
-			end
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l1: u64, l2: u64, l8: u8[16]), outargs 48, align 16
+			r_s1 := a0
+			t0 := a1
+			t0 = zext16(t0)
+			mem64[stack + frame.l1] = t0
+			mem64[stack + frame.l2] = a2
+			// @loc udp.hydro:860
 			t0 := r_s1
-			if t0 ~= 0 then
-				goto .L53
+			if t0 == 0 then
+				goto .L157
 			end
-			.L54:
-			// @loc udp.hydro:382
+			t0 = mem64[stack + frame.l2]
+			if t0 ~= 0 then
+				goto .L156
+			end
+			.L157:
+			// @loc udp.hydro:861
 			r0 = 0
-			goto .L52
-			.L53:
-			// @loc udp.hydro:384
-			a0 := r_s0
+			goto .L155
+			.L156:
+			// @loc udp.hydro:863
+			r_s0 = 0
+			// @loc udp.hydro:864
+			.L158:
+			if r_s0 >=u 48 then
+				goto .L159
+			end
+			t0 = mem8[r_s1 + r_s0]
+			if t0 == 0 then
+				goto .L159
+			end
+			// @loc udp.hydro:865
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L158
+			.L159:
+			// @loc udp.hydro:867
+			if r_s0 <=u 0 then
+				goto .L160
+			end
+			if r_s0 >=u 48 then
+				goto .L160
+			end
+			// @loc udp.hydro:868
+			r_s4 = 0
+			// @loc udp.hydro:869
+			r_s2 := r_s0
+			// @loc udp.hydro:870
+			t0 = mem8[r_s1]
+			if t0 ~= 91 then
+				goto .L161
+			end
+			t0 := r_s0
+			t0 -= 1
+			t0 = mem8[r_s1 + t0]
+			if t0 ~= 93 then
+				goto .L161
+			end
+			// @loc udp.hydro:871
+			r_s4 = 1
+			// @loc udp.hydro:872
+			t0 := r_s0
+			t0 -= 1
+			r_s2 := t0
+			.L161:
+			// @loc udp.hydro:874
+			r_s3 = 0
+			// @loc udp.hydro:875
+			r_s0 := r_s4
+			// @loc udp.hydro:876
+			.L162:
+			if r_s0 >=u r_s2 then
+				goto .L163
+			end
+			// @loc udp.hydro:877
+			t0 = mem8[r_s1 + r_s0]
+			if t0 == 58 then
+				// @loc udp.hydro:878
+				r_s3 = 1
+			end
+			// @loc udp.hydro:880
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L162
+			.L163:
+			// @loc udp.hydro:882
+			if r_s3 ~= 0 then
+				// @loc udp.hydro:883
+				// @loc udp.hydro:884
+				t0 := r_s4
+				t1 := r_s1
+				t0 += t1
+				a0 := t0
+				t0 := r_s2
+				t0 -= r_s4
+				a1 := t0
+				addr_stack @t0, frame.l8
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a2 := t0
+				invoke _parse_ipv6_literal
+				t0 := r0
+				if t0 ~= 0 then
+					goto .L164
+				end
+				// @loc udp.hydro:885
+				r0 = 0
+				goto .L155
+				.L164:
+				// @loc udp.hydro:887
+				addr_stack @t0, frame.l8
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				a1 = mem64[stack + frame.l1]
+				a2 = mem64[stack + frame.l2]
+				invoke addr_ipv6
+				// @loc udp.hydro:888
+				r0 = 1
+				goto .L155
+			end
+			.L160:
+			// @loc udp.hydro:891
+			a0 := r_s1
 			invoke net.resolve_ipv4
 			t0 := r0
 			r_s0 := t0
-			// @loc udp.hydro:385
+			// @loc udp.hydro:892
 			if r_s0 <s 0 then
-				// @loc udp.hydro:386
+				// @loc udp.hydro:893
 				r0 = 0
-				goto .L52
+				goto .L155
 			end
-			// @loc udp.hydro:388
+			// @loc udp.hydro:895
 			t0:32 := r_s0:32
 			mem64[stack + frame.e0] = t0
 			t0:32 &= 255
@@ -1907,7 +4249,7 @@ resolve:
 			a1 = mem64[stack + frame.e2]
 			a2 = mem64[stack + frame.e3]
 			a3 = mem64[stack + frame.e4]
-			t0 := r_s2
+			t0 = mem64[stack + frame.l1]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -1915,7 +4257,7 @@ resolve:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			t0 := r_s1
+			t0 = mem64[stack + frame.l2]
 			if_abi win64_x64
 				mov [rsp + 40], @t0
 			elseif_arch x86_64
@@ -1924,17 +4266,201 @@ resolve:
 				mov x5, @t0
 			end
 			invoke addr_ipv4
-			.L55:
-			// @loc udp.hydro:389
+			.L165:
+			// @loc udp.hydro:896
 			r0 = 1
-			.L52:
+			.L155:
 		end
 		ret
 	end
 
-// @hydro-local open sock *UdpSocket udp.hydro 396 1 0 0 8 7
-// @hydro-local open fd i32 udp.hydro 407 1 1 0 4 6
-// @loc udp.hydro:396
+// @hydro-local resolve6 host_cstr const*u8 udp.hydro 899 1 1 0 8 7
+// @hydro-local resolve6 port u16 udp.hydro 899 0 0 8 2 3
+// @hydro-local resolve6 out *UdpAddr udp.hydro 899 1 3 0 8 7
+// @hydro-local resolve6 slen usize udp.hydro 903 1 0 0 8 6
+// @hydro-local resolve6 start usize udp.hydro 910 1 2 0 8 6
+// @hydro-local resolve6 hend usize udp.hydro 911 1 4 0 8 6
+// @hydro-local resolve6 ipb [16]u8 udp.hydro 919 0 0 16 16 2
+// @loc udp.hydro:899
+align 4
+resolve6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l6: u8[16]), align 16
+			r_s1 := a0
+			t0 := a1
+			t0 = zext16(t0)
+			mem64[stack + frame.l1] = t0
+			r_s3 := a2
+			// @loc udp.hydro:900
+			t0 := r_s1
+			if t0 == 0 then
+				goto .L168
+			end
+			t0 := r_s3
+			if t0 ~= 0 then
+				goto .L167
+			end
+			.L168:
+			// @loc udp.hydro:901
+			r0 = 0
+			goto .L166
+			.L167:
+			// @loc udp.hydro:903
+			r_s0 = 0
+			// @loc udp.hydro:904
+			.L169:
+			if r_s0 >=u 48 then
+				goto .L170
+			end
+			t0 = mem8[r_s1 + r_s0]
+			if t0 == 0 then
+				goto .L170
+			end
+			// @loc udp.hydro:905
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L169
+			.L170:
+			// @loc udp.hydro:907
+			if r_s0 == 0 then
+				goto .L172
+			end
+			if r_s0 <u 48 then
+				goto .L171
+			end
+			.L172:
+			// @loc udp.hydro:908
+			r0 = 0
+			goto .L166
+			.L171:
+			// @loc udp.hydro:910
+			r_s2 = 0
+			// @loc udp.hydro:911
+			r_s4 := r_s0
+			// @loc udp.hydro:912
+			t0 = mem8[r_s1]
+			if t0 ~= 91 then
+				goto .L173
+			end
+			t0 := r_s0
+			t0 -= 1
+			t0 = mem8[r_s1 + t0]
+			if t0 ~= 93 then
+				goto .L173
+			end
+			// @loc udp.hydro:913
+			r_s2 = 1
+			// @loc udp.hydro:914
+			t0 := r_s0
+			t0 -= 1
+			r_s4 := t0
+			.L173:
+			// @loc udp.hydro:916
+			if r_s4 <=u r_s2 then
+				// @loc udp.hydro:917
+				r0 = 0
+				goto .L166
+			end
+			// @loc udp.hydro:919
+			// @loc udp.hydro:920
+			t0 := r_s2
+			t1 := r_s1
+			t0 += t1
+			a0 := t0
+			t0 := r_s4
+			t0 -= r_s2
+			a1 := t0
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a2 := t0
+			invoke _parse_ipv6_literal
+			t0 := r0
+			if t0 ~= 0 then
+				// @loc udp.hydro:921
+				addr_stack @t0, frame.l6
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a0 := t0
+				a1 = mem64[stack + frame.l1]
+				a2 := r_s3
+				invoke addr_ipv6
+				// @loc udp.hydro:922
+				r0 = 1
+				goto .L166
+			end
+			// @loc udp.hydro:924
+			if r_s2 ~= 0 then
+				goto .L174
+			end
+			if r_s0 ~= 9 then
+				goto .L174
+			end
+			// @loc udp.hydro:925
+			t0 = mem8[r_s1]
+			if t0 ~= 108 then
+				goto .L175
+			end
+			t0 = mem8[r_s1 + 1]
+			if t0 ~= 111 then
+				goto .L175
+			end
+			t0 = mem8[r_s1 + 2]
+			if t0 ~= 99 then
+				goto .L175
+			end
+			t0 = mem8[r_s1 + 3]
+			if t0 ~= 97 then
+				goto .L175
+			end
+			t0 = mem8[r_s1 + 4]
+			if t0 ~= 108 then
+				goto .L175
+			end
+			t0 = mem8[r_s1 + 5]
+			if t0 ~= 104 then
+				goto .L175
+			end
+			t0 = mem8[r_s1 + 6]
+			if t0 ~= 111 then
+				goto .L175
+			end
+			t0 = mem8[r_s1 + 7]
+			if t0 ~= 115 then
+				goto .L175
+			end
+			t0 = mem8[r_s1 + 8]
+			if t0 ~= 116 then
+				goto .L175
+			end
+			// @loc udp.hydro:926
+			a0 = mem64[stack + frame.l1]
+			a1 := r_s3
+			invoke addr_loopback6
+			// @loc udp.hydro:927
+			r0 = 1
+			goto .L166
+			.L175:
+			.L174:
+			// @loc udp.hydro:930
+			r0 = 0
+			.L166:
+		end
+		ret
+	end
+
+// @hydro-local open sock *UdpSocket udp.hydro 937 1 0 0 8 7
+// @hydro-local open fd i32 udp.hydro 942 1 1 0 4 6
+// @loc udp.hydro:937
 align 4
 open:
 	do
@@ -1944,106 +4470,354 @@ open:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
-			// @loc udp.hydro:397
+			// @loc udp.hydro:938
 			t0 := r_s0
 			if t0 == 0 then
-				// @loc udp.hydro:398
+				// @loc udp.hydro:939
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L56
+				goto .L176
 			end
-			// @loc udp.hydro:400
+			// @loc udp.hydro:941
 			movi @t0, 18446744073709551615
 			mem32[r_s0] = t0
-			// @loc udp.hydro:401
-			t0 = 4
+			t0 = 0
 			mem8[r_s0 + 4] = t0
-			// @loc udp.hydro:402
 			t0 = 0
 			mem8[r_s0 + 5] = t0
-			// @loc udp.hydro:403
 			t0 = 0
 			mem8[r_s0 + 6] = t0
-			// @loc udp.hydro:404
 			t0 = 0
 			mem8[r_s0 + 7] = t0
-			// @loc udp.hydro:405
 			t0 = 0
 			mem16[r_s0 + 8] = t0
-			// @loc udp.hydro:406
 			t0 = 0
 			mem16[r_s0 + 10] = t0
-			// @loc udp.hydro:407
+			.L177:
+			// @loc udp.hydro:942
 			invoke net.udp_socket
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc udp.hydro:408
+			// @loc udp.hydro:943
 			if r_s1 <s 0 then
-				// @loc udp.hydro:409
+				// @loc udp.hydro:944
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L56
+				goto .L176
 			end
-			// @loc udp.hydro:411
+			// @loc udp.hydro:946
 			t0 := r_s1
 			mem32[r_s0] = t0
-			// @loc udp.hydro:412
+			// @loc udp.hydro:947
+			t0 = 4
+			mem8[r_s0 + 4] = t0
+			// @loc udp.hydro:948
+			t0 = 21828
+			mem16[r_s0 + 10] = t0
+			// @loc udp.hydro:949
 			r0 = 0
-			.L56:
+			.L176:
 		end
 		ret
 	end
 
-// @hydro-local bind_addr sock *UdpSocket udp.hydro 415 1 0 0 8 7
-// @hydro-local bind_addr addr const*UdpAddr udp.hydro 415 1 1 0 8 7
-// @hydro-local bind_addr rc_open i64 udp.hydro 419 1 2 0 8 6
-// @hydro-local bind_addr ip u32 udp.hydro 424 1 2 0 4 6
-// @hydro-local bind_addr rc_bind i32 udp.hydro 425 1 2 0 4 6
-// @hydro-local bind_addr lp i64 udp.hydro 430 1 2 0 8 6
-// @loc udp.hydro:415
+// @hydro-local open6 sock *UdpSocket udp.hydro 952 1 0 0 8 7
+// @hydro-local open6 fd i32 udp.hydro 957 1 1 0 4 6
+// @loc udp.hydro:952
+align 4
+open6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			r_s0 := a0
+			// @loc udp.hydro:953
+			t0 := r_s0
+			if t0 == 0 then
+				// @loc udp.hydro:954
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L178
+			end
+			// @loc udp.hydro:956
+			movi @t0, 18446744073709551615
+			mem32[r_s0] = t0
+			t0 = 0
+			mem8[r_s0 + 4] = t0
+			t0 = 0
+			mem8[r_s0 + 5] = t0
+			t0 = 0
+			mem8[r_s0 + 6] = t0
+			t0 = 0
+			mem8[r_s0 + 7] = t0
+			t0 = 0
+			mem16[r_s0 + 8] = t0
+			t0 = 0
+			mem16[r_s0 + 10] = t0
+			.L179:
+			// @loc udp.hydro:957
+			invoke net.udp_socket6
+			t0 := r0
+			t0 = sext32(t0)
+			r_s1 := t0
+			// @loc udp.hydro:958
+			if r_s1 <s 0 then
+				// @loc udp.hydro:959
+				movi @t0, 18446744073709551614
+				r0 := t0
+				goto .L178
+			end
+			// @loc udp.hydro:961
+			t0 := r_s1
+			mem32[r_s0] = t0
+			// @loc udp.hydro:962
+			t0 = 6
+			mem8[r_s0 + 4] = t0
+			// @loc udp.hydro:963
+			t0 = 0
+			mem8[r_s0 + 7] = t0
+			// @loc udp.hydro:964
+			t0 = 21828
+			mem16[r_s0 + 10] = t0
+			// @loc udp.hydro:965
+			r0 = 0
+			.L178:
+		end
+		ret
+	end
+
+// @hydro-local open_ipv6 sock *UdpSocket udp.hydro 968 1 0 0 8 7
+// @loc udp.hydro:968
+align 4
+open_ipv6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			r_s0 := a0
+			// @loc udp.hydro:969
+			a0 := r_s0
+			invoke open6
+			.L180:
+		end
+		ret
+	end
+
+// @hydro-local open_dual sock *UdpSocket udp.hydro 972 1 0 0 8 7
+// @hydro-local open_dual fd i32 udp.hydro 977 1 1 0 4 6
+// @loc udp.hydro:972
+align 4
+open_dual:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			r_s0 := a0
+			// @loc udp.hydro:973
+			t0 := r_s0
+			if t0 == 0 then
+				// @loc udp.hydro:974
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L181
+			end
+			// @loc udp.hydro:976
+			movi @t0, 18446744073709551615
+			mem32[r_s0] = t0
+			t0 = 0
+			mem8[r_s0 + 4] = t0
+			t0 = 0
+			mem8[r_s0 + 5] = t0
+			t0 = 0
+			mem8[r_s0 + 6] = t0
+			t0 = 0
+			mem8[r_s0 + 7] = t0
+			t0 = 0
+			mem16[r_s0 + 8] = t0
+			t0 = 0
+			mem16[r_s0 + 10] = t0
+			.L182:
+			// @loc udp.hydro:977
+			invoke net.udp_socket6_dual
+			t0 := r0
+			t0 = sext32(t0)
+			r_s1 := t0
+			// @loc udp.hydro:978
+			if r_s1 <s 0 then
+				// @loc udp.hydro:979
+				movi @t0, 18446744073709551614
+				r0 := t0
+				goto .L181
+			end
+			// @loc udp.hydro:981
+			t0 := r_s1
+			mem32[r_s0] = t0
+			// @loc udp.hydro:982
+			t0 = 6
+			mem8[r_s0 + 4] = t0
+			// @loc udp.hydro:983
+			t0 = 1
+			mem8[r_s0 + 7] = t0
+			// @loc udp.hydro:984
+			t0 = 21828
+			mem16[r_s0 + 10] = t0
+			// @loc udp.hydro:985
+			r0 = 0
+			.L181:
+		end
+		ret
+	end
+
+// @hydro-local bind_addr sock *UdpSocket udp.hydro 988 1 1 0 8 7
+// @hydro-local bind_addr addr const*UdpAddr udp.hydro 988 1 2 0 8 7
+// @hydro-local bind_addr fam u8 udp.hydro 992 1 0 0 1 6
+// @hydro-local bind_addr is_open bool udp.hydro 996 1 3 0 1 6
+// @hydro-local bind_addr rc_open i64 udp.hydro 1002 1 3 0 8 6
+// @hydro-local bind_addr rc_bind i32 udp.hydro 1013 1 3 0 4 6
+// @hydro-local bind_addr ip u32 udp.hydro 1015 1 0 0 4 6
+// @hydro-local bind_addr ipb [16]u8 udp.hydro 1018 0 0 24 16 2
+// @hydro-local bind_addr i usize udp.hydro 1019 1 0 0 8 6
+// @hydro-local bind_addr lp i64 udp.hydro 1030 1 0 0 8 6
+// @loc udp.hydro:988
 align 4
 bind_addr:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64), align 16
-			r_s0 := a0
-			r_s1 := a1
-			// @loc udp.hydro:416
-			t0 := r_s0
-			if t0 == 0 then
-				goto .L59
-			end
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, l7: u8[16]), align 16
+			r_s1 := a0
+			r_s2 := a1
+			// @loc udp.hydro:989
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L59
+				goto .L185
 			end
-			t0 = mem8[r_s1 + 18]
-			if t0 == 4 then
-				goto .L58
+			t0 := r_s2
+			if t0 ~= 0 then
+				goto .L184
 			end
-			.L59:
-			// @loc udp.hydro:417
+			.L185:
+			// @loc udp.hydro:990
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L57
-			.L58:
-			// @loc udp.hydro:419
-			a0 := r_s0
-			invoke open
-			t0 := r0
-			r_s2 := t0
-			// @loc udp.hydro:420
-			if r_s2 <s 0 then
-				// @loc udp.hydro:421
-				r0 := r_s2
-				goto .L57
+			goto .L183
+			.L184:
+			// @loc udp.hydro:992
+			t0 = mem8[r_s2 + 18]
+			r_s0 := t0
+			// @loc udp.hydro:993
+			if r_s0 == 4 then
+				goto .L186
 			end
-			// @loc udp.hydro:423
-			t0 = smem32[r_s0]
+			if r_s0 == 6 then
+				goto .L186
+			end
+			// @loc udp.hydro:994
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L183
+			.L186:
+			// @loc udp.hydro:996
+			t0 = smem32[r_s1]
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ge
+			elseif_arch x86
+				cmp @t0, @t1
+				setge r10b
+				movzx @t0:32, r10b
+			end
+			if t0 == 0 then
+				goto .L187
+			end
+			t0 = mem16[r_s1 + 10]
+			t1 = 21828
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, eq
+			elseif_arch x86
+				cmp @t0, @t1
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			.L187:
+			r_s3 := t0
+			// @loc udp.hydro:997
+			if r_s3 == 0 then
+				goto .L188
+			end
+			t0 = mem8[r_s1 + 4]
+			if t0 == r_s0 then
+				goto .L188
+			end
+			// @loc udp.hydro:998
+			t0 := r_s1
+			if t0 == 0 then
+				goto .L189
+			end
+			t0 = smem32[r_s1]
+			if t0 >=s 0 then
+				t0 = smem32[r_s1]
+				a0 := t0
+				invoke net.close
+				t0 := r0
+				t0 = sext32(t0)
+			end
+			movi @t0, 18446744073709551615
+			mem32[r_s1] = t0
+			t0 = 0
+			mem8[r_s1 + 5] = t0
+			t0 = 0
+			mem8[r_s1 + 6] = t0
+			t0 = 0
+			mem8[r_s1 + 7] = t0
+			t0 = 0
+			mem16[r_s1 + 8] = t0
+			t0 = 0
+			mem16[r_s1 + 10] = t0
+			.L189:
+			// @loc udp.hydro:999
+			r_s3 = 0
+			.L188:
+			// @loc udp.hydro:1001
+			if r_s3 ~= 0 then
+				goto .L190
+			end
+			// @loc udp.hydro:1002
+			r_s3 = 0
+			// @loc udp.hydro:1003
+			if r_s0 == 4 then
+				// @loc udp.hydro:1004
+				a0 := r_s1
+				invoke open
+				t0 := r0
+				r_s3 := t0
+			else
+				// @loc udp.hydro:1006
+				a0 := r_s1
+				invoke open6
+				t0 := r0
+				r_s3 := t0
+			end
+			// @loc udp.hydro:1008
+			if r_s3 <s 0 then
+				// @loc udp.hydro:1009
+				r0 := r_s3
+				goto .L183
+			end
+			.L190:
+			// @loc udp.hydro:1012
+			t0 = smem32[r_s1]
 			mem64[stack + frame.e0] = t0
 			invoke _os_sol_socket
 			t0:32 := r0:32
@@ -2057,84 +4831,132 @@ bind_addr:
 			a2 = mem64[stack + frame.e2]
 			invoke net.set_sockopt
 			t0 := r0
-			// @loc udp.hydro:424
-			a0 := r_s1
-			invoke addr_to_u32
-			t0:32 := r0:32
-			r_s2 := t0
-			// @loc udp.hydro:425
-			t0 = smem32[r_s0]
-			a0 := t0
-			a1 := r_s2
-			t0 = mem16[r_s1 + 16]
-			a2 := t0
-			invoke net.udp_bind
-			t0 := r0
-			t0 = sext32(t0)
-			r_s2 := t0
-			// @loc udp.hydro:426
-			if r_s2 <s 0 then
-				// @loc udp.hydro:427
-				t0 := r_s0
-				if t0 == 0 then
-					goto .L60
+			// @loc udp.hydro:1013
+			r_s3 = 0
+			// @loc udp.hydro:1014
+			if r_s0 == 4 then
+				// @loc udp.hydro:1015
+				a0 := r_s2
+				invoke addr_to_u32
+				t0:32 := r0:32
+				r_s0 := t0
+				// @loc udp.hydro:1016
+				t0 = smem32[r_s1]
+				a0 := t0
+				a1 := r_s0
+				t0 = mem16[r_s2 + 16]
+				a2 := t0
+				invoke net.udp_bind
+				t0 := r0
+				t0 = sext32(t0)
+				r_s3 := t0
+			else
+				// @loc udp.hydro:1018
+				// @loc udp.hydro:1019
+				r_s0 = 0
+				// @loc udp.hydro:1020
+				.L191:
+				if r_s0 >=u 16 then
+					goto .L192
 				end
-				t0 = smem32[r_s0]
+				// @loc udp.hydro:1021
+				t0 := r_s2
+				mem64[stack + frame.e0] = t0
+				t0 := r_s0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				t0 = mem8[t0]
+				addr_stack @t1, frame.l7
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:1022
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L191
+				.L192:
+				// @loc udp.hydro:1024
+				t0 = smem32[r_s1]
+				a0 := t0
+				addr_stack @t0, frame.l7
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				t0 = mem16[r_s2 + 16]
+				a2 := t0
+				invoke net.udp_bind6
+				t0 := r0
+				t0 = sext32(t0)
+				r_s3 := t0
+			end
+			// @loc udp.hydro:1026
+			if r_s3 <s 0 then
+				// @loc udp.hydro:1027
+				t0 := r_s1
+				if t0 == 0 then
+					goto .L193
+				end
+				t0 = smem32[r_s1]
 				if t0 >=s 0 then
-					t0 = smem32[r_s0]
+					t0 = smem32[r_s1]
 					a0 := t0
 					invoke net.close
 					t0 := r0
 					t0 = sext32(t0)
 				end
 				movi @t0, 18446744073709551615
-				mem32[r_s0] = t0
+				mem32[r_s1] = t0
 				t0 = 0
-				mem8[r_s0 + 5] = t0
+				mem8[r_s1 + 5] = t0
 				t0 = 0
-				mem8[r_s0 + 6] = t0
+				mem8[r_s1 + 6] = t0
 				t0 = 0
-				mem16[r_s0 + 8] = t0
-				.L60:
-				// @loc udp.hydro:428
+				mem8[r_s1 + 7] = t0
+				t0 = 0
+				mem16[r_s1 + 8] = t0
+				t0 = 0
+				mem16[r_s1 + 10] = t0
+				.L193:
+				// @loc udp.hydro:1028
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L57
+				goto .L183
 			end
-			// @loc udp.hydro:430
-			t0 = smem32[r_s0]
+			// @loc udp.hydro:1030
+			t0 = smem32[r_s1]
 			a0 := t0
 			invoke net.local_port
 			t0 := r0
-			r_s2 := t0
-			// @loc udp.hydro:431
-			if r_s2 <s 0 then
-				goto .L61
+			r_s0 := t0
+			// @loc udp.hydro:1031
+			if r_s0 <s 0 then
+				goto .L194
 			end
 			t0 = 65535
-			if r_s2 >s t0 then
-				goto .L61
+			if r_s0 >s t0 then
+				goto .L194
 			end
-			// @loc udp.hydro:432
-			t0 := r_s2
-			mem16[r_s0 + 8] = t0
-			goto .L62
-			.L61:
-			// @loc udp.hydro:434
-			t0 = mem16[r_s1 + 16]
-			mem16[r_s0 + 8] = t0
-			.L62:
-			// @loc udp.hydro:436
+			// @loc udp.hydro:1032
+			t0 := r_s0
+			mem16[r_s1 + 8] = t0
+			goto .L195
+			.L194:
+			// @loc udp.hydro:1034
+			t0 = mem16[r_s2 + 16]
+			mem16[r_s1 + 8] = t0
+			.L195:
+			// @loc udp.hydro:1036
 			r0 = 0
-			.L57:
+			.L183:
 		end
 		ret
 	end
 
-// @hydro-local bind sock *UdpSocket udp.hydro 439 1 0 0 8 7
-// @hydro-local bind port u16 udp.hydro 439 1 1 0 2 7
-// @hydro-local bind a UdpAddr udp.hydro 440 0 0 8 20 2
-// @loc udp.hydro:439
+// @hydro-local bind sock *UdpSocket udp.hydro 1039 1 0 0 8 7
+// @hydro-local bind port u16 udp.hydro 1039 1 1 0 2 7
+// @hydro-local bind a UdpAddr udp.hydro 1040 0 0 8 20 2
+// @loc udp.hydro:1039
 align 4
 bind:
 	do
@@ -2146,8 +4968,8 @@ bind:
 			r_s0 := a0
 			r_s1 := a1
 			r_s1 = zext16(r_s1)
-			// @loc udp.hydro:440
-			// @loc udp.hydro:441
+			// @loc udp.hydro:1040
+			// @loc udp.hydro:1041
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			a0 = 0
@@ -2171,141 +4993,552 @@ bind:
 				mov x5, @t0
 			end
 			invoke addr_ipv4
-			.L64:
-			// @loc udp.hydro:442
+			.L197:
+			// @loc udp.hydro:1042
 			a0 := r_s0
 			addr_stack @t0, frame.l2
 			a1 := t0
 			invoke bind_addr
-			.L63:
+			.L196:
 		end
 		ret
 	end
 
-// @hydro-local connect_addr sock *UdpSocket udp.hydro 445 1 0 0 8 7
-// @hydro-local connect_addr addr const*UdpAddr udp.hydro 445 1 1 0 8 7
-// @hydro-local connect_addr rc_open i64 udp.hydro 449 1 2 0 8 6
-// @hydro-local connect_addr ip u32 udp.hydro 453 1 2 0 4 6
-// @hydro-local connect_addr rc_conn i32 udp.hydro 454 1 1 0 4 6
-// @hydro-local connect_addr lp i64 udp.hydro 460 1 1 0 8 6
-// @loc udp.hydro:445
+// @hydro-local bind6 sock *UdpSocket udp.hydro 1045 1 0 0 8 7
+// @hydro-local bind6 port u16 udp.hydro 1045 1 1 0 2 7
+// @hydro-local bind6 a UdpAddr udp.hydro 1046 0 0 8 20 2
+// @loc udp.hydro:1045
+align 4
+bind6:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[24]), align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s1 = zext16(r_s1)
+			// @loc udp.hydro:1046
+			// @loc udp.hydro:1047
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			a0 := t0
+			a1 := r_s1
+			a2 = mem64[stack + frame.e0]
+			invoke addr_ipv6
+			.L199:
+			// @loc udp.hydro:1048
+			a0 := r_s0
+			addr_stack @t0, frame.l2
+			a1 := t0
+			invoke bind_addr
+			.L198:
+		end
+		ret
+	end
+
+// @hydro-local bind_dual sock *UdpSocket udp.hydro 1051 1 0 0 8 7
+// @hydro-local bind_dual port u16 udp.hydro 1051 1 2 0 2 7
+// @hydro-local bind_dual is_open bool udp.hydro 1055 1 1 0 1 6
+// @hydro-local bind_dual rc i64 udp.hydro 1057 1 1 0 8 6
+// @hydro-local bind_dual a UdpAddr udp.hydro 1066 0 0 8 20 2
+// @loc udp.hydro:1051
+align 4
+bind_dual:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l4: u8[24]), align 16
+			r_s0 := a0
+			r_s2 := a1
+			r_s2 = zext16(r_s2)
+			// @loc udp.hydro:1052
+			t0 := r_s0
+			if t0 == 0 then
+				// @loc udp.hydro:1053
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L200
+			end
+			// @loc udp.hydro:1055
+			t0 = smem32[r_s0]
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ge
+			elseif_arch x86
+				cmp @t0, @t1
+				setge r10b
+				movzx @t0:32, r10b
+			end
+			if t0 == 0 then
+				goto .L201
+			end
+			t0 = mem16[r_s0 + 10]
+			t1 = 21828
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, eq
+			elseif_arch x86
+				cmp @t0, @t1
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			.L201:
+			r_s1 := t0
+			// @loc udp.hydro:1056
+			if r_s1 ~= 0 then
+				goto .L202
+			end
+			// @loc udp.hydro:1057
+			a0 := r_s0
+			invoke open_dual
+			t0 := r0
+			r_s1 := t0
+			// @loc udp.hydro:1058
+			if r_s1 <s 0 then
+				// @loc udp.hydro:1059
+				r0 := r_s1
+				goto .L200
+			end
+			goto .L203
+			.L202:
+			// @loc udp.hydro:1062
+			t0 = mem8[r_s0 + 4]
+			if t0 ~= 6 then
+				goto .L205
+			end
+			t0 = mem8[r_s0 + 7]
+			if t0 ~= 0 then
+				goto .L204
+			end
+			.L205:
+			// @loc udp.hydro:1063
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L200
+			.L204:
+			.L203:
+			// @loc udp.hydro:1066
+			// @loc udp.hydro:1067
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			a0 := t0
+			a1 := r_s2
+			a2 = mem64[stack + frame.e0]
+			invoke addr_ipv6
+			.L206:
+			// @loc udp.hydro:1068
+			a0 := r_s0
+			addr_stack @t0, frame.l4
+			a1 := t0
+			invoke bind_addr
+			.L200:
+		end
+		ret
+	end
+
+// @hydro-local connect_addr sock *UdpSocket udp.hydro 1071 1 1 0 8 7
+// @hydro-local connect_addr addr const*UdpAddr udp.hydro 1071 1 2 0 8 7
+// @hydro-local connect_addr fam u8 udp.hydro 1075 1 3 0 1 6
+// @hydro-local connect_addr is_open bool udp.hydro 1079 1 0 0 1 6
+// @hydro-local connect_addr rc_open i64 udp.hydro 1090 1 0 0 8 6
+// @hydro-local connect_addr rc_conn i32 udp.hydro 1100 1 4 0 4 6
+// @hydro-local connect_addr ip u32 udp.hydro 1102 1 0 0 4 6
+// @hydro-local connect_addr ipb [16]u8 udp.hydro 1105 0 0 16 16 2
+// @hydro-local connect_addr i usize udp.hydro 1106 1 0 0 8 6
+// @hydro-local connect_addr lp i64 udp.hydro 1132 1 0 0 8 6
+// @loc udp.hydro:1071
 align 4
 connect_addr:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			r_s0 := a0
-			r_s1 := a1
-			// @loc udp.hydro:446
-			t0 := r_s0
-			if t0 == 0 then
-				goto .L67
-			end
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l7: u8[16]), align 16
+			r_s1 := a0
+			r_s2 := a1
+			// @loc udp.hydro:1072
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L67
+				goto .L209
 			end
-			t0 = mem8[r_s1 + 18]
-			if t0 == 4 then
-				goto .L66
+			t0 := r_s2
+			if t0 ~= 0 then
+				goto .L208
 			end
-			.L67:
-			// @loc udp.hydro:447
+			.L209:
+			// @loc udp.hydro:1073
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L65
-			.L66:
-			// @loc udp.hydro:449
-			a0 := r_s0
-			invoke open
-			t0 := r0
-			r_s2 := t0
-			// @loc udp.hydro:450
-			if r_s2 <s 0 then
-				// @loc udp.hydro:451
-				r0 := r_s2
-				goto .L65
+			goto .L207
+			.L208:
+			// @loc udp.hydro:1075
+			t0 = mem8[r_s2 + 18]
+			r_s3 := t0
+			// @loc udp.hydro:1076
+			if r_s3 == 4 then
+				goto .L210
 			end
-			// @loc udp.hydro:453
-			a0 := r_s1
-			invoke addr_to_u32
-			t0:32 := r0:32
-			r_s2 := t0
-			// @loc udp.hydro:454
-			t0 = smem32[r_s0]
-			a0 := t0
-			a1 := r_s2
-			t0 = mem16[r_s1 + 16]
-			a2 := t0
-			invoke net.udp_connect
-			t0 := r0
-			t0 = sext32(t0)
-			r_s1 := t0
-			// @loc udp.hydro:455
-			if r_s1 <s 0 then
-				// @loc udp.hydro:456
-				t0 := r_s0
-				if t0 == 0 then
-					goto .L68
+			if r_s3 == 6 then
+				goto .L210
+			end
+			// @loc udp.hydro:1077
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L207
+			.L210:
+			// @loc udp.hydro:1079
+			t0 = smem32[r_s1]
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ge
+			elseif_arch x86
+				cmp @t0, @t1
+				setge r10b
+				movzx @t0:32, r10b
+			end
+			if t0 == 0 then
+				goto .L211
+			end
+			t0 = mem16[r_s1 + 10]
+			t1 = 21828
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, eq
+			elseif_arch x86
+				cmp @t0, @t1
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			.L211:
+			r_s0 := t0
+			// @loc udp.hydro:1080
+			if r_s0 ~= 0 then
+				// @loc udp.hydro:1081
+				t0 = mem8[r_s1 + 4]
+				if t0 ~= 4 then
+					goto .L212
 				end
-				t0 = smem32[r_s0]
+				if r_s3 == 4 then
+					goto .L212
+				end
+				// @loc udp.hydro:1082
+				t0 := r_s1
+				if t0 == 0 then
+					goto .L213
+				end
+				t0 = smem32[r_s1]
 				if t0 >=s 0 then
-					t0 = smem32[r_s0]
+					t0 = smem32[r_s1]
 					a0 := t0
 					invoke net.close
 					t0 := r0
 					t0 = sext32(t0)
 				end
 				movi @t0, 18446744073709551615
-				mem32[r_s0] = t0
+				mem32[r_s1] = t0
 				t0 = 0
-				mem8[r_s0 + 5] = t0
+				mem8[r_s1 + 5] = t0
 				t0 = 0
-				mem8[r_s0 + 6] = t0
+				mem8[r_s1 + 6] = t0
 				t0 = 0
-				mem16[r_s0 + 8] = t0
-				.L68:
-				// @loc udp.hydro:457
+				mem8[r_s1 + 7] = t0
+				t0 = 0
+				mem16[r_s1 + 8] = t0
+				t0 = 0
+				mem16[r_s1 + 10] = t0
+				.L213:
+				// @loc udp.hydro:1083
+				r_s0 = 0
+				goto .L214
+				.L212:
+				// @loc udp.hydro:1084
+				t0 = mem8[r_s1 + 4]
+				if t0 ~= 6 then
+					goto .L215
+				end
+				if r_s3 ~= 4 then
+					goto .L215
+				end
+				t0 = mem8[r_s1 + 7]
+				if t0 ~= 0 then
+					goto .L215
+				end
+				// @loc udp.hydro:1085
+				t0 := r_s1
+				if t0 == 0 then
+					goto .L216
+				end
+				t0 = smem32[r_s1]
+				if t0 >=s 0 then
+					t0 = smem32[r_s1]
+					a0 := t0
+					invoke net.close
+					t0 := r0
+					t0 = sext32(t0)
+				end
+				movi @t0, 18446744073709551615
+				mem32[r_s1] = t0
+				t0 = 0
+				mem8[r_s1 + 5] = t0
+				t0 = 0
+				mem8[r_s1 + 6] = t0
+				t0 = 0
+				mem8[r_s1 + 7] = t0
+				t0 = 0
+				mem16[r_s1 + 8] = t0
+				t0 = 0
+				mem16[r_s1 + 10] = t0
+				.L216:
+				// @loc udp.hydro:1086
+				r_s0 = 0
+				.L215:
+				.L214:
+			end
+			// @loc udp.hydro:1089
+			if r_s0 ~= 0 then
+				goto .L217
+			end
+			// @loc udp.hydro:1090
+			r_s0 = 0
+			// @loc udp.hydro:1091
+			if r_s3 == 4 then
+				// @loc udp.hydro:1092
+				a0 := r_s1
+				invoke open
+				t0 := r0
+				r_s0 := t0
+			else
+				// @loc udp.hydro:1094
+				a0 := r_s1
+				invoke open6
+				t0 := r0
+				r_s0 := t0
+			end
+			// @loc udp.hydro:1096
+			if r_s0 <s 0 then
+				// @loc udp.hydro:1097
+				r0 := r_s0
+				goto .L207
+			end
+			.L217:
+			// @loc udp.hydro:1100
+			r_s4 = 0
+			// @loc udp.hydro:1101
+			t0 = mem8[r_s1 + 4]
+			if t0 == 4 then
+				// @loc udp.hydro:1102
+				a0 := r_s2
+				invoke addr_to_u32
+				t0:32 := r0:32
+				r_s0 := t0
+				// @loc udp.hydro:1103
+				t0 = smem32[r_s1]
+				a0 := t0
+				a1 := r_s0
+				t0 = mem16[r_s2 + 16]
+				a2 := t0
+				invoke net.udp_connect
+				t0 := r0
+				t0 = sext32(t0)
+				r_s4 := t0
+			else
+				// @loc udp.hydro:1105
+				// @loc udp.hydro:1106
+				r_s0 = 0
+				// @loc udp.hydro:1107
+				.L218:
+				if r_s0 >=u 16 then
+					goto .L219
+				end
+				// @loc udp.hydro:1108
+				t0 = 0
+				addr_stack @t1, frame.l7
+				mem8[t1 + r_s0] = t0
+				// @loc udp.hydro:1109
+				t0 := r_s0
+				t0 += 1
+				r_s0 := t0
+				goto .L218
+				.L219:
+				// @loc udp.hydro:1111
+				if r_s3 == 6 then
+					// @loc udp.hydro:1112
+					r_s0 = 0
+					// @loc udp.hydro:1113
+					.L220:
+					if r_s0 >=u 16 then
+						goto .L221
+					end
+					// @loc udp.hydro:1114
+					t0 := r_s2
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t0 = mem8[t0]
+					addr_stack @t1, frame.l7
+					mem8[t1 + r_s0] = t0
+					// @loc udp.hydro:1115
+					t0 := r_s0
+					t0 += 1
+					r_s0 := t0
+					goto .L220
+					.L221:
+				else
+					// @loc udp.hydro:1118
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 10
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
+					t0 = 255
+					mem8[t1] = t0
+					// @loc udp.hydro:1119
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 11
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
+					t0 = 255
+					mem8[t1] = t0
+					// @loc udp.hydro:1120
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 12
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s2
+					t0 = mem8[t0]
+					t1 = mem64[stack + frame.e0]
+					mem8[t1] = t0
+					// @loc udp.hydro:1121
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 13
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s2
+					t0 = mem8[t0 + 1]
+					t1 = mem64[stack + frame.e0]
+					mem8[t1] = t0
+					// @loc udp.hydro:1122
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 14
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s2
+					t0 = mem8[t0 + 2]
+					t1 = mem64[stack + frame.e0]
+					mem8[t1] = t0
+					// @loc udp.hydro:1123
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 15
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s2
+					t0 = mem8[t0 + 3]
+					t1 = mem64[stack + frame.e0]
+					mem8[t1] = t0
+				end
+				// @loc udp.hydro:1125
+				t0 = smem32[r_s1]
+				a0 := t0
+				addr_stack @t0, frame.l7
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				t0 = mem16[r_s2 + 16]
+				a2 := t0
+				invoke net.udp_connect6
+				t0 := r0
+				t0 = sext32(t0)
+				r_s4 := t0
+			end
+			// @loc udp.hydro:1127
+			if r_s4 <s 0 then
+				// @loc udp.hydro:1128
+				t0 := r_s1
+				if t0 == 0 then
+					goto .L222
+				end
+				t0 = smem32[r_s1]
+				if t0 >=s 0 then
+					t0 = smem32[r_s1]
+					a0 := t0
+					invoke net.close
+					t0 := r0
+					t0 = sext32(t0)
+				end
+				movi @t0, 18446744073709551615
+				mem32[r_s1] = t0
+				t0 = 0
+				mem8[r_s1 + 5] = t0
+				t0 = 0
+				mem8[r_s1 + 6] = t0
+				t0 = 0
+				mem8[r_s1 + 7] = t0
+				t0 = 0
+				mem16[r_s1 + 8] = t0
+				t0 = 0
+				mem16[r_s1 + 10] = t0
+				.L222:
+				// @loc udp.hydro:1129
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L65
+				goto .L207
 			end
-			// @loc udp.hydro:459
+			// @loc udp.hydro:1131
 			t0 = 1
-			mem8[r_s0 + 5] = t0
-			// @loc udp.hydro:460
-			t0 = smem32[r_s0]
+			mem8[r_s1 + 5] = t0
+			// @loc udp.hydro:1132
+			t0 = smem32[r_s1]
 			a0 := t0
 			invoke net.local_port
 			t0 := r0
-			r_s1 := t0
-			// @loc udp.hydro:461
-			if r_s1 <s 0 then
-				goto .L69
+			r_s0 := t0
+			// @loc udp.hydro:1133
+			if r_s0 <s 0 then
+				goto .L223
 			end
 			t0 = 65535
-			if r_s1 >s t0 then
-				goto .L69
+			if r_s0 >s t0 then
+				goto .L223
 			end
-			// @loc udp.hydro:462
-			t0 := r_s1
-			mem16[r_s0 + 8] = t0
-			.L69:
-			// @loc udp.hydro:464
+			// @loc udp.hydro:1134
+			t0 := r_s0
+			mem16[r_s1 + 8] = t0
+			.L223:
+			// @loc udp.hydro:1136
 			r0 = 0
-			.L65:
+			.L207:
 		end
 		ret
 	end
 
-// @hydro-local connect sock *UdpSocket udp.hydro 467 1 0 0 8 7
-// @hydro-local connect host_cstr const*u8 udp.hydro 467 1 1 0 8 7
-// @hydro-local connect port u16 udp.hydro 467 1 2 0 2 7
-// @hydro-local connect a UdpAddr udp.hydro 471 0 0 0 20 2
-// @loc udp.hydro:467
+// @hydro-local connect sock *UdpSocket udp.hydro 1139 1 0 0 8 7
+// @hydro-local connect host_cstr const*u8 udp.hydro 1139 1 1 0 8 7
+// @hydro-local connect port u16 udp.hydro 1139 1 2 0 2 7
+// @hydro-local connect a UdpAddr udp.hydro 1143 0 0 0 20 2
+// @loc udp.hydro:1139
 align 4
 connect:
 	do
@@ -2318,23 +5551,23 @@ connect:
 			r_s1 := a1
 			r_s2 := a2
 			r_s2 = zext16(r_s2)
-			// @loc udp.hydro:468
+			// @loc udp.hydro:1140
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L72
+				goto .L226
 			end
 			t0 := r_s1
 			if t0 ~= 0 then
-				goto .L71
+				goto .L225
 			end
-			.L72:
-			// @loc udp.hydro:469
+			.L226:
+			// @loc udp.hydro:1141
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L70
-			.L71:
-			// @loc udp.hydro:471
-			// @loc udp.hydro:472
+			goto .L224
+			.L225:
+			// @loc udp.hydro:1143
+			// @loc udp.hydro:1144
 			a0 := r_s1
 			a1 := r_s2
 			addr_stack @t0, frame.l3
@@ -2342,137 +5575,303 @@ connect:
 			invoke resolve
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L73
+				goto .L227
 			end
-			// @loc udp.hydro:473
+			// @loc udp.hydro:1145
 			movi @t0, 18446744073709551609
 			r0 := t0
-			goto .L70
-			.L73:
-			// @loc udp.hydro:475
+			goto .L224
+			.L227:
+			// @loc udp.hydro:1147
 			a0 := r_s0
 			addr_stack @t0, frame.l3
 			a1 := t0
 			invoke connect_addr
-			.L70:
+			.L224:
 		end
 		ret
 	end
 
-// @hydro-local send_to sock const*UdpSocket udp.hydro 478 1 0 0 8 7
-// @hydro-local send_to dst const*UdpAddr udp.hydro 478 1 1 0 8 7
-// @hydro-local send_to data const*u8 udp.hydro 478 1 2 0 8 7
-// @hydro-local send_to len usize udp.hydro 478 1 3 0 8 7
-// @hydro-local send_to sa [16]u8 udp.hydro 485 0 0 8 16 2
-// @hydro-local send_to n isize udp.hydro 487 1 0 0 8 6
-// @loc udp.hydro:478
+// @hydro-local send_to sock const*UdpSocket udp.hydro 1150 1 1 0 8 7
+// @hydro-local send_to dst const*UdpAddr udp.hydro 1150 1 0 0 8 7
+// @hydro-local send_to data const*u8 udp.hydro 1150 1 3 0 8 7
+// @hydro-local send_to len usize udp.hydro 1150 1 4 0 8 7
+// @hydro-local send_to n isize udp.hydro 1160 1 2 0 8 6
+// @hydro-local send_to sa [16]u8 udp.hydro 1165 0 0 16 16 2
+// @hydro-local send_to sa6 [28]u8 udp.hydro 1169 0 0 32 28 2
+// @hydro-local send_to mapped UdpAddr udp.hydro 1176 0 0 64 20 2
+// @loc udp.hydro:1150
 align 4
 send_to:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u8[16]), align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
-			r_s3 := a3
-			// @loc udp.hydro:479
-			t0 := r_s0
-			if t0 == 0 then
-				goto .L76
-			end
-			t0 = smem32[r_s0]
-			if t0 <s 0 then
-				goto .L76
-			end
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u8[16], l6: u8[32], l7: u8[24]), align 16
+			r_s1 := a0
+			r_s0 := a1
+			r_s3 := a2
+			r_s4 := a3
+			// @loc udp.hydro:1151
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L76
+				goto .L230
 			end
-			t0 = mem8[r_s1 + 18]
-			if t0 == 4 then
-				goto .L75
+			t0 = smem32[r_s1]
+			if t0 <s 0 then
+				goto .L230
 			end
-			.L76:
-			// @loc udp.hydro:480
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L74
-			.L75:
-			// @loc udp.hydro:482
-			if r_s3 <=u 0 then
-				goto .L77
-			end
-			t0 := r_s2
+			t0 := r_s0
 			if t0 ~= 0 then
-				goto .L77
+				goto .L229
 			end
-			// @loc udp.hydro:483
+			.L230:
+			// @loc udp.hydro:1152
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L74
-			.L77:
-			// @loc udp.hydro:485
-			// @loc udp.hydro:486
-			a0 := r_s1
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			invoke _pack_sockaddr_in
-			// @loc udp.hydro:487
-			t0 = smem32[r_s0]
-			a0 := t0
-			a1 := r_s2
-			a2 := r_s3
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a3 := t0
-			invoke net.udp_sendto
-			t0 := r0
-			r_s0 := t0
-			// @loc udp.hydro:488
-			if r_s0 <s 0 then
-				// @loc udp.hydro:489
-				t0 := r_s0
+			goto .L228
+			.L229:
+			// @loc udp.hydro:1154
+			t0 = mem8[r_s1 + 4]
+			if t0 == 4 then
+				goto .L233
+			end
+			t0 = mem8[r_s1 + 4]
+			if t0 ~= 6 then
+				goto .L232
+			end
+			.L233:
+			t0 = mem8[r_s0 + 18]
+			if t0 == 4 then
+				goto .L231
+			end
+			t0 = mem8[r_s0 + 18]
+			if t0 == 6 then
+				goto .L231
+			end
+			.L232:
+			// @loc udp.hydro:1155
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L228
+			.L231:
+			// @loc udp.hydro:1157
+			if r_s4 <=u 0 then
+				goto .L234
+			end
+			t0 := r_s3
+			if t0 ~= 0 then
+				goto .L234
+			end
+			// @loc udp.hydro:1158
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L228
+			.L234:
+			// @loc udp.hydro:1160
+			movi @t0, 18446744073709551611
+			r_s2 := t0
+			// @loc udp.hydro:1161
+			t0 = mem8[r_s1 + 4]
+			if t0 == 4 then
+				// @loc udp.hydro:1162
+				t0 = mem8[r_s0 + 18]
+				if t0 ~= 4 then
+					// @loc udp.hydro:1163
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L228
+				end
+				// @loc udp.hydro:1165
+				// @loc udp.hydro:1166
+				a0 := r_s0
+				addr_stack @t0, frame.l5
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				invoke _pack_sockaddr_in
+				// @loc udp.hydro:1167
+				t0 = smem32[r_s1]
+				a0 := t0
+				a1 := r_s3
+				a2 := r_s4
+				addr_stack @t0, frame.l5
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a3 := t0
+				invoke net.udp_sendto
+				t0 := r0
+				r_s2 := t0
+			else
+				// @loc udp.hydro:1169
+				// @loc udp.hydro:1170
+				t0 = mem8[r_s0 + 18]
+				if t0 == 6 then
+					// @loc udp.hydro:1171
+					a0 := r_s0
+					addr_stack @t0, frame.l6
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					a1 := t0
+					invoke _pack_sockaddr_in6
+				else
+					// @loc udp.hydro:1173
+					t0 = mem8[r_s1 + 7]
+					if t0 == 0 then
+						// @loc udp.hydro:1174
+						movi @t0, 18446744073709551615
+						r0 := t0
+						goto .L228
+					end
+					// @loc udp.hydro:1176
+					// @loc udp.hydro:1177
+					addr_stack @t0, frame.l7
+					a0 := t0
+					a1 = 20
+					invoke mem.zero
+					t0 := r0
+					// @loc udp.hydro:1178
+					addr_stack @t0, frame.l7
+					t0 += 18
+					t1 := t0
+					t0 = 6
+					mem8[t1] = t0
+					// @loc udp.hydro:1179
+					addr_stack @t0, frame.l7
+					t0 += 16
+					t1 := t0
+					t0 = mem16[r_s0 + 16]
+					mem16[t1] = t0
+					// @loc udp.hydro:1180
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 10
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
+					t0 = 255
+					mem8[t1] = t0
+					// @loc udp.hydro:1181
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 11
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
+					t0 = 255
+					mem8[t1] = t0
+					// @loc udp.hydro:1182
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 12
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 = mem8[t0]
+					t1 = mem64[stack + frame.e0]
+					mem8[t1] = t0
+					// @loc udp.hydro:1183
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 13
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 = mem8[t0 + 1]
+					t1 = mem64[stack + frame.e0]
+					mem8[t1] = t0
+					// @loc udp.hydro:1184
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 14
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 = mem8[t0 + 2]
+					t1 = mem64[stack + frame.e0]
+					mem8[t1] = t0
+					// @loc udp.hydro:1185
+					addr_stack @t0, frame.l7
+					mem64[stack + frame.e0] = t0
+					t0 = 15
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 = mem8[t0 + 3]
+					t1 = mem64[stack + frame.e0]
+					mem8[t1] = t0
+					// @loc udp.hydro:1186
+					addr_stack @t0, frame.l7
+					a0 := t0
+					addr_stack @t0, frame.l6
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					a1 := t0
+					invoke _pack_sockaddr_in6
+				end
+				// @loc udp.hydro:1188
+				t0 = smem32[r_s1]
+				a0 := t0
+				a1 := r_s3
+				a2 := r_s4
+				addr_stack @t0, frame.l6
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a3 := t0
+				invoke net.udp_sendto6
+				t0 := r0
+				r_s2 := t0
+			end
+			// @loc udp.hydro:1190
+			if r_s2 <s 0 then
+				// @loc udp.hydro:1191
+				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				invoke _os_eagain
 				t0 := r0
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					// @loc udp.hydro:490
+					// @loc udp.hydro:1192
 					movi @t0, 18446744073709551608
 					r0 := t0
-					goto .L74
+					goto .L228
 				end
-				// @loc udp.hydro:492
+				// @loc udp.hydro:1194
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L74
+				goto .L228
 			end
-			// @loc udp.hydro:494
-			r0 := r_s0
-			.L74:
+			// @loc udp.hydro:1196
+			r0 := r_s2
+			.L228:
 		end
 		ret
 	end
 
-// @hydro-local recv_from sock const*UdpSocket udp.hydro 497 1 0 0 8 7
-// @hydro-local recv_from buf *u8 udp.hydro 497 1 2 0 8 7
-// @hydro-local recv_from cap usize udp.hydro 497 1 3 0 8 7
-// @hydro-local recv_from out_src *UdpAddr udp.hydro 497 1 1 0 8 7
-// @hydro-local recv_from sa [16]u8 udp.hydro 504 0 0 24 16 2
-// @hydro-local recv_from sa_ptr *u8 udp.hydro 506 1 4 0 8 6
-// @hydro-local recv_from n isize udp.hydro 510 1 0 0 8 6
-// @loc udp.hydro:497
+// @hydro-local recv_from sock const*UdpSocket udp.hydro 1199 1 0 0 8 7
+// @hydro-local recv_from buf *u8 udp.hydro 1199 1 3 0 8 7
+// @hydro-local recv_from cap usize udp.hydro 1199 1 4 0 8 7
+// @hydro-local recv_from out_src *UdpAddr udp.hydro 1199 1 2 0 8 7
+// @hydro-local recv_from sa [28]u8 udp.hydro 1209 0 0 32 28 2
+// @hydro-local recv_from sa_ptr *u8 udp.hydro 1211 0 0 24 8 2
+// @hydro-local recv_from n isize udp.hydro 1215 1 1 0 8 6
+// @loc udp.hydro:1199
 align 4
 recv_from:
 	do
@@ -2480,157 +5879,202 @@ recv_from:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l4: u8[16]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64, l4: u8[32]), outargs 48, align 16
 			r_s0 := a0
-			r_s2 := a1
-			r_s3 := a2
-			r_s1 := a3
-			// @loc udp.hydro:498
+			r_s3 := a1
+			r_s4 := a2
+			r_s2 := a3
+			// @loc udp.hydro:1200
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L80
+				goto .L237
 			end
 			t0 = smem32[r_s0]
 			if t0 >=s 0 then
-				goto .L79
+				goto .L236
 			end
-			.L80:
-			// @loc udp.hydro:499
+			.L237:
+			// @loc udp.hydro:1201
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L78
-			.L79:
-			// @loc udp.hydro:501
-			if r_s3 <=u 0 then
-				goto .L81
+			goto .L235
+			.L236:
+			// @loc udp.hydro:1203
+			t0 = mem8[r_s0 + 4]
+			if t0 == 4 then
+				goto .L238
 			end
-			t0 := r_s2
+			t0 = mem8[r_s0 + 4]
+			if t0 == 6 then
+				goto .L238
+			end
+			// @loc udp.hydro:1204
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L235
+			.L238:
+			// @loc udp.hydro:1206
+			if r_s4 <=u 0 then
+				goto .L239
+			end
+			t0 := r_s3
 			if t0 ~= 0 then
-				goto .L81
+				goto .L239
 			end
-			// @loc udp.hydro:502
+			// @loc udp.hydro:1207
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L78
-			.L81:
-			// @loc udp.hydro:504
-			// @loc udp.hydro:505
+			goto .L235
+			.L239:
+			// @loc udp.hydro:1209
+			// @loc udp.hydro:1210
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			a1 = 16
+			a1 = 28
 			invoke mem.zero
 			t0 := r0
-			// @loc udp.hydro:506
+			// @loc udp.hydro:1211
 			t0 = 0
-			r_s4 := t0
-			// @loc udp.hydro:507
-			t0 := r_s1
+			mem64[stack + frame.l5] = t0
+			// @loc udp.hydro:1212
+			t0 := r_s2
 			if t0 ~= 0 then
-				// @loc udp.hydro:508
+				// @loc udp.hydro:1213
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
-				r_s4 := t0
+				mem64[stack + frame.l5] = t0
 			end
-			// @loc udp.hydro:510
-			t0 = smem32[r_s0]
-			a0 := t0
-			a1 := r_s2
-			a2 := r_s3
-			a3 := r_s4
-			invoke net.udp_recvfrom
-			t0 := r0
-			r_s0 := t0
-			// @loc udp.hydro:511
-			if r_s0 <s 0 then
-				// @loc udp.hydro:512
-				t0 := r_s0
+			// @loc udp.hydro:1215
+			movi @t0, 18446744073709551611
+			r_s1 := t0
+			// @loc udp.hydro:1216
+			t0 = mem8[r_s0 + 4]
+			if t0 == 4 then
+				// @loc udp.hydro:1217
+				t0 = smem32[r_s0]
+				a0 := t0
+				a1 := r_s3
+				a2 := r_s4
+				a3 = mem64[stack + frame.l5]
+				invoke net.udp_recvfrom
+				t0 := r0
+				r_s1 := t0
+			else
+				// @loc udp.hydro:1219
+				t0 = smem32[r_s0]
+				a0 := t0
+				a1 := r_s3
+				a2 := r_s4
+				a3 = mem64[stack + frame.l5]
+				invoke net.udp_recvfrom6
+				t0 := r0
+				r_s1 := t0
+			end
+			// @loc udp.hydro:1221
+			if r_s1 <s 0 then
+				// @loc udp.hydro:1222
+				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				invoke _os_eagain
 				t0 := r0
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					// @loc udp.hydro:513
+					// @loc udp.hydro:1223
 					movi @t0, 18446744073709551608
 					r0 := t0
-					goto .L78
+					goto .L235
 				end
-				// @loc udp.hydro:515
+				// @loc udp.hydro:1225
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L78
+				goto .L235
 			end
-			// @loc udp.hydro:517
-			t0 := r_s1
+			// @loc udp.hydro:1227
+			t0 := r_s2
 			if t0 ~= 0 then
-				// @loc udp.hydro:518
-				addr_stack @t0, frame.l4
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0 = mem8[t0 + 2]
-				t0 <<= 8
-				t0 = zext16(t0)
-				mem64[stack + frame.e1] = t0
-				t0 = mem64[stack + frame.e0]
-				t0 = mem8[t0 + 3]
-				mem64[stack + frame.e2] = t0
-				t0 = mem64[stack + frame.e0]
-				t0 = mem8[t0 + 4]
-				a0 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 = mem8[t0 + 5]
-				a1 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 = mem8[t0 + 6]
-				a2 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 = mem8[t0 + 7]
-				a3 := t0
-				t0 = mem64[stack + frame.e1]
-				t1 = mem64[stack + frame.e2]
-				t0 |= t1
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
+				// @loc udp.hydro:1228
+				t0 = mem8[r_s0 + 4]
+				if t0 == 4 then
+					// @loc udp.hydro:1229
+					addr_stack @t0, frame.l4
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 = mem8[t0 + 2]
+					t0 <<= 8
+					t0 = zext16(t0)
+					mem64[stack + frame.e1] = t0
+					t0 = mem64[stack + frame.e0]
+					t0 = mem8[t0 + 3]
+					mem64[stack + frame.e2] = t0
+					t0 = mem64[stack + frame.e0]
+					t0 = mem8[t0 + 4]
+					a0 := t0
+					t0 = mem64[stack + frame.e0]
+					t0 = mem8[t0 + 5]
+					a1 := t0
+					t0 = mem64[stack + frame.e0]
+					t0 = mem8[t0 + 6]
+					a2 := t0
+					t0 = mem64[stack + frame.e0]
+					t0 = mem8[t0 + 7]
+					a3 := t0
+					t0 = mem64[stack + frame.e1]
+					t1 = mem64[stack + frame.e2]
+					t0 |= t1
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
+					end
+					t0 := r_s2
+					if_abi win64_x64
+						mov [rsp + 40], @t0
+					elseif_arch x86_64
+						mov r9, @t0
+					elseif_arch aarch64
+						mov x5, @t0
+					end
+					invoke addr_ipv4
+					.L240:
+				else
+					// @loc udp.hydro:1231
+					addr_stack @t0, frame.l4
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					a0 := t0
+					a1 := r_s2
+					invoke _unpack_sockaddr_in6
 				end
-				t0 := r_s1
-				if_abi win64_x64
-					mov [rsp + 40], @t0
-				elseif_arch x86_64
-					mov r9, @t0
-				elseif_arch aarch64
-					mov x5, @t0
-				end
-				invoke addr_ipv4
-				.L82:
 			end
-			// @loc udp.hydro:520
-			r0 := r_s0
-			.L78:
+			// @loc udp.hydro:1234
+			r0 := r_s1
+			.L235:
 		end
 		ret
 	end
 
-// @hydro-local recv_from_timeout sock const*UdpSocket udp.hydro 523 1 0 0 8 7
-// @hydro-local recv_from_timeout buf *u8 udp.hydro 523 1 1 0 8 7
-// @hydro-local recv_from_timeout cap usize udp.hydro 523 1 2 0 8 7
-// @hydro-local recv_from_timeout out_src *UdpAddr udp.hydro 523 1 4 0 8 7
-// @hydro-local recv_from_timeout timeout_ms i32 udp.hydro 523 1 3 0 4 7
-// @hydro-local recv_from_timeout w i64 udp.hydro 530 1 3 0 8 6
-// @loc udp.hydro:523
+// @hydro-local recv_from_timeout sock const*UdpSocket udp.hydro 1237 1 0 0 8 7
+// @hydro-local recv_from_timeout buf *u8 udp.hydro 1237 1 1 0 8 7
+// @hydro-local recv_from_timeout cap usize udp.hydro 1237 1 2 0 8 7
+// @hydro-local recv_from_timeout out_src *UdpAddr udp.hydro 1237 1 4 0 8 7
+// @hydro-local recv_from_timeout timeout_ms i32 udp.hydro 1237 1 3 0 4 7
+// @hydro-local recv_from_timeout w i64 udp.hydro 1244 1 3 0 8 6
+// @loc udp.hydro:1237
 align 4
 recv_from_timeout:
 	do
@@ -2652,64 +6096,64 @@ recv_from_timeout:
 			r_s1 := a1
 			r_s2 := a2
 			r_s4 := a3
-			// @loc udp.hydro:524
+			// @loc udp.hydro:1238
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L85
+				goto .L243
 			end
 			t0 = smem32[r_s0]
 			if t0 >=s 0 then
-				goto .L84
+				goto .L242
 			end
-			.L85:
-			// @loc udp.hydro:525
+			.L243:
+			// @loc udp.hydro:1239
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L83
-			.L84:
-			// @loc udp.hydro:527
+			goto .L241
+			.L242:
+			// @loc udp.hydro:1241
 			if r_s2 <=u 0 then
-				goto .L86
+				goto .L244
 			end
 			t0 := r_s1
 			if t0 ~= 0 then
-				goto .L86
+				goto .L244
 			end
-			// @loc udp.hydro:528
+			// @loc udp.hydro:1242
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L83
-			.L86:
-			// @loc udp.hydro:530
+			goto .L241
+			.L244:
+			// @loc udp.hydro:1244
 			t0 = smem32[r_s0]
 			a0 := t0
 			a1 := r_s3
 			invoke _wait_readable
 			t0 := r0
 			r_s3 := t0
-			// @loc udp.hydro:531
+			// @loc udp.hydro:1245
 			if r_s3 <s 0 then
-				// @loc udp.hydro:532
+				// @loc udp.hydro:1246
 				t0 := r_s3
 				r0 := t0
-				goto .L83
+				goto .L241
 			end
-			// @loc udp.hydro:534
+			// @loc udp.hydro:1248
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
 			a3 := r_s4
 			invoke recv_from
-			.L83:
+			.L241:
 		end
 		ret
 	end
 
-// @hydro-local send sock const*UdpSocket udp.hydro 537 1 0 0 8 7
-// @hydro-local send data const*u8 udp.hydro 537 1 1 0 8 7
-// @hydro-local send len usize udp.hydro 537 1 2 0 8 7
-// @hydro-local send n isize udp.hydro 544 1 0 0 8 6
-// @loc udp.hydro:537
+// @hydro-local send sock const*UdpSocket udp.hydro 1251 1 0 0 8 7
+// @hydro-local send data const*u8 udp.hydro 1251 1 1 0 8 7
+// @hydro-local send len usize udp.hydro 1251 1 2 0 8 7
+// @hydro-local send n isize udp.hydro 1258 1 0 0 8 6
+// @loc udp.hydro:1251
 align 4
 send:
 	do
@@ -2721,39 +6165,39 @@ send:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc udp.hydro:538
+			// @loc udp.hydro:1252
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L89
+				goto .L247
 			end
 			t0 = smem32[r_s0]
 			if t0 <s 0 then
-				goto .L89
+				goto .L247
 			end
 			t0 = mem8[r_s0 + 5]
 			if t0 ~= 0 then
-				goto .L88
+				goto .L246
 			end
-			.L89:
-			// @loc udp.hydro:539
+			.L247:
+			// @loc udp.hydro:1253
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L87
-			.L88:
-			// @loc udp.hydro:541
+			goto .L245
+			.L246:
+			// @loc udp.hydro:1255
 			if r_s2 <=u 0 then
-				goto .L90
+				goto .L248
 			end
 			t0 := r_s1
 			if t0 ~= 0 then
-				goto .L90
+				goto .L248
 			end
-			// @loc udp.hydro:542
+			// @loc udp.hydro:1256
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L87
-			.L90:
-			// @loc udp.hydro:544
+			goto .L245
+			.L248:
+			// @loc udp.hydro:1258
 			t0 = smem32[r_s0]
 			a0 := t0
 			a1 := r_s1
@@ -2761,9 +6205,9 @@ send:
 			invoke net.send_some
 			t0 := r0
 			r_s0 := t0
-			// @loc udp.hydro:545
+			// @loc udp.hydro:1259
 			if r_s0 <s 0 then
-				// @loc udp.hydro:546
+				// @loc udp.hydro:1260
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				invoke _os_eagain
@@ -2771,28 +6215,28 @@ send:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					// @loc udp.hydro:547
+					// @loc udp.hydro:1261
 					movi @t0, 18446744073709551608
 					r0 := t0
-					goto .L87
+					goto .L245
 				end
-				// @loc udp.hydro:549
+				// @loc udp.hydro:1263
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L87
+				goto .L245
 			end
-			// @loc udp.hydro:551
+			// @loc udp.hydro:1265
 			r0 := r_s0
-			.L87:
+			.L245:
 		end
 		ret
 	end
 
-// @hydro-local recv sock const*UdpSocket udp.hydro 554 1 0 0 8 7
-// @hydro-local recv buf *u8 udp.hydro 554 1 1 0 8 7
-// @hydro-local recv cap usize udp.hydro 554 1 2 0 8 7
-// @hydro-local recv n isize udp.hydro 561 1 0 0 8 6
-// @loc udp.hydro:554
+// @hydro-local recv sock const*UdpSocket udp.hydro 1268 1 0 0 8 7
+// @hydro-local recv buf *u8 udp.hydro 1268 1 1 0 8 7
+// @hydro-local recv cap usize udp.hydro 1268 1 2 0 8 7
+// @hydro-local recv n isize udp.hydro 1275 1 0 0 8 6
+// @loc udp.hydro:1268
 align 4
 recv:
 	do
@@ -2804,35 +6248,35 @@ recv:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc udp.hydro:555
+			// @loc udp.hydro:1269
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L93
+				goto .L251
 			end
 			t0 = smem32[r_s0]
 			if t0 >=s 0 then
-				goto .L92
+				goto .L250
 			end
-			.L93:
-			// @loc udp.hydro:556
+			.L251:
+			// @loc udp.hydro:1270
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L91
-			.L92:
-			// @loc udp.hydro:558
+			goto .L249
+			.L250:
+			// @loc udp.hydro:1272
 			if r_s2 <=u 0 then
-				goto .L94
+				goto .L252
 			end
 			t0 := r_s1
 			if t0 ~= 0 then
-				goto .L94
+				goto .L252
 			end
-			// @loc udp.hydro:559
+			// @loc udp.hydro:1273
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L91
-			.L94:
-			// @loc udp.hydro:561
+			goto .L249
+			.L252:
+			// @loc udp.hydro:1275
 			t0 = smem32[r_s0]
 			a0 := t0
 			a1 := r_s1
@@ -2840,9 +6284,9 @@ recv:
 			invoke net.recv_some
 			t0 := r0
 			r_s0 := t0
-			// @loc udp.hydro:562
+			// @loc udp.hydro:1276
 			if r_s0 <s 0 then
-				// @loc udp.hydro:563
+				// @loc udp.hydro:1277
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				invoke _os_eagain
@@ -2850,29 +6294,29 @@ recv:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					// @loc udp.hydro:564
+					// @loc udp.hydro:1278
 					movi @t0, 18446744073709551608
 					r0 := t0
-					goto .L91
+					goto .L249
 				end
-				// @loc udp.hydro:566
+				// @loc udp.hydro:1280
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L91
+				goto .L249
 			end
-			// @loc udp.hydro:568
+			// @loc udp.hydro:1282
 			r0 := r_s0
-			.L91:
+			.L249:
 		end
 		ret
 	end
 
-// @hydro-local recv_timeout sock const*UdpSocket udp.hydro 571 1 0 0 8 7
-// @hydro-local recv_timeout buf *u8 udp.hydro 571 1 1 0 8 7
-// @hydro-local recv_timeout cap usize udp.hydro 571 1 2 0 8 7
-// @hydro-local recv_timeout timeout_ms i32 udp.hydro 571 1 3 0 4 7
-// @hydro-local recv_timeout w i64 udp.hydro 578 1 3 0 8 6
-// @loc udp.hydro:571
+// @hydro-local recv_timeout sock const*UdpSocket udp.hydro 1285 1 0 0 8 7
+// @hydro-local recv_timeout buf *u8 udp.hydro 1285 1 1 0 8 7
+// @hydro-local recv_timeout cap usize udp.hydro 1285 1 2 0 8 7
+// @hydro-local recv_timeout timeout_ms i32 udp.hydro 1285 1 3 0 4 7
+// @hydro-local recv_timeout w i64 udp.hydro 1292 1 3 0 8 6
+// @loc udp.hydro:1285
 align 4
 recv_timeout:
 	do
@@ -2886,60 +6330,60 @@ recv_timeout:
 			r_s2 := a2
 			r_s3 := a3
 			r_s3 = sext32(r_s3)
-			// @loc udp.hydro:572
+			// @loc udp.hydro:1286
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L97
+				goto .L255
 			end
 			t0 = smem32[r_s0]
 			if t0 >=s 0 then
-				goto .L96
+				goto .L254
 			end
-			.L97:
-			// @loc udp.hydro:573
+			.L255:
+			// @loc udp.hydro:1287
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L95
-			.L96:
-			// @loc udp.hydro:575
+			goto .L253
+			.L254:
+			// @loc udp.hydro:1289
 			if r_s2 <=u 0 then
-				goto .L98
+				goto .L256
 			end
 			t0 := r_s1
 			if t0 ~= 0 then
-				goto .L98
+				goto .L256
 			end
-			// @loc udp.hydro:576
+			// @loc udp.hydro:1290
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L95
-			.L98:
-			// @loc udp.hydro:578
+			goto .L253
+			.L256:
+			// @loc udp.hydro:1292
 			t0 = smem32[r_s0]
 			a0 := t0
 			a1 := r_s3
 			invoke _wait_readable
 			t0 := r0
 			r_s3 := t0
-			// @loc udp.hydro:579
+			// @loc udp.hydro:1293
 			if r_s3 <s 0 then
-				// @loc udp.hydro:580
+				// @loc udp.hydro:1294
 				t0 := r_s3
 				r0 := t0
-				goto .L95
+				goto .L253
 			end
-			// @loc udp.hydro:582
+			// @loc udp.hydro:1296
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
 			invoke recv
-			.L95:
+			.L253:
 		end
 		ret
 	end
 
-// @hydro-local local_port sock const*UdpSocket udp.hydro 585 2 0 0 8 7
-// @loc udp.hydro:585
+// @hydro-local local_port sock const*UdpSocket udp.hydro 1299 2 0 0 8 7
+// @loc udp.hydro:1299
 align 4
 local_port:
 	do
@@ -2947,25 +6391,25 @@ local_port:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc udp.hydro:586
+		// @loc udp.hydro:1300
 		t0 := r_s5
 		if t0 == 0 then
-			// @loc udp.hydro:587
+			// @loc udp.hydro:1301
 			r0 = 0
-			goto .L99
+			goto .L257
 		end
-		// @loc udp.hydro:589
+		// @loc udp.hydro:1303
 		t0 = mem16[r_s5 + 8]
 		r0 := t0
-		.L99:
+		.L257:
 		ret
 	end
 
-// @hydro-local set_nonblock sock *UdpSocket udp.hydro 592 1 0 0 8 7
-// @hydro-local set_nonblock enable bool udp.hydro 592 1 2 0 1 7
-// @hydro-local set_nonblock flag u32 udp.hydro 596 1 1 0 4 6
-// @hydro-local set_nonblock rc i64 udp.hydro 600 1 2 0 8 6
-// @loc udp.hydro:592
+// @hydro-local set_nonblock sock *UdpSocket udp.hydro 1306 1 0 0 8 7
+// @hydro-local set_nonblock enable bool udp.hydro 1306 1 2 0 1 7
+// @hydro-local set_nonblock flag u32 udp.hydro 1310 1 1 0 4 6
+// @hydro-local set_nonblock rc i64 udp.hydro 1314 1 2 0 8 6
+// @loc udp.hydro:1306
 align 4
 set_nonblock:
 	do
@@ -2976,57 +6420,57 @@ set_nonblock:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			r_s0 := a0
 			r_s2 := a1
-			// @loc udp.hydro:593
+			// @loc udp.hydro:1307
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L102
+				goto .L260
 			end
 			t0 = smem32[r_s0]
 			if t0 >=s 0 then
-				goto .L101
+				goto .L259
 			end
-			.L102:
-			// @loc udp.hydro:594
+			.L260:
+			// @loc udp.hydro:1308
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L100
-			.L101:
-			// @loc udp.hydro:596
+			goto .L258
+			.L259:
+			// @loc udp.hydro:1310
 			r_s1 = 0
-			// @loc udp.hydro:597
+			// @loc udp.hydro:1311
 			if r_s2 ~= 0 then
-				// @loc udp.hydro:598
+				// @loc udp.hydro:1312
 				r_s1 = 1
 			end
-			// @loc udp.hydro:600
+			// @loc udp.hydro:1314
 			t0 = smem32[r_s0]
 			a0 := t0
 			a1 := r_s1
 			invoke net.set_nonblock
 			t0 := r0
 			r_s2 := t0
-			// @loc udp.hydro:601
+			// @loc udp.hydro:1315
 			if r_s2 <s 0 then
-				// @loc udp.hydro:602
+				// @loc udp.hydro:1316
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L100
+				goto .L258
 			end
-			// @loc udp.hydro:604
+			// @loc udp.hydro:1318
 			t0 := r_s1
 			mem8[r_s0 + 6] = t0
-			// @loc udp.hydro:605
+			// @loc udp.hydro:1319
 			r0 = 0
-			.L100:
+			.L258:
 		end
 		ret
 	end
 
-// @hydro-local set_broadcast sock const*UdpSocket udp.hydro 608 1 0 0 8 7
-// @hydro-local set_broadcast enable bool udp.hydro 608 1 2 0 1 7
-// @hydro-local set_broadcast val i32 udp.hydro 612 1 1 0 4 6
-// @hydro-local set_broadcast rc i64 udp.hydro 616 1 0 0 8 6
-// @loc udp.hydro:608
+// @hydro-local set_broadcast sock const*UdpSocket udp.hydro 1322 1 0 0 8 7
+// @hydro-local set_broadcast enable bool udp.hydro 1322 1 2 0 1 7
+// @hydro-local set_broadcast val i32 udp.hydro 1326 1 1 0 4 6
+// @hydro-local set_broadcast rc i64 udp.hydro 1330 1 0 0 8 6
+// @loc udp.hydro:1322
 align 4
 set_broadcast:
 	do
@@ -3037,29 +6481,29 @@ set_broadcast:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s0 := a0
 			r_s2 := a1
-			// @loc udp.hydro:609
+			// @loc udp.hydro:1323
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L105
+				goto .L263
 			end
 			t0 = smem32[r_s0]
 			if t0 >=s 0 then
-				goto .L104
+				goto .L262
 			end
-			.L105:
-			// @loc udp.hydro:610
+			.L263:
+			// @loc udp.hydro:1324
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L103
-			.L104:
-			// @loc udp.hydro:612
+			goto .L261
+			.L262:
+			// @loc udp.hydro:1326
 			r_s1 = 0
-			// @loc udp.hydro:613
+			// @loc udp.hydro:1327
 			if r_s2 ~= 0 then
-				// @loc udp.hydro:614
+				// @loc udp.hydro:1328
 				r_s1 = 1
 			end
-			// @loc udp.hydro:616
+			// @loc udp.hydro:1330
 			t0 = smem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			invoke _os_sol_socket
@@ -3076,24 +6520,24 @@ set_broadcast:
 			invoke net.set_sockopt
 			t0 := r0
 			r_s0 := t0
-			// @loc udp.hydro:617
+			// @loc udp.hydro:1331
 			if r_s0 <s 0 then
-				// @loc udp.hydro:618
+				// @loc udp.hydro:1332
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L103
+				goto .L261
 			end
-			// @loc udp.hydro:620
+			// @loc udp.hydro:1334
 			r0 = 0
-			.L103:
+			.L261:
 		end
 		ret
 	end
 
-// @hydro-local set_recv_buf sock const*UdpSocket udp.hydro 623 1 0 0 8 7
-// @hydro-local set_recv_buf bytes u32 udp.hydro 623 1 1 0 4 7
-// @hydro-local set_recv_buf rc i64 udp.hydro 627 1 0 0 8 6
-// @loc udp.hydro:623
+// @hydro-local set_recv_buf sock const*UdpSocket udp.hydro 1337 1 0 0 8 7
+// @hydro-local set_recv_buf bytes u32 udp.hydro 1337 1 1 0 4 7
+// @hydro-local set_recv_buf rc i64 udp.hydro 1341 1 0 0 8 6
+// @loc udp.hydro:1337
 align 4
 set_recv_buf:
 	do
@@ -3104,25 +6548,25 @@ set_recv_buf:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s0 := a0
 			r_s1:32 := a1:32
-			// @loc udp.hydro:624
+			// @loc udp.hydro:1338
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L108
+				goto .L266
 			end
 			t0 = smem32[r_s0]
 			if t0 <s 0 then
-				goto .L108
+				goto .L266
 			end
 			if r_s1 ~= 0 then
-				goto .L107
+				goto .L265
 			end
-			.L108:
-			// @loc udp.hydro:625
+			.L266:
+			// @loc udp.hydro:1339
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L106
-			.L107:
-			// @loc udp.hydro:627
+			goto .L264
+			.L265:
+			// @loc udp.hydro:1341
 			t0 = smem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			invoke _os_sol_socket
@@ -3140,24 +6584,24 @@ set_recv_buf:
 			invoke net.set_sockopt
 			t0 := r0
 			r_s0 := t0
-			// @loc udp.hydro:628
+			// @loc udp.hydro:1342
 			if r_s0 <s 0 then
-				// @loc udp.hydro:629
+				// @loc udp.hydro:1343
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L106
+				goto .L264
 			end
-			// @loc udp.hydro:631
+			// @loc udp.hydro:1345
 			r0 = 0
-			.L106:
+			.L264:
 		end
 		ret
 	end
 
-// @hydro-local set_send_buf sock const*UdpSocket udp.hydro 634 1 0 0 8 7
-// @hydro-local set_send_buf bytes u32 udp.hydro 634 1 1 0 4 7
-// @hydro-local set_send_buf rc i64 udp.hydro 638 1 0 0 8 6
-// @loc udp.hydro:634
+// @hydro-local set_send_buf sock const*UdpSocket udp.hydro 1348 1 0 0 8 7
+// @hydro-local set_send_buf bytes u32 udp.hydro 1348 1 1 0 4 7
+// @hydro-local set_send_buf rc i64 udp.hydro 1352 1 0 0 8 6
+// @loc udp.hydro:1348
 align 4
 set_send_buf:
 	do
@@ -3168,25 +6612,25 @@ set_send_buf:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s0 := a0
 			r_s1:32 := a1:32
-			// @loc udp.hydro:635
+			// @loc udp.hydro:1349
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L111
+				goto .L269
 			end
 			t0 = smem32[r_s0]
 			if t0 <s 0 then
-				goto .L111
+				goto .L269
 			end
 			if r_s1 ~= 0 then
-				goto .L110
+				goto .L268
 			end
-			.L111:
-			// @loc udp.hydro:636
+			.L269:
+			// @loc udp.hydro:1350
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L109
-			.L110:
-			// @loc udp.hydro:638
+			goto .L267
+			.L268:
+			// @loc udp.hydro:1352
 			t0 = smem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			invoke _os_sol_socket
@@ -3204,22 +6648,22 @@ set_send_buf:
 			invoke net.set_sockopt
 			t0 := r0
 			r_s0 := t0
-			// @loc udp.hydro:639
+			// @loc udp.hydro:1353
 			if r_s0 <s 0 then
-				// @loc udp.hydro:640
+				// @loc udp.hydro:1354
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L109
+				goto .L267
 			end
-			// @loc udp.hydro:642
+			// @loc udp.hydro:1356
 			r0 = 0
-			.L109:
+			.L267:
 		end
 		ret
 	end
 
-// @hydro-local close sock *UdpSocket udp.hydro 645 1 0 0 8 7
-// @loc udp.hydro:645
+// @hydro-local close sock *UdpSocket udp.hydro 1359 1 0 0 8 7
+// @loc udp.hydro:1359
 align 4
 close:
 	do
@@ -3229,34 +6673,40 @@ close:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc udp.hydro:646
+			// @loc udp.hydro:1360
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L112
+				goto .L270
 			end
-			// @loc udp.hydro:647
+			// @loc udp.hydro:1361
 			t0 = smem32[r_s0]
 			if t0 >=s 0 then
-				// @loc udp.hydro:648
+				// @loc udp.hydro:1362
 				t0 = smem32[r_s0]
 				a0 := t0
 				invoke net.close
 				t0 := r0
 				t0 = sext32(t0)
 			end
-			// @loc udp.hydro:650
+			// @loc udp.hydro:1364
 			movi @t0, 18446744073709551615
 			mem32[r_s0] = t0
-			// @loc udp.hydro:651
+			// @loc udp.hydro:1365
 			t0 = 0
 			mem8[r_s0 + 5] = t0
-			// @loc udp.hydro:652
+			// @loc udp.hydro:1366
 			t0 = 0
 			mem8[r_s0 + 6] = t0
-			// @loc udp.hydro:653
+			// @loc udp.hydro:1367
+			t0 = 0
+			mem8[r_s0 + 7] = t0
+			// @loc udp.hydro:1368
 			t0 = 0
 			mem16[r_s0 + 8] = t0
-			.L112:
+			// @loc udp.hydro:1369
+			t0 = 0
+			mem16[r_s0 + 10] = t0
+			.L270:
 		end
 		ret
 	end
@@ -3267,8 +6717,8 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=hydro path=std/net/udp.hydro ver=1.0.0 blake3=222626c0332fda95660de215560b609f82af1d9fbd7711c990d40551b745df7b
-// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=39bfeb6625d16290a996088b4e881d7aba3899aee1e98ef5b0ae40b7c07681dc
-// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=476017b84f29163bce941141e97f2cbd6786405e4c5231efa89f9f674cece832
+// @hydro-input kind=hydro path=std/net/udp.hydro ver=1.0.0 blake3=f4a17ee5f9ba6cc751abd2569cfb67c456f1403f22501f6241f35951028c2bdc
+// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=fbb4f62816f65cacfa438a6bdcee148ca5f5dee842b18079bb2812bf89ff1fde
+// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=2647f6c7af7a97137b6295a8ae1d73b4766cbe3ec9d0f52deeaccce9104425ce
 // @hydro-input kind=asm path=std/os/poll.asm ver=1.0.0 blake3=4601bbb099fe0bd2d377ebd335305795f4fe252350cef84b198ae3ab949ab04a
 // @hydro-provenance-end
