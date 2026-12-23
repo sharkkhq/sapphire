@@ -413,7 +413,7 @@ contract _hydro_cb_166
 		assert Material.alpha_cutoff == 68
 		assert Material.custom_fs_unif_va == 72
 
-		NEAREST_FILTER = 0
+		NEAREST_FILTER = 128
 		LINEAR_FILTER = 1
 		NEAREST_MIPMAP_NEAREST_FILTER = 4
 		LINEAR_MIPMAP_NEAREST_FILTER = 5
@@ -45933,7 +45933,7 @@ contract _hydro_cb_166
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=af6b7ac8dd913e08852ce6d85df2b64c6e13c5884eb992d7a26bd25109861540
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=4b4e3a765fc24f26c8f79a15a27abd25c99b2cedb4b25e4eefc70d03ff996a98
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=778297ebef1991d1fd08f5aca3798f572b578f177f998936bed29d51d4e5713b
-		// @hydro-input kind=hydro path=std/bifrost/scene.hydro ver=1.0.0 blake3=306de81c2e68d5491b0dd47bb426555205485976b9281924ae5bf4daab9857bf
+		// @hydro-input kind=hydro path=std/bifrost/scene.hydro ver=1.0.0 blake3=76116f3a742fedb1ac1f8558c3d7ca64f63238917cad6862b6a25a003e62a28a
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8b614130e8684925e6ebd11e09c25251444c330fc2b1fafcf56089311200b930
 		// @hydro-provenance-end

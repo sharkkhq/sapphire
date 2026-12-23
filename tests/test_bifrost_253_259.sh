@@ -606,6 +606,19 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 		out_t2d     = &cutout_t2d,
 		tex_tbl_buf = &cutout_tbl
 	}
+	local probe = cbd_cut
+	probe.anisotropy = 1
+	probe.filter = 0
+	if ergo.tex_create_and_bind(&probe) ~= bt.OK then return 101 end
+	if cutout_t2d.min_filter ~= ergo.LINEAR_MIPMAP_LINEAR_FILTER or cutout_t2d.mag_filter ~= ergo.LINEAR_FILTER then return 102 end
+	bf.free_texture(&st.dev, &cutout_tex)
+	probe.filter = ergo.NEAREST_FILTER
+	if ergo.tex_create_and_bind(&probe) ~= bt.OK then return 103 end
+	if cutout_t2d.min_filter ~= ergo.NEAREST_FILTER or cutout_t2d.mag_filter ~= ergo.NEAREST_FILTER then return 104 end
+	local binding: bt.TexBinding
+	ergo.texture2d_to_binding(&cutout_t2d, &binding)
+	if binding.filter ~= bt.FILTER_NEAREST then return 105 end
+	bf.free_texture(&st.dev, &cutout_tex)
 	if ergo.tex_create_and_bind(&cbd_cut) ~= bt.OK then return 46 end
 	if cutout_tex.mip_levels ~= 4 then return 47 end
 	if cutout_t2d.anisotropy ~= 4 or cutout_t2d.generate_mipmaps ~= 1 then return 48 end

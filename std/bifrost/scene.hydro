@@ -283,7 +283,7 @@ end
 const assert(sizeof(Material) == 80)
 
 // Three.js-analog Texture2D filter/wrap constants & sampler descriptor (32 bytes)
-export const NEAREST_FILTER:                u32 = bt.FILTER_NEAREST
+export const NEAREST_FILTER:                u32 = bt.FILTER_NEAREST | bt.FILTER_MAG_NEAREST // Distinct from zero-init auto.
 export const LINEAR_FILTER:                 u32 = bt.FILTER_LINEAR
 export const NEAREST_MIPMAP_NEAREST_FILTER: u32 = bt.FILTER_NEAREST_MIPMAP_NEAREST
 export const LINEAR_MIPMAP_NEAREST_FILTER:  u32 = bt.FILTER_LINEAR_MIPMAP_NEAREST

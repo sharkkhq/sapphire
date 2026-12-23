@@ -1981,6 +1981,7 @@ end
 
 // 1-arg Three.js-friendly texture creation: mipmaps + Texture2D setup + optional immediate slot-0 bind.
 // Filter semantics:
+//   Use three.NEAREST_FILTER for explicit nearest, not Core's zero word.
 //   filter == 0  -> auto (LINEAR_MIPMAP_LINEAR if mips>1 else LINEAR), mag = LINEAR
 //   filter ~= 0  -> min = filter & 0x0D, mag from MAG bit 7/8 if present else (min & 1)
 export function tex_create_and_bind(desc: *const TexCreateBindDesc): i32
@@ -2033,6 +2034,8 @@ export function tex_create_and_bind(desc: *const TexCreateBindDesc): i32
 		if (desc.filter & 0x80) ~= 0 then
 			mag_f = (desc.filter >> 8) & 1
 		end
+		if min_f == bt.FILTER_NEAREST then min_f = three.NEAREST_FILTER end
+		if mag_f == bt.FILTER_NEAREST then mag_f = three.NEAREST_FILTER end
 		t2d.min_filter = min_f
 		t2d.mag_filter = mag_f
 	end

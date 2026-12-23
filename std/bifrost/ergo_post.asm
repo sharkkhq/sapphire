@@ -13289,7 +13289,7 @@ contract _hydro_cb_180
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=4b4e3a765fc24f26c8f79a15a27abd25c99b2cedb4b25e4eefc70d03ff996a98
 		// @hydro-input kind=hydro path=std/bifrost/ergo_post.hydro ver=1.0.0 blake3=7101b73e70e801c67ffefe33c31a033d19f6026131ffb3627589507da6e98ce9
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=778297ebef1991d1fd08f5aca3798f572b578f177f998936bed29d51d4e5713b
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=deba4b9fe42ba4f5f010a05d0b05b156775a4989f67bc67a2f5a847f582ef0b5
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=71092958885deda60af97a3db3a895ae04aef78db0b14dcbc6dc59b1f02df14c
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8b614130e8684925e6ebd11e09c25251444c330fc2b1fafcf56089311200b930
 		// @hydro-provenance-end

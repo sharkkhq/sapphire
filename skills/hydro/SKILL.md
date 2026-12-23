@@ -28,7 +28,7 @@ sapphire build --target sysv_x64 app.asm -o app
 
 ## Bifrost scenes
 
-Use `std/bifrost/scene.asm` for scene types and `std/bifrost/ergo_setup.asm` for automatic setup. Supply a `SetupDesc` with shader library, dimensions, arena and swap slots. Keep a zeroed `RendererSetup` at a stable address, check `:open`, `renderer:render` and `:close`, and emit `runtime` in the host. See `examples/gpu/bifrost_three_demo.hydro`. Leave window and presenter unset for offscreen rendering.
+Use `std/bifrost/scene.asm` for scene types and `std/bifrost/ergo_setup.asm` for automatic setup. Supply a `SetupDesc` with shader library, dimensions, arena and swap slots. Keep a zeroed `RendererSetup` at a stable address, check `:open`, `renderer:render` and `:close`, and emit `runtime` in the host. See `examples/gpu/bifrost_three_demo.hydro`. Leave window and presenter unset for offscreen rendering. In Ergo texture creation descriptors, zero selects automatic filtering; use `ergo.NEAREST_FILTER` for nearest, not Core's zero-valued `bt.FILTER_NEAREST`.
 
 ## Critical Footguns
 1. **Strict typing:** No implicit conversions or truthiness — `if`/`while` require `bool`, casts need explicit `as`, bitwise ops mixed with comparisons must be parenthesized (`(x & 1) ~= 0`).
