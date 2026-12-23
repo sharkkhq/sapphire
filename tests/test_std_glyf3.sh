@@ -26,7 +26,41 @@ import "std/font/glyf3.asm" as font
 import "std/font/glyf3_draw.asm" as draw
 import "std/draw2d/blit.asm" as blit
 
+import "std/font/glyf3_meta.asm" as meta
+import "std/font/glyf3_pack.asm" as packs
+import "std/ds/writer.asm" as writer
+import "std/mem.asm" as mem
+
 region text
+	export function payload(): u32
+		local pack: packs.Pack
+		local w: writer.Writer
+		local glyph: meta.Name = { data = "é\"\\", length = 4, ordinal = 11 }
+		local bytes: [64]u8
+		local start = sizeof(font.Header) + sizeof(font.Entry)
+		local capacity: usize = 0
+		while capacity <= start + 10 do
+			bytes[capacity] = 0xa5
+			packs.init(&pack, &bytes[0], capacity, 1, 1)
+			packs.begin_payload(&pack, &w)
+			meta.name(&w, &glyph)
+			packs.end_payload(&pack, 0, font.TAG_META, &w)
+			local size, status = packs.finish(&pack)
+			if size ~= start + 10 or bytes[capacity] ~= 0xa5 then return 40 end
+			if capacity < size then
+				if status ~= font.NO_SPACE then return 41 end
+			elseif status ~= font.OK or not mem.eq(&bytes[start], "\"é\\\"\\\\10\"", 10) then return 42 end
+			capacity += 1
+		end
+		glyph.data = "bad\n"
+		packs.init(&pack, nil, 0, 1, 1)
+		packs.begin_payload(&pack, &w)
+		meta.name(&w, &glyph)
+		packs.end_payload(&pack, 0, font.TAG_META, &w)
+		if pack.status ~= font.INVALID then return 43 end
+		return 0
+	end
+
 	export function collection(data: *const u8, length: u64): u32
 		local face: font.Face
 		local items: [3]font.Placement
@@ -111,6 +145,12 @@ EOF
 "$HYDRO" compile --reproducible "$TMP/test.hydro" -o "$TMP/test.asm"
 cat > "$TMP/main.asm" <<'EOF'
 import "std/host_exe.asm" as host
+import "std/font/glyf3_meta.asm" as meta
+import "std/font/glyf3_pack.asm" as packs
+import "std/ds/writer.asm" as writer
+import "std/mem.asm" as mem
+import "std/str.asm" as strings
+import "std/fmt.asm" as fmt
 import "std/font/glyf3.asm" as font
 import "std/font/glyf3_draw.asm" as draw
 import "std/draw2d/blit.asm" as blit
@@ -136,9 +176,19 @@ main:
 				movi @a1, data_end - five_start
 				invoke test.collection
 			end
+			if result == 0 then
+				invoke test.payload
+			end
 		end
 		ret
 	end
+emit meta.text
+emit meta.rodata
+emit packs.text
+emit writer.text
+emit mem.text
+emit strings.text
+emit fmt.text
 emit crc.text
 emit crc.rodata
 emit codec.text

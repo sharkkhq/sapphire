@@ -1,0 +1,78 @@
+// Canonical static-face META. Emit extras in lexical order, names in glyph order.
+module_version 1, 0, 0
+
+import "std/ds/writer.asm" as writer
+import "std/enc/codec.asm" as codec
+
+export struct Name
+	data: *const u8
+	length: usize
+	// Zero for an ordinary name; otherwise append the zero-based glyph index.
+	ordinal: u32
+end
+
+region text
+	// Walk the decimal prefix tree without sorting or allocating a name table.
+	// Input and result are zero-based; count is the end sentinel.
+	export function next_index(index: u32, count: u32): u32
+		if index >= count then return count end
+		if index == 0 then return 1 end
+		if index <= (count - 1) / 10 then return index * 10 end
+		while index > 0 and (index % 10 == 9 or index + 1 >= count) do index /= 10 end
+		if index == 0 then return count end
+		return index + 1
+	end
+
+	export function name(w: *writer.Writer, value: *const Name)
+		if value == nil or value.data == nil or value.length == 0 or not codec.utf8_validate(value.data, value.length) then
+			w.invalid = true
+			return
+		end
+		writer.put_byte(w, 34)
+		local start: usize = 0
+		local i: usize = 0
+		while i < value.length do
+			local byte = value.data[i]
+			if byte < 32 then w.invalid = true; return end
+			if byte == 34 or byte == 92 then
+				writer.append(w, &value.data[start], i - start)
+				writer.put_byte(w, 92)
+				start = i
+			end
+			i += 1
+		end
+		writer.append(w, &value.data[start], i - start)
+		if value.ordinal ~= 0 then writer.unsigned(w, (value.ordinal - 1) as u64) end
+		writer.put_byte(w, 34)
+	end
+
+	export function begin(w: *writer.Writer)
+		writer.text(w, "{\"axes\":{},\"classes\":[],\"extras\":{")
+	end
+
+	export function layer(w: *writer.Writer, glyph: *const Name, paint: *const Name, x: i32, y: i32, opacity: u8)
+		writer.put_byte(w, 91)
+		name(w, glyph)
+		writer.put_byte(w, 44)
+		name(w, paint)
+		writer.put_byte(w, 44)
+		writer.number(w, x as i64)
+		writer.put_byte(w, 44)
+		writer.number(w, y as i64)
+		writer.put_byte(w, 44)
+		writer.unsigned(w, opacity as u64)
+		writer.put_byte(w, 93)
+	end
+
+	export function names(w: *writer.Writer, family: *const Name, style: *const Name)
+		writer.text(w, "},\"family\":")
+		name(w, family)
+		writer.text(w, ",\"metadata\":{},\"name\":")
+		name(w, style)
+		writer.text(w, ",\"names\":[")
+	end
+
+	export function finish(w: *writer.Writer)
+		writer.text(w, "],\"palettes\":{}}")
+	end
+end

@@ -17,6 +17,7 @@ import "std/vex/vex.asm" as vex
 import "std/svg/document.asm" as svg
 import "std/font/glyf3.asm" as font
 import "std/font/glyf3_svg.asm" as glyph_svg
+import "std/font/glyf3_meta.asm" as metadata
 import "std/font/glyf3_pack.asm" as packs
 import "std/font/glyf3_icon.asm" as icons
 import "std/vex/filled.asm" as filled
@@ -54,6 +55,8 @@ emit svg.rodata
 emit font.text
 emit glyph_svg.text
 emit glyph_svg.rodata
+emit metadata.text
+emit metadata.rodata
 emit packs.text
 emit icons.text
 emit icons.rodata

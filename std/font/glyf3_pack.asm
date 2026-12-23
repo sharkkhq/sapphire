@@ -2,6 +2,7 @@
 
 module_version 1, 0, 0
 import "std/hash/crc32c.asm" as crc
+import "std/ds/writer.asm" as writer
 struct Pack, layout=c
 	data: u64 // hydro: *u8
 	capacity: u64 // hydro: usize
@@ -61,6 +62,38 @@ else
 		stack_net 0
 	end
 end
+// hydro: function begin_payload(pack: *const Pack, out: *writer.Writer)
+if_arch x86
+	contract begin_payload
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract begin_payload
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+// hydro: function end_payload(pack: *Pack, face: u32, tag: u32, out: *const writer.Writer)
+if_arch x86
+	contract end_payload
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract end_payload
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
 // hydro: function finish(pack: *Pack): (usize, u32)
 if_arch x86
 	contract finish
@@ -78,12 +111,12 @@ else
 	end
 end
 region text
-// @hydro-local init pack *Pack glyf3_pack.hydro 19 2 0 0 8 7
-// @hydro-local init data *u8 glyf3_pack.hydro 19 2 1 0 8 7
-// @hydro-local init capacity usize glyf3_pack.hydro 19 2 2 0 8 7
-// @hydro-local init faces u32 glyf3_pack.hydro 19 2 3 0 4 7
-// @hydro-local init count u32 glyf3_pack.hydro 19 1 0 0 4 7
-// @loc glyf3_pack.hydro:19
+// @hydro-local init pack *Pack glyf3_pack.hydro 20 2 0 0 8 7
+// @hydro-local init data *u8 glyf3_pack.hydro 20 2 1 0 8 7
+// @hydro-local init capacity usize glyf3_pack.hydro 20 2 2 0 8 7
+// @hydro-local init faces u32 glyf3_pack.hydro 20 2 3 0 4 7
+// @hydro-local init count u32 glyf3_pack.hydro 20 1 0 0 4 7
+// @loc glyf3_pack.hydro:20
 align 4
 init:
 	do
@@ -102,31 +135,31 @@ init:
 			t0:32 := t0:32
 			r_s0 := t0
 			r_s8:32 := a3:32
-			// @loc glyf3_pack.hydro:20
+			// @loc glyf3_pack.hydro:21
 			t0 := r_s6
 			mem64[r_s5] = t0
-			// @loc glyf3_pack.hydro:21
+			// @loc glyf3_pack.hydro:22
 			t0 := r_s7
 			mem64[r_s5 + 8] = t0
-			// @loc glyf3_pack.hydro:22
+			// @loc glyf3_pack.hydro:23
 			t0 := r_s8
 			mem32[r_s5 + 24] = t0
-			// @loc glyf3_pack.hydro:23
+			// @loc glyf3_pack.hydro:24
 			t0 := r_s0
 			mem32[r_s5 + 28] = t0
-			// @loc glyf3_pack.hydro:24
+			// @loc glyf3_pack.hydro:25
 			t0 = 0
 			mem32[r_s5 + 32] = t0
-			// @loc glyf3_pack.hydro:25
+			// @loc glyf3_pack.hydro:26
 			t0 := r_s0
 			t1 = 20
 			t0 *= t1
 			t0 += 24
 			mem64[r_s5 + 16] = t0
-			// @loc glyf3_pack.hydro:26
+			// @loc glyf3_pack.hydro:27
 			t0 = 0
 			mem32[r_s5 + 36] = t0
-			// @loc glyf3_pack.hydro:27
+			// @loc glyf3_pack.hydro:28
 			if r_s8 == 0 then
 				goto .L2
 			end
@@ -139,12 +172,12 @@ init:
 				goto .L1
 			end
 			.L2:
-			// @loc glyf3_pack.hydro:28
+			// @loc glyf3_pack.hydro:29
 			t0 = 1
 			mem32[r_s5 + 36] = t0
 			goto .L3
 			.L1:
-			// @loc glyf3_pack.hydro:29
+			// @loc glyf3_pack.hydro:30
 			if r_s6 == 0 then
 				goto .L4
 			end
@@ -152,7 +185,7 @@ init:
 			if t0 <=u r_s7 then
 				goto .L4
 			end
-			// @loc glyf3_pack.hydro:30
+			// @loc glyf3_pack.hydro:31
 			t0 = 5
 			mem32[r_s5 + 36] = t0
 			.L4:
@@ -162,15 +195,15 @@ init:
 		ret
 	end
 
-// @hydro-local section pack *Pack glyf3_pack.hydro 34 2 0 0 8 7
-// @hydro-local section face u32 glyf3_pack.hydro 34 2 1 0 4 7
-// @hydro-local section tag u32 glyf3_pack.hydro 34 1 1 0 4 7
-// @hydro-local section length usize glyf3_pack.hydro 34 1 0 0 8 7
-// @hydro-local section start usize glyf3_pack.hydro 40 2 2 0 8 6
-// @hydro-local section index u32 glyf3_pack.hydro 41 2 3 0 4 6
-// @hydro-local section directory *font.Entry glyf3_pack.hydro 49 1 2 0 8 6
-// @hydro-local section entry *font.Entry glyf3_pack.hydro 50 2 3 0 8 6
-// @loc glyf3_pack.hydro:34
+// @hydro-local section pack *Pack glyf3_pack.hydro 35 2 0 0 8 7
+// @hydro-local section face u32 glyf3_pack.hydro 35 2 1 0 4 7
+// @hydro-local section tag u32 glyf3_pack.hydro 35 1 1 0 4 7
+// @hydro-local section length usize glyf3_pack.hydro 35 1 0 0 8 7
+// @hydro-local section start usize glyf3_pack.hydro 41 2 2 0 8 6
+// @hydro-local section index u32 glyf3_pack.hydro 42 2 3 0 4 6
+// @hydro-local section directory *font.Entry glyf3_pack.hydro 50 1 2 0 8 6
+// @hydro-local section entry *font.Entry glyf3_pack.hydro 51 2 3 0 8 6
+// @loc glyf3_pack.hydro:35
 align 4
 section:
 	do
@@ -182,13 +215,13 @@ section:
 			r_s6:32 := a1:32
 			r_s1:32 := a2:32
 			r_s0 := a3
-			// @loc glyf3_pack.hydro:35
+			// @loc glyf3_pack.hydro:36
 			t0 = mem32[r_s5 + 36]
 			if t0 == 1 then
 				r0 = 0
 				goto .L5
 			end
-			// @loc glyf3_pack.hydro:36
+			// @loc glyf3_pack.hydro:37
 			t0 = mem32[r_s5 + 24]
 			if r_s6 >=u t0 then
 				goto .L7
@@ -205,72 +238,72 @@ section:
 				goto .L6
 			end
 			.L7:
-			// @loc glyf3_pack.hydro:37
+			// @loc glyf3_pack.hydro:38
 			t0 = 1
 			mem32[r_s5 + 36] = t0
-			// @loc glyf3_pack.hydro:38
+			// @loc glyf3_pack.hydro:39
 			r0 = 0
 			goto .L5
 			.L6:
-			// @loc glyf3_pack.hydro:40
+			// @loc glyf3_pack.hydro:41
 			t0 = mem64[r_s5 + 16]
 			r_s7 := t0
-			// @loc glyf3_pack.hydro:41
+			// @loc glyf3_pack.hydro:42
 			t0 = mem32[r_s5 + 32]
 			r_s8 := t0
-			// @loc glyf3_pack.hydro:42
+			// @loc glyf3_pack.hydro:43
 			t0 = mem32[r_s5 + 32]
 			t0:32 += 1
 			mem32[r_s5 + 32] = t0
-			// @loc glyf3_pack.hydro:43
+			// @loc glyf3_pack.hydro:44
 			t0 = mem64[r_s5 + 16]
 			t1 := r_s0
 			t0 += t1
 			mem64[r_s5 + 16] = t0
-			// @loc glyf3_pack.hydro:44
+			// @loc glyf3_pack.hydro:45
 			t0 = mem64[r_s5]
 			if t0 == 0 then
 				r0 = 0
 				goto .L5
 			end
-			// @loc glyf3_pack.hydro:45
+			// @loc glyf3_pack.hydro:46
 			t0 = mem64[r_s5 + 16]
 			t1 = mem64[r_s5 + 8]
 			if t0 >u t1 then
-				// @loc glyf3_pack.hydro:46
+				// @loc glyf3_pack.hydro:47
 				t0 = 5
 				mem32[r_s5 + 36] = t0
-				// @loc glyf3_pack.hydro:47
+				// @loc glyf3_pack.hydro:48
 				r0 = 0
 				goto .L5
 			end
-			// @loc glyf3_pack.hydro:49
+			// @loc glyf3_pack.hydro:50
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 = 24
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc glyf3_pack.hydro:50
+			// @loc glyf3_pack.hydro:51
 			t0 := r_s8
 			t1 = 20
 			t0 *= t1
 			t1 := r_s2
 			t0 += t1
 			r_s8 := t0
-			// @loc glyf3_pack.hydro:51
+			// @loc glyf3_pack.hydro:52
 			t0 := r_s6
 			mem32[r_s8] = t0
-			// @loc glyf3_pack.hydro:52
+			// @loc glyf3_pack.hydro:53
 			t0 := r_s1
 			mem32[r_s8 + 4] = t0
-			// @loc glyf3_pack.hydro:53
+			// @loc glyf3_pack.hydro:54
 			t0 := r_s7
 			mem32[r_s8 + 8] = t0
-			// @loc glyf3_pack.hydro:54
+			// @loc glyf3_pack.hydro:55
 			t0 := r_s0
 			mem32[r_s8 + 12] = t0
-			// @loc glyf3_pack.hydro:55
+			// @loc glyf3_pack.hydro:56
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
@@ -282,12 +315,151 @@ section:
 		ret
 	end
 
-// @hydro-local finish pack *Pack glyf3_pack.hydro 58 1 0 0 8 7
-// @hydro-local finish directory *font.Entry glyf3_pack.hydro 61 1 3 0 8 6
-// @hydro-local finish i u32 glyf3_pack.hydro 62 1 2 0 4 6
-// @hydro-local finish entry *font.Entry glyf3_pack.hydro 64 1 1 0 8 6
-// @hydro-local finish header *font.Header glyf3_pack.hydro 69 1 1 0 8 6
-// @loc glyf3_pack.hydro:58
+// @hydro-local begin_payload pack const*Pack glyf3_pack.hydro 61 1 0 0 8 7
+// @hydro-local begin_payload out *writer.Writer glyf3_pack.hydro 61 1 1 0 8 7
+// @loc glyf3_pack.hydro:61
+align 4
+begin_payload:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc glyf3_pack.hydro:62
+			t0 = mem64[r_s0]
+			if t0 == 0 then
+				goto .L10
+			end
+			t0 = mem32[r_s0 + 36]
+			if t0 == 0 then
+				goto .L9
+			end
+			.L10:
+			a0 := r_s1
+			a1 = 0
+			a2 = 0
+			invoke writer.init
+			goto .L11
+			.L9:
+			// @loc glyf3_pack.hydro:63
+			a0 := r_s1
+			t0 = mem64[r_s0]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[r_s0 + 16]
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			t0 = mem64[r_s0 + 8]
+			t1 = mem64[r_s0 + 16]
+			t0 -= t1
+			a2 := t0
+			invoke writer.init
+			.L11:
+			.L8:
+		end
+		ret
+	end
+
+// @hydro-local end_payload pack *Pack glyf3_pack.hydro 66 1 0 0 8 7
+// @hydro-local end_payload face u32 glyf3_pack.hydro 66 1 3 0 4 7
+// @hydro-local end_payload tag u32 glyf3_pack.hydro 66 1 4 0 4 7
+// @hydro-local end_payload out const*writer.Writer glyf3_pack.hydro 66 1 1 0 8 7
+// @hydro-local end_payload size usize glyf3_pack.hydro 67 0 0 16 8 2
+// @hydro-local end_payload status u32 glyf3_pack.hydro 67 1 2 0 4 6
+// @hydro-local end_payload _ *u8 glyf3_pack.hydro 75 0 0 24 8 2
+// @loc glyf3_pack.hydro:66
+align 4
+end_payload:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l6: u64), align 16
+			r_s0 := a0
+			r_s3:32 := a1:32
+			r_s4:32 := a2:32
+			r_s1 := a3
+			// @loc glyf3_pack.hydro:67
+			a0 := r_s1
+			invoke writer.status
+			mem64[stack + frame.l4] = r0
+			t0:32 := r1:32
+			r_s2 := t0
+			// @loc glyf3_pack.hydro:68
+			if r_s2 == 3 then
+				goto .L14
+			end
+			if r_s2 ~= 2 then
+				goto .L13
+			end
+			.L14:
+			t0 = 1
+			mem32[r_s0 + 36] = t0
+			goto .L12
+			.L13:
+			// @loc glyf3_pack.hydro:69
+			t0 = mem64[r_s0]
+			if t0 == 0 then
+				goto .L15
+			end
+			t0 = mem32[r_s0 + 36]
+			if t0 ~= 0 then
+				goto .L15
+			end
+			// @loc glyf3_pack.hydro:70
+			t0 = mem64[r_s1]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[r_s0]
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[r_s0 + 16]
+			t1 = mem64[stack + frame.e1]
+			t0 += t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 ~= t1 then
+				goto .L17
+			end
+			t0 = mem64[r_s1 + 8]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[r_s0 + 8]
+			t1 = mem64[r_s0 + 16]
+			t0 -= t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 == t1 then
+				goto .L16
+			end
+			.L17:
+			// @loc glyf3_pack.hydro:71
+			t0 = 1
+			mem32[r_s0 + 36] = t0
+			// @loc glyf3_pack.hydro:72
+			goto .L12
+			.L16:
+			.L15:
+			// @loc glyf3_pack.hydro:75
+			a0 := r_s0
+			a1 := r_s3
+			a2 := r_s4
+			a3 = mem64[stack + frame.l4]
+			invoke section
+			t0 := r0
+			mem64[stack + frame.l6] = t0
+			.L12:
+		end
+		ret
+	end
+
+// @hydro-local finish pack *Pack glyf3_pack.hydro 78 1 0 0 8 7
+// @hydro-local finish directory *font.Entry glyf3_pack.hydro 81 1 3 0 8 6
+// @hydro-local finish i u32 glyf3_pack.hydro 82 1 2 0 4 6
+// @hydro-local finish entry *font.Entry glyf3_pack.hydro 84 1 1 0 8 6
+// @hydro-local finish header *font.Header glyf3_pack.hydro 89 1 1 0 8 6
+// @loc glyf3_pack.hydro:78
 align 4
 finish:
 	do
@@ -297,68 +469,68 @@ finish:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64), align 16
 			r_s0 := a0
-			// @loc glyf3_pack.hydro:59
+			// @loc glyf3_pack.hydro:79
 			t0 = mem32[r_s0 + 36]
 			if t0 == 1 then
-				goto .L10
+				goto .L20
 			end
 			t0 = mem32[r_s0 + 32]
 			t1 = mem32[r_s0 + 28]
 			if t0 == t1 then
-				goto .L9
+				goto .L19
 			end
-			.L10:
+			.L20:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L8
-			.L9:
-			// @loc glyf3_pack.hydro:60
+			goto .L18
+			.L19:
+			// @loc glyf3_pack.hydro:80
 			t0 = mem64[r_s0]
 			if t0 == 0 then
-				goto .L12
+				goto .L22
 			end
 			t0 = mem32[r_s0 + 36]
 			if t0 == 0 then
-				goto .L11
+				goto .L21
 			end
-			.L12:
+			.L22:
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 36]
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L8
-			.L11:
-			// @loc glyf3_pack.hydro:61
+			goto .L18
+			.L21:
+			// @loc glyf3_pack.hydro:81
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = 24
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc glyf3_pack.hydro:62
+			// @loc glyf3_pack.hydro:82
 			r_s2 = 0
-			// @loc glyf3_pack.hydro:63
-			.L13:
+			// @loc glyf3_pack.hydro:83
+			.L23:
 			t0 = mem32[r_s0 + 28]
 			if r_s2 >=u t0 then
-				goto .L14
+				goto .L24
 			end
-			// @loc glyf3_pack.hydro:64
+			// @loc glyf3_pack.hydro:84
 			t0 := r_s2
 			t1 = 20
 			t0 *= t1
 			t1 := r_s3
 			t0 += t1
 			r_s1 := t0
-			// @loc glyf3_pack.hydro:65
+			// @loc glyf3_pack.hydro:85
 			t0 = mem32[r_s1 + 8]
 			t1 = mem64[r_s0 + 16]
 			if t0 >u t1 then
-				goto .L16
+				goto .L26
 			end
 			t0 = mem32[r_s1 + 12]
 			mem64[stack + frame.e0] = t0
@@ -371,17 +543,17 @@ finish:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u t1 then
-				goto .L15
+				goto .L25
 			end
-			.L16:
+			.L26:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L8
-			.L15:
-			// @loc glyf3_pack.hydro:66
+			goto .L18
+			.L25:
+			// @loc glyf3_pack.hydro:86
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1 + 8]
@@ -393,32 +565,32 @@ finish:
 			invoke crc.hash
 			t0:32 := r0:32
 			mem32[r_s1 + 16] = t0
-			// @loc glyf3_pack.hydro:67
+			// @loc glyf3_pack.hydro:87
 			r_s2:32 += 1
-			goto .L13
-			.L14:
-			// @loc glyf3_pack.hydro:69
+			goto .L23
+			.L24:
+			// @loc glyf3_pack.hydro:89
 			t0 = mem64[r_s0]
 			r_s1 := t0
-			// @loc glyf3_pack.hydro:70
+			// @loc glyf3_pack.hydro:90
 			movi @t0, 1180257351
 			mem32[r_s1] = t0
-			// @loc glyf3_pack.hydro:71
+			// @loc glyf3_pack.hydro:91
 			t0 = 3
 			mem16[r_s1 + 4] = t0
-			// @loc glyf3_pack.hydro:72
+			// @loc glyf3_pack.hydro:92
 			t0 = 24
 			mem16[r_s1 + 6] = t0
-			// @loc glyf3_pack.hydro:73
+			// @loc glyf3_pack.hydro:93
 			t0 = mem64[r_s0 + 16]
 			mem32[r_s1 + 8] = t0
-			// @loc glyf3_pack.hydro:74
+			// @loc glyf3_pack.hydro:94
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s1 + 12] = t0
-			// @loc glyf3_pack.hydro:75
+			// @loc glyf3_pack.hydro:95
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s1 + 16] = t0
-			// @loc glyf3_pack.hydro:76
+			// @loc glyf3_pack.hydro:96
 			t0 := r_s3
 			a0 := t0
 			t0 = mem32[r_s0 + 28]
@@ -428,13 +600,13 @@ finish:
 			invoke crc.hash
 			t0:32 := r0:32
 			mem32[r_s1 + 20] = t0
-			// @loc glyf3_pack.hydro:77
+			// @loc glyf3_pack.hydro:97
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L8:
+			.L18:
 		end
 		ret
 	end
@@ -443,8 +615,12 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-input kind=asm path=std/ds/writer.asm ver=1.0.0 blake3=ced0ffd829d4c8aabff958ef3e0a2c2c58a4b3043667397d48c6227414f44d1e
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
+// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
 // @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=dc7ccafbab888c52b7d8df2c2abb871a8af9bc4899519009b1dffb9dda254fce
-// @hydro-input kind=hydro path=std/font/glyf3_pack.hydro ver=1.0.0 blake3=0f08b7add34223f6314f33336ddc1884e88250e5d7bb8f13c239432788b10619
+// @hydro-input kind=hydro path=std/font/glyf3_pack.hydro ver=1.0.0 blake3=06898469abe2698afe59302c8c822a1b7d2713541156c5f26934940b296a6651
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
+// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
+// @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3
 // @hydro-provenance-end

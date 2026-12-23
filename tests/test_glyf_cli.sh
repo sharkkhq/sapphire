@@ -11,7 +11,7 @@ printf '<svg><path fill="url(#paint)" d="M0 0L5 5Z"/></svg>' > "$TMP/bad.svg"
 printf '<svg viewBox="0 0 20 20"><g transform="translate(1 2)"><polygon fill="#abcdef" opacity="0.5" points="0,0 2,4 6,0"/></g><rect width="1" height="2"/></svg>' > "$TMP/shapes.svg"
 printf '<svg viewBox="2 3 50 40"><g transform="translate(5 -1)"><path transform="translate(-8 4)" fill="#10203080" opacity="0.75" fill-rule="evenodd" d="M2 4h6v7M1 3Q2 4 5 6C1 2 3 4 5 6z"/><rect width="3" height="4"/></g><polygon points="1,2 3,4 5,6" fill="currentColor"/></svg>' > "$TMP/nested.svg"
 printf '<svg><rect width="1.00001" height="1"/></svg>' > "$TMP/fraction.svg"
-for module in std/vex/{geometry,filled}.asm std/font/glyf3_{pack,source,vex}.asm; do
+for module in std/vex/{geometry,filled}.asm std/font/glyf3_{meta,pack,source,vex}.asm; do
 	sapphire_zero_import "${SAPPHIRE:-./sapphire}" "$module" "$TMP"
 	sapphire_six_abi_check "${SAPPHIRE:-./sapphire}" "$module" --lint
 done

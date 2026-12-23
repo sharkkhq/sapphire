@@ -1155,8 +1155,9 @@ contract _hydro_cb_39
 	// @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 	// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
 	// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=dc7ccafbab888c52b7d8df2c2abb871a8af9bc4899519009b1dffb9dda254fce
-	// @hydro-input kind=asm path=std/font/glyf3_icon.asm ver=1.0.0 blake3=417c7ac07abf80e6fb1f759eb1bb8cdcb490fe505b4a9eb86dadce87e85cc225
-	// @hydro-input kind=asm path=std/font/glyf3_pack.asm ver=1.0.0 blake3=b8eb5f15d5ad06f4d59defa430ae678c02e1177d07d274fd5a7abd13bfbe5e2e
+	// @hydro-input kind=asm path=std/font/glyf3_icon.asm ver=1.0.0 blake3=c6bac149d08fb71b34175f2ec2f55e78ee6a38ef8f9ceb2f294c7a4752916100
+	// @hydro-input kind=asm path=std/font/glyf3_meta.asm ver=1.0.0 blake3=e879c1cac6430f3dab8226678d9de548e65a36ae4de1ea9a518678412f0805dd
+	// @hydro-input kind=asm path=std/font/glyf3_pack.asm ver=1.0.0 blake3=2a0c587c3d03a5015b032990f5a36aa453da1f1768953986654e6893a50e9ab7
 	// @hydro-input kind=hydro path=std/font/glyf3_source.hydro ver=1.0.0 blake3=2322a1608393de8a7a5fb65a1e4cfd039047aea85ced03ca189dda71e3b79770
 	// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 	// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3

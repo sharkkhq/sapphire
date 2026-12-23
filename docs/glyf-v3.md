@@ -41,7 +41,14 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
 - `std/font/glyf3_pack.hydro`: `init` reserves a directory for the declared
   face and section counts. Call `section` in payload order, fill the returned
   spans, then `finish` to seal the section and directory checksums. Nil output
-  measures the layout. Validate face semantics separately with `glyf3.init`.
+  measures the layout. For payloads whose lengths depend on serialization,
+  `begin_payload` and `end_payload` stream into the pack's remaining space.
+  Validate face semantics separately with `glyf3.init`.
+- `std/font/glyf3_meta.hydro`: static-face JSON helpers for names, layers and
+  the META envelope. Supply extras in lexical order (`next_index` walks numeric
+  suffixes in lexical order), then names in glyph order. `Name.ordinal` is zero
+  for a literal name, otherwise one plus the decimal suffix. UTF-8 names are
+  quoted and escaped; ASCII control characters are rejected.
 - `std/font/glyf3_icon.hydro`: `write` compiles one layered icon to a v3
   pack, including metadata, outline deltas, layer costs and CRC32C. The CLI
   selects this path for `.glyf` output. For VEX input, call `glyf3_vex.read_icon`

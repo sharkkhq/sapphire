@@ -2,6 +2,7 @@
 module_version 1, 0, 0
 
 import "std/font/glyf3.asm" as font
+import "std/font/glyf3_meta.asm" as meta
 import "std/font/glyf3_pack.asm" as packs
 import "std/ds/writer.asm" as writer
 import "std/enc/codec.asm" as codec
@@ -46,53 +47,49 @@ region text
 		return true
 	end
 
-	function metadata(w: *writer.Writer, icon: *const Icon, rules: bool)
-		writer.text(w, "{\"axes\":{},\"classes\":[],\"extras\":{\"icon\":{\"layers\":[")
+	function metadata(pack: *packs.Pack, icon: *const Icon, rules: bool)
+		local w: writer.Writer
+		packs.begin_payload(pack, &w)
+		local family: meta.Name = { data = "Icon", length = 4, ..0 }
+		local style: meta.Name = { data = "regular", length = 7, ..0 }
+		local mapped: meta.Name = { data = "icon", length = 4, ..0 }
+		local glyph: meta.Name = { data = "part", length = 4, ..0 }
+		meta.begin(&w)
+		meta.name(&w, &mapped)
+		writer.text(&w, ":{\"layers\":[")
 		local i: u32 = 0
 		while i < icon.count do
 			local part = &icon.parts[i]
-			if i > 0 then writer.text(w, ",") end
-			writer.text(w, "[\"part")
-			writer.number(w, i as i64)
-			writer.text(w, "\",\"")
-			writer.append(w, part.ink, part.length)
-			writer.text(w, "\",")
-			writer.number(w, part.x as i64)
-			writer.text(w, ",")
-			writer.number(w, part.y as i64)
-			writer.text(w, ",")
-			writer.number(w, part.opacity as i64)
-			writer.text(w, "]")
+			local ink: meta.Name = { data = part.ink, length = part.length, ..0 }
+			if i > 0 then writer.put_byte(&w, 44) end
+			glyph.ordinal = i + 1
+			meta.layer(&w, &glyph, &ink, part.x, part.y, part.opacity)
 			i += 1
 		end
-		writer.text(w, "]}")
-		// Canonical JSON sorts keys lexically (part10 precedes part2).
+		writer.text(&w, "]}")
 		if rules then
 			i = 0
 			while i < icon.count do
 				if icon.parts[i].evenodd then
-					writer.text(w, ",\"part")
-					writer.number(w, i as i64)
-					writer.text(w, "\":{\"fill\":\"evenodd\"}")
+					writer.put_byte(&w, 44)
+					glyph.ordinal = i + 1
+					meta.name(&w, &glyph)
+					writer.text(&w, ":{\"fill\":\"evenodd\"}")
 				end
-				if i == 0 then i = 1
-				elseif i <= (icon.count - 1) / 10 then i *= 10
-				else
-					while i > 0 and (i % 10 == 9 or i + 1 >= icon.count) do i /= 10 end
-					if i == 0 then break end
-					i += 1
-				end
+				i = meta.next_index(i, icon.count)
 			end
 		end
-		writer.text(w, "},\"family\":\"Icon\",\"metadata\":{},\"name\":\"regular\",\"names\":[")
+		meta.names(&w, &family, &style)
 		i = 0
 		while i < icon.count do
-			writer.text(w, "\"part")
-			writer.number(w, i as i64)
-			writer.text(w, "\",")
+			glyph.ordinal = i + 1
+			meta.name(&w, &glyph)
+			writer.put_byte(&w, 44)
 			i += 1
 		end
-		writer.text(w, "\"icon\"],\"palettes\":{}}")
+		meta.name(&w, &mapped)
+		meta.finish(&w)
+		packs.end_payload(pack, 0, font.TAG_META, &w)
 	end
 
 	export function write(icon: *const Icon, code: u32, output: *u8, capacity: usize): (usize, u32)
@@ -112,13 +109,10 @@ region text
 		local count = icon.count + 1
 		local entries: u32 = 6
 		if rules then entries += 1 end
-		local meta: writer.Writer
-		writer.init(&meta, nil, 0)
-		metadata(&meta, icon, rules)
 		local pack: packs.Pack
 		packs.init(&pack, output, capacity, 1, entries)
 		local info = packs.section(&pack, 0, font.TAG_INFO, sizeof(font.Info)) as *font.Info
-		local json = packs.section(&pack, 0, font.TAG_META, meta.length)
+		metadata(&pack, icon, rules)
 		local mapping = packs.section(&pack, 0, font.TAG_CMAP, sizeof(font.Mapping)) as *font.Mapping
 		local glyphs = packs.section(&pack, 0, font.TAG_GLYP, (count as usize) * sizeof(font.Glyph)) as *font.Glyph
 		local paths = packs.section(&pack, 0, font.TAG_PATH, icon.length as usize)
@@ -133,10 +127,6 @@ region text
 		info.descent = 0
 		info.weight = 400
 		info.cost = cost
-		local expected = meta.length
-		writer.init(&meta, json, expected)
-		metadata(&meta, icon, rules)
-		if meta.length ~= expected then return 0, font.INVALID end
 		mapping.code = code
 		mapping.glyph = count
 		local _ = mem.copy(paths, icon.paths, icon.length as usize)

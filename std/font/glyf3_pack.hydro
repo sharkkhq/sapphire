@@ -4,6 +4,7 @@ module_version 1, 0, 0
 
 import "std/font/glyf3.asm" as font
 import "std/hash/crc32c.asm" as crc
+import "std/ds/writer.asm" as writer
 
 export struct Pack
 	data: *u8
@@ -53,6 +54,25 @@ region text
 		entry.start = start as u32
 		entry.length = length as u32
 		return &pack.data[start]
+	end
+
+	// Stream an unknown-length payload into the unused tail, then commit its
+	// measured extent. A short destination still counts the complete layout.
+	export function begin_payload(pack: *const Pack, out: *writer.Writer)
+		if pack.data == nil or pack.status ~= font.OK then writer.init(out, nil, 0)
+		else writer.init(out, &pack.data[pack.length], pack.capacity - pack.length) end
+	end
+
+	export function end_payload(pack: *Pack, face: u32, tag: u32, out: *const writer.Writer)
+		local size, status = writer.status(out)
+		if status == writer.INVALID or status == writer.OVERFLOW then pack.status = font.INVALID; return end
+		if pack.data ~= nil and pack.status == font.OK then
+			if out.output ~= &pack.data[pack.length] or out.capacity ~= pack.capacity - pack.length then
+				pack.status = font.INVALID
+				return
+			end
+		end
+		local _ = section(pack, face, tag, size)
 	end
 
 	export function finish(pack: *Pack): (usize, u32)
