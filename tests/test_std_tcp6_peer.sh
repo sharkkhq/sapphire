@@ -19,6 +19,10 @@ HYDRO="${HYDRO:-./hydro}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_tcp6_peer.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
+sapphire_hydro_parity "$HYDRO" "$SAPPHIRE" std/net/tcp6.hydro std/net/tcp6.asm "$TMP"
+sapphire_zero_import "$SAPPHIRE" std/net/tcp6.asm "$TMP"
+sapphire_six_abi_check "$SAPPHIRE" std/net/tcp6.asm --contracts --lint
+
 echo "=== 1. Independent IPv6/TCP Wire Fixture Generation (Python stdlib) ==="
 python3 - "$TMP/vectors.hydro" <<'PY'
 import pathlib
@@ -404,6 +408,7 @@ function _test_active(): i64
 	if tcp6.write(&s, &data[0], 10) ~= 0 then return 81 end
 	if not _poll_match(&s, 1500, &out[0], 1600, vec.p2_data2()) then return 82 end
 	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_ack_all()) ~= 0 then return 83 end
+	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_ack400()) ~= 0 then return 92 end
 	if tcp6.shutdown(&s) ~= 0 then return 84 end
 	if s.state ~= tcp6.FIN_WAIT then return 85 end
 	if not _poll_match(&s, 5000, &out[0], 1600, vec.p2_fin()) then return 86 end
@@ -412,6 +417,7 @@ function _test_active(): i64
 	if not _poll_match(&s, 5000, &out[0], 1600, vec.p2_finack()) then return 89 end
 	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_peer_fin()) ~= 0 then return 90 end
 	if not _poll_match(&s, 5000, &out[0], 1600, vec.p2_finack()) then return 91 end
+	if tcp6.poll(&s, 245000, &out[0], 1600) ~= 0 or s.state ~= tcp6.CLOSED then return 93 end
 	return 0
 end
 
@@ -534,8 +540,46 @@ function _test_api(): i64
 	return 0
 end
 
+function _test_pair(): i64
+	local a: tcp6.Stream
+	local b: tcp6.Stream
+	local client: tcp6.Endpoint
+	local server: tcp6.Endpoint
+	local packet: [1280]u8
+	local data: [1500]u8
+	local received: [1500]u8
+	_ep(&server, vec.server_ip(), 4433)
+	_ep(&client, vec.client_ip(), 51000)
+	_fill_pat(&data[0], 1500)
+	if tcp6.listen(&b, &server, 99) ~= 0 or tcp6.dial(&a, &client, &server, 25) ~= 0 then return 220 end
+	if tcp6.poll(&a, 0, &packet[0], 1280) ~= 64 or tcp6.input(&b, &packet[0], 64, nil, 0) ~= 0 then return 221 end
+	if tcp6.poll(&b, 0, &packet[0], 1280) ~= 64 or tcp6.input(&a, &packet[0], 64, nil, 0) ~= 0 then return 222 end
+	// Piggyback the third handshake ACK, lose the first data ACK, retry.
+	local pos: usize = 0
+	local now: u64 = 1
+	while pos < 1500 do
+		local n = tcp6.write(&a, &data[pos], 1500 - pos)
+		if n <= 0 or n > 1220 then return 223 end
+		if tcp6.poll(&a, now, &packet[0], 1280) ~= n + 60 then return 224 end
+		if tcp6.input(&b, &packet[0], (n + 60) as usize, &received[pos], 1500 - pos) ~= n then return 225 end
+		if tcp6.poll(&b, now, &packet[0], 1280) ~= 60 then return 226 end
+		if pos == 0 then
+			now += 1000
+			if tcp6.poll(&a, now, &packet[0], 1280) ~= n + 60 then return 227 end
+			if tcp6.input(&b, &packet[0], (n + 60) as usize, nil, 0) ~= 0 then return 228 end
+			if tcp6.poll(&b, now, &packet[0], 1280) ~= 60 then return 229 end
+		end
+		if tcp6.input(&a, &packet[0], 60, nil, 0) ~= 0 then return 230 end
+		pos += n as usize
+	end
+	if not _bytes_eq(&data[0], &received[0], 1500) then return 231 end
+	return 0
+end
+
 export function run(): i64
-	local rc: i64 = _test_passive()
+	local rc: i64 = _test_pair()
+	if rc ~= 0 then return rc end
+	rc = _test_passive()
 	if rc ~= 0 then return rc end
 	rc = _test_active()
 	if rc ~= 0 then return rc end
