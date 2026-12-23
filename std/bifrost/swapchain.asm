@@ -157,7 +157,10 @@ contract cb_present
 				end
 				mem32[sc + bt.Swapchain.format] = t0:32
 				a0:32 = t0:32
-				invoke core.format_bpp
+				invoke core.format_info
+				if r0 ~= 0 then
+					r0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+				end
 				if r0:32 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -666,7 +669,10 @@ contract cb_present
 
 				// Compute new 256B-aligned pitch & verify fits within pre-allocated max_fb_bytes
 				a0:32 = mem32[sc + bt.Swapchain.format]
-				invoke core.format_bpp
+				invoke core.format_info
+				if r0 ~= 0 then
+					r0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+				end
 				t1 = nw
 				t1 *= r0
 				t1 += 255

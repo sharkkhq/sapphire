@@ -380,7 +380,10 @@ if_abi linux
 				end
 				a0:32 = mem32[desc + bt.TextureDesc.format]
 				mem32[stack + frame.fmt] = a0:32
-				invoke core.format_bpp
+				invoke core.format_info
+				if r0 ~= 0 then
+					r0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+				end
 				if r0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done

@@ -1906,11 +1906,10 @@ export function tex_create_premipped(desc: *const PremippedTextureDesc): i32
 		return ERR_INVALID
 	end
 	local fmt: u32 = desc.format
-	local bpp: u32 = bf.format_bpp(fmt)
-	if bpp == 0 then
-		return ERR_INVALID
-	end
-	local is_b4: u32 = bf.format_is_block4x4(fmt)
+	local info = bf.format_info(fmt)
+	if info == nil then return ERR_INVALID end
+	local block_w = info.block_width as u64
+	local block_h = info.block_height as u64
 	local mips: u32 = bf.resolve_mip_levels(desc.width, desc.height, desc.mip_levels)
 	if mips == 0 then
 		return ERR_INVALID
@@ -1921,13 +1920,9 @@ export function tex_create_premipped(desc: *const PremippedTextureDesc): i32
 	local mw: u32 = desc.width
 	local mh: u32 = desc.height
 	for m in 0 ..< mips do
-		local el_w: u64 = mw as u64
-		local el_h: u64 = mh as u64
-		if is_b4 ~= 0 then
-			el_w = (el_w + 3) >> 2
-			el_h = (el_h + 3) >> 2
-		end
-		local row_bytes: u64 = el_w * (bpp as u64)
+		local el_w = ((mw as u64) + block_w - 1) / block_w
+		local el_h = ((mh as u64) + block_h - 1) / block_h
+		local row_bytes = el_w * (info.bytes_per_block as u64)
 		if row_bytes > 0xFFFFFFFF then
 			return ERR_INVALID
 		end
@@ -1963,13 +1958,9 @@ export function tex_create_premipped(desc: *const PremippedTextureDesc): i32
 	mw = desc.width
 	mh = desc.height
 	for m in 0 ..< mips do
-		local el_w: u64 = mw as u64
-		local el_h: u64 = mh as u64
-		if is_b4 ~= 0 then
-			el_w = (el_w + 3) >> 2
-			el_h = (el_h + 3) >> 2
-		end
-		local row_bytes: u64 = el_w * (bpp as u64)
+		local el_w = ((mw as u64) + block_w - 1) / block_w
+		local el_h = ((mh as u64) + block_h - 1) / block_h
+		local row_bytes = el_w * (info.bytes_per_block as u64)
 		local up: bt.TexMipUpload = {
 			src_ptr      = cur_ptr,
 			src_pitch    = row_bytes as u32,

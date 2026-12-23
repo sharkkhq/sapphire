@@ -204,14 +204,14 @@ total_bytes:
 				goto .done
 			end
 			a0:32 = sv0:32
-			invoke res.format_bpp
-			if r0:32 == 0 then
+			invoke res.format_info
+			if r0 == 0 then
 				r0 = 0
 				goto .done
 			end
-			sv3:32 = r0:32 // bpe
-			a0:32 = sv0:32
-			invoke res.format_is_block4x4
+			sv3:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+			r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+			r0:32 -= 1
 			if r0:32 ~= 0 then
 				sv1:32 += 3
 				sv1:32 >>= 2
@@ -347,14 +347,15 @@ mip_info:
 			end
 			sv1:32 = mem32[a0 + bt.Texture.format]
 			a0:32 = sv1:32
-			invoke res.format_bpp
-			if r0:32 == 0 then
+			invoke res.format_info
+			if r0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
 			end
-			mem32[stack + frame.bpe] = r0:32
-			a0:32 = sv1:32
-			invoke res.format_is_block4x4
+			t0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+			mem32[stack + frame.bpe] = t0:32
+			r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+			r0:32 -= 1
 			mem32[stack + frame.is_b4] = r0:32
 
 			sv2 = mem64[stack + frame.tex_p]

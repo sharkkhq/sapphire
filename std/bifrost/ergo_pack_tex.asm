@@ -206,22 +206,6 @@ assert TexCacheAcquireDesc.scratch == 40
 assert TexCacheAcquireDesc.scratch_cap == 48
 assert TexCacheAcquireDesc.out_slot == 56
 
-struct TexFmtMap, layout=c
-	bt_fmt: u32
-	needs_sw_decode: u32
-	is_block4x4: u32
-	elem_bytes: u32
-	is_bc4_r8: u32
-	ok: u32
-end
-assert TexFmtMap.SIZE == 24
-assert TexFmtMap.bt_fmt == 0
-assert TexFmtMap.needs_sw_decode == 4
-assert TexFmtMap.is_block4x4 == 8
-assert TexFmtMap.elem_bytes == 12
-assert TexFmtMap.is_bc4_r8 == 16
-assert TexFmtMap.ok == 20
-
 if_arch x86
 	contract _align64
 		inputs    abi.arg0
@@ -310,26 +294,32 @@ contract pack_slice_or_read
 	stack_net 0
 end
 if_arch x86
-	if_abi win64_x64
-		contract _resolve_tex_format
-			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-			outputs   none
-			clobbers  abi.volatile_gp, flags
-			stack_net 0
-		end
-	else
-		contract _resolve_tex_format
-			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-			outputs   none
-			clobbers  abi.volatile_gp, flags
-			stack_net 0
-		end
+	contract _source_format
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
 	end
 else
-	contract _resolve_tex_format
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-		outputs   none
+	contract _source_format
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_abi win64_x64
+	contract _upload_level
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract _upload_level
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 end
@@ -408,8 +398,8 @@ contract pack_tex_cache_acquire
 	stack_net 0
 end
 region text
-// @hydro-local _align64 v u64 ergo_pack_tex.hydro 165 2 0 0 8 7
-// @loc ergo_pack_tex.hydro:165
+// @hydro-local _align64 v u64 ergo_pack_tex.hydro 156 2 0 0 8 7
+// @loc ergo_pack_tex.hydro:156
 align 4
 _align64:
 	do
@@ -417,7 +407,7 @@ _align64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc ergo_pack_tex.hydro:166
+		// @loc ergo_pack_tex.hydro:157
 		t0 := r_s5
 		t0 += 63
 		movi @t1, 18446744073709551552
@@ -427,8 +417,8 @@ _align64:
 		ret
 	end
 
-// @hydro-local _map_spk_err rc i32 ergo_pack_tex.hydro 169 2 0 0 4 7
-// @loc ergo_pack_tex.hydro:169
+// @hydro-local _map_spk_err rc i32 ergo_pack_tex.hydro 160 2 0 0 4 7
+// @loc ergo_pack_tex.hydro:160
 align 4
 _map_spk_err:
 	do
@@ -437,41 +427,41 @@ _map_spk_err:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5 = sext32(r_s5)
-		// @loc ergo_pack_tex.hydro:170
+		// @loc ergo_pack_tex.hydro:161
 		if r_s5 == 0 then
 			r0 = 0
 			goto .L1
 		end
-		// @loc ergo_pack_tex.hydro:171
+		// @loc ergo_pack_tex.hydro:162
 		movi @t0, 18446744073709551612
 		if r_s5 == t0 then
 			movi @t0, 18446744073709551614
 			r0 := t0
 			goto .L1
 		end
-		// @loc ergo_pack_tex.hydro:172
+		// @loc ergo_pack_tex.hydro:163
 		movi @t0, 18446744073709551611
 		if r_s5 == t0 then
 			movi @t0, 18446744073709551607
 			r0 := t0
 			goto .L1
 		end
-		// @loc ergo_pack_tex.hydro:173
+		// @loc ergo_pack_tex.hydro:164
 		movi @t0, 18446744073709551613
 		if r_s5 == t0 then
 			movi @t0, 18446744073709551612
 			r0 := t0
 			goto .L1
 		end
-		// @loc ergo_pack_tex.hydro:174
+		// @loc ergo_pack_tex.hydro:165
 		movi @t0, 18446744073709551615
 		r0 := t0
 		.L1:
 		ret
 	end
 
-// @hydro-local _map_tex_err rc i64 ergo_pack_tex.hydro 177 2 0 0 8 7
-// @loc ergo_pack_tex.hydro:177
+// @hydro-local _map_tex_err rc i64 ergo_pack_tex.hydro 168 2 0 0 8 7
+// @loc ergo_pack_tex.hydro:168
 align 4
 _map_tex_err:
 	do
@@ -479,41 +469,41 @@ _map_tex_err:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc ergo_pack_tex.hydro:178
+		// @loc ergo_pack_tex.hydro:169
 		if r_s5 == 0 then
 			r0 = 0
 			goto .L2
 		end
-		// @loc ergo_pack_tex.hydro:179
+		// @loc ergo_pack_tex.hydro:170
 		movi @t0, 18446744073709551613
 		if r_s5 == t0 then
 			movi @t0, 18446744073709551614
 			r0 := t0
 			goto .L2
 		end
-		// @loc ergo_pack_tex.hydro:180
+		// @loc ergo_pack_tex.hydro:171
 		movi @t0, 18446744073709551612
 		if r_s5 == t0 then
 			movi @t0, 18446744073709551612
 			r0 := t0
 			goto .L2
 		end
-		// @loc ergo_pack_tex.hydro:181
+		// @loc ergo_pack_tex.hydro:172
 		movi @t0, 18446744073709551615
 		r0 := t0
 		.L2:
 		ret
 	end
 
-// @hydro-local pack_open_single_ex p *AssetPack ergo_pack_tex.hydro 188 1 1 0 8 7
-// @hydro-local pack_open_single_ex src *PackSource ergo_pack_tex.hydro 188 1 2 0 8 7
-// @hydro-local pack_open_single_ex desc const*PackOpenDesc ergo_pack_tex.hydro 188 1 0 0 8 7
-// @hydro-local pack_open_single_ex stack_b3 [1872]u8 ergo_pack_tex.hydro 192 0 0 16 1872 2
-// @hydro-local pack_open_single_ex sc *u8 ergo_pack_tex.hydro 193 1 3 0 8 6
-// @hydro-local pack_open_single_ex sc_cap usize ergo_pack_tex.hydro 194 1 4 0 8 6
-// @hydro-local pack_open_single_ex rc i32 ergo_pack_tex.hydro 200 1 3 0 4 6
-// @hydro-local pack_open_single_ex _z *u8 ergo_pack_tex.hydro 208 0 0 8 8 2
-// @loc ergo_pack_tex.hydro:188
+// @hydro-local pack_open_single_ex p *AssetPack ergo_pack_tex.hydro 179 1 1 0 8 7
+// @hydro-local pack_open_single_ex src *PackSource ergo_pack_tex.hydro 179 1 2 0 8 7
+// @hydro-local pack_open_single_ex desc const*PackOpenDesc ergo_pack_tex.hydro 179 1 0 0 8 7
+// @hydro-local pack_open_single_ex stack_b3 [1872]u8 ergo_pack_tex.hydro 183 0 0 16 1872 2
+// @hydro-local pack_open_single_ex sc *u8 ergo_pack_tex.hydro 184 1 3 0 8 6
+// @hydro-local pack_open_single_ex sc_cap usize ergo_pack_tex.hydro 185 1 4 0 8 6
+// @hydro-local pack_open_single_ex rc i32 ergo_pack_tex.hydro 191 1 3 0 4 6
+// @hydro-local pack_open_single_ex _z *u8 ergo_pack_tex.hydro 199 0 0 8 8 2
+// @loc ergo_pack_tex.hydro:179
 align 4
 pack_open_single_ex:
 	do
@@ -525,7 +515,7 @@ pack_open_single_ex:
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc ergo_pack_tex.hydro:189
+			// @loc ergo_pack_tex.hydro:180
 			if r_s1 == 0 then
 				goto .L5
 			end
@@ -544,22 +534,22 @@ pack_open_single_ex:
 				goto .L4
 			end
 			.L5:
-			// @loc ergo_pack_tex.hydro:190
+			// @loc ergo_pack_tex.hydro:181
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L3
 			.L4:
-			// @loc ergo_pack_tex.hydro:192
-			// @loc ergo_pack_tex.hydro:193
+			// @loc ergo_pack_tex.hydro:183
+			// @loc ergo_pack_tex.hydro:184
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc ergo_pack_tex.hydro:194
+			// @loc ergo_pack_tex.hydro:185
 			r_s4 = 1872
-			// @loc ergo_pack_tex.hydro:195
+			// @loc ergo_pack_tex.hydro:186
 			t0 = mem64[r_s0 + 16]
 			if t0 == 0 then
 				goto .L6
@@ -568,14 +558,14 @@ pack_open_single_ex:
 			if t0 <u 1872 then
 				goto .L6
 			end
-			// @loc ergo_pack_tex.hydro:196
+			// @loc ergo_pack_tex.hydro:187
 			t0 = mem64[r_s0 + 16]
 			r_s3 := t0
-			// @loc ergo_pack_tex.hydro:197
+			// @loc ergo_pack_tex.hydro:188
 			t0 = mem64[r_s0 + 24]
 			r_s4 := t0
 			.L6:
-			// @loc ergo_pack_tex.hydro:200
+			// @loc ergo_pack_tex.hydro:191
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 8]
@@ -596,9 +586,9 @@ pack_open_single_ex:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s3 := t0
-			// @loc ergo_pack_tex.hydro:201
+			// @loc ergo_pack_tex.hydro:192
 			if r_s3 ~= 0 then
-				// @loc ergo_pack_tex.hydro:202
+				// @loc ergo_pack_tex.hydro:193
 				if r_s3 == 0 then
 					t0 = 0
 					goto .L7
@@ -623,47 +613,47 @@ pack_open_single_ex:
 				r0 := t0
 				goto .L3
 			end
-			// @loc ergo_pack_tex.hydro:205
+			// @loc ergo_pack_tex.hydro:196
 			t0 = mem64[r_s0]
 			mem64[r_s2] = t0
-			// @loc ergo_pack_tex.hydro:206
+			// @loc ergo_pack_tex.hydro:197
 			t0 = mem64[r_s0 + 8]
 			mem64[r_s2 + 8] = t0
-			// @loc ergo_pack_tex.hydro:208
+			// @loc ergo_pack_tex.hydro:199
 			t0 := r_s1
 			a0 := t0
 			a1 = 176
 			invoke smem.zero
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc ergo_pack_tex.hydro:209
+			// @loc ergo_pack_tex.hydro:200
 			t0 := r_s2
 			mem64[r_s1] = t0
-			// @loc ergo_pack_tex.hydro:210
+			// @loc ergo_pack_tex.hydro:201
 			t0 = 1
 			mem32[r_s1 + 8] = t0
-			// @loc ergo_pack_tex.hydro:211
+			// @loc ergo_pack_tex.hydro:202
 			t0 = 0
 			mem32[r_s1 + 12] = t0
-			// @loc ergo_pack_tex.hydro:212
+			// @loc ergo_pack_tex.hydro:203
 			t0 = 0
 			mem64[r_s1 + 16] = t0
-			// @loc ergo_pack_tex.hydro:213
+			// @loc ergo_pack_tex.hydro:204
 			t0 = 0
 			mem64[r_s1 + 24] = t0
-			// @loc ergo_pack_tex.hydro:214
+			// @loc ergo_pack_tex.hydro:205
 			r0 = 0
 			.L3:
 		end
 		ret
 	end
 
-// @hydro-local pack_open_single p *AssetPack ergo_pack_tex.hydro 217 1 0 0 8 7
-// @hydro-local pack_open_single src *PackSource ergo_pack_tex.hydro 217 1 1 0 8 7
-// @hydro-local pack_open_single buf const*u8 ergo_pack_tex.hydro 217 1 2 0 8 7
-// @hydro-local pack_open_single len u64 ergo_pack_tex.hydro 217 1 3 0 8 7
-// @hydro-local pack_open_single desc PackOpenDesc ergo_pack_tex.hydro 218 0 0 8 32 2
-// @loc ergo_pack_tex.hydro:217
+// @hydro-local pack_open_single p *AssetPack ergo_pack_tex.hydro 208 1 0 0 8 7
+// @hydro-local pack_open_single src *PackSource ergo_pack_tex.hydro 208 1 1 0 8 7
+// @hydro-local pack_open_single buf const*u8 ergo_pack_tex.hydro 208 1 2 0 8 7
+// @hydro-local pack_open_single len u64 ergo_pack_tex.hydro 208 1 3 0 8 7
+// @hydro-local pack_open_single desc PackOpenDesc ergo_pack_tex.hydro 209 0 0 8 32 2
+// @loc ergo_pack_tex.hydro:208
 align 4
 pack_open_single:
 	do
@@ -676,7 +666,7 @@ pack_open_single:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc ergo_pack_tex.hydro:218
+			// @loc ergo_pack_tex.hydro:209
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -694,7 +684,7 @@ pack_open_single:
 			t1 = mem64[stack + frame.e0]
 			t1 += 24
 			mem64[t1] = t0
-			// @loc ergo_pack_tex.hydro:224
+			// @loc ergo_pack_tex.hydro:215
 			a0 := r_s0
 			a1 := r_s1
 			addr_stack @t0, frame.l4
@@ -705,16 +695,16 @@ pack_open_single:
 		ret
 	end
 
-// @hydro-local pack_open_sidx p *AssetPack ergo_pack_tex.hydro 227 1 4 0 8 7
-// @hydro-local pack_open_sidx desc const*SidxMountDesc ergo_pack_tex.hydro 227 1 1 0 8 7
-// @hydro-local pack_open_sidx stack_b3 [1872]u8 ergo_pack_tex.hydro 235 0 0 40 1872 2
-// @hydro-local pack_open_sidx sc *u8 ergo_pack_tex.hydro 236 0 0 16 8 2
-// @hydro-local pack_open_sidx sc_cap usize ergo_pack_tex.hydro 237 0 0 24 8 2
-// @hydro-local pack_open_sidx _z *u8 ergo_pack_tex.hydro 243 0 0 32 8 2
-// @hydro-local pack_open_sidx rc i32 ergo_pack_tex.hydro 244 1 2 0 4 6
-// @hydro-local pack_open_sidx i u32 ergo_pack_tex.hydro 253 1 3 0 4 4
-// @hydro-local pack_open_sidx src *PackSource ergo_pack_tex.hydro 254 1 0 0 8 6
-// @loc ergo_pack_tex.hydro:227
+// @hydro-local pack_open_sidx p *AssetPack ergo_pack_tex.hydro 218 1 4 0 8 7
+// @hydro-local pack_open_sidx desc const*SidxMountDesc ergo_pack_tex.hydro 218 1 1 0 8 7
+// @hydro-local pack_open_sidx stack_b3 [1872]u8 ergo_pack_tex.hydro 226 0 0 40 1872 2
+// @hydro-local pack_open_sidx sc *u8 ergo_pack_tex.hydro 227 0 0 16 8 2
+// @hydro-local pack_open_sidx sc_cap usize ergo_pack_tex.hydro 228 0 0 24 8 2
+// @hydro-local pack_open_sidx _z *u8 ergo_pack_tex.hydro 234 0 0 32 8 2
+// @hydro-local pack_open_sidx rc i32 ergo_pack_tex.hydro 235 1 2 0 4 6
+// @hydro-local pack_open_sidx i u32 ergo_pack_tex.hydro 244 1 3 0 4 4
+// @hydro-local pack_open_sidx src *PackSource ergo_pack_tex.hydro 245 1 0 0 8 6
+// @loc ergo_pack_tex.hydro:218
 align 4
 pack_open_sidx:
 	do
@@ -725,7 +715,7 @@ pack_open_sidx:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l4: u64, l5: u64, l2: u8[1872]), outargs 48, align 16
 			r_s4 := a0
 			r_s1 := a1
-			// @loc ergo_pack_tex.hydro:228
+			// @loc ergo_pack_tex.hydro:219
 			if r_s4 == 0 then
 				goto .L11
 			end
@@ -741,12 +731,12 @@ pack_open_sidx:
 				goto .L10
 			end
 			.L11:
-			// @loc ergo_pack_tex.hydro:229
+			// @loc ergo_pack_tex.hydro:220
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L9
 			.L10:
-			// @loc ergo_pack_tex.hydro:231
+			// @loc ergo_pack_tex.hydro:222
 			t0 = mem64[r_s1 + 16]
 			if t0 == 0 then
 				goto .L13
@@ -756,23 +746,23 @@ pack_open_sidx:
 				goto .L12
 			end
 			.L13:
-			// @loc ergo_pack_tex.hydro:232
+			// @loc ergo_pack_tex.hydro:223
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L9
 			.L12:
-			// @loc ergo_pack_tex.hydro:235
-			// @loc ergo_pack_tex.hydro:236
+			// @loc ergo_pack_tex.hydro:226
+			// @loc ergo_pack_tex.hydro:227
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l3] = t0
-			// @loc ergo_pack_tex.hydro:237
+			// @loc ergo_pack_tex.hydro:228
 			t0 = 1872
 			mem64[stack + frame.l4] = t0
-			// @loc ergo_pack_tex.hydro:238
+			// @loc ergo_pack_tex.hydro:229
 			t0 = mem64[r_s1 + 32]
 			if t0 == 0 then
 				goto .L14
@@ -781,21 +771,21 @@ pack_open_sidx:
 			if t0 <u 1872 then
 				goto .L14
 			end
-			// @loc ergo_pack_tex.hydro:239
+			// @loc ergo_pack_tex.hydro:230
 			t0 = mem64[r_s1 + 32]
 			mem64[stack + frame.l3] = t0
-			// @loc ergo_pack_tex.hydro:240
+			// @loc ergo_pack_tex.hydro:231
 			t0 = mem64[r_s1 + 40]
 			mem64[stack + frame.l4] = t0
 			.L14:
-			// @loc ergo_pack_tex.hydro:243
+			// @loc ergo_pack_tex.hydro:234
 			t0 := r_s4
 			a0 := t0
 			a1 = 176
 			invoke smem.zero
 			t0 := r0
 			mem64[stack + frame.l5] = t0
-			// @loc ergo_pack_tex.hydro:244
+			// @loc ergo_pack_tex.hydro:235
 			t0 = mem64[r_s1 + 16]
 			a0 := t0
 			t0 = mem64[r_s1 + 24]
@@ -816,9 +806,9 @@ pack_open_sidx:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc ergo_pack_tex.hydro:245
+			// @loc ergo_pack_tex.hydro:236
 			if r_s2 ~= 0 then
-				// @loc ergo_pack_tex.hydro:246
+				// @loc ergo_pack_tex.hydro:237
 				if r_s2 == 0 then
 					t0 = 0
 					goto .L15
@@ -843,7 +833,7 @@ pack_open_sidx:
 				r0 := t0
 				goto .L9
 			end
-			// @loc ergo_pack_tex.hydro:249
+			// @loc ergo_pack_tex.hydro:240
 			t0 = mem32[r_s1 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
@@ -852,12 +842,12 @@ pack_open_sidx:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
-				// @loc ergo_pack_tex.hydro:250
+				// @loc ergo_pack_tex.hydro:241
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L9
 			end
-			// @loc ergo_pack_tex.hydro:253
+			// @loc ergo_pack_tex.hydro:244
 			t0 = 0
 			r_s3 := t0
 			t0 = mem32[r_s1 + 8]
@@ -867,7 +857,7 @@ pack_open_sidx:
 			if r_s3 >=u t1 then
 				goto .L18
 			end
-			// @loc ergo_pack_tex.hydro:254
+			// @loc ergo_pack_tex.hydro:245
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
@@ -876,7 +866,7 @@ pack_open_sidx:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:255
+			// @loc ergo_pack_tex.hydro:246
 			t0 = mem64[r_s0]
 			if t0 == 0 then
 				goto .L20
@@ -886,12 +876,12 @@ pack_open_sidx:
 				goto .L19
 			end
 			.L20:
-			// @loc ergo_pack_tex.hydro:256
+			// @loc ergo_pack_tex.hydro:247
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L9
 			.L19:
-			// @loc ergo_pack_tex.hydro:258
+			// @loc ergo_pack_tex.hydro:249
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 8]
@@ -912,9 +902,9 @@ pack_open_sidx:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc ergo_pack_tex.hydro:259
+			// @loc ergo_pack_tex.hydro:250
 			if r_s2 ~= 0 then
-				// @loc ergo_pack_tex.hydro:260
+				// @loc ergo_pack_tex.hydro:251
 				if r_s2 == 0 then
 					t0 = 0
 					goto .L21
@@ -943,47 +933,47 @@ pack_open_sidx:
 			r_s3:32 += 1
 			goto .L16
 			.L18:
-			// @loc ergo_pack_tex.hydro:264
+			// @loc ergo_pack_tex.hydro:255
 			t0 = mem64[r_s1]
 			mem64[r_s4] = t0
-			// @loc ergo_pack_tex.hydro:265
+			// @loc ergo_pack_tex.hydro:256
 			t0 = mem32[r_s1 + 8]
 			mem32[r_s4 + 8] = t0
-			// @loc ergo_pack_tex.hydro:266
+			// @loc ergo_pack_tex.hydro:257
 			t0 = 1
 			mem32[r_s4 + 12] = t0
-			// @loc ergo_pack_tex.hydro:267
+			// @loc ergo_pack_tex.hydro:258
 			t0 = mem64[r_s1 + 16]
 			mem64[r_s4 + 16] = t0
-			// @loc ergo_pack_tex.hydro:268
+			// @loc ergo_pack_tex.hydro:259
 			t0 = mem64[r_s1 + 24]
 			mem64[r_s4 + 24] = t0
-			// @loc ergo_pack_tex.hydro:269
+			// @loc ergo_pack_tex.hydro:260
 			r0 = 0
 			.L9:
 		end
 		ret
 	end
 
-// @hydro-local pack_find_path p const*AssetPack ergo_pack_tex.hydro 272 1 1 0 8 7
-// @hydro-local pack_find_path path const*u8 ergo_pack_tex.hydro 272 0 0 8 8 3
-// @hydro-local pack_find_path path_len u32 ergo_pack_tex.hydro 272 0 0 16 4 3
-// @hydro-local pack_find_path out_loc *PackLoc ergo_pack_tex.hydro 272 0 0 24 8 3
-// @hydro-local pack_find_path pack_idx u32 ergo_pack_tex.hydro 277 1 2 0 4 6
-// @hydro-local pack_find_path dir_idx u32 ergo_pack_tex.hydro 278 1 3 0 4 6
-// @hydro-local pack_find_path found u32 ergo_pack_tex.hydro 279 0 0 32 4 2
-// @hydro-local pack_find_path se sidx.SidxEntry ergo_pack_tex.hydro 282 0 0 48 24 2
-// @hydro-local pack_find_path rc i32 ergo_pack_tex.hydro 283 1 0 0 4 6
-// @hydro-local pack_find_path i u32 ergo_pack_tex.hydro 294 1 0 0 4 6
-// @hydro-local pack_find_path di u32 ergo_pack_tex.hydro 297 0 0 40 4 2
-// @hydro-local pack_find_path rc i32 ergo_pack_tex.hydro 298 1 4 0 4 6
-// @hydro-local pack_find_path arch *spk.SpkArchive ergo_pack_tex.hydro 312 1 4 0 8 6
-// @hydro-local pack_find_path de spk.SpkDirEntry ergo_pack_tex.hydro 313 0 0 72 24 2
-// @hydro-local pack_find_path rc i32 ergo_pack_tex.hydro 314 1 0 0 4 6
-// @hydro-local pack_find_path be spk.SpkBlobEntry ergo_pack_tex.hydro 322 0 0 96 72 2
-// @hydro-local pack_find_path rloc PackLoc ergo_pack_tex.hydro 330 0 0 168 24 2
-// @hydro-local pack_find_path rrc i32 ergo_pack_tex.hydro 331 1 0 0 4 6
-// @loc ergo_pack_tex.hydro:272
+// @hydro-local pack_find_path p const*AssetPack ergo_pack_tex.hydro 263 1 1 0 8 7
+// @hydro-local pack_find_path path const*u8 ergo_pack_tex.hydro 263 0 0 8 8 3
+// @hydro-local pack_find_path path_len u32 ergo_pack_tex.hydro 263 0 0 16 4 3
+// @hydro-local pack_find_path out_loc *PackLoc ergo_pack_tex.hydro 263 0 0 24 8 3
+// @hydro-local pack_find_path pack_idx u32 ergo_pack_tex.hydro 268 1 2 0 4 6
+// @hydro-local pack_find_path dir_idx u32 ergo_pack_tex.hydro 269 1 3 0 4 6
+// @hydro-local pack_find_path found u32 ergo_pack_tex.hydro 270 0 0 32 4 2
+// @hydro-local pack_find_path se sidx.SidxEntry ergo_pack_tex.hydro 273 0 0 48 24 2
+// @hydro-local pack_find_path rc i32 ergo_pack_tex.hydro 274 1 0 0 4 6
+// @hydro-local pack_find_path i u32 ergo_pack_tex.hydro 285 1 0 0 4 6
+// @hydro-local pack_find_path di u32 ergo_pack_tex.hydro 288 0 0 40 4 2
+// @hydro-local pack_find_path rc i32 ergo_pack_tex.hydro 289 1 4 0 4 6
+// @hydro-local pack_find_path arch *spk.SpkArchive ergo_pack_tex.hydro 303 1 4 0 8 6
+// @hydro-local pack_find_path de spk.SpkDirEntry ergo_pack_tex.hydro 304 0 0 72 24 2
+// @hydro-local pack_find_path rc i32 ergo_pack_tex.hydro 305 1 0 0 4 6
+// @hydro-local pack_find_path be spk.SpkBlobEntry ergo_pack_tex.hydro 313 0 0 96 72 2
+// @hydro-local pack_find_path rloc PackLoc ergo_pack_tex.hydro 321 0 0 168 24 2
+// @hydro-local pack_find_path rrc i32 ergo_pack_tex.hydro 322 1 0 0 4 6
+// @loc ergo_pack_tex.hydro:263
 align 4
 pack_find_path:
 	do
@@ -997,7 +987,7 @@ pack_find_path:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			mem64[stack + frame.l3] = a3
-			// @loc ergo_pack_tex.hydro:273
+			// @loc ergo_pack_tex.hydro:264
 			if r_s1 == 0 then
 				goto .L24
 			end
@@ -1022,23 +1012,23 @@ pack_find_path:
 				goto .L23
 			end
 			.L24:
-			// @loc ergo_pack_tex.hydro:274
+			// @loc ergo_pack_tex.hydro:265
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L22
 			.L23:
-			// @loc ergo_pack_tex.hydro:277
+			// @loc ergo_pack_tex.hydro:268
 			r_s2 = 0
-			// @loc ergo_pack_tex.hydro:278
+			// @loc ergo_pack_tex.hydro:269
 			r_s3 = 0
-			// @loc ergo_pack_tex.hydro:279
+			// @loc ergo_pack_tex.hydro:270
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc ergo_pack_tex.hydro:281
+			// @loc ergo_pack_tex.hydro:272
 			t0 = mem32[r_s1 + 12]
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:282
-				// @loc ergo_pack_tex.hydro:283
+				// @loc ergo_pack_tex.hydro:273
+				// @loc ergo_pack_tex.hydro:274
 				t0 := r_s1
 				t0 += 32
 				a0 := t0
@@ -1051,51 +1041,51 @@ pack_find_path:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc ergo_pack_tex.hydro:284
+				// @loc ergo_pack_tex.hydro:275
 				if r_s0 ~= 0 then
-					// @loc ergo_pack_tex.hydro:285
+					// @loc ergo_pack_tex.hydro:276
 					a0 := r_s0
 					invoke _map_spk_err
 					goto .L22
 				end
-				// @loc ergo_pack_tex.hydro:287
+				// @loc ergo_pack_tex.hydro:278
 				addr_stack @t0, frame.l7
 				t0 = mem32[t0 + 8]
 				t1 = mem32[r_s1 + 8]
 				if t0 >=u t1 then
-					// @loc ergo_pack_tex.hydro:288
+					// @loc ergo_pack_tex.hydro:279
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L22
 				end
-				// @loc ergo_pack_tex.hydro:290
+				// @loc ergo_pack_tex.hydro:281
 				addr_stack @t0, frame.l7
 				t0 = mem32[t0 + 8]
 				r_s2 := t0
-				// @loc ergo_pack_tex.hydro:291
+				// @loc ergo_pack_tex.hydro:282
 				addr_stack @t0, frame.l7
 				t0 = mem32[t0 + 12]
 				r_s3 := t0
-				// @loc ergo_pack_tex.hydro:292
+				// @loc ergo_pack_tex.hydro:283
 				t0 = 1
 				mem64[stack + frame.l6] = t0
 			else
-				// @loc ergo_pack_tex.hydro:294
+				// @loc ergo_pack_tex.hydro:285
 				t0 = mem32[r_s1 + 8]
 				r_s0 := t0
-				// @loc ergo_pack_tex.hydro:295
+				// @loc ergo_pack_tex.hydro:286
 				.L25:
 				if r_s0 <=u 0 then
 					goto .L26
 				end
-				// @loc ergo_pack_tex.hydro:296
+				// @loc ergo_pack_tex.hydro:287
 				t0 := r_s0
 				t0:32 -= 1
 				r_s0 := t0
-				// @loc ergo_pack_tex.hydro:297
+				// @loc ergo_pack_tex.hydro:288
 				t0 = 0
 				mem32[stack + frame.l10] = t0
-				// @loc ergo_pack_tex.hydro:298
+				// @loc ergo_pack_tex.hydro:289
 				t0 = mem64[r_s1]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -1114,30 +1104,30 @@ pack_find_path:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s4 := t0
-				// @loc ergo_pack_tex.hydro:299
+				// @loc ergo_pack_tex.hydro:290
 				if r_s4 == 0 then
-					// @loc ergo_pack_tex.hydro:300
+					// @loc ergo_pack_tex.hydro:291
 					r_s2 := r_s0
-					// @loc ergo_pack_tex.hydro:301
+					// @loc ergo_pack_tex.hydro:292
 					r_s3 = mem32[stack + frame.l10]
-					// @loc ergo_pack_tex.hydro:302
+					// @loc ergo_pack_tex.hydro:293
 					t0 = 1
 					mem64[stack + frame.l6] = t0
-					// @loc ergo_pack_tex.hydro:303
+					// @loc ergo_pack_tex.hydro:294
 					goto .L26
 				end
 				goto .L25
 				.L26:
 			end
-			// @loc ergo_pack_tex.hydro:308
+			// @loc ergo_pack_tex.hydro:299
 			t0 = mem64[stack + frame.l6]
 			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:309
+				// @loc ergo_pack_tex.hydro:300
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L22
 			end
-			// @loc ergo_pack_tex.hydro:312
+			// @loc ergo_pack_tex.hydro:303
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -1147,8 +1137,8 @@ pack_find_path:
 			t0 += t1
 			t0 += 16
 			r_s4 := t0
-			// @loc ergo_pack_tex.hydro:313
-			// @loc ergo_pack_tex.hydro:314
+			// @loc ergo_pack_tex.hydro:304
+			// @loc ergo_pack_tex.hydro:305
 			a0 := r_s4
 			a1 := r_s3
 			addr_stack @t0, frame.l13
@@ -1157,14 +1147,14 @@ pack_find_path:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:315
+			// @loc ergo_pack_tex.hydro:306
 			if r_s0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:316
+				// @loc ergo_pack_tex.hydro:307
 				a0 := r_s0
 				invoke _map_spk_err
 				goto .L22
 			end
-			// @loc ergo_pack_tex.hydro:318
+			// @loc ergo_pack_tex.hydro:309
 			addr_stack @t0, frame.l13
 			t0 = mem32[t0 + 20]
 			t0:32 &= 1
@@ -1178,13 +1168,13 @@ pack_find_path:
 				goto .L27
 			end
 			.L28:
-			// @loc ergo_pack_tex.hydro:319
+			// @loc ergo_pack_tex.hydro:310
 			movi @t0, 18446744073709551612
 			r0 := t0
 			goto .L22
 			.L27:
-			// @loc ergo_pack_tex.hydro:322
-			// @loc ergo_pack_tex.hydro:323
+			// @loc ergo_pack_tex.hydro:313
+			// @loc ergo_pack_tex.hydro:314
 			a0 := r_s4
 			addr_stack @t0, frame.l13
 			t0 = mem32[t0 + 16]
@@ -1195,21 +1185,21 @@ pack_find_path:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:324
+			// @loc ergo_pack_tex.hydro:315
 			if r_s0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:325
+				// @loc ergo_pack_tex.hydro:316
 				a0 := r_s0
 				invoke _map_spk_err
 				goto .L22
 			end
-			// @loc ergo_pack_tex.hydro:329
+			// @loc ergo_pack_tex.hydro:320
 			addr_stack @t0, frame.l15
 			t0 = mem8[t0 + 65]
 			t1 = 4
 			t0 &= t1
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:330
-				// @loc ergo_pack_tex.hydro:331
+				// @loc ergo_pack_tex.hydro:321
+				// @loc ergo_pack_tex.hydro:322
 				a0 := r_s1
 				addr_stack @t0, frame.l15
 				mem64[stack + frame.e0] = t0
@@ -1223,13 +1213,13 @@ pack_find_path:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc ergo_pack_tex.hydro:332
+				// @loc ergo_pack_tex.hydro:323
 				if r_s0 ~= 0 then
-					// @loc ergo_pack_tex.hydro:333
+					// @loc ergo_pack_tex.hydro:324
 					r0 := r_s0
 					goto .L22
 				end
-				// @loc ergo_pack_tex.hydro:335
+				// @loc ergo_pack_tex.hydro:326
 				addr_stack @t0, frame.l16
 				t0 = mem64[t0 + 16]
 				mem64[stack + frame.e0] = t0
@@ -1238,12 +1228,12 @@ pack_find_path:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= t1 then
-					// @loc ergo_pack_tex.hydro:336
+					// @loc ergo_pack_tex.hydro:327
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L22
 				end
-				// @loc ergo_pack_tex.hydro:338
+				// @loc ergo_pack_tex.hydro:329
 				t0 = mem64[stack + frame.l3]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l16
@@ -1254,11 +1244,11 @@ pack_find_path:
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				// @loc ergo_pack_tex.hydro:339
+				// @loc ergo_pack_tex.hydro:330
 				r0 = 0
 				goto .L22
 			end
-			// @loc ergo_pack_tex.hydro:342
+			// @loc ergo_pack_tex.hydro:333
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -1283,22 +1273,22 @@ pack_find_path:
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem64[t1] = t0
-			// @loc ergo_pack_tex.hydro:349
+			// @loc ergo_pack_tex.hydro:340
 			r0 = 0
 			.L22:
 		end
 		ret
 	end
 
-// @hydro-local pack_find_blake3 p const*AssetPack ergo_pack_tex.hydro 352 1 3 0 8 7
-// @hydro-local pack_find_blake3 hash32 const*u8 ergo_pack_tex.hydro 352 1 4 0 8 7
-// @hydro-local pack_find_blake3 out_loc *PackLoc ergo_pack_tex.hydro 352 0 0 8 8 3
-// @hydro-local pack_find_blake3 i u32 ergo_pack_tex.hydro 357 1 0 0 4 6
-// @hydro-local pack_find_blake3 arch *spk.SpkArchive ergo_pack_tex.hydro 360 1 2 0 8 6
-// @hydro-local pack_find_blake3 blob_idx u32 ergo_pack_tex.hydro 361 0 0 16 4 2
-// @hydro-local pack_find_blake3 rc i32 ergo_pack_tex.hydro 362 1 1 0 4 6
-// @hydro-local pack_find_blake3 be spk.SpkBlobEntry ergo_pack_tex.hydro 364 0 0 24 72 2
-// @loc ergo_pack_tex.hydro:352
+// @hydro-local pack_find_blake3 p const*AssetPack ergo_pack_tex.hydro 343 1 3 0 8 7
+// @hydro-local pack_find_blake3 hash32 const*u8 ergo_pack_tex.hydro 343 1 4 0 8 7
+// @hydro-local pack_find_blake3 out_loc *PackLoc ergo_pack_tex.hydro 343 0 0 8 8 3
+// @hydro-local pack_find_blake3 i u32 ergo_pack_tex.hydro 348 1 0 0 4 6
+// @hydro-local pack_find_blake3 arch *spk.SpkArchive ergo_pack_tex.hydro 351 1 2 0 8 6
+// @hydro-local pack_find_blake3 blob_idx u32 ergo_pack_tex.hydro 352 0 0 16 4 2
+// @hydro-local pack_find_blake3 rc i32 ergo_pack_tex.hydro 353 1 1 0 4 6
+// @hydro-local pack_find_blake3 be spk.SpkBlobEntry ergo_pack_tex.hydro 355 0 0 24 72 2
+// @loc ergo_pack_tex.hydro:343
 align 4
 pack_find_blake3:
 	do
@@ -1310,7 +1300,7 @@ pack_find_blake3:
 			r_s3 := a0
 			r_s4 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc ergo_pack_tex.hydro:353
+			// @loc ergo_pack_tex.hydro:344
 			if r_s3 == 0 then
 				goto .L31
 			end
@@ -1330,24 +1320,24 @@ pack_find_blake3:
 				goto .L30
 			end
 			.L31:
-			// @loc ergo_pack_tex.hydro:354
+			// @loc ergo_pack_tex.hydro:345
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L29
 			.L30:
-			// @loc ergo_pack_tex.hydro:357
+			// @loc ergo_pack_tex.hydro:348
 			t0 = mem32[r_s3 + 8]
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:358
+			// @loc ergo_pack_tex.hydro:349
 			.L32:
 			if r_s0 <=u 0 then
 				goto .L33
 			end
-			// @loc ergo_pack_tex.hydro:359
+			// @loc ergo_pack_tex.hydro:350
 			t0 := r_s0
 			t0:32 -= 1
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:360
+			// @loc ergo_pack_tex.hydro:351
 			t0 = mem64[r_s3]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -1357,10 +1347,10 @@ pack_find_blake3:
 			t0 += t1
 			t0 += 16
 			r_s2 := t0
-			// @loc ergo_pack_tex.hydro:361
+			// @loc ergo_pack_tex.hydro:352
 			t0 = 0
 			mem32[stack + frame.l5] = t0
-			// @loc ergo_pack_tex.hydro:362
+			// @loc ergo_pack_tex.hydro:353
 			a0 := r_s2
 			a1 := r_s4
 			addr_stack @t0, frame.l5
@@ -1369,10 +1359,10 @@ pack_find_blake3:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:363
+			// @loc ergo_pack_tex.hydro:354
 			if r_s1 == 0 then
-				// @loc ergo_pack_tex.hydro:364
-				// @loc ergo_pack_tex.hydro:365
+				// @loc ergo_pack_tex.hydro:355
+				// @loc ergo_pack_tex.hydro:356
 				a0 := r_s2
 				a1 = mem32[stack + frame.l5]
 				addr_stack @t0, frame.l7
@@ -1381,9 +1371,9 @@ pack_find_blake3:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc ergo_pack_tex.hydro:366
+				// @loc ergo_pack_tex.hydro:357
 				if r_s1 ~= 0 then
-					// @loc ergo_pack_tex.hydro:367
+					// @loc ergo_pack_tex.hydro:358
 					if r_s1 == 0 then
 						t0 = 0
 						goto .L34
@@ -1408,7 +1398,7 @@ pack_find_blake3:
 					r0 := t0
 					goto .L29
 				end
-				// @loc ergo_pack_tex.hydro:369
+				// @loc ergo_pack_tex.hydro:360
 				t0 = mem64[stack + frame.l2]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -1432,13 +1422,13 @@ pack_find_blake3:
 				t1 = mem64[stack + frame.e0]
 				t1 += 16
 				mem64[t1] = t0
-				// @loc ergo_pack_tex.hydro:376
+				// @loc ergo_pack_tex.hydro:367
 				r0 = 0
 				goto .L29
 			end
 			goto .L32
 			.L33:
-			// @loc ergo_pack_tex.hydro:380
+			// @loc ergo_pack_tex.hydro:371
 			movi @t0, 18446744073709551612
 			r0 := t0
 			.L29:
@@ -1446,21 +1436,21 @@ pack_find_blake3:
 		ret
 	end
 
-// @hydro-local pack_slice_or_read p const*AssetPack ergo_pack_tex.hydro 383 1 3 0 8 7
-// @hydro-local pack_slice_or_read loc const*PackLoc ergo_pack_tex.hydro 383 1 1 0 8 7
-// @hydro-local pack_slice_or_read req *PackReadReq ergo_pack_tex.hydro 383 1 0 0 8 7
-// @hydro-local pack_slice_or_read read_len u64 ergo_pack_tex.hydro 394 1 2 0 8 6
-// @hydro-local pack_slice_or_read arch *spk.SpkArchive ergo_pack_tex.hydro 401 1 3 0 8 6
-// @hydro-local pack_slice_or_read base_ptr const*u8 ergo_pack_tex.hydro 405 0 0 8 8 2
-// @hydro-local pack_slice_or_read base_len usize ergo_pack_tex.hydro 406 0 0 16 8 2
-// @hydro-local pack_slice_or_read rc i32 ergo_pack_tex.hydro 408 1 4 0 4 6
-// @hydro-local pack_slice_or_read be spk.SpkBlobEntry ergo_pack_tex.hydro 413 0 0 32 72 2
-// @hydro-local pack_slice_or_read rc i32 ergo_pack_tex.hydro 414 1 4 0 4 6
-// @hydro-local pack_slice_or_read slice_ptr const*u8 ergo_pack_tex.hydro 426 1 4 0 8 6
-// @hydro-local pack_slice_or_read _c *u8 ergo_pack_tex.hydro 434 0 0 24 8 2
-// @hydro-local pack_slice_or_read rr spk.SpkReadRange ergo_pack_tex.hydro 448 0 0 104 48 2
-// @hydro-local pack_slice_or_read rc i32 ergo_pack_tex.hydro 457 1 1 0 4 6
-// @loc ergo_pack_tex.hydro:383
+// @hydro-local pack_slice_or_read p const*AssetPack ergo_pack_tex.hydro 374 1 3 0 8 7
+// @hydro-local pack_slice_or_read loc const*PackLoc ergo_pack_tex.hydro 374 1 1 0 8 7
+// @hydro-local pack_slice_or_read req *PackReadReq ergo_pack_tex.hydro 374 1 0 0 8 7
+// @hydro-local pack_slice_or_read read_len u64 ergo_pack_tex.hydro 385 1 2 0 8 6
+// @hydro-local pack_slice_or_read arch *spk.SpkArchive ergo_pack_tex.hydro 392 1 3 0 8 6
+// @hydro-local pack_slice_or_read base_ptr const*u8 ergo_pack_tex.hydro 396 0 0 8 8 2
+// @hydro-local pack_slice_or_read base_len usize ergo_pack_tex.hydro 397 0 0 16 8 2
+// @hydro-local pack_slice_or_read rc i32 ergo_pack_tex.hydro 399 1 4 0 4 6
+// @hydro-local pack_slice_or_read be spk.SpkBlobEntry ergo_pack_tex.hydro 404 0 0 32 72 2
+// @hydro-local pack_slice_or_read rc i32 ergo_pack_tex.hydro 405 1 4 0 4 6
+// @hydro-local pack_slice_or_read slice_ptr const*u8 ergo_pack_tex.hydro 417 1 4 0 8 6
+// @hydro-local pack_slice_or_read _c *u8 ergo_pack_tex.hydro 425 0 0 24 8 2
+// @hydro-local pack_slice_or_read rr spk.SpkReadRange ergo_pack_tex.hydro 439 0 0 104 48 2
+// @hydro-local pack_slice_or_read rc i32 ergo_pack_tex.hydro 448 1 1 0 4 6
+// @loc ergo_pack_tex.hydro:374
 align 4
 pack_slice_or_read:
 	do
@@ -1472,7 +1462,7 @@ pack_slice_or_read:
 			r_s3 := a0
 			r_s1 := a1
 			r_s0 := a2
-			// @loc ergo_pack_tex.hydro:384
+			// @loc ergo_pack_tex.hydro:375
 			if r_s3 == 0 then
 				goto .L37
 			end
@@ -1487,52 +1477,52 @@ pack_slice_or_read:
 				goto .L36
 			end
 			.L37:
-			// @loc ergo_pack_tex.hydro:385
+			// @loc ergo_pack_tex.hydro:376
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L35
 			.L36:
-			// @loc ergo_pack_tex.hydro:387
+			// @loc ergo_pack_tex.hydro:378
 			t0 = mem32[r_s1]
 			t1 = mem32[r_s3 + 8]
 			if t0 >=u t1 then
-				// @loc ergo_pack_tex.hydro:388
+				// @loc ergo_pack_tex.hydro:379
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L35
 			end
-			// @loc ergo_pack_tex.hydro:390
+			// @loc ergo_pack_tex.hydro:381
 			t0 = mem64[r_s0]
 			t1 = mem64[r_s1 + 16]
 			if t0 >u t1 then
-				// @loc ergo_pack_tex.hydro:391
+				// @loc ergo_pack_tex.hydro:382
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L35
 			end
-			// @loc ergo_pack_tex.hydro:394
+			// @loc ergo_pack_tex.hydro:385
 			t0 = mem64[r_s0 + 8]
 			r_s2 := t0
-			// @loc ergo_pack_tex.hydro:395
+			// @loc ergo_pack_tex.hydro:386
 			if r_s2 == 0 then
-				// @loc ergo_pack_tex.hydro:396
+				// @loc ergo_pack_tex.hydro:387
 				t0 = mem64[r_s1 + 16]
 				t1 = mem64[r_s0]
 				t0 -= t1
 				r_s2 := t0
 			else
-				// @loc ergo_pack_tex.hydro:397
+				// @loc ergo_pack_tex.hydro:388
 				t0 = mem64[r_s1 + 16]
 				t1 = mem64[r_s0]
 				t0 -= t1
 				if r_s2 >u t0 then
-					// @loc ergo_pack_tex.hydro:398
+					// @loc ergo_pack_tex.hydro:389
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L35
 				end
 			end
-			// @loc ergo_pack_tex.hydro:401
+			// @loc ergo_pack_tex.hydro:392
 			t0 = mem64[r_s3]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1]
@@ -1542,20 +1532,20 @@ pack_slice_or_read:
 			t0 += t1
 			t0 += 16
 			r_s3 := t0
-			// @loc ergo_pack_tex.hydro:404
+			// @loc ergo_pack_tex.hydro:395
 			t0 = mem32[r_s1 + 12]
 			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:405
+				// @loc ergo_pack_tex.hydro:396
 				t0 = 0
 				mem64[stack + frame.l5] = t0
-				// @loc ergo_pack_tex.hydro:406
+				// @loc ergo_pack_tex.hydro:397
 				t0 = 0
 				mem64[stack + frame.l6] = t0
-				// @loc ergo_pack_tex.hydro:407
+				// @loc ergo_pack_tex.hydro:398
 				t0 = mem32[r_s1 + 4]
 				movi @t1, 4294967295
 				if t0 ~= t1 then
-					// @loc ergo_pack_tex.hydro:408
+					// @loc ergo_pack_tex.hydro:399
 					a0 := r_s3
 					t0 = mem32[r_s1 + 4]
 					a1 := t0
@@ -1567,9 +1557,9 @@ pack_slice_or_read:
 					t0 := r0
 					t0 = sext32(t0)
 					r_s4 := t0
-					// @loc ergo_pack_tex.hydro:409
+					// @loc ergo_pack_tex.hydro:400
 					if r_s4 ~= 0 then
-						// @loc ergo_pack_tex.hydro:410
+						// @loc ergo_pack_tex.hydro:401
 						if r_s4 == 0 then
 							t0 = 0
 							goto .L38
@@ -1595,8 +1585,8 @@ pack_slice_or_read:
 						goto .L35
 					end
 				else
-					// @loc ergo_pack_tex.hydro:413
-					// @loc ergo_pack_tex.hydro:414
+					// @loc ergo_pack_tex.hydro:404
+					// @loc ergo_pack_tex.hydro:405
 					a0 := r_s3
 					t0 = mem32[r_s1 + 8]
 					a1 := t0
@@ -1606,9 +1596,9 @@ pack_slice_or_read:
 					t0 := r0
 					t0 = sext32(t0)
 					r_s4 := t0
-					// @loc ergo_pack_tex.hydro:415
+					// @loc ergo_pack_tex.hydro:406
 					if r_s4 ~= 0 then
-						// @loc ergo_pack_tex.hydro:416
+						// @loc ergo_pack_tex.hydro:407
 						if r_s4 == 0 then
 							t0 = 0
 							goto .L39
@@ -1633,7 +1623,7 @@ pack_slice_or_read:
 						r0 := t0
 						goto .L35
 					end
-					// @loc ergo_pack_tex.hydro:418
+					// @loc ergo_pack_tex.hydro:409
 					t0 = mem64[r_s3 + 128]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t0, frame.l8
@@ -1642,12 +1632,12 @@ pack_slice_or_read:
 					t0 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.l5] = t0
-					// @loc ergo_pack_tex.hydro:419
+					// @loc ergo_pack_tex.hydro:410
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0 + 32]
 					mem64[stack + frame.l6] = t0
 				end
-				// @loc ergo_pack_tex.hydro:422
+				// @loc ergo_pack_tex.hydro:413
 				t0 = mem64[r_s0]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l6]
@@ -1663,12 +1653,12 @@ pack_slice_or_read:
 					goto .L40
 				end
 				.L41:
-				// @loc ergo_pack_tex.hydro:423
+				// @loc ergo_pack_tex.hydro:414
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L35
 				.L40:
-				// @loc ergo_pack_tex.hydro:426
+				// @loc ergo_pack_tex.hydro:417
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s0]
@@ -1676,29 +1666,29 @@ pack_slice_or_read:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s4 := t0
-				// @loc ergo_pack_tex.hydro:427
+				// @loc ergo_pack_tex.hydro:418
 				t0 = mem64[r_s0 + 48]
 				if t0 ~= 0 then
-					// @loc ergo_pack_tex.hydro:428
+					// @loc ergo_pack_tex.hydro:419
 					t0 = mem64[r_s0 + 48]
 					t1 := t0
 					t0 := r_s4
 					mem64[t1] = t0
 				else
-					// @loc ergo_pack_tex.hydro:429
+					// @loc ergo_pack_tex.hydro:420
 					t0 = mem64[r_s0 + 16]
 					if t0 ~= 0 then
-						// @loc ergo_pack_tex.hydro:430
+						// @loc ergo_pack_tex.hydro:421
 						t0 = mem64[r_s0 + 24]
 						if t0 <u r_s2 then
-							// @loc ergo_pack_tex.hydro:431
+							// @loc ergo_pack_tex.hydro:422
 							movi @t0, 18446744073709551614
 							r0 := t0
 							goto .L35
 						end
-						// @loc ergo_pack_tex.hydro:433
+						// @loc ergo_pack_tex.hydro:424
 						if r_s2 >u 0 then
-							// @loc ergo_pack_tex.hydro:434
+							// @loc ergo_pack_tex.hydro:425
 							t0 = mem64[r_s0 + 16]
 							a0 := t0
 							a1 := r_s4
@@ -1710,20 +1700,20 @@ pack_slice_or_read:
 						end
 					end
 				end
-				// @loc ergo_pack_tex.hydro:437
+				// @loc ergo_pack_tex.hydro:428
 				t0 = mem64[r_s0 + 56]
 				if t0 ~= 0 then
-					// @loc ergo_pack_tex.hydro:438
+					// @loc ergo_pack_tex.hydro:429
 					t0 = mem64[r_s0 + 56]
 					t1 := t0
 					t0 := r_s2
 					mem64[t1] = t0
 				end
-				// @loc ergo_pack_tex.hydro:440
+				// @loc ergo_pack_tex.hydro:431
 				r0 = 0
 				goto .L35
 			end
-			// @loc ergo_pack_tex.hydro:444
+			// @loc ergo_pack_tex.hydro:435
 			t0 = mem64[r_s0 + 16]
 			if t0 == 0 then
 				goto .L43
@@ -1733,12 +1723,12 @@ pack_slice_or_read:
 				goto .L42
 			end
 			.L43:
-			// @loc ergo_pack_tex.hydro:445
+			// @loc ergo_pack_tex.hydro:436
 			movi @t0, 18446744073709551614
 			r0 := t0
 			goto .L35
 			.L42:
-			// @loc ergo_pack_tex.hydro:448
+			// @loc ergo_pack_tex.hydro:439
 			addr_stack @t0, frame.l12
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1 + 4]
@@ -1768,7 +1758,7 @@ pack_slice_or_read:
 			t1 = mem64[stack + frame.e0]
 			t1 += 40
 			mem64[t1] = t0
-			// @loc ergo_pack_tex.hydro:457
+			// @loc ergo_pack_tex.hydro:448
 			a0 := r_s3
 			t0 = mem32[r_s1 + 8]
 			a1 := t0
@@ -1778,9 +1768,9 @@ pack_slice_or_read:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:458
+			// @loc ergo_pack_tex.hydro:449
 			if r_s1 ~= 0 then
-				// @loc ergo_pack_tex.hydro:459
+				// @loc ergo_pack_tex.hydro:450
 				if r_s1 == 0 then
 					t0 = 0
 					goto .L44
@@ -1805,607 +1795,211 @@ pack_slice_or_read:
 				r0 := t0
 				goto .L35
 			end
-			// @loc ergo_pack_tex.hydro:462
+			// @loc ergo_pack_tex.hydro:453
 			t0 = mem64[r_s0 + 48]
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:463
+				// @loc ergo_pack_tex.hydro:454
 				t0 = mem64[r_s0 + 48]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s0 + 16]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			end
-			// @loc ergo_pack_tex.hydro:465
+			// @loc ergo_pack_tex.hydro:456
 			t0 = mem64[r_s0 + 56]
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:466
+				// @loc ergo_pack_tex.hydro:457
 				t0 = mem64[r_s0 + 56]
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
 			end
-			// @loc ergo_pack_tex.hydro:468
+			// @loc ergo_pack_tex.hydro:459
 			r0 = 0
 			.L35:
 		end
 		ret
 	end
 
-// @hydro-local _resolve_tex_format px_fmt u16 ergo_pack_tex.hydro 475 1 1 0 2 7
-// @hydro-local _resolve_tex_format cs u8 ergo_pack_tex.hydro 475 1 2 0 1 7
-// @hydro-local _resolve_tex_format has_bcn bool ergo_pack_tex.hydro 475 2 2 0 1 7
-// @hydro-local _resolve_tex_format has_astc bool ergo_pack_tex.hydro 475 1 3 0 1 7
-// @hydro-local _resolve_tex_format out *TexFmtMap ergo_pack_tex.hydro 475 1 0 0 8 7
-// @hydro-local _resolve_tex_format srgb bool ergo_pack_tex.hydro 476 2 3 0 1 6
-// @loc ergo_pack_tex.hydro:475
+// @hydro-local _source_format px_fmt u16 ergo_pack_tex.hydro 466 2 0 0 2 7
+// @hydro-local _source_format color_space u8 ergo_pack_tex.hydro 466 2 1 0 1 7
+// @hydro-local _source_format srgb bool ergo_pack_tex.hydro 467 2 3 0 1 6
+// @loc ergo_pack_tex.hydro:466
 align 4
-_resolve_tex_format:
+_source_format:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		if_abi win64_x64
-			mov @t0, [rsp + 40]
-		elseif_arch x86_64
-			mov @t0, r8
-		elseif_arch aarch64
-			mov @t0, x4
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		r_s5 = zext16(r_s5)
+		r_s6 = zext8(r_s6)
+		// @loc ergo_pack_tex.hydro:467
+		t0 := r_s6
+		t1 = 1
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, eq
+		elseif_arch x86
+			cmp @t0, @t1
+			sete r10b
+			movzx @t0:32, r10b
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
-			r_s0 := t0
-			r_s1 := a0
-			r_s1 = zext16(r_s1)
-			r_s2 := a1
-			r_s2 = zext8(r_s2)
-			r_s3 := a3
+		r_s8 := t0
+		// @loc ergo_pack_tex.hydro:468
+		if r_s5 == 9 then
+			// @loc ergo_pack_tex.hydro:469
+			if r_s8 ~= 0 then
+				r0 = 10
+				goto .L45
+			end
+			// @loc ergo_pack_tex.hydro:470
+			r0 = 1
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:472
+		if r_s5 == 10 then
+			// @loc ergo_pack_tex.hydro:473
+			r0 = 3
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:475
+		if r_s5 == 11 then
 			// @loc ergo_pack_tex.hydro:476
-			t0 := r_s2
-			t1 = 1
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, eq
-			elseif_arch x86
-				cmp @t0, @t1
-				sete r10b
-				movzx @t0:32, r10b
-			end
-			r_s8 := t0
-			// @loc ergo_pack_tex.hydro:477
-			t0 := r_s0
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			mem64[t1 + 8] = t0
-			mem64[t1 + 16] = t0
-			// @loc ergo_pack_tex.hydro:479
-			if r_s1 == 9 then
-				// @loc ergo_pack_tex.hydro:480
-				if r_s8 ~= 0 then
-					t0 = 10
-					mem32[r_s0] = t0
-				else
-					t0 = 1
-					mem32[r_s0] = t0
-				end
-				// @loc ergo_pack_tex.hydro:481
-				t0 = 4
-				mem32[r_s0 + 12] = t0
-				// @loc ergo_pack_tex.hydro:482
-				t0 = 1
-				mem32[r_s0 + 20] = t0
-			else
-				// @loc ergo_pack_tex.hydro:483
-				if r_s1 == 10 then
-					// @loc ergo_pack_tex.hydro:484
-					t0 = 3
-					mem32[r_s0] = t0
-					// @loc ergo_pack_tex.hydro:485
-					t0 = 8
-					mem32[r_s0 + 12] = t0
-					// @loc ergo_pack_tex.hydro:486
-					t0 = 1
-					mem32[r_s0 + 20] = t0
-				else
-					// @loc ergo_pack_tex.hydro:487
-					if r_s1 == 11 then
-						// @loc ergo_pack_tex.hydro:488
-						t0 = 11
-						mem32[r_s0] = t0
-						// @loc ergo_pack_tex.hydro:489
-						t0 = 4
-						mem32[r_s0 + 12] = t0
-						// @loc ergo_pack_tex.hydro:490
-						t0 = 1
-						mem32[r_s0 + 20] = t0
-					else
-						// @loc ergo_pack_tex.hydro:491
-						if r_s1 == 1 then
-							// @loc ergo_pack_tex.hydro:492
-							t0 = 1
-							mem32[r_s0 + 8] = t0
-							// @loc ergo_pack_tex.hydro:493
-							t0 = 8
-							mem32[r_s0 + 12] = t0
-							// @loc ergo_pack_tex.hydro:494
-							t0 = 1
-							mem32[r_s0 + 20] = t0
-							// @loc ergo_pack_tex.hydro:495
-							if r_s7 ~= 0 then
-								// @loc ergo_pack_tex.hydro:496
-								if r_s8 ~= 0 then
-									t0 = 13
-									mem32[r_s0] = t0
-								else
-									t0 = 12
-									mem32[r_s0] = t0
-								end
-							else
-								// @loc ergo_pack_tex.hydro:498
-								if r_s8 ~= 0 then
-									t0 = 10
-									mem32[r_s0] = t0
-								else
-									t0 = 1
-									mem32[r_s0] = t0
-								end
-								// @loc ergo_pack_tex.hydro:499
-								t0 = 1
-								mem32[r_s0 + 4] = t0
-							end
-						else
-							// @loc ergo_pack_tex.hydro:501
-							if r_s1 == 3 then
-								// @loc ergo_pack_tex.hydro:502
-								t0 = 1
-								mem32[r_s0 + 8] = t0
-								// @loc ergo_pack_tex.hydro:503
-								t0 = 16
-								mem32[r_s0 + 12] = t0
-								// @loc ergo_pack_tex.hydro:504
-								t0 = 1
-								mem32[r_s0 + 20] = t0
-								// @loc ergo_pack_tex.hydro:505
-								if r_s7 ~= 0 then
-									// @loc ergo_pack_tex.hydro:506
-									if r_s8 ~= 0 then
-										t0 = 15
-										mem32[r_s0] = t0
-									else
-										t0 = 14
-										mem32[r_s0] = t0
-									end
-								else
-									// @loc ergo_pack_tex.hydro:508
-									if r_s8 ~= 0 then
-										t0 = 10
-										mem32[r_s0] = t0
-									else
-										t0 = 1
-										mem32[r_s0] = t0
-									end
-									// @loc ergo_pack_tex.hydro:509
-									t0 = 1
-									mem32[r_s0 + 4] = t0
-								end
-							else
-								// @loc ergo_pack_tex.hydro:511
-								if r_s1 == 4 then
-									// @loc ergo_pack_tex.hydro:512
-									t0 = 1
-									mem32[r_s0 + 8] = t0
-									// @loc ergo_pack_tex.hydro:513
-									t0 = 8
-									mem32[r_s0 + 12] = t0
-									// @loc ergo_pack_tex.hydro:514
-									t0 = 1
-									mem32[r_s0 + 20] = t0
-									// @loc ergo_pack_tex.hydro:515
-									if r_s7 ~= 0 then
-										// @loc ergo_pack_tex.hydro:516
-										t0 = 16
-										mem32[r_s0] = t0
-									else
-										// @loc ergo_pack_tex.hydro:518
-										t0 = 7
-										mem32[r_s0] = t0
-										// @loc ergo_pack_tex.hydro:519
-										t0 = 1
-										mem32[r_s0 + 4] = t0
-										// @loc ergo_pack_tex.hydro:520
-										t0 = 1
-										mem32[r_s0 + 16] = t0
-									end
-								else
-									// @loc ergo_pack_tex.hydro:522
-									if r_s1 == 5 then
-										// @loc ergo_pack_tex.hydro:523
-										t0 = 1
-										mem32[r_s0 + 8] = t0
-										// @loc ergo_pack_tex.hydro:524
-										t0 = 16
-										mem32[r_s0 + 12] = t0
-										// @loc ergo_pack_tex.hydro:525
-										t0 = 1
-										mem32[r_s0 + 20] = t0
-										// @loc ergo_pack_tex.hydro:526
-										if r_s7 ~= 0 then
-											// @loc ergo_pack_tex.hydro:527
-											t0 = 17
-											mem32[r_s0] = t0
-										else
-											// @loc ergo_pack_tex.hydro:529
-											t0 = 1
-											mem32[r_s0] = t0
-											// @loc ergo_pack_tex.hydro:530
-											t0 = 1
-											mem32[r_s0 + 4] = t0
-										end
-									else
-										// @loc ergo_pack_tex.hydro:532
-										if r_s1 == 6 then
-											// @loc ergo_pack_tex.hydro:533
-											if r_s7 ~= 0 then
-												// @loc ergo_pack_tex.hydro:534
-												t0 = 18
-												mem32[r_s0] = t0
-												// @loc ergo_pack_tex.hydro:535
-												t0 = 1
-												mem32[r_s0 + 8] = t0
-												// @loc ergo_pack_tex.hydro:536
-												t0 = 16
-												mem32[r_s0 + 12] = t0
-												// @loc ergo_pack_tex.hydro:537
-												t0 = 1
-												mem32[r_s0 + 20] = t0
-											end
-										else
-											// @loc ergo_pack_tex.hydro:539
-											if r_s1 == 7 then
-												// @loc ergo_pack_tex.hydro:540
-												t0 = 1
-												mem32[r_s0 + 8] = t0
-												// @loc ergo_pack_tex.hydro:541
-												t0 = 16
-												mem32[r_s0 + 12] = t0
-												// @loc ergo_pack_tex.hydro:542
-												t0 = 1
-												mem32[r_s0 + 20] = t0
-												// @loc ergo_pack_tex.hydro:543
-												if r_s7 ~= 0 then
-													// @loc ergo_pack_tex.hydro:544
-													if r_s8 ~= 0 then
-														t0 = 20
-														mem32[r_s0] = t0
-													else
-														t0 = 19
-														mem32[r_s0] = t0
-													end
-												else
-													// @loc ergo_pack_tex.hydro:546
-													if r_s8 ~= 0 then
-														t0 = 10
-														mem32[r_s0] = t0
-													else
-														t0 = 1
-														mem32[r_s0] = t0
-													end
-													// @loc ergo_pack_tex.hydro:547
-													t0 = 1
-													mem32[r_s0 + 4] = t0
-												end
-											else
-												// @loc ergo_pack_tex.hydro:549
-												if r_s1 == 8 then
-													// @loc ergo_pack_tex.hydro:550
-													t0 = 1
-													mem32[r_s0 + 8] = t0
-													// @loc ergo_pack_tex.hydro:551
-													t0 = 16
-													mem32[r_s0 + 12] = t0
-													// @loc ergo_pack_tex.hydro:552
-													t0 = 1
-													mem32[r_s0 + 20] = t0
-													// @loc ergo_pack_tex.hydro:553
-													if r_s3 ~= 0 then
-														// @loc ergo_pack_tex.hydro:554
-														if r_s8 ~= 0 then
-															t0 = 22
-															mem32[r_s0] = t0
-														else
-															t0 = 21
-															mem32[r_s0] = t0
-														end
-													else
-														// @loc ergo_pack_tex.hydro:556
-														if r_s8 ~= 0 then
-															t0 = 10
-															mem32[r_s0] = t0
-														else
-															t0 = 1
-															mem32[r_s0] = t0
-														end
-														// @loc ergo_pack_tex.hydro:557
-														t0 = 1
-														mem32[r_s0 + 4] = t0
-													end
-												end
-											end
-										end
-									end
-								end
-							end
-						end
-					end
-				end
-			end
-			.L45:
+			r0 = 11
+			goto .L45
 		end
+		// @loc ergo_pack_tex.hydro:478
+		if r_s5 == 1 then
+			// @loc ergo_pack_tex.hydro:479
+			if r_s8 ~= 0 then
+				r0 = 13
+				goto .L45
+			end
+			// @loc ergo_pack_tex.hydro:480
+			r0 = 12
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:482
+		if r_s5 == 3 then
+			// @loc ergo_pack_tex.hydro:483
+			if r_s8 ~= 0 then
+				r0 = 15
+				goto .L45
+			end
+			// @loc ergo_pack_tex.hydro:484
+			r0 = 14
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:486
+		if r_s5 == 4 then
+			// @loc ergo_pack_tex.hydro:487
+			r0 = 16
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:489
+		if r_s5 == 5 then
+			// @loc ergo_pack_tex.hydro:490
+			r0 = 17
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:492
+		if r_s5 == 6 then
+			// @loc ergo_pack_tex.hydro:493
+			r0 = 18
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:495
+		if r_s5 == 7 then
+			// @loc ergo_pack_tex.hydro:496
+			if r_s8 ~= 0 then
+				r0 = 20
+				goto .L45
+			end
+			// @loc ergo_pack_tex.hydro:497
+			r0 = 19
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:499
+		if r_s5 == 8 then
+			// @loc ergo_pack_tex.hydro:500
+			if r_s8 ~= 0 then
+				r0 = 22
+				goto .L45
+			end
+			// @loc ergo_pack_tex.hydro:501
+			r0 = 21
+			goto .L45
+		end
+		// @loc ergo_pack_tex.hydro:503
+		r0 = 0
+		.L45:
 		ret
 	end
 
-// @hydro-local tex_load_memory desc const*TexUploadDesc ergo_pack_tex.hydro 562 1 0 0 8 7
-// @hydro-local tex_load_memory hdr tex.TexHeader ergo_pack_tex.hydro 567 0 0 296 128 2
-// @hydro-local tex_load_memory trc i64 ergo_pack_tex.hydro 568 1 1 0 8 6
-// @hydro-local tex_load_memory load_all bool ergo_pack_tex.hydro 579 1 3 0 1 6
-// @hydro-local tex_load_memory mip u8 ergo_pack_tex.hydro 580 1 2 0 1 6
-// @hydro-local tex_load_memory mdesc tex.TexMipDesc ergo_pack_tex.hydro 592 0 0 424 32 2
-// @hydro-local tex_load_memory layout tex.TexMipLayout ergo_pack_tex.hydro 598 0 0 456 24 2
-// @hydro-local tex_load_memory caps bt.Caps ergo_pack_tex.hydro 604 0 0 480 64 2
-// @hydro-local tex_load_memory has_bcn bool ergo_pack_tex.hydro 605 1 2 0 1 6
-// @hydro-local tex_load_memory has_astc bool ergo_pack_tex.hydro 606 1 4 0 1 6
-// @hydro-local tex_load_memory fmap TexFmtMap ergo_pack_tex.hydro 612 0 0 544 24 2
-// @hydro-local tex_load_memory mem_flags u32 ergo_pack_tex.hydro 618 1 2 0 4 6
-// @hydro-local tex_load_memory wrap_mode u32 ergo_pack_tex.hydro 622 1 4 0 4 6
-// @hydro-local tex_load_memory alloc_mips u32 ergo_pack_tex.hydro 627 0 0 24 4 2
-// @hydro-local tex_load_memory alloc_flt u32 ergo_pack_tex.hydro 628 0 0 32 4 2
-// @hydro-local tex_load_memory td bt.TextureDesc ergo_pack_tex.hydro 634 0 0 568 48 2
-// @hydro-local tex_load_memory rc i32 ergo_pack_tex.hydro 646 0 0 40 4 2
-// @hydro-local tex_load_memory dec_need_all u64 ergo_pack_tex.hydro 658 0 0 48 8 2
-// @hydro-local tex_load_memory mz u32 ergo_pack_tex.hydro 659 1 2 0 4 4
-// @hydro-local tex_load_memory mdz tex.TexMipDesc ergo_pack_tex.hydro 660 0 0 616 32 2
-// @hydro-local tex_load_memory zn u64 ergo_pack_tex.hydro 663 1 3 0 8 6
-// @hydro-local tex_load_memory cn u64 ergo_pack_tex.hydro 666 1 3 0 8 6
-// @hydro-local tex_load_memory cna u64 ergo_pack_tex.hydro 671 1 3 0 8 6
-// @hydro-local tex_load_memory raw_need_all u64 ergo_pack_tex.hydro 676 1 2 0 8 6
-// @hydro-local tex_load_memory rgba_need_all u64 ergo_pack_tex.hydro 677 0 0 56 8 2
-// @hydro-local tex_load_memory raw_p *u8 ergo_pack_tex.hydro 685 1 3 0 8 6
-// @hydro-local tex_load_memory rgba_p *u8 ergo_pack_tex.hydro 686 1 4 0 8 6
-// @hydro-local tex_load_memory dec_p *u8 ergo_pack_tex.hydro 687 0 0 64 8 2
-// @hydro-local tex_load_memory mi u32 ergo_pack_tex.hydro 692 0 0 72 4 0
-// @hydro-local tex_load_memory md tex.TexMipDesc ergo_pack_tex.hydro 693 0 0 648 32 2
-// @hydro-local tex_load_memory ml tex.TexMipLayout ergo_pack_tex.hydro 699 0 0 680 24 2
-// @hydro-local tex_load_memory dreq_m tex.TexDecodeMipReq ergo_pack_tex.hydro 705 0 0 704 56 2
-// @hydro-local tex_load_memory up bt.TexMipUpload ergo_pack_tex.hydro 721 0 0 760 24 2
-// @hydro-local tex_load_memory bx_c u64 ergo_pack_tex.hydro 733 1 2 0 8 6
-// @hydro-local tex_load_memory by_c u64 ergo_pack_tex.hydro 734 0 0 80 8 2
-// @hydro-local tex_load_memory pk_row u64 ergo_pack_tex.hydro 735 0 0 88 8 2
-// @hydro-local tex_load_memory sp_m u64 ergo_pack_tex.hydro 736 0 0 96 8 2
-// @hydro-local tex_load_memory by u64 ergo_pack_tex.hydro 738 1 2 0 8 4
-// @hydro-local tex_load_memory drw *u8 ergo_pack_tex.hydro 739 0 0 104 8 2
-// @hydro-local tex_load_memory srw const*u8 ergo_pack_tex.hydro 740 0 0 112 8 2
-// @hydro-local tex_load_memory _c *u8 ergo_pack_tex.hydro 741 0 0 120 8 2
-// @hydro-local tex_load_memory m_rgba_bytes u64 ergo_pack_tex.hydro 744 1 2 0 8 6
-// @hydro-local tex_load_memory brq tcodec.TexBlockDecodeReq ergo_pack_tex.hydro 745 0 0 784 48 2
-// @hydro-local tex_load_memory npx usize ergo_pack_tex.hydro 762 0 0 128 8 2
-// @hydro-local tex_load_memory p usize ergo_pack_tex.hydro 763 1 2 0 8 4
-// @hydro-local tex_load_memory up_r8 bt.TexMipUpload ergo_pack_tex.hydro 766 0 0 832 24 2
-// @hydro-local tex_load_memory up_rgba bt.TexMipUpload ergo_pack_tex.hydro 774 0 0 856 24 2
-// @hydro-local tex_load_memory raw_need u64 ergo_pack_tex.hydro 792 1 4 0 8 6
-// @hydro-local tex_load_memory dec_need u64 ergo_pack_tex.hydro 793 1 3 0 8 6
-// @hydro-local tex_load_memory cn1 u64 ergo_pack_tex.hydro 797 1 2 0 8 6
-// @hydro-local tex_load_memory rgba_bytes u64 ergo_pack_tex.hydro 804 0 0 136 8 2
-// @hydro-local tex_load_memory rgba_need u64 ergo_pack_tex.hydro 805 0 0 144 8 2
-// @hydro-local tex_load_memory dst_ptr *u8 ergo_pack_tex.hydro 812 1 2 0 8 6
-// @hydro-local tex_load_memory total_scratch u64 ergo_pack_tex.hydro 821 1 2 0 8 6
-// @hydro-local tex_load_memory raw_ptr *u8 ergo_pack_tex.hydro 827 1 2 0 8 6
-// @hydro-local tex_load_memory rgba_ptr *u8 ergo_pack_tex.hydro 828 0 0 152 8 2
-// @hydro-local tex_load_memory dec_ptr *u8 ergo_pack_tex.hydro 829 0 0 160 8 2
-// @hydro-local tex_load_memory dreq_s tex.TexDecodeMipReq ergo_pack_tex.hydro 835 0 0 880 56 2
-// @hydro-local tex_load_memory dst_base usize ergo_pack_tex.hydro 850 0 0 168 8 2
-// @hydro-local tex_load_memory dst_pitch u64 ergo_pack_tex.hydro 851 1 3 0 8 6
-// @hydro-local tex_load_memory src_pitch u64 ergo_pack_tex.hydro 852 0 0 176 8 2
-// @hydro-local tex_load_memory row_count u64 ergo_pack_tex.hydro 856 0 0 184 8 2
-// @hydro-local tex_load_memory copy_row u64 ergo_pack_tex.hydro 857 0 0 192 8 2
-// @hydro-local tex_load_memory _c *u8 ergo_pack_tex.hydro 866 0 0 200 8 2
-// @hydro-local tex_load_memory y u64 ergo_pack_tex.hydro 868 1 4 0 8 4
-// @hydro-local tex_load_memory drow *u8 ergo_pack_tex.hydro 869 0 0 208 8 2
-// @hydro-local tex_load_memory srow const*u8 ergo_pack_tex.hydro 870 0 0 216 8 2
-// @hydro-local tex_load_memory _c *u8 ergo_pack_tex.hydro 871 0 0 224 8 2
-// @hydro-local tex_load_memory bx_cnt u64 ergo_pack_tex.hydro 878 1 4 0 8 6
-// @hydro-local tex_load_memory by_cnt u64 ergo_pack_tex.hydro 879 0 0 232 8 2
-// @hydro-local tex_load_memory packed_row u64 ergo_pack_tex.hydro 880 0 0 240 8 2
-// @hydro-local tex_load_memory by u64 ergo_pack_tex.hydro 883 1 4 0 8 4
-// @hydro-local tex_load_memory drow *u8 ergo_pack_tex.hydro 884 0 0 248 8 2
-// @hydro-local tex_load_memory srow const*u8 ergo_pack_tex.hydro 885 0 0 256 8 2
-// @hydro-local tex_load_memory _c *u8 ergo_pack_tex.hydro 886 0 0 264 8 2
-// @hydro-local tex_load_memory breq tcodec.TexBlockDecodeReq ergo_pack_tex.hydro 890 0 0 936 48 2
-// @hydro-local tex_load_memory w64 u64 ergo_pack_tex.hydro 909 0 0 272 8 2
-// @hydro-local tex_load_memory y u64 ergo_pack_tex.hydro 910 1 4 0 8 4
-// @hydro-local tex_load_memory drow *u8 ergo_pack_tex.hydro 911 1 1 0 8 6
-// @hydro-local tex_load_memory srow const*u8 ergo_pack_tex.hydro 912 1 2 0 8 6
-// @hydro-local tex_load_memory x u64 ergo_pack_tex.hydro 913 1 0 0 8 4
-// @hydro-local tex_load_memory rgba_row u64 ergo_pack_tex.hydro 920 1 4 0 8 6
-// @hydro-local tex_load_memory _c *u8 ergo_pack_tex.hydro 922 0 0 280 8 2
-// @hydro-local tex_load_memory copy_bytes u64 ergo_pack_tex.hydro 924 0 0 288 8 2
-// @hydro-local tex_load_memory y u64 ergo_pack_tex.hydro 926 1 0 0 8 4
-// @hydro-local tex_load_memory drow *u8 ergo_pack_tex.hydro 927 1 1 0 8 6
-// @hydro-local tex_load_memory srow const*u8 ergo_pack_tex.hydro 928 1 2 0 8 6
-// @hydro-local tex_load_memory _c *u8 ergo_pack_tex.hydro 929 1 1 0 8 6
-// @loc ergo_pack_tex.hydro:562
+// @hydro-local _upload_level desc const*TexUploadDesc ergo_pack_tex.hydro 507 1 0 0 8 7
+// @hydro-local _upload_level hdr const*tex.TexHeader ergo_pack_tex.hydro 507 0 0 16 8 3
+// @hydro-local _upload_level info const*bt.FormatInfo ergo_pack_tex.hydro 507 0 0 24 8 3
+// @hydro-local _upload_level source u8 ergo_pack_tex.hydro 507 1 1 0 1 7
+// @hydro-local _upload_level level u32 ergo_pack_tex.hydro 507 0 0 32 4 3
+// @hydro-local _upload_level decode bool ergo_pack_tex.hydro 507 0 0 40 1 3
+// @hydro-local _upload_level md tex.TexMipDesc ergo_pack_tex.hydro 508 0 0 96 32 2
+// @hydro-local _upload_level trc i64 ergo_pack_tex.hydro 509 1 2 0 8 6
+// @hydro-local _upload_level layout tex.TexMipLayout ergo_pack_tex.hydro 511 0 0 128 24 2
+// @hydro-local _upload_level raw_need u64 ergo_pack_tex.hydro 516 1 4 0 8 6
+// @hydro-local _upload_level dec_need u64 ergo_pack_tex.hydro 517 1 1 0 8 6
+// @hydro-local _upload_level bytes u64 ergo_pack_tex.hydro 521 1 3 0 8 6
+// @hydro-local _upload_level rgba_need u64 ergo_pack_tex.hydro 531 0 0 48 8 2
+// @hydro-local _upload_level raw *u8 ergo_pack_tex.hydro 534 1 3 0 8 6
+// @hydro-local _upload_level rgba *u8 ergo_pack_tex.hydro 535 1 4 0 8 6
+// @hydro-local _upload_level request tex.TexDecodeMipReq ergo_pack_tex.hydro 536 0 0 152 56 2
+// @hydro-local _upload_level up bt.TexMipUpload ergo_pack_tex.hydro 544 0 0 208 24 2
+// @hydro-local _upload_level bw u64 ergo_pack_tex.hydro 548 1 1 0 8 6
+// @hydro-local _upload_level bh u64 ergo_pack_tex.hydro 549 0 0 56 8 2
+// @hydro-local _upload_level rows u64 ergo_pack_tex.hydro 550 0 0 64 8 2
+// @hydro-local _upload_level bytes u64 ergo_pack_tex.hydro 551 0 0 72 8 2
+// @hydro-local _upload_level pitch u64 ergo_pack_tex.hydro 552 0 0 80 8 2
+// @hydro-local _upload_level y u64 ergo_pack_tex.hydro 555 1 1 0 8 4
+// @hydro-local _upload_level _m *u8 ergo_pack_tex.hydro 556 0 0 88 8 2
+// @hydro-local _upload_level blocks tcodec.TexBlockDecodeReq ergo_pack_tex.hydro 559 0 0 232 48 2
+// @hydro-local _upload_level i usize ergo_pack_tex.hydro 569 1 1 0 8 4
+// @loc ergo_pack_tex.hydro:507
 align 4
-tex_load_memory:
+_upload_level:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l13: u64, l14: u64, l16: u64, l17: u64, l24: u64, l27: u64, l28: u64, l34: u64, l35: u64, l36: u64, l38: u64, l39: u64, l40: u64, l43: u64, l50: u64, l51: u64, l55: u64, l56: u64, l58: u64, l60: u64, l61: u64, l62: u64, l63: u64, l65: u64, l66: u64, l67: u64, l69: u64, l70: u64, l72: u64, l73: u64, l74: u64, l76: u64, l82: u64, l83: u64, l1: u8[128], l5: u8[32], l6: u8[24], l7: u8[64], l10: u8[24], l15: u8[48], l19: u8[32], l29: u8[32], l30: u8[24], l31: u8[56], l32: u8[24], l42: u8[48], l45: u8[24], l46: u8[24], l57: u8[56], l75: u8[48]), outargs 48, align 16
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l4: u64, l5: u64, l12: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l6: u8[32], l8: u8[24], l15: u8[56], l16: u8[24], l24: u8[48]), outargs 48, align 16
+			t0:32 := t0:32
+			mem64[stack + frame.l4] = t0
+			t0 := t1
+			mem64[stack + frame.l5] = t0
 			r_s0 := a0
-			// @loc ergo_pack_tex.hydro:563
-			if r_s0 == 0 then
-				goto .L48
-			end
-			t0 = mem64[r_s0]
-			if t0 == 0 then
-				goto .L48
-			end
-			t0 = mem64[r_s0 + 8]
-			if t0 == 0 then
-				goto .L48
-			end
-			t0 = mem64[r_s0 + 16]
-			if t0 == 0 then
-				goto .L48
-			end
-			t0 = mem64[r_s0 + 48]
-			if t0 ~= 0 then
-				goto .L47
-			end
-			.L48:
-			// @loc ergo_pack_tex.hydro:564
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L46
-			.L47:
-			// @loc ergo_pack_tex.hydro:567
-			// @loc ergo_pack_tex.hydro:568
+			mem64[stack + frame.l1] = a1
+			mem64[stack + frame.l2] = a2
+			r_s1 := a3
+			r_s1 = zext8(r_s1)
+			// @loc ergo_pack_tex.hydro:508
+			// @loc ergo_pack_tex.hydro:509
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 16]
 			a1 := t0
-			addr_stack @t0, frame.l1
-			a2 := t0
-			invoke tex.open_header
-			t0 := r0
-			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:569
-			if r_s1 ~= 0 then
-				// @loc ergo_pack_tex.hydro:570
-				if r_s1 == 0 then
-					t0 = 0
-					goto .L49
-				end
-				movi @t0, 18446744073709551613
-				if r_s1 == t0 then
-					movi @t0, 18446744073709551614
-					goto .L49
-				end
-				movi @t0, 18446744073709551612
-				if r_s1 == t0 then
-					movi @t0, 18446744073709551612
-					goto .L49
-				end
-				movi @t0, 18446744073709551615
-				.L49:
-				r0 := t0
-				goto .L46
-			end
-			// @loc ergo_pack_tex.hydro:572
-			t0 = mem64[r_s0 + 56]
-			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:573
-				t0 = mem64[r_s0 + 56]
-				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l1
-				t1 = mem64[stack + frame.e0]
-				a1 = 128
-				.L50:
-				a0 = mem64[t0]
-				mem64[t1] = a0
-				t0 += 8
-				t1 += 8
-				a1 -= 8
-				if a1 >=u 8 then
-					goto .L50
-				end
-			end
-			// @loc ergo_pack_tex.hydro:575
-			addr_stack @t0, frame.l1
-			t0 = mem8[t0 + 26]
-			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:576
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L46
-			end
-			// @loc ergo_pack_tex.hydro:579
-			t0 = mem32[r_s0 + 24]
-			movi @t1, 4294967294
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, eq
-			elseif_arch x86
-				cmp @t0, @t1
-				sete r10b
-				movzx @t0:32, r10b
-			end
-			if t0 == 0 then
-				goto .L51
-			end
-			addr_stack @t0, frame.l1
-			t0 = mem8[t0 + 26]
-			t1 = 1
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, hi
-			elseif_arch x86
-				cmp @t0, @t1
-				seta r10b
-				movzx @t0:32, r10b
-			end
-			.L51:
-			r_s3 := t0
-			// @loc ergo_pack_tex.hydro:580
-			r_s2 = 0
-			// @loc ergo_pack_tex.hydro:581
-			t0 = mem32[r_s0 + 24]
-			movi @t1, 4294967294
-			if t0 == t1 then
-				// @loc ergo_pack_tex.hydro:582
-				r_s2 = 0
-			else
-				// @loc ergo_pack_tex.hydro:583
-				t0 = mem32[r_s0 + 24]
-				movi @t1, 4294967295
-				if t0 == t1 then
-					// @loc ergo_pack_tex.hydro:584
-					addr_stack @t0, frame.l1
-					t0 = mem8[t0 + 26]
-					t0 -= 1
-					t0 = zext8(t0)
-					r_s2 := t0
-				else
-					// @loc ergo_pack_tex.hydro:586
-					t0 = mem32[r_s0 + 24]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t0, frame.l1
-					t0 = mem8[t0 + 26]
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					if t0 >=u t1 then
-						// @loc ergo_pack_tex.hydro:587
-						movi @t0, 18446744073709551615
-						r0 := t0
-						goto .L46
-					end
-					// @loc ergo_pack_tex.hydro:589
-					t0 = mem32[r_s0 + 24]
-					t0 = zext8(t0)
-					r_s2 := t0
-				end
-			end
-			// @loc ergo_pack_tex.hydro:592
-			// @loc ergo_pack_tex.hydro:593
-			t0 = mem64[r_s0 + 8]
-			a0 := t0
-			t0 = mem64[r_s0 + 16]
-			a1 := t0
-			addr_stack @t0, frame.l1
-			a2 := t0
-			a3 := r_s2
-			addr_stack @t0, frame.l5
+			a2 = mem64[stack + frame.l1]
+			a3 := r_s1
+			addr_stack @t0, frame.l6
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -2415,1070 +2009,159 @@ tex_load_memory:
 			end
 			invoke tex.get_mip_desc
 			t0 := r0
-			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:594
-			if r_s1 ~= 0 then
-				// @loc ergo_pack_tex.hydro:595
-				if r_s1 == 0 then
+			r_s2 := t0
+			// @loc ergo_pack_tex.hydro:510
+			if r_s2 ~= 0 then
+				if r_s2 == 0 then
 					t0 = 0
-					goto .L52
+					goto .L47
 				end
 				movi @t0, 18446744073709551613
-				if r_s1 == t0 then
+				if r_s2 == t0 then
 					movi @t0, 18446744073709551614
-					goto .L52
+					goto .L47
 				end
 				movi @t0, 18446744073709551612
-				if r_s1 == t0 then
+				if r_s2 == t0 then
 					movi @t0, 18446744073709551612
-					goto .L52
+					goto .L47
 				end
 				movi @t0, 18446744073709551615
-				.L52:
+				.L47:
 				r0 := t0
 				goto .L46
 			end
-			// @loc ergo_pack_tex.hydro:598
-			// @loc ergo_pack_tex.hydro:599
-			addr_stack @t0, frame.l1
-			a0 := t0
-			a1 := r_s2
-			addr_stack @t0, frame.l6
+			// @loc ergo_pack_tex.hydro:511
+			// @loc ergo_pack_tex.hydro:512
+			a0 = mem64[stack + frame.l1]
+			a1 := r_s1
+			addr_stack @t0, frame.l8
 			a2 := t0
 			invoke tex.mip_layout_hdr
 			t0 := r0
-			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:600
-			if r_s1 ~= 0 then
-				// @loc ergo_pack_tex.hydro:601
-				if r_s1 == 0 then
+			r_s2 := t0
+			// @loc ergo_pack_tex.hydro:513
+			if r_s2 ~= 0 then
+				if r_s2 == 0 then
 					t0 = 0
-					goto .L53
+					goto .L48
 				end
 				movi @t0, 18446744073709551613
-				if r_s1 == t0 then
+				if r_s2 == t0 then
 					movi @t0, 18446744073709551614
-					goto .L53
+					goto .L48
 				end
 				movi @t0, 18446744073709551612
-				if r_s1 == t0 then
+				if r_s2 == t0 then
 					movi @t0, 18446744073709551612
-					goto .L53
+					goto .L48
 				end
 				movi @t0, 18446744073709551615
-				.L53:
+				.L48:
 				r0 := t0
 				goto .L46
 			end
-			// @loc ergo_pack_tex.hydro:604
-			addr_stack @t0, frame.l7
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			mem64[t1 + 8] = t0
-			mem64[t1 + 16] = t0
-			mem64[t1 + 24] = t0
-			mem64[t1 + 32] = t0
-			mem64[t1 + 40] = t0
-			mem64[t1 + 48] = t0
-			mem64[t1 + 56] = t0
-			// @loc ergo_pack_tex.hydro:605
-			r_s2 = 0
-			// @loc ergo_pack_tex.hydro:606
-			r_s4 = 0
-			// @loc ergo_pack_tex.hydro:607
-			t0 = mem64[r_s0]
-			a0 := t0
-			addr_stack @t0, frame.l7
-			a1 := t0
-			invoke bf.caps
-			t0 := r0
-			t0 = sext32(t0)
-			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:608
-				addr_stack @t0, frame.l7
-				t0 = mem32[t0 + 12]
-				t1 = 1024
-				t0:32 &= t1:32
-				t1 = 0
-				if_arch aarch64
-					cmp @t0, @t1
-					cset @t0:32, ne
-				elseif_arch x86
-					cmp @t0, @t1
-					setne r10b
-					movzx @t0:32, r10b
-				end
-				r_s2 := t0
-				// @loc ergo_pack_tex.hydro:609
-				addr_stack @t0, frame.l7
-				t0 = mem32[t0 + 12]
-				t1 = 2048
-				t0:32 &= t1:32
-				t1 = 0
-				if_arch aarch64
-					cmp @t0, @t1
-					cset @t0:32, ne
-				elseif_arch x86
-					cmp @t0, @t1
-					setne r10b
-					movzx @t0:32, r10b
-				end
-				r_s4 := t0
-			end
-			// @loc ergo_pack_tex.hydro:612
-			// @loc ergo_pack_tex.hydro:613
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			a0 := t0
-			addr_stack @t0, frame.l1
-			t0 = mem8[t0 + 25]
-			a1 := t0
-			a2 := r_s2
-			a3 := r_s4
-			addr_stack @t0, frame.l10
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke _resolve_tex_format
-			// @loc ergo_pack_tex.hydro:614
-			addr_stack @t0, frame.l10
-			t0 = mem32[t0 + 20]
-			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:615
+			// @loc ergo_pack_tex.hydro:514
+			addr_stack @t0, frame.l8
+			t0 = mem32[t0 + 8]
+			if t0 ~= 1 then
 				movi @t0, 18446744073709551607
 				r0 := t0
 				goto .L46
 			end
-			// @loc ergo_pack_tex.hydro:618
-			t0 = mem32[r_s0 + 28]
-			r_s2 := t0
-			// @loc ergo_pack_tex.hydro:619
-			if r_s2 == 0 then
-				// @loc ergo_pack_tex.hydro:620
-				t0 = 2
-				t0 |= 1
-				r_s2 := t0
-			end
-			// @loc ergo_pack_tex.hydro:622
-			r_s4 = 1
-			// @loc ergo_pack_tex.hydro:623
-			addr_stack @t0, frame.l1
-			t0 = mem8[t0 + 28]
-			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:624
-				r_s4 = 0
-			end
-			// @loc ergo_pack_tex.hydro:627
-			t0 = 1
-			mem64[stack + frame.l13] = t0
-			// @loc ergo_pack_tex.hydro:628
-			t0 = 1
-			mem64[stack + frame.l14] = t0
-			// @loc ergo_pack_tex.hydro:629
-			if r_s3 ~= 0 then
-				// @loc ergo_pack_tex.hydro:630
-				addr_stack @t0, frame.l1
-				t0 = mem8[t0 + 26]
-				mem64[stack + frame.l13] = t0
-				// @loc ergo_pack_tex.hydro:631
-				t0 = 9
-				mem64[stack + frame.l14] = t0
-			end
-			// @loc ergo_pack_tex.hydro:634
-			addr_stack @t0, frame.l15
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0]
-			t1 = mem64[stack + frame.e0]
-			mem32[t1] = t0
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0 + 4]
-			t1 = mem64[stack + frame.e0]
-			t1 += 4
-			mem32[t1] = t0
-			t0 = 1
-			t1 = mem64[stack + frame.e0]
-			t1 += 8
-			mem32[t1] = t0
-			t0 = mem64[stack + frame.l13]
-			t1 = mem64[stack + frame.e0]
-			t1 += 12
-			mem32[t1] = t0
-			addr_stack @t0, frame.l10
-			t0 = mem32[t0]
-			t1 = mem64[stack + frame.e0]
-			t1 += 16
-			mem32[t1] = t0
-			t0 := r_s2
-			t1 = mem64[stack + frame.e0]
-			t1 += 20
-			mem32[t1] = t0
-			t0 = mem64[stack + frame.l14]
-			t1 = mem64[stack + frame.e0]
-			t1 += 24
-			mem32[t1] = t0
-			t0 := r_s4
-			t1 = mem64[stack + frame.e0]
-			t1 += 28
-			mem32[t1] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t1 += 32
-			mem64[t1] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t1 += 40
-			mem64[t1] = t0
-			// @loc ergo_pack_tex.hydro:646
-			t0 = mem64[r_s0]
-			a0 := t0
-			addr_stack @t0, frame.l15
-			a1 := t0
-			t0 = mem64[r_s0 + 48]
-			a2 := t0
-			invoke bf.new_texture
-			t0 := r0
-			t0 = sext32(t0)
-			mem64[stack + frame.l16] = t0
-			// @loc ergo_pack_tex.hydro:647
-			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:648
-				t0 = mem64[stack + frame.l16]
-				r0 := t0
-				goto .L46
-			end
-			// @loc ergo_pack_tex.hydro:650
-			t0 = mem64[r_s0 + 48]
-			t0 = mem64[t0 + 8]
-			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:651
-				t0 = mem64[r_s0]
-				a0 := t0
-				t0 = mem64[r_s0 + 48]
-				a1 := t0
-				invoke bf.free_texture
-				t0 := r0
-				t0 = sext32(t0)
-				// @loc ergo_pack_tex.hydro:652
-				movi @t0, 18446744073709551607
-				r0 := t0
-				goto .L46
-			end
-			// @loc ergo_pack_tex.hydro:657
-			if r_s3 ~= 0 then
-				// @loc ergo_pack_tex.hydro:658
-				t0 = 0
-				mem64[stack + frame.l17] = t0
-				// @loc ergo_pack_tex.hydro:659
-				t0 = 0
-				r_s2 := t0
-				addr_stack @t0, frame.l1
-				t0 = mem8[t0 + 26]
-				mem64[stack + frame.e0] = t0
-				.L54:
-				t1 = mem64[stack + frame.e0]
-				if r_s2 >=u t1 then
-					goto .L56
-				end
-				// @loc ergo_pack_tex.hydro:660
-				// @loc ergo_pack_tex.hydro:661
-				t0 = mem64[r_s0 + 8]
-				a0 := t0
-				t0 = mem64[r_s0 + 16]
-				a1 := t0
-				addr_stack @t0, frame.l1
-				a2 := t0
-				t0 := r_s2
-				t0 = zext8(t0)
-				a3 := t0
-				addr_stack @t0, frame.l19
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
-				end
-				invoke tex.get_mip_desc
-				t0 := r0
-				if t0 == 0 then
-					// @loc ergo_pack_tex.hydro:662
-					addr_stack @t0, frame.l19
-					t0 = mem8[t0 + 17]
-					if t0 == 2 then
-						// @loc ergo_pack_tex.hydro:663
-						movi @t0, 147456
-						mem64[stack + frame.e1] = t0
-						t0 += 63
-						movi @t1, 18446744073709551552
-						t0 &= t1
-						r_s3 := t0
-						// @loc ergo_pack_tex.hydro:664
-						t0 = mem64[stack + frame.l17]
-						if r_s3 >u t0 then
-							t0 := r_s3
-							mem64[stack + frame.l17] = t0
-						end
-					else
-						// @loc ergo_pack_tex.hydro:665
-						addr_stack @t0, frame.l19
-						t0 = mem8[t0 + 17]
-						if t0 == 3 then
-							// @loc ergo_pack_tex.hydro:666
-							t0 = mem64[r_s0 + 8]
-							a0 := t0
-							t0 = mem64[r_s0 + 16]
-							a1 := t0
-							addr_stack @t0, frame.l19
-							a2 := t0
-							invoke tex.tex_corphish_dec_scratch
-							t0 := r0
-							r_s3 := t0
-							// @loc ergo_pack_tex.hydro:667
-							if r_s3 == 0 then
-								// @loc ergo_pack_tex.hydro:668
-								t0 = mem64[r_s0]
-								a0 := t0
-								t0 = mem64[r_s0 + 48]
-								a1 := t0
-								invoke bf.free_texture
-								t0 := r0
-								t0 = sext32(t0)
-								// @loc ergo_pack_tex.hydro:669
-								movi @t0, 18446744073709551615
-								r0 := t0
-								goto .L46
-							end
-							// @loc ergo_pack_tex.hydro:671
-							t0 := r_s3
-							t0 += 63
-							movi @t1, 18446744073709551552
-							t0 &= t1
-							r_s3 := t0
-							// @loc ergo_pack_tex.hydro:672
-							t0 = mem64[stack + frame.l17]
-							if r_s3 >u t0 then
-								t0 := r_s3
-								mem64[stack + frame.l17] = t0
-							end
-						end
-					end
-				end
-				.L55:
-				r_s2:32 += 1
-				goto .L54
-				.L56:
-				// @loc ergo_pack_tex.hydro:676
-				addr_stack @t0, frame.l6
-				t0 = mem32[t0 + 20]
-				mem64[stack + frame.e0] = t0
-				t0 += 63
-				movi @t1, 18446744073709551552
-				t0 &= t1
-				r_s2 := t0
-				// @loc ergo_pack_tex.hydro:677
-				t0 = 0
-				mem64[stack + frame.l24] = t0
-				// @loc ergo_pack_tex.hydro:678
-				addr_stack @t0, frame.l10
-				t0 = mem32[t0 + 4]
-				if t0 ~= 0 then
-					// @loc ergo_pack_tex.hydro:679
-					addr_stack @t0, frame.l6
-					t0 = mem32[t0]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t0, frame.l6
-					t0 = mem32[t0 + 4]
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0 *= t1
-					t0 <<= 2
-					mem64[stack + frame.e0] = t0
-					t0 += 63
-					movi @t1, 18446744073709551552
-					t0 &= t1
-					mem64[stack + frame.l24] = t0
-				end
-				// @loc ergo_pack_tex.hydro:681
-				t0 = mem64[r_s0 + 32]
-				if t0 == 0 then
-					goto .L58
-				end
-				t0 = mem64[r_s0 + 40]
-				mem64[stack + frame.e0] = t0
-				t0 := r_s2
-				t1 = mem64[stack + frame.l24]
-				t0 += t1
-				t1 = mem64[stack + frame.l17]
-				t0 += t1
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				if t0 >=u t1 then
-					goto .L57
-				end
-				.L58:
-				// @loc ergo_pack_tex.hydro:682
-				t0 = mem64[r_s0]
-				a0 := t0
-				t0 = mem64[r_s0 + 48]
-				a1 := t0
-				invoke bf.free_texture
-				t0 := r0
-				t0 = sext32(t0)
-				// @loc ergo_pack_tex.hydro:683
-				movi @t0, 18446744073709551614
-				r0 := t0
-				goto .L46
-				.L57:
-				// @loc ergo_pack_tex.hydro:685
-				t0 = mem64[r_s0 + 32]
-				r_s3 := t0
-				// @loc ergo_pack_tex.hydro:686
-				t0 = mem64[r_s0 + 32]
-				mem64[stack + frame.e0] = t0
-				t0 := r_s2
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 += t1
-				r_s4 := t0
-				// @loc ergo_pack_tex.hydro:687
-				t0 = 0
-				mem64[stack + frame.l27] = t0
-				// @loc ergo_pack_tex.hydro:688
-				t0 = mem64[stack + frame.l17]
-				if t0 >u 0 then
-					// @loc ergo_pack_tex.hydro:689
-					t0 = mem64[r_s0 + 32]
-					mem64[stack + frame.e0] = t0
-					t0 := r_s2
-					t1 = mem64[stack + frame.l24]
-					t0 += t1
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0 += t1
-					mem64[stack + frame.l27] = t0
-				end
-				// @loc ergo_pack_tex.hydro:692
-				t0 = 0
-				mem64[stack + frame.l28] = t0
-				addr_stack @t0, frame.l1
-				t0 = mem8[t0 + 26]
-				mem64[stack + frame.e0] = t0
-				.L59:
-				t1 = mem64[stack + frame.e0]
-				t0 = mem64[stack + frame.l28]
-				if t0 >=u t1 then
-					goto .L61
-				end
-				// @loc ergo_pack_tex.hydro:693
-				// @loc ergo_pack_tex.hydro:694
-				t0 = mem64[r_s0 + 8]
-				a0 := t0
-				t0 = mem64[r_s0 + 16]
-				a1 := t0
-				addr_stack @t0, frame.l1
-				a2 := t0
-				t0 = mem64[stack + frame.l28]
-				t0 = zext8(t0)
-				a3 := t0
-				addr_stack @t0, frame.l29
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
-				end
-				invoke tex.get_mip_desc
-				t0 := r0
-				r_s1 := t0
-				// @loc ergo_pack_tex.hydro:695
-				if r_s1 ~= 0 then
-					// @loc ergo_pack_tex.hydro:696
-					t0 = mem64[r_s0]
-					a0 := t0
-					t0 = mem64[r_s0 + 48]
-					a1 := t0
-					invoke bf.free_texture
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc ergo_pack_tex.hydro:697
-					if r_s1 == 0 then
-						t0 = 0
-						goto .L62
-					end
-					movi @t0, 18446744073709551613
-					if r_s1 == t0 then
-						movi @t0, 18446744073709551614
-						goto .L62
-					end
-					movi @t0, 18446744073709551612
-					if r_s1 == t0 then
-						movi @t0, 18446744073709551612
-						goto .L62
-					end
-					movi @t0, 18446744073709551615
-					.L62:
-					r0 := t0
-					goto .L46
-				end
-				// @loc ergo_pack_tex.hydro:699
-				// @loc ergo_pack_tex.hydro:700
-				addr_stack @t0, frame.l1
-				a0 := t0
-				t0 = mem64[stack + frame.l28]
-				t0 = zext8(t0)
-				a1 := t0
-				addr_stack @t0, frame.l30
-				a2 := t0
-				invoke tex.mip_layout_hdr
-				t0 := r0
-				r_s1 := t0
-				// @loc ergo_pack_tex.hydro:701
-				if r_s1 ~= 0 then
-					// @loc ergo_pack_tex.hydro:702
-					t0 = mem64[r_s0]
-					a0 := t0
-					t0 = mem64[r_s0 + 48]
-					a1 := t0
-					invoke bf.free_texture
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc ergo_pack_tex.hydro:703
-					if r_s1 == 0 then
-						t0 = 0
-						goto .L63
-					end
-					movi @t0, 18446744073709551613
-					if r_s1 == t0 then
-						movi @t0, 18446744073709551614
-						goto .L63
-					end
-					movi @t0, 18446744073709551612
-					if r_s1 == t0 then
-						movi @t0, 18446744073709551612
-						goto .L63
-					end
-					movi @t0, 18446744073709551615
-					.L63:
-					r0 := t0
-					goto .L46
-				end
-				// @loc ergo_pack_tex.hydro:705
-				addr_stack @t0, frame.l31
-				mem64[stack + frame.e1] = t0
-				t0 = mem64[r_s0 + 8]
-				t1 = mem64[stack + frame.e1]
-				mem64[t1] = t0
-				t0 = mem64[r_s0 + 16]
-				t1 = mem64[stack + frame.e1]
-				t1 += 8
-				mem64[t1] = t0
-				addr_stack @t0, frame.l29
-				t1 = mem64[stack + frame.e1]
-				t1 += 16
-				mem64[t1] = t0
-				t0 := r_s3
-				t1 = mem64[stack + frame.e1]
-				t1 += 24
-				mem64[t1] = t0
-				addr_stack @t0, frame.l30
-				t0 = mem32[t0 + 20]
-				t1 = mem64[stack + frame.e1]
-				t1 += 32
-				mem64[t1] = t0
-				t0 = mem64[stack + frame.l27]
-				t1 = mem64[stack + frame.e1]
-				t1 += 40
-				mem64[t1] = t0
-				t0 = mem64[stack + frame.l17]
-				t1 = mem64[stack + frame.e1]
-				t1 += 48
-				mem64[t1] = t0
-				// @loc ergo_pack_tex.hydro:714
-				addr_stack @t0, frame.l31
-				a0 := t0
-				invoke tex.decode_mip_ex
-				t0 := r0
-				r_s1 := t0
-				// @loc ergo_pack_tex.hydro:715
-				if r_s1 ~= 0 then
-					// @loc ergo_pack_tex.hydro:716
-					t0 = mem64[r_s0]
-					a0 := t0
-					t0 = mem64[r_s0 + 48]
-					a1 := t0
-					invoke bf.free_texture
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc ergo_pack_tex.hydro:717
-					if r_s1 == 0 then
-						t0 = 0
-						goto .L64
-					end
-					movi @t0, 18446744073709551613
-					if r_s1 == t0 then
-						movi @t0, 18446744073709551614
-						goto .L64
-					end
-					movi @t0, 18446744073709551612
-					if r_s1 == t0 then
-						movi @t0, 18446744073709551612
-						goto .L64
-					end
-					movi @t0, 18446744073709551615
-					.L64:
-					r0 := t0
-					goto .L46
-				end
-				// @loc ergo_pack_tex.hydro:720
-				addr_stack @t0, frame.l10
-				t0 = mem32[t0 + 4]
-				if t0 == 0 then
-					// @loc ergo_pack_tex.hydro:721
-					addr_stack @t0, frame.l32
-					mem64[stack + frame.e1] = t0
-					t0 := r_s3
-					t1 = mem64[stack + frame.e1]
-					mem64[t1] = t0
-					addr_stack @t0, frame.l30
-					t0 = mem32[t0 + 12]
-					t1 = mem64[stack + frame.e1]
-					t1 += 8
-					mem32[t1] = t0
-					t0 = mem64[stack + frame.l28]
-					t1 = mem64[stack + frame.e1]
-					t1 += 12
-					mem32[t1] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e1]
-					t1 += 16
-					mem64[t1] = t0
-					// @loc ergo_pack_tex.hydro:727
-					t0 = mem64[r_s0]
-					a0 := t0
-					t0 = mem64[r_s0 + 48]
-					a1 := t0
-					addr_stack @t0, frame.l32
-					a2 := t0
-					invoke bf.upload_tex_mip
-					t0 := r0
-					t0 = sext32(t0)
-					mem64[stack + frame.l16] = t0
-					// @loc ergo_pack_tex.hydro:728
-					if t0 ~= 0 then
-						// @loc ergo_pack_tex.hydro:729
-						t0 = mem64[r_s0]
-						a0 := t0
-						t0 = mem64[r_s0 + 48]
-						a1 := t0
-						invoke bf.free_texture
-						t0 := r0
-						t0 = sext32(t0)
-						// @loc ergo_pack_tex.hydro:730
-						t0 = mem64[stack + frame.l16]
-						r0 := t0
-						goto .L46
-					end
-				else
-					// @loc ergo_pack_tex.hydro:733
-					addr_stack @t0, frame.l30
-					t0 = mem32[t0]
-					t0:32 += 3
-					t0 >>= 2
-					r_s2 := t0
-					// @loc ergo_pack_tex.hydro:734
-					addr_stack @t0, frame.l30
-					t0 = mem32[t0 + 4]
-					t0:32 += 3
-					t0 >>= 2
-					mem64[stack + frame.l34] = t0
-					// @loc ergo_pack_tex.hydro:735
-					addr_stack @t0, frame.l10
-					t0 = mem32[t0 + 12]
-					t1 := t0
-					t0 := r_s2
-					t0 *= t1
-					mem64[stack + frame.l35] = t0
-					// @loc ergo_pack_tex.hydro:736
-					addr_stack @t0, frame.l30
-					t0 = mem32[t0 + 12]
-					mem64[stack + frame.l36] = t0
-					// @loc ergo_pack_tex.hydro:737
-					t1 = mem64[stack + frame.l35]
-					if t0 >u t1 then
-						// @loc ergo_pack_tex.hydro:738
-						t0 = 1
-						r_s2 := t0
-						t0 = mem64[stack + frame.l34]
-						mem64[stack + frame.e1] = t0
-						.L65:
-						t1 = mem64[stack + frame.e1]
-						if r_s2 >=u t1 then
-							goto .L67
-						end
-						// @loc ergo_pack_tex.hydro:739
-						t0 := r_s3
-						mem64[stack + frame.e2] = t0
-						t0 := r_s2
-						t1 = mem64[stack + frame.l35]
-						t0 *= t1
-						t1 := t0
-						t0 = mem64[stack + frame.e2]
-						t0 += t1
-						mem64[stack + frame.l38] = t0
-						// @loc ergo_pack_tex.hydro:740
-						t0 := r_s3
-						mem64[stack + frame.e2] = t0
-						t0 := r_s2
-						t1 = mem64[stack + frame.l36]
-						t0 *= t1
-						t1 := t0
-						t0 = mem64[stack + frame.e2]
-						t0 += t1
-						mem64[stack + frame.l39] = t0
-						// @loc ergo_pack_tex.hydro:741
-						a0 = mem64[stack + frame.l38]
-						a1 = mem64[stack + frame.l39]
-						t0 = mem64[stack + frame.l35]
-						a2 := t0
-						invoke smem.copy
-						t0 := r0
-						mem64[stack + frame.l40] = t0
-						.L66:
-						r_s2 += 1
-						goto .L65
-						.L67:
-					end
-					// @loc ergo_pack_tex.hydro:744
-					addr_stack @t0, frame.l30
-					t0 = mem32[t0]
-					mem64[stack + frame.e1] = t0
-					addr_stack @t0, frame.l30
-					t0 = mem32[t0 + 4]
-					t1 := t0
-					t0 = mem64[stack + frame.e1]
-					t0 *= t1
-					t0 <<= 2
-					r_s2 := t0
-					// @loc ergo_pack_tex.hydro:745
-					addr_stack @t0, frame.l42
-					mem64[stack + frame.e1] = t0
-					t0 := r_s3
-					t1 = mem64[stack + frame.e1]
-					mem64[t1] = t0
-					t0 = mem64[stack + frame.l34]
-					t1 = mem64[stack + frame.l35]
-					t0 *= t1
-					t1 = mem64[stack + frame.e1]
-					t1 += 8
-					mem64[t1] = t0
-					t0 := r_s4
-					t1 = mem64[stack + frame.e1]
-					t1 += 16
-					mem64[t1] = t0
-					t0 := r_s2
-					t1 = mem64[stack + frame.e1]
-					t1 += 24
-					mem64[t1] = t0
-					addr_stack @t0, frame.l30
-					t0 = mem32[t0]
-					t1 = mem64[stack + frame.e1]
-					t1 += 32
-					mem32[t1] = t0
-					addr_stack @t0, frame.l30
-					t0 = mem32[t0 + 4]
-					t1 = mem64[stack + frame.e1]
-					t1 += 36
-					mem32[t1] = t0
-					addr_stack @t0, frame.l1
-					t0 = mem16[t0 + 6]
-					t1 = mem64[stack + frame.e1]
-					t1 += 40
-					mem16[t1] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e1]
-					t1 += 42
-					mem16[t1] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e1]
-					t1 += 44
-					mem32[t1] = t0
-					// @loc ergo_pack_tex.hydro:756
-					addr_stack @t0, frame.l42
-					a0 := t0
-					invoke tcodec.decode_blocks
-					t0 := r0
-					r_s1 := t0
-					// @loc ergo_pack_tex.hydro:757
-					if r_s1 ~= 0 then
-						// @loc ergo_pack_tex.hydro:758
-						t0 = mem64[r_s0]
-						a0 := t0
-						t0 = mem64[r_s0 + 48]
-						a1 := t0
-						invoke bf.free_texture
-						t0 := r0
-						t0 = sext32(t0)
-						// @loc ergo_pack_tex.hydro:759
-						a0 := r_s1
-						invoke _map_tex_err
-						goto .L46
-					end
-					// @loc ergo_pack_tex.hydro:761
-					addr_stack @t0, frame.l10
-					t0 = mem32[t0 + 16]
-					if t0 ~= 0 then
-						// @loc ergo_pack_tex.hydro:762
-						addr_stack @t0, frame.l30
-						t0 = mem32[t0]
-						mem64[stack + frame.e1] = t0
-						addr_stack @t0, frame.l30
-						t0 = mem32[t0 + 4]
-						t1 := t0
-						t0 = mem64[stack + frame.e1]
-						t0 *= t1
-						mem64[stack + frame.l43] = t0
-						// @loc ergo_pack_tex.hydro:763
-						t0 = 0
-						r_s2 := t0
-						t0 = mem64[stack + frame.l43]
-						mem64[stack + frame.e1] = t0
-						.L68:
-						t1 = mem64[stack + frame.e1]
-						if r_s2 >=u t1 then
-							goto .L70
-						end
-						// @loc ergo_pack_tex.hydro:764
-						t0 := r_s2
-						t0 <<= 2
-						t0 = mem8[r_s4 + t0]
-						mem8[r_s4 + r_s2] = t0
-						.L69:
-						r_s2 += 1
-						goto .L68
-						.L70:
-						// @loc ergo_pack_tex.hydro:766
-						addr_stack @t0, frame.l45
-						mem64[stack + frame.e1] = t0
-						t0 := r_s4
-						t1 = mem64[stack + frame.e1]
-						mem64[t1] = t0
-						addr_stack @t0, frame.l30
-						t0 = mem32[t0]
-						t1 = mem64[stack + frame.e1]
-						t1 += 8
-						mem32[t1] = t0
-						t0 = mem64[stack + frame.l28]
-						t1 = mem64[stack + frame.e1]
-						t1 += 12
-						mem32[t1] = t0
-						t0 = 0
-						t1 = mem64[stack + frame.e1]
-						t1 += 16
-						mem64[t1] = t0
-						// @loc ergo_pack_tex.hydro:772
-						t0 = mem64[r_s0]
-						a0 := t0
-						t0 = mem64[r_s0 + 48]
-						a1 := t0
-						addr_stack @t0, frame.l45
-						a2 := t0
-						invoke bf.upload_tex_mip
-						t0 := r0
-						t0 = sext32(t0)
-						mem64[stack + frame.l16] = t0
-					else
-						// @loc ergo_pack_tex.hydro:774
-						addr_stack @t0, frame.l46
-						mem64[stack + frame.e1] = t0
-						t0 := r_s4
-						t1 = mem64[stack + frame.e1]
-						mem64[t1] = t0
-						addr_stack @t0, frame.l30
-						t0 = mem32[t0]
-						t0:32 <<= 2
-						t1 = mem64[stack + frame.e1]
-						t1 += 8
-						mem32[t1] = t0
-						t0 = mem64[stack + frame.l28]
-						t1 = mem64[stack + frame.e1]
-						t1 += 12
-						mem32[t1] = t0
-						t0 = 0
-						t1 = mem64[stack + frame.e1]
-						t1 += 16
-						mem64[t1] = t0
-						// @loc ergo_pack_tex.hydro:780
-						t0 = mem64[r_s0]
-						a0 := t0
-						t0 = mem64[r_s0 + 48]
-						a1 := t0
-						addr_stack @t0, frame.l46
-						a2 := t0
-						invoke bf.upload_tex_mip
-						t0 := r0
-						t0 = sext32(t0)
-						mem64[stack + frame.l16] = t0
-					end
-					// @loc ergo_pack_tex.hydro:782
-					t0 = mem64[stack + frame.l16]
-					if t0 ~= 0 then
-						// @loc ergo_pack_tex.hydro:783
-						t0 = mem64[r_s0]
-						a0 := t0
-						t0 = mem64[r_s0 + 48]
-						a1 := t0
-						invoke bf.free_texture
-						t0 := r0
-						t0 = sext32(t0)
-						// @loc ergo_pack_tex.hydro:784
-						t0 = mem64[stack + frame.l16]
-						r0 := t0
-						goto .L46
-					end
-				end
-				.L60:
-				t0 = mem64[stack + frame.l28]
-				t0:32 += 1
-				mem64[stack + frame.l28] = t0
-				goto .L59
-				.L61:
-				// @loc ergo_pack_tex.hydro:788
-				r0 = 0
-				goto .L46
-			end
-			// @loc ergo_pack_tex.hydro:792
-			addr_stack @t0, frame.l6
+			// @loc ergo_pack_tex.hydro:516
+			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 20]
 			mem64[stack + frame.e0] = t0
 			t0 += 63
 			movi @t1, 18446744073709551552
 			t0 &= t1
 			r_s4 := t0
-			// @loc ergo_pack_tex.hydro:793
-			r_s3 = 0
-			// @loc ergo_pack_tex.hydro:794
-			addr_stack @t0, frame.l5
+			// @loc ergo_pack_tex.hydro:517
+			r_s1 = 0
+			// @loc ergo_pack_tex.hydro:518
+			addr_stack @t0, frame.l6
 			t0 = mem8[t0 + 17]
 			if t0 == 2 then
-				// @loc ergo_pack_tex.hydro:795
+				// @loc ergo_pack_tex.hydro:519
 				movi @t0, 147456
 				mem64[stack + frame.e0] = t0
 				t0 += 63
 				movi @t1, 18446744073709551552
 				t0 &= t1
-				r_s3 := t0
+				r_s1 := t0
 			else
-				// @loc ergo_pack_tex.hydro:796
-				addr_stack @t0, frame.l5
+				// @loc ergo_pack_tex.hydro:520
+				addr_stack @t0, frame.l6
 				t0 = mem8[t0 + 17]
 				if t0 == 3 then
-					// @loc ergo_pack_tex.hydro:797
+					// @loc ergo_pack_tex.hydro:521
 					t0 = mem64[r_s0 + 8]
 					a0 := t0
 					t0 = mem64[r_s0 + 16]
 					a1 := t0
-					addr_stack @t0, frame.l5
+					addr_stack @t0, frame.l6
 					a2 := t0
 					invoke tex.tex_corphish_dec_scratch
 					t0 := r0
-					r_s2 := t0
-					// @loc ergo_pack_tex.hydro:798
-					if r_s2 == 0 then
-						// @loc ergo_pack_tex.hydro:799
-						t0 = mem64[r_s0]
-						a0 := t0
-						t0 = mem64[r_s0 + 48]
-						a1 := t0
-						invoke bf.free_texture
-						t0 := r0
-						t0 = sext32(t0)
-						// @loc ergo_pack_tex.hydro:800
+					r_s3 := t0
+					// @loc ergo_pack_tex.hydro:522
+					if r_s3 == 0 then
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L46
 					end
-					// @loc ergo_pack_tex.hydro:802
-					t0 := r_s2
+					// @loc ergo_pack_tex.hydro:523
+					t0 := r_s3
 					t0 += 63
 					movi @t1, 18446744073709551552
 					t0 &= t1
-					r_s3 := t0
+					r_s1 := t0
 				end
 			end
-			// @loc ergo_pack_tex.hydro:804
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0]
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 *= t1
-			t0 <<= 2
-			mem64[stack + frame.l50] = t0
-			// @loc ergo_pack_tex.hydro:805
-			t0 = 0
-			mem64[stack + frame.l51] = t0
-			// @loc ergo_pack_tex.hydro:806
-			addr_stack @t0, frame.l10
-			t0 = mem32[t0 + 4]
+			// @loc ergo_pack_tex.hydro:527
+			t0 = mem64[stack + frame.l5]
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:807
-				t0 = mem64[stack + frame.l50]
-				t0 += 63
-				movi @t1, 18446744073709551552
-				t0 &= t1
-				mem64[stack + frame.l51] = t0
+				goto .L49
 			end
-			// @loc ergo_pack_tex.hydro:811
-			addr_stack @t0, frame.l10
-			t0 = mem32[t0 + 4]
-			if t0 ~= 0 then
-				goto .L71
+			if r_s1 ~= 0 then
+				goto .L49
 			end
-			if r_s3 ~= 0 then
-				goto .L71
+			t0 = mem64[r_s0 + 48]
+			t0 = mem32[t0 + 44]
+			if t0 >u 1 then
+				goto .L49
 			end
 			t0 = mem64[r_s0 + 48]
 			t0 = mem32[t0 + 32]
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 12]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L71
+				goto .L49
 			end
 			t0 = mem64[r_s0 + 32]
 			if t0 == 0 then
-				goto .L72
+				goto .L50
 			end
 			t0 = mem64[r_s0 + 40]
 			if t0 >=u r_s4 then
-				goto .L71
+				goto .L49
 			end
-			.L72:
-			// @loc ergo_pack_tex.hydro:812
-			t0 = mem64[r_s0 + 48]
-			t0 = mem64[t0 + 8]
-			r_s2 := t0
-			// @loc ergo_pack_tex.hydro:813
+			.L50:
+			// @loc ergo_pack_tex.hydro:528
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 16]
 			a1 := t0
-			addr_stack @t0, frame.l5
-			a2 := t0
-			a3 := r_s2
 			addr_stack @t0, frame.l6
+			a2 := t0
+			t0 = mem64[r_s0 + 48]
+			t0 = mem64[t0 + 8]
+			a3 := t0
+			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 20]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -3497,84 +2180,82 @@ tex_load_memory:
 			end
 			invoke tex.decode_mip
 			t0 := r0
-			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:814
-			if r_s1 ~= 0 then
-				// @loc ergo_pack_tex.hydro:815
-				t0 = mem64[r_s0]
-				a0 := t0
-				t0 = mem64[r_s0 + 48]
-				a1 := t0
-				invoke bf.free_texture
-				t0 := r0
-				t0 = sext32(t0)
-				// @loc ergo_pack_tex.hydro:816
-				a0 := r_s1
-				invoke _map_tex_err
-				goto .L46
-			end
-			// @loc ergo_pack_tex.hydro:818
-			r0 = 0
-			goto .L46
-			.L71:
-			// @loc ergo_pack_tex.hydro:821
-			t0 := r_s4
-			t1 = mem64[stack + frame.l51]
-			t0 += t1
-			t0 += r_s3
 			r_s2 := t0
-			// @loc ergo_pack_tex.hydro:822
+			// @loc ergo_pack_tex.hydro:529
+			if r_s2 == 0 then
+				t0 = 0
+				goto .L51
+			end
+			movi @t0, 18446744073709551613
+			if r_s2 == t0 then
+				movi @t0, 18446744073709551614
+				goto .L51
+			end
+			movi @t0, 18446744073709551612
+			if r_s2 == t0 then
+				movi @t0, 18446744073709551612
+				goto .L51
+			end
+			movi @t0, 18446744073709551615
+			.L51:
+			r0 := t0
+			goto .L46
+			.L49:
+			// @loc ergo_pack_tex.hydro:531
+			t0 = 0
+			mem64[stack + frame.l12] = t0
+			// @loc ergo_pack_tex.hydro:532
+			t0 = mem64[stack + frame.l5]
+			if t0 ~= 0 then
+				addr_stack @t0, frame.l8
+				t0 = mem32[t0]
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l8
+				t0 = mem32[t0 + 4]
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 *= t1
+				t0 <<= 2
+				mem64[stack + frame.e0] = t0
+				t0 += 63
+				movi @t1, 18446744073709551552
+				t0 &= t1
+				mem64[stack + frame.l12] = t0
+			end
+			// @loc ergo_pack_tex.hydro:533
 			t0 = mem64[r_s0 + 32]
 			if t0 == 0 then
-				goto .L74
+				goto .L53
 			end
 			t0 = mem64[r_s0 + 40]
-			if t0 >=u r_s2 then
-				goto .L73
+			mem64[stack + frame.e0] = t0
+			t0 := r_s4
+			t1 = mem64[stack + frame.l12]
+			t0 += t1
+			t0 += r_s1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 >=u t1 then
+				goto .L52
 			end
-			.L74:
-			// @loc ergo_pack_tex.hydro:823
-			t0 = mem64[r_s0]
-			a0 := t0
-			t0 = mem64[r_s0 + 48]
-			a1 := t0
-			invoke bf.free_texture
-			t0 := r0
-			t0 = sext32(t0)
-			// @loc ergo_pack_tex.hydro:824
+			.L53:
 			movi @t0, 18446744073709551614
 			r0 := t0
 			goto .L46
-			.L73:
-			// @loc ergo_pack_tex.hydro:827
+			.L52:
+			// @loc ergo_pack_tex.hydro:534
 			t0 = mem64[r_s0 + 32]
-			r_s2 := t0
-			// @loc ergo_pack_tex.hydro:828
-			t0 = mem64[r_s0 + 32]
+			r_s3 := t0
+			// @loc ergo_pack_tex.hydro:535
+			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.l55] = t0
-			// @loc ergo_pack_tex.hydro:829
-			t0 = 0
-			mem64[stack + frame.l56] = t0
-			// @loc ergo_pack_tex.hydro:830
-			if r_s3 >u 0 then
-				// @loc ergo_pack_tex.hydro:831
-				t0 = mem64[r_s0 + 32]
-				mem64[stack + frame.e0] = t0
-				t0 := r_s4
-				t1 = mem64[stack + frame.l51]
-				t0 += t1
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 += t1
-				mem64[stack + frame.l56] = t0
-			end
-			// @loc ergo_pack_tex.hydro:835
-			addr_stack @t0, frame.l57
+			r_s4 := t0
+			// @loc ergo_pack_tex.hydro:536
+			addr_stack @t0, frame.l15
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 8]
 			t1 = mem64[stack + frame.e0]
@@ -3583,460 +2264,835 @@ tex_load_memory:
 			t1 = mem64[stack + frame.e0]
 			t1 += 8
 			mem64[t1] = t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l6
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem64[t1] = t0
-			t0 := r_s2
+			t0 := r_s3
 			t1 = mem64[stack + frame.e0]
 			t1 += 24
 			mem64[t1] = t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 20]
 			t1 = mem64[stack + frame.e0]
 			t1 += 32
 			mem64[t1] = t0
-			t0 = mem64[stack + frame.l56]
+			t0 := r_s4
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l12]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			t1 += 40
 			mem64[t1] = t0
-			t0 := r_s3
+			t0 := r_s1
 			t1 = mem64[stack + frame.e0]
 			t1 += 48
 			mem64[t1] = t0
-			// @loc ergo_pack_tex.hydro:844
-			addr_stack @t0, frame.l57
+			// @loc ergo_pack_tex.hydro:542
+			addr_stack @t0, frame.l15
 			a0 := t0
 			invoke tex.decode_mip_ex
 			t0 := r0
-			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:845
-			if r_s1 ~= 0 then
-				// @loc ergo_pack_tex.hydro:846
-				t0 = mem64[r_s0]
-				a0 := t0
-				t0 = mem64[r_s0 + 48]
-				a1 := t0
-				invoke bf.free_texture
-				t0 := r0
-				t0 = sext32(t0)
-				// @loc ergo_pack_tex.hydro:847
-				a0 := r_s1
-				invoke _map_tex_err
+			r_s2 := t0
+			// @loc ergo_pack_tex.hydro:543
+			if r_s2 ~= 0 then
+				if r_s2 == 0 then
+					t0 = 0
+					goto .L54
+				end
+				movi @t0, 18446744073709551613
+				if r_s2 == t0 then
+					movi @t0, 18446744073709551614
+					goto .L54
+				end
+				movi @t0, 18446744073709551612
+				if r_s2 == t0 then
+					movi @t0, 18446744073709551612
+					goto .L54
+				end
+				movi @t0, 18446744073709551615
+				.L54:
+				r0 := t0
 				goto .L46
 			end
-			// @loc ergo_pack_tex.hydro:850
-			t0 = mem64[r_s0 + 48]
-			t0 = mem64[t0 + 8]
-			mem64[stack + frame.l58] = t0
-			// @loc ergo_pack_tex.hydro:851
-			t0 = mem64[r_s0 + 48]
-			t0 = mem32[t0 + 32]
-			r_s3 := t0
-			// @loc ergo_pack_tex.hydro:852
-			addr_stack @t0, frame.l6
+			// @loc ergo_pack_tex.hydro:544
+			addr_stack @t0, frame.l16
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			mem64[t1 + 8] = t0
+			mem64[t1 + 16] = t0
+			t0 := r_s3
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 12]
-			mem64[stack + frame.l60] = t0
-			// @loc ergo_pack_tex.hydro:854
-			addr_stack @t0, frame.l10
-			t0 = mem32[t0 + 4]
-			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:856
-				addr_stack @t0, frame.l6
+			t1 = mem64[stack + frame.e0]
+			t1 += 8
+			mem32[t1] = t0
+			t0 = mem64[stack + frame.l4]
+			t1 = mem64[stack + frame.e0]
+			t1 += 12
+			mem32[t1] = t0
+			// @loc ergo_pack_tex.hydro:547
+			t0 = mem64[stack + frame.l5]
+			if t0 ~= 0 then
+				// @loc ergo_pack_tex.hydro:548
+				t0 = mem64[stack + frame.l2]
+				t0 = mem8[t0]
+				r_s1 := t0
+				// @loc ergo_pack_tex.hydro:549
+				t0 = mem64[stack + frame.l2]
+				t0 = mem8[t0 + 1]
+				mem64[stack + frame.l18] = t0
+				// @loc ergo_pack_tex.hydro:550
+				addr_stack @t0, frame.l8
 				t0 = mem32[t0 + 4]
-				mem64[stack + frame.l61] = t0
-				// @loc ergo_pack_tex.hydro:857
-				addr_stack @t0, frame.l6
+				t1 = mem64[stack + frame.l18]
+				t0 += t1
+				t0 -= 1
+				t1 = mem64[stack + frame.l18]
+				if t1 == 0 then
+					t0 = 0
+				else
+					if_arch x86
+						mov rax, @t0
+						xor edx, edx
+						div @t1
+						mov @t0, rax
+					elseif_arch aarch64
+						udiv @t0, @t0, @t1
+					end
+				end
+				mem64[stack + frame.l19] = t0
+				// @loc ergo_pack_tex.hydro:551
+				addr_stack @t0, frame.l8
 				t0 = mem32[t0]
+				t0 += r_s1
+				t0 -= 1
+				t1 := r_s1
+				if t1 == 0 then
+					t0 = 0
+				else
+					if_arch x86
+						mov rax, @t0
+						xor edx, edx
+						div @t1
+						mov @t0, rax
+					elseif_arch aarch64
+						udiv @t0, @t0, @t1
+					end
+				end
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l10
-				t0 = mem32[t0 + 12]
+				t0 = mem64[stack + frame.l2]
+				t0 = mem8[t0 + 2]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 *= t1
-				mem64[stack + frame.l62] = t0
-				// @loc ergo_pack_tex.hydro:858
-				addr_stack @t0, frame.l10
-				t0 = mem32[t0 + 8]
-				if t0 ~= 0 then
-					// @loc ergo_pack_tex.hydro:859
-					addr_stack @t0, frame.l6
-					t0 = mem32[t0 + 4]
-					t0:32 += 3
-					t0 >>= 2
-					mem64[stack + frame.l61] = t0
-					// @loc ergo_pack_tex.hydro:860
-					addr_stack @t0, frame.l6
-					t0 = mem32[t0]
-					t0:32 += 3
-					t0 >>= 2
+				mem64[stack + frame.l20] = t0
+				// @loc ergo_pack_tex.hydro:552
+				addr_stack @t0, frame.l8
+				t0 = mem32[t0 + 12]
+				mem64[stack + frame.l21] = t0
+				// @loc ergo_pack_tex.hydro:553
+				t1 = mem64[stack + frame.l20]
+				if t0 <u t1 then
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L46
+				end
+				// @loc ergo_pack_tex.hydro:554
+				t0 = mem64[stack + frame.l21]
+				t1 = mem64[stack + frame.l20]
+				if t0 >u t1 then
+					// @loc ergo_pack_tex.hydro:555
+					t0 = 1
+					r_s1 := t0
+					t0 = mem64[stack + frame.l19]
 					mem64[stack + frame.e0] = t0
-					addr_stack @t0, frame.l10
-					t0 = mem32[t0 + 12]
+					.L55:
+					t1 = mem64[stack + frame.e0]
+					if r_s1 >=u t1 then
+						goto .L57
+					end
+					// @loc ergo_pack_tex.hydro:556
+					t0 := r_s1
+					t1 = mem64[stack + frame.l20]
+					t0 *= t1
+					t1 := r_s3
+					t0 += t1
+					a0 := t0
+					t0 := r_s1
+					t1 = mem64[stack + frame.l21]
+					t0 *= t1
+					t1 := r_s3
+					t0 += t1
+					a1 := t0
+					t0 = mem64[stack + frame.l20]
+					a2 := t0
+					invoke smem.move
+					t0 := r0
+					mem64[stack + frame.l23] = t0
+					.L56:
+					r_s1 += 1
+					goto .L55
+					.L57:
+				end
+				// @loc ergo_pack_tex.hydro:559
+				addr_stack @t0, frame.l24
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				mem64[t1 + 8] = t0
+				mem64[t1 + 16] = t0
+				mem64[t1 + 24] = t0
+				mem64[t1 + 32] = t0
+				mem64[t1 + 40] = t0
+				t0 := r_s3
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				t0 = mem64[stack + frame.l19]
+				t1 = mem64[stack + frame.l20]
+				t0 *= t1
+				t1 = mem64[stack + frame.e0]
+				t1 += 8
+				mem64[t1] = t0
+				t0 := r_s4
+				t1 = mem64[stack + frame.e0]
+				t1 += 16
+				mem64[t1] = t0
+				t0 = mem64[stack + frame.l12]
+				t1 = mem64[stack + frame.e0]
+				t1 += 24
+				mem64[t1] = t0
+				addr_stack @t0, frame.l8
+				t0 = mem32[t0]
+				t1 = mem64[stack + frame.e0]
+				t1 += 32
+				mem32[t1] = t0
+				addr_stack @t0, frame.l8
+				t0 = mem32[t0 + 4]
+				t1 = mem64[stack + frame.e0]
+				t1 += 36
+				mem32[t1] = t0
+				t0 = mem64[stack + frame.l1]
+				t0 = mem16[t0 + 6]
+				t1 = mem64[stack + frame.e0]
+				t1 += 40
+				mem16[t1] = t0
+				// @loc ergo_pack_tex.hydro:564
+				addr_stack @t0, frame.l24
+				a0 := t0
+				invoke tcodec.decode_blocks
+				t0 := r0
+				r_s2 := t0
+				// @loc ergo_pack_tex.hydro:565
+				if r_s2 ~= 0 then
+					if r_s2 == 0 then
+						t0 = 0
+						goto .L58
+					end
+					movi @t0, 18446744073709551613
+					if r_s2 == t0 then
+						movi @t0, 18446744073709551614
+						goto .L58
+					end
+					movi @t0, 18446744073709551612
+					if r_s2 == t0 then
+						movi @t0, 18446744073709551612
+						goto .L58
+					end
+					movi @t0, 18446744073709551615
+					.L58:
+					r0 := t0
+					goto .L46
+				end
+				// @loc ergo_pack_tex.hydro:566
+				addr_stack @t0, frame.l16
+				mem64[stack + frame.e0] = t0
+				t0 := r_s4
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				// @loc ergo_pack_tex.hydro:567
+				addr_stack @t0, frame.l16
+				t0 += 8
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l8
+				t0 = mem32[t0]
+				t0:32 <<= 2
+				t1 = mem64[stack + frame.e0]
+				mem32[t1] = t0
+				// @loc ergo_pack_tex.hydro:568
+				t0 = mem64[r_s0 + 48]
+				t0 = mem32[t0 + 36]
+				if t0 == 7 then
+					// @loc ergo_pack_tex.hydro:569
+					t0 = 0
+					r_s1 := t0
+					addr_stack @t0, frame.l8
+					t0 = mem32[t0]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t0, frame.l8
+					t0 = mem32[t0 + 4]
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 *= t1
-					mem64[stack + frame.l62] = t0
-				end
-				// @loc ergo_pack_tex.hydro:862
-				t0 = mem64[stack + frame.l62]
-				t1 = mem64[stack + frame.l60]
-				if t0 >u t1 then
-					t0 = mem64[stack + frame.l60]
-					mem64[stack + frame.l62] = t0
-				end
-				// @loc ergo_pack_tex.hydro:863
-				t0 = mem64[stack + frame.l62]
-				if t0 >u r_s3 then
-					t0 := r_s3
-					mem64[stack + frame.l62] = t0
-				end
-				// @loc ergo_pack_tex.hydro:865
-				t0 = mem64[stack + frame.l60]
-				if r_s3 == t0 then
-					// @loc ergo_pack_tex.hydro:866
-					t0 = mem64[stack + frame.l58]
-					a0 := t0
-					t0 := r_s2
-					a1 := t0
-					t0 = mem64[stack + frame.l61]
-					t1 = mem64[stack + frame.l60]
-					t0 *= t1
-					a2 := t0
-					invoke smem.copy
-					t0 := r0
-					mem64[stack + frame.l63] = t0
-				else
-					// @loc ergo_pack_tex.hydro:868
-					t0 = 0
-					r_s4 := t0
-					t0 = mem64[stack + frame.l61]
 					mem64[stack + frame.e0] = t0
-					.L75:
+					.L59:
 					t1 = mem64[stack + frame.e0]
-					if r_s4 >=u t1 then
-						goto .L77
+					if r_s1 >=u t1 then
+						goto .L61
 					end
-					// @loc ergo_pack_tex.hydro:869
-					t0 := r_s4
-					t0 *= r_s3
-					t1 := t0
-					t0 = mem64[stack + frame.l58]
-					t0 += t1
-					mem64[stack + frame.l65] = t0
-					// @loc ergo_pack_tex.hydro:870
-					t0 := r_s2
-					mem64[stack + frame.e1] = t0
-					t0 := r_s4
-					t1 = mem64[stack + frame.l60]
-					t0 *= t1
-					t1 := t0
-					t0 = mem64[stack + frame.e1]
-					t0 += t1
-					mem64[stack + frame.l66] = t0
-					// @loc ergo_pack_tex.hydro:871
-					a0 = mem64[stack + frame.l65]
-					a1 = mem64[stack + frame.l66]
-					t0 = mem64[stack + frame.l62]
-					a2 := t0
-					invoke smem.copy
-					t0 := r0
-					mem64[stack + frame.l67] = t0
-					.L76:
-					r_s4 += 1
-					goto .L75
-					.L77:
+					// @loc ergo_pack_tex.hydro:570
+					t0 := r_s1
+					t0 <<= 2
+					t0 = mem8[r_s4 + t0]
+					mem8[r_s4 + r_s1] = t0
+					.L60:
+					r_s1 += 1
+					goto .L59
+					.L61:
+					// @loc ergo_pack_tex.hydro:572
+					addr_stack @t0, frame.l16
+					t0 += 8
+					mem64[stack + frame.e0] = t0
+					addr_stack @t0, frame.l8
+					t0 = mem32[t0]
+					t1 = mem64[stack + frame.e0]
+					mem32[t1] = t0
 				end
-				// @loc ergo_pack_tex.hydro:874
-				r0 = 0
-				goto .L46
 			end
-			// @loc ergo_pack_tex.hydro:878
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0]
-			t0:32 += 3
-			t0 >>= 2
-			r_s4 := t0
-			// @loc ergo_pack_tex.hydro:879
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0 + 4]
-			t0:32 += 3
-			t0 >>= 2
-			mem64[stack + frame.l69] = t0
-			// @loc ergo_pack_tex.hydro:880
-			addr_stack @t0, frame.l10
-			t0 = mem32[t0 + 12]
-			t1 := t0
-			t0 := r_s4
-			t0 *= t1
-			mem64[stack + frame.l70] = t0
-			// @loc ergo_pack_tex.hydro:881
-			t0 = mem64[stack + frame.l60]
-			t1 = mem64[stack + frame.l70]
-			if t0 >u t1 then
-				// @loc ergo_pack_tex.hydro:883
-				t0 = 1
-				r_s4 := t0
-				t0 = mem64[stack + frame.l69]
-				mem64[stack + frame.e0] = t0
-				.L78:
-				t1 = mem64[stack + frame.e0]
-				if r_s4 >=u t1 then
-					goto .L80
-				end
-				// @loc ergo_pack_tex.hydro:884
-				t0 := r_s2
-				mem64[stack + frame.e1] = t0
-				t0 := r_s4
-				t1 = mem64[stack + frame.l70]
-				t0 *= t1
-				t1 := t0
-				t0 = mem64[stack + frame.e1]
-				t0 += t1
-				mem64[stack + frame.l72] = t0
-				// @loc ergo_pack_tex.hydro:885
-				t0 := r_s2
-				mem64[stack + frame.e1] = t0
-				t0 := r_s4
-				t1 = mem64[stack + frame.l60]
-				t0 *= t1
-				t1 := t0
-				t0 = mem64[stack + frame.e1]
-				t0 += t1
-				mem64[stack + frame.l73] = t0
-				// @loc ergo_pack_tex.hydro:886
-				a0 = mem64[stack + frame.l72]
-				a1 = mem64[stack + frame.l73]
-				t0 = mem64[stack + frame.l70]
-				a2 := t0
-				invoke smem.copy
-				t0 := r0
-				mem64[stack + frame.l74] = t0
-				.L79:
-				r_s4 += 1
-				goto .L78
-				.L80:
-			end
-			// @loc ergo_pack_tex.hydro:890
-			addr_stack @t0, frame.l75
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			t0 = mem64[stack + frame.l69]
-			t1 = mem64[stack + frame.l70]
-			t0 *= t1
-			t1 = mem64[stack + frame.e0]
-			t1 += 8
-			mem64[t1] = t0
-			t0 = mem64[stack + frame.l55]
-			t1 = mem64[stack + frame.e0]
-			t1 += 16
-			mem64[t1] = t0
-			t0 = mem64[stack + frame.l50]
-			t1 = mem64[stack + frame.e0]
-			t1 += 24
-			mem64[t1] = t0
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0]
-			t1 = mem64[stack + frame.e0]
-			t1 += 32
-			mem32[t1] = t0
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0 + 4]
-			t1 = mem64[stack + frame.e0]
-			t1 += 36
-			mem32[t1] = t0
-			addr_stack @t0, frame.l1
-			t0 = mem16[t0 + 6]
-			t1 = mem64[stack + frame.e0]
-			t1 += 40
-			mem16[t1] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t1 += 42
-			mem16[t1] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t1 += 44
-			mem32[t1] = t0
-			// @loc ergo_pack_tex.hydro:901
-			addr_stack @t0, frame.l75
+			// @loc ergo_pack_tex.hydro:575
+			t0 = mem64[r_s0]
 			a0 := t0
-			invoke tcodec.decode_blocks
+			t0 = mem64[r_s0 + 48]
+			a1 := t0
+			addr_stack @t0, frame.l16
+			a2 := t0
+			invoke bf.upload_tex_mip
 			t0 := r0
-			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:902
-			if r_s1 ~= 0 then
-				// @loc ergo_pack_tex.hydro:903
-				t0 = mem64[r_s0]
-				a0 := t0
-				t0 = mem64[r_s0 + 48]
-				a1 := t0
-				invoke bf.free_texture
-				t0 := r0
-				t0 = sext32(t0)
-				// @loc ergo_pack_tex.hydro:904
-				a0 := r_s1
-				invoke _map_tex_err
-				goto .L46
-			end
-			// @loc ergo_pack_tex.hydro:907
-			addr_stack @t0, frame.l10
-			t0 = mem32[t0 + 16]
-			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:909
-				addr_stack @t0, frame.l6
-				t0 = mem32[t0]
-				mem64[stack + frame.l76] = t0
-				// @loc ergo_pack_tex.hydro:910
-				t0 = 0
-				r_s4 := t0
-				addr_stack @t0, frame.l6
-				t0 = mem32[t0 + 4]
-				mem64[stack + frame.e0] = t0
-				.L81:
-				t1 = mem64[stack + frame.e0]
-				if r_s4 >=u t1 then
-					goto .L83
-				end
-				// @loc ergo_pack_tex.hydro:911
-				t0 := r_s4
-				t0 *= r_s3
-				t1 := t0
-				t0 = mem64[stack + frame.l58]
-				t0 += t1
-				r_s1 := t0
-				// @loc ergo_pack_tex.hydro:912
-				t0 = mem64[stack + frame.l55]
-				mem64[stack + frame.e1] = t0
-				t0 := r_s4
-				t1 = mem64[stack + frame.l76]
-				t0 *= t1
-				t0 <<= 2
-				t1 := t0
-				t0 = mem64[stack + frame.e1]
-				t0 += t1
-				r_s2 := t0
-				// @loc ergo_pack_tex.hydro:913
-				t0 = 0
-				r_s0 := t0
-				t0 = mem64[stack + frame.l76]
-				mem64[stack + frame.e1] = t0
-				.L84:
-				t1 = mem64[stack + frame.e1]
-				if r_s0 >=u t1 then
-					goto .L86
-				end
-				// @loc ergo_pack_tex.hydro:914
-				t0 := r_s0
-				t1 := r_s1
-				t0 += t1
-				mem64[stack + frame.e2] = t0
-				t0 := r_s0
-				t0 <<= 2
-				t0 = mem8[r_s2 + t0]
-				t1 = mem64[stack + frame.e2]
-				mem8[t1] = t0
-				.L85:
-				r_s0 += 1
-				goto .L84
-				.L86:
-				.L82:
-				r_s4 += 1
-				goto .L81
-				.L83:
-				// @loc ergo_pack_tex.hydro:917
-				r0 = 0
-				goto .L46
-			end
-			// @loc ergo_pack_tex.hydro:920
-			addr_stack @t0, frame.l6
-			t0 = mem32[t0]
-			t0 <<= 2
-			r_s4 := t0
-			// @loc ergo_pack_tex.hydro:921
-			if r_s3 == r_s4 then
-				// @loc ergo_pack_tex.hydro:922
-				t0 = mem64[stack + frame.l58]
-				a0 := t0
-				t0 = mem64[stack + frame.l55]
-				a1 := t0
-				t0 = mem64[stack + frame.l50]
-				a2 := t0
-				invoke smem.copy
-				t0 := r0
-				mem64[stack + frame.l82] = t0
-			else
-				// @loc ergo_pack_tex.hydro:924
-				t0 := r_s4
-				mem64[stack + frame.l83] = t0
-				// @loc ergo_pack_tex.hydro:925
-				if t0 >u r_s3 then
-					t0 := r_s3
-					mem64[stack + frame.l83] = t0
-				end
-				// @loc ergo_pack_tex.hydro:926
-				t0 = 0
-				r_s0 := t0
-				addr_stack @t0, frame.l6
-				t0 = mem32[t0 + 4]
-				mem64[stack + frame.e0] = t0
-				.L87:
-				t1 = mem64[stack + frame.e0]
-				if r_s0 >=u t1 then
-					goto .L89
-				end
-				// @loc ergo_pack_tex.hydro:927
-				t0 := r_s0
-				t0 *= r_s3
-				t1 := t0
-				t0 = mem64[stack + frame.l58]
-				t0 += t1
-				r_s1 := t0
-				// @loc ergo_pack_tex.hydro:928
-				t0 = mem64[stack + frame.l55]
-				mem64[stack + frame.e1] = t0
-				t0 := r_s0
-				t0 *= r_s4
-				t1 := t0
-				t0 = mem64[stack + frame.e1]
-				t0 += t1
-				r_s2 := t0
-				// @loc ergo_pack_tex.hydro:929
-				a0 := r_s1
-				a1 := r_s2
-				t0 = mem64[stack + frame.l83]
-				a2 := t0
-				invoke smem.copy
-				t0 := r0
-				r_s1 := t0
-				.L88:
-				r_s0 += 1
-				goto .L87
-				.L89:
-			end
-			// @loc ergo_pack_tex.hydro:932
-			r0 = 0
+			t0 = sext32(t0)
+			r0 := t0
 			.L46:
 		end
 		ret
 	end
 
-// @hydro-local pack_load_tex p const*AssetPack ergo_pack_tex.hydro 935 1 2 0 8 7
-// @hydro-local pack_load_tex desc const*PackTexLoadDesc ergo_pack_tex.hydro 935 1 0 0 8 7
-// @hydro-local pack_load_tex loc PackLoc ergo_pack_tex.hydro 940 0 0 40 24 2
-// @hydro-local pack_load_tex rc i32 ergo_pack_tex.hydro 941 1 1 0 4 6
-// @hydro-local pack_load_tex tex_ptr const*u8 ergo_pack_tex.hydro 953 0 0 8 8 2
-// @hydro-local pack_load_tex tex_len u64 ergo_pack_tex.hydro 954 0 0 16 8 2
-// @hydro-local pack_load_tex work_sc *u8 ergo_pack_tex.hydro 955 1 4 0 8 6
-// @hydro-local pack_load_tex work_cap u64 ergo_pack_tex.hydro 956 0 0 24 8 2
-// @hydro-local pack_load_tex rreq PackReadReq ergo_pack_tex.hydro 960 0 0 64 64 2
-// @hydro-local pack_load_tex need_buf u64 ergo_pack_tex.hydro 974 1 3 0 8 6
-// @hydro-local pack_load_tex dst_buf *u8 ergo_pack_tex.hydro 978 0 0 32 8 2
-// @hydro-local pack_load_tex rreq PackReadReq ergo_pack_tex.hydro 981 0 0 128 64 2
-// @hydro-local pack_load_tex udesc TexUploadDesc ergo_pack_tex.hydro 995 0 0 192 64 2
-// @loc ergo_pack_tex.hydro:935
+// @hydro-local tex_load_memory desc const*TexUploadDesc ergo_pack_tex.hydro 578 1 0 0 8 7
+// @hydro-local tex_load_memory hdr tex.TexHeader ergo_pack_tex.hydro 583 0 0 56 128 2
+// @hydro-local tex_load_memory trc i64 ergo_pack_tex.hydro 584 1 1 0 8 6
+// @hydro-local tex_load_memory load_all bool ergo_pack_tex.hydro 595 0 0 8 1 2
+// @hydro-local tex_load_memory mip u8 ergo_pack_tex.hydro 596 1 3 0 1 6
+// @hydro-local tex_load_memory layout tex.TexMipLayout ergo_pack_tex.hydro 608 0 0 184 24 2
+// @hydro-local tex_load_memory caps bt.Caps ergo_pack_tex.hydro 615 0 0 208 64 2
+// @hydro-local tex_load_memory rc i32 ergo_pack_tex.hydro 616 1 1 0 4 6
+// @hydro-local tex_load_memory fmt u32 ergo_pack_tex.hydro 618 1 2 0 4 6
+// @hydro-local tex_load_memory info const*bt.FormatInfo ergo_pack_tex.hydro 619 1 4 0 8 6
+// @hydro-local tex_load_memory decode bool ergo_pack_tex.hydro 621 0 0 16 1 2
+// @hydro-local tex_load_memory mem_flags u32 ergo_pack_tex.hydro 634 0 0 24 4 2
+// @hydro-local tex_load_memory wrap_mode u32 ergo_pack_tex.hydro 638 0 0 32 4 2
+// @hydro-local tex_load_memory alloc_mips u32 ergo_pack_tex.hydro 643 0 0 40 4 2
+// @hydro-local tex_load_memory alloc_flt u32 ergo_pack_tex.hydro 644 0 0 48 4 2
+// @hydro-local tex_load_memory td bt.TextureDesc ergo_pack_tex.hydro 650 0 0 272 48 2
+// @hydro-local tex_load_memory level u32 ergo_pack_tex.hydro 671 1 2 0 4 4
+// @loc ergo_pack_tex.hydro:578
+align 4
+tex_load_memory:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l1: u8[128], l5: u8[24], l6: u8[64], l15: u8[48]), outargs 48, align 16
+			r_s0 := a0
+			// @loc ergo_pack_tex.hydro:579
+			if r_s0 == 0 then
+				goto .L64
+			end
+			t0 = mem64[r_s0]
+			if t0 == 0 then
+				goto .L64
+			end
+			t0 = mem64[r_s0 + 8]
+			if t0 == 0 then
+				goto .L64
+			end
+			t0 = mem64[r_s0 + 16]
+			if t0 == 0 then
+				goto .L64
+			end
+			t0 = mem64[r_s0 + 48]
+			if t0 ~= 0 then
+				goto .L63
+			end
+			.L64:
+			// @loc ergo_pack_tex.hydro:580
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L62
+			.L63:
+			// @loc ergo_pack_tex.hydro:583
+			// @loc ergo_pack_tex.hydro:584
+			t0 = mem64[r_s0 + 8]
+			a0 := t0
+			t0 = mem64[r_s0 + 16]
+			a1 := t0
+			addr_stack @t0, frame.l1
+			a2 := t0
+			invoke tex.open_header
+			t0 := r0
+			r_s1 := t0
+			// @loc ergo_pack_tex.hydro:585
+			if r_s1 ~= 0 then
+				// @loc ergo_pack_tex.hydro:586
+				if r_s1 == 0 then
+					t0 = 0
+					goto .L65
+				end
+				movi @t0, 18446744073709551613
+				if r_s1 == t0 then
+					movi @t0, 18446744073709551614
+					goto .L65
+				end
+				movi @t0, 18446744073709551612
+				if r_s1 == t0 then
+					movi @t0, 18446744073709551612
+					goto .L65
+				end
+				movi @t0, 18446744073709551615
+				.L65:
+				r0 := t0
+				goto .L62
+			end
+			// @loc ergo_pack_tex.hydro:588
+			t0 = mem64[r_s0 + 56]
+			if t0 ~= 0 then
+				// @loc ergo_pack_tex.hydro:589
+				t0 = mem64[r_s0 + 56]
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l1
+				t1 = mem64[stack + frame.e0]
+				a1 = 128
+				.L66:
+				a0 = mem64[t0]
+				mem64[t1] = a0
+				t0 += 8
+				t1 += 8
+				a1 -= 8
+				if a1 >=u 8 then
+					goto .L66
+				end
+			end
+			// @loc ergo_pack_tex.hydro:591
+			addr_stack @t0, frame.l1
+			t0 = mem8[t0 + 26]
+			if t0 == 0 then
+				// @loc ergo_pack_tex.hydro:592
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L62
+			end
+			// @loc ergo_pack_tex.hydro:595
+			t0 = mem32[r_s0 + 24]
+			movi @t1, 4294967294
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, eq
+			elseif_arch x86
+				cmp @t0, @t1
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			if t0 == 0 then
+				goto .L67
+			end
+			addr_stack @t0, frame.l1
+			t0 = mem8[t0 + 26]
+			t1 = 1
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, hi
+			elseif_arch x86
+				cmp @t0, @t1
+				seta r10b
+				movzx @t0:32, r10b
+			end
+			.L67:
+			mem64[stack + frame.l3] = t0
+			// @loc ergo_pack_tex.hydro:596
+			r_s3 = 0
+			// @loc ergo_pack_tex.hydro:597
+			t0 = mem32[r_s0 + 24]
+			movi @t1, 4294967294
+			if t0 == t1 then
+				// @loc ergo_pack_tex.hydro:598
+				r_s3 = 0
+			else
+				// @loc ergo_pack_tex.hydro:599
+				t0 = mem32[r_s0 + 24]
+				movi @t1, 4294967295
+				if t0 == t1 then
+					// @loc ergo_pack_tex.hydro:600
+					addr_stack @t0, frame.l1
+					t0 = mem8[t0 + 26]
+					t0 -= 1
+					t0 = zext8(t0)
+					r_s3 := t0
+				else
+					// @loc ergo_pack_tex.hydro:602
+					t0 = mem32[r_s0 + 24]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t0, frame.l1
+					t0 = mem8[t0 + 26]
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					if t0 >=u t1 then
+						// @loc ergo_pack_tex.hydro:603
+						movi @t0, 18446744073709551615
+						r0 := t0
+						goto .L62
+					end
+					// @loc ergo_pack_tex.hydro:605
+					t0 = mem32[r_s0 + 24]
+					t0 = zext8(t0)
+					r_s3 := t0
+				end
+			end
+			// @loc ergo_pack_tex.hydro:608
+			// @loc ergo_pack_tex.hydro:609
+			addr_stack @t0, frame.l1
+			a0 := t0
+			a1 := r_s3
+			addr_stack @t0, frame.l5
+			a2 := t0
+			invoke tex.mip_layout_hdr
+			t0 := r0
+			r_s1 := t0
+			// @loc ergo_pack_tex.hydro:610
+			if r_s1 ~= 0 then
+				// @loc ergo_pack_tex.hydro:611
+				if r_s1 == 0 then
+					t0 = 0
+					goto .L68
+				end
+				movi @t0, 18446744073709551613
+				if r_s1 == t0 then
+					movi @t0, 18446744073709551614
+					goto .L68
+				end
+				movi @t0, 18446744073709551612
+				if r_s1 == t0 then
+					movi @t0, 18446744073709551612
+					goto .L68
+				end
+				movi @t0, 18446744073709551615
+				.L68:
+				r0 := t0
+				goto .L62
+			end
+			// @loc ergo_pack_tex.hydro:614
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0 + 8]
+			if t0 ~= 1 then
+				movi @t0, 18446744073709551607
+				r0 := t0
+				goto .L62
+			end
+			// @loc ergo_pack_tex.hydro:615
+			// @loc ergo_pack_tex.hydro:616
+			t0 = mem64[r_s0]
+			a0 := t0
+			addr_stack @t0, frame.l6
+			a1 := t0
+			invoke bf.caps
+			t0 := r0
+			t0 = sext32(t0)
+			r_s1 := t0
+			// @loc ergo_pack_tex.hydro:617
+			if r_s1 ~= 0 then
+				r0 := r_s1
+				goto .L62
+			end
+			// @loc ergo_pack_tex.hydro:618
+			addr_stack @t0, frame.l1
+			t0 = mem16[t0 + 6]
+			a0 := t0
+			addr_stack @t0, frame.l1
+			t0 = mem8[t0 + 25]
+			a1 := t0
+			invoke _source_format
+			t0:32 := r0:32
+			r_s2 := t0
+			// @loc ergo_pack_tex.hydro:619
+			a0 := r_s2
+			invoke bf.format_info
+			t0 := r0
+			r_s4 := t0
+			// @loc ergo_pack_tex.hydro:620
+			if r_s4 == 0 then
+				movi @t0, 18446744073709551607
+				r0 := t0
+				goto .L62
+			end
+			// @loc ergo_pack_tex.hydro:621
+			addr_stack @t0, frame.l6
+			a0 := t0
+			a1 := r_s2
+			invoke bf.can_sample
+			t0:32 := r0:32
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, eq
+			elseif_arch x86
+				cmp @t0, @t1
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			mem64[stack + frame.l10] = t0
+			// @loc ergo_pack_tex.hydro:622
+			if t0 ~= 0 then
+				// @loc ergo_pack_tex.hydro:623
+				t0 = mem8[r_s4]
+				if t0 == 1 then
+					goto .L70
+				end
+				if r_s2 ~= 18 then
+					goto .L69
+				end
+				.L70:
+				movi @t0, 18446744073709551607
+				r0 := t0
+				goto .L62
+				.L69:
+				// @loc ergo_pack_tex.hydro:624
+				if r_s2 == 16 then
+					// @loc ergo_pack_tex.hydro:625
+					r_s2 = 7
+				else
+					// @loc ergo_pack_tex.hydro:626
+					t0 = mem8[r_s4 + 3]
+					if t0 ~= 0 then
+						// @loc ergo_pack_tex.hydro:627
+						r_s2 = 10
+					else
+						// @loc ergo_pack_tex.hydro:629
+						r_s2 = 1
+					end
+				end
+				// @loc ergo_pack_tex.hydro:631
+				addr_stack @t0, frame.l6
+				a0 := t0
+				a1 := r_s2
+				invoke bf.can_sample
+				t0:32 := r0:32
+				if t0 == 0 then
+					movi @t0, 18446744073709551607
+					r0 := t0
+					goto .L62
+				end
+			end
+			// @loc ergo_pack_tex.hydro:634
+			t0 = mem32[r_s0 + 28]
+			mem64[stack + frame.l11] = t0
+			// @loc ergo_pack_tex.hydro:635
+			if t0 == 0 then
+				// @loc ergo_pack_tex.hydro:636
+				t0 = 2
+				t0 |= 1
+				mem64[stack + frame.l11] = t0
+			end
+			// @loc ergo_pack_tex.hydro:638
+			t0 = 1
+			mem64[stack + frame.l12] = t0
+			// @loc ergo_pack_tex.hydro:639
+			addr_stack @t0, frame.l1
+			t0 = mem8[t0 + 28]
+			if t0 == 0 then
+				// @loc ergo_pack_tex.hydro:640
+				t0 = 0
+				mem64[stack + frame.l12] = t0
+			end
+			// @loc ergo_pack_tex.hydro:643
+			t0 = 1
+			mem64[stack + frame.l13] = t0
+			// @loc ergo_pack_tex.hydro:644
+			t0 = 1
+			mem64[stack + frame.l14] = t0
+			// @loc ergo_pack_tex.hydro:645
+			t0 = mem64[stack + frame.l3]
+			if t0 ~= 0 then
+				// @loc ergo_pack_tex.hydro:646
+				addr_stack @t0, frame.l1
+				t0 = mem8[t0 + 26]
+				mem64[stack + frame.l13] = t0
+				// @loc ergo_pack_tex.hydro:647
+				t0 = 9
+				mem64[stack + frame.l14] = t0
+			end
+			// @loc ergo_pack_tex.hydro:650
+			addr_stack @t0, frame.l15
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0]
+			t1 = mem64[stack + frame.e0]
+			mem32[t1] = t0
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0 + 4]
+			t1 = mem64[stack + frame.e0]
+			t1 += 4
+			mem32[t1] = t0
+			t0 = 1
+			t1 = mem64[stack + frame.e0]
+			t1 += 8
+			mem32[t1] = t0
+			t0 = mem64[stack + frame.l13]
+			t1 = mem64[stack + frame.e0]
+			t1 += 12
+			mem32[t1] = t0
+			t0 := r_s2
+			t1 = mem64[stack + frame.e0]
+			t1 += 16
+			mem32[t1] = t0
+			t0 = mem64[stack + frame.l11]
+			t1 = mem64[stack + frame.e0]
+			t1 += 20
+			mem32[t1] = t0
+			t0 = mem64[stack + frame.l14]
+			t1 = mem64[stack + frame.e0]
+			t1 += 24
+			mem32[t1] = t0
+			t0 = mem64[stack + frame.l12]
+			t1 = mem64[stack + frame.e0]
+			t1 += 28
+			mem32[t1] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t1 += 32
+			mem64[t1] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t1 += 40
+			mem64[t1] = t0
+			// @loc ergo_pack_tex.hydro:662
+			t0 = mem64[r_s0]
+			a0 := t0
+			addr_stack @t0, frame.l15
+			a1 := t0
+			t0 = mem64[r_s0 + 48]
+			a2 := t0
+			invoke bf.new_texture
+			t0 := r0
+			t0 = sext32(t0)
+			r_s1 := t0
+			// @loc ergo_pack_tex.hydro:663
+			if r_s1 ~= 0 then
+				// @loc ergo_pack_tex.hydro:664
+				r0 := r_s1
+				goto .L62
+			end
+			// @loc ergo_pack_tex.hydro:666
+			t0 = mem64[r_s0 + 48]
+			t0 = mem64[t0 + 8]
+			if t0 == 0 then
+				// @loc ergo_pack_tex.hydro:667
+				t0 = mem64[r_s0]
+				a0 := t0
+				t0 = mem64[r_s0 + 48]
+				a1 := t0
+				invoke bf.free_texture
+				t0 := r0
+				t0 = sext32(t0)
+				// @loc ergo_pack_tex.hydro:668
+				movi @t0, 18446744073709551607
+				r0 := t0
+				goto .L62
+			end
+			// @loc ergo_pack_tex.hydro:671
+			t0 = 0
+			r_s2 := t0
+			t0 = mem64[stack + frame.l13]
+			mem64[stack + frame.e0] = t0
+			.L71:
+			t1 = mem64[stack + frame.e0]
+			if r_s2 >=u t1 then
+				goto .L73
+			end
+			// @loc ergo_pack_tex.hydro:672
+			a0 := r_s0
+			addr_stack @t0, frame.l1
+			a1 := t0
+			a2 := r_s4
+			t0 := r_s2
+			t0 = zext8(t0)
+			t1 := t0
+			t0 := r_s3
+			t0 += t1
+			t0 = zext8(t0)
+			a3 := t0
+			t0 := r_s2
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			t0 = mem64[stack + frame.l10]
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _upload_level
+			t0 := r0
+			t0 = sext32(t0)
+			r_s1 := t0
+			// @loc ergo_pack_tex.hydro:673
+			if r_s1 ~= 0 then
+				// @loc ergo_pack_tex.hydro:674
+				t0 = mem64[r_s0]
+				a0 := t0
+				t0 = mem64[r_s0 + 48]
+				a1 := t0
+				invoke bf.free_texture
+				t0 := r0
+				t0 = sext32(t0)
+				// @loc ergo_pack_tex.hydro:675
+				r0 := r_s1
+				goto .L62
+			end
+			.L72:
+			r_s2:32 += 1
+			goto .L71
+			.L73:
+			// @loc ergo_pack_tex.hydro:678
+			r0 = 0
+			.L62:
+		end
+		ret
+	end
+
+// @hydro-local pack_load_tex p const*AssetPack ergo_pack_tex.hydro 681 1 2 0 8 7
+// @hydro-local pack_load_tex desc const*PackTexLoadDesc ergo_pack_tex.hydro 681 1 0 0 8 7
+// @hydro-local pack_load_tex loc PackLoc ergo_pack_tex.hydro 686 0 0 40 24 2
+// @hydro-local pack_load_tex rc i32 ergo_pack_tex.hydro 687 1 1 0 4 6
+// @hydro-local pack_load_tex tex_ptr const*u8 ergo_pack_tex.hydro 699 0 0 8 8 2
+// @hydro-local pack_load_tex tex_len u64 ergo_pack_tex.hydro 700 0 0 16 8 2
+// @hydro-local pack_load_tex work_sc *u8 ergo_pack_tex.hydro 701 1 4 0 8 6
+// @hydro-local pack_load_tex work_cap u64 ergo_pack_tex.hydro 702 0 0 24 8 2
+// @hydro-local pack_load_tex rreq PackReadReq ergo_pack_tex.hydro 706 0 0 64 64 2
+// @hydro-local pack_load_tex need_buf u64 ergo_pack_tex.hydro 720 1 3 0 8 6
+// @hydro-local pack_load_tex dst_buf *u8 ergo_pack_tex.hydro 724 0 0 32 8 2
+// @hydro-local pack_load_tex rreq PackReadReq ergo_pack_tex.hydro 727 0 0 128 64 2
+// @hydro-local pack_load_tex udesc TexUploadDesc ergo_pack_tex.hydro 741 0 0 192 64 2
+// @loc ergo_pack_tex.hydro:681
 align 4
 pack_load_tex:
 	do
@@ -4047,38 +3103,38 @@ pack_load_tex:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l7: u64, l10: u64, l2: u8[24], l8: u8[64], l11: u8[64], l12: u8[64]), align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc ergo_pack_tex.hydro:936
+			// @loc ergo_pack_tex.hydro:682
 			if r_s2 == 0 then
-				goto .L92
+				goto .L76
 			end
 			if r_s0 == 0 then
-				goto .L92
+				goto .L76
 			end
 			t0 = mem64[r_s0]
 			if t0 == 0 then
-				goto .L92
+				goto .L76
 			end
 			t0 = mem64[r_s0 + 16]
 			if t0 == 0 then
-				goto .L92
+				goto .L76
 			end
 			t0 = mem64[r_s0 + 48]
 			if t0 ~= 0 then
-				goto .L91
+				goto .L75
 			end
-			.L92:
-			// @loc ergo_pack_tex.hydro:937
+			.L76:
+			// @loc ergo_pack_tex.hydro:683
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L90
-			.L91:
-			// @loc ergo_pack_tex.hydro:940
-			// @loc ergo_pack_tex.hydro:941
+			goto .L74
+			.L75:
+			// @loc ergo_pack_tex.hydro:686
+			// @loc ergo_pack_tex.hydro:687
 			movi @r_s1, 18446744073709551615
-			// @loc ergo_pack_tex.hydro:942
+			// @loc ergo_pack_tex.hydro:688
 			t0 = mem32[r_s0 + 8]
 			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:943
+				// @loc ergo_pack_tex.hydro:689
 				a0 := r_s2
 				t0 = mem64[r_s0 + 16]
 				a1 := t0
@@ -4091,10 +3147,10 @@ pack_load_tex:
 				t0 = sext32(t0)
 				r_s1 := t0
 			else
-				// @loc ergo_pack_tex.hydro:944
+				// @loc ergo_pack_tex.hydro:690
 				t0 = mem32[r_s0 + 8]
 				if t0 == 1 then
-					// @loc ergo_pack_tex.hydro:945
+					// @loc ergo_pack_tex.hydro:691
 					a0 := r_s2
 					t0 = mem64[r_s0 + 16]
 					a1 := t0
@@ -4105,35 +3161,35 @@ pack_load_tex:
 					t0 = sext32(t0)
 					r_s1 := t0
 				else
-					// @loc ergo_pack_tex.hydro:947
+					// @loc ergo_pack_tex.hydro:693
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L90
+					goto .L74
 				end
 			end
-			// @loc ergo_pack_tex.hydro:949
+			// @loc ergo_pack_tex.hydro:695
 			if r_s1 ~= 0 then
-				// @loc ergo_pack_tex.hydro:950
+				// @loc ergo_pack_tex.hydro:696
 				r0 := r_s1
-				goto .L90
+				goto .L74
 			end
-			// @loc ergo_pack_tex.hydro:953
+			// @loc ergo_pack_tex.hydro:699
 			t0 = 0
 			mem64[stack + frame.l4] = t0
-			// @loc ergo_pack_tex.hydro:954
+			// @loc ergo_pack_tex.hydro:700
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc ergo_pack_tex.hydro:955
+			// @loc ergo_pack_tex.hydro:701
 			t0 = mem64[r_s0 + 32]
 			r_s4 := t0
-			// @loc ergo_pack_tex.hydro:956
+			// @loc ergo_pack_tex.hydro:702
 			t0 = mem64[r_s0 + 40]
 			mem64[stack + frame.l7] = t0
-			// @loc ergo_pack_tex.hydro:958
+			// @loc ergo_pack_tex.hydro:704
 			addr_stack @t0, frame.l2
 			t0 = mem32[t0 + 12]
 			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:960
+				// @loc ergo_pack_tex.hydro:706
 				addr_stack @t0, frame.l8
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -4167,7 +3223,7 @@ pack_load_tex:
 				t1 = mem64[stack + frame.e0]
 				t1 += 56
 				mem64[t1] = t0
-				// @loc ergo_pack_tex.hydro:970
+				// @loc ergo_pack_tex.hydro:716
 				a0 := r_s2
 				addr_stack @t0, frame.l2
 				a1 := t0
@@ -4177,13 +3233,13 @@ pack_load_tex:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc ergo_pack_tex.hydro:971
+				// @loc ergo_pack_tex.hydro:717
 				if r_s1 ~= 0 then
 					r0 := r_s1
-					goto .L90
+					goto .L74
 				end
 			else
-				// @loc ergo_pack_tex.hydro:974
+				// @loc ergo_pack_tex.hydro:720
 				addr_stack @t0, frame.l2
 				t0 = mem64[t0 + 16]
 				mem64[stack + frame.e0] = t0
@@ -4191,30 +3247,30 @@ pack_load_tex:
 				movi @t1, 18446744073709551552
 				t0 &= t1
 				r_s3 := t0
-				// @loc ergo_pack_tex.hydro:975
+				// @loc ergo_pack_tex.hydro:721
 				addr_stack @t0, frame.l2
 				t0 = mem64[t0 + 16]
 				if r_s3 <u t0 then
-					goto .L94
+					goto .L78
 				end
 				t0 = mem64[r_s0 + 32]
 				if t0 == 0 then
-					goto .L94
+					goto .L78
 				end
 				t0 = mem64[r_s0 + 40]
 				if t0 >=u r_s3 then
-					goto .L93
+					goto .L77
 				end
-				.L94:
-				// @loc ergo_pack_tex.hydro:976
+				.L78:
+				// @loc ergo_pack_tex.hydro:722
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L90
-				.L93:
-				// @loc ergo_pack_tex.hydro:978
+				goto .L74
+				.L77:
+				// @loc ergo_pack_tex.hydro:724
 				t0 = mem64[r_s0 + 32]
 				mem64[stack + frame.l10] = t0
-				// @loc ergo_pack_tex.hydro:979
+				// @loc ergo_pack_tex.hydro:725
 				t0 = mem64[r_s0 + 32]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
@@ -4222,11 +3278,11 @@ pack_load_tex:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s4 := t0
-				// @loc ergo_pack_tex.hydro:980
+				// @loc ergo_pack_tex.hydro:726
 				t0 = mem64[r_s0 + 40]
 				t0 -= r_s3
 				mem64[stack + frame.l7] = t0
-				// @loc ergo_pack_tex.hydro:981
+				// @loc ergo_pack_tex.hydro:727
 				addr_stack @t0, frame.l11
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -4261,7 +3317,7 @@ pack_load_tex:
 				t1 = mem64[stack + frame.e0]
 				t1 += 56
 				mem64[t1] = t0
-				// @loc ergo_pack_tex.hydro:991
+				// @loc ergo_pack_tex.hydro:737
 				a0 := r_s2
 				addr_stack @t0, frame.l2
 				a1 := t0
@@ -4271,13 +3327,13 @@ pack_load_tex:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc ergo_pack_tex.hydro:992
+				// @loc ergo_pack_tex.hydro:738
 				if r_s1 ~= 0 then
 					r0 := r_s1
-					goto .L90
+					goto .L74
 				end
 			end
-			// @loc ergo_pack_tex.hydro:995
+			// @loc ergo_pack_tex.hydro:741
 			addr_stack @t0, frame.l12
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0]
@@ -4315,20 +3371,20 @@ pack_load_tex:
 			t1 = mem64[stack + frame.e0]
 			t1 += 56
 			mem64[t1] = t0
-			// @loc ergo_pack_tex.hydro:1006
+			// @loc ergo_pack_tex.hydro:752
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke tex_load_memory
-			.L90:
+			.L74:
 		end
 		ret
 	end
 
-// @hydro-local pack_tex_cache_init c *TexResidencyCache ergo_pack_tex.hydro 1013 1 0 0 8 7
-// @hydro-local pack_tex_cache_init entries *TexResidencyEntry ergo_pack_tex.hydro 1013 1 1 0 8 7
-// @hydro-local pack_tex_cache_init cap u32 ergo_pack_tex.hydro 1013 1 2 0 4 7
-// @hydro-local pack_tex_cache_init _z *u8 ergo_pack_tex.hydro 1017 0 0 0 8 2
-// @loc ergo_pack_tex.hydro:1013
+// @hydro-local pack_tex_cache_init c *TexResidencyCache ergo_pack_tex.hydro 759 1 0 0 8 7
+// @hydro-local pack_tex_cache_init entries *TexResidencyEntry ergo_pack_tex.hydro 759 1 1 0 8 7
+// @hydro-local pack_tex_cache_init cap u32 ergo_pack_tex.hydro 759 1 2 0 4 7
+// @hydro-local pack_tex_cache_init _z *u8 ergo_pack_tex.hydro 763 0 0 0 8 2
+// @loc ergo_pack_tex.hydro:759
 align 4
 pack_tex_cache_init:
 	do
@@ -4340,23 +3396,23 @@ pack_tex_cache_init:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2:32 := a2:32
-			// @loc ergo_pack_tex.hydro:1014
+			// @loc ergo_pack_tex.hydro:760
 			if r_s0 == 0 then
-				goto .L97
+				goto .L81
 			end
 			if r_s1 == 0 then
-				goto .L97
+				goto .L81
 			end
 			if r_s2 ~= 0 then
-				goto .L96
+				goto .L80
 			end
-			.L97:
-			// @loc ergo_pack_tex.hydro:1015
+			.L81:
+			// @loc ergo_pack_tex.hydro:761
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L95
-			.L96:
-			// @loc ergo_pack_tex.hydro:1017
+			goto .L79
+			.L80:
+			// @loc ergo_pack_tex.hydro:763
 			t0 := r_s1
 			a0 := t0
 			t0 := r_s2
@@ -4366,30 +3422,30 @@ pack_tex_cache_init:
 			invoke smem.zero
 			t0 := r0
 			mem64[stack + frame.l3] = t0
-			// @loc ergo_pack_tex.hydro:1018
+			// @loc ergo_pack_tex.hydro:764
 			t0 := r_s1
 			mem64[r_s0] = t0
-			// @loc ergo_pack_tex.hydro:1019
+			// @loc ergo_pack_tex.hydro:765
 			t0 := r_s2
 			mem32[r_s0 + 8] = t0
-			// @loc ergo_pack_tex.hydro:1020
+			// @loc ergo_pack_tex.hydro:766
 			t0 = 0
 			mem32[r_s0 + 12] = t0
-			// @loc ergo_pack_tex.hydro:1021
+			// @loc ergo_pack_tex.hydro:767
 			t0 = 1
 			mem32[r_s0 + 16] = t0
-			// @loc ergo_pack_tex.hydro:1022
+			// @loc ergo_pack_tex.hydro:768
 			t0 = 0
 			mem32[r_s0 + 20] = t0
-			// @loc ergo_pack_tex.hydro:1023
+			// @loc ergo_pack_tex.hydro:769
 			r0 = 0
-			.L95:
+			.L79:
 		end
 		ret
 	end
 
-// @hydro-local pack_tex_cache_advance_epoch c *TexResidencyCache ergo_pack_tex.hydro 1026 2 0 0 8 7
-// @loc ergo_pack_tex.hydro:1026
+// @hydro-local pack_tex_cache_advance_epoch c *TexResidencyCache ergo_pack_tex.hydro 772 2 0 0 8 7
+// @loc ergo_pack_tex.hydro:772
 align 4
 pack_tex_cache_advance_epoch:
 	do
@@ -4397,26 +3453,26 @@ pack_tex_cache_advance_epoch:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc ergo_pack_tex.hydro:1027
+		// @loc ergo_pack_tex.hydro:773
 		if r_s5 == 0 then
 			r0 = 0
-			goto .L98
+			goto .L82
 		end
-		// @loc ergo_pack_tex.hydro:1028
+		// @loc ergo_pack_tex.hydro:774
 		t0 = mem32[r_s5 + 16]
 		t0:32 += 1
 		mem32[r_s5 + 16] = t0
-		// @loc ergo_pack_tex.hydro:1029
+		// @loc ergo_pack_tex.hydro:775
 		t0 = mem32[r_s5 + 16]
 		r0 := t0
-		.L98:
+		.L82:
 		ret
 	end
 
-// @hydro-local pack_tex_cache_release c *TexResidencyCache ergo_pack_tex.hydro 1032 2 0 0 8 7
-// @hydro-local pack_tex_cache_release slot u32 ergo_pack_tex.hydro 1032 2 1 0 4 7
-// @hydro-local pack_tex_cache_release e *TexResidencyEntry ergo_pack_tex.hydro 1036 2 3 0 8 6
-// @loc ergo_pack_tex.hydro:1032
+// @hydro-local pack_tex_cache_release c *TexResidencyCache ergo_pack_tex.hydro 778 2 0 0 8 7
+// @hydro-local pack_tex_cache_release slot u32 ergo_pack_tex.hydro 778 2 1 0 4 7
+// @hydro-local pack_tex_cache_release e *TexResidencyEntry ergo_pack_tex.hydro 782 2 3 0 8 6
+// @loc ergo_pack_tex.hydro:778
 align 4
 pack_tex_cache_release:
 	do
@@ -4426,25 +3482,25 @@ pack_tex_cache_release:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
 			r_s6:32 := a1:32
-			// @loc ergo_pack_tex.hydro:1033
+			// @loc ergo_pack_tex.hydro:779
 			if r_s5 == 0 then
-				goto .L101
+				goto .L85
 			end
 			t0 = mem64[r_s5]
 			if t0 == 0 then
-				goto .L101
+				goto .L85
 			end
 			t0 = mem32[r_s5 + 8]
 			if r_s6 <u t0 then
-				goto .L100
+				goto .L84
 			end
-			.L101:
-			// @loc ergo_pack_tex.hydro:1034
+			.L85:
+			// @loc ergo_pack_tex.hydro:780
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L99
-			.L100:
-			// @loc ergo_pack_tex.hydro:1036
+			goto .L83
+			.L84:
+			// @loc ergo_pack_tex.hydro:782
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -4453,38 +3509,38 @@ pack_tex_cache_release:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc ergo_pack_tex.hydro:1037
+			// @loc ergo_pack_tex.hydro:783
 			t0 = mem32[r_s8 + 216]
 			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:1038
+				// @loc ergo_pack_tex.hydro:784
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L99
+				goto .L83
 			end
-			// @loc ergo_pack_tex.hydro:1040
+			// @loc ergo_pack_tex.hydro:786
 			t0 = mem32[r_s8 + 208]
 			if t0 >u 0 then
-				// @loc ergo_pack_tex.hydro:1041
+				// @loc ergo_pack_tex.hydro:787
 				t0 = mem32[r_s8 + 208]
 				t0:32 -= 1
 				mem32[r_s8 + 208] = t0
 			end
-			// @loc ergo_pack_tex.hydro:1043
+			// @loc ergo_pack_tex.hydro:789
 			r0 = 0
-			.L99:
+			.L83:
 		end
 		ret
 	end
 
-// @hydro-local pack_tex_cache_evict_unused c *TexResidencyCache ergo_pack_tex.hydro 1046 1 1 0 8 7
-// @hydro-local pack_tex_cache_evict_unused dev *bt.Device ergo_pack_tex.hydro 1046 1 4 0 8 7
-// @hydro-local pack_tex_cache_evict_unused min_epoch u32 ergo_pack_tex.hydro 1046 0 0 8 4 3
-// @hydro-local pack_tex_cache_evict_unused evicted u32 ergo_pack_tex.hydro 1048 1 3 0 4 6
-// @hydro-local pack_tex_cache_evict_unused i u32 ergo_pack_tex.hydro 1049 1 2 0 4 6
-// @hydro-local pack_tex_cache_evict_unused e *TexResidencyEntry ergo_pack_tex.hydro 1051 1 0 0 8 6
-// @hydro-local pack_tex_cache_evict_unused _f i32 ergo_pack_tex.hydro 1053 0 0 16 4 2
-// @hydro-local pack_tex_cache_evict_unused _z *u8 ergo_pack_tex.hydro 1054 1 0 0 8 6
-// @loc ergo_pack_tex.hydro:1046
+// @hydro-local pack_tex_cache_evict_unused c *TexResidencyCache ergo_pack_tex.hydro 792 1 1 0 8 7
+// @hydro-local pack_tex_cache_evict_unused dev *bt.Device ergo_pack_tex.hydro 792 1 4 0 8 7
+// @hydro-local pack_tex_cache_evict_unused min_epoch u32 ergo_pack_tex.hydro 792 0 0 8 4 3
+// @hydro-local pack_tex_cache_evict_unused evicted u32 ergo_pack_tex.hydro 794 1 3 0 4 6
+// @hydro-local pack_tex_cache_evict_unused i u32 ergo_pack_tex.hydro 795 1 2 0 4 6
+// @hydro-local pack_tex_cache_evict_unused e *TexResidencyEntry ergo_pack_tex.hydro 797 1 0 0 8 6
+// @hydro-local pack_tex_cache_evict_unused _f i32 ergo_pack_tex.hydro 799 0 0 16 4 2
+// @hydro-local pack_tex_cache_evict_unused _z *u8 ergo_pack_tex.hydro 800 1 0 0 8 6
+// @loc ergo_pack_tex.hydro:792
 align 4
 pack_tex_cache_evict_unused:
 	do
@@ -4497,32 +3553,32 @@ pack_tex_cache_evict_unused:
 			r_s4 := a1
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
-			// @loc ergo_pack_tex.hydro:1047
+			// @loc ergo_pack_tex.hydro:793
 			if r_s1 == 0 then
-				goto .L104
+				goto .L88
 			end
 			t0 = mem64[r_s1]
 			if t0 == 0 then
-				goto .L104
+				goto .L88
 			end
 			if r_s4 ~= 0 then
-				goto .L103
+				goto .L87
 			end
-			.L104:
+			.L88:
 			r0 = 0
-			goto .L102
-			.L103:
-			// @loc ergo_pack_tex.hydro:1048
+			goto .L86
+			.L87:
+			// @loc ergo_pack_tex.hydro:794
 			r_s3 = 0
-			// @loc ergo_pack_tex.hydro:1049
+			// @loc ergo_pack_tex.hydro:795
 			r_s2 = 0
-			// @loc ergo_pack_tex.hydro:1050
-			.L105:
+			// @loc ergo_pack_tex.hydro:796
+			.L89:
 			t0 = mem32[r_s1 + 8]
 			if r_s2 >=u t0 then
-				goto .L106
+				goto .L90
 			end
-			// @loc ergo_pack_tex.hydro:1051
+			// @loc ergo_pack_tex.hydro:797
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -4531,21 +3587,21 @@ pack_tex_cache_evict_unused:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:1052
+			// @loc ergo_pack_tex.hydro:798
 			t0 = mem32[r_s0 + 216]
 			if t0 == 0 then
-				goto .L107
+				goto .L91
 			end
 			t0 = mem32[r_s0 + 208]
 			if t0 ~= 0 then
-				goto .L107
+				goto .L91
 			end
 			t0 = mem32[r_s0 + 212]
 			t1 = mem64[stack + frame.l2]
 			if t0 >=u t1 then
-				goto .L107
+				goto .L91
 			end
-			// @loc ergo_pack_tex.hydro:1053
+			// @loc ergo_pack_tex.hydro:799
 			a0 := r_s4
 			t0 := r_s0
 			t0 += 32
@@ -4554,45 +3610,45 @@ pack_tex_cache_evict_unused:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc ergo_pack_tex.hydro:1054
+			// @loc ergo_pack_tex.hydro:800
 			t0 := r_s0
 			a0 := t0
 			a1 = 224
 			invoke smem.zero
 			t0 := r0
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:1055
+			// @loc ergo_pack_tex.hydro:801
 			t0 = mem32[r_s1 + 12]
 			if t0 >u 0 then
 				t0 = mem32[r_s1 + 12]
 				t0:32 -= 1
 				mem32[r_s1 + 12] = t0
 			end
-			// @loc ergo_pack_tex.hydro:1056
+			// @loc ergo_pack_tex.hydro:802
 			t0 := r_s3
 			t0:32 += 1
 			r_s3 := t0
-			.L107:
-			// @loc ergo_pack_tex.hydro:1058
+			.L91:
+			// @loc ergo_pack_tex.hydro:804
 			t0 := r_s2
 			t0:32 += 1
 			r_s2 := t0
-			goto .L105
-			.L106:
-			// @loc ergo_pack_tex.hydro:1060
+			goto .L89
+			.L90:
+			// @loc ergo_pack_tex.hydro:806
 			r0 := r_s3
-			.L102:
+			.L86:
 		end
 		ret
 	end
 
-// @hydro-local pack_tex_cache_destroy c *TexResidencyCache ergo_pack_tex.hydro 1063 1 2 0 8 7
-// @hydro-local pack_tex_cache_destroy dev *bt.Device ergo_pack_tex.hydro 1063 1 3 0 8 7
-// @hydro-local pack_tex_cache_destroy i u32 ergo_pack_tex.hydro 1065 1 0 0 4 6
-// @hydro-local pack_tex_cache_destroy e *TexResidencyEntry ergo_pack_tex.hydro 1067 1 1 0 8 6
-// @hydro-local pack_tex_cache_destroy _f i32 ergo_pack_tex.hydro 1069 1 4 0 4 6
-// @hydro-local pack_tex_cache_destroy _z *u8 ergo_pack_tex.hydro 1070 1 1 0 8 6
-// @loc ergo_pack_tex.hydro:1063
+// @hydro-local pack_tex_cache_destroy c *TexResidencyCache ergo_pack_tex.hydro 809 1 2 0 8 7
+// @hydro-local pack_tex_cache_destroy dev *bt.Device ergo_pack_tex.hydro 809 1 3 0 8 7
+// @hydro-local pack_tex_cache_destroy i u32 ergo_pack_tex.hydro 811 1 0 0 4 6
+// @hydro-local pack_tex_cache_destroy e *TexResidencyEntry ergo_pack_tex.hydro 813 1 1 0 8 6
+// @hydro-local pack_tex_cache_destroy _f i32 ergo_pack_tex.hydro 815 1 4 0 4 6
+// @hydro-local pack_tex_cache_destroy _z *u8 ergo_pack_tex.hydro 816 1 1 0 8 6
+// @loc ergo_pack_tex.hydro:809
 align 4
 pack_tex_cache_destroy:
 	do
@@ -4603,29 +3659,29 @@ pack_tex_cache_destroy:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 			r_s2 := a0
 			r_s3 := a1
-			// @loc ergo_pack_tex.hydro:1064
+			// @loc ergo_pack_tex.hydro:810
 			if r_s2 == 0 then
-				goto .L110
+				goto .L94
 			end
 			t0 = mem64[r_s2]
 			if t0 == 0 then
-				goto .L110
+				goto .L94
 			end
 			if r_s3 ~= 0 then
-				goto .L109
+				goto .L93
 			end
-			.L110:
-			goto .L108
-			.L109:
-			// @loc ergo_pack_tex.hydro:1065
+			.L94:
+			goto .L92
+			.L93:
+			// @loc ergo_pack_tex.hydro:811
 			r_s0 = 0
-			// @loc ergo_pack_tex.hydro:1066
-			.L111:
+			// @loc ergo_pack_tex.hydro:812
+			.L95:
 			t0 = mem32[r_s2 + 8]
 			if r_s0 >=u t0 then
-				goto .L112
+				goto .L96
 			end
-			// @loc ergo_pack_tex.hydro:1067
+			// @loc ergo_pack_tex.hydro:813
 			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4634,10 +3690,10 @@ pack_tex_cache_destroy:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc ergo_pack_tex.hydro:1068
+			// @loc ergo_pack_tex.hydro:814
 			t0 = mem32[r_s1 + 216]
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:1069
+				// @loc ergo_pack_tex.hydro:815
 				a0 := r_s3
 				t0 := r_s1
 				t0 += 32
@@ -4646,7 +3702,7 @@ pack_tex_cache_destroy:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s4 := t0
-				// @loc ergo_pack_tex.hydro:1070
+				// @loc ergo_pack_tex.hydro:816
 				t0 := r_s1
 				a0 := t0
 				a1 = 224
@@ -4654,40 +3710,40 @@ pack_tex_cache_destroy:
 				t0 := r0
 				r_s1 := t0
 			end
-			// @loc ergo_pack_tex.hydro:1072
+			// @loc ergo_pack_tex.hydro:818
 			t0 := r_s0
 			t0:32 += 1
 			r_s0 := t0
-			goto .L111
-			.L112:
-			// @loc ergo_pack_tex.hydro:1074
+			goto .L95
+			.L96:
+			// @loc ergo_pack_tex.hydro:820
 			t0 = 0
 			mem32[r_s2 + 12] = t0
-			.L108:
+			.L92:
 		end
 		ret
 	end
 
-// @hydro-local pack_tex_cache_acquire c *TexResidencyCache ergo_pack_tex.hydro 1077 1 3 0 8 7
-// @hydro-local pack_tex_cache_acquire desc const*TexCacheAcquireDesc ergo_pack_tex.hydro 1077 1 2 0 8 7
-// @hydro-local pack_tex_cache_acquire loc PackLoc ergo_pack_tex.hydro 1083 0 0 64 24 2
-// @hydro-local pack_tex_cache_acquire rc i32 ergo_pack_tex.hydro 1084 0 0 16 4 2
-// @hydro-local pack_tex_cache_acquire arch *spk.SpkArchive ergo_pack_tex.hydro 1096 1 0 0 8 6
-// @hydro-local pack_tex_cache_acquire be spk.SpkBlobEntry ergo_pack_tex.hydro 1097 0 0 88 72 2
-// @hydro-local pack_tex_cache_acquire brc i32 ergo_pack_tex.hydro 1098 1 0 0 4 6
-// @hydro-local pack_tex_cache_acquire free_slot u32 ergo_pack_tex.hydro 1104 1 4 0 4 6
-// @hydro-local pack_tex_cache_acquire lru_slot u32 ergo_pack_tex.hydro 1105 0 0 24 4 2
-// @hydro-local pack_tex_cache_acquire lru_epoch u32 ergo_pack_tex.hydro 1106 0 0 32 4 2
-// @hydro-local pack_tex_cache_acquire i u32 ergo_pack_tex.hydro 1107 1 1 0 4 6
-// @hydro-local pack_tex_cache_acquire e *TexResidencyEntry ergo_pack_tex.hydro 1109 1 0 0 8 6
-// @hydro-local pack_tex_cache_acquire dst_slot u32 ergo_pack_tex.hydro 1128 1 1 0 4 6
-// @hydro-local pack_tex_cache_acquire ev *TexResidencyEntry ergo_pack_tex.hydro 1133 1 0 0 8 6
-// @hydro-local pack_tex_cache_acquire _f i32 ergo_pack_tex.hydro 1134 0 0 40 4 2
-// @hydro-local pack_tex_cache_acquire _z *u8 ergo_pack_tex.hydro 1135 0 0 48 8 2
-// @hydro-local pack_tex_cache_acquire ent *TexResidencyEntry ergo_pack_tex.hydro 1141 1 0 0 8 6
-// @hydro-local pack_tex_cache_acquire ldesc PackTexLoadDesc ergo_pack_tex.hydro 1142 0 0 160 64 2
-// @hydro-local pack_tex_cache_acquire _cp *u8 ergo_pack_tex.hydro 1159 0 0 56 8 2
-// @loc ergo_pack_tex.hydro:1077
+// @hydro-local pack_tex_cache_acquire c *TexResidencyCache ergo_pack_tex.hydro 823 1 3 0 8 7
+// @hydro-local pack_tex_cache_acquire desc const*TexCacheAcquireDesc ergo_pack_tex.hydro 823 1 2 0 8 7
+// @hydro-local pack_tex_cache_acquire loc PackLoc ergo_pack_tex.hydro 829 0 0 64 24 2
+// @hydro-local pack_tex_cache_acquire rc i32 ergo_pack_tex.hydro 830 0 0 16 4 2
+// @hydro-local pack_tex_cache_acquire arch *spk.SpkArchive ergo_pack_tex.hydro 842 1 0 0 8 6
+// @hydro-local pack_tex_cache_acquire be spk.SpkBlobEntry ergo_pack_tex.hydro 843 0 0 88 72 2
+// @hydro-local pack_tex_cache_acquire brc i32 ergo_pack_tex.hydro 844 1 0 0 4 6
+// @hydro-local pack_tex_cache_acquire free_slot u32 ergo_pack_tex.hydro 850 1 4 0 4 6
+// @hydro-local pack_tex_cache_acquire lru_slot u32 ergo_pack_tex.hydro 851 0 0 24 4 2
+// @hydro-local pack_tex_cache_acquire lru_epoch u32 ergo_pack_tex.hydro 852 0 0 32 4 2
+// @hydro-local pack_tex_cache_acquire i u32 ergo_pack_tex.hydro 853 1 1 0 4 6
+// @hydro-local pack_tex_cache_acquire e *TexResidencyEntry ergo_pack_tex.hydro 855 1 0 0 8 6
+// @hydro-local pack_tex_cache_acquire dst_slot u32 ergo_pack_tex.hydro 874 1 1 0 4 6
+// @hydro-local pack_tex_cache_acquire ev *TexResidencyEntry ergo_pack_tex.hydro 879 1 0 0 8 6
+// @hydro-local pack_tex_cache_acquire _f i32 ergo_pack_tex.hydro 880 0 0 40 4 2
+// @hydro-local pack_tex_cache_acquire _z *u8 ergo_pack_tex.hydro 881 0 0 48 8 2
+// @hydro-local pack_tex_cache_acquire ent *TexResidencyEntry ergo_pack_tex.hydro 887 1 0 0 8 6
+// @hydro-local pack_tex_cache_acquire ldesc PackTexLoadDesc ergo_pack_tex.hydro 888 0 0 160 64 2
+// @hydro-local pack_tex_cache_acquire _cp *u8 ergo_pack_tex.hydro 905 0 0 56 8 2
+// @loc ergo_pack_tex.hydro:823
 align 4
 pack_tex_cache_acquire:
 	do
@@ -4698,51 +3754,51 @@ pack_tex_cache_acquire:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l8: u64, l9: u64, l14: u64, l15: u64, l18: u64, l2: u8[24], l5: u8[72], l17: u8[64]), align 16
 			r_s3 := a0
 			r_s2 := a1
-			// @loc ergo_pack_tex.hydro:1078
+			// @loc ergo_pack_tex.hydro:824
 			if r_s3 == 0 then
-				goto .L115
+				goto .L99
 			end
 			t0 = mem64[r_s3]
 			if t0 == 0 then
-				goto .L115
+				goto .L99
 			end
 			t0 = mem32[r_s3 + 8]
 			if t0 == 0 then
-				goto .L115
+				goto .L99
 			end
 			if r_s2 == 0 then
-				goto .L115
+				goto .L99
 			end
 			t0 = mem64[r_s2]
 			if t0 == 0 then
-				goto .L115
+				goto .L99
 			end
 			t0 = mem64[r_s2 + 8]
 			if t0 == 0 then
-				goto .L115
+				goto .L99
 			end
 			t0 = mem64[r_s2 + 24]
 			if t0 == 0 then
-				goto .L115
+				goto .L99
 			end
 			t0 = mem64[r_s2 + 56]
 			if t0 ~= 0 then
-				goto .L114
+				goto .L98
 			end
-			.L115:
-			// @loc ergo_pack_tex.hydro:1079
+			.L99:
+			// @loc ergo_pack_tex.hydro:825
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L113
-			.L114:
-			// @loc ergo_pack_tex.hydro:1083
-			// @loc ergo_pack_tex.hydro:1084
+			goto .L97
+			.L98:
+			// @loc ergo_pack_tex.hydro:829
+			// @loc ergo_pack_tex.hydro:830
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.l3] = t0
-			// @loc ergo_pack_tex.hydro:1085
+			// @loc ergo_pack_tex.hydro:831
 			t0 = mem32[r_s2 + 16]
 			if t0 == 0 then
-				// @loc ergo_pack_tex.hydro:1086
+				// @loc ergo_pack_tex.hydro:832
 				t0 = mem64[r_s2 + 8]
 				a0 := t0
 				t0 = mem64[r_s2 + 24]
@@ -4756,10 +3812,10 @@ pack_tex_cache_acquire:
 				t0 = sext32(t0)
 				mem64[stack + frame.l3] = t0
 			else
-				// @loc ergo_pack_tex.hydro:1087
+				// @loc ergo_pack_tex.hydro:833
 				t0 = mem32[r_s2 + 16]
 				if t0 == 1 then
-					// @loc ergo_pack_tex.hydro:1088
+					// @loc ergo_pack_tex.hydro:834
 					t0 = mem64[r_s2 + 8]
 					a0 := t0
 					t0 = mem64[r_s2 + 24]
@@ -4771,21 +3827,21 @@ pack_tex_cache_acquire:
 					t0 = sext32(t0)
 					mem64[stack + frame.l3] = t0
 				else
-					// @loc ergo_pack_tex.hydro:1090
+					// @loc ergo_pack_tex.hydro:836
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L113
+					goto .L97
 				end
 			end
-			// @loc ergo_pack_tex.hydro:1092
+			// @loc ergo_pack_tex.hydro:838
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:1093
+				// @loc ergo_pack_tex.hydro:839
 				t0 = mem64[stack + frame.l3]
 				r0 := t0
-				goto .L113
+				goto .L97
 			end
-			// @loc ergo_pack_tex.hydro:1096
+			// @loc ergo_pack_tex.hydro:842
 			t0 = mem64[r_s2 + 8]
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
@@ -4797,8 +3853,8 @@ pack_tex_cache_acquire:
 			t0 += t1
 			t0 += 16
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:1097
-			// @loc ergo_pack_tex.hydro:1098
+			// @loc ergo_pack_tex.hydro:843
+			// @loc ergo_pack_tex.hydro:844
 			a0 := r_s0
 			addr_stack @t0, frame.l2
 			t0 = mem32[t0 + 8]
@@ -4809,30 +3865,30 @@ pack_tex_cache_acquire:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:1099
+			// @loc ergo_pack_tex.hydro:845
 			if r_s0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:1100
+				// @loc ergo_pack_tex.hydro:846
 				a0 := r_s0
 				invoke _map_spk_err
-				goto .L113
+				goto .L97
 			end
-			// @loc ergo_pack_tex.hydro:1104
+			// @loc ergo_pack_tex.hydro:850
 			movi @r_s4, 4294967295
-			// @loc ergo_pack_tex.hydro:1105
+			// @loc ergo_pack_tex.hydro:851
 			movi @t0, 4294967295
 			mem64[stack + frame.l8] = t0
-			// @loc ergo_pack_tex.hydro:1106
+			// @loc ergo_pack_tex.hydro:852
 			movi @t0, 4294967295
 			mem64[stack + frame.l9] = t0
-			// @loc ergo_pack_tex.hydro:1107
+			// @loc ergo_pack_tex.hydro:853
 			r_s1 = 0
-			// @loc ergo_pack_tex.hydro:1108
-			.L116:
+			// @loc ergo_pack_tex.hydro:854
+			.L100:
 			t0 = mem32[r_s3 + 8]
 			if r_s1 >=u t0 then
-				goto .L117
+				goto .L101
 			end
-			// @loc ergo_pack_tex.hydro:1109
+			// @loc ergo_pack_tex.hydro:855
 			t0 = mem64[r_s3]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -4841,10 +3897,10 @@ pack_tex_cache_acquire:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:1110
+			// @loc ergo_pack_tex.hydro:856
 			t0 = mem32[r_s0 + 216]
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:1111
+				// @loc ergo_pack_tex.hydro:857
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -4861,68 +3917,68 @@ pack_tex_cache_acquire:
 				invoke smem.eq
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc ergo_pack_tex.hydro:1112
+					// @loc ergo_pack_tex.hydro:858
 					t0 = mem32[r_s0 + 208]
 					t0:32 += 1
 					mem32[r_s0 + 208] = t0
-					// @loc ergo_pack_tex.hydro:1113
+					// @loc ergo_pack_tex.hydro:859
 					t0 = mem32[r_s3 + 16]
 					mem32[r_s0 + 212] = t0
-					// @loc ergo_pack_tex.hydro:1114
+					// @loc ergo_pack_tex.hydro:860
 					t0 = mem64[r_s2 + 56]
 					t1 := t0
 					t0 := r_s1
 					mem32[t1] = t0
-					// @loc ergo_pack_tex.hydro:1115
+					// @loc ergo_pack_tex.hydro:861
 					r0 = 0
-					goto .L113
+					goto .L97
 				end
-				// @loc ergo_pack_tex.hydro:1117
+				// @loc ergo_pack_tex.hydro:863
 				t0 = mem32[r_s0 + 208]
 				if t0 ~= 0 then
-					goto .L118
+					goto .L102
 				end
 				t0 = mem32[r_s0 + 212]
 				t1 = mem64[stack + frame.l9]
 				if t0 >=u t1 then
-					goto .L118
+					goto .L102
 				end
-				// @loc ergo_pack_tex.hydro:1118
+				// @loc ergo_pack_tex.hydro:864
 				t0 = mem32[r_s0 + 212]
 				mem64[stack + frame.l9] = t0
-				// @loc ergo_pack_tex.hydro:1119
+				// @loc ergo_pack_tex.hydro:865
 				t0 := r_s1
 				mem64[stack + frame.l8] = t0
-				.L118:
+				.L102:
 			else
-				// @loc ergo_pack_tex.hydro:1121
+				// @loc ergo_pack_tex.hydro:867
 				movi @t0, 4294967295
 				if r_s4 == t0 then
-					// @loc ergo_pack_tex.hydro:1122
+					// @loc ergo_pack_tex.hydro:868
 					r_s4 := r_s1
 				end
 			end
-			// @loc ergo_pack_tex.hydro:1124
+			// @loc ergo_pack_tex.hydro:870
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			goto .L116
-			.L117:
-			// @loc ergo_pack_tex.hydro:1128
+			goto .L100
+			.L101:
+			// @loc ergo_pack_tex.hydro:874
 			r_s1 := r_s4
-			// @loc ergo_pack_tex.hydro:1129
+			// @loc ergo_pack_tex.hydro:875
 			movi @t0, 4294967295
 			if r_s1 == t0 then
-				// @loc ergo_pack_tex.hydro:1130
+				// @loc ergo_pack_tex.hydro:876
 				t0 = mem64[stack + frame.l8]
 				movi @t1, 4294967295
 				if t0 == t1 then
-					// @loc ergo_pack_tex.hydro:1131
+					// @loc ergo_pack_tex.hydro:877
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L113
+					goto .L97
 				end
-				// @loc ergo_pack_tex.hydro:1133
+				// @loc ergo_pack_tex.hydro:879
 				t0 = mem64[r_s3]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l8]
@@ -4931,7 +3987,7 @@ pack_tex_cache_acquire:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc ergo_pack_tex.hydro:1134
+				// @loc ergo_pack_tex.hydro:880
 				t0 = mem64[r_s2]
 				a0 := t0
 				t0 := r_s0
@@ -4941,24 +3997,24 @@ pack_tex_cache_acquire:
 				t0 := r0
 				t0 = sext32(t0)
 				mem64[stack + frame.l14] = t0
-				// @loc ergo_pack_tex.hydro:1135
+				// @loc ergo_pack_tex.hydro:881
 				t0 := r_s0
 				a0 := t0
 				a1 = 224
 				invoke smem.zero
 				t0 := r0
 				mem64[stack + frame.l15] = t0
-				// @loc ergo_pack_tex.hydro:1136
+				// @loc ergo_pack_tex.hydro:882
 				t0 = mem32[r_s3 + 12]
 				if t0 >u 0 then
 					t0 = mem32[r_s3 + 12]
 					t0:32 -= 1
 					mem32[r_s3 + 12] = t0
 				end
-				// @loc ergo_pack_tex.hydro:1137
+				// @loc ergo_pack_tex.hydro:883
 				r_s1 = mem64[stack + frame.l8]
 			end
-			// @loc ergo_pack_tex.hydro:1141
+			// @loc ergo_pack_tex.hydro:887
 			t0 = mem64[r_s3]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -4967,7 +4023,7 @@ pack_tex_cache_acquire:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_pack_tex.hydro:1142
+			// @loc ergo_pack_tex.hydro:888
 			addr_stack @t0, frame.l17
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s2]
@@ -5015,7 +4071,7 @@ pack_tex_cache_acquire:
 			t1 = mem64[stack + frame.e0]
 			t1 += 56
 			mem64[t1] = t0
-			// @loc ergo_pack_tex.hydro:1154
+			// @loc ergo_pack_tex.hydro:900
 			t0 = mem64[r_s2 + 8]
 			a0 := t0
 			addr_stack @t0, frame.l17
@@ -5024,14 +4080,14 @@ pack_tex_cache_acquire:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l3] = t0
-			// @loc ergo_pack_tex.hydro:1155
+			// @loc ergo_pack_tex.hydro:901
 			if t0 ~= 0 then
-				// @loc ergo_pack_tex.hydro:1156
+				// @loc ergo_pack_tex.hydro:902
 				t0 = mem64[stack + frame.l3]
 				r0 := t0
-				goto .L113
+				goto .L97
 			end
-			// @loc ergo_pack_tex.hydro:1159
+			// @loc ergo_pack_tex.hydro:905
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5048,27 +4104,27 @@ pack_tex_cache_acquire:
 			invoke smem.copy
 			t0 := r0
 			mem64[stack + frame.l18] = t0
-			// @loc ergo_pack_tex.hydro:1160
+			// @loc ergo_pack_tex.hydro:906
 			t0 = 1
 			mem32[r_s0 + 208] = t0
-			// @loc ergo_pack_tex.hydro:1161
+			// @loc ergo_pack_tex.hydro:907
 			t0 = mem32[r_s3 + 16]
 			mem32[r_s0 + 212] = t0
-			// @loc ergo_pack_tex.hydro:1162
+			// @loc ergo_pack_tex.hydro:908
 			t0 = 1
 			mem32[r_s0 + 216] = t0
-			// @loc ergo_pack_tex.hydro:1163
+			// @loc ergo_pack_tex.hydro:909
 			t0 = mem32[r_s3 + 12]
 			t0:32 += 1
 			mem32[r_s3 + 12] = t0
-			// @loc ergo_pack_tex.hydro:1164
+			// @loc ergo_pack_tex.hydro:910
 			t0 = mem64[r_s2 + 56]
 			t1 := t0
 			t0 := r_s1
 			mem32[t1] = t0
-			// @loc ergo_pack_tex.hydro:1165
+			// @loc ergo_pack_tex.hydro:911
 			r0 = 0
-			.L113:
+			.L97:
 		end
 		ret
 	end
@@ -5079,15 +4135,15 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
-// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=2210f1481e6c01c7e36e7e2a60b8ec1b43546039bf85b7f1469d98cd92659866
-// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=142b420ad50641c390e414d6c93fd09d489fb3a75ede05f85fae68310a10ab20
-// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=01fe876868edc10c73c352c2fd6c0532a143a86c406e825c8212be36f28ad89f
-// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=846a81210e6a637032017e82294084b7979555c544ca8f5abfbf5db2e3957efe
-// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=5c4e0dd0751605458f3c8bac03159f274f513a2bc0d047e16238fdab46943729
-// @hydro-input kind=hydro path=std/bifrost/ergo_pack_tex.hydro ver=1.0.0 blake3=f2c396e50afecd34e457ee9c5c2f6055f699458822f2f7405ef9a77fcf7dd290
-// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=7e3079f04d3edc468ad9d2d4a9f33a529ec50a9c4d62459f6a0f5c00e238617a
-// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=18e6b57d0e5a2efe65d4b55142c6238e54ef7c4700e09fc6bc05245dab46f9e8
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=0d3152556f552ef917a5b2781d7c2d7aafbe640a20fd7fb69d1e1fb06fea2773
+// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=3a211a453ea63dfae9024b90582c7226fbfbf3df24e1d8c35fb407f110a5a134
+// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=a05a12461e814daa9bf9d0be18e0da62fa336b7d524e433bd398a98a1ab12a9c
+// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
+// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=3c0c2a456db209f5f789bf2484b5382710f990d839e3da6b4179b6c45abdcb23
+// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=4b4e3a765fc24f26c8f79a15a27abd25c99b2cedb4b25e4eefc70d03ff996a98
+// @hydro-input kind=hydro path=std/bifrost/ergo_pack_tex.hydro ver=1.0.0 blake3=f67866cfd6ec5fff22edca64803754cd8cdf24a091913c726bc0641efb8a1913
+// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=778297ebef1991d1fd08f5aca3798f572b578f177f998936bed29d51d4e5713b
+// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8b614130e8684925e6ebd11e09c25251444c330fc2b1fafcf56089311200b930
 // @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
 // @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa
 // @hydro-input kind=asm path=std/compress/corphish/crabhammer.asm ver=1.0.0 blake3=990c8d3215637c0d4d25b1ffa7a61192eb5a94d2e4c8e0b42d6f27839ed3df63

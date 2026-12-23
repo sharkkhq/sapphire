@@ -1033,12 +1033,12 @@ if_arch aarch64
 
 					a0:32 = mem32[desc + bt.TextureDesc.format]
 					mem32[stack + frame.fmt] = a0:32
-					invoke core.format_bpp
+					invoke core.format_info
 					if r0 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					pitch := r0
+					pitch:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
 					t1:32 = mem32[stack + frame.fmt]
 					if t1:32 == bt.Format.D32F then
 						t0:32 = mem32[stack + frame.mips]
@@ -1059,8 +1059,8 @@ if_arch aarch64
 						t0 *= t1
 						mem64[stack + frame.bytes] = t0
 					else
-						a0:32 = t1:32
-						invoke core.format_is_block4x4
+						r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+						r0:32 -= 1
 						if r0 ~= 0 then
 							// Linear 64B-aligned 4x4 block format (BC1..BC7, ASTC_4X4)
 							t0:32 = mem32[desc + bt.TextureDesc.width]

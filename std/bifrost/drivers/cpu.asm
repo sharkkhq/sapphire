@@ -14,6 +14,7 @@ import "std/bifrost/core.asm" as core
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/cpu/abi.asm" as cabi
 import "cpu_interp.asm" as interp
+import "textures.asm" as textures
 import "std/os/vm.asm" as vm
 import "std/os/pool.asm" as pool
 
@@ -759,7 +760,7 @@ contract cpu_aot_cb
 
 	contract _bind_draw_textures
 		inputs    abi.arg0, abi.arg1
-		outputs   none
+		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 256
 		stack_net 0
@@ -2243,13 +2244,14 @@ contract cpu_aot_cb
 					goto .done
 				end
 				// Compute mip-0 pitch = align16(blocks_w_or_w * bpp), bytes = full linear mip chain when mips > 1
-				invoke core.format_bpp
+				invoke core.format_info
 				if r0 == 0 then
-					r0 = 4
+					r0 = bt.Status.INVALID
+					goto .done
 				end
-				i := r0 // save bpp in abi.s4 temporarily
-				a0:32 = mem32[desc + bt.TextureDesc.format]
-				invoke core.format_is_block4x4
+				i:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+				r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+				r0:32 -= 1
 				t0:32 = mem32[desc + bt.TextureDesc.width]
 				t1:32 = mem32[desc + bt.TextureDesc.height]
 				if r0:32 ~= 0 then
@@ -3439,7 +3441,10 @@ contract cpu_aot_cb
 						end
 						.clr_px_ready:
 						a0:32 = mem32[stack + frame.fmt]
-						invoke core.format_bpp
+						invoke core.format_info
+						if r0 ~= 0 then
+							r0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+						end
 						if r0 == 0 then
 							r0 = 4
 						end
@@ -5852,7 +5857,10 @@ contract cpu_aot_cb
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.color_fmt
 				a0:32 = mem32[t0 + a3 * 4]
-				invoke core.format_bpp
+				invoke core.format_info
+				if r0 ~= 0 then
+					r0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+				end
 				if r0 == 0 then
 					r0 = 4
 				end
@@ -7381,7 +7389,10 @@ contract cpu_aot_cb
 				t0 := cdev
 				t0 += CpuDev.cmd + CpuCmdState.color_fmt
 				a0:32 = mem32[t0 + mrt * 4]
-				invoke core.format_bpp
+				invoke core.format_info
+				if r0 ~= 0 then
+					r0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+				end
 				if r0 == 0 then
 					r0 = 4
 				end
@@ -8029,47 +8040,14 @@ contract cpu_aot_cb
 						mem32[dst + cabi.CpuTexDesc.height] = t0:32
 						t0:32 = mem32[a0 + CpuTexRec.pitch]
 						mem32[dst + cabi.CpuTexDesc.stride] = t0:32
-						t0:32 = mem32[a0 + CpuTexRec.format]
-						if t0:32 == bt.Format.RGBA16F then
-							t1:32 = cabi.CPU_TEX_FMT_RGBA16F
-						elseif t0:32 == bt.Format.RGBA32F then
-							t1:32 = cabi.CPU_TEX_FMT_RGBA32F
-						elseif t0:32 == bt.Format.BGRA8 then
-							t1:32 = cabi.CPU_TEX_FMT_BGRA8
-						elseif t0:32 == bt.Format.R8 then
-							t1:32 = cabi.CPU_TEX_FMT_R8
-						elseif t0:32 == bt.Format.R32U then
-							t1:32 = cabi.CPU_TEX_FMT_R32U
-						elseif t0:32 == bt.Format.R32F then
-							t1:32 = cabi.CPU_TEX_FMT_R32F
-						elseif t0:32 == bt.Format.D32F then
-							t1:32 = cabi.CPU_TEX_FMT_R32F
-						elseif t0:32 == bt.Format.RGBA8_SRGB then
-							t1:32 = cabi.CPU_TEX_FMT_RGBA8_SRGB
-						elseif t0:32 == bt.Format.BC1 then
-							t1:32 = cabi.CPU_TEX_FMT_BC1
-						elseif t0:32 == bt.Format.BC1_SRGB then
-							t1:32 = cabi.CPU_TEX_FMT_BC1_SRGB
-						elseif t0:32 == bt.Format.BC3 then
-							t1:32 = cabi.CPU_TEX_FMT_BC3
-						elseif t0:32 == bt.Format.BC3_SRGB then
-							t1:32 = cabi.CPU_TEX_FMT_BC3_SRGB
-						elseif t0:32 == bt.Format.BC4 then
-							t1:32 = cabi.CPU_TEX_FMT_BC4
-						elseif t0:32 == bt.Format.BC5 then
-							t1:32 = cabi.CPU_TEX_FMT_BC5
-						elseif t0:32 == bt.Format.BC7 then
-							t1:32 = cabi.CPU_TEX_FMT_BC7
-						elseif t0:32 == bt.Format.BC7_SRGB then
-							t1:32 = cabi.CPU_TEX_FMT_BC7_SRGB
-						elseif t0:32 == bt.Format.ASTC_4X4 then
-							t1:32 = cabi.CPU_TEX_FMT_ASTC_4X4
-						elseif t0:32 == bt.Format.ASTC_4X4_SRGB then
-							t1:32 = cabi.CPU_TEX_FMT_ASTC_4X4_SRGB
-						else
-							t1:32 = cabi.CPU_TEX_FMT_RGBA8
+						a1 := a0
+						a0:32 = mem32[a0 + CpuTexRec.format]
+						invoke textures.cpu_format
+						if r0 <s 0 then
+							goto .failed
 						end
-						mem32[dst + cabi.CpuTexDesc.fmt] = t1:32
+						mem32[dst + cabi.CpuTexDesc.fmt] = r0:32
+						a0 := a1
 						t0:32 = mem32[a0 + CpuTexRec.wrap]
 						t1:32 = t0:32
 						t1:32 >>= 16
@@ -8150,6 +8128,8 @@ contract cpu_aot_cb
 				end
 
 				.done:
+				r0 = bt.Status.OK
+				.failed:
 			end
 			ret
 		end
@@ -9189,6 +9169,9 @@ contract cpu_aot_cb
 					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = a1
 					a0 := cdev
 					invoke _bind_draw_textures
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
 				end
 
 				// Translate VB and optional IB into PassDrawRec (saving remaining byte bounds for OOB-safe reads!)

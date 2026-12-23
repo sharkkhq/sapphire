@@ -348,6 +348,11 @@ if_abi linux
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				a0:32 = mem32[desc + bt.TextureDesc.width]
+				a1:32 = mem32[desc + bt.TextureDesc.height]
+				a2:32 = mem32[desc + bt.TextureDesc.mip_levels]
+				invoke core.resolve_mip_levels
+				mem32[stack + frame.mips] = r0:32
 				a0:32 = mem32[desc + bt.TextureDesc.format]
 				mem32[stack + frame.fmt] = a0:32
 				if a0:32 == bt.Format.ASTC_4X4 then
@@ -358,19 +363,15 @@ if_abi linux
 					r0 = bt.Status.UNSUPPORTED
 					goto .done
 				end
-				invoke core.format_bpp
+				invoke core.format_info
 				if r0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				mem32[stack + frame.bpp] = r0:32
-				a0:32 = mem32[desc + bt.TextureDesc.width]
-				a1:32 = mem32[desc + bt.TextureDesc.height]
-				a2:32 = mem32[desc + bt.TextureDesc.mip_levels]
-				invoke core.resolve_mip_levels
-				mem32[stack + frame.mips] = r0:32
-				a0:32 = mem32[stack + frame.fmt]
-				invoke core.format_is_block4x4
+				t0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+				mem32[stack + frame.bpp] = t0:32
+				r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+				r0:32 -= 1
 				t0:32 = mem32[desc + bt.TextureDesc.width]
 				t1:32 = mem32[desc + bt.TextureDesc.height]
 				if r0:32 ~= 0 then

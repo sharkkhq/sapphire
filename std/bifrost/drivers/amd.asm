@@ -2492,12 +2492,12 @@ if_abi linux
 				mem32[stack + frame.mips] = r0:32
 
 				a0:32 = mem32[desc + bt.TextureDesc.format]
-				invoke core.format_bpp
-				if r0:32 == 0 then
+				invoke core.format_info
+				if r0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				pitch:32 = r0:32
+				pitch:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
 				t0:32 = mem32[stack + frame.mips]
 				if t0:32 >u 1 then
 					t1:32 = mem32[desc + bt.TextureDesc.format]
@@ -2518,8 +2518,8 @@ if_abi linux
 					mem64[stack + frame.total] = r0
 					pitch = 0
 				else
-					a0:32 = mem32[desc + bt.TextureDesc.format]
-					invoke core.format_is_block4x4
+					r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+					r0:32 -= 1
 					if r0:32 ~= 0 then
 						// Linear 256B-aligned BCn allocation: blocks_w=(w+3)>>2, blocks_h=(h+3)>>2
 						t0:32 = mem32[desc + bt.TextureDesc.width]

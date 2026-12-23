@@ -109,6 +109,17 @@ FMT_BC7           = 19
 FMT_BC7_SRGB      = 20
 FMT_ASTC_4X4      = 21
 FMT_ASTC_4X4_SRGB = 22
+FORMAT_COUNT = 23
+
+// Uncompressed formats occupy one texel per block. Sample requirements are capability bits.
+struct FormatInfo, layout=c
+	block_width: u8
+	block_height: u8
+	bytes_per_block: u8
+	srgb: u8
+	sample_caps: u32
+end
+assert FormatInfo.SIZE == 8
 
 // ============================================================================
 // Fixed-Function Rasterizer, Blend, Depth & Sampler States

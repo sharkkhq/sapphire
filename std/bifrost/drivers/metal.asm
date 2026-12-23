@@ -1586,14 +1586,14 @@ if_abi darwin
 				end
 
 				a0:32 = mem32[stack + frame.fmt]
-				invoke core.format_bpp
+				invoke core.format_info
 				if r0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				pitch := r0
-				a0:32 = mem32[stack + frame.fmt]
-				invoke core.format_is_block4x4
+				pitch:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+				r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+				r0:32 -= 1
 				mem32[stack + frame.is_b4] = r0:32
 				if r0 ~= 0 then
 					t0:32 = mem32[desc + bt.TextureDesc.width]
@@ -2940,14 +2940,15 @@ if_abi darwin
 														mem32[stack + frame.up_mips] = t0:32
 														t1 = mem64[dr + bt.Draw.tex_table_va]
 														a0:32 = mem32[t1 + 36] // bt.Format
-														invoke core.format_bpp
-														if r0:32 == 0 then
-															r0:32 = 4
+														invoke core.format_info
+														if r0 == 0 then
+															r0 = bt.Status.INVALID
+															goto .done
 														end
-														mem32[stack + frame.up_bpp] = r0:32
-														t1 = mem64[dr + bt.Draw.tex_table_va]
-														a0:32 = mem32[t1 + 36]
-														invoke core.format_is_block4x4
+														t0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+														mem32[stack + frame.up_bpp] = t0:32
+														r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+														r0:32 -= 1
 														mem32[stack + frame.up_b4] = r0:32
 														t0:32 = mem32[tsl + bt.ResSlot.w]
 														mem32[stack + frame.up_w] = t0:32

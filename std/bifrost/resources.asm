@@ -2,17 +2,8 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 
-// hydro: function format_bpp(fmt: u32): u32
-contract format_bpp
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.t0, flags
-	stack_max 0
-	stack_net 0
-end
-
-// hydro: function format_is_block4x4(fmt: u32): u32
-contract format_is_block4x4
+// hydro: function format_info(fmt: u32): *const bt.FormatInfo
+contract format_info
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.t0, flags
@@ -75,70 +66,95 @@ _copy:
 		ret
 	end
 
-format_bpp:
-	do
-		let fmt @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
-		t0:32 = fmt:32
-		r0 = 0
-		match t0
-			when bt.Format.R8 then
-				r0 = 1
-			when bt.Format.RGBA8 then
-				r0 = 4
-			when bt.Format.BGRA8 then
-				r0 = 4
-			when bt.Format.RGBA8_SRGB then
-				r0 = 4
-			when bt.Format.RGBA8_SNORM then
-				r0 = 4
-			when bt.Format.BC1 then
-				r0 = 8
-			when bt.Format.BC1_SRGB then
-				r0 = 8
-			when bt.Format.BC3 then
-				r0 = 16
-			when bt.Format.BC3_SRGB then
-				r0 = 16
-			when bt.Format.BC4 then
-				r0 = 8
-			when bt.Format.BC5 then
-				r0 = 16
-			when bt.Format.BC6H_UF16 then
-				r0 = 16
-			when bt.Format.BC7 then
-				r0 = 16
-			when bt.Format.BC7_SRGB then
-				r0 = 16
-			when bt.Format.ASTC_4X4 then
-				r0 = 16
-			when bt.Format.ASTC_4X4_SRGB then
-				r0 = 16
-			when bt.Format.R32U then
-				r0 = 4
-			when bt.Format.D32F then
-				r0 = 4
-			when bt.Format.R32F then
-				r0 = 4
-			when bt.Format.RG16F then
-				r0 = 4
-			when bt.Format.RGBA16F then
-				r0 = 8
-			when bt.Format.RGBA32F then
-				r0 = 16
-		end
-		ret
-	end
+// Indexed by Format. Check each row position so enum edits cannot silently change the mapping.
+align 4
+_formats:
+	assert $ - _formats == bt.Format.NONE * bt.FormatInfo.SIZE
+	byte 1, 1, 0, 0
+	dword 0
+	assert $ - _formats == bt.Format.RGBA8 * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.BGRA8 * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.RGBA16F * bt.FormatInfo.SIZE
+	byte 1, 1, 8, 0
+	dword 0
+	assert $ - _formats == bt.Format.RGBA32F * bt.FormatInfo.SIZE
+	byte 1, 1, 16, 0
+	dword 0
+	assert $ - _formats == bt.Format.R32U * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.D32F * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.R8 * bt.FormatInfo.SIZE
+	byte 1, 1, 1, 0
+	dword 0
+	assert $ - _formats == bt.Format.R32F * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.RG16F * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.RGBA8_SRGB * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 1
+	dword 0
+	assert $ - _formats == bt.Format.RGBA8_SNORM * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.BC1 * bt.FormatInfo.SIZE
+	byte 4, 4, 8, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC1_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 8, 1
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC3 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC3_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 1
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC4 * bt.FormatInfo.SIZE
+	byte 4, 4, 8, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC5 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC6H_UF16 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC7 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC7_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 1
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.ASTC_4X4 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.ASTC
+	assert $ - _formats == bt.Format.ASTC_4X4_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 1
+	dword bt.CapFlags.ASTC
 
-format_is_block4x4:
+	assert $ - _formats == bt.FORMAT_COUNT * bt.FormatInfo.SIZE
+
+format_info:
 	do
-		let fmt @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
-		t0:32 = fmt:32
-		r0 = 0
-		if t0:32 >=u bt.Format.BC1 then
-			if t0:32 <=u bt.Format.ASTC_4X4_SRGB then
-				r0 = 1
-			end
+		let fmt @ abi.arg0, offset @ abi.t0, result @ abi.ret0
+		offset:32 = fmt:32
+		result = 0
+		if offset:32 == 0 then
+			ret
 		end
+		if offset:32 >=u bt.FORMAT_COUNT then
+			ret
+		end
+		offset <<= 3
+		addr.near @result, _formats
+		result += offset
 		ret
 	end
 
@@ -162,15 +178,15 @@ linear_mip_total_bytes:
 				t1:32 = 16
 			end
 			mem32[stack + frame.aln] = t1:32
-			sv0:32 = a0:32 // fmt
-			invoke format_bpp
-			if r0:32 == 0 then
+			invoke format_info
+			if r0 == 0 then
 				r0 = 0
 				goto .done
 			end
-			mem32[stack + frame.bpp] = r0:32
-			a0:32 = sv0:32
-			invoke format_is_block4x4
+			t0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+			mem32[stack + frame.bpp] = t0:32
+			r0:32 = mem8[r0 + bt.FormatInfo.block_width]
+			r0:32 -= 1
 			mem32[stack + frame.is_b4] = r0:32
 
 			// Hoist loop state into registers (zero stack traffic in loop)

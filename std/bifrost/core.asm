@@ -9,9 +9,9 @@ import "types.asm" as bt
 import "resources.asm" as res
 import "drivers/textures.asm" as textures
 
+alias format_info = res.format_info
+alias can_sample = textures.can_sample
 alias _copy = res._copy
-alias format_bpp = res.format_bpp
-alias format_is_block4x4 = res.format_is_block4x4
 alias linear_mip_total_bytes = res.linear_mip_total_bytes
 alias tex_mip_layout = textures.tex_mip_layout
 alias upload_tex_mip = textures.upload_tex_mip

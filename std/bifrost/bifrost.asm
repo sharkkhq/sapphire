@@ -202,6 +202,7 @@ alias DriverEntry = bt.DriverEntry
 alias DriverRegistry = bt.DriverRegistry
 alias TEX_SLOT_STRIDE = bt.TEX_SLOT_STRIDE
 alias TexBinding = bt.TexBinding
+alias FormatInfo = bt.FormatInfo
 alias MipLayout = bt.MipLayout
 alias TexMipUpload = bt.TexMipUpload
 alias DARWIN_CTX_MAGIC = bt.DARWIN_CTX_MAGIC
@@ -244,8 +245,8 @@ if_const BF_REEXPORT_ENUMS
 end
 
 // ---- Zero-Byte Prefix-Free Re-Exports of Core Functions ----
-alias format_bpp         = core.format_bpp
-alias format_is_block4x4 = core.format_is_block4x4
+alias format_info        = core.format_info
+alias can_sample         = core.can_sample
 alias copy_wc_to_wb      = core.copy_wc_to_wb
 alias calc_mip_levels    = core.calc_mip_levels
 alias resolve_mip_levels = core.resolve_mip_levels

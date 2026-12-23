@@ -76,22 +76,22 @@ _start:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		let acc @ abi.s0, i @ abi.s1, lim @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sl: bt.Slab, buf: bt.Buffer), align 16
+		let acc @ abi.s0, i @ abi.s1, lim @ abi.s2, pixel_bytes @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			a0 = bt.Format.BGRA8
+			invoke bf.format_info
+			pixel_bytes:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
 			acc = 0
 			i = 0
 			movi @lim, 200000
 			while i <u lim do
-				a0 = bt.Format.BGRA8
-				invoke bf.format_bpp
-				acc += r0
-				a0 = 4
+				a0 := pixel_bytes
 				a1 = pm4v.SW_64KB_Z
 				a2 = 1280
 				a3 = 720
 				invoke pm4v.surface_layout
 				acc += r1
-				a0 = 4
+				a0 := pixel_bytes
 				a1 = pm4v.SW_LINEAR
 				a2 = 1920
 				a3 = 1080

@@ -147,15 +147,6 @@ export struct TexCacheAcquireDesc
 end
 const assert(sizeof(TexCacheAcquireDesc) == 64)
 
-struct TexFmtMap
-	bt_fmt:          u32
-	needs_sw_decode: u32
-	is_block4x4:     u32
-	elem_bytes:      u32
-	is_bc4_r8:       u32
-	ok:              u32
-end
-
 region text
 
 // ============================================================================
@@ -472,91 +463,116 @@ end
 // 2. First-Class TEX1 GPU/CPU Texture Upload (Native + Auto Block Decode)
 // ============================================================================
 
-function _resolve_tex_format(px_fmt: u16, cs: u8, has_bcn: bool, has_astc: bool, out: *TexFmtMap)
-	local srgb: bool = (cs == tex.TEX_CS_SRGB)
-	out.* = { ..0 }
-
+function _source_format(px_fmt: u16, color_space: u8): u32
+	local srgb = color_space == tex.TEX_CS_SRGB
 	if px_fmt == tex.TEX_FMT_RGBA8 then
-		if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
-		out.elem_bytes = 4
-		out.ok = 1
-	elseif px_fmt == tex.TEX_FMT_RGBA16F then
-		out.bt_fmt = bt.FMT_RGBA16F
-		out.elem_bytes = 8
-		out.ok = 1
-	elseif px_fmt == tex.TEX_FMT_RGBA8_SNORM then
-		out.bt_fmt = bt.FMT_RGBA8_SNORM
-		out.elem_bytes = 4
-		out.ok = 1
-	elseif px_fmt == tex.TEX_FMT_BC1 then
-		out.is_block4x4 = 1
-		out.elem_bytes = 8
-		out.ok = 1
-		if has_bcn then
-			if srgb then out.bt_fmt = bt.FMT_BC1_SRGB else out.bt_fmt = bt.FMT_BC1 end
-		else
-			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
-			out.needs_sw_decode = 1
+		if srgb then return bt.FMT_RGBA8_SRGB end
+		return bt.FMT_RGBA8
+	end
+	if px_fmt == tex.TEX_FMT_RGBA16F then
+		return bt.FMT_RGBA16F
+	end
+	if px_fmt == tex.TEX_FMT_RGBA8_SNORM then
+		return bt.FMT_RGBA8_SNORM
+	end
+	if px_fmt == tex.TEX_FMT_BC1 then
+		if srgb then return bt.FMT_BC1_SRGB end
+		return bt.FMT_BC1
+	end
+	if px_fmt == tex.TEX_FMT_BC3 then
+		if srgb then return bt.FMT_BC3_SRGB end
+		return bt.FMT_BC3
+	end
+	if px_fmt == tex.TEX_FMT_BC4 then
+		return bt.FMT_BC4
+	end
+	if px_fmt == tex.TEX_FMT_BC5 then
+		return bt.FMT_BC5
+	end
+	if px_fmt == tex.TEX_FMT_BC6H_UF16 then
+		return bt.FMT_BC6H_UF16
+	end
+	if px_fmt == tex.TEX_FMT_BC7 then
+		if srgb then return bt.FMT_BC7_SRGB end
+		return bt.FMT_BC7
+	end
+	if px_fmt == tex.TEX_FMT_ASTC_4X4 then
+		if srgb then return bt.FMT_ASTC_4X4_SRGB end
+		return bt.FMT_ASTC_4X4
+	end
+	return bt.FMT_NONE
+end
+
+// A tail or selected mip starts at destination level zero, just like the first level of a chain.
+function _upload_level(desc: *const TexUploadDesc, hdr: *const tex.TexHeader, info: *const bt.FormatInfo, source: u8, level: u32, decode: bool): i32
+	local md: tex.TexMipDesc
+	local trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, hdr, source, &md)
+	if trc ~= tex.OK then return _map_tex_err(trc) end
+	local layout: tex.TexMipLayout
+	trc = tex.mip_layout_hdr(hdr, source, &layout)
+	if trc ~= tex.OK then return _map_tex_err(trc) end
+	if layout.depth_or_layers ~= 1 then return bt.ERR_UNSUPPORTED end
+
+	local raw_need = _align64(layout.total_bytes as u64)
+	local dec_need: u64 = 0
+	if md.compression == tex.TEX_COMP_ZSTD then
+		dec_need = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
+	elseif md.compression == tex.TEX_COMP_CORPHISH then
+		local bytes = tex.tex_corphish_dec_scratch(desc.tex_buf, desc.tex_len as usize, &md) as u64
+		if bytes == 0 then return bt.ERR_INVALID end
+		dec_need = _align64(bytes)
+	end
+
+	// Decode straight into an exactly matching single-level mapping when scratch is unavailable.
+	if not decode and dec_need == 0 and desc.out_tex.mip_levels <= 1 and desc.out_tex.pitch == layout.row_pitch_bytes and (desc.scratch == nil or desc.scratch_cap < raw_need) then
+		trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &md, desc.out_tex.cpu_va as *u8, layout.total_bytes as usize, nil)
+		return _map_tex_err(trc)
+	end
+	local rgba_need: u64 = 0
+	if decode then rgba_need = _align64((layout.width as u64) * (layout.height as u64) * 4) end
+	if desc.scratch == nil or desc.scratch_cap < raw_need + rgba_need + dec_need then return bt.ERR_OOM end
+	local raw = desc.scratch
+	local rgba = ((raw as usize) + (raw_need as usize)) as *u8
+	local request: tex.TexDecodeMipReq = {
+		buf = desc.tex_buf, len = desc.tex_len as usize, desc = &md,
+		dst = raw, dst_cap = layout.total_bytes as usize,
+		scratch = ((rgba as usize) + (rgba_need as usize)) as *u8,
+		scratch_cap = dec_need as usize
+	}
+	trc = tex.decode_mip_ex(&request)
+	if trc ~= tex.OK then return _map_tex_err(trc) end
+	local up: bt.TexMipUpload = {
+		src_ptr = raw as u64, src_pitch = layout.row_pitch_bytes, mip_level = level, ..0
+	}
+	if decode then
+		local bw = info.block_width as u64
+		local bh = info.block_height as u64
+		local rows = ((layout.height as u64) + bh - 1) / bh
+		local bytes = (((layout.width as u64) + bw - 1) / bw) * (info.bytes_per_block as u64)
+		local pitch = layout.row_pitch_bytes as u64
+		if pitch < bytes then return bt.ERR_INVALID end
+		if pitch > bytes then
+			for y in 1 ..< rows do
+				local _m = smem.move(&raw[(y * bytes) as usize], &raw[(y * pitch) as usize], bytes as usize)
+			end
 		end
-	elseif px_fmt == tex.TEX_FMT_BC3 then
-		out.is_block4x4 = 1
-		out.elem_bytes = 16
-		out.ok = 1
-		if has_bcn then
-			if srgb then out.bt_fmt = bt.FMT_BC3_SRGB else out.bt_fmt = bt.FMT_BC3 end
-		else
-			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
-			out.needs_sw_decode = 1
-		end
-	elseif px_fmt == tex.TEX_FMT_BC4 then
-		out.is_block4x4 = 1
-		out.elem_bytes = 8
-		out.ok = 1
-		if has_bcn then
-			out.bt_fmt = bt.FMT_BC4
-		else
-			out.bt_fmt = bt.FMT_R8
-			out.needs_sw_decode = 1
-			out.is_bc4_r8 = 1
-		end
-	elseif px_fmt == tex.TEX_FMT_BC5 then
-		out.is_block4x4 = 1
-		out.elem_bytes = 16
-		out.ok = 1
-		if has_bcn then
-			out.bt_fmt = bt.FMT_BC5
-		else
-			out.bt_fmt = bt.FMT_RGBA8
-			out.needs_sw_decode = 1
-		end
-	elseif px_fmt == tex.TEX_FMT_BC6H_UF16 then
-		if has_bcn then
-			out.bt_fmt = bt.FMT_BC6H_UF16
-			out.is_block4x4 = 1
-			out.elem_bytes = 16
-			out.ok = 1
-		end
-	elseif px_fmt == tex.TEX_FMT_BC7 then
-		out.is_block4x4 = 1
-		out.elem_bytes = 16
-		out.ok = 1
-		if has_bcn then
-			if srgb then out.bt_fmt = bt.FMT_BC7_SRGB else out.bt_fmt = bt.FMT_BC7 end
-		else
-			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
-			out.needs_sw_decode = 1
-		end
-	elseif px_fmt == tex.TEX_FMT_ASTC_4X4 then
-		out.is_block4x4 = 1
-		out.elem_bytes = 16
-		out.ok = 1
-		if has_astc then
-			if srgb then out.bt_fmt = bt.FMT_ASTC_4X4_SRGB else out.bt_fmt = bt.FMT_ASTC_4X4 end
-		else
-			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
-			out.needs_sw_decode = 1
+		local blocks: tcodec.TexBlockDecodeReq = {
+			blocks = raw, blocks_len = (rows * bytes) as usize,
+			dst_rgba = rgba, dst_cap = rgba_need as usize,
+			width = layout.width, height = layout.height, fmt = hdr.pixel_format, ..0
+		}
+		trc = tcodec.decode_blocks(&blocks)
+		if trc ~= tex.OK then return _map_tex_err(trc) end
+		up.src_ptr = rgba as u64
+		up.src_pitch = layout.width * 4
+		if desc.out_tex.format == bt.FMT_R8 then
+			for i in 0 ..< ((layout.width as usize) * (layout.height as usize)) do
+				rgba[i] = rgba[i * 4]
+			end
+			up.src_pitch = layout.width
 		end
 	end
+	return bf.upload_tex_mip(desc.dev, desc.out_tex, &up)
 end
 
 export function tex_load_memory(desc: *const TexUploadDesc): i32
@@ -589,30 +605,30 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 		mip = desc.mip_level as u8
 	end
 
-	local mdesc: tex.TexMipDesc
-	trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mip, &mdesc)
-	if trc ~= tex.OK then
-		return _map_tex_err(trc)
-	end
-
 	local layout: tex.TexMipLayout
 	trc = tex.mip_layout_hdr(&hdr, mip, &layout)
 	if trc ~= tex.OK then
 		return _map_tex_err(trc)
 	end
 
-	local caps: bt.Caps = { ..0 }
-	local has_bcn: bool = false
-	local has_astc: bool = false
-	if bf.caps(desc.dev, &caps) == bt.OK then
-		has_bcn  = (caps.flags & bt.CAP_BCN) ~= 0
-		has_astc = (caps.flags & bt.CAP_ASTC) ~= 0
-	end
-
-	local fmap: TexFmtMap
-	_resolve_tex_format(hdr.pixel_format, hdr.color_space, has_bcn, has_astc, &fmap)
-	if fmap.ok == 0 then
-		return bt.ERR_UNSUPPORTED
+	if layout.depth_or_layers ~= 1 then return bt.ERR_UNSUPPORTED end
+	local caps: bt.Caps
+	local rc = bf.caps(desc.dev, &caps)
+	if rc ~= bt.OK then return rc end
+	local fmt = _source_format(hdr.pixel_format, hdr.color_space)
+	local info = bf.format_info(fmt)
+	if info == nil then return bt.ERR_UNSUPPORTED end
+	local decode = bf.can_sample(&caps, fmt) == 0
+	if decode then
+		if info.block_width == 1 or fmt == bt.FMT_BC6H_UF16 then return bt.ERR_UNSUPPORTED end
+		if fmt == bt.FMT_BC4 then
+			fmt = bt.FMT_R8
+		elseif info.srgb ~= 0 then
+			fmt = bt.FMT_RGBA8_SRGB
+		else
+			fmt = bt.FMT_RGBA8
+		end
+		if bf.can_sample(&caps, fmt) == 0 then return bt.ERR_UNSUPPORTED end
 	end
 
 	local mem_flags: u32 = desc.mem_flags
@@ -636,14 +652,14 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 		height     = layout.height,
 		depth      = 1,
 		mip_levels = alloc_mips,
-		format     = fmap.bt_fmt,
+		format     = fmt,
 		mem        = mem_flags,
 		filter     = alloc_flt,
 		wrap       = wrap_mode,
 		slab       = 0,
 		arena      = 0
 	}
-	local rc = bf.new_texture(desc.dev, &td, desc.out_tex)
+	rc = bf.new_texture(desc.dev, &td, desc.out_tex)
 	if rc ~= bt.OK then
 		return rc
 	end
@@ -652,281 +668,11 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 		return bt.ERR_UNSUPPORTED
 	end
 
-	// Full mip-chain streaming path (`TEX_MIP_ALL`): decode & upload EVERY mip 0..hdr.mip_count-1
-	// via portable `bf.upload_tex_mip` (native SW_4KB_S on AMD, linear 16B/64B on CPU/Metal/Adreno!).
-	if load_all then
-		local dec_need_all: u64 = 0
-		for mz in 0 ..< (hdr.mip_count as u32) do
-			local mdz: tex.TexMipDesc
-			if tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mz as u8, &mdz) == tex.OK then
-				if mdz.compression == tex.TEX_COMP_ZSTD then
-					local zn: u64 = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
-					if zn > dec_need_all then dec_need_all = zn end
-				elseif mdz.compression == tex.TEX_COMP_CORPHISH then
-					local cn: u64 = tex.tex_corphish_dec_scratch(desc.tex_buf, desc.tex_len as usize, &mdz) as u64
-					if cn == 0 then
-						bf.free_texture(desc.dev, desc.out_tex)
-						return bt.ERR_INVALID
-					end
-					local cna: u64 = _align64(cn)
-					if cna > dec_need_all then dec_need_all = cna end
-				end
-			end
-		end
-		local raw_need_all: u64 = _align64(layout.total_bytes as u64)
-		local rgba_need_all: u64 = 0
-		if fmap.needs_sw_decode ~= 0 then
-			rgba_need_all = _align64((layout.width as u64) * (layout.height as u64) * 4)
-		end
-		if desc.scratch == nil or desc.scratch_cap < (raw_need_all + rgba_need_all + dec_need_all) then
+	for level in 0 ..< alloc_mips do
+		rc = _upload_level(desc, &hdr, info, mip + (level as u8), level, decode)
+		if rc ~= bt.OK then
 			bf.free_texture(desc.dev, desc.out_tex)
-			return bt.ERR_OOM
-		end
-		local raw_p: *u8 = desc.scratch
-		local rgba_p: *u8 = ((desc.scratch as usize) + (raw_need_all as usize)) as *u8
-		local dec_p: *u8 = nil
-		if dec_need_all > 0 then
-			dec_p = ((desc.scratch as usize) + ((raw_need_all + rgba_need_all) as usize)) as *u8
-		end
-
-		for mi in 0 ..< (hdr.mip_count as u32) do
-			local md: tex.TexMipDesc
-			trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mi as u8, &md)
-			if trc ~= tex.OK then
-				bf.free_texture(desc.dev, desc.out_tex)
-				return _map_tex_err(trc)
-			end
-			local ml: tex.TexMipLayout
-			trc = tex.mip_layout_hdr(&hdr, mi as u8, &ml)
-			if trc ~= tex.OK then
-				bf.free_texture(desc.dev, desc.out_tex)
-				return _map_tex_err(trc)
-			end
-			local dreq_m: tex.TexDecodeMipReq = {
-				buf         = desc.tex_buf,
-				len         = desc.tex_len as usize,
-				desc        = &md,
-				dst         = raw_p,
-				dst_cap     = ml.total_bytes as usize,
-				scratch     = dec_p,
-				scratch_cap = dec_need_all as usize
-			}
-			trc = tex.decode_mip_ex(&dreq_m)
-			if trc ~= tex.OK then
-				bf.free_texture(desc.dev, desc.out_tex)
-				return _map_tex_err(trc)
-			end
-
-			if fmap.needs_sw_decode == 0 then
-				local up: bt.TexMipUpload = {
-					src_ptr      = raw_p as u64,
-					src_pitch    = ml.row_pitch_bytes,
-					mip_level    = mi,
-					dst_override = 0
-				}
-				rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up)
-				if rc ~= bt.OK then
-					bf.free_texture(desc.dev, desc.out_tex)
-					return rc
-				end
-			else
-				local bx_c: u64 = ((ml.width + 3) >> 2) as u64
-				local by_c: u64 = ((ml.height + 3) >> 2) as u64
-				local pk_row: u64 = bx_c * (fmap.elem_bytes as u64)
-				local sp_m: u64 = ml.row_pitch_bytes as u64
-				if sp_m > pk_row then
-					for by in 1 ..< by_c do
-						local drw = ((raw_p as usize) + ((by * pk_row) as usize)) as *u8
-						local srw = ((raw_p as usize) + ((by * sp_m) as usize)) as *const u8
-						local _c = smem.copy(drw, srw, pk_row as usize)
-					end
-				end
-				local m_rgba_bytes: u64 = (ml.width as u64) * (ml.height as u64) * 4
-				local brq: tcodec.TexBlockDecodeReq = {
-					blocks     = raw_p as *const u8,
-					blocks_len = (by_c * pk_row) as usize,
-					dst_rgba   = rgba_p,
-					dst_cap    = m_rgba_bytes as usize,
-					width      = ml.width,
-					height     = ml.height,
-					fmt        = hdr.pixel_format,
-					_pad0      = 0,
-					_pad1      = 0
-				}
-				trc = tcodec.decode_blocks(&brq)
-				if trc ~= tex.OK then
-					bf.free_texture(desc.dev, desc.out_tex)
-					return _map_tex_err(trc)
-				end
-				if fmap.is_bc4_r8 ~= 0 then
-					local npx: usize = (ml.width as usize) * (ml.height as usize)
-					for p in 0 ..< npx do
-						rgba_p[p] = rgba_p[p * 4]
-					end
-					local up_r8: bt.TexMipUpload = {
-						src_ptr      = rgba_p as u64,
-						src_pitch    = ml.width,
-						mip_level    = mi,
-						dst_override = 0
-					}
-					rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up_r8)
-				else
-					local up_rgba: bt.TexMipUpload = {
-						src_ptr      = rgba_p as u64,
-						src_pitch    = ml.width * 4,
-						mip_level    = mi,
-						dst_override = 0
-					}
-					rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up_rgba)
-				end
-				if rc ~= bt.OK then
-					bf.free_texture(desc.dev, desc.out_tex)
-					return rc
-				end
-			end
-		end
-		return bt.OK
-	end
-
-	// Partition caller scratch: [mip_raw (aligned 64B)] [rgba_tmp (if sw decode)] [dec_scratch (if ZSTD/CORPHISH)]
-	local raw_need: u64 = _align64(layout.total_bytes as u64)
-	local dec_need: u64 = 0
-	if mdesc.compression == tex.TEX_COMP_ZSTD then
-		dec_need = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
-	elseif mdesc.compression == tex.TEX_COMP_CORPHISH then
-		local cn1: u64 = tex.tex_corphish_dec_scratch(desc.tex_buf, desc.tex_len as usize, &mdesc) as u64
-		if cn1 == 0 then
-			bf.free_texture(desc.dev, desc.out_tex)
-			return bt.ERR_INVALID
-		end
-		dec_need = _align64(cn1)
-	end
-	local rgba_bytes: u64 = (layout.width as u64) * (layout.height as u64) * 4
-	local rgba_need: u64 = 0
-	if fmap.needs_sw_decode ~= 0 then
-		rgba_need = _align64(rgba_bytes)
-	end
-
-	// Fast zero-scratch native path if uncompressed/LZ4 and driver pitch == TEX1 row_pitch
-	if fmap.needs_sw_decode == 0 and dec_need == 0 and desc.out_tex.pitch == layout.row_pitch_bytes and (desc.scratch == nil or desc.scratch_cap < raw_need) then
-		local dst_ptr = desc.out_tex.cpu_va as *u8
-		trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &mdesc, dst_ptr, layout.total_bytes as usize, nil)
-		if trc ~= tex.OK then
-			bf.free_texture(desc.dev, desc.out_tex)
-			return _map_tex_err(trc)
-		end
-		return bt.OK
-	end
-
-	local total_scratch: u64 = raw_need + rgba_need + dec_need
-	if desc.scratch == nil or desc.scratch_cap < total_scratch then
-		bf.free_texture(desc.dev, desc.out_tex)
-		return bt.ERR_OOM
-	end
-
-	local raw_ptr: *u8 = desc.scratch
-	local rgba_ptr: *u8 = ((desc.scratch as usize) + (raw_need as usize)) as *u8
-	local dec_ptr: *u8 = nil
-	if dec_need > 0 then
-		dec_ptr = ((desc.scratch as usize) + ((raw_need + rgba_need) as usize)) as *u8
-	end
-
-	// Decode mip (handles NONE / LZ4 / ZSTD / CORPHISH + verifies mip_crc32c!)
-	local dreq_s: tex.TexDecodeMipReq = {
-		buf         = desc.tex_buf,
-		len         = desc.tex_len as usize,
-		desc        = &mdesc,
-		dst         = raw_ptr,
-		dst_cap     = layout.total_bytes as usize,
-		scratch     = dec_ptr,
-		scratch_cap = dec_need as usize
-	}
-	trc = tex.decode_mip_ex(&dreq_s)
-	if trc ~= tex.OK then
-		bf.free_texture(desc.dev, desc.out_tex)
-		return _map_tex_err(trc)
-	end
-
-	local dst_base: usize = desc.out_tex.cpu_va as usize
-	local dst_pitch: u64 = desc.out_tex.pitch as u64
-	local src_pitch: u64 = layout.row_pitch_bytes as u64
-
-	if fmap.needs_sw_decode == 0 then
-		// Native GPU / CPU upload path
-		local row_count: u64 = layout.height as u64
-		local copy_row: u64 = (layout.width as u64) * (fmap.elem_bytes as u64)
-		if fmap.is_block4x4 ~= 0 then
-			row_count = ((layout.height + 3) >> 2) as u64
-			copy_row  = (((layout.width + 3) >> 2) as u64) * (fmap.elem_bytes as u64)
-		end
-		if copy_row > src_pitch then copy_row = src_pitch end
-		if copy_row > dst_pitch then copy_row = dst_pitch end
-
-		if dst_pitch == src_pitch then
-			local _c = smem.copy(dst_base as *u8, raw_ptr as *const u8, (row_count * src_pitch) as usize)
-		else
-			for y in 0 ..< row_count do
-				local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
-				local srow = ((raw_ptr as usize) + ((y * src_pitch) as usize)) as *const u8
-				local _c = smem.copy(drow, srow, copy_row as usize)
-			end
-		end
-		return bt.OK
-	end
-
-	// Automatic Transparent Block Decode Path (BC1/BC3/BC4/BC5/BC7/ASTC_4X4 -> RGBA8 / RGBA8_SRGB / R8)
-	local bx_cnt: u64 = ((layout.width + 3) >> 2) as u64
-	local by_cnt: u64 = ((layout.height + 3) >> 2) as u64
-	local packed_row: u64 = bx_cnt * (fmap.elem_bytes as u64)
-	if src_pitch > packed_row then
-		// Compact 64B-aligned TEX1 block rows in-place for tightly packed tex_codec input
-		for by in 1 ..< by_cnt do
-			local drow = ((raw_ptr as usize) + ((by * packed_row) as usize)) as *u8
-			local srow = ((raw_ptr as usize) + ((by * src_pitch) as usize)) as *const u8
-			local _c = smem.copy(drow, srow, packed_row as usize)
-		end
-	end
-
-	local breq: tcodec.TexBlockDecodeReq = {
-		blocks     = raw_ptr as *const u8,
-		blocks_len = (by_cnt * packed_row) as usize,
-		dst_rgba   = rgba_ptr,
-		dst_cap    = rgba_bytes as usize,
-		width      = layout.width,
-		height     = layout.height,
-		fmt        = hdr.pixel_format,
-		_pad0      = 0,
-		_pad1      = 0
-	}
-	trc = tcodec.decode_blocks(&breq)
-	if trc ~= tex.OK then
-		bf.free_texture(desc.dev, desc.out_tex)
-		return _map_tex_err(trc)
-	end
-
-	if fmap.is_bc4_r8 ~= 0 then
-		// Extract R channel from decoded RGBA8 into bt.FMT_R8
-		local w64: u64 = layout.width as u64
-		for y in 0 ..< (layout.height as u64) do
-			local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
-			local srow = ((rgba_ptr as usize) + ((y * w64 * 4) as usize)) as *const u8
-			for x in 0 ..< w64 do
-				drow[x as usize] = srow[(x * 4) as usize]
-			end
-		end
-		return bt.OK
-	end
-
-	local rgba_row: u64 = (layout.width as u64) * 4
-	if dst_pitch == rgba_row then
-		local _c = smem.copy(dst_base as *u8, rgba_ptr as *const u8, rgba_bytes as usize)
-	else
-		local copy_bytes = rgba_row
-		if copy_bytes > dst_pitch then copy_bytes = dst_pitch end
-		for y in 0 ..< (layout.height as u64) do
-			local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
-			local srow = ((rgba_ptr as usize) + ((y * rgba_row) as usize)) as *const u8
-			local _c = smem.copy(drow, srow, copy_bytes as usize)
+			return rc
 		end
 	end
 	return bt.OK

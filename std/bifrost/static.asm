@@ -6,8 +6,8 @@ module_version 1, 0, 0
 
 import "core.asm" as core
 
-alias format_bpp         = core.format_bpp
-alias format_is_block4x4 = core.format_is_block4x4
+alias format_info        = core.format_info
+alias can_sample         = core.can_sample
 alias copy_wc_to_wb      = core.copy_wc_to_wb
 alias calc_mip_levels    = core.calc_mip_levels
 alias resolve_mip_levels = core.resolve_mip_levels

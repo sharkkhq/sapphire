@@ -350,6 +350,9 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	if is_amd ~= 0 then
 		td_unsup.format = bt.FMT_ASTC_4X4
 	end
+	if bf.can_sample(&caps, td_unsup.format) ~= 0 then bf.close(&st.dev); return 71 end
+	if bf.can_sample(&caps, bt.FMT_BC1) == 0 then bf.close(&st.dev); return 72 end
+	if bf.can_sample(&caps, 0xFFFFFFFF) ~= 0 then bf.close(&st.dev); return 73 end
 	rc = bf.new_texture(&st.dev, &td_unsup, &neg_tex)
 	if rc ~= bt.ERR_UNSUPPORTED then bf.close(&st.dev); return 7 end
 

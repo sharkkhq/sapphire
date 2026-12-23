@@ -1404,7 +1404,10 @@ new_texture:
 				goto .done
 			end
 			a0:32 = mem32[desc + bt.TextureDesc.format]
-			invoke core.format_bpp
+			invoke core.format_info
+			if r0 ~= 0 then
+				r0:32 = mem8[r0 + bt.FormatInfo.bytes_per_block]
+			end
 			if r0:32 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
