@@ -6,6 +6,9 @@
 // and optional 16-byte cookies (MAC2). All 6 Sapphire ABIs via portable Hydro lowering.
 // MAC1 is generated and verified; TAI64N replay/flood policy and cookie/MAC2 admission policy
 // remain caller/policy layers. Message ciphertexts and tags are written before state commit.
+// Every secret-bearing local (chain key, AEAD keys, DH shared secrets, HMAC/KDF pads and
+// BLAKE2s contexts) is scrubbed through `defer`, so failed early returns leak nothing; failed
+// init calls scrub the caller's Handshake, and `reset` scrubs an abandoned handshake.
 // Regions: text
 
 module_version 1, 0, 0
@@ -88,6 +91,18 @@ const assert(offsetof(SendParams, dst) == 32)
 const assert(offsetof(SendParams, dst_cap) == 40)
 
 region text
+
+// Per-message secret scratch: chain key, transcript hash copy, DH shared secret, derived AEAD
+// key and PSK-mix `tau`. Grouped so a single `defer` covers every secret with one cleanup call
+// at each early return instead of one per buffer.
+struct _Scratch
+	ck:     [32]u8
+	h:      [32]u8
+	shared: [32]u8
+	key:    [32]u8
+	tau:    [32]u8
+end
+const assert(sizeof(_Scratch) == 160)
 
 function _zero_bytes(dst: *u8, n: usize)
 	local i: usize = 0
@@ -233,6 +248,11 @@ function _hmac(key32: *const u8, a: *const u8, alen: usize, b: *const u8, blen: 
 	local ipad: [64]u8
 	local opad: [64]u8
 	local inner: [32]u8
+	local hasher: blake2s.Blake2sCtx
+	defer _zero_bytes(&ipad[0], 64)
+	defer _zero_bytes(&opad[0], 64)
+	defer _zero_bytes(&inner[0], 32)
+	defer _zero_bytes(&hasher as *u8, sizeof(blake2s.Blake2sCtx))
 	local i: usize = 0
 	while i < 32 do
 		local kb: u8 = key32[i]
@@ -245,7 +265,6 @@ function _hmac(key32: *const u8, a: *const u8, alen: usize, b: *const u8, blen: 
 		opad[i] = 0x5C
 		i += 1
 	end
-	local hasher: blake2s.Blake2sCtx
 	if not blake2s.init(&hasher, 32, 0 as *const u8, 0) then
 		return false
 	end
@@ -263,35 +282,40 @@ function _hmac(key32: *const u8, a: *const u8, alen: usize, b: *const u8, blen: 
 	blake2s.update(&hasher, &opad[0], 64)
 	blake2s.update(&hasher, &inner[0], 32)
 	blake2s.finish(&hasher, out32)
-	_zero_bytes(&ipad[0], 64)
-	_zero_bytes(&opad[0], 64)
-	_zero_bytes(&inner[0], 32)
-	_zero_bytes(&hasher as *u8, sizeof(blake2s.Blake2sCtx))
 	return true
 end
 
-function _kdf1(ck: *u8, input: *const u8, in_len: usize)
+// KDF1/2/3 (HMAC-BLAKE2s counter mode). Failures are propagated, never silently ignored:
+// a failed HMAC would otherwise derive from an uninitialised PRK. `ck` may alias `t0`: each
+// `_hmac` consumes its key completely before writing `out32`.
+function _kdf1(ck: *u8, input: *const u8, in_len: usize): bool
 	local prk: [32]u8
 	local one: [1]u8
 	one[0] = 0x01
-	_hmac(ck, input, in_len, input, 0, &prk[0])
-	_hmac(&prk[0], &one[0], 1, &prk[0], 0, ck)
-	_zero_bytes(&prk[0], 32)
+	defer _zero_bytes(&prk[0], 32)
+	if not _hmac(ck, input, in_len, 0 as *const u8, 0, &prk[0]) then
+		return false
+	end
+	return _hmac(&prk[0], &one[0], 1, 0 as *const u8, 0, ck)
 end
 
-function _kdf2(t0: *u8, t1: *u8, ck: *const u8, input: *const u8, in_len: usize)
+function _kdf2(t0: *u8, t1: *u8, ck: *const u8, input: *const u8, in_len: usize): bool
 	local prk: [32]u8
 	local one: [1]u8
 	local two: [1]u8
 	one[0] = 0x01
 	two[0] = 0x02
-	_hmac(ck, input, in_len, input, 0, &prk[0])
-	_hmac(&prk[0], &one[0], 1, &one[0], 0, t0)
-	_hmac(&prk[0], t0, 32, &two[0], 1, t1)
-	_zero_bytes(&prk[0], 32)
+	defer _zero_bytes(&prk[0], 32)
+	if not _hmac(ck, input, in_len, 0 as *const u8, 0, &prk[0]) then
+		return false
+	end
+	if not _hmac(&prk[0], &one[0], 1, 0 as *const u8, 0, t0) then
+		return false
+	end
+	return _hmac(&prk[0], t0, 32, &two[0], 1, t1)
 end
 
-function _kdf3(t0: *u8, t1: *u8, t2: *u8, ck: *const u8, input: *const u8, in_len: usize)
+function _kdf3(t0: *u8, t1: *u8, t2: *u8, ck: *const u8, input: *const u8, in_len: usize): bool
 	local prk: [32]u8
 	local one: [1]u8
 	local two: [1]u8
@@ -299,26 +323,37 @@ function _kdf3(t0: *u8, t1: *u8, t2: *u8, ck: *const u8, input: *const u8, in_le
 	one[0] = 0x01
 	two[0] = 0x02
 	three[0] = 0x03
-	_hmac(ck, input, in_len, input, 0, &prk[0])
-	_hmac(&prk[0], &one[0], 1, &one[0], 0, t0)
-	_hmac(&prk[0], t0, 32, &two[0], 1, t1)
-	_hmac(&prk[0], t1, 32, &three[0], 1, t2)
-	_zero_bytes(&prk[0], 32)
+	defer _zero_bytes(&prk[0], 32)
+	if not _hmac(ck, input, in_len, 0 as *const u8, 0, &prk[0]) then
+		return false
+	end
+	if not _hmac(&prk[0], &one[0], 1, 0 as *const u8, 0, t0) then
+		return false
+	end
+	if not _hmac(&prk[0], t0, 32, &two[0], 1, t1) then
+		return false
+	end
+	return _hmac(&prk[0], t1, 32, &three[0], 1, t2)
 end
 
-function _mix_hash(h: *u8, data: *const u8, len: usize)
+function _mix_hash(h: *u8, data: *const u8, len: usize): bool
 	local hasher: blake2s.Blake2sCtx
-	blake2s.init(&hasher, 32, 0 as *const u8, 0)
+	defer _zero_bytes(&hasher as *u8, sizeof(blake2s.Blake2sCtx))
+	if not blake2s.init(&hasher, 32, 0 as *const u8, 0) then
+		return false
+	end
 	blake2s.update(&hasher, h, 32)
 	if len ~= 0 then
 		blake2s.update(&hasher, data, len)
 	end
 	blake2s.finish(&hasher, h)
+	return true
 end
 
 function _aead_seal(key: *const u8, src: *const u8, src_len: usize, ad: *const u8, dst: *u8, tag: *u8): bool
 	local nonce: [12]u8
 	_zero_bytes(&nonce[0], 12)
+	defer _zero_bytes(&nonce[0], 12)
 	local ap: cc.AeadParams
 	ap.key = key as u64
 	ap.nonce = (&nonce[0]) as u64
@@ -328,14 +363,13 @@ function _aead_seal(key: *const u8, src: *const u8, src_len: usize, ad: *const u
 	ap.dst = dst as u64
 	ap.len = src_len as u64
 	ap.tag = tag as u64
-	local ok: bool = cc.seal(&ap)
-	_zero_bytes(&nonce[0], 12)
-	return ok
+	return cc.seal(&ap)
 end
 
 function _aead_open(key: *const u8, src: *const u8, src_len: usize, ad: *const u8, dst: *u8, tag: *const u8): bool
 	local nonce: [12]u8
 	_zero_bytes(&nonce[0], 12)
+	defer _zero_bytes(&nonce[0], 12)
 	local ap: cc.AeadParams
 	ap.key = key as u64
 	ap.nonce = (&nonce[0]) as u64
@@ -345,9 +379,7 @@ function _aead_open(key: *const u8, src: *const u8, src_len: usize, ad: *const u
 	ap.dst = dst as u64
 	ap.len = src_len as u64
 	ap.tag = tag as u64
-	local ok: bool = cc.open(&ap)
-	_zero_bytes(&nonce[0], 12)
-	return ok
+	return cc.open(&ap)
 end
 
 function _keyed_mac(key: *const u8, key_len: usize, data: *const u8, len: usize, out16: *u8): bool
@@ -363,74 +395,78 @@ end
 
 function _mac1_key(out32: *u8, peer_pub32: *const u8): bool
 	local blob: [40]u8
+	defer _zero_bytes(&blob[0], 40)
 	_fill_mac1_label(&blob[0])
 	_copy_bytes(_add(&blob[0], 8), peer_pub32, 32)
-	local ok: bool = blake2s.hash(&blob[0], 40, out32, 32)
-	_zero_bytes(&blob[0], 40)
-	return ok
+	return blake2s.hash(&blob[0], 40, out32, 32)
 end
 
+// MAC1 (keyed BLAKE2s-128 over msg[0..mac_offset)) and optional MAC2 (keyed BLAKE2s-128 with
+// the 16-byte cookie over msg[0..mac_offset+16)). A null cookie leaves MAC2 zeroed.
 function _write_macs(msg: *u8, mac_offset: usize, peer_pub32: *const u8, cookie16: *const u8): bool
 	local key: [32]u8
+	defer _zero_bytes(&key[0], 32)
 	if not _mac1_key(&key[0], peer_pub32) then
 		return false
 	end
 	if not _keyed_mac(&key[0], 32, msg, mac_offset, _add(msg, mac_offset)) then
-		_zero_bytes(&key[0], 32)
 		return false
 	end
 	if cookie16 ~= 0 as *const u8 then
 		if not _keyed_mac(cookie16, 16, msg, mac_offset + 16, _add(msg, mac_offset + 16)) then
-			_zero_bytes(&key[0], 32)
 			return false
 		end
 	else
 		_zero_bytes(_add(msg, mac_offset + 16), 16)
 	end
-	_zero_bytes(&key[0], 32)
 	return true
 end
 
 function _verify_mac1(msg: *const u8, mac_offset: usize, own_pub32: *const u8): bool
 	local key: [32]u8
 	local expect: [16]u8
+	defer _zero_bytes(&key[0], 32)
+	defer _zero_bytes(&expect[0], 16)
 	if not _mac1_key(&key[0], own_pub32) then
 		return false
 	end
 	if not _keyed_mac(&key[0], 32, msg, mac_offset, &expect[0]) then
-		_zero_bytes(&key[0], 32)
 		return false
 	end
-	local ok: bool = _ct_eq(&expect[0], _cadd(msg, mac_offset), 16)
-	_zero_bytes(&key[0], 32)
-	_zero_bytes(&expect[0], 16)
-	return ok
+	return _ct_eq(&expect[0], _cadd(msg, mac_offset), 16)
 end
 
 function _init_transcript(st: *Handshake): bool
 	local construction: [37]u8
 	local blob: [66]u8
+	defer _zero_bytes(&construction[0], 37)
+	defer _zero_bytes(&blob[0], 66)
 	_fill_construction(&construction[0])
 	if not blake2s.hash(&construction[0], 37, &st.ck[0], 32) then
 		return false
 	end
 	_copy_bytes(&blob[0], &st.ck[0], 32)
 	_fill_identifier(_add(&blob[0], 32))
-	local ok: bool = blake2s.hash(&blob[0], 66, &st.h[0], 32)
-	_zero_bytes(&construction[0], 37)
-	_zero_bytes(&blob[0], 66)
-	return ok
+	return blake2s.hash(&blob[0], 66, &st.h[0], 32)
+end
+
+// Zero the whole handshake record. Used to start from a clean state, to drop the copied
+// private scalar and PSK when an init fails part-way, and by `reset` for abandoned handshakes.
+function _scrub(st: *Handshake)
+	_zero_bytes(st as *u8, sizeof(Handshake))
 end
 
 // Initialize an initiator handshake with local static scalar, responder static public key
-// and optional 32-byte PSK (null means the WireGuard all-zero PSK).
+// and optional 32-byte PSK (null means the WireGuard all-zero PSK). On failure the state is
+// scrubbed rather than left holding the private scalar.
 export function init_initiator(st: *Handshake, s_priv: *const u8, remote_static: *const u8, psk: *const u8): bool
 	if st == 0 as *Handshake or s_priv == 0 as *const u8 or remote_static == 0 as *const u8 then
 		return false
 	end
-	_zero_bytes(st as *u8, sizeof(Handshake))
+	_scrub(st)
 	_copy_bytes(&st.s_priv[0], s_priv, 32)
 	if not x25519.pubkey(&st.s_pub[0], s_priv) then
+		_scrub(st)
 		return false
 	end
 	_copy_bytes(&st.rs[0], remote_static, 32)
@@ -438,9 +474,13 @@ export function init_initiator(st: *Handshake, s_priv: *const u8, remote_static:
 		_copy_bytes(&st.psk[0], psk, 32)
 	end
 	if not _init_transcript(st) then
+		_scrub(st)
 		return false
 	end
-	_mix_hash(&st.h[0], &st.rs[0], 32)
+	if not _mix_hash(&st.h[0], &st.rs[0], 32) then
+		_scrub(st)
+		return false
+	end
 	st.role = ROLE_INITIATOR
 	st.step = STEP_INIT
 	return true
@@ -451,20 +491,35 @@ export function init_responder(st: *Handshake, s_priv: *const u8, psk: *const u8
 	if st == 0 as *Handshake or s_priv == 0 as *const u8 then
 		return false
 	end
-	_zero_bytes(st as *u8, sizeof(Handshake))
+	_scrub(st)
 	_copy_bytes(&st.s_priv[0], s_priv, 32)
 	if not x25519.pubkey(&st.s_pub[0], s_priv) then
+		_scrub(st)
 		return false
 	end
 	if psk ~= 0 as *const u8 then
 		_copy_bytes(&st.psk[0], psk, 32)
 	end
 	if not _init_transcript(st) then
+		_scrub(st)
 		return false
 	end
-	_mix_hash(&st.h[0], &st.s_pub[0], 32)
+	if not _mix_hash(&st.h[0], &st.s_pub[0], 32) then
+		_scrub(st)
+		return false
+	end
 	st.role = ROLE_RESPONDER
 	st.step = STEP_INIT
+	return true
+end
+
+// Scrub a handshake at any lifecycle point (abandoned, failed, or consumed) and return it to
+// an uninitialised state: all 304 bytes zero, role 0, step 0. No transport keys are derived.
+export function reset(st: *Handshake): bool
+	if st == 0 as *Handshake then
+		return false
+	end
+	_scrub(st)
 	return true
 end
 
@@ -485,13 +540,11 @@ export function write_initiation(st: *Handshake, params: *const SendParams): boo
 
 	local msg: [148]u8
 	_zero_bytes(&msg[0], 148)
-	local ck: [32]u8
-	local h: [32]u8
+	local sc: _Scratch
 	local eph_pub: [32]u8
-	local shared: [32]u8
-	local key: [32]u8
-	_copy_bytes(&ck[0], &st.ck[0], 32)
-	_copy_bytes(&h[0], &st.h[0], 32)
+	_copy_bytes(&sc.ck[0], &st.ck[0], 32)
+	_copy_bytes(&sc.h[0], &st.h[0], 32)
+	defer _zero_bytes(&sc as *u8, sizeof(_Scratch))
 
 	if not x25519.pubkey(&eph_pub[0], params.ephemeral_priv) then
 		return false
@@ -500,51 +553,59 @@ export function write_initiation(st: *Handshake, params: *const SendParams): boo
 	_wr_le32(&msg[0], 4, params.local_index)
 	_copy_bytes(_add(&msg[0], 8), &eph_pub[0], 32)
 
-	_mix_hash(&h[0], &eph_pub[0], 32)
-	_kdf1(&ck[0], &eph_pub[0], 32)
+	if not _mix_hash(&sc.h[0], &eph_pub[0], 32) then
+		return false
+	end
+	if not _kdf1(&sc.ck[0], &eph_pub[0], 32) then
+		return false
+	end
 
 	// es = DH(e_i, s_r); encrypt initiator static public key
-	if not x25519.shared_secret(&shared[0], params.ephemeral_priv, &st.rs[0]) then
+	if not x25519.shared_secret(&sc.shared[0], params.ephemeral_priv, &st.rs[0]) then
 		return false
 	end
-	_kdf2(&ck[0], &key[0], &ck[0], &shared[0], 32)
-	if not _aead_seal(&key[0], &st.s_pub[0], 32, &h[0], _add(&msg[0], 40), _add(&msg[0], 72)) then
+	if not _kdf2(&sc.ck[0], &sc.key[0], &sc.ck[0], &sc.shared[0], 32) then
 		return false
 	end
-	_mix_hash(&h[0], _cadd(&msg[0], 40), 48)
+	if not _aead_seal(&sc.key[0], &st.s_pub[0], 32, &sc.h[0], _add(&msg[0], 40), _add(&msg[0], 72)) then
+		return false
+	end
+	if not _mix_hash(&sc.h[0], _cadd(&msg[0], 40), 48) then
+		return false
+	end
 
 	// ss = DH(s_i, s_r); encrypt 12-byte TAI64N timestamp
-	if not x25519.shared_secret(&shared[0], &st.s_priv[0], &st.rs[0]) then
+	if not x25519.shared_secret(&sc.shared[0], &st.s_priv[0], &st.rs[0]) then
 		return false
 	end
-	_kdf2(&ck[0], &key[0], &ck[0], &shared[0], 32)
-	if not _aead_seal(&key[0], params.timestamp, 12, &h[0], _add(&msg[0], 88), _add(&msg[0], 100)) then
+	if not _kdf2(&sc.ck[0], &sc.key[0], &sc.ck[0], &sc.shared[0], 32) then
 		return false
 	end
-	_mix_hash(&h[0], _cadd(&msg[0], 88), 28)
+	if not _aead_seal(&sc.key[0], params.timestamp, 12, &sc.h[0], _add(&msg[0], 88), _add(&msg[0], 100)) then
+		return false
+	end
+	if not _mix_hash(&sc.h[0], _cadd(&msg[0], 88), 28) then
+		return false
+	end
 
 	if not _write_macs(&msg[0], 116, &st.rs[0], params.cookie) then
 		return false
 	end
 	_copy_bytes(params.dst, &msg[0], 148)
 
-	_copy_bytes(&st.ck[0], &ck[0], 32)
-	_copy_bytes(&st.h[0], &h[0], 32)
+	_copy_bytes(&st.ck[0], &sc.ck[0], 32)
+	_copy_bytes(&st.h[0], &sc.h[0], 32)
 	_copy_bytes(&st.e_priv[0], params.ephemeral_priv, 32)
 	_copy_bytes(&st.e_pub[0], &eph_pub[0], 32)
 	st.local_index = params.local_index
 	st.remote_index = 0
 	st.step = STEP_INITIATION_CREATED
-
-	_zero_bytes(&ck[0], 32)
-	_zero_bytes(&h[0], 32)
-	_zero_bytes(&key[0], 32)
-	_zero_bytes(&shared[0], 32)
 	return true
 end
 
 // Verify MAC1, decrypt and consume a 148-byte initiation; copies the TAI64N timestamp to
 // timestamp_out for caller replay policy and authenticates the initiator static into st.rs.
+// A failed call leaves st untouched and timestamp_out zeroed (AEAD open scrubs on mismatch).
 export function read_initiation(st: *Handshake, msg: *const u8, len: usize, timestamp_out: *u8): bool
 	if st == 0 as *Handshake or msg == 0 as *const u8 or timestamp_out == 0 as *u8 then
 		return false
@@ -562,48 +623,54 @@ export function read_initiation(st: *Handshake, msg: *const u8, len: usize, time
 		return false
 	end
 
-	local ck: [32]u8
-	local h: [32]u8
+	local sc: _Scratch
 	local re_candidate: [32]u8
 	local peer_static: [32]u8
-	local shared: [32]u8
-	local key: [32]u8
-	_copy_bytes(&ck[0], &st.ck[0], 32)
-	_copy_bytes(&h[0], &st.h[0], 32)
+	_copy_bytes(&sc.ck[0], &st.ck[0], 32)
+	_copy_bytes(&sc.h[0], &st.h[0], 32)
 	_copy_bytes(&re_candidate[0], _cadd(msg, 8), 32)
+	defer _zero_bytes(&sc as *u8, sizeof(_Scratch))
+	defer _zero_bytes(&peer_static[0], 32)
 
-	_mix_hash(&h[0], &re_candidate[0], 32)
-	_kdf1(&ck[0], &re_candidate[0], 32)
-
-	if not x25519.shared_secret(&shared[0], &st.s_priv[0], &re_candidate[0]) then
+	if not _mix_hash(&sc.h[0], &re_candidate[0], 32) then
 		return false
 	end
-	_kdf2(&ck[0], &key[0], &ck[0], &shared[0], 32)
-	if not _aead_open(&key[0], _cadd(msg, 40), 32, &h[0], &peer_static[0], _cadd(msg, 72)) then
+	if not _kdf1(&sc.ck[0], &re_candidate[0], 32) then
 		return false
 	end
-	_mix_hash(&h[0], _cadd(msg, 40), 48)
 
-	if not x25519.shared_secret(&shared[0], &st.s_priv[0], &peer_static[0]) then
+	if not x25519.shared_secret(&sc.shared[0], &st.s_priv[0], &re_candidate[0]) then
 		return false
 	end
-	_kdf2(&ck[0], &key[0], &ck[0], &shared[0], 32)
-	if not _aead_open(&key[0], _cadd(msg, 88), 12, &h[0], timestamp_out, _cadd(msg, 100)) then
+	if not _kdf2(&sc.ck[0], &sc.key[0], &sc.ck[0], &sc.shared[0], 32) then
 		return false
 	end
-	_mix_hash(&h[0], _cadd(msg, 88), 28)
+	if not _aead_open(&sc.key[0], _cadd(msg, 40), 32, &sc.h[0], &peer_static[0], _cadd(msg, 72)) then
+		return false
+	end
+	if not _mix_hash(&sc.h[0], _cadd(msg, 40), 48) then
+		return false
+	end
 
-	_copy_bytes(&st.ck[0], &ck[0], 32)
-	_copy_bytes(&st.h[0], &h[0], 32)
+	if not x25519.shared_secret(&sc.shared[0], &st.s_priv[0], &peer_static[0]) then
+		return false
+	end
+	if not _kdf2(&sc.ck[0], &sc.key[0], &sc.ck[0], &sc.shared[0], 32) then
+		return false
+	end
+	if not _aead_open(&sc.key[0], _cadd(msg, 88), 12, &sc.h[0], timestamp_out, _cadd(msg, 100)) then
+		return false
+	end
+	if not _mix_hash(&sc.h[0], _cadd(msg, 88), 28) then
+		return false
+	end
+
+	_copy_bytes(&st.ck[0], &sc.ck[0], 32)
+	_copy_bytes(&st.h[0], &sc.h[0], 32)
 	_copy_bytes(&st.re[0], &re_candidate[0], 32)
 	_copy_bytes(&st.rs[0], &peer_static[0], 32)
 	st.remote_index = _rd_le32(msg, 4)
 	st.step = STEP_INITIATION_CONSUMED
-
-	_zero_bytes(&ck[0], 32)
-	_zero_bytes(&h[0], 32)
-	_zero_bytes(&key[0], 32)
-	_zero_bytes(&shared[0], 32)
 	return true
 end
 
@@ -624,16 +691,13 @@ export function write_response(st: *Handshake, params: *const SendParams): bool
 
 	local msg: [92]u8
 	_zero_bytes(&msg[0], 92)
-	local ck: [32]u8
-	local h: [32]u8
+	local sc: _Scratch
 	local eph_pub: [32]u8
-	local shared: [32]u8
-	local tau: [32]u8
-	local key: [32]u8
 	local empty: [1]u8
 	empty[0] = 0
-	_copy_bytes(&ck[0], &st.ck[0], 32)
-	_copy_bytes(&h[0], &st.h[0], 32)
+	_copy_bytes(&sc.ck[0], &st.ck[0], 32)
+	_copy_bytes(&sc.h[0], &st.h[0], 32)
+	defer _zero_bytes(&sc as *u8, sizeof(_Scratch))
 
 	if not x25519.pubkey(&eph_pub[0], params.ephemeral_priv) then
 		return false
@@ -643,45 +707,53 @@ export function write_response(st: *Handshake, params: *const SendParams): bool
 	_wr_le32(&msg[0], 8, st.remote_index)
 	_copy_bytes(_add(&msg[0], 12), &eph_pub[0], 32)
 
-	_mix_hash(&h[0], &eph_pub[0], 32)
-	_kdf1(&ck[0], &eph_pub[0], 32)
+	if not _mix_hash(&sc.h[0], &eph_pub[0], 32) then
+		return false
+	end
+	if not _kdf1(&sc.ck[0], &eph_pub[0], 32) then
+		return false
+	end
 
 	// ee = DH(e_r, e_i)
-	if not x25519.shared_secret(&shared[0], params.ephemeral_priv, &st.re[0]) then
+	if not x25519.shared_secret(&sc.shared[0], params.ephemeral_priv, &st.re[0]) then
 		return false
 	end
-	_kdf1(&ck[0], &shared[0], 32)
+	if not _kdf1(&sc.ck[0], &sc.shared[0], 32) then
+		return false
+	end
 	// se = DH(e_r, s_i)
-	if not x25519.shared_secret(&shared[0], params.ephemeral_priv, &st.rs[0]) then
+	if not x25519.shared_secret(&sc.shared[0], params.ephemeral_priv, &st.rs[0]) then
 		return false
 	end
-	_kdf1(&ck[0], &shared[0], 32)
+	if not _kdf1(&sc.ck[0], &sc.shared[0], 32) then
+		return false
+	end
 
 	// psk: KDF3(ck, psk) -> ck, tau, key; h = H(h || tau)
-	_kdf3(&ck[0], &tau[0], &key[0], &ck[0], &st.psk[0], 32)
-	_mix_hash(&h[0], &tau[0], 32)
-	if not _aead_seal(&key[0], &empty[0], 0, &h[0], &empty[0], _add(&msg[0], 44)) then
+	if not _kdf3(&sc.ck[0], &sc.tau[0], &sc.key[0], &sc.ck[0], &st.psk[0], 32) then
 		return false
 	end
-	_mix_hash(&h[0], _cadd(&msg[0], 44), 16)
+	if not _mix_hash(&sc.h[0], &sc.tau[0], 32) then
+		return false
+	end
+	if not _aead_seal(&sc.key[0], &empty[0], 0, &sc.h[0], &empty[0], _add(&msg[0], 44)) then
+		return false
+	end
+	if not _mix_hash(&sc.h[0], _cadd(&msg[0], 44), 16) then
+		return false
+	end
 
 	if not _write_macs(&msg[0], 60, &st.rs[0], params.cookie) then
 		return false
 	end
 	_copy_bytes(params.dst, &msg[0], 92)
 
-	_copy_bytes(&st.ck[0], &ck[0], 32)
-	_copy_bytes(&st.h[0], &h[0], 32)
+	_copy_bytes(&st.ck[0], &sc.ck[0], 32)
+	_copy_bytes(&st.h[0], &sc.h[0], 32)
 	_copy_bytes(&st.e_priv[0], params.ephemeral_priv, 32)
 	_copy_bytes(&st.e_pub[0], &eph_pub[0], 32)
 	st.local_index = params.local_index
 	st.step = STEP_RESPONSE_CREATED
-
-	_zero_bytes(&ck[0], 32)
-	_zero_bytes(&h[0], 32)
-	_zero_bytes(&key[0], 32)
-	_zero_bytes(&shared[0], 32)
-	_zero_bytes(&tau[0], 32)
 	return true
 end
 
@@ -706,50 +778,55 @@ export function read_response(st: *Handshake, msg: *const u8, len: usize): bool
 		return false
 	end
 
-	local ck: [32]u8
-	local h: [32]u8
+	local sc: _Scratch
 	local re_candidate: [32]u8
-	local shared: [32]u8
-	local tau: [32]u8
-	local key: [32]u8
 	local empty: [1]u8
 	empty[0] = 0
-	_copy_bytes(&ck[0], &st.ck[0], 32)
-	_copy_bytes(&h[0], &st.h[0], 32)
+	_copy_bytes(&sc.ck[0], &st.ck[0], 32)
+	_copy_bytes(&sc.h[0], &st.h[0], 32)
 	_copy_bytes(&re_candidate[0], _cadd(msg, 12), 32)
+	defer _zero_bytes(&sc as *u8, sizeof(_Scratch))
 
-	_mix_hash(&h[0], &re_candidate[0], 32)
-	_kdf1(&ck[0], &re_candidate[0], 32)
+	if not _mix_hash(&sc.h[0], &re_candidate[0], 32) then
+		return false
+	end
+	if not _kdf1(&sc.ck[0], &re_candidate[0], 32) then
+		return false
+	end
 
 	// ee = DH(e_i, e_r)
-	if not x25519.shared_secret(&shared[0], &st.e_priv[0], &re_candidate[0]) then
+	if not x25519.shared_secret(&sc.shared[0], &st.e_priv[0], &re_candidate[0]) then
 		return false
 	end
-	_kdf1(&ck[0], &shared[0], 32)
+	if not _kdf1(&sc.ck[0], &sc.shared[0], 32) then
+		return false
+	end
 	// se = DH(s_i, e_r)
-	if not x25519.shared_secret(&shared[0], &st.s_priv[0], &re_candidate[0]) then
+	if not x25519.shared_secret(&sc.shared[0], &st.s_priv[0], &re_candidate[0]) then
 		return false
 	end
-	_kdf1(&ck[0], &shared[0], 32)
-
-	_kdf3(&ck[0], &tau[0], &key[0], &ck[0], &st.psk[0], 32)
-	_mix_hash(&h[0], &tau[0], 32)
-	if not _aead_open(&key[0], _cadd(msg, 44), 0, &h[0], &empty[0], _cadd(msg, 44)) then
+	if not _kdf1(&sc.ck[0], &sc.shared[0], 32) then
 		return false
 	end
-	_mix_hash(&h[0], _cadd(msg, 44), 16)
 
-	_copy_bytes(&st.ck[0], &ck[0], 32)
-	_copy_bytes(&st.h[0], &h[0], 32)
+	if not _kdf3(&sc.ck[0], &sc.tau[0], &sc.key[0], &sc.ck[0], &st.psk[0], 32) then
+		return false
+	end
+	if not _mix_hash(&sc.h[0], &sc.tau[0], 32) then
+		return false
+	end
+	if not _aead_open(&sc.key[0], _cadd(msg, 44), 0, &sc.h[0], &empty[0], _cadd(msg, 44)) then
+		return false
+	end
+	if not _mix_hash(&sc.h[0], _cadd(msg, 44), 16) then
+		return false
+	end
+
+	_copy_bytes(&st.ck[0], &sc.ck[0], 32)
+	_copy_bytes(&st.h[0], &sc.h[0], 32)
 	_copy_bytes(&st.re[0], &re_candidate[0], 32)
 	st.remote_index = _rd_le32(msg, 4)
 	st.step = STEP_RESPONSE_CONSUMED
-
-	_zero_bytes(&ck[0], 32)
-	_zero_bytes(&h[0], 32)
-	_zero_bytes(&key[0], 32)
-	_zero_bytes(&shared[0], 32)
-	_zero_bytes(&tau[0], 32)
 	return true
 end
 
@@ -771,7 +848,11 @@ export function split(st: *Handshake, tx_key: *u8, rx_key: *u8): bool
 	local k1: [32]u8
 	local dummy: [1]u8
 	dummy[0] = 0
-	_kdf2(&k0[0], &k1[0], &st.ck[0], &dummy[0], 0)
+	defer _zero_bytes(&k0[0], 32)
+	defer _zero_bytes(&k1[0], 32)
+	if not _kdf2(&k0[0], &k1[0], &st.ck[0], &dummy[0], 0) then
+		return false
+	end
 	if initiator then
 		_copy_bytes(tx_key, &k0[0], 32)
 		_copy_bytes(rx_key, &k1[0], 32)
@@ -786,8 +867,6 @@ export function split(st: *Handshake, tx_key: *u8, rx_key: *u8): bool
 	_zero_bytes(&st.e_priv[0], 32)
 	_zero_bytes(&st.psk[0], 32)
 	st.step = STEP_SPLIT
-	_zero_bytes(&k0[0], 32)
-	_zero_bytes(&k1[0], 32)
 	return true
 end
 

@@ -68,6 +68,20 @@ assert SendParams.cookie == 24
 assert SendParams.dst == 32
 assert SendParams.dst_cap == 40
 
+struct _Scratch, layout=c
+	ck: u8[32] // hydro: [32]u8
+	h: u8[32] // hydro: [32]u8
+	shared: u8[32] // hydro: [32]u8
+	key: u8[32] // hydro: [32]u8
+	tau: u8[32] // hydro: [32]u8
+end
+assert _Scratch.SIZE == 160
+assert _Scratch.ck == 0
+assert _Scratch.h == 32
+assert _Scratch.shared == 64
+assert _Scratch.key == 96
+assert _Scratch.tau == 128
+
 if_arch x86
 	contract _zero_bytes
 		inputs    abi.arg0, abi.arg1
@@ -235,21 +249,21 @@ else
 end
 contract _kdf1
 	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
+	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 if_abi win64_x64
 	contract _kdf2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   none
+		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
 	contract _kdf2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-		outputs   none
+		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
@@ -257,21 +271,21 @@ end
 if_abi win64_x64
 	contract _kdf3
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   none
+		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 else
 	contract _kdf3
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-		outputs   none
+		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_net 0
 	end
 end
 contract _mix_hash
 	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   none
+	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -344,6 +358,21 @@ contract _init_transcript
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+if_arch x86
+	contract _scrub
+		inputs    abi.arg0
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _scrub
+		inputs    abi.arg0
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
 // hydro: function init_initiator(st: *Handshake, s_priv: *const u8, remote_static: *const u8, psk: *const u8): bool
 contract init_initiator
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -357,6 +386,22 @@ contract init_responder
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
+end
+// hydro: function reset(st: *Handshake): bool
+if_arch x86
+	contract reset
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract reset
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
 end
 // hydro: function write_initiation(st: *Handshake, params: *const SendParams): bool
 contract write_initiation
@@ -394,10 +439,10 @@ contract split
 	stack_net 0
 end
 region text
-// @hydro-local _zero_bytes dst *u8 noise_ikpsk2.hydro 92 2 0 0 8 7
-// @hydro-local _zero_bytes n usize noise_ikpsk2.hydro 92 2 1 0 8 7
-// @hydro-local _zero_bytes i usize noise_ikpsk2.hydro 93 2 3 0 8 6
-// @loc noise_ikpsk2.hydro:92
+// @hydro-local _zero_bytes dst *u8 noise_ikpsk2.hydro 107 2 0 0 8 7
+// @hydro-local _zero_bytes n usize noise_ikpsk2.hydro 107 2 1 0 8 7
+// @hydro-local _zero_bytes i usize noise_ikpsk2.hydro 108 2 3 0 8 6
+// @loc noise_ikpsk2.hydro:107
 align 4
 _zero_bytes:
 	do
@@ -405,17 +450,17 @@ _zero_bytes:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		// @loc noise_ikpsk2.hydro:93
+		// @loc noise_ikpsk2.hydro:108
 		r_s8 = 0
-		// @loc noise_ikpsk2.hydro:94
+		// @loc noise_ikpsk2.hydro:109
 		.L1:
 		if r_s8 >=u r_s6 then
 			goto .L2
 		end
-		// @loc noise_ikpsk2.hydro:95
+		// @loc noise_ikpsk2.hydro:110
 		t0 = 0
 		mem8[r_s5 + r_s8] = t0
-		// @loc noise_ikpsk2.hydro:96
+		// @loc noise_ikpsk2.hydro:111
 		r_s8 += 1
 		goto .L1
 		.L2:
@@ -423,11 +468,11 @@ _zero_bytes:
 		ret
 	end
 
-// @hydro-local _copy_bytes dst *u8 noise_ikpsk2.hydro 100 2 0 0 8 7
-// @hydro-local _copy_bytes src const*u8 noise_ikpsk2.hydro 100 2 1 0 8 7
-// @hydro-local _copy_bytes n usize noise_ikpsk2.hydro 100 2 2 0 8 7
-// @hydro-local _copy_bytes i usize noise_ikpsk2.hydro 101 2 3 0 8 6
-// @loc noise_ikpsk2.hydro:100
+// @hydro-local _copy_bytes dst *u8 noise_ikpsk2.hydro 115 2 0 0 8 7
+// @hydro-local _copy_bytes src const*u8 noise_ikpsk2.hydro 115 2 1 0 8 7
+// @hydro-local _copy_bytes n usize noise_ikpsk2.hydro 115 2 2 0 8 7
+// @hydro-local _copy_bytes i usize noise_ikpsk2.hydro 116 2 3 0 8 6
+// @loc noise_ikpsk2.hydro:115
 align 4
 _copy_bytes:
 	do
@@ -435,17 +480,17 @@ _copy_bytes:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc noise_ikpsk2.hydro:101
+		// @loc noise_ikpsk2.hydro:116
 		r_s8 = 0
-		// @loc noise_ikpsk2.hydro:102
+		// @loc noise_ikpsk2.hydro:117
 		.L4:
 		if r_s8 >=u r_s7 then
 			goto .L5
 		end
-		// @loc noise_ikpsk2.hydro:103
+		// @loc noise_ikpsk2.hydro:118
 		t0 = mem8[r_s6 + r_s8]
 		mem8[r_s5 + r_s8] = t0
-		// @loc noise_ikpsk2.hydro:104
+		// @loc noise_ikpsk2.hydro:119
 		r_s8 += 1
 		goto .L4
 		.L5:
@@ -453,9 +498,9 @@ _copy_bytes:
 		ret
 	end
 
-// @hydro-local _add p *u8 noise_ikpsk2.hydro 108 2 0 0 8 7
-// @hydro-local _add off usize noise_ikpsk2.hydro 108 2 1 0 8 7
-// @loc noise_ikpsk2.hydro:108
+// @hydro-local _add p *u8 noise_ikpsk2.hydro 123 2 0 0 8 7
+// @hydro-local _add off usize noise_ikpsk2.hydro 123 2 1 0 8 7
+// @loc noise_ikpsk2.hydro:123
 align 4
 _add:
 	do
@@ -464,7 +509,7 @@ _add:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		frame locals(e0: u64), align 16
-			// @loc noise_ikpsk2.hydro:109
+			// @loc noise_ikpsk2.hydro:124
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -477,9 +522,9 @@ _add:
 		ret
 	end
 
-// @hydro-local _cadd p const*u8 noise_ikpsk2.hydro 112 2 0 0 8 7
-// @hydro-local _cadd off usize noise_ikpsk2.hydro 112 2 1 0 8 7
-// @loc noise_ikpsk2.hydro:112
+// @hydro-local _cadd p const*u8 noise_ikpsk2.hydro 127 2 0 0 8 7
+// @hydro-local _cadd off usize noise_ikpsk2.hydro 127 2 1 0 8 7
+// @loc noise_ikpsk2.hydro:127
 align 4
 _cadd:
 	do
@@ -488,7 +533,7 @@ _cadd:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		frame locals(e0: u64), align 16
-			// @loc noise_ikpsk2.hydro:113
+			// @loc noise_ikpsk2.hydro:128
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -501,13 +546,13 @@ _cadd:
 		ret
 	end
 
-// @hydro-local _rd_le32 p const*u8 noise_ikpsk2.hydro 116 2 0 0 8 7
-// @hydro-local _rd_le32 off usize noise_ikpsk2.hydro 116 2 1 0 8 7
-// @hydro-local _rd_le32 b0 u32 noise_ikpsk2.hydro 117 2 3 0 4 6
-// @hydro-local _rd_le32 b1 u32 noise_ikpsk2.hydro 118 2 2 0 4 6
-// @hydro-local _rd_le32 b2 u32 noise_ikpsk2.hydro 119 1 0 0 4 6
-// @hydro-local _rd_le32 b3 u32 noise_ikpsk2.hydro 120 2 1 0 4 6
-// @loc noise_ikpsk2.hydro:116
+// @hydro-local _rd_le32 p const*u8 noise_ikpsk2.hydro 131 2 0 0 8 7
+// @hydro-local _rd_le32 off usize noise_ikpsk2.hydro 131 2 1 0 8 7
+// @hydro-local _rd_le32 b0 u32 noise_ikpsk2.hydro 132 2 3 0 4 6
+// @hydro-local _rd_le32 b1 u32 noise_ikpsk2.hydro 133 2 2 0 4 6
+// @hydro-local _rd_le32 b2 u32 noise_ikpsk2.hydro 134 1 0 0 4 6
+// @hydro-local _rd_le32 b3 u32 noise_ikpsk2.hydro 135 2 1 0 4 6
+// @loc noise_ikpsk2.hydro:131
 align 4
 _rd_le32:
 	do
@@ -516,25 +561,25 @@ _rd_le32:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, locals(e0: u64), align 16
-			// @loc noise_ikpsk2.hydro:117
+			// @loc noise_ikpsk2.hydro:132
 			t0 = mem8[r_s5 + r_s6]
 			r_s8 := t0
-			// @loc noise_ikpsk2.hydro:118
+			// @loc noise_ikpsk2.hydro:133
 			t0 := r_s6
 			t0 += 1
 			t0 = mem8[r_s5 + t0]
 			r_s7 := t0
-			// @loc noise_ikpsk2.hydro:119
+			// @loc noise_ikpsk2.hydro:134
 			t0 := r_s6
 			t0 += 2
 			t0 = mem8[r_s5 + t0]
 			r_s0 := t0
-			// @loc noise_ikpsk2.hydro:120
+			// @loc noise_ikpsk2.hydro:135
 			t0 := r_s6
 			t0 += 3
 			t0 = mem8[r_s5 + t0]
 			r_s6 := t0
-			// @loc noise_ikpsk2.hydro:121
+			// @loc noise_ikpsk2.hydro:136
 			t0 := r_s7
 			t0:32 <<= 8
 			t1 := t0
@@ -558,10 +603,10 @@ _rd_le32:
 		ret
 	end
 
-// @hydro-local _wr_le32 p *u8 noise_ikpsk2.hydro 124 2 0 0 8 7
-// @hydro-local _wr_le32 off usize noise_ikpsk2.hydro 124 2 1 0 8 7
-// @hydro-local _wr_le32 v u32 noise_ikpsk2.hydro 124 2 2 0 4 7
-// @loc noise_ikpsk2.hydro:124
+// @hydro-local _wr_le32 p *u8 noise_ikpsk2.hydro 139 2 0 0 8 7
+// @hydro-local _wr_le32 off usize noise_ikpsk2.hydro 139 2 1 0 8 7
+// @hydro-local _wr_le32 v u32 noise_ikpsk2.hydro 139 2 2 0 4 7
+// @loc noise_ikpsk2.hydro:139
 align 4
 _wr_le32:
 	do
@@ -571,11 +616,11 @@ _wr_le32:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame locals(e0: u64), align 16
 			r_s7:32 := a2:32
-			// @loc noise_ikpsk2.hydro:125
+			// @loc noise_ikpsk2.hydro:140
 			t0 := r_s7
 			t0:32 &= 255
 			mem8[r_s5 + r_s6] = t0
-			// @loc noise_ikpsk2.hydro:126
+			// @loc noise_ikpsk2.hydro:141
 			t0 := r_s6
 			t0 += 1
 			t1 := r_s5
@@ -586,7 +631,7 @@ _wr_le32:
 			t0:32 &= 255
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:127
+			// @loc noise_ikpsk2.hydro:142
 			t0 := r_s6
 			t0 += 2
 			t1 := r_s5
@@ -597,7 +642,7 @@ _wr_le32:
 			t0:32 &= 255
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:128
+			// @loc noise_ikpsk2.hydro:143
 			t0 := r_s6
 			t0 += 3
 			t1 := r_s5
@@ -613,13 +658,13 @@ _wr_le32:
 		ret
 	end
 
-// @hydro-local _ct_eq a const*u8 noise_ikpsk2.hydro 131 2 0 0 8 7
-// @hydro-local _ct_eq b const*u8 noise_ikpsk2.hydro 131 1 0 0 8 7
-// @hydro-local _ct_eq n usize noise_ikpsk2.hydro 131 1 1 0 8 7
-// @hydro-local _ct_eq diff u32 noise_ikpsk2.hydro 132 2 2 0 4 6
-// @hydro-local _ct_eq i usize noise_ikpsk2.hydro 133 2 3 0 8 6
-// @hydro-local _ct_eq d u32 noise_ikpsk2.hydro 135 2 1 0 4 6
-// @loc noise_ikpsk2.hydro:131
+// @hydro-local _ct_eq a const*u8 noise_ikpsk2.hydro 146 2 0 0 8 7
+// @hydro-local _ct_eq b const*u8 noise_ikpsk2.hydro 146 1 0 0 8 7
+// @hydro-local _ct_eq n usize noise_ikpsk2.hydro 146 1 1 0 8 7
+// @hydro-local _ct_eq diff u32 noise_ikpsk2.hydro 147 2 2 0 4 6
+// @hydro-local _ct_eq i usize noise_ikpsk2.hydro 148 2 3 0 8 6
+// @hydro-local _ct_eq d u32 noise_ikpsk2.hydro 150 2 1 0 4 6
+// @loc noise_ikpsk2.hydro:146
 align 4
 _ct_eq:
 	do
@@ -630,16 +675,16 @@ _ct_eq:
 		frame save abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a1
 			r_s1 := a2
-			// @loc noise_ikpsk2.hydro:132
+			// @loc noise_ikpsk2.hydro:147
 			r_s7 = 0
-			// @loc noise_ikpsk2.hydro:133
+			// @loc noise_ikpsk2.hydro:148
 			r_s8 = 0
-			// @loc noise_ikpsk2.hydro:134
+			// @loc noise_ikpsk2.hydro:149
 			.L11:
 			if r_s8 >=u r_s1 then
 				goto .L12
 			end
-			// @loc noise_ikpsk2.hydro:135
+			// @loc noise_ikpsk2.hydro:150
 			t0 = mem8[r_s5 + r_s8]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s0 + r_s8]
@@ -647,15 +692,15 @@ _ct_eq:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			r_s6 := t0
-			// @loc noise_ikpsk2.hydro:136
+			// @loc noise_ikpsk2.hydro:151
 			t0 := r_s7
 			t0:32 |= r_s6:32
 			r_s7 := t0
-			// @loc noise_ikpsk2.hydro:137
+			// @loc noise_ikpsk2.hydro:152
 			r_s8 += 1
 			goto .L11
 			.L12:
-			// @loc noise_ikpsk2.hydro:139
+			// @loc noise_ikpsk2.hydro:154
 			t0 := r_s7
 			t1 = 0
 			if_arch aarch64
@@ -672,8 +717,8 @@ _ct_eq:
 		ret
 	end
 
-// @hydro-local _fill_construction dst *u8 noise_ikpsk2.hydro 142 2 0 0 8 7
-// @loc noise_ikpsk2.hydro:142
+// @hydro-local _fill_construction dst *u8 noise_ikpsk2.hydro 157 2 0 0 8 7
+// @loc noise_ikpsk2.hydro:157
 align 4
 _fill_construction:
 	do
@@ -681,123 +726,123 @@ _fill_construction:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc noise_ikpsk2.hydro:143
+		// @loc noise_ikpsk2.hydro:158
 		t0 = 78
 		mem8[r_s5] = t0
-		// @loc noise_ikpsk2.hydro:144
+		// @loc noise_ikpsk2.hydro:159
 		t0 = 111
 		mem8[r_s5 + 1] = t0
-		// @loc noise_ikpsk2.hydro:145
+		// @loc noise_ikpsk2.hydro:160
 		t0 = 105
 		mem8[r_s5 + 2] = t0
-		// @loc noise_ikpsk2.hydro:146
+		// @loc noise_ikpsk2.hydro:161
 		t0 = 115
 		mem8[r_s5 + 3] = t0
-		// @loc noise_ikpsk2.hydro:147
+		// @loc noise_ikpsk2.hydro:162
 		t0 = 101
 		mem8[r_s5 + 4] = t0
-		// @loc noise_ikpsk2.hydro:148
+		// @loc noise_ikpsk2.hydro:163
 		t0 = 95
 		mem8[r_s5 + 5] = t0
-		// @loc noise_ikpsk2.hydro:149
+		// @loc noise_ikpsk2.hydro:164
 		t0 = 73
 		mem8[r_s5 + 6] = t0
-		// @loc noise_ikpsk2.hydro:150
+		// @loc noise_ikpsk2.hydro:165
 		t0 = 75
 		mem8[r_s5 + 7] = t0
-		// @loc noise_ikpsk2.hydro:151
+		// @loc noise_ikpsk2.hydro:166
 		t0 = 112
 		mem8[r_s5 + 8] = t0
-		// @loc noise_ikpsk2.hydro:152
+		// @loc noise_ikpsk2.hydro:167
 		t0 = 115
 		mem8[r_s5 + 9] = t0
-		// @loc noise_ikpsk2.hydro:153
+		// @loc noise_ikpsk2.hydro:168
 		t0 = 107
 		mem8[r_s5 + 10] = t0
-		// @loc noise_ikpsk2.hydro:154
+		// @loc noise_ikpsk2.hydro:169
 		t0 = 50
 		mem8[r_s5 + 11] = t0
-		// @loc noise_ikpsk2.hydro:155
+		// @loc noise_ikpsk2.hydro:170
 		t0 = 95
 		mem8[r_s5 + 12] = t0
-		// @loc noise_ikpsk2.hydro:156
+		// @loc noise_ikpsk2.hydro:171
 		t0 = 50
 		mem8[r_s5 + 13] = t0
-		// @loc noise_ikpsk2.hydro:157
+		// @loc noise_ikpsk2.hydro:172
 		t0 = 53
 		mem8[r_s5 + 14] = t0
-		// @loc noise_ikpsk2.hydro:158
+		// @loc noise_ikpsk2.hydro:173
 		t0 = 53
 		mem8[r_s5 + 15] = t0
-		// @loc noise_ikpsk2.hydro:159
+		// @loc noise_ikpsk2.hydro:174
 		t0 = 49
 		mem8[r_s5 + 16] = t0
-		// @loc noise_ikpsk2.hydro:160
+		// @loc noise_ikpsk2.hydro:175
 		t0 = 57
 		mem8[r_s5 + 17] = t0
-		// @loc noise_ikpsk2.hydro:161
+		// @loc noise_ikpsk2.hydro:176
 		t0 = 95
 		mem8[r_s5 + 18] = t0
-		// @loc noise_ikpsk2.hydro:162
+		// @loc noise_ikpsk2.hydro:177
 		t0 = 67
 		mem8[r_s5 + 19] = t0
-		// @loc noise_ikpsk2.hydro:163
+		// @loc noise_ikpsk2.hydro:178
 		t0 = 104
 		mem8[r_s5 + 20] = t0
-		// @loc noise_ikpsk2.hydro:164
+		// @loc noise_ikpsk2.hydro:179
 		t0 = 97
 		mem8[r_s5 + 21] = t0
-		// @loc noise_ikpsk2.hydro:165
+		// @loc noise_ikpsk2.hydro:180
 		t0 = 67
 		mem8[r_s5 + 22] = t0
-		// @loc noise_ikpsk2.hydro:166
+		// @loc noise_ikpsk2.hydro:181
 		t0 = 104
 		mem8[r_s5 + 23] = t0
-		// @loc noise_ikpsk2.hydro:167
+		// @loc noise_ikpsk2.hydro:182
 		t0 = 97
 		mem8[r_s5 + 24] = t0
-		// @loc noise_ikpsk2.hydro:168
+		// @loc noise_ikpsk2.hydro:183
 		t0 = 80
 		mem8[r_s5 + 25] = t0
-		// @loc noise_ikpsk2.hydro:169
+		// @loc noise_ikpsk2.hydro:184
 		t0 = 111
 		mem8[r_s5 + 26] = t0
-		// @loc noise_ikpsk2.hydro:170
+		// @loc noise_ikpsk2.hydro:185
 		t0 = 108
 		mem8[r_s5 + 27] = t0
-		// @loc noise_ikpsk2.hydro:171
+		// @loc noise_ikpsk2.hydro:186
 		t0 = 121
 		mem8[r_s5 + 28] = t0
-		// @loc noise_ikpsk2.hydro:172
+		// @loc noise_ikpsk2.hydro:187
 		t0 = 95
 		mem8[r_s5 + 29] = t0
-		// @loc noise_ikpsk2.hydro:173
+		// @loc noise_ikpsk2.hydro:188
 		t0 = 66
 		mem8[r_s5 + 30] = t0
-		// @loc noise_ikpsk2.hydro:174
+		// @loc noise_ikpsk2.hydro:189
 		t0 = 76
 		mem8[r_s5 + 31] = t0
-		// @loc noise_ikpsk2.hydro:175
+		// @loc noise_ikpsk2.hydro:190
 		t0 = 65
 		mem8[r_s5 + 32] = t0
-		// @loc noise_ikpsk2.hydro:176
+		// @loc noise_ikpsk2.hydro:191
 		t0 = 75
 		mem8[r_s5 + 33] = t0
-		// @loc noise_ikpsk2.hydro:177
+		// @loc noise_ikpsk2.hydro:192
 		t0 = 69
 		mem8[r_s5 + 34] = t0
-		// @loc noise_ikpsk2.hydro:178
+		// @loc noise_ikpsk2.hydro:193
 		t0 = 50
 		mem8[r_s5 + 35] = t0
-		// @loc noise_ikpsk2.hydro:179
+		// @loc noise_ikpsk2.hydro:194
 		t0 = 115
 		mem8[r_s5 + 36] = t0
 		.L13:
 		ret
 	end
 
-// @hydro-local _fill_identifier dst *u8 noise_ikpsk2.hydro 182 2 0 0 8 7
-// @loc noise_ikpsk2.hydro:182
+// @hydro-local _fill_identifier dst *u8 noise_ikpsk2.hydro 197 2 0 0 8 7
+// @loc noise_ikpsk2.hydro:197
 align 4
 _fill_identifier:
 	do
@@ -805,114 +850,114 @@ _fill_identifier:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc noise_ikpsk2.hydro:183
+		// @loc noise_ikpsk2.hydro:198
 		t0 = 87
 		mem8[r_s5] = t0
-		// @loc noise_ikpsk2.hydro:184
+		// @loc noise_ikpsk2.hydro:199
 		t0 = 105
 		mem8[r_s5 + 1] = t0
-		// @loc noise_ikpsk2.hydro:185
+		// @loc noise_ikpsk2.hydro:200
 		t0 = 114
 		mem8[r_s5 + 2] = t0
-		// @loc noise_ikpsk2.hydro:186
+		// @loc noise_ikpsk2.hydro:201
 		t0 = 101
 		mem8[r_s5 + 3] = t0
-		// @loc noise_ikpsk2.hydro:187
+		// @loc noise_ikpsk2.hydro:202
 		t0 = 71
 		mem8[r_s5 + 4] = t0
-		// @loc noise_ikpsk2.hydro:188
+		// @loc noise_ikpsk2.hydro:203
 		t0 = 117
 		mem8[r_s5 + 5] = t0
-		// @loc noise_ikpsk2.hydro:189
+		// @loc noise_ikpsk2.hydro:204
 		t0 = 97
 		mem8[r_s5 + 6] = t0
-		// @loc noise_ikpsk2.hydro:190
+		// @loc noise_ikpsk2.hydro:205
 		t0 = 114
 		mem8[r_s5 + 7] = t0
-		// @loc noise_ikpsk2.hydro:191
+		// @loc noise_ikpsk2.hydro:206
 		t0 = 100
 		mem8[r_s5 + 8] = t0
-		// @loc noise_ikpsk2.hydro:192
+		// @loc noise_ikpsk2.hydro:207
 		t0 = 32
 		mem8[r_s5 + 9] = t0
-		// @loc noise_ikpsk2.hydro:193
+		// @loc noise_ikpsk2.hydro:208
 		t0 = 118
 		mem8[r_s5 + 10] = t0
-		// @loc noise_ikpsk2.hydro:194
+		// @loc noise_ikpsk2.hydro:209
 		t0 = 49
 		mem8[r_s5 + 11] = t0
-		// @loc noise_ikpsk2.hydro:195
+		// @loc noise_ikpsk2.hydro:210
 		t0 = 32
 		mem8[r_s5 + 12] = t0
-		// @loc noise_ikpsk2.hydro:196
+		// @loc noise_ikpsk2.hydro:211
 		t0 = 122
 		mem8[r_s5 + 13] = t0
-		// @loc noise_ikpsk2.hydro:197
+		// @loc noise_ikpsk2.hydro:212
 		t0 = 120
 		mem8[r_s5 + 14] = t0
-		// @loc noise_ikpsk2.hydro:198
+		// @loc noise_ikpsk2.hydro:213
 		t0 = 50
 		mem8[r_s5 + 15] = t0
-		// @loc noise_ikpsk2.hydro:199
-		t0 = 99
-		mem8[r_s5 + 16] = t0
-		// @loc noise_ikpsk2.hydro:200
-		t0 = 52
-		mem8[r_s5 + 17] = t0
-		// @loc noise_ikpsk2.hydro:201
-		t0 = 32
-		mem8[r_s5 + 18] = t0
-		// @loc noise_ikpsk2.hydro:202
-		t0 = 74
-		mem8[r_s5 + 19] = t0
-		// @loc noise_ikpsk2.hydro:203
-		t0 = 97
-		mem8[r_s5 + 20] = t0
-		// @loc noise_ikpsk2.hydro:204
-		t0 = 115
-		mem8[r_s5 + 21] = t0
-		// @loc noise_ikpsk2.hydro:205
-		t0 = 111
-		mem8[r_s5 + 22] = t0
-		// @loc noise_ikpsk2.hydro:206
-		t0 = 110
-		mem8[r_s5 + 23] = t0
-		// @loc noise_ikpsk2.hydro:207
-		t0 = 64
-		mem8[r_s5 + 24] = t0
-		// @loc noise_ikpsk2.hydro:208
-		t0 = 122
-		mem8[r_s5 + 25] = t0
-		// @loc noise_ikpsk2.hydro:209
-		t0 = 120
-		mem8[r_s5 + 26] = t0
-		// @loc noise_ikpsk2.hydro:210
-		t0 = 50
-		mem8[r_s5 + 27] = t0
-		// @loc noise_ikpsk2.hydro:211
-		t0 = 99
-		mem8[r_s5 + 28] = t0
-		// @loc noise_ikpsk2.hydro:212
-		t0 = 52
-		mem8[r_s5 + 29] = t0
-		// @loc noise_ikpsk2.hydro:213
-		t0 = 46
-		mem8[r_s5 + 30] = t0
 		// @loc noise_ikpsk2.hydro:214
 		t0 = 99
-		mem8[r_s5 + 31] = t0
+		mem8[r_s5 + 16] = t0
 		// @loc noise_ikpsk2.hydro:215
+		t0 = 52
+		mem8[r_s5 + 17] = t0
+		// @loc noise_ikpsk2.hydro:216
+		t0 = 32
+		mem8[r_s5 + 18] = t0
+		// @loc noise_ikpsk2.hydro:217
+		t0 = 74
+		mem8[r_s5 + 19] = t0
+		// @loc noise_ikpsk2.hydro:218
+		t0 = 97
+		mem8[r_s5 + 20] = t0
+		// @loc noise_ikpsk2.hydro:219
+		t0 = 115
+		mem8[r_s5 + 21] = t0
+		// @loc noise_ikpsk2.hydro:220
+		t0 = 111
+		mem8[r_s5 + 22] = t0
+		// @loc noise_ikpsk2.hydro:221
+		t0 = 110
+		mem8[r_s5 + 23] = t0
+		// @loc noise_ikpsk2.hydro:222
+		t0 = 64
+		mem8[r_s5 + 24] = t0
+		// @loc noise_ikpsk2.hydro:223
+		t0 = 122
+		mem8[r_s5 + 25] = t0
+		// @loc noise_ikpsk2.hydro:224
+		t0 = 120
+		mem8[r_s5 + 26] = t0
+		// @loc noise_ikpsk2.hydro:225
+		t0 = 50
+		mem8[r_s5 + 27] = t0
+		// @loc noise_ikpsk2.hydro:226
+		t0 = 99
+		mem8[r_s5 + 28] = t0
+		// @loc noise_ikpsk2.hydro:227
+		t0 = 52
+		mem8[r_s5 + 29] = t0
+		// @loc noise_ikpsk2.hydro:228
+		t0 = 46
+		mem8[r_s5 + 30] = t0
+		// @loc noise_ikpsk2.hydro:229
+		t0 = 99
+		mem8[r_s5 + 31] = t0
+		// @loc noise_ikpsk2.hydro:230
 		t0 = 111
 		mem8[r_s5 + 32] = t0
-		// @loc noise_ikpsk2.hydro:216
+		// @loc noise_ikpsk2.hydro:231
 		t0 = 109
 		mem8[r_s5 + 33] = t0
 		.L14:
 		ret
 	end
 
-// @hydro-local _fill_mac1_label dst *u8 noise_ikpsk2.hydro 219 2 0 0 8 7
-// @loc noise_ikpsk2.hydro:219
+// @hydro-local _fill_mac1_label dst *u8 noise_ikpsk2.hydro 234 2 0 0 8 7
+// @loc noise_ikpsk2.hydro:234
 align 4
 _fill_mac1_label:
 	do
@@ -920,47 +965,47 @@ _fill_mac1_label:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc noise_ikpsk2.hydro:220
+		// @loc noise_ikpsk2.hydro:235
 		t0 = 109
 		mem8[r_s5] = t0
-		// @loc noise_ikpsk2.hydro:221
+		// @loc noise_ikpsk2.hydro:236
 		t0 = 97
 		mem8[r_s5 + 1] = t0
-		// @loc noise_ikpsk2.hydro:222
+		// @loc noise_ikpsk2.hydro:237
 		t0 = 99
 		mem8[r_s5 + 2] = t0
-		// @loc noise_ikpsk2.hydro:223
+		// @loc noise_ikpsk2.hydro:238
 		t0 = 49
 		mem8[r_s5 + 3] = t0
-		// @loc noise_ikpsk2.hydro:224
+		// @loc noise_ikpsk2.hydro:239
 		t0 = 45
 		mem8[r_s5 + 4] = t0
-		// @loc noise_ikpsk2.hydro:225
+		// @loc noise_ikpsk2.hydro:240
 		t0 = 45
 		mem8[r_s5 + 5] = t0
-		// @loc noise_ikpsk2.hydro:226
+		// @loc noise_ikpsk2.hydro:241
 		t0 = 45
 		mem8[r_s5 + 6] = t0
-		// @loc noise_ikpsk2.hydro:227
+		// @loc noise_ikpsk2.hydro:242
 		t0 = 45
 		mem8[r_s5 + 7] = t0
 		.L15:
 		ret
 	end
 
-// @hydro-local _hmac key32 const*u8 noise_ikpsk2.hydro 232 1 2 0 8 7
-// @hydro-local _hmac a const*u8 noise_ikpsk2.hydro 232 0 0 8 8 3
-// @hydro-local _hmac alen usize noise_ikpsk2.hydro 232 1 3 0 8 7
-// @hydro-local _hmac b const*u8 noise_ikpsk2.hydro 232 0 0 16 8 3
-// @hydro-local _hmac blen usize noise_ikpsk2.hydro 232 1 4 0 8 7
-// @hydro-local _hmac out32 *u8 noise_ikpsk2.hydro 232 0 0 24 8 3
-// @hydro-local _hmac ipad [64]u8 noise_ikpsk2.hydro 233 0 0 32 64 2
-// @hydro-local _hmac opad [64]u8 noise_ikpsk2.hydro 234 0 0 96 64 2
-// @hydro-local _hmac inner [32]u8 noise_ikpsk2.hydro 235 0 0 160 32 2
-// @hydro-local _hmac i usize noise_ikpsk2.hydro 236 1 0 0 8 6
-// @hydro-local _hmac kb u8 noise_ikpsk2.hydro 238 1 1 0 1 6
-// @hydro-local _hmac hasher blake2s.Blake2sCtx noise_ikpsk2.hydro 248 0 0 192 112 2
-// @loc noise_ikpsk2.hydro:232
+// @hydro-local _hmac key32 const*u8 noise_ikpsk2.hydro 247 1 2 0 8 7
+// @hydro-local _hmac a const*u8 noise_ikpsk2.hydro 247 0 0 24 8 3
+// @hydro-local _hmac alen usize noise_ikpsk2.hydro 247 1 3 0 8 7
+// @hydro-local _hmac b const*u8 noise_ikpsk2.hydro 247 0 0 32 8 3
+// @hydro-local _hmac blen usize noise_ikpsk2.hydro 247 1 4 0 8 7
+// @hydro-local _hmac out32 *u8 noise_ikpsk2.hydro 247 0 0 40 8 3
+// @hydro-local _hmac ipad [64]u8 noise_ikpsk2.hydro 248 0 0 48 64 2
+// @hydro-local _hmac opad [64]u8 noise_ikpsk2.hydro 249 0 0 112 64 2
+// @hydro-local _hmac inner [32]u8 noise_ikpsk2.hydro 250 0 0 176 32 2
+// @hydro-local _hmac hasher blake2s.Blake2sCtx noise_ikpsk2.hydro 251 0 0 208 112 2
+// @hydro-local _hmac i usize noise_ikpsk2.hydro 256 1 0 0 8 6
+// @hydro-local _hmac kb u8 noise_ikpsk2.hydro 258 1 1 0 1 6
+// @loc noise_ikpsk2.hydro:247
 align 4
 _hmac:
 	do
@@ -978,7 +1023,7 @@ _hmac:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l5: u64, l6: u8[64], l7: u8[64], l8: u8[32], l11: u8[112]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l1: u64, l3: u64, l5: u64, l6: u8[64], l7: u8[64], l8: u8[32], l9: u8[112]), align 16
 			r_s4 := t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
@@ -986,55 +1031,55 @@ _hmac:
 			mem64[stack + frame.l1] = a1
 			r_s3 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc noise_ikpsk2.hydro:233
-			// @loc noise_ikpsk2.hydro:234
-			// @loc noise_ikpsk2.hydro:235
-			// @loc noise_ikpsk2.hydro:236
+			// @loc noise_ikpsk2.hydro:248
+			// @loc noise_ikpsk2.hydro:249
+			// @loc noise_ikpsk2.hydro:250
+			// @loc noise_ikpsk2.hydro:251
+			// @loc noise_ikpsk2.hydro:256
 			r_s0 = 0
-			// @loc noise_ikpsk2.hydro:237
+			// @loc noise_ikpsk2.hydro:257
 			.L17:
 			if r_s0 >=u 32 then
 				goto .L18
 			end
-			// @loc noise_ikpsk2.hydro:238
+			// @loc noise_ikpsk2.hydro:258
 			t0 = mem8[r_s2 + r_s0]
 			r_s1 := t0
-			// @loc noise_ikpsk2.hydro:239
+			// @loc noise_ikpsk2.hydro:259
 			t0 := r_s1
 			t1 = 54
 			t0 ~= t1
 			addr_stack @t1, frame.l6
 			mem8[t1 + r_s0] = t0
-			// @loc noise_ikpsk2.hydro:240
+			// @loc noise_ikpsk2.hydro:260
 			t0 := r_s1
 			t1 = 92
 			t0 ~= t1
 			addr_stack @t1, frame.l7
 			mem8[t1 + r_s0] = t0
-			// @loc noise_ikpsk2.hydro:241
+			// @loc noise_ikpsk2.hydro:261
 			r_s0 += 1
 			goto .L17
 			.L18:
-			// @loc noise_ikpsk2.hydro:243
+			// @loc noise_ikpsk2.hydro:263
 			.L19:
 			if r_s0 >=u 64 then
 				goto .L20
 			end
-			// @loc noise_ikpsk2.hydro:244
+			// @loc noise_ikpsk2.hydro:264
 			t0 = 54
 			addr_stack @t1, frame.l6
 			mem8[t1 + r_s0] = t0
-			// @loc noise_ikpsk2.hydro:245
+			// @loc noise_ikpsk2.hydro:265
 			t0 = 92
 			addr_stack @t1, frame.l7
 			mem8[t1 + r_s0] = t0
-			// @loc noise_ikpsk2.hydro:246
+			// @loc noise_ikpsk2.hydro:266
 			r_s0 += 1
 			goto .L19
 			.L20:
-			// @loc noise_ikpsk2.hydro:248
-			// @loc noise_ikpsk2.hydro:249
-			addr_stack @t0, frame.l11
+			// @loc noise_ikpsk2.hydro:268
+			addr_stack @t0, frame.l9
 			a0 := t0
 			a1 = 32
 			t0 = 0
@@ -1045,12 +1090,46 @@ _hmac:
 			if t0 ~= 0 then
 				goto .L21
 			end
-			// @loc noise_ikpsk2.hydro:250
+			// @loc noise_ikpsk2.hydro:269
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:255
+			addr_stack @t0, frame.l9
+			a0 := t0
+			a1 = 112
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:254
+			addr_stack @t0, frame.l8
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:253
+			addr_stack @t0, frame.l7
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:252
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
 			goto .L16
 			.L21:
-			// @loc noise_ikpsk2.hydro:252
-			addr_stack @t0, frame.l11
+			// @loc noise_ikpsk2.hydro:271
+			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -1060,26 +1139,26 @@ _hmac:
 			a1 := t0
 			a2 = 64
 			invoke blake2s.update
-			// @loc noise_ikpsk2.hydro:253
+			// @loc noise_ikpsk2.hydro:272
 			if r_s3 ~= 0 then
-				// @loc noise_ikpsk2.hydro:254
-				addr_stack @t0, frame.l11
+				// @loc noise_ikpsk2.hydro:273
+				addr_stack @t0, frame.l9
 				a0 := t0
 				a1 = mem64[stack + frame.l1]
 				a2 := r_s3
 				invoke blake2s.update
 			end
-			// @loc noise_ikpsk2.hydro:256
+			// @loc noise_ikpsk2.hydro:275
 			if r_s4 ~= 0 then
-				// @loc noise_ikpsk2.hydro:257
-				addr_stack @t0, frame.l11
+				// @loc noise_ikpsk2.hydro:276
+				addr_stack @t0, frame.l9
 				a0 := t0
 				a1 = mem64[stack + frame.l3]
 				a2 := r_s4
 				invoke blake2s.update
 			end
-			// @loc noise_ikpsk2.hydro:259
-			addr_stack @t0, frame.l11
+			// @loc noise_ikpsk2.hydro:278
+			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
@@ -1088,8 +1167,8 @@ _hmac:
 			t0 += t1
 			a1 := t0
 			invoke blake2s.finish
-			// @loc noise_ikpsk2.hydro:260
-			addr_stack @t0, frame.l11
+			// @loc noise_ikpsk2.hydro:279
+			addr_stack @t0, frame.l9
 			a0 := t0
 			a1 = 32
 			t0 = 0
@@ -1100,12 +1179,46 @@ _hmac:
 			if t0 ~= 0 then
 				goto .L22
 			end
-			// @loc noise_ikpsk2.hydro:261
+			// @loc noise_ikpsk2.hydro:280
 			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:255
+			addr_stack @t0, frame.l9
+			a0 := t0
+			a1 = 112
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:254
+			addr_stack @t0, frame.l8
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:253
+			addr_stack @t0, frame.l7
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:252
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
 			goto .L16
 			.L22:
-			// @loc noise_ikpsk2.hydro:263
-			addr_stack @t0, frame.l11
+			// @loc noise_ikpsk2.hydro:282
+			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
@@ -1115,8 +1228,8 @@ _hmac:
 			a1 := t0
 			a2 = 64
 			invoke blake2s.update
-			// @loc noise_ikpsk2.hydro:264
-			addr_stack @t0, frame.l11
+			// @loc noise_ikpsk2.hydro:283
+			addr_stack @t0, frame.l9
 			a0 := t0
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
@@ -1126,30 +1239,20 @@ _hmac:
 			a1 := t0
 			a2 = 32
 			invoke blake2s.update
-			// @loc noise_ikpsk2.hydro:265
-			addr_stack @t0, frame.l11
+			// @loc noise_ikpsk2.hydro:284
+			addr_stack @t0, frame.l9
 			a0 := t0
 			a1 = mem64[stack + frame.l5]
 			invoke blake2s.finish
-			// @loc noise_ikpsk2.hydro:266
-			addr_stack @t0, frame.l6
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
+			// @loc noise_ikpsk2.hydro:285
+			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:255
+			addr_stack @t0, frame.l9
 			a0 := t0
-			a1 = 64
+			a1 = 112
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:267
-			addr_stack @t0, frame.l7
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 64
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:268
+			// @loc noise_ikpsk2.hydro:254
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1158,24 +1261,69 @@ _hmac:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:269
-			addr_stack @t0, frame.l11
+			// @loc noise_ikpsk2.hydro:253
+			addr_stack @t0, frame.l7
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:252
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L16
+			// @loc noise_ikpsk2.hydro:255
+			addr_stack @t0, frame.l9
 			a0 := t0
 			a1 = 112
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:270
-			r0 = 1
+			// @loc noise_ikpsk2.hydro:254
+			addr_stack @t0, frame.l8
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:253
+			addr_stack @t0, frame.l7
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:252
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 64
+			invoke _zero_bytes
 			.L16:
 		end
 		ret
 	end
 
-// @hydro-local _kdf1 ck *u8 noise_ikpsk2.hydro 273 1 0 0 8 7
-// @hydro-local _kdf1 input const*u8 noise_ikpsk2.hydro 273 1 1 0 8 7
-// @hydro-local _kdf1 in_len usize noise_ikpsk2.hydro 273 1 2 0 8 7
-// @hydro-local _kdf1 prk [32]u8 noise_ikpsk2.hydro 274 0 0 16 32 2
-// @hydro-local _kdf1 one [1]u8 noise_ikpsk2.hydro 275 0 0 8 1 2
-// @loc noise_ikpsk2.hydro:273
+// @hydro-local _kdf1 ck *u8 noise_ikpsk2.hydro 291 1 0 0 8 7
+// @hydro-local _kdf1 input const*u8 noise_ikpsk2.hydro 291 1 1 0 8 7
+// @hydro-local _kdf1 in_len usize noise_ikpsk2.hydro 291 1 2 0 8 7
+// @hydro-local _kdf1 prk [32]u8 noise_ikpsk2.hydro 292 0 0 32 32 2
+// @hydro-local _kdf1 one [1]u8 noise_ikpsk2.hydro 293 0 0 24 1 2
+// @loc noise_ikpsk2.hydro:291
 align 4
 _kdf1:
 	do
@@ -1183,13 +1331,13 @@ _kdf1:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l4: u64, l3: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, dr0: u64, dr1: u64, l4: u64, l3: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc noise_ikpsk2.hydro:274
-			// @loc noise_ikpsk2.hydro:275
-			// @loc noise_ikpsk2.hydro:276
+			// @loc noise_ikpsk2.hydro:292
+			// @loc noise_ikpsk2.hydro:293
+			// @loc noise_ikpsk2.hydro:294
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1198,11 +1346,12 @@ _kdf1:
 			t1 := t0
 			t0 = 1
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:277
+			// @loc noise_ikpsk2.hydro:296
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			a3 := r_s1
+			t0 = 0
+			a3 := t0
 			t0 = 0
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -1225,7 +1374,25 @@ _kdf1:
 			end
 			invoke _hmac
 			t0 := r0
-			// @loc noise_ikpsk2.hydro:278
+			if t0 ~= 0 then
+				goto .L24
+			end
+			// @loc noise_ikpsk2.hydro:297
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:295
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L23
+			.L24:
+			// @loc noise_ikpsk2.hydro:299
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1239,11 +1406,7 @@ _kdf1:
 			t0 += t1
 			a1 := t0
 			a2 = 1
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			a3 := t0
 			t0 = 0
 			if_abi win64_x64
@@ -1262,8 +1425,18 @@ _kdf1:
 				mov x5, @t0
 			end
 			invoke _hmac
-			t0 := r0
-			// @loc noise_ikpsk2.hydro:279
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:295
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L23
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1277,15 +1450,15 @@ _kdf1:
 		ret
 	end
 
-// @hydro-local _kdf2 t0 *u8 noise_ikpsk2.hydro 282 1 0 0 8 7
-// @hydro-local _kdf2 t1 *u8 noise_ikpsk2.hydro 282 1 2 0 8 7
-// @hydro-local _kdf2 ck const*u8 noise_ikpsk2.hydro 282 1 3 0 8 7
-// @hydro-local _kdf2 input const*u8 noise_ikpsk2.hydro 282 1 1 0 8 7
-// @hydro-local _kdf2 in_len usize noise_ikpsk2.hydro 282 1 4 0 8 7
-// @hydro-local _kdf2 prk [32]u8 noise_ikpsk2.hydro 283 0 0 24 32 2
-// @hydro-local _kdf2 one [1]u8 noise_ikpsk2.hydro 284 0 0 8 1 2
-// @hydro-local _kdf2 two [1]u8 noise_ikpsk2.hydro 285 0 0 16 1 2
-// @loc noise_ikpsk2.hydro:282
+// @hydro-local _kdf2 t0 *u8 noise_ikpsk2.hydro 302 1 0 0 8 7
+// @hydro-local _kdf2 t1 *u8 noise_ikpsk2.hydro 302 1 1 0 8 7
+// @hydro-local _kdf2 ck const*u8 noise_ikpsk2.hydro 302 1 2 0 8 7
+// @hydro-local _kdf2 input const*u8 noise_ikpsk2.hydro 302 1 3 0 8 7
+// @hydro-local _kdf2 in_len usize noise_ikpsk2.hydro 302 1 4 0 8 7
+// @hydro-local _kdf2 prk [32]u8 noise_ikpsk2.hydro 303 0 0 40 32 2
+// @hydro-local _kdf2 one [1]u8 noise_ikpsk2.hydro 304 0 0 24 1 2
+// @hydro-local _kdf2 two [1]u8 noise_ikpsk2.hydro 305 0 0 32 1 2
+// @loc noise_ikpsk2.hydro:302
 align 4
 _kdf2:
 	do
@@ -1300,16 +1473,16 @@ _kdf2:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l7: u64, l5: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l6: u64, l7: u64, l5: u8[32]), outargs 48, align 16
 			r_s4 := t0
 			r_s0 := a0
-			r_s2 := a1
-			r_s3 := a2
-			r_s1 := a3
-			// @loc noise_ikpsk2.hydro:283
-			// @loc noise_ikpsk2.hydro:284
-			// @loc noise_ikpsk2.hydro:285
-			// @loc noise_ikpsk2.hydro:286
+			r_s1 := a1
+			r_s2 := a2
+			r_s3 := a3
+			// @loc noise_ikpsk2.hydro:303
+			// @loc noise_ikpsk2.hydro:304
+			// @loc noise_ikpsk2.hydro:305
+			// @loc noise_ikpsk2.hydro:306
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1318,7 +1491,7 @@ _kdf2:
 			t1 := t0
 			t0 = 1
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:287
+			// @loc noise_ikpsk2.hydro:307
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1327,11 +1500,12 @@ _kdf2:
 			t1 := t0
 			t0 = 2
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:288
-			a0 := r_s3
-			a1 := r_s1
+			// @loc noise_ikpsk2.hydro:309
+			a0 := r_s2
+			a1 := r_s3
 			a2 := r_s4
-			a3 := r_s1
+			t0 = 0
+			a3 := t0
 			t0 = 0
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -1354,7 +1528,25 @@ _kdf2:
 			end
 			invoke _hmac
 			t0 := r0
-			// @loc noise_ikpsk2.hydro:289
+			if t0 ~= 0 then
+				goto .L26
+			end
+			// @loc noise_ikpsk2.hydro:310
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:308
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L25
+			.L26:
+			// @loc noise_ikpsk2.hydro:312
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1368,11 +1560,7 @@ _kdf2:
 			t0 += t1
 			a1 := t0
 			a2 = 1
-			addr_stack @t0, frame.l6
-			mem64[stack + frame.e0] = t0
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			a3 := t0
 			t0 = 0
 			if_abi win64_x64
@@ -1392,7 +1580,25 @@ _kdf2:
 			end
 			invoke _hmac
 			t0 := r0
-			// @loc noise_ikpsk2.hydro:290
+			if t0 ~= 0 then
+				goto .L27
+			end
+			// @loc noise_ikpsk2.hydro:313
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:308
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L25
+			.L27:
+			// @loc noise_ikpsk2.hydro:315
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1415,7 +1621,7 @@ _kdf2:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			t0 := r_s2
+			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 40], @t0
 			elseif_arch x86_64
@@ -1424,8 +1630,8 @@ _kdf2:
 				mov x5, @t0
 			end
 			invoke _hmac
-			t0 := r0
-			// @loc noise_ikpsk2.hydro:291
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:308
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1434,22 +1640,32 @@ _kdf2:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			.L24:
+			r0 = mem64[stack + frame.dr0]
+			goto .L25
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			.L25:
 		end
 		ret
 	end
 
-// @hydro-local _kdf3 t0 *u8 noise_ikpsk2.hydro 294 1 0 0 8 7
-// @hydro-local _kdf3 t1 *u8 noise_ikpsk2.hydro 294 1 1 0 8 7
-// @hydro-local _kdf3 t2 *u8 noise_ikpsk2.hydro 294 1 3 0 8 7
-// @hydro-local _kdf3 ck const*u8 noise_ikpsk2.hydro 294 1 4 0 8 7
-// @hydro-local _kdf3 input const*u8 noise_ikpsk2.hydro 294 1 2 0 8 7
-// @hydro-local _kdf3 in_len usize noise_ikpsk2.hydro 294 0 0 8 8 3
-// @hydro-local _kdf3 prk [32]u8 noise_ikpsk2.hydro 295 0 0 40 32 2
-// @hydro-local _kdf3 one [1]u8 noise_ikpsk2.hydro 296 0 0 16 1 2
-// @hydro-local _kdf3 two [1]u8 noise_ikpsk2.hydro 297 0 0 24 1 2
-// @hydro-local _kdf3 three [1]u8 noise_ikpsk2.hydro 298 0 0 32 1 2
-// @loc noise_ikpsk2.hydro:294
+// @hydro-local _kdf3 t0 *u8 noise_ikpsk2.hydro 318 1 0 0 8 7
+// @hydro-local _kdf3 t1 *u8 noise_ikpsk2.hydro 318 1 1 0 8 7
+// @hydro-local _kdf3 t2 *u8 noise_ikpsk2.hydro 318 1 2 0 8 7
+// @hydro-local _kdf3 ck const*u8 noise_ikpsk2.hydro 318 1 3 0 8 7
+// @hydro-local _kdf3 input const*u8 noise_ikpsk2.hydro 318 1 4 0 8 7
+// @hydro-local _kdf3 in_len usize noise_ikpsk2.hydro 318 0 0 24 8 3
+// @hydro-local _kdf3 prk [32]u8 noise_ikpsk2.hydro 319 0 0 56 32 2
+// @hydro-local _kdf3 one [1]u8 noise_ikpsk2.hydro 320 0 0 32 1 2
+// @hydro-local _kdf3 two [1]u8 noise_ikpsk2.hydro 321 0 0 40 1 2
+// @hydro-local _kdf3 three [1]u8 noise_ikpsk2.hydro 322 0 0 48 1 2
+// @loc noise_ikpsk2.hydro:318
 align 4
 _kdf3:
 	do
@@ -1467,19 +1683,19 @@ _kdf3:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l7: u64, l8: u64, l9: u64, l6: u8[32]), outargs 48, align 16
-			r_s2 := t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l5: u64, l7: u64, l8: u64, l9: u64, l6: u8[32]), outargs 48, align 16
+			r_s4 := t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
 			r_s0 := a0
 			r_s1 := a1
-			r_s3 := a2
-			r_s4 := a3
-			// @loc noise_ikpsk2.hydro:295
-			// @loc noise_ikpsk2.hydro:296
-			// @loc noise_ikpsk2.hydro:297
-			// @loc noise_ikpsk2.hydro:298
-			// @loc noise_ikpsk2.hydro:299
+			r_s2 := a2
+			r_s3 := a3
+			// @loc noise_ikpsk2.hydro:319
+			// @loc noise_ikpsk2.hydro:320
+			// @loc noise_ikpsk2.hydro:321
+			// @loc noise_ikpsk2.hydro:322
+			// @loc noise_ikpsk2.hydro:323
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1488,7 +1704,7 @@ _kdf3:
 			t1 := t0
 			t0 = 1
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:300
+			// @loc noise_ikpsk2.hydro:324
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1497,7 +1713,7 @@ _kdf3:
 			t1 := t0
 			t0 = 2
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:301
+			// @loc noise_ikpsk2.hydro:325
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1506,11 +1722,12 @@ _kdf3:
 			t1 := t0
 			t0 = 3
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:302
-			a0 := r_s4
-			a1 := r_s2
+			// @loc noise_ikpsk2.hydro:327
+			a0 := r_s3
+			a1 := r_s4
 			a2 = mem64[stack + frame.l5]
-			a3 := r_s2
+			t0 = 0
+			a3 := t0
 			t0 = 0
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -1533,7 +1750,25 @@ _kdf3:
 			end
 			invoke _hmac
 			t0 := r0
-			// @loc noise_ikpsk2.hydro:303
+			if t0 ~= 0 then
+				goto .L29
+			end
+			// @loc noise_ikpsk2.hydro:328
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:326
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L28
+			.L29:
+			// @loc noise_ikpsk2.hydro:330
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1547,11 +1782,7 @@ _kdf3:
 			t0 += t1
 			a1 := t0
 			a2 = 1
-			addr_stack @t0, frame.l7
-			mem64[stack + frame.e0] = t0
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			a3 := t0
 			t0 = 0
 			if_abi win64_x64
@@ -1571,7 +1802,25 @@ _kdf3:
 			end
 			invoke _hmac
 			t0 := r0
-			// @loc noise_ikpsk2.hydro:304
+			if t0 ~= 0 then
+				goto .L30
+			end
+			// @loc noise_ikpsk2.hydro:331
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:326
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L28
+			.L30:
+			// @loc noise_ikpsk2.hydro:333
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1604,7 +1853,25 @@ _kdf3:
 			end
 			invoke _hmac
 			t0 := r0
-			// @loc noise_ikpsk2.hydro:305
+			if t0 ~= 0 then
+				goto .L31
+			end
+			// @loc noise_ikpsk2.hydro:334
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:326
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L28
+			.L31:
+			// @loc noise_ikpsk2.hydro:336
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1627,7 +1894,7 @@ _kdf3:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			t0 := r_s3
+			t0 := r_s2
 			if_abi win64_x64
 				mov [rsp + 40], @t0
 			elseif_arch x86_64
@@ -1636,8 +1903,8 @@ _kdf3:
 				mov x5, @t0
 			end
 			invoke _hmac
-			t0 := r0
-			// @loc noise_ikpsk2.hydro:306
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:326
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1646,16 +1913,26 @@ _kdf3:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			.L25:
+			r0 = mem64[stack + frame.dr0]
+			goto .L28
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			.L28:
 		end
 		ret
 	end
 
-// @hydro-local _mix_hash h *u8 noise_ikpsk2.hydro 309 1 0 0 8 7
-// @hydro-local _mix_hash data const*u8 noise_ikpsk2.hydro 309 1 2 0 8 7
-// @hydro-local _mix_hash len usize noise_ikpsk2.hydro 309 1 1 0 8 7
-// @hydro-local _mix_hash hasher blake2s.Blake2sCtx noise_ikpsk2.hydro 310 0 0 0 112 2
-// @loc noise_ikpsk2.hydro:309
+// @hydro-local _mix_hash h *u8 noise_ikpsk2.hydro 339 1 0 0 8 7
+// @hydro-local _mix_hash data const*u8 noise_ikpsk2.hydro 339 1 2 0 8 7
+// @hydro-local _mix_hash len usize noise_ikpsk2.hydro 339 1 1 0 8 7
+// @hydro-local _mix_hash hasher blake2s.Blake2sCtx noise_ikpsk2.hydro 340 0 0 16 112 2
+// @loc noise_ikpsk2.hydro:339
 align 4
 _mix_hash:
 	do
@@ -1663,12 +1940,12 @@ _mix_hash:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[112]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dr0: u64, dr1: u64, l3: u8[112]), align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s1 := a2
-			// @loc noise_ikpsk2.hydro:310
-			// @loc noise_ikpsk2.hydro:311
+			// @loc noise_ikpsk2.hydro:340
+			// @loc noise_ikpsk2.hydro:342
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 = 32
@@ -1677,41 +1954,68 @@ _mix_hash:
 			a3 = 0
 			invoke blake2s.init
 			t0 := r0
-			// @loc noise_ikpsk2.hydro:312
+			if t0 ~= 0 then
+				goto .L33
+			end
+			// @loc noise_ikpsk2.hydro:343
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:341
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 112
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L32
+			.L33:
+			// @loc noise_ikpsk2.hydro:345
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 := r_s0
 			a2 = 32
 			invoke blake2s.update
-			// @loc noise_ikpsk2.hydro:313
+			// @loc noise_ikpsk2.hydro:346
 			if r_s1 ~= 0 then
-				// @loc noise_ikpsk2.hydro:314
+				// @loc noise_ikpsk2.hydro:347
 				addr_stack @t0, frame.l3
 				a0 := t0
 				a1 := r_s2
 				a2 := r_s1
 				invoke blake2s.update
 			end
-			// @loc noise_ikpsk2.hydro:316
+			// @loc noise_ikpsk2.hydro:349
 			addr_stack @t0, frame.l3
 			a0 := t0
 			a1 := r_s0
 			invoke blake2s.finish
-			.L26:
+			// @loc noise_ikpsk2.hydro:350
+			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:341
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 112
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L32
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 112
+			invoke _zero_bytes
+			.L32:
 		end
 		ret
 	end
 
-// @hydro-local _aead_seal key const*u8 noise_ikpsk2.hydro 319 1 0 0 8 7
-// @hydro-local _aead_seal src const*u8 noise_ikpsk2.hydro 319 1 1 0 8 7
-// @hydro-local _aead_seal src_len usize noise_ikpsk2.hydro 319 1 2 0 8 7
-// @hydro-local _aead_seal ad const*u8 noise_ikpsk2.hydro 319 1 3 0 8 7
-// @hydro-local _aead_seal dst *u8 noise_ikpsk2.hydro 319 1 4 0 8 7
-// @hydro-local _aead_seal tag *u8 noise_ikpsk2.hydro 319 0 0 16 8 3
-// @hydro-local _aead_seal nonce [12]u8 noise_ikpsk2.hydro 320 0 0 24 12 2
-// @hydro-local _aead_seal ap cc.AeadParams noise_ikpsk2.hydro 322 0 0 40 64 2
-// @hydro-local _aead_seal ok bool noise_ikpsk2.hydro 331 1 0 0 1 6
-// @loc noise_ikpsk2.hydro:319
+// @hydro-local _aead_seal key const*u8 noise_ikpsk2.hydro 353 1 0 0 8 7
+// @hydro-local _aead_seal src const*u8 noise_ikpsk2.hydro 353 1 1 0 8 7
+// @hydro-local _aead_seal src_len usize noise_ikpsk2.hydro 353 1 2 0 8 7
+// @hydro-local _aead_seal ad const*u8 noise_ikpsk2.hydro 353 1 3 0 8 7
+// @hydro-local _aead_seal dst *u8 noise_ikpsk2.hydro 353 1 4 0 8 7
+// @hydro-local _aead_seal tag *u8 noise_ikpsk2.hydro 353 0 0 32 8 3
+// @hydro-local _aead_seal nonce [12]u8 noise_ikpsk2.hydro 354 0 0 40 12 2
+// @hydro-local _aead_seal ap cc.AeadParams noise_ikpsk2.hydro 357 0 0 56 64 2
+// @loc noise_ikpsk2.hydro:353
 align 4
 _aead_seal:
 	do
@@ -1729,7 +2033,7 @@ _aead_seal:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l6: u8[16], l7: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l5: u64, l6: u8[16], l7: u8[64]), align 16
 			r_s4 := t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
@@ -1737,8 +2041,8 @@ _aead_seal:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc noise_ikpsk2.hydro:320
-			// @loc noise_ikpsk2.hydro:321
+			// @loc noise_ikpsk2.hydro:354
+			// @loc noise_ikpsk2.hydro:355
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1747,14 +2051,14 @@ _aead_seal:
 			a0 := t0
 			a1 = 12
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:322
-			// @loc noise_ikpsk2.hydro:323
+			// @loc noise_ikpsk2.hydro:357
+			// @loc noise_ikpsk2.hydro:358
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:324
+			// @loc noise_ikpsk2.hydro:359
 			addr_stack @t0, frame.l7
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -1765,53 +2069,52 @@ _aead_seal:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:325
+			// @loc noise_ikpsk2.hydro:360
 			addr_stack @t0, frame.l7
 			t0 += 16
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:326
+			// @loc noise_ikpsk2.hydro:361
 			addr_stack @t0, frame.l7
 			t0 += 24
 			t1 := t0
 			t0 = 32
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:327
+			// @loc noise_ikpsk2.hydro:362
 			addr_stack @t0, frame.l7
 			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:328
+			// @loc noise_ikpsk2.hydro:363
 			addr_stack @t0, frame.l7
 			t0 += 40
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:329
+			// @loc noise_ikpsk2.hydro:364
 			addr_stack @t0, frame.l7
 			t0 += 48
 			t1 := t0
 			t0 := r_s2
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:330
+			// @loc noise_ikpsk2.hydro:365
 			addr_stack @t0, frame.l7
 			t0 += 56
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:331
+			// @loc noise_ikpsk2.hydro:366
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke cc.seal
-			t0 := r0
-			r_s0 := t0
-			// @loc noise_ikpsk2.hydro:332
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:356
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1820,23 +2123,30 @@ _aead_seal:
 			a0 := t0
 			a1 = 12
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:333
-			r0 := r_s0
-			.L27:
+			r0 = mem64[stack + frame.dr0]
+			goto .L34
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 12
+			invoke _zero_bytes
+			.L34:
 		end
 		ret
 	end
 
-// @hydro-local _aead_open key const*u8 noise_ikpsk2.hydro 336 1 0 0 8 7
-// @hydro-local _aead_open src const*u8 noise_ikpsk2.hydro 336 1 1 0 8 7
-// @hydro-local _aead_open src_len usize noise_ikpsk2.hydro 336 1 2 0 8 7
-// @hydro-local _aead_open ad const*u8 noise_ikpsk2.hydro 336 1 3 0 8 7
-// @hydro-local _aead_open dst *u8 noise_ikpsk2.hydro 336 1 4 0 8 7
-// @hydro-local _aead_open tag const*u8 noise_ikpsk2.hydro 336 0 0 16 8 3
-// @hydro-local _aead_open nonce [12]u8 noise_ikpsk2.hydro 337 0 0 24 12 2
-// @hydro-local _aead_open ap cc.AeadParams noise_ikpsk2.hydro 339 0 0 40 64 2
-// @hydro-local _aead_open ok bool noise_ikpsk2.hydro 348 1 0 0 1 6
-// @loc noise_ikpsk2.hydro:336
+// @hydro-local _aead_open key const*u8 noise_ikpsk2.hydro 369 1 0 0 8 7
+// @hydro-local _aead_open src const*u8 noise_ikpsk2.hydro 369 1 1 0 8 7
+// @hydro-local _aead_open src_len usize noise_ikpsk2.hydro 369 1 2 0 8 7
+// @hydro-local _aead_open ad const*u8 noise_ikpsk2.hydro 369 1 3 0 8 7
+// @hydro-local _aead_open dst *u8 noise_ikpsk2.hydro 369 1 4 0 8 7
+// @hydro-local _aead_open tag const*u8 noise_ikpsk2.hydro 369 0 0 32 8 3
+// @hydro-local _aead_open nonce [12]u8 noise_ikpsk2.hydro 370 0 0 40 12 2
+// @hydro-local _aead_open ap cc.AeadParams noise_ikpsk2.hydro 373 0 0 56 64 2
+// @loc noise_ikpsk2.hydro:369
 align 4
 _aead_open:
 	do
@@ -1854,7 +2164,7 @@ _aead_open:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l6: u8[16], l7: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l5: u64, l6: u8[16], l7: u8[64]), align 16
 			r_s4 := t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
@@ -1862,8 +2172,8 @@ _aead_open:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc noise_ikpsk2.hydro:337
-			// @loc noise_ikpsk2.hydro:338
+			// @loc noise_ikpsk2.hydro:370
+			// @loc noise_ikpsk2.hydro:371
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1872,14 +2182,14 @@ _aead_open:
 			a0 := t0
 			a1 = 12
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:339
-			// @loc noise_ikpsk2.hydro:340
+			// @loc noise_ikpsk2.hydro:373
+			// @loc noise_ikpsk2.hydro:374
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:341
+			// @loc noise_ikpsk2.hydro:375
 			addr_stack @t0, frame.l7
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -1890,53 +2200,52 @@ _aead_open:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:342
+			// @loc noise_ikpsk2.hydro:376
 			addr_stack @t0, frame.l7
 			t0 += 16
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:343
+			// @loc noise_ikpsk2.hydro:377
 			addr_stack @t0, frame.l7
 			t0 += 24
 			t1 := t0
 			t0 = 32
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:344
+			// @loc noise_ikpsk2.hydro:378
 			addr_stack @t0, frame.l7
 			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:345
+			// @loc noise_ikpsk2.hydro:379
 			addr_stack @t0, frame.l7
 			t0 += 40
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:346
+			// @loc noise_ikpsk2.hydro:380
 			addr_stack @t0, frame.l7
 			t0 += 48
 			t1 := t0
 			t0 := r_s2
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:347
+			// @loc noise_ikpsk2.hydro:381
 			addr_stack @t0, frame.l7
 			t0 += 56
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:348
+			// @loc noise_ikpsk2.hydro:382
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke cc.open
-			t0 := r0
-			r_s0 := t0
-			// @loc noise_ikpsk2.hydro:349
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:372
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1945,20 +2254,28 @@ _aead_open:
 			a0 := t0
 			a1 = 12
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:350
-			r0 := r_s0
-			.L28:
+			r0 = mem64[stack + frame.dr0]
+			goto .L35
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 12
+			invoke _zero_bytes
+			.L35:
 		end
 		ret
 	end
 
-// @hydro-local _keyed_mac key const*u8 noise_ikpsk2.hydro 353 1 0 0 8 7
-// @hydro-local _keyed_mac key_len usize noise_ikpsk2.hydro 353 1 1 0 8 7
-// @hydro-local _keyed_mac data const*u8 noise_ikpsk2.hydro 353 1 2 0 8 7
-// @hydro-local _keyed_mac len usize noise_ikpsk2.hydro 353 1 3 0 8 7
-// @hydro-local _keyed_mac out16 *u8 noise_ikpsk2.hydro 353 1 4 0 8 7
-// @hydro-local _keyed_mac mp blake2s.MacParams noise_ikpsk2.hydro 354 0 0 8 48 2
-// @loc noise_ikpsk2.hydro:353
+// @hydro-local _keyed_mac key const*u8 noise_ikpsk2.hydro 385 1 0 0 8 7
+// @hydro-local _keyed_mac key_len usize noise_ikpsk2.hydro 385 1 1 0 8 7
+// @hydro-local _keyed_mac data const*u8 noise_ikpsk2.hydro 385 1 2 0 8 7
+// @hydro-local _keyed_mac len usize noise_ikpsk2.hydro 385 1 3 0 8 7
+// @hydro-local _keyed_mac out16 *u8 noise_ikpsk2.hydro 385 1 4 0 8 7
+// @hydro-local _keyed_mac mp blake2s.MacParams noise_ikpsk2.hydro 386 0 0 8 48 2
+// @loc noise_ikpsk2.hydro:385
 align 4
 _keyed_mac:
 	do
@@ -1979,59 +2296,58 @@ _keyed_mac:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc noise_ikpsk2.hydro:354
-			// @loc noise_ikpsk2.hydro:355
+			// @loc noise_ikpsk2.hydro:386
+			// @loc noise_ikpsk2.hydro:387
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:356
+			// @loc noise_ikpsk2.hydro:388
 			addr_stack @t0, frame.l5
 			t0 += 8
 			t1 := t0
 			t0 := r_s1
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:357
+			// @loc noise_ikpsk2.hydro:389
 			addr_stack @t0, frame.l5
 			t0 += 16
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:358
+			// @loc noise_ikpsk2.hydro:390
 			addr_stack @t0, frame.l5
 			t0 += 24
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:359
+			// @loc noise_ikpsk2.hydro:391
 			addr_stack @t0, frame.l5
 			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:360
+			// @loc noise_ikpsk2.hydro:392
 			addr_stack @t0, frame.l5
 			t0 += 40
 			t1 := t0
 			t0 = 16
 			mem64[t1] = t0
-			// @loc noise_ikpsk2.hydro:361
+			// @loc noise_ikpsk2.hydro:393
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke blake2s.mac
-			.L29:
+			.L36:
 		end
 		ret
 	end
 
-// @hydro-local _mac1_key out32 *u8 noise_ikpsk2.hydro 364 1 0 0 8 7
-// @hydro-local _mac1_key peer_pub32 const*u8 noise_ikpsk2.hydro 364 1 1 0 8 7
-// @hydro-local _mac1_key blob [40]u8 noise_ikpsk2.hydro 365 0 0 16 40 2
-// @hydro-local _mac1_key ok bool noise_ikpsk2.hydro 368 1 0 0 1 6
-// @loc noise_ikpsk2.hydro:364
+// @hydro-local _mac1_key out32 *u8 noise_ikpsk2.hydro 396 1 0 0 8 7
+// @hydro-local _mac1_key peer_pub32 const*u8 noise_ikpsk2.hydro 396 1 1 0 8 7
+// @hydro-local _mac1_key blob [40]u8 noise_ikpsk2.hydro 397 0 0 32 40 2
+// @loc noise_ikpsk2.hydro:396
 align 4
 _mac1_key:
 	do
@@ -2039,11 +2355,11 @@ _mac1_key:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, l2: u8[40]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l2: u8[40]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc noise_ikpsk2.hydro:365
-			// @loc noise_ikpsk2.hydro:366
+			// @loc noise_ikpsk2.hydro:397
+			// @loc noise_ikpsk2.hydro:399
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2098,8 +2414,8 @@ _mac1_key:
 			t1 := t0
 			t0 = 45
 			mem8[t1] = t0
-			.L31:
-			// @loc noise_ikpsk2.hydro:367
+			.L38:
+			// @loc noise_ikpsk2.hydro:400
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2118,7 +2434,7 @@ _mac1_key:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:368
+			// @loc noise_ikpsk2.hydro:401
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2129,9 +2445,8 @@ _mac1_key:
 			a2 := r_s0
 			a3 = 32
 			invoke blake2s.hash
-			t0 := r0
-			r_s0 := t0
-			// @loc noise_ikpsk2.hydro:369
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:398
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2140,19 +2455,27 @@ _mac1_key:
 			a0 := t0
 			a1 = 40
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:370
-			r0 := r_s0
-			.L30:
+			r0 = mem64[stack + frame.dr0]
+			goto .L37
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 40
+			invoke _zero_bytes
+			.L37:
 		end
 		ret
 	end
 
-// @hydro-local _write_macs msg *u8 noise_ikpsk2.hydro 373 1 0 0 8 7
-// @hydro-local _write_macs mac_offset usize noise_ikpsk2.hydro 373 1 1 0 8 7
-// @hydro-local _write_macs peer_pub32 const*u8 noise_ikpsk2.hydro 373 1 3 0 8 7
-// @hydro-local _write_macs cookie16 const*u8 noise_ikpsk2.hydro 373 1 2 0 8 7
-// @hydro-local _write_macs key [32]u8 noise_ikpsk2.hydro 374 0 0 48 32 2
-// @loc noise_ikpsk2.hydro:373
+// @hydro-local _write_macs msg *u8 noise_ikpsk2.hydro 406 1 0 0 8 7
+// @hydro-local _write_macs mac_offset usize noise_ikpsk2.hydro 406 1 1 0 8 7
+// @hydro-local _write_macs peer_pub32 const*u8 noise_ikpsk2.hydro 406 1 3 0 8 7
+// @hydro-local _write_macs cookie16 const*u8 noise_ikpsk2.hydro 406 1 2 0 8 7
+// @hydro-local _write_macs key [32]u8 noise_ikpsk2.hydro 407 0 0 64 32 2
+// @loc noise_ikpsk2.hydro:406
 align 4
 _write_macs:
 	do
@@ -2160,13 +2483,13 @@ _write_macs:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l4: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, dr0: u64, dr1: u64, l4: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s3 := a2
 			r_s2 := a3
-			// @loc noise_ikpsk2.hydro:374
-			// @loc noise_ikpsk2.hydro:375
+			// @loc noise_ikpsk2.hydro:407
+			// @loc noise_ikpsk2.hydro:409
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2177,13 +2500,24 @@ _write_macs:
 			invoke _mac1_key
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L33
+				goto .L40
 			end
-			// @loc noise_ikpsk2.hydro:376
+			// @loc noise_ikpsk2.hydro:410
 			r0 = 0
-			goto .L32
-			.L33:
-			// @loc noise_ikpsk2.hydro:378
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:408
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L39
+			.L40:
+			// @loc noise_ikpsk2.hydro:412
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2216,9 +2550,12 @@ _write_macs:
 			invoke _keyed_mac
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L34
+				goto .L41
 			end
-			// @loc noise_ikpsk2.hydro:379
+			// @loc noise_ikpsk2.hydro:413
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:408
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2227,14 +2564,13 @@ _write_macs:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:380
-			r0 = 0
-			goto .L32
-			.L34:
-			// @loc noise_ikpsk2.hydro:382
+			r0 = mem64[stack + frame.dr0]
+			goto .L39
+			.L41:
+			// @loc noise_ikpsk2.hydro:415
 			t0 = 0
 			if r_s2 ~= t0 then
-				// @loc noise_ikpsk2.hydro:383
+				// @loc noise_ikpsk2.hydro:416
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				t0 = 16
@@ -2267,9 +2603,12 @@ _write_macs:
 				invoke _keyed_mac
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L35
+					goto .L42
 				end
-				// @loc noise_ikpsk2.hydro:384
+				// @loc noise_ikpsk2.hydro:417
+				r0 = 0
+				mem64[stack + frame.dr0] = r0
+				// @loc noise_ikpsk2.hydro:408
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -2278,12 +2617,11 @@ _write_macs:
 				a0 := t0
 				a1 = 32
 				invoke _zero_bytes
-				// @loc noise_ikpsk2.hydro:385
-				r0 = 0
-				goto .L32
-				.L35:
+				r0 = mem64[stack + frame.dr0]
+				goto .L39
+				.L42:
 			else
-				// @loc noise_ikpsk2.hydro:388
+				// @loc noise_ikpsk2.hydro:420
 				t0 := r_s1
 				t0 += 16
 				mem64[stack + frame.e0] = t0
@@ -2298,7 +2636,10 @@ _write_macs:
 				a0 = mem64[stack + frame.e0]
 				invoke _zero_bytes
 			end
-			// @loc noise_ikpsk2.hydro:390
+			// @loc noise_ikpsk2.hydro:422
+			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:408
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2307,20 +2648,27 @@ _write_macs:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:391
-			r0 = 1
-			.L32:
+			r0 = mem64[stack + frame.dr0]
+			goto .L39
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			.L39:
 		end
 		ret
 	end
 
-// @hydro-local _verify_mac1 msg const*u8 noise_ikpsk2.hydro 394 1 0 0 8 7
-// @hydro-local _verify_mac1 mac_offset usize noise_ikpsk2.hydro 394 1 1 0 8 7
-// @hydro-local _verify_mac1 own_pub32 const*u8 noise_ikpsk2.hydro 394 1 2 0 8 7
-// @hydro-local _verify_mac1 key [32]u8 noise_ikpsk2.hydro 395 0 0 16 32 2
-// @hydro-local _verify_mac1 expect [16]u8 noise_ikpsk2.hydro 396 0 0 48 16 2
-// @hydro-local _verify_mac1 ok bool noise_ikpsk2.hydro 404 1 0 0 1 6
-// @loc noise_ikpsk2.hydro:394
+// @hydro-local _verify_mac1 msg const*u8 noise_ikpsk2.hydro 425 1 0 0 8 7
+// @hydro-local _verify_mac1 mac_offset usize noise_ikpsk2.hydro 425 1 1 0 8 7
+// @hydro-local _verify_mac1 own_pub32 const*u8 noise_ikpsk2.hydro 425 1 2 0 8 7
+// @hydro-local _verify_mac1 key [32]u8 noise_ikpsk2.hydro 426 0 0 32 32 2
+// @hydro-local _verify_mac1 expect [16]u8 noise_ikpsk2.hydro 427 0 0 64 16 2
+// @loc noise_ikpsk2.hydro:425
 align 4
 _verify_mac1:
 	do
@@ -2328,13 +2676,13 @@ _verify_mac1:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l3: u8[32], l4: u8[16]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l3: u8[32], l4: u8[16]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc noise_ikpsk2.hydro:395
-			// @loc noise_ikpsk2.hydro:396
-			// @loc noise_ikpsk2.hydro:397
+			// @loc noise_ikpsk2.hydro:426
+			// @loc noise_ikpsk2.hydro:427
+			// @loc noise_ikpsk2.hydro:430
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2345,13 +2693,33 @@ _verify_mac1:
 			invoke _mac1_key
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L37
+				goto .L44
 			end
-			// @loc noise_ikpsk2.hydro:398
+			// @loc noise_ikpsk2.hydro:431
 			r0 = 0
-			goto .L36
-			.L37:
-			// @loc noise_ikpsk2.hydro:400
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:429
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 16
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:428
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L43
+			.L44:
+			// @loc noise_ikpsk2.hydro:433
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2376,9 +2744,21 @@ _verify_mac1:
 			invoke _keyed_mac
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L38
+				goto .L45
 			end
-			// @loc noise_ikpsk2.hydro:401
+			// @loc noise_ikpsk2.hydro:434
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:429
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 16
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:428
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2387,11 +2767,10 @@ _verify_mac1:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:402
-			r0 = 0
-			goto .L36
-			.L38:
-			// @loc noise_ikpsk2.hydro:404
+			r0 = mem64[stack + frame.dr0]
+			goto .L43
+			.L45:
+			// @loc noise_ikpsk2.hydro:436
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2409,18 +2788,8 @@ _verify_mac1:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _ct_eq
-			t0 := r0
-			r_s0 := t0
-			// @loc noise_ikpsk2.hydro:405
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:406
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:429
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2429,18 +2798,44 @@ _verify_mac1:
 			a0 := t0
 			a1 = 16
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:407
-			r0 := r_s0
-			.L36:
+			// @loc noise_ikpsk2.hydro:428
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L43
+			// @loc noise_ikpsk2.hydro:429
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 16
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:428
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			.L43:
 		end
 		ret
 	end
 
-// @hydro-local _init_transcript st *Handshake noise_ikpsk2.hydro 410 1 0 0 8 7
-// @hydro-local _init_transcript construction [37]u8 noise_ikpsk2.hydro 411 0 0 16 37 2
-// @hydro-local _init_transcript blob [66]u8 noise_ikpsk2.hydro 412 0 0 56 66 2
-// @hydro-local _init_transcript ok bool noise_ikpsk2.hydro 419 1 0 0 1 6
-// @loc noise_ikpsk2.hydro:410
+// @hydro-local _init_transcript st *Handshake noise_ikpsk2.hydro 439 1 0 0 8 7
+// @hydro-local _init_transcript construction [37]u8 noise_ikpsk2.hydro 440 0 0 32 37 2
+// @hydro-local _init_transcript blob [66]u8 noise_ikpsk2.hydro 441 0 0 72 66 2
+// @loc noise_ikpsk2.hydro:439
 align 4
 _init_transcript:
 	do
@@ -2448,11 +2843,11 @@ _init_transcript:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, locals(e0: u64, e1: u64, l1: u8[40], l2: u8[72]), align 16
+		frame save abi.lr, abi.s0, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l1: u8[40], l2: u8[72]), align 16
 			r_s0 := a0
-			// @loc noise_ikpsk2.hydro:411
-			// @loc noise_ikpsk2.hydro:412
-			// @loc noise_ikpsk2.hydro:413
+			// @loc noise_ikpsk2.hydro:440
+			// @loc noise_ikpsk2.hydro:441
+			// @loc noise_ikpsk2.hydro:444
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2460,7 +2855,7 @@ _init_transcript:
 			t0 += t1
 			a0 := t0
 			invoke _fill_construction
-			// @loc noise_ikpsk2.hydro:414
+			// @loc noise_ikpsk2.hydro:445
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2479,13 +2874,33 @@ _init_transcript:
 			invoke blake2s.hash
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L40
+				goto .L47
 			end
-			// @loc noise_ikpsk2.hydro:415
+			// @loc noise_ikpsk2.hydro:446
 			r0 = 0
-			goto .L39
-			.L40:
-			// @loc noise_ikpsk2.hydro:417
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:443
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 66
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:442
+			addr_stack @t0, frame.l1
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 37
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L46
+			.L47:
+			// @loc noise_ikpsk2.hydro:448
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2501,7 +2916,7 @@ _init_transcript:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:418
+			// @loc noise_ikpsk2.hydro:449
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2515,7 +2930,7 @@ _init_transcript:
 			t0 += t1
 			a0 := t0
 			invoke _fill_identifier
-			// @loc noise_ikpsk2.hydro:419
+			// @loc noise_ikpsk2.hydro:450
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2532,18 +2947,8 @@ _init_transcript:
 			a2 := t0
 			a3 = 32
 			invoke blake2s.hash
-			t0 := r0
-			r_s0 := t0
-			// @loc noise_ikpsk2.hydro:420
-			addr_stack @t0, frame.l1
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 37
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:421
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:443
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2552,18 +2957,66 @@ _init_transcript:
 			a0 := t0
 			a1 = 66
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:422
-			r0 := r_s0
-			.L39:
+			// @loc noise_ikpsk2.hydro:442
+			addr_stack @t0, frame.l1
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 37
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L46
+			// @loc noise_ikpsk2.hydro:443
+			addr_stack @t0, frame.l2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 66
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:442
+			addr_stack @t0, frame.l1
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 37
+			invoke _zero_bytes
+			.L46:
 		end
 		ret
 	end
 
-// @hydro-local init_initiator st *Handshake noise_ikpsk2.hydro 427 1 0 0 8 7
-// @hydro-local init_initiator s_priv const*u8 noise_ikpsk2.hydro 427 1 1 0 8 7
-// @hydro-local init_initiator remote_static const*u8 noise_ikpsk2.hydro 427 1 2 0 8 7
-// @hydro-local init_initiator psk const*u8 noise_ikpsk2.hydro 427 1 3 0 8 7
-// @loc noise_ikpsk2.hydro:427
+// @hydro-local _scrub st *Handshake noise_ikpsk2.hydro 455 1 0 0 8 7
+// @loc noise_ikpsk2.hydro:455
+align 4
+_scrub:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			r_s0 := a0
+			// @loc noise_ikpsk2.hydro:456
+			t0 := r_s0
+			a0 := t0
+			a1 = 304
+			invoke _zero_bytes
+			.L48:
+		end
+		ret
+	end
+
+// @hydro-local init_initiator st *Handshake noise_ikpsk2.hydro 462 1 0 0 8 7
+// @hydro-local init_initiator s_priv const*u8 noise_ikpsk2.hydro 462 1 1 0 8 7
+// @hydro-local init_initiator remote_static const*u8 noise_ikpsk2.hydro 462 1 2 0 8 7
+// @hydro-local init_initiator psk const*u8 noise_ikpsk2.hydro 462 1 3 0 8 7
+// @loc noise_ikpsk2.hydro:462
 align 4
 init_initiator:
 	do
@@ -2576,30 +3029,31 @@ init_initiator:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc noise_ikpsk2.hydro:428
+			// @loc noise_ikpsk2.hydro:463
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L43
+				goto .L51
 			end
 			t0 = 0
 			if r_s1 == t0 then
-				goto .L43
+				goto .L51
 			end
 			t0 = 0
 			if r_s2 ~= t0 then
-				goto .L42
+				goto .L50
 			end
-			.L43:
-			// @loc noise_ikpsk2.hydro:429
+			.L51:
+			// @loc noise_ikpsk2.hydro:464
 			r0 = 0
-			goto .L41
-			.L42:
-			// @loc noise_ikpsk2.hydro:431
+			goto .L49
+			.L50:
+			// @loc noise_ikpsk2.hydro:466
 			t0 := r_s0
 			a0 := t0
 			a1 = 304
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:432
+			.L52:
+			// @loc noise_ikpsk2.hydro:467
 			t0 := r_s0
 			t0 += 80
 			mem64[stack + frame.e0] = t0
@@ -2610,7 +3064,7 @@ init_initiator:
 			a1 := r_s1
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:433
+			// @loc noise_ikpsk2.hydro:468
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.e0] = t0
@@ -2622,13 +3076,19 @@ init_initiator:
 			invoke x25519.pubkey
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L44
+				goto .L53
 			end
-			// @loc noise_ikpsk2.hydro:434
+			// @loc noise_ikpsk2.hydro:469
+			t0 := r_s0
+			a0 := t0
+			a1 = 304
+			invoke _zero_bytes
+			.L54:
+			// @loc noise_ikpsk2.hydro:470
 			r0 = 0
-			goto .L41
-			.L44:
-			// @loc noise_ikpsk2.hydro:436
+			goto .L49
+			.L53:
+			// @loc noise_ikpsk2.hydro:472
 			t0 := r_s0
 			t0 += 144
 			mem64[stack + frame.e0] = t0
@@ -2639,10 +3099,10 @@ init_initiator:
 			a1 := r_s2
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:437
+			// @loc noise_ikpsk2.hydro:473
 			t0 = 0
 			if r_s3 ~= t0 then
-				// @loc noise_ikpsk2.hydro:438
+				// @loc noise_ikpsk2.hydro:474
 				t0 := r_s0
 				t0 += 272
 				mem64[stack + frame.e0] = t0
@@ -2654,18 +3114,24 @@ init_initiator:
 				a2 = 32
 				invoke _copy_bytes
 			end
-			// @loc noise_ikpsk2.hydro:440
+			// @loc noise_ikpsk2.hydro:476
 			a0 := r_s0
 			invoke _init_transcript
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L45
+				goto .L55
 			end
-			// @loc noise_ikpsk2.hydro:441
+			// @loc noise_ikpsk2.hydro:477
+			t0 := r_s0
+			a0 := t0
+			a1 = 304
+			invoke _zero_bytes
+			.L56:
+			// @loc noise_ikpsk2.hydro:478
 			r0 = 0
-			goto .L41
-			.L45:
-			// @loc noise_ikpsk2.hydro:443
+			goto .L49
+			.L55:
+			// @loc noise_ikpsk2.hydro:480
 			t0 := r_s0
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -2682,23 +3148,37 @@ init_initiator:
 			a1 := t0
 			a2 = 32
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:444
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L57
+			end
+			// @loc noise_ikpsk2.hydro:481
+			t0 := r_s0
+			a0 := t0
+			a1 = 304
+			invoke _zero_bytes
+			.L58:
+			// @loc noise_ikpsk2.hydro:482
+			r0 = 0
+			goto .L49
+			.L57:
+			// @loc noise_ikpsk2.hydro:484
 			t0 = 1
 			mem32[r_s0] = t0
-			// @loc noise_ikpsk2.hydro:445
+			// @loc noise_ikpsk2.hydro:485
 			t0 = 0
 			mem32[r_s0 + 4] = t0
-			// @loc noise_ikpsk2.hydro:446
+			// @loc noise_ikpsk2.hydro:486
 			r0 = 1
-			.L41:
+			.L49:
 		end
 		ret
 	end
 
-// @hydro-local init_responder st *Handshake noise_ikpsk2.hydro 450 1 0 0 8 7
-// @hydro-local init_responder s_priv const*u8 noise_ikpsk2.hydro 450 1 1 0 8 7
-// @hydro-local init_responder psk const*u8 noise_ikpsk2.hydro 450 1 2 0 8 7
-// @loc noise_ikpsk2.hydro:450
+// @hydro-local init_responder st *Handshake noise_ikpsk2.hydro 490 1 0 0 8 7
+// @hydro-local init_responder s_priv const*u8 noise_ikpsk2.hydro 490 1 1 0 8 7
+// @hydro-local init_responder psk const*u8 noise_ikpsk2.hydro 490 1 2 0 8 7
+// @loc noise_ikpsk2.hydro:490
 align 4
 init_responder:
 	do
@@ -2710,26 +3190,27 @@ init_responder:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc noise_ikpsk2.hydro:451
+			// @loc noise_ikpsk2.hydro:491
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L48
+				goto .L61
 			end
 			t0 = 0
 			if r_s1 ~= t0 then
-				goto .L47
+				goto .L60
 			end
-			.L48:
-			// @loc noise_ikpsk2.hydro:452
+			.L61:
+			// @loc noise_ikpsk2.hydro:492
 			r0 = 0
-			goto .L46
-			.L47:
-			// @loc noise_ikpsk2.hydro:454
+			goto .L59
+			.L60:
+			// @loc noise_ikpsk2.hydro:494
 			t0 := r_s0
 			a0 := t0
 			a1 = 304
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:455
+			.L62:
+			// @loc noise_ikpsk2.hydro:495
 			t0 := r_s0
 			t0 += 80
 			mem64[stack + frame.e0] = t0
@@ -2740,7 +3221,7 @@ init_responder:
 			a1 := r_s1
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:456
+			// @loc noise_ikpsk2.hydro:496
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.e0] = t0
@@ -2752,16 +3233,22 @@ init_responder:
 			invoke x25519.pubkey
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L49
+				goto .L63
 			end
-			// @loc noise_ikpsk2.hydro:457
+			// @loc noise_ikpsk2.hydro:497
+			t0 := r_s0
+			a0 := t0
+			a1 = 304
+			invoke _zero_bytes
+			.L64:
+			// @loc noise_ikpsk2.hydro:498
 			r0 = 0
-			goto .L46
-			.L49:
-			// @loc noise_ikpsk2.hydro:459
+			goto .L59
+			.L63:
+			// @loc noise_ikpsk2.hydro:500
 			t0 = 0
 			if r_s2 ~= t0 then
-				// @loc noise_ikpsk2.hydro:460
+				// @loc noise_ikpsk2.hydro:501
 				t0 := r_s0
 				t0 += 272
 				mem64[stack + frame.e0] = t0
@@ -2773,18 +3260,24 @@ init_responder:
 				a2 = 32
 				invoke _copy_bytes
 			end
-			// @loc noise_ikpsk2.hydro:462
+			// @loc noise_ikpsk2.hydro:503
 			a0 := r_s0
 			invoke _init_transcript
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L50
+				goto .L65
 			end
-			// @loc noise_ikpsk2.hydro:463
+			// @loc noise_ikpsk2.hydro:504
+			t0 := r_s0
+			a0 := t0
+			a1 = 304
+			invoke _zero_bytes
+			.L66:
+			// @loc noise_ikpsk2.hydro:505
 			r0 = 0
-			goto .L46
-			.L50:
-			// @loc noise_ikpsk2.hydro:465
+			goto .L59
+			.L65:
+			// @loc noise_ikpsk2.hydro:507
 			t0 := r_s0
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -2801,28 +3294,70 @@ init_responder:
 			a1 := t0
 			a2 = 32
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:466
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L67
+			end
+			// @loc noise_ikpsk2.hydro:508
+			t0 := r_s0
+			a0 := t0
+			a1 = 304
+			invoke _zero_bytes
+			.L68:
+			// @loc noise_ikpsk2.hydro:509
+			r0 = 0
+			goto .L59
+			.L67:
+			// @loc noise_ikpsk2.hydro:511
 			t0 = 2
 			mem32[r_s0] = t0
-			// @loc noise_ikpsk2.hydro:467
+			// @loc noise_ikpsk2.hydro:512
 			t0 = 0
 			mem32[r_s0 + 4] = t0
-			// @loc noise_ikpsk2.hydro:468
+			// @loc noise_ikpsk2.hydro:513
 			r0 = 1
-			.L46:
+			.L59:
 		end
 		ret
 	end
 
-// @hydro-local write_initiation st *Handshake noise_ikpsk2.hydro 472 1 0 0 8 7
-// @hydro-local write_initiation params const*SendParams noise_ikpsk2.hydro 472 1 1 0 8 7
-// @hydro-local write_initiation msg [148]u8 noise_ikpsk2.hydro 486 0 0 56 148 2
-// @hydro-local write_initiation ck [32]u8 noise_ikpsk2.hydro 488 0 0 208 32 2
-// @hydro-local write_initiation h [32]u8 noise_ikpsk2.hydro 489 0 0 240 32 2
-// @hydro-local write_initiation eph_pub [32]u8 noise_ikpsk2.hydro 490 0 0 272 32 2
-// @hydro-local write_initiation shared [32]u8 noise_ikpsk2.hydro 491 0 0 304 32 2
-// @hydro-local write_initiation key [32]u8 noise_ikpsk2.hydro 492 0 0 336 32 2
-// @loc noise_ikpsk2.hydro:472
+// @hydro-local reset st *Handshake noise_ikpsk2.hydro 518 1 0 0 8 7
+// @loc noise_ikpsk2.hydro:518
+align 4
+reset:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			r_s0 := a0
+			// @loc noise_ikpsk2.hydro:519
+			t0 = 0
+			if r_s0 == t0 then
+				// @loc noise_ikpsk2.hydro:520
+				r0 = 0
+				goto .L69
+			end
+			// @loc noise_ikpsk2.hydro:522
+			t0 := r_s0
+			a0 := t0
+			a1 = 304
+			invoke _zero_bytes
+			.L70:
+			// @loc noise_ikpsk2.hydro:523
+			r0 = 1
+			.L69:
+		end
+		ret
+	end
+
+// @hydro-local write_initiation st *Handshake noise_ikpsk2.hydro 527 1 0 0 8 7
+// @hydro-local write_initiation params const*SendParams noise_ikpsk2.hydro 527 1 1 0 8 7
+// @hydro-local write_initiation msg [148]u8 noise_ikpsk2.hydro 541 0 0 72 148 2
+// @hydro-local write_initiation sc _Scratch noise_ikpsk2.hydro 543 0 0 224 160 2
+// @hydro-local write_initiation eph_pub [32]u8 noise_ikpsk2.hydro 544 0 0 384 32 2
+// @loc noise_ikpsk2.hydro:527
 align 4
 write_initiation:
 	do
@@ -2830,31 +3365,31 @@ write_initiation:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, l2: u8[152], l3: u8[32], l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, dr0: u64, dr1: u64, l2: u8[152], l3: u8[160], l4: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc noise_ikpsk2.hydro:473
+			// @loc noise_ikpsk2.hydro:528
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L53
+				goto .L73
 			end
 			t0 = 0
 			if r_s1 ~= t0 then
-				goto .L52
+				goto .L72
 			end
-			.L53:
-			// @loc noise_ikpsk2.hydro:474
+			.L73:
+			// @loc noise_ikpsk2.hydro:529
 			r0 = 0
-			goto .L51
-			.L52:
-			// @loc noise_ikpsk2.hydro:476
+			goto .L71
+			.L72:
+			// @loc noise_ikpsk2.hydro:531
 			t0 = mem64[r_s1 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == t1 then
-				goto .L55
+				goto .L75
 			end
 			t0 = mem64[r_s1 + 16]
 			mem64[stack + frame.e0] = t0
@@ -2862,7 +3397,7 @@ write_initiation:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == t1 then
-				goto .L55
+				goto .L75
 			end
 			t0 = mem64[r_s1 + 32]
 			mem64[stack + frame.e0] = t0
@@ -2870,36 +3405,36 @@ write_initiation:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L54
+				goto .L74
 			end
-			.L55:
-			// @loc noise_ikpsk2.hydro:477
+			.L75:
+			// @loc noise_ikpsk2.hydro:532
 			r0 = 0
-			goto .L51
-			.L54:
-			// @loc noise_ikpsk2.hydro:479
+			goto .L71
+			.L74:
+			// @loc noise_ikpsk2.hydro:534
 			t0 = mem64[r_s1 + 40]
 			if t0 <u 148 then
-				// @loc noise_ikpsk2.hydro:480
+				// @loc noise_ikpsk2.hydro:535
 				r0 = 0
-				goto .L51
+				goto .L71
 			end
-			// @loc noise_ikpsk2.hydro:482
+			// @loc noise_ikpsk2.hydro:537
 			t0 = mem32[r_s0]
 			if t0 ~= 1 then
-				goto .L57
+				goto .L77
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 == 0 then
-				goto .L56
+				goto .L76
 			end
-			.L57:
-			// @loc noise_ikpsk2.hydro:483
+			.L77:
+			// @loc noise_ikpsk2.hydro:538
 			r0 = 0
-			goto .L51
-			.L56:
-			// @loc noise_ikpsk2.hydro:486
-			// @loc noise_ikpsk2.hydro:487
+			goto .L71
+			.L76:
+			// @loc noise_ikpsk2.hydro:541
+			// @loc noise_ikpsk2.hydro:542
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2908,12 +3443,9 @@ write_initiation:
 			a0 := t0
 			a1 = 148
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:488
-			// @loc noise_ikpsk2.hydro:489
-			// @loc noise_ikpsk2.hydro:490
-			// @loc noise_ikpsk2.hydro:491
-			// @loc noise_ikpsk2.hydro:492
-			// @loc noise_ikpsk2.hydro:493
+			// @loc noise_ikpsk2.hydro:543
+			// @loc noise_ikpsk2.hydro:544
+			// @loc noise_ikpsk2.hydro:545
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2929,8 +3461,9 @@ write_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:494
-			addr_stack @t0, frame.l4
+			// @loc noise_ikpsk2.hydro:546
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -2945,8 +3478,8 @@ write_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:496
-			addr_stack @t0, frame.l5
+			// @loc noise_ikpsk2.hydro:549
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -2957,13 +3490,20 @@ write_initiation:
 			invoke x25519.pubkey
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L58
+				goto .L78
 			end
-			// @loc noise_ikpsk2.hydro:497
+			// @loc noise_ikpsk2.hydro:550
 			r0 = 0
-			goto .L51
-			.L58:
-			// @loc noise_ikpsk2.hydro:499
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L78:
+			// @loc noise_ikpsk2.hydro:552
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2994,8 +3534,8 @@ write_initiation:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			.L59:
-			// @loc noise_ikpsk2.hydro:500
+			.L79:
+			// @loc noise_ikpsk2.hydro:553
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3039,8 +3579,8 @@ write_initiation:
 			t0:32 &= 255
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
-			.L60:
-			// @loc noise_ikpsk2.hydro:501
+			.L80:
+			// @loc noise_ikpsk2.hydro:554
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3053,7 +3593,7 @@ write_initiation:
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e1]
@@ -3063,14 +3603,15 @@ write_initiation:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:503
-			addr_stack @t0, frame.l4
+			// @loc noise_ikpsk2.hydro:556
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3078,14 +3619,29 @@ write_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:504
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L81
+			end
+			// @loc noise_ikpsk2.hydro:557
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L81:
+			// @loc noise_ikpsk2.hydro:559
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3093,8 +3649,24 @@ write_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _kdf1
-			// @loc noise_ikpsk2.hydro:507
-			addr_stack @t0, frame.l6
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L82
+			end
+			// @loc noise_ikpsk2.hydro:560
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L82:
+			// @loc noise_ikpsk2.hydro:564
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3112,20 +3684,28 @@ write_initiation:
 			invoke x25519.shared_secret
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L61
+				goto .L83
 			end
-			// @loc noise_ikpsk2.hydro:508
+			// @loc noise_ikpsk2.hydro:565
 			r0 = 0
-			goto .L51
-			.L61:
-			// @loc noise_ikpsk2.hydro:510
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L83:
+			// @loc noise_ikpsk2.hydro:567
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l7
+			addr_stack @t0, frame.l3
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3137,7 +3717,8 @@ write_initiation:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a2 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3152,8 +3733,24 @@ write_initiation:
 				mov x4, @t0
 			end
 			invoke _kdf2
-			// @loc noise_ikpsk2.hydro:511
-			addr_stack @t0, frame.l7
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L84
+			end
+			// @loc noise_ikpsk2.hydro:568
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L84:
+			// @loc noise_ikpsk2.hydro:570
+			addr_stack @t0, frame.l3
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3168,7 +3765,8 @@ write_initiation:
 			mem64[stack + frame.e1] = t0
 			t0 = 32
 			mem64[stack + frame.e2] = t0
-			addr_stack @t0, frame.l4
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e3] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e3]
@@ -3219,14 +3817,22 @@ write_initiation:
 			invoke _aead_seal
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L62
+				goto .L85
 			end
-			// @loc noise_ikpsk2.hydro:512
+			// @loc noise_ikpsk2.hydro:571
 			r0 = 0
-			goto .L51
-			.L62:
-			// @loc noise_ikpsk2.hydro:514
-			addr_stack @t0, frame.l4
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L85:
+			// @loc noise_ikpsk2.hydro:573
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3248,8 +3854,24 @@ write_initiation:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:517
-			addr_stack @t0, frame.l6
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L86
+			end
+			// @loc noise_ikpsk2.hydro:574
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L86:
+			// @loc noise_ikpsk2.hydro:578
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3272,20 +3894,28 @@ write_initiation:
 			invoke x25519.shared_secret
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L63
+				goto .L87
 			end
-			// @loc noise_ikpsk2.hydro:518
+			// @loc noise_ikpsk2.hydro:579
 			r0 = 0
-			goto .L51
-			.L63:
-			// @loc noise_ikpsk2.hydro:520
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L87:
+			// @loc noise_ikpsk2.hydro:581
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l7
+			addr_stack @t0, frame.l3
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3297,7 +3927,8 @@ write_initiation:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a2 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3312,8 +3943,24 @@ write_initiation:
 				mov x4, @t0
 			end
 			invoke _kdf2
-			// @loc noise_ikpsk2.hydro:521
-			addr_stack @t0, frame.l7
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L88
+			end
+			// @loc noise_ikpsk2.hydro:582
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L88:
+			// @loc noise_ikpsk2.hydro:584
+			addr_stack @t0, frame.l3
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3323,7 +3970,8 @@ write_initiation:
 			mem64[stack + frame.e1] = t0
 			t0 = 12
 			mem64[stack + frame.e2] = t0
-			addr_stack @t0, frame.l4
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e3] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e3]
@@ -3374,14 +4022,22 @@ write_initiation:
 			invoke _aead_seal
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L64
+				goto .L89
 			end
-			// @loc noise_ikpsk2.hydro:522
+			// @loc noise_ikpsk2.hydro:585
 			r0 = 0
-			goto .L51
-			.L64:
-			// @loc noise_ikpsk2.hydro:524
-			addr_stack @t0, frame.l4
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L89:
+			// @loc noise_ikpsk2.hydro:587
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3403,7 +4059,22 @@ write_initiation:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:526
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L90
+			end
+			// @loc noise_ikpsk2.hydro:588
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L90:
+			// @loc noise_ikpsk2.hydro:591
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3423,13 +4094,20 @@ write_initiation:
 			invoke _write_macs
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L65
+				goto .L91
 			end
-			// @loc noise_ikpsk2.hydro:527
+			// @loc noise_ikpsk2.hydro:592
 			r0 = 0
-			goto .L51
-			.L65:
-			// @loc noise_ikpsk2.hydro:529
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			.L91:
+			// @loc noise_ikpsk2.hydro:594
 			t0 = mem64[r_s1 + 32]
 			a0 := t0
 			addr_stack @t0, frame.l2
@@ -3440,7 +4118,7 @@ write_initiation:
 			a1 := t0
 			a2 = 148
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:531
+			// @loc noise_ikpsk2.hydro:596
 			t0 := r_s0
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -3456,7 +4134,7 @@ write_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:532
+			// @loc noise_ikpsk2.hydro:597
 			t0 := r_s0
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -3464,7 +4142,8 @@ write_initiation:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l4
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3472,7 +4151,7 @@ write_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:533
+			// @loc noise_ikpsk2.hydro:598
 			t0 := r_s0
 			t0 += 176
 			mem64[stack + frame.e0] = t0
@@ -3484,7 +4163,7 @@ write_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:534
+			// @loc noise_ikpsk2.hydro:599
 			t0 := r_s0
 			t0 += 208
 			mem64[stack + frame.e0] = t0
@@ -3492,7 +4171,7 @@ write_initiation:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3500,69 +4179,42 @@ write_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:535
+			// @loc noise_ikpsk2.hydro:600
 			t0 = mem32[r_s1]
 			mem32[r_s0 + 8] = t0
-			// @loc noise_ikpsk2.hydro:536
+			// @loc noise_ikpsk2.hydro:601
 			t0 = 0
 			mem32[r_s0 + 12] = t0
-			// @loc noise_ikpsk2.hydro:537
+			// @loc noise_ikpsk2.hydro:602
 			t0 = 1
 			mem32[r_s0 + 4] = t0
-			// @loc noise_ikpsk2.hydro:539
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:540
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:541
-			addr_stack @t0, frame.l7
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:542
-			addr_stack @t0, frame.l6
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:543
+			// @loc noise_ikpsk2.hydro:603
 			r0 = 1
-			.L51:
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:547
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L71
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			.L71:
 		end
 		ret
 	end
 
-// @hydro-local read_initiation st *Handshake noise_ikpsk2.hydro 548 1 0 0 8 7
-// @hydro-local read_initiation msg const*u8 noise_ikpsk2.hydro 548 1 1 0 8 7
-// @hydro-local read_initiation len usize noise_ikpsk2.hydro 548 1 2 0 8 7
-// @hydro-local read_initiation timestamp_out *u8 noise_ikpsk2.hydro 548 1 3 0 8 7
-// @hydro-local read_initiation ck [32]u8 noise_ikpsk2.hydro 565 0 0 48 32 2
-// @hydro-local read_initiation h [32]u8 noise_ikpsk2.hydro 566 0 0 80 32 2
-// @hydro-local read_initiation re_candidate [32]u8 noise_ikpsk2.hydro 567 0 0 112 32 2
-// @hydro-local read_initiation peer_static [32]u8 noise_ikpsk2.hydro 568 0 0 144 32 2
-// @hydro-local read_initiation shared [32]u8 noise_ikpsk2.hydro 569 0 0 176 32 2
-// @hydro-local read_initiation key [32]u8 noise_ikpsk2.hydro 570 0 0 208 32 2
-// @loc noise_ikpsk2.hydro:548
+// @hydro-local read_initiation st *Handshake noise_ikpsk2.hydro 609 1 0 0 8 7
+// @hydro-local read_initiation msg const*u8 noise_ikpsk2.hydro 609 1 1 0 8 7
+// @hydro-local read_initiation len usize noise_ikpsk2.hydro 609 1 2 0 8 7
+// @hydro-local read_initiation timestamp_out *u8 noise_ikpsk2.hydro 609 1 3 0 8 7
+// @hydro-local read_initiation sc _Scratch noise_ikpsk2.hydro 626 0 0 64 160 2
+// @hydro-local read_initiation re_candidate [32]u8 noise_ikpsk2.hydro 627 0 0 224 32 2
+// @hydro-local read_initiation peer_static [32]u8 noise_ikpsk2.hydro 628 0 0 256 32 2
+// @loc noise_ikpsk2.hydro:609
 align 4
 read_initiation:
 	do
@@ -3570,50 +4222,50 @@ read_initiation:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[32], l8: u8[32], l9: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, dr0: u64, dr1: u64, l4: u8[160], l5: u8[32], l6: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc noise_ikpsk2.hydro:549
+			// @loc noise_ikpsk2.hydro:610
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L68
+				goto .L94
 			end
 			t0 = 0
 			if r_s1 == t0 then
-				goto .L68
+				goto .L94
 			end
 			t0 = 0
 			if r_s3 ~= t0 then
-				goto .L67
+				goto .L93
 			end
-			.L68:
-			// @loc noise_ikpsk2.hydro:550
+			.L94:
+			// @loc noise_ikpsk2.hydro:611
 			r0 = 0
-			goto .L66
-			.L67:
-			// @loc noise_ikpsk2.hydro:552
+			goto .L92
+			.L93:
+			// @loc noise_ikpsk2.hydro:613
 			if r_s2 ~= 148 then
-				// @loc noise_ikpsk2.hydro:553
+				// @loc noise_ikpsk2.hydro:614
 				r0 = 0
-				goto .L66
+				goto .L92
 			end
-			// @loc noise_ikpsk2.hydro:555
+			// @loc noise_ikpsk2.hydro:616
 			t0 = mem32[r_s0]
 			if t0 ~= 2 then
-				goto .L70
+				goto .L96
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 == 0 then
-				goto .L69
+				goto .L95
 			end
-			.L70:
-			// @loc noise_ikpsk2.hydro:556
+			.L96:
+			// @loc noise_ikpsk2.hydro:617
 			r0 = 0
-			goto .L66
-			.L69:
-			// @loc noise_ikpsk2.hydro:558
+			goto .L92
+			.L95:
+			// @loc noise_ikpsk2.hydro:619
 			t0 = mem8[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s1 + 1]
@@ -3641,13 +4293,13 @@ read_initiation:
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
 			t0:32 |= t1:32
-			.L71:
+			.L97:
 			if t0 ~= 1 then
-				// @loc noise_ikpsk2.hydro:559
+				// @loc noise_ikpsk2.hydro:620
 				r0 = 0
-				goto .L66
+				goto .L92
 			end
-			// @loc noise_ikpsk2.hydro:561
+			// @loc noise_ikpsk2.hydro:622
 			a0 := r_s1
 			t0 := r_s2
 			t0 -= 32
@@ -3662,19 +4314,16 @@ read_initiation:
 			invoke _verify_mac1
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L72
+				goto .L98
 			end
-			// @loc noise_ikpsk2.hydro:562
+			// @loc noise_ikpsk2.hydro:623
 			r0 = 0
-			goto .L66
-			.L72:
-			// @loc noise_ikpsk2.hydro:565
-			// @loc noise_ikpsk2.hydro:566
-			// @loc noise_ikpsk2.hydro:567
-			// @loc noise_ikpsk2.hydro:568
-			// @loc noise_ikpsk2.hydro:569
-			// @loc noise_ikpsk2.hydro:570
-			// @loc noise_ikpsk2.hydro:571
+			goto .L92
+			.L98:
+			// @loc noise_ikpsk2.hydro:626
+			// @loc noise_ikpsk2.hydro:627
+			// @loc noise_ikpsk2.hydro:628
+			// @loc noise_ikpsk2.hydro:629
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3690,8 +4339,9 @@ read_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:572
-			addr_stack @t0, frame.l5
+			// @loc noise_ikpsk2.hydro:630
+			addr_stack @t0, frame.l4
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3706,8 +4356,8 @@ read_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:573
-			addr_stack @t0, frame.l6
+			// @loc noise_ikpsk2.hydro:631
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3724,14 +4374,15 @@ read_initiation:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:575
-			addr_stack @t0, frame.l5
+			// @loc noise_ikpsk2.hydro:635
+			addr_stack @t0, frame.l4
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3739,14 +4390,38 @@ read_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:576
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L99
+			end
+			// @loc noise_ikpsk2.hydro:636
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L99:
+			// @loc noise_ikpsk2.hydro:638
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3754,8 +4429,33 @@ read_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _kdf1
-			// @loc noise_ikpsk2.hydro:578
-			addr_stack @t0, frame.l8
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L100
+			end
+			// @loc noise_ikpsk2.hydro:639
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L100:
+			// @loc noise_ikpsk2.hydro:642
+			addr_stack @t0, frame.l4
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3768,7 +4468,7 @@ read_initiation:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3777,20 +4477,37 @@ read_initiation:
 			invoke x25519.shared_secret
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L73
+				goto .L101
 			end
-			// @loc noise_ikpsk2.hydro:579
+			// @loc noise_ikpsk2.hydro:643
 			r0 = 0
-			goto .L66
-			.L73:
-			// @loc noise_ikpsk2.hydro:581
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L101:
+			// @loc noise_ikpsk2.hydro:645
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l9
+			addr_stack @t0, frame.l4
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3802,7 +4519,8 @@ read_initiation:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a2 := t0
-			addr_stack @t0, frame.l8
+			addr_stack @t0, frame.l4
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3817,8 +4535,33 @@ read_initiation:
 				mov x4, @t0
 			end
 			invoke _kdf2
-			// @loc noise_ikpsk2.hydro:582
-			addr_stack @t0, frame.l9
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L102
+			end
+			// @loc noise_ikpsk2.hydro:646
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L102:
+			// @loc noise_ikpsk2.hydro:648
+			addr_stack @t0, frame.l4
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3833,13 +4576,14 @@ read_initiation:
 			mem64[stack + frame.e1] = t0
 			t0 = 32
 			mem64[stack + frame.e2] = t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
+			t0 += 32
 			mem64[stack + frame.e3] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e3]
 			t0 += t1
 			mem64[stack + frame.e3] = t0
-			addr_stack @t0, frame.l7
+			addr_stack @t0, frame.l6
 			mem64[stack + frame.e4] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e4]
@@ -3873,14 +4617,31 @@ read_initiation:
 			invoke _aead_open
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L74
+				goto .L103
 			end
-			// @loc noise_ikpsk2.hydro:583
+			// @loc noise_ikpsk2.hydro:649
 			r0 = 0
-			goto .L66
-			.L74:
-			// @loc noise_ikpsk2.hydro:585
-			addr_stack @t0, frame.l5
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L103:
+			// @loc noise_ikpsk2.hydro:651
+			addr_stack @t0, frame.l4
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3897,8 +4658,33 @@ read_initiation:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:587
-			addr_stack @t0, frame.l8
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L104
+			end
+			// @loc noise_ikpsk2.hydro:652
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L104:
+			// @loc noise_ikpsk2.hydro:655
+			addr_stack @t0, frame.l4
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3911,7 +4697,7 @@ read_initiation:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			addr_stack @t0, frame.l7
+			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3920,20 +4706,37 @@ read_initiation:
 			invoke x25519.shared_secret
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L75
+				goto .L105
 			end
-			// @loc noise_ikpsk2.hydro:588
+			// @loc noise_ikpsk2.hydro:656
 			r0 = 0
-			goto .L66
-			.L75:
-			// @loc noise_ikpsk2.hydro:590
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L105:
+			// @loc noise_ikpsk2.hydro:658
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l9
+			addr_stack @t0, frame.l4
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3945,7 +4748,8 @@ read_initiation:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a2 := t0
-			addr_stack @t0, frame.l8
+			addr_stack @t0, frame.l4
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3960,8 +4764,33 @@ read_initiation:
 				mov x4, @t0
 			end
 			invoke _kdf2
-			// @loc noise_ikpsk2.hydro:591
-			addr_stack @t0, frame.l9
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L106
+			end
+			// @loc noise_ikpsk2.hydro:659
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L106:
+			// @loc noise_ikpsk2.hydro:661
+			addr_stack @t0, frame.l4
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -3976,7 +4805,8 @@ read_initiation:
 			mem64[stack + frame.e1] = t0
 			t0 = 12
 			mem64[stack + frame.e2] = t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
+			t0 += 32
 			mem64[stack + frame.e3] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e3]
@@ -4012,14 +4842,31 @@ read_initiation:
 			invoke _aead_open
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L76
+				goto .L107
 			end
-			// @loc noise_ikpsk2.hydro:592
+			// @loc noise_ikpsk2.hydro:662
 			r0 = 0
-			goto .L66
-			.L76:
-			// @loc noise_ikpsk2.hydro:594
-			addr_stack @t0, frame.l5
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L107:
+			// @loc noise_ikpsk2.hydro:664
+			addr_stack @t0, frame.l4
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4036,7 +4883,31 @@ read_initiation:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:596
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L108
+			end
+			// @loc noise_ikpsk2.hydro:665
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			.L108:
+			// @loc noise_ikpsk2.hydro:668
 			t0 := r_s0
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -4052,9 +4923,26 @@ read_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:597
+			// @loc noise_ikpsk2.hydro:669
 			t0 := r_s0
 			t0 += 48
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			addr_stack @t0, frame.l4
+			t0 += 32
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 = 32
+			invoke _copy_bytes
+			// @loc noise_ikpsk2.hydro:670
+			t0 := r_s0
+			t0 += 240
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4068,9 +4956,9 @@ read_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:598
+			// @loc noise_ikpsk2.hydro:671
 			t0 := r_s0
-			t0 += 240
+			t0 += 144
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4084,23 +4972,7 @@ read_initiation:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:599
-			t0 := r_s0
-			t0 += 144
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			addr_stack @t0, frame.l7
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			a2 = 32
-			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:600
+			// @loc noise_ikpsk2.hydro:672
 			t0 = mem8[r_s1 + 4]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s1 + 5]
@@ -4128,65 +5000,56 @@ read_initiation:
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
 			t0:32 |= t1:32
-			.L77:
+			.L109:
 			mem32[r_s0 + 12] = t0
-			// @loc noise_ikpsk2.hydro:601
+			// @loc noise_ikpsk2.hydro:673
 			t0 = 2
 			mem32[r_s0 + 4] = t0
-			// @loc noise_ikpsk2.hydro:603
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:604
-			addr_stack @t0, frame.l5
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:605
-			addr_stack @t0, frame.l9
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:606
-			addr_stack @t0, frame.l8
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:607
+			// @loc noise_ikpsk2.hydro:674
 			r0 = 1
-			.L66:
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L92
+			// @loc noise_ikpsk2.hydro:633
+			addr_stack @t0, frame.l6
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:632
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			.L92:
 		end
 		ret
 	end
 
-// @hydro-local write_response st *Handshake noise_ikpsk2.hydro 611 1 0 0 8 7
-// @hydro-local write_response params const*SendParams noise_ikpsk2.hydro 611 1 1 0 8 7
-// @hydro-local write_response msg [92]u8 noise_ikpsk2.hydro 625 0 0 64 92 2
-// @hydro-local write_response ck [32]u8 noise_ikpsk2.hydro 627 0 0 160 32 2
-// @hydro-local write_response h [32]u8 noise_ikpsk2.hydro 628 0 0 192 32 2
-// @hydro-local write_response eph_pub [32]u8 noise_ikpsk2.hydro 629 0 0 224 32 2
-// @hydro-local write_response shared [32]u8 noise_ikpsk2.hydro 630 0 0 256 32 2
-// @hydro-local write_response tau [32]u8 noise_ikpsk2.hydro 631 0 0 288 32 2
-// @hydro-local write_response key [32]u8 noise_ikpsk2.hydro 632 0 0 320 32 2
-// @hydro-local write_response empty [1]u8 noise_ikpsk2.hydro 633 0 0 56 1 2
-// @loc noise_ikpsk2.hydro:611
+// @hydro-local write_response st *Handshake noise_ikpsk2.hydro 678 1 0 0 8 7
+// @hydro-local write_response params const*SendParams noise_ikpsk2.hydro 678 1 1 0 8 7
+// @hydro-local write_response msg [92]u8 noise_ikpsk2.hydro 692 0 0 80 92 2
+// @hydro-local write_response sc _Scratch noise_ikpsk2.hydro 694 0 0 176 160 2
+// @hydro-local write_response eph_pub [32]u8 noise_ikpsk2.hydro 695 0 0 336 32 2
+// @hydro-local write_response empty [1]u8 noise_ikpsk2.hydro 696 0 0 72 1 2
+// @loc noise_ikpsk2.hydro:678
 align 4
 write_response:
 	do
@@ -4194,31 +5057,31 @@ write_response:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, l9: u64, l2: u8[96], l3: u8[32], l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[32], l8: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, dr0: u64, dr1: u64, l5: u64, l2: u8[96], l3: u8[160], l4: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc noise_ikpsk2.hydro:612
+			// @loc noise_ikpsk2.hydro:679
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L80
+				goto .L112
 			end
 			t0 = 0
 			if r_s1 ~= t0 then
-				goto .L79
+				goto .L111
 			end
-			.L80:
-			// @loc noise_ikpsk2.hydro:613
+			.L112:
+			// @loc noise_ikpsk2.hydro:680
 			r0 = 0
-			goto .L78
-			.L79:
-			// @loc noise_ikpsk2.hydro:615
+			goto .L110
+			.L111:
+			// @loc noise_ikpsk2.hydro:682
 			t0 = mem64[r_s1 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == t1 then
-				goto .L82
+				goto .L114
 			end
 			t0 = mem64[r_s1 + 32]
 			mem64[stack + frame.e0] = t0
@@ -4226,36 +5089,36 @@ write_response:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L81
+				goto .L113
 			end
-			.L82:
-			// @loc noise_ikpsk2.hydro:616
+			.L114:
+			// @loc noise_ikpsk2.hydro:683
 			r0 = 0
-			goto .L78
-			.L81:
-			// @loc noise_ikpsk2.hydro:618
+			goto .L110
+			.L113:
+			// @loc noise_ikpsk2.hydro:685
 			t0 = mem64[r_s1 + 40]
 			if t0 <u 92 then
-				// @loc noise_ikpsk2.hydro:619
+				// @loc noise_ikpsk2.hydro:686
 				r0 = 0
-				goto .L78
+				goto .L110
 			end
-			// @loc noise_ikpsk2.hydro:621
+			// @loc noise_ikpsk2.hydro:688
 			t0 = mem32[r_s0]
 			if t0 ~= 2 then
-				goto .L84
+				goto .L116
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 == 2 then
-				goto .L83
+				goto .L115
 			end
-			.L84:
-			// @loc noise_ikpsk2.hydro:622
+			.L116:
+			// @loc noise_ikpsk2.hydro:689
 			r0 = 0
-			goto .L78
-			.L83:
-			// @loc noise_ikpsk2.hydro:625
-			// @loc noise_ikpsk2.hydro:626
+			goto .L110
+			.L115:
+			// @loc noise_ikpsk2.hydro:692
+			// @loc noise_ikpsk2.hydro:693
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4264,15 +5127,11 @@ write_response:
 			a0 := t0
 			a1 = 92
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:627
-			// @loc noise_ikpsk2.hydro:628
-			// @loc noise_ikpsk2.hydro:629
-			// @loc noise_ikpsk2.hydro:630
-			// @loc noise_ikpsk2.hydro:631
-			// @loc noise_ikpsk2.hydro:632
-			// @loc noise_ikpsk2.hydro:633
-			// @loc noise_ikpsk2.hydro:634
-			addr_stack @t0, frame.l9
+			// @loc noise_ikpsk2.hydro:694
+			// @loc noise_ikpsk2.hydro:695
+			// @loc noise_ikpsk2.hydro:696
+			// @loc noise_ikpsk2.hydro:697
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4280,7 +5139,7 @@ write_response:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:635
+			// @loc noise_ikpsk2.hydro:698
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4296,8 +5155,9 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:636
-			addr_stack @t0, frame.l4
+			// @loc noise_ikpsk2.hydro:699
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4312,8 +5172,8 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:638
-			addr_stack @t0, frame.l5
+			// @loc noise_ikpsk2.hydro:702
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4324,13 +5184,20 @@ write_response:
 			invoke x25519.pubkey
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L85
+				goto .L117
 			end
-			// @loc noise_ikpsk2.hydro:639
+			// @loc noise_ikpsk2.hydro:703
 			r0 = 0
-			goto .L78
-			.L85:
-			// @loc noise_ikpsk2.hydro:641
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L117:
+			// @loc noise_ikpsk2.hydro:705
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4361,8 +5228,8 @@ write_response:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			.L86:
-			// @loc noise_ikpsk2.hydro:642
+			.L118:
+			// @loc noise_ikpsk2.hydro:706
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4406,8 +5273,8 @@ write_response:
 			t0:32 &= 255
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
-			.L87:
-			// @loc noise_ikpsk2.hydro:643
+			.L119:
+			// @loc noise_ikpsk2.hydro:707
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4451,8 +5318,8 @@ write_response:
 			t0:32 &= 255
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
-			.L88:
-			// @loc noise_ikpsk2.hydro:644
+			.L120:
+			// @loc noise_ikpsk2.hydro:708
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4465,7 +5332,7 @@ write_response:
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e1]
@@ -4475,14 +5342,15 @@ write_response:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:646
-			addr_stack @t0, frame.l4
+			// @loc noise_ikpsk2.hydro:710
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4490,14 +5358,29 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:647
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L121
+			end
+			// @loc noise_ikpsk2.hydro:711
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L121:
+			// @loc noise_ikpsk2.hydro:713
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4505,8 +5388,24 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _kdf1
-			// @loc noise_ikpsk2.hydro:650
-			addr_stack @t0, frame.l6
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L122
+			end
+			// @loc noise_ikpsk2.hydro:714
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L122:
+			// @loc noise_ikpsk2.hydro:718
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4524,20 +5423,28 @@ write_response:
 			invoke x25519.shared_secret
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L89
+				goto .L123
 			end
-			// @loc noise_ikpsk2.hydro:651
+			// @loc noise_ikpsk2.hydro:719
 			r0 = 0
-			goto .L78
-			.L89:
-			// @loc noise_ikpsk2.hydro:653
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L123:
+			// @loc noise_ikpsk2.hydro:721
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4545,8 +5452,24 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _kdf1
-			// @loc noise_ikpsk2.hydro:655
-			addr_stack @t0, frame.l6
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L124
+			end
+			// @loc noise_ikpsk2.hydro:722
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L124:
+			// @loc noise_ikpsk2.hydro:725
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4564,20 +5487,28 @@ write_response:
 			invoke x25519.shared_secret
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L90
+				goto .L125
 			end
-			// @loc noise_ikpsk2.hydro:656
+			// @loc noise_ikpsk2.hydro:726
 			r0 = 0
-			goto .L78
-			.L90:
-			// @loc noise_ikpsk2.hydro:658
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L125:
+			// @loc noise_ikpsk2.hydro:728
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4585,20 +5516,37 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _kdf1
-			// @loc noise_ikpsk2.hydro:661
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L126
+			end
+			// @loc noise_ikpsk2.hydro:729
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L126:
+			// @loc noise_ikpsk2.hydro:733
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l7
+			addr_stack @t0, frame.l3
+			t0 += 128
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			addr_stack @t0, frame.l8
+			addr_stack @t0, frame.l3
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4632,14 +5580,31 @@ write_response:
 				mov x5, @t0
 			end
 			invoke _kdf3
-			// @loc noise_ikpsk2.hydro:662
-			addr_stack @t0, frame.l4
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L127
+			end
+			// @loc noise_ikpsk2.hydro:734
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L127:
+			// @loc noise_ikpsk2.hydro:736
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l7
+			addr_stack @t0, frame.l3
+			t0 += 128
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4647,14 +5612,30 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:663
-			addr_stack @t0, frame.l8
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L128
+			end
+			// @loc noise_ikpsk2.hydro:737
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L128:
+			// @loc noise_ikpsk2.hydro:739
+			addr_stack @t0, frame.l3
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l9
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e1]
@@ -4662,13 +5643,14 @@ write_response:
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			mem64[stack + frame.e2] = t0
-			addr_stack @t0, frame.l4
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e3] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e3]
 			t0 += t1
 			mem64[stack + frame.e3] = t0
-			addr_stack @t0, frame.l9
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e4] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e4]
@@ -4707,14 +5689,22 @@ write_response:
 			invoke _aead_seal
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L91
+				goto .L129
 			end
-			// @loc noise_ikpsk2.hydro:664
+			// @loc noise_ikpsk2.hydro:740
 			r0 = 0
-			goto .L78
-			.L91:
-			// @loc noise_ikpsk2.hydro:666
-			addr_stack @t0, frame.l4
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L129:
+			// @loc noise_ikpsk2.hydro:742
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4736,7 +5726,22 @@ write_response:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:668
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L130
+			end
+			// @loc noise_ikpsk2.hydro:743
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L130:
+			// @loc noise_ikpsk2.hydro:746
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4756,13 +5761,20 @@ write_response:
 			invoke _write_macs
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L92
+				goto .L131
 			end
-			// @loc noise_ikpsk2.hydro:669
+			// @loc noise_ikpsk2.hydro:747
 			r0 = 0
-			goto .L78
-			.L92:
-			// @loc noise_ikpsk2.hydro:671
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			.L131:
+			// @loc noise_ikpsk2.hydro:749
 			t0 = mem64[r_s1 + 32]
 			a0 := t0
 			addr_stack @t0, frame.l2
@@ -4773,7 +5785,7 @@ write_response:
 			a1 := t0
 			a2 = 92
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:673
+			// @loc noise_ikpsk2.hydro:751
 			t0 := r_s0
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -4789,7 +5801,7 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:674
+			// @loc noise_ikpsk2.hydro:752
 			t0 := r_s0
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -4797,7 +5809,8 @@ write_response:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l4
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4805,7 +5818,7 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:675
+			// @loc noise_ikpsk2.hydro:753
 			t0 := r_s0
 			t0 += 176
 			mem64[stack + frame.e0] = t0
@@ -4817,7 +5830,7 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:676
+			// @loc noise_ikpsk2.hydro:754
 			t0 := r_s0
 			t0 += 208
 			mem64[stack + frame.e0] = t0
@@ -4825,7 +5838,7 @@ write_response:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4833,75 +5846,38 @@ write_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:677
+			// @loc noise_ikpsk2.hydro:755
 			t0 = mem32[r_s1]
 			mem32[r_s0 + 8] = t0
-			// @loc noise_ikpsk2.hydro:678
+			// @loc noise_ikpsk2.hydro:756
 			t0 = 3
 			mem32[r_s0 + 4] = t0
-			// @loc noise_ikpsk2.hydro:680
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:681
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:682
-			addr_stack @t0, frame.l8
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:683
-			addr_stack @t0, frame.l6
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:684
-			addr_stack @t0, frame.l7
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:685
+			// @loc noise_ikpsk2.hydro:757
 			r0 = 1
-			.L78:
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:700
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L110
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			.L110:
 		end
 		ret
 	end
 
-// @hydro-local read_response st *Handshake noise_ikpsk2.hydro 689 1 0 0 8 7
-// @hydro-local read_response msg const*u8 noise_ikpsk2.hydro 689 1 1 0 8 7
-// @hydro-local read_response len usize noise_ikpsk2.hydro 689 1 2 0 8 7
-// @hydro-local read_response ck [32]u8 noise_ikpsk2.hydro 709 0 0 56 32 2
-// @hydro-local read_response h [32]u8 noise_ikpsk2.hydro 710 0 0 88 32 2
-// @hydro-local read_response re_candidate [32]u8 noise_ikpsk2.hydro 711 0 0 120 32 2
-// @hydro-local read_response shared [32]u8 noise_ikpsk2.hydro 712 0 0 152 32 2
-// @hydro-local read_response tau [32]u8 noise_ikpsk2.hydro 713 0 0 184 32 2
-// @hydro-local read_response key [32]u8 noise_ikpsk2.hydro 714 0 0 216 32 2
-// @hydro-local read_response empty [1]u8 noise_ikpsk2.hydro 715 0 0 48 1 2
-// @loc noise_ikpsk2.hydro:689
+// @hydro-local read_response st *Handshake noise_ikpsk2.hydro 761 1 0 0 8 7
+// @hydro-local read_response msg const*u8 noise_ikpsk2.hydro 761 1 1 0 8 7
+// @hydro-local read_response len usize noise_ikpsk2.hydro 761 1 2 0 8 7
+// @hydro-local read_response sc _Scratch noise_ikpsk2.hydro 781 0 0 72 160 2
+// @hydro-local read_response re_candidate [32]u8 noise_ikpsk2.hydro 782 0 0 232 32 2
+// @hydro-local read_response empty [1]u8 noise_ikpsk2.hydro 783 0 0 64 1 2
+// @loc noise_ikpsk2.hydro:761
 align 4
 read_response:
 	do
@@ -4909,45 +5885,45 @@ read_response:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l9: u64, l3: u8[32], l4: u8[32], l5: u8[32], l6: u8[32], l7: u8[32], l8: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, dr0: u64, dr1: u64, l5: u64, l3: u8[160], l4: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc noise_ikpsk2.hydro:690
+			// @loc noise_ikpsk2.hydro:762
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L95
+				goto .L134
 			end
 			t0 = 0
 			if r_s1 ~= t0 then
-				goto .L94
+				goto .L133
 			end
-			.L95:
-			// @loc noise_ikpsk2.hydro:691
+			.L134:
+			// @loc noise_ikpsk2.hydro:763
 			r0 = 0
-			goto .L93
-			.L94:
-			// @loc noise_ikpsk2.hydro:693
+			goto .L132
+			.L133:
+			// @loc noise_ikpsk2.hydro:765
 			if r_s2 ~= 92 then
-				// @loc noise_ikpsk2.hydro:694
+				// @loc noise_ikpsk2.hydro:766
 				r0 = 0
-				goto .L93
+				goto .L132
 			end
-			// @loc noise_ikpsk2.hydro:696
+			// @loc noise_ikpsk2.hydro:768
 			t0 = mem32[r_s0]
 			if t0 ~= 1 then
-				goto .L97
+				goto .L136
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 == 1 then
-				goto .L96
+				goto .L135
 			end
-			.L97:
-			// @loc noise_ikpsk2.hydro:697
+			.L136:
+			// @loc noise_ikpsk2.hydro:769
 			r0 = 0
-			goto .L93
-			.L96:
-			// @loc noise_ikpsk2.hydro:699
+			goto .L132
+			.L135:
+			// @loc noise_ikpsk2.hydro:771
 			t0 = mem8[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s1 + 1]
@@ -4975,13 +5951,13 @@ read_response:
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
 			t0:32 |= t1:32
-			.L98:
+			.L137:
 			if t0 ~= 2 then
-				// @loc noise_ikpsk2.hydro:700
+				// @loc noise_ikpsk2.hydro:772
 				r0 = 0
-				goto .L93
+				goto .L132
 			end
-			// @loc noise_ikpsk2.hydro:702
+			// @loc noise_ikpsk2.hydro:774
 			t0 = mem8[r_s1 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s1 + 9]
@@ -5009,14 +5985,14 @@ read_response:
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
 			t0:32 |= t1:32
-			.L99:
+			.L138:
 			t1 = mem32[r_s0 + 8]
 			if t0 ~= t1 then
-				// @loc noise_ikpsk2.hydro:703
+				// @loc noise_ikpsk2.hydro:775
 				r0 = 0
-				goto .L93
+				goto .L132
 			end
-			// @loc noise_ikpsk2.hydro:705
+			// @loc noise_ikpsk2.hydro:777
 			a0 := r_s1
 			t0 := r_s2
 			t0 -= 32
@@ -5031,21 +6007,17 @@ read_response:
 			invoke _verify_mac1
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L100
+				goto .L139
 			end
-			// @loc noise_ikpsk2.hydro:706
+			// @loc noise_ikpsk2.hydro:778
 			r0 = 0
-			goto .L93
-			.L100:
-			// @loc noise_ikpsk2.hydro:709
-			// @loc noise_ikpsk2.hydro:710
-			// @loc noise_ikpsk2.hydro:711
-			// @loc noise_ikpsk2.hydro:712
-			// @loc noise_ikpsk2.hydro:713
-			// @loc noise_ikpsk2.hydro:714
-			// @loc noise_ikpsk2.hydro:715
-			// @loc noise_ikpsk2.hydro:716
-			addr_stack @t0, frame.l9
+			goto .L132
+			.L139:
+			// @loc noise_ikpsk2.hydro:781
+			// @loc noise_ikpsk2.hydro:782
+			// @loc noise_ikpsk2.hydro:783
+			// @loc noise_ikpsk2.hydro:784
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5053,7 +6025,7 @@ read_response:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:717
+			// @loc noise_ikpsk2.hydro:785
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5069,8 +6041,9 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:718
-			addr_stack @t0, frame.l4
+			// @loc noise_ikpsk2.hydro:786
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5085,8 +6058,8 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:719
-			addr_stack @t0, frame.l5
+			// @loc noise_ikpsk2.hydro:787
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5103,14 +6076,15 @@ read_response:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:721
-			addr_stack @t0, frame.l4
+			// @loc noise_ikpsk2.hydro:790
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5118,14 +6092,29 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:722
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L140
+			end
+			// @loc noise_ikpsk2.hydro:791
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L140:
+			// @loc noise_ikpsk2.hydro:793
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5133,8 +6122,24 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _kdf1
-			// @loc noise_ikpsk2.hydro:725
-			addr_stack @t0, frame.l6
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L141
+			end
+			// @loc noise_ikpsk2.hydro:794
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L141:
+			// @loc noise_ikpsk2.hydro:798
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5147,7 +6152,7 @@ read_response:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5156,20 +6161,28 @@ read_response:
 			invoke x25519.shared_secret
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L101
+				goto .L142
 			end
-			// @loc noise_ikpsk2.hydro:726
+			// @loc noise_ikpsk2.hydro:799
 			r0 = 0
-			goto .L93
-			.L101:
-			// @loc noise_ikpsk2.hydro:728
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L142:
+			// @loc noise_ikpsk2.hydro:801
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5177,8 +6190,24 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _kdf1
-			// @loc noise_ikpsk2.hydro:730
-			addr_stack @t0, frame.l6
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L143
+			end
+			// @loc noise_ikpsk2.hydro:802
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L143:
+			// @loc noise_ikpsk2.hydro:805
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5191,7 +6220,7 @@ read_response:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			addr_stack @t0, frame.l5
+			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5200,20 +6229,28 @@ read_response:
 			invoke x25519.shared_secret
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L102
+				goto .L144
 			end
-			// @loc noise_ikpsk2.hydro:731
+			// @loc noise_ikpsk2.hydro:806
 			r0 = 0
-			goto .L93
-			.L102:
-			// @loc noise_ikpsk2.hydro:733
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L144:
+			// @loc noise_ikpsk2.hydro:808
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l3
+			t0 += 64
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5221,20 +6258,37 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _kdf1
-			// @loc noise_ikpsk2.hydro:735
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L145
+			end
+			// @loc noise_ikpsk2.hydro:809
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L145:
+			// @loc noise_ikpsk2.hydro:812
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l7
+			addr_stack @t0, frame.l3
+			t0 += 128
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			addr_stack @t0, frame.l8
+			addr_stack @t0, frame.l3
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5268,14 +6322,31 @@ read_response:
 				mov x5, @t0
 			end
 			invoke _kdf3
-			// @loc noise_ikpsk2.hydro:736
-			addr_stack @t0, frame.l4
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L146
+			end
+			// @loc noise_ikpsk2.hydro:813
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L146:
+			// @loc noise_ikpsk2.hydro:815
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l7
+			addr_stack @t0, frame.l3
+			t0 += 128
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5283,8 +6354,24 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:737
-			addr_stack @t0, frame.l8
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L147
+			end
+			// @loc noise_ikpsk2.hydro:816
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L147:
+			// @loc noise_ikpsk2.hydro:818
+			addr_stack @t0, frame.l3
+			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5299,13 +6386,14 @@ read_response:
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			mem64[stack + frame.e2] = t0
-			addr_stack @t0, frame.l4
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e3] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e3]
 			t0 += t1
 			mem64[stack + frame.e3] = t0
-			addr_stack @t0, frame.l9
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e4] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e4]
@@ -5339,14 +6427,22 @@ read_response:
 			invoke _aead_open
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L103
+				goto .L148
 			end
-			// @loc noise_ikpsk2.hydro:738
+			// @loc noise_ikpsk2.hydro:819
 			r0 = 0
-			goto .L93
-			.L103:
-			// @loc noise_ikpsk2.hydro:740
-			addr_stack @t0, frame.l4
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L148:
+			// @loc noise_ikpsk2.hydro:821
+			addr_stack @t0, frame.l3
+			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5363,7 +6459,22 @@ read_response:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _mix_hash
-			// @loc noise_ikpsk2.hydro:742
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L149
+			end
+			// @loc noise_ikpsk2.hydro:822
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			.L149:
+			// @loc noise_ikpsk2.hydro:825
 			t0 := r_s0
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -5379,9 +6490,26 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:743
+			// @loc noise_ikpsk2.hydro:826
 			t0 := r_s0
 			t0 += 48
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			addr_stack @t0, frame.l3
+			t0 += 32
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 = 32
+			invoke _copy_bytes
+			// @loc noise_ikpsk2.hydro:827
+			t0 := r_s0
+			t0 += 240
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -5395,23 +6523,7 @@ read_response:
 			a1 := t0
 			a2 = 32
 			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:744
-			t0 := r_s0
-			t0 += 240
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			addr_stack @t0, frame.l5
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			a2 = 32
-			invoke _copy_bytes
-			// @loc noise_ikpsk2.hydro:745
+			// @loc noise_ikpsk2.hydro:828
 			t0 = mem8[r_s1 + 4]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s1 + 5]
@@ -5439,71 +6551,38 @@ read_response:
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
 			t0:32 |= t1:32
-			.L104:
+			.L150:
 			mem32[r_s0 + 12] = t0
-			// @loc noise_ikpsk2.hydro:746
+			// @loc noise_ikpsk2.hydro:829
 			t0 = 4
 			mem32[r_s0 + 4] = t0
-			// @loc noise_ikpsk2.hydro:748
-			addr_stack @t0, frame.l3
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:749
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:750
-			addr_stack @t0, frame.l8
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:751
-			addr_stack @t0, frame.l6
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:752
-			addr_stack @t0, frame.l7
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:753
+			// @loc noise_ikpsk2.hydro:830
 			r0 = 1
-			.L93:
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:788
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L132
+			addr_stack @t0, frame.l3
+			a0 := t0
+			a1 = 160
+			invoke _zero_bytes
+			.L132:
 		end
 		ret
 	end
 
-// @hydro-local split st *Handshake noise_ikpsk2.hydro 758 1 0 0 8 7
-// @hydro-local split tx_key *u8 noise_ikpsk2.hydro 758 1 1 0 8 7
-// @hydro-local split rx_key *u8 noise_ikpsk2.hydro 758 1 2 0 8 7
-// @hydro-local split initiator bool noise_ikpsk2.hydro 762 1 3 0 1 6
-// @hydro-local split k0 [32]u8 noise_ikpsk2.hydro 770 0 0 16 32 2
-// @hydro-local split k1 [32]u8 noise_ikpsk2.hydro 771 0 0 48 32 2
-// @hydro-local split dummy [1]u8 noise_ikpsk2.hydro 772 0 0 8 1 2
-// @loc noise_ikpsk2.hydro:758
+// @hydro-local split st *Handshake noise_ikpsk2.hydro 835 1 0 0 8 7
+// @hydro-local split tx_key *u8 noise_ikpsk2.hydro 835 1 1 0 8 7
+// @hydro-local split rx_key *u8 noise_ikpsk2.hydro 835 1 2 0 8 7
+// @hydro-local split initiator bool noise_ikpsk2.hydro 839 1 3 0 1 6
+// @hydro-local split k0 [32]u8 noise_ikpsk2.hydro 847 0 0 32 32 2
+// @hydro-local split k1 [32]u8 noise_ikpsk2.hydro 848 0 0 64 32 2
+// @hydro-local split dummy [1]u8 noise_ikpsk2.hydro 849 0 0 24 1 2
+// @loc noise_ikpsk2.hydro:835
 align 4
 split:
 	do
@@ -5511,65 +6590,65 @@ split:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l6: u64, l4: u8[32], l5: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, dr0: u64, dr1: u64, l6: u64, l4: u8[32], l5: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc noise_ikpsk2.hydro:759
+			// @loc noise_ikpsk2.hydro:836
 			t0 = 0
 			if r_s0 == t0 then
-				goto .L107
+				goto .L153
 			end
 			t0 = 0
 			if r_s1 == t0 then
-				goto .L107
+				goto .L153
 			end
 			t0 = 0
 			if r_s2 ~= t0 then
-				goto .L106
+				goto .L152
 			end
-			.L107:
-			// @loc noise_ikpsk2.hydro:760
+			.L153:
+			// @loc noise_ikpsk2.hydro:837
 			r0 = 0
-			goto .L105
-			.L106:
-			// @loc noise_ikpsk2.hydro:762
+			goto .L151
+			.L152:
+			// @loc noise_ikpsk2.hydro:839
 			r_s3 = 0
-			// @loc noise_ikpsk2.hydro:763
+			// @loc noise_ikpsk2.hydro:840
 			t0 = mem32[r_s0]
 			if t0 ~= 1 then
-				goto .L108
+				goto .L154
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 4 then
-				goto .L108
+				goto .L154
 			end
-			// @loc noise_ikpsk2.hydro:764
+			// @loc noise_ikpsk2.hydro:841
 			r_s3 = 1
-			goto .L109
-			.L108:
-			// @loc noise_ikpsk2.hydro:765
+			goto .L155
+			.L154:
+			// @loc noise_ikpsk2.hydro:842
 			t0 = mem32[r_s0]
 			if t0 ~= 2 then
-				goto .L110
+				goto .L156
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 3 then
-				goto .L110
+				goto .L156
 			end
-			// @loc noise_ikpsk2.hydro:766
+			// @loc noise_ikpsk2.hydro:843
 			r_s3 = 0
-			goto .L111
-			.L110:
-			// @loc noise_ikpsk2.hydro:768
+			goto .L157
+			.L156:
+			// @loc noise_ikpsk2.hydro:845
 			r0 = 0
-			goto .L105
-			.L111:
-			.L109:
-			// @loc noise_ikpsk2.hydro:770
-			// @loc noise_ikpsk2.hydro:771
-			// @loc noise_ikpsk2.hydro:772
-			// @loc noise_ikpsk2.hydro:773
+			goto .L151
+			.L157:
+			.L155:
+			// @loc noise_ikpsk2.hydro:847
+			// @loc noise_ikpsk2.hydro:848
+			// @loc noise_ikpsk2.hydro:849
+			// @loc noise_ikpsk2.hydro:850
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5578,7 +6657,7 @@ split:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc noise_ikpsk2.hydro:774
+			// @loc noise_ikpsk2.hydro:853
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5613,9 +6692,37 @@ split:
 				mov x4, @t0
 			end
 			invoke _kdf2
-			// @loc noise_ikpsk2.hydro:775
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L158
+			end
+			// @loc noise_ikpsk2.hydro:854
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:852
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:851
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L151
+			.L158:
+			// @loc noise_ikpsk2.hydro:856
 			if r_s3 ~= 0 then
-				// @loc noise_ikpsk2.hydro:776
+				// @loc noise_ikpsk2.hydro:857
 				a0 := r_s1
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
@@ -5625,7 +6732,7 @@ split:
 				a1 := t0
 				a2 = 32
 				invoke _copy_bytes
-				// @loc noise_ikpsk2.hydro:777
+				// @loc noise_ikpsk2.hydro:858
 				a0 := r_s2
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
@@ -5636,7 +6743,7 @@ split:
 				a2 = 32
 				invoke _copy_bytes
 			else
-				// @loc noise_ikpsk2.hydro:779
+				// @loc noise_ikpsk2.hydro:860
 				a0 := r_s2
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
@@ -5646,7 +6753,7 @@ split:
 				a1 := t0
 				a2 = 32
 				invoke _copy_bytes
-				// @loc noise_ikpsk2.hydro:780
+				// @loc noise_ikpsk2.hydro:861
 				a0 := r_s1
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
@@ -5657,7 +6764,7 @@ split:
 				a2 = 32
 				invoke _copy_bytes
 			end
-			// @loc noise_ikpsk2.hydro:783
+			// @loc noise_ikpsk2.hydro:864
 			t0 := r_s0
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -5667,7 +6774,7 @@ split:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:784
+			// @loc noise_ikpsk2.hydro:865
 			t0 := r_s0
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -5677,7 +6784,7 @@ split:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:785
+			// @loc noise_ikpsk2.hydro:866
 			t0 := r_s0
 			t0 += 80
 			mem64[stack + frame.e0] = t0
@@ -5687,7 +6794,7 @@ split:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:786
+			// @loc noise_ikpsk2.hydro:867
 			t0 := r_s0
 			t0 += 176
 			mem64[stack + frame.e0] = t0
@@ -5697,7 +6804,7 @@ split:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:787
+			// @loc noise_ikpsk2.hydro:868
 			t0 := r_s0
 			t0 += 272
 			mem64[stack + frame.e0] = t0
@@ -5707,19 +6814,13 @@ split:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:788
+			// @loc noise_ikpsk2.hydro:869
 			t0 = 5
 			mem32[r_s0 + 4] = t0
-			// @loc noise_ikpsk2.hydro:789
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a0 := t0
-			a1 = 32
-			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:790
+			// @loc noise_ikpsk2.hydro:870
+			r0 = 1
+			mem64[stack + frame.dr0] = r0
+			// @loc noise_ikpsk2.hydro:852
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5728,9 +6829,36 @@ split:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc noise_ikpsk2.hydro:791
-			r0 = 1
-			.L105:
+			// @loc noise_ikpsk2.hydro:851
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			r0 = mem64[stack + frame.dr0]
+			goto .L151
+			// @loc noise_ikpsk2.hydro:852
+			addr_stack @t0, frame.l5
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			// @loc noise_ikpsk2.hydro:851
+			addr_stack @t0, frame.l4
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a0 := t0
+			a1 = 32
+			invoke _zero_bytes
+			.L151:
 		end
 		ret
 	end
@@ -5744,6 +6872,6 @@ end
 // @hydro-input kind=asm path=std/crypto/blake2s.asm ver=1.0.0 blake3=6a0de74b90b83f136ddf97a4bb976858f9b2d7670c6cf39751d5b3edd02e0c66
 // @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=965cefd22b3bae8ab582d048ca2ad873ec8a07f672ea0f13e2af77e61c365059
 // @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=e2e13d65bc9201a094a6694acf071ffd40893f77efc3346be91b17e2860d2788
-// @hydro-input kind=hydro path=std/crypto/noise_ikpsk2.hydro ver=1.0.0 blake3=07872acab1f598d38837953c7093c1e5a70a1b1f1f7c1bc5ff28d0af6025d58a
+// @hydro-input kind=hydro path=std/crypto/noise_ikpsk2.hydro ver=1.0.0 blake3=69c9f9f4e13e91fdd73b5e7083b19d91b2dec05c6cc2a9dc9e0007da1c92a35a
 // @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=9cdf7247e57e470e194389f9aec46c2e0b6906ab411f7d06ff5be839fc3d53bb
 // @hydro-provenance-end

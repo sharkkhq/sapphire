@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # tests/test_std_noise_ikpsk2.sh — Dual-Arch WireGuard Noise IKpsk2 BLAKE2s Suite
 # Verifies std/crypto/noise_ikpsk2.{hydro,asm} against independent Go/Python-generated
-# WireGuard handshake vectors, plus negative/tamper/bounds checks on aapcs64 and sysv_x64.
+# WireGuard handshake vectors, plus negative/tamper/bounds, no-partial-output, secret-scrub
+# and lifecycle (reset/split) checks on aapcs64 and sysv_x64.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -190,6 +191,25 @@ function _all_zero(src: *const u8, n: usize): bool
 	return true
 end
 
+function _fill(dst: *u8, n: usize, v: u8)
+	local i: usize = 0
+	while i < n do
+		dst[i] = v
+		i += 1
+	end
+end
+
+function _all_byte(src: *const u8, n: usize, v: u8): bool
+	local i: usize = 0
+	while i < n do
+		if src[i] ~= v then
+			return false
+		end
+		i += 1
+	end
+	return true
+end
+
 function _set_cookie(sp: *noise.SendParams, rec: *const u8)
 	if _rd32(rec, OFF_HAS_COOKIE) ~= 0 then
 		sp.cookie = _cadd(rec, OFF_COOKIE)
@@ -325,6 +345,33 @@ function _run_vector(rec: *const u8): u64
 	if noise.split(&hs_i, &tx[0], &rx[0]) then
 		return 30
 	end
+	// split() scrubs every secret (chain key, transcript, static/ephemeral scalars, PSK) and
+	// retains only public identity, so a consumed handshake cannot be re-split or re-keyed.
+	if hs_i.step ~= noise.STEP_SPLIT or hs_r.step ~= noise.STEP_SPLIT then
+		return 31
+	end
+	if not _all_zero(&hs_i.ck[0], 32) or not _all_zero(&hs_i.h[0], 32) then
+		return 32
+	end
+	if not _all_zero(&hs_i.s_priv[0], 32) or not _all_zero(&hs_i.e_priv[0], 32) then
+		return 33
+	end
+	if not _all_zero(&hs_r.ck[0], 32) or not _all_zero(&hs_r.h[0], 32) then
+		return 34
+	end
+	if not _all_zero(&hs_r.s_priv[0], 32) or not _all_zero(&hs_r.e_priv[0], 32) then
+		return 35
+	end
+	if not _all_zero(&hs_i.psk[0], 32) or not _all_zero(&hs_r.psk[0], 32) then
+		return 36
+	end
+	// ... while the public static identity stays available to the caller.
+	if not _eq(&hs_i.s_pub[0], _cadd(rec, OFF_SI_PUB), 32) then
+		return 37
+	end
+	if not _eq(&hs_r.rs[0], _cadd(rec, OFF_SI_PUB), 32) then
+		return 38
+	end
 	return 0
 end
 
@@ -426,6 +473,16 @@ function _run_negative(rec: *const u8): u64
 	if noise.read_initiation(&hs_r, &bad[0], 148, &ts_out[0]) then
 		return 11
 	end
+	// Every rejected initiation leaves the responder uncommitted.
+	if hs_r.step ~= noise.STEP_INIT then
+		return 61
+	end
+	if not _all_zero(&hs_r.rs[0], 32) or not _all_zero(&hs_r.re[0], 32) then
+		return 62
+	end
+	if hs_r.remote_index ~= 0 then
+		return 63
+	end
 	if noise.write_response(&hs_r, &sp) then
 		return 13
 	end
@@ -436,9 +493,14 @@ function _run_negative(rec: *const u8): u64
 	sp.ephemeral_priv = _cadd(rec, 160)
 	sp.timestamp = 0 as *const u8
 	sp.dst = &msg2[0]
+	// A rejected response must not touch the caller's buffer either.
+	_fill(&msg2[0], 92, 0x5A)
 	sp.dst_cap = 91
 	if noise.write_response(&hs_r, &sp) then
 		return 14
+	end
+	if not _all_byte(&msg2[0], 92, 0x5A) then
+		return 60
 	end
 	sp.dst_cap = 92
 	if not noise.write_response(&hs_r, &sp) then
@@ -574,6 +636,68 @@ function _run_negative(rec: *const u8): u64
 		if not noise.split(&hs_r, &tx[0], &rx[0]) then
 			return 48
 		end
+	end
+
+	// 8. A failed write_initiation (low-order remote static) must not emit partial output or
+	// commit ephemeral/chain state, and the handshake stays unusable for split().
+	local zrs: [32]u8
+	_fill(&zrs[0], 32, 0)
+	if not noise.init_initiator(&hs_i, _cadd(rec, OFF_SI_PRIV), &zrs[0], 0 as *const u8) then
+		return 49
+	end
+	_fill(&msg1[0], 148, 0xA5)
+	sp.local_index = _rd32(rec, OFF_I_INDEX)
+	sp._pad0 = 0
+	sp.ephemeral_priv = _cadd(rec, OFF_EI_PRIV)
+	sp.timestamp = _cadd(rec, OFF_TS)
+	sp.cookie = 0 as *const u8
+	sp.dst = &msg1[0]
+	sp.dst_cap = 148
+	if noise.write_initiation(&hs_i, &sp) then
+		return 50
+	end
+	if not _all_byte(&msg1[0], 148, 0xA5) then
+		return 51
+	end
+	if hs_i.step ~= noise.STEP_INIT then
+		return 52
+	end
+	if hs_i.local_index ~= 0 or hs_i.e_priv[0] ~= 0 then
+		return 53
+	end
+	if noise.split(&hs_i, &tx[0], &rx[0]) then
+		return 54
+	end
+
+	// 9. reset() scrubs all 304 bytes of a mid-handshake state and blocks every later step.
+	_copy(&msg1[0], _cadd(rec, OFF_INITIATION), 148)
+	if not noise.init_responder(&hs_r, _cadd(rec, OFF_SR_PRIV), 0 as *const u8) then
+		return 55
+	end
+	if not noise.read_initiation(&hs_r, &msg1[0], 148, &ts_out[0]) then
+		return 56
+	end
+	// Secret material is present before the reset.
+	if _all_zero(&hs_r.s_priv[0], 32) or _all_zero(&hs_r.ck[0], 32) then
+		return 57
+	end
+	if not noise.reset(&hs_r) then
+		return 58
+	end
+	if not _all_zero(&hs_r as *const u8, sizeof(noise.Handshake)) then
+		return 59
+	end
+	if noise.split(&hs_r, &tx[0], &rx[0]) then
+		return 67
+	end
+	if noise.write_response(&hs_r, &sp) then
+		return 68
+	end
+	if noise.read_initiation(&hs_r, &msg1[0], 148, &ts_out[0]) then
+		return 69
+	end
+	if noise.reset(0 as *noise.Handshake) then
+		return 70
 	end
 	return 0
 end
