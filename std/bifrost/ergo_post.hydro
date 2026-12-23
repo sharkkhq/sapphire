@@ -792,41 +792,9 @@ export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.
 				local ubo_cpu = (r.ubo_slab.cpu_va + off) as *three.DrawUniforms
 				three.mat4_mul((&ubo_cpu.mvp[0]) as *three.Mat4, &sm.light_vp, &nd.world_mat)
 				local ubo_va = r.ubo_slab.gpu_va + off
-				bf.constants(cmd, 3, ubo_va as *const u8, 256)
-
-				local stride = nd.geo.vb_stride
-				if stride == 0 then stride = three.VERTEX_STRIDE end
-				if nd.kind == three.NODE_INSTANCED then
-					local ind: bt.IndirectDraw = {
-						pipeline     = sm.shadow_pipe,
-						args_va      = nd.indirect_va,
-						count_va     = nd.indirect_count_va,
-						max_draws    = nd.indirect_max,
-						stride       = 20,
-						ib_va        = nd.geo.ib_va,
-						idx_type     = nd.geo.idx_type,
-						vb_va        = nd.geo.vb_va,
-						tex_table_va = 0,
-						vb_stride    = stride,
-						..0
-					}
-					rc = bf.draw_indirect(cmd, &ind)
-				else
-					local insts = nd.instance_count
-					if insts == 0 then insts = 1 end
-					local dr: bt.Draw = {
-						pipeline     = sm.shadow_pipe,
-						vb_va        = nd.geo.vb_va,
-						ib_va        = nd.geo.ib_va,
-						idx_type     = nd.geo.idx_type,
-						count        = nd.geo.idx_count,
-						instances    = insts,
-						vb_stride    = stride,
-						tex_table_va = 0,
-						..0
-					}
-					if dr.count == 0 then dr.count = nd.geo.vert_count end
-					rc = bf.draw(cmd, &dr)
+				rc = bf.constants(cmd, 3, ubo_va as *const u8, 256)
+				if rc == bt.OK then
+					rc = three.draw_geometry(cmd, nd, &nd.geo, &sm.shadow_pipe, 0)
 				end
 				if rc ~= bt.OK then
 					bf.end_pass(cmd)

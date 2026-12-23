@@ -324,6 +324,11 @@ export struct Light
 end
 const assert(sizeof(Light) == 64)
 
+export struct DetailLevel
+	distance: f32
+	geometry: Geometry
+end
+
 export struct SceneNode
 	gen:               u32
 	alive:             u32
@@ -349,6 +354,8 @@ export struct SceneNode
 	instance_count:    u32
 	layer_mask:        u32
 	pick_id:           u32
+	levels: *const DetailLevel
+	level_count: u32
 end
 const assert(sizeof(SceneNode) <= 512)
 
@@ -2166,6 +2173,42 @@ export function Scene.add_mesh(self: *Scene, geo: *const Geometry, mat: *const M
 	return h
 end
 
+// Borrow immutable alternatives. The original mesh remains the near and shadow geometry.
+export function Scene.set_detail_levels(self: *Scene, h: u64, levels: *const DetailLevel, count: u32): i32
+	local nd = scene_get_node(self, h)
+	if nd == nil or nd.kind ~= NODE_MESH or (count ~= 0 and levels == nil) then return bt.ERR_INVALID end
+	local previous: f32 = 0.0
+	for i in 0 ..< count do
+		local level = &levels[i as usize]
+		if not (level.distance > previous) or level.geometry.vb_va == 0 then return bt.ERR_INVALID end
+		previous = level.distance
+	end
+	nd.levels = levels
+	nd.level_count = count
+	return bt.OK
+end
+
+function detail_level(nd: *const SceneNode, cam: *const Camera): u32
+	if nd.level_count == 0 then return 0 end
+	local x = nd.world_mat.m[3] - cam.pos.x
+	local y = nd.world_mat.m[7] - cam.pos.y
+	local z = nd.world_mat.m[11] - cam.pos.z
+	local squared = x * x + y * y + z * z
+	local low: u32 = 0
+	local high = nd.level_count
+	while low < high do
+		local mid = low + (high - low) / 2
+		local threshold = nd.levels[mid as usize].distance
+		if squared >= threshold * threshold then low = mid + 1 else high = mid end
+	end
+	return low
+end
+
+function level_geometry(nd: *const SceneNode, level: u32): *const Geometry
+	if level == 0 then return &nd.geo end
+	return &nd.levels[(level - 1) as usize].geometry
+end
+
 export function Scene.add_instanced(self: *Scene, geo: *const Geometry, mat: *const Material, indirect_va: u64, max_draws: u32): u64
 	if geo == nil or mat == nil or indirect_va == 0 or max_draws == 0 then return 0 end
 	local h = scene_alloc_node(self, NODE_INSTANCED)
@@ -3241,14 +3284,21 @@ function node_layer_matches(nd: *const SceneNode, cam_mask: u32): bool
 	return (nm & cam_mask) ~= 0
 end
 
-function emit_node_draw(self: *Renderer, cmd: *bt.Cmd, nd: *const SceneNode, pipe: *const bt.Handle, ubo_va: u64): i32
+function emit_node_draw(level: u32, cmd: *bt.Cmd, nd: *const SceneNode, pipe: *const bt.Handle, ubo_va: u64): i32
+	local rc: i32 = bt.OK
 	if nd.mat.custom_fs_unif_va ~= 0 then
-		bf.constants(cmd, bt.STAGE_VERTEX, ubo_va as *const u8, 256)
-		bf.constants(cmd, bt.STAGE_FRAGMENT, nd.mat.custom_fs_unif_va as *const u8, 256)
+		rc = bf.constants(cmd, bt.STAGE_VERTEX, ubo_va as *const u8, 256)
+		if rc ~= bt.OK then return rc end
+		rc = bf.constants(cmd, bt.STAGE_FRAGMENT, nd.mat.custom_fs_unif_va as *const u8, 256)
 	else
-		bf.constants(cmd, 3, ubo_va as *const u8, 256)
+		rc = bf.constants(cmd, 3, ubo_va as *const u8, 256)
 	end
-	local stride = nd.geo.vb_stride
+	if rc ~= bt.OK then return rc end
+	return draw_geometry(cmd, nd, level_geometry(nd, level), pipe, nd.mat.tex_table_va)
+end
+
+export function draw_geometry(cmd: *bt.Cmd, nd: *const SceneNode, geo: *const Geometry, pipe: *const bt.Handle, table_va: u64): i32
+	local stride = geo.vb_stride
 	if stride == 0 then
 		stride = VERTEX_STRIDE
 	end
@@ -3259,10 +3309,10 @@ function emit_node_draw(self: *Renderer, cmd: *bt.Cmd, nd: *const SceneNode, pip
 			count_va     = nd.indirect_count_va,
 			max_draws    = nd.indirect_max,
 			stride       = 20,
-			ib_va        = nd.geo.ib_va,
-			idx_type     = nd.geo.idx_type,
-			vb_va        = nd.geo.vb_va,
-			tex_table_va = nd.mat.tex_table_va,
+			ib_va        = geo.ib_va,
+			idx_type     = geo.idx_type,
+			vb_va        = geo.vb_va,
+			tex_table_va = table_va,
 			vb_stride    = stride,
 			..0
 		}
@@ -3274,18 +3324,18 @@ function emit_node_draw(self: *Renderer, cmd: *bt.Cmd, nd: *const SceneNode, pip
 	end
 	local dr: bt.Draw = {
 		pipeline     = pipe.*,
-		vb_va        = nd.geo.vb_va,
-		ib_va        = nd.geo.ib_va,
-		idx_type     = nd.geo.idx_type,
-		count        = nd.geo.idx_count,
+		vb_va        = geo.vb_va,
+		ib_va        = geo.ib_va,
+		idx_type     = geo.idx_type,
+		count        = geo.idx_count,
 		instances    = insts,
 		vb_stride    = stride,
-		first_index  = nd.geo.first_index,
-		tex_table_va = nd.mat.tex_table_va,
+		first_index  = geo.first_index,
+		tex_table_va = table_va,
 		..0
 	}
 	if dr.count == 0 then
-		dr.count = nd.geo.vert_count
+		dr.count = geo.vert_count
 	end
 	return bf.draw(cmd, &dr)
 end
@@ -3578,7 +3628,9 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 	for i in 0 ..< scene.node_bump do
 		local nd = &scene.nodes[i as usize]
 		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) and node_layer_matches(nd, cam_mask) then
-			local rad = nd.geo.bound_radius * nd.world_max_scale
+			local level = detail_level(nd, cam)
+			local geo = level_geometry(nd, level)
+			local rad = geo.bound_radius * nd.world_max_scale
 			local wx = nd.world_mat.m[3]
 			local wy = nd.world_mat.m[7]
 			local wz = nd.world_mat.m[11]
@@ -3630,13 +3682,13 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 					local pso_id = (pipe.id & 0xFFFF) as u64
 					local thash  = (((nd.mat.tex_table_va >> 4) ^ (nd.mat.tex_table_va >> 20)) & 0xFFFF) as u64
 					local key    = (pso_id << 48) | (thash << 32) | (dist_u32 as u64)
-					buf[opq_cnt as usize] = { key = key, node_id = i, aux = 0 }
+					buf[opq_cnt as usize] = { key = key, node_id = i, aux = level }
 					opq_cnt = opq_cnt + 1
 				else
 					local inv_dist = 0xFFFFFFFF - dist_u32
 					local key      = ((inv_dist as u64) << 32) | ((0xFFFFFFFF - i) as u64)
 					trans_cnt = trans_cnt + 1
-					buf[(cap - trans_cnt) as usize] = { key = key, node_id = i, aux = 1 }
+					buf[(cap - trans_cnt) as usize] = { key = key, node_id = i, aux = level }
 				end
 			end
 		end
@@ -3665,7 +3717,7 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 			bf.end_pass(cmd)
 			return bt.ERR_OOM
 		end
-		rc = emit_node_draw(self, cmd, nd, &pipe, ubo_va)
+		rc = emit_node_draw(buf[k as usize].aux, cmd, nd, &pipe, ubo_va)
 		if rc ~= bt.OK then
 			bf.end_pass(cmd)
 			return rc
@@ -3693,7 +3745,7 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 				bf.end_pass(cmd)
 				return bt.ERR_OOM
 			end
-			rc = emit_node_draw(self, cmd, nd, &pipe, ubo_va)
+			rc = emit_node_draw(buf[(t_base + k) as usize].aux, cmd, nd, &pipe, ubo_va)
 			if rc ~= bt.OK then
 				bf.end_pass(cmd)
 				return rc
@@ -3738,7 +3790,7 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 				bf.end_pass(cmd)
 				return bt.ERR_OOM
 			end
-			rc = emit_node_draw(self, cmd, nd, &self.pick_pipe, ubo_va)
+			rc = emit_node_draw(buf[k as usize].aux, cmd, nd, &self.pick_pipe, ubo_va)
 			if rc ~= bt.OK then
 				bf.end_pass(cmd)
 				return rc
@@ -3956,9 +4008,11 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 		local nd = &scene.nodes[i as usize]
 		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == NODE_MESH or nd.kind == NODE_INSTANCED) and nd.mat.blend == bt.BLEND_OPAQUE and node_layer_matches(nd, cam_mask) then
 			local keep: bool = true
+			local level = detail_level(nd, cam)
 			// Never frustum- or screen-AABB-cull NODE_INSTANCED (instances have independent transforms) or non-positive radii
 			if nd.kind == NODE_MESH then
-				local rad = nd.geo.bound_radius * nd.world_max_scale
+				local geo = level_geometry(nd, level)
+				local rad = geo.bound_radius * nd.world_max_scale
 				if rad > 0.0 then
 					local wx = nd.world_mat.m[3]
 					local wy = nd.world_mat.m[7]
@@ -4049,7 +4103,7 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 							return 0
 						end
 					end
-					local drc = emit_node_draw(r, &cmd, nd, use_pipe, ubo_va)
+					local drc = emit_node_draw(level, &cmd, nd, use_pipe, ubo_va)
 					if drc ~= bt.OK then
 						bf.end_pass(&cmd)
 						r.ubo_cursor = saved_ubo_cursor

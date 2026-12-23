@@ -266,6 +266,20 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	three.camera_set_layer_mask(&cam, 1)
 	blocker.radius = 0.6
 	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 3 then return 91, 0 end
+	// Only the intermediate geometry fits behind this blocker. Bad replacement
+	// tables must not detach the working levels.
+	local levels: [2]three.DetailLevel
+	levels[0] = { distance = 5.0, geometry = g_sphere }
+	levels[1] = { distance = 6.0, geometry = g_plane }
+	if scene:set_detail_levels(torus_h, &levels[0], 2) ~= bt.OK then return 103, 0 end
+	if scene:set_detail_levels(inst_h, &levels[0], 2) ~= bt.ERR_INVALID then return 104, 0 end
+	local bad: three.DetailLevel = { distance = -1.0, geometry = g_box }
+	if scene:set_detail_levels(torus_h, &bad, 1) ~= bt.ERR_INVALID then return 105, 0 end
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 2 then return 106, 0 end
+	cam:set_position(0.0, 1.8, 6.0)
+	cam:look_at(0.0, 0.0, 0.0)
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 3 then return 107, 0 end
+	if scene:set_detail_levels(torus_h, nil, 0) ~= bt.OK then return 108, 0 end
 	cam:orthographic(4.0, 4.0, 0.1, 100.0)
 	blocker.center.y = 0.0
 	blocker.radius = 1.4
