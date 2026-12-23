@@ -5,7 +5,8 @@
 #   2. Full 3D (Pass 1 clear) + 2D HUD (Pass 2 ui2d.flush Load.KEEP, depth off, 0 CPU backbuffer touch)
 #      covering rect, rect_grad, rect_outline, rect_rounded, BGRA8 textured sprite, R8 glyph_r8 + 1px drop shadow,
 #      nested push_scissor/pop_scissor, and rotated circularly-masked disc plus transformed atlas sprites
-#      (pivot scale, texel inset, rotation, FLIP_H) and ordered coalescing sprite_batch/atlas_batch runs on:
+#      (pivot scale, texel inset, rotation, FLIP_H) and ordered coalescing sprite_batch/atlas_batch runs, plus
+#      ordered connected polyline strokes with miter-joined corners (atomic capacity reject + explicit errors) on:
 #        - driver_cpu (dual-arch sysv_x64 + aapcs64, verified bit-identical!)
 #        - live driver_amd (Radeon 610M POWER_LOW + DEV_FLAG_VALIDATE_PM4 | DEV_FLAG_REQUIRE_GFX, 0 kernel amdgpu errors!)
 #   3. Non-64px-aligned stride & CSD chrome_h=28 Swapchain + wp.sync_window resize across 1277x719, 1920x1080, 3440x1440
@@ -616,6 +617,31 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 	if ui2d.atlas_batch(&sb, &page, &run[0], 1) ~= bt.ERR_OVERFLOW then return 129 end
 	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb.batch_count ~= 1 then return 145 end
 
+	// Mirrored bends with a duplicate point in the first join.
+	local pl: [5]ui2d.UiPoint
+	pl[0] = { x = 216.0, y = 52.0 }
+	pl[1] = { x = 216.0, y = 108.0 }
+	pl[2] = pl[1]
+	pl[3] = { x = 248.0, y = 108.0 }
+	pl[4] = { x = 248.0, y = 116.0 }
+	local stroke: ui2d.UiPolyline = {
+		points = &pl[0], count = 5, thickness = 8.0, rgba = 0xFFFFFFFF, ..0
+	}
+	local pl_vc = b.vert_count
+	local pl_ic = b.index_count
+	local pl_bc = b.batch_count
+	if ui2d.polyline(&b, &stroke) ~= bt.OK then return 147 end
+	if b.vert_count ~= pl_vc + 12 or b.index_count ~= pl_ic + 18 then return 148 end
+	if b.batch_count ~= pl_bc then return 149 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 150 end
+	if ui2d.polyline(&sb, &stroke) ~= bt.ERR_OVERFLOW then return 151 end
+	if sb.vert_count ~= 0 or sb.index_count ~= 0 or sb.batch_count ~= 0 then return 152 end
+	stroke.count = 4
+	if ui2d.polyline(&sb, &stroke) ~= bt.OK then return 153 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 then return 154 end
+	stroke.points = nil
+	if ui2d.polyline(&sb, &stroke) ~= bt.ERR_INVALID then return 155 end
+
 	// ---- Single Command Buffer: Pass 1 (3D Clear) -> Barrier -> Pass 2 (ui2d.flush Load.KEEP, 0 CPU touch!) ----
 	local cmd: bt.Cmd
 	local fence: bt.Fence
@@ -745,6 +771,15 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 
 	// the extra R8 glyph that opened a tex_r8 sub-batch for the P13 batch measurement
 	if err == 0 and is_rgb(px_at(fb, pitch, 223, 151), 255, 255, 255, 5) == 0 then err = 94 end
+
+	// 16. Polyline stroke: the miter join fills the outer corner pixel (213,110) that neither
+	//     segment quad nor a bevel-clamped join reaches, both segments are filled, butt caps
+	//     and off-path stay BG
+	if err == 0 and is_rgb(px_at(fb, pitch, 213, 110), 255, 255, 255, 5) == 0 then err = 95 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 216, 60), 255, 255, 255, 5) == 0 then err = 96 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 240, 108), 255, 255, 255, 5) == 0 then err = 97 end
+	if err == 0 and is_bg(px_at(fb, pitch, 216, 50)) == 0 then err = 98 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 250, 105), 255, 255, 255, 5) == 0 then err = 99 end
 
 	if err == 0 then
 		args.out_hash = hash_bgra_256(fb, pitch)

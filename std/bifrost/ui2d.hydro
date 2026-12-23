@@ -8,7 +8,8 @@
 // Sprites come from UVs (`sprite`) or texel-space atlas regions (`atlas_sprite`) with pivot
 // scale/rotation/flip; `sprite_batch` and `atlas_batch` emit ordered runs that coalesce into the
 // active (texture, scissor) sub-batch — N sprites cost at most one UiBatch — and reject atomically
-// when the run cannot fit.
+// when the run cannot fit. `polyline` strokes ordered point runs as connected segments with
+// miter-joined corners (length-limited on sharp turns) through the same quad capacity.
 
 module_version 1, 0, 0
 
@@ -257,6 +258,23 @@ export struct UiGlyph
 end
 const assert(sizeof(UiGlyph) == 40)
 
+// Polyline stroke point (screen px)
+export struct UiPoint
+	x: f32
+	y: f32
+end
+const assert(sizeof(UiPoint) == 8)
+
+// Butt caps, bounded miter joins and one quad per nonzero segment.
+export struct UiPolyline
+	points:    *const UiPoint
+	count:     u32
+	thickness: f32
+	rgba:      u32 // 0xRRGGBBAA
+	_pad0:     u32
+end
+const assert(sizeof(UiPolyline) == 24)
+
 // Atlas page description in texel space. `inset` shrinks every sampled region on all
 // four sides by that many texels (bleed guard under linear / mip filtering).
 export struct UiAtlasPage
@@ -334,6 +352,20 @@ function sincos_f32(rad: f32): (f32, f32)
 	local s = x * (1.0 + x2 * (-0.16666667 + x2 * (0.0083333338 + x2 * (-0.0001984127 + x2 * (0.0000027557319 - x2 * 0.000000025052108)))))
 	local c = cos_sign * (1.0 + x2 * (-0.5 + x2 * (0.041666668 + x2 * (-0.0013888889 + x2 * (0.000024801587 - x2 * 0.00000027557319)))))
 	return s, c
+end
+
+// Deterministic Layer-1 square root: bit-hack seed (exponent halving) plus four Newton
+// halvings, so stroke normals are bit-identical across all 6 ABI profiles.
+function f32_sqrt(x: f32): f32
+	if x <= 0.0 then return 0.0 end
+	local bits: FloatBits = { f = x }
+	bits.u = (bits.u >> 1) + 0x1FC00000
+	local s = bits.f
+	s = 0.5 * (s + x / s)
+	s = 0.5 * (s + x / s)
+	s = 0.5 * (s + x / s)
+	s = 0.5 * (s + x / s)
+	return s
 end
 
 function unpack_rgba(rgba: u32, dst: *UiVertex)
@@ -868,6 +900,67 @@ export function rect_outline(b: *Ui2dBatcher, desc: *const UiOutline): i32
 	rc = rect(b, desc.x, desc.y + t, t, mid_h, desc.rgba)
 	if rc ~= bt.OK then return rc end
 	return rect(b, desc.x + desc.w - t, desc.y + t, t, mid_h, desc.rgba)
+end
+
+// Adjacent quads share their cross-section, so translucent corners blend only once.
+export function polyline(b: *Ui2dBatcher, desc: *const UiPolyline): i32
+	if b == nil or desc == nil then return bt.ERR_INVALID end
+	if desc.count < 2 or desc.thickness <= 0.0 then return bt.OK end
+	local points = desc.points
+	if points == nil then return bt.ERR_INVALID end
+	if b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then return bt.OK end
+	local segments: u32 = 0
+	for i in 1 ..< desc.count do
+		local a = &points[(i - 1) as usize]
+		local z = &points[i as usize]
+		if a.x ~= z.x or a.y ~= z.y then segments = segments + 1 end
+	end
+	if segments == 0 then return bt.OK end
+	local rc = run_fits(b, segments)
+	if rc ~= bt.OK then return rc end
+
+	local h = desc.thickness * 0.5
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local px: f32 = 0.0
+	local py: f32 = 0.0
+	local first = b.vert_count
+	for i in 1 ..< desc.count do
+		local a = &points[(i - 1) as usize]
+		local z = &points[i as usize]
+		local dx = z.x - a.x
+		local dy = z.y - a.y
+		if dx == 0.0 and dy == 0.0 then continue end
+		local length = f32_sqrt(dx * dx + dy * dy)
+		local nx = -dy / length
+		local ny = dx / length
+		local mx = nx * h
+		local my = ny * h
+		local base, status = reserve_quad(b)
+		if status ~= bt.OK then return status end
+		local k = base as usize
+		local denom = 0.5 * ((px + nx) * (px + nx) + (py + ny) * (py + ny))
+		if base ~= first and denom > 0.0 then
+			// Clamp the miter length to four half-widths at sharp turns.
+			local scale = h / denom
+			if denom < 0.125 then scale = 4.0 * h / f32_sqrt(2.0 * denom) end
+			mx = (px + nx) * scale
+			my = (py + ny) * scale
+			write_v_pos(&vs[k - 3], a.x - mx, a.y - my, 1.0, -1.0)
+			write_v_pos(&vs[k - 2], a.x + mx, a.y + my, 1.0, 1.0)
+		end
+		write_v_pos(&vs[k], a.x - mx, a.y - my, -1.0, -1.0)
+		write_v_pos(&vs[k + 1], z.x - nx * h, z.y - ny * h, 1.0, -1.0)
+		write_v_pos(&vs[k + 2], z.x + nx * h, z.y + ny * h, 1.0, 1.0)
+		write_v_pos(&vs[k + 3], a.x + mx, a.y + my, -1.0, 1.0)
+		for j in 0 ..< 4 do
+			local v = &vs[k + (j as usize)]
+			unpack_rgba(desc.rgba, v)
+			write_v_uv(v, 0.0, 0.0, 0.0, MODE_SOLID)
+		end
+		px = nx
+		py = ny
+	end
+	return bt.OK
 end
 
 export function disc(b: *Ui2dBatcher, desc: *const UiDisc): i32
