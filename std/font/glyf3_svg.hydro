@@ -1,6 +1,7 @@
 // GLYF 3 single-glyph SVG exporter. See docs/glyf-v3.md.
 module_version 1, 0, 0
 
+import "std/ds/writer.asm" as writer
 import "std/font/glyf3.asm" as font
 
 export const OK: u32 = 0
@@ -19,89 +20,25 @@ export struct Node
 	visited_local: bool
 end
 
-struct Writer
-	output: *u8
-	capacity: usize
-	length: usize
-	overflow: bool
+struct Sink
+	out: writer.Writer
 	nodes: *Node
 	depth: u32
 end
 
 region text
-	function put_byte(w: *Writer, value: u8)
-		if w.overflow then return end
-		if w.output ~= nil and w.length < w.capacity then
-			w.output[w.length] = value
-		end
-		if w.length == (~(0 as usize)) then
-			w.overflow = true
-			return
-		end
-		w.length += 1
+	function put_rgb(out: *writer.Writer, rgba: u32)
+		writer.put_byte(out, 35)
+		writer.hex(out, (rgba >> 8) as u64, 6, false)
 	end
 
-	function put_text(w: *Writer, text: *const u8)
-		local i: usize = 0
-		while text[i] ~= 0 do
-			put_byte(w, text[i])
-			i += 1
-		end
-	end
-
-	function put_u64(w: *Writer, value: u64)
+	function put_opacity(out: *writer.Writer, value: u8)
 		if value == 0 then
-			put_byte(w, 48)
-			return
-		end
-		local digits: [20]u8
-		local count: u32 = 0
-		local current = value
-		while current > 0 do
-			digits[count] = (48 + (current % 10)) as u8
-			current /= 10
-			count += 1
-		end
-		while count > 0 do
-			count -= 1
-			put_byte(w, digits[count])
-		end
-	end
-
-	function put_i64(w: *Writer, value: i64)
-		if value < 0 then
-			put_byte(w, 45)
-			put_u64(w, (0 as u64) - (value as u64))
-			return
-		end
-		put_u64(w, value as u64)
-	end
-
-	function put_hex_nibble(w: *Writer, nibble: u8)
-		if nibble < 10 then
-			put_byte(w, 48 + nibble)
-		else
-			put_byte(w, 87 + nibble)
-		end
-	end
-
-	function put_rgb(w: *Writer, rgba: u32)
-		put_byte(w, 35)
-		put_hex_nibble(w, ((rgba >> 28) & 15) as u8)
-		put_hex_nibble(w, ((rgba >> 24) & 15) as u8)
-		put_hex_nibble(w, ((rgba >> 20) & 15) as u8)
-		put_hex_nibble(w, ((rgba >> 16) & 15) as u8)
-		put_hex_nibble(w, ((rgba >> 12) & 15) as u8)
-		put_hex_nibble(w, ((rgba >> 8) & 15) as u8)
-	end
-
-	function put_opacity(w: *Writer, value: u8)
-		if value == 0 then
-			put_byte(w, 48)
+			writer.put_byte(out, 48)
 			return
 		end
 		if value == 255 then
-			put_byte(w, 49)
+			writer.put_byte(out, 49)
 			return
 		end
 		local scaled = ((value as u64) * 1000000 + 127) / 255
@@ -116,43 +53,39 @@ region text
 		while stop > 1 and digits[stop - 1] == 48 do
 			stop -= 1
 		end
-		put_byte(w, 48)
-		put_byte(w, 46)
-		i = 0
-		while i < stop do
-			put_byte(w, digits[i])
-			i += 1
-		end
+		writer.put_byte(out, 48)
+		writer.put_byte(out, 46)
+		writer.append(out, &digits[0], stop as usize)
 	end
 
-	function put_point(w: *Writer, x: i64, y: i64)
-		put_byte(w, 32)
-		put_i64(w, x)
-		put_byte(w, 32)
-		put_i64(w, y)
+	function put_point(out: *writer.Writer, x: i64, y: i64)
+		writer.put_byte(out, 32)
+		writer.number(out, x)
+		writer.put_byte(out, 32)
+		writer.number(out, y)
 	end
 
-	function put_command(w: *Writer, cmd: *const font.Command, ascent: i64, dx: i64, dy: i64, first: bool)
+	function put_command(out: *writer.Writer, cmd: *const font.Command, ascent: i64, dx: i64, dy: i64, first: bool)
 		if not first then
-			put_byte(w, 32)
+			writer.put_byte(out, 32)
 		end
 		if cmd.kind == font.MOVE then
-			put_byte(w, 77)
-			put_point(w, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
+			writer.put_byte(out, 77)
+			put_point(out, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
 		elseif cmd.kind == font.LINE then
-			put_byte(w, 76)
-			put_point(w, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
+			writer.put_byte(out, 76)
+			put_point(out, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
 		elseif cmd.kind == font.QUAD then
-			put_byte(w, 81)
-			put_point(w, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
-			put_point(w, (cmd.coordinates[2] as i64) + dx, ascent - ((cmd.coordinates[3] as i64) + dy))
+			writer.put_byte(out, 81)
+			put_point(out, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
+			put_point(out, (cmd.coordinates[2] as i64) + dx, ascent - ((cmd.coordinates[3] as i64) + dy))
 		elseif cmd.kind == font.CUBIC then
-			put_byte(w, 67)
-			put_point(w, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
-			put_point(w, (cmd.coordinates[2] as i64) + dx, ascent - ((cmd.coordinates[3] as i64) + dy))
-			put_point(w, (cmd.coordinates[4] as i64) + dx, ascent - ((cmd.coordinates[5] as i64) + dy))
+			writer.put_byte(out, 67)
+			put_point(out, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
+			put_point(out, (cmd.coordinates[2] as i64) + dx, ascent - ((cmd.coordinates[3] as i64) + dy))
+			put_point(out, (cmd.coordinates[4] as i64) + dx, ascent - ((cmd.coordinates[5] as i64) + dy))
 		else
-			put_byte(w, 90)
+			writer.put_byte(out, 90)
 		end
 	end
 
@@ -164,8 +97,8 @@ region text
 		return group.start, group.start + group.count
 	end
 
-	function walk_outline(face: *const font.Face, glyph: u32, base_dx: i64, base_dy: i64, w: *Writer): (bool, u32)
-		local nodes = w.nodes
+	function walk_outline(face: *const font.Face, glyph: u32, base_dx: i64, base_dy: i64, sink: *Sink): (bool, u32)
+		local nodes = sink.nodes
 		local start, stop = link_bounds(face, glyph)
 		nodes[0].dx = base_dx
 		nodes[0].dy = base_dy
@@ -190,9 +123,9 @@ region text
 					if cmd.kind == font.OPEN then
 						return false, UNSUPPORTED
 					end
-					if not has_commands then put_text(w, "<path d=\"") end
-					put_command(w, &cmd, ascent, top.dx, top.dy, not has_commands)
-					if w.overflow then return false, NO_SPACE end
+					if not has_commands then writer.text(&sink.out, "<path d=\"") end
+					put_command(&sink.out, &cmd, ascent, top.dx, top.dy, not has_commands)
+					if sink.out.overflow then return false, NO_SPACE end
 					has_commands = true
 					rc = font.next_command(&path, &cmd)
 				end
@@ -203,7 +136,7 @@ region text
 				local link = &face.links[top.next_link]
 				top.next_link += 1
 				if link.kind == font.COMPONENT then
-					if depth >= w.depth then
+					if depth >= sink.depth then
 						return false, NO_SPACE
 					end
 					local child_start, child_stop = link_bounds(face, link.glyph)
@@ -223,8 +156,8 @@ region text
 		return has_commands, OK
 	end
 
-	function emit_layer(face: *const font.Face, glyph: u32, dx: i64, dy: i64, kind: u8, rgba: u32, opacity: u8, w: *Writer): u32
-		local has_commands, err = walk_outline(face, glyph, dx, dy, w)
+	function emit_layer(face: *const font.Face, glyph: u32, dx: i64, dy: i64, kind: u8, rgba: u32, opacity: u8, sink: *Sink): u32
+		local has_commands, err = walk_outline(face, glyph, dx, dy, sink)
 		if err ~= OK then
 			return err
 		end
@@ -232,38 +165,38 @@ region text
 			return OK
 		end
 		if kind == font.CURRENT then
-			put_text(w, "\" fill=\"currentColor\"")
+			writer.text(&sink.out, "\" fill=\"currentColor\"")
 		elseif kind == font.SOLID then
-			put_text(w, "\" fill=\"")
-			put_rgb(w, rgba)
-			put_byte(w, 34)
+			writer.text(&sink.out, "\" fill=\"")
+			put_rgb(&sink.out, rgba)
+			writer.put_byte(&sink.out, 34)
 		else
 			return UNSUPPORTED
 		end
 		if face.evenodd ~= nil and face.evenodd[glyph - 1] == 1 then
-			put_text(w, " fill-rule=\"evenodd\"")
+			writer.text(&sink.out, " fill-rule=\"evenodd\"")
 		end
 		if kind == font.SOLID then
 			local alpha = (rgba & 255) as u8
 			if alpha ~= 255 then
-				put_text(w, " fill-opacity=\"")
-				put_opacity(w, alpha)
-				put_byte(w, 34)
+				writer.text(&sink.out, " fill-opacity=\"")
+				put_opacity(&sink.out, alpha)
+				writer.put_byte(&sink.out, 34)
 			end
 		end
 		if opacity ~= 255 then
-			put_text(w, " opacity=\"")
-			put_opacity(w, opacity)
-			put_byte(w, 34)
+			writer.text(&sink.out, " opacity=\"")
+			put_opacity(&sink.out, opacity)
+			writer.put_byte(&sink.out, 34)
 		end
-		put_text(w, "/>\n")
-		if w.overflow then
+		writer.text(&sink.out, "/>\n")
+		if sink.out.overflow then
 			return NO_SPACE
 		end
 		return OK
 	end
 
-	function render_svg(face: *const font.Face, glyph: u32, w: *Writer): u32
+	function render_svg(face: *const font.Face, glyph: u32, sink: *Sink): u32
 		local metrics = font.glyph_metrics(face, glyph)
 		if metrics == nil then
 			return MISSING
@@ -273,15 +206,15 @@ region text
 			width = metrics.advance as u64
 		end
 		local height = (face.info.ascent as u64) + (face.info.descent as u64)
-		put_text(w, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"")
-		put_u64(w, width)
-		put_text(w, "\" height=\"")
-		put_u64(w, height)
-		put_text(w, "\" viewBox=\"0 0 ")
-		put_u64(w, width)
-		put_byte(w, 32)
-		put_u64(w, height)
-		put_text(w, "\">\n")
+		writer.text(&sink.out, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"")
+		writer.unsigned(&sink.out, width)
+		writer.text(&sink.out, "\" height=\"")
+		writer.unsigned(&sink.out, height)
+		writer.text(&sink.out, "\" viewBox=\"0 0 ")
+		writer.unsigned(&sink.out, width)
+		writer.put_byte(&sink.out, 32)
+		writer.unsigned(&sink.out, height)
+		writer.text(&sink.out, "\">\n")
 		local has_layers = false
 		local start: u32 = 0
 		local stop: u32 = 0
@@ -294,7 +227,7 @@ region text
 			end
 		end
 		if not has_layers then
-			local err = emit_layer(face, glyph, 0, 0, font.CURRENT, 0, 255, w)
+			local err = emit_layer(face, glyph, 0, 0, font.CURRENT, 0, 255, sink)
 			if err ~= OK then
 				return err
 			end
@@ -303,7 +236,7 @@ region text
 			while i < stop do
 				local link = &face.links[i]
 				if link.kind ~= font.COMPONENT then
-					local err = emit_layer(face, link.glyph, link.x as i64, link.y as i64, link.kind, link.rgba, link.opacity, w)
+					local err = emit_layer(face, link.glyph, link.x as i64, link.y as i64, link.kind, link.rgba, link.opacity, sink)
 					if err ~= OK then
 						return err
 					end
@@ -311,8 +244,8 @@ region text
 				i += 1
 			end
 		end
-		put_text(w, "</svg>\n")
-		if w.overflow then
+		writer.text(&sink.out, "</svg>\n")
+		if sink.out.overflow then
 			return NO_SPACE
 		end
 		return OK
@@ -322,11 +255,17 @@ region text
 	export function write_face(view: *const font.Face, glyph: u32, nodes: *Node, depth: u32, output: *u8, capacity: usize): (usize, u32)
 		if view == nil or nodes == nil or depth == 0 then return 0, INVALID end
 		if glyph == 0 or glyph > view.count then return 0, MISSING end
-		local sink: Writer = { output = output, capacity = capacity, length = 0, overflow = false, nodes = nodes, depth = depth }
+		local sink: Sink
+		writer.init(&sink.out, output, capacity)
+		sink.nodes = nodes
+		sink.depth = depth
 		local err = render_svg(view, glyph, &sink)
 		if err ~= OK then return 0, err end
-		if output ~= nil and sink.length > capacity then return sink.length, NO_SPACE end
-		return sink.length, OK
+		local size, state = writer.status(&sink.out)
+		if state == writer.OVERFLOW then return 0, NO_SPACE end
+		if state == writer.NO_SPACE then return size, NO_SPACE end
+		if state ~= writer.OK then return 0, INVALID end
+		return size, OK
 	end
 
 	export function write(input: *const u8, length: usize, face: u32, glyph: u32, output: *u8, capacity: usize): (usize, u32)

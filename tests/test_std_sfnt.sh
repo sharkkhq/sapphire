@@ -13,27 +13,15 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_sfnt.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 export PYTHONDONTWRITEBYTECODE=1
 
-ABIS="sysv_x64 aapcs64 darwin_x64 darwin_a64 win64_a64 win64_x64"
-
 echo "=== 1. Zero-Byte Import (all 6 ABIs) ==="
-printf 'import "std/font/sfnt.asm" as sfnt\n' > "$TMP/import.asm"
-for abi in $ABIS; do
-	"$SAP" build --target "$abi" "$TMP/import.asm" -o "$TMP/imp_${abi}.bin"
-	[ "$(wc -c < "$TMP/imp_${abi}.bin")" -eq 0 ] || { echo "FAIL: sfnt.asm emitted bytes on $abi"; exit 1; }
-done
-echo "  PASS: 0 bytes emitted on import across $ABIS"
+sapphire_zero_import "$SAP" std/font/sfnt.asm "$TMP" || exit 1
+echo "  PASS: 0 bytes emitted on import across $SIX_ABI_LIST"
 
 echo "=== 2. 6-ABI Standalone Proofs (--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt) ==="
-out="$("$SAP" check --target sysv_x64,aapcs64,darwin_x64,darwin_a64,win64_a64,win64_x64 \
-	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/sfnt.asm 2>&1)"
-printf '%s\n' "$out"
-[ "$(printf '%s\n' "$out" | grep -c '0 violated, 0 unproven, 0 findings')" -eq 6 ] || { echo "FAIL: 6-ABI check"; exit 1; }
-echo "  PASS: 6/6 ABIs proved with 0 findings"
+sapphire_six_abi_check "$SAP" std/font/sfnt.asm --lint || exit 1
 
 echo "=== 3. Hydro Reproducible Parity & Freshness ==="
-"$HYDRO" check std/font/sfnt.hydro
-"$HYDRO" compile --reproducible std/font/sfnt.hydro -o "$TMP/sfnt_repro.asm"
-compare_hydro_assembly "$SAP" std/font/sfnt.asm "$TMP/sfnt_repro.asm" || { echo "FAIL: reproducible mismatch"; exit 1; }
+sapphire_hydro_parity "$HYDRO" "$SAP" std/font/sfnt.hydro std/font/sfnt.asm "$TMP" || exit 1
 python3 tools/sync_hydro_std.py --check
 echo "  PASS: Hydro source and compiled .asm are fresh and reproducible"
 
@@ -174,6 +162,8 @@ region text
 		if sfnt.select_face(&f, &c, 0) ~= sfnt.OK then return 24 end
 		if f.version ~= sfnt.TRUETYPE or f.index ~= 0 or f.offset ~= 24 then return 25 end
 		if f.table_count ~= 2 then return 26 end
+		if sfnt.find_table(&f, sfnt.TAG_HEAD, &t) ~= sfnt.OK then return 67 end
+		if sfnt.find_table(&f, sfnt.TAG_CMAP, &t) ~= sfnt.ERR_NOT_FOUND then return 68 end
 		if sfnt.find_table(&f, sfnt.TAG_MAXP, &t) ~= sfnt.OK then return 27 end
 		if t.length ~= 6 then return 28 end
 		if sfnt.select_face(&f, &c, 1) ~= sfnt.OK then return 29 end
@@ -267,6 +257,14 @@ region text
 		bad3[18] = 0xFF
 		bad3[19] = 0xFF
 		if sfnt.open(&c, &bad3[0], ttc_len) ~= sfnt.ERR_CORRUPT then return 60 end
+
+		// A forged view must not expose a record outside its declared slice.
+		if sfnt.open(&c, ttf, ttf_len) ~= sfnt.OK then return 69 end
+		if sfnt.select_face(&f, &c, 0) ~= sfnt.OK then return 70 end
+		f.src_len = 12 + 5 * 16
+		if sfnt.find_table(&f, sfnt.TAG_HEAD, &t) ~= sfnt.ERR_CORRUPT then return 71 end
+		f.table_count = 1
+		if sfnt.find_table(&f, sfnt.TAG_HEAD, &t) ~= sfnt.ERR_CORRUPT then return 72 end
 
 		// tag() helper
 		if sfnt.tag(99, 109, 97, 112) ~= sfnt.TAG_CMAP then return 61 end

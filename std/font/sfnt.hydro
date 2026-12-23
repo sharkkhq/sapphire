@@ -3,8 +3,8 @@
 // Authoritative spec: OpenType Specification (OTTO), Apple TrueType Reference Manual (`true`,
 // `typ1` and `ttcf` TrueType Collection versions 1 and 2). All SFNT fields are big-endian.
 //
-// Validates container headers, every face offset-table and table directory, and every table
-// record's 64-bit byte range before exposing a face or a table slice.
+// Keep the source immutable while views are live. Open validates all records once;
+// subsequent calls recheck directory bounds and any returned slice against src_len.
 
 module_version 1, 0, 0
 
@@ -49,7 +49,7 @@ export struct Container
 	face_count: u32    // +16 1 for standalone SFNT, numFonts for TTC
 	is_collection: u32 // +20 1 for TTC, 0 for standalone SFNT
 	version: u32       // +24 TTC majorVersion | (minorVersion << 16), 0 for SFNT
-	_pad: u32          // +28
+	sorted: u32        // +28 all face directories are strictly ordered
 end
 const assert(sizeof(Container) == 32)
 const assert(offsetof(Container, src_len) == 8)
@@ -64,7 +64,7 @@ export struct Face
 	table_count: u32  // +24 number of table records
 	index: u32         // +28 selected face index (0 for standalone)
 	version: u32       // +32 face sfntVersion (TRUETYPE/OTTO/TRUE/TYP1)
-	_pad: u32          // +36
+	sorted: u32        // +36 enables binary lookup
 end
 const assert(sizeof(Face) == 40)
 const assert(offsetof(Face, offset) == 16)
@@ -76,7 +76,7 @@ export struct Table
 	offset: u64        // +0  table byte offset within the container
 	length: u32        // +8  table byte length
 	tag: u32           // +12 table tag (big-endian)
-	data: *const u8   // +16 validated pointer to table bytes (src + offset)
+	data: *const u8   // +16 validated pointer to table bytes (nil when length == 0)
 end
 const assert(sizeof(Table) == 24)
 const assert(offsetof(Table, length) == 8)
@@ -85,6 +85,7 @@ const assert(offsetof(Table, data) == 16)
 
 region text
 
+	// Big-endian readers. Callers must have proved `off + n <= src_len` first.
 	function _read_u16_be(src: *const u8, off: u64): u16
 		local hi: u32 = src[off] as u32
 		local lo: u32 = src[off + 1] as u32
@@ -107,9 +108,11 @@ region text
 		return false
 	end
 
-	// Validates an SFNT offset table at `offset` and writes numTables to out_tables.
-	function _validate_face(src: *const u8, src_len: u64, offset: u64, out_tables: *u32): i32
-		if out_tables == nil then return ERR_INVALID end
+	function _record_offset(face_offset: u64, index: u32): u64
+		return face_offset + 12 + (index as u64) * 16
+	end
+
+	function _directory(src: *const u8, src_len: u64, offset: u64, out_tables: *u32): i32
 		if offset > src_len then return ERR_CORRUPT end
 		local avail: u64 = src_len - offset
 		if avail < 12 then return ERR_TRUNCATED end
@@ -123,14 +126,17 @@ region text
 		return OK
 	end
 
-	// Validates that every table record's [offset, offset + length) lies within the container.
-	function _validate_records(src: *const u8, src_len: u64, face_offset: u64, count: u32): i32
-		local base: u64 = face_offset
-		base += 12
+	function _validate_face(src: *const u8, src_len: u64, offset: u64, sorted: *u32): i32
+		local count: u32 = 0
+		local status = _directory(src, src_len, offset, &count)
+		if status ~= OK then return status end
+		local previous: u32 = 0
 		local i: u32 = 0
 		while i < count do
-			local rec: u64 = base
-			rec += (i as u64) * 16
+			local rec = _record_offset(offset, i)
+			local key = _read_u32_be(src, rec)
+			if i > 0 and key <= previous then sorted[0] = 0 end
+			previous = key
 			local t_off: u64 = _read_u32_be(src, rec + 8) as u64
 			local t_len: u64 = _read_u32_be(src, rec + 12) as u64
 			if t_off > src_len then return ERR_CORRUPT end
@@ -145,6 +151,48 @@ region text
 		return ((a as u32) << 24) | ((b as u32) << 16) | ((c as u32) << 8) | (d as u32)
 	end
 
+	function _open_collection(c: *Container, src: *const u8, src_len: usize): i32
+		local len64 = src_len as u64
+		local sorted: u32 = 1
+		if len64 < 16 then return ERR_TRUNCATED end
+		local major: u16 = _read_u16_be(src, 4)
+		local minor: u16 = _read_u16_be(src, 6)
+		if minor ~= 0 or (major ~= 1 and major ~= 2) then return ERR_CORRUPT end
+		local count: u32 = _read_u32_be(src, 8)
+		if count == 0 then return ERR_CORRUPT end
+		local offsets_end: u64 = 12 + (count as u64) * 4
+		if offsets_end > len64 then return ERR_TRUNCATED end
+		local body_start: u64 = offsets_end
+		if major == 2 then
+			// TTC 2.0 appends a DSIG triple (tag, length, offset) after the offset array.
+			if len64 - offsets_end < 12 then return ERR_TRUNCATED end
+			local signature: u32 = _read_u32_be(src, offsets_end)
+			local size: u64 = _read_u32_be(src, offsets_end + 4) as u64
+			local start: u64 = _read_u32_be(src, offsets_end + 8) as u64
+			body_start = offsets_end + 12
+			if signature == 0 then
+				if size ~= 0 or start ~= 0 then return ERR_CORRUPT end
+			elseif signature ~= 0x44534947 or size == 0 or start < body_start or start > len64 or size > len64 - start then
+				return ERR_CORRUPT
+			end
+		end
+		local i: u32 = 0
+		while i < count do
+			local off: u64 = _read_u32_be(src, 12 + (i as u64) * 4) as u64
+			if off < body_start then return ERR_CORRUPT end
+			local rc = _validate_face(src, len64, off, &sorted)
+			if rc ~= OK then return rc end
+			i += 1
+		end
+		c.sorted = sorted
+		c.src = src
+		c.src_len = src_len
+		c.face_count = count
+		c.is_collection = 1
+		c.version = (major as u32) | ((minor as u32) << 16)
+		return OK
+	end
+
 	// Opens a standalone SFNT (TrueType/OpenType) or TTC container.
 	// Validates the container header, face count and every face's offset table / table records.
 	export function open(c: *Container, src: *const u8, src_len: usize): i32
@@ -153,52 +201,12 @@ region text
 		local len64: u64 = src_len as u64
 		if len64 < 12 then return ERR_TRUNCATED end
 		local sig: u32 = _read_u32_be(src, 0)
-		if sig == TTCF then
-			if len64 < 16 then return ERR_TRUNCATED end
-			local major: u16 = _read_u16_be(src, 4)
-			local minor: u16 = _read_u16_be(src, 6)
-			if minor ~= 0 or (major ~= 1 and major ~= 2) then return ERR_CORRUPT end
-			local count: u32 = _read_u32_be(src, 8)
-			if count == 0 then return ERR_CORRUPT end
-			local need: u64 = 12 + (count as u64) * 4
-			if need > len64 then return ERR_TRUNCATED end
-			if major == 2 then
-				// TTC 2.0 appends DSIG fields after the variable-length offset array.
-				if len64 - need < 12 then return ERR_TRUNCATED end
-				local signature = _read_u32_be(src, need)
-				local size = _read_u32_be(src, need + 4) as u64
-				local start = _read_u32_be(src, need + 8) as u64
-				need += 12
-				if signature == 0 then
-					if size ~= 0 or start ~= 0 then return ERR_CORRUPT end
-				elseif signature ~= 0x44534947 or size == 0 or start < need or start > len64 or size > len64 - start then
-					return ERR_CORRUPT
-				end
-			end
-			local i: u32 = 0
-			while i < count do
-				local off: u64 = _read_u32_be(src, 12 + (i as u64) * 4) as u64
-				if off < need then return ERR_CORRUPT end
-				local tables: u32 = 0
-				local rc: i32 = _validate_face(src, len64, off, &tables)
-				if rc ~= OK then return rc end
-				rc = _validate_records(src, len64, off, tables)
-				if rc ~= OK then return rc end
-				i += 1
-			end
-			c.src = src
-			c.src_len = src_len
-			c.face_count = count
-			c.is_collection = 1
-			c.version = (major as u32) | ((minor as u32) << 16)
-			return OK
-		end
+		if sig == TTCF then return _open_collection(c, src, src_len) end
 		if not _is_sfnt_version(sig) then return ERR_CORRUPT end
-		local tables: u32 = 0
-		local rc: i32 = _validate_face(src, len64, 0, &tables)
+		local sorted: u32 = 1
+		local rc = _validate_face(src, len64, 0, &sorted)
 		if rc ~= OK then return rc end
-		rc = _validate_records(src, len64, 0, tables)
-		if rc ~= OK then return rc end
+		c.sorted = sorted
 		c.src = src
 		c.src_len = src_len
 		c.face_count = 1
@@ -214,6 +222,8 @@ region text
 	end
 
 	// Selects face `index` from a container and validates its offset table and table records.
+	// `c` may be forged: `is_collection` selects the offset source, and a non-collection
+	// container only ever yields face 0.
 	export function select_face(face: *Face, c: *const Container, index: u32): i32
 		if face == nil or c == nil or c.src == nil then return ERR_INVALID end
 		local _ = mem.zero(face as *u8, sizeof(Face))
@@ -224,12 +234,13 @@ region text
 			local entry: u64 = 12 + (index as u64) * 4
 			if entry > len64 or (len64 - entry) < 4 then return ERR_TRUNCATED end
 			offset = _read_u32_be(c.src, entry) as u64
+		elseif index ~= 0 then
+			return ERR_FACE
 		end
 		local tables: u32 = 0
-		local rc: i32 = _validate_face(c.src, len64, offset, &tables)
+		local rc: i32 = _directory(c.src, len64, offset, &tables)
 		if rc ~= OK then return rc end
-		rc = _validate_records(c.src, len64, offset, tables)
-		if rc ~= OK then return rc end
+		face.sorted = c.sorted
 		face.src = c.src
 		face.src_len = c.src_len
 		face.offset = offset
@@ -239,37 +250,35 @@ region text
 		return OK
 	end
 
-	// Looks up `table_tag` in a validated face. On OK, out.data points at the in-buffer table bytes
-	// and out.offset/out.length are guaranteed to satisfy offset + length <= file length.
 	export function find_table(face: *const Face, table_tag: u32, out: *Table): i32
 		if face == nil or out == nil or face.src == nil then return ERR_INVALID end
 		local _ = mem.zero(out as *u8, sizeof(Table))
 		local len64: u64 = face.src_len as u64
 		local count: u32 = 0
-		local rc: i32 = _validate_face(face.src, len64, face.offset, &count)
+		local rc: i32 = _directory(face.src, len64, face.offset, &count)
 		if rc ~= OK then return rc end
 		if face.table_count ~= count then return ERR_CORRUPT end
-		rc = _validate_records(face.src, len64, face.offset, count)
-		if rc ~= OK then return rc end
-		local base: u64 = face.offset
-		base += 12
-		local i: u32 = 0
-		while i < count do
-			local rec: u64 = base
-			rec += (i as u64) * 16
-			local rec_tag: u32 = _read_u32_be(face.src, rec)
-			if rec_tag == table_tag then
-				local t_off: u64 = _read_u32_be(face.src, rec + 8) as u64
-				local t_len: u64 = _read_u32_be(face.src, rec + 12) as u64
-				if t_off > len64 then return ERR_CORRUPT end
-				if t_len > (len64 - t_off) then return ERR_CORRUPT end
-				out.offset = t_off
-				out.length = t_len as u32
-				out.tag = rec_tag
-				out.data = ((face.src as u64) + t_off) as *const u8
+		local lo: u32 = 0
+		while lo < count do
+			// Legacy fonts can have unsorted or duplicate tags. Preserve first-match order.
+			local i = lo
+			if face.sorted == 1 then i += (count - lo) / 2 end
+			local rec = _record_offset(face.offset, i)
+			local key = _read_u32_be(face.src, rec)
+			if key == table_tag then
+				local start = _read_u32_be(face.src, rec + 8) as u64
+				local size = _read_u32_be(face.src, rec + 12)
+				if start > len64 or (size as u64) > len64 - start then return ERR_CORRUPT end
+				out.offset = start
+				out.length = size
+				out.tag = key
+				out.data = &face.src[start]
 				return OK
+			elseif face.sorted == 1 and key > table_tag then
+				count = i
+			else
+				lo = i + 1
 			end
-			i += 1
 		end
 		return ERR_NOT_FOUND
 	end

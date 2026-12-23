@@ -10,20 +10,15 @@ python3 -m tools.glyf build examples/glyf/signal.glyft -o "$TMP/signal.glyf"
 printf '<svg><path fill="url(#paint)" d="M0 0L5 5Z"/></svg>' > "$TMP/bad.svg"
 printf '<svg viewBox="0 0 20 20"><g transform="translate(1 2)"><polygon fill="#abcdef" opacity="0.5" points="0,0 2,4 6,0"/></g><rect width="1" height="2"/></svg>' > "$TMP/shapes.svg"
 printf '<svg><rect width="1.00001" height="1"/></svg>' > "$TMP/fraction.svg"
-"${SAPPHIRE:-./sapphire}" check --target sysv_x64,aapcs64,darwin_x64,darwin_a64,win64_x64,win64_a64 \
-	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/glyf3_vex.asm
-printf 'import "std/font/glyf3_vex.asm" as glyph_vex\n' > "$TMP/import.asm"
-for target in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
-	"${SAPPHIRE:-./sapphire}" build --target "$target" "$TMP/import.asm" -o "$TMP/import.bin"
-	test ! -s "$TMP/import.bin"
-done
+sapphire_zero_import "${SAPPHIRE:-./sapphire}" std/font/glyf3_vex.asm "$TMP"
+sapphire_six_abi_check "${SAPPHIRE:-./sapphire}" std/font/glyf3_vex.asm --lint
 {
 	printf 'vex 1\ncanvas 32 32\nwinding evenodd\nfill #1234567F\n'
 	for ((i=0; i<12; ++i)); do printf 'rect %d 1 2 3\n' "$i"; done
 	printf 'path\nmove -32768 0\ncubic 32767 1 -32768 2 10 3\nend\n'
 } > "$TMP/many.vex"
 for target in sysv_x64 aapcs64; do
-	"${SAPPHIRE:-./sapphire}" build --target "$target" "$TMP/main.asm" -o "$TMP/$target"
+	"${SAPPHIRE:-./sapphire}" build --prune --target "$target" "$TMP/main.asm" -o "$TMP/$target"
 	chmod +x "$TMP/$target"
 	runner=run_x64
 	if [[ $target == aapcs64 ]]; then runner=run_a64; fi

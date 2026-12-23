@@ -19,18 +19,11 @@ HYDRO="${HYDRO:-./hydro}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_svg.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-ALL6="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-ALL6_LIST="sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64"
 SRC_H="std/svg/document.hydro"
 SRC_A="std/svg/document.asm"
 
 echo "=== 1. Reproducibility, 0-Byte Import, Freestanding & 6-ABI Proofs ==="
-"$HYDRO" check "$SRC_H" >/dev/null
-"$HYDRO" compile --reproducible "$SRC_H" -o "$TMP/repro.asm"
-compare_hydro_assembly "$SAPPHIRE" "$SRC_A" "$TMP/repro.asm" || {
-	echo "FAIL: $SRC_A is not reproducible from $SRC_H"
-	exit 1
-}
+sapphire_hydro_parity "$HYDRO" "$SAPPHIRE" "$SRC_H" "$SRC_A" "$TMP" || exit 1
 if grep -nE '(std/os/|std/io\.asm|\bsys_trap\b|\bsyscall\b|\bsvc\b)' "$SRC_A"; then
 	echo "FAIL: $SRC_A violates Layer-1 freestanding boundary"
 	exit 1
@@ -44,32 +37,12 @@ if ! grep -q '// hydro: function convert(input: \*const u8, length: usize, outpu
 	exit 1
 fi
 
-printf 'import "%s" as svg\n' "$SRC_A" > "$TMP/import_only.asm"
-for abi in $ALL6_LIST; do
-	"$SAPPHIRE" build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
-	sz=$(wc -c < "$TMP/imp_${abi}.bin")
-	if [ "$sz" -ne 0 ]; then
-		echo "FAIL: importing $SRC_A emitted $sz bytes on $abi (expected 0)"
-		exit 1
-	fi
-done
+sapphire_zero_import "$SAPPHIRE" "$SRC_A" "$TMP" || exit 1
 echo "PASS: 0-byte import across all 6 ABIs."
 
-CHK_OUT=$("$SAPPHIRE" check \
-	--target "$ALL6" --no-simd --check-unemitted --std-pin --pin-safe \
-	--contracts --fmt --failures-only "$SRC_A" 2>&1)
-if printf '%s\n' "$CHK_OUT" | grep -qE '(VIOLATED|UNPROVEN|[1-9][0-9]* violated|[1-9][0-9]* unproven|[1-9][0-9]* findings)'; then
-	echo "FAIL: strict check failed for $SRC_A"
-	printf '%s\n' "$CHK_OUT"
-	exit 1
-fi
-targets=$(printf '%s\n' "$CHK_OUT" | grep -c '^# target: ' || true)
-clean=$(printf '%s\n' "$CHK_OUT" | grep -cE '^# check summary: [0-9]+ proven, 0 violated, 0 unproven, 0 findings$' || true)
-if [ "$targets" -ne 6 ] || [ "$clean" -ne 6 ]; then
-	echo "FAIL: expected 6 clean 6-ABI summaries (targets=$targets clean=$clean)"
-	printf '%s\n' "$CHK_OUT"
-	exit 1
-fi
+# --contracts keeps the full contract table in the diffable output; --lint is
+# deliberately omitted while document.asm carries known enum-opportunity hints.
+sapphire_six_abi_check "$SAPPHIRE" "$SRC_A" --contracts || exit 1
 echo "PASS: reproducible, freestanding, and 0 violated/unproven/findings across all 6 ABIs."
 
 echo "=== 2. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 QEMU) ==="

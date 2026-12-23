@@ -9,9 +9,12 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_std_glyf3_svg.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 export PYTHONDONTWRITEBYTECODE=1
 
-"$SAP" check --target sysv_x64,aapcs64,darwin_x64,darwin_a64,win64_a64,win64_x64 \
-	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/glyf3_svg.asm
+sapphire_zero_import "$SAP" std/font/glyf3_svg.asm "$TMP" || exit 1
+echo "PASS: 0-byte import across $SIX_ABI_LIST"
+sapphire_six_abi_check "$SAP" std/font/glyf3_svg.asm --lint || exit 1
+sapphire_hydro_parity "$HYDRO" "$SAP" std/font/glyf3_svg.hydro std/font/glyf3_svg.asm "$TMP" || exit 1
 python3 tools/sync_hydro_std.py --check
+echo "PASS: Hydro source and compiled .asm are fresh and reproducible"
 
 python3 -m tools.glyf build examples/glyf/signal.glyft -o "$TMP/signal.glyf"
 python3 -m tools.glyf build std/font/fonts.glyf -o "$TMP/five.glyf"
@@ -309,6 +312,10 @@ cat > "$TMP/main.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/font/glyf3.asm" as font
 import "std/font/glyf3_svg.asm" as svg
+import "std/ds/writer.asm" as writer
+import "std/mem.asm" as mem
+import "std/str.asm" as strings
+import "std/fmt.asm" as fmt
 import "std/hash/crc32c.asm" as crc
 import "std/enc/codec.asm" as codec
 import "./test.asm" as test
@@ -341,6 +348,10 @@ main:
 		end
 		ret
 	end
+emit writer.text
+emit mem.text
+emit strings.text
+emit fmt.text
 emit crc.text
 emit crc.rodata
 emit codec.text
@@ -364,11 +375,6 @@ deep_start:
 data_end:
 EOF
 
-echo 'import "std/font/glyf3_svg.asm" as svg' > "$TMP/import.asm"
-for target in sysv_x64 aapcs64 darwin_x64 darwin_a64 win64_a64 win64_x64; do
-	"$SAP" build --target "$target" "$TMP/import.asm" -o "$TMP/import.bin"
-	test ! -s "$TMP/import.bin"
-done
 for target in sysv_x64 aapcs64; do
 	"$SAP" build --target "$target" --prune --opt safe "$TMP/main.asm" -o "$TMP/$target"
 	chmod +x "$TMP/$target"

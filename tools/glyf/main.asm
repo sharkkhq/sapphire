@@ -4,6 +4,7 @@ import "std/os/vm.asm" as vm
 import "std/str.asm" as strings
 import "std/fmt.asm" as fmt
 import "std/mem.asm" as mem
+import "std/ds/writer.asm" as writer
 import "std/hash/crc32c.asm" as crc
 import "std/enc/codec.asm" as codec
 import "std/draw2d/blit.asm" as blit
@@ -29,6 +30,7 @@ emit vm.text
 emit strings.text
 emit fmt.text
 emit mem.text
+emit writer.text
 emit crc.text
 emit crc.rodata
 emit codec.text

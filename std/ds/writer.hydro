@@ -1,0 +1,136 @@
+// std/ds/writer.hydro — Layer 1: Freestanding Bounded Counting Byte & Text Writer
+// Zero OS/syscalls, zero global mutable state, 0 bytes emitted on import, pin-safe.
+// Regions: text (all 6 ABIs, no rodata).
+// Note: single-byte write is named `put_byte` because `byte` is a reserved Sapphire directive.
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as mem
+import "std/str.asm" as strings
+import "std/fmt.asm" as fmt
+
+export const OK: u32 = 0
+export const NO_SPACE: u32 = 1
+export const OVERFLOW: u32 = 2
+export const INVALID: u32 = 3
+
+export struct Writer
+	output: *u8
+	capacity: usize
+	length: usize
+	overflow: bool
+	invalid: bool
+end
+
+const assert(sizeof(Writer) == 32)
+
+region text
+	export function init(w: *Writer, output: *u8, capacity: usize)
+		if w == nil then return end
+		w.output = output
+		if output == nil then
+			w.capacity = 0
+		else
+			w.capacity = capacity
+		end
+		w.length = 0
+		w.overflow = false
+		w.invalid = false
+	end
+
+	export function append(w: *Writer, data: *const u8, count: usize)
+		if w == nil or w.overflow or w.invalid or count == 0 then return end
+		if data == nil then
+			w.invalid = true
+			return
+		end
+		local max_len: usize = ~(0 as usize)
+		if count > max_len - w.length then
+			w.overflow = true
+			return
+		end
+		if w.output ~= nil and w.length < w.capacity then
+			local avail = w.capacity - w.length
+			local copy_len = count
+			if copy_len > avail then
+				copy_len = avail
+			end
+			local _ = mem.copy(&w.output[w.length], data, copy_len)
+		end
+		w.length += count
+	end
+
+	export function put_byte(w: *Writer, value: u8)
+		if w == nil or w.overflow or w.invalid then return end
+		local max_len: usize = ~(0 as usize)
+		if w.length == max_len then
+			w.overflow = true
+			return
+		end
+		if w.output ~= nil and w.length < w.capacity then
+			w.output[w.length] = value
+		end
+		w.length += 1
+	end
+
+	export function text(w: *Writer, value: *const u8)
+		if w == nil or w.overflow or w.invalid then return end
+		if value == nil then
+			w.invalid = true
+			return
+		end
+		append(w, value, strings.len(value))
+	end
+
+	export function unsigned(w: *Writer, value: u64)
+		local digits: [20]u8
+		local n, _ = fmt.u64_dec(&digits[0], 20, value)
+		append(w, &digits[0], n)
+	end
+
+	export function number(w: *Writer, value: i64)
+		local digits: [20]u8
+		local n, _ = fmt.i64_dec(&digits[0], 20, value)
+		append(w, &digits[0], n)
+	end
+
+	export function hex(w: *Writer, value: u64, min_digits: u32, uppercase: bool)
+		if w == nil or w.overflow or w.invalid then return end
+		local digits: [16]u8
+		local n, _ = fmt.u64_hex(&digits[0], 16, value)
+		if uppercase then
+			local i: usize = 0
+			while i < n do
+				if digits[i] >= 97 then digits[i] -= 32 end
+				i += 1
+			end
+		end
+		if (min_digits as usize) > n then
+			if (min_digits as usize) > (~(0 as usize)) - w.length then
+				w.overflow = true
+				return
+			end
+			local padding = (min_digits as usize) - n
+			if w.output ~= nil and w.length < w.capacity then
+				local available = w.capacity - w.length
+				if available > padding then available = padding end
+				local _ = mem.set(&w.output[w.length], 48, available)
+			end
+			w.length += padding
+		end
+		append(w, &digits[0], n)
+	end
+
+	export function status(w: *const Writer): (usize, u32)
+		if w == nil or w.invalid then
+			return 0, INVALID
+		end
+		if w.overflow then
+			return 0, OVERFLOW
+		end
+		if w.output ~= nil and w.length > w.capacity then
+			return w.length, NO_SPACE
+		end
+		return w.length, OK
+	end
+end

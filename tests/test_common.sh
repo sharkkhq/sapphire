@@ -141,3 +141,39 @@ win64_mktemp_dir() {
     local base="${WIN64_TEMP_UNIX:-/tmp/opencode}"
     mktemp -d "${base}/${pfx}.XXXXXX"
 }
+
+# ---------------------------------------------------------------------------
+# Freestanding Hydro library gates. Run from the repository root.
+SIX_ABI_LIST="sysv_x64 aapcs64 darwin_x64 darwin_a64 win64_a64 win64_x64"
+
+sapphire_zero_import() {
+    local sapphire=$1 module=$2 work=$3 abi
+    printf 'import "%s" as mod\n' "$module" > "$work/import_only.asm"
+    for abi in $SIX_ABI_LIST; do
+        "$sapphire" build --target "$abi" "$work/import_only.asm" -o "$work/$abi.bin" || return 1
+        if [[ ! -f "$work/$abi.bin" || -s "$work/$abi.bin" ]]; then
+            echo "FAIL: expected zero-byte import of $module on $abi" >&2
+            return 1
+        fi
+    done
+}
+
+sapphire_six_abi_check() {
+    local sapphire=$1 module=$2 out
+    shift 2
+    out=$("$sapphire" check --target "${SIX_ABI_LIST// /,}" --check-unemitted \
+        --std-pin --pin-safe --no-simd --fmt --failures-only "$@" "$module" 2>&1) || {
+        printf '%s\n' "$out" >&2
+        return 1
+    }
+    if [[ $(grep -c '^# check summary: [0-9]* proven, 0 violated, 0 unproven, 0 findings$' <<< "$out") != 6 ]]; then
+        printf 'FAIL: expected six clean summaries for %s\n%s\n' "$module" "$out" >&2
+        return 1
+    fi
+}
+
+sapphire_hydro_parity() {
+    local hydro=$1 sapphire=$2 src=$3 asm=$4 work=$5
+    "$hydro" compile --reproducible "$src" -o "$work/repro.asm" || return 1
+    compare_hydro_assembly "$sapphire" "$asm" "$work/repro.asm"
+}
