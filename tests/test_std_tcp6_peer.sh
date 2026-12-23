@@ -96,7 +96,7 @@ p1_syn = tcp_packet(CLIENT, SERVER, CPORT, SPORT, S1_CLIENT_ISN, 0, SYN, 4096,
                     options=mss_opt(1300))
 add("p1_syn", p1_syn)
 add("p1_synack", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S1_SERVER_ISN,
-                            S1_CLIENT_NEXT, SYN | ACK, 1220, options=mss_opt(1220)))
+                            S1_CLIENT_NEXT, SYN | ACK, 65535, options=mss_opt(1220)))
 add("p1_ack", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S1_CLIENT_NEXT,
                          S1_SERVER_NEXT, ACK, 4096))
 add("p1_wrong_src_ip", tcp_packet(OTHER, SERVER, CPORT, SPORT, S1_CLIENT_NEXT,
@@ -110,13 +110,13 @@ add("p1_ack_ahead", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S1_CLIENT_NEXT,
 add("p1_ooo", tcp_packet(CLIENT, SERVER, CPORT, SPORT, (S1_CLIENT_NEXT + 5) & M,
                          S1_SERVER_NEXT, ACK | PSH, 4096, payload=b"XY"))
 add("p1_ack_initial", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S1_SERVER_NEXT,
-                                 S1_CLIENT_NEXT, ACK, 1220))
+                                 S1_CLIENT_NEXT, ACK, 65535))
 add("p1_data", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S1_CLIENT_NEXT,
                           S1_SERVER_NEXT, ACK | PSH, 4096, payload=b"hello"))
 add("p1_ack_data", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S1_SERVER_NEXT,
-                              (S1_CLIENT_NEXT + 5) & M, ACK, 1220))
+                              (S1_CLIENT_NEXT + 5) & M, ACK, 65535))
 add("p1_data_out", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S1_SERVER_NEXT,
-                              (S1_CLIENT_NEXT + 5) & M, ACK | PSH, 1220,
+                              (S1_CLIENT_NEXT + 5) & M, ACK | PSH, 65535,
                               payload=PAT[0:1220]))
 add("p1_ack_out", tcp_packet(CLIENT, SERVER, CPORT, SPORT,
                              (S1_CLIENT_NEXT + 5) & M,
@@ -149,27 +149,31 @@ S2_ISN = 0xFFFFFFFE
 S2_PEER = 0x01020304
 S2_SEQ = (S2_ISN + 1) & M
 S2_PEER_NEXT = (S2_PEER + 1) & M
-S2_FINAL = (S2_SEQ + 1000) & M
+S2_FINAL = (S2_SEQ + 1500) & M
 
-add("p2_syn", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S2_ISN, 0, SYN, 1220,
+add("p2_syn", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S2_ISN, 0, SYN, 65535,
                          options=mss_opt(1220)))
 add("p2_synack", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S2_PEER, S2_SEQ,
                             SYN | ACK, 5000,
                             options=mss_opt(1000) + b"\x01\x03\x03\x07"))
 add("p2_data1", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S2_SEQ, S2_PEER_NEXT,
-                           ACK | PSH, 1220, payload=PAT[0:1000]))
+                           ACK, 65535, payload=PAT[0:1000]))
+add("p2_shrink", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S2_PEER_NEXT, S2_SEQ, ACK, 500))
+add("p2_open", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S2_PEER_NEXT, S2_SEQ, ACK, 1500))
+add("p2_tail", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S2_SEQ + 1000, S2_PEER_NEXT,
+                          ACK | PSH, 65535, payload=PAT[1000:]))
 add("p2_ack400", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S2_PEER_NEXT,
                             (S2_SEQ + 400) & M, ACK, 5000))
 add("p2_data2", tcp_packet(SERVER, CLIENT, SPORT, CPORT, (S2_SEQ + 400) & M,
-                           S2_PEER_NEXT, ACK | PSH, 1220, payload=PAT[400:1000]))
+                           S2_PEER_NEXT, ACK, 65535, payload=PAT[400:1400]))
 add("p2_ack_all", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S2_PEER_NEXT,
                              S2_FINAL, ACK, 5000))
 add("p2_fin", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S2_FINAL, S2_PEER_NEXT,
-                         FIN | ACK, 1220))
+                         FIN | ACK, 65535))
 add("p2_peer_fin", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S2_PEER_NEXT,
                               (S2_FINAL + 1) & M, FIN | ACK, 5000))
 add("p2_finack", tcp_packet(SERVER, CLIENT, SPORT, CPORT, (S2_FINAL + 1) & M,
-                            (S2_PEER_NEXT + 1) & M, ACK, 1220))
+                            (S2_PEER_NEXT + 1) & M, ACK, 65535))
 
 # ---- Zero-window persist, backoff, window clamp, CLOSE_WAIT/LAST_ACK (S3) ----
 S3_ISN = 0x1000
@@ -177,29 +181,29 @@ S3_PEER = 0x2000
 S3_SEQ = (S3_ISN + 1) & M
 S3_PEER_NEXT = (S3_PEER + 1) & M
 
-add("p3_syn", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S3_ISN, 0, SYN, 1220,
+add("p3_syn", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S3_ISN, 0, SYN, 65535,
                          options=mss_opt(1220)))
 add("p3_synack", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S3_PEER, S3_SEQ,
                             SYN | ACK, 0))
 add("p3_probe", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S3_SEQ, S3_PEER_NEXT,
-                           ACK | PSH, 1220, payload=PAT[0:1]))
+                           ACK | PSH, 65535, payload=PAT[0:1]))
 add("p3_ackprobe", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S3_PEER_NEXT,
                               (S3_SEQ + 1) & M, ACK, 5))
 add("p3_data5", tcp_packet(SERVER, CLIENT, SPORT, CPORT, (S3_SEQ + 1) & M,
-                           S3_PEER_NEXT, ACK | PSH, 1220, payload=PAT[0:5]))
+                           S3_PEER_NEXT, ACK | PSH, 65535, payload=PAT[0:5]))
 add("p3_ack5", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S3_PEER_NEXT,
                           (S3_SEQ + 6) & M, ACK, 4096))
 add("p3_peer_fin", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S3_PEER_NEXT,
                               (S3_SEQ + 6) & M, FIN | ACK, 4096))
 add("p3_ack_fin", tcp_packet(SERVER, CLIENT, SPORT, CPORT, (S3_SEQ + 6) & M,
-                             (S3_PEER_NEXT + 1) & M, ACK, 1220))
+                             (S3_PEER_NEXT + 1) & M, ACK, 65535))
 add("p3_data3", tcp_packet(SERVER, CLIENT, SPORT, CPORT, (S3_SEQ + 6) & M,
-                           (S3_PEER_NEXT + 1) & M, ACK | PSH, 1220,
+                           (S3_PEER_NEXT + 1) & M, ACK | PSH, 65535,
                            payload=PAT[0:3]))
 add("p3_ack3", tcp_packet(CLIENT, SERVER, CPORT, SPORT, (S3_PEER_NEXT + 1) & M,
                           (S3_SEQ + 9) & M, ACK, 4096))
 add("p3_lastack", tcp_packet(SERVER, CLIENT, SPORT, CPORT, (S3_SEQ + 9) & M,
-                             (S3_PEER_NEXT + 1) & M, FIN | ACK, 1220))
+                             (S3_PEER_NEXT + 1) & M, FIN | ACK, 65535))
 add("p3_ack_fin2", tcp_packet(CLIENT, SERVER, CPORT, SPORT, (S3_PEER_NEXT + 1) & M,
                               (S3_SEQ + 10) & M, ACK, 4096))
 
@@ -208,7 +212,7 @@ S4_ISN = 0x4000
 S4_PEER = 0x5000
 S4_PEER_NEXT = (S4_PEER + 1) & M
 
-add("p4_syn", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S4_ISN, 0, SYN, 1220,
+add("p4_syn", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S4_ISN, 0, SYN, 65535,
                          options=mss_opt(1220)))
 add("p4_rst_before", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S4_PEER_NEXT,
                                 (S4_ISN + 1) & M, RST | ACK, 4096))
@@ -224,7 +228,7 @@ S5_ISN = 0x6000
 S5_PEER = 0x7000
 S5_PEER_NEXT = (S5_PEER + 1) & M
 
-add("p5_syn", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S5_ISN, 0, SYN, 1220,
+add("p5_syn", tcp_packet(SERVER, CLIENT, SPORT, CPORT, S5_ISN, 0, SYN, 65535,
                          options=mss_opt(1220)))
 add("p5_synack", tcp_packet(CLIENT, SERVER, CPORT, SPORT, S5_PEER,
                             (S5_ISN + 1) & M, SYN | ACK, 4096))
@@ -378,7 +382,7 @@ function _test_passive(): i64
 	if s.state ~= tcp6.ESTABLISHED then return 51 end
 	if s.limit ~= 1220 then return 52 end
 	_fill_pat(&data[0], 1300)
-	if tcp6.write(&s, &data[0], 1300) ~= 1220 then return 53 end
+	if tcp6.write(&s, &data[0], 1220) ~= 1220 then return 53 end
 	if not _poll_match(&s, 900, &out[0], 1600, vec.p1_data_out()) then return 54 end
 	if _feed(&s, &inp[0], &out[0], 1600, vec.p1_ack_out()) ~= 0 then return 55 end
 	return 0
@@ -400,13 +404,22 @@ function _test_active(): i64
 	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_synack()) ~= 0 then return 73 end
 	if s.state ~= tcp6.ESTABLISHED then return 74 end
 	if s.limit ~= 1000 then return 75 end
-	if tcp6.write(&s, &data[0], 1500) ~= 1000 then return 76 end
+	if tcp6.write(&s, &data[0], 1500) ~= 1500 then return 76 end
 	if tcp6.poll(&s, 0, &out[0], 100) ~= tcp6.SHORT_BUFFER then return 77 end
 	if not _poll_match(&s, 0, &out[0], 1600, vec.p2_data1()) then return 78 end
+	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_ack_all()) ~= tcp6.BAD_PACKET then return 95 end
+	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_shrink()) ~= 0 then return 96 end
 	if tcp6.poll(&s, 500, &out[0], 1600) ~= 0 then return 79 end
+	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_open()) ~= 0 then return 97 end
+	if tcp6.poll(&s, 500, &out[0], 559) ~= tcp6.SHORT_BUFFER then return 98 end
+	if not _poll_match(&s, 500, &out[0], 1600, vec.p2_tail()) or s.retry_at ~= 1000 then return 99 end
 	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_ack400()) ~= 0 then return 80 end
 	if tcp6.write(&s, &data[0], 10) ~= 0 then return 81 end
+	if tcp6.poll(&s, 500, &out[0], 1600) ~= 0 then return 94 end
+	if tcp6.poll(&s, 1499, &out[0], 1600) ~= 0 then return 100 end
 	if not _poll_match(&s, 1500, &out[0], 1600, vec.p2_data2()) then return 82 end
+	// A delayed cumulative ACK can cover more than the retransmitted prefix.
+	if tcp6.poll(&s, 1500, &out[0], 1600) ~= 0 then return 101 end
 	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_ack_all()) ~= 0 then return 83 end
 	if _feed(&s, &inp[0], &out[0], 1600, vec.p2_ack400()) ~= 0 then return 92 end
 	if tcp6.shutdown(&s) ~= 0 then return 84 end
@@ -546,24 +559,49 @@ function _test_pair(): i64
 	local client: tcp6.Endpoint
 	local server: tcp6.Endpoint
 	local packet: [1280]u8
-	local data: [1500]u8
-	local received: [1500]u8
+	local data: [65536]u8
+	local received: [65535]u8
 	_ep(&server, vec.server_ip(), 4433)
 	_ep(&client, vec.client_ip(), 51000)
-	_fill_pat(&data[0], 1500)
-	if tcp6.listen(&b, &server, 99) ~= 0 or tcp6.dial(&a, &client, &server, 25) ~= 0 then return 220 end
+	_fill_pat(&data[0], 65536)
+	if tcp6.listen(&b, &server, 99) ~= 0 or tcp6.dial(&a, &client, &server, 0xFFFFF000) ~= 0 then return 220 end
 	if tcp6.poll(&a, 0, &packet[0], 1280) ~= 64 or tcp6.input(&b, &packet[0], 64, nil, 0) ~= 0 then return 221 end
 	if tcp6.poll(&b, 0, &packet[0], 1280) ~= 64 or tcp6.input(&a, &packet[0], 64, nil, 0) ~= 0 then return 222 end
-	// Piggyback the third handshake ACK, lose the first data ACK, retry.
+	// One cumulative ACK per burst. The initial burst crosses sequence zero.
+	if tcp6.write(&a, &data[0], 65536) ~= 65535 then return 243 end
 	local pos: usize = 0
 	local now: u64 = 1
-	while pos < 1500 do
-		local n = tcp6.write(&a, &data[pos], 1500 - pos)
-		if n <= 0 or n > 1220 then return 223 end
+	while a.length > 0 do
+		local size = tcp6.poll(&a, now, &packet[0], 1280)
+		while size > 60 do
+			if tcp6.input(&b, &packet[0], size as usize, &received[pos], 65535 - pos) ~= size - 60 then return 244 end
+			pos += (size - 60) as usize
+			size = tcp6.poll(&a, now, &packet[0], 1280)
+		end
+		if size ~= 0 or (now == 1 and pos ~= 12200) then return 245 end
+		if tcp6.poll(&b, now, &packet[0], 1280) ~= 60 then return 246 end
+		if tcp6.input(&a, &packet[0], 60, nil, 0) ~= 0 then return 247 end
+		now += 1
+	end
+	if now ~= 6 or pos ~= 65535 or not _bytes_eq(&data[0], &received[0], pos) then return 248 end
+	// Drop the first packet. Three duplicate ACKs trigger recovery before RTO.
+	if tcp6.write(&a, &data[0], 4880) ~= 4880 then return 223 end
+	if tcp6.poll(&a, now, &packet[0], 1280) ~= 1280 then return 232 end
+	local i: usize = 0
+	while i < 3 do
+		if tcp6.poll(&a, now, &packet[0], 1280) ~= 1280 then return 233 end
+		if tcp6.input(&b, &packet[0], 1280, nil, 0) ~= 0 then return 234 end
+		if tcp6.poll(&b, now, &packet[0], 1280) ~= 60 then return 235 end
+		if tcp6.input(&a, &packet[0], 60, nil, 0) ~= 0 then return 236 end
+		i += 1
+	end
+	pos = 0
+	local n: isize = 1220
+	while pos < 4880 do
 		if tcp6.poll(&a, now, &packet[0], 1280) ~= n + 60 then return 224 end
-		if tcp6.input(&b, &packet[0], (n + 60) as usize, &received[pos], 1500 - pos) ~= n then return 225 end
+		if tcp6.input(&b, &packet[0], (n + 60) as usize, &received[pos], 1220) ~= n then return 225 end
 		if tcp6.poll(&b, now, &packet[0], 1280) ~= 60 then return 226 end
-		if pos == 0 then
+		if pos == 3660 then
 			now += 1000
 			if tcp6.poll(&a, now, &packet[0], 1280) ~= n + 60 then return 227 end
 			if tcp6.input(&b, &packet[0], (n + 60) as usize, nil, 0) ~= 0 then return 228 end
@@ -572,7 +610,7 @@ function _test_pair(): i64
 		if tcp6.input(&a, &packet[0], 60, nil, 0) ~= 0 then return 230 end
 		pos += n as usize
 	end
-	if not _bytes_eq(&data[0], &received[0], 1500) then return 231 end
+	if a.length ~= 0 or not _bytes_eq(&data[0], &received[0], pos) then return 231 end
 	return 0
 end
 
