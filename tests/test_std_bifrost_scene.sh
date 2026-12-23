@@ -33,7 +33,11 @@ echo "=== 2. 6-ABI Pin-Safe Contract Proofs (scene.asm + shaders.asm) ==="
 	--check-unemitted --std-pin --pin-safe "$ROOT/std/bifrost/scene.asm" >/dev/null
 "$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/bifrost/shaders.asm" >/dev/null
-echo "PASS: scene.asm (152 contracts) & shaders.asm PROVEN across all 6 ABIs."
+echo "PASS: scene.asm & shaders.asm PROVEN across all 6 ABIs."
+for target in cpu_x64_sse2 cpu_a64_neon shader_ir amd_rdna2 amd_rdna3 adreno_a7xx spirv10 apple_msl dxil intel_xe nvidia_sm80; do
+	printf 'import "std/bifrost/shaders.asm" as sh\nemit sh.standard_multilight_fs as %s\n' "$target" | \
+		"$KY" build - -o "$TMP/lights_$target.bin"
+done
 
 echo "=== 3. Dual-Arch Hydro Three.js-Style Scene Suite (Math, Geometry, Hierarchy, Culling, Renderer, SnapHash) ==="
 cat > "$TMP/scene_rt.hydro" <<'EOF'
@@ -44,7 +48,40 @@ import "std/bifrost/drivers/sim.asm" as sim
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/scene.asm" as three
 
+import "std/gpu/cpu/abi.asm" as wave
+
 region text
+
+function check_cone(program: u64, texels: *f32, registers: *f32): bool
+	local helpers: wave.CpuShaderHelpers
+	wave.init_helpers(&helpers)
+	local table: wave.CpuTexDesc = {
+		data_ptr = texels as u64, width = 2, height = three.LIGHT_TEX_ROWS, stride = 32,
+		fmt = wave.CPU_TEX_FMT_RGBA32F, flags = wave.CPU_TEX_FILTER_NEAREST, ..0
+	}
+	local uniforms: three.DrawUniforms = { ..0 }
+	local words = (&uniforms) as *u32
+	words[31] = 2
+	uniforms.base_color[1] = 1.0
+	local vary: [24]f32
+	for k in 0 ..< 24 do vary[k as usize] = 0.0 end
+	for i in 0 ..< 4 do
+		local lane = i as usize
+		vary[4 + lane] = 1.0
+		vary[12 + lane] = 2.0 + (lane as f32) * 0.5
+	end
+	local context: wave.CpuWaveCtx = {
+		vregs = registers as u64, exec_mask = 15, alive_mask = 15, uniforms = (&uniforms) as u64,
+		tex_descs = (&table) as u64, bary_vals = (&vary[0]) as u64, helpers = (&helpers) as u64,
+		stage = 2, wave_width = 4, ..0
+	}
+	texels[3] = 0.0 // Isolate the second column's spotlight from the directional key.
+	local run = program as function(*wave.CpuWaveCtx)
+	run(&context)
+	// Green channel: axis, inner penumbra, outer penumbra, outside.
+	if registers[4] < 0.5 or registers[7] < 0.24 or registers[7] > 0.245 then return false end
+	return registers[4] > registers[5] and registers[5] > registers[6] and registers[6] > registers[7]
+end
 
 export function custom_hook(cmd: *bt.Cmd, ctx: u64): i32
 	local counter = ctx as *u32
@@ -52,7 +89,7 @@ export function custom_hook(cmd: *bt.Cmd, ctx: u64): i32
 	return bt.OK
 end
 
-export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64): (i32, u64)
+export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, program: u64): (i32, u64)
 	// Carve device memory, SceneNode[64], Light[8], SwapSlot[3] cleanly from caller arena
 	local dev: bt.Device
 	local ddesc: bt.DeviceDesc = {
@@ -237,6 +274,28 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64): (i3
 	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 3 then return 93, 0 end
 	if scene:set_occluders(nil, 0) ~= bt.OK then return 94, 0 end
 
+	local spot: three.SpotLightDesc = {
+		pos = { x = 2.0, y = 1.0, z = 0.0 }, dir = { x = 0.0, y = -2.0, z = 0.0 },
+		inner_cos = 0.9, outer_cos = 0.6, intensity = 2.0, range = 2.0, color_hex = 0x00FF00, ..0
+	}
+	if scene:add_spot_light(&spot) ~= bt.OK then return 95, 0 end
+	spot.cast_shadow = 1
+	if scene:add_spot_light(&spot) ~= bt.ERR_UNSUPPORTED then return 102, 0 end
+	spot.cast_shadow = 0
+	spot.inner_cos = 0.4
+	if scene:add_spot_light(&spot) ~= bt.ERR_INVALID then return 96, 0 end
+	scene.lights[1].enabled = 0
+	local texels: [48]f32
+	texels[0] = 123.0
+	local status, width = three.scene_pack_lights_tex(&scene, &texels[0], 1)
+	if status ~= bt.ERR_OVERFLOW or width ~= 2 or texels[0] ~= 123.0 then return 97, 0 end
+	local packed_status, packed_width = three.scene_pack_lights_tex(&scene, &texels[0], 3)
+	if packed_status ~= bt.OK or packed_width ~= 2 then return 98, 0 end
+	if texels[4] ~= 2.0 or texels[13] < 0.999 or texels[15] ~= 0.25 then return 99, 0 end
+	if texels[21] > -0.999 or texels[23] ~= 0.6 or texels[28] ~= 0.9 or texels[29] ~= 4.0 then return 100, 0 end
+
+	if not check_cone(program, &texels[0], (&arena[720896]) as *f32) then return 101, 0 end
+
 	// Clean teardown -> zero leaked GPU handles!
 	renderer:destroy()
 	bf.free_swapchain(&sc)
@@ -261,6 +320,8 @@ import "std/fmt.asm" as fmt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/scene.asm" as three
 import "$TMP/scene_rt.asm" as rt
+import "std/gpu/cpu/abi.asm" as wave
+import "std/bifrost/shaders.asm" as shaders
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
@@ -274,6 +335,8 @@ _start:
 			addr.near @a0, g_arena
 			movi @a1, 786432
 			addr.near @a2, rt.custom_hook
+			let a3 @ abi.arg3
+			addr.near @a3, light_shader
 			invoke rt.run_scene_tests
 			code := r0
 			hash := r1
@@ -310,6 +373,10 @@ emit bf.core
 emit bf.swapchain
 emit three.text
 emit rt.text
+
+emit wave.helpers
+align 16
+light_shader: emit shaders.standard_multilight_fs as cpu
 
 s_pfx: byte "SCENE_HASH="
 s_nl:  byte 10

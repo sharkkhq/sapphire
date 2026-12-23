@@ -860,7 +860,7 @@ export struct TexDrawUniforms
 	mat_flags:      u32     // model[12]: bit0=albedo tex0, bit1=MR tex1, bit2=normal tex2, bit4=alpha-cutoff, bit6=shadow tex1
 	pt_inv_range2:  f32     // model[13]: 1/range^2 smooth distance attenuation window
 	alpha_cutoff:   f32     // model[14]: alpha-cutoff discard threshold
-	model_pad:      f32     // model[15]: optional inv_light_tex_w for multilight
+	light_count:    u32     // model[15]: width of the packed light texture
 	base_color:     f32x4
 	emissive_rough: f32x4
 	cam_pos_metal:  f32x4
@@ -1517,25 +1517,25 @@ export shader fragment standard_multilight_fs
 	out_col.z = 0.0
 	out_col.w = 1.0
 
-	local lcnt: u32 = (u.extra0 >> 8) & 4095
+	local ambient: f32 = u.light_col_amb.w
+	local lcnt: u32 = u.light_count
 	if lcnt > 0 then
-		local inv_w: f32 = u.model_pad
-		if inv_w <= 0.0 then
-			inv_w = lcnt as f32
-			inv_w = rcp(inv_w)
-		end
+		local inv_w: f32 = lcnt as f32
+		inv_w = rcp(inv_w)
 		local i: u32 = 0
 		while i < lcnt do
 			local lu: f32 = i as f32
 			lu = lu + 0.5
 			lu = lu * inv_w
-			local r0: f32x4 = sample2d(tex0, lu, 0.25)
-			local r1: f32x4 = sample2d(tex0, lu, 0.75)
+			local r0: f32x4 = sample2d(tex0, lu, 0.125)
+			local r1: f32x4 = sample2d(tex0, lu, 0.375)
+			local params: f32x4 = sample2d(tex0, lu, 0.875)
+			ambient = params.z
 			out_col.w = 0.0
-			if r1.w < 0.0 then
+			if params.y > 2.5 and params.y < 3.5 then
 				// Ambient light
 				out_col.w = r0.w
-			elseif r1.w <= 0.0 then
+			elseif params.y < 1.5 then
 				// Directional light (r0.xyz = -dir, r0.w = intensity)
 				r1.w = r0.x * r0.x
 				r1.w = fma(r0.y, r0.y, r1.w)
@@ -1558,6 +1558,19 @@ export shader fragment standard_multilight_fs
 				out_col.w = r0.x * r0.x
 				out_col.w = fma(r0.y, r0.y, out_col.w)
 				out_col.w = fma(r0.z, r0.z, out_col.w)
+				if params.y >= 3.5 then
+					local cone: f32x4 = sample2d(tex0, lu, 0.625)
+					local cosine: f32 = r0.x * cone.x
+					cosine = fma(r0.y, cone.y, cosine)
+					cosine = fma(r0.z, cone.z, cosine)
+					cosine = -cosine * rsqrt(max(out_col.w, 0.00001))
+					if cosine < cone.w then
+						r0.w = 0.0
+					elseif cosine < params.x then
+						local t: f32 = (cosine - cone.w) * rcp(params.x - cone.w)
+						r0.w = r0.w * t * t * (3.0 - 2.0 * t)
+					end
+				end
 				r0.x = v.wnx * r0.x
 				r0.x = fma(v.wny, r0.y, r0.x)
 				r0.x = fma(v.wnz, r0.z, r0.x)
@@ -1587,7 +1600,7 @@ export shader fragment standard_multilight_fs
 	// Hemisphere sky lift + ambient + albedo + emissive + Reinhard tonemap
 	sh = v.wny * n_inv
 	sh = max(sh, 0.0)
-	sh = fma(sh, 0.14, u.light_col_amb.w)
+	sh = fma(sh, 0.14, ambient)
 	out_col.x = out_col.x + sh
 	out_col.y = out_col.y + sh
 	out_col.z = out_col.z + sh

@@ -897,8 +897,8 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 		local lz = sc.sin_f32(ang) * 3.0 - 3.5
 		if st.scene:add_point_light(lx, 1.5, lz, 0x88CCFF, 1.2) < 0 then out.err_code = 56; return 56 end
 	end
-	local packed_lights = sc.scene_pack_lights_tex(&st.scene, ltex_buf, 32)
-	if packed_lights ~= 32 then out.err_code = 57; return 57 end
+	local pack_status, packed_lights = sc.scene_pack_lights_tex(&st.scene, ltex_buf, 32)
+	if pack_status ~= bt.OK or packed_lights ~= 32 then out.err_code = 57; return 57 end
 	out.lights_packed = packed_lights
 
 	// ---- 8. Subsystems: GpuCuller (CPU SIMD), ShadowMap, PostChain, LineBatcher, PointBatcher, Ui2dBatcher, GpuProfiler ----

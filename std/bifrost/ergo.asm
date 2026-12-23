@@ -186,6 +186,7 @@ alias Scene__set_occluders          = sc.Scene__set_occluders
 alias scene_set_fog_desc            = sc.scene_set_fog_desc
 alias scene_set_sky                 = sc.scene_set_sky
 alias scene_set_sky_custom          = sc.scene_set_sky_custom
+alias LIGHT_TEX_ROWS                = sc.LIGHT_TEX_ROWS
 alias scene_pack_lights_tex         = sc.scene_pack_lights_tex
 alias Scene__add_group              = sc.Scene__add_group
 alias Scene__add_mesh               = sc.Scene__add_mesh

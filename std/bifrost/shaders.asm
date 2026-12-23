@@ -2045,7 +2045,7 @@ struct TexDrawUniforms, layout=c
 	mat_flags: u32
 	pt_inv_range2: u32 // hydro: f32
 	alpha_cutoff: u32 // hydro: f32
-	model_pad: u32 // hydro: f32
+	light_count: u32
 	base_color: u32[4] // hydro: f32x4
 	emissive_rough: u32[4] // hydro: f32x4
 	cam_pos_metal: u32[4] // hydro: f32x4
@@ -2064,7 +2064,7 @@ assert TexDrawUniforms.model == 64
 assert TexDrawUniforms.mat_flags == 112
 assert TexDrawUniforms.pt_inv_range2 == 116
 assert TexDrawUniforms.alpha_cutoff == 120
-assert TexDrawUniforms.model_pad == 124
+assert TexDrawUniforms.light_count == 124
 assert TexDrawUniforms.base_color == 128
 assert TexDrawUniforms.emissive_rough == 144
 assert TexDrawUniforms.cam_pos_metal == 160
@@ -3485,235 +3485,271 @@ shader fragment standard_multilight_fs
 	v10 = fmax(v10, 925353388)
 	v10 = frsq(v10)
 	v11 = 1065353216
-	v25 = u_28
-	v24 = v25 & 64
-	v25 = 0
-	if u32 v24 != v25 then
-		v25 = u_52
-		v24 = fsub(v7, v25)
-		v0 = v24
-		v25 = u_55
-		v26 = 1056964608
-		v24 = fma(v0, v25, v26)
-		v0 = v24
-		v25 = u_54
-		v24 = fsub(v9, v25)
-		v1 = v24
-		v25 = u_55
-		v26 = 1056964608
-		v24 = fma(v1, v25, v26)
-		v1 = v24
-		v25 = u_53
-		v24 = fsub(v25, v8)
-		v2 = v24
-		v25 = u_55
-		v26 = 1056964608
-		v24 = fma(v2, v25, v26)
-		v2 = v24
-		v25 = u_56
-		v24 = fsub(v2, v25)
-		v2 = v24
-		v24 = u_57
-		v3 = v24
-		v24 = 0
-		if f32 v3 <= v24 then
-			v24 = 981467136
-			v3 = v24
+	v35 = u_28
+	v34 = v35 & 64
+	v35 = 0
+	if u32 v34 != v35 then
+		v35 = u_52
+		v34 = fsub(v7, v35)
+		v0 = v34
+		v35 = u_55
+		v36 = 1056964608
+		v34 = fma(v0, v35, v36)
+		v0 = v34
+		v35 = u_54
+		v34 = fsub(v9, v35)
+		v1 = v34
+		v35 = u_55
+		v36 = 1056964608
+		v34 = fma(v1, v35, v36)
+		v1 = v34
+		v35 = u_53
+		v34 = fsub(v35, v8)
+		v2 = v34
+		v35 = u_55
+		v36 = 1056964608
+		v34 = fma(v2, v35, v36)
+		v2 = v34
+		v35 = u_56
+		v34 = fsub(v2, v35)
+		v2 = v34
+		v34 = u_57
+		v3 = v34
+		v34 = 0
+		if f32 v3 <= v34 then
+			v34 = 981467136
+			v3 = v34
 		end
 		v11 = 0
-		v24 = fsub(v0, v3)
-		v25 = fsub(v1, v3)
-		(v12, v13, v14, v15) = sample2d(tex1, v24, v25)
+		v34 = fsub(v0, v3)
+		v35 = fsub(v1, v3)
+		(v12, v13, v14, v15) = sample2d(tex1, v34, v35)
 		if f32 v12 >= v2 then
 			v11 = fadd(v11, 1048576000)
 		end
-		v24 = fadd(v0, v3)
-		v25 = fsub(v1, v3)
-		(v12, v13, v14, v15) = sample2d(tex1, v24, v25)
+		v34 = fadd(v0, v3)
+		v35 = fsub(v1, v3)
+		(v12, v13, v14, v15) = sample2d(tex1, v34, v35)
 		if f32 v12 >= v2 then
 			v11 = fadd(v11, 1048576000)
 		end
-		v24 = fsub(v0, v3)
-		v25 = fadd(v1, v3)
-		(v12, v13, v14, v15) = sample2d(tex1, v24, v25)
+		v34 = fsub(v0, v3)
+		v35 = fadd(v1, v3)
+		(v12, v13, v14, v15) = sample2d(tex1, v34, v35)
 		if f32 v12 >= v2 then
 			v11 = fadd(v11, 1048576000)
 		end
-		v24 = fadd(v0, v3)
-		v25 = fadd(v1, v3)
-		(v12, v13, v14, v15) = sample2d(tex1, v24, v25)
+		v34 = fadd(v0, v3)
+		v35 = fadd(v1, v3)
+		(v12, v13, v14, v15) = sample2d(tex1, v34, v35)
 		if f32 v12 >= v2 then
 			v11 = fadd(v11, 1048576000)
 		end
 	end
-	v24 = 0
-	v0 = v24
-	v24 = 0
-	v1 = v24
-	v24 = 0
-	v2 = v24
-	v24 = 1065353216
-	v3 = v24
-	v24 = u_60
-	v24 = v24 >> 8
-	v12 = v24 & 4095
-	v24 = 0
-	if u32 v12 > v24 then
-		v13 = u_31
-		v24 = 0
-		if f32 v13 <= v24 then
-			v13 = v12
-			v13 = u32_to_f32(v13)
-			v13 = frcp(v13)
-		end
-		v14 = 0
-		while u32 v14 < v12 do
-			v15 = v14
-			v15 = u32_to_f32(v15)
-			v15 = fadd(v15, 1056964608)
-			v15 = fmul(v15, v13)
-			v24 = v15
-			v25 = 1048576000
-			(v16, v17, v18, v19) = sample2d(tex0, v24, v25)
-			v24 = v15
-			v25 = 1061158912
-			(v20, v21, v22, v23) = sample2d(tex0, v24, v25)
-			v24 = 0
-			v3 = v24
-			v24 = 0
-			if f32 v23 < v24 then
-				v24 = v19
-				v3 = v24
+	v34 = 0
+	v0 = v34
+	v34 = 0
+	v1 = v34
+	v34 = 0
+	v2 = v34
+	v34 = 1065353216
+	v3 = v34
+	v12 = u_51
+	v13 = u_31
+	v34 = 0
+	if u32 v13 > v34 then
+		v14 = v13
+		v14 = u32_to_f32(v14)
+		v14 = frcp(v14)
+		v15 = 0
+		while u32 v15 < v13 do
+			v16 = v15
+			v16 = u32_to_f32(v16)
+			v16 = fadd(v16, 1056964608)
+			v16 = fmul(v16, v14)
+			v34 = v16
+			v35 = 1040187392
+			(v17, v18, v19, v20) = sample2d(tex0, v34, v35)
+			v34 = v16
+			v35 = 1052770304
+			(v21, v22, v23, v24) = sample2d(tex0, v34, v35)
+			v34 = v16
+			v35 = 1063256064
+			(v25, v26, v27, v28) = sample2d(tex0, v34, v35)
+			v12 = v27
+			v34 = 0
+			v3 = v34
+			v36 = 1075838976
+			v35 = cmp f32 v26 > v36
+			v37 = 1080033280
+			v36 = cmp f32 v26 < v37
+			v34 = v35 & v36
+			v35 = 0
+			if u32 v34 != v35 then
+				v34 = v20
+				v3 = v34
 			else
-				v24 = 0
-				if f32 v23 <= v24 then
-					v24 = fmul(v16, v16)
-					v23 = v24
-					v24 = fma(v17, v17, v23)
-					v23 = v24
-					v24 = fma(v18, v18, v23)
-					v23 = v24
-					v24 = fmax(v23, 925353388)
-					v23 = v24
-					v24 = frsq(v23)
-					v23 = v24
-					v24 = fmul(v4, v16)
-					v3 = v24
-					v24 = fma(v5, v17, v3)
-					v3 = v24
-					v24 = fma(v6, v18, v3)
-					v3 = v24
-					v24 = fmul(v3, v10)
-					v3 = v24
-					v24 = fmul(v3, v23)
-					v3 = v24
-					v24 = fmax(v3, 0)
-					v3 = v24
-					v24 = fmul(v3, v19)
-					v3 = v24
-					v24 = fmul(v3, v11)
-					v3 = v24
+				v34 = 1069547520
+				if f32 v26 < v34 then
+					v34 = fmul(v17, v17)
+					v24 = v34
+					v34 = fma(v18, v18, v24)
+					v24 = v34
+					v34 = fma(v19, v19, v24)
+					v24 = v34
+					v34 = fmax(v24, 925353388)
+					v24 = v34
+					v34 = frsq(v24)
+					v24 = v34
+					v34 = fmul(v4, v17)
+					v3 = v34
+					v34 = fma(v5, v18, v3)
+					v3 = v34
+					v34 = fma(v6, v19, v3)
+					v3 = v34
+					v34 = fmul(v3, v10)
+					v3 = v34
+					v34 = fmul(v3, v24)
+					v3 = v34
+					v34 = fmax(v3, 0)
+					v3 = v34
+					v34 = fmul(v3, v20)
+					v3 = v34
+					v34 = fmul(v3, v11)
+					v3 = v34
 				else
-					v24 = fsub(v16, v7)
-					v16 = v24
-					v24 = fsub(v17, v8)
-					v17 = v24
-					v24 = fsub(v18, v9)
-					v18 = v24
-					v24 = fmul(v16, v16)
-					v3 = v24
-					v24 = fma(v17, v17, v3)
-					v3 = v24
-					v24 = fma(v18, v18, v3)
-					v3 = v24
-					v24 = fmul(v4, v16)
-					v16 = v24
-					v24 = fma(v5, v17, v16)
-					v16 = v24
-					v24 = fma(v6, v18, v16)
-					v16 = v24
-					v24 = fmul(v16, v10)
-					v16 = v24
-					v24 = fmax(v3, 925353388)
-					v17 = v24
-					v24 = frsq(v17)
-					v17 = v24
-					v24 = fmul(v16, v17)
-					v16 = v24
-					v24 = fmax(v16, 0)
-					v16 = v24
-					v25 = v3
-					v25 = fneg(v25)
-					v26 = 1065353216
-					v24 = fma(v25, v23, v26)
-					v18 = v24
-					v24 = fsat(v18)
-					v18 = v24
-					v24 = fmul(v18, v18)
-					v18 = v24
-					v25 = 1039516303
-					v26 = 1065353216
-					v24 = fma(v3, v25, v26)
-					v3 = v24
-					v24 = frcp(v3)
-					v3 = v24
-					v24 = fmul(v3, v18)
-					v3 = v24
-					v24 = fmul(v3, v16)
-					v3 = v24
-					v24 = fmul(v3, v19)
-					v3 = v24
+					v34 = fsub(v17, v7)
+					v17 = v34
+					v34 = fsub(v18, v8)
+					v18 = v34
+					v34 = fsub(v19, v9)
+					v19 = v34
+					v34 = fmul(v17, v17)
+					v3 = v34
+					v34 = fma(v18, v18, v3)
+					v3 = v34
+					v34 = fma(v19, v19, v3)
+					v3 = v34
+					v34 = 1080033280
+					if f32 v26 >= v34 then
+						v34 = v16
+						v35 = 1059061760
+						(v29, v30, v31, v32) = sample2d(tex0, v34, v35)
+						v16 = fmul(v17, v29)
+						v16 = fma(v18, v30, v16)
+						v16 = fma(v19, v31, v16)
+						v34 = v16
+						v34 = fneg(v34)
+						v36 = fmax(v3, 925353388)
+						v35 = frsq(v36)
+						v16 = fmul(v34, v35)
+						if f32 v16 < v32 then
+							v34 = 0
+							v20 = v34
+						else
+							if f32 v16 < v25 then
+								v34 = fsub(v16, v32)
+								v36 = fsub(v25, v32)
+								v35 = frcp(v36)
+								v33 = fmul(v34, v35)
+								v36 = fmul(v20, v33)
+								v35 = fmul(v36, v33)
+								v37 = 1077936128
+								v39 = 1073741824
+								v38 = fmul(v39, v33)
+								v36 = fsub(v37, v38)
+								v34 = fmul(v35, v36)
+								v20 = v34
+							end
+						end
+					end
+					v34 = fmul(v4, v17)
+					v17 = v34
+					v34 = fma(v5, v18, v17)
+					v17 = v34
+					v34 = fma(v6, v19, v17)
+					v17 = v34
+					v34 = fmul(v17, v10)
+					v17 = v34
+					v34 = fmax(v3, 925353388)
+					v18 = v34
+					v34 = frsq(v18)
+					v18 = v34
+					v34 = fmul(v17, v18)
+					v17 = v34
+					v34 = fmax(v17, 0)
+					v17 = v34
+					v35 = v3
+					v35 = fneg(v35)
+					v36 = 1065353216
+					v34 = fma(v35, v24, v36)
+					v19 = v34
+					v34 = fsat(v19)
+					v19 = v34
+					v34 = fmul(v19, v19)
+					v19 = v34
+					v35 = 1039516303
+					v36 = 1065353216
+					v34 = fma(v3, v35, v36)
+					v3 = v34
+					v34 = frcp(v3)
+					v3 = v34
+					v34 = fmul(v3, v19)
+					v3 = v34
+					v34 = fmul(v3, v17)
+					v3 = v34
+					v34 = fmul(v3, v20)
+					v3 = v34
 				end
 			end
-			v24 = 0
-			if f32 v3 > v24 then
-				v24 = fma(v20, v3, v0)
-				v0 = v24
-				v24 = fma(v21, v3, v1)
-				v1 = v24
-				v24 = fma(v22, v3, v2)
-				v2 = v24
+			v34 = 0
+			if f32 v3 > v34 then
+				v34 = fma(v21, v3, v0)
+				v0 = v34
+				v34 = fma(v22, v3, v1)
+				v1 = v34
+				v34 = fma(v23, v3, v2)
+				v2 = v34
 			end
-			v14 = v14 + 1
+			v15 = v15 + 1
 		end
 	end
 	v11 = fmul(v5, v10)
 	v11 = fmax(v11, 0)
-	v24 = 1041194025
-	v25 = u_51
-	v11 = fma(v11, v24, v25)
-	v24 = fadd(v0, v11)
-	v0 = v24
-	v24 = fadd(v1, v11)
-	v1 = v24
-	v24 = fadd(v2, v11)
-	v2 = v24
-	v25 = u_32
-	v26 = u_36
-	v24 = fma(v0, v25, v26)
-	v0 = v24
-	v25 = u_33
-	v26 = u_37
-	v24 = fma(v1, v25, v26)
-	v1 = v24
-	v25 = u_34
-	v26 = u_38
-	v24 = fma(v2, v25, v26)
-	v2 = v24
+	v34 = 1041194025
+	v11 = fma(v11, v34, v12)
+	v34 = fadd(v0, v11)
+	v0 = v34
+	v34 = fadd(v1, v11)
+	v1 = v34
+	v34 = fadd(v2, v11)
+	v2 = v34
+	v35 = u_32
+	v36 = u_36
+	v34 = fma(v0, v35, v36)
+	v0 = v34
+	v35 = u_33
+	v36 = u_37
+	v34 = fma(v1, v35, v36)
+	v1 = v34
+	v35 = u_34
+	v36 = u_38
+	v34 = fma(v2, v35, v36)
+	v2 = v34
 	v11 = fadd(v0, 1065353216)
 	v11 = frcp(v11)
-	v24 = fmul(v0, v11)
-	v0 = v24
+	v34 = fmul(v0, v11)
+	v0 = v34
 	v11 = fadd(v1, 1065353216)
 	v11 = frcp(v11)
-	v24 = fmul(v1, v11)
-	v1 = v24
+	v34 = fmul(v1, v11)
+	v1 = v34
 	v11 = fadd(v2, 1065353216)
 	v11 = frcp(v11)
-	v24 = fmul(v2, v11)
-	v2 = v24
-	v24 = u_35
-	v3 = v24
+	v34 = fmul(v2, v11)
+	v2 = v34
+	v34 = u_35
+	v3 = v34
 	end_shader
 end
 
@@ -4651,5 +4687,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=9c1c7df9f6499bba21c3e14ee7394f267b7e925a3c696f17f987eee5909620a5
+// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=2147d38b1a883f8cb12a4cb20a6067ba451a9c359a1ecb4749199c41aabdd3ed
 // @hydro-provenance-end

@@ -35,6 +35,7 @@ export const LIGHT_DIR:      u32 = 1
 export const LIGHT_POINT:    u32 = 2
 export const LIGHT_AMBIENT:  u32 = 3
 export const LIGHT_SPOT:     u32 = 4
+export const LIGHT_TEX_ROWS: u32 = 4
 
 export const UBO_STRIDE:     u64 = 256
 export const VERTEX_STRIDE:  u32 = 48
@@ -2364,6 +2365,8 @@ export function Scene.add_spot_light(self: *Scene, desc: *const SpotLightDesc): 
 	if self.light_count >= self.light_cap then
 		return bt.ERR_OOM
 	end
+	if not (desc.outer_cos >= -1.0 and desc.inner_cos <= 1.0 and desc.inner_cos >= desc.outer_cos) then return bt.ERR_INVALID end
+	if desc.cast_shadow ~= 0 then return bt.ERR_UNSUPPORTED end
 	local dx = desc.dir.x
 	local dy = desc.dir.y
 	local dz = desc.dir.z
@@ -2427,59 +2430,43 @@ export function Scene.set_light_range(self: *Scene, light_idx: u32, range: f32):
 	return bt.OK
 end
 
-// Pack ALL active lights into a 2-row RGBA32F data texture (width = max_lights, height = 2)
-// Row 0 texel k: (pos_or_neg_dir.xyz, intensity); Row 1 texel k: (r, g, b, inv_range2 [0=dir, >0=point/spot, -1=ambient])
-export function scene_pack_lights_tex(scene: *const Scene, dst_rgba32f: *f32, max_lights: u32): u32
-	if scene == nil or scene.lights == nil or dst_rgba32f == nil or max_lights == 0 then
-		return 0
-	end
-	local row1_base: usize = (max_lights as usize) * 4
-	local out_n: u32 = 0
-	local rgb: [4]f32
+// Tight RGBA32F rows: position/intensity, color/range, direction/outer cosine,
+// inner cosine/kind. Upload the returned width, not the storage capacity.
+export function scene_pack_lights_tex(scene: *const Scene, dst: *f32, capacity: u32): (i32, u32)
+	if scene == nil or dst == nil then return bt.ERR_INVALID, 0 end
+	local width: u32 = 0
 	for i in 0 ..< scene.light_count do
-		if out_n >= max_lights then break end
-		local lt = &scene.lights[i as usize]
-		if lt.enabled ~= 0 then
-			local r0: usize = (out_n as usize) * 4
-			local r1: usize = row1_base + r0
-			color_from_hex(lt.color_hex, &rgb[0])
-			if lt.kind == LIGHT_DIR then
-				dst_rgba32f[r0 + 0] = -lt.x
-				dst_rgba32f[r0 + 1] = -lt.y
-				dst_rgba32f[r0 + 2] = -lt.z
-				dst_rgba32f[r0 + 3] = lt.intensity
-				dst_rgba32f[r1 + 0] = rgb[0]
-				dst_rgba32f[r1 + 1] = rgb[1]
-				dst_rgba32f[r1 + 2] = rgb[2]
-				dst_rgba32f[r1 + 3] = 0.0
-			elseif lt.kind == LIGHT_AMBIENT then
-				dst_rgba32f[r0 + 0] = 0.0
-				dst_rgba32f[r0 + 1] = 0.0
-				dst_rgba32f[r0 + 2] = 0.0
-				dst_rgba32f[r0 + 3] = lt.intensity
-				dst_rgba32f[r1 + 0] = rgb[0]
-				dst_rgba32f[r1 + 1] = rgb[1]
-				dst_rgba32f[r1 + 2] = rgb[2]
-				dst_rgba32f[r1 + 3] = -1.0
-			else
-				// LIGHT_POINT or LIGHT_SPOT
-				local inv_r2: f32 = 0.000001
-				if lt.range > 0.0001 then
-					inv_r2 = 1.0 / (lt.range * lt.range)
-				end
-				dst_rgba32f[r0 + 0] = lt.x
-				dst_rgba32f[r0 + 1] = lt.y
-				dst_rgba32f[r0 + 2] = lt.z
-				dst_rgba32f[r0 + 3] = lt.intensity
-				dst_rgba32f[r1 + 0] = rgb[0]
-				dst_rgba32f[r1 + 1] = rgb[1]
-				dst_rgba32f[r1 + 2] = rgb[2]
-				dst_rgba32f[r1 + 3] = inv_r2
-			end
-			out_n = out_n + 1
-		end
+		if scene.lights[i as usize].enabled ~= 0 then width = width + 1 end
 	end
-	return out_n
+	if width > capacity then return bt.ERR_OVERFLOW, width end
+	local stride = (width as usize) * 4
+	local col: usize = 0
+	for i in 0 ..< scene.light_count do
+		local lt = &scene.lights[i as usize]
+		if lt.enabled == 0 then continue end
+		local sign: f32 = 1.0
+		if lt.kind == LIGHT_DIR then sign = -1.0 end
+		dst[col] = sign * lt.x
+		dst[col + 1] = sign * lt.y
+		dst[col + 2] = sign * lt.z
+		dst[col + 3] = lt.intensity
+		local row = col + stride
+		color_from_hex(lt.color_hex, &dst[row])
+		dst[row + 3] = 0.0
+		if lt.range > 0.0001 then dst[row + 3] = 1.0 / (lt.range * lt.range) end
+		row = row + stride
+		dst[row] = lt.dir_x
+		dst[row + 1] = lt.dir_y
+		dst[row + 2] = lt.dir_z
+		dst[row + 3] = lt.outer_cos
+		row = row + stride
+		dst[row] = lt.inner_cos
+		dst[row + 1] = lt.kind as f32
+		dst[row + 2] = scene.ambient
+		dst[row + 3] = 0.0
+		col = col + 4
+	end
+	return bt.OK, width
 end
 
 function node_local_max_scale(nd: *const SceneNode): f32
@@ -3173,7 +3160,7 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 	mp[2] = wp[2]
 
 	// Zero-collision bottom row of model (never read by basic/standard/game VS):
-	// model[12] = eff_flags bitcast, model[13] = pt_inv_range2, model[14] = alpha_cutoff, model[15] = 1.0
+	// model[12] = eff_flags bitcast, model[13] = pt_inv_range2, model[14] = alpha_cutoff, model[15] = active light count bitcast
 	local eff_flags: u32 = nd.mat.flags
 	if nd.mat.alpha_cutoff > 0.0 then
 		eff_flags = eff_flags | MAT_FLG_ALPHA_KILL
@@ -3182,7 +3169,8 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 	u.model[12] = flg_bits.f
 	u.model[13] = tail.pt_inv_range2
 	u.model[14] = nd.mat.alpha_cutoff
-	u.model[15] = 1.0
+	local count_bits: FloatBits = { u = tail.active_lights }
+	u.model[15] = count_bits.f
 
 	color_from_hex(nd.mat.color_hex, &u.base_color[0])
 	u.base_color[3] = nd.mat.opacity
