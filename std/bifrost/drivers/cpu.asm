@@ -8543,24 +8543,47 @@ contract cpu_aot_cb
 	align 4
 	dispatch_indirect:
 		do
-			let cmd @ abi.s0, cdev @ abi.s1, off @ abi.s2
+			let cmd @ abi.s0, address @ abi.s1, off @ abi.s2
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-			let t0 @ abi.t0, r0 @ abi.ret0
+			let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(d: bt.Dispatch), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				cmd := a0
-				t0 = mem64[cmd + bt.Cmd.dev]
-				cdev = mem64[t0 + bt.Device.state]
+				address := a1
 				off := a2
-				a0 := cdev
-				invoke _va_to_host
+				addr_stack @a0, frame.d
+				a1 = bt.Dispatch.SIZE
+				invoke core._zero
+				t0 = mem64[cmd + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 = mem64[t0 + bt.Device.state]
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a1 := address
+				invoke _va_to_host_strict
 				if r0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				// Indirect Dispatch reads 12 bytes (gx, gy, gz): offset must leave all 12 mapped.
+				if r1 <u 12 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				r1 -= 12
+				if off >u r1 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				r0 += off
-				addr_stack @a0, frame.d
-				a1 = bt.Dispatch.SIZE
-				invoke core._zero
 				t0:32 = mem32[r0 + 0]
 				mem32[stack + frame.d + bt.Dispatch.gx] = t0:32
 				t0:32 = mem32[r0 + 4]

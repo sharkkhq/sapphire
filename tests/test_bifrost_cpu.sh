@@ -7,6 +7,9 @@
 #   4. DMA copy (B2B, FILL32, B2T, T2B)
 #   5. Multi-core Compute dispatch (2D workgroups, 3D sysvals, push constants):
 #      AOT NEON (aapcs64), AOT SSE2 (sysv_x64), AOT AVX2 (sysv_x64 -cpu max), SHADER_IR interp
+#   5b. Indirect compute dispatch (bf.bind + nonzero buffer offset + 12-byte slab bounds):
+#      - Bound pipeline reads {gx,gy,gz} from buf_va+offset, writes real output via BDA push-constant VA
+#      - Offset leaving <12 bytes (or null VA) rejected with Status.INVALID
 #   6. Full 3D Graphics Pipeline (AOT NEON/SSE2/AVX2 + SHADER_IR interp):
 #      - Clear + RGB triangle + perspective varyings + bit-exact pixel hash across ISAs
 #      - Early-Z depth test (near beats far regardless of draw order)
@@ -80,6 +83,27 @@ shader compute cs_grid, local=(4, 2, 1)
 	b   = bias
 	val = val + b
 	store32 out_buf[idx], val
+	end_shader
+end
+
+// ---- Portable Indirect Compute Shader: out[gy*16 + gx] = gx * 100 + gy via BDA push-constant ptr ----
+shader compute cs_ind, local=(4, 2, 1)
+	uniform ptr_lo @ 0
+	uniform ptr_hi @ 1
+	let gx @ v0, gy @ v1, idx @ v2, tmp @ v3, val @ v4, lo @ v5, hi @ v6
+	gx = global_id.x
+	gy = global_id.y
+	idx = gy << 4
+	idx = idx + gx
+	idx = idx << 2
+	tmp = 100
+	val = gx * tmp
+	val = val + gy
+	lo = ptr_lo
+	hi = ptr_hi
+	tmp = idx
+	lo = lo + tmp
+	store32_bda lo, hi, 0, val
 	end_shader
 end
 
@@ -219,7 +243,7 @@ _start:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nadp: u32, pipe_cs_aot: u64, pipe_cs_ir: u64, pipe_col_aot: u64, pipe_col_ir: u64, pipe_cull: u64, pipe_disc: u64, pipe_blend: u64, pipe_tex: u64, pipe_mrt: u64, hash_aot: u64, hash_ir: u64, push: u32[4], fence: bt.Fence, p: pool.Pool, d: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, cmd: bt.Cmd, cp_desc: bt.ComputeDesc, gp_desc: bt.GfxDesc, disp: bt.Dispatch, cp: bt.Copy, td: bt.TextureDesc, tex_c0: bt.Texture, tex_c1: bt.Texture, tex_d: bt.Texture, tex_src: bt.Texture, pass: bt.Pass, dr: bt.Draw, adps: bt.Adapter[8]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nadp: u32, pipe_cs_aot: u64, pipe_cs_ir: u64, pipe_cs_ind_aot: u64, pipe_cs_ind_ir: u64, pipe_col_aot: u64, pipe_col_ir: u64, pipe_cull: u64, pipe_disc: u64, pipe_blend: u64, pipe_tex: u64, pipe_mrt: u64, hash_aot: u64, hash_ir: u64, push: u32[4], push_ind: u32[4], fence: bt.Fence, p: pool.Pool, d: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, cmd: bt.Cmd, cp_desc: bt.ComputeDesc, gp_desc: bt.GfxDesc, disp: bt.Dispatch, cp: bt.Copy, td: bt.TextureDesc, tex_c0: bt.Texture, tex_c1: bt.Texture, tex_d: bt.Texture, tex_src: bt.Texture, pass: bt.Pass, dr: bt.Draw, adps: bt.Adapter[8]), align 16
 
 			// ==== T1: cpu_count() & multi-core std/os/pool.asm parallel_for ====
 			invoke thr.cpu_count
@@ -517,6 +541,255 @@ _start:
 				end
 				if t1:32 ~= a0:32 then
 					err = 43
+					goto .fail
+				end
+				i += 1
+			end
+
+			// ==== T4b: Indirect Compute Dispatch (bound pipeline + nonzero byte offset + 12B bounds) ====
+			// Build AOT + SHADER_IR pipelines for cs_ind (writes through a BDA VA in push constants).
+			addr_stack @a0, frame.cp_desc
+			a1 = bt.ComputeDesc.SIZE
+			invoke bcore._zero
+			addr_stack @a1, frame.cp_desc
+			t0:32 = bt.ProgramKind.NATIVE
+			mem32[a1 + bt.ComputeDesc.prog + bt.Program.kind] = t0:32
+			t0:32 = AOT_ISA_ID
+			mem32[a1 + bt.ComputeDesc.prog + bt.Program.isa_id] = t0:32
+			addr.near @t0, sh_cs_ind_aot
+			mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_ptr] = t0
+			t0:32 = 4
+			mem32[a1 + bt.ComputeDesc.prog + bt.Program.local_x] = t0:32
+			t0:32 = 2
+			mem32[a1 + bt.ComputeDesc.prog + bt.Program.local_y] = t0:32
+			t0:32 = 1
+			mem32[a1 + bt.ComputeDesc.prog + bt.Program.local_z] = t0:32
+			a0 := dev
+			addr_stack @a2, frame.pipe_cs_ind_aot
+			invoke bf.new_compute
+			if r0 ~= bt.Status.OK then
+				err = 44
+				goto .fail
+			end
+
+			addr_stack @a1, frame.cp_desc
+			t0:32 = bt.ProgramKind.SHADER_IR
+			mem32[a1 + bt.ComputeDesc.prog + bt.Program.kind] = t0:32
+			addr.near @t0, sh_cs_ind_ir
+			mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_ptr] = t0
+			movi @t0, sh_cs_ind_ir_end - sh_cs_ind_ir
+			mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_bytes] = t0
+			a0 := dev
+			addr_stack @a2, frame.pipe_cs_ind_ir
+			invoke bf.new_compute
+			if r0 ~= bt.Status.OK then
+				err = 45
+				goto .fail
+			end
+
+			// Zero AOT (slab+12288) + IR (slab+12544) output windows; seed indirect buffers.
+			addr_stack @a2, frame.slab
+			r_tmp = mem64[a2 + bt.Slab.cpu_va]
+			movi @t0, 12288
+			a0 := r_tmp
+			a0 += t0
+			a1 = 512
+			invoke bcore._zero
+
+			// Decoy descriptor at buf_va+0: {1,1,1} — executes only if offset is ignored.
+			movi @t0, 16384
+			a0 := r_tmp
+			a0 += t0
+			t1:32 = 1
+			mem32[a0 + 0] = t1:32
+			mem32[a0 + 4] = t1:32
+			mem32[a0 + 8] = t1:32
+			mem32[a0 + 12] = t1:32
+
+			// Real descriptor at buf_va+64: {gx=3, gy=2, gz=1} with sentinels before/after the 12 bytes.
+			movi @t0, 16444
+			a0 := r_tmp
+			a0 += t0
+			movi @t1:32, 0xA5A5A5A5
+			mem32[a0 + 0] = t1:32
+			t1:32 = 3
+			mem32[a0 + 4] = t1:32
+			t1:32 = 2
+			mem32[a0 + 8] = t1:32
+			t1:32 = 1
+			mem32[a0 + 12] = t1:32
+			movi @t1:32, 0x5A5A5A5A
+			mem32[a0 + 16] = t1:32
+
+			a0 := dev
+			a1 := c_ptr
+			a2 = 0
+			invoke bf.begin
+			if r0 ~= bt.Status.OK then
+				err = 46
+				goto .fail
+			end
+
+			// AOT indirect dispatch: push constants 0/1 = slab.gpu_va + 12288.
+			addr_stack @a2, frame.slab
+			t0 = mem64[a2 + bt.Slab.gpu_va]
+			movi @t1, 12288
+			t0 += t1
+			addr_stack @a2, frame.push_ind
+			mem32[a2 + 0] = t0:32
+			t0 >>= 32
+			mem32[a2 + 4] = t0:32
+			a0 := c_ptr
+			a1 = bt.Stage.COMPUTE
+			addr_stack @a2, frame.push_ind
+			a3 = 8
+			invoke bf.constants
+			if r0 ~= bt.Status.OK then
+				err = 47
+				goto .fail
+			end
+			a0 := c_ptr
+			a1 = mem64[stack + frame.pipe_cs_ind_aot]
+			invoke bf.bind
+			if r0 ~= bt.Status.OK then
+				err = 48
+				goto .fail
+			end
+			a0 := c_ptr
+			addr_stack @a2, frame.slab
+			a1 = mem64[a2 + bt.Slab.gpu_va]
+			movi @t0, 16384
+			a1 += t0
+			movi @a2, 64
+			invoke bf.dispatch_indirect
+			if r0 ~= bt.Status.OK then
+				err = 49
+				goto .fail
+			end
+
+			// SHADER_IR indirect dispatch: rebind pipeline + push constants 0/1 = slab.gpu_va + 12544.
+			addr_stack @a2, frame.slab
+			t0 = mem64[a2 + bt.Slab.gpu_va]
+			movi @t1, 12544
+			t0 += t1
+			addr_stack @a2, frame.push_ind
+			mem32[a2 + 0] = t0:32
+			t0 >>= 32
+			mem32[a2 + 4] = t0:32
+			a0 := c_ptr
+			a1 = bt.Stage.COMPUTE
+			addr_stack @a2, frame.push_ind
+			a3 = 8
+			invoke bf.constants
+			if r0 ~= bt.Status.OK then
+				err = 47
+				goto .fail
+			end
+			a0 := c_ptr
+			a1 = mem64[stack + frame.pipe_cs_ind_ir]
+			invoke bf.bind
+			if r0 ~= bt.Status.OK then
+				err = 48
+				goto .fail
+			end
+			a0 := c_ptr
+			addr_stack @a2, frame.slab
+			a1 = mem64[a2 + bt.Slab.gpu_va]
+			movi @t0, 16384
+			a1 += t0
+			movi @a2, 64
+			invoke bf.dispatch_indirect
+			if r0 ~= bt.Status.OK then
+				err = 49
+				goto .fail
+			end
+
+			// Exact boundary: offset leaving exactly 12 bytes is accepted ({0,0,0} -> grid 1,1,1).
+			addr_stack @a2, frame.slab
+			a3 = mem64[a2 + bt.Slab.cpu_va]
+			t0 = mem64[a2 + bt.Slab.size]
+			t0 -= 12
+			a3 += t0
+			t0 = 0
+			mem64[a3] = t0
+			mem32[a3 + 8] = t0:32
+			a0 := c_ptr
+			addr_stack @a2, frame.slab
+			a1 = mem64[a2 + bt.Slab.gpu_va]
+			t0 = mem64[a2 + bt.Slab.size]
+			t0 -= 12
+			a2 := t0
+			invoke bf.dispatch_indirect
+			if r0 ~= bt.Status.OK then
+				err = 34
+				goto .fail
+			end
+			// Bounds: offset leaving <12 bytes must be rejected as Status.INVALID.
+			a0 := c_ptr
+			addr_stack @a2, frame.slab
+			a1 = mem64[a2 + bt.Slab.gpu_va]
+			t0 = mem64[a2 + bt.Slab.size]
+			t0 -= 11
+			a2 := t0
+			invoke bf.dispatch_indirect
+			movi @t0, bt.Status.INVALID
+			if r0 ~= t0 then
+				err = 56
+				goto .fail
+			end
+			// Null buffer VA must also be rejected.
+			a0 := c_ptr
+			a1 = 0
+			a2 = 0
+			invoke bf.dispatch_indirect
+			movi @t0, bt.Status.INVALID
+			if r0 ~= t0 then
+				err = 57
+				goto .fail
+			end
+
+			a0 := c_ptr
+			invoke bf.finish
+			a0 := dev
+			a1 = bt.Queue.COMPUTE
+			a2 := c_ptr
+			addr_stack @a3, frame.fence
+			invoke bf.submit
+			if r0 ~= bt.Status.OK then
+				err = 58
+				goto .fail
+			end
+
+			// Verify AOT + SHADER_IR indirect outputs: rows 0..3, cols 0..11 written; sentinel cols 12..15 stay 0.
+			addr_stack @a2, frame.slab
+			r_tmp = mem64[a2 + bt.Slab.cpu_va]
+			i = 0
+			while i <u 64 do
+				a0:32 = i:32
+				a0:32 &= 15
+				a1:32 = i:32
+				a1:32 >>= 4
+				if a0:32 >=u 12 then
+					a0:32 = 0
+				else
+					a2:32 = 100
+					a0:32 *= a2:32
+					a0:32 += a1:32
+				end
+				a3 := r_tmp
+				movi @t0, 12288
+				a3 += t0
+				t0:32 = mem32[a3 + i * 4]
+				if t0:32 ~= a0:32 then
+					err = 32
+					goto .fail
+				end
+				a3 := r_tmp
+				movi @t0, 12544
+				a3 += t0
+				t1:32 = mem32[a3 + i * 4]
+				if t1:32 ~= a0:32 then
+					err = 33
 					goto .fail
 				end
 				i += 1
@@ -1188,9 +1461,21 @@ else
 end
 
 align 16
+sh_cs_ind_aot:
+if_gpu cpu_x64_avx2
+	emit cs_ind as cpu_x64_avx2
+else
+	emit cs_ind as cpu
+end
+
+align 16
 sh_cs_ir:
 	emit cs_grid as shader_ir
 sh_cs_ir_end:
+align 16
+sh_cs_ind_ir:
+	emit cs_ind as shader_ir
+sh_cs_ind_ir_end:
 align 16
 sh_vs_ir:
 	emit vs_pass as shader_ir
