@@ -1490,8 +1490,29 @@ export shader fragment standard_multilight_fs
 	n_inv = rsqrt(n_inv)
 	local sh: f32 = 1.0
 
-	// Optional 4-tap PCF shadow lookup from tex1 (R32F linear shadow map) when (mat_flags & 64) != 0
-	if (u.mat_flags & 64) ~= 0 then
+	// A projected spot borrows the four single-light vectors for row-major light VP.
+	out_col.w = 0.0
+	if (u.mat_flags & 1024) ~= 0 then
+		out_col.x = fma(u.light_dir_int.x, v.wpx, u.light_dir_int.w)
+		out_col.x = fma(u.light_dir_int.y, v.wpy, out_col.x)
+		out_col.x = fma(u.light_dir_int.z, v.wpz, out_col.x)
+		out_col.y = fma(u.light_col_amb.x, v.wpx, u.light_col_amb.w)
+		out_col.y = fma(u.light_col_amb.y, v.wpy, out_col.y)
+		out_col.y = fma(u.light_col_amb.z, v.wpz, out_col.y)
+		out_col.z = fma(u.pt_pos_int.x, v.wpx, u.pt_pos_int.w)
+		out_col.z = fma(u.pt_pos_int.y, v.wpy, out_col.z)
+		out_col.z = fma(u.pt_pos_int.z, v.wpz, out_col.z)
+		local cw: f32 = fma(u.pt_col_pad.x, v.wpx, u.pt_col_pad.w)
+		cw = fma(u.pt_col_pad.y, v.wpy, cw)
+		cw = fma(u.pt_col_pad.z, v.wpz, cw)
+		if cw > 0.0 and out_col.z >= 0.0 and out_col.z <= cw and out_col.x >= -cw and out_col.x <= cw and out_col.y >= -cw and out_col.y <= cw then
+			cw = rcp(cw)
+			out_col.x = fma(out_col.x, cw * 0.5, 0.5)
+			out_col.y = fma(out_col.y, cw * -0.5, 0.5)
+			out_col.z = fma(out_col.z, cw, -0.0005)
+			out_col.w = u.pt_inv_range2 * 0.5
+		end
+	elseif (u.mat_flags & 64) ~= 0 then
 		out_col.x = v.wpx - u.pt_pos_int.x
 		out_col.x = fma(out_col.x, u.pt_pos_int.w, 0.5)
 		out_col.y = v.wpz - u.pt_pos_int.z
@@ -1501,6 +1522,8 @@ export shader fragment standard_multilight_fs
 		out_col.z = out_col.z - u.pt_col_pad.x
 		out_col.w = u.pt_col_pad.y
 		if out_col.w <= 0.0 then out_col.w = 0.0009765625 end
+	end
+	if out_col.w > 0.0 then
 		sh = 0.0
 		local s0: f32x4 = sample2d(tex1, out_col.x - out_col.w, out_col.y - out_col.w)
 		if s0.x >= out_col.z then sh = sh + 0.25 end
@@ -1550,7 +1573,7 @@ export shader fragment standard_multilight_fs
 				out_col.w = out_col.w * r1.w
 				out_col.w = max(out_col.w, 0.0)
 				out_col.w = out_col.w * r0.w
-				out_col.w = out_col.w * sh
+				if (u.mat_flags & 1024) == 0 then out_col.w = out_col.w * sh end
 			else
 				// Point / spot light (r0.xyz = pos, r0.w = intensity, r1.w = inv_range2)
 				r0.x = r0.x - v.wpx
@@ -1560,6 +1583,7 @@ export shader fragment standard_multilight_fs
 				out_col.w = fma(r0.y, r0.y, out_col.w)
 				out_col.w = fma(r0.z, r0.z, out_col.w)
 				if params.y >= 3.5 then
+					if params.w > 0.0 and (u.mat_flags & 1024) ~= 0 then r0.w = r0.w * sh end
 					local cone: f32x4 = sample2d(tex0, lu, 0.625)
 					local cosine: f32 = r0.x * cone.x
 					cosine = fma(r0.y, cone.y, cosine)
@@ -1624,11 +1648,31 @@ end
 // 4e. Projected Shadow-Map Depth Shaders (Universal R32F/RGBA32F MRT0)
 export shader vertex shadow_depth_vs
 	uniform u: DrawUniforms @ 0
+	texture transforms: texture2d @ 0
+	input iid: u32 @ instance_id
 	input pos: f32x4 @ in_pos
 	output clip: f32x4 @ clip_pos
 	output link: ShadowLink @ varyings
 
 	local p: f32x4 = pos
+	if u.model[12] > 0.0 then
+		local tu: f32 = ((iid as f32) + 0.5) * u.model[0]
+		local row0: f32x4 = sample2d(transforms, tu, 0.125)
+		p.x = row0.x * pos.x
+		p.x = fma(row0.y, pos.y, p.x)
+		p.x = fma(row0.z, pos.z, p.x)
+		p.x = fma(row0.w, pos.w, p.x)
+		local row1: f32x4 = sample2d(transforms, tu, 0.375)
+		p.y = row1.x * pos.x
+		p.y = fma(row1.y, pos.y, p.y)
+		p.y = fma(row1.z, pos.z, p.y)
+		p.y = fma(row1.w, pos.w, p.y)
+		local row2: f32x4 = sample2d(transforms, tu, 0.625)
+		p.z = row2.x * pos.x
+		p.z = fma(row2.y, pos.y, p.z)
+		p.z = fma(row2.z, pos.z, p.z)
+		p.z = fma(row2.w, pos.w, p.z)
+	end
 	clip.x = u.mvp[0] * p.x
 	clip.x = fma(u.mvp[1], p.y, clip.x)
 	clip.x = fma(u.mvp[2], p.z, clip.x)

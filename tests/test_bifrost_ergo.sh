@@ -387,31 +387,6 @@ struct DebugCustomCtx
 	lb:          *dbg.LineBatcher
 	pb:          *dbg.PointBatcher
 	cam:         *const sc.Camera
-	// Optional instanced draw (used in Section 3 live AMD)
-	inst_pipe:   bt.Handle
-	inst_geo:    *const sc.Geometry
-	inst_ubo_va: u64
-	inst_tbl_va: u64
-	inst_count:  u32
-	_pad0:       u32
-end
-
-struct InstDrawUbo
-	mvp:            [16]f32
-	inv_tex_w:      f32
-	model_rest:     [11]f32
-	mat_flags:      u32
-	pt_inv_range2:  f32
-	alpha_cutoff:   f32
-	model_pad:      f32
-	base_color:     [4]f32
-	emissive_rough: [4]f32
-	cam_pos_metal:  [4]f32
-	light_dir_int:  [4]f32
-	light_col_amb:  [4]f32
-	pt_pos_int:     [4]f32
-	pt_col_pad:     [4]f32
-	extra:          [4]u32
 end
 
 struct ErgoState
@@ -465,26 +440,9 @@ function hash_bgra_rect(base: u64, pitch: u32, w: u32, h: u32, seed: u64): u64
 	return acc
 end
 
-function custom_debug_and_inst_cb(cmd: *bt.Cmd, ctx_u64: u64): i32
+function custom_debug_cb(cmd: *bt.Cmd, ctx_u64: u64): i32
 	local ctx = ctx_u64 as *DebugCustomCtx
 	local rc: i32 = bt.OK
-	if ctx.inst_count > 0 and ctx.inst_pipe.gen ~= 0 and ctx.inst_geo ~= nil then
-		rc = bf.constants(cmd, 3, ctx.inst_ubo_va as *const u8, 256)
-		if rc ~= bt.OK then return rc end
-		local dr: bt.Draw = {
-			pipeline     = ctx.inst_pipe,
-			vb_va        = ctx.inst_geo.vb_va,
-			ib_va        = ctx.inst_geo.ib_va,
-			idx_type     = ctx.inst_geo.idx_type,
-			count        = ctx.inst_geo.idx_count,
-			instances    = ctx.inst_count,
-			vb_stride    = sc.VERTEX_STRIDE,
-			tex_table_va = ctx.inst_tbl_va,
-			..0
-		}
-		rc = bf.draw(cmd, &dr)
-		if rc ~= bt.OK then return rc end
-	end
 	if ctx.lb ~= nil then
 		rc = dbg.lines_flush(ctx.lb, cmd, ctx.cam)
 		if rc ~= bt.OK then return rc end
@@ -1513,9 +1471,8 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	// ---- 9. Single-bt.Cmd Multi-Pass Frame! ----
 	st.dctx = {
 		lb = &st.lb, pb = &st.pb, cam = &st.cam,
-		inst_pipe = { id = 0, gen = 0 }, inst_geo = nil, inst_ubo_va = 0, inst_tbl_va = 0, inst_count = 0, _pad0 = 0
 	}
-	st.renderer:set_custom_pass(custom_debug_and_inst_cb, (&st.dctx) as u64)
+	st.renderer:set_custom_pass(custom_debug_cb, (&st.dctx) as u64)
 
 	local hdr_rt: sc.RenderTargetDesc
 	post.post_hdr_target(&st.pchain, &hdr_rt)
@@ -1817,7 +1774,6 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	local aux_slab: bt.Slab
 	if bf.alloc_slab(&st.dev, 524288, bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_GPU, &aux_slab) ~= bt.OK then out.err_code = 121; return 121 end
 	local shadow_rb: bt.Buffer
-	local inst_ubo:  bt.Buffer
 	local inst_tbl:  bt.Buffer
 	local lb_vb:     bt.Buffer
 	local lb_ubo:    bt.Buffer
@@ -1829,7 +1785,6 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	local ui_tbl:    bt.Buffer
 	local ts_buf:    bt.Buffer
 	bf.slice_buffer(&aux_slab, 0,      65536, &shadow_rb) // 128*128*4 = 65536B
-	bf.slice_buffer(&aux_slab, 65536,  4096,  &inst_ubo)
 	bf.slice_buffer(&aux_slab, 69632,  4096,  &inst_tbl)
 	bf.slice_buffer(&aux_slab, 73728,  65536, &lb_vb)
 	bf.slice_buffer(&aux_slab, 139264, 4096,  &lb_ubo)
@@ -1848,19 +1803,6 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	st.cam:set_position(0.0, 0.5, 4.5)
 	st.cam:look_at(0.0, 0.0, -3.5)
 	st.cam:update()
-
-	// Populate InstDrawUbo for Draw.instances = 16
-	local iu = inst_ubo.cpu_va as *InstDrawUbo
-	iu.* = { ..0 }
-	for mi in 0 ..< 16 do
-		iu.mvp[mi] = st.cam.vp.m[mi]
-	end
-	iu.inv_tex_w = 0.0625 // 1.0 / 16.0
-	iu.base_color[0] = 1.6; iu.base_color[1] = 1.2; iu.base_color[2] = 0.9; iu.base_color[3] = 1.0
-	iu.emissive_rough[0] = 0.4; iu.emissive_rough[1] = 0.2; iu.emissive_rough[2] = 0.1; iu.emissive_rough[3] = 0.3
-	iu.cam_pos_metal[0] = st.cam.pos.x; iu.cam_pos_metal[1] = st.cam.pos.y; iu.cam_pos_metal[2] = st.cam.pos.z; iu.cam_pos_metal[3] = 0.2
-	iu.light_dir_int[0] = 0.3; iu.light_dir_int[1] = 0.85; iu.light_dir_int[2] = 0.4; iu.light_dir_int[3] = 2.8
-	iu.light_col_amb[0] = 1.0; iu.light_col_amb[1] = 0.95; iu.light_col_amb[2] = 0.9; iu.light_col_amb[3] = 0.2
 
 	// Debug lines & points
 	local lcfg: dbg.LineBatchConfig = { dev = &st.dev, line_pipe = line_pipe, vb_buf = lb_vb, ubo_buf = lb_ubo, ring_slots = 1, _pad0 = 0 }
@@ -1900,11 +1842,8 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	// ---- 8. Record ENTIRE Multi-Pass Ergo Pipeline into ONE bt.Cmd! ----
 	st.dctx = {
 		lb = &st.lb, pb = &st.pb, cam = &st.cam,
-		inst_pipe = inst_pipe, inst_geo = &geo_box,
-		inst_ubo_va = inst_ubo.gpu_va, inst_tbl_va = inst_tbl.gpu_va,
-		inst_count = 16, _pad0 = 0
 	}
-	st.renderer:set_custom_pass(custom_debug_and_inst_cb, (&st.dctx) as u64)
+	st.renderer:set_custom_pass(custom_debug_cb, (&st.dctx) as u64)
 
 	local hdr_rt: sc.RenderTargetDesc
 	post.post_hdr_target(&st.pchain, &hdr_rt)
@@ -1929,9 +1868,20 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	local spot_rb: bt.Buffer
 	bf.slice_buffer(&aux_slab, 327680, 65536, &spot_rb)
 	local spot: sc.SpotLightDesc = { dir = { z = -1.0, ..0 }, inner_cos = 0.96, outer_cos = 0.8, ..0 }
-	if post.shadow_update_spot(&st.smap, &spot) ~= bt.OK then return 330 end
+	spot.cast_shadow = 1
+	if st.scene:add_spot_light(&spot) ~= bt.OK then return 330 end
+	local boxes: sc.Material = mat_bright
+	boxes.pipeline = inst_pipe
+	local box_node = st.scene:add_mesh(&geo_box, &boxes)
+	if sc.node_set_instance_map(&st.scene, box_node, inst_tbl.gpu_va, 16) ~= bt.OK then return 336 end
+	if sc.node_set_instance_count(&st.scene, box_node, 17) ~= bt.ERR_INVALID then return 341 end
+	if sc.node_set_instance_count(&st.scene, box_node, 12) ~= bt.OK then return 342 end
+	if st.scene:set_position(box_node, 1000.0, 0.0, 0.0) ~= bt.OK then return 337 end
 	if bf.barrier(&st.cmd, bt.BARRIER_GFX) ~= bt.OK then return 331 end
 	if post.shadow_record(&st.smap, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 332 end
+	if st.scene.spot_texel ~= 0.0078125 or st.scene.spot_vp.m[14] ~= -1.0 then return 338 end
+	if st.smap.light_cam.custom_view ~= 0 then return 343 end
+	if sc.node_set_instance_count(&st.scene, box_node, 16) ~= bt.OK then return 339 end
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 333 end
 	cpy.dst_va = spot_rb.gpu_va
 	if bf.copy(&st.cmd, &cpy) ~= bt.OK then return 334 end
@@ -1966,6 +1916,12 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	out.shadow_lit_px = sh_lit
 	// Center ray hits the radius-0.55 sphere at a distance between 2.45 and 3.55.
 	local projected = spot_rb.cpu_va as *const f32
+	// Both outer columns must be present despite the off-frustum parent.
+	if projected[29 * 128 + 29] ~= 1.0 then return 344 end
+	for row in 1 ..< 4 do
+		local y = (29 + row * 23) as usize
+		if not (projected[y * 128 + 29] > 0.978 and projected[y * 128 + 29] < 0.983 and projected[y * 128 + 99] > 0.978 and projected[y * 128 + 99] < 0.983) then return 340 end
+	end
 	local center_z = projected[64 * 128 + 64]
 	if not (center_z > 0.962 and center_z < 0.977) then out.err_code = 335; return 335 end
 

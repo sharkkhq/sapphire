@@ -30,6 +30,7 @@ export const MAT_FLG_LINEAR_HDR: u32 = 32
 export const MAT_FLG_SHADOW_MAP: u32 = 64
 export const MAT_FLG_DOUBLE_SIDED: u32 = 128
 export const MAT_FLG_NORMAL_DERIVE_Z: u32 = 256
+const PROJECTED_SPOT: u32 = 1024
 
 export const LIGHT_DIR:      u32 = 1
 export const LIGHT_POINT:    u32 = 2
@@ -365,6 +366,7 @@ export struct SceneNode
 	pick_id:           u32
 	levels: *const DetailLevel
 	level_count: u32
+	instance_map_width: u32
 end
 const assert(sizeof(SceneNode) <= 512)
 
@@ -396,6 +398,8 @@ export struct Scene
 	sky_zenith_hex:     u32
 	sky_horizon_hex:    u32
 	occluder_count:            u32
+	spot_texel: f32
+	spot_vp: Mat4
 	sky_custom_unif_va: u64
 	sky_custom_tex_va:  u64
 	occluders: *const Occluder
@@ -564,6 +568,7 @@ struct FrameUniformTail
 	fog_packed:    u32
 	fog_inv_bits:  u32
 	active_lights: u32
+	spot_scene: *const Scene
 end
 
 union FloatBits
@@ -2071,6 +2076,7 @@ export function Scene.init(self: *Scene, nodes_ptr: *SceneNode, node_cap: u32, l
 	self.sky_zenith_hex     = 0x1A2E5C
 	self.sky_horizon_hex    = 0x8CAED4
 	self.occluder_count = 0
+	self.spot_texel = 0.0
 	self.occluders = nil
 	self.sky_custom_unif_va = 0
 	self.sky_custom_tex_va  = 0
@@ -2346,7 +2352,20 @@ end
 export function node_set_instance_count(scene: *Scene, h: u64, count: u32): i32
 	local nd = scene_get_node(scene, h)
 	if nd == nil or count == 0 then return bt.ERR_INVALID end
+	if nd.instance_map_width ~= 0 and count > nd.instance_map_width then return bt.ERR_INVALID end
 	nd.instance_count = count
+	return bt.OK
+end
+
+// Slot 0 contains world-space affine rows and tint for standard_inst_vs.
+export function node_set_instance_map(scene: *Scene, h: u64, table_va: u64, width: u32): i32
+	local nd = scene_get_node(scene, h)
+	if nd == nil or table_va == 0 or width == 0 then return bt.ERR_INVALID end
+	if nd.kind ~= NODE_MESH and nd.kind ~= NODE_INSTANCED then return bt.ERR_INVALID end
+	if nd.mat.pipeline.gen == 0 and nd.mat.programs == nil then return bt.ERR_INVALID end
+	nd.mat.tex_table_va = table_va
+	nd.instance_map_width = width
+	nd.instance_count = width
 	return bt.OK
 end
 
@@ -2418,7 +2437,12 @@ export function Scene.add_spot_light(self: *Scene, desc: *const SpotLightDesc): 
 		return bt.ERR_OOM
 	end
 	if not (desc.outer_cos >= -1.0 and desc.inner_cos <= 1.0 and desc.inner_cos >= desc.outer_cos) then return bt.ERR_INVALID end
-	if desc.cast_shadow ~= 0 then return bt.ERR_UNSUPPORTED end
+	if desc.cast_shadow ~= 0 then
+		if not (desc.outer_cos > 0.0 and desc.outer_cos < 1.0 and desc.range >= 0.0) then return bt.ERR_INVALID end
+		for i in 0 ..< self.light_count do
+			if self.lights[i as usize].cast_shadow ~= 0 then return bt.ERR_UNSUPPORTED end
+		end
+	end
 	local dx = desc.dir.x
 	local dy = desc.dir.y
 	local dz = desc.dir.z
@@ -2515,7 +2539,7 @@ export function scene_pack_lights_tex(scene: *const Scene, dst: *f32, capacity: 
 		dst[row] = lt.inner_cos
 		dst[row + 1] = lt.kind as f32
 		dst[row + 2] = scene.ambient
-		dst[row + 3] = 0.0
+		dst[row + 3] = lt.cast_shadow as f32
 		col = col + 4
 	end
 	return bt.OK, width
@@ -3163,6 +3187,7 @@ function build_frame_uniform_tail(out: *FrameUniformTail, scene: *const Scene, c
 	out.fog_inv_bits  = 0
 	out.active_lights = 0
 
+	out.spot_scene = nil
 	// Populate first directional light, first point light, and accumulate all enabled LIGHT_AMBIENT lights
 	local got_dir: u32 = 0
 	local got_pt: u32 = 0
@@ -3172,6 +3197,7 @@ function build_frame_uniform_tail(out: *FrameUniformTail, scene: *const Scene, c
 		local lt = &scene.lights[i as usize]
 		if lt.enabled ~= 0 then
 			out.active_lights = out.active_lights + 1
+			if lt.kind == LIGHT_SPOT and lt.cast_shadow ~= 0 then out.spot_scene = scene end
 			if lt.kind == LIGHT_DIR and got_dir == 0 then
 				out.light_dir_int[0] = -lt.x
 				out.light_dir_int[1] = -lt.y
@@ -3211,18 +3237,27 @@ end
 
 function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, tail: *const FrameUniformTail, node_id: u32)
 	// Strictly sequential +0..255 writes (write-combining friendly for GPU upload slabs!)
-	mat4_mul((&u.mvp[0]) as *Mat4, vp, &nd.world_mat)
-	local mp = (&u.model[0]) as *f32x4
-	local wp = (&nd.world_mat.m[0]) as *const f32x4
-	mp[0] = wp[0]
-	mp[1] = wp[1]
-	mp[2] = wp[2]
+	if nd.instance_map_width ~= 0 then
+		local matrix = (&u.mvp[0]) as *Mat4
+		matrix.* = vp.*
+		u.model[0] = 1.0 / (nd.instance_map_width as f32)
+	else
+		mat4_mul((&u.mvp[0]) as *Mat4, vp, &nd.world_mat)
+		local mp = (&u.model[0]) as *f32x4
+		local wp = (&nd.world_mat.m[0]) as *const f32x4
+		mp[0] = wp[0]
+		mp[1] = wp[1]
+		mp[2] = wp[2]
+	end
 
 	// Zero-collision bottom row of model (never read by basic/standard/game VS):
 	// model[12] = eff_flags bitcast, model[13] = pt_inv_range2, model[14] = alpha_cutoff, model[15] = active light count bitcast
-	local eff_flags: u32 = nd.mat.flags
+	local eff_flags: u32 = nd.mat.flags & ~PROJECTED_SPOT
 	if nd.mat.alpha_cutoff > 0.0 then
 		eff_flags = eff_flags | MAT_FLG_ALPHA_KILL
+	end
+	if (eff_flags & MAT_FLG_SHADOW_MAP) ~= 0 and tail.spot_scene ~= nil then
+		eff_flags = eff_flags | PROJECTED_SPOT
 	end
 	local flg_bits: FloatBits = { u = eff_flags }
 	u.model[12] = flg_bits.f
@@ -3249,6 +3284,11 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 
 	local dst_l = (&u.light_dir_int[0]) as *f32x4
 	local src_l = (&tail.light_dir_int[0]) as *const f32x4
+	if (eff_flags & PROJECTED_SPOT) ~= 0 then
+		// Forward lights come from tex0, freeing the four light vectors for the projector.
+		src_l = (&tail.spot_scene.spot_vp.m[0]) as *const f32x4
+		u.model[13] = tail.spot_scene.spot_texel
+	end
 	dst_l[0] = src_l[0]
 	dst_l[1] = src_l[1]
 	dst_l[2] = src_l[2]
@@ -3261,7 +3301,7 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 end
 
 function sphere_hidden(scene: *const Scene, cam: *const Camera, mask: u32, nd: *const SceneNode, x: f32, y: f32, z: f32, radius: f32): bool
-	if nd.kind == NODE_INSTANCED or radius <= 0.0 then return false end
+	if nd.kind == NODE_INSTANCED or nd.instance_map_width ~= 0 or radius <= 0.0 then return false end
 	if not frustum_test_sphere(&cam.frustum, x, y, z, radius) then return true end
 	if scene.occluder_count == 0 or cam.custom_view ~= 0 then return false end
 	local plane = &cam.frustum.p[0]
@@ -3656,6 +3696,10 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 			if sphere_hidden(scene, cam, cam_mask, nd, wx, wy, wz, rad) then
 				self.last_culled = self.last_culled + 1
 			else
+				if (nd.mat.flags & MAT_FLG_SHADOW_MAP) ~= 0 and (nd.mat.tex_table_va == 0 or (tail.spot_scene ~= nil and scene.spot_texel <= 0.0)) then
+					bf.end_pass(cmd)
+					return bt.ERR_INVALID
+				end
 				if nd.level_count ~= 0 then
 					local selection = ((i as u64) << 32) | (level as u64)
 					local counts = ((geo.vert_count as u64) << 32) | (geo.idx_count as u64)
@@ -4035,7 +4079,7 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 			local keep: bool = true
 			local level = detail_level(nd, cam)
 			// Never frustum- or screen-AABB-cull NODE_INSTANCED (instances have independent transforms) or non-positive radii
-			if nd.kind == NODE_MESH then
+			if nd.kind == NODE_MESH and nd.instance_map_width == 0 then
 				local geo = level_geometry(nd, level)
 				local rad = geo.bound_radius * nd.world_max_scale
 				if rad > 0.0 then

@@ -106,19 +106,19 @@ contract _hydro_cb_855
 		// @hydro-local draw_scene rc i32 bifrost_three_demo.hydro 33 1 0 0 4 6
 		// @hydro-local draw_scene aspect f32 bifrost_three_demo.hydro 34 0 0 8 4 2
 		// @hydro-local draw_scene camera three.Camera bifrost_three_demo.hydro 35 0 0 48 312 2
-		// @hydro-local draw_scene scene three.Scene bifrost_three_demo.hydro 40 0 0 360 112 2
-		// @hydro-local draw_scene geo_torus three.Geometry bifrost_three_demo.hydro 48 0 0 472 56 2
-		// @hydro-local draw_scene geo_box three.Geometry bifrost_three_demo.hydro 49 0 0 528 56 2
-		// @hydro-local draw_scene geo_sphere three.Geometry bifrost_three_demo.hydro 50 0 0 584 56 2
-		// @hydro-local draw_scene geo_plane three.Geometry bifrost_three_demo.hydro 51 0 0 640 56 2
+		// @hydro-local draw_scene scene three.Scene bifrost_three_demo.hydro 40 0 0 360 184 2
+		// @hydro-local draw_scene geo_torus three.Geometry bifrost_three_demo.hydro 48 0 0 544 56 2
+		// @hydro-local draw_scene geo_box three.Geometry bifrost_three_demo.hydro 49 0 0 600 56 2
+		// @hydro-local draw_scene geo_sphere three.Geometry bifrost_three_demo.hydro 50 0 0 656 56 2
+		// @hydro-local draw_scene geo_plane three.Geometry bifrost_three_demo.hydro 51 0 0 712 56 2
 		// @hydro-local draw_scene radial u32 bifrost_three_demo.hydro 52 1 2 0 4 6
 		// @hydro-local draw_scene tubular u32 bifrost_three_demo.hydro 53 1 4 0 4 6
 		// @hydro-local draw_scene longitude u32 bifrost_three_demo.hydro 54 0 0 16 4 2
 		// @hydro-local draw_scene latitude u32 bifrost_three_demo.hydro 55 0 0 24 4 2
-		// @hydro-local draw_scene mat_sapphire three.Material bifrost_three_demo.hydro 71 0 0 696 88 2
-		// @hydro-local draw_scene mat_gold three.Material bifrost_three_demo.hydro 72 0 0 784 88 2
-		// @hydro-local draw_scene mat_ruby three.Material bifrost_three_demo.hydro 73 0 0 872 88 2
-		// @hydro-local draw_scene mat_floor three.Material bifrost_three_demo.hydro 74 0 0 960 88 2
+		// @hydro-local draw_scene mat_sapphire three.Material bifrost_three_demo.hydro 71 0 0 768 88 2
+		// @hydro-local draw_scene mat_gold three.Material bifrost_three_demo.hydro 72 0 0 856 88 2
+		// @hydro-local draw_scene mat_ruby three.Material bifrost_three_demo.hydro 73 0 0 944 88 2
+		// @hydro-local draw_scene mat_floor three.Material bifrost_three_demo.hydro 74 0 0 1032 88 2
 		// @hydro-local draw_scene floor_h u64 bifrost_three_demo.hydro 80 1 2 0 8 6
 		// @hydro-local draw_scene torus_h u64 bifrost_three_demo.hydro 84 0 0 32 8 2
 		// @hydro-local draw_scene pivot_h u64 bifrost_three_demo.hydro 89 1 4 0 8 6
@@ -133,7 +133,7 @@ contract _hydro_cb_855
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l5: u64, l14: u64, l15: u64, l21: u64, l23: u64, l6: u8[312], l7: u8[112], l8: u8[56], l9: u8[56], l10: u8[56], l11: u8[56], l16: u8[88], l17: u8[88], l18: u8[88], l19: u8[88]), outargs 48, align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l5: u64, l14: u64, l15: u64, l21: u64, l23: u64, l6: u8[312], l7: u8[184], l8: u8[56], l9: u8[56], l10: u8[56], l11: u8[56], l16: u8[88], l17: u8[88], l18: u8[88], l19: u8[88]), outargs 48, align 16
 					r_s3 := a0
 					r_s1 := a1
 					r_s2 := a2
@@ -1311,9 +1311,9 @@ contract _hydro_cb_855
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=1019de04db488dd5a802604d91a5d88f09661d70a4513975df90a032544d3553
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=a7c3a1e929cc7ba8db53cdeb6ea3780314a8382d99649e09b0cd12ed0803cdb4
 		// @hydro-input kind=asm path=std/bifrost/drivers/transport.asm ver=1.0.0 blake3=4d6a1ae3b441b63bb42b528724eae61541dede5bb408027e66058cdc6b88fda2
-		// @hydro-input kind=asm path=std/bifrost/ergo_setup.asm ver=1.0.0 blake3=6c80dc57a60f1f9e70b267e4b749d40e222821363ba364bf11f32d667ae0f813
+		// @hydro-input kind=asm path=std/bifrost/ergo_setup.asm ver=1.0.0 blake3=62c51dfe5e60dc37bb74c872ac6a0fcfef3e068379d9b55a1e4c03ac9eedbba1
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=a91525bd8cb081a6fb366dd33bd84d7d8d08eadbfb05747a52c55e8440df186b
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=ca6b9e667b252b600c2807ce7180cf1a80c419cd1b316bd6ac70dfa3bdbc5e82
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9952f1bf4a570509374e7bf9f50411bba5ac3d50a61371ffaa3998e372d6d302
 		// @hydro-input kind=asm path=std/gpu/amd/cmd.asm ver=1.0.0 blake3=3485dc803710f520bc7dfab9c35c6751942ceb25e5f23cc824fad823176f27d4

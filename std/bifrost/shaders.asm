@@ -3487,41 +3487,126 @@ shader fragment standard_multilight_fs
 	v10 = fmax(v10, 925353388)
 	v10 = frsq(v10)
 	v11 = 1065353216
+	v34 = 0
+	v3 = v34
 	v35 = u_28
-	v34 = v35 & 64
+	v34 = v35 & 1024
 	v35 = 0
 	if u32 v34 != v35 then
+		v35 = u_44
+		v36 = u_47
+		v34 = fma(v35, v7, v36)
+		v0 = v34
+		v35 = u_45
+		v34 = fma(v35, v8, v0)
+		v0 = v34
+		v35 = u_46
+		v34 = fma(v35, v9, v0)
+		v0 = v34
+		v35 = u_48
+		v36 = u_51
+		v34 = fma(v35, v7, v36)
+		v1 = v34
+		v35 = u_49
+		v34 = fma(v35, v8, v1)
+		v1 = v34
+		v35 = u_50
+		v34 = fma(v35, v9, v1)
+		v1 = v34
 		v35 = u_52
-		v34 = fsub(v7, v35)
-		v0 = v34
-		v35 = u_55
-		v36 = 1056964608
-		v34 = fma(v0, v35, v36)
-		v0 = v34
-		v35 = u_54
-		v34 = fsub(v9, v35)
-		v1 = v34
-		v35 = u_55
-		v36 = 1056964608
-		v34 = fma(v1, v35, v36)
-		v1 = v34
+		v36 = u_55
+		v34 = fma(v35, v7, v36)
+		v2 = v34
 		v35 = u_53
-		v34 = fsub(v35, v8)
+		v34 = fma(v35, v8, v2)
 		v2 = v34
-		v35 = u_55
-		v36 = 1056964608
-		v34 = fma(v2, v35, v36)
+		v35 = u_54
+		v34 = fma(v35, v9, v2)
 		v2 = v34
-		v35 = u_56
-		v34 = fsub(v2, v35)
-		v2 = v34
+		v34 = u_56
+		v35 = u_59
+		v12 = fma(v34, v7, v35)
 		v34 = u_57
-		v3 = v34
-		v34 = 0
-		if f32 v3 <= v34 then
-			v34 = 981467136
+		v12 = fma(v34, v8, v12)
+		v34 = u_58
+		v12 = fma(v34, v9, v12)
+		v41 = 0
+		v40 = cmp f32 v12 > v41
+		v42 = 0
+		v41 = cmp f32 v2 >= v42
+		v39 = v40 & v41
+		v40 = cmp f32 v2 <= v12
+		v38 = v39 & v40
+		v40 = v12
+		v40 = fneg(v40)
+		v39 = cmp f32 v0 >= v40
+		v37 = v38 & v39
+		v38 = cmp f32 v0 <= v12
+		v36 = v37 & v38
+		v38 = v12
+		v38 = fneg(v38)
+		v37 = cmp f32 v1 >= v38
+		v35 = v36 & v37
+		v36 = cmp f32 v1 <= v12
+		v34 = v35 & v36
+		v35 = 0
+		if u32 v34 != v35 then
+			v12 = frcp(v12)
+			v35 = fmul(v12, 1056964608)
+			v36 = 1056964608
+			v34 = fma(v0, v35, v36)
+			v0 = v34
+			v35 = fmul(v12, 3204448256)
+			v36 = 1056964608
+			v34 = fma(v1, v35, v36)
+			v1 = v34
+			v35 = 3120763503
+			v34 = fma(v2, v12, v35)
+			v2 = v34
+			v35 = u_29
+			v34 = fmul(v35, 1056964608)
 			v3 = v34
 		end
+	else
+		v35 = u_28
+		v34 = v35 & 64
+		v35 = 0
+		if u32 v34 != v35 then
+			v35 = u_52
+			v34 = fsub(v7, v35)
+			v0 = v34
+			v35 = u_55
+			v36 = 1056964608
+			v34 = fma(v0, v35, v36)
+			v0 = v34
+			v35 = u_54
+			v34 = fsub(v9, v35)
+			v1 = v34
+			v35 = u_55
+			v36 = 1056964608
+			v34 = fma(v1, v35, v36)
+			v1 = v34
+			v35 = u_53
+			v34 = fsub(v35, v8)
+			v2 = v34
+			v35 = u_55
+			v36 = 1056964608
+			v34 = fma(v2, v35, v36)
+			v2 = v34
+			v35 = u_56
+			v34 = fsub(v2, v35)
+			v2 = v34
+			v34 = u_57
+			v3 = v34
+			v34 = 0
+			if f32 v3 <= v34 then
+				v34 = 981467136
+				v3 = v34
+			end
+		end
+	end
+	v34 = 0
+	if f32 v3 > v34 then
 		v11 = 0
 		v34 = fsub(v0, v3)
 		v35 = fsub(v1, v3)
@@ -3617,8 +3702,13 @@ shader fragment standard_multilight_fs
 					v3 = v34
 					v34 = fmul(v3, v20)
 					v3 = v34
-					v34 = fmul(v3, v11)
-					v3 = v34
+					v35 = u_28
+					v34 = v35 & 1024
+					v35 = 0
+					if u32 v34 == v35 then
+						v34 = fmul(v3, v11)
+						v3 = v34
+					end
 				else
 					v34 = fsub(v17, v7)
 					v17 = v34
@@ -3634,6 +3724,18 @@ shader fragment standard_multilight_fs
 					v3 = v34
 					v34 = 1080033280
 					if f32 v26 >= v34 then
+						v36 = 0
+						v35 = cmp f32 v28 > v36
+						v38 = u_28
+						v37 = v38 & 1024
+						v38 = 0
+						v36 = cmp u32 v37 != v38
+						v34 = v35 & v36
+						v35 = 0
+						if u32 v34 != v35 then
+							v34 = fmul(v20, v11)
+							v20 = v34
+						end
 						v34 = v16
 						v35 = 1059061760
 						(v29, v30, v31, v32) = sample2d(tex0, v34, v35)
@@ -3820,62 +3922,117 @@ shader vertex shadow_depth_vs
 	uniform u_61 @ 61
 	uniform u_62 @ 62
 	uniform u_63 @ 63
+	texture transforms @ 0
 	v0 = in_pos.x
 	v1 = in_pos.y
 	v2 = in_pos.z
 	v3 = in_pos.w
-	v11 = u_0
-	v10 = fmul(v11, v0)
-	v4 = v10
-	v11 = u_1
-	v10 = fma(v11, v1, v4)
-	v4 = v10
-	v11 = u_2
-	v10 = fma(v11, v2, v4)
-	v4 = v10
-	v11 = u_3
-	v10 = fma(v11, v3, v4)
-	v4 = v10
-	v11 = u_4
-	v10 = fmul(v11, v0)
-	v5 = v10
-	v11 = u_5
-	v10 = fma(v11, v1, v5)
-	v5 = v10
-	v11 = u_6
-	v10 = fma(v11, v2, v5)
-	v5 = v10
-	v11 = u_7
-	v10 = fma(v11, v3, v5)
-	v5 = v10
-	v11 = u_8
-	v10 = fmul(v11, v0)
-	v6 = v10
-	v11 = u_9
-	v10 = fma(v11, v1, v6)
-	v6 = v10
-	v11 = u_10
-	v10 = fma(v11, v2, v6)
-	v6 = v10
-	v11 = u_11
-	v10 = fma(v11, v3, v6)
-	v6 = v10
-	v11 = u_12
-	v10 = fmul(v11, v0)
-	v7 = v10
-	v11 = u_13
-	v10 = fma(v11, v1, v7)
-	v7 = v10
-	v11 = u_14
-	v10 = fma(v11, v2, v7)
-	v7 = v10
-	v11 = u_15
-	v10 = fma(v11, v3, v7)
-	v7 = v10
-	v10 = v6
-	v8 = v10
-	v10 = v7
-	v9 = v10
+	v15 = u_28
+	v16 = 0
+	if f32 v15 > v16 then
+		v16 = instance_id
+		v16 = u32_to_f32(v16)
+		v15 = fadd(v16, 1056964608)
+		v16 = u_16
+		v10 = fmul(v15, v16)
+		v15 = v10
+		v16 = 1040187392
+		(v11, v12, v13, v14) = sample2d(transforms, v15, v16)
+		v16 = in_pos.x
+		v15 = fmul(v11, v16)
+		v0 = v15
+		v16 = in_pos.y
+		v15 = fma(v12, v16, v0)
+		v0 = v15
+		v16 = in_pos.z
+		v15 = fma(v13, v16, v0)
+		v0 = v15
+		v16 = in_pos.w
+		v15 = fma(v14, v16, v0)
+		v0 = v15
+		v15 = v10
+		v16 = 1052770304
+		(v11, v12, v13, v14) = sample2d(transforms, v15, v16)
+		v16 = in_pos.x
+		v15 = fmul(v11, v16)
+		v1 = v15
+		v16 = in_pos.y
+		v15 = fma(v12, v16, v1)
+		v1 = v15
+		v16 = in_pos.z
+		v15 = fma(v13, v16, v1)
+		v1 = v15
+		v16 = in_pos.w
+		v15 = fma(v14, v16, v1)
+		v1 = v15
+		v15 = v10
+		v16 = 1059061760
+		(v11, v12, v13, v14) = sample2d(transforms, v15, v16)
+		v16 = in_pos.x
+		v15 = fmul(v11, v16)
+		v2 = v15
+		v16 = in_pos.y
+		v15 = fma(v12, v16, v2)
+		v2 = v15
+		v16 = in_pos.z
+		v15 = fma(v13, v16, v2)
+		v2 = v15
+		v16 = in_pos.w
+		v15 = fma(v14, v16, v2)
+		v2 = v15
+	end
+	v16 = u_0
+	v15 = fmul(v16, v0)
+	v4 = v15
+	v16 = u_1
+	v15 = fma(v16, v1, v4)
+	v4 = v15
+	v16 = u_2
+	v15 = fma(v16, v2, v4)
+	v4 = v15
+	v16 = u_3
+	v15 = fma(v16, v3, v4)
+	v4 = v15
+	v16 = u_4
+	v15 = fmul(v16, v0)
+	v5 = v15
+	v16 = u_5
+	v15 = fma(v16, v1, v5)
+	v5 = v15
+	v16 = u_6
+	v15 = fma(v16, v2, v5)
+	v5 = v15
+	v16 = u_7
+	v15 = fma(v16, v3, v5)
+	v5 = v15
+	v16 = u_8
+	v15 = fmul(v16, v0)
+	v6 = v15
+	v16 = u_9
+	v15 = fma(v16, v1, v6)
+	v6 = v15
+	v16 = u_10
+	v15 = fma(v16, v2, v6)
+	v6 = v15
+	v16 = u_11
+	v15 = fma(v16, v3, v6)
+	v6 = v15
+	v16 = u_12
+	v15 = fmul(v16, v0)
+	v7 = v15
+	v16 = u_13
+	v15 = fma(v16, v1, v7)
+	v7 = v15
+	v16 = u_14
+	v15 = fma(v16, v2, v7)
+	v7 = v15
+	v16 = u_15
+	v15 = fma(v16, v3, v7)
+	v7 = v15
+	v15 = v6
+	v8 = v15
+	v15 = v7
+	v9 = v15
 	end_shader
 end
 
@@ -4687,5 +4844,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=b6726d90c3547c57bdb837ca9d09121b245c497bf3c009854d43471f751be4ee
+// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=7f0d7b985c78330536c34a8860bfebb525ecdb0f9e081152bb73c67b69c40811
 // @hydro-provenance-end

@@ -52,10 +52,11 @@ import "std/gpu/cpu/abi.asm" as wave
 
 region text
 
-function check_cone(program: u64, texels: *f32, registers: *f32): bool
+function check_cone(program: u64, texels: *f32, registers: *f32, packed: *const three.DrawUniforms): bool
 	local helpers: wave.CpuShaderHelpers
 	wave.init_helpers(&helpers)
-	local table: wave.CpuTexDesc = {
+	local table: [2]wave.CpuTexDesc
+	table[0] = {
 		data_ptr = texels as u64, width = 2, height = three.LIGHT_TEX_ROWS, stride = 32,
 		fmt = wave.CPU_TEX_FMT_RGBA32F, flags = wave.CPU_TEX_FILTER_NEAREST, ..0
 	}
@@ -72,7 +73,7 @@ function check_cone(program: u64, texels: *f32, registers: *f32): bool
 	end
 	local context: wave.CpuWaveCtx = {
 		vregs = registers as u64, exec_mask = 15, alive_mask = 15, uniforms = (&uniforms) as u64,
-		tex_descs = (&table) as u64, bary_vals = (&vary[0]) as u64, helpers = (&helpers) as u64,
+		tex_descs = (&table[0]) as u64, bary_vals = (&vary[0]) as u64, helpers = (&helpers) as u64,
 		stage = 2, wave_width = 4, ..0
 	}
 	texels[3] = 0.0 // Isolate the second column's spotlight from the directional key.
@@ -80,7 +81,26 @@ function check_cone(program: u64, texels: *f32, registers: *f32): bool
 	run(&context)
 	// Green channel: axis, inner penumbra, outer penumbra, outside.
 	if registers[4] < 0.5 or registers[7] < 0.24 or registers[7] > 0.245 then return false end
-	return registers[4] > registers[5] and registers[5] > registers[6] and registers[6] > registers[7]
+	if not (registers[4] > registers[5] and registers[5] > registers[6] and registers[6] > registers[7]) then return false end
+	local lit = registers[4]
+	local depth: f32 = 0.4
+	table[1] = { data_ptr = (&depth) as u64, width = 1, height = 1, stride = 4,
+		fmt = wave.CPU_TEX_FMT_R32F, flags = wave.CPU_TEX_FILTER_NEAREST | wave.CPU_TEX_WRAP_CLAMP, ..0 }
+	uniforms = packed.*
+	uniforms.base_color[1] = 1.0
+	run(&context)
+	if registers[4] > 0.245 then return false end
+	depth = 0.6 // Z/W = 0.5, not clip Z = 1
+	run(&context)
+	if registers[4] ~= lit then return false end
+	depth = 0.4
+	uniforms.pt_col_pad[3] = -2.0
+	run(&context)
+	if registers[4] ~= lit then return false end
+	uniforms.pt_col_pad[3] = 2.0
+	texels[31] = 0.0 // Non-owning spotlight
+	run(&context)
+	return registers[4] == lit
 end
 
 export function custom_hook(cmd: *bt.Cmd, ctx: u64): i32
@@ -299,8 +319,8 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 		pos = { x = 2.0, y = 1.0, z = 0.0 }, dir = { x = 0.0, y = -2.0, z = 0.0 },
 		inner_cos = 0.9, outer_cos = 0.6, intensity = 2.0, range = 2.0, color_hex = 0x00FF00, ..0
 	}
-	if scene:add_spot_light(&spot) ~= bt.OK then return 95, 0 end
 	spot.cast_shadow = 1
+	if scene:add_spot_light(&spot) ~= bt.OK then return 95, 0 end
 	if scene:add_spot_light(&spot) ~= bt.ERR_UNSUPPORTED then return 102, 0 end
 	spot.cast_shadow = 0
 	spot.inner_cos = 0.4
@@ -315,7 +335,26 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	if texels[4] ~= 2.0 or texels[13] < 0.999 or texels[15] ~= 0.25 then return 99, 0 end
 	if texels[21] > -0.999 or texels[23] ~= 0.6 or texels[28] ~= 0.9 or texels[29] ~= 4.0 then return 100, 0 end
 
-	if not check_cone(program, &texels[0], (&arena[720896]) as *f32) then return 101, 0 end
+	local receiver = &nodes_mem[(torus_h & 0xFFFFFFFF) as usize]
+	receiver.mat.flags = three.MAT_FLG_SHADOW_MAP
+	receiver.mat.tex_table_va = g_box.ib_va
+	scene.spot_vp = { ..0 }
+	scene.spot_vp.m[11] = 1.0
+	scene.spot_vp.m[15] = 2.0
+	scene.spot_texel = 1.0
+	if renderer:render(&scene, &cam) ~= bt.OK then return 112, 0 end
+	local found = false
+	for slot in 0 ..< renderer.ring_slots do
+		for draw in 0 ..< renderer.last_draws do
+			local offset = (slot as u64) * renderer.ubo_slot_bytes + (draw as u64) * three.UBO_STRIDE
+			local packed_draw = (renderer.ubo_slab.cpu_va + offset) as *const three.DrawUniforms
+			if packed_draw.extra[2] == receiver.pick_id and packed_draw.model[13] == 1.0 then
+				if not check_cone(program, &texels[0], (&arena[720896]) as *f32, packed_draw) then return 101, 0 end
+				found = true
+			end
+		end
+	end
+	if not found then return 113, 0 end
 
 	// Clean teardown -> zero leaked GPU handles!
 	renderer:destroy()

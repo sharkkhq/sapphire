@@ -790,6 +790,11 @@ export function shadow_update_spot(sm: *ShadowMap, spot: *const three.SpotLightD
 	return bt.OK
 end
 
+// Shadow vertex uniform layout (DrawUniforms, 256 B) shared with shadow_depth_vs:
+//   +0    mvp[0..15] = light_vp for instances (world-space rows, matching standard_inst_vs's VP uniform)
+//                      or light_vp * world_mat for meshes
+//   +64   model[0]   = inv_tex_w = 1.0 / instance_tex_width (same offset/meaning as InstUniforms)
+//   +112  model[12]  = 1.0 per-instance tex0 sampling, 0.0 mesh world-transform path
 export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
 	if sm == nil or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then
 		return bt.ERR_INVALID
@@ -798,6 +803,25 @@ export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.
 		return bt.ERR_INVALID
 	end
 
+	// Automatic selection must not overwrite a caller's directional camera.
+	local projector: ShadowMap
+	local active = sm
+	for i in 0 ..< scene.light_count do
+		local light = &scene.lights[i as usize]
+		if light.enabled ~= 0 and light.kind == three.LIGHT_SPOT and light.cast_shadow ~= 0 then
+			if active ~= sm then return bt.ERR_UNSUPPORTED end
+			local spot: three.SpotLightDesc = {
+				pos = { x = light.x, y = light.y, z = light.z },
+				dir = { x = light.dir_x, y = light.dir_y, z = light.dir_z },
+				inner_cos = light.inner_cos, outer_cos = light.outer_cos, range = light.range, ..0
+			}
+			projector.near_z = sm.near_z
+			projector.far_z = sm.far_z
+			local status = shadow_update_spot(&projector, &spot)
+			if status ~= bt.OK then return status end
+			active = &projector
+		end
+	end
 	three.Scene.update_world_matrices(scene)
 	sm.last_draws = 0
 
@@ -826,19 +850,38 @@ export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.
 	for i in 0 ..< scene.node_bump do
 		local nd = &scene.nodes[i as usize]
 		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == three.NODE_MESH or nd.kind == three.NODE_INSTANCED) then
-			if frustum_test_node_simd(&sm.light_cam.frustum, nd) then
-				if r.ubo_cursor + three.UBO_STRIDE > r.ubo_slot_bytes then
+			local is_inst = nd.instance_map_width ~= 0
+			if is_inst and (nd.mat.tex_table_va == 0 or nd.instance_count == 0) then
+				bf.end_pass(cmd)
+				return bt.ERR_INVALID
+			end
+			// Instances carry independent transforms: never cull them by the parent bound sphere.
+			if is_inst or nd.kind == three.NODE_INSTANCED or frustum_test_node_simd(&active.light_cam.frustum, nd) then
+				if r.ubo_cursor > r.ubo_slot_bytes or three.UBO_STRIDE > r.ubo_slot_bytes - r.ubo_cursor then
 					bf.end_pass(cmd)
 					return bt.ERR_OOM
 				end
 				local off = ctx.ubo_base + r.ubo_cursor
 				r.ubo_cursor = r.ubo_cursor + three.UBO_STRIDE
 				local ubo_cpu = (r.ubo_slab.cpu_va + off) as *three.DrawUniforms
-				three.mat4_mul((&ubo_cpu.mvp[0]) as *three.Mat4, &sm.light_vp, &nd.world_mat)
+				ubo_cpu.model[12] = 0.0
+				local table_va: u64 = 0
+				if is_inst then
+					// Same slot 0 and width as standard_inst_vs: the node's RGBA32F instance texture
+					// (rows 0..2 = world-space 3x4 affine, v = 0.125/0.375/0.625) at nd.mat.tex_table_va.
+					// mvp is light_vp (no world_mat), mirroring standard_inst_vs's VP uniform convention.
+					local mvp_dst = (&ubo_cpu.mvp[0]) as *three.Mat4
+					mvp_dst.* = active.light_vp
+					ubo_cpu.model[0] = 1.0 / (nd.instance_map_width as f32)
+					ubo_cpu.model[12] = 1.0
+					table_va = nd.mat.tex_table_va
+				else
+					three.mat4_mul((&ubo_cpu.mvp[0]) as *three.Mat4, &active.light_vp, &nd.world_mat)
+				end
 				local ubo_va = r.ubo_slab.gpu_va + off
 				rc = bf.constants(cmd, 3, ubo_va as *const u8, 256)
 				if rc == bt.OK then
-					rc = three.draw_geometry(cmd, nd, &nd.geo, &sm.shadow_pipe, 0)
+					rc = three.draw_geometry(cmd, nd, &nd.geo, &sm.shadow_pipe, table_va)
 				end
 				if rc ~= bt.OK then
 					bf.end_pass(cmd)
@@ -851,7 +894,12 @@ export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.
 
 	rc = bf.end_pass(cmd)
 	if rc ~= bt.OK then return rc end
-	return bf.barrier(cmd, bt.BARRIER_GFX)
+	rc = bf.barrier(cmd, bt.BARRIER_GFX)
+	if rc == bt.OK and active ~= sm then
+		scene.spot_vp = active.light_vp
+		scene.spot_texel = 1.0 / (sm.size as f32)
+	end
+	return rc
 end
 
 export function shadow_destroy(sm: *ShadowMap): i32
