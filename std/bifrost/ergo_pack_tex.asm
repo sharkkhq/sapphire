@@ -4143,7 +4143,7 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
-// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=b51e4098c74394fa93666ac5f86c92a1e67c9370bde3d22edadee2cad303b4d4
+// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=7dbf09e8d23c395ebee0eaa06724f829d614374bd75a62fc8941d7b7947f5906
 // @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=046486affd0679b05faf062961599fa5c5ab3bff06949ebae519d5d10ee89f37
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
 // @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=af6b7ac8dd913e08852ce6d85df2b64c6e13c5884eb992d7a26bd25109861540

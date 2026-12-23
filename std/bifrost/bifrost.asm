@@ -3,7 +3,7 @@
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
 // Zero hidden globals, zero heap allocations, zero artificial caps, 0 bytes emitted on import.
 // Caller explicitly places only the regions needed:
-//   emit bf.core      (core table/registry/dispatcher + sim backend + internal mem.text)
+//   emit bf.core      (core table/registry/dispatcher + native shader program binding + sim backend + internal mem.text)
 //   emit bf.core_only (core table/registry/dispatcher only — hardware drivers omit sim.text)
 //   emit bf.compute   (optional compute-specific driver region)
 //   emit bf.gfx       (optional 3D graphics driver region)
@@ -310,6 +310,26 @@ alias present           = sw.present
 alias resize            = sw.resize
 alias free_swapchain    = sw.free_swapchain
 
+// A relocatable table of graphics stages. Offsets are relative to each record.
+struct ShaderStage, layout=c
+	code_offset: i64
+	code_bytes: u64
+	full_regs: u32
+	const_vec4s: u32
+	isa_id: u32
+	kind: u32
+end
+assert ShaderStage.SIZE == 32
+
+// hydro: function bind_programs(out: *bt.Program, stages: *const ShaderStage, count: u32): i32
+contract bind_programs
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
 // ---- High-Level Device Open (Selects DriverOps by desc.kind / override / AUTO) ----
 
 // hydro: function open(dev: *bt.Device, desc: *const bt.DeviceDesc): i32
@@ -447,6 +467,46 @@ open_with_registry:
 			invoke open
 			.done:
 		end
+		ret
+	end
+
+bind_programs:
+	do
+		let dst @ abi.arg0, src @ abi.arg1, count @ abi.arg2
+		let tmp @ abi.t0, r0 @ abi.ret0
+		if dst == 0 then
+			r0 = bt.Status.INVALID
+			ret
+		end
+		if src == 0 then
+			r0 = bt.Status.INVALID
+			ret
+		end
+		while count:32 ~= 0 do
+			tmp = mem64[src + ShaderStage.code_offset]
+			tmp += src
+			mem64[dst + bt.Program.code_ptr] = tmp
+			tmp = mem64[src + ShaderStage.code_bytes]
+			mem64[dst + bt.Program.code_bytes] = tmp
+			tmp:32 = mem32[src + ShaderStage.isa_id]
+			mem32[dst + bt.Program.isa_id] = tmp:32
+			tmp:32 = mem32[src + ShaderStage.full_regs]
+			mem32[dst + bt.Program.full_regs] = tmp:32
+			tmp:32 = mem32[src + ShaderStage.const_vec4s]
+			mem32[dst + bt.Program.const_vec4s] = tmp:32
+			tmp:32 = mem32[src + ShaderStage.kind]
+			mem32[dst + bt.Program.kind] = tmp:32
+			tmp = 0
+			mem32[dst + bt.Program.instr_units] = tmp:32
+			mem32[dst + bt.Program.buf_cbase] = tmp:32
+			mem64[dst + bt.Program.user_cbase] = tmp
+			mem64[dst + bt.Program.local_x] = tmp
+			mem64[dst + bt.Program.local_z] = tmp
+			dst += bt.Program.SIZE
+			src += ShaderStage.SIZE
+			count:32 -= 1
+		end
+		r0 = bt.Status.OK
 		ret
 	end
 

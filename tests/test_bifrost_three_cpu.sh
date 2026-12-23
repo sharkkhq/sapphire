@@ -65,7 +65,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/ergo_setup.asm" as ergo
 import "std/hash/fnv.asm" as fnv
-import "std/bifrost/scene.asm" as three
+import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/shaders.asm" as sh
 import "examples/gpu/bifrost_three_demo_app.asm" as app
 
@@ -196,24 +196,10 @@ _main:
 			mem64[t0] = dmem
 
 			// 1. Render 160x120 (3 frames) with AOT CPU SIMD shaders
-			t0:32 = bt.ProgramKind.NATIVE
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.kind] = t0:32
-			t0:32 = HOST_CPU_ISA
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.isa_id] = t0:32
-			addr.near @t0, k_cpu_std_vs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_ptr] = t0
-			addr.near @t0, k_cpu_std_fs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_ptr] = t0
-			addr.near @t0, k_cpu_bas_vs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_ptr] = t0
-			addr.near @t0, k_cpu_bas_fs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_ptr] = t0
+			addr_stack @a0, frame.dsh + app.DemoShaders.software
+			addr.near @a1, software_stages
+			a2 = 4
+			invoke bf.bind_programs
 
 			a0 = 160
 			a1 = 120
@@ -238,27 +224,10 @@ _main:
 			end
 
 			// 2. Render exact same 160x120 (3 frames) with SHADER_IR interpreter fallback!
-			t0:32 = bt.ProgramKind.SHADER_IR
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.kind] = t0:32
-			addr.near @t0, k_ir_std_vs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_ptr] = t0
-			movi @t0, k_ir_std_vs_end - k_ir_std_vs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_bytes] = t0
-			addr.near @t0, k_ir_std_fs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_ptr] = t0
-			movi @t0, k_ir_std_fs_end - k_ir_std_fs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_bytes] = t0
-			addr.near @t0, k_ir_bas_vs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_ptr] = t0
-			movi @t0, k_ir_bas_vs_end - k_ir_bas_vs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_bytes] = t0
-			addr.near @t0, k_ir_bas_fs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_ptr] = t0
-			movi @t0, k_ir_bas_fs_end - k_ir_bas_fs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_bytes] = t0
+			addr_stack @a0, frame.dsh + app.DemoShaders.software
+			addr.near @a1, ir_stages
+			a2 = 4
+			invoke bf.bind_programs
 
 			a0 = 160
 			a1 = 120
@@ -289,19 +258,10 @@ _main:
 			// 3. Optional 1280x720 10-frame native CPU FPS benchmark (enabled when BENCH_720 == 1)
 			t0 = BENCH_720
 			if t0 == 1 then
-				t0:32 = bt.ProgramKind.NATIVE
-				mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.kind] = t0:32
-				mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.kind] = t0:32
-				mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.kind] = t0:32
-				mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.kind] = t0:32
-				addr.near @t0, k_cpu_std_vs
-				mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_ptr] = t0
-				addr.near @t0, k_cpu_std_fs
-				mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_ptr] = t0
-				addr.near @t0, k_cpu_bas_vs
-				mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_ptr] = t0
-				addr.near @t0, k_cpu_bas_fs
-				mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_ptr] = t0
+				addr_stack @a0, frame.dsh + app.DemoShaders.software
+				addr.near @a1, software_stages
+				a2 = 4
+				invoke bf.bind_programs
 
 				invoke ostime.clock_monotonic_ns
 				t_start := r0
@@ -372,6 +332,26 @@ if_gpu cpu_x64_avx2
 else
 	emit sh.basic_fs as cpu
 end
+
+align 8
+software_stages:
+	qword k_cpu_std_vs - $, 0
+	dword 0, 0, HOST_CPU_ISA, 0
+	qword k_cpu_std_fs - $, 0
+	dword 0, 0, HOST_CPU_ISA, 0
+	qword k_cpu_bas_vs - $, 0
+	dword 0, 0, HOST_CPU_ISA, 0
+	qword k_cpu_bas_fs - $, 0
+	dword 0, 0, HOST_CPU_ISA, 0
+ir_stages:
+	qword k_ir_std_vs - $, k_ir_std_vs_end - k_ir_std_vs
+	dword 0, 0, 0, bt.ProgramKind.SHADER_IR
+	qword k_ir_std_fs - $, k_ir_std_fs_end - k_ir_std_fs
+	dword 0, 0, 0, bt.ProgramKind.SHADER_IR
+	qword k_ir_bas_vs - $, k_ir_bas_vs_end - k_ir_bas_vs
+	dword 0, 0, 0, bt.ProgramKind.SHADER_IR
+	qword k_ir_bas_fs - $, k_ir_bas_fs_end - k_ir_bas_fs
+	dword 0, 0, 0, bt.ProgramKind.SHADER_IR
 
 // SHADER_IR fallback shaders
 align 16

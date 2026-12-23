@@ -15,7 +15,7 @@ import "std/os/linux_window.asm" as lwin
 import "std/os/proc.asm" as osproc
 import "std/os/window.asm" as oswin
 import "std/gpu/cpu/abi.asm" as cabi
-import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/core.asm" as core
 import "std/bifrost/ergo_setup.asm" as ergo
 import "std/hash/fnv.asm" as fnv
@@ -57,58 +57,14 @@ host_main:
 			movi @a1, app.DemoShaders.SIZE
 			invoke core._zero
 
-			// 1. Hardware GPU Standard (PBR lit) & Basic shaders (from compile-time <lbl>.* metadata)
-			addr.near @t0, k_std_vs
-			mem64[dsh + app.DemoShaders.shaders + three.ShaderLibrary.std_vs + bt.Program.code_ptr] = t0
-			movi @t0, k_std_vs.SIZE
-			mem64[dsh + app.DemoShaders.shaders + three.ShaderLibrary.std_vs + bt.Program.code_bytes] = t0
-			movi @t0, k_std_vs.FULLREGS
-			mem32[dsh + app.DemoShaders.shaders + three.ShaderLibrary.std_vs + bt.Program.full_regs] = t0:32
-			movi @t0, k_std_vs.CONSTVEC4S
-			mem32[dsh + app.DemoShaders.shaders + three.ShaderLibrary.std_vs + bt.Program.const_vec4s] = t0:32
-
-			addr.near @t0, k_std_fs
-			mem64[dsh + app.DemoShaders.shaders + three.ShaderLibrary.std_fs + bt.Program.code_ptr] = t0
-			movi @t0, k_std_fs.SIZE
-			mem64[dsh + app.DemoShaders.shaders + three.ShaderLibrary.std_fs + bt.Program.code_bytes] = t0
-			movi @t0, k_std_fs.FULLREGS
-			mem32[dsh + app.DemoShaders.shaders + three.ShaderLibrary.std_fs + bt.Program.full_regs] = t0:32
-
-			addr.near @t0, k_bas_vs
-			mem64[dsh + app.DemoShaders.shaders + three.ShaderLibrary.basic_vs + bt.Program.code_ptr] = t0
-			movi @t0, k_bas_vs.SIZE
-			mem64[dsh + app.DemoShaders.shaders + three.ShaderLibrary.basic_vs + bt.Program.code_bytes] = t0
-			movi @t0, k_bas_vs.FULLREGS
-			mem32[dsh + app.DemoShaders.shaders + three.ShaderLibrary.basic_vs + bt.Program.full_regs] = t0:32
-			movi @t0, k_bas_vs.CONSTVEC4S
-			mem32[dsh + app.DemoShaders.shaders + three.ShaderLibrary.basic_vs + bt.Program.const_vec4s] = t0:32
-
-			addr.near @t0, k_bas_fs
-			mem64[dsh + app.DemoShaders.shaders + three.ShaderLibrary.basic_fs + bt.Program.code_ptr] = t0
-			movi @t0, k_bas_fs.SIZE
-			mem64[dsh + app.DemoShaders.shaders + three.ShaderLibrary.basic_fs + bt.Program.code_bytes] = t0
-			movi @t0, k_bas_fs.FULLREGS
-			mem32[dsh + app.DemoShaders.shaders + three.ShaderLibrary.basic_fs + bt.Program.full_regs] = t0:32
-
-			// 2. Native AOT CPU SIMD Standard & Basic shaders (`emit ... as cpu`)
-			t0:32 = bt.ProgramKind.NATIVE
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.kind] = t0:32
-			t0:32 = HOST_CPU_ISA
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.isa_id] = t0:32
-			addr.near @t0, k_cpu_std_vs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_ptr] = t0
-			addr.near @t0, k_cpu_std_fs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_ptr] = t0
-			addr.near @t0, k_cpu_bas_vs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_ptr] = t0
-			addr.near @t0, k_cpu_bas_fs
-			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_ptr] = t0
+			addr_stack @a0, frame.dsh + app.DemoShaders.shaders
+			addr.near @a1, native_stages
+			a2 = 4
+			invoke bf.bind_programs
+			addr_stack @a0, frame.dsh + app.DemoShaders.software
+			addr.near @a1, software_stages
+			a2 = 4
+			invoke bf.bind_programs
 
 			addr.near @t0, wp.present_window
 			mem64[dsh + app.DemoShaders.present_fn] = t0
@@ -184,6 +140,28 @@ align 16
 k_cpu_bas_vs: emit sh.basic_vs as cpu
 align 16
 k_cpu_bas_fs: emit sh.basic_fs as cpu
+
+// First four slots of ShaderLibrary: standard and basic vertex/fragment pairs.
+assert three.ShaderLibrary.pick_fs == 4 * bf.Program.SIZE
+align 8
+native_stages:
+	qword k_std_vs - $, k_std_vs.SIZE
+	dword k_std_vs.FULLREGS, k_std_vs.CONSTVEC4S, 0, 0
+	qword k_std_fs - $, k_std_fs.SIZE
+	dword k_std_fs.FULLREGS, k_std_fs.CONSTVEC4S, 0, 0
+	qword k_bas_vs - $, k_bas_vs.SIZE
+	dword k_bas_vs.FULLREGS, k_bas_vs.CONSTVEC4S, 0, 0
+	qword k_bas_fs - $, k_bas_fs.SIZE
+	dword k_bas_fs.FULLREGS, k_bas_fs.CONSTVEC4S, 0, 0
+software_stages:
+	qword k_cpu_std_vs - $, 0
+	dword 0, 0, HOST_CPU_ISA, 0
+	qword k_cpu_std_fs - $, 0
+	dword 0, 0, HOST_CPU_ISA, 0
+	qword k_cpu_bas_vs - $, 0
+	dword 0, 0, HOST_CPU_ISA, 0
+	qword k_cpu_bas_fs - $, 0
+	dword 0, 0, HOST_CPU_ISA, 0
 
 s_title: byte "Bifrost Three.js-Style PBR 3D (GPU + CPU SIMD)", 0
 
