@@ -10,6 +10,7 @@ import "std/vex/vex.asm" as vex
 import "std/svg/document.asm" as svg
 import "std/font/glyf3.asm" as font
 import "std/font/glyf3_svg.asm" as glyph_svg
+import "std/font/glyf3_icon.asm" as icons
 import "std/font/glyf3_vex.asm" as glyph_vex
 import "std/font/sfnt.asm" as sfnt
 
@@ -25,7 +26,7 @@ region text
 	end
 
 	function usage(): i64
-		return fail("usage: glyf inspect FILE [--face N]\n       glyf export FILE (--char CHAR | --glyph ID) [--face N] [--budget N] -o OUT.svg\n       glyf import FILE.svg|FILE.vex [--char CHAR] -o OUT.glyft\n       glyf svg-to-vex FILE -o OUT.vex\n")
+		return fail("usage: glyf inspect FILE [--face N]\n       glyf export FILE (--char CHAR | --glyph ID) [--face N] [--budget N] -o OUT.svg\n       glyf import FILE.svg|FILE.vex [--char CHAR] -o OUT.glyft|OUT.glyf\n       glyf svg-to-vex FILE -o OUT.vex\n")
 	end
 
 	function field(label: *const u8, value: u64): bool
@@ -51,11 +52,36 @@ region text
 		return 0
 	end
 
-	function import_icon(data: *const u8, length: usize, code: u32, path: *const u8): i64
-		local size, err = glyph_vex.import_icon(data, length, code, nil, 0)
+	function import_error(err: u32): i64
 		if err == glyph_vex.RANGE then return fail("glyf: expected integral canvas and signed 16-bit design coordinates\n") end
-		if err == glyph_vex.UNSUPPORTED then return fail("glyf: expected static filled VEX paths or rectangles with solid or current paint\n") end
-		if err ~= glyph_vex.OK then return fail("glyf: invalid VEX document\n") end
+		if err == glyph_vex.UNSUPPORTED then return fail("glyf: expected static filled VEX paths, polygons or rectangles with solid or current paint\n") end
+		return fail("glyf: invalid VEX document\n")
+	end
+
+	function build_icon(data: *const u8, length: usize, code: u32, path: *const u8): i64
+		local icon: icons.Icon = { ..0 }
+		local err = glyph_vex.read_icon(data, length, &icon)
+		if err ~= glyph_vex.OK then return import_error(err) end
+		icon.parts = vm.alloc_rw((icon.count as usize) * sizeof(icons.Part)) as *icons.Part
+		icon.paths = vm.alloc_rw(icon.length as usize)
+		if icon.parts == nil or icon.paths == nil then return fail("glyf: cannot allocate icon geometry\n") end
+		err = glyph_vex.read_icon(data, length, &icon)
+		if err ~= glyph_vex.OK then return import_error(err) end
+		local size, status = icons.write(&icon, code, nil, 0)
+		if status ~= font.OK then return fail("glyf: invalid icon data\n") end
+		local output = vm.alloc_rw(size)
+		if output == nil then return fail("glyf: cannot allocate GLYF output\n") end
+		local written, result = icons.write(&icon, code, output, size)
+		if result ~= font.OK or written ~= size then return fail("glyf: invalid GLYF output\n") end
+		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write GLYF output\n") end
+		return 0
+	end
+
+	function import_icon(data: *const u8, length: usize, code: u32, path: *const u8): i64
+		if strings.ends_with_ci(path, ".glyf") then return build_icon(data, length, code, path) end
+		if not strings.ends_with_ci(path, ".glyft") then return usage() end
+		local size, err = glyph_vex.import_icon(data, length, code, nil, 0)
+		if err ~= glyph_vex.OK then return import_error(err) end
 		local output = vm.alloc_rw(size)
 		if output == nil then return fail("glyf: cannot allocate GLYFT output\n") end
 		local written, status = glyph_vex.import_icon(data, length, code, output, size)
@@ -86,11 +112,19 @@ region text
 		local glyph = id
 		if id == 0 then glyph = font.lookup(&view, code) end
 		if glyph == 0 or glyph > view.count then return fail("glyf: missing glyph\n") end
-		local cost = view.info.cost
-		if view.ranges ~= nil then cost = view.ranges[glyph - 1].cost end
+		local depth: u32 = 1
+		local cost: u64 = 1
+		if view.ranges ~= nil then
+			cost = view.ranges[glyph - 1].cost
+			depth = glyph
+			if cost < (depth as u64) then depth = cost as u32 end
+		elseif view.info.cost > budget then
+			local outline: font.Outline
+			local command: font.Command
+			if not font.outline(&view, glyph, &outline) then return fail("glyf: invalid outline\n") end
+			while cost <= budget and font.next_command(&outline, &command) > 0 do cost += 1 end
+		end
 		if cost > budget then return fail("glyf: expansion exceeds --budget\n") end
-		local depth = glyph
-		if cost < (depth as u64) then depth = cost as u32 end
 		local nodes = vm.alloc_rw((depth as usize) * sizeof(glyph_svg.Node)) as *glyph_svg.Node
 		if nodes == nil then return fail("glyf: cannot allocate component stack\n") end
 		local size, err = glyph_svg.write_face(&view, glyph, nodes, depth, nil, 0)

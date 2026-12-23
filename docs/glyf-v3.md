@@ -8,9 +8,13 @@ No table contains instructions, external references, or executable hints.
 ## Native interchange
 
 Build the standalone Sapphire/Hydro CLI with `make glyf`. These commands run
-without Python (use an already compiled v3 pack, not the bundled v2 file):
+without Python. Start with an SVG icon or a compiled v3 pack (not the bundled
+v2 file). `import` selects binary or editable output by file extension:
 
 ```sh
+./glyf import alert.svg --char '!' -o icon.glyf
+./glyf inspect icon.glyf
+./glyf export icon.glyf --char '!' -o roundtrip.svg
 ./glyf inspect signal.glyf
 ./glyf inspect collection.ttc --face 1
 ./glyf export signal.glyf --char A -o letter.svg
@@ -34,6 +38,11 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
   components, fill rules, default palette layers and current color are supported;
   open contours are rejected. The canvas is advance by line height (units for
   nonpositive advances), baseline at ascent. This exports artwork, not metadata.
+- `std/font/glyf3_icon.hydro`: `write` compiles one layered icon to a v3
+  pack, including metadata, outline deltas, layer costs and CRC32C. The CLI
+  selects this path for `.glyf` output. For VEX input, call `glyf3_vex.read_icon`
+  with a zeroed `Icon` to size the `parts` and `paths` arrays, allocate `count`
+  parts and `length` bytes, then call again. Paint slices borrow the input.
 - `std/font/glyf3_vex.hydro`: `import_icon` validates VEX text and emits an
   editable GLYFT face with one mapped `icon` (CLI default U+E000). Canvas
   height sets units and baseline; width sets advance. Supports solid/current
@@ -51,7 +60,7 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
   text, external resources and group translucency. Input is limited to 16 MiB
   and 32 levels of nesting. This is not a general XML processor.
 
-All three writers accept nil output for exact sizing. Keep input immutable and
+All writers accept nil output for exact sizing. Keep input immutable and
 separate from output; discard partial output on error. Emit each module's text
 and its rodata when present; see `tools/glyf/main.asm` for dependencies.
 
@@ -272,5 +281,5 @@ Hydro fixtures: the current string emitter does not interpret `\xNN` as a byte.
 This draft is not a complete international text engine. It does not specify
 bidi or script reordering, automatic fallback, runtime variation interpolation,
 gradient paints, incremental network patches, mesh generation or domain-specific
-math/music layout. The compiler and atlas generator are offline Python tools;
+math/music layout. The general GLYFT compiler and atlas generator are offline Python tools;
 the native runtime consumes their output without Python or OpenType.

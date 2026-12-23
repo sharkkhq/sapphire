@@ -18,7 +18,7 @@ export const CUBIC: u8 = 3
 export const CLOSE: u8 = 4
 export const OPEN: u8 = 5
 
-struct Header, packed
+export struct Header, packed
 	magic: u32
 	version: u16
 	size: u16
@@ -29,7 +29,7 @@ struct Header, packed
 end
 const assert(sizeof(Header) == 24)
 
-struct Entry, packed
+export struct Entry, packed
 	face: u32
 	tag: u32
 	start: u32

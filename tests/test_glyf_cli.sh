@@ -12,6 +12,16 @@ printf '<svg viewBox="0 0 20 20"><g transform="translate(1 2)"><polygon fill="#a
 printf '<svg><rect width="1.00001" height="1"/></svg>' > "$TMP/fraction.svg"
 "${SAPPHIRE:-./sapphire}" check --target sysv_x64,aapcs64,darwin_x64,darwin_a64,win64_x64,win64_a64 \
 	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/glyf3_vex.asm
+printf 'import "std/font/glyf3_vex.asm" as glyph_vex\n' > "$TMP/import.asm"
+for target in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
+	"${SAPPHIRE:-./sapphire}" build --target "$target" "$TMP/import.asm" -o "$TMP/import.bin"
+	test ! -s "$TMP/import.bin"
+done
+{
+	printf 'vex 1\ncanvas 32 32\nwinding evenodd\nfill #1234567F\n'
+	for ((i=0; i<12; ++i)); do printf 'rect %d 1 2 3\n' "$i"; done
+	printf 'path\nmove -32768 0\ncubic 32767 1 -32768 2 10 3\nend\n'
+} > "$TMP/many.vex"
 for target in sysv_x64 aapcs64; do
 	"${SAPPHIRE:-./sapphire}" build --target "$target" "$TMP/main.asm" -o "$TMP/$target"
 	chmod +x "$TMP/$target"
@@ -31,14 +41,22 @@ for target in sysv_x64 aapcs64; do
 	cli import "$TMP/id.svg" --char A -o "$TMP/from-svg.glyft"
 	cmp "$TMP/from-vex.glyft" "$TMP/from-svg.glyft"
 	python3 -m tools.glyf build "$TMP/from-svg.glyft" -o "$TMP/icon.glyf"
-	cli export "$TMP/icon.glyf" --char A -o "$TMP/roundtrip.svg"
+	cli import "$TMP/id.svg" --char A -o "$TMP/native.glyf"
+	cmp "$TMP/icon.glyf" "$TMP/native.glyf"
+	cli export "$TMP/native.glyf" --char A -o "$TMP/roundtrip.svg"
 	cmp "$TMP/id.svg" "$TMP/roundtrip.svg"
-	cli import "$TMP/shapes.svg" -o "$TMP/shapes.glyft"
+	for artwork in shapes.svg many.vex; do
+		cli import "$TMP/$artwork" -o "$TMP/${artwork%.*}.glyft"
+		cli import "$TMP/$artwork" -o "$TMP/native.glyf"
+		python3 -m tools.glyf build "$TMP/${artwork%.*}.glyft" -o "$TMP/reference.glyf"
+		cmp "$TMP/reference.glyf" "$TMP/native.glyf"
+	done
 	grep -q 'layer part0 #ABCDEF 1 -2 128' "$TMP/shapes.glyft"
 	grep -q 'layer part1 #000000$' "$TMP/shapes.glyft"
 	grep -q 'line 2 16' "$TMP/shapes.glyft"
-	if cli import "$TMP/fraction.svg" -o "$TMP/id.svg" 2> "$TMP/error"; then exit 1; fi
+	if cli import "$TMP/fraction.svg" -o "$TMP/native.glyf" 2> "$TMP/error"; then exit 1; fi
 	grep -q 'integral' "$TMP/error"
+	cmp "$TMP/reference.glyf" "$TMP/native.glyf"
 	if cli export "$TMP/signal.glyf" --char A --budget 1 -o "$TMP/id.svg" 2> "$TMP/error"; then exit 1; fi
 	grep -q 'budget' "$TMP/error"
 	if cli svg-to-vex "$TMP/bad.svg" -o "$TMP/id.svg" 2> "$TMP/error"; then exit 1; fi

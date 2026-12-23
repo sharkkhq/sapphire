@@ -2,6 +2,8 @@
 module_version 1, 0, 0
 
 import "std/vex/vex.asm" as vex
+import "std/font/glyf3.asm" as font
+import "std/font/glyf3_icon.asm" as icons
 import "std/str.asm" as strings
 import "std/fmt.asm" as fmt
 import "std/mem.asm" as mem
@@ -36,6 +38,10 @@ struct Writer
 	output: *u8
 	capacity: usize
 	length: usize
+	icon: *icons.Icon
+	commands: u32
+	x: i64
+	y: i64
 end
 
 region text
@@ -48,7 +54,7 @@ region text
 	end
 
 	function text(w: *Writer, value: *const u8)
-		if w ~= nil then append(w, value, strings.len(value)) end
+		if w ~= nil and w.icon == nil then append(w, value, strings.len(value)) end
 	end
 
 	function number(w: *Writer, value: i64)
@@ -115,8 +121,39 @@ region text
 		return (numerator * 255 + denominator / 2) / denominator
 	end
 
+	function command(w: *Writer, kind: u8)
+		if w == nil then return end
+		if w.icon ~= nil then
+			append(w, &kind, 1)
+			w.commands += 1
+		elseif kind == font.MOVE then text(w, "\t\tmove")
+		elseif kind == font.LINE then text(w, "\t\tline")
+		elseif kind == font.QUAD then text(w, "\t\tquad")
+		elseif kind == font.CUBIC then text(w, "\t\tcubic")
+		else text(w, "\t\tclose") end
+	end
+
+	function delta(w: *Writer, difference: i64)
+		local value = (difference * 2) as u32
+		if difference < 0 then value = ~value end
+		while value >= 128 do
+			local byte = (128 | (value & 127)) as u8
+			append(w, &byte, 1)
+			value >>= 7
+		end
+		local last = value as u8
+		append(w, &last, 1)
+	end
+
 	function point(w: *Writer, x: i64, y: i64): bool
 		if x < -32768 or x > 32767 or y < -32768 or y > 32767 then return false end
+		if w ~= nil and w.icon ~= nil then
+			delta(w, x - w.x)
+			delta(w, y - w.y)
+			w.x = x
+			w.y = y
+			return true
+		end
 		text(w, " ")
 		number(w, x)
 		text(w, " ")
@@ -131,38 +168,45 @@ region text
 		local height, d = integer(r)
 		if not a or not b or not c or not d then return RANGE end
 		local top = baseline - y
-		text(w, "\t\tmove")
+		command(w, font.MOVE)
 		if not point(w, x, top) then return RANGE end
-		text(w, "\n\t\tline")
+		text(w, "\n")
+		command(w, font.LINE)
 		if not point(w, x + width, top) then return RANGE end
-		text(w, "\n\t\tline")
+		text(w, "\n")
+		command(w, font.LINE)
 		if not point(w, x + width, top - height) then return RANGE end
-		text(w, "\n\t\tline")
+		text(w, "\n")
+		command(w, font.LINE)
 		if not point(w, x, top - height) then return RANGE end
-		text(w, "\n\t\tclose\n")
+		text(w, "\n")
+		command(w, font.CLOSE)
+		text(w, "\n")
 		return OK
 	end
 
 	function path(r: *Reader, w: *Writer, baseline: i64): u32
 		local active = false
 		while next(r) do
-			if is_token(r, "end") then
-				if active then text(w, "\t\tclose\n") end
-				return OK
+			if active and (is_token(r, "end") or is_token(r, "move")) then
+				command(w, font.CLOSE)
+				text(w, "\n")
 			end
+			if is_token(r, "end") then return OK end
 			local points: u32 = 1
+			local kind: u8 = font.LINE
 			if is_token(r, "move") then
-				if active then text(w, "\t\tclose\n") end
+				kind = font.MOVE
 				active = true
 			elseif not active then return UNSUPPORTED
 			elseif is_token(r, "close") then
 				active = false
 				points = 0
-			elseif is_token(r, "quad") then points = 2
-			elseif is_token(r, "cubic") then points = 3
+				kind = font.CLOSE
+			elseif is_token(r, "quad") then points = 2 kind = font.QUAD
+			elseif is_token(r, "cubic") then points = 3 kind = font.CUBIC
 			elseif not is_token(r, "line") then return UNSUPPORTED end
-			text(w, "\t\t")
-			append(w, r.token.data, r.token.length)
+			command(w, kind)
 			while points > 0 do
 				local x, a = integer(r)
 				local y, b = integer(r)
@@ -184,13 +228,14 @@ region text
 			else
 				local x, a = integer(r)
 				local y, b = integer(r)
-				if first then text(w, "\t\tmove") else text(w, "\t\tline") end
+				if first then command(w, font.MOVE) else command(w, font.LINE) end
 				if not a or not b or not point(w, x, baseline - y) then return RANGE end
 				text(w, "\n")
 				first = false
 			end
 		end
-		text(w, "\t\tclose\n")
+		command(w, font.CLOSE)
+		text(w, "\n")
 		return OK
 	end
 
@@ -237,7 +282,12 @@ region text
 			elseif is_token(r, "stroke") then
 				if not next(r) or not is_token(r, "none") then return UNSUPPORTED end
 			elseif is_token(r, "path") or is_token(r, "rect") or is_token(r, "polygon") then
-				if layers then
+				local start = w.length
+				if w.icon ~= nil then
+					w.commands = 0
+					w.x = 0
+					w.y = 0
+				elseif layers then
 					text(w, "\t\tlayer part")
 					number(w, count)
 					text(w, " ")
@@ -264,17 +314,35 @@ region text
 				elseif is_token(r, "polygon") then status = polygon(r, geometry, height)
 				else status = path(r, geometry, height) end
 				if status ~= OK then return status end
-				if not layers then text(w, "\tend\n") end
+				if w.icon ~= nil and w.icon.parts ~= nil then
+					if count >= (w.icon.count as i64) then return NO_SPACE end
+					local part = &w.icon.parts[count]
+					part.start = start as u32
+					part.commands = w.commands
+					part.x = paint.x as i32
+					part.y = paint.y as i32
+					part.ink = paint.ink.data
+					part.length = paint.ink.length
+					part.opacity = paint.opacity as u8
+					part.evenodd = paint.evenodd
+				elseif not layers then text(w, "\tend\n") end
 				count += 1
 			else
 				return UNSUPPORTED
 			end
 		end
 		if count == 0 then return UNSUPPORTED end
+		if w.icon ~= nil then
+			if w.output ~= nil and w.length > w.capacity then return NO_SPACE end
+			w.icon.width = width as u32
+			w.icon.height = height as u32
+			w.icon.count = count as u32
+			w.icon.length = w.length as u32
+		end
 		return OK
 	end
 
-	export function import_icon(data: *const u8, length: usize, code: u32, output: *u8, capacity: usize): (usize, u32)
+	function convert(data: *const u8, length: usize, code: u32, output: *u8, capacity: usize, icon: *icons.Icon): (usize, u32)
 		if data == nil or code > 0x10ffff or (code >= 0xd800 and code <= 0xdfff) then return 0, INVALID end
 		if vex.validate(data, length as u64, nil) ~= 0 then return 0, INVALID end
 		local r: Reader = { data = data, length = length, ..0 }
@@ -284,7 +352,11 @@ region text
 		local height, b = integer(&r)
 		if not a or not b or width <= 0 or height <= 0 then return 0, RANGE end
 		local start = r.position
-		local w: Writer = { output = output, capacity = capacity, length = 0 }
+		local w: Writer = { output = output, capacity = capacity, icon = icon, ..0 }
+		if icon ~= nil then
+			local result = shapes(&r, &w, width, height, false)
+			return w.length, result
+		end
 		text(&w, "glyf 3\nfamily Icon\nunits ")
 		number(&w, height)
 		text(&w, "\nascent ")
@@ -305,5 +377,17 @@ region text
 		text(&w, "\tend\nend\n")
 		if output ~= nil and capacity < w.length then return w.length, NO_SPACE end
 		return w.length, OK
+	end
+
+	export function import_icon(data: *const u8, length: usize, code: u32, output: *u8, capacity: usize): (usize, u32)
+		local size, status = convert(data, length, code, output, capacity, nil)
+		return size, status
+	end
+
+	// Zeroed Icon sizes both arrays. On the second call count and length are capacities.
+	export function read_icon(data: *const u8, length: usize, icon: *icons.Icon): u32
+		if icon == nil or (icon.parts == nil) ~= (icon.paths == nil) then return INVALID end
+		local _, status = convert(data, length, 0, icon.paths, icon.length as usize, icon)
+		return status
 	end
 end

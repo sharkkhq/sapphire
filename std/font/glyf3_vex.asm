@@ -38,6 +38,7 @@ contract _hydro_cb_111
 
 					module_version 1, 0, 0
 					import "std/vex/vex.asm" as vex
+					import "std/font/glyf3_icon.asm" as icons
 					import "std/str.asm" as strings
 					import "std/fmt.asm" as fmt
 					import "std/mem.asm" as mem
@@ -84,11 +85,19 @@ contract _hydro_cb_111
 						output: u64 // hydro: *u8
 						capacity: u64 // hydro: usize
 						length: u64 // hydro: usize
+						icon: u64 // hydro: *icons.Icon
+						commands: u32
+						x: u64 // hydro: i64
+						y: u64 // hydro: i64
 					end
-					assert Writer.SIZE == 24
+					assert Writer.SIZE == 56
 					assert Writer.output == 0
 					assert Writer.capacity == 8
 					assert Writer.length == 16
+					assert Writer.icon == 24
+					assert Writer.commands == 32
+					assert Writer.x == 40
+					assert Writer.y == 48
 
 					contract append
 						inputs    abi.arg0, abi.arg1, abi.arg2
@@ -150,6 +159,18 @@ contract _hydro_cb_111
 							stack_net 0
 						end
 					end
+					contract command
+						inputs    abi.arg0, abi.arg1
+						outputs   none
+						clobbers  abi.volatile_gp, flags
+						stack_net 0
+					end
+					contract delta
+						inputs    abi.arg0, abi.arg1
+						outputs   none
+						clobbers  abi.volatile_gp, flags
+						stack_net 0
+					end
 					contract point
 						inputs    abi.arg0, abi.arg1, abi.arg2
 						outputs   abi.ret0
@@ -189,6 +210,21 @@ contract _hydro_cb_111
 							stack_net 0
 						end
 					end
+					if_abi win64_x64
+						contract convert
+							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+							outputs   abi.ret0, abi.ret1
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract convert
+							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+							outputs   abi.ret0, abi.ret1
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					end
 					// hydro: function import_icon(data: *const u8, length: usize, code: u32, output: *u8, capacity: usize): (usize, u32)
 					if_abi win64_x64
 						contract import_icon
@@ -205,12 +241,19 @@ contract _hydro_cb_111
 							stack_net 0
 						end
 					end
+					// hydro: function read_icon(data: *const u8, length: usize, icon: *icons.Icon): u32
+					contract read_icon
+						inputs    abi.arg0, abi.arg1, abi.arg2
+						outputs   abi.ret0
+						clobbers  abi.volatile_gp, flags
+						stack_net 0
+					end
 					region text
-					// @hydro-local append w *Writer glyf3_vex.hydro 42 1 0 0 8 7
-					// @hydro-local append data const*u8 glyf3_vex.hydro 42 1 2 0 8 7
-					// @hydro-local append length usize glyf3_vex.hydro 42 1 1 0 8 7
-					// @hydro-local append _ *u8 glyf3_vex.hydro 45 0 0 8 8 2
-					// @loc glyf3_vex.hydro:42
+					// @hydro-local append w *Writer glyf3_vex.hydro 48 1 0 0 8 7
+					// @hydro-local append data const*u8 glyf3_vex.hydro 48 1 2 0 8 7
+					// @hydro-local append length usize glyf3_vex.hydro 48 1 1 0 8 7
+					// @hydro-local append _ *u8 glyf3_vex.hydro 51 0 0 8 8 2
+					// @loc glyf3_vex.hydro:48
 					align 4
 					append:
 						do
@@ -222,11 +265,11 @@ contract _hydro_cb_111
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
-								// @loc glyf3_vex.hydro:43
+								// @loc glyf3_vex.hydro:49
 								if r_s0 == 0 then
 									goto .L0
 								end
-								// @loc glyf3_vex.hydro:44
+								// @loc glyf3_vex.hydro:50
 								t0 = mem64[r_s0]
 								if t0 == 0 then
 									goto .L1
@@ -237,7 +280,7 @@ contract _hydro_cb_111
 								if t0 >u t1 then
 									goto .L1
 								end
-								// @loc glyf3_vex.hydro:45
+								// @loc glyf3_vex.hydro:51
 								t0 = mem64[r_s0]
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[r_s0 + 16]
@@ -250,7 +293,7 @@ contract _hydro_cb_111
 								t0 := r0
 								mem64[stack + frame.l3] = t0
 								.L1:
-								// @loc glyf3_vex.hydro:47
+								// @loc glyf3_vex.hydro:53
 								t0 = mem64[r_s0 + 16]
 								t1 := r_s1
 								t0 += t1
@@ -260,9 +303,9 @@ contract _hydro_cb_111
 							ret
 						end
 
-					// @hydro-local text w *Writer glyf3_vex.hydro 50 1 0 0 8 7
-					// @hydro-local text value const*u8 glyf3_vex.hydro 50 1 1 0 8 7
-					// @loc glyf3_vex.hydro:50
+					// @hydro-local text w *Writer glyf3_vex.hydro 56 1 0 0 8 7
+					// @hydro-local text value const*u8 glyf3_vex.hydro 56 1 1 0 8 7
+					// @loc glyf3_vex.hydro:56
 					align 4
 					text:
 						do
@@ -273,30 +316,36 @@ contract _hydro_cb_111
 							frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc glyf3_vex.hydro:51
-								if r_s0 ~= 0 then
-									t0 := r_s0
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									mem64[stack + frame.e1] = t0
-									a0 := r_s1
-									invoke strings.len
-									t0 := r0
-									a2 := t0
-									a0 = mem64[stack + frame.e0]
-									a1 = mem64[stack + frame.e1]
-									invoke append
+								// @loc glyf3_vex.hydro:57
+								if r_s0 == 0 then
+									goto .L3
 								end
+								t0 = mem64[r_s0 + 24]
+								if t0 ~= 0 then
+									goto .L3
+								end
+								t0 := r_s0
+								mem64[stack + frame.e0] = t0
+								t0 := r_s1
+								mem64[stack + frame.e1] = t0
+								a0 := r_s1
+								invoke strings.len
+								t0 := r0
+								a2 := t0
+								a0 = mem64[stack + frame.e0]
+								a1 = mem64[stack + frame.e1]
+								invoke append
+								.L3:
 								.L2:
 							end
 							ret
 						end
 
-					// @hydro-local number w *Writer glyf3_vex.hydro 54 1 0 0 8 7
-					// @hydro-local number value i64 glyf3_vex.hydro 54 1 1 0 8 7
-					// @hydro-local number digits [20]u8 glyf3_vex.hydro 56 0 0 8 20 2
-					// @hydro-local number n usize glyf3_vex.hydro 57 1 1 0 8 6
-					// @loc glyf3_vex.hydro:54
+					// @hydro-local number w *Writer glyf3_vex.hydro 60 1 0 0 8 7
+					// @hydro-local number value i64 glyf3_vex.hydro 60 1 1 0 8 7
+					// @hydro-local number digits [20]u8 glyf3_vex.hydro 62 0 0 8 20 2
+					// @hydro-local number n usize glyf3_vex.hydro 63 1 1 0 8 6
+					// @loc glyf3_vex.hydro:60
 					align 4
 					number:
 						do
@@ -307,12 +356,12 @@ contract _hydro_cb_111
 							frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[24]), align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc glyf3_vex.hydro:55
+								// @loc glyf3_vex.hydro:61
 								if r_s0 == 0 then
-									goto .L3
+									goto .L4
 								end
-								// @loc glyf3_vex.hydro:56
-								// @loc glyf3_vex.hydro:57
+								// @loc glyf3_vex.hydro:62
+								// @loc glyf3_vex.hydro:63
 								addr_stack @t0, frame.l2
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -323,7 +372,7 @@ contract _hydro_cb_111
 								a2 := r_s1
 								invoke fmt.i64_dec
 								r_s1 := r0
-								// @loc glyf3_vex.hydro:58
+								// @loc glyf3_vex.hydro:64
 								a0 := r_s0
 								addr_stack @t0, frame.l2
 								mem64[stack + frame.e0] = t0
@@ -333,15 +382,15 @@ contract _hydro_cb_111
 								a1 := t0
 								a2 := r_s1
 								invoke append
-								.L3:
+								.L4:
 							end
 							ret
 						end
 
-					// @hydro-local next r *Reader glyf3_vex.hydro 61 2 0 0 8 7
-					// @hydro-local next i usize glyf3_vex.hydro 62 2 3 0 8 6
-					// @hydro-local next start usize glyf3_vex.hydro 74 2 2 0 8 6
-					// @loc glyf3_vex.hydro:61
+					// @hydro-local next r *Reader glyf3_vex.hydro 67 2 0 0 8 7
+					// @hydro-local next i usize glyf3_vex.hydro 68 2 3 0 8 6
+					// @hydro-local next start usize glyf3_vex.hydro 80 2 2 0 8 6
+					// @loc glyf3_vex.hydro:67
 					align 4
 					next:
 						do
@@ -350,54 +399,54 @@ contract _hydro_cb_111
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 							frame locals(e0: u64, e1: u64), align 16
-								// @loc glyf3_vex.hydro:62
+								// @loc glyf3_vex.hydro:68
 								t0 = mem64[r_s5 + 16]
 								r_s8 := t0
-								// @loc glyf3_vex.hydro:63
-								.L5:
+								// @loc glyf3_vex.hydro:69
+								.L6:
 								t0 = mem64[r_s5 + 8]
 								if r_s8 >=u t0 then
-									goto .L6
+									goto .L7
 								end
-								// @loc glyf3_vex.hydro:64
+								// @loc glyf3_vex.hydro:70
 								t0 = mem64[r_s5]
 								t0 = mem8[t0 + r_s8]
 								if t0 == 47 then
-									// @loc glyf3_vex.hydro:65
-									.L7:
+									// @loc glyf3_vex.hydro:71
+									.L8:
 									t0 = mem64[r_s5 + 8]
 									if r_s8 >=u t0 then
-										goto .L8
+										goto .L9
 									end
 									t0 = mem64[r_s5]
 									t0 = mem8[t0 + r_s8]
 									if t0 == 10 then
-										goto .L8
+										goto .L9
 									end
 									r_s8 += 1
-									goto .L7
-									.L8:
+									goto .L8
+									.L9:
 								else
-									// @loc glyf3_vex.hydro:66
+									// @loc glyf3_vex.hydro:72
 									t0 = mem64[r_s5]
 									t0 = mem8[t0 + r_s8]
 									if t0 <=u 32 then
-										// @loc glyf3_vex.hydro:67
+										// @loc glyf3_vex.hydro:73
 										r_s8 += 1
 									else
-										// @loc glyf3_vex.hydro:69
-										goto .L6
+										// @loc glyf3_vex.hydro:75
+										goto .L7
 									end
 								end
-								goto .L5
-								.L6:
-								// @loc glyf3_vex.hydro:72
+								goto .L6
+								.L7:
+								// @loc glyf3_vex.hydro:78
 								t0 = mem64[r_s5 + 8]
 								if r_s8 == t0 then
 									r0 = 0
-									goto .L4
+									goto .L5
 								end
-								// @loc glyf3_vex.hydro:73
+								// @loc glyf3_vex.hydro:79
 								t0 := r_s5
 								t0 += 24
 								mem64[stack + frame.e0] = t0
@@ -408,28 +457,28 @@ contract _hydro_cb_111
 								t0 += t1
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
-								// @loc glyf3_vex.hydro:74
+								// @loc glyf3_vex.hydro:80
 								r_s7 := r_s8
-								// @loc glyf3_vex.hydro:75
-								.L9:
+								// @loc glyf3_vex.hydro:81
+								.L10:
 								t0 = mem64[r_s5 + 8]
 								if r_s8 >=u t0 then
-									goto .L10
+									goto .L11
 								end
 								t0 = mem64[r_s5]
 								t0 = mem8[t0 + r_s8]
 								if t0 <=u 32 then
-									goto .L10
+									goto .L11
 								end
 								t0 = mem64[r_s5]
 								t0 = mem8[t0 + r_s8]
 								if t0 == 47 then
-									goto .L10
+									goto .L11
 								end
 								r_s8 += 1
-								goto .L9
-								.L10:
-								// @loc glyf3_vex.hydro:76
+								goto .L10
+								.L11:
+								// @loc glyf3_vex.hydro:82
 								t0 := r_s5
 								t0 += 24
 								t0 += 8
@@ -438,19 +487,19 @@ contract _hydro_cb_111
 								t0 -= r_s7
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
-								// @loc glyf3_vex.hydro:77
+								// @loc glyf3_vex.hydro:83
 								t0 := r_s8
 								mem64[r_s5 + 16] = t0
-								// @loc glyf3_vex.hydro:78
+								// @loc glyf3_vex.hydro:84
 								r0 = 1
-								.L4:
+								.L5:
 							end
 							ret
 						end
 
-					// @hydro-local is_token r const*Reader glyf3_vex.hydro 81 1 0 0 8 7
-					// @hydro-local is_token value const*u8 glyf3_vex.hydro 81 1 1 0 8 7
-					// @loc glyf3_vex.hydro:81
+					// @hydro-local is_token r const*Reader glyf3_vex.hydro 87 1 0 0 8 7
+					// @hydro-local is_token value const*u8 glyf3_vex.hydro 87 1 1 0 8 7
+					// @loc glyf3_vex.hydro:87
 					align 4
 					is_token:
 						do
@@ -461,7 +510,7 @@ contract _hydro_cb_111
 							frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc glyf3_vex.hydro:82
+								// @loc glyf3_vex.hydro:88
 								t0 := r_s0
 								t0 += 24
 								t0 = mem64[t0]
@@ -480,18 +529,18 @@ contract _hydro_cb_111
 								a1 = mem64[stack + frame.e1]
 								a2 = mem64[stack + frame.e2]
 								invoke strings.span_eq
-								.L11:
+								.L12:
 							end
 							ret
 						end
 
-					// @hydro-local integer r *Reader glyf3_vex.hydro 85 1 0 0 8 7
-					// @hydro-local integer n usize glyf3_vex.hydro 87 1 2 0 8 6
-					// @hydro-local integer p const*u8 glyf3_vex.hydro 88 1 1 0 8 6
-					// @hydro-local integer i usize glyf3_vex.hydro 89 1 0 0 8 6
-					// @hydro-local integer value i64 glyf3_vex.hydro 91 1 3 0 8 6
-					// @hydro-local integer ok bool glyf3_vex.hydro 91 1 4 0 1 6
-					// @loc glyf3_vex.hydro:85
+					// @hydro-local integer r *Reader glyf3_vex.hydro 91 1 0 0 8 7
+					// @hydro-local integer n usize glyf3_vex.hydro 93 1 2 0 8 6
+					// @hydro-local integer p const*u8 glyf3_vex.hydro 94 1 1 0 8 6
+					// @hydro-local integer i usize glyf3_vex.hydro 95 1 0 0 8 6
+					// @hydro-local integer value i64 glyf3_vex.hydro 97 1 3 0 8 6
+					// @hydro-local integer ok bool glyf3_vex.hydro 97 1 4 0 1 6
+					// @loc glyf3_vex.hydro:91
 					align 4
 					integer:
 						do
@@ -501,58 +550,58 @@ contract _hydro_cb_111
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 								r_s0 := a0
-								// @loc glyf3_vex.hydro:86
+								// @loc glyf3_vex.hydro:92
 								a0 := r_s0
 								invoke next
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L13
+									goto .L14
 								end
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								goto .L12
-								.L13:
-								// @loc glyf3_vex.hydro:87
+								goto .L13
+								.L14:
+								// @loc glyf3_vex.hydro:93
 								t0 := r_s0
 								t0 += 24
 								t0 = mem64[t0 + 8]
 								r_s2 := t0
-								// @loc glyf3_vex.hydro:88
+								// @loc glyf3_vex.hydro:94
 								t0 := r_s0
 								t0 += 24
 								t0 = mem64[t0]
 								r_s1 := t0
-								// @loc glyf3_vex.hydro:89
+								// @loc glyf3_vex.hydro:95
 								r_s0 = 0
-								// @loc glyf3_vex.hydro:90
-								.L14:
+								// @loc glyf3_vex.hydro:96
+								.L15:
 								if r_s0 >=u r_s2 then
-									goto .L15
+									goto .L16
 								end
 								t0 = mem8[r_s1 + r_s0]
 								if t0 == 46 then
-									goto .L15
+									goto .L16
 								end
 								r_s0 += 1
-								goto .L14
-								.L15:
-								// @loc glyf3_vex.hydro:91
+								goto .L15
+								.L16:
+								// @loc glyf3_vex.hydro:97
 								a0 := r_s1
 								a1 := r_s0
 								invoke fmt.parse_i64
 								r_s3 := r0
 								r_s4 := r1
-								// @loc glyf3_vex.hydro:92
+								// @loc glyf3_vex.hydro:98
 								r_s0 += 1
-								// @loc glyf3_vex.hydro:93
-								.L16:
+								// @loc glyf3_vex.hydro:99
+								.L17:
 								if r_s0 >=u r_s2 then
-									goto .L17
+									goto .L18
 								end
-								// @loc glyf3_vex.hydro:94
+								// @loc glyf3_vex.hydro:100
 								t0 = mem8[r_s1 + r_s0]
 								if t0 ~= 48 then
 									t0 = 0
@@ -560,30 +609,30 @@ contract _hydro_cb_111
 									t0 = 0
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L12
+									goto .L13
 								end
-								// @loc glyf3_vex.hydro:95
+								// @loc glyf3_vex.hydro:101
 								r_s0 += 1
-								goto .L16
-								.L17:
-								// @loc glyf3_vex.hydro:97
+								goto .L17
+								.L18:
+								// @loc glyf3_vex.hydro:103
 								t0 := r_s3
 								mem64[stack + frame.e0] = t0
 								t0 := r_s4
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								.L12:
+								.L13:
 							end
 							ret
 						end
 
-					// @hydro-local opacity r *Reader glyf3_vex.hydro 101 1 3 0 8 7
-					// @hydro-local opacity numerator i64 glyf3_vex.hydro 102 1 2 0 8 6
-					// @hydro-local opacity denominator i64 glyf3_vex.hydro 103 1 1 0 8 6
-					// @hydro-local opacity fraction bool glyf3_vex.hydro 104 1 4 0 1 6
-					// @hydro-local opacity i usize glyf3_vex.hydro 105 2 3 0 8 6
-					// @hydro-local opacity ch u8 glyf3_vex.hydro 107 1 0 0 1 6
-					// @loc glyf3_vex.hydro:101
+					// @hydro-local opacity r *Reader glyf3_vex.hydro 107 1 3 0 8 7
+					// @hydro-local opacity numerator i64 glyf3_vex.hydro 108 1 2 0 8 6
+					// @hydro-local opacity denominator i64 glyf3_vex.hydro 109 1 1 0 8 6
+					// @hydro-local opacity fraction bool glyf3_vex.hydro 110 1 4 0 1 6
+					// @hydro-local opacity i usize glyf3_vex.hydro 111 2 3 0 8 6
+					// @hydro-local opacity ch u8 glyf3_vex.hydro 113 1 0 0 1 6
+					// @loc glyf3_vex.hydro:107
 					align 4
 					opacity:
 						do
@@ -593,35 +642,35 @@ contract _hydro_cb_111
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s8 @ abi.arg3
 							frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 								r_s3 := a0
-								// @loc glyf3_vex.hydro:102
+								// @loc glyf3_vex.hydro:108
 								r_s2 = 0
-								// @loc glyf3_vex.hydro:103
+								// @loc glyf3_vex.hydro:109
 								r_s1 = 1
-								// @loc glyf3_vex.hydro:104
+								// @loc glyf3_vex.hydro:110
 								r_s4 = 0
-								// @loc glyf3_vex.hydro:105
+								// @loc glyf3_vex.hydro:111
 								r_s8 = 0
-								// @loc glyf3_vex.hydro:106
-								.L19:
+								// @loc glyf3_vex.hydro:112
+								.L20:
 								t0 := r_s3
 								t0 += 24
 								t0 = mem64[t0 + 8]
 								if r_s8 >=u t0 then
-									goto .L20
+									goto .L21
 								end
-								// @loc glyf3_vex.hydro:107
+								// @loc glyf3_vex.hydro:113
 								t0 := r_s3
 								t0 += 24
 								t0 = mem64[t0]
 								t0 = mem8[t0 + r_s8]
 								r_s0 := t0
-								// @loc glyf3_vex.hydro:108
+								// @loc glyf3_vex.hydro:114
 								if r_s0 == 46 then
 									r_s4 = 1
 								else
-									// @loc glyf3_vex.hydro:109
+									// @loc glyf3_vex.hydro:115
 									if r_s0 ~= 45 then
-										// @loc glyf3_vex.hydro:110
+										// @loc glyf3_vex.hydro:116
 										t0 := r_s2
 										t1 = 10
 										t0 *= t1
@@ -632,18 +681,18 @@ contract _hydro_cb_111
 										t0 += t1
 										t0 -= 48
 										r_s2 := t0
-										// @loc glyf3_vex.hydro:111
+										// @loc glyf3_vex.hydro:117
 										if r_s4 ~= 0 then
 											t0 = 10
 											r_s1 *= t0
 										end
 									end
 								end
-								// @loc glyf3_vex.hydro:113
+								// @loc glyf3_vex.hydro:119
 								r_s8 += 1
-								goto .L19
-								.L20:
-								// @loc glyf3_vex.hydro:115
+								goto .L20
+								.L21:
+								// @loc glyf3_vex.hydro:121
 								t0 := r_s2
 								t1 = 255
 								t0 *= t1
@@ -678,29 +727,173 @@ contract _hydro_cb_111
 								else
 									if_arch x86
 										cmp @t1, -1
-										je .L21
+										je .L22
 										mov rax, @t0
 										cqo
 										idiv @t1
 										mov @t0, rax
-										jmp .L22
-										.L21:
-										neg @t0
+										jmp .L23
 										.L22:
+										neg @t0
+										.L23:
 									elseif_arch aarch64
 										sdiv @t0, @t0, @t1
 									end
 								end
 								r0 := t0
-								.L18:
+								.L19:
 							end
 							ret
 						end
 
-					// @hydro-local point w *Writer glyf3_vex.hydro 118 1 0 0 8 7
-					// @hydro-local point x i64 glyf3_vex.hydro 118 1 1 0 8 7
-					// @hydro-local point y i64 glyf3_vex.hydro 118 1 2 0 8 7
-					// @loc glyf3_vex.hydro:118
+					// @hydro-local command w *Writer glyf3_vex.hydro 124 1 0 0 8 7
+					// @hydro-local command kind u8 glyf3_vex.hydro 124 0 0 0 1 3
+					// @loc glyf3_vex.hydro:124
+					align 4
+					command:
+						do
+							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+							let r0 @ abi.ret0, r1 @ abi.ret1
+							let t0 @ abi.t0, t1 @ abi.t1
+							let r_s0 @ abi.s0
+							frame save abi.lr, abi.s0, locals(l1: u64), align 16
+								r_s0 := a0
+								t0 := a1
+								t0 = zext8(t0)
+								mem8[stack + frame.l1] = t0
+								// @loc glyf3_vex.hydro:125
+								if r_s0 == 0 then
+									goto .L24
+								end
+								// @loc glyf3_vex.hydro:126
+								t0 = mem64[r_s0 + 24]
+								if t0 ~= 0 then
+									// @loc glyf3_vex.hydro:127
+									a0 := r_s0
+									addr_stack @t0, frame.l1
+									a1 := t0
+									a2 = 1
+									invoke append
+									// @loc glyf3_vex.hydro:128
+									t0 = mem32[r_s0 + 32]
+									t0:32 += 1
+									mem32[r_s0 + 32] = t0
+								else
+									// @loc glyf3_vex.hydro:129
+									t0 = mem8[stack + frame.l1]
+									if t0 == 0 then
+										a0 := r_s0
+										addr @t0, _hstr_497
+										a1 := t0
+										invoke text
+									else
+										// @loc glyf3_vex.hydro:130
+										t0 = mem8[stack + frame.l1]
+										if t0 == 1 then
+											a0 := r_s0
+											addr @t0, _hstr_508
+											a1 := t0
+											invoke text
+										else
+											// @loc glyf3_vex.hydro:131
+											t0 = mem8[stack + frame.l1]
+											if t0 == 2 then
+												a0 := r_s0
+												addr @t0, _hstr_519
+												a1 := t0
+												invoke text
+											else
+												// @loc glyf3_vex.hydro:132
+												t0 = mem8[stack + frame.l1]
+												if t0 == 3 then
+													a0 := r_s0
+													addr @t0, _hstr_530
+													a1 := t0
+													invoke text
+												else
+													// @loc glyf3_vex.hydro:133
+													a0 := r_s0
+													addr @t0, _hstr_537
+													a1 := t0
+													invoke text
+												end
+											end
+										end
+									end
+								end
+								.L24:
+							end
+							ret
+						end
+
+					// @hydro-local delta w *Writer glyf3_vex.hydro 136 1 1 0 8 7
+					// @hydro-local delta difference i64 glyf3_vex.hydro 136 1 2 0 8 7
+					// @hydro-local delta value u32 glyf3_vex.hydro 137 1 0 0 4 6
+					// @hydro-local delta byte u8 glyf3_vex.hydro 140 0 0 0 1 2
+					// @hydro-local delta last u8 glyf3_vex.hydro 144 0 0 8 1 2
+					// @loc glyf3_vex.hydro:136
+					align 4
+					delta:
+						do
+							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+							let r0 @ abi.ret0, r1 @ abi.ret1
+							let t0 @ abi.t0, t1 @ abi.t1
+							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64, l4: u64), align 16
+								r_s1 := a0
+								r_s2 := a1
+								// @loc glyf3_vex.hydro:137
+								t0 := r_s2
+								t0 <<= 1
+								t0:32 := t0:32
+								r_s0 := t0
+								// @loc glyf3_vex.hydro:138
+								if r_s2 <s 0 then
+									t0 := r_s0
+									t0:32 = ~t0:32
+									r_s0 := t0
+								end
+								// @loc glyf3_vex.hydro:139
+								.L26:
+								if r_s0 <u 128 then
+									goto .L27
+								end
+								// @loc glyf3_vex.hydro:140
+								t0 := r_s0
+								t0:32 &= 127
+								t1 = 128
+								t0:32 |= t1:32
+								t0 = zext8(t0)
+								mem8[stack + frame.l3] = t0
+								// @loc glyf3_vex.hydro:141
+								a0 := r_s1
+								addr_stack @t0, frame.l3
+								a1 := t0
+								a2 = 1
+								invoke append
+								// @loc glyf3_vex.hydro:142
+								r_s0 >>= 7
+								goto .L26
+								.L27:
+								// @loc glyf3_vex.hydro:144
+								t0 := r_s0
+								t0 = zext8(t0)
+								mem8[stack + frame.l4] = t0
+								// @loc glyf3_vex.hydro:145
+								a0 := r_s1
+								addr_stack @t0, frame.l4
+								a1 := t0
+								a2 = 1
+								invoke append
+								.L25:
+							end
+							ret
+						end
+
+					// @hydro-local point w *Writer glyf3_vex.hydro 148 1 0 0 8 7
+					// @hydro-local point x i64 glyf3_vex.hydro 148 1 1 0 8 7
+					// @hydro-local point y i64 glyf3_vex.hydro 148 1 2 0 8 7
+					// @loc glyf3_vex.hydro:148
 					align 4
 					point:
 						do
@@ -712,65 +905,97 @@ contract _hydro_cb_111
 								r_s0 := a0
 								r_s1 := a1
 								r_s2 := a2
-								// @loc glyf3_vex.hydro:119
+								// @loc glyf3_vex.hydro:149
 								movi @t0, 18446744073709518848
 								if r_s1 <s t0 then
-									goto .L25
+									goto .L30
 								end
 								t0 = 32767
 								if r_s1 >s t0 then
-									goto .L25
+									goto .L30
 								end
 								movi @t0, 18446744073709518848
 								if r_s2 <s t0 then
-									goto .L25
+									goto .L30
 								end
 								t0 = 32767
 								if r_s2 <=s t0 then
-									goto .L24
+									goto .L29
 								end
-								.L25:
+								.L30:
 								r0 = 0
-								goto .L23
-								.L24:
-								// @loc glyf3_vex.hydro:120
+								goto .L28
+								.L29:
+								// @loc glyf3_vex.hydro:150
+								if r_s0 == 0 then
+									goto .L31
+								end
+								t0 = mem64[r_s0 + 24]
+								if t0 == 0 then
+									goto .L31
+								end
+								// @loc glyf3_vex.hydro:151
 								a0 := r_s0
-								addr @t0, _hstr_474
+								t0 := r_s1
+								t1 = mem64[r_s0 + 40]
+								t0 -= t1
+								a1 := t0
+								invoke delta
+								// @loc glyf3_vex.hydro:152
+								a0 := r_s0
+								t0 := r_s2
+								t1 = mem64[r_s0 + 48]
+								t0 -= t1
+								a1 := t0
+								invoke delta
+								// @loc glyf3_vex.hydro:153
+								t0 := r_s1
+								mem64[r_s0 + 40] = t0
+								// @loc glyf3_vex.hydro:154
+								t0 := r_s2
+								mem64[r_s0 + 48] = t0
+								// @loc glyf3_vex.hydro:155
+								r0 = 1
+								goto .L28
+								.L31:
+								// @loc glyf3_vex.hydro:157
+								a0 := r_s0
+								addr @t0, _hstr_665
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:121
+								// @loc glyf3_vex.hydro:158
 								a0 := r_s0
 								a1 := r_s1
 								invoke number
-								// @loc glyf3_vex.hydro:122
+								// @loc glyf3_vex.hydro:159
 								a0 := r_s0
-								addr @t0, _hstr_484
+								addr @t0, _hstr_675
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:123
+								// @loc glyf3_vex.hydro:160
 								a0 := r_s0
 								a1 := r_s2
 								invoke number
-								// @loc glyf3_vex.hydro:124
+								// @loc glyf3_vex.hydro:161
 								r0 = 1
-								.L23:
+								.L28:
 							end
 							ret
 						end
 
-					// @hydro-local rectangle r *Reader glyf3_vex.hydro 127 1 1 0 8 7
-					// @hydro-local rectangle w *Writer glyf3_vex.hydro 127 1 0 0 8 7
-					// @hydro-local rectangle baseline i64 glyf3_vex.hydro 127 0 0 0 8 3
-					// @hydro-local rectangle x i64 glyf3_vex.hydro 128 1 2 0 8 6
-					// @hydro-local rectangle a bool glyf3_vex.hydro 128 0 0 8 1 2
-					// @hydro-local rectangle y i64 glyf3_vex.hydro 129 0 0 16 8 2
-					// @hydro-local rectangle b bool glyf3_vex.hydro 129 0 0 24 1 2
-					// @hydro-local rectangle width i64 glyf3_vex.hydro 130 1 3 0 8 6
-					// @hydro-local rectangle c bool glyf3_vex.hydro 130 0 0 32 1 2
-					// @hydro-local rectangle height i64 glyf3_vex.hydro 131 1 4 0 8 6
-					// @hydro-local rectangle d bool glyf3_vex.hydro 131 1 1 0 1 6
-					// @hydro-local rectangle top i64 glyf3_vex.hydro 133 1 1 0 8 6
-					// @loc glyf3_vex.hydro:127
+					// @hydro-local rectangle r *Reader glyf3_vex.hydro 164 1 1 0 8 7
+					// @hydro-local rectangle w *Writer glyf3_vex.hydro 164 1 0 0 8 7
+					// @hydro-local rectangle baseline i64 glyf3_vex.hydro 164 0 0 0 8 3
+					// @hydro-local rectangle x i64 glyf3_vex.hydro 165 1 2 0 8 6
+					// @hydro-local rectangle a bool glyf3_vex.hydro 165 0 0 8 1 2
+					// @hydro-local rectangle y i64 glyf3_vex.hydro 166 0 0 16 8 2
+					// @hydro-local rectangle b bool glyf3_vex.hydro 166 0 0 24 1 2
+					// @hydro-local rectangle width i64 glyf3_vex.hydro 167 1 3 0 8 6
+					// @hydro-local rectangle c bool glyf3_vex.hydro 167 0 0 32 1 2
+					// @hydro-local rectangle height i64 glyf3_vex.hydro 168 1 4 0 8 6
+					// @hydro-local rectangle d bool glyf3_vex.hydro 168 1 1 0 1 6
+					// @hydro-local rectangle top i64 glyf3_vex.hydro 170 1 1 0 8 6
+					// @loc glyf3_vex.hydro:164
 					align 4
 					rectangle:
 						do
@@ -782,74 +1007,77 @@ contract _hydro_cb_111
 								r_s1 := a0
 								r_s0 := a1
 								mem64[stack + frame.l2] = a2
-								// @loc glyf3_vex.hydro:128
+								// @loc glyf3_vex.hydro:165
 								a0 := r_s1
 								invoke integer
 								r_s2 := r0
 								mem64[stack + frame.l4] = r1
-								// @loc glyf3_vex.hydro:129
+								// @loc glyf3_vex.hydro:166
 								a0 := r_s1
 								invoke integer
 								mem64[stack + frame.l5] = r0
 								mem64[stack + frame.l6] = r1
-								// @loc glyf3_vex.hydro:130
+								// @loc glyf3_vex.hydro:167
 								a0 := r_s1
 								invoke integer
 								r_s3 := r0
 								mem64[stack + frame.l8] = r1
-								// @loc glyf3_vex.hydro:131
+								// @loc glyf3_vex.hydro:168
 								a0 := r_s1
 								invoke integer
 								r_s4 := r0
 								r_s1 := r1
-								// @loc glyf3_vex.hydro:132
+								// @loc glyf3_vex.hydro:169
 								t0 = mem64[stack + frame.l4]
 								if t0 == 0 then
-									goto .L28
+									goto .L34
 								end
 								t0 = mem64[stack + frame.l6]
 								if t0 == 0 then
-									goto .L28
+									goto .L34
 								end
 								t0 = mem64[stack + frame.l8]
 								if t0 == 0 then
-									goto .L28
+									goto .L34
 								end
 								if r_s1 ~= 0 then
-									goto .L27
+									goto .L33
 								end
-								.L28:
+								.L34:
 								r0 = 3
-								goto .L26
-								.L27:
-								// @loc glyf3_vex.hydro:133
+								goto .L32
+								.L33:
+								// @loc glyf3_vex.hydro:170
 								t0 = mem64[stack + frame.l2]
 								t1 = mem64[stack + frame.l5]
 								t0 -= t1
 								r_s1 := t0
-								// @loc glyf3_vex.hydro:134
+								// @loc glyf3_vex.hydro:171
 								a0 := r_s0
-								addr @t0, _hstr_546
-								a1 := t0
-								invoke text
-								// @loc glyf3_vex.hydro:135
+								a1 = 0
+								invoke command
+								// @loc glyf3_vex.hydro:172
 								a0 := r_s0
 								a1 := r_s2
 								a2 := r_s1
 								invoke point
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L29
+									goto .L35
 								end
 								r0 = 3
-								goto .L26
-								.L29:
-								// @loc glyf3_vex.hydro:136
+								goto .L32
+								.L35:
+								// @loc glyf3_vex.hydro:173
 								a0 := r_s0
-								addr @t0, _hstr_561
+								addr @t0, _hstr_753
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:137
+								// @loc glyf3_vex.hydro:174
+								a0 := r_s0
+								a1 = 1
+								invoke command
+								// @loc glyf3_vex.hydro:175
 								a0 := r_s0
 								t0 := r_s2
 								t0 += r_s3
@@ -858,17 +1086,21 @@ contract _hydro_cb_111
 								invoke point
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L30
+									goto .L36
 								end
 								r0 = 3
-								goto .L26
-								.L30:
-								// @loc glyf3_vex.hydro:138
+								goto .L32
+								.L36:
+								// @loc glyf3_vex.hydro:176
 								a0 := r_s0
-								addr @t0, _hstr_578
+								addr @t0, _hstr_776
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:139
+								// @loc glyf3_vex.hydro:177
+								a0 := r_s0
+								a1 = 1
+								invoke command
+								// @loc glyf3_vex.hydro:178
 								a0 := r_s0
 								t0 := r_s2
 								t0 += r_s3
@@ -879,17 +1111,21 @@ contract _hydro_cb_111
 								invoke point
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L31
+									goto .L37
 								end
 								r0 = 3
-								goto .L26
-								.L31:
-								// @loc glyf3_vex.hydro:140
+								goto .L32
+								.L37:
+								// @loc glyf3_vex.hydro:179
 								a0 := r_s0
-								addr @t0, _hstr_597
+								addr @t0, _hstr_801
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:141
+								// @loc glyf3_vex.hydro:180
+								a0 := r_s0
+								a1 = 1
+								invoke command
+								// @loc glyf3_vex.hydro:181
 								a0 := r_s0
 								a1 := r_s2
 								t0 := r_s1
@@ -898,33 +1134,43 @@ contract _hydro_cb_111
 								invoke point
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L32
+									goto .L38
 								end
 								r0 = 3
-								goto .L26
-								.L32:
-								// @loc glyf3_vex.hydro:142
+								goto .L32
+								.L38:
+								// @loc glyf3_vex.hydro:182
 								a0 := r_s0
-								addr @t0, _hstr_614
+								addr @t0, _hstr_824
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:143
+								// @loc glyf3_vex.hydro:183
+								a0 := r_s0
+								a1 = 4
+								invoke command
+								// @loc glyf3_vex.hydro:184
+								a0 := r_s0
+								addr @t0, _hstr_835
+								a1 := t0
+								invoke text
+								// @loc glyf3_vex.hydro:185
 								r0 = 0
-								.L26:
+								.L32:
 							end
 							ret
 						end
 
-					// @hydro-local path r *Reader glyf3_vex.hydro 146 1 0 0 8 7
-					// @hydro-local path w *Writer glyf3_vex.hydro 146 1 2 0 8 7
-					// @hydro-local path baseline i64 glyf3_vex.hydro 146 0 0 0 8 3
-					// @hydro-local path active bool glyf3_vex.hydro 147 0 0 8 1 2
-					// @hydro-local path points u32 glyf3_vex.hydro 153 1 1 0 4 6
-					// @hydro-local path x i64 glyf3_vex.hydro 167 1 3 0 8 6
-					// @hydro-local path a bool glyf3_vex.hydro 167 1 4 0 1 6
-					// @hydro-local path y i64 glyf3_vex.hydro 168 0 0 16 8 2
-					// @hydro-local path b bool glyf3_vex.hydro 168 0 0 24 1 2
-					// @loc glyf3_vex.hydro:146
+					// @hydro-local path r *Reader glyf3_vex.hydro 188 1 0 0 8 7
+					// @hydro-local path w *Writer glyf3_vex.hydro 188 1 2 0 8 7
+					// @hydro-local path baseline i64 glyf3_vex.hydro 188 0 0 0 8 3
+					// @hydro-local path active bool glyf3_vex.hydro 189 0 0 8 1 2
+					// @hydro-local path points u32 glyf3_vex.hydro 196 1 1 0 4 6
+					// @hydro-local path kind u8 glyf3_vex.hydro 197 1 3 0 1 6
+					// @hydro-local path x i64 glyf3_vex.hydro 211 1 3 0 8 6
+					// @hydro-local path a bool glyf3_vex.hydro 211 1 4 0 1 6
+					// @hydro-local path y i64 glyf3_vex.hydro 212 0 0 16 8 2
+					// @hydro-local path b bool glyf3_vex.hydro 212 0 0 24 1 2
+					// @loc glyf3_vex.hydro:188
 					align 4
 					path:
 						do
@@ -932,200 +1178,211 @@ contract _hydro_cb_111
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l7: u64, l8: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l8: u64, l9: u64), align 16
 								r_s0 := a0
 								r_s2 := a1
 								mem64[stack + frame.l2] = a2
-								// @loc glyf3_vex.hydro:147
+								// @loc glyf3_vex.hydro:189
 								t0 = 0
 								mem64[stack + frame.l3] = t0
-								// @loc glyf3_vex.hydro:148
-								.L34:
+								// @loc glyf3_vex.hydro:190
+								.L40:
 								a0 := r_s0
 								invoke next
 								t0 := r0
 								if t0 == 0 then
-									goto .L35
+									goto .L41
 								end
-								// @loc glyf3_vex.hydro:149
+								// @loc glyf3_vex.hydro:191
+								t0 = mem64[stack + frame.l3]
+								if t0 == 0 then
+									goto .L42
+								end
 								a0 := r_s0
-								addr @t0, _hstr_638
+								addr @t0, _hstr_860
 								a1 := t0
 								invoke is_token
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc glyf3_vex.hydro:150
-									t0 = mem64[stack + frame.l3]
-									if t0 ~= 0 then
-										a0 := r_s2
-										addr @t0, _hstr_645
-										a1 := t0
-										invoke text
-									end
-									// @loc glyf3_vex.hydro:151
+									goto .L43
+								end
+								a0 := r_s0
+								addr @t0, _hstr_864
+								a1 := t0
+								invoke is_token
+								t0 := r0
+								if t0 == 0 then
+									goto .L42
+								end
+								.L43:
+								// @loc glyf3_vex.hydro:192
+								a0 := r_s2
+								a1 = 4
+								invoke command
+								// @loc glyf3_vex.hydro:193
+								a0 := r_s2
+								addr @t0, _hstr_877
+								a1 := t0
+								invoke text
+								.L42:
+								// @loc glyf3_vex.hydro:195
+								a0 := r_s0
+								addr @t0, _hstr_883
+								a1 := t0
+								invoke is_token
+								t0 := r0
+								if t0 ~= 0 then
 									r0 = 0
-									goto .L33
+									goto .L39
 								end
-								// @loc glyf3_vex.hydro:153
+								// @loc glyf3_vex.hydro:196
 								r_s1 = 1
-								// @loc glyf3_vex.hydro:154
+								// @loc glyf3_vex.hydro:197
+								r_s3 = 1
+								// @loc glyf3_vex.hydro:198
 								a0 := r_s0
-								addr @t0, _hstr_657
+								addr @t0, _hstr_898
 								a1 := t0
 								invoke is_token
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc glyf3_vex.hydro:155
-									t0 = mem64[stack + frame.l3]
-									if t0 ~= 0 then
-										a0 := r_s2
-										addr @t0, _hstr_664
-										a1 := t0
-										invoke text
-									end
-									// @loc glyf3_vex.hydro:156
+									// @loc glyf3_vex.hydro:199
+									r_s3 = 0
+									// @loc glyf3_vex.hydro:200
 									t0 = 1
 									mem64[stack + frame.l3] = t0
 								else
-									// @loc glyf3_vex.hydro:157
+									// @loc glyf3_vex.hydro:201
 									t0 = mem64[stack + frame.l3]
 									if t0 ~= 0 then
-										goto .L36
+										goto .L44
 									end
 									r0 = 2
-									goto .L33
-									goto .L37
-									.L36:
-									// @loc glyf3_vex.hydro:158
+									goto .L39
+									goto .L45
+									.L44:
+									// @loc glyf3_vex.hydro:202
 									a0 := r_s0
-									addr @t0, _hstr_680
+									addr @t0, _hstr_917
 									a1 := t0
 									invoke is_token
 									t0 := r0
 									if t0 ~= 0 then
-										// @loc glyf3_vex.hydro:159
+										// @loc glyf3_vex.hydro:203
 										t0 = 0
 										mem64[stack + frame.l3] = t0
-										// @loc glyf3_vex.hydro:160
+										// @loc glyf3_vex.hydro:204
 										r_s1 = 0
+										// @loc glyf3_vex.hydro:205
+										r_s3 = 4
 									else
-										// @loc glyf3_vex.hydro:161
+										// @loc glyf3_vex.hydro:206
 										a0 := r_s0
-										addr @t0, _hstr_692
+										addr @t0, _hstr_933
 										a1 := t0
 										invoke is_token
 										t0 := r0
 										if t0 ~= 0 then
 											r_s1 = 2
+											r_s3 = 2
 										else
-											// @loc glyf3_vex.hydro:162
+											// @loc glyf3_vex.hydro:207
 											a0 := r_s0
-											addr @t0, _hstr_701
+											addr @t0, _hstr_946
 											a1 := t0
 											invoke is_token
 											t0 := r0
 											if t0 ~= 0 then
 												r_s1 = 3
+												r_s3 = 3
 											else
-												// @loc glyf3_vex.hydro:163
+												// @loc glyf3_vex.hydro:208
 												a0 := r_s0
-												addr @t0, _hstr_710
+												addr @t0, _hstr_959
 												a1 := t0
 												invoke is_token
 												t0 := r0
 												if t0 ~= 0 then
-													goto .L38
+													goto .L46
 												end
 												r0 = 2
-												goto .L33
-												.L38:
+												goto .L39
+												.L46:
 											end
 										end
 									end
-									.L37:
+									.L45:
 								end
-								// @loc glyf3_vex.hydro:164
+								// @loc glyf3_vex.hydro:209
 								a0 := r_s2
-								addr @t0, _hstr_719
-								a1 := t0
-								invoke text
-								// @loc glyf3_vex.hydro:165
-								a0 := r_s2
-								t0 := r_s0
-								t0 += 24
-								t0 = mem64[t0]
-								a1 := t0
-								t0 := r_s0
-								t0 += 24
-								t0 = mem64[t0 + 8]
-								a2 := t0
-								invoke append
-								// @loc glyf3_vex.hydro:166
-								.L39:
+								a1 := r_s3
+								invoke command
+								// @loc glyf3_vex.hydro:210
+								.L47:
 								if r_s1 <=u 0 then
-									goto .L40
+									goto .L48
 								end
-								// @loc glyf3_vex.hydro:167
+								// @loc glyf3_vex.hydro:211
 								a0 := r_s0
 								invoke integer
 								r_s3 := r0
 								r_s4 := r1
-								// @loc glyf3_vex.hydro:168
+								// @loc glyf3_vex.hydro:212
 								a0 := r_s0
 								invoke integer
-								mem64[stack + frame.l7] = r0
-								mem64[stack + frame.l8] = r1
-								// @loc glyf3_vex.hydro:169
+								mem64[stack + frame.l8] = r0
+								mem64[stack + frame.l9] = r1
+								// @loc glyf3_vex.hydro:213
 								if r_s4 == 0 then
-									goto .L42
+									goto .L50
 								end
-								t0 = mem64[stack + frame.l8]
+								t0 = mem64[stack + frame.l9]
 								if t0 == 0 then
-									goto .L42
+									goto .L50
 								end
 								a0 := r_s2
 								a1 := r_s3
 								t0 = mem64[stack + frame.l2]
-								t1 = mem64[stack + frame.l7]
+								t1 = mem64[stack + frame.l8]
 								t0 -= t1
 								a2 := t0
 								invoke point
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L41
+									goto .L49
 								end
-								.L42:
+								.L50:
 								r0 = 3
-								goto .L33
-								.L41:
-								// @loc glyf3_vex.hydro:170
-								r_s1:32 -= 1
 								goto .L39
-								.L40:
-								// @loc glyf3_vex.hydro:172
+								.L49:
+								// @loc glyf3_vex.hydro:214
+								r_s1:32 -= 1
+								goto .L47
+								.L48:
+								// @loc glyf3_vex.hydro:216
 								a0 := r_s2
-								addr @t0, _hstr_770
+								addr @t0, _hstr_1009
 								a1 := t0
 								invoke text
-								goto .L34
-								.L35:
-								// @loc glyf3_vex.hydro:174
+								goto .L40
+								.L41:
+								// @loc glyf3_vex.hydro:218
 								r0 = 1
-								.L33:
+								.L39:
 							end
 							ret
 						end
 
-					// @hydro-local polygon r *Reader glyf3_vex.hydro 177 1 0 0 8 7
-					// @hydro-local polygon w *Writer glyf3_vex.hydro 177 1 2 0 8 7
-					// @hydro-local polygon baseline i64 glyf3_vex.hydro 177 0 0 8 8 3
-					// @hydro-local polygon first bool glyf3_vex.hydro 178 1 3 0 1 6
-					// @hydro-local polygon byte u8 glyf3_vex.hydro 180 1 1 0 1 6
-					// @hydro-local polygon x i64 glyf3_vex.hydro 185 1 1 0 8 6
-					// @hydro-local polygon a bool glyf3_vex.hydro 185 1 4 0 1 6
-					// @hydro-local polygon y i64 glyf3_vex.hydro 186 0 0 16 8 2
-					// @hydro-local polygon b bool glyf3_vex.hydro 186 0 0 24 1 2
-					// @loc glyf3_vex.hydro:177
+					// @hydro-local polygon r *Reader glyf3_vex.hydro 221 1 0 0 8 7
+					// @hydro-local polygon w *Writer glyf3_vex.hydro 221 1 2 0 8 7
+					// @hydro-local polygon baseline i64 glyf3_vex.hydro 221 0 0 8 8 3
+					// @hydro-local polygon first bool glyf3_vex.hydro 222 1 3 0 1 6
+					// @hydro-local polygon byte u8 glyf3_vex.hydro 224 1 1 0 1 6
+					// @hydro-local polygon x i64 glyf3_vex.hydro 229 1 1 0 8 6
+					// @hydro-local polygon a bool glyf3_vex.hydro 229 1 4 0 1 6
+					// @hydro-local polygon y i64 glyf3_vex.hydro 230 0 0 16 8 2
+					// @hydro-local polygon b bool glyf3_vex.hydro 230 0 0 24 1 2
+					// @loc glyf3_vex.hydro:221
 					align 4
 					polygon:
 						do
@@ -1137,16 +1394,16 @@ contract _hydro_cb_111
 								r_s0 := a0
 								r_s2 := a1
 								mem64[stack + frame.l2] = a2
-								// @loc glyf3_vex.hydro:178
+								// @loc glyf3_vex.hydro:222
 								r_s3 = 1
-								// @loc glyf3_vex.hydro:179
-								.L44:
+								// @loc glyf3_vex.hydro:223
+								.L52:
 								t0 = mem64[r_s0 + 16]
 								t1 = mem64[r_s0 + 8]
 								if t0 >=u t1 then
-									goto .L45
+									goto .L53
 								end
-								// @loc glyf3_vex.hydro:180
+								// @loc glyf3_vex.hydro:224
 								t0 = mem64[r_s0]
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[r_s0 + 16]
@@ -1154,62 +1411,60 @@ contract _hydro_cb_111
 								t0 += t1
 								t0 = mem8[t0]
 								r_s1 := t0
-								// @loc glyf3_vex.hydro:181
+								// @loc glyf3_vex.hydro:225
 								if r_s1 == 10 then
-									goto .L47
+									goto .L55
 								end
 								if r_s1 == 13 then
-									goto .L47
+									goto .L55
 								end
 								if r_s1 ~= 47 then
-									goto .L46
+									goto .L54
 								end
-								.L47:
-								goto .L45
-								.L46:
-								// @loc glyf3_vex.hydro:182
+								.L55:
+								goto .L53
+								.L54:
+								// @loc glyf3_vex.hydro:226
 								if r_s1 == 32 then
-									goto .L49
+									goto .L57
 								end
 								if r_s1 ~= 9 then
-									goto .L48
+									goto .L56
 								end
-								.L49:
-								// @loc glyf3_vex.hydro:183
+								.L57:
+								// @loc glyf3_vex.hydro:227
 								t0 = mem64[r_s0 + 16]
 								t0 += 1
 								mem64[r_s0 + 16] = t0
-								goto .L50
-								.L48:
-								// @loc glyf3_vex.hydro:185
+								goto .L58
+								.L56:
+								// @loc glyf3_vex.hydro:229
 								a0 := r_s0
 								invoke integer
 								r_s1 := r0
 								r_s4 := r1
-								// @loc glyf3_vex.hydro:186
+								// @loc glyf3_vex.hydro:230
 								a0 := r_s0
 								invoke integer
 								mem64[stack + frame.l7] = r0
 								mem64[stack + frame.l8] = r1
-								// @loc glyf3_vex.hydro:187
+								// @loc glyf3_vex.hydro:231
 								if r_s3 ~= 0 then
 									a0 := r_s2
-									addr @t0, _hstr_843
-									a1 := t0
-									invoke text
+									a1 = 0
+									invoke command
 								else
 									a0 := r_s2
-									addr @t0, _hstr_850
-									a1 := t0
-									invoke text
+									a1 = 1
+									invoke command
 								end
-								// @loc glyf3_vex.hydro:188
+								// @loc glyf3_vex.hydro:232
 								if r_s4 == 0 then
-									goto .L52
+									goto .L60
 								end
 								t0 = mem64[stack + frame.l8]
 								if t0 == 0 then
-									goto .L52
+									goto .L60
 								end
 								a0 := r_s2
 								a1 := r_s1
@@ -1220,50 +1475,56 @@ contract _hydro_cb_111
 								invoke point
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L51
+									goto .L59
 								end
-								.L52:
+								.L60:
 								r0 = 3
-								goto .L43
-								.L51:
-								// @loc glyf3_vex.hydro:189
+								goto .L51
+								.L59:
+								// @loc glyf3_vex.hydro:233
 								a0 := r_s2
-								addr @t0, _hstr_873
+								addr @t0, _hstr_1114
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:190
+								// @loc glyf3_vex.hydro:234
 								r_s3 = 0
-								.L50:
-								goto .L44
-								.L45:
-								// @loc glyf3_vex.hydro:193
+								.L58:
+								goto .L52
+								.L53:
+								// @loc glyf3_vex.hydro:237
 								a0 := r_s2
-								addr @t0, _hstr_882
+								a1 = 4
+								invoke command
+								// @loc glyf3_vex.hydro:238
+								a0 := r_s2
+								addr @t0, _hstr_1129
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:194
+								// @loc glyf3_vex.hydro:239
 								r0 = 0
-								.L43:
+								.L51:
 							end
 							ret
 						end
 
-					// @hydro-local shapes r *Reader glyf3_vex.hydro 198 1 0 0 8 7
-					// @hydro-local shapes w *Writer glyf3_vex.hydro 198 1 2 0 8 7
-					// @hydro-local shapes width i64 glyf3_vex.hydro 198 0 0 8 8 3
-					// @hydro-local shapes height i64 glyf3_vex.hydro 198 0 0 16 8 3
-					// @hydro-local shapes layers bool glyf3_vex.hydro 198 0 0 24 1 3
-					// @hydro-local shapes states [33]Paint glyf3_vex.hydro 199 0 0 72 1584 2
-					// @hydro-local shapes depth u32 glyf3_vex.hydro 200 1 3 0 4 6
-					// @hydro-local shapes paint *Paint glyf3_vex.hydro 201 1 1 0 8 6
-					// @hydro-local shapes count i64 glyf3_vex.hydro 208 0 0 32 8 2
-					// @hydro-local shapes geometry *Writer glyf3_vex.hydro 209 0 0 40 8 2
-					// @hydro-local shapes x i64 glyf3_vex.hydro 229 1 4 0 8 6
-					// @hydro-local shapes a bool glyf3_vex.hydro 229 0 0 48 1 2
-					// @hydro-local shapes y i64 glyf3_vex.hydro 230 0 0 56 8 2
-					// @hydro-local shapes b bool glyf3_vex.hydro 230 0 0 64 1 2
-					// @hydro-local shapes status u32 glyf3_vex.hydro 262 1 4 0 4 6
-					// @loc glyf3_vex.hydro:198
+					// @hydro-local shapes r *Reader glyf3_vex.hydro 243 1 1 0 8 7
+					// @hydro-local shapes w *Writer glyf3_vex.hydro 243 1 0 0 8 7
+					// @hydro-local shapes width i64 glyf3_vex.hydro 243 0 0 8 8 3
+					// @hydro-local shapes height i64 glyf3_vex.hydro 243 0 0 16 8 3
+					// @hydro-local shapes layers bool glyf3_vex.hydro 243 0 0 24 1 3
+					// @hydro-local shapes states [33]Paint glyf3_vex.hydro 244 0 0 80 1584 2
+					// @hydro-local shapes depth u32 glyf3_vex.hydro 245 1 3 0 4 6
+					// @hydro-local shapes paint *Paint glyf3_vex.hydro 246 1 2 0 8 6
+					// @hydro-local shapes count i64 glyf3_vex.hydro 253 0 0 32 8 2
+					// @hydro-local shapes geometry *Writer glyf3_vex.hydro 254 0 0 40 8 2
+					// @hydro-local shapes x i64 glyf3_vex.hydro 274 1 4 0 8 6
+					// @hydro-local shapes a bool glyf3_vex.hydro 274 0 0 48 1 2
+					// @hydro-local shapes y i64 glyf3_vex.hydro 275 0 0 56 8 2
+					// @hydro-local shapes b bool glyf3_vex.hydro 275 0 0 64 1 2
+					// @hydro-local shapes start usize glyf3_vex.hydro 285 0 0 72 8 2
+					// @hydro-local shapes status u32 glyf3_vex.hydro 312 1 4 0 4 6
+					// @hydro-local shapes part *icons.Part glyf3_vex.hydro 319 1 4 0 8 6
+					// @loc glyf3_vex.hydro:243
 					align 4
 					shapes:
 						do
@@ -1278,16 +1539,16 @@ contract _hydro_cb_111
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l5: u8[1584]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l5: u8[1584]), align 16
 								mem64[stack + frame.l4] = t0
-								r_s0 := a0
-								r_s2 := a1
+								r_s1 := a0
+								r_s0 := a1
 								mem64[stack + frame.l2] = a2
 								mem64[stack + frame.l3] = a3
-								// @loc glyf3_vex.hydro:199
-								// @loc glyf3_vex.hydro:200
+								// @loc glyf3_vex.hydro:244
+								// @loc glyf3_vex.hydro:245
 								r_s3 = 0
-								// @loc glyf3_vex.hydro:201
+								// @loc glyf3_vex.hydro:246
 								addr_stack @t0, frame.l5
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -1295,91 +1556,91 @@ contract _hydro_cb_111
 								t0 *= t1
 								t1 = mem64[stack + frame.e0]
 								t0 += t1
-								r_s1 := t0
-								// @loc glyf3_vex.hydro:202
-								t0 := r_s1
+								r_s2 := t0
+								// @loc glyf3_vex.hydro:247
+								t0 := r_s2
 								mem64[stack + frame.e0] = t0
-								addr @t0, _hstr_917
+								addr @t0, _hstr_1164
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
-								// @loc glyf3_vex.hydro:203
-								t0 := r_s1
+								// @loc glyf3_vex.hydro:248
+								t0 := r_s2
 								t0 += 8
 								t1 := t0
 								t0 = 7
 								mem64[t1] = t0
-								// @loc glyf3_vex.hydro:204
+								// @loc glyf3_vex.hydro:249
 								t0 = 0
-								mem8[r_s1 + 16] = t0
-								// @loc glyf3_vex.hydro:205
+								mem8[r_s2 + 16] = t0
+								// @loc glyf3_vex.hydro:250
 								t0 = 255
-								mem64[r_s1 + 24] = t0
-								// @loc glyf3_vex.hydro:206
+								mem64[r_s2 + 24] = t0
+								// @loc glyf3_vex.hydro:251
 								t0 = 0
-								mem64[r_s1 + 32] = t0
-								// @loc glyf3_vex.hydro:207
+								mem64[r_s2 + 32] = t0
+								// @loc glyf3_vex.hydro:252
 								t0 = 0
-								mem64[r_s1 + 40] = t0
-								// @loc glyf3_vex.hydro:208
+								mem64[r_s2 + 40] = t0
+								// @loc glyf3_vex.hydro:253
 								t0 = 0
 								mem64[stack + frame.l8] = t0
-								// @loc glyf3_vex.hydro:209
-								t0 := r_s2
+								// @loc glyf3_vex.hydro:254
+								t0 := r_s0
 								mem64[stack + frame.l9] = t0
-								// @loc glyf3_vex.hydro:210
+								// @loc glyf3_vex.hydro:255
 								t0 = mem64[stack + frame.l4]
 								if t0 ~= 0 then
 									t0 = 0
 									mem64[stack + frame.l9] = t0
 								end
-								// @loc glyf3_vex.hydro:211
-								.L54:
-								a0 := r_s0
+								// @loc glyf3_vex.hydro:256
+								.L62:
+								a0 := r_s1
 								invoke next
 								t0 := r0
 								if t0 == 0 then
-									goto .L55
+									goto .L63
 								end
-								// @loc glyf3_vex.hydro:212
-								a0 := r_s0
-								addr @t0, _hstr_957
+								// @loc glyf3_vex.hydro:257
+								a0 := r_s1
+								addr @t0, _hstr_1204
 								a1 := t0
 								invoke is_token
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc glyf3_vex.hydro:213
-									a0 := r_s0
+									// @loc glyf3_vex.hydro:258
+									a0 := r_s1
 									invoke next
 									t0 := r0
 									if t0 ~= 0 then
-										goto .L56
+										goto .L64
 									end
 									r0 = 1
-									goto .L53
-									.L56:
-									// @loc glyf3_vex.hydro:214
-									a0 := r_s0
-									addr @t0, _hstr_970
+									goto .L61
+									.L64:
+									// @loc glyf3_vex.hydro:259
+									a0 := r_s1
+									addr @t0, _hstr_1217
 									a1 := t0
 									invoke is_token
 									t0 := r0
 									if t0 ~= 0 then
-										goto .L57
+										goto .L65
 									end
-									t0 := r_s0
+									t0 := r_s1
 									t0 += 24
 									t0 = mem64[t0]
 									t0 = mem8[t0]
 									if t0 == 35 then
-										goto .L57
+										goto .L65
 									end
 									r0 = 2
-									goto .L53
-									.L57:
-									// @loc glyf3_vex.hydro:215
-									t0 := r_s1
+									goto .L61
+									.L65:
+									// @loc glyf3_vex.hydro:260
+									t0 := r_s2
 									mem64[stack + frame.e0] = t0
-									t0 := r_s0
+									t0 := r_s1
 									t0 += 24
 									t1 = mem64[stack + frame.e0]
 									a0 = mem64[t0]
@@ -1387,44 +1648,44 @@ contract _hydro_cb_111
 									a0 = mem64[t0 + 8]
 									mem64[t1 + 8] = a0
 								else
-									// @loc glyf3_vex.hydro:216
-									a0 := r_s0
-									addr @t0, _hstr_993
+									// @loc glyf3_vex.hydro:261
+									a0 := r_s1
+									addr @t0, _hstr_1240
 									a1 := t0
 									invoke is_token
 									t0 := r0
 									if t0 ~= 0 then
-										// @loc glyf3_vex.hydro:217
-										a0 := r_s0
+										// @loc glyf3_vex.hydro:262
+										a0 := r_s1
 										invoke next
 										t0 := r0
 										if t0 ~= 0 then
-											goto .L58
+											goto .L66
 										end
 										r0 = 1
-										goto .L53
-										.L58:
-										// @loc glyf3_vex.hydro:218
-										a0 := r_s0
+										goto .L61
+										.L66:
+										// @loc glyf3_vex.hydro:263
+										a0 := r_s1
 										invoke opacity
 										t0 := r0
-										mem64[r_s1 + 24] = t0
+										mem64[r_s2 + 24] = t0
 									else
-										// @loc glyf3_vex.hydro:219
-										a0 := r_s0
-										addr @t0, _hstr_1013
+										// @loc glyf3_vex.hydro:264
+										a0 := r_s1
+										addr @t0, _hstr_1260
 										a1 := t0
 										invoke is_token
 										t0 := r0
 										if t0 ~= 0 then
-											// @loc glyf3_vex.hydro:220
+											// @loc glyf3_vex.hydro:265
 											if r_s3 >=u 32 then
 												r0 = 3
-												goto .L53
+												goto .L61
 											end
-											// @loc glyf3_vex.hydro:221
+											// @loc glyf3_vex.hydro:266
 											r_s3:32 += 1
-											// @loc glyf3_vex.hydro:222
+											// @loc glyf3_vex.hydro:267
 											addr_stack @t0, frame.l5
 											mem64[stack + frame.e0] = t0
 											t0 := r_s3
@@ -1433,7 +1694,7 @@ contract _hydro_cb_111
 											t1 = mem64[stack + frame.e0]
 											t0 += t1
 											mem64[stack + frame.e0] = t0
-											t0 := r_s1
+											t0 := r_s2
 											t1 = mem64[stack + frame.e0]
 											a0 = mem64[t0]
 											mem64[t1] = a0
@@ -1447,7 +1708,7 @@ contract _hydro_cb_111
 											mem64[t1 + 32] = a0
 											a0 = mem64[t0 + 40]
 											mem64[t1 + 40] = a0
-											// @loc glyf3_vex.hydro:223
+											// @loc glyf3_vex.hydro:268
 											addr_stack @t0, frame.l5
 											mem64[stack + frame.e0] = t0
 											t0 := r_s3
@@ -1455,23 +1716,23 @@ contract _hydro_cb_111
 											t0 *= t1
 											t1 = mem64[stack + frame.e0]
 											t0 += t1
-											r_s1 := t0
+											r_s2 := t0
 										else
-											// @loc glyf3_vex.hydro:224
-											a0 := r_s0
-											addr @t0, _hstr_1041
+											// @loc glyf3_vex.hydro:269
+											a0 := r_s1
+											addr @t0, _hstr_1288
 											a1 := t0
 											invoke is_token
 											t0 := r0
 											if t0 ~= 0 then
-												// @loc glyf3_vex.hydro:225
+												// @loc glyf3_vex.hydro:270
 												if r_s3 == 0 then
 													r0 = 1
-													goto .L53
+													goto .L61
 												end
-												// @loc glyf3_vex.hydro:226
+												// @loc glyf3_vex.hydro:271
 												r_s3:32 -= 1
-												// @loc glyf3_vex.hydro:227
+												// @loc glyf3_vex.hydro:272
 												addr_stack @t0, frame.l5
 												mem64[stack + frame.e0] = t0
 												t0 := r_s3
@@ -1479,268 +1740,285 @@ contract _hydro_cb_111
 												t0 *= t1
 												t1 = mem64[stack + frame.e0]
 												t0 += t1
-												r_s1 := t0
+												r_s2 := t0
 											else
-												// @loc glyf3_vex.hydro:228
-												a0 := r_s0
-												addr @t0, _hstr_1063
+												// @loc glyf3_vex.hydro:273
+												a0 := r_s1
+												addr @t0, _hstr_1310
 												a1 := t0
 												invoke is_token
 												t0 := r0
 												if t0 ~= 0 then
-													// @loc glyf3_vex.hydro:229
-													a0 := r_s0
+													// @loc glyf3_vex.hydro:274
+													a0 := r_s1
 													invoke integer
 													r_s4 := r0
 													mem64[stack + frame.l11] = r1
-													// @loc glyf3_vex.hydro:230
-													a0 := r_s0
+													// @loc glyf3_vex.hydro:275
+													a0 := r_s1
 													invoke integer
 													mem64[stack + frame.l12] = r0
 													mem64[stack + frame.l13] = r1
-													// @loc glyf3_vex.hydro:231
+													// @loc glyf3_vex.hydro:276
 													t0 = mem64[stack + frame.l11]
 													if t0 == 0 then
-														goto .L60
+														goto .L68
 													end
 													t0 = mem64[stack + frame.l13]
 													if t0 ~= 0 then
-														goto .L59
+														goto .L67
 													end
-													.L60:
+													.L68:
 													r0 = 3
-													goto .L53
-													.L59:
-													// @loc glyf3_vex.hydro:232
-													t0 = mem64[r_s1 + 32]
+													goto .L61
+													.L67:
+													// @loc glyf3_vex.hydro:277
+													t0 = mem64[r_s2 + 32]
 													t1 := r_s4
 													t0 += t1
-													mem64[r_s1 + 32] = t0
-													// @loc glyf3_vex.hydro:233
-													t0 = mem64[r_s1 + 40]
+													mem64[r_s2 + 32] = t0
+													// @loc glyf3_vex.hydro:278
+													t0 = mem64[r_s2 + 40]
 													t1 = mem64[stack + frame.l12]
 													t0 -= t1
-													mem64[r_s1 + 40] = t0
+													mem64[r_s2 + 40] = t0
 												else
-													// @loc glyf3_vex.hydro:234
-													a0 := r_s0
-													addr @t0, _hstr_1096
+													// @loc glyf3_vex.hydro:279
+													a0 := r_s1
+													addr @t0, _hstr_1343
 													a1 := t0
 													invoke is_token
 													t0 := r0
 													if t0 ~= 0 then
-														// @loc glyf3_vex.hydro:235
-														a0 := r_s0
+														// @loc glyf3_vex.hydro:280
+														a0 := r_s1
 														invoke next
 														t0 := r0
 														if t0 ~= 0 then
-															goto .L61
+															goto .L69
 														end
 														r0 = 1
-														goto .L53
-														.L61:
-														// @loc glyf3_vex.hydro:236
-														a0 := r_s0
-														addr @t0, _hstr_1111
+														goto .L61
+														.L69:
+														// @loc glyf3_vex.hydro:281
+														a0 := r_s1
+														addr @t0, _hstr_1358
 														a1 := t0
 														invoke is_token
 														t0 := r0
-														mem8[r_s1 + 16] = t0
+														mem8[r_s2 + 16] = t0
 													else
-														// @loc glyf3_vex.hydro:237
-														a0 := r_s0
-														addr @t0, _hstr_1117
+														// @loc glyf3_vex.hydro:282
+														a0 := r_s1
+														addr @t0, _hstr_1364
 														a1 := t0
 														invoke is_token
 														t0 := r0
 														if t0 ~= 0 then
-															// @loc glyf3_vex.hydro:238
-															a0 := r_s0
+															// @loc glyf3_vex.hydro:283
+															a0 := r_s1
 															invoke next
 															t0 := r0
 															if t0 == 0 then
-																goto .L63
+																goto .L71
 															end
-															a0 := r_s0
-															addr @t0, _hstr_1126
+															a0 := r_s1
+															addr @t0, _hstr_1373
 															a1 := t0
 															invoke is_token
 															t0 := r0
 															if t0 ~= 0 then
-																goto .L62
+																goto .L70
 															end
-															.L63:
+															.L71:
 															r0 = 2
-															goto .L53
-															.L62:
+															goto .L61
+															.L70:
 														else
-															// @loc glyf3_vex.hydro:239
-															a0 := r_s0
-															addr @t0, _hstr_1137
+															// @loc glyf3_vex.hydro:284
+															a0 := r_s1
+															addr @t0, _hstr_1384
 															a1 := t0
 															invoke is_token
 															t0 := r0
 															if t0 ~= 0 then
-																goto .L65
+																goto .L73
 															end
-															a0 := r_s0
-															addr @t0, _hstr_1141
+															a0 := r_s1
+															addr @t0, _hstr_1388
 															a1 := t0
 															invoke is_token
 															t0 := r0
 															if t0 ~= 0 then
-																goto .L65
+																goto .L73
 															end
-															a0 := r_s0
-															addr @t0, _hstr_1146
+															a0 := r_s1
+															addr @t0, _hstr_1393
 															a1 := t0
 															invoke is_token
 															t0 := r0
 															if t0 == 0 then
-																goto .L64
+																goto .L72
 															end
-															.L65:
-															// @loc glyf3_vex.hydro:240
-															t0 = mem64[stack + frame.l4]
+															.L73:
+															// @loc glyf3_vex.hydro:285
+															t0 = mem64[r_s0 + 16]
+															mem64[stack + frame.l14] = t0
+															// @loc glyf3_vex.hydro:286
+															t0 = mem64[r_s0 + 24]
 															if t0 ~= 0 then
-																// @loc glyf3_vex.hydro:241
-																a0 := r_s2
-																addr @t0, _hstr_1154
-																a1 := t0
-																invoke text
-																// @loc glyf3_vex.hydro:242
-																a0 := r_s2
-																a1 = mem64[stack + frame.l8]
-																invoke number
-																// @loc glyf3_vex.hydro:243
-																a0 := r_s2
-																addr @t0, _hstr_1164
-																a1 := t0
-																invoke text
-																// @loc glyf3_vex.hydro:244
-																a0 := r_s2
-																t0 := r_s1
-																t0 = mem64[t0]
-																a1 := t0
-																t0 := r_s1
-																t0 = mem64[t0 + 8]
-																a2 := t0
-																invoke append
-																// @loc glyf3_vex.hydro:245
-																t0 = mem64[r_s1 + 32]
-																if t0 ~= 0 then
-																	goto .L67
-																end
-																t0 = mem64[r_s1 + 40]
-																if t0 ~= 0 then
-																	goto .L67
-																end
-																t0 = mem64[r_s1 + 24]
-																if t0 == 255 then
-																	goto .L66
-																end
-																.L67:
-																// @loc glyf3_vex.hydro:246
-																a0 := r_s2
-																addr @t0, _hstr_1194
-																a1 := t0
-																invoke text
-																// @loc glyf3_vex.hydro:247
-																a0 := r_s2
-																t0 = mem64[r_s1 + 32]
-																a1 := t0
-																invoke number
-																// @loc glyf3_vex.hydro:248
-																a0 := r_s2
-																addr @t0, _hstr_1205
-																a1 := t0
-																invoke text
-																// @loc glyf3_vex.hydro:249
-																a0 := r_s2
-																t0 = mem64[r_s1 + 40]
-																a1 := t0
-																invoke number
-																// @loc glyf3_vex.hydro:250
-																a0 := r_s2
-																addr @t0, _hstr_1216
-																a1 := t0
-																invoke text
-																// @loc glyf3_vex.hydro:251
-																a0 := r_s2
-																t0 = mem64[r_s1 + 24]
-																a1 := t0
-																invoke number
-																.L66:
-																// @loc glyf3_vex.hydro:253
-																a0 := r_s2
-																addr @t0, _hstr_1228
-																a1 := t0
-																invoke text
+																// @loc glyf3_vex.hydro:287
+																t0 = 0
+																mem32[r_s0 + 32] = t0
+																// @loc glyf3_vex.hydro:288
+																t0 = 0
+																mem64[r_s0 + 40] = t0
+																// @loc glyf3_vex.hydro:289
+																t0 = 0
+																mem64[r_s0 + 48] = t0
 															else
-																// @loc glyf3_vex.hydro:255
-																a0 := r_s2
-																addr @t0, _hstr_1235
-																a1 := t0
-																invoke text
-																// @loc glyf3_vex.hydro:256
-																a0 := r_s2
-																a1 = mem64[stack + frame.l8]
-																invoke number
-																// @loc glyf3_vex.hydro:257
-																a0 := r_s2
-																addr @t0, _hstr_1245
-																a1 := t0
-																invoke text
-																// @loc glyf3_vex.hydro:258
-																a0 := r_s2
-																a1 = mem64[stack + frame.l2]
-																invoke number
-																// @loc glyf3_vex.hydro:259
-																a0 := r_s2
-																addr @t0, _hstr_1255
-																a1 := t0
-																invoke text
-																// @loc glyf3_vex.hydro:260
-																t0 = mem8[r_s1 + 16]
+																// @loc glyf3_vex.hydro:290
+																t0 = mem64[stack + frame.l4]
 																if t0 ~= 0 then
-																	a0 := r_s2
-																	addr @t0, _hstr_1263
+																	// @loc glyf3_vex.hydro:291
+																	a0 := r_s0
+																	addr @t0, _hstr_1422
 																	a1 := t0
 																	invoke text
+																	// @loc glyf3_vex.hydro:292
+																	a0 := r_s0
+																	a1 = mem64[stack + frame.l8]
+																	invoke number
+																	// @loc glyf3_vex.hydro:293
+																	a0 := r_s0
+																	addr @t0, _hstr_1432
+																	a1 := t0
+																	invoke text
+																	// @loc glyf3_vex.hydro:294
+																	a0 := r_s0
+																	t0 := r_s2
+																	t0 = mem64[t0]
+																	a1 := t0
+																	t0 := r_s2
+																	t0 = mem64[t0 + 8]
+																	a2 := t0
+																	invoke append
+																	// @loc glyf3_vex.hydro:295
+																	t0 = mem64[r_s2 + 32]
+																	if t0 ~= 0 then
+																		goto .L75
+																	end
+																	t0 = mem64[r_s2 + 40]
+																	if t0 ~= 0 then
+																		goto .L75
+																	end
+																	t0 = mem64[r_s2 + 24]
+																	if t0 == 255 then
+																		goto .L74
+																	end
+																	.L75:
+																	// @loc glyf3_vex.hydro:296
+																	a0 := r_s0
+																	addr @t0, _hstr_1462
+																	a1 := t0
+																	invoke text
+																	// @loc glyf3_vex.hydro:297
+																	a0 := r_s0
+																	t0 = mem64[r_s2 + 32]
+																	a1 := t0
+																	invoke number
+																	// @loc glyf3_vex.hydro:298
+																	a0 := r_s0
+																	addr @t0, _hstr_1473
+																	a1 := t0
+																	invoke text
+																	// @loc glyf3_vex.hydro:299
+																	a0 := r_s0
+																	t0 = mem64[r_s2 + 40]
+																	a1 := t0
+																	invoke number
+																	// @loc glyf3_vex.hydro:300
+																	a0 := r_s0
+																	addr @t0, _hstr_1484
+																	a1 := t0
+																	invoke text
+																	// @loc glyf3_vex.hydro:301
+																	a0 := r_s0
+																	t0 = mem64[r_s2 + 24]
+																	a1 := t0
+																	invoke number
+																	.L74:
+																	// @loc glyf3_vex.hydro:303
+																	a0 := r_s0
+																	addr @t0, _hstr_1496
+																	a1 := t0
+																	invoke text
+																else
+																	// @loc glyf3_vex.hydro:305
+																	a0 := r_s0
+																	addr @t0, _hstr_1503
+																	a1 := t0
+																	invoke text
+																	// @loc glyf3_vex.hydro:306
+																	a0 := r_s0
+																	a1 = mem64[stack + frame.l8]
+																	invoke number
+																	// @loc glyf3_vex.hydro:307
+																	a0 := r_s0
+																	addr @t0, _hstr_1513
+																	a1 := t0
+																	invoke text
+																	// @loc glyf3_vex.hydro:308
+																	a0 := r_s0
+																	a1 = mem64[stack + frame.l2]
+																	invoke number
+																	// @loc glyf3_vex.hydro:309
+																	a0 := r_s0
+																	addr @t0, _hstr_1523
+																	a1 := t0
+																	invoke text
+																	// @loc glyf3_vex.hydro:310
+																	t0 = mem8[r_s2 + 16]
+																	if t0 ~= 0 then
+																		a0 := r_s0
+																		addr @t0, _hstr_1531
+																		a1 := t0
+																		invoke text
+																	end
 																end
 															end
-															// @loc glyf3_vex.hydro:262
+															// @loc glyf3_vex.hydro:312
 															r_s4 = 0
-															// @loc glyf3_vex.hydro:263
-															a0 := r_s0
-															addr @t0, _hstr_1272
+															// @loc glyf3_vex.hydro:313
+															a0 := r_s1
+															addr @t0, _hstr_1540
 															a1 := t0
 															invoke is_token
 															t0 := r0
 															if t0 ~= 0 then
-																a0 := r_s0
+																a0 := r_s1
 																a1 = mem64[stack + frame.l9]
 																a2 = mem64[stack + frame.l3]
 																invoke rectangle
 																t0:32 := r0:32
 																r_s4 := t0
 															else
-																// @loc glyf3_vex.hydro:264
-																a0 := r_s0
-																addr @t0, _hstr_1285
+																// @loc glyf3_vex.hydro:314
+																a0 := r_s1
+																addr @t0, _hstr_1553
 																a1 := t0
 																invoke is_token
 																t0 := r0
 																if t0 ~= 0 then
-																	a0 := r_s0
+																	a0 := r_s1
 																	a1 = mem64[stack + frame.l9]
 																	a2 = mem64[stack + frame.l3]
 																	invoke polygon
 																	t0:32 := r0:32
 																	r_s4 := t0
 																else
-																	// @loc glyf3_vex.hydro:265
-																	a0 := r_s0
+																	// @loc glyf3_vex.hydro:315
+																	a0 := r_s1
 																	a1 = mem64[stack + frame.l9]
 																	a2 = mem64[stack + frame.l3]
 																	invoke path
@@ -1748,31 +2026,89 @@ contract _hydro_cb_111
 																	r_s4 := t0
 																end
 															end
-															// @loc glyf3_vex.hydro:266
+															// @loc glyf3_vex.hydro:316
 															if r_s4 ~= 0 then
 																r0 := r_s4
-																goto .L53
+																goto .L61
 															end
-															// @loc glyf3_vex.hydro:267
+															// @loc glyf3_vex.hydro:317
+															t0 = mem64[r_s0 + 24]
+															if t0 == 0 then
+																goto .L76
+															end
+															t0 = mem64[r_s0 + 24]
+															t0 = mem64[t0]
+															if t0 == 0 then
+																goto .L76
+															end
+															// @loc glyf3_vex.hydro:318
+															t0 = mem64[r_s0 + 24]
+															t0 = mem32[t0 + 16]
+															t1 := t0
+															t0 = mem64[stack + frame.l8]
+															if t0 >=s t1 then
+																r0 = 5
+																goto .L61
+															end
+															// @loc glyf3_vex.hydro:319
+															t0 = mem64[r_s0 + 24]
+															t0 = mem64[t0]
+															mem64[stack + frame.e0] = t0
+															t0 = mem64[stack + frame.l8]
+															t1 = 40
+															t0 *= t1
+															t1 = mem64[stack + frame.e0]
+															t0 += t1
+															r_s4 := t0
+															// @loc glyf3_vex.hydro:320
+															t0 = mem64[stack + frame.l14]
+															mem32[r_s4] = t0
+															// @loc glyf3_vex.hydro:321
+															t0 = mem32[r_s0 + 32]
+															mem32[r_s4 + 4] = t0
+															// @loc glyf3_vex.hydro:322
+															t0 = mem64[r_s2 + 32]
+															mem32[r_s4 + 8] = t0
+															// @loc glyf3_vex.hydro:323
+															t0 = mem64[r_s2 + 40]
+															mem32[r_s4 + 12] = t0
+															// @loc glyf3_vex.hydro:324
+															t0 := r_s2
+															t0 = mem64[t0]
+															mem64[r_s4 + 16] = t0
+															// @loc glyf3_vex.hydro:325
+															t0 := r_s2
+															t0 = mem64[t0 + 8]
+															mem64[r_s4 + 24] = t0
+															// @loc glyf3_vex.hydro:326
+															t0 = mem64[r_s2 + 24]
+															mem8[r_s4 + 32] = t0
+															// @loc glyf3_vex.hydro:327
+															t0 = mem8[r_s2 + 16]
+															mem8[r_s4 + 33] = t0
+															goto .L77
+															.L76:
+															// @loc glyf3_vex.hydro:328
 															t0 = mem64[stack + frame.l4]
 															if t0 ~= 0 then
-																goto .L68
+																goto .L78
 															end
-															a0 := r_s2
-															addr @t0, _hstr_1316
+															a0 := r_s0
+															addr @t0, _hstr_1663
 															a1 := t0
 															invoke text
-															.L68:
-															// @loc glyf3_vex.hydro:268
+															.L78:
+															.L77:
+															// @loc glyf3_vex.hydro:329
 															t0 = mem64[stack + frame.l8]
 															t0 += 1
 															mem64[stack + frame.l8] = t0
-															goto .L69
-															.L64:
-															// @loc glyf3_vex.hydro:270
+															goto .L79
+															.L72:
+															// @loc glyf3_vex.hydro:331
 															r0 = 2
-															goto .L53
-															.L69:
+															goto .L61
+															.L79:
 														end
 													end
 												end
@@ -1780,39 +2116,83 @@ contract _hydro_cb_111
 										end
 									end
 								end
-								goto .L54
-								.L55:
-								// @loc glyf3_vex.hydro:273
+								goto .L62
+								.L63:
+								// @loc glyf3_vex.hydro:334
 								t0 = mem64[stack + frame.l8]
 								if t0 == 0 then
 									r0 = 2
-									goto .L53
+									goto .L61
 								end
-								// @loc glyf3_vex.hydro:274
+								// @loc glyf3_vex.hydro:335
+								t0 = mem64[r_s0 + 24]
+								if t0 ~= 0 then
+									// @loc glyf3_vex.hydro:336
+									t0 = mem64[r_s0]
+									if t0 == 0 then
+										goto .L80
+									end
+									t0 = mem64[r_s0 + 16]
+									t1 = mem64[r_s0 + 8]
+									if t0 <=u t1 then
+										goto .L80
+									end
+									r0 = 5
+									goto .L61
+									.L80:
+									// @loc glyf3_vex.hydro:337
+									t0 = mem64[r_s0 + 24]
+									t0 += 24
+									t1 := t0
+									t0 = mem64[stack + frame.l2]
+									mem32[t1] = t0
+									// @loc glyf3_vex.hydro:338
+									t0 = mem64[r_s0 + 24]
+									t0 += 28
+									t1 := t0
+									t0 = mem64[stack + frame.l3]
+									mem32[t1] = t0
+									// @loc glyf3_vex.hydro:339
+									t0 = mem64[r_s0 + 24]
+									t0 += 16
+									t1 := t0
+									t0 = mem64[stack + frame.l8]
+									mem32[t1] = t0
+									// @loc glyf3_vex.hydro:340
+									t0 = mem64[r_s0 + 24]
+									t0 += 20
+									mem64[stack + frame.e0] = t0
+									t0 = mem64[r_s0 + 16]
+									t1 = mem64[stack + frame.e0]
+									mem32[t1] = t0
+								end
+								// @loc glyf3_vex.hydro:342
 								r0 = 0
-								.L53:
+								.L61:
 							end
 							ret
 						end
 
-					// @hydro-local import_icon data const*u8 glyf3_vex.hydro 277 1 0 0 8 7
-					// @hydro-local import_icon length usize glyf3_vex.hydro 277 1 1 0 8 7
-					// @hydro-local import_icon code u32 glyf3_vex.hydro 277 1 2 0 4 7
-					// @hydro-local import_icon output *u8 glyf3_vex.hydro 277 1 4 0 8 7
-					// @hydro-local import_icon capacity usize glyf3_vex.hydro 277 0 0 8 8 3
-					// @hydro-local import_icon r Reader glyf3_vex.hydro 280 0 0 32 40 2
-					// @hydro-local import_icon width i64 glyf3_vex.hydro 283 1 3 0 8 6
-					// @hydro-local import_icon a bool glyf3_vex.hydro 283 1 1 0 1 6
-					// @hydro-local import_icon height i64 glyf3_vex.hydro 284 1 0 0 8 6
-					// @hydro-local import_icon b bool glyf3_vex.hydro 284 0 0 16 1 2
-					// @hydro-local import_icon start usize glyf3_vex.hydro 286 0 0 24 8 2
-					// @hydro-local import_icon w Writer glyf3_vex.hydro 287 0 0 72 24 2
-					// @hydro-local import_icon status u32 glyf3_vex.hydro 293 1 1 0 4 6
-					// @hydro-local import_icon digits [16]u8 glyf3_vex.hydro 296 0 0 96 16 2
-					// @hydro-local import_icon n usize glyf3_vex.hydro 297 1 2 0 8 6
-					// @loc glyf3_vex.hydro:277
+					// @hydro-local convert data const*u8 glyf3_vex.hydro 345 1 0 0 8 7
+					// @hydro-local convert length usize glyf3_vex.hydro 345 1 1 0 8 7
+					// @hydro-local convert code u32 glyf3_vex.hydro 345 1 3 0 4 7
+					// @hydro-local convert output *u8 glyf3_vex.hydro 345 1 4 0 8 7
+					// @hydro-local convert capacity usize glyf3_vex.hydro 345 0 0 8 8 3
+					// @hydro-local convert icon *icons.Icon glyf3_vex.hydro 345 1 2 0 8 7
+					// @hydro-local convert r Reader glyf3_vex.hydro 348 0 0 40 40 2
+					// @hydro-local convert width i64 glyf3_vex.hydro 351 1 1 0 8 6
+					// @hydro-local convert a bool glyf3_vex.hydro 351 0 0 16 1 2
+					// @hydro-local convert height i64 glyf3_vex.hydro 352 1 0 0 8 6
+					// @hydro-local convert b bool glyf3_vex.hydro 352 0 0 24 1 2
+					// @hydro-local convert start usize glyf3_vex.hydro 354 0 0 32 8 2
+					// @hydro-local convert w Writer glyf3_vex.hydro 355 0 0 80 56 2
+					// @hydro-local convert result u32 glyf3_vex.hydro 357 1 2 0 4 6
+					// @hydro-local convert status u32 glyf3_vex.hydro 365 1 2 0 4 6
+					// @hydro-local convert digits [16]u8 glyf3_vex.hydro 368 0 0 136 16 2
+					// @hydro-local convert n usize glyf3_vex.hydro 369 1 3 0 8 6
+					// @loc glyf3_vex.hydro:345
 					align 4
-					import_icon:
+					convert:
 						do
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1820,42 +2200,47 @@ contract _hydro_cb_111
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							if_abi win64_x64
 								mov @t0, [rsp + 40]
+								mov @t1, [rsp + 48]
 							elseif_arch x86_64
 								mov @t0, r8
+								mov @t1, r9
 							elseif_arch aarch64
 								mov @t0, x4
+								mov @t1, x5
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l9: u64, l10: u64, l5: u8[40], l11: u8[24], l13: u8[16]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l8: u64, l10: u64, l11: u64, l6: u8[40], l12: u8[56], l15: u8[16]), outargs 48, align 16
 								mem64[stack + frame.l4] = t0
+								t0 := t1
+								r_s2 := t0
 								r_s0 := a0
 								r_s1 := a1
-								r_s2:32 := a2:32
+								r_s3:32 := a2:32
 								r_s4 := a3
-								// @loc glyf3_vex.hydro:278
+								// @loc glyf3_vex.hydro:346
 								if r_s0 == 0 then
-									goto .L72
+									goto .L83
 								end
 								movi @t0, 1114111
-								if r_s2 >u t0 then
-									goto .L72
+								if r_s3 >u t0 then
+									goto .L83
 								end
 								t0 = 55296
-								if r_s2 <u t0 then
-									goto .L71
+								if r_s3 <u t0 then
+									goto .L82
 								end
 								t0 = 57343
-								if r_s2 >u t0 then
-									goto .L71
+								if r_s3 >u t0 then
+									goto .L82
 								end
-								.L72:
+								.L83:
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 1
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								goto .L70
-								.L71:
-								// @loc glyf3_vex.hydro:279
+								goto .L81
+								.L82:
+								// @loc glyf3_vex.hydro:347
 								a0 := r_s0
 								t0 := r_s1
 								a1 := t0
@@ -1868,10 +2253,10 @@ contract _hydro_cb_111
 									t0 = 1
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L70
+									goto .L81
 								end
-								// @loc glyf3_vex.hydro:280
-								addr_stack @t0, frame.l5
+								// @loc glyf3_vex.hydro:348
+								addr_stack @t0, frame.l6
 								mem64[stack + frame.e0] = t0
 								t0 = 0
 								t1 = mem64[stack + frame.e0]
@@ -1887,113 +2272,123 @@ contract _hydro_cb_111
 								t1 = mem64[stack + frame.e0]
 								t1 += 8
 								mem64[t1] = t0
-								// @loc glyf3_vex.hydro:281
-								addr_stack @t0, frame.l5
+								// @loc glyf3_vex.hydro:349
+								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke next
 								t0 := r0
 								if t0 == 0 then
-									goto .L74
+									goto .L85
 								end
-								addr_stack @t0, frame.l5
+								addr_stack @t0, frame.l6
 								a0 := t0
-								addr @t0, _hstr_1403
+								addr @t0, _hstr_1803
 								a1 := t0
 								invoke is_token
 								t0 := r0
 								if t0 == 0 then
-									goto .L74
+									goto .L85
 								end
-								addr_stack @t0, frame.l5
+								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke next
 								t0 := r0
 								if t0 == 0 then
-									goto .L74
+									goto .L85
 								end
-								addr_stack @t0, frame.l5
+								addr_stack @t0, frame.l6
 								a0 := t0
-								addr @t0, _hstr_1416
+								addr @t0, _hstr_1816
 								a1 := t0
 								invoke is_token
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L73
+									goto .L84
 								end
-								.L74:
+								.L85:
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 2
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								goto .L70
-								.L73:
-								// @loc glyf3_vex.hydro:282
-								addr_stack @t0, frame.l5
+								goto .L81
+								.L84:
+								// @loc glyf3_vex.hydro:350
+								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke next
 								t0 := r0
 								if t0 == 0 then
-									goto .L76
+									goto .L87
 								end
-								addr_stack @t0, frame.l5
+								addr_stack @t0, frame.l6
 								a0 := t0
-								addr @t0, _hstr_1433
+								addr @t0, _hstr_1833
 								a1 := t0
 								invoke is_token
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L75
+									goto .L86
 								end
-								.L76:
+								.L87:
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 2
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								goto .L70
-								.L75:
-								// @loc glyf3_vex.hydro:283
-								addr_stack @t0, frame.l5
+								goto .L81
+								.L86:
+								// @loc glyf3_vex.hydro:351
+								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke integer
-								r_s3 := r0
-								r_s1 := r1
-								// @loc glyf3_vex.hydro:284
-								addr_stack @t0, frame.l5
+								r_s1 := r0
+								mem64[stack + frame.l8] = r1
+								// @loc glyf3_vex.hydro:352
+								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke integer
 								r_s0 := r0
-								mem64[stack + frame.l9] = r1
-								// @loc glyf3_vex.hydro:285
-								if r_s1 == 0 then
-									goto .L78
-								end
-								t0 = mem64[stack + frame.l9]
+								mem64[stack + frame.l10] = r1
+								// @loc glyf3_vex.hydro:353
+								t0 = mem64[stack + frame.l8]
 								if t0 == 0 then
-									goto .L78
+									goto .L89
 								end
-								if r_s3 <=s 0 then
-									goto .L78
+								t0 = mem64[stack + frame.l10]
+								if t0 == 0 then
+									goto .L89
+								end
+								if r_s1 <=s 0 then
+									goto .L89
 								end
 								if r_s0 >s 0 then
-									goto .L77
+									goto .L88
 								end
-								.L78:
+								.L89:
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 3
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								goto .L70
-								.L77:
-								// @loc glyf3_vex.hydro:286
-								addr_stack @t0, frame.l5
+								goto .L81
+								.L88:
+								// @loc glyf3_vex.hydro:354
+								addr_stack @t0, frame.l6
 								t0 = mem64[t0 + 16]
-								mem64[stack + frame.l10] = t0
-								// @loc glyf3_vex.hydro:287
-								addr_stack @t0, frame.l11
+								mem64[stack + frame.l11] = t0
+								// @loc glyf3_vex.hydro:355
+								addr_stack @t0, frame.l12
 								mem64[stack + frame.e0] = t0
+								t0 = 0
+								t1 = mem64[stack + frame.e0]
+								mem64[t1] = t0
+								mem64[t1 + 8] = t0
+								mem64[t1 + 16] = t0
+								mem64[t1 + 24] = t0
+								mem64[t1 + 32] = t0
+								mem64[t1 + 40] = t0
+								mem64[t1 + 48] = t0
 								t0 := r_s4
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
@@ -2001,44 +2396,73 @@ contract _hydro_cb_111
 								t1 = mem64[stack + frame.e0]
 								t1 += 8
 								mem64[t1] = t0
-								t0 = 0
+								t0 := r_s2
 								t1 = mem64[stack + frame.e0]
-								t1 += 16
+								t1 += 24
 								mem64[t1] = t0
-								// @loc glyf3_vex.hydro:288
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:356
+								if r_s2 ~= 0 then
+									// @loc glyf3_vex.hydro:357
+									addr_stack @t0, frame.l6
+									a0 := t0
+									addr_stack @t0, frame.l12
+									a1 := t0
+									a2 := r_s1
+									a3 := r_s0
+									t0 = 0
+									if_abi win64_x64
+										mov [rsp + 32], @t0
+									elseif_arch x86_64
+										mov r8, @t0
+									elseif_arch aarch64
+										mov x4, @t0
+									end
+									invoke shapes
+									t0:32 := r0:32
+									r_s2 := t0
+									// @loc glyf3_vex.hydro:358
+									addr_stack @t0, frame.l12
+									t0 = mem64[t0 + 16]
+									mem64[stack + frame.e0] = t0
+									t0 := r_s2
+									r1 := t0
+									r0 = mem64[stack + frame.e0]
+									goto .L81
+								end
+								// @loc glyf3_vex.hydro:360
+								addr_stack @t0, frame.l12
 								a0 := t0
-								addr @t0, _hstr_1487
+								addr @t0, _hstr_1906
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:289
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:361
+								addr_stack @t0, frame.l12
 								a0 := t0
 								a1 := r_s0
 								invoke number
-								// @loc glyf3_vex.hydro:290
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:362
+								addr_stack @t0, frame.l12
 								a0 := t0
-								addr @t0, _hstr_1499
+								addr @t0, _hstr_1918
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:291
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:363
+								addr_stack @t0, frame.l12
 								a0 := t0
 								a1 := r_s0
 								invoke number
-								// @loc glyf3_vex.hydro:292
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:364
+								addr_stack @t0, frame.l12
 								a0 := t0
-								addr @t0, _hstr_1511
+								addr @t0, _hstr_1930
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:293
-								addr_stack @t0, frame.l5
+								// @loc glyf3_vex.hydro:365
+								addr_stack @t0, frame.l6
 								a0 := t0
-								addr_stack @t0, frame.l11
+								addr_stack @t0, frame.l12
 								a1 := t0
-								a2 := r_s3
+								a2 := r_s1
 								a3 := r_s0
 								t0 = 0
 								if_abi win64_x64
@@ -2050,75 +2474,75 @@ contract _hydro_cb_111
 								end
 								invoke shapes
 								t0:32 := r0:32
-								r_s1 := t0
-								// @loc glyf3_vex.hydro:294
-								if r_s1 ~= 0 then
+								r_s2 := t0
+								// @loc glyf3_vex.hydro:366
+								if r_s2 ~= 0 then
 									t0 = 0
 									mem64[stack + frame.e0] = t0
-									t0 := r_s1
+									t0 := r_s2
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L70
+									goto .L81
 								end
-								// @loc glyf3_vex.hydro:295
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:367
+								addr_stack @t0, frame.l12
 								a0 := t0
-								addr @t0, _hstr_1535
+								addr @t0, _hstr_1954
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:296
-								// @loc glyf3_vex.hydro:297
-								addr_stack @t0, frame.l13
+								// @loc glyf3_vex.hydro:368
+								// @loc glyf3_vex.hydro:369
+								addr_stack @t0, frame.l15
 								mem64[stack + frame.e0] = t0
 								t0 = 0
 								t1 = mem64[stack + frame.e0]
 								t0 += t1
 								a0 := t0
 								a1 = 16
-								t0 := r_s2
+								t0 := r_s3
 								a2 := t0
 								invoke fmt.u64_hex
-								r_s2 := r0
-								// @loc glyf3_vex.hydro:298
-								addr_stack @t0, frame.l11
+								r_s3 := r0
+								// @loc glyf3_vex.hydro:370
+								addr_stack @t0, frame.l12
 								a0 := t0
-								addr_stack @t0, frame.l13
+								addr_stack @t0, frame.l15
 								mem64[stack + frame.e0] = t0
 								t0 = 0
 								t1 = mem64[stack + frame.e0]
 								t0 += t1
 								a1 := t0
-								a2 := r_s2
+								a2 := r_s3
 								invoke append
-								// @loc glyf3_vex.hydro:299
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:371
+								addr_stack @t0, frame.l12
 								a0 := t0
-								addr @t0, _hstr_1568
+								addr @t0, _hstr_1987
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:300
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:372
+								addr_stack @t0, frame.l12
 								a0 := t0
-								a1 := r_s3
+								a1 := r_s1
 								invoke number
-								// @loc glyf3_vex.hydro:301
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:373
+								addr_stack @t0, frame.l12
 								a0 := t0
-								addr @t0, _hstr_1580
+								addr @t0, _hstr_1999
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:302
-								addr_stack @t0, frame.l5
+								// @loc glyf3_vex.hydro:374
+								addr_stack @t0, frame.l6
 								t0 += 16
 								t1 := t0
-								t0 = mem64[stack + frame.l10]
+								t0 = mem64[stack + frame.l11]
 								mem64[t1] = t0
-								// @loc glyf3_vex.hydro:303
-								addr_stack @t0, frame.l5
+								// @loc glyf3_vex.hydro:375
+								addr_stack @t0, frame.l6
 								a0 := t0
-								addr_stack @t0, frame.l11
+								addr_stack @t0, frame.l12
 								a1 := t0
-								a2 := r_s3
+								a2 := r_s1
 								a3 := r_s0
 								t0 = 1
 								if_abi win64_x64
@@ -2130,49 +2554,195 @@ contract _hydro_cb_111
 								end
 								invoke shapes
 								t0:32 := r0:32
-								r_s1 := t0
-								// @loc glyf3_vex.hydro:304
-								if r_s1 ~= 0 then
+								r_s2 := t0
+								// @loc glyf3_vex.hydro:376
+								if r_s2 ~= 0 then
 									t0 = 0
 									mem64[stack + frame.e0] = t0
-									t0 := r_s1
+									t0 := r_s2
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L70
+									goto .L81
 								end
-								// @loc glyf3_vex.hydro:305
-								addr_stack @t0, frame.l11
+								// @loc glyf3_vex.hydro:377
+								addr_stack @t0, frame.l12
 								a0 := t0
-								addr @t0, _hstr_1609
+								addr @t0, _hstr_2028
 								a1 := t0
 								invoke text
-								// @loc glyf3_vex.hydro:306
+								// @loc glyf3_vex.hydro:378
 								if r_s4 == 0 then
-									goto .L79
+									goto .L90
 								end
-								addr_stack @t0, frame.l11
+								addr_stack @t0, frame.l12
 								t0 = mem64[t0 + 16]
 								t1 := t0
 								t0 = mem64[stack + frame.l4]
 								if t0 >=u t1 then
-									goto .L79
+									goto .L90
 								end
-								addr_stack @t0, frame.l11
+								addr_stack @t0, frame.l12
 								t0 = mem64[t0 + 16]
 								mem64[stack + frame.e0] = t0
 								t0 = 5
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								goto .L70
-								.L79:
-								// @loc glyf3_vex.hydro:307
-								addr_stack @t0, frame.l11
+								goto .L81
+								.L90:
+								// @loc glyf3_vex.hydro:379
+								addr_stack @t0, frame.l12
 								t0 = mem64[t0 + 16]
 								mem64[stack + frame.e0] = t0
 								t0 = 0
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								.L70:
+								.L81:
+							end
+							ret
+						end
+
+					// @hydro-local import_icon data const*u8 glyf3_vex.hydro 382 1 0 0 8 7
+					// @hydro-local import_icon length usize glyf3_vex.hydro 382 1 1 0 8 7
+					// @hydro-local import_icon code u32 glyf3_vex.hydro 382 1 2 0 4 7
+					// @hydro-local import_icon output *u8 glyf3_vex.hydro 382 1 3 0 8 7
+					// @hydro-local import_icon capacity usize glyf3_vex.hydro 382 1 4 0 8 7
+					// @hydro-local import_icon size usize glyf3_vex.hydro 383 1 0 0 8 6
+					// @hydro-local import_icon status u32 glyf3_vex.hydro 383 1 1 0 4 6
+					// @loc glyf3_vex.hydro:382
+					align 4
+					import_icon:
+						do
+							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+							let r0 @ abi.ret0, r1 @ abi.ret1
+							let t0 @ abi.t0, t1 @ abi.t1
+							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+							if_abi win64_x64
+								mov @t0, [rsp + 40]
+							elseif_arch x86_64
+								mov @t0, r8
+							elseif_arch aarch64
+								mov @t0, x4
+							end
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), outargs 48, align 16
+								r_s4 := t0
+								r_s0 := a0
+								r_s1 := a1
+								r_s2:32 := a2:32
+								r_s3 := a3
+								// @loc glyf3_vex.hydro:383
+								a0 := r_s0
+								a1 := r_s1
+								a2 := r_s2
+								a3 := r_s3
+								t0 := r_s4
+								if_abi win64_x64
+									mov [rsp + 32], @t0
+								elseif_arch x86_64
+									mov r8, @t0
+								elseif_arch aarch64
+									mov x4, @t0
+								end
+								t0 = 0
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke convert
+								r_s0 := r0
+								t0:32 := r1:32
+								r_s1 := t0
+								// @loc glyf3_vex.hydro:384
+								t0 := r_s0
+								mem64[stack + frame.e0] = t0
+								t0 := r_s1
+								r1 := t0
+								r0 = mem64[stack + frame.e0]
+								.L91:
+							end
+							ret
+						end
+
+					// @hydro-local read_icon data const*u8 glyf3_vex.hydro 388 1 1 0 8 7
+					// @hydro-local read_icon length usize glyf3_vex.hydro 388 1 2 0 8 7
+					// @hydro-local read_icon icon *icons.Icon glyf3_vex.hydro 388 1 0 0 8 7
+					// @hydro-local read_icon status u32 glyf3_vex.hydro 390 1 0 0 4 6
+					// @loc glyf3_vex.hydro:388
+					align 4
+					read_icon:
+						do
+							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+							let r0 @ abi.ret0, r1 @ abi.ret1
+							let t0 @ abi.t0, t1 @ abi.t1
+							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), outargs 48, align 16
+								r_s1 := a0
+								r_s2 := a1
+								r_s0 := a2
+								// @loc glyf3_vex.hydro:389
+								if r_s0 == 0 then
+									goto .L94
+								end
+								t0 = mem64[r_s0]
+								t1 = 0
+								if_arch aarch64
+									cmp @t0, @t1
+									cset @t0:32, eq
+								elseif_arch x86
+									cmp @t0, @t1
+									sete r10b
+									movzx @t0:32, r10b
+								end
+								mem64[stack + frame.e0] = t0
+								t0 = mem64[r_s0 + 8]
+								t1 = 0
+								if_arch aarch64
+									cmp @t0, @t1
+									cset @t0:32, eq
+								elseif_arch x86
+									cmp @t0, @t1
+									sete r10b
+									movzx @t0:32, r10b
+								end
+								t1 := t0
+								t0 = mem64[stack + frame.e0]
+								if t0 == t1 then
+									goto .L93
+								end
+								.L94:
+								r0 = 1
+								goto .L92
+								.L93:
+								// @loc glyf3_vex.hydro:390
+								a0 := r_s1
+								a1 := r_s2
+								a2 = 0
+								t0 = mem64[r_s0 + 8]
+								a3 := t0
+								t0 = mem32[r_s0 + 20]
+								if_abi win64_x64
+									mov [rsp + 32], @t0
+								elseif_arch x86_64
+									mov r8, @t0
+								elseif_arch aarch64
+									mov x4, @t0
+								end
+								t0 := r_s0
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke convert
+								t0:32 := r1:32
+								r_s0 := t0
+								// @loc glyf3_vex.hydro:391
+								r0 := r_s0
+								.L92:
 							end
 							ret
 						end
@@ -2180,121 +2750,127 @@ contract _hydro_cb_111
 					end
 
 					region rodata
-					_hstr_474:
-						byte " ", 0
-					_hstr_484:
-						byte " ", 0
-					_hstr_546:
+					_hstr_497:
 						byte 9, 9, "move", 0
-					_hstr_561:
-						byte 10, 9, 9, "line", 0
-					_hstr_578:
-						byte 10, 9, 9, "line", 0
-					_hstr_597:
-						byte 10, 9, 9, "line", 0
-					_hstr_614:
-						byte 10, 9, 9, "close", 10, 0
-					_hstr_638:
-						byte "end", 0
-					_hstr_645:
-						byte 9, 9, "close", 10, 0
-					_hstr_657:
-						byte "move", 0
-					_hstr_664:
-						byte 9, 9, "close", 10, 0
-					_hstr_680:
-						byte "close", 0
-					_hstr_692:
-						byte "quad", 0
-					_hstr_701:
-						byte "cubic", 0
-					_hstr_710:
-						byte "line", 0
-					_hstr_719:
-						byte 9, 9, 0
-					_hstr_770:
-						byte 10, 0
-					_hstr_843:
-						byte 9, 9, "move", 0
-					_hstr_850:
+					_hstr_508:
 						byte 9, 9, "line", 0
-					_hstr_873:
+					_hstr_519:
+						byte 9, 9, "quad", 0
+					_hstr_530:
+						byte 9, 9, "cubic", 0
+					_hstr_537:
+						byte 9, 9, "close", 0
+					_hstr_665:
+						byte " ", 0
+					_hstr_675:
+						byte " ", 0
+					_hstr_753:
 						byte 10, 0
-					_hstr_882:
-						byte 9, 9, "close", 10, 0
+					_hstr_776:
+						byte 10, 0
+					_hstr_801:
+						byte 10, 0
+					_hstr_824:
+						byte 10, 0
+					_hstr_835:
+						byte 10, 0
+					_hstr_860:
+						byte "end", 0
+					_hstr_864:
+						byte "move", 0
+					_hstr_877:
+						byte 10, 0
+					_hstr_883:
+						byte "end", 0
+					_hstr_898:
+						byte "move", 0
 					_hstr_917:
-						byte "#000000", 0
-					_hstr_957:
-						byte "fill", 0
-					_hstr_970:
-						byte "current", 0
-					_hstr_993:
-						byte "opacity", 0
-					_hstr_1013:
-						byte "push", 0
-					_hstr_1041:
-						byte "pop", 0
-					_hstr_1063:
-						byte "translate", 0
-					_hstr_1096:
-						byte "winding", 0
-					_hstr_1111:
-						byte "evenodd", 0
-					_hstr_1117:
-						byte "stroke", 0
-					_hstr_1126:
-						byte "none", 0
-					_hstr_1137:
-						byte "path", 0
-					_hstr_1141:
-						byte "rect", 0
-					_hstr_1146:
-						byte "polygon", 0
-					_hstr_1154:
-						byte 9, 9, "layer part", 0
+						byte "close", 0
+					_hstr_933:
+						byte "quad", 0
+					_hstr_946:
+						byte "cubic", 0
+					_hstr_959:
+						byte "line", 0
+					_hstr_1009:
+						byte 10, 0
+					_hstr_1114:
+						byte 10, 0
+					_hstr_1129:
+						byte 10, 0
 					_hstr_1164:
-						byte " ", 0
-					_hstr_1194:
-						byte " ", 0
-					_hstr_1205:
-						byte " ", 0
-					_hstr_1216:
-						byte " ", 0
-					_hstr_1228:
-						byte 10, 0
-					_hstr_1235:
-						byte 9, "glyph part", 0
-					_hstr_1245:
-						byte 10, 9, 9, "advance ", 0
-					_hstr_1255:
-						byte 10, 0
-					_hstr_1263:
-						byte 9, 9, "fill evenodd", 10, 0
-					_hstr_1272:
+						byte "#000000", 0
+					_hstr_1204:
+						byte "fill", 0
+					_hstr_1217:
+						byte "current", 0
+					_hstr_1240:
+						byte "opacity", 0
+					_hstr_1260:
+						byte "push", 0
+					_hstr_1288:
+						byte "pop", 0
+					_hstr_1310:
+						byte "translate", 0
+					_hstr_1343:
+						byte "winding", 0
+					_hstr_1358:
+						byte "evenodd", 0
+					_hstr_1364:
+						byte "stroke", 0
+					_hstr_1373:
+						byte "none", 0
+					_hstr_1384:
+						byte "path", 0
+					_hstr_1388:
 						byte "rect", 0
-					_hstr_1285:
+					_hstr_1393:
 						byte "polygon", 0
-					_hstr_1316:
-						byte 9, "end", 10, 0
-					_hstr_1403:
-						byte "vex", 0
-					_hstr_1416:
-						byte "1", 0
-					_hstr_1433:
-						byte "canvas", 0
-					_hstr_1487:
-						byte "glyf 3", 10, "family Icon", 10, "units ", 0
-					_hstr_1499:
-						byte 10, "ascent ", 0
-					_hstr_1511:
-						byte 10, "descent 0", 10, "face regular", 10, 0
-					_hstr_1535:
-						byte 9, "glyph icon U+", 0
-					_hstr_1568:
-						byte 10, 9, 9, "advance ", 0
-					_hstr_1580:
+					_hstr_1422:
+						byte 9, 9, "layer part", 0
+					_hstr_1432:
+						byte " ", 0
+					_hstr_1462:
+						byte " ", 0
+					_hstr_1473:
+						byte " ", 0
+					_hstr_1484:
+						byte " ", 0
+					_hstr_1496:
 						byte 10, 0
-					_hstr_1609:
+					_hstr_1503:
+						byte 9, "glyph part", 0
+					_hstr_1513:
+						byte 10, 9, 9, "advance ", 0
+					_hstr_1523:
+						byte 10, 0
+					_hstr_1531:
+						byte 9, 9, "fill evenodd", 10, 0
+					_hstr_1540:
+						byte "rect", 0
+					_hstr_1553:
+						byte "polygon", 0
+					_hstr_1663:
+						byte 9, "end", 10, 0
+					_hstr_1803:
+						byte "vex", 0
+					_hstr_1816:
+						byte "1", 0
+					_hstr_1833:
+						byte "canvas", 0
+					_hstr_1906:
+						byte "glyf 3", 10, "family Icon", 10, "units ", 0
+					_hstr_1918:
+						byte 10, "ascent ", 0
+					_hstr_1930:
+						byte 10, "descent 0", 10, "face regular", 10, 0
+					_hstr_1954:
+						byte 9, "glyph icon U+", 0
+					_hstr_1987:
+						byte 10, 9, 9, "advance ", 0
+					_hstr_1999:
+						byte 10, 0
+					_hstr_2028:
 						byte 9, "end", 10, "end", 10, 0
 					end
 					// @hydro-provenance v1
@@ -2305,7 +2881,10 @@ contract _hydro_cb_111
 					// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
 					// @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 					// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
-					// @hydro-input kind=hydro path=std/font/glyf3_vex.hydro ver=1.0.0 blake3=6436d69c5050b73ee67d92c65b5597a8c2448a25d77aae789f077590b5b1c284
+					// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=c2e13e2045072d1e8142986771c4a4bf067d7ebc45f08d5ab1d11cfb928d58ca
+					// @hydro-input kind=asm path=std/font/glyf3_icon.asm ver=1.0.0 blake3=ec94dd4ee485095653a71f10811c5b9338cead74db2428e75bea03cb3faaa8bb
+					// @hydro-input kind=hydro path=std/font/glyf3_vex.hydro ver=1.0.0 blake3=e830c621e165c6ad2014f92c7867aa4915d30dd70f029c2d172b20603824434a
+					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f47c0a279751a091113fe18951b5f16e760617a7989a1a3f9a2c89c275bd23ae
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/math/fixed.asm ver=1.0.0 blake3=2dbafb93351bd4e5a17905ab47b3b021c4c2df1a57ef83402aa73359bcd86451
