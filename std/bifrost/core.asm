@@ -9,6 +9,7 @@ import "types.asm" as bt
 import "resources.asm" as res
 import "drivers/textures.asm" as textures
 
+alias bind_programs = res.bind_programs
 alias format_info = res.format_info
 alias format_usage = textures.format_usage
 alias _copy = res._copy

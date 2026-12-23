@@ -335,23 +335,31 @@ end
 
 align 8
 software_stages:
-	qword k_cpu_std_vs - $, 0
-	dword 0, 0, HOST_CPU_ISA, 0
-	qword k_cpu_std_fs - $, 0
-	dword 0, 0, HOST_CPU_ISA, 0
-	qword k_cpu_bas_vs - $, 0
-	dword 0, 0, HOST_CPU_ISA, 0
-	qword k_cpu_bas_fs - $, 0
-	dword 0, 0, HOST_CPU_ISA, 0
+	dword 0, HOST_CPU_ISA
+	qword k_cpu_std_vs - $
+	fill 48, 0
+	dword 0, HOST_CPU_ISA
+	qword k_cpu_std_fs - $
+	fill 48, 0
+	dword 0, HOST_CPU_ISA
+	qword k_cpu_bas_vs - $
+	fill 48, 0
+	dword 0, HOST_CPU_ISA
+	qword k_cpu_bas_fs - $
+	fill 48, 0
 ir_stages:
+	dword bt.ProgramKind.SHADER_IR, 0
 	qword k_ir_std_vs - $, k_ir_std_vs_end - k_ir_std_vs
-	dword 0, 0, 0, bt.ProgramKind.SHADER_IR
+	fill 40, 0
+	dword bt.ProgramKind.SHADER_IR, 0
 	qword k_ir_std_fs - $, k_ir_std_fs_end - k_ir_std_fs
-	dword 0, 0, 0, bt.ProgramKind.SHADER_IR
+	fill 40, 0
+	dword bt.ProgramKind.SHADER_IR, 0
 	qword k_ir_bas_vs - $, k_ir_bas_vs_end - k_ir_bas_vs
-	dword 0, 0, 0, bt.ProgramKind.SHADER_IR
+	fill 40, 0
+	dword bt.ProgramKind.SHADER_IR, 0
 	qword k_ir_bas_fs - $, k_ir_bas_fs_end - k_ir_bas_fs
-	dword 0, 0, 0, bt.ProgramKind.SHADER_IR
+	fill 40, 0
 
 // SHADER_IR fallback shaders
 align 16

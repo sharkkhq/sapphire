@@ -28,7 +28,54 @@ contract _copy
 	stack_net 0
 end
 
+// Each static Program stores code_ptr relative to its own code_ptr field.
+// Relocate into disjoint caller storage without dropping any stage metadata.
+// hydro: function bind_programs(out: *bt.Program, stages: *const bt.Program, count: u32): i32
+contract bind_programs
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 64
+	stack_net 0
+end
+
 region text, align=16
+
+bind_programs:
+	do
+		let dst @ abi.arg0, src @ abi.arg1, count @ abi.arg2
+		let tmp @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			if count:32 == 0 then
+				r0 = bt.Status.OK
+				goto .done
+			end
+			if dst == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			if src == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			count:32 = count:32
+			tmp = bt.Program.SIZE
+			count *= tmp
+			invoke _copy
+			src += bt.Program.code_ptr
+			while count ~= 0 do
+				tmp = mem64[src]
+				tmp += src
+				mem64[dst + bt.Program.code_ptr] = tmp
+				src += bt.Program.SIZE
+				dst += bt.Program.SIZE
+				count -= bt.Program.SIZE
+			end
+			r0 = bt.Status.OK
+			.done:
+		end
+		ret
+	end
 
 _copy:
 	do

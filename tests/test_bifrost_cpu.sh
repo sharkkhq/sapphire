@@ -551,20 +551,12 @@ _start:
 			addr_stack @a0, frame.cp_desc
 			a1 = bt.ComputeDesc.SIZE
 			invoke bcore._zero
-			addr_stack @a1, frame.cp_desc
-			t0:32 = bt.ProgramKind.NATIVE
-			mem32[a1 + bt.ComputeDesc.prog + bt.Program.kind] = t0:32
-			t0:32 = AOT_ISA_ID
-			mem32[a1 + bt.ComputeDesc.prog + bt.Program.isa_id] = t0:32
-			addr.near @t0, sh_cs_ind_aot
-			mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_ptr] = t0
-			t0:32 = 4
-			mem32[a1 + bt.ComputeDesc.prog + bt.Program.local_x] = t0:32
-			t0:32 = 2
-			mem32[a1 + bt.ComputeDesc.prog + bt.Program.local_y] = t0:32
-			t0:32 = 1
-			mem32[a1 + bt.ComputeDesc.prog + bt.Program.local_z] = t0:32
+			addr_stack @a0, frame.cp_desc
+			addr.near @a1, stage_ind_aot
+			a2 = 1
+			invoke bf.bind_programs
 			a0 := dev
+			addr_stack @a1, frame.cp_desc
 			addr_stack @a2, frame.pipe_cs_ind_aot
 			invoke bf.new_compute
 			if r0 ~= bt.Status.OK then
@@ -572,14 +564,12 @@ _start:
 				goto .fail
 			end
 
-			addr_stack @a1, frame.cp_desc
-			t0:32 = bt.ProgramKind.SHADER_IR
-			mem32[a1 + bt.ComputeDesc.prog + bt.Program.kind] = t0:32
-			addr.near @t0, sh_cs_ind_ir
-			mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_ptr] = t0
-			movi @t0, sh_cs_ind_ir_end - sh_cs_ind_ir
-			mem64[a1 + bt.ComputeDesc.prog + bt.Program.code_bytes] = t0
+			addr_stack @a0, frame.cp_desc
+			addr.near @a1, stage_ind_ir
+			a2 = 1
+			invoke bf.bind_programs
 			a0 := dev
+			addr_stack @a1, frame.cp_desc
 			addr_stack @a2, frame.pipe_cs_ind_ir
 			invoke bf.new_compute
 			if r0 ~= bt.Status.OK then
@@ -1476,6 +1466,17 @@ align 16
 sh_cs_ind_ir:
 	emit cs_ind as shader_ir
 sh_cs_ind_ir_end:
+align 8
+stage_ind_aot:
+	dword bt.ProgramKind.NATIVE, AOT_ISA_ID
+	qword sh_cs_ind_aot - $, 0
+	fill 24, 0
+	dword 4, 2, 1, 0
+stage_ind_ir:
+	dword bt.ProgramKind.SHADER_IR, 0
+	qword sh_cs_ind_ir - $, sh_cs_ind_ir_end - sh_cs_ind_ir
+	fill 24, 0
+	dword 4, 2, 1, 0
 align 16
 sh_vs_ir:
 	emit vs_pass as shader_ir

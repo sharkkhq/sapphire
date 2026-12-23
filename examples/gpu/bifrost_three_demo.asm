@@ -145,23 +145,35 @@ k_cpu_bas_fs: emit sh.basic_fs as cpu
 assert three.ShaderLibrary.pick_fs == 4 * bf.Program.SIZE
 align 8
 native_stages:
+	qword 0
 	qword k_std_vs - $, k_std_vs.SIZE
-	dword k_std_vs.FULLREGS, k_std_vs.CONSTVEC4S, 0, 0
+	dword 0, k_std_vs.FULLREGS, k_std_vs.CONSTVEC4S
+	fill 28, 0
+	qword 0
 	qword k_std_fs - $, k_std_fs.SIZE
-	dword k_std_fs.FULLREGS, k_std_fs.CONSTVEC4S, 0, 0
+	dword 0, k_std_fs.FULLREGS, k_std_fs.CONSTVEC4S
+	fill 28, 0
+	qword 0
 	qword k_bas_vs - $, k_bas_vs.SIZE
-	dword k_bas_vs.FULLREGS, k_bas_vs.CONSTVEC4S, 0, 0
+	dword 0, k_bas_vs.FULLREGS, k_bas_vs.CONSTVEC4S
+	fill 28, 0
+	qword 0
 	qword k_bas_fs - $, k_bas_fs.SIZE
-	dword k_bas_fs.FULLREGS, k_bas_fs.CONSTVEC4S, 0, 0
+	dword 0, k_bas_fs.FULLREGS, k_bas_fs.CONSTVEC4S
+	fill 28, 0
 software_stages:
-	qword k_cpu_std_vs - $, 0
-	dword 0, 0, HOST_CPU_ISA, 0
-	qword k_cpu_std_fs - $, 0
-	dword 0, 0, HOST_CPU_ISA, 0
-	qword k_cpu_bas_vs - $, 0
-	dword 0, 0, HOST_CPU_ISA, 0
-	qword k_cpu_bas_fs - $, 0
-	dword 0, 0, HOST_CPU_ISA, 0
+	dword 0, HOST_CPU_ISA
+	qword k_cpu_std_vs - $
+	fill 48, 0
+	dword 0, HOST_CPU_ISA
+	qword k_cpu_std_fs - $
+	fill 48, 0
+	dword 0, HOST_CPU_ISA
+	qword k_cpu_bas_vs - $
+	fill 48, 0
+	dword 0, HOST_CPU_ISA
+	qword k_cpu_bas_fs - $
+	fill 48, 0
 
 s_title: byte "Bifrost Three.js-Style PBR 3D (GPU + CPU SIMD)", 0
 

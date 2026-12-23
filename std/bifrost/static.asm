@@ -6,6 +6,7 @@ module_version 1, 0, 0
 
 import "core.asm" as core
 
+alias bind_programs      = core.bind_programs
 alias format_info        = core.format_info
 alias format_usage       = core.format_usage
 alias copy_wc_to_wb      = core.copy_wc_to_wb
