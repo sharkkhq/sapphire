@@ -6,7 +6,10 @@
 #      covering rect, rect_grad, rect_outline, rect_rounded, BGRA8 textured sprite, R8 glyph_r8 + 1px drop shadow,
 #      nested push_scissor/pop_scissor, and rotated circularly-masked disc plus transformed atlas sprites
 #      (pivot scale, texel inset, rotation, FLIP_H) and ordered coalescing sprite_batch/atlas_batch runs, plus
-#      ordered connected polyline strokes with miter-joined corners (atomic capacity reject + explicit errors) on:
+#      ordered connected polyline strokes with miter-joined corners (atomic capacity reject + explicit errors),
+#      quadratic & cubic bezier strokes (live curve rendering, aliasing-safe scratch, atomic reject + errors),
+#      plus viewport-culled atlas tilemaps (unaligned viewport, edge-culling, empty cells, FLIP_H/FLIP_V + tint,
+#      large/negative grid bounds without cutoffs, cross-call painter order, atomic reject on full capacity) on:
 #        - driver_cpu (dual-arch sysv_x64 + aapcs64, verified bit-identical!)
 #        - live driver_amd (Radeon 610M POWER_LOW + DEV_FLAG_VALIDATE_PM4 | DEV_FLAG_REQUIRE_GFX, 0 kernel amdgpu errors!)
 #   3. Non-64px-aligned stride & CSD chrome_h=28 Swapchain + wp.sync_window resize across 1277x719, 1920x1080, 3440x1440
@@ -604,6 +607,11 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 	if ui2d.set_texture(&sb, 0x10000) ~= bt.OK then return 126 end
 	if ui2d.atlas_batch(&sb, &page, &run[0], 2) ~= bt.ERR_OVERFLOW then return 127 end
 	if sb.vert_count ~= 4 or sb.index_count ~= 6 or sb.batch_count ~= 1 then return 141 end
+	local shaded: ui2d.UiGlyph = { w = 8.0, h = 8.0, shadow_rgba = 255, ..0 }
+	if ui2d.glyph_r8(&sb, &shaded) ~= bt.ERR_OVERFLOW or
+	   ui2d.glyph_sdf(&sb, &shaded) ~= bt.ERR_OVERFLOW or
+	   ui2d.glyph_msdf(&sb, &shaded) ~= bt.ERR_OVERFLOW then return 221 end
+	if sb.vert_count ~= 4 or sb.index_count ~= 6 or sb.batch_count ~= 1 then return 222 end
 	// One quad rejoins the existing sub-batch and fills vb/ib exactly (no new slot)
 	run[1].region_w = 0.0
 	if ui2d.atlas_batch(&sb, &page, &run[0], 2) ~= bt.OK then return 128 end
@@ -641,6 +649,371 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 	if sb.vert_count ~= 8 or sb.index_count ~= 12 then return 154 end
 	stroke.points = nil
 	if ui2d.polyline(&sb, &stroke) ~= bt.ERR_INVALID then return 155 end
+
+	local samples: [9]ui2d.UiPoint
+	stroke.points = &pl[0]
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 195 end
+	if ui2d.bezier(&sb, &stroke, &samples[0], 4) ~= bt.ERR_OVERFLOW or sb.vert_count ~= 0 then return 196 end
+	if ui2d.bezier(&sb, &stroke, &samples[0], 3) ~= bt.OK then return 197 end
+	if samples[1].x ~= 220.0 or samples[1].y ~= 101.0 or sb.vert_count ~= 8 then return 198 end
+	// Aliased scratch == curve.points must snapshot control points before writing
+	local alias_pts: [4]ui2d.UiPoint
+	alias_pts[0] = pl[0]; alias_pts[1] = pl[1]; alias_pts[2] = pl[2]; alias_pts[3] = pl[3]
+	local alias_curve: ui2d.UiPolyline = { points = &alias_pts[0], count = 4, thickness = 8.0, rgba = 0xFFFFFFFF, ..0 }
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 204 end
+	if ui2d.bezier(&sb, &alias_curve, &alias_pts[0], 3) ~= bt.OK then return 205 end
+	if alias_pts[1].x ~= 220.0 or alias_pts[1].y ~= 101.0 or sb.vert_count ~= 8 then return 206 end
+	// samples == 2 emits a single straight chord segment (4 verts, 6 indices)
+	stroke.count = 3
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 207 end
+	if ui2d.bezier(&sb, &stroke, &samples[0], 2) ~= bt.OK then return 208 end
+	if sb.vert_count ~= 4 or sb.index_count ~= 6 then return 209 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 199 end
+	if ui2d.bezier(&sb, &stroke, &samples[0], 3) ~= bt.OK then return 200 end
+	if samples[1].y ~= 94.0 or samples[2].y ~= 108.0 or sb.index_count ~= 12 then return 201 end
+	// Bezier error surface & zero-thickness no-op
+	local zero_f: f32 = 0.0
+	local nan_f: f32 = zero_f / zero_f
+	local inf_f: f32 = 1.0 / zero_f
+	if ui2d.bezier(nil, &stroke, &samples[0], 3) ~= bt.ERR_INVALID then return 210 end
+	if ui2d.bezier(&sb, nil, &samples[0], 3) ~= bt.ERR_INVALID then return 211 end
+	if ui2d.bezier(&sb, &stroke, nil, 3) ~= bt.ERR_INVALID then return 212 end
+	if ui2d.bezier(&sb, &stroke, &samples[0], 1) ~= bt.ERR_INVALID then return 213 end
+	local bad_bz = stroke
+	bad_bz.count = 2
+	if ui2d.bezier(&sb, &bad_bz, &samples[0], 3) ~= bt.ERR_INVALID then return 214 end
+	bad_bz.count = 5
+	if ui2d.bezier(&sb, &bad_bz, &samples[0], 3) ~= bt.ERR_INVALID then return 215 end
+	bad_bz = stroke
+	bad_bz.thickness = nan_f
+	if ui2d.bezier(&sb, &bad_bz, &samples[0], 3) ~= bt.ERR_INVALID then return 216 end
+	local bad_pts: [3]ui2d.UiPoint
+	bad_pts[0] = { x = 0.0, y = 0.0 }
+	bad_pts[1] = { x = nan_f, y = 1.0 }
+	bad_pts[2] = { x = 2.0, y = 0.0 }
+	bad_bz = stroke
+	bad_bz.points = &bad_pts[0]
+	if ui2d.bezier(&sb, &bad_bz, &samples[0], 3) ~= bt.ERR_INVALID then return 217 end
+	bad_bz = stroke
+	bad_bz.thickness = 0.0
+	if ui2d.bezier(&sb, &bad_bz, &samples[0], 3) ~= bt.OK or sb.vert_count ~= 8 then return 218 end
+
+	// Live rendered quadratic (Cyan arch in [16..88, 235..252]) & cubic (Yellow S-curve in [176..248, 236..252])
+	local q_pts: [3]ui2d.UiPoint
+	q_pts[0] = { x = 16.0, y = 250.0 }
+	q_pts[1] = { x = 52.0, y = 224.0 }
+	q_pts[2] = { x = 88.0, y = 250.0 }
+	local q_curve: ui2d.UiPolyline = {
+		points = &q_pts[0], count = 3, thickness = 4.0, rgba = ui2d.pack_rgba(0, 255, 255, 255), ..0
+	}
+	local bz_vc = b.vert_count
+	local bz_ic = b.index_count
+	local bz_bc = b.batch_count
+	if ui2d.bezier(&b, &q_curve, &samples[0], 9) ~= bt.OK then return 219 end
+	if b.vert_count ~= bz_vc + 32 or b.index_count ~= bz_ic + 48 or b.batch_count ~= bz_bc then return 220 end
+
+	local c_pts: [4]ui2d.UiPoint
+	c_pts[0] = { x = 176.0, y = 244.0 }
+	c_pts[1] = { x = 196.0, y = 224.0 }
+	c_pts[2] = { x = 228.0, y = 264.0 }
+	c_pts[3] = { x = 248.0, y = 244.0 }
+	local c_curve: ui2d.UiPolyline = {
+		points = &c_pts[0], count = 4, thickness = 4.0, rgba = ui2d.pack_rgba(255, 255, 0, 255), ..0
+	}
+	if ui2d.bezier(&b, &c_curve, &samples[0], 9) ~= bt.OK then return 221 end
+	if b.vert_count ~= bz_vc + 64 or b.index_count ~= bz_ic + 96 or b.batch_count ~= bz_bc then return 222 end
+
+	// ---- P16..P20: Viewport-Culled Atlas Tilemaps ----
+	// An 8x8 cell grid at [104..136, 236..252] over a RED backing: a culled cell is provably
+	// unemitted because the red survives, and culled/empty cells consume no quad capacity.
+	if ui2d.bind_texture(&b, &tex_chk, 0, 1) ~= bt.OK then return 160 end
+	if ui2d.rect(&b, 104.0, 236.0, 32.0, 16.0, ui2d.pack_rgba(255, 0, 0, 255)) ~= bt.OK then return 161 end
+
+	local tiles: [6]ui2d.UiAtlasTile
+	tiles[0] = { region_x = 0.0,  region_y = 0.0, region_w = 32.0, region_h = 32.0, flags = 0, _pad0 = 0 }
+	tiles[1] = { region_x = 32.0, region_y = 0.0, region_w = 32.0, region_h = 32.0, flags = 0, _pad0 = 0 }
+	tiles[2] = { region_x = 0.0,  region_y = 0.0, region_w = 64.0, region_h = 64.0, flags = 0, _pad0 = 0 }
+	tiles[3] = { region_x = 0.0,  region_y = 0.0, region_w = 64.0, region_h = 64.0, flags = ui2d.FLIP_H, _pad0 = 0 }
+	tiles[4] = { region_x = 0.0,  region_y = 0.0, region_w = 0.0,  region_h = 0.0,  flags = 0, _pad0 = 0 }
+	tiles[5] = { region_x = 0.0,  region_y = 0.0, region_w = 64.0, region_h = 64.0, flags = ui2d.FLIP_V, _pad0 = 0 }
+
+	// 4x2 grid, row-major: row0 = 0,1,2,3 (Magenta, Green, checker, FLIP_H checker);
+	// row1 = TILE_NONE, zero-area region, out-of-range id 9, FLIP_H checker.
+	local mi: [8]u32
+	mi[0] = 0
+	mi[1] = 1
+	mi[2] = 2
+	mi[3] = 3
+	mi[4] = ui2d.TILE_NONE
+	mi[5] = 4
+	mi[6] = 9
+	mi[7] = 3
+
+	// P16: unaligned viewport [110..124, 234..244] — cells (0,0),(1,0),(2,0) intersect, col3 is
+	// right of the view and row1 only touches its bottom edge at y=244 (zero overlap) -> 3 cells.
+	local tm_cull: ui2d.UiTilemap = {
+		origin_x   = 104.0,
+		origin_y   = 236.0,
+		tile_w     = 8.0,
+		tile_h     = 8.0,
+		view_x     = 110.0,
+		view_y     = 234.0,
+		view_w     = 14.0,
+		view_h     = 10.0,
+		indices    = &mi[0],
+		tiles      = &tiles[0],
+		cols       = 4,
+		rows       = 2,
+		tile_count = 5,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255)
+	}
+	local tm_vc = b.vert_count
+	local tm_ic = b.index_count
+	local tm_bc = b.batch_count
+	if ui2d.tilemap(&b, &page, &tm_cull) ~= bt.OK then return 162 end
+	if b.vert_count ~= tm_vc + 12 or b.index_count ~= tm_ic + 18 then return 163 end
+	if b.batch_count ~= tm_bc then return 164 end
+
+	// P17: col3 only (both rows) -> 2 FLIP_H checker cells
+	local tm_flip: ui2d.UiTilemap = {
+		origin_x   = 104.0,
+		origin_y   = 236.0,
+		tile_w     = 8.0,
+		tile_h     = 8.0,
+		view_x     = 128.0,
+		view_y     = 236.0,
+		view_w     = 8.0,
+		view_h     = 16.0,
+		indices    = &mi[0],
+		tiles      = &tiles[0],
+		cols       = 4,
+		rows       = 2,
+		tile_count = 5,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255)
+	}
+	if ui2d.tilemap(&b, &page, &tm_flip) ~= bt.OK then return 165 end
+	if b.vert_count ~= tm_vc + 20 or b.batch_count ~= tm_bc then return 166 end
+
+	// P18: row1 only — TILE_NONE, a zero-area tile and an out-of-range id emit nothing, so only
+	// the last cell (col3) draws (4 verts, 6 indices)
+	local tm_empty: ui2d.UiTilemap = {
+		origin_x   = 104.0,
+		origin_y   = 236.0,
+		tile_w     = 8.0,
+		tile_h     = 8.0,
+		view_x     = 104.0,
+		view_y     = 244.0,
+		view_w     = 32.0,
+		view_h     = 8.0,
+		indices    = &mi[0],
+		tiles      = &tiles[0],
+		cols       = 4,
+		rows       = 2,
+		tile_count = 5,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255)
+	}
+	if ui2d.tilemap(&b, &page, &tm_empty) ~= bt.OK then return 167 end
+	if b.vert_count ~= tm_vc + 24 or b.index_count ~= tm_ic + 36 then return 168 end
+	if b.batch_count ~= tm_bc then return 169 end
+
+	// P19: painter order across overlapping tilemap calls — map A (2x1 Green cells) then map B
+	// (1x1 checker cell at (148,240)) so B covers the overlap and A stays visible around it
+	local ma_i: [2]u32
+	ma_i[0] = 1
+	ma_i[1] = 1
+	local mb_i: [1]u32
+	mb_i[0] = 2
+	local tm_a: ui2d.UiTilemap = {
+		origin_x   = 144.0,
+		origin_y   = 236.0,
+		tile_w     = 8.0,
+		tile_h     = 8.0,
+		view_x     = 144.0,
+		view_y     = 236.0,
+		view_w     = 16.0,
+		view_h     = 8.0,
+		indices    = &ma_i[0],
+		tiles      = &tiles[0],
+		cols       = 2,
+		rows       = 1,
+		tile_count = 5,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255)
+	}
+	local tm_b: ui2d.UiTilemap = {
+		origin_x   = 148.0,
+		origin_y   = 240.0,
+		tile_w     = 8.0,
+		tile_h     = 8.0,
+		view_x     = 148.0,
+		view_y     = 240.0,
+		view_w     = 8.0,
+		view_h     = 8.0,
+		indices    = &mb_i[0],
+		tiles      = &tiles[0],
+		cols       = 1,
+		rows       = 1,
+		tile_count = 5,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255)
+	}
+	if ui2d.tilemap(&b, &page, &tm_a) ~= bt.OK then return 170 end
+	if ui2d.tilemap(&b, &page, &tm_b) ~= bt.OK then return 171 end
+	if b.vert_count ~= tm_vc + 36 or b.index_count ~= tm_ic + 54 then return 172 end
+	if b.batch_count ~= tm_bc then return 173 end
+
+	// FLIP_V + Yellow tint cell at [162..170, 236..244]: TL/BR Green, TR/BL Red (Magenta * Yellow)
+	local mc_i: [1]u32
+	mc_i[0] = 5
+	local tm_fv: ui2d.UiTilemap = {
+		origin_x   = 162.0,
+		origin_y   = 236.0,
+		tile_w     = 8.0,
+		tile_h     = 8.0,
+		view_x     = 162.0,
+		view_y     = 236.0,
+		view_w     = 8.0,
+		view_h     = 8.0,
+		indices    = &mc_i[0],
+		tiles      = &tiles[0],
+		cols       = 1,
+		rows       = 1,
+		tile_count = 6,
+		rgba       = ui2d.pack_rgba(255, 255, 0, 255)
+	}
+	if ui2d.tilemap(&b, &page, &tm_fv) ~= bt.OK then return 223 end
+	if b.vert_count ~= tm_vc + 40 or b.index_count ~= tm_ic + 60 or b.batch_count ~= tm_bc then return 224 end
+
+	// ---- P20: Tilemap atomic reservation, actual grid bounds & error surface (384B vb = 8 verts, 1 slot) ----
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 174 end
+	if ui2d.set_texture(&sb, 0x10000) ~= bt.OK then return 175 end
+	// Two visible cells fill vb/ib exactly (8 verts, 12 indices) in the existing sub-batch
+	if ui2d.tilemap(&sb, &page, &tm_a) ~= bt.OK then return 176 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb.batch_count ~= 1 then return 177 end
+	// A fully culled map needs no capacity: OK even on a full batcher
+	local tm_far: ui2d.UiTilemap = {
+		origin_x   = 1000.0,
+		origin_y   = 1000.0,
+		tile_w     = 8.0,
+		tile_h     = 8.0,
+		view_x     = 0.0,
+		view_y     = 0.0,
+		view_w     = 8.0,
+		view_h     = 8.0,
+		indices    = &ma_i[0],
+		tiles      = &tiles[0],
+		cols       = 2,
+		rows       = 1,
+		tile_count = 5,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255)
+	}
+	if ui2d.tilemap(&sb, &page, &tm_far) ~= bt.OK then return 178 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb.batch_count ~= 1 then return 179 end
+	// A viewport covering only empty cells (TILE_NONE, zero-area, OOB id) needs no capacity on a full batcher
+	local tm_only_empty = tm_empty
+	tm_only_empty.view_w = 24.0
+	if ui2d.tilemap(&sb, &page, &tm_only_empty) ~= bt.OK then return 225 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb.batch_count ~= 1 then return 226 end
+	// One visible cell on a full batcher rejects atomically without emitting
+	if ui2d.tilemap(&sb, &page, &tm_b) ~= bt.ERR_OVERFLOW then return 180 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb.batch_count ~= 1 then return 181 end
+	// Actual grid bounds without arbitrary coordinate/dimension cutoffs:
+	// 1) Huge virtual grid (100M cols) culled outside left/right bounds never dereferences indices
+	local tm_huge: ui2d.UiTilemap = tm_b
+	tm_huge.cols = 100000000
+	tm_huge.rows = 1
+	tm_huge.origin_x = 0.0
+	tm_huge.view_x = -16.0
+	tm_huge.view_w = 8.0
+	if ui2d.tilemap(&sb, &page, &tm_huge) ~= bt.OK then return 227 end
+	tm_huge.view_x = 1.0e12
+	if ui2d.tilemap(&sb, &page, &tm_huge) ~= bt.OK then return 228 end
+	// 2) Large offset (> 2^24) culls against the exact quad writer edges and emits cells 2..4
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 229 end
+	if ui2d.set_texture(&sb, 0x10000) ~= bt.OK then return 230 end
+	local tm_large: ui2d.UiTilemap = {
+		origin_x   = 33554432.0,
+		origin_y   = 0.0,
+		tile_w     = 8.0,
+		tile_h     = 8.0,
+		view_x     = 33554448.0,
+		view_y     = 0.0,
+		view_w     = 16.0,
+		view_h     = 8.0,
+		indices    = &mi[0],
+		tiles      = &tiles[0],
+		cols       = 4,
+		rows       = 1,
+		tile_count = 5,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255)
+	}
+	if ui2d.tilemap(&sb, &page, &tm_large) ~= bt.OK then return 231 end
+	local sb_vs = vb_small.cpu_va as *ui2d.UiVertex
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb_vs[0].sx ~= 33554448.0 or sb_vs[4].sx ~= 33554456.0 then return 232 end
+	// 3) Negative origin culls cleanly to cells 1..3 of row0
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 233 end
+	if ui2d.set_texture(&sb, 0x10000) ~= bt.OK then return 234 end
+	local tm_neg = tm_large
+	tm_neg.origin_x = -24.0
+	tm_neg.view_x = -10.0
+	tm_neg.view_w = 10.0
+	if ui2d.tilemap(&sb, &page, &tm_neg) ~= bt.OK then return 235 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb_vs[0].sx ~= -16.0 or sb_vs[4].sx ~= -8.0 then return 236 end
+	// Another texture table would need a 2nd sub-batch slot: atomic reject, counts untouched
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 182 end
+	if ui2d.set_texture(&sb, 0x10000) ~= bt.OK then return 183 end
+	if ui2d.tilemap(&sb, &page, &tm_b) ~= bt.OK then return 184 end
+	if ui2d.set_texture(&sb, 0x20000) ~= bt.OK then return 185 end
+	if ui2d.tilemap(&sb, &page, &tm_b) ~= bt.ERR_OVERFLOW then return 186 end
+	if sb.vert_count ~= 4 or sb.index_count ~= 6 or sb.batch_count ~= 1 then return 187 end
+	// Error surface: nil/zero/non-finite inputs reject, empty grid/viewport is a pure no-op
+	if ui2d.tilemap(&sb, nil, &tm_b) ~= bt.ERR_INVALID then return 188 end
+	if ui2d.tilemap(&sb, &page, nil) ~= bt.ERR_INVALID then return 189 end
+	if ui2d.tilemap(nil, &page, &tm_b) ~= bt.ERR_INVALID then return 190 end
+	local page_zero: ui2d.UiAtlasPage = { width = 0.0, height = 64.0, inset = 0.0, _pad0 = 0 }
+	if ui2d.tilemap(&sb, &page_zero, &tm_b) ~= bt.ERR_INVALID then return 191 end
+	local page_inf: ui2d.UiAtlasPage = { width = inf_f, height = 64.0, inset = 0.0, _pad0 = 0 }
+	if ui2d.tilemap(&sb, &page_inf, &tm_b) ~= bt.ERR_INVALID then return 237 end
+	local tm_bad: ui2d.UiTilemap = tm_b
+	tm_bad.tile_w = 0.0
+	if ui2d.tilemap(&sb, &page, &tm_bad) ~= bt.ERR_INVALID then return 192 end
+	tm_bad = tm_b
+	tm_bad.tile_w = inf_f
+	if ui2d.tilemap(&sb, &page, &tm_bad) ~= bt.ERR_INVALID then return 238 end
+	tm_bad = tm_b
+	tm_bad.origin_x = nan_f
+	if ui2d.tilemap(&sb, &page, &tm_bad) ~= bt.ERR_INVALID then return 239 end
+	tm_bad = tm_b
+	tm_bad.view_w = nan_f
+	if ui2d.tilemap(&sb, &page, &tm_bad) ~= bt.ERR_INVALID then return 240 end
+	// Oversized cols * rows * sizeof(u32) overflow tested on `&b` (which has spare capacity!)
+	local ovf_vc = b.vert_count
+	tm_bad = tm_b
+	tm_bad.cols = 0xffffffff
+	tm_bad.rows = 0xffffffff
+	if ui2d.tilemap(&b, &page, &tm_bad) ~= bt.ERR_OVERFLOW or b.vert_count ~= ovf_vc then return 202 end
+	tm_bad.cols = 0x80000000
+	tm_bad.rows = 0x80000000
+	if ui2d.tilemap(&b, &page, &tm_bad) ~= bt.ERR_OVERFLOW or b.vert_count ~= ovf_vc then return 241 end
+	local tm_noview: ui2d.UiTilemap = tm_b
+	tm_noview.view_w = 0.0
+	if ui2d.tilemap(&sb, &page, &tm_noview) ~= bt.OK then return 193 end
+	local tm_empty_grid: ui2d.UiTilemap = tm_b
+	tm_empty_grid.cols = 0
+	tm_empty_grid.indices = nil
+	tm_empty_grid.tiles = nil
+	if ui2d.tilemap(&sb, &page, &tm_empty_grid) ~= bt.OK then return 242 end
+	// NaN tile region is treated as empty and emits nothing
+	local nan_tile: ui2d.UiAtlasTile = { region_x = 0.0, region_y = 0.0, region_w = nan_f, region_h = 32.0, flags = 0, _pad0 = 0 }
+	local nan_idx: [1]u32
+	nan_idx[0] = 0
+	local tm_nan_tile = tm_b
+	tm_nan_tile.indices = &nan_idx[0]
+	tm_nan_tile.tiles = &nan_tile
+	tm_nan_tile.tile_count = 1
+	if ui2d.tilemap(&b, &page, &tm_nan_tile) ~= bt.OK or b.vert_count ~= ovf_vc then return 243 end
+	local tm_noidx: ui2d.UiTilemap = tm_b
+	tm_noidx.indices = nil
+	if ui2d.tilemap(&sb, &page, &tm_noidx) ~= bt.ERR_INVALID then return 194 end
+	if sb.vert_count ~= 4 or sb.index_count ~= 6 or sb.batch_count ~= 1 then return 203 end
 
 	// ---- Single Command Buffer: Pass 1 (3D Clear) -> Barrier -> Pass 2 (ui2d.flush Load.KEEP, 0 CPU touch!) ----
 	local cmd: bt.Cmd
@@ -780,6 +1153,60 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 	if err == 0 and is_rgb(px_at(fb, pitch, 240, 108), 255, 255, 255, 5) == 0 then err = 97 end
 	if err == 0 and is_bg(px_at(fb, pitch, 216, 50)) == 0 then err = 98 end
 	if err == 0 and is_rgb(px_at(fb, pitch, 250, 105), 255, 255, 255, 5) == 0 then err = 99 end
+
+	// 17. Tilemap cull: cells (0,0),(1,0),(2,0) emit whole quads (so (106,238) is Magenta even
+	//     though the viewport starts at x=110); col3 and row1 stay RED (culled -> unemitted)
+	if err == 0 and is_rgb(px_at(fb, pitch, 106, 238), 255, 0, 255, 5) == 0 then err = 100 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 116, 238), 0, 255, 0, 5) == 0 then err = 101 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 122, 238), 255, 0, 255, 5) == 0 then err = 102 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 126, 238), 0, 255, 0, 5) == 0 then err = 103 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 122, 242), 0, 255, 0, 5) == 0 then err = 104 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 126, 242), 255, 0, 255, 5) == 0 then err = 105 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 105, 238), 255, 0, 255, 5) == 0 then err = 106 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 108, 248), 255, 0, 0, 5) == 0 then err = 107 end
+
+	// 18. FLIP_H tile cells (col3, both rows) mirror the atlas region in U: TL Green, TR Magenta
+	if err == 0 and is_rgb(px_at(fb, pitch, 130, 238), 0, 255, 0, 5) == 0 then err = 108 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 134, 238), 255, 0, 255, 5) == 0 then err = 109 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 130, 242), 255, 0, 255, 5) == 0 then err = 110 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 134, 242), 0, 255, 0, 5) == 0 then err = 111 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 130, 246), 0, 255, 0, 5) == 0 then err = 112 end
+
+	// 19. Empty cells (TILE_NONE, zero-area region, out-of-range id) emit nothing: row1 col0..2
+	//     keeps the RED backing next to the repainted FLIP_H cell
+	if err == 0 and is_rgb(px_at(fb, pitch, 116, 248), 255, 0, 0, 5) == 0 then err = 113 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 124, 248), 255, 0, 0, 5) == 0 then err = 114 end
+
+	// 20. Painter order across overlapping tilemap calls: map B's checker cell covers map A's
+	//     Green cell in the overlap, and A shows through where B does not reach
+	if err == 0 and is_rgb(px_at(fb, pitch, 146, 238), 0, 255, 0, 5) == 0 then err = 115 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 156, 238), 0, 255, 0, 5) == 0 then err = 116 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 150, 242), 255, 0, 255, 5) == 0 then err = 117 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 154, 242), 0, 255, 0, 5) == 0 then err = 118 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 150, 246), 0, 255, 0, 5) == 0 then err = 119 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 154, 246), 255, 0, 255, 5) == 0 then err = 120 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 146, 242), 0, 255, 0, 5) == 0 then err = 121 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 158, 242), 0, 255, 0, 5) == 0 then err = 122 end
+
+	// 21. FLIP_V + Yellow-tinted tilemap cell at [162..170, 236..244]: TL/BR Green, TR/BL Red
+	if err == 0 and is_rgb(px_at(fb, pitch, 164, 238), 0, 255, 0, 5) == 0 then err = 123 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 168, 238), 255, 0, 0, 5) == 0 then err = 124 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 164, 242), 255, 0, 0, 5) == 0 then err = 125 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 168, 242), 0, 255, 0, 5) == 0 then err = 128 end
+
+	// 22. Quadratic Bezier (Cyan arch): apex (52,237) & flanks painted, chord & off-curve stay BG
+	if err == 0 and is_rgb(px_at(fb, pitch, 52, 237), 0, 255, 255, 5) == 0 then err = 129 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 34, 240), 0, 255, 255, 5) == 0 then err = 130 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 70, 240), 0, 255, 255, 5) == 0 then err = 131 end
+	if err == 0 and is_bg(px_at(fb, pitch, 52, 250)) == 0 then err = 132 end
+	if err == 0 and is_bg(px_at(fb, pitch, 20, 236)) == 0 then err = 133 end
+
+	// 23. Cubic Bezier (Yellow S-curve): upper lobe, inflection, lower lobe painted; off-lobe stays BG
+	if err == 0 and is_rgb(px_at(fb, pitch, 193, 238), 255, 255, 0, 5) == 0 then err = 134 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 212, 244), 255, 255, 0, 5) == 0 then err = 135 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 231, 250), 255, 255, 0, 5) == 0 then err = 136 end
+	if err == 0 and is_bg(px_at(fb, pitch, 193, 250)) == 0 then err = 137 end
+	if err == 0 and is_bg(px_at(fb, pitch, 231, 238)) == 0 then err = 138 end
 
 	if err == 0 then
 		args.out_hash = hash_bgra_256(fb, pitch)

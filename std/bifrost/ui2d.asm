@@ -8,6 +8,7 @@ TEX_SLOT_STRIDE = 64
 SCISSOR_STACK_CAP = 16
 FLIP_H = 1
 FLIP_V = 2
+TILE_NONE = 4294967295
 MODE_SOLID = 0
 MODE_SPRITE = 1065353216
 MODE_GLYPH_R8 = 1073741824
@@ -457,6 +458,54 @@ assert UiAtlasSprite.rgba == 52
 assert UiAtlasSprite.flags == 56
 assert UiAtlasSprite._pad0 == 60
 
+struct UiAtlasTile, layout=c
+	region_x: u32 // hydro: f32
+	region_y: u32 // hydro: f32
+	region_w: u32 // hydro: f32
+	region_h: u32 // hydro: f32
+	flags: u32
+	_pad0: u32
+end
+assert UiAtlasTile.SIZE == 24
+assert UiAtlasTile.region_x == 0
+assert UiAtlasTile.region_y == 4
+assert UiAtlasTile.region_w == 8
+assert UiAtlasTile.region_h == 12
+assert UiAtlasTile.flags == 16
+assert UiAtlasTile._pad0 == 20
+
+struct UiTilemap, layout=c
+	origin_x: u32 // hydro: f32
+	origin_y: u32 // hydro: f32
+	tile_w: u32 // hydro: f32
+	tile_h: u32 // hydro: f32
+	view_x: u32 // hydro: f32
+	view_y: u32 // hydro: f32
+	view_w: u32 // hydro: f32
+	view_h: u32 // hydro: f32
+	indices: u64 // hydro: *const u32
+	tiles: u64 // hydro: *const UiAtlasTile
+	cols: u32
+	rows: u32
+	tile_count: u32
+	rgba: u32
+end
+assert UiTilemap.SIZE == 64
+assert UiTilemap.origin_x == 0
+assert UiTilemap.origin_y == 4
+assert UiTilemap.tile_w == 8
+assert UiTilemap.tile_h == 12
+assert UiTilemap.view_x == 16
+assert UiTilemap.view_y == 20
+assert UiTilemap.view_w == 24
+assert UiTilemap.view_h == 28
+assert UiTilemap.indices == 32
+assert UiTilemap.tiles == 40
+assert UiTilemap.cols == 48
+assert UiTilemap.rows == 52
+assert UiTilemap.tile_count == 56
+assert UiTilemap.rgba == 60
+
 struct FloatBits, layout=c
 	_a: u32
 end
@@ -497,6 +546,12 @@ end
 contract sincos_f32
 	inputs    abi.arg0
 	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract f32_is_finite
+	inputs    abi.arg0
+	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
@@ -551,6 +606,21 @@ if_arch x86
 	end
 else
 	contract batch_joins_last
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract remaining_quads
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract remaining_quads
 		inputs    abi.arg0
 		outputs   abi.ret0
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
@@ -741,6 +811,13 @@ contract rect_outline
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
+// hydro: function bezier(b: *Ui2dBatcher, curve: *const UiPolyline, scratch: *UiPoint, samples: u32): i32
+contract bezier
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
 // hydro: function polyline(b: *Ui2dBatcher, desc: *const UiPolyline): i32
 contract polyline
 	inputs    abi.arg0, abi.arg1
@@ -813,6 +890,34 @@ contract atlas_batch
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
+if_abi win64_x64
+	contract cell_span
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract cell_span
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+contract tile_at
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function tilemap(b: *Ui2dBatcher, page: *const UiAtlasPage, desc: *const UiTilemap): i32
+contract tilemap
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
 // hydro: function nine_slice(b: *Ui2dBatcher, desc: *const UiNineSlice): i32
 contract nine_slice
 	inputs    abi.arg0, abi.arg1
@@ -841,6 +946,12 @@ else
 		clobbers  abi.volatile, flags
 		stack_net 0
 	end
+end
+contract glyph
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
 end
 // hydro: function glyph_r8(b: *Ui2dBatcher, desc: *const UiGlyph): i32
 contract glyph_r8
@@ -871,11 +982,11 @@ contract flush
 	stack_net 0
 end
 region text
-// @hydro-local pack_rgba r u32 ui2d.hydro 322 2 0 0 4 7
-// @hydro-local pack_rgba g u32 ui2d.hydro 322 2 1 0 4 7
-// @hydro-local pack_rgba b u32 ui2d.hydro 322 2 2 0 4 7
-// @hydro-local pack_rgba a u32 ui2d.hydro 322 2 3 0 4 7
-// @loc ui2d.hydro:322
+// @hydro-local pack_rgba r u32 ui2d.hydro 364 2 0 0 4 7
+// @hydro-local pack_rgba g u32 ui2d.hydro 364 2 1 0 4 7
+// @hydro-local pack_rgba b u32 ui2d.hydro 364 2 2 0 4 7
+// @hydro-local pack_rgba a u32 ui2d.hydro 364 2 3 0 4 7
+// @loc ui2d.hydro:364
 align 4
 pack_rgba:
 	do
@@ -888,7 +999,7 @@ pack_rgba:
 			r_s6:32 := a1:32
 			r_s7:32 := a2:32
 			r_s8:32 := a3:32
-			// @loc ui2d.hydro:323
+			// @loc ui2d.hydro:365
 			t0 := r_s5
 			t0:32 &= 255
 			t0:32 <<= 24
@@ -918,9 +1029,9 @@ pack_rgba:
 		ret
 	end
 
-// @hydro-local pack_handle id u32 ui2d.hydro 326 2 0 0 4 7
-// @hydro-local pack_handle gen u32 ui2d.hydro 326 2 1 0 4 7
-// @loc ui2d.hydro:326
+// @hydro-local pack_handle id u32 ui2d.hydro 368 2 0 0 4 7
+// @hydro-local pack_handle gen u32 ui2d.hydro 368 2 1 0 4 7
+// @loc ui2d.hydro:368
 align 4
 pack_handle:
 	do
@@ -931,7 +1042,7 @@ pack_handle:
 		frame locals(e0: u64), align 16
 			r_s5:32 := a0:32
 			r_s6:32 := a1:32
-			// @loc ui2d.hydro:327
+			// @loc ui2d.hydro:369
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -945,18 +1056,18 @@ pack_handle:
 		ret
 	end
 
-// @hydro-local sincos_f32 rad f32 ui2d.hydro 331 0 0 16 4 3
-// @hydro-local sincos_f32 pi f32 ui2d.hydro 332 3 4 0 4 6
-// @hydro-local sincos_f32 two_pi f32 ui2d.hydro 333 3 5 0 4 6
-// @hydro-local sincos_f32 inv_two_pi f32 ui2d.hydro 334 0 0 24 4 2
-// @hydro-local sincos_f32 k i32 ui2d.hydro 335 2 3 0 4 6
-// @hydro-local sincos_f32 x f32 ui2d.hydro 336 3 2 0 4 6
-// @hydro-local sincos_f32 half_pi f32 ui2d.hydro 342 0 0 32 4 2
-// @hydro-local sincos_f32 cos_sign f32 ui2d.hydro 343 0 0 40 4 2
-// @hydro-local sincos_f32 x2 f32 ui2d.hydro 351 3 3 0 4 6
-// @hydro-local sincos_f32 s f32 ui2d.hydro 352 0 0 48 4 2
-// @hydro-local sincos_f32 c f32 ui2d.hydro 353 0 0 56 4 2
-// @loc ui2d.hydro:331
+// @hydro-local sincos_f32 rad f32 ui2d.hydro 373 0 0 16 4 3
+// @hydro-local sincos_f32 pi f32 ui2d.hydro 374 3 4 0 4 6
+// @hydro-local sincos_f32 two_pi f32 ui2d.hydro 375 3 5 0 4 6
+// @hydro-local sincos_f32 inv_two_pi f32 ui2d.hydro 376 0 0 24 4 2
+// @hydro-local sincos_f32 k i32 ui2d.hydro 377 2 3 0 4 6
+// @hydro-local sincos_f32 x f32 ui2d.hydro 378 3 2 0 4 6
+// @hydro-local sincos_f32 half_pi f32 ui2d.hydro 384 0 0 32 4 2
+// @hydro-local sincos_f32 cos_sign f32 ui2d.hydro 385 0 0 40 4 2
+// @hydro-local sincos_f32 x2 f32 ui2d.hydro 393 3 3 0 4 6
+// @hydro-local sincos_f32 s f32 ui2d.hydro 394 0 0 48 4 2
+// @hydro-local sincos_f32 c f32 ui2d.hydro 395 0 0 56 4 2
+// @loc ui2d.hydro:373
 align 4
 sincos_f32:
 	do
@@ -966,7 +1077,7 @@ sincos_f32:
 		let r_s8 @ abi.arg3
 		frame locals(e0: u64, e1: u64, l0: u64, l3: u64, l6: u64, l7: u64, l9: u64, l10: u64), align 16
 			mem64[stack + frame.l0] = a0
-			// @loc ui2d.hydro:332
+			// @loc ui2d.hydro:374
 			movi @t0, 1078530011
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -978,7 +1089,7 @@ sincos_f32:
 			elseif_arch x86
 				movss xmm4, xmm0
 			end
-			// @loc ui2d.hydro:333
+			// @loc ui2d.hydro:375
 			movi @t0, 1086918619
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -990,7 +1101,7 @@ sincos_f32:
 			elseif_arch x86
 				movss xmm5, xmm0
 			end
-			// @loc ui2d.hydro:334
+			// @loc ui2d.hydro:376
 			movi @t0, 1042479491
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1003,7 +1114,7 @@ sincos_f32:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:335
+			// @loc ui2d.hydro:377
 			addr_stack @t1, frame.l0
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -1035,7 +1146,7 @@ sincos_f32:
 			end
 			t0 = sext32(t0)
 			r_s8 := t0
-			// @loc ui2d.hydro:336
+			// @loc ui2d.hydro:378
 			t0 := r_s8
 			if_arch aarch64
 				scvtf s0, @t0
@@ -1071,7 +1182,7 @@ sincos_f32:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:337
+			// @loc ui2d.hydro:379
 			if_arch aarch64
 				fcmp s2, s4
 				b.le .L3
@@ -1079,7 +1190,7 @@ sincos_f32:
 				ucomiss xmm2, xmm4
 				jbe .L3
 			end
-			// @loc ui2d.hydro:338
+			// @loc ui2d.hydro:380
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1097,7 +1208,7 @@ sincos_f32:
 			end
 			goto .L4
 			.L3:
-			// @loc ui2d.hydro:339
+			// @loc ui2d.hydro:381
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1139,7 +1250,7 @@ sincos_f32:
 				ucomiss xmm1, xmm0
 				jbe .L5
 			end
-			// @loc ui2d.hydro:340
+			// @loc ui2d.hydro:382
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1157,7 +1268,7 @@ sincos_f32:
 			end
 			.L5:
 			.L4:
-			// @loc ui2d.hydro:342
+			// @loc ui2d.hydro:384
 			movi @t0, 1070141403
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1170,7 +1281,7 @@ sincos_f32:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:343
+			// @loc ui2d.hydro:385
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1183,7 +1294,7 @@ sincos_f32:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:344
+			// @loc ui2d.hydro:386
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s1, [@t1]
@@ -1197,7 +1308,7 @@ sincos_f32:
 				ucomiss xmm2, xmm1
 				jbe .L6
 			end
-			// @loc ui2d.hydro:345
+			// @loc ui2d.hydro:387
 			if_arch aarch64
 				fmov s0, s4
 			elseif_arch x86
@@ -1213,7 +1324,7 @@ sincos_f32:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:346
+			// @loc ui2d.hydro:388
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1235,7 +1346,7 @@ sincos_f32:
 			end
 			goto .L7
 			.L6:
-			// @loc ui2d.hydro:347
+			// @loc ui2d.hydro:389
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1278,7 +1389,7 @@ sincos_f32:
 				ucomiss xmm1, xmm0
 				jbe .L8
 			end
-			// @loc ui2d.hydro:348
+			// @loc ui2d.hydro:390
 			if_arch aarch64
 				fmov s0, s4
 			elseif_arch x86
@@ -1301,7 +1412,7 @@ sincos_f32:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:349
+			// @loc ui2d.hydro:391
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1323,7 +1434,7 @@ sincos_f32:
 			end
 			.L8:
 			.L7:
-			// @loc ui2d.hydro:351
+			// @loc ui2d.hydro:393
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1339,7 +1450,7 @@ sincos_f32:
 			elseif_arch x86
 				movss xmm3, xmm0
 			end
-			// @loc ui2d.hydro:352
+			// @loc ui2d.hydro:394
 			movi @t0, 1042983595
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1516,7 +1627,7 @@ sincos_f32:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:353
+			// @loc ui2d.hydro:395
 			movi @t0, 1056964608
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1694,7 +1805,7 @@ sincos_f32:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:354
+			// @loc ui2d.hydro:396
 			t0 = mem64[stack + frame.l9]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l10]
@@ -1705,10 +1816,59 @@ sincos_f32:
 		ret
 	end
 
-// @hydro-local f32_sqrt x f32 ui2d.hydro 359 3 3 0 4 7
-// @hydro-local f32_sqrt bits FloatBits ui2d.hydro 361 0 0 8 4 2
-// @hydro-local f32_sqrt s f32 ui2d.hydro 363 3 2 0 4 6
-// @loc ui2d.hydro:359
+// @hydro-local f32_is_finite x f32 ui2d.hydro 399 3 2 0 4 7
+// @loc ui2d.hydro:399
+align 4
+f32_is_finite:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		if_arch aarch64
+			fmov s2, @a0:32
+		elseif_arch x86
+			movd xmm2, @a0:32
+		end
+		// @loc ui2d.hydro:400
+		if_arch aarch64
+			fmov s0, s2
+		elseif_arch x86
+			movss xmm0, xmm2
+		end
+		if_arch aarch64
+			fsub s0, s0, s2
+		elseif_arch x86
+			subss xmm0, xmm2
+		end
+		if_arch aarch64
+			fmov @t0:32, s0
+		elseif_arch x86
+			movd @t0:32, xmm0
+		end
+		t1 = 0
+		if_arch aarch64
+			fmov s0, @t0:32
+			fmov s1, @t1:32
+			fcmp s0, s1
+			cset @t0:32, eq
+		elseif_arch x86
+			movd xmm0, @t0:32
+			movd xmm1, @t1:32
+			ucomiss xmm0, xmm1
+			sete r10b
+			setnp r11b
+			and r10b, r11b
+			movzx @t0:32, r10b
+		end
+		r0 := t0
+		.L9:
+		ret
+	end
+
+// @hydro-local f32_sqrt x f32 ui2d.hydro 405 3 3 0 4 7
+// @hydro-local f32_sqrt bits FloatBits ui2d.hydro 407 0 0 8 4 2
+// @hydro-local f32_sqrt s f32 ui2d.hydro 409 3 2 0 4 6
+// @loc ui2d.hydro:405
 align 4
 f32_sqrt:
 	do
@@ -1721,7 +1881,7 @@ f32_sqrt:
 			elseif_arch x86
 				movd xmm3, @a0:32
 			end
-			// @loc ui2d.hydro:360
+			// @loc ui2d.hydro:406
 			if_arch aarch64
 				fmov s1, wzr
 			elseif_arch x86
@@ -1729,15 +1889,15 @@ f32_sqrt:
 			end
 			if_arch aarch64
 				fcmp s3, s1
-				b.hi .L10
+				b.hi .L11
 			elseif_arch x86
 				ucomiss xmm1, xmm3
-				jb .L10
+				jb .L11
 			end
 			r0 = 0
-			goto .L9
-			.L10:
-			// @loc ui2d.hydro:361
+			goto .L10
+			.L11:
+			// @loc ui2d.hydro:407
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1750,7 +1910,7 @@ f32_sqrt:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:362
+			// @loc ui2d.hydro:408
 			addr_stack @t0, frame.l1
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l1
@@ -1760,7 +1920,7 @@ f32_sqrt:
 			t0:32 += t1:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:363
+			// @loc ui2d.hydro:409
 			addr_stack @t0, frame.l1
 			t0 = mem32[t0]
 			if_arch aarch64
@@ -1773,7 +1933,7 @@ f32_sqrt:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:364
+			// @loc ui2d.hydro:410
 			if_arch aarch64
 				fmov s0, s3
 			elseif_arch x86
@@ -1810,7 +1970,7 @@ f32_sqrt:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:365
+			// @loc ui2d.hydro:411
 			if_arch aarch64
 				fmov s0, s3
 			elseif_arch x86
@@ -1847,7 +2007,7 @@ f32_sqrt:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:366
+			// @loc ui2d.hydro:412
 			if_arch aarch64
 				fmov s0, s3
 			elseif_arch x86
@@ -1884,7 +2044,7 @@ f32_sqrt:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:367
+			// @loc ui2d.hydro:413
 			if_arch aarch64
 				fmov s0, s3
 			elseif_arch x86
@@ -1921,22 +2081,22 @@ f32_sqrt:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:368
+			// @loc ui2d.hydro:414
 			if_arch aarch64
 				fmov @t0:32, s2
 			elseif_arch x86
 				movd @t0:32, xmm2
 			end
 			r0 := t0
-			.L9:
+			.L10:
 		end
 		ret
 	end
 
-// @hydro-local unpack_rgba rgba u32 ui2d.hydro 371 2 0 0 4 7
-// @hydro-local unpack_rgba dst *UiVertex ui2d.hydro 371 2 1 0 8 7
-// @hydro-local unpack_rgba inv255 f32 ui2d.hydro 372 3 2 0 4 6
-// @loc ui2d.hydro:371
+// @hydro-local unpack_rgba rgba u32 ui2d.hydro 417 2 0 0 4 7
+// @hydro-local unpack_rgba dst *UiVertex ui2d.hydro 417 2 1 0 8 7
+// @hydro-local unpack_rgba inv255 f32 ui2d.hydro 418 3 2 0 4 6
+// @loc ui2d.hydro:417
 align 4
 unpack_rgba:
 	do
@@ -1945,7 +2105,7 @@ unpack_rgba:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		r_s5:32 := a0:32
-		// @loc ui2d.hydro:372
+		// @loc ui2d.hydro:418
 		movi @t0, 998277249
 		if_arch aarch64
 			fmov s0, @t0:32
@@ -1957,7 +2117,7 @@ unpack_rgba:
 		elseif_arch x86
 			movss xmm2, xmm0
 		end
-		// @loc ui2d.hydro:373
+		// @loc ui2d.hydro:419
 		t0 := r_s5
 		t0 >>= 24
 		t0:32 &= 255
@@ -1984,7 +2144,7 @@ unpack_rgba:
 			movd @t0:32, xmm0
 		end
 		mem32[r_s6 + 16] = t0
-		// @loc ui2d.hydro:374
+		// @loc ui2d.hydro:420
 		t0 := r_s5
 		t0 >>= 16
 		t0:32 &= 255
@@ -2011,7 +2171,7 @@ unpack_rgba:
 			movd @t0:32, xmm0
 		end
 		mem32[r_s6 + 20] = t0
-		// @loc ui2d.hydro:375
+		// @loc ui2d.hydro:421
 		t0 := r_s5
 		t0 >>= 8
 		t0:32 &= 255
@@ -2038,7 +2198,7 @@ unpack_rgba:
 			movd @t0:32, xmm0
 		end
 		mem32[r_s6 + 24] = t0
-		// @loc ui2d.hydro:376
+		// @loc ui2d.hydro:422
 		t0 := r_s5
 		t0:32 &= 255
 		if_arch aarch64
@@ -2064,16 +2224,16 @@ unpack_rgba:
 			movd @t0:32, xmm0
 		end
 		mem32[r_s6 + 28] = t0
-		.L11:
+		.L12:
 		ret
 	end
 
-// @hydro-local write_v_pos v *UiVertex ui2d.hydro 379 2 0 0 8 7
-// @hydro-local write_v_pos sx f32 ui2d.hydro 379 3 2 0 4 7
-// @hydro-local write_v_pos sy f32 ui2d.hydro 379 3 3 0 4 7
-// @hydro-local write_v_pos lx f32 ui2d.hydro 379 3 4 0 4 7
-// @hydro-local write_v_pos ly f32 ui2d.hydro 379 3 5 0 4 7
-// @loc ui2d.hydro:379
+// @hydro-local write_v_pos v *UiVertex ui2d.hydro 425 2 0 0 8 7
+// @hydro-local write_v_pos sx f32 ui2d.hydro 425 3 2 0 4 7
+// @hydro-local write_v_pos sy f32 ui2d.hydro 425 3 3 0 4 7
+// @hydro-local write_v_pos lx f32 ui2d.hydro 425 3 4 0 4 7
+// @hydro-local write_v_pos ly f32 ui2d.hydro 425 3 5 0 4 7
+// @loc ui2d.hydro:425
 align 4
 write_v_pos:
 	do
@@ -2108,44 +2268,44 @@ write_v_pos:
 		elseif_arch x86
 			movd xmm4, @a3:32
 		end
-		// @loc ui2d.hydro:380
+		// @loc ui2d.hydro:426
 		if_arch aarch64
 			fmov @t0:32, s2
 		elseif_arch x86
 			movd @t0:32, xmm2
 		end
 		mem32[r_s5] = t0
-		// @loc ui2d.hydro:381
+		// @loc ui2d.hydro:427
 		if_arch aarch64
 			fmov @t0:32, s3
 		elseif_arch x86
 			movd @t0:32, xmm3
 		end
 		mem32[r_s5 + 4] = t0
-		// @loc ui2d.hydro:382
+		// @loc ui2d.hydro:428
 		if_arch aarch64
 			fmov @t0:32, s4
 		elseif_arch x86
 			movd @t0:32, xmm4
 		end
 		mem32[r_s5 + 8] = t0
-		// @loc ui2d.hydro:383
+		// @loc ui2d.hydro:429
 		if_arch aarch64
 			fmov @t0:32, s5
 		elseif_arch x86
 			movd @t0:32, xmm5
 		end
 		mem32[r_s5 + 12] = t0
-		.L12:
+		.L13:
 		ret
 	end
 
-// @hydro-local write_v_uv v *UiVertex ui2d.hydro 386 2 0 0 8 7
-// @hydro-local write_v_uv u f32 ui2d.hydro 386 3 2 0 4 7
-// @hydro-local write_v_uv vv f32 ui2d.hydro 386 3 3 0 4 7
-// @hydro-local write_v_uv param f32 ui2d.hydro 386 3 4 0 4 7
-// @hydro-local write_v_uv mode f32 ui2d.hydro 386 3 5 0 4 7
-// @loc ui2d.hydro:386
+// @hydro-local write_v_uv v *UiVertex ui2d.hydro 432 2 0 0 8 7
+// @hydro-local write_v_uv u f32 ui2d.hydro 432 3 2 0 4 7
+// @hydro-local write_v_uv vv f32 ui2d.hydro 432 3 3 0 4 7
+// @hydro-local write_v_uv param f32 ui2d.hydro 432 3 4 0 4 7
+// @hydro-local write_v_uv mode f32 ui2d.hydro 432 3 5 0 4 7
+// @loc ui2d.hydro:432
 align 4
 write_v_uv:
 	do
@@ -2180,41 +2340,41 @@ write_v_uv:
 		elseif_arch x86
 			movd xmm4, @a3:32
 		end
-		// @loc ui2d.hydro:387
+		// @loc ui2d.hydro:433
 		if_arch aarch64
 			fmov @t0:32, s2
 		elseif_arch x86
 			movd @t0:32, xmm2
 		end
 		mem32[r_s5 + 32] = t0
-		// @loc ui2d.hydro:388
+		// @loc ui2d.hydro:434
 		if_arch aarch64
 			fmov @t0:32, s3
 		elseif_arch x86
 			movd @t0:32, xmm3
 		end
 		mem32[r_s5 + 36] = t0
-		// @loc ui2d.hydro:389
+		// @loc ui2d.hydro:435
 		if_arch aarch64
 			fmov @t0:32, s4
 		elseif_arch x86
 			movd @t0:32, xmm4
 		end
 		mem32[r_s5 + 40] = t0
-		// @loc ui2d.hydro:390
+		// @loc ui2d.hydro:436
 		if_arch aarch64
 			fmov @t0:32, s5
 		elseif_arch x86
 			movd @t0:32, xmm5
 		end
 		mem32[r_s5 + 44] = t0
-		.L13:
+		.L14:
 		ret
 	end
 
-// @hydro-local batch_joins_last b *Ui2dBatcher ui2d.hydro 395 2 0 0 8 7
-// @hydro-local batch_joins_last prev *UiBatch ui2d.hydro 397 2 3 0 8 6
-// @loc ui2d.hydro:395
+// @hydro-local batch_joins_last b *Ui2dBatcher ui2d.hydro 441 2 0 0 8 7
+// @hydro-local batch_joins_last prev *UiBatch ui2d.hydro 443 2 3 0 8 6
+// @loc ui2d.hydro:441
 align 4
 batch_joins_last:
 	do
@@ -2223,13 +2383,13 @@ batch_joins_last:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			// @loc ui2d.hydro:396
+			// @loc ui2d.hydro:442
 			t0 = mem32[r_s5 + 220]
 			if t0 == 0 then
 				r0 = 0
-				goto .L14
+				goto .L15
 			end
-			// @loc ui2d.hydro:397
+			// @loc ui2d.hydro:443
 			t0 = mem64[r_s5 + 208]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s5 + 220]
@@ -2238,14 +2398,14 @@ batch_joins_last:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc ui2d.hydro:398
+			// @loc ui2d.hydro:444
 			t0 = mem64[r_s8 + 24]
 			t1 = mem64[r_s5 + 264]
 			if t0 ~= t1 then
 				r0 = 0
-				goto .L14
+				goto .L15
 			end
-			// @loc ui2d.hydro:399
+			// @loc ui2d.hydro:445
 			t0 := r_s8
 			t0 += 8
 			t0 = smem32[t0]
@@ -2257,9 +2417,9 @@ batch_joins_last:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
 				r0 = 0
-				goto .L14
+				goto .L15
 			end
-			// @loc ui2d.hydro:400
+			// @loc ui2d.hydro:446
 			t0 := r_s8
 			t0 += 8
 			t0 = smem32[t0 + 4]
@@ -2271,9 +2431,9 @@ batch_joins_last:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
 				r0 = 0
-				goto .L14
+				goto .L15
 			end
-			// @loc ui2d.hydro:401
+			// @loc ui2d.hydro:447
 			t0 := r_s8
 			t0 += 8
 			t0 = mem32[t0 + 8]
@@ -2285,9 +2445,9 @@ batch_joins_last:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
 				r0 = 0
-				goto .L14
+				goto .L15
 			end
-			// @loc ui2d.hydro:402
+			// @loc ui2d.hydro:448
 			t0 := r_s8
 			t0 += 8
 			t0 = mem32[t0 + 12]
@@ -2299,110 +2459,142 @@ batch_joins_last:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
 				r0 = 0
-				goto .L14
+				goto .L15
 			end
-			// @loc ui2d.hydro:403
+			// @loc ui2d.hydro:449
 			r0 = 1
-			.L14:
+			.L15:
 		end
 		ret
 	end
 
-// @hydro-local run_fits b *Ui2dBatcher ui2d.hydro 410 1 0 0 8 7
-// @hydro-local run_fits quads u32 ui2d.hydro 410 1 1 0 4 7
-// @hydro-local run_fits verts u64 ui2d.hydro 412 1 2 0 8 6
-// @hydro-local run_fits indices u64 ui2d.hydro 414 1 1 0 8 6
-// @loc ui2d.hydro:410
+// @hydro-local remaining_quads b *Ui2dBatcher ui2d.hydro 453 1 0 0 8 7
+// @hydro-local remaining_quads vertices u32 ui2d.hydro 456 1 1 0 4 6
+// @hydro-local remaining_quads indices u32 ui2d.hydro 457 1 0 0 4 6
+// @loc ui2d.hydro:453
+align 4
+remaining_quads:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			r_s0 := a0
+			// @loc ui2d.hydro:454
+			t0 = mem32[r_s0 + 232]
+			t1 = mem32[r_s0 + 224]
+			if t0 >=u t1 then
+				goto .L18
+			end
+			t0 = mem32[r_s0 + 236]
+			t1 = mem32[r_s0 + 228]
+			if t0 <u t1 then
+				goto .L17
+			end
+			.L18:
+			r0 = 0
+			goto .L16
+			.L17:
+			// @loc ui2d.hydro:455
+			t0 = mem32[r_s0 + 220]
+			t1 = mem32[r_s0 + 216]
+			if t0 <u t1 then
+				goto .L19
+			end
+			a0 := r_s0
+			invoke batch_joins_last
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L19
+			end
+			r0 = 0
+			goto .L16
+			.L19:
+			// @loc ui2d.hydro:456
+			t0 = mem32[r_s0 + 224]
+			t1 = mem32[r_s0 + 232]
+			t0:32 -= t1:32
+			t0 >>= 2
+			r_s1 := t0
+			// @loc ui2d.hydro:457
+			t0 = mem32[r_s0 + 228]
+			t1 = mem32[r_s0 + 236]
+			t0:32 -= t1:32
+			movi @t1, 1431655766
+			t1 *= t0
+			t1 >>= 32
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 2
+			t0 := r0
+			r_s0 := t0
+			// @loc ui2d.hydro:458
+			if r_s0 <u r_s1 then
+				r0 := r_s0
+				goto .L16
+			end
+			// @loc ui2d.hydro:459
+			r0 := r_s1
+			.L16:
+		end
+		ret
+	end
+
+// @hydro-local run_fits b *Ui2dBatcher ui2d.hydro 463 1 0 0 8 7
+// @hydro-local run_fits quads u32 ui2d.hydro 463 1 1 0 4 7
+// @loc ui2d.hydro:463
 align 4
 run_fits:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1:32 := a1:32
-			// @loc ui2d.hydro:411
+			// @loc ui2d.hydro:464
 			t0 := r_s0
 			t0 += 272
 			t0 = mem32[t0 + 8]
 			if t0 == 0 then
-				goto .L17
+				goto .L22
 			end
 			t0 := r_s0
 			t0 += 272
 			t0 = mem32[t0 + 12]
 			if t0 ~= 0 then
-				goto .L16
+				goto .L21
 			end
-			.L17:
+			.L22:
 			r0 = 1
-			goto .L15
-			.L16:
-			// @loc ui2d.hydro:412
-			t0 = mem32[r_s0 + 232]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0 <<= 2
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s2 := t0
-			// @loc ui2d.hydro:413
-			t0 = mem32[r_s0 + 224]
-			if r_s2 >u t0 then
-				movi @t0, 18446744073709551611
-				r0 := t0
-				goto .L15
-			end
-			// @loc ui2d.hydro:414
-			t0 = mem32[r_s0 + 236]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t1 = 6
-			t0 *= t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s1 := t0
-			// @loc ui2d.hydro:415
-			t0 = mem32[r_s0 + 228]
+			goto .L20
+			.L21:
+			// @loc ui2d.hydro:465
+			a0 := r_s0
+			invoke remaining_quads
+			t0:32 := r0:32
 			if r_s1 >u t0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L15
+				goto .L20
 			end
-			// @loc ui2d.hydro:416
-			a0 := r_s0
-			invoke batch_joins_last
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L18
-			end
-			t0 = mem32[r_s0 + 220]
-			t1 = mem32[r_s0 + 216]
-			if t0 <u t1 then
-				goto .L18
-			end
-			// @loc ui2d.hydro:417
-			movi @t0, 18446744073709551611
-			r0 := t0
-			goto .L15
-			.L18:
-			// @loc ui2d.hydro:419
+			// @loc ui2d.hydro:466
 			r0 = 0
-			.L15:
+			.L20:
 		end
 		ret
 	end
 
-// @hydro-local reserve_quad b *Ui2dBatcher ui2d.hydro 424 1 0 0 8 7
-// @hydro-local reserve_quad bat *UiBatch ui2d.hydro 433 1 1 0 8 6
-// @hydro-local reserve_quad base u32 ui2d.hydro 449 1 2 0 4 6
-// @hydro-local reserve_quad idx *u32 ui2d.hydro 450 1 3 0 8 6
-// @hydro-local reserve_quad ii usize ui2d.hydro 451 1 4 0 8 6
-// @loc ui2d.hydro:424
+// @hydro-local reserve_quad b *Ui2dBatcher ui2d.hydro 471 1 0 0 8 7
+// @hydro-local reserve_quad bat *UiBatch ui2d.hydro 480 1 1 0 8 6
+// @hydro-local reserve_quad base u32 ui2d.hydro 496 1 2 0 4 6
+// @hydro-local reserve_quad idx *u32 ui2d.hydro 497 1 3 0 8 6
+// @hydro-local reserve_quad ii usize ui2d.hydro 498 1 4 0 8 6
+// @loc ui2d.hydro:471
 align 4
 reserve_quad:
 	do
@@ -2412,38 +2604,38 @@ reserve_quad:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc ui2d.hydro:425
+			// @loc ui2d.hydro:472
 			if r_s0 == 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L19
+				goto .L23
 			end
-			// @loc ui2d.hydro:426
+			// @loc ui2d.hydro:473
 			t0 := r_s0
 			t0 += 272
 			t0 = mem32[t0 + 8]
 			if t0 == 0 then
-				goto .L21
+				goto .L25
 			end
 			t0 := r_s0
 			t0 += 272
 			t0 = mem32[t0 + 12]
 			if t0 ~= 0 then
-				goto .L20
+				goto .L24
 			end
-			.L21:
-			// @loc ui2d.hydro:427
+			.L25:
+			// @loc ui2d.hydro:474
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L19
-			.L20:
-			// @loc ui2d.hydro:429
+			goto .L23
+			.L24:
+			// @loc ui2d.hydro:476
 			t0 = mem32[r_s0 + 232]
 			t0 += 4
 			mem64[stack + frame.e0] = t0
@@ -2451,7 +2643,7 @@ reserve_quad:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				goto .L23
+				goto .L27
 			end
 			t0 = mem32[r_s0 + 236]
 			t0 += 6
@@ -2460,25 +2652,25 @@ reserve_quad:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u t1 then
-				goto .L22
+				goto .L26
 			end
-			.L23:
-			// @loc ui2d.hydro:430
+			.L27:
+			// @loc ui2d.hydro:477
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551611
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L19
-			.L22:
-			// @loc ui2d.hydro:433
+			goto .L23
+			.L26:
+			// @loc ui2d.hydro:480
 			r_s1 = 0
-			// @loc ui2d.hydro:434
+			// @loc ui2d.hydro:481
 			a0 := r_s0
 			invoke batch_joins_last
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:435
+				// @loc ui2d.hydro:482
 				t0 = mem64[r_s0 + 208]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0 + 220]
@@ -2488,21 +2680,21 @@ reserve_quad:
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc ui2d.hydro:437
+			// @loc ui2d.hydro:484
 			if r_s1 == 0 then
-				// @loc ui2d.hydro:438
+				// @loc ui2d.hydro:485
 				t0 = mem32[r_s0 + 220]
 				t1 = mem32[r_s0 + 216]
 				if t0 >=u t1 then
-					// @loc ui2d.hydro:439
+					// @loc ui2d.hydro:486
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551611
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L19
+					goto .L23
 				end
-				// @loc ui2d.hydro:441
+				// @loc ui2d.hydro:488
 				t0 = mem64[r_s0 + 208]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0 + 220]
@@ -2510,13 +2702,13 @@ reserve_quad:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s1 := t0
-				// @loc ui2d.hydro:442
+				// @loc ui2d.hydro:489
 				t0 = mem32[r_s0 + 236]
 				mem32[r_s1] = t0
-				// @loc ui2d.hydro:443
+				// @loc ui2d.hydro:490
 				t0 = 0
 				mem32[r_s1 + 4] = t0
-				// @loc ui2d.hydro:444
+				// @loc ui2d.hydro:491
 				t0 := r_s1
 				t0 += 8
 				mem64[stack + frame.e0] = t0
@@ -2527,26 +2719,26 @@ reserve_quad:
 				mem64[t1] = a0
 				a0 = mem64[t0 + 8]
 				mem64[t1 + 8] = a0
-				// @loc ui2d.hydro:445
+				// @loc ui2d.hydro:492
 				t0 = mem64[r_s0 + 264]
 				mem64[r_s1 + 24] = t0
-				// @loc ui2d.hydro:446
+				// @loc ui2d.hydro:493
 				t0 = mem32[r_s0 + 220]
 				t0:32 += 1
 				mem32[r_s0 + 220] = t0
 			end
-			// @loc ui2d.hydro:449
+			// @loc ui2d.hydro:496
 			t0 = mem32[r_s0 + 232]
 			r_s2 := t0
-			// @loc ui2d.hydro:450
+			// @loc ui2d.hydro:497
 			t0 := r_s0
 			t0 += 64
 			t0 = mem64[t0 + 8]
 			r_s3 := t0
-			// @loc ui2d.hydro:451
+			// @loc ui2d.hydro:498
 			t0 = mem32[r_s0 + 236]
 			r_s4 := t0
-			// @loc ui2d.hydro:452
+			// @loc ui2d.hydro:499
 			t0 := r_s4
 			t0 <<= 2
 			t1 := r_s3
@@ -2555,7 +2747,7 @@ reserve_quad:
 			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:453
+			// @loc ui2d.hydro:500
 			t0 := r_s4
 			t0 += 1
 			t0 <<= 2
@@ -2566,7 +2758,7 @@ reserve_quad:
 			t0:32 += 1
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:454
+			// @loc ui2d.hydro:501
 			t0 := r_s4
 			t0 += 2
 			t0 <<= 2
@@ -2577,7 +2769,7 @@ reserve_quad:
 			t0:32 += 2
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:455
+			// @loc ui2d.hydro:502
 			t0 := r_s4
 			t0 += 3
 			t0 <<= 2
@@ -2587,7 +2779,7 @@ reserve_quad:
 			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:456
+			// @loc ui2d.hydro:503
 			t0 := r_s4
 			t0 += 4
 			t0 <<= 2
@@ -2598,7 +2790,7 @@ reserve_quad:
 			t0:32 += 2
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:457
+			// @loc ui2d.hydro:504
 			t0 := r_s4
 			t0 += 5
 			t0 <<= 2
@@ -2609,32 +2801,32 @@ reserve_quad:
 			t0:32 += 3
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:459
+			// @loc ui2d.hydro:506
 			t0 := r_s2
 			t0:32 += 4
 			mem32[r_s0 + 232] = t0
-			// @loc ui2d.hydro:460
+			// @loc ui2d.hydro:507
 			t0 = mem32[r_s0 + 236]
 			t0:32 += 6
 			mem32[r_s0 + 236] = t0
-			// @loc ui2d.hydro:461
+			// @loc ui2d.hydro:508
 			t0 = mem32[r_s1 + 4]
 			t0:32 += 6
 			mem32[r_s1 + 4] = t0
-			// @loc ui2d.hydro:462
+			// @loc ui2d.hydro:509
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L19:
+			.L23:
 		end
 		ret
 	end
 
-// @hydro-local init b *Ui2dBatcher ui2d.hydro 469 1 0 0 8 7
-// @hydro-local init cfg const*Ui2dConfig ui2d.hydro 469 2 3 0 8 7
-// @loc ui2d.hydro:469
+// @hydro-local init b *Ui2dBatcher ui2d.hydro 516 1 0 0 8 7
+// @hydro-local init cfg const*Ui2dConfig ui2d.hydro 516 2 3 0 8 7
+// @loc ui2d.hydro:516
 align 4
 init:
 	do
@@ -2645,86 +2837,86 @@ init:
 		frame save abi.s0, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s8 := a1
-			// @loc ui2d.hydro:470
+			// @loc ui2d.hydro:517
 			if r_s0 == 0 then
-				goto .L26
+				goto .L30
 			end
 			if r_s8 == 0 then
-				goto .L26
+				goto .L30
 			end
 			t0 = mem64[r_s8]
 			if t0 == 0 then
-				goto .L26
+				goto .L30
 			end
 			t0 = mem64[r_s8 + 208]
 			if t0 == 0 then
-				goto .L26
+				goto .L30
 			end
 			t0 = mem32[r_s8 + 216]
 			if t0 ~= 0 then
-				goto .L25
+				goto .L29
 			end
-			.L26:
-			// @loc ui2d.hydro:471
+			.L30:
+			// @loc ui2d.hydro:518
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L24
-			.L25:
-			// @loc ui2d.hydro:473
+			goto .L28
+			.L29:
+			// @loc ui2d.hydro:520
 			t0 := r_s8
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
-				goto .L28
+				goto .L32
 			end
 			t0 := r_s8
 			t0 += 16
 			t0 = mem64[t0 + 16]
 			if t0 <u 192 then
-				goto .L28
+				goto .L32
 			end
 			t0 := r_s8
 			t0 += 64
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
-				goto .L28
+				goto .L32
 			end
 			t0 := r_s8
 			t0 += 64
 			t0 = mem64[t0 + 16]
 			if t0 <u 24 then
-				goto .L28
+				goto .L32
 			end
 			t0 := r_s8
 			t0 += 112
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
-				goto .L28
+				goto .L32
 			end
 			t0 := r_s8
 			t0 += 112
 			t0 = mem64[t0 + 16]
 			if t0 >=u 16 then
-				goto .L27
+				goto .L31
 			end
-			.L28:
-			// @loc ui2d.hydro:476
+			.L32:
+			// @loc ui2d.hydro:523
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L24
-			.L27:
-			// @loc ui2d.hydro:479
+			goto .L28
+			.L31:
+			// @loc ui2d.hydro:526
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			a0 = 0
 			t0 = mem64[stack + frame.e0]
 			t1 = 576
-			.L29:
+			.L33:
 			mem64[t0] = a0
 			t0 += 8
 			t1 -= 8
 			if t1 >=u 8 then
-				goto .L29
+				goto .L33
 			end
 			t0 = mem64[r_s8]
 			t1 = mem64[stack + frame.e0]
@@ -2844,19 +3036,19 @@ init:
 			t1 = mem64[stack + frame.e0]
 			t1 += 552
 			mem32[t1] = t0
-			// @loc ui2d.hydro:494
+			// @loc ui2d.hydro:541
 			r0 = 0
-			.L24:
+			.L28:
 		end
 		ret
 	end
 
-// @hydro-local set_scissor_stack b *Ui2dBatcher ui2d.hydro 497 1 0 0 8 7
-// @hydro-local set_scissor_stack ptr *bt.Rect ui2d.hydro 497 1 1 0 8 7
-// @hydro-local set_scissor_stack cap u32 ui2d.hydro 497 1 2 0 4 7
-// @hydro-local set_scissor_stack src *bt.Rect ui2d.hydro 501 2 2 0 8 6
-// @hydro-local set_scissor_stack i u32 ui2d.hydro 506 2 3 0 4 4
-// @loc ui2d.hydro:497
+// @hydro-local set_scissor_stack b *Ui2dBatcher ui2d.hydro 544 1 0 0 8 7
+// @hydro-local set_scissor_stack ptr *bt.Rect ui2d.hydro 544 1 1 0 8 7
+// @hydro-local set_scissor_stack cap u32 ui2d.hydro 544 1 2 0 4 7
+// @hydro-local set_scissor_stack src *bt.Rect ui2d.hydro 548 2 2 0 8 6
+// @hydro-local set_scissor_stack i u32 ui2d.hydro 553 2 3 0 4 4
+// @loc ui2d.hydro:544
 align 4
 set_scissor_stack:
 	do
@@ -2868,27 +3060,27 @@ set_scissor_stack:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2:32 := a2:32
-			// @loc ui2d.hydro:498
+			// @loc ui2d.hydro:545
 			if r_s0 == 0 then
-				goto .L32
+				goto .L36
 			end
 			if r_s1 == 0 then
-				goto .L32
+				goto .L36
 			end
 			if r_s2 == 0 then
-				goto .L32
+				goto .L36
 			end
 			t0 = mem32[r_s0 + 556]
 			if t0 <=u r_s2 then
-				goto .L31
+				goto .L35
 			end
-			.L32:
-			// @loc ui2d.hydro:499
+			.L36:
+			// @loc ui2d.hydro:546
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L30
-			.L31:
-			// @loc ui2d.hydro:501
+			goto .L34
+			.L35:
+			// @loc ui2d.hydro:548
 			t0 := r_s0
 			t0 += 288
 			mem64[stack + frame.e0] = t0
@@ -2897,32 +3089,32 @@ set_scissor_stack:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s7 := t0
-			// @loc ui2d.hydro:502
+			// @loc ui2d.hydro:549
 			t0 = mem64[r_s0 + 544]
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:503
+				// @loc ui2d.hydro:550
 				t0 = mem64[r_s0 + 544]
 				r_s7 := t0
 			end
-			// @loc ui2d.hydro:505
+			// @loc ui2d.hydro:552
 			t0 = mem32[r_s0 + 556]
 			if t0 <=u 0 then
-				goto .L33
+				goto .L37
 			end
 			if r_s7 == r_s1 then
-				goto .L33
+				goto .L37
 			end
-			// @loc ui2d.hydro:506
+			// @loc ui2d.hydro:553
 			t0 = 0
 			r_s8 := t0
 			t0 = mem32[r_s0 + 556]
 			mem64[stack + frame.e0] = t0
-			.L34:
+			.L38:
 			t1 = mem64[stack + frame.e0]
 			if r_s8 >=u t1 then
-				goto .L36
+				goto .L40
 			end
-			// @loc ui2d.hydro:507
+			// @loc ui2d.hydro:554
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s1
@@ -2937,34 +3129,34 @@ set_scissor_stack:
 			mem64[t1] = a0
 			a0 = mem64[t0 + 8]
 			mem64[t1 + 8] = a0
-			.L35:
+			.L39:
 			r_s8:32 += 1
-			goto .L34
-			.L36:
-			.L33:
-			// @loc ui2d.hydro:510
+			goto .L38
+			.L40:
+			.L37:
+			// @loc ui2d.hydro:557
 			t0 := r_s1
 			mem64[r_s0 + 544] = t0
-			// @loc ui2d.hydro:511
+			// @loc ui2d.hydro:558
 			t0 := r_s2
 			mem32[r_s0 + 552] = t0
-			// @loc ui2d.hydro:512
+			// @loc ui2d.hydro:559
 			r0 = 0
-			.L30:
+			.L34:
 		end
 		ret
 	end
 
-// @hydro-local begin b *Ui2dBatcher ui2d.hydro 515 2 3 0 8 7
-// @hydro-local begin vp_w u32 ui2d.hydro 515 1 0 0 4 7
-// @hydro-local begin vp_h u32 ui2d.hydro 515 2 2 0 4 7
-// @hydro-local begin ring_sz u64 ui2d.hydro 529 1 2 0 8 6
-// @hydro-local begin off u64 ui2d.hydro 531 1 1 0 8 6
-// @hydro-local begin next_off u64 ui2d.hydro 534 1 1 0 8 6
-// @hydro-local begin ubo *UiUniforms ui2d.hydro 542 2 3 0 8 6
-// @hydro-local begin fw f32 ui2d.hydro 543 3 2 0 4 6
-// @hydro-local begin fh f32 ui2d.hydro 544 3 3 0 4 6
-// @loc ui2d.hydro:515
+// @hydro-local begin b *Ui2dBatcher ui2d.hydro 562 2 3 0 8 7
+// @hydro-local begin vp_w u32 ui2d.hydro 562 1 0 0 4 7
+// @hydro-local begin vp_h u32 ui2d.hydro 562 2 2 0 4 7
+// @hydro-local begin ring_sz u64 ui2d.hydro 576 1 2 0 8 6
+// @hydro-local begin off u64 ui2d.hydro 578 1 1 0 8 6
+// @hydro-local begin next_off u64 ui2d.hydro 581 1 1 0 8 6
+// @hydro-local begin ubo *UiUniforms ui2d.hydro 589 2 3 0 8 6
+// @hydro-local begin fw f32 ui2d.hydro 590 3 2 0 4 6
+// @hydro-local begin fh f32 ui2d.hydro 591 3 3 0 4 6
+// @loc ui2d.hydro:562
 align 4
 begin:
 	do
@@ -2976,47 +3168,47 @@ begin:
 			r_s8 := a0
 			r_s0:32 := a1:32
 			r_s7:32 := a2:32
-			// @loc ui2d.hydro:516
+			// @loc ui2d.hydro:563
 			if r_s8 == 0 then
-				goto .L39
+				goto .L43
 			end
 			if r_s0 == 0 then
-				goto .L39
+				goto .L43
 			end
 			if r_s7 ~= 0 then
-				goto .L38
+				goto .L42
 			end
-			.L39:
-			// @loc ui2d.hydro:517
+			.L43:
+			// @loc ui2d.hydro:564
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L37
-			.L38:
-			// @loc ui2d.hydro:519
+			goto .L41
+			.L42:
+			// @loc ui2d.hydro:566
 			t0 = 0
 			mem32[r_s8 + 220] = t0
-			// @loc ui2d.hydro:520
+			// @loc ui2d.hydro:567
 			t0 = 0
 			mem32[r_s8 + 232] = t0
-			// @loc ui2d.hydro:521
+			// @loc ui2d.hydro:568
 			t0 = 0
 			mem32[r_s8 + 236] = t0
-			// @loc ui2d.hydro:522
+			// @loc ui2d.hydro:569
 			t0 = 0
 			mem64[r_s8 + 256] = t0
-			// @loc ui2d.hydro:523
+			// @loc ui2d.hydro:570
 			t0 = 0
 			mem64[r_s8 + 264] = t0
-			// @loc ui2d.hydro:524
+			// @loc ui2d.hydro:571
 			t0 = 0
 			mem32[r_s8 + 556] = t0
-			// @loc ui2d.hydro:525
+			// @loc ui2d.hydro:572
 			t0 := r_s0
 			mem32[r_s8 + 240] = t0
-			// @loc ui2d.hydro:526
+			// @loc ui2d.hydro:573
 			t0 := r_s7
 			mem32[r_s8 + 244] = t0
-			// @loc ui2d.hydro:527
+			// @loc ui2d.hydro:574
 			t0 := r_s8
 			t0 += 272
 			mem64[stack + frame.e0] = t0
@@ -3035,7 +3227,7 @@ begin:
 			t1 = mem64[stack + frame.e0]
 			t1 += 12
 			mem32[t1] = t0
-			// @loc ui2d.hydro:529
+			// @loc ui2d.hydro:576
 			t0 := r_s8
 			t0 += 112
 			t0 = mem64[t0 + 16]
@@ -3046,45 +3238,45 @@ begin:
 			t0 = mem64[stack + frame.e0]
 			t0 &= t1
 			r_s2 := t0
-			// @loc ui2d.hydro:530
+			// @loc ui2d.hydro:577
 			if r_s2 >=u 512 then
-				// @loc ui2d.hydro:531
+				// @loc ui2d.hydro:578
 				t0 = mem64[r_s8 + 560]
 				r_s1 := t0
-				// @loc ui2d.hydro:532
+				// @loc ui2d.hydro:579
 				if r_s1 >=u r_s2 then
 					r_s1 = 0
 				end
-				// @loc ui2d.hydro:533
+				// @loc ui2d.hydro:580
 				t0 := r_s1
 				mem64[r_s8 + 568] = t0
-				// @loc ui2d.hydro:534
+				// @loc ui2d.hydro:581
 				t0 := r_s1
 				t0 += 256
 				r_s1 := t0
-				// @loc ui2d.hydro:535
+				// @loc ui2d.hydro:582
 				if r_s1 >=u r_s2 then
 					r_s1 = 0
 				end
-				// @loc ui2d.hydro:536
+				// @loc ui2d.hydro:583
 				t0 := r_s1
 				mem64[r_s8 + 560] = t0
 			else
-				// @loc ui2d.hydro:538
+				// @loc ui2d.hydro:585
 				t0 = 0
 				mem64[r_s8 + 568] = t0
-				// @loc ui2d.hydro:539
+				// @loc ui2d.hydro:586
 				t0 = 0
 				mem64[r_s8 + 560] = t0
 			end
-			// @loc ui2d.hydro:542
+			// @loc ui2d.hydro:589
 			t0 := r_s8
 			t0 += 112
 			t0 = mem64[t0 + 8]
 			t1 = mem64[r_s8 + 568]
 			t0 += t1
 			r_s8 := t0
-			// @loc ui2d.hydro:543
+			// @loc ui2d.hydro:590
 			t0 := r_s0
 			if_arch aarch64
 				scvtf s0, @t0
@@ -3103,7 +3295,7 @@ begin:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ui2d.hydro:544
+			// @loc ui2d.hydro:591
 			t0 := r_s7
 			if_arch aarch64
 				scvtf s0, @t0
@@ -3122,7 +3314,7 @@ begin:
 			elseif_arch x86
 				movss xmm3, xmm0
 			end
-			// @loc ui2d.hydro:545
+			// @loc ui2d.hydro:592
 			movi @t0, 1073741824
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -3140,7 +3332,7 @@ begin:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s8] = t0
-			// @loc ui2d.hydro:546
+			// @loc ui2d.hydro:593
 			movi @t0, 1073741824
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -3158,47 +3350,47 @@ begin:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s8 + 4] = t0
-			// @loc ui2d.hydro:547
+			// @loc ui2d.hydro:594
 			if_arch aarch64
 				fmov @t0:32, s2
 			elseif_arch x86
 				movd @t0:32, xmm2
 			end
 			mem32[r_s8 + 8] = t0
-			// @loc ui2d.hydro:548
+			// @loc ui2d.hydro:595
 			if_arch aarch64
 				fmov @t0:32, s3
 			elseif_arch x86
 				movd @t0:32, xmm3
 			end
 			mem32[r_s8 + 12] = t0
-			// @loc ui2d.hydro:549
+			// @loc ui2d.hydro:596
 			r0 = 0
-			.L37:
+			.L41:
 		end
 		ret
 	end
 
-// @hydro-local push_scissor b *Ui2dBatcher ui2d.hydro 552 1 0 0 8 7
-// @hydro-local push_scissor x i32 ui2d.hydro 552 1 1 0 4 7
-// @hydro-local push_scissor y i32 ui2d.hydro 552 1 3 0 4 7
-// @hydro-local push_scissor w u32 ui2d.hydro 552 1 4 0 4 7
-// @hydro-local push_scissor h u32 ui2d.hydro 552 0 0 8 4 3
-// @hydro-local push_scissor stack_ptr *bt.Rect ui2d.hydro 554 2 3 0 8 6
-// @hydro-local push_scissor stack_cap u32 ui2d.hydro 555 2 2 0 4 6
-// @hydro-local push_scissor ax0 i64 ui2d.hydro 566 2 3 0 8 6
-// @hydro-local push_scissor ay0 i64 ui2d.hydro 567 1 2 0 8 6
-// @hydro-local push_scissor ax1 i64 ui2d.hydro 568 0 0 16 8 2
-// @hydro-local push_scissor ay1 i64 ui2d.hydro 569 0 0 24 8 2
-// @hydro-local push_scissor bx0 i64 ui2d.hydro 571 2 2 0 8 6
-// @hydro-local push_scissor by0 i64 ui2d.hydro 572 1 1 0 8 6
-// @hydro-local push_scissor bx1 i64 ui2d.hydro 573 1 3 0 8 6
-// @hydro-local push_scissor by1 i64 ui2d.hydro 574 1 4 0 8 6
-// @hydro-local push_scissor ix0 i64 ui2d.hydro 576 2 3 0 8 6
-// @hydro-local push_scissor iy0 i64 ui2d.hydro 578 2 2 0 8 6
-// @hydro-local push_scissor ix1 i64 ui2d.hydro 580 1 1 0 8 6
-// @hydro-local push_scissor iy1 i64 ui2d.hydro 582 1 2 0 8 6
-// @loc ui2d.hydro:552
+// @hydro-local push_scissor b *Ui2dBatcher ui2d.hydro 599 1 0 0 8 7
+// @hydro-local push_scissor x i32 ui2d.hydro 599 1 1 0 4 7
+// @hydro-local push_scissor y i32 ui2d.hydro 599 1 3 0 4 7
+// @hydro-local push_scissor w u32 ui2d.hydro 599 1 4 0 4 7
+// @hydro-local push_scissor h u32 ui2d.hydro 599 0 0 8 4 3
+// @hydro-local push_scissor stack_ptr *bt.Rect ui2d.hydro 601 2 3 0 8 6
+// @hydro-local push_scissor stack_cap u32 ui2d.hydro 602 2 2 0 4 6
+// @hydro-local push_scissor ax0 i64 ui2d.hydro 613 2 3 0 8 6
+// @hydro-local push_scissor ay0 i64 ui2d.hydro 614 1 2 0 8 6
+// @hydro-local push_scissor ax1 i64 ui2d.hydro 615 0 0 16 8 2
+// @hydro-local push_scissor ay1 i64 ui2d.hydro 616 0 0 24 8 2
+// @hydro-local push_scissor bx0 i64 ui2d.hydro 618 2 2 0 8 6
+// @hydro-local push_scissor by0 i64 ui2d.hydro 619 1 1 0 8 6
+// @hydro-local push_scissor bx1 i64 ui2d.hydro 620 1 3 0 8 6
+// @hydro-local push_scissor by1 i64 ui2d.hydro 621 1 4 0 8 6
+// @hydro-local push_scissor ix0 i64 ui2d.hydro 623 2 3 0 8 6
+// @hydro-local push_scissor iy0 i64 ui2d.hydro 625 2 2 0 8 6
+// @hydro-local push_scissor ix1 i64 ui2d.hydro 627 1 1 0 8 6
+// @hydro-local push_scissor iy1 i64 ui2d.hydro 629 1 2 0 8 6
+// @loc ui2d.hydro:599
 align 4
 push_scissor:
 	do
@@ -3222,13 +3414,13 @@ push_scissor:
 			r_s3 := a2
 			r_s3 = sext32(r_s3)
 			r_s4:32 := a3:32
-			// @loc ui2d.hydro:553
+			// @loc ui2d.hydro:600
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L40
+				goto .L44
 			end
-			// @loc ui2d.hydro:554
+			// @loc ui2d.hydro:601
 			t0 := r_s0
 			t0 += 288
 			mem64[stack + frame.e0] = t0
@@ -3237,27 +3429,27 @@ push_scissor:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc ui2d.hydro:555
+			// @loc ui2d.hydro:602
 			r_s7 = 16
-			// @loc ui2d.hydro:556
+			// @loc ui2d.hydro:603
 			t0 = mem64[r_s0 + 544]
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:557
+				// @loc ui2d.hydro:604
 				t0 = mem64[r_s0 + 544]
 				r_s8 := t0
-				// @loc ui2d.hydro:558
+				// @loc ui2d.hydro:605
 				t0 = mem32[r_s0 + 552]
 				r_s7 := t0
 			end
-			// @loc ui2d.hydro:560
+			// @loc ui2d.hydro:607
 			t0 = mem32[r_s0 + 556]
 			if t0 >=u r_s7 then
-				// @loc ui2d.hydro:561
+				// @loc ui2d.hydro:608
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L40
+				goto .L44
 			end
-			// @loc ui2d.hydro:563
+			// @loc ui2d.hydro:610
 			t0 = mem32[r_s0 + 556]
 			t0 <<= 4
 			t1 := r_s8
@@ -3270,21 +3462,21 @@ push_scissor:
 			mem64[t1] = a0
 			a0 = mem64[t0 + 8]
 			mem64[t1 + 8] = a0
-			// @loc ui2d.hydro:564
+			// @loc ui2d.hydro:611
 			t0 = mem32[r_s0 + 556]
 			t0:32 += 1
 			mem32[r_s0 + 556] = t0
-			// @loc ui2d.hydro:566
+			// @loc ui2d.hydro:613
 			t0 := r_s0
 			t0 += 272
 			t0 = smem32[t0]
 			r_s8 := t0
-			// @loc ui2d.hydro:567
+			// @loc ui2d.hydro:614
 			t0 := r_s0
 			t0 += 272
 			t0 = smem32[t0 + 4]
 			r_s2 := t0
-			// @loc ui2d.hydro:568
+			// @loc ui2d.hydro:615
 			t0 := r_s0
 			t0 += 272
 			t0 = mem32[t0 + 8]
@@ -3292,7 +3484,7 @@ push_scissor:
 			t0 := r_s8
 			t0 += t1
 			mem64[stack + frame.l9] = t0
-			// @loc ui2d.hydro:569
+			// @loc ui2d.hydro:616
 			t0 := r_s0
 			t0 += 272
 			t0 = mem32[t0 + 12]
@@ -3300,56 +3492,56 @@ push_scissor:
 			t0 := r_s2
 			t0 += t1
 			mem64[stack + frame.l10] = t0
-			// @loc ui2d.hydro:571
+			// @loc ui2d.hydro:618
 			t0 := r_s1
 			r_s7 := t0
-			// @loc ui2d.hydro:572
+			// @loc ui2d.hydro:619
 			t0 := r_s3
 			r_s1 := t0
-			// @loc ui2d.hydro:573
+			// @loc ui2d.hydro:620
 			t0 := r_s4
 			t1 := t0
 			t0 := r_s7
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:574
+			// @loc ui2d.hydro:621
 			t0 = mem64[stack + frame.l4]
 			t1 := t0
 			t0 := r_s1
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:576
-			// @loc ui2d.hydro:577
+			// @loc ui2d.hydro:623
+			// @loc ui2d.hydro:624
 			if r_s7 >s r_s8 then
 				r_s8 := r_s7
 			end
-			// @loc ui2d.hydro:578
+			// @loc ui2d.hydro:625
 			r_s7 := r_s2
-			// @loc ui2d.hydro:579
+			// @loc ui2d.hydro:626
 			if r_s1 >s r_s7 then
 				r_s7 := r_s1
 			end
-			// @loc ui2d.hydro:580
+			// @loc ui2d.hydro:627
 			r_s1 = mem64[stack + frame.l9]
-			// @loc ui2d.hydro:581
+			// @loc ui2d.hydro:628
 			if r_s3 <s r_s1 then
 				r_s1 := r_s3
 			end
-			// @loc ui2d.hydro:582
+			// @loc ui2d.hydro:629
 			r_s2 = mem64[stack + frame.l10]
-			// @loc ui2d.hydro:583
+			// @loc ui2d.hydro:630
 			if r_s4 <s r_s2 then
 				r_s2 := r_s4
 			end
-			// @loc ui2d.hydro:585
+			// @loc ui2d.hydro:632
 			if r_s1 <=s r_s8 then
-				goto .L42
+				goto .L46
 			end
 			if r_s2 >s r_s7 then
-				goto .L41
+				goto .L45
 			end
-			.L42:
-			// @loc ui2d.hydro:586
+			.L46:
+			// @loc ui2d.hydro:633
 			t0 := r_s0
 			t0 += 272
 			mem64[stack + frame.e0] = t0
@@ -3370,9 +3562,9 @@ push_scissor:
 			t1 = mem64[stack + frame.e0]
 			t1 += 12
 			mem32[t1] = t0
-			goto .L43
-			.L41:
-			// @loc ui2d.hydro:588
+			goto .L47
+			.L45:
+			// @loc ui2d.hydro:635
 			t0 := r_s0
 			t0 += 272
 			mem64[stack + frame.e0] = t0
@@ -3397,17 +3589,17 @@ push_scissor:
 			t1 = mem64[stack + frame.e0]
 			t1 += 12
 			mem32[t1] = t0
-			.L43:
-			// @loc ui2d.hydro:590
+			.L47:
+			// @loc ui2d.hydro:637
 			r0 = 0
-			.L40:
+			.L44:
 		end
 		ret
 	end
 
-// @hydro-local pop_scissor b *Ui2dBatcher ui2d.hydro 593 2 3 0 8 7
-// @hydro-local pop_scissor stack_ptr *bt.Rect ui2d.hydro 597 2 2 0 8 6
-// @loc ui2d.hydro:593
+// @hydro-local pop_scissor b *Ui2dBatcher ui2d.hydro 640 2 3 0 8 7
+// @hydro-local pop_scissor stack_ptr *bt.Rect ui2d.hydro 644 2 2 0 8 6
+// @loc ui2d.hydro:640
 align 4
 pop_scissor:
 	do
@@ -3417,21 +3609,21 @@ pop_scissor:
 		let r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
 			r_s8 := a0
-			// @loc ui2d.hydro:594
+			// @loc ui2d.hydro:641
 			if r_s8 == 0 then
-				goto .L46
+				goto .L50
 			end
 			t0 = mem32[r_s8 + 556]
 			if t0 ~= 0 then
-				goto .L45
+				goto .L49
 			end
-			.L46:
-			// @loc ui2d.hydro:595
+			.L50:
+			// @loc ui2d.hydro:642
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L44
-			.L45:
-			// @loc ui2d.hydro:597
+			goto .L48
+			.L49:
+			// @loc ui2d.hydro:644
 			t0 := r_s8
 			t0 += 288
 			mem64[stack + frame.e0] = t0
@@ -3440,18 +3632,18 @@ pop_scissor:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s7 := t0
-			// @loc ui2d.hydro:598
+			// @loc ui2d.hydro:645
 			t0 = mem64[r_s8 + 544]
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:599
+				// @loc ui2d.hydro:646
 				t0 = mem64[r_s8 + 544]
 				r_s7 := t0
 			end
-			// @loc ui2d.hydro:601
+			// @loc ui2d.hydro:648
 			t0 = mem32[r_s8 + 556]
 			t0:32 -= 1
 			mem32[r_s8 + 556] = t0
-			// @loc ui2d.hydro:602
+			// @loc ui2d.hydro:649
 			t0 := r_s8
 			t0 += 272
 			mem64[stack + frame.e0] = t0
@@ -3464,16 +3656,16 @@ pop_scissor:
 			mem64[t1] = a0
 			a0 = mem64[t0 + 8]
 			mem64[t1 + 8] = a0
-			// @loc ui2d.hydro:603
+			// @loc ui2d.hydro:650
 			r0 = 0
-			.L44:
+			.L48:
 		end
 		ret
 	end
 
-// @hydro-local set_texture b *Ui2dBatcher ui2d.hydro 606 2 0 0 8 7
-// @hydro-local set_texture tex_table_va u64 ui2d.hydro 606 2 1 0 8 7
-// @loc ui2d.hydro:606
+// @hydro-local set_texture b *Ui2dBatcher ui2d.hydro 653 2 0 0 8 7
+// @hydro-local set_texture tex_table_va u64 ui2d.hydro 653 2 1 0 8 7
+// @loc ui2d.hydro:653
 align 4
 set_texture:
 	do
@@ -3481,38 +3673,38 @@ set_texture:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc ui2d.hydro:607
+		// @loc ui2d.hydro:654
 		if r_s5 == 0 then
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L47
+			goto .L51
 		end
-		// @loc ui2d.hydro:608
+		// @loc ui2d.hydro:655
 		t0 := r_s6
 		mem64[r_s5 + 264] = t0
-		// @loc ui2d.hydro:609
+		// @loc ui2d.hydro:656
 		r0 = 0
-		.L47:
+		.L51:
 		ret
 	end
 
-// @hydro-local bind_texture b *Ui2dBatcher ui2d.hydro 612 1 0 0 8 7
-// @hydro-local bind_texture tex const*bt.Texture ui2d.hydro 612 0 0 8 8 3
-// @hydro-local bind_texture filter u32 ui2d.hydro 612 0 0 16 4 3
-// @hydro-local bind_texture wrap u32 ui2d.hydro 612 0 0 24 4 3
-// @hydro-local bind_texture tex_key u64 ui2d.hydro 618 1 3 0 8 6
-// @hydro-local bind_texture off u64 ui2d.hydro 624 1 1 0 8 6
-// @hydro-local bind_texture slot_cpu u64 ui2d.hydro 626 1 2 0 8 6
-// @hydro-local bind_texture k u64 ui2d.hydro 627 1 4 0 8 6
-// @hydro-local bind_texture fl u32 ui2d.hydro 628 0 0 32 4 2
-// @hydro-local bind_texture wr u32 ui2d.hydro 629 1 2 0 4 6
-// @hydro-local bind_texture sub bt.Buffer ui2d.hydro 640 0 0 40 48 2
-// @hydro-local bind_texture binding bt.TexBinding ui2d.hydro 649 0 0 88 16 2
-// @hydro-local bind_texture rc i32 ui2d.hydro 654 1 1 0 4 6
-// @hydro-local bind_texture p_key *u64 ui2d.hydro 657 1 1 0 8 6
-// @hydro-local bind_texture p_flt *u32 ui2d.hydro 658 1 2 0 8 6
-// @hydro-local bind_texture p_wrp *u32 ui2d.hydro 659 1 4 0 8 6
-// @loc ui2d.hydro:612
+// @hydro-local bind_texture b *Ui2dBatcher ui2d.hydro 659 1 0 0 8 7
+// @hydro-local bind_texture tex const*bt.Texture ui2d.hydro 659 0 0 8 8 3
+// @hydro-local bind_texture filter u32 ui2d.hydro 659 0 0 16 4 3
+// @hydro-local bind_texture wrap u32 ui2d.hydro 659 0 0 24 4 3
+// @hydro-local bind_texture tex_key u64 ui2d.hydro 665 1 3 0 8 6
+// @hydro-local bind_texture off u64 ui2d.hydro 671 1 1 0 8 6
+// @hydro-local bind_texture slot_cpu u64 ui2d.hydro 673 1 2 0 8 6
+// @hydro-local bind_texture k u64 ui2d.hydro 674 1 4 0 8 6
+// @hydro-local bind_texture fl u32 ui2d.hydro 675 0 0 32 4 2
+// @hydro-local bind_texture wr u32 ui2d.hydro 676 1 2 0 4 6
+// @hydro-local bind_texture sub bt.Buffer ui2d.hydro 687 0 0 40 48 2
+// @hydro-local bind_texture binding bt.TexBinding ui2d.hydro 696 0 0 88 16 2
+// @hydro-local bind_texture rc i32 ui2d.hydro 701 1 1 0 4 6
+// @hydro-local bind_texture p_key *u64 ui2d.hydro 704 1 1 0 8 6
+// @hydro-local bind_texture p_flt *u32 ui2d.hydro 705 1 2 0 8 6
+// @hydro-local bind_texture p_wrp *u32 ui2d.hydro 706 1 4 0 8 6
+// @loc ui2d.hydro:659
 align 4
 bind_texture:
 	do
@@ -3527,30 +3719,30 @@ bind_texture:
 			mem64[stack + frame.l2] = t0
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc ui2d.hydro:613
+			// @loc ui2d.hydro:660
 			if r_s0 == 0 then
-				goto .L50
+				goto .L54
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
-				goto .L49
+				goto .L53
 			end
-			.L50:
+			.L54:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L48
-			.L49:
-			// @loc ui2d.hydro:614
+			goto .L52
+			.L53:
+			// @loc ui2d.hydro:661
 			t0 := r_s0
 			t0 += 160
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
-				// @loc ui2d.hydro:615
+				// @loc ui2d.hydro:662
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L48
+				goto .L52
 			end
-			// @loc ui2d.hydro:618
+			// @loc ui2d.hydro:665
 			t0 = mem64[stack + frame.l1]
 			t0 += 16
 			t0 = mem32[t0]
@@ -3563,9 +3755,9 @@ bind_texture:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s3 := t0
-			// @loc ui2d.hydro:619
+			// @loc ui2d.hydro:666
 			if r_s3 == 0 then
-				// @loc ui2d.hydro:620
+				// @loc ui2d.hydro:667
 				t0 = mem64[stack + frame.l1]
 				t0 = mem64[t0]
 				mem64[stack + frame.e0] = t0
@@ -3576,65 +3768,65 @@ bind_texture:
 				t0 ~= t1
 				r_s3 := t0
 			end
-			// @loc ui2d.hydro:624
+			// @loc ui2d.hydro:671
 			r_s1 = 0
-			// @loc ui2d.hydro:625
-			.L51:
+			// @loc ui2d.hydro:672
+			.L55:
 			t0 = mem64[r_s0 + 256]
 			if r_s1 >=u t0 then
-				goto .L52
+				goto .L56
 			end
-			// @loc ui2d.hydro:626
+			// @loc ui2d.hydro:673
 			t0 := r_s0
 			t0 += 160
 			t0 = mem64[t0 + 8]
 			t0 += r_s1
 			r_s2 := t0
-			// @loc ui2d.hydro:627
+			// @loc ui2d.hydro:674
 			t0 := r_s2
 			t0 += 48
 			t0 = mem64[t0]
 			r_s4 := t0
-			// @loc ui2d.hydro:628
+			// @loc ui2d.hydro:675
 			t0 := r_s2
 			t0 += 56
 			t0 = mem32[t0]
 			mem64[stack + frame.l8] = t0
-			// @loc ui2d.hydro:629
+			// @loc ui2d.hydro:676
 			t0 := r_s2
 			t0 += 60
 			t0 = mem32[t0]
 			r_s2 := t0
-			// @loc ui2d.hydro:630
+			// @loc ui2d.hydro:677
 			if r_s4 ~= r_s3 then
-				goto .L53
+				goto .L57
 			end
 			t0 = mem64[stack + frame.l8]
 			t1 = mem64[stack + frame.l2]
 			if t0 ~= t1 then
-				goto .L53
+				goto .L57
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s2 ~= t0 then
-				goto .L53
+				goto .L57
 			end
-			// @loc ui2d.hydro:631
+			// @loc ui2d.hydro:678
 			t0 := r_s0
 			t0 += 160
 			t0 = mem64[t0]
 			t0 += r_s1
 			mem64[r_s0 + 264] = t0
-			// @loc ui2d.hydro:632
+			// @loc ui2d.hydro:679
 			r0 = 0
-			goto .L48
-			.L53:
-			// @loc ui2d.hydro:634
+			goto .L52
+			.L57:
+			// @loc ui2d.hydro:681
 			t0 := r_s1
 			t0 += 64
 			r_s1 := t0
-			goto .L51
-			.L52:
-			// @loc ui2d.hydro:637
+			goto .L55
+			.L56:
+			// @loc ui2d.hydro:684
 			t0 = mem64[r_s0 + 256]
 			t0 += 64
 			mem64[stack + frame.e0] = t0
@@ -3644,12 +3836,12 @@ bind_texture:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				// @loc ui2d.hydro:638
+				// @loc ui2d.hydro:685
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L48
+				goto .L52
 			end
-			// @loc ui2d.hydro:640
+			// @loc ui2d.hydro:687
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3696,7 +3888,7 @@ bind_texture:
 			t1 = mem64[stack + frame.e0]
 			t1 += 44
 			mem32[t1] = t0
-			// @loc ui2d.hydro:649
+			// @loc ui2d.hydro:696
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l1]
@@ -3710,7 +3902,7 @@ bind_texture:
 			t1 = mem64[stack + frame.e0]
 			t1 += 12
 			mem32[t1] = t0
-			// @loc ui2d.hydro:654
+			// @loc ui2d.hydro:701
 			t0 = mem64[r_s0]
 			a0 := t0
 			addr_stack @t0, frame.l10
@@ -3722,66 +3914,66 @@ bind_texture:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:655
+			// @loc ui2d.hydro:702
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L48
+				goto .L52
 			end
-			// @loc ui2d.hydro:657
+			// @loc ui2d.hydro:704
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0 + 8]
 			t0 += 48
 			r_s1 := t0
-			// @loc ui2d.hydro:658
+			// @loc ui2d.hydro:705
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0 + 8]
 			t0 += 56
 			r_s2 := t0
-			// @loc ui2d.hydro:659
+			// @loc ui2d.hydro:706
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0 + 8]
 			t0 += 60
 			r_s4 := t0
-			// @loc ui2d.hydro:660
+			// @loc ui2d.hydro:707
 			t0 := r_s3
 			mem64[r_s1] = t0
-			// @loc ui2d.hydro:661
+			// @loc ui2d.hydro:708
 			t0 = mem64[stack + frame.l2]
 			mem32[r_s2] = t0
-			// @loc ui2d.hydro:662
+			// @loc ui2d.hydro:709
 			t0 = mem64[stack + frame.l3]
 			mem32[r_s4] = t0
-			// @loc ui2d.hydro:664
+			// @loc ui2d.hydro:711
 			t0 = mem64[r_s0 + 256]
 			t0 += 64
 			mem64[r_s0 + 256] = t0
-			// @loc ui2d.hydro:665
+			// @loc ui2d.hydro:712
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0]
 			mem64[r_s0 + 264] = t0
-			// @loc ui2d.hydro:666
+			// @loc ui2d.hydro:713
 			r0 = 0
-			.L48:
+			.L52:
 		end
 		ret
 	end
 
-// @hydro-local rect b *Ui2dBatcher ui2d.hydro 673 1 1 0 8 7
-// @hydro-local rect x f32 ui2d.hydro 673 0 0 16 4 3
-// @hydro-local rect y f32 ui2d.hydro 673 0 0 24 4 3
-// @hydro-local rect w f32 ui2d.hydro 673 0 0 32 4 3
-// @hydro-local rect h f32 ui2d.hydro 673 0 0 40 4 3
-// @hydro-local rect rgba u32 ui2d.hydro 673 0 0 48 4 3
-// @hydro-local rect base u32 ui2d.hydro 675 1 3 0 4 6
-// @hydro-local rect rc i32 ui2d.hydro 675 1 0 0 4 6
-// @hydro-local rect vs *UiVertex ui2d.hydro 679 1 4 0 8 6
-// @hydro-local rect v0 *UiVertex ui2d.hydro 680 1 0 0 8 6
-// @hydro-local rect v1 *UiVertex ui2d.hydro 681 1 1 0 8 6
-// @hydro-local rect v2 *UiVertex ui2d.hydro 682 1 2 0 8 6
-// @hydro-local rect v3 *UiVertex ui2d.hydro 683 1 3 0 8 6
-// @hydro-local rect x1 f32 ui2d.hydro 685 0 0 56 4 2
-// @hydro-local rect y1 f32 ui2d.hydro 686 0 0 64 4 2
-// @loc ui2d.hydro:673
+// @hydro-local rect b *Ui2dBatcher ui2d.hydro 720 1 1 0 8 7
+// @hydro-local rect x f32 ui2d.hydro 720 0 0 16 4 3
+// @hydro-local rect y f32 ui2d.hydro 720 0 0 24 4 3
+// @hydro-local rect w f32 ui2d.hydro 720 0 0 32 4 3
+// @hydro-local rect h f32 ui2d.hydro 720 0 0 40 4 3
+// @hydro-local rect rgba u32 ui2d.hydro 720 0 0 48 4 3
+// @hydro-local rect base u32 ui2d.hydro 722 1 3 0 4 6
+// @hydro-local rect rc i32 ui2d.hydro 722 1 0 0 4 6
+// @hydro-local rect vs *UiVertex ui2d.hydro 726 1 4 0 8 6
+// @hydro-local rect v0 *UiVertex ui2d.hydro 727 1 0 0 8 6
+// @hydro-local rect v1 *UiVertex ui2d.hydro 728 1 1 0 8 6
+// @hydro-local rect v2 *UiVertex ui2d.hydro 729 1 2 0 8 6
+// @hydro-local rect v3 *UiVertex ui2d.hydro 730 1 3 0 8 6
+// @hydro-local rect x1 f32 ui2d.hydro 732 0 0 56 4 2
+// @hydro-local rect y1 f32 ui2d.hydro 733 0 0 64 4 2
+// @loc ui2d.hydro:720
 align 4
 rect:
 	do
@@ -3808,7 +4000,7 @@ rect:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc ui2d.hydro:674
+			// @loc ui2d.hydro:721
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -3822,10 +4014,10 @@ rect:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L56
+				b.ls .L60
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L56
+				jae .L60
 			end
 			addr_stack @t1, frame.l4
 			if_arch aarch64
@@ -3840,16 +4032,16 @@ rect:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L55
+				b.hi .L59
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L55
+				jb .L59
 			end
-			.L56:
+			.L60:
 			r0 = 0
-			goto .L54
-			.L55:
-			// @loc ui2d.hydro:675
+			goto .L58
+			.L59:
+			// @loc ui2d.hydro:722
 			a0 := r_s1
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -3857,29 +4049,29 @@ rect:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:676
+			// @loc ui2d.hydro:723
 			if r_s0 == 1 then
 				r0 = 0
-				goto .L54
+				goto .L58
 			end
-			// @loc ui2d.hydro:677
+			// @loc ui2d.hydro:724
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L54
+				goto .L58
 			end
-			// @loc ui2d.hydro:679
+			// @loc ui2d.hydro:726
 			t0 := r_s1
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			r_s4 := t0
-			// @loc ui2d.hydro:680
+			// @loc ui2d.hydro:727
 			t0 := r_s3
 			t1 = 48
 			t0 *= t1
 			t1 := r_s4
 			t0 += t1
 			r_s0 := t0
-			// @loc ui2d.hydro:681
+			// @loc ui2d.hydro:728
 			t0 := r_s3
 			t0:32 += 1
 			t1 = 48
@@ -3887,7 +4079,7 @@ rect:
 			t1 := r_s4
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:682
+			// @loc ui2d.hydro:729
 			t0 := r_s3
 			t0:32 += 2
 			t1 = 48
@@ -3895,7 +4087,7 @@ rect:
 			t1 := r_s4
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:683
+			// @loc ui2d.hydro:730
 			t0 := r_s3
 			t0:32 += 3
 			t1 = 48
@@ -3903,7 +4095,7 @@ rect:
 			t1 := r_s4
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:685
+			// @loc ui2d.hydro:732
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -3927,7 +4119,7 @@ rect:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:686
+			// @loc ui2d.hydro:733
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -3951,7 +4143,7 @@ rect:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:687
+			// @loc ui2d.hydro:734
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -3972,8 +4164,8 @@ rect:
 			mem32[r_s0 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s0 + 12] = t0
-			.L57:
-			// @loc ui2d.hydro:688
+			.L61:
+			// @loc ui2d.hydro:735
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -3988,8 +4180,8 @@ rect:
 			mem32[r_s1 + 8] = t0
 			t0 = mem64[stack + frame.e0]
 			mem32[r_s1 + 12] = t0
-			.L58:
-			// @loc ui2d.hydro:689
+			.L62:
+			// @loc ui2d.hydro:736
 			t0 = mem64[stack + frame.l13]
 			mem32[r_s2] = t0
 			t0 = mem64[stack + frame.l14]
@@ -3998,8 +4190,8 @@ rect:
 			mem32[r_s2 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s2 + 12] = t0
-			.L59:
-			// @loc ui2d.hydro:690
+			.L63:
+			// @loc ui2d.hydro:737
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -4014,8 +4206,8 @@ rect:
 			mem32[r_s3 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 12] = t0
-			.L60:
-			// @loc ui2d.hydro:692
+			.L64:
+			// @loc ui2d.hydro:739
 			movi @t0, 998277249
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
@@ -4145,44 +4337,44 @@ rect:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s0 + 28] = t0
-			.L61:
-			// @loc ui2d.hydro:693
+			.L65:
+			// @loc ui2d.hydro:740
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s1 + 16] = t0
-			// @loc ui2d.hydro:694
+			// @loc ui2d.hydro:741
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s1 + 20] = t0
-			// @loc ui2d.hydro:695
+			// @loc ui2d.hydro:742
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s1 + 24] = t0
-			// @loc ui2d.hydro:696
+			// @loc ui2d.hydro:743
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s1 + 28] = t0
-			// @loc ui2d.hydro:697
+			// @loc ui2d.hydro:744
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s2 + 16] = t0
-			// @loc ui2d.hydro:698
+			// @loc ui2d.hydro:745
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s2 + 20] = t0
-			// @loc ui2d.hydro:699
+			// @loc ui2d.hydro:746
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s2 + 24] = t0
-			// @loc ui2d.hydro:700
+			// @loc ui2d.hydro:747
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc ui2d.hydro:701
+			// @loc ui2d.hydro:748
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s3 + 16] = t0
-			// @loc ui2d.hydro:702
+			// @loc ui2d.hydro:749
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s3 + 20] = t0
-			// @loc ui2d.hydro:703
+			// @loc ui2d.hydro:750
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s3 + 24] = t0
-			// @loc ui2d.hydro:704
+			// @loc ui2d.hydro:751
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:706
+			// @loc ui2d.hydro:753
 			t0 = 0
 			mem32[r_s0 + 32] = t0
 			t0 = 0
@@ -4191,8 +4383,8 @@ rect:
 			mem32[r_s0 + 40] = t0
 			t0 = 0
 			mem32[r_s0 + 44] = t0
-			.L62:
-			// @loc ui2d.hydro:707
+			.L66:
+			// @loc ui2d.hydro:754
 			movi @t0, 1065353216
 			mem32[r_s1 + 32] = t0
 			t0 = 0
@@ -4201,8 +4393,8 @@ rect:
 			mem32[r_s1 + 40] = t0
 			t0 = 0
 			mem32[r_s1 + 44] = t0
-			.L63:
-			// @loc ui2d.hydro:708
+			.L67:
+			// @loc ui2d.hydro:755
 			a0 := r_s2
 			movi @a1, 1065353216
 			movi @a2, 1065353216
@@ -4216,7 +4408,7 @@ rect:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:709
+			// @loc ui2d.hydro:756
 			a0 := r_s3
 			a1 = 0
 			movi @a2, 1065353216
@@ -4230,25 +4422,25 @@ rect:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:710
+			// @loc ui2d.hydro:757
 			r0 = 0
-			.L54:
+			.L58:
 		end
 		ret
 	end
 
-// @hydro-local rect_grad b *Ui2dBatcher ui2d.hydro 713 1 3 0 8 7
-// @hydro-local rect_grad desc const*UiRectGrad ui2d.hydro 713 1 0 0 8 7
-// @hydro-local rect_grad base u32 ui2d.hydro 716 1 1 0 4 6
-// @hydro-local rect_grad rc i32 ui2d.hydro 716 1 2 0 4 6
-// @hydro-local rect_grad vs *UiVertex ui2d.hydro 720 1 2 0 8 6
-// @hydro-local rect_grad v0 *UiVertex ui2d.hydro 721 1 3 0 8 6
-// @hydro-local rect_grad v1 *UiVertex ui2d.hydro 722 1 4 0 8 6
-// @hydro-local rect_grad v2 *UiVertex ui2d.hydro 723 0 0 32 8 2
-// @hydro-local rect_grad v3 *UiVertex ui2d.hydro 724 1 1 0 8 6
-// @hydro-local rect_grad x1 f32 ui2d.hydro 726 0 0 40 4 2
-// @hydro-local rect_grad y1 f32 ui2d.hydro 727 0 0 48 4 2
-// @loc ui2d.hydro:713
+// @hydro-local rect_grad b *Ui2dBatcher ui2d.hydro 760 1 3 0 8 7
+// @hydro-local rect_grad desc const*UiRectGrad ui2d.hydro 760 1 0 0 8 7
+// @hydro-local rect_grad base u32 ui2d.hydro 763 1 1 0 4 6
+// @hydro-local rect_grad rc i32 ui2d.hydro 763 1 2 0 4 6
+// @hydro-local rect_grad vs *UiVertex ui2d.hydro 767 1 2 0 8 6
+// @hydro-local rect_grad v0 *UiVertex ui2d.hydro 768 1 3 0 8 6
+// @hydro-local rect_grad v1 *UiVertex ui2d.hydro 769 1 4 0 8 6
+// @hydro-local rect_grad v2 *UiVertex ui2d.hydro 770 0 0 32 8 2
+// @hydro-local rect_grad v3 *UiVertex ui2d.hydro 771 1 1 0 8 6
+// @hydro-local rect_grad x1 f32 ui2d.hydro 773 0 0 40 4 2
+// @hydro-local rect_grad y1 f32 ui2d.hydro 774 0 0 48 4 2
+// @loc ui2d.hydro:760
 align 4
 rect_grad:
 	do
@@ -4259,13 +4451,13 @@ rect_grad:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l7: u64, l9: u64, l10: u64), outargs 48, align 16
 			r_s3 := a0
 			r_s0 := a1
-			// @loc ui2d.hydro:714
+			// @loc ui2d.hydro:761
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L64
+				goto .L68
 			end
-			// @loc ui2d.hydro:715
+			// @loc ui2d.hydro:762
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4279,10 +4471,10 @@ rect_grad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L66
+				b.ls .L70
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L66
+				jae .L70
 			end
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
@@ -4297,16 +4489,16 @@ rect_grad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L65
+				b.hi .L69
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L65
+				jb .L69
 			end
-			.L66:
+			.L70:
 			r0 = 0
-			goto .L64
-			.L65:
-			// @loc ui2d.hydro:716
+			goto .L68
+			.L69:
+			// @loc ui2d.hydro:763
 			a0 := r_s3
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -4314,29 +4506,29 @@ rect_grad:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc ui2d.hydro:717
+			// @loc ui2d.hydro:764
 			if r_s2 == 1 then
 				r0 = 0
-				goto .L64
+				goto .L68
 			end
-			// @loc ui2d.hydro:718
+			// @loc ui2d.hydro:765
 			if r_s2 ~= 0 then
 				r0 := r_s2
-				goto .L64
+				goto .L68
 			end
-			// @loc ui2d.hydro:720
+			// @loc ui2d.hydro:767
 			t0 := r_s3
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			r_s2 := t0
-			// @loc ui2d.hydro:721
+			// @loc ui2d.hydro:768
 			t0 := r_s1
 			t1 = 48
 			t0 *= t1
 			t1 := r_s2
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:722
+			// @loc ui2d.hydro:769
 			t0 := r_s1
 			t0:32 += 1
 			t1 = 48
@@ -4344,7 +4536,7 @@ rect_grad:
 			t1 := r_s2
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:723
+			// @loc ui2d.hydro:770
 			t0 := r_s1
 			t0:32 += 2
 			t1 = 48
@@ -4352,7 +4544,7 @@ rect_grad:
 			t1 := r_s2
 			t0 += t1
 			mem64[stack + frame.l7] = t0
-			// @loc ui2d.hydro:724
+			// @loc ui2d.hydro:771
 			t0 := r_s1
 			t0:32 += 3
 			t1 = 48
@@ -4360,7 +4552,7 @@ rect_grad:
 			t1 := r_s2
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:726
+			// @loc ui2d.hydro:773
 			t0 = mem32[r_s0]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4384,7 +4576,7 @@ rect_grad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:727
+			// @loc ui2d.hydro:774
 			t0 = mem32[r_s0 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4408,7 +4600,7 @@ rect_grad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:728
+			// @loc ui2d.hydro:775
 			t0 = mem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 4]
@@ -4433,8 +4625,8 @@ rect_grad:
 			mem32[r_s3 + 8] = t0
 			t0 = mem64[stack + frame.e3]
 			mem32[r_s3 + 12] = t0
-			.L67:
-			// @loc ui2d.hydro:729
+			.L71:
+			// @loc ui2d.hydro:776
 			t0 = mem32[r_s0 + 4]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 1065353216
@@ -4451,8 +4643,8 @@ rect_grad:
 			mem32[r_s4 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s4 + 12] = t0
-			.L68:
-			// @loc ui2d.hydro:730
+			.L72:
+			// @loc ui2d.hydro:777
 			t0 = mem64[stack + frame.l7]
 			t1 := t0
 			t0 = mem64[stack + frame.l9]
@@ -4472,8 +4664,8 @@ rect_grad:
 			t1 := t0
 			movi @t0, 1065353216
 			mem32[t1] = t0
-			.L69:
-			// @loc ui2d.hydro:731
+			.L73:
+			// @loc ui2d.hydro:778
 			t0 = mem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 1065353216
@@ -4490,8 +4682,8 @@ rect_grad:
 			mem32[r_s1 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s1 + 12] = t0
-			.L70:
-			// @loc ui2d.hydro:733
+			.L74:
+			// @loc ui2d.hydro:780
 			t0 = mem32[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 998277249
@@ -4623,8 +4815,8 @@ rect_grad:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s3 + 28] = t0
-			.L71:
-			// @loc ui2d.hydro:734
+			.L75:
+			// @loc ui2d.hydro:781
 			t0 = mem32[r_s0 + 20]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 998277249
@@ -4756,18 +4948,18 @@ rect_grad:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s4 + 28] = t0
-			.L72:
-			// @loc ui2d.hydro:735
+			.L76:
+			// @loc ui2d.hydro:782
 			t0 = mem32[r_s0 + 24]
 			a0 := t0
 			a1 = mem64[stack + frame.l7]
 			invoke unpack_rgba
-			// @loc ui2d.hydro:736
+			// @loc ui2d.hydro:783
 			t0 = mem32[r_s0 + 28]
 			a0 := t0
 			a1 := r_s1
 			invoke unpack_rgba
-			// @loc ui2d.hydro:738
+			// @loc ui2d.hydro:785
 			a0 := r_s3
 			a1 = 0
 			a2 = 0
@@ -4781,7 +4973,7 @@ rect_grad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:739
+			// @loc ui2d.hydro:786
 			a0 := r_s4
 			movi @a1, 1065353216
 			a2 = 0
@@ -4795,7 +4987,7 @@ rect_grad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:740
+			// @loc ui2d.hydro:787
 			a0 = mem64[stack + frame.l7]
 			movi @a1, 1065353216
 			movi @a2, 1065353216
@@ -4809,7 +5001,7 @@ rect_grad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:741
+			// @loc ui2d.hydro:788
 			a0 := r_s1
 			a1 = 0
 			movi @a2, 1065353216
@@ -4823,28 +5015,28 @@ rect_grad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:742
+			// @loc ui2d.hydro:789
 			r0 = 0
-			.L64:
+			.L68:
 		end
 		ret
 	end
 
-// @hydro-local rect_rounded b *Ui2dBatcher ui2d.hydro 745 1 2 0 8 7
-// @hydro-local rect_rounded desc const*UiRectRounded ui2d.hydro 745 1 0 0 8 7
-// @hydro-local rect_rounded base u32 ui2d.hydro 748 1 4 0 4 6
-// @hydro-local rect_rounded rc i32 ui2d.hydro 748 1 1 0 4 6
-// @hydro-local rect_rounded hw f32 ui2d.hydro 752 0 0 32 4 2
-// @hydro-local rect_rounded hh f32 ui2d.hydro 753 0 0 40 4 2
-// @hydro-local rect_rounded rad f32 ui2d.hydro 754 0 0 48 4 2
-// @hydro-local rect_rounded vs *UiVertex ui2d.hydro 759 0 0 56 8 2
-// @hydro-local rect_rounded v0 *UiVertex ui2d.hydro 760 1 1 0 8 6
-// @hydro-local rect_rounded v1 *UiVertex ui2d.hydro 761 1 2 0 8 6
-// @hydro-local rect_rounded v2 *UiVertex ui2d.hydro 762 1 3 0 8 6
-// @hydro-local rect_rounded v3 *UiVertex ui2d.hydro 763 1 4 0 8 6
-// @hydro-local rect_rounded x1 f32 ui2d.hydro 765 0 0 64 4 2
-// @hydro-local rect_rounded y1 f32 ui2d.hydro 766 0 0 72 4 2
-// @loc ui2d.hydro:745
+// @hydro-local rect_rounded b *Ui2dBatcher ui2d.hydro 792 1 2 0 8 7
+// @hydro-local rect_rounded desc const*UiRectRounded ui2d.hydro 792 1 0 0 8 7
+// @hydro-local rect_rounded base u32 ui2d.hydro 795 1 4 0 4 6
+// @hydro-local rect_rounded rc i32 ui2d.hydro 795 1 1 0 4 6
+// @hydro-local rect_rounded hw f32 ui2d.hydro 799 0 0 32 4 2
+// @hydro-local rect_rounded hh f32 ui2d.hydro 800 0 0 40 4 2
+// @hydro-local rect_rounded rad f32 ui2d.hydro 801 0 0 48 4 2
+// @hydro-local rect_rounded vs *UiVertex ui2d.hydro 806 0 0 56 8 2
+// @hydro-local rect_rounded v0 *UiVertex ui2d.hydro 807 1 1 0 8 6
+// @hydro-local rect_rounded v1 *UiVertex ui2d.hydro 808 1 2 0 8 6
+// @hydro-local rect_rounded v2 *UiVertex ui2d.hydro 809 1 3 0 8 6
+// @hydro-local rect_rounded v3 *UiVertex ui2d.hydro 810 1 4 0 8 6
+// @hydro-local rect_rounded x1 f32 ui2d.hydro 812 0 0 64 4 2
+// @hydro-local rect_rounded y1 f32 ui2d.hydro 813 0 0 72 4 2
+// @loc ui2d.hydro:792
 align 4
 rect_rounded:
 	do
@@ -4855,13 +5047,13 @@ rect_rounded:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l12: u64, l13: u64), outargs 48, align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc ui2d.hydro:746
+			// @loc ui2d.hydro:793
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L73
+				goto .L77
 			end
-			// @loc ui2d.hydro:747
+			// @loc ui2d.hydro:794
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4875,10 +5067,10 @@ rect_rounded:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L75
+				b.ls .L79
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L75
+				jae .L79
 			end
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
@@ -4893,16 +5085,16 @@ rect_rounded:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L74
+				b.hi .L78
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L74
+				jb .L78
 			end
-			.L75:
+			.L79:
 			r0 = 0
-			goto .L73
-			.L74:
-			// @loc ui2d.hydro:748
+			goto .L77
+			.L78:
+			// @loc ui2d.hydro:795
 			a0 := r_s2
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -4910,17 +5102,17 @@ rect_rounded:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:749
+			// @loc ui2d.hydro:796
 			if r_s1 == 1 then
 				r0 = 0
-				goto .L73
+				goto .L77
 			end
-			// @loc ui2d.hydro:750
+			// @loc ui2d.hydro:797
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L73
+				goto .L77
 			end
-			// @loc ui2d.hydro:752
+			// @loc ui2d.hydro:799
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4944,7 +5136,7 @@ rect_rounded:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:753
+			// @loc ui2d.hydro:800
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4968,7 +5160,7 @@ rect_rounded:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:754
+			// @loc ui2d.hydro:801
 			t0 = mem32[r_s0 + 16]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4981,7 +5173,7 @@ rect_rounded:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:755
+			// @loc ui2d.hydro:802
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -4995,10 +5187,10 @@ rect_rounded:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L76
+				b.pl .L80
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L76
+				jbe .L80
 			end
 			if_arch aarch64
 				fmov s0, wzr
@@ -5011,8 +5203,8 @@ rect_rounded:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L76:
-			// @loc ui2d.hydro:756
+			.L80:
+			// @loc ui2d.hydro:803
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -5027,10 +5219,10 @@ rect_rounded:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L77
+				b.le .L81
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L77
+				jbe .L81
 			end
 			addr_stack @t1, frame.l4
 			if_arch aarch64
@@ -5044,8 +5236,8 @@ rect_rounded:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L77:
-			// @loc ui2d.hydro:757
+			.L81:
+			// @loc ui2d.hydro:804
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -5060,10 +5252,10 @@ rect_rounded:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L78
+				b.le .L82
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L78
+				jbe .L82
 			end
 			addr_stack @t1, frame.l5
 			if_arch aarch64
@@ -5077,20 +5269,20 @@ rect_rounded:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L78:
-			// @loc ui2d.hydro:759
+			.L82:
+			// @loc ui2d.hydro:806
 			t0 := r_s2
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l7] = t0
-			// @loc ui2d.hydro:760
+			// @loc ui2d.hydro:807
 			t0 := r_s4
 			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:761
+			// @loc ui2d.hydro:808
 			t0 := r_s4
 			t0:32 += 1
 			t1 = 48
@@ -5098,7 +5290,7 @@ rect_rounded:
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:762
+			// @loc ui2d.hydro:809
 			t0 := r_s4
 			t0:32 += 2
 			t1 = 48
@@ -5106,7 +5298,7 @@ rect_rounded:
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:763
+			// @loc ui2d.hydro:810
 			t0 := r_s4
 			t0:32 += 3
 			t1 = 48
@@ -5114,7 +5306,7 @@ rect_rounded:
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:765
+			// @loc ui2d.hydro:812
 			t0 = mem32[r_s0]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5138,7 +5330,7 @@ rect_rounded:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:766
+			// @loc ui2d.hydro:813
 			t0 = mem32[r_s0 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5162,7 +5354,7 @@ rect_rounded:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:767
+			// @loc ui2d.hydro:814
 			t0 = mem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 4]
@@ -5187,8 +5379,8 @@ rect_rounded:
 			mem32[r_s1 + 8] = t0
 			t0 = mem64[stack + frame.e3]
 			mem32[r_s1 + 12] = t0
-			.L79:
-			// @loc ui2d.hydro:768
+			.L83:
+			// @loc ui2d.hydro:815
 			t0 = mem32[r_s0 + 4]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
@@ -5205,8 +5397,8 @@ rect_rounded:
 			mem32[r_s2 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s2 + 12] = t0
-			.L80:
-			// @loc ui2d.hydro:769
+			.L84:
+			// @loc ui2d.hydro:816
 			t0 = mem64[stack + frame.l12]
 			mem32[r_s3] = t0
 			t0 = mem64[stack + frame.l13]
@@ -5215,8 +5407,8 @@ rect_rounded:
 			mem32[r_s3 + 8] = t0
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s3 + 12] = t0
-			.L81:
-			// @loc ui2d.hydro:770
+			.L85:
+			// @loc ui2d.hydro:817
 			t0 = mem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l4]
@@ -5233,8 +5425,8 @@ rect_rounded:
 			mem32[r_s4 + 8] = t0
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s4 + 12] = t0
-			.L82:
-			// @loc ui2d.hydro:772
+			.L86:
+			// @loc ui2d.hydro:819
 			t0 = mem32[r_s0 + 20]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 998277249
@@ -5366,44 +5558,44 @@ rect_rounded:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s1 + 28] = t0
-			.L83:
-			// @loc ui2d.hydro:773
+			.L87:
+			// @loc ui2d.hydro:820
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s2 + 16] = t0
-			// @loc ui2d.hydro:774
+			// @loc ui2d.hydro:821
 			t0 = mem32[r_s1 + 20]
 			mem32[r_s2 + 20] = t0
-			// @loc ui2d.hydro:775
+			// @loc ui2d.hydro:822
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s2 + 24] = t0
-			// @loc ui2d.hydro:776
+			// @loc ui2d.hydro:823
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc ui2d.hydro:777
+			// @loc ui2d.hydro:824
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s3 + 16] = t0
-			// @loc ui2d.hydro:778
+			// @loc ui2d.hydro:825
 			t0 = mem32[r_s1 + 20]
 			mem32[r_s3 + 20] = t0
-			// @loc ui2d.hydro:779
+			// @loc ui2d.hydro:826
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s3 + 24] = t0
-			// @loc ui2d.hydro:780
+			// @loc ui2d.hydro:827
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:781
+			// @loc ui2d.hydro:828
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s4 + 16] = t0
-			// @loc ui2d.hydro:782
+			// @loc ui2d.hydro:829
 			t0 = mem32[r_s1 + 20]
 			mem32[r_s4 + 20] = t0
-			// @loc ui2d.hydro:783
+			// @loc ui2d.hydro:830
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s4 + 24] = t0
-			// @loc ui2d.hydro:784
+			// @loc ui2d.hydro:831
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s4 + 28] = t0
-			// @loc ui2d.hydro:786
+			// @loc ui2d.hydro:833
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s1 + 32] = t0
 			t0 = mem64[stack + frame.l5]
@@ -5412,8 +5604,8 @@ rect_rounded:
 			mem32[r_s1 + 40] = t0
 			movi @t0, 1082130432
 			mem32[r_s1 + 44] = t0
-			.L84:
-			// @loc ui2d.hydro:787
+			.L88:
+			// @loc ui2d.hydro:834
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s2 + 32] = t0
 			t0 = mem64[stack + frame.l5]
@@ -5422,8 +5614,8 @@ rect_rounded:
 			mem32[r_s2 + 40] = t0
 			movi @t0, 1082130432
 			mem32[r_s2 + 44] = t0
-			.L85:
-			// @loc ui2d.hydro:788
+			.L89:
+			// @loc ui2d.hydro:835
 			a0 := r_s3
 			a1 = mem64[stack + frame.l4]
 			a2 = mem64[stack + frame.l5]
@@ -5437,7 +5629,7 @@ rect_rounded:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:789
+			// @loc ui2d.hydro:836
 			a0 := r_s4
 			a1 = mem64[stack + frame.l4]
 			a2 = mem64[stack + frame.l5]
@@ -5451,33 +5643,33 @@ rect_rounded:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:790
+			// @loc ui2d.hydro:837
 			r0 = 0
-			.L73:
+			.L77:
 		end
 		ret
 	end
 
-// @hydro-local shadow b *Ui2dBatcher ui2d.hydro 793 1 2 0 8 7
-// @hydro-local shadow desc const*UiShadow ui2d.hydro 793 1 1 0 8 7
-// @hydro-local shadow base u32 ui2d.hydro 796 1 4 0 4 6
-// @hydro-local shadow rc i32 ui2d.hydro 796 1 0 0 4 6
-// @hydro-local shadow blur f32 ui2d.hydro 800 0 0 16 4 2
-// @hydro-local shadow pad f32 ui2d.hydro 802 0 0 24 4 2
-// @hydro-local shadow hw f32 ui2d.hydro 803 0 0 32 4 2
-// @hydro-local shadow hh f32 ui2d.hydro 804 0 0 40 4 2
-// @hydro-local shadow ehw f32 ui2d.hydro 805 0 0 48 4 2
-// @hydro-local shadow ehh f32 ui2d.hydro 806 0 0 56 4 2
-// @hydro-local shadow vs *UiVertex ui2d.hydro 808 0 0 64 8 2
-// @hydro-local shadow v0 *UiVertex ui2d.hydro 809 1 0 0 8 6
-// @hydro-local shadow v1 *UiVertex ui2d.hydro 810 1 2 0 8 6
-// @hydro-local shadow v2 *UiVertex ui2d.hydro 811 1 3 0 8 6
-// @hydro-local shadow v3 *UiVertex ui2d.hydro 812 1 4 0 8 6
-// @hydro-local shadow x0 f32 ui2d.hydro 814 0 0 72 4 2
-// @hydro-local shadow y0 f32 ui2d.hydro 815 0 0 80 4 2
-// @hydro-local shadow x1 f32 ui2d.hydro 816 0 0 88 4 2
-// @hydro-local shadow y1 f32 ui2d.hydro 817 0 0 96 4 2
-// @loc ui2d.hydro:793
+// @hydro-local shadow b *Ui2dBatcher ui2d.hydro 840 1 2 0 8 7
+// @hydro-local shadow desc const*UiShadow ui2d.hydro 840 1 1 0 8 7
+// @hydro-local shadow base u32 ui2d.hydro 843 1 4 0 4 6
+// @hydro-local shadow rc i32 ui2d.hydro 843 1 0 0 4 6
+// @hydro-local shadow blur f32 ui2d.hydro 847 0 0 16 4 2
+// @hydro-local shadow pad f32 ui2d.hydro 849 0 0 24 4 2
+// @hydro-local shadow hw f32 ui2d.hydro 850 0 0 32 4 2
+// @hydro-local shadow hh f32 ui2d.hydro 851 0 0 40 4 2
+// @hydro-local shadow ehw f32 ui2d.hydro 852 0 0 48 4 2
+// @hydro-local shadow ehh f32 ui2d.hydro 853 0 0 56 4 2
+// @hydro-local shadow vs *UiVertex ui2d.hydro 855 0 0 64 8 2
+// @hydro-local shadow v0 *UiVertex ui2d.hydro 856 1 0 0 8 6
+// @hydro-local shadow v1 *UiVertex ui2d.hydro 857 1 2 0 8 6
+// @hydro-local shadow v2 *UiVertex ui2d.hydro 858 1 3 0 8 6
+// @hydro-local shadow v3 *UiVertex ui2d.hydro 859 1 4 0 8 6
+// @hydro-local shadow x0 f32 ui2d.hydro 861 0 0 72 4 2
+// @hydro-local shadow y0 f32 ui2d.hydro 862 0 0 80 4 2
+// @hydro-local shadow x1 f32 ui2d.hydro 863 0 0 88 4 2
+// @hydro-local shadow y1 f32 ui2d.hydro 864 0 0 96 4 2
+// @loc ui2d.hydro:840
 align 4
 shadow:
 	do
@@ -5488,13 +5680,13 @@ shadow:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l15: u64, l16: u64, l17: u64, l18: u64), outargs 48, align 16
 			r_s2 := a0
 			r_s1 := a1
-			// @loc ui2d.hydro:794
+			// @loc ui2d.hydro:841
 			if r_s1 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L86
+				goto .L90
 			end
-			// @loc ui2d.hydro:795
+			// @loc ui2d.hydro:842
 			t0 = mem32[r_s1 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5508,10 +5700,10 @@ shadow:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L88
+				b.ls .L92
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L88
+				jae .L92
 			end
 			t0 = mem32[r_s1 + 12]
 			if_arch aarch64
@@ -5526,21 +5718,21 @@ shadow:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L88
+				b.ls .L92
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L88
+				jae .L92
 			end
 			t0 = mem32[r_s1 + 20]
 			t0:32 &= 255
 			if t0 ~= 0 then
-				goto .L87
+				goto .L91
 			end
-			.L88:
+			.L92:
 			r0 = 0
-			goto .L86
-			.L87:
-			// @loc ui2d.hydro:796
+			goto .L90
+			.L91:
+			// @loc ui2d.hydro:843
 			a0 := r_s2
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -5548,17 +5740,17 @@ shadow:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:797
+			// @loc ui2d.hydro:844
 			if r_s0 == 1 then
 				r0 = 0
-				goto .L86
+				goto .L90
 			end
-			// @loc ui2d.hydro:798
+			// @loc ui2d.hydro:845
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L86
+				goto .L90
 			end
-			// @loc ui2d.hydro:800
+			// @loc ui2d.hydro:847
 			t0 = mem32[r_s1 + 16]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5571,7 +5763,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:801
+			// @loc ui2d.hydro:848
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -5586,10 +5778,10 @@ shadow:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L89
+				b.pl .L93
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L89
+				jbe .L93
 			end
 			movi @t0, 1065353216
 			if_arch aarch64
@@ -5603,8 +5795,8 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L89:
-			// @loc ui2d.hydro:802
+			.L93:
+			// @loc ui2d.hydro:849
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -5628,7 +5820,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:803
+			// @loc ui2d.hydro:850
 			t0 = mem32[r_s1 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5652,7 +5844,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:804
+			// @loc ui2d.hydro:851
 			t0 = mem32[r_s1 + 12]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5676,7 +5868,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:805
+			// @loc ui2d.hydro:852
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -5700,7 +5892,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:806
+			// @loc ui2d.hydro:853
 			addr_stack @t1, frame.l7
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -5724,19 +5916,19 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:808
+			// @loc ui2d.hydro:855
 			t0 := r_s2
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l10] = t0
-			// @loc ui2d.hydro:809
+			// @loc ui2d.hydro:856
 			t0 := r_s4
 			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.l10]
 			t0 += t1
 			r_s0 := t0
-			// @loc ui2d.hydro:810
+			// @loc ui2d.hydro:857
 			t0 := r_s4
 			t0:32 += 1
 			t1 = 48
@@ -5744,7 +5936,7 @@ shadow:
 			t1 = mem64[stack + frame.l10]
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:811
+			// @loc ui2d.hydro:858
 			t0 := r_s4
 			t0:32 += 2
 			t1 = 48
@@ -5752,7 +5944,7 @@ shadow:
 			t1 = mem64[stack + frame.l10]
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:812
+			// @loc ui2d.hydro:859
 			t0 := r_s4
 			t0:32 += 3
 			t1 = 48
@@ -5760,7 +5952,7 @@ shadow:
 			t1 = mem64[stack + frame.l10]
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:814
+			// @loc ui2d.hydro:861
 			t0 = mem32[r_s1]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5784,7 +5976,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:815
+			// @loc ui2d.hydro:862
 			t0 = mem32[r_s1 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5808,7 +6000,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:816
+			// @loc ui2d.hydro:863
 			t0 = mem32[r_s1]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5843,7 +6035,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:817
+			// @loc ui2d.hydro:864
 			t0 = mem32[r_s1 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5878,7 +6070,7 @@ shadow:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:818
+			// @loc ui2d.hydro:865
 			t0 = mem64[stack + frame.l8]
 			t1 = 1
 			t1 <<= 31
@@ -5899,8 +6091,8 @@ shadow:
 			mem32[r_s0 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s0 + 12] = t0
-			.L90:
-			// @loc ui2d.hydro:819
+			.L94:
+			// @loc ui2d.hydro:866
 			t0 = mem64[stack + frame.l9]
 			t1 = 1
 			t1 <<= 31
@@ -5915,8 +6107,8 @@ shadow:
 			mem32[r_s2 + 8] = t0
 			t0 = mem64[stack + frame.e0]
 			mem32[r_s2 + 12] = t0
-			.L91:
-			// @loc ui2d.hydro:820
+			.L95:
+			// @loc ui2d.hydro:867
 			t0 = mem64[stack + frame.l17]
 			mem32[r_s3] = t0
 			t0 = mem64[stack + frame.l18]
@@ -5925,8 +6117,8 @@ shadow:
 			mem32[r_s3 + 8] = t0
 			t0 = mem64[stack + frame.l9]
 			mem32[r_s3 + 12] = t0
-			.L92:
-			// @loc ui2d.hydro:821
+			.L96:
+			// @loc ui2d.hydro:868
 			t0 = mem64[stack + frame.l8]
 			t1 = 1
 			t1 <<= 31
@@ -5941,8 +6133,8 @@ shadow:
 			mem32[r_s4 + 8] = t0
 			t0 = mem64[stack + frame.l9]
 			mem32[r_s4 + 12] = t0
-			.L93:
-			// @loc ui2d.hydro:823
+			.L97:
+			// @loc ui2d.hydro:870
 			t0 = mem32[r_s1 + 20]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 998277249
@@ -6074,8 +6266,8 @@ shadow:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s0 + 28] = t0
-			.L94:
-			// @loc ui2d.hydro:824
+			.L98:
+			// @loc ui2d.hydro:871
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s2 + 16] = t0
 			t0 = mem32[r_s0 + 20]
@@ -6084,7 +6276,7 @@ shadow:
 			mem32[r_s2 + 24] = t0
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc ui2d.hydro:825
+			// @loc ui2d.hydro:872
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s3 + 16] = t0
 			t0 = mem32[r_s0 + 20]
@@ -6093,7 +6285,7 @@ shadow:
 			mem32[r_s3 + 24] = t0
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:826
+			// @loc ui2d.hydro:873
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s4 + 16] = t0
 			t0 = mem32[r_s0 + 20]
@@ -6102,7 +6294,7 @@ shadow:
 			mem32[r_s4 + 24] = t0
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s4 + 28] = t0
-			// @loc ui2d.hydro:828
+			// @loc ui2d.hydro:875
 			t0 = mem64[stack + frame.l6]
 			mem32[r_s0 + 32] = t0
 			t0 = mem64[stack + frame.l7]
@@ -6111,8 +6303,8 @@ shadow:
 			mem32[r_s0 + 40] = t0
 			movi @t0, 1086324736
 			mem32[r_s0 + 44] = t0
-			.L95:
-			// @loc ui2d.hydro:829
+			.L99:
+			// @loc ui2d.hydro:876
 			t0 = mem64[stack + frame.l6]
 			mem32[r_s2 + 32] = t0
 			t0 = mem64[stack + frame.l7]
@@ -6121,8 +6313,8 @@ shadow:
 			mem32[r_s2 + 40] = t0
 			movi @t0, 1086324736
 			mem32[r_s2 + 44] = t0
-			.L96:
-			// @loc ui2d.hydro:830
+			.L100:
+			// @loc ui2d.hydro:877
 			a0 := r_s3
 			a1 = mem64[stack + frame.l6]
 			a2 = mem64[stack + frame.l7]
@@ -6136,7 +6328,7 @@ shadow:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:831
+			// @loc ui2d.hydro:878
 			a0 := r_s4
 			a1 = mem64[stack + frame.l6]
 			a2 = mem64[stack + frame.l7]
@@ -6150,33 +6342,33 @@ shadow:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:832
+			// @loc ui2d.hydro:879
 			r0 = 0
-			.L86:
+			.L90:
 		end
 		ret
 	end
 
-// @hydro-local rect_border b *Ui2dBatcher ui2d.hydro 835 1 2 0 8 7
-// @hydro-local rect_border desc const*UiRectBorder ui2d.hydro 835 1 0 0 8 7
-// @hydro-local rect_border base u32 ui2d.hydro 840 1 4 0 4 6
-// @hydro-local rect_border rc i32 ui2d.hydro 840 1 1 0 4 6
-// @hydro-local rect_border hw f32 ui2d.hydro 844 0 0 32 4 2
-// @hydro-local rect_border hh f32 ui2d.hydro 845 0 0 40 4 2
-// @hydro-local rect_border max_r f32 ui2d.hydro 846 0 0 48 4 2
-// @hydro-local rect_border rad f32 ui2d.hydro 849 0 0 56 4 2
-// @hydro-local rect_border bw_f f32 ui2d.hydro 852 0 0 64 4 2
-// @hydro-local rect_border bw_i i32 ui2d.hydro 855 1 1 0 4 6
-// @hydro-local rect_border bw f32 ui2d.hydro 858 0 0 72 4 2
-// @hydro-local rect_border encoded f32 ui2d.hydro 859 0 0 80 4 2
-// @hydro-local rect_border vs *UiVertex ui2d.hydro 861 0 0 88 8 2
-// @hydro-local rect_border v0 *UiVertex ui2d.hydro 862 1 1 0 8 6
-// @hydro-local rect_border v1 *UiVertex ui2d.hydro 863 1 2 0 8 6
-// @hydro-local rect_border v2 *UiVertex ui2d.hydro 864 1 3 0 8 6
-// @hydro-local rect_border v3 *UiVertex ui2d.hydro 865 1 4 0 8 6
-// @hydro-local rect_border x1 f32 ui2d.hydro 867 0 0 96 4 2
-// @hydro-local rect_border y1 f32 ui2d.hydro 868 0 0 104 4 2
-// @loc ui2d.hydro:835
+// @hydro-local rect_border b *Ui2dBatcher ui2d.hydro 882 1 2 0 8 7
+// @hydro-local rect_border desc const*UiRectBorder ui2d.hydro 882 1 0 0 8 7
+// @hydro-local rect_border base u32 ui2d.hydro 887 1 4 0 4 6
+// @hydro-local rect_border rc i32 ui2d.hydro 887 1 1 0 4 6
+// @hydro-local rect_border hw f32 ui2d.hydro 891 0 0 32 4 2
+// @hydro-local rect_border hh f32 ui2d.hydro 892 0 0 40 4 2
+// @hydro-local rect_border max_r f32 ui2d.hydro 893 0 0 48 4 2
+// @hydro-local rect_border rad f32 ui2d.hydro 896 0 0 56 4 2
+// @hydro-local rect_border bw_f f32 ui2d.hydro 899 0 0 64 4 2
+// @hydro-local rect_border bw_i i32 ui2d.hydro 902 1 1 0 4 6
+// @hydro-local rect_border bw f32 ui2d.hydro 905 0 0 72 4 2
+// @hydro-local rect_border encoded f32 ui2d.hydro 906 0 0 80 4 2
+// @hydro-local rect_border vs *UiVertex ui2d.hydro 908 0 0 88 8 2
+// @hydro-local rect_border v0 *UiVertex ui2d.hydro 909 1 1 0 8 6
+// @hydro-local rect_border v1 *UiVertex ui2d.hydro 910 1 2 0 8 6
+// @hydro-local rect_border v2 *UiVertex ui2d.hydro 911 1 3 0 8 6
+// @hydro-local rect_border v3 *UiVertex ui2d.hydro 912 1 4 0 8 6
+// @hydro-local rect_border x1 f32 ui2d.hydro 914 0 0 96 4 2
+// @hydro-local rect_border y1 f32 ui2d.hydro 915 0 0 104 4 2
+// @loc ui2d.hydro:882
 align 4
 rect_border:
 	do
@@ -6187,13 +6379,13 @@ rect_border:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l17: u64, l18: u64), outargs 48, align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc ui2d.hydro:836
+			// @loc ui2d.hydro:883
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L97
+				goto .L101
 			end
-			// @loc ui2d.hydro:837
+			// @loc ui2d.hydro:884
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -6207,10 +6399,10 @@ rect_border:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L99
+				b.ls .L103
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L99
+				jae .L103
 			end
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
@@ -6225,10 +6417,10 @@ rect_border:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L99
+				b.ls .L103
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L99
+				jae .L103
 			end
 			t0 = mem32[r_s0 + 20]
 			if_arch aarch64
@@ -6243,22 +6435,22 @@ rect_border:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L99
+				b.ls .L103
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L99
+				jae .L103
 			end
 			t0 = mem32[r_s0 + 24]
 			t0:32 &= 255
 			if t0 ~= 0 then
-				goto .L98
+				goto .L102
 			end
-			.L99:
-			// @loc ui2d.hydro:838
+			.L103:
+			// @loc ui2d.hydro:885
 			r0 = 0
-			goto .L97
-			.L98:
-			// @loc ui2d.hydro:840
+			goto .L101
+			.L102:
+			// @loc ui2d.hydro:887
 			a0 := r_s2
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -6266,17 +6458,17 @@ rect_border:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:841
+			// @loc ui2d.hydro:888
 			if r_s1 == 1 then
 				r0 = 0
-				goto .L97
+				goto .L101
 			end
-			// @loc ui2d.hydro:842
+			// @loc ui2d.hydro:889
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L97
+				goto .L101
 			end
-			// @loc ui2d.hydro:844
+			// @loc ui2d.hydro:891
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -6300,7 +6492,7 @@ rect_border:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:845
+			// @loc ui2d.hydro:892
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -6324,7 +6516,7 @@ rect_border:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:846
+			// @loc ui2d.hydro:893
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -6337,7 +6529,7 @@ rect_border:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:847
+			// @loc ui2d.hydro:894
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -6349,162 +6541,6 @@ rect_border:
 				ldr s1, [@t1]
 			elseif_arch x86
 				movss xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.pl .L100
-			elseif_arch x86
-				ucomiss xmm1, xmm0
-				jbe .L100
-			end
-			addr_stack @t1, frame.l5
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l6
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			.L100:
-			// @loc ui2d.hydro:848
-			addr_stack @t1, frame.l6
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			movi @t0, 1149222912
-			if_arch aarch64
-				fmov s1, @t0:32
-			elseif_arch x86
-				movd xmm1, @t0:32
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.le .L101
-			elseif_arch x86
-				ucomiss xmm0, xmm1
-				jbe .L101
-			end
-			movi @t0, 1149222912
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			addr_stack @t1, frame.l6
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			.L101:
-			// @loc ui2d.hydro:849
-			t0 = mem32[r_s0 + 16]
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			addr_stack @t1, frame.l7
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc ui2d.hydro:850
-			addr_stack @t1, frame.l7
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.pl .L102
-			elseif_arch x86
-				ucomiss xmm1, xmm0
-				jbe .L102
-			end
-			if_arch aarch64
-				fmov s0, wzr
-			elseif_arch x86
-				xorps xmm0, xmm0
-			end
-			addr_stack @t1, frame.l7
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			.L102:
-			// @loc ui2d.hydro:851
-			addr_stack @t1, frame.l7
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l6
-			if_arch aarch64
-				ldr s1, [@t1]
-			elseif_arch x86
-				movss xmm1, [@t1]
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.le .L103
-			elseif_arch x86
-				ucomiss xmm0, xmm1
-				jbe .L103
-			end
-			addr_stack @t1, frame.l6
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l7
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			.L103:
-			// @loc ui2d.hydro:852
-			t0 = mem32[r_s0 + 20]
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			addr_stack @t1, frame.l8
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc ui2d.hydro:853
-			addr_stack @t1, frame.l8
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			movi @t0, 1065353216
-			if_arch aarch64
-				fmov s1, @t0:32
-			elseif_arch x86
-				movd xmm1, @t0:32
 			end
 			if_arch aarch64
 				fcmp s0, s1
@@ -6513,21 +6549,21 @@ rect_border:
 				ucomiss xmm1, xmm0
 				jbe .L104
 			end
-			movi @t0, 1065353216
+			addr_stack @t1, frame.l5
 			if_arch aarch64
-				fmov s0, @t0:32
+				ldr s0, [@t1]
 			elseif_arch x86
-				movd xmm0, @t0:32
+				movss xmm0, [@t1]
 			end
-			addr_stack @t1, frame.l8
+			addr_stack @t1, frame.l6
 			if_arch aarch64
 				str s0, [@t1]
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
 			.L104:
-			// @loc ui2d.hydro:854
-			addr_stack @t1, frame.l8
+			// @loc ui2d.hydro:895
+			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
 			elseif_arch x86
@@ -6552,14 +6588,170 @@ rect_border:
 			elseif_arch x86
 				movd xmm0, @t0:32
 			end
-			addr_stack @t1, frame.l8
+			addr_stack @t1, frame.l6
 			if_arch aarch64
 				str s0, [@t1]
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
 			.L105:
-			// @loc ui2d.hydro:855
+			// @loc ui2d.hydro:896
+			t0 = mem32[r_s0 + 16]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l7
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:897
+			addr_stack @t1, frame.l7
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.pl .L106
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jbe .L106
+			end
+			if_arch aarch64
+				fmov s0, wzr
+			elseif_arch x86
+				xorps xmm0, xmm0
+			end
+			addr_stack @t1, frame.l7
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L106:
+			// @loc ui2d.hydro:898
+			addr_stack @t1, frame.l7
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l6
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L107
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L107
+			end
+			addr_stack @t1, frame.l6
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l7
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L107:
+			// @loc ui2d.hydro:899
+			t0 = mem32[r_s0 + 20]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l8
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:900
+			addr_stack @t1, frame.l8
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			movi @t0, 1065353216
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.pl .L108
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jbe .L108
+			end
+			movi @t0, 1065353216
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l8
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L108:
+			// @loc ui2d.hydro:901
+			addr_stack @t1, frame.l8
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			movi @t0, 1149222912
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L109
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L109
+			end
+			movi @t0, 1149222912
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l8
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			.L109:
+			// @loc ui2d.hydro:902
 			addr_stack @t1, frame.l8
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -6591,15 +6783,15 @@ rect_border:
 			end
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:856
+			// @loc ui2d.hydro:903
 			if r_s1 <s 1 then
 				r_s1 = 1
 			end
-			// @loc ui2d.hydro:857
+			// @loc ui2d.hydro:904
 			if r_s1 >s 1023 then
 				r_s1 = 1023
 			end
-			// @loc ui2d.hydro:858
+			// @loc ui2d.hydro:905
 			t0 := r_s1
 			if_arch aarch64
 				scvtf s0, @t0
@@ -6619,7 +6811,7 @@ rect_border:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:859
+			// @loc ui2d.hydro:906
 			addr_stack @t1, frame.l10
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -6654,19 +6846,19 @@ rect_border:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:861
+			// @loc ui2d.hydro:908
 			t0 := r_s2
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l12] = t0
-			// @loc ui2d.hydro:862
+			// @loc ui2d.hydro:909
 			t0 := r_s4
 			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.l12]
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:863
+			// @loc ui2d.hydro:910
 			t0 := r_s4
 			t0:32 += 1
 			t1 = 48
@@ -6674,7 +6866,7 @@ rect_border:
 			t1 = mem64[stack + frame.l12]
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:864
+			// @loc ui2d.hydro:911
 			t0 := r_s4
 			t0:32 += 2
 			t1 = 48
@@ -6682,7 +6874,7 @@ rect_border:
 			t1 = mem64[stack + frame.l12]
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:865
+			// @loc ui2d.hydro:912
 			t0 := r_s4
 			t0:32 += 3
 			t1 = 48
@@ -6690,7 +6882,7 @@ rect_border:
 			t1 = mem64[stack + frame.l12]
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:867
+			// @loc ui2d.hydro:914
 			t0 = mem32[r_s0]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -6714,7 +6906,7 @@ rect_border:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:868
+			// @loc ui2d.hydro:915
 			t0 = mem32[r_s0 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -6738,7 +6930,7 @@ rect_border:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:869
+			// @loc ui2d.hydro:916
 			t0 = mem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 4]
@@ -6763,8 +6955,8 @@ rect_border:
 			mem32[r_s1 + 8] = t0
 			t0 = mem64[stack + frame.e3]
 			mem32[r_s1 + 12] = t0
-			.L106:
-			// @loc ui2d.hydro:870
+			.L110:
+			// @loc ui2d.hydro:917
 			t0 = mem32[r_s0 + 4]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
@@ -6781,8 +6973,8 @@ rect_border:
 			mem32[r_s2 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s2 + 12] = t0
-			.L107:
-			// @loc ui2d.hydro:871
+			.L111:
+			// @loc ui2d.hydro:918
 			t0 = mem64[stack + frame.l17]
 			mem32[r_s3] = t0
 			t0 = mem64[stack + frame.l18]
@@ -6791,8 +6983,8 @@ rect_border:
 			mem32[r_s3 + 8] = t0
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s3 + 12] = t0
-			.L108:
-			// @loc ui2d.hydro:872
+			.L112:
+			// @loc ui2d.hydro:919
 			t0 = mem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l4]
@@ -6809,8 +7001,8 @@ rect_border:
 			mem32[r_s4 + 8] = t0
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s4 + 12] = t0
-			.L109:
-			// @loc ui2d.hydro:874
+			.L113:
+			// @loc ui2d.hydro:921
 			t0 = mem32[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 998277249
@@ -6942,8 +7134,8 @@ rect_border:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s1 + 28] = t0
-			.L110:
-			// @loc ui2d.hydro:875
+			.L114:
+			// @loc ui2d.hydro:922
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s2 + 16] = t0
 			t0 = mem32[r_s1 + 20]
@@ -6952,7 +7144,7 @@ rect_border:
 			mem32[r_s2 + 24] = t0
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc ui2d.hydro:876
+			// @loc ui2d.hydro:923
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s3 + 16] = t0
 			t0 = mem32[r_s1 + 20]
@@ -6961,7 +7153,7 @@ rect_border:
 			mem32[r_s3 + 24] = t0
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:877
+			// @loc ui2d.hydro:924
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s4 + 16] = t0
 			t0 = mem32[r_s1 + 20]
@@ -6970,7 +7162,7 @@ rect_border:
 			mem32[r_s4 + 24] = t0
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s4 + 28] = t0
-			// @loc ui2d.hydro:879
+			// @loc ui2d.hydro:926
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s1 + 32] = t0
 			t0 = mem64[stack + frame.l5]
@@ -6979,8 +7171,8 @@ rect_border:
 			mem32[r_s1 + 40] = t0
 			movi @t0, 1088421888
 			mem32[r_s1 + 44] = t0
-			.L111:
-			// @loc ui2d.hydro:880
+			.L115:
+			// @loc ui2d.hydro:927
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s2 + 32] = t0
 			t0 = mem64[stack + frame.l5]
@@ -6989,8 +7181,8 @@ rect_border:
 			mem32[r_s2 + 40] = t0
 			movi @t0, 1088421888
 			mem32[r_s2 + 44] = t0
-			.L112:
-			// @loc ui2d.hydro:881
+			.L116:
+			// @loc ui2d.hydro:928
 			a0 := r_s3
 			a1 = mem64[stack + frame.l4]
 			a2 = mem64[stack + frame.l5]
@@ -7004,7 +7196,7 @@ rect_border:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:882
+			// @loc ui2d.hydro:929
 			a0 := r_s4
 			a1 = mem64[stack + frame.l4]
 			a2 = mem64[stack + frame.l5]
@@ -7018,19 +7210,19 @@ rect_border:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:883
+			// @loc ui2d.hydro:930
 			r0 = 0
-			.L97:
+			.L101:
 		end
 		ret
 	end
 
-// @hydro-local rect_outline b *Ui2dBatcher ui2d.hydro 886 1 2 0 8 7
-// @hydro-local rect_outline desc const*UiOutline ui2d.hydro 886 1 0 0 8 7
-// @hydro-local rect_outline t f32 ui2d.hydro 891 1 3 0 4 6
-// @hydro-local rect_outline rc i32 ui2d.hydro 895 1 1 0 4 6
-// @hydro-local rect_outline mid_h f32 ui2d.hydro 899 1 4 0 4 6
-// @loc ui2d.hydro:886
+// @hydro-local rect_outline b *Ui2dBatcher ui2d.hydro 933 1 2 0 8 7
+// @hydro-local rect_outline desc const*UiOutline ui2d.hydro 933 1 0 0 8 7
+// @hydro-local rect_outline t f32 ui2d.hydro 938 1 3 0 4 6
+// @hydro-local rect_outline rc i32 ui2d.hydro 942 1 1 0 4 6
+// @hydro-local rect_outline mid_h f32 ui2d.hydro 946 1 4 0 4 6
+// @loc ui2d.hydro:933
 align 4
 rect_outline:
 	do
@@ -7041,13 +7233,13 @@ rect_outline:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs 48, align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc ui2d.hydro:887
+			// @loc ui2d.hydro:934
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L113
+				goto .L117
 			end
-			// @loc ui2d.hydro:888
+			// @loc ui2d.hydro:935
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7061,10 +7253,10 @@ rect_outline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L115
+				b.ls .L119
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L115
+				jae .L119
 			end
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
@@ -7079,10 +7271,10 @@ rect_outline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L115
+				b.ls .L119
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L115
+				jae .L119
 			end
 			t0 = mem32[r_s0 + 16]
 			if_arch aarch64
@@ -7097,20 +7289,20 @@ rect_outline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L114
+				b.hi .L118
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L114
+				jb .L118
 			end
-			.L115:
-			// @loc ui2d.hydro:889
+			.L119:
+			// @loc ui2d.hydro:936
 			r0 = 0
-			goto .L113
-			.L114:
-			// @loc ui2d.hydro:891
+			goto .L117
+			.L118:
+			// @loc ui2d.hydro:938
 			t0 = mem32[r_s0 + 16]
 			r_s3 := t0
-			// @loc ui2d.hydro:892
+			// @loc ui2d.hydro:939
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7136,10 +7328,10 @@ rect_outline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ge .L117
+				b.ge .L121
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jae .L117
+				jae .L121
 			end
 			t0 := r_s3
 			if_arch aarch64
@@ -7166,13 +7358,13 @@ rect_outline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.lt .L116
+				b.lt .L120
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jb .L116
+				jb .L120
 			end
-			.L117:
-			// @loc ui2d.hydro:893
+			.L121:
+			// @loc ui2d.hydro:940
 			a0 := r_s2
 			t0 = mem32[r_s0]
 			a1 := t0
@@ -7197,9 +7389,9 @@ rect_outline:
 				mov x5, @t0
 			end
 			invoke rect
-			goto .L113
-			.L116:
-			// @loc ui2d.hydro:895
+			goto .L117
+			.L120:
+			// @loc ui2d.hydro:942
 			a0 := r_s2
 			t0 = mem32[r_s0]
 			a1 := t0
@@ -7227,12 +7419,12 @@ rect_outline:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:896
+			// @loc ui2d.hydro:943
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L113
+				goto .L117
 			end
-			// @loc ui2d.hydro:897
+			// @loc ui2d.hydro:944
 			a0 := r_s2
 			t0 = mem32[r_s0]
 			a1 := t0
@@ -7292,12 +7484,12 @@ rect_outline:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:898
+			// @loc ui2d.hydro:945
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L113
+				goto .L117
 			end
-			// @loc ui2d.hydro:899
+			// @loc ui2d.hydro:946
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7333,7 +7525,7 @@ rect_outline:
 				movd @t0:32, xmm0
 			end
 			r_s4 := t0
-			// @loc ui2d.hydro:900
+			// @loc ui2d.hydro:947
 			a0 := r_s2
 			t0 = mem32[r_s0]
 			a1 := t0
@@ -7381,12 +7573,12 @@ rect_outline:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:901
+			// @loc ui2d.hydro:948
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L113
+				goto .L117
 			end
-			// @loc ui2d.hydro:902
+			// @loc ui2d.hydro:949
 			a0 := r_s2
 			t0 = mem32[r_s0]
 			if_arch aarch64
@@ -7463,42 +7655,1212 @@ rect_outline:
 				mov x5, @t0
 			end
 			invoke rect
-			.L113:
+			.L117:
 		end
 		ret
 	end
 
-// @hydro-local polyline b *Ui2dBatcher ui2d.hydro 906 0 0 48 8 3
-// @hydro-local polyline desc const*UiPolyline ui2d.hydro 906 1 4 0 8 7
-// @hydro-local polyline points const*UiPoint ui2d.hydro 909 0 0 56 8 2
-// @hydro-local polyline segments u32 ui2d.hydro 912 1 3 0 4 6
-// @hydro-local polyline i u32 ui2d.hydro 913 1 0 0 4 4
-// @hydro-local polyline a const*UiPoint ui2d.hydro 914 1 1 0 8 6
-// @hydro-local polyline z const*UiPoint ui2d.hydro 915 1 2 0 8 6
-// @hydro-local polyline rc i32 ui2d.hydro 919 1 0 0 4 6
-// @hydro-local polyline h f32 ui2d.hydro 922 0 0 64 4 2
-// @hydro-local polyline vs *UiVertex ui2d.hydro 923 1 3 0 8 6
-// @hydro-local polyline px f32 ui2d.hydro 924 0 0 72 4 2
-// @hydro-local polyline py f32 ui2d.hydro 925 0 0 80 4 2
-// @hydro-local polyline first u32 ui2d.hydro 926 0 0 88 4 2
-// @hydro-local polyline i u32 ui2d.hydro 927 0 0 96 4 0
-// @hydro-local polyline a const*UiPoint ui2d.hydro 928 1 0 0 8 6
-// @hydro-local polyline z const*UiPoint ui2d.hydro 929 1 1 0 8 6
-// @hydro-local polyline dx f32 ui2d.hydro 930 0 0 104 4 2
-// @hydro-local polyline dy f32 ui2d.hydro 931 0 0 112 4 2
-// @hydro-local polyline length f32 ui2d.hydro 933 0 0 120 4 2
-// @hydro-local polyline nx f32 ui2d.hydro 934 0 0 128 4 2
-// @hydro-local polyline ny f32 ui2d.hydro 935 0 0 136 4 2
-// @hydro-local polyline mx f32 ui2d.hydro 936 0 0 144 4 2
-// @hydro-local polyline my f32 ui2d.hydro 937 0 0 152 4 2
-// @hydro-local polyline base u32 ui2d.hydro 938 0 0 160 4 2
-// @hydro-local polyline status i32 ui2d.hydro 938 1 2 0 4 6
-// @hydro-local polyline k usize ui2d.hydro 940 1 2 0 8 6
-// @hydro-local polyline denom f32 ui2d.hydro 941 0 0 168 4 2
-// @hydro-local polyline scale f32 ui2d.hydro 944 0 0 176 4 2
-// @hydro-local polyline j u64 ui2d.hydro 955 1 0 0 8 4
-// @hydro-local polyline v *UiVertex ui2d.hydro 956 1 1 0 8 6
-// @loc ui2d.hydro:906
+// @hydro-local bezier b *Ui2dBatcher ui2d.hydro 953 1 4 0 8 7
+// @hydro-local bezier curve const*UiPolyline ui2d.hydro 953 1 1 0 8 7
+// @hydro-local bezier scratch *UiPoint ui2d.hydro 953 1 2 0 8 7
+// @hydro-local bezier samples u32 ui2d.hydro 953 0 0 16 4 3
+// @hydro-local bezier p const*UiPoint ui2d.hydro 957 1 0 0 8 6
+// @hydro-local bezier p0 UiPoint ui2d.hydro 958 0 0 24 8 2
+// @hydro-local bezier p1 UiPoint ui2d.hydro 959 0 0 32 8 2
+// @hydro-local bezier p2 UiPoint ui2d.hydro 960 0 0 40 8 2
+// @hydro-local bezier p3 UiPoint ui2d.hydro 961 0 0 48 8 2
+// @hydro-local bezier last u32 ui2d.hydro 970 1 3 0 4 6
+// @hydro-local bezier i u32 ui2d.hydro 972 1 0 0 4 4
+// @hydro-local bezier t f32 ui2d.hydro 973 0 0 56 4 2
+// @hydro-local bezier s f32 ui2d.hydro 974 0 0 64 4 2
+// @hydro-local bezier a f32 ui2d.hydro 975 0 0 72 4 2
+// @hydro-local bezier m f32 ui2d.hydro 976 0 0 80 4 2
+// @hydro-local bezier z f32 ui2d.hydro 977 0 0 88 4 2
+// @hydro-local bezier x f32 ui2d.hydro 978 0 0 96 4 2
+// @hydro-local bezier y f32 ui2d.hydro 979 0 0 104 4 2
+// @hydro-local bezier stroke UiPolyline ui2d.hydro 988 0 0 112 24 2
+// @loc ui2d.hydro:953
+align 4
+bezier:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l5: u64, l6: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u8[24]), align 16
+			r_s4 := a0
+			r_s1 := a1
+			r_s2 := a2
+			t0:32 := a3:32
+			mem64[stack + frame.l3] = t0
+			// @loc ui2d.hydro:954
+			if r_s4 == 0 then
+				goto .L124
+			end
+			if r_s1 == 0 then
+				goto .L124
+			end
+			t0 = mem64[r_s1]
+			if t0 == 0 then
+				goto .L124
+			end
+			if r_s2 ~= 0 then
+				goto .L123
+			end
+			.L124:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L122
+			.L123:
+			// @loc ui2d.hydro:955
+			t0 = mem64[stack + frame.l3]
+			if t0 <u 2 then
+				goto .L126
+			end
+			t0 = mem32[r_s1 + 8]
+			if t0 == 3 then
+				goto .L125
+			end
+			t0 = mem32[r_s1 + 8]
+			if t0 == 4 then
+				goto .L125
+			end
+			.L126:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L122
+			.L125:
+			// @loc ui2d.hydro:956
+			t0 = mem32[r_s1 + 12]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.eq .L127
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L128
+				je .L127
+				.L128:
+			end
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L122
+			.L127:
+			// @loc ui2d.hydro:957
+			t0 = mem64[r_s1]
+			r_s0 := t0
+			// @loc ui2d.hydro:958
+			t0 = 0
+			t0 <<= 3
+			t1 := r_s0
+			t0 += t1
+			addr_stack @t1, frame.l5
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			// @loc ui2d.hydro:959
+			t0 = 1
+			t0 <<= 3
+			t1 := r_s0
+			t0 += t1
+			addr_stack @t1, frame.l6
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			// @loc ui2d.hydro:960
+			t0 = 2
+			t0 <<= 3
+			t1 := r_s0
+			t0 += t1
+			addr_stack @t1, frame.l7
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			// @loc ui2d.hydro:961
+			addr_stack @t0, frame.l7
+			addr_stack @t1, frame.l8
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			// @loc ui2d.hydro:962
+			t0 = mem32[r_s1 + 8]
+			if t0 == 4 then
+				t0 = 3
+				t0 <<= 3
+				t1 := r_s0
+				t0 += t1
+				addr_stack @t1, frame.l8
+				a0 = mem64[t0]
+				mem64[t1] = a0
+			end
+			// @loc ui2d.hydro:963
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L130
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L130
+				jne .L130
+			end
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0 + 4]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L130
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L130
+				jne .L130
+			end
+			addr_stack @t0, frame.l6
+			t0 = mem32[t0]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L130
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L130
+				jne .L130
+			end
+			addr_stack @t0, frame.l6
+			t0 = mem32[t0 + 4]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L130
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L130
+				jne .L130
+			end
+			addr_stack @t0, frame.l7
+			t0 = mem32[t0]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L130
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L130
+				jne .L130
+			end
+			addr_stack @t0, frame.l7
+			t0 = mem32[t0 + 4]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L130
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L130
+				jne .L130
+			end
+			addr_stack @t0, frame.l8
+			t0 = mem32[t0]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L130
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L130
+				jne .L130
+			end
+			addr_stack @t0, frame.l8
+			t0 = mem32[t0 + 4]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.eq .L129
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L131
+				je .L129
+				.L131:
+			end
+			.L130:
+			// @loc ui2d.hydro:967
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L122
+			.L129:
+			// @loc ui2d.hydro:969
+			t0 = mem32[r_s1 + 12]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ls .L133
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jae .L133
+			end
+			t0 := r_s4
+			t0 += 272
+			t0 = mem32[t0 + 8]
+			if t0 == 0 then
+				goto .L133
+			end
+			t0 := r_s4
+			t0 += 272
+			t0 = mem32[t0 + 12]
+			if t0 ~= 0 then
+				goto .L132
+			end
+			.L133:
+			r0 = 0
+			goto .L122
+			.L132:
+			// @loc ui2d.hydro:970
+			t0 = mem64[stack + frame.l3]
+			t0:32 -= 1
+			r_s3 := t0
+			// @loc ui2d.hydro:971
+			t0 = 0
+			t0 <<= 3
+			t1 := r_s2
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l5
+			t1 = mem64[stack + frame.e0]
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			// @loc ui2d.hydro:972
+			t0 = 1
+			r_s0 := t0
+			t0 := r_s3
+			mem64[stack + frame.e0] = t0
+			.L134:
+			t1 = mem64[stack + frame.e0]
+			if r_s0 >=u t1 then
+				goto .L136
+			end
+			// @loc ui2d.hydro:973
+			t0 := r_s0
+			if_arch aarch64
+				scvtf s0, @t0
+				fmov @t0:32, s0
+			elseif_arch x86
+				cvtsi2ss xmm0, @t0
+				movd @t0:32, xmm0
+			end
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			t0 := r_s3
+			if_arch aarch64
+				scvtf s0, @t0
+				fmov @t0:32, s0
+			elseif_arch x86
+				cvtsi2ss xmm0, @t0
+				movd @t0:32, xmm0
+			end
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, s0
+			elseif_arch x86
+				movss xmm1, xmm0
+			end
+			if_arch aarch64
+				fmov s0, s2
+			elseif_arch x86
+				movss xmm0, xmm2
+			end
+			if_arch aarch64
+				fdiv s0, s0, s1
+			elseif_arch x86
+				divss xmm0, xmm1
+			end
+			addr_stack @t1, frame.l11
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:974
+			movi @t0, 1065353216
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l11
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			addr_stack @t1, frame.l12
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:975
+			addr_stack @t1, frame.l12
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l12
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			addr_stack @t1, frame.l13
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:976
+			movi @t0, 1073741824
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l12
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			addr_stack @t1, frame.l11
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			addr_stack @t1, frame.l14
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:977
+			addr_stack @t1, frame.l11
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l11
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			addr_stack @t1, frame.l15
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:978
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l13
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			addr_stack @t0, frame.l6
+			t0 = mem32[t0]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l14
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			addr_stack @t0, frame.l7
+			t0 = mem32[t0]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l15
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:979
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0 + 4]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l13
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			addr_stack @t0, frame.l6
+			t0 = mem32[t0 + 4]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l14
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			if_arch aarch64
+				fmov s2, s0
+			elseif_arch x86
+				movss xmm2, xmm0
+			end
+			addr_stack @t0, frame.l7
+			t0 = mem32[t0 + 4]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			addr_stack @t1, frame.l15
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			addr_stack @t1, frame.l17
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:980
+			t0 = mem32[r_s1 + 8]
+			if t0 == 4 then
+				// @loc ui2d.hydro:981
+				addr_stack @t1, frame.l12
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l16
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s2, s0
+				elseif_arch x86
+					movss xmm2, xmm0
+				end
+				addr_stack @t0, frame.l6
+				t0 = mem32[t0]
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l13
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s3, s0
+				elseif_arch x86
+					movss xmm3, xmm0
+				end
+				addr_stack @t0, frame.l7
+				t0 = mem32[t0]
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l14
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fadd s0, s0, s3
+				elseif_arch x86
+					addss xmm0, xmm3
+				end
+				if_arch aarch64
+					fmov s3, s0
+				elseif_arch x86
+					movss xmm3, xmm0
+				end
+				addr_stack @t0, frame.l8
+				t0 = mem32[t0]
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fadd s0, s0, s3
+				elseif_arch x86
+					addss xmm0, xmm3
+				end
+				addr_stack @t1, frame.l11
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fadd s0, s0, s2
+				elseif_arch x86
+					addss xmm0, xmm2
+				end
+				addr_stack @t1, frame.l16
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+				// @loc ui2d.hydro:982
+				addr_stack @t1, frame.l12
+				if_arch aarch64
+					ldr s0, [@t1]
+				elseif_arch x86
+					movss xmm0, [@t1]
+				end
+				addr_stack @t1, frame.l17
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s2, s0
+				elseif_arch x86
+					movss xmm2, xmm0
+				end
+				addr_stack @t0, frame.l6
+				t0 = mem32[t0 + 4]
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l13
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov s3, s0
+				elseif_arch x86
+					movss xmm3, xmm0
+				end
+				addr_stack @t0, frame.l7
+				t0 = mem32[t0 + 4]
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l14
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fadd s0, s0, s3
+				elseif_arch x86
+					addss xmm0, xmm3
+				end
+				if_arch aarch64
+					fmov s3, s0
+				elseif_arch x86
+					movss xmm3, xmm0
+				end
+				addr_stack @t0, frame.l8
+				t0 = mem32[t0 + 4]
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				addr_stack @t1, frame.l15
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fadd s0, s0, s3
+				elseif_arch x86
+					addss xmm0, xmm3
+				end
+				addr_stack @t1, frame.l11
+				if_arch aarch64
+					ldr s1, [@t1]
+				elseif_arch x86
+					movss xmm1, [@t1]
+				end
+				if_arch aarch64
+					fmul s0, s0, s1
+				elseif_arch x86
+					mulss xmm0, xmm1
+				end
+				if_arch aarch64
+					fadd s0, s0, s2
+				elseif_arch x86
+					addss xmm0, xmm2
+				end
+				addr_stack @t1, frame.l17
+				if_arch aarch64
+					str s0, [@t1]
+				elseif_arch x86
+					movss [@t1], xmm0
+				end
+			end
+			// @loc ui2d.hydro:984
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l16
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L138
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L138
+				jne .L138
+			end
+			addr_stack @t1, frame.l17
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l17
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.eq .L137
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L139
+				je .L137
+				.L139:
+			end
+			.L138:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L122
+			.L137:
+			// @loc ui2d.hydro:985
+			t0 := r_s0
+			t0 <<= 3
+			t1 := r_s2
+			t0 += t1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l16]
+			t1 = mem64[stack + frame.e1]
+			mem32[t1] = t0
+			t0 = mem64[stack + frame.l17]
+			t1 = mem64[stack + frame.e1]
+			t1 += 4
+			mem32[t1] = t0
+			.L135:
+			r_s0:32 += 1
+			goto .L134
+			.L136:
+			// @loc ui2d.hydro:987
+			t0 := r_s3
+			t0 <<= 3
+			t1 := r_s2
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l8
+			t1 = mem64[stack + frame.e0]
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			// @loc ui2d.hydro:988
+			t0 := r_s1
+			addr_stack @t1, frame.l18
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			a0 = mem64[t0 + 8]
+			mem64[t1 + 8] = a0
+			a0 = mem64[t0 + 16]
+			mem64[t1 + 16] = a0
+			// @loc ui2d.hydro:989
+			addr_stack @t0, frame.l18
+			t1 := t0
+			t0 := r_s2
+			mem64[t1] = t0
+			// @loc ui2d.hydro:990
+			addr_stack @t0, frame.l18
+			t0 += 8
+			t1 := t0
+			t0 = mem64[stack + frame.l3]
+			mem32[t1] = t0
+			// @loc ui2d.hydro:991
+			a0 := r_s4
+			addr_stack @t0, frame.l18
+			a1 := t0
+			invoke polyline
+			.L122:
+		end
+		ret
+	end
+
+// @hydro-local polyline b *Ui2dBatcher ui2d.hydro 995 0 0 48 8 3
+// @hydro-local polyline desc const*UiPolyline ui2d.hydro 995 1 4 0 8 7
+// @hydro-local polyline points const*UiPoint ui2d.hydro 998 0 0 56 8 2
+// @hydro-local polyline segments u32 ui2d.hydro 1001 1 3 0 4 6
+// @hydro-local polyline i u32 ui2d.hydro 1002 1 0 0 4 4
+// @hydro-local polyline a const*UiPoint ui2d.hydro 1003 1 1 0 8 6
+// @hydro-local polyline z const*UiPoint ui2d.hydro 1004 1 2 0 8 6
+// @hydro-local polyline rc i32 ui2d.hydro 1008 1 0 0 4 6
+// @hydro-local polyline h f32 ui2d.hydro 1011 0 0 64 4 2
+// @hydro-local polyline vs *UiVertex ui2d.hydro 1012 1 3 0 8 6
+// @hydro-local polyline px f32 ui2d.hydro 1013 0 0 72 4 2
+// @hydro-local polyline py f32 ui2d.hydro 1014 0 0 80 4 2
+// @hydro-local polyline first u32 ui2d.hydro 1015 0 0 88 4 2
+// @hydro-local polyline i u32 ui2d.hydro 1016 0 0 96 4 0
+// @hydro-local polyline a const*UiPoint ui2d.hydro 1017 1 0 0 8 6
+// @hydro-local polyline z const*UiPoint ui2d.hydro 1018 1 1 0 8 6
+// @hydro-local polyline dx f32 ui2d.hydro 1019 0 0 104 4 2
+// @hydro-local polyline dy f32 ui2d.hydro 1020 0 0 112 4 2
+// @hydro-local polyline length f32 ui2d.hydro 1022 0 0 120 4 2
+// @hydro-local polyline nx f32 ui2d.hydro 1023 0 0 128 4 2
+// @hydro-local polyline ny f32 ui2d.hydro 1024 0 0 136 4 2
+// @hydro-local polyline mx f32 ui2d.hydro 1025 0 0 144 4 2
+// @hydro-local polyline my f32 ui2d.hydro 1026 0 0 152 4 2
+// @hydro-local polyline base u32 ui2d.hydro 1027 0 0 160 4 2
+// @hydro-local polyline status i32 ui2d.hydro 1027 1 2 0 4 6
+// @hydro-local polyline k usize ui2d.hydro 1029 1 2 0 8 6
+// @hydro-local polyline denom f32 ui2d.hydro 1030 0 0 168 4 2
+// @hydro-local polyline scale f32 ui2d.hydro 1033 0 0 176 4 2
+// @hydro-local polyline j u64 ui2d.hydro 1044 1 0 0 8 4
+// @hydro-local polyline v *UiVertex ui2d.hydro 1045 1 1 0 8 6
+// @loc ui2d.hydro:995
 align 4
 polyline:
 	do
@@ -7509,23 +8871,23 @@ polyline:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l0: u64, l2: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l26: u64, l27: u64), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			r_s4 := a1
-			// @loc ui2d.hydro:907
+			// @loc ui2d.hydro:996
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L120
+				goto .L142
 			end
 			if r_s4 ~= 0 then
-				goto .L119
+				goto .L141
 			end
-			.L120:
+			.L142:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L118
-			.L119:
-			// @loc ui2d.hydro:908
+			goto .L140
+			.L141:
+			// @loc ui2d.hydro:997
 			t0 = mem32[r_s4 + 8]
 			if t0 <u 2 then
-				goto .L122
+				goto .L144
 			end
 			t0 = mem32[r_s4 + 12]
 			if_arch aarch64
@@ -7540,67 +8902,67 @@ polyline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L121
+				b.hi .L143
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L121
+				jb .L143
 			end
-			.L122:
+			.L144:
 			r0 = 0
-			goto .L118
-			.L121:
-			// @loc ui2d.hydro:909
+			goto .L140
+			.L143:
+			// @loc ui2d.hydro:998
 			t0 = mem64[r_s4]
 			mem64[stack + frame.l2] = t0
-			// @loc ui2d.hydro:910
+			// @loc ui2d.hydro:999
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L118
+				goto .L140
 			end
-			// @loc ui2d.hydro:911
+			// @loc ui2d.hydro:1000
 			t0 = mem64[stack + frame.l0]
 			t0 += 272
 			t0 = mem32[t0 + 8]
 			if t0 == 0 then
-				goto .L124
+				goto .L146
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 += 272
 			t0 = mem32[t0 + 12]
 			if t0 ~= 0 then
-				goto .L123
+				goto .L145
 			end
-			.L124:
+			.L146:
 			r0 = 0
-			goto .L118
-			.L123:
-			// @loc ui2d.hydro:912
+			goto .L140
+			.L145:
+			// @loc ui2d.hydro:1001
 			r_s3 = 0
-			// @loc ui2d.hydro:913
+			// @loc ui2d.hydro:1002
 			t0 = 1
 			r_s0 := t0
 			t0 = mem32[r_s4 + 8]
 			mem64[stack + frame.e0] = t0
-			.L125:
+			.L147:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L127
+				goto .L149
 			end
-			// @loc ui2d.hydro:914
+			// @loc ui2d.hydro:1003
 			t0 := r_s0
 			t0:32 -= 1
 			t0 <<= 3
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:915
+			// @loc ui2d.hydro:1004
 			t0 := r_s0
 			t0 <<= 3
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:916
+			// @loc ui2d.hydro:1005
 			t0 = mem32[r_s1]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7615,11 +8977,11 @@ polyline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L129
+				b.ne .L151
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L129
-				jne .L129
+				jp .L151
+				jne .L151
 			end
 			t0 = mem32[r_s1 + 4]
 			if_arch aarch64
@@ -7635,40 +8997,60 @@ polyline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.eq .L128
+				b.eq .L150
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L130
-				je .L128
-				.L130:
+				jp .L152
+				je .L150
+				.L152:
 			end
-			.L129:
+			.L151:
 			t0 := r_s3
 			t0:32 += 1
 			r_s3 := t0
-			.L128:
-			.L126:
+			.L150:
+			.L148:
 			r_s0:32 += 1
-			goto .L125
-			.L127:
-			// @loc ui2d.hydro:918
+			goto .L147
+			.L149:
+			// @loc ui2d.hydro:1007
 			if r_s3 == 0 then
 				r0 = 0
-				goto .L118
+				goto .L140
 			end
-			// @loc ui2d.hydro:919
+			// @loc ui2d.hydro:1008
+			t0 = mem64[stack + frame.l0]
+			t0 += 272
+			t0 = mem32[t0 + 8]
+			if t0 == 0 then
+				goto .L155
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 += 272
+			t0 = mem32[t0 + 12]
+			if t0 ~= 0 then
+				goto .L154
+			end
+			.L155:
+			t0 = 1
+			goto .L153
+			.L154:
 			a0 = mem64[stack + frame.l0]
-			a1 := r_s3
-			invoke run_fits
-			t0 := r0
-			t0 = sext32(t0)
+			invoke remaining_quads
+			t0:32 := r0:32
+			if r_s3 >u t0 then
+				movi @t0, 18446744073709551611
+				goto .L153
+			end
+			t0 = 0
+			.L153:
 			r_s0 := t0
-			// @loc ui2d.hydro:920
+			// @loc ui2d.hydro:1009
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L118
+				goto .L140
 			end
-			// @loc ui2d.hydro:922
+			// @loc ui2d.hydro:1011
 			t0 = mem32[r_s4 + 12]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7692,12 +9074,12 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:923
+			// @loc ui2d.hydro:1012
 			t0 = mem64[stack + frame.l0]
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			r_s3 := t0
-			// @loc ui2d.hydro:924
+			// @loc ui2d.hydro:1013
 			if_arch aarch64
 				fmov s0, wzr
 			elseif_arch x86
@@ -7709,7 +9091,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:925
+			// @loc ui2d.hydro:1014
 			if_arch aarch64
 				fmov s0, wzr
 			elseif_arch x86
@@ -7721,35 +9103,35 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:926
+			// @loc ui2d.hydro:1015
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 232]
 			mem64[stack + frame.l12] = t0
-			// @loc ui2d.hydro:927
+			// @loc ui2d.hydro:1016
 			t0 = 1
 			mem64[stack + frame.l13] = t0
 			t0 = mem32[r_s4 + 8]
 			mem64[stack + frame.e0] = t0
-			.L131:
+			.L156:
 			t1 = mem64[stack + frame.e0]
 			t0 = mem64[stack + frame.l13]
 			if t0 >=u t1 then
-				goto .L133
+				goto .L158
 			end
-			// @loc ui2d.hydro:928
+			// @loc ui2d.hydro:1017
 			t0 = mem64[stack + frame.l13]
 			t0:32 -= 1
 			t0 <<= 3
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
 			r_s0 := t0
-			// @loc ui2d.hydro:929
+			// @loc ui2d.hydro:1018
 			t0 = mem64[stack + frame.l13]
 			t0 <<= 3
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:930
+			// @loc ui2d.hydro:1019
 			t0 = mem32[r_s1]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7773,7 +9155,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:931
+			// @loc ui2d.hydro:1020
 			t0 = mem32[r_s1 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7797,7 +9179,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:932
+			// @loc ui2d.hydro:1021
 			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -7811,11 +9193,11 @@ polyline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L134
+				b.ne .L159
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L134
-				jne .L134
+				jp .L159
+				jne .L159
 			end
 			addr_stack @t1, frame.l17
 			if_arch aarch64
@@ -7830,15 +9212,15 @@ polyline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L134
+				b.ne .L159
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L134
-				jne .L134
+				jp .L159
+				jne .L159
 			end
-			goto .L132
-			.L134:
-			// @loc ui2d.hydro:933
+			goto .L157
+			.L159:
+			// @loc ui2d.hydro:1022
 			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -7902,7 +9284,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:934
+			// @loc ui2d.hydro:1023
 			addr_stack @t1, frame.l17
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -7933,7 +9315,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:935
+			// @loc ui2d.hydro:1024
 			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -7957,7 +9339,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:936
+			// @loc ui2d.hydro:1025
 			addr_stack @t1, frame.l19
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -7981,7 +9363,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:937
+			// @loc ui2d.hydro:1026
 			addr_stack @t1, frame.l20
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -8005,7 +9387,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:938
+			// @loc ui2d.hydro:1027
 			a0 = mem64[stack + frame.l0]
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -8013,15 +9395,15 @@ polyline:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc ui2d.hydro:939
+			// @loc ui2d.hydro:1028
 			if r_s2 ~= 0 then
 				r0 := r_s2
-				goto .L118
+				goto .L140
 			end
-			// @loc ui2d.hydro:940
+			// @loc ui2d.hydro:1029
 			t0 = mem64[stack + frame.l23]
 			r_s2 := t0
-			// @loc ui2d.hydro:941
+			// @loc ui2d.hydro:1030
 			addr_stack @t1, frame.l10
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -8137,11 +9519,11 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:942
+			// @loc ui2d.hydro:1031
 			t0 = mem64[stack + frame.l23]
 			t1 = mem64[stack + frame.l12]
 			if t0 == t1 then
-				goto .L135
+				goto .L160
 			end
 			addr_stack @t1, frame.l26
 			if_arch aarch64
@@ -8156,12 +9538,12 @@ polyline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L135
+				b.le .L160
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L135
+				jbe .L160
 			end
-			// @loc ui2d.hydro:944
+			// @loc ui2d.hydro:1033
 			addr_stack @t1, frame.l8
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -8185,7 +9567,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:945
+			// @loc ui2d.hydro:1034
 			addr_stack @t1, frame.l26
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -8200,10 +9582,10 @@ polyline:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L136
+				b.pl .L161
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L136
+				jbe .L161
 			end
 			movi @t0, 1082130432
 			if_arch aarch64
@@ -8280,8 +9662,8 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L136:
-			// @loc ui2d.hydro:946
+			.L161:
+			// @loc ui2d.hydro:1035
 			addr_stack @t1, frame.l10
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -8316,7 +9698,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:947
+			// @loc ui2d.hydro:1036
 			addr_stack @t1, frame.l11
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -8351,7 +9733,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:948
+			// @loc ui2d.hydro:1037
 			t0 := r_s2
 			t0 -= 3
 			t1 = 48
@@ -8430,8 +9812,8 @@ polyline:
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
 			mem32[t1] = t0
-			.L137:
-			// @loc ui2d.hydro:949
+			.L162:
+			// @loc ui2d.hydro:1038
 			t0 := r_s2
 			t0 -= 2
 			t1 = 48
@@ -8504,9 +9886,9 @@ polyline:
 			t1 := t0
 			movi @t0, 1065353216
 			mem32[t1] = t0
-			.L138:
-			.L135:
-			// @loc ui2d.hydro:951
+			.L163:
+			.L160:
+			// @loc ui2d.hydro:1040
 			t0 := r_s2
 			t1 = 48
 			t0 *= t1
@@ -8590,8 +9972,8 @@ polyline:
 			t1 := t0
 			t0 = mem64[stack + frame.e5]
 			mem32[t1] = t0
-			.L139:
-			// @loc ui2d.hydro:952
+			.L164:
+			// @loc ui2d.hydro:1041
 			t0 := r_s2
 			t0 += 1
 			t1 = 48
@@ -8694,8 +10076,8 @@ polyline:
 			t1 := t0
 			t0 = mem64[stack + frame.e4]
 			mem32[t1] = t0
-			.L140:
-			// @loc ui2d.hydro:953
+			.L165:
+			// @loc ui2d.hydro:1042
 			t0 := r_s2
 			t0 += 2
 			t1 = 48
@@ -8790,8 +10172,8 @@ polyline:
 			t1 := t0
 			movi @t0, 1065353216
 			mem32[t1] = t0
-			.L141:
-			// @loc ui2d.hydro:954
+			.L166:
+			// @loc ui2d.hydro:1043
 			t0 := r_s2
 			t0 += 3
 			t1 = 48
@@ -8870,15 +10252,15 @@ polyline:
 			t1 := t0
 			movi @t0, 1065353216
 			mem32[t1] = t0
-			.L142:
-			// @loc ui2d.hydro:955
+			.L167:
+			// @loc ui2d.hydro:1044
 			t0 = 0
 			r_s0 := t0
-			.L143:
+			.L168:
 			if r_s0 >=u 4 then
-				goto .L145
+				goto .L170
 			end
-			// @loc ui2d.hydro:956
+			// @loc ui2d.hydro:1045
 			t0 := r_s0
 			t1 := t0
 			t0 := r_s2
@@ -8888,12 +10270,12 @@ polyline:
 			t1 := r_s3
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:957
+			// @loc ui2d.hydro:1046
 			t0 = mem32[r_s4 + 16]
 			a0 := t0
 			a1 := r_s1
 			invoke unpack_rgba
-			// @loc ui2d.hydro:958
+			// @loc ui2d.hydro:1047
 			t0 = 0
 			mem32[r_s1 + 32] = t0
 			t0 = 0
@@ -8902,12 +10284,12 @@ polyline:
 			mem32[r_s1 + 40] = t0
 			t0 = 0
 			mem32[r_s1 + 44] = t0
-			.L146:
-			.L144:
+			.L171:
+			.L169:
 			r_s0 += 1
-			goto .L143
-			.L145:
-			// @loc ui2d.hydro:960
+			goto .L168
+			.L170:
+			// @loc ui2d.hydro:1049
 			addr_stack @t1, frame.l19
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -8920,7 +10302,7 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:961
+			// @loc ui2d.hydro:1050
 			addr_stack @t1, frame.l20
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -8933,37 +10315,37 @@ polyline:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L132:
+			.L157:
 			t0 = mem64[stack + frame.l13]
 			t0:32 += 1
 			mem64[stack + frame.l13] = t0
-			goto .L131
-			.L133:
-			// @loc ui2d.hydro:963
+			goto .L156
+			.L158:
+			// @loc ui2d.hydro:1052
 			r0 = 0
-			.L118:
+			.L140:
 		end
 		ret
 	end
 
-// @hydro-local disc b *Ui2dBatcher ui2d.hydro 966 1 2 0 8 7
-// @hydro-local disc desc const*UiDisc ui2d.hydro 966 1 0 0 8 7
-// @hydro-local disc base u32 ui2d.hydro 969 1 4 0 4 6
-// @hydro-local disc rc i32 ui2d.hydro 969 1 1 0 4 6
-// @hydro-local disc r f32 ui2d.hydro 973 0 0 32 4 2
-// @hydro-local disc cx f32 ui2d.hydro 974 0 0 40 4 2
-// @hydro-local disc cy f32 ui2d.hydro 975 0 0 48 4 2
-// @hydro-local disc vs *UiVertex ui2d.hydro 976 0 0 56 8 2
-// @hydro-local disc v0 *UiVertex ui2d.hydro 977 1 1 0 8 6
-// @hydro-local disc v1 *UiVertex ui2d.hydro 978 1 2 0 8 6
-// @hydro-local disc v2 *UiVertex ui2d.hydro 979 1 3 0 8 6
-// @hydro-local disc v3 *UiVertex ui2d.hydro 980 1 4 0 8 6
-// @hydro-local disc s f32 ui2d.hydro 988 0 0 64 4 2
-// @hydro-local disc c f32 ui2d.hydro 988 0 0 72 4 2
-// @hydro-local disc rx f32 ui2d.hydro 989 0 0 80 4 2
-// @hydro-local disc ry f32 ui2d.hydro 990 0 0 88 4 2
-// @hydro-local disc p f32 ui2d.hydro 1012 0 0 96 4 2
-// @loc ui2d.hydro:966
+// @hydro-local disc b *Ui2dBatcher ui2d.hydro 1055 1 2 0 8 7
+// @hydro-local disc desc const*UiDisc ui2d.hydro 1055 1 0 0 8 7
+// @hydro-local disc base u32 ui2d.hydro 1058 1 4 0 4 6
+// @hydro-local disc rc i32 ui2d.hydro 1058 1 1 0 4 6
+// @hydro-local disc r f32 ui2d.hydro 1062 0 0 32 4 2
+// @hydro-local disc cx f32 ui2d.hydro 1063 0 0 40 4 2
+// @hydro-local disc cy f32 ui2d.hydro 1064 0 0 48 4 2
+// @hydro-local disc vs *UiVertex ui2d.hydro 1065 0 0 56 8 2
+// @hydro-local disc v0 *UiVertex ui2d.hydro 1066 1 1 0 8 6
+// @hydro-local disc v1 *UiVertex ui2d.hydro 1067 1 2 0 8 6
+// @hydro-local disc v2 *UiVertex ui2d.hydro 1068 1 3 0 8 6
+// @hydro-local disc v3 *UiVertex ui2d.hydro 1069 1 4 0 8 6
+// @hydro-local disc s f32 ui2d.hydro 1077 0 0 64 4 2
+// @hydro-local disc c f32 ui2d.hydro 1077 0 0 72 4 2
+// @hydro-local disc rx f32 ui2d.hydro 1078 0 0 80 4 2
+// @hydro-local disc ry f32 ui2d.hydro 1079 0 0 88 4 2
+// @hydro-local disc p f32 ui2d.hydro 1101 0 0 96 4 2
+// @loc ui2d.hydro:1055
 align 4
 disc:
 	do
@@ -8974,13 +10356,13 @@ disc:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64), outargs 48, align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc ui2d.hydro:967
+			// @loc ui2d.hydro:1056
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L147
+				goto .L172
 			end
-			// @loc ui2d.hydro:968
+			// @loc ui2d.hydro:1057
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -8994,15 +10376,15 @@ disc:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L148
+				b.hi .L173
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L148
+				jb .L173
 			end
 			r0 = 0
-			goto .L147
-			.L148:
-			// @loc ui2d.hydro:969
+			goto .L172
+			.L173:
+			// @loc ui2d.hydro:1058
 			a0 := r_s2
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -9010,17 +10392,17 @@ disc:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:970
+			// @loc ui2d.hydro:1059
 			if r_s1 == 1 then
 				r0 = 0
-				goto .L147
+				goto .L172
 			end
-			// @loc ui2d.hydro:971
+			// @loc ui2d.hydro:1060
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L147
+				goto .L172
 			end
-			// @loc ui2d.hydro:973
+			// @loc ui2d.hydro:1062
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9033,7 +10415,7 @@ disc:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:974
+			// @loc ui2d.hydro:1063
 			t0 = mem32[r_s0]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9046,7 +10428,7 @@ disc:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:975
+			// @loc ui2d.hydro:1064
 			t0 = mem32[r_s0 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9059,19 +10441,19 @@ disc:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:976
+			// @loc ui2d.hydro:1065
 			t0 := r_s2
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l7] = t0
-			// @loc ui2d.hydro:977
+			// @loc ui2d.hydro:1066
 			t0 := r_s4
 			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:978
+			// @loc ui2d.hydro:1067
 			t0 := r_s4
 			t0:32 += 1
 			t1 = 48
@@ -9079,7 +10461,7 @@ disc:
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:979
+			// @loc ui2d.hydro:1068
 			t0 := r_s4
 			t0:32 += 2
 			t1 = 48
@@ -9087,7 +10469,7 @@ disc:
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:980
+			// @loc ui2d.hydro:1069
 			t0 := r_s4
 			t0:32 += 3
 			t1 = 48
@@ -9095,7 +10477,7 @@ disc:
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:982
+			// @loc ui2d.hydro:1071
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9109,13 +10491,13 @@ disc:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L149
+				b.ne .L174
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L149
-				jne .L149
+				jp .L174
+				jne .L174
 			end
-			// @loc ui2d.hydro:983
+			// @loc ui2d.hydro:1072
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9182,8 +10564,8 @@ disc:
 			mem32[r_s1 + 8] = t0
 			t0 = mem64[stack + frame.e3]
 			mem32[r_s1 + 12] = t0
-			.L150:
-			// @loc ui2d.hydro:984
+			.L175:
+			// @loc ui2d.hydro:1073
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9244,8 +10626,8 @@ disc:
 			mem32[r_s2 + 8] = t0
 			t0 = mem64[stack + frame.e2]
 			mem32[r_s2 + 12] = t0
-			.L151:
-			// @loc ui2d.hydro:985
+			.L176:
+			// @loc ui2d.hydro:1074
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9300,8 +10682,8 @@ disc:
 			mem32[r_s3 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 12] = t0
-			.L152:
-			// @loc ui2d.hydro:986
+			.L177:
+			// @loc ui2d.hydro:1075
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9362,16 +10744,16 @@ disc:
 			mem32[r_s4 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s4 + 12] = t0
-			.L153:
-			goto .L154
-			.L149:
-			// @loc ui2d.hydro:988
+			.L178:
+			goto .L179
+			.L174:
+			// @loc ui2d.hydro:1077
 			t0 = mem32[r_s0 + 12]
 			a0 := t0
 			invoke sincos_f32
 			mem64[stack + frame.l12] = r0
 			mem64[stack + frame.l13] = r1
-			// @loc ui2d.hydro:989
+			// @loc ui2d.hydro:1078
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9395,7 +10777,7 @@ disc:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:990
+			// @loc ui2d.hydro:1079
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9419,7 +10801,7 @@ disc:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:992
+			// @loc ui2d.hydro:1081
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9508,8 +10890,8 @@ disc:
 			mem32[r_s1 + 8] = t0
 			t0 = mem64[stack + frame.e3]
 			mem32[r_s1 + 12] = t0
-			.L155:
-			// @loc ui2d.hydro:993
+			.L180:
+			// @loc ui2d.hydro:1082
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9592,8 +10974,8 @@ disc:
 			mem32[r_s2 + 8] = t0
 			t0 = mem64[stack + frame.e2]
 			mem32[r_s2 + 12] = t0
-			.L156:
-			// @loc ui2d.hydro:994
+			.L181:
+			// @loc ui2d.hydro:1083
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9670,8 +11052,8 @@ disc:
 			mem32[r_s3 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 12] = t0
-			.L157:
-			// @loc ui2d.hydro:995
+			.L182:
+			// @loc ui2d.hydro:1084
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9754,50 +11136,50 @@ disc:
 			mem32[r_s4 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s4 + 12] = t0
-			.L158:
-			.L154:
-			// @loc ui2d.hydro:998
+			.L183:
+			.L179:
+			// @loc ui2d.hydro:1087
 			t0 = mem32[r_s0 + 32]
 			a0 := t0
 			a1 := r_s1
 			invoke unpack_rgba
-			// @loc ui2d.hydro:999
+			// @loc ui2d.hydro:1088
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s2 + 16] = t0
-			// @loc ui2d.hydro:1000
+			// @loc ui2d.hydro:1089
 			t0 = mem32[r_s1 + 20]
 			mem32[r_s2 + 20] = t0
-			// @loc ui2d.hydro:1001
+			// @loc ui2d.hydro:1090
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s2 + 24] = t0
-			// @loc ui2d.hydro:1002
+			// @loc ui2d.hydro:1091
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc ui2d.hydro:1003
+			// @loc ui2d.hydro:1092
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s3 + 16] = t0
-			// @loc ui2d.hydro:1004
+			// @loc ui2d.hydro:1093
 			t0 = mem32[r_s1 + 20]
 			mem32[r_s3 + 20] = t0
-			// @loc ui2d.hydro:1005
+			// @loc ui2d.hydro:1094
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s3 + 24] = t0
-			// @loc ui2d.hydro:1006
+			// @loc ui2d.hydro:1095
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:1007
+			// @loc ui2d.hydro:1096
 			t0 = mem32[r_s1 + 16]
 			mem32[r_s4 + 16] = t0
-			// @loc ui2d.hydro:1008
+			// @loc ui2d.hydro:1097
 			t0 = mem32[r_s1 + 20]
 			mem32[r_s4 + 20] = t0
-			// @loc ui2d.hydro:1009
+			// @loc ui2d.hydro:1098
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s4 + 24] = t0
-			// @loc ui2d.hydro:1010
+			// @loc ui2d.hydro:1099
 			t0 = mem32[r_s1 + 28]
 			mem32[r_s4 + 28] = t0
-			// @loc ui2d.hydro:1012
+			// @loc ui2d.hydro:1101
 			if_arch aarch64
 				fmov s0, wzr
 			elseif_arch x86
@@ -9809,10 +11191,10 @@ disc:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1013
+			// @loc ui2d.hydro:1102
 			t0 = mem32[r_s0 + 36]
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:1014
+				// @loc ui2d.hydro:1103
 				movi @t0, 1065353216
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9826,7 +11208,7 @@ disc:
 					movss [@t1], xmm0
 				end
 			end
-			// @loc ui2d.hydro:1016
+			// @loc ui2d.hydro:1105
 			t0 = mem32[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 20]
@@ -9839,8 +11221,8 @@ disc:
 			mem32[r_s1 + 40] = t0
 			movi @t0, 1077936128
 			mem32[r_s1 + 44] = t0
-			.L159:
-			// @loc ui2d.hydro:1017
+			.L184:
+			// @loc ui2d.hydro:1106
 			a0 := r_s2
 			t0 = mem32[r_s0 + 24]
 			a1 := t0
@@ -9856,7 +11238,7 @@ disc:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1018
+			// @loc ui2d.hydro:1107
 			a0 := r_s3
 			t0 = mem32[r_s0 + 24]
 			a1 := t0
@@ -9872,7 +11254,7 @@ disc:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1019
+			// @loc ui2d.hydro:1108
 			a0 := r_s4
 			t0 = mem32[r_s0 + 16]
 			a1 := t0
@@ -9888,46 +11270,46 @@ disc:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1020
+			// @loc ui2d.hydro:1109
 			r0 = 0
-			.L147:
+			.L172:
 		end
 		ret
 	end
 
-// @hydro-local write_sprite_quad b *Ui2dBatcher ui2d.hydro 1026 1 1 0 8 7
-// @hydro-local write_sprite_quad x f32 ui2d.hydro 1026 0 0 32 4 3
-// @hydro-local write_sprite_quad y f32 ui2d.hydro 1026 0 0 40 4 3
-// @hydro-local write_sprite_quad w f32 ui2d.hydro 1026 0 0 48 4 3
-// @hydro-local write_sprite_quad h f32 ui2d.hydro 1026 0 0 56 4 3
-// @hydro-local write_sprite_quad u0 f32 ui2d.hydro 1027 0 0 64 4 3
-// @hydro-local write_sprite_quad v0_uv f32 ui2d.hydro 1027 0 0 72 4 3
-// @hydro-local write_sprite_quad u1 f32 ui2d.hydro 1027 0 0 80 4 3
-// @hydro-local write_sprite_quad v1_uv f32 ui2d.hydro 1027 0 0 88 4 3
-// @hydro-local write_sprite_quad angle f32 ui2d.hydro 1028 0 0 96 4 3
-// @hydro-local write_sprite_quad pivot_x f32 ui2d.hydro 1028 0 0 104 4 3
-// @hydro-local write_sprite_quad pivot_y f32 ui2d.hydro 1028 0 0 112 4 3
-// @hydro-local write_sprite_quad scale_x f32 ui2d.hydro 1028 0 0 120 4 3
-// @hydro-local write_sprite_quad scale_y f32 ui2d.hydro 1028 0 0 128 4 3
-// @hydro-local write_sprite_quad rgba u32 ui2d.hydro 1029 0 0 136 4 3
-// @hydro-local write_sprite_quad base u32 ui2d.hydro 1030 1 3 0 4 6
-// @hydro-local write_sprite_quad rc i32 ui2d.hydro 1030 1 0 0 4 6
-// @hydro-local write_sprite_quad vs *UiVertex ui2d.hydro 1034 1 4 0 8 6
-// @hydro-local write_sprite_quad v0 *UiVertex ui2d.hydro 1035 1 0 0 8 6
-// @hydro-local write_sprite_quad v1 *UiVertex ui2d.hydro 1036 1 1 0 8 6
-// @hydro-local write_sprite_quad v2 *UiVertex ui2d.hydro 1037 1 2 0 8 6
-// @hydro-local write_sprite_quad v3 *UiVertex ui2d.hydro 1038 1 3 0 8 6
-// @hydro-local write_sprite_quad x1 f32 ui2d.hydro 1041 0 0 144 4 2
-// @hydro-local write_sprite_quad y1 f32 ui2d.hydro 1042 0 0 152 4 2
-// @hydro-local write_sprite_quad px f32 ui2d.hydro 1048 0 0 160 4 2
-// @hydro-local write_sprite_quad py f32 ui2d.hydro 1049 0 0 168 4 2
-// @hydro-local write_sprite_quad lx0 f32 ui2d.hydro 1050 0 0 176 4 2
-// @hydro-local write_sprite_quad lx1 f32 ui2d.hydro 1051 0 0 184 4 2
-// @hydro-local write_sprite_quad ly0 f32 ui2d.hydro 1052 0 0 192 4 2
-// @hydro-local write_sprite_quad ly1 f32 ui2d.hydro 1053 0 0 200 4 2
-// @hydro-local write_sprite_quad s f32 ui2d.hydro 1060 0 0 208 4 2
-// @hydro-local write_sprite_quad c f32 ui2d.hydro 1060 0 0 216 4 2
-// @loc ui2d.hydro:1026
+// @hydro-local write_sprite_quad b *Ui2dBatcher ui2d.hydro 1115 1 1 0 8 7
+// @hydro-local write_sprite_quad x f32 ui2d.hydro 1115 0 0 32 4 3
+// @hydro-local write_sprite_quad y f32 ui2d.hydro 1115 0 0 40 4 3
+// @hydro-local write_sprite_quad w f32 ui2d.hydro 1115 0 0 48 4 3
+// @hydro-local write_sprite_quad h f32 ui2d.hydro 1115 0 0 56 4 3
+// @hydro-local write_sprite_quad u0 f32 ui2d.hydro 1116 0 0 64 4 3
+// @hydro-local write_sprite_quad v0_uv f32 ui2d.hydro 1116 0 0 72 4 3
+// @hydro-local write_sprite_quad u1 f32 ui2d.hydro 1116 0 0 80 4 3
+// @hydro-local write_sprite_quad v1_uv f32 ui2d.hydro 1116 0 0 88 4 3
+// @hydro-local write_sprite_quad angle f32 ui2d.hydro 1117 0 0 96 4 3
+// @hydro-local write_sprite_quad pivot_x f32 ui2d.hydro 1117 0 0 104 4 3
+// @hydro-local write_sprite_quad pivot_y f32 ui2d.hydro 1117 0 0 112 4 3
+// @hydro-local write_sprite_quad scale_x f32 ui2d.hydro 1117 0 0 120 4 3
+// @hydro-local write_sprite_quad scale_y f32 ui2d.hydro 1117 0 0 128 4 3
+// @hydro-local write_sprite_quad rgba u32 ui2d.hydro 1118 0 0 136 4 3
+// @hydro-local write_sprite_quad base u32 ui2d.hydro 1119 1 3 0 4 6
+// @hydro-local write_sprite_quad rc i32 ui2d.hydro 1119 1 0 0 4 6
+// @hydro-local write_sprite_quad vs *UiVertex ui2d.hydro 1123 1 4 0 8 6
+// @hydro-local write_sprite_quad v0 *UiVertex ui2d.hydro 1124 1 0 0 8 6
+// @hydro-local write_sprite_quad v1 *UiVertex ui2d.hydro 1125 1 1 0 8 6
+// @hydro-local write_sprite_quad v2 *UiVertex ui2d.hydro 1126 1 2 0 8 6
+// @hydro-local write_sprite_quad v3 *UiVertex ui2d.hydro 1127 1 3 0 8 6
+// @hydro-local write_sprite_quad x1 f32 ui2d.hydro 1130 0 0 144 4 2
+// @hydro-local write_sprite_quad y1 f32 ui2d.hydro 1131 0 0 152 4 2
+// @hydro-local write_sprite_quad px f32 ui2d.hydro 1137 0 0 160 4 2
+// @hydro-local write_sprite_quad py f32 ui2d.hydro 1138 0 0 168 4 2
+// @hydro-local write_sprite_quad lx0 f32 ui2d.hydro 1139 0 0 176 4 2
+// @hydro-local write_sprite_quad lx1 f32 ui2d.hydro 1140 0 0 184 4 2
+// @hydro-local write_sprite_quad ly0 f32 ui2d.hydro 1141 0 0 192 4 2
+// @hydro-local write_sprite_quad ly1 f32 ui2d.hydro 1142 0 0 200 4 2
+// @hydro-local write_sprite_quad s f32 ui2d.hydro 1149 0 0 208 4 2
+// @hydro-local write_sprite_quad c f32 ui2d.hydro 1149 0 0 216 4 2
+// @loc ui2d.hydro:1115
 align 4
 write_sprite_quad:
 	do
@@ -9972,7 +11354,7 @@ write_sprite_quad:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc ui2d.hydro:1030
+			// @loc ui2d.hydro:1119
 			a0 := r_s1
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -9980,29 +11362,29 @@ write_sprite_quad:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:1031
+			// @loc ui2d.hydro:1120
 			if r_s0 == 1 then
 				r0 = 0
-				goto .L160
+				goto .L185
 			end
-			// @loc ui2d.hydro:1032
+			// @loc ui2d.hydro:1121
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L160
+				goto .L185
 			end
-			// @loc ui2d.hydro:1034
+			// @loc ui2d.hydro:1123
 			t0 := r_s1
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			r_s4 := t0
-			// @loc ui2d.hydro:1035
+			// @loc ui2d.hydro:1124
 			t0 := r_s3
 			t1 = 48
 			t0 *= t1
 			t1 := r_s4
 			t0 += t1
 			r_s0 := t0
-			// @loc ui2d.hydro:1036
+			// @loc ui2d.hydro:1125
 			t0 := r_s3
 			t0:32 += 1
 			t1 = 48
@@ -10010,7 +11392,7 @@ write_sprite_quad:
 			t1 := r_s4
 			t0 += t1
 			r_s1 := t0
-			// @loc ui2d.hydro:1037
+			// @loc ui2d.hydro:1126
 			t0 := r_s3
 			t0:32 += 2
 			t1 = 48
@@ -10018,7 +11400,7 @@ write_sprite_quad:
 			t1 := r_s4
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:1038
+			// @loc ui2d.hydro:1127
 			t0 := r_s3
 			t0:32 += 3
 			t1 = 48
@@ -10026,7 +11408,7 @@ write_sprite_quad:
 			t1 := r_s4
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:1040
+			// @loc ui2d.hydro:1129
 			addr_stack @t1, frame.l9
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10040,11 +11422,11 @@ write_sprite_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L161
+				b.ne .L186
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L161
-				jne .L161
+				jp .L186
+				jne .L186
 			end
 			addr_stack @t1, frame.l12
 			if_arch aarch64
@@ -10060,11 +11442,11 @@ write_sprite_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L161
+				b.ne .L186
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L161
-				jne .L161
+				jp .L186
+				jne .L186
 			end
 			addr_stack @t1, frame.l13
 			if_arch aarch64
@@ -10080,13 +11462,13 @@ write_sprite_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L161
+				b.ne .L186
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L161
-				jne .L161
+				jp .L186
+				jne .L186
 			end
-			// @loc ui2d.hydro:1041
+			// @loc ui2d.hydro:1130
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10110,7 +11492,7 @@ write_sprite_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1042
+			// @loc ui2d.hydro:1131
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10134,7 +11516,7 @@ write_sprite_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1043
+			// @loc ui2d.hydro:1132
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -10155,8 +11537,8 @@ write_sprite_quad:
 			mem32[r_s0 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s0 + 12] = t0
-			.L162:
-			// @loc ui2d.hydro:1044
+			.L187:
+			// @loc ui2d.hydro:1133
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -10171,8 +11553,8 @@ write_sprite_quad:
 			mem32[r_s1 + 8] = t0
 			t0 = mem64[stack + frame.e0]
 			mem32[r_s1 + 12] = t0
-			.L163:
-			// @loc ui2d.hydro:1045
+			.L188:
+			// @loc ui2d.hydro:1134
 			t0 = mem64[stack + frame.l22]
 			mem32[r_s2] = t0
 			t0 = mem64[stack + frame.l23]
@@ -10181,8 +11563,8 @@ write_sprite_quad:
 			mem32[r_s2 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s2 + 12] = t0
-			.L164:
-			// @loc ui2d.hydro:1046
+			.L189:
+			// @loc ui2d.hydro:1135
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -10197,10 +11579,10 @@ write_sprite_quad:
 			mem32[r_s3 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 12] = t0
-			.L165:
-			goto .L166
-			.L161:
-			// @loc ui2d.hydro:1048
+			.L190:
+			goto .L191
+			.L186:
+			// @loc ui2d.hydro:1137
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10235,7 +11617,7 @@ write_sprite_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1049
+			// @loc ui2d.hydro:1138
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10270,7 +11652,7 @@ write_sprite_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1050
+			// @loc ui2d.hydro:1139
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10312,7 +11694,7 @@ write_sprite_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1051
+			// @loc ui2d.hydro:1140
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10359,7 +11741,7 @@ write_sprite_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1052
+			// @loc ui2d.hydro:1141
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10401,7 +11783,7 @@ write_sprite_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1053
+			// @loc ui2d.hydro:1142
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10448,7 +11830,7 @@ write_sprite_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1054
+			// @loc ui2d.hydro:1143
 			addr_stack @t1, frame.l9
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10462,13 +11844,13 @@ write_sprite_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L167
+				b.ne .L192
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L167
-				jne .L167
+				jp .L192
+				jne .L192
 			end
-			// @loc ui2d.hydro:1055
+			// @loc ui2d.hydro:1144
 			addr_stack @t1, frame.l24
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10535,8 +11917,8 @@ write_sprite_quad:
 			mem32[r_s0 + 8] = t0
 			t0 = mem64[stack + frame.e3]
 			mem32[r_s0 + 12] = t0
-			.L168:
-			// @loc ui2d.hydro:1056
+			.L193:
+			// @loc ui2d.hydro:1145
 			addr_stack @t1, frame.l24
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10597,8 +11979,8 @@ write_sprite_quad:
 			mem32[r_s1 + 8] = t0
 			t0 = mem64[stack + frame.e2]
 			mem32[r_s1 + 12] = t0
-			.L169:
-			// @loc ui2d.hydro:1057
+			.L194:
+			// @loc ui2d.hydro:1146
 			addr_stack @t1, frame.l24
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10653,8 +12035,8 @@ write_sprite_quad:
 			mem32[r_s2 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s2 + 12] = t0
-			.L170:
-			// @loc ui2d.hydro:1058
+			.L195:
+			// @loc ui2d.hydro:1147
 			addr_stack @t1, frame.l24
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10715,15 +12097,15 @@ write_sprite_quad:
 			mem32[r_s3 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 12] = t0
-			.L171:
-			goto .L172
-			.L167:
-			// @loc ui2d.hydro:1060
+			.L196:
+			goto .L197
+			.L192:
+			// @loc ui2d.hydro:1149
 			a0 = mem64[stack + frame.l9]
 			invoke sincos_f32
 			mem64[stack + frame.l30] = r0
 			mem64[stack + frame.l31] = r1
-			// @loc ui2d.hydro:1061
+			// @loc ui2d.hydro:1150
 			addr_stack @t1, frame.l26
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10876,8 +12258,8 @@ write_sprite_quad:
 			mem32[r_s0 + 8] = t0
 			t0 = mem64[stack + frame.e3]
 			mem32[r_s0 + 12] = t0
-			.L173:
-			// @loc ui2d.hydro:1062
+			.L198:
+			// @loc ui2d.hydro:1151
 			a0 := r_s1
 			addr_stack @t1, frame.l27
 			if_arch aarch64
@@ -11025,7 +12407,7 @@ write_sprite_quad:
 				mov x4, @t0
 			end
 			invoke write_v_pos
-			// @loc ui2d.hydro:1063
+			// @loc ui2d.hydro:1152
 			a0 := r_s2
 			addr_stack @t1, frame.l27
 			if_arch aarch64
@@ -11169,7 +12551,7 @@ write_sprite_quad:
 				mov x4, @t0
 			end
 			invoke write_v_pos
-			// @loc ui2d.hydro:1064
+			// @loc ui2d.hydro:1153
 			a0 := r_s3
 			addr_stack @t1, frame.l26
 			if_arch aarch64
@@ -11318,13 +12700,13 @@ write_sprite_quad:
 				mov x4, @t0
 			end
 			invoke write_v_pos
-			.L172:
-			.L166:
-			// @loc ui2d.hydro:1068
+			.L197:
+			.L191:
+			// @loc ui2d.hydro:1157
 			a0 = mem64[stack + frame.l14]
 			a1 := r_s0
 			invoke unpack_rgba
-			// @loc ui2d.hydro:1069
+			// @loc ui2d.hydro:1158
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s1 + 16] = t0
 			t0 = mem32[r_s0 + 20]
@@ -11333,7 +12715,7 @@ write_sprite_quad:
 			mem32[r_s1 + 24] = t0
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s1 + 28] = t0
-			// @loc ui2d.hydro:1070
+			// @loc ui2d.hydro:1159
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s2 + 16] = t0
 			t0 = mem32[r_s0 + 20]
@@ -11342,7 +12724,7 @@ write_sprite_quad:
 			mem32[r_s2 + 24] = t0
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc ui2d.hydro:1071
+			// @loc ui2d.hydro:1160
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s3 + 16] = t0
 			t0 = mem32[r_s0 + 20]
@@ -11351,7 +12733,7 @@ write_sprite_quad:
 			mem32[r_s3 + 24] = t0
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:1073
+			// @loc ui2d.hydro:1162
 			a0 := r_s0
 			a1 = mem64[stack + frame.l5]
 			a2 = mem64[stack + frame.l6]
@@ -11365,7 +12747,7 @@ write_sprite_quad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1074
+			// @loc ui2d.hydro:1163
 			a0 := r_s1
 			a1 = mem64[stack + frame.l7]
 			a2 = mem64[stack + frame.l6]
@@ -11379,7 +12761,7 @@ write_sprite_quad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1075
+			// @loc ui2d.hydro:1164
 			a0 := r_s2
 			a1 = mem64[stack + frame.l7]
 			a2 = mem64[stack + frame.l8]
@@ -11393,7 +12775,7 @@ write_sprite_quad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1076
+			// @loc ui2d.hydro:1165
 			a0 := r_s3
 			a1 = mem64[stack + frame.l5]
 			a2 = mem64[stack + frame.l8]
@@ -11407,22 +12789,22 @@ write_sprite_quad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1077
+			// @loc ui2d.hydro:1166
 			r0 = 0
-			.L160:
+			.L185:
 		end
 		ret
 	end
 
-// @hydro-local sprite b *Ui2dBatcher ui2d.hydro 1080 1 1 0 8 7
-// @hydro-local sprite desc const*UiSprite ui2d.hydro 1080 1 0 0 8 7
-// @hydro-local sprite u0 f32 ui2d.hydro 1084 1 2 0 4 6
-// @hydro-local sprite v0_uv f32 ui2d.hydro 1085 1 3 0 4 6
-// @hydro-local sprite u1 f32 ui2d.hydro 1086 1 4 0 4 6
-// @hydro-local sprite v1_uv f32 ui2d.hydro 1087 0 0 0 4 2
-// @hydro-local sprite tmp f32 ui2d.hydro 1089 0 0 8 4 2
-// @hydro-local sprite tmp f32 ui2d.hydro 1094 0 0 16 4 2
-// @loc ui2d.hydro:1080
+// @hydro-local sprite b *Ui2dBatcher ui2d.hydro 1169 1 1 0 8 7
+// @hydro-local sprite desc const*UiSprite ui2d.hydro 1169 1 0 0 8 7
+// @hydro-local sprite u0 f32 ui2d.hydro 1173 1 2 0 4 6
+// @hydro-local sprite v0_uv f32 ui2d.hydro 1174 1 3 0 4 6
+// @hydro-local sprite u1 f32 ui2d.hydro 1175 1 4 0 4 6
+// @hydro-local sprite v1_uv f32 ui2d.hydro 1176 0 0 0 4 2
+// @hydro-local sprite tmp f32 ui2d.hydro 1178 0 0 8 4 2
+// @hydro-local sprite tmp f32 ui2d.hydro 1183 0 0 16 4 2
+// @loc ui2d.hydro:1169
 align 4
 sprite:
 	do
@@ -11433,13 +12815,13 @@ sprite:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, xargs: u64[10]), outargs 48, align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc ui2d.hydro:1081
+			// @loc ui2d.hydro:1170
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L174
+				goto .L199
 			end
-			// @loc ui2d.hydro:1082
+			// @loc ui2d.hydro:1171
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -11453,10 +12835,10 @@ sprite:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L176
+				b.ls .L201
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L176
+				jae .L201
 			end
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
@@ -11471,25 +12853,25 @@ sprite:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L175
+				b.hi .L200
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L175
+				jb .L200
 			end
-			.L176:
+			.L201:
 			r0 = 0
-			goto .L174
-			.L175:
-			// @loc ui2d.hydro:1084
+			goto .L199
+			.L200:
+			// @loc ui2d.hydro:1173
 			t0 = mem32[r_s0 + 16]
 			r_s2 := t0
-			// @loc ui2d.hydro:1085
+			// @loc ui2d.hydro:1174
 			t0 = mem32[r_s0 + 20]
 			r_s3 := t0
-			// @loc ui2d.hydro:1086
+			// @loc ui2d.hydro:1175
 			t0 = mem32[r_s0 + 24]
 			r_s4 := t0
-			// @loc ui2d.hydro:1087
+			// @loc ui2d.hydro:1176
 			t0 = mem32[r_s0 + 28]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -11502,11 +12884,11 @@ sprite:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1088
+			// @loc ui2d.hydro:1177
 			t0 = mem32[r_s0 + 48]
 			t0:32 &= 1
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:1089
+				// @loc ui2d.hydro:1178
 				t0 := r_s2
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -11519,19 +12901,19 @@ sprite:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ui2d.hydro:1090
+				// @loc ui2d.hydro:1179
 				t0 := r_s4
 				r_s2 := t0
-				// @loc ui2d.hydro:1091
+				// @loc ui2d.hydro:1180
 				t0 = mem64[stack + frame.l6]
 				r_s4 := t0
 			end
-			// @loc ui2d.hydro:1093
+			// @loc ui2d.hydro:1182
 			t0 = mem32[r_s0 + 48]
 			t1 = 2
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:1094
+				// @loc ui2d.hydro:1183
 				t0 := r_s3
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -11544,10 +12926,10 @@ sprite:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ui2d.hydro:1095
+				// @loc ui2d.hydro:1184
 				t0 = mem64[stack + frame.l5]
 				r_s3 := t0
-				// @loc ui2d.hydro:1096
+				// @loc ui2d.hydro:1185
 				addr_stack @t1, frame.l7
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -11561,7 +12943,7 @@ sprite:
 					movss [@t1], xmm0
 				end
 			end
-			// @loc ui2d.hydro:1099
+			// @loc ui2d.hydro:1188
 			a0 := r_s1
 			t0 = mem32[r_s0]
 			a1 := t0
@@ -11616,20 +12998,20 @@ sprite:
 				mov x5, @t0
 			end
 			invoke write_sprite_quad
-			.L174:
+			.L199:
 		end
 		ret
 	end
 
-// @hydro-local sprite_batch b *Ui2dBatcher ui2d.hydro 1107 0 0 8 8 3
-// @hydro-local sprite_batch list const*UiSprite ui2d.hydro 1107 1 4 0 8 7
-// @hydro-local sprite_batch count u32 ui2d.hydro 1107 0 0 16 4 3
-// @hydro-local sprite_batch rc i32 ui2d.hydro 1111 1 0 0 4 6
-// @hydro-local sprite_batch needed u32 ui2d.hydro 1113 1 3 0 4 6
-// @hydro-local sprite_batch i u32 ui2d.hydro 1114 1 1 0 4 4
-// @hydro-local sprite_batch item const*UiSprite ui2d.hydro 1115 1 2 0 8 6
-// @hydro-local sprite_batch i u32 ui2d.hydro 1123 1 1 0 4 4
-// @loc ui2d.hydro:1107
+// @hydro-local sprite_batch b *Ui2dBatcher ui2d.hydro 1196 0 0 8 8 3
+// @hydro-local sprite_batch list const*UiSprite ui2d.hydro 1196 1 4 0 8 7
+// @hydro-local sprite_batch count u32 ui2d.hydro 1196 0 0 16 4 3
+// @hydro-local sprite_batch rc i32 ui2d.hydro 1200 1 0 0 4 6
+// @hydro-local sprite_batch needed u32 ui2d.hydro 1202 1 3 0 4 6
+// @hydro-local sprite_batch i u32 ui2d.hydro 1203 1 1 0 4 4
+// @hydro-local sprite_batch item const*UiSprite ui2d.hydro 1204 1 2 0 8 6
+// @hydro-local sprite_batch i u32 ui2d.hydro 1212 1 1 0 4 4
+// @loc ui2d.hydro:1196
 align 4
 sprite_batch:
 	do
@@ -11642,55 +13024,77 @@ sprite_batch:
 			r_s4 := a1
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
-			// @loc ui2d.hydro:1108
+			// @loc ui2d.hydro:1197
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L177
+				goto .L202
 			end
-			// @loc ui2d.hydro:1109
+			// @loc ui2d.hydro:1198
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
 				r0 = 0
-				goto .L177
+				goto .L202
 			end
-			// @loc ui2d.hydro:1110
+			// @loc ui2d.hydro:1199
 			if r_s4 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L177
+				goto .L202
 			end
-			// @loc ui2d.hydro:1111
+			// @loc ui2d.hydro:1200
+			t0 = mem64[stack + frame.l0]
+			t0 += 272
+			t0 = mem32[t0 + 8]
+			if t0 == 0 then
+				goto .L205
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 += 272
+			t0 = mem32[t0 + 12]
+			if t0 ~= 0 then
+				goto .L204
+			end
+			.L205:
+			t0 = 1
+			goto .L203
+			.L204:
 			a0 = mem64[stack + frame.l0]
-			a1 = mem64[stack + frame.l2]
-			invoke run_fits
-			t0 := r0
-			t0 = sext32(t0)
+			invoke remaining_quads
+			t0:32 := r0:32
+			t1 := t0
+			t0 = mem64[stack + frame.l2]
+			if t0 >u t1 then
+				movi @t0, 18446744073709551611
+				goto .L203
+			end
+			t0 = 0
+			.L203:
 			r_s0 := t0
-			// @loc ui2d.hydro:1112
+			// @loc ui2d.hydro:1201
 			movi @t0, 18446744073709551611
 			if r_s0 == t0 then
-				// @loc ui2d.hydro:1113
+				// @loc ui2d.hydro:1202
 				r_s3 = mem64[stack + frame.l2]
-				// @loc ui2d.hydro:1114
+				// @loc ui2d.hydro:1203
 				t0 = 0
 				r_s1 := t0
 				t0 = mem64[stack + frame.l2]
 				mem64[stack + frame.e0] = t0
-				.L178:
+				.L206:
 				t1 = mem64[stack + frame.e0]
 				if r_s1 >=u t1 then
-					goto .L180
+					goto .L208
 				end
-				// @loc ui2d.hydro:1115
+				// @loc ui2d.hydro:1204
 				t0 := r_s1
 				t1 = 56
 				t0 *= t1
 				t1 := r_s4
 				t0 += t1
 				r_s2 := t0
-				// @loc ui2d.hydro:1116
+				// @loc ui2d.hydro:1205
 				t0 = mem32[r_s2 + 8]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -11704,10 +13108,10 @@ sprite_batch:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.ls .L182
+					b.ls .L210
 				elseif_arch x86
 					ucomiss xmm1, xmm0
-					jae .L182
+					jae .L210
 				end
 				t0 = mem32[r_s2 + 12]
 				if_arch aarch64
@@ -11722,54 +13126,74 @@ sprite_batch:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.hi .L181
+					b.hi .L209
 				elseif_arch x86
 					ucomiss xmm1, xmm0
-					jb .L181
+					jb .L209
 				end
-				.L182:
+				.L210:
 				t0 := r_s3
 				t0:32 -= 1
 				r_s3 := t0
-				.L181:
-				.L179:
+				.L209:
+				.L207:
 				r_s1:32 += 1
-				goto .L178
-				.L180:
-				// @loc ui2d.hydro:1118
+				goto .L206
+				.L208:
+				// @loc ui2d.hydro:1207
 				if r_s3 == 0 then
 					r0 = 0
-					goto .L177
+					goto .L202
 				end
-				// @loc ui2d.hydro:1119
+				// @loc ui2d.hydro:1208
+				t0 = mem64[stack + frame.l0]
+				t0 += 272
+				t0 = mem32[t0 + 8]
+				if t0 == 0 then
+					goto .L213
+				end
+				t0 = mem64[stack + frame.l0]
+				t0 += 272
+				t0 = mem32[t0 + 12]
+				if t0 ~= 0 then
+					goto .L212
+				end
+				.L213:
+				t0 = 1
+				goto .L211
+				.L212:
 				a0 = mem64[stack + frame.l0]
-				a1 := r_s3
-				invoke run_fits
-				t0 := r0
-				t0 = sext32(t0)
+				invoke remaining_quads
+				t0:32 := r0:32
+				if r_s3 >u t0 then
+					movi @t0, 18446744073709551611
+					goto .L211
+				end
+				t0 = 0
+				.L211:
 				r_s0 := t0
 			end
-			// @loc ui2d.hydro:1121
+			// @loc ui2d.hydro:1210
 			if r_s0 == 1 then
 				r0 = 0
-				goto .L177
+				goto .L202
 			end
-			// @loc ui2d.hydro:1122
+			// @loc ui2d.hydro:1211
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L177
+				goto .L202
 			end
-			// @loc ui2d.hydro:1123
+			// @loc ui2d.hydro:1212
 			t0 = 0
 			r_s1 := t0
 			t0 = mem64[stack + frame.l2]
 			mem64[stack + frame.e0] = t0
-			.L183:
+			.L214:
 			t1 = mem64[stack + frame.e0]
 			if r_s1 >=u t1 then
-				goto .L185
+				goto .L216
 			end
-			// @loc ui2d.hydro:1124
+			// @loc ui2d.hydro:1213
 			a0 = mem64[stack + frame.l0]
 			t0 := r_s1
 			t1 = 56
@@ -11781,39 +13205,39 @@ sprite_batch:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:1125
+			// @loc ui2d.hydro:1214
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L177
+				goto .L202
 			end
-			.L184:
+			.L215:
 			r_s1:32 += 1
-			goto .L183
-			.L185:
-			// @loc ui2d.hydro:1127
+			goto .L214
+			.L216:
+			// @loc ui2d.hydro:1216
 			r0 = 0
-			.L177:
+			.L202:
 		end
 		ret
 	end
 
-// @hydro-local atlas_quad b *Ui2dBatcher ui2d.hydro 1132 1 1 0 8 7
-// @hydro-local atlas_quad page const*UiAtlasPage ui2d.hydro 1132 1 2 0 8 7
-// @hydro-local atlas_quad sp const*UiAtlasSprite ui2d.hydro 1132 1 0 0 8 7
-// @hydro-local atlas_quad inv_w f32 ui2d.hydro 1133 0 0 0 4 3
-// @hydro-local atlas_quad inv_h f32 ui2d.hydro 1133 0 0 8 4 3
-// @hydro-local atlas_quad rw f32 ui2d.hydro 1135 1 4 0 4 6
-// @hydro-local atlas_quad rh f32 ui2d.hydro 1136 0 0 16 4 2
-// @hydro-local atlas_quad inset f32 ui2d.hydro 1140 1 3 0 4 6
-// @hydro-local atlas_quad half_w f32 ui2d.hydro 1142 0 0 24 4 2
-// @hydro-local atlas_quad half_h f32 ui2d.hydro 1143 0 0 32 4 2
-// @hydro-local atlas_quad u0 f32 ui2d.hydro 1147 0 0 40 4 2
-// @hydro-local atlas_quad v0_uv f32 ui2d.hydro 1148 0 0 48 4 2
-// @hydro-local atlas_quad u1 f32 ui2d.hydro 1149 0 0 56 4 2
-// @hydro-local atlas_quad v1_uv f32 ui2d.hydro 1150 0 0 64 4 2
-// @hydro-local atlas_quad tmp f32 ui2d.hydro 1152 0 0 72 4 2
-// @hydro-local atlas_quad tmp f32 ui2d.hydro 1157 0 0 80 4 2
-// @loc ui2d.hydro:1132
+// @hydro-local atlas_quad b *Ui2dBatcher ui2d.hydro 1221 1 1 0 8 7
+// @hydro-local atlas_quad page const*UiAtlasPage ui2d.hydro 1221 1 2 0 8 7
+// @hydro-local atlas_quad sp const*UiAtlasSprite ui2d.hydro 1221 1 0 0 8 7
+// @hydro-local atlas_quad inv_w f32 ui2d.hydro 1222 0 0 0 4 3
+// @hydro-local atlas_quad inv_h f32 ui2d.hydro 1222 0 0 8 4 3
+// @hydro-local atlas_quad rw f32 ui2d.hydro 1224 1 4 0 4 6
+// @hydro-local atlas_quad rh f32 ui2d.hydro 1225 0 0 16 4 2
+// @hydro-local atlas_quad inset f32 ui2d.hydro 1229 1 3 0 4 6
+// @hydro-local atlas_quad half_w f32 ui2d.hydro 1231 0 0 24 4 2
+// @hydro-local atlas_quad half_h f32 ui2d.hydro 1232 0 0 32 4 2
+// @hydro-local atlas_quad u0 f32 ui2d.hydro 1236 0 0 40 4 2
+// @hydro-local atlas_quad v0_uv f32 ui2d.hydro 1237 0 0 48 4 2
+// @hydro-local atlas_quad u1 f32 ui2d.hydro 1238 0 0 56 4 2
+// @hydro-local atlas_quad v1_uv f32 ui2d.hydro 1239 0 0 64 4 2
+// @hydro-local atlas_quad tmp f32 ui2d.hydro 1241 0 0 72 4 2
+// @hydro-local atlas_quad tmp f32 ui2d.hydro 1246 0 0 80 4 2
+// @loc ui2d.hydro:1221
 align 4
 atlas_quad:
 	do
@@ -11834,7 +13258,7 @@ atlas_quad:
 			r_s2 := a1
 			r_s0 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc ui2d.hydro:1134
+			// @loc ui2d.hydro:1223
 			t0 = mem32[r_s0 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -11848,10 +13272,10 @@ atlas_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L188
+				b.ls .L219
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L188
+				jae .L219
 			end
 			t0 = mem32[r_s0 + 12]
 			if_arch aarch64
@@ -11866,19 +13290,19 @@ atlas_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L187
+				b.hi .L218
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L187
+				jb .L218
 			end
-			.L188:
+			.L219:
 			r0 = 0
-			goto .L186
-			.L187:
-			// @loc ui2d.hydro:1135
+			goto .L217
+			.L218:
+			// @loc ui2d.hydro:1224
 			t0 = mem32[r_s0 + 24]
 			r_s4 := t0
-			// @loc ui2d.hydro:1136
+			// @loc ui2d.hydro:1225
 			t0 = mem32[r_s0 + 28]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -11891,7 +13315,7 @@ atlas_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1137
+			// @loc ui2d.hydro:1226
 			t0 := r_s4
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -11905,10 +13329,10 @@ atlas_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L190
+				b.ls .L221
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L190
+				jae .L221
 			end
 			addr_stack @t1, frame.l6
 			if_arch aarch64
@@ -11923,19 +13347,19 @@ atlas_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L189
+				b.hi .L220
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L189
+				jb .L220
 			end
-			.L190:
+			.L221:
 			r0 = 0
-			goto .L186
-			.L189:
-			// @loc ui2d.hydro:1140
+			goto .L217
+			.L220:
+			// @loc ui2d.hydro:1229
 			t0 = mem32[r_s2 + 8]
 			r_s3 := t0
-			// @loc ui2d.hydro:1141
+			// @loc ui2d.hydro:1230
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -11949,15 +13373,15 @@ atlas_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L191
+				b.pl .L222
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L191
+				jbe .L222
 			end
 			t0 = 0
 			r_s3 := t0
-			.L191:
-			// @loc ui2d.hydro:1142
+			.L222:
+			// @loc ui2d.hydro:1231
 			t0 := r_s4
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -11981,7 +13405,7 @@ atlas_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1143
+			// @loc ui2d.hydro:1232
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -12005,7 +13429,7 @@ atlas_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1144
+			// @loc ui2d.hydro:1233
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12020,15 +13444,15 @@ atlas_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L192
+				b.le .L223
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L192
+				jbe .L223
 			end
 			t0 = mem64[stack + frame.l8]
 			r_s3 := t0
-			.L192:
-			// @loc ui2d.hydro:1145
+			.L223:
+			// @loc ui2d.hydro:1234
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12043,15 +13467,15 @@ atlas_quad:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L193
+				b.le .L224
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L193
+				jbe .L224
 			end
 			t0 = mem64[stack + frame.l9]
 			r_s3 := t0
-			.L193:
-			// @loc ui2d.hydro:1147
+			.L224:
+			// @loc ui2d.hydro:1236
 			t0 = mem32[r_s0 + 16]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12086,7 +13510,7 @@ atlas_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1148
+			// @loc ui2d.hydro:1237
 			t0 = mem32[r_s0 + 20]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12121,7 +13545,7 @@ atlas_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1149
+			// @loc ui2d.hydro:1238
 			t0 = mem32[r_s0 + 16]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12167,7 +13591,7 @@ atlas_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1150
+			// @loc ui2d.hydro:1239
 			t0 = mem32[r_s0 + 20]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12213,11 +13637,11 @@ atlas_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1151
+			// @loc ui2d.hydro:1240
 			t0 = mem32[r_s0 + 56]
 			t0:32 &= 1
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:1152
+				// @loc ui2d.hydro:1241
 				addr_stack @t1, frame.l10
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -12230,7 +13654,7 @@ atlas_quad:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ui2d.hydro:1153
+				// @loc ui2d.hydro:1242
 				addr_stack @t1, frame.l12
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -12243,7 +13667,7 @@ atlas_quad:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ui2d.hydro:1154
+				// @loc ui2d.hydro:1243
 				addr_stack @t1, frame.l14
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -12257,12 +13681,12 @@ atlas_quad:
 					movss [@t1], xmm0
 				end
 			end
-			// @loc ui2d.hydro:1156
+			// @loc ui2d.hydro:1245
 			t0 = mem32[r_s0 + 56]
 			t1 = 2
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				// @loc ui2d.hydro:1157
+				// @loc ui2d.hydro:1246
 				addr_stack @t1, frame.l11
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -12275,7 +13699,7 @@ atlas_quad:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ui2d.hydro:1158
+				// @loc ui2d.hydro:1247
 				addr_stack @t1, frame.l13
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -12288,7 +13712,7 @@ atlas_quad:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ui2d.hydro:1159
+				// @loc ui2d.hydro:1248
 				addr_stack @t1, frame.l15
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -12302,7 +13726,7 @@ atlas_quad:
 					movss [@t1], xmm0
 				end
 			end
-			// @loc ui2d.hydro:1162
+			// @loc ui2d.hydro:1251
 			a0 := r_s1
 			t0 = mem32[r_s0]
 			a1 := t0
@@ -12357,15 +13781,15 @@ atlas_quad:
 				mov x5, @t0
 			end
 			invoke write_sprite_quad
-			.L186:
+			.L217:
 		end
 		ret
 	end
 
-// @hydro-local atlas_sprite b *Ui2dBatcher ui2d.hydro 1166 1 1 0 8 7
-// @hydro-local atlas_sprite page const*UiAtlasPage ui2d.hydro 1166 1 0 0 8 7
-// @hydro-local atlas_sprite desc const*UiAtlasSprite ui2d.hydro 1166 1 2 0 8 7
-// @loc ui2d.hydro:1166
+// @hydro-local atlas_sprite b *Ui2dBatcher ui2d.hydro 1255 1 1 0 8 7
+// @hydro-local atlas_sprite page const*UiAtlasPage ui2d.hydro 1255 1 0 0 8 7
+// @hydro-local atlas_sprite desc const*UiAtlasSprite ui2d.hydro 1255 1 2 0 8 7
+// @loc ui2d.hydro:1255
 align 4
 atlas_sprite:
 	do
@@ -12377,22 +13801,22 @@ atlas_sprite:
 			r_s1 := a0
 			r_s0 := a1
 			r_s2 := a2
-			// @loc ui2d.hydro:1167
+			// @loc ui2d.hydro:1256
 			if r_s1 == 0 then
-				goto .L196
+				goto .L227
 			end
 			if r_s0 == 0 then
-				goto .L196
+				goto .L227
 			end
 			if r_s2 ~= 0 then
-				goto .L195
+				goto .L226
 			end
-			.L196:
+			.L227:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L194
-			.L195:
-			// @loc ui2d.hydro:1168
+			goto .L225
+			.L226:
+			// @loc ui2d.hydro:1257
 			t0 = mem32[r_s0]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12406,10 +13830,10 @@ atlas_sprite:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L198
+				b.ls .L229
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L198
+				jae .L229
 			end
 			t0 = mem32[r_s0 + 4]
 			if_arch aarch64
@@ -12424,17 +13848,17 @@ atlas_sprite:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L197
+				b.hi .L228
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L197
+				jb .L228
 			end
-			.L198:
+			.L229:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L194
-			.L197:
-			// @loc ui2d.hydro:1169
+			goto .L225
+			.L228:
+			// @loc ui2d.hydro:1258
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -12498,23 +13922,23 @@ atlas_sprite:
 			a2 = mem64[stack + frame.e2]
 			a3 = mem64[stack + frame.e3]
 			invoke atlas_quad
-			.L194:
+			.L225:
 		end
 		ret
 	end
 
-// @hydro-local atlas_batch b *Ui2dBatcher ui2d.hydro 1177 0 0 8 8 3
-// @hydro-local atlas_batch page const*UiAtlasPage ui2d.hydro 1177 1 4 0 8 7
-// @hydro-local atlas_batch list const*UiAtlasSprite ui2d.hydro 1178 0 0 16 8 3
-// @hydro-local atlas_batch count u32 ui2d.hydro 1178 0 0 24 4 3
-// @hydro-local atlas_batch rc i32 ui2d.hydro 1182 1 1 0 4 6
-// @hydro-local atlas_batch needed u32 ui2d.hydro 1184 1 3 0 4 6
-// @hydro-local atlas_batch i u32 ui2d.hydro 1185 1 2 0 4 4
-// @hydro-local atlas_batch item const*UiAtlasSprite ui2d.hydro 1186 1 0 0 8 6
-// @hydro-local atlas_batch inv_w f32 ui2d.hydro 1195 0 0 32 4 2
-// @hydro-local atlas_batch inv_h f32 ui2d.hydro 1196 0 0 40 4 2
-// @hydro-local atlas_batch i u32 ui2d.hydro 1197 1 0 0 4 4
-// @loc ui2d.hydro:1177
+// @hydro-local atlas_batch b *Ui2dBatcher ui2d.hydro 1266 0 0 8 8 3
+// @hydro-local atlas_batch page const*UiAtlasPage ui2d.hydro 1266 1 4 0 8 7
+// @hydro-local atlas_batch list const*UiAtlasSprite ui2d.hydro 1267 0 0 16 8 3
+// @hydro-local atlas_batch count u32 ui2d.hydro 1267 0 0 24 4 3
+// @hydro-local atlas_batch rc i32 ui2d.hydro 1271 1 1 0 4 6
+// @hydro-local atlas_batch needed u32 ui2d.hydro 1273 1 3 0 4 6
+// @hydro-local atlas_batch i u32 ui2d.hydro 1274 1 2 0 4 4
+// @hydro-local atlas_batch item const*UiAtlasSprite ui2d.hydro 1275 1 0 0 8 6
+// @hydro-local atlas_batch inv_w f32 ui2d.hydro 1284 0 0 32 4 2
+// @hydro-local atlas_batch inv_h f32 ui2d.hydro 1285 0 0 40 4 2
+// @hydro-local atlas_batch i u32 ui2d.hydro 1286 1 0 0 4 4
+// @loc ui2d.hydro:1266
 align 4
 atlas_batch:
 	do
@@ -12528,29 +13952,29 @@ atlas_batch:
 			mem64[stack + frame.l2] = a2
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc ui2d.hydro:1179
+			// @loc ui2d.hydro:1268
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L201
+				goto .L232
 			end
 			if r_s4 ~= 0 then
-				goto .L200
+				goto .L231
 			end
-			.L201:
+			.L232:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L199
-			.L200:
-			// @loc ui2d.hydro:1180
+			goto .L230
+			.L231:
+			// @loc ui2d.hydro:1269
 			t0 = mem64[stack + frame.l3]
 			if t0 == 0 then
 				r0 = 0
-				goto .L199
+				goto .L230
 			end
-			// @loc ui2d.hydro:1181
+			// @loc ui2d.hydro:1270
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L203
+				goto .L234
 			end
 			t0 = mem32[r_s4]
 			if_arch aarch64
@@ -12565,10 +13989,10 @@ atlas_batch:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L203
+				b.ls .L234
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L203
+				jae .L234
 			end
 			t0 = mem32[r_s4 + 4]
 			if_arch aarch64
@@ -12583,45 +14007,67 @@ atlas_batch:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L202
+				b.hi .L233
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L202
+				jb .L233
 			end
-			.L203:
+			.L234:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L199
-			.L202:
-			// @loc ui2d.hydro:1182
+			goto .L230
+			.L233:
+			// @loc ui2d.hydro:1271
+			t0 = mem64[stack + frame.l0]
+			t0 += 272
+			t0 = mem32[t0 + 8]
+			if t0 == 0 then
+				goto .L237
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 += 272
+			t0 = mem32[t0 + 12]
+			if t0 ~= 0 then
+				goto .L236
+			end
+			.L237:
+			t0 = 1
+			goto .L235
+			.L236:
 			a0 = mem64[stack + frame.l0]
-			a1 = mem64[stack + frame.l3]
-			invoke run_fits
-			t0 := r0
-			t0 = sext32(t0)
+			invoke remaining_quads
+			t0:32 := r0:32
+			t1 := t0
+			t0 = mem64[stack + frame.l3]
+			if t0 >u t1 then
+				movi @t0, 18446744073709551611
+				goto .L235
+			end
+			t0 = 0
+			.L235:
 			r_s1 := t0
-			// @loc ui2d.hydro:1183
+			// @loc ui2d.hydro:1272
 			movi @t0, 18446744073709551611
 			if r_s1 == t0 then
-				// @loc ui2d.hydro:1184
+				// @loc ui2d.hydro:1273
 				r_s3 = mem64[stack + frame.l3]
-				// @loc ui2d.hydro:1185
+				// @loc ui2d.hydro:1274
 				t0 = 0
 				r_s2 := t0
 				t0 = mem64[stack + frame.l3]
 				mem64[stack + frame.e0] = t0
-				.L204:
+				.L238:
 				t1 = mem64[stack + frame.e0]
 				if r_s2 >=u t1 then
-					goto .L206
+					goto .L240
 				end
-				// @loc ui2d.hydro:1186
+				// @loc ui2d.hydro:1275
 				t0 := r_s2
 				t0 <<= 6
 				t1 = mem64[stack + frame.l2]
 				t0 += t1
 				r_s0 := t0
-				// @loc ui2d.hydro:1187
+				// @loc ui2d.hydro:1276
 				t0 = mem32[r_s0 + 8]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -12635,10 +14081,10 @@ atlas_batch:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.ls .L208
+					b.ls .L242
 				elseif_arch x86
 					ucomiss xmm1, xmm0
-					jae .L208
+					jae .L242
 				end
 				t0 = mem32[r_s0 + 12]
 				if_arch aarch64
@@ -12653,10 +14099,10 @@ atlas_batch:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.ls .L208
+					b.ls .L242
 				elseif_arch x86
 					ucomiss xmm1, xmm0
-					jae .L208
+					jae .L242
 				end
 				t0 = mem32[r_s0 + 24]
 				if_arch aarch64
@@ -12671,10 +14117,10 @@ atlas_batch:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.ls .L208
+					b.ls .L242
 				elseif_arch x86
 					ucomiss xmm1, xmm0
-					jae .L208
+					jae .L242
 				end
 				t0 = mem32[r_s0 + 28]
 				if_arch aarch64
@@ -12689,44 +14135,64 @@ atlas_batch:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.hi .L207
+					b.hi .L241
 				elseif_arch x86
 					ucomiss xmm1, xmm0
-					jb .L207
+					jb .L241
 				end
-				.L208:
+				.L242:
 				t0 := r_s3
 				t0:32 -= 1
 				r_s3 := t0
-				.L207:
-				.L205:
+				.L241:
+				.L239:
 				r_s2:32 += 1
-				goto .L204
-				.L206:
-				// @loc ui2d.hydro:1189
+				goto .L238
+				.L240:
+				// @loc ui2d.hydro:1278
 				if r_s3 == 0 then
 					r0 = 0
-					goto .L199
+					goto .L230
 				end
-				// @loc ui2d.hydro:1190
+				// @loc ui2d.hydro:1279
+				t0 = mem64[stack + frame.l0]
+				t0 += 272
+				t0 = mem32[t0 + 8]
+				if t0 == 0 then
+					goto .L245
+				end
+				t0 = mem64[stack + frame.l0]
+				t0 += 272
+				t0 = mem32[t0 + 12]
+				if t0 ~= 0 then
+					goto .L244
+				end
+				.L245:
+				t0 = 1
+				goto .L243
+				.L244:
 				a0 = mem64[stack + frame.l0]
-				a1 := r_s3
-				invoke run_fits
-				t0 := r0
-				t0 = sext32(t0)
+				invoke remaining_quads
+				t0:32 := r0:32
+				if r_s3 >u t0 then
+					movi @t0, 18446744073709551611
+					goto .L243
+				end
+				t0 = 0
+				.L243:
 				r_s1 := t0
 			end
-			// @loc ui2d.hydro:1192
+			// @loc ui2d.hydro:1281
 			if r_s1 == 1 then
 				r0 = 0
-				goto .L199
+				goto .L230
 			end
-			// @loc ui2d.hydro:1193
+			// @loc ui2d.hydro:1282
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L199
+				goto .L230
 			end
-			// @loc ui2d.hydro:1195
+			// @loc ui2d.hydro:1284
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12750,7 +14216,7 @@ atlas_batch:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1196
+			// @loc ui2d.hydro:1285
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -12774,17 +14240,17 @@ atlas_batch:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1197
+			// @loc ui2d.hydro:1286
 			t0 = 0
 			r_s0 := t0
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
-			.L209:
+			.L246:
 			t1 = mem64[stack + frame.e0]
 			if r_s0 >=u t1 then
-				goto .L211
+				goto .L248
 			end
-			// @loc ui2d.hydro:1198
+			// @loc ui2d.hydro:1287
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s4
 			t0 := r_s0
@@ -12805,48 +14271,1475 @@ atlas_batch:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ui2d.hydro:1199
+			// @loc ui2d.hydro:1288
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L199
+				goto .L230
 			end
-			.L210:
+			.L247:
 			r_s0:32 += 1
-			goto .L209
-			.L211:
-			// @loc ui2d.hydro:1201
+			goto .L246
+			.L248:
+			// @loc ui2d.hydro:1290
 			r0 = 0
-			.L199:
+			.L230:
 		end
 		ret
 	end
 
-// @hydro-local nine_slice b *Ui2dBatcher ui2d.hydro 1204 0 0 16 8 3
-// @hydro-local nine_slice desc const*UiNineSlice ui2d.hydro 1204 0 0 24 8 3
-// @hydro-local nine_slice pl f32 ui2d.hydro 1208 0 0 32 4 2
-// @hydro-local nine_slice pr f32 ui2d.hydro 1209 0 0 40 4 2
-// @hydro-local nine_slice sc f32 ui2d.hydro 1213 0 0 48 4 2
-// @hydro-local nine_slice pt f32 ui2d.hydro 1218 0 0 56 4 2
-// @hydro-local nine_slice pb f32 ui2d.hydro 1219 0 0 64 4 2
-// @hydro-local nine_slice sc f32 ui2d.hydro 1223 0 0 72 4 2
-// @hydro-local nine_slice xs [4]f32 ui2d.hydro 1228 0 0 128 16 2
-// @hydro-local nine_slice ys [4]f32 ui2d.hydro 1234 0 0 144 16 2
-// @hydro-local nine_slice us [4]f32 ui2d.hydro 1240 0 0 160 16 2
-// @hydro-local nine_slice vs_uv [4]f32 ui2d.hydro 1246 0 0 176 16 2
-// @hydro-local nine_slice row u64 ui2d.hydro 1252 0 0 80 8 0
-// @hydro-local nine_slice col u64 ui2d.hydro 1253 1 1 0 8 4
-// @hydro-local nine_slice qx0 f32 ui2d.hydro 1254 0 0 88 4 2
-// @hydro-local nine_slice qy0 f32 ui2d.hydro 1255 0 0 96 4 2
-// @hydro-local nine_slice qx1 f32 ui2d.hydro 1256 0 0 104 4 2
-// @hydro-local nine_slice qy1 f32 ui2d.hydro 1257 0 0 112 4 2
-// @hydro-local nine_slice base u32 ui2d.hydro 1259 1 4 0 4 6
-// @hydro-local nine_slice rc i32 ui2d.hydro 1259 1 0 0 4 6
-// @hydro-local nine_slice vs *UiVertex ui2d.hydro 1266 0 0 120 8 2
-// @hydro-local nine_slice v0 *UiVertex ui2d.hydro 1267 1 0 0 8 6
-// @hydro-local nine_slice v1 *UiVertex ui2d.hydro 1268 1 2 0 8 6
-// @hydro-local nine_slice v2 *UiVertex ui2d.hydro 1269 1 3 0 8 6
-// @hydro-local nine_slice v3 *UiVertex ui2d.hydro 1270 1 4 0 8 6
-// @loc ui2d.hydro:1204
+// @hydro-local cell_span origin f32 ui2d.hydro 1294 3 3 0 4 7
+// @hydro-local cell_span step f32 ui2d.hydro 1294 3 2 0 4 7
+// @hydro-local cell_span left f32 ui2d.hydro 1294 3 4 0 4 7
+// @hydro-local cell_span right f32 ui2d.hydro 1294 3 5 0 4 7
+// @hydro-local cell_span count u32 ui2d.hydro 1294 1 0 0 4 7
+// @hydro-local cell_span lo u32 ui2d.hydro 1295 2 3 0 4 6
+// @hydro-local cell_span hi u32 ui2d.hydro 1296 2 2 0 4 6
+// @hydro-local cell_span mid u32 ui2d.hydro 1298 2 1 0 4 6
+// @hydro-local cell_span first u32 ui2d.hydro 1301 2 0 0 4 6
+// @hydro-local cell_span mid u32 ui2d.hydro 1304 2 1 0 4 6
+// @loc ui2d.hydro:1294
+align 4
+cell_span:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.s0, locals(e0: u64), align 16
+			t0:32 := t0:32
+			r_s0 := t0
+			if_arch aarch64
+				fmov s3, @a0:32
+			elseif_arch x86
+				movd xmm3, @a0:32
+			end
+			if_arch aarch64
+				fmov s2, @a1:32
+			elseif_arch x86
+				movd xmm2, @a1:32
+			end
+			if_arch aarch64
+				fmov s4, @a2:32
+			elseif_arch x86
+				movd xmm4, @a2:32
+			end
+			if_arch aarch64
+				fmov s5, @a3:32
+			elseif_arch x86
+				movd xmm5, @a3:32
+			end
+			// @loc ui2d.hydro:1295
+			r_s8 = 0
+			// @loc ui2d.hydro:1296
+			r_s7 := r_s0
+			// @loc ui2d.hydro:1297
+			.L250:
+			if r_s8 >=u r_s7 then
+				goto .L251
+			end
+			// @loc ui2d.hydro:1298
+			t0 := r_s7
+			t0:32 -= r_s8:32
+			t0 >>= 1
+			t1 := t0
+			t0 := r_s8
+			t0:32 += t1:32
+			r_s6 := t0
+			// @loc ui2d.hydro:1299
+			t0 := r_s6
+			if_arch aarch64
+				scvtf s0, @t0
+				fmov @t0:32, s0
+			elseif_arch x86
+				cvtsi2ss xmm0, @t0
+				movd @t0:32, xmm0
+			end
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmul s0, s0, s2
+			elseif_arch x86
+				mulss xmm0, xmm2
+			end
+			if_arch aarch64
+				fmov s1, s3
+			elseif_arch x86
+				movss xmm1, xmm3
+			end
+			if_arch aarch64
+				fadd s0, s0, s1
+			elseif_arch x86
+				addss xmm0, xmm1
+			end
+			if_arch aarch64
+				fadd s0, s0, s2
+			elseif_arch x86
+				addss xmm0, xmm2
+			end
+			if_arch aarch64
+				fcmp s0, s4
+				b.hi .L252
+			elseif_arch x86
+				ucomiss xmm4, xmm0
+				jb .L252
+			end
+			t0 := r_s6
+			t0:32 += 1
+			r_s8 := t0
+			goto .L253
+			.L252:
+			r_s7 := r_s6
+			.L253:
+			goto .L250
+			.L251:
+			// @loc ui2d.hydro:1301
+			r_s5 := r_s8
+			// @loc ui2d.hydro:1302
+			r_s7 := r_s0
+			// @loc ui2d.hydro:1303
+			.L254:
+			if r_s8 >=u r_s7 then
+				goto .L255
+			end
+			// @loc ui2d.hydro:1304
+			t0 := r_s7
+			t0:32 -= r_s8:32
+			t0 >>= 1
+			t1 := t0
+			t0 := r_s8
+			t0:32 += t1:32
+			r_s6 := t0
+			// @loc ui2d.hydro:1305
+			t0 := r_s6
+			if_arch aarch64
+				scvtf s0, @t0
+				fmov @t0:32, s0
+			elseif_arch x86
+				cvtsi2ss xmm0, @t0
+				movd @t0:32, xmm0
+			end
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmul s0, s0, s2
+			elseif_arch x86
+				mulss xmm0, xmm2
+			end
+			if_arch aarch64
+				fmov s1, s3
+			elseif_arch x86
+				movss xmm1, xmm3
+			end
+			if_arch aarch64
+				fadd s0, s0, s1
+			elseif_arch x86
+				addss xmm0, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s5
+				b.pl .L256
+			elseif_arch x86
+				ucomiss xmm5, xmm0
+				jbe .L256
+			end
+			t0 := r_s6
+			t0:32 += 1
+			r_s8 := t0
+			goto .L257
+			.L256:
+			r_s7 := r_s6
+			.L257:
+			goto .L254
+			.L255:
+			// @loc ui2d.hydro:1307
+			t0 := r_s5
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			r1 := t0
+			r0 = mem64[stack + frame.e0]
+			.L249:
+		end
+		ret
+	end
+
+// @hydro-local tile_at desc const*UiTilemap ui2d.hydro 1310 1 0 0 8 7
+// @hydro-local tile_at col u32 ui2d.hydro 1310 1 1 0 4 7
+// @hydro-local tile_at row u32 ui2d.hydro 1310 1 2 0 4 7
+// @hydro-local tile_at id u32 ui2d.hydro 1311 1 1 0 4 6
+// @hydro-local tile_at tile const*UiAtlasTile ui2d.hydro 1313 1 0 0 8 6
+// @loc ui2d.hydro:1310
+align 4
+tile_at:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
+			r_s0 := a0
+			r_s1:32 := a1:32
+			r_s2:32 := a2:32
+			// @loc ui2d.hydro:1311
+			t0 = mem64[r_s0 + 32]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			mem64[stack + frame.e1] = t0
+			t0 = mem32[r_s0 + 48]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 *= t1
+			mem64[stack + frame.e1] = t0
+			t0 := r_s1
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			t0 += t1
+			t0 <<= 2
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = mem32[t0]
+			r_s1 := t0
+			// @loc ui2d.hydro:1312
+			t0 = mem32[r_s0 + 56]
+			if r_s1 >=u t0 then
+				r0 = 0
+				goto .L258
+			end
+			// @loc ui2d.hydro:1313
+			t0 = mem64[r_s0 + 40]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = 24
+			t0 *= t1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s0 := t0
+			// @loc ui2d.hydro:1314
+			t0 = mem32[r_s0]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L260
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L260
+				jne .L260
+			end
+			t0 = mem32[r_s0 + 4]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L260
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L260
+				jne .L260
+			end
+			t0 = mem32[r_s0 + 8]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L260
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L260
+				jne .L260
+			end
+			t0 = mem32[r_s0 + 12]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L260
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L260
+				jne .L260
+			end
+			t0 = mem32[r_s0 + 8]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L260
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L260
+			end
+			t0 = mem32[r_s0 + 12]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.gt .L259
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				ja .L259
+			end
+			.L260:
+			// @loc ui2d.hydro:1317
+			r0 = 0
+			goto .L258
+			.L259:
+			// @loc ui2d.hydro:1319
+			r0 := r_s0
+			.L258:
+		end
+		ret
+	end
+
+// @hydro-local tilemap b *Ui2dBatcher ui2d.hydro 1323 0 0 24 8 3
+// @hydro-local tilemap page const*UiAtlasPage ui2d.hydro 1323 1 4 0 8 7
+// @hydro-local tilemap desc const*UiTilemap ui2d.hydro 1323 1 1 0 8 7
+// @hydro-local tilemap c0 u32 ui2d.hydro 1338 0 0 32 4 2
+// @hydro-local tilemap c1 u32 ui2d.hydro 1338 0 0 40 4 2
+// @hydro-local tilemap r0 u32 ui2d.hydro 1339 0 0 48 4 2
+// @hydro-local tilemap r1 u32 ui2d.hydro 1339 0 0 56 4 2
+// @hydro-local tilemap max_quads u32 ui2d.hydro 1342 0 0 64 4 2
+// @hydro-local tilemap visible u32 ui2d.hydro 1344 1 0 0 4 6
+// @hydro-local tilemap row u32 ui2d.hydro 1345 1 3 0 4 4
+// @hydro-local tilemap col u32 ui2d.hydro 1346 1 2 0 4 4
+// @hydro-local tilemap inv_w f32 ui2d.hydro 1354 0 0 72 4 2
+// @hydro-local tilemap inv_h f32 ui2d.hydro 1355 0 0 80 4 2
+// @hydro-local tilemap item UiAtlasSprite ui2d.hydro 1356 0 0 88 64 2
+// @hydro-local tilemap row u32 ui2d.hydro 1359 1 3 0 4 4
+// @hydro-local tilemap col u32 ui2d.hydro 1361 1 2 0 4 4
+// @hydro-local tilemap tile const*UiAtlasTile ui2d.hydro 1362 1 0 0 8 6
+// @hydro-local tilemap rc i32 ui2d.hydro 1370 1 0 0 4 6
+// @loc ui2d.hydro:1323
+align 4
+tilemap:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l11: u64, l12: u64, l13: u8[64]), outargs 48, align 16
+			mem64[stack + frame.l0] = a0
+			r_s4 := a1
+			r_s1 := a2
+			// @loc ui2d.hydro:1324
+			t0 = mem64[stack + frame.l0]
+			if t0 == 0 then
+				goto .L263
+			end
+			if r_s4 == 0 then
+				goto .L263
+			end
+			if r_s1 ~= 0 then
+				goto .L262
+			end
+			.L263:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L261
+			.L262:
+			// @loc ui2d.hydro:1325
+			t0 = mem32[r_s4]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s4 + 4]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s4 + 8]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s1 + 8]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s1 + 12]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s1]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s1 + 4]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s1 + 16]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s1 + 20]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s1 + 24]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s1 + 28]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L265
+				jne .L265
+			end
+			t0 = mem32[r_s4]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L265
+			end
+			t0 = mem32[r_s4 + 4]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L265
+			end
+			t0 = mem32[r_s1 + 8]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.le .L265
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jbe .L265
+			end
+			t0 = mem32[r_s1 + 12]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.gt .L264
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				ja .L264
+			end
+			.L265:
+			// @loc ui2d.hydro:1331
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L261
+			.L264:
+			// @loc ui2d.hydro:1333
+			t0 = mem32[r_s1 + 48]
+			if t0 == 0 then
+				goto .L267
+			end
+			t0 = mem32[r_s1 + 52]
+			if t0 == 0 then
+				goto .L267
+			end
+			t0 = mem32[r_s1 + 56]
+			if t0 ~= 0 then
+				goto .L266
+			end
+			.L267:
+			r0 = 0
+			goto .L261
+			.L266:
+			// @loc ui2d.hydro:1334
+			t0 = mem64[r_s1 + 32]
+			if t0 == 0 then
+				goto .L269
+			end
+			t0 = mem64[r_s1 + 40]
+			if t0 ~= 0 then
+				goto .L268
+			end
+			.L269:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L261
+			.L268:
+			// @loc ui2d.hydro:1336
+			t0 = mem32[r_s1 + 48]
+			mem64[stack + frame.e0] = t0
+			t0 = mem32[r_s1 + 52]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 *= t1
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t0 = ~t0
+			t0 >>= 2
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 >u t1 then
+				movi @t0, 18446744073709551611
+				r0 := t0
+				goto .L261
+			end
+			// @loc ui2d.hydro:1337
+			t0 = mem32[r_s1 + 24]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ls .L271
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jae .L271
+			end
+			t0 = mem32[r_s1 + 28]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ls .L271
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jae .L271
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 += 272
+			t0 = mem32[t0 + 8]
+			if t0 == 0 then
+				goto .L271
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 += 272
+			t0 = mem32[t0 + 12]
+			if t0 ~= 0 then
+				goto .L270
+			end
+			.L271:
+			r0 = 0
+			goto .L261
+			.L270:
+			// @loc ui2d.hydro:1338
+			t0 = mem32[r_s1]
+			a0 := t0
+			t0 = mem32[r_s1 + 8]
+			a1 := t0
+			t0 = mem32[r_s1 + 16]
+			a2 := t0
+			t0 = mem32[r_s1 + 16]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			t0 = mem32[r_s1 + 24]
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fadd s0, s0, s1
+			elseif_arch x86
+				addss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0:32, s0
+			elseif_arch x86
+				movd @t0:32, xmm0
+			end
+			a3 := t0
+			t0 = mem32[r_s1 + 48]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke cell_span
+			t0:32 := r0:32
+			mem64[stack + frame.l3] = t0
+			t0:32 := r1:32
+			mem64[stack + frame.l4] = t0
+			// @loc ui2d.hydro:1339
+			t0 = mem32[r_s1 + 4]
+			a0 := t0
+			t0 = mem32[r_s1 + 12]
+			a1 := t0
+			t0 = mem32[r_s1 + 20]
+			a2 := t0
+			t0 = mem32[r_s1 + 20]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			t0 = mem32[r_s1 + 28]
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fadd s0, s0, s1
+			elseif_arch x86
+				addss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0:32, s0
+			elseif_arch x86
+				movd @t0:32, xmm0
+			end
+			a3 := t0
+			t0 = mem32[r_s1 + 52]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke cell_span
+			t0:32 := r0:32
+			mem64[stack + frame.l5] = t0
+			t0:32 := r1:32
+			mem64[stack + frame.l6] = t0
+			// @loc ui2d.hydro:1340
+			t0 = mem64[stack + frame.l4]
+			t1 = mem64[stack + frame.l3]
+			if t0 <=u t1 then
+				goto .L273
+			end
+			t0 = mem64[stack + frame.l6]
+			t1 = mem64[stack + frame.l5]
+			if t0 >u t1 then
+				goto .L272
+			end
+			.L273:
+			r0 = 0
+			goto .L261
+			.L272:
+			// @loc ui2d.hydro:1342
+			a0 = mem64[stack + frame.l0]
+			invoke remaining_quads
+			t0:32 := r0:32
+			mem64[stack + frame.l7] = t0
+			// @loc ui2d.hydro:1344
+			r_s0 = 0
+			// @loc ui2d.hydro:1345
+			t0 = mem64[stack + frame.l5]
+			r_s3 := t0
+			t0 = mem64[stack + frame.l6]
+			mem64[stack + frame.e0] = t0
+			.L274:
+			t1 = mem64[stack + frame.e0]
+			if r_s3 >=u t1 then
+				goto .L276
+			end
+			// @loc ui2d.hydro:1346
+			t0 = mem64[stack + frame.l3]
+			r_s2 := t0
+			t0 = mem64[stack + frame.l4]
+			mem64[stack + frame.e1] = t0
+			.L277:
+			t1 = mem64[stack + frame.e1]
+			if r_s2 >=u t1 then
+				goto .L279
+			end
+			// @loc ui2d.hydro:1347
+			a0 := r_s1
+			a1 := r_s2
+			a2 := r_s3
+			invoke tile_at
+			t0 := r0
+			if t0 == 0 then
+				goto .L278
+			end
+			// @loc ui2d.hydro:1348
+			t0 = mem64[stack + frame.l7]
+			if r_s0 >=u t0 then
+				movi @t0, 18446744073709551611
+				r0 := t0
+				goto .L261
+			end
+			// @loc ui2d.hydro:1349
+			t0 := r_s0
+			t0:32 += 1
+			r_s0 := t0
+			.L278:
+			r_s2:32 += 1
+			goto .L277
+			.L279:
+			.L275:
+			r_s3:32 += 1
+			goto .L274
+			.L276:
+			// @loc ui2d.hydro:1352
+			if r_s0 == 0 then
+				r0 = 0
+				goto .L261
+			end
+			// @loc ui2d.hydro:1354
+			movi @t0, 1065353216
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			t0 = mem32[r_s4]
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fdiv s0, s0, s1
+			elseif_arch x86
+				divss xmm0, xmm1
+			end
+			addr_stack @t1, frame.l11
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:1355
+			movi @t0, 1065353216
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			t0 = mem32[r_s4 + 4]
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fdiv s0, s0, s1
+			elseif_arch x86
+				divss xmm0, xmm1
+			end
+			addr_stack @t1, frame.l12
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc ui2d.hydro:1356
+			addr_stack @t0, frame.l13
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			mem64[t1 + 8] = t0
+			mem64[t1 + 16] = t0
+			mem64[t1 + 24] = t0
+			mem64[t1 + 32] = t0
+			mem64[t1 + 40] = t0
+			mem64[t1 + 48] = t0
+			mem64[t1 + 56] = t0
+			t0 = mem32[r_s1 + 8]
+			t1 = mem64[stack + frame.e0]
+			t1 += 8
+			mem32[t1] = t0
+			t0 = mem32[r_s1 + 12]
+			t1 = mem64[stack + frame.e0]
+			t1 += 12
+			mem32[t1] = t0
+			movi @t0, 1065353216
+			t1 = mem64[stack + frame.e0]
+			t1 += 44
+			mem32[t1] = t0
+			movi @t0, 1065353216
+			t1 = mem64[stack + frame.e0]
+			t1 += 48
+			mem32[t1] = t0
+			t0 = mem32[r_s1 + 60]
+			t1 = mem64[stack + frame.e0]
+			t1 += 52
+			mem32[t1] = t0
+			// @loc ui2d.hydro:1359
+			t0 = mem64[stack + frame.l5]
+			r_s3 := t0
+			t0 = mem64[stack + frame.l6]
+			mem64[stack + frame.e0] = t0
+			.L280:
+			t1 = mem64[stack + frame.e0]
+			if r_s3 >=u t1 then
+				goto .L282
+			end
+			// @loc ui2d.hydro:1360
+			addr_stack @t0, frame.l13
+			t0 += 4
+			mem64[stack + frame.e1] = t0
+			t0 := r_s3
+			if_arch aarch64
+				scvtf s0, @t0
+				fmov @t0:32, s0
+			elseif_arch x86
+				cvtsi2ss xmm0, @t0
+				movd @t0:32, xmm0
+			end
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			t0 = mem32[r_s1 + 12]
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			t0 = mem32[r_s1 + 4]
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fadd s0, s0, s1
+			elseif_arch x86
+				addss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0:32, s0
+			elseif_arch x86
+				movd @t0:32, xmm0
+			end
+			t1 = mem64[stack + frame.e1]
+			mem32[t1] = t0
+			// @loc ui2d.hydro:1361
+			t0 = mem64[stack + frame.l3]
+			r_s2 := t0
+			t0 = mem64[stack + frame.l4]
+			mem64[stack + frame.e1] = t0
+			.L283:
+			t1 = mem64[stack + frame.e1]
+			if r_s2 >=u t1 then
+				goto .L285
+			end
+			// @loc ui2d.hydro:1362
+			a0 := r_s1
+			a1 := r_s2
+			a2 := r_s3
+			invoke tile_at
+			t0 := r0
+			r_s0 := t0
+			// @loc ui2d.hydro:1363
+			if r_s0 == 0 then
+				goto .L284
+			end
+			// @loc ui2d.hydro:1364
+			addr_stack @t0, frame.l13
+			mem64[stack + frame.e2] = t0
+			t0 := r_s2
+			if_arch aarch64
+				scvtf s0, @t0
+				fmov @t0:32, s0
+			elseif_arch x86
+				cvtsi2ss xmm0, @t0
+				movd @t0:32, xmm0
+			end
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			t0 = mem32[r_s1 + 8]
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
+			t0 = mem32[r_s1]
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fadd s0, s0, s1
+			elseif_arch x86
+				addss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0:32, s0
+			elseif_arch x86
+				movd @t0:32, xmm0
+			end
+			t1 = mem64[stack + frame.e2]
+			mem32[t1] = t0
+			// @loc ui2d.hydro:1365
+			addr_stack @t0, frame.l13
+			t0 += 16
+			t1 := t0
+			t0 = mem32[r_s0]
+			mem32[t1] = t0
+			// @loc ui2d.hydro:1366
+			addr_stack @t0, frame.l13
+			t0 += 20
+			t1 := t0
+			t0 = mem32[r_s0 + 4]
+			mem32[t1] = t0
+			// @loc ui2d.hydro:1367
+			addr_stack @t0, frame.l13
+			t0 += 24
+			t1 := t0
+			t0 = mem32[r_s0 + 8]
+			mem32[t1] = t0
+			// @loc ui2d.hydro:1368
+			addr_stack @t0, frame.l13
+			t0 += 28
+			t1 := t0
+			t0 = mem32[r_s0 + 12]
+			mem32[t1] = t0
+			// @loc ui2d.hydro:1369
+			addr_stack @t0, frame.l13
+			t0 += 56
+			t1 := t0
+			t0 = mem32[r_s0 + 16]
+			mem32[t1] = t0
+			// @loc ui2d.hydro:1370
+			a0 = mem64[stack + frame.l0]
+			a1 := r_s4
+			addr_stack @t0, frame.l13
+			a2 := t0
+			a3 = mem64[stack + frame.l11]
+			t0 = mem64[stack + frame.l12]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke atlas_quad
+			t0 := r0
+			t0 = sext32(t0)
+			r_s0 := t0
+			// @loc ui2d.hydro:1371
+			if r_s0 ~= 0 then
+				r0 := r_s0
+				goto .L261
+			end
+			.L284:
+			r_s2:32 += 1
+			goto .L283
+			.L285:
+			.L281:
+			r_s3:32 += 1
+			goto .L280
+			.L282:
+			// @loc ui2d.hydro:1374
+			r0 = 0
+			.L261:
+		end
+		ret
+	end
+
+// @hydro-local nine_slice b *Ui2dBatcher ui2d.hydro 1377 0 0 16 8 3
+// @hydro-local nine_slice desc const*UiNineSlice ui2d.hydro 1377 0 0 24 8 3
+// @hydro-local nine_slice pl f32 ui2d.hydro 1381 0 0 32 4 2
+// @hydro-local nine_slice pr f32 ui2d.hydro 1382 0 0 40 4 2
+// @hydro-local nine_slice sc f32 ui2d.hydro 1386 0 0 48 4 2
+// @hydro-local nine_slice pt f32 ui2d.hydro 1391 0 0 56 4 2
+// @hydro-local nine_slice pb f32 ui2d.hydro 1392 0 0 64 4 2
+// @hydro-local nine_slice sc f32 ui2d.hydro 1396 0 0 72 4 2
+// @hydro-local nine_slice xs [4]f32 ui2d.hydro 1401 0 0 128 16 2
+// @hydro-local nine_slice ys [4]f32 ui2d.hydro 1407 0 0 144 16 2
+// @hydro-local nine_slice us [4]f32 ui2d.hydro 1413 0 0 160 16 2
+// @hydro-local nine_slice vs_uv [4]f32 ui2d.hydro 1419 0 0 176 16 2
+// @hydro-local nine_slice row u64 ui2d.hydro 1425 0 0 80 8 0
+// @hydro-local nine_slice col u64 ui2d.hydro 1426 1 1 0 8 4
+// @hydro-local nine_slice qx0 f32 ui2d.hydro 1427 0 0 88 4 2
+// @hydro-local nine_slice qy0 f32 ui2d.hydro 1428 0 0 96 4 2
+// @hydro-local nine_slice qx1 f32 ui2d.hydro 1429 0 0 104 4 2
+// @hydro-local nine_slice qy1 f32 ui2d.hydro 1430 0 0 112 4 2
+// @hydro-local nine_slice base u32 ui2d.hydro 1432 1 4 0 4 6
+// @hydro-local nine_slice rc i32 ui2d.hydro 1432 1 0 0 4 6
+// @hydro-local nine_slice vs *UiVertex ui2d.hydro 1439 0 0 120 8 2
+// @hydro-local nine_slice v0 *UiVertex ui2d.hydro 1440 1 0 0 8 6
+// @hydro-local nine_slice v1 *UiVertex ui2d.hydro 1441 1 2 0 8 6
+// @hydro-local nine_slice v2 *UiVertex ui2d.hydro 1442 1 3 0 8 6
+// @hydro-local nine_slice v3 *UiVertex ui2d.hydro 1443 1 4 0 8 6
+// @loc ui2d.hydro:1377
 align 4
 nine_slice:
 	do
@@ -12857,14 +15750,14 @@ nine_slice:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l20: u64, l8: u8[16], l9: u8[16], l10: u8[16], l11: u8[16]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
-			// @loc ui2d.hydro:1205
+			// @loc ui2d.hydro:1378
 			t0 := a1
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L212
+				goto .L286
 			end
-			// @loc ui2d.hydro:1206
+			// @loc ui2d.hydro:1379
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 8]
 			if_arch aarch64
@@ -12879,10 +15772,10 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L214
+				b.ls .L288
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L214
+				jae .L288
 			end
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 12]
@@ -12898,16 +15791,16 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L213
+				b.hi .L287
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L213
+				jb .L287
 			end
-			.L214:
+			.L288:
 			r0 = 0
-			goto .L212
-			.L213:
-			// @loc ui2d.hydro:1208
+			goto .L286
+			.L287:
+			// @loc ui2d.hydro:1381
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 16]
 			if_arch aarch64
@@ -12921,7 +15814,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1209
+			// @loc ui2d.hydro:1382
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 24]
 			if_arch aarch64
@@ -12935,7 +15828,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1210
+			// @loc ui2d.hydro:1383
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -12949,10 +15842,10 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L215
+				b.pl .L289
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L215
+				jbe .L289
 			end
 			if_arch aarch64
 				fmov s0, wzr
@@ -12965,8 +15858,8 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L215:
-			// @loc ui2d.hydro:1211
+			.L289:
+			// @loc ui2d.hydro:1384
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -12980,10 +15873,10 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L216
+				b.pl .L290
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L216
+				jbe .L290
 			end
 			if_arch aarch64
 				fmov s0, wzr
@@ -12996,8 +15889,8 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L216:
-			// @loc ui2d.hydro:1212
+			.L290:
+			// @loc ui2d.hydro:1385
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13041,12 +15934,12 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L217
+				b.le .L291
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L217
+				jbe .L291
 			end
-			// @loc ui2d.hydro:1213
+			// @loc ui2d.hydro:1386
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 8]
 			if_arch aarch64
@@ -13097,7 +15990,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1214
+			// @loc ui2d.hydro:1387
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13121,7 +16014,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1215
+			// @loc ui2d.hydro:1388
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13145,8 +16038,8 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L217:
-			// @loc ui2d.hydro:1218
+			.L291:
+			// @loc ui2d.hydro:1391
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 20]
 			if_arch aarch64
@@ -13160,7 +16053,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1219
+			// @loc ui2d.hydro:1392
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 28]
 			if_arch aarch64
@@ -13174,7 +16067,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1220
+			// @loc ui2d.hydro:1393
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13188,10 +16081,10 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L218
+				b.pl .L292
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L218
+				jbe .L292
 			end
 			if_arch aarch64
 				fmov s0, wzr
@@ -13204,8 +16097,8 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L218:
-			// @loc ui2d.hydro:1221
+			.L292:
+			// @loc ui2d.hydro:1394
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13219,10 +16112,10 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L219
+				b.pl .L293
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L219
+				jbe .L293
 			end
 			if_arch aarch64
 				fmov s0, wzr
@@ -13235,8 +16128,8 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L219:
-			// @loc ui2d.hydro:1222
+			.L293:
+			// @loc ui2d.hydro:1395
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13280,12 +16173,12 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L220
+				b.le .L294
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L220
+				jbe .L294
 			end
-			// @loc ui2d.hydro:1223
+			// @loc ui2d.hydro:1396
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 12]
 			if_arch aarch64
@@ -13336,7 +16229,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1224
+			// @loc ui2d.hydro:1397
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13360,7 +16253,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1225
+			// @loc ui2d.hydro:1398
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13384,9 +16277,9 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L220:
-			// @loc ui2d.hydro:1228
-			// @loc ui2d.hydro:1229
+			.L294:
+			// @loc ui2d.hydro:1401
+			// @loc ui2d.hydro:1402
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -13398,7 +16291,7 @@ nine_slice:
 			t0 = mem32[t0]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1230
+			// @loc ui2d.hydro:1403
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -13431,7 +16324,7 @@ nine_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1231
+			// @loc ui2d.hydro:1404
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -13481,7 +16374,7 @@ nine_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1232
+			// @loc ui2d.hydro:1405
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -13520,8 +16413,8 @@ nine_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1234
-			// @loc ui2d.hydro:1235
+			// @loc ui2d.hydro:1407
+			// @loc ui2d.hydro:1408
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -13533,7 +16426,7 @@ nine_slice:
 			t0 = mem32[t0 + 4]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1236
+			// @loc ui2d.hydro:1409
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -13566,7 +16459,7 @@ nine_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1237
+			// @loc ui2d.hydro:1410
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -13616,7 +16509,7 @@ nine_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1238
+			// @loc ui2d.hydro:1411
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -13655,8 +16548,8 @@ nine_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1240
-			// @loc ui2d.hydro:1241
+			// @loc ui2d.hydro:1413
+			// @loc ui2d.hydro:1414
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -13668,7 +16561,7 @@ nine_slice:
 			t0 = mem32[t0 + 32]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1242
+			// @loc ui2d.hydro:1415
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -13680,7 +16573,7 @@ nine_slice:
 			t0 = mem32[t0 + 48]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1243
+			// @loc ui2d.hydro:1416
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -13692,7 +16585,7 @@ nine_slice:
 			t0 = mem32[t0 + 56]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1244
+			// @loc ui2d.hydro:1417
 			addr_stack @t0, frame.l10
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -13704,8 +16597,8 @@ nine_slice:
 			t0 = mem32[t0 + 40]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1246
-			// @loc ui2d.hydro:1247
+			// @loc ui2d.hydro:1419
+			// @loc ui2d.hydro:1420
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -13717,7 +16610,7 @@ nine_slice:
 			t0 = mem32[t0 + 36]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1248
+			// @loc ui2d.hydro:1421
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -13729,7 +16622,7 @@ nine_slice:
 			t0 = mem32[t0 + 52]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1249
+			// @loc ui2d.hydro:1422
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -13741,7 +16634,7 @@ nine_slice:
 			t0 = mem32[t0 + 60]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1250
+			// @loc ui2d.hydro:1423
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -13753,22 +16646,22 @@ nine_slice:
 			t0 = mem32[t0 + 44]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1252
+			// @loc ui2d.hydro:1425
 			t0 = 0
 			mem64[stack + frame.l12] = t0
-			.L221:
+			.L295:
 			t0 = mem64[stack + frame.l12]
 			if t0 >=u 3 then
-				goto .L223
+				goto .L297
 			end
-			// @loc ui2d.hydro:1253
+			// @loc ui2d.hydro:1426
 			t0 = 0
 			r_s1 := t0
-			.L224:
+			.L298:
 			if r_s1 >=u 3 then
-				goto .L226
+				goto .L300
 			end
-			// @loc ui2d.hydro:1254
+			// @loc ui2d.hydro:1427
 			addr_stack @t1, frame.l8
 			if_arch aarch64
 				ldr s0, [@t1, @r_s1, lsl #2]
@@ -13781,7 +16674,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1255
+			// @loc ui2d.hydro:1428
 			t0 = mem64[stack + frame.l12]
 			addr_stack @t1, frame.l9
 			if_arch aarch64
@@ -13795,7 +16688,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1256
+			// @loc ui2d.hydro:1429
 			t0 := r_s1
 			t0 += 1
 			addr_stack @t1, frame.l8
@@ -13810,7 +16703,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1257
+			// @loc ui2d.hydro:1430
 			t0 = mem64[stack + frame.l12]
 			t0 += 1
 			addr_stack @t1, frame.l9
@@ -13825,7 +16718,7 @@ nine_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1258
+			// @loc ui2d.hydro:1431
 			addr_stack @t1, frame.l16
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -13840,10 +16733,10 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L227
+				b.le .L301
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L227
+				jbe .L301
 			end
 			addr_stack @t1, frame.l17
 			if_arch aarch64
@@ -13859,12 +16752,12 @@ nine_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L227
+				b.le .L301
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L227
+				jbe .L301
 			end
-			// @loc ui2d.hydro:1259
+			// @loc ui2d.hydro:1432
 			a0 = mem64[stack + frame.l0]
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -13872,31 +16765,31 @@ nine_slice:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:1260
+			// @loc ui2d.hydro:1433
 			if r_s0 == 1 then
-				// @loc ui2d.hydro:1261
+				// @loc ui2d.hydro:1434
 				r0 = 0
-				goto .L212
+				goto .L286
 			end
-			// @loc ui2d.hydro:1263
+			// @loc ui2d.hydro:1436
 			if r_s0 ~= 0 then
-				// @loc ui2d.hydro:1264
+				// @loc ui2d.hydro:1437
 				r0 := r_s0
-				goto .L212
+				goto .L286
 			end
-			// @loc ui2d.hydro:1266
+			// @loc ui2d.hydro:1439
 			t0 = mem64[stack + frame.l0]
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l20] = t0
-			// @loc ui2d.hydro:1267
+			// @loc ui2d.hydro:1440
 			t0 := r_s4
 			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.l20]
 			t0 += t1
 			r_s0 := t0
-			// @loc ui2d.hydro:1268
+			// @loc ui2d.hydro:1441
 			t0 := r_s4
 			t0:32 += 1
 			t1 = 48
@@ -13904,7 +16797,7 @@ nine_slice:
 			t1 = mem64[stack + frame.l20]
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:1269
+			// @loc ui2d.hydro:1442
 			t0 := r_s4
 			t0:32 += 2
 			t1 = 48
@@ -13912,7 +16805,7 @@ nine_slice:
 			t1 = mem64[stack + frame.l20]
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:1270
+			// @loc ui2d.hydro:1443
 			t0 := r_s4
 			t0:32 += 3
 			t1 = 48
@@ -13920,7 +16813,7 @@ nine_slice:
 			t1 = mem64[stack + frame.l20]
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:1272
+			// @loc ui2d.hydro:1445
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -13941,8 +16834,8 @@ nine_slice:
 			mem32[r_s0 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s0 + 12] = t0
-			.L228:
-			// @loc ui2d.hydro:1273
+			.L302:
+			// @loc ui2d.hydro:1446
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -13957,8 +16850,8 @@ nine_slice:
 			mem32[r_s2 + 8] = t0
 			t0 = mem64[stack + frame.e0]
 			mem32[r_s2 + 12] = t0
-			.L229:
-			// @loc ui2d.hydro:1274
+			.L303:
+			// @loc ui2d.hydro:1447
 			t0 = mem64[stack + frame.l16]
 			mem32[r_s3] = t0
 			t0 = mem64[stack + frame.l17]
@@ -13967,8 +16860,8 @@ nine_slice:
 			mem32[r_s3 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 12] = t0
-			.L230:
-			// @loc ui2d.hydro:1275
+			.L304:
+			// @loc ui2d.hydro:1448
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -13983,50 +16876,50 @@ nine_slice:
 			mem32[r_s4 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s4 + 12] = t0
-			.L231:
-			// @loc ui2d.hydro:1277
+			.L305:
+			// @loc ui2d.hydro:1450
 			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 64]
 			a0 := t0
 			a1 := r_s0
 			invoke unpack_rgba
-			// @loc ui2d.hydro:1278
+			// @loc ui2d.hydro:1451
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s2 + 16] = t0
-			// @loc ui2d.hydro:1279
+			// @loc ui2d.hydro:1452
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s2 + 20] = t0
-			// @loc ui2d.hydro:1280
+			// @loc ui2d.hydro:1453
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s2 + 24] = t0
-			// @loc ui2d.hydro:1281
+			// @loc ui2d.hydro:1454
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc ui2d.hydro:1282
+			// @loc ui2d.hydro:1455
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s3 + 16] = t0
-			// @loc ui2d.hydro:1283
+			// @loc ui2d.hydro:1456
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s3 + 20] = t0
-			// @loc ui2d.hydro:1284
+			// @loc ui2d.hydro:1457
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s3 + 24] = t0
-			// @loc ui2d.hydro:1285
+			// @loc ui2d.hydro:1458
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:1286
+			// @loc ui2d.hydro:1459
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s4 + 16] = t0
-			// @loc ui2d.hydro:1287
+			// @loc ui2d.hydro:1460
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s4 + 20] = t0
-			// @loc ui2d.hydro:1288
+			// @loc ui2d.hydro:1461
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s4 + 24] = t0
-			// @loc ui2d.hydro:1289
+			// @loc ui2d.hydro:1462
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s4 + 28] = t0
-			// @loc ui2d.hydro:1291
+			// @loc ui2d.hydro:1464
 			addr_stack @t1, frame.l10
 			t0 = mem32[t1 + r_s1 * 4]
 			mem64[stack + frame.e0] = t0
@@ -14042,8 +16935,8 @@ nine_slice:
 			mem32[r_s0 + 40] = t0
 			movi @t0, 1065353216
 			mem32[r_s0 + 44] = t0
-			.L232:
-			// @loc ui2d.hydro:1292
+			.L306:
+			// @loc ui2d.hydro:1465
 			t0 := r_s1
 			t0 += 1
 			addr_stack @t1, frame.l10
@@ -14061,8 +16954,8 @@ nine_slice:
 			mem32[r_s2 + 40] = t0
 			movi @t0, 1065353216
 			mem32[r_s2 + 44] = t0
-			.L233:
-			// @loc ui2d.hydro:1293
+			.L307:
+			// @loc ui2d.hydro:1466
 			t0 := r_s1
 			t0 += 1
 			addr_stack @t1, frame.l10
@@ -14081,8 +16974,8 @@ nine_slice:
 			mem32[r_s3 + 40] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 44] = t0
-			.L234:
-			// @loc ui2d.hydro:1294
+			.L308:
+			// @loc ui2d.hydro:1467
 			addr_stack @t1, frame.l10
 			t0 = mem32[t1 + r_s1 * 4]
 			mem64[stack + frame.e0] = t0
@@ -14099,45 +16992,45 @@ nine_slice:
 			mem32[r_s4 + 40] = t0
 			movi @t0, 1065353216
 			mem32[r_s4 + 44] = t0
-			.L235:
-			.L227:
-			.L225:
+			.L309:
+			.L301:
+			.L299:
 			r_s1 += 1
-			goto .L224
-			.L226:
-			.L222:
+			goto .L298
+			.L300:
+			.L296:
 			t0 = mem64[stack + frame.l12]
 			t0 += 1
 			mem64[stack + frame.l12] = t0
-			goto .L221
-			.L223:
-			// @loc ui2d.hydro:1298
+			goto .L295
+			.L297:
+			// @loc ui2d.hydro:1471
 			r0 = 0
-			.L212:
+			.L286:
 		end
 		ret
 	end
 
-// @hydro-local three_slice b *Ui2dBatcher ui2d.hydro 1301 0 0 16 8 3
-// @hydro-local three_slice desc const*UiThreeSlice ui2d.hydro 1301 1 1 0 8 7
-// @hydro-local three_slice pl f32 ui2d.hydro 1305 0 0 24 4 2
-// @hydro-local three_slice pr f32 ui2d.hydro 1306 0 0 32 4 2
-// @hydro-local three_slice sc f32 ui2d.hydro 1310 0 0 40 4 2
-// @hydro-local three_slice xs [4]f32 ui2d.hydro 1315 0 0 104 16 2
-// @hydro-local three_slice us [4]f32 ui2d.hydro 1321 0 0 120 16 2
-// @hydro-local three_slice y0 f32 ui2d.hydro 1327 0 0 48 4 2
-// @hydro-local three_slice y1 f32 ui2d.hydro 1328 0 0 56 4 2
-// @hydro-local three_slice col u64 ui2d.hydro 1329 1 2 0 8 4
-// @hydro-local three_slice qx0 f32 ui2d.hydro 1330 0 0 64 4 2
-// @hydro-local three_slice qx1 f32 ui2d.hydro 1331 0 0 72 4 2
-// @hydro-local three_slice base u32 ui2d.hydro 1333 0 0 80 4 2
-// @hydro-local three_slice rc i32 ui2d.hydro 1333 1 0 0 4 6
-// @hydro-local three_slice vs *UiVertex ui2d.hydro 1336 0 0 88 8 2
-// @hydro-local three_slice v0 *UiVertex ui2d.hydro 1337 1 0 0 8 6
-// @hydro-local three_slice v1 *UiVertex ui2d.hydro 1338 1 3 0 8 6
-// @hydro-local three_slice v2 *UiVertex ui2d.hydro 1339 1 4 0 8 6
-// @hydro-local three_slice v3 *UiVertex ui2d.hydro 1340 0 0 96 8 2
-// @loc ui2d.hydro:1301
+// @hydro-local three_slice b *Ui2dBatcher ui2d.hydro 1474 0 0 16 8 3
+// @hydro-local three_slice desc const*UiThreeSlice ui2d.hydro 1474 1 1 0 8 7
+// @hydro-local three_slice pl f32 ui2d.hydro 1478 0 0 24 4 2
+// @hydro-local three_slice pr f32 ui2d.hydro 1479 0 0 32 4 2
+// @hydro-local three_slice sc f32 ui2d.hydro 1483 0 0 40 4 2
+// @hydro-local three_slice xs [4]f32 ui2d.hydro 1488 0 0 104 16 2
+// @hydro-local three_slice us [4]f32 ui2d.hydro 1494 0 0 120 16 2
+// @hydro-local three_slice y0 f32 ui2d.hydro 1500 0 0 48 4 2
+// @hydro-local three_slice y1 f32 ui2d.hydro 1501 0 0 56 4 2
+// @hydro-local three_slice col u64 ui2d.hydro 1502 1 2 0 8 4
+// @hydro-local three_slice qx0 f32 ui2d.hydro 1503 0 0 64 4 2
+// @hydro-local three_slice qx1 f32 ui2d.hydro 1504 0 0 72 4 2
+// @hydro-local three_slice base u32 ui2d.hydro 1506 0 0 80 4 2
+// @hydro-local three_slice rc i32 ui2d.hydro 1506 1 0 0 4 6
+// @hydro-local three_slice vs *UiVertex ui2d.hydro 1509 0 0 88 8 2
+// @hydro-local three_slice v0 *UiVertex ui2d.hydro 1510 1 0 0 8 6
+// @hydro-local three_slice v1 *UiVertex ui2d.hydro 1511 1 3 0 8 6
+// @hydro-local three_slice v2 *UiVertex ui2d.hydro 1512 1 4 0 8 6
+// @hydro-local three_slice v3 *UiVertex ui2d.hydro 1513 0 0 96 8 2
+// @loc ui2d.hydro:1474
 align 4
 three_slice:
 	do
@@ -14148,13 +17041,13 @@ three_slice:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l3: u64, l4: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l14: u64, l18: u64, l5: u8[16], l6: u8[16]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			r_s1 := a1
-			// @loc ui2d.hydro:1302
+			// @loc ui2d.hydro:1475
 			if r_s1 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L236
+				goto .L310
 			end
-			// @loc ui2d.hydro:1303
+			// @loc ui2d.hydro:1476
 			t0 = mem32[r_s1 + 8]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -14168,10 +17061,10 @@ three_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ls .L238
+				b.ls .L312
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jae .L238
+				jae .L312
 			end
 			t0 = mem32[r_s1 + 12]
 			if_arch aarch64
@@ -14186,16 +17079,16 @@ three_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L237
+				b.hi .L311
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L237
+				jb .L311
 			end
-			.L238:
+			.L312:
 			r0 = 0
-			goto .L236
-			.L237:
-			// @loc ui2d.hydro:1305
+			goto .L310
+			.L311:
+			// @loc ui2d.hydro:1478
 			t0 = mem32[r_s1 + 16]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -14208,7 +17101,7 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1306
+			// @loc ui2d.hydro:1479
 			t0 = mem32[r_s1 + 20]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -14221,7 +17114,7 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1307
+			// @loc ui2d.hydro:1480
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -14235,10 +17128,10 @@ three_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L239
+				b.pl .L313
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L239
+				jbe .L313
 			end
 			if_arch aarch64
 				fmov s0, wzr
@@ -14251,8 +17144,8 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L239:
-			// @loc ui2d.hydro:1308
+			.L313:
+			// @loc ui2d.hydro:1481
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -14266,10 +17159,10 @@ three_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L240
+				b.pl .L314
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L240
+				jbe .L314
 			end
 			if_arch aarch64
 				fmov s0, wzr
@@ -14282,8 +17175,8 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L240:
-			// @loc ui2d.hydro:1309
+			.L314:
+			// @loc ui2d.hydro:1482
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -14309,12 +17202,12 @@ three_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L241
+				b.le .L315
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L241
+				jbe .L315
 			end
-			// @loc ui2d.hydro:1310
+			// @loc ui2d.hydro:1483
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -14350,7 +17243,7 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1311
+			// @loc ui2d.hydro:1484
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -14374,7 +17267,7 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1312
+			// @loc ui2d.hydro:1485
 			addr_stack @t1, frame.l3
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -14398,9 +17291,9 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L241:
-			// @loc ui2d.hydro:1315
-			// @loc ui2d.hydro:1316
+			.L315:
+			// @loc ui2d.hydro:1488
+			// @loc ui2d.hydro:1489
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -14410,7 +17303,7 @@ three_slice:
 			t1 := t0
 			t0 = mem32[r_s1]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1317
+			// @loc ui2d.hydro:1490
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -14442,7 +17335,7 @@ three_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1318
+			// @loc ui2d.hydro:1491
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -14485,7 +17378,7 @@ three_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1319
+			// @loc ui2d.hydro:1492
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -14517,8 +17410,8 @@ three_slice:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1321
-			// @loc ui2d.hydro:1322
+			// @loc ui2d.hydro:1494
+			// @loc ui2d.hydro:1495
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -14528,7 +17421,7 @@ three_slice:
 			t1 := t0
 			t0 = mem32[r_s1 + 24]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1323
+			// @loc ui2d.hydro:1496
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -14538,7 +17431,7 @@ three_slice:
 			t1 := t0
 			t0 = mem32[r_s1 + 40]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1324
+			// @loc ui2d.hydro:1497
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -14548,7 +17441,7 @@ three_slice:
 			t1 := t0
 			t0 = mem32[r_s1 + 44]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1325
+			// @loc ui2d.hydro:1498
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -14558,7 +17451,7 @@ three_slice:
 			t1 := t0
 			t0 = mem32[r_s1 + 32]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1327
+			// @loc ui2d.hydro:1500
 			t0 = mem32[r_s1 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -14571,7 +17464,7 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1328
+			// @loc ui2d.hydro:1501
 			t0 = mem32[r_s1 + 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -14595,14 +17488,14 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1329
+			// @loc ui2d.hydro:1502
 			t0 = 0
 			r_s2 := t0
-			.L242:
+			.L316:
 			if r_s2 >=u 3 then
-				goto .L244
+				goto .L318
 			end
-			// @loc ui2d.hydro:1330
+			// @loc ui2d.hydro:1503
 			addr_stack @t1, frame.l5
 			if_arch aarch64
 				ldr s0, [@t1, @r_s2, lsl #2]
@@ -14615,7 +17508,7 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1331
+			// @loc ui2d.hydro:1504
 			t0 := r_s2
 			t0 += 1
 			addr_stack @t1, frame.l5
@@ -14630,7 +17523,7 @@ three_slice:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1332
+			// @loc ui2d.hydro:1505
 			addr_stack @t1, frame.l11
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -14645,12 +17538,12 @@ three_slice:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.le .L245
+				b.le .L319
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jbe .L245
+				jbe .L319
 			end
-			// @loc ui2d.hydro:1333
+			// @loc ui2d.hydro:1506
 			a0 = mem64[stack + frame.l0]
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -14658,29 +17551,29 @@ three_slice:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:1334
+			// @loc ui2d.hydro:1507
 			if r_s0 == 1 then
 				r0 = 0
-				goto .L236
+				goto .L310
 			end
-			// @loc ui2d.hydro:1335
+			// @loc ui2d.hydro:1508
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L236
+				goto .L310
 			end
-			// @loc ui2d.hydro:1336
+			// @loc ui2d.hydro:1509
 			t0 = mem64[stack + frame.l0]
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l14] = t0
-			// @loc ui2d.hydro:1337
+			// @loc ui2d.hydro:1510
 			t0 = mem64[stack + frame.l12]
 			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
 			r_s0 := t0
-			// @loc ui2d.hydro:1338
+			// @loc ui2d.hydro:1511
 			t0 = mem64[stack + frame.l12]
 			t0:32 += 1
 			t1 = 48
@@ -14688,7 +17581,7 @@ three_slice:
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:1339
+			// @loc ui2d.hydro:1512
 			t0 = mem64[stack + frame.l12]
 			t0:32 += 2
 			t1 = 48
@@ -14696,7 +17589,7 @@ three_slice:
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:1340
+			// @loc ui2d.hydro:1513
 			t0 = mem64[stack + frame.l12]
 			t0:32 += 3
 			t1 = 48
@@ -14704,7 +17597,7 @@ three_slice:
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
 			mem64[stack + frame.l18] = t0
-			// @loc ui2d.hydro:1342
+			// @loc ui2d.hydro:1515
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -14725,8 +17618,8 @@ three_slice:
 			mem32[r_s0 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s0 + 12] = t0
-			.L246:
-			// @loc ui2d.hydro:1343
+			.L320:
+			// @loc ui2d.hydro:1516
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -14741,8 +17634,8 @@ three_slice:
 			mem32[r_s3 + 8] = t0
 			t0 = mem64[stack + frame.e0]
 			mem32[r_s3 + 12] = t0
-			.L247:
-			// @loc ui2d.hydro:1344
+			.L321:
+			// @loc ui2d.hydro:1517
 			t0 = mem64[stack + frame.l11]
 			mem32[r_s4] = t0
 			t0 = mem64[stack + frame.l8]
@@ -14751,8 +17644,8 @@ three_slice:
 			mem32[r_s4 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s4 + 12] = t0
-			.L248:
-			// @loc ui2d.hydro:1345
+			.L322:
+			// @loc ui2d.hydro:1518
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -14778,13 +17671,13 @@ three_slice:
 			t1 := t0
 			movi @t0, 1065353216
 			mem32[t1] = t0
-			.L249:
-			// @loc ui2d.hydro:1347
+			.L323:
+			// @loc ui2d.hydro:1520
 			t0 = mem32[r_s1 + 48]
 			a0 := t0
 			a1 := r_s0
 			invoke unpack_rgba
-			// @loc ui2d.hydro:1348
+			// @loc ui2d.hydro:1521
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s3 + 16] = t0
 			t0 = mem32[r_s0 + 20]
@@ -14793,7 +17686,7 @@ three_slice:
 			mem32[r_s3 + 24] = t0
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:1349
+			// @loc ui2d.hydro:1522
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s4 + 16] = t0
 			t0 = mem32[r_s0 + 20]
@@ -14802,7 +17695,7 @@ three_slice:
 			mem32[r_s4 + 24] = t0
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s4 + 28] = t0
-			// @loc ui2d.hydro:1350
+			// @loc ui2d.hydro:1523
 			t0 = mem64[stack + frame.l18]
 			t0 += 16
 			t1 := t0
@@ -14823,7 +17716,7 @@ three_slice:
 			t1 := t0
 			t0 = mem32[r_s0 + 28]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1352
+			// @loc ui2d.hydro:1525
 			addr_stack @t1, frame.l6
 			t0 = mem32[t1 + r_s2 * 4]
 			mem64[stack + frame.e0] = t0
@@ -14837,8 +17730,8 @@ three_slice:
 			mem32[r_s0 + 40] = t0
 			movi @t0, 1065353216
 			mem32[r_s0 + 44] = t0
-			.L250:
-			// @loc ui2d.hydro:1353
+			.L324:
+			// @loc ui2d.hydro:1526
 			t0 := r_s2
 			t0 += 1
 			addr_stack @t1, frame.l6
@@ -14854,8 +17747,8 @@ three_slice:
 			mem32[r_s3 + 40] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 44] = t0
-			.L251:
-			// @loc ui2d.hydro:1354
+			.L325:
+			// @loc ui2d.hydro:1527
 			t0 := r_s2
 			t0 += 1
 			addr_stack @t1, frame.l6
@@ -14871,8 +17764,8 @@ three_slice:
 			mem32[r_s4 + 40] = t0
 			movi @t0, 1065353216
 			mem32[r_s4 + 44] = t0
-			.L252:
-			// @loc ui2d.hydro:1355
+			.L326:
+			// @loc ui2d.hydro:1528
 			addr_stack @t1, frame.l6
 			t0 = mem32[t1 + r_s2 * 4]
 			mem64[stack + frame.e0] = t0
@@ -14898,35 +17791,35 @@ three_slice:
 			t1 := t0
 			movi @t0, 1065353216
 			mem32[t1] = t0
-			.L253:
-			.L245:
-			.L243:
+			.L327:
+			.L319:
+			.L317:
 			r_s2 += 1
-			goto .L242
-			.L244:
-			// @loc ui2d.hydro:1358
+			goto .L316
+			.L318:
+			// @loc ui2d.hydro:1531
 			r0 = 0
-			.L236:
+			.L310:
 		end
 		ret
 	end
 
-// @hydro-local emit_glyph_quad b *Ui2dBatcher ui2d.hydro 1361 1 2 0 8 7
-// @hydro-local emit_glyph_quad x f32 ui2d.hydro 1361 0 0 16 4 3
-// @hydro-local emit_glyph_quad y f32 ui2d.hydro 1361 0 0 24 4 3
-// @hydro-local emit_glyph_quad desc const*UiGlyph ui2d.hydro 1361 1 1 0 8 7
-// @hydro-local emit_glyph_quad rgba u32 ui2d.hydro 1361 0 0 32 4 3
-// @hydro-local emit_glyph_quad mode f32 ui2d.hydro 1361 0 0 40 4 3
-// @hydro-local emit_glyph_quad base u32 ui2d.hydro 1362 1 4 0 4 6
-// @hydro-local emit_glyph_quad rc i32 ui2d.hydro 1362 1 0 0 4 6
-// @hydro-local emit_glyph_quad vs *UiVertex ui2d.hydro 1366 0 0 48 8 2
-// @hydro-local emit_glyph_quad v0 *UiVertex ui2d.hydro 1367 1 0 0 8 6
-// @hydro-local emit_glyph_quad v1 *UiVertex ui2d.hydro 1368 1 2 0 8 6
-// @hydro-local emit_glyph_quad v2 *UiVertex ui2d.hydro 1369 1 3 0 8 6
-// @hydro-local emit_glyph_quad v3 *UiVertex ui2d.hydro 1370 1 4 0 8 6
-// @hydro-local emit_glyph_quad x1 f32 ui2d.hydro 1372 0 0 56 4 2
-// @hydro-local emit_glyph_quad y1 f32 ui2d.hydro 1373 0 0 64 4 2
-// @loc ui2d.hydro:1361
+// @hydro-local emit_glyph_quad b *Ui2dBatcher ui2d.hydro 1534 1 2 0 8 7
+// @hydro-local emit_glyph_quad x f32 ui2d.hydro 1534 0 0 16 4 3
+// @hydro-local emit_glyph_quad y f32 ui2d.hydro 1534 0 0 24 4 3
+// @hydro-local emit_glyph_quad desc const*UiGlyph ui2d.hydro 1534 1 1 0 8 7
+// @hydro-local emit_glyph_quad rgba u32 ui2d.hydro 1534 0 0 32 4 3
+// @hydro-local emit_glyph_quad mode f32 ui2d.hydro 1534 0 0 40 4 3
+// @hydro-local emit_glyph_quad base u32 ui2d.hydro 1535 1 4 0 4 6
+// @hydro-local emit_glyph_quad rc i32 ui2d.hydro 1535 1 0 0 4 6
+// @hydro-local emit_glyph_quad vs *UiVertex ui2d.hydro 1539 0 0 48 8 2
+// @hydro-local emit_glyph_quad v0 *UiVertex ui2d.hydro 1540 1 0 0 8 6
+// @hydro-local emit_glyph_quad v1 *UiVertex ui2d.hydro 1541 1 2 0 8 6
+// @hydro-local emit_glyph_quad v2 *UiVertex ui2d.hydro 1542 1 3 0 8 6
+// @hydro-local emit_glyph_quad v3 *UiVertex ui2d.hydro 1543 1 4 0 8 6
+// @hydro-local emit_glyph_quad x1 f32 ui2d.hydro 1545 0 0 56 4 2
+// @hydro-local emit_glyph_quad y1 f32 ui2d.hydro 1546 0 0 64 4 2
+// @loc ui2d.hydro:1534
 align 4
 emit_glyph_quad:
 	do
@@ -14953,7 +17846,7 @@ emit_glyph_quad:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			r_s1 := a3
-			// @loc ui2d.hydro:1362
+			// @loc ui2d.hydro:1535
 			a0 := r_s2
 			invoke reserve_quad
 			t0:32 := r0:32
@@ -14961,29 +17854,29 @@ emit_glyph_quad:
 			t0 := r1
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:1363
+			// @loc ui2d.hydro:1536
 			if r_s0 == 1 then
 				r0 = 0
-				goto .L254
+				goto .L328
 			end
-			// @loc ui2d.hydro:1364
+			// @loc ui2d.hydro:1537
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L254
+				goto .L328
 			end
-			// @loc ui2d.hydro:1366
+			// @loc ui2d.hydro:1539
 			t0 := r_s2
 			t0 += 16
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l8] = t0
-			// @loc ui2d.hydro:1367
+			// @loc ui2d.hydro:1540
 			t0 := r_s4
 			t1 = 48
 			t0 *= t1
 			t1 = mem64[stack + frame.l8]
 			t0 += t1
 			r_s0 := t0
-			// @loc ui2d.hydro:1368
+			// @loc ui2d.hydro:1541
 			t0 := r_s4
 			t0:32 += 1
 			t1 = 48
@@ -14991,7 +17884,7 @@ emit_glyph_quad:
 			t1 = mem64[stack + frame.l8]
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:1369
+			// @loc ui2d.hydro:1542
 			t0 := r_s4
 			t0:32 += 2
 			t1 = 48
@@ -14999,7 +17892,7 @@ emit_glyph_quad:
 			t1 = mem64[stack + frame.l8]
 			t0 += t1
 			r_s3 := t0
-			// @loc ui2d.hydro:1370
+			// @loc ui2d.hydro:1543
 			t0 := r_s4
 			t0:32 += 3
 			t1 = 48
@@ -15007,7 +17900,7 @@ emit_glyph_quad:
 			t1 = mem64[stack + frame.l8]
 			t0 += t1
 			r_s4 := t0
-			// @loc ui2d.hydro:1372
+			// @loc ui2d.hydro:1545
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -15031,7 +17924,7 @@ emit_glyph_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1373
+			// @loc ui2d.hydro:1546
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -15055,7 +17948,7 @@ emit_glyph_quad:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ui2d.hydro:1374
+			// @loc ui2d.hydro:1547
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -15076,8 +17969,8 @@ emit_glyph_quad:
 			mem32[r_s0 + 8] = t0
 			t0 = mem64[stack + frame.e1]
 			mem32[r_s0 + 12] = t0
-			.L255:
-			// @loc ui2d.hydro:1375
+			.L329:
+			// @loc ui2d.hydro:1548
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -15092,8 +17985,8 @@ emit_glyph_quad:
 			mem32[r_s2 + 8] = t0
 			t0 = mem64[stack + frame.e0]
 			mem32[r_s2 + 12] = t0
-			.L256:
-			// @loc ui2d.hydro:1376
+			.L330:
+			// @loc ui2d.hydro:1549
 			t0 = mem64[stack + frame.l13]
 			mem32[r_s3] = t0
 			t0 = mem64[stack + frame.l14]
@@ -15102,8 +17995,8 @@ emit_glyph_quad:
 			mem32[r_s3 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s3 + 12] = t0
-			.L257:
-			// @loc ui2d.hydro:1377
+			.L331:
+			// @loc ui2d.hydro:1550
 			movi @t0, 1065353216
 			t1 = 1
 			t1 <<= 31
@@ -15118,8 +18011,8 @@ emit_glyph_quad:
 			mem32[r_s4 + 8] = t0
 			movi @t0, 1065353216
 			mem32[r_s4 + 12] = t0
-			.L258:
-			// @loc ui2d.hydro:1379
+			.L332:
+			// @loc ui2d.hydro:1552
 			movi @t0, 998277249
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l4]
@@ -15249,44 +18142,44 @@ emit_glyph_quad:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s0 + 28] = t0
-			.L259:
-			// @loc ui2d.hydro:1380
+			.L333:
+			// @loc ui2d.hydro:1553
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s2 + 16] = t0
-			// @loc ui2d.hydro:1381
+			// @loc ui2d.hydro:1554
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s2 + 20] = t0
-			// @loc ui2d.hydro:1382
+			// @loc ui2d.hydro:1555
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s2 + 24] = t0
-			// @loc ui2d.hydro:1383
+			// @loc ui2d.hydro:1556
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc ui2d.hydro:1384
+			// @loc ui2d.hydro:1557
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s3 + 16] = t0
-			// @loc ui2d.hydro:1385
+			// @loc ui2d.hydro:1558
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s3 + 20] = t0
-			// @loc ui2d.hydro:1386
+			// @loc ui2d.hydro:1559
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s3 + 24] = t0
-			// @loc ui2d.hydro:1387
+			// @loc ui2d.hydro:1560
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s3 + 28] = t0
-			// @loc ui2d.hydro:1388
+			// @loc ui2d.hydro:1561
 			t0 = mem32[r_s0 + 16]
 			mem32[r_s4 + 16] = t0
-			// @loc ui2d.hydro:1389
+			// @loc ui2d.hydro:1562
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s4 + 20] = t0
-			// @loc ui2d.hydro:1390
+			// @loc ui2d.hydro:1563
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s4 + 24] = t0
-			// @loc ui2d.hydro:1391
+			// @loc ui2d.hydro:1564
 			t0 = mem32[r_s0 + 28]
 			mem32[r_s4 + 28] = t0
-			// @loc ui2d.hydro:1393
+			// @loc ui2d.hydro:1566
 			t0 = mem32[r_s1 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1 + 20]
@@ -15299,8 +18192,8 @@ emit_glyph_quad:
 			mem32[r_s0 + 40] = t0
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 44] = t0
-			.L260:
-			// @loc ui2d.hydro:1394
+			.L334:
+			// @loc ui2d.hydro:1567
 			t0 = mem32[r_s1 + 24]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1 + 20]
@@ -15313,8 +18206,8 @@ emit_glyph_quad:
 			mem32[r_s2 + 40] = t0
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s2 + 44] = t0
-			.L261:
-			// @loc ui2d.hydro:1395
+			.L335:
+			// @loc ui2d.hydro:1568
 			a0 := r_s3
 			t0 = mem32[r_s1 + 24]
 			a1 := t0
@@ -15330,7 +18223,7 @@ emit_glyph_quad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1396
+			// @loc ui2d.hydro:1569
 			a0 := r_s4
 			t0 = mem32[r_s1 + 16]
 			a1 := t0
@@ -15346,528 +18239,308 @@ emit_glyph_quad:
 				mov x4, @t0
 			end
 			invoke write_v_uv
-			// @loc ui2d.hydro:1397
+			// @loc ui2d.hydro:1570
 			r0 = 0
-			.L254:
+			.L328:
 		end
 		ret
 	end
 
-// @hydro-local glyph_r8 b *Ui2dBatcher ui2d.hydro 1400 1 1 0 8 7
-// @hydro-local glyph_r8 desc const*UiGlyph ui2d.hydro 1400 1 0 0 8 7
-// @hydro-local glyph_r8 rc i32 ui2d.hydro 1404 1 2 0 4 6
-// @loc ui2d.hydro:1400
+// @hydro-local glyph b *Ui2dBatcher ui2d.hydro 1573 1 2 0 8 7
+// @hydro-local glyph desc const*UiGlyph ui2d.hydro 1573 1 0 0 8 7
+// @hydro-local glyph mode f32 ui2d.hydro 1573 1 3 0 4 7
+// @hydro-local glyph rc i32 ui2d.hydro 1577 1 1 0 4 6
+// @loc ui2d.hydro:1573
+align 4
+glyph:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, outargs 48, align 16
+			r_s2 := a0
+			r_s0 := a1
+			r_s3 := a2
+			// @loc ui2d.hydro:1574
+			if r_s2 == 0 then
+				goto .L338
+			end
+			if r_s0 ~= 0 then
+				goto .L337
+			end
+			.L338:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L336
+			.L337:
+			// @loc ui2d.hydro:1575
+			t0 = mem32[r_s0 + 8]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ls .L340
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jae .L340
+			end
+			t0 = mem32[r_s0 + 12]
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.hi .L339
+			elseif_arch x86
+				ucomiss xmm1, xmm0
+				jb .L339
+			end
+			.L340:
+			r0 = 0
+			goto .L336
+			.L339:
+			// @loc ui2d.hydro:1576
+			t0 = mem32[r_s0 + 36]
+			if t0 ~= 0 then
+				// @loc ui2d.hydro:1577
+				t0 := r_s2
+				t0 += 272
+				t0 = mem32[t0 + 8]
+				if t0 == 0 then
+					goto .L343
+				end
+				t0 := r_s2
+				t0 += 272
+				t0 = mem32[t0 + 12]
+				if t0 ~= 0 then
+					goto .L342
+				end
+				.L343:
+				t0 = 1
+				goto .L341
+				.L342:
+				a0 := r_s2
+				invoke remaining_quads
+				t0:32 := r0:32
+				t1 := t0
+				t0 = 2
+				if t0 >u t1 then
+					movi @t0, 18446744073709551611
+					goto .L341
+				end
+				t0 = 0
+				.L341:
+				r_s1 := t0
+				// @loc ui2d.hydro:1578
+				if r_s1 == 1 then
+					r0 = 0
+					goto .L336
+				end
+				// @loc ui2d.hydro:1579
+				if r_s1 ~= 0 then
+					r0 := r_s1
+					goto .L336
+				end
+				// @loc ui2d.hydro:1580
+				a0 := r_s2
+				t0 = mem32[r_s0]
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				movi @t0, 1065353216
+				if_arch aarch64
+					fmov s1, @t0:32
+				elseif_arch x86
+					movd xmm1, @t0:32
+				end
+				if_arch aarch64
+					fadd s0, s0, s1
+				elseif_arch x86
+					addss xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov @t0:32, s0
+				elseif_arch x86
+					movd @t0:32, xmm0
+				end
+				a1 := t0
+				t0 = mem32[r_s0 + 4]
+				if_arch aarch64
+					fmov s0, @t0:32
+				elseif_arch x86
+					movd xmm0, @t0:32
+				end
+				movi @t0, 1065353216
+				if_arch aarch64
+					fmov s1, @t0:32
+				elseif_arch x86
+					movd xmm1, @t0:32
+				end
+				if_arch aarch64
+					fadd s0, s0, s1
+				elseif_arch x86
+					addss xmm0, xmm1
+				end
+				if_arch aarch64
+					fmov @t0:32, s0
+				elseif_arch x86
+					movd @t0:32, xmm0
+				end
+				a2 := t0
+				a3 := r_s0
+				t0 = mem32[r_s0 + 36]
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				t0 := r_s3
+				if_abi win64_x64
+					mov [rsp + 40], @t0
+				elseif_arch x86_64
+					mov r9, @t0
+				elseif_arch aarch64
+					mov x5, @t0
+				end
+				invoke emit_glyph_quad
+				t0 := r0
+				t0 = sext32(t0)
+				r_s1 := t0
+				// @loc ui2d.hydro:1581
+				if r_s1 ~= 0 then
+					r0 := r_s1
+					goto .L336
+				end
+			end
+			// @loc ui2d.hydro:1583
+			a0 := r_s2
+			t0 = mem32[r_s0]
+			a1 := t0
+			t0 = mem32[r_s0 + 4]
+			a2 := t0
+			a3 := r_s0
+			t0 = mem32[r_s0 + 32]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			t0 := r_s3
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke emit_glyph_quad
+			.L336:
+		end
+		ret
+	end
+
+// @hydro-local glyph_r8 b *Ui2dBatcher ui2d.hydro 1586 1 0 0 8 7
+// @hydro-local glyph_r8 desc const*UiGlyph ui2d.hydro 1586 1 1 0 8 7
+// @loc ui2d.hydro:1586
 align 4
 glyph_r8:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, outargs 48, align 16
-			r_s1 := a0
-			r_s0 := a1
-			// @loc ui2d.hydro:1401
-			if r_s0 == 0 then
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L262
-			end
-			// @loc ui2d.hydro:1402
-			t0 = mem32[r_s0 + 8]
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.ls .L264
-			elseif_arch x86
-				ucomiss xmm1, xmm0
-				jae .L264
-			end
-			t0 = mem32[r_s0 + 12]
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.hi .L263
-			elseif_arch x86
-				ucomiss xmm1, xmm0
-				jb .L263
-			end
-			.L264:
-			r0 = 0
-			goto .L262
-			.L263:
-			// @loc ui2d.hydro:1403
-			t0 = mem32[r_s0 + 36]
-			if t0 ~= 0 then
-				// @loc ui2d.hydro:1404
-				a0 := r_s1
-				t0 = mem32[r_s0]
-				if_arch aarch64
-					fmov s0, @t0:32
-				elseif_arch x86
-					movd xmm0, @t0:32
-				end
-				movi @t0, 1065353216
-				if_arch aarch64
-					fmov s1, @t0:32
-				elseif_arch x86
-					movd xmm1, @t0:32
-				end
-				if_arch aarch64
-					fadd s0, s0, s1
-				elseif_arch x86
-					addss xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov @t0:32, s0
-				elseif_arch x86
-					movd @t0:32, xmm0
-				end
-				a1 := t0
-				t0 = mem32[r_s0 + 4]
-				if_arch aarch64
-					fmov s0, @t0:32
-				elseif_arch x86
-					movd xmm0, @t0:32
-				end
-				movi @t0, 1065353216
-				if_arch aarch64
-					fmov s1, @t0:32
-				elseif_arch x86
-					movd xmm1, @t0:32
-				end
-				if_arch aarch64
-					fadd s0, s0, s1
-				elseif_arch x86
-					addss xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov @t0:32, s0
-				elseif_arch x86
-					movd @t0:32, xmm0
-				end
-				a2 := t0
-				a3 := r_s0
-				t0 = mem32[r_s0 + 36]
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
-				end
-				movi @t0, 1073741824
-				if_abi win64_x64
-					mov [rsp + 40], @t0
-				elseif_arch x86_64
-					mov r9, @t0
-				elseif_arch aarch64
-					mov x5, @t0
-				end
-				invoke emit_glyph_quad
-				t0 := r0
-				t0 = sext32(t0)
-				r_s2 := t0
-				// @loc ui2d.hydro:1405
-				if r_s2 ~= 0 then
-					r0 := r_s2
-					goto .L262
-				end
-			end
-			// @loc ui2d.hydro:1407
-			a0 := r_s1
-			t0 = mem32[r_s0]
-			a1 := t0
-			t0 = mem32[r_s0 + 4]
-			a2 := t0
-			a3 := r_s0
-			t0 = mem32[r_s0 + 32]
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			movi @t0, 1073741824
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			invoke emit_glyph_quad
-			.L262:
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc ui2d.hydro:1587
+			a0 := r_s0
+			a1 := r_s1
+			movi @a2, 1073741824
+			invoke glyph
+			.L344:
 		end
 		ret
 	end
 
-// @hydro-local glyph_sdf b *Ui2dBatcher ui2d.hydro 1410 1 1 0 8 7
-// @hydro-local glyph_sdf desc const*UiGlyph ui2d.hydro 1410 1 0 0 8 7
-// @hydro-local glyph_sdf rc i32 ui2d.hydro 1414 1 2 0 4 6
-// @loc ui2d.hydro:1410
+// @hydro-local glyph_sdf b *Ui2dBatcher ui2d.hydro 1590 1 0 0 8 7
+// @hydro-local glyph_sdf desc const*UiGlyph ui2d.hydro 1590 1 1 0 8 7
+// @loc ui2d.hydro:1590
 align 4
 glyph_sdf:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, outargs 48, align 16
-			r_s1 := a0
-			r_s0 := a1
-			// @loc ui2d.hydro:1411
-			if r_s0 == 0 then
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L265
-			end
-			// @loc ui2d.hydro:1412
-			t0 = mem32[r_s0 + 8]
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.ls .L267
-			elseif_arch x86
-				ucomiss xmm1, xmm0
-				jae .L267
-			end
-			t0 = mem32[r_s0 + 12]
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.hi .L266
-			elseif_arch x86
-				ucomiss xmm1, xmm0
-				jb .L266
-			end
-			.L267:
-			r0 = 0
-			goto .L265
-			.L266:
-			// @loc ui2d.hydro:1413
-			t0 = mem32[r_s0 + 36]
-			if t0 ~= 0 then
-				// @loc ui2d.hydro:1414
-				a0 := r_s1
-				t0 = mem32[r_s0]
-				if_arch aarch64
-					fmov s0, @t0:32
-				elseif_arch x86
-					movd xmm0, @t0:32
-				end
-				movi @t0, 1065353216
-				if_arch aarch64
-					fmov s1, @t0:32
-				elseif_arch x86
-					movd xmm1, @t0:32
-				end
-				if_arch aarch64
-					fadd s0, s0, s1
-				elseif_arch x86
-					addss xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov @t0:32, s0
-				elseif_arch x86
-					movd @t0:32, xmm0
-				end
-				a1 := t0
-				t0 = mem32[r_s0 + 4]
-				if_arch aarch64
-					fmov s0, @t0:32
-				elseif_arch x86
-					movd xmm0, @t0:32
-				end
-				movi @t0, 1065353216
-				if_arch aarch64
-					fmov s1, @t0:32
-				elseif_arch x86
-					movd xmm1, @t0:32
-				end
-				if_arch aarch64
-					fadd s0, s0, s1
-				elseif_arch x86
-					addss xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov @t0:32, s0
-				elseif_arch x86
-					movd @t0:32, xmm0
-				end
-				a2 := t0
-				a3 := r_s0
-				t0 = mem32[r_s0 + 36]
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
-				end
-				movi @t0, 1084227584
-				if_abi win64_x64
-					mov [rsp + 40], @t0
-				elseif_arch x86_64
-					mov r9, @t0
-				elseif_arch aarch64
-					mov x5, @t0
-				end
-				invoke emit_glyph_quad
-				t0 := r0
-				t0 = sext32(t0)
-				r_s2 := t0
-				// @loc ui2d.hydro:1415
-				if r_s2 ~= 0 then
-					r0 := r_s2
-					goto .L265
-				end
-			end
-			// @loc ui2d.hydro:1417
-			a0 := r_s1
-			t0 = mem32[r_s0]
-			a1 := t0
-			t0 = mem32[r_s0 + 4]
-			a2 := t0
-			a3 := r_s0
-			t0 = mem32[r_s0 + 32]
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			movi @t0, 1084227584
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			invoke emit_glyph_quad
-			.L265:
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc ui2d.hydro:1591
+			a0 := r_s0
+			a1 := r_s1
+			movi @a2, 1084227584
+			invoke glyph
+			.L345:
 		end
 		ret
 	end
 
-// @hydro-local glyph_msdf b *Ui2dBatcher ui2d.hydro 1420 1 1 0 8 7
-// @hydro-local glyph_msdf desc const*UiGlyph ui2d.hydro 1420 1 0 0 8 7
-// @hydro-local glyph_msdf rc i32 ui2d.hydro 1424 1 2 0 4 6
-// @loc ui2d.hydro:1420
+// @hydro-local glyph_msdf b *Ui2dBatcher ui2d.hydro 1594 1 0 0 8 7
+// @hydro-local glyph_msdf desc const*UiGlyph ui2d.hydro 1594 1 1 0 8 7
+// @loc ui2d.hydro:1594
 align 4
 glyph_msdf:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, outargs 48, align 16
-			r_s1 := a0
-			r_s0 := a1
-			// @loc ui2d.hydro:1421
-			if r_s0 == 0 then
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L268
-			end
-			// @loc ui2d.hydro:1422
-			t0 = mem32[r_s0 + 8]
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.ls .L270
-			elseif_arch x86
-				ucomiss xmm1, xmm0
-				jae .L270
-			end
-			t0 = mem32[r_s0 + 12]
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.hi .L269
-			elseif_arch x86
-				ucomiss xmm1, xmm0
-				jb .L269
-			end
-			.L270:
-			r0 = 0
-			goto .L268
-			.L269:
-			// @loc ui2d.hydro:1423
-			t0 = mem32[r_s0 + 36]
-			if t0 ~= 0 then
-				// @loc ui2d.hydro:1424
-				a0 := r_s1
-				t0 = mem32[r_s0]
-				if_arch aarch64
-					fmov s0, @t0:32
-				elseif_arch x86
-					movd xmm0, @t0:32
-				end
-				movi @t0, 1065353216
-				if_arch aarch64
-					fmov s1, @t0:32
-				elseif_arch x86
-					movd xmm1, @t0:32
-				end
-				if_arch aarch64
-					fadd s0, s0, s1
-				elseif_arch x86
-					addss xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov @t0:32, s0
-				elseif_arch x86
-					movd @t0:32, xmm0
-				end
-				a1 := t0
-				t0 = mem32[r_s0 + 4]
-				if_arch aarch64
-					fmov s0, @t0:32
-				elseif_arch x86
-					movd xmm0, @t0:32
-				end
-				movi @t0, 1065353216
-				if_arch aarch64
-					fmov s1, @t0:32
-				elseif_arch x86
-					movd xmm1, @t0:32
-				end
-				if_arch aarch64
-					fadd s0, s0, s1
-				elseif_arch x86
-					addss xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov @t0:32, s0
-				elseif_arch x86
-					movd @t0:32, xmm0
-				end
-				a2 := t0
-				a3 := r_s0
-				t0 = mem32[r_s0 + 36]
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
-				end
-				movi @t0, 1090519040
-				if_abi win64_x64
-					mov [rsp + 40], @t0
-				elseif_arch x86_64
-					mov r9, @t0
-				elseif_arch aarch64
-					mov x5, @t0
-				end
-				invoke emit_glyph_quad
-				t0 := r0
-				t0 = sext32(t0)
-				r_s2 := t0
-				// @loc ui2d.hydro:1425
-				if r_s2 ~= 0 then
-					r0 := r_s2
-					goto .L268
-				end
-			end
-			// @loc ui2d.hydro:1427
-			a0 := r_s1
-			t0 = mem32[r_s0]
-			a1 := t0
-			t0 = mem32[r_s0 + 4]
-			a2 := t0
-			a3 := r_s0
-			t0 = mem32[r_s0 + 32]
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			movi @t0, 1090519040
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			invoke emit_glyph_quad
-			.L268:
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc ui2d.hydro:1595
+			a0 := r_s0
+			a1 := r_s1
+			movi @a2, 1090519040
+			invoke glyph
+			.L346:
 		end
 		ret
 	end
 
-// @hydro-local flush b *Ui2dBatcher ui2d.hydro 1434 1 3 0 8 7
-// @hydro-local flush cmd *bt.Cmd ui2d.hydro 1434 1 1 0 8 7
-// @hydro-local flush target_tex_h u64 ui2d.hydro 1434 1 0 0 8 7
-// @hydro-local flush clear_mode u32 ui2d.hydro 1434 1 2 0 4 7
-// @hydro-local flush pass bt.Pass ui2d.hydro 1442 0 0 32 176 2
-// @hydro-local flush cbits FloatBits ui2d.hydro 1457 0 0 24 4 2
-// @hydro-local flush rc i32 ui2d.hydro 1460 1 0 0 4 6
-// @hydro-local flush dr bt.Draw ui2d.hydro 1475 0 0 208 80 2
-// @hydro-local flush i u32 ui2d.hydro 1484 1 4 0 4 4
-// @hydro-local flush bat *UiBatch ui2d.hydro 1485 1 2 0 8 6
-// @loc ui2d.hydro:1434
+// @hydro-local flush b *Ui2dBatcher ui2d.hydro 1602 1 3 0 8 7
+// @hydro-local flush cmd *bt.Cmd ui2d.hydro 1602 1 1 0 8 7
+// @hydro-local flush target_tex_h u64 ui2d.hydro 1602 1 0 0 8 7
+// @hydro-local flush clear_mode u32 ui2d.hydro 1602 1 2 0 4 7
+// @hydro-local flush pass bt.Pass ui2d.hydro 1610 0 0 32 176 2
+// @hydro-local flush cbits FloatBits ui2d.hydro 1625 0 0 24 4 2
+// @hydro-local flush rc i32 ui2d.hydro 1628 1 0 0 4 6
+// @hydro-local flush dr bt.Draw ui2d.hydro 1643 0 0 208 80 2
+// @hydro-local flush i u32 ui2d.hydro 1652 1 4 0 4 4
+// @hydro-local flush bat *UiBatch ui2d.hydro 1653 1 2 0 8 6
+// @loc ui2d.hydro:1602
 align 4
 flush:
 	do
@@ -15880,46 +18553,46 @@ flush:
 			r_s1 := a1
 			r_s0 := a2
 			r_s2:32 := a3:32
-			// @loc ui2d.hydro:1435
+			// @loc ui2d.hydro:1603
 			if r_s3 == 0 then
-				goto .L273
+				goto .L349
 			end
 			if r_s1 == 0 then
-				goto .L273
+				goto .L349
 			end
 			if r_s0 ~= 0 then
-				goto .L272
+				goto .L348
 			end
-			.L273:
-			// @loc ui2d.hydro:1436
+			.L349:
+			// @loc ui2d.hydro:1604
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L271
-			.L272:
-			// @loc ui2d.hydro:1438
+			goto .L347
+			.L348:
+			// @loc ui2d.hydro:1606
 			t0 = mem32[r_s3 + 220]
 			if t0 ~= 0 then
-				goto .L274
+				goto .L350
 			end
 			if r_s2 ~= 0 then
-				goto .L274
+				goto .L350
 			end
-			// @loc ui2d.hydro:1439
+			// @loc ui2d.hydro:1607
 			r0 = 0
-			goto .L271
-			.L274:
-			// @loc ui2d.hydro:1442
+			goto .L347
+			.L350:
+			// @loc ui2d.hydro:1610
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			a0 = 0
 			t0 = mem64[stack + frame.e0]
 			t1 = 176
-			.L275:
+			.L351:
 			mem64[t0] = a0
 			t0 += 8
 			t1 -= 8
 			if t1 >=u 8 then
-				goto .L275
+				goto .L351
 			end
 			t0 = 1
 			t1 = mem64[stack + frame.e0]
@@ -15951,7 +18624,7 @@ flush:
 			t1 = mem64[stack + frame.e1]
 			t1 += 12
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1449
+			// @loc ui2d.hydro:1617
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -15964,7 +18637,7 @@ flush:
 			t0 &= t1
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1450
+			// @loc ui2d.hydro:1618
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -15977,9 +18650,9 @@ flush:
 			t0 >>= 32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1451
+			// @loc ui2d.hydro:1619
 			if r_s2 == 1 then
-				// @loc ui2d.hydro:1452
+				// @loc ui2d.hydro:1620
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -15991,7 +18664,7 @@ flush:
 				t0 = 1
 				mem32[t1] = t0
 			else
-				// @loc ui2d.hydro:1454
+				// @loc ui2d.hydro:1622
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -16003,7 +18676,7 @@ flush:
 				t0 = 0
 				mem32[t1] = t0
 			end
-			// @loc ui2d.hydro:1456
+			// @loc ui2d.hydro:1624
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -16014,7 +18687,7 @@ flush:
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1457
+			// @loc ui2d.hydro:1625
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -16023,7 +18696,7 @@ flush:
 			t0 = mem32[r_s3 + 248]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1458
+			// @loc ui2d.hydro:1626
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -16036,7 +18709,7 @@ flush:
 			t0 = mem32[t0]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1460
+			// @loc ui2d.hydro:1628
 			a0 := r_s1
 			addr_stack @t0, frame.l4
 			a1 := t0
@@ -16044,12 +18717,12 @@ flush:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:1461
+			// @loc ui2d.hydro:1629
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L271
+				goto .L347
 			end
-			// @loc ui2d.hydro:1463
+			// @loc ui2d.hydro:1631
 			a0 := r_s1
 			addr_stack @t0, frame.l4
 			t0 += 152
@@ -16058,18 +18731,18 @@ flush:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:1464
+			// @loc ui2d.hydro:1632
 			if r_s0 ~= 0 then
-				// @loc ui2d.hydro:1465
+				// @loc ui2d.hydro:1633
 				a0 := r_s1
 				invoke bf.end_pass
 				t0 := r0
 				t0 = sext32(t0)
-				// @loc ui2d.hydro:1466
+				// @loc ui2d.hydro:1634
 				r0 := r_s0
-				goto .L271
+				goto .L347
 			end
-			// @loc ui2d.hydro:1469
+			// @loc ui2d.hydro:1637
 			a0 := r_s1
 			a1 = 3
 			t0 := r_s3
@@ -16083,29 +18756,29 @@ flush:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ui2d.hydro:1470
+			// @loc ui2d.hydro:1638
 			if r_s0 ~= 0 then
-				// @loc ui2d.hydro:1471
+				// @loc ui2d.hydro:1639
 				a0 := r_s1
 				invoke bf.end_pass
 				t0 := r0
 				t0 = sext32(t0)
-				// @loc ui2d.hydro:1472
+				// @loc ui2d.hydro:1640
 				r0 := r_s0
-				goto .L271
+				goto .L347
 			end
-			// @loc ui2d.hydro:1475
+			// @loc ui2d.hydro:1643
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			a0 = 0
 			t0 = mem64[stack + frame.e0]
 			t1 = 80
-			.L276:
+			.L352:
 			mem64[t0] = a0
 			t0 += 8
 			t1 -= 8
 			if t1 >=u 8 then
-				goto .L276
+				goto .L352
 			end
 			t0 := r_s3
 			t0 += 8
@@ -16130,17 +18803,17 @@ flush:
 			t1 = mem64[stack + frame.e0]
 			t1 += 48
 			mem32[t1] = t0
-			// @loc ui2d.hydro:1484
+			// @loc ui2d.hydro:1652
 			t0 = 0
 			r_s4 := t0
 			t0 = mem32[r_s3 + 220]
 			mem64[stack + frame.e0] = t0
-			.L277:
+			.L353:
 			t1 = mem64[stack + frame.e0]
 			if r_s4 >=u t1 then
-				goto .L279
+				goto .L355
 			end
-			// @loc ui2d.hydro:1485
+			// @loc ui2d.hydro:1653
 			t0 = mem64[r_s3 + 208]
 			mem64[stack + frame.e1] = t0
 			t0 := r_s4
@@ -16148,10 +18821,10 @@ flush:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			r_s2 := t0
-			// @loc ui2d.hydro:1486
+			// @loc ui2d.hydro:1654
 			t0 = mem32[r_s2 + 4]
 			if t0 >u 0 then
-				// @loc ui2d.hydro:1487
+				// @loc ui2d.hydro:1655
 				a0 := r_s1
 				t0 := r_s2
 				t0 += 8
@@ -16160,18 +18833,18 @@ flush:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc ui2d.hydro:1488
+				// @loc ui2d.hydro:1656
 				if r_s0 ~= 0 then
-					// @loc ui2d.hydro:1489
+					// @loc ui2d.hydro:1657
 					a0 := r_s1
 					invoke bf.end_pass
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc ui2d.hydro:1490
+					// @loc ui2d.hydro:1658
 					r0 := r_s0
-					goto .L271
+					goto .L347
 				end
-				// @loc ui2d.hydro:1492
+				// @loc ui2d.hydro:1660
 				addr_stack @t0, frame.l7
 				t0 += 16
 				mem64[stack + frame.e1] = t0
@@ -16186,19 +18859,19 @@ flush:
 				t0 += t1
 				t1 = mem64[stack + frame.e1]
 				mem64[t1] = t0
-				// @loc ui2d.hydro:1493
+				// @loc ui2d.hydro:1661
 				addr_stack @t0, frame.l7
 				t0 += 28
 				t1 := t0
 				t0 = mem32[r_s2 + 4]
 				mem32[t1] = t0
-				// @loc ui2d.hydro:1494
+				// @loc ui2d.hydro:1662
 				addr_stack @t0, frame.l7
 				t0 += 72
 				t1 := t0
 				t0 = mem64[r_s2 + 24]
 				mem64[t1] = t0
-				// @loc ui2d.hydro:1495
+				// @loc ui2d.hydro:1663
 				a0 := r_s1
 				addr_stack @t0, frame.l7
 				a1 := t0
@@ -16206,29 +18879,29 @@ flush:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc ui2d.hydro:1496
+				// @loc ui2d.hydro:1664
 				if r_s0 ~= 0 then
-					// @loc ui2d.hydro:1497
+					// @loc ui2d.hydro:1665
 					a0 := r_s1
 					invoke bf.end_pass
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc ui2d.hydro:1498
+					// @loc ui2d.hydro:1666
 					r0 := r_s0
-					goto .L271
+					goto .L347
 				end
 			end
-			.L278:
+			.L354:
 			r_s4:32 += 1
-			goto .L277
-			.L279:
-			// @loc ui2d.hydro:1503
+			goto .L353
+			.L355:
+			// @loc ui2d.hydro:1671
 			a0 := r_s1
 			invoke bf.end_pass
 			t0 := r0
 			t0 = sext32(t0)
 			r0 := t0
-			.L271:
+			.L347:
 		end
 		ret
 	end
@@ -16245,5 +18918,5 @@ end
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 // @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 // @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9952f1bf4a570509374e7bf9f50411bba5ac3d50a61371ffaa3998e372d6d302
-// @hydro-input kind=hydro path=std/bifrost/ui2d.hydro ver=1.0.0 blake3=1c638e0951e3d86b65840f89d8b2e6f08344d0d1ce037e01344c915254667a45
+// @hydro-input kind=hydro path=std/bifrost/ui2d.hydro ver=1.0.0 blake3=cd5246483848ac3f2bdf7d814cbdd486b5f7710e579745a2c1ec075151fec071
 // @hydro-provenance-end

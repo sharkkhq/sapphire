@@ -8,8 +8,11 @@
 // Sprites come from UVs (`sprite`) or texel-space atlas regions (`atlas_sprite`) with pivot
 // scale/rotation/flip; `sprite_batch` and `atlas_batch` emit ordered runs that coalesce into the
 // active (texture, scissor) sub-batch — N sprites cost at most one UiBatch — and reject atomically
-// when the run cannot fit. `polyline` strokes ordered point runs as connected segments with
-// miter-joined corners (length-limited on sharp turns) through the same quad capacity.
+// when the run cannot fit. `tilemap` walks a row-major index grid of atlas tiles and emits only
+// the cells whose destination rect intersects its viewport, reusing the same atlas quad writer,
+// painter order and atomic run reservation. `polyline` strokes ordered point runs as connected segments with
+// miter-joined corners (length-limited on sharp turns) through the same quad capacity, and `bezier`
+// samples quadratic or cubic curves into caller scratch storage through the same stroke writer.
 
 module_version 1, 0, 0
 
@@ -22,6 +25,10 @@ export const SCISSOR_STACK_CAP: u32 = 16
 
 export const FLIP_H: u32 = 1
 export const FLIP_V: u32 = 2
+
+// Empty tilemap cell sentinel: any index equal to TILE_NONE (or >= `UiTilemap.tile_count`)
+// emits nothing, so a missing cell is never a draw call and never a bounds read.
+export const TILE_NONE: u32 = 0xFFFFFFFF
 
 export const MODE_SOLID:     f32 = 0.0
 export const MODE_SPRITE:    f32 = 1.0
@@ -308,6 +315,41 @@ export struct UiAtlasSprite
 end
 const assert(sizeof(UiAtlasSprite) == 64)
 
+// One tilemap cell definition: a texel-space atlas region plus independent flip flags.
+// A non-positive region is an empty cell (nothing is emitted for it).
+export struct UiAtlasTile
+	region_x: f32 // atlas texel rect origin
+	region_y: f32
+	region_w: f32
+	region_h: f32
+	flags:    u32 // FLIP_H (1) | FLIP_V (2)
+	_pad0:    u32
+end
+const assert(sizeof(UiAtlasTile) == 24)
+
+// Row-major grid of atlas tiles on one page. `indices` holds `cols * rows` tile ids
+// (0..tile_count-1, TILE_NONE, or any out-of-range id = empty cell) and `tiles` holds the
+// `tile_count` cell definitions. Only cells whose destination rect intersects the half-open
+// viewport rect are emitted — the viewport culls whole cells, clipping stays with the scissor —
+// in row-major painter order, through the shared atlas quad writer.
+export struct UiTilemap
+	origin_x:   f32 // screen px of cell (0,0) top-left
+	origin_y:   f32
+	tile_w:     f32 // destination cell size (screen px)
+	tile_h:     f32
+	view_x:     f32 // cull viewport rect (screen px, half-open)
+	view_y:     f32
+	view_w:     f32
+	view_h:     f32
+	indices:    *const u32
+	tiles:      *const UiAtlasTile
+	cols:       u32
+	rows:       u32
+	tile_count: u32
+	rgba:       u32 // 0xRRGGBBAA tint for every emitted cell
+end
+const assert(sizeof(UiTilemap) == 64)
+
 union FloatBits
 	f: f32
 	u: u32
@@ -352,6 +394,10 @@ function sincos_f32(rad: f32): (f32, f32)
 	local s = x * (1.0 + x2 * (-0.16666667 + x2 * (0.0083333338 + x2 * (-0.0001984127 + x2 * (0.0000027557319 - x2 * 0.000000025052108)))))
 	local c = cos_sign * (1.0 + x2 * (-0.5 + x2 * (0.041666668 + x2 * (-0.0013888889 + x2 * (0.000024801587 - x2 * 0.00000027557319)))))
 	return s, c
+end
+
+function f32_is_finite(x: f32): bool
+	return (x - x) == 0.0
 end
 
 // Deterministic Layer-1 square root: bit-hack seed (exponent halving) plus four Newton
@@ -403,19 +449,20 @@ function batch_joins_last(b: *Ui2dBatcher): bool
 	return true
 end
 
-// Verify an ordered run of `quads` quads fits atomically: room for every vertex and
-// index plus at most one new sub-batch slot (a run never changes scissor or bound
-// texture, so it can open at most one UiBatch). Returns 1 when the scissor is empty
-// (whole run skipped) and bt.ERR_OVERFLOW when nothing may be emitted.
+// An ordered run keeps its texture and scissor, so it opens at most one batch.
+function remaining_quads(b: *Ui2dBatcher): u32
+	if b.vert_count >= b.max_verts or b.index_count >= b.max_indices then return 0 end
+	if b.batch_count >= b.max_batches and not batch_joins_last(b) then return 0 end
+	local vertices = (b.max_verts - b.vert_count) / 4
+	local indices = (b.max_indices - b.index_count) / 6
+	if indices < vertices then return indices end
+	return vertices
+end
+
+// An empty scissor skips the entire run (1), even when storage is full.
 function run_fits(b: *Ui2dBatcher, quads: u32): i32
 	if b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then return 1 end
-	local verts = (b.vert_count as u64) + (quads as u64) * 4
-	if verts > (b.max_verts as u64) then return bt.ERR_OVERFLOW end
-	local indices = (b.index_count as u64) + (quads as u64) * 6
-	if indices > (b.max_indices as u64) then return bt.ERR_OVERFLOW end
-	if batch_joins_last(b) == false and b.batch_count >= b.max_batches then
-		return bt.ERR_OVERFLOW
-	end
+	if quads > remaining_quads(b) then return bt.ERR_OVERFLOW end
 	return bt.OK
 end
 
@@ -902,6 +949,48 @@ export function rect_outline(b: *Ui2dBatcher, desc: *const UiOutline): i32
 	return rect(b, desc.x + desc.w - t, desc.y + t, t, mid_h, desc.rgba)
 end
 
+// A quadratic or cubic uses the same style and joins as an ordinary polyline.
+export function bezier(b: *Ui2dBatcher, curve: *const UiPolyline, scratch: *UiPoint, samples: u32): i32
+	if b == nil or curve == nil or curve.points == nil or scratch == nil then return bt.ERR_INVALID end
+	if samples < 2 or (curve.count ~= 3 and curve.count ~= 4) then return bt.ERR_INVALID end
+	if not f32_is_finite(curve.thickness) then return bt.ERR_INVALID end
+	local p = curve.points
+	local p0 = p[0]
+	local p1 = p[1]
+	local p2 = p[2]
+	local p3 = p2
+	if curve.count == 4 then p3 = p[3] end
+	if not (f32_is_finite(p0.x) and f32_is_finite(p0.y) and
+	        f32_is_finite(p1.x) and f32_is_finite(p1.y) and
+	        f32_is_finite(p2.x) and f32_is_finite(p2.y) and
+	        f32_is_finite(p3.x) and f32_is_finite(p3.y)) then
+		return bt.ERR_INVALID
+	end
+	if curve.thickness <= 0.0 or b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then return bt.OK end
+	local last = samples - 1
+	scratch[0] = p0
+	for i in 1 ..< last do
+		local t = (i as f32) / (last as f32)
+		local s = 1.0 - t
+		local a = s * s
+		local m = 2.0 * s * t
+		local z = t * t
+		local x = a * p0.x + m * p1.x + z * p2.x
+		local y = a * p0.y + m * p1.y + z * p2.y
+		if curve.count == 4 then
+			x = s * x + t * (a * p1.x + m * p2.x + z * p3.x)
+			y = s * y + t * (a * p1.y + m * p2.y + z * p3.y)
+		end
+		if not (f32_is_finite(x) and f32_is_finite(y)) then return bt.ERR_INVALID end
+		scratch[i as usize] = { x = x, y = y }
+	end
+	scratch[last as usize] = p3
+	local stroke = curve.*
+	stroke.points = scratch
+	stroke.count = samples
+	return polyline(b, &stroke)
+end
+
 // Adjacent quads share their cross-section, so translucent corners blend only once.
 export function polyline(b: *Ui2dBatcher, desc: *const UiPolyline): i32
 	if b == nil or desc == nil then return bt.ERR_INVALID end
@@ -1201,6 +1290,90 @@ export function atlas_batch(b: *Ui2dBatcher, page: *const UiAtlasPage,
 	return bt.OK
 end
 
+// Search the same rounded pixel edges the quad writer uses, even at large offsets.
+function cell_span(origin: f32, step: f32, left: f32, right: f32, count: u32): (u32, u32)
+	local lo: u32 = 0
+	local hi = count
+	while lo < hi do
+		local mid = lo + (hi - lo) / 2
+		if origin + (mid as f32) * step + step <= left then lo = mid + 1 else hi = mid end
+	end
+	local first = lo
+	hi = count
+	while lo < hi do
+		local mid = lo + (hi - lo) / 2
+		if origin + (mid as f32) * step < right then lo = mid + 1 else hi = mid end
+	end
+	return first, lo
+end
+
+function tile_at(desc: *const UiTilemap, col: u32, row: u32): *const UiAtlasTile
+	local id = desc.indices[(row as usize) * (desc.cols as usize) + (col as usize)]
+	if id >= desc.tile_count then return nil end
+	local tile = &desc.tiles[id as usize]
+	if not (f32_is_finite(tile.region_x) and f32_is_finite(tile.region_y) and
+	        f32_is_finite(tile.region_w) and f32_is_finite(tile.region_h) and
+	        tile.region_w > 0.0 and tile.region_h > 0.0) then
+		return nil
+	end
+	return tile
+end
+
+// Cull whole cells, then reserve the visible run before emitting in painter order.
+export function tilemap(b: *Ui2dBatcher, page: *const UiAtlasPage, desc: *const UiTilemap): i32
+	if b == nil or page == nil or desc == nil then return bt.ERR_INVALID end
+	if not (f32_is_finite(page.width) and f32_is_finite(page.height) and f32_is_finite(page.inset) and
+	        f32_is_finite(desc.tile_w) and f32_is_finite(desc.tile_h) and
+	        f32_is_finite(desc.origin_x) and f32_is_finite(desc.origin_y) and
+	        f32_is_finite(desc.view_x) and f32_is_finite(desc.view_y) and
+	        f32_is_finite(desc.view_w) and f32_is_finite(desc.view_h) and
+	        page.width > 0.0 and page.height > 0.0 and desc.tile_w > 0.0 and desc.tile_h > 0.0) then
+		return bt.ERR_INVALID
+	end
+	if desc.cols == 0 or desc.rows == 0 or desc.tile_count == 0 then return bt.OK end
+	if desc.indices == nil or desc.tiles == nil then return bt.ERR_INVALID end
+	// Byte span `cols * rows * sizeof(u32)` must fit in `usize`.
+	if (desc.cols as u64) * (desc.rows as u64) > (((~(0 as usize)) / sizeof(u32)) as u64) then return bt.ERR_OVERFLOW end
+	if desc.view_w <= 0.0 or desc.view_h <= 0.0 or b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then return bt.OK end
+	local c0, c1 = cell_span(desc.origin_x, desc.tile_w, desc.view_x, desc.view_x + desc.view_w, desc.cols)
+	local r0, r1 = cell_span(desc.origin_y, desc.tile_h, desc.view_y, desc.view_y + desc.view_h, desc.rows)
+	if c1 <= c0 or r1 <= r0 then return bt.OK end
+
+	local max_quads = remaining_quads(b)
+
+	local visible: u32 = 0
+	for row in r0 ..< r1 do
+		for col in c0 ..< c1 do
+			if tile_at(desc, col, row) == nil then continue end
+			if visible >= max_quads then return bt.ERR_OVERFLOW end
+			visible = visible + 1
+		end
+	end
+	if visible == 0 then return bt.OK end
+
+	local inv_w = 1.0 / page.width
+	local inv_h = 1.0 / page.height
+	local item: UiAtlasSprite = {
+		w = desc.tile_w, h = desc.tile_h, scale_x = 1.0, scale_y = 1.0, rgba = desc.rgba, ..0
+	}
+	for row in r0 ..< r1 do
+		item.y = desc.origin_y + (row as f32) * desc.tile_h
+		for col in c0 ..< c1 do
+			local tile = tile_at(desc, col, row)
+			if tile == nil then continue end
+			item.x = desc.origin_x + (col as f32) * desc.tile_w
+			item.region_x = tile.region_x
+			item.region_y = tile.region_y
+			item.region_w = tile.region_w
+			item.region_h = tile.region_h
+			item.flags = tile.flags
+			local rc = atlas_quad(b, page, &item, inv_w, inv_h)
+			if rc ~= bt.OK then return rc end
+		end
+	end
+	return bt.OK
+end
+
 export function nine_slice(b: *Ui2dBatcher, desc: *const UiNineSlice): i32
 	if desc == nil then return bt.ERR_INVALID end
 	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
@@ -1397,34 +1570,29 @@ function emit_glyph_quad(b: *Ui2dBatcher, x: f32, y: f32, desc: *const UiGlyph, 
 	return bt.OK
 end
 
-export function glyph_r8(b: *Ui2dBatcher, desc: *const UiGlyph): i32
-	if desc == nil then return bt.ERR_INVALID end
+function glyph(b: *Ui2dBatcher, desc: *const UiGlyph, mode: f32): i32
+	if b == nil or desc == nil then return bt.ERR_INVALID end
 	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
 	if desc.shadow_rgba ~= 0 then
-		local rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba, MODE_GLYPH_R8)
+		local rc = run_fits(b, 2)
+		if rc == 1 then return bt.OK end
+		if rc ~= bt.OK then return rc end
+		rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba, mode)
 		if rc ~= bt.OK then return rc end
 	end
-	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba, MODE_GLYPH_R8)
+	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba, mode)
+end
+
+export function glyph_r8(b: *Ui2dBatcher, desc: *const UiGlyph): i32
+	return glyph(b, desc, MODE_GLYPH_R8)
 end
 
 export function glyph_sdf(b: *Ui2dBatcher, desc: *const UiGlyph): i32
-	if desc == nil then return bt.ERR_INVALID end
-	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
-	if desc.shadow_rgba ~= 0 then
-		local rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba, MODE_SDF_GLYPH)
-		if rc ~= bt.OK then return rc end
-	end
-	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba, MODE_SDF_GLYPH)
+	return glyph(b, desc, MODE_SDF_GLYPH)
 end
 
 export function glyph_msdf(b: *Ui2dBatcher, desc: *const UiGlyph): i32
-	if desc == nil then return bt.ERR_INVALID end
-	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
-	if desc.shadow_rgba ~= 0 then
-		local rc = emit_glyph_quad(b, desc.x + 1.0, desc.y + 1.0, desc, desc.shadow_rgba, MODE_MSDF_GLYPH)
-		if rc ~= bt.OK then return rc end
-	end
-	return emit_glyph_quad(b, desc.x, desc.y, desc, desc.rgba, MODE_MSDF_GLYPH)
+	return glyph(b, desc, MODE_MSDF_GLYPH)
 end
 
 // ============================================================================
