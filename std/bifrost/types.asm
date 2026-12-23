@@ -381,7 +381,7 @@ PROG_BUNDLE     = 3
 enum CapFlags
 	BDA = 1
 	BINDLESS = 2
-	INDIRECT = 4
+	DRAW_INDIRECT = 4
 	ASYNC_COMPUTE = 8
 	HDR16F = 16
 	DMABUF = 32
@@ -392,8 +392,15 @@ enum CapFlags
 	BCN = 1024
 	ASTC = 2048
 	HOST_WC = 4096
+	DISPATCH_INDIRECT = 8192
+	DEVICE_DRAW_COUNT = 16384
 end
 
+// DRAW_INDIRECT alone can require host-visible arguments at recording time.
+// DEVICE_DRAW_COUNT allows a preceding GPU pass to generate both count and draws.
+CAP_DRAW_INDIRECT = 4
+CAP_DISPATCH_INDIRECT = 8192
+CAP_DEVICE_DRAW_COUNT = 16384
 CAP_SW_EXEC = 256
 CAP_GFX     = 512
 CAP_BCN     = 1024

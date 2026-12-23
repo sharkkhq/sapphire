@@ -1804,7 +1804,7 @@ if_abi linux
 			mem32[out + bt.Caps.vendor_id] = t0:32
 			t0:32 = mem32[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.device_id]
 			mem32[out + bt.Caps.device_id] = t0:32
-			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
+			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
 			r0:32 = mem32[t1 + AmdState.is_discrete]
 			if r0:32 ~= 0 then
 				t0 |= bt.CapFlags.DISCRETE

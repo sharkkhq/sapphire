@@ -870,7 +870,12 @@ export function culler_init(c: *GpuCuller, cfg: *const GpuCullConfig): i32
 
 	if cfg.cull_pipe.gen ~= 0 then
 		local dc: bt.Caps = { ..0 }
-		if bf.caps(cfg.dev, &dc) == bt.OK and (dc.flags & 4) ~= 0 then
+		local status = bf.caps(cfg.dev, &dc)
+		if status ~= bt.OK then
+			c.* = { ..0 }
+			return status
+		end
+		if (dc.flags & bt.CAP_DEVICE_DRAW_COUNT) ~= 0 then
 			c.use_gpu = 1
 		end
 	end
@@ -993,7 +998,7 @@ export function culler_record(c: *GpuCuller, cmd: *bt.Cmd, cam: *const three.Cam
 			_pad2       = 0
 		}
 
-		local gx: u32 = (item_count + 63) / 64
+		local gx: u32 = (item_count - 1) / 64 + 1
 		local disp: bt.Dispatch = {
 			pipeline   = c.cull_pipe,
 			gx         = gx,

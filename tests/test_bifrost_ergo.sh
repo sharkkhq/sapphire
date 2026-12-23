@@ -1114,7 +1114,8 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	if bfa.open(&st.dev, &dd) ~= bt.OK then out.err_code = 100; return 100 end
 
 	local caps: bt.Caps
-	if bf.caps(&st.dev, &caps) ~= bt.OK or caps.kind ~= bt.BACKEND_AMD then
+	local indirect: u32 = bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT
+	if bf.caps(&st.dev, &caps) ~= bt.OK or caps.kind ~= bt.BACKEND_AMD or (caps.flags & indirect) ~= indirect then
 		bf.close(&st.dev)
 		out.err_code = 101
 		return 101

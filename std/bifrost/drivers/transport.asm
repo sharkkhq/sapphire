@@ -335,7 +335,7 @@ elseif_abi win64_a64
 									mem32[out + bt.Adapter.device_id] = t0:32
 									t0 = mem64[stack + frame.devi + drm.DrmAmdgpuInfoDevice.ids_flags]
 									t0 &= 1
-									movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+									movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
 									if t0 == 0 then
 										t1 |= bt.CapFlags.DISCRETE
 									end
@@ -371,7 +371,7 @@ elseif_abi win64_a64
 							elseif kind == bt.BackendKind.ADRENO then
 								t0 = 0x5143
 								mem32[out + bt.Adapter.vendor_id] = t0:32
-								movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
+								movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 								mem32[out + bt.Adapter.flags] = t1:32
 							end
 
@@ -524,7 +524,7 @@ elseif_abi win64_a64
 									mem32[t0 + bt.Adapter.kind] = t1:32
 									t1 = 0x5143
 									mem32[t0 + bt.Adapter.vendor_id] = t1:32
-									movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC | bt.CapFlags.HOST_WC
+									movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC | bt.CapFlags.HOST_WC
 									mem32[t0 + bt.Adapter.flags] = t1:32
 									t1 = 1000
 									mem32[t0 + bt.Adapter.score] = t1:32
@@ -594,7 +594,7 @@ elseif_abi win64_a64
 							mem32[out + bt.Adapter.kind] = t0:32
 							t0 = 0x106b
 							mem32[out + bt.Adapter.vendor_id] = t0:32
-							movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+							movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CAP_DRAW_INDIRECT
 							mem32[out + bt.Adapter.flags] = t0:32
 							t0 = 1000
 							mem32[out + bt.Adapter.score] = t0:32
@@ -685,7 +685,7 @@ elseif_abi win64_a64
 							mem32[out + bt.Adapter.kind] = t0:32
 							t0 = 0x5143
 							mem32[out + bt.Adapter.vendor_id] = t0:32
-							movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
+							movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 							mem32[out + bt.Adapter.flags] = t0:32
 							t0 = 1000
 							mem32[out + bt.Adapter.score] = t0:32
@@ -776,7 +776,7 @@ elseif_abi win64_a64
 							mem32[t0 + bt.Adapter.kind] = t1:32
 							movi @t1, 0x53415048
 							mem32[t0 + bt.Adapter.vendor_id] = t1:32
-							movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.SW_EXEC | bt.CapFlags.GFX
+							movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.SW_EXEC | bt.CapFlags.GFX
 							mem32[t0 + bt.Adapter.flags] = t1:32
 							t1 = 100
 							mem32[t0 + bt.Adapter.score] = t1:32
@@ -802,7 +802,7 @@ elseif_abi win64_a64
 							mem32[t0 + bt.Adapter.kind] = t1:32
 							movi @t1, 0x53415048
 							mem32[t0 + bt.Adapter.vendor_id] = t1:32
-							movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.SW_EXEC
+							movi @t1, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.SW_EXEC
 							mem32[t0 + bt.Adapter.flags] = t1:32
 							t1 = 10
 							mem32[t0 + bt.Adapter.score] = t1:32

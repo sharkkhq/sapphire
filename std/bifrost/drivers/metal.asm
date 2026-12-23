@@ -1244,7 +1244,7 @@ if_abi darwin
 			mem32[out + bt.Caps.vendor_id] = t0:32
 			t0 = 0
 			mem32[out + bt.Caps.device_id] = t0:32
-			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.GFX | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.BCN | bt.CapFlags.ASTC
+			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.GFX | bt.CapFlags.HDR16F | bt.CAP_DRAW_INDIRECT | bt.CapFlags.TIMESTAMPS | bt.CapFlags.BCN | bt.CapFlags.ASTC
 			mem32[out + bt.Caps.flags] = t0:32
 			t0 = 0
 			mem64[out + bt.Caps.vram_bytes] = t0
