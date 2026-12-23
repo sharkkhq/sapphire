@@ -1,0 +1,158 @@
+// Optional Layer 2 entry point. Emit runtime; keep the setup at a stable address until close.
+module_version 1, 0, 0
+
+import "std/abi/window.asm" as wabi
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/scene.asm" as three
+
+// Supply a portable shader library, or a native library and its software variant.
+// A nil window and zero presenter select offscreen rendering.
+export struct SetupDesc
+	shaders: *const three.ShaderLibrary
+	software: *const three.ShaderLibrary
+	win: *wabi.Window
+	present_fn: u64
+	arena: *u8
+	arena_bytes: u64
+	slots: *bt.SwapSlot
+	slot_count: u32
+	width: u32
+	height: u32
+	backend: u32
+	clear_bgra: u32
+	ib_bytes: u64
+	ubo_bytes: u64
+	geo_slab_bytes: u64
+end
+
+export struct RendererSetup
+	dev: bt.Device
+	depth: bt.Texture
+	swapchain: bt.Swapchain
+	renderer: three.Renderer
+	stage: u32
+end
+
+const DEVICE: u32 = 1
+const DEPTH: u32 = 2
+const SWAPCHAIN: u32 = 3
+const READY: u32 = 4
+
+region text
+
+// Release in reverse order. Never retire pipelines while a slot is still in flight.
+export function RendererSetup.close(self: *RendererSetup): i32
+	if self == nil then return bt.ERR_INVALID end
+	local rc: i32 = bt.OK
+	if self.stage == READY then
+		rc = bf.drain(&self.swapchain)
+		if rc ~= bt.OK then return rc end
+		rc = self.renderer:destroy()
+		if rc ~= bt.OK then return rc end
+		self.stage = SWAPCHAIN
+	end
+	if self.stage == SWAPCHAIN then
+		rc = bf.free_swapchain(&self.swapchain)
+		if rc ~= bt.OK then return rc end
+		self.stage = DEPTH
+	end
+	if self.stage == DEPTH then
+		rc = bf.free_texture(&self.dev, &self.depth)
+		if rc ~= bt.OK then return rc end
+		self.stage = DEVICE
+	end
+	if self.stage == DEVICE then
+		rc = bf.close(&self.dev)
+		self.stage = 0
+	end
+	return rc
+end
+
+function _setup(out: *RendererSetup, d: *const SetupDesc): i32
+	local device: bt.DeviceDesc = {
+		kind = d.backend,
+		power = bt.POWER_HIGH,
+		flags = bt.DEV_FLAG_REQUIRE_GFX,
+		mem = d.arena as u64,
+		mem_bytes = d.arena_bytes,
+		..0
+	}
+	local rc = bfa.open(&out.dev, &device)
+	if rc ~= bt.OK then return rc end
+	out.stage = DEVICE
+
+	local caps: bt.Caps
+	rc = bf.caps(&out.dev, &caps)
+	if rc ~= bt.OK then return rc end
+	local lib = d.shaders
+	if (caps.flags & bt.CAP_SW_EXEC) ~= 0 and d.software ~= nil then lib = d.software end
+	if lib.std_vs.code_ptr == 0 or lib.std_fs.code_ptr == 0 or lib.basic_vs.code_ptr == 0 or lib.basic_fs.code_ptr == 0 then
+		return bt.ERR_INVALID
+	end
+
+	local depth: bt.TextureDesc = {
+		width = d.width, height = d.height, format = bt.FMT_D32F, mem = bt.MEM_GPU, ..0
+	}
+	rc = bf.new_texture(&out.dev, &depth, &out.depth)
+	if rc ~= bt.OK then return rc end
+	out.stage = DEPTH
+
+	local surface: bt.SwapchainDesc = {
+		win = d.win as u64,
+		slots_ptr = d.slots as u64,
+		slot_count = d.slot_count,
+		width = d.width,
+		height = d.height,
+		format = bt.FMT_BGRA8,
+		..0
+	}
+	rc = bf.new_swapchain(&out.dev, &out.swapchain, &surface)
+	if rc ~= bt.OK then return rc end
+	out.stage = SWAPCHAIN
+	if d.present_fn ~= 0 then
+		rc = bf.set_presenter(&out.swapchain, d.present_fn)
+		if rc ~= bt.OK then return rc end
+	end
+
+	local cfg: three.RendererConfigEx = {
+		std_vs_prog = &lib.std_vs,
+		std_fs_prog = &lib.std_fs,
+		basic_vs_prog = &lib.basic_vs,
+		basic_fs_prog = &lib.basic_fs,
+		depth_tex = out.depth.handle,
+		max_mrts = caps.max_mrts,
+		clear_bgra = d.clear_bgra,
+		ib_bytes = d.ib_bytes,
+		ubo_bytes = d.ubo_bytes,
+		geo_slab_bytes = d.geo_slab_bytes,
+		..0
+	}
+	rc = out.renderer:init_ex(&out.dev, &out.swapchain, &cfg)
+	if rc == bt.OK then out.stage = READY end
+	return rc
+end
+
+// Start with zeroed storage. A failed cleanup leaves the remaining stages available to close.
+export function RendererSetup.open(self: *RendererSetup, desc: *const SetupDesc): i32
+	if self == nil or desc == nil or self.stage ~= 0 then return bt.ERR_INVALID end
+	if desc.width == 0 or desc.height == 0 or desc.shaders == nil then return bt.ERR_INVALID end
+	if desc.slots == nil or desc.slot_count == 0 or desc.arena == nil or desc.arena_bytes == 0 then return bt.ERR_INVALID end
+	if (desc.win == nil) ~= (desc.present_fn == 0) then return bt.ERR_INVALID end
+	local rc = _setup(self, desc)
+	if rc ~= bt.OK then
+		local cleanup = self:close()
+		if cleanup ~= bt.OK then return cleanup end
+	end
+	return rc
+end
+
+end
+
+region runtime
+	asm [=[	emit_once bfa.core
+	emit_once bf.swapchain
+	emit_once three.text
+	emit_once text]=]
+end

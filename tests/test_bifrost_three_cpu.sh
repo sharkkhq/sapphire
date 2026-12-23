@@ -23,7 +23,33 @@ echo "=== 1. Verify examples/gpu/bifrost_three_demo builds cleanly (aapcs64 + sy
 "$SAP" build --target sysv_x64 "$ROOT/examples/gpu/bifrost_three_demo.asm" -o "$TMP/demo_x64"
 echo "PASS: bifrost_three_demo built cleanly (a64=$(wc -c < "$TMP/demo_a64")B, x64=$(wc -c < "$TMP/demo_x64")B)"
 
+cat > "$TMP/setup.hydro" <<'EOF'
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/scene.asm" as three
+import "std/bifrost/ergo_setup.asm" as ergo
+
+region text
+export function check_setup(arena: *u8, slots: *bt.SwapSlot, lib: *const three.ShaderLibrary): i32
+	local app: ergo.RendererSetup = { ..0 }
+	local empty: three.ShaderLibrary = { ..0 }
+	local desc: ergo.SetupDesc = {
+		arena = arena, arena_bytes = 65536, slots = slots, slot_count = 1,
+		width = 161, height = 120, backend = bt.BACKEND_CPU, shaders = &empty, ..0
+	}
+	if app:open(&desc) ~= bt.ERR_INVALID or app.dev.ops ~= 0 then return 91 end
+	desc.shaders = lib
+	if app:open(&desc) ~= bt.OK then return 92 end
+	if slots[0].pitch < 161 * 4 or app:open(&desc) ~= bt.ERR_INVALID then return 93 end
+	if app:close() ~= bt.OK or app.dev.res_alive ~= 0 then return 94 end
+	if app:close() ~= bt.OK then return 95 end
+	return 0
+end
+end
+EOF
+"$ROOT/hydro" compile --reproducible "$TMP/setup.hydro" -o "$TMP/setup.asm"
+
 cat > "$TMP/bench_three.asm" <<'EOF'
+import "setup.asm" as setup
 import "std/elf64_exe.asm" as elf
 import "std/mem.asm" as smem
 import "std/os/linux.asm" as lnx
@@ -37,8 +63,8 @@ import "std/fmt.asm" as fmt
 import "std/gpu/cpu/abi.asm" as cabi
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/ergo_setup.asm" as ergo
+import "std/hash/fnv.asm" as fnv
 import "std/bifrost/scene.asm" as three
 import "std/bifrost/shaders.asm" as sh
 import "examples/gpu/bifrost_three_demo_app.asm" as app
@@ -171,23 +197,23 @@ _main:
 
 			// 1. Render 160x120 (3 frames) with AOT CPU SIMD shaders
 			t0:32 = bt.ProgramKind.NATIVE
-			mem32[dsh + app.DemoShaders.cpu_std_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_std_fs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_bas_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_bas_fs + bt.Program.kind] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.kind] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.kind] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.kind] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.kind] = t0:32
 			t0:32 = HOST_CPU_ISA
-			mem32[dsh + app.DemoShaders.cpu_std_vs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_std_fs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_bas_vs + bt.Program.isa_id] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_bas_fs + bt.Program.isa_id] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.isa_id] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.isa_id] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.isa_id] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.isa_id] = t0:32
 			addr.near @t0, k_cpu_std_vs
-			mem64[dsh + app.DemoShaders.cpu_std_vs + bt.Program.code_ptr] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_ptr] = t0
 			addr.near @t0, k_cpu_std_fs
-			mem64[dsh + app.DemoShaders.cpu_std_fs + bt.Program.code_ptr] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_ptr] = t0
 			addr.near @t0, k_cpu_bas_vs
-			mem64[dsh + app.DemoShaders.cpu_bas_vs + bt.Program.code_ptr] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_ptr] = t0
 			addr.near @t0, k_cpu_bas_fs
-			mem64[dsh + app.DemoShaders.cpu_bas_fs + bt.Program.code_ptr] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_ptr] = t0
 
 			a0 = 160
 			a1 = 120
@@ -201,28 +227,38 @@ _main:
 			addr.near @t0, g_hash_out
 			h_aot = mem64[t0]
 
+			addr.near @a0, g_bf_arena
+			addr.near @a1, g_slots
+			a2 := dsh
+			a2 += app.DemoShaders.software
+			invoke setup.check_setup
+			if r0 ~= 0 then
+				a0 := r0
+				invoke osproc.exit
+			end
+
 			// 2. Render exact same 160x120 (3 frames) with SHADER_IR interpreter fallback!
 			t0:32 = bt.ProgramKind.SHADER_IR
-			mem32[dsh + app.DemoShaders.cpu_std_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_std_fs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_bas_vs + bt.Program.kind] = t0:32
-			mem32[dsh + app.DemoShaders.cpu_bas_fs + bt.Program.kind] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.kind] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.kind] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.kind] = t0:32
+			mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.kind] = t0:32
 			addr.near @t0, k_ir_std_vs
-			mem64[dsh + app.DemoShaders.cpu_std_vs + bt.Program.code_ptr] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_ptr] = t0
 			movi @t0, k_ir_std_vs_end - k_ir_std_vs
-			mem64[dsh + app.DemoShaders.cpu_std_vs + bt.Program.code_bytes] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_bytes] = t0
 			addr.near @t0, k_ir_std_fs
-			mem64[dsh + app.DemoShaders.cpu_std_fs + bt.Program.code_ptr] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_ptr] = t0
 			movi @t0, k_ir_std_fs_end - k_ir_std_fs
-			mem64[dsh + app.DemoShaders.cpu_std_fs + bt.Program.code_bytes] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_bytes] = t0
 			addr.near @t0, k_ir_bas_vs
-			mem64[dsh + app.DemoShaders.cpu_bas_vs + bt.Program.code_ptr] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_ptr] = t0
 			movi @t0, k_ir_bas_vs_end - k_ir_bas_vs
-			mem64[dsh + app.DemoShaders.cpu_bas_vs + bt.Program.code_bytes] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_bytes] = t0
 			addr.near @t0, k_ir_bas_fs
-			mem64[dsh + app.DemoShaders.cpu_bas_fs + bt.Program.code_ptr] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_ptr] = t0
 			movi @t0, k_ir_bas_fs_end - k_ir_bas_fs
-			mem64[dsh + app.DemoShaders.cpu_bas_fs + bt.Program.code_bytes] = t0
+			mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_bytes] = t0
 
 			a0 = 160
 			a1 = 120
@@ -254,18 +290,18 @@ _main:
 			t0 = BENCH_720
 			if t0 == 1 then
 				t0:32 = bt.ProgramKind.NATIVE
-				mem32[dsh + app.DemoShaders.cpu_std_vs + bt.Program.kind] = t0:32
-				mem32[dsh + app.DemoShaders.cpu_std_fs + bt.Program.kind] = t0:32
-				mem32[dsh + app.DemoShaders.cpu_bas_vs + bt.Program.kind] = t0:32
-				mem32[dsh + app.DemoShaders.cpu_bas_fs + bt.Program.kind] = t0:32
+				mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.kind] = t0:32
+				mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.kind] = t0:32
+				mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.kind] = t0:32
+				mem32[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.kind] = t0:32
 				addr.near @t0, k_cpu_std_vs
-				mem64[dsh + app.DemoShaders.cpu_std_vs + bt.Program.code_ptr] = t0
+				mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_vs + bt.Program.code_ptr] = t0
 				addr.near @t0, k_cpu_std_fs
-				mem64[dsh + app.DemoShaders.cpu_std_fs + bt.Program.code_ptr] = t0
+				mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.std_fs + bt.Program.code_ptr] = t0
 				addr.near @t0, k_cpu_bas_vs
-				mem64[dsh + app.DemoShaders.cpu_bas_vs + bt.Program.code_ptr] = t0
+				mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_vs + bt.Program.code_ptr] = t0
 				addr.near @t0, k_cpu_bas_fs
-				mem64[dsh + app.DemoShaders.cpu_bas_fs + bt.Program.code_ptr] = t0
+				mem64[dsh + app.DemoShaders.software + three.ShaderLibrary.basic_fs + bt.Program.code_ptr] = t0
 
 				invoke ostime.clock_monotonic_ns
 				t_start := r0
@@ -302,9 +338,9 @@ emit oswin.text
 emit osproc.text
 emit ostime.text
 emit fmt.text
-emit bfa.core
-emit bf.swapchain
-emit three.text
+emit ergo.runtime
+emit setup.text
+emit fnv.text
 emit app.text
 
 // Native AOT CPU SIMD shaders

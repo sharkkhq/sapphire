@@ -26,6 +26,10 @@ sapphire build --target sysv_x64 app.asm -o app
 - **Systems & FFI:** `bswap*`, `clz*`, `ctz*`, `popcnt*`, `mmio_*`, `fence_*`, `atomic_*`, `asm portable (...)`, direct `.hydro` & `.asm` (`// hydro: function ...`) imports. Query `.asm` FFI signatures instantly via `sapphire api <mod.asm>`.
 - **GPU Shaders:** `shader compute|vertex|fragment`, `texture <name>: texture2d @ <slot>`, stage I/O (`in_pos`/`in_col`/`in_uv`/`instance_id`/`prim_id`/`varyings`/`clip_pos`/`mrt0..3`), `mrt`, `sample2d`, `bary`/`bary_last`, `ddx`/`ddy`.
 
+## Bifrost scenes
+
+Use `std/bifrost/scene.asm` for scene types and `std/bifrost/ergo_setup.asm` for automatic setup. Supply a `SetupDesc` with shader library, dimensions, arena and swap slots. Keep a zeroed `RendererSetup` at a stable address, check `:open`, `renderer:render` and `:close`, and emit `runtime` in the host. See `examples/gpu/bifrost_three_demo.hydro`. Leave window and presenter unset for offscreen rendering.
+
 ## Critical Footguns
 1. **Strict typing:** No implicit conversions or truthiness — `if`/`while` require `bool`, casts need explicit `as`, bitwise ops mixed with comparisons must be parenthesized (`(x & 1) ~= 0`).
 2. **No array decay, slices, or `(`-leading LHS:** Pass `&arr[0]` + explicit `(ptr, len)` pairs. Bind cast pointers before LHS indexing (`local arr = p as *u32; arr[i] = v`, not `(p as *u32)[i] = v`).

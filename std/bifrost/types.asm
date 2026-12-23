@@ -377,6 +377,7 @@ enum CapFlags
 	HOST_WC = 4096
 end
 
+CAP_SW_EXEC = 256
 CAP_GFX     = 512
 CAP_BCN     = 1024
 CAP_ASTC    = 2048
@@ -883,7 +884,7 @@ struct SwapSlot, layout=c
 	dmabuf_fd: i32
 	wl_buf_id: u32
 	state: u32
-	_pad0: u32
+	pitch: u32 // Row bytes of the actual texture view, not the slab allocation budget.
 	tex: Handle
 end
 assert SwapSlot.SIZE == 104

@@ -19,34 +19,22 @@ contract _hydro_cb_845
 		import "std/abi/window.asm" as wabi
 		import "std/os/window.asm" as oswin
 		import "std/bifrost/types.asm" as bt
-		import "std/bifrost/bifrost.asm" as bf
-		import "std/bifrost/auto.asm" as bfa
+		import "std/bifrost/ergo_setup.asm" as ergo
+		import "std/hash/fnv.asm" as fnv
 		import "std/bifrost/scene.asm" as three
 		DEMO_W = 640
 		DEMO_H = 512
 		struct DemoShaders, layout=c
-			std_vs: bt.Program
-			std_fs: bt.Program
-			bas_vs: bt.Program
-			bas_fs: bt.Program
-			cpu_std_vs: bt.Program
-			cpu_std_fs: bt.Program
-			cpu_bas_vs: bt.Program
-			cpu_bas_fs: bt.Program
+			shaders: three.ShaderLibrary
+			software: three.ShaderLibrary
 			present_fn: u64
 			title_z: u64
 		end
-		assert DemoShaders.SIZE == 528
-		assert DemoShaders.std_vs == 0
-		assert DemoShaders.std_fs == 64
-		assert DemoShaders.bas_vs == 128
-		assert DemoShaders.bas_fs == 192
-		assert DemoShaders.cpu_std_vs == 256
-		assert DemoShaders.cpu_std_fs == 320
-		assert DemoShaders.cpu_bas_vs == 384
-		assert DemoShaders.cpu_bas_fs == 448
-		assert DemoShaders.present_fn == 512
-		assert DemoShaders.title_z == 520
+		assert DemoShaders.SIZE == 912
+		assert DemoShaders.shaders == 0
+		assert DemoShaders.software == 448
+		assert DemoShaders.present_fn == 896
+		assert DemoShaders.title_z == 904
 
 		struct DemoMem, layout=c
 			bf_arena: u64 // hydro: *u8
@@ -66,18 +54,24 @@ contract _hydro_cb_845
 		assert DemoMem.win_bytes == 40
 		assert DemoMem.evq == 48
 
-		if_arch x86
-			contract fnv1a_bytes
-				inputs    abi.arg0, abi.arg1
+		contract draw_scene
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_net 0
+		end
+		if_abi win64_x64
+			contract run
+				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 				outputs   abi.ret0
-				clobbers  abi.volatile_gp, flags
+				clobbers  abi.volatile, flags
 				stack_net 0
 			end
 		else
-			contract fnv1a_bytes
-				inputs    abi.arg0, abi.arg1
+			contract run
+				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 				outputs   abi.ret0
-				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				clobbers  abi.volatile, flags
 				stack_net 0
 			end
 		end
@@ -105,1548 +99,50 @@ contract _hydro_cb_845
 			end
 		end
 		region text
-		// @hydro-local fnv1a_bytes ptr const*u8 bifrost_three_demo.hydro 45 2 0 0 8 7
-		// @hydro-local fnv1a_bytes len u64 bifrost_three_demo.hydro 45 1 0 0 8 7
-		// @hydro-local fnv1a_bytes h u64 bifrost_three_demo.hydro 46 2 2 0 8 6
-		// @hydro-local fnv1a_bytes i u64 bifrost_three_demo.hydro 47 2 3 0 8 6
-		// @hydro-local fnv1a_bytes b u64 bifrost_three_demo.hydro 49 2 1 0 8 6
-		// @loc bifrost_three_demo.hydro:45
+		// @hydro-local draw_scene renderer *three.Renderer bifrost_three_demo.hydro 32 1 3 0 8 7
+		// @hydro-local draw_scene desc const*ergo.SetupDesc bifrost_three_demo.hydro 32 1 1 0 8 7
+		// @hydro-local draw_scene mem const*DemoMem bifrost_three_demo.hydro 32 1 2 0 8 7
+		// @hydro-local draw_scene frames u32 bifrost_three_demo.hydro 32 0 0 0 4 3
+		// @hydro-local draw_scene rc i32 bifrost_three_demo.hydro 33 1 0 0 4 6
+		// @hydro-local draw_scene aspect f32 bifrost_three_demo.hydro 34 0 0 8 4 2
+		// @hydro-local draw_scene camera three.Camera bifrost_three_demo.hydro 35 0 0 48 312 2
+		// @hydro-local draw_scene scene three.Scene bifrost_three_demo.hydro 40 0 0 360 104 2
+		// @hydro-local draw_scene geo_torus three.Geometry bifrost_three_demo.hydro 48 0 0 464 56 2
+		// @hydro-local draw_scene geo_box three.Geometry bifrost_three_demo.hydro 49 0 0 520 56 2
+		// @hydro-local draw_scene geo_sphere three.Geometry bifrost_three_demo.hydro 50 0 0 576 56 2
+		// @hydro-local draw_scene geo_plane three.Geometry bifrost_three_demo.hydro 51 0 0 632 56 2
+		// @hydro-local draw_scene radial u32 bifrost_three_demo.hydro 52 1 2 0 4 6
+		// @hydro-local draw_scene tubular u32 bifrost_three_demo.hydro 53 1 4 0 4 6
+		// @hydro-local draw_scene longitude u32 bifrost_three_demo.hydro 54 0 0 16 4 2
+		// @hydro-local draw_scene latitude u32 bifrost_three_demo.hydro 55 0 0 24 4 2
+		// @hydro-local draw_scene mat_sapphire three.Material bifrost_three_demo.hydro 71 0 0 688 80 2
+		// @hydro-local draw_scene mat_gold three.Material bifrost_three_demo.hydro 72 0 0 768 80 2
+		// @hydro-local draw_scene mat_ruby three.Material bifrost_three_demo.hydro 73 0 0 848 80 2
+		// @hydro-local draw_scene mat_floor three.Material bifrost_three_demo.hydro 74 0 0 928 80 2
+		// @hydro-local draw_scene floor_h u64 bifrost_three_demo.hydro 80 1 2 0 8 6
+		// @hydro-local draw_scene torus_h u64 bifrost_three_demo.hydro 84 0 0 32 8 2
+		// @hydro-local draw_scene pivot_h u64 bifrost_three_demo.hydro 89 1 4 0 8 6
+		// @hydro-local draw_scene cube_h u64 bifrost_three_demo.hydro 93 0 0 40 8 2
+		// @hydro-local draw_scene sphere_h u64 bifrost_three_demo.hydro 100 1 2 0 8 6
+		// @hydro-local draw_scene fi u32 bifrost_three_demo.hydro 106 1 2 0 4 6
+		// @loc bifrost_three_demo.hydro:32
 		align 4
-		fnv1a_bytes:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-				let r0 @ abi.ret0, r1 @ abi.ret1
-				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-				frame save abi.s0, align 16
-					r_s0 := a1
-					// @loc bifrost_three_demo.hydro:46
-					movi @r_s7, 14695981039346656037
-					// @loc bifrost_three_demo.hydro:47
-					r_s8 = 0
-					// @loc bifrost_three_demo.hydro:48
-					.L1:
-					if r_s8 >=u r_s0 then
-						goto .L2
-					end
-					// @loc bifrost_three_demo.hydro:49
-					t0 = mem8[r_s5 + r_s8]
-					r_s6 := t0
-					// @loc bifrost_three_demo.hydro:50
-					t0 := r_s7
-					t0 ~= r_s6
-					movi @t1, 1099511628211
-					t0 *= t1
-					r_s7 := t0
-					// @loc bifrost_three_demo.hydro:51
-					r_s8 += 1
-					goto .L1
-					.L2:
-					// @loc bifrost_three_demo.hydro:53
-					r0 := r_s7
-					.L0:
-				end
-				ret
-			end
-
-		// @hydro-local run_three_demo envp u64 bifrost_three_demo.hydro 56 1 2 0 8 7
-		// @hydro-local run_three_demo sh const*DemoShaders bifrost_three_demo.hydro 56 1 0 0 8 7
-		// @hydro-local run_three_demo mem const*DemoMem bifrost_three_demo.hydro 56 1 1 0 8 7
-		// @hydro-local run_three_demo cfg wabi.WinConfig bifrost_three_demo.hydro 58 0 0 24 48 2
-		// @hydro-local run_three_demo win wabi.Window bifrost_three_demo.hydro 66 0 0 72 48 2
-		// @hydro-local run_three_demo dev bt.Device bifrost_three_demo.hydro 74 0 0 120 96 2
-		// @hydro-local run_three_demo ddesc bt.DeviceDesc bifrost_three_demo.hydro 75 0 0 216 80 2
-		// @hydro-local run_three_demo caps bt.Caps bifrost_three_demo.hydro 84 0 0 296 64 2
-		// @hydro-local run_three_demo std_pipe bt.Handle bifrost_three_demo.hydro 88 0 0 8 8 2
-		// @hydro-local run_three_demo bas_pipe bt.Handle bifrost_three_demo.hydro 89 0 0 16 8 2
-		// @hydro-local run_three_demo gdesc bt.GfxDesc bifrost_three_demo.hydro 90 0 0 360 192 2
-		// @hydro-local run_three_demo depth_tex bt.Texture bifrost_three_demo.hydro 116 0 0 552 48 2
-		// @hydro-local run_three_demo dtd bt.TextureDesc bifrost_three_demo.hydro 117 0 0 600 48 2
-		// @hydro-local run_three_demo sc bt.Swapchain bifrost_three_demo.hydro 126 0 0 648 88 2
-		// @hydro-local run_three_demo scd bt.SwapchainDesc bifrost_three_demo.hydro 127 0 0 736 56 2
-		// @hydro-local run_three_demo renderer three.Renderer bifrost_three_demo.hydro 140 0 0 792 480 2
-		// @hydro-local run_three_demo rcfg three.RendererConfig bifrost_three_demo.hydro 141 0 0 1272 56 2
-		// @hydro-local run_three_demo camera three.Camera bifrost_three_demo.hydro 153 0 0 1328 312 2
-		// @hydro-local run_three_demo scene three.Scene bifrost_three_demo.hydro 158 0 0 1640 104 2
-		// @hydro-local run_three_demo geo_torus three.Geometry bifrost_three_demo.hydro 164 0 0 1744 56 2
-		// @hydro-local run_three_demo geo_box three.Geometry bifrost_three_demo.hydro 165 0 0 1800 56 2
-		// @hydro-local run_three_demo geo_sphere three.Geometry bifrost_three_demo.hydro 166 0 0 1856 56 2
-		// @hydro-local run_three_demo geo_plane three.Geometry bifrost_three_demo.hydro 167 0 0 1912 56 2
-		// @hydro-local run_three_demo mat_sapphire three.Material bifrost_three_demo.hydro 174 0 0 1968 80 2
-		// @hydro-local run_three_demo mat_gold three.Material bifrost_three_demo.hydro 175 0 0 2048 80 2
-		// @hydro-local run_three_demo mat_ruby three.Material bifrost_three_demo.hydro 176 0 0 2128 80 2
-		// @hydro-local run_three_demo mat_floor three.Material bifrost_three_demo.hydro 177 0 0 2208 80 2
-		// @hydro-local run_three_demo floor_h u64 bifrost_three_demo.hydro 184 1 0 0 8 6
-		// @hydro-local run_three_demo torus_h u64 bifrost_three_demo.hydro 187 1 2 0 8 6
-		// @hydro-local run_three_demo pivot_h u64 bifrost_three_demo.hydro 191 1 0 0 8 6
-		// @hydro-local run_three_demo cube_h u64 bifrost_three_demo.hydro 194 1 1 0 8 6
-		// @hydro-local run_three_demo sphere_h u64 bifrost_three_demo.hydro 199 1 3 0 8 6
-		// @loc bifrost_three_demo.hydro:56
-		align 4
-		run_three_demo:
-			do
-				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-				let r0 @ abi.ret0, r1 @ abi.ret1
-				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l8: u64, l9: u64, l3: u8[48], l4: u8[48], l5: u8[96], l6: u8[80], l7: u8[64], l10: u8[192], l11: u8[48], l12: u8[48], l13: u8[88], l14: u8[56], l15: u8[480], l16: u8[56], l17: u8[312], l18: u8[104], l19: u8[56], l20: u8[56], l21: u8[56], l22: u8[56], l23: u8[80], l24: u8[80], l25: u8[80], l26: u8[80]), outargs 48, align 16
-					r_s2 := a0
-					r_s0 := a1
-					r_s1 := a2
-					// @loc bifrost_three_demo.hydro:58
-					addr_stack @t0, frame.l3
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					mem64[t1 + 8] = t0
-					mem64[t1 + 16] = t0
-					mem64[t1 + 24] = t0
-					mem64[t1 + 32] = t0
-					mem64[t1 + 40] = t0
-					t0 = 48
-					t0:32 := t0:32
-					t1 = mem64[stack + frame.e0]
-					mem32[t1] = t0
-					t0 = 640
-					t1 = mem64[stack + frame.e0]
-					t1 += 8
-					mem32[t1] = t0
-					t0 = 512
-					t1 = mem64[stack + frame.e0]
-					t1 += 12
-					mem32[t1] = t0
-					t0 = mem64[r_s0 + 520]
-					t1 = mem64[stack + frame.e0]
-					t1 += 16
-					mem64[t1] = t0
-					t0 := r_s2
-					t1 = mem64[stack + frame.e0]
-					t1 += 32
-					mem64[t1] = t0
-					// @loc bifrost_three_demo.hydro:66
-					addr_stack @t0, frame.l4
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					mem64[t1 + 8] = t0
-					mem64[t1 + 16] = t0
-					mem64[t1 + 24] = t0
-					mem64[t1 + 32] = t0
-					mem64[t1 + 40] = t0
-					t0 = mem64[r_s1 + 32]
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					t0 = mem64[r_s1 + 40]
-					t1 = mem64[stack + frame.e0]
-					t1 += 8
-					mem64[t1] = t0
-					// @loc bifrost_three_demo.hydro:71
-					addr_stack @t0, frame.l4
-					a0 := t0
-					addr_stack @t0, frame.l3
-					a1 := t0
-					t0 = mem64[r_s1 + 48]
-					a2 := t0
-					invoke oswin.open
-					t0 := r0
-					if t0 <s 0 then
-						r0 = 1
-						goto .L3
-					end
-					// @loc bifrost_three_demo.hydro:74
-					// @loc bifrost_three_demo.hydro:75
-					addr_stack @t0, frame.l6
-					mem64[stack + frame.e0] = t0
-					a0 = 0
-					t0 = mem64[stack + frame.e0]
-					t1 = 80
-					.L4:
-					mem64[t0] = a0
-					t0 += 8
-					t1 -= 8
-					if t1 >=u 8 then
-						goto .L4
-					end
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					mem32[t1] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					t1 += 4
-					mem32[t1] = t0
-					t0 = mem64[r_s1]
-					t1 = mem64[stack + frame.e0]
-					t1 += 24
-					mem64[t1] = t0
-					movi @t0, 65536
-					t1 = mem64[stack + frame.e0]
-					t1 += 32
-					mem64[t1] = t0
-					// @loc bifrost_three_demo.hydro:82
-					addr_stack @t0, frame.l5
-					a0 := t0
-					addr_stack @t0, frame.l6
-					a1 := t0
-					invoke bfa.open
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 2
-						goto .L3
-					end
-					// @loc bifrost_three_demo.hydro:84
-					// @loc bifrost_three_demo.hydro:85
-					addr_stack @t0, frame.l5
-					a0 := t0
-					addr_stack @t0, frame.l7
-					a1 := t0
-					invoke bf.caps
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 2
-						goto .L3
-					end
-					// @loc bifrost_three_demo.hydro:88
-					// @loc bifrost_three_demo.hydro:89
-					// @loc bifrost_three_demo.hydro:90
-					addr_stack @t0, frame.l10
-					mem64[stack + frame.e0] = t0
-					a0 = 0
-					t0 = mem64[stack + frame.e0]
-					t1 = 192
-					.L5:
-					mem64[t0] = a0
-					t0 += 8
-					t1 -= 8
-					if t1 >=u 8 then
-						goto .L5
-					end
-					t0 := r_s0
-					t1 = mem64[stack + frame.e0]
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					a0 = mem64[t0 + 8]
-					mem64[t1 + 8] = a0
-					a0 = mem64[t0 + 16]
-					mem64[t1 + 16] = a0
-					a0 = mem64[t0 + 24]
-					mem64[t1 + 24] = a0
-					a0 = mem64[t0 + 32]
-					mem64[t1 + 32] = a0
-					a0 = mem64[t0 + 40]
-					mem64[t1 + 40] = a0
-					a0 = mem64[t0 + 48]
-					mem64[t1 + 48] = a0
-					a0 = mem64[t0 + 56]
-					mem64[t1 + 56] = a0
-					t0 := r_s0
-					t0 += 64
-					t1 = mem64[stack + frame.e0]
-					t1 += 64
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					a0 = mem64[t0 + 8]
-					mem64[t1 + 8] = a0
-					a0 = mem64[t0 + 16]
-					mem64[t1 + 16] = a0
-					a0 = mem64[t0 + 24]
-					mem64[t1 + 24] = a0
-					a0 = mem64[t0 + 32]
-					mem64[t1 + 32] = a0
-					a0 = mem64[t0 + 40]
-					mem64[t1 + 40] = a0
-					a0 = mem64[t0 + 48]
-					mem64[t1 + 48] = a0
-					a0 = mem64[t0 + 56]
-					mem64[t1 + 56] = a0
-					t0 = 1
-					t1 = mem64[stack + frame.e0]
-					t1 += 144
-					mem32[t1] = t0
-					t0 = 6
-					t1 = mem64[stack + frame.e0]
-					t1 += 148
-					mem32[t1] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					t1 += 156
-					mem32[t1] = t0
-					t0 = 48
-					t1 = mem64[stack + frame.e0]
-					t1 += 176
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:99
-					addr_stack @t0, frame.l7
-					t0 = mem32[t0]
-					if t0 == 7 then
-						// @loc bifrost_three_demo.hydro:100
-						addr_stack @t0, frame.l10
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						t0 += 256
-						t1 = mem64[stack + frame.e0]
-						a0 = mem64[t0]
-						mem64[t1] = a0
-						a0 = mem64[t0 + 8]
-						mem64[t1 + 8] = a0
-						a0 = mem64[t0 + 16]
-						mem64[t1 + 16] = a0
-						a0 = mem64[t0 + 24]
-						mem64[t1 + 24] = a0
-						a0 = mem64[t0 + 32]
-						mem64[t1 + 32] = a0
-						a0 = mem64[t0 + 40]
-						mem64[t1 + 40] = a0
-						a0 = mem64[t0 + 48]
-						mem64[t1 + 48] = a0
-						a0 = mem64[t0 + 56]
-						mem64[t1 + 56] = a0
-						// @loc bifrost_three_demo.hydro:101
-						addr_stack @t0, frame.l10
-						t0 += 64
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						t0 += 320
-						t1 = mem64[stack + frame.e0]
-						a0 = mem64[t0]
-						mem64[t1] = a0
-						a0 = mem64[t0 + 8]
-						mem64[t1 + 8] = a0
-						a0 = mem64[t0 + 16]
-						mem64[t1 + 16] = a0
-						a0 = mem64[t0 + 24]
-						mem64[t1 + 24] = a0
-						a0 = mem64[t0 + 32]
-						mem64[t1 + 32] = a0
-						a0 = mem64[t0 + 40]
-						mem64[t1 + 40] = a0
-						a0 = mem64[t0 + 48]
-						mem64[t1 + 48] = a0
-						a0 = mem64[t0 + 56]
-						mem64[t1 + 56] = a0
-					end
-					// @loc bifrost_three_demo.hydro:103
-					addr_stack @t0, frame.l10
-					t0 += 128
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t0 <<= 2
-					t1 = mem64[stack + frame.e0]
-					t0 += t1
-					t1 := t0
-					t0 = 2
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:104
-					addr_stack @t0, frame.l5
-					a0 := t0
-					addr_stack @t0, frame.l10
-					a1 := t0
-					addr_stack @t0, frame.l8
-					a2 := t0
-					invoke bf.new_gfx
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 3
-						goto .L3
-					end
-					// @loc bifrost_three_demo.hydro:106
-					addr_stack @t0, frame.l7
-					t0 = mem32[t0]
-					if t0 == 7 then
-						// @loc bifrost_three_demo.hydro:107
-						addr_stack @t0, frame.l10
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						t0 += 384
-						t1 = mem64[stack + frame.e0]
-						a0 = mem64[t0]
-						mem64[t1] = a0
-						a0 = mem64[t0 + 8]
-						mem64[t1 + 8] = a0
-						a0 = mem64[t0 + 16]
-						mem64[t1 + 16] = a0
-						a0 = mem64[t0 + 24]
-						mem64[t1 + 24] = a0
-						a0 = mem64[t0 + 32]
-						mem64[t1 + 32] = a0
-						a0 = mem64[t0 + 40]
-						mem64[t1 + 40] = a0
-						a0 = mem64[t0 + 48]
-						mem64[t1 + 48] = a0
-						a0 = mem64[t0 + 56]
-						mem64[t1 + 56] = a0
-						// @loc bifrost_three_demo.hydro:108
-						addr_stack @t0, frame.l10
-						t0 += 64
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						t0 += 448
-						t1 = mem64[stack + frame.e0]
-						a0 = mem64[t0]
-						mem64[t1] = a0
-						a0 = mem64[t0 + 8]
-						mem64[t1 + 8] = a0
-						a0 = mem64[t0 + 16]
-						mem64[t1 + 16] = a0
-						a0 = mem64[t0 + 24]
-						mem64[t1 + 24] = a0
-						a0 = mem64[t0 + 32]
-						mem64[t1 + 32] = a0
-						a0 = mem64[t0 + 40]
-						mem64[t1 + 40] = a0
-						a0 = mem64[t0 + 48]
-						mem64[t1 + 48] = a0
-						a0 = mem64[t0 + 56]
-						mem64[t1 + 56] = a0
-					else
-						// @loc bifrost_three_demo.hydro:110
-						addr_stack @t0, frame.l10
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						t0 += 128
-						t1 = mem64[stack + frame.e0]
-						a0 = mem64[t0]
-						mem64[t1] = a0
-						a0 = mem64[t0 + 8]
-						mem64[t1 + 8] = a0
-						a0 = mem64[t0 + 16]
-						mem64[t1 + 16] = a0
-						a0 = mem64[t0 + 24]
-						mem64[t1 + 24] = a0
-						a0 = mem64[t0 + 32]
-						mem64[t1 + 32] = a0
-						a0 = mem64[t0 + 40]
-						mem64[t1 + 40] = a0
-						a0 = mem64[t0 + 48]
-						mem64[t1 + 48] = a0
-						a0 = mem64[t0 + 56]
-						mem64[t1 + 56] = a0
-						// @loc bifrost_three_demo.hydro:111
-						addr_stack @t0, frame.l10
-						t0 += 64
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						t0 += 192
-						t1 = mem64[stack + frame.e0]
-						a0 = mem64[t0]
-						mem64[t1] = a0
-						a0 = mem64[t0 + 8]
-						mem64[t1 + 8] = a0
-						a0 = mem64[t0 + 16]
-						mem64[t1 + 16] = a0
-						a0 = mem64[t0 + 24]
-						mem64[t1 + 24] = a0
-						a0 = mem64[t0 + 32]
-						mem64[t1 + 32] = a0
-						a0 = mem64[t0 + 40]
-						mem64[t1 + 40] = a0
-						a0 = mem64[t0 + 48]
-						mem64[t1 + 48] = a0
-						a0 = mem64[t0 + 56]
-						mem64[t1 + 56] = a0
-					end
-					// @loc bifrost_three_demo.hydro:113
-					addr_stack @t0, frame.l5
-					a0 := t0
-					addr_stack @t0, frame.l10
-					a1 := t0
-					addr_stack @t0, frame.l9
-					a2 := t0
-					invoke bf.new_gfx
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 4
-						goto .L3
-					end
-					// @loc bifrost_three_demo.hydro:116
-					// @loc bifrost_three_demo.hydro:117
-					addr_stack @t0, frame.l12
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					mem64[t1 + 8] = t0
-					mem64[t1 + 16] = t0
-					mem64[t1 + 24] = t0
-					mem64[t1 + 32] = t0
-					mem64[t1 + 40] = t0
-					t0 = 640
-					t1 = mem64[stack + frame.e0]
-					mem32[t1] = t0
-					t0 = 512
-					t1 = mem64[stack + frame.e0]
-					t1 += 4
-					mem32[t1] = t0
-					t0 = 6
-					t1 = mem64[stack + frame.e0]
-					t1 += 16
-					mem32[t1] = t0
-					t0 = 1
-					t1 = mem64[stack + frame.e0]
-					t1 += 20
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:124
-					addr_stack @t0, frame.l5
-					a0 := t0
-					addr_stack @t0, frame.l12
-					a1 := t0
-					addr_stack @t0, frame.l11
-					a2 := t0
-					invoke bf.new_texture
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 5
-						goto .L3
-					end
-					// @loc bifrost_three_demo.hydro:126
-					// @loc bifrost_three_demo.hydro:127
-					addr_stack @t0, frame.l14
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					mem64[t1 + 8] = t0
-					mem64[t1 + 16] = t0
-					mem64[t1 + 24] = t0
-					mem64[t1 + 32] = t0
-					mem64[t1 + 40] = t0
-					mem64[t1 + 48] = t0
-					addr_stack @t0, frame.l4
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					t0 = mem64[r_s1 + 8]
-					t1 = mem64[stack + frame.e0]
-					t1 += 8
-					mem64[t1] = t0
-					t0 = 3
-					t1 = mem64[stack + frame.e0]
-					t1 += 16
-					mem32[t1] = t0
-					t0 = 640
-					t1 = mem64[stack + frame.e0]
-					t1 += 20
-					mem32[t1] = t0
-					t0 = 512
-					t1 = mem64[stack + frame.e0]
-					t1 += 24
-					mem32[t1] = t0
-					t0 = 2
-					t1 = mem64[stack + frame.e0]
-					t1 += 28
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:136
-					addr_stack @t0, frame.l5
-					a0 := t0
-					addr_stack @t0, frame.l13
-					a1 := t0
-					addr_stack @t0, frame.l14
-					a2 := t0
-					invoke bf.new_swapchain
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 6
-						goto .L3
-					end
-					// @loc bifrost_three_demo.hydro:137
-					addr_stack @t0, frame.l13
-					a0 := t0
-					t0 = mem64[r_s0 + 512]
-					a1 := t0
-					invoke bf.set_presenter
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:140
-					// @loc bifrost_three_demo.hydro:141
-					addr_stack @t0, frame.l16
-					mem64[stack + frame.e0] = t0
-					addr_stack @t0, frame.l8
-					t1 = mem64[stack + frame.e0]
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					addr_stack @t0, frame.l9
-					t1 = mem64[stack + frame.e0]
-					t1 += 8
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					addr_stack @t0, frame.l11
-					t0 += 16
-					t1 = mem64[stack + frame.e0]
-					t1 += 16
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					movi @t0, 65536
-					t1 = mem64[stack + frame.e0]
-					t1 += 24
-					mem64[t1] = t0
-					movi @t0, 65536
-					t1 = mem64[stack + frame.e0]
-					t1 += 32
-					mem64[t1] = t0
-					movi @t0, 524288
-					t1 = mem64[stack + frame.e0]
-					t1 += 40
-					mem64[t1] = t0
-					movi @t0, 4279112219
-					t1 = mem64[stack + frame.e0]
-					t1 += 48
-					mem32[t1] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					t1 += 52
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:151
-					addr_stack @t0, frame.l15
-					a0 := t0
-					addr_stack @t0, frame.l5
-					a1 := t0
-					addr_stack @t0, frame.l13
-					a2 := t0
-					addr_stack @t0, frame.l16
-					a3 := t0
-					invoke three.Renderer__init
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 7
-						goto .L3
-					end
-					// @loc bifrost_three_demo.hydro:153
-					// @loc bifrost_three_demo.hydro:154
-					addr_stack @t0, frame.l17
-					a0 := t0
-					movi @a1, 1112014848
-					movi @a2, 1067450368
-					movi @a3, 1036831949
-					movi @t0, 1120403456
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Camera__perspective
-					// @loc bifrost_three_demo.hydro:155
-					addr_stack @t0, frame.l17
-					a0 := t0
-					a1 = 0
-					movi @a2, 1074580685
-					movi @a3, 1084647014
-					invoke three.Camera__set_position
-					// @loc bifrost_three_demo.hydro:156
-					addr_stack @t0, frame.l17
-					a0 := t0
-					a1 = 0
-					a2 = 0
-					a3 = 0
-					invoke three.Camera__look_at
-					// @loc bifrost_three_demo.hydro:158
-					// @loc bifrost_three_demo.hydro:159
-					addr_stack @t0, frame.l18
-					a0 := t0
-					t0 = mem64[r_s1 + 16]
-					a1 := t0
-					a2 = 32
-					t0 = mem64[r_s1 + 24]
-					a3 := t0
-					t0 = 8
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Scene__init
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:160
-					addr_stack @t0, frame.l18
-					a0 := t0
-					movi @t0, 1058642330
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					a1 := t0
-					movi @t0, 1065353216
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					a2 := t0
-					movi @t0, 1060320051
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					a3 := t0
-					movi @t0, 16774632
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					movi @t0, 1076258406
-					if_abi win64_x64
-						mov [rsp + 40], @t0
-					elseif_arch x86_64
-						mov r9, @t0
-					elseif_arch aarch64
-						mov x5, @t0
-					end
-					invoke three.Scene__add_directional_light
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:161
-					addr_stack @t0, frame.l18
-					a0 := t0
-					movi @a1, 1076258406
-					movi @a2, 1072064102
-					movi @a3, 1075419546
-					movi @t0, 16746564
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					movi @t0, 1085276160
-					if_abi win64_x64
-						mov [rsp + 40], @t0
-					elseif_arch x86_64
-						mov r9, @t0
-					elseif_arch aarch64
-						mov x5, @t0
-					end
-					invoke three.Scene__add_point_light
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:164
-					// @loc bifrost_three_demo.hydro:165
-					// @loc bifrost_three_demo.hydro:166
-					// @loc bifrost_three_demo.hydro:167
-					// @loc bifrost_three_demo.hydro:168
-					addr_stack @t0, frame.l15
-					a0 := t0
-					movi @a1, 1065772646
-					movi @a2, 1052266988
-					a3 = 48
-					t0 = 24
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					addr_stack @t0, frame.l19
-					if_abi win64_x64
-						mov [rsp + 40], @t0
-					elseif_arch x86_64
-						mov r9, @t0
-					elseif_arch aarch64
-						mov x5, @t0
-					end
-					invoke three.torus_geometry
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:169
-					addr_stack @t0, frame.l15
-					a0 := t0
-					movi @a1, 1059984507
-					movi @a2, 1059984507
-					movi @a3, 1059984507
-					addr_stack @t0, frame.l20
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.box_geometry
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:170
-					addr_stack @t0, frame.l15
-					a0 := t0
-					movi @a1, 1056293519
-					a2 = 28
-					a3 = 18
-					addr_stack @t0, frame.l21
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.sphere_geometry
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:171
-					addr_stack @t0, frame.l15
-					a0 := t0
-					movi @a1, 1090519040
-					movi @a2, 1090519040
-					addr_stack @t0, frame.l22
-					a3 := t0
-					invoke three.plane_geometry
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:174
-					// @loc bifrost_three_demo.hydro:175
-					// @loc bifrost_three_demo.hydro:176
-					// @loc bifrost_three_demo.hydro:177
-					// @loc bifrost_three_demo.hydro:178
-					movi @a0, 2850815
-					movi @a1, 1046562734
-					movi @a2, 1061662228
-					addr_stack @t0, frame.l23
-					a3 := t0
-					invoke three.material_standard
-					// @loc bifrost_three_demo.hydro:179
-					movi @a0, 16758832
-					movi @a1, 1048911544
-					movi @a2, 1062836634
-					addr_stack @t0, frame.l24
-					a3 := t0
-					invoke three.material_standard
-					// @loc bifrost_three_demo.hydro:180
-					movi @a0, 16724821
-					movi @a1, 1050253722
-					movi @a2, 1055286886
-					addr_stack @t0, frame.l25
-					a3 := t0
-					invoke three.material_standard
-					// @loc bifrost_three_demo.hydro:181
-					movi @a0, 2370104
-					movi @a1, 1062836634
-					movi @a2, 1036831949
-					addr_stack @t0, frame.l26
-					a3 := t0
-					invoke three.material_standard
-					// @loc bifrost_three_demo.hydro:184
-					addr_stack @t0, frame.l18
-					a0 := t0
-					addr_stack @t0, frame.l22
-					a1 := t0
-					addr_stack @t0, frame.l26
-					a2 := t0
-					invoke three.Scene__add_mesh
-					t0 := r0
-					r_s0 := t0
-					// @loc bifrost_three_demo.hydro:185
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s0
-					a2 = 0
-					movi @t0, 1069966950
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					a3 := t0
-					t0 = 0
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Scene__set_position
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:187
-					addr_stack @t0, frame.l18
-					a0 := t0
-					addr_stack @t0, frame.l19
-					a1 := t0
-					addr_stack @t0, frame.l23
-					a2 := t0
-					invoke three.Scene__add_mesh
-					t0 := r0
-					r_s2 := t0
-					// @loc bifrost_three_demo.hydro:188
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s2
-					a2 = 0
-					movi @a3, 1036831949
-					t0 = 0
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Scene__set_position
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:189
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s2
-					movi @a2, 1057803469
-					movi @a3, 1053609165
-					movi @t0, 1041865114
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Scene__set_rotation
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:191
-					addr_stack @t0, frame.l18
-					a0 := t0
-					invoke three.Scene__add_group
-					t0 := r0
-					r_s0 := t0
-					// @loc bifrost_three_demo.hydro:192
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s0
-					a2 = 0
-					movi @a3, 1036831949
-					t0 = 0
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Scene__set_position
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:194
-					addr_stack @t0, frame.l18
-					a0 := t0
-					addr_stack @t0, frame.l20
-					a1 := t0
-					addr_stack @t0, frame.l24
-					a2 := t0
-					invoke three.Scene__add_mesh
-					t0 := r0
-					r_s1 := t0
-					// @loc bifrost_three_demo.hydro:195
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s1
-					a2 := r_s0
-					invoke three.Scene__set_parent
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:196
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s1
-					movi @a2, 1073322394
-					movi @a3, 1051931443
-					movi @t0, 1045220557
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Scene__set_position
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:197
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s1
-					movi @a2, 1053609165
-					movi @a3, 1058642330
-					movi @t0, 1045220557
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Scene__set_rotation
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:199
-					addr_stack @t0, frame.l18
-					a0 := t0
-					addr_stack @t0, frame.l21
-					a1 := t0
-					addr_stack @t0, frame.l25
-					a2 := t0
-					invoke three.Scene__add_mesh
-					t0 := r0
-					r_s3 := t0
-					// @loc bifrost_three_demo.hydro:200
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s3
-					a2 := r_s0
-					invoke three.Scene__set_parent
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:201
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s3
-					movi @t0, 1072483533
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					a2 := t0
-					movi @t0, 1041865114
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					a3 := t0
-					movi @t0, 1053609165
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke three.Scene__set_position
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:204
-					.L6:
-					// @loc bifrost_three_demo.hydro:205
-					addr_stack @t0, frame.l4
-					a0 := t0
-					invoke oswin.pump
-					t0 := r0
-					// @loc bifrost_three_demo.hydro:206
-					addr_stack @t0, frame.l4
-					a0 := t0
-					invoke oswin.state
-					t0:32 := r0:32
-					t1 = 64
-					t0:32 &= t1:32
-					if t0 ~= 0 then
-						// @loc bifrost_three_demo.hydro:207
-						goto .L7
-					end
-					// @loc bifrost_three_demo.hydro:209
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s2
-					movi @a2, 1011129254
-					invoke three.Scene__rotate_y
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:210
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s0
-					movi @a2, 1015222895
-					invoke three.Scene__rotate_y
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:211
-					addr_stack @t0, frame.l18
-					a0 := t0
-					a1 := r_s1
-					movi @a2, 1020054733
-					invoke three.Scene__rotate_y
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:212
-					addr_stack @t0, frame.l15
-					a0 := t0
-					addr_stack @t0, frame.l18
-					a1 := t0
-					addr_stack @t0, frame.l17
-					a2 := t0
-					invoke three.Renderer__render
-					t0 := r0
-					t0 = sext32(t0)
-					goto .L6
-					.L7:
-					// @loc bifrost_three_demo.hydro:215
-					addr_stack @t0, frame.l15
-					a0 := t0
-					invoke three.Renderer__destroy
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:216
-					addr_stack @t0, frame.l13
-					a0 := t0
-					invoke bf.free_swapchain
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:217
-					addr_stack @t0, frame.l5
-					a0 := t0
-					addr_stack @t0, frame.l11
-					a1 := t0
-					invoke bf.free_texture
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:218
-					addr_stack @t0, frame.l5
-					a0 := t0
-					invoke bf.close
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:219
-					addr_stack @t0, frame.l4
-					a0 := t0
-					invoke oswin.close
-					t0 := r0
-					// @loc bifrost_three_demo.hydro:220
-					r0 = 0
-					.L3:
-				end
-				ret
-			end
-
-		// @hydro-local render_three_offscreen w u32 bifrost_three_demo.hydro 224 0 0 8 4 3
-		// @hydro-local render_three_offscreen h u32 bifrost_three_demo.hydro 224 0 0 16 4 3
-		// @hydro-local render_three_offscreen frames u32 bifrost_three_demo.hydro 224 0 0 24 4 3
-		// @hydro-local render_three_offscreen sh const*DemoShaders bifrost_three_demo.hydro 224 1 0 0 8 7
-		// @hydro-local render_three_offscreen mem const*DemoMem bifrost_three_demo.hydro 224 0 0 32 8 3
-		// @hydro-local render_three_offscreen out_hash *u64 bifrost_three_demo.hydro 224 0 0 40 8 3
-		// @hydro-local render_three_offscreen dev bt.Device bifrost_three_demo.hydro 225 0 0 72 96 2
-		// @hydro-local render_three_offscreen ddesc bt.DeviceDesc bifrost_three_demo.hydro 226 0 0 168 80 2
-		// @hydro-local render_three_offscreen std_pipe bt.Handle bifrost_three_demo.hydro 235 0 0 48 8 2
-		// @hydro-local render_three_offscreen bas_pipe bt.Handle bifrost_three_demo.hydro 236 0 0 56 8 2
-		// @hydro-local render_three_offscreen gdesc bt.GfxDesc bifrost_three_demo.hydro 237 0 0 248 192 2
-		// @hydro-local render_three_offscreen depth_tex bt.Texture bifrost_three_demo.hydro 255 0 0 440 48 2
-		// @hydro-local render_three_offscreen dtd bt.TextureDesc bifrost_three_demo.hydro 256 0 0 488 48 2
-		// @hydro-local render_three_offscreen sc bt.Swapchain bifrost_three_demo.hydro 265 0 0 536 88 2
-		// @hydro-local render_three_offscreen scd bt.SwapchainDesc bifrost_three_demo.hydro 266 0 0 624 56 2
-		// @hydro-local render_three_offscreen renderer three.Renderer bifrost_three_demo.hydro 277 0 0 680 480 2
-		// @hydro-local render_three_offscreen rcfg three.RendererConfig bifrost_three_demo.hydro 278 0 0 1160 56 2
-		// @hydro-local render_three_offscreen aspect f32 bifrost_three_demo.hydro 290 0 0 64 4 2
-		// @hydro-local render_three_offscreen camera three.Camera bifrost_three_demo.hydro 291 0 0 1216 312 2
-		// @hydro-local render_three_offscreen scene three.Scene bifrost_three_demo.hydro 296 0 0 1528 104 2
-		// @hydro-local render_three_offscreen geo_torus three.Geometry bifrost_three_demo.hydro 301 0 0 1632 56 2
-		// @hydro-local render_three_offscreen geo_box three.Geometry bifrost_three_demo.hydro 302 0 0 1688 56 2
-		// @hydro-local render_three_offscreen geo_sphere three.Geometry bifrost_three_demo.hydro 303 0 0 1744 56 2
-		// @hydro-local render_three_offscreen geo_plane three.Geometry bifrost_three_demo.hydro 304 0 0 1800 56 2
-		// @hydro-local render_three_offscreen mat_sapphire three.Material bifrost_three_demo.hydro 310 0 0 1856 80 2
-		// @hydro-local render_three_offscreen mat_gold three.Material bifrost_three_demo.hydro 311 0 0 1936 80 2
-		// @hydro-local render_three_offscreen mat_ruby three.Material bifrost_three_demo.hydro 312 0 0 2016 80 2
-		// @hydro-local render_three_offscreen mat_floor three.Material bifrost_three_demo.hydro 313 0 0 2096 80 2
-		// @hydro-local render_three_offscreen floor_h u64 bifrost_three_demo.hydro 319 1 0 0 8 6
-		// @hydro-local render_three_offscreen torus_h u64 bifrost_three_demo.hydro 322 1 4 0 8 6
-		// @hydro-local render_three_offscreen pivot_h u64 bifrost_three_demo.hydro 326 1 1 0 8 6
-		// @hydro-local render_three_offscreen cube_h u64 bifrost_three_demo.hydro 329 1 2 0 8 6
-		// @hydro-local render_three_offscreen sphere_h u64 bifrost_three_demo.hydro 334 1 0 0 8 6
-		// @hydro-local render_three_offscreen fi u32 bifrost_three_demo.hydro 338 1 0 0 4 6
-		// @hydro-local render_three_offscreen rrc i32 bifrost_three_demo.hydro 343 1 3 0 4 6
-		// @hydro-local render_three_offscreen fb_ptr const*u8 bifrost_three_demo.hydro 349 1 4 0 8 6
-		// @hydro-local render_three_offscreen fb_u32 const*u32 bifrost_three_demo.hydro 350 1 3 0 8 6
-		// @hydro-local render_three_offscreen npix u64 bifrost_three_demo.hydro 351 1 2 0 8 6
-		// @hydro-local render_three_offscreen non_clr u64 bifrost_three_demo.hydro 352 1 1 0 8 6
-		// @hydro-local render_three_offscreen pi u64 bifrost_three_demo.hydro 353 1 0 0 8 6
-		// @loc bifrost_three_demo.hydro:224
-		align 4
-		render_three_offscreen:
+		draw_scene:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				if_abi win64_x64
-					mov @t0, [rsp + 40]
-					mov @t1, [rsp + 48]
-				elseif_arch x86_64
-					mov @t0, r8
-					mov @t1, r9
-				elseif_arch aarch64
-					mov @t0, x4
-					mov @t1, x5
-				end
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l8: u64, l9: u64, l17: u64, l6: u8[96], l7: u8[80], l10: u8[192], l11: u8[48], l12: u8[48], l13: u8[88], l14: u8[56], l15: u8[480], l16: u8[56], l18: u8[312], l19: u8[104], l20: u8[56], l21: u8[56], l22: u8[56], l23: u8[56], l24: u8[80], l25: u8[80], l26: u8[80], l27: u8[80]), outargs 48, align 16
-					mem64[stack + frame.l4] = t0
-					t0 := t1
-					mem64[stack + frame.l5] = t0
-					t0:32 := a0:32
-					mem64[stack + frame.l0] = t0
-					t0:32 := a1:32
-					mem64[stack + frame.l1] = t0
-					t0:32 := a2:32
-					mem64[stack + frame.l2] = t0
-					r_s0 := a3
-					// @loc bifrost_three_demo.hydro:225
-					// @loc bifrost_three_demo.hydro:226
-					addr_stack @t0, frame.l7
-					mem64[stack + frame.e0] = t0
-					a0 = 0
-					t0 = mem64[stack + frame.e0]
-					t1 = 80
-					.L9:
-					mem64[t0] = a0
-					t0 += 8
-					t1 -= 8
-					if t1 >=u 8 then
-						goto .L9
-					end
-					t0 = 7
-					t1 = mem64[stack + frame.e0]
-					mem32[t1] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					t1 += 4
-					mem32[t1] = t0
-					t0 = mem64[stack + frame.l4]
-					t0 = mem64[t0]
-					t1 = mem64[stack + frame.e0]
-					t1 += 24
-					mem64[t1] = t0
-					movi @t0, 65536
-					t1 = mem64[stack + frame.e0]
-					t1 += 32
-					mem64[t1] = t0
-					// @loc bifrost_three_demo.hydro:233
-					addr_stack @t0, frame.l6
-					a0 := t0
-					addr_stack @t0, frame.l7
-					a1 := t0
-					invoke bfa.open
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 2
-						goto .L8
-					end
-					// @loc bifrost_three_demo.hydro:235
-					// @loc bifrost_three_demo.hydro:236
-					// @loc bifrost_three_demo.hydro:237
-					addr_stack @t0, frame.l10
-					mem64[stack + frame.e0] = t0
-					a0 = 0
-					t0 = mem64[stack + frame.e0]
-					t1 = 192
-					.L10:
-					mem64[t0] = a0
-					t0 += 8
-					t1 -= 8
-					if t1 >=u 8 then
-						goto .L10
-					end
-					t0 := r_s0
-					t0 += 256
-					t1 = mem64[stack + frame.e0]
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					a0 = mem64[t0 + 8]
-					mem64[t1 + 8] = a0
-					a0 = mem64[t0 + 16]
-					mem64[t1 + 16] = a0
-					a0 = mem64[t0 + 24]
-					mem64[t1 + 24] = a0
-					a0 = mem64[t0 + 32]
-					mem64[t1 + 32] = a0
-					a0 = mem64[t0 + 40]
-					mem64[t1 + 40] = a0
-					a0 = mem64[t0 + 48]
-					mem64[t1 + 48] = a0
-					a0 = mem64[t0 + 56]
-					mem64[t1 + 56] = a0
-					t0 := r_s0
-					t0 += 320
-					t1 = mem64[stack + frame.e0]
-					t1 += 64
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					a0 = mem64[t0 + 8]
-					mem64[t1 + 8] = a0
-					a0 = mem64[t0 + 16]
-					mem64[t1 + 16] = a0
-					a0 = mem64[t0 + 24]
-					mem64[t1 + 24] = a0
-					a0 = mem64[t0 + 32]
-					mem64[t1 + 32] = a0
-					a0 = mem64[t0 + 40]
-					mem64[t1 + 40] = a0
-					a0 = mem64[t0 + 48]
-					mem64[t1 + 48] = a0
-					a0 = mem64[t0 + 56]
-					mem64[t1 + 56] = a0
-					t0 = 1
-					t1 = mem64[stack + frame.e0]
-					t1 += 144
-					mem32[t1] = t0
-					t0 = 6
-					t1 = mem64[stack + frame.e0]
-					t1 += 148
-					mem32[t1] = t0
-					t0 = 1
-					t1 = mem64[stack + frame.e0]
-					t1 += 156
-					mem32[t1] = t0
-					t0 = 1
-					t1 = mem64[stack + frame.e0]
-					t1 += 168
-					mem32[t1] = t0
-					t0 = 1
-					t1 = mem64[stack + frame.e0]
-					t1 += 172
-					mem32[t1] = t0
-					t0 = 48
-					t1 = mem64[stack + frame.e0]
-					t1 += 176
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:248
-					addr_stack @t0, frame.l10
-					t0 += 128
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t0 <<= 2
-					t1 = mem64[stack + frame.e0]
-					t0 += t1
-					t1 := t0
-					t0 = 2
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:249
-					addr_stack @t0, frame.l6
-					a0 := t0
-					addr_stack @t0, frame.l10
-					a1 := t0
-					addr_stack @t0, frame.l8
-					a2 := t0
-					invoke bf.new_gfx
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 3
-						goto .L8
-					end
-					// @loc bifrost_three_demo.hydro:251
-					addr_stack @t0, frame.l10
-					mem64[stack + frame.e0] = t0
-					t0 := r_s0
-					t0 += 384
-					t1 = mem64[stack + frame.e0]
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					a0 = mem64[t0 + 8]
-					mem64[t1 + 8] = a0
-					a0 = mem64[t0 + 16]
-					mem64[t1 + 16] = a0
-					a0 = mem64[t0 + 24]
-					mem64[t1 + 24] = a0
-					a0 = mem64[t0 + 32]
-					mem64[t1 + 32] = a0
-					a0 = mem64[t0 + 40]
-					mem64[t1 + 40] = a0
-					a0 = mem64[t0 + 48]
-					mem64[t1 + 48] = a0
-					a0 = mem64[t0 + 56]
-					mem64[t1 + 56] = a0
-					// @loc bifrost_three_demo.hydro:252
-					addr_stack @t0, frame.l10
-					t0 += 64
-					mem64[stack + frame.e0] = t0
-					t0 := r_s0
-					t0 += 448
-					t1 = mem64[stack + frame.e0]
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					a0 = mem64[t0 + 8]
-					mem64[t1 + 8] = a0
-					a0 = mem64[t0 + 16]
-					mem64[t1 + 16] = a0
-					a0 = mem64[t0 + 24]
-					mem64[t1 + 24] = a0
-					a0 = mem64[t0 + 32]
-					mem64[t1 + 32] = a0
-					a0 = mem64[t0 + 40]
-					mem64[t1 + 40] = a0
-					a0 = mem64[t0 + 48]
-					mem64[t1 + 48] = a0
-					a0 = mem64[t0 + 56]
-					mem64[t1 + 56] = a0
-					// @loc bifrost_three_demo.hydro:253
-					addr_stack @t0, frame.l6
-					a0 := t0
-					addr_stack @t0, frame.l10
-					a1 := t0
-					addr_stack @t0, frame.l9
-					a2 := t0
-					invoke bf.new_gfx
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 4
-						goto .L8
-					end
-					// @loc bifrost_three_demo.hydro:255
-					// @loc bifrost_three_demo.hydro:256
-					addr_stack @t0, frame.l12
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					mem64[t1 + 8] = t0
-					mem64[t1 + 16] = t0
-					mem64[t1 + 24] = t0
-					mem64[t1 + 32] = t0
-					mem64[t1 + 40] = t0
-					t0 = mem64[stack + frame.l0]
-					t1 = mem64[stack + frame.e0]
-					mem32[t1] = t0
-					t0 = mem64[stack + frame.l1]
-					t1 = mem64[stack + frame.e0]
-					t1 += 4
-					mem32[t1] = t0
-					t0 = 6
-					t1 = mem64[stack + frame.e0]
-					t1 += 16
-					mem32[t1] = t0
-					t0 = 1
-					t1 = mem64[stack + frame.e0]
-					t1 += 20
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:263
-					addr_stack @t0, frame.l6
-					a0 := t0
-					addr_stack @t0, frame.l12
-					a1 := t0
-					addr_stack @t0, frame.l11
-					a2 := t0
-					invoke bf.new_texture
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 5
-						goto .L8
-					end
-					// @loc bifrost_three_demo.hydro:265
-					// @loc bifrost_three_demo.hydro:266
-					addr_stack @t0, frame.l14
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					mem64[t1 + 8] = t0
-					mem64[t1 + 16] = t0
-					mem64[t1 + 24] = t0
-					mem64[t1 + 32] = t0
-					mem64[t1 + 40] = t0
-					mem64[t1 + 48] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					mem64[t1] = t0
-					t0 = mem64[stack + frame.l4]
-					t0 = mem64[t0 + 8]
-					t1 = mem64[stack + frame.e0]
-					t1 += 8
-					mem64[t1] = t0
-					t0 = 1
-					t1 = mem64[stack + frame.e0]
-					t1 += 16
-					mem32[t1] = t0
-					t0 = mem64[stack + frame.l0]
-					t1 = mem64[stack + frame.e0]
-					t1 += 20
-					mem32[t1] = t0
-					t0 = mem64[stack + frame.l1]
-					t1 = mem64[stack + frame.e0]
-					t1 += 24
-					mem32[t1] = t0
-					t0 = 2
-					t1 = mem64[stack + frame.e0]
-					t1 += 28
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:275
-					addr_stack @t0, frame.l6
-					a0 := t0
-					addr_stack @t0, frame.l13
-					a1 := t0
-					addr_stack @t0, frame.l14
-					a2 := t0
-					invoke bf.new_swapchain
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 6
-						goto .L8
-					end
-					// @loc bifrost_three_demo.hydro:277
-					// @loc bifrost_three_demo.hydro:278
-					addr_stack @t0, frame.l16
-					mem64[stack + frame.e0] = t0
-					addr_stack @t0, frame.l8
-					t1 = mem64[stack + frame.e0]
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					addr_stack @t0, frame.l9
-					t1 = mem64[stack + frame.e0]
-					t1 += 8
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					addr_stack @t0, frame.l11
-					t0 += 16
-					t1 = mem64[stack + frame.e0]
-					t1 += 16
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					movi @t0, 65536
-					t1 = mem64[stack + frame.e0]
-					t1 += 24
-					mem64[t1] = t0
-					movi @t0, 65536
-					t1 = mem64[stack + frame.e0]
-					t1 += 32
-					mem64[t1] = t0
-					movi @t0, 524288
-					t1 = mem64[stack + frame.e0]
-					t1 += 40
-					mem64[t1] = t0
-					movi @t0, 4279112219
-					t1 = mem64[stack + frame.e0]
-					t1 += 48
-					mem32[t1] = t0
-					t0 = 0
-					t1 = mem64[stack + frame.e0]
-					t1 += 52
-					mem32[t1] = t0
-					// @loc bifrost_three_demo.hydro:288
-					addr_stack @t0, frame.l15
-					a0 := t0
-					addr_stack @t0, frame.l6
-					a1 := t0
-					addr_stack @t0, frame.l13
-					a2 := t0
-					addr_stack @t0, frame.l16
-					a3 := t0
-					invoke three.Renderer__init
-					t0 := r0
-					t0 = sext32(t0)
-					if t0 ~= 0 then
-						r0 = 7
-						goto .L8
-					end
-					// @loc bifrost_three_demo.hydro:290
-					t0 = mem64[stack + frame.l0]
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l5: u64, l14: u64, l15: u64, l21: u64, l23: u64, l6: u8[312], l7: u8[104], l8: u8[56], l9: u8[56], l10: u8[56], l11: u8[56], l16: u8[80], l17: u8[80], l18: u8[80], l19: u8[80]), outargs 48, align 16
+					r_s3 := a0
+					r_s1 := a1
+					r_s2 := a2
+					t0:32 := a3:32
+					mem64[stack + frame.l3] = t0
+					// @loc bifrost_three_demo.hydro:33
+					r_s0 = 0
+					// @loc bifrost_three_demo.hydro:34
+					t0 = mem32[r_s1 + 60]
 					if_arch aarch64
 						scvtf s0, @t0
 						fmov @t0:32, s0
@@ -1664,7 +160,7 @@ contract _hydro_cb_845
 					elseif_arch x86
 						movss xmm2, xmm0
 					end
-					t0 = mem64[stack + frame.l1]
+					t0 = mem32[r_s1 + 64]
 					if_arch aarch64
 						scvtf s0, @t0
 						fmov @t0:32, s0
@@ -1692,18 +188,18 @@ contract _hydro_cb_845
 					elseif_arch x86
 						divss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l17
+					addr_stack @t1, frame.l5
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc bifrost_three_demo.hydro:291
-					// @loc bifrost_three_demo.hydro:292
-					addr_stack @t0, frame.l18
+					// @loc bifrost_three_demo.hydro:35
+					// @loc bifrost_three_demo.hydro:36
+					addr_stack @t0, frame.l6
 					a0 := t0
 					movi @a1, 1112014848
-					a2 = mem64[stack + frame.l17]
+					a2 = mem64[stack + frame.l5]
 					movi @a3, 1036831949
 					movi @t0, 1120403456
 					if_abi win64_x64
@@ -1714,30 +210,28 @@ contract _hydro_cb_845
 						mov x4, @t0
 					end
 					invoke three.Camera__perspective
-					// @loc bifrost_three_demo.hydro:293
-					addr_stack @t0, frame.l18
+					// @loc bifrost_three_demo.hydro:37
+					addr_stack @t0, frame.l6
 					a0 := t0
 					a1 = 0
 					movi @a2, 1074580685
 					movi @a3, 1084647014
 					invoke three.Camera__set_position
-					// @loc bifrost_three_demo.hydro:294
-					addr_stack @t0, frame.l18
+					// @loc bifrost_three_demo.hydro:38
+					addr_stack @t0, frame.l6
 					a0 := t0
 					a1 = 0
 					a2 = 0
 					a3 = 0
 					invoke three.Camera__look_at
-					// @loc bifrost_three_demo.hydro:296
-					// @loc bifrost_three_demo.hydro:297
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:40
+					// @loc bifrost_three_demo.hydro:41
+					addr_stack @t0, frame.l7
 					a0 := t0
-					t0 = mem64[stack + frame.l4]
-					t0 = mem64[t0 + 16]
+					t0 = mem64[r_s2 + 16]
 					a1 := t0
 					a2 = 32
-					t0 = mem64[stack + frame.l4]
-					t0 = mem64[t0 + 24]
+					t0 = mem64[r_s2 + 24]
 					a3 := t0
 					t0 = 8
 					if_abi win64_x64
@@ -1750,8 +244,14 @@ contract _hydro_cb_845
 					invoke three.Scene__init
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:298
-					addr_stack @t0, frame.l19
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:42
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:43
+					addr_stack @t0, frame.l7
 					a0 := t0
 					movi @t0, 1058642330
 					t1 = 1
@@ -1790,8 +290,14 @@ contract _hydro_cb_845
 					invoke three.Scene__add_directional_light
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:299
-					addr_stack @t0, frame.l19
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:44
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:45
+					addr_stack @t0, frame.l7
 					a0 := t0
 					movi @a1, 1076258406
 					movi @a2, 1072064102
@@ -1815,17 +321,46 @@ contract _hydro_cb_845
 					invoke three.Scene__add_point_light
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:301
-					// @loc bifrost_three_demo.hydro:302
-					// @loc bifrost_three_demo.hydro:303
-					// @loc bifrost_three_demo.hydro:304
-					// @loc bifrost_three_demo.hydro:305
-					addr_stack @t0, frame.l15
-					a0 := t0
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:46
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:48
+					// @loc bifrost_three_demo.hydro:49
+					// @loc bifrost_three_demo.hydro:50
+					// @loc bifrost_three_demo.hydro:51
+					// @loc bifrost_three_demo.hydro:52
+					r_s2 = 32
+					// @loc bifrost_three_demo.hydro:53
+					r_s4 = 16
+					// @loc bifrost_three_demo.hydro:54
+					t0 = 20
+					mem64[stack + frame.l14] = t0
+					// @loc bifrost_three_demo.hydro:55
+					t0 = 14
+					mem64[stack + frame.l15] = t0
+					// @loc bifrost_three_demo.hydro:56
+					t0 = mem64[r_s1 + 16]
+					if t0 ~= 0 then
+						// @loc bifrost_three_demo.hydro:57
+						r_s2 = 48
+						// @loc bifrost_three_demo.hydro:58
+						r_s4 = 24
+						// @loc bifrost_three_demo.hydro:59
+						t0 = 28
+						mem64[stack + frame.l14] = t0
+						// @loc bifrost_three_demo.hydro:60
+						t0 = 18
+						mem64[stack + frame.l15] = t0
+					end
+					// @loc bifrost_three_demo.hydro:62
+					a0 := r_s3
 					movi @a1, 1065772646
 					movi @a2, 1052266988
-					a3 = 32
-					t0 = 16
+					a3 := r_s2
+					t0 := r_s4
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -1833,7 +368,7 @@ contract _hydro_cb_845
 					elseif_arch aarch64
 						mov x4, @t0
 					end
-					addr_stack @t0, frame.l20
+					addr_stack @t0, frame.l8
 					if_abi win64_x64
 						mov [rsp + 40], @t0
 					elseif_arch x86_64
@@ -1844,13 +379,18 @@ contract _hydro_cb_845
 					invoke three.torus_geometry
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:306
-					addr_stack @t0, frame.l15
-					a0 := t0
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:63
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:64
+					a0 := r_s3
 					movi @a1, 1059984507
 					movi @a2, 1059984507
 					movi @a3, 1059984507
-					addr_stack @t0, frame.l21
+					addr_stack @t0, frame.l9
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -1861,13 +401,18 @@ contract _hydro_cb_845
 					invoke three.box_geometry
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:307
-					addr_stack @t0, frame.l15
-					a0 := t0
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:65
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:66
+					a0 := r_s3
 					movi @a1, 1056293519
-					a2 = 20
-					a3 = 14
-					addr_stack @t0, frame.l22
+					a2 = mem64[stack + frame.l14]
+					a3 = mem64[stack + frame.l15]
+					addr_stack @t0, frame.l10
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -1878,62 +423,79 @@ contract _hydro_cb_845
 					invoke three.sphere_geometry
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:308
-					addr_stack @t0, frame.l15
-					a0 := t0
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:67
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:68
+					a0 := r_s3
 					movi @a1, 1090519040
 					movi @a2, 1090519040
-					addr_stack @t0, frame.l23
+					addr_stack @t0, frame.l11
 					a3 := t0
 					invoke three.plane_geometry
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:310
-					// @loc bifrost_three_demo.hydro:311
-					// @loc bifrost_three_demo.hydro:312
-					// @loc bifrost_three_demo.hydro:313
-					// @loc bifrost_three_demo.hydro:314
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:69
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:71
+					// @loc bifrost_three_demo.hydro:72
+					// @loc bifrost_three_demo.hydro:73
+					// @loc bifrost_three_demo.hydro:74
+					// @loc bifrost_three_demo.hydro:75
 					movi @a0, 2850815
 					movi @a1, 1046562734
 					movi @a2, 1061662228
-					addr_stack @t0, frame.l24
+					addr_stack @t0, frame.l16
 					a3 := t0
 					invoke three.material_standard
-					// @loc bifrost_three_demo.hydro:315
+					// @loc bifrost_three_demo.hydro:76
 					movi @a0, 16758832
 					movi @a1, 1048911544
 					movi @a2, 1062836634
-					addr_stack @t0, frame.l25
+					addr_stack @t0, frame.l17
 					a3 := t0
 					invoke three.material_standard
-					// @loc bifrost_three_demo.hydro:316
+					// @loc bifrost_three_demo.hydro:77
 					movi @a0, 16724821
 					movi @a1, 1050253722
 					movi @a2, 1055286886
-					addr_stack @t0, frame.l26
+					addr_stack @t0, frame.l18
 					a3 := t0
 					invoke three.material_standard
-					// @loc bifrost_three_demo.hydro:317
+					// @loc bifrost_three_demo.hydro:78
 					movi @a0, 2370104
 					movi @a1, 1062836634
 					movi @a2, 1036831949
-					addr_stack @t0, frame.l27
+					addr_stack @t0, frame.l19
 					a3 := t0
 					invoke three.material_standard
-					// @loc bifrost_three_demo.hydro:319
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:80
+					addr_stack @t0, frame.l7
 					a0 := t0
-					addr_stack @t0, frame.l23
+					addr_stack @t0, frame.l11
 					a1 := t0
-					addr_stack @t0, frame.l27
+					addr_stack @t0, frame.l19
 					a2 := t0
 					invoke three.Scene__add_mesh
 					t0 := r0
-					r_s0 := t0
-					// @loc bifrost_three_demo.hydro:320
-					addr_stack @t0, frame.l19
+					r_s2 := t0
+					// @loc bifrost_three_demo.hydro:81
+					if r_s2 == 0 then
+						movi @t0, 18446744073709551614
+						r0 := t0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:82
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s0
+					a1 := r_s2
 					a2 = 0
 					movi @t0, 1069966950
 					t1 = 1
@@ -1952,20 +514,26 @@ contract _hydro_cb_845
 					invoke three.Scene__set_position
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:322
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:84
+					addr_stack @t0, frame.l7
 					a0 := t0
-					addr_stack @t0, frame.l20
+					addr_stack @t0, frame.l8
 					a1 := t0
-					addr_stack @t0, frame.l24
+					addr_stack @t0, frame.l16
 					a2 := t0
 					invoke three.Scene__add_mesh
 					t0 := r0
-					r_s4 := t0
-					// @loc bifrost_three_demo.hydro:323
-					addr_stack @t0, frame.l19
+					mem64[stack + frame.l21] = t0
+					// @loc bifrost_three_demo.hydro:85
+					if t0 == 0 then
+						movi @t0, 18446744073709551614
+						r0 := t0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:86
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s4
+					a1 = mem64[stack + frame.l21]
 					a2 = 0
 					movi @a3, 1036831949
 					t0 = 0
@@ -1979,10 +547,10 @@ contract _hydro_cb_845
 					invoke three.Scene__set_position
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:324
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:87
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s4
+					a1 = mem64[stack + frame.l21]
 					movi @a2, 1057803469
 					movi @a3, 1053609165
 					movi @t0, 1041865114
@@ -1996,16 +564,22 @@ contract _hydro_cb_845
 					invoke three.Scene__set_rotation
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:326
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:89
+					addr_stack @t0, frame.l7
 					a0 := t0
 					invoke three.Scene__add_group
 					t0 := r0
-					r_s1 := t0
-					// @loc bifrost_three_demo.hydro:327
-					addr_stack @t0, frame.l19
+					r_s4 := t0
+					// @loc bifrost_three_demo.hydro:90
+					if r_s4 == 0 then
+						movi @t0, 18446744073709551614
+						r0 := t0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:91
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s1
+					a1 := r_s4
 					a2 = 0
 					movi @a3, 1036831949
 					t0 = 0
@@ -2019,28 +593,40 @@ contract _hydro_cb_845
 					invoke three.Scene__set_position
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:329
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:93
+					addr_stack @t0, frame.l7
 					a0 := t0
-					addr_stack @t0, frame.l21
+					addr_stack @t0, frame.l9
 					a1 := t0
-					addr_stack @t0, frame.l25
+					addr_stack @t0, frame.l17
 					a2 := t0
 					invoke three.Scene__add_mesh
 					t0 := r0
-					r_s2 := t0
-					// @loc bifrost_three_demo.hydro:330
-					addr_stack @t0, frame.l19
+					mem64[stack + frame.l23] = t0
+					// @loc bifrost_three_demo.hydro:94
+					if t0 == 0 then
+						movi @t0, 18446744073709551614
+						r0 := t0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:95
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s2
-					a2 := r_s1
+					a1 = mem64[stack + frame.l23]
+					a2 := r_s4
 					invoke three.Scene__set_parent
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:331
-					addr_stack @t0, frame.l19
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:96
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:97
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s2
+					a1 = mem64[stack + frame.l23]
 					movi @a2, 1073322394
 					movi @a3, 1051931443
 					movi @t0, 1045220557
@@ -2054,10 +640,10 @@ contract _hydro_cb_845
 					invoke three.Scene__set_position
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:332
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:98
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s2
+					a1 = mem64[stack + frame.l23]
 					movi @a2, 1053609165
 					movi @a3, 1058642330
 					movi @t0, 1045220557
@@ -2071,28 +657,40 @@ contract _hydro_cb_845
 					invoke three.Scene__set_rotation
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:334
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:100
+					addr_stack @t0, frame.l7
 					a0 := t0
-					addr_stack @t0, frame.l22
+					addr_stack @t0, frame.l10
 					a1 := t0
-					addr_stack @t0, frame.l26
+					addr_stack @t0, frame.l18
 					a2 := t0
 					invoke three.Scene__add_mesh
 					t0 := r0
-					r_s0 := t0
-					// @loc bifrost_three_demo.hydro:335
-					addr_stack @t0, frame.l19
+					r_s2 := t0
+					// @loc bifrost_three_demo.hydro:101
+					if r_s2 == 0 then
+						movi @t0, 18446744073709551614
+						r0 := t0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:102
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s0
-					a2 := r_s1
+					a1 := r_s2
+					a2 := r_s4
 					invoke three.Scene__set_parent
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:336
-					addr_stack @t0, frame.l19
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:103
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
+					end
+					// @loc bifrost_three_demo.hydro:104
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s0
+					a1 := r_s2
 					movi @t0, 1072483533
 					t1 = 1
 					t1 <<= 31
@@ -2116,155 +714,573 @@ contract _hydro_cb_845
 					invoke three.Scene__set_position
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:338
-					r_s0 = 0
-					// @loc bifrost_three_demo.hydro:339
-					.L11:
-					t0 = mem64[stack + frame.l2]
-					if r_s0 >=u t0 then
-						goto .L12
+					// @loc bifrost_three_demo.hydro:106
+					r_s2 = 0
+					// @loc bifrost_three_demo.hydro:107
+					.L1:
+					t0 = mem64[r_s1 + 16]
+					if t0 ~= 0 then
+						goto .L3
 					end
-					// @loc bifrost_three_demo.hydro:340
-					addr_stack @t0, frame.l19
+					t0 = mem64[stack + frame.l3]
+					if r_s2 >=u t0 then
+						goto .L2
+					end
+					.L3:
+					// @loc bifrost_three_demo.hydro:108
+					t0 = mem64[r_s1 + 16]
+					if t0 ~= 0 then
+						// @loc bifrost_three_demo.hydro:109
+						t0 = mem64[r_s1 + 16]
+						a0 := t0
+						invoke oswin.pump
+						t0 := r0
+						// @loc bifrost_three_demo.hydro:110
+						t0 = mem64[r_s1 + 16]
+						a0 := t0
+						invoke oswin.state
+						t0:32 := r0:32
+						t1 = 64
+						t0:32 &= t1:32
+						if t0 ~= 0 then
+							goto .L2
+						end
+					end
+					// @loc bifrost_three_demo.hydro:112
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s4
+					a1 = mem64[stack + frame.l21]
 					movi @a2, 1011129254
 					invoke three.Scene__rotate_y
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:341
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:113
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s1
+					a1 := r_s4
 					movi @a2, 1015222895
 					invoke three.Scene__rotate_y
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:342
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:114
+					addr_stack @t0, frame.l7
 					a0 := t0
-					a1 := r_s2
+					a1 = mem64[stack + frame.l23]
 					movi @a2, 1020054733
 					invoke three.Scene__rotate_y
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:343
-					addr_stack @t0, frame.l15
-					a0 := t0
-					addr_stack @t0, frame.l19
+					// @loc bifrost_three_demo.hydro:115
+					a0 := r_s3
+					addr_stack @t0, frame.l7
 					a1 := t0
-					addr_stack @t0, frame.l18
+					addr_stack @t0, frame.l6
 					a2 := t0
 					invoke three.Renderer__render
 					t0 := r0
 					t0 = sext32(t0)
-					r_s3 := t0
-					// @loc bifrost_three_demo.hydro:344
-					if r_s3 ~= 0 then
-						r0 = 8
-						goto .L8
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:116
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L0
 					end
-					// @loc bifrost_three_demo.hydro:345
-					r_s0:32 += 1
-					goto .L11
-					.L12:
-					// @loc bifrost_three_demo.hydro:349
-					t0 = mem64[stack + frame.l4]
-					t0 = mem64[t0 + 8]
+					// @loc bifrost_three_demo.hydro:117
+					r_s2:32 += 1
+					goto .L1
+					.L2:
+					// @loc bifrost_three_demo.hydro:119
+					r0 = 0
+					.L0:
+				end
+				ret
+			end
+
+		// @hydro-local run desc *ergo.SetupDesc bifrost_three_demo.hydro 122 1 2 0 8 7
+		// @hydro-local run sh const*DemoShaders bifrost_three_demo.hydro 122 1 1 0 8 7
+		// @hydro-local run mem const*DemoMem bifrost_three_demo.hydro 122 1 0 0 8 7
+		// @hydro-local run frames u32 bifrost_three_demo.hydro 122 1 3 0 4 7
+		// @hydro-local run out_hash *u64 bifrost_three_demo.hydro 122 0 0 16 8 3
+		// @hydro-local run app ergo.RendererSetup bifrost_three_demo.hydro 129 0 0 64 720 2
+		// @hydro-local run rc i32 bifrost_three_demo.hydro 130 0 0 24 4 2
+		// @hydro-local run slot *bt.SwapSlot bifrost_three_demo.hydro 134 0 0 32 8 2
+		// @hydro-local run row_bytes u64 bifrost_three_demo.hydro 135 0 0 40 8 2
+		// @hydro-local run pitch u64 bifrost_three_demo.hydro 136 0 0 48 8 2
+		// @hydro-local run lit u64 bifrost_three_demo.hydro 140 1 1 0 8 6
+		// @hydro-local run hash u64 bifrost_three_demo.hydro 141 0 0 56 8 2
+		// @hydro-local run y u32 bifrost_three_demo.hydro 142 1 4 0 4 4
+		// @hydro-local run row const*u32 bifrost_three_demo.hydro 143 1 3 0 8 6
+		// @hydro-local run x u32 bifrost_three_demo.hydro 144 1 0 0 4 4
+		// @hydro-local run cleanup i32 bifrost_three_demo.hydro 153 1 0 0 4 6
+		// @loc bifrost_three_demo.hydro:122
+		align 4
+		run:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, r1 @ abi.ret1
+				let t0 @ abi.t0, t1 @ abi.t1
+				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+				if_abi win64_x64
+					mov @t0, [rsp + 40]
+				elseif_arch x86_64
+					mov @t0, r8
+				elseif_arch aarch64
+					mov @t0, x4
+				end
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l5: u8[720]), align 16
+					mem64[stack + frame.l4] = t0
+					r_s2 := a0
+					r_s1 := a1
+					r_s0 := a2
+					r_s3:32 := a3:32
+					// @loc bifrost_three_demo.hydro:123
+					t0 := r_s1
+					mem64[r_s2] = t0
+					// @loc bifrost_three_demo.hydro:124
+					t0 := r_s1
+					t0 += 448
+					mem64[r_s2 + 8] = t0
+					// @loc bifrost_three_demo.hydro:125
+					t0 = mem64[r_s0]
+					mem64[r_s2 + 32] = t0
+					// @loc bifrost_three_demo.hydro:126
+					movi @t0, 65536
+					mem64[r_s2 + 40] = t0
+					// @loc bifrost_three_demo.hydro:127
+					t0 = mem64[r_s0 + 8]
+					mem64[r_s2 + 48] = t0
+					// @loc bifrost_three_demo.hydro:128
+					movi @t0, 4279112219
+					mem32[r_s2 + 72] = t0
+					// @loc bifrost_three_demo.hydro:129
+					addr_stack @t0, frame.l5
+					mem64[stack + frame.e0] = t0
+					a0 = 0
+					t0 = mem64[stack + frame.e0]
+					t1 = 720
+					.L5:
+					mem64[t0] = a0
+					t0 += 8
+					t1 -= 8
+					if t1 >=u 8 then
+						goto .L5
+					end
+					// @loc bifrost_three_demo.hydro:130
+					addr_stack @t0, frame.l5
+					a0 := t0
+					a1 := r_s2
+					invoke ergo.RendererSetup__open
+					t0 := r0
+					t0 = sext32(t0)
+					mem64[stack + frame.l6] = t0
+					// @loc bifrost_three_demo.hydro:131
+					if t0 ~= 0 then
+						t0 = mem64[stack + frame.l6]
+						r0 := t0
+						goto .L4
+					end
+					// @loc bifrost_three_demo.hydro:132
+					addr_stack @t0, frame.l5
+					t0 += 232
+					a0 := t0
+					a1 := r_s2
+					a2 := r_s0
+					a3 := r_s3
+					invoke draw_scene
+					t0 := r0
+					t0 = sext32(t0)
+					mem64[stack + frame.l6] = t0
+					// @loc bifrost_three_demo.hydro:133
+					if t0 ~= 0 then
+						goto .L6
+					end
+					t0 = mem64[r_s2 + 16]
+					if t0 ~= 0 then
+						goto .L6
+					end
+					// @loc bifrost_three_demo.hydro:134
+					t0 = mem64[r_s0 + 8]
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					t1 = 104
 					t0 *= t1
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
+					mem64[stack + frame.l7] = t0
+					// @loc bifrost_three_demo.hydro:135
+					t0 = mem32[r_s2 + 60]
+					t0 <<= 2
+					mem64[stack + frame.l8] = t0
+					// @loc bifrost_three_demo.hydro:136
+					t0 = mem64[stack + frame.l7]
+					t0 = mem32[t0 + 92]
+					mem64[stack + frame.l9] = t0
+					// @loc bifrost_three_demo.hydro:137
+					t0 = mem64[stack + frame.l7]
 					t0 = mem64[t0 + 8]
-					r_s4 := t0
-					// @loc bifrost_three_demo.hydro:350
-					t0 := r_s4
-					r_s3 := t0
-					// @loc bifrost_three_demo.hydro:351
-					t0 = mem64[stack + frame.l0]
-					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l1]
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0 *= t1
-					r_s2 := t0
-					// @loc bifrost_three_demo.hydro:352
-					r_s1 = 0
-					// @loc bifrost_three_demo.hydro:353
-					r_s0 = 0
-					// @loc bifrost_three_demo.hydro:354
-					.L13:
-					if r_s0 >=u r_s2 then
-						goto .L14
-					end
-					// @loc bifrost_three_demo.hydro:355
-					t0 = mem32[r_s3 + r_s0 * 4]
-					movi @t1, 4279112219
-					if t0 ~= t1 then
-						// @loc bifrost_three_demo.hydro:356
-						r_s1 += 1
-					end
-					// @loc bifrost_three_demo.hydro:358
-					r_s0 += 1
-					goto .L13
-					.L14:
-					// @loc bifrost_three_demo.hydro:360
-					if r_s1 <u 100 then
-						// @loc bifrost_three_demo.hydro:361
-						r0 = 9
+					if t0 == 0 then
 						goto .L8
 					end
-					// @loc bifrost_three_demo.hydro:363
-					t0 = 0
-					t1 := t0
-					t0 = mem64[stack + frame.l5]
-					if t0 ~= t1 then
-						// @loc bifrost_three_demo.hydro:364
-						t0 = 0
-						t0 <<= 3
-						t1 = mem64[stack + frame.l5]
-						t0 += t1
-						mem64[stack + frame.e0] = t0
-						a0 := r_s4
-						t0 := r_s2
-						t0 <<= 2
-						a1 := t0
-						invoke fnv1a_bytes
-						t0 := r0
-						t1 = mem64[stack + frame.e0]
-						mem64[t1] = t0
+					t0 = mem64[stack + frame.l9]
+					t1 = mem64[stack + frame.l8]
+					if t0 <u t1 then
+						goto .L8
 					end
-					// @loc bifrost_three_demo.hydro:367
-					addr_stack @t0, frame.l15
-					a0 := t0
-					invoke three.Renderer__destroy
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:368
-					addr_stack @t0, frame.l13
-					a0 := t0
-					invoke bf.free_swapchain
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:369
-					addr_stack @t0, frame.l6
-					a0 := t0
-					addr_stack @t0, frame.l11
-					a1 := t0
-					invoke bf.free_texture
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:370
-					addr_stack @t0, frame.l6
-					a0 := t0
-					invoke bf.close
-					t0 := r0
-					t0 = sext32(t0)
-					// @loc bifrost_three_demo.hydro:371
-					r0 = 0
+					t0 = mem32[r_s2 + 64]
+					t1 := t0
+					t0 = mem64[stack + frame.l9]
+					t0 *= t1
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[stack + frame.l7]
+					t0 = mem64[t0 + 16]
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					if t0 <=u t1 then
+						goto .L7
+					end
 					.L8:
+					// @loc bifrost_three_demo.hydro:138
+					movi @t0, 18446744073709551612
+					mem64[stack + frame.l6] = t0
+					goto .L9
+					.L7:
+					// @loc bifrost_three_demo.hydro:140
+					r_s1 = 0
+					// @loc bifrost_three_demo.hydro:141
+					movi @t0, 14695981039346656037
+					mem64[stack + frame.l11] = t0
+					// @loc bifrost_three_demo.hydro:142
+					t0 = 0
+					r_s4 := t0
+					t0 = mem32[r_s2 + 64]
+					mem64[stack + frame.e0] = t0
+					.L10:
+					t1 = mem64[stack + frame.e0]
+					if r_s4 >=u t1 then
+						goto .L12
+					end
+					// @loc bifrost_three_demo.hydro:143
+					t0 = mem64[stack + frame.l7]
+					t0 = mem64[t0 + 8]
+					mem64[stack + frame.e1] = t0
+					t0 := r_s4
+					t1 = mem64[stack + frame.l9]
+					t0 *= t1
+					t1 := t0
+					t0 = mem64[stack + frame.e1]
+					t0 += t1
+					r_s3 := t0
+					// @loc bifrost_three_demo.hydro:144
+					t0 = 0
+					r_s0 := t0
+					t0 = mem32[r_s2 + 60]
+					mem64[stack + frame.e1] = t0
+					.L13:
+					t1 = mem64[stack + frame.e1]
+					if r_s0 >=u t1 then
+						goto .L15
+					end
+					// @loc bifrost_three_demo.hydro:145
+					t0 = mem32[r_s3 + r_s0 * 4]
+					t1 = mem32[r_s2 + 72]
+					if t0 ~= t1 then
+						r_s1 += 1
+					end
+					.L14:
+					r_s0:32 += 1
+					goto .L13
+					.L15:
+					// @loc bifrost_three_demo.hydro:147
+					a0 = mem64[stack + frame.l11]
+					t0 := r_s3
+					a1 := t0
+					t0 = mem64[stack + frame.l8]
+					a2 := t0
+					invoke fnv.fnv1a_64_update
+					t0 := r0
+					mem64[stack + frame.l11] = t0
+					.L11:
+					r_s4:32 += 1
+					goto .L10
+					.L12:
+					// @loc bifrost_three_demo.hydro:149
+					if r_s1 == 0 then
+						movi @t0, 18446744073709551612
+						mem64[stack + frame.l6] = t0
+					end
+					// @loc bifrost_three_demo.hydro:150
+					t0 = mem64[stack + frame.l6]
+					if t0 ~= 0 then
+						goto .L16
+					end
+					t0 = mem64[stack + frame.l4]
+					if t0 == 0 then
+						goto .L16
+					end
+					t0 = mem64[stack + frame.l4]
+					t1 := t0
+					t0 = mem64[stack + frame.l11]
+					mem64[t1] = t0
+					.L16:
+					.L9:
+					.L6:
+					// @loc bifrost_three_demo.hydro:153
+					addr_stack @t0, frame.l5
+					a0 := t0
+					invoke ergo.RendererSetup__close
+					t0 := r0
+					t0 = sext32(t0)
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:154
+					t0 = mem64[stack + frame.l6]
+					if t0 ~= 0 then
+						t0 = mem64[stack + frame.l6]
+						r0 := t0
+						goto .L4
+					end
+					// @loc bifrost_three_demo.hydro:155
+					r0 := r_s0
+					.L4:
+				end
+				ret
+			end
+
+		// @hydro-local run_three_demo envp u64 bifrost_three_demo.hydro 158 1 2 0 8 7
+		// @hydro-local run_three_demo sh const*DemoShaders bifrost_three_demo.hydro 158 1 1 0 8 7
+		// @hydro-local run_three_demo mem const*DemoMem bifrost_three_demo.hydro 158 1 0 0 8 7
+		// @hydro-local run_three_demo cfg wabi.WinConfig bifrost_three_demo.hydro 159 0 0 8 48 2
+		// @hydro-local run_three_demo win wabi.Window bifrost_three_demo.hydro 167 0 0 56 48 2
+		// @hydro-local run_three_demo opened i64 bifrost_three_demo.hydro 172 1 2 0 8 6
+		// @hydro-local run_three_demo desc ergo.SetupDesc bifrost_three_demo.hydro 175 0 0 104 104 2
+		// @hydro-local run_three_demo rc i32 bifrost_three_demo.hydro 179 1 0 0 4 6
+		// @hydro-local run_three_demo cleanup i64 bifrost_three_demo.hydro 180 1 1 0 8 6
+		// @loc bifrost_three_demo.hydro:158
+		align 4
+		run_three_demo:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, r1 @ abi.ret1
+				let t0 @ abi.t0, t1 @ abi.t1
+				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[48], l4: u8[48], l6: u8[104]), outargs 48, align 16
+					r_s2 := a0
+					r_s1 := a1
+					r_s0 := a2
+					// @loc bifrost_three_demo.hydro:159
+					addr_stack @t0, frame.l3
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					mem64[t1] = t0
+					mem64[t1 + 8] = t0
+					mem64[t1 + 16] = t0
+					mem64[t1 + 24] = t0
+					mem64[t1 + 32] = t0
+					mem64[t1 + 40] = t0
+					t0 = 48
+					t0:32 := t0:32
+					t1 = mem64[stack + frame.e0]
+					mem32[t1] = t0
+					t0 = 640
+					t1 = mem64[stack + frame.e0]
+					t1 += 8
+					mem32[t1] = t0
+					t0 = 512
+					t1 = mem64[stack + frame.e0]
+					t1 += 12
+					mem32[t1] = t0
+					t0 = mem64[r_s1 + 904]
+					t1 = mem64[stack + frame.e0]
+					t1 += 16
+					mem64[t1] = t0
+					t0 := r_s2
+					t1 = mem64[stack + frame.e0]
+					t1 += 32
+					mem64[t1] = t0
+					// @loc bifrost_three_demo.hydro:167
+					addr_stack @t0, frame.l4
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					mem64[t1] = t0
+					mem64[t1 + 8] = t0
+					mem64[t1 + 16] = t0
+					mem64[t1 + 24] = t0
+					mem64[t1 + 32] = t0
+					mem64[t1 + 40] = t0
+					t0 = mem64[r_s0 + 32]
+					t1 = mem64[stack + frame.e0]
+					mem64[t1] = t0
+					t0 = mem64[r_s0 + 40]
+					t1 = mem64[stack + frame.e0]
+					t1 += 8
+					mem64[t1] = t0
+					// @loc bifrost_three_demo.hydro:172
+					addr_stack @t0, frame.l4
+					a0 := t0
+					addr_stack @t0, frame.l3
+					a1 := t0
+					t0 = mem64[r_s0 + 48]
+					a2 := t0
+					invoke oswin.open
+					t0 := r0
+					r_s2 := t0
+					// @loc bifrost_three_demo.hydro:173
+					if r_s2 <s 0 then
+						t0 := r_s2
+						t0 = sext32(t0)
+						r0 := t0
+						goto .L17
+					end
+					// @loc bifrost_three_demo.hydro:175
+					addr_stack @t0, frame.l6
+					mem64[stack + frame.e0] = t0
+					a0 = 0
+					t0 = mem64[stack + frame.e0]
+					t1 = 104
+					.L18:
+					mem64[t0] = a0
+					t0 += 8
+					t1 -= 8
+					if t1 >=u 8 then
+						goto .L18
+					end
+					addr_stack @t0, frame.l4
+					t1 = mem64[stack + frame.e0]
+					t1 += 16
+					mem64[t1] = t0
+					t0 = mem64[r_s1 + 896]
+					t1 = mem64[stack + frame.e0]
+					t1 += 24
+					mem64[t1] = t0
+					t0 = 3
+					t1 = mem64[stack + frame.e0]
+					t1 += 56
+					mem32[t1] = t0
+					t0 = 640
+					t1 = mem64[stack + frame.e0]
+					t1 += 60
+					mem32[t1] = t0
+					t0 = 512
+					t1 = mem64[stack + frame.e0]
+					t1 += 64
+					mem32[t1] = t0
+					// @loc bifrost_three_demo.hydro:179
+					addr_stack @t0, frame.l6
+					a0 := t0
+					a1 := r_s1
+					a2 := r_s0
+					a3 = 0
+					t0 = 0
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
+					end
+					invoke run
+					t0 := r0
+					t0 = sext32(t0)
+					r_s0 := t0
+					// @loc bifrost_three_demo.hydro:180
+					addr_stack @t0, frame.l4
+					a0 := t0
+					invoke oswin.close
+					t0 := r0
+					r_s1 := t0
+					// @loc bifrost_three_demo.hydro:181
+					if r_s0 ~= 0 then
+						r0 := r_s0
+						goto .L17
+					end
+					// @loc bifrost_three_demo.hydro:182
+					t0 := r_s1
+					t0 = sext32(t0)
+					r0 := t0
+					.L17:
+				end
+				ret
+			end
+
+		// @hydro-local render_three_offscreen w u32 bifrost_three_demo.hydro 185 1 0 0 4 7
+		// @hydro-local render_three_offscreen h u32 bifrost_three_demo.hydro 185 1 1 0 4 7
+		// @hydro-local render_three_offscreen frames u32 bifrost_three_demo.hydro 185 1 2 0 4 7
+		// @hydro-local render_three_offscreen sh const*DemoShaders bifrost_three_demo.hydro 185 1 3 0 8 7
+		// @hydro-local render_three_offscreen mem const*DemoMem bifrost_three_demo.hydro 185 1 4 0 8 7
+		// @hydro-local render_three_offscreen out_hash *u64 bifrost_three_demo.hydro 185 0 0 8 8 3
+		// @hydro-local render_three_offscreen desc ergo.SetupDesc bifrost_three_demo.hydro 186 0 0 16 104 2
+		// @loc bifrost_three_demo.hydro:185
+		align 4
+		render_three_offscreen:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, r1 @ abi.ret1
+				let t0 @ abi.t0, t1 @ abi.t1
+				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+				if_abi win64_x64
+					mov @t0, [rsp + 40]
+					mov @t1, [rsp + 48]
+				elseif_arch x86_64
+					mov @t0, r8
+					mov @t1, r9
+				elseif_arch aarch64
+					mov @t0, x4
+					mov @t1, x5
+				end
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u8[104]), outargs 48, align 16
+					r_s4 := t0
+					t0 := t1
+					mem64[stack + frame.l5] = t0
+					r_s0:32 := a0:32
+					r_s1:32 := a1:32
+					r_s2:32 := a2:32
+					r_s3 := a3
+					// @loc bifrost_three_demo.hydro:186
+					addr_stack @t0, frame.l6
+					mem64[stack + frame.e0] = t0
+					a0 = 0
+					t0 = mem64[stack + frame.e0]
+					t1 = 104
+					.L20:
+					mem64[t0] = a0
+					t0 += 8
+					t1 -= 8
+					if t1 >=u 8 then
+						goto .L20
+					end
+					t0 = 7
+					t1 = mem64[stack + frame.e0]
+					t1 += 68
+					mem32[t1] = t0
+					t0 = 1
+					t1 = mem64[stack + frame.e0]
+					t1 += 56
+					mem32[t1] = t0
+					t0 := r_s0
+					t1 = mem64[stack + frame.e0]
+					t1 += 60
+					mem32[t1] = t0
+					t0 := r_s1
+					t1 = mem64[stack + frame.e0]
+					t1 += 64
+					mem32[t1] = t0
+					// @loc bifrost_three_demo.hydro:189
+					addr_stack @t0, frame.l6
+					a0 := t0
+					a1 := r_s3
+					a2 := r_s4
+					a3 := r_s2
+					t0 = mem64[stack + frame.l5]
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
+					end
+					invoke run
+					.L19:
 				end
 				ret
 			end
@@ -2273,7 +1289,7 @@ contract _hydro_cb_845
 
 		// @hydro-provenance v1
 		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-		// @hydro-input kind=hydro path=bifrost_three_demo.hydro ver=1.0.0 blake3=d61d16488b2bb308d49254dfa579c10093db01dae668012e1c5c998b6bc8e31e
+		// @hydro-input kind=hydro path=bifrost_three_demo.hydro ver=1.0.0 blake3=f35e58292b2d9f893d8354e419e551b78905f1caefbb96cb1b7e271a36859d4a
 		// @hydro-input kind=asm path=std/abi/drm.asm ver=1.0.0 blake3=a761b24d9dc54c75898086db508acae38b3ccd726810e7668aee7e2fe2fe2bef
 		// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 		// @hydro-input kind=asm path=std/abi/wayland.asm ver=1.0.0 blake3=fb00e664f7e9abe9af4e16e85ee6f0c4ff2149addb15c55e5aabeee58a663790
@@ -2281,7 +1297,7 @@ contract _hydro_cb_845
 		// @hydro-input kind=asm path=std/abi/x11.asm ver=1.0.0 blake3=c37d907f6a15194efbcfb6fd205965a6d550d2fae74817dcc26dc4b4cd68f904
 		// @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
 		// @hydro-input kind=asm path=std/bifrost/auto.asm ver=1.0.0 blake3=a01c54aeaa33b68934b8435fc1a9f1b1a3953efb5f33bce068d8a0df8012b7fc
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=d0cef243bc17fec2cac0fcf9af390e5fcf55e1a67498af0a3d0408688c72ef49
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=2210f1481e6c01c7e36e7e2a60b8ec1b43546039bf85b7f1469d98cd92659866
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=142b420ad50641c390e414d6c93fd09d489fb3a75ede05f85fae68310a10ab20
 		// @hydro-input kind=asm path=std/bifrost/drivers/adreno.asm ver=1.0.0 blake3=695205d9692762fd6d6da5e3299ef20bb46d37aa7608feebe58ed3fc990a6509
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd.asm ver=1.0.0 blake3=a3af7bcab708b1916dc323e57a43548d0f726ce41cf0c7e5345c5ebf2708f866
@@ -2295,11 +1311,11 @@ contract _hydro_cb_845
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=846a81210e6a637032017e82294084b7979555c544ca8f5abfbf5db2e3957efe
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=5c4e0dd0751605458f3c8bac03159f274f513a2bc0d047e16238fdab46943729
 		// @hydro-input kind=asm path=std/bifrost/drivers/transport.asm ver=1.0.0 blake3=ffe836b57b8531c9431a4da9d8f4b6e70d7ee13bd40de17663149121c4f3d83b
+		// @hydro-input kind=asm path=std/bifrost/ergo_setup.asm ver=1.0.0 blake3=cf3c1e96ed2ac1fee6c74ecdf4dc8995cb8d3a3758004fbe2e3e04855e967266
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=7e3079f04d3edc468ad9d2d4a9f33a529ec50a9c4d62459f6a0f5c00e238617a
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=128a001fdf5cccec4326a14943147b0e2ed218b3c2a75d8bf55c8ead2998d36e
-		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=6037512bd804d31beecca196c9e6916f1e77519c65b3f57388a3ce7b04ec7194
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=94aac6fedafc8dd7f1f809241cf2296834b1060019be329054e1f02e6dae8da0
-		// @hydro-input kind=asm path=std/bifrost/window_present.asm ver=1.0.0 blake3=5b66f8bcbf6faf84f9d40a6f48117863fecc8362af8529cb3f32ebb802b0a3c0
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=a53d54bc5dfa63919c8f7cf33e95c675c78fa65d1251550b082a43e47c02278d
+		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=18e6b57d0e5a2efe65d4b55142c6238e54ef7c4700e09fc6bc05245dab46f9e8
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=0d3152556f552ef917a5b2781d7c2d7aafbe640a20fd7fb69d1e1fb06fea2773
 		// @hydro-input kind=asm path=std/gpu/amd/cmd.asm ver=1.0.0 blake3=3485dc803710f520bc7dfab9c35c6751942ceb25e5f23cc824fad823176f27d4
 		// @hydro-input kind=asm path=std/gpu/amd/cmd_gfx.asm ver=1.0.0 blake3=ac04d833fc2137d89c4543867c69a992e550d6e5b672cd93bca550059bb5a984
 		// @hydro-input kind=asm path=std/gpu/amd/compute.asm ver=1.0.0 blake3=36ae5c4169eb2a8549868b1b3769c7f3a87fff10212a0b4b9b73ab8aa2ca293c
@@ -2329,6 +1345,7 @@ contract _hydro_cb_845
 		// @hydro-input kind=asm path=std/gpu/nvidia/sass64.asm ver=1.0.0 blake3=605ea2fab7291bdbe1a9ea448217b1071866204226bd1d1002a095394ef5acf7
 		// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=22e34ff99f674f9e979442f0d6a2e2b9d6f0eb2229d7b747e1861a80ae8b5618
 		// @hydro-input kind=asm path=std/gpu/types.asm ver=1.0.0 blake3=8b49fe0611ca51674fee3f080c44c7579edb72ef4e5c69d5f68506a30e1c0880
+		// @hydro-input kind=asm path=std/hash/fnv.asm ver=1.0.0 blake3=08cd8d2a19e001ea22696361ee13d5e587e3802a1f2c8c03a58739f60a58622d
 		// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=57e6ad4f3d0c61fa098a303c5d39b9b95252e261f56edee25a1be5230ad3bd16
 		// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
 		// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf

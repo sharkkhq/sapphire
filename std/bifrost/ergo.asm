@@ -2,9 +2,9 @@
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
 // Built on Bifrost Core (`std/bifrost/bifrost.asm`, `std/bifrost/types.asm`).
 // Zero hidden globals, zero hidden heap, zero syscalls, zero artificial caps, 0 bytes emitted on import.
-// True single-import facade: every public struct, enum, constant, function, and Owner__method from
-// scene.asm, ergo_assets.asm, ui2d.asm, ergo_post.asm, ergo_anim.asm, ergo_debug.asm, and ergo_pack.asm
-// is re-exported as a zero-byte `alias`, so a host imports ONLY `std/bifrost/ergo.asm`.
+// For device selection, default pipelines, depth and presentation, use the optional Layer 2
+// `std/bifrost/ergo_setup.asm` RendererSetup and emit its runtime instead of wiring Core by hand.
+// This freestanding facade exposes scene operations without pulling in the OS or device selector.
 // Pay only for the fine-grained regions you explicitly emit (all use `emit_once`, so overlapping
 // regions and hosts also emitting std/parse.asm or std/json.asm never duplicate symbols):
 //   emit ergo.math       (sc.math: trig/f32 helpers; no dependencies)

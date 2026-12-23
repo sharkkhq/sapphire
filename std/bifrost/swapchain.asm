@@ -258,6 +258,8 @@ contract cb_present
 				end
 				t0 = mem64[stack + frame.tex + bt.Texture.handle]
 				mem64[sl + bt.SwapSlot.tex] = t0
+				t0:32 = mem32[stack + frame.tex + bt.Texture.pitch]
+				mem32[sl + bt.SwapSlot.pitch] = t0:32
 				t0 = bt.SwapSlotState.FREE
 				mem32[sl + bt.SwapSlot.state] = t0:32
 				idx:32 += 1
@@ -738,6 +740,8 @@ contract cb_present
 				t0 = mem64[stack + frame.sl]
 				t1 = mem64[stack + frame.tex + bt.Texture.handle]
 				mem64[t0 + bt.SwapSlot.tex] = t1
+				t1:32 = mem32[stack + frame.tex + bt.Texture.pitch]
+				mem32[t0 + bt.SwapSlot.pitch] = t1:32
 				t1 = bt.SwapSlotState.FREE
 				mem32[t0 + bt.SwapSlot.state] = t1:32
 				idx:32 += 1
