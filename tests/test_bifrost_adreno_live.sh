@@ -12,7 +12,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & 6-ABI Pin-Safe Proofs (driver_adreno + static --gpu adreno_a7xx) ==="
 "$SAP" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/bifrost/driver_adreno.asm" >/dev/null
+	--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/bifrost/drivers/adreno.asm" >/dev/null
 "$SAP" check --target sysv_x64,aapcs64,win64_a64 --gpu adreno_a7xx \
 	--check-unemitted --std-pin --pin-safe "$ROOT/std/bifrost/static.asm" >/dev/null
 

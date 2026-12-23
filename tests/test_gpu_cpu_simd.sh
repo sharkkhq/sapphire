@@ -101,7 +101,7 @@ cat > "$TMP/live_4wide.asm" << 'EOF'
 import "std/host_exe.asm" as host
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/cpu/abi.asm" as cabi
-import "std/bifrost/cpu_interp.asm" as interp
+import "std/bifrost/drivers/cpu_interp.asm" as interp
 import "sh_test.asm" as sh
 
 org host.ORG_BASE
@@ -259,7 +259,7 @@ cat > "$TMP/live_avx2.asm" << 'EOF'
 import "std/host_exe.asm" as host
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/cpu/abi.asm" as cabi
-import "std/bifrost/cpu_interp.asm" as interp
+import "std/bifrost/drivers/cpu_interp.asm" as interp
 import "sh_test.asm" as sh
 
 org host.ORG_BASE

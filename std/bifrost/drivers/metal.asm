@@ -1,20 +1,20 @@
-// std/bifrost/driver_metal.asm — Layer 2: Apple Metal 3D + Compute Bifrost Driver (darwin_a64 & darwin_x64)
+// std/bifrost/drivers/metal.asm — Layer 2: Apple Metal 3D + Compute Bifrost Driver (darwin_a64 & darwin_x64)
 // Targets: `darwin_a64` (Apple Silicon) & `darwin_x64` (Intel Mac); clean 0-byte-import stub elsewhere.
 // Directly drives Metal 3D Graphics + Compute via std/gpu/apple/{metal_rt,metal_gfx,msl}.asm.
 // Zero hidden globals, zero libc, 100% PIC, pin-safe (never touches r15/x28/x18).
 
 module_version 1, 0, 0
 
-import "types.asm" as bt
-import "core.asm" as core
-import "../gpu/shader_ir.asm" as shir
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
+import "std/gpu/shader_ir.asm" as shir
 
 if_abi darwin
-	import "../gpu/types.asm" as gt
-	import "../gpu/apple/msl.asm" as msl
-	import "../gpu/apple/metal_rt.asm" as mtl
-	import "../gpu/apple/metal_gfx.asm" as mgfx
-	import "../os/vm.asm" as vm
+	import "std/gpu/types.asm" as gt
+	import "std/gpu/apple/msl.asm" as msl
+	import "std/gpu/apple/metal_rt.asm" as mtl
+	import "std/gpu/apple/metal_gfx.asm" as mgfx
+	import "std/os/vm.asm" as vm
 end
 
 MTL_INITIAL_SLABS = 32

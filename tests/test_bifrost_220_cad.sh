@@ -13,7 +13,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_220_cad.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Proof Gate on Modified Modules ==="
-for f in std/bifrost/types.asm std/bifrost/driver_cpu.asm std/bifrost/driver_amd.asm std/gpu/cpu/abi.asm std/bifrost/ergo_post.asm; do
+for f in std/bifrost/types.asm std/bifrost/drivers/cpu.asm std/bifrost/drivers/amd.asm std/gpu/cpu/abi.asm std/bifrost/ergo_post.asm; do
 	"$SAP" check --target sysv_x64,aapcs64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 echo "PASS: types, driver_cpu, driver_amd, gpu/cpu/abi, ergo_post PROVEN (0 findings)."

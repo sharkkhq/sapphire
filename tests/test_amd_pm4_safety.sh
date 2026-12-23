@@ -41,7 +41,7 @@ import "std/gpu/amd/gfx.asm" as agfx
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 
-// Exact formula from std/bifrost/driver_amd.asm:new_texture
+// Exact formula from std/bifrost/drivers/amd.asm:new_texture
 // compute_bo_sizes(w: rdi, h: rsi) -> (color_bo: rax, depth_bo: rdx)
 compute_bo_sizes:
 	// Color BGRA8: pitch = ((w * 4) + 255) & -256; total = pitch * h; GEM aligns up to 4096

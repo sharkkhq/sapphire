@@ -8,16 +8,16 @@ module_version 1, 0, 0
 
 import "types.asm" as bt
 import "core.asm" as core
-import "sim.asm" as sim
+import "drivers/sim.asm" as sim
 import "bifrost.asm" as bf
-import "transport.asm" as xport
-import "driver_gpu_ops.asm" as gpu_br
-import "driver_amd.asm" as amd_drv
-import "driver_intel.asm" as intel_drv
-import "driver_nvidia.asm" as nv_drv
-import "driver_adreno.asm" as adreno_drv
-import "driver_metal.asm" as metal_drv
-import "driver_cpu.asm" as cpu_drv
+import "drivers/transport.asm" as xport
+import "drivers/gpu_ops.asm" as gpu_br
+import "drivers/amd.asm" as amd_drv
+import "drivers/intel.asm" as intel_drv
+import "drivers/nvidia.asm" as nv_drv
+import "drivers/adreno.asm" as adreno_drv
+import "drivers/metal.asm" as metal_drv
+import "drivers/cpu.asm" as cpu_drv
 import "../os/vm.asm" as vm
 if_abi linux
 	import "../gpu/mem.asm" as gmem

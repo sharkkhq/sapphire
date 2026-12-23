@@ -56,6 +56,10 @@ sapphire test [path|dir] [--target <abi,...>] [--filter <q>] [--json]
 - **Libraries (`std/` & reusable):** emit **0 bytes on import** (`region text ... end`, caller `emit mod.text`), declare `module_version M, m, p` outside regions, keep `// hydro: function ...` directly above public `contract`s, and check `sapphire inspect api` before reinventing anything.
 - **Formatting:** single literal tab (`\t`) per block; plain English prefix-free exports (`map.get`, not `map.hm_get`); no C-isms (`_t`, `NULL`, `buf`/`cnt`/`sz`).
 
+## Bifrost
+
+Read `std/bifrost/AGENTS.md`. Use Ergo for scenes, `std/bifrost/static.asm` for a fixed target, or `std/bifrost/auto.asm` for runtime selection with the `bifrost.asm` operations. Direct `std/bifrost/drivers/` imports are for backend work and tests, not applications.
+
 ## Critical Footguns
 1. **Reserved keywords & register names:** NEVER name labels, `let` aliases, or `as <mod>` after keywords (`reserve`, `fill`, `emit`, `str`, `f32`, `f64`, `push`, `pop`, `frame`, `pin`, `match`, `when`, `goto`, `stack`) OR **any x86/AArch64 register** (`fs`, `ds`, `cs`, `es`, `gs`, `ss`, `ch`, `al`, `sp`, `lr`, `b0..b31`, `s0..s31`, `d0..d31`, `q0..q31`, `v0`, `x11`).
 2. **ABI overlaps & limits:** On `aapcs64`, `abi.arg0`/`abi.ret0` share `x0` (`arg1`/`ret1` share `x1`) — save or assign `r0` before writing `a0`! On `sysv_x64`, `abi.ret1` shares `rdx` (`abi.arg2`). On `win64_x64`, only `abi.arg0..arg3` exist (use `<=4`-arg descriptor structs).

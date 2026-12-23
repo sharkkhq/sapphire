@@ -1,4 +1,4 @@
-// std/bifrost/transport.asm — Layer 2: Cross-Platform Adapter Discovery & OS Transport Seam
+// std/bifrost/drivers/transport.asm — Layer 2: Cross-Platform Adapter Discovery & OS Transport Seam
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
 // Dependencies: std/bifrost/types.asm (Layer 0), std/bifrost/core.asm (Layer 1),
 //               std/abi/linux.asm + std/abi/drm.asm (Layer 0, Linux only).
@@ -6,18 +6,18 @@
 
 module_version 1, 0, 0
 
-import "types.asm" as bt
-import "core.asm" as core
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
 
 if_abi linux
-	import "../abi/linux.asm" as lsys
-	import "../abi/drm.asm" as drm
+	import "std/abi/linux.asm" as lsys
+	import "std/abi/drm.asm" as drm
 	if_abi aapcs64
-		import "../abi/dxg.asm" as dxg
+		import "std/abi/dxg.asm" as dxg
 	end
 elseif_abi win64_a64
-	import "../abi/dxg.asm" as dxg
-	import "../gpu/dxg/win32.asm" as dxgw
+	import "std/abi/dxg.asm" as dxg
+	import "std/gpu/dxg/win32.asm" as dxgw
 end
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----

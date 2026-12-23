@@ -7,7 +7,7 @@
 #   2. SH_SYS_INSTANCE_ID lowers cleanly on Adreno A7xx VS (r3.x + v0_base=16) and all GPU families
 #   3. DXIL BARY_F varying slots 0..8 emit dx.op.loadInput (not threadId), exact nested CF BB targets,
 #      and all 13 newly lowered ops (min/max u32/s32, bfe, pack/unpack unorm4x8, f16, shared, discard)
-#   4. std/bifrost/shader_lower.asm 6-ABI contract proof + manifest check
+#   4. std/bifrost/drivers/shader_lower.asm 6-ABI contract proof + manifest check
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -208,8 +208,8 @@ if shutil.which("llvm-dis"):
 print(f"  PASS: dxil_all_cs ({len(data)} bytes) passed llvm-dis with all 13 ops + nested CF")
 PY
 
-echo "=== 4. std/bifrost/shader_lower.asm 6-ABI Proof & std-manifest Check ==="
-"$KY" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,win64_a64,darwin_a64 --check-unemitted --std-pin --pin-safe "$ROOT/std/bifrost/shader_lower.asm" >/dev/null
+echo "=== 4. std/bifrost/drivers/shader_lower.asm 6-ABI Proof & std-manifest Check ==="
+"$KY" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,win64_a64,darwin_a64 --check-unemitted --std-pin --pin-safe "$ROOT/std/bifrost/drivers/shader_lower.asm" >/dev/null
 "$KY" std-manifest --check
-echo "  PASS: std/bifrost/shader_lower.asm 100% PROVEN on all 6 ABIs & std-manifest clean"
+echo "  PASS: std/bifrost/drivers/shader_lower.asm 100% PROVEN on all 6 ABIs & std-manifest clean"
 echo "=== ALL MILESTONE 2 GPU LOWERER PARITY TESTS PASSED ==="

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_vapor_bifrost_adreno.sh — Live Adreno A7xx (/dev/dxg) VAPOR Adversarial Correctness, Performance-Invariant & Fault-Recovery Suite
 # 100% Desktop/WDDM-Safe: NEVER submits unmapped GPU VAs or corrupt PM4 to /dev/dxg; verifies real hw_exec_state == 1 (ZERO TDR!) on every tick!
-# Drives std/bifrost/driver_adreno.asm + std/gpu/adreno/{ir3,pm4,compute,cmd,gfx} + adreno_dxg.asm through:
+# Drives std/bifrost/drivers/adreno.asm + std/gpu/adreno/{ir3,pm4,compute,cmd,gfx} + adreno_dxg.asm through:
 #   Storm 1: Hostile API / Bounds / Align / Compute-vs-GFX Type Confusion / Stale-Handle UAF / Empty-Pass Torture (rejected pre-ioctl!)
 #   Storm 2: Live 4-in-Flight Pipelined Compute (poll+wait) + 2-Pipeline 32-Draw 3D Hardware Raster Churn + Zero-Leak Accounting
 #   Storm 3: Real VAPOR Adversarial Fault Storm (3 seeds x 24 ticks: DISABLE, TOXIC, WILL_O_WISP, PERISH_SONG -> Device.lost, RECOVER)
@@ -26,7 +26,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bf
-import "std/bifrost/driver_adreno.asm" as adrv
+import "std/bifrost/drivers/adreno.asm" as adrv
 
 import "vapor/types.asm" as vt
 import "vapor/engine.asm" as veng

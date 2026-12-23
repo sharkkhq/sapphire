@@ -64,5 +64,6 @@ make test-selfhost                                                    # Domain s
 ## Subtree Guides (Read Before Editing)
 - `src/**` or `bootstrap/**` → `src/AGENTS.md`
 - `std/**` → `std/AGENTS.md`
+- `std/bifrost/**` → `std/bifrost/AGENTS.md`; native backends also read `std/bifrost/drivers/AGENTS.md`.
 - `tools/hydro/**` or any `*.hydro` (including `tests/hydro/`) → `tools/hydro/AGENTS.md`
 - `tools/defogger/**` or `tools/gpu-specgen/**` → `tools/defogger/AGENTS.md`

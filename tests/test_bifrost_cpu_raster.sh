@@ -14,10 +14,10 @@ SAP="${SAP:-$ROOT/sapphire}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_cpu_raster.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. 6-ABI Pin-Safe Contract, Lint & Fmt Gate on std/bifrost/driver_cpu.asm ==="
+echo "=== 1. 6-ABI Pin-Safe Contract, Lint & Fmt Gate on std/bifrost/drivers/cpu.asm ==="
 "$SAP" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe --lint --fmt \
-	"$ROOT/std/bifrost/driver_cpu.asm" >/dev/null
+	"$ROOT/std/bifrost/drivers/cpu.asm" >/dev/null
 echo "PASS: driver_cpu.asm PROVEN across all 6 ABIs (0 violated, 0 unproven, 0 findings)!"
 
 # Generate exact IEEE-754 vertex tables (48 bytes/vertex: pos[4], col[4], uv[4])

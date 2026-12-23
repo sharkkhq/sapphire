@@ -1,4 +1,4 @@
-// std/bifrost/sim.asm — Layer 1: Freestanding Deterministic Virtual GPU & VAPOR Fault-Injection Backend
+// std/bifrost/drivers/sim.asm — Layer 1: Freestanding Deterministic Virtual GPU & VAPOR Fault-Injection Backend
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
 // Dependencies: std/bifrost/types.asm (Layer 0), std/bifrost/core.asm (Layer 1), std/mem.asm (Layer 1).
 // Zero OS imports, zero syscalls, zero float/SIMD, zero global mutable state, zero raw-pointer hashing.
@@ -6,8 +6,8 @@
 
 module_version 1, 0, 0
 
-import "types.asm" as bt
-import "core.asm" as core
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
 
 // Canonical ASLR-independent virtual GPU VA base (never hashes raw host pointers)
 VA_BASE = 0x100000000

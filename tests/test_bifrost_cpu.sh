@@ -30,7 +30,7 @@ echo "=== 1. 0-Byte Import & 6-ABI Pin-Safe Contract Proofs ==="
 	"$ROOT/std/os/pool.asm" >/dev/null
 "$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,win64_a64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe --lint --fmt \
-	"$ROOT/std/bifrost/driver_cpu.asm" >/dev/null
+	"$ROOT/std/bifrost/drivers/cpu.asm" >/dev/null
 "$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,win64_a64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe \
 	"$ROOT/std/bifrost/auto.asm" >/dev/null

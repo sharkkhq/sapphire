@@ -29,7 +29,7 @@ alias open_ops           = core.open_ops
 if_gpu amd_rdna2
 	if_abi linux
 		import "../gpu/mem.asm" as gmem
-		import "driver_amd.asm" as impl
+		import "drivers/amd.asm" as impl
 
 		alias open              = impl.open
 		alias close             = impl.close
@@ -70,7 +70,7 @@ if_gpu amd_rdna2
 			emit_once impl.core
 		end
 	else
-		import "sim.asm" as impl
+		import "drivers/sim.asm" as impl
 
 		alias open              = impl.open
 		alias close             = impl.close
@@ -113,7 +113,7 @@ if_gpu amd_rdna2
 elseif_gpu amd_rdna3
 	if_abi linux
 		import "../gpu/mem.asm" as gmem
-		import "driver_amd.asm" as impl
+		import "drivers/amd.asm" as impl
 
 		alias open              = impl.open
 		alias close             = impl.close
@@ -154,7 +154,7 @@ elseif_gpu amd_rdna3
 			emit_once impl.core
 		end
 	else
-		import "sim.asm" as impl
+		import "drivers/sim.asm" as impl
 
 		alias open              = impl.open
 		alias close             = impl.close
@@ -198,7 +198,7 @@ elseif_gpu adreno_a7xx
 	// Static bare-metal Qualcomm Adreno A7xx backend (aapcs64 /dev/dxg or win64_a64 D3DKMT)
 	if_arch aarch64
 		if_abi darwin_a64
-			import "sim.asm" as impl
+			import "drivers/sim.asm" as impl
 
 			alias open              = impl.open
 			alias close             = impl.close
@@ -239,8 +239,8 @@ elseif_gpu adreno_a7xx
 			end
 		else
 			import "../gpu/mem.asm" as gmem
-			import "driver_gpu_ops.asm" as br
-			import "driver_adreno.asm" as impl
+			import "drivers/gpu_ops.asm" as br
+			import "drivers/adreno.asm" as impl
 
 			alias open              = impl.open_device
 			alias close             = core.close
@@ -283,7 +283,7 @@ elseif_gpu adreno_a7xx
 			end
 		end
 	else
-		import "sim.asm" as impl
+		import "drivers/sim.asm" as impl
 
 		alias open              = impl.open
 		alias close             = impl.close
@@ -325,7 +325,7 @@ elseif_gpu adreno_a7xx
 	end
 elseif_gpu cpu
 	// Pure-CPU multi-core tiled SIMD backend (NEON / SSE2 / AVX2 + 92-opcode ShaderIr)
-	import "driver_cpu.asm" as impl
+	import "drivers/cpu.asm" as impl
 	import "../os/vm.asm" as vm
 
 	alias open              = impl.open
@@ -368,7 +368,7 @@ elseif_gpu cpu
 	end
 else
 	// Default / `--gpu shader_ir` / freestanding targets -> deterministic zero-syscall SIM backend
-	import "sim.asm" as impl
+	import "drivers/sim.asm" as impl
 
 	alias open              = impl.open
 	alias close             = impl.close

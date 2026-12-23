@@ -15,7 +15,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_230_231_232.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI Pin-Safe Proof Gate on Modified Modules ==="
-for f in std/bifrost/types.asm std/bifrost/driver_amd.asm std/bifrost/driver_cpu.asm std/bifrost/driver_metal.asm std/bifrost/driver_adreno.asm; do
+for f in std/bifrost/types.asm std/bifrost/drivers/amd.asm std/bifrost/drivers/cpu.asm std/bifrost/drivers/metal.asm std/bifrost/drivers/adreno.asm; do
 	"$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 echo "PASS: types, driver_amd, driver_cpu, driver_metal, driver_adreno PROVEN across all 6 ABIs (0 findings)."
@@ -700,8 +700,8 @@ import "std/fmt.asm" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_cpu.asm" as dcpu
-import "std/bifrost/driver_amd.asm" as damd
+import "std/bifrost/drivers/cpu.asm" as dcpu
+import "std/bifrost/drivers/amd.asm" as damd
 import "std/bifrost/scene.asm" as sc
 import "$TMP/t230.asm" as t230
 

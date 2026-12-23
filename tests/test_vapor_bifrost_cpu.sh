@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_vapor_bifrost_cpu.sh — Adversarial Weight, Bounds, UAF, Multi-Core Churn & VAPOR Fault-Recovery Suite
-# Drives std/bifrost/driver_cpu.asm (12-core AArch64 NEON + QEMU x86-64 SSE2) through:
+# Drives std/bifrost/drivers/cpu.asm (12-core AArch64 NEON + QEMU x86-64 SSE2) through:
 #   1. Hostile API / NULL / Overflow / OOB Copy / OOB VB+IB / Stale-Handle UAF / NaN+Inf Geometry Torture
 #   2. Multi-Core Resource Churn + Leak Accounting Proof (active_slabs/texs/pipes == 0 on teardown)
 #   3. Real VAPOR Adversarial Fault-Storm (MOVE_DISABLE, TOXIC, WILL_O_WISP, PERISH_SONG -> Device.lost, RECOVER)
@@ -31,7 +31,7 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_cpu.asm" as cdrv
+import "std/bifrost/drivers/cpu.asm" as cdrv
 import "std/gpu/cpu/abi.asm" as cabi
 
 import "vapor/types.asm" as vt

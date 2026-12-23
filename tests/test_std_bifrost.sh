@@ -14,7 +14,7 @@ echo "=== 1. 0-Byte Import Guarantee & Layer 1 Freestanding Check ==="
 cat > "$TMP/imp.asm" <<'EOF'
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/bifrost/sim.asm" as sim
+import "std/bifrost/drivers/sim.asm" as sim
 import "std/bifrost/bifrost.asm" as bf
 EOF
 
@@ -27,7 +27,7 @@ for target in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 	fi
 done
 
-for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/sim.asm std/bifrost/swapchain.asm; do
+for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/drivers/sim.asm std/bifrost/swapchain.asm; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f must have 0 syscall instructions (Layer 0/1 freestanding)"
 		exit 1
@@ -36,7 +36,7 @@ done
 echo "PASS: 0-byte import verified across 4 targets; types/core/sim/swapchain are Layer 0/1 freestanding."
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/sim.asm std/bifrost/swapchain.asm std/bifrost/bifrost.asm std/bifrost/window_present.asm; do
+for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/drivers/sim.asm std/bifrost/swapchain.asm std/bifrost/bifrost.asm std/bifrost/window_present.asm; do
 	"$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
@@ -48,7 +48,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/bifrost/sim.asm" as sim
+import "std/bifrost/drivers/sim.asm" as sim
 import "std/bifrost/bifrost.asm" as bf
 
 region text
@@ -547,7 +547,7 @@ if [ -f "$VAPOR_DIR/vapor/lib.asm" ]; then
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
-import "std/bifrost/sim.asm" as sim
+import "std/bifrost/drivers/sim.asm" as sim
 import "std/bifrost/bifrost.asm" as bf
 
 import "vapor/types.asm" as vt

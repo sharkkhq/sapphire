@@ -1,4 +1,4 @@
-// std/bifrost/cpu_interp.asm — Layer 1: Complete 92-Opcode 2x2-Quad ShaderIr Fallback Interpreter
+// std/bifrost/drivers/cpu_interp.asm — Layer 1: Complete 92-Opcode 2x2-Quad ShaderIr Fallback Interpreter
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
 // Zero OS imports, zero syscalls, zero hidden globals, 0 bytes emitted on import, pin-safe.
 // Executes any portable ProgramKind.SHADER_IR (all 92 opcodes 0..91: CS/VS/FS, structured CF,
@@ -6,8 +6,8 @@
 
 module_version 1, 0, 0
 
-import "../gpu/shader_ir.asm" as shir
-import "../gpu/cpu/abi.asm" as cabi
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/cpu/abi.asm" as cabi
 
 CF_STACK_MAX = 32
 

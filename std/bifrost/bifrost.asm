@@ -13,7 +13,7 @@ module_version 1, 0, 0
 
 import "types.asm" as bt
 import "core.asm" as core
-import "sim.asm" as sim
+import "drivers/sim.asm" as sim
 import "swapchain.asm" as sw
 
 // ---- Zero-Byte Prefix-Free Re-Exports of Portable Types, Enums & Constants ----

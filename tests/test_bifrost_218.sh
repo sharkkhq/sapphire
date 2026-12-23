@@ -15,7 +15,7 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_218.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI/3-ABI check gate on modified modules ==="
-for f in types.asm cpu_interp.asm driver_cpu.asm driver_metal.asm auto.asm; do
+for f in types.asm drivers/cpu_interp.asm drivers/cpu.asm drivers/metal.asm auto.asm; do
 	"$SAP" check --target sysv_x64,aapcs64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt \
 		"$ROOT/std/bifrost/$f" >/dev/null
@@ -36,7 +36,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_cpu.asm" as cpu_drv
+import "std/bifrost/drivers/cpu.asm" as cpu_drv
 import "std/gpu/cpu/abi.asm" as cabi
 
 if_arch aarch64

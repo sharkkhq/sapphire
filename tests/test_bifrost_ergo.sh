@@ -216,7 +216,7 @@ import "std/os/vm.asm" as vm
 import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
-import "std/bifrost/driver_cpu.asm" as dcpu
+import "std/bifrost/drivers/cpu.asm" as dcpu
 import "std/bifrost/ergo.asm" as ergo
 import "$TMP/pack_tex_only.asm" as rt
 org 0x400000

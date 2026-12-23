@@ -1,4 +1,4 @@
-// std/bifrost/driver_gpu_ops.asm — Layer 1: Universal 6-ABI Bridge Adapting Any `std/gpu/backend/*` (`GpuBackendOps`)
+// std/bifrost/drivers/gpu_ops.asm — Layer 1: Universal 6-ABI Bridge Adapting Any `std/gpu/backend/*` (`GpuBackendOps`)
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
 // Dependencies: std/bifrost/types.asm, std/bifrost/core.asm, std/gpu/types.asm, std/gpu/mem.asm.
 // Adapts Intel (Gen8..Xe3 i915/xe), NVIDIA (SM30..SM89 Nouveau/RM), Qualcomm Adreno (A7xx DXG/Win32),
@@ -7,9 +7,9 @@
 
 module_version 1, 0, 0
 
-import "../gpu/types.asm" as gt
-import "types.asm" as bt
-import "core.asm" as core
+import "std/gpu/types.asm" as gt
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
 
 BRIDGE_SHADER_SLAB_BYTES = 1024 * 1024
 

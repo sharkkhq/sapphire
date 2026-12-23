@@ -31,7 +31,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_cpu.asm" as dcpu
+import "std/bifrost/drivers/cpu.asm" as dcpu
 
 // --- Shader 1: 6-buffer BDA gather/scatter via root descriptor buffer (buf0) ---
 shader compute bda_6buf, local=(8, 1, 1)

@@ -20,12 +20,12 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== [a] 6-ABI / Dual-Arch Contract + Pin-Safe + Fmt Proofs ==="
 for f in \
-	std/bifrost/shader_lower.asm \
-	std/bifrost/driver_amd.asm \
-	std/bifrost/driver_adreno.asm \
-	std/bifrost/driver_metal.asm \
-	std/bifrost/driver_intel.asm \
-	std/bifrost/driver_nvidia.asm; do
+	std/bifrost/drivers/shader_lower.asm \
+	std/bifrost/drivers/amd.asm \
+	std/bifrost/drivers/adreno.asm \
+	std/bifrost/drivers/metal.asm \
+	std/bifrost/drivers/intel.asm \
+	std/bifrost/drivers/nvidia.asm; do
 	"$SAP" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null \
 		|| { echo "FAIL: $f failed 6-ABI proof/lint/fmt"; exit 1; }
@@ -42,7 +42,7 @@ import "std/os/io.asm" as osio
 import "std/fmt.asm" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/bifrost/shader_lower.asm" as shl
+import "std/bifrost/drivers/shader_lower.asm" as shl
 import "std/gpu/shader_ir.asm" as shir
 
 SCR_BYTES = 262144

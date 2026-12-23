@@ -2,7 +2,7 @@
 # tests/test_vapor_bifrost_amd.sh — Desktop-Safe Dual-GPU Live AMD VAPOR Correctness, Perf-Invariant, Fault-Recovery & Zeller ddmin Suite
 # 100% Desktop/Kernel-Safe: ALWAYS opens with DEV_FLAG_VALIDATE_PM4 (0 bad DRM CS ioctls!), runs iGPU (Radeon 610M, POWER_LOW)
 # FIRST and ONLY runs dGPU (RX 6700 XT, POWER_HIGH) if iGPU passes 100%; verifies hw_exec_state == 1 (ZERO TDR!) on every tick!
-# Drives std/bifrost/driver_amd.asm + std/gpu/amd/{pm4,pm4_verify,compute,cmd,gfx,cmd_gfx} + amd_drm.asm through:
+# Drives std/bifrost/drivers/amd.asm + std/gpu/amd/{pm4,pm4_verify,compute,cmd,gfx,cmd_gfx} + amd_drm.asm through:
 #   Storm 1: Hostile API / Bounds / Type-Confusion / UAF + DEV_FLAG_VALIDATE_PM4 live rejections (0 bad DRM CS ioctls!)
 #   Storm 2: Live 4-in-Flight Pipelined Compute (poll+wait) + 2-Pipeline 32-Draw 3D Hardware Raster Churn + Zero-Leak (res_alive == 0)
 #   Storm 3: Real VAPOR Adversarial Fault Storm (3 seeds x 24 ticks: DISABLE, TOXIC, WILL_O_WISP, PERISH_SONG -> Device.lost, RECOVER)
@@ -34,8 +34,8 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bf
-import "std/bifrost/transport.asm" as xport
-import "std/bifrost/driver_amd.asm" as drv
+import "std/bifrost/drivers/transport.asm" as xport
+import "std/bifrost/drivers/amd.asm" as drv
 import "std/gpu/amd/pm4_verify.asm" as pm4v
 
 import "vapor/types.asm" as vt
@@ -923,8 +923,8 @@ import "std/os/io.asm" as osio
 import "std/fmt.asm" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bfcore
-import "std/bifrost/transport.asm" as xport
-import "std/bifrost/driver_amd.asm" as drv
+import "std/bifrost/drivers/transport.asm" as xport
+import "std/bifrost/drivers/amd.asm" as drv
 import "vapor/lib.asm" as vlib
 import "bf_amd_vapor.asm" as app
 

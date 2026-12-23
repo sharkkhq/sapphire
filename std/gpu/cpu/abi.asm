@@ -2,7 +2,7 @@
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
 // Zero OS imports, zero syscalls, zero hidden globals, 0 bytes emitted on import, pin-safe.
 // Shared by BOTH AOT CPU SIMD lowerers (cpu_x64_sse2, cpu_x64_avx2, cpu_a64_neon)
-// AND the 92-opcode ShaderIr 2x2-quad fallback interpreter (std/bifrost/cpu_interp.asm).
+// AND the 92-opcode ShaderIr 2x2-quad fallback interpreter (std/bifrost/drivers/cpu_interp.asm).
 
 module_version 1, 0, 0
 

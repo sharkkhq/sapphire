@@ -1,4 +1,4 @@
-// std/bifrost/shader_lower.asm — Layer 1: Freestanding On-Device ShaderIr Lowerer & Multi-ISA Bundle Resolver
+// std/bifrost/drivers/shader_lower.asm — Layer 1: Freestanding On-Device ShaderIr Lowerer & Multi-ISA Bundle Resolver
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64) + EXE1.
 // Zero OS imports, zero syscalls, zero hidden globals, 0 bytes emitted on import, pin-safe.
 // Enables ship-one-binary portable GPU apps: callers supply either a native binary (`ProgramKind.NATIVE`),
@@ -7,20 +7,20 @@
 
 module_version 1, 0, 0
 
-import "types.asm" as bt
-import "core.asm" as core
-import "../gpu/shader_ir.asm" as shir
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
+import "std/gpu/shader_ir.asm" as shir
 
 if_abi win64
-	import "../gpu/dxil.asm" as dxil
+	import "std/gpu/dxil.asm" as dxil
 else
-	import "../gpu/amd/rdna.asm" as rdna
-	import "../gpu/intel/eu.asm" as eu
-	import "../gpu/nvidia/sass.asm" as sass
-	import "../gpu/nvidia/sass64.asm" as sass64
-	import "../gpu/adreno/ir3.asm" as ir3
-	import "../gpu/apple/msl.asm" as msl
-	import "../gpu/dxil.asm" as dxil
+	import "std/gpu/amd/rdna.asm" as rdna
+	import "std/gpu/intel/eu.asm" as eu
+	import "std/gpu/nvidia/sass.asm" as sass
+	import "std/gpu/nvidia/sass64.asm" as sass64
+	import "std/gpu/adreno/ir3.asm" as ir3
+	import "std/gpu/apple/msl.asm" as msl
+	import "std/gpu/dxil.asm" as dxil
 end
 
 // Input descriptor for resolve_program (40 bytes, fits <= 4 GP args cleanly)

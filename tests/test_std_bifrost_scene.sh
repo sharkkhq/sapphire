@@ -40,7 +40,7 @@ cat > "$TMP/scene_rt.hydro" <<'EOF'
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
-import "std/bifrost/sim.asm" as sim
+import "std/bifrost/drivers/sim.asm" as sim
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/scene.asm" as three
 
@@ -313,7 +313,7 @@ if [ -f "$VAPOR_DIR/vapor/lib.asm" ]; then
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
-import "std/bifrost/sim.asm" as sim
+import "std/bifrost/drivers/sim.asm" as sim
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/scene.asm" as three
 import "vapor/types.asm" as vt

@@ -1,5 +1,5 @@
 // std/bifrost/swapchain.asm — Layer 1: Freestanding N-Slot Mailbox Swapchain (All 6 ABIs + EXE1 + VAPOR)
-// Dependencies: std/bifrost/types.asm (Layer 0), std/bifrost/core.asm (Layer 1), std/bifrost/sim.asm (Layer 1).
+// Dependencies: std/bifrost/types.asm (Layer 0), std/bifrost/core.asm (Layer 1), std/bifrost/drivers/sim.asm (Layer 1).
 // Zero hidden globals, zero heap allocations, zero artificial slot cap (caller owns SwapSlot[slot_count]).
 // Supports offscreen/headless/VAPOR out of the box (0 syscalls!) and plugs cleanly into std/os/window.asm
 // via an optional caller-provided present callback (`Swapchain.ops` = fn(win, Backbuffer*) -> i32).
@@ -9,7 +9,7 @@ module_version 1, 0, 0
 
 import "types.asm" as bt
 import "core.asm" as core
-import "sim.asm" as sim
+import "drivers/sim.asm" as sim
 
 // Optional OS presentation callback: present_cb(win: arg0, bb: arg1) -> Status.OK / -err
 contract cb_present

@@ -175,7 +175,7 @@ import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_cpu.asm" as dcpu
+import "std/bifrost/drivers/cpu.asm" as dcpu
 import "std/bifrost/ergo.asm" as ergo
 import "$TMP/s1_facade.asm" as fac
 
@@ -225,7 +225,7 @@ import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_cpu.asm" as dcpu
+import "std/bifrost/drivers/cpu.asm" as dcpu
 import "std/bifrost/ergo.asm" as ergo
 import "$TMP/s1_facade.asm" as fac
 
@@ -917,8 +917,8 @@ import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_cpu.asm" as dcpu
-import "std/bifrost/driver_amd.asm" as damd
+import "std/bifrost/drivers/cpu.asm" as dcpu
+import "std/bifrost/drivers/amd.asm" as damd
 import "std/bifrost/shaders.asm" as sh
 import "std/bifrost/ergo.asm" as ergo
 import "$TMP/s2_rt.asm" as rt253

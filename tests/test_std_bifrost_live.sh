@@ -8,7 +8,7 @@ TMP="$(mktemp -d /tmp/opencode/test_std_bifrost_live.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 6-ABI Pin-Safe Proofs for ALL Milestone 2..4 Bifrost Modules ==="
-for f in std/bifrost/transport.asm std/bifrost/driver_gpu_ops.asm std/bifrost/driver_amd.asm std/bifrost/driver_intel.asm std/bifrost/driver_nvidia.asm std/bifrost/driver_adreno.asm std/bifrost/driver_metal.asm std/bifrost/shader_lower.asm std/bifrost/static.asm std/bifrost/auto.asm; do
+for f in std/bifrost/drivers/transport.asm std/bifrost/drivers/gpu_ops.asm std/bifrost/drivers/amd.asm std/bifrost/drivers/intel.asm std/bifrost/drivers/nvidia.asm std/bifrost/drivers/adreno.asm std/bifrost/drivers/metal.asm std/bifrost/drivers/shader_lower.asm std/bifrost/static.asm std/bifrost/auto.asm; do
 	"$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
@@ -35,7 +35,7 @@ import "std/os/io.asm" as osio
 import "std/fmt.asm" as fmt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
-import "std/bifrost/shader_lower.asm" as shl
+import "std/bifrost/drivers/shader_lower.asm" as shl
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 

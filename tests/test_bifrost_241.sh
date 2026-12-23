@@ -16,7 +16,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Item 3: ergo_assets.asm Import Retention, 6-ABI Lint+Proof & Standalone Hydro Caller ==="
 grep -q 'import "std/bifrost/types.asm" as bt' "$ROOT/std/bifrost/ergo_assets.asm"
-for f in std/bifrost/driver_amd.asm std/bifrost/driver_adreno.asm std/bifrost/ergo_assets.asm; do
+for f in std/bifrost/drivers/amd.asm std/bifrost/drivers/adreno.asm std/bifrost/ergo_assets.asm; do
 	"$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 (cd "$ROOT" && "$HYDRO" compile --reproducible std/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
@@ -219,8 +219,8 @@ import "std/os/proc.asm" as osproc
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_cpu.asm" as dcpu
-import "std/bifrost/driver_amd.asm" as damd
+import "std/bifrost/drivers/cpu.asm" as dcpu
+import "std/bifrost/drivers/amd.asm" as damd
 import "$TMP/t241.asm" as t241
 
 org 0x400000

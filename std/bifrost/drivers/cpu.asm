@@ -1,4 +1,4 @@
-// std/bifrost/driver_cpu.asm — Layer 2: Multi-Core Tiled SIMD Pure-CPU Bifrost Backend
+// std/bifrost/drivers/cpu.asm — Layer 2: Multi-Core Tiled SIMD Pure-CPU Bifrost Backend
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
 // Zero hidden globals, zero libc, zero Mesa/Vulkan/W^X, 0 bytes emitted on import, pin-safe.
 // Implements ALL 32 bt.DriverOps slots with:
@@ -9,15 +9,15 @@
 
 module_version 1, 0, 0
 
-import "types.asm" as bt
-import "core.asm" as core
-import "../gpu/shader_ir.asm" as shir
-import "../gpu/cpu/abi.asm" as cabi
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/cpu/abi.asm" as cabi
 import "cpu_interp.asm" as interp
-import "../os/vm.asm" as vm
-import "../os/pool.asm" as pool
+import "std/os/vm.asm" as vm
+import "std/os/pool.asm" as pool
 
-CPU_VA_BASE      = 0x200000000
+VA_BASE      = 0x200000000
 INITIAL_SLABS    = 64
 INITIAL_TEXS     = 128
 INITIAL_PIPES    = 128
@@ -948,7 +948,7 @@ contract cpu_aot_cb
 		end
 
 	// _va_to_host(cdev: arg0, va: arg1) -> (host_ptr: ret0, rem_bytes: ret1)
-	// Translates BOTH virtual GPU VAs (>= CPU_VA_BASE) AND direct host pointers!
+	// Translates BOTH virtual GPU VAs (>= VA_BASE) AND direct host pointers!
 	align 4
 	_va_to_host:
 		do
@@ -963,7 +963,7 @@ contract cpu_aot_cb
 					r1 = 0
 					goto .done
 				end
-				movi @t0, CPU_VA_BASE
+				movi @t0, VA_BASE
 				if va <u t0 then
 					// Direct host pointer (e.g. stack/static uniforms or raw buffer)
 					r0 := va
@@ -1016,7 +1016,7 @@ contract cpu_aot_cb
 			frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 				cdev := a0
 				va := a1
-				movi @t0, CPU_VA_BASE
+				movi @t0, VA_BASE
 				if va <u t0 then
 					r0 = 0
 					r1 = 0
@@ -1547,7 +1547,7 @@ contract cpu_aot_cb
 				goto .done
 				.tables_ok:
 
-				movi @t0, CPU_VA_BASE
+				movi @t0, VA_BASE
 				mem64[cdev + CpuDev.next_va] = t0
 				t0 = 1
 				mem64[cdev + CpuDev.fence_seq] = t0

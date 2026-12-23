@@ -1,41 +1,41 @@
-// std/bifrost/driver_adreno.asm — Layer 2: Raw Qualcomm Adreno A7xx Bifrost Driver (/dev/dxg & Win32 D3DKMT)
+// std/bifrost/drivers/adreno.asm — Layer 2: Raw Qualcomm Adreno A7xx Bifrost Driver (/dev/dxg & Win32 D3DKMT)
 // Targets: `aapcs64` (WSL2 /dev/dxg) & `win64_a64` (Windows 11 ARM64 D3DKMT); clean 0-byte stub elsewhere.
 // Compute + full bare-metal A7xx 3D Hardware Rasterization (`gfx.asm` pass-scoped `emit_draw_ex` + `emit_draw_fast` + `emit_end_pass`)!
 
 module_version 1, 0, 0
 
-import "../gpu/types.asm" as gt
-import "types.asm" as bt
-import "core.asm" as core
-import "driver_gpu_ops.asm" as br
+import "std/gpu/types.asm" as gt
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
+import "gpu_ops.asm" as br
 
 if_abi aapcs64
-	import "../os/vm.asm" as vm
-	import "../gpu/shader_ir.asm" as shir
-	import "../gpu/adreno/ir3.asm" as ir3
-	import "../gpu/mem.asm" as gmem
-	import "../gpu/adreno/pm4_regs.asm" as pm4r
-	import "../gpu/adreno/pm4.asm" as pm4
-	import "../gpu/adreno/compute.asm" as adcs
-	import "../gpu/adreno/cmd.asm" as acmd
-	import "../gpu/adreno/gfx.asm" as agfx
-	import "../gpu/dxg/rt.asm" as dxgrt
-	import "../gpu/backend/adreno_dxg.asm" as be
+	import "std/os/vm.asm" as vm
+	import "std/gpu/shader_ir.asm" as shir
+	import "std/gpu/adreno/ir3.asm" as ir3
+	import "std/gpu/mem.asm" as gmem
+	import "std/gpu/adreno/pm4_regs.asm" as pm4r
+	import "std/gpu/adreno/pm4.asm" as pm4
+	import "std/gpu/adreno/compute.asm" as adcs
+	import "std/gpu/adreno/cmd.asm" as acmd
+	import "std/gpu/adreno/gfx.asm" as agfx
+	import "std/gpu/dxg/rt.asm" as dxgrt
+	import "std/gpu/backend/adreno_dxg.asm" as be
 elseif_abi win64_a64
-	import "../gpu/shader_ir.asm" as shir
-	import "../gpu/mem.asm" as gmem
-	import "../gpu/adreno/pm4_regs.asm" as pm4r
-	import "../gpu/adreno/pm4.asm" as pm4
-	import "../gpu/adreno/compute.asm" as adcs
-	import "../gpu/adreno/cmd.asm" as acmd
-	import "../gpu/adreno/gfx.asm" as agfx
-	import "../gpu/backend/adreno_win32.asm" as be
+	import "std/gpu/shader_ir.asm" as shir
+	import "std/gpu/mem.asm" as gmem
+	import "std/gpu/adreno/pm4_regs.asm" as pm4r
+	import "std/gpu/adreno/pm4.asm" as pm4
+	import "std/gpu/adreno/compute.asm" as adcs
+	import "std/gpu/adreno/cmd.asm" as acmd
+	import "std/gpu/adreno/gfx.asm" as agfx
+	import "std/gpu/backend/adreno_win32.asm" as be
 end
 
 if_abi aapcs64
-	ADRENO_CAP_FLAGS = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC | bt.CapFlags.HOST_WC
+	CAP_FLAGS = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC | bt.CapFlags.HOST_WC
 else
-	ADRENO_CAP_FLAGS = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
+	CAP_FLAGS = bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 end
 
 // Adreno A7xx Graphics Pipeline Record (64 bytes; stored inside gt.GpuPipeline[88] slot)
@@ -97,17 +97,17 @@ assert AdrenoPassState.SIZE == 128
 
 // Safe VAPOR fault-injection & recovery state (48 bytes; carved at ops_p + 384 per device)
 // Never submits corrupt PM4 or invalid GPU VAs to hardware — zero desktop/WDDM TDR risk!
-ADRENO_GFX_TAG   = 0x47465831
+GFX_TAG   = 0x47465831
 FAULT_ALLOC      = 1 << 0
 FAULT_TEXTURE    = 1 << 1
 FAULT_GFX        = 1 << 2
 FAULT_DRAW       = 1 << 3
 FAULT_SUBMIT     = 1 << 4
-ADRENO_EXT_OFF   = 448
-ADRENO_SLABS_OFF = 576
-ADRENO_SLAB_CAP  = 64
-ADRENO_HDR_BYTES = 2112
-ADRENO_TEX_DESC_SCRATCH_BYTES = 1280 // 16 textures * (16B sampler + 64B memobj)
+EXT_OFF   = 448
+SLABS_OFF = 576
+SLAB_CAP  = 64
+HDR_BYTES = 2112
+TEX_DESC_SCRATCH_BYTES = 1280 // 16 textures * (16B sampler + 64B memobj)
 
 struct AdrenoFaults, layout=c
 	inject_mask:     u32 // +0  FAULT_* bitmask
@@ -460,7 +460,7 @@ if_arch aarch64
 					mem32[out + br.BridgeCfg.info_offset] = t0:32
 					t0 = 0
 					mem32[out + br.BridgeCfg.poll_takes_dev] = t0:32
-					movi @t0, ADRENO_CAP_FLAGS
+					movi @t0, CAP_FLAGS
 					mem32[out + br.BridgeCfg.flags] = t0:32
 					a0 = out
 					a0 += br.BridgeCfg.gops
@@ -492,7 +492,7 @@ if_arch aarch64
 						goto .done
 					end
 					r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-					movi @t0, ADRENO_HDR_BYTES
+					movi @t0, HDR_BYTES
 					if r0 <u t0 then
 						r0 = bt.Status.OOM
 						goto .done
@@ -536,7 +536,7 @@ if_arch aarch64
 					// Zero AdrenoPassState + AdrenoFaults + AdrenoExtState + AdrenoSlabEntry[64]
 					a0 = ops_p
 					a0 += 256
-					movi @a1, ADRENO_HDR_BYTES - 256
+					movi @a1, HDR_BYTES - 256
 					invoke core._zero
 					addr_stack @a0, frame.cfg
 					invoke fill_cfg
@@ -545,7 +545,7 @@ if_arch aarch64
 					a2 = bt.DeviceDesc.SIZE
 					invoke core._copy
 					t0 = mem64[desc + bt.DeviceDesc.mem]
-					movi @r0, ADRENO_HDR_BYTES
+					movi @r0, HDR_BYTES
 					t0 += r0
 					addr_stack @a1, frame.dcopy
 					mem64[a1 + bt.DeviceDesc.mem] = t0
@@ -671,9 +671,9 @@ if_arch aarch64
 				if sz == 0 then
 					ret
 				end
-				ops_p += ADRENO_SLABS_OFF
+				ops_p += SLABS_OFF
 				t0 = 0
-				while t0 <u ADRENO_SLAB_CAP do
+				while t0 <u SLAB_CAP do
 					t1 = mem64[ops_p + AdrenoSlabEntry.size]
 					if t1 ~= 0 then
 						t1 = mem64[ops_p + AdrenoSlabEntry.gpu_va]
@@ -687,10 +687,10 @@ if_arch aarch64
 					t0 += 1
 				end
 				// Rewind to start of slab table and claim first free slot
-				movi @t0, ADRENO_SLAB_CAP * AdrenoSlabEntry.SIZE
+				movi @t0, SLAB_CAP * AdrenoSlabEntry.SIZE
 				ops_p -= t0
 				t0 = 0
-				while t0 <u ADRENO_SLAB_CAP do
+				while t0 <u SLAB_CAP do
 					t1 = mem64[ops_p + AdrenoSlabEntry.size]
 					if t1 == 0 then
 						mem64[ops_p + AdrenoSlabEntry.gpu_va] = gva
@@ -715,9 +715,9 @@ if_arch aarch64
 				if gva == 0 then
 					ret
 				end
-				ops_p += ADRENO_SLABS_OFF
+				ops_p += SLABS_OFF
 				i = 0
-				while i <u ADRENO_SLAB_CAP do
+				while i <u SLAB_CAP do
 					t0 = mem64[ops_p + AdrenoSlabEntry.size]
 					if t0 ~= 0 then
 						t1 = mem64[ops_p + AdrenoSlabEntry.gpu_va]
@@ -749,9 +749,9 @@ if_arch aarch64
 					ret
 				end
 				p := ops_p
-				p += ADRENO_SLABS_OFF
+				p += SLABS_OFF
 				i = 0
-				while i <u ADRENO_SLAB_CAP do
+				while i <u SLAB_CAP do
 					t0 = mem64[p + AdrenoSlabEntry.size]
 					if t0 ~= 0 then
 						t1 = mem64[p + AdrenoSlabEntry.gpu_va]
@@ -1845,7 +1845,7 @@ if_arch aarch64
 						goto .done
 					end
 					mem64[r0 + bt.ResSlot.aux0] = gp
-					movi @t0, ADRENO_GFX_TAG
+					movi @t0, GFX_TAG
 					mem64[r0 + bt.ResSlot.aux1] = t0
 					t0:32 = mem32[st + br.BridgeState.pipe_next]
 					t0:32 += 1
@@ -1936,7 +1936,7 @@ if_arch aarch64
 				end
 				t1 = 0
 				mem64[t0 + 256 + AdrenoPassState.last_pipe] = t1
-				t0 += ADRENO_EXT_OFF
+				t0 += EXT_OFF
 				t1:32 = mem32[vp + bt.Viewport.x]
 				mem32[t0 + AdrenoExtState.vp_x] = t1:32
 				t1:32 = mem32[vp + bt.Viewport.y]
@@ -1967,7 +1967,7 @@ if_arch aarch64
 				end
 				t1 = 0
 				mem64[t0 + 256 + AdrenoPassState.last_pipe] = t1
-				t0 += ADRENO_EXT_OFF
+				t0 += EXT_OFF
 				t1:32 = mem32[rect + bt.Rect.x]
 				mem32[t0 + AdrenoExtState.sc_x] = t1:32
 				t1:32 = mem32[rect + bt.Rect.y]
@@ -2158,7 +2158,7 @@ if_arch aarch64
 					st = mem64[t0 + bt.Device.state]
 					ps = mem64[cmd + bt.Cmd.ops]
 					t0 := ps
-					t0 += ADRENO_EXT_OFF
+					t0 += EXT_OFF
 					mem64[stack + frame.ex] = t0
 					ps += 256
 					// Reject nested begin_pass & empty/invalid attachment counts
@@ -2633,7 +2633,7 @@ if_arch aarch64
 					end
 					// Verify handle is a GFX pipeline (reject compute pipeline type confusion!)
 					t0 = mem64[r0 + bt.ResSlot.aux1]
-					movi @t1, ADRENO_GFX_TAG
+					movi @t1, GFX_TAG
 					if t0 ~= t1 then
 						r0 = bt.Status.INVALID
 						goto .done
@@ -3084,19 +3084,19 @@ if_arch aarch64
 						if t0 >u 0 then
 							mem32[stack + frame.ext + agfx.GfxDrawExt.tex_count] = t0:32
 							a1 = mem64[stack + frame.ops_p]
-							a1 += ADRENO_EXT_OFF
+							a1 += EXT_OFF
 							t0 = mem64[a1 + AdrenoExtState.tex_desc_cpu_va]
 							if t0 == 0 then
 								a0 = st
 								a0 += br.BridgeState.shader_arena
-								movi @a1, ADRENO_TEX_DESC_SCRATCH_BYTES
+								movi @a1, TEX_DESC_SCRATCH_BYTES
 								a2 = 64
 								a3 = gt.GPU_MEM_SHADER_CODE
 								addr_stack @a4, frame.tbuf
 								invoke gmem.arena_alloc
 								if r0 == 0 then
 									a1 = mem64[stack + frame.ops_p]
-									a1 += ADRENO_EXT_OFF
+									a1 += EXT_OFF
 									t0 = mem64[stack + frame.tbuf + gt.GpuBuffer.cpu_va]
 									mem64[a1 + AdrenoExtState.tex_desc_cpu_va] = t0
 									t1 = mem64[stack + frame.tbuf + gt.GpuBuffer.gpu_va]
@@ -3104,7 +3104,7 @@ if_arch aarch64
 								end
 							end
 							a1 = mem64[stack + frame.ops_p]
-							a1 += ADRENO_EXT_OFF
+							a1 += EXT_OFF
 							t0 = mem64[a1 + AdrenoExtState.tex_desc_cpu_va]
 							t1 = mem64[a1 + AdrenoExtState.tex_desc_gpu_va]
 							mem64[stack + frame.ext + agfx.GfxDrawExt.desc_cpu_va] = t0
@@ -3123,7 +3123,7 @@ if_arch aarch64
 					t0:32 = mem8[gp + AdrenoGfxPipe.depth_write]
 					mem32[stack + frame.st_ext + agfx.GfxDrawState.depth_write] = t0:32
 					a1 = mem64[stack + frame.ops_p]
-					a1 += ADRENO_EXT_OFF
+					a1 += EXT_OFF
 					t0:32 = mem32[a1 + AdrenoExtState.mrt1_fmt]
 					mem32[stack + frame.st_ext + agfx.GfxDrawState.mrt1_fmt] = t0:32
 					t0 = mem64[a1 + AdrenoExtState.mrt1_gpu_va]

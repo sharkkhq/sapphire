@@ -24,9 +24,9 @@ echo "=== 1. 6-ABI Contract, Pin-Safety, Lint & Fmt Proofs ==="
 for f in \
 	std/gpu/cpu/abi.asm \
 	std/bifrost/core.asm \
-	std/bifrost/driver_cpu.asm \
+	std/bifrost/drivers/cpu.asm \
 	std/gpu/intel/mi_regs.asm \
-	std/bifrost/driver_intel.asm \
+	std/bifrost/drivers/intel.asm \
 	std/bifrost/ergo_assets.asm \
 	std/bifrost/ergo.asm; do
 	"$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 \
@@ -502,8 +502,8 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
-import "std/bifrost/driver_cpu.asm" as dcpu
-import "std/bifrost/driver_amd.asm" as damd
+import "std/bifrost/drivers/cpu.asm" as dcpu
+import "std/bifrost/drivers/amd.asm" as damd
 import "$TMP/t250.asm" as t250
 
 org 0x400000

@@ -16,8 +16,8 @@ import "std/os/time.asm" as ostime
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/driver_amd.asm" as drv
-import "std/bifrost/shader_lower.asm" as shl
+import "std/bifrost/drivers/amd.asm" as drv
+import "std/bifrost/drivers/shader_lower.asm" as shl
 import "std/bifrost/scene.asm" as three
 
 export struct BenchShaders
@@ -967,7 +967,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
-import "std/bifrost/shader_lower.asm" as shl
+import "std/bifrost/drivers/shader_lower.asm" as shl
 import "std/bifrost/scene.asm" as three
 import "std/bifrost/shaders.asm" as sh
 import "$TMP/bench_core.asm" as bc

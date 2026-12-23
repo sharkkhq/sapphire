@@ -1,6 +1,6 @@
 // examples/gpu/bifrost_three_demo.hydro — Three.js-Style Bare-Metal Lit 3D PBR Scene in Pure Hydro
 // Runs seamlessly on BOTH raw hardware GPUs (AMD RDNA2/3, Adreno A7xx, Intel, NVIDIA, Apple Metal)
-// AND multi-core pure-CPU SIMD (`std/bifrost/driver_cpu.asm`: AOT NEON / SSE2 / AVX2 + ShaderIr fallback)!
+// AND multi-core pure-CPU SIMD (`std/bifrost/drivers/cpu.asm`: AOT NEON / SSE2 / AVX2 + ShaderIr fallback)!
 // Renders a metallic sapphire-blue Torus, an orbiting golden Cube (hierarchical `set_parent`),
 // a ruby-red Sphere, and a studio floor Plane with directional + warm point lighting & D32F depth!
 

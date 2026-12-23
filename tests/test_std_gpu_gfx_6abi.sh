@@ -971,8 +971,8 @@ import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
-import "std/bifrost/driver_gpu_ops.asm" as br
-import "std/bifrost/driver_adreno.asm" as adrv
+import "std/bifrost/drivers/gpu_ops.asm" as br
+import "std/bifrost/drivers/adreno.asm" as adrv
 
 org 0x400000
 emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
@@ -1190,7 +1190,7 @@ _start:
 			a1 = bt.Cmd.SIZE
 			invoke smem.zero
 			addr.near @a0, ops_buf
-			movi @a1, adrv.ADRENO_HDR_BYTES
+			movi @a1, adrv.HDR_BYTES
 			invoke smem.zero
 
 			addr_stack @t0, frame.dev
@@ -1447,8 +1447,8 @@ import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as bcore
-import "std/bifrost/driver_gpu_ops.asm" as br
-import "std/bifrost/driver_adreno.asm" as adrv
+import "std/bifrost/drivers/gpu_ops.asm" as br
+import "std/bifrost/drivers/adreno.asm" as adrv
 
 // 1. MRT fragment shader with control flow -> .BRANCHSTACK MUST be masked & 0x7f (<= 64, no MRT flag leak!)
 shader fragment sh_mrt_fs
@@ -1532,7 +1532,7 @@ _start:
 			a1 = bt.Cmd.SIZE
 			invoke smem.zero
 			addr.near @a0, ops_buf
-			movi @a1, adrv.ADRENO_HDR_BYTES
+			movi @a1, adrv.HDR_BYTES
 			invoke smem.zero
 			addr.near @a0, res_tbl
 			a1 = bt.ResTable.SIZE
@@ -1629,7 +1629,7 @@ _start:
 			invoke bcore.table_get
 			addr_stack @t0, frame.pipe
 			mem64[r0 + bt.ResSlot.aux0] = t0
-			movi @t0, adrv.ADRENO_GFX_TAG
+			movi @t0, adrv.GFX_TAG
 			mem64[r0 + bt.ResSlot.aux1] = t0
 
 			// --- Test A (#269): begin_pass with LOAD_CLEAR emits WFI + CCU_INVALIDATE_COLOR + CCU_INVALIDATE_DEPTH + WFI ---

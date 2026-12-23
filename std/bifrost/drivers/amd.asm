@@ -1,4 +1,4 @@
-// std/bifrost/driver_amd.asm — Layer 2: Raw Bare-Metal AMD RDNA 2/3 Bifrost Driver (Linux AMDGPU DRM)
+// std/bifrost/drivers/amd.asm — Layer 2: Raw Bare-Metal AMD RDNA 2/3 Bifrost Driver (Linux AMDGPU DRM)
 // Zero libc, zero Mesa, zero Vulkan, zero OpenGL, zero hidden globals, 0 bytes emitted on import.
 // Drives AMDGPU_HW_IP_GFX + AMDGPU_HW_IP_COMPUTE directly via raw PM4 command streams (`std/gpu/backend/amd_drm.asm`).
 // On non-sysv_x64 targets, exposes a clean 0-byte-import stub returning Status.UNSUPPORTED so
@@ -6,8 +6,8 @@
 
 module_version 1, 0, 0
 
-import "types.asm" as bt
-import "core.asm" as core
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
 import "transport.asm" as xport
 
 // Safe VAPOR fault-injection & recovery state (48 bytes; embedded in AmdState.faults)
@@ -32,31 +32,31 @@ end
 assert AmdFaults.SIZE == 48
 
 if_abi linux
-	import "../abi/linux.asm" as lsys
-	import "../abi/drm.asm" as drm
-	import "../os/vm.asm" as vm
-	import "../gpu/types.asm" as gt
-	import "../gpu/shader_ir.asm" as shir
-	import "../gpu/amd/rdna.asm" as rdna
-	import "../gpu/mem.asm" as gmem
-	import "../gpu/amd/pm4_regs.asm" as apm4r
-	import "../gpu/amd/gfx10_regs.asm" as ag10r
-	import "../gpu/amd/gfx10_3d_regs.asm" as ag3d
-	import "../gpu/amd/pm4.asm" as apm4
-	import "../gpu/amd/compute.asm" as acs
-	import "../gpu/amd/cmd.asm" as acmd
-	import "../gpu/amd/gfx.asm" as agfx
-	import "../gpu/amd/cmd_gfx.asm" as agcmd
-	import "../gpu/amd/pm4_verify.asm" as pm4v
-	import "../gpu/drm/amdgpu_rt.asm" as amdgpu
-	import "../gpu/backend/amd_drm.asm" as amd
+	import "std/abi/linux.asm" as lsys
+	import "std/abi/drm.asm" as drm
+	import "std/os/vm.asm" as vm
+	import "std/gpu/types.asm" as gt
+	import "std/gpu/shader_ir.asm" as shir
+	import "std/gpu/amd/rdna.asm" as rdna
+	import "std/gpu/mem.asm" as gmem
+	import "std/gpu/amd/pm4_regs.asm" as apm4r
+	import "std/gpu/amd/gfx10_regs.asm" as ag10r
+	import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
+	import "std/gpu/amd/pm4.asm" as apm4
+	import "std/gpu/amd/compute.asm" as acs
+	import "std/gpu/amd/cmd.asm" as acmd
+	import "std/gpu/amd/gfx.asm" as agfx
+	import "std/gpu/amd/cmd_gfx.asm" as agcmd
+	import "std/gpu/amd/pm4_verify.asm" as pm4v
+	import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
+	import "std/gpu/backend/amd_drm.asm" as amd
 
-	AMD_SHADER_SLAB_BYTES = 2 * 1024 * 1024
-	AMD_SHADER_CODE_CEIL  = 1536 * 1024 // Lower 1.5 MiB for shader binaries; top 512 KiB is push-constant ring
-	AMD_PUSH_RING_OFF     = 1536 * 1024
-	AMD_PUSH_RING_MASK    = 2047        // 2,048 x 256 B wrapping slots = 512 KiB
-	AMD_PIPE_COMPUTE = 1
-	AMD_PIPE_GFX = 2
+	SHADER_SLAB_BYTES = 2 * 1024 * 1024
+	SHADER_CODE_CEIL  = 1536 * 1024 // Lower 1.5 MiB for shader binaries; top 512 KiB is push-constant ring
+	PUSH_RING_OFF     = 1536 * 1024
+	PUSH_RING_MASK    = 2047        // 2,048 x 256 B wrapping slots = 512 KiB
+	PIPE_COMPUTE = 1
+	PIPE_GFX = 2
 
 	// Resident AMD compute or 3D graphics pipeline record (128 bytes)
 	struct AmdPipe, layout=c
@@ -68,7 +68,7 @@ if_abi linux
 		pass_flags: u32       // +108   blend & depth-write GPU_PASS_* / AMD_GFX_DRAW_* bits
 		vb_stride: u32        // +112   bytes per vertex
 		color_swap: u32       // +116   GPU_COLOR_*
-		kind: u32             // +120   AMD_PIPE_COMPUTE or AMD_PIPE_GFX
+		kind: u32             // +120   PIPE_COMPUTE or PIPE_GFX
 		depth_cmp: u8         // +124   GFX10 FRAG_* (0..7; default FRAG_LESS=1)
 		topology: u8          // +125   GFX10 DI_PT_* (default DI_PT_TRILIST=4)
 		_pad0: u16            // +126
@@ -83,13 +83,13 @@ if_abi linux
 	assert AmdPipe.depth_bias_slope == 132
 
 	// GFX10.3 polygon offset context registers (not emitted by gpu-specgen table)
-	AMD_PA_SU_POLY_OFFSET_DB_FMT_CNTL = 0x28b78
-	AMD_PA_SU_POLY_OFFSET_CLAMP = 0x28b7c
-	AMD_PA_SU_POLY_OFFSET_FRONT_SCALE = 0x28b80
-	AMD_PA_SU_POLY_OFFSET_FRONT_OFFSET = 0x28b84
-	AMD_PA_SU_POLY_OFFSET_BACK_SCALE = 0x28b88
-	AMD_PA_SU_POLY_OFFSET_BACK_OFFSET = 0x28b8c
-	AMD_POLY_OFFSET_DB_FMT_Z32F = 0x1e9 // NEG_NUM_DB_BITS(-23) | DB_IS_FLOAT_FMT(1)
+	PA_SU_POLY_OFFSET_DB_FMT_CNTL = 0x28b78
+	PA_SU_POLY_OFFSET_CLAMP = 0x28b7c
+	PA_SU_POLY_OFFSET_FRONT_SCALE = 0x28b80
+	PA_SU_POLY_OFFSET_FRONT_OFFSET = 0x28b84
+	PA_SU_POLY_OFFSET_BACK_SCALE = 0x28b88
+	PA_SU_POLY_OFFSET_BACK_OFFSET = 0x28b8c
+	POLY_OFFSET_DB_FMT_Z32F = 0x1e9 // NEG_NUM_DB_BITS(-23) | DB_IS_FLOAT_FMT(1)
 
 	// Pass-scoped MRT 1..3 attachment descriptor (32 bytes)
 	struct AmdMrtSlot, layout=c
@@ -699,12 +699,12 @@ if_abi linux
 				t0:32 = mem32[st + AmdState.push_cursor]
 				t1:32 = t0:32
 				t1:32 += 1
-				movi @r0, AMD_PUSH_RING_MASK
+				movi @r0, PUSH_RING_MASK
 				t1:32 &= r0:32
 				mem32[st + AmdState.push_cursor] = t1:32
 				off = t0
 				off <<= 8
-				movi @t1, AMD_PUSH_RING_OFF
+				movi @t1, PUSH_RING_OFF
 				off += t1
 				a0 = mem64[st + AmdState.shader_slab + gt.GpuSlab.cpu_va]
 				a0 += off
@@ -1177,15 +1177,15 @@ if_abi linux
 				if t0:32 ~= 0 then
 					// Z32_FLOAT depth format: NEG_NUM_DB_BITS(-23) | DB_IS_FLOAT_FMT(1)
 					addr_stack @a0, frame.s
-					movi @a1, AMD_PA_SU_POLY_OFFSET_DB_FMT_CNTL
-					movi @a2, AMD_POLY_OFFSET_DB_FMT_Z32F
+					movi @a1, PA_SU_POLY_OFFSET_DB_FMT_CNTL
+					movi @a2, POLY_OFFSET_DB_FMT_Z32F
 					invoke apm4.emit_set_context_reg1
 					if r0 == 0 then
 						r0 = bt.Status.OVERFLOW
 						goto .done
 					end
 					addr_stack @a0, frame.s
-					movi @a1, AMD_PA_SU_POLY_OFFSET_CLAMP
+					movi @a1, PA_SU_POLY_OFFSET_CLAMP
 					a2 = 0
 					invoke apm4.emit_set_context_reg1
 					if r0 == 0 then
@@ -1198,7 +1198,7 @@ if_abi linux
 					mem32[stack + frame.shift] = r0:32
 
 					addr_stack @a0, frame.s
-					movi @a1, AMD_PA_SU_POLY_OFFSET_FRONT_SCALE
+					movi @a1, PA_SU_POLY_OFFSET_FRONT_SCALE
 					a2:32 = mem32[stack + frame.shift]
 					invoke apm4.emit_set_context_reg1
 					if r0 == 0 then
@@ -1206,7 +1206,7 @@ if_abi linux
 						goto .done
 					end
 					addr_stack @a0, frame.s
-					movi @a1, AMD_PA_SU_POLY_OFFSET_FRONT_OFFSET
+					movi @a1, PA_SU_POLY_OFFSET_FRONT_OFFSET
 					a2:32 = mem32[ap + AmdPipe.depth_bias_const]
 					invoke apm4.emit_set_context_reg1
 					if r0 == 0 then
@@ -1214,7 +1214,7 @@ if_abi linux
 						goto .done
 					end
 					addr_stack @a0, frame.s
-					movi @a1, AMD_PA_SU_POLY_OFFSET_BACK_SCALE
+					movi @a1, PA_SU_POLY_OFFSET_BACK_SCALE
 					a2:32 = mem32[stack + frame.shift]
 					invoke apm4.emit_set_context_reg1
 					if r0 == 0 then
@@ -1222,7 +1222,7 @@ if_abi linux
 						goto .done
 					end
 					addr_stack @a0, frame.s
-					movi @a1, AMD_PA_SU_POLY_OFFSET_BACK_OFFSET
+					movi @a1, PA_SU_POLY_OFFSET_BACK_OFFSET
 					a2:32 = mem32[ap + AmdPipe.depth_bias_const]
 					invoke apm4.emit_set_context_reg1
 					if r0 == 0 then
@@ -1688,7 +1688,7 @@ if_abi linux
 				// Allocate 2 MiB GPU shader code slab + linear arena
 				a0 = st
 				a0 += AmdState.amd_dev
-				movi @a1, AMD_SHADER_SLAB_BYTES
+				movi @a1, SHADER_SLAB_BYTES
 				movi @a2, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_SHADER_CODE
 				a3 = st
 				a3 += AmdState.shader_slab
@@ -1706,7 +1706,7 @@ if_abi linux
 				a1 += AmdState.shader_slab
 				invoke gmem.arena_init
 				// Reserve top 512 KiB [1.5 MiB .. 2.0 MiB) of shader_slab for push-constant ring
-				movi @t0, AMD_SHADER_CODE_CEIL
+				movi @t0, SHADER_CODE_CEIL
 				mem64[st + AmdState.shader_arena + gt.GpuArena.size] = t0
 				t0 = 0
 				mem32[st + AmdState.push_cursor] = t0:32
@@ -2978,7 +2978,7 @@ if_abi linux
 					r0 = bt.Status.OOM
 					goto .done
 				end
-				t0 = AMD_PIPE_COMPUTE
+				t0 = PIPE_COMPUTE
 				mem32[ap + AmdPipe.kind] = t0:32
 
 				a0 := st
@@ -3294,7 +3294,7 @@ if_abi linux
 				mem32[ap + AmdPipe.depth_bias_const] = t0:32
 				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_slope]
 				mem32[ap + AmdPipe.depth_bias_slope] = t0:32
-				t0 = AMD_PIPE_GFX
+				t0 = PIPE_GFX
 				mem32[ap + AmdPipe.kind] = t0:32
 
 				a0 := st
@@ -4019,7 +4019,7 @@ if_abi linux
 				end
 				ap = mem64[r0 + bt.ResSlot.aux0]
 				t0:32 = mem32[ap + AmdPipe.kind]
-				if t0:32 ~= AMD_PIPE_GFX then
+				if t0:32 ~= PIPE_GFX then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
@@ -4844,7 +4844,7 @@ if_abi linux
 				end
 				ap = mem64[r0 + bt.ResSlot.aux0]
 				t0:32 = mem32[ap + AmdPipe.kind]
-				if t0:32 ~= AMD_PIPE_COMPUTE then
+				if t0:32 ~= PIPE_COMPUTE then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
@@ -4982,7 +4982,7 @@ if_abi linux
 				end
 				ap = mem64[r0 + bt.ResSlot.aux0]
 				t0:32 = mem32[ap + AmdPipe.kind]
-				if t0:32 ~= AMD_PIPE_COMPUTE then
+				if t0:32 ~= PIPE_COMPUTE then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
