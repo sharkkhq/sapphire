@@ -147,6 +147,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-os-dialog", "bash tests/test_std_os_dialog.sh", 1.5),
         Suite("test-std-glyf", "bash tests/test_std_glyf.sh", 1.5),
         Suite("test-std-glyf3", "bash tests/test_std_glyf3.sh", 1.5),
+        Suite("test-glyf-cli", "bash tests/test_glyf_cli.sh", 1.0),
         Suite("test-std-glyf3-svg", "bash tests/test_std_glyf3_svg.sh", 1.5),
         Suite("test-std-svg", "bash tests/test_std_svg.sh", 1.0),
         Suite("test-std-sfnt", "bash tests/test_std_sfnt.sh", 1.0),

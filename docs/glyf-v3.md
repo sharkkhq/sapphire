@@ -5,7 +5,46 @@ This is the draft wire specification implemented by `tools/glyf/` and
 or its rendering contract. Version numbers are not interchangeable.
 No table contains instructions, external references, or executable hints.
 
-## Using the tools
+## Native interchange
+
+Build the standalone Sapphire/Hydro CLI with `make glyf`. These commands run
+without Python (use an already compiled v3 pack, not the bundled v2 file):
+
+```sh
+./glyf inspect signal.glyf
+./glyf inspect collection.ttc --face 1
+./glyf export signal.glyf --char A -o letter.svg
+./glyf export signal.glyf --glyph 6 --face 0 -o alert.svg
+./glyf svg-to-vex alert.svg -o alert.vex
+```
+
+Faces are zero-based, glyph IDs one-based and decimal. `--char` accepts one
+UTF-8 scalar. The export budget defaults to 1,000,000 expanded operations
+(`--budget N`). Inspection checks the selected GLYF face or the SFNT/TTC
+directory and table ranges; it does not validate OpenType table contents.
+The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
+
+- `std/font/sfnt.hydro`: `open`, `select_face`, `find_table` borrow the input.
+  TTC 1.0 and 2.0 use file-relative offsets, including shared tables.
+- `std/font/glyf3_svg.hydro`: `write_face` takes a validated face and caller-owned
+  `Node` array. The smaller of glyph ID and expansion cost bounds stack entries.
+  `write` is a convenience wrapper with 64 entries. Closed paths, translated
+  components, fill rules, default palette layers and current color are supported;
+  open contours are rejected. The canvas is advance by line height (units for
+  nonpositive advances), baseline at ascent. This exports artwork, not metadata.
+- `std/svg/document.hydro`: `convert` lowers a static SVG subset to VEX text.
+  Supports paths including relative/smooth curves and arcs, basic shapes, groups,
+  viewBox (`none` or centered meet), solid/current paints and stroke styling.
+  Geometry is rounded to four decimal places and viewBox scales to six.
+  Unsupported features include CSS sheets, referenced paints, masks, clipping,
+  text, external resources and group translucency. Input is limited to 16 MiB
+  and 32 levels of nesting. This is not a general XML processor.
+
+Both writers accept nil output for exact sizing. Keep input immutable and
+separate from output; discard partial output on error. Emit each module's text
+and its rodata when present; see `tools/glyf/main.asm` for dependencies.
+
+## Using the Python reference tools
 
 From the repository root, with Python 3.10 or newer:
 

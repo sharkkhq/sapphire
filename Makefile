@@ -203,7 +203,7 @@ install-desktop:
 
 clean:
 	rm -rf .sapphire_stage1 .sapphire_stage2
-	rm -f bootstrap/sapphire defogger hydro sapphire sapphire.s1 sapphire.next sapphire-selfhost sapphire-selfhost.s1 sapphire_s1 sapphire_s2 sapphire_s3 sapphire_fuzz sapphire_sign aquarium
+	rm -f bootstrap/sapphire defogger hydro glyf build/glyf/cli.asm sapphire sapphire.s1 sapphire.next sapphire-selfhost sapphire-selfhost.s1 sapphire_s1 sapphire_s2 sapphire_s3 sapphire_fuzz sapphire_sign aquarium
 
 # Defogger — pure-assembly debugger (tools/defogger). Built with the self-hosted assembler from src/.
 include tools/defogger/build.mk
@@ -213,6 +213,13 @@ $(DEFOGGER_BIN) test-defogger advise-defogger: sapphire
 HYDRO_BIN ?= hydro
 include tools/hydro/build.mk
 $(HYDRO_BIN) test-hydro advise-hydro: sapphire
+
+.PHONY: glyf
+glyf: sapphire $(HYDRO_BIN)
+	mkdir -p build/glyf
+	./$(HYDRO_BIN) compile tools/glyf/cli.hydro --reproducible -o build/glyf/cli.asm
+	./sapphire build --target $(HOST_ABI) $(if $(filter darwin_a64,$(HOST_ABI)),--sign-macho) tools/glyf/main.asm -o $@
+	chmod +x $@
 
 .PHONY: sync-hydro-std check-hydro-std
 sync-hydro-std: sapphire $(HYDRO_BIN)

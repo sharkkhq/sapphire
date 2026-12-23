@@ -1,0 +1,137 @@
+module_version 1, 0, 0
+
+import "std/os/fs.asm" as osfs
+import "std/os/vm.asm" as vm
+import "std/str.asm" as strings
+import "std/fmt.asm" as fmt
+import "std/mem.asm" as mem
+import "std/enc/codec.asm" as codec
+import "std/vex/vex.asm" as vex
+import "std/svg/document.asm" as svg
+import "std/font/glyf3.asm" as font
+import "std/font/glyf3_svg.asm" as glyph_svg
+import "std/font/sfnt.asm" as sfnt
+
+region text
+	function message(fd: i64, text: *const u8): bool
+		local length = strings.len(text)
+		return osfs.write(fd, text, length) == (length as isize)
+	end
+
+	function fail(text: *const u8): i64
+		local _ = message(2, text)
+		return 1
+	end
+
+	function usage(): i64
+		return fail("usage: glyf inspect FILE [--face N]\n       glyf export FILE (--char CHAR | --glyph ID) [--face N] [--budget N] -o OUT.svg\n       glyf svg-to-vex FILE -o OUT.vex\n")
+	end
+
+	function field(label: *const u8, value: u64): bool
+		local digits: [21]u8
+		local n, ok = fmt.u64_dec(&digits[0], 20, value)
+		if not ok then return false end
+		digits[n] = 10
+		return message(1, label) and osfs.write(1, &digits[0], n + 1) == ((n + 1) as isize)
+	end
+
+	function inspect(data: *const u8, length: usize, index: u32): i64
+		if length >= 4 and mem.eq(data, "GLYF", 4) then
+			local view: font.Face
+			if font.init(&view, data, length as u64, index) ~= font.OK then return fail("glyf: invalid GLYF v3 face or checksum\n") end
+			if not message(1, "GLYF 3\n") or not field("glyphs: ", view.count as u64) or not field("mappings: ", view.codes as u64) or not field("units: ", view.info.units as u64) or not field("maximum cost: ", view.info.cost) then return fail("glyf: stdout write failed\n") end
+		else
+			local container: sfnt.Container
+			local face: sfnt.Face
+			if sfnt.open(&container, data, length) ~= sfnt.OK then return fail("glyf: expected GLYF v3, SFNT or TTC; invalid directory\n") end
+			if sfnt.select_face(&face, &container, index) ~= sfnt.OK then return fail("glyf: missing SFNT face\n") end
+			if not message(1, "SFNT\n") or not field("faces: ", container.face_count as u64) or not field("tables: ", face.table_count as u64) then return fail("glyf: stdout write failed\n") end
+		end
+		return 0
+	end
+
+	function convert(data: *const u8, length: usize, path: *const u8): i64
+		local size, err = svg.convert(data, length, nil, 0)
+		if err == svg.ERR_UNSUPPORTED then return fail("glyf: unsupported SVG element, attribute or paint\n") end
+		if err == svg.ERR_LIMIT or err == svg.ERR_RANGE then return fail("glyf: SVG exceeds VEX limits\n") end
+		if err ~= svg.OK then return fail("glyf: malformed SVG\n") end
+		local output = vm.alloc_rw(size)
+		if output == nil then return fail("glyf: cannot allocate VEX output\n") end
+		local written, status = svg.convert(data, length, output, size)
+		if status ~= svg.OK or written ~= size or vex.validate(output, written as u64, nil) ~= 0 then return fail("glyf: generated document is not valid VEX\n") end
+		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write VEX output\n") end
+		return 0
+	end
+
+	function export_svg(data: *const u8, length: usize, index: u32, id: u32, character: *const u8, budget: u64, path: *const u8): i64
+		local view: font.Face
+		if font.init(&view, data, length as u64, index) ~= font.OK then return fail("glyf: invalid GLYF v3 face or checksum\n") end
+		local glyph = id
+		if character ~= nil then
+			local n = strings.len(character)
+			if n == 0 or not codec.utf8_validate(character, n) then return usage() end
+			local code, used = codec.utf8_decode_next(character, n)
+			if used ~= n then return usage() end
+			glyph = font.lookup(&view, code)
+		end
+		if glyph == 0 or glyph > view.count then return fail("glyf: missing glyph\n") end
+		local cost = view.info.cost
+		if view.ranges ~= nil then cost = view.ranges[glyph - 1].cost end
+		if cost > budget then return fail("glyf: expansion exceeds --budget\n") end
+		local depth = glyph
+		if cost < (depth as u64) then depth = cost as u32 end
+		local nodes = vm.alloc_rw((depth as usize) * sizeof(glyph_svg.Node)) as *glyph_svg.Node
+		if nodes == nil then return fail("glyf: cannot allocate component stack\n") end
+		local size, err = glyph_svg.write_face(&view, glyph, nodes, depth, nil, 0)
+		if err ~= glyph_svg.OK then return fail("glyf: unsupported SVG glyph geometry\n") end
+		local output = vm.alloc_rw(size)
+		if output == nil then return fail("glyf: cannot allocate SVG output\n") end
+		local written, status = glyph_svg.write_face(&view, glyph, nodes, depth, output, size)
+		if status ~= glyph_svg.OK or written ~= size then return fail("glyf: SVG export failed\n") end
+		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write SVG output\n") end
+		return 0
+	end
+
+	export function main(argc: u64, argv: **const u8, envp: **const u8): i64
+		if argc < 3 or argc % 2 == 0 then return usage() end
+		local inspecting = strings.eq(argv[1], "inspect")
+		local exporting = strings.eq(argv[1], "export")
+		if not inspecting and not exporting and not strings.eq(argv[1], "svg-to-vex") then return usage() end
+		local path: *const u8 = nil
+		local character: *const u8 = nil
+		local index: u32 = 0
+		local id: u32 = 0
+		local budget: u64 = 1000000
+		local i: u64 = 3
+		while i < argc do
+			local option = argv[i]
+			local value = argv[i + 1]
+			if not inspecting and strings.eq(option, "-o") and path == nil then
+				path = value
+			elseif exporting and strings.eq(option, "--char") and character == nil and id == 0 then
+				character = value
+			else
+				local number, ok = fmt.parse_u64(value, strings.len(value))
+				if not ok then return usage() end
+				if (inspecting or exporting) and strings.eq(option, "--face") and number <= 0xffffffff then
+					index = number as u32
+				elseif exporting and strings.eq(option, "--glyph") and character == nil and id == 0 and number > 0 and number <= 0xffffffff then
+					id = number as u32
+				elseif exporting and strings.eq(option, "--budget") and number > 0 then
+					budget = number
+				else
+					return usage()
+				end
+			end
+			i += 2
+		end
+		if not inspecting and path == nil then return usage() end
+		if exporting and id == 0 and character == nil then return usage() end
+		local address, length = osfs.mmap_file_ro(argv[2], 0)
+		if address <= 0 then return fail("glyf: cannot map input or file is empty\n") end
+		local data = address as *const u8
+		if inspecting then return inspect(data, length as usize, index) end
+		if exporting then return export_svg(data, length as usize, index, id, character, budget, path) end
+		return convert(data, length as usize, path)
+	end
+end
