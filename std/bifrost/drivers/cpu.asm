@@ -9924,8 +9924,8 @@ contract cpu_aot_cb
 	draw_indirect:
 		do
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, i @ abi.s3, args_h @ abi.s4
-			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr: bt.Draw, ndraws: u32), align 16
+			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr: bt.Draw, args_rem: u64, ndraws: u32, stride: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -9951,28 +9951,62 @@ contract cpu_aot_cb
 					goto .done
 				end
 				desc := a1
+				// Indirect arguments must live in a mapped slab: no host-pointer fallback.
 				a0 := cdev
 				a1 = mem64[desc + bt.IndirectDraw.args_va]
-				invoke _va_to_host
+				invoke _va_to_host_strict
 				args_h := r0
 				if args_h == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				mem64[stack + frame.args_rem] = r1
+				// Stride 0 selects packed records; anything below one record overlaps them.
+				t0:32 = mem32[desc + bt.IndirectDraw.stride]
+				if t0:32 == 0 then
+					t0:32 = bt.IndirectDrawCmd.SIZE
+				end
+				if t0:32 <u bt.IndirectDrawCmd.SIZE then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				mem32[stack + frame.stride] = t0:32
 				t0:32 = mem32[desc + bt.IndirectDraw.max_draws]
 				mem32[stack + frame.ndraws] = t0:32
 				t1 = mem64[desc + bt.IndirectDraw.count_va]
 				if t1 ~= 0 then
 					a0 := cdev
 					a1 := t1
-					invoke _va_to_host
-					if r0 ~= 0 then
-						t0:32 = mem32[r0]
-						t1:32 = mem32[stack + frame.ndraws]
-						if t0:32 <u t1:32 then
-							mem32[stack + frame.ndraws] = t0:32
-						end
+					invoke _va_to_host_strict
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
 					end
+					if r1 <u 4 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[r0]
+					t1:32 = mem32[stack + frame.ndraws]
+					if t0:32 <u t1:32 then
+						mem32[stack + frame.ndraws] = t0:32
+					end
+				end
+				t0:32 = mem32[stack + frame.ndraws]
+				if t0:32 == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				// The last record must end inside the mapped slab: (ndraws - 1) * stride + 20 <= args_rem.
+				t1 := t0
+				t1 -= 1
+				t0:32 = mem32[stack + frame.stride]
+				t0 *= t1
+				t0 += bt.IndirectDrawCmd.SIZE
+				t1 = mem64[stack + frame.args_rem]
+				if t0 >u t1 then
+					r0 = bt.Status.INVALID
+					goto .done
 				end
 				i = 0
 				.di_lp:
@@ -9980,13 +10014,22 @@ contract cpu_aot_cb
 				if i >=u t0 then
 					goto .di_done
 				end
+				t0:32 = mem32[stack + frame.stride]
+				t0 *= i
+				t0 += args_h
+				// Zero counts or instances are legal no-ops, never a one-instance draw.
+				t1:32 = mem32[t0 + bt.IndirectDrawCmd.index_count]
+				if t1:32 == 0 then
+					goto .di_next
+				end
+				t1:32 = mem32[t0 + bt.IndirectDrawCmd.instance_count]
+				if t1:32 == 0 then
+					goto .di_next
+				end
 				addr_stack @a0, frame.dr
 				a1 = bt.Draw.SIZE
 				invoke core._zero
-				t0:32 = mem32[desc + bt.IndirectDraw.stride]
-				if t0:32 == 0 then
-					t0:32 = bt.IndirectDrawCmd.SIZE
-				end
+				t0:32 = mem32[stack + frame.stride]
 				t0 *= i
 				t0 += args_h
 				t1 = mem64[desc + bt.IndirectDraw.pipeline]
@@ -10023,6 +10066,10 @@ contract cpu_aot_cb
 				a0 := cmd
 				addr_stack @a1, frame.dr
 				invoke draw
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				.di_next:
 				i += 1
 				goto .di_lp
 				.di_done:

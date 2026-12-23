@@ -199,6 +199,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
+import "std/bifrost/drivers/cpu.asm" as dcpu
 
 // ---- Compute Shader: 32 KiB LDS test (writes & reads shared[30000..30003]) ----
 shader compute cs_lds32k, local=(4, 1, 1), shared=32768
@@ -983,6 +984,242 @@ _start:
 				err = 61
 				goto .fail
 			end
+
+			// ==== 2.6b CPU indirect draw semantics ====
+			// (a) Rejections before any draw: non-slab args_va, sub-record stride,
+			//     span past the mapped slab, and non-slab count_va.
+			addr_stack @a0, frame.idr
+			a1 = bt.IndirectDraw.SIZE
+			invoke core._zero
+			t0 = mem64[stack + frame.pipe_col]
+			mem64[stack + frame.idr + bt.IndirectDraw.pipeline] = t0
+			t0 = mem64[stack + frame.ind_b + bt.Buffer.gpu_va]
+			mem64[stack + frame.idr + bt.IndirectDraw.args_va] = t0
+			t0 = 1
+			mem32[stack + frame.idr + bt.IndirectDraw.max_draws] = t0:32
+			t0 = bt.IndirectDrawCmd.SIZE
+			mem32[stack + frame.idr + bt.IndirectDraw.stride] = t0:32
+			t0 = mem64[stack + frame.idx_b + bt.Buffer.gpu_va]
+			mem64[stack + frame.idr + bt.IndirectDraw.ib_va] = t0
+			t0 = bt.IndexType.U32
+			mem32[stack + frame.idr + bt.IndirectDraw.idx_type] = t0:32
+			t0 = mem64[stack + frame.vb + bt.Buffer.gpu_va]
+			mem64[stack + frame.idr + bt.IndirectDraw.vb_va] = t0
+			t0 = 48
+			mem32[stack + frame.idr + bt.IndirectDraw.vb_stride] = t0:32
+
+			movi @t0, 0x40 // below VA_BASE: not a mapped slab, no host fallback
+			mem64[stack + frame.idr + bt.IndirectDraw.args_va] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.idr
+			invoke bf.draw_indirect
+			movi @t0, bt.Status.INVALID
+			if r0 ~= t0 then
+				err = 62
+				goto .fail
+			end
+
+			t0 = mem64[stack + frame.ind_b + bt.Buffer.gpu_va]
+			mem64[stack + frame.idr + bt.IndirectDraw.args_va] = t0
+			t0 = 8 // stride < IndirectDrawCmd.SIZE overlaps adjacent records
+			mem32[stack + frame.idr + bt.IndirectDraw.stride] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.idr
+			invoke bf.draw_indirect
+			movi @t0, bt.Status.INVALID
+			if r0 ~= t0 then
+				err = 63
+				goto .fail
+			end
+
+			t0 = bt.IndirectDrawCmd.SIZE
+			mem32[stack + frame.idr + bt.IndirectDraw.stride] = t0:32
+			movi @t0:32, 0x100000 // 20 MiB span cannot fit a mapped argument slab
+			mem32[stack + frame.idr + bt.IndirectDraw.max_draws] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.idr
+			invoke bf.draw_indirect
+			movi @t0, bt.Status.INVALID
+			if r0 ~= t0 then
+				err = 64
+				goto .fail
+			end
+
+			t0 = 1
+			mem32[stack + frame.idr + bt.IndirectDraw.max_draws] = t0:32
+			movi @t0, 0x80 // unmapped draw counter
+			mem64[stack + frame.idr + bt.IndirectDraw.count_va] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.idr
+			invoke bf.draw_indirect
+			movi @t0, bt.Status.INVALID
+			if r0 ~= t0 then
+				err = 65
+				goto .fail
+			end
+
+			// (b) Zero index_count / instance_count records are skipped, never a one-instance draw
+			p = mem64[stack + frame.ind_b + bt.Buffer.cpu_va]
+			t0 = 0
+			mem32[p + bt.IndirectDrawCmd.index_count] = t0:32
+			t0 = 1
+			mem32[p + bt.IndirectDrawCmd.instance_count] = t0:32
+			t0 = 0
+			mem32[p + bt.IndirectDrawCmd.first_index] = t0:32
+			mem32[p + bt.IndirectDrawCmd.vertex_offset] = t0:32
+			mem32[p + bt.IndirectDrawCmd.first_instance] = t0:32
+			t1 = p
+			t1 += 20
+			t0 = 3
+			mem32[t1 + bt.IndirectDrawCmd.index_count] = t0:32
+			t0 = 0
+			mem32[t1 + bt.IndirectDrawCmd.instance_count] = t0:32
+			mem32[t1 + bt.IndirectDrawCmd.first_index] = t0:32
+			mem32[t1 + bt.IndirectDrawCmd.vertex_offset] = t0:32
+			mem32[t1 + bt.IndirectDrawCmd.first_instance] = t0:32
+			t0 = 2
+			mem32[stack + frame.idr + bt.IndirectDraw.max_draws] = t0:32
+			t0 = 0
+			mem64[stack + frame.idr + bt.IndirectDraw.count_va] = t0
+
+			// Pass shape reused by (b), (c) and (d): clear tex_rt to opaque black
+			t0 = mem64[stack + frame.tex_rt + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + bt.Attach.tex] = t0
+			t0 = bt.Load.CLEAR
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+			movi @t0:32, 0x3F800000
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_a] = t0:32
+			t0 = 1
+			mem32[stack + frame.pass + bt.Pass.color_count] = t0:32
+			t0 = 64
+			mem32[stack + frame.pass + bt.Pass.vp + bt.Viewport.w] = t0:32
+			mem32[stack + frame.pass + bt.Pass.vp + bt.Viewport.h] = t0:32
+
+			a0 := dev
+			addr_stack @a1, frame.cmd
+			addr_stack @a2, frame.ib
+			invoke bf.begin
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.idr
+			invoke bf.draw_indirect
+			if r0 ~= bt.Status.OK then
+				err = 66
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			addr_stack @a0, frame.cmd
+			invoke bf.finish
+			a0 := dev
+			a1 = bt.Queue.GFX
+			addr_stack @a2, frame.cmd
+			addr_stack @a3, frame.fence
+			invoke bf.submit
+			a0 := dev
+			addr_stack @a1, frame.fence
+			movi @a2, -1
+			invoke bf.wait
+			p = mem64[stack + frame.tex_rt + bt.Texture.cpu_va]
+			t0:32 = mem32[p + (32 * 64 + 32) * 4]
+			movi @t1:32, 0xFF000000
+			if t0:32 ~= t1:32 then
+				err = 67
+				goto .fail
+			end
+
+			// (c) A mapped zero count clamps max_draws to 0: no draw at all
+			p = mem64[stack + frame.ind_b + bt.Buffer.cpu_va]
+			t0 = 3
+			mem32[p + bt.IndirectDrawCmd.index_count] = t0:32
+			t0 = 1
+			mem32[p + bt.IndirectDrawCmd.instance_count] = t0:32
+			t0 = 0
+			mem32[p + 256] = t0:32
+			t0 = mem64[stack + frame.ind_b + bt.Buffer.gpu_va]
+			movi @t1, 256
+			t0 += t1
+			mem64[stack + frame.idr + bt.IndirectDraw.count_va] = t0
+			a0 := dev
+			addr_stack @a1, frame.cmd
+			addr_stack @a2, frame.ib
+			invoke bf.begin
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.idr
+			invoke bf.draw_indirect
+			if r0 ~= bt.Status.OK then
+				err = 68
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			addr_stack @a0, frame.cmd
+			invoke bf.finish
+			a0 := dev
+			a1 = bt.Queue.GFX
+			addr_stack @a2, frame.cmd
+			addr_stack @a3, frame.fence
+			invoke bf.submit
+			a0 := dev
+			addr_stack @a1, frame.fence
+			movi @a2, -1
+			invoke bf.wait
+			p = mem64[stack + frame.tex_rt + bt.Texture.cpu_va]
+			t0:32 = mem32[p + (32 * 64 + 32) * 4]
+			movi @t1:32, 0xFF000000
+			if t0:32 ~= t1:32 then
+				err = 69
+				goto .fail
+			end
+
+			// (d) Inner draw failures propagate instead of returning OK
+			t0 = 0
+			mem64[stack + frame.idr + bt.IndirectDraw.count_va] = t0
+			t0 = 1
+			mem32[stack + frame.idr + bt.IndirectDraw.max_draws] = t0:32
+			a0 := dev
+			addr_stack @a1, frame.cmd
+			addr_stack @a2, frame.ib
+			invoke bf.begin
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			addr_stack @a0, frame.d
+			invoke dcpu.faults_ptr
+			p := r0
+			movi @t0:32, dcpu.FAULT_DRAW
+			mem32[p + dcpu.CpuFaults.inject_mask] = t0:32
+			movi @t0, bt.Status.TIMEOUT
+			mem32[p + dcpu.CpuFaults.inject_err] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.idr
+			invoke bf.draw_indirect
+			movi @t0, bt.Status.TIMEOUT
+			if r0 ~= t0 then
+				err = 78
+				goto .fail
+			end
+			movi @t0:32, 0
+			mem32[p + dcpu.CpuFaults.inject_mask] = t0:32
+			mem32[p + dcpu.CpuFaults.inject_err] = t0:32
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			addr_stack @a0, frame.cmd
+			invoke bf.finish
+			a0 := dev
+			a1 = bt.Queue.GFX
+			addr_stack @a2, frame.cmd
+			addr_stack @a3, frame.fence
+			invoke bf.submit
+			a0 := dev
+			addr_stack @a1, frame.fence
+			movi @a2, -1
+			invoke bf.wait
 
 			// ==== 2.7 bf.write_tex_table() + Filter.NEAREST sampling BGRA8 and R8 ====
 			// Create 4x4 BGRA8 texture filled with 0xFF2080E0 (R=0x20, G=0x80, B=0xE0, A=0xFF)
