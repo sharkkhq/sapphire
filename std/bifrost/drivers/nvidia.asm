@@ -191,6 +191,14 @@ if_abi linux
 		stack_net 0
 	end
 
+	contract _open_stream
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	contract copy
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -1210,6 +1218,37 @@ if_abi linux
 			ret
 		end
 
+	// Compute descriptors grow down from the aligned end of the same command slab.
+	assert be.NV_DESC_SLOT_BYTES == 1024
+	_open_stream:
+		do
+			let cmd @ abi.arg0, stream @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+			mem64[stream + nvcmd.PushStream.base] = t0
+			t0 = mem64[cmd + bt.Cmd.ib_cap]
+			t0 &= -256
+			t1:32 = mem32[cmd + bt.Cmd.aux0]
+			t1 <<= 10
+			if t1 >=u t0 then
+				r0 = bt.Status.OVERFLOW
+				ret
+			end
+			t0 -= t1
+			t1 = mem64[cmd + bt.Cmd.cursor]
+			if t1 >=u t0 then
+				r0 = bt.Status.OVERFLOW
+				ret
+			end
+			t0 >>= 2
+			t1 >>= 2
+			mem32[stream + nvcmd.PushStream.cap_dw] = t0:32
+			mem32[stream + nvcmd.PushStream.pos_dw] = t1:32
+			t0 = 0
+			mem32[stream + nvcmd.PushStream.err] = t0:32
+			r0 = bt.Status.OK
+			ret
+		end
+
 	scissor:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -1237,16 +1276,12 @@ if_abi linux
 				mem64[ps + NvPassState.sc + 8] = t0
 
 				// Emit hardware 3D scissor methods into PushStream
-				t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
-				mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
-				t0 = mem64[cmd + bt.Cmd.ib_cap]
-				t0 >>= 2
-				mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
-				t0 = mem64[cmd + bt.Cmd.cursor]
-				t0 >>= 2
-				mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
-				t0 = 0
-				mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+				a0 := cmd
+				addr_stack @a1, frame.stream
+				invoke _open_stream
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
 
 				addr_stack @a0, frame.stream
 				a1 = nvr.Subchannel.GRAPHICS
@@ -1325,16 +1360,12 @@ if_abi linux
 				mem32[ps + NvPassState.draw_count] = t0:32
 
 				// Open PushStream
-				t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
-				mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
-				t0 = mem64[cmd + bt.Cmd.ib_cap]
-				t0 >>= 2
-				mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
-				t0 = mem64[cmd + bt.Cmd.cursor]
-				t0 >>= 2
-				mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
-				t0 = 0
-				mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+				a0 := cmd
+				addr_stack @a1, frame.stream
+				invoke _open_stream
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
 
 				// Bind hardware 3D class on subchannel 0
 				t0 = mem64[st + br.BridgeState.gpu_dev_ptr]
@@ -1616,16 +1647,12 @@ if_abi linux
 				end
 				gp = mem64[r0 + bt.ResSlot.aux0]
 
-				t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
-				mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
-				t0 = mem64[cmd + bt.Cmd.ib_cap]
-				t0 >>= 2
-				mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
-				t0 = mem64[cmd + bt.Cmd.cursor]
-				t0 >>= 2
-				mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
-				t0 = 0
-				mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+				a0 := cmd
+				addr_stack @a1, frame.stream
+				invoke _open_stream
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
 
 				// Bind VS + optional PS on pipeline change
 				t0 = mem64[ps + NvPassState.last_pipe]
@@ -1735,16 +1762,12 @@ if_abi linux
 				end
 				t0:32 = mem32[ps + NvPassState.draw_count]
 				if t0:32 ~= 0 then
-					t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
-					mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
-					t0 = mem64[cmd + bt.Cmd.ib_cap]
-					t0 >>= 2
-					mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
-					t0 = mem64[cmd + bt.Cmd.cursor]
-					t0 >>= 2
-					mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
-					t0 = 0
-					mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+					a0 := cmd
+					addr_stack @a1, frame.stream
+					invoke _open_stream
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
 					addr_stack @a0, frame.stream
 					a1 = nvr.Subchannel.GRAPHICS
 					movi @a2, nvr.MTH_WAIT_FOR_IDLE
@@ -1785,33 +1808,25 @@ if_abi linux
 				cp := a1
 				t0:32 = mem32[cp + bt.Copy.kind]
 				if t0:32 == bt.CopyKind.FILL_U32 then
-					a0 = mem64[cp + bt.Copy.dst_va]
+					// REPORT_SEMAPHORE_A carries only eight high address bits.
+					t0 = mem64[cp + bt.Copy.dst_va]
 					a2 = mem64[cp + bt.Copy.bytes]
-					a1 = mem64[cp + bt.Copy.src_va]
-					if a0 == 0 then
-						r0 = bt.Status.INVALID
+					t0 += a2
+					movi @a2, 0x10000000000
+					if t0 >u a2 then
+						r0 = bt.Status.UNSUPPORTED
 						goto .done
 					end
-					a2 &= -4
-					t0 = 0
-					while t0 <u a2 do
-						mem32[a0 + t0] = a1:32
-						t0 += 4
-					end
-					r0 = bt.Status.OK
+					invoke br._fill_u32
 					goto .done
 				end
 				// Emit GPU Copy Engine DMA memcpy into PushStream
-				t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
-				mem64[stack + frame.stream + nvcmd.PushStream.base] = t0
-				t0 = mem64[cmd + bt.Cmd.ib_cap]
-				t0 >>= 2
-				mem32[stack + frame.stream + nvcmd.PushStream.cap_dw] = t0:32
-				t0 = mem64[cmd + bt.Cmd.cursor]
-				t0 >>= 2
-				mem32[stack + frame.stream + nvcmd.PushStream.pos_dw] = t0:32
-				t0 = 0
-				mem32[stack + frame.stream + nvcmd.PushStream.err] = t0:32
+				a0 := cmd
+				addr_stack @a1, frame.stream
+				invoke _open_stream
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
 				addr_stack @a0, frame.stream
 				a1 = mem64[cp + bt.Copy.src_va]
 				a2 = mem64[cp + bt.Copy.dst_va]

@@ -1699,19 +1699,8 @@ if_abi linux
 				end
 				t0:32 = mem32[a1 + bt.Copy.kind]
 				if t0:32 == bt.CopyKind.FILL_U32 then
-					a0 = mem64[a1 + bt.Copy.dst_va]
-					a2 = mem64[a1 + bt.Copy.bytes]
-					a1 = mem64[a1 + bt.Copy.src_va]
-					if a0 == 0 then
-						r0 = bt.Status.INVALID
-						goto .done
-					end
-					a2 &= -4
-					t0 = 0
-					while t0 <u a2 do
-						mem32[a0 + t0] = a1:32
-						t0 += 4
-					end
+					invoke br._fill_u32
+					goto .done
 				else
 					a0 = mem64[a1 + bt.Copy.dst_va]
 					a2 = mem64[a1 + bt.Copy.bytes]

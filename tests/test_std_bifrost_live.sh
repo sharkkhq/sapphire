@@ -51,6 +51,133 @@ EOF
 	"$KY" build --target "$abi" --gpu "$gpu" "$TMP/static_ops.asm" -o "$TMP/static_ops.bin"
 done
 
+# Real Intel/NVIDIA packet encoders, without opening a device. The destination is a GPU VA only.
+source "$ROOT/tests/test_common.sh"
+for family in intel nvidia; do
+	packet=16; low=4; high=8
+	if [ "$family" = nvidia ]; then packet=20; low=8; high=4; fi
+	cat > "$TMP/fill.asm" <<EOF
+import "std/elf64_exe.asm" as elf
+import "std/os/proc.asm" as proc
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
+import "std/bifrost/drivers/gpu_ops.asm" as bridge
+import "std/bifrost/drivers/$family.asm" as driver
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=mem_end)
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let cmd @ abi.s0, desc @ abi.s1, stream @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			addr.near @cmd, command
+			addr.near @desc, request
+			addr.near @stream, packets
+			addr.near @t0, device
+			mem64[cmd + bt.Cmd.dev] = t0
+			addr.near @a0, storage
+			mem64[t0 + bt.Device.state] = a0
+			a0 += bridge.BridgeState.cfg
+			invoke driver.fill_cfg
+			mem64[cmd + bt.Cmd.ib_cpu_va] = stream
+			t0 = 256
+			mem64[cmd + bt.Cmd.ib_cap] = t0
+			t0 = bt.CmdState.RECORDING
+			mem32[cmd + bt.Cmd.state] = t0:32
+			t0 = bt.CopyKind.FILL_U32
+			mem32[desc + bt.Copy.kind] = t0:32
+			movi @t0, 0x1200003000
+			mem64[desc + bt.Copy.dst_va] = t0
+			movi @t0, 0xabcd1234
+			mem64[desc + bt.Copy.src_va] = t0
+			t0 = 8
+			mem64[desc + bt.Copy.bytes] = t0
+			a0 := cmd
+			a1 := desc
+			invoke driver.copy
+			if r0 ~= 0 then
+				goto .fail
+			end
+			t0 = mem64[cmd + bt.Cmd.cursor]
+			// NVIDIA can prepend compute-window initialization on the first write.
+			if t0 <u $packet * 2 then
+				goto .fail
+			end
+			stream += t0
+			stream -= $packet * 2
+			t0:32 = mem32[stream + $low]
+			movi @t1, 0x3000
+			if t0 ~= t1 then
+				goto .fail
+			end
+			t0:32 = mem32[stream + $packet + $low]
+			movi @t1, 0x3004
+			if t0 ~= t1 then
+				goto .fail
+			end
+			t0:32 = mem32[stream + $packet + $high]
+			if t0 ~= 0x12 then
+				goto .fail
+			end
+			t0:32 = mem32[stream + $packet + 12]
+			t1:32 = mem32[desc + bt.Copy.src_va]
+			if t0 ~= t1 then
+				goto .fail
+			end
+			// A second fill must not repeat one-time backend initialization.
+			stream = mem64[cmd + bt.Cmd.cursor]
+			a0 := cmd
+			a1 := desc
+			invoke driver.copy
+			if r0 ~= 0 then
+				goto .fail
+			end
+			t0 = mem64[cmd + bt.Cmd.cursor]
+			t0 -= stream
+			if t0 ~= $packet * 2 then
+				goto .fail
+			end
+			t0 = 256 - $packet
+			mem64[cmd + bt.Cmd.cursor] = t0
+			a0 := cmd
+			a1 := desc
+			invoke driver.copy
+			movi @t1, bt.Status.OVERFLOW
+			if r0 ~= t1 then
+				goto .fail
+			end
+			t0 = mem64[cmd + bt.Cmd.cursor]
+			if t0 ~= 256 - $packet then
+				goto .fail
+			end
+			a0 = 0
+			invoke proc.exit
+			.fail:
+			a0 = 1
+			invoke proc.exit
+		end
+		ret
+	end
+emit proc.text
+emit core.text
+emit driver.core
+text_end:
+align 4096
+command:
+request = command + bt.Cmd.SIZE
+device = request + bt.Copy.SIZE
+storage = device + bt.Device.SIZE
+packets = storage + bridge.BridgeState.SIZE
+mem_end = packets + 256
+EOF
+	for abi in sysv_x64 aapcs64; do
+		"$KY" build --target "$abi" "$TMP/fill.asm" -o "$TMP/fill_$abi"
+		chmod +x "$TMP/fill_$abi"
+	done
+	run_x64 "$TMP/fill_sysv_x64"
+	run_a64 "$TMP/fill_aapcs64"
+done
+
 echo "=== 2. Build Bare-Metal Bifrost Live Silicon Test (Compute + 3D Raster + Multi-GPU Scoring) ==="
 cat > "$TMP/bf_live.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf

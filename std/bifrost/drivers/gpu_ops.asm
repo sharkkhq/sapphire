@@ -205,6 +205,13 @@ contract cb_gpu_1
 					stack_net 0
 				end
 
+				contract _fill_u32
+					inputs    abi.arg0, abi.arg1
+					outputs   abi.ret0
+					clobbers  abi.volatile, abi.lr, flags
+					stack_net 0
+				end
+
 				contract timestamp
 					inputs    abi.arg0, abi.arg1, abi.arg2
 					outputs   abi.ret0
@@ -266,9 +273,9 @@ contract cb_gpu_1
 						mem64[cb + gt.GpuCmdBuf.ib_cap_bytes] = t0
 						t0 = mem64[cmd + bt.Cmd.cursor]
 						mem64[cb + gt.GpuCmdBuf.cursor_bytes] = t0
-						t0 = 0
+						t0:32 = mem32[cmd + bt.Cmd.aux0]
 						mem32[cb + gt.GpuCmdBuf.dispatch_count] = t0:32
-						t0:32 = mem32[cmd + bt.Cmd.flags]
+						t0:32 = mem32[cmd + bt.Cmd.aux1]
 						mem32[cb + gt.GpuCmdBuf.flags] = t0:32
 						t0:32 = mem32[cmd + bt.Cmd.err]
 						mem32[cb + gt.GpuCmdBuf.err] = t0:32
@@ -280,8 +287,15 @@ contract cb_gpu_1
 				_cb_store:
 					do
 						let cmd @ abi.arg0, cb @ abi.arg1, t0 @ abi.t0
+						// Some encoders carve dispatch data from the tail of the packet buffer.
+						t0 = mem64[cb + gt.GpuCmdBuf.ib_cap_bytes]
+						mem64[cmd + bt.Cmd.ib_cap] = t0
 						t0 = mem64[cb + gt.GpuCmdBuf.cursor_bytes]
 						mem64[cmd + bt.Cmd.cursor] = t0
+						t0:32 = mem32[cb + gt.GpuCmdBuf.dispatch_count]
+						mem32[cmd + bt.Cmd.aux0] = t0:32
+						t0:32 = mem32[cb + gt.GpuCmdBuf.flags]
+						mem32[cmd + bt.Cmd.aux1] = t0:32
 						t0:32 = mem32[cb + gt.GpuCmdBuf.err]
 						mem32[cmd + bt.Cmd.err] = t0:32
 						ret
@@ -1016,6 +1030,7 @@ contract cb_gpu_1
 							mem64[stack + frame.gb + gt.GpuBuffer.size] = t0
 							t0 = 0
 							mem64[stack + frame.gb + gt.GpuBuffer.offset] = t0
+							mem64[stack + frame.gb + gt.GpuBuffer.flags] = t0
 							t0 = mem64[st + BridgeState.cfg + BridgeCfg.gops + gt.GpuBackendOps.fn_cmd_begin]
 							if t0 == 0 then
 								r0 = bt.Status.UNSUPPORTED
@@ -1040,10 +1055,11 @@ contract cb_gpu_1
 							t0 = 0
 							mem64[cmd + bt.Cmd.cursor] = t0
 							mem64[cmd + bt.Cmd.cur_pipe] = t0
-							t0:32 = mem32[stack + frame.cb + gt.GpuCmdBuf.flags]
 							mem32[cmd + bt.Cmd.flags] = t0:32
-							t0 = 0
-							mem32[cmd + bt.Cmd.err] = t0:32
+							// Keep backend flags and dispatch count separate from Core's packet flags.
+							a0 := cmd
+							addr_stack @a1, frame.cb
+							invoke _cb_store
 							t0 = bt.CmdState.RECORDING
 							mem32[cmd + bt.Cmd.state] = t0:32
 							r0 = bt.Status.OK
@@ -1260,6 +1276,77 @@ contract cb_gpu_1
 						ret
 					end
 
+				// Record into a local cursor. A failed packet must not publish a partial fill.
+				_fill_u32:
+					do
+						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+						let cmd @ abi.s0, dst @ abi.s1, remaining @ abi.s2, value @ abi.s3, writer @ abi.s4
+						let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf), align 16
+							cmd := a0
+							dst = mem64[a1 + bt.Copy.dst_va]
+							remaining = mem64[a1 + bt.Copy.bytes]
+							value:32 = mem32[a1 + bt.Copy.src_va]
+							r0 = bt.Status.INVALID
+							t0:32 = mem32[cmd + bt.Cmd.state]
+							if t0:32 ~= bt.CmdState.RECORDING then
+								goto .done
+							end
+							if remaining == 0 then
+								r0 = bt.Status.OK
+								goto .done
+							end
+							if dst == 0 then
+								goto .done
+							end
+							t0 := dst
+							t0 |= remaining
+							t0 &= 3
+							if t0 ~= 0 then
+								goto .done
+							end
+							t1 := dst
+							t1 += remaining
+							if t1 <u dst then
+								goto .done
+							end
+							t0 = mem64[cmd + bt.Cmd.dev]
+							if t0 == 0 then
+								goto .done
+							end
+							t0 = mem64[t0 + bt.Device.state]
+							if t0 == 0 then
+								goto .done
+							end
+							writer = mem64[t0 + BridgeState.cfg + BridgeCfg.gops + gt.GpuBackendOps.fn_cmd_write32]
+							if writer == 0 then
+								r0 = bt.Status.UNSUPPORTED
+								goto .done
+							end
+							a0 := cmd
+							addr_stack @a1, frame.cb
+							invoke _cb_load
+							while remaining ~= 0 do
+								addr_stack @a0, frame.cb
+								a1 := dst
+								a2 := value
+								invoke_ind @writer // advise:contract cb_gpu_3
+								if r0 ~= 0 then
+									r0 = bt.Status.OVERFLOW
+									goto .done
+								end
+								dst += 4
+								remaining -= 4
+							end
+							a0 := cmd
+							addr_stack @a1, frame.cb
+							invoke _cb_store
+							r0 = bt.Status.OK
+							.done:
+						end
+						ret
+					end
+
 				timestamp:
 					do
 						let a0 @ abi.arg0, a1 @ abi.arg1
@@ -1277,10 +1364,16 @@ contract cb_gpu_1
 							addr_stack @a1, frame.cb
 							invoke _cb_load
 							t0 = mem64[st + BridgeState.cfg + BridgeCfg.gops + gt.GpuBackendOps.fn_cmd_timestamp]
-							if t0 ~= 0 then
-								addr_stack @a0, frame.cb
-								a1 := dst
-								invoke_ind @t0 // advise:contract cb_gpu_2
+							if t0 == 0 then
+								r0 = bt.Status.UNSUPPORTED
+								goto .done
+							end
+							addr_stack @a0, frame.cb
+							a1 := dst
+							invoke_ind @t0 // advise:contract cb_gpu_2
+							if r0 ~= 0 then
+								r0 = bt.Status.OVERFLOW
+								goto .done
 							end
 							a0 := cmd
 							addr_stack @a1, frame.cb
