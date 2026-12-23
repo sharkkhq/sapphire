@@ -934,6 +934,17 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	}
 	if post.post_init(&st.pchain, &pcfg) ~= bt.OK then out.err_code = 61; return 61 end
 
+	// Failed rebinding preserves the live targets and releases only the replacements.
+	local old_hdr = st.pchain.hdr_tex.handle
+	local old_size = st.pchain.tex_tbl_buf.size
+	local old_alive = st.dev.res_alive
+	st.pchain.tex_tbl_buf.size = old_size - 1
+	if post.post_resize(&st.pchain, 3, 1) ~= bt.ERR_OVERFLOW then return 210 end
+	if st.dev.res_alive ~= old_alive or st.pchain.width ~= 128 or st.pchain.hdr_tex.handle.gen ~= old_hdr.gen then return 211 end
+	st.pchain.tex_tbl_buf.size = old_size
+	if post.post_resize(&st.pchain, 3, 1) ~= bt.OK or st.pchain.bloom_h ~= 1 then return 212 end
+	if post.post_resize(&st.pchain, 128, 128) ~= bt.OK or st.dev.res_alive ~= old_alive then return 213 end
+
 	// Shared slab for LineBatcher, PointBatcher, Ui2dBatcher, and GpuProfiler timestamps
 	local aux_slab: bt.Slab
 	if bf.alloc_slab(&st.dev, 524288, bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_GPU, &aux_slab) ~= bt.OK then out.err_code = 62; return 62 end

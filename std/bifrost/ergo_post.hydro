@@ -47,6 +47,10 @@ union PostF32Bits
 	u: u32
 end
 
+struct PostTables
+	bytes: [POST_TEX_TBL_SLOTS * POST_TEX_TBL_STRIDE]u8
+end
+
 struct PostTexSet
 	hdr:     bt.Texture
 	bloom_a: bt.Texture
@@ -223,60 +227,33 @@ function frustum_test_node_simd(f: *const three.Frustum, nd: *const three.SceneN
 	return true
 end
 
-function post_bake_tex_tables(p: *PostChain): i32
-	// Slot 0: [hdr_tex]
-	// Slot 1: [bloom_a]
-	// Slot 2: [bloom_b]
-	// Slot 3: [hdr_tex, bloom_a]
-	// Slot 4: [hdr_tex, bloom_b]
-	local sub: bt.Buffer = {
-		gpu_va = p.tex_tbl_buf.gpu_va,
-		cpu_va = p.tex_tbl_buf.cpu_va,
-		size   = POST_TEX_TBL_STRIDE,
-		offset = p.tex_tbl_buf.offset,
-		handle = p.tex_tbl_buf.handle,
-		mem    = p.tex_tbl_buf.mem,
-		_pad0  = 0
-	}
+// Stage all five tables before publishing any replacement descriptors.
+function post_bake_tex_tables(p: *PostChain, targets: *const PostTexSet): i32
+	if p.tex_tbl_buf.cpu_va == 0 then return bt.ERR_INVALID end
+	if p.tex_tbl_buf.size < (sizeof(PostTables) as u64) then return bt.ERR_OVERFLOW end
+	local staged: PostTables = { ..0 }
+	local sub: bt.Buffer = { cpu_va = (&staged) as u64, size = POST_TEX_TBL_STRIDE, ..0 }
+	local hdr: bt.TexBinding = { tex = (&targets.hdr) as u64, filter = bt.FILTER_LINEAR, wrap = 1 }
+	local bloom_a: bt.TexBinding = { tex = (&targets.bloom_a) as u64, filter = bt.FILTER_LINEAR, wrap = 1 }
+	local bloom_b: bt.TexBinding = { tex = (&targets.bloom_b) as u64, filter = bt.FILTER_LINEAR, wrap = 1 }
 	local binds: [2]bt.TexBinding
-
-	// Slot 0: hdr_tex
-	binds[0] = { tex = (&p.hdr_tex) as u64, filter = 1, wrap = 1 }
-	local rc = bf.write_tex_table(p.dev, &sub, &binds[0], 1)
-	if rc ~= bt.OK then return rc end
-
-	// Slot 1: bloom_a
-	sub.gpu_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE
-	sub.cpu_va = p.tex_tbl_buf.cpu_va + POST_TEX_TBL_STRIDE
-	sub.offset = p.tex_tbl_buf.offset + POST_TEX_TBL_STRIDE
-	binds[0] = { tex = (&p.bloom_a) as u64, filter = 1, wrap = 1 }
-	rc = bf.write_tex_table(p.dev, &sub, &binds[0], 1)
-	if rc ~= bt.OK then return rc end
-
-	// Slot 2: bloom_b
-	sub.gpu_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 2
-	sub.cpu_va = p.tex_tbl_buf.cpu_va + POST_TEX_TBL_STRIDE * 2
-	sub.offset = p.tex_tbl_buf.offset + POST_TEX_TBL_STRIDE * 2
-	binds[0] = { tex = (&p.bloom_b) as u64, filter = 1, wrap = 1 }
-	rc = bf.write_tex_table(p.dev, &sub, &binds[0], 1)
-	if rc ~= bt.OK then return rc end
-
-	// Slot 3: [hdr_tex, bloom_a]
-	sub.gpu_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 3
-	sub.cpu_va = p.tex_tbl_buf.cpu_va + POST_TEX_TBL_STRIDE * 3
-	sub.offset = p.tex_tbl_buf.offset + POST_TEX_TBL_STRIDE * 3
-	binds[0] = { tex = (&p.hdr_tex) as u64, filter = 1, wrap = 1 }
-	binds[1] = { tex = (&p.bloom_a) as u64, filter = 1, wrap = 1 }
-	rc = bf.write_tex_table(p.dev, &sub, &binds[0], 2)
-	if rc ~= bt.OK then return rc end
-
-	// Slot 4: [hdr_tex, bloom_b]
-	sub.gpu_va = p.tex_tbl_buf.gpu_va + POST_TEX_TBL_STRIDE * 4
-	sub.cpu_va = p.tex_tbl_buf.cpu_va + POST_TEX_TBL_STRIDE * 4
-	sub.offset = p.tex_tbl_buf.offset + POST_TEX_TBL_STRIDE * 4
-	binds[0] = { tex = (&p.hdr_tex) as u64, filter = 1, wrap = 1 }
-	binds[1] = { tex = (&p.bloom_b) as u64, filter = 1, wrap = 1 }
-	return bf.write_tex_table(p.dev, &sub, &binds[0], 2)
+	// Bright, blur A/B, composite A/B.
+	for slot in 0 ..< POST_TEX_TBL_SLOTS do
+		local count: u32 = 1
+		binds[0] = hdr
+		if slot == 1 then binds[0] = bloom_a end
+		if slot == 2 then binds[0] = bloom_b end
+		if slot >= 3 then
+			count = 2
+			if slot == 3 then binds[1] = bloom_a else binds[1] = bloom_b end
+		end
+		local rc = bf.write_tex_table(p.dev, &sub, &binds[0], count)
+		if rc ~= bt.OK then return rc end
+		sub.cpu_va += POST_TEX_TBL_STRIDE
+	end
+	local dst = p.tex_tbl_buf.cpu_va as *PostTables
+	dst.* = staged
+	return bt.OK
 end
 
 function post_alloc_textures(dev: *bt.Device, w: u32, h: u32, out_set: *PostTexSet): i32
@@ -429,7 +406,7 @@ export function post_init(p: *PostChain, cfg: *const PostConfig): i32
 	end
 
 	local bd_tbl: bt.BufferDesc = {
-		size  = POST_TEX_TBL_SLOTS * POST_TEX_TBL_STRIDE,
+		size  = sizeof(PostTables) as u64,
 		mem   = bt.MEM_UPLOAD,
 		align = 128,
 		..0
@@ -440,7 +417,7 @@ export function post_init(p: *PostChain, cfg: *const PostConfig): i32
 		return rc
 	end
 
-	rc = post_bake_tex_tables(p)
+	rc = post_bake_tex_tables(p, &tset)
 	if rc ~= bt.OK then
 		post_destroy(p)
 		return rc
@@ -459,6 +436,13 @@ export function post_resize(p: *PostChain, width: u32, height: u32): i32
 	local tset: PostTexSet
 	local rc = post_alloc_textures(p.dev, width, height, &tset)
 	if rc ~= bt.OK then return rc end
+	rc = post_bake_tex_tables(p, &tset)
+	if rc ~= bt.OK then
+		bf.free_texture(p.dev, &tset.bloom_b)
+		bf.free_texture(p.dev, &tset.bloom_a)
+		bf.free_texture(p.dev, &tset.hdr)
+		return rc
+	end
 
 	if p.bloom_b.handle.gen ~= 0 then bf.free_texture(p.dev, &p.bloom_b) end
 	if p.bloom_a.handle.gen ~= 0 then bf.free_texture(p.dev, &p.bloom_a) end
@@ -474,7 +458,7 @@ export function post_resize(p: *PostChain, width: u32, height: u32): i32
 	if p.bloom_w == 0 then p.bloom_w = 1 end
 	if p.bloom_h == 0 then p.bloom_h = 1 end
 
-	return post_bake_tex_tables(p)
+	return bt.OK
 end
 
 export function post_set_params(p: *PostChain, params: *const PostParams): i32
