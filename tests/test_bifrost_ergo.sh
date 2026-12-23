@@ -371,6 +371,10 @@ end
 export struct ErgoReport
 	hash:           u64
 	gpu_ns:         u64
+	cull_shadow_ns: u64
+	main_ns: u64
+	post_ns: u64
+	ui_ns: u64
 	culled_count:   u32
 	shadow_lit_px:  u32
 	inst_lit_px:    u32
@@ -1885,13 +1889,16 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 333 end
 	cpy.dst_va = spot_rb.gpu_va
 	if bf.copy(&st.cmd, &cpy) ~= bt.OK then return 334 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 1 then return 345 end
 
 	// HDR Main Pass (Indirect Culled + 16x Hardware Instanced + Lines/Points)
 	if st.renderer:record_scene(&st.scene, &st.cam, &st.fctx) ~= bt.OK then out.err_code = 131; return 131 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 2 then return 346 end
 	// PostChain (Bright -> Dual-Kawase Blur -> ACES -> rt_ldr)
 	local ldr_h = ui2d.pack_handle(rt_ldr.handle.id, rt_ldr.handle.gen)
 	if post.post_record(&st.pchain, &st.cmd, ldr_h) ~= bt.OK then out.err_code = 132; return 132 end
 	if bf.barrier(&st.cmd, bt.BARRIER_GFX) ~= bt.OK then out.err_code = 133; return 133 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 3 then return 347 end
 	// UI2D SDF Glyph Overlay (Load.KEEP!)
 	if ui2d.flush(&st.uib, &st.cmd, ldr_h, 0) ~= bt.OK then out.err_code = 134; return 134 end
 	if dbg.profiler_mark(&st.prof, &st.cmd, 1) < 0 then out.err_code = 135; return 135 end
@@ -1948,7 +1955,11 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	end
 	out.inst_lit_px = inst_lit
 	out.sdf_lit_px  = sdf_lit
-	out.gpu_ns      = dbg.profiler_delta_ns(&st.prof, 0, 1)
+	out.gpu_ns = dbg.profiler_delta_ns(&st.prof, 0, 4)
+	out.cull_shadow_ns = dbg.profiler_delta_ns(&st.prof, 0, 1)
+	out.main_ns = dbg.profiler_delta_ns(&st.prof, 1, 2)
+	out.post_ns = dbg.profiler_delta_ns(&st.prof, 2, 3)
+	out.ui_ns = dbg.profiler_delta_ns(&st.prof, 3, 4)
 	out.hash        = hash_bgra_rect(rt_ldr.cpu_va, rt_ldr.pitch, 256, 256, 0xCBF29CE484222325)
 
 	// ---- 10. Teardown & Leak Check (dev.res_alive == 0!) ----
@@ -2601,6 +2612,22 @@ _start:
 			a2:32 = mem32[stack + frame.rep + rt.ErgoReport.sdf_lit_px]
 			invoke _print_kv_dec
 
+			addr.near @a0, msg_cull_shadow_time
+			a1 = 15
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.cull_shadow_ns]
+			invoke _print_kv_dec
+			addr.near @a0, msg_main_time
+			a1 = 8
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.main_ns]
+			invoke _print_kv_dec
+			addr.near @a0, msg_post_time
+			a1 = 8
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.post_ns]
+			invoke _print_kv_dec
+			addr.near @a0, msg_ui_time
+			a1 = 6
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.ui_ns]
+			invoke _print_kv_dec
 			addr.near @a0, msg_ns
 			a1 = 7
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.gpu_ns]
@@ -2674,6 +2701,10 @@ msg_cull: byte "CULLED_COUNT="
 msg_shad: byte "SHADOW_LIT_PX="
 msg_inst: byte "INST_LIT_PX="
 msg_sdf:  byte "SDF_LIT_PX="
+msg_cull_shadow_time: byte "CULL_SHADOW_NS="
+msg_main_time: byte "MAIN_NS="
+msg_post_time: byte "POST_NS="
+msg_ui_time: byte "UI_NS="
 msg_ns:   byte "GPU_NS="
 msg_res:  byte "RES_ALIVE="
 msg_fail: byte "FAIL="

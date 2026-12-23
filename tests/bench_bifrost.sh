@@ -6,7 +6,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KY="${SAPPHIRE:-$ROOT/sapphire}"
 HYDRO="${HYDRO:-$ROOT/hydro}"
 JSON_OUT="${1:-/tmp/opencode/bifrost_bench.json}"
-TMP="$(mktemp -d /tmp/opencode/bench_bifrost.XXXXXX)"
+mkdir -p "$(dirname "$JSON_OUT")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/bench_bifrost.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 cat > "$TMP/bench_core.hydro" <<'EOF'
@@ -140,19 +141,19 @@ function bench_compute(dev: *bt.Device, sh: *const BenchShaders, out: *BenchResu
 	local d_tiny: bt.Dispatch = { pipeline = cs_pipe, gx = 1, gy = 1, gz = 1, push_ptr = (&unif[0]) as u64, push_bytes = 4, ..0 }
 	d_tiny.buf_va[0] = fb.gpu_va
 	for _ in 0 ..< 20 do
-		bf.begin(dev, &cmd, &ibs[0])
-		bf.dispatch(&cmd, &d_tiny)
-		bf.finish(&cmd)
-		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence)
-		bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(dev, &cmd, &ibs[0]) ~= bt.OK then return 70 end
+		if bf.dispatch(&cmd, &d_tiny) ~= bt.OK then return 70 end
+		if bf.finish(&cmd) ~= bt.OK then return 70 end
+		if bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence) ~= bt.OK then return 70 end
+		if bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 	local rt0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 200 do
-		bf.begin(dev, &cmd, &ibs[0])
-		bf.dispatch(&cmd, &d_tiny)
-		bf.finish(&cmd)
-		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence)
-		bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(dev, &cmd, &ibs[0]) ~= bt.OK then return 70 end
+		if bf.dispatch(&cmd, &d_tiny) ~= bt.OK then return 70 end
+		if bf.finish(&cmd) ~= bt.OK then return 70 end
+		if bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence) ~= bt.OK then return 70 end
+		if bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 	local rt1 = ostime.clock_monotonic_ns()
 	out.rt_wall_ns = rt1 - rt0
@@ -162,11 +163,11 @@ function bench_compute(dev: *bt.Device, sh: *const BenchShaders, out: *BenchResu
 	local d_full: bt.Dispatch = { pipeline = cs_pipe, gx = 240, gy = 135, gz = 1, push_ptr = (&unif[0]) as u64, push_bytes = 4, ..0 }
 	d_full.buf_va[0] = fb.gpu_va
 	for _ in 0 ..< 10 do
-		bf.begin(dev, &cmd, &ibs[0])
-		bf.dispatch(&cmd, &d_full)
-		bf.finish(&cmd)
-		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence)
-		bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(dev, &cmd, &ibs[0]) ~= bt.OK then return 70 end
+		if bf.dispatch(&cmd, &d_full) ~= bt.OK then return 70 end
+		if bf.finish(&cmd) ~= bt.OK then return 70 end
+		if bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence) ~= bt.OK then return 70 end
+		if bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 
 	local tsp = ts.cpu_va as *const u64
@@ -174,13 +175,13 @@ function bench_compute(dev: *bt.Device, sh: *const BenchShaders, out: *BenchResu
 	local c0 = ostime.clock_monotonic_ns()
 	for i in 0 ..< 100 do
 		local s0 = ostime.clock_monotonic_ns()
-		bf.begin(dev, &cmd, &ibs[0])
-		bf.timestamp(&cmd, ts.gpu_va, 0)
-		bf.dispatch(&cmd, &d_full)
-		bf.timestamp(&cmd, ts.gpu_va + 8, 0)
-		bf.finish(&cmd)
-		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence)
-		bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(dev, &cmd, &ibs[0]) ~= bt.OK then return 70 end
+		if bf.timestamp(&cmd, ts.gpu_va, 0) ~= bt.OK then return 70 end
+		if bf.dispatch(&cmd, &d_full) ~= bt.OK then return 70 end
+		if bf.timestamp(&cmd, ts.gpu_va + 8, 0) ~= bt.OK then return 70 end
+		if bf.finish(&cmd) ~= bt.OK then return 70 end
+		if bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence) ~= bt.OK then return 70 end
+		if bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 		local s1 = ostime.clock_monotonic_ns()
 		samples[i as usize] = s1 - s0
 		tot_ticks1 = tot_ticks1 + (tsp[1] - tsp[0])
@@ -208,20 +209,20 @@ function bench_compute(dev: *bt.Device, sh: *const BenchShaders, out: *BenchResu
 	for i in 0 ..< 100 do
 		local slot = (i & 3) as usize
 		if i >= 4 then
-			bf.wait(dev, &fences[slot], 0xFFFFFFFFFFFFFFFF)
+			if bf.wait(dev, &fences[slot], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 			local t_off = (slot * 2) as usize
 			tot_ticks4 = tot_ticks4 + (tsp[t_off + 1] - tsp[t_off])
 		end
 		local ts_va = ts.gpu_va + ((slot as u64) * 16)
-		bf.begin(dev, &cmd, &ibs[slot])
-		bf.timestamp(&cmd, ts_va, 0)
-		bf.dispatch(&cmd, &d_full)
-		bf.timestamp(&cmd, ts_va + 8, 0)
-		bf.finish(&cmd)
-		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fences[slot])
+		if bf.begin(dev, &cmd, &ibs[slot]) ~= bt.OK then return 70 end
+		if bf.timestamp(&cmd, ts_va, 0) ~= bt.OK then return 70 end
+		if bf.dispatch(&cmd, &d_full) ~= bt.OK then return 70 end
+		if bf.timestamp(&cmd, ts_va + 8, 0) ~= bt.OK then return 70 end
+		if bf.finish(&cmd) ~= bt.OK then return 70 end
+		if bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fences[slot]) ~= bt.OK then return 70 end
 	end
 	for slot in 0 ..< 4 do
-		bf.wait(dev, &fences[slot as usize], 0xFFFFFFFFFFFFFFFF)
+		if bf.wait(dev, &fences[slot as usize], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 		local t_off = ((slot as usize) * 2)
 		tot_ticks4 = tot_ticks4 + (tsp[t_off + 1] - tsp[t_off])
 	end
@@ -243,24 +244,24 @@ function bench_compute(dev: *bt.Device, sh: *const BenchShaders, out: *BenchResu
 
 	// Warmup 10 dispatches to local GDDR6 VRAM
 	for _ in 0 ..< 10 do
-		bf.begin(dev, &cmd, &ibs[0])
-		bf.dispatch(&cmd, &d_vram)
-		bf.finish(&cmd)
-		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence)
-		bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(dev, &cmd, &ibs[0]) ~= bt.OK then return 70 end
+		if bf.dispatch(&cmd, &d_vram) ~= bt.OK then return 70 end
+		if bf.finish(&cmd) ~= bt.OK then return 70 end
+		if bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence) ~= bt.OK then return 70 end
+		if bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 
 	// 1D. 1-deep sync (100 timed)
 	local tot_vticks1: u64 = 0
 	local vc0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 100 do
-		bf.begin(dev, &cmd, &ibs[0])
-		bf.timestamp(&cmd, ts.gpu_va, 0)
-		bf.dispatch(&cmd, &d_vram)
-		bf.timestamp(&cmd, ts.gpu_va + 8, 0)
-		bf.finish(&cmd)
-		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence)
-		bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(dev, &cmd, &ibs[0]) ~= bt.OK then return 70 end
+		if bf.timestamp(&cmd, ts.gpu_va, 0) ~= bt.OK then return 70 end
+		if bf.dispatch(&cmd, &d_vram) ~= bt.OK then return 70 end
+		if bf.timestamp(&cmd, ts.gpu_va + 8, 0) ~= bt.OK then return 70 end
+		if bf.finish(&cmd) ~= bt.OK then return 70 end
+		if bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fence) ~= bt.OK then return 70 end
+		if bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 		tot_vticks1 = tot_vticks1 + (tsp[1] - tsp[0])
 	end
 	local vc1 = ostime.clock_monotonic_ns()
@@ -273,20 +274,20 @@ function bench_compute(dev: *bt.Device, sh: *const BenchShaders, out: *BenchResu
 	for i in 0 ..< 100 do
 		local slot = (i & 3) as usize
 		if i >= 4 then
-			bf.wait(dev, &fences[slot], 0xFFFFFFFFFFFFFFFF)
+			if bf.wait(dev, &fences[slot], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 			local t_off = (slot * 2) as usize
 			tot_vticks4 = tot_vticks4 + (tsp[t_off + 1] - tsp[t_off])
 		end
 		local ts_va = ts.gpu_va + ((slot as u64) * 16)
-		bf.begin(dev, &cmd, &ibs[slot])
-		bf.timestamp(&cmd, ts_va, 0)
-		bf.dispatch(&cmd, &d_vram)
-		bf.timestamp(&cmd, ts_va + 8, 0)
-		bf.finish(&cmd)
-		bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fences[slot])
+		if bf.begin(dev, &cmd, &ibs[slot]) ~= bt.OK then return 70 end
+		if bf.timestamp(&cmd, ts_va, 0) ~= bt.OK then return 70 end
+		if bf.dispatch(&cmd, &d_vram) ~= bt.OK then return 70 end
+		if bf.timestamp(&cmd, ts_va + 8, 0) ~= bt.OK then return 70 end
+		if bf.finish(&cmd) ~= bt.OK then return 70 end
+		if bf.submit(dev, bt.QUEUE_COMPUTE, &cmd, &fences[slot]) ~= bt.OK then return 70 end
 	end
 	for slot in 0 ..< 4 do
-		bf.wait(dev, &fences[slot as usize], 0xFFFFFFFFFFFFFFFF)
+		if bf.wait(dev, &fences[slot as usize], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 		local t_off = ((slot as usize) * 2)
 		tot_vticks4 = tot_vticks4 + (tsp[t_off + 1] - tsp[t_off])
 	end
@@ -367,15 +368,15 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 	local mdr: bt.Draw = { pipeline = std_pipe, vb_va = geo_box.vb_va, ib_va = geo_box.ib_va, idx_type = bt.IDX_U32, count = 36, instances = 1, vb_stride = three.VERTEX_STRIDE, ..0 }
 	local rr0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 50 do
-		bf.begin(dev, &mcmd, &renderer.ib_buf)
-		bf.begin_pass(&mcmd, &mp)
+		if bf.begin(dev, &mcmd, &renderer.ib_buf) ~= bt.OK then return 70 end
+		if bf.begin_pass(&mcmd, &mp) ~= bt.OK then return 70 end
 		for di in 0 ..< 1000 do
 			local uva = renderer.ubo_slab.gpu_va + ((di as u64) << 8)
-			bf.constants(&mcmd, 3, uva as *const u8, 256)
-			bf.draw(&mcmd, &mdr)
+			if bf.constants(&mcmd, 3, uva as *const u8, 256) ~= bt.OK then return 70 end
+			if bf.draw(&mcmd, &mdr) ~= bt.OK then return 70 end
 		end
-		bf.end_pass(&mcmd)
-		bf.finish(&mcmd)
+		if bf.end_pass(&mcmd) ~= bt.OK then return 70 end
+		if bf.finish(&mcmd) ~= bt.OK then return 70 end
 	end
 	local rr1 = ostime.clock_monotonic_ns()
 	out.raw_rec_ns   = rr1 - rr0
@@ -430,21 +431,21 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 	local dnodes_p = (&arena[2228224]) as *three.SceneNode
 	local dscene: three.Scene
 	dscene:init(dnodes_p, 2048, lights_p, 8)
-	local roots8: [4]u64
+	local deep_root: u64 = 0
 	for ch_i in 0 ..< 250 do
 		local prev: u64 = 0
 		for d in 0 ..< 8 do
 			local nh = dscene:add_group()
 			dscene:set_position(nh, 0.1, 0.0, 0.0)
 			if prev ~= 0 then dscene:set_parent(nh, prev) end
-			if d == 0 and ch_i < 4 then roots8[ch_i as usize] = nh end
+			if d == 0 and ch_i == 0 then deep_root = nh end
 			prev = nh
 		end
 	end
 	dscene:update_world_matrices()
 	local sd0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 100 do
-		dscene:rotate_y(roots8[0], 0.002)
+		dscene:rotate_y(deep_root, 0.002)
 		dscene:update_world_matrices()
 	end
 	local sd1 = ostime.clock_monotonic_ns()
@@ -461,7 +462,7 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 		local wf: bt.Fence
 		local wrc = renderer:render_to_target(&scene, &cam, ctex_h, &wf)
 		if wrc ~= bt.OK then return 100 - wrc end
-		bf.wait(dev, &wf, 0xFFFFFFFFFFFFFFFF)
+		if bf.wait(dev, &wf, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 
 	local tot_rec: u64 = 0
@@ -472,7 +473,7 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 		local grc = renderer:render_to_target(&scene, &cam, ctex_h, &f)
 		local f_rec = ostime.clock_monotonic_ns()
 		if grc ~= bt.OK then return 120 - grc end
-		bf.wait(dev, &f, 0xFFFFFFFFFFFFFFFF)
+		if bf.wait(dev, &f, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 		local f1 = ostime.clock_monotonic_ns()
 		tot_rec = tot_rec + (f_rec - f0)
 		samples[i as usize] = f1 - f0
@@ -490,7 +491,7 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 	local vtex_h = (rt_ver.handle.id as u64) | ((rt_ver.handle.gen as u64) << 32)
 	local vf: bt.Fence
 	if renderer:render_to_target(&scene, &cam, vtex_h, &vf) ~= bt.OK then return 26 end
-	bf.wait(dev, &vf, 0xFFFFFFFFFFFFFFFF)
+	if bf.wait(dev, &vf, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	local vp = rt_ver.cpu_va as *const u32
 	local lit_px: u32 = 0
 	local row360 = (360 as usize) * ((rt_ver.pitch >> 2) as usize)
@@ -506,13 +507,13 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 		local mrc = renderer:render(&scene, &cam)
 		if mrc ~= bt.OK then return 140 - mrc end
 	end
-	bf.drain(&sc)
+	if bf.drain(&sc) ~= bt.OK then return 70 end
 	local mb0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 60 do
 		local mrc = renderer:render(&scene, &cam)
 		if mrc ~= bt.OK then return 160 - mrc end
 	end
-	bf.drain(&sc)
+	if bf.drain(&sc) ~= bt.OK then return 70 end
 	local mb1 = ostime.clock_monotonic_ns()
 	out.gfx720_mb_ns     = mb1 - mb0
 	out.gfx720_mb_frames = 60
@@ -529,18 +530,18 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 	local pfences: [3]bt.Fence
 	for i in 0 ..< 6 do
 		local sl = (i % 3) as usize
-		if i >= 3 then bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) end
+		if i >= 3 then if bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end end
 		if renderer:render_to_target(&scene, &cam, c1080_h, &pfences[sl]) ~= bt.OK then return 30 end
 	end
-	for sl in 0 ..< 3 do bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) end
+	for sl in 0 ..< 3 do if bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end end
 
 	local f1080_0 = ostime.clock_monotonic_ns()
 	for i in 0 ..< 60 do
 		local sl = (i % 3) as usize
-		if i >= 3 then bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) end
+		if i >= 3 then if bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end end
 		if renderer:render_to_target(&scene, &cam, c1080_h, &pfences[sl]) ~= bt.OK then return 31 end
 	end
-	for sl in 0 ..< 3 do bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) end
+	for sl in 0 ..< 3 do if bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end end
 	local f1080_1 = ostime.clock_monotonic_ns()
 	out.gfx1080_vram_ns = f1080_1 - f1080_0
 	out.gfx1080_frames  = 60
@@ -559,7 +560,7 @@ end
 // ============================================================================
 // Bench 5: Per-ISA On-Device Portable ShaderIr Lowering (4 ISAs x 100 iters)
 // ============================================================================
-function bench_shader_lower(sh: *const BenchShaders, scratch: u64, out: *BenchResults)
+function bench_shader_lower(sh: *const BenchShaders, scratch: u64, out: *BenchResults): i32
 	local out_p: bt.Program
 	local rdesc: shl.ResolveDesc = {
 		prog         = (&sh.xor_ir) as u64,
@@ -570,36 +571,37 @@ function bench_shader_lower(sh: *const BenchShaders, scratch: u64, out: *BenchRe
 	}
 	// Warmup I-cache / D-cache
 	for _ in 0 ..< 10 do
-		rdesc.target_kind = bt.BACKEND_AMD;    shl.resolve_program(&rdesc, &out_p)
-		rdesc.target_kind = bt.BACKEND_INTEL;  shl.resolve_program(&rdesc, &out_p)
-		rdesc.target_kind = bt.BACKEND_NVIDIA; shl.resolve_program(&rdesc, &out_p)
-		rdesc.target_kind = bt.BACKEND_ADRENO; shl.resolve_program(&rdesc, &out_p)
+		rdesc.target_kind = bt.BACKEND_AMD;    if shl.resolve_program(&rdesc, &out_p) ~= bt.OK then return 71 end
+		rdesc.target_kind = bt.BACKEND_INTEL;  if shl.resolve_program(&rdesc, &out_p) ~= bt.OK then return 71 end
+		rdesc.target_kind = bt.BACKEND_NVIDIA; if shl.resolve_program(&rdesc, &out_p) ~= bt.OK then return 71 end
+		rdesc.target_kind = bt.BACKEND_ADRENO; if shl.resolve_program(&rdesc, &out_p) ~= bt.OK then return 71 end
 	end
 
 	rdesc.target_kind = bt.BACKEND_AMD
 	local t0 = ostime.clock_monotonic_ns()
-	for _ in 0 ..< 100 do shl.resolve_program(&rdesc, &out_p) end
+	for _ in 0 ..< 100 do if shl.resolve_program(&rdesc, &out_p) ~= bt.OK then return 71 end end
 	out.low_amd_ns    = ostime.clock_monotonic_ns() - t0
 	out.low_amd_bytes = out_p.code_bytes
 
 	rdesc.target_kind = bt.BACKEND_INTEL
 	t0 = ostime.clock_monotonic_ns()
-	for _ in 0 ..< 100 do shl.resolve_program(&rdesc, &out_p) end
+	for _ in 0 ..< 100 do if shl.resolve_program(&rdesc, &out_p) ~= bt.OK then return 71 end end
 	out.low_intel_ns    = ostime.clock_monotonic_ns() - t0
 	out.low_intel_bytes = out_p.code_bytes
 
 	rdesc.target_kind = bt.BACKEND_NVIDIA
 	t0 = ostime.clock_monotonic_ns()
-	for _ in 0 ..< 100 do shl.resolve_program(&rdesc, &out_p) end
+	for _ in 0 ..< 100 do if shl.resolve_program(&rdesc, &out_p) ~= bt.OK then return 71 end end
 	out.low_nv_ns    = ostime.clock_monotonic_ns() - t0
 	out.low_nv_bytes = out_p.code_bytes
 
 	rdesc.target_kind = bt.BACKEND_ADRENO
 	t0 = ostime.clock_monotonic_ns()
-	for _ in 0 ..< 100 do shl.resolve_program(&rdesc, &out_p) end
+	for _ in 0 ..< 100 do if shl.resolve_program(&rdesc, &out_p) ~= bt.OK then return 71 end end
 	out.low_adreno_ns    = ostime.clock_monotonic_ns() - t0
 	out.low_adreno_bytes = out_p.code_bytes
 	out.low_iters        = 100
+	return 0
 end
 
 // ============================================================================
@@ -692,13 +694,13 @@ function bench_igpu_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u8, ou
 	for _ in 0 ..< 5 do
 		local wf: bt.Fence
 		if renderer:render_to_target(&scene, &cam, ctex_h, &wf) ~= bt.OK then return 56 end
-		bf.wait(dev, &wf, 0xFFFFFFFFFFFFFFFF)
+		if bf.wait(dev, &wf, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 	local g0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 20 do
 		local f: bt.Fence
 		if renderer:render_to_target(&scene, &cam, ctex_h, &f) ~= bt.OK then return 57 end
-		bf.wait(dev, &f, 0xFFFFFFFFFFFFFFFF)
+		if bf.wait(dev, &f, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 	out.igpu_gfx720_sync_ns = ostime.clock_monotonic_ns() - g0
 	out.igpu_gfx720_frames  = 20
@@ -707,7 +709,7 @@ function bench_igpu_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u8, ou
 	local vtex_h = (rt_ver.handle.id as u64) | ((rt_ver.handle.gen as u64) << 32)
 	local vf: bt.Fence
 	if renderer:render_to_target(&scene, &cam, vtex_h, &vf) ~= bt.OK then return 58 end
-	bf.wait(dev, &vf, 0xFFFFFFFFFFFFFFFF)
+	if bf.wait(dev, &vf, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	local vp = rt_ver.cpu_va as *const u32
 	local lit_px: u32 = 0
 	local row360 = (360 as usize) * ((rt_ver.pitch >> 2) as usize)
@@ -722,12 +724,12 @@ function bench_igpu_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u8, ou
 	for _ in 0 ..< 6 do
 		if renderer:render(&scene, &cam) ~= bt.OK then return 60 end
 	end
-	bf.drain(&sc)
+	if bf.drain(&sc) ~= bt.OK then return 70 end
 	local mb0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 30 do
 		if renderer:render(&scene, &cam) ~= bt.OK then return 61 end
 	end
-	bf.drain(&sc)
+	if bf.drain(&sc) ~= bt.OK then return 70 end
 	out.igpu_gfx720_mb_ns     = ostime.clock_monotonic_ns() - mb0
 	out.igpu_gfx720_mb_frames = 30
 
@@ -743,18 +745,18 @@ function bench_igpu_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u8, ou
 	local pfences: [3]bt.Fence
 	for i in 0 ..< 6 do
 		local sl = (i % 3) as usize
-		if i >= 3 then bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) end
+		if i >= 3 then if bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end end
 		if renderer:render_to_target(&scene, &cam, c1080_h, &pfences[sl]) ~= bt.OK then return 64 end
 	end
-	for sl in 0 ..< 3 do bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) end
+	for sl in 0 ..< 3 do if bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end end
 
 	local f1080_0 = ostime.clock_monotonic_ns()
 	for i in 0 ..< 30 do
 		local sl = (i % 3) as usize
-		if i >= 3 then bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) end
+		if i >= 3 then if bf.wait(dev, &pfences[sl], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end end
 		if renderer:render_to_target(&scene, &cam, c1080_h, &pfences[sl]) ~= bt.OK then return 65 end
 	end
-	for sl in 0 ..< 3 do bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) end
+	for sl in 0 ..< 3 do if bf.wait(dev, &pfences[sl as usize], 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end end
 	out.igpu_gfx1080_ns     = ostime.clock_monotonic_ns() - f1080_0
 	out.igpu_gfx1080_frames = 30
 
@@ -833,23 +835,23 @@ function bench_igpu(sh: *const BenchShaders, arena: *u8, out: *BenchResults): i3
 	local f2: bt.Fence
 	// Warmup 5
 	for _ in 0 ..< 5 do
-		bf.begin(&dev2, &c2, &ib2)
-		bf.dispatch(&c2, &d2)
-		bf.finish(&c2)
-		bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
-		bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(&dev2, &c2, &ib2) ~= bt.OK then return 70 end
+		if bf.dispatch(&c2, &d2) ~= bt.OK then return 70 end
+		if bf.finish(&c2) ~= bt.OK then return 70 end
+		if bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2) ~= bt.OK then return 70 end
+		if bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 	local tp2 = ts2.cpu_va as *const u64
 	local ticks: u64 = 0
 	local ig0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 50 do
-		bf.begin(&dev2, &c2, &ib2)
-		bf.timestamp(&c2, ts2.gpu_va, 0)
-		bf.dispatch(&c2, &d2)
-		bf.timestamp(&c2, ts2.gpu_va + 8, 0)
-		bf.finish(&c2)
-		bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
-		bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(&dev2, &c2, &ib2) ~= bt.OK then return 70 end
+		if bf.timestamp(&c2, ts2.gpu_va, 0) ~= bt.OK then return 70 end
+		if bf.dispatch(&c2, &d2) ~= bt.OK then return 70 end
+		if bf.timestamp(&c2, ts2.gpu_va + 8, 0) ~= bt.OK then return 70 end
+		if bf.finish(&c2) ~= bt.OK then return 70 end
+		if bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2) ~= bt.OK then return 70 end
+		if bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 		ticks = ticks + (tp2[1] - tp2[0])
 	end
 	out.igpu_wall_ns   = ostime.clock_monotonic_ns() - ig0
@@ -869,22 +871,22 @@ function bench_igpu(sh: *const BenchShaders, arena: *u8, out: *BenchResults): i3
 	local d2_vram: bt.Dispatch = { pipeline = p2, gx = 240, gy = 135, gz = 1, push_ptr = (&u2[0]) as u64, push_bytes = 4, ..0 }
 	d2_vram.buf_va[0] = fb_vram.gpu_va
 	for _ in 0 ..< 5 do
-		bf.begin(&dev2, &c2, &ib2)
-		bf.dispatch(&c2, &d2_vram)
-		bf.finish(&c2)
-		bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
-		bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(&dev2, &c2, &ib2) ~= bt.OK then return 70 end
+		if bf.dispatch(&c2, &d2_vram) ~= bt.OK then return 70 end
+		if bf.finish(&c2) ~= bt.OK then return 70 end
+		if bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2) ~= bt.OK then return 70 end
+		if bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 	end
 	local vticks: u64 = 0
 	local igv0 = ostime.clock_monotonic_ns()
 	for _ in 0 ..< 50 do
-		bf.begin(&dev2, &c2, &ib2)
-		bf.timestamp(&c2, ts2.gpu_va, 0)
-		bf.dispatch(&c2, &d2_vram)
-		bf.timestamp(&c2, ts2.gpu_va + 8, 0)
-		bf.finish(&c2)
-		bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2)
-		bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF)
+		if bf.begin(&dev2, &c2, &ib2) ~= bt.OK then return 70 end
+		if bf.timestamp(&c2, ts2.gpu_va, 0) ~= bt.OK then return 70 end
+		if bf.dispatch(&c2, &d2_vram) ~= bt.OK then return 70 end
+		if bf.timestamp(&c2, ts2.gpu_va + 8, 0) ~= bt.OK then return 70 end
+		if bf.finish(&c2) ~= bt.OK then return 70 end
+		if bf.submit(&dev2, bt.QUEUE_COMPUTE, &c2, &f2) ~= bt.OK then return 70 end
+		if bf.wait(&dev2, &f2, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
 		vticks = vticks + (tp2[1] - tp2[0])
 	end
 	out.igpu_vram_wall_ns   = ostime.clock_monotonic_ns() - igv0
@@ -944,7 +946,8 @@ export function run_e2e_bench(sh: *const BenchShaders, arena: *u8, out: *BenchRe
 
 	bf.close(&dev)
 
-	bench_shader_lower(sh, (&arena[3200000]) as u64, out)
+	rc = bench_shader_lower(sh, (&arena[3200000]) as u64, out)
+	if rc ~= 0 then out.err_code = rc; return rc end
 	rc = bench_igpu(sh, arena, out)
 	if rc ~= 0 then out.err_code = rc; return rc end
 	return 0
@@ -1444,8 +1447,19 @@ def stats_us(arr_ns):
     mad = statistics.median(abs(x - p50) for x in s)
     return {"p50": round(p50, 2), "p95": round(p95, 2), "mad": round(mad, 2)}
 
-dclk = max(kv.get("dgpu_clock_hz", 100_000_000), 1)
-iclk = max(kv.get("igpu_clock_hz", 100_000_000), 1)
+for name, count, total in (("cs_samples", 100, "cs1_wall_ns"), ("gfx_samples", 50, "gfx720_sync_ns")):
+    values = samples[name]
+    if len(values) != count or min(values) <= 0 or sum(values) > kv[total]:
+        sys.exit(f"invalid timing samples: {name}")
+if (kv["gfx720_draws"], kv["gfx720_culled"]) != (1000, 1000):
+    sys.exit("unexpected scene draw or culling count")
+dclk = kv["dgpu_clock_hz"]
+iclk = kv["igpu_clock_hz"]
+for name, value in kv.items():
+    if name.startswith("igpu_") and not kv["igpu_wall_ns"]:
+        continue
+    if name.endswith(("_ticks", "_clock_hz")) and value <= 0:
+        sys.exit(f"invalid GPU timing: {name}={value}")
 rt_us   = kv["rt_wall_ns"] / 200.0 / 1000.0
 cs1_w   = kv["cs1_wall_ns"] / 100.0 / 1000.0
 cs1_g   = (kv["cs1_gpu_ticks"] / 100.0) / dclk * 1e6
@@ -1567,12 +1581,12 @@ print(f"4A. 720p Lit PBR 3D (VRAM, 1-deep, {kv['gfx720_draws']} draws + {kv['gfx
 print(f"    Wall: p50={gfx_st['p50']/1000:5.3f} ms (p95={gfx_st['p95']/1000:5.3f}, mean={g720_ms:5.3f} ms = {g720_fps:6.1f} FPS) | CPU Rec+Sub: {g720_rec:5.1f} us ({g720_nsd:5.1f} ns/draw)")
 print(f"4B. 720p Lit PBR 3D (3-in-flight Mailbox Swapchain):    {gmb_ms:6.3f} ms/frame ({gmb_fps:7.1f} FPS)")
 print(f"4C. 1080p Lit PBR 3D (VRAM, 3-in-flight pipelined):     {g108_ms:6.3f} ms/frame ({g108_fps:7.1f} FPS)")
-print(f"5.  On-Device ShaderIr Lowering (100x per ISA):")
+print(f"5.  Host ShaderIr Lowering (100x per ISA):")
 print(f"    AMD RDNA: {kv['low_amd_ns']/1e5:5.2f} us ({kv['low_amd_bytes']}B) | Intel Xe: {kv['low_intel_ns']/1e5:5.2f} us ({kv['low_intel_bytes']}B) | NV SASS: {kv['low_nv_ns']/1e5:5.2f} us ({kv['low_nv_bytes']}B) | Adreno: {kv['low_adreno_ns']/1e5:5.2f} us ({kv['low_adreno_bytes']}B)")
 if has_igpu:
     print("--------------------------------------------------------------------------------")
-    print("6.  DUAL-GPU COMPARISON: RX 6700 XT dGPU (POWER_HIGH) vs Radeon 610M iGPU (POWER_LOW)")
-    print(f"    {'Workload':<42} | {'RX 6700 XT dGPU':<34} | {'Radeon 610M iGPU':<34}")
+    print("6.  DUAL-GPU COMPARISON")
+    print(f"    {'Workload':<42} | {'AMD POWER_HIGH':<34} | {'AMD POWER_LOW':<34}")
     print(f"    {'-'*42}-+-{'-'*34}-+-{'-'*34}")
     if igv_g > 0:
         d_vram_col = f"{csv_g:5.1f} us ({csv_gpx:5.1f} GPx/s, {csv_gbs:5.1f} GB/s)"
