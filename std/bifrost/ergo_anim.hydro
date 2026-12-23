@@ -1,16 +1,18 @@
-// std/bifrost/ergo_anim.hydro — Authoritative Hydro Source for Bifrost Ergo Animation & Skinning
+// std/bifrost/ergo_anim.hydro — Authoritative Hydro Source for Bifrost Ergo Animation, Skinning & Particles
 // Compiles deterministically to `std/bifrost/ergo_anim.asm` (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals).
 // Opt-in Quaternions (`Quat`), shortest-path SLERP, Euler round-trip matching `scene.hydro` `mat4_trs` (Ry * Rx * Rz),
 // caller-sized zero-cap O(log K) keyframe `AnimClip` / `AnimMixer` with generational handle safety,
-// and skeletal `Skin` matrix palette builder + `RGBA32F` texture packer + CPU linear blend skinning.
+// skeletal `Skin` matrix palette builder + `RGBA32F` texture packer + CPU linear blend skinning,
+// and deterministic caller-owned 3D particle simulation with stable lifetime compaction and renderable output.
 
 module_version 1, 0, 0
 
 import "std/bifrost/scene.asm" as three
 
-const OK:          i32 = 0
-const ERR_INVALID: i32 = -1
-const ERR_OOM:     i32 = -2
+const OK:           i32 = 0
+const ERR_INVALID:  i32 = -1
+const ERR_OOM:      i32 = -2
+const ERR_OVERFLOW: i32 = -5
 
 export const ANIM_PATH_POS:      u32 = 1
 export const ANIM_PATH_ROT:      u32 = 2
@@ -18,6 +20,9 @@ export const ANIM_PATH_SCALE:    u32 = 3
 
 export const ANIM_INTERP_STEP:   u32 = 0
 export const ANIM_INTERP_LINEAR: u32 = 1
+
+export const PARTICLE_TEX_ROWS:          u32 = 4
+export const PARTICLE_BILLBOARD_PICK_ID: u32 = 1
 
 // ============================================================================
 // POD Types (Zero Hidden State, Zero Artificial Caps)
@@ -97,6 +102,67 @@ export struct SkinDeformDesc
 	joint_count:  u32
 end
 const assert(sizeof(SkinDeformDesc) == 40)
+
+export struct Particle
+	pos:         three.Vec3 // +0   world-space position
+	age:         f32        // +12  elapsed lifetime in seconds (>= 0)
+	vel:         three.Vec3 // +16  world-space velocity (units/s)
+	lifetime:    f32        // +28  total lifetime in seconds (> 0)
+	size_start:  f32        // +32  initial width/scale
+	size_end:    f32        // +36  final width/scale
+	color_start: u32        // +40  initial RGBA8 (0xAABBGGRR)
+	color_end:   u32        // +44  final RGBA8 (0xAABBGGRR)
+	rotation:    f32        // +48  roll angle (rad)
+	spin:        f32        // +52  angular velocity (rad/s)
+	id:          u32        // +56  monotonic deterministic birth id (non-zero)
+	flags:       u32        // +60  caller-defined flags
+end
+const assert(sizeof(Particle) == 64)
+
+export struct ParticleSystem
+	particles: *Particle  // +0   caller-owned backing storage
+	capacity:  u32        // +8   max live particles
+	count:     u32        // +12  current live particle count (<= capacity)
+	rng_state: u64        // +16  deterministic SplitMix64 state
+	gravity:   three.Vec3 // +24  constant world acceleration (units/s^2)
+	drag:      f32        // +36  linear damping coefficient (>= 0)
+	next_id:   u32        // +40  next monotonic birth id (skips 0)
+	_pad0:     u32        // +44
+end
+const assert(sizeof(ParticleSystem) == 48)
+
+export struct ParticleEmitter
+	pos:         three.Vec3 // +0   emitter origin
+	pos_jitter:  three.Vec3 // +12  uniform spawn half-extents [-j, +j] (>= 0)
+	vel_min:     three.Vec3 // +24  min initial velocity
+	vel_max:     three.Vec3 // +36  max initial velocity
+	life_min:    f32        // +48  min lifetime (> 0)
+	life_max:    f32        // +52  max lifetime (>= life_min)
+	size_start:  f32        // +56  initial width/scale (>= 0)
+	size_end:    f32        // +60  final width/scale (>= 0)
+	color_start: u32        // +64  initial RGBA8 (0xAABBGGRR)
+	color_end:   u32        // +68  final RGBA8 (0xAABBGGRR)
+	rot_min:     f32        // +72  min initial roll angle (rad)
+	rot_max:     f32        // +76  max initial roll angle (rad)
+	spin_min:    f32        // +80  min angular velocity (rad/s)
+	spin_max:    f32        // +84  max angular velocity (rad/s)
+	emit_rate:   f32        // +88  continuous emission rate (particles/s, >= 0)
+	emit_accum:  f32        // +92  fractional spawn accumulator (>= 0)
+	flags:       u32        // +96  initial particle flags
+	_pad0:       u32        // +100
+end
+const assert(sizeof(ParticleEmitter) == 104)
+
+export struct ParticleBillboardDesc
+	cam:         *const three.Camera // +0   camera for basis (nil => world +X/+Y/+Z)
+	dst_verts:   *three.Vertex       // +8   caller-owned vertex buffer (count * 4)
+	dst_indices: *u32                // +16  caller-owned u32 index buffer (count * 6)
+	vert_cap:    u32                 // +24  capacity in vertices
+	index_cap:   u32                 // +28  capacity in indices
+	pick_base:   u32                 // +32  base pick offset (0 => none unless PICK_ID flag)
+	flags:       u32                 // +36  PARTICLE_BILLBOARD_PICK_ID or 0
+end
+const assert(sizeof(ParticleBillboardDesc) == 40)
 
 region text
 
@@ -878,6 +944,694 @@ export function skin_deform_vertices_cpu_bounds(desc: *const SkinDeformDesc, out
 	out_aabb.min = { x = min_x, y = min_y, z = min_z }
 	out_aabb.max = { x = max_x, y = max_y, z = max_z }
 	return OK
+end
+
+// ============================================================================
+// 4. Deterministic Caller-Owned 3D Particle Simulation & Renderable Outputs
+// ============================================================================
+
+function _f32_is_finite(val: f32): bool
+	return (val - val) == 0.0
+end
+
+function _vec3_is_finite(vec: *const three.Vec3): bool
+	return _f32_is_finite(vec.x) and _f32_is_finite(vec.y) and _f32_is_finite(vec.z)
+end
+
+// SplitMix64: zero-state safe, bit-identical across all 6 ABIs
+function _rng_next_u64(state: *u64): u64
+	local cur = state.* + 0x9E3779B97F4A7C15
+	state.* = cur
+	local mix = (cur ^ (cur >> 30)) * 0xBF58476D1CE4E5B9
+	mix = (mix ^ (mix >> 27)) * 0x94D049BB133111EB
+	return mix ^ (mix >> 31)
+end
+
+// Exact bit-identical [0.0, 1.0) across x86-64 and AArch64 (24-bit int * 2^-24)
+function _rng_unit_f32(state: *u64): f32
+	local mant = (_rng_next_u64(state) >> 40) as u32
+	return (mant as f32) * 0.000000059604644775390625
+end
+
+function _rng_range_f32(state: *u64, lo: f32, hi: f32): f32
+	local unit = _rng_unit_f32(state)
+	if hi <= lo then return lo end
+	return lo * (1.0 - unit) + hi * unit
+end
+
+// Live angles are finite. Reduce by powers of two for large rolls without an integer cast.
+function _wrap_angle_f32(rad: f32): f32
+	if rad >= -3.14159265 and rad <= 3.14159265 then return rad end
+	local x = _f32_abs(rad) as f64
+	local turn: f64 = 6.283185307179586
+	local step = turn
+	while step <= x do step = step * 2.0 end
+	while step > turn do
+		step = step * 0.5
+		if x >= step then x = x - step end
+	end
+	if x > 3.141592653589793 then x = x - turn end
+	if rad < 0.0 then x = -x end
+	return x as f32
+end
+
+function _particle_sys_valid(sys: *const ParticleSystem): bool
+	if sys == nil then return false end
+	if sys.count > sys.capacity then return false end
+	if sys.capacity > 0 and sys.particles == nil then return false end
+	return true
+end
+
+function _particle_renderable(pt: *const Particle): bool
+	if not _vec3_is_finite(&pt.pos) or not _f32_is_finite(pt.rotation) then return false end
+	if not _f32_is_finite(pt.age) or not _f32_is_finite(pt.lifetime) or pt.age < 0.0 or pt.age >= pt.lifetime then return false end
+	if not _f32_is_finite(pt.size_start) or not _f32_is_finite(pt.size_end) or pt.size_start < 0.0 or pt.size_end < 0.0 then return false end
+	local width = pt.size_start
+	if pt.size_end > width then width = pt.size_end end
+	local radius = width * 0.70710678
+	return _f32_is_finite(_f32_abs(pt.pos.x) + radius) and _f32_is_finite(_f32_abs(pt.pos.y) + radius) and _f32_is_finite(_f32_abs(pt.pos.z) + radius)
+end
+
+// Output builders (`bounds` / `pack` / `billboards` / `points`) reject a corrupted live range
+// with ERR_INVALID before writing anything, so NaN/inf never reaches GPU vertex or texture data.
+function _particles_renderable(sys: *const ParticleSystem): bool
+	local ps = sys.particles
+	for i in 0 ..< sys.count do
+		if not _particle_renderable(&ps[i as usize]) then return false end
+	end
+	return true
+end
+
+function _particle_emitter_valid(em: *const ParticleEmitter): bool
+	if em == nil then return false end
+	if not _vec3_is_finite(&em.pos) or not _vec3_is_finite(&em.pos_jitter) then return false end
+	if not _vec3_is_finite(&em.vel_min) or not _vec3_is_finite(&em.vel_max) then return false end
+	if em.pos_jitter.x < 0.0 or em.pos_jitter.y < 0.0 or em.pos_jitter.z < 0.0 then return false end
+	if not _f32_is_finite(_f32_abs(em.pos.x) + em.pos_jitter.x) or
+	   not _f32_is_finite(_f32_abs(em.pos.y) + em.pos_jitter.y) or
+	   not _f32_is_finite(_f32_abs(em.pos.z) + em.pos_jitter.z) then return false end
+	if em.vel_max.x < em.vel_min.x or em.vel_max.y < em.vel_min.y or em.vel_max.z < em.vel_min.z then return false end
+	if not _f32_is_finite(em.life_min) or not _f32_is_finite(em.life_max) then return false end
+	if em.life_min <= 0.0 or em.life_max < em.life_min then return false end
+	if not _f32_is_finite(em.size_start) or not _f32_is_finite(em.size_end) then return false end
+	if em.size_start < 0.0 or em.size_end < 0.0 then return false end
+	if not _f32_is_finite(em.rot_min) or not _f32_is_finite(em.rot_max) or em.rot_max < em.rot_min then return false end
+	if not _f32_is_finite(em.spin_min) or not _f32_is_finite(em.spin_max) or em.spin_max < em.spin_min then return false end
+	if not _f32_is_finite(em.emit_rate) or em.emit_rate < 0.0 then return false end
+	if not _f32_is_finite(em.emit_accum) or em.emit_accum < 0.0 then return false end
+	return true
+end
+
+function _particle_next_id(sys: *ParticleSystem): u32
+	local pid = sys.next_id
+	if pid == 0 then pid = 1 end
+	local nxt = pid + 1
+	if nxt == 0 then nxt = 1 end
+	sys.next_id = nxt
+	return pid
+end
+
+function _particle_life_t(pt: *const Particle): f32
+	if not _f32_is_finite(pt.lifetime) or pt.lifetime <= 0.0 then return 1.0 end
+	local frac = pt.age / pt.lifetime
+	if not _f32_is_finite(frac) or frac <= 0.0 then return 0.0 end
+	if frac >= 1.0 then return 1.0 end
+	return frac
+end
+
+function _particle_size_at(pt: *const Particle, frac: f32): f32
+	local width = pt.size_start + (pt.size_end - pt.size_start) * frac
+	if not _f32_is_finite(width) or width < 0.0 then return 0.0 end
+	return width
+end
+
+function _particle_lerp_chan(c0: u32, c1: u32, shift: u32, frac: f32): f32
+	local lo = ((c0 >> shift) & 0xFF) as f32
+	local hi = ((c1 >> shift) & 0xFF) as f32
+	local out = lo + (hi - lo) * frac
+	if out <= 0.0 then return 0.0 end
+	if out >= 255.0 then return 255.0 end
+	return out
+end
+
+function _particle_lerp_rgba8(c0: u32, c1: u32, frac: f32): u32
+	local red   = (_particle_lerp_chan(c0, c1, 0, frac) + 0.5) as u32
+	local green = (_particle_lerp_chan(c0, c1, 8, frac) + 0.5) as u32
+	local blue  = (_particle_lerp_chan(c0, c1, 16, frac) + 0.5) as u32
+	local alpha = (_particle_lerp_chan(c0, c1, 24, frac) + 0.5) as u32
+	if red > 255 then red = 255 end
+	if green > 255 then green = 255 end
+	if blue > 255 then blue = 255 end
+	if alpha > 255 then alpha = 255 end
+	return red | (green << 8) | (blue << 16) | (alpha << 24)
+end
+
+// Always consumes 9 deterministic RNG draws per emitted particle so stream phase is invariant
+function _particle_emit_one(sys: *ParticleSystem, em: *const ParticleEmitter)
+	local ux = _rng_unit_f32(&sys.rng_state)
+	local uy = _rng_unit_f32(&sys.rng_state)
+	local uz = _rng_unit_f32(&sys.rng_state)
+	local px = em.pos.x
+	local py = em.pos.y
+	local pz = em.pos.z
+	if em.pos_jitter.x > 0.0 then px = px + (2.0 * ux - 1.0) * em.pos_jitter.x end
+	if em.pos_jitter.y > 0.0 then py = py + (2.0 * uy - 1.0) * em.pos_jitter.y end
+	if em.pos_jitter.z > 0.0 then pz = pz + (2.0 * uz - 1.0) * em.pos_jitter.z end
+
+	local vx = _rng_range_f32(&sys.rng_state, em.vel_min.x, em.vel_max.x)
+	local vy = _rng_range_f32(&sys.rng_state, em.vel_min.y, em.vel_max.y)
+	local vz = _rng_range_f32(&sys.rng_state, em.vel_min.z, em.vel_max.z)
+	local life = _rng_range_f32(&sys.rng_state, em.life_min, em.life_max)
+	local rot  = _rng_range_f32(&sys.rng_state, em.rot_min, em.rot_max)
+	local spn  = _rng_range_f32(&sys.rng_state, em.spin_min, em.spin_max)
+
+	local idx = sys.count as usize
+	sys.particles[idx] = {
+		pos         = { x = px, y = py, z = pz },
+		age         = 0.0,
+		vel         = { x = vx, y = vy, z = vz },
+		lifetime    = life,
+		size_start  = em.size_start,
+		size_end    = em.size_end,
+		color_start = em.color_start,
+		color_end   = em.color_end,
+		rotation    = rot,
+		spin        = spn,
+		id          = _particle_next_id(sys),
+		flags       = em.flags
+	}
+	sys.count = sys.count + 1
+end
+
+function _unproject_ndc(inv_vp: *const three.Mat4, nx: f32, ny: f32, nz: f32, out: *three.Vec3): bool
+	local cw = inv_vp.m[12] * nx + inv_vp.m[13] * ny + inv_vp.m[14] * nz + inv_vp.m[15]
+	if not _f32_is_finite(cw) or _f32_abs(cw) <= 0.00001 then return false end
+	local inv_w = 1.0 / cw
+	out.x = (inv_vp.m[0] * nx + inv_vp.m[1] * ny + inv_vp.m[2] * nz + inv_vp.m[3]) * inv_w
+	out.y = (inv_vp.m[4] * nx + inv_vp.m[5] * ny + inv_vp.m[6] * nz + inv_vp.m[7]) * inv_w
+	out.z = (inv_vp.m[8] * nx + inv_vp.m[9] * ny + inv_vp.m[10] * nz + inv_vp.m[11]) * inv_w
+	return _vec3_is_finite(out)
+end
+
+function _normalize_axis(axis: *three.Vec3): bool
+	local len = three.sqrt_f32(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
+	if not _f32_is_finite(len) or len <= 0.0 then return false end
+	axis.x = axis.x / len
+	axis.y = axis.y / len
+	axis.z = axis.z / len
+	return true
+end
+
+function _camera_billboard_basis(cam: *const three.Camera, right: *three.Vec3, up: *three.Vec3, normal: *three.Vec3): bool
+	if cam == nil then
+		right.* = { x = 1.0, ..0 }
+		up.* = { y = 1.0, ..0 }
+		normal.* = { z = 1.0, ..0 }
+		return true
+	end
+	if cam.custom_view ~= 0 then
+		// Unproject one screen plane: reversing depth must not reverse the normal.
+		local center: three.Vec3
+		if not _unproject_ndc(&cam.inv_vp, 0.0, 0.0, 0.5, &center) or
+		   not _unproject_ndc(&cam.inv_vp, 1.0, 0.0, 0.5, right) or
+		   not _unproject_ndc(&cam.inv_vp, 0.0, 1.0, 0.5, up) then return false end
+		right.x = right.x - center.x
+		right.y = right.y - center.y
+		right.z = right.z - center.z
+		up.x = up.x - center.x
+		up.y = up.y - center.y
+		up.z = up.z - center.z
+	else
+		if not _vec3_is_finite(&cam.pos) or not _vec3_is_finite(&cam.target) or not _vec3_is_finite(&cam.up) then return false end
+		local view: three.Mat4
+		if cam.handedness == three.CAM_LH then
+			three.mat4_look_at_lh(&view, &cam.pos, &cam.target, &cam.up)
+		else
+			three.mat4_look_at(&view, &cam.pos, &cam.target, &cam.up)
+		end
+		right.* = { x = view.m[0], y = view.m[1], z = view.m[2] }
+		up.* = { x = view.m[4], y = view.m[5], z = view.m[6] }
+	end
+	if not _normalize_axis(right) then return false end
+	local proj = up.x * right.x + up.y * right.y + up.z * right.z
+	up.x = up.x - proj * right.x
+	up.y = up.y - proj * right.y
+	up.z = up.z - proj * right.z
+	if not _normalize_axis(up) then return false end
+	normal.x = right.y * up.z - right.z * up.y
+	normal.y = right.z * up.x - right.x * up.z
+	normal.z = right.x * up.y - right.y * up.x
+	if cam.handedness == three.CAM_LH then
+		normal.x = -normal.x
+		normal.y = -normal.y
+		normal.z = -normal.z
+	end
+	return true
+end
+
+export function particle_system_init(sys: *ParticleSystem, particles: *Particle, capacity: u32, seed: u64): i32
+	if sys == nil or particles == nil or capacity == 0 then
+		return ERR_INVALID
+	end
+	sys.particles = particles
+	sys.capacity  = capacity
+	sys.count     = 0
+	sys.rng_state = seed
+	sys.gravity   = { x = 0.0, y = 0.0, z = 0.0 }
+	sys.drag      = 0.0
+	sys.next_id   = 1
+	sys._pad0     = 0
+	return OK
+end
+
+export function particle_system_reset(sys: *ParticleSystem, seed: u64): i32
+	if not _particle_sys_valid(sys) then
+		return ERR_INVALID
+	end
+	sys.count     = 0
+	sys.rng_state = seed
+	sys.next_id   = 1
+	return OK
+end
+
+export function particle_system_set_forces(sys: *ParticleSystem, gravity: *const three.Vec3, drag: f32): i32
+	if not _particle_sys_valid(sys) or gravity == nil then
+		return ERR_INVALID
+	end
+	if not _vec3_is_finite(gravity) or not _f32_is_finite(drag) or drag < 0.0 then
+		return ERR_INVALID
+	end
+	sys.gravity = gravity.*
+	sys.drag    = drag
+	return OK
+end
+
+// Appends one explicit particle preserving birth order; assigns monotonic non-zero `id`
+export function particle_spawn(sys: *ParticleSystem, spec: *const Particle): i32
+	if not _particle_sys_valid(sys) or spec == nil then
+		return ERR_INVALID
+	end
+	if not _particle_renderable(spec) or not _vec3_is_finite(&spec.vel) or not _f32_is_finite(spec.spin) then
+		return ERR_INVALID
+	end
+	if sys.count >= sys.capacity then
+		return ERR_OOM
+	end
+	local idx = sys.count as usize
+	sys.particles[idx] = spec.*
+	sys.particles[idx].id = _particle_next_id(sys)
+	sys.count = sys.count + 1
+	return OK
+end
+
+// Deterministically emits up to `count` particles bounded by remaining capacity.
+// Returns (OK, spawned) when all fit, or (ERR_OOM, spawned) when capacity saturates.
+export function particle_emit_burst(sys: *ParticleSystem, emitter: *const ParticleEmitter, count: u32): (i32, u32)
+	if not _particle_sys_valid(sys) or not _particle_emitter_valid(emitter) then
+		return ERR_INVALID, 0
+	end
+	if count == 0 then
+		return OK, 0
+	end
+	local avail = sys.capacity - sys.count
+	local to_spawn = count
+	local status = OK
+	if to_spawn > avail then
+		to_spawn = avail
+		status = ERR_OOM
+	end
+	for i in 0 ..< to_spawn do
+		_particle_emit_one(sys, emitter)
+	end
+	return status, to_spawn
+end
+
+// Advances the fractional rate accumulator by `emit_rate * dt` and emits the whole-particle
+// part deterministically within remaining capacity. Validated calls always commit the updated
+// sub-particle fraction to `emit_accum`, including saturation. On saturation the return is
+// (ERR_OOM, spawned) with the spawnable prefix emitted and the unspawned whole-particle credit
+// dropped. Invalid inputs (including a non-finite or negative accumulator total) leave the
+// emitter untouched.
+export function particle_emit_rate(sys: *ParticleSystem, emitter: *ParticleEmitter, dt: f32): (i32, u32)
+	if not _particle_sys_valid(sys) or not _particle_emitter_valid(emitter) then
+		return ERR_INVALID, 0
+	end
+	if not _f32_is_finite(dt) or dt < 0.0 then
+		return ERR_INVALID, 0
+	end
+	if dt == 0.0 or emitter.emit_rate == 0.0 then
+		return OK, 0
+	end
+	local total = emitter.emit_accum + emitter.emit_rate * dt
+	if not _f32_is_finite(total) or total < 0.0 then
+		return ERR_INVALID, 0
+	end
+	local avail = sys.capacity - sys.count
+	local to_spawn: u32 = 0
+	local status = OK
+	// 4294967040 is the largest f32 below 2^32, so every larger total is unrepresentable
+	// as a u32 whole count: saturate capacity and drop the (unrepresentable) remainder.
+	if total > 4294967040.0 then
+		to_spawn = avail
+		emitter.emit_accum = 0.0
+		status = ERR_OOM
+	else
+		local want = total as u32
+		local rem = total - (want as f32)
+		if rem < 0.0 then rem = 0.0 end
+		emitter.emit_accum = rem
+		if want == 0 then
+			return OK, 0
+		end
+		to_spawn = want
+		if to_spawn > avail then
+			to_spawn = avail
+			status = ERR_OOM
+		end
+	end
+	for i in 0 ..< to_spawn do
+		_particle_emit_one(sys, emitter)
+	end
+	return status, to_spawn
+end
+
+// Advances active particles by `dt` with trapezoidal gravity + unconditionally stable drag,
+// and stably compacts surviving particles in-place (preserving exact relative birth order).
+// Particles that reach/pass their lifetime or whose integration overflows to a non-finite
+// position/velocity/rotation are retired instead of being rendered as NaN. Rotations are
+// range-reduced into [-pi, pi] every step so roll never drifts into `sincos_f32` error.
+export function particle_system_step(sys: *ParticleSystem, dt: f32): i32
+	if not _particle_sys_valid(sys) then
+		return ERR_INVALID
+	end
+	if not _f32_is_finite(dt) or dt < 0.0 then
+		return ERR_INVALID
+	end
+	if not _vec3_is_finite(&sys.gravity) or not _f32_is_finite(sys.drag) or sys.drag < 0.0 then
+		return ERR_INVALID
+	end
+	if sys.count == 0 then
+		return OK
+	end
+
+	local gx = sys.gravity.x
+	local gy = sys.gravity.y
+	local gz = sys.gravity.z
+	local has_drag: u32 = 0
+	local damp: f32 = 1.0
+	if sys.drag > 0.0 and dt > 0.0 then
+		has_drag = 1
+		damp = 1.0 / (1.0 + sys.drag * dt)
+	end
+	local half_dt = 0.5 * dt
+	local ps = sys.particles
+	local write_idx: u32 = 0
+
+	for read_idx in 0 ..< sys.count do
+		local pt = &ps[read_idx as usize]
+		local new_age = pt.age + dt
+		if _f32_is_finite(pt.lifetime) and pt.lifetime > 0.0 and _f32_is_finite(new_age) and new_age >= 0.0 and new_age < pt.lifetime then
+			local keep = true
+			if dt > 0.0 then
+				local vx0 = pt.vel.x
+				local vy0 = pt.vel.y
+				local vz0 = pt.vel.z
+				local vx1 = vx0 + gx * dt
+				local vy1 = vy0 + gy * dt
+				local vz1 = vz0 + gz * dt
+				if has_drag ~= 0 then
+					vx1 = vx1 * damp
+					vy1 = vy1 * damp
+					vz1 = vz1 * damp
+				end
+				local nx = pt.pos.x + (vx0 + vx1) * half_dt
+				local ny = pt.pos.y + (vy0 + vy1) * half_dt
+				local nz = pt.pos.z + (vz0 + vz1) * half_dt
+				local raw_rot = pt.rotation + pt.spin * dt
+				if _f32_is_finite(nx) and _f32_is_finite(ny) and _f32_is_finite(nz) and
+				   _f32_is_finite(vx1) and _f32_is_finite(vy1) and _f32_is_finite(vz1) and
+				   _f32_is_finite(raw_rot) then
+					pt.pos.x = nx
+					pt.pos.y = ny
+					pt.pos.z = nz
+					pt.vel.x = vx1
+					pt.vel.y = vy1
+					pt.vel.z = vz1
+					pt.rotation = _wrap_angle_f32(raw_rot)
+				else
+					keep = false
+				end
+			end
+			if keep then
+				pt.age = new_age
+				if write_idx ~= read_idx then
+					ps[write_idx as usize] = pt.*
+				end
+				write_idx = write_idx + 1
+			end
+		end
+	end
+	sys.count = write_idx
+	return OK
+end
+
+// Computes conservative camera-independent world-space AABB enclosing all live particles
+// (expands each position by size * sqrt(2)/2 so any rotated billboard corner lies inside).
+export function particle_compute_bounds(sys: *const ParticleSystem, out_aabb: *three.Aabb): i32
+	if not _particle_sys_valid(sys) or out_aabb == nil then
+		return ERR_INVALID
+	end
+	if not _particles_renderable(sys) then
+		return ERR_INVALID
+	end
+	if sys.count == 0 then
+		out_aabb.min = { x = 0.0, y = 0.0, z = 0.0 }
+		out_aabb.max = { x = 0.0, y = 0.0, z = 0.0 }
+		return OK
+	end
+	local ps = sys.particles
+	local p0 = &ps[0]
+	local ext0 = _particle_size_at(p0, _particle_life_t(p0)) * 0.70710678
+	local min_x = p0.pos.x - ext0
+	local min_y = p0.pos.y - ext0
+	local min_z = p0.pos.z - ext0
+	local max_x = p0.pos.x + ext0
+	local max_y = p0.pos.y + ext0
+	local max_z = p0.pos.z + ext0
+
+	for i in 1 ..< sys.count do
+		local pt = &ps[i as usize]
+		local ext = _particle_size_at(pt, _particle_life_t(pt)) * 0.70710678
+		local lx = pt.pos.x - ext
+		local ly = pt.pos.y - ext
+		local lz = pt.pos.z - ext
+		local hx = pt.pos.x + ext
+		local hy = pt.pos.y + ext
+		local hz = pt.pos.z + ext
+		if lx < min_x then min_x = lx end
+		if ly < min_y then min_y = ly end
+		if lz < min_z then min_z = lz end
+		if hx > max_x then max_x = hx end
+		if hy > max_y then max_y = hy end
+		if hz > max_z then max_z = hz end
+	end
+	out_aabb.min = { x = min_x, y = min_y, z = min_z }
+	out_aabb.max = { x = max_x, y = max_y, z = max_z }
+	return OK
+end
+
+// Packs live particles into tight 4-row RGBA32F layout shared with `standard_inst_vs`:
+// rows 0..2 = 3x4 affine (scale + Z roll + translation), row 3 = interpolated RGBA [0..1].
+// Rejects non-finite live particles and atomic capacity overflow with zero writes:
+// returns (ERR_INVALID, 0) or (ERR_OVERFLOW, required_width).
+export function particle_pack_rgba32f_tex(sys: *const ParticleSystem, dst_rgba32f: *f32, capacity: u32): (i32, u32)
+	if not _particle_sys_valid(sys) or dst_rgba32f == nil then
+		return ERR_INVALID, 0
+	end
+	local count = sys.count
+	if count > capacity then
+		return ERR_OVERFLOW, count
+	end
+	if not _particles_renderable(sys) then
+		return ERR_INVALID, 0
+	end
+	if count == 0 then
+		return OK, 0
+	end
+
+	local row_stride: usize = (count as usize) * 4
+	local r1_base: usize = row_stride
+	local r2_base: usize = row_stride * 2
+	local r3_base: usize = row_stride * 3
+	local ps = sys.particles
+
+	for i in 0 ..< count do
+		local pt = &ps[i as usize]
+		local frac = _particle_life_t(pt)
+		local width = _particle_size_at(pt, frac)
+		local sr, cr = three.sincos_f32(_wrap_angle_f32(pt.rotation))
+		local scaled_c = width * cr
+		local scaled_s = width * sr
+		local off: usize = (i as usize) * 4
+
+		dst_rgba32f[off + 0] = scaled_c
+		dst_rgba32f[off + 1] = -scaled_s
+		dst_rgba32f[off + 2] = 0.0
+		dst_rgba32f[off + 3] = pt.pos.x
+
+		dst_rgba32f[r1_base + off + 0] = scaled_s
+		dst_rgba32f[r1_base + off + 1] = scaled_c
+		dst_rgba32f[r1_base + off + 2] = 0.0
+		dst_rgba32f[r1_base + off + 3] = pt.pos.y
+
+		dst_rgba32f[r2_base + off + 0] = 0.0
+		dst_rgba32f[r2_base + off + 1] = 0.0
+		dst_rgba32f[r2_base + off + 2] = width
+		dst_rgba32f[r2_base + off + 3] = pt.pos.z
+
+		dst_rgba32f[r3_base + off + 0] = _particle_lerp_chan(pt.color_start, pt.color_end, 0, frac) / 255.0
+		dst_rgba32f[r3_base + off + 1] = _particle_lerp_chan(pt.color_start, pt.color_end, 8, frac) / 255.0
+		dst_rgba32f[r3_base + off + 2] = _particle_lerp_chan(pt.color_start, pt.color_end, 16, frac) / 255.0
+		dst_rgba32f[r3_base + off + 3] = _particle_lerp_chan(pt.color_start, pt.color_end, 24, frac) / 255.0
+	end
+	return OK, count
+end
+
+// Emits camera-facing CCW billboard quads (4 `three.Vertex` + 6 `u32` indices per live particle)
+// with per-particle roll, facing normal, UVs (0..1), and sNaN-safe RGBA8 + 24-bit pick offset.
+// With PARTICLE_BILLBOARD_PICK_ID the pick offset is the particle `id & 0xFFFFFF` (id wins over
+// `pick_base`); otherwise zero disables picking and nonzero uses `(pick_base + i) & 0xFFFFFF` (u32 add wraps before masking).
+// Returns (ERR_INVALID, 0) for non-finite live state and (ERR_OVERFLOW, count) if the buffers
+// are too small; both reject atomically with zero writes.
+export function particle_build_billboards(sys: *const ParticleSystem, desc: *const ParticleBillboardDesc): (i32, u32)
+	if not _particle_sys_valid(sys) or desc == nil or desc.dst_verts == nil or desc.dst_indices == nil then
+		return ERR_INVALID, 0
+	end
+	local count = sys.count
+	local need_verts: u64 = (count as u64) * 4
+	local need_indices: u64 = (count as u64) * 6
+	if (desc.vert_cap as u64) < need_verts or (desc.index_cap as u64) < need_indices then
+		return ERR_OVERFLOW, count
+	end
+	if not _particles_renderable(sys) then
+		return ERR_INVALID, 0
+	end
+	if count == 0 then
+		return OK, 0
+	end
+
+	local basis_r: three.Vec3
+	local basis_u: three.Vec3
+	local basis_n: three.Vec3
+	if not _camera_billboard_basis(desc.cam, &basis_r, &basis_u, &basis_n) then return ERR_INVALID, 0 end
+	local second: u32 = 1
+	if desc.cam ~= nil and desc.cam.handedness == three.CAM_LH then second = 3 end
+
+	local ps = sys.particles
+	local dst_vs = desc.dst_verts
+	local dst_ix = desc.dst_indices
+	local use_id_pick: u32 = desc.flags & PARTICLE_BILLBOARD_PICK_ID
+	local pick_base = desc.pick_base
+
+	for i in 0 ..< count do
+		local pt = &ps[i as usize]
+		local frac = _particle_life_t(pt)
+		local half = _particle_size_at(pt, frac) * 0.5
+		local sr, cr = three.sincos_f32(_wrap_angle_f32(pt.rotation))
+		local rx = (basis_r.x * cr + basis_u.x * sr) * half
+		local ry = (basis_r.y * cr + basis_u.y * sr) * half
+		local rz = (basis_r.z * cr + basis_u.z * sr) * half
+		local ux = (basis_u.x * cr - basis_r.x * sr) * half
+		local uy = (basis_u.y * cr - basis_r.y * sr) * half
+		local uz = (basis_u.z * cr - basis_r.z * sr) * half
+
+		local rgba = _particle_lerp_rgba8(pt.color_start, pt.color_end, frac)
+		local pick_off: u32 = 0
+		if use_id_pick ~= 0 then
+			pick_off = pt.id & 0xFFFFFF
+		elseif pick_base ~= 0 then
+			pick_off = (pick_base + i) & 0xFFFFFF
+		end
+
+		local vbase: u32 = i * 4
+		local vb = vbase as usize
+		local px = pt.pos.x
+		local py = pt.pos.y
+		local pz = pt.pos.z
+
+		dst_vs[vb + 0] = {
+			px = px - rx - ux, py = py - ry - uy, pz = pz - rz - uz, pw = 1.0,
+			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = 0.0,
+			u = 0.0, v = 0.0, cr = 0.0, cg = 0.0
+		}
+		three.vertex_set_rgba_pick(&dst_vs[vb + 0], rgba, pick_off)
+
+		dst_vs[vb + 1] = {
+			px = px + rx - ux, py = py + ry - uy, pz = pz + rz - uz, pw = 1.0,
+			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = 0.0,
+			u = 1.0, v = 0.0, cr = 0.0, cg = 0.0
+		}
+		three.vertex_set_rgba_pick(&dst_vs[vb + 1], rgba, pick_off)
+
+		dst_vs[vb + 2] = {
+			px = px + rx + ux, py = py + ry + uy, pz = pz + rz + uz, pw = 1.0,
+			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = 0.0,
+			u = 1.0, v = 1.0, cr = 0.0, cg = 0.0
+		}
+		three.vertex_set_rgba_pick(&dst_vs[vb + 2], rgba, pick_off)
+
+		dst_vs[vb + 3] = {
+			px = px - rx + ux, py = py - ry + uy, pz = pz - rz + uz, pw = 1.0,
+			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = 0.0,
+			u = 0.0, v = 1.0, cr = 0.0, cg = 0.0
+		}
+		three.vertex_set_rgba_pick(&dst_vs[vb + 3], rgba, pick_off)
+
+		local ib: usize = (i as usize) * 6
+		dst_ix[ib + 0] = vbase + 0
+		dst_ix[ib + 1] = vbase + second
+		dst_ix[ib + 2] = vbase + 2
+		dst_ix[ib + 3] = vbase
+		dst_ix[ib + 4] = vbase + 2
+		dst_ix[ib + 5] = vbase + (4 - second)
+	end
+	return OK, count
+end
+
+// Emits 1 `three.Vertex` per live particle for `Topology.POINTS` / `PointBatcher`-style rendering
+// (`u` = interpolated size, `v` = normalized age [0..1], sNaN-safe RGBA8 in nw/cr, 24-bit
+// particle `id & 0xFFFFFF` in cg for picking). Rejects non-finite live state with (ERR_INVALID, 0)
+// and too-small buffers with (ERR_OVERFLOW, count), both atomically.
+export function particle_build_points(sys: *const ParticleSystem, dst_verts: *three.Vertex, vert_cap: u32): (i32, u32)
+	if not _particle_sys_valid(sys) or dst_verts == nil then
+		return ERR_INVALID, 0
+	end
+	local count = sys.count
+	if count > vert_cap then
+		return ERR_OVERFLOW, count
+	end
+	if not _particles_renderable(sys) then
+		return ERR_INVALID, 0
+	end
+	if count == 0 then
+		return OK, 0
+	end
+
+	local ps = sys.particles
+	for i in 0 ..< count do
+		local pt = &ps[i as usize]
+		local frac = _particle_life_t(pt)
+		local width = _particle_size_at(pt, frac)
+		local rgba = _particle_lerp_rgba8(pt.color_start, pt.color_end, frac)
+		local dv = &dst_verts[i as usize]
+		dv.* = {
+			px = pt.pos.x, py = pt.pos.y, pz = pt.pos.z, pw = 1.0,
+			nx = 0.0, ny = 1.0, nz = 0.0, nw = 0.0,
+			u = width, v = frac, cr = 0.0, cg = 0.0
+		}
+		three.vertex_set_rgba_pick(dv, rgba, pt.id & 0xFFFFFF)
+	end
+	return OK, count
 end
 
 end

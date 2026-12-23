@@ -9,7 +9,8 @@
 #                  glb_load_scene (real 2-node GLB 2.0 + hostile truncated GLB rejected),
 #                  tex_gen_checkerboard, tex_gen_mip_rgba8
 #                - Animation: quat_slerp, AnimMixer binary-search playback + looping + dead-node
-#                  safety, skin_compute_matrices + skin_deform_vertices_cpu
+#                  safety, skin_compute_matrices + skin_deform_vertices_cpu, deterministic 3D
+#                  ParticleSystem (gravity/drag, stable compaction, replay, RGBA32F/billboard/point outputs)
 #                - Camera & Raycasting: Camera.orthographic, Camera.set_reverse_z,
 #                  camera_unproject, camera_screen_to_ray, ray_intersect_sphere, ray_intersect_aabb
 #                - Zero-Cap Stress: 128 translucent sorted meshes (HeapSort >64), 32 dynamic lights
@@ -516,6 +517,470 @@ function fill_sdf_glyph_32x32(dst: u64, pitch: u32)
 	end
 end
 
+function verify_particles_suite(renderer: *sc.Renderer, scene: *sc.Scene, cam: *const sc.Camera, mat: *const sc.Material, out_geo: *sc.Geometry): i32
+	local ps_a: [6]anim.Particle
+	local sys_a: anim.ParticleSystem
+	local grav: sc.Vec3 = { x = 0.0, y = -4.0, z = 0.0 }
+	local big: f32 = 3.0e38
+	local inf_v: f32 = big * big
+	local nan_v: f32 = inf_v - inf_v
+
+	// Invalid init / force / step / spawn checks
+	if anim.particle_system_init(&sys_a, nil, 6, 1) ~= bt.ERR_INVALID then return 220 end
+	if anim.particle_system_init(&sys_a, &ps_a[0], 0, 1) ~= bt.ERR_INVALID then return 221 end
+	if anim.particle_system_init(&sys_a, &ps_a[0], 6, 0x123456789ABCDEF0) ~= bt.OK then return 222 end
+	if anim.particle_system_set_forces(&sys_a, &grav, -0.5) ~= bt.ERR_INVALID then return 223 end
+	if anim.particle_system_set_forces(&sys_a, &grav, 0.0) ~= bt.OK then return 224 end
+	if anim.particle_system_step(&sys_a, -0.1) ~= bt.ERR_INVALID then return 225 end
+	// Live range wider than capacity and non-finite forces are rejected without mutation
+	sys_a.count = 7
+	if anim.particle_system_step(&sys_a, 0.1) ~= bt.ERR_INVALID then return 262 end
+	sys_a.count = 0
+	local bad_grav: sc.Vec3 = { x = nan_v, y = 0.0, z = 0.0 }
+	if anim.particle_system_set_forces(&sys_a, &bad_grav, 0.0) ~= bt.ERR_INVALID then return 263 end
+	if anim.particle_system_set_forces(&sys_a, &grav, nan_v) ~= bt.ERR_INVALID then return 263 end
+
+	local empty_box: sc.Aabb = { min = { x = 9.0, y = 9.0, z = 9.0 }, max = { x = 9.0, y = 9.0, z = 9.0 }, ..0 }
+	if anim.particle_compute_bounds(&sys_a, &empty_box) ~= bt.OK then return 226 end
+	if empty_box.min.x ~= 0.0 or empty_box.max.z ~= 0.0 then return 227 end
+
+	local bad_p: anim.Particle = { pos = { x = 0.0, y = 0.0, z = -3.0 }, lifetime = 0.0, ..0 }
+	if anim.particle_spawn(&sys_a, &bad_p) ~= bt.ERR_INVALID then return 228 end
+	bad_p.lifetime = 1.0
+	bad_p.age = 1.0
+	if anim.particle_spawn(&sys_a, &bad_p) ~= bt.ERR_INVALID then return 229 end
+	// Non-finite velocity/lifetime and negative size/age are rejected without allocating an id
+	bad_p.age = 0.0
+	bad_p.vel.x = nan_v
+	if anim.particle_spawn(&sys_a, &bad_p) ~= bt.ERR_INVALID then return 264 end
+	bad_p.vel.x = 0.0
+	bad_p.size_start = -1.0
+	if anim.particle_spawn(&sys_a, &bad_p) ~= bt.ERR_INVALID then return 265 end
+	bad_p.size_start = 0.0
+	bad_p.lifetime = nan_v
+	if anim.particle_spawn(&sys_a, &bad_p) ~= bt.ERR_INVALID then return 266 end
+	bad_p.lifetime = 1.0
+	bad_p.age = -0.25
+	if anim.particle_spawn(&sys_a, &bad_p) ~= bt.ERR_INVALID then return 267 end
+	if sys_a.count ~= 0 or sys_a.next_id ~= 1 or sys_a.rng_state ~= 0x123456789ABCDEF0 then return 268 end
+
+	// Spawn 6 staggered-lifetime particles + reject 7th (ERR_OOM without mutating next_id)
+	local p1: anim.Particle = {
+		pos = { x = 0.0, y = 1.0, z = -3.0 }, age = 0.0, vel = { x = 1.0, y = 2.0, z = 0.0 },
+		lifetime = 0.4, size_start = 0.2, size_end = 0.1,
+		color_start = 0xFFFFFFFF, color_end = 0x00FFFFFF, rotation = 0.0, spin = 0.0, id = 0, flags = 0
+	}
+	local p2: anim.Particle = {
+		pos = { x = -0.5, y = 0.2, z = -3.2 }, age = 0.0, vel = { x = 0.5, y = 2.0, z = 0.0 },
+		lifetime = 2.0, size_start = 0.4, size_end = 0.8,
+		color_start = 0xFF0000FF, color_end = 0x00FF0000, rotation = 0.0, spin = 1.0, id = 0, flags = 1
+	}
+	local p3: anim.Particle = {
+		pos = { x = 0.0, y = 0.0, z = -3.0 }, age = 0.0, vel = { x = 0.0, y = 0.0, z = 0.0 },
+		lifetime = 0.5, size_start = 0.3, size_end = 0.1,
+		color_start = 0xFFFFFFFF, color_end = 0x00FFFFFF, rotation = 0.0, spin = 0.0, id = 0, flags = 0
+	}
+	local p4: anim.Particle = {
+		pos = { x = 0.5, y = 0.1, z = -3.2 }, age = 0.0, vel = { x = -0.5, y = 1.0, z = 0.0 },
+		lifetime = 1.5, size_start = 0.6, size_end = 0.2,
+		color_start = 0xFF00FF00, color_end = 0x80FFFF00, rotation = 0.25, spin = -0.5, id = 0, flags = 2
+	}
+	local p5: anim.Particle = {
+		pos = { x = 0.0, y = 0.0, z = -3.0 }, age = 0.0, vel = { x = 0.0, y = 0.0, z = 0.0 },
+		lifetime = 0.2, size_start = 0.3, size_end = 0.1,
+		color_start = 0xFFFFFFFF, color_end = 0x00FFFFFF, rotation = 0.0, spin = 0.0, id = 0, flags = 0
+	}
+	local p6: anim.Particle = {
+		pos = { x = 0.0, y = -0.3, z = -3.2 }, age = 0.0, vel = { x = 0.0, y = 0.5, z = 0.0 },
+		lifetime = 3.0, size_start = 0.5, size_end = 0.5,
+		color_start = 0xFFFFFFFF, color_end = 0xFF0080FF, rotation = 0.0, spin = 0.0, id = 0, flags = 3
+	}
+	if anim.particle_spawn(&sys_a, &p1) ~= bt.OK then return 230 end
+	if anim.particle_spawn(&sys_a, &p2) ~= bt.OK then return 230 end
+	if anim.particle_spawn(&sys_a, &p3) ~= bt.OK then return 230 end
+	if anim.particle_spawn(&sys_a, &p4) ~= bt.OK then return 230 end
+	if anim.particle_spawn(&sys_a, &p5) ~= bt.OK then return 230 end
+	if anim.particle_spawn(&sys_a, &p6) ~= bt.OK then return 230 end
+	if anim.particle_spawn(&sys_a, &p6) ~= bt.ERR_OOM or sys_a.count ~= 6 or sys_a.next_id ~= 7 then return 231 end
+
+	// Step 1 (dt = 0.5, drag = 0): ids 1, 3 (exact boundary), 5 expire; surviving order MUST remain [2, 4, 6]
+	if anim.particle_system_step(&sys_a, 0.5) ~= bt.OK then return 232 end
+	if sys_a.count ~= 3 or ps_a[0].id ~= 2 or ps_a[1].id ~= 4 or ps_a[2].id ~= 6 then return 233 end
+	if f32_abs(ps_a[0].pos.x - (-0.25)) > 0.001 or f32_abs(ps_a[0].pos.y - 0.7) > 0.001 or
+	   f32_abs(ps_a[0].vel.y) > 0.001 or f32_abs(ps_a[0].rotation - 0.5) > 0.001 then
+		return 234
+	end
+
+	// Step 2 (dt = 0.5, drag = 2.0): damp = 0.5 -> vy1 = -1.0, y = 0.45, x = -0.0625, age = 1.0 (t = 0.5)
+	if anim.particle_system_set_forces(&sys_a, &grav, 2.0) ~= bt.OK then return 235 end
+	if anim.particle_system_step(&sys_a, 0.5) ~= bt.OK then return 235 end
+	if sys_a.count ~= 3 or ps_a[0].id ~= 2 or ps_a[1].id ~= 4 or ps_a[2].id ~= 6 then return 236 end
+	if f32_abs(ps_a[0].pos.x - (-0.0625)) > 0.001 or f32_abs(ps_a[0].pos.y - 0.45) > 0.001 or
+	   f32_abs(ps_a[0].vel.y - (-1.0)) > 0.001 or f32_abs(ps_a[0].rotation - 1.0) > 0.001 then
+		return 237
+	end
+
+	// Step hardening: rotation wraps into [-pi, pi]; overflowing integration retires particles
+	local ps_d: [4]anim.Particle
+	local sys_d: anim.ParticleSystem
+	if anim.particle_system_init(&sys_d, &ps_d[0], 4, 99) ~= bt.OK then return 269 end
+	local p_wrap: anim.Particle = {
+		pos = { x = 0.5, y = 0.25, z = -3.0 }, age = 0.0, vel = { x = 0.0, y = 0.0, z = 0.0 },
+		lifetime = 100.0, size_start = 0.2, size_end = 0.2,
+		color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF, rotation = 3.5, spin = 10.0, id = 0, flags = 0
+	}
+	local p_vel_ovf: anim.Particle = {
+		pos = { x = 0.0, y = 0.0, z = -3.0 }, age = 0.0, vel = { x = 3.0e38, y = 0.0, z = 0.0 },
+		lifetime = 3.0e38, size_start = 0.2, size_end = 0.2,
+		color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF, rotation = 0.0, spin = 0.0, id = 0, flags = 0
+	}
+	if anim.particle_spawn(&sys_d, &p_wrap) ~= bt.OK or anim.particle_spawn(&sys_d, &p_vel_ovf) ~= bt.OK then return 270 end
+	if anim.particle_system_step(&sys_d, 1.0) ~= bt.OK then return 271 end
+	// 3.5 + 10.0 = 13.5 rad -> 13.5 - 4*pi = 0.933629; the overflowing velocity particle retires
+	if sys_d.count ~= 1 or ps_d[0].id ~= 1 then return 272 end
+	local wr = ps_d[0].rotation
+	if wr < -3.14159265 or wr > 3.14159265 or f32_abs(wr - 0.933629) > 0.001 then return 273 end
+	if f32_abs(ps_d[0].pos.x - 0.5) > 0.001 or f32_abs(ps_d[0].age - 1.0) > 0.001 then return 274 end
+	// Non-finite rotation from spin*dt overflows and retires the particle
+	if anim.particle_system_reset(&sys_d, 5) ~= bt.OK then return 275 end
+	local p_spin_ovf: anim.Particle = {
+		pos = { x = 0.0, y = 0.0, z = -3.0 }, age = 0.0, vel = { x = 0.0, y = 0.0, z = 0.0 },
+		lifetime = 3.0e38, size_start = 0.25, size_end = 0.25,
+		color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF, rotation = 0.0, spin = 3.0e38, id = 0, flags = 0
+	}
+	if anim.particle_spawn(&sys_d, &p_spin_ovf) ~= bt.OK then return 276 end
+	if anim.particle_system_step(&sys_d, 1.0e38) ~= bt.OK then return 277 end
+	if sys_d.count ~= 0 then return 278 end
+
+	// Deterministic PRNG burst + rate accumulator + capacity saturation + exact replay (including seed = 0)
+	local ps_b: [6]anim.Particle
+	local ps_c: [6]anim.Particle
+	local sys_b: anim.ParticleSystem
+	local sys_c: anim.ParticleSystem
+	if anim.particle_system_init(&sys_b, &ps_b[0], 6, 0) ~= bt.OK then return 238 end
+	if anim.particle_system_init(&sys_c, &ps_c[0], 6, 0) ~= bt.OK then return 238 end
+	anim.particle_system_set_forces(&sys_b, &grav, 0.5)
+	anim.particle_system_set_forces(&sys_c, &grav, 0.5)
+
+	local em_b: anim.ParticleEmitter = {
+		pos = { x = 0.0, y = 0.0, z = -3.0 }, pos_jitter = { x = 0.25, y = 0.1, z = 0.25 },
+		vel_min = { x = -1.0, y = 1.0, z = -0.5 }, vel_max = { x = 1.0, y = 3.0, z = 0.5 },
+		life_min = 0.5, life_max = 1.5, size_start = 0.3, size_end = 0.1,
+		color_start = 0xFF80C0FF, color_end = 0x00204080,
+		rot_min = -0.5, rot_max = 0.5, spin_min = -2.0, spin_max = 2.0,
+		emit_rate = 10.0, emit_accum = 0.0, flags = 7, _pad0 = 0
+	}
+	local em_c = em_b
+	local st1, sp1 = anim.particle_emit_burst(&sys_b, &em_b, 4)
+	if st1 ~= bt.OK or sp1 ~= 4 or sys_b.count ~= 4 then return 239 end
+	local st2, sp2 = anim.particle_emit_rate(&sys_b, &em_b, 0.04)
+	if st2 ~= bt.OK or sp2 ~= 0 then return 240 end
+	local st3, sp3 = anim.particle_emit_rate(&sys_b, &em_b, 0.04)
+	if st3 ~= bt.OK or sp3 ~= 0 then return 240 end
+	local st4, sp4 = anim.particle_emit_rate(&sys_b, &em_b, 0.04)
+	if st4 ~= bt.OK or sp4 ~= 1 or sys_b.count ~= 5 then return 241 end
+	local st5, sp5 = anim.particle_emit_burst(&sys_b, &em_b, 4)
+	if st5 ~= bt.ERR_OOM or sp5 ~= 1 or sys_b.count ~= 6 then return 242 end
+	if anim.particle_system_step(&sys_b, 0.25) ~= bt.OK then return 243 end
+
+	local _, _ = anim.particle_emit_burst(&sys_c, &em_c, 4)
+	local _, _ = anim.particle_emit_rate(&sys_c, &em_c, 0.04)
+	local _, _ = anim.particle_emit_rate(&sys_c, &em_c, 0.04)
+	local _, _ = anim.particle_emit_rate(&sys_c, &em_c, 0.04)
+	local _, _ = anim.particle_emit_burst(&sys_c, &em_c, 4)
+	if anim.particle_system_step(&sys_c, 0.25) ~= bt.OK then return 243 end
+
+	if sys_b.count ~= sys_c.count or sys_b.rng_state ~= sys_c.rng_state then return 244 end
+	for i in 0 ..< sys_b.count do
+		local a = &ps_b[i as usize]
+		local b = &ps_c[i as usize]
+		if a.id ~= b.id or a.pos.x ~= b.pos.x or a.pos.y ~= b.pos.y or a.pos.z ~= b.pos.z or
+		   a.vel.x ~= b.vel.x or a.vel.y ~= b.vel.y or a.vel.z ~= b.vel.z or
+		   a.age ~= b.age or a.lifetime ~= b.lifetime or a.rotation ~= b.rotation then
+			return 245
+		end
+	end
+	if anim.particle_system_reset(&sys_c, 0) ~= bt.OK or sys_c.count ~= 0 or sys_c.next_id ~= 1 then return 246 end
+	local rst_s, rst_n = anim.particle_emit_burst(&sys_c, &em_b, 1)
+	if rst_s ~= bt.OK or rst_n ~= 1 or ps_c[0].id ~= 1 then return 246 end
+
+	// Rate saturation semantics: sub-particle fraction commits, whole credit past capacity drops
+	local ps_e: [2]anim.Particle
+	local sys_e: anim.ParticleSystem
+	if anim.particle_system_init(&sys_e, &ps_e[0], 2, 7) ~= bt.OK then return 279 end
+	local em_e: anim.ParticleEmitter = {
+		pos = { x = 0.0, y = 0.0, z = -3.0 }, pos_jitter = { x = 0.1, y = 0.1, z = 0.1 },
+		vel_min = { x = 0.0, y = 0.0, z = 0.0 }, vel_max = { x = 0.0, y = 0.0, z = 0.0 },
+		life_min = 1.0, life_max = 1.0, size_start = 0.25, size_end = 0.25,
+		color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF,
+		rot_min = 0.0, rot_max = 0.0, spin_min = 0.0, spin_max = 0.0,
+		emit_rate = 3.0, emit_accum = 0.0, flags = 0, _pad0 = 0
+	}
+	// dt 0.25 -> 0.75 pending: no spawn, fraction committed
+	local es1, en1 = anim.particle_emit_rate(&sys_e, &em_e, 0.25)
+	if es1 ~= bt.OK or en1 ~= 0 or sys_e.count ~= 0 or f32_abs(em_e.emit_accum - 0.75) > 0.001 then return 280 end
+	local ebsp, ebnp = anim.particle_emit_burst(&sys_e, &em_e, 1)
+	if ebsp ~= bt.OK or ebnp ~= 1 or sys_e.count ~= 1 then return 281 end
+	// dt 0.5 -> 2.25 pending, 1 slot left: 1 spawns, 1 whole credit drops, fraction stays
+	local es2, en2 = anim.particle_emit_rate(&sys_e, &em_e, 0.5)
+	if es2 ~= bt.ERR_OOM or en2 ~= 1 or sys_e.count ~= 2 or f32_abs(em_e.emit_accum - 0.25) > 0.001 then return 282 end
+	// Full capacity: a whole pending particle returns ERR_OOM without spawning
+	local es3, en3 = anim.particle_emit_rate(&sys_e, &em_e, 0.25)
+	if es3 ~= bt.ERR_OOM or en3 ~= 0 or sys_e.count ~= 2 or em_e.emit_accum ~= 0.0 then return 283 end
+	// Fractional-only advance at full capacity still returns OK and commits the fraction
+	local es4, en4 = anim.particle_emit_rate(&sys_e, &em_e, 0.1)
+	if es4 ~= bt.OK or en4 ~= 0 or f32_abs(em_e.emit_accum - 0.3) > 0.001 then return 284 end
+	// Zero-count burst and invalid emitter/dt leave the RNG and accumulator untouched
+	local rng_before = sys_e.rng_state
+	local ebs, ebn = anim.particle_emit_burst(&sys_e, &em_e, 0)
+	if ebs ~= bt.OK or ebn ~= 0 or sys_e.rng_state ~= rng_before then return 285 end
+	local accum_before = em_e.emit_accum
+	local evs, evn = anim.particle_emit_rate(&sys_e, &em_e, -1.0)
+	if evs ~= bt.ERR_INVALID or evn ~= 0 or em_e.emit_accum ~= accum_before then return 286 end
+	local ens, enn = anim.particle_emit_rate(&sys_e, &em_e, nan_v)
+	if ens ~= bt.ERR_INVALID or enn ~= 0 or em_e.emit_accum ~= accum_before then return 287 end
+	local bad_em = em_e
+	bad_em.emit_accum = -1.0
+	local ebs_bad, ebn_bad = anim.particle_emit_burst(&sys_e, &bad_em, 2)
+	if ebs_bad ~= bt.ERR_INVALID or ebn_bad ~= 0 or bad_em.emit_accum ~= -1.0 then return 288 end
+	bad_em = em_e
+	bad_em.pos.x = 3.0e38
+	bad_em.pos_jitter.x = 3.0e38
+	local jitter_rc, _ = anim.particle_emit_burst(&sys_e, &bad_em, 1)
+	if jitter_rc ~= bt.ERR_INVALID or sys_e.rng_state ~= rng_before then return 321 end
+	local ebr_s, ebr_n = anim.particle_emit_burst(&sys_e, nil, 2)
+	if ebr_s ~= bt.ERR_INVALID or ebr_n ~= 0 then return 289 end
+
+	// Renderable outputs: RGBA32F instance texture, point vertices, billboards & conservative AABB
+	local pbox: sc.Aabb
+	if anim.particle_compute_bounds(&sys_a, &pbox) ~= bt.OK then return 247 end
+
+	local tex_buf: [48]f32
+	tex_buf[0] = -123.0
+	local pst0, pw0 = anim.particle_pack_rgba32f_tex(&sys_a, &tex_buf[0], 2)
+	if pst0 ~= bt.ERR_OVERFLOW or pw0 ~= 3 or tex_buf[0] ~= -123.0 then return 248 end
+	local pst1, pw1 = anim.particle_pack_rgba32f_tex(&sys_a, &tex_buf[0], 3)
+	if pst1 ~= bt.OK or pw1 ~= 3 then return 249 end
+	// Row 0..2 translation & scale + Row 3 RGBA [0..1] for ps_a[0] (width=0.6, rgba=(0.5, 0.0, 0.5, 0.5))
+	if f32_abs(tex_buf[3] - ps_a[0].pos.x) > 0.001 or f32_abs(tex_buf[15] - ps_a[0].pos.y) > 0.001 or
+	   f32_abs(tex_buf[26] - 0.6) > 0.001 or f32_abs(tex_buf[27] - ps_a[0].pos.z) > 0.001 or
+	   f32_abs(tex_buf[36] - 0.5) > 0.01 or f32_abs(tex_buf[37]) > 0.01 or
+	   f32_abs(tex_buf[38] - 0.5) > 0.01 or f32_abs(tex_buf[39] - 0.5) > 0.01 then
+		return 250
+	end
+
+	local pt_vs: [3]sc.Vertex
+	pt_vs[0].px = -77.0
+	local pvs0, pvn0 = anim.particle_build_points(&sys_a, &pt_vs[0], 2)
+	if pvs0 ~= bt.ERR_OVERFLOW or pvn0 ~= 3 or pt_vs[0].px ~= -77.0 then return 251 end
+	local pvs1, pvn1 = anim.particle_build_points(&sys_a, &pt_vs[0], 3)
+	if pvs1 ~= bt.OK or pvn1 ~= 3 or pt_vs[0].px ~= ps_a[0].pos.x or
+	   f32_abs(pt_vs[0].u - 0.6) > 0.001 or f32_abs(pt_vs[0].v - 0.5) > 0.001 then
+		return 252
+	end
+	// Point writes carry the 24-bit particle id in cg for picking
+	if pt_vs[0].cg ~= 2.0 or pt_vs[1].cg ~= 4.0 or pt_vs[2].cg ~= 6.0 then return 290 end
+
+	// Packed 4-row instance texture: orthonormal scaled-rotation rows, translation, [0..1] tint
+	if anim.PARTICLE_TEX_ROWS ~= 4 then return 291 end
+	for pi in 0 ..< 3 do
+		local poff = (pi as usize) * 4
+		local m00 = tex_buf[poff + 0]
+		local m01 = tex_buf[poff + 1]
+		local m10 = tex_buf[12 + poff + 0]
+		local m11 = tex_buf[12 + poff + 1]
+		local pwidth = tex_buf[24 + poff + 2]
+		if f32_abs(tex_buf[poff + 3] - ps_a[pi as usize].pos.x) > 0.001 or
+		   f32_abs(tex_buf[12 + poff + 3] - ps_a[pi as usize].pos.y) > 0.001 or
+		   f32_abs(tex_buf[24 + poff + 3] - ps_a[pi as usize].pos.z) > 0.001 then
+			return 292
+		end
+		if f32_abs(m00 * m11 - m01 * m10 - pwidth * pwidth) > 0.001 or
+		   f32_abs(m00 * m01 + m10 * m11) > 0.001 then
+			return 293
+		end
+		for ci in 0 ..< 4 do
+			local cval = tex_buf[36 + poff + (ci as usize)]
+			if cval < 0.0 or cval > 1.0 then return 294 end
+		end
+	end
+
+	// Billboard atomic capacity checks + real scene renderable geometry allocation
+	if sc.allocate_geometry(renderer, 12, 18, out_geo) ~= bt.OK then return 253 end
+	local bverts = out_geo.vb_cpu as *sc.Vertex
+	local bindices = out_geo.ib_cpu as *u32
+	bverts[0].px = -55.0
+	bindices[0] = 999
+	local bdesc: anim.ParticleBillboardDesc = {
+		cam = cam, dst_verts = bverts, dst_indices = bindices,
+		vert_cap = 11, index_cap = 18, pick_base = 0, flags = anim.PARTICLE_BILLBOARD_PICK_ID
+	}
+	local bs0, bn0 = anim.particle_build_billboards(&sys_a, &bdesc)
+	if bs0 ~= bt.ERR_OVERFLOW or bn0 ~= 3 or bverts[0].px ~= -55.0 or bindices[0] ~= 999 then return 254 end
+	bdesc.vert_cap = 12
+	bdesc.index_cap = 17
+	local bs1, bn1 = anim.particle_build_billboards(&sys_a, &bdesc)
+	if bs1 ~= bt.ERR_OVERFLOW or bn1 ~= 3 or bverts[0].px ~= -55.0 or bindices[0] ~= 999 then return 255 end
+	bdesc.index_cap = 18
+	local bs2, bn2 = anim.particle_build_billboards(&sys_a, &bdesc)
+	if bs2 ~= bt.OK or bn2 ~= 3 then return 256 end
+	if bindices[0] ~= 0 or bindices[1] ~= 1 or bindices[2] ~= 2 or
+	   bindices[3] ~= 0 or bindices[4] ~= 2 or bindices[5] ~= 3 then
+		return 257
+	end
+	if f32_abs(bverts[0].cg - 2.0) > 0.01 or bverts[0].nz <= 0.5 then return 258 end
+	for vi in 0 ..< 12 do
+		local vv = &bverts[vi as usize]
+		if vv.px < pbox.min.x - 0.001 or vv.px > pbox.max.x + 0.001 or
+		   vv.py < pbox.min.y - 0.001 or vv.py > pbox.max.y + 0.001 or
+		   vv.pz < pbox.min.z - 0.001 or vv.pz > pbox.max.z + 0.001 then
+			return 259
+		end
+	end
+	if scene:add_mesh(out_geo, mat) == 0 then return 260 end
+
+	// Custom-view camera basis check (camera_set_matrices with zeroed pos/target/up)
+	local ccam: sc.Camera = { ..0 }
+	local ceye: sc.Vec3 = { x = 0.0, y = 0.0, z = 4.0 }
+	local ctgt: sc.Vec3 = { x = 0.0, y = 0.0, z = 0.0 }
+	local cup: sc.Vec3  = { x = 0.0, y = 1.0, z = 0.0 }
+	local cview: sc.Mat4
+	local cproj: sc.Mat4
+	sc.mat4_look_at(&cview, &ceye, &ctgt, &cup)
+	sc.mat4_perspective(&cproj, 60.0, 1.0, 0.1, 50.0)
+	sc.camera_set_matrices(&ccam, &cview, &cproj)
+	local cv_buf: [12]sc.Vertex
+	local ci_buf: [18]u32
+	local cdesc: anim.ParticleBillboardDesc = {
+		cam = &ccam, dst_verts = &cv_buf[0], dst_indices = &ci_buf[0],
+		vert_cap = 12, index_cap = 18, pick_base = 10, flags = 0
+	}
+	local cbs, cbn = anim.particle_build_billboards(&sys_a, &cdesc)
+	if cbs ~= bt.OK or cbn ~= 3 or cv_buf[0].nz < 0.99 or f32_abs(cv_buf[0].cg - 10.0) > 0.01 then return 261 end
+
+	// Billboard geometry: unit facing normal, width-sized edges, CCW winding, on-screen center
+	local ex = cv_buf[1].px - cv_buf[0].px
+	local ey = cv_buf[1].py - cv_buf[0].py
+	local ez = cv_buf[1].pz - cv_buf[0].pz
+	local fx2 = cv_buf[3].px - cv_buf[0].px
+	local fy2 = cv_buf[3].py - cv_buf[0].py
+	local fz2 = cv_buf[3].pz - cv_buf[0].pz
+	local elen = sc.sqrt_f32(ex * ex + ey * ey + ez * ez)
+	local flen = sc.sqrt_f32(fx2 * fx2 + fy2 * fy2 + fz2 * fz2)
+	if f32_abs(elen - 0.6) > 0.001 or f32_abs(flen - 0.6) > 0.001 then return 295 end
+	if f32_abs(ex * fx2 + ey * fy2 + ez * fz2) > 0.001 then return 295 end
+	local nlen = sc.sqrt_f32(cv_buf[0].nx * cv_buf[0].nx + cv_buf[0].ny * cv_buf[0].ny + cv_buf[0].nz * cv_buf[0].nz)
+	if f32_abs(nlen - 1.0) > 0.001 then return 296 end
+	// cross(v1-v0, v3-v0) must agree with the facing normal (CCW front face)
+	local wx2 = ey * fz2 - ez * fy2
+	local wy2 = ez * fx2 - ex * fz2
+	local wz2 = ex * fy2 - ey * fx2
+	if wx2 * cv_buf[0].nx + wy2 * cv_buf[0].ny + wz2 * cv_buf[0].nz <= 0.0 then return 297 end
+	// Rendered particles must project inside the 128x128 target and face the main camera
+	local bctr: sc.Vec3 = {
+		x = (bverts[0].px + bverts[1].px + bverts[2].px + bverts[3].px) * 0.25,
+		y = (bverts[0].py + bverts[1].py + bverts[2].py + bverts[3].py) * 0.25,
+		z = (bverts[0].pz + bverts[1].pz + bverts[2].pz + bverts[3].pz) * 0.25
+	}
+	local bscr: sc.Vec3
+	local bvp: u64 = (128 as u64) | ((128 as u64) << 32)
+	if sc.camera_project(cam, &bctr, bvp, &bscr) == 0 then return 298 end
+	if bscr.x < 0.0 or bscr.x > 128.0 or bscr.y < 0.0 or bscr.y > 128.0 then return 298 end
+	if (cam.pos.x - bverts[0].px) * bverts[0].nx + (cam.pos.y - bverts[0].py) * bverts[0].ny +
+	   (cam.pos.z - bverts[0].pz) * bverts[0].nz <= 0.0 then return 299 end
+
+	for col in 0 ..< 4 do
+		local k = col as usize
+		cproj.m[k + 8] = cproj.m[k + 12] - cproj.m[k + 8]
+	end
+	sc.camera_set_matrices(&ccam, &cview, &cproj)
+	local rev_rc, _ = anim.particle_build_billboards(&sys_a, &cdesc)
+	if rev_rc ~= bt.OK or cv_buf[0].nz < 0.99 then return 317 end
+	ccam:perspective(60.0, 1.0, 0.1, 50.0)
+	ccam.pos.z = -4.0
+	sc.camera_set_handedness(&ccam, sc.CAM_LH)
+	local lh_rc, _ = anim.particle_build_billboards(&sys_a, &cdesc)
+	if lh_rc ~= bt.OK or cv_buf[0].nz > -0.99 or ci_buf[1] ~= 3 or ci_buf[2] ~= 2 or ci_buf[4] ~= 2 or ci_buf[5] ~= 1 then return 318 end
+	ccam.up.y = nan_v
+	local bad_cam_rc, _ = anim.particle_build_billboards(&sys_a, &cdesc)
+	if bad_cam_rc ~= bt.ERR_INVALID then return 319 end
+	cdesc.cam = cam
+	// 24-bit pick offsets: PICK_ID uses particle id (overrides pick_base); else (pick_base+i) & 0xFFFFFF
+	cdesc.cam = cam
+	cdesc.pick_base = 0xFFFFFF
+	cdesc.flags = 0
+	local cps, cpn = anim.particle_build_billboards(&sys_a, &cdesc)
+	if cps ~= bt.OK or cpn ~= 3 then return 300 end
+	if cv_buf[0].cg ~= 16777215.0 or cv_buf[4].cg ~= 0.0 or cv_buf[8].cg ~= 1.0 then return 301 end
+	cdesc.pick_base = 123
+	cdesc.flags = anim.PARTICLE_BILLBOARD_PICK_ID
+	local cps2, cpn2 = anim.particle_build_billboards(&sys_a, &cdesc)
+	if cps2 ~= bt.OK or cpn2 ~= 3 or cv_buf[0].cg ~= 2.0 or cv_buf[4].cg ~= 4.0 or cv_buf[8].cg ~= 6.0 then return 302 end
+
+	// Atomic rejects: non-finite live state cannot reach texture/vertex data
+	if anim.particle_system_reset(&sys_d, 3) ~= bt.OK then return 315 end
+	local p_ok: anim.Particle = {
+		pos = { x = 0.0, y = 0.0, z = -3.0 }, age = 0.0, vel = { x = 0.0, y = 0.0, z = 0.0 },
+		lifetime = 2.0, size_start = 0.25, size_end = 0.25,
+		color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF, rotation = 0.0, spin = 0.0, id = 0, flags = 0
+	}
+	if anim.particle_spawn(&sys_d, &p_ok) ~= bt.OK then return 316 end
+	ps_d[0].pos.x = nan_v
+	local ovf_box: sc.Aabb
+	if anim.particle_compute_bounds(&sys_d, &ovf_box) ~= bt.ERR_INVALID then return 303 end
+	local nbuf: [16]f32
+	nbuf[0] = -9.0
+	nbuf[15] = -9.0
+	local nts, ntn = anim.particle_pack_rgba32f_tex(&sys_d, &nbuf[0], 4)
+	if nts ~= bt.ERR_INVALID or ntn ~= 0 or nbuf[0] ~= -9.0 or nbuf[15] ~= -9.0 then return 304 end
+	local nvs: [4]sc.Vertex
+	nvs[0].px = -9.0
+	local nps, npn = anim.particle_build_points(&sys_d, &nvs[0], 4)
+	if nps ~= bt.ERR_INVALID or npn ~= 0 or nvs[0].px ~= -9.0 then return 305 end
+	local nidx: [6]u32
+	nidx[0] = 77
+	local ndesc: anim.ParticleBillboardDesc = {
+		cam = cam, dst_verts = &nvs[0], dst_indices = &nidx[0],
+		vert_cap = 4, index_cap = 6, pick_base = 0, flags = anim.PARTICLE_BILLBOARD_PICK_ID
+	}
+	local nbs, nbn = anim.particle_build_billboards(&sys_d, &ndesc)
+	if nbs ~= bt.ERR_INVALID or nbn ~= 0 or nvs[0].px ~= -9.0 or nidx[0] ~= 77 then return 306 end
+	ps_d[0].pos.x = 0.0
+	ps_d[0].rotation = nan_v
+	local nbs2, nbn2 = anim.particle_build_billboards(&sys_d, &ndesc)
+	if nbs2 ~= bt.ERR_INVALID or nbn2 ~= 0 or nidx[0] ~= 77 then return 307 end
+	ps_d[0].rotation = 0.0
+	ps_d[0].size_end = nan_v
+	local size_rc, _ = anim.particle_pack_rgba32f_tex(&sys_d, &nbuf[0], 4)
+	if size_rc ~= bt.ERR_INVALID then return 320 end
+
+	// Zero-count outputs succeed with no writes; nil destinations are rejected
+	if anim.particle_system_reset(&sys_d, 0) ~= bt.OK then return 308 end
+	local zbuf: [8]f32
+	zbuf[0] = -5.0
+	local zts, ztn = anim.particle_pack_rgba32f_tex(&sys_d, &zbuf[0], 0)
+	if zts ~= bt.OK or ztn ~= 0 or zbuf[0] ~= -5.0 then return 309 end
+	local zvs: [2]sc.Vertex
+	zvs[0].px = -5.0
+	local zps, zpn = anim.particle_build_points(&sys_d, &zvs[0], 0)
+	if zps ~= bt.OK or zpn ~= 0 or zvs[0].px ~= -5.0 then return 310 end
+	local zidx: [2]u32
+	zidx[0] = 55
+	local zdesc: anim.ParticleBillboardDesc = {
+		cam = cam, dst_verts = &zvs[0], dst_indices = &zidx[0],
+		vert_cap = 1, index_cap = 2, pick_base = 0, flags = 0
+	}
+	local zbs, zbn = anim.particle_build_billboards(&sys_d, &zdesc)
+	if zbs ~= bt.OK or zbn ~= 0 or zvs[0].px ~= -5.0 or zidx[0] ~= 55 then return 311 end
+	local nd_s, nd_n = anim.particle_pack_rgba32f_tex(&sys_a, nil, 3)
+	if nd_s ~= bt.ERR_INVALID then return 312 end
+	local nvp_s, nvp_n = anim.particle_build_points(&sys_a, nil, 3)
+	if nvp_s ~= bt.ERR_INVALID then return 313 end
+	local nbd_s, nbd_n = anim.particle_build_billboards(&sys_a, nil)
+	if nbd_s ~= bt.ERR_INVALID then return 314 end
+	return 0
+end
+
 // ============================================================================
 // Section 2: Dual-Arch Zero-Cap Stress & Full-Stack Ergo Suite (CPU SIMD)
 // ============================================================================
@@ -873,6 +1338,10 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	local aabb_t: sc.Aabb = { min = { x = -1.0, y = -1.0, z = -4.5 }, max = { x = 1.0, y = 1.0, z = -2.5 }, ..0 }
 	local hit_t2: f32 = 0.0
 	if sc.ray_intersect_aabb(&ray, &aabb_t, &hit_t2) == 0 or hit_t2 <= 0.0 then out.err_code = 54; return 54 end
+
+	local geo_particles: sc.Geometry
+	local p_rc = verify_particles_suite(&st.renderer, &st.scene, &st.cam, &mat_op, &geo_particles)
+	if p_rc ~= 0 then out.err_code = p_rc; return p_rc end
 
 	// ---- 7. Zero-Cap Stress: 128 Translucent Sorted Meshes (>64 cap) + 32 Dynamic Lights ----
 	local mat_tr: sc.Material
