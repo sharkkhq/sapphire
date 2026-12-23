@@ -1,6 +1,7 @@
 // Static filled VEX paths to editable GLYFT. All coordinates must be integral.
 module_version 1, 0, 0
 
+import "std/vex/scan.asm" as scan
 import "std/vex/vex.asm" as vex
 import "std/font/glyf3.asm" as font
 import "std/font/glyf3_icon.asm" as icons
@@ -20,9 +21,8 @@ struct Span
 end
 
 struct Reader
-	data: *const u8
-	length: usize
-	position: usize
+	cursor: scan.Cursor
+	line: scan.LineScanner
 	token: Span
 end
 
@@ -65,22 +65,12 @@ region text
 	end
 
 	function next(r: *Reader): bool
-		local i = r.position
-		while i < r.length do
-			if r.data[i] == 47 then
-				while i < r.length and r.data[i] ~= 10 do i += 1 end
-			elseif r.data[i] <= 32 then
-				i += 1
-			else
-				break
-			end
+		local token: scan.TokenSpan
+		if not scan.lex_next_tok(&r.line, &token) then
+			if not scan.lex_next_line(&r.cursor, &r.line) or not scan.lex_next_tok(&r.line, &token) then return false end
 		end
-		if i == r.length then return false end
-		r.token.data = &r.data[i]
-		local start = i
-		while i < r.length and r.data[i] > 32 and r.data[i] ~= 47 do i += 1 end
-		r.token.length = i - start
-		r.position = i
+		r.token.data = token.ptr as *const u8
+		r.token.length = token.len as usize
 		return true
 	end
 
@@ -90,35 +80,8 @@ region text
 
 	function integer(r: *Reader): (i64, bool)
 		if not next(r) then return 0, false end
-		local n = r.token.length
-		local p = r.token.data
-		local i: usize = 0
-		while i < n and p[i] ~= 46 do i += 1 end
-		local value, ok = fmt.parse_i64(p, i)
-		i += 1
-		while i < n do
-			if p[i] ~= 48 then return 0, false end
-			i += 1
-		end
-		return value, ok
-	end
-
-	// Validated VEX decimals have at most six fractional digits.
-	function opacity(r: *Reader): i64
-		local numerator: i64 = 0
-		local denominator: i64 = 1
-		local fraction = false
-		local i: usize = 0
-		while i < r.token.length do
-			local ch = r.token.data[i]
-			if ch == 46 then fraction = true
-			elseif ch ~= 45 then
-				numerator = numerator * 10 + (ch as i64) - 48
-				if fraction then denominator *= 10 end
-			end
-			i += 1
-		end
-		return (numerator * 255 + denominator / 2) / denominator
+		local value, status = scan.decimal(r.token.data, r.token.length)
+		return value / 1000000, status == 0 and value % 1000000 == 0
 	end
 
 	function command(w: *Writer, kind: u8)
@@ -220,11 +183,12 @@ region text
 
 	function polygon(r: *Reader, w: *Writer, baseline: i64): u32
 		local first = true
-		while r.position < r.length do
-			local byte = r.data[r.position]
+		local data = r.line.line_ptr as *const u8
+		while r.line.cur_pos < r.line.line_len do
+			local byte = data[r.line.cur_pos]
 			if byte == 10 or byte == 13 or byte == 47 then break end
 			if byte == 32 or byte == 9 then
-				r.position += 1
+				r.line.cur_pos += 1
 			else
 				local x, a = integer(r)
 				local y, b = integer(r)
@@ -260,7 +224,9 @@ region text
 				paint.ink = r.token
 			elseif is_token(r, "opacity") then
 				if not next(r) then return INVALID end
-				paint.opacity = opacity(r)
+				local value, status = scan.decimal(r.token.data, r.token.length)
+				if status ~= 0 or value < 0 or value > 1000000 then return RANGE end
+				paint.opacity = (value * 255 + 500000) / 1000000
 			elseif is_token(r, "push") then
 				if depth >= 32 then return RANGE end
 				depth += 1
@@ -345,13 +311,15 @@ region text
 	function convert(data: *const u8, length: usize, code: u32, output: *u8, capacity: usize, icon: *icons.Icon): (usize, u32)
 		if data == nil or code > 0x10ffff or (code >= 0xd800 and code <= 0xdfff) then return 0, INVALID end
 		if vex.validate(data, length as u64, nil) ~= 0 then return 0, INVALID end
-		local r: Reader = { data = data, length = length, ..0 }
+		local r: Reader = { ..0 }
+		r.cursor.src_ptr = data as u64
+		r.cursor.src_len = length as u64
 		if not next(&r) or not is_token(&r, "vex") or not next(&r) or not is_token(&r, "1") then return 0, UNSUPPORTED end
 		if not next(&r) or not is_token(&r, "canvas") then return 0, UNSUPPORTED end
 		local width, a = integer(&r)
 		local height, b = integer(&r)
 		if not a or not b or width <= 0 or height <= 0 then return 0, RANGE end
-		local start = r.position
+		local start = r
 		local w: Writer = { output = output, capacity = capacity, icon = icon, ..0 }
 		if icon ~= nil then
 			local result = shapes(&r, &w, width, height, false)
@@ -371,7 +339,7 @@ region text
 		text(&w, "\n\t\tadvance ")
 		number(&w, width)
 		text(&w, "\n")
-		r.position = start
+		r = start
 		status = shapes(&r, &w, width, height, true)
 		if status ~= OK then return 0, status end
 		text(&w, "\tend\nend\n")

@@ -24,7 +24,7 @@ for tgt in $ALL6_LIST; do
 	fi
 done
 
-for mod in std/vex/rast.asm std/vex/parse.asm std/vex/vex.asm; do
+for mod in std/vex/scan.asm std/vex/rast.asm std/vex/parse.asm std/vex/vex.asm; do
 	if ! grep -qE '^module_version[[:space:]]+1,[[:space:]]*0,[[:space:]]*0$' "$mod"; then
 		echo "FAIL: $mod missing top-level 'module_version 1, 0, 0'"
 		exit 1
@@ -50,7 +50,7 @@ done
 echo "PASS: 0-byte import on all 6 ABIs, module_version 1.0.0, Hydro FFI annotations & Layer 1 freestanding clean!"
 
 echo "=== 2. Strict Pin-Safe, No-SIMD, Contract & Formatting Proof (6 ABIs) ==="
-for mod in std/vex/rast.asm std/vex/parse.asm std/vex/vex.asm; do
+for mod in std/vex/scan.asm std/vex/rast.asm std/vex/parse.asm std/vex/vex.asm; do
 	CHK_OUT=$(./sapphire check \
 		--target "$ALL6" \
 		--no-simd --check-unemitted --std-pin --pin-safe --failures-only --contracts --fmt \

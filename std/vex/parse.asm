@@ -6,6 +6,7 @@
 
 module_version 1, 0, 0
 
+import "std/vex/scan.asm" as scan
 import "std/enc/codec.asm" as codec
 import "std/image/types.asm" as imgt
 import "std/image/png.asm" as png
@@ -73,21 +74,15 @@ struct BlockFrame, layout=c
 end
 assert BlockFrame.SIZE == 80
 
-struct LineScanner, layout=c
-	line_ptr: u64           // +0  pointer to start of logical line
-	cur_pos:  u64           // +8  current offset within line
-	line_len: u64           // +16 byte length of logical line (excluding \r/\n)
-	line_no:  u32           // +24 1-based line number
-	_pad:     u32           // +28
-end
-assert LineScanner.SIZE == 32
-
-struct TokenSpan, layout=c
-	ptr: u64                // +0
-	len: u32                // +8
-	col: u32                // +12 1-based column
-end
-assert TokenSpan.SIZE == 16
+alias lex_next_tok = scan.lex_next_tok
+alias lex_next_line = scan.lex_next_line
+assert scan.ERR_SYNTAX == rast.ERR_SYNTAX
+assert scan.ERR_RANGE == rast.ERR_RANGE
+assert scan.Cursor.src_ptr == rast.RenderCtx.src_ptr
+assert scan.Cursor.src_len == rast.RenderCtx.src_len
+assert scan.Cursor.pos == rast.RenderCtx.pos
+assert scan.Cursor.line == rast.RenderCtx.line
+assert scan.Cursor.col == rast.RenderCtx.col
 
 // ============================================================================
 // Machine-Checked Contracts
@@ -98,22 +93,6 @@ contract check_utf8_and_crlf
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 192
-	stack_net 0
-end
-
-contract lex_next_tok
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 0
-	stack_net 0
-end
-
-contract lex_next_line
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 128
 	stack_net 0
 end
 
@@ -428,6 +407,7 @@ end
 // ============================================================================
 
 region text, align=16
+	emit scan.text
 
 // ============================================================================
 // Strict UTF-8 / Line-Ending Pre-Check & Streaming Line Tokenizer
@@ -560,163 +540,6 @@ check_utf8_and_crlf:
 		ret
 	end
 
-// lex_next_tok(ls: *LineScanner, out_tok: *TokenSpan) -> has_tok: u64
-// Reads next space/tab-separated token from logical line; stops at `//` ONLY at token boundary!
-lex_next_tok:
-	do
-		let ls @ abi.arg0, out @ abi.arg1
-		let ptr @ abi.arg2, cur @ abi.arg3
-		let r0 @ abi.ret0
-		let t0 @ abi.t0, t1 @ abi.t1
-
-		ptr = mem64[ls + LineScanner.line_ptr]
-		cur = mem64[ls + LineScanner.cur_pos]
-		t1 = mem64[ls + LineScanner.line_len]
-
-		// Skip spaces (0x20) and tabs (0x09)
-		while cur <u t1 do
-			t0 = mem8[ptr + cur]
-			if t0 == 32 then
-				cur += 1
-			elseif t0 == 9 then
-				cur += 1
-			else
-				goto .tok_start
-			end
-		end
-		mem64[ls + LineScanner.cur_pos] = cur
-		r0 = 0
-		ret
-
-		.tok_start:
-		// Check `//` comment at token boundary
-		t0 = mem8[ptr + cur]
-		if t0 == 47 then                        // '/'
-			t0 := cur
-			t0 += 1
-			if t0 <u t1 then
-				t0 = mem8[ptr + t0]
-				if t0 == 47 then
-					mem64[ls + LineScanner.cur_pos] = t1
-					r0 = 0
-					ret
-				end
-			end
-		end
-
-		// Record token start & 1-based column
-		t0 := ptr
-		t0 += cur
-		mem64[out + TokenSpan.ptr] = t0
-		t0 := cur
-		t0 += 1
-		mem32[out + TokenSpan.col] = t0:32
-
-		while cur <u t1 do
-			t0 = mem8[ptr + cur]
-			if t0 == 32 then
-				goto .tok_end
-			elseif t0 == 9 then
-				goto .tok_end
-			end
-			cur += 1
-		end
-		.tok_end:
-		mem64[ls + LineScanner.cur_pos] = cur
-		t0 = mem32[out + TokenSpan.col]
-		t0 -= 1
-		cur -= t0
-		mem32[out + TokenSpan.len] = cur:32
-		r0 = 1
-		ret
-	end
-
-// lex_next_line(ctx: *RenderCtx, ls: *LineScanner) -> has_line: u64
-// Advances ctx.pos/ctx.line to next non-blank, non-comment-only logical line and initializes ls.
-lex_next_line:
-	do
-		let ctx_in @ abi.arg0, ls_in @ abi.arg1
-		let a0 @ abi.arg0, a1 @ abi.arg1
-		let r0 @ abi.ret0
-		let t0 @ abi.t0, t1 @ abi.t1
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(peek_tok: u8[16]), align 16
-			let ctx @ abi.s0, ls @ abi.s1, src @ abi.s2, slen @ abi.s3
-			ctx := ctx_in
-			ls := ls_in
-			src = mem64[ctx + rast.RenderCtx.src_ptr]
-			slen = mem64[ctx + rast.RenderCtx.src_len]
-
-			.next_ln:
-			t0 = mem64[ctx + rast.RenderCtx.pos]
-			if t0 >=u slen then
-				r0 = 0
-				goto .done
-			end
-
-			// Find end of logical line (LF or CRLF or EOF)
-			t1 := t0
-			while t1 <u slen do
-				a0 = mem8[src + t1]
-				if a0 == 10 then
-					goto .found_eol
-				elseif a0 == 13 then
-					goto .found_eol
-				end
-				t1 += 1
-			end
-
-			.found_eol:
-			// Line slice is src[t0 .. t1); advance ctx.pos past \r\n or \n
-			a0 := src
-			a0 += t0
-			mem64[ls + LineScanner.line_ptr] = a0
-			a1 := t1
-			a1 -= t0
-			mem64[ls + LineScanner.line_len] = a1
-			a0 = 0
-			mem64[ls + LineScanner.cur_pos] = a0
-
-			// Current 1-based line number (1 at start of source; increment for every subsequent line)
-			if t0 == 0 then
-				a0 = 1
-			else
-				a0:32 = mem32[ctx + rast.RenderCtx.line]
-				a0 += 1
-			end
-			mem32[ls + LineScanner.line_no] = a0:32
-			mem32[ctx + rast.RenderCtx.line] = a0:32
-
-			// Advance ctx.pos past EOL
-			if t1 <u slen then
-				a1 = mem8[src + t1]
-				if a1 == 13 then
-					t1 += 2
-				else
-					t1 += 1
-				end
-			end
-			mem64[ctx + rast.RenderCtx.pos] = t1
-
-			// Peek first token; if line is blank or comment-only, loop!
-			a0 := ls
-			addr_stack @a1, frame.peek_tok
-			invoke lex_next_tok
-			if r0 == 0 then
-				goto .next_ln
-			end
-
-			// Reset cur_pos to 0 and set ctx.col to this line's first token for error reporting
-			t0 = 0
-			mem64[ls + LineScanner.cur_pos] = t0
-			t0:32 = mem32[stack + frame.peek_tok + TokenSpan.col]
-			mem32[ctx + rast.RenderCtx.col] = t0:32
-			r0 = 1
-			.done:
-		end
-		ret
-	end
-
 // lex_expect_eol(ctx: *RenderCtx, ls: *LineScanner) -> ok: u64
 // Ensures no extra trailing tokens remain on the logical line.
 lex_expect_eol:
@@ -733,7 +556,7 @@ lex_expect_eol:
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
 			if r0 ~= 0 then
-				t0:32 = mem32[stack + frame.tok + TokenSpan.col]
+				t0:32 = mem32[stack + frame.tok + scan.TokenSpan.col]
 				mem32[ctx + rast.RenderCtx.col] = t0:32
 				a0 := ctx
 				a1 = rast.ERR_SYNTAX
@@ -847,180 +670,47 @@ parse_ident:
 // rejects leading '+', exponent, NaN/inf, >10 int digits, >6 frac digits, or |v| > 1048576.
 parse_number:
 	do
-		let ctx_in @ abi.arg0, ptr_in @ abi.arg1, len_in @ abi.arg2
-		let a0 @ abi.arg0, a1 @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(neg: u64, int_v: u64, frac_v: u64, frac_d: u64, q_val: u64), align 16
-			let ctx @ abi.s0, ptr @ abi.s1, len @ abi.s2, idx @ abi.s3, int_d @ abi.s4
-			ctx := ctx_in
-			ptr := ptr_in
-			len := len_in
-
-			if len == 0 then
-				goto .syntax_err
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let context @ abi.s0, value @ abi.s1, numerator @ abi.s2
+			context := a0
+			a0 := a1
+			a1 := a2
+			invoke scan.decimal
+			if r1 ~= 0 then
+				a1 := r1
+				a0 := context
+				invoke rast.set_error
+				r0 = 0
+				r1 = 0
+				goto .done
 			end
-
-			idx = 0
-			t0 = 0
-			mem64[stack + frame.neg] = t0
-			mem64[stack + frame.int_v] = t0
-			mem64[stack + frame.frac_v] = t0
-			mem64[stack + frame.frac_d] = t0
-
-			// Optional leading '-' (leading '+' is strictly rejected!)
-			a1 = mem8[ptr]
-			if a1 == 45 then                    // '-'
-				t0 = 1
-				mem64[stack + frame.neg] = t0
-				idx = 1
-				if idx >=u len then
-					goto .syntax_err
-				end
+			value := r0
+			numerator := value
+			if value <s 0 then
+				numerator = -numerator
 			end
-
-			// Integer digits: 1..10 digits required
-			int_d = 0
-			t1 = 0                              // int_v accumulator
-			while idx <u len do
-				a1 = mem8[ptr + idx]
-				if a1 == 46 then                // '.'
-					goto .parse_frac
-				end
-				if a1 <u 48 then
-					goto .syntax_err
-				end
-				if a1 >u 57 then
-					goto .syntax_err
-				end
-				int_d += 1
-				if int_d >u 10 then
-					goto .syntax_err
-				end
-				a1 -= 48
-				a0 = 10
-				t1 *= a0
-				t1 += a1
-				idx += 1
-			end
-			if int_d == 0 then
-				goto .syntax_err
-			end
-			mem64[stack + frame.int_v] = t1
-			goto .convert
-
-			.parse_frac:
-			if int_d == 0 then
-				goto .syntax_err                // reject ".5"
-			end
-			mem64[stack + frame.int_v] = t1
-			idx += 1                            // skip '.'
-			if idx >=u len then
-				goto .syntax_err                // reject "5."
-			end
-
-			t0 = 0                              // frac_d
-			t1 = 0                              // frac_v
-			while idx <u len do
-				a1 = mem8[ptr + idx]
-				if a1 <u 48 then
-					goto .syntax_err
-				end
-				if a1 >u 57 then
-					goto .syntax_err
-				end
-				t0 += 1
-				if t0 >u 6 then
-					goto .syntax_err
-				end
-				a1 -= 48
-				a0 = 10
-				t1 *= a0
-				t1 += a1
-				idx += 1
-			end
-			// Scale frac_v up to 10^6 (6 decimal places)
-			a0 = 10
-			while t0 <u 6 do
-				t1 *= a0
-				t0 += 1
-			end
-			mem64[stack + frame.frac_v] = t1
-
-			.convert:
-			// Domain check: |val| <= 1,048,576 (Spec 13 §11)
-			t0 = mem64[stack + frame.int_v]
-			t1 = mem64[stack + frame.frac_v]
-			movi @a0, 1048576
-			if t0 >u a0 then
-				goto .range_err
-			end
-			if t0 == a0 then
-				if t1 ~= 0 then
-					goto .range_err
-				end
-			end
-
-			// Exact ties-to-even conversion of frac_v / 1000000 to Q16:
-			//   num = frac_v * 65536; q = num / 1000000; rem = num % 1000000
-			a0 := t1
-			a0 <<= 16
+			numerator <<= 16
+			a0 := numerator
 			movi @a1, 1000000
 			invoke math.divide_unsigned_64
-			mem64[stack + frame.q_val] = r0
-
-			// Compute rem = (frac_v << 16) - q * 1000000
 			movi @t0, 1000000
-			t1 := r0
-			t1 *= t0
-			t0 = mem64[stack + frame.frac_v]
-			t0 <<= 16
-			t0 -= t1                            // rem in [0, 999999]
-
-			movi @t1, 500000
-			if t0 >u t1 then
+			t0 *= r0
+			numerator -= t0
+			movi @t0, 500000
+			if numerator >u t0 then
 				r0 += 1
-			elseif t0 == t1 then
+			elseif numerator == t0 then
 				t1 := r0
 				t1 &= 1
-				if t1 ~= 0 then
-					r0 += 1
-				end
+				r0 += t1
 			end
-
-			t0 = mem64[stack + frame.int_v]
-			t0 <<= 16
-			t0 += r0
-
-			// Double-check rounded value <= MAX_COORD_Q16
-			movi @t1, rast.MAX_COORD_Q16
-			if t0 >u t1 then
-				goto .range_err
+			if value <s 0 then
+				r0 = -r0
 			end
-
-			t1 = mem64[stack + frame.neg]
-			if t1 ~= 0 then
-				t0 = -t0
-			end
-			r0 := t0
 			r1 = 1
-			goto .done
-
-			.range_err:
-			a0 := ctx
-			a1 = rast.ERR_RANGE
-			invoke rast.set_error
-			r0 = 0
-			r1 = 0
-			goto .done
-
-			.syntax_err:
-			a0 := ctx
-			a1 = rast.ERR_SYNTAX
-			invoke rast.set_error
-			r0 = 0
-			r1 = 0
 			.done:
 		end
 		ret
@@ -1434,12 +1124,12 @@ _parse_num_arg:
 				goto .done
 			end
 
-			t0:32 = mem32[stack + frame.tok + TokenSpan.col]
+			t0:32 = mem32[stack + frame.tok + scan.TokenSpan.col]
 			mem32[ctx + rast.RenderCtx.col] = t0:32
 
 			a0 := ctx
-			a1 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			invoke parse_number
 			if r1 == 0 then
 				r0 = 0
@@ -1513,8 +1203,8 @@ parse_path_block:
 			addr_stack @a0, frame.ls
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
-			op_p = mem64[stack + frame.tok + TokenSpan.ptr]
-			op_l:32 = mem32[stack + frame.tok + TokenSpan.len]
+			op_p = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			op_l:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			c0 = mem8[op_p]
 
 			// Check `end`
@@ -1789,8 +1479,8 @@ parse_path_block:
 					goto .ploop
 				end
 				a0 := ctx
-				a1 = mem64[stack + frame.tok + TokenSpan.ptr]
-				a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+				a1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+				a2:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 				invoke parse_number
 				if r1 == 0 then
 					r0 = 0
@@ -1898,8 +1588,8 @@ parse_path_block:
 					goto .ploop
 				end
 				a0 := ctx
-				a1 = mem64[stack + frame.tok + TokenSpan.ptr]
-				a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+				a1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+				a2:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 				invoke parse_number
 				if r1 == 0 then
 					r0 = 0
@@ -2054,8 +1744,8 @@ parse_path_block:
 					goto .ploop
 				end
 				a0 := ctx
-				a1 = mem64[stack + frame.tok + TokenSpan.ptr]
-				a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+				a1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+				a2:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 				invoke parse_number
 				if r1 == 0 then
 					r0 = 0
@@ -2240,8 +1930,8 @@ parse_path_block:
 					goto .ploop
 				end
 				a0 := ctx
-				a1 = mem64[stack + frame.tok + TokenSpan.ptr]
-				a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+				a1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+				a2:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 				invoke parse_number
 				if r1 == 0 then
 					r0 = 0
@@ -2302,7 +1992,7 @@ parse_path_block:
 				r0 = 0
 				goto .done
 			end
-			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			t0:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			if t0 ~= 1 then
 				a0 := ctx
 				a1 = rast.ERR_SYNTAX
@@ -2310,7 +2000,7 @@ parse_path_block:
 				r0 = 0
 				goto .done
 			end
-			t1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			t1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
 			t0 = mem8[t1]
 			if t0 == 48 then
 				t0 = 0
@@ -2336,7 +2026,7 @@ parse_path_block:
 				r0 = 0
 				goto .done
 			end
-			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			t0:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			if t0 ~= 1 then
 				a0 := ctx
 				a1 = rast.ERR_SYNTAX
@@ -2344,7 +2034,7 @@ parse_path_block:
 				r0 = 0
 				goto .done
 			end
-			t1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			t1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
 			t0 = mem8[t1]
 			if t0 == 48 then
 				t0 = 0
@@ -2473,7 +2163,7 @@ parse_gradient_block:
 			gk := gk_in
 			ls := ls_in
 			is_val:32 = mem32[ctx + rast.RenderCtx.validate_only]
-			t0:32 = mem32[ls + LineScanner.line_no]
+			t0:32 = mem32[ls + scan.LineScanner.line_no]
 			mem64[stack + frame.hdr_ln] = t0
 
 			// Name token
@@ -2487,9 +2177,9 @@ parse_gradient_block:
 				r0 = 0
 				goto .done
 			end
-			t0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			t0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
 			mem64[stack + frame.nm_p] = t0
-			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			t0:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			mem64[stack + frame.nm_l] = t0
 
 			// Parse numeric header parameters
@@ -2584,8 +2274,8 @@ parse_gradient_block:
 			invoke lex_next_tok
 
 			// Check `end`
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_end
 			a3 = 3
 			invoke tok_eq
@@ -2602,8 +2292,8 @@ parse_gradient_block:
 			// Optional `space srgb` ONLY on first line
 			t0 = mem64[stack + frame.first_ln]
 			if t0 ~= 0 then
-				a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-				a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+				a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+				a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 				addr @a2, kw_space
 				a3 = 5
 				invoke tok_eq
@@ -2618,8 +2308,8 @@ parse_gradient_block:
 						r0 = 0
 						goto .done
 					end
-					a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-					a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+					a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+					a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 					addr @a2, kw_srgb
 					a3 = 4
 					invoke tok_eq
@@ -2648,8 +2338,8 @@ parse_gradient_block:
 			mem64[stack + frame.first_ln] = t0
 
 			// Must be `stop OFFSET #COLOR`
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_stop
 			a3 = 4
 			invoke tok_eq
@@ -2711,8 +2401,8 @@ parse_gradient_block:
 				r0 = 0
 				goto .done
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			invoke parse_color
 			if r1 == 0 then
 				a0 := ctx
@@ -2846,9 +2536,9 @@ parse_raster_block:
 				r0 = 0
 				goto .done
 			end
-			t0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			t0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
 			mem64[stack + frame.nm_p] = t0
-			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			t0:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			mem64[stack + frame.nm_l] = t0
 
 			// Parse `png`
@@ -2862,8 +2552,8 @@ parse_raster_block:
 				r0 = 0
 				goto .done
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_png
 			a3 = 3
 			invoke tok_eq
@@ -2912,8 +2602,8 @@ parse_raster_block:
 				addr_stack @a0, frame.bls
 				addr_stack @a1, frame.tok
 				invoke lex_next_tok
-				a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-				a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+				a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+				a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 				addr @a2, kw_end
 				a3 = 3
 				invoke tok_eq
@@ -2944,7 +2634,7 @@ parse_raster_block:
 					goto .done
 				end
 				// Accumulate base64 chunk lengths (checking no extra tokens on line)
-				t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+				t0:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 				t1 = mem64[stack + frame.b64_len]
 				t1 += t0
 				mem64[stack + frame.b64_len] = t1
@@ -2979,8 +2669,8 @@ parse_raster_block:
 			addr_stack @a0, frame.bls
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_end
 			a3 = 3
 			invoke tok_eq
@@ -2995,7 +2685,7 @@ parse_raster_block:
 			end
 
 			// Append base64 token bytes into b64_buf
-			a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a2:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			t0 = mem64[stack + frame.b64_buf]
 			t1 = mem64[stack + frame.b64_len]
 			t0 += t1
@@ -3010,9 +2700,9 @@ parse_raster_block:
 				goto .done
 			end
 			a0 := t0
-			a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
 			invoke rast.mem_copy
-			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			t0:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			t1 = mem64[stack + frame.b64_len]
 			t1 += t0
 			mem64[stack + frame.b64_len] = t1
@@ -3542,8 +3232,8 @@ parse_stream:
 			addr_stack @a0, frame.ls
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
-			op_p = mem64[stack + frame.tok + TokenSpan.ptr]
-			op_l:32 = mem32[stack + frame.tok + TokenSpan.len]
+			op_p = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			op_l:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			is_val:32 = mem32[ctx + rast.RenderCtx.validate_only]
 
 			a0 := ctx
@@ -4009,8 +3699,8 @@ parse_stream:
 				goto .err_syn
 			end
 			a0 := ctx
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr_stack @a3, frame.paint_kv
 			invoke parse_paint
 			if r0 == 0 then
@@ -4038,8 +3728,8 @@ parse_stream:
 				goto .err_syn
 			end
 			a0 := ctx
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr_stack @a3, frame.paint_kv
 			invoke parse_paint
 			if r0 == 0 then
@@ -4089,8 +3779,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_butt
 			a3 = 4
 			invoke tok_eq
@@ -4098,8 +3788,8 @@ parse_stream:
 				op_l = rast.CAP_BUTT
 				goto .cap_set
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_round
 			a3 = 5
 			invoke tok_eq
@@ -4107,8 +3797,8 @@ parse_stream:
 				op_l = rast.CAP_ROUND
 				goto .cap_set
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_square
 			a3 = 6
 			invoke tok_eq
@@ -4136,8 +3826,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_miter
 			a3 = 5
 			invoke tok_eq
@@ -4145,8 +3835,8 @@ parse_stream:
 				op_l = rast.JOIN_MITER
 				goto .join_set
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_round
 			a3 = 5
 			invoke tok_eq
@@ -4154,8 +3844,8 @@ parse_stream:
 				op_l = rast.JOIN_ROUND
 				goto .join_set
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_bevel
 			a3 = 5
 			invoke tok_eq
@@ -4207,8 +3897,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_none
 			a3 = 4
 			invoke tok_eq
@@ -4228,8 +3918,8 @@ parse_stream:
 			end
 			// Parse OFFSET then 2..32 (even) positive lengths
 			a0 := ctx
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			invoke parse_number
 			if r1 == 0 then
 				r0 = 0
@@ -4250,8 +3940,8 @@ parse_stream:
 				goto .err_lim
 			end
 			a0 := ctx
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			invoke parse_number
 			if r1 == 0 then
 				r0 = 0
@@ -4288,8 +3978,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_nonzero
 			a3 = 7
 			invoke tok_eq
@@ -4297,8 +3987,8 @@ parse_stream:
 				op_l = rast.WIND_NONZERO
 				goto .wind_set
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_evenodd
 			a3 = 7
 			invoke tok_eq
@@ -4353,8 +4043,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_none
 			a3 = 4
 			invoke tok_eq
@@ -4373,8 +4063,8 @@ parse_stream:
 			end
 			// shadow DX DY R COLOR
 			a0 := ctx
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			invoke parse_number
 			if r1 == 0 then
 				r0 = 0
@@ -4405,8 +4095,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			invoke parse_color
 			if r1 == 0 then
 				goto .err_syn
@@ -4461,8 +4151,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_src_over
 			a3 = 11
 			invoke tok_eq
@@ -4470,8 +4160,8 @@ parse_stream:
 				op_l = rast.BLEND_SOURCE_OVER
 				goto .blend_set
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_multiply
 			a3 = 8
 			invoke tok_eq
@@ -4479,8 +4169,8 @@ parse_stream:
 				op_l = rast.BLEND_MULTIPLY
 				goto .blend_set
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_screen
 			a3 = 6
 			invoke tok_eq
@@ -5521,8 +5211,8 @@ parse_stream:
 				goto .poly_done
 			end
 			a0 := ctx
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			invoke parse_number
 			if r1 == 0 then
 				r0 = 0
@@ -5657,15 +5347,15 @@ parse_stream:
 				goto .done
 			end
 			// Validate ident & uniqueness NOW, but do NOT insert into defs[] until `end` (prevents recursion!)
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			invoke parse_ident
 			if r0 == 0 then
 				goto .err_syn
 			end
 			a0 := ctx
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			invoke def_find
 			if r0 >=s 0 then
 				goto .err_ref
@@ -5697,10 +5387,10 @@ parse_stream:
 			mem32[t0 + BlockFrame.saved_val] = is_val:32
 
 			// Pack (name_len << 32) | name_off into extra0; body_start = ctx.pos into extra1
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
 			a2 = mem64[ctx + rast.RenderCtx.src_ptr]
 			a1 -= a2                            // name_off
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			a2 <<= 32
 			a1 |= a2
 			mem64[t0 + BlockFrame.extra0] = a1
@@ -5731,8 +5421,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_nonzero
 			a3 = 7
 			invoke tok_eq
@@ -5740,8 +5430,8 @@ parse_stream:
 				op_l = rast.WIND_NONZERO
 				goto .clip_body
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_evenodd
 			a3 = 7
 			invoke tok_eq
@@ -6477,8 +6167,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .done
 			end
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			if a2 <u 2 then
 				goto .err_ref
 			end
@@ -6587,8 +6277,8 @@ parse_stream:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a1 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			if a2 <u 2 then
 				goto .err_ref
 			end
@@ -6985,8 +6675,8 @@ parse_document:
 			addr_stack @a0, frame.ls
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_vex
 			a3 = 3
 			invoke tok_eq
@@ -7008,8 +6698,8 @@ parse_document:
 				r0 = 0
 				goto .done
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_1
 			a3 = 1
 			invoke tok_eq
@@ -7042,8 +6732,8 @@ parse_document:
 			addr_stack @a0, frame.ls
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_canvas
 			a3 = 6
 			invoke tok_eq
@@ -7673,12 +7363,12 @@ _parse_loop_args:
 				r0 = 0
 				goto .done
 			end
-			t0:32 = mem32[stack + frame.tok + TokenSpan.col]
+			t0:32 = mem32[stack + frame.tok + scan.TokenSpan.col]
 			mem32[ctx + rast.RenderCtx.col] = t0:32
 
 			cnt_v = 0
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_infinite
 			a3 = 8
 			invoke tok_eq
@@ -7687,8 +7377,8 @@ _parse_loop_args:
 				goto .eol_chk
 			end
 
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_once
 			a3 = 4
 			invoke tok_eq
@@ -7697,8 +7387,8 @@ _parse_loop_args:
 				goto .eol_chk
 			end
 
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_pingpong
 			a3 = 8
 			invoke tok_eq
@@ -7709,8 +7399,8 @@ _parse_loop_args:
 
 			// Otherwise must be positive integer repeat count 1..10000
 			a0 := ctx
-			a1 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			invoke parse_int_token
 			if r1 == 0 then
 				r0 = 0
@@ -7798,12 +7488,12 @@ _parse_frame_delay_arg:
 				r1 = 0
 				goto .done
 			end
-			t0:32 = mem32[stack + frame.tok + TokenSpan.col]
+			t0:32 = mem32[stack + frame.tok + scan.TokenSpan.col]
 			mem32[ctx + rast.RenderCtx.col] = t0:32
 
 			a0 := ctx
-			a1 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a1 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			invoke parse_int_token
 			if r1 == 0 then
 				r0 = 0
@@ -7900,8 +7590,8 @@ scan_doc_meta:
 			addr_stack @a0, frame.ls
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_vex
 			a3 = 3
 			invoke tok_eq
@@ -7914,8 +7604,8 @@ scan_doc_meta:
 			if r0 == 0 then
 				goto .err_syn
 			end
-			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a0 = mem64[stack + frame.tok2 + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + scan.TokenSpan.len]
 			addr @a2, kw_1
 			a3 = 1
 			invoke tok_eq
@@ -7943,8 +7633,8 @@ scan_doc_meta:
 			addr_stack @a0, frame.ls
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
-			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
-			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			a0 = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 			addr @a2, kw_canvas
 			a3 = 6
 			invoke tok_eq
@@ -8009,8 +7699,8 @@ scan_doc_meta:
 			addr_stack @a0, frame.ls
 			addr_stack @a1, frame.tok
 			invoke lex_next_tok
-			op_p = mem64[stack + frame.tok + TokenSpan.ptr]
-			op_l:32 = mem32[stack + frame.tok + TokenSpan.len]
+			op_p = mem64[stack + frame.tok + scan.TokenSpan.ptr]
+			op_l:32 = mem32[stack + frame.tok + scan.TokenSpan.len]
 
 			// Check `end` first (applies in both SK_OPAQUE and SK_NORMAL blocks)
 			a0 := op_p

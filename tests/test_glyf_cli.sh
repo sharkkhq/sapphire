@@ -17,6 +17,8 @@ sapphire_six_abi_check "${SAPPHIRE:-./sapphire}" std/font/glyf3_vex.asm --lint
 	for ((i=0; i<12; ++i)); do printf 'rect %d 1 2 3\n' "$i"; done
 	printf 'path\nmove -32768 0\ncubic 32767 1 -32768 2 10 3\nend\n'
 } > "$TMP/many.vex"
+printf 'vex 1\r\ncanvas 32 32\r\n// comment\r\nopacity 0.500000\r\npolygon -1.0 1 3 4 5 6 // end\r\n' > "$TMP/decimal.vex"
+printf 'vex 1\ncanvas 32 32\nrect 0.000001 0 1 1\n' > "$TMP/fraction.vex"
 for target in sysv_x64 aapcs64; do
 	"${SAPPHIRE:-./sapphire}" build --prune --target "$target" "$TMP/main.asm" -o "$TMP/$target"
 	chmod +x "$TMP/$target"
@@ -40,7 +42,7 @@ for target in sysv_x64 aapcs64; do
 	cmp "$TMP/icon.glyf" "$TMP/native.glyf"
 	cli export "$TMP/native.glyf" --char A -o "$TMP/roundtrip.svg"
 	cmp "$TMP/id.svg" "$TMP/roundtrip.svg"
-	for artwork in shapes.svg many.vex; do
+	for artwork in shapes.svg many.vex decimal.vex; do
 		cli import "$TMP/$artwork" -o "$TMP/${artwork%.*}.glyft"
 		cli import "$TMP/$artwork" -o "$TMP/native.glyf"
 		python3 -m tools.glyf build "$TMP/${artwork%.*}.glyft" -o "$TMP/reference.glyf"
@@ -49,6 +51,10 @@ for target in sysv_x64 aapcs64; do
 	grep -q 'layer part0 #ABCDEF 1 -2 128' "$TMP/shapes.glyft"
 	grep -q 'layer part1 #000000$' "$TMP/shapes.glyft"
 	grep -q 'line 2 16' "$TMP/shapes.glyft"
+	grep -q 'move -1 31' "$TMP/decimal.glyft"
+	grep -q 'layer part0 #000000 0 0 128' "$TMP/decimal.glyft"
+	if cli import "$TMP/fraction.vex" -o "$TMP/native.glyf" 2> "$TMP/error"; then exit 1; fi
+	grep -q 'integral' "$TMP/error"
 	if cli import "$TMP/fraction.svg" -o "$TMP/native.glyf" 2> "$TMP/error"; then exit 1; fi
 	grep -q 'integral' "$TMP/error"
 	cmp "$TMP/reference.glyf" "$TMP/native.glyf"
