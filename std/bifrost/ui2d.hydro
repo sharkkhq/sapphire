@@ -5,6 +5,10 @@
 // 0 syscalls, 0 hidden globals, zero artificial caps (caller-owned VB/IB/UBO/TexTable/UiBatch),
 // automatic sub-batch splitting on scissor or texture changes, nested intersection-clipped scissor
 // stack, and single-pass `Load.KEEP` / `Load.CLEAR` GPU flush with zero CPU backbuffer touch.
+// Sprites come from UVs (`sprite`) or texel-space atlas regions (`atlas_sprite`) with pivot
+// scale/rotation/flip; `sprite_batch` and `atlas_batch` emit ordered runs that coalesce into the
+// active (texture, scissor) sub-batch — N sprites cost at most one UiBatch — and reject atomically
+// when the run cannot fit.
 
 module_version 1, 0, 0
 
@@ -253,6 +257,39 @@ export struct UiGlyph
 end
 const assert(sizeof(UiGlyph) == 40)
 
+// Atlas page description in texel space. `inset` shrinks every sampled region on all
+// four sides by that many texels (bleed guard under linear / mip filtering).
+export struct UiAtlasPage
+	width:  f32
+	height: f32
+	inset:  f32
+	_pad0:  u32
+end
+const assert(sizeof(UiAtlasPage) == 16)
+
+// Transformed atlas sprite: destination rect, texel-space atlas region, rotation and
+// scale about a normalized pivot, plus independent flip flags. UVs are derived on the
+// CPU from (region, page) so atlas arithmetic never reaches the shader.
+export struct UiAtlasSprite
+	x:         f32
+	y:         f32
+	w:         f32
+	h:         f32
+	region_x:  f32 // atlas texel rect origin
+	region_y:  f32
+	region_w:  f32
+	region_h:  f32
+	angle_rad: f32 // rotation about (pivot_x, pivot_y)
+	pivot_x:   f32 // normalized [0..1] (0.5 = center)
+	pivot_y:   f32
+	scale_x:   f32 // scale about the pivot (1.0 = none)
+	scale_y:   f32
+	rgba:      u32 // 0xRRGGBBAA tint
+	flags:     u32 // FLIP_H (1) | FLIP_V (2)
+	_pad0:     u32
+end
+const assert(sizeof(UiAtlasSprite) == 64)
+
 union FloatBits
 	f: f32
 	u: u32
@@ -321,6 +358,35 @@ function write_v_uv(v: *UiVertex, u: f32, vv: f32, param: f32, mode: f32)
 	v.mode  = mode
 end
 
+// Canonical coalescing predicate: a pending quad joins the most recent sub-batch when
+// the bound texture table and the scissor are unchanged, so no new UiBatch is opened.
+function batch_joins_last(b: *Ui2dBatcher): bool
+	if b.batch_count == 0 then return false end
+	local prev = &b.batches[(b.batch_count - 1) as usize]
+	if prev.tex_table_va ~= b.cur_tex_va then return false end
+	if prev.scissor.x ~= b.cur_scissor.x then return false end
+	if prev.scissor.y ~= b.cur_scissor.y then return false end
+	if prev.scissor.w ~= b.cur_scissor.w then return false end
+	if prev.scissor.h ~= b.cur_scissor.h then return false end
+	return true
+end
+
+// Verify an ordered run of `quads` quads fits atomically: room for every vertex and
+// index plus at most one new sub-batch slot (a run never changes scissor or bound
+// texture, so it can open at most one UiBatch). Returns 1 when the scissor is empty
+// (whole run skipped) and bt.ERR_OVERFLOW when nothing may be emitted.
+function run_fits(b: *Ui2dBatcher, quads: u32): i32
+	if b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then return 1 end
+	local verts = (b.vert_count as u64) + (quads as u64) * 4
+	if verts > (b.max_verts as u64) then return bt.ERR_OVERFLOW end
+	local indices = (b.index_count as u64) + (quads as u64) * 6
+	if indices > (b.max_indices as u64) then return bt.ERR_OVERFLOW end
+	if batch_joins_last(b) == false and b.batch_count >= b.max_batches then
+		return bt.ERR_OVERFLOW
+	end
+	return bt.OK
+end
+
 // Ensure an active sub-batch matches (cur_scissor, cur_tex_va) and reserve 4 verts + 6 indices.
 // Returns (first_vert_index, status). If scissor is empty, returns (0, 1) to signal skip.
 function reserve_quad(b: *Ui2dBatcher): (u32, i32)
@@ -328,20 +394,13 @@ function reserve_quad(b: *Ui2dBatcher): (u32, i32)
 	if b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then
 		return 0, 1
 	end
-	if b.vert_count + 4 > b.max_verts or b.index_count + 6 > b.max_indices then
+	if (b.vert_count as u64) + 4 > (b.max_verts as u64) or (b.index_count as u64) + 6 > (b.max_indices as u64) then
 		return 0, bt.ERR_OVERFLOW
 	end
 
 	local bat: *UiBatch = nil
-	if b.batch_count > 0 then
-		local prev = &b.batches[(b.batch_count - 1) as usize]
-		if prev.tex_table_va == b.cur_tex_va and
-		   prev.scissor.x == b.cur_scissor.x and
-		   prev.scissor.y == b.cur_scissor.y and
-		   prev.scissor.w == b.cur_scissor.w and
-		   prev.scissor.h == b.cur_scissor.h then
-			bat = prev
-		end
+	if batch_joins_last(b) then
+		bat = &b.batches[(b.batch_count - 1) as usize]
 	end
 	if bat == nil then
 		if b.batch_count >= b.max_batches then
@@ -868,12 +927,66 @@ export function disc(b: *Ui2dBatcher, desc: *const UiDisc): i32
 	return bt.OK
 end
 
-export function sprite(b: *Ui2dBatcher, desc: *const UiSprite): i32
-	if desc == nil then return bt.ERR_INVALID end
-	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
+// Shared textured-quad writer: destination rect, UV corners, and a pivot-relative
+// transform (rotation + non-uniform scale). angle 0 with scale 1 takes the exact
+// axis-aligned path used before transforms existed.
+function write_sprite_quad(b: *Ui2dBatcher, x: f32, y: f32, w: f32, h: f32,
+	u0: f32, v0_uv: f32, u1: f32, v1_uv: f32,
+	angle: f32, pivot_x: f32, pivot_y: f32, scale_x: f32, scale_y: f32,
+	rgba: u32): i32
 	local base, rc = reserve_quad(b)
 	if rc == 1 then return bt.OK end
 	if rc ~= bt.OK then return rc end
+
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	if angle == 0.0 and scale_x == 1.0 and scale_y == 1.0 then
+		local x1 = x + w
+		local y1 = y + h
+		write_v_pos(v0, x,  y,  -1.0, -1.0)
+		write_v_pos(v1, x1, y,   1.0, -1.0)
+		write_v_pos(v2, x1, y1,  1.0,  1.0)
+		write_v_pos(v3, x,  y1, -1.0,  1.0)
+	else
+		local px = x + w * pivot_x
+		local py = y + h * pivot_y
+		local lx0 = -w * pivot_x * scale_x
+		local lx1 = (w - w * pivot_x) * scale_x
+		local ly0 = -h * pivot_y * scale_y
+		local ly1 = (h - h * pivot_y) * scale_y
+		if angle == 0.0 then
+			write_v_pos(v0, px + lx0, py + ly0, -1.0, -1.0)
+			write_v_pos(v1, px + lx1, py + ly0,  1.0, -1.0)
+			write_v_pos(v2, px + lx1, py + ly1,  1.0,  1.0)
+			write_v_pos(v3, px + lx0, py + ly1, -1.0,  1.0)
+		else
+			local s, c = sincos_f32(angle)
+			write_v_pos(v0, px + lx0 * c - ly0 * s, py + lx0 * s + ly0 * c, -1.0, -1.0)
+			write_v_pos(v1, px + lx1 * c - ly0 * s, py + lx1 * s + ly0 * c,  1.0, -1.0)
+			write_v_pos(v2, px + lx1 * c - ly1 * s, py + lx1 * s + ly1 * c,  1.0,  1.0)
+			write_v_pos(v3, px + lx0 * c - ly1 * s, py + lx0 * s + ly1 * c, -1.0,  1.0)
+		end
+	end
+
+	unpack_rgba(rgba, v0)
+	v1.r = v0.r; v1.g = v0.g; v1.b = v0.b; v1.a = v0.a
+	v2.r = v0.r; v2.g = v0.g; v2.b = v0.b; v2.a = v0.a
+	v3.r = v0.r; v3.g = v0.g; v3.b = v0.b; v3.a = v0.a
+
+	write_v_uv(v0, u0, v0_uv, 0.0, MODE_SPRITE)
+	write_v_uv(v1, u1, v0_uv, 0.0, MODE_SPRITE)
+	write_v_uv(v2, u1, v1_uv, 0.0, MODE_SPRITE)
+	write_v_uv(v3, u0, v1_uv, 0.0, MODE_SPRITE)
+	return bt.OK
+end
+
+export function sprite(b: *Ui2dBatcher, desc: *const UiSprite): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 then return bt.OK end
 
 	local u0 = desc.u0
 	local v0_uv = desc.v0
@@ -890,52 +1003,108 @@ export function sprite(b: *Ui2dBatcher, desc: *const UiSprite): i32
 		v1_uv = tmp
 	end
 
-	local vs = b.vb_buf.cpu_va as *UiVertex
-	local v0 = &vs[(base + 0) as usize]
-	local v1 = &vs[(base + 1) as usize]
-	local v2 = &vs[(base + 2) as usize]
-	local v3 = &vs[(base + 3) as usize]
+	return write_sprite_quad(b, desc.x, desc.y, desc.w, desc.h, u0, v0_uv, u1, v1_uv,
+		desc.angle_rad, desc.pivot_x, desc.pivot_y, 1.0, 1.0, desc.rgba)
+end
 
-	if desc.angle_rad == 0.0 then
-		local x1 = desc.x + desc.w
-		local y1 = desc.y + desc.h
-		write_v_pos(v0, desc.x, desc.y, -1.0, -1.0)
-		write_v_pos(v1, x1,     desc.y,  1.0, -1.0)
-		write_v_pos(v2, x1,     y1,      1.0,  1.0)
-		write_v_pos(v3, desc.x, y1,     -1.0,  1.0)
-	else
-		local s, c = sincos_f32(desc.angle_rad)
-		local px = desc.x + desc.w * desc.pivot_x
-		local py = desc.y + desc.h * desc.pivot_y
-		local lx0 = -desc.w * desc.pivot_x
-		local ly0 = -desc.h * desc.pivot_y
-		local lx1 = lx0 + desc.w
-		local ly1 = ly0 + desc.h
+// Ordered run of plain sprites. Emits in index order (painter's order is preserved:
+// later sprites cover earlier ones), coalescing consecutive sprites that share the
+// bound texture and scissor into the active sub-batch. Atomic: the whole run is
+// rejected with bt.ERR_OVERFLOW without emitting anything when it cannot fit.
+export function sprite_batch(b: *Ui2dBatcher, list: *const UiSprite, count: u32): i32
+	if b == nil then return bt.ERR_INVALID end
+	if count == 0 then return bt.OK end
+	if list == nil then return bt.ERR_INVALID end
+	local rc = run_fits(b, count)
+	if rc == bt.ERR_OVERFLOW then
+		local needed = count
+		for i in 0 ..< count do
+			local item = &list[i as usize]
+			if item.w <= 0.0 or item.h <= 0.0 then needed = needed - 1 end
+		end
+		if needed == 0 then return bt.OK end
+		rc = run_fits(b, needed)
+	end
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+	for i in 0 ..< count do
+		rc = sprite(b, &list[i as usize])
+		if rc ~= bt.OK then return rc end
+	end
+	return bt.OK
+end
 
-		write_v_pos(v0, px + lx0 * c - ly0 * s, py + lx0 * s + ly0 * c, -1.0, -1.0)
-		write_v_pos(v1, px + lx1 * c - ly0 * s, py + lx1 * s + ly0 * c,  1.0, -1.0)
-		write_v_pos(v2, px + lx1 * c - ly1 * s, py + lx1 * s + ly1 * c,  1.0,  1.0)
-		write_v_pos(v3, px + lx0 * c - ly1 * s, py + lx0 * s + ly1 * c, -1.0,  1.0)
+// Emit one transformed atlas sprite: texel region -> inset-clamped UV corners on the
+// CPU, then the shared transformed-quad writer.
+function atlas_quad(b: *Ui2dBatcher, page: *const UiAtlasPage, sp: *const UiAtlasSprite,
+	inv_w: f32, inv_h: f32): i32
+	if sp.w <= 0.0 or sp.h <= 0.0 then return bt.OK end
+	local rw = sp.region_w
+	local rh = sp.region_h
+	if rw <= 0.0 or rh <= 0.0 then return bt.OK end
+
+	// Clamp the texel inset so a region smaller than 2*inset keeps a valid rect.
+	local inset = page.inset
+	if inset < 0.0 then inset = 0.0 end
+	local half_w = rw * 0.5
+	local half_h = rh * 0.5
+	if inset > half_w then inset = half_w end
+	if inset > half_h then inset = half_h end
+
+	local u0 = (sp.region_x + inset) * inv_w
+	local v0_uv = (sp.region_y + inset) * inv_h
+	local u1 = (sp.region_x + rw - inset) * inv_w
+	local v1_uv = (sp.region_y + rh - inset) * inv_h
+	if (sp.flags & FLIP_H) ~= 0 then
+		local tmp = u0
+		u0 = u1
+		u1 = tmp
+	end
+	if (sp.flags & FLIP_V) ~= 0 then
+		local tmp = v0_uv
+		v0_uv = v1_uv
+		v1_uv = tmp
 	end
 
-	unpack_rgba(desc.rgba, v0)
-	v1.r = v0.r
-	v1.g = v0.g
-	v1.b = v0.b
-	v1.a = v0.a
-	v2.r = v0.r
-	v2.g = v0.g
-	v2.b = v0.b
-	v2.a = v0.a
-	v3.r = v0.r
-	v3.g = v0.g
-	v3.b = v0.b
-	v3.a = v0.a
+	return write_sprite_quad(b, sp.x, sp.y, sp.w, sp.h, u0, v0_uv, u1, v1_uv,
+		sp.angle_rad, sp.pivot_x, sp.pivot_y, sp.scale_x, sp.scale_y, sp.rgba)
+end
 
-	write_v_uv(v0, u0, v0_uv, 0.0, MODE_SPRITE)
-	write_v_uv(v1, u1, v0_uv, 0.0, MODE_SPRITE)
-	write_v_uv(v2, u1, v1_uv, 0.0, MODE_SPRITE)
-	write_v_uv(v3, u0, v1_uv, 0.0, MODE_SPRITE)
+export function atlas_sprite(b: *Ui2dBatcher, page: *const UiAtlasPage, desc: *const UiAtlasSprite): i32
+	if b == nil or page == nil or desc == nil then return bt.ERR_INVALID end
+	if page.width <= 0.0 or page.height <= 0.0 then return bt.ERR_INVALID end
+	return atlas_quad(b, page, desc, 1.0 / page.width, 1.0 / page.height)
+end
+
+// Ordered run of transformed atlas sprites on one page. Emits in index order (later
+// sprites cover earlier ones) and coalesces the whole run into the active sub-batch,
+// so N sprites cost at most one UiBatch and one draw call. Atomic: the page reciprocal
+// is computed once, and the run is rejected with bt.ERR_OVERFLOW without emitting
+// anything when vertices, indices or the single sub-batch slot cannot fit.
+export function atlas_batch(b: *Ui2dBatcher, page: *const UiAtlasPage,
+	list: *const UiAtlasSprite, count: u32): i32
+	if b == nil or page == nil then return bt.ERR_INVALID end
+	if count == 0 then return bt.OK end
+	if list == nil or page.width <= 0.0 or page.height <= 0.0 then return bt.ERR_INVALID end
+	local rc = run_fits(b, count)
+	if rc == bt.ERR_OVERFLOW then
+		local needed = count
+		for i in 0 ..< count do
+			local item = &list[i as usize]
+			if item.w <= 0.0 or item.h <= 0.0 or item.region_w <= 0.0 or item.region_h <= 0.0 then needed = needed - 1 end
+		end
+		if needed == 0 then return bt.OK end
+		rc = run_fits(b, needed)
+	end
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local inv_w = 1.0 / page.width
+	local inv_h = 1.0 / page.height
+	for i in 0 ..< count do
+		rc = atlas_quad(b, page, &list[i as usize], inv_w, inv_h)
+		if rc ~= bt.OK then return rc end
+	end
 	return bt.OK
 end
 

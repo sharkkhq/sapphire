@@ -4,7 +4,8 @@
 #   1. 6-ABI pin-safe + lint + fmt + 0-byte import gate for std/bifrost/ui2d.asm & std/bifrost/window_present.asm
 #   2. Full 3D (Pass 1 clear) + 2D HUD (Pass 2 ui2d.flush Load.KEEP, depth off, 0 CPU backbuffer touch)
 #      covering rect, rect_grad, rect_outline, rect_rounded, BGRA8 textured sprite, R8 glyph_r8 + 1px drop shadow,
-#      nested push_scissor/pop_scissor, and rotated circularly-masked disc on:
+#      nested push_scissor/pop_scissor, and rotated circularly-masked disc plus transformed atlas sprites
+#      (pivot scale, texel inset, rotation, FLIP_H) and ordered coalescing sprite_batch/atlas_batch runs on:
 #        - driver_cpu (dual-arch sysv_x64 + aapcs64, verified bit-identical!)
 #        - live driver_amd (Radeon 610M POWER_LOW + DEV_FLAG_VALIDATE_PM4 | DEV_FLAG_REQUIRE_GFX, 0 kernel amdgpu errors!)
 #   3. Non-64px-aligned stride & CSD chrome_h=28 Swapchain + wp.sync_window resize across 1277x719, 1920x1080, 3440x1440
@@ -369,6 +370,252 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 	}
 	if ui2d.disc(&b, &dc) ~= bt.OK then return 35 end
 
+	// ---- P9..P15: Transformed Atlas Sprites & Ordered Coalesced Batching ----
+	// The 64x64 checkerboard doubles as an atlas page: TL/BR = Magenta, TR/BL = Green.
+	local page: ui2d.UiAtlasPage = {
+		width  = 64.0,
+		height = 64.0,
+		inset  = 0.0,
+		_pad0  = 0
+	}
+	if ui2d.bind_texture(&b, &tex_chk, 0, 1) ~= bt.OK then return 110 end
+
+	// P9: 2x scale about the pivot grows the 8x8 quad @(16,144) to [12..28, 140..156]
+	local sp_scale: ui2d.UiAtlasSprite = {
+		x          = 16.0,
+		y          = 144.0,
+		w          = 8.0,
+		h          = 8.0,
+		region_x   = 0.0,
+		region_y   = 0.0,
+		region_w   = 32.0,
+		region_h   = 32.0,
+		angle_rad  = 0.0,
+		pivot_x    = 0.5,
+		pivot_y    = 0.5,
+		scale_x    = 2.0,
+		scale_y    = 2.0,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255),
+		flags      = 0,
+		_pad0      = 0
+	}
+	if ui2d.atlas_sprite(&b, &page, &sp_scale) ~= bt.OK then return 111 end
+
+	// P10: inset=16 collapses the sampled region onto the single center texel (32,32) = Magenta
+	local page_inset: ui2d.UiAtlasPage = {
+		width  = 64.0,
+		height = 64.0,
+		inset  = 16.0,
+		_pad0  = 0
+	}
+	local sp_inset: ui2d.UiAtlasSprite = {
+		x          = 32.0,
+		y          = 140.0,
+		w          = 32.0,
+		h          = 32.0,
+		region_x   = 16.0,
+		region_y   = 16.0,
+		region_w   = 32.0,
+		region_h   = 32.0,
+		angle_rad  = 0.0,
+		pivot_x    = 0.5,
+		pivot_y    = 0.5,
+		scale_x    = 1.0,
+		scale_y    = 1.0,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255),
+		flags      = 0,
+		_pad0      = 0
+	}
+	if ui2d.atlas_sprite(&b, &page_inset, &sp_inset) ~= bt.OK then return 112 end
+
+	// P11: 90-degree rotation about the pivot swaps the sampled checker quadrants
+	local sp_rot: ui2d.UiAtlasSprite = {
+		x          = 72.0,
+		y          = 140.0,
+		w          = 32.0,
+		h          = 32.0,
+		region_x   = 16.0,
+		region_y   = 16.0,
+		region_w   = 32.0,
+		region_h   = 32.0,
+		angle_rad  = 1.57079632,
+		pivot_x    = 0.5,
+		pivot_y    = 0.5,
+		scale_x    = 1.0,
+		scale_y    = 1.0,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255),
+		flags      = 0,
+		_pad0      = 0
+	}
+	if ui2d.atlas_sprite(&b, &page, &sp_rot) ~= bt.OK then return 113 end
+
+	// P12: FLIP_H mirrors the region in U
+	local sp_flip: ui2d.UiAtlasSprite = {
+		x          = 112.0,
+		y          = 140.0,
+		w          = 32.0,
+		h          = 32.0,
+		region_x   = 16.0,
+		region_y   = 16.0,
+		region_w   = 32.0,
+		region_h   = 32.0,
+		angle_rad  = 0.0,
+		pivot_x    = 0.5,
+		pivot_y    = 0.5,
+		scale_x    = 1.0,
+		scale_y    = 1.0,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255),
+		flags      = ui2d.FLIP_H,
+		_pad0      = 0
+	}
+	if ui2d.atlas_sprite(&b, &page, &sp_flip) ~= bt.OK then return 114 end
+
+	// P13: Ordered atlas_batch of two overlapping sprites — order preserved, and the
+	//      whole run opens exactly ONE sub-batch. A tex_r8 glyph is emitted first so the
+	//      measurement cannot be satisfied by reusing the previous sub-batch.
+	local gl2: ui2d.UiGlyph = {
+		x           = 216.0,
+		y           = 144.0,
+		w           = 16.0,
+		h           = 16.0,
+		u0          = 0.0,
+		v0          = 0.0,
+		u1          = 1.0,
+		v1          = 1.0,
+		rgba        = ui2d.pack_rgba(255, 255, 255, 255),
+		shadow_rgba = 0
+	}
+	if ui2d.bind_texture(&b, &tex_r8, 0, 1) ~= bt.OK then return 115 end
+	if ui2d.glyph_r8(&b, &gl2) ~= bt.OK then return 116 end
+
+	local run: [2]ui2d.UiAtlasSprite
+	run[0] = {
+		x          = 152.0,
+		y          = 140.0,
+		w          = 24.0,
+		h          = 24.0,
+		region_x   = 32.0,
+		region_y   = 0.0,
+		region_w   = 32.0,
+		region_h   = 32.0,
+		angle_rad  = 0.0,
+		pivot_x    = 0.5,
+		pivot_y    = 0.5,
+		scale_x    = 1.0,
+		scale_y    = 1.0,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255),
+		flags      = 0,
+		_pad0      = 0
+	}
+	run[1] = {
+		x          = 160.0,
+		y          = 148.0,
+		w          = 24.0,
+		h          = 24.0,
+		region_x   = 0.0,
+		region_y   = 0.0,
+		region_w   = 32.0,
+		region_h   = 32.0,
+		angle_rad  = 0.0,
+		pivot_x    = 0.5,
+		pivot_y    = 0.5,
+		scale_x    = 1.0,
+		scale_y    = 1.0,
+		rgba       = ui2d.pack_rgba(255, 255, 255, 255),
+		flags      = 0,
+		_pad0      = 0
+	}
+	if ui2d.bind_texture(&b, &tex_chk, 0, 1) ~= bt.OK then return 117 end
+	local bc_run = b.batch_count
+	if ui2d.atlas_batch(&b, &page, &run[0], 2) ~= bt.OK then return 118 end
+	if b.batch_count ~= bc_run + 1 then return 130 end
+
+	// P14: sprite_batch coalesces into that same active sub-batch (0 new UiBatch) and
+	//      preserves painter's order across overlapping sprites
+	local plain: [2]ui2d.UiSprite
+	plain[0] = {
+		x         = 100.0,
+		y         = 196.0,
+		w         = 24.0,
+		h         = 24.0,
+		u0        = 0.5,
+		v0        = 0.0,
+		u1        = 1.0,
+		v1        = 0.5,
+		angle_rad = 0.0,
+		pivot_x   = 0.5,
+		pivot_y   = 0.5,
+		rgba      = ui2d.pack_rgba(255, 255, 255, 255),
+		flags     = 0,
+		_pad0     = 0
+	}
+	plain[1] = {
+		x         = 112.0,
+		y         = 208.0,
+		w         = 24.0,
+		h         = 24.0,
+		u0        = 0.0,
+		v0        = 0.0,
+		u1        = 0.5,
+		v1        = 0.5,
+		angle_rad = 0.0,
+		pivot_x   = 0.5,
+		pivot_y   = 0.5,
+		rgba      = ui2d.pack_rgba(255, 255, 255, 255),
+		flags     = 0,
+		_pad0     = 0
+	}
+	local bc_plain = b.batch_count
+	if ui2d.sprite_batch(&b, &plain[0], 2) ~= bt.OK then return 119 end
+	if b.batch_count ~= bc_plain then return 131 end
+
+	// P15: Ordered runs are atomic (reject without emitting) and rejoin the active
+	//      sub-batch at the max_batches limit without opening a new slot.
+	//      384B vb = 8 verts, 48B ib = 12 indices, 1 sub-batch slot.
+	local vb_small: bt.Buffer
+	local ib_small: bt.Buffer
+	local ubo_small: bt.Buffer
+	bf.slice_buffer(&slab, 208896, 384, &vb_small)
+	bf.slice_buffer(&slab, 209280, 48, &ib_small)
+	bf.slice_buffer(&slab, 209344, 256, &ubo_small)
+	local sbatches: [1]ui2d.UiBatch
+	local scfg: ui2d.Ui2dConfig = {
+		dev         = &dev,
+		pipe        = pipe,
+		vb_buf      = vb_small,
+		ib_buf      = ib_small,
+		ubo_buf     = ubo_small,
+		tex_tbl_buf = tex_tbl_buf,
+		batches     = &sbatches[0],
+		max_batches = 1,
+		clear_bgra  = 0
+	}
+	local sb: ui2d.Ui2dBatcher
+	if ui2d.init(&sb, &scfg) ~= bt.OK then return 120 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 121 end
+	if ui2d.set_texture(&sb, 0x10000) ~= bt.OK then return 122 end
+	if ui2d.atlas_batch(&sb, &page, &run[0], 1) ~= bt.OK then return 123 end
+	// A different texture table would need a 2nd sub-batch slot -> atomic reject
+	if ui2d.set_texture(&sb, 0x20000) ~= bt.OK then return 124 end
+	if ui2d.atlas_batch(&sb, &page, &run[0], 1) ~= bt.ERR_OVERFLOW then return 125 end
+	if sb.vert_count ~= 4 or sb.index_count ~= 6 or sb.batch_count ~= 1 then return 140 end
+	// Rejoining the active sub-batch needs no slot, but 2 quads exceed the vertex cap
+	if ui2d.set_texture(&sb, 0x10000) ~= bt.OK then return 126 end
+	if ui2d.atlas_batch(&sb, &page, &run[0], 2) ~= bt.ERR_OVERFLOW then return 127 end
+	if sb.vert_count ~= 4 or sb.index_count ~= 6 or sb.batch_count ~= 1 then return 141 end
+	// One quad rejoins the existing sub-batch and fills vb/ib exactly (no new slot)
+	run[1].region_w = 0.0
+	if ui2d.atlas_batch(&sb, &page, &run[0], 2) ~= bt.OK then return 128 end
+	if ui2d.sprite_batch(&sb, nil, 0) ~= bt.OK then return 146 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb.batch_count ~= 1 then return 142 end
+	// Shared reserve_quad index pattern: 0,1,2, 0,2,3 then 4,5,6, 4,6,7
+	local sidx = ib_small.cpu_va as *u32
+	if sidx[0] ~= 0 or sidx[1] ~= 1 or sidx[2] ~= 2 or sidx[3] ~= 0 or sidx[4] ~= 2 or sidx[5] ~= 3 then return 143 end
+	if sidx[6] ~= 4 or sidx[7] ~= 5 or sidx[8] ~= 6 or sidx[9] ~= 4 or sidx[10] ~= 6 or sidx[11] ~= 7 then return 144 end
+	// Fully loaded: one more quad rejects without touching counts
+	if ui2d.atlas_batch(&sb, &page, &run[0], 1) ~= bt.ERR_OVERFLOW then return 129 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb.batch_count ~= 1 then return 145 end
+
 	// ---- Single Command Buffer: Pass 1 (3D Clear) -> Barrier -> Pass 2 (ui2d.flush Load.KEEP, 0 CPU touch!) ----
 	local cmd: bt.Cmd
 	local fence: bt.Fence
@@ -464,6 +711,40 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 	if err == 0 and is_rgb(px_at(fb, pitch, 64, 200), 255, 0, 255, 5) == 0 then err = 74 end
 	if err == 0 and is_bg(px_at(fb, pitch, 36, 172)) == 0 then err = 75 end
 	if err == 0 and is_bg(px_at(fb, pitch, 92, 228)) == 0 then err = 76 end
+
+	// 9. Scaled atlas sprite: 2x about the pivot fills [12..28, 140..156] with Magenta;
+	//    (14,142) lies outside the unscaled 8x8 rect, (20,160) below the scaled rect
+	if err == 0 and is_rgb(px_at(fb, pitch, 14, 142), 255, 0, 255, 5) == 0 then err = 77 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 20, 148), 255, 0, 255, 5) == 0 then err = 78 end
+	if err == 0 and is_bg(px_at(fb, pitch, 20, 160)) == 0 then err = 79 end
+
+	// 10. page inset=16 collapses every sample onto texel (32,32) = Magenta, so the box
+	//     corners that are Green at inset 0 become Magenta
+	if err == 0 and is_rgb(px_at(fb, pitch, 56, 148), 255, 0, 255, 5) == 0 then err = 80 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 40, 164), 255, 0, 255, 5) == 0 then err = 81 end
+
+	// 11. 90-degree rotation about the pivot swaps the checker quadrants: TL/BR Green, TR/BL Magenta
+	if err == 0 and is_rgb(px_at(fb, pitch, 80, 148), 0, 255, 0, 5) == 0 then err = 82 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 96, 148), 255, 0, 255, 5) == 0 then err = 83 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 80, 164), 255, 0, 255, 5) == 0 then err = 84 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 96, 164), 0, 255, 0, 5) == 0 then err = 85 end
+
+	// 12. FLIP_H mirrors the atlas region in U: TL Green, TR Magenta
+	if err == 0 and is_rgb(px_at(fb, pitch, 120, 148), 0, 255, 0, 5) == 0 then err = 86 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 136, 148), 255, 0, 255, 5) == 0 then err = 87 end
+
+	// 13. atlas_batch order: the later Magenta sprite covers the earlier Green one
+	if err == 0 and is_rgb(px_at(fb, pitch, 156, 144), 0, 255, 0, 5) == 0 then err = 88 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 168, 156), 255, 0, 255, 5) == 0 then err = 89 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 180, 166), 255, 0, 255, 5) == 0 then err = 90 end
+
+	// 14. sprite_batch order: the later Magenta sprite covers the earlier Green one
+	if err == 0 and is_rgb(px_at(fb, pitch, 105, 200), 0, 255, 0, 5) == 0 then err = 91 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 118, 214), 255, 0, 255, 5) == 0 then err = 92 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 110, 218), 0, 255, 0, 5) == 0 then err = 93 end
+
+	// the extra R8 glyph that opened a tex_r8 sub-batch for the P13 batch measurement
+	if err == 0 and is_rgb(px_at(fb, pitch, 223, 151), 255, 255, 255, 5) == 0 then err = 94 end
 
 	if err == 0 then
 		args.out_hash = hash_bgra_256(fb, pitch)
