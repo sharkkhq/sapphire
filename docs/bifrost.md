@@ -68,6 +68,32 @@ For shadows, bind `map.r32f_tex` nearest/clamp at slot 1 and set `MAT_FLG_SHADOW
 
 For world-space instances use a pipeline or shader pair with `standard_inst_vs`, then `node_set_instance_map(&scene, mesh, table_va, width)`. Bind the four-row nearest RGBA32F transform/tint texture at slot 0. This sets the direct draw count to the texture width; `node_set_instance_count` may reduce it without changing sampling coordinates. Indirect arguments must stay within that width. Color and shadow vertices use the same affine rows and ignore parent transforms. Ordinary indirect draws do not require a transform map. Instance transforms and multi-light data both use slot 0; combining them requires custom bindings.
 
+## Performance and profiling
+
+Run `bash tests/bench_bifrost_ergo.sh /tmp/ergo.json` for the 17 Hydro hot loops (five warmups, 32 measurements, checksums, bounds and resource checks). UI flush here records SIM commands; it does not measure pixel throughput. `bash tests/bench_bifrost.sh /tmp/core.json` exercises native AMD queues, synchronization, memory placement, raw recording, scene updates, offscreen graphics and host shader lowering.
+
+On Linux x86-64 with `perf` user-cycle access, AVX2 and live AMD, run `python3 tests/profile_bifrost.py --repeats 9 /tmp/bifrost-run` with a **new** output directory. Use `--suite bench_bifrost_ergo` for a CPU-only subset. The runner saves test logs, benchmark JSON and `profiles.json`. It records hardware counters once per native executable, then collects cycle samples and separate uninstrumented timings on repeated launches. Samples are attributed to the nearest preceding Sapphire map symbol, including test code and worker threads. Compare shares within a workload, not raw counts across workloads. The period varies by binary. Small fixtures are sensitive to sampling overhead. Compiler, shell and emulated target runs are excluded.
+
+### Reference measurements
+
+Ryzen 9 7950X, RX 6700 XT and Radeon 610M, Linux, renderer `1e87003e`, profiling harness `9805074c`. These are workload-specific observations, not CI thresholds or display frame rates. 26 native executables, nine profiles each, 352,931 user-cycle samples. No timing claims for other silicon.
+
+| Workload | RX 6700 XT | Radeon 610M |
+| --- | ---: | ---: |
+| 720p PBR, 1,000 draws + 1,000 culled, synchronous wall mean | 340 us | 748 us |
+| 720p headless mailbox, three in flight, wall mean | 313 us | 536 us |
+| 1080p offscreen, three in flight, wall mean | 276 us | 1,002 us |
+| 1080p compute, local memory, GPU mean | 33.4 us | 226.2 us |
+| Same compute writing host-visible memory, GPU mean | 320.3 us | 224.7 us |
+| 256x256 Ergo multipass, GPU median | 345.2 us | 145.7 us |
+
+The last row is a single instrumented frame per launch, not sustained throughput. It includes culling, two 128x128 shadow passes **and readbacks**, HDR, post and UI. Median stage times in that order were 119.8 / 91.2 / 97.0 / 39.7 us on the discrete GPU and 28.2 / 24.1 / 88.8 / 4.5 us on the integrated GPU. Stage medians need not sum to the frame median. The smaller test includes synchronization and transfer costs; it does not isolate shader speed or explain the difference by itself.
+
+- **Submission:** raw recording cost 22.2 ns/draw. The synchronous 720p scene spent 158.3 us recording and submitting; wall p50/p95 was 337/354 us. In the combined Core benchmark, `record_scene`, `pack_draw_ubo` and `heap_sift_down` accounted for 22.4%, 18.3% and 12.7% of host samples. Profile uniform reuse and ordering before tuning packet emission.
+- **CPU rendering:** native AVX2 720p demo took 1.99 ms/frame (median ten-frame total divided by ten). The whole executable also runs small IR parity scenes: its 38.9% standard fragment shader, 30.1% interpreter and 18.9% tile-task shares are not an AOT-only breakdown.
+- **Ergo:** p50/p95 in us: 1,344 mixed UI quads 36/51; 2,048 atlas sprites 128/166; 840 visible tiles 34/34; 4,096 particle updates 69/72; billboards 435/440; 2,048 skinned vertices 166/170; 19,200-vertex static merge 844/856. Vertex writing and static batching together took 24.8% of hot-loop samples. Reuse static merges rather than rebuilding each frame.
+- **Assets and sampling:** BC7 subset fitting and sRGB conversion stand out during texture preparation. The AVX2 mip fixture spent 32.6% of samples in texel fetch and 2D sampling together. Preprocessed assets avoid repeated encoding work. Intel, NVIDIA and Adreno lowering times measure CPU code generation only.
+
 ## Driver contracts
 
 Use `format_usage` for each required operation, not just the compression family. Check `CAP_INDEXED` before indexed geometry, `CAP_DRAW_INDIRECT` for lists and `CAP_DISPATCH_INDIRECT` for compute grids. Only `CAP_DEVICE_DRAW_COUNT` permits a preceding GPU pass to generate the count and records in the same stream. Use the compute-to-indirect barrier. Host replay requires readable, synchronized arguments. CPU indirect arguments and counts must be in live mapped slabs.
