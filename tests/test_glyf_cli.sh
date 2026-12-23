@@ -8,6 +8,10 @@ trap 'rm -rf "$TMP"' EXIT
 sed 's|build/glyf/cli.asm|./cli.asm|' tools/glyf/main.asm > "$TMP/main.asm"
 python3 -m tools.glyf build examples/glyf/signal.glyft -o "$TMP/signal.glyf"
 printf '<svg><path fill="url(#paint)" d="M0 0L5 5Z"/></svg>' > "$TMP/bad.svg"
+printf '<svg viewBox="0 0 20 20"><g transform="translate(1 2)"><polygon fill="#abcdef" opacity="0.5" points="0,0 2,4 6,0"/></g><rect width="1" height="2"/></svg>' > "$TMP/shapes.svg"
+printf '<svg><rect width="1.00001" height="1"/></svg>' > "$TMP/fraction.svg"
+"${SAPPHIRE:-./sapphire}" check --target sysv_x64,aapcs64,darwin_x64,darwin_a64,win64_x64,win64_a64 \
+	--check-unemitted --std-pin --pin-safe --no-simd --lint --fmt std/font/glyf3_vex.asm
 for target in sysv_x64 aapcs64; do
 	"${SAPPHIRE:-./sapphire}" build --target "$target" "$TMP/main.asm" -o "$TMP/$target"
 	chmod +x "$TMP/$target"
@@ -23,6 +27,18 @@ for target in sysv_x64 aapcs64; do
 	grep -qx 'fill current' "$TMP/$target.vex"
 	grep -qx 'fill #FF6040' "$TMP/$target.vex"
 	grep -qx '    quad 300 80 350 80' "$TMP/$target.vex"
+	cli import "$TMP/$target.vex" --char A -o "$TMP/from-vex.glyft"
+	cli import "$TMP/id.svg" --char A -o "$TMP/from-svg.glyft"
+	cmp "$TMP/from-vex.glyft" "$TMP/from-svg.glyft"
+	python3 -m tools.glyf build "$TMP/from-svg.glyft" -o "$TMP/icon.glyf"
+	cli export "$TMP/icon.glyf" --char A -o "$TMP/roundtrip.svg"
+	cmp "$TMP/id.svg" "$TMP/roundtrip.svg"
+	cli import "$TMP/shapes.svg" -o "$TMP/shapes.glyft"
+	grep -q 'layer part0 #ABCDEF 1 -2 128' "$TMP/shapes.glyft"
+	grep -q 'layer part1 #000000$' "$TMP/shapes.glyft"
+	grep -q 'line 2 16' "$TMP/shapes.glyft"
+	if cli import "$TMP/fraction.svg" -o "$TMP/id.svg" 2> "$TMP/error"; then exit 1; fi
+	grep -q 'integral' "$TMP/error"
 	if cli export "$TMP/signal.glyf" --char A --budget 1 -o "$TMP/id.svg" 2> "$TMP/error"; then exit 1; fi
 	grep -q 'budget' "$TMP/error"
 	if cli svg-to-vex "$TMP/bad.svg" -o "$TMP/id.svg" 2> "$TMP/error"; then exit 1; fi

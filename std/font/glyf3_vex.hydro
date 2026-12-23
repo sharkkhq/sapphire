@@ -1,0 +1,309 @@
+// Static filled VEX paths to editable GLYFT. All coordinates must be integral.
+module_version 1, 0, 0
+
+import "std/vex/vex.asm" as vex
+import "std/str.asm" as strings
+import "std/fmt.asm" as fmt
+import "std/mem.asm" as mem
+
+export const OK: u32 = 0
+export const INVALID: u32 = 1
+export const UNSUPPORTED: u32 = 2
+export const RANGE: u32 = 3
+export const NO_SPACE: u32 = 5
+
+struct Span
+	data: *const u8
+	length: usize
+end
+
+struct Reader
+	data: *const u8
+	length: usize
+	position: usize
+	token: Span
+end
+
+struct Paint
+	ink: Span
+	evenodd: bool
+	opacity: i64
+	x: i64
+	y: i64
+end
+
+struct Writer
+	output: *u8
+	capacity: usize
+	length: usize
+end
+
+region text
+	function append(w: *Writer, data: *const u8, length: usize)
+		if w == nil then return end
+		if w.output ~= nil and w.length + length <= w.capacity then
+			local _ = mem.copy(&w.output[w.length], data, length)
+		end
+		w.length += length
+	end
+
+	function text(w: *Writer, value: *const u8)
+		if w ~= nil then append(w, value, strings.len(value)) end
+	end
+
+	function number(w: *Writer, value: i64)
+		if w == nil then return end
+		local digits: [20]u8
+		local n, _ = fmt.i64_dec(&digits[0], 20, value)
+		append(w, &digits[0], n)
+	end
+
+	function next(r: *Reader): bool
+		local i = r.position
+		while i < r.length do
+			if r.data[i] == 47 then
+				while i < r.length and r.data[i] ~= 10 do i += 1 end
+			elseif r.data[i] <= 32 then
+				i += 1
+			else
+				break
+			end
+		end
+		if i == r.length then return false end
+		r.token.data = &r.data[i]
+		local start = i
+		while i < r.length and r.data[i] > 32 and r.data[i] ~= 47 do i += 1 end
+		r.token.length = i - start
+		r.position = i
+		return true
+	end
+
+	function is_token(r: *const Reader, value: *const u8): bool
+		return strings.span_eq(r.token.data, r.token.length, value, strings.len(value))
+	end
+
+	function integer(r: *Reader): (i64, bool)
+		if not next(r) then return 0, false end
+		local n = r.token.length
+		local p = r.token.data
+		local i: usize = 0
+		while i < n and p[i] ~= 46 do i += 1 end
+		local value, ok = fmt.parse_i64(p, i)
+		i += 1
+		while i < n do
+			if p[i] ~= 48 then return 0, false end
+			i += 1
+		end
+		return value, ok
+	end
+
+	// Validated VEX decimals have at most six fractional digits.
+	function opacity(r: *Reader): i64
+		local numerator: i64 = 0
+		local denominator: i64 = 1
+		local fraction = false
+		local i: usize = 0
+		while i < r.token.length do
+			local ch = r.token.data[i]
+			if ch == 46 then fraction = true
+			elseif ch ~= 45 then
+				numerator = numerator * 10 + (ch as i64) - 48
+				if fraction then denominator *= 10 end
+			end
+			i += 1
+		end
+		return (numerator * 255 + denominator / 2) / denominator
+	end
+
+	function point(w: *Writer, x: i64, y: i64): bool
+		if x < -32768 or x > 32767 or y < -32768 or y > 32767 then return false end
+		text(w, " ")
+		number(w, x)
+		text(w, " ")
+		number(w, y)
+		return true
+	end
+
+	function rectangle(r: *Reader, w: *Writer, baseline: i64): u32
+		local x, a = integer(r)
+		local y, b = integer(r)
+		local width, c = integer(r)
+		local height, d = integer(r)
+		if not a or not b or not c or not d then return RANGE end
+		local top = baseline - y
+		text(w, "\t\tmove")
+		if not point(w, x, top) then return RANGE end
+		text(w, "\n\t\tline")
+		if not point(w, x + width, top) then return RANGE end
+		text(w, "\n\t\tline")
+		if not point(w, x + width, top - height) then return RANGE end
+		text(w, "\n\t\tline")
+		if not point(w, x, top - height) then return RANGE end
+		text(w, "\n\t\tclose\n")
+		return OK
+	end
+
+	function path(r: *Reader, w: *Writer, baseline: i64): u32
+		local active = false
+		while next(r) do
+			if is_token(r, "end") then
+				if active then text(w, "\t\tclose\n") end
+				return OK
+			end
+			local points: u32 = 1
+			if is_token(r, "move") then
+				if active then text(w, "\t\tclose\n") end
+				active = true
+			elseif not active then return UNSUPPORTED
+			elseif is_token(r, "close") then
+				active = false
+				points = 0
+			elseif is_token(r, "quad") then points = 2
+			elseif is_token(r, "cubic") then points = 3
+			elseif not is_token(r, "line") then return UNSUPPORTED end
+			text(w, "\t\t")
+			append(w, r.token.data, r.token.length)
+			while points > 0 do
+				local x, a = integer(r)
+				local y, b = integer(r)
+				if not a or not b or not point(w, x, baseline - y) then return RANGE end
+				points -= 1
+			end
+			text(w, "\n")
+		end
+		return INVALID
+	end
+
+	function polygon(r: *Reader, w: *Writer, baseline: i64): u32
+		local first = true
+		while r.position < r.length do
+			local byte = r.data[r.position]
+			if byte == 10 or byte == 13 or byte == 47 then break end
+			if byte == 32 or byte == 9 then
+				r.position += 1
+			else
+				local x, a = integer(r)
+				local y, b = integer(r)
+				if first then text(w, "\t\tmove") else text(w, "\t\tline") end
+				if not a or not b or not point(w, x, baseline - y) then return RANGE end
+				text(w, "\n")
+				first = false
+			end
+		end
+		text(w, "\t\tclose\n")
+		return OK
+	end
+
+	// Replay the immutable input to emit layers after their outlines without a scratch list.
+	function shapes(r: *Reader, w: *Writer, width: i64, height: i64, layers: bool): u32
+		local states: [33]Paint
+		local depth: u32 = 0
+		local paint = &states[0]
+		paint.ink.data = "#000000"
+		paint.ink.length = 7
+		paint.evenodd = false
+		paint.opacity = 255
+		paint.x = 0
+		paint.y = 0
+		local count: i64 = 0
+		local geometry = w
+		if layers then geometry = nil end
+		while next(r) do
+			if is_token(r, "fill") then
+				if not next(r) then return INVALID end
+				if not is_token(r, "current") and r.token.data[0] ~= 35 then return UNSUPPORTED end
+				paint.ink = r.token
+			elseif is_token(r, "opacity") then
+				if not next(r) then return INVALID end
+				paint.opacity = opacity(r)
+			elseif is_token(r, "push") then
+				if depth >= 32 then return RANGE end
+				depth += 1
+				states[depth] = paint.*
+				paint = &states[depth]
+			elseif is_token(r, "pop") then
+				if depth == 0 then return INVALID end
+				depth -= 1
+				paint = &states[depth]
+			elseif is_token(r, "translate") then
+				local x, a = integer(r)
+				local y, b = integer(r)
+				if not a or not b then return RANGE end
+				paint.x += x
+				paint.y -= y
+			elseif is_token(r, "winding") then
+				if not next(r) then return INVALID end
+				paint.evenodd = is_token(r, "evenodd")
+			elseif is_token(r, "stroke") then
+				if not next(r) or not is_token(r, "none") then return UNSUPPORTED end
+			elseif is_token(r, "path") or is_token(r, "rect") or is_token(r, "polygon") then
+				if layers then
+					text(w, "\t\tlayer part")
+					number(w, count)
+					text(w, " ")
+					append(w, paint.ink.data, paint.ink.length)
+					if paint.x ~= 0 or paint.y ~= 0 or paint.opacity ~= 255 then
+						text(w, " ")
+						number(w, paint.x)
+						text(w, " ")
+						number(w, paint.y)
+						text(w, " ")
+						number(w, paint.opacity)
+					end
+					text(w, "\n")
+				else
+					text(w, "\tglyph part")
+					number(w, count)
+					text(w, "\n\t\tadvance ")
+					number(w, width)
+					text(w, "\n")
+					if paint.evenodd then text(w, "\t\tfill evenodd\n") end
+				end
+				local status: u32 = OK
+				if is_token(r, "rect") then status = rectangle(r, geometry, height)
+				elseif is_token(r, "polygon") then status = polygon(r, geometry, height)
+				else status = path(r, geometry, height) end
+				if status ~= OK then return status end
+				if not layers then text(w, "\tend\n") end
+				count += 1
+			else
+				return UNSUPPORTED
+			end
+		end
+		if count == 0 then return UNSUPPORTED end
+		return OK
+	end
+
+	export function import_icon(data: *const u8, length: usize, code: u32, output: *u8, capacity: usize): (usize, u32)
+		if data == nil or code > 0x10ffff or (code >= 0xd800 and code <= 0xdfff) then return 0, INVALID end
+		if vex.validate(data, length as u64, nil) ~= 0 then return 0, INVALID end
+		local r: Reader = { data = data, length = length, ..0 }
+		if not next(&r) or not is_token(&r, "vex") or not next(&r) or not is_token(&r, "1") then return 0, UNSUPPORTED end
+		if not next(&r) or not is_token(&r, "canvas") then return 0, UNSUPPORTED end
+		local width, a = integer(&r)
+		local height, b = integer(&r)
+		if not a or not b or width <= 0 or height <= 0 then return 0, RANGE end
+		local start = r.position
+		local w: Writer = { output = output, capacity = capacity, length = 0 }
+		text(&w, "glyf 3\nfamily Icon\nunits ")
+		number(&w, height)
+		text(&w, "\nascent ")
+		number(&w, height)
+		text(&w, "\ndescent 0\nface regular\n")
+		local status = shapes(&r, &w, width, height, false)
+		if status ~= OK then return 0, status end
+		text(&w, "\tglyph icon U+")
+		local digits: [16]u8
+		local n, _ = fmt.u64_hex(&digits[0], 16, code as u64)
+		append(&w, &digits[0], n)
+		text(&w, "\n\t\tadvance ")
+		number(&w, width)
+		text(&w, "\n")
+		r.position = start
+		status = shapes(&r, &w, width, height, true)
+		if status ~= OK then return 0, status end
+		text(&w, "\tend\nend\n")
+		if output ~= nil and capacity < w.length then return w.length, NO_SPACE end
+		return w.length, OK
+	end
+end

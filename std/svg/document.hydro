@@ -151,8 +151,7 @@ struct Ctx
 	path_open: u32
 	push_depth: u32
 	saw_op: u32
-	canvas_w: i64
-	canvas_h: i64
+	integral: bool
 	cur: EmitState
 	state_stack: [34]EmitState
 end
@@ -161,7 +160,7 @@ const assert(sizeof(Style) == 56)
 const assert(sizeof(Geo) == 208)
 const assert(sizeof(Props) == 328)
 const assert(sizeof(EmitState) == 56)
-const assert(sizeof(Ctx) == 2048)
+const assert(sizeof(Ctx) == 2032)
 
 region text
 
@@ -423,6 +422,14 @@ end
 
 // Format signed Q32.32 value with up to `dec` fractional digits (rounded).
 function _fmt_num(c: *Ctx, q: i64, dec: u32)
+	if c.integral and (q & 0xffffffff) ~= 0 then
+		_err(c, ERR_RANGE)
+		return
+	end
+	_fmt_decimal(c, q, dec)
+end
+
+function _fmt_decimal(c: *Ctx, q: i64, dec: u32)
 	if q == 0 then
 		_w_byte(c, 48)
 		return
@@ -1075,7 +1082,7 @@ function _emit_state(c: *Ctx, fk: u32, frgba: u32, sk: u32, srgba: u32, width: i
 	if c.cur.opacity ~= opacity then
 		_body(c)
 		_w_lit(c, "opacity ")
-		_fmt_num(c, opacity, 4)
+		_fmt_decimal(c, opacity, 6)
 		_w_byte(c, 10)
 		c.cur.opacity = opacity
 	end
@@ -3024,8 +3031,6 @@ function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root
 			_err(c, ERR_UNSUPPORTED)
 			return
 		end
-		c.canvas_w = cw
-		c.canvas_h = chh
 		// do_write header
 		_w_lit(c, "vex 1")
 		_w_byte(c, 10)
@@ -3155,7 +3160,7 @@ end
 // Public Entry Point
 // ============================================================================
 
-export function convert(input: *const u8, length: usize, output: *u8, capacity: usize): (usize, u32)
+export function convert_geometry(input: *const u8, length: usize, output: *u8, capacity: usize, integral: bool): (usize, u32)
 	if input == nil or length == 0 then
 		return 0, ERR_BAD_ARG
 	end
@@ -3177,8 +3182,7 @@ export function convert(input: *const u8, length: usize, output: *u8, capacity: 
 	c.path_open = 0
 	c.push_depth = 0
 	c.saw_op = 0
-	c.canvas_w = 0
-	c.canvas_h = 0
+	c.integral = integral
 	// Default VEX do_write state: black fill, no stroke, width 1, miter 4, nonzero, opaque
 	c.cur.fill_kind = 1
 	c.cur.fill_rgba = 0x000000FF
@@ -3235,6 +3239,11 @@ export function convert(input: *const u8, length: usize, output: *u8, capacity: 
 		return c.out_pos as usize, ERR_BUFFER
 	end
 	return c.out_pos as usize, OK
+end
+
+export function convert(input: *const u8, length: usize, output: *u8, capacity: usize): (usize, u32)
+	local size, status = convert_geometry(input, length, output, capacity, false)
+	return size, status
 end
 
 end

@@ -16,6 +16,7 @@ import "std/vex/vex.asm" as vex
 import "std/svg/document.asm" as svg
 import "std/font/glyf3.asm" as font
 import "std/font/glyf3_svg.asm" as glyph_svg
+import "std/font/glyf3_vex.asm" as glyph_vex
 import "std/font/sfnt.asm" as sfnt
 import "build/glyf/cli.asm" as cli
 
@@ -47,6 +48,8 @@ emit svg.rodata
 emit font.text
 emit glyph_svg.text
 emit glyph_svg.rodata
+emit glyph_vex.text
+emit glyph_vex.rodata
 emit sfnt.text
 emit cli.text
 emit cli.rodata

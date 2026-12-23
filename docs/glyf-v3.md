@@ -16,6 +16,8 @@ without Python (use an already compiled v3 pack, not the bundled v2 file):
 ./glyf export signal.glyf --char A -o letter.svg
 ./glyf export signal.glyf --glyph 6 --face 0 -o alert.svg
 ./glyf svg-to-vex alert.svg -o alert.vex
+./glyf import alert.svg --char '!' -o alert.glyft
+./glyf import alert.vex -o icon.glyft
 ```
 
 Faces are zero-based, glyph IDs one-based and decimal. `--char` accepts one
@@ -32,6 +34,15 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
   components, fill rules, default palette layers and current color are supported;
   open contours are rejected. The canvas is advance by line height (units for
   nonpositive advances), baseline at ascent. This exports artwork, not metadata.
+- `std/font/glyf3_vex.hydro`: `import_icon` validates VEX text and emits an
+  editable GLYFT face with one mapped `icon` (CLI default U+E000). Canvas
+  height sets units and baseline; width sets advance. Supports solid/current
+  layers, winding, opacity (nearest byte), push/pop, integral translations,
+  rectangles, polygons and absolute long-form move/line/quad/cubic/close paths.
+  Filled contours close implicitly. Fractional or out-of-range design coordinates,
+  strokes, arcs, other transforms and unsupported operations are rejected.
+  SVG import uses `convert_geometry` with integral geometry required before
+  VEX formatting. The import subset is narrower than `svg-to-vex`.
 - `std/svg/document.hydro`: `convert` lowers a static SVG subset to VEX text.
   Supports paths including relative/smooth curves and arcs, basic shapes, groups,
   viewBox (`none` or centered meet), solid/current paints and stroke styling.
@@ -40,7 +51,7 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
   text, external resources and group translucency. Input is limited to 16 MiB
   and 32 levels of nesting. This is not a general XML processor.
 
-Both writers accept nil output for exact sizing. Keep input immutable and
+All three writers accept nil output for exact sizing. Keep input immutable and
 separate from output; discard partial output on error. Emit each module's text
 and its rodata when present; see `tools/glyf/main.asm` for dependencies.
 

@@ -10,6 +10,7 @@ import "std/vex/vex.asm" as vex
 import "std/svg/document.asm" as svg
 import "std/font/glyf3.asm" as font
 import "std/font/glyf3_svg.asm" as glyph_svg
+import "std/font/glyf3_vex.asm" as glyph_vex
 import "std/font/sfnt.asm" as sfnt
 
 region text
@@ -24,7 +25,7 @@ region text
 	end
 
 	function usage(): i64
-		return fail("usage: glyf inspect FILE [--face N]\n       glyf export FILE (--char CHAR | --glyph ID) [--face N] [--budget N] -o OUT.svg\n       glyf svg-to-vex FILE -o OUT.vex\n")
+		return fail("usage: glyf inspect FILE [--face N]\n       glyf export FILE (--char CHAR | --glyph ID) [--face N] [--budget N] -o OUT.svg\n       glyf import FILE.svg|FILE.vex [--char CHAR] -o OUT.glyft\n       glyf svg-to-vex FILE -o OUT.vex\n")
 	end
 
 	function field(label: *const u8, value: u64): bool
@@ -50,30 +51,40 @@ region text
 		return 0
 	end
 
-	function convert(data: *const u8, length: usize, path: *const u8): i64
-		local size, err = svg.convert(data, length, nil, 0)
+	function import_icon(data: *const u8, length: usize, code: u32, path: *const u8): i64
+		local size, err = glyph_vex.import_icon(data, length, code, nil, 0)
+		if err == glyph_vex.RANGE then return fail("glyf: expected integral canvas and signed 16-bit design coordinates\n") end
+		if err == glyph_vex.UNSUPPORTED then return fail("glyf: expected static filled VEX paths or rectangles with solid or current paint\n") end
+		if err ~= glyph_vex.OK then return fail("glyf: invalid VEX document\n") end
+		local output = vm.alloc_rw(size)
+		if output == nil then return fail("glyf: cannot allocate GLYFT output\n") end
+		local written, status = glyph_vex.import_icon(data, length, code, output, size)
+		if status ~= glyph_vex.OK or written ~= size then return fail("glyf: GLYFT conversion failed\n") end
+		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write GLYFT output\n") end
+		return 0
+	end
+
+	function convert(data: *const u8, length: usize, path: *const u8, importing: bool, code: u32): i64
+		local size, err = svg.convert_geometry(data, length, nil, 0, importing)
+		if importing and err == svg.ERR_RANGE then return fail("glyf: expected integral SVG geometry within VEX limits\n") end
 		if err == svg.ERR_UNSUPPORTED then return fail("glyf: unsupported SVG element, attribute or paint\n") end
 		if err == svg.ERR_LIMIT or err == svg.ERR_RANGE then return fail("glyf: SVG exceeds VEX limits\n") end
 		if err ~= svg.OK then return fail("glyf: malformed SVG\n") end
 		local output = vm.alloc_rw(size)
 		if output == nil then return fail("glyf: cannot allocate VEX output\n") end
-		local written, status = svg.convert(data, length, output, size)
-		if status ~= svg.OK or written ~= size or vex.validate(output, written as u64, nil) ~= 0 then return fail("glyf: generated document is not valid VEX\n") end
+		local written, status = svg.convert_geometry(data, length, output, size, importing)
+		if status ~= svg.OK or written ~= size then return fail("glyf: SVG conversion failed\n") end
+		if importing then return import_icon(output, written, code, path) end
+		if vex.validate(output, written as u64, nil) ~= 0 then return fail("glyf: generated document is not valid VEX\n") end
 		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write VEX output\n") end
 		return 0
 	end
 
-	function export_svg(data: *const u8, length: usize, index: u32, id: u32, character: *const u8, budget: u64, path: *const u8): i64
+	function export_svg(data: *const u8, length: usize, index: u32, id: u32, code: u32, budget: u64, path: *const u8): i64
 		local view: font.Face
 		if font.init(&view, data, length as u64, index) ~= font.OK then return fail("glyf: invalid GLYF v3 face or checksum\n") end
 		local glyph = id
-		if character ~= nil then
-			local n = strings.len(character)
-			if n == 0 or not codec.utf8_validate(character, n) then return usage() end
-			local code, used = codec.utf8_decode_next(character, n)
-			if used ~= n then return usage() end
-			glyph = font.lookup(&view, code)
-		end
+		if id == 0 then glyph = font.lookup(&view, code) end
 		if glyph == 0 or glyph > view.count then return fail("glyf: missing glyph\n") end
 		local cost = view.info.cost
 		if view.ranges ~= nil then cost = view.ranges[glyph - 1].cost end
@@ -96,7 +107,8 @@ region text
 		if argc < 3 or argc % 2 == 0 then return usage() end
 		local inspecting = strings.eq(argv[1], "inspect")
 		local exporting = strings.eq(argv[1], "export")
-		if not inspecting and not exporting and not strings.eq(argv[1], "svg-to-vex") then return usage() end
+		local importing = strings.eq(argv[1], "import")
+		if not inspecting and not exporting and not importing and not strings.eq(argv[1], "svg-to-vex") then return usage() end
 		local path: *const u8 = nil
 		local character: *const u8 = nil
 		local index: u32 = 0
@@ -108,7 +120,7 @@ region text
 			local value = argv[i + 1]
 			if not inspecting and strings.eq(option, "-o") and path == nil then
 				path = value
-			elseif exporting and strings.eq(option, "--char") and character == nil and id == 0 then
+			elseif (exporting or importing) and strings.eq(option, "--char") and character == nil and id == 0 then
 				character = value
 			else
 				local number, ok = fmt.parse_u64(value, strings.len(value))
@@ -127,11 +139,21 @@ region text
 		end
 		if not inspecting and path == nil then return usage() end
 		if exporting and id == 0 and character == nil then return usage() end
+		local code: u32 = 0xe000
+		if character ~= nil then
+			local n = strings.len(character)
+			if n == 0 or not codec.utf8_validate(character, n) then return usage() end
+			local scalar, used = codec.utf8_decode_next(character, n)
+			if used ~= n then return usage() end
+			code = scalar
+		end
 		local address, length = osfs.mmap_file_ro(argv[2], 0)
 		if address <= 0 then return fail("glyf: cannot map input or file is empty\n") end
 		local data = address as *const u8
 		if inspecting then return inspect(data, length as usize, index) end
-		if exporting then return export_svg(data, length as usize, index, id, character, budget, path) end
-		return convert(data, length as usize, path)
+		if exporting then return export_svg(data, length as usize, index, id, code, budget, path) end
+		if importing and strings.ends_with_ci(argv[2], ".vex") then return import_icon(data, length as usize, code, path) end
+		if importing and not strings.ends_with_ci(argv[2], ".svg") then return usage() end
+		return convert(data, length as usize, path, importing, code)
 	end
 end
