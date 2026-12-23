@@ -542,7 +542,7 @@ export struct Renderer
 	overlay_ctx:      u64
 	sort_scratch:       *DrawSortItem
 	sort_cap:           u32
-	_pad_r2:            u32
+	detail_hash:        u32
 	pso_cache:          *PsoCache
 	pick_only_pipe:     bt.Handle
 	depth_cpu_va:       u64
@@ -2656,7 +2656,7 @@ export function pso_cache_get_or_create(pc: *PsoCache, desc: *const PsoKeyDesc, 
 		return bt.ERR_INVALID
 	end
 	local key = pso_pack_key(desc)
-	local start = (hash_mix(key, (desc.programs as u64) >> 3) % (pc.cap as u64)) as u32
+	local start = (hash_mix(key, 0x50534F31) % (pc.cap as u64)) as u32
 	local idx = start
 	for _ in 0 ..< pc.cap do
 		local ent = &pc.entries[idx as usize]
@@ -2833,7 +2833,7 @@ function renderer_init_core(self: *Renderer, dev: *bt.Device, sc: *bt.Swapchain,
 	self.overlay_ctx      = 0
 	self.sort_scratch       = nil
 	self.sort_cap           = 0
-	self._pad_r2            = 0
+	self.detail_hash        = 0
 	self.pso_cache          = nil
 	self.pick_only_pipe.id      = 0
 	self.pick_only_pipe.gen     = 0
@@ -3484,6 +3484,7 @@ function renderer_begin_cmd_slot(self: *Renderer, cmd: *bt.Cmd, slot: u32, out_u
 	self.ubo_cursor  = 0
 	self.last_draws  = 0
 	self.last_culled = 0
+	self.detail_hash = 0
 	if self.compute_cb ~= nil then
 		rc = self.compute_cb(cmd, self.compute_ctx)
 		if rc ~= bt.OK then return rc end
@@ -3655,6 +3656,11 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 			if sphere_hidden(scene, cam, cam_mask, nd, wx, wy, wz, rad) then
 				self.last_culled = self.last_culled + 1
 			else
+				if nd.level_count ~= 0 then
+					local selection = ((i as u64) << 32) | (level as u64)
+					local counts = ((geo.vert_count as u64) << 32) | (geo.idx_count as u64)
+					self.detail_hash = hash_mix(hash_mix(self.detail_hash as u64, selection), counts) as u32
+				end
 				// Auto-spill to top-down tail of current frame's ubo_slab if > 64 visible items (ZERO artificial cap!)
 				if opq_cnt + trans_cnt >= cap then
 					if spilled_ubo ~= 0 then
@@ -3916,6 +3922,7 @@ export function Renderer.snap_hash(self: *const Renderer, scene: *const Scene): 
 		h = hash_mix(h, self.frames_rendered)
 		h = hash_mix(h, self.last_draws as u64)
 		h = hash_mix(h, self.last_culled as u64)
+		if self.detail_hash ~= 0 then h = hash_mix(h, self.detail_hash as u64) end
 		h = hash_mix(h, self.ubo_cursor)
 		h = hash_mix(h, self.geo_cursor)
 		h = hash_mix(h, self.clear_bgra as u64)

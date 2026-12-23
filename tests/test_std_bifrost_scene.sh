@@ -279,6 +279,13 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	cam:set_position(0.0, 1.8, 6.0)
 	cam:look_at(0.0, 0.0, 0.0)
 	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 3 then return 107, 0 end
+	local far_detail = renderer.detail_hash
+	if far_detail == 0 then return 109, 0 end
+	blocker.radius = 0.4
+	cam:set_position(0.0, 1.2, 4.0)
+	cam:look_at(0.0, 0.0, 0.0)
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 3 then return 110, 0 end
+	if renderer.detail_hash == 0 or renderer.detail_hash == far_detail then return 111, 0 end
 	if scene:set_detail_levels(torus_h, nil, 0) ~= bt.OK then return 108, 0 end
 	cam:orthographic(4.0, 4.0, 0.1, 100.0)
 	blocker.center.y = 0.0
