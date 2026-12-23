@@ -106,7 +106,7 @@ for f in "${NEG_CASES[@]}"; do
         echo "  FAIL: $f unexpectedly succeeded!"
         exit 1
     fi
-    if ! printf '%s\n' "$out" | grep -q "error:"; then
+    if [[ $out != *'error:'* ]]; then
         echo "  FAIL: $f exited $rc but missing 'error:' diagnostic:"
         printf '%s\n' "$out"
         exit 1

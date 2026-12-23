@@ -420,7 +420,7 @@ expect_neg() {
         echo "FAIL: negative test '$name' unexpectedly succeeded" >&2
         exit 1
     fi
-    if ! printf '%s\n' "$out" | grep -q "error:"; then
+    if [[ $out != *'error:'* ]]; then
         echo "FAIL: negative test '$name' missing 'error:' diagnostic: $out" >&2
         exit 1
     fi

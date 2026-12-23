@@ -141,14 +141,20 @@ echo "  PASS: AArch64 core_ops = $(wc -c < "$TMP/core_ops_a64.bin") bytes, match
 cmp "$TMP/core_ops_x64.bin" "$TMP/core_ops_golden_x64.bin"
 echo "  PASS: x86-64 core_ops = $(wc -c < "$TMP/core_ops_x64.bin") bytes, matches seed golden"
 
+check_proven() {
+    local prof="$1" fix="$2" out
+    out="$("$KY" check --target "$prof" --contracts "$fix")"
+    # Match captured output directly: grep -q can close a pipe early under pipefail.
+    [[ $out == *'[PROVEN  ]'* ]] || { echo "FAIL: advise did not PROVE $fix under $prof" >&2; echo "$out" >&2; exit 1; }
+    [[ $out == *'0 violated, 0 unproven, 0 findings'* ]] || { echo "FAIL: advise reported findings for $fix under $prof" >&2; echo "$out" >&2; exit 1; }
+    echo "  PASS: advise --target $prof --contracts --strict $fix -> PROVEN (0 findings)"
+}
+
 echo "=== 5. Contract verification (advise --target <p> --contracts --strict) ==="
 
 for prof in aapcs64 sysv_x64; do
     for fix in "$FIX/strlen.asm" "$FIX/bswap32.asm"; do
-        out="$("$KY" check --target "$prof" --contracts "$fix")"
-        echo "$out" | grep -q "\[PROVEN  \]" || { echo "FAIL: advise did not PROVE $fix under $prof" >&2; echo "$out" >&2; exit 1; }
-        echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || { echo "FAIL: advise reported findings for $fix under $prof" >&2; echo "$out" >&2; exit 1; }
-        echo "  PASS: advise --target $prof --contracts --strict $fix -> PROVEN (0 findings)"
+        check_proven "$prof" "$fix"
     done
 done
 
@@ -300,10 +306,7 @@ echo "  PASS: Milestone 2 --expand sequences and source spans verified"
 
 for prof in aapcs64 sysv_x64; do
     for fix in "$FIX/bb_push_u8.asm" "$FIX/indexed_mem.asm" "$FIX/call_leaf.asm" "$FIX/make_node.asm"; do
-        out="$("$KY" check --target "$prof" --contracts "$fix")"
-        echo "$out" | grep -q "\[PROVEN  \]" || { echo "FAIL: advise did not PROVE $fix under $prof" >&2; echo "$out" >&2; exit 1; }
-        echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || { echo "FAIL: advise reported findings for $fix under $prof" >&2; echo "$out" >&2; exit 1; }
-        echo "  PASS: advise --target $prof --contracts --strict $fix -> PROVEN (0 findings)"
+        check_proven "$prof" "$fix"
     done
 done
 
@@ -393,10 +396,7 @@ echo "  PASS: pin across two modules via import matches goldens & --map on both 
 # 13c. Contracts naming the pin (advise --contracts --strict)
 for prof in aapcs64 sysv_x64; do
     for fix in "$FIX/pin_basic.asm" "$FIX/pin_import.asm"; do
-        out="$("$KY" check --target "$prof" --contracts "$fix")"
-        echo "$out" | grep -q "\[PROVEN  \]" || { echo "FAIL: advise did not PROVE $fix under $prof" >&2; echo "$out" >&2; exit 1; }
-        echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || { echo "FAIL: advise reported findings for $fix under $prof" >&2; echo "$out" >&2; exit 1; }
-        echo "  PASS: advise --target $prof --contracts --strict $fix -> PROVEN (0 findings)"
+        check_proven "$prof" "$fix"
     done
 done
 
@@ -465,21 +465,15 @@ echo "  PASS: WP0-A --expand sequences verified on both targets"
 # Contracts: PROVEN for addr_near, addr_stack, tail_invoke; conservative UNPROVEN for invoke_ind/tail_invoke_ind
 for abi in aapcs64 sysv_x64; do
     for fx in "$FIX/addr_near.asm" "$FIX/addr_stack.asm" "$FIX/tail_invoke.asm"; do
-        out="$("$KY" check --target "$abi" --contracts "$fx")"
-        if ! printf '%s\n' "$out" | grep -q '\[PROVEN  \]' || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-            echo "FAIL: advise --target $abi --contracts --strict $fx" >&2
-            printf '%s\n' "$out" >&2
-            exit 1
-        fi
-        echo "  PASS: advise --target $abi --contracts --strict $fx -> PROVEN (0 findings)"
+        check_proven "$abi" "$fx"
     done
     out_ind="$("$KY" advise --target "$abi" --contracts "$FIX/invoke_ind.asm" 2>&1 || true)"
-    if ! printf '%s\n' "$out_ind" | grep -q '\[UNPROVEN\].*call_ind_demo.*indirect control transfer cannot be statically verified'; then
+    if ! grep -q '\[UNPROVEN\].*call_ind_demo.*indirect control transfer cannot be statically verified' <<< "$out_ind"; then
         echo "FAIL: invoke_ind call_ind_demo not reported as conservative UNPROVEN ($abi)" >&2
         printf '%s\n' "$out_ind" >&2
         exit 1
     fi
-    if ! printf '%s\n' "$out_ind" | grep -q '\[UNPROVEN\].*tail_ind_demo.*indirect control transfer cannot be statically verified'; then
+    if ! grep -q '\[UNPROVEN\].*tail_ind_demo.*indirect control transfer cannot be statically verified' <<< "$out_ind"; then
         echo "FAIL: invoke_ind tail_ind_demo not reported as conservative UNPROVEN ($abi)" >&2
         printf '%s\n' "$out_ind" >&2
         exit 1
@@ -511,10 +505,12 @@ done
 "$SEED" build --target sysv_x64 --emit obj "$FIX/addr_near_obj.asm" -o "$TMP/addr_near_seed_x64.o"
 cmp "$TMP/addr_near_a64.o" "$TMP/addr_near_seed_a64.o"
 cmp "$TMP/addr_near_x64.o" "$TMP/addr_near_seed_x64.o"
-readelf -rW "$TMP/addr_near_a64.o" | grep -q "R_AARCH64_ADR_PREL_LO21.*ext_value"
-readelf -rW "$TMP/addr_near_a64.o" | grep -q "R_AARCH64_ADR_PREL_LO21.*\.rodata"
-readelf -rW "$TMP/addr_near_x64.o" | grep -q "R_X86_64_PC32.*ext_value"
-readelf -rW "$TMP/addr_near_x64.o" | grep -q "R_X86_64_PC32.*\.rodata"
+readelf -rW "$TMP/addr_near_a64.o" > "$TMP/addr_near_a64.relocs"
+readelf -rW "$TMP/addr_near_x64.o" > "$TMP/addr_near_x64.relocs"
+grep -q "R_AARCH64_ADR_PREL_LO21.*ext_value" "$TMP/addr_near_a64.relocs"
+grep -q "R_AARCH64_ADR_PREL_LO21.*\.rodata" "$TMP/addr_near_a64.relocs"
+grep -q "R_X86_64_PC32.*ext_value" "$TMP/addr_near_x64.relocs"
+grep -q "R_X86_64_PC32.*\.rodata" "$TMP/addr_near_x64.relocs"
 echo "  PASS: elf64-obj addr.near relocations verified (R_AARCH64_ADR_PREL_LO21 / R_X86_64_PC32) + seed byte-identical"
 
 if [ "$(uname -m)" = "x86_64" ] && command -v ld >/dev/null 2>&1; then
@@ -568,10 +564,7 @@ for fix in core_ops_ext sext_all_roles; do
 done
 
 for prof in aapcs64 sysv_x64; do
-    out="$("$KY" check --target "$prof" --contracts "$FIX/core_ops_ext.asm")"
-    echo "$out" | grep -q "\[PROVEN  \]" || { echo "FAIL: advise did not PROVE core_ops_ext under $prof" >&2; echo "$out" >&2; exit 1; }
-    echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || { echo "FAIL: advise reported findings for core_ops_ext under $prof" >&2; echo "$out" >&2; exit 1; }
-    echo "  PASS: advise --target $prof --contracts --strict core_ops_ext.asm -> PROVEN (0 findings)"
+    check_proven "$prof" "$FIX/core_ops_ext.asm"
 
     expect_fail "logical imm 0 ($prof)" "cannot be encoded on AArch64" \
         "$KY" build --target "$prof" "$FIX/neg_log_imm_zero.asm"
@@ -682,7 +675,7 @@ echo "  PASS: x86-64 copy_elide = $(wc -c < "$TMP/ce_x64.bin") bytes, matches go
 
 for prof in aapcs64 sysv_x64; do
     out="$("$KY" check --target "$prof" --contracts "$FIX/copy_elide.asm")"
-    echo "$out" | grep -q "3 proven, 0 violated, 0 unproven, 0 findings" || {
+    [[ $out == *'3 proven, 0 violated, 0 unproven, 0 findings'* ]] || {
         echo "FAIL: advise copy_elide ($prof) unexpected output:" >&2
         echo "$out" >&2
         exit 1
@@ -692,12 +685,12 @@ done
 
 # Contrast: `d = s` self-copy still emits `mov` and triggers [redundant-move] with `:=` hint
 out_eq="$("$KY" advise --target aapcs64 "$FIX/copy_elide_self_eq.asm" || true)"
-echo "$out_eq" | grep -q "\[redundant-move\]" || {
+[[ $out_eq == *'[redundant-move]'* ]] || {
     echo "FAIL: advise did not report [redundant-move] for d = s self-copy:" >&2
     echo "$out_eq" >&2
     exit 1
 }
-echo "$out_eq" | grep -q "use \`:\=\`" || {
+[[ $out_eq == *'use `:=`'* ]] || {
     echo "FAIL: [redundant-move] diagnostic did not suggest ':=' for portable do copies:" >&2
     echo "$out_eq" >&2
     exit 1
@@ -795,9 +788,11 @@ end
 EOF
 "$KY" build --target aapcs64 --emit obj "$TMP/wide_obj.asm" -o "$TMP/wide_a64.o"
 "$KY" build --target sysv_x64 --emit obj "$TMP/wide_obj.asm" -o "$TMP/wide_x64.o"
-readelf -rW "$TMP/wide_a64.o" | grep -q 'R_AARCH64_ADR_PREL_PG_HI21.*ext_sym + 18'
-readelf -rW "$TMP/wide_a64.o" | grep -q 'R_AARCH64_ADD_ABS_LO12_NC.*ext_sym + 18'
-readelf -rW "$TMP/wide_x64.o" | grep -q 'R_X86_64_PC32.*ext_sym'
+readelf -rW "$TMP/wide_a64.o" > "$TMP/wide_a64.relocs"
+readelf -rW "$TMP/wide_x64.o" > "$TMP/wide_x64.relocs"
+grep -q 'R_AARCH64_ADR_PREL_PG_HI21.*ext_sym + 18' "$TMP/wide_a64.relocs"
+grep -q 'R_AARCH64_ADD_ABS_LO12_NC.*ext_sym + 18' "$TMP/wide_a64.relocs"
+grep -q 'R_X86_64_PC32.*ext_sym' "$TMP/wide_x64.relocs"
 
 cat > "$TMP/wide_cb.asm" <<'EOF'
 if_arch x86

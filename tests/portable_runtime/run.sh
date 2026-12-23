@@ -220,7 +220,7 @@ run_target() {
         # Ensure every expected case printed PASS
         local c
         for c in "${CASES[@]}"; do
-            if ! printf '%s\n' "$LAST_OUT" | grep -qx "PASS $c"; then
+            if ! grep -qx "PASS $c" "$out_file"; then
                 echo "  [$target ($mode)] FAIL $c: missing PASS line"
                 LAST_RC=1
                 return 1
@@ -256,7 +256,7 @@ run_self_test() {
     elif [ "$LAST_BUILD_FAILED" -ne 0 ]; then
         echo "SELF-TEST FAIL: off_by_one_x64 failed to assemble"
         st_fail=1
-    elif [ "$LAST_RC" -ne 1 ] || ! printf '%s\n' "$LAST_OUT" | grep -q "FAIL .*wrong length"; then
+    elif [ "$LAST_RC" -ne 1 ] || ! grep -q "FAIL .*wrong length" <<< "$LAST_OUT"; then
         echo "SELF-TEST FAIL: off_by_one_x64 expected exit=1 + wrong length, got rc=$LAST_RC"
         st_fail=1
     else
@@ -270,7 +270,7 @@ run_self_test() {
     elif [ "$LAST_BUILD_FAILED" -ne 0 ]; then
         echo "SELF-TEST FAIL: off_by_one_a64 failed to assemble"
         st_fail=1
-    elif [ "$LAST_RC" -ne 1 ] || ! printf '%s\n' "$LAST_OUT" | grep -q "FAIL .*wrong length"; then
+    elif [ "$LAST_RC" -ne 1 ] || ! grep -q "FAIL .*wrong length" <<< "$LAST_OUT"; then
         echo "SELF-TEST FAIL: off_by_one_a64 expected exit=1 + wrong length, got rc=$LAST_RC"
         st_fail=1
     else
@@ -287,7 +287,7 @@ run_self_test() {
     elif [ "$LAST_RC" -ne 139 ]; then
         echo "SELF-TEST FAIL: overrun_x64 expected SIGSEGV (rc=139), got rc=$LAST_RC"
         st_fail=1
-    elif ! printf '%s\n' "$LAST_OUT" | grep -qx "PASS high_bytes" || printf '%s\n' "$LAST_OUT" | grep -qx "PASS nul_before_guard"; then
+    elif ! grep -qx "PASS high_bytes" <<< "$LAST_OUT" || grep -qx "PASS nul_before_guard" <<< "$LAST_OUT"; then
         echo "SELF-TEST FAIL: overrun_x64 did not fault specifically on nul_before_guard"
         st_fail=1
     else
@@ -304,7 +304,7 @@ run_self_test() {
     elif [ "$LAST_RC" -ne 139 ]; then
         echo "SELF-TEST FAIL: overrun_a64 expected SIGSEGV (rc=139), got rc=$LAST_RC"
         st_fail=1
-    elif ! printf '%s\n' "$LAST_OUT" | grep -qx "PASS high_bytes" || printf '%s\n' "$LAST_OUT" | grep -qx "PASS nul_before_guard"; then
+    elif ! grep -qx "PASS high_bytes" <<< "$LAST_OUT" || grep -qx "PASS nul_before_guard" <<< "$LAST_OUT"; then
         echo "SELF-TEST FAIL: overrun_a64 did not fault specifically on nul_before_guard"
         st_fail=1
     else

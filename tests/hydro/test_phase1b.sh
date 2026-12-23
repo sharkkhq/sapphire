@@ -202,7 +202,7 @@ check_neg() {
         echo "  FAIL: $name unexpectedly succeeded!"
         exit 1
     fi
-    if ! printf '%s\n' "$out" | grep -q "error:"; then
+    if [[ $out != *'error:'* ]]; then
         echo "  FAIL: $name exited $rc without 'error:' diagnostic: $out"
         exit 1
     fi
