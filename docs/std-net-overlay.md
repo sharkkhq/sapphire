@@ -1,0 +1,21 @@
+# Building a point-to-point link
+
+These modules do not allocate, start workers or select network policy. Import their `.asm` files from Hydro. Emit the required regions in the executable root; the corresponding `tests/test_std_*.sh` scripts contain complete roots. Floats and integers in CBOR use network byte order on the wire. Endpoint addresses are network-order bytes and ports are host-order integers.
+
+## Negotiation and discovery
+
+- `std/enc/cbor.hydro`: use `validate` with caller-owned `ScanFrame` storage to check a single complete item before reading it. `skip` advances over one item. Typed string slices borrow the input; use the copy readers for indefinite strings. The codec checks framing and UTF-8, not map key uniqueness, canonical ordering or application schemas.
+- `std/net/udp.hydro`: zero-initialize a `UdpSocket`, then use `bind`, `bind6` or `bind_dual` (port 0 for an ephemeral port). Dual sockets accept IPv4 destinations and report IPv4 peers as IPv4-mapped IPv6 addresses. Use `[address]:port` for IPv6 literals. No zone identifiers. Close the socket before reusing its storage.
+- `std/net/stun.hydro`: supply a fresh random 12-byte transaction ID to `encode_binding_request`. Match the expected source and `matches_response`, then `decode` and require a Binding success with a mapped address and no unknown required attributes. Address families are STUN wire values, not UDP constants. FINGERPRINT is a checksum, not authentication. The codec reports but does not authenticate MESSAGE-INTEGRITY. Keep input alive while reading decoded attributes.
+- `std/crypto/noise_ikpsk2.hydro`: initialize both roles with their own static secret and an agreed PSK (all zero bytes for no PSK). Pin the responder public key at the initiator. Use independent fresh random ephemeral scalars per handshake, distinct local receiver indices and a TAI64N initiation timestamp. After `read_initiation`, authorize the recovered `rs` and enforce timestamp replay protection before `write_response`. Enforce cookie admission separately; MAC1 alone does not authenticate a peer. After `read_response` succeeds, `split` gives each role its transmit and receive keys in that order. Use `reset` on abandonment. Clear caller-owned secrets after use. Transport AEAD, counters, replay windows and rekeying are not provided by the handshake.
+
+## Packet and stream endpoints
+
+`std/os/tun.asm` exposes one raw IP packet per read/write. Zero both `Tun` and `TunConfig` before opening. Supply a maximum-sized read buffer to avoid kernel truncation. Linux needs `/dev/net/tun` and permission to create an interface. macOS uses utun and translates its family prefix internally. Windows needs a trusted Wintun DLL and a nonempty adapter name. Interface addressing, MTU, routes and privileges belong to the host application. Close on every exit path.
+
+`std/net/tcp6.hydro` is a small userspace TCP engine for an already addressed IPv6 packet link, not a general host network stack. Use one `Stream` per flow. Provide concrete unicast addresses, ports and a fresh unpredictable initial sequence to `listen` or `dial`. A listener takes one connection. The caller demultiplexes packets and manages connection deadlines.
+
+1. Feed complete IPv6/TCP packets without extension headers or fragments to `input`. Positive results are delivered bytes; supply at least 1220 bytes or retry `SHORT_BUFFER` with the same packet. A zero result can still require an ACK.
+2. Once established, `write` borrows the returned prefix until `length` reaches zero or the connection resets. Keep those bytes unchanged. Retry the rest after acknowledgement. One outstanding segment, no scaling and a 1220-byte MSS trade throughput for bounded storage and IPv6 minimum-MTU operation.
+3. Drain `poll` with monotonic milliseconds after each event and at nonzero `retry_at`. Send each positive result as one raw packet; 1280 bytes suffice. Backoff covers lost segments and zero-window probes. Out-of-order data is cumulatively acknowledged, not stored.
+4. After pending writes drain, `shutdown` sends FIN. Continue receiving in `FIN_WAIT`; `CLOSE_WAIT` means peer EOF with local writes still allowed. Keep polling through `TIME_WAIT` until `CLOSED`. Abort stalled flows according to application policy.
