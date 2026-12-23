@@ -242,7 +242,7 @@ export struct Camera
 	ortho_b:    f32
 	ortho_t:    f32
 	layer_mask: u32
-	_pad_c0:    u32
+	custom_view:    u32
 	vp:         Mat4
 	inv_vp:     Mat4
 	frustum:    Frustum
@@ -351,6 +351,13 @@ export struct SceneNode
 end
 const assert(sizeof(SceneNode) <= 512)
 
+// World-space sphere wholly inside opaque geometry visible to the camera.
+export struct Occluder
+	center: Vec3
+	radius: f32
+	layer_mask: u32
+end
+
 export struct Scene
 	nodes:           *SceneNode
 	node_cap:        u32
@@ -371,9 +378,10 @@ export struct Scene
 	sky_enabled:        u32
 	sky_zenith_hex:     u32
 	sky_horizon_hex:    u32
-	_pad_s0:            u32
+	occluder_count:            u32
 	sky_custom_unif_va: u64
 	sky_custom_tex_va:  u64
+	occluders: *const Occluder
 end
 
 export struct FogDesc
@@ -1045,7 +1053,7 @@ export function Camera.perspective(self: *Camera, fov_deg: f32, aspect: f32, nea
 	self.ortho_b    = 0.0
 	self.ortho_t    = 0.0
 	self.layer_mask = 0xFFFFFFFF
-	self._pad_c0    = 0
+	self.custom_view    = 0
 	self.pos        = { x = 0.0, y = 0.0, z = 5.0 }
 	self.target     = { x = 0.0, y = 0.0, z = 0.0 }
 	self.up         = { x = 0.0, y = 1.0, z = 0.0 }
@@ -1068,7 +1076,7 @@ export function Camera.orthographic(self: *Camera, half_w: f32, half_h: f32, nea
 	self.ortho_b    = -half_h
 	self.ortho_t    = half_h
 	self.layer_mask = 0xFFFFFFFF
-	self._pad_c0    = 0
+	self.custom_view    = 0
 	self.pos        = { x = 0.0, y = 0.0, z = 5.0 }
 	self.target     = { x = 0.0, y = 0.0, z = 0.0 }
 	self.up         = { x = 0.0, y = 1.0, z = 0.0 }
@@ -1115,6 +1123,7 @@ export function Camera.look_at(self: *Camera, x: f32, y: f32, z: f32)
 end
 
 export function Camera.update(self: *Camera)
+	self.custom_view = 0
 	local view: Mat4
 	local proj: Mat4
 	if self.handedness ~= 0 then
@@ -1167,6 +1176,7 @@ end
 
 export function camera_set_matrices(cam: *Camera, view: *const Mat4, proj: *const Mat4)
 	if cam == nil or view == nil or proj == nil then return end
+	cam.custom_view = 1
 	mat4_mul(&cam.vp, proj, view)
 	mat4_invert(&cam.inv_vp, &cam.vp)
 	frustum_from_vp(&cam.frustum, &cam.vp)
@@ -2043,9 +2053,17 @@ export function Scene.init(self: *Scene, nodes_ptr: *SceneNode, node_cap: u32, l
 	self.sky_enabled        = 0
 	self.sky_zenith_hex     = 0x1A2E5C
 	self.sky_horizon_hex    = 0x8CAED4
-	self._pad_s0            = 0
+	self.occluder_count = 0
+	self.occluders = nil
 	self.sky_custom_unif_va = 0
 	self.sky_custom_tex_va  = 0
+	return bt.OK
+end
+
+export function Scene.set_occluders(self: *Scene, volumes: *const Occluder, count: u32): i32
+	if self == nil or (count ~= 0 and volumes == nil) then return bt.ERR_INVALID end
+	self.occluders = volumes
+	self.occluder_count = count
 	return bt.OK
 end
 
@@ -3195,6 +3213,40 @@ function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, 
 	u.extra[3] = tail.fog_inv_bits
 end
 
+function sphere_hidden(scene: *const Scene, cam: *const Camera, mask: u32, nd: *const SceneNode, x: f32, y: f32, z: f32, radius: f32): bool
+	if nd.kind == NODE_INSTANCED or radius <= 0.0 then return false end
+	if not frustum_test_sphere(&cam.frustum, x, y, z, radius) then return true end
+	if scene.occluder_count == 0 or cam.custom_view ~= 0 then return false end
+	local plane = &cam.frustum.p[0]
+	if cam.reverse_z ~= 0 then plane = &cam.frustum.p[5] end
+	local forward = f32x4(plane.nx, plane.ny, plane.nz, 0.0)
+	local eye = f32x4(cam.pos.x, cam.pos.y, cam.pos.z, 0.0)
+	local target = f32x4(x, y, z, 0.0) - eye
+	local depth = dot(target, forward)
+	if depth <= radius then return false end
+	for i in 0 ..< scene.occluder_count do
+		local o = &scene.occluders[i as usize]
+		if o.layer_mask ~= 0 and (o.layer_mask & mask) == 0 then continue end
+		local center = f32x4(o.center.x, o.center.y, o.center.z, 0.0) - eye
+		local front = dot(center, forward)
+		if front <= cam.near_z + o.radius or front >= depth then continue end
+		// Move the entire target sphere along viewing rays to the blocker's depth.
+		// Strict containment proves all rays hit opaque material before the target.
+		local delta: f32x4
+		local margin = o.radius - radius
+		if cam.proj_kind == CAM_ORTHOGRAPHIC then
+			local shift = depth - front
+			delta = target - forward * f32x4(shift, shift, shift, shift) - center
+		else
+			local scale = front / depth
+			delta = target * f32x4(scale, scale, scale, scale) - center
+			margin = o.radius - radius * scale
+		end
+		if margin > 0.0 and dot(delta, delta) < margin * margin then return true end
+	end
+	return false
+end
+
 function node_layer_matches(nd: *const SceneNode, cam_mask: u32): bool
 	local nm = nd.layer_mask
 	if nm == 0 then nm = 0xFFFFFFFF end
@@ -3542,7 +3594,7 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 			local wx = nd.world_mat.m[3]
 			local wy = nd.world_mat.m[7]
 			local wz = nd.world_mat.m[11]
-			if not frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
+			if sphere_hidden(scene, cam, cam_mask, nd, wx, wy, wz, rad) then
 				self.last_culled = self.last_culled + 1
 			else
 				// Auto-spill to top-down tail of current frame's ubo_slab if > 64 visible items (ZERO artificial cap!)
@@ -3923,7 +3975,7 @@ export function renderer_pick_at(r: *Renderer, scene: *Scene, cam: *Camera, x: u
 					local wx = nd.world_mat.m[3]
 					local wy = nd.world_mat.m[7]
 					local wz = nd.world_mat.m[11]
-					if not frustum_test_sphere(&cam.frustum, wx, wy, wz, rad) then
+					if sphere_hidden(scene, cam, cam_mask, nd, wx, wy, wz, rad) then
 						keep = false
 					else
 						local cw = cam.vp.m[12] * wx + cam.vp.m[13] * wy + cam.vp.m[14] * wz + cam.vp.m[15]

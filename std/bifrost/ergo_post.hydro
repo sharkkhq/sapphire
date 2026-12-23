@@ -215,16 +215,8 @@ end
 
 function frustum_test_node_simd(f: *const three.Frustum, nd: *const three.SceneNode): bool
 	local rad = nd.geo.bound_radius * nd.world_max_scale
-	local center: f32x4 = f32x4(nd.world_mat.m[3], nd.world_mat.m[7], nd.world_mat.m[11], 1.0)
-	local neg_r: f32 = -rad
-	local pp = (&f.p[0]) as *const f32x4
-	if dot(pp[0], center) < neg_r then return false end
-	if dot(pp[1], center) < neg_r then return false end
-	if dot(pp[2], center) < neg_r then return false end
-	if dot(pp[3], center) < neg_r then return false end
-	if dot(pp[4], center) < neg_r then return false end
-	if dot(pp[5], center) < neg_r then return false end
-	return true
+	if nd.kind == three.NODE_INSTANCED or rad <= 0.0 then return true end
+	return three.frustum_test_sphere(f, nd.world_mat.m[3], nd.world_mat.m[7], nd.world_mat.m[11], rad)
 end
 
 // Stage all five tables before publishing any replacement descriptors.

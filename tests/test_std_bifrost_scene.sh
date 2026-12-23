@@ -216,6 +216,27 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64): (i3
 	if sim.check_invariants(&dev) ~= sim.INV_OK then return 34, 0 end
 	local sh = renderer:snap_hash(&scene)
 
+	// At half depth a radius-0.8 blocker covers the torus, not the offset child.
+	local blocker: three.Occluder = { center = { x = 0.0, y = 0.75, z = 2.5 }, radius = 0.8, layer_mask = 1 }
+	if scene:set_occluders(&blocker, 1) ~= bt.OK then return 86, 0 end
+	if scene:set_occluders(nil, 1) ~= bt.ERR_INVALID then return 87, 0 end
+	scene:set_position(inst_h, 0.0, 0.0, 80.0)
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 2 then return 88, 0 end
+	cam:set_reverse_z(1)
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_culled ~= 3 then return 89, 0 end
+	three.camera_set_layer_mask(&cam, 2)
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 3 then return 90, 0 end
+	three.camera_set_layer_mask(&cam, 1)
+	blocker.radius = 0.6
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 3 then return 91, 0 end
+	cam:orthographic(4.0, 4.0, 0.1, 100.0)
+	blocker.center.y = 0.0
+	blocker.radius = 1.4
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 2 then return 92, 0 end
+	blocker.center.z = 4.8
+	if renderer:render(&scene, &cam) ~= bt.OK or renderer.last_draws ~= 3 then return 93, 0 end
+	if scene:set_occluders(nil, 0) ~= bt.OK then return 94, 0 end
+
 	// Clean teardown -> zero leaked GPU handles!
 	renderer:destroy()
 	bf.free_swapchain(&sc)

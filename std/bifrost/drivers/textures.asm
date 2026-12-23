@@ -587,30 +587,30 @@ format_usage:
 			if flags_in == 0 then
 				goto .unsupported
 			end
-			match fmt
-				when bt.Format.D32F then
-					r0 |= bt.USAGE_DEPTH
-					goto .done
-				when bt.Format.RGBA8 then
-					required = _targets
-				when bt.Format.BGRA8 then
-					required = _targets
-				when bt.Format.R32U then
-					required = _pick
-				when bt.Format.RGBA16F then
-					required = _hdr
-				when bt.Format.RGBA32F then
-					required = _nvidia | _metal | _cpu
-				when bt.Format.R32F then
-					required = _amd | _metal | _cpu
-				when bt.Format.R8 then
-					required = _metal
-				when bt.Format.RGBA8_SRGB then
-					required = _metal
-				when bt.Format.RGBA8_SNORM then
-					required = _metal
-				else
-					goto .done
+			if fmt == bt.Format.D32F then
+				r0 |= bt.USAGE_DEPTH
+				goto .done
+			end
+			if fmt == bt.Format.RGBA8 then
+				required = _targets
+			elseif fmt == bt.Format.BGRA8 then
+				required = _targets
+			elseif fmt == bt.Format.R32U then
+				required = _pick
+			elseif fmt == bt.Format.RGBA16F then
+				required = _hdr
+			elseif fmt == bt.Format.RGBA32F then
+				required = _nvidia | _metal | _cpu
+			elseif fmt == bt.Format.R32F then
+				required = _amd | _metal | _cpu
+			elseif fmt == bt.Format.R8 then
+				required = _metal
+			elseif fmt == bt.Format.RGBA8_SRGB then
+				required = _metal
+			elseif fmt == bt.Format.RGBA8_SNORM then
+				required = _metal
+			else
+				goto .done
 			end
 			flags_in &= required
 			if flags_in ~= 0 then
