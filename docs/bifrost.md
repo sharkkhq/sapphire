@@ -8,8 +8,8 @@ The middle column names usable Bifrost paths, including opt-in modules. The last
 
 | Area | Available in Bifrost | Not automatic or not covered |
 | --- | --- | --- |
-| 2D composition | Ordered quad batches, atlas regions, tint, flip, scale, pivot rotation, scissors, three/nine-slice, overlay passes | Retained canvas tree, tilemap streaming, arbitrary masks |
-| Vector drawing | Gradients, borders, rounded rectangles, shadows, discs, joined polylines | General path fills, curves, dash patterns, antialiased stroke joins |
+| 2D composition | Ordered quad batches, atlas regions, viewport-culled tilemaps, tint, flip, scale, pivot rotation, scissors, three/nine-slice, overlay passes | Retained canvas tree, tilemap streaming, arbitrary masks |
+| Vector drawing | Gradients, borders, rounded rectangles, shadows, discs, joined polylines, quadratic and cubic Bezier strokes | General path fills, dash patterns, antialiased stroke joins |
 | Text | R8, SDF and MSDF glyph quads | Shaping, layout, fallback and atlas management remain upstream |
 | Scene and cameras | Hierarchy, transforms, layers, perspective, orthographic, reverse Z, orbit, projection and rays | Stereo/multiview, camera rigs and camera-relative large worlds |
 | Geometry | Procedural meshes, submeshes, static merging, dynamic streams, instancing, indirect lists and distance detail levels | Automatic merging of arbitrary materials, meshlets, streaming terrain |
@@ -17,7 +17,7 @@ The middle column names usable Bifrost paths, including opt-in modules. The last
 | Interaction | Object IDs, MRT or separate picking, ray/sphere and ray/box tests | Triangle acceleration structures, asynchronous pick queues |
 | Materials | Basic, standard, textured variants, alpha cutout, per-stage uniforms, custom Hydro pairs, cached pipelines | Material graph compiler, reflection-driven binding and hot reload |
 | Lighting | Ambient, directional, point, spotlight cones, opt-in forward light texture, directional shadow map and PCF shader | Clustered lighting, point/spot shadows, cascades, area lights, probes and image-based lighting |
-| Motion | Clips, mixer, quaternion transforms, CPU skinning, packed joint matrices | Automatic GPU skinning selection, morph tracks, particle simulation |
+| Motion | Clips, mixer, quaternion transforms, CPU skinning, packed joint matrices, deterministic CPU particles with billboard, point and instance outputs | Automatic GPU skinning selection, morph tracks, GPU particle simulation |
 | Assets | OBJ, GLB, MEX, packed texture adapters, mip generation/upload, texture cache | Background streaming, virtual textures, full glTF extension coverage |
 | Frame effects | Offscreen targets, fog, sky, HDR, bloom, blur, tone mapping, FXAA, four-tap resolve, lens shader, custom passes | Render graph scheduling, native multisample attachments, temporal AA, motion vectors, SSAO and reflections |
 | Shader stages | Hydro vertex, fragment and compute; varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. No general Core storage-image, tessellation, mesh or ray pipeline contract |
@@ -51,6 +51,14 @@ For a relocatable host table, emit consecutive `bt.Program` records with each `c
 - `scene:set_detail_levels(mesh, levels, count)` borrows a strictly increasing list of positive world-space distances and replacement geometries. At each threshold the new level applies. Color and picking use the same camera selection; shadow casters retain the original geometry. Detach with `nil, 0` before releasing storage.
 - `scene:set_occluders(volumes, count)` borrows world-space spheres **inside opaque geometry**. Update them when the geometry moves or disappears. A zero layer mask means all cameras. An enclosing mesh bound is not a solid occluder. Tests are linear in the supplied blocker count per surviving mesh. Independent instances and unknown radii bypass sphere rejection. Custom camera matrices disable blocker tests.
 - `ui_sprite_batch`, `ui_atlas_batch` and `ui_polyline` preserve painter order. Bind the page first. Atlas source rectangles and insets are in texels; destination coordinates are in pixels. Use unit scale and white tint for an unmodified sprite. A run can join the preceding texture/scissor batch. Capacity failure emits no partial run. See [pixel and capacity cases](../tests/test_bifrost_ui2d_live.sh).
+- `ui_tilemap(&batch, &page, &grid)` reads row-major tile IDs. `TILE_NONE`, out-of-range IDs and empty atlas regions skip drawing. The half-open viewport culls whole cells; use a scissor for exact clipping. Only intersecting rows and columns are scanned.
+- `ui_bezier(&batch, &stroke, scratch, samples)` takes three or four `UiPolyline` control points. Provide `samples` writable `UiPoint`s (at least two, including endpoints). The sampled stroke uses the same joins and capacity rules as a polyline.
+
+### Particles
+
+Emit `ergo.anim`. Initialize a `ParticleSystem` with `particle_system_init(&system, storage, capacity, seed)`. Spawn individual particles or use a `ParticleEmitter` for bursts or continuous emission. Burst and rate calls return `(status, spawned)`; `ERR_OOM` means only the available slots were filled. Rate emission retains fractional credit, not a backlog. `particle_system_step` applies gravity and drag and compacts survivors in birth order.
+
+`particle_build_billboards` needs four vertices and six indices per survivor. Set the camera handedness to match custom matrices. `particle_build_points` needs one vertex per survivor. For `standard_inst_vs`, `particle_pack_rgba32f_tex` writes four tight rows of RGBA32F (affine transform plus tint); upload the returned live width, not capacity. These builders reject short buffers without partial writes. See [the rendering tests](../tests/test_bifrost_ergo.sh).
 
 ### Forward lighting
 

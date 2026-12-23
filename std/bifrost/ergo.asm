@@ -13,9 +13,9 @@
 //   emit ergo.geo        (sc.math + ast.geo: procedural cylinder/capsule/icosphere builders)
 //   emit ergo.gltf       (parse/json text+text_fp + ast.rodata + sc.math + ast.geo + ast.gltf: GLB 2.0/OBJ loaders)
 //   emit ergo.core       (sc.math + sc.tex2d + sc.scene: Scene, Camera, Renderer, StaticBatch, DynamicMeshStream, PsoCache, Raycasting)
-//   emit ergo.ui2d       (Portable 2D quad/sprite/R8-glyph/SDF-glyph/disc/rounded-rect/scissor batcher)
+//   emit ergo.ui2d       (Portable 2D quad/sprite/R8-glyph/SDF-glyph/disc/rounded-rect/bezier/tilemap/scissor batcher)
 //   emit ergo.post       (PostChain HDR/Bloom/ACES, R32F+D32F ShadowMap, GpuCuller compute+SIMD)
-//   emit ergo.anim       (Quat/SLERP, zero-cap AnimClip/AnimMixer, RGBA32F skin palette & CPU LBS)
+//   emit ergo.anim       (Quat/SLERP, zero-cap AnimClip/AnimMixer, RGBA32F skin palette & CPU LBS, deterministic 3D particles)
 //   emit ergo.debug      (Immediate 3D LineBatcher, PointBatcher & hardware bf.timestamp GpuProfiler)
 //   emit ergo.assets     (parse/json + ast.rodata + sc.tex2d + ast.tex/geo/gltf: full asset suite; pair with ergo.core for scene APIs)
 //   emit ergo.pack_tex   (ergo_pack_tex.text — SPK1/SIDX AssetPack + TEX1 streaming + TexResidencyCache; zero scene/anim/post deps!)
@@ -292,6 +292,9 @@ alias UiPolyline                    = ui.UiPolyline
 alias UiSprite                      = ui.UiSprite
 alias UiAtlasPage                   = ui.UiAtlasPage
 alias UiAtlasSprite                 = ui.UiAtlasSprite
+alias UiAtlasTile                   = ui.UiAtlasTile
+alias UiTilemap                     = ui.UiTilemap
+alias TILE_NONE                     = ui.TILE_NONE
 alias UiNineSlice                   = ui.UiNineSlice
 alias UiThreeSlice                  = ui.UiThreeSlice
 alias UiGlyph                       = ui.UiGlyph
@@ -310,6 +313,8 @@ alias ui_rect_border                = ui.rect_border
 alias ui_rect_outline               = ui.rect_outline
 alias ui_disc                       = ui.disc
 alias ui_polyline                   = ui.polyline
+alias ui_bezier                     = ui.bezier
+alias ui_tilemap                    = ui.tilemap
 alias ui_sprite                     = ui.sprite
 alias ui_sprite_batch               = ui.sprite_batch
 alias ui_atlas_sprite               = ui.atlas_sprite
@@ -367,7 +372,7 @@ alias culler_set_item               = post.culler_set_item
 alias culler_record                 = post.culler_record
 alias culler_destroy                = post.culler_destroy
 
-// ---- Zero-Byte Re-Exports: Quat, Keyframe Animation & Skeletal Skinning ----
+// ---- Zero-Byte Re-Exports: Quat, Keyframe Animation, Skeletal Skinning & Particles ----
 alias ANIM_PATH_POS                 = anim.ANIM_PATH_POS
 alias ANIM_PATH_ROT                 = anim.ANIM_PATH_ROT
 alias ANIM_PATH_SCALE               = anim.ANIM_PATH_SCALE
@@ -402,6 +407,23 @@ alias skin_compute_matrices         = anim.skin_compute_matrices
 alias skin_pack_rgba32f_tex         = anim.skin_pack_rgba32f_tex
 alias skin_deform_vertices_cpu      = anim.skin_deform_vertices_cpu
 alias skin_deform_vertices_cpu_bounds = anim.skin_deform_vertices_cpu_bounds
+alias PARTICLE_TEX_ROWS             = anim.PARTICLE_TEX_ROWS
+alias PARTICLE_BILLBOARD_PICK_ID    = anim.PARTICLE_BILLBOARD_PICK_ID
+alias Particle                      = anim.Particle
+alias ParticleSystem                = anim.ParticleSystem
+alias ParticleEmitter               = anim.ParticleEmitter
+alias ParticleBillboardDesc         = anim.ParticleBillboardDesc
+alias particle_system_init          = anim.particle_system_init
+alias particle_system_reset         = anim.particle_system_reset
+alias particle_system_set_forces    = anim.particle_system_set_forces
+alias particle_spawn                = anim.particle_spawn
+alias particle_emit_burst           = anim.particle_emit_burst
+alias particle_emit_rate            = anim.particle_emit_rate
+alias particle_system_step          = anim.particle_system_step
+alias particle_compute_bounds       = anim.particle_compute_bounds
+alias particle_pack_rgba32f_tex     = anim.particle_pack_rgba32f_tex
+alias particle_build_billboards     = anim.particle_build_billboards
+alias particle_build_points         = anim.particle_build_points
 
 // ---- Zero-Byte Re-Exports: 3D Debug Draw & Hardware GPU Profiler ----
 alias SPHERE_SEGMENTS               = dbg.SPHERE_SEGMENTS
@@ -543,6 +565,7 @@ region post, align=16
 end
 
 region anim, align=16
+	emit_once sc.math
 	emit_once anim.text
 end
 
