@@ -287,41 +287,29 @@ function post_alloc_textures(dev: *bt.Device, w: u32, h: u32, out_set: *PostTexS
 
 	out_set.* = { ..0 }
 
-	local td_hdr: bt.TextureDesc = {
-		width      = w,
-		height     = h,
-		depth      = 1,
-		mip_levels = 1,
-		format     = bt.FMT_RGBA16F,
-		mem        = bt.MEM_GPU,
-		filter     = 1,
-		wrap       = 1,
-		slab       = 0,
-		arena      = 0
+	local caps: bt.Caps
+	local rc = bf.caps(dev, &caps)
+	if rc ~= bt.OK then return rc end
+	local required: u32 = bt.USAGE_COLOR | bt.USAGE_SAMPLE | bt.USAGE_LINEAR
+	if (bf.format_usage(&caps, bt.FMT_RGBA16F) & required) ~= required then return bt.ERR_UNSUPPORTED end
+
+	local target: bt.TextureDesc = {
+		width = w, height = h, depth = 1, mip_levels = 1,
+		format = bt.FMT_RGBA16F, mem = bt.MEM_GPU, filter = bt.FILTER_LINEAR, wrap = 1, ..0
 	}
-	local rc = bf.new_texture(dev, &td_hdr, &out_set.hdr)
+	rc = bf.new_texture(dev, &target, &out_set.hdr)
 	if rc ~= bt.OK then return rc end
 
-	local td_bloom: bt.TextureDesc = {
-		width      = bw,
-		height     = bh,
-		depth      = 1,
-		mip_levels = 1,
-		format     = bt.FMT_RGBA16F,
-		mem        = bt.MEM_GPU,
-		filter     = 1,
-		wrap       = 1,
-		slab       = 0,
-		arena      = 0
-	}
-	rc = bf.new_texture(dev, &td_bloom, &out_set.bloom_a)
+	target.width = bw
+	target.height = bh
+	rc = bf.new_texture(dev, &target, &out_set.bloom_a)
 	if rc ~= bt.OK then
 		bf.free_texture(dev, &out_set.hdr)
 		out_set.* = { ..0 }
 		return rc
 	end
 
-	rc = bf.new_texture(dev, &td_bloom, &out_set.bloom_b)
+	rc = bf.new_texture(dev, &target, &out_set.bloom_b)
 	if rc ~= bt.OK then
 		bf.free_texture(dev, &out_set.bloom_a)
 		bf.free_texture(dev, &out_set.hdr)
@@ -698,37 +686,27 @@ export function shadow_init(sm: *ShadowMap, cfg: *const ShadowConfig): i32
 		..0
 	}
 
-	local td_r32: bt.TextureDesc = {
-		width      = cfg.size,
-		height     = cfg.size,
-		depth      = 1,
-		mip_levels = 1,
-		format     = bt.FMT_R32F,
-		mem        = bt.MEM_GPU,
-		filter     = 0,
-		wrap       = 1,
-		slab       = 0,
-		arena      = 0
+	local caps: bt.Caps
+	local rc = bf.caps(cfg.dev, &caps)
+	if rc ~= bt.OK then sm.* = { ..0 }; return rc end
+	local required: u32 = bt.USAGE_COLOR | bt.USAGE_SAMPLE
+	if (bf.format_usage(&caps, bt.FMT_R32F) & required) ~= required or (bf.format_usage(&caps, bt.FMT_D32F) & bt.USAGE_DEPTH) == 0 then
+		sm.* = { ..0 }
+		return bt.ERR_UNSUPPORTED
+	end
+
+	local target: bt.TextureDesc = {
+		width = cfg.size, height = cfg.size, depth = 1, mip_levels = 1,
+		format = bt.FMT_R32F, mem = bt.MEM_GPU, filter = bt.FILTER_NEAREST, wrap = 1, ..0
 	}
-	local rc = bf.new_texture(cfg.dev, &td_r32, &sm.r32f_tex)
+	rc = bf.new_texture(cfg.dev, &target, &sm.r32f_tex)
 	if rc ~= bt.OK then
 		sm.* = { ..0 }
 		return rc
 	end
 
-	local td_d32: bt.TextureDesc = {
-		width      = cfg.size,
-		height     = cfg.size,
-		depth      = 1,
-		mip_levels = 1,
-		format     = bt.FMT_D32F,
-		mem        = bt.MEM_GPU,
-		filter     = 0,
-		wrap       = 1,
-		slab       = 0,
-		arena      = 0
-	}
-	rc = bf.new_texture(cfg.dev, &td_d32, &sm.d32f_tex)
+	target.format = bt.FMT_D32F
+	rc = bf.new_texture(cfg.dev, &target, &sm.d32f_tex)
 	if rc ~= bt.OK then
 		bf.free_texture(cfg.dev, &sm.r32f_tex)
 		sm.* = { ..0 }

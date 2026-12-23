@@ -532,6 +532,17 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 		mem_bytes = 65536,
 		..0
 	}
+	// SIM can allocate memory but cannot render the HDR and shadow attachments.
+	local sim_desc = dd
+	sim_desc.kind = bt.BACKEND_SIM
+	sim_desc.flags = 0
+	if bfa.open(&st.dev, &sim_desc) ~= bt.OK then return 206 end
+	local no_hdr: post.PostConfig = { dev = &st.dev, width = 1, height = 1, ..0 }
+	local no_shadow: post.ShadowConfig = { dev = &st.dev, size = 1, ..0 }
+	if post.post_init(&st.pchain, &no_hdr) ~= bt.ERR_UNSUPPORTED or st.pchain.dev ~= nil then return 207 end
+	if post.shadow_init(&st.smap, &no_shadow) ~= bt.ERR_UNSUPPORTED or st.smap.dev ~= nil then return 208 end
+	if st.dev.res_alive ~= 0 or bf.close(&st.dev) ~= bt.OK then return 209 end
+
 	if bfa.open(&st.dev, &dd) ~= bt.OK then out.err_code = 10; return 10 end
 
 	// Arena layout (all inside caller-owned 4 MiB BSS, zero heap!):
