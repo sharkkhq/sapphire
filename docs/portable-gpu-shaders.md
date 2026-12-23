@@ -102,6 +102,8 @@ Supported targets: `adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `nvidia_sm30`, `nvid
 
 For family-level conditional assembly across all 4 Intel targets, use `if_gpu intel ... end` (which matches `intel_gen9`, `intel_gen12`, `intel_xe`, and `intel_xe2`). When importing `std/gpu/backend.asm as gpu`, `gpu.WAVE_SIZE` reflects the target's native subgroup width (`8` on `intel_gen9`, `intel_gen12`, and `intel_xe`; `16` on `intel_xe2`), and `std/gpu/backend/intel_drm.asm` automatically selects `i915` (48-bit softpin) or `xe` (`VM_BIND` + syncobj) at runtime via `DRM_IOCTL_VERSION`.
 
+For renderer-managed Hydro materials, see [Bifrost shader pairs and program tables](bifrost.md#authoring-a-material).
+
 ### Emitted Metadata Constants
 
 When a label `<lbl>:` *immediately* precedes `emit <shader> as <target>` (or via an explicit `, meta=<prefix>` parameter — never inheriting an unrelated earlier function label from `cur_scope`), `emit` defines 12 compile-time assembly constants matching `ShaderArtifact`:

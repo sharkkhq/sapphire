@@ -1,0 +1,73 @@
+# Bifrost rendering capabilities
+
+Use [Ergo](../std/bifrost/ergo.asm) for rendering, [Core](../std/bifrost/bifrost.asm) for explicit work, and [static](../std/bifrost/static.asm) for a fixed target. Drivers own native encoding. A shader target, a hardware feature and an operation usable through a driver are three different things.
+
+## Engine coverage
+
+The middle column names usable Bifrost paths, including opt-in modules. The last column lists missing integration or capabilities to check before depending on them; it is not a claim about what the silicon can do.
+
+| Area | Available in Bifrost | Not automatic or not covered |
+| --- | --- | --- |
+| 2D composition | Ordered quad batches, atlas regions, tint, flip, scale, pivot rotation, scissors, three/nine-slice, overlay passes | Retained canvas tree, tilemap streaming, arbitrary masks |
+| Vector drawing | Gradients, borders, rounded rectangles, shadows, discs, joined polylines | General path fills, curves, dash patterns, antialiased stroke joins |
+| Text | R8, SDF and MSDF glyph quads | Shaping, layout, fallback and atlas management remain upstream |
+| Scene and cameras | Hierarchy, transforms, layers, perspective, orthographic, reverse Z, orbit, projection and rays | Stereo/multiview, camera rigs and camera-relative large worlds |
+| Geometry | Procedural meshes, submeshes, static merging, dynamic streams, instancing, indirect lists and distance detail levels | Automatic merging of arbitrary materials, meshlets, streaming terrain |
+| Visibility | Sphere/frustum tests, opaque blocker volumes, sorted transparency, CPU/compute frustum compaction | Depth-pyramid occlusion, hardware visibility queries, spatial acceleration and LOD hysteresis |
+| Interaction | Object IDs, MRT or separate picking, ray/sphere and ray/box tests | Triangle acceleration structures, asynchronous pick queues |
+| Materials | Basic, standard, textured variants, alpha cutout, per-stage uniforms, custom Hydro pairs, cached pipelines | Material graph compiler, reflection-driven binding and hot reload |
+| Lighting | Ambient, directional, point, spotlight cones, opt-in forward light texture, directional shadow map and PCF shader | Clustered lighting, point/spot shadows, cascades, area lights, probes and image-based lighting |
+| Motion | Clips, mixer, quaternion transforms, CPU skinning, packed joint matrices | Automatic GPU skinning selection, morph tracks, particle simulation |
+| Assets | OBJ, GLB, MEX, packed texture adapters, mip generation/upload, texture cache | Background streaming, virtual textures, full glTF extension coverage |
+| Frame effects | Offscreen targets, fog, sky, HDR, bloom, blur, tone mapping, FXAA, four-tap resolve, lens shader, custom passes | Render graph scheduling, native multisample attachments, temporal AA, motion vectors, SSAO and reflections |
+| Shader stages | Hydro vertex, fragment and compute; varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. No general Core storage-image, tessellation, mesh or ray pipeline contract |
+| Execution | Buffers, textures, slabs, commands, copies, fills, barriers, queues, fences, timestamps, swapchains | Backend-specific restrictions on copying, formats, synchronization and presentation; no universal sparse residency contract |
+| Diagnostics | Debug lines/points, GPU profiler, frame hashes, SIM, VAPOR, Defogger and packet tests | Per-device silicon coverage is separate from cross-compilation |
+
+## Hydro application paths
+
+Start with [the scene demo](../examples/gpu/bifrost_three_demo.hydro). `RendererSetup` borrows the supplied window, storage and programs. Keep it at a stable address through `:close()`. The host emits `ergo_setup.runtime`. Offscreen rendering needs no window or presenter.
+
+### Authoring a material
+
+Declare `export shader vertex` and `export shader fragment` with a shared varying type. See [basic_vs/basic_fs](../std/bifrost/shaders.hydro) for the minimal pair and [the shader specification](portable-gpu-shaders.md) for target metadata. Compile the Hydro module with `./hydro compile --reproducible my.hydro -o my.asm`. Emitting a stage is explicit; importing the module alone emits no code.
+
+Use `SetupDesc.pipelines` and `pipeline_count` to supply `PsoEntry` storage. Setup creates pipelines on demand, reuses them across frames and retires them after draining the swapchain. A custom-only scene can omit `SetupDesc.shaders`. A material without an explicit pair then needs an explicit pipeline. Without cache storage, supply the usual complete basic/standard library.
+
+```hydro
+local pair: three.ShaderPair = { vertex = vertex_program, fragment = fragment_program }
+local paint: three.Material
+three.material_basic(0xff8040, &paint)
+paint.programs = &pair
+local mesh = scene:add_mesh(&geometry, &paint)
+```
+
+The pair is an immutable cache identity: share one stable address across meshes and keep the pair and code alive until cache destruction. The material's blend, topology, cull and depth settings still apply. A custom MRT shader must produce its own picking output. An explicit pipeline takes precedence. Cache exhaustion returns `ERR_OOM`, not a substitute shader.
+
+For a relocatable host table, emit consecutive `bt.Program` records with each `code_ptr` relative to **its own field** (`qword label - $`). Call `bind_programs(destination, table, count)` once with disjoint arrays of at least `count` records. This preserves stage metadata, including compute local sizes and buffer counts. Examples: [native graphics](../examples/gpu/bifrost_three_demo.asm), [portable IR](../tests/test_bifrost_three_cpu.sh), [compute](../tests/test_bifrost_cpu.sh).
+
+### Visibility and batching
+
+- `scene:set_detail_levels(mesh, levels, count)` borrows a strictly increasing list of positive world-space distances and replacement geometries. At each threshold the new level applies. Color and picking use the same camera selection; shadow casters retain the original geometry. Detach with `nil, 0` before releasing storage.
+- `scene:set_occluders(volumes, count)` borrows world-space spheres **inside opaque geometry**. Update them when the geometry moves or disappears. A zero layer mask means all cameras. An enclosing mesh bound is not a solid occluder. Tests are linear in the supplied blocker count per surviving mesh. Independent instances and unknown radii bypass sphere rejection. Custom camera matrices disable blocker tests.
+- `ui_sprite_batch`, `ui_atlas_batch` and `ui_polyline` preserve painter order. Bind the page first. Atlas source rectangles and insets are in texels; destination coordinates are in pixels. Use unit scale and white tint for an unmodified sprite. A run can join the preceding texture/scissor batch. Capacity failure emits no partial run. See [pixel and capacity cases](../tests/test_bifrost_ui2d_live.sh).
+
+### Forward lighting
+
+The small standard path uses one directional and one point light plus ambient. For `standard_multilight_fs`, pair it with a compatible `StandardLink` vertex shader. `scene_pack_lights_tex(&scene, dst, capacity)` returns `(status, width)`. Reserve `capacity * LIGHT_TEX_ROWS * 4` floats. On overflow the required width is returned without writing. Upload **width**, not capacity, by four RGBA32F rows, nearest sampling, no mips, slot 0. Repack after changes; the light list must agree with the draw uniforms. At zero width there are no light samples. Slot 1 is for optional directional shadows. Spot shadows return `ERR_UNSUPPORTED`.
+
+## Driver contracts
+
+Use `format_usage` for each required operation, not just the compression family. Check `CAP_INDEXED` before indexed geometry, `CAP_DRAW_INDIRECT` for lists and `CAP_DISPATCH_INDIRECT` for compute grids. Only `CAP_DEVICE_DRAW_COUNT` permits a preceding GPU pass to generate the count and records in the same stream. Use the compute-to-indirect barrier. Host replay requires readable, synchronized arguments. CPU indirect arguments and counts must be in live mapped slabs.
+
+| Driver | Indexed | Indirect draw | Indirect dispatch | Evidence |
+| --- | --- | --- | --- | --- |
+| CPU | Yes | Host | Host | x86-64 and AArch64 execution, AOT/IR comparison |
+| SIM | Modeled | Modeled | Modeled | State and hazard checks, not pixel rendering |
+| AMD | Yes | Device count | Yes | Live RDNA2 compute and graphics |
+| Adreno | Yes | Host replay | No | Cross-build; live tests require the target device |
+| Intel | Yes | No | No | Offline index-range and fill packets |
+| NVIDIA | No | No | No | Offline fill packets; array draws only |
+| Metal | No | Host replay, unindexed and zero-based | No | Darwin build checks |
+
+Intel and NVIDIA `COPY_FILL_U32` encode one device write per word and need sufficient command storage. NVIDIA's release packet addresses 40 bits. These paths do not require a CPU mapping of the destination. A successful static link alone does not establish live feature support.

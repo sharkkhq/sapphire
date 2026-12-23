@@ -28,6 +28,8 @@ sapphire build --target sysv_x64 app.asm -o app
 
 ## Bifrost scenes
 
+For [custom Hydro materials](../../docs/bifrost.md), supply caller-owned `SetupDesc.pipelines` and `pipeline_count`, then assign `Material.programs` a stable immutable `ShaderPair`. Keep the pair and code alive through close. `Scene.set_detail_levels` and `Scene.set_occluders` borrow their arrays. Use `ui_atlas_batch` for ordered sprites and `ui_polyline` for joined strokes. Multi-light shaders need the actual packed width and `LIGHT_TEX_ROWS` nearest-sampled rows.
+
 Use `std/bifrost/scene.asm` for scene types and `std/bifrost/ergo_setup.asm` for automatic setup. Supply a `SetupDesc` with shader library, dimensions, arena and swap slots. Keep a zeroed `RendererSetup` at a stable address, check `:open`, `renderer:render` and `:close`, and emit `runtime` in the host. See `examples/gpu/bifrost_three_demo.hydro`. Leave window and presenter unset for offscreen rendering. In Ergo texture creation descriptors, zero selects automatic filtering (nearest for point-only formats); use `ergo.NEAREST_FILTER` for nearest, not Core's zero-valued `bt.FILTER_NEAREST`.
 
 ## Critical Footguns
