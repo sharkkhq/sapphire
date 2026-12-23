@@ -28,7 +28,7 @@ if grep -nE '(std/os/|std/io\.asm|\bsys_trap\b|\bsyscall\b|\bsvc\b)' "$SRC_A"; t
 	echo "FAIL: $SRC_A violates Layer-1 freestanding boundary"
 	exit 1
 fi
-if ! grep -qE '^module_version[[:space:]]+1,[[:space:]]*0,[[:space:]]*0$' "$SRC_A"; then
+if ! grep -qE '^[[:space:]]*module_version[[:space:]]+1,[[:space:]]*0,[[:space:]]*0$' "$SRC_A"; then
 	echo "FAIL: $SRC_A missing module_version 1, 0, 0"
 	exit 1
 fi
@@ -292,6 +292,7 @@ import "std/str.asm" as strings
 import "std/fmt.asm" as fmt
 import "std/mem.asm" as mem
 import "std/ds/writer.asm" as writer
+import "std/vex/geometry.asm" as geo
 import "$drv_path" as harness
 
 org 0x400000
@@ -317,6 +318,7 @@ emit strings.text
 emit fmt.text
 emit mem.text
 emit writer.text
+emit geo.text
 emit svg.rodata
 emit svg.text
 emit harness.text

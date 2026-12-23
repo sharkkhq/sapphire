@@ -9,6 +9,7 @@ sed 's|build/glyf/cli.asm|./cli.asm|' tools/glyf/main.asm > "$TMP/main.asm"
 python3 -m tools.glyf build examples/glyf/signal.glyft -o "$TMP/signal.glyf"
 printf '<svg><path fill="url(#paint)" d="M0 0L5 5Z"/></svg>' > "$TMP/bad.svg"
 printf '<svg viewBox="0 0 20 20"><g transform="translate(1 2)"><polygon fill="#abcdef" opacity="0.5" points="0,0 2,4 6,0"/></g><rect width="1" height="2"/></svg>' > "$TMP/shapes.svg"
+printf '<svg viewBox="2 3 50 40"><g transform="translate(5 -1)"><path transform="translate(-8 4)" fill="#10203080" opacity="0.75" fill-rule="evenodd" d="M2 4h6v7M1 3Q2 4 5 6C1 2 3 4 5 6z"/><rect width="3" height="4"/></g><polygon points="1,2 3,4 5,6" fill="currentColor"/></svg>' > "$TMP/nested.svg"
 printf '<svg><rect width="1.00001" height="1"/></svg>' > "$TMP/fraction.svg"
 for module in std/vex/{geometry,filled}.asm std/font/glyf3_{pack,source,vex}.asm; do
 	sapphire_zero_import "${SAPPHIRE:-./sapphire}" "$module" "$TMP"
@@ -44,10 +45,23 @@ for target in sysv_x64 aapcs64; do
 	cmp "$TMP/icon.glyf" "$TMP/native.glyf"
 	cli export "$TMP/native.glyf" --char A -o "$TMP/roundtrip.svg"
 	cmp "$TMP/id.svg" "$TMP/roundtrip.svg"
-	for artwork in shapes.svg many.vex decimal.vex; do
+	for artwork in nested.svg shapes.svg many.vex decimal.vex; do
 		cli import "$TMP/$artwork" -o "$TMP/${artwork%.*}.glyft"
 		cli import "$TMP/$artwork" -o "$TMP/native.glyf"
 		python3 -m tools.glyf build "$TMP/${artwork%.*}.glyft" -o "$TMP/reference.glyf"
+		cmp "$TMP/reference.glyf" "$TMP/native.glyf"
+		if [[ $artwork == *.svg ]]; then
+			cli svg-to-vex "$TMP/$artwork" -o "$TMP/indirect.vex"
+			cli import "$TMP/indirect.vex" -o "$TMP/indirect.glyf"
+			cmp "$TMP/native.glyf" "$TMP/indirect.glyf"
+		fi
+	done
+	grep -q 'layer part0 #10203080 -5 0 191' "$TMP/nested.glyft"
+	grep -q 'layer part2 current -2 3 255' "$TMP/nested.glyft"
+	for shape in '<circle r="1"/>' '<path d="M0 1A2 3 0 0 1 4 5"/>' '<rect width="4" height="4" rx="1"/>' '<path stroke="red" d="M1 2L3 4"/>' '<g transform="scale(2)"><rect width="1" height="1"/></g>'; do
+		printf '<svg><rect width="2" height="2"/>%s</svg>' "$shape" > "$TMP/reject.svg"
+		if cli import "$TMP/reject.svg" -o "$TMP/native.glyf" 2> "$TMP/error"; then exit 1; fi
+		grep -q 'static filled' "$TMP/error"
 		cmp "$TMP/reference.glyf" "$TMP/native.glyf"
 	done
 	grep -q 'layer part0 #ABCDEF 1 -2 128' "$TMP/shapes.glyft"

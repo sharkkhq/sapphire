@@ -12,6 +12,7 @@
 
 module_version 1, 0, 0
 
+import "std/vex/geometry.asm" as stream
 import "std/str.asm" as strings
 import "std/enc/codec.asm" as codec
 import "std/ds/writer.asm" as writer
@@ -130,6 +131,8 @@ struct Props
 end
 
 struct EmitState
+	x: i64
+	y: i64
 	fill_kind: u32
 	fill_rgba: u32
 	stroke_kind: u32
@@ -156,14 +159,15 @@ struct Ctx
 	integral: bool
 	pending: *Props
 	cur: EmitState
-	state_stack: [34]EmitState
+	sink: *stream.Sink
+	state_stack: [MAX_DEPTH]EmitState
 end
 
 const assert(sizeof(Style) == 56)
 const assert(sizeof(Geo) == 208)
 const assert(sizeof(Props) == 328)
-const assert(sizeof(EmitState) == 56)
-const assert(sizeof(Ctx) == 2048)
+const assert(sizeof(EmitState) == 72)
+const assert(sizeof(Ctx) == 2472)
 
 region text
 
@@ -421,10 +425,10 @@ function _fmt_ratio(c: *Ctx, num: i64, den: i64, dec: u32)
 	end
 end
 
-function _w_rgba(c: *Ctx, rgba: u32)
-	writer.put_byte(&c.out, 35)
-	if (rgba & 255) == 255 then writer.hex(&c.out, (rgba >> 8) as u64, 6, true)
-	else writer.hex(&c.out, rgba as u64, 8, true) end
+function _w_rgba(out: *writer.Writer, rgba: u32)
+	writer.put_byte(out, 35)
+	if (rgba & 255) == 255 then writer.hex(out, (rgba >> 8) as u64, 6, true)
+	else writer.hex(out, rgba as u64, 8, true) end
 end
 
 
@@ -850,7 +854,7 @@ function _emit_state(c: *Ctx, fk: u32, frgba: u32, sk: u32, srgba: u32, width: i
 		elseif fk == 2 then
 			writer.text(&c.out, "current")
 		else
-			_w_rgba(c, frgba)
+			_w_rgba(&c.out, frgba)
 		end
 		writer.put_byte(&c.out, 10)
 		c.cur.fill_kind = fk
@@ -864,7 +868,7 @@ function _emit_state(c: *Ctx, fk: u32, frgba: u32, sk: u32, srgba: u32, width: i
 		elseif sk == 2 then
 			writer.text(&c.out, "current")
 		else
-			_w_rgba(c, srgba)
+			_w_rgba(&c.out, srgba)
 		end
 		writer.put_byte(&c.out, 10)
 		c.cur.stroke_kind = sk
@@ -939,9 +943,10 @@ function _vex_push(c: *Ctx)
 		_err(c, ERR_LIMIT)
 		return
 	end
-	_body(c)
-	writer.text(&c.out, "push")
-	writer.put_byte(&c.out, 10)
+	if c.sink == nil then
+		_body(c)
+		writer.text(&c.out, "push\n")
+	end
 	local d: u64 = c.push_depth as u64
 	c.state_stack[d] = c.cur
 	c.push_depth = c.push_depth + 1
@@ -952,9 +957,10 @@ function _vex_pop(c: *Ctx)
 		_err(c, ERR_UNBALANCED)
 		return
 	end
-	_body(c)
-	writer.text(&c.out, "pop")
-	writer.put_byte(&c.out, 10)
+	if c.sink == nil then
+		_body(c)
+		writer.text(&c.out, "pop\n")
+	end
 	c.push_depth = c.push_depth - 1
 	local d: u64 = c.push_depth as u64
 	c.cur = c.state_stack[d]
@@ -970,6 +976,25 @@ function _tf_skip(src: *const u8, pos: u64, end_pos: u64): u64
 		p = p + 1
 	end
 	return p
+end
+
+function _integer(c: *Ctx, q: i64): i64
+	if (q & 0xffffffff) ~= 0 then _err(c, ERR_RANGE) end
+	return q / ONE
+end
+
+function _translate(c: *Ctx, x: i64, y: i64)
+	if c.sink ~= nil then
+		c.cur.x += _integer(c, x)
+		c.cur.y += _integer(c, y)
+		if _abs64(c.cur.x) > MAX_COORD or _abs64(c.cur.y) > MAX_COORD then _err(c, ERR_RANGE) end
+		return
+	end
+	writer.text(&c.out, "translate ")
+	_fmt_num(c, x, 4)
+	writer.put_byte(&c.out, 32)
+	_fmt_num(c, y, 4)
+	writer.put_byte(&c.out, 10)
 end
 
 function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
@@ -1039,6 +1064,10 @@ function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 			end
 		end
 		local namep: *const u8 = _slice_ptr(p, ns)
+		if c.sink ~= nil and do_write ~= 0 and not _eq_lit(namep, nl, "translate") then
+			_err(c, ERR_UNSUPPORTED)
+			return
+		end
 		if _eq_lit(namep, nl, "matrix") then
 			if count ~= 6 then
 				_err(c, ERR_SYNTAX)
@@ -1075,11 +1104,7 @@ function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 			local ty: i64 = 0
 			if count == 2 then ty = vals[1] end
 			if do_write ~= 0 then
-				writer.text(&c.out, "translate ")
-				_fmt_num(c, vals[0], 4)
-				writer.put_byte(&c.out, 32)
-				_fmt_num(c, ty, 4)
-				writer.put_byte(&c.out, 10)
+				_translate(c, vals[0], ty)
 			end
 		elseif _eq_lit(namep, nl, "scale") then
 			if count < 1 or count > 2 then
@@ -1110,21 +1135,13 @@ function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 			end
 			if do_write ~= 0 then
 				if count == 3 then
-					writer.text(&c.out, "translate ")
-					_fmt_num(c, vals[1], 4)
-					writer.put_byte(&c.out, 32)
-					_fmt_num(c, vals[2], 4)
-					writer.put_byte(&c.out, 10)
+					_translate(c, vals[1], vals[2])
 				end
 				writer.text(&c.out, "rotate ")
 				_fmt_num(c, vals[0], 4)
 				writer.put_byte(&c.out, 10)
 				if count == 3 then
-					writer.text(&c.out, "translate ")
-					_fmt_num(c, 0 - vals[1], 4)
-					writer.put_byte(&c.out, 32)
-					_fmt_num(c, 0 - vals[2], 4)
-					writer.put_byte(&c.out, 10)
+					_translate(c, 0 - vals[1], 0 - vals[2])
 				end
 			end
 		else
@@ -1177,6 +1194,10 @@ end
 function _p_move(c: *Ctx, qx: i64, qy: i64)
 	if c.pending ~= nil then _start_shape(c, c.pending, true) end
 	if not c.visible then return end
+	if c.sink ~= nil then
+		stream.point(c.sink, stream.MOVE, _integer(c, qx), _integer(c, qy))
+		return
+	end
 	_p_begin(c)
 	writer.text(&c.out, "    move ")
 	_fmt_num(c, qx, 4)
@@ -1187,6 +1208,10 @@ end
 
 function _p_line(c: *Ctx, qx: i64, qy: i64)
 	if not c.visible then return end
+	if c.sink ~= nil then
+		stream.point(c.sink, stream.LINE, _integer(c, qx), _integer(c, qy))
+		return
+	end
 	_p_begin(c)
 	writer.text(&c.out, "    line ")
 	_fmt_num(c, qx, 4)
@@ -1197,6 +1222,15 @@ end
 
 function _p_quad(c: *Ctx, qcx: i64, qcy: i64, qx: i64, qy: i64)
 	if not c.visible then return end
+	if c.sink ~= nil then
+		local event: stream.Event = { kind = stream.QUAD, ..0 }
+		event.xy[0] = _integer(c, qcx)
+		event.xy[1] = _integer(c, qcy)
+		event.xy[2] = _integer(c, qx)
+		event.xy[3] = _integer(c, qy)
+		stream.send(c.sink, &event)
+		return
+	end
 	_p_begin(c)
 	writer.text(&c.out, "    quad ")
 	_fmt_num(c, qcx, 4)
@@ -1211,6 +1245,17 @@ end
 
 function _p_cubic(c: *Ctx, c1x: i64, c1y: i64, c2x: i64, c2y: i64, qx: i64, qy: i64)
 	if not c.visible then return end
+	if c.sink ~= nil then
+		local event: stream.Event = { kind = stream.CUBIC, ..0 }
+		event.xy[0] = _integer(c, c1x)
+		event.xy[1] = _integer(c, c1y)
+		event.xy[2] = _integer(c, c2x)
+		event.xy[3] = _integer(c, c2y)
+		event.xy[4] = _integer(c, qx)
+		event.xy[5] = _integer(c, qy)
+		stream.send(c.sink, &event)
+		return
+	end
 	_p_begin(c)
 	writer.text(&c.out, "    cubic ")
 	_fmt_num(c, c1x, 4)
@@ -1229,6 +1274,10 @@ end
 
 function _p_arc(c: *Ctx, rx: i64, ry: i64, rot: i64, large: u32, sweep: u32, qx: i64, qy: i64)
 	if not c.visible then return end
+	if c.sink ~= nil then
+		_err(c, ERR_UNSUPPORTED)
+		return
+	end
 	_p_begin(c)
 	writer.text(&c.out, "    arc ")
 	_fmt_num(c, rx, 4)
@@ -1249,13 +1298,20 @@ end
 
 function _p_close(c: *Ctx)
 	if not c.visible then return end
+	if c.sink ~= nil then
+		stream.point(c.sink, stream.CLOSE, 0, 0)
+		return
+	end
 	_p_begin(c)
 	writer.text(&c.out, "    close")
 	writer.put_byte(&c.out, 10)
 end
 
 function _p_end(c: *Ctx)
-	if c.path_open ~= 0 then
+	if c.sink ~= nil and c.path_open ~= 0 then
+		stream.point(c.sink, stream.END_SHAPE, 0, 0)
+		c.path_open = 0
+	elseif c.path_open ~= 0 then
 		writer.text(&c.out, "end")
 		writer.put_byte(&c.out, 10)
 		c.path_open = 0
@@ -1686,7 +1742,7 @@ function _points(c: *Ctx, pr: *Props, closed: bool)
 			first[count] = value
 			if count == 3 then
 				_start_shape(c, pr, true)
-				polygon = closed and _path_skip_sep(p, pos, n) < n
+				polygon = c.sink == nil and closed and _path_skip_sep(p, pos, n) < n
 				if c.visible and polygon then
 					_body(c)
 					writer.text(&c.out, "polygon")
@@ -2280,6 +2336,25 @@ function _start_shape(c: *Ctx, pr: *Props, drawable: bool)
 	local visible = drawable and st.vis == VIS_VISIBLE and pr.opacity > 0 and (fk ~= 0 or sk ~= 0)
 	c.pushed = _transform(c, pr, visible)
 	if not visible or c.err ~= OK then return end
+	if c.sink ~= nil then
+		if sk ~= 0 or fk == 0 then _err(c, ERR_UNSUPPORTED); return end
+		local paint: stream.Paint = { ink = "current", length = 7, x = c.cur.x, y = c.cur.y, evenodd = st.fill_rule ~= 0, ..0 }
+		// Match VEX's six-place opacity before quantizing to a layer byte.
+		local millionths = (pr.opacity * 1000000 + ONE / 2) / ONE
+		paint.opacity = ((millionths * 255 + 500000) / 1000000) as u8
+		local color: [9]u8
+		if fk == 1 then
+			local out: writer.Writer
+			writer.init(&out, &color[0], 9)
+			_w_rgba(&out, frgba)
+			paint.ink = &color[0]
+			paint.length = out.length
+		end
+		stream.begin_shape(c.sink, &paint)
+		c.path_open = 1
+		c.visible = true
+		return
+	end
 	c.visible = true
 	_emit_state(c, fk, frgba, sk, srgba, st.stroke_width, st.cap as u32, st.join as u32, st.miter, st.fill_rule as u32, pr.opacity)
 end
@@ -2325,7 +2400,11 @@ function _handle_shape(c: *Ctx, kind: u32, pr: *Props)
 	end
 	_start_shape(c, pr, drawable)
 	if not c.visible then return end
-	if kind == SK_RECT then
+	if c.sink ~= nil and kind ~= SK_LINE then
+		if kind ~= SK_RECT or (rrx > 0 and rry > 0) then _err(c, ERR_UNSUPPORTED); return end
+		stream.rectangle(c.sink, _integer(c, pr.geo.gx), _integer(c, pr.geo.gy), _integer(c, rw), _integer(c, rh))
+		_p_end(c)
+	elseif kind == SK_RECT then
 		if rrx <= 0 or rry <= 0 then
 			_emit_rect_line(c, pr.geo.gx, pr.geo.gy, rw, rh)
 		elseif rrx == rry then
@@ -2830,19 +2909,21 @@ function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root
 			_err(c, ERR_UNSUPPORTED)
 			return
 		end
-		// do_write header
-		writer.text(&c.out, "vex 1")
-		writer.put_byte(&c.out, 10)
-		writer.text(&c.out, "canvas ")
-		_fmt_num(c, cw, 4)
-		writer.put_byte(&c.out, 32)
-		_fmt_num(c, chh, 4)
-		writer.put_byte(&c.out, 10)
+		if c.sink ~= nil then
+			stream.point(c.sink, stream.CANVAS, _integer(c, cw), _integer(c, chh))
+		else
+			writer.text(&c.out, "vex 1\ncanvas ")
+			_fmt_num(c, cw, 4)
+			writer.put_byte(&c.out, 32)
+			_fmt_num(c, chh, 4)
+			writer.put_byte(&c.out, 10)
+		end
 		local blank: bool = pr.display_none ~= 0 or pr.opacity <= 0
 		local pushed_vb: bool = false
 		if not blank and pr.geo.has_vb ~= 0 then
 			local need_sx: bool = pr.geo.vb2 ~= cw
 			local need_sy: bool = pr.geo.vb3 ~= chh
+			if c.sink ~= nil and (need_sx or need_sy) then _err(c, ERR_UNSUPPORTED); return end
 			local need_tr: bool = pr.geo.vb0 ~= 0 or pr.geo.vb1 ~= 0
 			local meet = true
 			if pr.geo.par_ptr ~= nil then
@@ -2864,11 +2945,7 @@ function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root
 				// Center both coordinate systems before applying the smaller scale.
 				local aspect = _mul_cmp(pr.geo.vb2 as u64, chh as u64, pr.geo.vb3 as u64, cw as u64)
 				if meet and aspect ~= 0 then
-					writer.text(&c.out, "translate ")
-					_fmt_num(c, cw / 2, 4)
-					writer.put_byte(&c.out, 32)
-					_fmt_num(c, chh / 2, 4)
-					writer.put_byte(&c.out, 10)
+					_translate(c, cw / 2, chh / 2)
 					pr.geo.vb0 += pr.geo.vb2 / 2
 					pr.geo.vb1 += pr.geo.vb3 / 2
 					need_tr = true
@@ -2888,11 +2965,7 @@ function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root
 					writer.put_byte(&c.out, 10)
 				end
 				if need_tr then
-					writer.text(&c.out, "translate ")
-					_fmt_num(c, 0 - pr.geo.vb0, 4)
-					writer.put_byte(&c.out, 32)
-					_fmt_num(c, 0 - pr.geo.vb1, 4)
-					writer.put_byte(&c.out, 10)
+					_translate(c, 0 - pr.geo.vb0, 0 - pr.geo.vb1)
 				end
 			end
 		end
@@ -2947,7 +3020,7 @@ end
 // Public Entry Point
 // ============================================================================
 
-export function convert_geometry(input: *const u8, length: usize, output: *u8, capacity: usize, integral: bool): (usize, u32)
+function _read(input: *const u8, length: usize, output: *u8, capacity: usize, integral: bool, sink: *stream.Sink): (usize, u32)
 	if input == nil or length == 0 then
 		return 0, ERR_BAD_ARG
 	end
@@ -2970,6 +3043,9 @@ export function convert_geometry(input: *const u8, length: usize, output: *u8, c
 	c.visible = false
 	c.pushed = false
 	c.integral = integral
+	c.sink = sink
+	c.cur.x = 0
+	c.cur.y = 0
 	// Default VEX do_write state: black fill, no stroke, width 1, miter 4, nonzero, opaque
 	c.cur.fill_kind = 1
 	c.cur.fill_rgba = 0x000000FF
@@ -3026,6 +3102,18 @@ export function convert_geometry(input: *const u8, length: usize, output: *u8, c
 	if status == writer.NO_SPACE then return size, ERR_BUFFER end
 	if status ~= writer.OK then return 0, ERR_LIMIT end
 	return size, OK
+end
+
+export function read_filled(input: *const u8, length: usize, sink: *stream.Sink): u32
+	if sink == nil then return ERR_BAD_ARG end
+	local _, status = _read(input, length, nil, 0, true, sink)
+	if status ~= OK then return status end
+	return sink.status
+end
+
+export function convert_geometry(input: *const u8, length: usize, output: *u8, capacity: usize, integral: bool): (usize, u32)
+	local size, status = _read(input, length, output, capacity, integral, nil)
+	return size, status
 end
 
 export function convert(input: *const u8, length: usize, output: *u8, capacity: usize): (usize, u32)

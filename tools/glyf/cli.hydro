@@ -11,7 +11,8 @@ import "std/svg/document.asm" as svg
 import "std/font/glyf3.asm" as font
 import "std/font/glyf3_svg.asm" as glyph_svg
 import "std/font/glyf3_icon.asm" as icons
-import "std/font/glyf3_vex.asm" as glyph_vex
+import "std/font/glyf3_source.asm" as source
+import "std/vex/filled.asm" as filled
 import "std/font/sfnt.asm" as sfnt
 
 region text
@@ -52,58 +53,71 @@ region text
 		return 0
 	end
 
-	function import_error(err: u32): i64
-		if err == glyph_vex.RANGE then return fail("glyf: expected integral canvas and signed 16-bit design coordinates\n") end
-		if err == glyph_vex.UNSUPPORTED then return fail("glyf: expected static filled VEX paths, polygons or rectangles with solid or current paint\n") end
-		return fail("glyf: invalid VEX document\n")
+	function import_error(err: u32, vector: bool): i64
+		if err == filled.RANGE then return fail("glyf: expected integral canvas and signed 16-bit design coordinates\n") end
+		if err == filled.UNSUPPORTED then return fail("glyf: expected static filled paths, polygons or rectangles with solid or current paint and translations only\n") end
+		if vector then return fail("glyf: invalid VEX document\n") end
+		if err == svg.ERR_LIMIT then return fail("glyf: SVG exceeds resource limits\n") end
+		return fail("glyf: malformed SVG\n")
 	end
 
-	function build_icon(data: *const u8, length: usize, code: u32, path: *const u8): i64
-		local icon: icons.Icon = { ..0 }
-		local err = glyph_vex.read_icon(data, length, &icon)
-		if err ~= glyph_vex.OK then return import_error(err) end
-		icon.parts = vm.alloc_rw((icon.count as usize) * sizeof(icons.Part)) as *icons.Part
-		icon.paths = vm.alloc_rw(icon.length as usize)
-		if icon.parts == nil or icon.paths == nil then return fail("glyf: cannot allocate icon geometry\n") end
-		err = glyph_vex.read_icon(data, length, &icon)
-		if err ~= glyph_vex.OK then return import_error(err) end
-		local size, status = icons.write(&icon, code, nil, 0)
-		if status ~= font.OK then return fail("glyf: invalid icon data\n") end
-		local output = vm.alloc_rw(size)
+	function read_artwork(b: *source.Builder, data: *const u8, length: usize, vector: bool, code: u32): (usize, u32)
+		local err: u32 = 0
+		if vector then err = filled.read_validated(data, length, &b.sink)
+		else err = svg.read_filled(data, length, &b.sink) end
+		if err ~= 0 then return 0, err end
+		local size, status = source.finish(b, code)
+		return size, status
+	end
+
+	function publish(path: *const u8, output: *u8, size: usize): i64
+		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write output\n") end
+		return 0
+	end
+
+	function import_icon(data: *const u8, length: usize, code: u32, path: *const u8, vector: bool): i64
+		local storage: icons.Icon = { ..0 }
+		local icon: *icons.Icon = nil
+		if strings.ends_with_ci(path, ".glyf") then icon = &storage
+		elseif not strings.ends_with_ci(path, ".glyft") then return usage() end
+		if vector and vex.validate(data, length as u64, nil) ~= 0 then return import_error(filled.INVALID, true) end
+		local b: source.Builder
+		source.init(&b, icon, nil, 0, 0)
+		local needed, err = read_artwork(&b, data, length, vector, code)
+		if err ~= 0 then return import_error(err, vector) end
+		local output: *u8 = nil
+		if icon ~= nil then
+			icon.parts = vm.alloc_rw((icon.count as usize) * sizeof(icons.Part)) as *icons.Part
+			icon.paths = vm.alloc_rw(needed)
+			if icon.parts == nil or icon.paths == nil then return fail("glyf: cannot allocate icon geometry\n") end
+		else
+			output = vm.alloc_rw(needed)
+			if output == nil then return fail("glyf: cannot allocate GLYFT output\n") end
+		end
+		source.init(&b, icon, output, needed, b.out.length)
+		local actual, status = read_artwork(&b, data, length, vector, code)
+		if status ~= 0 or actual ~= needed then return fail("glyf: artwork changed between passes\n") end
+		if icon == nil then return publish(path, output, actual) end
+		local size, measured = icons.write(icon, code, nil, 0)
+		if measured ~= font.OK then return fail("glyf: invalid icon data\n") end
+		output = vm.alloc_rw(size)
 		if output == nil then return fail("glyf: cannot allocate GLYF output\n") end
-		local written, result = icons.write(&icon, code, output, size)
+		local written, result = icons.write(icon, code, output, size)
 		if result ~= font.OK or written ~= size then return fail("glyf: invalid GLYF output\n") end
-		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write GLYF output\n") end
-		return 0
+		return publish(path, output, size)
 	end
 
-	function import_icon(data: *const u8, length: usize, code: u32, path: *const u8): i64
-		if strings.ends_with_ci(path, ".glyf") then return build_icon(data, length, code, path) end
-		if not strings.ends_with_ci(path, ".glyft") then return usage() end
-		local size, err = glyph_vex.import_icon(data, length, code, nil, 0)
-		if err ~= glyph_vex.OK then return import_error(err) end
-		local output = vm.alloc_rw(size)
-		if output == nil then return fail("glyf: cannot allocate GLYFT output\n") end
-		local written, status = glyph_vex.import_icon(data, length, code, output, size)
-		if status ~= glyph_vex.OK or written ~= size then return fail("glyf: GLYFT conversion failed\n") end
-		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write GLYFT output\n") end
-		return 0
-	end
-
-	function convert(data: *const u8, length: usize, path: *const u8, importing: bool, code: u32): i64
-		local size, err = svg.convert_geometry(data, length, nil, 0, importing)
-		if importing and err == svg.ERR_RANGE then return fail("glyf: expected integral SVG geometry within VEX limits\n") end
+	function convert(data: *const u8, length: usize, path: *const u8): i64
+		local size, err = svg.convert(data, length, nil, 0)
 		if err == svg.ERR_UNSUPPORTED then return fail("glyf: unsupported SVG element, attribute or paint\n") end
 		if err == svg.ERR_LIMIT or err == svg.ERR_RANGE then return fail("glyf: SVG exceeds VEX limits\n") end
 		if err ~= svg.OK then return fail("glyf: malformed SVG\n") end
 		local output = vm.alloc_rw(size)
 		if output == nil then return fail("glyf: cannot allocate VEX output\n") end
-		local written, status = svg.convert_geometry(data, length, output, size, importing)
+		local written, status = svg.convert(data, length, output, size)
 		if status ~= svg.OK or written ~= size then return fail("glyf: SVG conversion failed\n") end
-		if importing then return import_icon(output, written, code, path) end
 		if vex.validate(output, written as u64, nil) ~= 0 then return fail("glyf: generated document is not valid VEX\n") end
-		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write VEX output\n") end
-		return 0
+		return publish(path, output, size)
 	end
 
 	function export_svg(data: *const u8, length: usize, index: u32, id: u32, code: u32, budget: u64, path: *const u8): i64
@@ -133,8 +147,7 @@ region text
 		if output == nil then return fail("glyf: cannot allocate SVG output\n") end
 		local written, status = glyph_svg.write_face(&view, glyph, nodes, depth, output, size)
 		if status ~= glyph_svg.OK or written ~= size then return fail("glyf: SVG export failed\n") end
-		if osfs.write_file_all(path, output, size) ~= 0 then return fail("glyf: cannot write SVG output\n") end
-		return 0
+		return publish(path, output, size)
 	end
 
 	export function main(argc: u64, argv: **const u8, envp: **const u8): i64
@@ -186,8 +199,9 @@ region text
 		local data = address as *const u8
 		if inspecting then return inspect(data, length as usize, index) end
 		if exporting then return export_svg(data, length as usize, index, id, code, budget, path) end
-		if importing and strings.ends_with_ci(argv[2], ".vex") then return import_icon(data, length as usize, code, path) end
-		if importing and not strings.ends_with_ci(argv[2], ".svg") then return usage() end
-		return convert(data, length as usize, path, importing, code)
+		if not importing then return convert(data, length as usize, path) end
+		local vector = strings.ends_with_ci(argv[2], ".vex")
+		if not vector and not strings.ends_with_ci(argv[2], ".svg") then return usage() end
+		return import_icon(data, length as usize, code, path, vector)
 	end
 end

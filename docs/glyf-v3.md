@@ -64,8 +64,9 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
   rectangles, polygons and absolute long-form move/line/quad/cubic/close paths.
   Filled contours close implicitly. Fractional or out-of-range design coordinates,
   strokes, arcs, other transforms and unsupported operations are rejected.
-  SVG import uses `convert_geometry` with integral geometry required before
-  VEX formatting. The import subset is narrower than `svg-to-vex`.
+  The CLI validates VEX once. For SVG, `document.read_filled` streams directly
+  to the same sink without constructing VEX text. Coordinates must be integral
+  before formatting. The import subset is narrower than `svg-to-vex`.
 - `std/svg/document.hydro`: `convert` lowers a static SVG subset to VEX text.
   Supports paths including relative/smooth curves and arcs, basic shapes, groups,
   viewBox (`none` or centered meet), solid/current paints and stroke styling.
