@@ -215,6 +215,14 @@ export function run(): i64
 		"vex 1\ncanvas 10 10\n\npolygon 0 0 5 -3 10 0\n", &buf[0])
 	if rc ~= 0 then return 2300 + rc end
 
+	rc = _ok_case("<svg><path d='Z' fill='red'/><path d='M1 2L3 4' visibility='hidden'/><polygon points='1,2 3,4'/></svg>",
+		"vex 1\ncanvas 16 16\n\npath\n    move 1 2\n    line 3 4\n    close\nend\n", &buf[0])
+	if rc ~= 0 then return 91 end
+	rc = _err_case("<svg><path visibility='hidden' d='M1 2L'/></svg>", svg.ERR_SYNTAX)
+	if rc ~= 0 then return 92 end
+	rc = _err_case("<svg><polygon points='1 2 3 4 5'/></svg>", svg.ERR_SYNTAX)
+	if rc ~= 0 then return 93 end
+
 	// --- Reject losses/unsupported and malformed documents ---
 	rc = _err_case("<svg viewBox=\"0 0 10 10\"><text>hi</text></svg>", svg.ERR_UNSUPPORTED)
 	if rc ~= 0 then return 3000 + rc end
@@ -279,6 +287,11 @@ gen_driver() {
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/svg/document.asm" as svg
+import "std/enc/codec.asm" as codec
+import "std/str.asm" as strings
+import "std/fmt.asm" as fmt
+import "std/mem.asm" as mem
+import "std/ds/writer.asm" as writer
 import "$drv_path" as harness
 
 org 0x400000
@@ -298,6 +311,12 @@ _start:
 		invoke _exit_code
 	end
 
+emit codec.text
+emit codec.rodata
+emit strings.text
+emit fmt.text
+emit mem.text
+emit writer.text
 emit svg.rodata
 emit svg.text
 emit harness.text

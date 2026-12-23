@@ -12,6 +12,9 @@
 
 module_version 1, 0, 0
 
+import "std/str.asm" as strings
+import "std/enc/codec.asm" as codec
+import "std/ds/writer.asm" as writer
 // ---- Error Codes (VEX-compatible numbering) ----
 
 export const OK: u32            = 0
@@ -34,9 +37,9 @@ export const MAX_NAMED_COLOR_LEN: u32 = 32
 
 // Q32.32 fixed point
 const ONE: i64 = 4294967296
-const MAX_COORD_Q: i64 = 4503599627370496 // 1048576 << 32
-const MAX_CANVAS_Q: i64 = 281474976710656 // 65536 << 32
-const MAX_LINEAR_Q: i64 = 17592186044416 // 4096 << 32
+const MAX_COORD_Q: i64 = MAX_COORD * ONE
+const MAX_CANVAS_Q: i64 = MAX_CANVAS * ONE
+const MAX_LINEAR_Q: i64 = MAX_CTM_LINEAR * ONE
 
 // Shape kinds
 const SK_SVG: u32 = 1
@@ -143,15 +146,15 @@ struct Ctx
 	src: *const u8
 	len: u64
 	pos: u64
-	dst: *u8
-	cap: u64
-	out_pos: u64
+	out: writer.Writer
 	err: u32
 	body_started: u32
 	path_open: u32
 	push_depth: u32
-	saw_op: u32
+	visible: bool
+	pushed: bool
 	integral: bool
+	pending: *Props
 	cur: EmitState
 	state_stack: [34]EmitState
 end
@@ -160,7 +163,7 @@ const assert(sizeof(Style) == 56)
 const assert(sizeof(Geo) == 208)
 const assert(sizeof(Props) == 328)
 const assert(sizeof(EmitState) == 56)
-const assert(sizeof(Ctx) == 2032)
+const assert(sizeof(Ctx) == 2048)
 
 region text
 
@@ -198,46 +201,12 @@ function _is_alpha(ch: u8): bool
 	return (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122)
 end
 
-function _cont(ch: u8): bool
-	return ch >= 128 and ch <= 191
-end
-
 function _valid_utf8(p: *const u8, n: u64): bool
+	if not codec.utf8_validate(p, n as usize) then return false end
 	local i: u64 = 0
 	while i < n do
-		local c: u8 = p[i]
-		if c < 0x80 then
-			if c < 32 and c ~= 9 and c ~= 10 and c ~= 13 then
-				return false
-			end
-			i = i + 1
-		elseif c >= 0xC2 and c <= 0xDF then
-			if i + 1 >= n or not _cont(p[i + 1]) then return false end
-			i = i + 2
-		elseif c == 0xE0 then
-			if i + 2 >= n or p[i + 1] < 0xA0 or p[i + 1] > 0xBF or not _cont(p[i + 2]) then return false end
-			i = i + 3
-		elseif c >= 0xE1 and c <= 0xEC then
-			if i + 2 >= n or not _cont(p[i + 1]) or not _cont(p[i + 2]) then return false end
-			i = i + 3
-		elseif c == 0xED then
-			if i + 2 >= n or p[i + 1] < 0x80 or p[i + 1] > 0x9F or not _cont(p[i + 2]) then return false end
-			i = i + 3
-		elseif c >= 0xEE and c <= 0xEF then
-			if i + 2 >= n or not _cont(p[i + 1]) or not _cont(p[i + 2]) then return false end
-			i = i + 3
-		elseif c == 0xF0 then
-			if i + 3 >= n or p[i + 1] < 0x90 or p[i + 1] > 0xBF or not _cont(p[i + 2]) or not _cont(p[i + 3]) then return false end
-			i = i + 4
-		elseif c >= 0xF1 and c <= 0xF3 then
-			if i + 3 >= n or not _cont(p[i + 1]) or not _cont(p[i + 2]) or not _cont(p[i + 3]) then return false end
-			i = i + 4
-		elseif c == 0xF4 then
-			if i + 3 >= n or p[i + 1] < 0x80 or p[i + 1] > 0x8F or not _cont(p[i + 2]) or not _cont(p[i + 3]) then return false end
-			i = i + 4
-		else
-			return false
-		end
+		if p[i] < 32 and not _is_ws(p[i]) then return false end
+		i += 1
 	end
 	return true
 end
@@ -276,37 +245,12 @@ function _lower(ch: u8): u8
 	return ch
 end
 
-function _lit_len(s: *const u8): u64
-	local n: u64 = 0
-	while s[n] ~= 0 do
-		n = n + 1
-	end
-	return n
-end
-
 function _eq_lit(p: *const u8, n: u64, lit: *const u8): bool
-	local ln: u64 = _lit_len(lit)
-	if n ~= ln then return false end
-	local i: u64 = 0
-	while i < n do
-		if p[i] ~= lit[i] then return false end
-		i = i + 1
-	end
-	return true
-end
-
-function _eq_slice(a: *const u8, alen: u64, b: *const u8, blen: u64): bool
-	if alen ~= blen then return false end
-	local i: u64 = 0
-	while i < alen do
-		if a[i] ~= b[i] then return false end
-		i = i + 1
-	end
-	return true
+	return strings.span_eq(p, n as usize, lit, strings.len(lit))
 end
 
 function _eq_ci_lit(p: *const u8, n: u64, lit: *const u8): bool
-	local ln: u64 = _lit_len(lit)
+	local ln: u64 = strings.len(lit) as u64
 	if n ~= ln then return false end
 	local i: u64 = 0
 	while i < n do
@@ -316,18 +260,8 @@ function _eq_ci_lit(p: *const u8, n: u64, lit: *const u8): bool
 	return true
 end
 
-function _slice_eq_ci(a: *const u8, alen: u64, b: *const u8, blen: u64): bool
-	if alen ~= blen then return false end
-	local i: u64 = 0
-	while i < alen do
-		if _lower(a[i]) ~= _lower(b[i]) then return false end
-		i = i + 1
-	end
-	return true
-end
-
 function _starts_ci(p: *const u8, n: u64, lit: *const u8): bool
-	local ln: u64 = _lit_len(lit)
+	local ln: u64 = strings.len(lit) as u64
 	if n < ln then return false end
 	local i: u64 = 0
 	while i < ln do
@@ -373,49 +307,9 @@ end
 // Output Writer (counting + bounded write; null dst is a sizing pass)
 // ============================================================================
 
-function _w_byte(c: *Ctx, b: u8)
-	if c.dst ~= nil and c.out_pos < c.cap then
-		local p: *u8 = ((c.dst as u64) + c.out_pos) as *u8
-		p.* = b
-	end
-	c.out_pos = c.out_pos + 1
-end
-
-function _w_mem(c: *Ctx, p: *const u8, n: u64)
-	local i: u64 = 0
-	while i < n do
-		_w_byte(c, p[i])
-		i = i + 1
-	end
-end
-
-function _w_lit(c: *Ctx, s: *const u8)
-	local n: u64 = _lit_len(s)
-	_w_mem(c, s, n)
-end
-
-function _w_u64(c: *Ctx, v: u64)
-	if v == 0 then
-		_w_byte(c, 48)
-		return
-	end
-	local buf: [24]u8
-	local n: u64 = 0
-	local x: u64 = v
-	while x > 0 do
-		buf[n] = (48 + (x % 10)) as u8
-		x = x / 10
-		n = n + 1
-	end
-	while n > 0 do
-		n = n - 1
-		_w_byte(c, buf[n])
-	end
-end
-
 function _body(c: *Ctx)
 	if c.body_started == 0 then
-		_w_byte(c, 10)
+		writer.put_byte(&c.out, 10)
 		c.body_started = 1
 	end
 end
@@ -431,7 +325,7 @@ end
 
 function _fmt_decimal(c: *Ctx, q: i64, dec: u32)
 	if q == 0 then
-		_w_byte(c, 48)
+		writer.put_byte(&c.out, 48)
 		return
 	end
 	local neg: bool = q < 0
@@ -453,11 +347,11 @@ function _fmt_decimal(c: *Ctx, q: i64, dec: u32)
 		end
 	end
 	if neg and (intp ~= 0 or fu ~= 0) then
-		_w_byte(c, 45)
+		writer.put_byte(&c.out, 45)
 	end
-	_w_u64(c, intp)
+	writer.unsigned(&c.out, intp)
 	if dec > 0 and fu ~= 0 then
-		_w_byte(c, 46)
+		writer.put_byte(&c.out, 46)
 		local buf: [10]u8
 		local div: u64 = scale / 10
 		local j: u64 = 0
@@ -474,7 +368,7 @@ function _fmt_decimal(c: *Ctx, q: i64, dec: u32)
 		end
 		j = 0
 		while j < k do
-			_w_byte(c, buf[j])
+			writer.put_byte(&c.out, buf[j])
 			j = j + 1
 		end
 	end
@@ -510,44 +404,29 @@ function _fmt_ratio(c: *Ctx, num: i64, den: i64, dec: u32)
 		end
 		intp = intp + carry
 	end
-	_w_u64(c, intp)
+	writer.unsigned(&c.out, intp)
 	if dec > 0 then
 		local k: u64 = dec as u64
 		while k > 0 and buf[k - 1] == 48 do
 			k = k - 1
 		end
 		if k > 0 then
-			_w_byte(c, 46)
+			writer.put_byte(&c.out, 46)
 			j = 0
 			while j < k do
-				_w_byte(c, buf[j])
+				writer.put_byte(&c.out, buf[j])
 				j = j + 1
 			end
 		end
 	end
 end
 
-function _hex_char(v: u32): u8
-	if v < 10 then
-		return (48 + v) as u8
-	end
-	return (55 + v) as u8 // 'A'..'F'
+function _w_rgba(c: *Ctx, rgba: u32)
+	writer.put_byte(&c.out, 35)
+	if (rgba & 255) == 255 then writer.hex(&c.out, (rgba >> 8) as u64, 6, true)
+	else writer.hex(&c.out, rgba as u64, 8, true) end
 end
 
-function _w_rgba(c: *Ctx, rgba: u32)
-	_w_byte(c, 35)
-	_w_byte(c, _hex_char((rgba >> 28) & 15))
-	_w_byte(c, _hex_char((rgba >> 24) & 15))
-	_w_byte(c, _hex_char((rgba >> 20) & 15))
-	_w_byte(c, _hex_char((rgba >> 16) & 15))
-	_w_byte(c, _hex_char((rgba >> 12) & 15))
-	_w_byte(c, _hex_char((rgba >> 8) & 15))
-	local a: u32 = rgba & 255
-	if a ~= 255 then
-		_w_byte(c, _hex_char((a >> 4) & 15))
-		_w_byte(c, _hex_char(a & 15))
-	end
-end
 
 // ============================================================================
 // Number Parsing (SVG decimal -> Q32.32)
@@ -723,60 +602,27 @@ end
 // Color Parsing
 // ============================================================================
 
-function _hex_digit(ch: u8): u32
-	if ch >= 48 and ch <= 57 then return (ch as u32) - 48 end
-	if ch >= 65 and ch <= 70 then return (ch as u32) - 55 end
-	if ch >= 97 and ch <= 102 then return (ch as u32) - 87 end
-	return 999
-end
-
-function _hex_byte(p: *const u8, off: u64): u32
-	local hi: u32 = _hex_digit(p[off])
-	local lo: u32 = _hex_digit(p[off + 1])
-	if hi > 15 or lo > 15 then return 999 end
-	return (hi << 4) | lo
-end
-
 function _parse_hex_color(p: *const u8, n: u64, out_rgba: *u32): bool
 	if n < 4 or p[0] ~= 35 then return false end
-	local d: u64 = n - 1
-	local r: u32 = 0
-	local g: u32 = 0
-	local b: u32 = 0
-	local a: u32 = 255
-	if d == 3 then
-		local h0: u32 = _hex_digit(p[1])
-		local h1: u32 = _hex_digit(p[2])
-		local h2: u32 = _hex_digit(p[3])
-		if h0 > 15 or h1 > 15 or h2 > 15 then return false end
-		r = h0 * 17
-		g = h1 * 17
-		b = h2 * 17
-	elseif d == 4 then
-		local h0: u32 = _hex_digit(p[1])
-		local h1: u32 = _hex_digit(p[2])
-		local h2: u32 = _hex_digit(p[3])
-		local h3: u32 = _hex_digit(p[4])
-		if h0 > 15 or h1 > 15 or h2 > 15 or h3 > 15 then return false end
-		r = h0 * 17
-		g = h1 * 17
-		b = h2 * 17
-		a = h3 * 17
-	elseif d == 6 then
-		r = _hex_byte(p, 1)
-		g = _hex_byte(p, 3)
-		b = _hex_byte(p, 5)
-		if r > 255 or g > 255 or b > 255 then return false end
-	elseif d == 8 then
-		r = _hex_byte(p, 1)
-		g = _hex_byte(p, 3)
-		b = _hex_byte(p, 5)
-		a = _hex_byte(p, 7)
-		if r > 255 or g > 255 or b > 255 or a > 255 then return false end
-	else
-		return false
+	local digits = n - 1
+	local expanded: [8]u8
+	local source = &p[1]
+	if digits == 3 or digits == 4 then
+		local i: u64 = 0
+		while i < digits do
+			expanded[i * 2] = source[i]
+			expanded[i * 2 + 1] = source[i]
+			i += 1
+		end
+		source = &expanded[0]
+		digits *= 2
 	end
-	out_rgba.* = (r << 24) | (g << 16) | (b << 8) | a
+	if digits ~= 6 and digits ~= 8 then return false end
+	local bytes: [4]u8
+	bytes[3] = 255
+	local _, ok = codec.hex_decode(source, digits as usize, &bytes[0], 4)
+	if not ok then return false end
+	out_rgba.* = ((bytes[0] as u32) << 24) | ((bytes[1] as u32) << 16) | ((bytes[2] as u32) << 8) | (bytes[3] as u32)
 	return true
 end
 
@@ -998,92 +844,92 @@ end
 function _emit_state(c: *Ctx, fk: u32, frgba: u32, sk: u32, srgba: u32, width: i64, cap: u32, join: u32, miter: i64, winding: u32, opacity: i64)
 	if (c.cur.fill_kind ~= fk) or (fk ~= 0 and c.cur.fill_rgba ~= frgba) then
 		_body(c)
-		_w_lit(c, "fill ")
+		writer.text(&c.out, "fill ")
 		if fk == 0 then
-			_w_lit(c, "none")
+			writer.text(&c.out, "none")
 		elseif fk == 2 then
-			_w_lit(c, "current")
+			writer.text(&c.out, "current")
 		else
 			_w_rgba(c, frgba)
 		end
-		_w_byte(c, 10)
+		writer.put_byte(&c.out, 10)
 		c.cur.fill_kind = fk
 		c.cur.fill_rgba = frgba
 	end
 	if (c.cur.stroke_kind ~= sk) or (sk ~= 0 and c.cur.stroke_rgba ~= srgba) then
 		_body(c)
-		_w_lit(c, "stroke ")
+		writer.text(&c.out, "stroke ")
 		if sk == 0 then
-			_w_lit(c, "none")
+			writer.text(&c.out, "none")
 		elseif sk == 2 then
-			_w_lit(c, "current")
+			writer.text(&c.out, "current")
 		else
 			_w_rgba(c, srgba)
 		end
-		_w_byte(c, 10)
+		writer.put_byte(&c.out, 10)
 		c.cur.stroke_kind = sk
 		c.cur.stroke_rgba = srgba
 	end
 	if sk ~= 0 then
 		if c.cur.width ~= width then
 			_body(c)
-			_w_lit(c, "width ")
+			writer.text(&c.out, "width ")
 			_fmt_num(c, width, 4)
-			_w_byte(c, 10)
+			writer.put_byte(&c.out, 10)
 			c.cur.width = width
 		end
 		if c.cur.cap ~= cap then
 			_body(c)
-			_w_lit(c, "cap ")
+			writer.text(&c.out, "cap ")
 			if cap == 1 then
-				_w_lit(c, "round")
+				writer.text(&c.out, "round")
 			elseif cap == 2 then
-				_w_lit(c, "square")
+				writer.text(&c.out, "square")
 			else
-				_w_lit(c, "butt")
+				writer.text(&c.out, "butt")
 			end
-			_w_byte(c, 10)
+			writer.put_byte(&c.out, 10)
 			c.cur.cap = cap
 		end
 		if c.cur.join ~= join then
 			_body(c)
-			_w_lit(c, "join ")
+			writer.text(&c.out, "join ")
 			if join == 1 then
-				_w_lit(c, "round")
+				writer.text(&c.out, "round")
 			elseif join == 2 then
-				_w_lit(c, "bevel")
+				writer.text(&c.out, "bevel")
 			else
-				_w_lit(c, "miter")
+				writer.text(&c.out, "miter")
 			end
-			_w_byte(c, 10)
+			writer.put_byte(&c.out, 10)
 			c.cur.join = join
 		end
 		if c.cur.miter ~= miter then
 			_body(c)
-			_w_lit(c, "miter ")
+			writer.text(&c.out, "miter ")
 			_fmt_num(c, miter, 4)
-			_w_byte(c, 10)
+			writer.put_byte(&c.out, 10)
 			c.cur.miter = miter
 		end
 	end
 	if fk ~= 0 then
 		if c.cur.winding ~= winding then
 			_body(c)
-			_w_lit(c, "winding ")
+			writer.text(&c.out, "winding ")
 			if winding == 1 then
-				_w_lit(c, "evenodd")
+				writer.text(&c.out, "evenodd")
 			else
-				_w_lit(c, "nonzero")
+				writer.text(&c.out, "nonzero")
 			end
-			_w_byte(c, 10)
+			writer.put_byte(&c.out, 10)
 			c.cur.winding = winding
 		end
 	end
 	if c.cur.opacity ~= opacity then
 		_body(c)
-		_w_lit(c, "opacity ")
+		writer.text(&c.out, "opacity ")
 		_fmt_decimal(c, opacity, 6)
-		_w_byte(c, 10)
+		writer.put_byte(&c.out, 10)
 		c.cur.opacity = opacity
 	end
 end
@@ -1094,8 +940,8 @@ function _vex_push(c: *Ctx)
 		return
 	end
 	_body(c)
-	_w_lit(c, "push")
-	_w_byte(c, 10)
+	writer.text(&c.out, "push")
+	writer.put_byte(&c.out, 10)
 	local d: u64 = c.push_depth as u64
 	c.state_stack[d] = c.cur
 	c.push_depth = c.push_depth + 1
@@ -1107,8 +953,8 @@ function _vex_pop(c: *Ctx)
 		return
 	end
 	_body(c)
-	_w_lit(c, "pop")
-	_w_byte(c, 10)
+	writer.text(&c.out, "pop")
+	writer.put_byte(&c.out, 10)
 	c.push_depth = c.push_depth - 1
 	local d: u64 = c.push_depth as u64
 	c.cur = c.state_stack[d]
@@ -1207,19 +1053,19 @@ function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				j = j + 1
 			end
 			if do_write ~= 0 then
-				_w_lit(c, "matrix ")
+				writer.text(&c.out, "matrix ")
 				_fmt_num(c, vals[0], 6)
-				_w_byte(c, 32)
+				writer.put_byte(&c.out, 32)
 				_fmt_num(c, vals[1], 6)
-				_w_byte(c, 32)
+				writer.put_byte(&c.out, 32)
 				_fmt_num(c, vals[2], 6)
-				_w_byte(c, 32)
+				writer.put_byte(&c.out, 32)
 				_fmt_num(c, vals[3], 6)
-				_w_byte(c, 32)
+				writer.put_byte(&c.out, 32)
 				_fmt_num(c, vals[4], 4)
-				_w_byte(c, 32)
+				writer.put_byte(&c.out, 32)
 				_fmt_num(c, vals[5], 4)
-				_w_byte(c, 10)
+				writer.put_byte(&c.out, 10)
 			end
 		elseif _eq_lit(namep, nl, "translate") then
 			if count < 1 or count > 2 then
@@ -1229,11 +1075,11 @@ function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 			local ty: i64 = 0
 			if count == 2 then ty = vals[1] end
 			if do_write ~= 0 then
-				_w_lit(c, "translate ")
+				writer.text(&c.out, "translate ")
 				_fmt_num(c, vals[0], 4)
-				_w_byte(c, 32)
+				writer.put_byte(&c.out, 32)
 				_fmt_num(c, ty, 4)
-				_w_byte(c, 10)
+				writer.put_byte(&c.out, 10)
 			end
 		elseif _eq_lit(namep, nl, "scale") then
 			if count < 1 or count > 2 then
@@ -1251,11 +1097,11 @@ function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				return
 			end
 			if do_write ~= 0 then
-				_w_lit(c, "scale ")
+				writer.text(&c.out, "scale ")
 				_fmt_num(c, vals[0], 4)
-				_w_byte(c, 32)
+				writer.put_byte(&c.out, 32)
 				_fmt_num(c, sy, 4)
-				_w_byte(c, 10)
+				writer.put_byte(&c.out, 10)
 			end
 		elseif _eq_lit(namep, nl, "rotate") then
 			if count ~= 1 and count ~= 3 then
@@ -1264,21 +1110,21 @@ function _emit_transform(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 			end
 			if do_write ~= 0 then
 				if count == 3 then
-					_w_lit(c, "translate ")
+					writer.text(&c.out, "translate ")
 					_fmt_num(c, vals[1], 4)
-					_w_byte(c, 32)
+					writer.put_byte(&c.out, 32)
 					_fmt_num(c, vals[2], 4)
-					_w_byte(c, 10)
+					writer.put_byte(&c.out, 10)
 				end
-				_w_lit(c, "rotate ")
+				writer.text(&c.out, "rotate ")
 				_fmt_num(c, vals[0], 4)
-				_w_byte(c, 10)
+				writer.put_byte(&c.out, 10)
 				if count == 3 then
-					_w_lit(c, "translate ")
+					writer.text(&c.out, "translate ")
 					_fmt_num(c, 0 - vals[1], 4)
-					_w_byte(c, 32)
+					writer.put_byte(&c.out, 32)
 					_fmt_num(c, 0 - vals[2], 4)
-					_w_byte(c, 10)
+					writer.put_byte(&c.out, 10)
 				end
 			end
 		else
@@ -1318,99 +1164,100 @@ function _path_skip_sep(src: *const u8, pos_in: u64, end_pos: u64): u64
 	return p
 end
 
-function _p_begin(c: *Ctx, do_write: u32)
-	if do_write == 0 then return end
+function _p_begin(c: *Ctx)
+	if not c.visible then return end
 	_body(c)
 	if c.path_open == 0 then
-		_w_lit(c, "path")
-		_w_byte(c, 10)
+		writer.text(&c.out, "path")
+		writer.put_byte(&c.out, 10)
 		c.path_open = 1
 	end
 end
 
-function _p_move(c: *Ctx, do_write: u32, qx: i64, qy: i64)
-	if do_write == 0 then return end
-	_p_begin(c, do_write)
-	_w_lit(c, "    move ")
+function _p_move(c: *Ctx, qx: i64, qy: i64)
+	if c.pending ~= nil then _start_shape(c, c.pending, true) end
+	if not c.visible then return end
+	_p_begin(c)
+	writer.text(&c.out, "    move ")
 	_fmt_num(c, qx, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qy, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
-function _p_line(c: *Ctx, do_write: u32, qx: i64, qy: i64)
-	if do_write == 0 then return end
-	_p_begin(c, do_write)
-	_w_lit(c, "    line ")
+function _p_line(c: *Ctx, qx: i64, qy: i64)
+	if not c.visible then return end
+	_p_begin(c)
+	writer.text(&c.out, "    line ")
 	_fmt_num(c, qx, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qy, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
-function _p_quad(c: *Ctx, do_write: u32, qcx: i64, qcy: i64, qx: i64, qy: i64)
-	if do_write == 0 then return end
-	_p_begin(c, do_write)
-	_w_lit(c, "    quad ")
+function _p_quad(c: *Ctx, qcx: i64, qcy: i64, qx: i64, qy: i64)
+	if not c.visible then return end
+	_p_begin(c)
+	writer.text(&c.out, "    quad ")
 	_fmt_num(c, qcx, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qcy, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qx, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qy, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
-function _p_cubic(c: *Ctx, do_write: u32, c1x: i64, c1y: i64, c2x: i64, c2y: i64, qx: i64, qy: i64)
-	if do_write == 0 then return end
-	_p_begin(c, do_write)
-	_w_lit(c, "    cubic ")
+function _p_cubic(c: *Ctx, c1x: i64, c1y: i64, c2x: i64, c2y: i64, qx: i64, qy: i64)
+	if not c.visible then return end
+	_p_begin(c)
+	writer.text(&c.out, "    cubic ")
 	_fmt_num(c, c1x, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, c1y, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, c2x, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, c2y, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qx, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qy, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
-function _p_arc(c: *Ctx, do_write: u32, rx: i64, ry: i64, rot: i64, large: u32, sweep: u32, qx: i64, qy: i64)
-	if do_write == 0 then return end
-	_p_begin(c, do_write)
-	_w_lit(c, "    arc ")
+function _p_arc(c: *Ctx, rx: i64, ry: i64, rot: i64, large: u32, sweep: u32, qx: i64, qy: i64)
+	if not c.visible then return end
+	_p_begin(c)
+	writer.text(&c.out, "    arc ")
 	_fmt_num(c, rx, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, ry, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, rot, 4)
-	_w_byte(c, 32)
-	_w_u64(c, large as u64)
-	_w_byte(c, 32)
-	_w_u64(c, sweep as u64)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
+	writer.unsigned(&c.out, large as u64)
+	writer.put_byte(&c.out, 32)
+	writer.unsigned(&c.out, sweep as u64)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qx, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, qy, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
-function _p_close(c: *Ctx, do_write: u32)
-	if do_write == 0 then return end
-	_p_begin(c, do_write)
-	_w_lit(c, "    close")
-	_w_byte(c, 10)
+function _p_close(c: *Ctx)
+	if not c.visible then return end
+	_p_begin(c)
+	writer.text(&c.out, "    close")
+	writer.put_byte(&c.out, 10)
 end
 
 function _p_end(c: *Ctx)
 	if c.path_open ~= 0 then
-		_w_lit(c, "end")
-		_w_byte(c, 10)
+		writer.text(&c.out, "end")
+		writer.put_byte(&c.out, 10)
 		c.path_open = 0
 	end
 end
@@ -1451,10 +1298,10 @@ function _take_flag(c: *Ctx, src: *const u8, pos_in: u64, end_pos: u64, out_u: *
 end
 
 // ============================================================================
-// SVG Path Data Parser (validates always; emits VEX path lines when do_write != 0)
+// SVG Path Data Parser
 // ============================================================================
 
-function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
+function _parse_path(c: *Ctx, p: *const u8, n: u64)
 	local pos: u64 = 0
 	local endp: u64 = n
 	local cur_cmd: u8 = 0
@@ -1478,8 +1325,7 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 			pos = pos + 1
 			if ch == 90 or ch == 122 then
 				if any and not need_move then
-					_p_close(c, do_write)
-					c.saw_op = 1
+					_p_close(c)
 				end
 				cx = sx
 				cy = sy
@@ -1518,21 +1364,18 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				sy = ay
 				cx = ax
 				cy = ay
-				_p_move(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_move(c, cx, cy)
 				any = true
 				need_move = false
 			else
 				if need_move then
-					_p_move(c, do_write, cx, cy)
-					c.saw_op = 1
+					_p_move(c, cx, cy)
 					any = true
 					need_move = false
 				end
 				cx = ax
 				cy = ay
-				_p_line(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_line(c, cx, cy)
 				any = true
 			end
 			last_op = 0
@@ -1553,15 +1396,13 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				return
 			end
 			if need_move then
-				_p_move(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_move(c, cx, cy)
 				any = true
 				need_move = false
 			end
 			cx = ax
 			cy = ay
-			_p_line(c, do_write, cx, cy)
-			c.saw_op = 1
+			_p_line(c, cx, cy)
 			any = true
 			last_op = 0
 			first_tuple = false
@@ -1575,14 +1416,12 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				return
 			end
 			if need_move then
-				_p_move(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_move(c, cx, cy)
 				any = true
 				need_move = false
 			end
 			cx = ax
-			_p_line(c, do_write, cx, cy)
-			c.saw_op = 1
+			_p_line(c, cx, cy)
 			any = true
 			last_op = 0
 			first_tuple = false
@@ -1596,14 +1435,12 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				return
 			end
 			if need_move then
-				_p_move(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_move(c, cx, cy)
 				any = true
 				need_move = false
 			end
 			cy = ay
-			_p_line(c, do_write, cx, cy)
-			c.saw_op = 1
+			_p_line(c, cx, cy)
 			any = true
 			last_op = 0
 			first_tuple = false
@@ -1639,15 +1476,13 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				return
 			end
 			if need_move then
-				_p_move(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_move(c, cx, cy)
 				any = true
 				need_move = false
 			end
 			cx = ax
 			cy = ay
-			_p_cubic(c, do_write, x1v, y1v, x2v, y2v, cx, cy)
-			c.saw_op = 1
+			_p_cubic(c, x1v, y1v, x2v, y2v, cx, cy)
 			any = true
 			last_op = 1
 			ctrl_x = x2v
@@ -1683,15 +1518,13 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				return
 			end
 			if need_move then
-				_p_move(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_move(c, cx, cy)
 				any = true
 				need_move = false
 			end
 			cx = ax
 			cy = ay
-			_p_cubic(c, do_write, x1v, y1v, x2v, y2v, cx, cy)
-			c.saw_op = 1
+			_p_cubic(c, x1v, y1v, x2v, y2v, cx, cy)
 			any = true
 			last_op = 1
 			ctrl_x = x2v
@@ -1721,15 +1554,13 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				return
 			end
 			if need_move then
-				_p_move(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_move(c, cx, cy)
 				any = true
 				need_move = false
 			end
 			cx = ax
 			cy = ay
-			_p_quad(c, do_write, qx, qy, cx, cy)
-			c.saw_op = 1
+			_p_quad(c, qx, qy, cx, cy)
 			any = true
 			last_op = 2
 			ctrl_x = qx
@@ -1757,15 +1588,13 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				return
 			end
 			if need_move then
-				_p_move(c, do_write, cx, cy)
-				c.saw_op = 1
+				_p_move(c, cx, cy)
 				any = true
 				need_move = false
 			end
 			cx = ax
 			cy = ay
-			_p_quad(c, do_write, qx, qy, cx, cy)
-			c.saw_op = 1
+			_p_quad(c, qx, qy, cx, cy)
 			any = true
 			last_op = 2
 			ctrl_x = qx
@@ -1808,21 +1637,19 @@ function _parse_path(c: *Ctx, p: *const u8, n: u64, do_write: u32)
 				first_tuple = false
 			else
 				if need_move then
-					_p_move(c, do_write, cx, cy)
-					c.saw_op = 1
+					_p_move(c, cx, cy)
 					any = true
 					need_move = false
 				end
 				if rx == 0 or ry == 0 then
 					cx = ax
 					cy = ay
-					_p_line(c, do_write, cx, cy)
+					_p_line(c, cx, cy)
 				else
 					cx = ax
 					cy = ay
-					_p_arc(c, do_write, rx, ry, rot, large, sweep, cx, cy)
+					_p_arc(c, rx, ry, rot, large, sweep, cx, cy)
 				end
-				c.saw_op = 1
 				any = true
 				last_op = 0
 				first_tuple = false
@@ -1839,78 +1666,55 @@ end
 // Points List Parser
 // ============================================================================
 
-function _points_validate(c: *Ctx, p: *const u8, n: u64, out_count: *u64)
+function _points(c: *Ctx, pr: *Props, closed: bool)
+	local p = pr.geo.points_ptr
+	local n = pr.geo.points_len
 	local pos: u64 = 0
-	local cnt: u64 = 0
+	local count: u64 = 0
+	local first: [4]i64
+	local x: i64 = 0
+	local polygon = false
+	// Two-point polygons use a closed path; only longer ones use VEX polygon.
 	while true do
 		pos = _path_skip_sep(p, pos, n)
 		if pos >= n then break end
-		local q: i64 = 0
-		local np, ok = _parse_number(p, pos, n, &q)
-		if not ok then
-			_err(c, ERR_SYNTAX)
-			return
-		end
-		pos = np
-		if pos < n and p[pos] ~= 44 and not _is_ws(p[pos]) and p[pos] ~= 45 and p[pos] ~= 43 and p[pos] ~= 46 then
-			_err(c, ERR_SYNTAX)
-			return
-		end
-		cnt = cnt + 1
-	end
-	if (cnt & 1) ~= 0 then
-		_err(c, ERR_SYNTAX)
-		return
-	end
-	out_count.* = cnt
-end
-
-function _points_emit(c: *Ctx, p: *const u8, n: u64, count: u64, is_polygon: bool)
-	if count < 4 then return end
-	local npairs: u64 = count / 2
-	local pos: u64 = 0
-	local vx: [2]i64
-	local idx: u64 = 0
-	if is_polygon and npairs >= 3 then
-		_body(c)
-		_w_lit(c, "polygon")
-		while pos < n do
-			pos = _path_skip_sep(p, pos, n)
-			if pos >= n then break end
-			local q: i64 = 0
-			local np, ok = _parse_number(p, pos, n, &q)
-			if not ok then return end
-			pos = np
-			_w_byte(c, 32)
-			_fmt_num(c, q, 4)
-		end
-		_w_byte(c, 10)
-		return
-	end
-	local first: bool = true
-	while pos < n do
-		pos = _path_skip_sep(p, pos, n)
-		if pos >= n then break end
-		local q: i64 = 0
-		local np, ok = _parse_number(p, pos, n, &q)
-		if not ok then return end
-		pos = np
-		vx[idx] = q
-		if idx == 0 then
-			idx = 1
-		else
-			idx = 0
-			if first then
-				_p_move(c, 1, vx[0], vx[1])
-				first = false
-			else
-				_p_line(c, 1, vx[0], vx[1])
+		local value: i64 = 0
+		local next, ok = _parse_number(p, pos, n, &value)
+		if not ok then _err(c, ERR_SYNTAX); return end
+		pos = next
+		if count < 4 then
+			first[count] = value
+			if count == 3 then
+				_start_shape(c, pr, true)
+				polygon = closed and _path_skip_sep(p, pos, n) < n
+				if c.visible and polygon then
+					_body(c)
+					writer.text(&c.out, "polygon")
+					local i: u64 = 0
+					while i < 4 do
+						writer.put_byte(&c.out, 32)
+						_fmt_num(c, first[i], 4)
+						i += 1
+					end
+				elseif c.visible then
+					_p_move(c, first[0], first[1])
+					_p_line(c, first[2], first[3])
+				end
 			end
-		end
+		elseif c.visible and polygon then
+			writer.put_byte(&c.out, 32)
+			_fmt_num(c, value, 4)
+		elseif count % 2 == 0 then x = value
+		else _p_line(c, x, value) end
+		count += 1
 	end
-	if is_polygon then
-		_p_close(c, 1)
-	end
+	if count % 2 ~= 0 then _err(c, ERR_SYNTAX); return end
+	if count < 4 then _start_shape(c, pr, false); return end
+	if not c.visible then return end
+	if polygon then writer.put_byte(&c.out, 10)
+	elseif closed then _p_close(c) end
+	_p_end(c)
+	if c.pushed then _vex_pop(c) end
 end
 
 // ============================================================================
@@ -2370,87 +2174,122 @@ end
 
 function _emit_rect_line(c: *Ctx, x: i64, y: i64, w: i64, h: i64)
 	_body(c)
-	_w_lit(c, "rect ")
+	writer.text(&c.out, "rect ")
 	_fmt_num(c, x, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, y, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, w, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, h, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
 function _emit_roundrect_line(c: *Ctx, x: i64, y: i64, w: i64, h: i64, r: i64)
 	_body(c)
-	_w_lit(c, "roundrect ")
+	writer.text(&c.out, "roundrect ")
 	_fmt_num(c, x, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, y, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, w, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, h, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, r, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
 function _emit_circle_line(c: *Ctx, x: i64, y: i64, r: i64)
 	_body(c)
-	_w_lit(c, "circle ")
+	writer.text(&c.out, "circle ")
 	_fmt_num(c, x, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, y, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, r, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
 function _emit_ellipse_line(c: *Ctx, x: i64, y: i64, rx: i64, ry: i64)
 	_body(c)
-	_w_lit(c, "ellipse ")
+	writer.text(&c.out, "ellipse ")
 	_fmt_num(c, x, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, y, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, rx, 4)
-	_w_byte(c, 32)
+	writer.put_byte(&c.out, 32)
 	_fmt_num(c, ry, 4)
-	_w_byte(c, 10)
+	writer.put_byte(&c.out, 10)
 end
 
 function _emit_rounded_rect_path(c: *Ctx, x: i64, y: i64, w: i64, h: i64, rx: i64, ry: i64)
 	local xr: i64 = x + w
 	local yb: i64 = y + h
-	_p_move(c, 1, x + rx, y)
+	_p_move(c, x + rx, y)
 	if w - 2 * rx > 0 then
-		_p_line(c, 1, xr - rx, y)
+		_p_line(c, xr - rx, y)
 	end
-	_p_arc(c, 1, rx, ry, 0, 0, 1, xr, y + ry)
+	_p_arc(c, rx, ry, 0, 0, 1, xr, y + ry)
 	if h - 2 * ry > 0 then
-		_p_line(c, 1, xr, yb - ry)
+		_p_line(c, xr, yb - ry)
 	end
-	_p_arc(c, 1, rx, ry, 0, 0, 1, xr - rx, yb)
+	_p_arc(c, rx, ry, 0, 0, 1, xr - rx, yb)
 	if w - 2 * rx > 0 then
-		_p_line(c, 1, x + rx, yb)
+		_p_line(c, x + rx, yb)
 	end
-	_p_arc(c, 1, rx, ry, 0, 0, 1, x, yb - ry)
+	_p_arc(c, rx, ry, 0, 0, 1, x, yb - ry)
 	if h - 2 * ry > 0 then
-		_p_line(c, 1, x, y + ry)
+		_p_line(c, x, y + ry)
 	end
-	_p_arc(c, 1, rx, ry, 0, 0, 1, x + rx, y)
-	_p_close(c, 1)
+	_p_arc(c, rx, ry, 0, 0, 1, x + rx, y)
+	_p_close(c)
+end
+
+function _transform(c: *Ctx, pr: *Props, visible: bool): bool
+	if pr.has_xform == 0 or not _has_nonws(pr.xform_ptr, pr.xform_len) then return false end
+	if visible then _vex_push(c) end
+	if c.err == OK then _emit_transform(c, pr.xform_ptr, pr.xform_len, visible as u32) end
+	return visible
+end
+
+function _start_shape(c: *Ctx, pr: *Props, drawable: bool)
+	c.pending = nil
+	c.visible = false
+	local st = pr.style
+	// Resolve effective paints
+	local fk: u32 = 0
+	local frgba: u32 = 0
+	local sk: u32 = 0
+	local srgba: u32 = 0
+	if st.has_color == 0 and ((st.fill_kind == PAINT_CURRENT and st.fill_opacity ~= ONE) or (st.stroke_kind == PAINT_CURRENT and st.stroke_opacity ~= ONE)) then
+		_err(c, ERR_UNSUPPORTED)
+		return
+	end
+	_resolve_paint(&st, st.fill_kind, st.fill_rgba, st.fill_opacity, &fk, &frgba)
+	_resolve_paint(&st, st.stroke_kind, st.stroke_rgba, st.stroke_opacity, &sk, &srgba)
+	if sk ~= 0 and st.stroke_width > 0 then
+		if st.stroke_width <= 900000000000000 then
+			local w_r4: i64 = (st.stroke_width * 10000 + (ONE / 2)) / ONE
+			if w_r4 <= 0 then sk = 0 end
+		end
+	else
+		sk = 0
+	end
+	local visible = drawable and st.vis == VIS_VISIBLE and pr.opacity > 0 and (fk ~= 0 or sk ~= 0)
+	c.pushed = _transform(c, pr, visible)
+	if not visible or c.err ~= OK then return end
+	c.visible = true
+	_emit_state(c, fk, frgba, sk, srgba, st.stroke_width, st.cap as u32, st.join as u32, st.miter, st.fill_rule as u32, pr.opacity)
 end
 
 function _handle_shape(c: *Ctx, kind: u32, pr: *Props)
-	local st: Style = pr.style
 	local drawable: bool = false
 	local rw: i64 = pr.geo.gw
 	local rh: i64 = pr.geo.gh
 	local rrx: i64 = pr.geo.grx
 	local rry: i64 = pr.geo.gry
-	local pcnt: u64 = 0
 	if kind == SK_RECT then
 		if pr.geo.has_w == 2 or pr.geo.has_h == 2 then
 			_err(c, ERR_UNSUPPORTED)
@@ -2472,54 +2311,20 @@ function _handle_shape(c: *Ctx, kind: u32, pr: *Props)
 	elseif kind == SK_LINE then
 		drawable = true
 	elseif kind == SK_POLYLINE or kind == SK_POLYGON then
-		if pr.geo.points_ptr ~= nil and pr.geo.points_len > 0 then
-			_points_validate(c, pr.geo.points_ptr, pr.geo.points_len, &pcnt)
-			if c.err ~= OK then return end
-		end
-		drawable = pcnt >= 4
+		_points(c, pr, kind == SK_POLYGON)
+		return
 	elseif kind == SK_PATH then
-		if pr.geo.d_ptr ~= nil and _has_nonws(pr.geo.d_ptr, pr.geo.d_len) then
-			c.saw_op = 0
-			_parse_path(c, pr.geo.d_ptr, pr.geo.d_len, 0)
-			if c.err ~= OK then return end
-			drawable = c.saw_op ~= 0
-		end
-	end
-	if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
-		_emit_transform(c, pr.xform_ptr, pr.xform_len, 0)
-		if c.err ~= OK then return end
-	end
-	// Resolve effective paints
-	local fk: u32 = 0
-	local frgba: u32 = 0
-	local sk: u32 = 0
-	local srgba: u32 = 0
-	if st.has_color == 0 and ((st.fill_kind == PAINT_CURRENT and st.fill_opacity ~= ONE) or (st.stroke_kind == PAINT_CURRENT and st.stroke_opacity ~= ONE)) then
-		_err(c, ERR_UNSUPPORTED)
+		// Delay paint until the first move; an empty path must not change state.
+		c.pending = pr
+		c.pushed = false
+		_parse_path(c, pr.geo.d_ptr, pr.geo.d_len)
+		if c.pending ~= nil then _start_shape(c, pr, false) end
+		_p_end(c)
+		if c.pushed then _vex_pop(c) end
 		return
 	end
-	_resolve_paint(&st, st.fill_kind, st.fill_rgba, st.fill_opacity, &fk, &frgba)
-	_resolve_paint(&st, st.stroke_kind, st.stroke_rgba, st.stroke_opacity, &sk, &srgba)
-	if sk ~= 0 and st.stroke_width > 0 then
-		if st.stroke_width <= 900000000000000 then
-			local w_r4: i64 = (st.stroke_width * 10000 + (ONE / 2)) / ONE
-			if w_r4 <= 0 then sk = 0 end
-		end
-	else
-		sk = 0
-	end
-	if not drawable or st.vis ~= VIS_VISIBLE then return end
-	if pr.opacity <= 0 then return end
-	if fk == 0 and sk == 0 then return end
-	local pushed: bool = false
-	if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
-		_vex_push(c)
-		if c.err ~= OK then return end
-		_emit_transform(c, pr.xform_ptr, pr.xform_len, 1)
-		if c.err ~= OK then return end
-		pushed = true
-	end
-	_emit_state(c, fk, frgba, sk, srgba, st.stroke_width, st.cap as u32, st.join as u32, st.miter, st.fill_rule as u32, pr.opacity)
+	_start_shape(c, pr, drawable)
+	if not c.visible then return end
 	if kind == SK_RECT then
 		if rrx <= 0 or rry <= 0 then
 			_emit_rect_line(c, pr.geo.gx, pr.geo.gy, rw, rh)
@@ -2536,17 +2341,11 @@ function _handle_shape(c: *Ctx, kind: u32, pr: *Props)
 	elseif kind == SK_ELLIPSE then
 		_emit_ellipse_line(c, pr.geo.gcx, pr.geo.gcy, rrx, rry)
 	elseif kind == SK_LINE then
-		_p_move(c, 1, pr.geo.gx1, pr.geo.gy1)
-		_p_line(c, 1, pr.geo.gx2, pr.geo.gy2)
-		_p_end(c)
-	elseif kind == SK_POLYLINE or kind == SK_POLYGON then
-		_points_emit(c, pr.geo.points_ptr, pr.geo.points_len, pcnt, kind == SK_POLYGON)
-		_p_end(c)
-	elseif kind == SK_PATH then
-		_parse_path(c, pr.geo.d_ptr, pr.geo.d_len, 1)
+		_p_move(c, pr.geo.gx1, pr.geo.gy1)
+		_p_line(c, pr.geo.gx2, pr.geo.gy2)
 		_p_end(c)
 	end
-	if pushed then
+	if c.pushed then
 		_vex_pop(c)
 	end
 end
@@ -2565,7 +2364,7 @@ function _skip_ws_bytes(c: *Ctx): u64
 end
 
 function _starts_at(c: *Ctx, pos: u64, lit: *const u8): bool
-	local ln: u64 = _lit_len(lit)
+	local ln: u64 = strings.len(lit) as u64
 	if pos + ln > c.len then return false end
 	local i: u64 = 0
 	while i < ln do
@@ -2576,7 +2375,7 @@ function _starts_at(c: *Ctx, pos: u64, lit: *const u8): bool
 end
 
 function _find_seq(c: *Ctx, start: u64, lit: *const u8): u64
-	local ln: u64 = _lit_len(lit)
+	local ln: u64 = strings.len(lit) as u64
 	local p: u64 = start
 	while p + ln <= c.len do
 		if _starts_at(c, p, lit) then return p end
@@ -2691,7 +2490,7 @@ function _skip_until_close(c: *Ctx, name_p: *const u8, name_n: u64)
 				return
 			end
 			c.pos = c.pos + 1
-			if nl == name_n and _eq_slice(np, nl, name_p, name_n) then
+			if nl == name_n and strings.span_eq(np, nl as usize, name_p, name_n as usize) then
 				depth = depth - 1
 			end
 		elseif c.pos < c.len and c.src[c.pos] == 33 then
@@ -2730,7 +2529,7 @@ function _skip_until_close(c: *Ctx, name_p: *const u8, name_n: u64)
 			if not _parse_tag_name(c, &np, &nl) then return end
 			local self: u32 = 0
 			if not _scan_open_tag_end(c, &self) then return end
-			if self == 0 and nl == name_n and _eq_slice(np, nl, name_p, name_n) then
+			if self == 0 and nl == name_n and strings.span_eq(np, nl as usize, name_p, name_n as usize) then
 				depth = depth + 1
 			end
 		end
@@ -2752,7 +2551,7 @@ function _consume_close_tag(c: *Ctx, name_p: *const u8, name_n: u64): bool
 		return false
 	end
 	c.pos = c.pos + 1
-	if nl ~= name_n or not _eq_slice(np, nl, name_p, name_n) then
+	if nl ~= name_n or not strings.span_eq(np, nl as usize, name_p, name_n as usize) then
 		_err(c, ERR_UNBALANCED)
 		return false
 	end
@@ -3032,13 +2831,13 @@ function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root
 			return
 		end
 		// do_write header
-		_w_lit(c, "vex 1")
-		_w_byte(c, 10)
-		_w_lit(c, "canvas ")
+		writer.text(&c.out, "vex 1")
+		writer.put_byte(&c.out, 10)
+		writer.text(&c.out, "canvas ")
 		_fmt_num(c, cw, 4)
-		_w_byte(c, 32)
+		writer.put_byte(&c.out, 32)
 		_fmt_num(c, chh, 4)
-		_w_byte(c, 10)
+		writer.put_byte(&c.out, 10)
 		local blank: bool = pr.display_none ~= 0 or pr.opacity <= 0
 		local pushed_vb: bool = false
 		if not blank and pr.geo.has_vb ~= 0 then
@@ -3063,16 +2862,17 @@ function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root
 				if c.err ~= OK then return end
 				pushed_vb = true
 				// Center both coordinate systems before applying the smaller scale.
-				if meet and _mul_cmp(pr.geo.vb2 as u64, chh as u64, pr.geo.vb3 as u64, cw as u64) ~= 0 then
-					_w_lit(c, "translate ")
+				local aspect = _mul_cmp(pr.geo.vb2 as u64, chh as u64, pr.geo.vb3 as u64, cw as u64)
+				if meet and aspect ~= 0 then
+					writer.text(&c.out, "translate ")
 					_fmt_num(c, cw / 2, 4)
-					_w_byte(c, 32)
+					writer.put_byte(&c.out, 32)
 					_fmt_num(c, chh / 2, 4)
-					_w_byte(c, 10)
+					writer.put_byte(&c.out, 10)
 					pr.geo.vb0 += pr.geo.vb2 / 2
 					pr.geo.vb1 += pr.geo.vb3 / 2
 					need_tr = true
-					if _mul_cmp(pr.geo.vb2 as u64, chh as u64, pr.geo.vb3 as u64, cw as u64) > 0 then
+					if aspect > 0 then
 						chh = cw
 						pr.geo.vb3 = pr.geo.vb2
 					else
@@ -3081,18 +2881,18 @@ function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root
 					end
 				end
 				if need_sx or need_sy then
-					_w_lit(c, "scale ")
+					writer.text(&c.out, "scale ")
 					_fmt_ratio(c, cw, pr.geo.vb2, 6)
-					_w_byte(c, 32)
+					writer.put_byte(&c.out, 32)
 					_fmt_ratio(c, chh, pr.geo.vb3, 6)
-					_w_byte(c, 10)
+					writer.put_byte(&c.out, 10)
 				end
 				if need_tr then
-					_w_lit(c, "translate ")
+					writer.text(&c.out, "translate ")
 					_fmt_num(c, 0 - pr.geo.vb0, 4)
-					_w_byte(c, 32)
+					writer.put_byte(&c.out, 32)
 					_fmt_num(c, 0 - pr.geo.vb1, 4)
-					_w_byte(c, 10)
+					writer.put_byte(&c.out, 10)
 				end
 			end
 		end
@@ -3124,21 +2924,8 @@ function _parse_element(c: *Ctx, parent_style: *const Style, depth: u32, is_root
 	end
 
 	if kind == SK_GROUP then
-		local xpushed: bool = false
-		if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
-			_emit_transform(c, pr.xform_ptr, pr.xform_len, 0)
-			if c.err ~= OK then return end
-		end
-		if self_closing ~= 0 then
-			return
-		end
-		if pr.has_xform ~= 0 and _has_nonws(pr.xform_ptr, pr.xform_len) then
-			_vex_push(c)
-			if c.err ~= OK then return end
-			_emit_transform(c, pr.xform_ptr, pr.xform_len, 1)
-			if c.err ~= OK then return end
-			xpushed = true
-		end
+		local xpushed = _transform(c, &pr, self_closing == 0)
+		if c.err ~= OK or self_closing ~= 0 then return end
 		_parse_children(c, &pr.style, depth, tag_p, tag_n)
 		if c.err ~= OK then return end
 		if xpushed then
@@ -3174,14 +2961,14 @@ export function convert_geometry(input: *const u8, length: usize, output: *u8, c
 	c.src = input
 	c.len = length as u64
 	c.pos = 0
-	c.dst = output
-	c.cap = capacity as u64
-	c.out_pos = 0
+	writer.init(&c.out, output, capacity)
 	c.err = OK
 	c.body_started = 0
 	c.path_open = 0
 	c.push_depth = 0
-	c.saw_op = 0
+	c.pending = nil
+	c.visible = false
+	c.pushed = false
 	c.integral = integral
 	// Default VEX do_write state: black fill, no stroke, width 1, miter 4, nonzero, opaque
 	c.cur.fill_kind = 1
@@ -3235,10 +3022,10 @@ export function convert_geometry(input: *const u8, length: usize, output: *u8, c
 	if c.pos ~= c.len then
 		return 0, ERR_SYNTAX
 	end
-	if output ~= nil and c.out_pos > c.cap then
-		return c.out_pos as usize, ERR_BUFFER
-	end
-	return c.out_pos as usize, OK
+	local size, status = writer.status(&c.out)
+	if status == writer.NO_SPACE then return size, ERR_BUFFER end
+	if status ~= writer.OK then return 0, ERR_LIMIT end
+	return size, OK
 end
 
 export function convert(input: *const u8, length: usize, output: *u8, capacity: usize): (usize, u32)
