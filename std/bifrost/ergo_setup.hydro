@@ -25,6 +25,8 @@ export struct SetupDesc
 	ib_bytes: u64
 	ubo_bytes: u64
 	geo_slab_bytes: u64
+	pipelines: *three.PsoEntry
+	pipeline_count: u32
 end
 
 export struct RendererSetup
@@ -32,6 +34,7 @@ export struct RendererSetup
 	depth: bt.Texture
 	swapchain: bt.Swapchain
 	renderer: three.Renderer
+	cache: three.PsoCache
 	stage: u32
 end
 
@@ -49,6 +52,11 @@ export function RendererSetup.close(self: *RendererSetup): i32
 	if self.stage == READY then
 		rc = bf.drain(&self.swapchain)
 		if rc ~= bt.OK then return rc end
+		if self.cache.entries ~= nil then
+			rc = three.pso_cache_destroy(&self.cache)
+			if rc ~= bt.OK then return rc end
+			self.cache = { ..0 }
+		end
 		rc = self.renderer:destroy()
 		if rc ~= bt.OK then return rc end
 		self.stage = SWAPCHAIN
@@ -90,7 +98,7 @@ function _setup(out: *RendererSetup, d: *const SetupDesc): i32
 	if (bf.format_usage(&caps, bt.FMT_D32F) & bt.USAGE_DEPTH) == 0 then return bt.ERR_UNSUPPORTED end
 	local lib = d.shaders
 	if (caps.flags & bt.CAP_SW_EXEC) ~= 0 and d.software ~= nil then lib = d.software end
-	if lib.std_vs.code_ptr == 0 or lib.std_fs.code_ptr == 0 or lib.basic_vs.code_ptr == 0 or lib.basic_fs.code_ptr == 0 then
+	if lib ~= nil and (lib.std_vs.code_ptr == 0 or lib.std_fs.code_ptr == 0 or lib.basic_vs.code_ptr == 0 or lib.basic_fs.code_ptr == 0) then
 		return bt.ERR_INVALID
 	end
 
@@ -119,10 +127,6 @@ function _setup(out: *RendererSetup, d: *const SetupDesc): i32
 	end
 
 	local cfg: three.RendererConfigEx = {
-		std_vs_prog = &lib.std_vs,
-		std_fs_prog = &lib.std_fs,
-		basic_vs_prog = &lib.basic_vs,
-		basic_fs_prog = &lib.basic_fs,
 		depth_tex = out.depth.handle,
 		max_mrts = caps.max_mrts,
 		clear_bgra = d.clear_bgra,
@@ -131,17 +135,30 @@ function _setup(out: *RendererSetup, d: *const SetupDesc): i32
 		geo_slab_bytes = d.geo_slab_bytes,
 		..0
 	}
+	if d.pipelines == nil then
+		cfg.std_vs_prog = &lib.std_vs
+		cfg.std_fs_prog = &lib.std_fs
+		cfg.basic_vs_prog = &lib.basic_vs
+		cfg.basic_fs_prog = &lib.basic_fs
+	end
 	rc = out.renderer:init_ex(&out.dev, &out.swapchain, &cfg)
-	if rc == bt.OK then out.stage = READY end
+	if rc ~= bt.OK then return rc end
+	out.stage = READY
+	if d.pipelines ~= nil then
+		rc = three.pso_cache_init(&out.cache, &out.dev, lib, d.pipelines, d.pipeline_count)
+		if rc ~= bt.OK then return rc end
+		out.renderer:set_pso_cache(&out.cache)
+	end
 	return rc
 end
 
 // Start with zeroed storage. A failed cleanup leaves the remaining stages available to close.
 export function RendererSetup.open(self: *RendererSetup, desc: *const SetupDesc): i32
 	if self == nil or desc == nil or self.stage ~= 0 then return bt.ERR_INVALID end
-	if desc.width == 0 or desc.height == 0 or desc.shaders == nil then return bt.ERR_INVALID end
+	if desc.width == 0 or desc.height == 0 or (desc.shaders == nil and desc.pipelines == nil) then return bt.ERR_INVALID end
 	if desc.slots == nil or desc.slot_count == 0 or desc.arena == nil or desc.arena_bytes == 0 then return bt.ERR_INVALID end
 	if (desc.win == nil) ~= (desc.present_fn == 0) then return bt.ERR_INVALID end
+	if (desc.pipelines == nil) ~= (desc.pipeline_count == 0) then return bt.ERR_INVALID end
 	local rc = _setup(self, desc)
 	if rc ~= bt.OK then
 		local cleanup = self:close()

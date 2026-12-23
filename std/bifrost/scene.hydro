@@ -189,11 +189,18 @@ export struct TargetSyncDesc
 end
 const assert(sizeof(TargetSyncDesc) == 40)
 
+// Borrowed immutable programs. The pair's address identifies it for the cache lifetime.
+export struct ShaderPair
+	vertex: bt.Program
+	fragment: bt.Program
+end
+
 export struct PsoEntry
 	key:  u64
 	pipe: bt.Handle
+	programs: *const ShaderPair
 end
-const assert(sizeof(PsoEntry) == 16)
+const assert(sizeof(PsoEntry) == 24)
 
 export struct ShaderLibrary
 	std_vs:   bt.Program
@@ -216,8 +223,9 @@ export struct PsoKeyDesc
 	color_fmt1:  u32
 	depth_fmt:   u32
 	alpha_kill:  u32
+	programs: *const ShaderPair
 end
-const assert(sizeof(PsoKeyDesc) == 40)
+const assert(sizeof(PsoKeyDesc) == 48)
 
 export struct PsoCache
 	dev:     *bt.Device
@@ -280,8 +288,9 @@ export struct Material
 	topology:          u32
 	alpha_cutoff:      f32
 	custom_fs_unif_va: u64
+	programs: *const ShaderPair
 end
-const assert(sizeof(Material) == 80)
+const assert(sizeof(Material) == 88)
 
 // Three.js-analog Texture2D filter/wrap constants & sampler descriptor (32 bytes)
 export const NEAREST_FILTER:                u32 = bt.FILTER_NEAREST | bt.FILTER_MAG_NEAREST // Distinct from zero-init auto.
@@ -2628,11 +2637,11 @@ function pso_pack_key(d: *const PsoKeyDesc): u64
 end
 
 export function pso_cache_init(pc: *PsoCache, dev: *bt.Device, lib: *const ShaderLibrary, entries: *PsoEntry, cap: u32): i32
-	if pc == nil or dev == nil or lib == nil or entries == nil or cap == 0 then
+	if pc == nil or dev == nil or entries == nil or cap == 0 then
 		return bt.ERR_INVALID
 	end
 	for i in 0 ..< cap do
-		entries[i as usize] = { key = 0, pipe = { id = 0, gen = 0 } }
+		entries[i as usize] = { ..0 }
 	end
 	pc.dev     = dev
 	pc.lib     = lib
@@ -2643,27 +2652,34 @@ export function pso_cache_init(pc: *PsoCache, dev: *bt.Device, lib: *const Shade
 end
 
 export function pso_cache_get_or_create(pc: *PsoCache, desc: *const PsoKeyDesc, out_pipe: *bt.Handle): i32
-	if pc == nil or pc.dev == nil or pc.lib == nil or pc.entries == nil or pc.cap == 0 or desc == nil or out_pipe == nil then
+	if pc == nil or pc.dev == nil or pc.entries == nil or pc.cap == 0 or desc == nil or out_pipe == nil then
 		return bt.ERR_INVALID
 	end
 	local key = pso_pack_key(desc)
-	local start = (hash_mix(key, 0x50534F31) % (pc.cap as u64)) as u32
+	local start = (hash_mix(key, (desc.programs as u64) >> 3) % (pc.cap as u64)) as u32
 	local idx = start
 	for _ in 0 ..< pc.cap do
 		local ent = &pc.entries[idx as usize]
-		if ent.key == key then
+		if ent.key == key and ent.programs == desc.programs then
 			out_pipe.* = ent.pipe
 			return bt.OK
 		end
 		if ent.key == 0 then
-			local vs_p: bt.Program = pc.lib.std_vs
-			local fs_p: bt.Program = pc.lib.std_fs
-			if desc.shader_kind == MAT_BASIC and pc.lib.basic_vs.code_ptr ~= 0 and pc.lib.basic_fs.code_ptr ~= 0 then
-				vs_p = pc.lib.basic_vs
-				fs_p = pc.lib.basic_fs
-			end
-			if desc.color_fmt1 ~= 0 and pc.lib.pick_fs.code_ptr ~= 0 then
-				fs_p = pc.lib.pick_fs
+			local vs_p: bt.Program
+			local fs_p: bt.Program
+			if desc.programs ~= nil then
+				if desc.programs.vertex.code_ptr == 0 or desc.programs.fragment.code_ptr == 0 then return bt.ERR_INVALID end
+				vs_p = desc.programs.vertex
+				fs_p = desc.programs.fragment
+			else
+				if pc.lib == nil then return bt.ERR_INVALID end
+				vs_p = pc.lib.std_vs
+				fs_p = pc.lib.std_fs
+				if desc.shader_kind == MAT_BASIC and pc.lib.basic_vs.code_ptr ~= 0 and pc.lib.basic_fs.code_ptr ~= 0 then
+					vs_p = pc.lib.basic_vs
+					fs_p = pc.lib.basic_fs
+				end
+				if desc.color_fmt1 ~= 0 and pc.lib.pick_fs.code_ptr ~= 0 then fs_p = pc.lib.pick_fs end
 			end
 			local ccnt: u32 = 1
 			if desc.color_fmt1 ~= 0 then
@@ -2695,6 +2711,7 @@ export function pso_cache_get_or_create(pc: *PsoCache, desc: *const PsoKeyDesc, 
 			if rc ~= bt.OK then
 				return rc
 			end
+			ent.programs = desc.programs
 			ent.key  = key
 			ent.pipe = out_pipe.*
 			pc.count = pc.count + 1
@@ -2715,11 +2732,10 @@ export function pso_cache_destroy(pc: *PsoCache): i32
 	for i in 0 ..< pc.cap do
 		local ent = &pc.entries[i as usize]
 		if ent.key ~= 0 and ent.pipe.gen ~= 0 then
-			bf.free_pipeline(pc.dev, pack_handle(ent.pipe.id, ent.pipe.gen))
+			local rc = bf.free_pipeline(pc.dev, pack_handle(ent.pipe.id, ent.pipe.gen))
+			if rc ~= bt.OK then return rc end
 		end
-		ent.key      = 0
-		ent.pipe.id  = 0
-		ent.pipe.gen = 0
+		ent.* = { ..0 }
 	end
 	pc.count = 0
 	return bt.OK
@@ -3426,10 +3442,12 @@ function resolve_node_pipe(self: *Renderer, nd: *const SceneNode, cam: *const Ca
 			color_fmt0  = cf0,
 			color_fmt1  = cf1,
 			depth_fmt   = ctx.depth_fmt,
-			alpha_kill  = ak
+			alpha_kill  = ak,
+			programs    = nd.mat.programs
 		}
 		return pso_cache_get_or_create(self.pso_cache, &pkd, out_pipe)
 	end
+	if nd.mat.programs ~= nil then return bt.ERR_INVALID end
 	if nd.mat.blend ~= bt.BLEND_OPAQUE then
 		if self.trans_pipe.gen ~= 0 then
 			out_pipe.* = self.trans_pipe

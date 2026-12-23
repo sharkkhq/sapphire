@@ -107,6 +107,7 @@ alias SpotLightDesc                 = sc.SpotLightDesc
 alias TargetSyncDesc                = sc.TargetSyncDesc
 alias PsoEntry                      = sc.PsoEntry
 alias ShaderLibrary                 = sc.ShaderLibrary
+alias ShaderPair                    = sc.ShaderPair
 alias PsoKeyDesc                    = sc.PsoKeyDesc
 alias PsoCache                      = sc.PsoCache
 alias Camera                        = sc.Camera

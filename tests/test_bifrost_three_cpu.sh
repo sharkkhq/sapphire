@@ -19,6 +19,9 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_three_cpu.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Verify examples/gpu/bifrost_three_demo builds cleanly (aapcs64 + sysv_x64) ==="
+"$ROOT/hydro" compile --reproducible "$ROOT/examples/gpu/bifrost_three_demo.hydro" -o "$TMP/demo_app.asm"
+# Compare emitted code, not provenance-only changes in transitive imports.
+diff -u <(sed '/@hydro-/d' "$ROOT/examples/gpu/bifrost_three_demo_app.asm") <(sed '/@hydro-/d' "$TMP/demo_app.asm")
 "$SAP" build --target aapcs64 "$ROOT/examples/gpu/bifrost_three_demo.asm" -o "$TMP/demo_a64"
 "$SAP" build --target sysv_x64 "$ROOT/examples/gpu/bifrost_three_demo.asm" -o "$TMP/demo_x64"
 echo "PASS: bifrost_three_demo built cleanly (a64=$(wc -c < "$TMP/demo_a64")B, x64=$(wc -c < "$TMP/demo_x64")B)"
@@ -42,6 +45,33 @@ export function check_setup(arena: *u8, slots: *bt.SwapSlot, lib: *const three.S
 	if slots[0].pitch < 161 * 4 or app:open(&desc) ~= bt.ERR_INVALID then return 93 end
 	if app:close() ~= bt.OK or app.dev.res_alive ~= 0 then return 94 end
 	if app:close() ~= bt.OK then return 95 end
+
+	local entries: [2]three.PsoEntry
+	desc.pipelines = &entries[0]
+	desc.shaders = nil
+	if app:open(&desc) ~= bt.ERR_INVALID then return 96 end
+	desc.pipeline_count = 2
+	if app:open(&desc) ~= bt.OK or app.cache.count ~= 0 then return 97 end
+	local flat: three.ShaderPair = { vertex = lib.basic_vs, fragment = lib.basic_fs }
+	local lit: three.ShaderPair = { vertex = lib.std_vs, fragment = lib.std_fs }
+	local nodes: [3]three.SceneNode
+	local world: three.Scene
+	if world:init(&nodes[0], 3, nil, 0) ~= bt.OK then return 98 end
+	local camera: three.Camera
+	camera:perspective(60.0, 1.0, 0.1, 100.0)
+	local box: three.Geometry
+	if three.box_geometry(&app.renderer, 1.0, 1.0, 1.0, &box) ~= bt.OK then return 99 end
+	local paint: three.Material
+	three.material_basic(0xff8040, &paint)
+	paint.programs = &flat
+	if world:add_mesh(&box, &paint) == 0 or world:add_mesh(&box, &paint) == 0 then return 100 end
+	paint.programs = &lit
+	if world:add_mesh(&box, &paint) == 0 then return 101 end
+	for i in 0 ..< 2 do
+		if app.renderer:render(&world, &camera) ~= bt.OK then return 102 end
+		if app.renderer.last_draws ~= 3 or app.cache.count ~= 2 then return 103 end
+	end
+	if app:close() ~= bt.OK or app.dev.res_alive ~= 0 then return 104 end
 	return 0
 end
 end
