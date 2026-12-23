@@ -1394,7 +1394,22 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	if post.shadow_init(&st.smap, &smcfg) ~= bt.OK then out.err_code = 60; return 60 end
 	local ldir: sc.Vec3 = { x = -0.4, y = -1.0, z = -0.5 }
 	local lctr: sc.Vec3 = { x = 0.0, y = 0.0, z = -3.5 }
-	post.shadow_update_directional(&st.smap, &ldir, &lctr)
+	local spot: sc.SpotLightDesc = {
+		pos = { z = 2.0, ..0 }, dir = { z = -2.0, ..0 }, range = 12.0,
+		inner_cos = 0.96, outer_cos = 0.8, ..0
+	}
+	if post.shadow_update_spot(&st.smap, &spot) ~= bt.OK or st.smap.light_cam.far_z ~= 12.0 then return 322 end
+	if f32_abs(st.smap.light_vp.m[0] - 1.3333333) > 0.0001 then return 323 end
+	spot.dir.z = 0.0
+	if post.shadow_update_spot(&st.smap, &spot) ~= bt.ERR_INVALID or st.smap.light_vp.m[14] ~= -1.0 then return 324 end
+	if post.shadow_update_directional(&st.smap, &ldir, &lctr) ~= bt.OK or st.smap.light_cam.custom_view ~= 0 then return 325 end
+	spot.dir.x = 1.0
+	spot.pos.x = 16777216.0
+	if post.shadow_update_spot(&st.smap, &spot) ~= bt.OK or st.smap.light_vp.m[12] ~= 1.0 then return 329 end
+	spot.pos.x = 0.0
+	spot.dir.x = 0.0
+	spot.dir.z = -2.0
+	if post.shadow_update_spot(&st.smap, &spot) ~= bt.OK then return 326 end
 
 	local pcfg: post.PostConfig = {
 		dev = &st.dev, width = 128, height = 128,
@@ -1529,6 +1544,21 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 87; return 87 end
 	if st.renderer:end_offscreen(&st.fctx, &st.fence) ~= bt.OK then out.err_code = 88; return 88 end
 	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then out.err_code = 89; return 89 end
+
+	// The sampled spot depth must match raster depth, including sloped triangles.
+	local covered: u32 = 0
+	for row in 0 ..< 64 do
+		local color = (st.smap.r32f_tex.cpu_va + (row as u64) * (st.smap.r32f_tex.pitch as u64)) as *const f32
+		local depth = (st.smap.d32f_tex.cpu_va + (row as u64) * (st.smap.d32f_tex.pitch as u64)) as *const f32
+		for col in 0 ..< 64 do
+			local z = depth[col as usize]
+			if z < 1.0 then
+				if not (f32_abs(color[col as usize] - z) < 0.00001) then return 327 end
+				covered = covered + 1
+			end
+		end
+	end
+	if covered == 0 then return 328 end
 
 	// Deterministic hash over final BGRA8 pixels + verified state
 	local h: u64 = 0xCBF29CE484222325
@@ -1895,6 +1925,17 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	}
 	if bf.copy(&st.cmd, &cpy) ~= bt.OK then out.err_code = 130; return 130 end
 
+	// Reuse the map after the directional copy; preserve both readbacks.
+	local spot_rb: bt.Buffer
+	bf.slice_buffer(&aux_slab, 327680, 65536, &spot_rb)
+	local spot: sc.SpotLightDesc = { dir = { z = -1.0, ..0 }, inner_cos = 0.96, outer_cos = 0.8, ..0 }
+	if post.shadow_update_spot(&st.smap, &spot) ~= bt.OK then return 330 end
+	if bf.barrier(&st.cmd, bt.BARRIER_GFX) ~= bt.OK then return 331 end
+	if post.shadow_record(&st.smap, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 332 end
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 333 end
+	cpy.dst_va = spot_rb.gpu_va
+	if bf.copy(&st.cmd, &cpy) ~= bt.OK then return 334 end
+
 	// HDR Main Pass (Indirect Culled + 16x Hardware Instanced + Lines/Points)
 	if st.renderer:record_scene(&st.scene, &st.cam, &st.fctx) ~= bt.OK then out.err_code = 131; return 131 end
 	// PostChain (Bright -> Dual-Kawase Blur -> ACES -> rt_ldr)
@@ -1923,6 +1964,10 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 		end
 	end
 	out.shadow_lit_px = sh_lit
+	// Center ray hits the radius-0.55 sphere at a distance between 2.45 and 3.55.
+	local projected = spot_rb.cpu_va as *const f32
+	local center_z = projected[64 * 128 + 64]
+	if not (center_z > 0.962 and center_z < 0.977) then out.err_code = 335; return 335 end
 
 	// Check instanced + HDR bloom pixels in center [64..240, 64..240] and SDF glyph pixels in [24..56, 24..56]
 	local inst_lit: u32 = 0

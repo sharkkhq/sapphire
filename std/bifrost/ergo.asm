@@ -365,6 +365,7 @@ alias khronos_pbr_neutral_linear    = post.khronos_pbr_neutral_linear
 alias frustum_test_node_simd        = post.frustum_test_node_simd
 alias shadow_init                   = post.shadow_init
 alias shadow_update_dir             = post.shadow_update_directional
+alias shadow_update_spot            = post.shadow_update_spot
 alias shadow_record                 = post.shadow_record
 alias shadow_destroy                = post.shadow_destroy
 alias culler_init                   = post.culler_init

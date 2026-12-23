@@ -917,7 +917,8 @@ export struct InstStandardLink
 end
 
 export struct ShadowLink
-	depth: f32
+	clip_z: f32
+	clip_w: f32
 end
 
 export struct CullUniforms
@@ -1620,7 +1621,7 @@ export shader fragment standard_multilight_fs
 	out_col.a = u.base_color.a
 end
 
-// 4e. Linear Shadow-Map Depth Shaders (Universal R32F/RGBA32F MRT0, <= 24 VGPRs)
+// 4e. Projected Shadow-Map Depth Shaders (Universal R32F/RGBA32F MRT0)
 export shader vertex shadow_depth_vs
 	uniform u: DrawUniforms @ 0
 	input pos: f32x4 @ in_pos
@@ -1648,10 +1649,9 @@ export shader vertex shadow_depth_vs
 	clip.w = fma(u.mvp[14], p.z, clip.w)
 	clip.w = fma(u.mvp[15], p.w, clip.w)
 
-	p.x = abs(clip.w)
-	p.x = max(p.x, 0.00001)
-	p.x = rcp(p.x)
-	link.depth = clip.z * p.x
+	// Divide after perspective interpolation so the sampled depth matches D32F.
+	link.clip_z = clip.z
+	link.clip_w = clip.w
 end
 
 export shader fragment shadow_depth_fs
@@ -1659,7 +1659,7 @@ export shader fragment shadow_depth_fs
 	input v: ShadowLink @ varyings
 	output out_col: f32x4 @ mrt0
 
-	out_col.x = v.depth
+	out_col.x = v.clip_z * rcp(v.clip_w)
 	out_col.y = 0.0
 	out_col.z = 0.0
 	out_col.w = 1.0

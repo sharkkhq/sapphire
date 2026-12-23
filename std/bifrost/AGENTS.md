@@ -5,6 +5,7 @@ Core describes hardware operations. Drivers encode them. Ergo chooses which oper
 - Preserve painter order and atomic capacity checks for 2D runs. Use shared miter edges, not overlapping quads at ordinary joins.
 - Keep particle simulation independent of cameras. Preserve birth order during compaction, and verify billboard normals against winding for both handednesses and reversed depth.
 - Cull only known mesh bounds. Occluders are inscribed opaque volumes, never enclosing bounds. Select detail per camera and keep picking consistent with color.
+- Shadow depth is projected Z/W. Divide after interpolation, compare sampled depth to raster depth, and keep spotlight receivers distinct from top-down PCF.
 - Hydro is the shader source. Keep light packing, uniforms and shader sampling in sync. Borrow immutable `ShaderPair` identities for the full pipeline-cache lifetime.
 
 - Keep `types.asm` data-only. Core owns resources, commands, synchronization, layout queries and presentation contracts. No rendering policy, codecs or vendor encodings.

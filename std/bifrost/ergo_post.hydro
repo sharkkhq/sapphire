@@ -146,7 +146,7 @@ export struct PostChain
 end
 
 // ============================================================================
-// 2. ShadowMap (Universal Linear FMT_R32F + FMT_D32F Directional Shadow Pass)
+// 2. ShadowMap (FMT_R32F + FMT_D32F Directional and Spotlight Depth Pass)
 // ============================================================================
 
 export struct ShadowConfig
@@ -743,6 +743,50 @@ export function shadow_update_directional(sm: *ShadowMap, dir: *const three.Vec3
 	end
 	three.Camera.update(&sm.light_cam)
 	sm.light_vp = sm.light_cam.vp
+	return bt.OK
+end
+
+// A square frustum circumscribes the outer cone. A custom receiver samples via light_vp.
+export function shadow_update_spot(sm: *ShadowMap, spot: *const three.SpotLightDesc): i32
+	if sm == nil or spot == nil then return bt.ERR_INVALID end
+	local cosine = spot.outer_cos
+	if not (cosine > 0.0 and cosine < 1.0 and spot.inner_cos >= cosine and spot.inner_cos <= 1.0) then return bt.ERR_INVALID end
+	local near_z = sm.near_z
+	local far_z = sm.far_z
+	if not (spot.range >= 0.0 and spot.range - spot.range == 0.0) then return bt.ERR_INVALID end
+	if spot.range > 0.0 and spot.range < far_z then far_z = spot.range end
+	if not (near_z > 0.0 and far_z > near_z) then return bt.ERR_INVALID end
+	local dir = &spot.dir
+	local len = three.sqrt_f32(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z)
+	if not (len > 0.0 and len - len == 0.0) then return bt.ERR_INVALID end
+	local cam: three.Camera = {
+		pos = spot.pos, aspect = 1.0, near_z = near_z, far_z = far_z,
+		proj_kind = three.CAM_PERSPECTIVE, handedness = three.CAM_RH, layer_mask = 0xFFFFFFFF, ..0
+	}
+	cam.target = { x = cam.pos.x + dir.x / len, y = cam.pos.y + dir.y / len, z = cam.pos.z + dir.z / len }
+	if f32_abs_local(dir.y / len) > 0.99 then cam.up.z = 1.0 else cam.up.y = 1.0 end
+	local view: three.Mat4
+	local proj: three.Mat4 = { ..0 }
+	// Build rotation at the origin: adding a unit direction to a distant eye can round it away.
+	local origin: three.Vec3 = { ..0 }
+	local forward: three.Vec3 = { x = dir.x / len, y = dir.y / len, z = dir.z / len }
+	three.mat4_look_at(&view, &origin, &forward, &cam.up)
+	for row in 0 ..< 3 do
+		local k = (row as usize) * 4
+		view.m[k + 3] = -(view.m[k] * cam.pos.x + view.m[k + 1] * cam.pos.y + view.m[k + 2] * cam.pos.z)
+	end
+	proj.m[0] = cosine / three.sqrt_f32(1.0 - cosine * cosine)
+	proj.m[5] = proj.m[0]
+	proj.m[10] = far_z / (near_z - far_z)
+	proj.m[11] = near_z * proj.m[10]
+	proj.m[14] = -1.0
+	three.camera_set_matrices(&cam, &view, &proj)
+	for i in 0 ..< 16 do
+		local v = cam.vp.m[i as usize]
+		if not (v - v == 0.0) then return bt.ERR_INVALID end
+	end
+	sm.light_cam = cam
+	sm.light_vp = cam.vp
 	return bt.OK
 end
 

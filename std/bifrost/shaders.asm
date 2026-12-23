@@ -2156,10 +2156,12 @@ assert InstStandardLink.tint_b == 32
 assert InstStandardLink.tint_a == 36
 
 struct ShadowLink, layout=c
-	depth: u32 // hydro: f32
+	clip_z: u32 // hydro: f32
+	clip_w: u32 // hydro: f32
 end
-assert ShadowLink.SIZE == 4
-assert ShadowLink.depth == 0
+assert ShadowLink.SIZE == 8
+assert ShadowLink.clip_z == 0
+assert ShadowLink.clip_w == 4
 
 struct CullUniforms, layout=c
 	total_items: u32
@@ -3822,76 +3824,74 @@ shader vertex shadow_depth_vs
 	v1 = in_pos.y
 	v2 = in_pos.z
 	v3 = in_pos.w
-	v10 = u_0
-	v9 = fmul(v10, v0)
-	v4 = v9
-	v10 = u_1
-	v9 = fma(v10, v1, v4)
-	v4 = v9
-	v10 = u_2
-	v9 = fma(v10, v2, v4)
-	v4 = v9
-	v10 = u_3
-	v9 = fma(v10, v3, v4)
-	v4 = v9
-	v10 = u_4
-	v9 = fmul(v10, v0)
-	v5 = v9
-	v10 = u_5
-	v9 = fma(v10, v1, v5)
-	v5 = v9
-	v10 = u_6
-	v9 = fma(v10, v2, v5)
-	v5 = v9
-	v10 = u_7
-	v9 = fma(v10, v3, v5)
-	v5 = v9
-	v10 = u_8
-	v9 = fmul(v10, v0)
-	v6 = v9
-	v10 = u_9
-	v9 = fma(v10, v1, v6)
-	v6 = v9
-	v10 = u_10
-	v9 = fma(v10, v2, v6)
-	v6 = v9
-	v10 = u_11
-	v9 = fma(v10, v3, v6)
-	v6 = v9
-	v10 = u_12
-	v9 = fmul(v10, v0)
-	v7 = v9
-	v10 = u_13
-	v9 = fma(v10, v1, v7)
-	v7 = v9
-	v10 = u_14
-	v9 = fma(v10, v2, v7)
-	v7 = v9
-	v10 = u_15
-	v9 = fma(v10, v3, v7)
-	v7 = v9
-	v9 = fabs(v7)
-	v0 = v9
-	v9 = fmax(v0, 925353388)
-	v0 = v9
-	v9 = frcp(v0)
-	v0 = v9
-	v9 = fmul(v6, v0)
-	v8 = v9
+	v11 = u_0
+	v10 = fmul(v11, v0)
+	v4 = v10
+	v11 = u_1
+	v10 = fma(v11, v1, v4)
+	v4 = v10
+	v11 = u_2
+	v10 = fma(v11, v2, v4)
+	v4 = v10
+	v11 = u_3
+	v10 = fma(v11, v3, v4)
+	v4 = v10
+	v11 = u_4
+	v10 = fmul(v11, v0)
+	v5 = v10
+	v11 = u_5
+	v10 = fma(v11, v1, v5)
+	v5 = v10
+	v11 = u_6
+	v10 = fma(v11, v2, v5)
+	v5 = v10
+	v11 = u_7
+	v10 = fma(v11, v3, v5)
+	v5 = v10
+	v11 = u_8
+	v10 = fmul(v11, v0)
+	v6 = v10
+	v11 = u_9
+	v10 = fma(v11, v1, v6)
+	v6 = v10
+	v11 = u_10
+	v10 = fma(v11, v2, v6)
+	v6 = v10
+	v11 = u_11
+	v10 = fma(v11, v3, v6)
+	v6 = v10
+	v11 = u_12
+	v10 = fmul(v11, v0)
+	v7 = v10
+	v11 = u_13
+	v10 = fma(v11, v1, v7)
+	v7 = v10
+	v11 = u_14
+	v10 = fma(v11, v2, v7)
+	v7 = v10
+	v11 = u_15
+	v10 = fma(v11, v3, v7)
+	v7 = v10
+	v10 = v6
+	v8 = v10
+	v10 = v7
+	v9 = v10
 	end_shader
 end
 
 shader fragment shadow_depth_fs
 	mrt 0, rgba32f
-	v4 = bary_last(0)
-	v5 = v4
-	v0 = v5
-	v5 = 0
-	v1 = v5
-	v5 = 0
-	v2 = v5
-	v5 = 1065353216
-	v3 = v5
+	v4 = bary(0)
+	v5 = bary_last(1)
+	v7 = frcp(v5)
+	v6 = fmul(v4, v7)
+	v0 = v6
+	v6 = 0
+	v1 = v6
+	v6 = 0
+	v2 = v6
+	v6 = 1065353216
+	v3 = v6
 	end_shader
 end
 
@@ -4687,5 +4687,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=2147d38b1a883f8cb12a4cb20a6067ba451a9c359a1ecb4749199c41aabdd3ed
+// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=b6726d90c3547c57bdb837ca9d09121b245c497bf3c009854d43471f751be4ee
 // @hydro-provenance-end
