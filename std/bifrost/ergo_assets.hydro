@@ -3,7 +3,7 @@
 // Zero GC, zero hidden heap, zero artificial caps. Pay only for the regions you emit:
 //   - `region tex`:  Procedural textures, mipmaps, scratch sizing & 1-call create+bind
 //                    (depends ONLY on bt, bf core & scene.tex2d — zero json/prs/geo/rodata!)
-//   - `region geo`:  Procedural Geometry Builders: Cylinder/Cone/Frustum (`cylinder_geometry`), Capsule (`capsule_geometry`), Icosphere (`icosphere_geometry`)
+//   - `region geo`:  Procedural Geometry Builders: Cylinder/Cone/Frustum (`cylinder_geometry`), Capsule (`capsule_geometry`), Icosphere (`icosphere_geometry`), Terrain heightfield (`terrain_geometry`)
 //   - `region gltf`: 6-ABI Sans-IO Wavefront `.obj` Loader (`obj_load_geometry`) with n-gon fan triangulation,
 //                    negative indices & auto-normals; 6-ABI Sans-IO GLB 2.0 (`.glb`) Loader (`glb_load_scene`)
 //                    via `std/json.asm` with strict OOB/truncation/cycle validation
@@ -104,6 +104,19 @@ export struct CapsuleDesc
 	radial_segs: u32 // longitude segments (>= 3)
 end
 const assert(sizeof(CapsuleDesc) == 16)
+
+export struct TerrainDesc
+	heights:      *const f32 // width * height samples, row-major: index = row * width + col (row = Z, col = X)
+	width:        u32        // samples along X (>= 2)
+	height:       u32        // samples along Z (>= 2)
+	spacing:      f32        // world units between adjacent samples (> 0.0)
+	height_scale: f32        // multiplier on stored samples (0.0 defaults to 1.0)
+	origin_x:     f32        // world X of sample (col 0, row 0)
+	origin_z:     f32        // world Z of sample (col 0, row 0)
+	segs_x:       u32        // output cells along X; 0 defaults to width - 1 (detail control)
+	segs_z:       u32        // output cells along Z; 0 defaults to height - 1 (detail control)
+end
+const assert(sizeof(TerrainDesc) == 40)
 
 export struct ObjScratch
 	pos_buf: *f32 // caller-owned array of pos_cap * 3 floats
@@ -583,6 +596,174 @@ export function icosphere_geometry(r: *three.Renderer, radius: f32, subdivisions
 	end
 
 	storage.bound_radius = radius
+	out_geo.* = storage
+	return STATUS_OK
+end
+
+function _terrain_is_finite(x: f32): bool
+	return (x - x) == 0.0
+end
+
+// Bilinear height sample at fractional source-grid coordinates (clamped to the heightfield)
+function _terrain_sample(heights: *const f32, width: u32, height: u32, fx: f32, fz: f32): f32
+	local max_x = (width - 1) as f32
+	local max_z = (height - 1) as f32
+	if fx < 0.0 then fx = 0.0 end
+	if fx > max_x then fx = max_x end
+	if fz < 0.0 then fz = 0.0 end
+	if fz > max_z then fz = max_z end
+	local ix0 = fx as u32
+	local iz0 = fz as u32
+	if ix0 >= width - 1 then ix0 = width - 2 end
+	if iz0 >= height - 1 then iz0 = height - 2 end
+	local tx = fx - (ix0 as f32)
+	local tz = fz - (iz0 as f32)
+	local stride = width as usize
+	local base = (iz0 as usize) * stride + (ix0 as usize)
+	local h00 = heights[base]
+	local h10 = heights[base + 1]
+	local h01 = heights[base + stride]
+	local h11 = heights[base + stride + 1]
+	local h0 = h00 + (h10 - h00) * tx
+	local h1 = h01 + (h11 - h01) * tx
+	return h0 + (h1 - h0) * tz
+end
+
+// Heightfield terrain mesh: +Y front faces (CCW), smooth central-difference normals and
+// caller-selectable output tessellation (`segs_x` / `segs_z`) independent of source resolution.
+export function terrain_geometry(r: *three.Renderer, desc: *const TerrainDesc, out_geo: *three.Geometry): i32
+	if r == nil or desc == nil or out_geo == nil or desc.heights == nil then
+		return ERR_INVALID
+	end
+	local src_w = desc.width
+	local src_h = desc.height
+	if src_w < 2 or src_h < 2 then
+		return ERR_INVALID
+	end
+	if not _terrain_is_finite(desc.spacing) or desc.spacing <= 0.0 then
+		return ERR_INVALID
+	end
+	if not _terrain_is_finite(desc.height_scale) or not _terrain_is_finite(desc.origin_x) or not _terrain_is_finite(desc.origin_z) then
+		return ERR_INVALID
+	end
+
+	local heights = desc.heights
+	local samples = (src_w as u64) * (src_h as u64)
+	if samples > (0xFFFFFFFFFFFFFFFF - (heights as u64)) / 4 then return bt.ERR_OVERFLOW end
+
+	local scale = desc.height_scale
+	if scale == 0.0 then scale = 1.0 end
+
+	local segs_x = desc.segs_x
+	local segs_z = desc.segs_z
+	if segs_x == 0 then segs_x = src_w - 1 end
+	if segs_z == 0 then segs_z = src_h - 1 end
+	if (segs_x as u64) * (segs_z as u64) > 0xFFFFFFFF / 6 then
+		return bt.ERR_OVERFLOW
+	end
+	local vcnt: u64 = ((segs_x + 1) as u64) * ((segs_z + 1) as u64)
+	local icnt: u64 = (segs_x as u64) * (segs_z as u64) * 6
+	for i in 0 ..< samples do
+		if not _terrain_is_finite(heights[i as usize] * scale) then return ERR_INVALID end
+	end
+
+	local storage: three.Geometry
+	local allocated = three.allocate_geometry(r, vcnt, icnt, &storage)
+	if allocated ~= bt.OK then return allocated end
+
+	local vs = storage.vb_cpu as *three.Vertex
+	local idx = storage.ib_cpu as *u32
+	local inv_sx = 1.0 / (segs_x as f32)
+	local inv_sz = 1.0 / (segs_z as f32)
+	local src_max_x = (src_w - 1) as f32
+	local src_max_z = (src_h - 1) as f32
+	local step_x = src_max_x * inv_sx
+	local step_z = src_max_z * inv_sz
+	local cell_x = desc.spacing * step_x
+	local cell_z = desc.spacing * step_z
+
+	local max_r2: f32 = 0.0
+	local vi: usize = 0
+	for iz in 0 ..< (segs_z + 1) do
+		local fz = (iz as f32) * step_z
+		local wz = desc.origin_z + (iz as f32) * cell_z
+		local vv = (iz as f32) * inv_sz
+		for ix in 0 ..< (segs_x + 1) do
+			local fx = (ix as f32) * step_x
+			local wx = desc.origin_x + (ix as f32) * cell_x
+			local uu = (ix as f32) * inv_sx
+			local hc = _terrain_sample(heights, src_w, src_h, fx, fz) * scale
+
+			// Central differences on the output grid, one-sided at the borders.
+			local dhdx: f32 = 0.0
+			if ix == 0 then
+				local hr = _terrain_sample(heights, src_w, src_h, fx + step_x, fz) * scale
+				dhdx = (hr - hc) / cell_x
+			elseif ix == segs_x then
+				local hl = _terrain_sample(heights, src_w, src_h, fx - step_x, fz) * scale
+				dhdx = (hc - hl) / cell_x
+			else
+				local hr = _terrain_sample(heights, src_w, src_h, fx + step_x, fz) * scale
+				local hl = _terrain_sample(heights, src_w, src_h, fx - step_x, fz) * scale
+				dhdx = (hr - hl) / (2.0 * cell_x)
+			end
+
+			local dhdz: f32 = 0.0
+			if iz == 0 then
+				local hf = _terrain_sample(heights, src_w, src_h, fx, fz + step_z) * scale
+				dhdz = (hf - hc) / cell_z
+			elseif iz == segs_z then
+				local hb = _terrain_sample(heights, src_w, src_h, fx, fz - step_z) * scale
+				dhdz = (hc - hb) / cell_z
+			else
+				local hf = _terrain_sample(heights, src_w, src_h, fx, fz + step_z) * scale
+				local hb = _terrain_sample(heights, src_w, src_h, fx, fz - step_z) * scale
+				dhdz = (hf - hb) / (2.0 * cell_z)
+			end
+
+			local nx = -dhdx
+			local ny: f32 = 1.0
+			local nz = -dhdz
+			local nlen2 = nx * nx + ny * ny + nz * nz
+			local inv_n: f32 = 0.0
+			if _terrain_is_finite(nlen2) and nlen2 > 0.0000001 then
+				inv_n = 1.0 / three.sqrt_f32(nlen2)
+			end
+			if inv_n == 0.0 then
+				nx = 0.0
+				ny = 1.0
+				nz = 0.0
+				inv_n = 1.0
+			end
+
+			three.write_vert_pos(&vs[vi], wx, hc, wz)
+			three.write_vert_nrm_uv(&vs[vi], nx * inv_n, ny * inv_n, nz * inv_n, uu, vv)
+			local r2 = wx * wx + hc * hc + wz * wz
+			if r2 > max_r2 then max_r2 = r2 end
+			vi = vi + 1
+		end
+	end
+
+	// +Y front faces: (a, c, b) and (b, c, d) with a=(ix,iz), b=(ix+1,iz), c=(ix,iz+1), d=(ix+1,iz+1).
+	local ii: usize = 0
+	local row_stride = segs_x + 1
+	for iz in 0 ..< segs_z do
+		for ix in 0 ..< segs_x do
+			local a = iz * row_stride + ix
+			local b = a + 1
+			local c = a + row_stride
+			local d = c + 1
+			idx[ii + 0] = a
+			idx[ii + 1] = c
+			idx[ii + 2] = b
+			idx[ii + 3] = b
+			idx[ii + 4] = c
+			idx[ii + 5] = d
+			ii = ii + 6
+		end
+	end
+
+	storage.bound_radius = three.sqrt_f32(max_r2)
 	out_geo.* = storage
 	return STATUS_OK
 end

@@ -3,6 +3,7 @@
 Core describes hardware operations. Drivers encode them. Ergo chooses which operations a scene needs. Keep [the capability matrix](../../docs/bifrost.md) current; separate live execution from packet and build evidence.
 
 - Preserve painter order and atomic capacity checks for 2D runs. Use shared miter edges, not overlapping quads at ordinary joins.
+- Keep Canvas picking and batch emission on the same resolved transforms and clips. In graph planning, preserve all outstanding reader stages through a write or slot reuse; a barrier mask is not a cross-queue fence.
 - Keep particle simulation independent of cameras. Preserve birth order during compaction, and verify billboard normals against winding for both handednesses and reversed depth.
 - Preserve equal-key draw order and LOD payloads. Reuse opaque uniform bindings only within the same frame's pick replay; sort keys are temporary.
 - Cull only known mesh bounds. Occluders are inscribed opaque volumes, never enclosing bounds. Select detail per camera and keep picking consistent with color.

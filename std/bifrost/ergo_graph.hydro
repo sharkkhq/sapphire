@@ -1,0 +1,1477 @@
+// std/bifrost/ergo_graph.hydro — Authoritative Hydro Source for Bifrost Ergo Render Graph Compiler
+//
+// Compiles deterministically to `std/bifrost/ergo_graph.asm`
+// (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import, caller-owned storage).
+//
+// Provides:
+//   - Dependency pruning (dead-pass & dead-resource elimination, USE_FLAG_DISCARD overwrite pruning)
+//   - Deterministic topological pass ordering (RAW / WAR / WAW, cycle & unproduced-transient hazard checks)
+//   - Transient resource lifetime analysis & physical slot aliasing (exact texture match, size-grown buffers)
+//   - Hazard & barrier planning mapped directly to Bifrost `bt.BARRIER_*` masks with redundant-barrier elision
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+
+export const INVALID_INDEX: u32 = 0xFFFFFFFF
+
+// ============================================================================
+// Resource, Pass, Access & Hazard Enums / Flags
+// ============================================================================
+
+export const RESOURCE_BUFFER:  u32 = 0
+export const RESOURCE_TEXTURE: u32 = 1
+
+export const RES_FLAG_TRANSIENT:  u32 = 0
+export const RES_FLAG_EXTERNAL:   u32 = 1
+export const RES_FLAG_OUTPUT:     u32 = 2
+export const RES_FLAG_PERSISTENT: u32 = 4
+
+export const PASS_FLAG_NONE:        u32 = 0
+export const PASS_FLAG_SIDE_EFFECT: u32 = 1
+
+export const ACCESS_READ_SAMPLED:   u32 = 1
+export const ACCESS_READ_VERTEX:    u32 = 2
+export const ACCESS_READ_INDIRECT:  u32 = 4
+export const ACCESS_READ_TRANSFER:  u32 = 8
+export const ACCESS_READ_HOST:      u32 = 16
+export const ACCESS_WRITE_COLOR:    u32 = 32
+export const ACCESS_WRITE_DEPTH:    u32 = 64
+export const ACCESS_WRITE_STORAGE:  u32 = 128
+export const ACCESS_WRITE_TRANSFER: u32 = 256
+
+export const ACCESS_READ_MASK:  u32 = 31
+export const ACCESS_WRITE_MASK: u32 = 480
+
+export const USE_FLAG_NONE:    u32 = 0
+export const USE_FLAG_DISCARD: u32 = 1
+
+export const HAZARD_NONE:  u32 = 0
+export const HAZARD_RAW:   u32 = 1
+export const HAZARD_WAR:   u32 = 2
+export const HAZARD_WAW:   u32 = 4
+export const HAZARD_ALIAS: u32 = 8
+
+// ============================================================================
+// Public POD Descriptors & Caller-Owned Storage Records
+// ============================================================================
+
+export struct ResourceDesc
+	kind:      u32
+	flags:     u32
+	format:    u32
+	width:     u32
+	height:    u32
+	layers:    u32
+	mips:      u32
+	mem_flags: u32
+	bytes:     u64
+	tag:       u32
+	_pad0:     u32
+end
+const assert(sizeof(ResourceDesc) == 48)
+
+export struct Resource
+	desc:         ResourceDesc
+	live:         u32
+	first_exec:   u32
+	last_exec:    u32
+	slot:         u32
+	writer_count: u32
+	last_writer:  u32
+end
+const assert(sizeof(Resource) == 72)
+
+export struct PassDesc
+	queue:     u32
+	flags:     u32
+	tag:       u32
+	_pad0:     u32
+	user_data: u64
+end
+const assert(sizeof(PassDesc) == 24)
+
+export struct Pass
+	queue:          u32
+	flags:          u32
+	tag:            u32
+	live:           u32
+	user_data:      u64
+	exec_order:     u32
+	before_barrier: u32
+	barrier_first:  u32
+	barrier_count:  u32
+end
+const assert(sizeof(Pass) == 40)
+
+export struct Use
+	pass:     u32
+	resource: u32
+	stage:    u32
+	access:   u32
+	flags:    u32
+	_pad0:    u32
+end
+const assert(sizeof(Use) == 24)
+
+export struct TransientSlot
+	kind:        u32
+	format:      u32
+	width:       u32
+	height:      u32
+	layers:      u32
+	mips:        u32
+	mem_flags:   u32
+	reuse_count: u32
+	bytes:       u64
+	first_exec:  u32
+	last_exec:   u32
+end
+const assert(sizeof(TransientSlot) == 48)
+
+export struct BarrierOp
+	src_pass:     u32
+	dst_pass:     u32
+	resource:     u32
+	slot:         u32
+	hazard:       u32
+	src_stage:    u32
+	dst_stage:    u32
+	src_access:   u32
+	dst_access:   u32
+	barrier_mask: u32
+end
+const assert(sizeof(BarrierOp) == 40)
+
+export struct Graph
+	resources:      *Resource
+	passes:         *Pass
+	uses:           *Use
+	resource_cap:   u32
+	resource_count: u32
+	pass_cap:       u32
+	pass_count:     u32
+	use_cap:        u32
+	use_count:      u32
+end
+const assert(sizeof(Graph) == 48)
+
+export struct Plan
+	order:                     *u32
+	slots:                     *TransientSlot
+	barriers:                  *BarrierOp
+	order_cap:                 u32
+	order_count:               u32
+	slot_cap:                  u32
+	slot_count:                u32
+	barrier_cap:               u32
+	barrier_count:             u32
+	live_passes:               u32
+	pruned_passes:             u32
+	live_resources:            u32
+	pruned_resources:          u32
+	transient_resources:       u32
+	aliased_reuses:            u32
+	total_barriers:            u32
+	barrier_passes:            u32
+	_pad0:                     u32
+	peak_transient_bytes:      u64
+	unaliased_transient_bytes: u64
+end
+const assert(sizeof(Plan) == 104)
+
+region text
+
+// ============================================================================
+// Internal Helpers
+// ============================================================================
+
+inline function _align8(n: u64): u64
+	return (n + 7) & ~7
+end
+
+inline function _is_external(flags: u32): bool
+	return (flags & (RES_FLAG_EXTERNAL | RES_FLAG_PERSISTENT)) ~= 0
+end
+
+inline function _is_transient_aliasable(flags: u32): bool
+	return (flags & (RES_FLAG_EXTERNAL | RES_FLAG_OUTPUT | RES_FLAG_PERSISTENT)) == 0
+end
+
+inline function _default_stage(queue: u32, access: u32): u32
+	if queue == bt.QUEUE_COMPUTE then
+		return bt.STAGE_COMPUTE
+	end
+	if (access & ACCESS_READ_VERTEX) ~= 0 then
+		return bt.STAGE_VERTEX
+	end
+	if (access & (ACCESS_WRITE_COLOR | ACCESS_WRITE_DEPTH)) ~= 0 then
+		return bt.STAGE_FRAGMENT
+	end
+	return bt.STAGE_ALL_GFX
+end
+
+function _compute_barrier_mask(src_stage: u32, src_access: u32, dst_stage: u32, dst_access: u32): u32
+	local mask: u32 = 0
+	// Producer flush scope
+	if (src_stage & bt.STAGE_COMPUTE) ~= 0 or (src_access & ACCESS_WRITE_STORAGE) ~= 0 then
+		mask = mask | bt.BARRIER_COMPUTE
+	end
+	if (src_stage & (bt.STAGE_ALL_GFX | bt.STAGE_VS_BUF)) ~= 0 or (src_access & (ACCESS_WRITE_COLOR | ACCESS_WRITE_DEPTH | ACCESS_READ_VERTEX)) ~= 0 then
+		mask = mask | bt.BARRIER_GFX
+	end
+	if mask == 0 then
+		mask = bt.BARRIER_GFX | bt.BARRIER_COMPUTE
+	end
+
+	// Consumer visibility scope
+	local dst_bits: u32 = 0
+	if (dst_access & ACCESS_READ_INDIRECT) ~= 0 then
+		dst_bits = dst_bits | bt.BARRIER_TO_INDIRECT
+	end
+	if (dst_access & ACCESS_READ_HOST) ~= 0 then
+		dst_bits = dst_bits | bt.BARRIER_TO_HOST
+	end
+	if (dst_stage & bt.STAGE_COMPUTE) ~= 0 or (dst_access & ACCESS_WRITE_STORAGE) ~= 0 then
+		dst_bits = dst_bits | bt.BARRIER_TO_COMPUTE
+	end
+	if (dst_stage & (bt.STAGE_ALL_GFX | bt.STAGE_VS_BUF)) ~= 0 or (dst_access & (ACCESS_WRITE_COLOR | ACCESS_WRITE_DEPTH | ACCESS_READ_VERTEX)) ~= 0 then
+		dst_bits = dst_bits | bt.BARRIER_TO_GFX
+	end
+	if dst_bits == 0 then
+		dst_bits = bt.BARRIER_TO_GFX | bt.BARRIER_TO_COMPUTE
+	end
+	return mask | dst_bits
+end
+
+function _barrier_covered(need_mask: u32, src_exec: u32, last_exec: *u32): bool
+	local src_bits = need_mask & (bt.BARRIER_COMPUTE | bt.BARRIER_GFX)
+	local dst_bits = need_mask & (bt.BARRIER_TO_GFX | bt.BARRIER_TO_INDIRECT | bt.BARRIER_TO_COMPUTE | bt.BARRIER_TO_HOST)
+	local max_src_exec: u32 = 0
+	local has_src: bool = false
+
+	// Check producer flush bits: each must have fired strictly after src_exec
+	if (src_bits & bt.BARRIER_COMPUTE) ~= 0 then
+		local t = last_exec[0]
+		if t == INVALID_INDEX or t <= src_exec then return false end
+		has_src = true
+		if t > max_src_exec then max_src_exec = t end
+	end
+	if (src_bits & bt.BARRIER_GFX) ~= 0 then
+		local t = last_exec[4]
+		if t == INVALID_INDEX or t <= src_exec then return false end
+		has_src = true
+		if t > max_src_exec then max_src_exec = t end
+	end
+	if not has_src then
+		max_src_exec = src_exec + 1
+	end
+
+	// Check consumer invalidate bits: each must have fired at or after the producer flush
+	if (dst_bits & bt.BARRIER_TO_GFX) ~= 0 then
+		local t = last_exec[1]
+		if t == INVALID_INDEX or t < max_src_exec then return false end
+	end
+	if (dst_bits & bt.BARRIER_TO_INDIRECT) ~= 0 then
+		local t = last_exec[2]
+		if t == INVALID_INDEX or t < max_src_exec then return false end
+	end
+	if (dst_bits & bt.BARRIER_TO_COMPUTE) ~= 0 then
+		local t = last_exec[3]
+		if t == INVALID_INDEX or t < max_src_exec then return false end
+	end
+	if (dst_bits & bt.BARRIER_TO_HOST) ~= 0 then
+		local t = last_exec[5]
+		if t == INVALID_INDEX or t < max_src_exec then return false end
+	end
+	return true
+end
+
+function _record_barrier_exec(mask: u32, exec_idx: u32, last_exec: *u32)
+	if (mask & bt.BARRIER_COMPUTE) ~= 0 then last_exec[0] = exec_idx end
+	if (mask & bt.BARRIER_TO_GFX) ~= 0 then last_exec[1] = exec_idx end
+	if (mask & bt.BARRIER_TO_INDIRECT) ~= 0 then last_exec[2] = exec_idx end
+	if (mask & bt.BARRIER_TO_COMPUTE) ~= 0 then last_exec[3] = exec_idx end
+	if (mask & bt.BARRIER_GFX) ~= 0 then last_exec[4] = exec_idx end
+	if (mask & bt.BARRIER_TO_HOST) ~= 0 then last_exec[5] = exec_idx end
+end
+
+function _heap_push(heap: *u32, heap_len: *u32, val: u32)
+	local idx = heap_len[0]
+	heap[idx] = val
+	heap_len[0] = idx + 1
+	while idx > 0 do
+		local parent = (idx - 1) >> 1
+		if heap[parent] <= heap[idx] then
+			break
+		end
+		local tmp = heap[parent]
+		heap[parent] = heap[idx]
+		heap[idx] = tmp
+		idx = parent
+	end
+end
+
+function _heap_pop(heap: *u32, heap_len: *u32): u32
+	local out = heap[0]
+	local n = heap_len[0] - 1
+	heap_len[0] = n
+	if n > 0 then
+		heap[0] = heap[n]
+		local idx: u32 = 0
+		while true do
+			local left = (idx << 1) + 1
+			if left >= n then break end
+			local smallest = left
+			local right = left + 1
+			if right < n and heap[right] < heap[left] then
+				smallest = right
+			end
+			if heap[idx] <= heap[smallest] then
+				break
+			end
+			local tmp = heap[idx]
+			heap[idx] = heap[smallest]
+			heap[smallest] = tmp
+			idx = smallest
+		end
+	end
+	return out
+end
+
+function _emit_barrier(
+	plan: *Plan,
+	src_pass: u32,
+	dst_pass: u32,
+	resource: u32,
+	slot: u32,
+	hazard: u32,
+	src_stage: u32,
+	dst_stage: u32,
+	src_access: u32,
+	dst_access: u32,
+	mask: u32
+): i32
+	plan.total_barriers = plan.total_barriers + 1
+	if plan.barriers == nil and plan.barrier_cap == 0 then
+		return bt.OK
+	end
+	if plan.barriers == nil or plan.barrier_count >= plan.barrier_cap then
+		return bt.ERR_OVERFLOW
+	end
+	local idx = plan.barrier_count
+	plan.barrier_count = idx + 1
+	plan.barriers[idx] = {
+		src_pass = src_pass,
+		dst_pass = dst_pass,
+		resource = resource,
+		slot = slot,
+		hazard = hazard,
+		src_stage = src_stage,
+		dst_stage = dst_stage,
+		src_access = src_access,
+		dst_access = dst_access,
+		barrier_mask = mask
+	}
+	return bt.OK
+end
+
+// ============================================================================
+// Public Query & Construction API
+// ============================================================================
+
+// Exact scratch buffer size (in bytes) required by Graph.compile for the given counts.
+export function scratch_bytes(pass_count: u32, resource_count: u32, use_count: u32): u64
+	local p = pass_count as u64
+	local r = resource_count as u64
+	local u = use_count as u64
+	local total: u64 = 0
+	// Per-pass arrays: pass_use_off(p+1), pass_use_cur(p), pass_mark(p), pass_slot(p),
+	// rev_head(p), fwd_head(p), indegree(p), heap(p)
+	total = total + _align8((p + 1) * 4)
+	total = total + _align8(p * 4) * 7
+	// Per-resource arrays: res_use_off(r+1), res_use_cur(r), trans_order(r),
+	// 8 resource hazard arrays, 5 slot hazard arrays
+	total = total + _align8((r + 1) * 4)
+	total = total + _align8(r * 4) * 15
+	// Per-use arrays: res_use_idx(u), pass_use_idx(u), coal_pass(u), coal_stage(u),
+	// coal_access(u), coal_flags(u), rev_to(2u), rev_next(2u), fwd_to(2u), fwd_next(2u)
+	total = total + _align8(u * 4) * 6
+	total = total + _align8(u * 8) * 4
+	return total
+end
+
+export function Graph.init(
+	self: *Graph,
+	resources: *Resource,
+	resource_cap: u32,
+	passes: *Pass,
+	pass_cap: u32,
+	uses: *Use,
+	use_cap: u32
+): i32
+	if self == nil then return bt.ERR_INVALID end
+	if resource_cap > 0 and resources == nil then return bt.ERR_INVALID end
+	if pass_cap > 0 and passes == nil then return bt.ERR_INVALID end
+	if use_cap > 0 and uses == nil then return bt.ERR_INVALID end
+	self.resources = resources
+	self.resource_cap = resource_cap
+	self.resource_count = 0
+	self.passes = passes
+	self.pass_cap = pass_cap
+	self.pass_count = 0
+	self.uses = uses
+	self.use_cap = use_cap
+	self.use_count = 0
+	return bt.OK
+end
+
+export function Graph.reset(self: *Graph): i32
+	if self == nil then return bt.ERR_INVALID end
+	self.resource_count = 0
+	self.pass_count = 0
+	self.use_count = 0
+	return bt.OK
+end
+
+export function Graph.add_resource(self: *Graph, desc: *const ResourceDesc, out_id: *u32): i32
+	if self == nil or desc == nil then return bt.ERR_INVALID end
+	if desc.kind ~= RESOURCE_BUFFER and desc.kind ~= RESOURCE_TEXTURE then
+		return bt.ERR_INVALID
+	end
+	if self.resource_count >= self.resource_cap then
+		return bt.ERR_OVERFLOW
+	end
+	local id = self.resource_count
+	self.resource_count = id + 1
+
+	local clean = desc[0]
+	if clean.kind == RESOURCE_TEXTURE then
+		if clean.layers == 0 then clean.layers = 1 end
+		if clean.mips == 0 then clean.mips = 1 end
+	end
+
+	self.resources[id] = {
+		desc = clean,
+		live = 0,
+		first_exec = INVALID_INDEX,
+		last_exec = INVALID_INDEX,
+		slot = INVALID_INDEX,
+		writer_count = 0,
+		last_writer = INVALID_INDEX
+	}
+	if out_id ~= nil then out_id[0] = id end
+	return bt.OK
+end
+
+export function Graph.add_buffer(self: *Graph, bytes: u64, mem_flags: u32, flags: u32, tag: u32, out_id: *u32): i32
+	local desc: ResourceDesc = {
+		kind = RESOURCE_BUFFER,
+		flags = flags,
+		mem_flags = mem_flags,
+		bytes = bytes,
+		tag = tag,
+		..0
+	}
+	return self:add_resource(&desc, out_id)
+end
+
+export function Graph.add_texture(
+	self: *Graph,
+	format: u32,
+	width: u32,
+	height: u32,
+	bytes: u64,
+	mem_flags: u32,
+	flags: u32,
+	tag: u32,
+	out_id: *u32
+): i32
+	local desc: ResourceDesc = {
+		kind = RESOURCE_TEXTURE,
+		flags = flags,
+		format = format,
+		width = width,
+		height = height,
+		layers = 1,
+		mips = 1,
+		mem_flags = mem_flags,
+		bytes = bytes,
+		tag = tag,
+		..0
+	}
+	return self:add_resource(&desc, out_id)
+end
+
+export function Graph.add_pass(self: *Graph, desc: *const PassDesc, out_id: *u32): i32
+	if self == nil or desc == nil then return bt.ERR_INVALID end
+	if desc.queue ~= bt.QUEUE_GFX and desc.queue ~= bt.QUEUE_COMPUTE then
+		return bt.ERR_INVALID
+	end
+	if self.pass_count >= self.pass_cap then
+		return bt.ERR_OVERFLOW
+	end
+	local id = self.pass_count
+	self.pass_count = id + 1
+	self.passes[id] = {
+		queue = desc.queue,
+		flags = desc.flags,
+		tag = desc.tag,
+		live = 0,
+		user_data = desc.user_data,
+		exec_order = INVALID_INDEX,
+		before_barrier = 0,
+		barrier_first = 0,
+		barrier_count = 0
+	}
+	if out_id ~= nil then out_id[0] = id end
+	return bt.OK
+end
+
+export function Graph.add_use(self: *Graph, pass: u32, resource: u32, stage: u32, access: u32, flags: u32): i32
+	if self == nil then return bt.ERR_INVALID end
+	if pass >= self.pass_count or resource >= self.resource_count then
+		return bt.ERR_INVALID
+	end
+	if (access & (ACCESS_READ_MASK | ACCESS_WRITE_MASK)) == 0 then
+		return bt.ERR_INVALID
+	end
+	if self.use_count >= self.use_cap then
+		return bt.ERR_OVERFLOW
+	end
+	local eff_stage = stage
+	if eff_stage == 0 then
+		eff_stage = _default_stage(self.passes[pass].queue, access)
+	end
+	local idx = self.use_count
+	self.use_count = idx + 1
+	self.uses[idx] = {
+		pass = pass,
+		resource = resource,
+		stage = eff_stage,
+		access = access,
+		flags = flags,
+		_pad0 = 0
+	}
+	return bt.OK
+end
+
+export function Plan.init(
+	self: *Plan,
+	order: *u32,
+	order_cap: u32,
+	slots: *TransientSlot,
+	slot_cap: u32,
+	barriers: *BarrierOp,
+	barrier_cap: u32
+): i32
+	if self == nil then return bt.ERR_INVALID end
+	if order_cap > 0 and order == nil then return bt.ERR_INVALID end
+	if slot_cap > 0 and slots == nil then return bt.ERR_INVALID end
+	if barrier_cap > 0 and barriers == nil then return bt.ERR_INVALID end
+	self[0] = {
+		order = order,
+		slots = slots,
+		barriers = barriers,
+		order_cap = order_cap,
+		slot_cap = slot_cap,
+		barrier_cap = barrier_cap,
+		..0
+	}
+	return bt.OK
+end
+
+// ============================================================================
+// Graph Compiler: Prune -> Order -> Transient Alias -> Plan Hazards
+// ============================================================================
+
+export function Graph.compile(self: *Graph, plan: *Plan, scratch: *u8, scratch_size: u64): i32
+	if self == nil or plan == nil then return bt.ERR_INVALID end
+	local p_count = self.pass_count
+	local r_count = self.resource_count
+	local u_count = self.use_count
+
+	// Reset output plan counters (preserve caller buffer pointers & capacities)
+	plan.order_count = 0
+	plan.slot_count = 0
+	plan.barrier_count = 0
+	plan.live_passes = 0
+	plan.pruned_passes = 0
+	plan.live_resources = 0
+	plan.pruned_resources = 0
+	plan.transient_resources = 0
+	plan.aliased_reuses = 0
+	plan.total_barriers = 0
+	plan.barrier_passes = 0
+	plan.peak_transient_bytes = 0
+	plan.unaliased_transient_bytes = 0
+
+	// Reset computed pass & resource metadata so repeated compile() calls are idempotent
+	local i: u32 = 0
+	while i < p_count do
+		self.passes[i].live = 0
+		self.passes[i].exec_order = INVALID_INDEX
+		self.passes[i].before_barrier = 0
+		self.passes[i].barrier_first = 0
+		self.passes[i].barrier_count = 0
+		i = i + 1
+	end
+	i = 0
+	while i < r_count do
+		self.resources[i].live = 0
+		self.resources[i].first_exec = INVALID_INDEX
+		self.resources[i].last_exec = INVALID_INDEX
+		self.resources[i].slot = INVALID_INDEX
+		self.resources[i].writer_count = 0
+		self.resources[i].last_writer = INVALID_INDEX
+		i = i + 1
+	end
+
+	if p_count == 0 then
+		plan.pruned_resources = r_count
+		return bt.OK
+	end
+
+	local need_scratch = scratch_bytes(p_count, r_count, u_count)
+	if need_scratch > 0 and scratch == nil then return bt.ERR_INVALID end
+	if scratch_size < need_scratch then return bt.ERR_OOM end
+
+	// Partition caller-owned scratch buffer (all slices 8-byte aligned)
+	local base = scratch as u64
+	local off: u64 = 0
+	local p_bytes = _align8((p_count as u64) * 4)
+	local p1_bytes = _align8(((p_count as u64) + 1) * 4)
+	local r_bytes = _align8((r_count as u64) * 4)
+	local r1_bytes = _align8(((r_count as u64) + 1) * 4)
+	local u_bytes = _align8((u_count as u64) * 4)
+	local e_bytes = _align8((u_count as u64) * 8)
+
+	local pass_use_off = (base + off) as *u32; off = off + p1_bytes
+	local pass_use_cur = (base + off) as *u32; off = off + p_bytes
+	local pass_mark    = (base + off) as *u32; off = off + p_bytes
+	local pass_slot    = (base + off) as *u32; off = off + p_bytes
+	local rev_head     = (base + off) as *u32; off = off + p_bytes
+	local fwd_head     = (base + off) as *u32; off = off + p_bytes
+	local indegree     = (base + off) as *u32; off = off + p_bytes
+	local heap         = (base + off) as *u32; off = off + p_bytes
+
+	local res_use_off       = (base + off) as *u32; off = off + r1_bytes
+	local res_use_cur       = (base + off) as *u32; off = off + r_bytes
+	local trans_order       = (base + off) as *u32; off = off + r_bytes
+	local res_last_w_exec   = (base + off) as *u32; off = off + r_bytes
+	local res_last_w_pass   = (base + off) as *u32; off = off + r_bytes
+	local res_last_w_stage  = (base + off) as *u32; off = off + r_bytes
+	local res_last_w_access = (base + off) as *u32; off = off + r_bytes
+	local res_last_r_exec   = (base + off) as *u32; off = off + r_bytes
+	local res_last_r_pass   = (base + off) as *u32; off = off + r_bytes
+	local res_last_r_stage  = (base + off) as *u32; off = off + r_bytes
+	local res_last_r_access = (base + off) as *u32; off = off + r_bytes
+	local slot_owner_res    = (base + off) as *u32; off = off + r_bytes
+	local slot_owner_exec   = (base + off) as *u32; off = off + r_bytes
+	local slot_owner_pass   = (base + off) as *u32; off = off + r_bytes
+	local slot_owner_stage  = (base + off) as *u32; off = off + r_bytes
+	local slot_owner_access = (base + off) as *u32; off = off + r_bytes
+
+	local res_use_idx  = (base + off) as *u32; off = off + u_bytes
+	local pass_use_idx = (base + off) as *u32; off = off + u_bytes
+	local coal_pass    = (base + off) as *u32; off = off + u_bytes
+	local coal_stage   = (base + off) as *u32; off = off + u_bytes
+	local coal_access  = (base + off) as *u32; off = off + u_bytes
+	local coal_flags   = (base + off) as *u32; off = off + u_bytes
+	local rev_to       = (base + off) as *u32; off = off + e_bytes
+	local rev_next     = (base + off) as *u32; off = off + e_bytes
+	local fwd_to       = (base + off) as *u32; off = off + e_bytes
+	local fwd_next     = (base + off) as *u32; off = off + e_bytes
+
+	// Initialize per-pass & per-resource CSR headers and adjacency heads
+	i = 0
+	while i <= p_count do
+		pass_use_off[i] = 0
+		i = i + 1
+	end
+	i = 0
+	while i < p_count do
+		pass_mark[i] = 0
+		rev_head[i] = INVALID_INDEX
+		fwd_head[i] = INVALID_INDEX
+		indegree[i] = 0
+		i = i + 1
+	end
+	i = 0
+	while i <= r_count do
+		res_use_off[i] = 0
+		i = i + 1
+	end
+
+	// Count uses per pass and per resource
+	i = 0
+	while i < u_count do
+		local u = self.uses[i]
+		pass_use_off[u.pass + 1] = pass_use_off[u.pass + 1] + 1
+		res_use_off[u.resource + 1] = res_use_off[u.resource + 1] + 1
+		i = i + 1
+	end
+
+	// Prefix sums
+	i = 0
+	while i < p_count do
+		pass_use_off[i + 1] = pass_use_off[i + 1] + pass_use_off[i]
+		pass_use_cur[i] = pass_use_off[i]
+		i = i + 1
+	end
+	i = 0
+	while i < r_count do
+		res_use_off[i + 1] = res_use_off[i + 1] + res_use_off[i]
+		res_use_cur[i] = res_use_off[i]
+		i = i + 1
+	end
+
+	// Populate CSR index arrays preserving declaration order
+	i = 0
+	while i < u_count do
+		local u = self.uses[i]
+		local pc = pass_use_cur[u.pass]
+		pass_use_idx[pc] = i
+		pass_use_cur[u.pass] = pc + 1
+
+		local rc = res_use_cur[u.resource]
+		res_use_idx[rc] = i
+		res_use_cur[u.resource] = rc + 1
+		i = i + 1
+	end
+
+	// ========================================================================
+	// Stage 1: Build reverse true-data dependency edges & seed pruning roots
+	// ========================================================================
+	local rev_edge_count: u32 = 0
+	local q_head: u32 = 0
+	local q_tail: u32 = 0
+
+	// Seed side-effect passes as pruning roots
+	i = 0
+	while i < p_count do
+		if (self.passes[i].flags & PASS_FLAG_SIDE_EFFECT) ~= 0 then
+			self.passes[i].live = 1
+			heap[q_tail] = i
+			q_tail = q_tail + 1
+		end
+		i = i + 1
+	end
+
+	local r: u32 = 0
+	while r < r_count do
+		local u_begin = res_use_off[r]
+		local u_end = res_use_off[r + 1]
+		if u_begin < u_end then
+			// Coalesce duplicate (pass, r) uses in declaration order
+			local c_len: u32 = 0
+			local stamp = r + 1
+			local k = u_begin
+			while k < u_end do
+				local u = self.uses[res_use_idx[k]]
+				if pass_mark[u.pass] == stamp then
+					local slot_i = pass_slot[u.pass]
+					coal_stage[slot_i] = coal_stage[slot_i] | u.stage
+					coal_access[slot_i] = coal_access[slot_i] | u.access
+					// Discard only holds if all coalesced uses discard and none read
+					if (u.flags & USE_FLAG_DISCARD) == 0 or (coal_access[slot_i] & ACCESS_READ_MASK) ~= 0 then
+						coal_flags[slot_i] = coal_flags[slot_i] & ~USE_FLAG_DISCARD
+					end
+				else
+					pass_mark[u.pass] = stamp
+					pass_slot[u.pass] = c_len
+					coal_pass[c_len] = u.pass
+					coal_stage[c_len] = u.stage
+					coal_access[c_len] = u.access
+					local c_flg = u.flags
+					if (u.access & ACCESS_READ_MASK) ~= 0 then
+						c_flg = c_flg & ~USE_FLAG_DISCARD
+					end
+					coal_flags[c_len] = c_flg
+					c_len = c_len + 1
+				end
+				k = k + 1
+			end
+
+			// Find first and last writer among coalesced uses
+			local first_w_idx = INVALID_INDEX
+			local last_w_pass = INVALID_INDEX
+			k = 0
+			while k < c_len do
+				if (coal_access[k] & ACCESS_WRITE_MASK) ~= 0 then
+					if first_w_idx == INVALID_INDEX then
+						first_w_idx = k
+					end
+					last_w_pass = coal_pass[k]
+				end
+				k = k + 1
+			end
+
+			// If this resource is an output, root its final writer
+			local r_flags = self.resources[r].desc.flags
+			if (r_flags & RES_FLAG_OUTPUT) ~= 0 and last_w_pass ~= INVALID_INDEX then
+				if self.passes[last_w_pass].live == 0 then
+					self.passes[last_w_pass].live = 1
+					heap[q_tail] = last_w_pass
+					q_tail = q_tail + 1
+				end
+			end
+
+			// Add reverse true-data edges (consumer -> producer) for pruning:
+			//   - RAW: reader depends on its producing writer
+			//   - WAW: writer depends on previous writer unless USE_FLAG_DISCARD
+			//   (WAR is NOT a data dependency, so dead readers are never kept alive.)
+			local cur_w_pass = INVALID_INDEX
+			local r_ext = _is_external(r_flags)
+			k = 0
+			while k < c_len do
+				local p_id = coal_pass[k]
+				local acc = coal_access[k]
+				local flg = coal_flags[k]
+				local is_r = (acc & ACCESS_READ_MASK) ~= 0
+				local is_w = (acc & ACCESS_WRITE_MASK) ~= 0
+
+				if is_r and not is_w then
+					local prod = cur_w_pass
+					if prod == INVALID_INDEX and not r_ext and first_w_idx ~= INVALID_INDEX then
+						prod = coal_pass[first_w_idx]
+					end
+					if prod ~= INVALID_INDEX and prod ~= p_id then
+						rev_to[rev_edge_count] = prod
+						rev_next[rev_edge_count] = rev_head[p_id]
+						rev_head[p_id] = rev_edge_count
+						rev_edge_count = rev_edge_count + 1
+					end
+				end
+
+				if is_w then
+					if cur_w_pass ~= INVALID_INDEX and cur_w_pass ~= p_id then
+						if is_r or (flg & USE_FLAG_DISCARD) == 0 then
+							rev_to[rev_edge_count] = cur_w_pass
+							rev_next[rev_edge_count] = rev_head[p_id]
+							rev_head[p_id] = rev_edge_count
+							rev_edge_count = rev_edge_count + 1
+						end
+					end
+					cur_w_pass = p_id
+				end
+				k = k + 1
+			end
+		end
+		r = r + 1
+	end
+
+	// Backward BFS to mark all transitive dependencies live
+	while q_head < q_tail do
+		local cur = heap[q_head]
+		q_head = q_head + 1
+		local e = rev_head[cur]
+		while e ~= INVALID_INDEX do
+			local dep = rev_to[e]
+			if self.passes[dep].live == 0 then
+				self.passes[dep].live = 1
+				heap[q_tail] = dep
+				q_tail = q_tail + 1
+			end
+			e = rev_next[e]
+		end
+	end
+
+	local live_pass_count: u32 = q_tail
+	plan.live_passes = live_pass_count
+	plan.pruned_passes = p_count - live_pass_count
+
+	if live_pass_count == 0 then
+		plan.pruned_resources = r_count
+		return bt.OK
+	end
+	if plan.order == nil then
+		return bt.ERR_INVALID
+	end
+	if live_pass_count > plan.order_cap then
+		return bt.ERR_OVERFLOW
+	end
+
+	// ========================================================================
+	// Stage 2: Build forward dependency edges (RAW/WAW/WAR) on live subgraph
+	// ========================================================================
+	local fwd_edge_count: u32 = 0
+	i = 0
+	while i < p_count do
+		pass_mark[i] = 0
+		i = i + 1
+	end
+
+	r = 0
+	while r < r_count do
+		local u_begin = res_use_off[r]
+		local u_end = res_use_off[r + 1]
+		if u_begin < u_end then
+			// Coalesce uses of LIVE passes on resource r
+			local c_len: u32 = 0
+			local stamp = r + 1
+			local k = u_begin
+			while k < u_end do
+				local u = self.uses[res_use_idx[k]]
+				if self.passes[u.pass].live ~= 0 then
+					if pass_mark[u.pass] == stamp then
+						local slot_i = pass_slot[u.pass]
+						coal_stage[slot_i] = coal_stage[slot_i] | u.stage
+						coal_access[slot_i] = coal_access[slot_i] | u.access
+						if (u.flags & USE_FLAG_DISCARD) == 0 or (coal_access[slot_i] & ACCESS_READ_MASK) ~= 0 then
+							coal_flags[slot_i] = coal_flags[slot_i] & ~USE_FLAG_DISCARD
+						end
+					else
+						pass_mark[u.pass] = stamp
+						pass_slot[u.pass] = c_len
+						coal_pass[c_len] = u.pass
+						coal_stage[c_len] = u.stage
+						coal_access[c_len] = u.access
+						coal_flags[c_len] = u.flags
+						c_len = c_len + 1
+					end
+				end
+				k = k + 1
+			end
+
+			if c_len > 0 then
+				self.resources[r].live = 1
+				plan.live_resources = plan.live_resources + 1
+
+				// Find first writer and count live writers
+				local first_w_idx = INVALID_INDEX
+				local w_count: u32 = 0
+				local last_w = INVALID_INDEX
+				k = 0
+				while k < c_len do
+					if (coal_access[k] & ACCESS_WRITE_MASK) ~= 0 then
+						if first_w_idx == INVALID_INDEX then
+							first_w_idx = k
+						end
+						w_count = w_count + 1
+						last_w = coal_pass[k]
+					end
+					k = k + 1
+				end
+				self.resources[r].writer_count = w_count
+				self.resources[r].last_writer = last_w
+
+				// Transient resource read by a live pass without any live writer is a hazard
+				local r_ext = _is_external(self.resources[r].desc.flags)
+				if not r_ext and w_count == 0 then
+					return bt.ERR_HAZARD
+				end
+
+				// Emit forward RAW, WAW, and WAR edges among live passes
+				local cur_w_idx = INVALID_INDEX
+				local next_w_idx = first_w_idx
+				k = 0
+				while k < c_len do
+					local p_id = coal_pass[k]
+					local acc = coal_access[k]
+					local is_r = (acc & ACCESS_READ_MASK) ~= 0
+					local is_w = (acc & ACCESS_WRITE_MASK) ~= 0
+
+					if is_r and not is_w then
+						if cur_w_idx ~= INVALID_INDEX then
+							// RAW: cur_w -> p_id
+							local src = coal_pass[cur_w_idx]
+							fwd_to[fwd_edge_count] = p_id
+							fwd_next[fwd_edge_count] = fwd_head[src]
+							fwd_head[src] = fwd_edge_count
+							fwd_edge_count = fwd_edge_count + 1
+							indegree[p_id] = indegree[p_id] + 1
+							// WAR: p_id -> next_w (if another writer follows)
+							if next_w_idx ~= INVALID_INDEX then
+								local dst = coal_pass[next_w_idx]
+								fwd_to[fwd_edge_count] = dst
+								fwd_next[fwd_edge_count] = fwd_head[p_id]
+								fwd_head[p_id] = fwd_edge_count
+								fwd_edge_count = fwd_edge_count + 1
+								indegree[dst] = indegree[dst] + 1
+							end
+						else
+							// Pure reader before first_w_idx
+							if not r_ext and first_w_idx ~= INVALID_INDEX then
+								// Transient: must read after first_w_idx (RAW)
+								local src = coal_pass[first_w_idx]
+								fwd_to[fwd_edge_count] = p_id
+								fwd_next[fwd_edge_count] = fwd_head[src]
+								fwd_head[src] = fwd_edge_count
+								fwd_edge_count = fwd_edge_count + 1
+								indegree[p_id] = indegree[p_id] + 1
+								// Find writer after first_w_idx for WAR if any
+								local after_w = first_w_idx + 1
+								while after_w < c_len and (coal_access[after_w] & ACCESS_WRITE_MASK) == 0 do
+									after_w = after_w + 1
+								end
+								if after_w < c_len then
+									local dst = coal_pass[after_w]
+									fwd_to[fwd_edge_count] = dst
+									fwd_next[fwd_edge_count] = fwd_head[p_id]
+									fwd_head[p_id] = fwd_edge_count
+									fwd_edge_count = fwd_edge_count + 1
+									indegree[dst] = indegree[dst] + 1
+								end
+							else
+								// External: reads initial data before first_w_idx (WAR)
+								if first_w_idx ~= INVALID_INDEX then
+									local dst = coal_pass[first_w_idx]
+									fwd_to[fwd_edge_count] = dst
+									fwd_next[fwd_edge_count] = fwd_head[p_id]
+									fwd_head[p_id] = fwd_edge_count
+									fwd_edge_count = fwd_edge_count + 1
+									indegree[dst] = indegree[dst] + 1
+								end
+							end
+						end
+					end
+
+					if is_w then
+						if cur_w_idx ~= INVALID_INDEX then
+							// WAW (or RAW for read-write): cur_w -> p_id
+							local src = coal_pass[cur_w_idx]
+							fwd_to[fwd_edge_count] = p_id
+							fwd_next[fwd_edge_count] = fwd_head[src]
+							fwd_head[src] = fwd_edge_count
+							fwd_edge_count = fwd_edge_count + 1
+							indegree[p_id] = indegree[p_id] + 1
+						end
+						cur_w_idx = k
+						// Advance next_w_idx to the next writer after k
+						local nw = k + 1
+						while nw < c_len and (coal_access[nw] & ACCESS_WRITE_MASK) == 0 do
+							nw = nw + 1
+						end
+						if nw < c_len then
+							next_w_idx = nw
+						else
+							next_w_idx = INVALID_INDEX
+						end
+					end
+
+					k = k + 1
+				end
+			end
+		end
+		r = r + 1
+	end
+
+	plan.pruned_resources = r_count - plan.live_resources
+
+	// ========================================================================
+	// Stage 3: Deterministic Topological Ordering (Kahn + Min-Heap by pass id)
+	// ========================================================================
+	local heap_len: u32 = 0
+	i = 0
+	while i < p_count do
+		if self.passes[i].live ~= 0 and indegree[i] == 0 then
+			_heap_push(heap, &heap_len, i)
+		end
+		i = i + 1
+	end
+
+	local out_count: u32 = 0
+	while heap_len > 0 do
+		local p_id = _heap_pop(heap, &heap_len)
+		plan.order[out_count] = p_id
+		self.passes[p_id].exec_order = out_count
+		out_count = out_count + 1
+
+		local e = fwd_head[p_id]
+		while e ~= INVALID_INDEX do
+			local dst = fwd_to[e]
+			local deg = indegree[dst] - 1
+			indegree[dst] = deg
+			if deg == 0 then
+				_heap_push(heap, &heap_len, dst)
+			end
+			e = fwd_next[e]
+		end
+	end
+
+	// Cycle detection among live passes
+	if out_count ~= live_pass_count then
+		return bt.ERR_HAZARD
+	end
+	plan.order_count = out_count
+
+	// ========================================================================
+	// Stage 4: Resource Lifetime Intervals & Transient Slot Aliasing
+	// ========================================================================
+	i = 0
+	while i < u_count do
+		local u = self.uses[i]
+		local p = self.passes[u.pass]
+		if p.live ~= 0 then
+			local ex = p.exec_order
+			local res = &self.resources[u.resource]
+			if res.first_exec == INVALID_INDEX or ex < res.first_exec then
+				res.first_exec = ex
+			end
+			if res.last_exec == INVALID_INDEX or ex > res.last_exec then
+				res.last_exec = ex
+			end
+		end
+		i = i + 1
+	end
+
+	// Gather live aliasable transient resources
+	local trans_count: u32 = 0
+	r = 0
+	while r < r_count do
+		local res = &self.resources[r]
+		if res.live ~= 0 and _is_transient_aliasable(res.desc.flags) then
+			trans_order[trans_count] = r
+			trans_count = trans_count + 1
+			plan.unaliased_transient_bytes = plan.unaliased_transient_bytes + res.desc.bytes
+		end
+		r = r + 1
+	end
+	plan.transient_resources = trans_count
+
+	// Insertion-sort transient resources by (first_exec, res_id) for deterministic aliasing
+	i = 1
+	while i < trans_count do
+		local key_r = trans_order[i]
+		local key_first = self.resources[key_r].first_exec
+		local j = i
+		while j > 0 do
+			local prev_r = trans_order[j - 1]
+			local prev_first = self.resources[prev_r].first_exec
+			if prev_first < key_first or (prev_first == key_first and prev_r < key_r) then
+				break
+			end
+			trans_order[j] = prev_r
+			j = j - 1
+		end
+		trans_order[j] = key_r
+		i = i + 1
+	end
+
+	// Assign physical transient slots (best-fit size for buffers, exact match for textures)
+	i = 0
+	while i < trans_count do
+		local res_id = trans_order[i]
+		local res = &self.resources[res_id]
+		local best_slot = INVALID_INDEX
+		local best_fit_ge: bool = false
+		local best_bytes: u64 = 0
+
+		local sl: u32 = 0
+		while sl < plan.slot_count do
+			local slot_ref = &plan.slots[sl]
+			if slot_ref.last_exec < res.first_exec and slot_ref.kind == res.desc.kind and slot_ref.mem_flags == res.desc.mem_flags then
+				local compat: bool = false
+				if res.desc.kind == RESOURCE_BUFFER then
+					compat = true
+				else
+					if slot_ref.format == res.desc.format and slot_ref.width == res.desc.width and slot_ref.height == res.desc.height and slot_ref.layers == res.desc.layers and slot_ref.mips == res.desc.mips then
+						compat = true
+					end
+				end
+				if compat then
+					if best_slot == INVALID_INDEX then
+						best_slot = sl
+						best_fit_ge = slot_ref.bytes >= res.desc.bytes
+						best_bytes = slot_ref.bytes
+					else
+						local cur_ge = slot_ref.bytes >= res.desc.bytes
+						if cur_ge and not best_fit_ge then
+							best_slot = sl
+							best_fit_ge = true
+							best_bytes = slot_ref.bytes
+						else
+							if cur_ge and best_fit_ge and slot_ref.bytes < best_bytes then
+								best_slot = sl
+								best_bytes = slot_ref.bytes
+							else
+								if not cur_ge and not best_fit_ge and slot_ref.bytes > best_bytes then
+									best_slot = sl
+									best_bytes = slot_ref.bytes
+								end
+							end
+						end
+					end
+				end
+			end
+			sl = sl + 1
+		end
+
+		if best_slot ~= INVALID_INDEX then
+			local slot_ref = &plan.slots[best_slot]
+			slot_ref.last_exec = res.last_exec
+			slot_ref.reuse_count = slot_ref.reuse_count + 1
+			if res.desc.bytes > slot_ref.bytes then
+				slot_ref.bytes = res.desc.bytes
+			end
+			res.slot = best_slot
+			plan.aliased_reuses = plan.aliased_reuses + 1
+		else
+			if plan.slots == nil or plan.slot_count >= plan.slot_cap then
+				return bt.ERR_OVERFLOW
+			end
+			local new_sl = plan.slot_count
+			plan.slot_count = new_sl + 1
+			plan.slots[new_sl] = {
+				kind = res.desc.kind,
+				format = res.desc.format,
+				width = res.desc.width,
+				height = res.desc.height,
+				layers = res.desc.layers,
+				mips = res.desc.mips,
+				mem_flags = res.desc.mem_flags,
+				reuse_count = 1,
+				bytes = res.desc.bytes,
+				first_exec = res.first_exec,
+				last_exec = res.last_exec
+			}
+			res.slot = new_sl
+		end
+		i = i + 1
+	end
+
+	// Compute peak transient memory across allocated physical slots
+	i = 0
+	while i < plan.slot_count do
+		plan.peak_transient_bytes = plan.peak_transient_bytes + plan.slots[i].bytes
+		i = i + 1
+	end
+
+	// ========================================================================
+	// Stage 5: Hazard & Barrier Planning (RAW, WAR, WAW, ALIAS + Redundancy Elision)
+	// ========================================================================
+	r = 0
+	while r < r_count do
+		res_last_w_exec[r] = INVALID_INDEX
+		res_last_w_pass[r] = INVALID_INDEX
+		res_last_w_stage[r] = 0
+		res_last_w_access[r] = 0
+		res_last_r_exec[r] = INVALID_INDEX
+		res_last_r_pass[r] = INVALID_INDEX
+		res_last_r_stage[r] = 0
+		res_last_r_access[r] = 0
+		slot_owner_res[r] = INVALID_INDEX
+		slot_owner_exec[r] = INVALID_INDEX
+		slot_owner_pass[r] = INVALID_INDEX
+		slot_owner_stage[r] = 0
+		slot_owner_access[r] = 0
+		r = r + 1
+	end
+
+	local last_barrier_exec: [6]u32
+	i = 0
+	while i < 6 do
+		last_barrier_exec[i] = INVALID_INDEX
+		i = i + 1
+	end
+
+	local ex_idx: u32 = 0
+	while ex_idx < out_count do
+		local p_id = plan.order[ex_idx]
+		local p_ref = &self.passes[p_id]
+		local u_begin = pass_use_off[p_id]
+		local u_end = pass_use_off[p_id + 1]
+		local b_first = plan.barrier_count
+		local pass_mask: u32 = 0
+
+		// First pass over this pass's uses: detect hazards against prior state
+		local k = u_begin
+		while k < u_end do
+			local u = self.uses[pass_use_idx[k]]
+			local res_id = u.resource
+			local res_slot = self.resources[res_id].slot
+			local is_r = (u.access & ACCESS_READ_MASK) ~= 0
+			local is_w = (u.access & ACCESS_WRITE_MASK) ~= 0
+
+			// 1. Physical transient slot aliasing hazard (slot switched logical owner)
+			if res_slot ~= INVALID_INDEX then
+				local prev_res = slot_owner_res[res_slot]
+				if prev_res ~= INVALID_INDEX and prev_res ~= res_id then
+					local prev_ex = slot_owner_exec[res_slot]
+					local need = _compute_barrier_mask(
+						slot_owner_stage[res_slot],
+						slot_owner_access[res_slot],
+						u.stage,
+						u.access
+					)
+					if not _barrier_covered(need, prev_ex, &last_barrier_exec[0]) then
+						local rc = _emit_barrier(
+							plan,
+							slot_owner_pass[res_slot],
+							p_id,
+							res_id,
+							res_slot,
+							HAZARD_ALIAS,
+							slot_owner_stage[res_slot],
+							u.stage,
+							slot_owner_access[res_slot],
+							u.access,
+							need
+						)
+						if rc ~= bt.OK then return rc end
+						pass_mask = pass_mask | need
+					end
+				end
+			end
+
+			// 2. Logical resource RAW hazard
+			if is_r and res_last_w_exec[res_id] ~= INVALID_INDEX then
+				local w_ex = res_last_w_exec[res_id]
+				local need = _compute_barrier_mask(
+					res_last_w_stage[res_id],
+					res_last_w_access[res_id],
+					u.stage,
+					u.access
+				)
+				if not _barrier_covered(need, w_ex, &last_barrier_exec[0]) then
+					local rc = _emit_barrier(
+						plan,
+						res_last_w_pass[res_id],
+						p_id,
+						res_id,
+						res_slot,
+						HAZARD_RAW,
+						res_last_w_stage[res_id],
+						u.stage,
+						res_last_w_access[res_id],
+						u.access,
+						need
+					)
+					if rc ~= bt.OK then return rc end
+					pass_mask = pass_mask | need
+				end
+			end
+
+			// 3. Logical resource WAR / WAW hazard
+			if is_w then
+				local has_war: bool = false
+				if res_last_r_exec[res_id] ~= INVALID_INDEX then
+					if res_last_w_exec[res_id] == INVALID_INDEX or res_last_r_exec[res_id] >= res_last_w_exec[res_id] then
+						has_war = true
+					end
+				end
+				if has_war then
+					local r_ex = res_last_r_exec[res_id]
+					local need = _compute_barrier_mask(
+						res_last_r_stage[res_id],
+						res_last_r_access[res_id],
+						u.stage,
+						u.access
+					)
+					if not _barrier_covered(need, r_ex, &last_barrier_exec[0]) then
+						local rc = _emit_barrier(
+							plan,
+							res_last_r_pass[res_id],
+							p_id,
+							res_id,
+							res_slot,
+							HAZARD_WAR,
+							res_last_r_stage[res_id],
+							u.stage,
+							res_last_r_access[res_id],
+							u.access,
+							need
+						)
+						if rc ~= bt.OK then return rc end
+						pass_mask = pass_mask | need
+					end
+				else
+					if res_last_w_exec[res_id] ~= INVALID_INDEX then
+						local w_ex = res_last_w_exec[res_id]
+						local need = _compute_barrier_mask(
+							res_last_w_stage[res_id],
+							res_last_w_access[res_id],
+							u.stage,
+							u.access
+						)
+						if not _barrier_covered(need, w_ex, &last_barrier_exec[0]) then
+							local rc = _emit_barrier(
+								plan,
+								res_last_w_pass[res_id],
+								p_id,
+								res_id,
+								res_slot,
+								HAZARD_WAW,
+								res_last_w_stage[res_id],
+								u.stage,
+								res_last_w_access[res_id],
+								u.access,
+								need
+							)
+							if rc ~= bt.OK then return rc end
+							pass_mask = pass_mask | need
+						end
+					end
+				end
+			end
+
+			k = k + 1
+		end
+
+		// Commit this pass's barrier mask and update global barrier timestamps
+		p_ref.before_barrier = pass_mask
+		p_ref.barrier_first = b_first
+		p_ref.barrier_count = plan.barrier_count - b_first
+		if pass_mask ~= 0 then
+			plan.barrier_passes = plan.barrier_passes + 1
+			_record_barrier_exec(pass_mask, ex_idx, &last_barrier_exec[0])
+		end
+
+		// Second pass over this pass's uses: update resource & physical slot state
+		k = u_begin
+		while k < u_end do
+			local u = self.uses[pass_use_idx[k]]
+			local res_id = u.resource
+			local res_slot = self.resources[res_id].slot
+			local is_r = (u.access & ACCESS_READ_MASK) ~= 0
+			local is_w = (u.access & ACCESS_WRITE_MASK) ~= 0
+
+			if is_w then
+				if res_last_w_exec[res_id] == ex_idx then
+					res_last_w_stage[res_id] = res_last_w_stage[res_id] | u.stage
+					res_last_w_access[res_id] = res_last_w_access[res_id] | u.access
+				else
+					res_last_w_exec[res_id] = ex_idx
+					res_last_w_pass[res_id] = p_id
+					res_last_w_stage[res_id] = u.stage
+					res_last_w_access[res_id] = u.access
+				end
+			end
+			// Readers on independent stages remain outstanding until the next write.
+			if is_w and res_last_r_exec[res_id] ~= ex_idx then
+				res_last_r_stage[res_id] = 0
+				res_last_r_access[res_id] = 0
+			end
+			if is_r then
+				res_last_r_exec[res_id] = ex_idx
+				res_last_r_pass[res_id] = p_id
+				res_last_r_stage[res_id] = res_last_r_stage[res_id] | u.stage
+				res_last_r_access[res_id] = res_last_r_access[res_id] | u.access
+			end
+			if res_last_r_exec[res_id] == ex_idx and res_last_w_exec[res_id] == ex_idx then
+				res_last_r_stage[res_id] = res_last_r_stage[res_id] | res_last_w_stage[res_id]
+				res_last_r_access[res_id] = res_last_r_access[res_id] | res_last_w_access[res_id]
+			end
+			if res_slot ~= INVALID_INDEX then
+				if slot_owner_res[res_slot] == res_id and (not is_w or slot_owner_exec[res_slot] == ex_idx) then
+					slot_owner_stage[res_slot] = slot_owner_stage[res_slot] | u.stage
+					slot_owner_access[res_slot] = slot_owner_access[res_slot] | u.access
+				else
+					slot_owner_stage[res_slot] = u.stage
+					slot_owner_access[res_slot] = u.access
+				end
+				slot_owner_res[res_slot] = res_id
+				slot_owner_exec[res_slot] = ex_idx
+				slot_owner_pass[res_slot] = p_id
+			end
+			k = k + 1
+		end
+
+		ex_idx = ex_idx + 1
+	end
+
+	return bt.OK
+end
+
+end

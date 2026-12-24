@@ -8,18 +8,18 @@ The middle column names usable Bifrost paths, including opt-in modules. The last
 
 | Area | Available in Bifrost | Not automatic or not covered |
 | --- | --- | --- |
-| 2D composition | Ordered quad batches, atlas regions, viewport-culled tilemaps, tint, flip, scale, pivot rotation, scissors, three/nine-slice, overlay passes | Retained canvas tree, tilemap streaming, arbitrary masks |
+| 2D composition | Retained clipped hierarchy, hit testing, ordered quad batches, atlas regions, viewport-culled tilemaps, tint, flip, scale, pivot rotation, scissors, three/nine-slice, overlay passes | Tilemap streaming, arbitrary masks |
 | Vector drawing | Gradients, borders, rounded rectangles, shadows, discs, joined polylines, quadratic and cubic Bezier strokes | General path fills, dash patterns, antialiased stroke joins |
 | Text | R8, SDF and MSDF glyph quads | Shaping, layout, fallback and atlas management remain upstream |
 | Scene and cameras | Hierarchy, transforms, layers, perspective, orthographic, reverse Z, orbit, projection and rays | Stereo/multiview, camera rigs and camera-relative large worlds |
-| Geometry | Procedural meshes, submeshes, static merging, dynamic streams, instancing, indirect lists and distance detail levels | Automatic merging of arbitrary materials, meshlets, streaming terrain |
+| Geometry | Heightfields, procedural meshes, submeshes, static merging, dynamic streams, instancing, indirect lists and distance detail levels | Automatic merging of arbitrary materials, meshlets, streaming terrain |
 | Visibility | Sphere/frustum tests, opaque blocker volumes, sorted transparency, CPU/compute frustum compaction | Depth-pyramid occlusion, hardware visibility queries, spatial acceleration and LOD hysteresis |
 | Interaction | Object IDs, MRT or separate picking, ray/sphere and ray/box tests | Triangle acceleration structures, asynchronous pick queues |
 | Materials | Basic, standard, textured variants, alpha cutout, per-stage uniforms, custom Hydro pairs, cached pipelines | Material graph compiler, reflection-driven binding and hot reload |
 | Lighting | Ambient, directional, point, spotlight cones, opt-in forward light texture, directional and projected spotlight PCF, instance-map casters | Clustered lighting, point shadows, multiple simultaneous shadow maps, cascades, area lights, probes and image-based lighting |
 | Motion | Clips, mixer, quaternion transforms, CPU skinning, packed joint matrices, deterministic CPU particles with billboard, point and instance outputs | Automatic GPU skinning selection, morph tracks, GPU particle simulation |
 | Assets | OBJ, GLB, MEX, packed texture adapters, mip generation/upload, texture cache | Background streaming, virtual textures, full glTF extension coverage |
-| Frame effects | Offscreen targets, fog, sky, HDR, bloom, blur, tone mapping, FXAA, four-tap resolve, lens shader, custom passes | Render graph scheduling, native multisample attachments, temporal AA, motion vectors, SSAO and reflections |
+| Frame effects | Render graph scheduling and transient planning, offscreen targets, fog, sky, HDR, bloom, blur, tone mapping, FXAA, four-tap resolve, lens shader, custom passes | Automatic graph execution, native multisample attachments, temporal AA, motion vectors, SSAO and reflections |
 | Shader stages | Hydro vertex, fragment and compute; varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. No general Core storage-image, tessellation, mesh or ray pipeline contract |
 | Execution | Buffers, textures, slabs, commands, copies, fills, barriers, queues, fences, timestamps, swapchains | Backend-specific restrictions on copying, formats, synchronization and presentation; no universal sparse residency contract |
 | Diagnostics | Debug lines/points, GPU profiler, frame hashes, SIM, VAPOR, Defogger and packet tests | Per-device silicon coverage is separate from cross-compilation |
@@ -60,7 +60,13 @@ Emit `ergo.anim`. Initialize a `ParticleSystem` with `particle_system_init(&syst
 
 `particle_build_billboards` needs four vertices and six indices per survivor. Set the camera handedness to match custom matrices. `particle_build_points` needs one vertex per survivor. For `standard_inst_vs`, `particle_pack_rgba32f_tex` writes four tight rows of RGBA32F (affine transform plus tint); upload the returned live width, not capacity. These builders reject short buffers without partial writes. See [the rendering tests](../tests/test_bifrost_ergo.sh).
 
-### Forward lighting
+### Optional Ergo modules
+
+- [Canvas](../tests/test_bifrost_canvas.sh): import `std/bifrost/ergo_canvas.asm`, emit its `text` alongside `ui2d.text`. Supply a node array, add groups and primitives, and use setters to invalidate layout. `hit_test_detail` returns local coordinates. `emit_batches` appends in painter order to a begun batcher; discard the partial batch on failure.
+- [Render graph](../tests/test_bifrost_graph.sh): import `std/bifrost/ergo_graph.asm` and emit `text`. Declare resources, passes and uses, then call `Graph.compile` with caller-owned `Plan` arrays and `scratch_bytes` workspace. Mark required outputs and side effects. Allocate one resource per planned transient slot, walk `order`, and apply each `before_barrier` before recording that pass. The plan does not allocate GPU memory, submit queues or provide cross-queue fences.
+- [Terrain](../tests/test_bifrost_ergo.sh): `ergo.terrain_geometry` builds a +Y-facing mesh from a row-major `TerrainDesc.heights` grid. `spacing` is world distance per sample. Zero `segs_x`/`segs_z` preserves input resolution; other values resample bilinearly over the same extent.
+
+## Forward lighting
 
 The small standard path uses one directional and one point light plus ambient. For `standard_multilight_fs`, pair it with a compatible `StandardLink` vertex shader. `scene_pack_lights_tex(&scene, dst, capacity)` returns `(status, width)`. Reserve `capacity * LIGHT_TEX_ROWS * 4` floats. On overflow the required width is returned without writing. Upload **width**, not capacity, by four RGBA32F rows, nearest sampling, no mips, slot 0. Repack after changes; the light list must agree with the draw uniforms. At zero width there are no light samples.
 

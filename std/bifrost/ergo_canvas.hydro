@@ -1,0 +1,1095 @@
+// std/bifrost/ergo_canvas.hydro — Authoritative Hydro Source for Bifrost Retained 2D Canvas
+// Compiles deterministically to `std/bifrost/ergo_canvas.asm` via:
+//   ./hydro compile --reproducible std/bifrost/ergo_canvas.hydro -o std/bifrost/ergo_canvas.asm
+// Layer 1 freestanding (imports `std/bifrost/types.asm` & `std/bifrost/ui2d.asm` only):
+// 0 syscalls, 0 hidden globals, 0-byte import, caller-owned node arena (zero artificial caps).
+//   - Retained hierarchy: parent/first_child/last_child/next_sibling links, cycle-checked reparenting,
+//     dirty-tracked preorder resolution with stackless traversal (no depth cap, 0 recursion).
+//   - Hierarchical translate + non-negative axis-aligned scale, inherited visibility.
+//   - Effective axis-aligned clip = root viewport ∩ every ancestor `FLAG_CLIP` node rect.
+//   - Hit testing: topmost hit by painter order, clip/visibility aware, local-coordinate detail,
+//     disc circle + sprite-rotation exact tests, and bounded front-to-back hit stack.
+//   - Ordered batch emission: painter-order preorder traversal directly through existing `ui2d`
+//     primitives (rect, rounded, border, outline, shadow, disc, sprite, gradient), scissor per
+//     effective clip and coalesced (texture, scissor) sub-batches owned by `Ui2dBatcher`.
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/ui2d.asm" as ui2d
+
+export const NODE_NONE: u32 = 0xFFFFFFFF
+export const NODE_ROOT: u32 = 0
+
+// Node flags
+export const FLAG_VISIBLE: u32 = 1
+export const FLAG_HIT:     u32 = 2
+export const FLAG_CLIP:    u32 = 4
+
+// Node primitive kinds (each emits through the matching existing ui2d primitive)
+export const NONE:    u32 = 0
+export const RECT:    u32 = 1
+export const ROUNDED: u32 = 2
+export const BORDER:  u32 = 3
+export const OUTLINE: u32 = 4
+export const SHADOW:  u32 = 5
+export const DISC:    u32 = 6
+export const SPRITE:  u32 = 7
+export const GRADIENT:    u32 = 8
+
+// Primitive options (SPRITE: FLIP_H/FLIP_V; DISC: TEXTURED)
+export const OPT_FLIP_H:   u32 = 1
+export const OPT_FLIP_V:   u32 = 2
+export const OPT_TEXTURED: u32 = 1
+
+const _KIND_MAX: u32 = GRADIENT
+const CANVAS_MAX_DIM: u32 = 0x7FFFFFFF
+
+// ============================================================================
+// Caller-Owned Retained Node & Canvas POD Types
+// ============================================================================
+
+// 160-byte retained node. Layout fields are mutated through the setters; resolved
+// fields are refreshed by `resolve` and are read-only to callers.
+export struct Node
+	// hierarchy linkage
+	parent:       u32
+	first_child:  u32
+	last_child:   u32
+	next_sibling: u32
+	prev_sibling: u32
+	// retained state
+	kind:         u32
+	flags:        u32
+	// local placement rect (parent coordinate space)
+	x:            f32
+	y:            f32
+	w:            f32
+	h:            f32
+	// local non-negative axis-aligned scale
+	scale_x:      f32
+	scale_y:      f32
+	// paint parameters (interpretation depends on `kind`)
+	radius:       f32
+	border_px:    f32
+	blur_px:      f32
+	u0:           f32
+	v0:           f32
+	u1:           f32
+	v1:           f32
+	rgba:         u32
+	c_tr:         u32
+	c_br:         u32
+	c_bl:         u32
+	options:      u32
+	angle:        f32
+	pivot_x:      f32
+	pivot_y:      f32
+	// resolved world-space cache
+	world_x:      f32
+	world_y:      f32
+	world_w:      f32
+	world_h:      f32
+	world_sx:     f32
+	world_sy:     f32
+	clip_x0:      f32
+	clip_y0:      f32
+	clip_x1:      f32
+	clip_y1:      f32
+	order:        u32
+	visible:      u32
+end
+const assert(sizeof(Node) == 160)
+
+export struct Canvas
+	nodes:      *Node
+	node_cap:   u32
+	node_count: u32
+	width:      u32
+	height:     u32
+	dirty:      u32
+	_pad0:      u32
+end
+const assert(sizeof(Canvas) == 32)
+
+export struct Hit
+	node:    u32
+	order:   u32
+	local_x: f32
+	local_y: f32
+end
+const assert(sizeof(Hit) == 16)
+
+export struct Bounds
+	x:       f32
+	y:       f32
+	w:       f32
+	h:       f32
+	clip_x:  f32
+	clip_y:  f32
+	clip_w:  f32
+	clip_h:  f32
+	visible: u32
+	order:   u32
+end
+const assert(sizeof(Bounds) == 40)
+
+region text
+
+// ============================================================================
+// Private Freestanding Helpers
+// ============================================================================
+
+function _f32_is_finite(v: f32): bool
+	return (v - v) == 0.0
+end
+
+function _geom_ok(x: f32, y: f32, w: f32, h: f32): bool
+	if not _f32_is_finite(x) or not _f32_is_finite(y) then return false end
+	if not _f32_is_finite(w) or not _f32_is_finite(h) then return false end
+	return w >= 0.0 and h >= 0.0
+end
+
+function _node_at(c: *Canvas, idx: u32): *Node
+	if c == nil or c.nodes == nil or idx >= c.node_count then return nil end
+	return &c.nodes[idx as usize]
+end
+
+function _node_at_const(c: *const Canvas, idx: u32): *const Node
+	if c == nil or c.nodes == nil or idx >= c.node_count then return nil end
+	return &c.nodes[idx as usize]
+end
+
+function _init_root(c: *Canvas)
+	local root = &c.nodes[0]
+	root.* = {
+		parent       = NODE_NONE,
+		first_child  = NODE_NONE,
+		last_child   = NODE_NONE,
+		next_sibling = NODE_NONE,
+		prev_sibling = NODE_NONE,
+		kind         = NONE,
+		flags        = FLAG_VISIBLE | FLAG_CLIP,
+		x            = 0.0,
+		y            = 0.0,
+		w            = c.width as f32,
+		h            = c.height as f32,
+		scale_x      = 1.0,
+		scale_y      = 1.0,
+		rgba         = 0xFFFFFFFF,
+		c_tr         = 0xFFFFFFFF,
+		c_br         = 0xFFFFFFFF,
+		c_bl         = 0xFFFFFFFF,
+		pivot_x      = 0.5,
+		pivot_y      = 0.5,
+		u1           = 1.0,
+		v1           = 1.0,
+		..0
+	}
+end
+
+// Range-reduced sincos(rad), matching ui2d.hydro (accurate to < 1e-6).
+function _sincos(rad: f32): (f32, f32)
+	local pi: f32 = 3.14159265
+	local two_pi: f32 = 6.28318530
+	local inv_two_pi: f32 = 0.15915494
+	local k = (rad * inv_two_pi) as i32
+	local x = rad - (k as f32) * two_pi
+	if x > pi then
+		x = x - two_pi
+	elseif x < -pi then
+		x = x + two_pi
+	end
+	local half_pi: f32 = 1.57079633
+	local cos_sign: f32 = 1.0
+	if x > half_pi then
+		x = pi - x
+		cos_sign = -1.0
+	elseif x < -half_pi then
+		x = -pi - x
+		cos_sign = -1.0
+	end
+	local x2 = x * x
+	local sn = x * (1.0 + x2 * (-0.16666667 + x2 * (0.0083333338 + x2 * (-0.0001984127 + x2 * (0.0000027557319 - x2 * 0.000000025052108)))))
+	local cs = cos_sign * (1.0 + x2 * (-0.5 + x2 * (0.041666668 + x2 * (-0.0013888889 + x2 * (0.000024801587 - x2 * 0.00000027557319)))))
+	return sn, cs
+end
+
+// Effective clips are always intersected with the root viewport, so values are
+// finite and in [0, width] / [0, height] — truncation toward zero == floor.
+function _floor_i32_nonneg(v: f32): i32
+	return v as i32
+end
+
+function _ceil_i32_nonneg(v: f32): i32
+	local i = v as i32
+	if (i as f32) < v then
+		i = i + 1
+	end
+	return i
+end
+
+function _link_last(c: *Canvas, idx: u32, parent: u32)
+	local nd = &c.nodes[idx as usize]
+	local pa = &c.nodes[parent as usize]
+	nd.parent = parent
+	nd.prev_sibling = pa.last_child
+	nd.next_sibling = NODE_NONE
+	if pa.last_child == NODE_NONE then
+		pa.first_child = idx
+	else
+		local tail = &c.nodes[pa.last_child as usize]
+		tail.next_sibling = idx
+	end
+	pa.last_child = idx
+end
+
+function _alloc(c: *Canvas, parent: u32, kind: u32): u32
+	if c == nil or c.nodes == nil then return NODE_NONE end
+	if kind > _KIND_MAX then return NODE_NONE end
+	if parent >= c.node_count then return NODE_NONE end
+	if c.node_count >= c.node_cap then return NODE_NONE end
+	local idx = c.node_count
+	c.node_count = idx + 1
+	local nd = &c.nodes[idx as usize]
+	nd.* = {
+		parent       = NODE_NONE,
+		first_child  = NODE_NONE,
+		last_child   = NODE_NONE,
+		next_sibling = NODE_NONE,
+		prev_sibling = NODE_NONE,
+		kind         = kind,
+		flags        = FLAG_VISIBLE | FLAG_HIT,
+		scale_x      = 1.0,
+		scale_y      = 1.0,
+		rgba         = 0xFFFFFFFF,
+		c_tr         = 0xFFFFFFFF,
+		c_br         = 0xFFFFFFFF,
+		c_bl         = 0xFFFFFFFF,
+		pivot_x      = 0.5,
+		pivot_y      = 0.5,
+		u1           = 1.0,
+		v1           = 1.0,
+		..0
+	}
+	_link_last(c, idx, parent)
+	c.dirty = 1
+	return idx
+end
+
+// ============================================================================
+// Canvas Lifecycle & Hierarchy
+// ============================================================================
+
+export function init(c: *Canvas, nodes: *Node, node_cap: u32, width: u32, height: u32): i32
+	if c == nil or nodes == nil or node_cap == 0 then return bt.ERR_INVALID end
+	if width == 0 or height == 0 or width > CANVAS_MAX_DIM or height > CANVAS_MAX_DIM then
+		return bt.ERR_INVALID
+	end
+	if node_cap == NODE_NONE then return bt.ERR_INVALID end
+	c.nodes      = nodes
+	c.node_cap   = node_cap
+	c.node_count = 1
+	c.width      = width
+	c.height     = height
+	c.dirty      = 1
+	c._pad0      = 0
+	_init_root(c)
+	return bt.OK
+end
+
+export function reset(c: *Canvas): i32
+	if c == nil or c.nodes == nil or c.node_cap == 0 then return bt.ERR_INVALID end
+	c.node_count = 1
+	c.dirty = 1
+	_init_root(c)
+	return bt.OK
+end
+
+export function set_viewport(c: *Canvas, width: u32, height: u32): i32
+	if c == nil or c.nodes == nil then return bt.ERR_INVALID end
+	if width == 0 or height == 0 or width > CANVAS_MAX_DIM or height > CANVAS_MAX_DIM then
+		return bt.ERR_INVALID
+	end
+	c.width  = width
+	c.height = height
+	local root = &c.nodes[0]
+	root.w = width as f32
+	root.h = height as f32
+	c.dirty = 1
+	return bt.OK
+end
+
+export function invalidate(c: *Canvas)
+	if c ~= nil then
+		c.dirty = 1
+	end
+end
+
+export function add_node(c: *Canvas, parent: u32, kind: u32): u32
+	return _alloc(c, parent, kind)
+end
+
+export function add_group(c: *Canvas, parent: u32): u32
+	return _alloc(c, parent, NONE)
+end
+
+export function add_rect(c: *Canvas, parent: u32, x: f32, y: f32, w: f32, h: f32, rgba: u32): u32
+	if not _geom_ok(x, y, w, h) then return NODE_NONE end
+	local idx = _alloc(c, parent, RECT)
+	if idx == NODE_NONE then return NODE_NONE end
+	local nd = &c.nodes[idx as usize]
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	nd.rgba = rgba
+	return idx
+end
+
+export function add_rounded(c: *Canvas, parent: u32, x: f32, y: f32, w: f32, h: f32, radius: f32, rgba: u32): u32
+	if not _geom_ok(x, y, w, h) or not _f32_is_finite(radius) or radius < 0.0 then return NODE_NONE end
+	local idx = _alloc(c, parent, ROUNDED)
+	if idx == NODE_NONE then return NODE_NONE end
+	local nd = &c.nodes[idx as usize]
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	nd.radius = radius
+	nd.rgba = rgba
+	return idx
+end
+
+export function add_border(c: *Canvas, parent: u32, x: f32, y: f32, w: f32, h: f32, radius: f32, border_px: f32, rgba: u32): u32
+	if not _geom_ok(x, y, w, h) then return NODE_NONE end
+	if not _f32_is_finite(radius) or radius < 0.0 then return NODE_NONE end
+	if not _f32_is_finite(border_px) or border_px < 0.0 then return NODE_NONE end
+	local idx = _alloc(c, parent, BORDER)
+	if idx == NODE_NONE then return NODE_NONE end
+	local nd = &c.nodes[idx as usize]
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	nd.radius = radius
+	nd.border_px = border_px
+	nd.rgba = rgba
+	return idx
+end
+
+export function add_outline(c: *Canvas, parent: u32, x: f32, y: f32, w: f32, h: f32, thickness: f32, rgba: u32): u32
+	if not _geom_ok(x, y, w, h) or not _f32_is_finite(thickness) or thickness < 0.0 then return NODE_NONE end
+	local idx = _alloc(c, parent, OUTLINE)
+	if idx == NODE_NONE then return NODE_NONE end
+	local nd = &c.nodes[idx as usize]
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	nd.border_px = thickness
+	nd.rgba = rgba
+	return idx
+end
+
+export function add_shadow(c: *Canvas, parent: u32, x: f32, y: f32, w: f32, h: f32, blur_px: f32, rgba: u32): u32
+	if not _geom_ok(x, y, w, h) or not _f32_is_finite(blur_px) or blur_px < 0.0 then return NODE_NONE end
+	local idx = _alloc(c, parent, SHADOW)
+	if idx == NODE_NONE then return NODE_NONE end
+	local nd = &c.nodes[idx as usize]
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	nd.blur_px = blur_px
+	nd.rgba = rgba
+	return idx
+end
+
+export function add_disc(c: *Canvas, parent: u32, x: f32, y: f32, w: f32, h: f32, rgba: u32): u32
+	if not _geom_ok(x, y, w, h) then return NODE_NONE end
+	local idx = _alloc(c, parent, DISC)
+	if idx == NODE_NONE then return NODE_NONE end
+	local nd = &c.nodes[idx as usize]
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	nd.rgba = rgba
+	return idx
+end
+
+export function add_sprite(c: *Canvas, parent: u32, x: f32, y: f32, w: f32, h: f32, u0: f32, v0: f32, u1: f32, v1: f32, rgba: u32, options: u32): u32
+	if not _geom_ok(x, y, w, h) then return NODE_NONE end
+	if not _f32_is_finite(u0) or not _f32_is_finite(v0) then return NODE_NONE end
+	if not _f32_is_finite(u1) or not _f32_is_finite(v1) then return NODE_NONE end
+	local idx = _alloc(c, parent, SPRITE)
+	if idx == NODE_NONE then return NODE_NONE end
+	local nd = &c.nodes[idx as usize]
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	nd.u0 = u0
+	nd.v0 = v0
+	nd.u1 = u1
+	nd.v1 = v1
+	nd.rgba = rgba
+	nd.options = options
+	return idx
+end
+
+export function add_grad(c: *Canvas, parent: u32, x: f32, y: f32, w: f32, h: f32, c_tl: u32, c_tr: u32, c_br: u32, c_bl: u32): u32
+	if not _geom_ok(x, y, w, h) then return NODE_NONE end
+	local idx = _alloc(c, parent, GRADIENT)
+	if idx == NODE_NONE then return NODE_NONE end
+	local nd = &c.nodes[idx as usize]
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	nd.rgba = c_tl
+	nd.c_tr = c_tr
+	nd.c_br = c_br
+	nd.c_bl = c_bl
+	return idx
+end
+
+export function set_parent(c: *Canvas, node: u32, parent: u32): i32
+	if c == nil or c.nodes == nil then return bt.ERR_INVALID end
+	if node == NODE_ROOT or node >= c.node_count then return bt.ERR_INVALID end
+	if parent >= c.node_count or parent == node then return bt.ERR_INVALID end
+	local nd = &c.nodes[node as usize]
+	if nd.parent == parent then return bt.OK end
+
+	// Reject cycles: parent's ancestor chain must never contain `node`.
+	local walk = parent
+	local guard: u32 = 0
+	while walk ~= NODE_NONE do
+		if walk == node then return bt.ERR_INVALID end
+		if walk >= c.node_count then return bt.ERR_INVALID end
+		walk = c.nodes[walk as usize].parent
+		guard = guard + 1
+		if guard > c.node_count then return bt.ERR_INVALID end
+	end
+
+	// Unlink from old parent.
+	local old_parent = nd.parent
+	if old_parent >= c.node_count then return bt.ERR_INVALID end
+	local op = &c.nodes[old_parent as usize]
+	local prev = nd.prev_sibling
+	local next = nd.next_sibling
+	if prev ~= NODE_NONE then
+		if prev >= c.node_count then return bt.ERR_INVALID end
+		local pn = &c.nodes[prev as usize]
+		pn.next_sibling = next
+	else
+		op.first_child = next
+	end
+	if next ~= NODE_NONE then
+		if next >= c.node_count then return bt.ERR_INVALID end
+		local nn = &c.nodes[next as usize]
+		nn.prev_sibling = prev
+	else
+		op.last_child = prev
+	end
+	nd.prev_sibling = NODE_NONE
+	nd.next_sibling = NODE_NONE
+	nd.parent = NODE_NONE
+
+	// Append to the new parent (last child is topmost sibling).
+	_link_last(c, node, parent)
+	c.dirty = 1
+	return bt.OK
+end
+
+// ============================================================================
+// Retained Property Mutators (all validate before committing)
+// ============================================================================
+
+export function set_kind(c: *Canvas, node: u32, kind: u32): i32
+	local nd = _node_at(c, node)
+	if nd == nil or kind > _KIND_MAX then return bt.ERR_INVALID end
+	nd.kind = kind
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_rect(c: *Canvas, node: u32, x: f32, y: f32, w: f32, h: f32): i32
+	local nd = _node_at(c, node)
+	if nd == nil or not _geom_ok(x, y, w, h) then return bt.ERR_INVALID end
+	nd.x = x
+	nd.y = y
+	nd.w = w
+	nd.h = h
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_scale(c: *Canvas, node: u32, scale_x: f32, scale_y: f32): i32
+	local nd = _node_at(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	if not _f32_is_finite(scale_x) or not _f32_is_finite(scale_y) then return bt.ERR_INVALID end
+	if scale_x <= 0.0 or scale_y <= 0.0 then return bt.ERR_INVALID end
+	nd.scale_x = scale_x
+	nd.scale_y = scale_y
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_rotation(c: *Canvas, node: u32, angle_rad: f32, pivot_x: f32, pivot_y: f32): i32
+	local nd = _node_at(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	if not _f32_is_finite(angle_rad) or not _f32_is_finite(pivot_x) or not _f32_is_finite(pivot_y) then
+		return bt.ERR_INVALID
+	end
+	nd.angle = angle_rad
+	nd.pivot_x = pivot_x
+	nd.pivot_y = pivot_y
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_color(c: *Canvas, node: u32, rgba: u32): i32
+	local nd = _node_at(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	nd.rgba = rgba
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_gradient(c: *Canvas, node: u32, c_tr: u32, c_br: u32, c_bl: u32): i32
+	local nd = _node_at(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	nd.c_tr = c_tr
+	nd.c_br = c_br
+	nd.c_bl = c_bl
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_radius(c: *Canvas, node: u32, radius: f32): i32
+	local nd = _node_at(c, node)
+	if nd == nil or not _f32_is_finite(radius) or radius < 0.0 then return bt.ERR_INVALID end
+	nd.radius = radius
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_border(c: *Canvas, node: u32, border_px: f32): i32
+	local nd = _node_at(c, node)
+	if nd == nil or not _f32_is_finite(border_px) or border_px < 0.0 then return bt.ERR_INVALID end
+	nd.border_px = border_px
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_blur(c: *Canvas, node: u32, blur_px: f32): i32
+	local nd = _node_at(c, node)
+	if nd == nil or not _f32_is_finite(blur_px) or blur_px < 0.0 then return bt.ERR_INVALID end
+	nd.blur_px = blur_px
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_uvs(c: *Canvas, node: u32, u0: f32, v0: f32, u1: f32, v1: f32): i32
+	local nd = _node_at(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	if not _f32_is_finite(u0) or not _f32_is_finite(v0) then return bt.ERR_INVALID end
+	if not _f32_is_finite(u1) or not _f32_is_finite(v1) then return bt.ERR_INVALID end
+	nd.u0 = u0
+	nd.v0 = v0
+	nd.u1 = u1
+	nd.v1 = v1
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_options(c: *Canvas, node: u32, options: u32): i32
+	local nd = _node_at(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	nd.options = options
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_flags(c: *Canvas, node: u32, flags: u32): i32
+	local nd = _node_at(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	nd.flags = flags
+	c.dirty = 1
+	return bt.OK
+end
+
+function _set_flag(c: *Canvas, node: u32, bit: u32, enabled: u32): i32
+	local nd = _node_at(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	if enabled ~= 0 then
+		nd.flags = nd.flags | bit
+	else
+		nd.flags = nd.flags & ~bit
+	end
+	c.dirty = 1
+	return bt.OK
+end
+
+export function set_visible(c: *Canvas, node: u32, visible: u32): i32
+	return _set_flag(c, node, FLAG_VISIBLE, visible)
+end
+
+export function set_hit(c: *Canvas, node: u32, hit: u32): i32
+	return _set_flag(c, node, FLAG_HIT, hit)
+end
+
+export function set_clip(c: *Canvas, node: u32, clip: u32): i32
+	return _set_flag(c, node, FLAG_CLIP, clip)
+end
+
+// ============================================================================
+// Retained Resolution (Dirty-Tracked, Stackless Preorder, Cycle-Safe)
+// ============================================================================
+
+function _next_preorder(c: *Canvas, cur: u32): u32
+	local nd = &c.nodes[cur as usize]
+	if nd.first_child ~= NODE_NONE then
+		return nd.first_child
+	end
+	local probe = nd
+	local nxt = nd.next_sibling
+	local climb: u32 = 0
+	while nxt == NODE_NONE and probe.parent ~= NODE_NONE do
+		local pidx = probe.parent
+		if pidx >= c.node_count then return NODE_NONE end
+		probe = &c.nodes[pidx as usize]
+		nxt = probe.next_sibling
+		climb = climb + 1
+		if climb > c.node_count then return NODE_NONE end
+	end
+	return nxt
+end
+
+function _style_ok(nd: *const Node): bool
+	if not _f32_is_finite(nd.radius) or nd.radius < 0.0 then return false end
+	if not _f32_is_finite(nd.border_px) or nd.border_px < 0.0 then return false end
+	if not _f32_is_finite(nd.blur_px) or nd.blur_px < 0.0 then return false end
+	if not _f32_is_finite(nd.angle) then return false end
+	if not _f32_is_finite(nd.pivot_x) or not _f32_is_finite(nd.pivot_y) then return false end
+	if not _f32_is_finite(nd.u0) or not _f32_is_finite(nd.v0) then return false end
+	if not _f32_is_finite(nd.u1) or not _f32_is_finite(nd.v1) then return false end
+	return true
+end
+
+export function resolve(c: *Canvas): i32
+	if c == nil or c.nodes == nil or c.node_cap == 0 then return bt.ERR_INVALID end
+	if c.width == 0 or c.height == 0 then return bt.ERR_INVALID end
+	if c.dirty == 0 then return bt.OK end
+	if c.node_count == 0 or c.node_count > c.node_cap then return bt.ERR_INVALID end
+
+	local root = &c.nodes[0]
+	if root.kind > _KIND_MAX or not _style_ok(root) then return bt.ERR_INVALID end
+	root.w = c.width as f32
+	root.h = c.height as f32
+	// Mark every slot unseen so resolve detects detached/malformed parent links.
+	for i in 0 ..< c.node_count do
+		c.nodes[i as usize].order = NODE_NONE
+	end
+
+	local cur: u32 = NODE_ROOT
+	local steps: u32 = 0
+	local order: u32 = 0
+	while cur ~= NODE_NONE do
+		if cur >= c.node_count then return bt.ERR_INVALID end
+		steps = steps + 1
+		if steps > c.node_count then return bt.ERR_INVALID end
+		local nd = &c.nodes[cur as usize]
+		if nd.kind > _KIND_MAX then return bt.ERR_INVALID end
+		if not _style_ok(nd) then return bt.ERR_INVALID end
+		if not _geom_ok(nd.x, nd.y, nd.w, nd.h) then return bt.ERR_INVALID end
+		if not _f32_is_finite(nd.scale_x) or not _f32_is_finite(nd.scale_y) then return bt.ERR_INVALID end
+		if nd.scale_x <= 0.0 or nd.scale_y <= 0.0 then return bt.ERR_INVALID end
+		if cur == NODE_ROOT then
+			if nd.parent ~= NODE_NONE then return bt.ERR_INVALID end
+			nd.world_x = 0.0
+			nd.world_y = 0.0
+			nd.world_w = c.width as f32
+			nd.world_h = c.height as f32
+			nd.world_sx = 1.0
+			nd.world_sy = 1.0
+			nd.clip_x0 = 0.0
+			nd.clip_y0 = 0.0
+			nd.clip_x1 = c.width as f32
+			nd.clip_y1 = c.height as f32
+			nd.visible = 0
+			if (nd.flags & FLAG_VISIBLE) ~= 0 then
+				nd.visible = 1
+			end
+		else
+			if nd.parent >= c.node_count then return bt.ERR_INVALID end
+			local pa = &c.nodes[nd.parent as usize]
+			// Parent must be reachable and precede child in preorder.
+			if pa.order == NODE_NONE then return bt.ERR_INVALID end
+			local sx = pa.world_sx * nd.scale_x
+			local sy = pa.world_sy * nd.scale_y
+			if not _f32_is_finite(sx) or not _f32_is_finite(sy) or sx <= 0.0 or sy <= 0.0 then
+				return bt.ERR_INVALID
+			end
+			nd.world_sx = sx
+			nd.world_sy = sy
+			nd.world_x = pa.world_x + nd.x * pa.world_sx
+			nd.world_y = pa.world_y + nd.y * pa.world_sy
+			nd.world_w = nd.w * sx
+			nd.world_h = nd.h * sy
+			if not _f32_is_finite(nd.world_x) or not _f32_is_finite(nd.world_y) or
+			   not _f32_is_finite(nd.world_w) or not _f32_is_finite(nd.world_h) then
+				return bt.ERR_INVALID
+			end
+			local cx0 = pa.clip_x0
+			local cy0 = pa.clip_y0
+			local cx1 = pa.clip_x1
+			local cy1 = pa.clip_y1
+			if (nd.flags & FLAG_CLIP) ~= 0 then
+				if nd.world_x > cx0 then cx0 = nd.world_x end
+				if nd.world_y > cy0 then cy0 = nd.world_y end
+				local wx1 = nd.world_x + nd.world_w
+				local wy1 = nd.world_y + nd.world_h
+				if wx1 < cx1 then cx1 = wx1 end
+				if wy1 < cy1 then cy1 = wy1 end
+				if cx0 > cx1 then cx0 = pa.clip_x0; cx1 = cx0 end
+				if cy0 > cy1 then cy0 = pa.clip_y0; cy1 = cy0 end
+			end
+			nd.clip_x0 = cx0
+			nd.clip_y0 = cy0
+			nd.clip_x1 = cx1
+			nd.clip_y1 = cy1
+			local vis: u32 = 0
+			if pa.visible ~= 0 and (nd.flags & FLAG_VISIBLE) ~= 0 then
+				if cx1 > cx0 and cy1 > cy0 then
+					vis = 1
+				end
+			end
+			nd.visible = vis
+		end
+		nd.order = order
+		order = order + 1
+		cur = _next_preorder(c, cur)
+	end
+
+	// Every live node must be reachable from the root exactly once.
+	if steps ~= c.node_count then return bt.ERR_INVALID end
+	c.dirty = 0
+	return bt.OK
+end
+
+export function node_bounds(c: *Canvas, node: u32, out: *Bounds): i32
+	if c == nil or out == nil then return bt.ERR_INVALID end
+	local rc = resolve(c)
+	if rc ~= bt.OK then return rc end
+	local nd = _node_at_const(c, node)
+	if nd == nil then return bt.ERR_INVALID end
+	out.x = nd.world_x
+	out.y = nd.world_y
+	out.w = nd.world_w
+	out.h = nd.world_h
+	out.clip_x = nd.clip_x0
+	out.clip_y = nd.clip_y0
+	out.clip_w = nd.clip_x1 - nd.clip_x0
+	out.clip_h = nd.clip_y1 - nd.clip_y0
+	out.visible = nd.visible
+	out.order = nd.order
+	return bt.OK
+end
+
+// ============================================================================
+// Hit Testing (Topmost Painter Order, Clip/Visibility Aware)
+// ============================================================================
+
+function _local_point(nd: *const Node, px: f32, py: f32): (f32, f32)
+	local x = px - nd.world_x
+	local y = py - nd.world_y
+	if nd.kind == SPRITE and nd.angle ~= 0.0 then
+		local ox = nd.world_w * nd.pivot_x
+		local oy = nd.world_h * nd.pivot_y
+		local dx = x - ox
+		local dy = y - oy
+		local sn, cs = _sincos(nd.angle)
+		x = ox + dx * cs + dy * sn
+		y = oy - dx * sn + dy * cs
+	end
+	return x / nd.world_sx, y / nd.world_sy
+end
+
+function _point_in_node(nd: *const Node, px: f32, py: f32): bool
+	if nd.world_w <= 0.0 or nd.world_h <= 0.0 then return false end
+	if px < nd.clip_x0 or px >= nd.clip_x1 then return false end
+	if py < nd.clip_y0 or py >= nd.clip_y1 then return false end
+	if nd.kind == DISC then
+		local bx1 = nd.world_x + nd.world_w
+		local by1 = nd.world_y + nd.world_h
+		if px < nd.world_x or px >= bx1 or py < nd.world_y or py >= by1 then return false end
+		local rw = nd.world_w
+		local rh = nd.world_h
+		local rad = rw * 0.5
+		if rh < rw then rad = rh * 0.5 end
+		local cx = nd.world_x + rw * 0.5
+		local cy = nd.world_y + rh * 0.5
+		local dx = px - cx
+		local dy = py - cy
+		return (dx * dx + dy * dy) <= (rad * rad)
+	end
+	if nd.kind == SPRITE and nd.angle ~= 0.0 then
+		local x, y = _local_point(nd, px, py)
+		return x >= 0.0 and x < nd.w and y >= 0.0 and y < nd.h
+	end
+	local x1 = nd.world_x + nd.world_w
+	local y1 = nd.world_y + nd.world_h
+	return px >= nd.world_x and px < x1 and py >= nd.world_y and py < y1
+end
+
+function _hit_find(c: *Canvas, px: f32, py: f32): u32
+	local best: u32 = NODE_NONE
+	local best_order: u32 = 0
+	for i in 1 ..< c.node_count do
+		local nd = &c.nodes[i as usize]
+		if nd.visible ~= 0 and (nd.flags & FLAG_HIT) ~= 0 then
+			if _point_in_node(nd, px, py) then
+				if best == NODE_NONE or nd.order > best_order then
+					best = i
+					best_order = nd.order
+				end
+			end
+		end
+	end
+	return best
+end
+
+export function hit_test(c: *Canvas, x: f32, y: f32): u32
+	if c == nil then return NODE_NONE end
+	if resolve(c) ~= bt.OK then return NODE_NONE end
+	if not _f32_is_finite(x) or not _f32_is_finite(y) then return NODE_NONE end
+	return _hit_find(c, x, y)
+end
+
+export function hit_test_detail(c: *Canvas, x: f32, y: f32, out: *Hit): i32
+	if c == nil or out == nil then return bt.ERR_INVALID end
+	local rc = resolve(c)
+	if rc ~= bt.OK then return rc end
+	out.node = NODE_NONE
+	out.order = 0
+	out.local_x = 0.0
+	out.local_y = 0.0
+	if not _f32_is_finite(x) or not _f32_is_finite(y) then return bt.OK end
+	local found = _hit_find(c, x, y)
+	if found == NODE_NONE then return bt.OK end
+	local nd = &c.nodes[found as usize]
+	out.node = found
+	out.order = nd.order
+	local lx, ly = _local_point(nd, x, y)
+	out.local_x = lx
+	out.local_y = ly
+	return bt.OK
+end
+
+// Fills `out[0..cap)` with every hit node ordered front-to-back (topmost first).
+// Returns the number of written nodes, or bt.ERR_INVALID on bad arguments.
+export function hit_test_all(c: *Canvas, x: f32, y: f32, out: *u32, cap: u32): i32
+	if c == nil then return bt.ERR_INVALID end
+	if cap > 0 and out == nil then return bt.ERR_INVALID end
+	local rc = resolve(c)
+	if rc ~= bt.OK then return rc end
+	if cap == 0 then return 0 end
+	if not _f32_is_finite(x) or not _f32_is_finite(y) then return 0 end
+	local count: u32 = 0
+	for i in 1 ..< c.node_count do
+		local nd = &c.nodes[i as usize]
+		if nd.visible ~= 0 and (nd.flags & FLAG_HIT) ~= 0 then
+			if _point_in_node(nd, x, y) then
+				local pos: u32 = 0
+				while pos < count and c.nodes[out[pos as usize] as usize].order > nd.order do
+					pos = pos + 1
+				end
+				if pos < cap then
+					local limit = count
+					if limit >= cap then limit = cap - 1 end
+					local j = limit
+					while j > pos do
+						out[j as usize] = out[(j - 1) as usize]
+						j = j - 1
+					end
+					out[pos as usize] = i
+					if count < cap then count = count + 1 end
+				end
+			end
+		end
+	end
+	return count as i32
+end
+
+// ============================================================================
+// Ordered Batch Emission Through Existing UI Primitives
+// ============================================================================
+
+function _emit_primitive(nd: *const Node, b: *ui2d.Ui2dBatcher): i32
+	local scale = nd.world_sx
+	if nd.world_sy < scale then scale = nd.world_sy end
+	if nd.kind == RECT then
+		return ui2d.rect(b, nd.world_x, nd.world_y, nd.world_w, nd.world_h, nd.rgba)
+	elseif nd.kind == ROUNDED then
+		local desc: ui2d.UiRectRounded = {
+			x = nd.world_x,
+			y = nd.world_y,
+			w = nd.world_w,
+			h = nd.world_h,
+			radius_px = nd.radius * scale,
+			rgba = nd.rgba
+		}
+		return ui2d.rect_rounded(b, &desc)
+	elseif nd.kind == BORDER then
+		local desc: ui2d.UiRectBorder = {
+			x = nd.world_x,
+			y = nd.world_y,
+			w = nd.world_w,
+			h = nd.world_h,
+			radius_px = nd.radius * scale,
+			border_px = nd.border_px * scale,
+			rgba = nd.rgba,
+			..0
+		}
+		return ui2d.rect_border(b, &desc)
+	elseif nd.kind == OUTLINE then
+		local desc: ui2d.UiOutline = {
+			x = nd.world_x,
+			y = nd.world_y,
+			w = nd.world_w,
+			h = nd.world_h,
+			thickness = nd.border_px * scale,
+			rgba = nd.rgba
+		}
+		return ui2d.rect_outline(b, &desc)
+	elseif nd.kind == SHADOW then
+		local desc: ui2d.UiShadow = {
+			x = nd.world_x,
+			y = nd.world_y,
+			w = nd.world_w,
+			h = nd.world_h,
+			blur_px = nd.blur_px * scale,
+			rgba = nd.rgba
+		}
+		return ui2d.shadow(b, &desc)
+	elseif nd.kind == DISC then
+		local radius = nd.world_w * 0.5
+		if nd.world_h < nd.world_w then radius = nd.world_h * 0.5 end
+		local textured: u32 = 0
+		if (nd.options & OPT_TEXTURED) ~= 0 then textured = 1 end
+		local desc: ui2d.UiDisc = {
+			cx = nd.world_x + nd.world_w * 0.5,
+			cy = nd.world_y + nd.world_h * 0.5,
+			radius = radius,
+			angle_rad = nd.angle,
+			u0 = nd.u0,
+			v0 = nd.v0,
+			u1 = nd.u1,
+			v1 = nd.v1,
+			rgba = nd.rgba,
+			textured = textured
+		}
+		return ui2d.disc(b, &desc)
+	elseif nd.kind == SPRITE then
+		local desc: ui2d.UiSprite = {
+			x = nd.world_x,
+			y = nd.world_y,
+			w = nd.world_w,
+			h = nd.world_h,
+			u0 = nd.u0,
+			v0 = nd.v0,
+			u1 = nd.u1,
+			v1 = nd.v1,
+			angle_rad = nd.angle,
+			pivot_x = nd.pivot_x,
+			pivot_y = nd.pivot_y,
+			rgba = nd.rgba,
+			flags = nd.options,
+			..0
+		}
+		return ui2d.sprite(b, &desc)
+	elseif nd.kind == GRADIENT then
+		local desc: ui2d.UiRectGrad = {
+			x = nd.world_x,
+			y = nd.world_y,
+			w = nd.world_w,
+			h = nd.world_h,
+			c_tl = nd.rgba,
+			c_tr = nd.c_tr,
+			c_br = nd.c_br,
+			c_bl = nd.c_bl
+		}
+		return ui2d.rect_grad(b, &desc)
+	end
+	return bt.ERR_INVALID
+end
+
+// Fully clipped axis-aligned nodes emit nothing. Shadows and rotated primitives use
+// conservative bounds and stay on the scissor path because their footprint extends
+// beyond the layout rect.
+function _intersects_clip(nd: *const Node): bool
+	if nd.world_w <= 0.0 or nd.world_h <= 0.0 then return false end
+	if nd.kind == SHADOW or nd.angle ~= 0.0 then return true end
+	local wx1 = nd.world_x + nd.world_w
+	local wy1 = nd.world_y + nd.world_h
+	if wx1 <= nd.clip_x0 or nd.world_x >= nd.clip_x1 then return false end
+	if wy1 <= nd.clip_y0 or nd.world_y >= nd.clip_y1 then return false end
+	return true
+end
+
+function _emit_node(nd: *const Node, b: *ui2d.Ui2dBatcher): i32
+	if not _intersects_clip(nd) then return bt.OK end
+
+	// Effective clip is intersected with the root viewport, so bounds are non-negative.
+	local sx0 = _floor_i32_nonneg(nd.clip_x0)
+	local sy0 = _floor_i32_nonneg(nd.clip_y0)
+	local sx1 = _ceil_i32_nonneg(nd.clip_x1)
+	local sy1 = _ceil_i32_nonneg(nd.clip_y1)
+	if sx1 <= sx0 or sy1 <= sy0 then return bt.OK end
+	local sw = (sx1 - sx0) as u32
+	local sh = (sy1 - sy0) as u32
+
+	local pushed: u32 = 0
+	if b.cur_scissor.x ~= sx0 or b.cur_scissor.y ~= sy0 or
+	   b.cur_scissor.w ~= sw or b.cur_scissor.h ~= sh then
+		local prc = ui2d.push_scissor(b, sx0, sy0, sw, sh)
+		if prc ~= bt.OK then return prc end
+		pushed = 1
+	end
+
+	local rc = _emit_primitive(nd, b)
+	if pushed ~= 0 then
+		local pop_rc = ui2d.pop_scissor(b)
+		if rc == bt.OK then rc = pop_rc end
+	end
+	return rc
+end
+
+// Emits every visible painted node in painter order (preorder: parent then children,
+// later siblings atop earlier siblings) into an already-begun `Ui2dBatcher`.
+// Consecutive nodes sharing an effective clip coalesce into one `UiBatch`.
+export function emit_batches(c: *Canvas, b: *ui2d.Ui2dBatcher): i32
+	if c == nil or b == nil then return bt.ERR_INVALID end
+	local rc = resolve(c)
+	if rc ~= bt.OK then return rc end
+
+	local cur: u32 = NODE_ROOT
+	local steps: u32 = 0
+	while cur ~= NODE_NONE do
+		if cur >= c.node_count then return bt.ERR_INVALID end
+		steps = steps + 1
+		if steps > c.node_count then return bt.ERR_INVALID end
+		local nd = &c.nodes[cur as usize]
+		if cur ~= NODE_ROOT and nd.visible ~= 0 and nd.kind ~= NONE then
+			rc = _emit_node(nd, b)
+			if rc ~= bt.OK then return rc end
+		end
+		cur = _next_preorder(c, cur)
+	end
+	return bt.OK
+end
+
+end

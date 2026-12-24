@@ -1123,6 +1123,24 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	if st.scene:init(nodes_p, 512, lights_p, 64) ~= bt.OK then out.err_code = 29; return 29 end
 
 	// ---- 4. Assets: Procedural Geo, OBJ, GLB 2.0 (+ Hostile Truncated), Checkerboard + Mipmap ----
+	local terrain_mark = st.renderer:mark_geometry()
+	local samples: [4]f32
+	samples[0] = 0.0
+	samples[1] = 1.0
+	samples[2] = 0.0
+	samples[3] = 1.0
+	local terrain: ast.TerrainDesc = { heights = &samples[0], width = 2, height = 2, spacing = 1.0, segs_x = 2, ..0 }
+	local hill: sc.Geometry
+	if ast.terrain_geometry(&st.renderer, &terrain, &hill) ~= bt.OK then return 191 end
+	if hill.vert_count ~= 6 or hill.idx_count ~= 12 then return 192 end
+	local verts = hill.vb_cpu as *sc.Vertex
+	local tris = hill.ib_cpu as *u32
+	if verts[1].py ~= 0.5 or verts[1].nx > -0.70 or verts[1].ny < 0.70 then return 193 end
+	if tris[1] ~= 3 or tris[2] ~= 1 or tris[11] ~= 5 then return 194 end
+	if st.renderer:reset_geometry(terrain_mark) ~= bt.OK then return 195 end
+	terrain.segs_x = 0xFFFFFFFF
+	if ast.terrain_geometry(&st.renderer, &terrain, &hill) ~= bt.ERR_OVERFLOW then return 196 end
+	if st.renderer:mark_geometry() ~= terrain_mark then return 197 end
 	local geo_cap: sc.Geometry
 	local cap_d: ast.CapsuleDesc = { radius = 0.35, length = 0.6, cap_segs = 4, radial_segs = 8 }
 	if ast.capsule_geometry(&st.renderer, &cap_d, &geo_cap) ~= bt.OK or geo_cap.idx_count == 0 then out.err_code = 30; return 30 end
