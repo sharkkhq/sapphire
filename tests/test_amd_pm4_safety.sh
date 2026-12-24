@@ -389,3 +389,92 @@ EOF
 chmod +x "$TMP/pm4_audit"
 run_x64 "$TMP/pm4_audit"
 echo "PASS: All 8 adversarial resolutions + 1,000-draw PM4 IB mathematically validated with 0 GPU syscalls!"
+
+echo "=== 3. Offline AMD indirect dispatch replay across graphics and compute ==="
+cat > "$TMP/replay.asm" <<'EOF'
+import "std/elf64_exe.asm" as elf
+import "std/mem.asm" as smem
+import "std/os/proc.asm" as osproc
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
+import "std/bifrost/drivers/amd.asm" as damd
+
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+
+packet_bytes = 12 * 4
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0
+		let cmd @ abi.s0, attempt @ abi.s1, tmp @ abi.t0
+		addr.near @cmd, command
+		addr.near @a0, packets
+		mem64[cmd + bt.Cmd.ib_cpu_va] = a0
+		addr.near @a1, graphics
+		a2 = packet_bytes
+		mem64[cmd + bt.Cmd.ib_cap] = a2
+		mem64[cmd + bt.Cmd.cursor] = a2
+		invoke smem.copy
+		tmp = bt.CmdState.FINISHED
+		mem32[cmd + bt.Cmd.state] = tmp:32
+		tmp = bt.CMD_FLAG_HAS_COMPUTE | bt.CMD_FLAG_HAS_CS_INDIRECT
+		mem32[cmd + bt.Cmd.flags] = tmp:32
+		attempt = 0
+		.repeat:
+		a0 := cmd
+		a1 = bt.Queue.COMPUTE
+		if attempt == 2 then
+			a1 = bt.Queue.GFX
+		end
+		invoke damd._prepare_queue
+		if result ~= bt.Status.OK then
+			goto .fail
+		end
+		addr.near @a0, packets
+		addr.near @a1, compute_packets
+		if attempt == 2 then
+			addr.near @a1, graphics
+		end
+		a2 = packet_bytes
+		invoke smem.eq
+		if result == 0 then
+			goto .fail
+		end
+		attempt += 1
+		if attempt <u 4 then
+			goto .repeat
+		end
+		a0 = 0
+		invoke osproc.exit
+		.fail:
+		a0 := attempt
+		a0 += 1
+		invoke osproc.exit
+	end
+
+// The first NOP hides a header-shaped payload. The grid offset carries into VA high.
+graphics:
+	dword 0xc0001000, 0xc0021102, 0xffff1000, 0xc0004200, 0
+	dword 0xc0021102, 1, 0xfffffff0, 1, 0xc0011602, 0x20, 0x8005
+assert $ - graphics == packet_bytes
+compute_packets:
+	dword 0xc0001000, 0xc0021102, 0xffff1000, 0xc0001000, 0xc0004200
+	dword 0xc0021602, 0x10, 2, 0x8005, 0xc0011000, 0x20, 0
+assert $ - compute_packets == packet_bytes
+
+emit smem.text
+emit osproc.text
+emit core.text
+emit damd.core
+text_end:
+align 4096
+command:
+packets = command + bt.Cmd.SIZE
+bss_end = packets + packet_bytes
+EOF
+for target in sysv_x64 aapcs64; do
+	"$KY" build --target "$target" "$TMP/replay.asm" -o "$TMP/replay"
+	chmod +x "$TMP/replay"
+	if [[ $target == sysv_x64 ]]; then run_x64 "$TMP/replay"; else run_a64 "$TMP/replay"; fi
+done
+echo "PASS: byte-exact GFX / MEC conversion and replay on both CPU architectures"
