@@ -2,6 +2,8 @@
 
 Use [Ergo](../std/bifrost/ergo.asm) for rendering, [Core](../std/bifrost/bifrost.asm) for explicit work, and [static](../std/bifrost/static.asm) for a fixed target. Drivers own native encoding. A shader target, a hardware feature and an operation usable through a driver are three different things.
 
+See the [Core contract expansion plan](bifrost-core-plan.md) for proposed changes, implementation order and verification gates. This page describes current behavior.
+
 ## Engine coverage
 
 The middle column names usable Bifrost paths, including opt-in modules. The last column lists missing integration or capabilities to check before depending on them; it is not a claim about what the silicon can do.
@@ -20,7 +22,7 @@ The middle column names usable Bifrost paths, including opt-in modules. The last
 | Motion | Clips, mixer, quaternion transforms, dense and sparse morph targets, CPU skinning, packed joint matrices, CPU and compute particle updates, stable GPU simulation packing, workgroup scans and device-sized simulation steps, GPU-resident billboards with stable depth sorting and draw compaction, host point and instance outputs | Automatic GPU skinning selection, morph tracks |
 | Assets | OBJ, GLB, MEX, packed texture adapters, mip generation/upload, texture cache | Background streaming, virtual textures, full glTF extension coverage |
 | Frame effects | Render graph scheduling and transient planning, offscreen targets, fog, sky, HDR, bloom, blur, tone mapping, FXAA, four-tap resolve, rigid, deformed and instanced motion vectors, motion-reprojected temporal resolve, lens shader, custom passes | Asynchronous graph submission, native multisample attachments, SSAO and reflections |
-| Shader stages | Hydro vertex, fragment and compute; compile-time binding reflection, varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. Linear storage views and compute transfers to tiled mips; no general image-store instructions, tessellation, mesh or ray pipeline contract |
+| Shader stages | Hydro vertex, fragment and compute; compile-time binding reflection, varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. Native `image_store` requires RDNA2/3 and a fixed table; no tessellation, mesh or ray pipeline contract |
 | Execution | Buffers, textures, slabs, commands, copies, fills, barriers, queues, fences, timestamps, swapchains | Backend-specific restrictions on copying, formats, synchronization and presentation; no universal sparse residency contract |
 | Diagnostics | Debug lines/points, GPU profiler, frame hashes, SIM, VAPOR, Defogger and packet tests | Per-device silicon coverage is separate from cross-compilation |
 
