@@ -3,9 +3,9 @@
 # Proves:
 #   1. Hydro check + 6-ABI pin-safe contract, lint & fmt proofs on std/bifrost/gpu_particles.asm
 #   2. 0-byte import proof
-#   3. 12-target lowering for `particle_step_cs`, `particle_sort_cs`, `particle_compact_cs` and
-#      `particle_expand_billboards_cs` (shader_ir, amd_rdna2/3, spirv10, adreno_a7xx,
-#      intel_gen12/xe2, nvidia_sm80, apple_msl, dxil, cpu_x64_avx2, cpu_a64_neon)
+#   3. 12-target lowering for `particle_step_cs`, `particle_sort_cs`, `particle_compact_cs`,
+#      `particle_pack_cs` and `particle_expand_billboards_cs` (shader_ir, amd_rdna2/3, spirv10,
+#      adreno_a7xx, intel_gen12/xe2, nvidia_sm80, apple_msl, dxil, cpu_x64_avx2, cpu_a64_neon)
 #   4. Dual-arch (sysv_x64 + aapcs64 via QEMU) live execution on Bifrost CPU backend (shader_ir):
 #        - Simulation parity vs CPU reference `ergo_anim.particle_system_step`
 #        - Capability gating: requires CAP_INLINE_COMPUTE | CAP_INDEXED only; direct indexed
@@ -54,6 +54,8 @@ k_step: emit gp.particle_step_cs as $tgt
 k_expand: emit gp.particle_expand_billboards_cs as $tgt
 k_sort: emit gp.particle_sort_cs as $tgt
 k_compact: emit gp.particle_compact_cs as $tgt
+k_pack: emit gp.particle_pack_cs as $tgt
+assert k_pack.SIZE > 0
 EOF
 	# CPU uses the global merge; the optional tile requires workgroup synchronization.
 	if [[ $tgt != cpu_* ]]; then
@@ -66,7 +68,7 @@ EOF
 		exit 1
 	fi
 done
-echo "PASS: 12-target lowering (particle_step_cs + particle_expand_billboards_cs + particle_sort_cs + particle_compact_cs)"
+echo "PASS: 12-target lowering (particle_step_cs + particle_expand_billboards_cs + particle_sort_cs + particle_compact_cs + particle_pack_cs)"
 
 echo "=== 4. Building Shared Hydro Test Suite ==="
 cat > "$TMP/test_runner.hydro" <<EOF
@@ -86,6 +88,7 @@ export struct TestArgs
 	prog:         bt.Program
 	expand_prog:  bt.Program
 	sort_prog:    bt.Program
+	pack_prog:    bt.Program
 	tile_prog:    bt.Program
 	compact_prog: bt.Program
 	game_vs_prog: bt.Program
@@ -1422,6 +1425,113 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	bf.free_pipeline(&dev, ((sort_pipe.gen as u64) << 32) | (sort_pipe.id as u64))
 	if gp.render_destroy(&gpr_big) ~= bt.OK then return 332 end
 
+	// ---- P. GPU simulation compaction (gp.record_pack) across workgroups ----
+	local pack_desc: bt.ComputeDesc = { prog = args.pack_prog, ..0 }
+	local pack_pipe: bt.Handle = { ..0 }
+	if bf.new_compute(&dev, &pack_desc, &pack_pipe) ~= bt.OK then return 410 end
+
+	local pack_count: u32 = 135
+	local expected_live: u32 = 0
+	for i in 0 ..< pack_count do
+		local dead = (i % 5) == 0 or (i % 8) == 7 or i == 64 or i == 134
+		local life: f32 = 2.0
+		if dead then
+			life = 0.05
+		else
+			expected_live = expected_live + 1
+		end
+		sys_gpu.particles[i as usize] = {
+			pos = { x = (i as f32) + 0.25, y = -0.5, z = 1.0 }, age = 0.0,
+			vel = { x = 0.0, y = 0.0, z = 0.0 }, lifetime = life,
+			size_start = 0.5, size_end = 0.5,
+			color_start = 0xFF000000 | (i + 1), color_end = 0x80000000 | (i + 1),
+			rotation = 0.0, spin = 0.0, id = i + 1, flags = i + 100
+		}
+	end
+	sys_gpu.count = pack_count
+	if expected_live <= 64 or expected_live >= pack_count then return 411 end
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 412 end
+
+	local scratch_desc: bt.BufferDesc = {
+		size  = gp.pack_bytes(gps.count),
+		mem   = bt.MEM_GPU,
+		align = 64,
+		..0
+	}
+	local scratch: bt.Buffer = { ..0 }
+	if bf.new_buffer(&dev, &scratch_desc, &scratch) ~= bt.OK then return 413 end
+
+	local step_pack: gp.GpuParticleStepDesc = {
+		gravity = { x = 0.0, y = 0.0, z = 0.0 },
+		drag    = 0.0,
+		dt      = 0.1,
+		barrier = 0,
+		_pad0   = 0
+	}
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 414 end
+	local before_pack = cmd.cursor
+	local bad_scratch = scratch
+	bad_scratch.size = gp.pack_bytes(gps.count) - 1
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_OOM then return 428 end
+	bad_scratch = scratch
+	bad_scratch.gpu_va = gps.particle_buf.gpu_va + 64
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_INVALID then return 429 end
+	bad_scratch.gpu_va = 0xFFFFFFFFFFFFFFFC
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_OVERFLOW then return 430 end
+	if cmd.cursor ~= before_pack then return 431 end
+	if gp.record(&gps, &cmd, &step_pack) ~= bt.OK then return 415 end
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &scratch) ~= bt.OK then return 416 end
+	if bf.finish(&cmd) ~= bt.OK then return 417 end
+	local f_pack: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_pack) ~= bt.OK then return 418 end
+	if bf.wait(&dev, &f_pack, 5000000000) ~= bt.OK then return 419 end
+
+	// Inspect mapped buffer and live_count BEFORE sync: stable order + zero tail.
+	if gp.live_count(&gps) ~= expected_live then return 420 end
+	local mapped = gps.particle_buf.cpu_va as *const anim.Particle
+	local packed_idx: u32 = 0
+	for orig in 0 ..< pack_count do
+		local dead = (orig % 5) == 0 or (orig % 8) == 7 or orig == 64 or orig == 134
+		if not dead then
+			local pt = &mapped[packed_idx as usize]
+			if pt.id ~= orig + 1 then return 421 end
+			if pt.flags ~= orig + 100 then return 422 end
+			if not _near(pt.age, 0.1, 0.0002) then return 423 end
+			if not _near(pt.pos.x, (orig as f32) + 0.25, 0.0005) then return 424 end
+			if pt.color_start ~= (0xFF000000 | (orig + 1)) then return 425 end
+			packed_idx = packed_idx + 1
+		end
+	end
+	if packed_idx ~= expected_live then return 426 end
+	local mapped_words = gps.particle_buf.cpu_va as *const u32
+	local tail_start: u32 = expected_live * 16
+	local total_words: u32 = pack_count * 16
+	for w in tail_start ..< total_words do
+		if mapped_words[w as usize] ~= 0 then return 427 end
+	end
+
+	// Pack raw slots first: stepping would normalize invalid ages and signed zero.
+	sys_gpu.count = 6
+	sys_gpu.particles[0].age = -1.0
+	sys_gpu.particles[1].age = _f32_from_bits(0x80000000)
+	sys_gpu.particles[2].age = nan_f
+	sys_gpu.particles[3].lifetime = inf_f
+	sys_gpu.particles[4].age = sys_gpu.particles[4].lifetime
+	sys_gpu.particles[5].lifetime = 1.0
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 432 end
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 433 end
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &scratch) ~= bt.OK then return 434 end
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &scratch) ~= bt.OK then return 435 end
+	if bf.finish(&cmd) ~= bt.OK then return 436 end
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_pack) ~= bt.OK then return 437 end
+	if bf.wait(&dev, &f_pack, 5000000000) ~= bt.OK then return 438 end
+	if gp.live_count(&gps) ~= 2 or mapped[0].id ~= 2 or mapped[1].id ~= 6 then return 439 end
+	if mapped_words[3] ~= 0x80000000 or mapped[2].lifetime ~= 0.0 then return 440 end
+	if gp.sync(&gps, &sys_gpu) ~= bt.OK or gps.count ~= 2 or sys_gpu.count ~= 2 then return 441 end
+
+	bf.free_buffer(&dev, &scratch)
+	bf.free_pipeline(&dev, ((pack_pipe.gen as u64) << 32) | (pack_pipe.id as u64))
+
 	// Cleanup
 	bf.free_buffer(&dev, &ref_ib)
 	bf.free_buffer(&dev, &ref_vb)
@@ -1476,7 +1586,7 @@ _start:
 			mem64[stack + frame.args + tr.TestArgs.arena] = t0
 			addr_stack @a0, frame.args + tr.TestArgs.sort_prog
 			addr.near @a1, sort_stage
-			a2 = 1
+			a2 = 2
 			invoke bf.bind_programs
 			movi @t0, bt.BACKEND_CPU
 			mem32[stack + frame.args + tr.TestArgs.kind] = t0:32
@@ -1541,12 +1651,18 @@ sh_expand_ir_end:
 
 align 16
 k_sort: emit gp.particle_sort_cs as shader_ir
+align 16
+k_pack: emit gp.particle_pack_cs as shader_ir
 align 8
 sort_stage:
 	dword bt.ProgramKind.SHADER_IR, 0
 	qword k_sort - \$, k_sort.SIZE
 	fill 24, 0
 	dword 64, 1, 1, 2
+	dword bt.ProgramKind.SHADER_IR, 0
+	qword k_pack - \$, k_pack.SIZE
+	fill 24, 0
+	dword 64, 1, 1, 3
 
 align 16
 sh_game_vs_ir:
@@ -1616,7 +1732,7 @@ _start:
 			mem64[stack + frame.args + tr.TestArgs.arena] = t0
 			addr_stack @a0, frame.args + tr.TestArgs.sort_prog
 			addr.near @a1, sort_stage
-			a2 = 3
+			a2 = 4
 			invoke bf.bind_programs
 			movi @t0, bt.BACKEND_AMD
 			mem32[stack + frame.args + tr.TestArgs.kind] = t0:32
@@ -1716,6 +1832,8 @@ k_compact_amd:
 	emit gp.particle_compact_cs as amd_rdna2
 
 align 16
+k_pack: emit gp.particle_pack_cs as amd_rdna2
+align 16
 k_tile: emit gp.particle_tile_cs as amd_rdna2
 assert k_tile.CONSTVEC4S > 0
 align 16
@@ -1726,6 +1844,10 @@ sort_stage:
 	qword k_sort - \$, k_sort.SIZE
 	dword k_sort.INSTRLEN, k_sort.FULLREGS, k_sort.CONSTVEC4S, k_sort.BUF_CBASE, k_sort.USER_CBASE, k_sort.BRANCHSTACK
 	dword k_sort.LOCAL_X, k_sort.LOCAL_Y, k_sort.LOCAL_Z, k_sort.NUM_BUFS
+	dword bt.ProgramKind.NATIVE, 0
+	qword k_pack - \$, k_pack.SIZE
+	dword k_pack.INSTRLEN, k_pack.FULLREGS, k_pack.CONSTVEC4S, k_pack.BUF_CBASE, k_pack.USER_CBASE, k_pack.BRANCHSTACK
+	dword k_pack.LOCAL_X, k_pack.LOCAL_Y, k_pack.LOCAL_Z, k_pack.NUM_BUFS
 	dword bt.ProgramKind.NATIVE, 0
 	qword k_tile - \$, k_tile.SIZE
 	dword k_tile.INSTRLEN, k_tile.FULLREGS, k_tile.CONSTVEC4S, k_tile.BUF_CBASE, k_tile.USER_CBASE, k_tile.BRANCHSTACK

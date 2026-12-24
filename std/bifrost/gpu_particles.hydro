@@ -119,7 +119,7 @@ struct SortUniforms
 	partner_mask: u32
 end
 
-struct CompactUniforms
+struct PackUniforms
 	count: u32
 	stride: u32
 	source: u32
@@ -317,11 +317,62 @@ export shader compute particle_step_cs, local=(64, 1, 1)
 	end
 end
 
+// Ping-pong inclusive ranks between two count-word halves. Each live slot
+// scatters to rank-1; dead slots zero unique destinations after the live run.
+export shader compute particle_pack_cs, local=(64, 1, 1)
+	uniform u: PackUniforms @ 0
+	buffer readonly particles: [u32] @ 0
+	buffer scan: [u32] @ 1
+	buffer writeonly packed_slots: [u32] @ 2
+
+	local gid: u32 = global_id.x
+	if gid < u.count then
+		local src_base: u32 = u.source * u.count
+		local dst_base: u32 = (1 - u.source) * u.count
+		if u.mode == 0 then
+			local value: u32 = 0
+			if u.stride == 0 then
+				// Positive finite floats sort by unsigned bits. Normalize negative
+				// zero only; all other negative ages sort above a positive lifetime.
+				local age = particles[gid * 16 + 3]
+				local life = particles[gid * 16 + 7]
+				if age == 0x80000000 then age = 0 end
+				if life < 0x7F800000 and age < life then
+					value = 1
+				end
+			else
+				value = scan[src_base + gid]
+				if gid >= u.stride then
+					value = value + scan[src_base + (gid - u.stride)]
+				end
+			end
+			scan[dst_base + gid] = value
+		elseif u.mode == 1 then
+			local total: u32 = scan[src_base + (u.count - 1)]
+			local rank: u32 = scan[src_base + gid]
+			local prev: u32 = 0
+			if gid > 0 then prev = scan[src_base + (gid - 1)] end
+			local obase: u32 = gid * 16
+			if rank ~= prev then
+				local dbase: u32 = (rank - 1) * 16
+				for k in 0 ..< 16 do
+					packed_slots[dbase + k] = particles[obase + k]
+				end
+			else
+				local dbase: u32 = (total + (gid - rank)) * 16
+				for k in 0 ..< 16 do
+					packed_slots[dbase + k] = 0
+				end
+			end
+		end
+	end
+end
+
 // Compact the index stream, not the simulation. Keep word 1 (source and
 // winding) intact, scan in words 2/3 and scatter to word 4. A sorted stream
 // already has a dead suffix, so only a binary search is needed there.
 export shader compute particle_compact_cs, local=(64, 1, 1)
-	uniform u: CompactUniforms @ 0
+	uniform u: PackUniforms @ 0
 	buffer indices: [u32] @ 0
 	local gid: u32 = global_id.x
 	local base = gid * 6
@@ -937,6 +988,66 @@ export function record_from_system(gp: *GpuParticles, cmd: *bt.Cmd, sys: *const 
 	return record(gp, cmd, &desc)
 end
 
+// Both scans alternate adjacent sources until the inclusive ranks are ready.
+function _record_scan(cmd: *bt.Cmd, disp: *bt.Dispatch, u: *PackUniforms, last_mode: u32): i32
+	while true do
+		local rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE)
+		if rc ~= bt.OK then return rc end
+		rc = bf.dispatch(cmd, disp)
+		if rc ~= bt.OK or u.mode >= last_mode then return rc end
+		if u.mode == 0 then
+			u.source = u.source ^ 1
+			if u.stride == 0 then u.stride = 1 else u.stride = u.stride * 2 end
+			if u.stride >= u.count then u.mode = 1 end
+		else
+			u.mode = u.mode + 1
+		end
+	end
+	return bt.OK
+end
+
+export function pack_bytes(count: u32): u64
+	return (count as u64) * ((sizeof(anim.Particle) as u64) + 8)
+end
+
+function _overlaps(start: u64, bytes: u64, other: u64, size: u64): bool
+	if size == 0 then return false end
+	if start >= other then return start - other < size end
+	return other - start < bytes
+end
+
+// Compact simulation slots without changing the bound address or reading a
+// queued count. Packing preserves the live count recorded by upload or step.
+// Until sync, count remains the upper bound and the tail is dead.
+export function record_pack(gp: *const GpuParticles, cmd: *bt.Cmd, pipe: *const bt.Handle, scratch: *const bt.Buffer): i32
+	if not _gpu_particles_valid(gp) or cmd == nil or cmd.dev ~= gp.dev as u64 or pipe == nil or pipe.gen == 0 then return bt.ERR_INVALID end
+	if gp.count == 0 then return bt.OK end
+	if scratch == nil or scratch.gpu_va == 0 or (scratch.gpu_va & 3) ~= 0 then return bt.ERR_INVALID end
+	local bytes = pack_bytes(gp.count)
+	if scratch.size < bytes then return bt.ERR_OOM end
+	if scratch.gpu_va > 0xFFFFFFFFFFFFFFFF - (bytes - 1) then return bt.ERR_OVERFLOW end
+	if _overlaps(scratch.gpu_va, bytes, gp.particle_buf.gpu_va, gp.particle_buf.size) or
+	   _overlaps(scratch.gpu_va, bytes, gp.stats_buf.gpu_va, gp.stats_buf.size) or
+	   _overlaps(scratch.gpu_va, bytes, cmd.ib_gpu_va, cmd.ib_cap) then return bt.ERR_INVALID end
+	local payload = (gp.count as u64) * (sizeof(anim.Particle) as u64)
+	local u: PackUniforms = { count = gp.count, ..0 }
+	local disp: bt.Dispatch = {
+		pipeline = pipe.*, gx = (gp.count + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, gy = 1, gz = 1,
+		push_ptr = (&u) as u64, push_bytes = particle_pack_cs.u_WORDS * 4, ..0
+	}
+	disp.buf_va[particle_pack_cs.particles_SLOT] = gp.particle_buf.gpu_va
+	disp.buf_va[particle_pack_cs.scan_SLOT] = scratch.gpu_va + payload
+	disp.buf_va[particle_pack_cs.packed_slots_SLOT] = scratch.gpu_va
+	local rc = _record_scan(cmd, &disp, &u, 1)
+	if rc ~= bt.OK then return rc end
+	rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_HOST)
+	if rc ~= bt.OK then return rc end
+	local transfer: bt.Copy = { src_va = scratch.gpu_va, dst_va = gp.particle_buf.gpu_va, bytes = payload, kind = bt.COPY_BUF_TO_BUF, ..0 }
+	rc = bf.copy(cmd, &transfer)
+	if rc ~= bt.OK then return rc end
+	return bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE | bt.BARRIER_TO_HOST)
+end
+
 export function live_count(gp: *const GpuParticles): u32
 	if not _gpu_particles_valid(gp) then
 		return 0
@@ -1136,7 +1247,7 @@ export function render_destroy(gr: *GpuParticleRender): i32
 end
 
 function _compact_indices(gp: *const GpuParticles, gr: *GpuParticleRender, cmd: *bt.Cmd, desc: *const GpuParticleExpandDesc): i32
-	local u: CompactUniforms = { count = gp.count, source = 3, ..0 }
+	local u: PackUniforms = { count = gp.count, source = 3, ..0 }
 	local groups = (gp.count + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE
 	if desc.sort_pipe.gen ~= 0 then
 		u.mode = 3
@@ -1147,20 +1258,7 @@ function _compact_indices(gp: *const GpuParticles, gr: *GpuParticleRender, cmd: 
 		push_ptr = (&u) as u64, push_bytes = particle_compact_cs.u_WORDS * 4, ..0
 	}
 	disp.buf_va[particle_compact_cs.indices_SLOT] = gr.index_buf.gpu_va
-	while true do
-		local rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE)
-		if rc ~= bt.OK then return rc end
-		rc = bf.dispatch(cmd, &disp)
-		if rc ~= bt.OK or u.mode >= 2 then return rc end
-		if u.mode == 1 then
-			u.mode = 2
-		else
-			u.source = 5 - u.source
-			if u.stride == 0 then u.stride = 1 else u.stride = u.stride * 2 end
-			if u.stride >= gp.count then u.mode = 1 end
-		end
-	end
-	return bt.OK
+	return _record_scan(cmd, &disp, &u, 2)
 end
 
 function _sort_indices(gp: *const GpuParticles, gr: *GpuParticleRender, cmd: *bt.Cmd, desc: *const GpuParticleExpandDesc, right: *const three.Vec3, up: *const three.Vec3): i32
