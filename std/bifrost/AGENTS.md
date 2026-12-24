@@ -10,7 +10,7 @@ Core describes hardware operations. Drivers encode them. Ergo chooses which oper
 - Cull only known mesh bounds. Occluders are inscribed opaque volumes, never enclosing bounds. Select detail per camera and keep picking consistent with color.
 - Shadow depth is projected Z/W. Divide after interpolation. Apply projected PCF only to the owning spot, without replacing the directional camera. Instance maps use world rows and texture width, not parent bounds or draw count.
 - Use reflected Hydro slots and uniform spans. Stack dispatch parameters require `CAP_INLINE_COMPUTE`; never rewrite in-flight mappings. Keep simulation independent of compaction and synchronize before host reads.
-- Cluster indices follow enabled-light order. Test against the stock shader and size light storage as `capacity * LIGHT_TEX_ROWS * 4` floats. Temporal history must be distinct from the output, reset on discontinuities and sampled outside divergent branches.
+- Cluster indices follow enabled-light order. Test against the stock shader and size light storage as `capacity * LIGHT_TEX_ROWS * 4` floats. Keep temporal history distinct from the output, reset on discontinuities and sample outside divergent branches. Use `motion.attachment` to reject history on uncovered pixels; capture rigid transforms only after packing the frame.
 - Hydro is the shader source. Keep light packing, uniforms and shader sampling in sync. Borrow immutable `ShaderPair` identities for the full pipeline-cache lifetime.
 
 - Keep `types.asm` data-only. Core owns resources, commands, synchronization, layout queries and presentation contracts. No rendering policy, codecs or vendor encodings.
