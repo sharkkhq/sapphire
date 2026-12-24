@@ -1,0 +1,928 @@
+// std/enc/cbor.hydro — Layer 1 Freestanding Bounded CBOR Codec (RFC 8949)
+// Pure freestanding: zero OS imports, zero heap, zero global mutable state.
+// Caller-owned input slices, output buffers and validation frame arrays.
+// Explicit errors on every path; no traps and no partial reads on failure.
+
+module_version 1, 0, 0
+
+export const OK: i64 = 0
+export const ERR_ARG: i64 = -1
+export const ERR_TRUNCATED: i64 = -2
+export const ERR_OVERFLOW: i64 = -3
+export const ERR_BUFFER: i64 = -4
+export const ERR_DEPTH: i64 = -5
+export const ERR_TRAILING: i64 = -6
+export const ERR_INVALID: i64 = -7
+export const ERR_UTF8: i64 = -8
+export const ERR_TYPE: i64 = -9
+export const ERR_INDEFINITE: i64 = -10
+
+export enum Major: u8
+	Uint = 0
+	Bytes = 2
+	Array = 4
+	Tag = 6
+	Nint = 1
+	Text = 3
+	Map = 5
+	Simple = 7
+end
+
+export enum Simple: u8
+	BoolFalse = 20
+	Null = 22
+	BoolTrue = 21
+	Undefined = 23
+end
+
+const _FRAME_INDEF: u64 = 1
+const _FRAME_MAP: u64 = 2
+const _FRAME_VALUE: u64 = 4
+const _BREAK: u8 = 0xFF
+
+export struct Reader
+	src: *const u8
+	len: usize
+	pos: usize
+end
+const assert(sizeof(Reader) == 24)
+const assert(offsetof(Reader, src) == 0)
+const assert(offsetof(Reader, len) == 8)
+const assert(offsetof(Reader, pos) == 16)
+
+export struct Head
+	arg: u64
+	head_len: u32
+	major: u8
+	ai: u8
+	indefinite: u8
+	_pad: u8
+end
+const assert(sizeof(Head) == 16)
+const assert(offsetof(Head, arg) == 0)
+const assert(offsetof(Head, head_len) == 8)
+const assert(offsetof(Head, major) == 12)
+const assert(offsetof(Head, ai) == 13)
+const assert(offsetof(Head, indefinite) == 14)
+
+export struct Slice
+	ptr: *const u8
+	len: usize
+end
+const assert(sizeof(Slice) == 16)
+const assert(offsetof(Slice, ptr) == 0)
+const assert(offsetof(Slice, len) == 8)
+
+export struct ScanFrame
+	remaining: u64
+	flags: u64
+end
+const assert(sizeof(ScanFrame) == 16)
+const assert(offsetof(ScanFrame, remaining) == 0)
+const assert(offsetof(ScanFrame, flags) == 8)
+
+region text
+
+function _read_be(src: *const u8, off: usize, width: u32): u64
+	local value: u64 = 0
+	local i: u32 = 0
+	while i < width do
+		value = (value << 8) | (src[off + (i as usize)] as u64)
+		i += 1
+	end
+	return value
+end
+
+function _write_be(dst: *u8, off: usize, value: u64, width: u32)
+	local i: u32 = 0
+	while i < width do
+		local shift: u32 = (width - 1 - i) * 8
+		dst[off + (i as usize)] = ((value >> (shift as u64)) & 0xFF) as u8
+		i += 1
+	end
+end
+
+function _utf8_cont(c: u32): bool
+	return c >= 0x80 and c <= 0xBF
+end
+
+function _utf8_valid(src: *const u8, len: usize): bool
+	local i: usize = 0
+	while i < len do
+		local c: u32 = src[i] as u32
+		if c < 0x80 then
+			i += 1
+		elseif c >= 0xC2 and c <= 0xDF then
+			if (len - i) < 2 then return false end
+			if not _utf8_cont(src[i + 1] as u32) then return false end
+			i += 2
+		elseif c >= 0xE0 and c <= 0xEF then
+			if (len - i) < 3 then return false end
+			local c1: u32 = src[i + 1] as u32
+			local c2: u32 = src[i + 2] as u32
+			if not _utf8_cont(c2) then return false end
+			if c == 0xE0 then
+				if c1 < 0xA0 or c1 > 0xBF then return false end
+			elseif c == 0xED then
+				if c1 < 0x80 or c1 > 0x9F then return false end
+			else
+				if not _utf8_cont(c1) then return false end
+			end
+			i += 3
+		elseif c >= 0xF0 and c <= 0xF4 then
+			if (len - i) < 4 then return false end
+			local c1b: u32 = src[i + 1] as u32
+			local c2b: u32 = src[i + 2] as u32
+			local c3b: u32 = src[i + 3] as u32
+			if not _utf8_cont(c2b) or not _utf8_cont(c3b) then return false end
+			if c == 0xF0 then
+				if c1b < 0x90 or c1b > 0xBF then return false end
+			elseif c == 0xF4 then
+				if c1b < 0x80 or c1b > 0x8F then return false end
+			else
+				if not _utf8_cont(c1b) then return false end
+			end
+			i += 4
+		else
+			return false
+		end
+	end
+	return true
+end
+
+function _bits_to_f32(bits: u32): f32
+	local tmp_bits: u32 = bits
+	local ptr_f: *const f32 = (&tmp_bits as *const u8) as *const f32
+	return ptr_f.*
+end
+
+function _f32_to_bits(value: f32): u32
+	local tmp_float: f32 = value
+	local ptr_u: *const u32 = (&tmp_float as *const u8) as *const u32
+	return ptr_u.*
+end
+
+function _bits_to_f64(bits: u64): f64
+	local tmp_bits: u64 = bits
+	local ptr_f: *const f64 = (&tmp_bits as *const u8) as *const f64
+	return ptr_f.*
+end
+
+function _f64_to_bits(value: f64): u64
+	local tmp_float: f64 = value
+	local ptr_u: *const u64 = (&tmp_float as *const u8) as *const u64
+	return ptr_u.*
+end
+
+function _half_to_f64(raw: u16): f64
+	local sign: u64 = ((raw as u64) >> 15) & 1
+	local exp: u32 = ((raw as u32) >> 10) & 0x1F
+	local frac: u32 = (raw as u32) & 0x3FF
+	local bits: u64 = 0
+	if exp == 31 then
+		bits = (sign << 63) | 0x7FF0000000000000
+		if frac ~= 0 then
+			bits = bits | ((frac as u64) << 42)
+		end
+	elseif exp == 0 then
+		if frac == 0 then
+			bits = sign << 63
+		else
+			local p: u32 = 0
+			local t: u32 = frac
+			while t > 1 do
+				t = t >> 1
+				p += 1
+			end
+			local exp_bits: u64 = ((p + 999) as u64) << 52
+			local mant: u64 = ((frac as u64) << (52 - (p as u64))) & 0x000FFFFFFFFFFFFF
+			bits = (sign << 63) | exp_bits | mant
+		end
+	else
+		local exp_bits2: u64 = ((exp + 1008) as u64) << 52
+		local mant2: u64 = (frac as u64) << 42
+		bits = (sign << 63) | exp_bits2 | mant2
+	end
+	return _bits_to_f64(bits)
+end
+
+export function reader_init(r: *Reader, src: *const u8, len: usize): i64
+	if r == nil then return ERR_ARG end
+	if src == nil and len > 0 then return ERR_ARG end
+	r.src = src
+	r.len = len
+	r.pos = 0
+	return OK
+end
+
+export function reader_pos(r: *const Reader): usize
+	if r == nil then return 0 end
+	return r.pos
+end
+
+export function reader_remaining(r: *const Reader): usize
+	if r == nil or r.pos >= r.len then return 0 end
+	return r.len - r.pos
+end
+
+export function decode_head(r: *Reader, out: *Head): i64
+	if r == nil or out == nil then return ERR_ARG end
+	if r.len > 0 and r.src == nil then return ERR_ARG end
+	if r.pos > r.len then return ERR_INVALID end
+	if r.pos == r.len then return ERR_TRUNCATED end
+
+	local start: usize = r.pos
+	local avail: usize = r.len - start
+	local raw: u32 = r.src[start] as u32
+	local major: u8 = (raw >> 5) as u8
+	local ai: u8 = (raw & 31) as u8
+	local arg: u64 = 0
+	local head_len: u32 = 1
+	local indefinite: u8 = 0
+
+	if ai < 24 then
+		arg = ai as u64
+	elseif ai == 24 then
+		head_len = 2
+		if avail < 2 then return ERR_TRUNCATED end
+		arg = r.src[start + 1] as u64
+		if major == (Major.Simple as u8) and arg < 32 then return ERR_INVALID end
+	elseif ai == 25 then
+		head_len = 3
+		if avail < 3 then return ERR_TRUNCATED end
+		arg = _read_be(r.src, start + 1, 2)
+	elseif ai == 26 then
+		head_len = 5
+		if avail < 5 then return ERR_TRUNCATED end
+		arg = _read_be(r.src, start + 1, 4)
+	elseif ai == 27 then
+		head_len = 9
+		if avail < 9 then return ERR_TRUNCATED end
+		arg = _read_be(r.src, start + 1, 8)
+	elseif ai == 31 then
+		if major < (Major.Bytes as u8) or major > (Major.Map as u8) then return ERR_INVALID end
+		indefinite = 1
+	else
+		return ERR_INVALID
+	end
+
+	out.arg = arg
+	out.head_len = head_len
+	out.major = major
+	out.ai = ai
+	out.indefinite = indefinite
+	out._pad = 0
+	r.pos = start + (head_len as usize)
+	return OK
+end
+
+export function read_uint(r: *Reader, out: *u64): i64
+	if r == nil or out == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Uint as u8) or head.indefinite ~= 0 then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	out.* = head.arg
+	return OK
+end
+
+export function read_nint(r: *Reader, out: *i64): i64
+	if r == nil or out == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Nint as u8) or head.indefinite ~= 0 then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	if head.arg > 0x7FFFFFFFFFFFFFFF then
+		r.pos = saved
+		return ERR_OVERFLOW
+	end
+	local zero: i64 = 0
+	out.* = zero - 1 - (head.arg as i64)
+	return OK
+end
+
+export function read_int(r: *Reader, out: *i64): i64
+	if r == nil or out == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major == (Major.Uint as u8) then
+		if head.arg > 0x7FFFFFFFFFFFFFFF then
+			r.pos = saved
+			return ERR_OVERFLOW
+		end
+		out.* = head.arg as i64
+		return OK
+	elseif head.major == (Major.Nint as u8) then
+		if head.arg > 0x7FFFFFFFFFFFFFFF then
+			r.pos = saved
+			return ERR_OVERFLOW
+		end
+		local zero: i64 = 0
+		out.* = zero - 1 - (head.arg as i64)
+		return OK
+	end
+	r.pos = saved
+	return ERR_TYPE
+end
+
+export function read_bool(r: *Reader, out: *bool): i64
+	if r == nil or out == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Simple as u8) or (head.ai ~= (Simple.BoolFalse as u8) and head.ai ~= (Simple.BoolTrue as u8)) then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	out.* = (head.ai == (Simple.BoolTrue as u8))
+	return OK
+end
+
+export function read_simple(r: *Reader, out: *u8): i64
+	if r == nil or out == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Simple as u8) or (head.ai >= 25 and head.ai <= 27) then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	out.* = head.arg as u8
+	return OK
+end
+
+export function read_float(r: *Reader, out: *f64): i64
+	if r == nil or out == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Simple as u8) then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	if head.ai == 25 then
+		out.* = _half_to_f64(head.arg as u16)
+		return OK
+	elseif head.ai == 26 then
+		local val32: f32 = _bits_to_f32(head.arg as u32)
+		out.* = val32 as f64
+		return OK
+	elseif head.ai == 27 then
+		out.* = _bits_to_f64(head.arg)
+		return OK
+	end
+	r.pos = saved
+	return ERR_TYPE
+end
+
+export function read_bytes(r: *Reader, out: *Slice): i64
+	if r == nil or out == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Bytes as u8) then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	if head.indefinite ~= 0 then
+		r.pos = saved
+		return ERR_INDEFINITE
+	end
+	local avail: u64 = (r.len - r.pos) as u64
+	if head.arg > avail then
+		r.pos = saved
+		return ERR_TRUNCATED
+	end
+	local n: usize = head.arg as usize
+	out.ptr = &r.src[r.pos]
+	out.len = n
+	r.pos += n
+	return OK
+end
+
+export function read_text(r: *Reader, out: *Slice): i64
+	if r == nil or out == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Text as u8) then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	if head.indefinite ~= 0 then
+		r.pos = saved
+		return ERR_INDEFINITE
+	end
+	local avail: u64 = (r.len - r.pos) as u64
+	if head.arg > avail then
+		r.pos = saved
+		return ERR_TRUNCATED
+	end
+	local n: usize = head.arg as usize
+	local payload: *const u8 = &r.src[r.pos]
+	if not _utf8_valid(payload, n) then
+		r.pos = saved
+		return ERR_UTF8
+	end
+	out.ptr = payload
+	out.len = n
+	r.pos += n
+	return OK
+end
+
+function _read_string_copy(
+	r: *Reader,
+	dst: *u8,
+	dst_cap: usize,
+	out_len: *usize,
+	major: u8,
+	is_text: bool
+): i64
+	if r == nil or out_len == nil then return ERR_ARG end
+	if dst == nil and dst_cap > 0 then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= major then
+		r.pos = saved
+		return ERR_TYPE
+	end
+
+	if head.indefinite == 0 then
+		local avail: u64 = (r.len - r.pos) as u64
+		if head.arg > avail then
+			r.pos = saved
+			return ERR_TRUNCATED
+		end
+		local n: usize = head.arg as usize
+		local payload: *const u8 = &r.src[r.pos]
+		if is_text and not _utf8_valid(payload, n) then
+			r.pos = saved
+			return ERR_UTF8
+		end
+		if n > dst_cap then
+			r.pos = saved
+			return ERR_BUFFER
+		end
+		local i: usize = 0
+		while i < n do
+			dst[i] = payload[i]
+			i += 1
+		end
+		r.pos += n
+		out_len.* = n
+		return OK
+	end
+
+	local total: usize = 0
+	while true do
+		if r.pos >= r.len then
+			r.pos = saved
+			return ERR_TRUNCATED
+		end
+		if r.src[r.pos] == _BREAK then
+			r.pos += 1
+			out_len.* = total
+			return OK
+		end
+		local part: Head
+		local pst: i64 = decode_head(r, &part)
+		if pst ~= OK then
+			r.pos = saved
+			return pst
+		end
+		if part.major ~= major or part.indefinite ~= 0 then
+			r.pos = saved
+			return ERR_INVALID
+		end
+		local avail2: u64 = (r.len - r.pos) as u64
+		if part.arg > avail2 then
+			r.pos = saved
+			return ERR_TRUNCATED
+		end
+		local n2: usize = part.arg as usize
+		local payload2: *const u8 = &r.src[r.pos]
+		if is_text and not _utf8_valid(payload2, n2) then
+			r.pos = saved
+			return ERR_UTF8
+		end
+		if n2 > (dst_cap - total) then
+			r.pos = saved
+			return ERR_BUFFER
+		end
+		local j: usize = 0
+		while j < n2 do
+			dst[total + j] = payload2[j]
+			j += 1
+		end
+		total += n2
+		r.pos += n2
+	end
+end
+
+export function read_bytes_copy(
+	r: *Reader,
+	dst: *u8,
+	dst_cap: usize,
+	out_len: *usize
+): i64
+	return _read_string_copy(r, dst, dst_cap, out_len, (Major.Bytes as u8), false)
+end
+
+export function read_text_copy(
+	r: *Reader,
+	dst: *u8,
+	dst_cap: usize,
+	out_len: *usize
+): i64
+	return _read_string_copy(r, dst, dst_cap, out_len, (Major.Text as u8), true)
+end
+
+export function read_array_header(
+	r: *Reader,
+	out_count: *u64,
+	out_indefinite: *bool
+): i64
+	if r == nil or out_count == nil or out_indefinite == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Array as u8) then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	out_count.* = head.arg
+	out_indefinite.* = (head.indefinite ~= 0)
+	return OK
+end
+
+export function read_map_header(
+	r: *Reader,
+	out_count: *u64,
+	out_indefinite: *bool
+): i64
+	if r == nil or out_count == nil or out_indefinite == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Map as u8) then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	out_count.* = head.arg
+	out_indefinite.* = (head.indefinite ~= 0)
+	return OK
+end
+
+export function read_tag(r: *Reader, out_tag: *u64): i64
+	if r == nil or out_tag == nil then return ERR_ARG end
+	local saved: usize = r.pos
+	local head: Head
+	local st: i64 = decode_head(r, &head)
+	if st ~= OK then return st end
+	if head.major ~= (Major.Tag as u8) or head.indefinite ~= 0 then
+		r.pos = saved
+		return ERR_TYPE
+	end
+	out_tag.* = head.arg
+	return OK
+end
+
+function _skip_core(r: *Reader, frames: *ScanFrame, frame_cap: u32): i64
+	local depth: u32 = 0
+	local item_done: bool = false
+
+	while true do
+		if item_done then
+			local more: bool = true
+			while more do
+				if depth == 0 then return OK end
+				local ti: usize = (depth - 1) as usize
+				local fl: u64 = frames[ti].flags
+				if (fl & _FRAME_MAP) ~= 0 then
+					if (fl & _FRAME_VALUE) ~= 0 then
+						frames[ti].flags = fl ^ _FRAME_VALUE
+						if (fl & _FRAME_INDEF) == 0 then
+							if frames[ti].remaining > 0 then
+								frames[ti].remaining -= 1
+							end
+							if frames[ti].remaining == 0 then
+								depth -= 1
+							else
+								more = false
+							end
+						else
+							more = false
+						end
+					else
+						frames[ti].flags = fl | _FRAME_VALUE
+						more = false
+					end
+				elseif (fl & _FRAME_INDEF) == 0 then
+					if frames[ti].remaining > 0 then
+						frames[ti].remaining -= 1
+					end
+					if frames[ti].remaining == 0 then
+						depth -= 1
+					else
+						more = false
+					end
+				else
+					more = false
+				end
+			end
+			item_done = false
+			continue
+		end
+
+		if depth > 0 then
+			local tix: usize = (depth - 1) as usize
+			local flx: u64 = frames[tix].flags
+			if (flx & _FRAME_INDEF) ~= 0 and r.pos < r.len and r.src[r.pos] == _BREAK then
+				if (flx & _FRAME_VALUE) ~= 0 then return ERR_INVALID end
+				r.pos += 1
+				depth -= 1
+				item_done = true
+				continue
+			end
+		end
+
+		if r.pos >= r.len then return ERR_TRUNCATED end
+
+		local head: Head
+		local st: i64 = decode_head(r, &head)
+		if st ~= OK then return st end
+
+		local completed: bool = true
+
+		if head.major == (Major.Bytes as u8) or head.major == (Major.Text as u8) then
+			if head.indefinite == 0 then
+				local avail: u64 = (r.len - r.pos) as u64
+				if head.arg > avail then return ERR_TRUNCATED end
+				local n: usize = head.arg as usize
+				if head.major == (Major.Text as u8) and not _utf8_valid(&r.src[r.pos], n) then
+					return ERR_UTF8
+				end
+				r.pos += n
+			else
+				while true do
+					if r.pos >= r.len then return ERR_TRUNCATED end
+					if r.src[r.pos] == _BREAK then
+						r.pos += 1
+						break
+					end
+					local part: Head
+					local pst: i64 = decode_head(r, &part)
+					if pst ~= OK then return pst end
+					if part.major ~= head.major or part.indefinite ~= 0 then
+						return ERR_INVALID
+					end
+					local avail2: u64 = (r.len - r.pos) as u64
+					if part.arg > avail2 then return ERR_TRUNCATED end
+					local n2: usize = part.arg as usize
+					if head.major == (Major.Text as u8) and not _utf8_valid(&r.src[r.pos], n2) then
+						return ERR_UTF8
+					end
+					r.pos += n2
+				end
+			end
+		elseif head.major == (Major.Array as u8) or head.major == (Major.Map as u8) then
+			local is_map: bool = (head.major == (Major.Map as u8))
+			if head.indefinite ~= 0 then
+				if depth >= frame_cap then return ERR_DEPTH end
+				local fi: usize = depth as usize
+				frames[fi].remaining = 0
+				local fl_new: u64 = _FRAME_INDEF
+				if is_map then fl_new = fl_new | _FRAME_MAP end
+				frames[fi].flags = fl_new
+				depth += 1
+				completed = false
+			elseif head.arg == 0 then
+				completed = true
+			else
+				if depth >= frame_cap then return ERR_DEPTH end
+				local fi2: usize = depth as usize
+				frames[fi2].remaining = head.arg
+				if is_map then
+					frames[fi2].flags = _FRAME_MAP
+				else
+					frames[fi2].flags = 0
+				end
+				depth += 1
+				completed = false
+			end
+		elseif head.major == (Major.Tag as u8) then
+			if depth >= frame_cap then return ERR_DEPTH end
+			local fi3: usize = depth as usize
+			frames[fi3].remaining = 1
+			frames[fi3].flags = 0
+			depth += 1
+			completed = false
+		end
+
+		item_done = completed
+	end
+end
+
+export function skip(r: *Reader, frames: *ScanFrame, frame_cap: u32): i64
+	if r == nil then return ERR_ARG end
+	if r.len > 0 and r.src == nil then return ERR_ARG end
+	if r.pos > r.len then return ERR_INVALID end
+	if frames == nil and frame_cap > 0 then return ERR_ARG end
+	local saved: usize = r.pos
+	local st: i64 = _skip_core(r, frames, frame_cap)
+	if st ~= OK then r.pos = saved end
+	return st
+end
+
+export function validate(
+	src: *const u8,
+	src_len: usize,
+	frames: *ScanFrame,
+	frame_cap: u32
+): i64
+	local r: Reader
+	local st: i64 = reader_init(&r, src, src_len)
+	if st ~= OK then return st end
+	st = skip(&r, frames, frame_cap)
+	if st ~= OK then return st end
+	if r.pos ~= src_len then return ERR_TRAILING end
+	return OK
+end
+
+function _arg_head_len(arg: u64): u32
+	if arg < 24 then return 1 end
+	if arg <= 0xFF then return 2 end
+	if arg <= 0xFFFF then return 3 end
+	if arg <= 0xFFFFFFFF then return 5 end
+	return 9
+end
+
+function _encode_head(dst: *u8, cap: usize, major: u8, arg: u64): i64
+	if dst == nil then return ERR_ARG end
+	local n: u32 = _arg_head_len(arg)
+	if cap < (n as usize) then return ERR_BUFFER end
+	local base: u8 = ((major as u32) << 5) as u8
+	if n == 1 then
+		dst[0] = base | (arg as u8)
+		return 1
+	end
+	local ai: u8 = 24
+	local width: u32 = 1
+	if n == 3 then
+		ai = 25
+		width = 2
+	elseif n == 5 then
+		ai = 26
+		width = 4
+	elseif n == 9 then
+		ai = 27
+		width = 8
+	end
+	dst[0] = base | ai
+	_write_be(dst, 1, arg, width)
+	return n as i64
+end
+
+export function encode_uint(dst: *u8, cap: usize, value: u64): i64
+	return _encode_head(dst, cap, (Major.Uint as u8), value)
+end
+
+export function encode_nint(dst: *u8, cap: usize, arg: u64): i64
+	return _encode_head(dst, cap, (Major.Nint as u8), arg)
+end
+
+export function encode_int(dst: *u8, cap: usize, value: i64): i64
+	if value < 0 then
+		return _encode_head(dst, cap, (Major.Nint as u8), (~value) as u64)
+	end
+	return _encode_head(dst, cap, (Major.Uint as u8), value as u64)
+end
+
+export function encode_bytes(dst: *u8, cap: usize, src: *const u8, len: usize): i64
+	if dst == nil then return ERR_ARG end
+	if len > 0 and src == nil then return ERR_ARG end
+	local head_len: u32 = _arg_head_len(len as u64)
+	local max_len: usize = ~(0 as usize)
+	if len > max_len - (head_len as usize) then return ERR_OVERFLOW end
+	local total: usize = (head_len as usize) + len
+	if cap < total then return ERR_BUFFER end
+	local _ = _encode_head(dst, cap, (Major.Bytes as u8), len as u64)
+	local off: usize = head_len as usize
+	local i: usize = 0
+	while i < len do
+		dst[off + i] = src[i]
+		i += 1
+	end
+	return total as i64
+end
+
+export function encode_text(dst: *u8, cap: usize, src: *const u8, len: usize): i64
+	if dst == nil then return ERR_ARG end
+	if len > 0 and src == nil then return ERR_ARG end
+	if not _utf8_valid(src, len) then return ERR_UTF8 end
+	local head_len: u32 = _arg_head_len(len as u64)
+	local max_len: usize = ~(0 as usize)
+	if len > max_len - (head_len as usize) then return ERR_OVERFLOW end
+	local total: usize = (head_len as usize) + len
+	if cap < total then return ERR_BUFFER end
+	local _ = _encode_head(dst, cap, (Major.Text as u8), len as u64)
+	local off2: usize = head_len as usize
+	local j: usize = 0
+	while j < len do
+		dst[off2 + j] = src[j]
+		j += 1
+	end
+	return total as i64
+end
+
+export function encode_array_header(dst: *u8, cap: usize, count: u64): i64
+	return _encode_head(dst, cap, (Major.Array as u8), count)
+end
+
+export function encode_map_header(dst: *u8, cap: usize, count: u64): i64
+	return _encode_head(dst, cap, (Major.Map as u8), count)
+end
+
+export function encode_tag(dst: *u8, cap: usize, tag: u64): i64
+	return _encode_head(dst, cap, (Major.Tag as u8), tag)
+end
+
+export function encode_bool(dst: *u8, cap: usize, value: bool): i64
+	if dst == nil then return ERR_ARG end
+	if cap < 1 then return ERR_BUFFER end
+	if value then
+		dst[0] = 0xF5
+	else
+		dst[0] = 0xF4
+	end
+	return 1
+end
+
+export function encode_null(dst: *u8, cap: usize): i64
+	if dst == nil then return ERR_ARG end
+	if cap < 1 then return ERR_BUFFER end
+	dst[0] = 0xF6
+	return 1
+end
+
+export function encode_undefined(dst: *u8, cap: usize): i64
+	if dst == nil then return ERR_ARG end
+	if cap < 1 then return ERR_BUFFER end
+	dst[0] = 0xF7
+	return 1
+end
+
+export function encode_simple(dst: *u8, cap: usize, value: u8): i64
+	if dst == nil then return ERR_ARG end
+	if value >= 24 and value <= 31 then return ERR_ARG end
+	if value < 24 then
+		if cap < 1 then return ERR_BUFFER end
+		local base: u8 = (((Major.Simple as u8) as u32) << 5) as u8
+		dst[0] = base | value
+		return 1
+	end
+	if cap < 2 then return ERR_BUFFER end
+	local base2: u8 = (((Major.Simple as u8) as u32) << 5) as u8
+	dst[0] = base2 | 24
+	dst[1] = value
+	return 2
+end
+
+export function encode_float32(dst: *u8, cap: usize, value: f32): i64
+	if dst == nil then return ERR_ARG end
+	if cap < 5 then return ERR_BUFFER end
+	dst[0] = 0xFA
+	local bits: u32 = _f32_to_bits(value)
+	_write_be(dst, 1, bits as u64, 4)
+	return 5
+end
+
+export function encode_float64(dst: *u8, cap: usize, value: f64): i64
+	if dst == nil then return ERR_ARG end
+	if cap < 9 then return ERR_BUFFER end
+	dst[0] = 0xFB
+	local bits: u64 = _f64_to_bits(value)
+	_write_be(dst, 1, bits, 8)
+	return 9
+end
+
+end

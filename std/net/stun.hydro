@@ -1,0 +1,995 @@
+// std/net/stun.hydro — Layer 1: Freestanding Sans-IO STUN Binding Codec (RFC 5389 / RFC 8489)
+// Fixed 20-byte header with magic cookie and 96-bit transaction ID, attribute
+// framing (4-byte header + padded value), MAPPED-ADDRESS and XOR-MAPPED-ADDRESS
+// for IPv4 and IPv6, ERROR-CODE, USERNAME/SOFTWARE text attributes, FINGERPRINT
+// (IEEE CRC-32) verification, and Binding request/response transaction matching.
+// Dependencies: std/hash/crc32.asm (zero OS imports, zero syscalls, zero hidden
+// globals, zero heap allocation, pin-safe, 0 bytes on import).
+// Decoded slices alias the caller's input buffer; encoders write into
+// caller-owned storage and never trust an unvalidated length field.
+// MESSAGE-INTEGRITY is recognised and flagged but neither verified nor emitted
+// (no credential handling in this layer).
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/hash/crc32.asm" as crc32
+
+export const HEADER_SIZE: usize = 20
+export const TXID_SIZE: usize = 12
+export const ATTR_HEADER_SIZE: usize = 4
+export const MAGIC_COOKIE: u32 = 0x2112A442
+export const FINGERPRINT_XOR: u32 = 0x5354554E
+export const MAX_USERNAME: usize = 512
+export const MAX_BODY: usize = 65535
+
+// Message types: 14-bit type with the top two bits always zero.
+export const MSG_BINDING_REQUEST: u16 = 0x0001
+export const MSG_BINDING_INDICATION: u16 = 0x0011
+export const MSG_BINDING_SUCCESS: u16 = 0x0101
+export const MSG_BINDING_ERROR: u16 = 0x0111
+
+// Attribute types. Values below 0x8000 are comprehension-required.
+export const ATTR_MAPPED_ADDRESS: u16 = 0x0001
+export const ATTR_USERNAME: u16 = 0x0006
+export const ATTR_MESSAGE_INTEGRITY: u16 = 0x0008
+export const ATTR_ERROR_CODE: u16 = 0x0009
+export const ATTR_UNKNOWN_ATTRIBUTES: u16 = 0x000A
+export const ATTR_REALM: u16 = 0x0014
+export const ATTR_NONCE: u16 = 0x0015
+export const ATTR_XOR_MAPPED_ADDRESS: u16 = 0x0020
+export const ATTR_PRIORITY: u16 = 0x0024
+export const ATTR_USE_CANDIDATE: u16 = 0x0025
+export const ATTR_SOFTWARE: u16 = 0x8022
+export const ATTR_FINGERPRINT: u16 = 0x8028
+export const ATTR_ICE_CONTROLLED: u16 = 0x8029
+export const ATTR_ICE_CONTROLLING: u16 = 0x802A
+
+// Address families as carried on the wire.
+export const FAMILY_IPV4: u8 = 0x01
+export const FAMILY_IPV6: u8 = 0x02
+
+export const OK: isize = 0
+export const ERR_ARGUMENT: isize = -1
+export const ERR_HEADER: isize = -2
+export const ERR_COOKIE: isize = -3
+export const ERR_TYPE: isize = -4
+export const ERR_LENGTH: isize = -5
+export const ERR_ATTRIBUTE: isize = -6
+export const ERR_ADDRESS: isize = -7
+export const ERR_BUFFER: isize = -8
+export const ERR_FINGERPRINT: isize = -9
+export const ERR_ERROR_CODE: isize = -10
+
+export struct Header
+	message_type: u16
+	length: u16
+	cookie: u32
+	txid: [12]u8
+end
+const assert(sizeof(Header) == 20)
+
+// `family` uses the wire encoding (FAMILY_IPV4 / FAMILY_IPV6). `addr` holds the
+// address in network byte order: bytes 0..3 for IPv4, 0..15 for IPv6. `port` is
+// host byte order.
+export struct Address
+	family: u8
+	_pad: u8
+	port: u16
+	addr: [16]u8
+end
+const assert(sizeof(Address) == 20)
+
+export struct Attribute
+	kind: u16
+	length: u16
+	value: *const u8
+end
+const assert(sizeof(Attribute) == 16)
+
+export struct AttrIter
+	data: *const u8
+	offset: usize
+	stop: usize
+end
+const assert(sizeof(AttrIter) == 24)
+
+// Filled by decode. Slices point into the decoded message buffer (zero copy).
+export struct Message
+	header: Header
+	address: Address
+	username: *const u8
+	software: *const u8
+	reason: *const u8
+	username_length: usize
+	software_length: usize
+	reason_length: usize
+	fingerprint: u32
+	error_code: u16
+	attribute_count: u16
+	has_address: bool
+	address_xored: bool
+	has_username: bool
+	has_software: bool
+	has_reason: bool
+	has_error: bool
+	has_integrity: bool
+	has_fingerprint: bool
+	fingerprint_valid: bool
+	unknown_required: bool
+end
+
+region text
+	function _read_be16(p: *const u8, off: usize): u16
+		local hi: u16 = (p[off] as u16) << 8
+		local lo: u16 = p[off + 1] as u16
+		return hi | lo
+	end
+
+	function _read_be32(p: *const u8, off: usize): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+	end
+
+	function _write_be16(p: *u8, off: usize, v: u16)
+		p[off] = ((v >> 8) & 0xFF) as u8
+		p[off + 1] = (v & 0xFF) as u8
+	end
+
+	function _write_be32(p: *u8, off: usize, v: u32)
+		p[off] = ((v >> 24) & 0xFF) as u8
+		p[off + 1] = ((v >> 16) & 0xFF) as u8
+		p[off + 2] = ((v >> 8) & 0xFF) as u8
+		p[off + 3] = (v & 0xFF) as u8
+	end
+
+	// Values are padded to a 4-byte boundary; padding bytes are written as zero.
+	function _padded(n: usize): usize
+		return ((n + 3) / 4) * 4
+	end
+
+	function _cookie_bytes(off: usize): u8
+		match off
+			when 0 then return 0x21
+			when 1 then return 0x12
+			when 2 then return 0xA4
+			when 3 then return 0x42
+		end
+		return 0
+	end
+
+	function _copy(dst: *u8, src: *const u8, n: usize)
+		local i: usize = 0
+		while i < n do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	// =========================================================================
+	// Header
+	// =========================================================================
+
+	// Frames one fixed 20-byte STUN header. The declared body length must be a
+	// multiple of 4 and must fit inside `length`, so no later attribute walk can
+	// read past the caller's buffer.
+	export function decode_header(data: *const u8, length: usize, out: *Header): isize
+		if data == nil or out == nil then
+			return ERR_ARGUMENT
+		end
+		if length < HEADER_SIZE then
+			return ERR_HEADER
+		end
+		local msg_type: u16 = _read_be16(data, 0)
+		local body_len: u16 = _read_be16(data, 2)
+		local cookie: u32 = _read_be32(data, 4)
+		if (msg_type & 0xC000) ~= 0 then
+			return ERR_TYPE
+		end
+		if cookie ~= MAGIC_COOKIE then
+			return ERR_COOKIE
+		end
+		if (body_len & 3) ~= 0 then
+			return ERR_LENGTH
+		end
+		if HEADER_SIZE + (body_len as usize) > length then
+			return ERR_LENGTH
+		end
+		out.message_type = msg_type
+		out.length = body_len
+		out.cookie = cookie
+		local i: usize = 0
+		while i < TXID_SIZE do
+			out.txid[i] = data[8 + i]
+			i += 1
+		end
+		return OK
+	end
+
+	// Fills `out` with the canonical magic cookie and a copy of `txid`.
+	export function init_header(out: *Header, msg_type: u16, body_len: u16, txid: *const u8): isize
+		if out == nil or txid == nil then
+			return ERR_ARGUMENT
+		end
+		if (msg_type & 0xC000) ~= 0 then
+			return ERR_TYPE
+		end
+		if (body_len & 3) ~= 0 then
+			return ERR_LENGTH
+		end
+		out.message_type = msg_type
+		out.length = body_len
+		out.cookie = MAGIC_COOKIE
+		local i: usize = 0
+		while i < TXID_SIZE do
+			out.txid[i] = txid[i]
+			i += 1
+		end
+		return OK
+	end
+
+	// Serializes a validated header. Rejects a bad type, unaligned body length or
+	// a cookie other than MAGIC_COOKIE rather than rewriting it silently.
+	export function encode_header(out: *u8, capacity: usize, header: *const Header): isize
+		if out == nil or header == nil then
+			return ERR_ARGUMENT
+		end
+		if (header.message_type & 0xC000) ~= 0 then
+			return ERR_TYPE
+		end
+		if (header.length & 3) ~= 0 then
+			return ERR_LENGTH
+		end
+		if header.cookie ~= MAGIC_COOKIE then
+			return ERR_COOKIE
+		end
+		if capacity < HEADER_SIZE then
+			return ERR_BUFFER
+		end
+		_write_be16(out, 0, header.message_type)
+		_write_be16(out, 2, header.length)
+		_write_be32(out, 4, MAGIC_COOKIE)
+		local i: usize = 0
+		while i < TXID_SIZE do
+			out[8 + i] = header.txid[i]
+			i += 1
+		end
+		return HEADER_SIZE as isize
+	end
+
+	// =========================================================================
+	// Message type classification & transaction matching
+	// =========================================================================
+
+	export function method_of(msg_type: u16): u16
+		local low: u16 = msg_type & 0x000F
+		local mid: u16 = (msg_type >> 1) & 0x0070
+		local high: u16 = (msg_type >> 2) & 0x0F80
+		return low | mid | high
+	end
+
+	export function is_request(msg_type: u16): bool
+		return (msg_type & 0x0110) == 0
+	end
+
+	export function is_indication(msg_type: u16): bool
+		return (msg_type & 0x0110) == 0x0010
+	end
+
+	export function is_success_response(msg_type: u16): bool
+		return (msg_type & 0x0110) == 0x0100
+	end
+
+	export function is_error_response(msg_type: u16): bool
+		return (msg_type & 0x0110) == 0x0110
+	end
+
+	export function txid_equal(a: *const u8, b: *const u8): bool
+		if a == nil or b == nil then
+			return false
+		end
+		local i: usize = 0
+		while i < TXID_SIZE do
+			if a[i] ~= b[i] then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	// True when `data` is a well-formed STUN message whose transaction ID equals
+	// the 12 bytes at `txid`.
+	export function matches_transaction(data: *const u8, length: usize, txid: *const u8): bool
+		if txid == nil then
+			return false
+		end
+		local header: Header
+		if decode_header(data, length, &header) ~= OK then
+			return false
+		end
+		return txid_equal(&header.txid[0], txid)
+	end
+
+	// RFC 5389 section 7.3.1: a response matches a request only if both headers
+	// are well formed, the first message is a request, the second is a success or
+	// error response for the same method, and the transaction IDs agree.
+	export function matches_response(request: *const u8, request_length: usize, response: *const u8, response_length: usize): bool
+		local req: Header
+		local resp: Header
+		if decode_header(request, request_length, &req) ~= OK then
+			return false
+		end
+		if decode_header(response, response_length, &resp) ~= OK then
+			return false
+		end
+		if not is_request(req.message_type) then
+			return false
+		end
+		if not (is_success_response(resp.message_type) or is_error_response(resp.message_type)) then
+			return false
+		end
+		if method_of(req.message_type) ~= method_of(resp.message_type) then
+			return false
+		end
+		return txid_equal(&req.txid[0], &resp.txid[0])
+	end
+
+	// =========================================================================
+	// Address attributes (MAPPED-ADDRESS / XOR-MAPPED-ADDRESS)
+	// =========================================================================
+
+	function _family_len(family: u8): usize
+		if family == FAMILY_IPV4 then
+			return 4
+		end
+		if family == FAMILY_IPV6 then
+			return 16
+		end
+		return 0
+	end
+
+	// `txid` is null for MAPPED-ADDRESS and the 12-byte transaction ID for
+	// XOR-MAPPED-ADDRESS, whose key is the magic cookie followed by that ID.
+	function _decode_address(value: *const u8, value_len: usize, txid: *const u8, out: *Address): isize
+		if value == nil or out == nil then
+			return ERR_ARGUMENT
+		end
+		if value_len < 4 then
+			return ERR_ADDRESS
+		end
+		local xored: bool = txid ~= nil
+		local family: u8 = value[1]
+		local addr_len: usize = _family_len(family)
+		if addr_len == 0 then
+			return ERR_ADDRESS
+		end
+		if value_len ~= 4 + addr_len then
+			return ERR_ADDRESS
+		end
+		local port: u16 = _read_be16(value, 2)
+		if xored then
+			port = port ^ 0x2112
+		end
+		out.family = family
+		out._pad = 0
+		out.port = port
+		local i: usize = 0
+		while i < 16 do
+			out.addr[i] = 0
+			i += 1
+		end
+		i = 0
+		while i < addr_len do
+			local b: u8 = value[4 + i]
+			if xored then
+				if i < 4 then
+					b = b ^ _cookie_bytes(i)
+				else
+					b = b ^ txid[i - 4]
+				end
+			end
+			out.addr[i] = b
+			i += 1
+		end
+		return OK
+	end
+
+	export function decode_address(value: *const u8, value_len: usize, out: *Address): isize
+		return _decode_address(value, value_len, nil, out)
+	end
+
+	export function decode_xor_address(value: *const u8, value_len: usize, txid: *const u8, out: *Address): isize
+		if txid == nil then
+			return ERR_ARGUMENT
+		end
+		return _decode_address(value, value_len, txid, out)
+	end
+
+	function _write_address_value(out: *u8, off: usize, addr: *const Address, txid: *const u8)
+		local xored: bool = txid ~= nil
+		local addr_len: usize = _family_len(addr.family)
+		out[off] = 0
+		out[off + 1] = addr.family
+		local port: u16 = addr.port
+		if xored then
+			port = port ^ 0x2112
+		end
+		_write_be16(out, off + 2, port)
+		local i: usize = 0
+		while i < addr_len do
+			local b: u8 = addr.addr[i]
+			if xored then
+				if i < 4 then
+					b = b ^ _cookie_bytes(i)
+				else
+					b = b ^ txid[i - 4]
+				end
+			end
+			out[off + 4 + i] = b
+			i += 1
+		end
+	end
+
+	function _encode_address_attr(out: *u8, capacity: usize, kind: u16, addr: *const Address, txid: *const u8): isize
+		if out == nil or addr == nil then
+			return ERR_ARGUMENT
+		end
+		if txid == nil and kind ~= ATTR_MAPPED_ADDRESS then
+			return ERR_ARGUMENT
+		end
+		if txid ~= nil and kind ~= ATTR_XOR_MAPPED_ADDRESS then
+			return ERR_ARGUMENT
+		end
+		local addr_len: usize = _family_len(addr.family)
+		if addr_len == 0 then
+			return ERR_ADDRESS
+		end
+		local total: usize = ATTR_HEADER_SIZE + 4 + addr_len
+		if capacity < total then
+			return ERR_BUFFER
+		end
+		_write_be16(out, 0, kind)
+		_write_be16(out, 2, (4 + addr_len) as u16)
+		_write_address_value(out, 4, addr, txid)
+		return total as isize
+	end
+
+	// Writes a complete MAPPED-ADDRESS attribute (12 bytes IPv4, 24 bytes IPv6).
+	export function encode_mapped(out: *u8, capacity: usize, addr: *const Address): isize
+		return _encode_address_attr(out, capacity, ATTR_MAPPED_ADDRESS, addr, nil)
+	end
+
+	// Writes a complete XOR-MAPPED-ADDRESS attribute (12 bytes IPv4, 24 bytes IPv6).
+	export function encode_xor_mapped(out: *u8, capacity: usize, addr: *const Address, txid: *const u8): isize
+		return _encode_address_attr(out, capacity, ATTR_XOR_MAPPED_ADDRESS, addr, txid)
+	end
+
+	// =========================================================================
+	// ERROR-CODE attribute
+	// =========================================================================
+
+	export function decode_error_code(value: *const u8, value_len: usize, out: *u16): isize
+		if value == nil or out == nil then
+			return ERR_ARGUMENT
+		end
+		if value_len < 4 then
+			return ERR_ERROR_CODE
+		end
+		if value[0] ~= 0 or value[1] ~= 0 then
+			return ERR_ERROR_CODE
+		end
+		local cls: u8 = value[2]
+		local num: u8 = value[3]
+		if (cls & 0xF8) ~= 0 then
+			return ERR_ERROR_CODE
+		end
+		if cls < 3 or cls > 6 then
+			return ERR_ERROR_CODE
+		end
+		if num > 99 then
+			return ERR_ERROR_CODE
+		end
+		out.* = ((cls as u16) * 100) + (num as u16)
+		return OK
+	end
+
+	// `code` is class * 100 + number, e.g. 420 for UNKNOWN_ATTRIBUTE.
+	export function encode_error_code(out: *u8, capacity: usize, code: u16, reason: *const u8, reason_len: usize): isize
+		if out == nil then
+			return ERR_ARGUMENT
+		end
+		if reason_len > 0 and reason == nil then
+			return ERR_ARGUMENT
+		end
+		local cls: u16 = code / 100
+		local num: u16 = code % 100
+		if cls < 3 or cls > 6 then
+			return ERR_ERROR_CODE
+		end
+		if reason_len > MAX_BODY - 4 then
+			return ERR_LENGTH
+		end
+		local total: usize = ATTR_HEADER_SIZE + _padded(4 + reason_len)
+		if capacity < total then
+			return ERR_BUFFER
+		end
+		_write_be16(out, 0, ATTR_ERROR_CODE)
+		_write_be16(out, 2, (4 + reason_len) as u16)
+		out[4] = 0
+		out[5] = 0
+		out[6] = cls as u8
+		out[7] = num as u8
+		if reason_len > 0 then
+			_copy(&out[8], reason, reason_len)
+		end
+		local i: usize = 8 + reason_len
+		while i < total do
+			out[i] = 0
+			i += 1
+		end
+		return total as isize
+	end
+
+	// =========================================================================
+	// Generic attribute writer (USERNAME, SOFTWARE, UNKNOWN-ATTRIBUTES, ...)
+	// =========================================================================
+
+	export function encode_attr(out: *u8, capacity: usize, kind: u16, value: *const u8, value_len: usize): isize
+		if out == nil then
+			return ERR_ARGUMENT
+		end
+		if value_len > 0 and value == nil then
+			return ERR_ARGUMENT
+		end
+		if value_len > MAX_BODY then
+			return ERR_LENGTH
+		end
+		local total: usize = ATTR_HEADER_SIZE + _padded(value_len)
+		if capacity < total then
+			return ERR_BUFFER
+		end
+		_write_be16(out, 0, kind)
+		_write_be16(out, 2, value_len as u16)
+		if value_len > 0 then
+			_copy(&out[4], value, value_len)
+		end
+		local i: usize = 4 + value_len
+		while i < total do
+			out[i] = 0
+			i += 1
+		end
+		return total as isize
+	end
+
+	// =========================================================================
+	// FINGERPRINT attribute (must be last; covers every byte before it)
+	// =========================================================================
+
+	function _fingerprint_at(data: *const u8, attr_off: usize): u32
+		return crc32.hash(data, attr_off) ^ FINGERPRINT_XOR
+	end
+
+	// `message_length` is the total encoded message size including the 8-byte
+	// FINGERPRINT attribute, whose header must already be accounted for in the
+	// header length field. Returns the number of bytes written (8) or an error.
+	export function encode_fingerprint(out: *u8, capacity: usize, message_length: usize): isize
+		if out == nil then
+			return ERR_ARGUMENT
+		end
+		if message_length < HEADER_SIZE + 8 then
+			return ERR_LENGTH
+		end
+		if (message_length & 3) ~= 0 then
+			return ERR_LENGTH
+		end
+		if message_length > HEADER_SIZE + MAX_BODY then
+			return ERR_LENGTH
+		end
+		if capacity < message_length then
+			return ERR_BUFFER
+		end
+		local off: usize = message_length - 8
+		local fp: u32 = _fingerprint_at(out, off)
+		_write_be16(out, off, ATTR_FINGERPRINT)
+		_write_be16(out, off + 2, 4)
+		_write_be32(out, off + 4, fp)
+		return 8
+	end
+
+	// =========================================================================
+	// Attribute iteration
+	// =========================================================================
+
+	export function attr_iter_init(data: *const u8, length: usize, iter: *AttrIter): isize
+		if iter == nil then
+			return ERR_ARGUMENT
+		end
+		local header: Header
+		local status: isize = decode_header(data, length, &header)
+		if status ~= OK then
+			return status
+		end
+		iter.data = data
+		iter.offset = HEADER_SIZE
+		iter.stop = HEADER_SIZE + (header.length as usize)
+		return OK
+	end
+
+	// Returns 1 with `out` filled, 0 at the end of the attribute list, or a
+	// negative error when an attribute header or padded value overruns the body.
+	export function attr_next(iter: *AttrIter, out: *Attribute): isize
+		if iter == nil then
+			return ERR_ARGUMENT
+		end
+		if iter.offset >= iter.stop then
+			return 0
+		end
+		if iter.stop - iter.offset < ATTR_HEADER_SIZE then
+			return ERR_ATTRIBUTE
+		end
+		local kind: u16 = _read_be16(iter.data, iter.offset)
+		local value_len: usize = _read_be16(iter.data, iter.offset + 2) as usize
+		local total: usize = ATTR_HEADER_SIZE + _padded(value_len)
+		if iter.stop - iter.offset < total then
+			return ERR_ATTRIBUTE
+		end
+		if out ~= nil then
+			out.kind = kind
+			out.length = value_len as u16
+			out.value = &iter.data[iter.offset + ATTR_HEADER_SIZE]
+		end
+		iter.offset = iter.offset + total
+		return 1
+	end
+
+	// Comprehension-required attributes this codec recognises (0x0000..0x7FFF).
+	function _known_required(kind: u16): bool
+		if kind == ATTR_MAPPED_ADDRESS then
+			return true
+		end
+		if kind == ATTR_USERNAME then
+			return true
+		end
+		if kind == ATTR_MESSAGE_INTEGRITY then
+			return true
+		end
+		if kind == ATTR_ERROR_CODE then
+			return true
+		end
+		if kind == ATTR_UNKNOWN_ATTRIBUTES then
+			return true
+		end
+		if kind == ATTR_REALM then
+			return true
+		end
+		if kind == ATTR_NONCE then
+			return true
+		end
+		if kind == ATTR_XOR_MAPPED_ADDRESS then
+			return true
+		end
+		if kind == ATTR_PRIORITY then
+			return true
+		end
+		if kind == ATTR_USE_CANDIDATE then
+			return true
+		end
+		return false
+	end
+
+	function _reset_message(out: *Message)
+		out.has_address = false
+		out.address_xored = false
+		out.has_username = false
+		out.has_software = false
+		out.has_reason = false
+		out.has_error = false
+		out.has_integrity = false
+		out.has_fingerprint = false
+		out.fingerprint_valid = false
+		out.unknown_required = false
+		out.username = nil
+		out.software = nil
+		out.reason = nil
+		out.username_length = 0
+		out.software_length = 0
+		out.reason_length = 0
+		out.fingerprint = 0
+		out.error_code = 0
+		out.attribute_count = 0
+		out.address.family = 0
+		out.address._pad = 0
+		out.address.port = 0
+		local i: usize = 0
+		while i < 16 do
+			out.address.addr[i] = 0
+			i += 1
+		end
+	end
+
+	// =========================================================================
+	// Full message codec
+	// =========================================================================
+
+	// Parses a complete message. XOR-MAPPED-ADDRESS wins over MAPPED-ADDRESS when
+	// both are present. A FINGERPRINT attribute must be last and must match the
+	// CRC-32 of every preceding byte, otherwise ERR_FINGERPRINT is returned.
+	export function decode(data: *const u8, length: usize, out: *Message): isize
+		if out == nil then
+			return ERR_ARGUMENT
+		end
+		local header: Header
+		local status: isize = decode_header(data, length, &header)
+		if status ~= OK then
+			return status
+		end
+		out.header = header
+		_reset_message(out)
+
+		local iter: AttrIter
+		iter.data = data
+		iter.offset = HEADER_SIZE
+		iter.stop = HEADER_SIZE + (header.length as usize)
+
+		local attr: Attribute
+		while iter.offset < iter.stop do
+			local attr_off: usize = iter.offset
+			local rc: isize = attr_next(&iter, &attr)
+			if rc ~= 1 then
+				return ERR_ATTRIBUTE
+			end
+			out.attribute_count = out.attribute_count + 1
+			if attr.kind == ATTR_XOR_MAPPED_ADDRESS then
+				local parsed: Address
+				local arc: isize = decode_xor_address(attr.value, attr.length as usize, &header.txid[0], &parsed)
+				if arc ~= OK then
+					return arc
+				end
+				out.address = parsed
+				out.has_address = true
+				out.address_xored = true
+			end
+			if attr.kind == ATTR_MAPPED_ADDRESS then
+				if not (out.has_address and out.address_xored) then
+					local parsed2: Address
+					local arc2: isize = decode_address(attr.value, attr.length as usize, &parsed2)
+					if arc2 ~= OK then
+						return arc2
+					end
+					out.address = parsed2
+					out.has_address = true
+					out.address_xored = false
+				end
+			end
+			if attr.kind == ATTR_USERNAME then
+				if (attr.length as usize) > MAX_USERNAME then
+					return ERR_ATTRIBUTE
+				end
+				if not out.has_username then
+					out.username = attr.value
+					out.username_length = attr.length as usize
+					out.has_username = true
+				end
+			end
+			if attr.kind == ATTR_SOFTWARE then
+				if not out.has_software then
+					out.software = attr.value
+					out.software_length = attr.length as usize
+					out.has_software = true
+				end
+			end
+			if attr.kind == ATTR_ERROR_CODE then
+				local code: u16 = 0
+				local erc: isize = decode_error_code(attr.value, attr.length as usize, &code)
+				if erc ~= OK then
+					return erc
+				end
+				out.error_code = code
+				out.has_error = true
+				local rlen: usize = (attr.length as usize) - 4
+				if rlen > 0 then
+					out.reason = &attr.value[4]
+					out.reason_length = rlen
+					out.has_reason = true
+				end
+			end
+			if attr.kind == ATTR_MESSAGE_INTEGRITY then
+				if (attr.length as usize) ~= 20 then
+					return ERR_ATTRIBUTE
+				end
+				out.has_integrity = true
+			end
+			if attr.kind == ATTR_FINGERPRINT then
+				if (attr.length as usize) ~= 4 then
+					return ERR_FINGERPRINT
+				end
+				if out.has_fingerprint then
+					return ERR_FINGERPRINT
+				end
+				if iter.offset ~= iter.stop then
+					return ERR_FINGERPRINT
+				end
+				local declared: u32 = _read_be32(attr.value, 0)
+				if declared ~= _fingerprint_at(data, attr_off) then
+					return ERR_FINGERPRINT
+				end
+				out.fingerprint = declared
+				out.has_fingerprint = true
+				out.fingerprint_valid = true
+			end
+			if attr.kind < 0x8000 and not _known_required(attr.kind) then
+				out.unknown_required = true
+			end
+		end
+		return OK
+	end
+
+	// Serializes the attributes this codec models, in canonical order: address,
+	// username, software, error code (the reason phrase is written only with an
+	// error code) and fingerprint. `header.length` is recomputed; `header.cookie`
+	// must already be MAGIC_COOKIE. Attributes outside that set (MESSAGE-INTEGRITY
+	// included) are not emitted. Validation failures return before any byte of
+	// `out` is written.
+	export function encode(out: *u8, capacity: usize, msg: *const Message): isize
+		if out == nil or msg == nil then
+			return ERR_ARGUMENT
+		end
+		if (msg.header.message_type & 0xC000) ~= 0 then
+			return ERR_TYPE
+		end
+		if msg.header.cookie ~= MAGIC_COOKIE then
+			return ERR_COOKIE
+		end
+		local body: usize = 0
+		if msg.has_address then
+			local alen: usize = _family_len(msg.address.family)
+			if alen == 0 then
+				return ERR_ADDRESS
+			end
+			body = body + ATTR_HEADER_SIZE + 4 + alen
+		end
+		if msg.has_username then
+			if msg.username_length > 0 and msg.username == nil then
+				return ERR_ARGUMENT
+			end
+			if msg.username_length > MAX_USERNAME then
+				return ERR_ATTRIBUTE
+			end
+			body = body + ATTR_HEADER_SIZE + _padded(msg.username_length)
+		end
+		if msg.has_software then
+			if msg.software_length > 0 and msg.software == nil then
+				return ERR_ARGUMENT
+			end
+			if msg.software_length > MAX_BODY then return ERR_LENGTH end
+			body = body + ATTR_HEADER_SIZE + _padded(msg.software_length)
+		end
+		if msg.has_error then
+			local cls: u16 = msg.error_code / 100
+			if cls < 3 or cls > 6 then
+				return ERR_ERROR_CODE
+			end
+			if msg.has_reason and msg.reason_length > 0 and msg.reason == nil then
+				return ERR_ARGUMENT
+			end
+			local rlen: usize = 0
+			if msg.has_reason then
+				rlen = msg.reason_length
+			end
+			if rlen > MAX_BODY - 4 then return ERR_LENGTH end
+			body = body + ATTR_HEADER_SIZE + _padded(4 + rlen)
+		end
+		if msg.has_fingerprint then
+			body = body + 8
+		end
+		if body > MAX_BODY then
+			return ERR_LENGTH
+		end
+		local total: usize = HEADER_SIZE + body
+		if capacity < total then
+			return ERR_BUFFER
+		end
+
+		local header: Header
+		local hrc: isize = init_header(&header, msg.header.message_type, body as u16, &msg.header.txid[0])
+		if hrc ~= OK then
+			return hrc
+		end
+		local off: usize = 0
+		local wrc: isize = encode_header(out, capacity, &header)
+		if wrc < 0 then
+			return wrc
+		end
+		off = wrc as usize
+
+		if msg.has_address then
+			local arc: isize = 0
+			if msg.address_xored then
+				arc = encode_xor_mapped(&out[off], capacity - off, &msg.address, &header.txid[0])
+			else
+				arc = encode_mapped(&out[off], capacity - off, &msg.address)
+			end
+			if arc < 0 then
+				return arc
+			end
+			off = off + (arc as usize)
+		end
+		if msg.has_username then
+			local urc: isize = encode_attr(&out[off], capacity - off, ATTR_USERNAME, msg.username, msg.username_length)
+			if urc < 0 then
+				return urc
+			end
+			off = off + (urc as usize)
+		end
+		if msg.has_software then
+			local src: isize = encode_attr(&out[off], capacity - off, ATTR_SOFTWARE, msg.software, msg.software_length)
+			if src < 0 then
+				return src
+			end
+			off = off + (src as usize)
+		end
+		if msg.has_error then
+			local rlen: usize = 0
+			if msg.has_reason then
+				rlen = msg.reason_length
+			end
+			local erc: isize = encode_error_code(&out[off], capacity - off, msg.error_code, msg.reason, rlen)
+			if erc < 0 then
+				return erc
+			end
+			off = off + (erc as usize)
+		end
+		if msg.has_fingerprint then
+			local frc: isize = encode_fingerprint(out, capacity, total)
+			if frc < 0 then
+				return frc
+			end
+			off = off + (frc as usize)
+		end
+		return off as isize
+	end
+
+	// Bare Binding request: header only, no attributes (20 bytes).
+	export function encode_binding_request(out: *u8, capacity: usize, txid: *const u8): isize
+		if out == nil or txid == nil then
+			return ERR_ARGUMENT
+		end
+		local header: Header
+		local hrc: isize = init_header(&header, MSG_BINDING_REQUEST, 0, txid)
+		if hrc ~= OK then
+			return hrc
+		end
+		return encode_header(out, capacity, &header)
+	end
+
+	// Binding success response carrying one XOR-MAPPED-ADDRESS attribute.
+	export function encode_binding_response(out: *u8, capacity: usize, txid: *const u8, addr: *const Address): isize
+		if out == nil or txid == nil or addr == nil then
+			return ERR_ARGUMENT
+		end
+		local alen: usize = _family_len(addr.family)
+		if alen == 0 then
+			return ERR_ADDRESS
+		end
+		local body: usize = ATTR_HEADER_SIZE + 4 + alen
+		local header: Header
+		local hrc: isize = init_header(&header, MSG_BINDING_SUCCESS, body as u16, txid)
+		if hrc ~= OK then
+			return hrc
+		end
+		local wrc: isize = encode_header(out, capacity, &header)
+		if wrc < 0 then
+			return wrc
+		end
+		local off: usize = wrc as usize
+		local arc: isize = encode_xor_mapped(&out[off], capacity - off, addr, txid)
+		if arc < 0 then
+			return arc
+		end
+		return (off + (arc as usize)) as isize
+	end
+end

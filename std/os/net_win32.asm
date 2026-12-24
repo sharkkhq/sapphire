@@ -15,6 +15,8 @@ _SO_KEEPALIVE = 0x0008
 _SO_SNDBUF    = 0x1001
 _SO_RCVBUF    = 0x1002
 _SO_ERROR     = 0x1007
+_IPPROTO_IPV6 = 41
+_IPV6_V6ONLY  = 27
 
 _SO_EXCLUSIVEADDRUSE = 0xFFFFFFFB
 _WSAEACCES           = 10013
@@ -418,6 +420,54 @@ contract iat_WSAStartup
 																						outputs   abi.ret0
 																						clobbers  abi.volatile, abi.lr, flags
 																						stack_max 96
+																						stack_net 0
+																					end
+																					// hydro: function udp_socket6(): i32
+																					contract udp_socket6
+																						inputs    none
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 128
+																						stack_net 0
+																					end
+																					// hydro: function udp_socket6_dual(): i32
+																					contract udp_socket6_dual
+																						inputs    none
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 128
+																						stack_net 0
+																					end
+																					// hydro: function udp_bind6(sock: i32, addr: *const u8, port_host: u16): i32
+																					contract udp_bind6
+																						inputs    abi.arg0, abi.arg1, abi.arg2
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 160
+																						stack_net 0
+																					end
+																					// hydro: function udp_connect6(sock: i32, addr: *const u8, port_host: u16): i32
+																					contract udp_connect6
+																						inputs    abi.arg0, abi.arg1, abi.arg2
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 160
+																						stack_net 0
+																					end
+																					// hydro: function udp_sendto6(sock: i32, buf: *const u8, len: usize, dst_addr: *const u8): isize
+																					contract udp_sendto6
+																						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 128
+																						stack_net 0
+																					end
+																					// hydro: function udp_recvfrom6(sock: i32, buf: *u8, len: usize, src_addr: *u8): isize
+																					contract udp_recvfrom6
+																						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 144
 																						stack_net 0
 																					end
 																					// hydro: function poll(fds: *u8, nfds: u32, timeout_ms: i32): i32
@@ -1253,6 +1303,151 @@ contract iat_WSAStartup
 																							end
 																							ret
 
+																							// udp_socket6() -> x0=SOCKET or -1 (AF_INET6, IPV6_V6ONLY=1)
+																							align 4
+																						udp_socket6:
+																							frame save x29, x30, x19, locals(opt: i32) align 16
+																								mov w0, w32.AF_INET6
+																								mov w1, w32.SOCK_DGRAM
+																								mov w2, w32.IPPROTO_UDP
+																								call [iat_socket] using x8
+																								cmp x0, -1
+																								b.eq .nus6_ret
+																								mov x19, x0
+																								mov w9, 1
+																								str w9, [sp, frame.opt]
+																								mov x0, x19
+																								mov w1, _IPPROTO_IPV6
+																								mov w2, _IPV6_V6ONLY
+																								add x3, sp, frame.opt
+																								mov w4, 4
+																								call [iat_setsockopt] using x8
+																								cbnz w0, .nus6_fail
+																								mov x0, x19
+																								b .nus6_ret
+																							.nus6_fail:
+																								mov x0, x19
+																								call [iat_closesocket] using x8
+																								mov x0, -1
+																							.nus6_ret:
+																							end
+																							ret
+
+																							// udp_socket6_dual() -> x0=SOCKET or -1 (AF_INET6, IPV6_V6ONLY=0)
+																							align 4
+																						udp_socket6_dual:
+																							frame save x29, x30, x19, locals(opt: i32) align 16
+																								mov w0, w32.AF_INET6
+																								mov w1, w32.SOCK_DGRAM
+																								mov w2, w32.IPPROTO_UDP
+																								call [iat_socket] using x8
+																								cmp x0, -1
+																								b.eq .nus6d_ret
+																								mov x19, x0
+																								mov w9, 0
+																								str w9, [sp, frame.opt]
+																								mov x0, x19
+																								mov w1, _IPPROTO_IPV6
+																								mov w2, _IPV6_V6ONLY
+																								add x3, sp, frame.opt
+																								mov w4, 4
+																								call [iat_setsockopt] using x8
+																								cbnz w0, .nus6d_fail
+																								mov x0, x19
+																								b .nus6d_ret
+																							.nus6d_fail:
+																								mov x0, x19
+																								call [iat_closesocket] using x8
+																								mov x0, -1
+																							.nus6d_ret:
+																							end
+																							ret
+
+																							// udp_bind6(x0=sock, x1=ipv6_addr_ptr_or_0, w2=port_host_u16) -> x0=0 or -1
+																							align 4
+																						udp_bind6:
+																							frame save x29, x30, x19, locals(sa: SockAddrIn6) align 16
+																								mov x19, x0
+																								str xzr, [sp, frame.sa + 0]
+																								str xzr, [sp, frame.sa + 8]
+																								str xzr, [sp, frame.sa + 16]
+																								str wzr, [sp, frame.sa + 24]
+																								mov w9, w32.AF_INET6
+																								strh w9, [sp, frame.sa + SockAddrIn6.sin6_family]
+																								rev16 w10, w2
+																								strh w10, [sp, frame.sa + SockAddrIn6.sin6_port]
+																								cbz x1, .nb6_no_addr
+																								ldr x9, [x1]
+																								ldr x10, [x1, 8]
+																								str x9, [sp, frame.sa + SockAddrIn6.sin6_addr]
+																								str x10, [sp, frame.sa + SockAddrIn6.sin6_addr + 8]
+																							.nb6_no_addr:
+																								mov x0, x19
+																								add x1, sp, frame.sa
+																								mov w2, SockAddrIn6.SIZE
+																								call [iat_bind] using x8
+																								sxtw x0, w0
+																							end
+																							ret
+
+																							// udp_connect6(x0=sock, x1=ipv6_addr_ptr_or_0, w2=port_host_u16) -> x0=0 or -1
+																							align 4
+																						udp_connect6:
+																							frame save x29, x30, x19, locals(sa: SockAddrIn6) align 16
+																								mov x19, x0
+																								str xzr, [sp, frame.sa + 0]
+																								str xzr, [sp, frame.sa + 8]
+																								str xzr, [sp, frame.sa + 16]
+																								str wzr, [sp, frame.sa + 24]
+																								mov w9, w32.AF_INET6
+																								strh w9, [sp, frame.sa + SockAddrIn6.sin6_family]
+																								rev16 w10, w2
+																								strh w10, [sp, frame.sa + SockAddrIn6.sin6_port]
+																								cbz x1, .nc6_no_addr
+																								ldr x9, [x1]
+																								ldr x10, [x1, 8]
+																								str x9, [sp, frame.sa + SockAddrIn6.sin6_addr]
+																								str x10, [sp, frame.sa + SockAddrIn6.sin6_addr + 8]
+																							.nc6_no_addr:
+																								mov x0, x19
+																								add x1, sp, frame.sa
+																								mov w2, SockAddrIn6.SIZE
+																								call [iat_connect] using x8
+																								sxtw x0, w0
+																							end
+																							ret
+
+																							// udp_sendto6(x0=sock, x1=buf, x2=len, x3=SockAddrIn6*) -> x0=bytes_sent or -1
+																							align 4
+																						udp_sendto6:
+																							frame save x29, x30 align 16
+																								mov x4, x3
+																								mov w3, 0
+																								mov w5, SockAddrIn6.SIZE
+																								call [iat_sendto] using x8
+																								sxtw x0, w0
+																							end
+																							ret
+
+																							// udp_recvfrom6(x0=sock, x1=buf, x2=len, x3=SockAddrIn6*_or_0) -> x0=bytes_read or -1
+																							align 4
+																						udp_recvfrom6:
+																							frame save x29, x30, locals(slen: u32) align 16
+																								mov x4, x3
+																								mov w3, 0
+																								cbz x4, .nur6_no
+																								mov w9, SockAddrIn6.SIZE
+																								str w9, [sp, frame.slen]
+																								add x5, sp, frame.slen
+																								b .nur6_go
+																							.nur6_no:
+																								mov x5, 0
+																							.nur6_go:
+																								call [iat_recvfrom] using x8
+																								sxtw x0, w0
+																							end
+																							ret
+
 																							// poll(x0=WsaPollFd*, w1=nfds, w2=timeout_ms) -> x0=ready_cnt or -1
 																							align 4
 																						poll:
@@ -1959,6 +2154,152 @@ contract iat_WSAStartup
 																							.nur_no:
 																								mov qword [rsp + 40], 0
 																							.nur_go:
+																								xor r9d, r9d
+																								call [iat_recvfrom] // advise:contract iat_recvfrom
+																								movsxd rax, eax
+																							end
+																							ret
+
+																							// udp_socket6() -> rax=SOCKET or -1 (AF_INET6, IPV6_V6ONLY=1)
+																							align 16
+																						udp_socket6:
+																							frame save rbx, outargs 48, locals(opt: i32) align 16
+																								mov dword [rsp + frame.opt], 1
+																								mov ecx, w32.AF_INET6
+																								mov edx, w32.SOCK_DGRAM
+																								mov r8d, w32.IPPROTO_UDP
+																								call [iat_socket] // advise:contract iat_socket
+																								cmp rax, -1
+																								je .nus6_ret
+																								mov rbx, rax
+																								mov rcx, rbx
+																								mov edx, _IPPROTO_IPV6
+																								mov r8d, _IPV6_V6ONLY
+																								lea r9, [rsp + frame.opt]
+																								mov dword [rsp + 32], 4
+																								call [iat_setsockopt] // advise:contract iat_setsockopt
+																								test eax, eax
+																								jnz .nus6_fail
+																								mov rax, rbx
+																								jmp .nus6_ret
+																							.nus6_fail:
+																								mov rcx, rbx
+																								call [iat_closesocket] // advise:contract iat_closesocket
+																								mov rax, -1
+																							.nus6_ret:
+																							end
+																							ret
+
+																							// udp_socket6_dual() -> rax=SOCKET or -1 (AF_INET6, IPV6_V6ONLY=0)
+																							align 16
+																						udp_socket6_dual:
+																							frame save rbx, outargs 48, locals(opt: i32) align 16
+																								mov dword [rsp + frame.opt], 0
+																								mov ecx, w32.AF_INET6
+																								mov edx, w32.SOCK_DGRAM
+																								mov r8d, w32.IPPROTO_UDP
+																								call [iat_socket] // advise:contract iat_socket
+																								cmp rax, -1
+																								je .nus6d_ret
+																								mov rbx, rax
+																								mov rcx, rbx
+																								mov edx, _IPPROTO_IPV6
+																								mov r8d, _IPV6_V6ONLY
+																								lea r9, [rsp + frame.opt]
+																								mov dword [rsp + 32], 4
+																								call [iat_setsockopt] // advise:contract iat_setsockopt
+																								test eax, eax
+																								jnz .nus6d_fail
+																								mov rax, rbx
+																								jmp .nus6d_ret
+																							.nus6d_fail:
+																								mov rcx, rbx
+																								call [iat_closesocket] // advise:contract iat_closesocket
+																								mov rax, -1
+																							.nus6d_ret:
+																							end
+																							ret
+
+																							// udp_bind6(rcx=sock, rdx=ipv6_addr_ptr_or_0, r8d=port_host_u16) -> rax=0 or -1
+																							align 16
+																						udp_bind6:
+																							frame outargs 32, locals(sa: SockAddrIn6) align 16
+																								mov qword [rsp + frame.sa + 0], 0
+																								mov qword [rsp + frame.sa + 8], 0
+																								mov qword [rsp + frame.sa + 16], 0
+																								mov dword [rsp + frame.sa + 24], 0
+																								mov word [rsp + frame.sa + SockAddrIn6.sin6_family], w32.AF_INET6
+																								mov eax, r8d
+																								bswap eax
+																								shr eax, 16
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_port], ax
+																								test rdx, rdx
+																								jz .nb6_no_addr
+																								mov rax, [rdx]
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_addr], rax
+																								mov rax, [rdx + 8]
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_addr + 8], rax
+																							.nb6_no_addr:
+																								lea rdx, [rsp + frame.sa]
+																								mov r8d, SockAddrIn6.SIZE
+																								call [iat_bind] // advise:contract iat_bind
+																								movsxd rax, eax
+																							end
+																							ret
+
+																							// udp_connect6(rcx=sock, rdx=ipv6_addr_ptr_or_0, r8d=port_host_u16) -> rax=0 or -1
+																							align 16
+																						udp_connect6:
+																							frame outargs 32, locals(sa: SockAddrIn6) align 16
+																								mov qword [rsp + frame.sa + 0], 0
+																								mov qword [rsp + frame.sa + 8], 0
+																								mov qword [rsp + frame.sa + 16], 0
+																								mov dword [rsp + frame.sa + 24], 0
+																								mov word [rsp + frame.sa + SockAddrIn6.sin6_family], w32.AF_INET6
+																								mov eax, r8d
+																								bswap eax
+																								shr eax, 16
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_port], ax
+																								test rdx, rdx
+																								jz .nc6_no_addr
+																								mov rax, [rdx]
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_addr], rax
+																								mov rax, [rdx + 8]
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_addr + 8], rax
+																							.nc6_no_addr:
+																								lea rdx, [rsp + frame.sa]
+																								mov r8d, SockAddrIn6.SIZE
+																								call [iat_connect] // advise:contract iat_connect
+																								movsxd rax, eax
+																							end
+																							ret
+
+																							// udp_sendto6(rcx=sock, rdx=buf, r8d=len, r9=SockAddrIn6*) -> rax=bytes_sent or -1
+																							align 16
+																						udp_sendto6:
+																							frame outargs 48 align 16
+																								mov [rsp + 32], r9
+																								mov dword [rsp + 40], SockAddrIn6.SIZE
+																								xor r9d, r9d
+																								call [iat_sendto] // advise:contract iat_sendto
+																								movsxd rax, eax
+																							end
+																							ret
+
+																							// udp_recvfrom6(rcx=sock, rdx=buf, r8d=len, r9=SockAddrIn6*_or_0) -> rax=bytes_read or -1
+																							align 16
+																						udp_recvfrom6:
+																							frame outargs 48, locals(slen: u32) align 16
+																								mov [rsp + 32], r9
+																								test r9, r9
+																								jz .nur6_no
+																								mov dword [rsp + frame.slen], SockAddrIn6.SIZE
+																								lea rax, [rsp + frame.slen]
+																								mov [rsp + 40], rax
+																								jmp .nur6_go
+																							.nur6_no:
+																								mov qword [rsp + 40], 0
+																							.nur6_go:
 																								xor r9d, r9d
 																								call [iat_recvfrom] // advise:contract iat_recvfrom
 																								movsxd rax, eax

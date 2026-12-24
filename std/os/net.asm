@@ -13,7 +13,9 @@
 //   tcp_accept, tcp_accept_peer, tcp_connect, tcp_connect_nonblock,
 //   socket_error, local_port, set_nonblock, set_sockopt, get_sockopt,
 //   send_all, recv_some, resolve_ipv4, resolve_ipv4_timeout,
-//   udp_socket, udp_bind, udp_sendto, udp_recvfrom, shutdown, close
+//   udp_socket, udp_bind, udp_connect, udp_sendto, udp_recvfrom,
+//   udp_socket6, udp_socket6_dual, udp_bind6, udp_connect6,
+//   udp_sendto6, udp_recvfrom6, shutdown, close
 //
 // resolve_ipv4_timeout(host_cstr, timeout_ms: u32) returns a network-order
 // IPv4 address, -110 on timeout (including zero), or -1 on lookup failure.
@@ -52,6 +54,8 @@ if_abi linux
 	SO_KEEPALIVE = 9
 	IPPROTO_TCP  = 6
 	TCP_NODELAY  = 1
+	IPPROTO_IPV6 = 41
+	IPV6_V6ONLY  = 26
 
 	alias tcp_listen           = impl.tcp_listen
 	alias tcp_listen_shared    = impl.tcp_listen_shared
@@ -76,6 +80,13 @@ if_abi linux
 	alias udp_connect          = impl.udp_connect
 	alias udp_sendto           = impl.udp_sendto
 	alias udp_recvfrom         = impl.udp_recvfrom
+	alias udp_socket6          = impl.udp_socket6
+	alias udp_socket6_dual     = impl.udp_socket6_dual
+	alias udp_socket_dual      = impl.udp_socket6_dual
+	alias udp_bind6            = impl.udp_bind6
+	alias udp_connect6         = impl.udp_connect6
+	alias udp_sendto6          = impl.udp_sendto6
+	alias udp_recvfrom6        = impl.udp_recvfrom6
 	alias shutdown             = impl.shutdown
 	alias close                = impl.close
 	alias resolve_ipv4         = impl.resolve_ipv4
@@ -97,6 +108,8 @@ elseif_abi darwin
 	SO_NOSIGPIPE = 0x1022
 	IPPROTO_TCP  = 6
 	TCP_NODELAY  = 1
+	IPPROTO_IPV6 = 41
+	IPV6_V6ONLY  = 27
 
 	alias tcp_listen           = impl.tcp_listen
 	alias tcp_listen_shared    = impl.tcp_listen_shared
@@ -121,6 +134,13 @@ elseif_abi darwin
 	alias udp_connect          = impl.udp_connect
 	alias udp_sendto           = impl.udp_sendto
 	alias udp_recvfrom         = impl.udp_recvfrom
+	alias udp_socket6          = impl.udp_socket6
+	alias udp_socket6_dual     = impl.udp_socket6_dual
+	alias udp_socket_dual      = impl.udp_socket6_dual
+	alias udp_bind6            = impl.udp_bind6
+	alias udp_connect6         = impl.udp_connect6
+	alias udp_sendto6          = impl.udp_sendto6
+	alias udp_recvfrom6        = impl.udp_recvfrom6
 	alias shutdown             = impl.shutdown
 	alias close                = impl.close
 	alias resolve_ipv4         = impl.resolve_ipv4
@@ -145,6 +165,8 @@ elseif_abi win64
 	SO_ERROR     = 0x1007
 	IPPROTO_TCP  = 6
 	TCP_NODELAY  = 1
+	IPPROTO_IPV6 = 41
+	IPV6_V6ONLY  = 27
 
 	alias tcp_listen           = impl.tcp_listen
 	alias tcp_listen_shared    = impl.tcp_listen_shared
@@ -177,6 +199,13 @@ elseif_abi win64
 	alias udp_connect          = impl.udp_connect
 	alias udp_sendto           = impl.udp_sendto
 	alias udp_recvfrom         = impl.udp_recvfrom
+	alias udp_socket6          = impl.udp_socket6
+	alias udp_socket6_dual     = impl.udp_socket6_dual
+	alias udp_socket_dual      = impl.udp_socket6_dual
+	alias udp_bind6            = impl.udp_bind6
+	alias udp_connect6         = impl.udp_connect6
+	alias udp_sendto6          = impl.udp_sendto6
+	alias udp_recvfrom6        = impl.udp_recvfrom6
 
 	region text, align=16
 		emit impl.text

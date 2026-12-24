@@ -309,6 +309,427 @@ export function run_tests(): i64
 	udp.close(&idle)
 	udp.close(&srv)
 	udp.close(&srv)
+
+	// 12. IPv6 address constructors, parse/format, and literal resolution
+	local v6loop: udp.UdpAddr
+	udp.addr_loopback6(8080, &v6loop)
+	if v6loop.family ~= udp.AF_IPV6 or v6loop.port ~= 8080 then return 200 end
+	local zi: usize = 0
+	while zi < 15 do
+		if v6loop.ip[zi] ~= 0 then return 201 end
+		zi = zi + 1
+	end
+	if v6loop.ip[15] ~= 1 then return 201 end
+
+	local v6any: udp.UdpAddr
+	udp.addr_any6(5353, &v6any)
+	if v6any.family ~= udp.AF_IPV6 or v6any.port ~= 5353 then return 202 end
+	zi = 0
+	while zi < 16 do
+		if v6any.ip[zi] ~= 0 then return 203 end
+		zi = zi + 1
+	end
+
+	local v6raw: [16]u8
+	zi = 0
+	while zi < 16 do
+		v6raw[zi] = 0
+		zi = zi + 1
+	end
+	v6raw[0] = 0x20
+	v6raw[1] = 0x01
+	v6raw[2] = 0x0D
+	v6raw[3] = 0xB8
+	v6raw[15] = 0x01
+	local v6a: udp.UdpAddr
+	local v6b: udp.UdpAddr
+	udp.addr_ipv6(&v6raw[0], 443, &v6a)
+	local v6p: udp.UdpAddr
+	if not udp.addr_parse("[2001:db8::1]:443", 17, &v6p) then return 204 end
+	if not udp.addr_eq(&v6a, &v6p) then return 205 end
+	if not udp.addr_parse("[2001:0db8:0000:0000:0000:0000:0000:0001]:80", 44, &v6p) then return 206 end
+	if not udp.addr_parse("[2001:DB8::A]:80", 16, &v6p) then return 207 end
+	if not udp.addr_parse("[::ffff:192.0.2.128]:80", 23, &v6p) then return 208 end
+	if not udp.addr_parse("[0:0:0:0:0:0:0:0]:0", 19, &v6p) then return 209 end
+	if v6p.family ~= udp.AF_IPV6 or v6p.port ~= 0 then return 210 end
+	if not udp.addr_parse("[::1]:65535", 11, &v6p) then return 211 end
+	if not udp.addr_eq(&v6p, &v6loop) then
+		// different ports are expected to differ
+	end
+
+	// Malformed IPv6 literals
+	if udp.addr_parse("[::1]", 5, &v6p) then return 220 end
+	if udp.addr_parse("[::1]:", 6, &v6p) then return 221 end
+	if udp.addr_parse("[::1]:080", 9, &v6p) then return 222 end
+	if udp.addr_parse("[::1]:65536", 11, &v6p) then return 223 end
+	if udp.addr_parse("[::1]:80x", 9, &v6p) then return 224 end
+	if udp.addr_parse("[2001:db8:::1]:80", 17, &v6p) then return 225 end
+	if udp.addr_parse("[2001:db8::1::2]:80", 19, &v6p) then return 226 end
+	if udp.addr_parse("[1:2:3:4:5:6:7:8:9]:80", 22, &v6p) then return 227 end
+	if udp.addr_parse("[1:2:3:4:5:6:7]:80", 18, &v6p) then return 228 end
+	if udp.addr_parse("[12345::1]:80", 13, &v6p) then return 229 end
+	if udp.addr_parse("[1:2:3:4:5:6:7:8:]:80", 21, &v6p) then return 230 end
+	if udp.addr_parse("[::ffff:999.0.0.1]:80", 21, &v6p) then return 231 end
+	if udp.addr_parse("[::ffff:192.0.2]:80", 19, &v6p) then return 232 end
+	if udp.addr_parse("::1:80", 6, &v6p) then return 233 end
+	if udp.addr_parse("[]:80", 5, &v6p) then return 234 end
+	if udp.addr_parse("[:]:80", 6, &v6p) then return 235 end
+	if udp.addr_parse("[::1", 4, &v6p) then return 236 end
+
+	// IPv6 formatting (RFC 5952 compression and bracketed port)
+	local v6buf: [64]u8
+	local vf: isize = udp.addr_format(&v6loop, &v6buf[0], 64)
+	if vf ~= 10 then return 240 end
+	if not _eq_bytes(&v6buf[0], "[::1]:8080", 10) then return 241 end
+	if udp.addr_format(&v6loop, &v6buf[0], 9) >= 0 then return 242 end
+	vf = udp.addr_format(&v6any, &v6buf[0], 64)
+	if vf ~= 9 or not _eq_bytes(&v6buf[0], "[::]:5353", 9) then return 243 end
+	if not udp.addr_parse("[2001:0db8:0000:0000:0000:0000:0000:0001]:80", 44, &v6a) then return 244 end
+	vf = udp.addr_format(&v6a, &v6buf[0], 64)
+	if vf ~= 16 or not _eq_bytes(&v6buf[0], "[2001:db8::1]:80", 16) then return 245 end
+	if not udp.addr_parse("[2001:DB8::A]:80", 16, &v6a) then return 246 end
+	vf = udp.addr_format(&v6a, &v6buf[0], 64)
+	if vf ~= 16 or not _eq_bytes(&v6buf[0], "[2001:db8::a]:80", 16) then return 247 end
+	if not udp.addr_parse("[::ffff:192.0.2.128]:80", 23, &v6a) then return 248 end
+	vf = udp.addr_format(&v6a, &v6buf[0], 64)
+	if vf ~= 23 or not _eq_bytes(&v6buf[0], "[::ffff:192.0.2.128]:80", 23) then return 249 end
+	if not udp.addr_parse("[1:0:0:2:0:0:0:3]:80", 20, &v6a) then return 250 end
+	vf = udp.addr_format(&v6a, &v6buf[0], 64)
+	if vf ~= 15 or not _eq_bytes(&v6buf[0], "[1:0:0:2::3]:80", 15) then return 251 end
+	if not udp.addr_parse("[1:0:2:3:4:5:6:7]:80", 20, &v6a) then return 252 end
+	vf = udp.addr_format(&v6a, &v6buf[0], 64)
+	if vf ~= 20 or not _eq_bytes(&v6buf[0], "[1:0:2:3:4:5:6:7]:80", 20) then return 253 end
+
+	local res6: udp.UdpAddr
+	if not udp.resolve("::1", 4321, &res6) then return 260 end
+	local exp6: udp.UdpAddr
+	udp.addr_loopback6(4321, &exp6)
+	if not udp.addr_eq(&res6, &exp6) then return 261 end
+	if not udp.resolve("[::1]", 4321, &res6) then return 262 end
+	if not udp.addr_eq(&res6, &exp6) then return 263 end
+	if udp.resolve(":::", 80, &res6) then return 264 end
+	if not udp.resolve6("localhost", 5555, &res6) then return 265 end
+	udp.addr_loopback6(5555, &exp6)
+	if not udp.addr_eq(&res6, &exp6) then return 266 end
+
+	// 13. Real IPv6 UDP loopback (IPv6-only socket)
+	local srv6: udp.UdpSocket
+	local bind6a: udp.UdpAddr
+	udp.addr_loopback6(0, &bind6a)
+	if udp.bind_addr(&srv6, &bind6a) ~= udp.OK then return 300 end
+	if srv6.family ~= udp.AF_IPV6 or srv6._pad ~= 0 then
+		udp.close(&srv6)
+		return 301
+	end
+	local port6: u16 = udp.local_port(&srv6)
+	if port6 == 0 then
+		udp.close(&srv6)
+		return 302
+	end
+	local srv6_addr: udp.UdpAddr
+	udp.addr_loopback6(port6, &srv6_addr)
+
+	local cli6: udp.UdpSocket
+	if udp.open6(&cli6) ~= udp.OK then
+		udp.close(&srv6)
+		return 303
+	end
+	local cli6_bind: udp.UdpAddr
+	udp.addr_loopback6(0, &cli6_bind)
+	if udp.bind_addr(&cli6, &cli6_bind) ~= udp.OK then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 304
+	end
+	local cli6_port: u16 = udp.local_port(&cli6)
+	if cli6_port == 0 then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 305
+	end
+	if udp.send_to(&cli6, &srv6_addr, "v6", 2) ~= 2 then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 306
+	end
+	local v6rx: [64]u8
+	local v6src: udp.UdpAddr
+	local v6rn: isize = udp.recv_from_timeout(&srv6, &v6rx[0], 64, &v6src, 1000)
+	if v6rn ~= 2 or not _eq_bytes(&v6rx[0], "v6", 2) then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 307
+	end
+	if v6src.family ~= udp.AF_IPV6 or v6src.port ~= cli6_port then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 308
+	end
+	local exp6src: udp.UdpAddr
+	udp.addr_loopback6(cli6_port, &exp6src)
+	if not udp.addr_eq(&v6src, &exp6src) then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 309
+	end
+	if udp.send_to(&srv6, &v6src, "rv6", 3) ~= 3 then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 310
+	end
+	local v6dst: udp.UdpAddr
+	v6rn = udp.recv_from_timeout(&cli6, &v6rx[0], 64, &v6dst, 1000)
+	if v6rn ~= 3 or not _eq_bytes(&v6rx[0], "rv6", 3) then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 311
+	end
+
+	// IPv4 destination is invalid on a real IPv6-only socket
+	local v4reject: udp.UdpAddr
+	udp.addr_loopback(1234, &v4reject)
+	if udp.send_to(&cli6, &v4reject, "x", 1) ~= (udp.ERR_INVALID as isize) then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 312
+	end
+
+	// IPv6 connected send/recv via resolve literal
+	local cli6c: udp.UdpSocket
+	if udp.connect(&cli6c, "::1", port6) ~= udp.OK then
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 313
+	end
+	if udp.send(&cli6c, "c6", 2) ~= 2 then
+		udp.close(&cli6c)
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 314
+	end
+	v6rn = udp.recv_from_timeout(&srv6, &v6rx[0], 64, &v6src, 1000)
+	if v6rn ~= 2 or not _eq_bytes(&v6rx[0], "c6", 2) then
+		udp.close(&cli6c)
+		udp.close(&cli6)
+		udp.close(&srv6)
+		return 315
+	end
+	udp.close(&cli6c)
+	udp.close(&cli6)
+	udp.close(&srv6)
+
+	// 14. Dual-stack socket: one fd receives IPv6 and IPv4, replies to both
+	local dual: udp.UdpSocket
+	if udp.open_dual(&dual) ~= udp.OK then return 350 end
+	if dual.family ~= udp.AF_IPV6 or dual._pad ~= 1 then
+		udp.close(&dual)
+		return 351
+	end
+	local dual_any: udp.UdpAddr
+	udp.addr_any6(0, &dual_any)
+	if udp.bind_addr(&dual, &dual_any) ~= udp.OK then
+		udp.close(&dual)
+		return 352
+	end
+	if dual._pad ~= 1 or dual.family ~= udp.AF_IPV6 then
+		udp.close(&dual)
+		return 353
+	end
+	local dport: u16 = udp.local_port(&dual)
+	if dport == 0 then
+		udp.close(&dual)
+		return 354
+	end
+
+	local dc6: udp.UdpSocket
+	if udp.open6(&dc6) ~= udp.OK then
+		udp.close(&dual)
+		return 355
+	end
+	local dc6_bind: udp.UdpAddr
+	udp.addr_loopback6(0, &dc6_bind)
+	if udp.bind_addr(&dc6, &dc6_bind) ~= udp.OK then
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 356
+	end
+	local dc6_port: u16 = udp.local_port(&dc6)
+	local dst6: udp.UdpAddr
+	udp.addr_loopback6(dport, &dst6)
+	if udp.send_to(&dc6, &dst6, "d6", 2) ~= 2 then
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 357
+	end
+	local drx: [64]u8
+	local dsrc: udp.UdpAddr
+	local drn: isize = udp.recv_from_timeout(&dual, &drx[0], 64, &dsrc, 1000)
+	if drn ~= 2 or not _eq_bytes(&drx[0], "d6", 2) then
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 358
+	end
+	if dsrc.family ~= udp.AF_IPV6 or dsrc.port ~= dc6_port then
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 359
+	end
+	local exp_d6: udp.UdpAddr
+	udp.addr_loopback6(dc6_port, &exp_d6)
+	if not udp.addr_eq(&dsrc, &exp_d6) then
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 360
+	end
+	if udp.send_to(&dual, &dsrc, "r6", 2) ~= 2 then
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 361
+	end
+	local dtmp: udp.UdpAddr
+	drn = udp.recv_from_timeout(&dc6, &drx[0], 64, &dtmp, 1000)
+	if drn ~= 2 or not _eq_bytes(&drx[0], "r6", 2) then
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 362
+	end
+
+	local dc4: udp.UdpSocket
+	local dc4_bind: udp.UdpAddr
+	udp.addr_loopback(0, &dc4_bind)
+	if udp.bind_addr(&dc4, &dc4_bind) ~= udp.OK then
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 363
+	end
+	local dc4_port: u16 = udp.local_port(&dc4)
+	local dst4: udp.UdpAddr
+	udp.addr_loopback(dport, &dst4)
+	if udp.send_to(&dc4, &dst4, "d4", 2) ~= 2 then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 364
+	end
+	drn = udp.recv_from_timeout(&dual, &drx[0], 64, &dsrc, 1000)
+	if drn ~= 2 or not _eq_bytes(&drx[0], "d4", 2) then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 365
+	end
+	if dsrc.family ~= udp.AF_IPV6 or dsrc.port ~= dc4_port then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 366
+	end
+	if dsrc.ip[10] ~= 0xFF or dsrc.ip[11] ~= 0xFF or dsrc.ip[12] ~= 127 or dsrc.ip[15] ~= 1 then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 367
+	end
+	if udp.send_to(&dual, &dsrc, "r4", 2) ~= 2 then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 368
+	end
+	drn = udp.recv_from_timeout(&dc4, &drx[0], 64, &dtmp, 1000)
+	if drn ~= 2 or not _eq_bytes(&drx[0], "r4", 2) then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 369
+	end
+	if dtmp.family ~= udp.AF_IPV4 or dtmp.port ~= dport or dtmp.ip[0] ~= 127 or dtmp.ip[3] ~= 1 then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 370
+	end
+
+	// Dual-stack socket can send explicitly to an IPv4 address (mapped)
+	local dst4_local: udp.UdpAddr
+	udp.addr_loopback(dc4_port, &dst4_local)
+	if udp.send_to(&dual, &dst4_local, "m4", 2) ~= 2 then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 371
+	end
+	drn = udp.recv_from_timeout(&dc4, &drx[0], 64, &dtmp, 1000)
+	if drn ~= 2 or not _eq_bytes(&drx[0], "m4", 2) then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 372
+	end
+
+	// Dual-stack connected to IPv4 peer
+	local dcc: udp.UdpSocket
+	if udp.open_dual(&dcc) ~= udp.OK then
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 373
+	end
+	if udp.connect_addr(&dcc, &dst4_local) ~= udp.OK then
+		udp.close(&dcc)
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 374
+	end
+	if udp.send(&dcc, "mc", 2) ~= 2 then
+		udp.close(&dcc)
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 375
+	end
+	drn = udp.recv_from_timeout(&dc4, &drx[0], 64, &dtmp, 1000)
+	if drn ~= 2 or not _eq_bytes(&drx[0], "mc", 2) then
+		udp.close(&dcc)
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 376
+	end
+	if udp.send_to(&dc4, &dtmp, "mr", 2) ~= 2 then
+		udp.close(&dcc)
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 377
+	end
+	drn = udp.recv_timeout(&dcc, &drx[0], 64, 1000)
+	if drn ~= 2 or not _eq_bytes(&drx[0], "mr", 2) then
+		udp.close(&dcc)
+		udp.close(&dc4)
+		udp.close(&dc6)
+		udp.close(&dual)
+		return 378
+	end
+	udp.close(&dcc)
+	udp.close(&dc4)
+	udp.close(&dc6)
+	udp.close(&dual)
+
+	// bind_dual convenience opens and binds a dual-stack socket
+	local bds: udp.UdpSocket
+	if udp.bind_dual(&bds, 0) ~= udp.OK then return 380 end
+	if bds.family ~= udp.AF_IPV6 or bds._pad ~= 1 then
+		udp.close(&bds)
+		return 381
+	end
+	if udp.local_port(&bds) == 0 then
+		udp.close(&bds)
+		return 382
+	end
+	udp.close(&bds)
+
 	return 0
 end
 

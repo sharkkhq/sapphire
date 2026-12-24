@@ -1,0 +1,395 @@
+// Freestanding IPv6 TCP for point-to-point links. One unscaled window,
+// cumulative ACKs, Go-Back-N recovery over one borrowed slice.
+// Emit checksum.text, wire.text, mem.text and tcp6.text.
+module_version 1, 1, 0
+
+import "std/net/checksum.asm" as sums
+import "std/net/wire.asm" as wire
+import "std/mem.asm" as mem
+
+export const CLOSED: u8 = 0
+export const LISTEN: u8 = 1
+export const SYN_SENT: u8 = 2
+export const SYN_RECEIVED: u8 = 3
+export const ESTABLISHED: u8 = 4
+export const FIN_WAIT: u8 = 5
+export const CLOSE_WAIT: u8 = 6
+export const LAST_ACK: u8 = 7
+export const CLOSING: u8 = 8
+export const TIME_WAIT: u8 = 9
+export const INVALID: isize = -1
+export const WRONG_STATE: isize = -2
+export const SHORT_BUFFER: isize = -3
+export const BAD_PACKET: isize = -4
+export const OTHER_FLOW: isize = -5
+export const RESET: isize = -6
+
+const SYN: u8 = 2
+const FIN: u8 = 1
+const RST: u8 = 4
+const ACK: u8 = 16
+// IPv6 minimum MTU minus fixed IPv6 and TCP headers.
+const MSS: u16 = 1220
+const WINDOW: u16 = 65535
+
+export struct Endpoint
+	ip: [16]u8
+	port: u16
+end
+
+export struct Stream
+	near: Endpoint
+	peer: Endpoint
+	state: u8
+	ack_pending: bool
+	flight: u8
+	sent: bool
+	sequence: u32
+	next: u32
+	window: u16
+	limit: u16
+	length: u16
+	// Recovery rewinds cursor, never the cumulative ACK ceiling.
+	transmitted: u16
+	cursor: u16
+	duplicates: u8
+	congestion: u32
+	threshold: u32
+	credit: u32
+	data: *const u8
+	retry_at: u64
+	delay: u64
+end
+
+region text
+
+function queue(s: *Stream, flags: u8)
+	s.flight = flags
+	s.sent = false
+	s.delay = 1000
+	s.retry_at = 0
+end
+
+function start(s: *Stream, own: *const Endpoint, initial: u32): isize
+	if s == nil or own == nil or own.port == 0 or own.ip[0] == 255 then return INVALID end
+	mem.zero(s as *u8, sizeof(Stream))
+	mem.copy(&s.near.ip[0], &own.ip[0], 16)
+	s.near.port = own.port
+	s.sequence = initial
+	s.limit = MSS
+	return 0
+end
+
+// Supply a fresh unpredictable initial sequence for each new stream.
+export function listen(s: *Stream, own: *const Endpoint, initial: u32): isize
+	if start(s, own, initial) < 0 then return INVALID end
+	s.state = LISTEN
+	return 0
+end
+
+export function dial(s: *Stream, own: *const Endpoint, peer: *const Endpoint, initial: u32): isize
+	if peer == nil or peer.port == 0 or peer.ip[0] == 255 then return INVALID end
+	if start(s, own, initial) < 0 then return INVALID end
+	mem.copy(&s.peer.ip[0], &peer.ip[0], 16)
+	s.peer.port = peer.port
+	s.state = SYN_SENT
+	queue(s, SYN)
+	return 0
+end
+
+// Borrow the accepted prefix until length becomes zero. A zero window
+// permits one byte as a persist probe, retransmitted with backoff.
+export function write(s: *Stream, data: *const u8, length: usize): isize
+	if s == nil or (length > 0 and data == nil) then return INVALID end
+	if s.state ~= ESTABLISHED and s.state ~= CLOSE_WAIT then return WRONG_STATE end
+	if s.flight ~= 0 or length == 0 then return 0 end
+	local n = s.window as usize
+	if n == 0 then n = 1 end
+	if n > length then n = length end
+	s.length = n as u16
+	s.data = data
+	queue(s, ACK | 8)
+	return n as isize
+end
+
+export function shutdown(s: *Stream): isize
+	if s == nil then return INVALID end
+	if s.flight ~= 0 then return WRONG_STATE end
+	if s.state == ESTABLISHED then
+		s.state = FIN_WAIT
+	elseif s.state == CLOSE_WAIT then
+		s.state = LAST_ACK
+	else
+		return WRONG_STATE
+	end
+	queue(s, FIN | ACK)
+	return 0
+end
+
+function put16(p: *u8, i: usize, v: u16)
+	p[i] = (v >> 8) as u8
+	p[i + 1] = v as u8
+end
+
+function put32(p: *u8, i: usize, v: u32)
+	put16(p, i, (v >> 16) as u16)
+	put16(p, i + 2, v as u16)
+end
+
+function checksum(p: *const u8, n: usize): u16
+	local total = sums.sum_update(6 + (n as u64), &p[8], 32)
+	return sums.finish(sums.sum_update(total, &p[40], n))
+end
+
+function outstanding(s: *const Stream): u32
+	if s.sent and (s.flight & (SYN | FIN)) ~= 0 then return 1 end
+	return s.transmitted as u32
+end
+
+function grow(s: *Stream, advance: u32)
+	local unit = s.limit as u32
+	if s.congestion < s.threshold then
+		if advance > unit then advance = unit end
+		s.congestion += advance
+	else
+		s.credit += advance
+		if s.credit >= s.congestion then
+			s.credit -= s.congestion
+			s.congestion += unit
+		end
+	end
+	if s.congestion > (WINDOW as u32) then s.congestion = WINDOW as u32 end
+end
+
+// Call after input/write/shutdown and at retry_at (monotonic milliseconds).
+// Zero means idle. Only a positive return commits transmission.
+export function poll(s: *Stream, now: u64, dst: *u8, capacity: usize): isize
+	if s == nil or dst == nil then return INVALID end
+	if s.state == TIME_WAIT then
+		// RFC 9293: two 120-second maximum segment lifetimes.
+		if s.retry_at == 0 or s.ack_pending then
+			s.retry_at = now + 240000
+		elseif now >= s.retry_at then
+			s.state = CLOSED
+			s.retry_at = 0
+		end
+	end
+	// input has no clock. Restart the oldest-byte timer on the next poll after progress.
+	if s.sent and s.length > 0 and s.retry_at == 0 then
+		s.retry_at = now + 1000
+		s.delay = 2000
+	end
+	local expired = s.sent and now >= s.retry_at
+	local send = s.flight ~= 0 and (not s.sent or expired)
+	local offset = s.cursor as usize
+	local payload: usize = 0
+	local fast = s.duplicates == 3
+	if s.length > 0 then
+		local bound = s.window as usize
+		if bound == 0 then bound = 1 end
+		if bound > (s.length as usize) then bound = s.length as usize end
+		if bound > (s.congestion as usize) then bound = s.congestion as usize end
+		if expired or fast then offset = 0 end
+		if offset < bound then
+			payload = bound - offset
+			if payload > (s.limit as usize) then payload = s.limit as usize end
+		end
+		send = payload > 0
+	end
+	if not send and not s.ack_pending then return 0 end
+	local flags: u8 = ACK
+	local seq = s.sequence
+	local n: usize = 20
+	if send then
+		flags = s.flight
+		seq += offset as u32
+		n += payload
+		if offset + payload < (s.length as usize) then flags = ACK end
+		if (flags & SYN) ~= 0 then n += 4 end
+	else
+		seq += outstanding(s)
+	end
+	if capacity < 40 + n then return SHORT_BUFFER end
+	mem.zero(dst, 60)
+	dst[0] = 96
+	put16(dst, 4, n as u16)
+	dst[6] = 6
+	dst[7] = 64
+	mem.copy(&dst[8], &s.near.ip[0], 16)
+	mem.copy(&dst[24], &s.peer.ip[0], 16)
+	put16(dst, 40, s.near.port)
+	put16(dst, 42, s.peer.port)
+	put32(dst, 44, seq)
+	if (flags & ACK) ~= 0 then put32(dst, 48, s.next) end
+	dst[52] = 80
+	dst[53] = flags
+	put16(dst, 54, WINDOW)
+	if (flags & SYN) ~= 0 then
+		dst[52] = 96
+		put16(dst, 60, 516)
+		put16(dst, 62, MSS)
+	elseif payload > 0 then
+		mem.copy(&dst[60], &s.data[offset], payload)
+	end
+	put16(dst, 56, checksum(dst, n))
+	s.ack_pending = false
+	if payload > 0 then
+		if (expired or fast) and s.window > 0 then
+			s.threshold = (s.transmitted as u32) / 2
+			if s.threshold < 2 * (s.limit as u32) then s.threshold = 2 * (s.limit as u32) end
+			s.congestion = s.threshold
+			if expired then s.congestion = s.limit as u32 end
+			s.credit = 0
+		end
+		if fast then s.duplicates = 4 end
+		s.cursor = (offset + payload) as u16
+		if s.cursor > s.transmitted then s.transmitted = s.cursor end
+	end
+	// Later packets must not postpone the oldest packet's timeout.
+	if send and (not s.sent or expired or fast) then
+		s.sent = true
+		s.retry_at = now + s.delay
+		s.delay *= 2
+		if s.delay > 60000 then s.delay = 60000 end
+	end
+	return (40 + n) as isize
+end
+
+function clear_flight(s: *Stream)
+	s.flight = 0
+	s.sent = false
+	s.length = 0
+	s.cursor = 0
+	s.transmitted = 0
+	s.duplicates = 0
+	s.data = nil
+	s.retry_at = 0
+end
+
+function same(a: *const u8, b: *const u8): bool
+	local i: usize = 0
+	while i < 16 do
+		if a[i] ~= b[i] then return false end
+		i += 1
+	end
+	return true
+end
+
+// Deliver only in-order bytes. On SHORT_BUFFER, retry the same datagram
+// with more space. Retain TIME_WAIT for 2MSL to answer duplicate FINs.
+export function input(s: *Stream, p: *const u8, size: usize, dst: *u8, capacity: usize): isize
+	if s == nil or p == nil then return INVALID end
+	if s.state == CLOSED then return WRONG_STATE end
+	if size < 60 or size > 65575 or (p[0] >> 4) ~= 6 or p[6] ~= 6 or p[7] == 0 then return BAD_PACKET end
+	local n = size - 40
+	if ((p[4] as usize) << 8 | (p[5] as usize)) ~= n then return BAD_PACKET end
+	local h: wire.TcpHdr
+	if not wire.parse_tcp(&p[40], n, &h) or checksum(p, n) ~= 0 then return BAD_PACKET end
+	if h.src_port == 0 or p[8] == 255 then return BAD_PACKET end
+	if h.dst_port ~= s.near.port or not same(&p[24], &s.near.ip[0]) then return OTHER_FLOW end
+	if s.state ~= LISTEN and (h.src_port ~= s.peer.port or not same(&p[8], &s.peer.ip[0])) then return OTHER_FLOW end
+	local flags = h.flags & (SYN | ACK | RST | FIN)
+	if (flags & RST) ~= 0 then
+		if s.state == LISTEN or s.state == TIME_WAIT then return 0 end
+		if s.state == SYN_SENT then
+			if not s.sent or (flags & ACK) == 0 or h.ack ~= s.sequence + 1 then return 0 end
+		elseif h.seq ~= s.next then
+			// Challenge an in-window, non-exact reset (RFC 5961).
+			if h.seq - s.next < (WINDOW as u32) and s.state ~= SYN_RECEIVED then s.ack_pending = true end
+			return 0
+		end
+		clear_flight(s)
+		s.ack_pending = false
+		s.state = CLOSED
+		return RESET
+	end
+	if s.state == LISTEN or s.state == SYN_SENT then
+		if s.state == LISTEN then
+			if flags ~= SYN then return BAD_PACKET end
+			mem.copy(&s.peer.ip[0], &p[8], 16)
+			s.peer.port = h.src_port
+			s.state = SYN_RECEIVED
+			queue(s, SYN | ACK)
+		else
+			if not s.sent or flags ~= (SYN | ACK) or h.ack ~= s.sequence + 1 then return BAD_PACKET end
+			clear_flight(s)
+			s.sequence = h.ack
+			s.state = ESTABLISHED
+			s.ack_pending = true
+		end
+		s.next = h.seq + 1
+		s.window = h.window
+		if h.mss > 0 and h.mss < s.limit then s.limit = h.mss end
+		s.congestion = 10 * (s.limit as u32)
+		s.threshold = WINDOW as u32
+		return 0
+	end
+	if s.state == SYN_RECEIVED and flags == SYN and h.seq + 1 == s.next then
+		s.retry_at = 0
+		s.delay = 1000
+		return 0
+	end
+	// A pure ACK can overtake data in the reverse direction.
+	local ahead = flags == ACK and h.payload_len == 0 and s.state ~= SYN_RECEIVED and h.seq - s.next < (WINDOW as u32)
+	if (h.seq ~= s.next and not ahead) or (flags & SYN) ~= 0 then
+		if s.state ~= SYN_RECEIVED then s.ack_pending = true end
+		return 0
+	end
+	if (flags & ACK) == 0 then return BAD_PACKET end
+	local advance: u32 = h.ack - s.sequence
+	if s.state == SYN_RECEIVED and advance ~= 1 then return BAD_PACKET end
+	// A reordered ACK can still accompany new data. Do not let it
+	// roll the window back or acknowledge any outstanding bytes.
+	if (advance as i32) < 0 then
+		advance = 0
+	elseif advance > outstanding(s) then
+		return BAD_PACKET
+	end
+	local count = h.payload_len as usize
+	if count > (MSS as usize) then count = MSS as usize end
+	if s.state == TIME_WAIT or s.state == CLOSE_WAIT or s.state == LAST_ACK or s.state == CLOSING then
+		if count > 0 or (flags & FIN) ~= 0 then return BAD_PACKET end
+	end
+	if count > capacity or (count > 0 and dst == nil) then return SHORT_BUFFER end
+	if h.ack == s.sequence and s.transmitted > 0 and h.window == s.window and flags == ACK and count == 0 then
+		if s.window > 0 and s.duplicates < 3 then s.duplicates += 1 end
+	elseif advance > 0 or h.ack == s.sequence then
+		s.duplicates = 0
+		s.window = h.window
+	end
+	if advance > 0 then
+		s.sequence = h.ack
+		if s.length > 0 then grow(s, advance) end
+		if advance < (s.length as u32) then
+			s.data = &s.data[advance as usize]
+			s.length -= advance as u16
+			s.transmitted -= advance as u16
+			if advance >= (s.cursor as u32) then s.cursor = 0 else s.cursor -= advance as u16 end
+			s.sent = s.cursor > 0
+			s.delay = 1000
+			s.retry_at = 0
+		else
+			clear_flight(s)
+			if s.state == SYN_RECEIVED then s.state = ESTABLISHED end
+			if s.state == LAST_ACK then s.state = CLOSED end
+			if s.state == CLOSING then s.state = TIME_WAIT end
+		end
+	end
+	if count > 0 then
+		mem.copy(dst, &p[40 + (h.payload_off as usize)], count)
+		s.next += count as u32
+		s.ack_pending = true
+	end
+	if (flags & FIN) ~= 0 and count == (h.payload_len as usize) then
+		s.next += 1
+		s.ack_pending = true
+		if s.state == FIN_WAIT then
+			if s.flight == 0 then s.state = TIME_WAIT else s.state = CLOSING end
+		else
+			s.state = CLOSE_WAIT
+		end
+	end
+	return count as isize
+end
+
+end
