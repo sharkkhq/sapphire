@@ -2834,6 +2834,12 @@ if_abi darwin
 				end
 				cmd := a0
 				disp := a1
+				t0:32 = mem32[disp + bt.Dispatch.flags]
+				t0:32 &= bt.DISPATCH_BIND_ONLY
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
 				pipe_h = mem64[disp + bt.Dispatch.pipeline]
 				if pipe_h == 0 then
 					pipe_h = mem64[cmd + bt.Cmd.cur_pipe]

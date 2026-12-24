@@ -151,6 +151,7 @@ if_abi linux
 		bound_vs_buf_va: u64        // +960      pass-scoped cached VS storage buffer 0 GPU VA
 	end
 	assert AmdState.SIZE == 968
+	assert apm4.AmdPm4Stream.SIZE <= gt.GpuCmdBuf.SIZE
 	assert AmdState.amd_dev == 32
 	assert AmdState.shader_slab == 248
 	assert AmdState.cur_pass == 344
@@ -3416,6 +3417,7 @@ if_abi linux
 				mem64[cmd + bt.Cmd.ib_cap] = t0
 				t0 = 0
 				mem64[cmd + bt.Cmd.cursor] = t0
+				mem64[cmd + bt.Cmd.aux0] = t0
 				mem64[cmd + bt.Cmd.cur_pipe] = t0
 				mem32[cmd + bt.Cmd.flags] = t0:32
 				mem32[cmd + bt.Cmd.err] = t0:32
@@ -4819,7 +4821,7 @@ if_abi linux
 
 	dispatch:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, ap @ abi.s3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(cb: gt.GpuCmdBuf, gd: gt.GpuDispatch), align 16
@@ -4833,15 +4835,38 @@ if_abi linux
 				end
 				cmd := a0
 				desc := a1
+				t0:32 = mem32[desc + bt.Dispatch.flags]
+				t0:32 &= bt.DISPATCH_BIND_ONLY
+				if t0:32 ~= 0 then
+					r0 = bt.Status.INVALID
+					t0:32 = mem32[cmd + bt.Cmd.state]
+					if t0:32 ~= bt.CmdState.RECORDING then
+						goto .done
+					end
+					t0 = mem64[desc + bt.Dispatch.unif_va]
+					if t0 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+					t0:32 = mem32[desc + bt.Dispatch.push_bytes]
+					if t0:32 >u 32 then
+						goto .done
+					end
+					if t0:32 ~= 0 then
+						t0 = mem64[desc + bt.Dispatch.push_ptr]
+						if t0 == 0 then
+							goto .done
+						end
+					end
+				end
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
 
-				t0 = mem64[desc + bt.Dispatch.pipeline]
-				if t0 ~= 0 then
-					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				a1 = mem64[desc + bt.Dispatch.pipeline]
+				if a1 == 0 then
+					a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				end
 				a0 := st
-				a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				a2 = bt.ResKind.PIPELINE
 				invoke core.table_get
 				if r0 == 0 then
@@ -4861,16 +4886,12 @@ if_abi linux
 				mem64[stack + frame.gd + gt.GpuDispatch.pipeline_ptr] = ap
 				t0 = mem64[desc + bt.Dispatch.buf_va + 0]
 				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 0] = t0
-				mem64[st + AmdState.cs_buf_va + 0] = t0
 				t0 = mem64[desc + bt.Dispatch.buf_va + 8]
 				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 8] = t0
-				mem64[st + AmdState.cs_buf_va + 8] = t0
 				t0 = mem64[desc + bt.Dispatch.buf_va + 16]
 				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 16] = t0
-				mem64[st + AmdState.cs_buf_va + 16] = t0
 				t0 = mem64[desc + bt.Dispatch.buf_va + 24]
 				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 24] = t0
-				mem64[st + AmdState.cs_buf_va + 24] = t0
 				t0:32 = mem32[desc + bt.Dispatch.gx]
 				mem32[stack + frame.gd + gt.GpuDispatch.grid_x] = t0:32
 				t0:32 = mem32[desc + bt.Dispatch.gy]
@@ -4885,21 +4906,10 @@ if_abi linux
 				mem32[stack + frame.gd + gt.GpuDispatch.grid_z] = t0:32
 
 				// Copy up to 8 inline u32 push constants into gt.GpuDispatch.uniforms[0..7]
-				// and mirror up to 128B into st.cs_push[0..31] for extended push / dispatch_indirect
 				t0 = mem64[desc + bt.Dispatch.push_ptr]
 				t1:32 = mem32[desc + bt.Dispatch.push_bytes]
 				if t0 ~= 0 then
 					if t1:32 >u 0 then
-						if t1:32 >u 128 then
-							t1 = 128
-						end
-						a0 = st
-						a0 += AmdState.cs_push
-						a1 := t0
-						a2 := t1
-						invoke core._copy
-						t0 = mem64[desc + bt.Dispatch.push_ptr]
-						t1:32 = mem32[desc + bt.Dispatch.push_bytes]
 						if t1:32 >u 32 then
 							t1 = 32
 						end
@@ -4908,16 +4918,42 @@ if_abi linux
 						a1 := t0
 						a2 := t1
 						invoke core._copy
-						t1:32 = mem32[desc + bt.Dispatch.push_bytes]
-						if t1:32 >u 32 then
-							t1 = 32
-						end
+						t1 := a2
 						t1:32 += 3
 						t1:32 >>= 2
 						mem32[stack + frame.gd + gt.GpuDispatch.num_uniforms] = t1:32
 					end
 				end
 
+				// Bind and launch are exclusive: reuse the command local for the PM4 stream.
+				t0:32 = mem32[desc + bt.Dispatch.flags]
+				t0:32 &= bt.DISPATCH_BIND_ONLY
+				if t0:32 ~= 0 then
+					t0 = mem64[cmd + bt.Cmd.ib_cpu_va]
+					mem64[stack + frame.cb + apm4.AmdPm4Stream.base] = t0
+					t0 = mem64[cmd + bt.Cmd.cursor]
+					t0 >>= 2
+					mem64[stack + frame.cb + apm4.AmdPm4Stream.dwords] = t0
+					t0 = mem64[cmd + bt.Cmd.ib_cap]
+					t0 >>= 2
+					mem64[stack + frame.cb + apm4.AmdPm4Stream.cap] = t0
+					addr_stack @a0, frame.cb
+					movi @a1, ag10r.COMPUTE_USER_DATA_0
+					addr_stack @a2, frame.gd
+					a2 += gt.GpuDispatch.buf_va
+					a3 = 16
+					a4 = apm4r.PM4_SHADER_TYPE_COMPUTE
+					invoke apm4.emit_set_sh_regs
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					t0 = mem64[stack + frame.cb + apm4.AmdPm4Stream.dwords]
+					t0 <<= 2
+					mem64[cmd + bt.Cmd.cursor] = t0
+					mem64[cmd + bt.Cmd.aux0] = t0
+					goto .bound
+				end
 				a0 := cmd
 				addr_stack @a1, frame.cb
 				invoke _cb_load
@@ -4934,6 +4970,18 @@ if_abi linux
 				a0 := cmd
 				addr_stack @a1, frame.cb
 				invoke _cb_store
+				// Preserve legacy indirect replay of the last direct dispatch.
+				a0 = st
+				a0 += AmdState.cs_buf_va
+				addr_stack @a1, frame.gd
+				a1 += gt.GpuDispatch.buf_va
+				a2 = 64
+				invoke core._copy
+				.bound:
+				t0 = mem64[desc + bt.Dispatch.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
 				r0 = bt.Status.OK
 				.done:
 			end
@@ -5050,7 +5098,7 @@ if_abi linux
 
 				// 1. Invalidate caches before compute dispatch
 				addr_stack @a0, frame.s
-				movi @a1, apm4r.GCR_GLI_INV_ALL | apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_INV
+				movi @a1, apm4r.GCR_GLI_INV_ALL | apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
 				a2 = apm4r.PM4_SHADER_TYPE_COMPUTE
 				invoke apm4.emit_acquire_mem
 				if r0 == 0 then
@@ -5146,7 +5194,14 @@ if_abi linux
 					goto .ovf_rb
 				end
 
-				// 6. COMPUTE_USER_DATA_0..15 (st.cs_buf_va[0..3] + st.cs_push[0..7])
+				// A preceding bind already emitted this command's user registers.
+				t0 = mem64[cmd + bt.Cmd.aux0]
+				if t0 ~= 0 then
+					t1 = mem64[cmd + bt.Cmd.cursor]
+					if t0 == t1 then
+						goto .user_data_ready
+					end
+				end
 				addr_stack @a0, frame.s
 				movi @a1, ag10r.COMPUTE_USER_DATA_0
 				a2 = st
@@ -5157,6 +5212,7 @@ if_abi linux
 				if r0 == 0 then
 					goto .ovf_rb
 				end
+				.user_data_ready:
 
 				// 7. 7-dw GFX sequence: PKT3_SET_BASE(1, va) + PKT3_DISPATCH_INDIRECT(1, 0, 0x8005)
 				// (Rewritten in-place to MEC-native PKT3_DISPATCH_INDIRECT(2, va_lo, va_hi, 0x8005) + PKT3_NOP(1) on Queue.COMPUTE submit!)

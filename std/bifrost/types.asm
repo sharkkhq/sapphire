@@ -399,6 +399,7 @@ enum CapFlags
 	MIP_VIEWS = 65536
 	INLINE_COMPUTE = 131072
 	WORKGROUP_SHARED = 262144
+	DEVICE_GRID = 524288
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -412,6 +413,9 @@ CAP_MIP_VIEWS = 65536
 CAP_INLINE_COMPUTE = 131072
 // Compute workgroups can exchange shared words across uniform barriers.
 CAP_WORKGROUP_SHARED = 262144
+// Dispatch can stage bindings for an immediately following device-read grid.
+CAP_DEVICE_GRID = 524288
+DISPATCH_BIND_ONLY = 0x10000
 CAP_SW_EXEC = 256
 CAP_GFX     = 512
 CAP_BCN     = 1024

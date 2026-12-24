@@ -2324,6 +2324,12 @@ dispatch:
 			end
 			cmd := a0
 			desc := a1
+			t0:32 = mem32[desc + bt.Dispatch.flags]
+			t0:32 &= bt.DISPATCH_BIND_ONLY
+			if t0:32 ~= 0 then
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
 			// Dispatch is illegal inside an active graphics render pass
 			t0:32 = mem32[cmd + bt.Cmd.state]
 			if t0:32 ~= bt.CmdState.RECORDING then

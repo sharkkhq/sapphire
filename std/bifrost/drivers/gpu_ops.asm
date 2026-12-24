@@ -1133,6 +1133,12 @@ contract cb_gpu_1
 							desc := a1
 							t0 = mem64[cmd + bt.Cmd.dev]
 							st = mem64[t0 + bt.Device.state]
+							t0:32 = mem32[desc + bt.Dispatch.flags]
+							t0:32 &= bt.DISPATCH_BIND_ONLY
+							if t0:32 ~= 0 then
+								r0 = bt.Status.UNSUPPORTED
+								goto .done
+							end
 							t0 = mem64[desc + bt.Dispatch.pipeline]
 							if t0 ~= 0 then
 								mem64[cmd + bt.Cmd.cur_pipe] = t0

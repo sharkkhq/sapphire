@@ -8453,6 +8453,12 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[a1 + bt.Dispatch.flags]
+				t0:32 &= bt.DISPATCH_BIND_ONLY
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
 				mem64[stack + frame.cmd] = a0
 				t0 = mem64[a0 + bt.Cmd.dev]
 				if t0 == 0 then
