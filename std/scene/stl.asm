@@ -5982,6 +5982,6 @@ _hstr_3368:
 	byte "endsolid mesh", 10, 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=hydro path=std/scene/stl.hydro ver=1.0.0 blake3=aef9a0c218e7d0b85a12601bfb536888c3d59baca00414c1aaa181f042ee7f9a
 // @hydro-provenance-end

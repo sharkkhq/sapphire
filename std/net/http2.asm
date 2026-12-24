@@ -7972,7 +7972,7 @@ _hstr_3718:
 	byte "PRI * HTTP/2.0", 13, 10, 13, 10, "SM", 13, 10, 13, 10, 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=4aa43ae2fbd64bd8c97146e522714b3c0e0b89f8cdeb211bd971dd7c57677dfb
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
+// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=efa7a0caf74ffd7c285b7ab9ca39bfc7491747a7cad2a135d3949872943c5752
 // @hydro-input kind=hydro path=std/net/http2.hydro ver=1.0.0 blake3=95e6176e67ed42fc2065e1417985562ac2472ddb4d66a95a08ba8603774b370e
 // @hydro-provenance-end

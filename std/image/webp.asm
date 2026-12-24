@@ -13566,9 +13566,9 @@ contract _hydro_cb_55
 					end
 
 					// @hydro-provenance v1
-					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+					// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
-					// @hydro-input kind=asm path=std/image/vp8.asm ver=1.0.0 blake3=5380ead4c117306570f80ae60aa04b38e01dfee2562b067e9f38795bd3e1ad4c
+					// @hydro-input kind=asm path=std/image/vp8.asm ver=1.0.0 blake3=37ebb9267a650de891588c1e8b54d435cb4e173d222ce65e5ca1d8a8adbf78fd
 					// @hydro-input kind=hydro path=std/image/webp.hydro ver=1.0.0 blake3=a0687ebefe2f73e977946a337e03b64cb06e7bb90cc9a7334534a3f5eb2113e3
-					// @hydro-input kind=asm path=std/parse/riff.asm ver=1.0.0 blake3=e5f93268839540b02330740fbd93be0b2cda0a078feb85b2a640880afa05b602
+					// @hydro-input kind=asm path=std/parse/riff.asm ver=1.0.0 blake3=047fd5dd3ed38ea389406e35039975a50a351181ca275a4e8ad9dc9699b6222c
 					// @hydro-provenance-end

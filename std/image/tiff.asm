@@ -10421,11 +10421,11 @@ contract _hydro_cb_46
 					end
 
 					// @hydro-provenance v1
-					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+					// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
-					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=7aac4047682d110e5290979f72e85ab830149e2f6f3ca16c268c61a2823b4408
-					// @hydro-input kind=asm path=std/compress/packbits.asm ver=1.0.0 blake3=cfc93fb2651ee48ea272c8b77e444ab87dec777cb8fa080f72f008222fc024e2
+					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=fad7f0abd56fd7435463f3fad5a4e7a7ddea5aa7b7b04f26b842e27816712950
+					// @hydro-input kind=asm path=std/compress/packbits.asm ver=1.0.0 blake3=dc252a6164bf075dd99083190245ff7b5b453066aac395f45bf36ebf8fdc440c
 					// @hydro-input kind=hydro path=std/image/tiff.hydro ver=1.0.0 blake3=392d1a6b1de7b631a749db295ee9b2009da34a4c96f4691d8a8acd40f0418503
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
-					// @hydro-input kind=asm path=std/parse/tiff_ifd.asm ver=1.0.0 blake3=7ef29abec5810c22c57364bfd6e4f9a86761fa199bb11d324e7af20835ab04a1
+					// @hydro-input kind=asm path=std/parse/tiff_ifd.asm ver=1.0.0 blake3=82dc5679dbc4a1e2ccafc648f1ab777b16b6473b83ab52423469e477a2060263
 					// @hydro-provenance-end

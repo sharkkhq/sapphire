@@ -1218,7 +1218,7 @@ build_tables:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=asm path=std/hw/acpi.asm ver=1.0.0 blake3=650e2998c2660c7142aed50adbc7ebf17514d993347f7eb2caa05efcae0d333d
 // @hydro-input kind=hydro path=std/hw/acpi_build.hydro ver=1.0.0 blake3=9d0753890cb02ffd73e9e5991901db0e4d259b0f6bf6a8ec2fc21505ec6c29a1
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3

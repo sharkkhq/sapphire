@@ -979,11 +979,11 @@ draw_run:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=cbf5daed9280c70fc330aae57eac0e9a13ecbfe72bfa61886c1f5ac7082f158e
 // @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
-// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=dc7ccafbab888c52b7d8df2c2abb871a8af9bc4899519009b1dffb9dda254fce
+// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=435c10efb382a7cff9ed8b44aeca2300aea4570ae9e61ca87dd68e78dd8250a5
 // @hydro-input kind=hydro path=std/font/glyf3_draw.hydro ver=1.0.0 blake3=cd3e4ed54d1bca957ef3ac790bffd3ba3590fa89c878c4c6f3ed41d7996a287c
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-provenance-end

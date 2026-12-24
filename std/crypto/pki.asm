@@ -8128,7 +8128,7 @@ _hstr_4457:
 	byte "-----", 10, 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=asm path=std/crypto/ed25519.asm ver=1.0.0 blake3=4a9fde388fcd795296ccafeaf9be7fa71affb12fdcb787566cb9bea9cb1e2962
 // @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=e2e13d65bc9201a094a6694acf071ffd40893f77efc3346be91b17e2860d2788
 // @hydro-input kind=asm path=std/crypto/p256.asm ver=1.0.0 blake3=5f2e5270580a93df9223e8f259dc3ecfeeecf23dec12eba9f5c955c7e7389310

@@ -363,6 +363,6 @@ contract _hydro_cb_37
 	end
 
 	// @hydro-provenance v1
-	// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+	// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 	// @hydro-input kind=hydro path=std/vex/geometry.hydro ver=1.0.0 blake3=a29f10f156aa914be5a5748882f051eb9ec922af40eb4c1eb4836d3f1ede7476
 	// @hydro-provenance-end

@@ -1349,9 +1349,9 @@ contract _hydro_cb_40
 		byte "canvas", 0
 	end
 	// @hydro-provenance v1
-	// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+	// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 	// @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3
 	// @hydro-input kind=hydro path=std/vex/filled.hydro ver=1.0.0 blake3=031898a91737734bcd9c9f2086a9844c436f70b4dd20bb150a477b46ae1bcbc1
-	// @hydro-input kind=asm path=std/vex/geometry.asm ver=1.0.0 blake3=fdcbc1ab790ae6b8e55d6af0ae4deb08b0c76eaf701b62eca4644fc31b068bf1
+	// @hydro-input kind=asm path=std/vex/geometry.asm ver=1.0.0 blake3=3a5ab9bbeb329208ac47260800859b6668289247bf41966ec00a35c9278af0f8
 	// @hydro-input kind=asm path=std/vex/scan.asm ver=1.0.0 blake3=a69af3930075d58122b6896c8543cd01261af8c4f31299642ff539b7e0a59935
 	// @hydro-provenance-end

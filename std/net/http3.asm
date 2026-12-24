@@ -5246,8 +5246,8 @@ _hstr_3379:
 	byte "trailers", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=4aa43ae2fbd64bd8c97146e522714b3c0e0b89f8cdeb211bd971dd7c57677dfb
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
+// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=efa7a0caf74ffd7c285b7ab9ca39bfc7491747a7cad2a135d3949872943c5752
 // @hydro-input kind=hydro path=std/net/http3.hydro ver=1.0.0 blake3=572424ed4f2c285a85b00955165205f61179d2ca7a8fbc435c2e85583572a5c0
-// @hydro-input kind=asm path=std/net/qpack.asm ver=1.0.0 blake3=719d73e47e8c6497fd8d40abdb1982657aa9523b4582a55b0c208fe9d6402652
+// @hydro-input kind=asm path=std/net/qpack.asm ver=1.0.0 blake3=0982eb13d253fffcf88e731e166e9b3be44206ad26ce9e3e2a6610d9693d89fe
 // @hydro-provenance-end

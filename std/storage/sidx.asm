@@ -3706,7 +3706,7 @@ region text
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
 // @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
@@ -3727,5 +3727,5 @@ end
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=hydro path=std/storage/sidx.hydro ver=1.0.0 blake3=23620e56440ba3352d4190adf64070582e4cb12fe05fa6c8a300dc484cb9e240
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=fa1c2ced92ec9a8f56f3398bfc19c7135fa2d01639a38ce57723f33ead1b1dd1
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=c5cf45b096b95eb8ebf3456f4a063bcd9d41ef96688bd93198422ee6985a08aa
 // @hydro-provenance-end

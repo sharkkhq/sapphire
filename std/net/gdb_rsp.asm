@@ -2557,7 +2557,7 @@ _hstr_1952:
 	byte "vCont;c;s", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=hydro path=std/net/gdb_rsp.hydro ver=1.0.0 blake3=5d74cc30098bc43c9f04ff68ed67ae3338aa2bfcb6999d4fb44b7b39e8ca1d83
 // @hydro-provenance-end

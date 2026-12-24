@@ -5307,6 +5307,6 @@ _hstr_2261:
 	byte "NETSCAPE2.0", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=hydro path=std/video/gif_anim.hydro ver=1.0.0 blake3=ec09d45b4a0ab575ab282c1370101e1624de86103357700d3b462d44190ca9af
 // @hydro-provenance-end

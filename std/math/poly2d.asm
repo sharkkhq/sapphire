@@ -9244,6 +9244,6 @@ convex_hull:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=hydro path=std/math/poly2d.hydro ver=1.0.0 blake3=a3e872bbadd577e1c297539c16c1094fe29b491af8d45b5a4a82f32e9bdc0b43
 // @hydro-provenance-end
