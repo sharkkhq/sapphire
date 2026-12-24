@@ -247,6 +247,8 @@ _start:
 			mem64[a0 + bt.Dispatch.buf_va + 0] = t0
 			movi @t0, 0x100C00
 			mem64[a0 + bt.Dispatch.buf_va + 24] = t0
+			// An inline push takes precedence over a borrowed uniform range.
+			mem64[a0 + bt.Dispatch.unif_va] = t0
 			t0 = 4
 			mem32[a0 + bt.Dispatch.gx] = t0:32
 			t0 = 1
@@ -463,8 +465,10 @@ _start:
 				invoke proc.exit
 			end
 
-			// Record Dispatch #3 with push_ptr!=0, push_bytes=0 (no inline push)
+			// The fourth dispatch borrows a uniform slice, without an inline push.
 			addr.near @a0, g_disp
+			movi @t0, 0x100100
+			mem64[a0 + bt.Dispatch.unif_va] = t0
 			addr.near @t0, g_push
 			mem64[a0 + bt.Dispatch.push_ptr] = t0
 			t0 = 0
@@ -537,14 +541,20 @@ _start:
 				a0 = 32
 				invoke proc.exit
 			end
-			// Dispatches 2 & 3 had no inline push -> unif=0
+			// Dispatch 2 has no uniforms. Dispatch 3 binds the slab at offset 256.
 			t0 = mem64[a0 + Rec.seen_unif + 16]
 			if t0 ~= 0 then
 				a0 = 33
 				invoke proc.exit
 			end
+			t0 = mem64[a0 + Rec.offsets + 32]
+			if t0 ~= 256 then
+				a0 = 86
+				invoke proc.exit
+			end
 			t0 = mem64[a0 + Rec.seen_unif + 24]
-			if t0 ~= 0 then
+			movi @t1, 0x1111
+			if t0 ~= t1 then
 				a0 = 34
 				invoke proc.exit
 			end

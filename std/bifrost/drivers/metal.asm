@@ -1147,6 +1147,14 @@ if_abi darwin
 				a1 += MetalDev.const_buf
 				movi @a2, MTL_CONST_BYTES
 				invoke mtl.buf_alloc
+				if r0 ~= 0 then
+					a0 = mem64[st + MetalDev.slab_ptr]
+					a1:32 = mem32[st + MetalDev.slab_cap]
+					movi @t0, MetalSlabRec.SIZE
+					a1 *= t0
+					invoke vm.free
+					goto .fail_slabs
+				end
 
 				mem64[dev + bt.Device.state] = st
 				mem64[dev + bt.Device.mem] = st
@@ -3433,7 +3441,7 @@ if_abi darwin
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let st @ abi.s0, disp @ abi.s1, pipe @ abi.s2, slot @ abi.s3, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(md: mtl.MetalDispatch, buffers: mtl.MetalBuf[4], offsets: u64[5]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(md: mtl.MetalDispatch, buffers: mtl.MetalBuf[5], offsets: u64[5]), align 16
 				st := a0
 				disp := a2
 				a2 = bt.ResKind.PIPELINE
@@ -3453,10 +3461,18 @@ if_abi darwin
 				invoke core._zero
 
 				slot = 0
-				while slot <u 32 do
-					t0 = disp
-					t0 += bt.Dispatch.buf_va
-					a1 = mem64[t0 + slot]
+				while slot <u mtl.MetalDispatch.grid_x do
+					if slot == mtl.MetalDispatch.unif then
+						t0 = mem64[disp + bt.Dispatch.push_ptr]
+						if t0 ~= 0 then
+							break
+						end
+						a1 = mem64[disp + bt.Dispatch.unif_va]
+					else
+						t0 = disp
+						t0 += bt.Dispatch.buf_va
+						a1 = mem64[t0 + slot]
+					end
 					if a1 ~= 0 then
 						addr_stack @a2, frame.buffers
 						t0 = slot
@@ -3477,8 +3493,6 @@ if_abi darwin
 					end
 					slot += 8
 				end
-				t0 = 0
-				mem64[stack + frame.offsets + 32] = t0
 
 				t0 = mem64[disp + bt.Dispatch.push_ptr]
 				t1:32 = mem32[disp + bt.Dispatch.push_bytes]
@@ -3495,6 +3509,8 @@ if_abi darwin
 							t0 = st
 							t0 += MetalDev.const_buf
 							mem64[stack + frame.md + mtl.MetalDispatch.unif] = t0
+							t0 = 0
+							mem64[stack + frame.offsets + mtl.MetalDispatch.unif] = t0
 						end
 					end
 				end
