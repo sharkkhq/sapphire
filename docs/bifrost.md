@@ -130,6 +130,21 @@ The existing mixed pass cost 1.0% and 1.8% more at the median respectively. Two 
 
 Earlier baseline: `--suite test_bifrost_ergo` reports `CLUSTER_NS` separately from `GPU_NS`. It brackets the 256x256 two-receiver color pass with a one-cell list, one spotlight and three directional splits, excluding shadow generation and readback. Across 500 native launches per device, median / p95 were 44.48 / 45.00 us on the Radeon 610M and 81.76 / 120.72 us on the RX 6700 XT. These short, independently launched probes include GPU clock variability; they are not sustained frame times. Both devices passed receiver pixel checks and produced final frame hash `93f31b4521db849d` on every launch. On x86-64, 16 alternating pinned runs of 100,000 four-lane calls to the five-light unshadowed fixture in `tests/test_bifrost_clusters.sh` took 830M median user cycles before (`dfebe9aa`) and 823M after. Treat the difference as noise, not a speedup.
 
+### Receiver latency versus sustained throughput
+
+Run `bash tests/test_bifrost_ergo.sh` and repeat with `BIFROST_RECEIVER_REPLAYS=64`. Each replay waits for its fence before resubmitting the same graphics commands. GPU timestamps measure only the final submission, excluding host waits, shadow generation and validation copies. The first pass targets readback memory (`CLUSTER_NS`), then device-local color (`LOCAL_NS`), then also local texture descriptors and fragment constants (`RESIDENT_NS`). `BATCH_NS` is the per-pass mean of 32 more resident passes. The last pass returns to readback memory (`HOST_REPEAT_NS`); `MARK_NS` brackets no draws. The test compares both targets after the fence.
+
+50 launches per condition per device, alternating replay order with 50 ms pauses, at `7d99a18f` plus the placement probe. Median / nearest-rank p95, microseconds:
+
+| GPU, replays | Readback | Local color | Local color + inputs | Resident batch per pass | Readback again |
+|---|---:|---:|---:|---:|---:|
+| 610M, 0 | 44.80 / 45.08 | 44.40 / 44.80 | 44.40 / 44.68 | 44.08 / 44.19 | 44.04 / 44.60 |
+| 610M, 64 | 44.00 / 44.44 | 44.22 / 44.64 | 44.16 / 44.44 | 44.07 / 44.27 | 44.00 / 44.32 |
+| 6700 XT, 0 | 118.60 / 122.20 | 89.08 / 89.28 | 92.20 / 92.72 | 85.57 / 86.37 | 101.16 / 101.40 |
+| 6700 XT, 64 | 36.04 / 36.24 | 24.20 / 24.40 | 21.72 / 21.84 | 20.97 / 21.01 | 35.16 / 35.28 |
+
+The discrete GPU wins under sustained load. In four separate 256-replay runs, Linux hwmon `sclk` rose from 0-80 MHz at launch to 545-670 MHz after 18-19 ms and about 2.62 GHz after 100 ms. These are sampled clocks, not per-draw counters. The first launch alone misses that ramp. Even warm, writing the discrete GPU's color target in host memory costs substantially more than local rendering; the integrated GPU shares system memory. Back-to-back timestamps took 0.48 us warm on the discrete GPU and 0.24 us on the integrated GPU. These are fixed-order probes, not independent estimates of every cache or transfer cost.
+
 ### Retained rendering and skinning
 
 On native x86-64, `cluster_assign` (16 x 9 x 8 cells, 64 bounded lights) fell from about 908 us to 78 us p50 by transforming each light once per traversal and intersecting shared angular planes instead of testing every light in every cell. Both produced 2,176 assignments with index checksum `0x398acfee54ee8393`. This excludes texture upload and shading.

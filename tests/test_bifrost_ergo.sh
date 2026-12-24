@@ -327,7 +327,10 @@ PY
 # ============================================================================
 # Shared Pure-Hydro Consumer Runtime (Section 2 CPU + Section 3 Live AMD)
 # ============================================================================
-cat > "$TMP/ergo_rt.hydro" <<'EOF'
+replays=${BIFROST_RECEIVER_REPLAYS:-0}
+[[ $replays =~ ^(0|[1-9][0-9]*)$ ]] || { echo 'Invalid BIFROST_RECEIVER_REPLAYS' >&2; exit 1; }
+printf 'const RECEIVER_REPLAYS = %s\n' "$replays" > "$TMP/ergo_rt.hydro"
+cat >> "$TMP/ergo_rt.hydro" <<'EOF'
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
@@ -377,6 +380,11 @@ export struct ErgoReport
 	cull_shadow_ns: u64
 	main_ns: u64
 	cluster_ns: u64
+	local_ns: u64
+	resident_ns: u64
+	batch_ns: u64
+	host_repeat_ns: u64
+	mark_ns: u64
 	spots_ns: u64
 	post_ns: u64
 	ui_ns: u64
@@ -2169,6 +2177,11 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	if clusters.fill_uniforms(cu, &cfg, 2, st.scene.ambient, &white, &probe) ~= bt.OK then return 400 end
 	if clusters.set_light_count(cu, 2) ~= bt.OK then return 401 end
 	local cm: clusters.Maps = { indices = &indices, grid = &grid, lights = &lighting, shadow = &projector.r32f_tex, atlas = &st.smap.r32f_tex, cascades = &meta, ..0 }
+	// Retire forward ownership before switching these nodes to clustered bindings.
+	maps.shadow = nil
+	maps.cascades = nil
+	if st.scene:bind_forward(ind_h, &st.dev, &table, &maps) ~= bt.OK then return 453 end
+	if st.scene:bind_forward(control, &st.dev, &table, &maps) ~= bt.OK then return 454 end
 	if clusters.bind_maps(&st.dev, &table, &cm) ~= bt.OK then return 402 end
 	if clusters.set_shadow(cu, &st.scene, &cm) ~= bt.OK then return 403 end
 	white.pipeline = cluster_pipe
@@ -2176,17 +2189,70 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	sc.mat_set_custom_fs_unif(&white, aux_slab.gpu_va + 397312)
 	caster.mat = white
 	nodes_p[(control & 0xFFFFFFFF) as usize].mat = white
+	// Isolate color placement, then descriptor and fragment uniform placement.
+	local inputs: bt.Slab
+	if bf.alloc_slab(&st.dev, 8192, bt.MEM_GPU | bt.MEM_UPLOAD, &inputs) ~= bt.OK then return 447 end
+	local bindings: bt.Buffer
+	bf.slice_buffer(&inputs, 0, 4096, &bindings)
+	if clusters.bind_maps(&st.dev, &bindings, &cm) ~= bt.OK then return 448 end
+	local constants = (inputs.cpu_va + 4096) as *clusters.Uniforms
+	constants.* = cu.*
+	local placed = white
+	placed.tex_table_va = bindings.gpu_va
+	sc.mat_set_custom_fs_unif(&placed, inputs.gpu_va + 4096)
+	local resident: bt.Texture
+	td_ldr.mem = bt.MEM_GPU
+	if bf.new_texture(&st.dev, &td_ldr, &resident) ~= bt.OK then return 440 end
+	local result: bt.Slab
+	if bf.alloc_slab(&st.dev, 262144, bt.MEM_GPU | bt.MEM_READBACK, &result) ~= bt.OK then return 457 end
 	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 0 then return 409 end
 	if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 404 end
 	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 1 then return 410 end
+	probe_rt.color_tex = resident.handle
+	if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 441 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 2 then return 442 end
+	caster.mat = placed
+	nodes_p[(control & 0xFFFFFFFF) as usize].mat = placed
+	if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 449 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 3 then return 450 end
+	for pass_id in 0 ..< 32 do
+		if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 451 end
+	end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 4 then return 452 end
+	caster.mat = white
+	nodes_p[(control & 0xFFFFFFFF) as usize].mat = white
+	probe_rt.color_tex = rt_ldr.handle
+	if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 443 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 5 then return 444 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 6 then return 445 end
+	local read_color: bt.Copy = {
+		src_va = resident.gpu_va, dst_va = result.gpu_va, bytes = 262144,
+		src_pitch = resident.pitch, dst_pitch = 1024, width = 1024, height = 256, kind = bt.COPY_TEX_TO_BUF, ..0
+	}
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 458 end
+	if bf.copy(&st.cmd, &read_color) ~= bt.OK then return 459 end
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 405 end
 	if st.renderer:end_offscreen(&st.fctx, &st.fence) ~= bt.OK then return 406 end
 	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 407 end
+	// Measure the final replay, not a CPU wall-clock average including waits.
+	for replay in 0 ..< RECEIVER_REPLAYS do
+		if bf.submit(&st.dev, bt.QUEUE_GFX, &st.cmd, &st.fence) ~= bt.OK then return 455 end
+		if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 456 end
+	end
 	if (pixels[128] & 255) < 20 or (pixels[128] & 255) > 80 or (pixels[208] & 255) < 140 then return 408 end
 	// Red spot contribution survives the directional shadow at the center.
 	if ((pixels[128] >> 16) & 255) <= (pixels[128] & 255) + 20 then return 414 end
 	out.cluster_ns = dbg.profiler_delta_ns(&st.prof, 0, 1)
-	if out.cluster_ns == 0 then return 411 end
+	out.local_ns = dbg.profiler_delta_ns(&st.prof, 1, 2)
+	out.resident_ns = dbg.profiler_delta_ns(&st.prof, 2, 3)
+	out.batch_ns = dbg.profiler_delta_ns(&st.prof, 3, 4) / 32
+	out.host_repeat_ns = dbg.profiler_delta_ns(&st.prof, 4, 5)
+	out.mark_ns = dbg.profiler_delta_ns(&st.prof, 5, 6)
+	if out.cluster_ns == 0 or out.local_ns == 0 or out.resident_ns == 0 or out.batch_ns == 0 or out.host_repeat_ns == 0 then return 411 end
+	if hash_bgra_rect(result.cpu_va, 1024, 256, 256, 1) ~= hash_bgra_rect(rt_ldr.cpu_va, rt_ldr.pitch, 256, 256, 1) then return 446 end
+	bf.free_slab(&st.dev, &result)
+	bf.free_texture(&st.dev, &resident)
+	bf.free_slab(&st.dev, &inputs)
 	dbg.profiler_reset(&st.prof)
 	// Keep the fenced two-column table, replacing the directional key with a second projector.
 	key.enabled = 0
@@ -3040,6 +3106,26 @@ _start:
 			a1 = 11
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.cluster_ns]
 			invoke _print_kv_dec
+			addr.near @a0, msg_local_time
+			a1 = 9
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.local_ns]
+			invoke _print_kv_dec
+			addr.near @a0, msg_resident
+			a1 = 12
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.resident_ns]
+			invoke _print_kv_dec
+			addr.near @a0, msg_batch
+			a1 = 9
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.batch_ns]
+			invoke _print_kv_dec
+			addr.near @a0, msg_host_repeat
+			a1 = 15
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.host_repeat_ns]
+			invoke _print_kv_dec
+			addr.near @a0, msg_mark_time
+			a1 = 8
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.mark_ns]
+			invoke _print_kv_dec
 			addr.near @a0, msg_spots_time
 			a1 = 9
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.spots_ns]
@@ -3136,6 +3222,11 @@ msg_inst: byte "INST_LIT_PX="
 msg_sdf:  byte "SDF_LIT_PX="
 msg_cull_shadow_time: byte "CULL_SHADOW_NS="
 msg_cluster_time: byte "CLUSTER_NS="
+msg_local_time: byte "LOCAL_NS="
+msg_resident: byte "RESIDENT_NS="
+msg_batch: byte "BATCH_NS="
+msg_host_repeat: byte "HOST_REPEAT_NS="
+msg_mark_time: byte "MARK_NS="
 msg_spots_time: byte "SPOTS_NS="
 msg_main_time: byte "MAIN_NS="
 msg_post_time: byte "POST_NS="
