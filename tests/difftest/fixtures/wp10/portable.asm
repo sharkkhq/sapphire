@@ -20,6 +20,7 @@ include once "tests/difftest/fixtures/wp10/a64_enc.asm" as a64_enc
 include once "tests/difftest/fixtures/wp10/x86_enc.asm" as x86_enc
 include once "tests/difftest/fixtures/wp10/a64_dis.asm" as a64_dis
 include once "tests/difftest/fixtures/wp10/x86_dis.asm" as x86_dis
+include once "tests/difftest/fixtures/wp11/stubs_linkplan.asm" as linkplan
 include once "src/core_emit.asm" as core_emit
 
 assemble_file        = w_assemble_file

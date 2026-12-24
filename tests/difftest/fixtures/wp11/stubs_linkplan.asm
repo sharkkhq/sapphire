@@ -1,4 +1,17 @@
 // Minimal WP11 linkplan stub for src/core.asm link directive parsing.
+contract begin_image
+	inputs state
+	stack_net 0
+end
+contract finish_image
+	inputs state
+	stack_net 0
+end
+begin_image:
+finish_image:
+	do
+		ret
+	end
 contract find_plan
 	inputs    abi.arg0, state
 	outputs   abi.ret0

@@ -469,4 +469,27 @@ if [ "$(uname -m)" = "x86_64" ]; then
 fi
 pass "startup header/footer and linked entry roots survive --prune (#252)"
 
+echo "=== 8. Local roots and mandatory placement ==="
+cat > "$TMP/local.asm" <<'ASM'
+region text
+main:
+	qword message
+end
+region rodata
+message:
+	byte 42
+end
+link main as image
+emit image.text
+ASM
+if "$SAPPHIRE" build -t sysv_x64 "$TMP/local.asm" -o "$TMP/local" 2> "$TMP/omitted"; then
+	fail "accepted a link plan with missing rodata placement"
+fi
+grep -Fq 'has no placement' "$TMP/omitted" || fail "missing placement diagnostic"
+grep -Fq 'path=root main -> local.text -> local.rodata' "$TMP/omitted" || fail "missing inclusion path"
+printf 'emit image.rodata\n' >> "$TMP/local.asm"
+"$SAPPHIRE" build -t sysv_x64 "$TMP/local.asm" -o "$TMP/local"
+[ "$(hex_of "$TMP/local")" = '08000000000000002a' ] || fail "root-module region not placed"
+pass "bare roots include local regions and fail closed on omitted placement"
+
 echo "=== Results: $PASS passed ==="

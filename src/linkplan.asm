@@ -18,6 +18,16 @@ LK_DEF_LINE  = 80
 LK_OK        = 88
 LK_SIZE      = 96
 
+contract begin_image
+	inputs state
+	clobbers abi.t0, flags
+	stack_net 0
+end
+contract finish_image
+	inputs state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
 contract find_plan
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -127,6 +137,66 @@ contract write_link_report
 end
 
 align 4
+begin_image:
+	do
+		let zeroed @ abi.t0
+		zeroed = 0
+		mem64[state + sapphire.ST_LINK_LEN] = zeroed
+		mem64[state + sapphire.ST_LINK_CAP] = zeroed
+		mem64[state + sapphire.ST_LINK_PLANS] = zeroed
+		ret
+	end
+
+// Check after all manual emits, before pruning or layout can hide a missing section.
+finish_image:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let idx @ abi.s0, plan @ abi.s1, item @ abi.s2, pos @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			idx = 0
+			plan = mem64[state + sapphire.ST_LINK_PLANS]
+			t0 = mem64[state + sapphire.ST_LINK_LEN]
+			while idx <u t0 do
+				a0 := idx
+				invoke build_plan
+				if result == 0 then
+					goto .done
+				end
+				item = mem64[plan + sapphire.LP_ITEMS]
+				pos = 0
+				t0 = mem64[plan + sapphire.LP_ITEM_LEN]
+				while pos <u t0 do
+					t1 = mem64[item + sapphire.LI_EMITTED]
+					if t1 == 0 then
+						a0 = mem64[item + sapphire.LI_RID]
+						invoke core.reg_ptr
+						t1 = mem64[result + sapphire.RG_EMITTED]
+						if t1 == 0 then
+							a3 = mem64[result + sapphire.RG_NAME]
+							a4 = mem64[item + sapphire.LI_MOD]
+							a0 := idx
+							a1 := pos
+							a2 = 6
+							invoke report_diag
+							goto .done
+						end
+						t1 = 1
+						mem64[item + sapphire.LI_EXPLICIT] = t1
+					end
+					item += sapphire.LI_SIZE
+					pos += 1
+					t0 = mem64[plan + sapphire.LP_ITEM_LEN]
+				end
+				idx += 1
+				plan += sapphire.LP_SIZE
+				t0 = mem64[state + sapphire.ST_LINK_LEN]
+			end
+		.done:
+		end
+		ret
+	end
+
 // find_plan(arg0=name_cstr) -> idx or -1
 find_plan:
 	do
@@ -239,7 +309,7 @@ get_or_create_plan:
 			mem64[t0 + sapphire.LP_ITEMS] = t1
 			mem64[t0 + sapphire.LP_ITEM_LEN] = t1
 			mem64[t0 + sapphire.LP_ITEM_CAP] = t1
-			mem64[t0 + sapphire.LP_EMASK] = t1
+			mem64[t0 + sapphire.LP_CHAIN] = t1
 			t1 = len
 			t1 += 1
 			mem64[state + sapphire.ST_LINK_LEN] = t1
@@ -484,6 +554,9 @@ report_diag:
 				addr_stack @a1, frame.pos
 				a2 = 1024
 				addr.near @a3, lp_s_unplaced1
+				if kind == 6 then
+					addr.near @a3, lp_s_uncls1
+				end
 				invoke _lp_append
 			end
 			t0 = mem64[stack + frame.modname]
@@ -535,6 +608,9 @@ report_diag:
 				addr_stack @a1, frame.pos
 				a2 = 1024
 				addr.near @a3, lp_s_unplaced2
+				if kind == 6 then
+					addr.near @a3, lp_s_missing
+				end
 				invoke _lp_append
 			end
 			if iidx >=s 0 then
@@ -669,12 +745,16 @@ _lp_append_path:
 			t1 = mem64[state + sapphire.ST_LINK_PLANS]
 			t0 += t1
 			mem64[stack + frame.plan] = t0
-			t0 = mem64[t0 + sapphire.LP_ITEM_LEN]
-			t0 += 2
-			t0 <<= 3
-			a0 = t0
-			invoke sys.alloc
-			mem64[stack + frame.chain] = r0
+			t1 = mem64[t0 + sapphire.LP_CHAIN]
+			if t1 == 0 then
+				a0 = mem64[t0 + sapphire.LP_ITEM_LEN]
+				a0 <<= 3
+				invoke sys.alloc
+				t0 = mem64[stack + frame.plan]
+				t1 := r0
+				mem64[t0 + sapphire.LP_CHAIN] = t1
+			end
+			mem64[stack + frame.chain] = t1
 			t0 = iidx
 			mem64[stack + frame.cur] = t0
 			t0 = 0
@@ -846,9 +926,6 @@ add_region:
 			mem64[stack + frame.reg] = r0
 			t1 = mem64[r0 + sapphire.RG_MOD]
 			mem64[stack + frame.mod] = t1
-			if t1 == 0 then
-				goto .ar_ret
-			end
 			t0 = mem64[ctx + LK_PLAN]
 			t1 = sapphire.LP_SIZE
 			t1 *= t0
@@ -999,10 +1076,6 @@ note_symbol:
 			end
 			goto .ns_ret
 			.ns_seen_lbl:
-			t0 = mem64[symp + sapphire.SM_MOD]
-			if t0 == 0 then
-				goto .ns_ret
-			end
 			t0 = mem64[symp + sapphire.SM_REG_IDX]
 			if t0 <s 0 then
 				goto .ns_ret
@@ -1036,7 +1109,8 @@ note_symbol:
 				t0 = mem64[stack + frame.hops]
 				t0 += 1
 				mem64[stack + frame.hops] = t0
-				if t0 >u 64 then
+				t1 = mem64[state + sapphire.ST_SYM_LEN]
+				if t0 >u t1 then
 					goto .ns_alias_unres
 				end
 				t0 = mem64[stack + frame.seenp]
@@ -1086,12 +1160,12 @@ note_symbol:
 			mem64[stack + frame.regv] = t0
 			t0 = mem64[symp + sapphire.SM_NAME]
 			mem64[stack + frame.name] = t0
-			t0 = mem64[stack + frame.modv]
-			if t0 == 0 then
-				goto .ns_ret
-			end
 			t0 = mem64[stack + frame.regv]
 			if t0 <s 0 then
+				t0 = mem64[stack + frame.modv]
+				if t0 == 0 then
+					goto .ns_ret
+				end
 				goto .ns_unplaced
 			end
 			a0 = ctx
@@ -2117,7 +2191,9 @@ write_link_report:
 			goto .lr_cap_loop
 			.lr_cap_done:
 			cap = mem64[stack + frame.cap_init]
+		.retry_report:
 			a0 = cap
+			a0 += 1
 			invoke sys.alloc
 			buf = r0
 			t0 = 0
@@ -2393,6 +2469,11 @@ write_link_report:
 			i += 1
 			goto .lr_plan_loop
 			.lr_plans_done:
+			t0 = mem64[stack + frame.pos]
+			if t0 >=u cap then
+				cap <<= 1
+				goto .retry_report
+			end
 			a0 = path
 			a1 = buf
 			a2 = mem64[stack + frame.pos]
@@ -2451,5 +2532,6 @@ lp_s_unres1:     byte "unresolved reference '", 0
 lp_s_unres2:     byte "'", 0
 lp_s_unplaced1:  byte "imported symbol '", 0
 lp_s_unplaced2:  byte "' is not in a named region; place it in a classified region", 0
+lp_s_missing: byte "' has no placement; emit its image section or place it explicitly", 0
 lp_e_badsection: byte "unknown link image section (expected text, rodata, data, bss)", 0
 

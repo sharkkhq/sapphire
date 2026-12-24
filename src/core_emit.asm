@@ -231,6 +231,7 @@ assemble_file:
 			mem64[state + sapphire.ST_EV_RSYM] = t0
 			mem64[state + sapphire.ST_EV_RREG] = t0
 
+			invoke linkplan.begin_image
 			// Imports inherit this mode from the root, including export wrappers.
 			invoke core_abi.inject_cli_pins
 			a0 = mem64[state + sapphire.ST_ABI]
@@ -307,6 +308,7 @@ assemble_file:
 			if t0 ~= 0 then
 				goto .fail
 			end
+			invoke linkplan.finish_image
 			invoke ext.validate_port_checks
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			if t0 ~= 0 then

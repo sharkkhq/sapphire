@@ -288,7 +288,7 @@ struct LinkPlan
 	items:        u64
 	item_len:     u64
 	item_cap:     u64
-	emitted_mask: u64
+	path_scratch: u64
 end
 assert LinkPlan.SIZE == 96
 LP_NAME    = LinkPlan.name
@@ -302,7 +302,7 @@ LP_ROOT_CAP = LinkPlan.root_cap
 LP_ITEMS   = LinkPlan.items
 LP_ITEM_LEN = LinkPlan.item_len
 LP_ITEM_CAP = LinkPlan.item_cap
-LP_EMASK   = LinkPlan.emitted_mask
+LP_CHAIN   = LinkPlan.path_scratch
 LP_SIZE    = LinkPlan.SIZE
 
 // link plan section classes (LinkItem.class)

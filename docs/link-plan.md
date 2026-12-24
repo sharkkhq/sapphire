@@ -20,7 +20,7 @@ emit image.data
 emit image.bss
 ```
 
-`link` plans; it emits nothing itself. A single `link` directive may list
+`link` plans; it emits nothing itself. Every reachable region must be placed by an image section or a manual emit before assembly finishes. A single `link` directive may list
 comma-separated roots, and repeated `link … as <image>` directives with the
 same image name append roots in declaration order. Root names have the form
 `<module>.<symbol>` (or a bare symbol in the current root module).
