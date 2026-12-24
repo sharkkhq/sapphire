@@ -156,7 +156,11 @@ function test_igpu_safemode(sh: *const SafeShaders, arena: *u8, out: *SafeReport
 	local word: u64 = 0
 	local limit = cmd.cursor >> 2
 	while word < limit and ib32[word] ~= 0xc0021602 do
-		word = word + (((ib32[word] >> 16) & 16383) as u64) + 2
+		if ib32[word] == 0xffff1000 then
+			word = word + 1
+		else
+			word = word + (((ib32[word] >> 16) & 16383) as u64) + 2
+		end
 	end
 	if word + 7 > limit then return 65 end
 	ib32[word + 4] = 0xffff1000

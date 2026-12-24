@@ -63,6 +63,7 @@ if_abi linux
 	PUSH_RING_MASK    = 2047        // 2,048 x 256 B wrapping slots = 512 KiB
 	PIPE_COMPUTE = 1
 	PIPE_GFX = 2
+	// Driver-private Cmd.flags bits travel with the IB until begin resets both.
 	_HAS_INDIRECT_SYNC = 8
 	_MEC_ENCODING = 16
 	_PFP_SYNC = (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_PFP_SYNC_ME << apm4r.PM4_OPCODE_SHIFT)
@@ -1417,6 +1418,11 @@ if_abi linux
 			end
 			movi @r0, _PFP_SYNC
 			if t1:32 == r0:32 then
+				t1:32 = mem32[cmd + bt.Cmd.flags]
+				t1:32 &= _HAS_INDIRECT_SYNC
+				if t1:32 == 0 then
+					goto .invalid
+				end
 				mem32[t0 + 4] = r0:32
 				movi @r0, _NOP_PAIR
 				mem32[t0] = r0:32
@@ -1466,6 +1472,11 @@ if_abi linux
 			end
 			goto .advance
 			.grid:
+			// A graphics indirect launch is legal only as the second half of the pair.
+			movi @r0, _CS_GRID
+			if t1:32 == r0:32 then
+				goto .invalid
+			end
 			movi @r0, _CS_BASE
 			if t1:32 == r0:32 then
 				r0 = cur
@@ -1495,6 +1506,7 @@ if_abi linux
 					cur += 7
 					goto .plp
 				end
+				goto .invalid
 			end
 			.advance:
 			t1:32 >>= 16

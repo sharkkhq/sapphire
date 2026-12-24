@@ -417,7 +417,7 @@ _start:
 		invoke smem.copy
 		tmp = bt.CmdState.FINISHED
 		mem32[cmd + bt.Cmd.state] = tmp:32
-		tmp = bt.CMD_FLAG_HAS_COMPUTE | bt.CMD_FLAG_HAS_CS_INDIRECT
+		tmp = bt.CMD_FLAG_HAS_COMPUTE | bt.CMD_FLAG_HAS_CS_INDIRECT | damd._HAS_INDIRECT_SYNC
 		mem32[cmd + bt.Cmd.flags] = tmp:32
 		attempt = 0
 		.repeat:
@@ -444,6 +444,33 @@ _start:
 		if attempt <u 4 then
 			goto .repeat
 		end
+		// Never convert an unmarked front-end sync, a standalone graphics
+		// dispatch or a SET_BASE with a different base index.
+		.invalid_case:
+		addr.near @a0, packets
+		addr.near @a1, malformed
+		tmp := attempt
+		tmp -= 4
+		a2 = 28
+		tmp *= a2
+		a1 += tmp
+		mem64[cmd + bt.Cmd.cursor] = a2
+		invoke smem.copy
+		tmp = bt.CmdState.FINISHED
+		mem32[cmd + bt.Cmd.state] = tmp:32
+		tmp = bt.CMD_FLAG_HAS_CS_INDIRECT
+		mem32[cmd + bt.Cmd.flags] = tmp:32
+		a0 := cmd
+		a1 = bt.Queue.COMPUTE
+		invoke damd._prepare_queue
+		movi @tmp, bt.Status.INVALID
+		if result ~= tmp then
+			goto .fail
+		end
+		attempt += 1
+		if attempt <u 7 then
+			goto .invalid_case
+		end
 		a0 = 0
 		invoke osproc.exit
 		.fail:
@@ -461,6 +488,10 @@ compute_packets:
 	dword 0xc0001000, 0xc0021102, 0xffff1000, 0xc0001000, 0xc0004200
 	dword 0xc0021602, 0x10, 2, 0x8005, 0xc0011000, 0x20, 0
 assert $ - compute_packets == packet_bytes
+malformed:
+	dword 0xc0004200, 0, 0xc0031000, 0, 0, 0, 0
+	dword 0xc0011602, 0, 0x8005, 0xc0021000, 0, 0, 0
+	dword 0xc0021102, 2, 0, 1, 0xc0011000, 0, 0
 
 emit smem.text
 emit osproc.text
