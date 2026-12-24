@@ -3,8 +3,9 @@
 // (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import).
 //
 // `environment_fs` pairs directly with `shaders.standard_vs` (or any compatible
-// `StandardLink` vertex stage) and evaluates linear-HDR image-based lighting
-// from two caller-owned equirectangular HDR textures:
+// `StandardLink` vertex stage) and evaluates integrated linear-HDR direct
+// directional GGX plus split-sum image-based lighting from two caller-owned
+// equirectangular HDR textures:
 //
 //   slot 0 `irradiance`: diffuse irradiance E(direction), equirectangular 2:1
 //                        (width == 2 * height), RGBA16F or RGBA32F. Stored
@@ -26,25 +27,33 @@
 // after rotating the direction into environment space by `Config.yaw_turns`
 // around +Y: x' = cos * x - sin * z, z' = sin * x + cos * z.
 //
-// Shading (split-sum IBL, linear radiance; tone map after lighting):
+// Shading (integrated direct GGX + split-sum IBL, linear radiance; tone map
+// after lighting):
 //   N = normalize(Link normal), V = normalize(camera - world position)
 //   E = irradiance(N), P = filtered specular(reflect(-V, N), roughness)
 //   F0 = 0.04 * (1 - metallic) + baseColor * metallic
 //   F  = F0 + (max(1 - roughness, F0) - F0) * (1 - N.V)^5
 //   diffuse  = baseColor * (1 - F) * (1 - metallic) * E / pi
 //   specular = P * (F0 * A + B)  (Karis mobile environment-BRDF fit)
-//   color    = emissive + exposure * (diffuseIntensity * diffuse
-//                                   + specularIntensity * specular)
+//   direct   = Cook-Torrance GGX + height-correlated Smith + Schlick Fresnel
+//              for directional key `light_dir_int` / `light_col_amb.rgb`
+//   color    = emissive + direct
+//            + exposure * (diffuseIntensity * diffuse
+//                        + specularIntensity * specular)
 //   alpha    = baseColor.a
+//
+// Setting `light_dir_int.w == 0` isolates pure environment IBL; setting
+// `exposure == 0` skips environment texture sampling and isolates direct GGX.
 //
 // Packing: `Uniforms` is 256 bytes and keeps bytes 0..175 byte-compatible with
 // `scene.DrawUniforms` (`mvp`, `model`, `base_color`, `emissive_rough`,
 // `cam_pos_metal` at identical offsets), so one block feeds both `standard_vs`
 // (vertex stage) and `environment_fs` (fragment stage), or `fill_uniforms` can
-// overlay environment parameters onto an existing `DrawUniforms` for
-// `mat_set_custom_fs_unif`. Practical parameters are precomputed on the host
-// (`env_yaw_cos/sin`, pole/slice half-texel insets, `1 / levels`, `levels - 1`)
-// so the fragment stage does not need texture dimensions or trig for rotation.
+// overlay environment parameters onto an existing `DrawUniforms` (copying
+// `light_dir_int` and `light_col_amb`) for `mat_set_custom_fs_unif`. Practical
+// parameters are precomputed on the host (`env_yaw_cos/sin`, pole/slice
+// half-texel insets, `1 / levels`, `levels - 1`) so the fragment stage does not
+// need texture dimensions or trig for rotation.
 //
 // Everything persistent is caller-owned: the two textures, the packed texture
 // table and the 256-byte uniform blocks. No module globals.
@@ -104,7 +113,10 @@ export struct Uniforms
 	env_spec_inv_levels: f32     // +204 1 / specular level count
 	env_spec_max_level:  f32     // +208 level count - 1
 	_pad0:               f32     // +212
-	_rsv:                [10]f32 // +216..255 reserved
+	_pad1:               f32     // +216
+	_pad2:               f32     // +220
+	light_dir_int:       f32x4   // +224 directional key XYZ (to light), W intensity
+	light_col_amb:       f32x4   // +240 directional key RGB, W ambient
 end
 const assert(sizeof(Uniforms) == 256)
 const assert(offsetof(Uniforms, mvp) == offsetof(three.DrawUniforms, mvp))
@@ -115,6 +127,8 @@ const assert(offsetof(Uniforms, cam_pos_metal) == offsetof(three.DrawUniforms, c
 const assert(offsetof(Uniforms, env_exposure) == 176)
 const assert(offsetof(Uniforms, env_irr_inset) == 196)
 const assert(offsetof(Uniforms, env_spec_max_level) == 208)
+const assert(offsetof(Uniforms, light_dir_int) == 224)
+const assert(offsetof(Uniforms, light_col_amb) == 240)
 const assert(sizeof(Uniforms) == sizeof(three.DrawUniforms))
 
 // Environment controls packed by `fill_uniforms`.
@@ -260,6 +274,9 @@ export function fill_uniforms(out: *Uniforms, draw: *const three.DrawUniforms, m
 		turns = cfg.yaw_turns - ((cfg.yaw_turns as i32) as f32)
 	end
 	local yaw_sin, yaw_cos = three.sincos_f32(turns * 6.28318530)
+	// Snapshot the key before overlaying the original draw's light fields.
+	out.light_dir_int = f32x4(draw.light_dir_int[0], draw.light_dir_int[1], draw.light_dir_int[2], draw.light_dir_int[3])
+	out.light_col_amb = f32x4(draw.light_col_amb[0], draw.light_col_amb[1], draw.light_col_amb[2], draw.light_col_amb[3])
 	out.env_exposure = cfg.exposure
 	out.env_diffuse_scale = cfg.diffuse_intensity
 	out.env_specular_scale = cfg.specular_intensity
@@ -271,7 +288,8 @@ export function fill_uniforms(out: *Uniforms, draw: *const three.DrawUniforms, m
 	out.env_spec_inv_levels = 1.0 / (levels as f32)
 	out.env_spec_max_level = (levels - 1) as f32
 	out._pad0 = 0.0
-	for i in 0 ..< 10 do out._rsv[i] = 0.0 end
+	out._pad1 = 0.0
+	out._pad2 = 0.0
 	return bt.OK
 end
 
@@ -322,90 +340,122 @@ export shader fragment environment_fs
 	input v: Link @ varyings
 	output out_col: f32x4 @ mrt0
 
-	local inv_n: f32 = rsqrt(max(v.wnx * v.wnx + v.wny * v.wny + v.wnz * v.wnz, 0.0000001))
-	local nx: f32 = v.wnx * inv_n
-	local ny: f32 = v.wny * inv_n
-	local nz: f32 = v.wnz * inv_n
+	// Compact scratch pool reused across setup, IBL and direct GGX for 6-bit GPR targets.
+	local t0: f32 = rsqrt(max(v.wnx * v.wnx + v.wny * v.wny + v.wnz * v.wnz, 0.0000001))
+	local nx: f32 = v.wnx * t0
+	local ny: f32 = v.wny * t0
+	local nz: f32 = v.wnz * t0
 
 	local vx: f32 = u.cam_pos_metal.x - v.wpx
 	local vy: f32 = u.cam_pos_metal.y - v.wpy
 	local vz: f32 = u.cam_pos_metal.z - v.wpz
-	local inv_v: f32 = rsqrt(max(vx * vx + vy * vy + vz * vz, 0.0000001))
-	vx = vx * inv_v
-	vy = vy * inv_v
-	vz = vz * inv_v
+	t0 = rsqrt(max(vx * vx + vy * vy + vz * vz, 0.0000001))
+	vx = vx * t0
+	vy = vy * t0
+	vz = vz * t0
 	local signed_dot: f32 = nx * vx + ny * vy + nz * vz
 	local no_v: f32 = saturate(signed_dot)
-
-	local yaw_cos: f32 = u.env_yaw_cos
-	local yaw_sin: f32 = u.env_yaw_sin
-
-	// Diffuse irradiance lookup around N (yaw-rotated into environment space).
-	local ne_x: f32 = yaw_cos * nx - yaw_sin * nz
-	local ne_z: f32 = yaw_sin * nx + yaw_cos * nz
-	local n_u: f32 = _env_atan2(ne_z, ne_x) * 0.15915494 + 0.5
-	local n_h: f32 = sqrt(ne_x * ne_x + ne_z * ne_z)
-	local n_v: f32 = _env_atan2(n_h, ny) * 0.31830989
-	n_v = clamp(n_v, u.env_irr_inset, 1.0 - u.env_irr_inset)
-	local irr: f32x4 = sample2d(irradiance, n_u, n_v)
-
-	// Specular reflection around R = reflect(-V, N) = 2*(N.V)*N - V.
-	local rx: f32 = 2.0 * signed_dot * nx - vx
-	local ry: f32 = 2.0 * signed_dot * ny - vy
-	local rz: f32 = 2.0 * signed_dot * nz - vz
-	local re_x: f32 = yaw_cos * rx - yaw_sin * rz
-	local re_z: f32 = yaw_sin * rx + yaw_cos * rz
-	local r_u: f32 = _env_atan2(re_z, re_x) * 0.15915494 + 0.5
-	local r_h: f32 = sqrt(re_x * re_x + re_z * re_z)
-	local r_v: f32 = _env_atan2(r_h, ry) * 0.31830989
-	r_v = clamp(r_v, u.env_spec_inset, 1.0 - u.env_spec_inset)
-
-	// Roughness-filtered prefiltered radiance: blend the two adjacent slices.
 	local rough: f32 = clamp(u.emissive_rough.w, 0.0, 1.0)
-	local lod: f32 = rough * u.env_spec_max_level
-	local lod0: f32 = floor(lod)
-	local lod1: f32 = min(lod0 + 1.0, u.env_spec_max_level)
-	local lod_f: f32 = lod - lod0
-	local sp0: f32x4 = sample2d(specular, r_u, (lod0 + r_v) * u.env_spec_inv_levels)
-	local sp1: f32x4 = sample2d(specular, r_u, (lod1 + r_v) * u.env_spec_inv_levels)
-	local sr: f32 = mix(sp0.x, sp1.x, lod_f)
-	local sg: f32 = mix(sp0.y, sp1.y, lod_f)
-	local sb: f32 = mix(sp0.z, sp1.z, lod_f)
-
-	// Split-sum material response.
-	local metal: f32 = clamp(u.cam_pos_metal.w, 0.0, 1.0)
-	local f0r: f32 = 0.04 * (1.0 - metal) + u.base_color.x * metal
-	local f0g: f32 = 0.04 * (1.0 - metal) + u.base_color.y * metal
-	local f0b: f32 = 0.04 * (1.0 - metal) + u.base_color.z * metal
-
-	// Schlick Fresnel with roughness attenuation for the diffuse energy split.
-	local grazing: f32 = 1.0 - no_v
-	local g2: f32 = grazing * grazing
-	local fres_w: f32 = g2 * g2 * grazing
-	local fr_r: f32 = f0r + (max(1.0 - rough, f0r) - f0r) * fres_w
-	local fr_g: f32 = f0g + (max(1.0 - rough, f0g) - f0g) * fres_w
-	local fr_b: f32 = f0b + (max(1.0 - rough, f0b) - f0b) * fres_w
-
-	// Karis mobile environment-BRDF fit: specular = F0 * A + B.
-	local c_x: f32 = 1.0 - rough
-	local c_y: f32 = 0.0425 - 0.0275 * rough
-	local c_z: f32 = 1.04 - 0.572 * rough
-	local c_w: f32 = -0.04 + 0.022 * rough
-	local a004: f32 = min(c_x * c_x, exp2(-9.28 * no_v)) * c_x + c_y
-	local brdf_a: f32 = -1.04 * a004 + c_z
-	local brdf_b: f32 = 1.04 * a004 + c_w
-
-	local diffuse_gain: f32 = u.env_exposure * u.env_diffuse_scale * 0.31830989 * (1.0 - metal)
-	local specular_gain: f32 = u.env_exposure * u.env_specular_scale
+	t0 = clamp(u.cam_pos_metal.w, 0.0, 1.0)
+	local one_m: f32 = 1.0 - t0
+	local f0r: f32 = 0.04 * one_m + u.base_color.x * t0
+	local f0g: f32 = 0.04 * one_m + u.base_color.y * t0
+	local f0b: f32 = 0.04 * one_m + u.base_color.z * t0
 
 	out_col.x = u.emissive_rough.x
-		+ irr.x * u.base_color.x * (1.0 - fr_r) * diffuse_gain
-		+ sr * (f0r * brdf_a + brdf_b) * specular_gain
 	out_col.y = u.emissive_rough.y
-		+ irr.y * u.base_color.y * (1.0 - fr_g) * diffuse_gain
-		+ sg * (f0g * brdf_a + brdf_b) * specular_gain
 	out_col.z = u.emissive_rough.z
-		+ irr.z * u.base_color.z * (1.0 - fr_b) * diffuse_gain
-		+ sb * (f0b * brdf_a + brdf_b) * specular_gain
 	out_col.a = u.base_color.w
+
+	local t1: f32 = 0.0
+	local t2: f32 = 0.0
+	local t3: f32 = 0.0
+	local t4: f32 = 0.0
+	local t5: f32 = 0.0
+
+	// 1. Split-sum image-based lighting (skipped when exposure == 0).
+	if u.env_exposure > 0.0 then
+		// Diffuse irradiance lookup around N (yaw-rotated into environment space).
+		t0 = u.env_yaw_cos * nx - u.env_yaw_sin * nz
+		t1 = u.env_yaw_sin * nx + u.env_yaw_cos * nz
+		t2 = _env_atan2(t1, t0) * 0.15915494 + 0.5
+		t3 = _env_atan2(sqrt(t0 * t0 + t1 * t1), ny) * 0.31830989
+		t3 = clamp(t3, u.env_irr_inset, 1.0 - u.env_irr_inset)
+		local tex: f32x4 = sample2d(irradiance, t2, t3)
+
+		// Schlick Fresnel with roughness attenuation for the diffuse energy split.
+		t0 = 1.0 - no_v
+		t1 = t0 * t0
+		t1 = t1 * t1 * t0
+		t0 = u.env_exposure * u.env_diffuse_scale * 0.31830989 * one_m
+		t2 = f0r + (max(1.0 - rough, f0r) - f0r) * t1
+		t3 = f0g + (max(1.0 - rough, f0g) - f0g) * t1
+		t4 = f0b + (max(1.0 - rough, f0b) - f0b) * t1
+		out_col.x = out_col.x + tex.x * u.base_color.x * (1.0 - t2) * t0
+		out_col.y = out_col.y + tex.y * u.base_color.y * (1.0 - t3) * t0
+		out_col.z = out_col.z + tex.z * u.base_color.z * (1.0 - t4) * t0
+
+		// Specular reflection around R = reflect(-V, N) = 2*(N.V)*N - V.
+		t2 = 2.0 * signed_dot * nx - vx
+		t3 = 2.0 * signed_dot * ny - vy
+		t4 = 2.0 * signed_dot * nz - vz
+		t0 = u.env_yaw_cos * t2 - u.env_yaw_sin * t4
+		t1 = u.env_yaw_sin * t2 + u.env_yaw_cos * t4
+		t2 = _env_atan2(t1, t0) * 0.15915494 + 0.5
+		t3 = _env_atan2(sqrt(t0 * t0 + t1 * t1), t3) * 0.31830989
+		t3 = clamp(t3, u.env_spec_inset, 1.0 - u.env_spec_inset)
+
+		// Roughness-filtered prefiltered radiance: blend the two adjacent slices.
+		t4 = rough * u.env_spec_max_level
+		t5 = floor(t4)
+		t0 = min(t5 + 1.0, u.env_spec_max_level)
+		t4 = t4 - t5
+		tex = sample2d(specular, t2, (t5 + t3) * u.env_spec_inv_levels)
+		t1 = tex.x
+		t5 = tex.y
+		local sb: f32 = tex.z
+		tex = sample2d(specular, t2, (t0 + t3) * u.env_spec_inv_levels)
+		t0 = mix(t1, tex.x, t4)
+		t1 = mix(t5, tex.y, t4)
+		t2 = mix(sb, tex.z, t4)
+
+		// Karis mobile environment-BRDF fit: specular = F0 * A + B.
+		t3 = 1.0 - rough
+		t4 = min(t3 * t3, exp2(-9.28 * no_v)) * t3 + (0.0425 - 0.0275 * rough)
+		t3 = -1.04 * t4 + (1.04 - 0.572 * rough)
+		t4 = 1.04 * t4 + (-0.04 + 0.022 * rough)
+		t5 = u.env_exposure * u.env_specular_scale
+
+		out_col.x = out_col.x + t0 * (f0r * t3 + t4) * t5
+		out_col.y = out_col.y + t1 * (f0g * t3 + t4) * t5
+		out_col.z = out_col.z + t2 * (f0b * t3 + t4) * t5
+	end
+
+	// 2. Direct directional GGX + height-correlated Smith + Schlick Fresnel.
+	if u.light_dir_int.w > 0.0 and no_v > 0.0 then
+		t0 = rsqrt(max(u.light_dir_int.x * u.light_dir_int.x + u.light_dir_int.y * u.light_dir_int.y + u.light_dir_int.z * u.light_dir_int.z, 0.0000001))
+		t1 = u.light_dir_int.x * t0
+		t2 = u.light_dir_int.y * t0
+		t3 = u.light_dir_int.z * t0
+		t4 = min(1.0, nx * t1 + ny * t2 + nz * t3)
+		if t4 > 0.0 then
+			t5 = vx * t1 + vy * t2 + vz * t3
+			t0 = rsqrt(max(2.0 + 2.0 * t5, 0.0000001))
+			t1 = min(1.0, (no_v + t4) * t0)
+			t0 = clamp(1.0 - (1.0 + t5) * t0, 0.0, 1.0)
+			t0 = t0 * t0 * t0 * t0 * t0
+			t2 = clamp(rough, 0.045, 1.0)
+			t2 = t2 * t2 * t2 * t2
+			t3 = (1.0 - t1 * t1) + t2 * t1 * t1
+			t5 = t4 * sqrt(t2 + (1.0 - t2) * no_v * no_v) + no_v * sqrt(t2 + (1.0 - t2) * t4 * t4)
+			t5 = t2 * 0.5 * rcp(t3 * t3 * t5)
+			t4 = t4 * u.light_dir_int.w * 0.318309886
+			t1 = t0 + (1.0 - t0) * f0r
+			t2 = t0 + (1.0 - t0) * f0g
+			t3 = t0 + (1.0 - t0) * f0b
+			out_col.x = out_col.x + t4 * u.light_col_amb.x * ((1.0 - t1) * one_m * u.base_color.x + t1 * t5)
+			out_col.y = out_col.y + t4 * u.light_col_amb.y * ((1.0 - t2) * one_m * u.base_color.y + t2 * t5)
+			out_col.z = out_col.z + t4 * u.light_col_amb.z * ((1.0 - t3) * one_m * u.base_color.z + t3 * t5)
+		end
+	end
 end

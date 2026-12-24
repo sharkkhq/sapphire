@@ -833,6 +833,15 @@ function verify_particles_suite(renderer: *sc.Renderer, scene: *sc.Scene, cam: *
 	local left_rc, _ = anim.particle_build_billboards(&sorted_sys, &cdesc)
 	if left_rc ~= bt.OK or ci_buf[0] ~= 0 or ci_buf[1] ~= 3 or ci_buf[6] ~= 4 or ci_buf[12] ~= 8 then return 365 end
 	ccam.handedness = sc.CAM_RH
+	local diagonal: sc.Camera = { pos = { x = 1.0, z = 1.0, ..0 }, up = { y = 1.0, ..0 }, ..0 }
+	cdesc.cam = &diagonal
+	for i in 0 ..< 3 do
+		local coord = (3.0 - (i as f32) * 0.2) * 1.0e38
+		sorted_ps[i].pos = { x = coord, z = coord, ..0 }
+	end
+	local wide_rc, _ = anim.particle_build_billboards(&sorted_sys, &cdesc)
+	if wide_rc ~= bt.OK or ci_buf[0] ~= 8 or ci_buf[6] ~= 4 or ci_buf[12] ~= 0 then return 366 end
+	cdesc.cam = &ccam
 	cdesc.flags = 0
 	local cbs, cbn = anim.particle_build_billboards(&sys_a, &cdesc)
 	if cbs ~= bt.OK or cbn ~= 3 or cv_buf[0].nz < 0.99 or f32_abs(cv_buf[0].cg - 10.0) > 0.01 then return 261 end

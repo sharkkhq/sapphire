@@ -1580,9 +1580,13 @@ function _billboard_order(ps: *const Particle, count: usize, normal: *const thre
 	local keys = &order[count * 2]
 	local varying: u32 = 0
 	local sorted = true
+	// Match GPU sort keys without overflowing the sum for finite coordinates.
+	local nx = normal.x * 0.5
+	local ny = normal.y * 0.5
+	local nz = normal.z * 0.5
 	for i in 0 ..< count do
 		local p = &ps[i].pos
-		local depth: DepthBits = { value = p.x * normal.x + p.y * normal.y + p.z * normal.z }
+		local depth: DepthBits = { value = p.x * nx + p.y * ny + p.z * nz }
 		local key = depth.bits ^ 0x80000000
 		if depth.value == 0.0 then key = 0x80000000
 		elseif depth.value < 0.0 then key = depth.bits ^ 0xFFFFFFFF end

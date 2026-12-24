@@ -24697,34 +24697,37 @@ contract _hydro_cb_189
 				ret
 			end
 
-		// @hydro-local _billboard_order ps const*Particle ergo_anim.hydro 1578 1 4 0 8 7
+		// @hydro-local _billboard_order ps const*Particle ergo_anim.hydro 1578 1 3 0 8 7
 		// @hydro-local _billboard_order count usize ergo_anim.hydro 1578 0 0 16 8 3
-		// @hydro-local _billboard_order normal const*three.Vec3 ergo_anim.hydro 1578 1 1 0 8 7
+		// @hydro-local _billboard_order normal const*three.Vec3 ergo_anim.hydro 1578 2 2 0 8 7
 		// @hydro-local _billboard_order order *u32 ergo_anim.hydro 1578 0 0 24 8 3
 		// @hydro-local _billboard_order other *u32 ergo_anim.hydro 1579 0 0 32 8 2
 		// @hydro-local _billboard_order keys *u32 ergo_anim.hydro 1580 1 2 0 8 6
 		// @hydro-local _billboard_order varying u32 ergo_anim.hydro 1581 0 0 40 4 2
-		// @hydro-local _billboard_order sorted bool ergo_anim.hydro 1582 1 3 0 1 6
-		// @hydro-local _billboard_order i usize ergo_anim.hydro 1583 2 2 0 8 4
-		// @hydro-local _billboard_order p const*three.Vec3 ergo_anim.hydro 1584 1 0 0 8 6
-		// @hydro-local _billboard_order depth DepthBits ergo_anim.hydro 1585 0 0 48 4 2
-		// @hydro-local _billboard_order key u32 ergo_anim.hydro 1586 1 0 0 4 6
-		// @hydro-local _billboard_order src *u32 ergo_anim.hydro 1595 1 4 0 8 6
-		// @hydro-local _billboard_order dst *u32 ergo_anim.hydro 1596 0 0 56 8 2
-		// @hydro-local _billboard_order pass_idx u64 ergo_anim.hydro 1597 0 0 64 8 0
-		// @hydro-local _billboard_order shift u32 ergo_anim.hydro 1598 1 3 0 4 6
-		// @hydro-local _billboard_order bins [256]u32 ergo_anim.hydro 1600 0 0 72 1024 2
-		// @hydro-local _billboard_order j u64 ergo_anim.hydro 1601 2 2 0 8 4
-		// @hydro-local _billboard_order i usize ergo_anim.hydro 1602 2 2 0 8 4
-		// @hydro-local _billboard_order digit usize ergo_anim.hydro 1603 1 0 0 8 6
-		// @hydro-local _billboard_order start u32 ergo_anim.hydro 1606 1 0 0 4 6
-		// @hydro-local _billboard_order j u64 ergo_anim.hydro 1607 2 2 0 8 4
-		// @hydro-local _billboard_order size u32 ergo_anim.hydro 1608 1 1 0 4 6
-		// @hydro-local _billboard_order i usize ergo_anim.hydro 1612 1 0 0 8 4
-		// @hydro-local _billboard_order index u32 ergo_anim.hydro 1613 1 1 0 4 6
-		// @hydro-local _billboard_order digit usize ergo_anim.hydro 1614 2 2 0 8 6
-		// @hydro-local _billboard_order tmp *u32 ergo_anim.hydro 1618 2 2 0 8 6
-		// @hydro-local _billboard_order i usize ergo_anim.hydro 1623 2 2 0 8 4
+		// @hydro-local _billboard_order sorted bool ergo_anim.hydro 1582 1 1 0 1 6
+		// @hydro-local _billboard_order nx f32 ergo_anim.hydro 1584 3 2 0 4 6
+		// @hydro-local _billboard_order ny f32 ergo_anim.hydro 1585 3 3 0 4 6
+		// @hydro-local _billboard_order nz f32 ergo_anim.hydro 1586 3 4 0 4 6
+		// @hydro-local _billboard_order i usize ergo_anim.hydro 1587 2 2 0 8 4
+		// @hydro-local _billboard_order p const*three.Vec3 ergo_anim.hydro 1588 1 0 0 8 6
+		// @hydro-local _billboard_order depth DepthBits ergo_anim.hydro 1589 0 0 48 4 2
+		// @hydro-local _billboard_order key u32 ergo_anim.hydro 1590 1 0 0 4 6
+		// @hydro-local _billboard_order src *u32 ergo_anim.hydro 1599 1 4 0 8 6
+		// @hydro-local _billboard_order dst *u32 ergo_anim.hydro 1600 0 0 56 8 2
+		// @hydro-local _billboard_order pass_idx u64 ergo_anim.hydro 1601 0 0 64 8 0
+		// @hydro-local _billboard_order shift u32 ergo_anim.hydro 1602 1 3 0 4 6
+		// @hydro-local _billboard_order bins [256]u32 ergo_anim.hydro 1604 0 0 72 1024 2
+		// @hydro-local _billboard_order j u64 ergo_anim.hydro 1605 2 2 0 8 4
+		// @hydro-local _billboard_order i usize ergo_anim.hydro 1606 2 2 0 8 4
+		// @hydro-local _billboard_order digit usize ergo_anim.hydro 1607 1 0 0 8 6
+		// @hydro-local _billboard_order start u32 ergo_anim.hydro 1610 1 0 0 4 6
+		// @hydro-local _billboard_order j u64 ergo_anim.hydro 1611 2 2 0 8 4
+		// @hydro-local _billboard_order size u32 ergo_anim.hydro 1612 1 1 0 4 6
+		// @hydro-local _billboard_order i usize ergo_anim.hydro 1616 1 0 0 8 4
+		// @hydro-local _billboard_order index u32 ergo_anim.hydro 1617 1 1 0 4 6
+		// @hydro-local _billboard_order digit usize ergo_anim.hydro 1618 2 2 0 8 6
+		// @hydro-local _billboard_order tmp *u32 ergo_anim.hydro 1622 2 2 0 8 6
+		// @hydro-local _billboard_order i usize ergo_anim.hydro 1627 2 2 0 8 4
 		// @loc ergo_anim.hydro:1578
 		align 4
 		_billboard_order:
@@ -24733,10 +24736,9 @@ contract _hydro_cb_189
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s7 @ abi.arg2
-				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64, l6: u64, l10: u64, l13: u64, l14: u64, l16: u8[1024]), align 16
-					r_s4 := a0
+				frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64, l6: u64, l13: u64, l16: u64, l17: u64, l19: u8[1024]), align 16
+					r_s3 := a0
 					mem64[stack + frame.l1] = a1
-					r_s1 := a2
 					mem64[stack + frame.l3] = a3
 					// @loc ergo_anim.hydro:1579
 					t0 = mem64[stack + frame.l1]
@@ -24755,8 +24757,77 @@ contract _hydro_cb_189
 					t0 = 0
 					mem64[stack + frame.l6] = t0
 					// @loc ergo_anim.hydro:1582
-					r_s3 = 1
-					// @loc ergo_anim.hydro:1583
+					r_s1 = 1
+					// @loc ergo_anim.hydro:1584
+					t0 = mem32[r_s7]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					movi @t0, 1056964608
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					// @loc ergo_anim.hydro:1585
+					t0 = mem32[r_s7 + 4]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					movi @t0, 1056964608
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s3, s0
+					elseif_arch x86
+						movss xmm3, xmm0
+					end
+					// @loc ergo_anim.hydro:1586
+					t0 = mem32[r_s7 + 8]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					movi @t0, 1056964608
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					// @loc ergo_anim.hydro:1587
 					t0 = 0
 					r_s7 := t0
 					t0 = mem64[stack + frame.l1]
@@ -24766,14 +24837,14 @@ contract _hydro_cb_189
 					if r_s7 >=u t1 then
 						goto .L469
 					end
-					// @loc ergo_anim.hydro:1584
+					// @loc ergo_anim.hydro:1588
 					t0 := r_s7
 					t0 <<= 6
-					t1 := r_s4
+					t1 := r_s3
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1585
-					addr_stack @t0, frame.l10
+					// @loc ergo_anim.hydro:1589
+					addr_stack @t0, frame.l13
 					mem64[stack + frame.e1] = t0
 					t0 = 0
 					t1 = mem64[stack + frame.e1]
@@ -24784,21 +24855,15 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s1]
 					if_arch aarch64
-						fmov s1, @t0:32
+						fmul s0, s0, s2
 					elseif_arch x86
-						movd xmm1, @t0:32
+						mulss xmm0, xmm2
 					end
 					if_arch aarch64
-						fmul s0, s0, s1
+						fmov s5, s0
 					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
+						movss xmm5, xmm0
 					end
 					t0 = mem32[r_s0 + 4]
 					if_arch aarch64
@@ -24806,26 +24871,20 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s1 + 4]
 					if_arch aarch64
-						fmov s1, @t0:32
+						fmul s0, s0, s3
 					elseif_arch x86
-						movd xmm1, @t0:32
+						mulss xmm0, xmm3
 					end
 					if_arch aarch64
-						fmul s0, s0, s1
+						fadd s0, s0, s5
 					elseif_arch x86
-						mulss xmm0, xmm1
+						addss xmm0, xmm5
 					end
 					if_arch aarch64
-						fadd s0, s0, s2
+						fmov s5, s0
 					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
+						movss xmm5, xmm0
 					end
 					t0 = mem32[r_s0 + 8]
 					if_arch aarch64
@@ -24833,21 +24892,15 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s1 + 8]
 					if_arch aarch64
-						fmov s1, @t0:32
+						fmul s0, s0, s4
 					elseif_arch x86
-						movd xmm1, @t0:32
+						mulss xmm0, xmm4
 					end
 					if_arch aarch64
-						fmul s0, s0, s1
+						fadd s0, s0, s5
 					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
+						addss xmm0, xmm5
 					end
 					if_arch aarch64
 						fmov @t0:32, s0
@@ -24856,14 +24909,14 @@ contract _hydro_cb_189
 					end
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1586
-					addr_stack @t0, frame.l10
+					// @loc ergo_anim.hydro:1590
+					addr_stack @t0, frame.l13
 					t0 = mem32[t0]
 					movi @t1, 2147483648
 					t0:32 ~= t1:32
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1587
-					addr_stack @t0, frame.l10
+					// @loc ergo_anim.hydro:1591
+					addr_stack @t0, frame.l13
 					t0 = mem32[t0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -24886,8 +24939,8 @@ contract _hydro_cb_189
 					movi @r_s0, 2147483648
 					goto .L471
 					.L470:
-					// @loc ergo_anim.hydro:1588
-					addr_stack @t0, frame.l10
+					// @loc ergo_anim.hydro:1592
+					addr_stack @t0, frame.l13
 					t0 = mem32[t0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -24906,14 +24959,14 @@ contract _hydro_cb_189
 						ucomiss xmm1, xmm0
 						jbe .L472
 					end
-					addr_stack @t0, frame.l10
+					addr_stack @t0, frame.l13
 					t0 = mem32[t0]
 					movi @t1, 4294967295
 					t0:32 ~= t1:32
 					r_s0 := t0
 					.L472:
 					.L471:
-					// @loc ergo_anim.hydro:1589
+					// @loc ergo_anim.hydro:1593
 					if r_s7 <=u 0 then
 						goto .L473
 					end
@@ -24923,12 +24976,12 @@ contract _hydro_cb_189
 					if r_s0 >=u t0 then
 						goto .L473
 					end
-					r_s3 = 0
+					r_s1 = 0
 					.L473:
-					// @loc ergo_anim.hydro:1590
+					// @loc ergo_anim.hydro:1594
 					t0 := r_s0
 					mem32[r_s2 + r_s7 * 4] = t0
-					// @loc ergo_anim.hydro:1591
+					// @loc ergo_anim.hydro:1595
 					t0 := r_s0
 					t1 = mem32[r_s2]
 					t0:32 ~= t1:32
@@ -24936,7 +24989,7 @@ contract _hydro_cb_189
 					t0 = mem64[stack + frame.l6]
 					t0:32 |= t1:32
 					mem64[stack + frame.l6] = t0
-					// @loc ergo_anim.hydro:1592
+					// @loc ergo_anim.hydro:1596
 					t0 := r_s7
 					t1 = mem64[stack + frame.l3]
 					mem32[t1 + r_s7 * 4] = t0
@@ -24944,29 +24997,29 @@ contract _hydro_cb_189
 					r_s7 += 1
 					goto .L467
 					.L469:
-					// @loc ergo_anim.hydro:1594
-					if r_s3 ~= 0 then
+					// @loc ergo_anim.hydro:1598
+					if r_s1 ~= 0 then
 						goto .L466
 					end
-					// @loc ergo_anim.hydro:1595
+					// @loc ergo_anim.hydro:1599
 					r_s4 = mem64[stack + frame.l3]
-					// @loc ergo_anim.hydro:1596
+					// @loc ergo_anim.hydro:1600
 					t0 = mem64[stack + frame.l4]
-					mem64[stack + frame.l13] = t0
-					// @loc ergo_anim.hydro:1597
+					mem64[stack + frame.l16] = t0
+					// @loc ergo_anim.hydro:1601
 					t0 = 0
-					mem64[stack + frame.l14] = t0
+					mem64[stack + frame.l17] = t0
 					.L474:
-					t0 = mem64[stack + frame.l14]
+					t0 = mem64[stack + frame.l17]
 					if t0 >=u 4 then
 						goto .L476
 					end
-					// @loc ergo_anim.hydro:1598
-					t0 = mem64[stack + frame.l14]
+					// @loc ergo_anim.hydro:1602
+					t0 = mem64[stack + frame.l17]
 					t0 <<= 3
 					t0:32 := t0:32
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1599
+					// @loc ergo_anim.hydro:1603
 					t0 = mem64[stack + frame.l6]
 					t1 := r_s3
 					if_arch x86
@@ -24979,8 +25032,8 @@ contract _hydro_cb_189
 					if t0 == 0 then
 						goto .L475
 					end
-					// @loc ergo_anim.hydro:1600
-					// @loc ergo_anim.hydro:1601
+					// @loc ergo_anim.hydro:1604
+					// @loc ergo_anim.hydro:1605
 					t0 = 0
 					r_s7 := t0
 					.L477:
@@ -24988,13 +25041,13 @@ contract _hydro_cb_189
 						goto .L479
 					end
 					t0 = 0
-					addr_stack @t1, frame.l16
+					addr_stack @t1, frame.l19
 					mem32[t1 + r_s7 * 4] = t0
 					.L478:
 					r_s7 += 1
 					goto .L477
 					.L479:
-					// @loc ergo_anim.hydro:1602
+					// @loc ergo_anim.hydro:1606
 					t0 = 0
 					r_s7 := t0
 					t0 = mem64[stack + frame.l1]
@@ -25004,7 +25057,7 @@ contract _hydro_cb_189
 					if r_s7 >=u t1 then
 						goto .L482
 					end
-					// @loc ergo_anim.hydro:1603
+					// @loc ergo_anim.hydro:1607
 					t0 = mem32[r_s2 + r_s7 * 4]
 					t1 := r_s3
 					if_arch x86
@@ -25015,34 +25068,34 @@ contract _hydro_cb_189
 					end
 					t0:32 &= 255
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1604
-					addr_stack @t1, frame.l16
+					// @loc ergo_anim.hydro:1608
+					addr_stack @t1, frame.l19
 					t0 = mem32[t1 + r_s0 * 4]
 					t0:32 += 1
-					addr_stack @t1, frame.l16
+					addr_stack @t1, frame.l19
 					mem32[t1 + r_s0 * 4] = t0
 					.L481:
 					r_s7 += 1
 					goto .L480
 					.L482:
-					// @loc ergo_anim.hydro:1606
+					// @loc ergo_anim.hydro:1610
 					r_s0 = 0
-					// @loc ergo_anim.hydro:1607
+					// @loc ergo_anim.hydro:1611
 					t0 = 0
 					r_s7 := t0
 					.L483:
 					if r_s7 >=u 256 then
 						goto .L485
 					end
-					// @loc ergo_anim.hydro:1608
-					addr_stack @t1, frame.l16
+					// @loc ergo_anim.hydro:1612
+					addr_stack @t1, frame.l19
 					t0 = mem32[t1 + r_s7 * 4]
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1609
+					// @loc ergo_anim.hydro:1613
 					t0 := r_s0
-					addr_stack @t1, frame.l16
+					addr_stack @t1, frame.l19
 					mem32[t1 + r_s7 * 4] = t0
-					// @loc ergo_anim.hydro:1610
+					// @loc ergo_anim.hydro:1614
 					t0 := r_s0
 					t0:32 += r_s1:32
 					r_s0 := t0
@@ -25050,7 +25103,7 @@ contract _hydro_cb_189
 					r_s7 += 1
 					goto .L483
 					.L485:
-					// @loc ergo_anim.hydro:1612
+					// @loc ergo_anim.hydro:1616
 					t0 = 0
 					r_s0 := t0
 					t0 = mem64[stack + frame.l1]
@@ -25060,10 +25113,10 @@ contract _hydro_cb_189
 					if r_s0 >=u t1 then
 						goto .L488
 					end
-					// @loc ergo_anim.hydro:1613
+					// @loc ergo_anim.hydro:1617
 					t0 = mem32[r_s4 + r_s0 * 4]
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1614
+					// @loc ergo_anim.hydro:1618
 					t0 := r_s1
 					t0 = mem32[r_s2 + t0 * 4]
 					t1 := r_s3
@@ -25075,42 +25128,42 @@ contract _hydro_cb_189
 					end
 					t0:32 &= 255
 					r_s7 := t0
-					// @loc ergo_anim.hydro:1615
-					addr_stack @t1, frame.l16
+					// @loc ergo_anim.hydro:1619
+					addr_stack @t1, frame.l19
 					t0 = mem32[t1 + r_s7 * 4]
 					t0 <<= 2
-					t1 = mem64[stack + frame.l13]
+					t1 = mem64[stack + frame.l16]
 					t0 += t1
 					t1 := t0
 					t0 := r_s1
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1616
-					addr_stack @t1, frame.l16
+					// @loc ergo_anim.hydro:1620
+					addr_stack @t1, frame.l19
 					t0 = mem32[t1 + r_s7 * 4]
 					t0:32 += 1
-					addr_stack @t1, frame.l16
+					addr_stack @t1, frame.l19
 					mem32[t1 + r_s7 * 4] = t0
 					.L487:
 					r_s0 += 1
 					goto .L486
 					.L488:
-					// @loc ergo_anim.hydro:1618
+					// @loc ergo_anim.hydro:1622
 					r_s7 := r_s4
-					// @loc ergo_anim.hydro:1619
-					r_s4 = mem64[stack + frame.l13]
-					// @loc ergo_anim.hydro:1620
+					// @loc ergo_anim.hydro:1623
+					r_s4 = mem64[stack + frame.l16]
+					// @loc ergo_anim.hydro:1624
 					t0 := r_s7
-					mem64[stack + frame.l13] = t0
+					mem64[stack + frame.l16] = t0
 					.L475:
-					t0 = mem64[stack + frame.l14]
+					t0 = mem64[stack + frame.l17]
 					t0 += 1
-					mem64[stack + frame.l14] = t0
+					mem64[stack + frame.l17] = t0
 					goto .L474
 					.L476:
-					// @loc ergo_anim.hydro:1622
+					// @loc ergo_anim.hydro:1626
 					t0 = mem64[stack + frame.l3]
 					if r_s4 ~= t0 then
-						// @loc ergo_anim.hydro:1623
+						// @loc ergo_anim.hydro:1627
 						t0 = 0
 						r_s7 := t0
 						t0 = mem64[stack + frame.l1]
@@ -25133,46 +25186,46 @@ contract _hydro_cb_189
 				ret
 			end
 
-		// @hydro-local particle_build_billboards sys const*ParticleSystem ergo_anim.hydro 1633 1 0 0 8 7
-		// @hydro-local particle_build_billboards desc const*ParticleBillboardDesc ergo_anim.hydro 1633 0 0 16 8 3
-		// @hydro-local particle_build_billboards count u32 ergo_anim.hydro 1637 0 0 24 4 2
-		// @hydro-local particle_build_billboards need_verts u64 ergo_anim.hydro 1638 1 1 0 8 6
-		// @hydro-local particle_build_billboards need_indices u64 ergo_anim.hydro 1639 1 2 0 8 6
-		// @hydro-local particle_build_billboards basis_r three.Vec3 ergo_anim.hydro 1650 0 0 184 12 2
-		// @hydro-local particle_build_billboards basis_u three.Vec3 ergo_anim.hydro 1651 0 0 200 12 2
-		// @hydro-local particle_build_billboards basis_n three.Vec3 ergo_anim.hydro 1652 0 0 216 12 2
-		// @hydro-local particle_build_billboards second u32 ergo_anim.hydro 1654 0 0 32 4 2
-		// @hydro-local particle_build_billboards ps *Particle ergo_anim.hydro 1657 0 0 40 8 2
-		// @hydro-local particle_build_billboards dst_vs *three.Vertex ergo_anim.hydro 1658 1 4 0 8 6
-		// @hydro-local particle_build_billboards dst_ix *u32 ergo_anim.hydro 1659 1 1 0 8 6
-		// @hydro-local particle_build_billboards use_id_pick u32 ergo_anim.hydro 1660 0 0 48 4 2
-		// @hydro-local particle_build_billboards pick_base u32 ergo_anim.hydro 1661 0 0 56 4 2
-		// @hydro-local particle_build_billboards i u32 ergo_anim.hydro 1663 1 2 0 4 4
-		// @hydro-local particle_build_billboards pt *Particle ergo_anim.hydro 1664 1 0 0 8 6
-		// @hydro-local particle_build_billboards frac f32 ergo_anim.hydro 1665 0 0 64 4 2
-		// @hydro-local particle_build_billboards half f32 ergo_anim.hydro 1666 0 0 72 4 2
-		// @hydro-local particle_build_billboards sr f32 ergo_anim.hydro 1667 0 0 80 4 2
-		// @hydro-local particle_build_billboards cr f32 ergo_anim.hydro 1667 0 0 88 4 2
-		// @hydro-local particle_build_billboards rx f32 ergo_anim.hydro 1668 0 0 96 4 2
-		// @hydro-local particle_build_billboards ry f32 ergo_anim.hydro 1669 0 0 104 4 2
-		// @hydro-local particle_build_billboards rz f32 ergo_anim.hydro 1670 0 0 112 4 2
-		// @hydro-local particle_build_billboards ux f32 ergo_anim.hydro 1671 0 0 120 4 2
-		// @hydro-local particle_build_billboards uy f32 ergo_anim.hydro 1672 0 0 128 4 2
-		// @hydro-local particle_build_billboards uz f32 ergo_anim.hydro 1673 0 0 136 4 2
-		// @hydro-local particle_build_billboards rgba u32 ergo_anim.hydro 1675 0 0 144 4 2
-		// @hydro-local particle_build_billboards pick_off u32 ergo_anim.hydro 1676 0 0 152 4 2
-		// @hydro-local particle_build_billboards vbase u32 ergo_anim.hydro 1683 1 3 0 4 6
-		// @hydro-local particle_build_billboards vb usize ergo_anim.hydro 1684 1 3 0 8 6
-		// @hydro-local particle_build_billboards px f32 ergo_anim.hydro 1685 0 0 160 4 2
-		// @hydro-local particle_build_billboards py f32 ergo_anim.hydro 1686 0 0 168 4 2
-		// @hydro-local particle_build_billboards pz f32 ergo_anim.hydro 1687 0 0 176 4 2
-		// @hydro-local particle_build_billboards tint three.Vertex ergo_anim.hydro 1689 0 0 232 48 2
-		// @hydro-local particle_build_billboards ordered bool ergo_anim.hydro 1717 1 4 0 1 6
-		// @hydro-local particle_build_billboards remaining u32 ergo_anim.hydro 1719 1 3 0 4 6
-		// @hydro-local particle_build_billboards i usize ergo_anim.hydro 1722 1 2 0 8 6
-		// @hydro-local particle_build_billboards vbase u32 ergo_anim.hydro 1723 1 0 0 4 6
-		// @hydro-local particle_build_billboards ib usize ergo_anim.hydro 1725 1 2 0 8 6
-		// @loc ergo_anim.hydro:1633
+		// @hydro-local particle_build_billboards sys const*ParticleSystem ergo_anim.hydro 1637 1 0 0 8 7
+		// @hydro-local particle_build_billboards desc const*ParticleBillboardDesc ergo_anim.hydro 1637 0 0 16 8 3
+		// @hydro-local particle_build_billboards count u32 ergo_anim.hydro 1641 0 0 24 4 2
+		// @hydro-local particle_build_billboards need_verts u64 ergo_anim.hydro 1642 1 1 0 8 6
+		// @hydro-local particle_build_billboards need_indices u64 ergo_anim.hydro 1643 1 2 0 8 6
+		// @hydro-local particle_build_billboards basis_r three.Vec3 ergo_anim.hydro 1654 0 0 184 12 2
+		// @hydro-local particle_build_billboards basis_u three.Vec3 ergo_anim.hydro 1655 0 0 200 12 2
+		// @hydro-local particle_build_billboards basis_n three.Vec3 ergo_anim.hydro 1656 0 0 216 12 2
+		// @hydro-local particle_build_billboards second u32 ergo_anim.hydro 1658 0 0 32 4 2
+		// @hydro-local particle_build_billboards ps *Particle ergo_anim.hydro 1661 0 0 40 8 2
+		// @hydro-local particle_build_billboards dst_vs *three.Vertex ergo_anim.hydro 1662 1 4 0 8 6
+		// @hydro-local particle_build_billboards dst_ix *u32 ergo_anim.hydro 1663 1 1 0 8 6
+		// @hydro-local particle_build_billboards use_id_pick u32 ergo_anim.hydro 1664 0 0 48 4 2
+		// @hydro-local particle_build_billboards pick_base u32 ergo_anim.hydro 1665 0 0 56 4 2
+		// @hydro-local particle_build_billboards i u32 ergo_anim.hydro 1667 1 2 0 4 4
+		// @hydro-local particle_build_billboards pt *Particle ergo_anim.hydro 1668 1 0 0 8 6
+		// @hydro-local particle_build_billboards frac f32 ergo_anim.hydro 1669 0 0 64 4 2
+		// @hydro-local particle_build_billboards half f32 ergo_anim.hydro 1670 0 0 72 4 2
+		// @hydro-local particle_build_billboards sr f32 ergo_anim.hydro 1671 0 0 80 4 2
+		// @hydro-local particle_build_billboards cr f32 ergo_anim.hydro 1671 0 0 88 4 2
+		// @hydro-local particle_build_billboards rx f32 ergo_anim.hydro 1672 0 0 96 4 2
+		// @hydro-local particle_build_billboards ry f32 ergo_anim.hydro 1673 0 0 104 4 2
+		// @hydro-local particle_build_billboards rz f32 ergo_anim.hydro 1674 0 0 112 4 2
+		// @hydro-local particle_build_billboards ux f32 ergo_anim.hydro 1675 0 0 120 4 2
+		// @hydro-local particle_build_billboards uy f32 ergo_anim.hydro 1676 0 0 128 4 2
+		// @hydro-local particle_build_billboards uz f32 ergo_anim.hydro 1677 0 0 136 4 2
+		// @hydro-local particle_build_billboards rgba u32 ergo_anim.hydro 1679 0 0 144 4 2
+		// @hydro-local particle_build_billboards pick_off u32 ergo_anim.hydro 1680 0 0 152 4 2
+		// @hydro-local particle_build_billboards vbase u32 ergo_anim.hydro 1687 1 3 0 4 6
+		// @hydro-local particle_build_billboards vb usize ergo_anim.hydro 1688 1 3 0 8 6
+		// @hydro-local particle_build_billboards px f32 ergo_anim.hydro 1689 0 0 160 4 2
+		// @hydro-local particle_build_billboards py f32 ergo_anim.hydro 1690 0 0 168 4 2
+		// @hydro-local particle_build_billboards pz f32 ergo_anim.hydro 1691 0 0 176 4 2
+		// @hydro-local particle_build_billboards tint three.Vertex ergo_anim.hydro 1693 0 0 232 48 2
+		// @hydro-local particle_build_billboards ordered bool ergo_anim.hydro 1721 1 4 0 1 6
+		// @hydro-local particle_build_billboards remaining u32 ergo_anim.hydro 1723 1 3 0 4 6
+		// @hydro-local particle_build_billboards i usize ergo_anim.hydro 1726 1 2 0 8 6
+		// @hydro-local particle_build_billboards vbase u32 ergo_anim.hydro 1727 1 0 0 4 6
+		// @hydro-local particle_build_billboards ib usize ergo_anim.hydro 1729 1 2 0 8 6
+		// @loc ergo_anim.hydro:1637
 		align 4
 		particle_build_billboards:
 			do
@@ -25183,7 +25236,7 @@ contract _hydro_cb_189
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l8: u64, l9: u64, l12: u64, l13: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l32: u64, l5: u8[16], l6: u8[16], l7: u8[16], l33: u8[48]), align 16
 					r_s0 := a0
 					mem64[stack + frame.l1] = a1
-					// @loc ergo_anim.hydro:1634
+					// @loc ergo_anim.hydro:1638
 					a0 := r_s0
 					invoke _particle_sys_valid
 					t0 := r0
@@ -25205,7 +25258,7 @@ contract _hydro_cb_189
 						goto .L493
 					end
 					.L494:
-					// @loc ergo_anim.hydro:1635
+					// @loc ergo_anim.hydro:1639
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -25213,18 +25266,18 @@ contract _hydro_cb_189
 					r0 = mem64[stack + frame.e0]
 					goto .L492
 					.L493:
-					// @loc ergo_anim.hydro:1637
+					// @loc ergo_anim.hydro:1641
 					t0 = mem32[r_s0 + 12]
 					mem64[stack + frame.l2] = t0
-					// @loc ergo_anim.hydro:1638
+					// @loc ergo_anim.hydro:1642
 					t0 <<= 2
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1639
+					// @loc ergo_anim.hydro:1643
 					t0 = mem64[stack + frame.l2]
 					t1 = 6
 					t0 *= t1
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1640
+					// @loc ergo_anim.hydro:1644
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 24]
 					if t0 <u r_s1 then
@@ -25236,7 +25289,7 @@ contract _hydro_cb_189
 						goto .L495
 					end
 					.L496:
-					// @loc ergo_anim.hydro:1641
+					// @loc ergo_anim.hydro:1645
 					movi @t0, 18446744073709551611
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l2]
@@ -25244,14 +25297,14 @@ contract _hydro_cb_189
 					r0 = mem64[stack + frame.e0]
 					goto .L492
 					.L495:
-					// @loc ergo_anim.hydro:1643
+					// @loc ergo_anim.hydro:1647
 					a0 := r_s0
 					invoke _particles_renderable
 					t0 := r0
 					if t0 ~= 0 then
 						goto .L497
 					end
-					// @loc ergo_anim.hydro:1644
+					// @loc ergo_anim.hydro:1648
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -25259,10 +25312,10 @@ contract _hydro_cb_189
 					r0 = mem64[stack + frame.e0]
 					goto .L492
 					.L497:
-					// @loc ergo_anim.hydro:1646
+					// @loc ergo_anim.hydro:1650
 					t0 = mem64[stack + frame.l2]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:1647
+						// @loc ergo_anim.hydro:1651
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -25270,10 +25323,10 @@ contract _hydro_cb_189
 						r0 = mem64[stack + frame.e0]
 						goto .L492
 					end
-					// @loc ergo_anim.hydro:1650
-					// @loc ergo_anim.hydro:1651
-					// @loc ergo_anim.hydro:1652
-					// @loc ergo_anim.hydro:1653
+					// @loc ergo_anim.hydro:1654
+					// @loc ergo_anim.hydro:1655
+					// @loc ergo_anim.hydro:1656
+					// @loc ergo_anim.hydro:1657
 					t0 = mem64[stack + frame.l1]
 					t0 = mem64[t0]
 					a0 := t0
@@ -25295,10 +25348,10 @@ contract _hydro_cb_189
 					r0 = mem64[stack + frame.e0]
 					goto .L492
 					.L498:
-					// @loc ergo_anim.hydro:1654
+					// @loc ergo_anim.hydro:1658
 					t0 = 1
 					mem64[stack + frame.l8] = t0
-					// @loc ergo_anim.hydro:1655
+					// @loc ergo_anim.hydro:1659
 					t0 = mem64[stack + frame.l1]
 					t0 = mem64[t0]
 					if t0 == 0 then
@@ -25313,27 +25366,27 @@ contract _hydro_cb_189
 					t0 = 3
 					mem64[stack + frame.l8] = t0
 					.L499:
-					// @loc ergo_anim.hydro:1657
+					// @loc ergo_anim.hydro:1661
 					t0 = mem64[r_s0]
 					mem64[stack + frame.l9] = t0
-					// @loc ergo_anim.hydro:1658
+					// @loc ergo_anim.hydro:1662
 					t0 = mem64[stack + frame.l1]
 					t0 = mem64[t0 + 8]
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1659
+					// @loc ergo_anim.hydro:1663
 					t0 = mem64[stack + frame.l1]
 					t0 = mem64[t0 + 16]
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1660
+					// @loc ergo_anim.hydro:1664
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 36]
 					t0:32 &= 1
 					mem64[stack + frame.l12] = t0
-					// @loc ergo_anim.hydro:1661
+					// @loc ergo_anim.hydro:1665
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 32]
 					mem64[stack + frame.l13] = t0
-					// @loc ergo_anim.hydro:1663
+					// @loc ergo_anim.hydro:1667
 					t0 = 0
 					r_s2 := t0
 					t0 = mem64[stack + frame.l2]
@@ -25343,13 +25396,13 @@ contract _hydro_cb_189
 					if r_s2 >=u t1 then
 						goto .L502
 					end
-					// @loc ergo_anim.hydro:1664
+					// @loc ergo_anim.hydro:1668
 					t0 := r_s2
 					t0 <<= 6
 					t1 = mem64[stack + frame.l9]
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1665
+					// @loc ergo_anim.hydro:1669
 					a0 := r_s0
 					invoke _particle_life_t
 					t0 := r0
@@ -25364,7 +25417,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1666
+					// @loc ergo_anim.hydro:1670
 					t0 = mem32[r_s0 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -25486,7 +25539,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1667
+					// @loc ergo_anim.hydro:1671
 					t0 = mem32[r_s0 + 48]
 					a0 := t0
 					invoke _wrap_angle_f32
@@ -25495,7 +25548,7 @@ contract _hydro_cb_189
 					invoke three.sincos_f32
 					mem64[stack + frame.l18] = r0
 					mem64[stack + frame.l19] = r1
-					// @loc ergo_anim.hydro:1668
+					// @loc ergo_anim.hydro:1672
 					addr_stack @t0, frame.l5
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -25559,7 +25612,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1669
+					// @loc ergo_anim.hydro:1673
 					addr_stack @t0, frame.l5
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -25623,7 +25676,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1670
+					// @loc ergo_anim.hydro:1674
 					addr_stack @t0, frame.l5
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -25687,7 +25740,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1671
+					// @loc ergo_anim.hydro:1675
 					addr_stack @t0, frame.l6
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -25761,7 +25814,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1672
+					// @loc ergo_anim.hydro:1676
 					addr_stack @t0, frame.l6
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -25835,7 +25888,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1673
+					// @loc ergo_anim.hydro:1677
 					addr_stack @t0, frame.l6
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -25909,7 +25962,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1675
+					// @loc ergo_anim.hydro:1679
 					t0 = mem32[r_s0 + 40]
 					a0 := t0
 					t0 = mem32[r_s0 + 44]
@@ -25918,22 +25971,22 @@ contract _hydro_cb_189
 					invoke _particle_lerp_rgba8
 					t0:32 := r0:32
 					mem64[stack + frame.l26] = t0
-					// @loc ergo_anim.hydro:1676
+					// @loc ergo_anim.hydro:1680
 					t0 = 0
 					mem64[stack + frame.l27] = t0
-					// @loc ergo_anim.hydro:1677
+					// @loc ergo_anim.hydro:1681
 					t0 = mem64[stack + frame.l12]
 					if t0 ~= 0 then
-						// @loc ergo_anim.hydro:1678
+						// @loc ergo_anim.hydro:1682
 						t0 = mem32[r_s0 + 56]
 						movi @t1, 16777215
 						t0:32 &= t1:32
 						mem64[stack + frame.l27] = t0
 					else
-						// @loc ergo_anim.hydro:1679
+						// @loc ergo_anim.hydro:1683
 						t0 = mem64[stack + frame.l13]
 						if t0 ~= 0 then
-							// @loc ergo_anim.hydro:1680
+							// @loc ergo_anim.hydro:1684
 							t0 = mem64[stack + frame.l13]
 							t0:32 += r_s2:32
 							movi @t1, 16777215
@@ -25941,14 +25994,14 @@ contract _hydro_cb_189
 							mem64[stack + frame.l27] = t0
 						end
 					end
-					// @loc ergo_anim.hydro:1683
+					// @loc ergo_anim.hydro:1687
 					t0 := r_s2
 					t0:32 <<= 2
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1684
+					// @loc ergo_anim.hydro:1688
 					t0 := r_s3
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1685
+					// @loc ergo_anim.hydro:1689
 					t0 := r_s0
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -25962,7 +26015,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1686
+					// @loc ergo_anim.hydro:1690
 					t0 := r_s0
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -25976,7 +26029,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1687
+					// @loc ergo_anim.hydro:1691
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -25990,14 +26043,14 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1689
-					// @loc ergo_anim.hydro:1690
+					// @loc ergo_anim.hydro:1693
+					// @loc ergo_anim.hydro:1694
 					addr_stack @t0, frame.l33
 					a0 := t0
 					a1 = mem64[stack + frame.l26]
 					a2 = mem64[stack + frame.l27]
 					invoke three.vertex_set_rgba_pick
-					// @loc ergo_anim.hydro:1691
+					// @loc ergo_anim.hydro:1695
 					t0 := r_s3
 					t1 = 48
 					t0 *= t1
@@ -26153,7 +26206,7 @@ contract _hydro_cb_189
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1697
+					// @loc ergo_anim.hydro:1701
 					t0 := r_s3
 					t0 += 1
 					t1 = 48
@@ -26310,7 +26363,7 @@ contract _hydro_cb_189
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1703
+					// @loc ergo_anim.hydro:1707
 					t0 := r_s3
 					t0 += 2
 					t1 = 48
@@ -26467,7 +26520,7 @@ contract _hydro_cb_189
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1709
+					// @loc ergo_anim.hydro:1713
 					t0 := r_s3
 					t0 += 3
 					t1 = 48
@@ -26628,7 +26681,7 @@ contract _hydro_cb_189
 					r_s2:32 += 1
 					goto .L500
 					.L502:
-					// @loc ergo_anim.hydro:1717
+					// @loc ergo_anim.hydro:1721
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 36]
 					t1 = 2
@@ -26643,7 +26696,7 @@ contract _hydro_cb_189
 						movzx @t0:32, r10b
 					end
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1718
+					// @loc ergo_anim.hydro:1722
 					if r_s4 ~= 0 then
 						a0 = mem64[stack + frame.l9]
 						t0 = mem64[stack + frame.l2]
@@ -26653,41 +26706,41 @@ contract _hydro_cb_189
 						a3 := r_s1
 						invoke _billboard_order
 					end
-					// @loc ergo_anim.hydro:1719
+					// @loc ergo_anim.hydro:1723
 					r_s3 = mem64[stack + frame.l2]
-					// @loc ergo_anim.hydro:1720
+					// @loc ergo_anim.hydro:1724
 					.L506:
 					if r_s3 <=u 0 then
 						goto .L507
 					end
-					// @loc ergo_anim.hydro:1721
+					// @loc ergo_anim.hydro:1725
 					t0 := r_s3
 					t0:32 -= 1
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1722
+					// @loc ergo_anim.hydro:1726
 					t0 := r_s3
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1723
+					// @loc ergo_anim.hydro:1727
 					t0 := r_s3
 					t0:32 <<= 2
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1724
+					// @loc ergo_anim.hydro:1728
 					if r_s4 ~= 0 then
 						t0 = mem32[r_s1 + r_s2 * 4]
 						t0:32 <<= 2
 						r_s0 := t0
 					end
-					// @loc ergo_anim.hydro:1725
+					// @loc ergo_anim.hydro:1729
 					t0 := r_s2
 					t1 = 6
 					t0 *= t1
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1726
+					// @loc ergo_anim.hydro:1730
 					t0 := r_s2
 					t1 := t0
 					t0 := r_s0
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1727
+					// @loc ergo_anim.hydro:1731
 					t0 := r_s2
 					t0 += 1
 					t0 <<= 2
@@ -26699,7 +26752,7 @@ contract _hydro_cb_189
 					t0:32 += t1:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1728
+					// @loc ergo_anim.hydro:1732
 					t0 := r_s2
 					t0 += 2
 					t0 <<= 2
@@ -26710,13 +26763,13 @@ contract _hydro_cb_189
 					t0:32 += 2
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1729
+					// @loc ergo_anim.hydro:1733
 					t0 := r_s2
 					t0 += 3
 					t1 := t0
 					t0 := r_s0
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1730
+					// @loc ergo_anim.hydro:1734
 					t0 := r_s2
 					t0 += 4
 					t0 <<= 2
@@ -26727,7 +26780,7 @@ contract _hydro_cb_189
 					t0:32 += 2
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1731
+					// @loc ergo_anim.hydro:1735
 					t0 := r_s2
 					t0 += 5
 					t0 <<= 2
@@ -26744,7 +26797,7 @@ contract _hydro_cb_189
 					mem32[t1] = t0
 					goto .L506
 					.L507:
-					// @loc ergo_anim.hydro:1733
+					// @loc ergo_anim.hydro:1737
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l2]
@@ -26755,18 +26808,18 @@ contract _hydro_cb_189
 				ret
 			end
 
-		// @hydro-local particle_build_points sys const*ParticleSystem ergo_anim.hydro 1740 1 0 0 8 7
-		// @hydro-local particle_build_points dst_verts *three.Vertex ergo_anim.hydro 1740 1 4 0 8 7
-		// @hydro-local particle_build_points vert_cap u32 ergo_anim.hydro 1740 1 1 0 4 7
-		// @hydro-local particle_build_points count u32 ergo_anim.hydro 1744 0 0 24 4 2
-		// @hydro-local particle_build_points ps *Particle ergo_anim.hydro 1755 0 0 32 8 2
-		// @hydro-local particle_build_points i u32 ergo_anim.hydro 1756 1 1 0 4 4
-		// @hydro-local particle_build_points pt *Particle ergo_anim.hydro 1757 1 0 0 8 6
-		// @hydro-local particle_build_points frac f32 ergo_anim.hydro 1758 0 0 40 4 2
-		// @hydro-local particle_build_points width f32 ergo_anim.hydro 1759 0 0 48 4 2
-		// @hydro-local particle_build_points rgba u32 ergo_anim.hydro 1760 1 3 0 4 6
-		// @hydro-local particle_build_points dv *three.Vertex ergo_anim.hydro 1761 1 2 0 8 6
-		// @loc ergo_anim.hydro:1740
+		// @hydro-local particle_build_points sys const*ParticleSystem ergo_anim.hydro 1744 1 0 0 8 7
+		// @hydro-local particle_build_points dst_verts *three.Vertex ergo_anim.hydro 1744 1 4 0 8 7
+		// @hydro-local particle_build_points vert_cap u32 ergo_anim.hydro 1744 1 1 0 4 7
+		// @hydro-local particle_build_points count u32 ergo_anim.hydro 1748 0 0 24 4 2
+		// @hydro-local particle_build_points ps *Particle ergo_anim.hydro 1759 0 0 32 8 2
+		// @hydro-local particle_build_points i u32 ergo_anim.hydro 1760 1 1 0 4 4
+		// @hydro-local particle_build_points pt *Particle ergo_anim.hydro 1761 1 0 0 8 6
+		// @hydro-local particle_build_points frac f32 ergo_anim.hydro 1762 0 0 40 4 2
+		// @hydro-local particle_build_points width f32 ergo_anim.hydro 1763 0 0 48 4 2
+		// @hydro-local particle_build_points rgba u32 ergo_anim.hydro 1764 1 3 0 4 6
+		// @hydro-local particle_build_points dv *three.Vertex ergo_anim.hydro 1765 1 2 0 8 6
+		// @loc ergo_anim.hydro:1744
 		align 4
 		particle_build_points:
 			do
@@ -26778,7 +26831,7 @@ contract _hydro_cb_189
 					r_s0 := a0
 					r_s4 := a1
 					r_s1:32 := a2:32
-					// @loc ergo_anim.hydro:1741
+					// @loc ergo_anim.hydro:1745
 					if r_s0 == 0 then
 						t0 = 0
 						goto .L511
@@ -26809,7 +26862,7 @@ contract _hydro_cb_189
 						goto .L509
 					end
 					.L510:
-					// @loc ergo_anim.hydro:1742
+					// @loc ergo_anim.hydro:1746
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -26817,12 +26870,12 @@ contract _hydro_cb_189
 					r0 = mem64[stack + frame.e0]
 					goto .L508
 					.L509:
-					// @loc ergo_anim.hydro:1744
+					// @loc ergo_anim.hydro:1748
 					t0 = mem32[r_s0 + 12]
 					mem64[stack + frame.l3] = t0
-					// @loc ergo_anim.hydro:1745
+					// @loc ergo_anim.hydro:1749
 					if t0 >u r_s1 then
-						// @loc ergo_anim.hydro:1746
+						// @loc ergo_anim.hydro:1750
 						movi @t0, 18446744073709551611
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
@@ -26830,14 +26883,14 @@ contract _hydro_cb_189
 						r0 = mem64[stack + frame.e0]
 						goto .L508
 					end
-					// @loc ergo_anim.hydro:1748
+					// @loc ergo_anim.hydro:1752
 					a0 := r_s0
 					invoke _particles_renderable
 					t0 := r0
 					if t0 ~= 0 then
 						goto .L513
 					end
-					// @loc ergo_anim.hydro:1749
+					// @loc ergo_anim.hydro:1753
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -26845,10 +26898,10 @@ contract _hydro_cb_189
 					r0 = mem64[stack + frame.e0]
 					goto .L508
 					.L513:
-					// @loc ergo_anim.hydro:1751
+					// @loc ergo_anim.hydro:1755
 					t0 = mem64[stack + frame.l3]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:1752
+						// @loc ergo_anim.hydro:1756
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -26856,10 +26909,10 @@ contract _hydro_cb_189
 						r0 = mem64[stack + frame.e0]
 						goto .L508
 					end
-					// @loc ergo_anim.hydro:1755
+					// @loc ergo_anim.hydro:1759
 					t0 = mem64[r_s0]
 					mem64[stack + frame.l4] = t0
-					// @loc ergo_anim.hydro:1756
+					// @loc ergo_anim.hydro:1760
 					t0 = 0
 					r_s1 := t0
 					t0 = mem64[stack + frame.l3]
@@ -26869,13 +26922,13 @@ contract _hydro_cb_189
 					if r_s1 >=u t1 then
 						goto .L516
 					end
-					// @loc ergo_anim.hydro:1757
+					// @loc ergo_anim.hydro:1761
 					t0 := r_s1
 					t0 <<= 6
 					t1 = mem64[stack + frame.l4]
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1758
+					// @loc ergo_anim.hydro:1762
 					t0 = mem32[r_s0 + 28]
 					mem64[stack + frame.e2] = t0
 					addr_stack @t1, frame.e2
@@ -27040,7 +27093,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1759
+					// @loc ergo_anim.hydro:1763
 					t0 = mem32[r_s0 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -27151,7 +27204,7 @@ contract _hydro_cb_189
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1760
+					// @loc ergo_anim.hydro:1764
 					t0 = mem32[r_s0 + 40]
 					a0 := t0
 					t0 = mem32[r_s0 + 44]
@@ -27160,14 +27213,14 @@ contract _hydro_cb_189
 					invoke _particle_lerp_rgba8
 					t0:32 := r0:32
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1761
+					// @loc ergo_anim.hydro:1765
 					t0 := r_s1
 					t1 = 48
 					t0 *= t1
 					t1 := r_s4
 					t0 += t1
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1762
+					// @loc ergo_anim.hydro:1766
 					t0 := r_s2
 					mem64[stack + frame.e1] = t0
 					t0 := r_s0
@@ -27220,7 +27273,7 @@ contract _hydro_cb_189
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1767
+					// @loc ergo_anim.hydro:1771
 					a0 := r_s2
 					a1 := r_s3
 					t0 = mem32[r_s0 + 56]
@@ -27232,7 +27285,7 @@ contract _hydro_cb_189
 					r_s1:32 += 1
 					goto .L514
 					.L516:
-					// @loc ergo_anim.hydro:1769
+					// @loc ergo_anim.hydro:1773
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l3]
@@ -27254,7 +27307,7 @@ contract _hydro_cb_189
 		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=70f5bc3d91793e8dbf71811e8a92772cdc2e9815d6d2b7fdb9daad9a25efc25e
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=0d905b807b4933cd973584841f22a57482398a22ce40f088f2e66d8bace5c787
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=1636444d85e0a2ef05ac32320d715f7a089c6e39ce5b489927aef12df386d011
-		// @hydro-input kind=hydro path=std/bifrost/ergo_anim.hydro ver=1.0.0 blake3=a09eb9e809024fccfab64859e63eb7159779e19e1f8d26888ca0af5c51d7fe2a
+		// @hydro-input kind=hydro path=std/bifrost/ergo_anim.hydro ver=1.0.0 blake3=62ca89c8eb91d0daa330593f08333212618263b2885c6ff571645e46d0cdd3c2
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=295eb4c9ec00fa3316015d7b7c0787692560bf383e30f65c450f451418f313e5
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb

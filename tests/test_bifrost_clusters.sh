@@ -495,6 +495,16 @@ function check_effects(physical: u64, temporal: u64, environment: u64): i32
 	exec_fs(physical, (&du) as u64, 0, &vary[0], &regs[0])
 	if not (rgb[0] > 0.308 and rgb[0] < 0.310 and rgb[4] > 0.003 and rgb[4] < 0.0033) then return 101 end
 
+	local direct_r = rgb[0]
+	local direct_g = rgb[4]
+	du.light_dir_int[3] = 0.0
+	du.pt_pos_int[2] = 1.0
+	du.pt_pos_int[3] = 1.12
+	du.pt_col_pad[0] = 1.0
+	exec_fs(physical, (&du) as u64, 0, &vary[0], &regs[0])
+	if not (rgb[0] > 0.308 and rgb[0] < 0.310 and rgb[4] == 0.0) then return 122 end
+	du.pt_pos_int[3] = 0.0
+
 	local texels: [36]f32
 	for i in 0 ..< 36 do texels[i] = 0.0 end
 	texels[4] = 0.25
@@ -543,6 +553,21 @@ function check_effects(physical: u64, temporal: u64, environment: u64): i32
 	if env.bind_maps(&cpu, &tb, &maps) ~= bt.OK then return 113 end
 	exec_fs(environment, (&block) as u64, (&table[0]) as u64, &vary[0], &regs[0])
 	if not (rgb[0] > 0.95 and rgb[0] < 0.97 and rgb[4] > 0.01 and rgb[12] == 0.75) then return 114 end
+	local indirect_r = rgb[0]
+	local indirect_g = rgb[4]
+	du.light_dir_int[3] = 1.0
+	du.emissive_rough[0] = 0.125
+	if env.fill_uniforms(&block, &du, &maps, &cfg) ~= bt.OK then return 123 end
+	exec_fs(environment, (&block) as u64, (&table[0]) as u64, &vary[0], &regs[0])
+	local red_error = rgb[0] - indirect_r - direct_r - 0.125
+	local green_error = rgb[4] - indirect_g - direct_g
+	if not (red_error > -0.0001 and red_error < 0.0001 and green_error > -0.0001 and green_error < 0.0001 and rgb[12] == 0.75) then return 124 end
+	cfg.exposure = 0.0
+	local overlay = du
+	local inplace = (&overlay) as *env.Uniforms
+	if env.fill_uniforms(inplace, &overlay, &maps, &cfg) ~= bt.OK then return 125 end
+	exec_fs(environment, (&overlay) as u64, (&table[0]) as u64, &vary[0], &regs[0])
+	if not (rgb[0] > 0.433 and rgb[0] < 0.435 and rgb[4] > 0.003 and rgb[4] < 0.0033) then return 126 end
 	spec.width = 3
 	if env.fill_uniforms(&block, &du, &maps, &cfg) ~= bt.ERR_INVALID then return 115 end
 	return 0

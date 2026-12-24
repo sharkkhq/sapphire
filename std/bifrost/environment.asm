@@ -54,7 +54,10 @@ contract _hydro_cb_178
 			env_spec_inv_levels: u32 // hydro: f32
 			env_spec_max_level: u32 // hydro: f32
 			_pad0: u32 // hydro: f32
-			_rsv: u32[10] // hydro: [10]f32
+			_pad1: u32 // hydro: f32
+			_pad2: u32 // hydro: f32
+			light_dir_int: u32[4] // hydro: f32x4
+			light_col_amb: u32[4] // hydro: f32x4
 		end
 		assert Uniforms.SIZE == 256
 		assert Uniforms.mvp == 0
@@ -72,7 +75,10 @@ contract _hydro_cb_178
 		assert Uniforms.env_spec_inv_levels == 204
 		assert Uniforms.env_spec_max_level == 208
 		assert Uniforms._pad0 == 212
-		assert Uniforms._rsv == 216
+		assert Uniforms._pad1 == 216
+		assert Uniforms._pad2 == 220
+		assert Uniforms.light_dir_int == 224
+		assert Uniforms.light_col_amb == 240
 
 		struct Config, layout=c
 			yaw_turns: u32 // hydro: f32
@@ -221,8 +227,8 @@ contract _hydro_cb_178
 			stack_net 0
 		end
 		region text
-		// @hydro-local _env_finite v f32 environment.hydro 143 3 2 0 4 7
-		// @loc environment.hydro:143
+		// @hydro-local _env_finite v f32 environment.hydro 157 3 2 0 4 7
+		// @loc environment.hydro:157
 		align 4
 		_env_finite:
 			do
@@ -234,7 +240,7 @@ contract _hydro_cb_178
 				elseif_arch x86
 					movd xmm2, @a0:32
 				end
-				// @loc environment.hydro:144
+				// @loc environment.hydro:158
 				if_arch aarch64
 					fmov s0, s2
 				elseif_arch x86
@@ -270,8 +276,8 @@ contract _hydro_cb_178
 				ret
 			end
 
-		// @hydro-local _env_format_ok fmt u32 environment.hydro 147 2 0 0 4 7
-		// @loc environment.hydro:147
+		// @hydro-local _env_format_ok fmt u32 environment.hydro 161 2 0 0 4 7
+		// @loc environment.hydro:161
 		align 4
 		_env_format_ok:
 			do
@@ -280,7 +286,7 @@ contract _hydro_cb_178
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0
 				r_s5:32 := a0:32
-				// @loc environment.hydro:148
+				// @loc environment.hydro:162
 				t0 := r_s5
 				t1 = 3
 				if_arch aarch64
@@ -310,8 +316,8 @@ contract _hydro_cb_178
 				ret
 			end
 
-		// @hydro-local _env_irradiance_ok irr const*bt.Texture environment.hydro 152 1 0 0 8 7
-		// @loc environment.hydro:152
+		// @hydro-local _env_irradiance_ok irr const*bt.Texture environment.hydro 166 1 0 0 8 7
+		// @loc environment.hydro:166
 		align 4
 		_env_irradiance_ok:
 			do
@@ -321,12 +327,12 @@ contract _hydro_cb_178
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, locals(e0: u64), align 16
 					r_s0 := a0
-					// @loc environment.hydro:153
+					// @loc environment.hydro:167
 					if r_s0 == 0 then
 						r0 = 0
 						goto .L3
 					end
-					// @loc environment.hydro:154
+					// @loc environment.hydro:168
 					t0 = mem32[r_s0 + 36]
 					mem64[stack + frame.e0] = t0
 					if t0 == 3 then
@@ -339,7 +345,7 @@ contract _hydro_cb_178
 					r0 = 0
 					goto .L3
 					.L4:
-					// @loc environment.hydro:155
+					// @loc environment.hydro:169
 					t0 = mem32[r_s0 + 24]
 					if t0 == 0 then
 						goto .L6
@@ -352,14 +358,14 @@ contract _hydro_cb_178
 					r0 = 0
 					goto .L3
 					.L5:
-					// @loc environment.hydro:156
+					// @loc environment.hydro:170
 					t0 = mem32[r_s0 + 24]
 					t0:32 &= 1
 					if t0 ~= 0 then
 						r0 = 0
 						goto .L3
 					end
-					// @loc environment.hydro:157
+					// @loc environment.hydro:171
 					t0 = mem32[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
 					t0 = mem32[r_s0 + 28]
@@ -380,9 +386,9 @@ contract _hydro_cb_178
 				ret
 			end
 
-		// @hydro-local _env_slice_height spec const*bt.Texture environment.hydro 161 1 0 0 8 7
-		// @hydro-local _env_slice_height slice_h u32 environment.hydro 166 1 1 0 4 6
-		// @loc environment.hydro:161
+		// @hydro-local _env_slice_height spec const*bt.Texture environment.hydro 175 1 0 0 8 7
+		// @hydro-local _env_slice_height slice_h u32 environment.hydro 180 1 1 0 4 6
+		// @loc environment.hydro:175
 		align 4
 		_env_slice_height:
 			do
@@ -392,12 +398,12 @@ contract _hydro_cb_178
 				let r_s0 @ abi.s0, r_s1 @ abi.s1
 				frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 					r_s0 := a0
-					// @loc environment.hydro:162
+					// @loc environment.hydro:176
 					if r_s0 == 0 then
 						r0 = 0
 						goto .L7
 					end
-					// @loc environment.hydro:163
+					// @loc environment.hydro:177
 					t0 = mem32[r_s0 + 36]
 					mem64[stack + frame.e0] = t0
 					if t0 == 3 then
@@ -410,7 +416,7 @@ contract _hydro_cb_178
 					r0 = 0
 					goto .L7
 					.L8:
-					// @loc environment.hydro:164
+					// @loc environment.hydro:178
 					t0 = mem32[r_s0 + 24]
 					if t0 <u 2 then
 						goto .L10
@@ -424,17 +430,17 @@ contract _hydro_cb_178
 					r0 = 0
 					goto .L7
 					.L9:
-					// @loc environment.hydro:165
+					// @loc environment.hydro:179
 					t0 = mem32[r_s0 + 28]
 					if t0 == 0 then
 						r0 = 0
 						goto .L7
 					end
-					// @loc environment.hydro:166
+					// @loc environment.hydro:180
 					t0 = mem32[r_s0 + 24]
 					t0 >>= 1
 					r_s1 := t0
-					// @loc environment.hydro:167
+					// @loc environment.hydro:181
 					t0 = mem32[r_s0 + 28]
 					t1 := r_s1
 					if t1 == 0 then
@@ -455,16 +461,16 @@ contract _hydro_cb_178
 						r0 = 0
 						goto .L7
 					end
-					// @loc environment.hydro:168
+					// @loc environment.hydro:182
 					r0 := r_s1
 					.L7:
 				end
 				ret
 			end
 
-		// @hydro-local specular_levels specular const*bt.Texture environment.hydro 172 1 0 0 8 7
-		// @hydro-local specular_levels slice_h u32 environment.hydro 173 1 1 0 4 6
-		// @loc environment.hydro:172
+		// @hydro-local specular_levels specular const*bt.Texture environment.hydro 186 1 0 0 8 7
+		// @hydro-local specular_levels slice_h u32 environment.hydro 187 1 1 0 4 6
+		// @loc environment.hydro:186
 		align 4
 		specular_levels:
 			do
@@ -474,17 +480,17 @@ contract _hydro_cb_178
 				let r_s0 @ abi.s0, r_s1 @ abi.s1
 				frame save abi.lr, abi.s0, abi.s1, align 16
 					r_s0 := a0
-					// @loc environment.hydro:173
+					// @loc environment.hydro:187
 					a0 := r_s0
 					invoke _env_slice_height
 					t0:32 := r0:32
 					r_s1 := t0
-					// @loc environment.hydro:174
+					// @loc environment.hydro:188
 					if r_s1 == 0 then
 						r0 = 0
 						goto .L11
 					end
-					// @loc environment.hydro:175
+					// @loc environment.hydro:189
 					t0 = mem32[r_s0 + 28]
 					t1 := r_s1
 					if t1 == 0 then
@@ -506,10 +512,10 @@ contract _hydro_cb_178
 				ret
 			end
 
-		// @hydro-local map_levels irradiance const*bt.Texture environment.hydro 180 1 1 0 8 7
-		// @hydro-local map_levels specular const*bt.Texture environment.hydro 180 1 0 0 8 7
-		// @hydro-local map_levels slice_h u32 environment.hydro 182 1 1 0 4 6
-		// @loc environment.hydro:180
+		// @hydro-local map_levels irradiance const*bt.Texture environment.hydro 194 1 1 0 8 7
+		// @hydro-local map_levels specular const*bt.Texture environment.hydro 194 1 0 0 8 7
+		// @hydro-local map_levels slice_h u32 environment.hydro 196 1 1 0 4 6
+		// @loc environment.hydro:194
 		align 4
 		map_levels:
 			do
@@ -520,7 +526,7 @@ contract _hydro_cb_178
 				frame save abi.lr, abi.s0, abi.s1, align 16
 					r_s1 := a0
 					r_s0 := a1
-					// @loc environment.hydro:181
+					// @loc environment.hydro:195
 					a0 := r_s1
 					invoke _env_irradiance_ok
 					t0 := r0
@@ -530,17 +536,17 @@ contract _hydro_cb_178
 					r0 = 0
 					goto .L12
 					.L13:
-					// @loc environment.hydro:182
+					// @loc environment.hydro:196
 					a0 := r_s0
 					invoke _env_slice_height
 					t0:32 := r0:32
 					r_s1 := t0
-					// @loc environment.hydro:183
+					// @loc environment.hydro:197
 					if r_s1 == 0 then
 						r0 = 0
 						goto .L12
 					end
-					// @loc environment.hydro:184
+					// @loc environment.hydro:198
 					t0 = mem32[r_s0 + 28]
 					t1 := r_s1
 					if t1 == 0 then
@@ -562,8 +568,8 @@ contract _hydro_cb_178
 				ret
 			end
 
-		// @hydro-local config_default out *Config environment.hydro 187 2 0 0 8 7
-		// @loc environment.hydro:187
+		// @hydro-local config_default out *Config environment.hydro 201 2 0 0 8 7
+		// @loc environment.hydro:201
 		align 4
 		config_default:
 			do
@@ -571,36 +577,36 @@ contract _hydro_cb_178
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0
-				// @loc environment.hydro:188
+				// @loc environment.hydro:202
 				if r_s5 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L14
 				end
-				// @loc environment.hydro:189
+				// @loc environment.hydro:203
 				t0 = 0
 				mem32[r_s5] = t0
-				// @loc environment.hydro:190
+				// @loc environment.hydro:204
 				movi @t0, 1065353216
 				mem32[r_s5 + 4] = t0
-				// @loc environment.hydro:191
+				// @loc environment.hydro:205
 				movi @t0, 1065353216
 				mem32[r_s5 + 8] = t0
-				// @loc environment.hydro:192
+				// @loc environment.hydro:206
 				movi @t0, 1065353216
 				mem32[r_s5 + 12] = t0
-				// @loc environment.hydro:193
+				// @loc environment.hydro:207
 				r0 = 0
 				.L14:
 				ret
 			end
 
-		// @hydro-local config_init out *Config environment.hydro 197 1 0 0 8 7
-		// @hydro-local config_init yaw_turns f32 environment.hydro 197 1 4 0 4 7
-		// @hydro-local config_init exposure f32 environment.hydro 197 1 1 0 4 7
-		// @hydro-local config_init diffuse_intensity f32 environment.hydro 197 1 2 0 4 7
-		// @hydro-local config_init specular_intensity f32 environment.hydro 197 1 3 0 4 7
-		// @loc environment.hydro:197
+		// @hydro-local config_init out *Config environment.hydro 211 1 0 0 8 7
+		// @hydro-local config_init yaw_turns f32 environment.hydro 211 1 4 0 4 7
+		// @hydro-local config_init exposure f32 environment.hydro 211 1 1 0 4 7
+		// @hydro-local config_init diffuse_intensity f32 environment.hydro 211 1 2 0 4 7
+		// @hydro-local config_init specular_intensity f32 environment.hydro 211 1 3 0 4 7
+		// @loc environment.hydro:211
 		align 4
 		config_init:
 			do
@@ -621,13 +627,13 @@ contract _hydro_cb_178
 					r_s4 := a1
 					r_s1 := a2
 					r_s2 := a3
-					// @loc environment.hydro:198
+					// @loc environment.hydro:212
 					if r_s0 == 0 then
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L15
 					end
-					// @loc environment.hydro:199
+					// @loc environment.hydro:213
 					t0 := r_s4
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -663,7 +669,7 @@ contract _hydro_cb_178
 					r0 := t0
 					goto .L15
 					.L16:
-					// @loc environment.hydro:200
+					// @loc environment.hydro:214
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -756,12 +762,12 @@ contract _hydro_cb_178
 						.L20:
 					end
 					.L19:
-					// @loc environment.hydro:201
+					// @loc environment.hydro:215
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L15
 					.L18:
-					// @loc environment.hydro:203
+					// @loc environment.hydro:217
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -821,30 +827,30 @@ contract _hydro_cb_178
 					r0 := t0
 					goto .L15
 					.L21:
-					// @loc environment.hydro:204
+					// @loc environment.hydro:218
 					t0 := r_s4
 					mem32[r_s0] = t0
-					// @loc environment.hydro:205
+					// @loc environment.hydro:219
 					t0 := r_s1
 					mem32[r_s0 + 4] = t0
-					// @loc environment.hydro:206
+					// @loc environment.hydro:220
 					t0 := r_s2
 					mem32[r_s0 + 8] = t0
-					// @loc environment.hydro:207
+					// @loc environment.hydro:221
 					t0 := r_s3
 					mem32[r_s0 + 12] = t0
-					// @loc environment.hydro:208
+					// @loc environment.hydro:222
 					r0 = 0
 					.L15:
 				end
 				ret
 			end
 
-		// @hydro-local bind_maps dev const*bt.Device environment.hydro 214 1 1 0 8 7
-		// @hydro-local bind_maps table const*bt.Buffer environment.hydro 214 1 2 0 8 7
-		// @hydro-local bind_maps maps const*Maps environment.hydro 214 1 0 0 8 7
-		// @hydro-local bind_maps slots [2]bt.TexBinding environment.hydro 217 0 0 8 48 2
-		// @loc environment.hydro:214
+		// @hydro-local bind_maps dev const*bt.Device environment.hydro 228 1 1 0 8 7
+		// @hydro-local bind_maps table const*bt.Buffer environment.hydro 228 1 2 0 8 7
+		// @hydro-local bind_maps maps const*Maps environment.hydro 228 1 0 0 8 7
+		// @hydro-local bind_maps slots [2]bt.TexBinding environment.hydro 231 0 0 8 48 2
+		// @loc environment.hydro:228
 		align 4
 		bind_maps:
 			do
@@ -856,7 +862,7 @@ contract _hydro_cb_178
 					r_s1 := a0
 					r_s2 := a1
 					r_s0 := a2
-					// @loc environment.hydro:215
+					// @loc environment.hydro:229
 					if r_s1 == 0 then
 						goto .L25
 					end
@@ -871,7 +877,7 @@ contract _hydro_cb_178
 					r0 := t0
 					goto .L23
 					.L24:
-					// @loc environment.hydro:216
+					// @loc environment.hydro:230
 					t0 = mem64[r_s0]
 					a0 := t0
 					t0 = mem64[r_s0 + 8]
@@ -883,8 +889,8 @@ contract _hydro_cb_178
 						r0 := t0
 						goto .L23
 					end
-					// @loc environment.hydro:217
-					// @loc environment.hydro:218
+					// @loc environment.hydro:231
+					// @loc environment.hydro:232
 					addr_stack @t0, frame.l3
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -909,7 +915,7 @@ contract _hydro_cb_178
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc environment.hydro:224
+					// @loc environment.hydro:238
 					addr_stack @t0, frame.l3
 					mem64[stack + frame.e0] = t0
 					t0 = 1
@@ -934,7 +940,7 @@ contract _hydro_cb_178
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc environment.hydro:230
+					// @loc environment.hydro:244
 					a0 := r_s1
 					a1 := r_s2
 					addr_stack @t0, frame.l3
@@ -955,18 +961,17 @@ contract _hydro_cb_178
 				ret
 			end
 
-		// @hydro-local fill_uniforms out *Uniforms environment.hydro 237 1 0 0 8 7
-		// @hydro-local fill_uniforms draw const*three.DrawUniforms environment.hydro 237 1 2 0 8 7
-		// @hydro-local fill_uniforms maps const*Maps environment.hydro 237 1 4 0 8 7
-		// @hydro-local fill_uniforms cfg const*Config environment.hydro 237 1 3 0 8 7
-		// @hydro-local fill_uniforms levels u32 environment.hydro 239 0 0 40 4 2
-		// @hydro-local fill_uniforms i u64 environment.hydro 249 1 1 0 8 4
-		// @hydro-local fill_uniforms turns f32 environment.hydro 258 0 0 48 4 2
-		// @hydro-local fill_uniforms yaw_sin f32 environment.hydro 262 0 0 56 4 2
-		// @hydro-local fill_uniforms yaw_cos f32 environment.hydro 262 0 0 64 4 2
-		// @hydro-local fill_uniforms slice_h u32 environment.hydro 269 1 1 0 4 6
-		// @hydro-local fill_uniforms i u64 environment.hydro 274 1 1 0 8 4
-		// @loc environment.hydro:237
+		// @hydro-local fill_uniforms out *Uniforms environment.hydro 251 1 1 0 8 7
+		// @hydro-local fill_uniforms draw const*three.DrawUniforms environment.hydro 251 1 0 0 8 7
+		// @hydro-local fill_uniforms maps const*Maps environment.hydro 251 1 4 0 8 7
+		// @hydro-local fill_uniforms cfg const*Config environment.hydro 251 1 3 0 8 7
+		// @hydro-local fill_uniforms levels u32 environment.hydro 253 0 0 40 4 2
+		// @hydro-local fill_uniforms i u64 environment.hydro 263 1 2 0 8 4
+		// @hydro-local fill_uniforms turns f32 environment.hydro 272 0 0 48 4 2
+		// @hydro-local fill_uniforms yaw_sin f32 environment.hydro 276 0 0 56 4 2
+		// @hydro-local fill_uniforms yaw_cos f32 environment.hydro 276 0 0 64 4 2
+		// @hydro-local fill_uniforms slice_h u32 environment.hydro 286 1 0 0 4 6
+		// @loc environment.hydro:251
 		align 4
 		fill_uniforms:
 			do
@@ -975,15 +980,15 @@ contract _hydro_cb_178
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l4: u64, l6: u64, l7: u64, l8: u64, v0: u8[16]), align 16
-					r_s0 := a0
-					r_s2 := a1
+					r_s1 := a0
+					r_s0 := a1
 					r_s4 := a2
 					r_s3 := a3
-					// @loc environment.hydro:238
-					if r_s0 == 0 then
+					// @loc environment.hydro:252
+					if r_s1 == 0 then
 						goto .L28
 					end
-					if r_s2 == 0 then
+					if r_s0 == 0 then
 						goto .L28
 					end
 					if r_s4 == 0 then
@@ -997,7 +1002,7 @@ contract _hydro_cb_178
 					r0 := t0
 					goto .L26
 					.L27:
-					// @loc environment.hydro:239
+					// @loc environment.hydro:253
 					t0 = mem64[r_s4]
 					a0 := t0
 					t0 = mem64[r_s4 + 8]
@@ -1005,13 +1010,13 @@ contract _hydro_cb_178
 					invoke map_levels
 					t0:32 := r0:32
 					mem64[stack + frame.l4] = t0
-					// @loc environment.hydro:240
+					// @loc environment.hydro:254
 					if t0 == 0 then
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L26
 					end
-					// @loc environment.hydro:241
+					// @loc environment.hydro:255
 					t0 = mem32[r_s3]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -1049,7 +1054,7 @@ contract _hydro_cb_178
 					r0 := t0
 					goto .L26
 					.L29:
-					// @loc environment.hydro:242
+					// @loc environment.hydro:256
 					t0 = mem32[r_s3 + 4]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -1148,12 +1153,12 @@ contract _hydro_cb_178
 						.L33:
 					end
 					.L32:
-					// @loc environment.hydro:243
+					// @loc environment.hydro:257
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L26
 					.L31:
-					// @loc environment.hydro:245
+					// @loc environment.hydro:259
 					t0 = mem32[r_s3 + 4]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1209,48 +1214,48 @@ contract _hydro_cb_178
 						jbe .L34
 					end
 					.L35:
-					// @loc environment.hydro:246
+					// @loc environment.hydro:260
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L26
 					.L34:
-					// @loc environment.hydro:249
+					// @loc environment.hydro:263
 					t0 = 0
-					r_s1 := t0
+					r_s2 := t0
 					.L36:
-					if r_s1 >=u 16 then
+					if r_s2 >=u 16 then
 						goto .L38
 					end
-					// @loc environment.hydro:250
-					t0 := r_s0
-					mem64[stack + frame.e0] = t0
+					// @loc environment.hydro:264
 					t0 := r_s1
+					mem64[stack + frame.e0] = t0
+					t0 := r_s2
 					t0 <<= 2
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s0
 					mem64[stack + frame.e1] = t0
-					t0 := r_s1
+					t0 := r_s2
 					t0 <<= 2
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
 					t0 = mem32[t0]
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc environment.hydro:251
-					t0 := r_s0
+					// @loc environment.hydro:265
+					t0 := r_s1
 					t0 += 64
 					mem64[stack + frame.e0] = t0
-					t0 := r_s1
+					t0 := r_s2
 					t0 <<= 2
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 64
 					mem64[stack + frame.e1] = t0
-					t0 := r_s1
+					t0 := r_s2
 					t0 <<= 2
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
@@ -1258,29 +1263,29 @@ contract _hydro_cb_178
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					.L37:
-					r_s1 += 1
+					r_s2 += 1
 					goto .L36
 					.L38:
-					// @loc environment.hydro:253
-					t0 := r_s0
+					// @loc environment.hydro:267
+					t0 := r_s1
 					t0 += 128
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 128
 					t0 = mem32[t0]
 					addr_stack @t1, frame.v0
 					mem32[t1] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 128
 					t0 = mem32[t0 + 4]
 					addr_stack @t1, frame.v0
 					mem32[t1 + 4] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 128
 					t0 = mem32[t0 + 8]
 					addr_stack @t1, frame.v0
 					mem32[t1 + 8] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 128
 					t0 = mem32[t0 + 12]
 					addr_stack @t1, frame.v0
@@ -1297,26 +1302,26 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc environment.hydro:254
-					t0 := r_s0
+					// @loc environment.hydro:268
+					t0 := r_s1
 					t0 += 144
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 144
 					t0 = mem32[t0]
 					addr_stack @t1, frame.v0
 					mem32[t1] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 144
 					t0 = mem32[t0 + 4]
 					addr_stack @t1, frame.v0
 					mem32[t1 + 4] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 144
 					t0 = mem32[t0 + 8]
 					addr_stack @t1, frame.v0
 					mem32[t1 + 8] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 144
 					t0 = mem32[t0 + 12]
 					addr_stack @t1, frame.v0
@@ -1333,26 +1338,26 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc environment.hydro:255
-					t0 := r_s0
+					// @loc environment.hydro:269
+					t0 := r_s1
 					t0 += 160
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 160
 					t0 = mem32[t0]
 					addr_stack @t1, frame.v0
 					mem32[t1] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 160
 					t0 = mem32[t0 + 4]
 					addr_stack @t1, frame.v0
 					mem32[t1 + 4] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 160
 					t0 = mem32[t0 + 8]
 					addr_stack @t1, frame.v0
 					mem32[t1 + 8] = t0
-					t0 := r_s2
+					t0 := r_s0
 					t0 += 160
 					t0 = mem32[t0 + 12]
 					addr_stack @t1, frame.v0
@@ -1369,7 +1374,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc environment.hydro:258
+					// @loc environment.hydro:272
 					if_arch aarch64
 						fmov s0, wzr
 					elseif_arch x86
@@ -1381,7 +1386,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc environment.hydro:259
+					// @loc environment.hydro:273
 					t0 = mem32[r_s3]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1444,7 +1449,7 @@ contract _hydro_cb_178
 						ucomiss xmm1, xmm0
 						jbe .L39
 					end
-					// @loc environment.hydro:260
+					// @loc environment.hydro:274
 					t0 = mem32[r_s3]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1485,7 +1490,7 @@ contract _hydro_cb_178
 						movss [@t1], xmm0
 					end
 					.L39:
-					// @loc environment.hydro:262
+					// @loc environment.hydro:276
 					addr_stack @t1, frame.l6
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -1512,22 +1517,94 @@ contract _hydro_cb_178
 					invoke three.sincos_f32
 					mem64[stack + frame.l7] = r0
 					mem64[stack + frame.l8] = r1
-					// @loc environment.hydro:263
+					// @loc environment.hydro:278
+					t0 := r_s1
+					t0 += 224
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 += 176
+					t0 = mem32[t0]
+					addr_stack @t1, frame.v0
+					mem32[t1] = t0
+					t0 := r_s0
+					t0 += 176
+					t0 = mem32[t0 + 4]
+					addr_stack @t1, frame.v0
+					mem32[t1 + 4] = t0
+					t0 := r_s0
+					t0 += 176
+					t0 = mem32[t0 + 8]
+					addr_stack @t1, frame.v0
+					mem32[t1 + 8] = t0
+					t0 := r_s0
+					t0 += 176
+					t0 = mem32[t0 + 12]
+					addr_stack @t1, frame.v0
+					mem32[t1 + 12] = t0
+					addr_stack @t0, frame.v0
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc environment.hydro:279
+					t0 := r_s1
+					t0 += 240
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 += 192
+					t0 = mem32[t0]
+					addr_stack @t1, frame.v0
+					mem32[t1] = t0
+					t0 := r_s0
+					t0 += 192
+					t0 = mem32[t0 + 4]
+					addr_stack @t1, frame.v0
+					mem32[t1 + 4] = t0
+					t0 := r_s0
+					t0 += 192
+					t0 = mem32[t0 + 8]
+					addr_stack @t1, frame.v0
+					mem32[t1 + 8] = t0
+					t0 := r_s0
+					t0 += 192
+					t0 = mem32[t0 + 12]
+					addr_stack @t1, frame.v0
+					mem32[t1 + 12] = t0
+					addr_stack @t0, frame.v0
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc environment.hydro:280
 					t0 = mem32[r_s3 + 4]
-					mem32[r_s0 + 176] = t0
-					// @loc environment.hydro:264
+					mem32[r_s1 + 176] = t0
+					// @loc environment.hydro:281
 					t0 = mem32[r_s3 + 8]
-					mem32[r_s0 + 180] = t0
-					// @loc environment.hydro:265
+					mem32[r_s1 + 180] = t0
+					// @loc environment.hydro:282
 					t0 = mem32[r_s3 + 12]
-					mem32[r_s0 + 184] = t0
-					// @loc environment.hydro:266
+					mem32[r_s1 + 184] = t0
+					// @loc environment.hydro:283
 					t0 = mem64[stack + frame.l8]
-					mem32[r_s0 + 188] = t0
-					// @loc environment.hydro:267
+					mem32[r_s1 + 188] = t0
+					// @loc environment.hydro:284
 					t0 = mem64[stack + frame.l7]
-					mem32[r_s0 + 192] = t0
-					// @loc environment.hydro:268
+					mem32[r_s1 + 192] = t0
+					// @loc environment.hydro:285
 					t0 = mem64[r_s4]
 					t0 = mem32[t0 + 28]
 					if_arch aarch64
@@ -1559,14 +1636,14 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movd @t0:32, xmm0
 					end
-					mem32[r_s0 + 196] = t0
-					// @loc environment.hydro:269
+					mem32[r_s1 + 196] = t0
+					// @loc environment.hydro:286
 					t0 = mem64[r_s4 + 8]
 					t0 = mem32[t0 + 24]
 					t0 >>= 1
-					r_s1 := t0
-					// @loc environment.hydro:270
-					t0 := r_s1
+					r_s0 := t0
+					// @loc environment.hydro:287
+					t0 := r_s0
 					if_arch aarch64
 						scvtf s0, @t0
 						fmov @t0:32, s0
@@ -1596,8 +1673,8 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movd @t0:32, xmm0
 					end
-					mem32[r_s0 + 200] = t0
-					// @loc environment.hydro:271
+					mem32[r_s1 + 200] = t0
+					// @loc environment.hydro:288
 					t0 = mem64[stack + frame.l4]
 					if_arch aarch64
 						scvtf s0, @t0
@@ -1628,8 +1705,8 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movd @t0:32, xmm0
 					end
-					mem32[r_s0 + 204] = t0
-					// @loc environment.hydro:272
+					mem32[r_s1 + 204] = t0
+					// @loc environment.hydro:289
 					t0 = mem64[stack + frame.l4]
 					t0:32 -= 1
 					if_arch aarch64
@@ -1639,51 +1716,36 @@ contract _hydro_cb_178
 						cvtsi2ss xmm0, @t0
 						movd @t0:32, xmm0
 					end
-					mem32[r_s0 + 208] = t0
-					// @loc environment.hydro:273
+					mem32[r_s1 + 208] = t0
+					// @loc environment.hydro:290
 					t0 = 0
-					mem32[r_s0 + 212] = t0
-					// @loc environment.hydro:274
+					mem32[r_s1 + 212] = t0
+					// @loc environment.hydro:291
 					t0 = 0
-					r_s1 := t0
-					.L40:
-					if r_s1 >=u 10 then
-						goto .L42
-					end
-					t0 := r_s0
-					t0 += 216
-					mem64[stack + frame.e0] = t0
-					t0 := r_s1
-					t0 <<= 2
-					t1 = mem64[stack + frame.e0]
-					t0 += t1
-					t1 := t0
+					mem32[r_s1 + 216] = t0
+					// @loc environment.hydro:292
 					t0 = 0
-					mem32[t1] = t0
-					.L41:
-					r_s1 += 1
-					goto .L40
-					.L42:
-					// @loc environment.hydro:275
+					mem32[r_s1 + 220] = t0
+					// @loc environment.hydro:293
 					r0 = 0
 					.L26:
 				end
 				ret
 			end
 
-		// @hydro-local _env_atan2 y f32 environment.hydro 286 0 0 0 4 3
-		// @hydro-local _env_atan2 x f32 environment.hydro 286 0 0 8 4 3
-		// @hydro-local _env_atan2 ax f32 environment.hydro 287 3 3 0 4 6
-		// @hydro-local _env_atan2 ay f32 environment.hydro 289 3 4 0 4 6
-		// @hydro-local _env_atan2 hi f32 environment.hydro 291 0 0 16 4 2
-		// @hydro-local _env_atan2 lo f32 environment.hydro 292 0 0 24 4 2
-		// @hydro-local _env_atan2 swap u32 environment.hydro 293 2 3 0 4 6
-		// @hydro-local _env_atan2 a f32 environment.hydro 299 0 0 32 4 2
-		// @hydro-local _env_atan2 t f32 environment.hydro 301 3 5 0 4 6
-		// @hydro-local _env_atan2 p f32 environment.hydro 302 0 0 40 4 2
-		// @hydro-local _env_atan2 q f32 environment.hydro 303 0 0 48 4 2
-		// @hydro-local _env_atan2 angle f32 environment.hydro 304 3 2 0 4 6
-		// @loc environment.hydro:286
+		// @hydro-local _env_atan2 y f32 environment.hydro 304 0 0 0 4 3
+		// @hydro-local _env_atan2 x f32 environment.hydro 304 0 0 8 4 3
+		// @hydro-local _env_atan2 ax f32 environment.hydro 305 3 3 0 4 6
+		// @hydro-local _env_atan2 ay f32 environment.hydro 307 3 4 0 4 6
+		// @hydro-local _env_atan2 hi f32 environment.hydro 309 0 0 16 4 2
+		// @hydro-local _env_atan2 lo f32 environment.hydro 310 0 0 24 4 2
+		// @hydro-local _env_atan2 swap u32 environment.hydro 311 2 3 0 4 6
+		// @hydro-local _env_atan2 a f32 environment.hydro 317 0 0 32 4 2
+		// @hydro-local _env_atan2 t f32 environment.hydro 319 3 5 0 4 6
+		// @hydro-local _env_atan2 p f32 environment.hydro 320 0 0 40 4 2
+		// @hydro-local _env_atan2 q f32 environment.hydro 321 0 0 48 4 2
+		// @hydro-local _env_atan2 angle f32 environment.hydro 322 3 2 0 4 6
+		// @loc environment.hydro:304
 		align 4
 		_env_atan2:
 			do
@@ -1694,7 +1756,7 @@ contract _hydro_cb_178
 				frame locals(l0: u64, l1: u64, l4: u64, l5: u64, l7: u64, l9: u64, l10: u64), align 16
 					mem64[stack + frame.l0] = a0
 					mem64[stack + frame.l1] = a1
-					// @loc environment.hydro:287
+					// @loc environment.hydro:305
 					addr_stack @t1, frame.l1
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -1706,7 +1768,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss xmm3, xmm0
 					end
-					// @loc environment.hydro:288
+					// @loc environment.hydro:306
 					if_arch aarch64
 						fmov s1, wzr
 					elseif_arch x86
@@ -1714,10 +1776,10 @@ contract _hydro_cb_178
 					end
 					if_arch aarch64
 						fcmp s3, s1
-						b.pl .L44
+						b.pl .L41
 					elseif_arch x86
 						ucomiss xmm1, xmm3
-						jbe .L44
+						jbe .L41
 					end
 					if_arch aarch64
 						fmov s0, s3
@@ -1736,8 +1798,8 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss xmm3, xmm0
 					end
-					.L44:
-					// @loc environment.hydro:289
+					.L41:
+					// @loc environment.hydro:307
 					addr_stack @t1, frame.l0
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -1749,7 +1811,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss xmm4, xmm0
 					end
-					// @loc environment.hydro:290
+					// @loc environment.hydro:308
 					if_arch aarch64
 						fmov s1, wzr
 					elseif_arch x86
@@ -1757,10 +1819,10 @@ contract _hydro_cb_178
 					end
 					if_arch aarch64
 						fcmp s4, s1
-						b.pl .L45
+						b.pl .L42
 					elseif_arch x86
 						ucomiss xmm1, xmm4
-						jbe .L45
+						jbe .L42
 					end
 					if_arch aarch64
 						fmov s0, s4
@@ -1779,8 +1841,8 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss xmm4, xmm0
 					end
-					.L45:
-					// @loc environment.hydro:291
+					.L42:
+					// @loc environment.hydro:309
 					if_arch aarch64
 						fmov s0, s3
 					elseif_arch x86
@@ -1792,7 +1854,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc environment.hydro:292
+					// @loc environment.hydro:310
 					if_arch aarch64
 						fmov s0, s4
 					elseif_arch x86
@@ -1804,17 +1866,17 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc environment.hydro:293
+					// @loc environment.hydro:311
 					r_s8 = 0
-					// @loc environment.hydro:294
+					// @loc environment.hydro:312
 					if_arch aarch64
 						fcmp s4, s3
-						b.le .L46
+						b.le .L43
 					elseif_arch x86
 						ucomiss xmm4, xmm3
-						jbe .L46
+						jbe .L43
 					end
-					// @loc environment.hydro:295
+					// @loc environment.hydro:313
 					if_arch aarch64
 						fmov s0, s4
 					elseif_arch x86
@@ -1826,7 +1888,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc environment.hydro:296
+					// @loc environment.hydro:314
 					if_arch aarch64
 						fmov s0, s3
 					elseif_arch x86
@@ -1838,10 +1900,10 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc environment.hydro:297
+					// @loc environment.hydro:315
 					r_s8 = 1
-					.L46:
-					// @loc environment.hydro:299
+					.L43:
+					// @loc environment.hydro:317
 					if_arch aarch64
 						fmov s0, wzr
 					elseif_arch x86
@@ -1853,7 +1915,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc environment.hydro:300
+					// @loc environment.hydro:318
 					addr_stack @t1, frame.l4
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -1867,10 +1929,10 @@ contract _hydro_cb_178
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L47
+						b.le .L44
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L47
+						jbe .L44
 					end
 					addr_stack @t1, frame.l5
 					if_arch aarch64
@@ -1895,8 +1957,8 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					.L47:
-					// @loc environment.hydro:301
+					.L44:
+					// @loc environment.hydro:319
 					addr_stack @t1, frame.l7
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -1919,7 +1981,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss xmm5, xmm0
 					end
-					// @loc environment.hydro:302
+					// @loc environment.hydro:320
 					if_arch aarch64
 						fmov s0, s5
 					elseif_arch x86
@@ -1995,7 +2057,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc environment.hydro:303
+					// @loc environment.hydro:321
 					if_arch aarch64
 						fmov s0, s5
 					elseif_arch x86
@@ -2071,7 +2133,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc environment.hydro:304
+					// @loc environment.hydro:322
 					addr_stack @t1, frame.l7
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -2105,7 +2167,7 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss xmm2, xmm0
 					end
-					// @loc environment.hydro:305
+					// @loc environment.hydro:323
 					if r_s8 ~= 0 then
 						movi @t0, 1070141403
 						if_arch aarch64
@@ -2124,7 +2186,7 @@ contract _hydro_cb_178
 							movss xmm2, xmm0
 						end
 					end
-					// @loc environment.hydro:306
+					// @loc environment.hydro:324
 					addr_stack @t1, frame.l1
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -2138,10 +2200,10 @@ contract _hydro_cb_178
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L48
+						b.pl .L45
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L48
+						jbe .L45
 					end
 					movi @t0, 1078530011
 					if_arch aarch64
@@ -2159,8 +2221,8 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss xmm2, xmm0
 					end
-					.L48:
-					// @loc environment.hydro:307
+					.L45:
+					// @loc environment.hydro:325
 					addr_stack @t1, frame.l0
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -2174,10 +2236,10 @@ contract _hydro_cb_178
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L49
+						b.pl .L46
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L49
+						jbe .L46
 					end
 					if_arch aarch64
 						fmov s0, s2
@@ -2196,15 +2258,15 @@ contract _hydro_cb_178
 					elseif_arch x86
 						movss xmm2, xmm0
 					end
-					.L49:
-					// @loc environment.hydro:308
+					.L46:
+					// @loc environment.hydro:326
 					if_arch aarch64
 						fmov @t0:32, s2
 					elseif_arch x86
 						movd @t0:32, xmm2
 					end
 					r0 := t0
-					.L43:
+					.L40:
 				end
 				ret
 			end
@@ -2285,497 +2347,668 @@ contract _hydro_cb_178
 			v7 = bary(3)
 			v8 = bary(4)
 			v9 = bary_last(5)
-			v34 = fmul(v4, v4)
-			v35 = fmul(v5, v5)
-			v33 = fadd(v34, v35)
-			v34 = fmul(v6, v6)
-			v32 = fadd(v33, v34)
-			v31 = fmax(v32, 869711765)
-			v10 = frsq(v31)
+			v36 = fmul(v4, v4)
+			v37 = fmul(v5, v5)
+			v35 = fadd(v36, v37)
+			v36 = fmul(v6, v6)
+			v34 = fadd(v35, v36)
+			v33 = fmax(v34, 869711765)
+			v10 = frsq(v33)
 			v11 = fmul(v4, v10)
 			v12 = fmul(v5, v10)
 			v13 = fmul(v6, v10)
-			v31 = u_40
-			v10 = fsub(v31, v7)
-			v31 = u_41
-			v14 = fsub(v31, v8)
-			v31 = u_42
-			v15 = fsub(v31, v9)
-			v34 = fmul(v10, v10)
-			v35 = fmul(v14, v14)
+			v33 = u_40
+			v14 = fsub(v33, v7)
+			v33 = u_41
+			v15 = fsub(v33, v8)
+			v33 = u_42
+			v16 = fsub(v33, v9)
+			v36 = fmul(v14, v14)
+			v37 = fmul(v15, v15)
+			v35 = fadd(v36, v37)
+			v36 = fmul(v16, v16)
+			v34 = fadd(v35, v36)
+			v33 = fmax(v34, 869711765)
+			v10 = frsq(v33)
+			v14 = fmul(v14, v10)
+			v15 = fmul(v15, v10)
+			v16 = fmul(v16, v10)
+			v34 = fmul(v11, v14)
+			v35 = fmul(v12, v15)
 			v33 = fadd(v34, v35)
-			v34 = fmul(v15, v15)
-			v32 = fadd(v33, v34)
-			v31 = fmax(v32, 869711765)
-			v16 = frsq(v31)
-			v10 = fmul(v10, v16)
-			v14 = fmul(v14, v16)
-			v15 = fmul(v15, v16)
-			v32 = fmul(v11, v10)
-			v33 = fmul(v12, v14)
-			v31 = fadd(v32, v33)
-			v32 = fmul(v13, v15)
-			v16 = fadd(v31, v32)
-			v17 = fsat(v16)
-			v18 = u_47
-			v19 = u_48
-			v31 = fmul(v18, v11)
-			v32 = fmul(v19, v13)
-			v20 = fsub(v31, v32)
-			v31 = fmul(v19, v11)
-			v32 = fmul(v18, v13)
-			v21 = fadd(v31, v32)
-			v33 = v21
-			v34 = v20
-			v35 = v34
-			v36 = 0
-			if f32 v35 < v36 then
-				v35 = fneg(v35)
-			end
-			v36 = v33
-			v37 = 0
-			if f32 v36 < v37 then
-				v36 = fneg(v36)
-			end
-			v37 = v35
-			v38 = v36
-			v39 = 0
-			if f32 v36 > v35 then
-				v37 = v36
-				v38 = v35
-				v39 = 1
-			end
-			v40 = 0
-			v41 = 0
-			if f32 v37 > v41 then
-				v41 = frcp(v37)
-				v40 = fmul(v38, v41)
-			end
-			v41 = fmul(v40, v40)
-			v43 = 1065353216
-			v46 = 1067719234
-			v49 = 1053468377
-			v50 = fmul(v41, 1015786405)
-			v48 = fadd(v49, v50)
-			v47 = fmul(v41, v48)
-			v45 = fadd(v46, v47)
-			v44 = fmul(v41, v45)
-			v42 = fadd(v43, v44)
-			v44 = 1065353216
-			v47 = 1070515436
-			v50 = 1060894935
-			v51 = fmul(v41, 1034360340)
-			v49 = fadd(v50, v51)
-			v48 = fmul(v41, v49)
-			v46 = fadd(v47, v48)
-			v45 = fmul(v41, v46)
-			v43 = fadd(v44, v45)
-			v45 = fmul(v40, v42)
-			v46 = frcp(v43)
-			v44 = fmul(v45, v46)
-			v45 = 0
-			if u32 v39 != v45 then
-				v45 = 1070141403
-				v44 = fsub(v45, v44)
-			end
-			v45 = 0
-			if f32 v34 < v45 then
-				v45 = 1078530011
-				v44 = fsub(v45, v44)
-			end
-			v45 = 0
-			if f32 v33 < v45 then
-				v44 = fneg(v44)
-			end
-			v32 = v44
-			v31 = fmul(v32, 1042479491)
-			v22 = fadd(v31, 1056964608)
-			v32 = fmul(v20, v20)
-			v33 = fmul(v21, v21)
-			v31 = fadd(v32, v33)
-			v23 = fsqrt(v31)
-			v32 = v23
-			v33 = v12
-			v34 = v33
-			v35 = 0
-			if f32 v34 < v35 then
-				v34 = fneg(v34)
-			end
-			v35 = v32
-			v36 = 0
-			if f32 v35 < v36 then
-				v35 = fneg(v35)
-			end
-			v36 = v34
-			v37 = v35
-			v38 = 0
-			if f32 v35 > v34 then
-				v36 = v35
-				v37 = v34
-				v38 = 1
-			end
-			v39 = 0
-			v40 = 0
-			if f32 v36 > v40 then
-				v40 = frcp(v36)
-				v39 = fmul(v37, v40)
-			end
-			v40 = fmul(v39, v39)
-			v42 = 1065353216
-			v45 = 1067719234
-			v48 = 1053468377
-			v49 = fmul(v40, 1015786405)
-			v47 = fadd(v48, v49)
-			v46 = fmul(v40, v47)
-			v44 = fadd(v45, v46)
-			v43 = fmul(v40, v44)
-			v41 = fadd(v42, v43)
-			v43 = 1065353216
-			v46 = 1070515436
-			v49 = 1060894935
-			v50 = fmul(v40, 1034360340)
-			v48 = fadd(v49, v50)
-			v47 = fmul(v40, v48)
-			v45 = fadd(v46, v47)
-			v44 = fmul(v40, v45)
-			v42 = fadd(v43, v44)
-			v44 = fmul(v39, v41)
-			v45 = frcp(v42)
-			v43 = fmul(v44, v45)
-			v44 = 0
-			if u32 v38 != v44 then
-				v44 = 1070141403
-				v43 = fsub(v44, v43)
-			end
-			v44 = 0
-			if f32 v33 < v44 then
-				v44 = 1078530011
-				v43 = fsub(v44, v43)
-			end
-			v44 = 0
-			if f32 v32 < v44 then
-				v43 = fneg(v43)
-			end
-			v31 = v43
-			v20 = fmul(v31, 1050868100)
-			v31 = u_49
+			v34 = fmul(v13, v16)
+			v17 = fadd(v33, v34)
+			v18 = fsat(v17)
+			v33 = u_39
+			v19 = fsat(v33)
+			v33 = u_43
+			v10 = fsat(v33)
 			v33 = 1065353216
-			v34 = u_49
-			v32 = fsub(v33, v34)
-			v20 = fmax(v20, v31)
-			v20 = fmin(v20, v32)
-			v31 = v22
-			v32 = v20
-			(v23, v24, v25, v26) = sample2d(irradiance, v31, v32)
-			v33 = 1073741824
-			v32 = fmul(v33, v16)
-			v31 = fmul(v32, v11)
-			v20 = fsub(v31, v10)
-			v33 = 1073741824
-			v32 = fmul(v33, v16)
-			v31 = fmul(v32, v12)
-			v10 = fsub(v31, v14)
-			v33 = 1073741824
-			v32 = fmul(v33, v16)
-			v31 = fmul(v32, v13)
-			v11 = fsub(v31, v15)
-			v31 = fmul(v18, v20)
-			v32 = fmul(v19, v11)
-			v12 = fsub(v31, v32)
-			v31 = fmul(v19, v20)
-			v32 = fmul(v18, v11)
-			v13 = fadd(v31, v32)
-			v33 = v13
-			v34 = v12
-			v35 = v34
-			v36 = 0
-			if f32 v35 < v36 then
-				v35 = fneg(v35)
-			end
-			v36 = v33
-			v37 = 0
-			if f32 v36 < v37 then
-				v36 = fneg(v36)
-			end
-			v37 = v35
-			v38 = v36
-			v39 = 0
-			if f32 v36 > v35 then
-				v37 = v36
-				v38 = v35
-				v39 = 1
-			end
-			v40 = 0
-			v41 = 0
-			if f32 v37 > v41 then
-				v41 = frcp(v37)
-				v40 = fmul(v38, v41)
-			end
-			v41 = fmul(v40, v40)
-			v43 = 1065353216
-			v46 = 1067719234
-			v49 = 1053468377
-			v50 = fmul(v41, 1015786405)
-			v48 = fadd(v49, v50)
-			v47 = fmul(v41, v48)
-			v45 = fadd(v46, v47)
-			v44 = fmul(v41, v45)
-			v42 = fadd(v43, v44)
-			v44 = 1065353216
-			v47 = 1070515436
-			v50 = 1060894935
-			v51 = fmul(v41, 1034360340)
-			v49 = fadd(v50, v51)
-			v48 = fmul(v41, v49)
-			v46 = fadd(v47, v48)
-			v45 = fmul(v41, v46)
-			v43 = fadd(v44, v45)
-			v45 = fmul(v40, v42)
-			v46 = frcp(v43)
-			v44 = fmul(v45, v46)
-			v45 = 0
-			if u32 v39 != v45 then
-				v45 = 1070141403
-				v44 = fsub(v45, v44)
-			end
-			v45 = 0
-			if f32 v34 < v45 then
-				v45 = 1078530011
-				v44 = fsub(v45, v44)
-			end
-			v45 = 0
-			if f32 v33 < v45 then
-				v44 = fneg(v44)
-			end
-			v32 = v44
-			v31 = fmul(v32, 1042479491)
-			v11 = fadd(v31, 1056964608)
-			v32 = fmul(v12, v12)
-			v33 = fmul(v13, v13)
-			v31 = fadd(v32, v33)
-			v14 = fsqrt(v31)
-			v32 = v14
-			v33 = v10
-			v34 = v33
-			v35 = 0
-			if f32 v34 < v35 then
-				v34 = fneg(v34)
-			end
-			v35 = v32
-			v36 = 0
-			if f32 v35 < v36 then
-				v35 = fneg(v35)
-			end
-			v36 = v34
-			v37 = v35
-			v38 = 0
-			if f32 v35 > v34 then
-				v36 = v35
-				v37 = v34
-				v38 = 1
-			end
-			v39 = 0
-			v40 = 0
-			if f32 v36 > v40 then
-				v40 = frcp(v36)
-				v39 = fmul(v37, v40)
-			end
-			v40 = fmul(v39, v39)
-			v42 = 1065353216
-			v45 = 1067719234
-			v48 = 1053468377
-			v49 = fmul(v40, 1015786405)
-			v47 = fadd(v48, v49)
-			v46 = fmul(v40, v47)
-			v44 = fadd(v45, v46)
-			v43 = fmul(v40, v44)
-			v41 = fadd(v42, v43)
-			v43 = 1065353216
-			v46 = 1070515436
-			v49 = 1060894935
-			v50 = fmul(v40, 1034360340)
-			v48 = fadd(v49, v50)
-			v47 = fmul(v40, v48)
-			v45 = fadd(v46, v47)
-			v44 = fmul(v40, v45)
-			v42 = fadd(v43, v44)
-			v44 = fmul(v39, v41)
-			v45 = frcp(v42)
-			v43 = fmul(v44, v45)
-			v44 = 0
-			if u32 v38 != v44 then
-				v44 = 1070141403
-				v43 = fsub(v44, v43)
-			end
-			v44 = 0
-			if f32 v33 < v44 then
-				v44 = 1078530011
-				v43 = fsub(v44, v43)
-			end
-			v44 = 0
-			if f32 v32 < v44 then
-				v43 = fneg(v43)
-			end
-			v31 = v43
-			v12 = fmul(v31, 1050868100)
-			v31 = u_50
-			v33 = 1065353216
-			v34 = u_50
-			v32 = fsub(v33, v34)
-			v12 = fmax(v12, v31)
-			v12 = fmin(v12, v32)
-			v31 = u_39
-			v10 = fsat(v31)
-			v31 = u_52
-			v13 = fmul(v10, v31)
-			v14 = ffloor(v13)
-			v31 = fadd(v14, 1065353216)
-			v32 = u_52
-			v15 = fmin(v31, v32)
-			v16 = fsub(v13, v14)
-			v31 = v11
-			v33 = fadd(v14, v12)
-			v34 = u_51
-			v32 = fmul(v33, v34)
-			(v18, v19, v20, v21) = sample2d(specular, v31, v32)
-			v31 = v11
-			v33 = fadd(v15, v12)
-			v34 = u_51
-			v32 = fmul(v33, v34)
-			(v27, v28, v29, v30) = sample2d(specular, v31, v32)
-			v11 = fsub(v27, v18)
-			v11 = fma(v11, v16, v18)
-			v12 = fsub(v28, v19)
-			v12 = fma(v12, v16, v19)
-			v13 = fsub(v29, v20)
-			v13 = fma(v13, v16, v20)
-			v31 = u_43
-			v14 = fsat(v31)
-			v32 = 1025758986
-			v34 = 1065353216
-			v33 = fsub(v34, v14)
-			v31 = fmul(v32, v33)
-			v33 = u_32
-			v32 = fmul(v33, v14)
-			v15 = fadd(v31, v32)
-			v32 = 1025758986
-			v34 = 1065353216
-			v33 = fsub(v34, v14)
-			v31 = fmul(v32, v33)
-			v33 = u_33
-			v32 = fmul(v33, v14)
-			v16 = fadd(v31, v32)
-			v32 = 1025758986
-			v34 = 1065353216
-			v33 = fsub(v34, v14)
-			v31 = fmul(v32, v33)
-			v33 = u_34
-			v32 = fmul(v33, v14)
-			v18 = fadd(v31, v32)
-			v31 = 1065353216
-			v19 = fsub(v31, v17)
-			v20 = fmul(v19, v19)
-			v31 = fmul(v20, v20)
-			v21 = fmul(v31, v19)
-			v35 = 1065353216
-			v34 = fsub(v35, v10)
-			v33 = fmax(v34, v15)
-			v32 = fsub(v33, v15)
-			v31 = fmul(v32, v21)
-			v19 = fadd(v15, v31)
-			v35 = 1065353216
-			v34 = fsub(v35, v10)
-			v33 = fmax(v34, v16)
-			v32 = fsub(v33, v16)
-			v31 = fmul(v32, v21)
-			v20 = fadd(v16, v31)
-			v35 = 1065353216
-			v34 = fsub(v35, v10)
-			v33 = fmax(v34, v18)
-			v32 = fsub(v33, v18)
-			v31 = fmul(v32, v21)
-			v22 = fadd(v18, v31)
-			v31 = 1065353216
-			v21 = fsub(v31, v10)
-			v31 = 1026430075
-			v33 = 1021396910
-			v32 = fmul(v33, v10)
-			v27 = fsub(v31, v32)
-			v31 = 1065688760
-			v33 = 1058172568
-			v32 = fmul(v33, v10)
-			v28 = fsub(v31, v32)
-			v31 = 3173242634
-			v33 = 1018444120
-			v32 = fmul(v33, v10)
-			v29 = fadd(v31, v32)
-			v33 = fmul(v21, v21)
-			v36 = 3239344865
-			v35 = fmul(v36, v17)
-			v34 = fexp2(v35)
-			v32 = fmin(v33, v34)
-			v31 = fmul(v32, v21)
-			v10 = fadd(v31, v27)
-			v32 = 3213172408
-			v31 = fmul(v32, v10)
-			v17 = fadd(v31, v28)
-			v32 = 1065688760
-			v31 = fmul(v32, v10)
-			v21 = fadd(v31, v29)
-			v33 = u_44
-			v34 = u_45
-			v32 = fmul(v33, v34)
-			v31 = fmul(v32, 1050868100)
-			v33 = 1065353216
-			v32 = fsub(v33, v14)
-			v10 = fmul(v31, v32)
-			v31 = u_44
-			v32 = u_46
-			v14 = fmul(v31, v32)
+			v20 = fsub(v33, v10)
+			v34 = 1025758986
+			v33 = fmul(v34, v20)
+			v35 = u_32
+			v34 = fmul(v35, v10)
+			v21 = fadd(v33, v34)
+			v34 = 1025758986
+			v33 = fmul(v34, v20)
+			v35 = u_33
+			v34 = fmul(v35, v10)
+			v22 = fadd(v33, v34)
+			v34 = 1025758986
+			v33 = fmul(v34, v20)
+			v35 = u_34
+			v34 = fmul(v35, v10)
+			v23 = fadd(v33, v34)
 			v33 = u_36
-			v37 = u_32
-			v36 = fmul(v23, v37)
-			v38 = 1065353216
-			v37 = fsub(v38, v19)
-			v35 = fmul(v36, v37)
-			v34 = fmul(v35, v10)
-			v32 = fadd(v33, v34)
-			v36 = fmul(v15, v17)
-			v35 = fadd(v36, v21)
-			v34 = fmul(v11, v35)
-			v33 = fmul(v34, v14)
-			v31 = fadd(v32, v33)
-			v0 = v31
+			v0 = v33
 			v33 = u_37
-			v37 = u_33
-			v36 = fmul(v24, v37)
-			v38 = 1065353216
-			v37 = fsub(v38, v20)
-			v35 = fmul(v36, v37)
-			v34 = fmul(v35, v10)
-			v32 = fadd(v33, v34)
-			v36 = fmul(v16, v17)
-			v35 = fadd(v36, v21)
-			v34 = fmul(v12, v35)
-			v33 = fmul(v34, v14)
-			v31 = fadd(v32, v33)
-			v1 = v31
+			v1 = v33
 			v33 = u_38
-			v37 = u_34
-			v36 = fmul(v25, v37)
-			v38 = 1065353216
-			v37 = fsub(v38, v22)
-			v35 = fmul(v36, v37)
-			v34 = fmul(v35, v10)
-			v32 = fadd(v33, v34)
-			v36 = fmul(v18, v17)
-			v35 = fadd(v36, v21)
-			v34 = fmul(v13, v35)
-			v33 = fmul(v34, v14)
-			v31 = fadd(v32, v33)
-			v2 = v31
-			v31 = u_35
-			v3 = v31
+			v2 = v33
+			v33 = u_35
+			v3 = v33
+			v24 = 0
+			v25 = 0
+			v26 = 0
+			v27 = 0
+			v28 = 0
+			v33 = u_44
+			v34 = 0
+			if f32 v33 > v34 then
+				v34 = u_47
+				v33 = fmul(v34, v11)
+				v35 = u_48
+				v34 = fmul(v35, v13)
+				v10 = fsub(v33, v34)
+				v34 = u_48
+				v33 = fmul(v34, v11)
+				v35 = u_47
+				v34 = fmul(v35, v13)
+				v24 = fadd(v33, v34)
+				v35 = v24
+				v36 = v10
+				v37 = v36
+				v38 = 0
+				if f32 v37 < v38 then
+					v37 = fneg(v37)
+				end
+				v38 = v35
+				v39 = 0
+				if f32 v38 < v39 then
+					v38 = fneg(v38)
+				end
+				v39 = v37
+				v40 = v38
+				v41 = 0
+				if f32 v38 > v37 then
+					v39 = v38
+					v40 = v37
+					v41 = 1
+				end
+				v42 = 0
+				v43 = 0
+				if f32 v39 > v43 then
+					v43 = frcp(v39)
+					v42 = fmul(v40, v43)
+				end
+				v43 = fmul(v42, v42)
+				v45 = 1065353216
+				v48 = 1067719234
+				v51 = 1053468377
+				v52 = fmul(v43, 1015786405)
+				v50 = fadd(v51, v52)
+				v49 = fmul(v43, v50)
+				v47 = fadd(v48, v49)
+				v46 = fmul(v43, v47)
+				v44 = fadd(v45, v46)
+				v46 = 1065353216
+				v49 = 1070515436
+				v52 = 1060894935
+				v53 = fmul(v43, 1034360340)
+				v51 = fadd(v52, v53)
+				v50 = fmul(v43, v51)
+				v48 = fadd(v49, v50)
+				v47 = fmul(v43, v48)
+				v45 = fadd(v46, v47)
+				v47 = fmul(v42, v44)
+				v48 = frcp(v45)
+				v46 = fmul(v47, v48)
+				v47 = 0
+				if u32 v41 != v47 then
+					v47 = 1070141403
+					v46 = fsub(v47, v46)
+				end
+				v47 = 0
+				if f32 v36 < v47 then
+					v47 = 1078530011
+					v46 = fsub(v47, v46)
+				end
+				v47 = 0
+				if f32 v35 < v47 then
+					v46 = fneg(v46)
+				end
+				v34 = v46
+				v33 = fmul(v34, 1042479491)
+				v25 = fadd(v33, 1056964608)
+				v36 = fmul(v10, v10)
+				v37 = fmul(v24, v24)
+				v35 = fadd(v36, v37)
+				v34 = fsqrt(v35)
+				v35 = v12
+				v36 = v35
+				v37 = 0
+				if f32 v36 < v37 then
+					v36 = fneg(v36)
+				end
+				v37 = v34
+				v38 = 0
+				if f32 v37 < v38 then
+					v37 = fneg(v37)
+				end
+				v38 = v36
+				v39 = v37
+				v40 = 0
+				if f32 v37 > v36 then
+					v38 = v37
+					v39 = v36
+					v40 = 1
+				end
+				v41 = 0
+				v42 = 0
+				if f32 v38 > v42 then
+					v42 = frcp(v38)
+					v41 = fmul(v39, v42)
+				end
+				v42 = fmul(v41, v41)
+				v44 = 1065353216
+				v47 = 1067719234
+				v50 = 1053468377
+				v51 = fmul(v42, 1015786405)
+				v49 = fadd(v50, v51)
+				v48 = fmul(v42, v49)
+				v46 = fadd(v47, v48)
+				v45 = fmul(v42, v46)
+				v43 = fadd(v44, v45)
+				v45 = 1065353216
+				v48 = 1070515436
+				v51 = 1060894935
+				v52 = fmul(v42, 1034360340)
+				v50 = fadd(v51, v52)
+				v49 = fmul(v42, v50)
+				v47 = fadd(v48, v49)
+				v46 = fmul(v42, v47)
+				v44 = fadd(v45, v46)
+				v46 = fmul(v41, v43)
+				v47 = frcp(v44)
+				v45 = fmul(v46, v47)
+				v46 = 0
+				if u32 v40 != v46 then
+					v46 = 1070141403
+					v45 = fsub(v46, v45)
+				end
+				v46 = 0
+				if f32 v35 < v46 then
+					v46 = 1078530011
+					v45 = fsub(v46, v45)
+				end
+				v46 = 0
+				if f32 v34 < v46 then
+					v45 = fneg(v45)
+				end
+				v33 = v45
+				v26 = fmul(v33, 1050868100)
+				v33 = u_49
+				v35 = 1065353216
+				v36 = u_49
+				v34 = fsub(v35, v36)
+				v26 = fmax(v26, v33)
+				v26 = fmin(v26, v34)
+				v33 = v25
+				v34 = v26
+				(v29, v30, v31, v32) = sample2d(irradiance, v33, v34)
+				v33 = 1065353216
+				v10 = fsub(v33, v18)
+				v24 = fmul(v10, v10)
+				v33 = fmul(v24, v24)
+				v24 = fmul(v33, v10)
+				v35 = u_44
+				v36 = u_45
+				v34 = fmul(v35, v36)
+				v33 = fmul(v34, 1050868100)
+				v10 = fmul(v33, v20)
+				v37 = 1065353216
+				v36 = fsub(v37, v19)
+				v35 = fmax(v36, v21)
+				v34 = fsub(v35, v21)
+				v33 = fmul(v34, v24)
+				v25 = fadd(v21, v33)
+				v37 = 1065353216
+				v36 = fsub(v37, v19)
+				v35 = fmax(v36, v22)
+				v34 = fsub(v35, v22)
+				v33 = fmul(v34, v24)
+				v26 = fadd(v22, v33)
+				v37 = 1065353216
+				v36 = fsub(v37, v19)
+				v35 = fmax(v36, v23)
+				v34 = fsub(v35, v23)
+				v33 = fmul(v34, v24)
+				v27 = fadd(v23, v33)
+				v37 = u_32
+				v36 = fmul(v29, v37)
+				v38 = 1065353216
+				v37 = fsub(v38, v25)
+				v35 = fmul(v36, v37)
+				v34 = fmul(v35, v10)
+				v33 = fadd(v0, v34)
+				v0 = v33
+				v37 = u_33
+				v36 = fmul(v30, v37)
+				v38 = 1065353216
+				v37 = fsub(v38, v26)
+				v35 = fmul(v36, v37)
+				v34 = fmul(v35, v10)
+				v33 = fadd(v1, v34)
+				v1 = v33
+				v37 = u_34
+				v36 = fmul(v31, v37)
+				v38 = 1065353216
+				v37 = fsub(v38, v27)
+				v35 = fmul(v36, v37)
+				v34 = fmul(v35, v10)
+				v33 = fadd(v2, v34)
+				v2 = v33
+				v35 = 1073741824
+				v34 = fmul(v35, v17)
+				v33 = fmul(v34, v11)
+				v25 = fsub(v33, v14)
+				v35 = 1073741824
+				v34 = fmul(v35, v17)
+				v33 = fmul(v34, v12)
+				v26 = fsub(v33, v15)
+				v35 = 1073741824
+				v34 = fmul(v35, v17)
+				v33 = fmul(v34, v13)
+				v27 = fsub(v33, v16)
+				v34 = u_47
+				v33 = fmul(v34, v25)
+				v35 = u_48
+				v34 = fmul(v35, v27)
+				v10 = fsub(v33, v34)
+				v34 = u_48
+				v33 = fmul(v34, v25)
+				v35 = u_47
+				v34 = fmul(v35, v27)
+				v24 = fadd(v33, v34)
+				v35 = v24
+				v36 = v10
+				v37 = v36
+				v38 = 0
+				if f32 v37 < v38 then
+					v37 = fneg(v37)
+				end
+				v38 = v35
+				v39 = 0
+				if f32 v38 < v39 then
+					v38 = fneg(v38)
+				end
+				v39 = v37
+				v40 = v38
+				v41 = 0
+				if f32 v38 > v37 then
+					v39 = v38
+					v40 = v37
+					v41 = 1
+				end
+				v42 = 0
+				v43 = 0
+				if f32 v39 > v43 then
+					v43 = frcp(v39)
+					v42 = fmul(v40, v43)
+				end
+				v43 = fmul(v42, v42)
+				v45 = 1065353216
+				v48 = 1067719234
+				v51 = 1053468377
+				v52 = fmul(v43, 1015786405)
+				v50 = fadd(v51, v52)
+				v49 = fmul(v43, v50)
+				v47 = fadd(v48, v49)
+				v46 = fmul(v43, v47)
+				v44 = fadd(v45, v46)
+				v46 = 1065353216
+				v49 = 1070515436
+				v52 = 1060894935
+				v53 = fmul(v43, 1034360340)
+				v51 = fadd(v52, v53)
+				v50 = fmul(v43, v51)
+				v48 = fadd(v49, v50)
+				v47 = fmul(v43, v48)
+				v45 = fadd(v46, v47)
+				v47 = fmul(v42, v44)
+				v48 = frcp(v45)
+				v46 = fmul(v47, v48)
+				v47 = 0
+				if u32 v41 != v47 then
+					v47 = 1070141403
+					v46 = fsub(v47, v46)
+				end
+				v47 = 0
+				if f32 v36 < v47 then
+					v47 = 1078530011
+					v46 = fsub(v47, v46)
+				end
+				v47 = 0
+				if f32 v35 < v47 then
+					v46 = fneg(v46)
+				end
+				v34 = v46
+				v33 = fmul(v34, 1042479491)
+				v25 = fadd(v33, 1056964608)
+				v36 = fmul(v10, v10)
+				v37 = fmul(v24, v24)
+				v35 = fadd(v36, v37)
+				v34 = fsqrt(v35)
+				v35 = v26
+				v36 = v35
+				v37 = 0
+				if f32 v36 < v37 then
+					v36 = fneg(v36)
+				end
+				v37 = v34
+				v38 = 0
+				if f32 v37 < v38 then
+					v37 = fneg(v37)
+				end
+				v38 = v36
+				v39 = v37
+				v40 = 0
+				if f32 v37 > v36 then
+					v38 = v37
+					v39 = v36
+					v40 = 1
+				end
+				v41 = 0
+				v42 = 0
+				if f32 v38 > v42 then
+					v42 = frcp(v38)
+					v41 = fmul(v39, v42)
+				end
+				v42 = fmul(v41, v41)
+				v44 = 1065353216
+				v47 = 1067719234
+				v50 = 1053468377
+				v51 = fmul(v42, 1015786405)
+				v49 = fadd(v50, v51)
+				v48 = fmul(v42, v49)
+				v46 = fadd(v47, v48)
+				v45 = fmul(v42, v46)
+				v43 = fadd(v44, v45)
+				v45 = 1065353216
+				v48 = 1070515436
+				v51 = 1060894935
+				v52 = fmul(v42, 1034360340)
+				v50 = fadd(v51, v52)
+				v49 = fmul(v42, v50)
+				v47 = fadd(v48, v49)
+				v46 = fmul(v42, v47)
+				v44 = fadd(v45, v46)
+				v46 = fmul(v41, v43)
+				v47 = frcp(v44)
+				v45 = fmul(v46, v47)
+				v46 = 0
+				if u32 v40 != v46 then
+					v46 = 1070141403
+					v45 = fsub(v46, v45)
+				end
+				v46 = 0
+				if f32 v35 < v46 then
+					v46 = 1078530011
+					v45 = fsub(v46, v45)
+				end
+				v46 = 0
+				if f32 v34 < v46 then
+					v45 = fneg(v45)
+				end
+				v33 = v45
+				v26 = fmul(v33, 1050868100)
+				v33 = u_50
+				v35 = 1065353216
+				v36 = u_50
+				v34 = fsub(v35, v36)
+				v26 = fmax(v26, v33)
+				v26 = fmin(v26, v34)
+				v33 = u_52
+				v27 = fmul(v19, v33)
+				v28 = ffloor(v27)
+				v33 = fadd(v28, 1065353216)
+				v34 = u_52
+				v10 = fmin(v33, v34)
+				v27 = fsub(v27, v28)
+				v37 = v25
+				v39 = fadd(v28, v26)
+				v40 = u_51
+				v38 = fmul(v39, v40)
+				(v33, v34, v35, v36) = sample2d(specular, v37, v38)
+				v29 = v33
+				v30 = v34
+				v31 = v35
+				v32 = v36
+				v24 = v29
+				v28 = v30
+				v17 = v31
+				v37 = v25
+				v39 = fadd(v10, v26)
+				v40 = u_51
+				v38 = fmul(v39, v40)
+				(v33, v34, v35, v36) = sample2d(specular, v37, v38)
+				v29 = v33
+				v30 = v34
+				v31 = v35
+				v32 = v36
+				v10 = fsub(v29, v24)
+				v10 = fma(v10, v27, v24)
+				v24 = fsub(v30, v28)
+				v24 = fma(v24, v27, v28)
+				v25 = fsub(v31, v17)
+				v25 = fma(v25, v27, v17)
+				v33 = 1065353216
+				v26 = fsub(v33, v19)
+				v35 = fmul(v26, v26)
+				v38 = 3239344865
+				v37 = fmul(v38, v18)
+				v36 = fexp2(v37)
+				v34 = fmin(v35, v36)
+				v33 = fmul(v34, v26)
+				v35 = 1026430075
+				v37 = 1021396910
+				v36 = fmul(v37, v19)
+				v34 = fsub(v35, v36)
+				v27 = fadd(v33, v34)
+				v34 = 3213172408
+				v33 = fmul(v34, v27)
+				v35 = 1065688760
+				v37 = 1058172568
+				v36 = fmul(v37, v19)
+				v34 = fsub(v35, v36)
+				v26 = fadd(v33, v34)
+				v34 = 1065688760
+				v33 = fmul(v34, v27)
+				v35 = 3173242634
+				v37 = 1018444120
+				v36 = fmul(v37, v19)
+				v34 = fadd(v35, v36)
+				v27 = fadd(v33, v34)
+				v33 = u_44
+				v34 = u_46
+				v28 = fmul(v33, v34)
+				v37 = fmul(v21, v26)
+				v36 = fadd(v37, v27)
+				v35 = fmul(v10, v36)
+				v34 = fmul(v35, v28)
+				v33 = fadd(v0, v34)
+				v0 = v33
+				v37 = fmul(v22, v26)
+				v36 = fadd(v37, v27)
+				v35 = fmul(v24, v36)
+				v34 = fmul(v35, v28)
+				v33 = fadd(v1, v34)
+				v1 = v33
+				v37 = fmul(v23, v26)
+				v36 = fadd(v37, v27)
+				v35 = fmul(v25, v36)
+				v34 = fmul(v35, v28)
+				v33 = fadd(v2, v34)
+				v2 = v33
+			end
+			v35 = u_59
+			v36 = 0
+			v34 = cmp f32 v35 > v36
+			v36 = 0
+			v35 = cmp f32 v18 > v36
+			v33 = v34 & v35
+			v34 = 0
+			if u32 v33 != v34 then
+				v37 = u_56
+				v38 = u_56
+				v36 = fmul(v37, v38)
+				v38 = u_57
+				v39 = u_57
+				v37 = fmul(v38, v39)
+				v35 = fadd(v36, v37)
+				v37 = u_58
+				v38 = u_58
+				v36 = fmul(v37, v38)
+				v34 = fadd(v35, v36)
+				v33 = fmax(v34, 869711765)
+				v10 = frsq(v33)
+				v33 = u_56
+				v24 = fmul(v33, v10)
+				v33 = u_57
+				v25 = fmul(v33, v10)
+				v33 = u_58
+				v26 = fmul(v33, v10)
+				v33 = 1065353216
+				v36 = fmul(v11, v24)
+				v37 = fmul(v12, v25)
+				v35 = fadd(v36, v37)
+				v36 = fmul(v13, v26)
+				v34 = fadd(v35, v36)
+				v27 = fmin(v33, v34)
+				v33 = 0
+				if f32 v27 > v33 then
+					v34 = fmul(v14, v24)
+					v35 = fmul(v15, v25)
+					v33 = fadd(v34, v35)
+					v34 = fmul(v16, v26)
+					v28 = fadd(v33, v34)
+					v35 = 1073741824
+					v37 = 1073741824
+					v36 = fmul(v37, v28)
+					v34 = fadd(v35, v36)
+					v33 = fmax(v34, 869711765)
+					v10 = frsq(v33)
+					v33 = 1065353216
+					v35 = fadd(v18, v27)
+					v34 = fmul(v35, v10)
+					v24 = fmin(v33, v34)
+					v34 = 1065353216
+					v37 = 1065353216
+					v36 = fadd(v37, v28)
+					v35 = fmul(v36, v10)
+					v33 = fsub(v34, v35)
+					v10 = fsat(v33)
+					v35 = fmul(v10, v10)
+					v34 = fmul(v35, v10)
+					v33 = fmul(v34, v10)
+					v10 = fmul(v33, v10)
+					v33 = 1027101164
+					v34 = 1065353216
+					v25 = fmax(v19, v33)
+					v25 = fmin(v25, v34)
+					v34 = fmul(v25, v25)
+					v33 = fmul(v34, v25)
+					v25 = fmul(v33, v25)
+					v34 = 1065353216
+					v35 = fmul(v24, v24)
+					v33 = fsub(v34, v35)
+					v35 = fmul(v25, v24)
+					v34 = fmul(v35, v24)
+					v26 = fadd(v33, v34)
+					v39 = 1065353216
+					v38 = fsub(v39, v25)
+					v37 = fmul(v38, v18)
+					v36 = fmul(v37, v18)
+					v35 = fadd(v25, v36)
+					v34 = fsqrt(v35)
+					v33 = fmul(v27, v34)
+					v40 = 1065353216
+					v39 = fsub(v40, v25)
+					v38 = fmul(v39, v27)
+					v37 = fmul(v38, v27)
+					v36 = fadd(v25, v37)
+					v35 = fsqrt(v36)
+					v34 = fmul(v18, v35)
+					v28 = fadd(v33, v34)
+					v33 = fmul(v25, 1056964608)
+					v36 = fmul(v26, v26)
+					v35 = fmul(v36, v28)
+					v34 = frcp(v35)
+					v28 = fmul(v33, v34)
+					v34 = u_59
+					v33 = fmul(v27, v34)
+					v27 = fmul(v33, 1050868099)
+					v35 = 1065353216
+					v34 = fsub(v35, v10)
+					v33 = fmul(v34, v21)
+					v24 = fadd(v10, v33)
+					v35 = 1065353216
+					v34 = fsub(v35, v10)
+					v33 = fmul(v34, v22)
+					v25 = fadd(v10, v33)
+					v35 = 1065353216
+					v34 = fsub(v35, v10)
+					v33 = fmul(v34, v23)
+					v26 = fadd(v10, v33)
+					v36 = u_60
+					v35 = fmul(v27, v36)
+					v40 = 1065353216
+					v39 = fsub(v40, v24)
+					v38 = fmul(v39, v20)
+					v39 = u_32
+					v37 = fmul(v38, v39)
+					v38 = fmul(v24, v28)
+					v36 = fadd(v37, v38)
+					v34 = fmul(v35, v36)
+					v33 = fadd(v0, v34)
+					v0 = v33
+					v36 = u_61
+					v35 = fmul(v27, v36)
+					v40 = 1065353216
+					v39 = fsub(v40, v25)
+					v38 = fmul(v39, v20)
+					v39 = u_33
+					v37 = fmul(v38, v39)
+					v38 = fmul(v25, v28)
+					v36 = fadd(v37, v38)
+					v34 = fmul(v35, v36)
+					v33 = fadd(v1, v34)
+					v1 = v33
+					v36 = u_62
+					v35 = fmul(v27, v36)
+					v40 = 1065353216
+					v39 = fsub(v40, v26)
+					v38 = fmul(v39, v20)
+					v39 = u_34
+					v37 = fmul(v38, v39)
+					v38 = fmul(v26, v28)
+					v36 = fadd(v37, v38)
+					v34 = fmul(v35, v36)
+					v33 = fadd(v2, v34)
+					v2 = v33
+				end
+			end
 			end_shader
 		end
 
@@ -2793,7 +3026,7 @@ contract _hydro_cb_178
 		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=70f5bc3d91793e8dbf71811e8a92772cdc2e9815d6d2b7fdb9daad9a25efc25e
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=0d905b807b4933cd973584841f22a57482398a22ce40f088f2e66d8bace5c787
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=1636444d85e0a2ef05ac32320d715f7a089c6e39ce5b489927aef12df386d011
-		// @hydro-input kind=hydro path=std/bifrost/environment.hydro ver=1.0.0 blake3=0ea42a534e1098d0929aa1e51afb046152b48c5915679643c703ff161f53c4c9
+		// @hydro-input kind=hydro path=std/bifrost/environment.hydro ver=1.0.0 blake3=f63611e9757b352c15072e375aa4403e6ac41b57c5bf80128b9f395b77268867
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=295eb4c9ec00fa3316015d7b7c0787692560bf383e30f65c450f451418f313e5
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb

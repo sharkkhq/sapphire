@@ -3,7 +3,7 @@
 # Proves:
 #   1. Hydro check + 6-ABI pin-safe contract, lint & fmt proofs on std/bifrost/gpu_particles.asm
 #   2. 0-byte import proof
-#   3. 12-target portable compute shader lowering for both `particle_step_cs` and
+#   3. 12-target portable compute shader lowering for `particle_step_cs`, `particle_sort_cs` and
 #      `particle_expand_billboards_cs` (shader_ir, amd_rdna2/3, spirv10, adreno_a7xx,
 #      intel_gen12/xe2, nvidia_sm80, apple_msl, dxil, cpu_x64_avx2, cpu_a64_neon)
 #   4. Dual-arch (sysv_x64 + aapcs64 via QEMU) live execution on Bifrost CPU backend (shader_ir):
@@ -45,12 +45,13 @@ if [ "$ZERO_SZ" -ne 0 ]; then
 fi
 echo "PASS: 0-byte import"
 
-echo "=== 3. Portable Compute Shader Lowering (12 Targets x 2 Shaders) ==="
+echo "=== 3. Portable Compute Shader Lowering (12 Targets x 3 Shaders) ==="
 for tgt in shader_ir amd_rdna2 amd_rdna3 spirv10 adreno_a7xx intel_gen12 intel_xe2 nvidia_sm80 apple_msl dxil cpu_x64_avx2 cpu_a64_neon; do
 	cat > "$TMP/lower_$tgt.asm" <<EOF
 import "std/bifrost/gpu_particles.asm" as gp
 k_step: emit gp.particle_step_cs as $tgt
 k_expand: emit gp.particle_expand_billboards_cs as $tgt
+k_sort: emit gp.particle_sort_cs as $tgt
 EOF
 	"$SAP" build -t sysv_x64 "$TMP/lower_$tgt.asm" -o "$TMP/lower_$tgt.bin"
 	SZ=$(wc -c < "$TMP/lower_$tgt.bin")
@@ -59,7 +60,7 @@ EOF
 		exit 1
 	fi
 done
-echo "PASS: 12-target lowering (particle_step_cs + particle_expand_billboards_cs)"
+echo "PASS: 12-target lowering (particle_step_cs + particle_expand_billboards_cs + particle_sort_cs)"
 
 echo "=== 4. Building Shared Hydro Test Suite ==="
 cat > "$TMP/test_runner.hydro" <<'EOF'
@@ -78,6 +79,7 @@ export struct TestArgs
 	_pad0:        u32
 	prog:         bt.Program
 	expand_prog:  bt.Program
+	sort_prog:    bt.Program
 	game_vs_prog: bt.Program
 	game_fs_prog: bt.Program
 end
@@ -240,7 +242,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	local cfg: gp.GpuParticlesConfig = {
 		dev           = &dev,
 		step_pipe     = pipe,
-		max_particles = 96,
+		max_particles = 160,
 		flags         = 0
 	}
 	if gp.init(&gps, &cfg) ~= bt.OK then return 14 end
@@ -256,7 +258,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	local sys_gpu: anim.ParticleSystem = { ..0 }
 	local sys_small: anim.ParticleSystem = { ..0 }
 	if anim.particle_system_init(&sys_cpu, cpu_buf, 128, 0x123456789ABCDEF0) ~= anim.OK then return 15 end
-	if anim.particle_system_init(&sys_gpu, gpu_buf, 128, 0x123456789ABCDEF0) ~= anim.OK then return 16 end
+	if anim.particle_system_init(&sys_gpu, gpu_buf, 192, 0x123456789ABCDEF0) ~= anim.OK then return 16 end
 	if anim.particle_system_init(&sys_small, small_buf, 4, 1) ~= anim.OK then return 17 end
 
 	local grav: three.Vec3 = { x = 0.5, y = -9.81, z = -1.25 }
@@ -407,7 +409,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	sys_gpu.next_id = sys_cpu.next_id
 
 	// Upload OOM test (if we temporarily exceed max_particles)
-	sys_gpu.count = 97
+	sys_gpu.count = 161
 	if gp.upload(&gps, &sys_gpu) ~= bt.ERR_OOM then return 32 end
 	sys_gpu.count = 82
 
@@ -667,7 +669,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 
 	// Negative record_expand / record_draw checks
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 208 end
-	local bad_ex: gp.GpuParticleExpandDesc = { cam = nil, pick_base = 0, flags = 2, barrier = 0, _pad0 = 0 }
+	local bad_ex: gp.GpuParticleExpandDesc = { cam = nil, pick_base = 0, flags = 2, barrier = 0, ..0 }
 	if gp.record_expand(&gps, &gpr, &cmd, &bad_ex) ~= bt.ERR_INVALID then return 209 end
 	local bad_cam: three.Camera = {
 		pos        = { x = nan_f, y = 0.0, z = 0.0 },
@@ -676,10 +678,10 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 		handedness = three.CAM_RH,
 		..0
 	}
-	bad_ex = { cam = &bad_cam, pick_base = 0, flags = 0, barrier = 0, _pad0 = 0 }
+	bad_ex = { cam = &bad_cam, pick_base = 0, flags = 0, barrier = 0, ..0 }
 	if gp.record_expand(&gps, &gpr, &cmd, &bad_ex) ~= bt.ERR_INVALID then return 210 end
 	local bad_custom_cam: three.Camera = { custom_view = 1, ..0 }
-	bad_ex = { cam = &bad_custom_cam, pick_base = 0, flags = 0, barrier = 0, _pad0 = 0 }
+	bad_ex = { cam = &bad_custom_cam, pick_base = 0, flags = 0, barrier = 0, ..0 }
 	if gp.record_expand(&gps, &gpr, &cmd, &bad_ex) ~= bt.ERR_INVALID then return 210 end
 	local bad_dr: gp.GpuParticleDrawDesc = { pipeline = { id = 0, gen = 0 }, tex_table_va = 0, binding_count = 0, _pad0 = 0 }
 	if gp.record_draw(&gpr, &cmd, &bad_dr) ~= bt.ERR_INVALID then return 211 end
@@ -697,7 +699,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	sys_gpu.count = 20
 	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 213 end
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 214 end
-	local ok_ex: gp.GpuParticleExpandDesc = { cam = nil, pick_base = 0, flags = 0, barrier = 0, _pad0 = 0 }
+	local ok_ex: gp.GpuParticleExpandDesc = { cam = nil, pick_base = 0, flags = 0, barrier = 0, ..0 }
 	if gp.record_expand(&gps, &gpr, &cmd, &ok_ex) ~= bt.ERR_OVERFLOW then return 215 end
 	if bf.finish(&cmd) ~= bt.OK then return 216 end
 
@@ -873,7 +875,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	pass_gpu.color[1] = { tex = pk_gpu.handle, load = bt.LOAD_CLEAR, store = bt.STORE_KEEP, clear_r = 0.0, clear_g = 0.0, clear_b = 0.0, clear_a = 0.0 }
 
 	local step_l: gp.GpuParticleStepDesc = { gravity = zero_grav, drag = 0.0, dt = 0.25, barrier = 0, _pad0 = 0 }
-	local ex_rh: gp.GpuParticleExpandDesc = { cam = &cam_rh, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, _pad0 = 0 }
+	local ex_rh: gp.GpuParticleExpandDesc = { cam = &cam_rh, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, ..0 }
 	local dr_rh: gp.GpuParticleDrawDesc = { pipeline = gfx_pipe, tex_table_va = 0, binding_count = 0, _pad0 = 0 }
 
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 230 end
@@ -984,7 +986,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	gu.light_dir_int[2] = -1.0
 	gu.light_dir_int[3] = 1.0
 
-	local ex_lh: gp.GpuParticleExpandDesc = { cam = &cam_lh, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, _pad0 = 0 }
+	local ex_lh: gp.GpuParticleExpandDesc = { cam = &cam_lh, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, ..0 }
 	local dr_lh: gp.GpuParticleDrawDesc = { pipeline = gfx_pipe_lh, tex_table_va = 0, binding_count = 0, _pad0 = 0 }
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 260 end
 	if gp.record_expand(&gps, &gpr, &cmd, &ex_lh) ~= bt.OK then return 261 end
@@ -1061,7 +1063,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 
 	local pass_rev: bt.Pass = pass_gpu
 	pass_rev.clear_depth = 0.0
-	local ex_rev: gp.GpuParticleExpandDesc = { cam = &cam_rev, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, _pad0 = 0 }
+	local ex_rev: gp.GpuParticleExpandDesc = { cam = &cam_rev, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, ..0 }
 	local dr_rev: gp.GpuParticleDrawDesc = { pipeline = gfx_pipe_rev, tex_table_va = 0, binding_count = 0, _pad0 = 0 }
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 281 end
 	if gp.record_expand(&gps, &gpr, &cmd, &ex_rev) ~= bt.OK then return 282 end
@@ -1248,7 +1250,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	local rcfg_big: gp.GpuParticleRenderConfig = {
 		dev           = &dev,
 		expand_pipe   = expand_pipe,
-		max_particles = 96,
+		max_particles = 160,
 		flags         = 0
 	}
 	if gp.render_init(&gpr_big, &rcfg_big) ~= bt.OK then return 317 end
@@ -1270,7 +1272,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 318 end
 
 	local step_mw: gp.GpuParticleStepDesc = { gravity = { x = 0.0, y = 0.0, z = 0.0 }, drag = 0.0, dt = 0.1, barrier = 0, _pad0 = 0 }
-	local ex_pb: gp.GpuParticleExpandDesc = { cam = &cam_rh, pick_base = 500, flags = 0, barrier = 0, _pad0 = 0 }
+	local ex_pb: gp.GpuParticleExpandDesc = { cam = &cam_rh, pick_base = 500, flags = 0, barrier = 0, ..0 }
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 319 end
 	if gp.record(&gps, &cmd, &step_mw) ~= bt.OK then return 320 end
 	if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.OK then return 321 end
@@ -1314,6 +1316,60 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	for p in 0 ..< 4096 do
 		if gpu_pk[p as usize] ~= ref_pk[p as usize] then return 339 end
 	end
+	// Odd length, repeated depths and holes: inspect all six words of each GPU quad.
+	local sort_desc: bt.ComputeDesc = { prog = args.sort_prog, ..0 }
+	local sort_pipe: bt.Handle = { ..0 }
+	if bf.new_compute(&dev, &sort_desc, &sort_pipe) ~= bt.OK then return 380 end
+	local read_desc: bt.BufferDesc = { size = 159 * 24, mem = bt.MEM_READBACK | bt.MEM_GPU, align = 64, ..0 }
+	local readback: bt.Buffer
+	if bf.new_buffer(&dev, &read_desc, &readback) ~= bt.OK then return 381 end
+	sys_gpu.count = 159
+	for i in 80 ..< 159 do
+		sys_gpu.particles[i] = sys_gpu.particles[i - 80]
+	end
+	for i in 0 ..< 159 do
+		// The unscaled diagonal depth would overflow for every live particle.
+		local coord = (2.5 + (((158 - i) % 5) as f32) * 0.1) * 1.0e38
+		sys_gpu.particles[i].pos.x = coord
+		sys_gpu.particles[i].pos.z = coord
+	end
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 382 end
+	ex_pb.sort_pipe = sort_pipe
+	local diagonal = cam_rh
+	diagonal.pos.x = diagonal.pos.z
+	ex_pb.cam = &diagonal
+	ex_pb.barrier = bt.BARRIER_ALL
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 383 end
+	if gp.record(&gps, &cmd, &step_mw) ~= bt.OK then return 384 end
+	if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.OK then return 385 end
+	local copy_indices: bt.Copy = { src_va = gpr_big.index_buf.gpu_va, dst_va = readback.gpu_va, bytes = read_desc.size, kind = bt.COPY_BUF_TO_BUF, ..0 }
+	if bf.copy(&cmd, &copy_indices) ~= bt.OK then return 386 end
+	if bf.finish(&cmd) ~= bt.OK then return 387 end
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_mw) ~= bt.OK then return 388 end
+	if bf.wait(&dev, &f_mw, 5000000000) ~= bt.OK then return 389 end
+	local sorted = readback.cpu_va as *const u32
+	local cursor: usize = 0
+	for depth in 0 ..< 6 do
+		for i in 0 ..< 159 do
+			local key = (158 - i) % 5
+			if i % 8 == 7 then key = 5 end
+			if key == depth then
+				local base = (i as u32) * 4
+				for k in 0 ..< 6 do
+					local expected = base
+					if key ~= 5 then
+						if k == 1 then expected = base + 1 end
+						if k == 2 or k == 4 then expected = base + 2 end
+						if k == 5 then expected = base + 3 end
+					end
+					if sorted[cursor] ~= expected then return 390 end
+					cursor = cursor + 1
+				end
+			end
+		end
+	end
+	bf.free_buffer(&dev, &readback)
+	bf.free_pipeline(&dev, ((sort_pipe.gen as u64) << 32) | (sort_pipe.id as u64))
 	if gp.render_destroy(&gpr_big) ~= bt.OK then return 332 end
 
 	// Cleanup
@@ -1367,6 +1423,10 @@ _start:
 			invoke smem.set
 			addr.near @t0, g_arena
 			mem64[stack + frame.args + tr.TestArgs.arena] = t0
+			addr_stack @a0, frame.args + tr.TestArgs.sort_prog
+			addr.near @a1, sort_stage
+			a2 = 1
+			invoke bf.bind_programs
 			movi @t0, bt.BACKEND_CPU
 			mem32[stack + frame.args + tr.TestArgs.kind] = t0:32
 			movi @t0, bt.ProgramKind.SHADER_IR
@@ -1427,6 +1487,15 @@ align 16
 sh_expand_ir:
 	emit gp.particle_expand_billboards_cs as shader_ir
 sh_expand_ir_end:
+
+align 16
+k_sort: emit gp.particle_sort_cs as shader_ir
+align 8
+sort_stage:
+	dword bt.ProgramKind.SHADER_IR, 0
+	qword k_sort - \$, k_sort.SIZE
+	fill 24, 0
+	dword 64, 1, 1, 2
 
 align 16
 sh_game_vs_ir:
@@ -1494,6 +1563,10 @@ _start:
 			invoke smem.set
 			addr.near @t0, g_arena
 			mem64[stack + frame.args + tr.TestArgs.arena] = t0
+			addr_stack @a0, frame.args + tr.TestArgs.sort_prog
+			addr.near @a1, sort_stage
+			a2 = 1
+			invoke bf.bind_programs
 			movi @t0, bt.BACKEND_AMD
 			mem32[stack + frame.args + tr.TestArgs.kind] = t0:32
 			movi @t0, bt.ProgramKind.NATIVE
@@ -1586,6 +1659,15 @@ k_particle_amd:
 align 16
 k_expand_amd:
 	emit gp.particle_expand_billboards_cs as amd_rdna2
+
+align 16
+k_sort: emit gp.particle_sort_cs as amd_rdna2
+align 8
+sort_stage:
+	dword bt.ProgramKind.NATIVE, 0
+	qword k_sort - \$, k_sort.SIZE
+	dword k_sort.INSTRLEN, k_sort.FULLREGS, k_sort.CONSTVEC4S, k_sort.BUF_CBASE, k_sort.USER_CBASE, k_sort.BRANCHSTACK
+	dword k_sort.LOCAL_X, k_sort.LOCAL_Y, k_sort.LOCAL_Z, k_sort.NUM_BUFS
 
 align 16
 k_game_vs_amd:

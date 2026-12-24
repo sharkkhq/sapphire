@@ -4,13 +4,13 @@ Core describes hardware operations. Drivers encode them. Ergo chooses which oper
 
 - Preserve painter order and atomic capacity checks for 2D runs. Share miter edges and limit their reach by both adjacent fragment lengths, including partial dashes.
 - Keep Canvas picking and batch emission on the same resolved transforms and clips. UV-only animation must preserve resolved layout and restore the caller's page binding. In graph planning, preserve all outstanding reader stages through a write or slot reuse; a barrier mask is not a cross-queue fence.
-- Keep particle simulation independent of cameras. Sort transparent billboard indices only. Preserve birth order during compaction, and verify billboard normals against winding for both handednesses and reversed depth.
+- Keep particle simulation independent of cameras. Sort transparent billboard indices only, with source-slot ties and no simulation reordering. Barrier between GPU merge stages. Preserve birth order during compaction, and verify billboard normals against winding for both handednesses and reversed depth.
 - Preserve equal-key draw order and LOD payloads. Reuse opaque uniform bindings only within the same frame's pick replay; sort keys are temporary.
 - Terrain queries must interpolate the emitted triangles using rounded vertex positions, not the original heightfield.
 - Cull only known mesh bounds. Occluders are inscribed opaque volumes, never enclosing bounds. Select detail per camera and keep picking consistent with color.
 - Shadow depth is projected Z/W. Divide after interpolation. Apply projected PCF only to the owning spot, without replacing the directional camera. Instance maps use world rows and texture width, not parent bounds or draw count.
 - Use reflected Hydro slots and uniform spans. Stack dispatch parameters require `CAP_INLINE_COMPUTE`; never rewrite in-flight mappings. Keep simulation independent of compaction and synchronize before host reads.
-- Cluster indices follow enabled-light order. Test against the stock shader and size light storage as `capacity * LIGHT_TEX_ROWS * 4` floats. Keep temporal history distinct from the output, reset on discontinuities and sample outside divergent branches. Use `motion.attachment` to reject history on uncovered pixels; capture rigid transforms only after packing the frame.
+- Cluster indices follow enabled-light order. Test against the stock shader and size light storage as `capacity * LIGHT_TEX_ROWS * 4` floats. Keep temporal history distinct from the output, reset on discontinuities and sample outside divergent branches. Use `motion.attachment` to reject history on uncovered pixels; capture visible nodes only after packing the frame. Retain previous vertex positions and instance maps until motion rendering completes. Never sample missing history.
 - Hydro is the shader source. Keep light packing, uniforms and shader sampling in sync. Borrow immutable `ShaderPair` identities for the full pipeline-cache lifetime.
 
 - Keep `types.asm` data-only. Core owns resources, commands, synchronization, layout queries and presentation contracts. No rendering policy, codecs or vendor encodings.

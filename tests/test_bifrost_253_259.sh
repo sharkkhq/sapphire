@@ -726,9 +726,11 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	bad_image.width = 3
 	bad_image.pitch = 68
 	if bf.storage_image(&caps, &bad_image, bt.FMT_RGBA32F, &image) ~= bt.ERR_INVALID then return 165 end
-	bad_image.pitch = 64
-	bad_image.height = 0x4000000
-	if bf.storage_image(&caps, &bad_image, bt.FMT_RGBA32F, &image) ~= bt.OK or image.stride ~= 4 then return 166 end
+	// The final texel ends at 4 GiB; only the last row's padding exceeds it.
+	bad_image.width = 4
+	bad_image.pitch = 96
+	bad_image.height = 44739243
+	if bf.storage_image(&caps, &bad_image, bt.FMT_RGBA32F, &image) ~= bt.OK or image.stride ~= 6 then return 166 end
 	bad_image.height = bad_image.height + 1
 	if bf.storage_image(&caps, &bad_image, bt.FMT_RGBA32F, &image) ~= bt.ERR_OVERFLOW then return 167 end
 

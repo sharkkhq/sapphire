@@ -104,8 +104,18 @@ export struct GpuParticleExpandDesc
 	flags:     u32                 // +12  BILLBOARD_PICK_ID (0 or 1)
 	barrier:   u32                 // +16  post-dispatch barrier mask (0 => COMPUTE|TO_GFX)
 	_pad0:     u32                 // +20
+	sort_pipe: bt.Handle           // optional particle_sort_cs for transparent draws
 end
-const assert(sizeof(GpuParticleExpandDesc) == 24)
+const assert(sizeof(GpuParticleExpandDesc) == 32)
+
+struct SortUniforms
+	nx: f32
+	ny: f32
+	nz: f32
+	count: u32
+	half_span: u32
+	partner_mask: u32
+end
 
 export struct GpuParticleDrawDesc
 	pipeline:      bt.Handle // +0   graphics pipeline reading 48-byte `three.Vertex`
@@ -551,6 +561,50 @@ export shader compute particle_expand_billboards_cs, local=(64, 1, 1)
 	end
 end
 
+// Merge sorted runs by mirroring pairs, then halving the comparison distance.
+// Every pair puts the smaller key first, so omitted tail slots act as +infinity.
+export shader compute particle_sort_cs, local=(64, 1, 1)
+	uniform u: SortUniforms @ 0
+	buffer readonly particles: [_GpuParticleSlot] @ 0
+	buffer indices: [u32] @ 1
+	local lane: u32 = global_id.x
+	local right: u32 = lane + (lane & (0 - u.half_span)) + u.half_span
+	local left: u32 = right ^ u.partner_mask
+	if right < u.count then
+		local a = left * 6
+		local b = right * 6
+		// Expansion emits four vertices per slot and repeats the anchor for dead quads.
+		local anchor_a = indices[a]
+		local anchor_b = indices[b]
+		local next_a = indices[a + 1]
+		local next_b = indices[b + 1]
+		local ia = anchor_a >> 2
+		local ib = anchor_b >> 2
+		local dead_a = next_a == anchor_a
+		local dead_b = next_b == anchor_b
+		local za = particles[ia].px * u.nx + particles[ia].py * u.ny + particles[ia].pz * u.nz
+		local zb = particles[ib].px * u.nx + particles[ib].py * u.ny + particles[ib].pz * u.nz
+		if (dead_a and not dead_b) or (dead_a and dead_b and ia > ib) or (not dead_a and not dead_b and (za > zb or (za == zb and ia > ib))) then
+			indices[a] = anchor_b
+			indices[b] = anchor_a
+			indices[a + 1] = next_b
+			indices[b + 1] = next_a
+			// The second corner is odd for either winding. Reconstruct both
+			// triangles from the two loaded words instead of fetching eight more.
+			local diagonal_a = (next_a & 1) << 1
+			local diagonal_b = (next_b & 1) << 1
+			indices[a + 2] = anchor_b + diagonal_b
+			indices[a + 3] = anchor_b
+			indices[a + 4] = anchor_b + diagonal_b
+			indices[a + 5] = next_b ^ diagonal_b
+			indices[b + 2] = anchor_a + diagonal_a
+			indices[b + 3] = anchor_a
+			indices[b + 4] = anchor_a + diagonal_a
+			indices[b + 5] = next_a ^ diagonal_a
+		end
+	end
+end
+
 region text
 
 function _f32_is_finite(x: f32): bool
@@ -956,9 +1010,39 @@ export function render_destroy(gr: *GpuParticleRender): i32
 	return bt.OK
 end
 
-// Expands live particles from `gp.particle_buf` into GPU-resident billboard vertex
-// and index buffers without any host sync or readback. The known slot count lets
-// `record_draw` issue a direct indexed draw with no indirect argument buffer.
+function _sort_indices(gp: *const GpuParticles, gr: *GpuParticleRender, cmd: *bt.Cmd, desc: *const GpuParticleExpandDesc, right: *const three.Vec3, up: *const three.Vec3): i32
+	// A unit axis has L1 norm <= sqrt(3); halve it to keep finite depths finite.
+	local sign: f32 = 0.5
+	if desc.cam ~= nil and desc.cam.handedness == three.CAM_LH then sign = -0.5 end
+	local u: SortUniforms = {
+		nx = sign * (right.y * up.z - right.z * up.y),
+		ny = sign * (right.z * up.x - right.x * up.z),
+		nz = sign * (right.x * up.y - right.y * up.x),
+		count = gp.count, ..0
+	}
+	local disp: bt.Dispatch = {
+		pipeline = desc.sort_pipe, gx = (gp.count / 2 + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, gy = 1, gz = 1,
+		push_ptr = (&u) as u64, push_bytes = particle_sort_cs.u_WORDS * 4, ..0
+	}
+	disp.buf_va[particle_sort_cs.particles_SLOT] = gp.particle_buf.gpu_va
+	disp.buf_va[particle_sort_cs.indices_SLOT] = gr.index_buf.gpu_va
+	local run: u32 = 1
+	while run < gp.count do
+		u.half_span = run
+		u.partner_mask = run * 2 - 1
+		while u.half_span > 0 do
+			local rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE)
+			if rc ~= bt.OK then return rc end
+			rc = bf.dispatch(cmd, &disp)
+			if rc ~= bt.OK then return rc end
+			u.half_span = u.half_span >> 1
+			u.partner_mask = u.half_span
+		end
+		run = run * 2
+	end
+	return bt.OK
+end
+
 export function record_expand(gp: *const GpuParticles, gr: *GpuParticleRender, cmd: *bt.Cmd, desc: *const GpuParticleExpandDesc): i32
 	if not _gpu_particles_valid(gp) or not _gpu_particle_render_valid(gr) or cmd == nil or desc == nil then
 		return bt.ERR_INVALID
@@ -1016,7 +1100,11 @@ export function record_expand(gp: *const GpuParticles, gr: *GpuParticleRender, c
 		disp.buf_va[particle_expand_billboards_cs.verts_SLOT] = gr.vertex_buf.gpu_va
 		disp.buf_va[particle_expand_billboards_cs.indices_SLOT] = gr.index_buf.gpu_va
 
+		gr.count = 0
 		local rc = bf.dispatch(cmd, &disp)
+		if rc == bt.OK and desc.sort_pipe.gen ~= 0 and gp.count > 1 then
+			rc = _sort_indices(gp, gr, cmd, desc, &basis_r, &basis_u)
+		end
 		if rc ~= bt.OK then
 			return rc
 		end

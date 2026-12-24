@@ -152,8 +152,9 @@ export shader vertex standard_vs
 	clip.w = fma(u.mvp[15], p.w, clip.w)
 end
 
-// Linear HDR directional lighting: GGX distribution, height-correlated Smith
-// visibility and Schlick Fresnel. The stock vertex and material layouts apply.
+// Linear HDR direct lighting (directional key + optional point light): GGX
+// distribution, height-correlated Smith visibility and Schlick Fresnel. The
+// stock vertex and material layouts apply.
 export shader fragment physical_fs
 	uniform u: DrawUniforms @ 0
 	mrt 0, rgba
@@ -167,35 +168,64 @@ export shader fragment physical_fs
 	color.z = u.emissive_rough.z + diffuse * u.base_color.z
 	color.w = u.base_color.w
 	local inv_n: f32 = rsqrt(max(v.wnx * v.wnx + v.wny * v.wny + v.wnz * v.wnz, 0.0000001))
-	local inv_l: f32 = rsqrt(max(u.light_dir_int.x * u.light_dir_int.x + u.light_dir_int.y * u.light_dir_int.y + u.light_dir_int.z * u.light_dir_int.z, 0.0000001))
-	local nl: f32 = min(1.0, (v.wnx * u.light_dir_int.x + v.wny * u.light_dir_int.y + v.wnz * u.light_dir_int.z) * inv_n * inv_l)
-	if nl > 0.0 then
-		local vx: f32 = u.cam_pos_metal.x - v.wpx
-		local vy: f32 = u.cam_pos_metal.y - v.wpy
-		local vz: f32 = u.cam_pos_metal.z - v.wpz
-		local inv_v: f32 = rsqrt(max(vx * vx + vy * vy + vz * vz, 0.0000001))
-		local nv: f32 = min(1.0, (vx * v.wnx + vy * v.wny + vz * v.wnz) * inv_n * inv_v)
-		if nv > 0.0 then
-			local vl: f32 = (vx * u.light_dir_int.x + vy * u.light_dir_int.y + vz * u.light_dir_int.z) * inv_v * inv_l
-			local inv_h: f32 = rsqrt(max(2.0 + 2.0 * vl, 0.0000001))
-			local nh: f32 = min(1.0, (nv + nl) * inv_h)
-			local f: f32 = clamp(1.0 - (1.0 + vl) * inv_h, 0.0, 1.0)
-			f = f * f * f * f * f
-			local a: f32 = clamp(u.emissive_rough.w, 0.045, 1.0)
-			a = a * a * a * a
-			local d: f32 = (1.0 - nh * nh) + a * nh * nh
-			local g: f32 = nl * sqrt(a + (1.0 - a) * nv * nv) + nv * sqrt(a + (1.0 - a) * nl * nl)
-			local spec: f32 = a * 0.5 * rcp(d * d * g)
-			local energy: f32 = nl * u.light_dir_int.w * 0.318309886
-			local base: f32 = f + (1.0 - f) * 0.04 * (1.0 - metal)
-			local tint: f32 = (1.0 - f) * metal
-			local fr: f32 = base + tint * u.base_color.x
-			local fg: f32 = base + tint * u.base_color.y
-			local fb: f32 = base + tint * u.base_color.z
-			diffuse = 1.0 - metal
-			color.x = color.x + energy * u.light_col_amb.x * ((1.0 - fr) * diffuse * u.base_color.x + fr * spec)
-			color.y = color.y + energy * u.light_col_amb.y * ((1.0 - fg) * diffuse * u.base_color.y + fg * spec)
-			color.z = color.z + energy * u.light_col_amb.z * ((1.0 - fb) * diffuse * u.base_color.z + fb * spec)
+	local vx: f32 = u.cam_pos_metal.x - v.wpx
+	local vy: f32 = u.cam_pos_metal.y - v.wpy
+	local vz: f32 = u.cam_pos_metal.z - v.wpz
+	local inv_v: f32 = rsqrt(max(vx * vx + vy * vy + vz * vz, 0.0000001))
+	local nv: f32 = min(1.0, (vx * v.wnx + vy * v.wny + vz * v.wnz) * inv_n * inv_v)
+	if nv > 0.0 then
+		local a: f32 = clamp(u.emissive_rough.w, 0.045, 1.0)
+		a = a * a * a * a
+		diffuse = 1.0 - metal
+		if u.light_dir_int.w > 0.0 then
+			local inv_l: f32 = rsqrt(max(u.light_dir_int.x * u.light_dir_int.x + u.light_dir_int.y * u.light_dir_int.y + u.light_dir_int.z * u.light_dir_int.z, 0.0000001))
+			local nl: f32 = min(1.0, (v.wnx * u.light_dir_int.x + v.wny * u.light_dir_int.y + v.wnz * u.light_dir_int.z) * inv_n * inv_l)
+			if nl > 0.0 then
+				local vl: f32 = (vx * u.light_dir_int.x + vy * u.light_dir_int.y + vz * u.light_dir_int.z) * inv_v * inv_l
+				local inv_h: f32 = rsqrt(max(2.0 + 2.0 * vl, 0.0000001))
+				local nh: f32 = min(1.0, (nv + nl) * inv_h)
+				local f: f32 = clamp(1.0 - (1.0 + vl) * inv_h, 0.0, 1.0)
+				f = f * f * f * f * f
+				local d: f32 = (1.0 - nh * nh) + a * nh * nh
+				local g: f32 = nl * sqrt(a + (1.0 - a) * nv * nv) + nv * sqrt(a + (1.0 - a) * nl * nl)
+				local spec: f32 = a * 0.5 * rcp(d * d * g)
+				local energy: f32 = nl * u.light_dir_int.w * 0.318309886
+				local base: f32 = f + (1.0 - f) * 0.04 * diffuse
+				local tint: f32 = (1.0 - f) * metal
+				local fr: f32 = base + tint * u.base_color.x
+				local fg: f32 = base + tint * u.base_color.y
+				local fb: f32 = base + tint * u.base_color.z
+				color.x = color.x + energy * u.light_col_amb.x * ((1.0 - fr) * diffuse * u.base_color.x + fr * spec)
+				color.y = color.y + energy * u.light_col_amb.y * ((1.0 - fg) * diffuse * u.base_color.y + fg * spec)
+				color.z = color.z + energy * u.light_col_amb.z * ((1.0 - fb) * diffuse * u.base_color.z + fb * spec)
+			end
+		end
+		if u.pt_pos_int.w > 0.0 then
+			local px: f32 = u.pt_pos_int.x - v.wpx
+			local py: f32 = u.pt_pos_int.y - v.wpy
+			local pz: f32 = u.pt_pos_int.z - v.wpz
+			local dist2: f32 = px * px + py * py + pz * pz
+			local inv_p: f32 = rsqrt(max(dist2, 0.0000001))
+			local nl: f32 = min(1.0, (v.wnx * px + v.wny * py + v.wnz * pz) * inv_n * inv_p)
+			if nl > 0.0 then
+				local vl: f32 = (vx * px + vy * py + vz * pz) * inv_v * inv_p
+				local inv_h: f32 = rsqrt(max(2.0 + 2.0 * vl, 0.0000001))
+				local nh: f32 = min(1.0, (nv + nl) * inv_h)
+				local f: f32 = clamp(1.0 - (1.0 + vl) * inv_h, 0.0, 1.0)
+				f = f * f * f * f * f
+				local d: f32 = (1.0 - nh * nh) + a * nh * nh
+				local g: f32 = nl * sqrt(a + (1.0 - a) * nv * nv) + nv * sqrt(a + (1.0 - a) * nl * nl)
+				local spec: f32 = a * 0.5 * rcp(d * d * g)
+				local energy: f32 = nl * u.pt_pos_int.w * rcp(1.0 + 0.12 * dist2) * 0.318309886
+				local base: f32 = f + (1.0 - f) * 0.04 * diffuse
+				local tint: f32 = (1.0 - f) * metal
+				local fr: f32 = base + tint * u.base_color.x
+				local fg: f32 = base + tint * u.base_color.y
+				local fb: f32 = base + tint * u.base_color.z
+				color.x = color.x + energy * u.pt_col_pad.x * ((1.0 - fr) * diffuse * u.base_color.x + fr * spec)
+				color.y = color.y + energy * u.pt_col_pad.y * ((1.0 - fg) * diffuse * u.base_color.y + fg * spec)
+				color.z = color.z + energy * u.pt_col_pad.z * ((1.0 - fb) * diffuse * u.base_color.z + fb * spec)
+			end
 		end
 	end
 end
