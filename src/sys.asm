@@ -2,22 +2,11 @@
 
 if_abi darwin_a64
 	import "std/abi/darwin.asm" as dsys
-	alias try_remap = sysc.no_remap
 else
 	import "std/abi/linux.asm" as lsys
-	import "std/os/vm.asm" as vm
-	emit vm.text
-	alias try_remap = vm.remap
 end
 
-import "std/alloc/growth.asm" as growth
-emit growth.text
-alias next_capacity = growth.next_capacity
 include once "src/sys_common.asm" as sysc
-alias release_scratch = sysc.release_scratch
-alias release_compilation = sysc.release_compilation
-alias grow_array = sysc.grow_array
-alias release_array = sysc.release_array
 alias SolverProc = sysc.SolverProc
 SP_PID    = sysc.SP_PID
 SP_IN_WR  = sysc.SP_IN_WR

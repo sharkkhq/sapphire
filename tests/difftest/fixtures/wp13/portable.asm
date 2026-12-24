@@ -2,6 +2,11 @@
 pin state @ sysv_x64:r15, aapcs64:x28
 include once "tests/difftest/fixtures/wp12_env.asm" as sapphire
 include once "src/sys.asm" as sys
+include once "std/os/vm.asm" as vm
+include once "std/alloc/growth.asm" as growth
+emit vm.text
+emit growth.text
+include once "src/storage.asm" as storage
 include once "src/ieee.asm" as ieee
 include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp_contracts/wp13_stub_a64.asm" as a64_enc

@@ -1260,7 +1260,7 @@ host_main:
 							invoke sys.write_fd
 						end
 					end
-					invoke sys.release_compilation
+					invoke storage.release_compilation
 					t0 = mem64[stack + frame.ti]
 					t0 += 1
 					mem64[stack + frame.ti] = t0
@@ -4307,6 +4307,11 @@ msg_macho_sign_err: byte "error: --sign-macho requires an unsigned 64-bit Mach-O
 
 align 4
 include once "sys.asm"
+import "std/os/vm.asm" as vm
+import "std/alloc/growth.asm" as growth
+emit vm.text
+emit growth.text
+include once "storage.asm"
 align 4
 include once "cli.asm"
 align 4

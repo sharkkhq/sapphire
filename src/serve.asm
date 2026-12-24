@@ -5089,7 +5089,7 @@ run_serve_cmd:
 			a2 = llen
 			invoke _serve_dispatch
 
-			invoke sys.release_compilation
+			invoke storage.release_compilation
 
 			t0 = mem64[stack + frame.eof_f]
 			if t0 ~= 0 then

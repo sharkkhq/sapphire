@@ -78,6 +78,8 @@ _start:
 align 4
 include once "os_ruby.asm" as sys
 include once "os_ruby.asm" as sapphire
+include once "os_ruby.asm" as vm
+include once "storage.asm"
 align 4
 include once "cli.asm"
 align 4

@@ -746,13 +746,22 @@ IB_LEN = st.IB_LEN
 IB_MOD = st.IB_MOD
 IB_SIZE = st.IB_SIZE
 
-alias next_capacity = growth.next_capacity
+// Ruby capabilities have no remap operation. Use storage's live-word copy path.
+contract remap
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	stack_max 0
+	stack_net 0
+end
+align 4
+remap:
+	do
+		let result @ abi.ret0
+		result = 0
+		ret
+	end
+
 include once "src/sys_common.asm" as sysc
-alias try_remap = sysc.no_remap
-alias release_scratch = sysc.release_scratch
-alias release_compilation = sysc.release_compilation
-alias grow_array = sysc.grow_array
-alias release_array = sysc.release_array
 alias SolverProc = sysc.SolverProc
 SP_PID    = sysc.SP_PID
 SP_IN_WR  = sysc.SP_IN_WR
@@ -1178,7 +1187,7 @@ host_main:
 							invoke sys.write_fd
 						end
 					end
-					invoke sys.release_compilation
+					invoke storage.release_compilation
 					t0 = mem64[stack + frame.ti]
 					t0 += 1
 					mem64[stack + frame.ti] = t0

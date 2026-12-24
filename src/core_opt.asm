@@ -10641,7 +10641,7 @@ inline_tiny_callees:
 			a1 = 0
 			a2 = sapphire.SN_SIZE
 			a3 = mem64[stack + frame.new_len]
-			invoke sys.grow_array
+			invoke storage.grow_array
 			mem64[stack + frame.new_buf] = r0
 			mem64[stack + frame.new_capacity] = r1
 
@@ -10879,7 +10879,7 @@ inline_tiny_callees:
 			end
 			a0 = old_stmts
 			a2 = sapphire.SN_SIZE
-			invoke sys.release_array
+			invoke storage.release_array
 			r0 = mem64[stack + frame.inlined]
 			.ret:
 		end

@@ -2561,7 +2561,7 @@ add_stmt_region:
 				if t1 == 0 then
 					a3 = 64
 				end
-				invoke sys.grow_array
+				invoke storage.grow_array
 				mem64[s_reg + sapphire.RG_STMTS] = r0
 				mem64[s_reg + sapphire.RG_STMT_CAP] = r1
 			end
@@ -2616,7 +2616,7 @@ add_stmt_flat_grow:
 			a2 = sapphire.SN_SIZE
 			a3 = a1
 			a3 += 1
-			invoke sys.grow_array
+			invoke storage.grow_array
 			mem64[state + sapphire.ST_STMTS] = r0
 			mem64[state + sapphire.ST_STMT_CAP] = r1
 			t0 = mem64[state + sapphire.ST_STMT_LEN]

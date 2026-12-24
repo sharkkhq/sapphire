@@ -16022,7 +16022,7 @@ record_port_check:
 				if t0 == 0 then
 					a3 = 1024
 				end
-				invoke sys.grow_array
+				invoke storage.grow_array
 				mem64[state + sapphire.ST_PCHKS] = r0
 				mem64[state + sapphire.ST_PCHK_CAP] = r1
 			end
@@ -16368,7 +16368,7 @@ validate_port_checks:
 			if a0 ~= 0 then
 				a1 = mem64[state + sapphire.ST_PCHK_CAP]
 				a2 = PCHK_SIZE
-				invoke sys.release_array
+				invoke storage.release_array
 				t0 = 0
 				mem64[state + sapphire.ST_PCHKS] = t0
 				mem64[state + sapphire.ST_PCHK_LEN] = t0

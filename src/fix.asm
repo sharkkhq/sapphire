@@ -2870,7 +2870,7 @@ _verify_buf_all:
 			end
 
 			.vba_cleanup:
-			invoke sys.release_compilation
+			invoke storage.release_compilation
 
 			t0 = mem64[stack + frame.ti]
 			t0 += 1

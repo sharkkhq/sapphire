@@ -193,7 +193,7 @@ assemble_file:
 			a1 = 0
 			a2 = sapphire.SN_SIZE
 			movi @a3, core.STMT_MAX
-			invoke sys.grow_array
+			invoke storage.grow_array
 			mem64[state + sapphire.ST_STMTS] = r0
 			mem64[state + sapphire.ST_STMT_CAP] = r1
 			movi @a0, core.REG_MAX * sapphire.RG_SIZE
@@ -319,7 +319,7 @@ assemble_file:
 				goto .fail
 			end
 
-			invoke sys.release_scratch
+			invoke storage.release_scratch
 
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
 			if t0 == sapphire.FMT_OBJECT then

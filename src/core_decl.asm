@@ -4044,7 +4044,7 @@ emit_region_into_current:
 			a0 = arr
 			a1 = mem64[reg + sapphire.RG_STMT_CAP]
 			a2 = sapphire.SN_SIZE
-			invoke sys.release_array
+			invoke storage.release_array
 			t0 = 0
 			mem64[reg + sapphire.RG_STMTS] = t0
 			mem64[reg + sapphire.RG_STMT_CAP] = t0
@@ -4368,7 +4368,7 @@ expand_region_emits:
 			a0 = arr
 			a1 = mem64[stack + frame.old_capacity]
 			a2 = sapphire.SN_SIZE
-			invoke sys.release_array
+			invoke storage.release_array
 			t0 = mem64[stack + frame.old_act]
 			mem64[state + sapphire.ST_ACT_REG] = t0
 			.done:
