@@ -598,6 +598,13 @@ format_usage:
 				required:32 = mem8[caps + bt.FormatInfo.block_width]
 				if required == 1 then
 					required:32 = mem8[caps + bt.FormatInfo.bytes_per_block]
+					if kind == bt.BackendKind.AMD then
+						if required == 4 then
+							r0 |= bt.USAGE_MIP_WRITE
+						elseif required == 16 then
+							r0 |= bt.USAGE_MIP_WRITE
+						end
+					end
 					required &= 3
 					if required == 0 then
 						r0 |= bt.USAGE_STORAGE

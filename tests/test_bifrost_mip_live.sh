@@ -29,9 +29,13 @@ import "std/bifrost/scene.asm" as sc
 import "std/bifrost/ergo_assets.asm" as ast
 import "std/bifrost/ergo_pack_tex.asm" as epack
 
+import "std/bifrost/transfers.asm" as tiles
+
 export struct MipShaders
 	vs: bt.Program
 	fs: bt.Program
+	words: bt.Program
+	vectors: bt.Program
 end
 
 export struct MipRunArgs
@@ -140,7 +144,7 @@ function check_rgb(px: u32, r_lim: u32, g_lim: u32, b_lim: u32): bool
 		and b >= (b_lim & 0xFF) and b <= (b_lim >> 8))
 end
 
-function upload_rgba_chain(dev: *bt.Device, tex: *const bt.Texture, scratch: *u8): i32
+function mip_color(level: u32): u32
 	local cols: [7]u32
 	cols[0] = 0xFF0000FF // mip 0: Red
 	cols[1] = 0xFF00FF00 // mip 1: Green
@@ -149,12 +153,16 @@ function upload_rgba_chain(dev: *bt.Device, tex: *const bt.Texture, scratch: *u8
 	cols[4] = 0xFFFFFF00 // mip 4: Cyan
 	cols[5] = 0xFFFF00FF // mip 5: Magenta
 	cols[6] = 0xFFFFFFFF // mip 6: White
+	return cols[(level % 7) as usize]
+end
+
+function upload_rgba_chain(dev: *bt.Device, tex: *const bt.Texture, scratch: *u8): i32
 	local mips = tex.mip_levels
 	for m in 0 ..< mips do
 		local lay: bt.MipLayout = { ..0 }
 		local rc = bf.tex_mip_layout(dev, tex, m, &lay)
 		if rc ~= bt.OK then return rc end
-		fill_solid_rgba(scratch, lay.width, lay.height, cols[(m % 7) as usize])
+		fill_solid_rgba(scratch, lay.width, lay.height, mip_color(m))
 		local up: bt.TexMipUpload = {
 			src_ptr      = scratch as u64,
 			src_pitch    = lay.width * 4,
@@ -195,6 +203,81 @@ function upload_bc1_chain(dev: *bt.Device, tex: *const bt.Texture, scratch: *u8)
 	return bt.OK
 end
 
+// Compare every byte, including padding and untouched mip-tail gaps.
+function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShaders, reference: *u8, format: u32, pixel: u32, sampled: *const bt.Texture): i32
+	local desc: bt.TextureDesc = { width = 67, height = 39, format = format, mem = bt.MEM_GPU | bt.MEM_UPLOAD, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
+	if sampled == nil then
+		desc.width = 32
+		desc.height = 64
+	end
+	local image: bt.Texture
+	if bf.new_texture(dev, &desc, &image) ~= bt.OK then return 61 end
+	local base: bt.MipLayout
+	if bf.tex_mip_layout(dev, &image, 0, &base) ~= bt.OK then return 62 end
+	local bytes = base.byte_off + base.size_bytes
+	if bytes > 131072 or image.cpu_va == 0 then return 63 end
+	local _a = smem.set(reference, 165, bytes as usize)
+	local _b = smem.set(image.cpu_va as *u8, 165, bytes as usize)
+	local slab: bt.Slab
+	if bf.alloc_slab(dev, 65536, bt.MEM_UPLOAD | bt.MEM_GPU, &slab) ~= bt.OK then return 64 end
+	local src: bt.Buffer
+	bf.slice_buffer(&slab, 0, 65536, &src)
+	local words = src.cpu_va as *u32
+	for i in 0 ..< 16384 do words[i] = (i as u32) * 7919 + 1 end
+	local cd: bt.ComputeDesc = { prog = sh.words, ..0 }
+	if pixel == 16 then cd.prog = sh.vectors end
+	local pipelines: tiles.Pipelines = { ..0 }
+	local pipeline = &pipelines.words
+	if pixel == 16 then pipeline = &pipelines.vectors end
+	if bf.new_compute(dev, &cd, pipeline) ~= bt.OK then return 65 end
+	local cmd: bt.Cmd = { ..0 }
+	if bf.begin(dev, &cmd, ib) ~= bt.OK then return 66 end
+	local pitch = (desc.width + 5) * pixel
+	local short = src
+	short.size = (pitch * (desc.height - 1) + pixel * desc.width - 1) as u64
+	if tiles.record(&cmd, &pipelines, &short, pitch, &image, 0) ~= bt.ERR_OVERFLOW then return 67 end
+	short = src
+	short.gpu_va = image.gpu_va + base.byte_off
+	if tiles.record(&cmd, &pipelines, &short, pitch, &image, 0) ~= bt.ERR_INVALID then return 68 end
+	if tiles.record(&cmd, &pipelines, ib, pitch, &image, 0) ~= bt.ERR_INVALID then return 77 end
+	local stale = image
+	stale.handle.gen = 0
+	if tiles.record(&cmd, &pipelines, &src, pitch, &stale, 0) ~= bt.ERR_INVALID then return 78 end
+	if tiles.record(&cmd, &pipelines, &src, pitch, &image, image.mip_levels) ~= bt.ERR_INVALID then return 79 end
+	for level in 0 ..< image.mip_levels do
+		local offset = (level as u64) * 256
+		local slice: bt.Buffer
+		bf.slice_buffer(&slab, offset, 65536 - offset, &slice)
+		local upload: bt.TexMipUpload = { src_ptr = slice.cpu_va, src_pitch = pitch, mip_level = level, dst_override = reference as u64 }
+		if bf.upload_tex_mip(dev, &image, &upload) ~= bt.OK then return 69 end
+		if tiles.record(&cmd, &pipelines, &slice, pitch, &image, level) ~= bt.OK then return 70 end
+	end
+	// Hardware filtering below samples a separate chain populated only by compute.
+	if sampled ~= nil then
+		local offset: u64 = 32768
+		for level in 0 ..< sampled.mip_levels do
+			local w = sampled.width >> level
+			local h = sampled.height >> level
+			local length = (w * h * 4) as u64
+			local slice: bt.Buffer
+			if bf.slice_buffer(&slab, offset, length, &slice) ~= bt.OK then return 80 end
+			fill_solid_rgba(slice.cpu_va as *u8, w, h, mip_color(level))
+			if tiles.record(&cmd, &pipelines, &slice, w * 4, sampled, level) ~= bt.OK then return 81 end
+			offset = offset + length
+		end
+	end
+	if bf.barrier(&cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_HOST | bt.BARRIER_TO_GFX) ~= bt.OK then return 71 end
+	if bf.finish(&cmd) ~= bt.OK then return 72 end
+	local fence: bt.Fence = { ..0 }
+	if bf.submit(dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.OK then return 73 end
+	if bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 74 end
+	if smem.cmp(reference, image.cpu_va as *const u8, bytes as usize) ~= 0 then return 75 end
+	if bf.free_pipeline(dev, (pipeline.id as u64) | ((pipeline.gen as u64) << 32)) ~= bt.OK then return 76 end
+	bf.free_slab(dev, &slab)
+	bf.free_texture(dev, &image)
+	return 0
+end
+
 function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *MipReport): i32
 	local st = (arena + 0x010000) as *MipState
 	local scratch = (arena + 0x040000) as *u8
@@ -210,6 +293,11 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if bf.caps(dev, &caps) ~= bt.OK then out.err_code = 131; return 131 end
 	if (caps.flags & bt.CAP_MIP_VIEWS) == 0 then return 132 end
 	local has_bcn: bool = (caps.flags & bt.CAP_BCN) ~= 0
+	local can_write = caps.kind == bt.BACKEND_AMD
+	if ((bf.format_usage(&caps, bt.FMT_RGBA8) & bt.USAGE_MIP_WRITE) ~= 0) ~= can_write then return 133 end
+	if ((bf.format_usage(&caps, bt.FMT_RGBA32F) & bt.USAGE_MIP_WRITE) ~= 0) ~= can_write then return 134 end
+	if (bf.format_usage(&caps, bt.FMT_BC7) & bt.USAGE_MIP_WRITE) ~= 0 then return 135 end
+	if (bf.format_usage(&caps, bt.FMT_RGBA16F) & bt.USAGE_MIP_WRITE) ~= 0 then return 136 end
 
 	// 2. Guardrail (AMD): D32F multi-mip must return ERR_UNSUPPORTED
 	if caps.kind == bt.BACKEND_AMD then
@@ -230,6 +318,7 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	//    tex_npot: 96x48 RGBA8, full chain (7 mips)
 	local tex_rgba: bt.Texture = { ..0 }
 	local td_rgba: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_RGBA8, mem = bt.MEM_UPLOAD | bt.MEM_GPU, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
+	if can_write then td_rgba.mem = bt.MEM_GPU end
 	if bf.new_texture(dev, &td_rgba, &tex_rgba) ~= bt.OK then out.err_code = 16; return 16 end
 	if tex_rgba.mip_levels ~= 7 then out.err_code = 17; return 17 end
 
@@ -245,8 +334,8 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if bf.new_texture(dev, &td_npot, &tex_npot) ~= bt.OK then out.err_code = 20; return 20 end
 	if tex_npot.mip_levels ~= 7 then out.err_code = 21; return 21 end
 
-	// Upload all mip levels via portable bf.upload_tex_mip!
-	if upload_rgba_chain(dev, &tex_rgba, scratch) ~= bt.OK then out.err_code = 22; return 22 end
+	// Keep the sampled RGBA chain untouched until the GPU transfer on supported devices.
+	if not can_write and upload_rgba_chain(dev, &tex_rgba, scratch) ~= bt.OK then out.err_code = 22; return 22 end
 	if has_bcn then
 		if upload_bc1_chain(dev, &tex_bc1, scratch) ~= bt.OK then out.err_code = 23; return 23 end
 	end
@@ -348,6 +437,12 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if bf.alloc_slab(dev, 65536, bt.MEM_UPLOAD | bt.MEM_GPU, &ib_slab) ~= bt.OK then out.err_code = 251; return 251 end
 	local ib_buf: bt.Buffer = { ..0 }
 	bf.slice_buffer(&ib_slab, 0, 65536, &ib_buf)
+	if can_write then
+		local rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA8, 4, &tex_rgba)
+		if rc ~= 0 then return rc end
+		rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA32F, 16, nil)
+		if rc ~= 0 then return rc + 20 end
+	end
 
 	local vb_slab: bt.Slab = { ..0 }
 	if bf.alloc_slab(dev, 4096, bt.MEM_UPLOAD | bt.MEM_GPU, &vb_slab) ~= bt.OK then out.err_code = 26; return 26 end
@@ -611,7 +706,7 @@ export function run_mip_entry(args: *const MipRunArgs, out: *MipReport): i32
 	local rc = run_mip_test(&st.dev, args.sh, args.arena, out)
 	out.res_alive = st.dev.res_alive
 	bf.close(&st.dev)
-	if rc ~= 0 then return rc end
+	if rc ~= 0 then out.err_code = rc; return rc end
 	if out.res_alive ~= 0 then out.err_code = 90; return 90 end
 	return 0
 end
@@ -631,6 +726,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
+import "std/bifrost/transfers.asm" as tiles
 import "$TMP/mip_rt.asm" as rt
 
 org 0x400000
@@ -744,6 +840,10 @@ _start:
 			movi @t0, k_mip_fs.CONSTVEC4S
 			mem32[stack + frame.sh + rt.MipShaders.fs + bt.Program.const_vec4s] = t0:32
 
+			addr_stack @a0, frame.sh + rt.MipShaders.words
+			addr.near @a1, tile_programs
+			a2 = 2
+			invoke bf.bind_programs
 			t0:32 = bt.BackendKind.AMD
 			mem32[stack + frame.args + rt.MipRunArgs.kind] = t0:32
 			t0:32 = POWER_PREF
@@ -849,6 +949,9 @@ _start:
 align 256
 k_mip_vs: emit mip_vs as amd_rdna2
 
+emit tiles.shaders
+tile_programs: emit tiles.programs
+
 align 256
 k_mip_fs: emit mip_fs as amd_rdna2
 
@@ -865,6 +968,7 @@ emit ergo.anim
 emit ergo.assets
 emit ergo.pack_encode_deps
 emit ergo.pack
+emit tiles.text
 emit rt.text
 
 s_m0:   byte "RGBA_MIP0=0x"
@@ -953,6 +1057,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
+import "std/bifrost/transfers.asm" as tiles
 import "$TMP/mip_rt.asm" as rt
 
 if_gpu cpu_x64_avx2
@@ -1207,6 +1312,7 @@ emit ergo.anim
 emit ergo.assets
 emit ergo.pack_encode_deps
 emit ergo.pack
+emit tiles.text
 emit rt.text
 
 s_m0:   byte "RGBA_MIP0=0x"

@@ -261,6 +261,7 @@ alias USAGE_LINEAR = bt.USAGE_LINEAR
 alias USAGE_COLOR = bt.USAGE_COLOR
 alias USAGE_DEPTH = bt.USAGE_DEPTH
 alias USAGE_STORAGE = bt.USAGE_STORAGE
+alias USAGE_MIP_WRITE = bt.USAGE_MIP_WRITE
 alias storage_view = core.storage_view
 alias storage_image = core.storage_image
 alias copy_wc_to_wb      = core.copy_wc_to_wb

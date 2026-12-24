@@ -22,6 +22,7 @@ contract total_bytes
 end
 
 // Internal: GFX10.3 SW_4KB_S single mip info (tex*, mip, out_layout*, out_first_tail_and_pitch_blks*) -> ret0=Status
+// hydro: function mip_info(tex: *const bt.Texture, mip: u32, out: *bt.MipLayout, aux: *u64): i32
 contract mip_info
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0

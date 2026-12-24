@@ -1,0 +1,122 @@
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as bf
+import "std/bifrost/drivers/amd_layout.asm" as layout
+
+// Linear-to-SW_4KB_S writer for 4-byte texels (32x32 texel blocks = 4096 bytes = 1024 u32s).
+// Intra-block byte offset: [0:0, 1:0, 2:X0, 3:X1, 4:Y0, 5:Y1, 6:Y2, 7:X2, 8:Y3, 9:X3, 10:Y4, 11:X4]
+export shader compute tile_words, local=(8, 8, 1)
+	uniform width: u32 @ 0
+	uniform height: u32 @ 1
+	uniform src_stride_in_texels: u32 @ 2
+	uniform pitch_blocks: u32 @ 3
+	buffer readonly src: [u32] @ 0
+	buffer writeonly dst: [u32] @ 1
+
+	local x: u32 = global_id.x
+	local y: u32 = global_id.y
+	if x < width then
+		if y < height then
+			local blk_idx: u32 = (y >> 5) * pitch_blocks + (x >> 5)
+			local intra: u32 = (x & 3)
+				| ((y & 7) << 2)
+				| ((x & 4) << 3)
+				| ((y & 8) << 3)
+				| ((x & 8) << 4)
+				| ((y & 16) << 4)
+				| ((x & 16) << 5)
+			local dst_word: u32 = (blk_idx << 10) | intra
+			local src_word: u32 = y * src_stride_in_texels + x
+			dst[dst_word] = src[src_word]
+		end
+	end
+end
+
+// Linear-to-SW_4KB_S writer for 16-byte texels (16x16 texel blocks = 4096 bytes = 1024 u32s).
+// Intra-block byte offset: [0:0, 1:0, 2:0, 3:0, 4:Y0, 5:Y1, 6:X0, 7:X1, 8:Y2, 9:X2, 10:Y3, 11:X3]
+export shader compute tile_vectors, local=(8, 8, 1)
+	uniform width: u32 @ 0
+	uniform height: u32 @ 1
+	uniform src_stride_in_texels: u32 @ 2
+	uniform pitch_blocks: u32 @ 3
+	buffer readonly src: [u32x4] @ 0
+	buffer writeonly dst: [u32x4] @ 1
+
+	local x: u32 = global_id.x
+	local y: u32 = global_id.y
+	if x < width then
+		if y < height then
+			local blk_idx: u32 = (y >> 4) * pitch_blocks + (x >> 4)
+			local intra: u32 = (y & 3)
+				| ((x & 3) << 2)
+				| ((y & 4) << 2)
+				| ((x & 4) << 3)
+				| ((y & 8) << 3)
+				| ((x & 8) << 4)
+			dst[(blk_idx << 8) | intra] = src[y * src_stride_in_texels + x]
+		end
+	end
+end
+
+const assert(tile_words.src_SLOT == tile_vectors.src_SLOT)
+const assert(tile_words.dst_SLOT == tile_vectors.dst_SLOT)
+
+export struct Pipelines
+	words: bt.Handle
+	vectors: bt.Handle
+end
+
+region text
+
+// Borrow both resources until completion. The caller batches independent levels
+// and barriers once before the next consumer, not once per mip.
+export function record(cmd: *bt.Cmd, pipelines: *const Pipelines, src: *const bt.Buffer, pitch: u32, image: *const bt.Texture, level: u32): i32
+	if cmd == nil or pipelines == nil or src == nil or image == nil then return bt.ERR_INVALID end
+	local dev = cmd.dev as *const bt.Device
+	if dev == nil or image.gpu_va == 0 or src.gpu_va == 0 or (src.gpu_va & 3) ~= 0 then return bt.ERR_INVALID end
+	if dev.kind ~= bt.BACKEND_AMD then return bt.ERR_UNSUPPORTED end
+	if image.width == 0 or image.height == 0 or (image.gpu_va & 4095) ~= 0 then return bt.ERR_INVALID end
+	if image.mip_levels <= 1 then return bt.ERR_UNSUPPORTED end
+	local handle = (image.handle.id as u64) | ((image.handle.gen as u64) << 32)
+	local slot = bf.table_get(dev.state as *const bt.ResTable, handle, bt.RES_TEXTURE)
+	if slot == nil or slot.va ~= image.gpu_va or slot.w ~= image.width or slot.h ~= image.height then return bt.ERR_INVALID end
+	if (slot.flags >> 8) ~= image.mip_levels or ((slot.aux1 >> 32) as u32) ~= image.format then return bt.ERR_INVALID end
+	local info = bf.format_info(image.format)
+	if info == nil then return bt.ERR_INVALID end
+	local pixel = info.bytes_per_block as u32
+	if info.block_width ~= 1 or image.format == bt.FMT_D32F or (pixel ~= 4 and pixel ~= 16) then return bt.ERR_UNSUPPORTED end
+	local mip: bt.MipLayout
+	local aux: u64 = 0
+	local status = layout.mip_info(image, level, &mip, &aux)
+	if status ~= bt.OK then return status end
+	if mip.size_bytes == 0 or mip.size_bytes > 0x100000000 or (mip.width as u64) * (pixel as u64) ~= (mip.pitch as u64) then return bt.ERR_OVERFLOW end
+	if mip.byte_off > slot.size or mip.size_bytes > slot.size - mip.byte_off then return bt.ERR_OVERFLOW end
+	local pipeline = pipelines.words
+	if pixel == 16 then pipeline = pipelines.vectors end
+	if pipeline.gen == 0 or pitch < mip.pitch or pitch % pixel ~= 0 then return bt.ERR_INVALID end
+	local bytes = (pitch as u64) * ((mip.height - 1) as u64) + (mip.pitch as u64)
+	if bytes > src.size or bytes > 0x100000000 then return bt.ERR_OVERFLOW end
+	local dst = image.gpu_va + mip.byte_off
+	if dst < image.gpu_va or dst + mip.size_bytes < dst or src.gpu_va + bytes < src.gpu_va then return bt.ERR_OVERFLOW end
+	if src.gpu_va < dst + mip.size_bytes and dst < src.gpu_va + bytes then return bt.ERR_INVALID end
+	local command_end = cmd.ib_gpu_va + cmd.ib_cap
+	if command_end < cmd.ib_gpu_va then return bt.ERR_OVERFLOW end
+	if src.gpu_va < command_end and cmd.ib_gpu_va < src.gpu_va + bytes then return bt.ERR_INVALID end
+	if dst < command_end and cmd.ib_gpu_va < dst + mip.size_bytes then return bt.ERR_INVALID end
+	local args: [4]u32
+	args[0] = mip.width
+	args[1] = mip.height
+	args[2] = pitch / pixel
+	// Tail mips fit inside one tile, so both tile coordinates are zero.
+	args[3] = (aux as u32) >> 1
+	local dispatch: bt.Dispatch = {
+		pipeline = pipeline, gx = (mip.width + 7) >> 3, gy = (mip.height + 7) >> 3, gz = 1,
+		push_ptr = (&args[0]) as u64, push_bytes = 16, ..0
+	}
+	dispatch.buf_va[tile_words.src_SLOT] = src.gpu_va
+	dispatch.buf_va[tile_words.dst_SLOT] = dst
+	return bf.dispatch(cmd, &dispatch)
+end
+
+end

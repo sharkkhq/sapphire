@@ -111,12 +111,13 @@ FMT_ASTC_4X4      = 21
 FMT_ASTC_4X4_SRGB = 22
 FORMAT_COUNT = 23
 
-// Independent single-level texture uses. LINEAR means spatial filtering.
+// Independent texture uses. LINEAR means spatial filtering.
 USAGE_SAMPLE = 1
 USAGE_LINEAR = 2
 USAGE_COLOR = 4
 USAGE_DEPTH = 8
 USAGE_STORAGE = 16 // Single-level, linear, word-addressed compute buffer view.
+USAGE_MIP_WRITE = 32 // GPU buffer to native multi-level texture transfer.
 
 // Uncompressed formats occupy one texel per block. Sample requirements are capability bits.
 struct FormatInfo, layout=c
@@ -481,6 +482,9 @@ enum ResKind
 	PIPELINE = 3
 	SLAB = 4
 end
+
+RES_TEXTURE = 2
+assert RES_TEXTURE == ResKind.TEXTURE
 
 enum CmdState
 	IDLE = 0
