@@ -74,6 +74,23 @@ Run `bash tests/bench_bifrost_ergo.sh /tmp/ergo.json` for the 17 Hydro hot loops
 
 On Linux x86-64 with `perf` user-cycle access, AVX2 and live AMD, run `python3 tests/profile_bifrost.py --repeats 9 /tmp/bifrost-run` with a **new** output directory. Use `--suite bench_bifrost_ergo` for a CPU-only subset. The runner saves test logs, benchmark JSON and `profiles.json`. It records hardware counters once per native executable, then collects cycle samples and separate uninstrumented timings on repeated launches. Samples are attributed to the nearest preceding Sapphire map symbol, including test code and worker threads. Compare shares within a workload, not raw counts across workloads. The period varies by binary. Small fixtures are sensitive to sampling overhead. Compiler, shell and emulated target runs are excluded.
 
+### Draw and asset fast paths
+
+The single-target pick replay reuses the opaque color pass's uniform bindings, including custom bindings. It needs no second set of 256-byte draw slots. Sort scratch is temporary: after ordering, opaque keys can hold replay addresses. Static batches pack tint once per mesh and rebase u32 indices four at a time with a scalar tail. Billboards pack color and pick ID once per particle.
+
+MEX reads position and attribute records directly from the prepared streams. TEX decodes native mips directly into matching linear mappings, retaining CRC and codec checks. Budget codec workspace even on this path. Padded or tiled destinations and block conversion still need staging; compressed SPK entries also need space for the unpacked TEX.
+
+On the reference machine, seven alternating launches per revision (`033ca78d` vs `ac43410b`) gave these medians. All 17 Ergo checksums matched. The recording measurements overlap; the small difference isn't evidence of a frame-rate improvement.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| Static merge, 19,200 vertices | 842 us | 660 us |
+| 4,096 billboards | 441 us | 385 us |
+| 4,096 points | 248 us | 217 us |
+| 720p CPU record + submit, 1,000 draws | 158 us | 155 us |
+
+In five `bench_bifrost` profiles per revision, heap sifting fell from 13.1% to 9.8% of host samples. Corphish AquaJet decode with the 8- and 16-byte BCn transforms rose from 5,392 to 5,772 MiB/s and 6,441 to 6,909 MiB/s respectively. This isolates a highly compressible synthetic workload, not texture upload throughput: `tools/bench_corphish.py`'s `bench_corphish_one` with `bytes(range(256))*4096`, arguments `2, 1, 1, 17, facade, 0, 1, 100`, facade 9 or 10, median of nine runs.
+
 ### Reference measurements
 
 Ryzen 9 7950X, RX 6700 XT and Radeon 610M, Linux, renderer `1e87003e`, profiling harness `9805074c`. These are workload-specific observations, not CI thresholds or display frame rates. 26 native executables, nine profiles each, 352,931 user-cycle samples. No timing claims for other silicon.
