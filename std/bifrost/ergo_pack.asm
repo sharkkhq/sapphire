@@ -5883,12 +5883,12 @@ contract _hydro_cb_372
 		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=f6a56da38318b8af32f101b99375fba10cfb0049a4a84b503ff03189bc9f057f
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=0002f9abe7306b4becfc899a82840817b65332fe4fbba68cf59e08deb451c941
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=fc5381a8f6d4af31cb058f7b05b19029fa3a888fd6664b683420e8c8e487ba63
-		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=ca84f5507bf54d9f6be8a363c023f534375329861e1fb81b42ab1eeabb18e329
+		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=c4a4071ea8b3368b144c77a152a1fc67918bb192266d33a26925435772d6223d
 		// @hydro-input kind=hydro path=std/bifrost/ergo_pack.hydro ver=1.0.0 blake3=111f179c5ab90af22ce0512c0bb849433fc70418856151a6e3737bda8ed963d3
 		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=b31e71f7c515465dd00a66990d2bf4f795b4d0903dd93e14dff7161cd32ca1e2
-		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=886b990b6093186b6529330d65ac0edc5d2e9cbd3d56a6df47180aea643e7306
+		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=6a717f1ae945c139a9861fa1ff12b20b4062693d344b37bcab4d76935f374528
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=51f260bb8370f4655e0084010ded3129c82e804f386f6f230779a75f07c47eed
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=70301e56fc9822e3ac03acb247910d82e455c9ee3a9e3e06ebf5087f883f7b69
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8b0ed6cc59df79cbbd3b732003ee5c3b5b277686b6e826f30b88ab3661fb1b14
 		// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed

@@ -130,6 +130,8 @@ RDNA3_VOP3_MUL_LO_U32   = 0x32c
 RDNA_VOP3_LSHL_ADD_U32  = 0x346       // v_lshl_add_u32 (full-rate shift-add for pow2 local_dim)
 RDNA3_VOP3_LSHL_ADD_U32 = 0x246
 
+RDNA2_MIMG_IMAGE_STORE_2D = 0xf0000000 | (0x08 << 18) | (1 << 3) // GFX10.3, add dmask in bits 11:8
+
 // ---- Structured Control-Flow Frame Kinds ----
 RDNA_CF_IF         = 1
 RDNA_CF_IF_ELSE    = 2

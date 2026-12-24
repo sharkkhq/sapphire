@@ -329,7 +329,14 @@ if_abi linux
 					mem32[dev + AmdgpuDevice.gfx_rings] = t0:32
 					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.hw_ip_version_major]
 					mem32[dev + AmdgpuDevice.gfx_major] = t0:32
-					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.hw_ip_version_minor]
+					// The legacy HW_IP minor can report 0 for GFX10.3. Discovery packs major:minor:revision.
+					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.ip_discovery_version]
+					if t0:32 ~= 0 then
+						t0:32 >>= 8
+						t0:32 &= 255
+					else
+						t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.hw_ip_version_minor]
+					end
 					mem32[dev + AmdgpuDevice.gfx_minor] = t0:32
 					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.ib_start_alignment]
 					mem32[dev + AmdgpuDevice.ib_align] = t0:32

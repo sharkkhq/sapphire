@@ -36,6 +36,7 @@ export struct MipShaders
 	fs: bt.Program
 	words: bt.Program
 	vectors: bt.Program
+	image_words: bt.Program
 end
 
 export struct MipRunArgs
@@ -48,6 +49,8 @@ export struct MipRunArgs
 end
 
 export struct MipReport
+	buffer_ns: u64
+	image_ns: u64
 	rgba_mip:   [7]u32   // sampled center BGRA pixels for RGBA8 mips 0..6
 	trilinear:  u32      // sampled center BGRA pixel for LOD=0.5 trilinear
 	aniso_1x:   u32      // 8:1 oblique with 1x trilinear (expects mip 3 = Yellow)
@@ -204,7 +207,7 @@ function upload_bc1_chain(dev: *bt.Device, tex: *const bt.Texture, scratch: *u8)
 end
 
 // Compare every byte, including padding and untouched mip-tail gaps.
-function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShaders, reference: *u8, format: u32, pixel: u32, sampled: *const bt.Texture): i32
+function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShaders, reference: *u8, format: u32, pixel: u32, sampled: *const bt.Texture, elapsed: *u64): i32
 	local desc: bt.TextureDesc = { width = 67, height = 39, format = format, mem = bt.MEM_GPU | bt.MEM_UPLOAD, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
 	if sampled == nil then
 		desc.width = 32
@@ -219,7 +222,7 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 	local _a = smem.set(reference, 165, bytes as usize)
 	local _b = smem.set(image.cpu_va as *u8, 165, bytes as usize)
 	local slab: bt.Slab
-	if bf.alloc_slab(dev, 65536, bt.MEM_UPLOAD | bt.MEM_GPU, &slab) ~= bt.OK then return 64 end
+	if bf.alloc_slab(dev, 65536 + 16, bt.MEM_UPLOAD | bt.MEM_GPU, &slab) ~= bt.OK then return 64 end
 	local src: bt.Buffer
 	bf.slice_buffer(&slab, 0, 65536, &src)
 	local words = src.cpu_va as *u32
@@ -229,6 +232,13 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 	local pipelines: tiles.Pipelines = { ..0 }
 	local pipeline = &pipelines.words
 	if pixel == 16 then pipeline = &pipelines.vectors end
+	if format == bt.FMT_R32U then
+		cd.prog = sh.image_words
+		pipeline = &pipelines.image_words
+		cd.prog.isa_id = bt.ISA_AMD_RDNA3
+		if bf.new_compute(dev, &cd, pipeline) ~= bt.ERR_UNSUPPORTED then return 82 end
+		cd.prog = sh.image_words
+	end
 	if bf.new_compute(dev, &cd, pipeline) ~= bt.OK then return 65 end
 	local cmd: bt.Cmd = { ..0 }
 	if bf.begin(dev, &cmd, ib) ~= bt.OK then return 66 end
@@ -244,6 +254,7 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 	stale.handle.gen = 0
 	if tiles.record(&cmd, &pipelines, &src, pitch, &stale, 0) ~= bt.ERR_INVALID then return 78 end
 	if tiles.record(&cmd, &pipelines, &src, pitch, &image, image.mip_levels) ~= bt.ERR_INVALID then return 79 end
+	if bf.timestamp(&cmd, slab.gpu_va + 65536, 1) ~= bt.OK then return 83 end
 	for level in 0 ..< image.mip_levels do
 		local offset = (level as u64) * 256
 		local slice: bt.Buffer
@@ -252,6 +263,7 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 		if bf.upload_tex_mip(dev, &image, &upload) ~= bt.OK then return 69 end
 		if tiles.record(&cmd, &pipelines, &slice, pitch, &image, level) ~= bt.OK then return 70 end
 	end
+	if bf.timestamp(&cmd, slab.gpu_va + 65544, 1) ~= bt.OK then return 84 end
 	// Hardware filtering below samples a separate chain populated only by compute.
 	if sampled ~= nil then
 		local offset: u64 = 32768
@@ -271,6 +283,12 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 	local fence: bt.Fence = { ..0 }
 	if bf.submit(dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.OK then return 73 end
 	if bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 74 end
+	if elapsed ~= nil then
+		local ticks = (slab.cpu_va + 65536) as *const u64
+		local caps: bt.Caps
+		if bf.caps(dev, &caps) ~= bt.OK or caps.clock_hz == 0 or ticks[1] <= ticks[0] then return 85 end
+		elapsed.* = (ticks[1] - ticks[0]) * 1000000000 / caps.clock_hz
+	end
 	if smem.cmp(reference, image.cpu_va as *const u8, bytes as usize) ~= 0 then return 75 end
 	if bf.free_pipeline(dev, (pipeline.id as u64) | ((pipeline.gen as u64) << 32)) ~= bt.OK then return 76 end
 	bf.free_slab(dev, &slab)
@@ -438,10 +456,12 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	local ib_buf: bt.Buffer = { ..0 }
 	bf.slice_buffer(&ib_slab, 0, 65536, &ib_buf)
 	if can_write then
-		local rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA8, 4, &tex_rgba)
-		if rc ~= 0 then return rc end
-		rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA32F, 16, nil)
-		if rc ~= 0 then return rc + 20 end
+		local rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA8, 4, &tex_rgba, &out.buffer_ns)
+		if rc ~= 0 then out.err_code = rc; return rc end
+		rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_R32U, 4, &tex_rgba, &out.image_ns)
+		if rc ~= bt.OK then out.err_code = rc; return rc end
+		rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA32F, 16, nil, nil)
+		if rc ~= 0 then out.err_code = rc + 20; return rc + 20 end
 	end
 
 	local vb_slab: bt.Slab = { ..0 }
@@ -842,7 +862,7 @@ _start:
 
 			addr_stack @a0, frame.sh + rt.MipShaders.words
 			addr.near @a1, tile_programs
-			a2 = 2
+			a2 = 3
 			invoke bf.bind_programs
 			t0:32 = bt.BackendKind.AMD
 			mem32[stack + frame.args + rt.MipRunArgs.kind] = t0:32
@@ -932,6 +952,14 @@ _start:
 			movi @a1, s_np6_end - s_np6
 			a2:32 = mem32[stack + frame.rep + rt.MipReport.npot_mip + 12]
 			invoke _print_kv_hex
+			addr.near @a0, s_buffer_time
+			a1 = 10
+			a2 = mem64[stack + frame.rep + rt.MipReport.buffer_ns]
+			invoke _print_kv_dec
+			addr.near @a0, s_image_time
+			a1 = 9
+			a2 = mem64[stack + frame.rep + rt.MipReport.image_ns]
+			invoke _print_kv_dec
 			addr.near @a0, s_err
 			movi @a1, s_err_end - s_err
 			a2:32 = mem32[stack + frame.rep + rt.MipReport.err_code]
@@ -950,7 +978,11 @@ align 256
 k_mip_vs: emit mip_vs as amd_rdna2
 
 emit tiles.shaders
+emit tiles.image_shader
 tile_programs: emit tiles.programs
+emit tiles.image_program
+s_buffer_time: byte "BUFFER_NS="
+s_image_time: byte "IMAGE_NS="
 
 align 256
 k_mip_fs: emit mip_fs as amd_rdna2

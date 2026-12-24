@@ -408,6 +408,7 @@ export struct Scene
 	spot_rows: u64
 	spot_count: u32
 	cascade_count: u32
+	cascade_owners: u32
 	atlas_size: u32
 	cascade_near: f32
 	cascade_atlas: u64
@@ -2104,6 +2105,7 @@ export function Scene.init(self: *Scene, nodes_ptr: *SceneNode, node_cap: u32, l
 	self.spot_rows = 0
 	self.spot_count = 0
 	self.cascade_count = 0
+	self.cascade_owners = 0
 	self.atlas_size = 0
 	self.cascade_atlas = 0
 	self.cascade_rows = 0
@@ -2611,29 +2613,35 @@ end
 
 // Tight RGBA32F rows: position/intensity, color/range, direction/outer cosine,
 // inner cosine/kind/ambient/one-based shadow owner. Upload the returned width, not the storage capacity.
+// Spot and directional owners each count independently in enabled caster order.
 export function scene_pack_lights_tex(scene: *const Scene, dst: *f32, capacity: u32): (i32, u32)
 	if scene == nil or dst == nil then return bt.ERR_INVALID, 0 end
+	if scene.light_count > scene.light_cap or (scene.light_count ~= 0 and scene.lights == nil) then return bt.ERR_INVALID, 0 end
 	local width: u32 = 0
 	local spots: u32 = 0
-	local has_directional = false
+	local directions: u32 = 0
+	local multi_owner = scene.cascade_owners ~= 0
 	for i in 0 ..< scene.light_count do
 		local light = &scene.lights[i as usize]
 		if light.enabled == 0 then continue end
 		if light.cast_shadow ~= 0 then
 			if light.kind == LIGHT_SPOT then
 				spots = spots + 1
-			elseif light.kind == LIGHT_DIR and not has_directional then
-				has_directional = true
+			elseif light.kind == LIGHT_DIR then
+				directions = directions + 1
+				if directions > 1 and not multi_owner then return bt.ERR_UNSUPPORTED, 0 end
 			else
 				return bt.ERR_UNSUPPORTED, 0
 			end
 		end
 		width = width + 1
 	end
+	if multi_owner and directions ~= scene.cascade_owners then return bt.ERR_INVALID, 0 end
 	// Every one-based owner index must round-trip through the RGBA32F table.
-	if width > capacity or spots > 16777216 then return bt.ERR_OVERFLOW, width end
+	if width > capacity or spots > 16777216 or directions > 16777216 then return bt.ERR_OVERFLOW, width end
 	local stride = (width as usize) * 4
 	local spot_index: u32 = 0
+	local direction_index: u32 = 0
 	local col: usize = 0
 	for i in 0 ..< scene.light_count do
 		local lt = &scene.lights[i as usize]
@@ -2660,6 +2668,9 @@ export function scene_pack_lights_tex(scene: *const Scene, dst: *f32, capacity: 
 		if lt.kind == LIGHT_SPOT and lt.cast_shadow ~= 0 then
 			spot_index = spot_index + 1
 			dst[row + 3] = spot_index as f32
+		elseif lt.kind == LIGHT_DIR and lt.cast_shadow ~= 0 then
+			direction_index = direction_index + 1
+			dst[row + 3] = direction_index as f32
 		else
 			dst[row + 3] = lt.cast_shadow as f32
 		end
@@ -3318,7 +3329,7 @@ function build_frame_uniform_tail(out: *FrameUniformTail, scene: *const Scene, c
 		if lt.enabled ~= 0 then
 			out.active_lights = out.active_lights + 1
 			if lt.kind == LIGHT_SPOT and lt.cast_shadow ~= 0 then out.spot_scene = scene end
-			if lt.kind == LIGHT_DIR and lt.cast_shadow ~= 0 and scene.cascade_count ~= 0 and scene.atlas_size ~= 0 then
+			if lt.kind == LIGHT_DIR and lt.cast_shadow ~= 0 and scene.cascade_count ~= 0 and scene.atlas_size ~= 0 and scene.cascade_owners == 0 then
 				out.atlas_texel = 1.0 / (scene.atlas_size as f32)
 				local count = scene.cascade_count as f32
 				out.cascade_params = f32x4(1.0 / count, 0.0005, count, scene.cascade_near)
@@ -3842,6 +3853,10 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 				self.last_culled = self.last_culled + 1
 			else
 				if nd.cascade_rows ~= 0 then
+					if scene.cascade_owners ~= 0 then
+						bf.end_pass(cmd)
+						return bt.ERR_UNSUPPORTED
+					end
 					if check_atlas then
 						if bf.table_get(resources, scene.cascade_atlas, bt.RES_TEXTURE) == nil or bf.table_get(resources, scene.cascade_rows, bt.RES_TEXTURE) == nil then
 							bf.end_pass(cmd)

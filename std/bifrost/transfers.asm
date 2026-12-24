@@ -10,6 +10,16 @@ region text, align=16
 	emit_once kernels.text
 end
 
+if_gpu amd_rdna2
+	import "std/bifrost/drivers/amd_image.asm" as image
+	region image_shader, align=256
+		emit image.shader_code
+	end
+	region image_program, align=8
+		emit image.program
+	end
+end
+
 if_gpu amd
 	region programs, align=8
 		dword bt.ProgramKind.NATIVE, 0

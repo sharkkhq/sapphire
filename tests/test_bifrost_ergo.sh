@@ -386,6 +386,7 @@ export struct ErgoReport
 	host_repeat_ns: u64
 	mark_ns: u64
 	spots_ns: u64
+	directions_ns: u64
 	post_ns: u64
 	ui_ns: u64
 	culled_count:   u32
@@ -2294,6 +2295,48 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	if out.spots_ns == 0 then return 434 end
 	dbg.profiler_reset(&st.prof)
 	bf.free_texture(&st.dev, &spot_rows)
+	// Two directional owners: the red light covers the caster, green's split ends before it.
+	st.scene.light_count = 1
+	key.enabled = 1
+	key.color_hex = 0xff0000
+	if st.scene:add_directional_light(0.0, 0.0, -1.0, 0x00ff00, 3.0) ~= bt.OK then return 460 end
+	st.scene.lights[1].cast_shadow = 1
+	local owners: [2]post.ShadowCascadeOwner
+	owners[0] = { slices = &slices[1], count = 2, ..0 }
+	owners[1] = { slices = &slices[0], count = 1, ..0 }
+	local dirs: bt.Texture
+	td_meta.height = post.shadow_cascade_owner_rows(&owners[0], 2) as u32
+	if td_meta.height ~= 5 then return 474 end
+	if bf.new_texture(&st.dev, &td_meta, &dirs) ~= bt.OK then return 461 end
+	if st.renderer:begin_offscreen(&st.cmd, &probe_rt, &st.fctx) ~= bt.OK then return 462 end
+	st.scene:set_position(ind_h, 0.0, 0.0, -3.0)
+	if post.shadow_record_cascade_owners(&projector, &owners[0], 1, &dirs, &st.renderer, &st.scene, &st.fctx) ~= bt.ERR_INVALID then return 463 end
+	if post.shadow_record_cascade_owners(&projector, &owners[0], 2, &dirs, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 464 end
+	st.scene:set_position(ind_h, 0.0, 0.0, -4.0)
+	key.enabled = 0
+	local mismatch, _ = sc.scene_pack_lights_tex(&st.scene, &both[0], 2)
+	if mismatch ~= bt.ERR_INVALID then return 475 end
+	key.enabled = 1
+	local owners_rc, owners_width = sc.scene_pack_lights_tex(&st.scene, &both[0], 2)
+	if owners_rc ~= bt.OK or owners_width ~= 2 or both[27] ~= 1.0 or both[31] ~= 2.0 then return 465 end
+	if bf.upload_tex_mip(&st.dev, &lighting, &upload) ~= bt.OK then return 466 end
+	cm.shadow = nil
+	cm.spots = nil
+	cm.atlas = &projector.r32f_tex
+	cm.cascades = &dirs
+	if clusters.bind_maps(&st.dev, &table, &cm) ~= bt.OK then return 467 end
+	if clusters.set_shadow(cu, &st.scene, &cm) ~= bt.OK then return 468 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 0 then return 476 end
+	if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 469 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 1 then return 477 end
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 470 end
+	if st.renderer:end_offscreen(&st.fctx, &st.fence) ~= bt.OK then return 471 end
+	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 472 end
+	if ((pixels[128] >> 16) & 255) ~= (pixels[128] & 255) or ((pixels[128] >> 8) & 255) < 140 or ((pixels[208] >> 16) & 255) < 140 then return 473 end
+	out.directions_ns = dbg.profiler_delta_ns(&st.prof, 0, 1)
+	if out.directions_ns == 0 then return 478 end
+	dbg.profiler_reset(&st.prof)
+	bf.free_texture(&st.dev, &dirs)
 	st.scene.light_count = 1
 	bf.free_texture(&st.dev, &lighting)
 	bf.free_texture(&st.dev, &indices)
@@ -2305,7 +2348,7 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	st.renderer:set_custom_pass(custom_debug_cb, (&st.dctx) as u64)
 	if st.renderer:begin_offscreen(&st.cmd, &hdr_rt, &st.fctx) ~= bt.OK then return 382 end
 	if post.shadow_record_cascades(&projector, 1, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 412 end
-	if st.scene.spot_texel ~= 0.0 or st.scene.spot_target ~= 0 or st.scene.cascade_count ~= 3 then return 413 end
+	if st.scene.spot_texel ~= 0.0 or st.scene.spot_target ~= 0 or st.scene.cascade_count ~= 0 then return 413 end
 	if dbg.profiler_mark(&st.prof, &st.cmd, 0) < 0 then out.err_code = 127; return 127 end
 	if post.culler_record(&st.culler, &st.cmd, &st.cam, 10) ~= bt.OK then return 383 end
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 130; return 130 end
@@ -3126,6 +3169,10 @@ _start:
 			a1 = 8
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.mark_ns]
 			invoke _print_kv_dec
+			addr.near @a0, msg_directions_time
+			a1 = 14
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.directions_ns]
+			invoke _print_kv_dec
 			addr.near @a0, msg_spots_time
 			a1 = 9
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.spots_ns]
@@ -3227,6 +3274,7 @@ msg_resident: byte "RESIDENT_NS="
 msg_batch: byte "BATCH_NS="
 msg_host_repeat: byte "HOST_REPEAT_NS="
 msg_mark_time: byte "MARK_NS="
+msg_directions_time: byte "DIRECTIONS_NS="
 msg_spots_time: byte "SPOTS_NS="
 msg_main_time: byte "MAIN_NS="
 msg_post_time: byte "POST_NS="

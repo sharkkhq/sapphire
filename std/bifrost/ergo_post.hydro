@@ -193,6 +193,16 @@ export struct ShadowCascade
 end
 const assert(sizeof(ShadowCascade) == 328)
 
+// Caller-owned constant descriptor for one independent directional cascade owner.
+// Owners are ordered by enabled directional caster order, matching the packed
+// light table's one-based owner index. Each owner keeps its own slices and splits.
+export struct ShadowCascadeOwner
+	slices: *const ShadowCascade
+	count:  u32
+	_pad0:  u32
+end
+const assert(sizeof(ShadowCascadeOwner) == 16)
+
 // ============================================================================
 // 3. GpuCuller (GPU Compute Frustum Culling + Automatic CPU SIMD Fallback)
 // ============================================================================
@@ -865,20 +875,20 @@ export function shadow_atlas_grid(count: u32): u32
 	return grid as u32
 end
 
-function _validate_atlas(sm: *const ShadowMap, metadata: *const bt.Texture, columns: u32, count: u32, r: *const three.Renderer, scene: *const three.Scene, ctx: *const three.FrameCtx): i32
-	if sm == nil or count == 0 or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then return bt.ERR_INVALID end
+function _validate_atlas(sm: *const ShadowMap, metadata: *const bt.Texture, columns: u32, rows_needed: u32, tiles: u32, r: *const three.Renderer, scene: *const three.Scene, ctx: *const three.FrameCtx): i32
+	if sm == nil or rows_needed == 0 or tiles == 0 or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then return bt.ERR_INVALID end
 	if sm.dev == nil or sm.dev as u64 ~= ctx.cmd.dev or r.dev ~= sm.dev then return bt.ERR_INVALID end
 	if sm.r32f_tex.handle.gen == 0 or sm.d32f_tex.handle.gen == 0 or sm.shadow_pipe.gen == 0 then return bt.ERR_INVALID end
-	if metadata == nil or metadata.handle.gen == 0 or metadata.format ~= bt.FMT_RGBA32F or metadata.width ~= columns or metadata.height ~= count or metadata.mip_levels ~= 1 then return bt.ERR_INVALID end
+	if metadata == nil or metadata.handle.gen == 0 or metadata.format ~= bt.FMT_RGBA32F or metadata.width ~= columns or metadata.height ~= rows_needed or metadata.mip_levels ~= 1 then return bt.ERR_INVALID end
 	if metadata.gpu_va == 0 or (metadata.mem & (bt.MEM_UPLOAD | bt.MEM_GPU)) ~= (bt.MEM_UPLOAD | bt.MEM_GPU) then return bt.ERR_INVALID end
 	if metadata.cpu_va == 0 or metadata.pitch < columns * 16 or ((metadata.cpu_va | (metadata.pitch as u64)) & 3) ~= 0 then return bt.ERR_INVALID end
-	if metadata.cpu_va > 0xFFFFFFFFFFFFFFFF - (metadata.pitch as u64) * (count as u64) then return bt.ERR_OVERFLOW end
+	if metadata.cpu_va > 0xFFFFFFFFFFFFFFFF - (metadata.pitch as u64) * (rows_needed as u64) then return bt.ERR_OVERFLOW end
 	local rows = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
 	if sm.dev.res_table ~= 0 then
 		local slot = bf.table_get(sm.dev.res_table as *const bt.ResTable, rows, bt.RES_TEXTURE)
-		if slot == nil or slot.cpu_va ~= metadata.cpu_va or slot.va ~= metadata.gpu_va or slot.w ~= columns or slot.h ~= count or slot.size < (metadata.pitch as u64) * (count as u64) then return bt.ERR_INVALID end
+		if slot == nil or slot.cpu_va ~= metadata.cpu_va or slot.va ~= metadata.gpu_va or slot.w ~= columns or slot.h ~= rows_needed or slot.size < (metadata.pitch as u64) * (rows_needed as u64) then return bt.ERR_INVALID end
 	end
-	local grid = shadow_atlas_grid(count)
+	local grid = shadow_atlas_grid(tiles)
 	if sm.size == 0 or sm.size % grid ~= 0 then return bt.ERR_INVALID end
 	if sm.r32f_tex.width ~= sm.size or sm.r32f_tex.height ~= sm.size or sm.d32f_tex.width ~= sm.size or sm.d32f_tex.height ~= sm.size then return bt.ERR_INVALID end
 	return bt.OK
@@ -912,43 +922,104 @@ end
 // Use independent passes: mid-pass viewport changes can lose tiles on native hardware.
 // The caller owns one writable, single-level 4 x count float texture per in-flight atlas.
 export function shadow_record_atlas(sm: *ShadowMap, slices: *const ShadowCascade, count: u32, metadata: *const bt.Texture, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
-	if slices == nil then return bt.ERR_INVALID end
-	local status = _validate_atlas(sm, metadata, 4, count, r, scene, ctx)
-	if status ~= bt.OK then return status end
-	local rows = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
-	local grid = shadow_atlas_grid(count)
-	for i in 0 ..< count do
-		local casc = &slices[i as usize]
-		if _check_cascade(casc) ~= bt.OK or not _f32_finite(casc.split_near) or not _f32_finite(casc.split_far) or not (casc.split_far > casc.split_near) then return bt.ERR_INVALID end
-		if i ~= 0 and casc.split_near ~= slices[(i - 1) as usize].split_far then return bt.ERR_INVALID end
-	end
+	local owner: ShadowCascadeOwner = { slices = slices, count = count, ..0 }
+	return _record_cascades(sm, &owner, 1, 0, metadata, r, scene, ctx)
+end
 
-	local cmd = ctx.cmd
+// Total metadata rows for caller-sized directional cascade owner descriptors:
+// one descriptor row per owner followed by every owner's cascade rows.
+export function shadow_cascade_owner_rows(owners: *const ShadowCascadeOwner, owner_count: u32): u64
+	if owners == nil or owner_count == 0 then return 0 end
+	local rows: u64 = owner_count as u64
+	for i in 0 ..< owner_count do
+		rows = rows + (owners[i as usize].count as u64)
+	end
+	return rows
+end
+
+// Multiple independent directional cascade owners share one constant descriptor
+// footprint: a width-4 metadata texture with `owner_count` descriptor rows
+// (col0 = absolute row base, split count, split near, 0) followed by each
+// owner's cascade rows, and one square atlas tile grid over all cascades.
+// The packed light table's last component is the one-based directional owner
+// index in enabled caster order.
+export function shadow_record_cascade_owners(sm: *ShadowMap, owners: *const ShadowCascadeOwner, owner_count: u32, metadata: *const bt.Texture, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	if scene == nil or scene.lights == nil or scene.light_count > scene.light_cap or owner_count == 0 then return bt.ERR_INVALID end
+	local casters: u32 = 0
+	for i in 0 ..< scene.light_count do
+		local light = &scene.lights[i as usize]
+		if light.enabled ~= 0 and light.kind == three.LIGHT_DIR and light.cast_shadow ~= 0 then casters = casters + 1 end
+	end
+	if casters ~= owner_count then return bt.ERR_INVALID end
+	return _record_cascades(sm, owners, owner_count, owner_count, metadata, r, scene, ctx)
+end
+
+function _record_cascades(sm: *ShadowMap, owners: *const ShadowCascadeOwner, owner_count: u32, headers: u32, metadata: *const bt.Texture, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	if owners == nil or metadata == nil then return bt.ERR_INVALID end
+	local rows64 = owners[0].count as u64
+	if headers ~= 0 then rows64 = shadow_cascade_owner_rows(owners, owner_count) end
+	if rows64 > 16777216 then return bt.ERR_OVERFLOW end
+	local rows_total = rows64 as u32
+	local tiles = rows_total - headers
+	local status = _validate_atlas(sm, metadata, 4, rows_total, tiles, r, scene, ctx)
+	if status ~= bt.OK then return status end
+	for oi in 0 ..< owner_count do
+		local owner = &owners[oi as usize]
+		if owner.slices == nil or owner.count == 0 then return bt.ERR_INVALID end
+		local slices = owner.slices
+		for i in 0 ..< owner.count do
+			local casc = &slices[i as usize]
+			if _check_cascade(casc) ~= bt.OK or not _f32_finite(casc.split_near) or not _f32_finite(casc.split_far) or not (casc.split_far > casc.split_near) then return bt.ERR_INVALID end
+			if i ~= 0 and casc.split_near ~= slices[(i - 1) as usize].split_far then return bt.ERR_INVALID end
+		end
+	end
+	local rows_handle = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
+	local grid = shadow_atlas_grid(tiles)
 	local scale = 1.0 / (grid as f32)
 	three.Scene.update_world_matrices(scene)
 	sm.last_draws = 0
-	for i in 0 ..< count do
-		local rc = _shadow_tile(sm, &slices[i as usize].light_cam, i, grid, r, scene, ctx)
-		if rc ~= bt.OK then return rc end
-	end
-	local rc = bf.barrier(cmd, bt.BARRIER_GFX)
-	if rc == bt.OK then
-		// Publish only after all commands have been recorded successfully.
-		for i in 0 ..< count do
-			local casc = &slices[i as usize]
-			local dst = (metadata.cpu_va + (i as u64) * (metadata.pitch as u64)) as *f32x4
-			local src = (&casc.light_cam.vp.m[0]) as *const f32x4
-			dst[0] = src[0]
-			dst[1] = src[1]
-			dst[2] = src[2]
-			dst[3] = f32x4(casc.split_far, ((i % grid) as f32) * scale, ((i / grid) as f32) * scale, scale)
+	local tile_index: u32 = 0
+	for oi in 0 ..< owner_count do
+		local owner = &owners[oi as usize]
+		local slices = owner.slices
+		for i in 0 ..< owner.count do
+			local rc = _shadow_tile(sm, &slices[i as usize].light_cam, tile_index, grid, r, scene, ctx)
+			if rc ~= bt.OK then return rc end
+			tile_index = tile_index + 1
 		end
-		scene.cascade_count = count
+	end
+	local rc = bf.barrier(ctx.cmd, bt.BARRIER_GFX)
+	if rc == bt.OK then
+		// Publish owner descriptors and cascade rows only after every tile was recorded.
+		local base_row: u32 = headers
+		local out_tile: u32 = 0
+		for oi in 0 ..< owner_count do
+			local owner = &owners[oi as usize]
+			if headers ~= 0 then
+				local desc = (metadata.cpu_va + (oi as u64) * (metadata.pitch as u64)) as *f32x4
+				desc[0] = f32x4(base_row as f32, owner.count as f32, owner.slices[0].split_near, 0.0)
+				for col in 1 ..< 4 do desc[col] = f32x4(0.0, 0.0, 0.0, 0.0) end
+			end
+			local slices = owner.slices
+			for i in 0 ..< owner.count do
+				local casc = &slices[i as usize]
+				local dst = (metadata.cpu_va + ((base_row + i) as u64) * (metadata.pitch as u64)) as *f32x4
+				local src = (&casc.light_cam.vp.m[0]) as *const f32x4
+				dst[0] = src[0]
+				dst[1] = src[1]
+				dst[2] = src[2]
+				dst[3] = f32x4(casc.split_far, ((out_tile % grid) as f32) * scale, ((out_tile / grid) as f32) * scale, scale)
+				out_tile = out_tile + 1
+			end
+			base_row = base_row + owner.count
+		end
+		scene.cascade_count = rows_total
 		if sm.last_draws == 0 then scene.cascade_count = 0 end
+		scene.cascade_owners = headers
 		scene.atlas_size = sm.size
-		scene.cascade_near = slices[0].split_near
+		scene.cascade_near = owners[0].slices[0].split_near
 		scene.cascade_atlas = _shadow_target(sm)
-		scene.cascade_rows = rows
+		scene.cascade_rows = rows_handle
 	end
 	return rc
 end
@@ -969,7 +1040,7 @@ export function shadow_record_spots(sm: *ShadowMap, metadata: *const bt.Texture,
 		count = count + 1
 	end
 	if count > 16777216 then return bt.ERR_OVERFLOW end
-	local valid = _validate_atlas(sm, metadata, 5, count, r, scene, ctx)
+	local valid = _validate_atlas(sm, metadata, 5, count, count, r, scene, ctx)
 	if valid ~= bt.OK then return valid end
 	local rows = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
 	local grid = shadow_atlas_grid(count)
@@ -1032,6 +1103,7 @@ function _shadow_invalidate_owner(sm: *const ShadowMap, scene: *three.Scene)
 		scene.atlas_size = 0
 		scene.cascade_rows = 0
 		scene.cascade_near = 0.0
+		scene.cascade_owners = 0
 	end
 	if target == scene.spot_target then _invalidate_spot_owner(scene) end
 end

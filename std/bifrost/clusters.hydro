@@ -98,7 +98,7 @@ export struct Uniforms
 	spot_count:      u32
 	inv_spots:       f32
 	spot_half:       f32
-	_rsv1:           f32
+	cascade_owners:  u32
 end
 const assert(sizeof(Uniforms) == 256)
 
@@ -468,7 +468,7 @@ export function fill_uniforms(out: *Uniforms, cfg: *const Config, index_width: u
 	out.spot_count = 0
 	out.inv_spots = 0.0
 	out.spot_half = 0.0
-	out._rsv1 = 0.0
+	out.cascade_owners = 0
 	return bt.OK
 end
 
@@ -491,7 +491,7 @@ end
 // Cascade metadata is 4 x count RGBA32F rows: three light-VP rows and one
 // (split_far, tile_u, tile_v, tile_scale) row per cascade.
 function _valid_cascade(tex: *const bt.Texture): bool
-	return tex ~= nil and tex.format == bt.FMT_RGBA32F and tex.width == 4 and tex.height > 0 and tex.mip_levels <= 1
+	return tex ~= nil and tex.format == bt.FMT_RGBA32F and tex.width == 4 and tex.height > 0 and tex.mip_levels == 1
 end
 
 // Spotlight metadata is 5 x count RGBA32F rows: four light-VP rows and one
@@ -528,15 +528,17 @@ export function set_shadow(out: *Uniforms, scene: *const three.Scene, maps: *con
 			return bt.ERR_INVALID
 		end
 	end
+	local owners = scene.cascade_owners
 	if has_casc then
 		local meta = maps.cascades
 		local atlas = maps.atlas
 		if not _valid_cascade(meta) or not _valid_shadow(atlas) then return bt.ERR_INVALID end
 		if scene.cascade_count ~= 0 and scene.cascade_count ~= meta.height then return bt.ERR_INVALID end
+		if owners > meta.height / 2 then return bt.ERR_INVALID end
 		if scene.atlas_size ~= atlas.width then return bt.ERR_INVALID end
 		if meta.handle.gen == 0 or atlas.handle.gen == 0 or scene.cascade_rows ~= _handle_key(meta) or scene.cascade_atlas ~= _handle_key(atlas) then return bt.ERR_INVALID end
 		if not _f32_finite(scene.cascade_near) then return bt.ERR_INVALID end
-		if scene.cascade_count > F32_EXACT then return bt.ERR_OVERFLOW end
+		if scene.cascade_count > F32_EXACT or owners > F32_EXACT then return bt.ERR_OVERFLOW end
 	elseif maps.atlas ~= nil then
 		return bt.ERR_INVALID
 	end
@@ -557,11 +559,13 @@ export function set_shadow(out: *Uniforms, scene: *const three.Scene, maps: *con
 		out.inv_spots = 1.0 / (scene.spot_count as f32)
 	end
 	out.cascade_count = 0
+	out.cascade_owners = 0
 	if has_casc and scene.cascade_count ~= 0 then
 		out.cascade_count = scene.cascade_count
 		out.inv_cascades = 1.0 / (scene.cascade_count as f32)
 		out.cascade_near = scene.cascade_near
 		out.atlas_half = 0.5 / (scene.atlas_size as f32)
+		out.cascade_owners = owners
 	end
 	return bt.OK
 end
@@ -709,61 +713,6 @@ export shader fragment clustered_fs
 		end
 	end
 
-	// Directional cascade reception mirrors `standard_multilight_fs`: binary search
-	// the inclusive far splits in the metadata rows (slot 4), project world space
-	// through the cascade light VP, inset four-tap PCF inside the tile and compare
-	// against the depth atlas (slot 5).
-	local cascade_vis: f32 = 1.0
-	if u.cascade_count > 0 then
-		if cell_lights > 0 and d >= u.cascade_near then
-			local inv_count: f32 = u.inv_cascades
-			local first: u32 = 0
-			local last: u32 = u.cascade_count
-			local meta: f32x4 = f32x4(0.0, 0.0, 0.0, 0.0)
-			while first < last do
-				local mid: u32 = first + ((last - first) >> 1)
-				local probe: f32x4 = sample2d(cascades, 0.875, ((mid as f32) + 0.5) * inv_count)
-				if probe.x < d then
-					first = mid + 1
-				else
-					last = mid
-					meta = probe
-				end
-			end
-			if first < u.cascade_count then
-				local world_pos: f32x4 = f32x4(v.wpx, v.wpy, v.wpz, 1.0)
-				local cv: f32 = ((first as f32) + 0.5) * inv_count
-				local vp_row: f32x4 = sample2d(cascades, 0.125, cv)
-				local uv_x: f32 = dot(vp_row, world_pos)
-				vp_row = sample2d(cascades, 0.375, cv)
-				local uv_y: f32 = dot(vp_row, world_pos)
-				vp_row = sample2d(cascades, 0.625, cv)
-				local uv_z: f32 = dot(vp_row, world_pos)
-				if uv_z >= 0.0 and uv_z <= 1.0 and uv_x >= -1.0 and uv_x <= 1.0 and uv_y >= -1.0 and uv_y <= 1.0 then
-					uv_x = fma(uv_x, 0.5, 0.5)
-					uv_y = fma(uv_y, -0.5, 0.5)
-					uv_x = fma(uv_x, meta.w, meta.y)
-					uv_y = fma(uv_y, meta.w, meta.z)
-					uv_z = uv_z - 0.0005
-					local half_tex: f32 = u.atlas_half
-					local u0: f32 = clamp(uv_x - half_tex, meta.y + half_tex, meta.y + meta.w - half_tex)
-					local u1: f32 = clamp(uv_x + half_tex, meta.y + half_tex, meta.y + meta.w - half_tex)
-					local v0: f32 = clamp(uv_y - half_tex, meta.z + half_tex, meta.z + meta.w - half_tex)
-					local v1: f32 = clamp(uv_y + half_tex, meta.z + half_tex, meta.z + meta.w - half_tex)
-					cascade_vis = 0.0
-					local cascade_tap: f32x4 = sample2d(atlas, u0, v0)
-					if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
-					cascade_tap = sample2d(atlas, u1, v0)
-					if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
-					cascade_tap = sample2d(atlas, u0, v1)
-					if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
-					cascade_tap = sample2d(atlas, u1, v1)
-					if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
-				end
-			end
-		end
-	end
-
 	out_col.x = 0.0
 	out_col.y = 0.0
 	out_col.z = 0.0
@@ -796,7 +745,73 @@ export shader fragment clustered_fs
 				out_col.w = out_col.w * r1.w
 				out_col.w = max(out_col.w, 0.0)
 				out_col.w = out_col.w * r0.w
-				if params.w > 0.0 then out_col.w = out_col.w * cascade_vis end
+				if params.w >= 1.0 and out_col.w > 0.0 and u.cascade_count > 0 then
+					// Directional cascade reception mirrors `standard_multilight_fs`.
+					// Select the owning cascade set (or the single legacy set) once, then
+					// binary search inclusive far splits and clamp four taps inside its tile.
+					local cascade_vis: f32 = 1.0
+					local search_base: u32 = 0
+					local search_count: u32 = u.cascade_count
+					local search_near: f32 = u.cascade_near
+					if u.cascade_owners ~= 0 then
+						search_count = 0
+						if params.w <= (u.cascade_owners as f32) then
+							local desc: f32x4 = sample2d(cascades, 0.125, (params.w - 0.5) * u.inv_cascades)
+							search_base = desc.x as u32
+							search_count = desc.y as u32
+							search_near = desc.z
+						end
+					end
+					if (search_count > 0) and (d >= search_near) then
+						local inv_count: f32 = u.inv_cascades
+						local first: u32 = 0
+						local last: u32 = search_count
+						local meta: f32x4 = f32x4(0.0, 0.0, 0.0, 0.0)
+						while first < last do
+							local mid: u32 = first + ((last - first) >> 1)
+							local probe: f32x4 = sample2d(cascades, 0.875, ((((search_base + mid) as f32) + 0.5) * inv_count))
+							if probe.x < d then
+								first = mid + 1
+							else
+								last = mid
+								meta = probe
+							end
+						end
+						if first < search_count then
+							// Reuse the consumed direction vector to stay within SM30's register file.
+							r0 = f32x4(v.wpx, v.wpy, v.wpz, 1.0)
+							local cv: f32 = ((((search_base + first) as f32) + 0.5) * inv_count)
+							local vp_row: f32x4 = sample2d(cascades, 0.125, cv)
+							local uv_x: f32 = dot(vp_row, r0)
+							vp_row = sample2d(cascades, 0.375, cv)
+							local uv_y: f32 = dot(vp_row, r0)
+							vp_row = sample2d(cascades, 0.625, cv)
+							local uv_z: f32 = dot(vp_row, r0)
+							if (uv_z >= 0.0) and (uv_z <= 1.0) and (uv_x >= -1.0) and (uv_x <= 1.0) and (uv_y >= -1.0) and (uv_y <= 1.0) then
+								uv_x = fma(uv_x, 0.5, 0.5)
+								uv_y = fma(uv_y, -0.5, 0.5)
+								uv_x = fma(uv_x, meta.w, meta.y)
+								uv_y = fma(uv_y, meta.w, meta.z)
+								uv_z = uv_z - 0.0005
+								local half_tex: f32 = u.atlas_half
+								local u0: f32 = clamp(uv_x - half_tex, meta.y + half_tex, meta.y + meta.w - half_tex)
+								local u1: f32 = clamp(uv_x + half_tex, meta.y + half_tex, meta.y + meta.w - half_tex)
+								local v0: f32 = clamp(uv_y - half_tex, meta.z + half_tex, meta.z + meta.w - half_tex)
+								local v1: f32 = clamp(uv_y + half_tex, meta.z + half_tex, meta.z + meta.w - half_tex)
+								cascade_vis = 0.0
+								local cascade_tap: f32x4 = sample2d(atlas, u0, v0)
+								if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
+								cascade_tap = sample2d(atlas, u1, v0)
+								if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
+								cascade_tap = sample2d(atlas, u0, v1)
+								if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
+								cascade_tap = sample2d(atlas, u1, v1)
+								if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
+							end
+						end
+					end
+					out_col.w = out_col.w * cascade_vis
+				end
 			else
 				// Point / spot light (r0.xyz = pos, r0.w = intensity, r1.w = inv_range2)
 				r0.x = r0.x - v.wpx

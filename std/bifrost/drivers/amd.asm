@@ -3042,6 +3042,29 @@ if_abi linux
 				end
 				t0:32 = mem32[r0 + bt.Program.kind]
 				t1:32 = mem32[r0 + bt.Program.isa_id]
+				// Untagged programs are target-selected by the caller. Never reinterpret a
+				// tagged native kernel as a different ISA, even via bundle fallback.
+				if t0:32 == bt.ProgramKind.NATIVE then
+					if t1:32 == bt.IsaId.AMD_RDNA2 then
+						t0:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
+						if t0:32 ~= 10 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+						t0:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_minor]
+						if t0:32 ~= 3 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+					elseif t1:32 == bt.IsaId.AMD_RDNA3 then
+						t0:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
+						if t0:32 ~= 11 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+					end
+					t0:32 = bt.ProgramKind.NATIVE
+				end
 				if t0:32 == bt.ProgramKind.SHADER_IR then
 					goto .lower_cs
 				elseif t1:32 == bt.IsaId.SHADER_IR then

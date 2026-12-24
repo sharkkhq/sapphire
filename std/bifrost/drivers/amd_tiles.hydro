@@ -65,6 +65,7 @@ const assert(tile_words.dst_SLOT == tile_vectors.dst_SLOT)
 export struct Pipelines
 	words: bt.Handle
 	vectors: bt.Handle
+	image_words: bt.Handle
 end
 
 region text
@@ -94,6 +95,8 @@ export function record(cmd: *bt.Cmd, pipelines: *const Pipelines, src: *const bt
 	if mip.byte_off > slot.size or mip.size_bytes > slot.size - mip.byte_off then return bt.ERR_OVERFLOW end
 	local pipeline = pipelines.words
 	if pixel == 16 then pipeline = pipelines.vectors end
+	local native = pixel == 4 and (pipelines.image_words.gen | pipelines.image_words.id) ~= 0
+	if native then pipeline = pipelines.image_words end
 	if pipeline.gen == 0 or pitch < mip.pitch or pitch % pixel ~= 0 then return bt.ERR_INVALID end
 	local bytes = (pitch as u64) * ((mip.height - 1) as u64) + (mip.pitch as u64)
 	if bytes > src.size or bytes > 0x100000000 then return bt.ERR_OVERFLOW end
@@ -115,6 +118,23 @@ export function record(cmd: *bt.Cmd, pipelines: *const Pipelines, src: *const bt
 		push_ptr = (&args[0]) as u64, push_bytes = 16, ..0
 	}
 	dispatch.buf_va[tile_words.src_SLOT] = src.gpu_va
+	if native then
+		// A UINT view preserves the source bits even for floating-point and sRGB data.
+		if image.width > 65536 or image.height > 65536 then return bt.ERR_OVERFLOW end
+		local view = image.*
+		view.format = bt.FMT_R32U
+		local binding: bt.TexBinding = { tex = (&view) as u64, first_mip = level, mip_count = 1, ..0 }
+		local descriptor: [12]u32
+		local table: bt.Buffer = { cpu_va = (&descriptor[0]) as u64, size = 48, ..0 }
+		status = bf.write_tex_table(dev, &table, &binding, 1)
+		if status ~= bt.OK then return status end
+		// Uncompressed T# words 6:7 are zero; the kernel restores them before storing.
+		descriptor[6] = (mip.width - 1) | ((mip.height - 1) << 16)
+		descriptor[7] = pitch >> 2
+		dispatch.push_ptr = (&descriptor[0]) as u64
+		dispatch.push_bytes = 32
+		return bf.dispatch(cmd, &dispatch)
+	end
 	dispatch.buf_va[tile_words.dst_SLOT] = dst
 	return bf.dispatch(cmd, &dispatch)
 end
