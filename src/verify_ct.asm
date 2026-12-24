@@ -976,7 +976,7 @@ _ct_x86_check_mem:
 			t1 = mem64[op + x86_enc.XO_BASE_NUM]
 			if t1 == 4 then
 				mflg |= 4
-				a1 = mem64[op + x86_enc.XO_IDX_CLS]
+				a1:32 = mem8[op + x86_enc.XO_IDX_CLS]
 				if a1 == x86_enc.XR_NONE then
 					a0 = st
 					a1 = mem64[op + x86_enc.XO_DISP]
@@ -994,7 +994,7 @@ _ct_x86_check_mem:
 			end
 
 			.xcm_chk_idx:
-			t0 = mem64[op + x86_enc.XO_IDX_CLS]
+			t0:32 = mem8[op + x86_enc.XO_IDX_CLS]
 			if t0 == x86_enc.XR_GP64 then
 				goto .xcm_ireg
 			elseif t0 == x86_enc.XR_GP32 then
@@ -1004,7 +1004,7 @@ _ct_x86_check_mem:
 			end
 			goto .xcm_done
 			.xcm_ireg:
-			a0 = mem64[op + x86_enc.XO_IDX_NUM]
+			a0:32 = mem8[op + x86_enc.XO_IDX_NUM]
 			invoke _ct_bit_mask
 			a1 = mem64[ct + CtState.gp_taint]
 			a1 &= r0
@@ -1074,7 +1074,7 @@ _ct_x86_read_op:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			op = a2
 			ct = a3
-			t0 = mem64[op + x86_enc.XO_KIND]
+			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_IMM then
 				r0 = CT_OK
 				r1 = 0
@@ -1091,7 +1091,7 @@ _ct_x86_read_op:
 				elseif t1 == x86_enc.XR_GP8 then
 					goto .xro_gp
 				elseif t1 == x86_enc.XR_GP8H then
-					t0 = mem64[op + x86_enc.XO_RNUM]
+					t0:32 = mem8[op + x86_enc.XO_RNUM]
 					t0 -= 4
 					goto .xro_gp_num
 				end
@@ -1100,7 +1100,7 @@ _ct_x86_read_op:
 				a3 = 0
 				goto .xro_ret
 				.xro_gp:
-				t0 = mem64[op + x86_enc.XO_RNUM]
+				t0:32 = mem8[op + x86_enc.XO_RNUM]
 				.xro_gp_num:
 				a0 := t0
 				invoke _ct_bit_mask
@@ -1176,7 +1176,7 @@ _ct_x86_write_op:
 			ct = a3
 			vt = a4
 			pt = a5
-			t0 = mem64[op + x86_enc.XO_KIND]
+			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
 				t1 = mem64[op + x86_enc.XO_RCLS]
 				if t1 == x86_enc.XR_GP64 then
@@ -1193,14 +1193,14 @@ _ct_x86_write_op:
 					goto .xwo_gp
 				elseif t1 == x86_enc.XR_GP8H then
 					is_full = 0
-					t0 = mem64[op + x86_enc.XO_RNUM]
+					t0:32 = mem8[op + x86_enc.XO_RNUM]
 					t0 -= 4
 					goto .xwo_gp_num
 				end
 				r0 = CT_OK
 				goto .xwo_ret
 				.xwo_gp:
-				t0 = mem64[op + x86_enc.XO_RNUM]
+				t0:32 = mem8[op + x86_enc.XO_RNUM]
 				.xwo_gp_num:
 				a0 := t0
 				invoke _ct_bit_mask
@@ -1311,7 +1311,7 @@ _ct_step_x86:
 			st = a1
 			ct = a3
 			mnem = mem64[a2 + x86_enc.XI_MNEM]
-			nops = mem64[a2 + x86_enc.XI_NOPS]
+			nops:32 = mem8[a2 + x86_enc.XI_NOPS]
 			t0 = a2
 			t0 += x86_enc.XI_OPS
 			mem64[stack + frame.op0] = t0
@@ -1398,7 +1398,7 @@ _ct_step_x86:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a2 = mem64[stack + frame.op0]
-				t0 = mem64[a2 + x86_enc.XO_KIND]
+				t0:32 = mem8[a2 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_IMM then
 					r0 = CT_OK
 					goto .sx_ret
@@ -1432,7 +1432,7 @@ _ct_step_x86:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a2 = mem64[stack + frame.op0]
-				t0 = mem64[a2 + x86_enc.XO_KIND]
+				t0:32 = mem8[a2 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_IMM then
 					a0 = pctx
 					a1 = st
@@ -1667,7 +1667,7 @@ _ct_step_x86:
 				end
 				.sx_lea_i:
 				a2 = mem64[stack + frame.op1]
-				t0 = mem64[a2 + x86_enc.XO_IDX_CLS]
+				t0:32 = mem8[a2 + x86_enc.XO_IDX_CLS]
 				if t0 == x86_enc.XR_GP64 then
 					goto .sx_lea_ir
 				elseif t0 == x86_enc.XR_GP32 then
@@ -1675,7 +1675,7 @@ _ct_step_x86:
 				end
 				goto .sx_lea_wr
 				.sx_lea_ir:
-				a0 = mem64[a2 + x86_enc.XO_IDX_NUM]
+				a0:32 = mem8[a2 + x86_enc.XO_IDX_NUM]
 				invoke _ct_bit_mask
 				t0 = mem64[ct + CtState.gp_taint]
 				t0 &= r0
@@ -1969,9 +1969,9 @@ _ct_step_x86:
 			.sx_self_clr:
 			a0 = mem64[stack + frame.op0]
 			a1 = mem64[stack + frame.op1]
-			t0 = mem64[a0 + x86_enc.XO_KIND]
+			t0:32 = mem8[a0 + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
-				t1 = mem64[a1 + x86_enc.XO_KIND]
+				t1:32 = mem8[a1 + x86_enc.XO_KIND]
 				if t1 == x86_enc.XOP_REG then
 					// ONLY treat as self-clearing when XO_RCLS == XR_GP32 || XR_GP64!
 					t0 = mem64[a0 + x86_enc.XO_RCLS]
@@ -1984,8 +1984,8 @@ _ct_step_x86:
 					.sx_sc_cls_ok:
 					t1 = mem64[a1 + x86_enc.XO_RCLS]
 					if t0 == t1 then
-						t0 = mem64[a0 + x86_enc.XO_RNUM]
-						t1 = mem64[a1 + x86_enc.XO_RNUM]
+						t0:32 = mem8[a0 + x86_enc.XO_RNUM]
+						t1:32 = mem8[a1 + x86_enc.XO_RNUM]
 						if t0 == t1 then
 							// Self-clearing! Clear gp_taint, ptr_secret, ptr_stack, and flags_taint!
 							a0 = pctx
@@ -2007,12 +2007,12 @@ _ct_step_x86:
 			t0 = mem64[stack + frame.flag_tag]
 			if t0 == 1 then
 				a0 = mem64[stack + frame.op0]
-				t0 = mem64[a0 + x86_enc.XO_KIND]
+				t0:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t1 = mem64[a0 + x86_enc.XO_RNUM]
+					t1:32 = mem8[a0 + x86_enc.XO_RNUM]
 					if t1 == 4 then
 						a1 = mem64[stack + frame.op1]
-						t0 = mem64[a1 + x86_enc.XO_KIND]
+						t0:32 = mem8[a1 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_IMM then
 							a0 = st
 							a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
@@ -2064,12 +2064,12 @@ _ct_step_x86:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a0 = mem64[stack + frame.op0]
-				t0 = mem64[a0 + x86_enc.XO_KIND]
+				t0:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t1 = mem64[a0 + x86_enc.XO_RNUM]
+					t1:32 = mem8[a0 + x86_enc.XO_RNUM]
 					if t1 == 4 then
 						a1 = mem64[stack + frame.op1]
-						t0 = mem64[a1 + x86_enc.XO_KIND]
+						t0:32 = mem8[a1 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_IMM then
 							a0 = st
 							a1 = mem64[a1 + x86_enc.XO_BASE_CLS]

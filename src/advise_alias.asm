@@ -130,14 +130,14 @@ _classify:
 				if r0 ~= 0 then
 					t0 = ins
 					t0 += x86_enc.XI_OPS
-					t1 = mem64[t0 + x86_enc.XO_KIND]
+					t1:32 = mem8[t0 + x86_enc.XO_KIND]
 					if t1 == x86_enc.XOP_REG then
 						t1 = mem64[t0 + x86_enc.XO_RCLS]
 						if t1 == x86_enc.XR_GP64 then
-							t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+							t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 							if t1 == x86_enc.XOP_REG then
-								a0 = mem64[t0 + x86_enc.XO_RNUM]
-								a1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+								a0:32 = mem8[t0 + x86_enc.XO_RNUM]
+								a1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 								if a0 == a1 then
 									t0 = 0
 									mem64[stack + frame.raw] = t0
@@ -157,7 +157,7 @@ _classify:
 					if r0 ~= 0 then
 						goto .div
 					end
-					t0 = mem64[ins + x86_enc.XI_NOPS]
+					t0:32 = mem8[ins + x86_enc.XI_NOPS]
 					if t0 == 1 then
 						a0 = mem64[ins + x86_enc.XI_MNEM]
 						addr.near @a1, advise_lint.kw_mul
@@ -183,7 +183,7 @@ _classify:
 				// A memory exchange returns the old value in its register
 				// operand. A raw RAX result is the low return value.
 				if t0 == 1 then
-					t1 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
+					t1:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
 					if t1 == x86_enc.XOP_MEM then
 						a0 = mem64[ins + x86_enc.XI_MNEM]
 						addr.near @a1, advise.d_xm_xadd
@@ -212,7 +212,7 @@ _classify:
 				t0 = mem64[st + sapphire.SN_FLAGS]
 				t0 &= sapphire.SNF_ABI_GUARDED
 				if t0 == 0 then
-					t0 = mem64[ins + x86_enc.XI_NOPS]
+					t0:32 = mem8[ins + x86_enc.XI_NOPS]
 					mem64[stack + frame.left] = t0
 					t1 = ins
 					t1 += x86_enc.XI_OPS
@@ -254,7 +254,7 @@ _classify:
 			if t0 ~= 0 then
 				mask |= 1
 			end
-			t0 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
+			t0:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
 				t0 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_RCLS]
 				if t0 == x86_enc.XR_GP32 then
@@ -448,7 +448,7 @@ check_aliases:
 				t0 = mem64[item + Flow.saved]
 				a0 = 0
 				mem64[item + Flow.saved] = a0
-				a0 = mem64[t0 + x86_enc.XI_OPS + x86_enc.XO_KIND]
+				a0:32 = mem8[t0 + x86_enc.XI_OPS + x86_enc.XO_KIND]
 				if a0 ~= x86_enc.XOP_REG then
 					goto .forget
 				end
@@ -460,8 +460,8 @@ check_aliases:
 				if a0 ~= a1 then
 					goto .forget
 				end
-				a0 = mem64[t0 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
-				a1 = mem64[t1 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
+				a0:32 = mem8[t0 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
+				a1:32 = mem8[t1 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
 				if a0 == a1 then
 					t1 = 0
 					mem32[item + Flow.generate] = t1:32

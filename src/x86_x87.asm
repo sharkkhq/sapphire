@@ -145,7 +145,7 @@ try_encode:
 			mem64[stack + frame.f_mem] = a4
 
 			s_mnem = mem64[s_insn + x86_enc.XI_MNEM]
-			s_nops = mem64[s_insn + x86_enc.XI_NOPS]
+			s_nops:32 = mem8[s_insn + x86_enc.XI_NOPS]
 			s_op0 = s_insn
 			s_op0 += x86_enc.XI_OPS
 
@@ -196,12 +196,12 @@ try_encode:
 
 			// ==== 1-operand x87 instructions ====
 			if s_nops == 1 then
-				t0 = mem64[s_op0 + x86_enc.XO_KIND]
+				t0:32 = mem8[s_op0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t1 = mem64[s_op0 + x86_enc.XO_RCLS]
 					if t1 == x86_enc.XR_GP16 then
 						// 1a. fnstsw ax (DF E0) / fstsw ax (9B DF E0)
-						t0 = mem64[s_op0 + x86_enc.XO_RNUM]
+						t0:32 = mem8[s_op0 + x86_enc.XO_RNUM]
 						if t0 ~= 0 then
 							goto .unhandled
 						end
@@ -254,7 +254,7 @@ try_encode:
 					if r0 ~= 0 then
 						t0 = mem64[stack + frame.f_tbl]
 						t1 = mem64[t0 + 8]      // op0 | (base_modrm << 8)
-						a4 = mem64[s_op0 + x86_enc.XO_RNUM]
+						a4:32 = mem8[s_op0 + x86_enc.XO_RNUM]
 						a4 <<= 8
 						t1 += a4
 						mem64[stack + frame.f_enc] = t1
@@ -279,7 +279,7 @@ try_encode:
 				if t0 ~= x86_enc.XOP_MEM then
 					goto .unhandled
 				end
-				t0 = mem64[s_op0 + x86_enc.XO_SZHINT]
+				t0:32 = mem16[s_op0 + x86_enc.XO_SZHINT]
 				mem64[stack + frame.f_szh] = t0
 				addr.near @t0, x87_mem_tbl
 				mem64[stack + frame.f_tbl] = t0
@@ -349,11 +349,11 @@ try_encode:
 			end
 			a4 = s_op0
 			a4 += x86_enc.XO_SIZE                   // op1
-			t0 = mem64[s_op0 + x86_enc.XO_KIND]
+			t0:32 = mem8[s_op0 + x86_enc.XO_KIND]
 			if t0 ~= x86_enc.XOP_REG then
 				goto .unhandled
 			end
-			t0 = mem64[a4 + x86_enc.XO_KIND]
+			t0:32 = mem8[a4 + x86_enc.XO_KIND]
 			if t0 ~= x86_enc.XOP_REG then
 				goto .unhandled
 			end
@@ -365,9 +365,9 @@ try_encode:
 			if t0 ~= x86_enc.XR_ST then
 				goto .unhandled
 			end
-			t0 = mem64[s_op0 + x86_enc.XO_RNUM]
+			t0:32 = mem8[s_op0 + x86_enc.XO_RNUM]
 			mem64[stack + frame.f_r0] = t0
-			t1 = mem64[a4 + x86_enc.XO_RNUM]
+			t1:32 = mem8[a4 + x86_enc.XO_RNUM]
 			mem64[stack + frame.f_r1] = t1
 
 			addr.near @t0, x87_2st_tbl

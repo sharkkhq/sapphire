@@ -1394,21 +1394,21 @@ is_fallthrough_call:
 				goto .ifc_fail
 			end
 			// Reject prefixed forms: operand size can change the return-address width.
-			t0 = mem64[ins + x86_enc.XI_LOCK]
-			t1 = mem64[ins + x86_enc.XI_REP]
+			t0:32 = mem8[ins + x86_enc.XI_LOCK]
+			t1:32 = mem8[ins + x86_enc.XI_REP]
 			t0 |= t1
-			t1 = mem64[ins + x86_enc.XI_ASZ]
+			t1:32 = mem8[ins + x86_enc.XI_ASZ]
 			t0 |= t1
-			t1 = mem64[ins + x86_enc.XI_OSZ]
+			t1:32 = mem8[ins + x86_enc.XI_OSZ]
 			t0 |= t1
 			if t0 ~= 0 then
 				goto .ifc_fail
 			end
-			t0 = mem64[ins + x86_enc.XI_NOPS]
+			t0:32 = mem8[ins + x86_enc.XI_NOPS]
 			if t0 ~= 1 then
 				goto .ifc_fail
 			end
-			t0 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
+			t0:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
 			if t0 ~= x86_enc.XOP_IMM then
 				goto .ifc_fail
 			end
@@ -1800,10 +1800,10 @@ x86_op_read_regs:
 		let op @ abi.s0, m @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			op = a0
-			kind = mem64[op + x86_enc.XO_KIND]
+			kind:32 = mem8[op + x86_enc.XO_KIND]
 			if kind == x86_enc.XOP_REG then
 				a0 = mem64[op + x86_enc.XO_RCLS]
-				a1 = mem64[op + x86_enc.XO_RNUM]
+				a1:32 = mem8[op + x86_enc.XO_RNUM]
 				invoke x86_reg_bit
 			else
 				if kind == x86_enc.XOP_MEM then
@@ -1811,8 +1811,8 @@ x86_op_read_regs:
 					a1 = mem64[op + x86_enc.XO_BASE_NUM]
 					invoke x86_reg_bit
 					m = r0
-					a0 = mem64[op + x86_enc.XO_IDX_CLS]
-					a1 = mem64[op + x86_enc.XO_IDX_NUM]
+					a0:32 = mem8[op + x86_enc.XO_IDX_CLS]
+					a1:32 = mem8[op + x86_enc.XO_IDX_NUM]
 					invoke x86_reg_bit
 					r0 |= m
 				else
@@ -2799,13 +2799,13 @@ analyze_x86_cfg_entry:
 					t0 = 1
 					mem64[stack + frame.mode] = t0
 				else
-					nops = mem64[a0 + x86_enc.XI_NOPS]
+					nops:32 = mem8[a0 + x86_enc.XI_NOPS]
 					ops = a0
 					ops += x86_enc.XI_OPS
 
 					// REP string instructions have implicit address and count
 					// operands. Record them for liveness and alias checking.
-					t0 = mem64[a0 + x86_enc.XI_REP]
+					t0:32 = mem8[a0 + x86_enc.XI_REP]
 					if t0 ~= 0 then
 						a0 = mnem
 						addr.near @a1, d_rep_moves
@@ -2873,7 +2873,7 @@ analyze_x86_cfg_entry:
 							t0 = CFM_ESCAPES | CFM_CALL
 							mem64[rec + CF_META] = t0
 							if nops == 1 then
-								t0 = mem64[ops + x86_enc.XO_KIND]
+								t0:32 = mem8[ops + x86_enc.XO_KIND]
 								if t0 == x86_enc.XOP_IMM then
 									t0 = mem64[ops + x86_enc.XO_BASE_CLS]
 									mem64[rec + CF_BRTGT] = t0
@@ -2888,7 +2888,7 @@ analyze_x86_cfg_entry:
 							invoke sys.streq
 							if r0 ~= 0 then
 								if nops == 1 then
-									t0 = mem64[ops + x86_enc.XO_KIND]
+									t0:32 = mem8[ops + x86_enc.XO_KIND]
 									if t0 == x86_enc.XOP_IMM then
 										t0 = CFM_UNCOND
 										mem64[rec + CF_META] = t0
@@ -2908,7 +2908,7 @@ analyze_x86_cfg_entry:
 								u0 = mem8[mnem]
 								if u0 == 'j' then
 									if nops == 1 then
-										t0 = mem64[ops + x86_enc.XO_KIND]
+										t0:32 = mem8[ops + x86_enc.XO_KIND]
 										if t0 == x86_enc.XOP_IMM then
 											a0 = mnem
 											a0 += 1
@@ -2956,7 +2956,7 @@ analyze_x86_cfg_entry:
 									u0 = mem8[mnem]
 									if u0 == 'l' then
 										if nops == 1 then
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_IMM then
 												a0 = mnem
 												addr.near @a1, d_xm_loop
@@ -3020,10 +3020,10 @@ analyze_x86_cfg_entry:
 												a0 = ops
 												invoke x86_op_read_regs
 												mem64[rec + CF_RREGS] = r0
-												t0 = mem64[ops + x86_enc.XO_KIND]
+												t0:32 = mem8[ops + x86_enc.XO_KIND]
 												if t0 == x86_enc.XOP_REG then
 													a0 = mem64[ops + x86_enc.XO_RCLS]
-													a1 = mem64[ops + x86_enc.XO_RNUM]
+													a1:32 = mem8[ops + x86_enc.XO_RNUM]
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
 													// 8-bit partial write preserves upper 56 bits -> also reads reg
@@ -3056,10 +3056,10 @@ analyze_x86_cfg_entry:
 												invoke x86_op_read_regs
 												r0 |= aux
 												mem64[rec + CF_RREGS] = r0
-												t0 = mem64[ops + x86_enc.XO_KIND]
+												t0:32 = mem8[ops + x86_enc.XO_KIND]
 												if t0 == x86_enc.XOP_REG then
 													a0 = mem64[ops + x86_enc.XO_RCLS]
-													a1 = mem64[ops + x86_enc.XO_RNUM]
+													a1:32 = mem8[ops + x86_enc.XO_RNUM]
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
 												end
@@ -3079,10 +3079,10 @@ analyze_x86_cfg_entry:
 											a0 += x86_enc.XO_SIZE
 											invoke x86_op_read_regs
 											aux = r0
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												if a0 == x86_enc.XR_GP64 then
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
@@ -3135,10 +3135,10 @@ analyze_x86_cfg_entry:
 										mem64[rec + CF_RREGS] = t0
 										mem64[rec + CF_WREGS] = t0
 										if nops ~= 0 then
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												mem64[stack + frame.idx] = a0
 												invoke x86_reg_bit
 												t0 = mem64[rec + CF_WREGS]
@@ -3215,17 +3215,17 @@ analyze_x86_cfg_entry:
 									if r0 ~= 0 then
 										t0 = 4
 										if nops == 2 then
-											u0 = mem64[ops + x86_enc.XO_KIND]
+											u0:32 = mem8[ops + x86_enc.XO_KIND]
 											if u0 == x86_enc.XOP_REG then
 												t1 = ops
 												t1 += x86_enc.XO_SIZE
-												u0 = mem64[t1 + x86_enc.XO_KIND]
+												u0:32 = mem8[t1 + x86_enc.XO_KIND]
 												if u0 == x86_enc.XOP_REG then
 													u0 = mem64[ops + x86_enc.XO_RCLS]
 													u1 = mem64[t1 + x86_enc.XO_RCLS]
 													if u0 == u1 then
-														a0 = mem64[ops + x86_enc.XO_RNUM]
-														a1 = mem64[t1 + x86_enc.XO_RNUM]
+														a0:32 = mem8[ops + x86_enc.XO_RNUM]
+														a1:32 = mem8[t1 + x86_enc.XO_RNUM]
 														if a0 == a1 then
 															if u0 == x86_enc.XR_GP32 then
 																t0 = 0
@@ -3241,7 +3241,7 @@ analyze_x86_cfg_entry:
 											t1 = XF_ALL
 											mem64[rec + CF_KFLAGS] = t1
 											a0 = mem64[ops + x86_enc.XO_RCLS]
-											a1 = mem64[ops + x86_enc.XO_RNUM]
+											a1:32 = mem8[ops + x86_enc.XO_RNUM]
 											invoke x86_reg_bit
 											mem64[rec + CF_WREGS] = r0
 										else
@@ -3267,10 +3267,10 @@ analyze_x86_cfg_entry:
 											a0 = ops
 											invoke x86_op_read_regs
 											mem64[rec + CF_RREGS] = r0
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
 											end
@@ -3300,10 +3300,10 @@ analyze_x86_cfg_entry:
 											a0 = ops
 											invoke x86_op_read_regs
 											mem64[rec + CF_RREGS] = r0
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
 											end
@@ -3325,25 +3325,25 @@ analyze_x86_cfg_entry:
 											invoke x86_op_read_regs
 											r0 |= aux
 											mem64[rec + CF_RREGS] = r0
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											u1 = 0x1F
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												if a0 == x86_enc.XR_GP64 then
 													u1 = 0x3F
 												end
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
 											elseif t0 == x86_enc.XOP_MEM then
-												t1 = mem64[ops + x86_enc.XO_SZHINT]
+												t1:32 = mem16[ops + x86_enc.XO_SZHINT]
 												if t1 == 8 then
 													u1 = 0x3F
 												end
 											end
 											t1 = ops
 											t1 += x86_enc.XO_SIZE
-											t0 = mem64[t1 + x86_enc.XO_KIND]
+											t0:32 = mem8[t1 + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_IMM then
 												a0 = mem64[t1 + x86_enc.XO_BASE_CLS]
 												if a0 ~= 0 then
@@ -3382,10 +3382,10 @@ analyze_x86_cfg_entry:
 											invoke x86_op_read_regs
 											r0 |= aux
 											mem64[rec + CF_RREGS] = r0
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
 											end
@@ -3412,7 +3412,7 @@ analyze_x86_cfg_entry:
 											t0 = 1
 											r0 |= t0
 											t1 = 5
-											u0 = mem64[ops + x86_enc.XO_KIND]
+											u0:32 = mem8[ops + x86_enc.XO_KIND]
 											if u0 == x86_enc.XOP_REG then
 												u1 = mem64[ops + x86_enc.XO_RCLS]
 												if u1 == x86_enc.XR_GP8 then
@@ -3423,7 +3423,7 @@ analyze_x86_cfg_entry:
 													r0 |= t1
 												end
 											elseif u0 == x86_enc.XOP_MEM then
-												u1 = mem64[ops + x86_enc.XO_SZHINT]
+												u1:32 = mem16[ops + x86_enc.XO_SZHINT]
 												if u1 == 1 then
 													t1 = 1
 												elseif u1 == 2 then
@@ -3440,10 +3440,10 @@ analyze_x86_cfg_entry:
 											a0 += x86_enc.XO_SIZE
 											invoke x86_op_read_regs
 											aux = r0
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												mem64[stack + frame.idx] = a0
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
@@ -3518,19 +3518,19 @@ analyze_x86_cfg_entry:
 											mem64[rec + CF_RREGS] = r0
 											t0 = 0
 											mem64[stack + frame.idx] = t0
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[stack + frame.idx] = r0
 											end
 											t1 = ops
 											t1 += x86_enc.XO_SIZE
-											t0 = mem64[t1 + x86_enc.XO_KIND]
+											t0:32 = mem8[t1 + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[t1 + x86_enc.XO_RCLS]
-												a1 = mem64[t1 + x86_enc.XO_RNUM]
+												a1:32 = mem8[t1 + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												t0 = mem64[stack + frame.idx]
 												t0 |= r0
@@ -3561,10 +3561,10 @@ analyze_x86_cfg_entry:
 											mem64[rec + CF_RREGS] = r0
 											t0 = mem8[mnem + 2]
 											if t0 ~= 0 then
-												t0 = mem64[ops + x86_enc.XO_KIND]
+												t0:32 = mem8[ops + x86_enc.XO_KIND]
 												if t0 == x86_enc.XOP_REG then
 													a0 = mem64[ops + x86_enc.XO_RCLS]
-													a1 = mem64[ops + x86_enc.XO_RNUM]
+													a1:32 = mem8[ops + x86_enc.XO_RNUM]
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
 												end
@@ -3613,19 +3613,19 @@ analyze_x86_cfg_entry:
 											mem64[rec + CF_RREGS] = r0
 											t0 = 0
 											mem64[stack + frame.idx] = t0
-											t0 = mem64[ops + x86_enc.XO_KIND]
+											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[ops + x86_enc.XO_RCLS]
-												a1 = mem64[ops + x86_enc.XO_RNUM]
+												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[stack + frame.idx] = r0
 											end
 											t1 = ops
 											t1 += x86_enc.XO_SIZE
-											t0 = mem64[t1 + x86_enc.XO_KIND]
+											t0:32 = mem8[t1 + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
 												a0 = mem64[t1 + x86_enc.XO_RCLS]
-												a1 = mem64[t1 + x86_enc.XO_RNUM]
+												a1:32 = mem8[t1 + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												t0 = mem64[stack + frame.idx]
 												t0 |= r0
@@ -3736,10 +3736,10 @@ analyze_x86_cfg_entry:
 					invoke x86_op_read_regs
 					r0 |= aux
 					mem64[rec + CF_RREGS] = r0
-					t0 = mem64[ops + x86_enc.XO_KIND]
+					t0:32 = mem8[ops + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_REG then
 						a0 = mem64[ops + x86_enc.XO_RCLS]
-						a1 = mem64[ops + x86_enc.XO_RNUM]
+						a1:32 = mem8[ops + x86_enc.XO_RNUM]
 						invoke x86_reg_bit
 						mem64[rec + CF_WREGS] = r0
 					end
@@ -3748,10 +3748,10 @@ analyze_x86_cfg_entry:
 				// Write op0 (if GP reg; partial 8/16-bit also reads op0), read op0 if mem + read ops[1..nops-1]
 				aux = 0
 				if nops ~= 0 then
-					t0 = mem64[ops + x86_enc.XO_KIND]
+					t0:32 = mem8[ops + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_REG then
 						a0 = mem64[ops + x86_enc.XO_RCLS]
-						a1 = mem64[ops + x86_enc.XO_RNUM]
+						a1:32 = mem8[ops + x86_enc.XO_RNUM]
 						mem64[stack + frame.idx] = a0
 						invoke x86_reg_bit
 						mem64[rec + CF_WREGS] = r0
@@ -4634,7 +4634,7 @@ x86_insn_req_features:
 			mnem = mem64[a0 + x86_enc.XI_MNEM]
 			if mnem ~= 0 then
 				has_ymm = 0
-				u0 = mem64[a0 + x86_enc.XI_NOPS]
+				u0:32 = mem8[a0 + x86_enc.XI_NOPS]
 				u1 = a0
 				u1 += x86_enc.XI_OPS
 				u2 = 0
@@ -4643,7 +4643,7 @@ x86_insn_req_features:
 					t1 = x86_enc.XO_SIZE
 					t0 *= t1
 					t0 += u1
-					t1 = mem64[t0 + x86_enc.XO_KIND]
+					t1:32 = mem8[t0 + x86_enc.XO_KIND]
 					if t1 == x86_enc.XOP_REG then
 						t1 = mem64[t0 + x86_enc.XO_RCLS]
 						if t1 == x86_enc.XR_YMM then
@@ -4977,11 +4977,11 @@ stmt_direct_target_sym:
 						// x86
 						mnem = mem64[ins + x86_enc.XI_MNEM]
 						if mnem ~= 0 then
-							t0 = mem64[ins + x86_enc.XI_NOPS]
+							t0:32 = mem8[ins + x86_enc.XI_NOPS]
 							if t0 == 1 then
 								t0 = ins
 								t0 += x86_enc.XI_OPS
-								t1 = mem64[t0 + x86_enc.XO_KIND]
+								t1:32 = mem8[t0 + x86_enc.XO_KIND]
 								if t1 == x86_enc.XOP_IMM then
 									t0 = mem8[mnem]
 									if t0 == 'j' then
@@ -5358,7 +5358,7 @@ check_region_features:
 								if eff_req ~= 0 then
 									t0 = mem64[eff_req + x86_enc.XI_MNEM]
 									mem64[stack + frame.aux] = t0
-									a1 = mem64[eff_req + x86_enc.XI_NOPS]
+									a1:32 = mem8[eff_req + x86_enc.XI_NOPS]
 									a2 = 0
 									while a2 <s a1 do
 										t0 = a2
@@ -5366,7 +5366,7 @@ check_region_features:
 										t0 *= t1
 										t0 += eff_req
 										t0 += x86_enc.XI_OPS
-										t1 = mem64[t0 + x86_enc.XO_KIND]
+										t1:32 = mem8[t0 + x86_enc.XO_KIND]
 										if t1 == x86_enc.XOP_REG then
 											t1 = mem64[t0 + x86_enc.XO_RCLS]
 											if t1 == x86_enc.XR_XMM then
@@ -5578,14 +5578,14 @@ check_region_features:
 														a1 = mem64[reg_len]
 													end
 													if t1 == 0 then
-														t0 = mem64[eff_req + x86_enc.XI_NOPS]
+														t0:32 = mem8[eff_req + x86_enc.XI_NOPS]
 														if t0 >=s 1 then
 															a2 = eff_req
 															a2 += x86_enc.XI_OPS
-															t1 = mem64[a2 + x86_enc.XO_KIND]
+															t1:32 = mem8[a2 + x86_enc.XO_KIND]
 															if t1 == x86_enc.XOP_REG then
 																a0 = mem64[a2 + x86_enc.XO_RCLS]
-																a1 = mem64[a2 + x86_enc.XO_RNUM]
+																a1:32 = mem8[a2 + x86_enc.XO_RNUM]
 																invoke x86_reg_bit
 																t1 = mem64[stack + frame.emitted]
 																t1 |= r0
@@ -5593,7 +5593,7 @@ check_region_features:
 															end
 														end
 														// xchg / xadd also write op1!
-														t0 = mem64[eff_req + x86_enc.XI_NOPS]
+														t0:32 = mem8[eff_req + x86_enc.XI_NOPS]
 														if t0 == 0 then
 															// Implicit GP writes for 0-op instructions: cpuid (eax/ecx/edx/rbx), leave (rsp/rbp)
 															a0 = mem64[stack + frame.aux]
@@ -5625,10 +5625,10 @@ check_region_features:
 															if r0 ~= 0 then
 																a2 = eff_req
 																a2 += x86_enc.XI_OPS + x86_enc.XO_SIZE
-																t1 = mem64[a2 + x86_enc.XO_KIND]
+																t1:32 = mem8[a2 + x86_enc.XO_KIND]
 																if t1 == x86_enc.XOP_REG then
 																	a0 = mem64[a2 + x86_enc.XO_RCLS]
-																	a1 = mem64[a2 + x86_enc.XO_RNUM]
+																	a1:32 = mem8[a2 + x86_enc.XO_RNUM]
 																	invoke x86_reg_bit
 																	t1 = mem64[stack + frame.emitted]
 																	t1 |= r0

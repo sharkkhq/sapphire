@@ -1132,14 +1132,14 @@ _pc_resolve_br_target:
 				end
 				a1 = mem64[ops + a64_enc.AO_E]
 			else
-				t1 = mem64[ins + x86_enc.XI_NOPS]
+				t1:32 = mem8[ins + x86_enc.XI_NOPS]
 				if t1 ~= 1 then
 					r0 = -1
 					goto .rbt_ret
 				end
 				ops = ins
 				ops += x86_enc.XI_OPS
-				t0 = mem64[ops + x86_enc.XO_KIND]
+				t0:32 = mem8[ops + x86_enc.XO_KIND]
 				if t0 ~= x86_enc.XOP_IMM then
 					r0 = -1
 					goto .rbt_ret
@@ -3013,7 +3013,7 @@ _pc_insn_write_mask:
 
 			// x86-64 write mask
 			mnem = mem64[ins + x86_enc.XI_MNEM]
-			t0 = mem64[ins + x86_enc.XI_NOPS]
+			t0:32 = mem8[ins + x86_enc.XI_NOPS]
 			mem64[stack + frame.nops] = t0
 			t1 = ins
 			t1 += x86_enc.XI_OPS
@@ -3094,9 +3094,9 @@ _pc_insn_write_mask:
 			t0 = mem64[stack + frame.nops]
 			if t0 >=u 1 then
 				a2 = mem64[stack + frame.ops]
-				t0 = mem64[a2 + x86_enc.XO_KIND]
+				t0:32 = mem8[a2 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t1 = mem64[a2 + x86_enc.XO_RNUM]
+					t1:32 = mem8[a2 + x86_enc.XO_RNUM]
 					t0 = mem64[a2 + x86_enc.XO_RCLS]
 					if t0 == x86_enc.XR_GP8H then
 						t1 -= 4
@@ -3890,10 +3890,10 @@ _pc_ct_reaches:
 								end
 							end
 						else
-							t1 = mem64[a0 + x86_enc.XI_NOPS]
+							t1:32 = mem8[a0 + x86_enc.XI_NOPS]
 							if t1 == 1 then
 								a0 += x86_enc.XI_OPS
-								t1 = mem64[a0 + x86_enc.XO_KIND]
+								t1:32 = mem8[a0 + x86_enc.XO_KIND]
 								if t1 == x86_enc.XOP_IMM then
 									a1 = mem64[a0 + x86_enc.XO_BASE_CLS]
 									a0 = a2
@@ -3985,12 +3985,12 @@ _pc_handle_call:
 				end
 				a1 = mem64[a0 + a64_enc.AO_E]
 			else
-				t1 = mem64[a0 + x86_enc.XI_NOPS]
+				t1:32 = mem8[a0 + x86_enc.XI_NOPS]
 				if t1 ~= 1 then
 					goto .hc_uncon
 				end
 				a0 += x86_enc.XI_OPS
-				t1 = mem64[a0 + x86_enc.XO_KIND]
+				t1:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t1 ~= x86_enc.XOP_IMM then
 					goto .hc_uncon
 				end

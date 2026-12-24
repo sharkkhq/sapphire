@@ -2749,7 +2749,7 @@ _x64_mem_addr:
 				a1 = mem64[op + x86_enc.XO_BASE_NUM]
 				if a1 == 4 then
 					// Only mark stack-relative when unindexed (no dynamic [rsp + idx])!
-					t1 = mem64[op + x86_enc.XO_IDX_CLS]
+					t1:32 = mem8[op + x86_enc.XO_IDX_CLS]
 					if t1 == x86_enc.XR_NONE then
 						is_stk = 1
 					end
@@ -2803,12 +2803,12 @@ _x64_mem_addr:
 			end
 
 			// Index * scale
-			t0 = mem64[op + x86_enc.XO_IDX_CLS]
+			t0:32 = mem8[op + x86_enc.XO_IDX_CLS]
 			if t0 == x86_enc.XR_GP64 then
 				a0 = is
-				a1 = mem64[op + x86_enc.XO_IDX_NUM]
+				a1:32 = mem8[op + x86_enc.XO_IDX_NUM]
 				invoke _def_tmp_reg
-				sc = mem64[op + x86_enc.XO_SCALE]
+				sc:32 = mem8[op + x86_enc.XO_SCALE]
 				if sc >u 1 then
 					mem64[stack + frame.idx_id] = r0
 					a0 = is
@@ -2894,10 +2894,10 @@ _x64_read_op:
 			is = a0
 			op = a1
 			dbytes = a2
-			t0 = mem64[op + x86_enc.XO_KIND]
+			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
 				t0 = mem64[op + x86_enc.XO_RCLS]
-				a1 = mem64[op + x86_enc.XO_RNUM]
+				a1:32 = mem8[op + x86_enc.XO_RNUM]
 				if t0 == x86_enc.XR_GP64 then
 					a0 = is
 					invoke _def_tmp_reg
@@ -2960,7 +2960,7 @@ _x64_read_op:
 				r1 <<= 3
 				goto .xro_ret
 			elseif t0 == x86_enc.XOP_MEM then
-				t0 = mem64[op + x86_enc.XO_SZHINT]
+				t0:32 = mem16[op + x86_enc.XO_SZHINT]
 				if t0 ~= 0 then
 					dbytes = t0
 				end
@@ -3009,10 +3009,10 @@ _x64_write_op:
 			op = a1
 			vid = a2
 			dbytes = a3
-			t0 = mem64[op + x86_enc.XO_KIND]
+			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
 				t0 = mem64[op + x86_enc.XO_RCLS]
-				rid = mem64[op + x86_enc.XO_RNUM]
+				rid:32 = mem8[op + x86_enc.XO_RNUM]
 				if t0 == x86_enc.XR_GP64 then
 					a0 = is
 					a1 = rid
@@ -3094,7 +3094,7 @@ _x64_write_op:
 				r0 = 0
 				goto .xwo_ret
 			elseif t0 == x86_enc.XOP_MEM then
-				t0 = mem64[op + x86_enc.XO_SZHINT]
+				t0:32 = mem16[op + x86_enc.XO_SZHINT]
 				if t0 ~= 0 then
 					dbytes = t0
 				end
@@ -3144,7 +3144,7 @@ step_x86:
 			mem64[is + IsaState.err_msg] = t0
 
 			mnem = mem64[a2 + x86_enc.XI_MNEM]
-			nops = mem64[a2 + x86_enc.XI_NOPS]
+			nops:32 = mem8[a2 + x86_enc.XI_NOPS]
 			ops = a2
 			ops += x86_enc.XI_OPS
 			mem64[stack + frame.op0] = ops
@@ -3158,7 +3158,7 @@ step_x86:
 			t0 = 8
 			if nops >=u 1 then
 				a0 = mem64[stack + frame.op0]
-				t1 = mem64[a0 + x86_enc.XO_KIND]
+				t1:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t1 == x86_enc.XOP_REG then
 					t1 = mem64[a0 + x86_enc.XO_RCLS]
 					if t1 == x86_enc.XR_GP32 then
@@ -3171,12 +3171,12 @@ step_x86:
 						t0 = 1
 					end
 				elseif t1 == x86_enc.XOP_MEM then
-					t1 = mem64[a0 + x86_enc.XO_SZHINT]
+					t1:32 = mem16[a0 + x86_enc.XO_SZHINT]
 					if t1 ~= 0 then
 						t0 = t1
 					elseif nops >=u 2 then
 						a0 = mem64[stack + frame.op1]
-						t1 = mem64[a0 + x86_enc.XO_KIND]
+						t1:32 = mem8[a0 + x86_enc.XO_KIND]
 						if t1 == x86_enc.XOP_REG then
 							t1 = mem64[a0 + x86_enc.XO_RCLS]
 							if t1 == x86_enc.XR_GP32 then
@@ -4487,7 +4487,7 @@ step_x86:
 				goto .sx_unsup
 			end
 			a0 = mem64[stack + frame.op0]
-			t0 = mem64[a0 + x86_enc.XO_KIND]
+			t0:32 = mem8[a0 + x86_enc.XO_KIND]
 			if t0 ~= x86_enc.XOP_REG then
 				goto .sx_unsup
 			end
@@ -4571,7 +4571,7 @@ step_x86:
 				invoke _def_close
 				a0 = is
 				a1 = mem64[stack + frame.op0]
-				t0 = mem64[a1 + x86_enc.XO_RNUM]
+				t0:32 = mem8[a1 + x86_enc.XO_RNUM]
 				a0 = is
 				a1 = t0
 				a2 = mem64[stack + frame.res]
@@ -4643,7 +4643,7 @@ step_x86:
 			a0 = is
 			invoke _def_close
 			a0 = mem64[stack + frame.op0]
-			t0 = mem64[a0 + x86_enc.XO_RNUM]
+			t0:32 = mem8[a0 + x86_enc.XO_RNUM]
 			a0 = is
 			a1 = t0
 			a2 = mem64[stack + frame.res]

@@ -579,18 +579,18 @@ check_branch_to_next:
 											t0 = mem64[stack + frame.arch]
 											if t0 == sapphire.ARCH_X86 then
 												t0 = mem64[st + sapphire.SN_ARG1]
-												t1 = mem64[t0 + x86_enc.XI_LOCK]
-												u0 = mem64[t0 + x86_enc.XI_REP]
+												t1:32 = mem8[t0 + x86_enc.XI_LOCK]
+												u0:32 = mem8[t0 + x86_enc.XI_REP]
 												t1 |= u0
-												u0 = mem64[t0 + x86_enc.XI_OSZ]
+												u0:32 = mem8[t0 + x86_enc.XI_OSZ]
 												t1 |= u0
-												u0 = mem64[t0 + x86_enc.XI_ASZ]
+												u0:32 = mem8[t0 + x86_enc.XI_ASZ]
 												t1 |= u0
 												if t1 ~= 0 then
 													u0 = 0
 												else
 													t0 += x86_enc.XI_OPS
-													t1 = mem64[t0 + x86_enc.XO_BRHINT]
+													t1:32 = mem8[t0 + x86_enc.XO_BRHINT]
 													if t1 ~= 0 then
 														u0 = 0
 													else
@@ -773,28 +773,28 @@ check_redundant_move:
 										end
 									else
 										// x86-64
-										t1 = mem64[t0 + x86_enc.XI_NOPS]
+										t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 										if t1 == 2 then
-											t1 = mem64[t0 + x86_enc.XI_LOCK]
-											u0 = mem64[t0 + x86_enc.XI_REP]
+											t1:32 = mem8[t0 + x86_enc.XI_LOCK]
+											u0:32 = mem8[t0 + x86_enc.XI_REP]
 											t1 |= u0
-											u0 = mem64[t0 + x86_enc.XI_OSZ]
+											u0:32 = mem8[t0 + x86_enc.XI_OSZ]
 											t1 |= u0
-											u0 = mem64[t0 + x86_enc.XI_ASZ]
+											u0:32 = mem8[t0 + x86_enc.XI_ASZ]
 											t1 |= u0
 											if t1 == 0 then
 												t0 += x86_enc.XI_OPS
 												t1 = t0
 												t1 += x86_enc.XO_SIZE
-												u0 = mem64[t0 + x86_enc.XO_KIND]
+												u0:32 = mem8[t0 + x86_enc.XO_KIND]
 												if u0 == x86_enc.XOP_REG then
-													u0 = mem64[t1 + x86_enc.XO_KIND]
+													u0:32 = mem8[t1 + x86_enc.XO_KIND]
 													if u0 == x86_enc.XOP_REG then
 														a0 = mem64[t0 + x86_enc.XO_RCLS]
-														a1 = mem64[t0 + x86_enc.XO_RNUM]
+														a1:32 = mem8[t0 + x86_enc.XO_RNUM]
 														u0 = mem64[t1 + x86_enc.XO_RCLS]
 														if a0 == u0 then
-															u0 = mem64[t1 + x86_enc.XO_RNUM]
+															u0:32 = mem8[t1 + x86_enc.XO_RNUM]
 															if a1 == u0 then
 																mem64[stack + frame.rcls] = a0
 																mem64[stack + frame.rnum] = a1
@@ -1213,23 +1213,23 @@ check_x86_proven_rules:
 								t0 = mem64[st + sapphire.SN_ARG1]
 								if t0 ~= 0 then
 									mem64[stack + frame.ins] = t0
-									t1 = mem64[t0 + x86_enc.XI_NOPS]
+									t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 									if t1 == 2 then
-										t1 = mem64[t0 + x86_enc.XI_LOCK]
-										u0 = mem64[t0 + x86_enc.XI_REP]
+										t1:32 = mem8[t0 + x86_enc.XI_LOCK]
+										u0:32 = mem8[t0 + x86_enc.XI_REP]
 										t1 |= u0
-										u0 = mem64[t0 + x86_enc.XI_OSZ]
+										u0:32 = mem8[t0 + x86_enc.XI_OSZ]
 										t1 |= u0
-										u0 = mem64[t0 + x86_enc.XI_ASZ]
+										u0:32 = mem8[t0 + x86_enc.XI_ASZ]
 										t1 |= u0
 										if t1 == 0 then
 											ops = t0
 											ops += x86_enc.XI_OPS
-											t1 = mem64[ops + x86_enc.XO_KIND]
+											t1:32 = mem8[ops + x86_enc.XO_KIND]
 											if t1 == x86_enc.XOP_REG then
-												t1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+												t1:32 = mem8[ops + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 												if t1 == x86_enc.XOP_IMM then
-													t1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_SZHINT]
+													t1:32 = mem16[ops + x86_enc.XO_SIZE + x86_enc.XO_SZHINT]
 													if t1 == 0 then
 														a0 = mem64[t0 + x86_enc.XI_MNEM]
 														addr.near @a1, advise.m_mov
@@ -1237,7 +1237,7 @@ check_x86_proven_rules:
 														if r0 ~= 0 then
 															// ---- mov r64/r32, imm -> zero-idiom or smaller-immediate ----
 															t0 = mem64[ops + x86_enc.XO_RCLS]
-															t1 = mem64[ops + x86_enc.XO_RNUM]
+															t1:32 = mem8[ops + x86_enc.XO_RNUM]
 															if t1 ~= 4 then
 																u0 = 0
 																if t0 == x86_enc.XR_GP64 then
@@ -1414,7 +1414,7 @@ check_x86_proven_rules:
 																t0 = mem64[stack + frame.conv]
 																if t0 ~= 0 then
 																	t0 = mem64[ops + x86_enc.XO_RCLS]
-																	t1 = mem64[ops + x86_enc.XO_RNUM]
+																	t1:32 = mem8[ops + x86_enc.XO_RNUM]
 																	u0 = 0
 																	if t0 == x86_enc.XR_GP64 then
 																		u0 = 1
@@ -1510,8 +1510,8 @@ check_x86_proven_rules:
 													if t0 == x86_enc.XR_GP64 then
 														t1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 														if t1 == x86_enc.XR_GP64 then
-															t0 = mem64[ops + x86_enc.XO_RNUM]
-															t1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+															t0:32 = mem8[ops + x86_enc.XO_RNUM]
+															t1:32 = mem8[ops + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 															if t0 == t1 then
 																if t0 <u 8 then
 																	mem64[stack + frame.rnum] = t0
@@ -1812,20 +1812,20 @@ check_repeat_zero_test:
 									invoke sys.streq
 									if r0 ~= 0 then
 										t0 = mem64[stack + frame.tins]
-										t1 = mem64[t0 + x86_enc.XI_NOPS]
+										t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 										if t1 == 2 then
 											t0 += x86_enc.XI_OPS
-											t1 = mem64[t0 + x86_enc.XO_KIND]
+											t1:32 = mem8[t0 + x86_enc.XO_KIND]
 											if t1 == x86_enc.XOP_REG then
 												t1 = mem64[t0 + x86_enc.XO_RCLS]
 												if t1 == x86_enc.XR_GP64 then
-													t1 = mem64[t0 + x86_enc.XO_RNUM]
+													t1:32 = mem8[t0 + x86_enc.XO_RNUM]
 													mem64[stack + frame.reg] = t1
-													t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+													t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 													if t1 == x86_enc.XOP_REG then
 														t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 														if t1 == x86_enc.XR_GP64 then
-															t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+															t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 															t0 = mem64[stack + frame.reg]
 															if t1 == t0 then
 																// bs mnemonic must be jnz or jne
@@ -1875,22 +1875,22 @@ check_repeat_zero_test:
 											invoke sys.streq
 											if r0 ~= 0 then
 												t0 = mem64[stack + frame.pins]
-												t1 = mem64[t0 + x86_enc.XI_NOPS]
+												t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 												if t1 == 2 then
-													t1 = mem64[t0 + x86_enc.XI_LOCK]
-													u0 = mem64[t0 + x86_enc.XI_REP]
+													t1:32 = mem8[t0 + x86_enc.XI_LOCK]
+													u0:32 = mem8[t0 + x86_enc.XI_REP]
 													t1 |= u0
-													u0 = mem64[t0 + x86_enc.XI_OSZ]
+													u0:32 = mem8[t0 + x86_enc.XI_OSZ]
 													t1 |= u0
-													u0 = mem64[t0 + x86_enc.XI_ASZ]
+													u0:32 = mem8[t0 + x86_enc.XI_ASZ]
 													t1 |= u0
 													if t1 == 0 then
 														t0 += x86_enc.XI_OPS
-														t1 = mem64[t0 + x86_enc.XO_KIND]
+														t1:32 = mem8[t0 + x86_enc.XO_KIND]
 														if t1 == x86_enc.XOP_REG then
 															t1 = mem64[t0 + x86_enc.XO_RCLS]
 															if t1 == x86_enc.XR_GP64 then
-																t1 = mem64[t0 + x86_enc.XO_RNUM]
+																t1:32 = mem8[t0 + x86_enc.XO_RNUM]
 																t0 = mem64[stack + frame.reg]
 																if t1 == t0 then
 																	a0 = mem64[bs + sapphire.SN_FILE]
@@ -2162,23 +2162,23 @@ check_address_arithmetic:
 											t0 = mem64[stmt2 + sapphire.SN_ARG1]
 											if t0 ~= 0 then
 												mem64[stack + frame.ins2] = t0
-												t1 = mem64[t0 + x86_enc.XI_NOPS]
+												t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 												if t1 == 2 then
-													t1 = mem64[t0 + x86_enc.XI_LOCK]
-													u0 = mem64[t0 + x86_enc.XI_REP]
+													t1:32 = mem8[t0 + x86_enc.XI_LOCK]
+													u0:32 = mem8[t0 + x86_enc.XI_REP]
 													t1 |= u0
-													u0 = mem64[t0 + x86_enc.XI_OSZ]
+													u0:32 = mem8[t0 + x86_enc.XI_OSZ]
 													t1 |= u0
-													u0 = mem64[t0 + x86_enc.XI_ASZ]
+													u0:32 = mem8[t0 + x86_enc.XI_ASZ]
 													t1 |= u0
 													u0 = 0
 													if t1 == 0 then
 														t0 += x86_enc.XI_OPS
-														t1 = mem64[t0 + x86_enc.XO_KIND]
+														t1:32 = mem8[t0 + x86_enc.XO_KIND]
 														if t1 == x86_enc.XOP_REG then
 															t1 = mem64[t0 + x86_enc.XO_RCLS]
 															if t1 == x86_enc.XR_GP64 then
-																t1 = mem64[t0 + x86_enc.XO_RNUM]
+																t1:32 = mem8[t0 + x86_enc.XO_RNUM]
 																mem64[stack + frame.dst] = t1
 																u0 = 1
 															end
@@ -2212,29 +2212,29 @@ check_address_arithmetic:
 												invoke sys.streq
 												if r0 ~= 0 then
 													t0 = mem64[stmt1 + sapphire.SN_ARG1]
-													t1 = mem64[t0 + x86_enc.XI_NOPS]
+													t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 													if t1 == 2 then
-														t1 = mem64[t0 + x86_enc.XI_LOCK]
-														u0 = mem64[t0 + x86_enc.XI_REP]
+														t1:32 = mem8[t0 + x86_enc.XI_LOCK]
+														u0:32 = mem8[t0 + x86_enc.XI_REP]
 														t1 |= u0
-														u0 = mem64[t0 + x86_enc.XI_OSZ]
+														u0:32 = mem8[t0 + x86_enc.XI_OSZ]
 														t1 |= u0
-														u0 = mem64[t0 + x86_enc.XI_ASZ]
+														u0:32 = mem8[t0 + x86_enc.XI_ASZ]
 														t1 |= u0
 														if t1 == 0 then
 															t0 += x86_enc.XI_OPS
-															t1 = mem64[t0 + x86_enc.XO_KIND]
+															t1:32 = mem8[t0 + x86_enc.XO_KIND]
 															if t1 == x86_enc.XOP_REG then
 																t1 = mem64[t0 + x86_enc.XO_RCLS]
 																if t1 == x86_enc.XR_GP64 then
-																	t1 = mem64[t0 + x86_enc.XO_RNUM]
+																	t1:32 = mem8[t0 + x86_enc.XO_RNUM]
 																	a0 = mem64[stack + frame.dst]
 																	if t1 == a0 then
-																		t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+																		t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 																		if t1 == x86_enc.XOP_REG then
 																			t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 																			if t1 == x86_enc.XR_GP64 then
-																				t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+																				t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 																				mem64[stack + frame.base] = t1
 																				t0 = 1
 																				mem64[stack + frame.ok] = t0
@@ -2266,11 +2266,11 @@ check_address_arithmetic:
 								if r0 ~= 0 then
 									t0 = mem64[stack + frame.ins2]
 									t0 += x86_enc.XI_OPS
-									t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+									t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 									if t1 == x86_enc.XOP_REG then
 										t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 										if t1 == x86_enc.XR_GP64 then
-											t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+											t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 											a0 = mem64[stack + frame.dst]
 											a1 = mem64[stack + frame.base]
 											if t1 == a0 then
@@ -2311,7 +2311,7 @@ check_address_arithmetic:
 									if r0 ~= 0 then
 										t0 = mem64[stack + frame.ins2]
 										t0 += x86_enc.XI_OPS
-										t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+										t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 										if t1 == x86_enc.XOP_IMM then
 											a0 = stmt2
 											a1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
@@ -2333,7 +2333,7 @@ check_address_arithmetic:
 											if t0 ~= 4 then
 												t0 = mem64[stack + frame.ins2]
 												t0 += x86_enc.XI_OPS
-												t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+												t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 												if t1 == x86_enc.XOP_IMM then
 													a0 = stmt2
 													a1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
@@ -2842,25 +2842,25 @@ check_constant_materialization:
 										if t0 == 0 then
 											ins0 = mem64[stmt0 + sapphire.SN_ARG1]
 											if ins0 ~= 0 then
-												t1 = mem64[ins0 + x86_enc.XI_NOPS]
+												t1:32 = mem8[ins0 + x86_enc.XI_NOPS]
 												if t1 == 2 then
-													t1 = mem64[ins0 + x86_enc.XI_LOCK]
-													u0 = mem64[ins0 + x86_enc.XI_REP]
+													t1:32 = mem8[ins0 + x86_enc.XI_LOCK]
+													u0:32 = mem8[ins0 + x86_enc.XI_REP]
 													t1 |= u0
-													u0 = mem64[ins0 + x86_enc.XI_OSZ]
+													u0:32 = mem8[ins0 + x86_enc.XI_OSZ]
 													t1 |= u0
-													u0 = mem64[ins0 + x86_enc.XI_ASZ]
+													u0:32 = mem8[ins0 + x86_enc.XI_ASZ]
 													t1 |= u0
 													u0 = 0
 													if t1 == 0 then
 														t0 = ins0
 														t0 += x86_enc.XI_OPS
-														t1 = mem64[t0 + x86_enc.XO_KIND]
+														t1:32 = mem8[t0 + x86_enc.XO_KIND]
 														if t1 == x86_enc.XOP_REG then
-															t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+															t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 															if t1 == x86_enc.XOP_IMM then
 																a0 = mem64[t0 + x86_enc.XO_RCLS]
-																a1 = mem64[t0 + x86_enc.XO_RNUM]
+																a1:32 = mem8[t0 + x86_enc.XO_RNUM]
 																if a1 ~= 4 then
 																	if a0 == x86_enc.XR_GP64 then
 																		u0 = 1
@@ -2938,25 +2938,25 @@ check_constant_materialization:
 													invoke sys.streq
 													if r0 ~= 0 then
 														t0 = mem64[stack + frame.insn]
-														t1 = mem64[t0 + x86_enc.XI_NOPS]
+														t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 														if t1 == 2 then
-															t1 = mem64[t0 + x86_enc.XI_LOCK]
-															u0 = mem64[t0 + x86_enc.XI_REP]
+															t1:32 = mem8[t0 + x86_enc.XI_LOCK]
+															u0:32 = mem8[t0 + x86_enc.XI_REP]
 															t1 |= u0
-															u0 = mem64[t0 + x86_enc.XI_OSZ]
+															u0:32 = mem8[t0 + x86_enc.XI_OSZ]
 															t1 |= u0
-															u0 = mem64[t0 + x86_enc.XI_ASZ]
+															u0:32 = mem8[t0 + x86_enc.XI_ASZ]
 															t1 |= u0
 															if t1 == 0 then
 																t0 += x86_enc.XI_OPS
-																t1 = mem64[t0 + x86_enc.XO_KIND]
+																t1:32 = mem8[t0 + x86_enc.XO_KIND]
 																if t1 == x86_enc.XOP_REG then
-																	t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+																	t1:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 																	if t1 == x86_enc.XOP_IMM then
 																		a0 = mem64[t0 + x86_enc.XO_RCLS]
 																		t1 = mem64[stack + frame.rcls]
 																		if a0 == t1 then
-																			a0 = mem64[t0 + x86_enc.XO_RNUM]
+																			a0:32 = mem8[t0 + x86_enc.XO_RNUM]
 																			t1 = mem64[stack + frame.rnum]
 																			if a0 == t1 then
 																				a0 = mem64[stack + frame.stmt1]
@@ -3206,10 +3206,10 @@ check_direct_match_dispatch:
 										invoke sys.streq
 										if r0 ~= 0 then
 											t0 = mem64[stack + frame.bins]
-											t1 = mem64[t0 + x86_enc.XI_NOPS]
+											t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 											if t1 == 1 then
 												t0 += x86_enc.XI_OPS
-												t1 = mem64[t0 + x86_enc.XO_KIND]
+												t1:32 = mem8[t0 + x86_enc.XO_KIND]
 												if t1 == x86_enc.XOP_IMM then
 													t1 = mem64[t0 + x86_enc.XO_BASE_CLS]
 													mem64[stack + frame.tgt] = t1
@@ -3596,12 +3596,12 @@ check_proven_cleanup:
 					if t0 ~= 64 then
 						goto .pc_next
 					end
-					t1 = mem64[ins + x86_enc.XI_LOCK]
-					t0 = mem64[ins + x86_enc.XI_REP]
+					t1:32 = mem8[ins + x86_enc.XI_LOCK]
+					t0:32 = mem8[ins + x86_enc.XI_REP]
 					t1 |= t0
-					t0 = mem64[ins + x86_enc.XI_OSZ]
+					t0:32 = mem8[ins + x86_enc.XI_OSZ]
 					t1 |= t0
-					t0 = mem64[ins + x86_enc.XI_ASZ]
+					t0:32 = mem8[ins + x86_enc.XI_ASZ]
 					t1 |= t0
 					if t1 ~= 0 then
 						goto .pc_next
@@ -3618,14 +3618,14 @@ check_proven_cleanup:
 					// ---- x86-64 Rule A: identity-op (strictly XR_GP64; never XR_GP32!) ----
 					t0 = mem64[stack + frame.h_id]
 					if t0 == 0 then
-						t0 = mem64[ins + x86_enc.XI_NOPS]
+						t0:32 = mem8[ins + x86_enc.XI_NOPS]
 						if t0 >=s 2 then
 							a2 = mem64[stack + frame.ops]
-							t1 = mem64[a2 + x86_enc.XO_KIND]
+							t1:32 = mem8[a2 + x86_enc.XO_KIND]
 							if t1 == x86_enc.XOP_REG then
 								t1 = mem64[a2 + x86_enc.XO_RCLS]
 								if t1 == x86_enc.XR_GP64 then
-									u0 = mem64[a2 + x86_enc.XO_RNUM]
+									u0:32 = mem8[a2 + x86_enc.XO_RNUM]
 									mem64[stack + frame.rnum] = u0
 									t1 = 0
 									// Check flags dead on exit of idx
@@ -3645,11 +3645,11 @@ check_proven_cleanup:
 									end
 									mem64[stack + frame.fdead] = t1
 
-									t0 = mem64[ins + x86_enc.XI_NOPS]
+									t0:32 = mem8[ins + x86_enc.XI_NOPS]
 									if t0 == 2 then
 										a2 = mem64[stack + frame.ops]
 										a2 += x86_enc.XO_SIZE
-										t1 = mem64[a2 + x86_enc.XO_KIND]
+										t1:32 = mem8[a2 + x86_enc.XO_KIND]
 										if t1 == x86_enc.XOP_MEM then
 											// lea r64, [r64] (no flags touched)
 											a0 = mem64[stack + frame.mnem]
@@ -3663,7 +3663,7 @@ check_proven_cleanup:
 													t0 = mem64[a2 + x86_enc.XO_BASE_NUM]
 													t1 = mem64[stack + frame.rnum]
 													if t0 == t1 then
-														t0 = mem64[a2 + x86_enc.XO_IDX_CLS]
+														t0:32 = mem8[a2 + x86_enc.XO_IDX_CLS]
 														t1 = mem64[a2 + x86_enc.XO_DISP]
 														t0 |= t1
 														if t0 == 0 then
@@ -3746,7 +3746,7 @@ check_proven_cleanup:
 											if t1 ~= 0 then
 												t0 = mem64[a2 + x86_enc.XO_RCLS]
 												if t0 == x86_enc.XR_GP64 then
-													t0 = mem64[a2 + x86_enc.XO_RNUM]
+													t0:32 = mem8[a2 + x86_enc.XO_RNUM]
 													t1 = mem64[stack + frame.rnum]
 													if t0 == t1 then
 														a0 = mem64[stack + frame.mnem]
@@ -3769,15 +3769,15 @@ check_proven_cleanup:
 											if r0 ~= 0 then
 												a2 = mem64[stack + frame.ops]
 												a2 += x86_enc.XO_SIZE
-												t0 = mem64[a2 + x86_enc.XO_KIND]
+												t0:32 = mem8[a2 + x86_enc.XO_KIND]
 												if t0 == x86_enc.XOP_REG then
 													t0 = mem64[a2 + x86_enc.XO_RCLS]
 													if t0 == x86_enc.XR_GP64 then
-														t0 = mem64[a2 + x86_enc.XO_RNUM]
+														t0:32 = mem8[a2 + x86_enc.XO_RNUM]
 														t1 = mem64[stack + frame.rnum]
 														if t0 == t1 then
 															a2 += x86_enc.XO_SIZE
-															t0 = mem64[a2 + x86_enc.XO_KIND]
+															t0:32 = mem8[a2 + x86_enc.XO_KIND]
 															if t0 == x86_enc.XOP_IMM then
 																a0 = mem64[a2 + x86_enc.XO_BASE_CLS]
 																if a0 ~= 0 then
@@ -3804,23 +3804,23 @@ check_proven_cleanup:
 					// ---- x86-64 Rule B: redundant-zext32 (mov r32, r32 right after 32-bit write) ----
 					t0 = mem64[stack + frame.h_z32]
 					if t0 == 0 then
-						t0 = mem64[ins + x86_enc.XI_NOPS]
+						t0:32 = mem8[ins + x86_enc.XI_NOPS]
 						if t0 == 2 then
 							a0 = mem64[stack + frame.mnem]
 							addr.near @a1, advise.m_mov
 							invoke sys.streq
 							if r0 ~= 0 then
 								a2 = mem64[stack + frame.ops]
-								t0 = mem64[a2 + x86_enc.XO_KIND]
-								t1 = mem64[a2 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+								t0:32 = mem8[a2 + x86_enc.XO_KIND]
+								t1:32 = mem8[a2 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 								if t0 == x86_enc.XOP_REG then
 									if t1 == x86_enc.XOP_REG then
 										t0 = mem64[a2 + x86_enc.XO_RCLS]
 										t1 = mem64[a2 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 										if t0 == x86_enc.XR_GP32 then
 											if t1 == x86_enc.XR_GP32 then
-												t0 = mem64[a2 + x86_enc.XO_RNUM]
-												t1 = mem64[a2 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+												t0:32 = mem8[a2 + x86_enc.XO_RNUM]
+												t1:32 = mem8[a2 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 												if t0 == t1 then
 													mem64[stack + frame.rnum] = t0
 													a0 = ctx
@@ -3835,21 +3835,21 @@ check_proven_cleanup:
 														if t0 == 64 then
 															a2 = mem64[r0 + sapphire.SN_ARG1]
 															if a2 ~= 0 then
-																t1 = mem64[a2 + x86_enc.XI_LOCK]
-																t0 = mem64[a2 + x86_enc.XI_REP]
+																t1:32 = mem8[a2 + x86_enc.XI_LOCK]
+																t0:32 = mem8[a2 + x86_enc.XI_REP]
 																t1 |= t0
-																t0 = mem64[a2 + x86_enc.XI_OSZ]
+																t0:32 = mem8[a2 + x86_enc.XI_OSZ]
 																t1 |= t0
-																t0 = mem64[a2 + x86_enc.XI_ASZ]
+																t0:32 = mem8[a2 + x86_enc.XI_ASZ]
 																t1 |= t0
 																if t1 == 0 then
-																	t0 = mem64[a2 + x86_enc.XI_NOPS]
+																	t0:32 = mem8[a2 + x86_enc.XI_NOPS]
 																	if t0 >=s 1 then
-																		t0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_KIND]
+																		t0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_KIND]
 																		if t0 == x86_enc.XOP_REG then
 																			t0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
 																			if t0 == x86_enc.XR_GP32 then
-																				t0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
+																				t0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
 																				t1 = mem64[stack + frame.rnum]
 																				if t0 == t1 then
 																					// Verify prev actually wrote rnum (excludes 1-op `imul ecx` where op0 is read-only!)
@@ -4545,7 +4545,7 @@ check_store_reload_pair:
 					mem64[stack + frame.is_same] = t0
 					goto .srp_emit
 				else
-					t1 = mem64[t0 + x86_enc.XI_NOPS]
+					t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 					if t1 ~= 2 then
 						goto .srp_next
 					end
@@ -4560,7 +4560,7 @@ check_store_reload_pair:
 					end
 					a2 = mem64[stack + frame.ins]
 					a2 += x86_enc.XI_OPS
-					t0 = mem64[a2 + x86_enc.XO_KIND]
+					t0:32 = mem8[a2 + x86_enc.XO_KIND]
 					if t0 ~= x86_enc.XOP_REG then
 						goto .srp_next
 					end
@@ -4571,11 +4571,11 @@ check_store_reload_pair:
 						end
 					end
 					mem64[stack + frame.dst_cls] = t0
-					t0 = mem64[a2 + x86_enc.XO_RNUM]
+					t0:32 = mem8[a2 + x86_enc.XO_RNUM]
 					mem64[stack + frame.dst_num] = t0
 
 					a2 += x86_enc.XO_SIZE
-					t0 = mem64[a2 + x86_enc.XO_KIND]
+					t0:32 = mem8[a2 + x86_enc.XO_KIND]
 					if t0 ~= x86_enc.XOP_MEM then
 						goto .srp_next
 					end
@@ -4592,7 +4592,7 @@ check_store_reload_pair:
 					if t0 ~= 4 then
 						goto .srp_next
 					end
-					t0 = mem64[a2 + x86_enc.XO_IDX_CLS]
+					t0:32 = mem8[a2 + x86_enc.XO_IDX_CLS]
 					if t0 ~= 0 then
 						goto .srp_next
 					end
@@ -4623,7 +4623,7 @@ check_store_reload_pair:
 						goto .srp_next
 					end
 					mem64[stack + frame.prev_ins] = t0
-					t1 = mem64[t0 + x86_enc.XI_NOPS]
+					t1:32 = mem8[t0 + x86_enc.XI_NOPS]
 					if t1 ~= 2 then
 						goto .srp_next
 					end
@@ -4638,7 +4638,7 @@ check_store_reload_pair:
 					end
 					a2 = mem64[stack + frame.prev_ins]
 					a2 += x86_enc.XI_OPS
-					t0 = mem64[a2 + x86_enc.XO_KIND]
+					t0:32 = mem8[a2 + x86_enc.XO_KIND]
 					if t0 ~= x86_enc.XOP_MEM then
 						goto .srp_next
 					end
@@ -4655,7 +4655,7 @@ check_store_reload_pair:
 					if t0 ~= 4 then
 						goto .srp_next
 					end
-					t0 = mem64[a2 + x86_enc.XO_IDX_CLS]
+					t0:32 = mem8[a2 + x86_enc.XO_IDX_CLS]
 					if t0 ~= 0 then
 						goto .srp_next
 					end
@@ -4676,7 +4676,7 @@ check_store_reload_pair:
 
 					a2 = mem64[stack + frame.prev_ins]
 					a2 += x86_enc.XI_OPS + x86_enc.XO_SIZE
-					t0 = mem64[a2 + x86_enc.XO_KIND]
+					t0:32 = mem8[a2 + x86_enc.XO_KIND]
 					if t0 ~= x86_enc.XOP_REG then
 						goto .srp_next
 					end
@@ -4685,7 +4685,7 @@ check_store_reload_pair:
 					if t0 ~= t1 then
 						goto .srp_next
 					end
-					t0 = mem64[a2 + x86_enc.XO_RNUM]
+					t0:32 = mem8[a2 + x86_enc.XO_RNUM]
 					mem64[stack + frame.src_num] = t0
 
 					t0 = 0

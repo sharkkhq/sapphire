@@ -3710,7 +3710,7 @@ alloc_x86:
 			t0 = mem64[ctx + EC_FILE]
 			mem64[r0 + x86_enc.XI_FILE] = t0
 			mem64[r0 + x86_enc.XI_LINE] = line
-			mem64[r0 + x86_enc.XI_NOPS] = nops
+			mem8[r0 + x86_enc.XI_NOPS] = nops:32
 		end
 		ret
 	end
@@ -3745,10 +3745,10 @@ xop_reg:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let a4 @ abi.arg4
 		a4 = x86_enc.XOP_REG
-		mem64[a0 + x86_enc.XO_KIND] = a4
+		mem8[a0 + x86_enc.XO_KIND] = a4:32
 		mem64[a0 + x86_enc.XO_LINE] = a3
 		mem64[a0 + x86_enc.XO_RCLS] = a1
-		mem64[a0 + x86_enc.XO_RNUM] = a2
+		mem8[a0 + x86_enc.XO_RNUM] = a2:32
 		ret
 	end
 
@@ -3758,15 +3758,15 @@ xop_mem:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		t0 = x86_enc.XOP_MEM
-		mem64[a0 + x86_enc.XO_KIND] = t0
+		mem8[a0 + x86_enc.XO_KIND] = t0:32
 		t0 = mem64[a1 + EMA_LINE]
 		mem64[a0 + x86_enc.XO_LINE] = t0
 		t0 = mem64[a1 + EMA_WIDTH]
-		mem64[a0 + x86_enc.XO_SZHINT] = t0
+		mem16[a0 + x86_enc.XO_SZHINT] = t0:32
 		t0 = -1
 		mem64[a0 + x86_enc.XO_RCLS] = t0
 		t0 = 0
-		mem64[a0 + x86_enc.XO_RNUM] = t0
+		mem8[a0 + x86_enc.XO_RNUM] = t0:32
 		t0 = x86_enc.XR_GP64
 		mem64[a0 + x86_enc.XO_BASE_CLS] = t0
 		t1 = mem64[a1 + EMA_BASE]
@@ -3774,15 +3774,15 @@ xop_mem:
 		a2 = mem64[a1 + EMA_IDX_REG]
 		a3 = mem64[a1 + EMA_OFF_EXPR]
 		if a2 >=s 0 then
-			mem64[a0 + x86_enc.XO_IDX_CLS] = t0
-			mem64[a0 + x86_enc.XO_IDX_NUM] = a2
+			mem8[a0 + x86_enc.XO_IDX_CLS] = t0:32
+			mem8[a0 + x86_enc.XO_IDX_NUM] = a2:32
 			t1 = mem64[a1 + EMA_SCALE_SIGN]
 			t1 &= 0xFF
-			mem64[a0 + x86_enc.XO_SCALE] = t1
+			mem8[a0 + x86_enc.XO_SCALE] = t1:32
 			mem64[a0 + x86_enc.XO_DISP] = a3
 		else
 			t1 = 1
-			mem64[a0 + x86_enc.XO_SCALE] = t1
+			mem8[a0 + x86_enc.XO_SCALE] = t1:32
 			mem64[a0 + x86_enc.XO_DISP] = a3
 		end
 		ret
@@ -3793,7 +3793,7 @@ xop_imm:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a4 @ abi.arg4
 		a4 = x86_enc.XOP_IMM
-		mem64[a0 + x86_enc.XO_KIND] = a4
+		mem8[a0 + x86_enc.XO_KIND] = a4:32
 		mem64[a0 + x86_enc.XO_LINE] = a2
 		mem64[a0 + x86_enc.XO_BASE_CLS] = a1
 		ret
@@ -6762,14 +6762,14 @@ emit_fuzz_edge:
 				a0 = insn
 				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
 				t0 = x86_enc.XOP_MEM
-				mem64[a0 + x86_enc.XO_KIND] = t0
+				mem8[a0 + x86_enc.XO_KIND] = t0:32
 				mem64[a0 + x86_enc.XO_LINE] = line
 				t0 = -1
 				mem64[a0 + x86_enc.XO_RCLS] = t0
 				t0 = x86_enc.XAM_REL
-				mem64[a0 + x86_enc.XO_RNUM] = t0
+				mem8[a0 + x86_enc.XO_RNUM] = t0:32
 				t0 = 1
-				mem64[a0 + x86_enc.XO_SCALE] = t0
+				mem8[a0 + x86_enc.XO_SCALE] = t0:32
 				mem64[a0 + x86_enc.XO_DISP] = sym_e
 				a0 = ctx
 				a1 = insn
@@ -6881,14 +6881,14 @@ emit_fuzz_edge:
 				a0 = insn
 				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
 				t0 = x86_enc.XOP_MEM
-				mem64[a0 + x86_enc.XO_KIND] = t0
+				mem8[a0 + x86_enc.XO_KIND] = t0:32
 				mem64[a0 + x86_enc.XO_LINE] = line
 				t0 = -1
 				mem64[a0 + x86_enc.XO_RCLS] = t0
 				t0 = x86_enc.XAM_REL
-				mem64[a0 + x86_enc.XO_RNUM] = t0
+				mem8[a0 + x86_enc.XO_RNUM] = t0:32
 				t0 = 1
-				mem64[a0 + x86_enc.XO_SCALE] = t0
+				mem8[a0 + x86_enc.XO_SCALE] = t0:32
 				t0 = mem64[stack + frame.map_e]
 				mem64[a0 + x86_enc.XO_DISP] = t0
 				a0 = ctx
@@ -17781,14 +17781,14 @@ parse_port_addr_near:
 				a0 = insn
 				a0 += x86_enc.XI_OPS + x86_enc.XO_SIZE
 				t0 = x86_enc.XOP_MEM
-				mem64[a0 + x86_enc.XO_KIND] = t0
+				mem8[a0 + x86_enc.XO_KIND] = t0:32
 				mem64[a0 + x86_enc.XO_LINE] = line
 				t0 = -1
 				mem64[a0 + x86_enc.XO_RCLS] = t0
 				t0 = x86_enc.XAM_REL
-				mem64[a0 + x86_enc.XO_RNUM] = t0
+				mem8[a0 + x86_enc.XO_RNUM] = t0:32
 				t0 = 1
-				mem64[a0 + x86_enc.XO_SCALE] = t0
+				mem8[a0 + x86_enc.XO_SCALE] = t0:32
 				mem64[a0 + x86_enc.XO_DISP] = sym_e
 				a0 = ctx
 				a1 = insn
@@ -18633,11 +18633,11 @@ parse_port_cache:
 				a0 = insn
 				a0 += x86_enc.XI_OPS
 				t0 = x86_enc.XOP_MEM
-				mem64[a0 + x86_enc.XO_KIND] = t0
+				mem8[a0 + x86_enc.XO_KIND] = t0:32
 				mem64[a0 + x86_enc.XO_LINE] = line
 				t0 = 0
-				mem64[a0 + x86_enc.XO_SZHINT] = t0
-				mem64[a0 + x86_enc.XO_RNUM] = t0
+				mem16[a0 + x86_enc.XO_SZHINT] = t0:32
+				mem8[a0 + x86_enc.XO_RNUM] = t0:32
 				mem64[a0 + x86_enc.XO_DISP] = t0
 				t0 = -1
 				mem64[a0 + x86_enc.XO_RCLS] = t0
@@ -18645,7 +18645,7 @@ parse_port_cache:
 				mem64[a0 + x86_enc.XO_BASE_CLS] = t0
 				mem64[a0 + x86_enc.XO_BASE_NUM] = rnum
 				t0 = 1
-				mem64[a0 + x86_enc.XO_SCALE] = t0
+				mem8[a0 + x86_enc.XO_SCALE] = t0:32
 				a0 = ctx
 				a1 = insn
 				a2 = line

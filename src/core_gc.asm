@@ -1513,7 +1513,7 @@ scan_stmt_refs:
 					else
 						// x86 instruction operands
 						base = mem64[stmt_in + sapphire.SN_ARG1] // X86Insn*
-						nops = mem64[base + x86_enc.XI_NOPS]
+						nops:32 = mem8[base + x86_enc.XI_NOPS]
 						idx = 0
 						while idx <s nops do
 							t0 = x86_enc.XO_SIZE
@@ -1521,7 +1521,7 @@ scan_stmt_refs:
 							op_p *= t0
 							op_p += base
 							op_p += x86_enc.XI_OPS // X86Op*
-							t0 = mem64[op_p + x86_enc.XO_KIND]
+							t0:32 = mem8[op_p + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_IMM then
 								a0 = ctx
 								a1 = mem64[op_p + x86_enc.XO_BASE_CLS]
