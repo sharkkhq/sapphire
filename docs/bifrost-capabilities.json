@@ -14,6 +14,6 @@
     "ADRENO": {"flags": ["INDEXED", "DRAW_INDIRECT"], "execution": "host replay", "evidence": "cross-build", "test": "tests/test_std_bifrost_live.sh"},
     "INTEL": {"flags": ["INDEXED"], "execution": "direct", "evidence": "offline packets", "test": "tests/test_std_bifrost_live.sh"},
     "NVIDIA": {"flags": [], "execution": "direct arrays", "evidence": "offline fill packets", "test": "tests/test_std_bifrost_live.sh"},
-    "METAL": {"flags": ["INDEXED", "DRAW_INDIRECT"], "execution": "indexed direct; zero-based unindexed host replay", "evidence": "Darwin build", "test": "tests/test_bifrost_metal_indexed.sh"}
+    "METAL": {"flags": ["INDEXED", "DRAW_INDIRECT", "INLINE_COMPUTE"], "execution": "indexed direct; zero-based unindexed host replay; inline compute snapshots", "evidence": "Darwin build", "test": "tests/test_bifrost_metal_inline_compute.sh"}
   }
 }

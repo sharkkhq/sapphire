@@ -2867,8 +2867,9 @@ if_abi darwin
 	dispatch:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-			let cmd @ abi.s0, disp @ abi.s1, pipe_h @ abi.s2, t0 @ abi.t0, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let cmd @ abi.s0, disp @ abi.s1, pipe_h @ abi.s2, snap @ abi.s3, pkt @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2880,25 +2881,62 @@ if_abi darwin
 				cmd := a0
 				disp := a1
 				pipe_h = mem64[disp + bt.Dispatch.pipeline]
-				if pipe_h ~= 0 then
-					mem64[cmd + bt.Cmd.cur_pipe] = pipe_h
-				else
+				if pipe_h == 0 then
 					pipe_h = mem64[cmd + bt.Cmd.cur_pipe]
 				end
+
+				// Snapshot inline push bytes into the recorded packet so caller
+				// stack/scratch uniforms can be mutated or popped before submit.
+				snap:32 = mem32[disp + bt.Dispatch.push_bytes]
+				if snap ~= 0 then
+					t0 = mem64[disp + bt.Dispatch.push_ptr]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					movi @t1, MTL_CONST_BYTES
+					if snap >u t1 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+				end
+
+				a2 := snap
+				a2 += 16 + bt.Dispatch.SIZE + 7
+				a2 &= -8
 				a0 := cmd
 				a1 = MetalPkt.DISPATCH
-				a2 = 16 + bt.Dispatch.SIZE
 				invoke _cmd_alloc
 				if r0 == 0 then
 					r0 = bt.Status.OVERFLOW
 					goto .done
 				end
-				mem64[r0 + 0] = pipe_h
-				a0 := r0
+				pkt := r0
+				t0 = mem64[disp + bt.Dispatch.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
+				mem64[pkt + 0] = pipe_h
+				a0 := pkt
 				a0 += 8
 				a1 := disp
 				a2 = bt.Dispatch.SIZE
 				invoke core._copy
+				if snap >u 0 then
+					a0 := pkt
+					a0 += 8 + bt.Dispatch.SIZE
+					a1 = mem64[disp + bt.Dispatch.push_ptr]
+					a2 := snap
+					invoke core._copy
+					t0 := pkt
+					t0 += 8 + bt.Dispatch.SIZE
+					mem64[pkt + 8 + bt.Dispatch.push_ptr] = t0
+					mem32[pkt + 8 + bt.Dispatch.push_bytes] = snap:32
+				else
+					t0 = 0
+					mem64[pkt + 8 + bt.Dispatch.push_ptr] = t0
+					mem32[pkt + 8 + bt.Dispatch.push_bytes] = t0:32
+				end
 				t0:32 = mem32[cmd + bt.Cmd.flags]
 				t0:32 |= bt.CMD_FLAG_HAS_COMPUTE
 				mem32[cmd + bt.Cmd.flags] = t0:32
@@ -3505,12 +3543,11 @@ if_abi darwin
 				t1:32 = mem32[disp + bt.Dispatch.push_bytes]
 				if t0 ~= 0 then
 					if t1:32 >u 0 then
-						movi @a0, MTL_CONST_BYTES
-						if t1:32 >u a0:32 then
-							t1 := a0
-						end
 						a0 = mem64[st + MetalDev.const_buf + mtl.MetalBuf.cpu_ptr]
-						if a0 ~= 0 then
+						if a0 == 0 then
+							r0 = bt.Status.IO
+							goto .done
+						else
 							a1 := t0
 							a2 := t1
 							invoke core._copy

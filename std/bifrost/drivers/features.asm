@@ -14,7 +14,7 @@ CPU = _graphics | _sampled | bt.CAP_INLINE_COMPUTE | bt.CapFlags.SW_EXEC | bt.Ca
 AMD = _native | _sampled | bt.CAP_INLINE_COMPUTE | bt.CAP_DEVICE_DRAW_COUNT
 INTEL = _native | bt.CAP_INDEXED | bt.CapFlags.BCN
 NVIDIA = _native | bt.CapFlags.DISCRETE
-METAL = _replay | bt.CAP_INDEXED | bt.CapFlags.HDR16F
+METAL = _replay | bt.CAP_INDEXED | bt.CAP_INLINE_COMPUTE | bt.CapFlags.HDR16F
 SIM = _addressing | _indirect | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.SW_EXEC
 if_abi aapcs64
 	ADRENO = _replay | bt.CAP_INDEXED | bt.CapFlags.HOST_WC
