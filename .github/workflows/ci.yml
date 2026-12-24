@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -114,7 +117,15 @@ jobs:
 
       - name: Cross-build & verify all supported release ABIs
         if: matrix.group == 'build'
-        run: bash tools/build_release.sh --version "ci-${GITHUB_SHA::8}" --skip-bootstrap --studio
+        run: |
+          set -euo pipefail
+          tag="ci-${GITHUB_SHA::8}"
+          bash tools/build_release.sh --version "$tag" --skip-bootstrap --studio
+          (cd dist && sha256sum --check SHA256SUMS)
+          python3 tools/publish_release.py --dry-run --tag "$tag" \
+            dist/sapphire-"$tag"-*.tar.gz \
+            dist/sapphire-"$tag"-windows-x86_64.zip \
+            dist/SHA256SUMS
 
       - name: Stage native Windows regression programs
         if: github.server_url == 'https://github.com' && matrix.group == 'core'
@@ -134,8 +145,6 @@ jobs:
     if: github.server_url == 'https://github.com'
     needs: linux
     runs-on: windows-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -152,6 +161,8 @@ jobs:
     steps:
       - name: Checkout repository (zero submodules)
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Golden bootstrap Stage-0 -> Stage-1 == Stage-2 on darwin_a64 (zero C compiler / Xcode)
         run: |
