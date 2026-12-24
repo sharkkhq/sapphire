@@ -58,6 +58,7 @@ AMOD_MSL  = 13
 AO_KIND = 0
 AO_LINE = 8
 AO_A    = 16
+AO_FLOAT = AO_A
 AO_B    = 24
 AO_C    = 32
 AO_D    = 40

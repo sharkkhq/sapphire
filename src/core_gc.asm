@@ -1483,7 +1483,7 @@ scan_stmt_refs:
 									end
 								else
 									if t0 == a64_enc.AOP_MEM then
-										t1 = mem64[op_p + a64_enc.AO_A] // mem mode
+										t1:32 = mem16[op_p + a64_enc.AO_A] // mem mode
 										if t1 <=s a64_enc.AMEM_POST then
 											a1 = mem64[op_p + a64_enc.AO_E]
 											if a1 ~= 0 then

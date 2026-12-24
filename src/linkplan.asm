@@ -1527,7 +1527,7 @@ link_scan_stmt_refs:
 								invoke link_walk_expr
 							end
 						elseif t0 == a64_enc.AOP_MEM then
-							t1 = mem64[op_p + a64_enc.AO_A]
+							t1:32 = mem16[op_p + a64_enc.AO_A]
 							if t1 <=s a64_enc.AMEM_POST then
 								a1 = mem64[op_p + a64_enc.AO_E]
 								if a1 ~= 0 then

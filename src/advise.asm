@@ -1957,7 +1957,7 @@ a64_op_read_regs:
 			op = a0
 			kind:32 = mem16[op + a64_enc.AO_KIND]
 			if kind == a64_enc.AOP_REG then
-				a0 = mem64[op + a64_enc.AO_A]
+				a0:32 = mem16[op + a64_enc.AO_A]
 				a1 = mem64[op + a64_enc.AO_B]
 				invoke a64_reg_bit
 			else
@@ -1973,9 +1973,9 @@ a64_op_read_regs:
 							m = 0
 						end
 					end
-					kind = mem64[op + a64_enc.AO_A]
+					kind:32 = mem16[op + a64_enc.AO_A]
 					if kind == a64_enc.AMEM_REG then
-						a1:32 = mem16[op + a64_enc.AO_D]
+						a1:32 = mem8[op + a64_enc.AO_D]
 						if a1 <u 31 then
 							addr.near @tbl, d_bit32_tbl
 							kind = mem32[tbl + a1 * 4]
@@ -2239,7 +2239,7 @@ analyze_a64_cfg_entry:
 														t0 += AO_SIZE2
 														t1:32 = mem16[t0 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_COND then
-															a0 = mem64[t0 + a64_enc.AO_A]
+															a0:32 = mem16[t0 + a64_enc.AO_A]
 															invoke a64_cond_read_flags
 															mem64[rec + CF_RFLAGS] = r0
 															t0 = AF_ALL
@@ -2308,7 +2308,7 @@ analyze_a64_cfg_entry:
 														t0 += ops
 														t1:32 = mem16[t0 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_COND then
-															a0 = mem64[t0 + a64_enc.AO_A]
+															a0:32 = mem16[t0 + a64_enc.AO_A]
 															invoke a64_cond_read_flags
 															mem64[rec + CF_RFLAGS] = r0
 															t0 = 4
@@ -2353,7 +2353,7 @@ analyze_a64_cfg_entry:
 														a0 += AO_SIZE2
 														t0:32 = mem16[a0 + a64_enc.AO_KIND]
 														if t0 == a64_enc.AOP_MEM then
-															t0 = mem64[a0 + a64_enc.AO_A]
+															t0:32 = mem16[a0 + a64_enc.AO_A]
 															if t0 == a64_enc.AMEM_PRE then
 																goto .aa_ldp_wb
 															elseif t0 == a64_enc.AMEM_POST then
@@ -2431,7 +2431,7 @@ analyze_a64_cfg_entry:
 					a0 += ops
 					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_MEM then
-						t0 = mem64[a0 + a64_enc.AO_A]
+						t0:32 = mem16[a0 + a64_enc.AO_A]
 						if t0 == a64_enc.AMEM_PRE then
 							goto .aa_m3_wb
 						elseif t0 == a64_enc.AMEM_POST then
@@ -2477,7 +2477,7 @@ analyze_a64_cfg_entry:
 							a0 += ops
 							t0:32 = mem16[a0 + a64_enc.AO_KIND]
 							if t0 == a64_enc.AOP_MEM then
-								t0 = mem64[a0 + a64_enc.AO_A]
+								t0:32 = mem16[a0 + a64_enc.AO_A]
 								if t0 == a64_enc.AMEM_PRE then
 									goto .aa_m4_wb
 								elseif t0 == a64_enc.AMEM_POST then
@@ -5427,7 +5427,7 @@ check_region_features:
 											break
 										end
 										if t1 == a64_enc.AOP_REG then
-											t1 = mem64[t0 + a64_enc.AO_A]
+											t1:32 = mem16[t0 + a64_enc.AO_A]
 											if t1 >=u a64_enc.RCLS_B then
 												t0 = 1
 												mem64[stack + frame.emitted] = t0
@@ -5656,7 +5656,7 @@ check_region_features:
 													t0 += a64_enc.AI_OPS
 													t1:32 = mem16[t0 + a64_enc.AO_KIND]
 													if t1 == a64_enc.AOP_MEM then
-														t1 = mem64[t0 + a64_enc.AO_A]
+														t1:32 = mem16[t0 + a64_enc.AO_A]
 														if t1 == a64_enc.AMEM_PRE then
 															goto .pc_a64_wb
 														elseif t1 == a64_enc.AMEM_POST then
@@ -5708,7 +5708,7 @@ check_region_features:
 														a2 += a64_enc.AI_OPS
 														t1:32 = mem16[a2 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_REG then
-															t1 = mem64[a2 + a64_enc.AO_A]
+															t1:32 = mem16[a2 + a64_enc.AO_A]
 															if t1 == a64_enc.RCLS_X then
 																goto .pc_a64_o0
 															elseif t1 == a64_enc.RCLS_W then
@@ -5731,7 +5731,7 @@ check_region_features:
 														a2 += a64_enc.AI_OPS + a64_enc.AO_SIZE
 														t1:32 = mem16[a2 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_REG then
-															t1 = mem64[a2 + a64_enc.AO_A]
+															t1:32 = mem16[a2 + a64_enc.AO_A]
 															if t1 == a64_enc.RCLS_X then
 																goto .pc_a64_o1_chk
 															elseif t1 == a64_enc.RCLS_W then

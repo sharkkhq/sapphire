@@ -228,9 +228,12 @@ build_harness() {
     local target_abi="$1"
     local use_ref="$2"
     local out_bin="$3"
+    local enc_inc="src/x86_enc.asm"
     local x87_inc="src/x86_x87.asm"
     local simd_inc="src/x86_simd.asm"
     if [ "$use_ref" = "1" ]; then
+        # The frozen SIMD and x87 readers need their matching operand layout.
+        enc_inc="tests/difftest/ref/x86_enc_a64.asm"
         x87_inc="tests/difftest/ref/x86_x87_a64.asm"
         simd_inc="tests/difftest/ref/x86_simd_a64.asm"
     fi
@@ -376,7 +379,7 @@ _start:
             invoke sys.alloc
             stmt = r0
             a0 = 64
-            mem64[stmt + sapphire.SN_BITS] = a0
+            mem16[stmt + sapphire.SN_BITS] = a0:32
             a0 = 0
             mem64[stack + frame.pos] = a0
             mem64[stack + frame.off] = a0
@@ -467,7 +470,7 @@ include once "src/ieee.asm" as ieee
 include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp18b_core_stub.asm" as core
 include once "src/expr.asm" as expr
-include once "src/x86_enc.asm" as x86_enc
+include once "$enc_inc" as x86_enc
 include once "src/x86_dis.asm" as x86_dis
 include once "$x87_inc" as x86_x87
 include once "$simd_inc" as x86_simd

@@ -2574,7 +2574,7 @@ _ct_a64_read_reg:
 			r1 = 0
 			ret
 		end
-		t1 = mem64[op + a64_enc.AO_A]
+		t1:32 = mem16[op + a64_enc.AO_A]
 		if t1 == a64_enc.RCLS_SP then
 			r0 = 0
 			r1 = 2
@@ -2630,7 +2630,7 @@ _ct_a64_write_reg:
 		if t0 ~= a64_enc.AOP_REG then
 			ret
 		end
-		t1 = mem64[op + a64_enc.AO_A]
+		t1:32 = mem16[op + a64_enc.AO_A]
 		if t1 ~= a64_enc.RCLS_X then
 			if t1 ~= a64_enc.RCLS_W then
 				ret
@@ -2710,7 +2710,7 @@ _ct_a64_check_mem:
 				goto .acm_ret
 			end
 
-			t0 = mem64[op + a64_enc.AO_A]
+			t0:32 = mem16[op + a64_enc.AO_A]
 			mem64[stack + frame.mode] = t0
 			t1 = mem64[op + a64_enc.AO_B]
 			mem64[stack + frame.bnum] = t1
@@ -2756,7 +2756,7 @@ _ct_a64_check_mem:
 			end
 			goto .acm_stk
 			.acm_idx:
-			t1:32 = mem16[op + a64_enc.AO_D]
+			t1:32 = mem8[op + a64_enc.AO_D]
 			if t1 <u 31 then
 				a0 := t1
 				invoke _ct_bit_mask
@@ -3577,10 +3577,10 @@ _ct_step_a64:
 			.sa_addsub:
 			// Track `add/sub sp, sp, #imm`
 			a0 = mem64[stack + frame.op0]
-			t0 = mem64[a0 + a64_enc.AO_A]
+			t0:32 = mem16[a0 + a64_enc.AO_A]
 			if t0 == a64_enc.RCLS_SP then
 				a1 = mem64[stack + frame.op1]
-				t1 = mem64[a1 + a64_enc.AO_A]
+				t1:32 = mem16[a1 + a64_enc.AO_A]
 				if t1 == a64_enc.RCLS_SP then
 					a2 = mem64[stack + frame.op2]
 					t0:32 = mem16[a2 + a64_enc.AO_KIND]

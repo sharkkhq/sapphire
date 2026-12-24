@@ -2954,7 +2954,7 @@ _pc_insn_write_mask:
 					a2 = mem64[stack + frame.ops]
 					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
-						t0 = mem64[a2 + a64_enc.AO_A]
+						t0:32 = mem16[a2 + a64_enc.AO_A]
 						t1 = mem64[a2 + a64_enc.AO_B]
 						if t0 == a64_enc.RCLS_SP then
 							t1 = 31
@@ -2987,7 +2987,7 @@ _pc_insn_write_mask:
 					a2 += t1
 					t1:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t1 == a64_enc.AOP_MEM then
-						t1 = mem64[a2 + a64_enc.AO_A]
+						t1:32 = mem16[a2 + a64_enc.AO_A]
 						if t1 == a64_enc.AMEM_PRE then
 							t1 = mem64[a2 + a64_enc.AO_B]
 							a0 = 1

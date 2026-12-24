@@ -3808,7 +3808,7 @@ aop_reg:
 		a4 = a64_enc.AOP_REG
 		mem16[a0 + a64_enc.AO_KIND] = a4:32
 		mem64[a0 + a64_enc.AO_LINE] = a3
-		mem64[a0 + a64_enc.AO_A] = a1
+		mem16[a0 + a64_enc.AO_A] = a1:32
 		mem64[a0 + a64_enc.AO_B] = a2
 		ret
 	end
@@ -3826,21 +3826,21 @@ aop_mem:
 			a2 = mem64[a1 + EMA_LINE]
 			mem64[op + a64_enc.AO_LINE] = a2
 			t0 = 0
-			mem64[op + a64_enc.AO_A] = t0
+			mem16[op + a64_enc.AO_A] = t0:32
 			t0 = mem64[a1 + EMA_BASE]
 			mem64[op + a64_enc.AO_B] = t0
 			a4 = mem64[a1 + EMA_IDX_REG]
 			if a4 >=s 0 then
 				t0 = a64_enc.AMEM_REG
-				mem64[op + a64_enc.AO_A] = t0
+				mem16[op + a64_enc.AO_A] = t0:32
 				t0 = a64_enc.RCLS_X
 				mem16[op + a64_enc.AO_C] = t0:32
-				mem16[op + a64_enc.AO_D] = a4:32
+				mem8[op + a64_enc.AO_D] = a4:32
 				a5 = mem64[a1 + EMA_SCALE_SIGN]
 				a5 &= 0xFF
 				if a5 >s 1 then
 					t0 = a64_enc.AMOD_LSL
-					mem16[op + a64_enc.AO_F] = t0:32
+					mem8[op + a64_enc.AO_F] = t0:32
 					a0 = 1
 					if a5 == 4 then
 						a0 = 2
@@ -4950,10 +4950,10 @@ emit_bitop:
 				a3 = line
 				invoke aop_reg
 				t0 = 1
-				mem16[a0 + a64_enc.AO_D] = t0:32
+				mem8[a0 + a64_enc.AO_D] = t0:32
 				t0 = 0
 				mem64[a0 + a64_enc.AO_E] = t0
-				mem16[a0 + a64_enc.AO_F] = t0:32
+				mem8[a0 + a64_enc.AO_F] = t0:32
 				a0 = ctx
 				a1 = mem64[stack + frame.insn]
 				a2 = line
@@ -6391,7 +6391,7 @@ emit_fpop:
 				else
 					t0 = 9
 			end
-			mem64[a0 + a64_enc.AO_A] = t0
+			mem16[a0 + a64_enc.AO_A] = t0:32
 			t0 = mem64[stack + frame.line]
 			mem64[a0 + a64_enc.AO_LINE] = t0
 			a0 = ctx
