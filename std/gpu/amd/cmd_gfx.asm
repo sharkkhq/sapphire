@@ -512,7 +512,7 @@ if_abi linux
 				end
 				addr_stack @a0, frame.s
 				movi @a1:32, apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
-				a2 = 0
+				a2 = apm4r.PM4_SHADER_TYPE_COMPUTE
 				invoke apm4.emit_acquire_mem
 				if res == 0 then
 					goto .ovf

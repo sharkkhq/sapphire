@@ -113,6 +113,53 @@ function test_igpu_safemode(sh: *const SafeShaders, arena: *u8, out: *SafeReport
 	if ((dev.aux0 & 0xffffffff) as i32) ~= pm4v.PM4_ERR_RING_VIOL then return 20 end
 	out.igpu_rejects = out.igpu_rejects + 1
 
+	// Replay one validated stream across rings. The dependency must complete
+	// before the next submission rewrites the shared packet storage.
+	local grid = temp_slab.cpu_va as *u32
+	grid[0] = 8
+	grid[1] = 8
+	grid[2] = 1
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 50 end
+	if bf.dispatch(&cmd, &disp) ~= bt.OK then return 51 end
+	if bf.barrier(&cmd, bt.BARRIER_ALL) ~= bt.OK then return 52 end
+	if bf.dispatch_indirect(&cmd, temp_slab.gpu_va, 0) ~= bt.OK then return 53 end
+	if bf.finish(&cmd) ~= bt.OK then return 54 end
+	local stream = (&cmd) as u64
+	local batch: bt.Submit = { cmds = (&stream) as u64, ..0 }
+	local previous: bt.Fence
+	local recorded_flags = cmd.flags
+	if bf.submit_batch(&dev, &batch, &fence) ~= bt.ERR_INVALID then return 59 end
+	batch.cmd_count = 1
+	batch.queue = 2
+	if bf.submit_batch(&dev, &batch, &fence) ~= bt.ERR_INVALID then return 60 end
+	if bf.submit(&dev, batch.queue, &cmd, &fence) ~= bt.ERR_INVALID then return 61 end
+	batch.wait_count = 1
+	batch.queue = bt.QUEUE_COMPUTE
+	if bf.submit_batch(&dev, &batch, &fence) ~= bt.ERR_INVALID or cmd.flags ~= recorded_flags then return 58 end
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &previous) ~= bt.OK then return 55 end
+	for replay in 0 ..< 3 do
+		batch.queue = bt.QUEUE_COMPUTE
+		if replay == 2 then batch.queue = bt.QUEUE_GFX end
+		batch.wait_fences = (&previous) as u64
+		if bf.submit_batch(&dev, &batch, &fence) ~= bt.OK then return 56 end
+		previous = fence
+	end
+	if bf.wait(&dev, &previous, 5000000000) ~= bt.OK then return 57 end
+	if cmd.flags ~= recorded_flags then return 62 end
+
+	// A missing padding packet must not let replay overwrite the next command.
+	if bf.submit(&dev, bt.QUEUE_COMPUTE, &cmd, &fence) ~= bt.OK then return 63 end
+	if bf.wait(&dev, &fence, 5000000000) ~= bt.OK then return 64 end
+	local word: u64 = 0
+	local limit = cmd.cursor >> 2
+	while word < limit and ib32[word] ~= 0xc0021602 do
+		word = word + (((ib32[word] >> 16) & 16383) as u64) + 2
+	end
+	if word + 7 > limit then return 65 end
+	ib32[word + 4] = 0xffff1000
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.ERR_INVALID then return 66 end
+	if ib32[word + 4] ~= 0xffff1000 then return 67 end
+
 	// D. Adversarial 3: GPU UAF — record dispatch using temp_slab, free temp_slab, then submit -> MUST reject with PM4_ERR_MMU_BOUNDS (-12) + exact bad_va!
 	local uaf_va = temp_slab.gpu_va
 	disp.buf_va[0] = uaf_va

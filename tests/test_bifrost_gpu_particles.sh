@@ -500,6 +500,16 @@ function _run_particles(args: *const TestArgs, power: u32): i32
 	if bf.wait(&dev, &f0, 5000000000) ~= bt.OK then return 44 end
 	if gp.live_count(&gps) ~= 82 then return 45 end
 
+	// Compute-queue direct step (both queues are valid targets).
+	local step_zero_cs: gp.GpuParticleStepDesc = { gravity = grav, drag = 0.35, dt = 0.0, barrier = 0, _pad0 = 0 }
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 46 end
+	if gp.record(&gps, &cmd, &step_zero_cs) ~= bt.OK then return 47 end
+	if bf.finish(&cmd) ~= bt.OK then return 48 end
+	local f0c: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_COMPUTE, &cmd, &f0c) ~= bt.OK then return 49 end
+	if bf.wait(&dev, &f0c, 5000000000) ~= bt.OK then return 69 end
+	if gp.live_count(&gps) ~= 82 then return 89 end
+
 	// ---- E. Chained 3-step dispatch in ONE Cmd (distinct time steps, drag = 0.35) ----
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 50 end
 	if gp.record_from_system(&gps, &cmd, &sys_gpu, 0.125) ~= bt.OK then return 51 end
@@ -1660,7 +1670,9 @@ function _run_particles(args: *const TestArgs, power: u32): i32
 			if gp.record_indirect(&large, &cmd, &step_pack) ~= bt.OK then return 464 end
 			if not _check_launches(&cmd, step_start, 0, large.stats_buf.gpu_va + 16) then return 466 end
 			if bf.finish(&cmd) ~= bt.OK then return 456 end
-			if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_pack) ~= bt.OK then return 457 end
+			local queue: u32 = bt.QUEUE_GFX
+			if trial == 0 or trial == 4 then queue = bt.QUEUE_COMPUTE end
+			if bf.submit(&dev, queue, &cmd, &f_pack) ~= bt.OK then return 457 end
 			if bf.wait(&dev, &f_pack, 5000000000) ~= bt.OK then return 458 end
 			local survivors = (source.count + 1) / 2
 			if trial == 0 then survivors = 0 end
@@ -1685,10 +1697,13 @@ function _run_particles(args: *const TestArgs, power: u32): i32
 		if gp.record_indirect(&large, &cmd, &step_pack) ~= bt.OK then return 474 end
 		if gp.record_indirect(&large, &cmd, &step_l) ~= bt.OK then return 475 end
 		if bf.finish(&cmd) ~= bt.OK then return 476 end
-		if bf.submit(&dev, bt.QUEUE_COMPUTE, &cmd, &f_pack) ~= bt.ERR_INVALID then return 483 end
 		if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_pack) ~= bt.OK then return 477 end
 		if bf.wait(&dev, &f_pack, 5000000000) ~= bt.OK then return 478 end
 		if gp.live_count(&large) ~= 1 or not _near(slots[134].age, 0.35, 0.00001) then return 479 end
+		// Replay without re-recording. Both steps must see the original slot range.
+		if bf.submit(&dev, bt.QUEUE_COMPUTE, &cmd, &f_pack) ~= bt.OK then return 520 end
+		if bf.wait(&dev, &f_pack, 5000000000) ~= bt.OK then return 521 end
+		if gp.live_count(&large) ~= 1 or not _near(slots[134].age, 0.7, 0.00001) then return 522 end
 		if gp.destroy(&large) ~= bt.OK then return 462 end
 		bf.free_buffer(&dev, &scratch)
 		bf.free_pipeline(&dev, ((scan_pipe.gen as u64) << 32) | (scan_pipe.id as u64))

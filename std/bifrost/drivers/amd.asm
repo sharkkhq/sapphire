@@ -63,6 +63,14 @@ if_abi linux
 	PUSH_RING_MASK    = 2047        // 2,048 x 256 B wrapping slots = 512 KiB
 	PIPE_COMPUTE = 1
 	PIPE_GFX = 2
+	_HAS_INDIRECT_SYNC = 8
+	_MEC_ENCODING = 16
+	_PFP_SYNC = (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_PFP_SYNC_ME << apm4r.PM4_OPCODE_SHIFT)
+	_NOP_PAIR = (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_NOP << apm4r.PM4_OPCODE_SHIFT)
+	_CS_HEADER = (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PM4_SHADER_TYPE_COMPUTE << apm4r.PM4_SHADER_TYPE_SHIFT)
+	_CS_BASE = _CS_HEADER | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_BASE << apm4r.PM4_OPCODE_SHIFT)
+	_CS_GRID = _CS_HEADER | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DISPATCH_INDIRECT << apm4r.PM4_OPCODE_SHIFT)
+	_MEC_GRID = _CS_HEADER | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DISPATCH_INDIRECT << apm4r.PM4_OPCODE_SHIFT)
 
 	// Resident AMD compute or 3D graphics pipeline record (128 bytes)
 	struct AmdPipe, layout=c
@@ -545,10 +553,10 @@ if_abi linux
 		stack_net 0
 	end
 
-	contract _patch_cs_indirect_mec
-		inputs    abi.arg0
-		outputs   none
-		clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.ret0, flags
+	contract _prepare_queue
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.ret0, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -1318,26 +1326,72 @@ if_abi linux
 			ret
 		end
 
-	// _patch_cs_indirect_mec(cmd: arg0) — in-place rewrite of 7-dw GFX indirect compute pair
-	// (PKT3_SET_BASE(1, va) + PKT3_DISPATCH_INDIRECT(1, off, init)) into MEC-native
-	// (PKT3_DISPATCH_INDIRECT(2, va_lo, va_hi, init) + PKT3_NOP(1, 0, 0)). Idempotent.
-	_patch_cs_indirect_mec:
+	// Convert the grid and front-end synchronization only on queue changes.
+	// MEC has no PFP. Keep the flush and acquire, tagging a NOP for replay.
+	_prepare_queue:
 		do
-			let cmd @ abi.arg0, base @ abi.arg1, cur @ abi.arg2, tot @ abi.arg3
+			let a0 @ abi.arg0, cmd @ abi.arg4, base @ abi.arg1, cur @ abi.arg2, tot @ abi.arg3, queue @ abi.arg5
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			if cmd == 0 then
+			cmd := a0
+			queue:32 = base:32
+			t0:32 = mem32[cmd + bt.Cmd.state]
+			if t0:32 ~= bt.CmdState.FINISHED then
+				r0 = bt.Status.INVALID
 				ret
+			end
+			t0:32 = mem32[cmd + bt.Cmd.err]
+			if t0:32 ~= 0 then
+				r0 = bt.Status.OVERFLOW
+				ret
+			end
+			// Enforce AMDGPU_IB_MAX_SIZE before walking the stream.
+			tot = mem64[cmd + bt.Cmd.cursor]
+			movi @t1, 1048576
+			if tot >u t1 then
+				r0 = bt.Status.OVERFLOW
+				ret
+			end
+			t0:32 = mem32[cmd + bt.Cmd.flags]
+			t1:32 = t0:32
+			if queue:32 == bt.Queue.COMPUTE then
+				t1:32 &= bt.CMD_FLAG_HAS_GFX
+				if t1:32 ~= 0 then
+					r0 = bt.Status.INVALID
+					ret
+				end
+				t1:32 = t0:32
+				t1:32 &= bt.CMD_FLAG_HAS_CS_INDIRECT | _HAS_INDIRECT_SYNC
+				if t1:32 == 0 then
+					goto .ok
+				end
+				t1:32 = t0:32
+				t1:32 ^= _MEC_ENCODING
+			end
+			t1:32 &= _MEC_ENCODING
+			if t1:32 == 0 then
+				goto .ok
 			end
 			base = mem64[cmd + bt.Cmd.ib_cpu_va]
+			t1 = mem64[cmd + bt.Cmd.ib_cap]
 			if base == 0 then
-				ret
+				goto .invalid
 			end
-			tot = mem64[cmd + bt.Cmd.cursor]
+			if tot >u t1 then
+				goto .invalid
+			end
+			t1 = tot
+			t1 &= 3
+			if t1 ~= 0 then
+				goto .invalid
+			end
 			tot >>= 2
 			cur = 0
 			.plp:
-			if cur >=u tot then
-				ret
+			if cur == tot then
+				t0:32 = mem32[cmd + bt.Cmd.flags]
+				t0:32 ^= _MEC_ENCODING
+				mem32[cmd + bt.Cmd.flags] = t0:32
+				goto .ok
 			end
 			t0 := cur
 			t0 <<= 2
@@ -1346,74 +1400,118 @@ if_abi linux
 			r0:32 = t1:32
 			r0:32 >>= 30
 			if r0:32 ~= 3 then
-				ret
+				goto .invalid
 			end
-			// Decode opcode (r0) and count (t1)
-			r0:32 = t1:32
-			r0:32 >>= 8
-			r0:32 &= 0xff
-			t1:32 >>= 16
-			t1:32 &= 0x3fff
-			if r0:32 == apm4r.PKT3_NOP then
-				movi @r0, 0x3fff
-				if t1:32 == r0:32 then
-					cur += 1
+			movi @r0, _NOP_PAIR | (0x3fff << apm4r.PM4_COUNT_SHIFT)
+			if t1:32 == r0:32 then
+				cur += 1
+				goto .plp
+			end
+			r0 = cur
+			r0 += 2
+			if r0 >u tot then
+				goto .invalid
+			end
+			if queue:32 ~= bt.Queue.COMPUTE then
+				goto .restore
+			end
+			movi @r0, _PFP_SYNC
+			if t1:32 == r0:32 then
+				mem32[t0 + 4] = r0:32
+				movi @r0, _NOP_PAIR
+				mem32[t0] = r0:32
+				cur += 2
+				goto .plp
+			end
+			goto .grid
+			.restore:
+			movi @r0, _NOP_PAIR
+			if t1:32 == r0:32 then
+				r0:32 = mem32[t0 + 4]
+				movi @t1, _PFP_SYNC
+				if r0:32 == t1:32 then
+					mem32[t0] = t1:32
+					r0 = 0
+					mem32[t0 + 4] = r0:32
+				end
+				cur += 2
+				goto .plp
+			end
+			movi @r0, _MEC_GRID
+			if t1:32 == r0:32 then
+				r0 = cur
+				r0 += 7
+				if r0 >u tot then
+					goto .invalid
+				end
+				r0:32 = mem32[t0 + 16]
+				movi @t1, _NOP_PAIR | (1 << apm4r.PM4_COUNT_SHIFT)
+				if r0:32 ~= t1:32 then
+					goto .invalid
+				end
+				r0:32 = mem32[t0 + 12]
+				mem32[t0 + 24] = r0:32
+				r0 = mem64[t0 + 4]
+				t1:32 = mem32[t0 + 20]
+				r0 -= t1
+				mem64[t0 + 8] = r0
+				movi @r0, _CS_BASE
+				mem32[t0] = r0:32
+				r0 = 1
+				mem32[t0 + 4] = r0:32
+				movi @r0, _CS_GRID
+				mem32[t0 + 16] = r0:32
+				cur += 7
+				goto .plp
+			end
+			goto .advance
+			.grid:
+			movi @r0, _CS_BASE
+			if t1:32 == r0:32 then
+				r0 = cur
+				r0 += 7
+				if r0 >u tot then
+					goto .invalid
+				end
+				r0:32 = mem32[t0 + 4]
+				if r0:32 == 1 then
+					r0:32 = mem32[t0 + 16]
+					movi @t1, _CS_GRID
+					if r0:32 ~= t1:32 then
+						goto .invalid
+					end
+					r0 = mem64[t0 + 8]
+					t1:32 = mem32[t0 + 20]
+					r0 += t1
+					mem64[t0 + 4] = r0
+					r0:32 = mem32[t0 + 24]
+					mem32[t0 + 12] = r0:32
+					movi @r0, _MEC_GRID
+					mem32[t0] = r0:32
+					movi @r0, _NOP_PAIR | (1 << apm4r.PM4_COUNT_SHIFT)
+					mem32[t0 + 16] = r0:32
+					r0 = 0
+					mem32[t0 + 24] = r0:32
+					cur += 7
 					goto .plp
 				end
-				r0 = apm4r.PKT3_NOP
 			end
-			// Match 7-dw pair: PKT3_SET_BASE(cnt=2, idx=1) + PKT3_DISPATCH_INDIRECT(cnt=1)
-			if r0:32 == apm4r.PKT3_SET_BASE then
-				if t1:32 == 2 then
-					r0 = cur
-					r0 += 7
-					if r0 <=u tot then
-						r0:32 = mem32[t0 + 4]
-						if r0:32 == 1 then
-							r0:32 = mem32[t0 + 16]
-							t1:32 = r0:32
-							t1:32 >>= 30
-							if t1:32 == 3 then
-								t1:32 = r0:32
-								t1:32 >>= 8
-								t1:32 &= 0xff
-								if t1:32 == apm4r.PKT3_DISPATCH_INDIRECT then
-									t1:32 = r0:32
-									t1:32 >>= 16
-									t1:32 &= 0x3fff
-									if t1:32 == 1 then
-										// va = (base[cur+2] | (base[cur+3] << 32)) + base[cur+5]
-										r0 = mem32[t0 + 8]
-										t1 = mem32[t0 + 12]
-										t1 <<= 32
-										r0 |= t1
-										t1:32 = mem32[t0 + 20]
-										r0 += t1
-										t1:32 = mem32[t0 + 24]  // initiator
-										mem32[t0 + 4] = r0:32
-										r0 >>= 32
-										mem32[t0 + 8] = r0:32
-										mem32[t0 + 12] = t1:32
-										movi @r0, (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DISPATCH_INDIRECT << apm4r.PM4_OPCODE_SHIFT) | (apm4r.PM4_SHADER_TYPE_COMPUTE << apm4r.PM4_SHADER_TYPE_SHIFT)
-										mem32[t0 + 0] = r0:32
-										movi @r0, (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_NOP << apm4r.PM4_OPCODE_SHIFT)
-										mem32[t0 + 16] = r0:32
-										r0 = 0
-										mem32[t0 + 20] = r0:32
-										mem32[t0 + 24] = r0:32
-										cur += 7
-										goto .plp
-									end
-								end
-							end
-						end
-					end
-					t1 = 2
-				end
-			end
+			.advance:
+			t1:32 >>= 16
+			t1:32 &= 0x3fff
 			t1 += 2
 			cur += t1
-			goto .plp
+			if cur <=u tot then
+				goto .plp
+			end
+			.invalid:
+			r0 = bt.Status.INVALID
+			t0 = bt.CmdState.IDLE
+			mem32[cmd + bt.Cmd.state] = t0:32
+			ret
+			.ok:
+			r0 = bt.Status.OK
+			ret
 		end
 
 	get_ops:
@@ -5227,7 +5325,7 @@ if_abi linux
 				a0 := t0
 				a0 <<= 2
 				a2 += a0
-				movi @a3, (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_BASE << apm4r.PM4_OPCODE_SHIFT) | (apm4r.PM4_SHADER_TYPE_COMPUTE << apm4r.PM4_SHADER_TYPE_SHIFT)
+				movi @a3, _CS_BASE
 				mem32[a2 + 0] = a3:32
 				a3 = 1
 				mem32[a2 + 4] = a3:32
@@ -5235,7 +5333,7 @@ if_abi linux
 				a3 := va
 				a3 >>= 32
 				mem32[a2 + 12] = a3:32
-				movi @a3, (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DISPATCH_INDIRECT << apm4r.PM4_OPCODE_SHIFT) | (apm4r.PM4_SHADER_TYPE_COMPUTE << apm4r.PM4_SHADER_TYPE_SHIFT)
+				movi @a3, _CS_GRID
 				mem32[a2 + 16] = a3:32
 				a3 = 0
 				mem32[a2 + 20] = a3:32
@@ -5478,21 +5576,21 @@ if_abi linux
 				addr_stack @a1, frame.cb
 				invoke _cb_load
 
-				// Emit GFX-only PFP_SYNC_ME only when caller explicitly targets TO_INDIRECT (not generic Barrier.ALL on MEC compute ring)
-				if mask:32 ~= bt.Barrier.ALL then
-					t0:32 = mask:32
-					t0:32 &= bt.Barrier.TO_INDIRECT
-					if t0:32 ~= 0 then
-						t0:32 = mem32[cmd + bt.Cmd.flags]
-						t0:32 |= bt.CMD_FLAG_HAS_GFX
-						mem32[cmd + bt.Cmd.flags] = t0:32
-						addr_stack @a0, frame.cb
-						invoke amd.cmd_barrier_indirect
-						if r0 ~= 0 then
-							r0 = bt.Status.OVERFLOW
-							goto .done
-						end
+				// Record the graphics form; compute submission removes only the PFP sync.
+				t0:32 = mask:32
+				t0:32 &= bt.Barrier.TO_INDIRECT
+				if t0:32 ~= 0 then
+					t0:32 = mem32[cmd + bt.Cmd.flags]
+					t0:32 |= _HAS_INDIRECT_SYNC
+					mem32[cmd + bt.Cmd.flags] = t0:32
+					addr_stack @a0, frame.cb
+					invoke amd.cmd_barrier_indirect
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
 					end
+					// Already includes the full compute flush and cache acquire.
+					goto .store
 				end
 
 				t0:32 = mask:32
@@ -5508,6 +5606,7 @@ if_abi linux
 					end
 				end
 
+				.store:
 				a0 := cmd
 				addr_stack @a1, frame.cb
 				invoke _cb_store
@@ -5576,6 +5675,10 @@ if_abi linux
 				end
 				dev := a0
 				q:32 = a1:32
+				if q:32 >u bt.Queue.COMPUTE then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				cmd := a2
 				out := a3
 				st = mem64[dev + bt.Device.state]
@@ -5615,36 +5718,10 @@ if_abi linux
 					end
 					goto .done
 				end
-				t0:32 = mem32[cmd + bt.Cmd.state]
-				if t0:32 ~= bt.CmdState.FINISHED then
-					r0 = bt.Status.INVALID
-					goto .done
-				end
-				t0:32 = mem32[cmd + bt.Cmd.err]
-				if t0:32 ~= 0 then
-					r0 = bt.Status.OVERFLOW
-					goto .done
-				end
-				// Hardware ring-safety guard: never submit GFX-only PM4 packets to MEC Compute ring!
-				if q:32 == bt.Queue.COMPUTE then
-					t0:32 = mem32[cmd + bt.Cmd.flags]
-					t0:32 &= bt.CMD_FLAG_HAS_GFX
-					if t0:32 ~= 0 then
-						r0 = bt.Status.INVALID
-						goto .done
-					end
-					t0:32 = mem32[cmd + bt.Cmd.flags]
-					t0:32 &= bt.CMD_FLAG_HAS_CS_INDIRECT
-					if t0:32 ~= 0 then
-						a0 := cmd
-						invoke _patch_cs_indirect_mec
-					end
-				end
-				// Guard AMDGPU kernel single-IB ceiling (AMDGPU_IB_MAX_SIZE = 1 MiB)
-				t0 = mem64[cmd + bt.Cmd.cursor]
-				movi @r0, 1048576
-				if t0 >u r0 then
-					r0 = bt.Status.OVERFLOW
+				a0 := cmd
+				a1:32 = q:32
+				invoke _prepare_queue
+				if r0 ~= bt.Status.OK then
 					goto .done
 				end
 				t0:32 = mem32[dev + bt.Device.flags]
@@ -5779,6 +5856,39 @@ if_abi linux
 					goto .done
 				end
 
+				t0:32 = mem32[desc + bt.Submit.cmd_count]
+				if t0:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.Submit.queue]
+				if t0:32 >u bt.Queue.COMPUTE then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				// A dependency may still be reading the same IB on another ring.
+				idx = 0
+				.wlp:
+				t0:32 = mem32[desc + bt.Submit.wait_count]
+				if idx:32 <u t0:32 then
+					t1 = idx
+					t1 <<= 5
+					a1 = mem64[desc + bt.Submit.wait_fences]
+					if a1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					a1 += t1
+					a0 := dev
+					movi @a2, -1
+					invoke wait
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					idx:32 += 1
+					goto .wlp
+				end
+
 				// Atomic fail-closed pre-validation of ALL 0 ..< cmd_count IBs before submitting IB 0
 				idx = 0
 				.vlp:
@@ -5796,40 +5906,15 @@ if_abi linux
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					t0:32 = mem32[a0 + bt.Cmd.state]
-					if t0:32 ~= bt.CmdState.FINISHED then
-						r0 = bt.Status.INVALID
+					a1:32 = mem32[desc + bt.Submit.queue]
+					invoke _prepare_queue
+					if r0 ~= bt.Status.OK then
 						goto .done
 					end
-					t0:32 = mem32[a0 + bt.Cmd.err]
-					if t0:32 ~= 0 then
-						r0 = bt.Status.OVERFLOW
-						goto .done
-					end
-					t0:32 = mem32[desc + bt.Submit.queue]
-					if t0:32 == bt.Queue.COMPUTE then
-						t0:32 = mem32[a0 + bt.Cmd.flags]
-						t0:32 &= bt.CMD_FLAG_HAS_GFX
-						if t0:32 ~= 0 then
-							r0 = bt.Status.INVALID
-							goto .done
-						end
-						t0:32 = mem32[a0 + bt.Cmd.flags]
-						t0:32 &= bt.CMD_FLAG_HAS_CS_INDIRECT
-						if t0:32 ~= 0 then
-							invoke _patch_cs_indirect_mec
-							a0 = mem64[desc + bt.Submit.cmds]
-							t1 = idx
-							t1 <<= 3
-							a0 = mem64[a0 + t1]
-						end
-					end
-					t0 = mem64[a0 + bt.Cmd.cursor]
-					movi @t1, 1048576
-					if t0 >u t1 then
-						r0 = bt.Status.OVERFLOW
-						goto .done
-					end
+					a0 = mem64[desc + bt.Submit.cmds]
+					t1 = idx
+					t1 <<= 3
+					a0 = mem64[a0 + t1]
 					t0:32 = mem32[dev + bt.Device.flags]
 					t0:32 &= bt.DEV_FLAG_VALIDATE_PM4
 					if t0:32 ~= 0 then
@@ -5868,25 +5953,6 @@ if_abi linux
 					end
 					idx:32 += 1
 					goto .vlp
-				end
-
-				// Wait on any cross-queue wait_fences first
-				idx = 0
-				.wlp:
-				t0:32 = mem32[desc + bt.Submit.wait_count]
-				if idx:32 <u t0:32 then
-					t1 = idx
-					t1 <<= 5
-					a1 = mem64[desc + bt.Submit.wait_fences]
-					a1 += t1
-					a0 := dev
-					movi @a2, -1
-					invoke wait
-					if r0 ~= bt.Status.OK then
-						goto .done
-					end
-					idx:32 += 1
-					goto .wlp
 				end
 
 				// Submit each command buffer on desc.queue with optional shared_bo (DMA-BUF)
