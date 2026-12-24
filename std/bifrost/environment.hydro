@@ -1,0 +1,411 @@
+// std/bifrost/environment.hydro — Layer 1: Image-Based Environment Lighting
+// Compiles deterministically to `std/bifrost/environment.asm`
+// (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import).
+//
+// `environment_fs` pairs directly with `shaders.standard_vs` (or any compatible
+// `StandardLink` vertex stage) and evaluates linear-HDR image-based lighting
+// from two caller-owned equirectangular HDR textures:
+//
+//   slot 0 `irradiance`: diffuse irradiance E(direction), equirectangular 2:1
+//                        (width == 2 * height), RGBA16F or RGBA32F. Stored
+//                        albedo is multiplied by E / pi (Lambert BRDF).
+//   slot 1 `specular`:   roughness-filtered prefiltered radiance atlas, RGBA16F
+//                        or RGBA32F. Each slice is a 2:1 equirectangular map
+//                        of width W and height W/2, stacked vertically; slice 0
+//                        is roughness 0 (sharp) and slice (levels - 1) is
+//                        roughness 1. `levels = height / (width / 2)`.
+//
+// Both textures are sampled bilinearly with repeat wrap; the shader clamps the
+// latitude coordinate to a half-texel inset inside the map (or inside each
+// atlas slice) so the vertical repeat never bleeds across a pole or between
+// roughness levels while longitude wraps seamlessly across the +/-X seam.
+//
+// Mapping: a unit direction d = (x, y, z) maps to equirect UV
+//   u = atan2(z, x) / (2 * pi) + 0.5      (longitude, repeated)
+//   v = atan2(sqrt(x * x + z * z), y) / pi (0 at +Y, 1 at -Y)
+// after rotating the direction into environment space by `Config.yaw_turns`
+// around +Y: x' = cos * x - sin * z, z' = sin * x + cos * z.
+//
+// Shading (split-sum IBL, linear radiance; tone map after lighting):
+//   N = normalize(Link normal), V = normalize(camera - world position)
+//   E = irradiance(N), P = filtered specular(reflect(-V, N), roughness)
+//   F0 = 0.04 * (1 - metallic) + baseColor * metallic
+//   F  = F0 + (max(1 - roughness, F0) - F0) * (1 - N.V)^5
+//   diffuse  = baseColor * (1 - F) * (1 - metallic) * E / pi
+//   specular = P * (F0 * A + B)  (Karis mobile environment-BRDF fit)
+//   color    = emissive + exposure * (diffuseIntensity * diffuse
+//                                   + specularIntensity * specular)
+//   alpha    = baseColor.a
+//
+// Packing: `Uniforms` is 256 bytes and keeps bytes 0..175 byte-compatible with
+// `scene.DrawUniforms` (`mvp`, `model`, `base_color`, `emissive_rough`,
+// `cam_pos_metal` at identical offsets), so one block feeds both `standard_vs`
+// (vertex stage) and `environment_fs` (fragment stage), or `fill_uniforms` can
+// overlay environment parameters onto an existing `DrawUniforms` for
+// `mat_set_custom_fs_unif`. Practical parameters are precomputed on the host
+// (`env_yaw_cos/sin`, pole/slice half-texel insets, `1 / levels`, `levels - 1`)
+// so the fragment stage does not need texture dimensions or trig for rotation.
+//
+// Everything persistent is caller-owned: the two textures, the packed texture
+// table and the 256-byte uniform blocks. No module globals.
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/scene.asm" as three
+
+// Texture slots consumed by `environment_fs`.
+export const IRRADIANCE_SLOT: u32 = 0
+export const SPECULAR_SLOT: u32 = 1
+
+// Dense fragment uniform block stride, shared with `standard_vs` (256 bytes).
+export const UNIFORM_BYTES: u32 = 256
+
+// ============================================================================
+// 1. CPU/GPU Shared Layouts
+// ============================================================================
+
+// Varying link matching `shaders.StandardLink` (24 bytes) verbatim so the
+// fragment stage pairs with `standard_vs` without any adaptation stage.
+export struct Link
+	wnx: f32
+	wny: f32
+	wnz: f32
+	wpx: f32
+	wpy: f32
+	wpz: f32
+end
+const assert(sizeof(Link) == 24)
+const assert(offsetof(Link, wnx) == 0)
+const assert(offsetof(Link, wny) == 4)
+const assert(offsetof(Link, wnz) == 8)
+const assert(offsetof(Link, wpx) == 12)
+const assert(offsetof(Link, wpy) == 16)
+const assert(offsetof(Link, wpz) == 20)
+
+// 256-byte fragment/vertex uniform block. Bytes 0..127 carry the
+// `standard_vs` matrices; bytes 128..175 mirror `scene.DrawUniforms`
+// material/camera fields at identical offsets; bytes 176..255 hold
+// environment parameters.
+export struct Uniforms
+	mvp:                 [16]f32 // +0   standard_vs view-projection * model
+	model:               [16]f32 // +64  standard_vs world matrix
+	base_color:          f32x4   // +128 albedo RGBA (matches DrawUniforms)
+	emissive_rough:      f32x4   // +144 emission RGB, roughness A
+	cam_pos_metal:       f32x4   // +160 camera XYZ, metallic A
+	env_exposure:        f32     // +176 linear exposure on environment lighting
+	env_diffuse_scale:   f32     // +180 diffuse irradiance intensity
+	env_specular_scale:  f32     // +184 prefiltered specular intensity
+	env_yaw_cos:         f32     // +188 cos(2*pi*yaw_turns)
+	env_yaw_sin:         f32     // +192 sin(2*pi*yaw_turns)
+	env_irr_inset:       f32     // +196 0.5 / irradiance height
+	env_spec_inset:      f32     // +200 0.5 / specular slice height (slice-local v)
+	env_spec_inv_levels: f32     // +204 1 / specular level count
+	env_spec_max_level:  f32     // +208 level count - 1
+	_pad0:               f32     // +212
+	_rsv:                [10]f32 // +216..255 reserved
+end
+const assert(sizeof(Uniforms) == 256)
+const assert(offsetof(Uniforms, mvp) == offsetof(three.DrawUniforms, mvp))
+const assert(offsetof(Uniforms, model) == offsetof(three.DrawUniforms, model))
+const assert(offsetof(Uniforms, base_color) == offsetof(three.DrawUniforms, base_color))
+const assert(offsetof(Uniforms, emissive_rough) == offsetof(three.DrawUniforms, emissive_rough))
+const assert(offsetof(Uniforms, cam_pos_metal) == offsetof(three.DrawUniforms, cam_pos_metal))
+const assert(offsetof(Uniforms, env_exposure) == 176)
+const assert(offsetof(Uniforms, env_irr_inset) == 196)
+const assert(offsetof(Uniforms, env_spec_max_level) == 208)
+const assert(sizeof(Uniforms) == sizeof(three.DrawUniforms))
+
+// Environment controls packed by `fill_uniforms`.
+export struct Config
+	yaw_turns:          f32 // rotation around +Y in turns (0.25 = 90 degrees)
+	exposure:           f32 // linear exposure multiplier for environment light
+	diffuse_intensity:  f32 // diffuse irradiance scale
+	specular_intensity: f32 // specular prefiltered radiance scale
+end
+const assert(sizeof(Config) == 16)
+
+// Borrowed texture pair consumed by `environment_fs`.
+export struct Maps
+	irradiance: *const bt.Texture // slot 0: equirectangular HDR irradiance
+	specular:   *const bt.Texture // slot 1: vertically stacked HDR prefilter atlas
+end
+const assert(sizeof(Maps) == 16)
+
+// ============================================================================
+// 2. Configuration, Map Geometry & Uniform Packing
+// ============================================================================
+
+region text
+
+// False for NaN and +/-Inf; `(v - v) == 0.0` is the portable finiteness test.
+function _env_finite(v: f32): bool
+	return (v - v) == 0.0
+end
+
+function _env_format_ok(fmt: u32): bool
+	return fmt == bt.FMT_RGBA16F or fmt == bt.FMT_RGBA32F
+end
+
+// Validate an equirectangular 2:1 irradiance map.
+function _env_irradiance_ok(irr: *const bt.Texture): bool
+	if irr == nil then return false end
+	if not _env_format_ok(irr.format) then return false end
+	if irr.width == 0 or irr.height == 0 then return false end
+	if (irr.width & 1) ~= 0 then return false end
+	return (irr.width as u64) == (irr.height as u64) * 2
+end
+
+// Height of one 2:1 specular slice, or 0 when the atlas geometry is invalid.
+function _env_slice_height(spec: *const bt.Texture): u32
+	if spec == nil then return 0 end
+	if not _env_format_ok(spec.format) then return 0 end
+	if spec.width < 2 or (spec.width & 1) ~= 0 then return 0 end
+	if spec.height == 0 then return 0 end
+	local slice_h = spec.width >> 1
+	if (spec.height % slice_h) ~= 0 then return 0 end
+	return slice_h
+end
+
+// Number of roughness slices in a valid specular atlas, or 0 if invalid.
+export function specular_levels(specular: *const bt.Texture): u32
+	local slice_h = _env_slice_height(specular)
+	if slice_h == 0 then return 0 end
+	return specular.height / slice_h
+end
+
+// Validate both environment maps; returns the shared level count or 0 when
+// either map is nil, non-HDR, or not packed as 2:1 equirectangular slices.
+export function map_levels(irradiance: *const bt.Texture, specular: *const bt.Texture): u32
+	if not _env_irradiance_ok(irradiance) then return 0 end
+	local slice_h = _env_slice_height(specular)
+	if slice_h == 0 then return 0 end
+	return specular.height / slice_h
+end
+
+export function config_default(out: *Config): i32
+	if out == nil then return bt.ERR_INVALID end
+	out.yaw_turns = 0.0
+	out.exposure = 1.0
+	out.diffuse_intensity = 1.0
+	out.specular_intensity = 1.0
+	return bt.OK
+end
+
+// Transactional: invalid inputs leave `out` untouched.
+export function config_init(out: *Config, yaw_turns: f32, exposure: f32, diffuse_intensity: f32, specular_intensity: f32): i32
+	if out == nil then return bt.ERR_INVALID end
+	if not _env_finite(yaw_turns) then return bt.ERR_INVALID end
+	if not _env_finite(exposure) or not _env_finite(diffuse_intensity) or not _env_finite(specular_intensity) then
+		return bt.ERR_INVALID
+	end
+	if exposure < 0.0 or diffuse_intensity < 0.0 or specular_intensity < 0.0 then return bt.ERR_INVALID end
+	out.yaw_turns = yaw_turns
+	out.exposure = exposure
+	out.diffuse_intensity = diffuse_intensity
+	out.specular_intensity = specular_intensity
+	return bt.OK
+end
+
+// Bind the environment maps densely: slot 0 = irradiance, slot 1 = specular
+// atlas. Both use bilinear filtering and repeat wrap (longitude wraps, the
+// shader insets latitude to avoid pole/slice bleed).
+export function bind_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: *const Maps): i32
+	if dev == nil or table == nil or maps == nil then return bt.ERR_INVALID end
+	if map_levels(maps.irradiance, maps.specular) == 0 then return bt.ERR_INVALID end
+	local slots: [2]bt.TexBinding
+	slots[0] = {
+		tex = maps.irradiance as u64,
+		filter = bt.FILTER_LINEAR,
+		wrap = three.REPEAT_WRAPPING,
+		..0
+	}
+	slots[1] = {
+		tex = maps.specular as u64,
+		filter = bt.FILTER_LINEAR,
+		wrap = three.REPEAT_WRAPPING,
+		..0
+	}
+	return bf.write_tex_table(dev, table, &slots[0], 2)
+end
+
+// Pack the 256-byte environment uniform block from a standard draw uniform
+// block (matrices + material/camera fields) plus the environment maps and
+// config. The first 176 bytes are copied verbatim from `draw`, so the result
+// is valid for both `standard_vs` and `environment_fs`.
+export function fill_uniforms(out: *Uniforms, draw: *const three.DrawUniforms, maps: *const Maps, cfg: *const Config): i32
+	if out == nil or draw == nil or maps == nil or cfg == nil then return bt.ERR_INVALID end
+	local levels = map_levels(maps.irradiance, maps.specular)
+	if levels == 0 then return bt.ERR_INVALID end
+	if not _env_finite(cfg.yaw_turns) then return bt.ERR_INVALID end
+	if not _env_finite(cfg.exposure) or not _env_finite(cfg.diffuse_intensity) or not _env_finite(cfg.specular_intensity) then
+		return bt.ERR_INVALID
+	end
+	if cfg.exposure < 0.0 or cfg.diffuse_intensity < 0.0 or cfg.specular_intensity < 0.0 then
+		return bt.ERR_INVALID
+	end
+
+	for i in 0 ..< 16 do
+		out.mvp[i] = draw.mvp[i]
+		out.model[i] = draw.model[i]
+	end
+	out.base_color = f32x4(draw.base_color[0], draw.base_color[1], draw.base_color[2], draw.base_color[3])
+	out.emissive_rough = f32x4(draw.emissive_rough[0], draw.emissive_rough[1], draw.emissive_rough[2], draw.emissive_rough[3])
+	out.cam_pos_metal = f32x4(draw.cam_pos_metal[0], draw.cam_pos_metal[1], draw.cam_pos_metal[2], draw.cam_pos_metal[3])
+
+	// Binary32 values at and beyond 2^23 are already whole turns.
+	local turns: f32 = 0.0
+	if cfg.yaw_turns > -8388608.0 and cfg.yaw_turns < 8388608.0 then
+		turns = cfg.yaw_turns - ((cfg.yaw_turns as i32) as f32)
+	end
+	local yaw_sin, yaw_cos = three.sincos_f32(turns * 6.28318530)
+	out.env_exposure = cfg.exposure
+	out.env_diffuse_scale = cfg.diffuse_intensity
+	out.env_specular_scale = cfg.specular_intensity
+	out.env_yaw_cos = yaw_cos
+	out.env_yaw_sin = yaw_sin
+	out.env_irr_inset = 0.5 / (maps.irradiance.height as f32)
+	local slice_h = maps.specular.width >> 1
+	out.env_spec_inset = 0.5 / (slice_h as f32)
+	out.env_spec_inv_levels = 1.0 / (levels as f32)
+	out.env_spec_max_level = (levels - 1) as f32
+	out._pad0 = 0.0
+	for i in 0 ..< 10 do out._rsv[i] = 0.0 end
+	return bt.OK
+end
+
+// ============================================================================
+// 3. Shader Helpers (inlined into `environment_fs` and CPU-callable)
+// ============================================================================
+
+// Octant-folded atan2 using a [3/3] Pade fit of atan(a)/a for
+// a = min(|x|,|y|) / max(|x|,|y|) in [0, 1]. Max error < 6e-6 rad across all
+// f32 inputs (< 0.01 texel at 8K equirect resolution) with simple arithmetic
+// control flow that keeps shader temporaries compact for 6-bit GPR targets.
+function _env_atan2(y: f32, x: f32): f32
+	local ax: f32 = x
+	if ax < 0.0 then ax = -ax end
+	local ay: f32 = y
+	if ay < 0.0 then ay = -ay end
+	local hi: f32 = ax
+	local lo: f32 = ay
+	local swap: u32 = 0
+	if ay > ax then
+		hi = ay
+		lo = ax
+		swap = 1
+	end
+	local a: f32 = 0.0
+	if hi > 0.0 then a = lo / hi end
+	local t: f32 = a * a
+	local p: f32 = 1.0 + t * (1.28205128 + t * (0.39580420 + t * 0.01704962))
+	local q: f32 = 1.0 + t * (1.61538462 + t * (0.73426573 + t * 0.08158508))
+	local angle: f32 = a * p / q
+	if swap ~= 0 then angle = 1.57079633 - angle end
+	if x < 0.0 then angle = 3.14159265 - angle end
+	if y < 0.0 then angle = -angle end
+	return angle
+end
+
+end
+
+// ============================================================================
+// 4. Image-Based Lighting Fragment Stage
+// ============================================================================
+
+export shader fragment environment_fs
+	uniform u: Uniforms @ 0
+	texture irradiance: texture2d @ 0
+	texture specular: texture2d @ 1
+	mrt 0, rgba
+	input v: Link @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local inv_n: f32 = rsqrt(max(v.wnx * v.wnx + v.wny * v.wny + v.wnz * v.wnz, 0.0000001))
+	local nx: f32 = v.wnx * inv_n
+	local ny: f32 = v.wny * inv_n
+	local nz: f32 = v.wnz * inv_n
+
+	local vx: f32 = u.cam_pos_metal.x - v.wpx
+	local vy: f32 = u.cam_pos_metal.y - v.wpy
+	local vz: f32 = u.cam_pos_metal.z - v.wpz
+	local inv_v: f32 = rsqrt(max(vx * vx + vy * vy + vz * vz, 0.0000001))
+	vx = vx * inv_v
+	vy = vy * inv_v
+	vz = vz * inv_v
+	local signed_dot: f32 = nx * vx + ny * vy + nz * vz
+	local no_v: f32 = saturate(signed_dot)
+
+	local yaw_cos: f32 = u.env_yaw_cos
+	local yaw_sin: f32 = u.env_yaw_sin
+
+	// Diffuse irradiance lookup around N (yaw-rotated into environment space).
+	local ne_x: f32 = yaw_cos * nx - yaw_sin * nz
+	local ne_z: f32 = yaw_sin * nx + yaw_cos * nz
+	local n_u: f32 = _env_atan2(ne_z, ne_x) * 0.15915494 + 0.5
+	local n_h: f32 = sqrt(ne_x * ne_x + ne_z * ne_z)
+	local n_v: f32 = _env_atan2(n_h, ny) * 0.31830989
+	n_v = clamp(n_v, u.env_irr_inset, 1.0 - u.env_irr_inset)
+	local irr: f32x4 = sample2d(irradiance, n_u, n_v)
+
+	// Specular reflection around R = reflect(-V, N) = 2*(N.V)*N - V.
+	local rx: f32 = 2.0 * signed_dot * nx - vx
+	local ry: f32 = 2.0 * signed_dot * ny - vy
+	local rz: f32 = 2.0 * signed_dot * nz - vz
+	local re_x: f32 = yaw_cos * rx - yaw_sin * rz
+	local re_z: f32 = yaw_sin * rx + yaw_cos * rz
+	local r_u: f32 = _env_atan2(re_z, re_x) * 0.15915494 + 0.5
+	local r_h: f32 = sqrt(re_x * re_x + re_z * re_z)
+	local r_v: f32 = _env_atan2(r_h, ry) * 0.31830989
+	r_v = clamp(r_v, u.env_spec_inset, 1.0 - u.env_spec_inset)
+
+	// Roughness-filtered prefiltered radiance: blend the two adjacent slices.
+	local rough: f32 = clamp(u.emissive_rough.w, 0.0, 1.0)
+	local lod: f32 = rough * u.env_spec_max_level
+	local lod0: f32 = floor(lod)
+	local lod1: f32 = min(lod0 + 1.0, u.env_spec_max_level)
+	local lod_f: f32 = lod - lod0
+	local sp0: f32x4 = sample2d(specular, r_u, (lod0 + r_v) * u.env_spec_inv_levels)
+	local sp1: f32x4 = sample2d(specular, r_u, (lod1 + r_v) * u.env_spec_inv_levels)
+	local sr: f32 = mix(sp0.x, sp1.x, lod_f)
+	local sg: f32 = mix(sp0.y, sp1.y, lod_f)
+	local sb: f32 = mix(sp0.z, sp1.z, lod_f)
+
+	// Split-sum material response.
+	local metal: f32 = clamp(u.cam_pos_metal.w, 0.0, 1.0)
+	local f0r: f32 = 0.04 * (1.0 - metal) + u.base_color.x * metal
+	local f0g: f32 = 0.04 * (1.0 - metal) + u.base_color.y * metal
+	local f0b: f32 = 0.04 * (1.0 - metal) + u.base_color.z * metal
+
+	// Schlick Fresnel with roughness attenuation for the diffuse energy split.
+	local grazing: f32 = 1.0 - no_v
+	local g2: f32 = grazing * grazing
+	local fres_w: f32 = g2 * g2 * grazing
+	local fr_r: f32 = f0r + (max(1.0 - rough, f0r) - f0r) * fres_w
+	local fr_g: f32 = f0g + (max(1.0 - rough, f0g) - f0g) * fres_w
+	local fr_b: f32 = f0b + (max(1.0 - rough, f0b) - f0b) * fres_w
+
+	// Karis mobile environment-BRDF fit: specular = F0 * A + B.
+	local c_x: f32 = 1.0 - rough
+	local c_y: f32 = 0.0425 - 0.0275 * rough
+	local c_z: f32 = 1.04 - 0.572 * rough
+	local c_w: f32 = -0.04 + 0.022 * rough
+	local a004: f32 = min(c_x * c_x, exp2(-9.28 * no_v)) * c_x + c_y
+	local brdf_a: f32 = -1.04 * a004 + c_z
+	local brdf_b: f32 = 1.04 * a004 + c_w
+
+	local diffuse_gain: f32 = u.env_exposure * u.env_diffuse_scale * 0.31830989 * (1.0 - metal)
+	local specular_gain: f32 = u.env_exposure * u.env_specular_scale
+
+	out_col.x = u.emissive_rough.x
+		+ irr.x * u.base_color.x * (1.0 - fr_r) * diffuse_gain
+		+ sr * (f0r * brdf_a + brdf_b) * specular_gain
+	out_col.y = u.emissive_rough.y
+		+ irr.y * u.base_color.y * (1.0 - fr_g) * diffuse_gain
+		+ sg * (f0g * brdf_a + brdf_b) * specular_gain
+	out_col.z = u.emissive_rough.z
+		+ irr.z * u.base_color.z * (1.0 - fr_b) * diffuse_gain
+		+ sb * (f0b * brdf_a + brdf_b) * specular_gain
+	out_col.a = u.base_color.w
+end

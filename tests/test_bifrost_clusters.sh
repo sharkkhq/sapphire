@@ -49,7 +49,7 @@ echo "  PASS: clusters.asm imports 0 bytes, proves across 6 ABIs, and binds slot
 
 echo "=== 3. clustered_fs lowers across CPU SIMD, shader_ir and GPU targets ==="
 for target in cpu_x64_sse2 cpu_x64_avx2 cpu_a64_neon cpu shader_ir amd_rdna2 amd_rdna3 adreno_a7xx spirv10 apple_msl dxil intel_gen9 intel_gen12 intel_xe intel_xe2 nvidia_sm80 nvidia_sm50 nvidia_sm35 nvidia_sm30; do
-	printf 'import "std/bifrost/clusters.asm" as clusters\nimport "std/bifrost/shaders.asm" as sh\nemit clusters.clustered_fs as %s\nemit sh.physical_fs as %s\nemit sh.temporal_fs as %s\n' "$target" "$target" "$target" > "$TMP/emit_cluster.asm"
+	printf 'import "std/bifrost/clusters.asm" as clusters\nimport "std/bifrost/shaders.asm" as sh\nemit clusters.clustered_fs as %s\nemit sh.physical_fs as %s\nemit sh.temporal_fs as %s\nimport "std/bifrost/environment.asm" as env\nemit env.environment_fs as %s\n' "$target" "$target" "$target" "$target" > "$TMP/emit_cluster.asm"
 	"$KY" build --target sysv_x64 "$TMP/emit_cluster.asm" -o "$TMP/cluster_$target.bin" >/dev/null
 	sz="$(wc -c < "$TMP/cluster_$target.bin")"
 	if [ "$sz" -eq 0 ]; then
@@ -236,7 +236,7 @@ export "c" function hydro_main(): u64
 	local ti: bt.Texture = { cpu_va = (&idtex[0]) as u64, width = 512, height = 1, pitch = 512 * 16, format = bt.FMT_RGBA32F, ..0 }
 	local tg: bt.Texture = { cpu_va = (&gridtex[0]) as u64, width = 4, height = 32, pitch = 4 * 16, format = bt.FMT_RGBA32F, ..0 }
 	local tl: bt.Texture = { cpu_va = (&packed[0]) as u64, width = 5, height = 4, pitch = 5 * 16, format = bt.FMT_RGBA32F, ..0 }
-	local maps: clusters.Maps = { indices = &ti, grid = &tg, lights = &tl }
+	local maps: clusters.Maps = { indices = &ti, grid = &tg, lights = &tl, ..0 }
 	if clusters.bind_maps(&cpu, &tb, &maps) ~= bt.OK then return 62 end
 	if table[0].data_ptr ~= ((&idtex[0]) as u64) then return 63 end
 	if table[0].width ~= 512 or table[0].height ~= 1 then return 64 end
@@ -246,7 +246,7 @@ export "c" function hydro_main(): u64
 	if table[3].width ~= 4 or table[3].height ~= 32 then return 68 end
 	// Invalid grid height rejected
 	local badg: bt.Texture = { cpu_va = (&gridtex[0]) as u64, width = 4, height = 0, pitch = 64, format = bt.FMT_RGBA32F, ..0 }
-	local badmaps: clusters.Maps = { indices = &ti, grid = &badg, lights = &tl }
+	local badmaps: clusters.Maps = { indices = &ti, grid = &badg, lights = &tl, ..0 }
 	if clusters.bind_maps(&cpu, &tb, &badmaps) ~= bt.ERR_INVALID then return 69 end
 
 	// Overflow diagnostics
@@ -439,6 +439,7 @@ echo "  PASS: assignment, grid/index packing, uniform packing, bind_maps, overfl
 echo "=== 5. clustered_fs Hydro shader consumption on CPU SIMD ==="
 cat > "$TMP/cluster_host.hydro" <<'CLUSTER_HOST_HYDRO_EOF'
 module_version 1, 0, 0
+import "std/bifrost/environment.asm" as env
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/scene.asm" as three
@@ -471,7 +472,7 @@ function exec_fs(prog: u64, uniforms: u64, table: u64, vary: *const f32, vregs: 
 	run(&ctx)
 end
 
-function check_effects(physical: u64, temporal: u64): i32
+function check_effects(physical: u64, temporal: u64, environment: u64): i32
 	local vary: [24]f32
 	local regs: [512]u32
 	local rgb = (&regs[0]) as *f32
@@ -519,11 +520,36 @@ function check_effects(physical: u64, temporal: u64): i32
 	texels[28] = 0.3333333
 	exec_fs(temporal, (&params[0]) as u64, (&table[0]) as u64, &vary[0], &regs[0])
 	if rgb[0] ~= 0.25 then return 104 end
+
+	for i in 0 ..< 24 do vary[i] = 0.0 end
+	for i in 8 ..< 12 do vary[i] = 1.0 end
+	for i in 0 ..< 16 do texels[i] = 0.0 end
+	texels[0] = 3.14159265
+	texels[4] = texels[0]
+	texels[9] = 1.0
+	texels[13] = 1.0
+	local irr: bt.Texture = { cpu_va = (&texels[0]) as u64, width = 2, height = 1, pitch = 32, format = bt.FMT_RGBA32F, ..0 }
+	local spec = irr
+	spec.height = 2
+	local maps: env.Maps = { irradiance = &irr, specular = &spec }
+	local cfg: env.Config
+	if env.config_default(&cfg) ~= bt.OK then return 111 end
+	local block: env.Uniforms
+	cfg.yaw_turns = 1.0e38
+	if env.fill_uniforms(&block, &du, &maps, &cfg) ~= bt.OK then return 112 end
+	if block.env_yaw_cos ~= 1.0 or block.env_yaw_sin ~= 0.0 then return 121 end
+	local cpu: bt.Device = { kind = bt.BACKEND_CPU, ..0 }
+	local tb: bt.Buffer = { cpu_va = (&table[0]) as u64, size = (sizeof(wave.CpuTexDesc) as u64) * 2, ..0 }
+	if env.bind_maps(&cpu, &tb, &maps) ~= bt.OK then return 113 end
+	exec_fs(environment, (&block) as u64, (&table[0]) as u64, &vary[0], &regs[0])
+	if not (rgb[0] > 0.95 and rgb[0] < 0.97 and rgb[4] > 0.01 and rgb[12] == 0.75) then return 114 end
+	spec.width = 3
+	if env.fill_uniforms(&block, &du, &maps, &cfg) ~= bt.ERR_INVALID then return 115 end
 	return 0
 end
 
-export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, temporal: u64): i32
-	local effect_status = check_effects(physical, temporal)
+export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, temporal: u64, environment: u64): i32
+	local effect_status = check_effects(physical, temporal, environment)
 	if effect_status ~= 0 then return effect_status end
 	// Scene for single-cluster parity (all lights assigned to the one cell)
 	local nodes: [2]three.SceneNode
@@ -541,7 +567,7 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 		color_hex = 0x40ff80,
 		inner_cos = 0.9,
 		outer_cos = 0.5,
-		cast_shadow = 0,
+		cast_shadow = 1,
 	}
 	if scene:add_spot_light(&spot) ~= bt.OK then return 4 end
 	if scene:add_ambient_light(0x808080, 0.4) ~= bt.OK then return 5 end
@@ -602,7 +628,7 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	local ti: bt.Texture = { cpu_va = (&idtex1[0]) as u64, width = idw1, height = 1, pitch = idw1 * 16, format = bt.FMT_RGBA32F, ..0 }
 	local tg: bt.Texture = { cpu_va = (&gridtex1[0]) as u64, width = 1, height = 1, pitch = 16, format = bt.FMT_RGBA32F, ..0 }
 	local tl: bt.Texture = { cpu_va = (&packed[0]) as u64, width = light_w, height = 4, pitch = light_w * 16, format = bt.FMT_RGBA32F, ..0 }
-	local maps: clusters.Maps = { indices = &ti, grid = &tg, lights = &tl }
+	local maps: clusters.Maps = { indices = &ti, grid = &tg, lights = &tl, ..0 }
 	if clusters.bind_maps(&cpu, &tb, &maps) ~= bt.OK then return 14 end
 
 	// Four lanes with distinct normals and world positions
@@ -663,6 +689,23 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	// Alpha = material opacity
 	local abits: F32Bits = { u = cl_regs[12] }
 	if abits.f ~= 0.75 then return 16 end
+	local depth: [4]f32
+	for i in 0 ..< 4 do depth[i] = 0.0 end
+	local shadow: bt.Texture = { cpu_va = (&depth[0]) as u64, width = 2, height = 2, pitch = 8, format = bt.FMT_R32F, ..0 }
+	maps.shadow = &shadow
+	if clusters.bind_maps(&cpu, &tb, &maps) ~= bt.OK then return 116 end
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.ERR_INVALID then return 117 end
+	for i in 0 ..< 16 do scene.spot_vp.m[i] = 0.0 end
+	scene.spot_vp.m[11] = 0.5
+	scene.spot_vp.m[15] = 1.0
+	scene.spot_texel = 0.5
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK then return 118 end
+	local lit = cl_regs[4]
+	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
+	if cl_regs[4] >= lit then return 119 end
+	for i in 0 ..< 4 do depth[i] = 1.0 end
+	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
+	if cl_regs[4] ~= lit then return 120 end
 
 	// Multi-cell lookup: one point light, 4x4x8 grid
 	local l2: [2]three.Light
@@ -698,7 +741,7 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	local ti2: bt.Texture = { cpu_va = (&idtex2[0]) as u64, width = idw2, height = 1, pitch = idw2 * 16, format = bt.FMT_RGBA32F, ..0 }
 	local tg2: bt.Texture = { cpu_va = (&gridtex2[0]) as u64, width = 4, height = 32, pitch = 64, format = bt.FMT_RGBA32F, ..0 }
 	local tl2: bt.Texture = { cpu_va = (&packed2[0]) as u64, width = 1, height = 4, pitch = 16, format = bt.FMT_RGBA32F, ..0 }
-	local maps2: clusters.Maps = { indices = &ti2, grid = &tg2, lights = &tl2 }
+	local maps2: clusters.Maps = { indices = &ti2, grid = &tg2, lights = &tl2, ..0 }
 	if clusters.bind_maps(&cpu, &tb2, &maps2) ~= bt.OK then return 32 end
 
 	// World centers of the lit and dark cells (camera looks along -Z from (0,0,5)).
@@ -740,7 +783,7 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	local tsub: bt.Texture = { cpu_va = (&sub[0]) as u64, width = 1, height = 4, pitch = 16, format = bt.FMT_RGBA32F, ..0 }
 	local t3: [4]wave.CpuTexDesc
 	local tb3: bt.Buffer = { cpu_va = (&t3[0]) as u64, size = (sizeof(wave.CpuTexDesc) as u64) * 4, ..0 }
-	local maps3: clusters.Maps = { indices = &ti2, grid = &tg2, lights = &tsub }
+	local maps3: clusters.Maps = { indices = &ti2, grid = &tg2, lights = &tsub, ..0 }
 	if clusters.bind_maps(&cpu, &tb3, &maps3) ~= bt.OK then return 35 end
 	local du2: three.DrawUniforms = { ..0 }
 	local dw2 = (&du2) as *u32
@@ -838,6 +881,7 @@ import "std/bifrost/clusters.asm" as clusters
 import "std/bifrost/shaders.asm" as sh
 import "std/gpu/cpu/abi.asm" as wave
 import "$TMP/cluster_host.asm" as host
+import "std/bifrost/environment.asm" as env
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
@@ -852,6 +896,8 @@ _start:
 			addr.near @a1, s_stock
 			addr.near @a2, s_physical
 			addr.near @a3, s_temporal
+			let a4 @ abi.arg4
+			addr.near @a4, s_environment
 			invoke host.run_tests
 			code := r0
 			a0 = code
@@ -869,6 +915,9 @@ emit bf.swapchain
 emit bf.gfx
 emit wave.helpers
 
+align 16
+s_environment: emit env.environment_fs as cpu
+emit env.text
 align 16
 s_cluster: emit clusters.clustered_fs as cpu
 align 16

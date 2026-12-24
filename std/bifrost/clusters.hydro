@@ -83,8 +83,12 @@ export struct Uniforms
 	base_color:      f32x4
 	emissive_rough:  f32x4
 	cam_pos_metal:   f32x4
-	extra:           f32x4
-	_rsv:            [20]f32
+	project_x:       f32x4
+	project_y:       f32x4
+	project_z:       f32x4
+	project_w:       f32x4
+	half_texel:      f32
+	_rsv:            [7]f32
 end
 const assert(sizeof(Uniforms) == 256)
 
@@ -93,6 +97,7 @@ export struct Maps
 	indices: *const bt.Texture
 	grid:    *const bt.Texture
 	lights:  *const bt.Texture
+	shadow:  *const bt.Texture
 end
 
 // ============================================================================
@@ -439,8 +444,12 @@ export function fill_uniforms(out: *Uniforms, cfg: *const Config, index_width: u
 		out.emissive_rough = f32x4(rgba[0], rgba[1], rgba[2], mat.roughness)
 	end
 	out.cam_pos_metal = f32x4(cam.pos.x, cam.pos.y, cam.pos.z, mat.metallic)
-	out.extra = f32x4(0.0, 0.0, 0.0, 0.0)
-	for i in 0 ..< 20 do out._rsv[i] = 0.0 end
+	out.project_x = f32x4(0.0, 0.0, 0.0, 0.0)
+	out.project_y = out.project_x
+	out.project_z = out.project_x
+	out.project_w = out.project_x
+	out.half_texel = 0.0
+	for i in 0 ..< 7 do out._rsv[i] = 0.0 end
 	return bt.OK
 end
 
@@ -456,7 +465,23 @@ export function set_light_count(out: *Uniforms, light_count: u32): i32
 	return bt.OK
 end
 
-// Bind clustered maps densely: slot 0 = index list, slot 1 = dense fallback,
+function _valid_shadow(tex: *const bt.Texture): bool
+	return tex ~= nil and tex.format == bt.FMT_R32F and tex.width > 0 and tex.width == tex.height
+end
+
+export function set_shadow(out: *Uniforms, scene: *const three.Scene, maps: *const Maps): i32
+	if out == nil or scene == nil or maps == nil or not _valid_shadow(maps.shadow) then return bt.ERR_INVALID end
+	if scene.spot_texel ~= 1.0 / (maps.shadow.width as f32) then return bt.ERR_INVALID end
+	local rows = (&scene.spot_vp.m[0]) as *const f32x4
+	out.project_x = rows[0]
+	out.project_y = rows[1]
+	out.project_z = rows[2]
+	out.project_w = rows[3]
+	out.half_texel = scene.spot_texel * 0.5
+	return bt.OK
+end
+
+// Bind clustered maps densely: slot 0 = index list, slot 1 = optional shadow,
 // slot 2 = 4-row light table, slot 3 = cluster grid.
 export function bind_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: *const Maps): i32
 	if dev == nil or table == nil or maps == nil then return bt.ERR_INVALID end
@@ -471,6 +496,10 @@ export function bind_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: 
 	slots[0] = { tex = idx as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
 	slots[1] = { tex = lights as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
 	slots[2] = slots[1]
+	if maps.shadow ~= nil then
+		if not _valid_shadow(maps.shadow) then return bt.ERR_INVALID end
+		slots[1].tex = maps.shadow as u64
+	end
 	slots[3] = { tex = grid as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
 	return bf.write_tex_table(dev, table, &slots[0], 4)
 end
@@ -486,6 +515,7 @@ export shader fragment clustered_fs
 	texture indices: texture2d @ 0
 	texture lights: texture2d @ 2
 	texture grid: texture2d @ 3
+	texture shadow: texture2d @ 1
 	mrt 0, rgba
 	input v: Link @ varyings
 	output out_col: f32x4 @ mrt0
@@ -542,6 +572,29 @@ export shader fragment clustered_fs
 		cell_lights = 0
 	end
 	local total_lights: u32 = u.light_count
+	local visibility: f32 = 1.0
+	if u.half_texel > 0.0 then
+		local world: f32x4 = f32x4(v.wpx, v.wpy, v.wpz, 1.0)
+		local cx: f32 = dot(u.project_x, world)
+		local cy: f32 = dot(u.project_y, world)
+		local cz: f32 = dot(u.project_z, world)
+		local cw: f32 = dot(u.project_w, world)
+		if cw > 0.0 and cz >= 0.0 and cz <= cw and cx >= -cw and cx <= cw and cy >= -cw and cy <= cw then
+			cw = rcp(cw)
+			cx = fma(cx, cw * 0.5, 0.5)
+			cy = fma(cy, cw * -0.5, 0.5)
+			cz = fma(cz, cw, -0.0005)
+			visibility = 0.0
+			local tap: f32x4 = sample2d(shadow, cx - u.half_texel, cy - u.half_texel)
+			if tap.x >= cz then visibility = visibility + 0.25 end
+			tap = sample2d(shadow, cx + u.half_texel, cy - u.half_texel)
+			if tap.x >= cz then visibility = visibility + 0.25 end
+			tap = sample2d(shadow, cx - u.half_texel, cy + u.half_texel)
+			if tap.x >= cz then visibility = visibility + 0.25 end
+			tap = sample2d(shadow, cx + u.half_texel, cy + u.half_texel)
+			if tap.x >= cz then visibility = visibility + 0.25 end
+		end
+	end
 
 	out_col.x = 0.0
 	out_col.y = 0.0
@@ -584,6 +637,7 @@ export shader fragment clustered_fs
 				out_col.w = fma(r0.y, r0.y, out_col.w)
 				out_col.w = fma(r0.z, r0.z, out_col.w)
 				if params.y >= 3.5 then
+					if params.w > 0.0 then r0.w = r0.w * visibility end
 					local cone: f32x4 = sample2d(lights, lu, 0.625)
 					local cosine: f32 = r0.x * cone.x
 					cosine = fma(r0.y, cone.y, cosine)

@@ -89,8 +89,12 @@ contract _hydro_cb_177
 			base_color: u32[4] // hydro: f32x4
 			emissive_rough: u32[4] // hydro: f32x4
 			cam_pos_metal: u32[4] // hydro: f32x4
-			extra: u32[4] // hydro: f32x4
-			_rsv: u32[20] // hydro: [20]f32
+			project_x: u32[4] // hydro: f32x4
+			project_y: u32[4] // hydro: f32x4
+			project_z: u32[4] // hydro: f32x4
+			project_w: u32[4] // hydro: f32x4
+			half_texel: u32 // hydro: f32
+			_rsv: u32[7] // hydro: [7]f32
 		end
 		assert Uniforms.SIZE == 256
 		assert Uniforms.view_row0 == 0
@@ -115,18 +119,24 @@ contract _hydro_cb_177
 		assert Uniforms.base_color == 112
 		assert Uniforms.emissive_rough == 128
 		assert Uniforms.cam_pos_metal == 144
-		assert Uniforms.extra == 160
-		assert Uniforms._rsv == 176
+		assert Uniforms.project_x == 160
+		assert Uniforms.project_y == 176
+		assert Uniforms.project_z == 192
+		assert Uniforms.project_w == 208
+		assert Uniforms.half_texel == 224
+		assert Uniforms._rsv == 228
 
 		struct Maps, layout=c
 			indices: u64 // hydro: *const bt.Texture
 			grid: u64 // hydro: *const bt.Texture
 			lights: u64 // hydro: *const bt.Texture
+			shadow: u64 // hydro: *const bt.Texture
 		end
-		assert Maps.SIZE == 24
+		assert Maps.SIZE == 32
 		assert Maps.indices == 0
 		assert Maps.grid == 8
 		assert Maps.lights == 16
+		assert Maps.shadow == 24
 
 		contract _f32_finite
 			inputs    abi.arg0
@@ -291,6 +301,28 @@ contract _hydro_cb_177
 			clobbers  abi.volatile, flags
 			stack_net 0
 		end
+		if_arch x86
+			contract _valid_shadow
+				inputs    abi.arg0
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_net 0
+			end
+		else
+			contract _valid_shadow
+				inputs    abi.arg0
+				outputs   abi.ret0
+				clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+				stack_net 0
+			end
+		end
+		// hydro: function set_shadow(out: *Uniforms, scene: *const three.Scene, maps: *const Maps): i32
+		contract set_shadow
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   abi.ret0
+			clobbers  abi.volatile, flags
+			stack_net 0
+		end
 		// hydro: function bind_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: *const Maps): i32
 		contract bind_maps
 			inputs    abi.arg0, abi.arg1, abi.arg2
@@ -299,8 +331,8 @@ contract _hydro_cb_177
 			stack_net 0
 		end
 		region text
-		// @hydro-local _f32_finite v f32 clusters.hydro 105 3 2 0 4 7
-		// @loc clusters.hydro:105
+		// @hydro-local _f32_finite v f32 clusters.hydro 110 3 2 0 4 7
+		// @loc clusters.hydro:110
 		align 4
 		_f32_finite:
 			do
@@ -312,7 +344,7 @@ contract _hydro_cb_177
 				elseif_arch x86
 					movd xmm2, @a0:32
 				end
-				// @loc clusters.hydro:106
+				// @loc clusters.hydro:111
 				if_arch aarch64
 					fmov s0, s2
 				elseif_arch x86
@@ -348,12 +380,12 @@ contract _hydro_cb_177
 				ret
 			end
 
-		// @hydro-local _cell_count_ok grid_x u32 clusters.hydro 111 2 0 0 4 7
-		// @hydro-local _cell_count_ok grid_y u32 clusters.hydro 111 2 1 0 4 7
-		// @hydro-local _cell_count_ok grid_z u32 clusters.hydro 111 2 2 0 4 7
-		// @hydro-local _cell_count_ok xy u64 clusters.hydro 113 2 3 0 8 6
-		// @hydro-local _cell_count_ok total u64 clusters.hydro 115 2 3 0 8 6
-		// @loc clusters.hydro:111
+		// @hydro-local _cell_count_ok grid_x u32 clusters.hydro 116 2 0 0 4 7
+		// @hydro-local _cell_count_ok grid_y u32 clusters.hydro 116 2 1 0 4 7
+		// @hydro-local _cell_count_ok grid_z u32 clusters.hydro 116 2 2 0 4 7
+		// @hydro-local _cell_count_ok xy u64 clusters.hydro 118 2 3 0 8 6
+		// @hydro-local _cell_count_ok total u64 clusters.hydro 120 2 3 0 8 6
+		// @loc clusters.hydro:116
 		align 4
 		_cell_count_ok:
 			do
@@ -365,7 +397,7 @@ contract _hydro_cb_177
 					r_s5:32 := a0:32
 					r_s6:32 := a1:32
 					r_s7:32 := a2:32
-					// @loc clusters.hydro:112
+					// @loc clusters.hydro:117
 					if r_s5 == 0 then
 						goto .L3
 					end
@@ -379,7 +411,7 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L1
 					.L2:
-					// @loc clusters.hydro:113
+					// @loc clusters.hydro:118
 					t0 := r_s5
 					mem64[stack + frame.e0] = t0
 					t0 := r_s6
@@ -387,19 +419,19 @@ contract _hydro_cb_177
 					t0 = mem64[stack + frame.e0]
 					t0 *= t1
 					r_s8 := t0
-					// @loc clusters.hydro:114
+					// @loc clusters.hydro:119
 					movi @t0, 4294967295
 					if r_s8 >u t0 then
 						r0 = 0
 						goto .L1
 					end
-					// @loc clusters.hydro:115
+					// @loc clusters.hydro:120
 					t0 := r_s7
 					t1 := t0
 					t0 := r_s8
 					t0 *= t1
 					r_s8 := t0
-					// @loc clusters.hydro:116
+					// @loc clusters.hydro:121
 					t0 := r_s8
 					t1 = 0
 					if_arch aarch64
@@ -430,9 +462,9 @@ contract _hydro_cb_177
 				ret
 			end
 
-		// @hydro-local config_ok cfg const*Config clusters.hydro 119 1 0 0 8 7
-		// @hydro-local config_ok i u64 clusters.hydro 130 1 1 0 8 4
-		// @loc clusters.hydro:119
+		// @hydro-local config_ok cfg const*Config clusters.hydro 124 1 0 0 8 7
+		// @hydro-local config_ok i u64 clusters.hydro 135 1 1 0 8 4
+		// @loc clusters.hydro:124
 		align 4
 		config_ok:
 			do
@@ -442,12 +474,12 @@ contract _hydro_cb_177
 				let r_s0 @ abi.s0, r_s1 @ abi.s1
 				frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
 					r_s0 := a0
-					// @loc clusters.hydro:120
+					// @loc clusters.hydro:125
 					if r_s0 == 0 then
 						r0 = 0
 						goto .L5
 					end
-					// @loc clusters.hydro:121
+					// @loc clusters.hydro:126
 					t0 = mem32[r_s0]
 					mem64[stack + frame.e0] = t0
 					t0 = mem32[r_s0 + 4]
@@ -517,13 +549,13 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L5
 					.L6:
-					// @loc clusters.hydro:122
+					// @loc clusters.hydro:127
 					t0 = mem32[r_s0 + 12]
 					if t0 == 0 then
 						r0 = 0
 						goto .L5
 					end
-					// @loc clusters.hydro:123
+					// @loc clusters.hydro:128
 					t0 = mem32[r_s0 + 16]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -593,7 +625,7 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L5
 					.L11:
-					// @loc clusters.hydro:124
+					// @loc clusters.hydro:129
 					t0 = mem32[r_s0 + 16]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -615,7 +647,7 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L5
 					.L14:
-					// @loc clusters.hydro:125
+					// @loc clusters.hydro:130
 					t0 = mem32[r_s0 + 20]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -638,7 +670,7 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L5
 					.L15:
-					// @loc clusters.hydro:126
+					// @loc clusters.hydro:131
 					t0 = mem32[r_s0 + 20]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -696,7 +728,7 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L5
 					.L16:
-					// @loc clusters.hydro:127
+					// @loc clusters.hydro:132
 					t0 = mem32[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -766,7 +798,7 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L5
 					.L18:
-					// @loc clusters.hydro:128
+					// @loc clusters.hydro:133
 					t0 = mem32[r_s0 + 24]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -788,7 +820,7 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L5
 					.L21:
-					// @loc clusters.hydro:129
+					// @loc clusters.hydro:134
 					t0 = mem32[r_s0 + 28]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -810,14 +842,14 @@ contract _hydro_cb_177
 					r0 = 0
 					goto .L5
 					.L22:
-					// @loc clusters.hydro:130
+					// @loc clusters.hydro:135
 					t0 = 0
 					r_s1 := t0
 					.L23:
 					if r_s1 >=u 16 then
 						goto .L25
 					end
-					// @loc clusters.hydro:131
+					// @loc clusters.hydro:136
 					t0 := r_s0
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -865,20 +897,20 @@ contract _hydro_cb_177
 					r_s1 += 1
 					goto .L23
 					.L25:
-					// @loc clusters.hydro:133
+					// @loc clusters.hydro:138
 					r0 = 1
 					.L5:
 				end
 				ret
 			end
 
-		// @hydro-local config_init out *Config clusters.hydro 136 1 0 0 8 7
-		// @hydro-local config_init grid_x u32 clusters.hydro 136 1 1 0 4 7
-		// @hydro-local config_init grid_y u32 clusters.hydro 136 1 2 0 4 7
-		// @hydro-local config_init grid_z u32 clusters.hydro 136 1 3 0 4 7
-		// @hydro-local config_init max_lights u32 clusters.hydro 136 1 4 0 4 7
-		// @hydro-local config_init i u64 clusters.hydro 148 1 1 0 8 4
-		// @loc clusters.hydro:136
+		// @hydro-local config_init out *Config clusters.hydro 141 1 0 0 8 7
+		// @hydro-local config_init grid_x u32 clusters.hydro 141 1 1 0 4 7
+		// @hydro-local config_init grid_y u32 clusters.hydro 141 1 2 0 4 7
+		// @hydro-local config_init grid_z u32 clusters.hydro 141 1 3 0 4 7
+		// @hydro-local config_init max_lights u32 clusters.hydro 141 1 4 0 4 7
+		// @hydro-local config_init i u64 clusters.hydro 153 1 1 0 8 4
+		// @loc clusters.hydro:141
 		align 4
 		config_init:
 			do
@@ -900,13 +932,13 @@ contract _hydro_cb_177
 					r_s1:32 := a1:32
 					r_s2:32 := a2:32
 					r_s3:32 := a3:32
-					// @loc clusters.hydro:137
+					// @loc clusters.hydro:142
 					if r_s0 == 0 then
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L28
 					end
-					// @loc clusters.hydro:138
+					// @loc clusters.hydro:143
 					if r_s1 == 0 then
 						goto .L30
 					end
@@ -924,7 +956,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L28
 					.L29:
-					// @loc clusters.hydro:139
+					// @loc clusters.hydro:144
 					if r_s1 == 0 then
 						goto .L34
 					end
@@ -986,31 +1018,31 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L28
 					.L31:
-					// @loc clusters.hydro:140
+					// @loc clusters.hydro:145
 					t0 := r_s1
 					mem32[r_s0] = t0
-					// @loc clusters.hydro:141
+					// @loc clusters.hydro:146
 					t0 := r_s2
 					mem32[r_s0 + 4] = t0
-					// @loc clusters.hydro:142
+					// @loc clusters.hydro:147
 					t0 := r_s3
 					mem32[r_s0 + 8] = t0
-					// @loc clusters.hydro:143
+					// @loc clusters.hydro:148
 					t0 := r_s4
 					mem32[r_s0 + 12] = t0
-					// @loc clusters.hydro:144
+					// @loc clusters.hydro:149
 					t0 = 0
 					mem32[r_s0 + 16] = t0
-					// @loc clusters.hydro:145
+					// @loc clusters.hydro:150
 					t0 = 0
 					mem32[r_s0 + 20] = t0
-					// @loc clusters.hydro:146
+					// @loc clusters.hydro:151
 					t0 = 0
 					mem32[r_s0 + 24] = t0
-					// @loc clusters.hydro:147
+					// @loc clusters.hydro:152
 					t0 = 0
 					mem32[r_s0 + 28] = t0
-					// @loc clusters.hydro:148
+					// @loc clusters.hydro:153
 					t0 = 0
 					r_s1 := t0
 					.L36:
@@ -1031,7 +1063,7 @@ contract _hydro_cb_177
 					r_s1 += 1
 					goto .L36
 					.L38:
-					// @loc clusters.hydro:149
+					// @loc clusters.hydro:154
 					t0 := r_s0
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -1042,7 +1074,7 @@ contract _hydro_cb_177
 					t1 := t0
 					movi @t0, 1065353216
 					mem32[t1] = t0
-					// @loc clusters.hydro:150
+					// @loc clusters.hydro:155
 					t0 := r_s0
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -1053,7 +1085,7 @@ contract _hydro_cb_177
 					t1 := t0
 					movi @t0, 1065353216
 					mem32[t1] = t0
-					// @loc clusters.hydro:151
+					// @loc clusters.hydro:156
 					t0 := r_s0
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -1064,7 +1096,7 @@ contract _hydro_cb_177
 					t1 := t0
 					movi @t0, 1065353216
 					mem32[t1] = t0
-					// @loc clusters.hydro:152
+					// @loc clusters.hydro:157
 					t0 := r_s0
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -1075,24 +1107,24 @@ contract _hydro_cb_177
 					t1 := t0
 					movi @t0, 1065353216
 					mem32[t1] = t0
-					// @loc clusters.hydro:153
+					// @loc clusters.hydro:158
 					r0 = 0
 					.L28:
 				end
 				ret
 			end
 
-		// @hydro-local config_perspective out *Config clusters.hydro 156 1 0 0 8 7
-		// @hydro-local config_perspective fov_deg f32 clusters.hydro 156 1 2 0 4 7
-		// @hydro-local config_perspective aspect f32 clusters.hydro 156 0 0 8 4 3
-		// @hydro-local config_perspective near_z f32 clusters.hydro 156 1 1 0 4 7
-		// @hydro-local config_perspective far_z f32 clusters.hydro 156 1 3 0 4 7
-		// @hydro-local config_perspective half_rad f32 clusters.hydro 166 0 0 16 4 2
-		// @hydro-local config_perspective s f32 clusters.hydro 167 0 0 24 4 2
-		// @hydro-local config_perspective c f32 clusters.hydro 167 0 0 32 4 2
-		// @hydro-local config_perspective tan_y f32 clusters.hydro 169 1 4 0 4 6
-		// @hydro-local config_perspective tan_x f32 clusters.hydro 170 0 0 40 4 2
-		// @loc clusters.hydro:156
+		// @hydro-local config_perspective out *Config clusters.hydro 161 1 0 0 8 7
+		// @hydro-local config_perspective fov_deg f32 clusters.hydro 161 1 2 0 4 7
+		// @hydro-local config_perspective aspect f32 clusters.hydro 161 0 0 8 4 3
+		// @hydro-local config_perspective near_z f32 clusters.hydro 161 1 1 0 4 7
+		// @hydro-local config_perspective far_z f32 clusters.hydro 161 1 3 0 4 7
+		// @hydro-local config_perspective half_rad f32 clusters.hydro 171 0 0 16 4 2
+		// @hydro-local config_perspective s f32 clusters.hydro 172 0 0 24 4 2
+		// @hydro-local config_perspective c f32 clusters.hydro 172 0 0 32 4 2
+		// @hydro-local config_perspective tan_y f32 clusters.hydro 174 1 4 0 4 6
+		// @hydro-local config_perspective tan_x f32 clusters.hydro 175 0 0 40 4 2
+		// @loc clusters.hydro:161
 		align 4
 		config_perspective:
 			do
@@ -1113,13 +1145,13 @@ contract _hydro_cb_177
 					r_s2 := a1
 					mem64[stack + frame.l2] = a2
 					r_s1 := a3
-					// @loc clusters.hydro:157
+					// @loc clusters.hydro:162
 					if r_s0 == 0 then
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L39
 					end
-					// @loc clusters.hydro:158
+					// @loc clusters.hydro:163
 					t0 = mem32[r_s0]
 					if t0 == 0 then
 						goto .L41
@@ -1141,7 +1173,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L40:
-					// @loc clusters.hydro:159
+					// @loc clusters.hydro:164
 					t0 := r_s2
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1208,7 +1240,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L42:
-					// @loc clusters.hydro:160
+					// @loc clusters.hydro:165
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1275,7 +1307,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L45:
-					// @loc clusters.hydro:161
+					// @loc clusters.hydro:166
 					t0 := r_s2
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1318,7 +1350,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L48:
-					// @loc clusters.hydro:162
+					// @loc clusters.hydro:167
 					addr_stack @t1, frame.l2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -1341,7 +1373,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L50:
-					// @loc clusters.hydro:163
+					// @loc clusters.hydro:168
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1364,7 +1396,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L51:
-					// @loc clusters.hydro:164
+					// @loc clusters.hydro:169
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1388,7 +1420,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L52:
-					// @loc clusters.hydro:165
+					// @loc clusters.hydro:170
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1447,7 +1479,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L53:
-					// @loc clusters.hydro:166
+					// @loc clusters.hydro:171
 					t0 := r_s2
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1471,12 +1503,12 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:167
+					// @loc clusters.hydro:172
 					a0 = mem64[stack + frame.l5]
 					invoke three.sincos_f32
 					mem64[stack + frame.l6] = r0
 					mem64[stack + frame.l7] = r1
-					// @loc clusters.hydro:168
+					// @loc clusters.hydro:173
 					addr_stack @t1, frame.l6
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -1520,7 +1552,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L55:
-					// @loc clusters.hydro:169
+					// @loc clusters.hydro:174
 					addr_stack @t1, frame.l6
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -1544,7 +1576,7 @@ contract _hydro_cb_177
 						movd @t0:32, xmm0
 					end
 					r_s4 := t0
-					// @loc clusters.hydro:170
+					// @loc clusters.hydro:175
 					t0 := r_s4
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1568,7 +1600,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:171
+					// @loc clusters.hydro:176
 					t0 := r_s4
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1635,7 +1667,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L57:
-					// @loc clusters.hydro:172
+					// @loc clusters.hydro:177
 					t0 := r_s4
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -1677,37 +1709,37 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L39
 					.L60:
-					// @loc clusters.hydro:173
+					// @loc clusters.hydro:178
 					t0 := r_s1
 					mem32[r_s0 + 16] = t0
-					// @loc clusters.hydro:174
+					// @loc clusters.hydro:179
 					t0 := r_s3
 					mem32[r_s0 + 20] = t0
-					// @loc clusters.hydro:175
+					// @loc clusters.hydro:180
 					t0 := r_s4
 					mem32[r_s0 + 28] = t0
-					// @loc clusters.hydro:176
+					// @loc clusters.hydro:181
 					t0 = mem64[stack + frame.l9]
 					mem32[r_s0 + 24] = t0
-					// @loc clusters.hydro:177
+					// @loc clusters.hydro:182
 					r0 = 0
 					.L39:
 				end
 				ret
 			end
 
-		// @hydro-local set_view cfg *Config clusters.hydro 180 1 2 0 8 7
-		// @hydro-local set_view view const*three.Mat4 clusters.hydro 180 1 0 0 8 7
-		// @hydro-local set_view m const*f32 clusters.hydro 182 1 0 0 8 6
-		// @hydro-local set_view i u64 clusters.hydro 184 1 1 0 8 4
-		// @hydro-local set_view r0 f32 clusters.hydro 187 1 3 0 4 6
-		// @hydro-local set_view r1 f32 clusters.hydro 188 1 4 0 4 6
-		// @hydro-local set_view r2 f32 clusters.hydro 189 0 0 8 4 2
-		// @hydro-local set_view d01 f32 clusters.hydro 193 0 0 16 4 2
-		// @hydro-local set_view d02 f32 clusters.hydro 194 0 0 24 4 2
-		// @hydro-local set_view d12 f32 clusters.hydro 195 0 0 32 4 2
-		// @hydro-local set_view i u64 clusters.hydro 200 1 1 0 8 4
-		// @loc clusters.hydro:180
+		// @hydro-local set_view cfg *Config clusters.hydro 185 1 2 0 8 7
+		// @hydro-local set_view view const*three.Mat4 clusters.hydro 185 1 0 0 8 7
+		// @hydro-local set_view m const*f32 clusters.hydro 187 1 0 0 8 6
+		// @hydro-local set_view i u64 clusters.hydro 189 1 1 0 8 4
+		// @hydro-local set_view r0 f32 clusters.hydro 192 1 3 0 4 6
+		// @hydro-local set_view r1 f32 clusters.hydro 193 1 4 0 4 6
+		// @hydro-local set_view r2 f32 clusters.hydro 194 0 0 8 4 2
+		// @hydro-local set_view d01 f32 clusters.hydro 198 0 0 16 4 2
+		// @hydro-local set_view d02 f32 clusters.hydro 199 0 0 24 4 2
+		// @hydro-local set_view d12 f32 clusters.hydro 200 0 0 32 4 2
+		// @hydro-local set_view i u64 clusters.hydro 205 1 1 0 8 4
+		// @loc clusters.hydro:185
 		align 4
 		set_view:
 			do
@@ -1718,7 +1750,7 @@ contract _hydro_cb_177
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
 					r_s2 := a0
 					r_s0 := a1
-					// @loc clusters.hydro:181
+					// @loc clusters.hydro:186
 					if r_s2 == 0 then
 						goto .L64
 					end
@@ -1730,7 +1762,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L62
 					.L63:
-					// @loc clusters.hydro:182
+					// @loc clusters.hydro:187
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -1738,14 +1770,14 @@ contract _hydro_cb_177
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					r_s0 := t0
-					// @loc clusters.hydro:184
+					// @loc clusters.hydro:189
 					t0 = 0
 					r_s1 := t0
 					.L65:
 					if r_s1 >=u 16 then
 						goto .L67
 					end
-					// @loc clusters.hydro:185
+					// @loc clusters.hydro:190
 					t0 = mem32[r_s0 + r_s1 * 4]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -1787,7 +1819,7 @@ contract _hydro_cb_177
 					r_s1 += 1
 					goto .L65
 					.L67:
-					// @loc clusters.hydro:187
+					// @loc clusters.hydro:192
 					t0 = 0
 					if_arch aarch64
 						ldr s0, [@r_s0, @t0, lsl #2]
@@ -1865,7 +1897,7 @@ contract _hydro_cb_177
 						movd @t0:32, xmm0
 					end
 					r_s3 := t0
-					// @loc clusters.hydro:188
+					// @loc clusters.hydro:193
 					t0 = 4
 					if_arch aarch64
 						ldr s0, [@r_s0, @t0, lsl #2]
@@ -1943,7 +1975,7 @@ contract _hydro_cb_177
 						movd @t0:32, xmm0
 					end
 					r_s4 := t0
-					// @loc clusters.hydro:189
+					// @loc clusters.hydro:194
 					t0 = 8
 					if_arch aarch64
 						ldr s0, [@r_s0, @t0, lsl #2]
@@ -2021,7 +2053,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:190
+					// @loc clusters.hydro:195
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -2065,7 +2097,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L62
 					.L70:
-					// @loc clusters.hydro:191
+					// @loc clusters.hydro:196
 					t0 := r_s4
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -2109,7 +2141,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L62
 					.L72:
-					// @loc clusters.hydro:192
+					// @loc clusters.hydro:197
 					addr_stack @t1, frame.l6
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -2153,7 +2185,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L62
 					.L74:
-					// @loc clusters.hydro:193
+					// @loc clusters.hydro:198
 					t0 = 0
 					if_arch aarch64
 						ldr s0, [@r_s0, @t0, lsl #2]
@@ -2231,7 +2263,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:194
+					// @loc clusters.hydro:199
 					t0 = 0
 					if_arch aarch64
 						ldr s0, [@r_s0, @t0, lsl #2]
@@ -2309,7 +2341,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:195
+					// @loc clusters.hydro:200
 					t0 = 4
 					if_arch aarch64
 						ldr s0, [@r_s0, @t0, lsl #2]
@@ -2387,7 +2419,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:196
+					// @loc clusters.hydro:201
 					addr_stack @t1, frame.l7
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -2455,7 +2487,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L62
 					.L76:
-					// @loc clusters.hydro:197
+					// @loc clusters.hydro:202
 					addr_stack @t1, frame.l8
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -2523,7 +2555,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L62
 					.L78:
-					// @loc clusters.hydro:198
+					// @loc clusters.hydro:203
 					addr_stack @t1, frame.l9
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -2591,7 +2623,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L62
 					.L80:
-					// @loc clusters.hydro:199
+					// @loc clusters.hydro:204
 					t0 = 12
 					if_arch aarch64
 						ldr s0, [@r_s0, @t0, lsl #2]
@@ -2675,7 +2707,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L62
 					.L82:
-					// @loc clusters.hydro:200
+					// @loc clusters.hydro:205
 					t0 = 0
 					r_s1 := t0
 					.L85:
@@ -2697,22 +2729,22 @@ contract _hydro_cb_177
 					r_s1 += 1
 					goto .L85
 					.L87:
-					// @loc clusters.hydro:201
+					// @loc clusters.hydro:206
 					r0 = 0
 					.L62:
 				end
 				ret
 			end
 
-		// @hydro-local config_from_camera out *Config clusters.hydro 204 1 2 0 8 7
-		// @hydro-local config_from_camera cam const*three.Camera clusters.hydro 204 1 0 0 8 7
-		// @hydro-local config_from_camera grid_x u32 clusters.hydro 204 1 1 0 4 7
-		// @hydro-local config_from_camera grid_y u32 clusters.hydro 204 1 3 0 4 7
-		// @hydro-local config_from_camera grid_z u32 clusters.hydro 204 1 4 0 4 7
-		// @hydro-local config_from_camera max_lights u32 clusters.hydro 204 0 0 16 4 3
-		// @hydro-local config_from_camera rc i32 clusters.hydro 207 1 1 0 4 6
-		// @hydro-local config_from_camera view three.Mat4 clusters.hydro 211 0 0 24 64 2
-		// @loc clusters.hydro:204
+		// @hydro-local config_from_camera out *Config clusters.hydro 209 1 2 0 8 7
+		// @hydro-local config_from_camera cam const*three.Camera clusters.hydro 209 1 0 0 8 7
+		// @hydro-local config_from_camera grid_x u32 clusters.hydro 209 1 1 0 4 7
+		// @hydro-local config_from_camera grid_y u32 clusters.hydro 209 1 3 0 4 7
+		// @hydro-local config_from_camera grid_z u32 clusters.hydro 209 1 4 0 4 7
+		// @hydro-local config_from_camera max_lights u32 clusters.hydro 209 0 0 16 4 3
+		// @hydro-local config_from_camera rc i32 clusters.hydro 212 1 1 0 4 6
+		// @hydro-local config_from_camera view three.Mat4 clusters.hydro 216 0 0 24 64 2
+		// @loc clusters.hydro:209
 		align 4
 		config_from_camera:
 			do
@@ -2740,20 +2772,20 @@ contract _hydro_cb_177
 					r_s0 := a1
 					r_s1:32 := a2:32
 					r_s3:32 := a3:32
-					// @loc clusters.hydro:205
+					// @loc clusters.hydro:210
 					if r_s0 == 0 then
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L88
 					end
-					// @loc clusters.hydro:206
+					// @loc clusters.hydro:211
 					t0 = mem32[r_s0 + 52]
 					if t0 ~= 0 then
 						movi @t0, 18446744073709551607
 						r0 := t0
 						goto .L88
 					end
-					// @loc clusters.hydro:207
+					// @loc clusters.hydro:212
 					a0 := r_s2
 					a1 := r_s1
 					a2 := r_s3
@@ -2770,12 +2802,12 @@ contract _hydro_cb_177
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc clusters.hydro:208
+					// @loc clusters.hydro:213
 					if r_s1 ~= 0 then
 						r0 := r_s1
 						goto .L88
 					end
-					// @loc clusters.hydro:209
+					// @loc clusters.hydro:214
 					a0 := r_s2
 					t0 = mem32[r_s0 + 12]
 					a1 := t0
@@ -2795,16 +2827,16 @@ contract _hydro_cb_177
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc clusters.hydro:210
+					// @loc clusters.hydro:215
 					if r_s1 ~= 0 then
 						r0 := r_s1
 						goto .L88
 					end
-					// @loc clusters.hydro:211
-					// @loc clusters.hydro:212
+					// @loc clusters.hydro:216
+					// @loc clusters.hydro:217
 					t0 = mem32[r_s0 + 56]
 					if t0 ~= 0 then
-						// @loc clusters.hydro:213
+						// @loc clusters.hydro:218
 						addr_stack @t0, frame.l7
 						a0 := t0
 						t0 := r_s0
@@ -2816,7 +2848,7 @@ contract _hydro_cb_177
 						t0 += 32
 						a3 := t0
 						invoke three.mat4_look_at_lh
-						// @loc clusters.hydro:214
+						// @loc clusters.hydro:219
 						addr_stack @t0, frame.l7
 						mem64[stack + frame.e0] = t0
 						t0 = 8
@@ -2832,7 +2864,7 @@ contract _hydro_cb_177
 						t0:32 := t0:32
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc clusters.hydro:215
+						// @loc clusters.hydro:220
 						addr_stack @t0, frame.l7
 						mem64[stack + frame.e0] = t0
 						t0 = 9
@@ -2848,7 +2880,7 @@ contract _hydro_cb_177
 						t0:32 := t0:32
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc clusters.hydro:216
+						// @loc clusters.hydro:221
 						addr_stack @t0, frame.l7
 						mem64[stack + frame.e0] = t0
 						t0 = 10
@@ -2864,7 +2896,7 @@ contract _hydro_cb_177
 						t0:32 := t0:32
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc clusters.hydro:217
+						// @loc clusters.hydro:222
 						addr_stack @t0, frame.l7
 						mem64[stack + frame.e0] = t0
 						t0 = 11
@@ -2881,7 +2913,7 @@ contract _hydro_cb_177
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
 					else
-						// @loc clusters.hydro:219
+						// @loc clusters.hydro:224
 						addr_stack @t0, frame.l7
 						a0 := t0
 						t0 := r_s0
@@ -2894,7 +2926,7 @@ contract _hydro_cb_177
 						a3 := t0
 						invoke three.mat4_look_at
 					end
-					// @loc clusters.hydro:221
+					// @loc clusters.hydro:226
 					a0 := r_s2
 					addr_stack @t0, frame.l7
 					a1 := t0
@@ -2902,34 +2934,34 @@ contract _hydro_cb_177
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc clusters.hydro:222
+					// @loc clusters.hydro:227
 					if r_s1 ~= 0 then
 						r0 := r_s1
 						goto .L88
 					end
-					// @loc clusters.hydro:223
+					// @loc clusters.hydro:228
 					r0 = 0
 					.L88:
 				end
 				ret
 			end
 
-		// @hydro-local index_world cfg const*Config clusters.hydro 230 2 0 0 8 7
-		// @hydro-local index_world wx f32 clusters.hydro 230 3 3 0 4 7
-		// @hydro-local index_world wy f32 clusters.hydro 230 3 4 0 4 7
-		// @hydro-local index_world wz f32 clusters.hydro 230 3 5 0 4 7
-		// @hydro-local index_world vx f32 clusters.hydro 231 0 0 16 4 2
-		// @hydro-local index_world vy f32 clusters.hydro 232 0 0 24 4 2
-		// @hydro-local index_world vz f32 clusters.hydro 233 0 0 32 4 2
-		// @hydro-local index_world d f32 clusters.hydro 234 3 2 0 4 6
-		// @hydro-local index_world iz u32 clusters.hydro 235 2 3 0 4 6
-		// @hydro-local index_world inv_z f32 clusters.hydro 236 0 0 40 4 2
-		// @hydro-local index_world tz f32 clusters.hydro 237 0 0 48 4 2
-		// @hydro-local index_world ix u32 clusters.hydro 244 2 2 0 4 6
-		// @hydro-local index_world iy u32 clusters.hydro 245 2 1 0 4 6
-		// @hydro-local index_world fx f32 clusters.hydro 247 0 0 56 4 2
-		// @hydro-local index_world fy f32 clusters.hydro 248 0 0 64 4 2
-		// @loc clusters.hydro:230
+		// @hydro-local index_world cfg const*Config clusters.hydro 235 2 0 0 8 7
+		// @hydro-local index_world wx f32 clusters.hydro 235 3 3 0 4 7
+		// @hydro-local index_world wy f32 clusters.hydro 235 3 4 0 4 7
+		// @hydro-local index_world wz f32 clusters.hydro 235 3 5 0 4 7
+		// @hydro-local index_world vx f32 clusters.hydro 236 0 0 16 4 2
+		// @hydro-local index_world vy f32 clusters.hydro 237 0 0 24 4 2
+		// @hydro-local index_world vz f32 clusters.hydro 238 0 0 32 4 2
+		// @hydro-local index_world d f32 clusters.hydro 239 3 2 0 4 6
+		// @hydro-local index_world iz u32 clusters.hydro 240 2 3 0 4 6
+		// @hydro-local index_world inv_z f32 clusters.hydro 241 0 0 40 4 2
+		// @hydro-local index_world tz f32 clusters.hydro 242 0 0 48 4 2
+		// @hydro-local index_world ix u32 clusters.hydro 249 2 2 0 4 6
+		// @hydro-local index_world iy u32 clusters.hydro 250 2 1 0 4 6
+		// @hydro-local index_world fx f32 clusters.hydro 252 0 0 56 4 2
+		// @hydro-local index_world fy f32 clusters.hydro 253 0 0 64 4 2
+		// @loc clusters.hydro:235
 		align 4
 		index_world:
 			do
@@ -2953,7 +2985,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movd xmm5, @a3:32
 					end
-					// @loc clusters.hydro:231
+					// @loc clusters.hydro:236
 					t0 := r_s5
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -3093,7 +3125,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:232
+					// @loc clusters.hydro:237
 					t0 := r_s5
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -3233,7 +3265,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:233
+					// @loc clusters.hydro:238
 					t0 := r_s5
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -3373,7 +3405,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:234
+					// @loc clusters.hydro:239
 					addr_stack @t1, frame.l6
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3392,9 +3424,9 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss xmm2, xmm0
 					end
-					// @loc clusters.hydro:235
+					// @loc clusters.hydro:240
 					r_s8 = 0
-					// @loc clusters.hydro:236
+					// @loc clusters.hydro:241
 					t0 = mem32[r_s5 + 20]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -3430,7 +3462,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:237
+					// @loc clusters.hydro:242
 					if_arch aarch64
 						fmov s0, s2
 					elseif_arch x86
@@ -3464,7 +3496,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:238
+					// @loc clusters.hydro:243
 					addr_stack @t1, frame.l10
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3484,13 +3516,13 @@ contract _hydro_cb_177
 						ucomiss xmm0, xmm1
 						jb .L90
 					end
-					// @loc clusters.hydro:239
+					// @loc clusters.hydro:244
 					t0 = mem32[r_s5 + 8]
 					t0:32 -= 1
 					r_s8 := t0
 					goto .L91
 					.L90:
-					// @loc clusters.hydro:240
+					// @loc clusters.hydro:245
 					addr_stack @t1, frame.l10
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3509,7 +3541,7 @@ contract _hydro_cb_177
 						ucomiss xmm0, xmm1
 						jbe .L92
 					end
-					// @loc clusters.hydro:241
+					// @loc clusters.hydro:246
 					t0 = mem32[r_s5 + 8]
 					if_arch aarch64
 						scvtf s0, @t0
@@ -3548,7 +3580,7 @@ contract _hydro_cb_177
 					end
 					t0:32 := t0:32
 					r_s8 := t0
-					// @loc clusters.hydro:242
+					// @loc clusters.hydro:247
 					t0 = mem32[r_s5 + 8]
 					if r_s8 >=u t0 then
 						t0 = mem32[r_s5 + 8]
@@ -3557,11 +3589,11 @@ contract _hydro_cb_177
 					end
 					.L92:
 					.L91:
-					// @loc clusters.hydro:244
+					// @loc clusters.hydro:249
 					r_s7 = 0
-					// @loc clusters.hydro:245
+					// @loc clusters.hydro:250
 					r_s6 = 0
-					// @loc clusters.hydro:246
+					// @loc clusters.hydro:251
 					movi @t0, 925353388
 					if_arch aarch64
 						fmov s1, @t0:32
@@ -3575,7 +3607,7 @@ contract _hydro_cb_177
 						ucomiss xmm2, xmm1
 						jbe .L93
 					end
-					// @loc clusters.hydro:247
+					// @loc clusters.hydro:252
 					if_arch aarch64
 						fmov s0, s2
 					elseif_arch x86
@@ -3632,7 +3664,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:248
+					// @loc clusters.hydro:253
 					if_arch aarch64
 						fmov s0, s2
 					elseif_arch x86
@@ -3689,7 +3721,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:249
+					// @loc clusters.hydro:254
 					addr_stack @t1, frame.l13
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3709,13 +3741,13 @@ contract _hydro_cb_177
 						ucomiss xmm0, xmm1
 						jb .L94
 					end
-					// @loc clusters.hydro:250
+					// @loc clusters.hydro:255
 					t0 = mem32[r_s5]
 					t0:32 -= 1
 					r_s7 := t0
 					goto .L95
 					.L94:
-					// @loc clusters.hydro:251
+					// @loc clusters.hydro:256
 					addr_stack @t1, frame.l13
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3734,7 +3766,7 @@ contract _hydro_cb_177
 						ucomiss xmm0, xmm1
 						jbe .L96
 					end
-					// @loc clusters.hydro:252
+					// @loc clusters.hydro:257
 					t0 = mem32[r_s5]
 					if_arch aarch64
 						scvtf s0, @t0
@@ -3773,7 +3805,7 @@ contract _hydro_cb_177
 					end
 					t0:32 := t0:32
 					r_s7 := t0
-					// @loc clusters.hydro:253
+					// @loc clusters.hydro:258
 					t0 = mem32[r_s5]
 					if r_s7 >=u t0 then
 						t0 = mem32[r_s5]
@@ -3782,7 +3814,7 @@ contract _hydro_cb_177
 					end
 					.L96:
 					.L95:
-					// @loc clusters.hydro:255
+					// @loc clusters.hydro:260
 					addr_stack @t1, frame.l14
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3802,13 +3834,13 @@ contract _hydro_cb_177
 						ucomiss xmm0, xmm1
 						jb .L97
 					end
-					// @loc clusters.hydro:256
+					// @loc clusters.hydro:261
 					t0 = mem32[r_s5 + 4]
 					t0:32 -= 1
 					r_s6 := t0
 					goto .L98
 					.L97:
-					// @loc clusters.hydro:257
+					// @loc clusters.hydro:262
 					addr_stack @t1, frame.l14
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3827,7 +3859,7 @@ contract _hydro_cb_177
 						ucomiss xmm0, xmm1
 						jbe .L99
 					end
-					// @loc clusters.hydro:258
+					// @loc clusters.hydro:263
 					t0 = mem32[r_s5 + 4]
 					if_arch aarch64
 						scvtf s0, @t0
@@ -3866,7 +3898,7 @@ contract _hydro_cb_177
 					end
 					t0:32 := t0:32
 					r_s6 := t0
-					// @loc clusters.hydro:259
+					// @loc clusters.hydro:264
 					t0 = mem32[r_s5 + 4]
 					if r_s6 >=u t0 then
 						t0 = mem32[r_s5 + 4]
@@ -3876,7 +3908,7 @@ contract _hydro_cb_177
 					.L99:
 					.L98:
 					.L93:
-					// @loc clusters.hydro:262
+					// @loc clusters.hydro:267
 					t0 := r_s8
 					t1 = mem32[r_s5 + 4]
 					t0:32 *= t1:32
@@ -3890,20 +3922,20 @@ contract _hydro_cb_177
 				ret
 			end
 
-		// @hydro-local tile_span center f32 clusters.hydro 267 0 0 16 4 3
-		// @hydro-local tile_span depth f32 clusters.hydro 267 0 0 24 4 3
-		// @hydro-local tile_span radius f32 clusters.hydro 267 0 0 32 4 3
-		// @hydro-local tile_span tangent f32 clusters.hydro 267 0 0 40 4 3
-		// @hydro-local tile_span tiles u32 clusters.hydro 267 1 2 0 4 7
-		// @hydro-local tile_span first u32 clusters.hydro 268 1 1 0 4 6
-		// @hydro-local tile_span limit u32 clusters.hydro 269 1 4 0 4 6
-		// @hydro-local tile_span scale f32 clusters.hydro 270 0 0 48 4 2
-		// @hydro-local tile_span distance f32 clusters.hydro 271 0 0 56 4 2
-		// @hydro-local tile_span reach f32 clusters.hydro 272 0 0 64 4 2
-		// @hydro-local tile_span i u32 clusters.hydro 273 1 0 0 4 4
-		// @hydro-local tile_span inside bool clusters.hydro 274 1 3 0 1 6
-		// @hydro-local tile_span slope f32 clusters.hydro 275 0 0 72 4 2
-		// @loc clusters.hydro:267
+		// @hydro-local tile_span center f32 clusters.hydro 272 0 0 16 4 3
+		// @hydro-local tile_span depth f32 clusters.hydro 272 0 0 24 4 3
+		// @hydro-local tile_span radius f32 clusters.hydro 272 0 0 32 4 3
+		// @hydro-local tile_span tangent f32 clusters.hydro 272 0 0 40 4 3
+		// @hydro-local tile_span tiles u32 clusters.hydro 272 1 2 0 4 7
+		// @hydro-local tile_span first u32 clusters.hydro 273 1 1 0 4 6
+		// @hydro-local tile_span limit u32 clusters.hydro 274 1 4 0 4 6
+		// @hydro-local tile_span scale f32 clusters.hydro 275 0 0 48 4 2
+		// @hydro-local tile_span distance f32 clusters.hydro 276 0 0 56 4 2
+		// @hydro-local tile_span reach f32 clusters.hydro 277 0 0 64 4 2
+		// @hydro-local tile_span i u32 clusters.hydro 278 1 0 0 4 4
+		// @hydro-local tile_span inside bool clusters.hydro 279 1 3 0 1 6
+		// @hydro-local tile_span slope f32 clusters.hydro 280 0 0 72 4 2
+		// @loc clusters.hydro:272
 		align 4
 		tile_span:
 			do
@@ -3925,11 +3957,11 @@ contract _hydro_cb_177
 					mem64[stack + frame.l1] = a1
 					mem64[stack + frame.l2] = a2
 					mem64[stack + frame.l3] = a3
-					// @loc clusters.hydro:268
+					// @loc clusters.hydro:273
 					r_s1 := r_s2
-					// @loc clusters.hydro:269
+					// @loc clusters.hydro:274
 					r_s4 = 0
-					// @loc clusters.hydro:270
+					// @loc clusters.hydro:275
 					t0 := r_s2
 					if_arch aarch64
 						scvtf s0, @t0
@@ -3961,7 +3993,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:271
+					// @loc clusters.hydro:276
 					addr_stack @t1, frame.l1
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3996,7 +4028,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:272
+					// @loc clusters.hydro:277
 					addr_stack @t1, frame.l3
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -4055,7 +4087,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:273
+					// @loc clusters.hydro:278
 					t0 = 0
 					r_s0 := t0
 					t0 := r_s2
@@ -4065,7 +4097,7 @@ contract _hydro_cb_177
 					if r_s0 >=u t1 then
 						goto .L103
 					end
-					// @loc clusters.hydro:274
+					// @loc clusters.hydro:279
 					t0 = mem64[stack + frame.l8]
 					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.l9]
@@ -4088,7 +4120,7 @@ contract _hydro_cb_177
 						movzx @t0:32, r10b
 					end
 					r_s3 := t0
-					// @loc clusters.hydro:275
+					// @loc clusters.hydro:280
 					t0 := r_s0
 					t0:32 += 1
 					if_arch aarch64
@@ -4142,7 +4174,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:276
+					// @loc clusters.hydro:281
 					addr_stack @t1, frame.l1
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -4178,7 +4210,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:277
+					// @loc clusters.hydro:282
 					addr_stack @t1, frame.l12
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -4237,7 +4269,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:278
+					// @loc clusters.hydro:283
 					if r_s3 == 0 then
 						goto .L104
 					end
@@ -4260,12 +4292,12 @@ contract _hydro_cb_177
 						ucomiss xmm1, xmm0
 						jb .L104
 					end
-					// @loc clusters.hydro:279
+					// @loc clusters.hydro:284
 					if r_s1 == r_s2 then
 						t0:32 := r_s0:32
 						r_s1 := t0
 					end
-					// @loc clusters.hydro:280
+					// @loc clusters.hydro:285
 					t0:32 := r_s0:32
 					t0:32 += 1
 					r_s4 := t0
@@ -4274,7 +4306,7 @@ contract _hydro_cb_177
 					r_s0:32 += 1
 					goto .L101
 					.L103:
-					// @loc clusters.hydro:283
+					// @loc clusters.hydro:288
 					t0 := r_s1
 					mem64[stack + frame.e0] = t0
 					t0 := r_s4
@@ -4285,36 +4317,36 @@ contract _hydro_cb_177
 				ret
 			end
 
-		// @hydro-local assign scene const*three.Scene clusters.hydro 288 0 0 32 8 3
-		// @hydro-local assign cfg const*Config clusters.hydro 288 1 1 0 8 7
-		// @hydro-local assign ranges *Range clusters.hydro 288 0 0 40 8 3
-		// @hydro-local assign indices *u32 clusters.hydro 288 1 4 0 8 7
-		// @hydro-local assign step_z f32 clusters.hydro 289 0 0 48 4 2
-		// @hydro-local assign enabled u32 clusters.hydro 290 0 0 56 4 2
-		// @hydro-local assign li u32 clusters.hydro 291 0 0 64 4 0
-		// @hydro-local assign lt *three.Light clusters.hydro 292 1 0 0 8 6
-		// @hydro-local assign column u32 clusters.hydro 294 0 0 72 4 2
-		// @hydro-local assign first_x u32 clusters.hydro 296 0 0 80 4 2
-		// @hydro-local assign first_y u32 clusters.hydro 297 0 0 88 4 2
-		// @hydro-local assign x_end u32 clusters.hydro 298 0 0 96 4 2
-		// @hydro-local assign y_end u32 clusters.hydro 299 0 0 104 4 2
-		// @hydro-local assign depth f32 clusters.hydro 300 0 0 112 4 2
-		// @hydro-local assign radius f32 clusters.hydro 301 0 0 120 4 2
-		// @hydro-local assign bounded bool clusters.hydro 302 0 0 128 1 2
-		// @hydro-local assign cx f32 clusters.hydro 306 0 0 136 4 2
-		// @hydro-local assign left u32 clusters.hydro 307 1 2 0 4 6
-		// @hydro-local assign right u32 clusters.hydro 307 1 3 0 4 6
-		// @hydro-local assign cy f32 clusters.hydro 311 0 0 144 4 2
-		// @hydro-local assign bottom u32 clusters.hydro 312 1 0 0 4 6
-		// @hydro-local assign top u32 clusters.hydro 312 1 2 0 4 6
-		// @hydro-local assign iz u32 clusters.hydro 317 0 0 152 4 0
-		// @hydro-local assign near f32 clusters.hydro 319 0 0 160 4 2
-		// @hydro-local assign far f32 clusters.hydro 320 0 0 168 4 2
-		// @hydro-local assign iy u32 clusters.hydro 324 1 2 0 4 4
-		// @hydro-local assign row u32 clusters.hydro 325 0 0 176 4 2
-		// @hydro-local assign ix u32 clusters.hydro 326 1 3 0 4 4
-		// @hydro-local assign cell *Range clusters.hydro 327 1 0 0 8 6
-		// @loc clusters.hydro:288
+		// @hydro-local assign scene const*three.Scene clusters.hydro 293 0 0 32 8 3
+		// @hydro-local assign cfg const*Config clusters.hydro 293 1 1 0 8 7
+		// @hydro-local assign ranges *Range clusters.hydro 293 0 0 40 8 3
+		// @hydro-local assign indices *u32 clusters.hydro 293 1 4 0 8 7
+		// @hydro-local assign step_z f32 clusters.hydro 294 0 0 48 4 2
+		// @hydro-local assign enabled u32 clusters.hydro 295 0 0 56 4 2
+		// @hydro-local assign li u32 clusters.hydro 296 0 0 64 4 0
+		// @hydro-local assign lt *three.Light clusters.hydro 297 1 0 0 8 6
+		// @hydro-local assign column u32 clusters.hydro 299 0 0 72 4 2
+		// @hydro-local assign first_x u32 clusters.hydro 301 0 0 80 4 2
+		// @hydro-local assign first_y u32 clusters.hydro 302 0 0 88 4 2
+		// @hydro-local assign x_end u32 clusters.hydro 303 0 0 96 4 2
+		// @hydro-local assign y_end u32 clusters.hydro 304 0 0 104 4 2
+		// @hydro-local assign depth f32 clusters.hydro 305 0 0 112 4 2
+		// @hydro-local assign radius f32 clusters.hydro 306 0 0 120 4 2
+		// @hydro-local assign bounded bool clusters.hydro 307 0 0 128 1 2
+		// @hydro-local assign cx f32 clusters.hydro 311 0 0 136 4 2
+		// @hydro-local assign left u32 clusters.hydro 312 1 2 0 4 6
+		// @hydro-local assign right u32 clusters.hydro 312 1 3 0 4 6
+		// @hydro-local assign cy f32 clusters.hydro 316 0 0 144 4 2
+		// @hydro-local assign bottom u32 clusters.hydro 317 1 0 0 4 6
+		// @hydro-local assign top u32 clusters.hydro 317 1 2 0 4 6
+		// @hydro-local assign iz u32 clusters.hydro 322 0 0 152 4 0
+		// @hydro-local assign near f32 clusters.hydro 324 0 0 160 4 2
+		// @hydro-local assign far f32 clusters.hydro 325 0 0 168 4 2
+		// @hydro-local assign iy u32 clusters.hydro 329 1 2 0 4 4
+		// @hydro-local assign row u32 clusters.hydro 330 0 0 176 4 2
+		// @hydro-local assign ix u32 clusters.hydro 331 1 3 0 4 4
+		// @hydro-local assign cell *Range clusters.hydro 332 1 0 0 8 6
+		// @loc clusters.hydro:293
 		align 4
 		assign:
 			do
@@ -4327,7 +4359,7 @@ contract _hydro_cb_177
 					r_s1 := a1
 					mem64[stack + frame.l2] = a2
 					r_s4 := a3
-					// @loc clusters.hydro:289
+					// @loc clusters.hydro:294
 					t0 = mem32[r_s1 + 20]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -4384,10 +4416,10 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:290
+					// @loc clusters.hydro:295
 					t0 = 0
 					mem64[stack + frame.l5] = t0
-					// @loc clusters.hydro:291
+					// @loc clusters.hydro:296
 					t0 = 0
 					mem64[stack + frame.l6] = t0
 					t0 = mem64[stack + frame.l0]
@@ -4399,7 +4431,7 @@ contract _hydro_cb_177
 					if t0 >=u t1 then
 						goto .L108
 					end
-					// @loc clusters.hydro:292
+					// @loc clusters.hydro:297
 					t0 = mem64[stack + frame.l0]
 					t0 = mem64[t0 + 32]
 					mem64[stack + frame.e1] = t0
@@ -4408,31 +4440,31 @@ contract _hydro_cb_177
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
 					r_s0 := t0
-					// @loc clusters.hydro:293
+					// @loc clusters.hydro:298
 					t0 = mem32[r_s0 + 28]
 					if t0 == 0 then
 						goto .L107
 					end
-					// @loc clusters.hydro:294
+					// @loc clusters.hydro:299
 					t0 = mem64[stack + frame.l5]
 					mem64[stack + frame.l8] = t0
-					// @loc clusters.hydro:295
+					// @loc clusters.hydro:300
 					t0 = mem64[stack + frame.l5]
 					t0:32 += 1
 					mem64[stack + frame.l5] = t0
-					// @loc clusters.hydro:296
+					// @loc clusters.hydro:301
 					t0 = 0
 					mem64[stack + frame.l9] = t0
-					// @loc clusters.hydro:297
+					// @loc clusters.hydro:302
 					t0 = 0
 					mem64[stack + frame.l10] = t0
-					// @loc clusters.hydro:298
+					// @loc clusters.hydro:303
 					t0 = mem32[r_s1]
 					mem64[stack + frame.l11] = t0
-					// @loc clusters.hydro:299
+					// @loc clusters.hydro:304
 					t0 = mem32[r_s1 + 4]
 					mem64[stack + frame.l12] = t0
-					// @loc clusters.hydro:300
+					// @loc clusters.hydro:305
 					if_arch aarch64
 						fmov s0, wzr
 					elseif_arch x86
@@ -4444,7 +4476,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:301
+					// @loc clusters.hydro:306
 					t0 = mem32[r_s0 + 24]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -4457,7 +4489,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc clusters.hydro:302
+					// @loc clusters.hydro:307
 					t0 = mem32[r_s0]
 					t1 = 1
 					if_arch aarch64
@@ -4501,9 +4533,9 @@ contract _hydro_cb_177
 					end
 					.L109:
 					mem64[stack + frame.l15] = t0
-					// @loc clusters.hydro:303
+					// @loc clusters.hydro:308
 					if t0 ~= 0 then
-						// @loc clusters.hydro:304
+						// @loc clusters.hydro:309
 						t0 := r_s1
 						t0 += 32
 						mem64[stack + frame.e1] = t0
@@ -4632,7 +4664,7 @@ contract _hydro_cb_177
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc clusters.hydro:305
+						// @loc clusters.hydro:310
 						addr_stack @t1, frame.l13
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -4696,7 +4728,7 @@ contract _hydro_cb_177
 						.L112:
 						goto .L107
 						.L111:
-						// @loc clusters.hydro:306
+						// @loc clusters.hydro:311
 						t0 := r_s1
 						t0 += 32
 						mem64[stack + frame.e1] = t0
@@ -4818,7 +4850,7 @@ contract _hydro_cb_177
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc clusters.hydro:307
+						// @loc clusters.hydro:312
 						a0 = mem64[stack + frame.l16]
 						a1 = mem64[stack + frame.l13]
 						a2 = mem64[stack + frame.l14]
@@ -4837,17 +4869,17 @@ contract _hydro_cb_177
 						r_s2 := t0
 						t0:32 := r1:32
 						r_s3 := t0
-						// @loc clusters.hydro:308
+						// @loc clusters.hydro:313
 						if r_s2 >=u r_s3 then
 							goto .L107
 						end
-						// @loc clusters.hydro:309
+						// @loc clusters.hydro:314
 						t0 := r_s2
 						mem64[stack + frame.l9] = t0
-						// @loc clusters.hydro:310
+						// @loc clusters.hydro:315
 						t0 := r_s3
 						mem64[stack + frame.l11] = t0
-						// @loc clusters.hydro:311
+						// @loc clusters.hydro:316
 						t0 := r_s1
 						t0 += 32
 						mem64[stack + frame.e1] = t0
@@ -4969,7 +5001,7 @@ contract _hydro_cb_177
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc clusters.hydro:312
+						// @loc clusters.hydro:317
 						a0 = mem64[stack + frame.l19]
 						a1 = mem64[stack + frame.l13]
 						a2 = mem64[stack + frame.l14]
@@ -4988,18 +5020,18 @@ contract _hydro_cb_177
 						r_s0 := t0
 						t0:32 := r1:32
 						r_s2 := t0
-						// @loc clusters.hydro:313
+						// @loc clusters.hydro:318
 						if r_s0 >=u r_s2 then
 							goto .L107
 						end
-						// @loc clusters.hydro:314
+						// @loc clusters.hydro:319
 						t0 := r_s0
 						mem64[stack + frame.l10] = t0
-						// @loc clusters.hydro:315
+						// @loc clusters.hydro:320
 						t0 := r_s2
 						mem64[stack + frame.l12] = t0
 					end
-					// @loc clusters.hydro:317
+					// @loc clusters.hydro:322
 					t0 = 0
 					mem64[stack + frame.l22] = t0
 					t0 = mem32[r_s1 + 8]
@@ -5010,10 +5042,10 @@ contract _hydro_cb_177
 					if t0 >=u t1 then
 						goto .L115
 					end
-					// @loc clusters.hydro:318
+					// @loc clusters.hydro:323
 					t0 = mem64[stack + frame.l15]
 					if t0 ~= 0 then
-						// @loc clusters.hydro:319
+						// @loc clusters.hydro:324
 						t0 = mem64[stack + frame.l22]
 						if_arch aarch64
 							scvtf s0, @t0
@@ -5055,7 +5087,7 @@ contract _hydro_cb_177
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc clusters.hydro:320
+						// @loc clusters.hydro:325
 						t0 = mem64[stack + frame.l22]
 						t0:32 += 1
 						if_arch aarch64
@@ -5098,7 +5130,7 @@ contract _hydro_cb_177
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc clusters.hydro:321
+						// @loc clusters.hydro:326
 						addr_stack @t1, frame.l23
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -5148,7 +5180,7 @@ contract _hydro_cb_177
 						end
 						goto .L115
 						.L116:
-						// @loc clusters.hydro:322
+						// @loc clusters.hydro:327
 						addr_stack @t1, frame.l24
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -5199,7 +5231,7 @@ contract _hydro_cb_177
 						goto .L114
 						.L117:
 					end
-					// @loc clusters.hydro:324
+					// @loc clusters.hydro:329
 					t0 = mem64[stack + frame.l10]
 					r_s2 := t0
 					t0 = mem64[stack + frame.l12]
@@ -5209,7 +5241,7 @@ contract _hydro_cb_177
 					if r_s2 >=u t1 then
 						goto .L120
 					end
-					// @loc clusters.hydro:325
+					// @loc clusters.hydro:330
 					t0 = mem64[stack + frame.l22]
 					t1 = mem32[r_s1 + 4]
 					t0:32 *= t1:32
@@ -5217,7 +5249,7 @@ contract _hydro_cb_177
 					t1 = mem32[r_s1]
 					t0:32 *= t1:32
 					mem64[stack + frame.l26] = t0
-					// @loc clusters.hydro:326
+					// @loc clusters.hydro:331
 					t0 = mem64[stack + frame.l9]
 					r_s3 := t0
 					t0 = mem64[stack + frame.l11]
@@ -5227,14 +5259,14 @@ contract _hydro_cb_177
 					if r_s3 >=u t1 then
 						goto .L123
 					end
-					// @loc clusters.hydro:327
+					// @loc clusters.hydro:332
 					t0 = mem64[stack + frame.l26]
 					t0:32 += r_s3:32
 					t0 <<= 3
 					t1 = mem64[stack + frame.l2]
 					t0 += t1
 					r_s0 := t0
-					// @loc clusters.hydro:328
+					// @loc clusters.hydro:333
 					if r_s4 ~= 0 then
 						t0 = mem32[r_s0]
 						t1 = mem32[r_s0 + 4]
@@ -5243,7 +5275,7 @@ contract _hydro_cb_177
 						t0 = mem64[stack + frame.l8]
 						mem32[r_s4 + t1 * 4] = t0
 					end
-					// @loc clusters.hydro:329
+					// @loc clusters.hydro:334
 					t0 = mem32[r_s0 + 4]
 					t0:32 += 1
 					mem32[r_s0 + 4] = t0
@@ -5272,18 +5304,18 @@ contract _hydro_cb_177
 				ret
 			end
 
-		// @hydro-local build scene const*three.Scene clusters.hydro 337 0 0 8 8 3
-		// @hydro-local build cfg const*Config clusters.hydro 337 1 4 0 8 7
-		// @hydro-local build ranges *Range clusters.hydro 337 1 2 0 8 7
-		// @hydro-local build indices *u32 clusters.hydro 337 0 0 16 8 3
-		// @hydro-local build index_capacity u32 clusters.hydro 337 0 0 24 4 3
-		// @hydro-local build cells u32 clusters.hydro 341 0 0 32 4 2
-		// @hydro-local build i u32 clusters.hydro 342 1 0 0 4 4
-		// @hydro-local build needed u64 clusters.hydro 344 1 1 0 8 6
-		// @hydro-local build overflow bool clusters.hydro 345 0 0 40 1 2
-		// @hydro-local build i u32 clusters.hydro 346 1 3 0 4 4
-		// @hydro-local build cell *Range clusters.hydro 347 1 0 0 8 6
-		// @loc clusters.hydro:337
+		// @hydro-local build scene const*three.Scene clusters.hydro 342 0 0 8 8 3
+		// @hydro-local build cfg const*Config clusters.hydro 342 1 4 0 8 7
+		// @hydro-local build ranges *Range clusters.hydro 342 1 2 0 8 7
+		// @hydro-local build indices *u32 clusters.hydro 342 0 0 16 8 3
+		// @hydro-local build index_capacity u32 clusters.hydro 342 0 0 24 4 3
+		// @hydro-local build cells u32 clusters.hydro 346 0 0 32 4 2
+		// @hydro-local build i u32 clusters.hydro 347 1 0 0 4 4
+		// @hydro-local build needed u64 clusters.hydro 349 1 1 0 8 6
+		// @hydro-local build overflow bool clusters.hydro 350 0 0 40 1 2
+		// @hydro-local build i u32 clusters.hydro 351 1 3 0 4 4
+		// @hydro-local build cell *Range clusters.hydro 352 1 0 0 8 6
+		// @loc clusters.hydro:342
 		align 4
 		build:
 			do
@@ -5305,7 +5337,7 @@ contract _hydro_cb_177
 					r_s4 := a1
 					r_s2 := a2
 					mem64[stack + frame.l3] = a3
-					// @loc clusters.hydro:338
+					// @loc clusters.hydro:343
 					t0 = mem64[stack + frame.l0]
 					if t0 == 0 then
 						goto .L126
@@ -5327,7 +5359,7 @@ contract _hydro_cb_177
 					r0 = mem64[stack + frame.e0]
 					goto .L124
 					.L125:
-					// @loc clusters.hydro:339
+					// @loc clusters.hydro:344
 					t0 = mem64[stack + frame.l3]
 					if t0 ~= 0 then
 						goto .L127
@@ -5343,7 +5375,7 @@ contract _hydro_cb_177
 					r0 = mem64[stack + frame.e0]
 					goto .L124
 					.L127:
-					// @loc clusters.hydro:340
+					// @loc clusters.hydro:345
 					t0 = mem64[stack + frame.l0]
 					t0 = mem32[t0 + 44]
 					if t0 == 0 then
@@ -5361,14 +5393,14 @@ contract _hydro_cb_177
 					r0 = mem64[stack + frame.e0]
 					goto .L124
 					.L128:
-					// @loc clusters.hydro:341
+					// @loc clusters.hydro:346
 					t0 = mem32[r_s4]
 					t1 = mem32[r_s4 + 4]
 					t0:32 *= t1:32
 					t1 = mem32[r_s4 + 8]
 					t0:32 *= t1:32
 					mem64[stack + frame.l5] = t0
-					// @loc clusters.hydro:342
+					// @loc clusters.hydro:347
 					t0 = 0
 					r_s0 := t0
 					t0 = mem64[stack + frame.l5]
@@ -5390,18 +5422,18 @@ contract _hydro_cb_177
 					r_s0:32 += 1
 					goto .L129
 					.L131:
-					// @loc clusters.hydro:343
+					// @loc clusters.hydro:348
 					a0 = mem64[stack + frame.l0]
 					a1 := r_s4
 					a2 := r_s2
 					a3 = 0
 					invoke assign
-					// @loc clusters.hydro:344
+					// @loc clusters.hydro:349
 					r_s1 = 0
-					// @loc clusters.hydro:345
+					// @loc clusters.hydro:350
 					t0 = 0
 					mem64[stack + frame.l8] = t0
-					// @loc clusters.hydro:346
+					// @loc clusters.hydro:351
 					t0 = 0
 					r_s3 := t0
 					t0 = mem64[stack + frame.l5]
@@ -5411,33 +5443,33 @@ contract _hydro_cb_177
 					if r_s3 >=u t1 then
 						goto .L134
 					end
-					// @loc clusters.hydro:347
+					// @loc clusters.hydro:352
 					t0 := r_s3
 					t0 <<= 3
 					t1 := r_s2
 					t0 += t1
 					r_s0 := t0
-					// @loc clusters.hydro:348
+					// @loc clusters.hydro:353
 					t0 := r_s1
 					mem32[r_s0] = t0
-					// @loc clusters.hydro:349
+					// @loc clusters.hydro:354
 					t0 = mem32[r_s0 + 4]
 					r_s1 += t0
-					// @loc clusters.hydro:350
+					// @loc clusters.hydro:355
 					t0 = mem32[r_s0 + 4]
 					t1 = mem32[r_s4 + 12]
 					if t0 >u t1 then
 						t0 = 1
 						mem64[stack + frame.l8] = t0
 					end
-					// @loc clusters.hydro:351
+					// @loc clusters.hydro:356
 					t0 = 0
 					mem32[r_s0 + 4] = t0
 					.L133:
 					r_s3:32 += 1
 					goto .L132
 					.L134:
-					// @loc clusters.hydro:353
+					// @loc clusters.hydro:358
 					movi @t0, 4294967295
 					if r_s1 >u t0 then
 						movi @t0, 18446744073709551611
@@ -5447,7 +5479,7 @@ contract _hydro_cb_177
 						r0 = mem64[stack + frame.e0]
 						goto .L124
 					end
-					// @loc clusters.hydro:354
+					// @loc clusters.hydro:359
 					t0 = mem64[stack + frame.l8]
 					if t0 ~= 0 then
 						goto .L136
@@ -5464,7 +5496,7 @@ contract _hydro_cb_177
 					r0 = mem64[stack + frame.e0]
 					goto .L124
 					.L135:
-					// @loc clusters.hydro:355
+					// @loc clusters.hydro:360
 					if r_s1 ~= 0 then
 						a0 = mem64[stack + frame.l0]
 						a1 := r_s4
@@ -5472,7 +5504,7 @@ contract _hydro_cb_177
 						a3 = mem64[stack + frame.l3]
 						invoke assign
 					end
-					// @loc clusters.hydro:356
+					// @loc clusters.hydro:361
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0:32 := r_s1:32
@@ -5483,16 +5515,16 @@ contract _hydro_cb_177
 				ret
 			end
 
-		// @hydro-local pack_grid cfg const*Config clusters.hydro 365 1 4 0 8 7
-		// @hydro-local pack_grid ranges const*Range clusters.hydro 365 0 0 32 8 3
-		// @hydro-local pack_grid dst *f32 clusters.hydro 365 1 2 0 8 7
-		// @hydro-local pack_grid iz u32 clusters.hydro 368 0 0 40 4 0
-		// @hydro-local pack_grid iy u32 clusters.hydro 369 0 0 48 4 0
-		// @hydro-local pack_grid ix u32 clusters.hydro 370 1 3 0 4 4
-		// @hydro-local pack_grid cell u32 clusters.hydro 371 1 1 0 4 6
-		// @hydro-local pack_grid rg const*Range clusters.hydro 372 1 0 0 8 6
-		// @hydro-local pack_grid base usize clusters.hydro 374 1 1 0 8 6
-		// @loc clusters.hydro:365
+		// @hydro-local pack_grid cfg const*Config clusters.hydro 370 1 4 0 8 7
+		// @hydro-local pack_grid ranges const*Range clusters.hydro 370 0 0 32 8 3
+		// @hydro-local pack_grid dst *f32 clusters.hydro 370 1 2 0 8 7
+		// @hydro-local pack_grid iz u32 clusters.hydro 373 0 0 40 4 0
+		// @hydro-local pack_grid iy u32 clusters.hydro 374 0 0 48 4 0
+		// @hydro-local pack_grid ix u32 clusters.hydro 375 1 3 0 4 4
+		// @hydro-local pack_grid cell u32 clusters.hydro 376 1 1 0 4 6
+		// @hydro-local pack_grid rg const*Range clusters.hydro 377 1 0 0 8 6
+		// @hydro-local pack_grid base usize clusters.hydro 379 1 1 0 8 6
+		// @loc clusters.hydro:370
 		align 4
 		pack_grid:
 			do
@@ -5504,7 +5536,7 @@ contract _hydro_cb_177
 					r_s4 := a0
 					mem64[stack + frame.l1] = a1
 					r_s2 := a2
-					// @loc clusters.hydro:366
+					// @loc clusters.hydro:371
 					t0 = mem64[stack + frame.l1]
 					if t0 == 0 then
 						goto .L139
@@ -5517,7 +5549,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L137
 					.L138:
-					// @loc clusters.hydro:367
+					// @loc clusters.hydro:372
 					a0 := r_s4
 					invoke config_ok
 					t0 := r0
@@ -5528,7 +5560,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L137
 					.L140:
-					// @loc clusters.hydro:368
+					// @loc clusters.hydro:373
 					t0 = 0
 					mem64[stack + frame.l3] = t0
 					t0 = mem32[r_s4 + 8]
@@ -5539,7 +5571,7 @@ contract _hydro_cb_177
 					if t0 >=u t1 then
 						goto .L143
 					end
-					// @loc clusters.hydro:369
+					// @loc clusters.hydro:374
 					t0 = 0
 					mem64[stack + frame.l4] = t0
 					t0 = mem32[r_s4 + 4]
@@ -5550,7 +5582,7 @@ contract _hydro_cb_177
 					if t0 >=u t1 then
 						goto .L146
 					end
-					// @loc clusters.hydro:370
+					// @loc clusters.hydro:375
 					t0 = 0
 					r_s3 := t0
 					t0 = mem32[r_s4]
@@ -5560,7 +5592,7 @@ contract _hydro_cb_177
 					if r_s3 >=u t1 then
 						goto .L149
 					end
-					// @loc clusters.hydro:371
+					// @loc clusters.hydro:376
 					t0 = mem64[stack + frame.l3]
 					t1 = mem32[r_s4 + 4]
 					t0:32 *= t1:32
@@ -5570,13 +5602,13 @@ contract _hydro_cb_177
 					t0:32 *= t1:32
 					t0:32 += r_s3:32
 					r_s1 := t0
-					// @loc clusters.hydro:372
+					// @loc clusters.hydro:377
 					t0 := r_s1
 					t0 <<= 3
 					t1 = mem64[stack + frame.l1]
 					t0 += t1
 					r_s0 := t0
-					// @loc clusters.hydro:373
+					// @loc clusters.hydro:378
 					t0 = mem32[r_s0]
 					movi @t1, 16777216
 					if t0 >u t1 then
@@ -5592,11 +5624,11 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L137
 					.L150:
-					// @loc clusters.hydro:374
+					// @loc clusters.hydro:379
 					t0 := r_s1
 					t0 <<= 2
 					r_s1 := t0
-					// @loc clusters.hydro:375
+					// @loc clusters.hydro:380
 					t0 = mem32[r_s0]
 					if_arch aarch64
 						scvtf s0, @t0
@@ -5615,7 +5647,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss [@r_s2 + @r_s1 * 4], xmm0
 					end
-					// @loc clusters.hydro:376
+					// @loc clusters.hydro:381
 					t0 := r_s1
 					t0 += 1
 					t0 <<= 2
@@ -5632,13 +5664,13 @@ contract _hydro_cb_177
 					end
 					t1 = mem64[stack + frame.e3]
 					mem32[t1] = t0
-					// @loc clusters.hydro:377
+					// @loc clusters.hydro:382
 					t0 := r_s1
 					t0 += 2
 					t1 := t0
 					t0 = 0
 					mem32[r_s2 + t1 * 4] = t0
-					// @loc clusters.hydro:378
+					// @loc clusters.hydro:383
 					t0 := r_s1
 					t0 += 3
 					t1 := t0
@@ -5660,22 +5692,22 @@ contract _hydro_cb_177
 					mem64[stack + frame.l3] = t0
 					goto .L141
 					.L143:
-					// @loc clusters.hydro:382
+					// @loc clusters.hydro:387
 					r0 = 0
 					.L137:
 				end
 				ret
 			end
 
-		// @hydro-local pack_indices indices const*u32 clusters.hydro 388 2 0 0 8 7
-		// @hydro-local pack_indices count u32 clusters.hydro 388 2 1 0 4 7
-		// @hydro-local pack_indices dst *f32 clusters.hydro 388 1 0 0 8 7
-		// @hydro-local pack_indices width u32 clusters.hydro 388 1 1 0 4 7
-		// @hydro-local pack_indices i u32 clusters.hydro 392 2 3 0 4 4
-		// @hydro-local pack_indices i u32 clusters.hydro 395 2 3 0 4 4
-		// @hydro-local pack_indices v f32 clusters.hydro 396 3 2 0 4 6
-		// @hydro-local pack_indices base usize clusters.hydro 398 2 2 0 8 6
-		// @loc clusters.hydro:388
+		// @hydro-local pack_indices indices const*u32 clusters.hydro 393 2 0 0 8 7
+		// @hydro-local pack_indices count u32 clusters.hydro 393 2 1 0 4 7
+		// @hydro-local pack_indices dst *f32 clusters.hydro 393 1 0 0 8 7
+		// @hydro-local pack_indices width u32 clusters.hydro 393 1 1 0 4 7
+		// @hydro-local pack_indices i u32 clusters.hydro 397 2 3 0 4 4
+		// @hydro-local pack_indices i u32 clusters.hydro 400 2 3 0 4 4
+		// @hydro-local pack_indices v f32 clusters.hydro 401 3 2 0 4 6
+		// @hydro-local pack_indices base usize clusters.hydro 403 2 2 0 8 6
+		// @loc clusters.hydro:393
 		align 4
 		pack_indices:
 			do
@@ -5687,7 +5719,7 @@ contract _hydro_cb_177
 					r_s6:32 := a1:32
 					r_s0 := a2
 					r_s1:32 := a3:32
-					// @loc clusters.hydro:389
+					// @loc clusters.hydro:394
 					if r_s0 == 0 then
 						goto .L154
 					end
@@ -5702,14 +5734,14 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L152
 					.L153:
-					// @loc clusters.hydro:390
+					// @loc clusters.hydro:395
 					movi @t0, 16777216
 					if r_s1 >u t0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
 						goto .L152
 					end
-					// @loc clusters.hydro:391
+					// @loc clusters.hydro:396
 					if r_s6 == 0 then
 						goto .L155
 					end
@@ -5720,7 +5752,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L152
 					.L155:
-					// @loc clusters.hydro:392
+					// @loc clusters.hydro:397
 					t0 = 0
 					r_s8 := t0
 					t0 := r_s6
@@ -5730,7 +5762,7 @@ contract _hydro_cb_177
 					if r_s8 >=u t1 then
 						goto .L158
 					end
-					// @loc clusters.hydro:393
+					// @loc clusters.hydro:398
 					t0 := r_s8
 					t0 = mem32[r_s5 + t0 * 4]
 					movi @t1, 16777216
@@ -5743,7 +5775,7 @@ contract _hydro_cb_177
 					r_s8:32 += 1
 					goto .L156
 					.L158:
-					// @loc clusters.hydro:395
+					// @loc clusters.hydro:400
 					t0 = 0
 					r_s8 := t0
 					t0 := r_s1
@@ -5753,7 +5785,7 @@ contract _hydro_cb_177
 					if r_s8 >=u t1 then
 						goto .L161
 					end
-					// @loc clusters.hydro:396
+					// @loc clusters.hydro:401
 					if_arch aarch64
 						fmov s0, wzr
 					elseif_arch x86
@@ -5764,7 +5796,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movss xmm2, xmm0
 					end
-					// @loc clusters.hydro:397
+					// @loc clusters.hydro:402
 					if r_s8 <u r_s6 then
 						t0 := r_s8
 						t0 = mem32[r_s5 + t0 * 4]
@@ -5786,29 +5818,29 @@ contract _hydro_cb_177
 							movss xmm2, xmm0
 						end
 					end
-					// @loc clusters.hydro:398
+					// @loc clusters.hydro:403
 					t0 := r_s8
 					t0 <<= 2
 					r_s7 := t0
-					// @loc clusters.hydro:399
+					// @loc clusters.hydro:404
 					if_arch aarch64
 						str s2, [@r_s0, @r_s7, lsl #2]
 					elseif_arch x86
 						movss [@r_s0 + @r_s7 * 4], xmm2
 					end
-					// @loc clusters.hydro:400
+					// @loc clusters.hydro:405
 					t0 := r_s7
 					t0 += 1
 					t1 := t0
 					t0 = 0
 					mem32[r_s0 + t1 * 4] = t0
-					// @loc clusters.hydro:401
+					// @loc clusters.hydro:406
 					t0 := r_s7
 					t0 += 2
 					t1 := t0
 					t0 = 0
 					mem32[r_s0 + t1 * 4] = t0
-					// @loc clusters.hydro:402
+					// @loc clusters.hydro:407
 					t0 := r_s7
 					t0 += 3
 					t1 := t0
@@ -5818,22 +5850,22 @@ contract _hydro_cb_177
 					r_s8:32 += 1
 					goto .L159
 					.L161:
-					// @loc clusters.hydro:404
+					// @loc clusters.hydro:409
 					r0 = 0
 					.L152:
 				end
 				ret
 			end
 
-		// @hydro-local fill_uniforms out *Uniforms clusters.hydro 409 1 0 0 8 7
-		// @hydro-local fill_uniforms cfg const*Config clusters.hydro 409 1 1 0 8 7
-		// @hydro-local fill_uniforms index_width u32 clusters.hydro 409 1 3 0 4 7
-		// @hydro-local fill_uniforms ambient f32 clusters.hydro 409 0 0 40 4 3
-		// @hydro-local fill_uniforms mat const*three.Material clusters.hydro 409 1 2 0 8 7
-		// @hydro-local fill_uniforms cam const*three.Camera clusters.hydro 409 1 4 0 8 7
-		// @hydro-local fill_uniforms rgba [4]f32 clusters.hydro 432 0 0 48 16 2
-		// @hydro-local fill_uniforms i u64 clusters.hydro 443 1 1 0 8 4
-		// @loc clusters.hydro:409
+		// @hydro-local fill_uniforms out *Uniforms clusters.hydro 414 1 0 0 8 7
+		// @hydro-local fill_uniforms cfg const*Config clusters.hydro 414 1 1 0 8 7
+		// @hydro-local fill_uniforms index_width u32 clusters.hydro 414 1 3 0 4 7
+		// @hydro-local fill_uniforms ambient f32 clusters.hydro 414 0 0 40 4 3
+		// @hydro-local fill_uniforms mat const*three.Material clusters.hydro 414 1 2 0 8 7
+		// @hydro-local fill_uniforms cam const*three.Camera clusters.hydro 414 1 4 0 8 7
+		// @hydro-local fill_uniforms rgba [4]f32 clusters.hydro 437 0 0 48 16 2
+		// @hydro-local fill_uniforms i u64 clusters.hydro 452 1 1 0 8 4
+		// @loc clusters.hydro:414
 		align 4
 		fill_uniforms:
 			do
@@ -5859,7 +5891,7 @@ contract _hydro_cb_177
 					r_s1 := a1
 					r_s3:32 := a2:32
 					mem64[stack + frame.l3] = a3
-					// @loc clusters.hydro:410
+					// @loc clusters.hydro:415
 					if r_s0 == 0 then
 						goto .L164
 					end
@@ -5874,7 +5906,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L162
 					.L163:
-					// @loc clusters.hydro:411
+					// @loc clusters.hydro:416
 					a0 := r_s1
 					invoke config_ok
 					t0 := r0
@@ -5889,7 +5921,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L162
 					.L165:
-					// @loc clusters.hydro:412
+					// @loc clusters.hydro:417
 					movi @t0, 16777216
 					if r_s3 >u t0 then
 						goto .L168
@@ -5911,7 +5943,7 @@ contract _hydro_cb_177
 					r0 := t0
 					goto .L162
 					.L167:
-					// @loc clusters.hydro:413
+					// @loc clusters.hydro:418
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
@@ -5946,7 +5978,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc clusters.hydro:414
+					// @loc clusters.hydro:419
 					t0 := r_s0
 					t0 += 16
 					mem64[stack + frame.e0] = t0
@@ -5982,7 +6014,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc clusters.hydro:415
+					// @loc clusters.hydro:420
 					t0 := r_s0
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -6018,28 +6050,28 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc clusters.hydro:416
+					// @loc clusters.hydro:421
 					t0 = mem32[r_s1]
 					mem32[r_s0 + 48] = t0
-					// @loc clusters.hydro:417
+					// @loc clusters.hydro:422
 					t0 = mem32[r_s1 + 4]
 					mem32[r_s0 + 52] = t0
-					// @loc clusters.hydro:418
+					// @loc clusters.hydro:423
 					t0 = mem32[r_s1 + 8]
 					mem32[r_s0 + 56] = t0
-					// @loc clusters.hydro:419
+					// @loc clusters.hydro:424
 					t0 = 0
 					mem32[r_s0 + 60] = t0
-					// @loc clusters.hydro:420
+					// @loc clusters.hydro:425
 					t0 = 0
 					mem32[r_s0 + 100] = t0
-					// @loc clusters.hydro:421
+					// @loc clusters.hydro:426
 					t0 := r_s3
 					mem32[r_s0 + 64] = t0
-					// @loc clusters.hydro:422
+					// @loc clusters.hydro:427
 					t0 = 0
 					mem32[r_s0 + 68] = t0
-					// @loc clusters.hydro:423
+					// @loc clusters.hydro:428
 					t0 = mem32[r_s1]
 					if_arch aarch64
 						scvtf s0, @t0
@@ -6071,7 +6103,7 @@ contract _hydro_cb_177
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 72] = t0
-					// @loc clusters.hydro:424
+					// @loc clusters.hydro:429
 					t0 = mem32[r_s1 + 4]
 					if_arch aarch64
 						scvtf s0, @t0
@@ -6103,7 +6135,7 @@ contract _hydro_cb_177
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 76] = t0
-					// @loc clusters.hydro:425
+					// @loc clusters.hydro:430
 					t0 = mem32[r_s1 + 4]
 					t1 = mem32[r_s1 + 8]
 					t0:32 *= t1:32
@@ -6137,10 +6169,10 @@ contract _hydro_cb_177
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 108] = t0
-					// @loc clusters.hydro:426
+					// @loc clusters.hydro:431
 					t0 = mem32[r_s1 + 16]
 					mem32[r_s0 + 80] = t0
-					// @loc clusters.hydro:427
+					// @loc clusters.hydro:432
 					t0 = mem32[r_s1 + 20]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -6176,13 +6208,13 @@ contract _hydro_cb_177
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 84] = t0
-					// @loc clusters.hydro:428
+					// @loc clusters.hydro:433
 					t0 = mem32[r_s1 + 24]
 					mem32[r_s0 + 88] = t0
-					// @loc clusters.hydro:429
+					// @loc clusters.hydro:434
 					t0 = mem32[r_s1 + 28]
 					mem32[r_s0 + 92] = t0
-					// @loc clusters.hydro:430
+					// @loc clusters.hydro:435
 					t0 := r_s3
 					if_arch aarch64
 						scvtf s0, @t0
@@ -6214,11 +6246,11 @@ contract _hydro_cb_177
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 96] = t0
-					// @loc clusters.hydro:431
+					// @loc clusters.hydro:436
 					t0 = mem64[stack + frame.l3]
 					mem32[r_s0 + 104] = t0
-					// @loc clusters.hydro:432
-					// @loc clusters.hydro:433
+					// @loc clusters.hydro:437
+					// @loc clusters.hydro:438
 					t0 = mem32[r_s2 + 4]
 					a0 := t0
 					addr_stack @t0, frame.l6
@@ -6229,7 +6261,7 @@ contract _hydro_cb_177
 					t0 += t1
 					a1 := t0
 					invoke three.color_from_hex
-					// @loc clusters.hydro:434
+					// @loc clusters.hydro:439
 					t0 := r_s0
 					t0 += 112
 					mem64[stack + frame.e0] = t0
@@ -6260,10 +6292,10 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc clusters.hydro:435
+					// @loc clusters.hydro:440
 					t0 = mem32[r_s2 + 8]
 					if t0 == 0 then
-						// @loc clusters.hydro:436
+						// @loc clusters.hydro:441
 						t0 := r_s0
 						t0 += 128
 						mem64[stack + frame.e0] = t0
@@ -6292,7 +6324,7 @@ contract _hydro_cb_177
 							movups [@t1], xmm0
 						end
 					else
-						// @loc clusters.hydro:438
+						// @loc clusters.hydro:443
 						t0 = mem32[r_s2 + 8]
 						a0 := t0
 						addr_stack @t0, frame.l6
@@ -6303,7 +6335,7 @@ contract _hydro_cb_177
 						t0 += t1
 						a1 := t0
 						invoke three.color_from_hex
-						// @loc clusters.hydro:439
+						// @loc clusters.hydro:444
 						t0 := r_s0
 						t0 += 128
 						mem64[stack + frame.e0] = t0
@@ -6335,7 +6367,7 @@ contract _hydro_cb_177
 							movups [@t1], xmm0
 						end
 					end
-					// @loc clusters.hydro:441
+					// @loc clusters.hydro:446
 					t0 := r_s0
 					t0 += 144
 					mem64[stack + frame.e0] = t0
@@ -6366,7 +6398,7 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc clusters.hydro:442
+					// @loc clusters.hydro:447
 					t0 := r_s0
 					t0 += 160
 					mem64[stack + frame.e0] = t0
@@ -6394,15 +6426,69 @@ contract _hydro_cb_177
 					elseif_arch x86
 						movups [@t1], xmm0
 					end
-					// @loc clusters.hydro:443
+					// @loc clusters.hydro:448
+					t0 := r_s0
+					t0 += 176
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 += 160
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc clusters.hydro:449
+					t0 := r_s0
+					t0 += 192
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 += 160
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc clusters.hydro:450
+					t0 := r_s0
+					t0 += 208
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t0 += 160
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc clusters.hydro:451
+					t0 = 0
+					mem32[r_s0 + 224] = t0
+					// @loc clusters.hydro:452
 					t0 = 0
 					r_s1 := t0
 					.L169:
-					if r_s1 >=u 20 then
+					if r_s1 >=u 7 then
 						goto .L171
 					end
 					t0 := r_s0
-					t0 += 176
+					t0 += 228
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
 					t0 <<= 2
@@ -6415,16 +6501,16 @@ contract _hydro_cb_177
 					r_s1 += 1
 					goto .L169
 					.L171:
-					// @loc clusters.hydro:444
+					// @loc clusters.hydro:453
 					r0 = 0
 					.L162:
 				end
 				ret
 			end
 
-		// @hydro-local set_light_count out *Uniforms clusters.hydro 447 2 0 0 8 7
-		// @hydro-local set_light_count light_count u32 clusters.hydro 447 2 1 0 4 7
-		// @loc clusters.hydro:447
+		// @hydro-local set_light_count out *Uniforms clusters.hydro 456 2 0 0 8 7
+		// @hydro-local set_light_count light_count u32 clusters.hydro 456 2 1 0 4 7
+		// @loc clusters.hydro:456
 		align 4
 		set_light_count:
 			do
@@ -6433,29 +6519,29 @@ contract _hydro_cb_177
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 				r_s6:32 := a1:32
-				// @loc clusters.hydro:448
+				// @loc clusters.hydro:457
 				if r_s5 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L172
 				end
-				// @loc clusters.hydro:449
+				// @loc clusters.hydro:458
 				movi @t0, 16777216
 				if r_s6 >u t0 then
 					movi @t0, 18446744073709551611
 					r0 := t0
 					goto .L172
 				end
-				// @loc clusters.hydro:450
+				// @loc clusters.hydro:459
 				t0 := r_s6
 				mem32[r_s5 + 60] = t0
-				// @loc clusters.hydro:451
+				// @loc clusters.hydro:460
 				if r_s6 == 0 then
-					// @loc clusters.hydro:452
+					// @loc clusters.hydro:461
 					t0 = 0
 					mem32[r_s5 + 100] = t0
 				else
-					// @loc clusters.hydro:454
+					// @loc clusters.hydro:463
 					t0 := r_s6
 					if_arch aarch64
 						scvtf s0, @t0
@@ -6488,20 +6574,323 @@ contract _hydro_cb_177
 					end
 					mem32[r_s5 + 100] = t0
 				end
-				// @loc clusters.hydro:456
+				// @loc clusters.hydro:465
 				r0 = 0
 				.L172:
 				ret
 			end
 
-		// @hydro-local bind_maps dev const*bt.Device clusters.hydro 461 1 3 0 8 7
-		// @hydro-local bind_maps table const*bt.Buffer clusters.hydro 461 1 4 0 8 7
-		// @hydro-local bind_maps maps const*Maps clusters.hydro 461 1 0 0 8 7
-		// @hydro-local bind_maps idx const*bt.Texture clusters.hydro 464 1 1 0 8 6
-		// @hydro-local bind_maps grid const*bt.Texture clusters.hydro 466 1 2 0 8 6
-		// @hydro-local bind_maps lights const*bt.Texture clusters.hydro 468 1 0 0 8 6
-		// @hydro-local bind_maps slots [4]bt.TexBinding clusters.hydro 470 0 0 16 96 2
-		// @loc clusters.hydro:461
+		// @hydro-local _valid_shadow tex const*bt.Texture clusters.hydro 468 2 0 0 8 7
+		// @loc clusters.hydro:468
+		align 4
+		_valid_shadow:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, r1 @ abi.ret1
+				let t0 @ abi.t0, t1 @ abi.t1
+				let r_s5 @ abi.arg0
+				// @loc clusters.hydro:469
+				t0 := r_s5
+				t1 = 0
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, ne
+				elseif_arch x86
+					cmp @t0, @t1
+					setne r10b
+					movzx @t0:32, r10b
+				end
+				if t0 == 0 then
+					goto .L176
+				end
+				t0 = mem32[r_s5 + 36]
+				t1 = 8
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, eq
+				elseif_arch x86
+					cmp @t0, @t1
+					sete r10b
+					movzx @t0:32, r10b
+				end
+				.L176:
+				if t0 == 0 then
+					goto .L175
+				end
+				t0 = mem32[r_s5 + 24]
+				t1 = 0
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, hi
+				elseif_arch x86
+					cmp @t0, @t1
+					seta r10b
+					movzx @t0:32, r10b
+				end
+				.L175:
+				if t0 == 0 then
+					goto .L174
+				end
+				t0 = mem32[r_s5 + 24]
+				t1 = mem32[r_s5 + 28]
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, eq
+				elseif_arch x86
+					cmp @t0, @t1
+					sete r10b
+					movzx @t0:32, r10b
+				end
+				.L174:
+				r0 := t0
+				.L173:
+				ret
+			end
+
+		// @hydro-local set_shadow out *Uniforms clusters.hydro 472 1 0 0 8 7
+		// @hydro-local set_shadow scene const*three.Scene clusters.hydro 472 1 1 0 8 7
+		// @hydro-local set_shadow maps const*Maps clusters.hydro 472 1 2 0 8 7
+		// @hydro-local set_shadow rows const*f32x4 clusters.hydro 475 1 2 0 8 6
+		// @loc clusters.hydro:472
+		align 4
+		set_shadow:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let r0 @ abi.ret0, r1 @ abi.ret1
+				let t0 @ abi.t0, t1 @ abi.t1
+				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
+					r_s0 := a0
+					r_s1 := a1
+					r_s2 := a2
+					// @loc clusters.hydro:473
+					if r_s0 == 0 then
+						goto .L179
+					end
+					if r_s1 == 0 then
+						goto .L179
+					end
+					if r_s2 == 0 then
+						goto .L179
+					end
+					t0 = mem64[r_s2 + 24]
+					mem64[stack + frame.e0] = t0
+					if t0 == 0 then
+						goto .L180
+					end
+					t0 = mem64[stack + frame.e0]
+					t0 = mem32[t0 + 36]
+					if t0 ~= 8 then
+						goto .L180
+					end
+					t0 = mem64[stack + frame.e0]
+					t0 = mem32[t0 + 24]
+					if t0 <=u 0 then
+						goto .L180
+					end
+					t0 = mem64[stack + frame.e0]
+					t0 = mem32[t0 + 24]
+					mem64[stack + frame.e1] = t0
+					t0 = mem64[stack + frame.e0]
+					t0 = mem32[t0 + 28]
+					t1 := t0
+					t0 = mem64[stack + frame.e1]
+					if t0 == t1 then
+						goto .L178
+					end
+					.L180:
+					.L179:
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L177
+					.L178:
+					// @loc clusters.hydro:474
+					t0 = mem32[r_s1 + 88]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					t0 = mem64[r_s2 + 24]
+					t0 = mem32[t0 + 24]
+					if_arch aarch64
+						scvtf s0, @t0
+						fmov @t0:32, s0
+					elseif_arch x86
+						cvtsi2ss xmm0, @t0
+						movd @t0:32, xmm0
+					end
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					movi @t0, 1065353216
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fdiv s0, s1, s0
+					elseif_arch x86
+						divss xmm1, xmm0
+						movss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.eq .L181
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L182
+						je .L181
+						.L182:
+					end
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L177
+					.L181:
+					// @loc clusters.hydro:475
+					t0 := r_s1
+					t0 += 92
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					r_s2 := t0
+					// @loc clusters.hydro:476
+					t0 := r_s0
+					t0 += 160
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t0 <<= 4
+					t1 := r_s2
+					t0 += t1
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc clusters.hydro:477
+					t0 := r_s0
+					t0 += 176
+					mem64[stack + frame.e0] = t0
+					t0 = 1
+					t0 <<= 4
+					t1 := r_s2
+					t0 += t1
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc clusters.hydro:478
+					t0 := r_s0
+					t0 += 192
+					mem64[stack + frame.e0] = t0
+					t0 = 2
+					t0 <<= 4
+					t1 := r_s2
+					t0 += t1
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc clusters.hydro:479
+					t0 := r_s0
+					t0 += 208
+					mem64[stack + frame.e0] = t0
+					t0 = 3
+					t0 <<= 4
+					t1 := r_s2
+					t0 += t1
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc clusters.hydro:480
+					t0 = mem32[r_s1 + 88]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					movi @t0, 1056964608
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					mem32[r_s0 + 224] = t0
+					// @loc clusters.hydro:481
+					r0 = 0
+					.L177:
+				end
+				ret
+			end
+
+		// @hydro-local bind_maps dev const*bt.Device clusters.hydro 486 1 4 0 8 7
+		// @hydro-local bind_maps table const*bt.Buffer clusters.hydro 486 0 0 16 8 3
+		// @hydro-local bind_maps maps const*Maps clusters.hydro 486 1 0 0 8 7
+		// @hydro-local bind_maps idx const*bt.Texture clusters.hydro 489 1 1 0 8 6
+		// @hydro-local bind_maps grid const*bt.Texture clusters.hydro 491 1 2 0 8 6
+		// @hydro-local bind_maps lights const*bt.Texture clusters.hydro 493 1 3 0 8 6
+		// @hydro-local bind_maps slots [4]bt.TexBinding clusters.hydro 495 0 0 24 96 2
+		// @loc clusters.hydro:486
 		align 4
 		bind_maps:
 			do
@@ -6509,108 +6898,109 @@ contract _hydro_cb_177
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u8[96]), align 16
-					r_s3 := a0
-					r_s4 := a1
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l6: u8[96]), align 16
+					r_s4 := a0
+					mem64[stack + frame.l1] = a1
 					r_s0 := a2
-					// @loc clusters.hydro:462
-					if r_s3 == 0 then
-						goto .L175
-					end
+					// @loc clusters.hydro:487
 					if r_s4 == 0 then
-						goto .L175
+						goto .L185
+					end
+					t0 = mem64[stack + frame.l1]
+					if t0 == 0 then
+						goto .L185
 					end
 					if r_s0 ~= 0 then
-						goto .L174
+						goto .L184
 					end
-					.L175:
+					.L185:
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L173
-					.L174:
-					// @loc clusters.hydro:463
+					goto .L183
+					.L184:
+					// @loc clusters.hydro:488
 					t0 = mem64[r_s0]
 					if t0 == 0 then
-						goto .L177
+						goto .L187
 					end
 					t0 = mem64[r_s0 + 8]
 					if t0 == 0 then
-						goto .L177
+						goto .L187
 					end
 					t0 = mem64[r_s0 + 16]
 					if t0 ~= 0 then
-						goto .L176
+						goto .L186
 					end
-					.L177:
+					.L187:
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L173
-					.L176:
-					// @loc clusters.hydro:464
+					goto .L183
+					.L186:
+					// @loc clusters.hydro:489
 					t0 = mem64[r_s0]
 					r_s1 := t0
-					// @loc clusters.hydro:465
+					// @loc clusters.hydro:490
 					t0 = mem32[r_s1 + 36]
 					if t0 ~= 4 then
-						goto .L179
+						goto .L189
 					end
 					t0 = mem32[r_s1 + 24]
 					if t0 == 0 then
-						goto .L179
+						goto .L189
 					end
 					t0 = mem32[r_s1 + 28]
 					if t0 == 1 then
-						goto .L178
+						goto .L188
 					end
-					.L179:
+					.L189:
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L173
-					.L178:
-					// @loc clusters.hydro:466
+					goto .L183
+					.L188:
+					// @loc clusters.hydro:491
 					t0 = mem64[r_s0 + 8]
 					r_s2 := t0
-					// @loc clusters.hydro:467
+					// @loc clusters.hydro:492
 					t0 = mem32[r_s2 + 36]
 					if t0 ~= 4 then
-						goto .L181
+						goto .L191
 					end
 					t0 = mem32[r_s2 + 24]
 					if t0 == 0 then
-						goto .L181
+						goto .L191
 					end
 					t0 = mem32[r_s2 + 28]
 					if t0 ~= 0 then
-						goto .L180
+						goto .L190
 					end
-					.L181:
+					.L191:
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L173
-					.L180:
-					// @loc clusters.hydro:468
+					goto .L183
+					.L190:
+					// @loc clusters.hydro:493
 					t0 = mem64[r_s0 + 16]
-					r_s0 := t0
-					// @loc clusters.hydro:469
-					t0 = mem32[r_s0 + 36]
+					r_s3 := t0
+					// @loc clusters.hydro:494
+					t0 = mem32[r_s3 + 36]
 					if t0 ~= 4 then
-						goto .L183
+						goto .L193
 					end
-					t0 = mem32[r_s0 + 24]
+					t0 = mem32[r_s3 + 24]
 					if t0 == 0 then
-						goto .L183
+						goto .L193
 					end
-					t0 = mem32[r_s0 + 28]
+					t0 = mem32[r_s3 + 28]
 					if t0 == 4 then
-						goto .L182
+						goto .L192
 					end
-					.L183:
+					.L193:
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L173
-					.L182:
-					// @loc clusters.hydro:470
-					// @loc clusters.hydro:471
+					goto .L183
+					.L192:
+					// @loc clusters.hydro:495
+					// @loc clusters.hydro:496
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -6635,7 +7025,7 @@ contract _hydro_cb_177
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc clusters.hydro:472
+					// @loc clusters.hydro:497
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
 					t0 = 1
@@ -6649,7 +7039,7 @@ contract _hydro_cb_177
 					mem64[t1] = t0
 					mem64[t1 + 8] = t0
 					mem64[t1 + 16] = t0
-					t0 := r_s0
+					t0 := r_s3
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
 					t0 = 0
@@ -6660,7 +7050,7 @@ contract _hydro_cb_177
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc clusters.hydro:473
+					// @loc clusters.hydro:498
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
 					t0 = 2
@@ -6683,7 +7073,54 @@ contract _hydro_cb_177
 					mem64[t1 + 8] = a0
 					a0 = mem64[t0 + 16]
 					mem64[t1 + 16] = a0
-					// @loc clusters.hydro:474
+					// @loc clusters.hydro:499
+					t0 = mem64[r_s0 + 24]
+					if t0 ~= 0 then
+						// @loc clusters.hydro:500
+						t0 = mem64[r_s0 + 24]
+						mem64[stack + frame.e0] = t0
+						if t0 == 0 then
+							goto .L195
+						end
+						t0 = mem64[stack + frame.e0]
+						t0 = mem32[t0 + 36]
+						if t0 ~= 8 then
+							goto .L195
+						end
+						t0 = mem64[stack + frame.e0]
+						t0 = mem32[t0 + 24]
+						if t0 <=u 0 then
+							goto .L195
+						end
+						t0 = mem64[stack + frame.e0]
+						t0 = mem32[t0 + 24]
+						mem64[stack + frame.e1] = t0
+						t0 = mem64[stack + frame.e0]
+						t0 = mem32[t0 + 28]
+						t1 := t0
+						t0 = mem64[stack + frame.e1]
+						if t0 == t1 then
+							goto .L194
+						end
+						.L195:
+						movi @t0, 18446744073709551615
+						r0 := t0
+						goto .L183
+						.L194:
+						// @loc clusters.hydro:501
+						addr_stack @t0, frame.l6
+						mem64[stack + frame.e0] = t0
+						t0 = 1
+						t1 = 24
+						t0 *= t1
+						t1 = mem64[stack + frame.e0]
+						t0 += t1
+						mem64[stack + frame.e0] = t0
+						t0 = mem64[r_s0 + 24]
+						t1 = mem64[stack + frame.e0]
+						mem64[t1] = t0
+					end
+					// @loc clusters.hydro:503
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
 					t0 = 3
@@ -6708,9 +7145,9 @@ contract _hydro_cb_177
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc clusters.hydro:475
-					a0 := r_s3
-					a1 := r_s4
+					// @loc clusters.hydro:504
+					a0 := r_s4
+					a1 = mem64[stack + frame.l1]
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -6724,7 +7161,7 @@ contract _hydro_cb_177
 					t0 := r0
 					t0 = sext32(t0)
 					r0 := t0
-					.L173:
+					.L183:
 				end
 				ret
 			end
@@ -6799,6 +7236,7 @@ contract _hydro_cb_177
 			texture indices @ 0
 			texture lights @ 2
 			texture grid @ 3
+			texture shadow @ 1
 			mrt 0, rgba
 			v4 = bary(0)
 			v5 = bary(1)
@@ -6811,357 +7249,479 @@ contract _hydro_cb_177
 			v10 = fma(v6, v6, v10)
 			v10 = fmax(v10, 925353388)
 			v10 = frsq(v10)
-			v36 = u_0
-			v35 = fmul(v36, v7)
-			v37 = u_1
-			v36 = fmul(v37, v8)
+			v37 = u_0
+			v36 = fmul(v37, v7)
+			v38 = u_1
+			v37 = fmul(v38, v8)
+			v35 = fadd(v36, v37)
+			v37 = u_2
+			v36 = fmul(v37, v9)
 			v34 = fadd(v35, v36)
-			v36 = u_2
-			v35 = fmul(v36, v9)
-			v33 = fadd(v34, v35)
-			v34 = u_3
-			v11 = fadd(v33, v34)
-			v36 = u_4
-			v35 = fmul(v36, v7)
-			v37 = u_5
-			v36 = fmul(v37, v8)
+			v35 = u_3
+			v11 = fadd(v34, v35)
+			v37 = u_4
+			v36 = fmul(v37, v7)
+			v38 = u_5
+			v37 = fmul(v38, v8)
+			v35 = fadd(v36, v37)
+			v37 = u_6
+			v36 = fmul(v37, v9)
 			v34 = fadd(v35, v36)
-			v36 = u_6
-			v35 = fmul(v36, v9)
-			v33 = fadd(v34, v35)
-			v34 = u_7
-			v12 = fadd(v33, v34)
-			v36 = u_8
-			v35 = fmul(v36, v7)
-			v37 = u_9
-			v36 = fmul(v37, v8)
+			v35 = u_7
+			v12 = fadd(v34, v35)
+			v37 = u_8
+			v36 = fmul(v37, v7)
+			v38 = u_9
+			v37 = fmul(v38, v8)
+			v35 = fadd(v36, v37)
+			v37 = u_10
+			v36 = fmul(v37, v9)
 			v34 = fadd(v35, v36)
-			v36 = u_10
-			v35 = fmul(v36, v9)
-			v33 = fadd(v34, v35)
-			v34 = u_11
-			v13 = fadd(v33, v34)
+			v35 = u_11
+			v13 = fadd(v34, v35)
 			v14 = v13
 			v14 = fneg(v14)
 			v13 = 0
-			v34 = u_20
-			v33 = fsub(v14, v34)
-			v34 = u_21
-			v15 = fmul(v33, v34)
-			v33 = 1065353216
-			if f32 v15 >= v33 then
-				v33 = u_14
-				v13 = v33 - 1
+			v35 = u_20
+			v34 = fsub(v14, v35)
+			v35 = u_21
+			v15 = fmul(v34, v35)
+			v34 = 1065353216
+			if f32 v15 >= v34 then
+				v34 = u_14
+				v13 = v34 - 1
 			else
-				v33 = 0
-				if f32 v15 > v33 then
-					v33 = u_14
-					v33 = u32_to_f32(v33)
-					v13 = fmul(v15, v33)
+				v34 = 0
+				if f32 v15 > v34 then
+					v34 = u_14
+					v34 = u32_to_f32(v34)
+					v13 = fmul(v15, v34)
 					v13 = f32_to_u32(v13)
-					v33 = u_14
-					if u32 v13 >= v33 then
-						v33 = u_14
-						v13 = v33 - 1
+					v34 = u_14
+					if u32 v13 >= v34 then
+						v34 = u_14
+						v13 = v34 - 1
 					end
 				end
 			end
 			v15 = 0
 			v16 = 0
-			v33 = 925353388
-			if f32 v14 > v33 then
-				v36 = u_22
-				v35 = fmul(v14, v36)
-				v36 = frcp(v35)
-				v34 = fmul(v11, v36)
-				v33 = fmul(v34, 1056964608)
-				v17 = fadd(v33, 1056964608)
-				v36 = u_23
-				v35 = fmul(v14, v36)
-				v36 = frcp(v35)
-				v34 = fmul(v12, v36)
-				v33 = fmul(v34, 1056964608)
-				v11 = fadd(v33, 1056964608)
-				v33 = 1065353216
-				if f32 v17 >= v33 then
-					v33 = u_12
-					v15 = v33 - 1
+			v34 = 925353388
+			if f32 v14 > v34 then
+				v37 = u_22
+				v36 = fmul(v14, v37)
+				v37 = frcp(v36)
+				v35 = fmul(v11, v37)
+				v34 = fmul(v35, 1056964608)
+				v17 = fadd(v34, 1056964608)
+				v37 = u_23
+				v36 = fmul(v14, v37)
+				v37 = frcp(v36)
+				v35 = fmul(v12, v37)
+				v34 = fmul(v35, 1056964608)
+				v11 = fadd(v34, 1056964608)
+				v34 = 1065353216
+				if f32 v17 >= v34 then
+					v34 = u_12
+					v15 = v34 - 1
 				else
-					v33 = 0
-					if f32 v17 > v33 then
-						v33 = u_12
-						v33 = u32_to_f32(v33)
-						v15 = fmul(v17, v33)
+					v34 = 0
+					if f32 v17 > v34 then
+						v34 = u_12
+						v34 = u32_to_f32(v34)
+						v15 = fmul(v17, v34)
 						v15 = f32_to_u32(v15)
-						v33 = u_12
-						if u32 v15 >= v33 then
-							v33 = u_12
-							v15 = v33 - 1
+						v34 = u_12
+						if u32 v15 >= v34 then
+							v34 = u_12
+							v15 = v34 - 1
 						end
 					end
 				end
-				v33 = 1065353216
-				if f32 v11 >= v33 then
-					v33 = u_13
-					v16 = v33 - 1
+				v34 = 1065353216
+				if f32 v11 >= v34 then
+					v34 = u_13
+					v16 = v34 - 1
 				else
-					v33 = 0
-					if f32 v11 > v33 then
-						v33 = u_13
-						v33 = u32_to_f32(v33)
-						v16 = fmul(v11, v33)
+					v34 = 0
+					if f32 v11 > v34 then
+						v34 = u_13
+						v34 = u32_to_f32(v34)
+						v16 = fmul(v11, v34)
 						v16 = f32_to_u32(v16)
-						v33 = u_13
-						if u32 v16 >= v33 then
-							v33 = u_13
-							v16 = v33 - 1
+						v34 = u_13
+						if u32 v16 >= v34 then
+							v34 = u_13
+							v16 = v34 - 1
 						end
 					end
 				end
 			end
-			v34 = u_13
-			v33 = v13 * v34
-			v11 = v33 + v16
-			v34 = v15
-			v34 = u32_to_f32(v34)
-			v33 = fadd(v34, 1056964608)
-			v34 = u_18
-			v12 = fmul(v33, v34)
-			v34 = v11
-			v34 = u32_to_f32(v34)
-			v33 = fadd(v34, 1056964608)
-			v34 = u_27
-			v13 = fmul(v33, v34)
-			v33 = v12
-			v34 = v13
-			(v14, v15, v16, v17) = sample2d(grid, v33, v34)
+			v35 = u_13
+			v34 = v13 * v35
+			v11 = v34 + v16
+			v35 = v15
+			v35 = u32_to_f32(v35)
+			v34 = fadd(v35, 1056964608)
+			v35 = u_18
+			v12 = fmul(v34, v35)
+			v35 = v11
+			v35 = u32_to_f32(v35)
+			v34 = fadd(v35, 1056964608)
+			v35 = u_27
+			v13 = fmul(v34, v35)
+			v34 = v12
+			v35 = v13
+			(v14, v15, v16, v17) = sample2d(grid, v34, v35)
 			v11 = v14
 			v11 = f32_to_u32(v11)
 			v12 = v15
 			v12 = f32_to_u32(v12)
-			v33 = u_16
-			if u32 v11 >= v33 then
+			v34 = u_16
+			if u32 v11 >= v34 then
 				v12 = 0
 			else
-				v34 = u_16
-				v33 = v34 - v11
-				if u32 v12 > v33 then
+				v35 = u_16
+				v34 = v35 - v11
+				if u32 v12 > v34 then
 					v12 = 0
 				end
 			end
 			v13 = u_15
-			v33 = 0
-			v0 = v33
-			v33 = 0
-			v1 = v33
-			v33 = 0
-			v2 = v33
-			v33 = 1065353216
-			v3 = v33
-			v14 = 0
-			while u32 v14 < v12 do
-				v34 = v11 + v14
-				v34 = u32_to_f32(v34)
-				v33 = fadd(v34, 1056964608)
-				v34 = u_24
-				v15 = fmul(v33, v34)
-				v33 = v15
-				v34 = 1056964608
-				(v16, v17, v18, v19) = sample2d(indices, v33, v34)
-				v15 = v16
-				v15 = f32_to_u32(v15)
+			v14 = 1065353216
+			v34 = u_56
+			v35 = 0
+			if f32 v34 > v35 then
+				v15 = v7
+				v16 = v8
+				v17 = v9
+				v18 = 1065353216
+				v34 = u_40
+				v35 = u_41
+				v36 = u_42
+				v37 = u_43
+				v19 = fmul(v34, v15)
+				v19 = fma(v35, v16, v19)
+				v19 = fma(v36, v17, v19)
+				v19 = fma(v37, v18, v19)
+				v34 = u_44
+				v35 = u_45
+				v36 = u_46
+				v37 = u_47
+				v20 = fmul(v34, v15)
+				v20 = fma(v35, v16, v20)
+				v20 = fma(v36, v17, v20)
+				v20 = fma(v37, v18, v20)
+				v34 = u_48
+				v35 = u_49
+				v36 = u_50
+				v37 = u_51
+				v21 = fmul(v34, v15)
+				v21 = fma(v35, v16, v21)
+				v21 = fma(v36, v17, v21)
+				v21 = fma(v37, v18, v21)
+				v34 = u_52
+				v35 = u_53
+				v36 = u_54
+				v37 = u_55
+				v22 = fmul(v34, v15)
+				v22 = fma(v35, v16, v22)
+				v22 = fma(v36, v17, v22)
+				v22 = fma(v37, v18, v22)
+				v41 = 0
+				v40 = cmp f32 v22 > v41
+				v42 = 0
+				v41 = cmp f32 v21 >= v42
+				v39 = v40 & v41
+				v40 = cmp f32 v21 <= v22
+				v38 = v39 & v40
+				v40 = v22
+				v40 = fneg(v40)
+				v39 = cmp f32 v19 >= v40
+				v37 = v38 & v39
+				v38 = cmp f32 v19 <= v22
+				v36 = v37 & v38
+				v38 = v22
+				v38 = fneg(v38)
+				v37 = cmp f32 v20 >= v38
+				v35 = v36 & v37
+				v36 = cmp f32 v20 <= v22
+				v34 = v35 & v36
 				v35 = 0
-				v34 = cmp u32 v13 > v35
-				v35 = cmp u32 v15 < v13
-				v33 = v34 & v35
-				v34 = 0
-				if u32 v33 != v34 then
-					v34 = v15
-					v34 = u32_to_f32(v34)
-					v33 = fadd(v34, 1056964608)
-					v34 = u_25
-					v16 = fmul(v33, v34)
-					v33 = v16
-					v34 = 1040187392
-					(v17, v18, v19, v20) = sample2d(lights, v33, v34)
-					v33 = v16
-					v34 = 1052770304
-					(v21, v22, v23, v24) = sample2d(lights, v33, v34)
-					v33 = v16
-					v34 = 1063256064
-					(v25, v26, v27, v28) = sample2d(lights, v33, v34)
-					v33 = 0
-					v3 = v33
-					v35 = 1075838976
-					v34 = cmp f32 v26 > v35
-					v36 = 1080033280
-					v35 = cmp f32 v26 < v36
-					v33 = v34 & v35
+				if u32 v34 != v35 then
+					v22 = frcp(v22)
+					v34 = fmul(v22, 1056964608)
+					v35 = 1056964608
+					v19 = fma(v19, v34, v35)
+					v34 = fmul(v22, 3204448256)
+					v35 = 1056964608
+					v20 = fma(v20, v34, v35)
+					v34 = 3120763503
+					v21 = fma(v21, v22, v34)
+					v14 = 0
+					v36 = u_56
+					v34 = fsub(v19, v36)
+					v36 = u_56
+					v35 = fsub(v20, v36)
+					(v15, v16, v17, v18) = sample2d(shadow, v34, v35)
+					if f32 v15 >= v21 then
+						v14 = fadd(v14, 1048576000)
+					end
+					v40 = u_56
+					v38 = fadd(v19, v40)
+					v40 = u_56
+					v39 = fsub(v20, v40)
+					(v34, v35, v36, v37) = sample2d(shadow, v38, v39)
+					v15 = v34
+					v16 = v35
+					v17 = v36
+					v18 = v37
+					if f32 v15 >= v21 then
+						v14 = fadd(v14, 1048576000)
+					end
+					v40 = u_56
+					v38 = fsub(v19, v40)
+					v40 = u_56
+					v39 = fadd(v20, v40)
+					(v34, v35, v36, v37) = sample2d(shadow, v38, v39)
+					v15 = v34
+					v16 = v35
+					v17 = v36
+					v18 = v37
+					if f32 v15 >= v21 then
+						v14 = fadd(v14, 1048576000)
+					end
+					v40 = u_56
+					v38 = fadd(v19, v40)
+					v40 = u_56
+					v39 = fadd(v20, v40)
+					(v34, v35, v36, v37) = sample2d(shadow, v38, v39)
+					v15 = v34
+					v16 = v35
+					v17 = v36
+					v18 = v37
+					if f32 v15 >= v21 then
+						v14 = fadd(v14, 1048576000)
+					end
+				end
+			end
+			v34 = 0
+			v0 = v34
+			v34 = 0
+			v1 = v34
+			v34 = 0
+			v2 = v34
+			v34 = 1065353216
+			v3 = v34
+			v15 = 0
+			while u32 v15 < v12 do
+				v35 = v11 + v15
+				v35 = u32_to_f32(v35)
+				v34 = fadd(v35, 1056964608)
+				v35 = u_24
+				v16 = fmul(v34, v35)
+				v34 = v16
+				v35 = 1056964608
+				(v17, v18, v19, v20) = sample2d(indices, v34, v35)
+				v16 = v17
+				v16 = f32_to_u32(v16)
+				v36 = 0
+				v35 = cmp u32 v13 > v36
+				v36 = cmp u32 v16 < v13
+				v34 = v35 & v36
+				v35 = 0
+				if u32 v34 != v35 then
+					v35 = v16
+					v35 = u32_to_f32(v35)
+					v34 = fadd(v35, 1056964608)
+					v35 = u_25
+					v17 = fmul(v34, v35)
+					v34 = v17
+					v35 = 1040187392
+					(v18, v19, v20, v21) = sample2d(lights, v34, v35)
+					v34 = v17
+					v35 = 1052770304
+					(v22, v23, v24, v25) = sample2d(lights, v34, v35)
+					v34 = v17
+					v35 = 1063256064
+					(v26, v27, v28, v29) = sample2d(lights, v34, v35)
 					v34 = 0
-					if u32 v33 != v34 then
-						v33 = v20
-						v3 = v33
+					v3 = v34
+					v36 = 1075838976
+					v35 = cmp f32 v27 > v36
+					v37 = 1080033280
+					v36 = cmp f32 v27 < v37
+					v34 = v35 & v36
+					v35 = 0
+					if u32 v34 != v35 then
+						v34 = v21
+						v3 = v34
 					else
-						v33 = 1069547520
-						if f32 v26 < v33 then
-							v33 = fmul(v17, v17)
-							v24 = v33
-							v33 = fma(v18, v18, v24)
-							v24 = v33
-							v33 = fma(v19, v19, v24)
-							v24 = v33
-							v33 = fmax(v24, 925353388)
-							v24 = v33
-							v33 = frsq(v24)
-							v24 = v33
-							v33 = fmul(v4, v17)
-							v3 = v33
-							v33 = fma(v5, v18, v3)
-							v3 = v33
-							v33 = fma(v6, v19, v3)
-							v3 = v33
-							v33 = fmul(v3, v10)
-							v3 = v33
-							v33 = fmul(v3, v24)
-							v3 = v33
-							v33 = fmax(v3, 0)
-							v3 = v33
-							v33 = fmul(v3, v20)
-							v3 = v33
+						v34 = 1069547520
+						if f32 v27 < v34 then
+							v34 = fmul(v18, v18)
+							v25 = v34
+							v34 = fma(v19, v19, v25)
+							v25 = v34
+							v34 = fma(v20, v20, v25)
+							v25 = v34
+							v34 = fmax(v25, 925353388)
+							v25 = v34
+							v34 = frsq(v25)
+							v25 = v34
+							v34 = fmul(v4, v18)
+							v3 = v34
+							v34 = fma(v5, v19, v3)
+							v3 = v34
+							v34 = fma(v6, v20, v3)
+							v3 = v34
+							v34 = fmul(v3, v10)
+							v3 = v34
+							v34 = fmul(v3, v25)
+							v3 = v34
+							v34 = fmax(v3, 0)
+							v3 = v34
+							v34 = fmul(v3, v21)
+							v3 = v34
 						else
-							v33 = fsub(v17, v7)
-							v17 = v33
-							v33 = fsub(v18, v8)
-							v18 = v33
-							v33 = fsub(v19, v9)
-							v19 = v33
-							v33 = fmul(v17, v17)
-							v3 = v33
-							v33 = fma(v18, v18, v3)
-							v3 = v33
-							v33 = fma(v19, v19, v3)
-							v3 = v33
-							v33 = 1080033280
-							if f32 v26 >= v33 then
-								v33 = v16
-								v34 = 1059061760
-								(v29, v30, v31, v32) = sample2d(lights, v33, v34)
-								v15 = fmul(v17, v29)
-								v15 = fma(v18, v30, v15)
-								v15 = fma(v19, v31, v15)
-								v33 = v15
-								v33 = fneg(v33)
-								v35 = fmax(v3, 925353388)
-								v34 = frsq(v35)
-								v15 = fmul(v33, v34)
-								if f32 v15 < v32 then
-									v33 = 0
-									v20 = v33
+							v34 = fsub(v18, v7)
+							v18 = v34
+							v34 = fsub(v19, v8)
+							v19 = v34
+							v34 = fsub(v20, v9)
+							v20 = v34
+							v34 = fmul(v18, v18)
+							v3 = v34
+							v34 = fma(v19, v19, v3)
+							v3 = v34
+							v34 = fma(v20, v20, v3)
+							v3 = v34
+							v34 = 1080033280
+							if f32 v27 >= v34 then
+								v34 = 0
+								if f32 v29 > v34 then
+									v34 = fmul(v21, v14)
+									v21 = v34
+								end
+								v34 = v17
+								v35 = 1059061760
+								(v30, v31, v32, v33) = sample2d(lights, v34, v35)
+								v16 = fmul(v18, v30)
+								v16 = fma(v19, v31, v16)
+								v16 = fma(v20, v32, v16)
+								v34 = v16
+								v34 = fneg(v34)
+								v36 = fmax(v3, 925353388)
+								v35 = frsq(v36)
+								v16 = fmul(v34, v35)
+								if f32 v16 < v33 then
+									v34 = 0
+									v21 = v34
 								else
-									if f32 v15 < v25 then
-										v33 = fsub(v15, v32)
-										v35 = fsub(v25, v32)
-										v34 = frcp(v35)
-										v16 = fmul(v33, v34)
-										v35 = fmul(v20, v16)
-										v34 = fmul(v35, v16)
-										v36 = 1077936128
-										v38 = 1073741824
-										v37 = fmul(v38, v16)
-										v35 = fsub(v36, v37)
-										v33 = fmul(v34, v35)
-										v20 = v33
+									if f32 v16 < v26 then
+										v34 = fsub(v16, v33)
+										v36 = fsub(v26, v33)
+										v35 = frcp(v36)
+										v17 = fmul(v34, v35)
+										v36 = fmul(v21, v17)
+										v35 = fmul(v36, v17)
+										v37 = 1077936128
+										v39 = 1073741824
+										v38 = fmul(v39, v17)
+										v36 = fsub(v37, v38)
+										v34 = fmul(v35, v36)
+										v21 = v34
 									end
 								end
 							end
-							v33 = fmul(v4, v17)
-							v17 = v33
-							v33 = fma(v5, v18, v17)
-							v17 = v33
-							v33 = fma(v6, v19, v17)
-							v17 = v33
-							v33 = fmul(v17, v10)
-							v17 = v33
-							v33 = fmax(v3, 925353388)
-							v18 = v33
-							v33 = frsq(v18)
-							v18 = v33
-							v33 = fmul(v17, v18)
-							v17 = v33
-							v33 = fmax(v17, 0)
-							v17 = v33
-							v34 = v3
-							v34 = fneg(v34)
-							v35 = 1065353216
-							v33 = fma(v34, v24, v35)
-							v19 = v33
-							v33 = fsat(v19)
-							v19 = v33
-							v33 = fmul(v19, v19)
-							v19 = v33
-							v34 = 1039516303
-							v35 = 1065353216
-							v33 = fma(v3, v34, v35)
-							v3 = v33
-							v33 = frcp(v3)
-							v3 = v33
-							v33 = fmul(v3, v19)
-							v3 = v33
-							v33 = fmul(v3, v17)
-							v3 = v33
-							v33 = fmul(v3, v20)
-							v3 = v33
+							v34 = fmul(v4, v18)
+							v18 = v34
+							v34 = fma(v5, v19, v18)
+							v18 = v34
+							v34 = fma(v6, v20, v18)
+							v18 = v34
+							v34 = fmul(v18, v10)
+							v18 = v34
+							v34 = fmax(v3, 925353388)
+							v19 = v34
+							v34 = frsq(v19)
+							v19 = v34
+							v34 = fmul(v18, v19)
+							v18 = v34
+							v34 = fmax(v18, 0)
+							v18 = v34
+							v35 = v3
+							v35 = fneg(v35)
+							v36 = 1065353216
+							v34 = fma(v35, v25, v36)
+							v20 = v34
+							v34 = fsat(v20)
+							v20 = v34
+							v34 = fmul(v20, v20)
+							v20 = v34
+							v35 = 1039516303
+							v36 = 1065353216
+							v34 = fma(v3, v35, v36)
+							v3 = v34
+							v34 = frcp(v3)
+							v3 = v34
+							v34 = fmul(v3, v20)
+							v3 = v34
+							v34 = fmul(v3, v18)
+							v3 = v34
+							v34 = fmul(v3, v21)
+							v3 = v34
 						end
 					end
-					v33 = 0
-					if f32 v3 > v33 then
-						v33 = fma(v21, v3, v0)
-						v0 = v33
-						v33 = fma(v22, v3, v1)
-						v1 = v33
-						v33 = fma(v23, v3, v2)
-						v2 = v33
+					v34 = 0
+					if f32 v3 > v34 then
+						v34 = fma(v22, v3, v0)
+						v0 = v34
+						v34 = fma(v23, v3, v1)
+						v1 = v34
+						v34 = fma(v24, v3, v2)
+						v2 = v34
 					end
 				end
-				v14 = v14 + 1
+				v15 = v15 + 1
 			end
 			v11 = fmul(v5, v10)
 			v11 = fmax(v11, 0)
-			v33 = 1041194025
-			v34 = u_26
-			v11 = fma(v11, v33, v34)
-			v33 = fadd(v0, v11)
-			v0 = v33
-			v33 = fadd(v1, v11)
-			v1 = v33
-			v33 = fadd(v2, v11)
-			v2 = v33
-			v34 = u_28
-			v35 = u_32
-			v33 = fma(v0, v34, v35)
-			v0 = v33
-			v34 = u_29
-			v35 = u_33
-			v33 = fma(v1, v34, v35)
-			v1 = v33
-			v34 = u_30
-			v35 = u_34
-			v33 = fma(v2, v34, v35)
-			v2 = v33
+			v34 = 1041194025
+			v35 = u_26
+			v11 = fma(v11, v34, v35)
+			v34 = fadd(v0, v11)
+			v0 = v34
+			v34 = fadd(v1, v11)
+			v1 = v34
+			v34 = fadd(v2, v11)
+			v2 = v34
+			v35 = u_28
+			v36 = u_32
+			v34 = fma(v0, v35, v36)
+			v0 = v34
+			v35 = u_29
+			v36 = u_33
+			v34 = fma(v1, v35, v36)
+			v1 = v34
+			v35 = u_30
+			v36 = u_34
+			v34 = fma(v2, v35, v36)
+			v2 = v34
 			v11 = fadd(v0, 1065353216)
 			v11 = frcp(v11)
-			v33 = fmul(v0, v11)
-			v0 = v33
+			v34 = fmul(v0, v11)
+			v0 = v34
 			v11 = fadd(v1, 1065353216)
 			v11 = frcp(v11)
-			v33 = fmul(v1, v11)
-			v1 = v33
+			v34 = fmul(v1, v11)
+			v1 = v34
 			v11 = fadd(v2, 1065353216)
 			v11 = frcp(v11)
-			v33 = fmul(v2, v11)
-			v2 = v33
-			v33 = u_31
-			v3 = v33
+			v34 = fmul(v2, v11)
+			v2 = v34
+			v34 = u_31
+			v3 = v34
 			end_shader
 		end
 
@@ -7171,18 +7731,19 @@ contract _hydro_cb_177
 		s12_clustered_fs_indices_SLOT = 0
 		s12_clustered_fs_lights_SLOT = 2
 		s12_clustered_fs_grid_SLOT = 3
+		s12_clustered_fs_shadow_SLOT = 1
 		// @hydro-provenance v1
 		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=ac20195e235fe114abec9a478061a3ab2909bac85ff2e8ae42867d0fcea60691
-		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=b635dd3115321887acbc19331d640077605d9cd2a3a5049c8f9a63abdfe7f06b
-		// @hydro-input kind=hydro path=std/bifrost/clusters.hydro ver=1.0.0 blake3=0a40277a8f6875652fe519e91ba5eb7027c74f4e6332277f824dd7c83daf2f6f
-		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=30a52422168c58c42b4840f5e9fd2f445ec97f6ca4f9565d34172331452269c8
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=53031b5f3835a19fbb5cb316a9a857aca67a7aae7bd49d510f93c1a0e0004e58
+		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=48f650044823b859b935e91a7e6dc77402186cd47da48541518ab29b7b9ae177
+		// @hydro-input kind=hydro path=std/bifrost/clusters.hydro ver=1.0.0 blake3=76a3dbe1a435f18ea399e4edb895977c8f5941dde5a47bcb3e1f08ffe044dac1
+		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=6a2c96e27777eb002606ff1b14a3fc1caa830004b8b096667318bff5c17a81fe
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
-		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=7eaa4434a5fdc2e50e3422ba266bc75a447eb30cf3802dbe2a3405bb1ac5db60
+		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=70f5bc3d91793e8dbf71811e8a92772cdc2e9815d6d2b7fdb9daad9a25efc25e
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=0d905b807b4933cd973584841f22a57482398a22ce40f088f2e66d8bace5c787
-		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
+		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=1636444d85e0a2ef05ac32320d715f7a089c6e39ce5b489927aef12df386d011
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=cf8668450cb3845640c17369044b4ea8ac7415841f2e9ef0edb8a13d308ab364
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=f79965094f389b97114b155adcbcae949122ab549f40992f4a93f911a4758185
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=b8ff0bfe004e241334fc2f53f316974ce0e8ca643b02b216998d517fcad5fbe8
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=3eec455cb53556ac279975ce02bf2dc15113ba1d6d357751aea0954c7f028cb9
 		// @hydro-provenance-end
