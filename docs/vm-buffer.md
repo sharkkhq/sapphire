@@ -84,6 +84,35 @@ emit vm.text       // std/os/vm.asm
 `layout.asm` is L0 and emits 0 bytes. `growth.asm` has no imports and emits only
 `growth.text`.
 
+## Compiler storage and measurements
+
+Sapphire uses the same growth policy in `src/storage.asm`, with small arrays
+pooled in the compiler arena and larger mappings linked into the compilation's
+slab list. The compiler's OS seam supports both hosted VM and Ruby capabilities.
+Keep indices, not pointers, across growth. Expressions remain in nonmoving bump
+storage. For reusable fixed-size objects use `std/alloc/slab.asm`; for marks,
+restore and bulk release use `std/alloc/arena_vm.asm`. Restoring a mark does not
+promise to discard resident pages.
+
+From the repository root on Linux:
+
+```sh
+python3 tools/bench_selfhost.py -n 11 ./sapphire
+python3 tools/bench_selfhost.py -n 11 -t aapcs64 ./sapphire
+# Separate, untimed profiling on x86-64 with Python-enabled GDB:
+gdb -nx -batch-silent -ex 'source tools/profile_selfhost.py'
+SAPPHIRE_FORCE_COPY=1 gdb -nx -batch-silent -ex 'source tools/profile_selfhost.py'
+```
+
+The benchmark also accepts multiple compilers, interleaves full builds, and
+compares all bytes after timing. RSS is the Linux high-water mark for the
+single compiler process. Minor faults help distinguish huge-page availability
+from changes in compiler work. The profiler builds a matching symbol map,
+checks bootstrap identity, and reports logical array capacity, growth requests,
+bytes copied by the compiler, retired capacity, live payload and process RSS.
+Capacity excludes mapping headers and page rounding. Forced-copy mode simulates
+failed remaps in the profiled process; it changes no production code.
+
 ## Verification
 
 `tests/test_std_buffer_vm.sh` (registered as `test-std-buffer-vm` in
