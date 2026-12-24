@@ -485,8 +485,12 @@ enum ResKind
 	SLAB = 4
 end
 
+RES_BUFFER  = 1
 RES_TEXTURE = 2
+RES_SLAB    = 4
+assert RES_BUFFER == ResKind.BUFFER
 assert RES_TEXTURE == ResKind.TEXTURE
+assert RES_SLAB == ResKind.SLAB
 
 enum CmdState
 	IDLE = 0
@@ -1209,12 +1213,16 @@ enum TexDim
 	D2 = 2
 	D3 = 3
 	CUBE = 4
+	D2_ARRAY = 5
+	CUBE_ARRAY = 6
 end
 
-TEX_DIM_1D   = 1 // advise:ignore enum-opportunity
-TEX_DIM_2D   = 2
-TEX_DIM_3D   = 3
-TEX_DIM_CUBE = 4
+TEX_DIM_1D         = 1 // advise:ignore enum-opportunity
+TEX_DIM_2D         = 2
+TEX_DIM_3D         = 3
+TEX_DIM_CUBE       = 4
+TEX_DIM_2D_ARRAY   = 5
+TEX_DIM_CUBE_ARRAY = 6
 
 enum TexTiling
 	AUTO = 0
@@ -1267,6 +1275,12 @@ enum DiagField
 	SHADER_OP = 17
 	HANDLE = 18
 	CAPACITY = 19
+	ASPECT = 20
+	RANGE = 21
+	SAMPLER = 22
+	REGION = 23
+	OVERLAP = 24
+	PITCH = 25
 end
 
 DIAG_NONE        = 0 // advise:ignore enum-opportunity
@@ -1289,6 +1303,12 @@ DIAG_QUEUE       = 16
 DIAG_SHADER_OP   = 17
 DIAG_HANDLE      = 18
 DIAG_CAPACITY    = 19
+DIAG_ASPECT      = 20
+DIAG_RANGE       = 21
+DIAG_SAMPLER     = 22
+DIAG_REGION      = 23
+DIAG_OVERLAP     = 24
+DIAG_PITCH       = 25
 
 // Queue family descriptor returned by query_queues (24 bytes)
 struct QueueFamily, layout=c
@@ -1401,3 +1421,302 @@ assert ValidationDiag.SIZE == 24
 assert ValidationDiag.field == 4
 assert ValidationDiag.requested == 8
 assert ValidationDiag.limit == 16
+
+// ── Milestone 2: Views, Footprints, Samplers & Checked Transfers ─────────────
+
+// Buffer usage bitmask (for BufferView and pre-allocation validation)
+enum BufUsage
+	VERTEX = 1
+	INDEX = 2
+	UNIFORM = 4
+	STORAGE = 8
+	INDIRECT = 16
+	TRANSFER_SRC = 32
+	TRANSFER_DST = 64
+	DEVICE_ADDR = 128
+end
+
+BUF_USAGE_VERTEX       = 1 // advise:ignore enum-opportunity
+BUF_USAGE_INDEX        = 2
+BUF_USAGE_UNIFORM      = 4
+BUF_USAGE_STORAGE      = 8
+BUF_USAGE_INDIRECT     = 16
+BUF_USAGE_TRANSFER_SRC = 32
+BUF_USAGE_TRANSFER_DST = 64
+BUF_USAGE_DEVICE_ADDR  = 128
+
+// Texture aspect / plane selection bitmask
+enum TexAspect
+	COLOR = 1
+	DEPTH = 2
+	STENCIL = 4
+	PLANE0 = 8
+	PLANE1 = 16
+	PLANE2 = 32
+end
+
+ASPECT_COLOR   = 1 // advise:ignore enum-opportunity
+ASPECT_DEPTH   = 2
+ASPECT_STENCIL = 4
+ASPECT_PLANE0  = 8
+ASPECT_PLANE1  = 16
+ASPECT_PLANE2  = 32
+
+// Per-axis texture addressing mode (0/1 match Wrap.REPEAT/CLAMP)
+enum AddressMode
+	REPEAT = 0
+	CLAMP_EDGE = 1
+	MIRROR_REPEAT = 2
+	CLAMP_BORDER = 3
+	MIRROR_CLAMP_EDGE = 4
+end
+
+ADDR_REPEAT            = 0 // advise:ignore enum-opportunity
+ADDR_CLAMP_EDGE        = 1
+ADDR_MIRROR_REPEAT     = 2
+ADDR_CLAMP_BORDER      = 3
+ADDR_MIRROR_CLAMP_EDGE = 4
+
+// Sampler border color
+enum BorderColor
+	TRANSPARENT_BLACK = 0
+	OPAQUE_BLACK = 1
+	OPAQUE_WHITE = 2
+end
+
+BORDER_TRANSPARENT_BLACK = 0 // advise:ignore enum-opportunity
+BORDER_OPAQUE_BLACK      = 1
+BORDER_OPAQUE_WHITE      = 2
+
+// Sampler reduction mode
+enum ReductionMode
+	WEIGHTED = 0
+	MIN = 1
+	MAX = 2
+end
+
+REDUCE_WEIGHTED = 0 // advise:ignore enum-opportunity
+REDUCE_MIN      = 1
+REDUCE_MAX      = 2
+
+// Planar chroma siting
+enum ChromaSiting
+	COSITED = 0
+	MIDPOINT = 1
+end
+
+CHROMA_COSITED  = 0 // advise:ignore enum-opportunity
+CHROMA_MIDPOINT = 1
+
+// Explicit whole-range shorthand flags for TextureViewDesc (distinct from empty count=0)
+enum ViewFlags
+	NONE = 0
+	WHOLE_MIPS = 1
+	WHOLE_LAYERS = 2
+end
+
+VIEW_NONE         = 0 // advise:ignore enum-opportunity
+VIEW_WHOLE_MIPS   = 1
+VIEW_WHOLE_LAYERS = 2
+
+// Transfer & blit mode flags (bit copy vs format conversion, filtering, mip generation)
+enum TransferFlags
+	BIT_COPY = 0
+	CONVERT = 1
+	FILTER_LINEAR = 2
+	GEN_MIPS = 4
+end
+
+XFER_BIT_COPY      = 0 // advise:ignore enum-opportunity
+XFER_CONVERT       = 1
+XFER_FILTER_LINEAR = 2
+XFER_GEN_MIPS      = 4
+
+// Standard cubemap face indices (right-handed +X,-X,+Y,-Y,+Z,-Z)
+enum CubeFace
+	POS_X = 0
+	NEG_X = 1
+	POS_Y = 2
+	NEG_Y = 3
+	POS_Z = 4
+	NEG_Z = 5
+end
+
+CUBE_POS_X = 0 // advise:ignore enum-opportunity
+CUBE_NEG_X = 1
+CUBE_POS_Y = 2
+CUBE_NEG_Y = 3
+CUBE_POS_Z = 4
+CUBE_NEG_Z = 5
+
+// SubresourceFootprint.flags bitmask (low bits carry MIP_LAYOUT_*)
+FOOTPRINT_PACKED_TAIL = 256
+
+// Immutable borrowed buffer view (56 bytes; typed/structured/raw byte range + owner generation)
+struct BufferView, layout=c
+	gpu_va: u64
+	cpu_va: u64
+	byte_offset: u64
+	byte_size: u64
+	owner: Handle
+	format: u32
+	stride: u32
+	usage: u32
+	align: u32
+end
+assert BufferView.SIZE == 56
+assert BufferView.byte_offset == 16
+assert BufferView.byte_size == 24
+assert BufferView.owner == 32
+assert BufferView.format == 40
+assert BufferView.usage == 48
+
+// Authoritative subresource layout footprint (56 bytes; single definition of block rounding, pitch & mip tails)
+struct SubresourceFootprint, layout=c
+	byte_offset: u64
+	size_bytes: u64
+	layer_stride: u64
+	width: u32
+	height: u32
+	depth: u32
+	blocks_x: u32
+	blocks_y: u32
+	row_pitch: u32
+	plane: u32
+	flags: u32
+end
+assert SubresourceFootprint.SIZE == 56
+assert SubresourceFootprint.size_bytes == 8
+assert SubresourceFootprint.layer_stride == 16
+assert SubresourceFootprint.width == 24
+assert SubresourceFootprint.blocks_x == 36
+assert SubresourceFootprint.row_pitch == 44
+assert SubresourceFootprint.flags == 52
+
+// Request to construct an immutable TextureView (40 bytes; count=0 rejected unless VIEW_WHOLE_* is set)
+struct TextureViewDesc, layout=c
+	dim: u32
+	format: u32
+	aspect: u32
+	base_mip: u32
+	mip_count: u32
+	base_layer: u32
+	layer_count: u32
+	flags: u32
+	samples: u32
+	total_layers: u32
+end
+assert TextureViewDesc.SIZE == 40
+assert TextureViewDesc.aspect == 8
+assert TextureViewDesc.base_mip == 12
+assert TextureViewDesc.base_layer == 20
+assert TextureViewDesc.flags == 28
+
+// Immutable borrowed texture view (80 bytes; owner generation, subresource addresses, aspect & range)
+struct TextureView, layout=c
+	gpu_va: u64
+	cpu_va: u64
+	owner: Handle
+	width: u32
+	height: u32
+	depth: u32
+	pitch: u32
+	format: u32
+	dim: u32
+	aspect: u32
+	base_mip: u32
+	mip_count: u32
+	base_layer: u32
+	layer_count: u32
+	samples: u32
+	mem: u32
+	src_mip_levels: u32
+end
+assert TextureView.SIZE == 80
+assert TextureView.owner == 16
+assert TextureView.width == 24
+assert TextureView.pitch == 36
+assert TextureView.format == 40
+assert TextureView.base_mip == 52
+assert TextureView.base_layer == 60
+assert TextureView.src_mip_levels == 76
+
+// Separated orthogonal sampling state (56 bytes; zero-allocation combined encoding supported)
+struct SamplerDesc, layout=c
+	min_filter: u32
+	mag_filter: u32
+	mip_filter: u32
+	addr_u: u32
+	addr_v: u32
+	addr_w: u32
+	border_color: u32
+	max_aniso: u32
+	compare_op: u32
+	reduction_mode: u32
+	mip_lod_bias: f32
+	min_lod: f32
+	max_lod: f32
+	chroma_siting: u32
+end
+assert SamplerDesc.SIZE == 56
+assert SamplerDesc.addr_u == 12
+assert SamplerDesc.border_color == 24
+assert SamplerDesc.compare_op == 32
+assert SamplerDesc.mip_lod_bias == 40
+assert SamplerDesc.chroma_siting == 52
+
+// Combined TextureView + optional SamplerDesc binding entry for write_view_table (24 bytes)
+struct ViewBinding, layout=c
+	view: u64
+	sampler: u64
+	flags: u32
+	_pad0: u32
+end
+assert ViewBinding.SIZE == 24
+assert ViewBinding.sampler == 8
+assert ViewBinding.flags == 16
+
+// Checked 3D subresource region (32 bytes)
+struct TexRegion, layout=c
+	x: u32
+	y: u32
+	z: u32
+	width: u32
+	height: u32
+	depth: u32
+	mip: u32
+	layer: u32
+end
+assert TexRegion.SIZE == 32
+assert TexRegion.width == 12
+assert TexRegion.mip == 24
+assert TexRegion.layer == 28
+
+// Checked buffer <-> image subresource copy descriptor (56 bytes)
+struct BufferImageCopy, layout=c
+	buf_offset: u64
+	buf_row_pitch: u32
+	buf_slice_pitch: u32
+	bounds: TexRegion
+	aspect: u32
+	flags: u32
+end
+assert BufferImageCopy.SIZE == 56
+assert BufferImageCopy.buf_row_pitch == 8
+assert BufferImageCopy.bounds == 16
+assert BufferImageCopy.aspect == 48
+assert BufferImageCopy.flags == 52
+
+// Checked image-to-image blit descriptor (80 bytes)
+struct ImageBlit, layout=c
+	src_region: TexRegion
+	dst_region: TexRegion
+	src_aspect: u32
+	dst_aspect: u32
+	filter: u32
+	flags: u32
+end
+assert ImageBlit.SIZE == 80
+assert ImageBlit.dst_region == 32
+assert ImageBlit.src_aspect == 64
+assert ImageBlit.filter == 72

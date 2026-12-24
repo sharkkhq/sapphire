@@ -1579,10 +1579,131 @@ contract cpu_aot_cb
 				t0:32 = 0
 				mem32[dev + bt.Device.lost] = t0:32
 				mem64[dev + bt.Device.state] = cdev
+				addr.near @t0, _check_handle
+				mem64[dev + bt.Device.aux0] = t0
 				r0 = bt.Status.OK
 
 				.done:
 			end
+			ret
+		end
+
+	// _check_handle(dev: arg0, handle: arg1, expect_kind: arg2) -> Status (OK / STALE / INVALID / LOST)
+	align 4
+	_check_handle:
+		do
+			let dev @ abi.arg0, h @ abi.arg1, kind @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			if dev == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			t0:32 = mem32[dev + bt.Device.lost]
+			if t0:32 ~= 0 then
+				r0 = bt.Status.LOST
+				goto .done
+			end
+			t0 = mem64[dev + bt.Device.state]
+			if t0 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			t1 := h
+			t1 >>= 32 // gen
+			h:32 = h:32 // id (zero-extended)
+			if kind:32 == bt.ResKind.TEXTURE then
+				if t1:32 == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				r0:32 = mem32[t0 + CpuDev.texs_cap]
+				if h >=u r0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				r0 = mem64[t0 + CpuDev.texs_ptr]
+				if r0 == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				movi @t0, CpuTexRec.SIZE
+				t0 *= h
+				r0 += t0
+				t0:32 = mem32[r0 + CpuTexRec.gen]
+				if t0:32 ~= t1:32 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				r0 = bt.Status.OK
+				goto .done
+			elseif kind:32 == bt.ResKind.BUFFER then
+				if t1:32 == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				if t1:32 == 1 then
+					// Caller-slab-borrowed buffer (caller owns slab)
+					r0 = bt.Status.OK
+					goto .done
+				end
+				if t1:32 ~= 2 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				if h == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				h -= 1 // CPU slab handles are 1-based
+				r0:32 = mem32[t0 + CpuDev.slabs_cap]
+				if h >=u r0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				r0 = mem64[t0 + CpuDev.slabs_ptr]
+				if r0 == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				movi @t0, CpuSlabRec.SIZE
+				t0 *= h
+				r0 += t0
+				t0:32 = mem32[r0 + CpuSlabRec.active]
+				if t0:32 == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				r0 = bt.Status.OK
+				goto .done
+			elseif kind:32 == bt.ResKind.SLAB then
+				if h == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				h -= 1 // CPU slab handles are 1-based
+				r0:32 = mem32[t0 + CpuDev.slabs_cap]
+				if h >=u r0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				r0 = mem64[t0 + CpuDev.slabs_ptr]
+				if r0 == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				movi @t0, CpuSlabRec.SIZE
+				t0 *= h
+				r0 += t0
+				t0:32 = mem32[r0 + CpuSlabRec.active]
+				if t0:32 == 0 then
+					r0 = bt.Status.STALE
+					goto .done
+				end
+				r0 = bt.Status.OK
+				goto .done
+			end
+			r0 = bt.Status.INVALID
+			.done:
 			ret
 		end
 

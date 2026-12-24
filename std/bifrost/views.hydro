@@ -1,0 +1,464 @@
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/resources.asm" as resources
+import "std/bifrost/drivers/textures.asm" as textures
+import "std/bifrost/drivers/amd_layout.asm" as amd_layout
+
+const MAX_BYTES: u64 = 0xFFFFFFFFFFFFFFFF
+
+region text
+
+function _default(value: u32, fallback: u32): u32
+	if value == 0 then return fallback end
+	return value
+end
+
+function _pitch_align(kind: u32): u64
+	if kind == bt.BACKEND_ADRENO then return 64 end
+	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_INTEL then return 256 end
+	return 16
+end
+
+function _shape(dim: u32, width: u32, height: u32, layers: u32): bool
+	if dim == bt.TEX_DIM_1D then return height == 1 and layers == 1 end
+	if dim == bt.TEX_DIM_2D or dim == bt.TEX_DIM_3D then return layers == 1 end
+	if dim == bt.TEX_DIM_2D_ARRAY then return layers > 0 end
+	if dim == bt.TEX_DIM_CUBE then return width == height and layers == 6 end
+	return dim == bt.TEX_DIM_CUBE_ARRAY and width == height and layers >= 6 and layers % 6 == 0
+end
+
+function _blocks(extent: u32, block: u32): u32
+	return (extent - 1) / block + 1
+end
+
+function _tiled(req: *const bt.TexReq, mips: u32, mip: u32, result: *bt.SubresourceFootprint): i32
+	// The driver rounds compressed extents and SW4KB tile counts in u32.
+	local info = resources.format_info(req.format)
+	local bytes = info.bytes_per_block as u64
+	local columns = _blocks(req.width, info.block_width as u32) as u64
+	local rows = _blocks(req.height, info.block_height as u32) as u64
+	if info.block_width > 1 and (req.width > 0xFFFFFFFC or req.height > 0xFFFFFFFC) then return bt.ERR_OVERFLOW end
+	local tile_width: u64 = 64
+	if bytes >= 4 then tile_width = 32 end
+	if bytes == 16 then tile_width = 16 end
+	local tile_height = 4096 / (tile_width * bytes)
+	if columns * bytes > 0xFFFFFFFF or columns + tile_width - 1 > 0xFFFFFFFF or rows + tile_height - 1 > 0xFFFFFFFF then return bt.ERR_OVERFLOW end
+	local base_pitch = ((columns + tile_width - 1) / tile_width) * 4096
+	local tile_rows = (rows + tile_height - 1) / tile_height
+	if tile_rows > MAX_BYTES / base_pitch then return bt.ERR_OVERFLOW end
+	local stride = amd_layout.total_bytes(req.format, req.width, req.height, mips)
+	if stride < base_pitch * tile_rows then return bt.ERR_OVERFLOW end
+	local tex: bt.Texture = { format = req.format, width = req.width, height = req.height, mip_levels = mips, ..0 }
+	local layout: bt.MipLayout
+	local aux: u64 = 0
+	local status = amd_layout.mip_info(&tex, mip, &layout, &aux)
+	if status ~= bt.OK then return status end
+	result.layer_stride = stride
+	result.byte_offset = layout.byte_off
+	result.size_bytes = layout.size_bytes
+	result.row_pitch = layout.pitch
+	result.flags = layout.flags
+	if (aux & 1) ~= 0 then result.flags = result.flags | bt.FOOTPRINT_PACKED_TAIL end
+	return bt.OK
+end
+
+export function subresource_footprint(caps: *const bt.Caps, req: *const bt.TexReq, mip: u32, layer: u32, out: *bt.SubresourceFootprint): i32
+	if out == nil then return bt.ERR_INVALID end
+	out.* = { ..0 }
+	if caps == nil or req == nil then return bt.ERR_INVALID end
+	local info = resources.format_info(req.format)
+	if info == nil or req.width == 0 or req.height == 0 or req.tiling > bt.TEX_TILING_OPTIMAL then return bt.ERR_INVALID end
+	local dim = _default(req.dim, bt.TEX_DIM_2D)
+	local layers = _default(req.layers, 1)
+	local depth = _default(req.depth, 1)
+	if dim ~= bt.TEX_DIM_3D and depth > 1 then return bt.ERR_INVALID end
+	if dim < bt.TEX_DIM_1D or dim > bt.TEX_DIM_CUBE_ARRAY or layer >= layers then return bt.ERR_INVALID end
+	if dim == bt.TEX_DIM_1D and req.height > 1 then return bt.ERR_INVALID end
+	if dim == bt.TEX_DIM_3D and layers > 1 then return bt.ERR_INVALID end
+	if dim >= bt.TEX_DIM_CUBE and not _shape(dim, req.width, req.height, layers) then return bt.ERR_INVALID end
+	local possible = 32 - clz32(req.width | req.height | depth)
+	local mips = _default(req.mip_levels, 1)
+	if mips == bt.MIP_LEVELS_AUTO then mips = possible end
+	if mips > possible or mip >= mips then return bt.ERR_INVALID end
+	local width = _default(req.width >> mip, 1)
+	local height = _default(req.height >> mip, 1)
+	local bw = info.block_width as u32
+	local bh = info.block_height as u32
+	local result: bt.SubresourceFootprint = { width = width, height = height, depth = _default(depth >> mip, 1), blocks_x = _blocks(width, bw), blocks_y = _blocks(height, bh), ..0 }
+	if caps.kind == bt.BACKEND_AMD and mips > 1 and req.tiling ~= bt.TEX_TILING_LINEAR and (dim == bt.TEX_DIM_2D or dim == bt.TEX_DIM_2D_ARRAY or dim == bt.TEX_DIM_CUBE or dim == bt.TEX_DIM_CUBE_ARRAY) then
+		local status = _tiled(req, mips, mip, &result)
+		if status ~= bt.OK then return status end
+	else
+		local alignment = _pitch_align(caps.kind)
+		if caps.kind == bt.BACKEND_ADRENO then result.flags = bt.MIP_LAYOUT_ADRENO_LIN end
+		local level: u32 = 0
+		while level < mips do
+			local columns = _blocks(_default(req.width >> level, 1), bw)
+			local rows = _blocks(_default(req.height >> level, 1), bh)
+			local pitch = ((columns as u64) * (info.bytes_per_block as u64) + alignment - 1) & (0 - alignment)
+			if pitch > 0xFFFFFFFF then return bt.ERR_OVERFLOW end
+			local slice = pitch * (rows as u64)
+			local slices = _default(depth >> level, 1) as u64
+			if slice > (MAX_BYTES - result.layer_stride) / slices then return bt.ERR_OVERFLOW end
+			local size = slice * slices
+			if level == mip then
+				result.byte_offset = result.layer_stride
+				result.row_pitch = pitch as u32
+				result.size_bytes = size
+			end
+			result.layer_stride = result.layer_stride + size
+			level = level + 1
+		end
+	end
+	if (layer as u64) > (MAX_BYTES - result.byte_offset - result.size_bytes) / result.layer_stride then return bt.ERR_OVERFLOW end
+	result.byte_offset = result.byte_offset + (layer as u64) * result.layer_stride
+	out.* = result
+	return bt.OK
+end
+
+function _adjust(base: u64, offset: u64): u64
+	if base == 0 then return 0 end
+	return base + offset
+end
+
+function _range(gpu: u64, cpu: u64, size: u64, offset: u64, length: u64): i32
+	if length == 0 then return bt.ERR_INVALID end
+	if offset > MAX_BYTES - length then return bt.ERR_OVERFLOW end
+	local finish = offset + length
+	if finish > size then return bt.ERR_INVALID end
+	if gpu > MAX_BYTES - finish or cpu > MAX_BYTES - finish then return bt.ERR_OVERFLOW end
+	return bt.OK
+end
+
+export function slice_slab(slab: *const bt.Slab, byte_offset: u64, byte_size: u64, align: u64, out: *bt.Slab): i32
+	if out == nil then return bt.ERR_INVALID end
+	out.* = { ..0 }
+	if slab == nil then return bt.ERR_INVALID end
+	if align > 1 and ((align | byte_offset | slab.gpu_va) & (align - 1)) ~= 0 then return bt.ERR_INVALID end
+	local status = _range(slab.gpu_va, slab.cpu_va, slab.size, byte_offset, byte_size)
+	if status ~= bt.OK then return status end
+	out.gpu_va = slab.gpu_va + byte_offset
+	out.cpu_va = _adjust(slab.cpu_va, byte_offset)
+	out.size = byte_size
+	out.mem = slab.mem
+	out.handle = slab.handle
+	return bt.OK
+end
+
+function _pack(handle: *const bt.Handle): u64
+	return (handle.id as u64) | ((handle.gen as u64) << 32)
+end
+
+export function buffer_view(dev: *const bt.Device, buf: *const bt.Buffer, byte_offset: u64, byte_size: u64, format: u32, stride: u32, usage: u32, out: *bt.BufferView): i32
+	if out == nil then return bt.ERR_INVALID end
+	out.* = { ..0 }
+	if dev == nil or buf == nil then return bt.ERR_INVALID end
+	local status = textures.check_owner_handle(dev, _pack(&buf.handle), bt.RES_BUFFER)
+	if status ~= bt.OK then return status end
+	status = _range(buf.gpu_va, buf.cpu_va, buf.size, byte_offset, byte_size)
+	if status ~= bt.OK then return status end
+	if buf.offset > MAX_BYTES - byte_offset - byte_size then return bt.ERR_OVERFLOW end
+	if (usage & bt.BUF_USAGE_DEVICE_ADDR) ~= 0 and buf.gpu_va == 0 then return bt.ERR_INVALID end
+	local alignment = _default(stride, 1)
+	if format ~= bt.FMT_NONE then
+		local info = resources.format_info(format)
+		if info == nil or info.block_width ~= 1 then return bt.ERR_INVALID end
+		alignment = info.bytes_per_block as u32
+		if stride ~= 0 and stride ~= alignment then return bt.ERR_INVALID end
+		if byte_offset % (alignment as u64) ~= 0 then return bt.ERR_INVALID end
+	elseif stride ~= 0 and byte_offset % (stride as u64) ~= 0 then
+		return bt.ERR_INVALID
+	end
+	if byte_size % (alignment as u64) ~= 0 then return bt.ERR_INVALID end
+	out.gpu_va = _adjust(buf.gpu_va, byte_offset)
+	out.cpu_va = _adjust(buf.cpu_va, byte_offset)
+	out.byte_offset = buf.offset + byte_offset
+	out.byte_size = byte_size
+	out.owner = buf.handle
+	out.format = format
+	out.stride = stride
+	out.usage = usage
+	out.align = alignment
+	return bt.OK
+end
+
+function _fail(diag: *bt.ValidationDiag, status: i32, field: u32, requested: u64, limit: u64): i32
+	if diag ~= nil then diag.* = { status = status, field = field, requested = requested, limit = limit } end
+	return status
+end
+
+function _linear_format(fmt: u32): u32
+	if fmt == bt.FMT_RGBA8_SRGB then return bt.FMT_RGBA8 end
+	if fmt == bt.FMT_BC1_SRGB then return bt.FMT_BC1 end
+	if fmt == bt.FMT_BC3_SRGB then return bt.FMT_BC3 end
+	if fmt == bt.FMT_BC7_SRGB then return bt.FMT_BC7 end
+	if fmt == bt.FMT_ASTC_4X4_SRGB then return bt.FMT_ASTC_4X4 end
+	return fmt
+end
+
+function _count(base: u32, count: u32, total: u32, whole: bool): u32
+	if base >= total or count > total - base then return 0 end
+	if whole then
+		if count ~= 0 and count ~= total - base then return 0 end
+		return total - base
+	end
+	return count
+end
+
+export function texture_view(dev: *const bt.Device, tex: *const bt.Texture, req: *const bt.TexReq, desc: *const bt.TextureViewDesc, out: *bt.TextureView, diag: *bt.ValidationDiag): i32
+	if out ~= nil then out.* = { ..0 } end
+	if diag ~= nil then diag.* = { ..0 } end
+	if dev == nil or tex == nil or desc == nil or out == nil then return _fail(diag, bt.ERR_INVALID, bt.DIAG_HANDLE, 0, 1) end
+	local status = textures.check_owner_handle(dev, _pack(&tex.handle), bt.RES_TEXTURE)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_HANDLE, _pack(&tex.handle), bt.RES_TEXTURE) end
+	local source: bt.TexReq = { layers = desc.total_layers, ..0 }
+	if req ~= nil then
+		if req.format ~= 0 and req.format ~= tex.format then return _fail(diag, bt.ERR_INVALID, bt.DIAG_FORMAT, req.format as u64, tex.format as u64) end
+		if req.width ~= 0 and req.width ~= tex.width then return _fail(diag, bt.ERR_INVALID, bt.DIAG_WIDTH, req.width as u64, tex.width as u64) end
+		if req.height ~= 0 and req.height ~= tex.height then return _fail(diag, bt.ERR_INVALID, bt.DIAG_HEIGHT, req.height as u64, tex.height as u64) end
+		source = req.*
+	elseif source.layers > 1 then
+		source.dim = bt.TEX_DIM_2D_ARRAY
+	end
+	source.format = tex.format
+	source.width = tex.width
+	source.height = tex.height
+	source.dim = _default(source.dim, bt.TEX_DIM_2D)
+	source.layers = _default(source.layers, 1)
+	source.mip_levels = _default(source.mip_levels, _default(tex.mip_levels, 1))
+	if source.mip_levels == bt.MIP_LEVELS_AUTO then source.mip_levels = 32 - clz32(source.width | source.height | source.depth) end
+	if tex.mip_levels ~= 0 and source.mip_levels ~= tex.mip_levels then return _fail(diag, bt.ERR_INVALID, bt.DIAG_MIP_LEVELS, source.mip_levels as u64, tex.mip_levels as u64) end
+	local mips = _count(desc.base_mip, desc.mip_count, source.mip_levels, (desc.flags & bt.VIEW_WHOLE_MIPS) ~= 0)
+	local layers = _count(desc.base_layer, desc.layer_count, source.layers, (desc.flags & bt.VIEW_WHOLE_LAYERS) ~= 0)
+	if mips == 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_RANGE, (desc.base_mip as u64) + (desc.mip_count as u64), source.mip_levels as u64) end
+	if layers == 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_RANGE, (desc.base_layer as u64) + (desc.layer_count as u64), source.layers as u64) end
+	local fmt = _default(desc.format, tex.format)
+	if resources.format_info(fmt) == nil or _linear_format(fmt) ~= _linear_format(tex.format) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_VIEW_FORMAT, fmt as u64, tex.format as u64) end
+	local aspect: u32 = bt.ASPECT_COLOR
+	if fmt == bt.FMT_D32F then aspect = bt.ASPECT_DEPTH end
+	if desc.aspect ~= 0 and desc.aspect ~= aspect then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ASPECT, desc.aspect as u64, aspect as u64) end
+	local dim = _default(desc.dim, source.dim)
+	if not _shape(dim, tex.width, tex.height, layers) or (dim == bt.TEX_DIM_3D and source.dim ~= bt.TEX_DIM_3D) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_DIM, dim as u64, source.dim as u64) end
+	local caps: bt.Caps = { kind = dev.kind, ..0 }
+	local footprint: bt.SubresourceFootprint
+	status = subresource_footprint(&caps, &source, desc.base_mip, desc.base_layer, &footprint)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_RANGE, desc.base_mip as u64, source.mip_levels as u64) end
+	local offset = footprint.byte_offset
+	if (footprint.flags & bt.MIP_LAYOUT_AMD_SW4KB_S) ~= 0 then
+		// Tiled multi-mip allocation: keep tiled base VA and signal tiled layout via pitch=0.
+		offset = 0
+		footprint.row_pitch = 0
+	elseif desc.base_mip == 0 and desc.base_layer == 0 then
+		offset = 0
+		if tex.pitch ~= 0 then footprint.row_pitch = tex.pitch end
+	end
+	if tex.gpu_va > MAX_BYTES - offset or tex.cpu_va > MAX_BYTES - offset then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_RANGE, offset, MAX_BYTES - tex.gpu_va) end
+	out.gpu_va = _adjust(tex.gpu_va, offset)
+	out.cpu_va = _adjust(tex.cpu_va, offset)
+	out.owner = tex.handle
+	out.width = footprint.width
+	out.height = footprint.height
+	out.depth = footprint.depth
+	out.pitch = footprint.row_pitch
+	out.format = fmt
+	out.dim = dim
+	out.aspect = aspect
+	out.base_mip = desc.base_mip
+	out.mip_count = mips
+	out.base_layer = desc.base_layer
+	out.layer_count = layers
+	out.samples = _default(desc.samples, _default(source.samples, 1))
+	out.mem = tex.mem
+	out.src_mip_levels = source.mip_levels
+	return bt.OK
+end
+
+function _mip_filter(value: u32): u32
+	if value == 1 then return bt.FILTER_MIP_NEAREST end
+	if value == 2 then return bt.FILTER_MIP_LINEAR end
+	return value
+end
+
+function _sampler(desc: *const bt.SamplerDesc, diag: *bt.ValidationDiag): i32
+	if desc == nil then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, 0, 1) end
+	local filters = desc.min_filter | desc.mag_filter
+	if filters > 1 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, filters as u64, 1) end
+	local mip = _mip_filter(desc.mip_filter)
+	if mip ~= 0 and mip ~= bt.FILTER_MIP_NEAREST and mip ~= bt.FILTER_MIP_LINEAR then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, mip as u64, bt.FILTER_MIP_LINEAR) end
+	local address = desc.addr_u
+	if desc.addr_v > address then address = desc.addr_v end
+	if desc.addr_w > address then address = desc.addr_w end
+	if address > bt.ADDR_MIRROR_CLAMP_EDGE then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, address as u64, bt.ADDR_MIRROR_CLAMP_EDGE) end
+	if desc.border_color > bt.BORDER_OPAQUE_WHITE then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, desc.border_color as u64, bt.BORDER_OPAQUE_WHITE) end
+	local aniso = desc.max_aniso
+	if aniso > 16 or (aniso & (aniso - 1)) ~= 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, aniso as u64, 16) end
+	if desc.compare_op > 7 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, desc.compare_op as u64, 7) end
+	if desc.reduction_mode > bt.REDUCE_MAX then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, desc.reduction_mode as u64, bt.REDUCE_MAX) end
+	if desc.chroma_siting > bt.CHROMA_MIDPOINT then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, desc.chroma_siting as u64, bt.CHROMA_MIDPOINT) end
+	if not (desc.min_lod <= desc.max_lod) or desc.mip_lod_bias ~= desc.mip_lod_bias then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, 1, 0) end
+	return bt.OK
+end
+
+export function validate_sampler(caps: *const bt.Caps, desc: *const bt.SamplerDesc, diag: *bt.ValidationDiag): i32
+	if diag ~= nil then diag.* = { ..0 } end
+	if caps == nil then return _fail(diag, bt.ERR_INVALID, bt.DIAG_CAPS, 0, 1) end
+	return _sampler(desc, diag)
+end
+
+export function encode_sampler(desc: *const bt.SamplerDesc, out_filter: *u32, out_wrap: *u32): i32
+	if out_filter == nil or out_wrap == nil then return bt.ERR_INVALID end
+	local status = _sampler(desc, nil)
+	if status ~= bt.OK then return status end
+	local filter = desc.min_filter | _mip_filter(desc.mip_filter) | bt.FILTER_MAG_NEAREST
+	if desc.mag_filter ~= 0 then filter = filter | bt.FILTER_MAG_LINEAR end
+	if desc.max_aniso > 1 then filter = filter | (ctz32(desc.max_aniso) * bt.FILTER_ANISO_2X) end
+	out_filter.* = filter
+	out_wrap.* = 0x80000000 | desc.addr_u | (desc.addr_v << 4) | (desc.addr_w << 8) | (desc.border_color << 12) | (desc.compare_op << 16) | (desc.reduction_mode << 20)
+	return bt.OK
+end
+
+export function cube_face_uv(face: u32, u: f32, v: f32, out_xyz: *f32): i32
+	if face >= 6 or out_xyz == nil then return bt.ERR_INVALID end
+	local sc = 2.0 * u - 1.0
+	local tc = 2.0 * v - 1.0
+	if face == bt.CUBE_POS_X then
+		out_xyz[0] = 1.0
+		out_xyz[1] = -tc
+		out_xyz[2] = -sc
+	elseif face == bt.CUBE_NEG_X then
+		out_xyz[0] = -1.0
+		out_xyz[1] = -tc
+		out_xyz[2] = sc
+	elseif face == bt.CUBE_POS_Y then
+		out_xyz[0] = sc
+		out_xyz[1] = 1.0
+		out_xyz[2] = tc
+	elseif face == bt.CUBE_NEG_Y then
+		out_xyz[0] = sc
+		out_xyz[1] = -1.0
+		out_xyz[2] = -tc
+	elseif face == bt.CUBE_POS_Z then
+		out_xyz[0] = sc
+		out_xyz[1] = -tc
+		out_xyz[2] = 1.0
+	else
+		out_xyz[0] = -sc
+		out_xyz[1] = -tc
+		out_xyz[2] = -1.0
+	end
+	return bt.OK
+end
+
+export function cube_dir_face(dx: f32, dy: f32, dz: f32): i32
+	if dx ~= dx or dy ~= dy or dz ~= dz then return bt.ERR_INVALID end
+	if dx == 0.0 and dy == 0.0 and dz == 0.0 then return bt.ERR_INVALID end
+	local abs_x = dx
+	local abs_y = dy
+	local abs_z = dz
+	if dx < 0.0 then abs_x = -dx end
+	if dy < 0.0 then abs_y = -dy end
+	if dz < 0.0 then abs_z = -dz end
+	if abs_x >= abs_y and abs_x >= abs_z then
+		if dx < 0.0 then return bt.CUBE_NEG_X end
+		return bt.CUBE_POS_X
+	end
+	if abs_y >= abs_z then
+		if dy < 0.0 then return bt.CUBE_NEG_Y end
+		return bt.CUBE_POS_Y
+	end
+	if dz < 0.0 then return bt.CUBE_NEG_Z end
+	return bt.CUBE_POS_Z
+end
+
+export function write_view_table(dev: *const bt.Device, dst_buf: *const bt.Buffer, bindings: *const bt.ViewBinding, count: u32): i32
+	if dev == nil or dst_buf == nil then return bt.ERR_INVALID end
+	if count == 0 then return bt.OK end
+	if bindings == nil or dst_buf.cpu_va == 0 then return bt.ERR_INVALID end
+	local stride = textures.binding_stride(dev)
+	if stride == 0 or (count as u64) > MAX_BYTES / stride then return bt.ERR_OVERFLOW end
+	local total = (count as u64) * stride
+	if total > dst_buf.size then return bt.ERR_OVERFLOW end
+	if dst_buf.cpu_va > MAX_BYTES - (total - 1) then return bt.ERR_OVERFLOW end
+	if dst_buf.handle.gen ~= 0 then
+		local dst_st = textures.check_owner_handle(dev, _pack(&dst_buf.handle), bt.RES_BUFFER)
+		if dst_st ~= bt.OK then return dst_st end
+	end
+	// Atomic pre-pass: validate every view owner, format, VA and sampler before publishing any descriptor.
+	local i: u32 = 0
+	while i < count do
+		local entry = &bindings[i]
+		if entry.view == 0 then return bt.ERR_INVALID end
+		local view = entry.view as *const bt.TextureView
+		local status = textures.check_owner_handle(dev, _pack(&view.owner), bt.RES_TEXTURE)
+		if status ~= bt.OK then return status end
+		if view.width == 0 or view.height == 0 or view.mip_count == 0 then return bt.ERR_INVALID end
+		if resources.format_info(view.format) == nil then return bt.ERR_INVALID end
+		if view.gpu_va == 0 and view.cpu_va == 0 then return bt.ERR_INVALID end
+		if dev.kind == bt.BACKEND_AMD and view.gpu_va == 0 then return bt.ERR_INVALID end
+		if dev.kind == bt.BACKEND_CPU and textures.cpu_format(view.format) < 0 then return bt.ERR_UNSUPPORTED end
+		if entry.sampler ~= 0 then
+			status = _sampler(entry.sampler as *const bt.SamplerDesc, nil)
+			if status ~= bt.OK then return status end
+		end
+		i = i + 1
+	end
+	i = 0
+	while i < count do
+		local entry = &bindings[i]
+		local view = entry.view as *const bt.TextureView
+		local filter: u32 = bt.FILTER_LINEAR
+		local wrap: u32 = bt.ADDR_CLAMP_EDGE
+		if entry.sampler ~= 0 then
+			local status = encode_sampler(entry.sampler as *const bt.SamplerDesc, &filter, &wrap)
+			if status ~= bt.OK then return status end
+		end
+		local tex_mips = view.mip_count
+		local first_mip: u32 = 0
+		local tex_w = view.width
+		local tex_h = view.height
+		if view.pitch == 0 and view.src_mip_levels > 1 then
+			// Tiled multi-mip allocation: preserve full mip count and pass base_mip via first_mip.
+			tex_mips = view.src_mip_levels
+			first_mip = view.base_mip
+			tex_w = view.width << view.base_mip
+			tex_h = view.height << view.base_mip
+		end
+		local tmp_tex: bt.Texture = {
+			gpu_va = view.gpu_va,
+			cpu_va = view.cpu_va,
+			handle = view.owner,
+			width = tex_w,
+			height = tex_h,
+			pitch = view.pitch,
+			format = view.format,
+			mem = view.mem,
+			mip_levels = tex_mips
+		}
+		local tb: bt.TexBinding = {
+			tex = (&tmp_tex) as u64,
+			filter = filter,
+			wrap = wrap,
+			first_mip = first_mip,
+			mip_count = view.mip_count
+		}
+		local off = (i as u64) * stride
+		local slot_buf: bt.Buffer = {
+			gpu_va = _adjust(dst_buf.gpu_va, off),
+			cpu_va = dst_buf.cpu_va + off,
+			size = dst_buf.size - off,
+			offset = dst_buf.offset + off,
+			handle = dst_buf.handle,
+			mem = dst_buf.mem,
+			..0
+		}
+		local status = textures.write_tex_table(dev, &slot_buf, &tb, 1)
+		if status ~= bt.OK then return status end
+		status = textures.finalize_table_slot(dev, &slot_buf, count - i)
+		if status ~= bt.OK then return status end
+		i = i + 1
+	end
+	return bt.OK
+end
+
+end

@@ -1,0 +1,774 @@
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/resources.asm" as resources
+import "std/bifrost/drivers/textures.asm" as textures
+
+// Milestone 2 checked transfers: buffer <-> image copies, image blits, fills,
+// clears and mip generation over borrowed views. Every operation validates the
+// owner generation, the subresource rectangle (including compressed edge
+// blocks), the pitch/footprint arithmetic and the self-overlap hazard before it
+// touches a single byte, and then writes only the bytes it was asked to write.
+
+// ResKind.BUFFER has no flat FFI alias in types.asm; the enum value is v1 ABI.
+const RES_BUFFER: u32 = 1
+const MAX_BYTES: u64 = 0xFFFFFFFFFFFFFFFF
+const UNORM_MAX: f32 = 255.0
+const INV_UNORM_MAX: f32 = 0.00392156862745098
+
+// Effective geometry of one validated BufferImageCopy.
+struct _CopyGeom
+	depth: u32
+	z0: u32
+	y_block: u32
+	blocks_x: u32
+	blocks_y: u32
+	block_w: u32
+	block_h: u32
+	bpb: u32
+	col_off: u64
+	row_bytes: u64
+	row_pitch: u64
+	slice_pitch: u64
+	end_offset: u64
+	tex_row_pitch: u64
+	tex_slice: u64
+	tex_bytes: u64
+end
+const assert(sizeof(_CopyGeom) == 96)
+
+// Normalized texel so conversion, filtering and clear share one code path.
+struct _Rgba
+	red: f32
+	green: f32
+	blue: f32
+	alpha: f32
+end
+const assert(sizeof(_Rgba) == 16)
+
+region text
+
+function _pack(handle: *const bt.Handle): u64
+	return (handle.id as u64) | ((handle.gen as u64) << 32)
+end
+
+function _fail(diag: *bt.ValidationDiag, status: i32, field: u32, requested: u64, limit: u64): i32
+	if diag ~= nil then diag.* = { status = status, field = field, requested = requested, limit = limit } end
+	return status
+end
+
+// Saturating multiply-add: MAX_BYTES signals a u64 overflow to the caller.
+function _accumulate(total: u64, count: u64, stride: u64): u64
+	if stride ~= 0 and count > MAX_BYTES / stride then return MAX_BYTES end
+	local step = count * stride
+	if step > MAX_BYTES - total then return MAX_BYTES end
+	return total + step
+end
+
+function _blocks_of(extent: u32, block: u32): u64
+	if block == 0 then return 0 end
+	return ((extent as u64) + (block as u64) - 1) / (block as u64)
+end
+
+function _span(base: u64, row: u64, pitch: u64, col: u64): u64
+	local start = _accumulate(base, row, pitch)
+	return _accumulate(start, 1, col)
+end
+
+function _copy_bytes(dst_p: *u8, src_p: *const u8, count: u64)
+	local i: u64 = 0
+	while i < count do
+		dst_p[i] = src_p[i]
+		i = i + 1
+	end
+end
+
+function _linear_format(fmt: u32): u32
+	if fmt == bt.FMT_RGBA8_SRGB then return bt.FMT_RGBA8 end
+	if fmt == bt.FMT_BC1_SRGB then return bt.FMT_BC1 end
+	if fmt == bt.FMT_BC3_SRGB then return bt.FMT_BC3 end
+	if fmt == bt.FMT_BC7_SRGB then return bt.FMT_BC7 end
+	if fmt == bt.FMT_ASTC_4X4_SRGB then return bt.FMT_ASTC_4X4 end
+	return fmt
+end
+
+// Formats the blit path can convert: 8-bit RGBA swizzles and RGBA32F.
+function _convertible(fmt: u32): bool
+	if fmt == bt.FMT_RGBA8 or fmt == bt.FMT_BGRA8 then return true end
+	return fmt == bt.FMT_RGBA8_SRGB or fmt == bt.FMT_RGBA32F
+end
+
+// Formats readable and writable as normalized texels (conversion, filter, clear).
+function _floatable(fmt: u32): bool
+	if _convertible(fmt) then return true end
+	return fmt == bt.FMT_R8 or fmt == bt.FMT_R32F or fmt == bt.FMT_D32F
+end
+
+function _unorm_to_f32(byte: u8): f32
+	return (byte as f32) * INV_UNORM_MAX
+end
+
+function _unorm_from_f32(value: f32): u8
+	if value ~= value then return 0 end
+	if value <= 0.0 then return 0 end
+	if value >= 1.0 then return 255 end
+	local q = ((value * UNORM_MAX) + 0.5) as u32
+	return (q & 0xFF) as u8
+end
+
+function _texel_addr(tex: *const bt.TextureView, bpp: u64, x: u32, y: u32, z: u32): u64
+	local pitch = tex.pitch as u64
+	local slice = pitch * (tex.height as u64)
+	return tex.cpu_va + (z as u64) * slice + (y as u64) * pitch + (x as u64) * bpp
+end
+
+function _read_texel(tex: *const bt.TextureView, bpp: u64, x: u32, y: u32, z: u32, out: *_Rgba)
+	local fmt = tex.format
+	local addr = _texel_addr(tex, bpp, x, y, z)
+	if fmt == bt.FMT_RGBA32F then
+		local words = addr as *const f32
+		out.red = words[0]
+		out.green = words[1]
+		out.blue = words[2]
+		out.alpha = words[3]
+		return
+	end
+	local bytes = addr as *const u8
+	if fmt == bt.FMT_BGRA8 then
+		out.red = _unorm_to_f32(bytes[2])
+		out.green = _unorm_to_f32(bytes[1])
+		out.blue = _unorm_to_f32(bytes[0])
+		out.alpha = _unorm_to_f32(bytes[3])
+		return
+	end
+	if fmt == bt.FMT_RGBA8 or fmt == bt.FMT_RGBA8_SRGB then
+		out.red = _unorm_to_f32(bytes[0])
+		out.green = _unorm_to_f32(bytes[1])
+		out.blue = _unorm_to_f32(bytes[2])
+		out.alpha = _unorm_to_f32(bytes[3])
+		return
+	end
+	if fmt == bt.FMT_R8 then
+		local v = _unorm_to_f32(bytes[0])
+		out.red = v
+		out.green = v
+		out.blue = v
+		out.alpha = 1.0
+		return
+	end
+	local scalar = addr as *const f32
+	local v = scalar[0]
+	out.red = v
+	out.green = v
+	out.blue = v
+	out.alpha = 1.0
+end
+
+function _write_texel(tex: *const bt.TextureView, bpp: u64, x: u32, y: u32, z: u32, texel: *const _Rgba)
+	local fmt = tex.format
+	local addr = _texel_addr(tex, bpp, x, y, z)
+	if fmt == bt.FMT_RGBA32F then
+		local words = addr as *f32
+		words[0] = texel.red
+		words[1] = texel.green
+		words[2] = texel.blue
+		words[3] = texel.alpha
+		return
+	end
+	local bytes = addr as *u8
+	if fmt == bt.FMT_BGRA8 then
+		bytes[0] = _unorm_from_f32(texel.blue)
+		bytes[1] = _unorm_from_f32(texel.green)
+		bytes[2] = _unorm_from_f32(texel.red)
+		bytes[3] = _unorm_from_f32(texel.alpha)
+		return
+	end
+	if fmt == bt.FMT_RGBA8 or fmt == bt.FMT_RGBA8_SRGB then
+		bytes[0] = _unorm_from_f32(texel.red)
+		bytes[1] = _unorm_from_f32(texel.green)
+		bytes[2] = _unorm_from_f32(texel.blue)
+		bytes[3] = _unorm_from_f32(texel.alpha)
+		return
+	end
+	if fmt == bt.FMT_R8 then
+		bytes[0] = _unorm_from_f32(texel.red)
+		return
+	end
+	local scalar = addr as *f32
+	scalar[0] = texel.red
+end
+
+// Nearest texel index for one axis of a scaled blit.
+function _nearest_axis(pos: u32, dst_extent: u32, src_extent: u32): u32
+	if dst_extent == 0 or src_extent == 0 then return 0 end
+	local pick = ((pos as u64) * (src_extent as u64)) / (dst_extent as u64)
+	if pick >= (src_extent as u64) then pick = (src_extent as u64) - 1 end
+	return pick as u32
+end
+
+// Bilinear tap index and weight for one axis, clamp-to-edge at the edges.
+function _axis(pos: u32, dst_extent: u32, src_extent: u32, first: *u32, weight: *f32)
+	local coord = ((pos as f32) + 0.5) * (src_extent as f32) / (dst_extent as f32) - 0.5
+	if coord < 0.0 then coord = 0.0 end
+	local last = (src_extent - 1) as f32
+	if coord > last then coord = last end
+	local index = coord as u32
+	first.* = index
+	weight.* = coord - (index as f32)
+end
+
+// Rectangle bounds, depth extent and block alignment for one subresource region.
+function _check_region(tex: *const bt.TextureView, reg: *const bt.TexRegion, block_w: u32, block_h: u32): i32
+	if reg.width == 0 or reg.height == 0 then return bt.ERR_INVALID end
+	if block_w == 0 or block_h == 0 then return bt.ERR_INVALID end
+	local depth = reg.depth
+	if depth == 0 then depth = 1 end
+	local slices = tex.depth
+	if slices == 0 then slices = 1 end
+	if (reg.z as u64) + (depth as u64) > (slices as u64) then return bt.ERR_INVALID end
+	local x_end = (reg.x as u64) + (reg.width as u64)
+	local y_end = (reg.y as u64) + (reg.height as u64)
+	if x_end > (tex.width as u64) or y_end > (tex.height as u64) then return bt.ERR_INVALID end
+	if (reg.x % block_w) ~= 0 or (reg.y % block_h) ~= 0 then return bt.ERR_INVALID end
+	if (reg.width % block_w) ~= 0 and x_end ~= (tex.width as u64) then return bt.ERR_INVALID end
+	if (reg.height % block_h) ~= 0 and y_end ~= (tex.height as u64) then return bt.ERR_INVALID end
+	return bt.OK
+end
+
+// Byte-column and block-row rectangle overlap for two regions of possibly
+// distinct views over the same backing memory.
+function _views_overlap(src: *const bt.TextureView, dst: *const bt.TextureView, src_reg: *const bt.TexRegion, dst_reg: *const bt.TexRegion): bool
+	local s_base: u64 = 0
+	local d_base: u64 = 0
+	if src.cpu_va ~= 0 and dst.cpu_va ~= 0 then
+		s_base = src.cpu_va
+		d_base = dst.cpu_va
+	elseif src.gpu_va ~= 0 and dst.gpu_va ~= 0 then
+		s_base = src.gpu_va
+		d_base = dst.gpu_va
+	else
+		return false
+	end
+	local s_info = resources.format_info(src.format)
+	local d_info = resources.format_info(dst.format)
+	if s_info == nil or d_info == nil then return false end
+	local s_bw = s_info.block_width as u32
+	local s_bh = s_info.block_height as u32
+	local d_bw = d_info.block_width as u32
+	local d_bh = d_info.block_height as u32
+	if s_bw == 0 or s_bh == 0 or d_bw == 0 or d_bh == 0 then return false end
+	local s_bpb = s_info.bytes_per_block as u64
+	local d_bpb = d_info.bytes_per_block as u64
+	local s_col = ((src_reg.x / s_bw) as u64) * s_bpb
+	local d_col = ((dst_reg.x / d_bw) as u64) * d_bpb
+	local s_len = _blocks_of(src_reg.width, s_bw) * s_bpb
+	local d_len = _blocks_of(dst_reg.width, d_bw) * d_bpb
+	local s_pitch = src.pitch as u64
+	local d_pitch = dst.pitch as u64
+	local s_row0 = (src_reg.y / s_bh) as u64
+	local d_row0 = (dst_reg.y / d_bh) as u64
+	local s_rows = _blocks_of(src_reg.height, s_bh)
+	local d_rows = _blocks_of(dst_reg.height, d_bh)
+	local s_depth = src_reg.depth
+	if s_depth == 0 then s_depth = 1 end
+	local d_depth = dst_reg.depth
+	if d_depth == 0 then d_depth = 1 end
+	if s_base == d_base and s_pitch == d_pitch and s_depth == 1 and d_depth == 1 then
+		if src_reg.z ~= dst_reg.z then return false end
+		if s_row0 + s_rows <= d_row0 or d_row0 + d_rows <= s_row0 then return false end
+		return s_col < (d_col + d_len) and d_col < (s_col + s_len)
+	end
+	local s_slice_rows = _blocks_of(src.height, s_bh)
+	local d_slice_rows = _blocks_of(dst.height, d_bh)
+	local s_first = _accumulate(0, src_reg.z as u64, s_slice_rows)
+	s_first = _accumulate(s_first, s_row0, 1)
+	local s_last = _accumulate(s_first, (s_depth - 1) as u64, s_slice_rows)
+	s_last = _accumulate(s_last, s_rows - 1, 1)
+	local d_first = _accumulate(0, dst_reg.z as u64, d_slice_rows)
+	d_first = _accumulate(d_first, d_row0, 1)
+	local d_last = _accumulate(d_first, (d_depth - 1) as u64, d_slice_rows)
+	d_last = _accumulate(d_last, d_rows - 1, 1)
+	local s0 = _span(s_base, s_first, s_pitch, s_col)
+	local s1 = _span(s_base, s_last, s_pitch, s_col + s_len)
+	local d0 = _span(d_base, d_first, d_pitch, d_col)
+	local d1 = _span(d_base, d_last, d_pitch, d_col + d_len)
+	return s0 < d1 and d0 < s1
+end
+
+// Shared BufferImageCopy validation; fills `geom` when the descriptor is legal.
+function _plan(copy: *const bt.BufferImageCopy, buf: *const bt.BufferView, tex: *const bt.TextureView, geom: *_CopyGeom, diag: *bt.ValidationDiag): i32
+	local box = copy.bounds
+	if box.width == 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_WIDTH, 0, 1) end
+	if box.height == 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_HEIGHT, 0, 1) end
+	local depth = box.depth
+	if depth == 0 then depth = 1 end
+	local limit_depth: u32 = 1
+	if tex.dim == bt.TEX_DIM_3D then limit_depth = tex.depth end
+	if limit_depth == 0 then limit_depth = 1 end
+	local z_end = (box.z as u64) + (depth as u64)
+	if z_end > (limit_depth as u64) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_DEPTH, z_end, limit_depth as u64) end
+	local x_end = (box.x as u64) + (box.width as u64)
+	if x_end > (tex.width as u64) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_WIDTH, x_end, tex.width as u64) end
+	local y_end = (box.y as u64) + (box.height as u64)
+	if y_end > (tex.height as u64) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_HEIGHT, y_end, tex.height as u64) end
+	if copy.aspect ~= 0 and copy.aspect ~= tex.aspect then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ASPECT, copy.aspect as u64, tex.aspect as u64) end
+	local info = resources.format_info(tex.format)
+	if info == nil then return _fail(diag, bt.ERR_INVALID, bt.DIAG_FORMAT, tex.format as u64, 0) end
+	local block_w = info.block_width as u32
+	local block_h = info.block_height as u32
+	local bpb = info.bytes_per_block as u32
+	if block_w == 0 or block_h == 0 or bpb == 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_FORMAT, tex.format as u64, 0) end
+	// Block-compressed formats only address whole blocks, except from the last
+	// block row/column, where a partial edge block is legal.
+	if (box.x % block_w) ~= 0 or (box.y % block_h) ~= 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_REGION, box.x as u64, block_w as u64) end
+	if (box.width % block_w) ~= 0 and x_end ~= (tex.width as u64) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_WIDTH, box.width as u64, block_w as u64) end
+	if (box.height % block_h) ~= 0 and y_end ~= (tex.height as u64) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_HEIGHT, box.height as u64, block_h as u64) end
+	local blocks_x = _blocks_of(box.width, block_w)
+	local blocks_y = _blocks_of(box.height, block_h)
+	local row_bytes = blocks_x * (bpb as u64)
+	local row_pitch = copy.buf_row_pitch as u64
+	if copy.buf_row_pitch == 0 then
+		row_pitch = row_bytes
+	elseif row_pitch < row_bytes then
+		return _fail(diag, bt.ERR_INVALID, bt.DIAG_PITCH, row_pitch, row_bytes)
+	end
+	if row_pitch ~= 0 and blocks_y > MAX_BYTES / row_pitch then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_SIZE, blocks_y, row_pitch) end
+	local min_slice = row_pitch * blocks_y
+	local slice_pitch = copy.buf_slice_pitch as u64
+	if copy.buf_slice_pitch == 0 then
+		slice_pitch = min_slice
+	elseif slice_pitch < min_slice then
+		return _fail(diag, bt.ERR_INVALID, bt.DIAG_PITCH, slice_pitch, min_slice)
+	end
+	local total = _accumulate(copy.buf_offset, (depth - 1) as u64, slice_pitch)
+	total = _accumulate(total, blocks_y - 1, row_pitch)
+	if row_bytes > MAX_BYTES - total then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_SIZE, total, buf.byte_size) end
+	total = total + row_bytes
+	if total > buf.byte_size then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SIZE, total, buf.byte_size) end
+	local tex_row_bytes = _blocks_of(tex.width, block_w) * (bpb as u64)
+	if tex_row_bytes > 0xFFFFFFFF then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_PITCH, tex_row_bytes, 0xFFFFFFFF) end
+	if (tex.pitch as u64) < tex_row_bytes then return _fail(diag, bt.ERR_INVALID, bt.DIAG_PITCH, tex.pitch as u64, tex_row_bytes) end
+	local tex_row_pitch = tex.pitch as u64
+	local tex_slice = tex_row_pitch * _blocks_of(tex.height, block_h)
+	local slices = tex.depth
+	if slices == 0 then slices = 1 end
+	if slices > 1 and tex_slice > MAX_BYTES / (slices as u64) then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_SIZE, tex_slice, slices as u64) end
+	geom.depth = depth
+	geom.z0 = box.z
+	geom.y_block = box.y / block_h
+	geom.blocks_x = blocks_x as u32
+	geom.blocks_y = blocks_y as u32
+	geom.block_w = block_w
+	geom.block_h = block_h
+	geom.bpb = bpb
+	geom.col_off = ((box.x / block_w) as u64) * (bpb as u64)
+	geom.row_bytes = row_bytes
+	geom.row_pitch = row_pitch
+	geom.slice_pitch = slice_pitch
+	geom.end_offset = total
+	geom.tex_row_pitch = tex_row_pitch
+	geom.tex_slice = tex_slice
+	geom.tex_bytes = tex_slice * (slices as u64)
+	return bt.OK
+end
+
+function _buffer_overlap(buf: *const bt.BufferView, tex: *const bt.TextureView, copy: *const bt.BufferImageCopy, geom: *const _CopyGeom): i32
+	if buf.cpu_va > MAX_BYTES - geom.end_offset then return bt.ERR_OVERFLOW end
+	if tex.cpu_va > MAX_BYTES - geom.tex_bytes then return bt.ERR_OVERFLOW end
+	local buf_start = buf.cpu_va + copy.buf_offset
+	local buf_end = buf.cpu_va + geom.end_offset
+	local tex_end = tex.cpu_va + geom.tex_bytes
+	if buf_start < buf_end and tex.cpu_va < tex_end then
+		if buf_start < tex_end and tex.cpu_va < buf_end then return bt.ERR_HAZARD end
+	end
+	return bt.OK
+end
+
+// Checked buffer -> image subresource copy descriptor validation.
+export function validate_buffer_image_copy(caps: *const bt.Caps, buf: *const bt.BufferView, tex: *const bt.TextureView, copy: *const bt.BufferImageCopy, diag: *bt.ValidationDiag): i32
+	if diag ~= nil then diag.* = { ..0 } end
+	if caps == nil or buf == nil or tex == nil or copy == nil then return _fail(diag, bt.ERR_INVALID, bt.DIAG_HANDLE, 0, 1) end
+	local geom: _CopyGeom
+	return _plan(copy, buf, tex, &geom, diag)
+end
+
+// Checked image blit descriptor validation.
+export function validate_image_blit(caps: *const bt.Caps, src: *const bt.TextureView, dst: *const bt.TextureView, blit: *const bt.ImageBlit, diag: *bt.ValidationDiag): i32
+	if diag ~= nil then diag.* = { ..0 } end
+	if caps == nil or src == nil or dst == nil or blit == nil then return _fail(diag, bt.ERR_INVALID, bt.DIAG_HANDLE, 0, 1) end
+	local s_info = resources.format_info(src.format)
+	if s_info == nil then return _fail(diag, bt.ERR_INVALID, bt.DIAG_FORMAT, src.format as u64, 0) end
+	local d_info = resources.format_info(dst.format)
+	if d_info == nil then return _fail(diag, bt.ERR_INVALID, bt.DIAG_FORMAT, dst.format as u64, 0) end
+	// Blits resolve blocks into texels: block-compressed formats are not blittable.
+	if s_info.block_width > 1 or s_info.block_height > 1 or d_info.block_width > 1 or d_info.block_height > 1 then
+		return _fail(diag, bt.ERR_UNSUPPORTED, bt.DIAG_FORMAT, src.format as u64, dst.format as u64)
+	end
+	local status = _check_region(src, &blit.src_region, 1, 1)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_REGION, blit.src_region.width as u64, src.width as u64) end
+	status = _check_region(dst, &blit.dst_region, 1, 1)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_REGION, blit.dst_region.width as u64, dst.width as u64) end
+	local s_depth = blit.src_region.depth
+	if s_depth == 0 then s_depth = 1 end
+	local d_depth = blit.dst_region.depth
+	if d_depth == 0 then d_depth = 1 end
+	if s_depth ~= d_depth then return _fail(diag, bt.ERR_UNSUPPORTED, bt.DIAG_DEPTH, s_depth as u64, d_depth as u64) end
+	if blit.src_aspect ~= 0 and blit.src_aspect ~= src.aspect then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ASPECT, blit.src_aspect as u64, src.aspect as u64) end
+	if blit.dst_aspect ~= 0 and blit.dst_aspect ~= dst.aspect then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ASPECT, blit.dst_aspect as u64, dst.aspect as u64) end
+	if src.aspect ~= dst.aspect then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ASPECT, dst.aspect as u64, src.aspect as u64) end
+	if blit.filter ~= bt.FILTER_NEAREST and blit.filter ~= bt.FILTER_LINEAR then
+		return _fail(diag, bt.ERR_INVALID, bt.DIAG_SAMPLER, blit.filter as u64, bt.FILTER_LINEAR as u64)
+	end
+	if (blit.flags & bt.XFER_CONVERT) == 0 then
+		if src.format ~= dst.format then return _fail(diag, bt.ERR_INVALID, bt.DIAG_FORMAT, dst.format as u64, src.format as u64) end
+	elseif not _convertible(src.format) or not _convertible(dst.format) then
+		return _fail(diag, bt.ERR_UNSUPPORTED, bt.DIAG_FORMAT, dst.format as u64, src.format as u64)
+	end
+	local s_row = (src.width as u64) * (s_info.bytes_per_block as u64)
+	if src.pitch == 0 or (src.pitch as u64) < s_row then return _fail(diag, bt.ERR_INVALID, bt.DIAG_PITCH, src.pitch as u64, s_row) end
+	local d_row = (dst.width as u64) * (d_info.bytes_per_block as u64)
+	if dst.pitch == 0 or (dst.pitch as u64) < d_row then return _fail(diag, bt.ERR_INVALID, bt.DIAG_PITCH, dst.pitch as u64, d_row) end
+	// Checked address bounds on CPU-mapped views before overlap/execution
+	if src.cpu_va ~= 0 then
+		local s_slices = src.depth
+		if s_slices == 0 then s_slices = 1 end
+		local s_slice = (src.pitch as u64) * (src.height as u64)
+		if s_slice > 0 and (s_slices as u64) > (MAX_BYTES - src.cpu_va) / s_slice then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_SIZE, s_slice, s_slices as u64) end
+	end
+	if dst.cpu_va ~= 0 then
+		local d_slices = dst.depth
+		if d_slices == 0 then d_slices = 1 end
+		local d_slice = (dst.pitch as u64) * (dst.height as u64)
+		if d_slice > 0 and (d_slices as u64) > (MAX_BYTES - dst.cpu_va) / d_slice then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_SIZE, d_slice, d_slices as u64) end
+	end
+	if _views_overlap(src, dst, &blit.src_region, &blit.dst_region) then return _fail(diag, bt.ERR_HAZARD, bt.DIAG_OVERLAP, src.cpu_va, dst.cpu_va) end
+	return bt.OK
+end
+
+export function copy_buffer_to_view(dev: *const bt.Device, buf: *const bt.BufferView, tex: *const bt.TextureView, copy: *const bt.BufferImageCopy): i32
+	if dev == nil or buf == nil or tex == nil or copy == nil then return bt.ERR_INVALID end
+	local status = textures.check_owner_handle(dev, _pack(&buf.owner), RES_BUFFER)
+	if status ~= bt.OK then return status end
+	status = textures.check_owner_handle(dev, _pack(&tex.owner), bt.RES_TEXTURE)
+	if status ~= bt.OK then return status end
+	if buf.cpu_va == 0 or tex.cpu_va == 0 then return bt.ERR_INVALID end
+	local caps: bt.Caps = { kind = dev.kind, ..0 }
+	status = validate_buffer_image_copy(&caps, buf, tex, copy, nil)
+	if status ~= bt.OK then return status end
+	local geom: _CopyGeom
+	status = _plan(copy, buf, tex, &geom, nil)
+	if status ~= bt.OK then return status end
+	status = _buffer_overlap(buf, tex, copy, &geom)
+	if status ~= bt.OK then return status end
+	local slices = geom.depth as u64
+	local rows = geom.blocks_y as u64
+	local step: u64 = 0
+	while step < slices do
+		local row: u64 = 0
+		while row < rows do
+			local dst_addr = tex.cpu_va + ((geom.z0 as u64) + step) * geom.tex_slice + ((geom.y_block as u64) + row) * geom.tex_row_pitch + geom.col_off
+			local src_addr = buf.cpu_va + copy.buf_offset + step * geom.slice_pitch + row * geom.row_pitch
+			_copy_bytes(dst_addr as *u8, src_addr as *const u8, geom.row_bytes)
+			row = row + 1
+		end
+		step = step + 1
+	end
+	return bt.OK
+end
+
+export function copy_view_to_buffer(dev: *const bt.Device, tex: *const bt.TextureView, buf: *const bt.BufferView, copy: *const bt.BufferImageCopy): i32
+	if dev == nil or buf == nil or tex == nil or copy == nil then return bt.ERR_INVALID end
+	local status = textures.check_owner_handle(dev, _pack(&tex.owner), bt.RES_TEXTURE)
+	if status ~= bt.OK then return status end
+	status = textures.check_owner_handle(dev, _pack(&buf.owner), RES_BUFFER)
+	if status ~= bt.OK then return status end
+	if buf.cpu_va == 0 or tex.cpu_va == 0 then return bt.ERR_INVALID end
+	local caps: bt.Caps = { kind = dev.kind, ..0 }
+	status = validate_buffer_image_copy(&caps, buf, tex, copy, nil)
+	if status ~= bt.OK then return status end
+	local geom: _CopyGeom
+	status = _plan(copy, buf, tex, &geom, nil)
+	if status ~= bt.OK then return status end
+	status = _buffer_overlap(buf, tex, copy, &geom)
+	if status ~= bt.OK then return status end
+	local slices = geom.depth as u64
+	local rows = geom.blocks_y as u64
+	local step: u64 = 0
+	while step < slices do
+		local row: u64 = 0
+		while row < rows do
+			local src_addr = tex.cpu_va + ((geom.z0 as u64) + step) * geom.tex_slice + ((geom.y_block as u64) + row) * geom.tex_row_pitch + geom.col_off
+			local dst_addr = buf.cpu_va + copy.buf_offset + step * geom.slice_pitch + row * geom.row_pitch
+			_copy_bytes(dst_addr as *u8, src_addr as *const u8, geom.row_bytes)
+			row = row + 1
+		end
+		step = step + 1
+	end
+	return bt.OK
+end
+
+export function copy_view_to_view(dev: *const bt.Device, src: *const bt.TextureView, dst: *const bt.TextureView, src_reg: *const bt.TexRegion, dst_reg: *const bt.TexRegion, flags: u32): i32
+	if dev == nil or src == nil or dst == nil or src_reg == nil or dst_reg == nil then return bt.ERR_INVALID end
+	local status = textures.check_owner_handle(dev, _pack(&src.owner), bt.RES_TEXTURE)
+	if status ~= bt.OK then return status end
+	status = textures.check_owner_handle(dev, _pack(&dst.owner), bt.RES_TEXTURE)
+	if status ~= bt.OK then return status end
+	if src.cpu_va == 0 or dst.cpu_va == 0 then return bt.ERR_INVALID end
+	local s_info = resources.format_info(src.format)
+	local d_info = resources.format_info(dst.format)
+	if s_info == nil or d_info == nil then return bt.ERR_INVALID end
+	local s_bw = s_info.block_width as u32
+	local s_bh = s_info.block_height as u32
+	local d_bw = d_info.block_width as u32
+	local d_bh = d_info.block_height as u32
+	status = _check_region(src, src_reg, s_bw, s_bh)
+	if status ~= bt.OK then return status end
+	status = _check_region(dst, dst_reg, d_bw, d_bh)
+	if status ~= bt.OK then return status end
+	local s_depth = src_reg.depth
+	if s_depth == 0 then s_depth = 1 end
+	local d_depth = dst_reg.depth
+	if d_depth == 0 then d_depth = 1 end
+	if src_reg.width ~= dst_reg.width or src_reg.height ~= dst_reg.height or s_depth ~= d_depth then return bt.ERR_INVALID end
+	// A view-to-view copy moves whole blocks, so both sides need one block layout.
+	if s_bw ~= d_bw or s_bh ~= d_bh or s_info.bytes_per_block ~= d_info.bytes_per_block then return bt.ERR_UNSUPPORTED end
+	if src.format ~= dst.format then
+		if (flags & bt.XFER_CONVERT) == 0 then return bt.ERR_INVALID end
+		if _linear_format(src.format) ~= _linear_format(dst.format) then return bt.ERR_UNSUPPORTED end
+	end
+	local s_bpb = s_info.bytes_per_block as u64
+	local d_bpb = d_info.bytes_per_block as u64
+	local s_pitch = src.pitch as u64
+	local d_pitch = dst.pitch as u64
+	if s_pitch == 0 or d_pitch == 0 then return bt.ERR_UNSUPPORTED end
+	if s_pitch < _blocks_of(src.width, s_bw) * s_bpb then return bt.ERR_INVALID end
+	if d_pitch < _blocks_of(dst.width, d_bw) * d_bpb then return bt.ERR_INVALID end
+	local s_slice = s_pitch * _blocks_of(src.height, s_bh)
+	local d_slice = d_pitch * _blocks_of(dst.height, d_bh)
+	local s_slices = src.depth
+	if s_slices == 0 then s_slices = 1 end
+	local d_slices = dst.depth
+	if d_slices == 0 then d_slices = 1 end
+	if s_slice > 0 and (s_slices as u64) > (MAX_BYTES - src.cpu_va) / s_slice then return bt.ERR_OVERFLOW end
+	if d_slice > 0 and (d_slices as u64) > (MAX_BYTES - dst.cpu_va) / d_slice then return bt.ERR_OVERFLOW end
+	if _views_overlap(src, dst, src_reg, dst_reg) then return bt.ERR_HAZARD end
+	local row_bytes = _blocks_of(src_reg.width, s_bw) * s_bpb
+	local s_col = ((src_reg.x / s_bw) as u64) * s_bpb
+	local d_col = ((dst_reg.x / d_bw) as u64) * d_bpb
+	local s_y0 = (src_reg.y / s_bh) as u64
+	local d_y0 = (dst_reg.y / d_bh) as u64
+	local rows = _blocks_of(src_reg.height, s_bh)
+	local step: u32 = 0
+	while step < s_depth do
+		local row: u64 = 0
+		while row < rows do
+			local dst_addr = dst.cpu_va + ((dst_reg.z as u64) + (step as u64)) * d_slice + (d_y0 + row) * d_pitch + d_col
+			local src_addr = src.cpu_va + ((src_reg.z as u64) + (step as u64)) * s_slice + (s_y0 + row) * s_pitch + s_col
+			_copy_bytes(dst_addr as *u8, src_addr as *const u8, row_bytes)
+			row = row + 1
+		end
+		step = step + 1
+	end
+	return bt.OK
+end
+
+export function fill_buffer_view(dev: *const bt.Device, buf: *const bt.BufferView, value: u32): i32
+	if dev == nil or buf == nil then return bt.ERR_INVALID end
+	local status = textures.check_owner_handle(dev, _pack(&buf.owner), RES_BUFFER)
+	if status ~= bt.OK then return status end
+	if buf.cpu_va == 0 or buf.byte_size == 0 then return bt.ERR_INVALID end
+	if (buf.byte_size & 3) ~= 0 or (buf.cpu_va & 3) ~= 0 then return bt.ERR_INVALID end
+	local words = buf.cpu_va as *u32
+	local count = buf.byte_size >> 2
+	local i: u64 = 0
+	while i < count do
+		words[i] = value
+		i = i + 1
+	end
+	return bt.OK
+end
+
+export function clear_view(dev: *const bt.Device, tex: *const bt.TextureView, reg: *const bt.TexRegion, red: f32, green: f32, blue: f32, alpha: f32): i32
+	if dev == nil or tex == nil then return bt.ERR_INVALID end
+	local status = textures.check_owner_handle(dev, _pack(&tex.owner), bt.RES_TEXTURE)
+	if status ~= bt.OK then return status end
+	if tex.cpu_va == 0 then return bt.ERR_INVALID end
+	local info = resources.format_info(tex.format)
+	if info == nil then return bt.ERR_INVALID end
+	if info.block_width ~= 1 or info.block_height ~= 1 then return bt.ERR_UNSUPPORTED end
+	if not _floatable(tex.format) then return bt.ERR_UNSUPPORTED end
+	local bpp = info.bytes_per_block as u64
+	local x0: u32 = 0
+	local y0: u32 = 0
+	local z0: u32 = 0
+	local width = tex.width
+	local height = tex.height
+	local slices = tex.depth
+	if slices == 0 then slices = 1 end
+	if reg ~= nil then
+		if reg.width == 0 or reg.height == 0 then return bt.ERR_INVALID end
+		local limit: u32 = tex.depth
+		if limit == 0 then limit = 1 end
+		slices = reg.depth
+		if slices == 0 then slices = 1 end
+		if (reg.x as u64) + (reg.width as u64) > (tex.width as u64) then return bt.ERR_INVALID end
+		if (reg.y as u64) + (reg.height as u64) > (tex.height as u64) then return bt.ERR_INVALID end
+		if (reg.z as u64) + (slices as u64) > (limit as u64) then return bt.ERR_INVALID end
+		x0 = reg.x
+		y0 = reg.y
+		z0 = reg.z
+		width = reg.width
+		height = reg.height
+	end
+	if width == 0 or height == 0 then return bt.ERR_INVALID end
+	if red ~= red or green ~= green or blue ~= blue or alpha ~= alpha then return bt.ERR_INVALID end
+	if tex.pitch == 0 or (tex.pitch as u64) < (tex.width as u64) * bpp then return bt.ERR_INVALID end
+	local total_slices = tex.depth
+	if total_slices == 0 then total_slices = 1 end
+	local slice_bytes = (tex.pitch as u64) * (tex.height as u64)
+	if slice_bytes > 0 and (total_slices as u64) > (MAX_BYTES - tex.cpu_va) / slice_bytes then return bt.ERR_OVERFLOW end
+	local color: _Rgba = { red = red, green = green, blue = blue, alpha = alpha }
+	local sz: u32 = 0
+	while sz < slices do
+		local ry: u32 = 0
+		while ry < height do
+			local rx: u32 = 0
+			while rx < width do
+				_write_texel(tex, bpp, x0 + rx, y0 + ry, z0 + sz, &color)
+				rx = rx + 1
+			end
+			ry = ry + 1
+		end
+		sz = sz + 1
+	end
+	return bt.OK
+end
+
+export function blit_view(dev: *const bt.Device, src: *const bt.TextureView, dst: *const bt.TextureView, blit: *const bt.ImageBlit): i32
+	if dev == nil or src == nil or dst == nil or blit == nil then return bt.ERR_INVALID end
+	local status = textures.check_owner_handle(dev, _pack(&src.owner), bt.RES_TEXTURE)
+	if status ~= bt.OK then return status end
+	status = textures.check_owner_handle(dev, _pack(&dst.owner), bt.RES_TEXTURE)
+	if status ~= bt.OK then return status end
+	if src.cpu_va == 0 or dst.cpu_va == 0 then return bt.ERR_INVALID end
+	local caps: bt.Caps = { kind = dev.kind, ..0 }
+	status = validate_image_blit(&caps, src, dst, blit, nil)
+	if status ~= bt.OK then return status end
+	local linear = blit.filter == bt.FILTER_LINEAR or (blit.flags & bt.XFER_FILTER_LINEAR) ~= 0
+	if blit.filter > bt.FILTER_LINEAR and (blit.flags & bt.XFER_FILTER_LINEAR) == 0 then return bt.ERR_UNSUPPORTED end
+	local s_info = resources.format_info(src.format)
+	local d_info = resources.format_info(dst.format)
+	if s_info == nil or d_info == nil then return bt.ERR_INVALID end
+	local s_bpp = s_info.bytes_per_block as u64
+	local d_bpp = d_info.bytes_per_block as u64
+	local src_reg = blit.src_region
+	local dst_reg = blit.dst_region
+	local src_w = src_reg.width
+	local src_h = src_reg.height
+	local dst_w = dst_reg.width
+	local dst_h = dst_reg.height
+	local slices = dst_reg.depth
+	if slices == 0 then slices = 1 end
+	if (blit.flags & bt.XFER_CONVERT) == 0 and src.format == dst.format then
+		// Bit copy: identical texel layouts, nearest mapping only.
+		if linear then
+			if not _floatable(src.format) then return bt.ERR_UNSUPPORTED end
+		else
+			local step: u32 = 0
+			while step < slices do
+				local py: u32 = 0
+				while py < dst_h do
+					local sy = src_reg.y + _nearest_axis(py, dst_h, src_h)
+					local px: u32 = 0
+					while px < dst_w do
+						local sx = src_reg.x + _nearest_axis(px, dst_w, src_w)
+						local dst_addr = _texel_addr(dst, d_bpp, dst_reg.x + px, dst_reg.y + py, dst_reg.z + step)
+						local src_addr = _texel_addr(src, s_bpp, sx, sy, src_reg.z + step)
+						_copy_bytes(dst_addr as *u8, src_addr as *const u8, d_bpp)
+						px = px + 1
+					end
+					py = py + 1
+				end
+				step = step + 1
+			end
+			return bt.OK
+		end
+	end
+	if not _floatable(src.format) or not _floatable(dst.format) then return bt.ERR_UNSUPPORTED end
+	local step: u32 = 0
+	while step < slices do
+		local py: u32 = 0
+		while py < dst_h do
+			local px: u32 = 0
+			while px < dst_w do
+				local color: _Rgba = { ..0 }
+				if linear then
+					local i0: u32 = 0
+					local j0: u32 = 0
+					local wgt_x: f32 = 0.0
+					local wgt_y: f32 = 0.0
+					_axis(px, dst_w, src_w, &i0, &wgt_x)
+					_axis(py, dst_h, src_h, &j0, &wgt_y)
+					local i1 = i0
+					if (i0 + 1) < src_w then i1 = i0 + 1 end
+					local j1 = j0
+					if (j0 + 1) < src_h then j1 = j0 + 1 end
+					local p00: _Rgba = { ..0 }
+					local p10: _Rgba = { ..0 }
+					local p01: _Rgba = { ..0 }
+					local p11: _Rgba = { ..0 }
+					_read_texel(src, s_bpp, src_reg.x + i0, src_reg.y + j0, src_reg.z + step, &p00)
+					_read_texel(src, s_bpp, src_reg.x + i1, src_reg.y + j0, src_reg.z + step, &p10)
+					_read_texel(src, s_bpp, src_reg.x + i0, src_reg.y + j1, src_reg.z + step, &p01)
+					_read_texel(src, s_bpp, src_reg.x + i1, src_reg.y + j1, src_reg.z + step, &p11)
+					local w00 = (1.0 - wgt_x) * (1.0 - wgt_y)
+					local w10 = wgt_x * (1.0 - wgt_y)
+					local w01 = (1.0 - wgt_x) * wgt_y
+					local w11 = wgt_x * wgt_y
+					color.red = p00.red * w00 + p10.red * w10 + p01.red * w01 + p11.red * w11
+					color.green = p00.green * w00 + p10.green * w10 + p01.green * w01 + p11.green * w11
+					color.blue = p00.blue * w00 + p10.blue * w10 + p01.blue * w01 + p11.blue * w11
+					color.alpha = p00.alpha * w00 + p10.alpha * w10 + p01.alpha * w01 + p11.alpha * w11
+				else
+					local sx = src_reg.x + _nearest_axis(px, dst_w, src_w)
+					local sy = src_reg.y + _nearest_axis(py, dst_h, src_h)
+					_read_texel(src, s_bpp, sx, sy, src_reg.z + step, &color)
+				end
+				_write_texel(dst, d_bpp, dst_reg.x + px, dst_reg.y + py, dst_reg.z + step, &color)
+				px = px + 1
+			end
+			py = py + 1
+		end
+		step = step + 1
+	end
+	return bt.OK
+end
+
+export function generate_view_mips(dev: *const bt.Device, mips: *const bt.TextureView, mip_count: u32, filter: u32): i32
+	if dev == nil or mips == nil or mip_count == 0 then return bt.ERR_INVALID end
+	local status = textures.check_owner_handle(dev, _pack(&mips.owner), bt.RES_TEXTURE)
+	if status ~= bt.OK then return status end
+	if mip_count == 1 then return bt.OK end
+	local i: u32 = 0
+	while (i + 1) < mip_count do
+		local upper: *const bt.TextureView = &mips[i]
+		local lower: *const bt.TextureView = &mips[i + 1]
+		local s_slices = upper.depth
+		if s_slices == 0 then s_slices = 1 end
+		local d_slices = lower.depth
+		if d_slices == 0 then d_slices = 1 end
+		local src_reg: bt.TexRegion = { width = upper.width, height = upper.height, depth = s_slices, ..0 }
+		local dst_reg: bt.TexRegion = { width = lower.width, height = lower.height, depth = d_slices, ..0 }
+		local blit: bt.ImageBlit = { ..0 }
+		blit.src_region = src_reg
+		blit.dst_region = dst_reg
+		blit.filter = filter
+		blit.flags = bt.XFER_BIT_COPY
+		status = blit_view(dev, upper, lower, &blit)
+		if status ~= bt.OK then return status end
+		i = i + 1
+	end
+	return bt.OK
+end
+
+end

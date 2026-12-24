@@ -10,6 +10,8 @@ import "resources.asm" as res
 import "drivers/textures.asm" as textures
 import "bindings.asm" as bindings
 import "caps.asm" as caps_q
+import "views.asm" as views
+import "transfers_ops.asm" as xfer
 
 alias bind_programs = res.bind_programs
 alias format_info = res.format_info
@@ -19,6 +21,25 @@ alias query_queues = caps_q.query_queues
 alias query_surface_modes = caps_q.query_surface_modes
 alias validate_texture = caps_q.validate_texture
 alias validate_buffer = caps_q.validate_buffer
+alias subresource_footprint = views.subresource_footprint
+alias slice_slab = views.slice_slab
+alias buffer_view = views.buffer_view
+alias texture_view = views.texture_view
+alias validate_sampler = views.validate_sampler
+alias encode_sampler = views.encode_sampler
+alias cube_face_uv = views.cube_face_uv
+alias cube_dir_face = views.cube_dir_face
+alias write_view_table = views.write_view_table
+alias check_owner_handle = textures.check_owner_handle
+alias validate_buffer_image_copy = xfer.validate_buffer_image_copy
+alias validate_image_blit = xfer.validate_image_blit
+alias copy_buffer_to_view = xfer.copy_buffer_to_view
+alias copy_view_to_buffer = xfer.copy_view_to_buffer
+alias copy_view_to_view = xfer.copy_view_to_view
+alias blit_view = xfer.blit_view
+alias fill_buffer_view = xfer.fill_buffer_view
+alias clear_view = xfer.clear_view
+alias generate_view_mips = xfer.generate_view_mips
 alias _copy = res._copy
 alias linear_mip_total_bytes = res.linear_mip_total_bytes
 alias tex_mip_layout = textures.tex_mip_layout
@@ -467,6 +488,8 @@ contract cb_ops_1
 					emit_once textures.text
 					emit_once bindings.text
 					emit_once caps_q.text
+					emit_once views.text
+					emit_once xfer.text
 
 				_zero:
 					do

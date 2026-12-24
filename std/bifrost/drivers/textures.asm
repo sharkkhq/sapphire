@@ -22,6 +22,7 @@ contract upload_tex_mip
 	stack_net 0
 end
 
+// hydro: function cpu_format(fmt: u32): i32
 contract cpu_format
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -66,6 +67,32 @@ contract write_tex_table
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 512
+	stack_net 0
+end
+
+contract cb_check_handle
+	callback
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function check_owner_handle(dev: *const bt.Device, handle: u64, expect_kind: u32): i32
+contract check_owner_handle
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 64
+	stack_net 0
+end
+
+// hydro: function finalize_table_slot(dev: *const bt.Device, slot_buf: *const bt.Buffer, remaining: u32): i32
+contract finalize_table_slot
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.t0, abi.t1, flags
+	stack_max 0
 	stack_net 0
 end
 
@@ -1000,13 +1027,83 @@ write_tex_table:
 					if a3:32 >u 4 then
 						a3:32 = 4
 					end
-					// samp[0]: CLAMP | DISABLE_CUBE_WRAP | MAX_ANISO_RATIO[11:9] | ANISO_THRESHOLD[18:16] | ANISO_BIAS[26:21]
-					t0:32 = mem32[stack + frame.wrp]
-					t0:32 &= 1
-					if t0:32 == bt.Wrap.CLAMP then
-						movi @t0:32, (1 << 28) | 2 | (2 << 3) | (2 << 6)
+					// samp[0]: CLAMP_X[2:0] | CLAMP_Y[5:3] | CLAMP_Z[8:6] | MAX_ANISO_RATIO[11:9] | DEPTH_COMPARE[14:12] | DISABLE_CUBE_WRAP(1<<28)
+					// Extended wrap encoding (bit 31 set): u[3:0] | v[7:4] | w[11:8] | border[15:12] | compare[19:16]
+					t1:32 = mem32[stack + frame.wrp]
+					a0:32 = t1:32
+					a0:32 >>= 31
+					if a0:32 == 0 then
+						t1:32 &= 1
+						if t1:32 == bt.Wrap.CLAMP then
+							movi @t0:32, (1 << 28) | 2 | (2 << 3) | (2 << 6)
+						else
+							movi @t0:32, 1 << 28
+						end
+						a0:32 = 0
+						mem32[a1 + 44] = a0:32
 					else
 						movi @t0:32, 1 << 28
+						// U axis -> SQ_TEX_CLAMP: 0=WRAP, 1=CLAMP_LAST(2), 2=MIRROR(1), 3=CLAMP_BORDER(6), 4=MIRROR_ONCE(3)
+						a0:32 = t1:32
+						a0:32 &= 15
+						if a0:32 == 1 then
+							a0:32 = 2
+						elseif a0:32 == 2 then
+							a0:32 = 1
+						elseif a0:32 == 3 then
+							a0:32 = 6
+						elseif a0:32 == 4 then
+							a0:32 = 3
+						else
+							a0:32 = 0
+						end
+						t0:32 |= a0:32
+						// V axis
+						a0:32 = t1:32
+						a0:32 >>= 4
+						a0:32 &= 15
+						if a0:32 == 1 then
+							a0:32 = 2
+						elseif a0:32 == 2 then
+							a0:32 = 1
+						elseif a0:32 == 3 then
+							a0:32 = 6
+						elseif a0:32 == 4 then
+							a0:32 = 3
+						else
+							a0:32 = 0
+						end
+						a0:32 <<= 3
+						t0:32 |= a0:32
+						// W axis
+						a0:32 = t1:32
+						a0:32 >>= 8
+						a0:32 &= 15
+						if a0:32 == 1 then
+							a0:32 = 2
+						elseif a0:32 == 2 then
+							a0:32 = 1
+						elseif a0:32 == 3 then
+							a0:32 = 6
+						elseif a0:32 == 4 then
+							a0:32 = 3
+						else
+							a0:32 = 0
+						end
+						a0:32 <<= 6
+						t0:32 |= a0:32
+						// DEPTH_COMPARE_FUNC[14:12]
+						a0:32 = t1:32
+						a0:32 >>= 16
+						a0:32 &= 7
+						a0:32 <<= 12
+						t0:32 |= a0:32
+						// BORDER_COLOR_TYPE[31:30] in samp[3]
+						a0:32 = t1:32
+						a0:32 >>= 12
+						a0:32 &= 3
+						a0:32 <<= 30
+						mem32[a1 + 44] = a0:32
 					end
 					if a3:32 >u 0 then
 						t1:32 = a3:32
@@ -1161,6 +1258,106 @@ write_tex_table:
 			r0 = bt.Status.OK
 			.done:
 		end
+		ret
+	end
+
+// Portable generational handle validation across CPU, AMD, SIM and ResTable-backed drivers.
+check_owner_handle:
+	do
+		let dev @ abi.arg0, h @ abi.arg1, kind @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			if dev == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			t0:32 = mem32[dev + bt.Device.lost]
+			if t0:32 ~= 0 then
+				r0 = bt.Status.LOST
+				goto .done
+			end
+			t0:32 = mem32[dev + bt.Device.kind]
+			if t0:32 == bt.BackendKind.CPU then
+				t0 = mem64[dev + bt.Device.aux0]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				invoke_ind @t0 // advise:contract cb_check_handle
+				goto .done
+			end
+			t0 = mem64[dev + bt.Device.res_table]
+			if t0 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			t1 := h
+			t1 >>= 32 // gen
+			if t1:32 == 0 then
+				r0 = bt.Status.STALE
+				goto .done
+			end
+			h:32 = h:32 // id (zero-extended)
+			r0:32 = mem32[t0 + bt.ResTable.bump]
+			if h >=u r0 then
+				r0 = bt.Status.STALE
+				goto .done
+			end
+			r0 = mem64[t0 + bt.ResTable.slots]
+			if r0 == 0 then
+				r0 = bt.Status.STALE
+				goto .done
+			end
+			movi @t0, bt.ResSlot.SIZE
+			t0 *= h
+			r0 += t0
+			t0:32 = mem32[r0 + bt.ResSlot.gen]
+			if t0:32 ~= t1:32 then
+				r0 = bt.Status.STALE
+				goto .done
+			end
+			t0:32 = mem32[r0 + bt.ResSlot.kind]
+			if t0:32 == bt.ResKind.NONE then
+				r0 = bt.Status.STALE
+				goto .done
+			end
+			if kind:32 ~= 0 then
+				if t0:32 ~= kind:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+			end
+			r0 = bt.Status.OK
+			.done:
+		end
+		ret
+	end
+
+// Update driver-private remaining-slot metadata after single-slot encoding.
+finalize_table_slot:
+	do
+		let dev @ abi.arg0, slot_buf @ abi.arg1, rem @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		if dev == 0 then
+			r0 = bt.Status.INVALID
+			goto .done
+		end
+		if slot_buf == 0 then
+			r0 = bt.Status.INVALID
+			goto .done
+		end
+		t0:32 = mem32[dev + bt.Device.kind]
+		if t0:32 == bt.BackendKind.CPU then
+			t1 = mem64[slot_buf + bt.Buffer.cpu_va]
+			if t1 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			rem:32 = rem:32
+			mem64[t1 + 40] = rem
+		end
+		r0 = bt.Status.OK
+		.done:
 		ret
 	end
 
