@@ -120,6 +120,44 @@ emit host.start_main(entry_fn=unit0.main)
     assert subprocess.run([*runner, binary, 'x']).returncode == 43
 
 
+def check_shadow_contract(root):
+    src = root / 'shadow'
+    out = root / 'portable'
+    write(src / 'entry.hydro', '''import "facade.asm" as lib
+region text
+	export function start(): u64
+		return lib.value()
+	end
+end
+''')
+    write(src / 'facade.asm', '''if_abi linux
+	import "linux.asm" as impl
+	alias value = impl.value
+elseif_abi darwin
+	import "darwin.asm" as impl
+	alias value = impl.value
+end
+''')
+    tight = '''// hydro: function value(): u64
+contract value
+	inputs none
+	outputs abi.ret0
+	clobbers abi.ret0, flags
+	stack_net 0
+end
+'''
+    write(src / 'linux.asm', tight)
+    write(src / 'darwin.asm', tight)
+    command = [HYDRO, 'compile', src / 'entry.hydro', '--graph', '--out-dir', out]
+    run(*command)
+    assert 'abi.volatile, flags' not in (out / 'main.asm').read_text()
+    write(src / 'darwin.asm', tight.replace('abi.ret0, flags', 'abi.volatile, flags'))
+    assert 'compiled 1, reused 0' in run(*command)
+    assert 'abi.volatile, flags' in (out / 'main.asm').read_text()
+    assert 'compiled 1, reused 0' in run(*command, '-t', 'sysv_x64')
+    assert 'abi.volatile, flags' not in (out / 'main.asm').read_text()
+
+
 def check_inputs(root):
     src = root / 'project'
     lib = src / 'main.asm'
@@ -141,5 +179,6 @@ def check_inputs(root):
 
 with tempfile.TemporaryDirectory() as directory:
     check_inputs(Path(directory))
+    check_shadow_contract(Path(directory))
     for abi in ('sysv_x64', 'aapcs64'):
         graph(Path(directory), abi)
