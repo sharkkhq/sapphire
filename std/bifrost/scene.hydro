@@ -1928,7 +1928,14 @@ export function static_batch_add(sb: *StaticBatch, src_geo: *const Geometry, xfo
 			end
 		else
 			local src_i32 = src_geo.ib_cpu as *const u32
-			for j in 0 ..< src_geo.idx_count do
+			local groups = src_geo.idx_count / 4
+			local input4 = src_i32 as *const u32x4
+			local output4 = (&dst_ib[sb.idx_count as usize]) as *u32x4
+			local offset = u32x4(base_v)
+			for j in 0 ..< groups do
+				output4[j as usize] = input4[j as usize] + offset
+			end
+			for j in (groups * 4) ..< src_geo.idx_count do
 				dst_ib[(sb.idx_count + j) as usize] = src_i32[j as usize] + base_v
 			end
 		end

@@ -138,6 +138,20 @@ export function run_game_scene(dev: *bt.Device, bundles: *const GameBundles, scr
 		return 1
 	end
 
+	// Equal keys must retain the original heap's deterministic draw order.
+	local draws: [9]three.DrawSortItem
+	local keys: u64 = 0x150950959 // nibbles, low first: 9 5 9 0 5 9 0 5 1
+	local order: u64 = 0x025174863
+	for i in 0 ..< 9 do
+		draws[i] = { key = (keys >> (i * 4)) & 15, node_id = i as u32, aux = (i + 20) as u32 }
+	end
+	three.sort_draw_items(&draws[0], 9)
+	for i in 0 ..< 9 do
+		local id = (order >> (i * 4)) & 15
+		if draws[i].node_id ~= (id as u32) or draws[i].aux ~= (id as u32) + 20 then return 154 end
+		if draws[i].key ~= ((keys >> (id * 4)) & 15) then return 155 end
+	end
+
 	// 1. Allocate offscreen render targets: 128x128 BGRA8 color + D32F depth + R32U pick, 64x64 BGRA8 + D32F portrait
 	local main_tex: bt.Texture
 	local depth_tex: bt.Texture
@@ -276,6 +290,13 @@ export function run_game_scene(dev: *bt.Device, bundles: *const GameBundles, scr
 	scl = { x = 1.4, y = 1.4, z = 1.4 }
 	three.mat4_trs(&xf, &pos, &rot, &scl)
 	if three.static_batch_add(&sb, &unit_box, &xf, (0xFF3040E8 as u64) | ((7 as u64) << 32)) ~= bt.OK then return 17 end
+
+	// The six floor indices leave the next SIMD store eight bytes off alignment.
+	local merged = sb.ib_cpu as *const u32
+	local box_indices = unit_box.ib_cpu as *const u32
+	for i in 0 ..< unit_box.idx_count do
+		if merged[(floor_plane.idx_count + i) as usize] ~= box_indices[i as usize] + floor_plane.vert_count then return 156 end
+	end
 
 	// Placement 3: Scenery pillar (bright blue RGBA: R=0x30, G=0x60, B=0xE0, A=0xFF; pick_offset = 12 -> 0x0042000C)
 	pos = { x = -2.2, y = 0.8, z = 0.2 }
