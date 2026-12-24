@@ -2540,7 +2540,7 @@ add_stmt_region:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_kind @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_mod @ abi.s3, s_reg @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_sp: u64, bits_sp: u64, ncap_sp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_sp: u64, bits_sp: u64), align 16
 			s_kind = a0
 			s_file = a1
 			s_line = a2
@@ -2553,31 +2553,17 @@ add_stmt_region:
 			t0 = mem64[s_reg + sapphire.RG_STMT_LEN]
 			t1 = mem64[s_reg + sapphire.RG_STMT_CAP]
 			if t0 >=s t1 then
+				a0 = mem64[s_reg + sapphire.RG_STMTS]
+				a1 = t1
+				a2 = sapphire.SN_SIZE
+				a3 = t0
+				a3 += 1
 				if t1 == 0 then
-					a0 = 64
-				else
-					a0 = t1
-					a0 <<= 1
+					a3 = 64
 				end
-				mem64[stack + frame.ncap_sp] = a0
-				t1 = sapphire.SN_SIZE
-				a0 *= t1
-				invoke sys.alloc
-				a1 = mem64[s_reg + sapphire.RG_STMTS]
-				a2 = mem64[s_reg + sapphire.RG_STMT_LEN]
-				t1 = sapphire.SN_SIZE
-				a2 *= t1
-				a3 = r0
-				while a2 ~= 0 do
-					t0 = mem64[a1]
-					mem64[a3] = t0
-					a1 += 8
-					a3 += 8
-					a2 -= 8
-				end
+				invoke sys.grow_array
 				mem64[s_reg + sapphire.RG_STMTS] = r0
-				t0 = mem64[stack + frame.ncap_sp]
-				mem64[s_reg + sapphire.RG_STMT_CAP] = t0
+				mem64[s_reg + sapphire.RG_STMT_CAP] = r1
 			end
 			t0 = mem64[s_reg + sapphire.RG_STMT_LEN]
 			t1 = t0
@@ -2617,38 +2603,22 @@ add_stmt_flat_grow:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-		let s_kind @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_mod @ abi.s3, s_ncap @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_sp: u64, bits_sp: u64), align 16
+		let s_kind @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_mod @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sc_sp: u64, bits_sp: u64), align 16
 			s_kind = a0
 			s_file = a1
 			s_line = a2
 			s_mod = a3
 			mem64[stack + frame.sc_sp] = a4
 			mem64[stack + frame.bits_sp] = a5
-			t1 = mem64[state + sapphire.ST_STMT_CAP]
-			if t1 == 0 then
-				movi @t1, STMT_MAX
-			end
-			a0 = t1
-			a0 <<= 1
-			s_ncap = a0
-			t1 = sapphire.SN_SIZE
-			a0 *= t1
-			invoke sys.alloc
-			a1 = mem64[state + sapphire.ST_STMTS]
-			a2 = mem64[state + sapphire.ST_STMT_LEN]
-			t1 = sapphire.SN_SIZE
-			a2 *= t1
-			a3 = r0
-			while a2 ~= 0 do
-				t0 = mem64[a1]
-				mem64[a3] = t0
-				a1 += 8
-				a3 += 8
-				a2 -= 8
-			end
+			a0 = mem64[state + sapphire.ST_STMTS]
+			a1 = mem64[state + sapphire.ST_STMT_CAP]
+			a2 = sapphire.SN_SIZE
+			a3 = a1
+			a3 += 1
+			invoke sys.grow_array
 			mem64[state + sapphire.ST_STMTS] = r0
-			mem64[state + sapphire.ST_STMT_CAP] = s_ncap
+			mem64[state + sapphire.ST_STMT_CAP] = r1
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			t1 = t0
 			t1 += 1

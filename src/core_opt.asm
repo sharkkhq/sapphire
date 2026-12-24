@@ -10547,7 +10547,7 @@ inline_tiny_callees:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, old_stmts @ abi.s1, old_len @ abi.s2, idx @ abi.s3, dst @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2n: u64, call_lbl: u64, new_buf: u64, new_len: u64, inlined: u64, reg_ptr: u64, src_st: u64, dst_st: u64, call_st: u64, j: u64, cnt: u64, emitted: u64, ins_old: u64, cpy_b: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2n: u64, call_lbl: u64, new_buf: u64, new_len: u64, new_capacity: u64, inlined: u64, reg_ptr: u64, src_st: u64, dst_st: u64, call_st: u64, j: u64, cnt: u64, emitted: u64, ins_old: u64, cpy_b: u64), align 16
 			ctx = a0
 			old_stmts = mem64[state + sapphire.ST_STMTS]
 			old_len = mem64[state + sapphire.ST_STMT_LEN]
@@ -10637,12 +10637,13 @@ inline_tiny_callees:
 				.rp_done:
 			end
 
-			// Allocate exact new statement buffer
-			a0 = mem64[stack + frame.new_len]
-			t0 = sapphire.SN_SIZE
-			a0 *= t0
-			invoke sys.alloc
+			a0 = 0
+			a1 = 0
+			a2 = sapphire.SN_SIZE
+			a3 = mem64[stack + frame.new_len]
+			invoke sys.grow_array
 			mem64[stack + frame.new_buf] = r0
+			mem64[stack + frame.new_capacity] = r1
 
 			// Pass 2: materialize non-inlined statements and deep-cloned callee bodies
 			dst = 0
@@ -10836,6 +10837,8 @@ inline_tiny_callees:
 				t1 = mem64[stack + frame.new_len]
 				mem64[state + sapphire.ST_STMTS] = t0
 				mem64[state + sapphire.ST_STMT_LEN] = t1
+				a1 = mem64[state + sapphire.ST_STMT_CAP]
+				t1 = mem64[stack + frame.new_capacity]
 				mem64[state + sapphire.ST_STMT_CAP] = t1
 			else
 				a0 = mem64[t0 + sapphire.RG_ASSERTS]
@@ -10868,10 +10871,15 @@ inline_tiny_callees:
 				a0 = mem64[stack + frame.new_len]
 				mem64[t0 + sapphire.RG_STMTS] = t1
 				mem64[t0 + sapphire.RG_STMT_LEN] = a0
-				mem64[t0 + sapphire.RG_STMT_CAP] = a0
+				a1 = mem64[t0 + sapphire.RG_STMT_CAP]
+				a2 = mem64[stack + frame.new_capacity]
+				mem64[t0 + sapphire.RG_STMT_CAP] = a2
 				mem64[state + sapphire.ST_STMTS] = t1
 				mem64[state + sapphire.ST_STMT_LEN] = a0
 			end
+			a0 = old_stmts
+			a2 = sapphire.SN_SIZE
+			invoke sys.release_array
 			r0 = mem64[stack + frame.inlined]
 			.ret:
 		end

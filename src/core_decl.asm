@@ -4041,7 +4041,13 @@ emit_region_into_current:
 			idx += 1
 			goto .es_lp
 			.es_done:
+			a0 = arr
+			a1 = mem64[reg + sapphire.RG_STMT_CAP]
+			a2 = sapphire.SN_SIZE
+			invoke sys.release_array
 			t0 = 0
+			mem64[reg + sapphire.RG_STMTS] = t0
+			mem64[reg + sapphire.RG_STMT_CAP] = t0
 			mem64[reg + sapphire.RG_STMT_LEN] = t0
 
 			// Splice r->asserts[0..asrt_len)
@@ -4249,7 +4255,7 @@ expand_region_emits:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let reg @ abi.s0, arr @ abi.s1, idx @ abi.s2, cnt @ abi.s3, src @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rid: u64, old_act: u64, child_rid: u64, sv_exp: u64, dst_st: u64, new_idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rid: u64, old_act: u64, child_rid: u64, sv_exp: u64, dst_st: u64, new_idx: u64, old_capacity: u64), align 16
 			mem64[stack + frame.rid] = a0
 			invoke core.reg_ptr
 			reg = r0
@@ -4280,6 +4286,8 @@ expand_region_emits:
 			mem64[stack + frame.old_act] = t0
 			t0 = mem64[stack + frame.rid]
 			mem64[state + sapphire.ST_ACT_REG] = t0
+			t0 = mem64[reg + sapphire.RG_STMT_CAP]
+			mem64[stack + frame.old_capacity] = t0
 			t0 = 0
 			mem64[reg + sapphire.RG_STMTS] = t0
 			mem64[reg + sapphire.RG_STMT_LEN] = t0
@@ -4357,6 +4365,10 @@ expand_region_emits:
 				idx += 1
 			end
 
+			a0 = arr
+			a1 = mem64[stack + frame.old_capacity]
+			a2 = sapphire.SN_SIZE
+			invoke sys.release_array
 			t0 = mem64[stack + frame.old_act]
 			mem64[state + sapphire.ST_ACT_REG] = t0
 			.done:

@@ -189,9 +189,13 @@ assemble_file:
 			mem64[state + sapphire.ST_SYMS] = r0
 			movi @t0, core.SYM_MAX
 			mem64[state + sapphire.ST_SYM_CAP] = t0
-			movi @a0, core.STMT_MAX * sapphire.SN_SIZE
-			invoke sys.alloc
+			a0 = 0
+			a1 = 0
+			a2 = sapphire.SN_SIZE
+			movi @a3, core.STMT_MAX
+			invoke sys.grow_array
 			mem64[state + sapphire.ST_STMTS] = r0
+			mem64[state + sapphire.ST_STMT_CAP] = r1
 			movi @a0, core.REG_MAX * sapphire.RG_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_REGIONS] = r0
@@ -315,35 +319,7 @@ assemble_file:
 				goto .fail
 			end
 
-			// Release transient lexer & portable-do scratch pools before layout/cache allocation
-			p1 = 0
-			while p1 <u 64 do
-				movi @t0, sapphire.ST_LEX_SCRATCH
-				t0 += state
-				a0 = mem64[t0 + p1]
-				if a0 ~= 0 then
-					t1 = p1
-					t1 += 8
-					a1 = mem64[t0 + t1]
-					t1 = 0
-					mem64[t0 + p1] = t1
-					t1 = p1
-					t1 += 8
-					t0 += t1
-					t1 = 0
-					mem64[t0] = t1
-					invoke sys.munmap_anon
-				end
-				p1 += 16
-			end
-			a0 = mem64[state + sapphire.ST_DO_SCRATCH]
-			if a0 ~= 0 then
-				a1 = mem64[state + sapphire.ST_DO_SCRATCH_CAP]
-				t0 = 0
-				mem64[state + sapphire.ST_DO_SCRATCH] = t0
-				mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t0
-				invoke sys.munmap_anon
-			end
+			invoke sys.release_scratch
 
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
 			if t0 == sapphire.FMT_OBJECT then
@@ -580,7 +556,9 @@ assemble_file:
 				mem8[a0 + 15] = p4:32
 			else
 				t1 = a2
-				t1 &= 8                 // bit3 = fixed-size dynamic instruction (0x80 | size)
+				// A short branch keeps its size until the widening pass invalidates it.
+				t0 = 8 | 2
+				t1 &= t0
 				if t1 ~= 0 then
 					a0 = p1
 					a0 <<= 4
@@ -590,12 +568,8 @@ assemble_file:
 					t0 |= 0x80
 					mem8[a0 + 15] = t0:32
 				else
-					t1 = a2
-					t1 &= 2
-					if t1 == 0 then
-						t0 = 1
-						mem64[stack + frame.had_lbl_sz_dep] = t0
-					end
+					t0 = 1
+					mem64[stack + frame.had_lbl_sz_dep] = t0
 				end
 			end
 			goto .l_sz_done
@@ -744,6 +718,13 @@ assemble_file:
 				t0 = 1
 				mem64[p3 + sapphire.SN_ARG2] = t0
 				mem64[stack + frame.any_wid] = t0
+				t0 = mem64[stack + frame.rel_list]
+				t1:32 = mem32[t0 + p1 * 4]
+				t1 <<= 4
+				t0 = mem64[stack + frame.x86_cache]
+				t0 += t1
+				t1 = 0
+				mem8[t0 + 15] = t1:32
 			end
 			.w_nx:
 			p1 += 1

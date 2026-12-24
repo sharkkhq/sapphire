@@ -746,7 +746,13 @@ IB_LEN = st.IB_LEN
 IB_MOD = st.IB_MOD
 IB_SIZE = st.IB_SIZE
 
+alias next_capacity = growth.next_capacity
 include once "src/sys_common.asm" as sysc
+alias try_remap = sysc.no_remap
+alias release_scratch = sysc.release_scratch
+alias release_compilation = sysc.release_compilation
+alias grow_array = sysc.grow_array
+alias release_array = sysc.release_array
 alias SolverProc = sysc.SolverProc
 SP_PID    = sysc.SP_PID
 SP_IN_WR  = sysc.SP_IN_WR
@@ -796,7 +802,7 @@ host_main:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_argc @ abi.s0, s_argv @ abi.s1, verb @ abi.s2, in_path @ abi.s3, out_path @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, slab_next: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64), align 16
 			s_argc = a0
 			s_argv = a1
 
@@ -1172,46 +1178,7 @@ host_main:
 							invoke sys.write_fd
 						end
 					end
-					// Reclaim pooled lexer scratch buffers, do scratch buffer, & every slab allocated for this target
-					a2 = 0
-					while a2 <u 64 do
-						movi @t0, ST_LEX_SCRATCH
-						t0 += state
-						a0 = mem64[t0 + a2]
-						if a0 ~= 0 then
-							t1 = a2
-							t1 += 8
-							a1 = mem64[t0 + t1]
-							t1 = 0
-							mem64[t0 + a2] = t1
-							t1 = a2
-							t1 += 8
-							t0 += t1
-							t1 = 0
-							mem64[t0] = t1
-							mem64[stack + frame.slab_next] = a2
-							invoke sys.munmap_anon
-							a2 = mem64[stack + frame.slab_next]
-						end
-						a2 += 16
-					end
-					a0 = mem64[state + ST_DO_SCRATCH]
-					if a0 ~= 0 then
-						a1 = mem64[state + ST_DO_SCRATCH_CAP]
-						invoke sys.munmap_anon
-						t0 = 0
-						mem64[state + ST_DO_SCRATCH] = t0
-						mem64[state + ST_DO_SCRATCH_CAP] = t0
-					end
-					t0 = mem64[state + ST_SLAB_HEAD]
-					while t0 ~= 0 do
-						t1 = mem64[t0]
-						mem64[stack + frame.slab_next] = t1
-						a0 = t0
-						a1 = mem64[t0 + 8]
-						invoke sys.munmap_anon
-						t0 = mem64[stack + frame.slab_next]
-					end
+					invoke sys.release_compilation
 					t0 = mem64[stack + frame.ti]
 					t0 += 1
 					mem64[stack + frame.ti] = t0
@@ -2660,10 +2627,14 @@ alloc:
 		let s_sz @ abi.s0, s_slab @ abi.s1
 		assert_distinct next, res
 		sz += 7
-		sz &= ~7
-		if sz == 0 then
+		if sz <u 8 then
+			if sz ~= 7 then
+				sz = -1
+				goto .slow
+			end
 			sz = 8
 		end
+		sz &= ~7
 		cur = mem64[state + sapphire.ST_ARENA_CUR]
 		next = cur
 		next += sz
@@ -2675,6 +2646,7 @@ alloc:
 				ret
 			end
 		end
+		.slow:
 		// Slow path: allocate a fresh anonymous RW slab via mmap_anon and link into ST_SLAB_HEAD
 		frame save abi.lr, abi.s0, abi.s1, locals(sv_a4: u64, sv_a5: u64, sv_t0: u64, sv_t1: u64), align 16
 			mem64[stack + frame.sv_a4] = a4
@@ -2717,8 +2689,10 @@ alloc:
 			s_slab &= t0
 			sz := s_slab
 			invoke mmap_anon
-			// Link 24-byte slab header (next_slab, slab_size, _pad) into ST_SLAB_HEAD
 			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
+			if t0 ~= 0 then
+				mem64[t0 + 16] = res
+			end
 			mem64[res] = t0
 			mem64[res + 8] = s_slab
 			mem64[state + sapphire.ST_SLAB_HEAD] = res

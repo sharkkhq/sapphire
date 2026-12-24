@@ -202,7 +202,7 @@ CPU_FEAT_SHANI = 64
 
 ARENA_SLAB_INIT = 4 * 1024 * 1024   // 4 MiB initial bump slab (holds State + CLI/early allocs)
 ARENA_SLAB_MIN  = 8 * 1024 * 1024   // 8 MiB minimum chained slab size
-SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_size, _pad)
+SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_size, previous_slab)
 OUT_INIT_CAP    = 512 * 1024        // 512 KiB initial output buffer (dedicated mmap, doubles on demand)
 
 // ---- Package Manifest & Link Plan Records ----
@@ -1223,19 +1223,18 @@ EXPR_RELOC    = ExprKind.RELOC
 struct Expr
 	kind: u64
 	line: u64
-	lo:   u64
-	hi:   u64
+	// Literals and private symbol IDs never have child pointers.
 	a:    u64
 	b:    u64
 	op:   u64
 	file: u64
 end
-assert Expr.SIZE == 64
+assert Expr.SIZE == 48
 
 EX_KIND = Expr.kind
 EX_LINE = Expr.line
-EX_LO   = Expr.lo
-EX_HI   = Expr.hi
+EX_LO   = Expr.a
+EX_HI   = Expr.b
 EX_A    = Expr.a
 EX_B    = Expr.b
 EX_OP   = Expr.op

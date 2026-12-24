@@ -6562,6 +6562,7 @@ run_prove_cmd:
 			if r0 ~= 0 then
 				rc = 1
 			end
+			invoke sys.release_compilation
 			ti += 1
 			goto .rpc_lp
 

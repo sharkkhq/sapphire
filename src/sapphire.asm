@@ -814,7 +814,7 @@ host_main:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_argc @ abi.s0, s_argv @ abi.s1, verb @ abi.s2, in_path @ abi.s3, out_path @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, slab_next: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64), align 16
 			s_argc = a0
 			s_argv = a1
 
@@ -1260,46 +1260,7 @@ host_main:
 							invoke sys.write_fd
 						end
 					end
-					// Reclaim pooled lexer scratch buffers, do scratch buffer, & every slab allocated for this target
-					a2 = 0
-					while a2 <u 64 do
-						movi @t0, ST_LEX_SCRATCH
-						t0 += state
-						a0 = mem64[t0 + a2]
-						if a0 ~= 0 then
-							t1 = a2
-							t1 += 8
-							a1 = mem64[t0 + t1]
-							t1 = 0
-							mem64[t0 + a2] = t1
-							t1 = a2
-							t1 += 8
-							t0 += t1
-							t1 = 0
-							mem64[t0] = t1
-							mem64[stack + frame.slab_next] = a2
-							invoke sys.munmap_anon
-							a2 = mem64[stack + frame.slab_next]
-						end
-						a2 += 16
-					end
-					a0 = mem64[state + ST_DO_SCRATCH]
-					if a0 ~= 0 then
-						a1 = mem64[state + ST_DO_SCRATCH_CAP]
-						invoke sys.munmap_anon
-						t0 = 0
-						mem64[state + ST_DO_SCRATCH] = t0
-						mem64[state + ST_DO_SCRATCH_CAP] = t0
-					end
-					t0 = mem64[state + ST_SLAB_HEAD]
-					while t0 ~= 0 do
-						t1 = mem64[t0]
-						mem64[stack + frame.slab_next] = t1
-						a0 = t0
-						a1 = mem64[t0 + 8]
-						invoke sys.munmap_anon
-						t0 = mem64[stack + frame.slab_next]
-					end
+					invoke sys.release_compilation
 					t0 = mem64[stack + frame.ti]
 					t0 += 1
 					mem64[stack + frame.ti] = t0

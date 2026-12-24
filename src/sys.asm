@@ -2,11 +2,22 @@
 
 if_abi darwin_a64
 	import "std/abi/darwin.asm" as dsys
+	alias try_remap = sysc.no_remap
 else
 	import "std/abi/linux.asm" as lsys
+	import "std/os/vm.asm" as vm
+	emit vm.text
+	alias try_remap = vm.remap
 end
 
+import "std/alloc/growth.asm" as growth
+emit growth.text
+alias next_capacity = growth.next_capacity
 include once "src/sys_common.asm" as sysc
+alias release_scratch = sysc.release_scratch
+alias release_compilation = sysc.release_compilation
+alias grow_array = sysc.grow_array
+alias release_array = sysc.release_array
 alias SolverProc = sysc.SolverProc
 SP_PID    = sysc.SP_PID
 SP_IN_WR  = sysc.SP_IN_WR
@@ -617,10 +628,14 @@ alloc:
 		let s_sz @ abi.s0, s_slab @ abi.s1
 		assert_distinct next, res
 		sz += 7
-		sz &= ~7
-		if sz == 0 then
+		if sz <u 8 then
+			if sz ~= 7 then
+				sz = -1
+				goto .slow
+			end
 			sz = 8
 		end
+		sz &= ~7
 		cur = mem64[state + sapphire.ST_ARENA_CUR]
 		next = cur
 		next += sz
@@ -632,6 +647,7 @@ alloc:
 				ret
 			end
 		end
+		.slow:
 		// Slow path: allocate a fresh anonymous RW slab via mmap_anon and link into ST_SLAB_HEAD
 		frame save abi.lr, abi.s0, abi.s1, locals(sv_a4: u64, sv_a5: u64, sv_t0: u64, sv_t1: u64), align 16
 			if_arch x86
@@ -681,8 +697,10 @@ alloc:
 			s_slab &= t0
 			sz := s_slab
 			invoke mmap_anon
-			// Link 24-byte slab header (next_slab, slab_size, _pad) into ST_SLAB_HEAD
 			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
+			if t0 ~= 0 then
+				mem64[t0 + 16] = res
+			end
 			mem64[res] = t0
 			mem64[res + 8] = s_slab
 			mem64[state + sapphire.ST_SLAB_HEAD] = res

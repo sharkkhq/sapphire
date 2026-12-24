@@ -15940,10 +15940,10 @@ check_w32:
 // record_port_check(a0=PortCheckArgs*)
 record_port_check:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		let args @ abi.s0, ncap @ abi.s1, old_ptr @ abi.s2, old_cap @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		let args @ abi.s0
+		frame save abi.lr, abi.s0, align 16
 			args = a0
 
 			// Fast-path: immediately validate literal EXPR_INT checks without recording.
@@ -16013,40 +16013,18 @@ record_port_check:
 			end
 
 			t0 = mem64[state + sapphire.ST_PCHK_LEN]
-			old_cap = mem64[state + sapphire.ST_PCHK_CAP]
-			if t0 >=s old_cap then
-				if old_cap == 0 then
-					ncap = 1024
-				else
-					ncap = old_cap
-					ncap <<= 1
+			a1 = mem64[state + sapphire.ST_PCHK_CAP]
+			if t0 >=u a1 then
+				a0 = mem64[state + sapphire.ST_PCHKS]
+				a2 = PCHK_SIZE
+				a3 = t0
+				a3 += 1
+				if t0 == 0 then
+					a3 = 1024
 				end
-				old_ptr = mem64[state + sapphire.ST_PCHKS]
-				a0 = ncap
-				t0 = PCHK_SIZE
-				a0 *= t0
-				invoke sys.mmap_anon
-				t0 = mem64[state + sapphire.ST_PCHK_LEN]
-				if t0 ~= 0 then
-					a2 = t0
-					t1 = PCHK_SIZE
-					a2 *= t1
-					a3 = 0
-					while a3 <s a2 do
-						a4 = mem64[old_ptr + a3]
-						mem64[r0 + a3] = a4
-						a3 += 8
-					end
-				end
+				invoke sys.grow_array
 				mem64[state + sapphire.ST_PCHKS] = r0
-				mem64[state + sapphire.ST_PCHK_CAP] = ncap
-				if old_ptr ~= 0 then
-					a0 = old_ptr
-					a1 = old_cap
-					t0 = PCHK_SIZE
-					a1 *= t0
-					invoke sys.munmap_anon
-				end
+				mem64[state + sapphire.ST_PCHK_CAP] = r1
 			end
 			t0 = mem64[state + sapphire.ST_PCHK_LEN]
 			a1 = mem64[state + sapphire.ST_PCHKS]
@@ -16088,7 +16066,6 @@ record_port_check:
 		ret
 	end
 
-// validate_port_checks(): validate all deferred portable operand checks after parsing
 // validate_port_checks(): validate all deferred portable operand checks after parsing
 validate_port_checks:
 	do
@@ -16390,9 +16367,8 @@ validate_port_checks:
 			a0 = mem64[state + sapphire.ST_PCHKS]
 			if a0 ~= 0 then
 				a1 = mem64[state + sapphire.ST_PCHK_CAP]
-				t0 = PCHK_SIZE
-				a1 *= t0
-				invoke sys.munmap_anon
+				a2 = PCHK_SIZE
+				invoke sys.release_array
 				t0 = 0
 				mem64[state + sapphire.ST_PCHKS] = t0
 				mem64[state + sapphire.ST_PCHK_LEN] = t0

@@ -4916,7 +4916,7 @@ run_serve_cmd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let rbuf @ abi.s0, rlen @ abi.s1, rpos @ abi.s2, lbuf @ abi.s3, llen @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sctx: u8[ServeCtx.SIZE], snap: u8[sapphire.ST_SIZE], lcap: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, slab_nx: u64, eof_f: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sctx: u8[ServeCtx.SIZE], snap: u8[sapphire.ST_SIZE], lcap: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, eof_f: u64), align 16
 			// Capture --mcp mode from CliCfg.flags before overwriting a0
 			t0 = 0
 			if a0 ~= 0 then
@@ -5089,21 +5089,7 @@ run_serve_cmd:
 			a2 = llen
 			invoke _serve_dispatch
 
-			// Free per-RPC do-scratch & slab chain immediately (zero leaks!)
-			a0 = mem64[state + sapphire.ST_DO_SCRATCH]
-			if a0 ~= 0 then
-				a1 = mem64[state + sapphire.ST_DO_SCRATCH_CAP]
-				invoke sys.munmap_anon
-			end
-			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
-			while t0 ~= 0 do
-				t1 = mem64[t0]
-				mem64[stack + frame.slab_nx] = t1
-				a0 = t0
-				a1 = mem64[t0 + 8]
-				invoke sys.munmap_anon
-				t0 = mem64[stack + frame.slab_nx]
-			end
+			invoke sys.release_compilation
 
 			t0 = mem64[stack + frame.eof_f]
 			if t0 ~= 0 then
