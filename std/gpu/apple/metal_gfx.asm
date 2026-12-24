@@ -85,6 +85,20 @@ struct MetalDrawDesc, layout=c
 end
 assert MetalDrawDesc.SIZE == 88
 
+// ---- Synchronous Indexed Draw Parameters (56 bytes) ----
+struct MetalIndexedDraw, layout=c
+	idx_buf:      u64   // +0  MetalBuf* (required; mtl_buf != 0)
+	idx_offset:   u64   // +8  byte offset into idx_buf->mtl_buf
+	vb_offset:    u64   // +16 byte offset into desc->vb->mtl_buf
+	col_tex1:     u64   // +24 MetalTex* (optional MRT1 color attachment, nullable)
+	vs_buf0:      u64   // +32 MetalBuf* (optional VS SSBO binding 0, nullable)
+	idx_type:     u32   // +40 0=MTLIndexTypeUInt16, 1=MTLIndexTypeUInt32
+	instance_cnt: u32   // +44 instance count (0 treated as 1)
+	base_vertex:  i32   // +48 signed baseVertex (NSInteger)
+	base_inst:    u32   // +52 unsigned baseInstance (NSUInteger)
+end
+assert MetalIndexedDraw.SIZE == 56
+
 if_abi darwin
 
 	// ---- Additional Typed ObjC Callback Contracts ----
@@ -98,6 +112,15 @@ if_abi darwin
 		end
 
 		if_arch aarch64
+			contract cb_gfx_8
+				callback
+					inputs    x0, x1, x2, x3, x4, x5, x6, x7
+					outputs   abi.ret0
+					clobbers  abi.volatile, flags
+					stack_max 0
+					stack_net 0
+				end
+
 			contract cb_gfx_clear_color
 				callback
 					inputs    abi.arg0, abi.arg1, v0, v1, v2, v3
@@ -192,6 +215,14 @@ if_abi darwin
 					end
 
 					contract draw_mrt2_sync
+						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+						outputs   abi.ret0
+						clobbers  abi.volatile, abi.lr, flags
+						stack_max 256
+						stack_net 0
+					end
+
+					contract draw_indexed_sync
 						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 						outputs   abi.ret0
 						clobbers  abi.volatile, abi.lr, flags
@@ -925,7 +956,61 @@ if_abi darwin
 						mov x5, x3                          // color_tex1 in x5
 						mov x3, 0
 						mov x4, 1
+						mov x6, 0
+						mov x7, 0
 						b _mgd_entry
+
+						// draw_indexed_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=const MetalIndexedDraw*) -> x0=0 / -1
+					draw_indexed_sync:
+						cbz x0, .dis_err
+						cbz x1, .dis_err
+						cbz x2, .dis_err
+						cbz x3, .dis_err
+						ldr x9, [x3, MetalIndexedDraw.idx_buf]
+						cbz x9, .dis_err
+						ldr x10, [x9, mtl.MetalBuf.mtl_buf]
+						cbz x10, .dis_err
+						ldr w10, [x3, MetalIndexedDraw.idx_type]
+						cmp w10, 1
+						b.hi .dis_err
+						add w11, w10, 1
+						mov x12, 1
+						lsl x12, x12, x11
+						sub x12, x12, 1
+						ldr x13, [x3, MetalIndexedDraw.idx_offset]
+						tst x13, x12
+						b.ne .dis_err
+						ldr x14, [x9, mtl.MetalBuf.size]
+						cmp x13, x14
+						b.hi .dis_err
+						sub x14, x14, x13
+						ldr w15, [x2, MetalDrawDesc.vcount]
+						lsl x15, x15, x11
+						cmp x15, x14
+						b.hi .dis_err
+						ldr x7, [x3, MetalIndexedDraw.vb_offset]
+						ldr x9, [x2, MetalDrawDesc.vb]
+						cbz x9, .dis_no_vb
+						tst x7, 3
+						b.ne .dis_err
+						ldr x10, [x9, mtl.MetalBuf.size]
+						cmp x7, x10
+						b.hs .dis_err
+						b .dis_vb_ok
+						.dis_no_vb:
+						cbnz x7, .dis_err
+						.dis_vb_ok:
+						mov x6, x3
+						ldr x5, [x6, MetalIndexedDraw.col_tex1]
+						ldr w4, [x6, MetalIndexedDraw.instance_cnt]
+						cbnz w4, .dis_inst_ok
+						mov w4, 1
+						.dis_inst_ok:
+						ldr x3, [x6, MetalIndexedDraw.vs_buf0]
+						b _mgd_entry
+						.dis_err:
+						mov x0, -1
+						ret
 
 						// draw_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*) -> x0=0 / -1
 					draw_sync:
@@ -936,14 +1021,18 @@ if_abi darwin
 						// draw_instanced_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=MetalBuf* vs_buf0, x4=instance_count) -> x0=0 / -1
 					draw_instanced_sync:
 						mov x5, 0
+						mov x6, 0
+						mov x7, 0
 					_mgd_entry:
-						frame save x19..x27, x29, x30, locals(pool: u64, stride_tmp: u32, vs_buf0: u64, inst_cnt: u64, col_tex1: u64), align 16
+						frame save x19..x27, x29, x30, outargs 16, locals(pool: u64, stride_tmp: u32, vs_buf0: u64, inst_cnt: u64, col_tex1: u64, idx_desc: u64, vb_off: u64), align 16
 							mov x19, x0                     // ctx
 							mov x20, x1                     // pipe
 							mov x21, x2                     // MetalDrawDesc*
 							str x3, [sp, frame.vs_buf0]
 							str x4, [sp, frame.inst_cnt]
 							str x5, [sp, frame.col_tex1]
+							str x6, [sp, frame.idx_desc]
+							str x7, [sp, frame.vb_off]
 							ldr x22, [x19, mtl.MetalCtx.procs]
 
 							ldr x9, [x22, mtl.MetalProcs.autorelease_pool_push]
@@ -1199,7 +1288,7 @@ if_abi darwin
 							mov x0, x26
 							mov x1, x27
 							ldr x2, [x2, mtl.MetalBuf.mtl_buf]
-							mov x3, 0
+							ldr x3, [sp, frame.vb_off]
 							mov x4, 5
 							ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
 							blr x9 // advise:contract mtl.cb_mtl_5
@@ -1304,6 +1393,9 @@ if_abi darwin
 							blr x9 // advise:contract mtl.cb_mtl_4
 						.mgd_no_tex0:
 
+							// Draw: indexed (when idx_desc != 0) or non-indexed primitives
+							ldr x10, [sp, frame.idx_desc]
+							cbnz x10, .mgd_draw_idx
 							// [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vcount instanceCount:inst_cnt]
 							adr x0, _gs_sel_draw_inst
 							ldr x9, [x22, mtl.MetalProcs.sel_register_name]
@@ -1316,6 +1408,31 @@ if_abi darwin
 							ldr x5, [sp, frame.inst_cnt]
 							ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
 							blr x9 // advise:contract cb_gfx_6
+							b .mgd_end_enc
+						.mgd_draw_idx:
+							ldr w9, [x21, MetalDrawDesc.vcount]
+							cbz w9, .mgd_end_enc
+							// [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:count indexType:itype indexBuffer:ib indexBufferOffset:off instanceCount:inst baseVertex:baseV baseInstance:baseI]
+							adr x0, _gs_sel_draw_idx_inst
+							ldr x9, [x22, mtl.MetalProcs.sel_register_name]
+							blr x9 // advise:contract mtl.cb_mtl_1
+							mov x1, x0
+							mov x0, x26
+							mov x2, MTL_PRIM_TRIANGLE
+							ldr w3, [x21, MetalDrawDesc.vcount]
+							ldr x10, [sp, frame.idx_desc]
+							ldr w4, [x10, MetalIndexedDraw.idx_type]
+							ldr x5, [x10, MetalIndexedDraw.idx_buf]
+							ldr x5, [x5, mtl.MetalBuf.mtl_buf]
+							ldr x6, [x10, MetalIndexedDraw.idx_offset]
+							ldr x7, [sp, frame.inst_cnt]
+							ldrsw x9, [x10, MetalIndexedDraw.base_vertex]
+							str x9, [sp, 0]
+							ldr w9, [x10, MetalIndexedDraw.base_inst]
+							str x9, [sp, 8]
+							ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
+							blr x9 // advise:contract cb_gfx_8
+						.mgd_end_enc:
 
 							// [enc endEncoding], [cb commit], [cb waitUntilCompleted]
 							adr x0, _gs_sel_end_enc
@@ -1790,6 +1907,7 @@ if_abi darwin
 					_gs_sel_draw_prim: byte "drawPrimitives:vertexStart:vertexCount:", 0
 					_gs_sel_draw_inst: byte "drawPrimitives:vertexStart:vertexCount:instanceCount:", 0
 					_gs_sel_draw_idx:  byte "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:", 0
+					_gs_sel_draw_idx_inst: byte "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:baseVertex:baseInstance:", 0
 					_gs_sel_end_enc:   byte "endEncoding", 0
 					_gs_sel_commit:    byte "commit", 0
 					_gs_sel_wait:      byte "waitUntilCompleted", 0
@@ -2497,7 +2615,68 @@ if_abi darwin
 						mov r9, rcx
 						xor ecx, ecx
 						mov r8d, 1
+						xor r10d, r10d
+						xor r11d, r11d
 						jmp _mgd_entry
+
+						// draw_indexed_sync(rdi=MetalCtx*, rsi=MetalGfxPipe*, rdx=const MetalDrawDesc*, rcx=const MetalIndexedDraw*) -> rax=0 / -1
+					draw_indexed_sync:
+						test rdi, rdi
+						jz .dis_err
+						test rsi, rsi
+						jz .dis_err
+						test rdx, rdx
+						jz .dis_err
+						test rcx, rcx
+						jz .dis_err
+						mov r10, rcx
+						mov rax, [r10 + MetalIndexedDraw.idx_buf]
+						test rax, rax
+						jz .dis_err
+						cmp qword [rax + mtl.MetalBuf.mtl_buf], 0
+						je .dis_err
+						mov ecx, [r10 + MetalIndexedDraw.idx_type]
+						cmp ecx, 1
+						ja .dis_err
+						add ecx, 1
+						mov r8d, 1
+						shl r8, cl
+						sub r8, 1
+						mov r9, [r10 + MetalIndexedDraw.idx_offset]
+						test r9, r8
+						jnz .dis_err
+						mov r11, [rax + mtl.MetalBuf.size]
+						cmp r9, r11
+						ja .dis_err
+						sub r11, r9
+						mov r8d, [rdx + MetalDrawDesc.vcount]
+						shl r8, cl
+						cmp r8, r11
+						ja .dis_err
+						mov r11, [r10 + MetalIndexedDraw.vb_offset]
+						mov rax, [rdx + MetalDrawDesc.vb]
+						test rax, rax
+						jz .dis_no_vb
+						test r11, 3
+						jnz .dis_err
+						cmp r11, [rax + mtl.MetalBuf.size]
+						jae .dis_err
+						jmp .dis_vb_ok
+						.dis_no_vb:
+						test r11, r11
+						jnz .dis_err
+						.dis_vb_ok:
+						mov r9, [r10 + MetalIndexedDraw.col_tex1]
+						mov r8d, [r10 + MetalIndexedDraw.instance_cnt]
+						test r8d, r8d
+						jnz .dis_inst_ok
+						mov r8d, 1
+						.dis_inst_ok:
+						mov rcx, [r10 + MetalIndexedDraw.vs_buf0]
+						jmp _mgd_entry
+						.dis_err:
+						mov rax, -1
+						ret
 
 						// draw_sync(rdi=MetalCtx*, rsi=MetalGfxPipe*, rdx=const MetalDrawDesc*) -> rax=0 / -1
 					draw_sync:
@@ -2508,14 +2687,18 @@ if_abi darwin
 						// draw_instanced_sync(rdi=MetalCtx*, rsi=MetalGfxPipe*, rdx=const MetalDrawDesc*, rcx=MetalBuf* vs_buf0, r8=instance_count) -> rax=0 / -1
 					draw_instanced_sync:
 						xor r9d, r9d
+						xor r10d, r10d
+						xor r11d, r11d
 					_mgd_entry:
-						frame save rbx, r12, r13, r14, outargs 32, locals(pool: u64, stride_tmp: u32, _p0: u32, vs_buf0: u64, inst_cnt: u64, col_tex1: u64, pipe: u64, rp: u64, cb: u64, enc: u64, sel_vbuf: u64), align 16
+						frame save rbx, r12, r13, r14, outargs 32, locals(pool: u64, stride_tmp: u32, _p0: u32, vs_buf0: u64, inst_cnt: u64, col_tex1: u64, pipe: u64, rp: u64, cb: u64, enc: u64, sel_vbuf: u64, idx_desc: u64, vb_off: u64), align 16
 							mov rbx, rdi                    // ctx
 							mov [rsp + frame.pipe], rsi
 							mov r12, rdx                    // desc
 							mov [rsp + frame.vs_buf0], rcx
 							mov [rsp + frame.inst_cnt], r8
 							mov [rsp + frame.col_tex1], r9
+							mov [rsp + frame.idx_desc], r10
+							mov [rsp + frame.vb_off], r11
 							mov r13, [rbx + mtl.MetalCtx.procs]
 
 							mov rax, [r13 + mtl.MetalProcs.autorelease_pool_push]
@@ -2769,7 +2952,7 @@ if_abi darwin
 							mov rdi, [rsp + frame.enc]
 							mov rsi, [rsp + frame.sel_vbuf]
 							mov rdx, [rdx + mtl.MetalBuf.mtl_buf]
-							xor ecx, ecx
+							mov rcx, [rsp + frame.vb_off]
 							mov r8d, 5
 							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
 							call rax // advise:contract mtl.cb_mtl_5
@@ -2871,6 +3054,8 @@ if_abi darwin
 							call rax // advise:contract mtl.cb_mtl_4
 						.mgd_no_tex0:
 
+							cmp qword [rsp + frame.idx_desc], 0
+							jne .mgd_draw_idx
 							lea rdi, [rel _gs_sel_draw_inst]
 							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
 							call rax // advise:contract mtl.cb_mtl_1
@@ -2882,6 +3067,32 @@ if_abi darwin
 							mov r9, [rsp + frame.inst_cnt]
 							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
 							call rax // advise:contract cb_gfx_6
+							jmp .mgd_end_enc
+						.mgd_draw_idx:
+							cmp dword [r12 + MetalDrawDesc.vcount], 0
+							je .mgd_end_enc
+							lea rdi, [rel _gs_sel_draw_idx_inst]
+							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
+							call rax // advise:contract mtl.cb_mtl_1
+							mov rsi, rax
+							mov rdi, [rsp + frame.enc]
+							mov edx, MTL_PRIM_TRIANGLE
+							mov ecx, [r12 + MetalDrawDesc.vcount]
+							mov rax, [rsp + frame.idx_desc]
+							mov r8d, [rax + MetalIndexedDraw.idx_type]
+							mov r9, [rax + MetalIndexedDraw.idx_buf]
+							mov r9, [r9 + mtl.MetalBuf.mtl_buf]
+							mov r10, [rax + MetalIndexedDraw.idx_offset]
+							mov [rsp + 0], r10
+							mov r10, [rsp + frame.inst_cnt]
+							mov [rsp + 8], r10
+							movsxd r10, dword [rax + MetalIndexedDraw.base_vertex]
+							mov [rsp + 16], r10
+							mov r10d, [rax + MetalIndexedDraw.base_inst]
+							mov [rsp + 24], r10
+							mov rax, [r13 + mtl.MetalProcs.objc_msg_send]
+							call rax // advise:contract cb_gfx_6
+						.mgd_end_enc:
 
 							lea rdi, [rel _gs_sel_end_enc]
 							mov rax, [r13 + mtl.MetalProcs.sel_register_name]
@@ -3370,6 +3581,7 @@ if_abi darwin
 					_gs_sel_draw_prim: byte "drawPrimitives:vertexStart:vertexCount:", 0
 					_gs_sel_draw_inst: byte "drawPrimitives:vertexStart:vertexCount:instanceCount:", 0
 					_gs_sel_draw_idx:  byte "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:", 0
+					_gs_sel_draw_idx_inst: byte "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:baseVertex:baseInstance:", 0
 					_gs_sel_end_enc:   byte "endEncoding", 0
 					_gs_sel_commit:    byte "commit", 0
 					_gs_sel_wait:      byte "waitUntilCompleted", 0

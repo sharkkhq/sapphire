@@ -152,6 +152,8 @@ Use `format_usage` for each required operation, not just the compression family.
 | Adreno | Yes | Host replay | No | Cross-build; live tests require the target device |
 | Intel | Yes | No | No | Offline index-range and fill packets |
 | NVIDIA | No | No | No | Offline fill packets; array draws only |
-| Metal | No | Host replay, unindexed and zero-based | No | Darwin build checks |
+| Metal | Direct U16/U32 | Host replay, unindexed and zero-based | No | Both Darwin ABIs with mock Objective-C, not live Metal |
+
+Metal indexed draws support `first_index`, signed `vertex_offset` and instancing, with zero `first_vertex` and `first_instance`. The driver checks slab bounds; the caller must keep index spans and referenced vertices within their own buffer slices.
 
 Intel and NVIDIA `COPY_FILL_U32` encode one device write per word and need sufficient command storage. NVIDIA's release packet addresses 40 bits. These paths do not require a CPU mapping of the destination. A successful static link alone does not establish live feature support.

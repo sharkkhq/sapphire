@@ -177,6 +177,14 @@ if_abi darwin
 		stack_net 0
 	end
 
+	contract _find_slab_slice
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	contract _cmd_alloc
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -445,7 +453,7 @@ if_abi darwin
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 640
+		stack_max 704
 		stack_net 0
 	end
 
@@ -621,6 +629,50 @@ if_abi darwin
 					t1 = mem64[t1 + MetalSlabRec.sz]
 					if rec <u t1 then
 						mem64[out + mtl.MetalBuf.cpu_ptr] = va
+						mem64[out + mtl.MetalBuf.size] = t1
+						r0 = 1
+						ret
+					end
+				end
+			end
+			idx += 1
+			goto .lp
+		end
+
+	// _find_slab_slice(st: arg0, va: arg1, out_mbuf: arg2, out_off: arg3) -> 1 if found, 0 if not
+	_find_slab_slice:
+		do
+			let st @ abi.arg0, va @ abi.arg1, out @ abi.arg2, out_off @ abi.arg3
+			let idx @ abi.arg4, rec @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			if va == 0 then
+				r0 = 0
+				ret
+			end
+			idx = 0
+			.lp:
+			t1:32 = mem32[st + MetalDev.slab_cap]
+			if idx:32 >=u t1:32 then
+				r0 = 0
+				ret
+			end
+			rec = mem64[st + MetalDev.slab_ptr]
+			t0 = idx
+			movi @t1, MetalSlabRec.SIZE
+			t0 *= t1
+			rec += t0
+			t0 = mem64[rec + MetalSlabRec.mtl]
+			if t0 ~= 0 then
+				t1 = mem64[rec + MetalSlabRec.va]
+				if va >=u t1 then
+					t0 = va
+					t0 -= t1
+					t1 = mem64[rec + MetalSlabRec.sz]
+					if t0 <u t1 then
+						mem64[out_off] = t0
+						t0 = mem64[rec + MetalSlabRec.mtl]
+						mem64[out + mtl.MetalBuf.mtl_buf] = t0
+						t0 = mem64[rec + MetalSlabRec.va]
+						mem64[out + mtl.MetalBuf.cpu_ptr] = t0
 						mem64[out + mtl.MetalBuf.size] = t1
 						r0 = 1
 						ret
@@ -2652,18 +2704,51 @@ if_abi darwin
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				t0:32 = mem32[dr + bt.Draw.idx_type]
-				if t0:32 ~= bt.IndexType.NONE then
-					r0 = bt.Status.UNSUPPORTED
-					goto .done
-				end
 				t0:32 = mem32[dr + bt.Draw.first_vertex]
 				if t0:32 ~= 0 then
 					r0 = bt.Status.UNSUPPORTED
 					goto .done
 				end
 				t0:32 = mem32[dr + bt.Draw.first_instance]
-				if t0 ~= 0 then
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				t0:32 = mem32[dr + bt.Draw.idx_type]
+				if t0:32 == bt.IndexType.NONE then
+					t0:32 = mem32[dr + bt.Draw.first_index]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+					t0:32 = mem32[dr + bt.Draw.vertex_offset]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				elseif t0:32 == bt.IndexType.U16 then
+					t0 = mem64[dr + bt.Draw.ib_va]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 &= 1
+					if t0 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+				elseif t0:32 == bt.IndexType.U32 then
+					t0 = mem64[dr + bt.Draw.ib_va]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 &= 3
+					if t0 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+				else
 					r0 = bt.Status.UNSUPPORTED
 					goto .done
 				end
@@ -2883,7 +2968,7 @@ if_abi darwin
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let st @ abi.s0, dr @ abi.s1, pipe @ abi.s2, tsl @ abi.s3, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mdd: mgfx.MetalDrawDesc, mtex0: mgfx.MetalTex, mtex1: mgfx.MetalTex, mtexd: mgfx.MetalTex, msamp0: mgfx.MetalTex, mvb: mtl.MetalBuf, saved_samp: u64, up_off: u64, up_mip: u32, up_mips: u32, up_w: u32, up_h: u32, up_bpp: u32, up_b4: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mdd: mgfx.MetalDrawDesc, mtex0: mgfx.MetalTex, mtex1: mgfx.MetalTex, mtexd: mgfx.MetalTex, msamp0: mgfx.MetalTex, mvb: mtl.MetalBuf, mib: mtl.MetalBuf, mid: mgfx.MetalIndexedDraw, vb_off: u64, ib_off: u64, saved_samp: u64, up_off: u64, up_mip: u32, up_mips: u32, up_w: u32, up_h: u32, up_bpp: u32, up_b4: u32), align 16
 				st := a0
 				dr := a2
 				a2 = bt.ResKind.PIPELINE
@@ -2918,12 +3003,25 @@ if_abi darwin
 					mem64[stack + frame.mdd + mgfx.MetalDrawDesc.depth_tex] = t0
 				end
 
-				// Vertex buffer
-				a0 := st
+				// Vertex buffer (preserve non-zero slab offset and guard alignment/bounds)
+				t0 = 0
+				mem64[stack + frame.vb_off] = t0
 				a1 = mem64[dr + bt.Draw.vb_va]
-				addr_stack @a2, frame.mvb
-				invoke _find_slab_buf
-				if r0 ~= 0 then
+				if a1 ~= 0 then
+					a0 := st
+					addr_stack @a2, frame.mvb
+					addr_stack @a3, frame.vb_off
+					invoke _find_slab_slice
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[stack + frame.vb_off]
+					t0 &= 3
+					if t0 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
 					addr_stack @t0, frame.mvb
 					mem64[stack + frame.mdd + mgfx.MetalDrawDesc.vb] = t0
 				end
@@ -3144,46 +3242,202 @@ if_abi darwin
 				t0 = mem64[st + MetalDev.clear_a]
 				mem64[stack + frame.mdd + mgfx.MetalDrawDesc.clear_a] = t0
 
+				// Guard unsupported draw offsets/indices in execution path too
+				t0:32 = mem32[dr + bt.Draw.first_vertex]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .restore_done
+				end
+				t0:32 = mem32[dr + bt.Draw.first_instance]
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .restore_done
+				end
+
 				// Optional MRT1
+				tsl = 0
 				a0 = mem64[st + MetalDev.pass_color1]
 				addr_stack @a1, frame.mtex1
 				invoke _slot_to_mtex
 				if r0 ~= 0 then
+					addr_stack @tsl, frame.mtex1
+				end
+
+				t0:32 = mem32[dr + bt.Draw.idx_type]
+				if t0:32 == bt.IndexType.NONE then
+					t0:32 = mem32[dr + bt.Draw.first_index]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .restore_done
+					end
+					t0:32 = mem32[dr + bt.Draw.vertex_offset]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .restore_done
+					end
+					t0 = mem64[stack + frame.vb_off]
+					if t0 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .restore_done
+					end
+					if tsl ~= 0 then
+						a0 = st
+						a0 += MetalDev.mctx
+						a1 = pipe
+						a1 += MetalPipe.gpipe
+						addr_stack @a2, frame.mdd
+						a3 := tsl
+						invoke mgfx.draw_mrt2_sync
+					else
+						t0:32 = mem32[dr + bt.Draw.instances]
+						if t0:32 >u 1 then
+							a0 = st
+							a0 += MetalDev.mctx
+							a1 = pipe
+							a1 += MetalPipe.gpipe
+							addr_stack @a2, frame.mdd
+							a3 = 0
+							a4:32 = t0:32
+							invoke mgfx.draw_instanced_sync
+						else
+							a0 = st
+							a0 += MetalDev.mctx
+							a1 = pipe
+							a1 += MetalPipe.gpipe
+							addr_stack @a2, frame.mdd
+							invoke mgfx.draw_sync
+						end
+					end
+				elseif t0:32 == bt.IndexType.U16 then
+					a0 := st
+					a1 = mem64[dr + bt.Draw.ib_va]
+					addr_stack @a2, frame.mib
+					addr_stack @a3, frame.ib_off
+					invoke _find_slab_slice
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .restore_done
+					end
+					t0 = mem64[stack + frame.ib_off]
+					t1 := t0
+					t1 &= 1
+					if t1 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .restore_done
+					end
+					a0 = mem64[stack + frame.mib + mtl.MetalBuf.size]
+					a0 -= t0
+					a1:32 = mem32[dr + bt.Draw.first_index]
+					a1 <<= 1
+					if a1 >u a0 then
+						r0 = bt.Status.INVALID
+						goto .restore_done
+					end
+					a0 -= a1
+					a2:32 = mem32[dr + bt.Draw.count]
+					a2 <<= 1
+					if a2 >u a0 then
+						r0 = bt.Status.INVALID
+						goto .restore_done
+					end
+					t0 += a1
+					addr_stack @a0, frame.mib
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.idx_buf] = a0
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.idx_offset] = t0
+					t0 = mem64[stack + frame.vb_off]
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.vb_offset] = t0
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.col_tex1] = tsl
+					t0 = 0
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.vs_buf0] = t0
+					mem32[stack + frame.mid + mgfx.MetalIndexedDraw.idx_type] = t0:32
+					t0:32 = mem32[dr + bt.Draw.instances]
+					if t0:32 == 0 then
+						t0 = 1
+					end
+					mem32[stack + frame.mid + mgfx.MetalIndexedDraw.instance_cnt] = t0:32
+					t0:32 = mem32[dr + bt.Draw.vertex_offset]
+					mem32[stack + frame.mid + mgfx.MetalIndexedDraw.base_vertex] = t0:32
+					t0 = 0
+					mem32[stack + frame.mid + mgfx.MetalIndexedDraw.base_inst] = t0:32
 					a0 = st
 					a0 += MetalDev.mctx
 					a1 = pipe
 					a1 += MetalPipe.gpipe
 					addr_stack @a2, frame.mdd
-					addr_stack @a3, frame.mtex1
-					invoke mgfx.draw_mrt2_sync
-				else
-					t0:32 = mem32[dr + bt.Draw.instances]
-					if t0:32 >u 1 then
-						a0 = st
-						a0 += MetalDev.mctx
-						a1 = pipe
-						a1 += MetalPipe.gpipe
-						addr_stack @a2, frame.mdd
-						a3 = 0
-						a4:32 = t0:32
-						invoke mgfx.draw_instanced_sync
-					else
-						a0 = st
-						a0 += MetalDev.mctx
-						a1 = pipe
-						a1 += MetalPipe.gpipe
-						addr_stack @a2, frame.mdd
-						invoke mgfx.draw_sync
+					addr_stack @a3, frame.mid
+					invoke mgfx.draw_indexed_sync
+				elseif t0:32 == bt.IndexType.U32 then
+					a0 := st
+					a1 = mem64[dr + bt.Draw.ib_va]
+					addr_stack @a2, frame.mib
+					addr_stack @a3, frame.ib_off
+					invoke _find_slab_slice
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .restore_done
 					end
-				end
-				t0 = mem64[stack + frame.saved_samp]
-				if t0 ~= 0 then
-					mem64[pipe + MetalPipe.gpipe + mgfx.MetalGfxPipe.samp] = t0
+					t0 = mem64[stack + frame.ib_off]
+					t1 := t0
+					t1 &= 3
+					if t1 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .restore_done
+					end
+					a0 = mem64[stack + frame.mib + mtl.MetalBuf.size]
+					a0 -= t0
+					a1:32 = mem32[dr + bt.Draw.first_index]
+					a1 <<= 2
+					if a1 >u a0 then
+						r0 = bt.Status.INVALID
+						goto .restore_done
+					end
+					a0 -= a1
+					a2:32 = mem32[dr + bt.Draw.count]
+					a2 <<= 2
+					if a2 >u a0 then
+						r0 = bt.Status.INVALID
+						goto .restore_done
+					end
+					t0 += a1
+					addr_stack @a0, frame.mib
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.idx_buf] = a0
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.idx_offset] = t0
+					t0 = mem64[stack + frame.vb_off]
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.vb_offset] = t0
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.col_tex1] = tsl
+					t0 = 0
+					mem64[stack + frame.mid + mgfx.MetalIndexedDraw.vs_buf0] = t0
+					t0 = 1
+					mem32[stack + frame.mid + mgfx.MetalIndexedDraw.idx_type] = t0:32
+					t0:32 = mem32[dr + bt.Draw.instances]
+					if t0:32 == 0 then
+						t0 = 1
+					end
+					mem32[stack + frame.mid + mgfx.MetalIndexedDraw.instance_cnt] = t0:32
+					t0:32 = mem32[dr + bt.Draw.vertex_offset]
+					mem32[stack + frame.mid + mgfx.MetalIndexedDraw.base_vertex] = t0:32
+					t0 = 0
+					mem32[stack + frame.mid + mgfx.MetalIndexedDraw.base_inst] = t0:32
+					a0 = st
+					a0 += MetalDev.mctx
+					a1 = pipe
+					a1 += MetalPipe.gpipe
+					addr_stack @a2, frame.mdd
+					addr_stack @a3, frame.mid
+					invoke mgfx.draw_indexed_sync
+				else
+					r0 = bt.Status.UNSUPPORTED
+					goto .restore_done
 				end
 				if r0 ~= 0 then
 					r0 = bt.Status.IO
 				else
 					r0 = bt.Status.OK
+				end
+				.restore_done:
+				t0 = mem64[stack + frame.saved_samp]
+				if t0 ~= 0 then
+					mem64[pipe + MetalPipe.gpipe + mgfx.MetalGfxPipe.samp] = t0
 				end
 				.done:
 			end
