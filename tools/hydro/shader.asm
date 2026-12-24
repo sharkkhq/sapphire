@@ -5962,7 +5962,7 @@ check_stmt:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_np @ abi.s0, s_ctx @ abi.s1, s_kind @ abi.s2, s_line @ abi.s3, s_tmp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tid: u64, itid: u64, tmp1: u64, tmp2: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tid: u64, itid: u64, tmp1: u64, tmp2: u64, image_arg: u64), align 16
             if a0 == 0 then
                 goto .ret
             end
@@ -7270,90 +7270,62 @@ check_stmt:
                                         end
                                     end
                                 end
-                                // arg1: x must be u32
-                                a0 = mem64[stack + frame.tid]
-                                invoke parser.node_ptr
-                                a0:32 = mem32[r0 + defs.AstNode.next]
-                                mem64[stack + frame.tid] = a0
-                                a1 := s_ctx
-                                invoke check_expr
-                                t0 := r1
-                                t0 += 1
+                                // Count only materialized operands; earlier results stay live.
+                                t0 = 0
                                 mem64[stack + frame.tmp1] = t0
-                                a1 := r0
-                                a0 = defs.TY_ID_U32
-                                invoke unify_types
-                                if r0 == 0 then
-                                    a0 := s_line
-                                    addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
-                                end
-                                // arg2: y must be u32
-                                a0 = mem64[stack + frame.tid]
-                                invoke parser.node_ptr
-                                a0:32 = mem32[r0 + defs.AstNode.next]
-                                mem64[stack + frame.tid] = a0
-                                a1 := s_ctx
-                                invoke check_expr
-                                t0 := r1
-                                t0 += 2
-                                t1 = mem64[stack + frame.tmp1]
-                                if t0 >u t1 then
-                                    mem64[stack + frame.tmp1] = t0
-                                end
-                                a1 := r0
-                                a0 = defs.TY_ID_U32
-                                invoke unify_types
-                                if r0 == 0 then
-                                    a0 := s_line
-                                    addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
-                                end
-                                // arg3: scalar u32/f32 or 4-lane u32x4/f32x4 vector
-                                a0 = mem64[stack + frame.tid]
-                                invoke parser.node_ptr
-                                a0:32 = mem32[r0 + defs.AstNode.next]
-                                mem64[stack + frame.tid] = a0
-                                a1 := s_ctx
-                                invoke check_expr
-                                mem64[stack + frame.itid] = r0
-                                mem64[stack + frame.tmp2] = r1
-                                a0 = mem64[stack + frame.itid]
-                                if a0 ~= 0 then
-                                    if a0 ~= defs.TY_ID_U32 then
-                                        if a0 ~= defs.TY_ID_F32 then
-                                            if a0 ~= defs.TY_ID_U32X4 then
-                                                if a0 ~= defs.TY_ID_F32X4 then
-                                                    if a0 ~= defs.TY_ID_UNTYPED_INT then
-                                                        if a0 ~= defs.TY_ID_UNTYPED_FLOAT then
-                                                            a0 := s_line
-                                                            addr.near @a1, sema.m_ty_mismatch
-                                                            invoke sys.diag_err
-                                                        end
-                                                    end
-                                                end
-                                            end
+                                mem64[stack + frame.image_arg] = t0
+                                while t0 <u 3 do
+                                    a0 = mem64[stack + frame.tid]
+                                    invoke parser.node_ptr
+                                    a0:32 = mem32[r0 + defs.AstNode.next]
+                                    mem64[stack + frame.tid] = a0
+                                    a1 := s_ctx
+                                    invoke check_expr
+                                    mem64[stack + frame.itid] = r0
+                                    mem64[stack + frame.tmp2] = r1
+                                    t0 = mem64[stack + frame.image_arg]
+                                    if t0 <u 2 then
+                                        a1 := r0
+                                        a0 = defs.TY_ID_U32
+                                        invoke unify_types
+                                        if r0 == 0 then
+                                            a0 := s_line
+                                            addr.near @a1, sema.m_ty_mismatch
+                                            invoke sys.diag_err
+                                        end
+                                    else
+                                        match r0
+                                            when 0, defs.TY_ID_U32, defs.TY_ID_F32, defs.TY_ID_U32X4, defs.TY_ID_F32X4, defs.TY_ID_UNTYPED_INT, defs.TY_ID_UNTYPED_FLOAT goto .image_type_ok
+                                            else
+                                                a0 := s_line
+                                                addr.near @a1, sema.m_ty_mismatch
+                                                invoke sys.diag_err
                                         end
                                     end
+                                    .image_type_ok:
+                                    a0 = mem64[stack + frame.tid]
+                                    a1 = 0
+                                    invoke try_static_vreg
+                                    if r0 == 0 then
+                                        t0 = mem64[stack + frame.tmp1]
+                                        t1 = mem64[stack + frame.itid]
+                                        if t1 == defs.TY_ID_U32X4 then
+                                            t0 += 4
+                                        elseif t1 == defs.TY_ID_F32X4 then
+                                            t0 += 4
+                                        else
+                                            t0 += 1
+                                        end
+                                        mem64[stack + frame.tmp1] = t0
+                                        a1 = mem64[stack + frame.tmp2]
+                                        a1 += t0
+                                        a0 := s_ctx
+                                        invoke record_temps
+                                    end
+                                    t0 = mem64[stack + frame.image_arg]
+                                    t0 += 1
+                                    mem64[stack + frame.image_arg] = t0
                                 end
-                                t0 = mem64[stack + frame.itid]
-                                t1 = 1
-                                if t0 == defs.TY_ID_U32X4 then
-                                    t1 = 4
-                                end
-                                if t0 == defs.TY_ID_F32X4 then
-                                    t1 = 4
-                                end
-                                t0 = mem64[stack + frame.tmp2]
-                                t0 += t1
-                                t0 += 3
-                                t1 = mem64[stack + frame.tmp1]
-                                if t0 >u t1 then
-                                    mem64[stack + frame.tmp1] = t0
-                                end
-                                a0 := s_ctx
-                                a1 = mem64[stack + frame.tmp1]
-                                invoke record_temps
                                 t0 = SH_STMT_IMAGE_STORE
                                 mem32[s_tmp + defs.AstNode.op] = t0:32
                                 goto .ret

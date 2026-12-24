@@ -57,6 +57,14 @@ export shader compute img_cs, local=(8, 8, 1), max_vregs=64
 	image_store(color_tex, y, x, 7)
 end
 
+shader compute tight, local=(1, 1, 1), max_vregs=3
+	texture dest: texture2d @ 0
+	local x = global_id.x
+	local y = global_id.y
+	local value: u32 = 7
+	image_store(dest, x, y, value)
+end
+
 export shader compute wide_slot, local=(1, 1, 1), max_vregs=32
 	texture out16: texture2d @ 15
 	image_store(out16, global_id.x, global_id.y, 0xff00ff00)
