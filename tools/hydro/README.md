@@ -14,7 +14,7 @@ make clean-hydro    # Remove ./hydro binary, depfile, and build/hydro
 ## CLI
 
 ```bash
-./hydro compile <in.hydro> [-o|--output <out.asm>] [-t|--target portable|aapcs64|sysv_x64|darwin_a64]
+./hydro compile <in.hydro> [-o|--output <out.asm>] [-t|--target portable|aapcs64|sysv_x64|darwin_a64] [-MF <depfile>] [--plan <file.json>]
 ./hydro check   <in.hydro>
 ./hydro lex     <in.hydro> [-o|--output <out>]
 ./hydro parse   <in.hydro> [-o|--output <out>]
@@ -22,6 +22,22 @@ make clean-hydro    # Remove ./hydro binary, depfile, and build/hydro
 ```
 
 Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to `portable` (emitting portable Sapphire `.asm` accepted by `sapphire build` on `aapcs64`, `darwin_a64`, and `sysv_x64`).
+
+## Compilation plan
+
+Keep project configuration in `sapphire.toml`. Use `--plan` for a machine-readable JSON record of a successful compile, or `-MF` for Make dependencies. Both can be requested together. A plan requires a named input and `-o`; use UTF-8 paths and distinct files for all outputs.
+
+```sh
+./hydro compile main.hydro -t sysv_x64 -o main.asm --plan main.json
+```
+
+For a module that imports `types.hydro`, the version 1 record looks like this:
+
+```json
+{"version":1,"target":"sysv_x64","root":"main.hydro","output":"main.asm","inputs":["main.hydro","types.hydro"]}
+```
+
+`inputs` lists the root first, then active transitive Hydro and assembly inputs in compiler discovery order, once per path. A type-only dependency can appear even if no assembly import survives lowering. This is one compilation, not a topological build order, link plan or cache key. Paths depend on the invocation; use the same working directory and arguments for repeatable output. Use `-S` to pin the standard library path when comparing different compiler installations. Outputs are written in order (assembly, optional depfile, plan), not as an atomic group. A late error can leave earlier outputs or a previous plan on disk. Consume them only on exit status zero.
 
 ## Layout
 

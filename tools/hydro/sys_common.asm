@@ -995,7 +995,18 @@ out_json_str:
 					a1 = 2
 					invoke out_bytes
 				else
-					a0 = ' '
+					// Remaining C0 control bytes: \u00XX
+					addr.near @a0, .s_je_u00
+					a1 = 4
+					invoke out_bytes
+					a0 := chr
+					a0 >>= 4
+					a0 += '0'
+					invoke out_ch
+					addr.near @a1, .s_je_hex
+					a0 := chr
+					a0 &= 15
+					a0 = mem8[a1 + a0]
 					invoke out_ch
 				end
 				idx += 1
@@ -1018,6 +1029,8 @@ out_json_str:
 .s_je_n:    byte "\\n"
 .s_je_r:    byte "\\r"
 .s_je_t:    byte "\\t"
+.s_je_hex:  byte "0123456789abcdef"
+.s_je_u00:  byte "\\u00"
 
 align 4
 // out_json_cstr(arg0=cstr_or_0)

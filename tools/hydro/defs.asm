@@ -196,6 +196,7 @@ struct State, layout=c
     cur_fn_xargs_max: u64  // max u64 pack entries for >6-param calls in current function
     dep_path:        u64   // -MF <path> Make depfile output path (0 = disabled)
     dep_target:      u64   // -MT <target> override Make depfile target name (0 = use out_path)
+    plan_path:       u64   // --plan <path> deterministic JSON compile plan output (0 = disabled)
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----

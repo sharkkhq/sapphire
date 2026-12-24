@@ -40,6 +40,26 @@ contract write_depfile
     stack_net 0
 end
 
+contract write_plan
+    inputs    state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract _emit_dependencies
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _validate_plan_paths
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
 contract try_std_cand
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   abi.ret0
@@ -406,62 +426,8 @@ write_depfile:
                 invoke _dep_emit_escaped
             end
 
-            // Deduplicated active transitive imports from State.mod_cache (skip shadow-ABI probes where hash_ptr == 0)
-            s_cnt = mem64[state + defs.State.mod_cache_cnt]
-            s_i = 0
-            while s_i <u s_cnt do
-                t0 := s_i
-                t0 <<= 6
-                s_cur = mem64[state + defs.State.mod_cache]
-                s_cur += t0
-                t1 = mem64[s_cur + defs.ModCacheEntry.hash_ptr]
-                if t1 == 0 then
-                    s_i += 1
-                    continue
-                end
-                t1 = mem64[s_cur + defs.ModCacheEntry.path_ptr]
-                if t1 == 0 then
-                    s_i += 1
-                    continue
-                end
-                // Skip duplicate path_ptr entries
-                s_j = 0
-                while s_j <u s_i do
-                    t0 := s_j
-                    t0 <<= 6
-                    a0 = mem64[state + defs.State.mod_cache]
-                    a0 += t0
-                    a1 = mem64[a0 + defs.ModCacheEntry.hash_ptr]
-                    if a1 == 0 then
-                        s_j += 1
-                        continue
-                    end
-                    a1 = mem64[a0 + defs.ModCacheEntry.path_ptr]
-                    if a1 ~= 0 then
-                        a2 = mem64[a0 + defs.ModCacheEntry.path_len]
-                        t0 = mem64[s_cur + defs.ModCacheEntry.path_len]
-                        if a2 == t0 then
-                            a0 := a1
-                            a1 := a2
-                            a2 = mem64[s_cur + defs.ModCacheEntry.path_ptr]
-                            a3 := t0
-                            invoke sys.streq_slice
-                            if res ~= 0 then
-                                goto .wd_skip
-                            end
-                        end
-                    end
-                    s_j += 1
-                end
-                a0 = ' '
-                invoke sys.out_ch
-                a0 = mem64[s_cur + defs.ModCacheEntry.path_ptr]
-                a1 = mem64[s_cur + defs.ModCacheEntry.path_len]
-                a2 = 0
-                invoke _dep_emit_escaped
-            .wd_skip:
-                s_i += 1
-            end
+            a0 = 0
+            invoke _emit_dependencies
             invoke sys.out_nl
 
             a0 := s_dp
@@ -481,6 +447,202 @@ write_depfile:
         ret
     end
 .s_err_dep: byte "hydro: failed to write depfile\n", 0
+
+align 4
+// write_plan() -> ret0=0 on success (or disabled), 1 on write error
+// Emits deterministic JSON compile plan into State.out_buf and writes State.plan_path.
+write_plan:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0
+		let plan @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			plan = mem64[state + defs.State.plan_path]
+			if plan == 0 then
+				r0 = 0
+				goto .wp_done
+			end
+			invoke sys.plan_destination_ok
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, .wp_alias
+				invoke sys.write_cstr
+				r0 = 1
+				goto .wp_done
+			end
+			// Reuse the existing output buffer (no extra plan-sized allocation)
+			t0 = 0
+			mem64[state + defs.State.out_len] = t0
+
+			addr.near @a0, .wp_head
+			invoke sys.out_cstr
+			a0 = mem64[state + defs.State.target_abi]
+			invoke abi_name_cstr
+			a0 := r0
+			invoke sys.out_json_cstr
+			addr.near @a0, .wp_root
+			invoke sys.out_cstr
+			a0 = mem64[state + defs.State.src_path]
+			invoke sys.out_json_cstr
+			addr.near @a0, .wp_output
+			invoke sys.out_cstr
+			a0 = mem64[state + defs.State.out_path]
+			invoke sys.out_json_cstr
+			addr.near @a0, .wp_inputs
+			invoke sys.out_cstr
+			a0 = mem64[state + defs.State.src_path]
+			invoke sys.out_json_cstr
+			a0 = 1
+			invoke _emit_dependencies
+			addr.near @a0, .wp_tail
+			invoke sys.out_cstr
+			a0 = mem64[state + defs.State.out_buf]
+			a1 = mem64[state + defs.State.out_len]
+			invoke codec.utf8_validate
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, .wp_utf8
+				invoke sys.write_cstr
+				r0 = 1
+				goto .wp_done
+			end
+
+			a0 := plan
+			a1 = mem64[state + defs.State.out_buf]
+			a2 = mem64[state + defs.State.out_len]
+			invoke sys.write_file
+			if r0 == 0 then
+				a0 = 2
+				addr.near @a1, .wp_err
+				invoke sys.write_cstr
+				r0 = 1
+			else
+				r0 = 0
+			end
+		.wp_done:
+		end
+		ret
+	end
+.wp_head:   byte "{\"version\":1,\"target\":", 0
+.wp_root:   byte ",\"root\":", 0
+.wp_output: byte ",\"output\":", 0
+.wp_inputs: byte ",\"inputs\":[", 0
+.wp_tail:   byte "]}\n", 0
+.wp_utf8:   byte "hydro: --plan requires UTF-8 paths\n", 0
+.wp_alias:  byte "hydro: --plan destination aliases another file or cannot be verified\n", 0
+.wp_err:    byte "hydro: failed to write plan file\n", 0
+
+align 4
+// The module cache is unique by normalized path and ABI. Only shadow
+// probes switch ABI, and those entries have no provenance hash.
+_emit_dependencies:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
+		let entry @ abi.s0, remaining @ abi.s1, json @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			json := a0
+			entry = mem64[state + defs.State.mod_cache]
+			remaining = mem64[state + defs.State.mod_cache_cnt]
+			while remaining ~= 0 do
+				t0 = mem64[entry + defs.ModCacheEntry.hash_ptr]
+				if t0 ~= 0 then
+					if json ~= 0 then
+						a0 = ','
+					else
+						a0 = ' '
+					end
+					invoke sys.out_ch
+					a0 = mem64[entry + defs.ModCacheEntry.path_ptr]
+					a1 = mem64[entry + defs.ModCacheEntry.path_len]
+					if json ~= 0 then
+						invoke sys.out_json_str
+					else
+						a2 = 0
+						invoke _dep_emit_escaped
+					end
+				end
+				entry += defs.ModCacheEntry.SIZE
+				remaining -= 1
+			end
+		end
+		ret
+	end
+
+align 4
+// Compare normalized paths before opening any output. Keep the user's
+// original spellings for the plan and for filesystem operations.
+_validate_plan_paths:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0
+		let paths @ abi.s0, index @ abi.s1, other @ abi.s2, path @ abi.s3, count @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			paths := a0
+			t0 = mem64[state + defs.State.src_path]
+			mem64[paths] = t0
+			t0 = mem64[state + defs.State.out_path]
+			mem64[paths + 8] = t0
+			t0 = mem64[state + defs.State.plan_path]
+			mem64[paths + 16] = t0
+			t0 = mem64[state + defs.State.dep_path]
+			mem64[paths + 24] = t0
+			count = 24
+			if t0 ~= 0 then
+				count = 32
+			end
+			index = 0
+			while index <u count do
+				path = mem64[paths + index]
+				if path == 0 then
+					goto .invalid
+				end
+				a0 := path
+				invoke sys.strlen
+				if result == 0 then
+					goto .invalid
+				end
+				if result == 1 then
+					t0 = mem8[path]
+					if t0 == '-' then
+						goto .invalid
+					end
+				end
+				a0 := result
+				a0 += 1
+				invoke sys.alloc
+				a1 := path
+				path := result
+				a0 := path
+				invoke interop.normalize_path
+				mem64[paths + index] = path
+				other = 0
+				while other <u index do
+					a0 := path
+					a1 = mem64[paths + other]
+					invoke cstr_eq
+					if result ~= 0 then
+						goto .collision
+					end
+					other += 8
+				end
+				index += 8
+			end
+			result = 1
+			goto .done
+		.invalid:
+			addr.near @a1, .named
+			goto .error
+		.collision:
+			addr.near @a1, .distinct
+		.error:
+			a0 = 2
+			invoke sys.write_cstr
+			result = 0
+		.done:
+		end
+		ret
+	end
+.named: byte "hydro: --plan requires named input, -o output and plan files\n", 0
+.distinct: byte "hydro: --plan requires distinct input and output paths\n", 0
 
 align 4
 // try_std_cand(arg0=dir_ptr, arg1=dir_len, arg2=suffix_cstr) -> ret0=1 if found (sets State.std_dir)
@@ -969,6 +1131,7 @@ ht_s_sap_suf:    byte "/sapphire", 0
 ht_s_tmp_pfx:    byte "/tmp/hydro_test_", 0
 ht_s_asm_suf:    byte ".asm", 0
 ht_s_bin_suf:    byte ".bin", 0
+ht_s_portable:   byte "portable", 0
 ht_s_sysv_x64:   byte "sysv_x64", 0
 ht_s_aapcs64:    byte "aapcs64", 0
 ht_s_darwin_a64: byte "darwin_a64", 0
@@ -1266,6 +1429,8 @@ abi_name_cstr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         match a0
+        when defs.ABI_PORTABLE then
+            addr.near @r0, ht_s_portable
         when defs.ABI_AAPCS64 then
             addr.near @r0, ht_s_aapcs64
         when defs.ABI_DARWIN_A64 then
@@ -2027,7 +2192,7 @@ host_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, idx @ abi.s2, cur_arg @ abi.s3, root @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64, reproducible: u64, mt_old: u64, mt_new: u64, mt_cnt: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64, reproducible: u64, mt_old: u64, mt_new: u64, mt_cnt: u64, plan_paths: u64[4]), align 16
             s_argc = a0
             s_argv = a1
 
@@ -2039,6 +2204,7 @@ host_main:
             mem64[stack + frame.cmd_mode] = a0
             mem64[stack + frame.ver_toml] = a0
             mem64[stack + frame.reproducible] = a0
+            mem64[state + defs.State.plan_path] = a0
 
             // Require at least 1 argument after program name
             if s_argc <s 2 then
@@ -2489,6 +2655,38 @@ host_main:
                     continue
                 end
 
+                // --plan <file>
+                a0 = cur_arg
+                addr.near @a1, .s_flag_plan
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    idx += 1
+                    if idx >=s s_argc then
+                        goto .bad_plan
+                    end
+                    t0 := idx
+                    t0 <<= 3
+                    a0 = mem64[s_argv + t0]
+                else
+                    a0 = cur_arg
+                    addr.near @a1, .s_flag_plan_eq
+                    invoke cstr_prefix
+                    a0 := r0
+                end
+                if a0 ~= 0 then
+                    t0 = mem64[stack + frame.cmd_mode]
+                    if t0 ~= defs.CMD_COMPILE then
+                        goto .bad_plan
+                    end
+                    t0 = mem64[state + defs.State.plan_path]
+                    if t0 ~= 0 then
+                        goto .bad_plan
+                    end
+                    mem64[state + defs.State.plan_path] = a0
+                    idx += 1
+                    continue
+                end
+
                 // -MF <depfile> (emit Make dependency file)
                 a0 = cur_arg
                 addr.near @a1, .s_flag_MF
@@ -2727,6 +2925,15 @@ host_main:
             mem64[state + defs.State.cmd_mode] = a1
             a1 = mem64[stack + frame.reproducible]
             mem64[state + defs.State.reproducible] = a1
+            t0 = mem64[state + defs.State.plan_path]
+            if t0 ~= 0 then
+                addr_stack @a0, frame.plan_paths
+                invoke _validate_plan_paths
+                if r0 == 0 then
+                    r0 = 1
+                    goto .done
+                end
+            end
 
             // Auto-discover std/ relative to hydro binary if -S/--std was not provided
             invoke discover_std
@@ -2828,11 +3035,42 @@ host_main:
                 goto .fail_stage
             end
 
-            // Write emitted .asm to output file or stdout, plus optional -MF depfile
+            t0 = mem64[state + defs.State.plan_path]
+            if t0 ~= 0 then
+                addr_stack @cur_arg, frame.plan_paths
+                idx = 8
+                while idx <u 32 do
+                    a0 = mem64[cur_arg + idx]
+                    if a0 ~= 0 then
+                        invoke sys.strlen
+                        a1 := r0
+                        a0 = mem64[cur_arg + idx]
+                        invoke interop.lookup_mod_cache
+                        if r0 ~= 0 then
+                            a0 = 2
+                            addr.near @a1, .s_err_plan_dep
+                            invoke sys.write_cstr
+                            r0 = 1
+                            goto .done
+                        end
+                    end
+                    idx += 8
+                end
+            end
             invoke write_output
             if r0 == 0 then
                 invoke write_depfile
             end
+            if r0 == 0 then
+                invoke write_plan
+            end
+            goto .done
+
+.bad_plan:
+            a0 = 2
+            addr.near @a1, .s_err_plan_arg
+            invoke sys.write_cstr
+            r0 = 1
             goto .done
 
 .fail_stage:
@@ -2869,6 +3107,8 @@ host_main:
 .s_flag_repro:     byte "--reproducible", 0
 .s_flag_MF:        byte "-MF", 0
 .s_flag_MT:        byte "-MT", 0
+.s_flag_plan:      byte "--plan", 0
+.s_flag_plan_eq:   byte "--plan=", 0
 .s_flag_version:   byte "--version", 0
 .s_flag_V:         byte "-V", 0
 .s_cmd_compile:    byte "compile", 0
@@ -2898,12 +3138,14 @@ host_main:
 .s_err_S_arg:      byte "hydro: missing argument for -S/--std\n", 0
 .s_err_extra:      byte "hydro: unexpected extra argument\n", 0
 .s_err_mf_stdin:   byte "hydro: -MF with stdin requires -o <output> or -MT <target>\n", 0
+.s_err_plan_dep:   byte "hydro: --plan output collides with an imported module\n", 0
+.s_err_plan_arg:   byte "hydro: expected hydro compile <input> -o <output> --plan <file>\n", 0
 .s_err_no_input:   byte "hydro: missing input file\n", 0
 .s_err_read:       byte "hydro: failed to read input file\n", 0
 .s_err_read_msg:   byte "failed to read input file", 0
 .s_usage:
     byte "Usage:\n"
-    byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>] [-MF <depfile>] [-MT <target>] [--reproducible]\n"
+    byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>] [-MF <depfile>] [-MT <target>] [--plan <file>] [--reproducible]\n"
     byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
     byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
     byte "  hydro check   <in.hydro|-> [--json] [-t, --target ...] [-I, --include <dir>] [-S, --std <dir>]\n"

@@ -103,6 +103,14 @@ contract read_file
 	stack_net 0
 end
 
+// Ruby isolates writes in out_dir_cap; it exposes no filesystem inode.
+contract plan_destination_ok
+	inputs state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract write_file
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -690,6 +698,20 @@ read_file:
 			if_arch aarch64
 				ldr x8, [sp, frame.saved_x8]
 			elseif_arch x86
+			end
+		end
+		ret
+	end
+
+plan_destination_ok:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			a0 = mem64[state + defs.State.plan_path]
+			a1 = 1
+			invoke _resolve_cap_path
+			if result ~= 0 then
+				result = 1
 			end
 		end
 		ret

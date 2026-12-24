@@ -10,6 +10,7 @@ end
 include once "defs.asm"
 include once "spine.asm"
 import "std/crypto/blake3.asm" as blake3
+import "std/enc/codec.asm" as codec
 if_abi sysv_x64
 	import "std/arch/cpu.asm" as cpu
 end
@@ -22,6 +23,8 @@ include once "shader.asm" as sh
 include once "fmt.asm"
 include once "emit.asm" as codegen
 include once "main.asm"
+emit codec.text
+emit codec.rodata
 emit blake3.text
 if_abi sysv_x64
 	emit cpu.text
