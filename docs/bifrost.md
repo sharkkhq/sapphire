@@ -119,7 +119,16 @@ Run `bash tests/bench_bifrost_ergo.sh /tmp/ergo.json` for the 22 Hydro hot loops
 
 On Linux x86-64 with `perf` user-cycle access, AVX2 and live AMD, run `python3 tests/profile_bifrost.py --repeats 9 /tmp/bifrost-run` with a **new** output directory. Use `--suite bench_bifrost_ergo` for a CPU-only subset. The runner saves test logs, benchmark JSON and `profiles.json`. It records hardware counters once per native executable, then collects cycle samples and separate uninstrumented timings on repeated launches. Samples are attributed to the nearest preceding Sapphire map symbol, including test code and worker threads. Compare shares within a workload, not raw counts across workloads. The period varies by binary. Small fixtures are sensitive to sampling overhead. Compiler, shell and emulated target runs are excluded.
 
-`--suite test_bifrost_ergo` reports `CLUSTER_NS` separately from `GPU_NS`. It brackets the 256x256 two-receiver color pass with a one-cell list, one spotlight and three directional splits, excluding shadow generation and readback. Across 500 native launches per device, median / p95 were 44.48 / 45.00 us on the Radeon 610M and 81.76 / 120.72 us on the RX 6700 XT. These short, independently launched probes include GPU clock variability; they are not sustained frame times. Both devices passed receiver pixel checks and produced final frame hash `93f31b4521db849d` on every launch. On x86-64, 16 alternating pinned runs of 100,000 four-lane calls to the five-light unshadowed fixture in `tests/test_bifrost_clusters.sh` took 830M median user cycles before (`dfebe9aa`) and 823M after. Treat the difference as noise, not a speedup.
+`tests/profile_bifrost.py --suite test_bifrost_ergo` reports median and nearest-rank p95 nanoseconds. `SPOTS_NS` times two independent spotlights on the same two receivers, with a box blocking only the red light. Both probes exclude atlas generation and readback. In 500 alternating launch pairs per GPU against `4aa6dfc1`, each launch checked receiver pixels, frame hash `93f31b4521db849d` and zero live resources. Median / p95 in microseconds:
+
+| GPU | Original mixed pass | Updated mixed pass | Two spots |
+|---|---:|---:|---:|
+| Radeon 610M | 44.44 / 44.96 | 44.88 / 45.32 | 46.44 / 46.96 |
+| RX 6700 XT | 97.78 / 111.48 | 99.54 / 112.16 | 94.38 / 102.92 |
+
+The existing mixed pass cost 1.0% and 1.8% more at the median respectively. Two spots replace the directional cascades rather than adding to them. The unshadowed x86-64 fixture took 845M vs 851M median user cycles in 16 alternating CPU-pinned pairs of 100,000 four-lane calls.
+
+Earlier baseline: `--suite test_bifrost_ergo` reports `CLUSTER_NS` separately from `GPU_NS`. It brackets the 256x256 two-receiver color pass with a one-cell list, one spotlight and three directional splits, excluding shadow generation and readback. Across 500 native launches per device, median / p95 were 44.48 / 45.00 us on the Radeon 610M and 81.76 / 120.72 us on the RX 6700 XT. These short, independently launched probes include GPU clock variability; they are not sustained frame times. Both devices passed receiver pixel checks and produced final frame hash `93f31b4521db849d` on every launch. On x86-64, 16 alternating pinned runs of 100,000 four-lane calls to the five-light unshadowed fixture in `tests/test_bifrost_clusters.sh` took 830M median user cycles before (`dfebe9aa`) and 823M after. Treat the difference as noise, not a speedup.
 
 ### Retained rendering and skinning
 

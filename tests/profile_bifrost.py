@@ -67,11 +67,21 @@ def profile(binary, repeats):
         if len(fields) >= 3 and fields[0].isdigit():
             counters[fields[2]] = int(fields[0])
     period = max(1009, counters['cycles:u'] // 3000)
+    reference = {}
+    if binary.name in ('ergo_amd_low', 'ergo_amd_high'):
+        reference = dict(line.split('=', 1) for line in stat.stdout.splitlines() if '=' in line)
+        if not reference.get('ERGO_AMD_HASH') or reference.get('RES_ALIVE') != '0':
+            raise RuntimeError(f'invalid frame or resource leak in {binary.name}')
     for _ in range(repeats):
         data = binary.with_suffix('.data')
         subprocess.run(['perf', 'record', '-q', '-e', 'cycles:u', '-c', str(period), '-o', data,
                         '--', binary], stdout=subprocess.DEVNULL, check=True)
         output = subprocess.check_output([binary], text=True)
+        if reference:
+            frame = dict(line.split('=', 1) for line in output.splitlines() if '=' in line)
+            for key in ('ERGO_AMD_HASH', 'RES_ALIVE'):
+                if frame.get(key) != reference[key]:
+                    raise RuntimeError(f'{binary.name}: inconsistent {key}')
         for line in output.splitlines():
             key, _, value = line.partition('=')
             if key.endswith('_NS') and value.isdecimal():
@@ -85,7 +95,8 @@ def profile(binary, repeats):
         raise RuntimeError(f'no user cycle samples for {binary.name}')
     return {'counters': counters, 'period': period, 'repeats': repeats,
             'cycle_samples': hits.total(), 'symbols': dict(hits.most_common()),
-            'median_ns': {k: statistics.median(v) for k, v in timings.items()}}
+            'median_ns': {k: statistics.median(v) for k, v in timings.items()},
+            'p95_ns': {k: sorted(v)[(95 * len(v) - 1) // 100] for k, v in timings.items()}}
 
 
 def main():
