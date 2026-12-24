@@ -108,6 +108,7 @@ struct Graph, layout=c
 	explain: u64
 	prune: u64
 	binary: ptr
+	host_path: ptr
 	cwd: ptr
 	base: ptr
 	output: ptr
@@ -118,6 +119,7 @@ struct Graph, layout=c
 	reused: u64
 	compiler: ptr
 	temp_suffix: ptr
+	tool_digest: u8[32]
 	config: u8[32]
 end
 
@@ -218,7 +220,7 @@ struct State, layout=c
     dep_path:        u64   // -MF <path> Make depfile output path (0 = disabled)
     dep_target:      u64   // -MT <target> override Make depfile target name (0 = use out_path)
     plan_path:       u64   // --plan <path> deterministic JSON compile plan output (0 = disabled)
-    graph:           u64   // graph.Build for graph compilation only
+    graph:           u64   // Graph for graph compilation only
     pkg_manifests:   u64   // cached parsed PkgManifest linked list head
     imp_chain:       u64   // active import chain linked list head (for diagnostics)
     reexp_seq:       u64   // per-module counter for synthetic export-from import aliases

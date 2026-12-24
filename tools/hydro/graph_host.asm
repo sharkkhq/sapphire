@@ -109,20 +109,10 @@ assemble:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0
 		let build @ abi.s0, args @ abi.s1, dest @ abi.s2, temp @ abi.s3, root @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argv: u64[9], tool: u8[512]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argv: u64[11], tool: u8[512]), align 16
 			build = mem64[state + defs.State.graph]
 			dest = mem64[build + defs.Graph.binary]
-			root = mem64[state + defs.State.plan_path]
-			mem64[state + defs.State.plan_path] = dest
-			invoke sys.plan_destination_ok
-			mem64[state + defs.State.plan_path] = root
-			if result == 0 then
-				goto .bad
-			end
-			a0 = mem64[build + defs.Graph.directory]
-			addr.near @a1, .name
-			invoke graph._join
-			root := result
+			root = mem64[build + defs.Graph.host_path]
 			a0 := root
 			addr.near @a1, .source
 			addr.near @a2, .source_end
@@ -161,13 +151,22 @@ assemble:
 			addr.near @t0, .output
 			mem64[args + 40] = t0
 			mem64[args + 48] = temp
+			a1 := args
+			a1 += 56
+			t0 = mem64[state + defs.State.std_dir]
+			if t0 ~= 0 then
+				mem64[a1 + 8] = t0
+				addr.near @t0, .std
+				mem64[a1] = t0
+				a1 += 16
+			end
 			t0 = mem64[build + defs.Graph.prune]
 			if t0 ~= 0 then
 				addr.near @t0, .prune
 			end
-			mem64[args + 56] = t0
+			mem64[a1] = t0
 			t0 = 0
-			mem64[args + 64] = t0
+			mem64[a1 + 8] = t0
 			a0 = mem64[args]
 			a1 := args
 			invoke sys.spawn_wait
@@ -198,11 +197,11 @@ assemble:
 		end
 		ret
 	end
-.name: byte "host.asm", 0
 .build: byte "build", 0
 .target: byte "-t", 0
 .output: byte "-o", 0
 .prune: byte "--prune", 0
+.std: byte "-S", 0
 .failure: byte "hydro: could not assemble or publish host executable\n", 0
 .source:
 	byte "import \"std/host_exe.asm\" as host\nimport \"main.asm\" as app\n"

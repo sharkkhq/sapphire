@@ -4158,6 +4158,15 @@ emit_provenance:
 				addr_stack @a2, frame.tool_dig
 				invoke sys.hash_blake3
 			else
+				t0 = mem64[state + defs.State.graph]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.tool_dig
+					a1 := t0
+					a1 += defs.Graph.tool_digest
+					a2 = 32
+					invoke interop.copy_bytes
+					goto .tool_ready
+				end
 				addr_stack @a0, frame.ebuf
 				a1 = 512
 				invoke sys.readlink_exe
@@ -4173,6 +4182,7 @@ emit_provenance:
 				end
 			end
 
+		.tool_ready:
 			// Line 1: // @hydro-provenance v1
 			addr.near @a0, codegen.s_prov_hdr
 			invoke sys.out_cstr

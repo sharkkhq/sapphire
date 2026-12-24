@@ -68,6 +68,15 @@ end
     assert outputs[main] == out / 'main.asm' and not list(src.rglob('*.asm'))
     assert 'compiled 0, reused 4' in run(*command)
     assert initial == plan.read_bytes()
+    for collision in (left, outputs[right], Path(str(outputs[leaf]) + '.key')):
+        original = collision.read_bytes()
+        run(HYDRO, 'compile', main, '--graph', '--out-dir', out, '--plan', collision, success=False)
+        assert collision.read_bytes() == original
+    alias = root / f'alias-{target}'
+    alias.symlink_to(out, target_is_directory=True)
+    error = run(HYDRO, 'build', main, '-t', target, '--out-dir', out, '-o', out / 'binary',
+                '--plan', alias / 'binary', success=False)
+    assert 'collision' in error and not (out / 'binary').exists(), error
     write(extra, leaf.read_text().replace('20', '22'))
     write(left, left.read_text().replace('../leaf.hydro', '../private.hydro'))
     assert 'compiled 3, reused 2' in run(*command)
@@ -111,6 +120,26 @@ emit host.start_main(entry_fn=unit0.main)
     assert subprocess.run([*runner, binary, 'x']).returncode == 43
 
 
+def check_inputs(root):
+    src = root / 'project'
+    lib = src / 'main.asm'
+    main = src / 'entry.hydro'
+    write(lib, '// handwritten module\n')
+    write(main, 'import "main.asm" as handwritten\n')
+    error = run(HYDRO, 'compile', main, '--graph', '--out-dir', src, success=False)
+    assert 'collision' in error and lib.read_text() == '// handwritten module\n', error
+    for signature in ('', 'function main(): i64', 'export function main(): i64',
+                      'export function main(n: u64, a: **u8, e: **const u8): i64'):
+        write(main, f'region text\n{signature}\n return 1\nend\nend\n' if signature else 'export const n: u64 = 1\n')
+        error = run(HYDRO, 'build', main, '-t', 'sysv_x64', '-o', root / 'invalid', success=False)
+        assert 'expected export function main' in error and not (root / 'invalid').exists(), error
+    write(main, 'import "loop.hydro" as other\n')
+    write(src / 'loop.hydro', 'import "entry.hydro" as again\n')
+    error = run(HYDRO, 'compile', main, '--graph', '--out-dir', root / 'cycle', success=False)
+    assert 'cycl' in error and not (root / 'cycle/main.asm').exists(), error
+
+
 with tempfile.TemporaryDirectory() as directory:
+    check_inputs(Path(directory))
     for abi in ('sysv_x64', 'aapcs64'):
         graph(Path(directory), abi)

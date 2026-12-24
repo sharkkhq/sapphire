@@ -1,6 +1,7 @@
 // Compile dependency-first. Workers inherit the immutable resolution map but
 // use fresh frontend tables; the kernel releases their arenas at child exit.
 import "std/enc/codec.asm" as codec
+import "std/os/fs.asm" as osfs
 
 contract _frontend
 	inputs state, abi.arg0
@@ -185,27 +186,39 @@ _report:
 	end
 .newline: byte 10, 0
 
-contract _artifact_hash
-	inputs state, abi.arg0, abi.arg1
+// Never retain entire artifacts in the parent's arena across worker forks.
+contract hash_file
+	inputs abi.arg0, abi.arg1
 	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_net 0
 end
 align 4
-_artifact_hash:
+hash_file:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, length @ abi.ret1, digest @ abi.s0
-		frame save abi.lr, abi.s0, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, length @ abi.ret1
+		let digest @ abi.s0, data @ abi.s1, size @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			digest := a1
-			a0 = mem64[a0 + graph.Unit.output]
-			invoke sys.read_file
-			if result ~= 0 then
-				a0 := result
-				a1 := length
+			a1 = 0
+			invoke osfs.mmap_file_ro
+			if result >s 0 then
+				data := result
+				size := length
+				a0 := data
+				a1 := size
 				a2 := digest
 				invoke graph._hash
-				result = 1
+				a0 := data
+				a1 := size
+				invoke osfs.unmap_file_ro
+				if result == 0 then
+					result = 1
+					goto .done
+				end
 			end
+			result = 0
+		.done:
 		end
 		ret
 	end
@@ -228,9 +241,9 @@ end
 align 4
 visit:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0, length @ abi.ret1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0
 		let t0 @ abi.t0, item @ abi.s0, edge @ abi.s1, build @ abi.s2, stamp @ abi.s3, record @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(data: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(data: u8[64], saved: u8[64]), align 16
 			item := a0
 			build = mem64[state + defs.State.graph]
 			t0 = mem64[item + graph.Unit.kind]
@@ -256,22 +269,21 @@ visit:
 			end
 			a0 := item
 			invoke _key
-			a0 = mem64[item + graph.Unit.output]
-			addr.near @a1, .key
-			invoke graph._join
-			stamp := result
+			stamp = mem64[item + graph.Unit.stamp]
 			t0 = mem64[build + defs.Graph.bypass]
 			if t0 ~= 0 then
 				addr.near @a1, .bypass
 				goto .miss
 			end
+			addr_stack @record, frame.saved
 			a0 := stamp
-			invoke sys.read_file
-			if length ~= 64 then
+			a1 := record
+			a2 = 64
+			invoke osfs.read_file_buf
+			if result ~= 64 then
 				addr.near @a1, .absent
 				goto .miss
 			end
-			record := result
 			a0 := record
 			a1 = 32
 			a2 := item
@@ -282,9 +294,9 @@ visit:
 				addr.near @a1, .changed
 				goto .miss
 			end
-			a0 := item
+			a0 = mem64[item + graph.Unit.output]
 			addr_stack @a1, frame.data
-			invoke _artifact_hash
+			invoke hash_file
 			if result ~= 0 then
 				addr_stack @a0, frame.data
 				a1 = 32
@@ -348,8 +360,8 @@ visit:
 			a2 = 32
 			invoke interop.copy_bytes
 			a1 := result
-			a0 := item
-			invoke _artifact_hash
+			a0 = mem64[item + graph.Unit.output]
+			invoke hash_file
 			if result == 0 then
 				goto .bad
 			end
@@ -377,7 +389,6 @@ visit:
 		end
 		ret
 	end
-.key: byte ".key", 0
 .hit: byte "hit: ", 0
 .bypass: byte "miss (cache bypassed): ", 0
 .absent: byte "miss (no valid record): ", 0
@@ -400,10 +411,6 @@ plan:
 			dest = mem64[state + defs.State.plan_path]
 			if dest == 0 then
 				result = 1
-				goto .done
-			end
-			invoke sys.plan_destination_ok
-			if result == 0 then
 				goto .done
 			end
 			invoke graph._clear

@@ -12,6 +12,7 @@ struct Unit, layout=c
 	path: ptr
 	name: ptr
 	output: ptr
+	stamp: ptr
 	inputs: ptr
 	digest: ptr
 	kind: u64
@@ -577,7 +578,7 @@ end
 align 4
 _prepare:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, length @ abi.ret1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1, build @ abi.s0, item @ abi.s1, entry @ abi.s2, left @ abi.s3, path @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(digest: u8[32]), align 16
 			build = mem64[state + defs.State.graph]
@@ -600,15 +601,14 @@ _prepare:
 			end
 			mem64[build + defs.Graph.compiler] = path
 			a0 := path
-			invoke sys.read_file
+			a1 := build
+			a1 += defs.Graph.tool_digest
+			invoke worker.hash_file
 			if result == 0 then
 				goto .bad
 			end
-			a0 := result
-			a1 := length
-			addr_stack @a2, frame.digest
-			invoke _hash
-			addr_stack @a0, frame.digest
+			a0 := build
+			a0 += defs.Graph.tool_digest
 			a1 = 32
 			invoke sys.out_bytes
 			a0 = mem64[state + defs.State.target_abi]
@@ -628,10 +628,18 @@ _prepare:
 					a0 = mem64[entry + defs.ModCacheEntry.path_ptr]
 					invoke sys.out_json_cstr
 					a0 = mem64[entry + defs.ModCacheEntry.hash_ptr]
-					if a0 ~= 0 then
-						a1 = 32
-						invoke sys.out_bytes
+					if a0 == 0 then
+						// A portable shadow probe contributes clobbers but not provenance.
+						a0 = mem64[entry + defs.ModCacheEntry.path_ptr]
+						addr_stack @a1, frame.digest
+						invoke worker.hash_file
+						if result == 0 then
+							goto .bad
+						end
+						addr_stack @a0, frame.digest
 					end
+					a1 = 32
+					invoke sys.out_bytes
 				end
 				entry += defs.ModCacheEntry.SIZE
 				left -= 1
@@ -732,6 +740,7 @@ _prepare:
 .temp: byte ".tmp-", 0
 .extension: byte ".asm", 0
 
+include once "graph_paths.asm" as paths
 include once "graph_compile.asm" as worker
 include once "graph_host.asm" as host_build
 
@@ -768,6 +777,10 @@ run:
 				goto .bad
 			end
 			invoke _prepare
+			if result == 0 then
+				goto .bad
+			end
+			invoke paths.validate
 			if result == 0 then
 				goto .bad
 			end
