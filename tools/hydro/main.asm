@@ -2182,6 +2182,27 @@ run_test_cmd:
         ret
     end
 
+contract _enable_graph
+	inputs state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_enable_graph:
+	do
+		let a0 @ abi.arg0, result @ abi.ret0
+		frame save abi.lr, align 16
+			result = mem64[state + defs.State.graph]
+			if result == 0 then
+				a0 = defs.Graph.SIZE
+				invoke sys.alloc
+				mem64[state + defs.State.graph] = result
+			end
+		end
+		ret
+	end
+
 // ---- CLI Entry ----
 
 align 4
@@ -2249,6 +2270,15 @@ host_main:
                 goto .done
             end
 
+            a0 := cur_arg
+            addr.near @a1, .s_cmd_build
+            invoke cstr_eq
+            if r0 ~= 0 then
+                invoke _enable_graph
+                t0 = 1
+                mem64[r0 + defs.Graph.executable] = t0
+                addr.near @cur_arg, .s_cmd_compile
+            end
             a0 = cur_arg
             addr.near @a1, .s_cmd_compile
             invoke cstr_eq
@@ -2636,6 +2666,65 @@ host_main:
                     continue
                 end
 
+                a0 := cur_arg
+                addr.near @a1, .s_graph
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    invoke _enable_graph
+                    t0 = 1
+                    mem64[r0 + defs.Graph.enabled] = t0
+                    idx += 1
+                    continue
+                end
+                a0 := cur_arg
+                addr.near @a1, .s_out_dir
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    idx += 1
+                    if idx >=s s_argc then
+                        goto .bad_graph
+                    end
+                    invoke _enable_graph
+                    t0 = mem64[r0 + defs.Graph.directory]
+                    if t0 ~= 0 then
+                        goto .bad_graph
+                    end
+                    t0 = mem64[s_argv + idx * 8]
+                    mem64[r0 + defs.Graph.directory] = t0
+                    idx += 1
+                    continue
+                end
+                a0 := cur_arg
+                addr.near @a1, .s_no_cache
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    invoke _enable_graph
+                    t0 = 1
+                    mem64[r0 + defs.Graph.bypass] = t0
+                    idx += 1
+                    continue
+                end
+                a0 := cur_arg
+                addr.near @a1, .s_explain
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    invoke _enable_graph
+                    t0 = 1
+                    mem64[r0 + defs.Graph.explain] = t0
+                    idx += 1
+                    continue
+                end
+                a0 := cur_arg
+                addr.near @a1, .s_prune
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    invoke _enable_graph
+                    t0 = 1
+                    mem64[r0 + defs.Graph.prune] = t0
+                    idx += 1
+                    continue
+                end
+
                 // --reproducible (deterministic canonical @hydro-tool BLAKE3 across hosts)
                 a0 = cur_arg
                 addr.near @a1, .s_flag_repro
@@ -2860,6 +2949,13 @@ host_main:
                 idx += 1
             end
 
+            t0 = mem64[state + defs.State.graph]
+            if t0 ~= 0 then
+                a0 = mem64[stack + frame.cmd_mode]
+                if a0 ~= defs.CMD_COMPILE then
+                    goto .bad_graph
+                end
+            end
             // Dispatch 0-input version subcommand
             a0 = mem64[stack + frame.cmd_mode]
             if a0 == defs.CMD_VERSION then
@@ -2925,6 +3021,13 @@ host_main:
             mem64[state + defs.State.cmd_mode] = a1
             a1 = mem64[stack + frame.reproducible]
             mem64[state + defs.State.reproducible] = a1
+            t0 = mem64[state + defs.State.graph]
+            if t0 ~= 0 then
+                invoke graph.configure
+                if r0 == 0 then
+                    goto .bad_graph
+                end
+            end
             t0 = mem64[state + defs.State.plan_path]
             if t0 ~= 0 then
                 addr_stack @a0, frame.plan_paths
@@ -3024,6 +3127,12 @@ host_main:
                 goto .done
             end
 
+            t0 = mem64[state + defs.State.graph]
+            if t0 ~= 0 then
+                invoke graph.run
+                goto .done
+            end
+
             // Stage 4: Code Generation (Sapphire portable assembly)
             a0 = root
             invoke codegen.module
@@ -3064,6 +3173,13 @@ host_main:
             if r0 == 0 then
                 invoke write_plan
             end
+            goto .done
+
+.bad_graph:
+            a0 = 2
+            addr.near @a1, .s_err_graph
+            invoke sys.write_cstr
+            r0 = 1
             goto .done
 
 .bad_plan:
@@ -3112,6 +3228,13 @@ host_main:
 .s_flag_version:   byte "--version", 0
 .s_flag_V:         byte "-V", 0
 .s_cmd_compile:    byte "compile", 0
+.s_cmd_build:      byte "build", 0
+.s_graph:          byte "--graph", 0
+.s_out_dir:        byte "--out-dir", 0
+.s_no_cache:       byte "--no-cache", 0
+.s_explain:        byte "--explain", 0
+.s_prune:          byte "--prune", 0
+.s_err_graph:      byte "hydro: expected compile --graph --out-dir DIR or build -t sysv_x64|aapcs64 -o FILE with a named input\n", 0
 .s_cmd_lex:        byte "lex", 0
 .s_cmd_parse:      byte "parse", 0
 .s_cmd_check:      byte "check", 0
@@ -3146,6 +3269,8 @@ host_main:
 .s_usage:
     byte "Usage:\n"
     byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>] [-MF <depfile>] [-MT <target>] [--plan <file>] [--reproducible]\n"
+    byte "  hydro compile <in.hydro> --graph --out-dir DIR [-t TARGET] [--plan FILE] [--no-cache] [--explain]\n"
+    byte "  hydro build   <in.hydro> -t sysv_x64|aapcs64 -o FILE [--out-dir DIR] [--plan FILE] [--prune] [--no-cache] [--explain]\n"
     byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
     byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
     byte "  hydro check   <in.hydro|-> [--json] [-t, --target ...] [-I, --include <dir>] [-S, --std <dir>]\n"

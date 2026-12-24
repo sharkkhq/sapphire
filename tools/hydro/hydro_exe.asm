@@ -66,6 +66,7 @@ include once "fmt.asm"
 align 4
 include once "emit.asm" as codegen
 align 4
+include once "graph_exe.asm" as graph
 include once "main.asm"
 emit codec.text
 emit codec.rodata

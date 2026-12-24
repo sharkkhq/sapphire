@@ -22,6 +22,7 @@ include once "interop.asm"
 include once "shader.asm" as sh
 include once "fmt.asm"
 include once "emit.asm" as codegen
+include once "graph.asm"
 include once "main.asm"
 emit codec.text
 emit codec.rodata

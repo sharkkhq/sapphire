@@ -39,6 +39,18 @@ For a module that imports `types.hydro`, the version 1 record looks like this:
 
 `inputs` lists the root first, then active transitive Hydro and assembly inputs in compiler discovery order, once per path. A type-only dependency can appear even if no assembly import survives lowering. This is one compilation, not a topological build order, link plan or cache key. Paths depend on the invocation; use the same working directory and arguments for repeatable output. Use `-S` to pin the standard library path when comparing different compiler installations. Outputs are written in order (assembly, optional depfile, plan), not as an atomic group. A late error can leave earlier outputs or a previous plan on disk. Consume them only on exit status zero.
 
+## Module graphs (native compiler)
+
+```sh
+./hydro compile app/main.hydro --graph -t sysv_x64 --out-dir build/x64 --plan build/x64/graph.json --reproducible
+```
+
+Use a dedicated directory per root and target. Import `build/x64/main.asm` from a custom Sapphire root. Each resolved Hydro dependency gets a sibling `<BLAKE3 of root-relative source path>.asm`; handwritten assembly stays in place and is referenced relative to the build directory. No per-library include flags or precompiled Hydro inputs are needed. Placement is still the assembly root's responsibility. `--graph` replaces `-o` and Make depfiles with `--out-dir` and an optional graph plan.
+
+Version 1 `kind: "graph"` JSON lists `target`, `root` and `modules` in resolver order. Every module has `source`; Hydro modules also have `output` and direct semantic `imports`. These are not necessarily runtime edges. The compiler checks source interfaces even on a warm build. It generates assembly dependency-first, once per missed module. Each `.asm.key` stores a BLAKE3 input fingerprint and an artifact digest. Keys include the compiler binary, target, reproducibility mode, resolved module paths, source bytes and dependency keys. Assembly inputs conservatively invalidate the entire graph. `--explain` prints hit/miss reasons; `--no-cache` regenerates and refreshes all entries. Counts refer to assembly generation, not parsing.
+
+Writers lock the build directory and publish each file by sibling rename, with the plan last. A failure may leave complete dependency outputs or an older plan. Only consume the tree after a successful command. Keep inputs stable while building. Remove the dedicated tree to discard obsolete outputs and records.
+
 ## Layout
 
 | File | Responsibility |

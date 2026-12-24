@@ -10643,6 +10643,12 @@ load_import:
 			end
 
 		.chk_ver:
+			t0 = mem64[state + defs.State.graph]
+			if t0 ~= 0 then
+				a0 := s_rpath
+				a1 := s_rlen
+				invoke graph.record_import
+			end
 			if s_req ~= 0 then
 				a0 := s_rpath
 				a1 := s_rlen

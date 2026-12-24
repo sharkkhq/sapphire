@@ -1474,6 +1474,11 @@ spawn_wait:
 				goto .hsw_ret
 			end
 			if r0 == 0 then
+				// A graph worker inherits the resolved graph copy-on-write, without exec.
+				if s_exe == 0 then
+					r0 = -2
+					goto .hsw_ret
+				end
 				a0 := s_exe
 				a1 := s_argv
 				addr_stack @a2, frame.empty_env

@@ -2517,6 +2517,13 @@ import_decl:
             invoke sys.out_cstr
             s_ptr = mem64[s_np + defs.AstNode.ptr]
             s_len = mem64[s_np + defs.AstNode.len]
+            a0 = mem64[state + defs.State.graph]
+            if a0 ~= 0 then
+                a0 := s_ptr
+                a1 := s_len
+                invoke graph.emit_path
+                goto .path_done
+            end
             // Direct .hydro import emits `import "<stem>.asm" as <alias>` for Sapphire separate compilation
             if s_len >=u 6 then
                 a0 := s_ptr

@@ -100,6 +100,27 @@ struct InlFrame, layout=c
 end
 assert InlFrame.SIZE == 256
 
+struct Graph, layout=c
+	enabled: u64
+	executable: u64
+	directory: ptr
+	bypass: u64
+	explain: u64
+	prune: u64
+	binary: ptr
+	cwd: ptr
+	base: ptr
+	output: ptr
+	edges: ptr
+	nodes: ptr
+	current: ptr
+	compiled: u64
+	reused: u64
+	compiler: ptr
+	temp_suffix: ptr
+	config: u8[32]
+end
+
 // ---- Global Compiler State (pinned in `state` @ sysv_x64:r15, aapcs64:x28) ----
 struct State, layout=c
     arena_cur:       u64
@@ -197,6 +218,11 @@ struct State, layout=c
     dep_path:        u64   // -MF <path> Make depfile output path (0 = disabled)
     dep_target:      u64   // -MT <target> override Make depfile target name (0 = use out_path)
     plan_path:       u64   // --plan <path> deterministic JSON compile plan output (0 = disabled)
+    graph:           u64   // graph.Build for graph compilation only
+    pkg_manifests:   u64   // cached parsed PkgManifest linked list head
+    imp_chain:       u64   // active import chain linked list head (for diagnostics)
+    reexp_seq:       u64   // per-module counter for synthetic export-from import aliases
+    priv_mods:       u64   // per-module private top-level symbol table (for export-from diagnostics)
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
