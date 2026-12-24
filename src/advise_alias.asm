@@ -180,6 +180,10 @@ _classify:
 				end
 				t0 = mem64[stack + frame.raw]
 				mem32[item + Flow.generate] = t0:32
+				t1 = mem64[ins + x86_enc.XI_NOPS]
+				if t1 == 0 then
+					goto .reads
+				end
 				// A memory exchange returns the old value in its register
 				// operand. A raw RAX result is the low return value.
 				if t0 == 1 then
@@ -253,6 +257,11 @@ _classify:
 			t0 &= DIV_RDX
 			if t0 ~= 0 then
 				mask |= 1
+			end
+			// Zero-operand instructions end at XI_OPS; only implicit effects apply.
+			t0 = mem64[ins + x86_enc.XI_NOPS]
+			if t0 == 0 then
+				goto .clear
 			end
 			t0 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then

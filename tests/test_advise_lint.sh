@@ -884,6 +884,7 @@ bad_div_w64:
 			mov rax, @val
 			xor edx, edx
 			div @hundred
+			nop // No operand storage; the implicit RDX hazard must survive.
 			mov @a0, rdx
 			mov @val, rax
 		end
