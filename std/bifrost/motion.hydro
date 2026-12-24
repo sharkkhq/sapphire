@@ -1,0 +1,525 @@
+// std/bifrost/motion.hydro — Layer 1: Automatic Rigid Motion Vectors for Temporal Rendering
+// Compiles deterministically to `std/bifrost/motion.asm`
+// (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import).
+//
+// The motion pass re-renders opaque geometry with `motion_vs`/`motion_fs`. Each
+// vertex is projected through the current view-projection * node world matrix and
+// through the previous frame's, so the emitted vector is the exact screen-space
+// motion of that vertex under one whole-node transform per frame (translation,
+// rotation, scale, mirroring) plus camera motion. Orthographic, left-handed and
+// reverse-Z cameras are handled by their projection matrices, and the fragment
+// stage divides after perspective interpolation.
+//
+// The output is UV motion `previous_uv - current_uv` (including projection
+// jitter), which is the convention `shaders.temporal_fs` samples history with
+// (`uv + motion`). Pixels without a usable previous transform (no captured
+// history, a new node, or a recycled node generation) write the out-of-viewport
+// sentinel (-2, -2) with alpha 0 so `temporal_fs` rejects history and resets
+// those pixels instead of blending the wrong history.
+//
+// Jitter is a texel offset added to the projected UV (`+jitter_x / width` to u,
+// `+jitter_y / height` to v) for both frames; the vertex stage rasterizes the
+// current clip position at the same jittered NDC offset so coverage matches the
+// jittered G-buffer. A static scene with equal jitter on both frames produces
+// exactly zero motion.
+//
+// Scope: one rigid transform per node ("rigid motion vectors"). Vertex-deformed
+// geometry (skinning, morphs) has no single node transform; instanced nodes read
+// their transforms from a per-instance texture, so per-instance previous
+// transforms are out of reach here — `node_uniforms` reports ERR_UNSUPPORTED for
+// them instead of emitting wrong vectors.
+//
+// Everything persistent is caller-owned: the slot table, the `History`, the
+// `Targets` textures and the 256-byte uniform blocks. No module globals.
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/scene.asm" as three
+
+// Dense uniform block size: matches the Ergo/Sapphire UBO stride.
+export const UNIFORM_BYTES: u32 = 256
+
+// `Uniforms.flags`: a previous frame was captured, so `prev_*` is usable.
+export const FLAG_VALID: u32 = 1
+
+const RESET_UV: f32 = -2.0
+
+// ============================================================================
+// 1. CPU/GPU Shared Layouts
+// ============================================================================
+
+// Rows are f32x4 so both stages dot them without uniform array indexing.
+export struct Uniforms
+	cur_row0: f32x4 // +0 current view-projection * model
+	cur_row1: f32x4 // +16
+	cur_row2: f32x4 // +32
+	cur_row3: f32x4 // +48
+	prev_row0: f32x4 // +64 previous view-projection * previous model
+	prev_row1: f32x4 // +80
+	prev_row2: f32x4 // +96
+	prev_row3: f32x4 // +112
+	jitter_x: f32 // +128 current-frame jitter in texels, added to UV.x
+	jitter_y: f32 // +132 current-frame jitter in texels, added to UV.y
+	prev_jitter_x: f32 // +136 previous-frame jitter in texels
+	prev_jitter_y: f32 // +140
+	inv_width: f32 // +144 1 / viewport width
+	inv_height: f32 // +148 1 / viewport height
+	flags: u32 // +152 FLAG_VALID when a previous frame was captured
+	_pad0: u32 // +156
+	_rsv: [24]f32 // +160 reserved, keeps the block dense to 256 bytes
+end
+const assert(sizeof(Uniforms) == 256)
+
+// Varyings for the motion pass. Both clip positions travel as (x, y, w) so the
+// fragment stage divides after perspective interpolation.
+export struct Link
+	cur_x: f32
+	cur_y: f32
+	cur_w: f32
+	prev_x: f32
+	prev_y: f32
+	prev_w: f32
+end
+const assert(sizeof(Link) == 24)
+
+// UV-space motion vector `previous_uv - current_uv`.
+export struct Motion
+	x: f32
+	y: f32
+end
+const assert(sizeof(Motion) == 8)
+
+// One node's previous-frame rigid transform, keyed by scene node id and
+// generation so a recycled id starts without history.
+export struct Slot
+	world: three.Mat4 // +0 previous-frame world matrix
+	gen: u32 // +64 0 = empty, otherwise the scene node generation
+	_pad0: u32 // +68
+end
+const assert(sizeof(Slot) == 72)
+
+// Caller-owned temporal history. The caller supplies `slots` (indexed by scene
+// node id, capacity >= scene node capacity), so several histories — split screen,
+// multiple windows, cascades — coexist without module state.
+export struct History
+	slots: *Slot // +0 indexed by scene node id
+	capacity: u32 // +8 slots[] capacity
+	width: u32 // +12 viewport width in pixels
+	height: u32 // +16 viewport height in pixels
+	captured: u32 // +20 exclusive bound of slots belonging to the previous frame
+	frame: u64 // +24 captured frame count
+	prev_vp: three.Mat4 // +32 previous-frame view-projection
+	jitter_x: f32 // +96 current-frame jitter in texels
+	jitter_y: f32 // +100
+	prev_jitter_x: f32 // +104
+	prev_jitter_y: f32 // +108
+end
+const assert(sizeof(History) == 112)
+
+// Caller-owned temporal render targets. History and output must be distinct
+// textures; `targets_set` rejects aliasing (a resolve cannot read and write the
+// same attachment).
+export struct Targets
+	prev: *const bt.Texture // previous resolved frame, sampled by temporal_fs
+	next: *const bt.Texture // current resolve target (this frame's output)
+	motion: *const bt.Texture // motion vector output of `motion_fs`
+end
+const assert(sizeof(Targets) == 24)
+
+// ============================================================================
+// 2. History Lifecycle
+// ============================================================================
+
+region text
+
+function _finite(v: f32): bool
+	return (v - v) == 0.0
+end
+
+function _abs_f32(v: f32): f32
+	if v < 0.0 then return -v end
+	return v
+end
+
+function _mat4_finite(m: *const three.Mat4): bool
+	for i in 0 ..< 16 do
+		if not _finite(m.m[i]) then return false end
+	end
+	return true
+end
+
+// Affine whole-node transform: finite entries and a [0, 0, 0, 1] bottom row so
+// clip w stays the projected depth instead of a sheared value.
+function _mat4_affine(m: *const three.Mat4): bool
+	if not _mat4_finite(m) then return false end
+	if _abs_f32(m.m[12]) > 0.000001 or _abs_f32(m.m[13]) > 0.000001 or _abs_f32(m.m[14]) > 0.000001 then
+		return false
+	end
+	return _abs_f32(m.m[15] - 1.0) <= 0.000001
+end
+
+// Motion participants are non-instanced mesh nodes: their world matrix is the
+// only transform their geometry sees.
+function _participates(nd: *const three.SceneNode): bool
+	if nd.kind ~= three.NODE_MESH then return false end
+	return nd.instance_map_width == 0
+end
+
+// Zero a history, clearing every previous node transform. The caller signals
+// discontinuities (camera cut, scene swap, resize) with this.
+export function history_reset(h: *History)
+	if h == nil then return end
+	if h.slots ~= nil then
+		for i in 0 ..< h.capacity do
+			h.slots[i as usize].gen = 0
+		end
+	end
+	h.captured = 0
+	h.prev_jitter_x = 0.0
+	h.prev_jitter_y = 0.0
+end
+
+export function history_init(h: *History, slots: *Slot, capacity: u32, width: u32, height: u32): i32
+	if h == nil or slots == nil or capacity == 0 then return bt.ERR_INVALID end
+	if width == 0 or height == 0 then return bt.ERR_INVALID end
+	h.slots = slots
+	h.capacity = capacity
+	h.width = width
+	h.height = height
+	h.frame = 0
+	h.jitter_x = 0.0
+	h.jitter_y = 0.0
+	h.prev_jitter_x = 0.0
+	h.prev_jitter_y = 0.0
+	history_reset(h)
+	three.mat4_identity(&h.prev_vp)
+	return bt.OK
+end
+
+// A viewport change is a discontinuity: motion cannot be resampled across sizes.
+export function history_resize(h: *History, width: u32, height: u32): i32
+	if h == nil or width == 0 or height == 0 then return bt.ERR_INVALID end
+	if width ~= h.width or height ~= h.height then
+		history_reset(h)
+	end
+	h.width = width
+	h.height = height
+	return bt.OK
+end
+
+// Current-frame projection jitter in texels. `history_capture` records it as the
+// next frame's previous jitter, so a static scene keeps zero motion.
+export function history_set_jitter(h: *History, x: f32, y: f32): i32
+	if h == nil then return bt.ERR_INVALID end
+	if not _finite(x) or not _finite(y) then return bt.ERR_INVALID end
+	h.jitter_x = x
+	h.jitter_y = y
+	return bt.OK
+end
+
+// Snapshot the frame for the next one: camera view-projection, current jitter and
+// every mesh node's rigid world matrix. Call after the frame's transforms are
+// final and after `camera.update()`. Transactional — nothing is overwritten when
+// the slot capacity, the view-projection or a node matrix is unusable. Slots
+// past the captured range are ignored, without scanning unused capacity.
+export function history_capture(h: *History, scene: *three.Scene, cam: *const three.Camera): i32
+	if h == nil or scene == nil or cam == nil then return bt.ERR_INVALID end
+	if h.slots == nil or h.capacity == 0 then return bt.ERR_INVALID end
+	if h.width == 0 or h.height == 0 then return bt.ERR_INVALID end
+	if not _finite(h.jitter_x) or not _finite(h.jitter_y) then return bt.ERR_INVALID end
+	if scene.node_bump > 0 and scene.nodes == nil then return bt.ERR_INVALID end
+	if scene.node_bump > h.capacity then return bt.ERR_OVERFLOW end
+	if not _mat4_finite(&cam.vp) then return bt.ERR_INVALID end
+	scene:update_world_matrices()
+	for i in 0 ..< scene.node_bump do
+		local nd = &scene.nodes[i as usize]
+		if nd.alive ~= 0 and _participates(nd) then
+			if not _mat4_affine(&nd.world_mat) then return bt.ERR_UNSUPPORTED end
+		end
+	end
+	for i in 0 ..< scene.node_bump do
+		local nd = &scene.nodes[i as usize]
+		local sl = &h.slots[i as usize]
+		if nd.alive ~= 0 and _participates(nd) then
+			sl.world = nd.world_mat
+			sl.gen = nd.gen
+		else
+			sl.gen = 0
+		end
+	end
+	h.captured = scene.node_bump
+	h.prev_vp = cam.vp
+	h.prev_jitter_x = h.jitter_x
+	h.prev_jitter_y = h.jitter_y
+	h.frame = h.frame + 1
+	return bt.OK
+end
+
+// ============================================================================
+// 3. Per-Node Motion Uniforms
+// ============================================================================
+
+function _pack(out: *Uniforms, cur: *const three.Mat4, prev: *const three.Mat4, h: *const History, valid: u32)
+	local c = &cur.m[0]
+	out.cur_row0 = f32x4(c[0], c[1], c[2], c[3])
+	out.cur_row1 = f32x4(c[4], c[5], c[6], c[7])
+	out.cur_row2 = f32x4(c[8], c[9], c[10], c[11])
+	out.cur_row3 = f32x4(c[12], c[13], c[14], c[15])
+	local p = &prev.m[0]
+	out.prev_row0 = f32x4(p[0], p[1], p[2], p[3])
+	out.prev_row1 = f32x4(p[4], p[5], p[6], p[7])
+	out.prev_row2 = f32x4(p[8], p[9], p[10], p[11])
+	out.prev_row3 = f32x4(p[12], p[13], p[14], p[15])
+	out.jitter_x = h.jitter_x
+	out.jitter_y = h.jitter_y
+	out.prev_jitter_x = h.prev_jitter_x
+	out.prev_jitter_y = h.prev_jitter_y
+	out.inv_width = 1.0 / (h.width as f32)
+	out.inv_height = 1.0 / (h.height as f32)
+	out.flags = 0
+	if valid ~= 0 then out.flags = FLAG_VALID end
+	out._pad0 = 0
+	for i in 0 ..< 24 do
+		out._rsv[i] = 0.0
+	end
+end
+
+// Build the 256-byte motion uniform block for one node: `vp * world` now and
+// `prev_vp * previous_world`. A node whose slot generation does not match the
+// current node (a new node or a recycled id) has no usable previous transform:
+// any stale slot entry is cleared, `flags` stays clear and the pass emits the
+// out-of-viewport sentinel so the temporal resolve resets its pixels. Slot
+// lookup is O(1) by node id.
+export function node_uniforms(out: *Uniforms, h: *History, scene: *const three.Scene, node_id: u32, vp: *const three.Mat4): i32
+	if out == nil or h == nil or scene == nil or vp == nil then return bt.ERR_INVALID end
+	if h.width == 0 or h.height == 0 then return bt.ERR_INVALID end
+	if not _finite(h.jitter_x) or not _finite(h.jitter_y) then return bt.ERR_INVALID end
+	if scene.nodes == nil or node_id >= scene.node_bump then return bt.ERR_INVALID end
+	local nd = &scene.nodes[node_id as usize]
+	if nd.alive == 0 then return bt.ERR_INVALID end
+	if not _participates(nd) then return bt.ERR_UNSUPPORTED end
+	if not _mat4_affine(&nd.world_mat) then return bt.ERR_UNSUPPORTED end
+	if not _mat4_finite(vp) then return bt.ERR_INVALID end
+
+	local cur: three.Mat4
+	three.mat4_mul(&cur, vp, &nd.world_mat)
+
+	local prev: three.Mat4
+	local valid: u32 = 0
+	local previous_world: *const three.Mat4 = &nd.world_mat
+	if h.slots ~= nil and node_id < h.capacity then
+		local sl = &h.slots[node_id as usize]
+		if node_id < h.captured and nd.gen ~= 0 and sl.gen == nd.gen then
+			valid = 1
+			previous_world = &sl.world
+		else
+			sl.gen = 0
+		end
+	end
+	if valid == 0 then
+		prev = cur
+	else
+		three.mat4_mul(&prev, &h.prev_vp, previous_world)
+	end
+	_pack(out, &cur, &prev, h, valid)
+	return bt.OK
+end
+
+// ============================================================================
+// 4. Caller-Owned Temporal Targets
+// ============================================================================
+
+function _textures_alias(a: *const bt.Texture, b: *const bt.Texture): bool
+	if (a as u64) == (b as u64) then return true end
+	if a.gpu_va ~= 0 and a.gpu_va == b.gpu_va then return true end
+	if a.cpu_va ~= 0 and a.cpu_va == b.cpu_va then return true end
+	if (a.handle.id ~= 0 or a.handle.gen ~= 0) and a.handle.id == b.handle.id and a.handle.gen == b.handle.gen then
+		return true
+	end
+	return false
+end
+
+function _motion_format(format: u32): bool
+	return format == bt.FMT_RGBA16F or format == bt.FMT_RGBA32F
+end
+
+// Uncovered pixels must reject history just like newly visible geometry.
+export function attachment(out: *bt.Attach, tex: *const bt.Texture): i32
+	if out == nil or tex == nil or not _motion_format(tex.format) then return bt.ERR_INVALID end
+	out.* = { tex = tex.handle, load = bt.LOAD_CLEAR, store = bt.STORE_KEEP, clear_r = RESET_UV, clear_g = RESET_UV, ..0 }
+	return bt.OK
+end
+
+function _targets_ok(prev: *const bt.Texture, next: *const bt.Texture, motion: *const bt.Texture): bool
+	if prev == nil or next == nil or motion == nil then return false end
+	if prev.width == 0 or prev.height == 0 then return false end
+	if next.width ~= prev.width or next.height ~= prev.height then return false end
+	if motion.width ~= prev.width or motion.height ~= prev.height then return false end
+	if prev.format ~= next.format then return false end
+	// Signed velocity and the negative reset sentinel require floating-point storage.
+	if not _motion_format(motion.format) then return false end
+	if _textures_alias(prev, next) then return false end
+	if _textures_alias(prev, motion) then return false end
+	if _textures_alias(next, motion) then return false end
+	return true
+end
+
+// Bind the three temporal textures. Rejects nil, mismatched dimensions, a
+// motion target that is not the shader's RGBA32F export and any alias between
+// history and output.
+export function targets_set(t: *Targets, prev: *const bt.Texture, next: *const bt.Texture, motion: *const bt.Texture): i32
+	if t == nil then return bt.ERR_INVALID end
+	if not _targets_ok(prev, next, motion) then return bt.ERR_INVALID end
+	t.prev = prev
+	t.next = next
+	t.motion = motion
+	return bt.OK
+end
+
+// Ping-pong after the resolve wrote `next`: it becomes the next step's `prev`.
+// Transactional — the struct is untouched when the current bindings are not a
+// valid temporal set.
+export function targets_flip(t: *Targets): i32
+	if t == nil then return bt.ERR_INVALID end
+	local p = t.prev
+	local n = t.next
+	if not _targets_ok(p, n, t.motion) then return bt.ERR_INVALID end
+	t.prev = n
+	t.next = p
+	return bt.OK
+end
+
+// ============================================================================
+// 5. CPU Reference of the Motion Math
+// ============================================================================
+
+// Mirror of `motion_fs` for a single point: project `pos` through both frames,
+// divide after projection, add the texel jitter and return
+// `previous_uv - current_uv`. Returns 1 when the vector is meaningful (history
+// valid and the point in front of both cameras), else 0 with out = (-2, -2),
+// the out-of-viewport sentinel that rejects history.
+export function project_motion(out: *Motion, pos: *const f32x4, u: *const Uniforms): i32
+	if out == nil then return 0 end
+	// Out-of-viewport sentinel: temporal_fs computes min(px, py, 1-px, 1-py)
+	// and skips history when it is negative, so (-2, -2) always rejects it.
+	out.x = RESET_UV
+	out.y = RESET_UV
+	if pos == nil or u == nil then return 0 end
+	if (u.flags & FLAG_VALID) == 0 then return 0 end
+	local px = pos.x
+	local py = pos.y
+	local pz = pos.z
+	local pw = pos.w
+	local cw = u.cur_row3.x * px + u.cur_row3.y * py + u.cur_row3.z * pz + u.cur_row3.w * pw
+	if not (cw > 0.0) then return 0 end
+	local pw4 = u.prev_row3.x * px + u.prev_row3.y * py + u.prev_row3.z * pz + u.prev_row3.w * pw
+	if not (pw4 > 0.0) then return 0 end
+	local cx = u.cur_row0.x * px + u.cur_row0.y * py + u.cur_row0.z * pz + u.cur_row0.w * pw
+	local cy = u.cur_row1.x * px + u.cur_row1.y * py + u.cur_row1.z * pz + u.cur_row1.w * pw
+	local qx = u.prev_row0.x * px + u.prev_row0.y * py + u.prev_row0.z * pz + u.prev_row0.w * pw
+	local qy = u.prev_row1.x * px + u.prev_row1.y * py + u.prev_row1.z * pz + u.prev_row1.w * pw
+	local cu = (cx / cw) * 0.5 + 0.5 + u.jitter_x * u.inv_width
+	local cv = (cy / cw) * -0.5 + 0.5 + u.jitter_y * u.inv_height
+	local pu = (qx / pw4) * 0.5 + 0.5 + u.prev_jitter_x * u.inv_width
+	local pv = (qy / pw4) * -0.5 + 0.5 + u.prev_jitter_y * u.inv_height
+	local mx = pu - cu
+	local my = pv - cv
+	if not _finite(mx) or not _finite(my) then return 0 end
+	out.x = mx
+	out.y = my
+	return 1
+end
+
+end
+
+// ============================================================================
+// 6. Motion Pass Shaders
+// ============================================================================
+
+// Projects `in_pos` through the current and previous MVPs. The current clip
+// position still drives rasterization and depth test; both clip positions ride
+// the varyings so the fragment stage divides after interpolation.
+export shader vertex motion_vs
+	uniform u: Uniforms @ 0
+	input pos: f32x4 @ in_pos
+	output clip: f32x4 @ clip_pos
+	output link: Link @ varyings
+
+	local cx: f32 = u.cur_row0.x * pos.x
+	cx = fma(u.cur_row0.y, pos.y, cx)
+	cx = fma(u.cur_row0.z, pos.z, cx)
+	cx = fma(u.cur_row0.w, pos.w, cx)
+	local cy: f32 = u.cur_row1.x * pos.x
+	cy = fma(u.cur_row1.y, pos.y, cy)
+	cy = fma(u.cur_row1.z, pos.z, cy)
+	cy = fma(u.cur_row1.w, pos.w, cy)
+	local cz: f32 = u.cur_row2.x * pos.x
+	cz = fma(u.cur_row2.y, pos.y, cz)
+	cz = fma(u.cur_row2.z, pos.z, cz)
+	cz = fma(u.cur_row2.w, pos.w, cz)
+	local cw: f32 = u.cur_row3.x * pos.x
+	cw = fma(u.cur_row3.y, pos.y, cw)
+	cw = fma(u.cur_row3.z, pos.z, cw)
+	cw = fma(u.cur_row3.w, pos.w, cw)
+
+	// Rasterize at the jittered clip position so coverage matches the current
+	// jittered G-buffer; the varyings keep unjittered clip coordinates and the
+	// fragment stage adds jitter when forming UVs.
+	local jx: f32 = 2.0 * u.jitter_x * u.inv_width
+	local jy: f32 = -2.0 * u.jitter_y * u.inv_height
+	link.cur_x = cx
+	link.cur_y = cy
+	link.cur_w = cw
+	clip.x = fma(jx, cw, cx)
+	clip.y = fma(jy, cw, cy)
+	clip.z = cz
+	clip.w = cw
+
+	cx = u.prev_row0.x * pos.x
+	cx = fma(u.prev_row0.y, pos.y, cx)
+	cx = fma(u.prev_row0.z, pos.z, cx)
+	cx = fma(u.prev_row0.w, pos.w, cx)
+	cy = u.prev_row1.x * pos.x
+	cy = fma(u.prev_row1.y, pos.y, cy)
+	cy = fma(u.prev_row1.z, pos.z, cy)
+	cy = fma(u.prev_row1.w, pos.w, cy)
+	cw = u.prev_row3.x * pos.x
+	cw = fma(u.prev_row3.y, pos.y, cw)
+	cw = fma(u.prev_row3.z, pos.z, cw)
+	cw = fma(u.prev_row3.w, pos.w, cw)
+	link.prev_x = cx
+	link.prev_y = cy
+	link.prev_w = cw
+end
+
+// Emits `(motion_u, motion_v, 0, valid)` with motion = previous UV - current UV.
+// `valid` is 1 only when the node has a previous transform and the pixel is in
+// front of both cameras; otherwise it emits (-2, -2, 0, 0), the out-of-viewport
+// sentinel that makes the temporal resolve reject history and reset.
+export shader fragment motion_fs
+	uniform u: Uniforms @ 0
+	mrt 0, rgba
+	input v: Link @ varyings
+	output out_mv: f32x4 @ mrt0
+
+	out_mv.x = RESET_UV
+	out_mv.y = RESET_UV
+	out_mv.z = 0.0
+	out_mv.w = 0.0
+	if v.cur_w > 0.0 and v.prev_w > 0.0 and (u.flags & FLAG_VALID) ~= 0 then
+		local icw: f32 = rcp(v.cur_w)
+		local ipw: f32 = rcp(v.prev_w)
+		local cu: f32 = fma(v.cur_x * icw, 0.5, 0.5)
+		local cv: f32 = fma(v.cur_y * icw, -0.5, 0.5)
+		cu = cu + u.jitter_x * u.inv_width
+		cv = cv + u.jitter_y * u.inv_height
+		local pu: f32 = fma(v.prev_x * ipw, 0.5, 0.5)
+		local pv: f32 = fma(v.prev_y * ipw, -0.5, 0.5)
+		pu = pu + u.prev_jitter_x * u.inv_width
+		pv = pv + u.prev_jitter_y * u.inv_height
+		out_mv.x = pu - cu
+		out_mv.y = pv - cv
+		out_mv.w = 1.0
+	end
+end
