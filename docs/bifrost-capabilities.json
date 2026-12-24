@@ -4,12 +4,13 @@
     "DRAW_INDIRECT": {"core": "IndirectDraw", "hydro": "host", "ergo": "indirect scene nodes"},
     "DISPATCH_INDIRECT": {"core": "Dispatch", "hydro": "host", "ergo": null},
     "DEVICE_DRAW_COUNT": {"core": "IndirectDraw.count_va", "hydro": "cull_cs", "ergo": "GpuCuller"},
+    "INLINE_COMPUTE": {"core": "Dispatch.push_ptr", "hydro": "particle_step_cs", "ergo": "GpuParticles"},
     "MIP_VIEWS": {"core": "TexBinding", "hydro": "sample2d", "ergo": null}
   },
   "drivers": {
-    "CPU": {"flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "MIP_VIEWS"], "execution": "host", "evidence": "x86-64 and AArch64", "test": "tests/test_bifrost_cpu.sh"},
+    "CPU": {"flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "MIP_VIEWS", "INLINE_COMPUTE"], "execution": "host", "evidence": "x86-64 and AArch64", "test": "tests/test_bifrost_cpu.sh"},
     "SIM": {"flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT"], "execution": "model", "evidence": "state and hazards only", "test": "tests/test_std_bifrost.sh"},
-    "AMD": {"flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "DEVICE_DRAW_COUNT", "MIP_VIEWS"], "execution": "device", "evidence": "live RDNA2", "test": "tests/test_bifrost_ergo.sh"},
+    "AMD": {"flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "DEVICE_DRAW_COUNT", "MIP_VIEWS", "INLINE_COMPUTE"], "execution": "device", "evidence": "live RDNA2", "test": "tests/test_bifrost_ergo.sh"},
     "ADRENO": {"flags": ["INDEXED", "DRAW_INDIRECT"], "execution": "host replay", "evidence": "cross-build", "test": "tests/test_std_bifrost_live.sh"},
     "INTEL": {"flags": ["INDEXED"], "execution": "direct", "evidence": "offline packets", "test": "tests/test_std_bifrost_live.sh"},
     "NVIDIA": {"flags": [], "execution": "direct arrays", "evidence": "offline fill packets", "test": "tests/test_std_bifrost_live.sh"},

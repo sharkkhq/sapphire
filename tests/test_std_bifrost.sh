@@ -227,6 +227,14 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	local dp = dst_buf.cpu_va as *const u8
 	if dp[0] ~= 0xDE or dp[3] ~= 0xEF or dp[15] ~= 12 then return 25, 0 end
 
+	cp = { src_va = 0xAABBCCDD, dst_va = dst_buf.gpu_va + 4, bytes = 8, kind = bt.COPY_FILL_U32, ..0 }
+	if bf.copy(&cmd, &cp) ~= bt.OK then return 90, 0 end
+	if dp[3] ~= 0xEF or dp[4] ~= 0xDD or dp[11] ~= 0xAA or dp[12] ~= 9 then return 91, 0 end
+	cp.bytes = 7
+	if bf.copy(&cmd, &cp) ~= bt.ERR_INVALID then return 92, 0 end
+	cp.bytes = 0xFFFFFFFFFFFFFFFC
+	if bf.copy(&cmd, &cp) ~= bt.ERR_INVALID then return 93, 0 end
+
 	// Timestamp write with TrickRoom skew
 	local faults = sim.faults_ptr(&dev)
 	faults.clock_skew_ns = 5000

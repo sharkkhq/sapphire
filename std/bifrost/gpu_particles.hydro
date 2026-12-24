@@ -1,0 +1,480 @@
+// std/bifrost/gpu_particles.hydro — Authoritative Hydro Source for Bifrost
+// Portable GPU Particle Update Compute Shader & Dispatch Helper.
+//
+// Compiles deterministically to `std/bifrost/gpu_particles.asm`
+// (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import).
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/scene.asm" as three
+import "std/bifrost/ergo_anim.asm" as anim
+
+export const WORKGROUP_SIZE: u32 = 64
+export const FLAG_DRAG: u32 = 1
+
+// Shared 64-byte particle storage layout owned by `ergo_anim.Particle`.
+// Shader dword offsets are asserted against `anim.Particle` so CPU and GPU
+// layouts cannot drift apart.
+const assert(sizeof(anim.Particle) == 64)
+const assert(offsetof(anim.Particle, pos) == 0)
+const assert(offsetof(anim.Particle, age) == 12)
+const assert(offsetof(anim.Particle, vel) == 16)
+const assert(offsetof(anim.Particle, lifetime) == 28)
+const assert(offsetof(anim.Particle, rotation) == 48)
+const assert(offsetof(anim.Particle, spin) == 52)
+const assert(offsetof(anim.Particle, id) == 56)
+
+// 32-byte compute uniforms (8 dwords; fits inline in Bifrost push constants).
+export struct GpuParticleUniforms
+	count:   u32 // +0   active particle slots to step
+	dt:      f32 // +4   timestep in seconds (>= 0)
+	gx:      f32 // +8   gravity.x (units/s^2)
+	gy:      f32 // +12  gravity.y (units/s^2)
+	gz:      f32 // +16  gravity.z (units/s^2)
+	damp:    f32 // +20  1 / (1 + drag * dt) when drag > 0 and dt > 0, else 1.0
+	half_dt: f32 // +24  0.5 * dt
+	flags:   u32 // +28  GPU_PARTICLES_FLAG_DRAG when drag is active
+end
+const assert(sizeof(GpuParticleUniforms) == 32)
+
+export struct GpuParticlesConfig
+	dev:           *bt.Device // +0   Bifrost device
+	step_pipe:     bt.Handle  // +8   compute pipeline created from `particle_step_cs`
+	max_particles: u32        // +16  maximum particle buffer capacity (> 0)
+	flags:         u32        // +20  reserved (must be 0)
+end
+const assert(sizeof(GpuParticlesConfig) == 24)
+
+export struct GpuParticleStepDesc
+	gravity: three.Vec3 // +0   constant world acceleration (units/s^2)
+	drag:    f32        // +12  linear damping coefficient (>= 0)
+	dt:      f32        // +16  timestep in seconds (>= 0)
+	barrier: u32        // +20  post-dispatch barrier mask (0 => COMPUTE|TO_COMPUTE|TO_GFX|TO_HOST)
+	_pad0:   u64        // +24
+end
+const assert(sizeof(GpuParticleStepDesc) == 32)
+
+export struct GpuParticles
+	dev:           *bt.Device
+	step_pipe:     bt.Handle
+	particle_buf:  bt.Buffer
+	stats_buf:     bt.Buffer
+	max_particles: u32
+	count:         u32
+end
+
+union _GpuParticleF32Bits
+	f: f32
+	u: u32
+end
+
+// Portable GPU Particle Update Compute Shader (camera-independent).
+// Integrates velocity with gravity and linear drag, advances position with
+// trapezoidal integration matching `ergo_anim.particle_system_step`, wraps
+// rotation into [-pi, pi], retires expired or non-finite particles in-place
+// (preserving slot birth order), and atomically counts survivors in stats[0].
+export shader compute particle_step_cs, local=(64, 1, 1)
+	uniform u: GpuParticleUniforms @ 0
+	buffer particles: [f32] @ 0
+	buffer stats: [u32] @ 1
+
+	local gid: u32 = global_id.x
+	if gid < u.count then
+		local base: u32 = gid << 4
+		local life: f32 = particles[base + 7]
+		local age: f32 = particles[base + 3]
+		local new_age: f32 = age + u.dt
+		local life_fin: f32 = (life - life) + (new_age - new_age)
+
+		local alive: u32 = 0
+		if life_fin == 0.0 then
+			if life > 0.0 then
+				if new_age >= 0.0 then
+					if new_age < life then
+						alive = 1
+					end
+				end
+			end
+		end
+
+		if alive ~= 0 then
+			local keep: u32 = 1
+			if u.dt > 0.0 then
+				local vx0: f32 = particles[base + 4]
+				local vy0: f32 = particles[base + 5]
+				local vz0: f32 = particles[base + 6]
+				local vx1: f32 = vx0 + u.gx * u.dt
+				local vy1: f32 = vy0 + u.gy * u.dt
+				local vz1: f32 = vz0 + u.gz * u.dt
+				if (u.flags & 1) ~= 0 then
+					vx1 = vx1 * u.damp
+					vy1 = vy1 * u.damp
+					vz1 = vz1 * u.damp
+				end
+				local nx: f32 = particles[base + 0] + (vx0 + vx1) * u.half_dt
+				local ny: f32 = particles[base + 1] + (vy0 + vy1) * u.half_dt
+				local nz: f32 = particles[base + 2] + (vz0 + vz1) * u.half_dt
+				local raw_rot: f32 = particles[base + 12] + particles[base + 13] * u.dt
+				local fin: f32 = (nx - nx) + (ny - ny) + (nz - nz) + (vx1 - vx1) + (vy1 - vy1) + (vz1 - vz1) + (raw_rot - raw_rot)
+				if fin == 0.0 then
+					local wrapped: f32 = raw_rot
+					local pi: f32 = 3.14159265
+					local neg_pi: f32 = -3.14159265
+					local need_wrap: u32 = 0
+					if wrapped > pi then
+						need_wrap = 1
+					end
+					if wrapped < neg_pi then
+						need_wrap = 1
+					end
+					if need_wrap ~= 0 then
+						local turn_hi: f32 = 6.283185005187988
+						local turn_lo: f32 = 0.000000301991598
+						local two_pi: f32 = 6.28318531
+						local x_hi: f32 = wrapped
+						local x_lo: f32 = 0.0
+						local neg: u32 = 0
+						if x_hi < 0.0 then
+							x_hi = -x_hi
+							neg = 1
+						end
+						local half_x: f32 = x_hi * 0.5
+						local step_hi: f32 = turn_hi
+						local step_lo: f32 = turn_lo
+						while step_hi <= half_x do
+							step_hi = step_hi * 2.0
+							step_lo = step_lo * 2.0
+						end
+						while step_hi >= turn_hi do
+							local take: u32 = 0
+							if x_hi > step_hi then
+								take = 1
+							else
+								if x_hi == step_hi then
+									if x_lo >= step_lo then
+										take = 1
+									end
+								end
+							end
+							if take ~= 0 then
+								local s: f32 = x_hi - step_hi
+								local t: f32 = x_lo - step_lo
+								local nh: f32 = s + t
+								local nl: f32 = t - (nh - s)
+								if nh >= 0.0 then
+									x_hi = nh
+									x_lo = nl
+								end
+							end
+							step_hi = step_hi * 0.5
+							step_lo = step_lo * 0.5
+						end
+						wrapped = x_hi + x_lo
+						if wrapped > pi then
+							wrapped = wrapped - two_pi
+						end
+						if wrapped > pi then
+							wrapped = wrapped - two_pi
+						end
+						if wrapped < neg_pi then
+							wrapped = wrapped + two_pi
+						end
+						if neg ~= 0 then
+							wrapped = -wrapped
+						end
+					end
+					particles[base + 0] = nx
+					particles[base + 1] = ny
+					particles[base + 2] = nz
+					particles[base + 4] = vx1
+					particles[base + 5] = vy1
+					particles[base + 6] = vz1
+					particles[base + 12] = wrapped
+				else
+					keep = 0
+				end
+			end
+			if keep ~= 0 then
+				particles[base + 3] = new_age
+				local _prev: u32 = atomic_add32(stats, 0, 1)
+			else
+				particles[base + 3] = 0.0
+				particles[base + 7] = 0.0
+			end
+		else
+			particles[base + 3] = 0.0
+			particles[base + 7] = 0.0
+		end
+	end
+end
+
+region text
+
+function _f32_is_finite(x: f32): bool
+	local b: _GpuParticleF32Bits = { f = x }
+	return (b.u & 0x7F800000) ~= 0x7F800000
+end
+
+function _vec3_is_finite(v: *const three.Vec3): bool
+	return _f32_is_finite(v.x) and _f32_is_finite(v.y) and _f32_is_finite(v.z)
+end
+
+function _gpu_particles_valid(gp: *const GpuParticles): bool
+	if gp == nil or gp.dev == nil then return false end
+	if gp.step_pipe.gen == 0 or gp.max_particles == 0 then return false end
+	if gp.count > gp.max_particles then return false end
+	if gp.particle_buf.cpu_va == 0 or gp.stats_buf.cpu_va == 0 then
+		return false
+	end
+	return true
+end
+
+function _particle_slot_alive(pt: *const anim.Particle): bool
+	if not _f32_is_finite(pt.lifetime) or pt.lifetime <= 0.0 then return false end
+	if not _f32_is_finite(pt.age) or pt.age < 0.0 or pt.age >= pt.lifetime then return false end
+	return true
+end
+
+export function init(gp: *GpuParticles, cfg: *const GpuParticlesConfig): i32
+	if gp == nil or cfg == nil or cfg.dev == nil then
+		return bt.ERR_INVALID
+	end
+	if gp.dev ~= nil or gp.particle_buf.handle.gen ~= 0 or gp.stats_buf.handle.gen ~= 0 then
+		return bt.ERR_INVALID
+	end
+	if cfg.step_pipe.gen == 0 or cfg.max_particles == 0 or cfg.flags ~= 0 then
+		return bt.ERR_INVALID
+	end
+
+	// The shader indexes sixteen dwords per slot with a u32 address.
+	if cfg.max_particles > 0x10000000 then return bt.ERR_OVERFLOW end
+	local caps: bt.Caps
+	local status = bf.caps(cfg.dev, &caps)
+	if status ~= bt.OK then return status end
+	if (caps.flags & bt.CAP_INLINE_COMPUTE) == 0 then return bt.ERR_UNSUPPORTED end
+
+	gp.* = {
+		dev           = cfg.dev,
+		step_pipe     = cfg.step_pipe,
+		max_particles = cfg.max_particles,
+		count         = 0,
+		..0
+	}
+
+	local pbytes: u64 = (cfg.max_particles as u64) * 64
+	local bd_p: bt.BufferDesc = {
+		size  = pbytes,
+		mem   = bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_GPU,
+		align = 64,
+		..0
+	}
+	local rc = bf.new_buffer(cfg.dev, &bd_p, &gp.particle_buf)
+	if rc ~= bt.OK then
+		gp.* = { ..0 }
+		return rc
+	end
+
+	local bd_s: bt.BufferDesc = {
+		size  = 64,
+		mem   = bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_GPU,
+		align = 64,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_s, &gp.stats_buf)
+	if rc ~= bt.OK then
+		destroy(gp)
+		return rc
+	end
+	if not _gpu_particles_valid(gp) then
+		destroy(gp)
+		return bt.ERR_UNSUPPORTED
+	end
+	local stats = gp.stats_buf.cpu_va as *u32
+	stats[0] = 0
+
+	return bt.OK
+end
+
+export function upload(gp: *GpuParticles, sys: *const anim.ParticleSystem): i32
+	if not _gpu_particles_valid(gp) or sys == nil then
+		return bt.ERR_INVALID
+	end
+	if sys.count > sys.capacity then
+		return bt.ERR_INVALID
+	end
+	if sys.count > 0 and sys.particles == nil then
+		return bt.ERR_INVALID
+	end
+	if sys.count > gp.max_particles then
+		return bt.ERR_OOM
+	end
+
+	local dst = gp.particle_buf.cpu_va as *anim.Particle
+	local src = sys.particles
+	local live: u32 = 0
+	for i in 0 ..< sys.count do
+		local pt = &src[i as usize]
+		dst[i as usize] = pt.*
+		if _particle_slot_alive(pt) then
+			live = live + 1
+		end
+	end
+	gp.count = sys.count
+	local stats = gp.stats_buf.cpu_va as *u32
+	stats[0] = live
+	return bt.OK
+end
+
+export function record(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticleStepDesc): i32
+	if not _gpu_particles_valid(gp) or cmd == nil or desc == nil then
+		return bt.ERR_INVALID
+	end
+	if not _f32_is_finite(desc.dt) or desc.dt < 0.0 then
+		return bt.ERR_INVALID
+	end
+	if not _vec3_is_finite(&desc.gravity) or not _f32_is_finite(desc.drag) or desc.drag < 0.0 then
+		return bt.ERR_INVALID
+	end
+
+	if cmd.dev ~= gp.dev as u64 then return bt.ERR_INVALID end
+	if gp.count == 0 then
+		return bt.OK
+	end
+
+	local damp: f32 = 1.0
+	local flags: u32 = 0
+	if desc.drag > 0.0 and desc.dt > 0.0 then
+		damp = 1.0 / (1.0 + desc.drag * desc.dt)
+		flags = FLAG_DRAG
+	end
+
+	local uniforms: GpuParticleUniforms = {
+		count   = gp.count,
+		dt      = desc.dt,
+		gx      = desc.gravity.x,
+		gy      = desc.gravity.y,
+		gz      = desc.gravity.z,
+		damp    = damp,
+		half_dt = 0.5 * desc.dt,
+		flags   = flags
+	}
+
+	// Reset atomic survivor counter on the GPU so chained steps in one Cmd stay exact.
+	local clear_stats: bt.Copy = {
+		src_va = 0,
+		dst_va = gp.stats_buf.gpu_va,
+		bytes  = 4,
+		kind   = bt.COPY_FILL_U32,
+		..0
+	}
+	local rc = bf.copy(cmd, &clear_stats)
+	if rc ~= bt.OK then
+		return rc
+	end
+	rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE)
+	if rc ~= bt.OK then
+		return rc
+	end
+
+	local gx: u32 = (gp.count - 1) / WORKGROUP_SIZE + 1
+	local disp: bt.Dispatch = {
+		pipeline   = gp.step_pipe,
+		gx         = gx,
+		gy         = 1,
+		gz         = 1,
+		push_ptr   = (&uniforms) as u64,
+		push_bytes = particle_step_cs.u_WORDS * 4,
+		..0
+	}
+	disp.buf_va[particle_step_cs.particles_SLOT] = gp.particle_buf.gpu_va
+	disp.buf_va[particle_step_cs.stats_SLOT] = gp.stats_buf.gpu_va
+
+	rc = bf.dispatch(cmd, &disp)
+	if rc ~= bt.OK then
+		return rc
+	end
+
+	local bmask: u32 = desc.barrier
+	if bmask == 0 then
+		bmask = bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE | bt.BARRIER_TO_GFX | bt.BARRIER_TO_HOST
+	end
+	return bf.barrier(cmd, bmask)
+end
+
+export function record_from_system(gp: *GpuParticles, cmd: *bt.Cmd, sys: *const anim.ParticleSystem, dt: f32): i32
+	if sys == nil then
+		return bt.ERR_INVALID
+	end
+	local desc: GpuParticleStepDesc = {
+		gravity = sys.gravity,
+		drag    = sys.drag,
+		dt      = dt,
+		barrier = 0,
+		_pad0   = 0
+	}
+	return record(gp, cmd, &desc)
+end
+
+export function live_count(gp: *const GpuParticles): u32
+	if not _gpu_particles_valid(gp) then
+		return 0
+	end
+	local stats = gp.stats_buf.cpu_va as *const u32
+	return stats[0]
+end
+
+// Stably compacts surviving GPU particles back into `sys` in ascending slot order
+// (preserving exact birth order) and compacts `gp.particle_buf` in-place.
+// Rejects short `sys.capacity` before mutating either `sys` or `gp`.
+export function sync(gp: *GpuParticles, sys: *anim.ParticleSystem): i32
+	if not _gpu_particles_valid(gp) or sys == nil then
+		return bt.ERR_INVALID
+	end
+	if sys.capacity > 0 and sys.particles == nil then
+		return bt.ERR_INVALID
+	end
+
+	local src = gp.particle_buf.cpu_va as *anim.Particle
+	if sys.capacity < gp.count then
+		local live: u32 = 0
+		for i in 0 ..< gp.count do
+			if _particle_slot_alive(&src[i as usize]) then
+				live += 1
+				if live > sys.capacity then return bt.ERR_OOM end
+			end
+		end
+	end
+
+	local dst_p = sys.particles
+	local write_idx: u32 = 0
+	for read_idx in 0 ..< gp.count do
+		if _particle_slot_alive(&src[read_idx as usize]) then
+			local pt = src[read_idx as usize]
+			dst_p[write_idx as usize] = pt
+			if write_idx ~= read_idx then
+				src[write_idx as usize] = pt
+			end
+			write_idx = write_idx + 1
+		end
+	end
+
+	sys.count = write_idx
+	gp.count = write_idx
+	local stats = gp.stats_buf.cpu_va as *u32
+	stats[0] = write_idx
+	return bt.OK
+end
+
+export function destroy(gp: *GpuParticles): i32
+	if gp == nil or gp.dev == nil then
+		return bt.ERR_INVALID
+	end
+	if gp.stats_buf.handle.gen ~= 0 then bf.free_buffer(gp.dev, &gp.stats_buf) end
+	if gp.particle_buf.handle.gen ~= 0 then bf.free_buffer(gp.dev, &gp.particle_buf) end
+	gp.* = { ..0 }
+	return bt.OK
+end
+
+end

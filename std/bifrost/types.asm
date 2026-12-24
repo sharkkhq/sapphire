@@ -396,6 +396,7 @@ enum CapFlags
 	DEVICE_DRAW_COUNT = 16384
 	INDEXED = 32768
 	MIP_VIEWS = 65536
+	INLINE_COMPUTE = 131072
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -405,6 +406,8 @@ CAP_DISPATCH_INDIRECT = 8192
 CAP_DEVICE_DRAW_COUNT = 16384
 CAP_INDEXED = 32768
 CAP_MIP_VIEWS = 65536
+// Dispatch copies up to 32 bytes from push_ptr before returning.
+CAP_INLINE_COMPUTE = 131072
 CAP_SW_EXEC = 256
 CAP_GFX     = 512
 CAP_BCN     = 1024

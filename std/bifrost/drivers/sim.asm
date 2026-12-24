@@ -2483,6 +2483,31 @@ copy:
 			t0 = mem64[cmd + bt.Cmd.dev]
 			st = mem64[t0 + bt.Device.state]
 
+			t0:32 = mem32[desc + bt.Copy.kind]
+			if t0:32 == bt.CopyKind.FILL_U32 then
+				r0 = bt.Status.INVALID
+				t0 = mem64[desc + bt.Copy.dst_va]
+				movi @t1, VA_BASE
+				if t0 <u t1 then
+					goto .done
+				end
+				t0 -= t1
+				t1 = mem64[st + SimState.vram_cap]
+				if t0 >u t1 then
+					goto .done
+				end
+				t1 -= t0
+				a2 = mem64[desc + bt.Copy.bytes]
+				if a2 >u t1 then
+					goto .done
+				end
+				t0 |= a2
+				t0 &= 3
+				if t0 ~= 0 then
+					goto .done
+				end
+			end
+
 			a0 := cmd
 			a1 = 11
 			a2 = 24
@@ -2493,7 +2518,20 @@ copy:
 
 			// Execute real in-memory copy when VAs fall inside virtual VRAM
 			t0:32 = mem32[desc + bt.Copy.kind]
-			if t0:32 == bt.CopyKind.BUF_TO_BUF then
+			if t0:32 == bt.CopyKind.FILL_U32 then
+				a0 = mem64[desc + bt.Copy.dst_va]
+				movi @t0, VA_BASE
+				a0 -= t0
+				t0 = mem64[st + SimState.vram_cpu_base]
+				a0 += t0
+				t0:32 = mem32[desc + bt.Copy.src_va]
+				t1 = mem64[desc + bt.Copy.bytes]
+				while t1 ~= 0 do
+					mem32[a0] = t0:32
+					a0 += 4
+					t1 -= 4
+				end
+			elseif t0:32 == bt.CopyKind.BUF_TO_BUF then
 				t0 = mem64[desc + bt.Copy.src_va]
 				t1 = mem64[desc + bt.Copy.dst_va]
 				movi @a1, VA_BASE
