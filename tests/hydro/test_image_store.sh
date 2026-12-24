@@ -138,6 +138,11 @@ if command -v llvm-mc >/dev/null; then
 	done
 fi
 
+sed 's/image_store4 3,/image_store4 color_tex,/g' "$TMP/pos_x64.asm" > "$TMP/named.asm"
+sed 's/pos_x64.asm/named.asm/' "$TMP/emit.asm" > "$TMP/emit_named.asm"
+"$KY" build -t sysv_x64 --gpu shader_ir "$TMP/emit_named.asm" -o "$TMP/named_ir"
+cmp "$TMP/shader_ir" "$TMP/named_ir"
+
 for invalid in 'image_store 16, v0, v1, v2' 'image_store4 0, v0, v1, v125' 'image_store 0, v0, v1' 'image_store 0, v0, v1, v2, v3'; do
 	if printf 'shader compute invalid_cs, local=(1,1,1)\n%s\nend_shader\nend\nemit invalid_cs as shader_ir\n' "$invalid" | "$KY" build -t sysv_x64 - -o "$TMP/bad" 2>"$TMP/error"; then
 		echo "FAIL: accepted $invalid" >&2

@@ -916,7 +916,7 @@ parse_decl:
 		let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64, local_dim: u64[3], cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64, image_regs: u64[3], local_dim: u64[3], cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8]), align 16
 			mem64[stack + frame.mid] = a0
 			mem64[stack + frame.scope] = a1
 			toks = a2
@@ -2173,6 +2173,25 @@ parse_decl:
 				a1 = mem64[pos_p]
 				a1 += 1
 				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_IDENT then
+					a2 = mem64[r0 + sapphire.TK_TEXT]
+					a0 = mem64[stack + frame.sab + SAB_BUF]
+					a1 = mem64[stack + frame.sab + SAB_LEN]
+					a3 = SH_ALIAS_TEX
+					invoke find_alias
+					if r0 >=s 0 then
+						t0 = mem64[pos_p]
+						t0 += 1
+						mem64[pos_p] = t0
+						goto .image_slot
+					end
+				end
 				t0 = mem64[stack + frame.sab + SAB_BUF]
 				mem64[stack + frame.seca + SECA_ALIASES] = t0
 				t0 = mem64[stack + frame.sab + SAB_LEN]
@@ -2185,6 +2204,7 @@ parse_decl:
 				if a1 ~= 0 then
 					goto .pd_line_err
 				end
+				.image_slot:
 				if r0 >=u SH_TEX_MAX then
 					goto .pd_line_err
 				end
@@ -2221,7 +2241,7 @@ parse_decl:
 					if r0 <s 0 then
 						goto .pd_line_err
 					end
-					addr_stack @t0, frame.tmp0
+					addr_stack @t0, frame.image_regs
 					mem64[t0 + sv3] = r0
 					sv3 += 8
 					a1 = mem64[pos_p]
@@ -2241,15 +2261,15 @@ parse_decl:
 				invoke skip_line
 				addr_stack @a0, frame.sob
 				a1 = shir.SH_OP_IMAGE_STORE
-				a2 = mem64[stack + frame.tmp2]
+				a2 = mem64[stack + frame.image_regs + 16]
 				t0 = sv4
 				t0 >>= 8
 				t0 += a2
 				if t0 >u SH_VREG_MAX then
-					goto .pd_line_err
+					goto .pd_line_err_noskip
 				end
-				a3 = mem64[stack + frame.tmp0]
-				a4 = mem64[stack + frame.tmp1]
+				a3 = mem64[stack + frame.image_regs]
+				a4 = mem64[stack + frame.image_regs + 8]
 				a5 = sv4
 				invoke push_op
 				goto .pd_body
