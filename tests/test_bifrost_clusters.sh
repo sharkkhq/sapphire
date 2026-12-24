@@ -49,7 +49,7 @@ echo "  PASS: clusters.asm imports 0 bytes, proves across 6 ABIs, and binds slot
 
 echo "=== 3. clustered_fs lowers across CPU SIMD, shader_ir and GPU targets ==="
 for target in cpu_x64_sse2 cpu_x64_avx2 cpu_a64_neon cpu shader_ir amd_rdna2 amd_rdna3 adreno_a7xx spirv10 apple_msl dxil intel_gen9 intel_gen12 intel_xe intel_xe2 nvidia_sm80 nvidia_sm50 nvidia_sm35 nvidia_sm30; do
-	printf 'import "std/bifrost/clusters.asm" as clusters\nimport "std/bifrost/shaders.asm" as sh\nemit clusters.clustered_fs as %s\nemit sh.physical_fs as %s\nemit sh.temporal_fs as %s\nimport "std/bifrost/environment.asm" as env\nemit env.environment_fs as %s\n' "$target" "$target" "$target" "$target" > "$TMP/emit_cluster.asm"
+	printf 'import "std/bifrost/clusters.asm" as clusters\nimport "std/bifrost/shaders.asm" as sh\ncluster_start: emit clusters.clustered_fs as %s\nassert $ > cluster_start\nemit sh.physical_fs as %s\nemit sh.temporal_fs as %s\nimport "std/bifrost/environment.asm" as env\nemit env.environment_fs as %s\n' "$target" "$target" "$target" "$target" > "$TMP/emit_cluster.asm"
 	"$KY" build --target sysv_x64 "$TMP/emit_cluster.asm" -o "$TMP/cluster_$target.bin" >/dev/null
 	sz="$(wc -c < "$TMP/cluster_$target.bin")"
 	if [ "$sz" -eq 0 ]; then
@@ -594,6 +594,7 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 		outer_cos = 0.5,
 		cast_shadow = 1,
 	}
+	lights[0].cast_shadow = 1
 	if scene:add_spot_light(&spot) ~= bt.OK then return 4 end
 	if scene:add_ambient_light(0x808080, 0.4) ~= bt.OK then return 5 end
 	if scene:add_point_light(-1.5, 0.5, 1.0, 0x4060ff, 2.0) ~= bt.OK then return 6 end
@@ -647,7 +648,7 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	du.light_col_amb[3] = scene.ambient
 
 	// Texture bindings (CPU)
-	local table: [4]wave.CpuTexDesc
+	local table: [6]wave.CpuTexDesc
 	local cpu: bt.Device = { kind = bt.BACKEND_CPU, ..0 }
 	local tb: bt.Buffer = { cpu_va = (&table[0]) as u64, size = (sizeof(wave.CpuTexDesc) as u64) * 4, ..0 }
 	local ti: bt.Texture = { cpu_va = (&idtex1[0]) as u64, width = idw1, height = 1, pitch = idw1 * 16, format = bt.FMT_RGBA32F, ..0 }
@@ -716,7 +717,7 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	if abits.f ~= 0.75 then return 16 end
 	local depth: [4]f32
 	for i in 0 ..< 4 do depth[i] = 0.0 end
-	local shadow: bt.Texture = { cpu_va = (&depth[0]) as u64, width = 2, height = 2, pitch = 8, format = bt.FMT_R32F, ..0 }
+	local shadow: bt.Texture = { handle = { id = 3, gen = 1 }, cpu_va = (&depth[0]) as u64, width = 2, height = 2, pitch = 8, format = bt.FMT_R32F, mip_levels = 1, ..0 }
 	maps.shadow = &shadow
 	if clusters.bind_maps(&cpu, &tb, &maps) ~= bt.OK then return 116 end
 	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.ERR_INVALID then return 117 end
@@ -724,6 +725,8 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	scene.spot_vp.m[11] = 0.5
 	scene.spot_vp.m[15] = 1.0
 	scene.spot_texel = 0.5
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.ERR_INVALID then return 129 end
+	scene.spot_target = (1 << 32) | 3
 	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK then return 118 end
 	local lit = cl_regs[4]
 	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
@@ -731,6 +734,70 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	for i in 0 ..< 4 do depth[i] = 1.0 end
 	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
 	if cl_regs[4] ~= lit then return 120 end
+
+	// Mixed depths: lane 0 lies exactly on the first far split; 1 is in the
+	// second tile, 2 in the first and 3 beyond the last split. Project to the
+	// right edge of each tile to check that no PCF tap crosses its boundary.
+	local atlas_pixels: [4]f32
+	atlas_pixels[0] = 0.0
+	for i in 1 ..< 4 do atlas_pixels[i] = 1.0 end
+	local rows: [8]f32x4
+	for i in 0 ..< 2 do
+		rows[i * 4] = f32x4(0.0, 0.0, 0.0, 1.0)
+		rows[i * 4 + 1] = f32x4(0.0, 0.0, 0.0, 0.0)
+		rows[i * 4 + 2] = f32x4(0.0, 0.0, 0.0, 0.5)
+	end
+	rows[3] = f32x4(5.0, 0.0, 0.0, 0.5)
+	rows[7] = f32x4(6.0, 0.5, 0.0, 0.5)
+	local atlas: bt.Texture = { handle = { id = 1, gen = 1 }, cpu_va = (&atlas_pixels[0]) as u64, width = 2, height = 2, pitch = 8, format = bt.FMT_R32F, mip_levels = 1, ..0 }
+	local meta: bt.Texture = { handle = { id = 2, gen = 1 }, cpu_va = (&rows[0]) as u64, width = 4, height = 2, pitch = 64, format = bt.FMT_RGBA32F, mip_levels = 1, ..0 }
+	scene.cascade_count = 2
+	scene.cascade_near = 0.1
+	scene.atlas_size = 2
+	scene.cascade_atlas = (1 << 32) | 1
+	scene.cascade_rows = (1 << 32) | 2
+	maps.atlas = &atlas
+	if clusters.bind_maps(&cpu, &tb, &maps) ~= bt.ERR_INVALID then return 121 end
+	maps.cascades = &meta
+	if clusters.bind_maps(&cpu, &tb, &maps) == bt.OK then return 122 end
+	tb.size = (sizeof(wave.CpuTexDesc) as u64) * 6
+	if clusters.bind_maps(&cpu, &tb, &maps) ~= bt.OK then return 123 end
+	meta.handle.gen = 2
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.ERR_INVALID then return 124 end
+	meta.handle.gen = 1
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK then return 125 end
+	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
+	if cl_regs[4] >= lit or cl_regs[6] >= st_regs[6] or cl_regs[5] ~= st_regs[5] or cl_regs[7] ~= st_regs[7] then return 126 end
+	local directional = cl_regs[4]
+	// Compare all channels to the stock shader with only the occluded light removed.
+	local key_intensity = packed[3]
+	packed[3] = 0.0
+	local reference: [512]u32
+	exec_fs(stock_prog, (&du) as u64, (&table[0]) as u64, &vary[0], &reference[0])
+	for c in 0 ..< 4 do
+		for lane in 0 ..< 4 do
+			local j = (c * 4 + lane) as usize
+			local expected = st_regs[j]
+			if lane == 0 or lane == 2 then expected = reference[j] end
+			if cl_regs[j] ~= expected then return 130 end
+		end
+	end
+	packed[3] = key_intensity
+	for i in 0 ..< 4 do depth[i] = 0.0 end
+	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
+	if cl_regs[4] >= directional then return 127 end
+	// Both occluded owners must match removing just their intensities.
+	packed[3] = 0.0
+	packed[11] = 0.0
+	exec_fs(stock_prog, (&du) as u64, (&table[0]) as u64, &vary[0], &st_regs[0])
+	for c in 0 ..< 4 do
+		if cl_regs[c * 4] ~= st_regs[c * 4] then return 128 end
+	end
+
+	maps.shadow = nil
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK or cu.half_texel ~= 0.0 or cu.cascade_count ~= 2 then return 131 end
+	scene.cascade_count = 0
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK or cu.cascade_count ~= 0 then return 132 end
 
 	// Multi-cell lookup: one point light, 4x4x8 grid
 	local l2: [2]three.Light

@@ -865,7 +865,7 @@ if_abi linux
 			ret
 		end
 
-	// emit_acquire_mem(arg0=stream, arg1=gcr_cntl, arg2=shader_type) -> ret0=1 ok / 0 fail
+	// emit_acquire_mem(arg0=stream, arg1=gcr_cntl, arg2=shader_type | optional ACQUIRE_RENDER_TARGETS) -> ret0=1 ok / 0 fail
 	// Emits GFX10+ 8-dword PKT3_ACQUIRE_MEM (count=6) covering full address space in ME.
 	emit_acquire_mem:
 		do
@@ -896,8 +896,10 @@ if_abi linux
 			movi @tmp:32, (3 << apm4r.PM4_TYPE3_SHIFT) | (6 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_ACQUIRE_MEM << apm4r.PM4_OPCODE_SHIFT)
 			scr:32 |= tmp:32
 			mem32[ptr] = scr:32
+			scr:32 = sht:32
+			scr:32 &= apm4r.ACQUIRE_RENDER_TARGETS
+			mem32[ptr + 4] = scr:32
 			tmp:32 = 0
-			mem32[ptr + 4] = tmp:32     // engine = ME (0)
 			movi @scr:32, 0xffffffff
 			mem32[ptr + 8] = scr:32     // CP_COHER_SIZE
 			scr:32 = 0xff

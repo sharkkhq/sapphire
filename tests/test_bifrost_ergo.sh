@@ -334,6 +334,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/scene.asm" as sc
+import "std/bifrost/clusters.asm" as clusters
 import "std/bifrost/ui2d.asm" as ui2d
 import "std/bifrost/ergo_post.asm" as post
 import "std/bifrost/ergo_anim.asm" as anim
@@ -344,6 +345,7 @@ export struct ErgoShaders
 	std_vs:       bt.Program
 	std_fs:       bt.Program
 	forward_fs:   bt.Program
+	cluster_fs:   bt.Program
 	basic_vs:     bt.Program
 	basic_fs:     bt.Program
 	inst_vs:      bt.Program
@@ -374,6 +376,7 @@ export struct ErgoReport
 	gpu_ns:         u64
 	cull_shadow_ns: u64
 	main_ns: u64
+	cluster_ns: u64
 	post_ns: u64
 	ui_ns: u64
 	culled_count:   u32
@@ -1812,6 +1815,9 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	st.gd.fs = sh.forward_fs
 	st.gd.color_fmt[0] = bt.FMT_BGRA8
 	if bf.new_gfx(&st.dev, &st.gd, &forward_pipe) ~= bt.OK then return 371 end
+	local cluster_pipe: bt.Handle
+	st.gd.fs = sh.cluster_fs
+	if bf.new_gfx(&st.dev, &st.gd, &cluster_pipe) ~= bt.OK then return 386 end
 
 	local inst_pipe: bt.Handle
 	st.gd = {
@@ -2122,11 +2128,77 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 380 end
 	local pixels = (rt_ldr.cpu_va + 128 * (rt_ldr.pitch as u64)) as *const u32
 	if (pixels[128] & 255) < 20 or (pixels[128] & 255) > 80 or (pixels[192] & 255) < 140 then return 381 end
+	// Reuse the fenced atlas with an independent projected spotlight and a one-cell grid.
+	local projector: post.ShadowMap
+	if post.shadow_init(&projector, &smcfg) ~= bt.OK then return 387 end
+	local lamp: sc.SpotLightDesc = { dir = { z = -1.0, ..0 }, inner_cos = 0.96, outer_cos = 0.8, color_hex = 0xff0000, intensity = 0.5, cast_shadow = 1, ..0 }
+	if st.scene:add_spot_light(&lamp) ~= bt.OK then return 388 end
+	local both: [32]f32
+	local packed, columns = sc.scene_pack_lights_tex(&st.scene, &both[0], 2)
+	if packed ~= bt.OK or columns ~= 2 then return 389 end
+	local lighting: bt.Texture
+	local indices: bt.Texture
+	local grid: bt.Texture
+	td_light.width = 2
+	if bf.new_texture(&st.dev, &td_light, &lighting) ~= bt.OK then return 390 end
+	td_light.height = 1
+	if bf.new_texture(&st.dev, &td_light, &indices) ~= bt.OK then return 391 end
+	td_light.width = 1
+	if bf.new_texture(&st.dev, &td_light, &grid) ~= bt.OK then return 392 end
+	upload.src_pitch = 32
+	upload.src_ptr = (&both[0]) as u64
+	if bf.upload_tex_mip(&st.dev, &lighting, &upload) ~= bt.OK then return 393 end
+	local cells: [2]f32x4
+	cells[0] = f32x4(0.0, 0.0, 0.0, 0.0)
+	cells[1] = f32x4(1.0, 0.0, 0.0, 0.0)
+	upload.src_ptr = (&cells[0]) as u64
+	if bf.upload_tex_mip(&st.dev, &indices, &upload) ~= bt.OK then return 394 end
+	cells[0] = f32x4(0.0, 2.0, 0.0, 0.0)
+	upload.src_pitch = 16
+	if bf.upload_tex_mip(&st.dev, &grid, &upload) ~= bt.OK then return 395 end
+	if st.renderer:begin_offscreen(&st.cmd, &probe_rt, &st.fctx) ~= bt.OK then return 396 end
+	if post.shadow_record(&projector, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 397 end
+	if st.scene.cascade_count ~= 3 or st.scene.spot_texel == 0.0 then return 398 end
+	probe:perspective(60.0, 1.0, 0.1, 10.0)
+	probe:set_position(0.0, 0.0, -1.25)
+	probe:look_at(0.0, 0.0, -4.0)
+	local cfg: clusters.Config
+	if clusters.config_from_camera(&cfg, &probe, 1, 1, 1, 2) ~= bt.OK then return 399 end
+	local cu = (aux_slab.cpu_va + 397312) as *clusters.Uniforms
+	if clusters.fill_uniforms(cu, &cfg, 2, st.scene.ambient, &white, &probe) ~= bt.OK then return 400 end
+	if clusters.set_light_count(cu, 2) ~= bt.OK then return 401 end
+	local cm: clusters.Maps = { indices = &indices, grid = &grid, lights = &lighting, shadow = &projector.r32f_tex, atlas = &st.smap.r32f_tex, cascades = &meta }
+	if clusters.bind_maps(&st.dev, &table, &cm) ~= bt.OK then return 402 end
+	if clusters.set_shadow(cu, &st.scene, &cm) ~= bt.OK then return 403 end
+	white.pipeline = cluster_pipe
+	white.tex_table_va = table.gpu_va
+	sc.mat_set_custom_fs_unif(&white, aux_slab.gpu_va + 397312)
+	caster.mat = white
+	nodes_p[(control & 0xFFFFFFFF) as usize].mat = white
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 0 then return 409 end
+	if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 404 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 1 then return 410 end
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 405 end
+	if st.renderer:end_offscreen(&st.fctx, &st.fence) ~= bt.OK then return 406 end
+	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 407 end
+	if (pixels[128] & 255) < 20 or (pixels[128] & 255) > 80 or (pixels[208] & 255) < 140 then return 408 end
+	// Red spot contribution survives the directional shadow at the center.
+	if ((pixels[128] >> 16) & 255) <= (pixels[128] & 255) + 20 then return 414 end
+	out.cluster_ns = dbg.profiler_delta_ns(&st.prof, 0, 1)
+	if out.cluster_ns == 0 then return 411 end
+	dbg.profiler_reset(&st.prof)
+	st.scene.light_count = 1
+	bf.free_texture(&st.dev, &lighting)
+	bf.free_texture(&st.dev, &indices)
+	bf.free_texture(&st.dev, &grid)
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(cluster_pipe.id, cluster_pipe.gen))
 	st.scene:remove(control)
 	caster.* = saved_caster
 	key.* = saved_key
 	st.renderer:set_custom_pass(custom_debug_cb, (&st.dctx) as u64)
 	if st.renderer:begin_offscreen(&st.cmd, &hdr_rt, &st.fctx) ~= bt.OK then return 382 end
+	if post.shadow_record_cascades(&projector, 1, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 412 end
+	if st.scene.spot_texel ~= 0.0 or st.scene.spot_target ~= 0 or st.scene.cascade_count ~= 3 then return 413 end
 	if dbg.profiler_mark(&st.prof, &st.cmd, 0) < 0 then out.err_code = 127; return 127 end
 	if post.culler_record(&st.culler, &st.cmd, &st.cam, 10) ~= bt.OK then return 383 end
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 130; return 130 end
@@ -2205,6 +2277,7 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	if hits[0] == 0 or hits[0] ~= hits[1] or hits[1] ~= hits[2] then return 366 end
 	bf.free_texture(&st.dev, &meta)
 	bf.free_texture(&st.dev, &light_map)
+	post.shadow_destroy(&projector)
 	bf.free_pipeline(&st.dev, ui2d.pack_handle(forward_pipe.id, forward_pipe.gen))
 	out.shadow_lit_px = sh_lit
 	// Center ray hits the radius-0.55 sphere at a distance between 2.45 and 3.55.
@@ -2306,6 +2379,7 @@ import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
 import "std/bifrost/shaders.asm" as sh
 import "std/bifrost/ui2d_shaders.asm" as uish
+import "std/bifrost/clusters.asm" as clusters
 import "$TMP/ergo_rt.asm" as rt
 
 if_gpu cpu_x64_avx2
@@ -2562,6 +2636,7 @@ emit ergo.post
 emit ergo.anim
 emit ergo.debug
 emit ergo.assets
+emit clusters.text
 emit rt.rodata
 emit rt.text
 
@@ -2636,6 +2711,7 @@ import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
 import "std/bifrost/shaders.asm" as sh
 import "std/bifrost/ui2d_shaders.asm" as uish
+import "std/bifrost/clusters.asm" as clusters
 import "$TMP/ergo_rt.asm" as rt
 
 org 0x400000
@@ -2758,6 +2834,14 @@ _start:
 			movi @t0, k_std_fs.CONSTVEC4S
 			mem32[stack + frame.shs + rt.ErgoShaders.std_fs + bt.Program.const_vec4s] = t0:32
 
+			addr.near @t0, k_cluster_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.cluster_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_cluster_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.cluster_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_cluster_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.cluster_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_cluster_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.cluster_fs + bt.Program.const_vec4s] = t0:32
 			addr.near @t0, k_forward_fs
 			mem64[stack + frame.shs + rt.ErgoShaders.forward_fs + bt.Program.code_ptr] = t0
 			movi @t0, k_forward_fs.SIZE
@@ -2911,6 +2995,10 @@ _start:
 			a1 = 15
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.cull_shadow_ns]
 			invoke _print_kv_dec
+			addr.near @a0, msg_cluster_time
+			a1 = 11
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.cluster_ns]
+			invoke _print_kv_dec
 			addr.near @a0, msg_main_time
 			a1 = 8
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.main_ns]
@@ -2956,6 +3044,8 @@ k_std_fs:    emit sh.standard_fs as amd_rdna2
 align 256
 k_forward_fs: emit sh.standard_multilight_fs as amd_rdna2
 align 256
+k_cluster_fs: emit clusters.clustered_fs as amd_rdna2
+align 256
 k_basic_vs:  emit sh.basic_vs as amd_rdna2
 align 256
 k_basic_fs:  emit sh.basic_fs as amd_rdna2
@@ -2990,6 +3080,7 @@ emit ergo.post
 emit ergo.anim
 emit ergo.debug
 emit ergo.assets
+emit clusters.text
 emit rt.rodata
 emit rt.text
 
@@ -2999,6 +3090,7 @@ msg_shad: byte "SHADOW_LIT_PX="
 msg_inst: byte "INST_LIT_PX="
 msg_sdf:  byte "SDF_LIT_PX="
 msg_cull_shadow_time: byte "CULL_SHADOW_NS="
+msg_cluster_time: byte "CLUSTER_NS="
 msg_main_time: byte "MAIN_NS="
 msg_post_time: byte "POST_NS="
 msg_ui_time: byte "UI_NS="

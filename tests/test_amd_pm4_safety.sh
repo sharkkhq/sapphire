@@ -305,6 +305,10 @@ _start:
 	call agfx.emit_end_pass
 	test rax, rax
 	jz .fail_end
+	// EVENT_WRITE (2) + RELEASE_MEM (8) + ACQUIRE_MEM: wait for CB and DB before DMA.
+	lea rdi, [rel g_ib_buf]
+	cmp dword [rdi + r13 * 4 + 44], 0x7fc0
+	jne .fail_end
 
 	// Assert ZERO PKT3_SET_CONTEXT_REG packets across all 1,000 fast draws!
 	lea rdi, [rel g_ib_buf]

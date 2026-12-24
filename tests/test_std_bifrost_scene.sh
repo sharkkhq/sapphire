@@ -130,8 +130,10 @@ function check_cone(scene: *three.Scene, receiver: u64, program: u64, texels: *f
 	end
 	local metadata: bt.Texture = { cpu_va = (&splits[0]) as u64, width = 4, height = 2, pitch = 64, format = bt.FMT_RGBA32F, ..0 }
 	maps.cascades = &metadata
-	shadow.handle.gen = 1
-	metadata.handle.gen = 2
+	shadow.handle.id = scene.cascade_atlas as u32
+	shadow.handle.gen = (scene.cascade_atlas >> 32) as u32
+	metadata.handle.id = scene.cascade_rows as u32
+	metadata.handle.gen = (scene.cascade_rows >> 32) as u32
 	target.gpu_va = target.cpu_va
 	if scene:bind_forward(receiver, &cpu, &target, &maps) ~= bt.OK or table[3].data_ptr ~= metadata.cpu_va then return false end
 	words[28] = 2048
@@ -395,6 +397,15 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	if texels[4] ~= 2.0 or texels[13] < 0.999 or texels[15] ~= 0.25 then return 99, 0 end
 	if texels[21] > -0.999 or texels[23] ~= 0.6 or texels[28] ~= 0.9 or texels[29] ~= 4.0 then return 100, 0 end
 
+	local atlas: bt.Texture
+	local metadata: bt.Texture
+	local target: bt.TextureDesc = { width = 4, height = 4, format = bt.FMT_R32F, mem = bt.MEM_GPU, ..0 }
+	if bf.new_texture(&dev, &target, &atlas) ~= bt.OK then return 119, 0 end
+	target.height = 2
+	target.format = bt.FMT_RGBA32F
+	if bf.new_texture(&dev, &target, &metadata) ~= bt.OK then return 120, 0 end
+	scene.cascade_atlas = (atlas.handle.id as u64) | ((atlas.handle.gen as u64) << 32)
+	scene.cascade_rows = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
 	local receiver = &nodes_mem[(torus_h & 0xFFFFFFFF) as usize]
 	receiver.mat.flags = three.MAT_FLG_SHADOW_MAP
 	receiver.mat.tex_table_va = g_box.ib_va
@@ -416,8 +427,6 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	end
 	if not found then return 113, 0 end
 
-	scene.cascade_atlas = 1 << 32
-	scene.cascade_rows = 2 << 32
 	scene.lights[0].cast_shadow = 1
 	local combined, owners = three.scene_pack_lights_tex(&scene, &texels[0], 3)
 	if combined ~= bt.OK or owners ~= 2 or texels[27] ~= 1.0 or texels[31] ~= 1.0 then return 117, 0 end
@@ -445,6 +454,14 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 		end
 	end
 	if not found then return 116, 0 end
+
+	bf.free_texture(&dev, &metadata)
+	if renderer:render(&scene, &cam) ~= bt.ERR_INVALID then return 121, 0 end
+	bf.free_texture(&dev, &atlas)
+	spot.inner_cos = 0.9
+	spot.cast_shadow = 1
+	scene.spot_target = 1 << 32
+	if scene:add_spot_light(&spot) ~= bt.OK or scene.spot_target ~= 0 or scene.spot_texel ~= 0.0 then return 122, 0 end
 
 	// Clean teardown -> zero leaked GPU handles!
 	renderer:destroy()

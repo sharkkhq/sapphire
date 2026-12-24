@@ -1981,7 +1981,7 @@ if_abi linux
 
 				a0 := st
 				movi @a1:32, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
-				a2 = 0                      // apm4r.PM4_SHADER_TYPE_GFX = 0
+				a2 = apm4r.ACQUIRE_RENDER_TARGETS
 				invoke apm4.emit_acquire_mem
 				if res == 0 then
 					goto .fail_rb
@@ -2153,7 +2153,7 @@ if_abi linux
 
 				a0 := st
 				movi @a1:32, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
-				a2 = 0
+				a2 = apm4r.ACQUIRE_RENDER_TARGETS
 				invoke apm4.emit_acquire_mem
 				if res == 0 then
 					goto .fail_rb

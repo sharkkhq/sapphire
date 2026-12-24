@@ -822,6 +822,7 @@ export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.
 		return bt.ERR_INVALID
 	end
 
+	if sm.dev == nil or r.dev ~= sm.dev or sm.dev as u64 ~= ctx.cmd.dev then return bt.ERR_INVALID end
 	// Automatic selection must not overwrite a caller's directional camera.
 	local projector: ShadowMap
 	local active = sm
@@ -850,7 +851,7 @@ export function shadow_record_cascades(maps: *ShadowMap, count: u32, r: *three.R
 	if maps == nil or count == 0 or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then return bt.ERR_INVALID end
 	for i in 0 ..< count do
 		local sm = &maps[i as usize]
-		if sm.dev as u64 ~= ctx.cmd.dev or sm.r32f_tex.handle.gen == 0 or sm.d32f_tex.handle.gen == 0 or sm.shadow_pipe.gen == 0 or sm.light_cam.proj_kind ~= three.CAM_ORTHOGRAPHIC then return bt.ERR_INVALID end
+		if sm.dev == nil or r.dev ~= sm.dev or sm.dev as u64 ~= ctx.cmd.dev or sm.r32f_tex.handle.gen == 0 or sm.d32f_tex.handle.gen == 0 or sm.shadow_pipe.gen == 0 or sm.light_cam.proj_kind ~= three.CAM_ORTHOGRAPHIC then return bt.ERR_INVALID end
 	end
 	three.Scene.update_world_matrices(scene)
 	for i in 0 ..< count do
@@ -909,6 +910,7 @@ export function shadow_record_atlas(sm: *ShadowMap, slices: *const ShadowCascade
 		if sm.last_draws == 0 then load = bt.LOAD_CLEAR end
 		local rc = _shadow_begin(sm, cmd, load)
 		if rc ~= bt.OK then return rc end
+		if i == 0 then _shadow_invalidate_owner(sm, scene) end
 		local vp: bt.Viewport = { x = x, y = y, w = tile, h = tile }
 		rc = bf.viewport(cmd, &vp)
 		if rc ~= bt.OK then
@@ -945,11 +947,29 @@ export function shadow_record_atlas(sm: *ShadowMap, slices: *const ShadowCascade
 		if sm.last_draws == 0 then scene.cascade_count = 0 end
 		scene.atlas_size = sm.size
 		scene.cascade_near = slices[0].split_near
-		scene.cascade_atlas = (sm.r32f_tex.handle.id as u64) | ((sm.r32f_tex.handle.gen as u64) << 32)
+		scene.cascade_atlas = _shadow_target(sm)
 		scene.cascade_rows = rows
-		scene.spot_texel = 0.0
 	end
 	return rc
+end
+
+function _shadow_target(sm: *const ShadowMap): u64
+	return (sm.r32f_tex.handle.id as u64) | ((sm.r32f_tex.handle.gen as u64) << 32)
+end
+
+function _shadow_invalidate_owner(sm: *const ShadowMap, scene: *three.Scene)
+	local target = _shadow_target(sm)
+	if target == scene.cascade_atlas then
+		scene.cascade_atlas = 0
+		scene.cascade_count = 0
+		scene.atlas_size = 0
+		scene.cascade_rows = 0
+		scene.cascade_near = 0.0
+	end
+	if target == scene.spot_target then
+		scene.spot_texel = 0.0
+		scene.spot_target = 0
+	end
 end
 
 function _shadow_begin(sm: *ShadowMap, cmd: *bt.Cmd, load: u32): i32
@@ -980,13 +1000,7 @@ function _shadow_pass(sm: *ShadowMap, active: *ShadowMap, r: *three.Renderer, sc
 	local rc = _shadow_begin(sm, cmd, bt.LOAD_CLEAR)
 	if rc ~= bt.OK then return rc end
 
-	local target = (sm.r32f_tex.handle.id as u64) | ((sm.r32f_tex.handle.gen as u64) << 32)
-	if target == scene.cascade_atlas then
-		scene.cascade_atlas = 0
-		scene.cascade_count = 0
-		scene.atlas_size = 0
-		scene.cascade_rows = 0
-	end
+	_shadow_invalidate_owner(sm, scene)
 	rc = _shadow_draw_nodes(sm, &active.light_cam, &active.light_vp, r, scene, ctx)
 	if rc ~= bt.OK then
 		bf.end_pass(cmd)
@@ -999,6 +1013,7 @@ function _shadow_pass(sm: *ShadowMap, active: *ShadowMap, r: *three.Renderer, sc
 	if rc == bt.OK and active ~= sm then
 		scene.spot_vp = active.light_vp
 		scene.spot_texel = 1.0 / (sm.size as f32)
+		scene.spot_target = _shadow_target(sm)
 	end
 	return rc
 end

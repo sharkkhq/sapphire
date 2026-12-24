@@ -9,9 +9,12 @@
 //   * Enabled light indices match `three.scene_pack_lights_tex` columns.
 //
 // The fragment shader `clustered_fs` consumes the packed cluster grid (slot 3),
-// flat light index list (slot 0) and the existing 4-row light table (slot 2).
-// Its `Link` varying matches `shaders.StandardLink` so it pairs with
-// `standard_vs`. Slot 0 is reserved for indices, not instance transforms.
+// flat light index list (slot 0), the existing 4-row light table (slot 2), the
+// optional projected spotlight depth map (slot 1) and the optional directional
+// cascade metadata rows (slot 4) plus square depth atlas (slot 5). Cascade
+// reception mirrors `shaders.standard_multilight_fs`. Its `Link` varying
+// matches `shaders.StandardLink` so it pairs with `standard_vs`. Slot 0 is
+// reserved for indices, not instance transforms.
 
 module_version 1, 0, 0
 
@@ -69,7 +72,7 @@ export struct Uniforms
 	grid_z:          u32
 	light_count:     u32
 	index_width:     u32
-	_pad0:           u32
+	cascade_count:   u32
 	inv_grid_x:      f32
 	inv_grid_y:      f32
 	near_z:          f32
@@ -88,16 +91,21 @@ export struct Uniforms
 	project_z:       f32x4
 	project_w:       f32x4
 	half_texel:      f32
-	_rsv:            [7]f32
+	inv_cascades:    f32
+	cascade_near:    f32
+	atlas_half:      f32
+	_rsv:            f32x4
 end
 const assert(sizeof(Uniforms) == 256)
 
 // Borrowed texture maps consumed by `clustered_fs`.
 export struct Maps
-	indices: *const bt.Texture
-	grid:    *const bt.Texture
-	lights:  *const bt.Texture
-	shadow:  *const bt.Texture
+	indices:  *const bt.Texture
+	grid:     *const bt.Texture
+	lights:   *const bt.Texture
+	shadow:   *const bt.Texture
+	cascades: *const bt.Texture
+	atlas:    *const bt.Texture
 end
 
 // ============================================================================
@@ -424,7 +432,7 @@ export function fill_uniforms(out: *Uniforms, cfg: *const Config, index_width: u
 	out.light_count = 0
 	out.inv_light_count = 0.0
 	out.index_width = index_width
-	out._pad0 = 0
+	out.cascade_count = 0
 	out.inv_grid_x = 1.0 / (cfg.grid_x as f32)
 	out.inv_grid_y = 1.0 / (cfg.grid_y as f32)
 	out.inv_grid_yz = 1.0 / ((cfg.grid_y * cfg.grid_z) as f32)
@@ -449,7 +457,10 @@ export function fill_uniforms(out: *Uniforms, cfg: *const Config, index_width: u
 	out.project_z = out.project_x
 	out.project_w = out.project_x
 	out.half_texel = 0.0
-	for i in 0 ..< 7 do out._rsv[i] = 0.0 end
+	out.inv_cascades = 0.0
+	out.cascade_near = 0.0
+	out.atlas_half = 0.0
+	out._rsv = out.project_x
 	return bt.OK
 end
 
@@ -469,20 +480,68 @@ function _valid_shadow(tex: *const bt.Texture): bool
 	return tex ~= nil and tex.format == bt.FMT_R32F and tex.width > 0 and tex.width == tex.height
 end
 
+// Cascade metadata is 4 x count RGBA32F rows: three light-VP rows and one
+// (split_far, tile_u, tile_v, tile_scale) row per cascade.
+function _valid_cascade(tex: *const bt.Texture): bool
+	return tex ~= nil and tex.format == bt.FMT_RGBA32F and tex.width == 4 and tex.height > 0 and tex.mip_levels <= 1
+end
+
+function _handle_key(tex: *const bt.Texture): u64
+	return (tex.handle.id as u64) | ((tex.handle.gen as u64) << 32)
+end
+
+// Configure shadow receivers: the projected spotlight depth map (slot 1) and the
+// directional cascade metadata rows (slot 4) with its atlas (slot 5). Either
+// receiver may be absent; failed validation leaves the uniform block untouched.
 export function set_shadow(out: *Uniforms, scene: *const three.Scene, maps: *const Maps): i32
-	if out == nil or scene == nil or maps == nil or not _valid_shadow(maps.shadow) then return bt.ERR_INVALID end
-	if scene.spot_texel ~= 1.0 / (maps.shadow.width as f32) then return bt.ERR_INVALID end
-	local rows = (&scene.spot_vp.m[0]) as *const f32x4
-	out.project_x = rows[0]
-	out.project_y = rows[1]
-	out.project_z = rows[2]
-	out.project_w = rows[3]
-	out.half_texel = scene.spot_texel * 0.5
+	if out == nil or scene == nil or maps == nil then return bt.ERR_INVALID end
+	local spot = maps.shadow
+	local has_spot = spot ~= nil
+	local has_casc = maps.cascades ~= nil
+	if not has_spot and not has_casc then return bt.ERR_INVALID end
+	if has_spot then
+		if not _valid_shadow(spot) then return bt.ERR_INVALID end
+		if spot.handle.gen == 0 or scene.spot_target ~= _handle_key(spot) or scene.spot_texel ~= 1.0 / (spot.width as f32) then return bt.ERR_INVALID end
+	end
+	if has_casc then
+		local meta = maps.cascades
+		local atlas = maps.atlas
+		if not _valid_cascade(meta) or not _valid_shadow(atlas) then return bt.ERR_INVALID end
+		if scene.cascade_count ~= 0 and scene.cascade_count ~= meta.height then return bt.ERR_INVALID end
+		if scene.atlas_size ~= atlas.width then return bt.ERR_INVALID end
+		if meta.handle.gen == 0 or atlas.handle.gen == 0 or scene.cascade_rows ~= _handle_key(meta) or scene.cascade_atlas ~= _handle_key(atlas) then return bt.ERR_INVALID end
+		if not _f32_finite(scene.cascade_near) then return bt.ERR_INVALID end
+		if scene.cascade_count > F32_EXACT then return bt.ERR_OVERFLOW end
+	elseif maps.atlas ~= nil then
+		return bt.ERR_INVALID
+	end
+	if has_spot then
+		local rows = (&scene.spot_vp.m[0]) as *const f32x4
+		out.project_x = rows[0]
+		out.project_y = rows[1]
+		out.project_z = rows[2]
+		out.project_w = rows[3]
+		out.half_texel = scene.spot_texel * 0.5
+	else
+		out.project_x = f32x4(0.0, 0.0, 0.0, 0.0)
+		out.project_y = out.project_x
+		out.project_z = out.project_x
+		out.project_w = out.project_x
+		out.half_texel = 0.0
+	end
+	out.cascade_count = 0
+	if has_casc and scene.cascade_count ~= 0 then
+		out.cascade_count = scene.cascade_count
+		out.inv_cascades = 1.0 / (scene.cascade_count as f32)
+		out.cascade_near = scene.cascade_near
+		out.atlas_half = 0.5 / (scene.atlas_size as f32)
+	end
 	return bt.OK
 end
 
-// Bind clustered maps densely: slot 0 = index list, slot 1 = optional shadow,
-// slot 2 = 4-row light table, slot 3 = cluster grid.
+// Bind clustered maps densely: slot 0 = index list, slot 1 = optional projected
+// spotlight depth, slot 2 = 4-row light table, slot 3 = cluster grid. Cascade
+// metadata (slot 4) and atlas (slot 5) are appended together when supplied.
 export function bind_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: *const Maps): i32
 	if dev == nil or table == nil or maps == nil then return bt.ERR_INVALID end
 	if maps.indices == nil or maps.grid == nil or maps.lights == nil then return bt.ERR_INVALID end
@@ -492,7 +551,12 @@ export function bind_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: 
 	if grid.format ~= bt.FMT_RGBA32F or grid.width == 0 or grid.height == 0 then return bt.ERR_INVALID end
 	local lights = maps.lights
 	if lights.format ~= bt.FMT_RGBA32F or lights.width == 0 or lights.height ~= three.LIGHT_TEX_ROWS then return bt.ERR_INVALID end
-	local slots: [4]bt.TexBinding
+	local has_casc = maps.cascades ~= nil
+	if has_casc ~= (maps.atlas ~= nil) then return bt.ERR_INVALID end
+	if has_casc then
+		if not _valid_cascade(maps.cascades) or not _valid_shadow(maps.atlas) then return bt.ERR_INVALID end
+	end
+	local slots: [6]bt.TexBinding
 	slots[0] = { tex = idx as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
 	slots[1] = { tex = lights as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
 	slots[2] = slots[1]
@@ -501,6 +565,11 @@ export function bind_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: 
 		slots[1].tex = maps.shadow as u64
 	end
 	slots[3] = { tex = grid as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
+	if has_casc then
+		slots[4] = { tex = maps.cascades as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
+		slots[5] = { tex = maps.atlas as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
+		return bf.write_tex_table(dev, table, &slots[0], 6)
+	end
 	return bf.write_tex_table(dev, table, &slots[0], 4)
 end
 
@@ -516,6 +585,8 @@ export shader fragment clustered_fs
 	texture lights: texture2d @ 2
 	texture grid: texture2d @ 3
 	texture shadow: texture2d @ 1
+	texture cascades: texture2d @ 4
+	texture atlas: texture2d @ 5
 	mrt 0, rgba
 	input v: Link @ varyings
 	output out_col: f32x4 @ mrt0
@@ -566,14 +637,14 @@ export shader fragment clustered_fs
 	local hdr: f32x4 = sample2d(grid, grid_u, grid_v)
 	local offset: u32 = hdr.x as u32
 	local cell_lights: u32 = hdr.y as u32
-	if offset >= u.index_width then
+	if u.light_count == 0 or offset >= u.index_width then
 		cell_lights = 0
 	elseif cell_lights > u.index_width - offset then
 		cell_lights = 0
 	end
 	local total_lights: u32 = u.light_count
 	local visibility: f32 = 1.0
-	if u.half_texel > 0.0 then
+	if u.half_texel > 0.0 and cell_lights > 0 then
 		local world: f32x4 = f32x4(v.wpx, v.wpy, v.wpz, 1.0)
 		local cx: f32 = dot(u.project_x, world)
 		local cy: f32 = dot(u.project_y, world)
@@ -596,6 +667,61 @@ export shader fragment clustered_fs
 		end
 	end
 
+	// Directional cascade reception mirrors `standard_multilight_fs`: binary search
+	// the inclusive far splits in the metadata rows (slot 4), project world space
+	// through the cascade light VP, inset four-tap PCF inside the tile and compare
+	// against the depth atlas (slot 5).
+	local cascade_vis: f32 = 1.0
+	if u.cascade_count > 0 then
+		if cell_lights > 0 and d >= u.cascade_near then
+			local inv_count: f32 = u.inv_cascades
+			local first: u32 = 0
+			local last: u32 = u.cascade_count
+			local meta: f32x4 = f32x4(0.0, 0.0, 0.0, 0.0)
+			while first < last do
+				local mid: u32 = first + ((last - first) >> 1)
+				local probe: f32x4 = sample2d(cascades, 0.875, ((mid as f32) + 0.5) * inv_count)
+				if probe.x < d then
+					first = mid + 1
+				else
+					last = mid
+					meta = probe
+				end
+			end
+			if first < u.cascade_count then
+				local world_pos: f32x4 = f32x4(v.wpx, v.wpy, v.wpz, 1.0)
+				local cv: f32 = ((first as f32) + 0.5) * inv_count
+				local vp_row: f32x4 = sample2d(cascades, 0.125, cv)
+				local uv_x: f32 = dot(vp_row, world_pos)
+				vp_row = sample2d(cascades, 0.375, cv)
+				local uv_y: f32 = dot(vp_row, world_pos)
+				vp_row = sample2d(cascades, 0.625, cv)
+				local uv_z: f32 = dot(vp_row, world_pos)
+				if uv_z >= 0.0 and uv_z <= 1.0 and uv_x >= -1.0 and uv_x <= 1.0 and uv_y >= -1.0 and uv_y <= 1.0 then
+					uv_x = fma(uv_x, 0.5, 0.5)
+					uv_y = fma(uv_y, -0.5, 0.5)
+					uv_x = fma(uv_x, meta.w, meta.y)
+					uv_y = fma(uv_y, meta.w, meta.z)
+					uv_z = uv_z - 0.0005
+					local half_tex: f32 = u.atlas_half
+					local u0: f32 = clamp(uv_x - half_tex, meta.y + half_tex, meta.y + meta.w - half_tex)
+					local u1: f32 = clamp(uv_x + half_tex, meta.y + half_tex, meta.y + meta.w - half_tex)
+					local v0: f32 = clamp(uv_y - half_tex, meta.z + half_tex, meta.z + meta.w - half_tex)
+					local v1: f32 = clamp(uv_y + half_tex, meta.z + half_tex, meta.z + meta.w - half_tex)
+					cascade_vis = 0.0
+					local cascade_tap: f32x4 = sample2d(atlas, u0, v0)
+					if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
+					cascade_tap = sample2d(atlas, u1, v0)
+					if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
+					cascade_tap = sample2d(atlas, u0, v1)
+					if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
+					cascade_tap = sample2d(atlas, u1, v1)
+					if cascade_tap.x >= uv_z then cascade_vis = cascade_vis + 0.25 end
+				end
+			end
+		end
+	end
+
 	out_col.x = 0.0
 	out_col.y = 0.0
 	out_col.z = 0.0
@@ -605,7 +731,7 @@ export shader fragment clustered_fs
 		local idx_u: f32 = (((offset + i) as f32) + 0.5) * u.inv_index_width
 		local sel: f32x4 = sample2d(indices, idx_u, 0.5)
 		local light_index: u32 = sel.x as u32
-		if total_lights > 0 and light_index < total_lights then
+		if light_index < total_lights then
 			local lu: f32 = ((light_index as f32) + 0.5) * u.inv_light_count
 			local r0: f32x4 = sample2d(lights, lu, 0.125)
 			local r1: f32x4 = sample2d(lights, lu, 0.375)
@@ -628,6 +754,7 @@ export shader fragment clustered_fs
 				out_col.w = out_col.w * r1.w
 				out_col.w = max(out_col.w, 0.0)
 				out_col.w = out_col.w * r0.w
+				if params.w > 0.0 then out_col.w = out_col.w * cascade_vis end
 			else
 				// Point / spot light (r0.xyz = pos, r0.w = intensity, r1.w = inv_range2)
 				r0.x = r0.x - v.wpx

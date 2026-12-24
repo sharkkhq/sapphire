@@ -105,6 +105,8 @@ EOP_DATA_SEL_VALUE_64   = 2 << 29
 EOP_DATA_SEL_TIMESTAMP  = 3 << 29
 
 // ---- PKT3_ACQUIRE_MEM (GFX10+ GCR_CNTL word, from pkt3.json GCR_CNTL) ----
+// CP_ME_COHER_CNTL: wait on CB0..7 and DB destination bases before acquiring caches.
+ACQUIRE_RENDER_TARGETS = (0xff << 6) | (1 << 14)
 GCR_GLI_INV_ALL         = 1 << 0
 GCR_GLM_WB              = 1 << 4
 GCR_GLM_INV             = 1 << 5
