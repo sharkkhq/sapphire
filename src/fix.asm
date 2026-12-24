@@ -2685,10 +2685,6 @@ _verify_buf_all:
 			mem64[state + sapphire.ST_LEX_SCRATCH_CAP] = t0
 			mem64[state + sapphire.ST_LEX_SCRATCH1] = t0
 			mem64[state + sapphire.ST_LEX_SCRATCH1_CAP] = t0
-			mem64[state + sapphire.ST_LEX_SCRATCH2] = t0
-			mem64[state + sapphire.ST_LEX_SCRATCH2_CAP] = t0
-			mem64[state + sapphire.ST_LEX_SCRATCH3] = t0
-			mem64[state + sapphire.ST_LEX_SCRATCH3_CAP] = t0
 			mem64[state + sapphire.ST_PCHKS] = t0
 			mem64[state + sapphire.ST_PCHK_LEN] = t0
 			mem64[state + sapphire.ST_PCHK_CAP] = t0

@@ -427,7 +427,7 @@ _ct_gather_secrets:
 					end
 					a0 = t1
 					invoke core.stmt_ptr
-					t0 = mem64[r0 + sapphire.SN_KIND]
+					t0:32 = mem32[r0 + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_INSN then
 						goto .gs_chk_st1_f
 					elseif t0 == sapphire.STMT_LABEL then
@@ -600,7 +600,7 @@ _ct_gather_secrets:
 							end
 							a0 = t1
 							invoke core.stmt_ptr
-							t0 = mem64[r0 + sapphire.SN_KIND]
+							t0:32 = mem32[r0 + sapphire.SN_KIND]
 							if t0 ~= sapphire.STMT_INSN then
 								if t0 ~= sapphire.STMT_LABEL then
 									goto .gs_chk_st2_nx
@@ -1081,7 +1081,7 @@ _ct_x86_read_op:
 				a3 = 0
 				goto .xro_ret
 			elseif t0 == x86_enc.XOP_REG then
-				t1 = mem64[op + x86_enc.XO_RCLS]
+				t1 = smem8[op + x86_enc.XO_RCLS]
 				if t1 == x86_enc.XR_GP64 then
 					goto .xro_gp
 				elseif t1 == x86_enc.XR_GP32 then
@@ -1178,7 +1178,7 @@ _ct_x86_write_op:
 			pt = a5
 			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
-				t1 = mem64[op + x86_enc.XO_RCLS]
+				t1 = smem8[op + x86_enc.XO_RCLS]
 				if t1 == x86_enc.XR_GP64 then
 					is_full = 1
 					goto .xwo_gp
@@ -1974,7 +1974,7 @@ _ct_step_x86:
 				t1:32 = mem8[a1 + x86_enc.XO_KIND]
 				if t1 == x86_enc.XOP_REG then
 					// ONLY treat as self-clearing when XO_RCLS == XR_GP32 || XR_GP64!
-					t0 = mem64[a0 + x86_enc.XO_RCLS]
+					t0 = smem8[a0 + x86_enc.XO_RCLS]
 					if t0 == x86_enc.XR_GP64 then
 						goto .sx_sc_cls_ok
 					elseif t0 == x86_enc.XR_GP32 then
@@ -1982,7 +1982,7 @@ _ct_step_x86:
 					end
 					goto .sx_sc_not
 					.sx_sc_cls_ok:
-					t1 = mem64[a1 + x86_enc.XO_RCLS]
+					t1 = smem8[a1 + x86_enc.XO_RCLS]
 					if t0 == t1 then
 						t0:32 = mem8[a0 + x86_enc.XO_RNUM]
 						t1:32 = mem8[a1 + x86_enc.XO_RNUM]
@@ -4269,7 +4269,7 @@ verify_ct_routine:
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
 
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_INSN then
 				a2 = mem64[r0 + sapphire.SN_ARG1]
 				if a2 ~= 0 then

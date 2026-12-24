@@ -96,18 +96,19 @@ assert EXT_DO_OFF_ALLBLS + EXT_MAX_ALLBLS * 16 <= EXT_DO_BUF_ADV
 // Portable profile mask: {aapcs64, sysv_x64}
 EXT_PORT_MASK = (1 << sapphire.ABI_AAPCS64) | (1 << sapphire.ABI_SYSV_X64)
 
-// PortCheck record (80 bytes): deferred portable operand check
+// Deferred checks use either an instruction patch slot (MOV/LOG) or a
+// full-width stack bound (SMEM/ASTK). The width or ABI shadow is at most 64.
 PCHK_KIND   = 0
+PCHK_AUX1   = 4
 PCHK_MOD    = 8
 PCHK_SCOPE  = 16
 PCHK_FID    = 24
 PCHK_EXPR   = 32
 PCHK_SLOT   = 40
-PCHK_AUX1   = 48
-PCHK_AUX2   = 56
-PCHK_LINE   = 64
-PCHK_FILE   = 72
-PCHK_SIZE   = 80
+PCHK_AUX2   = PCHK_SLOT
+PCHK_LINE   = 48
+PCHK_FILE   = 56
+PCHK_SIZE   = 64
 
 PCHK_K_ALU   = 0
 PCHK_K_MOV   = 1
@@ -1766,7 +1767,7 @@ try_eval_port_int_quiet:
 				a2 = 0
 				goto .tpi_ret
 			end
-			t0 = mem64[ex + sapphire.EX_KIND]
+			t0:32 = mem32[ex + sapphire.EX_KIND]
 			if t0 == sapphire.EXPR_INT then
 				r0 = mem64[ex + sapphire.EX_LO]
 				a1 = mem64[ex + sapphire.EX_HI]
@@ -2703,7 +2704,7 @@ al_find_contract:
 				r0 = 0
 				goto .afc_ret
 			end
-			t0 = mem64[a1 + sapphire.EX_KIND]
+			t0:32 = mem32[a1 + sapphire.EX_KIND]
 			if t0 == sapphire.EXPR_SYM then
 				mod = mem64[ctx + EC_MOD]
 				name = mem64[a1 + sapphire.EX_B]
@@ -3077,7 +3078,7 @@ al_goto_label:
 			if a1 == 0 then
 				goto .agl_ret
 			end
-			t0 = mem64[a1 + sapphire.EX_KIND]
+			t0:32 = mem32[a1 + sapphire.EX_KIND]
 			if t0 ~= sapphire.EXPR_LOCAL then
 				goto .agl_ret
 			end
@@ -3747,7 +3748,7 @@ xop_reg:
 		a4 = x86_enc.XOP_REG
 		mem8[a0 + x86_enc.XO_KIND] = a4:32
 		mem64[a0 + x86_enc.XO_LINE] = a3
-		mem64[a0 + x86_enc.XO_RCLS] = a1
+		mem8[a0 + x86_enc.XO_RCLS] = a1:32
 		mem8[a0 + x86_enc.XO_RNUM] = a2:32
 		ret
 	end
@@ -3762,9 +3763,9 @@ xop_mem:
 		t0 = mem64[a1 + EMA_LINE]
 		mem64[a0 + x86_enc.XO_LINE] = t0
 		t0 = mem64[a1 + EMA_WIDTH]
-		mem16[a0 + x86_enc.XO_SZHINT] = t0:32
+		mem8[a0 + x86_enc.XO_SZHINT] = t0:32
 		t0 = -1
-		mem64[a0 + x86_enc.XO_RCLS] = t0
+		mem8[a0 + x86_enc.XO_RCLS] = t0:32
 		t0 = 0
 		mem8[a0 + x86_enc.XO_RNUM] = t0:32
 		t0 = x86_enc.XR_GP64
@@ -5141,7 +5142,7 @@ emit_rot:
 					a2 = mem64[ctx + EC_FILE]
 					invoke expr.make_node
 					t0 = sapphire.TOK_MINUS
-					mem64[r0 + sapphire.EX_OP] = t0
+					mem32[r0 + sapphire.EX_OP] = t0:32
 					t0 = mem64[stack + frame.tmp_a]
 					mem64[r0 + sapphire.EX_A] = t0
 					mem64[r0 + sapphire.EX_B] = expr_p
@@ -5161,7 +5162,7 @@ emit_rot:
 					a2 = mem64[ctx + EC_FILE]
 					invoke expr.make_node
 					t0 = sapphire.TOK_AMP
-					mem64[r0 + sapphire.EX_OP] = t0
+					mem32[r0 + sapphire.EX_OP] = t0:32
 					t0 = mem64[stack + frame.tmp_a]
 					mem64[r0 + sapphire.EX_A] = t0
 					t0 = mem64[stack + frame.tmp_b]
@@ -6458,7 +6459,7 @@ emit_load:
 				t1 &= 0x200
 				if t1 ~= 0 then
 					t0 = 4
-					mem64[r0 + sapphire.SN_SUGAR] = t0
+					mem16[r0 + sapphire.SN_SUGAR] = t0:32
 				end
 			else
 				t1 = sc_sgn
@@ -6509,7 +6510,7 @@ emit_load:
 				t1 &= 0x200
 				if t1 ~= 0 then
 					t0 = 4
-					mem64[r0 + sapphire.SN_SUGAR] = t0
+					mem16[r0 + sapphire.SN_SUGAR] = t0:32
 				end
 			end
 		end
@@ -6560,7 +6561,7 @@ emit_store:
 				t0 &= 0x200
 				if t0 ~= 0 then
 					t0 = 4
-					mem64[r0 + sapphire.SN_SUGAR] = t0
+					mem16[r0 + sapphire.SN_SUGAR] = t0:32
 				end
 			else
 				if width == 1 then
@@ -6597,7 +6598,7 @@ emit_store:
 				t0 &= 0x200
 				if t0 ~= 0 then
 					t0 = 4
-					mem64[r0 + sapphire.SN_SUGAR] = t0
+					mem16[r0 + sapphire.SN_SUGAR] = t0:32
 				end
 			end
 		end
@@ -6765,7 +6766,7 @@ emit_fuzz_edge:
 				mem8[a0 + x86_enc.XO_KIND] = t0:32
 				mem64[a0 + x86_enc.XO_LINE] = line
 				t0 = -1
-				mem64[a0 + x86_enc.XO_RCLS] = t0
+				mem8[a0 + x86_enc.XO_RCLS] = t0:32
 				t0 = x86_enc.XAM_REL
 				mem8[a0 + x86_enc.XO_RNUM] = t0:32
 				t0 = 1
@@ -6884,7 +6885,7 @@ emit_fuzz_edge:
 				mem8[a0 + x86_enc.XO_KIND] = t0:32
 				mem64[a0 + x86_enc.XO_LINE] = line
 				t0 = -1
-				mem64[a0 + x86_enc.XO_RCLS] = t0
+				mem8[a0 + x86_enc.XO_RCLS] = t0:32
 				t0 = x86_enc.XAM_REL
 				mem8[a0 + x86_enc.XO_RNUM] = t0:32
 				t0 = 1
@@ -7112,7 +7113,7 @@ emit_fuzz_edge:
 					a2 = mem64[ctx + EC_FILE]
 					invoke expr.make_node
 					t0 = sapphire.RELOC_OP_LO12
-					mem64[r0 + sapphire.EX_OP] = t0
+					mem32[r0 + sapphire.EX_OP] = t0:32
 					mem64[r0 + sapphire.EX_A] = sym_e
 					mem64[stack + frame.tmp_e] = r0
 				else
@@ -7127,7 +7128,7 @@ emit_fuzz_edge:
 					a2 = mem64[ctx + EC_FILE]
 					invoke expr.make_node
 					t0 = sapphire.TOK_AMP
-					mem64[r0 + sapphire.EX_OP] = t0
+					mem32[r0 + sapphire.EX_OP] = t0:32
 					mem64[r0 + sapphire.EX_A] = sym_e
 					t0 = mem64[stack + frame.tmp_e]
 					mem64[r0 + sapphire.EX_B] = t0
@@ -7327,7 +7328,7 @@ emit_fuzz_edge:
 					a2 = mem64[ctx + EC_FILE]
 					invoke expr.make_node
 					t0 = sapphire.RELOC_OP_LO12
-					mem64[r0 + sapphire.EX_OP] = t0
+					mem32[r0 + sapphire.EX_OP] = t0:32
 					mem64[r0 + sapphire.EX_A] = sym_e
 					mem64[stack + frame.tmp_e] = r0
 				else
@@ -7342,7 +7343,7 @@ emit_fuzz_edge:
 					a2 = mem64[ctx + EC_FILE]
 					invoke expr.make_node
 					t0 = sapphire.TOK_AMP
-					mem64[r0 + sapphire.EX_OP] = t0
+					mem32[r0 + sapphire.EX_OP] = t0:32
 					mem64[r0 + sapphire.EX_A] = sym_e
 					t0 = mem64[stack + frame.tmp_e]
 					mem64[r0 + sapphire.EX_B] = t0
@@ -12322,7 +12323,7 @@ parse_if:
 							if t1 ~= t0 then
 								goto .if_no_direct
 							end
-							t0 = mem64[r0 + sapphire.EX_KIND]
+							t0:32 = mem32[r0 + sapphire.EX_KIND]
 							if t0 ~= sapphire.EXPR_SYM then
 								if t0 ~= sapphire.EXPR_LOCAL then
 									goto .if_no_direct
@@ -12851,7 +12852,7 @@ parse_repeat:
 					a0 = t0
 					invoke core.cur_stmt_ptr
 					a1 = 2
-					mem64[r0 + sapphire.SN_SUGAR] = a1
+					mem16[r0 + sapphire.SN_SUGAR] = a1:32
 					t0 = mem64[stack + frame.idx]
 					t0 += 1
 					mem64[stack + frame.idx] = t0
@@ -15481,7 +15482,7 @@ parse_block:
 				a0 -= 1
 				invoke core.cur_stmt_ptr
 				t0 = 0
-				mem64[r0 + sapphire.SN_SUGAR] = t0
+				mem16[r0 + sapphire.SN_SUGAR] = t0:32
 			end
 			goto .stmt_loop
 
@@ -15950,7 +15951,7 @@ record_port_check:
 			// Invalid literals still fall through so validate_port_checks reports identical diagnostics.
 			a1 = mem64[args + PCA_EXPR]
 			if a1 ~= 0 then
-				t0 = mem64[a1 + sapphire.EX_KIND]
+				t0:32 = mem32[a1 + sapphire.EX_KIND]
 				if t0 == sapphire.EXPR_INT then
 					a0 = mem64[a1 + sapphire.EX_LO]
 					a1 = mem64[a1 + sapphire.EX_HI]
@@ -16037,7 +16038,7 @@ record_port_check:
 
 			a2 = mem64[args + PCA_CTX]
 			t0 = mem64[args + PCA_KIND]
-			mem64[a1 + PCHK_KIND] = t0
+			mem32[a1 + PCHK_KIND] = t0:32
 			t0 = mem64[a2 + EC_MOD]
 			mem64[a1 + PCHK_MOD] = t0
 			t0 = mem64[a2 + EC_SCOPE_PTR]
@@ -16052,11 +16053,11 @@ record_port_check:
 			t0 = mem64[args + PCA_EXPR]
 			mem64[a1 + PCHK_EXPR] = t0
 			t0 = mem64[args + PCA_SLOT]
+			t1 = mem64[args + PCA_AUX2]
+			t0 |= t1
 			mem64[a1 + PCHK_SLOT] = t0
 			t0 = mem64[args + PCA_AUX1]
-			mem64[a1 + PCHK_AUX1] = t0
-			t0 = mem64[args + PCA_AUX2]
-			mem64[a1 + PCHK_AUX2] = t0
+			mem32[a1 + PCHK_AUX1] = t0:32
 			t0 = mem64[args + PCA_LINE]
 			mem64[a1 + PCHK_LINE] = t0
 			t0 = mem64[a2 + EC_FILE]
@@ -16124,7 +16125,7 @@ validate_port_checks:
 
 			lo = r0
 			hi = a1
-			t0 = mem64[pchk + PCHK_KIND]
+			t0:32 = mem32[pchk + PCHK_KIND]
 			if t0 == PCHK_K_ALU then
 				if hi ~= 0 then
 					goto .vpc_err_rng
@@ -16144,7 +16145,7 @@ validate_port_checks:
 						t1 = mem64[pchk + PCHK_SLOT]
 						if t1 ~= 0 then
 							t0 = x86_enc.XR_GP32
-							mem64[t1 + x86_enc.XI_OPS + x86_enc.XO_RCLS] = t0
+							mem8[t1 + x86_enc.XI_OPS + x86_enc.XO_RCLS] = t0:32
 						end
 					end
 					goto .vpc_next
@@ -16162,7 +16163,7 @@ validate_port_checks:
 				t0 = 0
 				mem64[stack + frame.x86_ok] = t0
 				mem64[stack + frame.a64_ok] = t0
-				t0 = mem64[pchk + PCHK_AUX1]
+				t0:32 = mem32[pchk + PCHK_AUX1]
 				if t0 == 0 then
 					if hi ~= 0 then
 						t1 = -1
@@ -16243,7 +16244,7 @@ validate_port_checks:
 				if lo == 0 then
 					goto .vpc_err_sh
 				end
-				t0 = mem64[pchk + PCHK_AUX1]
+				t0:32 = mem32[pchk + PCHK_AUX1]
 				if t0 ~= 0 then
 					t1 = 31
 				else
@@ -16260,7 +16261,7 @@ validate_port_checks:
 				if lo <s 0 then
 					goto .vpc_err_spill
 				end
-				t0 = mem64[pchk + PCHK_AUX1]
+				t0:32 = mem32[pchk + PCHK_AUX1]
 				t1 = mem64[pchk + PCHK_AUX2]
 				if lo >u t1 then
 					goto .vpc_err_spill
@@ -16271,7 +16272,7 @@ validate_port_checks:
 				end
 				a0 = lo
 				a1 = hi
-				a2 = mem64[pchk + PCHK_AUX1]
+				a2:32 = mem32[pchk + PCHK_AUX1]
 				invoke a64_mem_disp_ok
 				if r0 == 0 then
 					goto .vpc_err_mdisp
@@ -16280,7 +16281,7 @@ validate_port_checks:
 			elseif t0 == PCHK_K_MDISP then
 				a0 = lo
 				a1 = hi
-				a2 = mem64[pchk + PCHK_AUX1]
+				a2:32 = mem32[pchk + PCHK_AUX1]
 				invoke a64_mem_disp_ok
 				if r0 == 0 then
 					goto .vpc_err_mdisp
@@ -16290,7 +16291,7 @@ validate_port_checks:
 				if hi ~= 0 then
 					goto .vpc_err_rot
 				end
-				t0 = mem64[pchk + PCHK_AUX1]
+				t0:32 = mem32[pchk + PCHK_AUX1]
 				if t0 ~= 0 then
 					t1 = 31
 				else
@@ -16318,7 +16319,7 @@ validate_port_checks:
 				t1 = lo
 				t0 = mem64[state + sapphire.ST_ABI]
 				if t0 == sapphire.ABI_WIN64_X64 then
-					t0 = mem64[pchk + PCHK_AUX1]
+					t0:32 = mem32[pchk + PCHK_AUX1]
 					if t0 ~= 0 then
 						if t1 >=u t0 then
 							t1 -= t0
@@ -17258,7 +17259,7 @@ parse_native_arm:
 				a0 -= 1
 				invoke core.cur_stmt_ptr
 				t0 = 3
-				mem64[r0 + sapphire.SN_SUGAR] = t0
+				mem16[r0 + sapphire.SN_SUGAR] = t0:32
 				t1 = mem64[stack + frame.is_abi]
 				if t1 ~= 0 then
 					t0 = mem64[r0 + sapphire.SN_FLAGS]
@@ -17784,7 +17785,7 @@ parse_port_addr_near:
 				mem8[a0 + x86_enc.XO_KIND] = t0:32
 				mem64[a0 + x86_enc.XO_LINE] = line
 				t0 = -1
-				mem64[a0 + x86_enc.XO_RCLS] = t0
+				mem8[a0 + x86_enc.XO_RCLS] = t0:32
 				t0 = x86_enc.XAM_REL
 				mem8[a0 + x86_enc.XO_RNUM] = t0:32
 				t0 = 1
@@ -17862,7 +17863,7 @@ parse_port_addr_near:
 						a2 = mem64[ctx + EC_FILE]
 						invoke expr.make_node
 						t0 = sapphire.RELOC_OP_LO12
-						mem64[r0 + sapphire.EX_OP] = t0
+						mem32[r0 + sapphire.EX_OP] = t0:32
 						mem64[r0 + sapphire.EX_A] = sym_e
 						mem64[stack + frame.tmp_e] = r0
 					else
@@ -17880,7 +17881,7 @@ parse_port_addr_near:
 						a2 = mem64[ctx + EC_FILE]
 						invoke expr.make_node
 						t0 = sapphire.TOK_AMP
-						mem64[r0 + sapphire.EX_OP] = t0
+						mem32[r0 + sapphire.EX_OP] = t0:32
 						mem64[r0 + sapphire.EX_A] = sym_e
 						t0 = mem64[stack + frame.tmp_e]
 						mem64[r0 + sapphire.EX_B] = t0
@@ -18098,7 +18099,7 @@ parse_port_addr_stack:
 				a2 = mem64[ctx + EC_FILE]
 				invoke expr.make_node
 				t0 = sapphire.TOK_AMP
-				mem64[r0 + sapphire.EX_OP] = t0
+				mem32[r0 + sapphire.EX_OP] = t0:32
 				mem64[r0 + sapphire.EX_A] = off_e
 				t1 = mem64[stack + frame.lim]
 				mem64[r0 + sapphire.EX_B] = t1
@@ -18115,7 +18116,7 @@ parse_port_addr_stack:
 				a2 = mem64[ctx + EC_FILE]
 				invoke expr.make_node
 				t0 = sapphire.TOK_AMP
-				mem64[r0 + sapphire.EX_OP] = t0
+				mem32[r0 + sapphire.EX_OP] = t0:32
 				mem64[r0 + sapphire.EX_A] = off_e
 				t1 = mem64[stack + frame.lim]
 				mem64[r0 + sapphire.EX_B] = t1
@@ -18636,11 +18637,11 @@ parse_port_cache:
 				mem8[a0 + x86_enc.XO_KIND] = t0:32
 				mem64[a0 + x86_enc.XO_LINE] = line
 				t0 = 0
-				mem16[a0 + x86_enc.XO_SZHINT] = t0:32
+				mem8[a0 + x86_enc.XO_SZHINT] = t0:32
 				mem8[a0 + x86_enc.XO_RNUM] = t0:32
 				mem64[a0 + x86_enc.XO_DISP] = t0
 				t0 = -1
-				mem64[a0 + x86_enc.XO_RCLS] = t0
+				mem8[a0 + x86_enc.XO_RCLS] = t0:32
 				t0 = x86_enc.XR_GP64
 				mem64[a0 + x86_enc.XO_BASE_CLS] = t0
 				mem64[a0 + x86_enc.XO_BASE_NUM] = rnum

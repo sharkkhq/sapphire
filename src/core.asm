@@ -1541,7 +1541,7 @@ try_eval_region_param:
 		assert_distinct a3, a4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ev_rid: u64, plen: u64, sv_mod: u64, sv_scope: u64, sv_reg: u64), align 16
 			s_ex = a0
-			t0 = mem64[s_ex + sapphire.EX_KIND]
+			t0:32 = mem32[s_ex + sapphire.EX_KIND]
 			if t0 ~= sapphire.EXPR_SYM then
 				goto .tep_none
 			end
@@ -1843,7 +1843,7 @@ resolve_sym:
 		assert_distinct a2, a3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sv_mod: u64, sv_scope: u64, sv_dol: u64, sv_mord: u64, sv_dinv: u64), align 16
 			s_ex = a0
-			t0 = mem64[s_ex + sapphire.EX_KIND]
+			t0:32 = mem32[s_ex + sapphire.EX_KIND]
 			if t0 == sapphire.EXPR_PRIV_SYM then
 				r0 = mem64[s_ex + sapphire.EX_LO]
 				goto .rs_got_sid
@@ -2573,20 +2573,20 @@ add_stmt_region:
 			a0 *= t0
 			t1 = mem64[s_reg + sapphire.RG_STMTS]
 			a0 += t1
-			mem64[a0 + sapphire.SN_KIND] = s_kind
+			mem32[a0 + sapphire.SN_KIND] = s_kind:32
 			mem64[a0 + sapphire.SN_FILE] = s_file
 			mem64[a0 + sapphire.SN_LINE] = s_line
 			mem64[a0 + sapphire.SN_MOD] = s_mod
 			t1 = mem64[stack + frame.sc_sp]
 			mem64[a0 + sapphire.SN_SCOPE] = t1
 			t1 = mem64[stack + frame.bits_sp]
-			mem64[a0 + sapphire.SN_BITS] = t1
+			mem16[a0 + sapphire.SN_BITS] = t1:32
 			t1 = mem64[state + sapphire.ST_ACT_REG]
 			mem64[a0 + sapphire.SN_SRC_REG] = t1
 			t1 = mem64[state + sapphire.ST_ACT_FRAME]
 			mem64[a0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
-			mem64[a0 + sapphire.SN_SUGAR] = t1
+			mem16[a0 + sapphire.SN_SUGAR] = t1:32
 			mem64[a0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[a0 + sapphire.SN_EXP_ID] = t1
@@ -2627,20 +2627,20 @@ add_stmt_flat_grow:
 			a0 *= t0
 			t1 = mem64[state + sapphire.ST_STMTS]
 			a0 += t1
-			mem64[a0 + sapphire.SN_KIND] = s_kind
+			mem32[a0 + sapphire.SN_KIND] = s_kind:32
 			mem64[a0 + sapphire.SN_FILE] = s_file
 			mem64[a0 + sapphire.SN_LINE] = s_line
 			mem64[a0 + sapphire.SN_MOD] = s_mod
 			t1 = mem64[stack + frame.sc_sp]
 			mem64[a0 + sapphire.SN_SCOPE] = t1
 			t1 = mem64[stack + frame.bits_sp]
-			mem64[a0 + sapphire.SN_BITS] = t1
+			mem16[a0 + sapphire.SN_BITS] = t1:32
 			t1 = mem64[state + sapphire.ST_ACT_REG]
 			mem64[a0 + sapphire.SN_SRC_REG] = t1
 			t1 = mem64[state + sapphire.ST_ACT_FRAME]
 			mem64[a0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
-			mem64[a0 + sapphire.SN_SUGAR] = t1
+			mem16[a0 + sapphire.SN_SUGAR] = t1:32
 			mem64[a0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[a0 + sapphire.SN_EXP_ID] = t1
@@ -2678,18 +2678,18 @@ add_stmt:
 			t0 *= s_idx
 			t1 = mem64[state + sapphire.ST_STMTS]
 			t0 += t1
-			mem64[t0 + sapphire.SN_KIND] = kind
+			mem32[t0 + sapphire.SN_KIND] = kind:32
 			mem64[t0 + sapphire.SN_FILE] = file
 			mem64[t0 + sapphire.SN_LINE] = line
 			mem64[t0 + sapphire.SN_MOD] = mod
 			mem64[t0 + sapphire.SN_SCOPE] = scope
-			mem64[t0 + sapphire.SN_BITS] = nbits
+			mem16[t0 + sapphire.SN_BITS] = nbits:32
 			t1 = mem64[state + sapphire.ST_ACT_REG]
 			mem64[t0 + sapphire.SN_SRC_REG] = t1
 			t1 = mem64[state + sapphire.ST_ACT_FRAME]
 			mem64[t0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
-			mem64[t0 + sapphire.SN_SUGAR] = t1
+			mem16[t0 + sapphire.SN_SUGAR] = t1:32
 			mem64[t0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[t0 + sapphire.SN_EXP_ID] = t1
@@ -2739,7 +2739,7 @@ place_priv_label:
 			invoke add_stmt
 			mem64[r0 + sapphire.SN_ARG1] = s_sid
 			t0 = 1
-			mem64[r0 + sapphire.SN_SUGAR] = t0
+			mem16[r0 + sapphire.SN_SUGAR] = t0:32
 		end
 		ret
 	end
@@ -2764,7 +2764,7 @@ emit_insn_stmt:
 			invoke add_stmt
 			mem64[r0 + sapphire.SN_ARG1] = s_ins
 			t0 = 1
-			mem64[r0 + sapphire.SN_SUGAR] = t0
+			mem16[r0 + sapphire.SN_SUGAR] = t0:32
 		end
 		ret
 	end
@@ -3267,48 +3267,12 @@ parse_include_ex:
 				t0 = 0
 				mem64[stack + frame.tok_cap] = t0
 			end
-			// Return temporary source mmap to ST_LEX_SCRATCH pool (4 slots; freed at end of assemble_file)
-			t1 = mem64[stack + frame.src_cap]
-			if t1 ~= 0 then
+			a1 = mem64[stack + frame.src_cap]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.src_ptr]
 				t0 = 0
 				mem64[stack + frame.src_cap] = t0
-				movi @a2, sapphire.ST_LEX_SCRATCH
-				a2 += state
-				a3 = 0
-				a4 = -1
-				a5 = -1
-				while a3 <u 64 do
-					t0 = mem64[a2 + a3]
-					if t0 == 0 then
-						t0 = mem64[stack + frame.src_ptr]
-						mem64[a2 + a3] = t0
-						a3 += 8
-						mem64[a2 + a3] = t1
-						goto .pi_src_done
-					end
-					t0 = a3
-					t0 += 8
-					t0 = mem64[a2 + t0]
-					if t0 <u a5 then
-						a5 = t0
-						a4 = a3
-					end
-					a3 += 16
-				end
-				if t1 >u a5 then
-					a0 = mem64[a2 + a4]
-					a1 = a5
-					t0 = mem64[stack + frame.src_ptr]
-					mem64[a2 + a4] = t0
-					a4 += 8
-					mem64[a2 + a4] = t1
-					invoke sys.munmap_anon
-				else
-					a0 = mem64[stack + frame.src_ptr]
-					a1 = t1
-					invoke sys.munmap_anon
-				end
-				.pi_src_done:
+				invoke storage.recycle_scratch
 			end
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			t1 = mem64[stack + frame.err0]
@@ -3356,45 +3320,10 @@ parse_include_ex:
 			a4 = mem64[s_args + PIA_IS_ROOT]
 			a5 = mem64[s_args + PIA_IS_IMP]
 			invoke parse_file_tokens
-			t1 = mem64[stack + frame.tok_cap]
-			if t1 ~= 0 then
-				movi @a2, sapphire.ST_LEX_SCRATCH
-				a2 += state
-				a3 = 0
-				a4 = -1
-				a5 = -1
-				while a3 <u 64 do
-					t0 = mem64[a2 + a3]
-					if t0 == 0 then
-						t0 = mem64[stack + frame.toks]
-						mem64[a2 + a3] = t0
-						a3 += 8
-						mem64[a2 + a3] = t1
-						goto .pi_scratch_done
-					end
-					t0 = a3
-					t0 += 8
-					t0 = mem64[a2 + t0]
-					if t0 <u a5 then
-						a5 = t0
-						a4 = a3
-					end
-					a3 += 16
-				end
-				if t1 >u a5 then
-					a0 = mem64[a2 + a4]
-					a1 = a5
-					t0 = mem64[stack + frame.toks]
-					mem64[a2 + a4] = t0
-					a4 += 8
-					mem64[a2 + a4] = t1
-					invoke sys.munmap_anon
-				else
-					a0 = mem64[stack + frame.toks]
-					a1 = t1
-					invoke sys.munmap_anon
-				end
-				.pi_scratch_done:
+			a1 = mem64[stack + frame.tok_cap]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.toks]
+				invoke storage.recycle_scratch
 			end
 			a0 = mem64[stack + frame.sv_exp]
 			invoke debug_info.pop_exp
@@ -5459,7 +5388,7 @@ dir_inc_imp:
 					t0 += 8
 				end
 				t0 = sapphire.EXPR_INT
-				mem64[s_rel + sapphire.EX_KIND] = t0
+				mem32[s_rel + sapphire.EX_KIND] = t0:32
 				t0 = mem64[stack + frame.req_line]
 				mem64[s_rel + sapphire.EX_LINE] = t0
 				t0 = mem64[s_ctx + PC_FILE]
@@ -8852,7 +8781,7 @@ parse_float_data_stmt:
 			a0 = sapphire.EX_SIZE
 			invoke sys.alloc
 			t0 = sapphire.EXPR_INT
-			mem64[r0 + sapphire.EX_KIND] = t0
+			mem32[r0 + sapphire.EX_KIND] = t0:32
 			t0 = mem64[stack + frame.tok_p]
 			t1 = mem64[t0 + sapphire.TK_LINE]
 			mem64[r0 + sapphire.EX_LINE] = t1
@@ -9028,7 +8957,7 @@ layout_address_regions:
 					a0 *= s_j
 					a0 += s_stmts
 					mem64[stack + frame.st_p] = a0
-					t0 = mem64[a0 + sapphire.SN_KIND]
+					t0:32 = mem32[a0 + sapphire.SN_KIND]
 					if t0 == 0 then
 						t1 = s_j
 						t1 += 1
@@ -9037,7 +8966,7 @@ layout_address_regions:
 							a1 = sapphire.SN_SIZE
 							a1 *= t1
 							a1 += s_stmts
-							t0 = mem64[a1 + sapphire.SN_KIND]
+							t0:32 = mem32[a1 + sapphire.SN_KIND]
 							if t0 == sapphire.STMT_RESERVE then
 								t0 = mem64[a1 + sapphire.SN_ARG2]
 								t1 = t0

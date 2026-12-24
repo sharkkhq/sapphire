@@ -1178,7 +1178,7 @@ _pc_classify_stmt:
 			a0 = sidx
 			invoke core.stmt_ptr
 			st = r0
-			t0 = mem64[st + sapphire.SN_KIND]
+			t0:32 = mem32[st + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				r0 = verify_isa.STEP_NEXT
 				r1 = nxt
@@ -2816,7 +2816,7 @@ _pc_insn_write_mask:
 			t0 = 0
 			mem64[stack + frame.wmem] = t0
 
-			t0 = mem64[st + sapphire.SN_KIND]
+			t0:32 = mem32[st + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				r0 = 0
 				r1 = 0
@@ -3097,7 +3097,7 @@ _pc_insn_write_mask:
 				t0:32 = mem8[a2 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t1:32 = mem8[a2 + x86_enc.XO_RNUM]
-					t0 = mem64[a2 + x86_enc.XO_RCLS]
+					t0 = smem8[a2 + x86_enc.XO_RCLS]
 					if t0 == x86_enc.XR_GP8H then
 						t1 -= 4
 					end
@@ -3859,7 +3859,7 @@ _pc_ct_reaches:
 			a0 = t0
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_LABEL then
 				// Stop at next top-level routine label (SYM_LABEL, not local/private)
 				a0 = mem64[r0 + sapphire.SN_ARG1]

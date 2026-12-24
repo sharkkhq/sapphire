@@ -2704,7 +2704,7 @@ _expr_has_sym:
 				r0 = 0
 				goto .ehs_ret
 			end
-			t0 = mem64[ex + sapphire.EX_KIND]
+			t0:32 = mem32[ex + sapphire.EX_KIND]
 			if t0 == sapphire.EXPR_INT then
 				r0 = 0
 				goto .ehs_ret
@@ -2896,7 +2896,7 @@ _x64_read_op:
 			dbytes = a2
 			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
-				t0 = mem64[op + x86_enc.XO_RCLS]
+				t0 = smem8[op + x86_enc.XO_RCLS]
 				a1:32 = mem8[op + x86_enc.XO_RNUM]
 				if t0 == x86_enc.XR_GP64 then
 					a0 = is
@@ -2960,7 +2960,7 @@ _x64_read_op:
 				r1 <<= 3
 				goto .xro_ret
 			elseif t0 == x86_enc.XOP_MEM then
-				t0:32 = mem16[op + x86_enc.XO_SZHINT]
+				t0:32 = mem8[op + x86_enc.XO_SZHINT]
 				if t0 ~= 0 then
 					dbytes = t0
 				end
@@ -3011,7 +3011,7 @@ _x64_write_op:
 			dbytes = a3
 			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
-				t0 = mem64[op + x86_enc.XO_RCLS]
+				t0 = smem8[op + x86_enc.XO_RCLS]
 				rid:32 = mem8[op + x86_enc.XO_RNUM]
 				if t0 == x86_enc.XR_GP64 then
 					a0 = is
@@ -3094,7 +3094,7 @@ _x64_write_op:
 				r0 = 0
 				goto .xwo_ret
 			elseif t0 == x86_enc.XOP_MEM then
-				t0:32 = mem16[op + x86_enc.XO_SZHINT]
+				t0:32 = mem8[op + x86_enc.XO_SZHINT]
 				if t0 ~= 0 then
 					dbytes = t0
 				end
@@ -3160,7 +3160,7 @@ step_x86:
 				a0 = mem64[stack + frame.op0]
 				t1:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t1 == x86_enc.XOP_REG then
-					t1 = mem64[a0 + x86_enc.XO_RCLS]
+					t1 = smem8[a0 + x86_enc.XO_RCLS]
 					if t1 == x86_enc.XR_GP32 then
 						t0 = 4
 					elseif t1 == x86_enc.XR_GP16 then
@@ -3171,14 +3171,14 @@ step_x86:
 						t0 = 1
 					end
 				elseif t1 == x86_enc.XOP_MEM then
-					t1:32 = mem16[a0 + x86_enc.XO_SZHINT]
+					t1:32 = mem8[a0 + x86_enc.XO_SZHINT]
 					if t1 ~= 0 then
 						t0 = t1
 					elseif nops >=u 2 then
 						a0 = mem64[stack + frame.op1]
 						t1:32 = mem8[a0 + x86_enc.XO_KIND]
 						if t1 == x86_enc.XOP_REG then
-							t1 = mem64[a0 + x86_enc.XO_RCLS]
+							t1 = smem8[a0 + x86_enc.XO_RCLS]
 							if t1 == x86_enc.XR_GP32 then
 								t0 = 4
 							elseif t1 == x86_enc.XR_GP16 then
@@ -4491,7 +4491,7 @@ step_x86:
 			if t0 ~= x86_enc.XOP_REG then
 				goto .sx_unsup
 			end
-			t0 = mem64[a0 + x86_enc.XO_RCLS]
+			t0 = smem8[a0 + x86_enc.XO_RCLS]
 			if t0 == x86_enc.XR_GP32 then
 				t1 = 4
 				bw = 32
@@ -7125,7 +7125,7 @@ step_insn:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
 		frame save abi.lr, align 16
-			t0 = mem64[a1 + sapphire.SN_KIND]
+			t0:32 = mem32[a1 + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				r0 = STEP_NEXT
 				goto .si_ret

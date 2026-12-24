@@ -374,7 +374,7 @@ assemble_file:
 								a2 = mem64[p3 + sapphire.RG_STMT_LEN]
 								a3 = 0
 								while a3 <s a2 do
-									t0 = mem64[a1 + sapphire.SN_KIND]
+									t0:32 = mem32[a1 + sapphire.SN_KIND]
 									if t0 == sapphire.STMT_RESERVE then
 										goto .cu_next
 									end
@@ -444,14 +444,14 @@ assemble_file:
 			end
 			t0 = mem64[p3 + sapphire.SN_SRC_REG]
 			mem64[state + sapphire.ST_EVAL_REGION] = t0
-			t0 = mem64[p3 + sapphire.SN_KIND]
+			t0:32 = mem32[p3 + sapphire.SN_KIND]
 			if t0 == 0 then
 				a0 = p1
 				a0 += 1
 				if a0 <s p2 then
 					a1 = p3
 					a1 += sapphire.SN_SIZE
-					t0 = mem64[a1 + sapphire.SN_KIND]
+					t0:32 = mem32[a1 + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_RESERVE then
 						t0 = mem64[a1 + sapphire.SN_ARG2]
 						t1 = mem64[state + sapphire.ST_ORG]
@@ -474,7 +474,7 @@ assemble_file:
 				mem64[stack + frame.any_chg] = t0
 			end
 
-			t0 = mem64[p3 + sapphire.SN_KIND]
+			t0:32 = mem32[p3 + sapphire.SN_KIND]
 			p4 = 0                      // sz
 			if t0 ~= sapphire.STMT_INSN then
 				if t0 == sapphire.STMT_LABEL then
@@ -539,6 +539,24 @@ assemble_file:
 					mem32[a0 + t1 * 4] = p1:32
 					t1 += 1
 					mem64[stack + frame.rel_len] = t1
+					// A raw two-byte branch to a private label needs only a
+					// displacement check. Cache the ID, never the moving address.
+					t0 = mem64[state + sapphire.ST_OUT_FMT]
+					if t0 == sapphire.FMT_RAW then
+						if p4 == 2 then
+							t0 = mem64[p3 + sapphire.SN_ARG1]
+							t0 = mem64[t0 + x86_enc.XI_OPS + x86_enc.XO_BASE_CLS]
+							t1:32 = mem32[t0 + sapphire.EX_KIND]
+							if t1 == sapphire.EXPR_PRIV_SYM then
+								t1 = mem64[t0 + sapphire.EX_LO]
+								t1 += 1
+								a0 = p1
+								a0 <<= 4
+								t0 = mem64[stack + frame.x86_cache]
+								mem64[t0 + a0] = t1
+							end
+						end
+					end
 				end
 			end
 			t1 = a2
@@ -696,11 +714,39 @@ assemble_file:
 			end
 			t0 = mem64[stack + frame.rel_list]
 			a0:32 = mem32[t0 + p1 * 4]
-			invoke core.stmt_ptr
-			p3 = r0
+			p3 = sapphire.SN_SIZE
+			p3 *= a0
+			t0 = mem64[state + sapphire.ST_STMTS]
+			p3 += t0
 			t0 = mem64[p3 + sapphire.SN_ARG2] // relaxed_wide
 			if t0 ~= 0 then
 				goto .w_nx
+			end
+			a0 <<= 4
+			t0 = mem64[stack + frame.x86_cache]
+			t1 = mem64[t0 + a0]
+			if t1 ~= 0 then
+				t1 -= 1
+				a0 = sapphire.SM_SIZE
+				a0 *= t1
+				t0 = mem64[state + sapphire.ST_SYMS]
+				a0 += t0
+				t0 = mem64[a0 + sapphire.SM_KIND]
+				if t0 == sapphire.SYM_PRIVATE_LABEL then
+					t0 = mem64[a0 + sapphire.SM_ADDR_DEF]
+					if t0 ~= 0 then
+						t0 = mem64[a0 + sapphire.SM_ADDR]
+						t1 = mem64[state + sapphire.ST_ORG]
+						t0 -= t1
+						t1 = mem64[p3 + sapphire.SN_OFFSET]
+						t0 -= t1
+						t0 += 126 // target - (pc + 2) biased by 128
+						if t0 <=u 255 then
+							goto .w_nx
+						end
+						goto .w_mark
+					end
+				end
 			end
 			t0 = mem64[p3 + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
@@ -715,6 +761,7 @@ assemble_file:
 			end
 			a2 &= 1
 			if a2 ~= 0 then
+				.w_mark:
 				t0 = 1
 				mem64[p3 + sapphire.SN_ARG2] = t0
 				mem64[stack + frame.any_wid] = t0
@@ -807,7 +854,7 @@ assemble_file:
 				end
 			end
 
-			t0 = mem64[p3 + sapphire.SN_KIND]
+			t0:32 = mem32[p3 + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				if t0 == 0 then
 					goto .em_nx
@@ -956,7 +1003,7 @@ assemble_file:
 				a0 = mem64[p3 + sapphire.SN_ARG2]
 				if a0 == sapphire.ALIGN_FILL_NOP then
 					a0 = a1
-					a1 = mem64[p3 + sapphire.SN_BITS]
+					a1:32 = mem16[p3 + sapphire.SN_BITS]
 					invoke out_nop_pad
 				else
 					invoke sys.out_fill
@@ -1136,7 +1183,7 @@ expand_address_region_emits:
 							t1 *= t0
 							t0 = mem64[s_reg + sapphire.RG_STMTS]
 							t1 += t0
-							t0 = mem64[t1 + sapphire.SN_KIND]
+							t0:32 = mem32[t1 + sapphire.SN_KIND]
 							if t0 == sapphire.STMT_EMIT_REG then
 								mem64[stack + frame.st_p] = t1
 								a0 = mem64[t1 + sapphire.SN_ARG1]
@@ -1440,9 +1487,9 @@ layout_and_emit_obj:
 			p4 = p3
 			p4 *= t0
 			p4 += p1
-			t0 = mem64[p4 + sapphire.SN_KIND]
+			t0:32 = mem32[p4 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_INSN then
-				t1 = mem64[p4 + sapphire.SN_BITS]
+				t1:32 = mem16[p4 + sapphire.SN_BITS]
 				t0 = mem64[stack + frame.object_bits]
 				if t1 ~= t0 then
 					a0 = mem64[p4 + sapphire.SN_FILE]
@@ -1556,7 +1603,7 @@ layout_and_emit_obj:
 			p3 += a1                    // Stmt*
 			t1 = mem64[p3 + sapphire.SN_SRC_REG]
 			mem64[state + sapphire.ST_EVAL_REGION] = t1
-			t1 = mem64[p3 + sapphire.SN_KIND]
+			t1:32 = mem32[p3 + sapphire.SN_KIND]
 			if t1 == 0 then
 				a2 = p2
 				a2 += 1
@@ -1564,7 +1611,7 @@ layout_and_emit_obj:
 					t1 = sapphire.SN_SIZE
 					a2 *= t1
 					a2 += a1
-					t1 = mem64[a2 + sapphire.SN_KIND]
+					t1:32 = mem32[a2 + sapphire.SN_KIND]
 					if t1 == sapphire.STMT_RESERVE then
 						t1 = mem64[a2 + sapphire.SN_ARG2]
 						a3 = t1
@@ -1588,7 +1635,7 @@ layout_and_emit_obj:
 				mem64[stack + frame.any_chg] = t1
 			end
 
-			t1 = mem64[p3 + sapphire.SN_KIND]
+			t1:32 = mem32[p3 + sapphire.SN_KIND]
 			p4 = 0                      // sz
 			if t1 == 0 then
 				goto .lo_slbl
@@ -1701,7 +1748,7 @@ layout_and_emit_obj:
 				a1 *= t1
 				a2 = mem64[p1 + sapphire.RG_STMTS]
 				a1 += a2
-				t1 = mem64[a1 + sapphire.SN_KIND]
+				t1:32 = mem32[a1 + sapphire.SN_KIND]
 				if t1 == sapphire.STMT_RESERVE then
 					t1 = mem64[a1 + sapphire.SN_ARG2]
 					a2 = t1
@@ -1960,7 +2007,7 @@ layout_and_emit_obj:
 			mem64[state + sapphire.ST_CUR_STMT_OFF] = p2
 			t0 = mem64[p4 + sapphire.SN_FRAME_ID]
 			mem64[state + sapphire.ST_EVAL_FRAME] = t0
-			t0 = mem64[p4 + sapphire.SN_KIND]
+			t0:32 = mem32[p4 + sapphire.SN_KIND]
 			if t0 == 0 then
 				goto .lo_es_nx          // STMT_LABEL == 0
 			end
@@ -2179,7 +2226,7 @@ layout_and_emit_obj:
 					a0 = mem64[p4 + sapphire.SN_ARG2]
 					if a0 == sapphire.ALIGN_FILL_NOP then
 						a0 = t0
-						a1 = mem64[p4 + sapphire.SN_BITS]
+						a1:32 = mem16[p4 + sapphire.SN_BITS]
 						invoke out_nop_pad
 					else
 						a1 = t0
@@ -2286,7 +2333,7 @@ layout_and_emit_obj:
 			p4 *= t0
 			t1 = mem64[p1 + sapphire.RG_STMTS]
 			p4 += t1
-			t0 = mem64[p4 + sapphire.SN_KIND]
+			t0:32 = mem32[p4 + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_LABEL then
 				goto .lo_ss_inx
 			end
@@ -2313,7 +2360,7 @@ layout_and_emit_obj:
 			t0 *= a1
 			t1 = mem64[p1 + sapphire.RG_STMTS]
 			t0 += t1
-			t1 = mem64[t0 + sapphire.SN_KIND]
+			t1:32 = mem32[t0 + sapphire.SN_KIND]
 			if t1 ~= sapphire.STMT_LABEL then
 				goto .lo_ss_jnx
 			end
@@ -2954,7 +3001,7 @@ write_map_file:
 			end
 			a0 = p0
 			invoke core.stmt_ptr
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			t1 = mem64[r0 + sapphire.SN_SIZE_B]
 			if t0 == sapphire.STMT_INSN then
 				a1 = mem64[stack + frame.c_code]
@@ -3778,11 +3825,11 @@ emit_stmt:
 			mem64[stack + frame.data_len] = a2
 			mem64[stack + frame.base_org] = a3
 
-			t0 = mem64[stmt + sapphire.SN_SUGAR]
+			t0:32 = mem16[stmt + sapphire.SN_SUGAR]
 			if t0 == 0 then
 				goto .weo_ret
 			end
-			t0 = mem64[stmt + sapphire.SN_KIND]
+			t0:32 = mem32[stmt + sapphire.SN_KIND]
 			if t0 == 0 then
 				addr.near @a0, .we_lpfx
 				invoke sys.out_cstr
@@ -3831,7 +3878,7 @@ emit_stmt:
 				a0 += off
 				a1 = sz
 				a2 = t0
-				a3 = mem64[stmt + sapphire.SN_BITS]
+				a3:32 = mem16[stmt + sapphire.SN_BITS]
 				invoke x86_dis.disasm_one
 			end
 
@@ -4128,7 +4175,7 @@ write_list_file:
 			a0 = p0
 			invoke core.stmt_ptr
 			p2 = r0                     // Stmt* st
-			p3 = mem64[p2 + sapphire.SN_KIND]
+			p3:32 = mem32[p2 + sapphire.SN_KIND]
 			if p3 == sapphire.STMT_ANCHOR then
 				goto .wl_nx
 			end
@@ -4339,7 +4386,7 @@ write_list_file:
 				a0 += t0
 				a1 = p4
 				a2 = mem64[stack + frame.addr]
-				a3 = mem64[p2 + sapphire.SN_BITS]
+				a3:32 = mem16[p2 + sapphire.SN_BITS]
 				invoke x86_dis.disasm_one
 			end
 			goto .wl_dis_pad
@@ -4350,7 +4397,7 @@ write_list_file:
 			a0 = mem64[stack + frame.col_start]
 			a1 = 33
 			invoke out_pad_to
-			t0 = mem64[p2 + sapphire.SN_SUGAR]
+			t0:32 = mem16[p2 + sapphire.SN_SUGAR]
 			if t0 == 0 then
 				addr.near @a0, .wl_s_raw
 			else

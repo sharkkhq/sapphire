@@ -467,7 +467,7 @@ apply_rm_op:
 			t0:32 = mem8[s_op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
 				t0 = mem64[s_args + ARO_RCLS]
-				a1 = mem64[s_op + x86_enc.XO_RCLS]
+				a1 = smem8[s_op + x86_enc.XO_RCLS]
 				a2 = 0 // matched
 				t1 = -3
 				if t0 == t1 then
@@ -507,7 +507,7 @@ apply_rm_op:
 				end
 				if a2 ~= 0 then
 					a0 = mem64[s_args + ARO_ES]
-					a1 = mem64[s_op + x86_enc.XO_RCLS]
+					a1 = smem8[s_op + x86_enc.XO_RCLS]
 					a2:32 = mem8[s_op + x86_enc.XO_RNUM]
 					invoke x86_enc.es_apply_rm_reg
 					r0 = 1
@@ -522,7 +522,7 @@ apply_rm_op:
 				else
 					a2 = 1
 					if t0 ~= 0 then
-						t1:32 = mem16[s_op + x86_enc.XO_SZHINT]
+						t1:32 = mem8[s_op + x86_enc.XO_SZHINT]
 						if t1 ~= 0 then
 							if t1 ~= t0 then
 								a2 = 0
@@ -849,8 +849,8 @@ enc_vex_fma_bcast:
 											a4 = 0 // valid
 											if t0 == x86_enc.XOP_REG then
 												if t1 == x86_enc.XOP_REG then
-													t0 = mem64[a0 + x86_enc.XO_RCLS]
-													t1 = mem64[a1 + x86_enc.XO_RCLS]
+													t0 = smem8[a0 + x86_enc.XO_RCLS]
+													t1 = smem8[a1 + x86_enc.XO_RCLS]
 													if t0 == t1 then
 														if t0 == x86_enc.XR_XMM then
 															a4 = 1
@@ -888,7 +888,7 @@ enc_vex_fma_bcast:
 												a1 = 2
 												a2 = 1
 												t0 = mem64[s_ctx + XSC_O0]
-												t1 = mem64[t0 + x86_enc.XO_RCLS]
+												t1 = smem8[t0 + x86_enc.XO_RCLS]
 												a3 = 0
 												if t1 == x86_enc.XR_YMM then
 													a3 = 1
@@ -902,11 +902,11 @@ enc_vex_fma_bcast:
 												mem64[a0 + x86_enc.ES_OPLEN] = t0
 												mem64[a0 + x86_enc.ES_OP0] = s_op
 												t0 = mem64[s_ctx + XSC_O0]
-												a1 = mem64[t0 + x86_enc.XO_RCLS]
+												a1 = smem8[t0 + x86_enc.XO_RCLS]
 												a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 												invoke x86_enc.es_apply_reg_fld
 												t0 = mem64[s_ctx + XSC_O0]
-												t1 = mem64[t0 + x86_enc.XO_RCLS]
+												t1 = smem8[t0 + x86_enc.XO_RCLS]
 												mem64[s_ctx + XSC_ARO_RCLS] = t1
 												a1 = 16
 												if t1 == x86_enc.XR_YMM then
@@ -949,7 +949,7 @@ enc_vex_fma_bcast:
 				a0 = mem64[s_ctx + XSC_O0]
 				t0:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t1 = mem64[a0 + x86_enc.XO_RCLS]
+					t1 = smem8[a0 + x86_enc.XO_RCLS]
 					a4 = 0
 					if t1 == x86_enc.XR_XMM then
 						a4 = 1
@@ -973,7 +973,7 @@ enc_vex_fma_bcast:
 							invoke sys.streq
 							if r0 ~= 0 then
 								t0 = mem64[s_ctx + XSC_O0]
-								t1 = mem64[t0 + x86_enc.XO_RCLS]
+								t1 = smem8[t0 + x86_enc.XO_RCLS]
 								if t1 == x86_enc.XR_YMM then
 									s_op = 0x19
 									s_w = 8
@@ -1017,7 +1017,7 @@ enc_vex_fma_bcast:
 												invoke sys.streq
 												if r0 ~= 0 then
 													t0 = mem64[s_ctx + XSC_O0]
-													t1 = mem64[t0 + x86_enc.XO_RCLS]
+													t1 = smem8[t0 + x86_enc.XO_RCLS]
 													if t1 == x86_enc.XR_YMM then
 														s_op = 0x1a
 														s_w = 16
@@ -1029,7 +1029,7 @@ enc_vex_fma_bcast:
 													invoke sys.streq
 													if r0 ~= 0 then
 														t0 = mem64[s_ctx + XSC_O0]
-														t1 = mem64[t0 + x86_enc.XO_RCLS]
+														t1 = smem8[t0 + x86_enc.XO_RCLS]
 														if t1 == x86_enc.XR_YMM then
 															s_op = 0x5a
 															s_w = 16
@@ -1052,7 +1052,7 @@ enc_vex_fma_bcast:
 							a1 = 2
 							a2 = 1
 							t0 = mem64[s_ctx + XSC_O0]
-							t1 = mem64[t0 + x86_enc.XO_RCLS]
+							t1 = smem8[t0 + x86_enc.XO_RCLS]
 							a3 = 0
 							if t1 == x86_enc.XR_YMM then
 								a3 = 1
@@ -1065,7 +1065,7 @@ enc_vex_fma_bcast:
 							mem64[a0 + x86_enc.ES_OPLEN] = t0
 							mem64[a0 + x86_enc.ES_OP0] = s_op
 							t0 = mem64[s_ctx + XSC_O0]
-							a1 = mem64[t0 + x86_enc.XO_RCLS]
+							a1 = smem8[t0 + x86_enc.XO_RCLS]
 							a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 							invoke x86_enc.es_apply_reg_fld
 							t0 = mem64[s_ctx + XSC_O1]
@@ -1135,7 +1135,7 @@ enc_vex_perm_gather:
 					a1 = mem64[s_ctx + XSC_O2]
 					t0:32 = mem8[a0 + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_REG then
-						t0 = mem64[a0 + x86_enc.XO_RCLS]
+						t0 = smem8[a0 + x86_enc.XO_RCLS]
 						if t0 == x86_enc.XR_YMM then
 							t0:32 = mem8[a1 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_IMM then
@@ -1169,7 +1169,7 @@ enc_vex_perm_gather:
 										mem64[a0 + x86_enc.ES_OPLEN] = t0
 										mem64[a0 + x86_enc.ES_OP0] = s_op
 										t0 = mem64[s_ctx + XSC_O0]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										t0 = mem64[s_ctx + XSC_O1]
@@ -1222,8 +1222,8 @@ enc_vex_perm_gather:
 						t1:32 = mem8[a1 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_REG then
 							if t1 == x86_enc.XOP_REG then
-								t0 = mem64[a0 + x86_enc.XO_RCLS]
-								t1 = mem64[a1 + x86_enc.XO_RCLS]
+								t0 = smem8[a0 + x86_enc.XO_RCLS]
+								t1 = smem8[a1 + x86_enc.XO_RCLS]
 								if t0 == x86_enc.XR_YMM then
 									if t1 == x86_enc.XR_YMM then
 										a0 = mem64[s_ctx + XSC_ES]
@@ -1243,7 +1243,7 @@ enc_vex_perm_gather:
 										mem64[a0 + x86_enc.ES_OPLEN] = t0
 										mem64[a0 + x86_enc.ES_OP0] = s_op
 										t0 = mem64[s_ctx + XSC_O0]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										t0 = mem64[s_ctx + XSC_O2]
@@ -1289,7 +1289,7 @@ enc_vex_perm_gather:
 							a0 = mem64[s_ctx + XSC_O0]
 							t0:32 = mem8[a0 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_REG then
-								t1 = mem64[a0 + x86_enc.XO_RCLS]
+								t1 = smem8[a0 + x86_enc.XO_RCLS]
 								a4 = 0
 								if t1 == x86_enc.XR_XMM then
 									a4 = 1
@@ -1322,7 +1322,7 @@ enc_vex_perm_gather:
 												a1 = 3
 												a2 = 1
 												t0 = mem64[s_ctx + XSC_O0]
-												t1 = mem64[t0 + x86_enc.XO_RCLS]
+												t1 = smem8[t0 + x86_enc.XO_RCLS]
 												a3 = 0
 												if t1 == x86_enc.XR_YMM then
 													a3 = 1
@@ -1336,11 +1336,11 @@ enc_vex_perm_gather:
 												s_op += 0x04
 												mem64[a0 + x86_enc.ES_OP0] = s_op
 												t0 = mem64[s_ctx + XSC_O0]
-												a1 = mem64[t0 + x86_enc.XO_RCLS]
+												a1 = smem8[t0 + x86_enc.XO_RCLS]
 												a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 												invoke x86_enc.es_apply_reg_fld
 												t0 = mem64[s_ctx + XSC_O0]
-												t1 = mem64[t0 + x86_enc.XO_RCLS]
+												t1 = smem8[t0 + x86_enc.XO_RCLS]
 												mem64[s_ctx + XSC_ARO_RCLS] = t1
 												a1 = 16
 												if t1 == x86_enc.XR_YMM then
@@ -1374,7 +1374,7 @@ enc_vex_perm_gather:
 										a1 = mem64[s_ctx + XSC_O1]
 										t0:32 = mem8[a1 + x86_enc.XO_KIND]
 										if t0 == x86_enc.XOP_REG then
-											t0 = mem64[a1 + x86_enc.XO_RCLS]
+											t0 = smem8[a1 + x86_enc.XO_RCLS]
 											if t0 == t1 then
 												a0 = mem64[s_ctx + XSC_ES]
 												a1 = mem64[s_ctx + XSC_INSN]
@@ -1384,7 +1384,7 @@ enc_vex_perm_gather:
 												a1 = 2
 												a2 = 1
 												t0 = mem64[s_ctx + XSC_O0]
-												t1 = mem64[t0 + x86_enc.XO_RCLS]
+												t1 = smem8[t0 + x86_enc.XO_RCLS]
 												a3 = 0
 												if t1 == x86_enc.XR_YMM then
 													a3 = 1
@@ -1399,11 +1399,11 @@ enc_vex_perm_gather:
 												s_op += 0x0c
 												mem64[a0 + x86_enc.ES_OP0] = s_op
 												t0 = mem64[s_ctx + XSC_O0]
-												a1 = mem64[t0 + x86_enc.XO_RCLS]
+												a1 = smem8[t0 + x86_enc.XO_RCLS]
 												a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 												invoke x86_enc.es_apply_reg_fld
 												t0 = mem64[s_ctx + XSC_O0]
-												t1 = mem64[t0 + x86_enc.XO_RCLS]
+												t1 = smem8[t0 + x86_enc.XO_RCLS]
 												mem64[s_ctx + XSC_ARO_RCLS] = t1
 												a1 = 16
 												if t1 == x86_enc.XR_YMM then
@@ -1469,8 +1469,8 @@ enc_vex_perm_gather:
 									if t0 == x86_enc.XOP_MEM then
 										t0:32 = mem8[a2 + x86_enc.XO_KIND]
 										if t0 == x86_enc.XOP_REG then
-											t0 = mem64[a0 + x86_enc.XO_RCLS]
-											t1 = mem64[a2 + x86_enc.XO_RCLS]
+											t0 = smem8[a0 + x86_enc.XO_RCLS]
+											t1 = smem8[a2 + x86_enc.XO_RCLS]
 											if t0 == t1 then
 												if t0 == x86_enc.XR_XMM then
 													a4 = 1
@@ -1543,7 +1543,7 @@ enc_vex_perm_gather:
 								end
 								if a4 ~= 0 then
 									// Validate idx class (a5) and determine L (f_l)
-									t0 = mem64[a0 + x86_enc.XO_RCLS] // dst_cls
+									t0 = smem8[a0 + x86_enc.XO_RCLS] // dst_cls
 									t1 = s_op
 									t1 &= 1
 									if t1 == 0 then
@@ -1601,7 +1601,7 @@ enc_vex_perm_gather:
 								end
 								if a4 ~= 0 then
 									// Check memory size hint: 4 for W==0, 8 for W==1
-									t0:32 = mem16[a1 + x86_enc.XO_SZHINT]
+									t0:32 = mem8[a1 + x86_enc.XO_SZHINT]
 									if t0 ~= 0 then
 										t1 = 4
 										if s_w ~= 0 then
@@ -1686,7 +1686,7 @@ enc_vex_perm_gather:
 											a1 |= 16
 										end
 										t0 = mem64[s_ctx + XSC_O1]
-										t1 = mem64[t0 + x86_enc.XO_RCLS]
+										t1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2 = -1
 										if t1 ~= a2 then
 											t1 += 1
@@ -1698,7 +1698,7 @@ enc_vex_perm_gather:
 										mem64[a0 + x86_enc.ES_OPLEN] = t0
 										mem64[a0 + x86_enc.ES_OP0] = s_op
 										t0 = mem64[s_ctx + XSC_O0]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										// Build VSIB ModRM + SIB + disp + REX.X + REX.B
@@ -1830,7 +1830,7 @@ enc_vex_extr_p4:
 					a1 = mem64[s_ctx + XSC_O2]
 					t0:32 = mem8[a0 + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_REG then
-						t1 = mem64[a0 + x86_enc.XO_RCLS]
+						t1 = smem8[a0 + x86_enc.XO_RCLS]
 						a4 = 0
 						if t1 == x86_enc.XR_XMM then
 							a4 = 1
@@ -1862,7 +1862,7 @@ enc_vex_extr_p4:
 										a1 = 3
 										a2 = 1
 										t0 = mem64[s_ctx + XSC_O1]
-										t1 = mem64[t0 + x86_enc.XO_RCLS]
+										t1 = smem8[t0 + x86_enc.XO_RCLS]
 										a3 = 0
 										if t1 == x86_enc.XR_YMM then
 											a3 = 1
@@ -1876,11 +1876,11 @@ enc_vex_extr_p4:
 										t0 = 0x1d
 										mem64[a0 + x86_enc.ES_OP0] = t0
 										t0 = mem64[s_ctx + XSC_O1]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										t0 = mem64[s_ctx + XSC_O1]
-										t1 = mem64[t0 + x86_enc.XO_RCLS]
+										t1 = smem8[t0 + x86_enc.XO_RCLS]
 										a1 = 8
 										if t1 == x86_enc.XR_YMM then
 											a1 = 16
@@ -1932,7 +1932,7 @@ enc_vex_extr_p4:
 						a1 = mem64[s_ctx + XSC_O2]
 						t0:32 = mem8[a0 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_REG then
-							t0 = mem64[a0 + x86_enc.XO_RCLS]
+							t0 = smem8[a0 + x86_enc.XO_RCLS]
 							if t0 == x86_enc.XR_YMM then
 								t0:32 = mem8[a1 + x86_enc.XO_KIND]
 								if t0 == x86_enc.XOP_IMM then
@@ -1966,7 +1966,7 @@ enc_vex_extr_p4:
 											mem64[a0 + x86_enc.ES_OPLEN] = t0
 											mem64[a0 + x86_enc.ES_OP0] = s_op
 											t0 = mem64[s_ctx + XSC_O1]
-											a1 = mem64[t0 + x86_enc.XO_RCLS]
+											a1 = smem8[t0 + x86_enc.XO_RCLS]
 											a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 											invoke x86_enc.es_apply_reg_fld
 											t0 = mem64[s_ctx + XSC_O0]
@@ -2031,7 +2031,7 @@ enc_vex_extr_p4:
 							a1 = mem64[s_ctx + XSC_O1]
 							t0:32 = mem8[a1 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_REG then
-								t1 = mem64[a1 + x86_enc.XO_RCLS]
+								t1 = smem8[a1 + x86_enc.XO_RCLS]
 								a4 = 0
 								if t1 == x86_enc.XR_XMM then
 									a4 = 1
@@ -2044,7 +2044,7 @@ enc_vex_extr_p4:
 									t0:32 = mem8[a0 + x86_enc.XO_KIND]
 									s_op1 = 0 // reg_op
 									if t0 == x86_enc.XOP_REG then
-										t0 = mem64[a0 + x86_enc.XO_RCLS]
+										t0 = smem8[a0 + x86_enc.XO_RCLS]
 										if t0 == t1 then
 											s_op1 = a0
 											mem64[stack + frame.f_memop] = a2
@@ -2052,7 +2052,7 @@ enc_vex_extr_p4:
 									elseif t0 == x86_enc.XOP_MEM then
 										t0:32 = mem8[a2 + x86_enc.XO_KIND]
 										if t0 == x86_enc.XOP_REG then
-											t0 = mem64[a2 + x86_enc.XO_RCLS]
+											t0 = smem8[a2 + x86_enc.XO_RCLS]
 											if t0 == t1 then
 												s_op += 2
 												s_op1 = a2
@@ -2069,7 +2069,7 @@ enc_vex_extr_p4:
 										a1 = 2
 										a2 = 1
 										t0 = mem64[s_ctx + XSC_O1]
-										t1 = mem64[t0 + x86_enc.XO_RCLS]
+										t1 = smem8[t0 + x86_enc.XO_RCLS]
 										a3 = 0
 										if t1 == x86_enc.XR_YMM then
 											a3 = 1
@@ -2081,11 +2081,11 @@ enc_vex_extr_p4:
 										t0 = 1
 										mem64[a0 + x86_enc.ES_OPLEN] = t0
 										mem64[a0 + x86_enc.ES_OP0] = s_op
-										a1 = mem64[s_op1 + x86_enc.XO_RCLS]
+										a1 = smem8[s_op1 + x86_enc.XO_RCLS]
 										a2:32 = mem8[s_op1 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										t0 = mem64[s_ctx + XSC_O1]
-										t1 = mem64[t0 + x86_enc.XO_RCLS]
+										t1 = smem8[t0 + x86_enc.XO_RCLS]
 										a1 = 16
 										if t1 == x86_enc.XR_YMM then
 											a1 = 32
@@ -2159,8 +2159,8 @@ enc_vex_extr_p4:
 						if t0 == x86_enc.XOP_REG then
 							t0:32 = mem8[a2 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_IMM then
-								t0 = mem64[a0 + x86_enc.XO_RCLS]
-								t1 = mem64[a1 + x86_enc.XO_RCLS]
+								t0 = smem8[a0 + x86_enc.XO_RCLS]
+								t1 = smem8[a1 + x86_enc.XO_RCLS]
 								if t0 == x86_enc.XR_YMM then
 									if t1 == x86_enc.XR_YMM then
 										a0 = mem64[a2 + x86_enc.XO_BASE_CLS]
@@ -2194,7 +2194,7 @@ enc_vex_extr_p4:
 												mem64[a0 + x86_enc.ES_OPLEN] = t0
 												mem64[a0 + x86_enc.ES_OP0] = s_op
 												t0 = mem64[s_ctx + XSC_O0]
-												a1 = mem64[t0 + x86_enc.XO_RCLS]
+												a1 = smem8[t0 + x86_enc.XO_RCLS]
 												a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 												invoke x86_enc.es_apply_reg_fld
 												t0 = mem64[s_ctx + XSC_O2]
@@ -2266,10 +2266,10 @@ enc_vex_extr_p4:
 							if t0 == x86_enc.XOP_REG then
 								t0:32 = mem8[a2 + x86_enc.XO_KIND]
 								if t0 == x86_enc.XOP_REG then
-									t0 = mem64[a0 + x86_enc.XO_RCLS]
-									t1 = mem64[a1 + x86_enc.XO_RCLS]
+									t0 = smem8[a0 + x86_enc.XO_RCLS]
+									t1 = smem8[a1 + x86_enc.XO_RCLS]
 									if t0 == t1 then
-										t1 = mem64[a2 + x86_enc.XO_RCLS]
+										t1 = smem8[a2 + x86_enc.XO_RCLS]
 										if t0 == t1 then
 											if t0 == x86_enc.XR_XMM then
 												a4 = 1
@@ -2300,7 +2300,7 @@ enc_vex_extr_p4:
 							a1 = 3
 							a2 = 1
 							t0 = mem64[s_ctx + XSC_O0]
-							t1 = mem64[t0 + x86_enc.XO_RCLS]
+							t1 = smem8[t0 + x86_enc.XO_RCLS]
 							a3 = 0
 							if t1 == x86_enc.XR_YMM then
 								a3 = 1
@@ -2314,11 +2314,11 @@ enc_vex_extr_p4:
 							mem64[a0 + x86_enc.ES_OPLEN] = t0
 							mem64[a0 + x86_enc.ES_OP0] = s_op
 							t0 = mem64[s_ctx + XSC_O0]
-							a1 = mem64[t0 + x86_enc.XO_RCLS]
+							a1 = smem8[t0 + x86_enc.XO_RCLS]
 							a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 							invoke x86_enc.es_apply_reg_fld
 							t0 = mem64[s_ctx + XSC_O0]
-							t1 = mem64[t0 + x86_enc.XO_RCLS]
+							t1 = smem8[t0 + x86_enc.XO_RCLS]
 							mem64[s_ctx + XSC_ARO_RCLS] = t1
 							a1 = 16
 							if t1 == x86_enc.XR_YMM then
@@ -2404,7 +2404,7 @@ enc_tbl_legacy:
 							a0 = mem64[s_ctx + XSC_O2]
 							t0:32 = mem8[a0 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_REG then
-								t0 = mem64[a0 + x86_enc.XO_RCLS]
+								t0 = smem8[a0 + x86_enc.XO_RCLS]
 								if t0 == x86_enc.XR_XMM then
 									t0:32 = mem8[a0 + x86_enc.XO_RNUM]
 									if t0 == 0 then
@@ -2452,7 +2452,7 @@ enc_tbl_legacy:
 							t1 >>= 37
 							t1 &= 1 // SF_STONLY
 							if t1 == 0 then
-								t0 = mem64[a0 + x86_enc.XO_RCLS]
+								t0 = smem8[a0 + x86_enc.XO_RCLS]
 								if t0 == x86_enc.XR_MM then
 									t1 = s_pk
 									t1 >>= 38
@@ -2471,7 +2471,7 @@ enc_tbl_legacy:
 										invoke set_legacy_op
 										a0 = mem64[s_ctx + XSC_ES]
 										t0 = mem64[s_ctx + XSC_O0]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										a1 = 8
@@ -2542,7 +2542,7 @@ enc_tbl_legacy:
 										invoke set_legacy_op
 										a0 = mem64[s_ctx + XSC_ES]
 										t0 = mem64[s_ctx + XSC_O0]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										a0 = s_pk
@@ -2599,7 +2599,7 @@ enc_tbl_legacy:
 									a1 = mem64[s_ctx + XSC_O1]
 									t0:32 = mem8[a1 + x86_enc.XO_KIND]
 									if t0 == x86_enc.XOP_REG then
-										t0 = mem64[a1 + x86_enc.XO_RCLS]
+										t0 = smem8[a1 + x86_enc.XO_RCLS]
 										a2 = 0
 										if t0 == x86_enc.XR_XMM then
 											t1 = s_pk
@@ -2622,7 +2622,7 @@ enc_tbl_legacy:
 											a2 = mem64[s_ctx + XSC_MODE]
 											invoke x86_enc.es_init
 											t0 = mem64[s_ctx + XSC_O1]
-											t1 = mem64[t0 + x86_enc.XO_RCLS]
+											t1 = smem8[t0 + x86_enc.XO_RCLS]
 											if t1 ~= x86_enc.XR_MM then
 												a0 = mem64[s_ctx + XSC_ES]
 												a1 = s_pk
@@ -2636,11 +2636,11 @@ enc_tbl_legacy:
 											invoke set_legacy_op
 											a0 = mem64[s_ctx + XSC_ES]
 											t0 = mem64[s_ctx + XSC_O1]
-											a1 = mem64[t0 + x86_enc.XO_RCLS]
+											a1 = smem8[t0 + x86_enc.XO_RCLS]
 											a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 											invoke x86_enc.es_apply_reg_fld
 											t0 = mem64[s_ctx + XSC_O1]
-											t1 = mem64[t0 + x86_enc.XO_RCLS]
+											t1 = smem8[t0 + x86_enc.XO_RCLS]
 											if t1 == x86_enc.XR_MM then
 												a1 = 8
 											else
@@ -2722,11 +2722,11 @@ enc_tbl_vex:
 								if t1 == x86_enc.XOP_REG then
 									t1:32 = mem8[a2 + x86_enc.XO_KIND]
 									if t1 == x86_enc.XOP_REG then
-										t1 = mem64[a0 + x86_enc.XO_RCLS]
+										t1 = smem8[a0 + x86_enc.XO_RCLS]
 										if t1 == x86_enc.XR_XMM then
-											t1 = mem64[a1 + x86_enc.XO_RCLS]
+											t1 = smem8[a1 + x86_enc.XO_RCLS]
 											if t1 == x86_enc.XR_XMM then
-												t1 = mem64[a2 + x86_enc.XO_RCLS]
+												t1 = smem8[a2 + x86_enc.XO_RCLS]
 												if t1 == x86_enc.XR_XMM then
 													a4 = 1
 												end
@@ -2770,24 +2770,24 @@ enc_tbl_vex:
 					if a3 ~= 0 then
 						t0 = 0x11
 						mem64[a0 + x86_enc.ES_OP0] = t0
-						a1 = mem64[a2 + x86_enc.XO_RCLS]
+						a1 = smem8[a2 + x86_enc.XO_RCLS]
 						a2:32 = mem8[a2 + x86_enc.XO_RNUM]
 						invoke x86_enc.es_apply_reg_fld
 						a0 = mem64[s_ctx + XSC_ES]
 						t0 = mem64[s_ctx + XSC_O0]
-						a1 = mem64[t0 + x86_enc.XO_RCLS]
+						a1 = smem8[t0 + x86_enc.XO_RCLS]
 						a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 						invoke x86_enc.es_apply_rm_reg
 					else
 						t0 = 0x10
 						mem64[a0 + x86_enc.ES_OP0] = t0
 						t0 = mem64[s_ctx + XSC_O0]
-						a1 = mem64[t0 + x86_enc.XO_RCLS]
+						a1 = smem8[t0 + x86_enc.XO_RCLS]
 						a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 						invoke x86_enc.es_apply_reg_fld
 						a0 = mem64[s_ctx + XSC_ES]
 						t0 = mem64[s_ctx + XSC_O2]
-						a1 = mem64[t0 + x86_enc.XO_RCLS]
+						a1 = smem8[t0 + x86_enc.XO_RCLS]
 						a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 						invoke x86_enc.es_apply_rm_reg
 					end
@@ -2869,7 +2869,7 @@ enc_tbl_vex:
 								t0 &= 1 // SF_STONLY
 								if t0 == 0 then
 									a0 = mem64[s_ctx + XSC_O0]
-									t1 = mem64[a0 + x86_enc.XO_RCLS]
+									t1 = smem8[a0 + x86_enc.XO_RCLS]
 									a3 = 0
 									if t1 == x86_enc.XR_XMM then
 										a3 = 1
@@ -2890,12 +2890,12 @@ enc_tbl_vex:
 												a1 = mem64[s_ctx + XSC_O1]
 												t1:32 = mem8[a1 + x86_enc.XO_KIND]
 												if t1 == x86_enc.XOP_REG then
-													t1 = mem64[a1 + x86_enc.XO_RCLS]
+													t1 = smem8[a1 + x86_enc.XO_RCLS]
 													if t1 == x86_enc.XR_YMM then
 														s_is256 = 1
 													end
 												elseif t1 == x86_enc.XOP_MEM then
-													t1:32 = mem16[a1 + x86_enc.XO_SZHINT]
+													t1:32 = mem8[a1 + x86_enc.XO_SZHINT]
 													if t1 == 0 then
 														a3 = 0
 													elseif t1 == 32 then
@@ -2982,7 +2982,7 @@ enc_tbl_vex:
 												if t0 <s 8 then
 													t0:32 = mem8[a1 + x86_enc.XO_RNUM]
 													if t0 >=s 8 then
-														t0 = mem64[a1 + x86_enc.XO_RCLS]
+														t0 = smem8[a1 + x86_enc.XO_RCLS]
 														if t0 == s_esrc then
 															a4 = t1
 														end
@@ -2993,11 +2993,11 @@ enc_tbl_vex:
 										if a4 ~= 0 then
 											mem64[a0 + x86_enc.ES_OP0] = a4
 											a2:32 = mem8[a1 + x86_enc.XO_RNUM]
-											a1 = mem64[a1 + x86_enc.XO_RCLS]
+											a1 = smem8[a1 + x86_enc.XO_RCLS]
 											invoke x86_enc.es_apply_reg_fld
 											a0 = mem64[s_ctx + XSC_ES]
 											t0 = mem64[s_ctx + XSC_O0]
-											a1 = mem64[t0 + x86_enc.XO_RCLS]
+											a1 = smem8[t0 + x86_enc.XO_RCLS]
 											a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 											invoke x86_enc.es_apply_rm_reg
 											a0 = mem64[s_ctx + XSC_ES]
@@ -3009,7 +3009,7 @@ enc_tbl_vex:
 											t0 &= 255
 											mem64[a0 + x86_enc.ES_OP0] = t0
 											t0 = mem64[s_ctx + XSC_O0]
-											a1 = mem64[t0 + x86_enc.XO_RCLS]
+											a1 = smem8[t0 + x86_enc.XO_RCLS]
 											a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 											invoke x86_enc.es_apply_reg_fld
 											a0 = s_pk
@@ -3063,7 +3063,7 @@ enc_tbl_vex:
 									a1 = mem64[s_ctx + XSC_O1]
 									t0:32 = mem8[a1 + x86_enc.XO_KIND]
 									if t0 == x86_enc.XOP_REG then
-										t1 = mem64[a1 + x86_enc.XO_RCLS]
+										t1 = smem8[a1 + x86_enc.XO_RCLS]
 										a3 = 0
 										if t1 == x86_enc.XR_XMM then
 											a3 = 1
@@ -3099,7 +3099,7 @@ enc_tbl_vex:
 											t0 = mem64[stack + frame.f_stop]
 											mem64[a0 + x86_enc.ES_OP0] = t0
 											t0 = mem64[s_ctx + XSC_O1]
-											a1 = mem64[t0 + x86_enc.XO_RCLS]
+											a1 = smem8[t0 + x86_enc.XO_RCLS]
 											a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 											invoke x86_enc.es_apply_reg_fld
 											a0 = s_pk
@@ -3138,8 +3138,8 @@ enc_tbl_vex:
 							t1:32 = mem8[a1 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_REG then
 								if t1 == x86_enc.XOP_REG then
-									t0 = mem64[a0 + x86_enc.XO_RCLS]
-									t1 = mem64[a1 + x86_enc.XO_RCLS]
+									t0 = smem8[a0 + x86_enc.XO_RCLS]
+									t1 = smem8[a1 + x86_enc.XO_RCLS]
 									if t0 == t1 then
 										if t0 == x86_enc.XR_XMM then
 											a3 = 1
@@ -3212,7 +3212,7 @@ enc_tbl_vex:
 									t0 &= 255
 									mem64[a0 + x86_enc.ES_OP0] = t0
 									t0 = mem64[s_ctx + XSC_O0]
-									a1 = mem64[t0 + x86_enc.XO_RCLS]
+									a1 = smem8[t0 + x86_enc.XO_RCLS]
 									a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 									invoke x86_enc.es_apply_reg_fld
 									a0 = s_pk
@@ -3226,7 +3226,7 @@ enc_tbl_vex:
 										a1 = -1
 									end
 									t0 = mem64[s_ctx + XSC_O0]
-									a2 = mem64[t0 + x86_enc.XO_RCLS]
+									a2 = smem8[t0 + x86_enc.XO_RCLS]
 									t0 = s_pk
 									t0 >>= 31
 									t0 &= 1 // SF_MEMONLY
@@ -3320,7 +3320,7 @@ enc_tbl_simd:
 				a0 = mem64[s_ctx + XSC_O0]
 				t0:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t0 = mem64[a0 + x86_enc.XO_RCLS]
+					t0 = smem8[a0 + x86_enc.XO_RCLS]
 					if t0 == x86_enc.XR_XMM then
 						s_rm = mem64[s_ctx + XSC_O1]
 						a4 = 1
@@ -3330,7 +3330,7 @@ enc_tbl_simd:
 							if t1 ~= x86_enc.XOP_REG then
 								a4 = 0
 							else
-								t1 = mem64[s_rm + x86_enc.XO_RCLS]
+								t1 = smem8[s_rm + x86_enc.XO_RCLS]
 								if t1 ~= x86_enc.XR_XMM then
 									a4 = 0
 								else
@@ -3368,7 +3368,7 @@ enc_tbl_simd:
 							end
 							a0 = mem64[s_ctx + XSC_ES]
 							t0 = mem64[s_ctx + XSC_O0]
-							a1 = mem64[t0 + x86_enc.XO_RCLS]
+							a1 = smem8[t0 + x86_enc.XO_RCLS]
 							a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 							invoke x86_enc.es_apply_reg_fld
 							mem64[s_ctx + XSC_ARO_OP] = s_rm
@@ -3483,7 +3483,7 @@ enc_packed_shifts:
 						a0 = mem64[s_ctx + XSC_O0]
 						t0:32 = mem8[a0 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_REG then
-							t1 = mem64[a0 + x86_enc.XO_RCLS]
+							t1 = smem8[a0 + x86_enc.XO_RCLS]
 							a4 = 0
 							if t1 == x86_enc.XR_XMM then
 								a4 = 1
@@ -3518,7 +3518,7 @@ enc_packed_shifts:
 											a2 = mem64[s_ctx + XSC_MODE]
 											invoke x86_enc.es_init
 											t0 = mem64[s_ctx + XSC_O0]
-											t1 = mem64[t0 + x86_enc.XO_RCLS]
+											t1 = smem8[t0 + x86_enc.XO_RCLS]
 											if t1 ~= x86_enc.XR_MM then
 												a0 = mem64[s_ctx + XSC_ES]
 												a1 = 1
@@ -3537,7 +3537,7 @@ enc_packed_shifts:
 											t0 <<= 16
 											mem64[a0 + x86_enc.ES_MODRM] = t0
 											t0 = mem64[s_ctx + XSC_O0]
-											a1 = mem64[t0 + x86_enc.XO_RCLS]
+											a1 = smem8[t0 + x86_enc.XO_RCLS]
 											a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 											invoke x86_enc.es_apply_rm_reg
 											a0 = mem64[s_ctx + XSC_ES]
@@ -3559,7 +3559,7 @@ enc_packed_shifts:
 										a2 = mem64[s_ctx + XSC_MODE]
 										invoke x86_enc.es_init
 										t0 = mem64[s_ctx + XSC_O0]
-										t1 = mem64[t0 + x86_enc.XO_RCLS]
+										t1 = smem8[t0 + x86_enc.XO_RCLS]
 										if t1 ~= x86_enc.XR_MM then
 											a0 = mem64[s_ctx + XSC_ES]
 											a1 = 1
@@ -3572,11 +3572,11 @@ enc_packed_shifts:
 										invoke set_legacy_op
 										a0 = mem64[s_ctx + XSC_ES]
 										t0 = mem64[s_ctx + XSC_O0]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										t0 = mem64[s_ctx + XSC_O0]
-										t1 = mem64[t0 + x86_enc.XO_RCLS]
+										t1 = smem8[t0 + x86_enc.XO_RCLS]
 										a1 = 16
 										if t1 == x86_enc.XR_MM then
 											a1 = 8
@@ -3616,8 +3616,8 @@ enc_packed_shifts:
 						t1:32 = mem8[a1 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_REG then
 							if t1 == x86_enc.XOP_REG then
-								t0 = mem64[a0 + x86_enc.XO_RCLS]
-								t1 = mem64[a1 + x86_enc.XO_RCLS]
+								t0 = smem8[a0 + x86_enc.XO_RCLS]
+								t1 = smem8[a1 + x86_enc.XO_RCLS]
 								if t0 == t1 then
 									if t0 == x86_enc.XR_XMM then
 										a4 = 1
@@ -3653,7 +3653,7 @@ enc_packed_shifts:
 										a1 = 1
 										a2 = 1
 										t0 = mem64[s_ctx + XSC_O0]
-										t1 = mem64[t0 + x86_enc.XO_RCLS]
+										t1 = smem8[t0 + x86_enc.XO_RCLS]
 										a3 = 0
 										if t1 == x86_enc.XR_YMM then
 											a3 = 1
@@ -3674,7 +3674,7 @@ enc_packed_shifts:
 										t0 <<= 16
 										mem64[a0 + x86_enc.ES_MODRM] = t0
 										t0 = mem64[s_ctx + XSC_O1]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_rm_reg
 										a0 = mem64[s_ctx + XSC_ES]
@@ -3699,7 +3699,7 @@ enc_packed_shifts:
 									a1 = 1
 									a2 = 1
 									t0 = mem64[s_ctx + XSC_O0]
-									t1 = mem64[t0 + x86_enc.XO_RCLS]
+									t1 = smem8[t0 + x86_enc.XO_RCLS]
 									a3 = 0
 									if t1 == x86_enc.XR_YMM then
 										a3 = 1
@@ -3715,7 +3715,7 @@ enc_packed_shifts:
 									t0 &= 255
 									mem64[a0 + x86_enc.ES_OP0] = t0
 									t0 = mem64[s_ctx + XSC_O0]
-									a1 = mem64[t0 + x86_enc.XO_RCLS]
+									a1 = smem8[t0 + x86_enc.XO_RCLS]
 									a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 									invoke x86_enc.es_apply_reg_fld
 									t0 = mem64[s_ctx + XSC_O2]
@@ -3786,7 +3786,7 @@ enc_conv_msk:
 					a0 = mem64[s_ctx + XSC_O0]
 					t0:32 = mem8[a0 + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_REG then
-						t0 = mem64[a0 + x86_enc.XO_RCLS]
+						t0 = smem8[a0 + x86_enc.XO_RCLS]
 						if t0 == x86_enc.XR_XMM then
 							s_op = mem64[s_ctx + XSC_O1] // src
 							a4 = 1
@@ -3796,7 +3796,7 @@ enc_conv_msk:
 								if t1 ~= x86_enc.XOP_REG then
 									a4 = 0
 								else
-									t1 = mem64[s_op + x86_enc.XO_RCLS]
+									t1 = smem8[s_op + x86_enc.XO_RCLS]
 									if t1 ~= x86_enc.XR_XMM then
 										a4 = 0
 									else
@@ -3808,15 +3808,15 @@ enc_conv_msk:
 								s_gsz = 0
 								t0:32 = mem8[s_op + x86_enc.XO_KIND]
 								if t0 == x86_enc.XOP_REG then
-									a0 = mem64[s_op + x86_enc.XO_RCLS]
+									a0 = smem8[s_op + x86_enc.XO_RCLS]
 									invoke x86_enc.is_gp
 									if r0 ~= 0 then
-										a0 = mem64[s_op + x86_enc.XO_RCLS]
+										a0 = smem8[s_op + x86_enc.XO_RCLS]
 										invoke x86_enc.reg_size
 										s_gsz = r0
 									end
 								elseif t0 == x86_enc.XOP_MEM then
-									s_gsz:32 = mem16[s_op + x86_enc.XO_SZHINT]
+									s_gsz:32 = mem8[s_op + x86_enc.XO_SZHINT]
 									if s_gsz == 0 then
 										t1 = mem64[s_ctx + XSC_MODE]
 										if t1 ~= 64 then
@@ -3871,7 +3871,7 @@ enc_conv_msk:
 									end
 									a0 = mem64[s_ctx + XSC_ES]
 									t0 = mem64[s_ctx + XSC_O0]
-									a1 = mem64[t0 + x86_enc.XO_RCLS]
+									a1 = smem8[t0 + x86_enc.XO_RCLS]
 									a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 									invoke x86_enc.es_apply_reg_fld
 									mem64[s_ctx + XSC_ARO_OP] = s_op
@@ -3939,11 +3939,11 @@ enc_conv_msk:
 						a0 = mem64[s_ctx + XSC_O0]
 						t0:32 = mem8[a0 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_REG then
-							a0 = mem64[a0 + x86_enc.XO_RCLS]
+							a0 = smem8[a0 + x86_enc.XO_RCLS]
 							invoke x86_enc.is_gp
 							if r0 ~= 0 then
 								t0 = mem64[s_ctx + XSC_O0]
-								a0 = mem64[t0 + x86_enc.XO_RCLS]
+								a0 = smem8[t0 + x86_enc.XO_RCLS]
 								invoke x86_enc.reg_size
 								s_gsz = r0
 								a4 = 0
@@ -3991,7 +3991,7 @@ enc_conv_msk:
 									end
 									a0 = mem64[s_ctx + XSC_ES]
 									t0 = mem64[s_ctx + XSC_O0]
-									a1 = mem64[t0 + x86_enc.XO_RCLS]
+									a1 = smem8[t0 + x86_enc.XO_RCLS]
 									a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 									invoke x86_enc.es_apply_reg_fld
 									a1 = 4
@@ -4058,7 +4058,7 @@ enc_conv_msk:
 							t1:32 = mem8[a1 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_REG then
 								if t1 == x86_enc.XOP_REG then
-									t1 = mem64[a1 + x86_enc.XO_RCLS]
+									t1 = smem8[a1 + x86_enc.XO_RCLS]
 									a4 = 0
 									match t1
 										when x86_enc.XR_XMM then
@@ -4078,11 +4078,11 @@ enc_conv_msk:
 											end
 									end
 									if a4 ~= 0 then
-										a0 = mem64[a0 + x86_enc.XO_RCLS]
+										a0 = smem8[a0 + x86_enc.XO_RCLS]
 										invoke x86_enc.is_gp
 										if r0 ~= 0 then
 											t0 = mem64[s_ctx + XSC_O0]
-											a0 = mem64[t0 + x86_enc.XO_RCLS]
+											a0 = smem8[t0 + x86_enc.XO_RCLS]
 											invoke x86_enc.reg_size
 											a4 = 0
 											if r0 == 4 then
@@ -4104,7 +4104,7 @@ enc_conv_msk:
 													a1 = 1
 													a2 = s_pp
 													t0 = mem64[s_ctx + XSC_O1]
-													t1 = mem64[t0 + x86_enc.XO_RCLS]
+													t1 = smem8[t0 + x86_enc.XO_RCLS]
 													a3 = 0
 													if t1 == x86_enc.XR_YMM then
 														a3 = 1
@@ -4126,12 +4126,12 @@ enc_conv_msk:
 												end
 												a0 = mem64[s_ctx + XSC_ES]
 												t0 = mem64[s_ctx + XSC_O0]
-												a1 = mem64[t0 + x86_enc.XO_RCLS]
+												a1 = smem8[t0 + x86_enc.XO_RCLS]
 												a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 												invoke x86_enc.es_apply_reg_fld
 												a0 = mem64[s_ctx + XSC_ES]
 												t0 = mem64[s_ctx + XSC_O1]
-												a1 = mem64[t0 + x86_enc.XO_RCLS]
+												a1 = smem8[t0 + x86_enc.XO_RCLS]
 												a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 												invoke x86_enc.es_apply_rm_reg
 												a0 = mem64[s_ctx + XSC_ES]
@@ -4197,7 +4197,7 @@ enc_movdq:
 					if t0 == 0 then
 						t0:32 = mem8[a0 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_REG then
-							t0 = mem64[a0 + x86_enc.XO_RCLS]
+							t0 = smem8[a0 + x86_enc.XO_RCLS]
 							if t0 == x86_enc.XR_MM then
 								a4 = 1
 							end
@@ -4205,7 +4205,7 @@ enc_movdq:
 						if a4 == 0 then
 							t0:32 = mem8[a1 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_REG then
-								t0 = mem64[a1 + x86_enc.XO_RCLS]
+								t0 = smem8[a1 + x86_enc.XO_RCLS]
 								if t0 == x86_enc.XR_MM then
 									a4 = 2
 								end
@@ -4235,7 +4235,7 @@ enc_movdq:
 							a2 = s_op
 							invoke set_legacy_op
 							a0 = mem64[s_ctx + XSC_ES]
-							a1 = mem64[s_reg + x86_enc.XO_RCLS]
+							a1 = smem8[s_reg + x86_enc.XO_RCLS]
 							a2:32 = mem8[s_reg + x86_enc.XO_RNUM]
 							invoke x86_enc.es_apply_reg_fld
 							mem64[s_ctx + XSC_ARO_OP] = s_rm
@@ -4263,7 +4263,7 @@ enc_movdq:
 							t0:32 = mem8[s_rm + x86_enc.XO_KIND]
 							a3 = 0 // is_gp64
 							if t0 == x86_enc.XOP_REG then
-								t0 = mem64[s_rm + x86_enc.XO_RCLS]
+								t0 = smem8[s_rm + x86_enc.XO_RCLS]
 								if t0 == x86_enc.XR_GP64 then
 									a3 = 1
 								end
@@ -4287,7 +4287,7 @@ enc_movdq:
 									a2 = s_op
 									invoke set_legacy_op
 									a0 = mem64[s_ctx + XSC_ES]
-									a1 = mem64[s_reg + x86_enc.XO_RCLS]
+									a1 = smem8[s_reg + x86_enc.XO_RCLS]
 									a2:32 = mem8[s_reg + x86_enc.XO_RNUM]
 									invoke x86_enc.es_apply_reg_fld
 									mem64[s_ctx + XSC_ARO_OP] = s_rm
@@ -4325,7 +4325,7 @@ enc_movdq:
 								a2 = s_op
 								invoke set_legacy_op
 								a0 = mem64[s_ctx + XSC_ES]
-								a1 = mem64[s_reg + x86_enc.XO_RCLS]
+								a1 = smem8[s_reg + x86_enc.XO_RCLS]
 								a2:32 = mem8[s_reg + x86_enc.XO_RNUM]
 								invoke x86_enc.es_apply_reg_fld
 								mem64[s_ctx + XSC_ARO_OP] = s_rm
@@ -4357,12 +4357,12 @@ enc_movdq:
 						t1:32 = mem8[a1 + x86_enc.XO_KIND]
 						if s_isq ~= 0 then
 							if t0 == x86_enc.XOP_REG then
-								a2 = mem64[a0 + x86_enc.XO_RCLS]
+								a2 = smem8[a0 + x86_enc.XO_RCLS]
 								if a2 == x86_enc.XR_XMM then
 									if t1 == x86_enc.XOP_MEM then
 										a4 = 1
 									elseif t1 == x86_enc.XOP_REG then
-										a2 = mem64[a1 + x86_enc.XO_RCLS]
+										a2 = smem8[a1 + x86_enc.XO_RCLS]
 										if a2 == x86_enc.XR_XMM then
 											a4 = 1
 										end
@@ -4411,12 +4411,12 @@ enc_movdq:
 								t0 = 0xd6
 								mem64[a0 + x86_enc.ES_OP0] = t0
 								t0 = mem64[s_ctx + XSC_O1]
-								a1 = mem64[t0 + x86_enc.XO_RCLS]
+								a1 = smem8[t0 + x86_enc.XO_RCLS]
 								a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 								invoke x86_enc.es_apply_reg_fld
 								a0 = mem64[s_ctx + XSC_ES]
 								t0 = mem64[s_ctx + XSC_O0]
-								a1 = mem64[t0 + x86_enc.XO_RCLS]
+								a1 = smem8[t0 + x86_enc.XO_RCLS]
 								a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 								invoke x86_enc.es_apply_rm_reg
 								a0 = mem64[s_ctx + XSC_ES]
@@ -4447,7 +4447,7 @@ enc_movdq:
 								end
 								a0 = mem64[s_ctx + XSC_ES]
 								t0 = mem64[s_ctx + XSC_O0]
-								a1 = mem64[t0 + x86_enc.XO_RCLS]
+								a1 = smem8[t0 + x86_enc.XO_RCLS]
 								a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 								invoke x86_enc.es_apply_reg_fld
 								t0 = mem64[s_ctx + XSC_O1]
@@ -4475,7 +4475,7 @@ enc_movdq:
 						elseif a4 == 2 then
 							// Case 1b: [v]movq m64, xmm
 							if t1 == x86_enc.XOP_REG then
-								t0 = mem64[a1 + x86_enc.XO_RCLS]
+								t0 = smem8[a1 + x86_enc.XO_RCLS]
 								if t0 == x86_enc.XR_XMM then
 									a0 = mem64[s_ctx + XSC_ES]
 									a1 = mem64[s_ctx + XSC_INSN]
@@ -4505,7 +4505,7 @@ enc_movdq:
 									end
 									a0 = mem64[s_ctx + XSC_ES]
 									t0 = mem64[s_ctx + XSC_O1]
-									a1 = mem64[t0 + x86_enc.XO_RCLS]
+									a1 = smem8[t0 + x86_enc.XO_RCLS]
 									a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 									invoke x86_enc.es_apply_reg_fld
 									t0 = mem64[s_ctx + XSC_O0]
@@ -4543,7 +4543,7 @@ enc_movdq:
 							if a3 ~= 0 then
 								s_op = 0
 								if t0 == x86_enc.XOP_REG then
-									a2 = mem64[a0 + x86_enc.XO_RCLS]
+									a2 = smem8[a0 + x86_enc.XO_RCLS]
 									if a2 == x86_enc.XR_XMM then
 										s_op = 0x6e
 										s_reg = a0
@@ -4552,7 +4552,7 @@ enc_movdq:
 								end
 								if s_op == 0 then
 									if t1 == x86_enc.XOP_REG then
-										a2 = mem64[a1 + x86_enc.XO_RCLS]
+										a2 = smem8[a1 + x86_enc.XO_RCLS]
 										if a2 == x86_enc.XR_XMM then
 											s_op = 0x7e
 											s_reg = a1
@@ -4592,7 +4592,7 @@ enc_movdq:
 										invoke set_legacy_op
 									end
 									a0 = mem64[s_ctx + XSC_ES]
-									a1 = mem64[s_reg + x86_enc.XO_RCLS]
+									a1 = smem8[s_reg + x86_enc.XO_RCLS]
 									a2:32 = mem8[s_reg + x86_enc.XO_RNUM]
 									invoke x86_enc.es_apply_reg_fld
 									a1 = x86_enc.XR_GP32
@@ -4705,7 +4705,7 @@ enc_pextr_pinsr_mmx:
 					elseif t1 ~= x86_enc.XOP_IMM then
 						a3 = 0
 					else
-						t0 = mem64[a0 + x86_enc.XO_RCLS]
+						t0 = smem8[a0 + x86_enc.XO_RCLS]
 						if t0 == x86_enc.XR_XMM then
 							a3 = 1
 						elseif t0 == x86_enc.XR_MM then
@@ -4748,7 +4748,7 @@ enc_pextr_pinsr_mmx:
 								a0 = mem64[s_ctx + XSC_O0]
 								t0:32 = mem8[a0 + x86_enc.XO_KIND]
 								if t0 == x86_enc.XOP_REG then
-									t1 = mem64[a0 + x86_enc.XO_RCLS]
+									t1 = smem8[a0 + x86_enc.XO_RCLS]
 									if t1 == x86_enc.XR_GP32 then
 										a4 = 1
 									elseif t1 == x86_enc.XR_GP64 then
@@ -4787,7 +4787,7 @@ enc_pextr_pinsr_mmx:
 									mem64[a0 + x86_enc.ES_OP0] = t0
 								else
 									t0 = mem64[s_ctx + XSC_O1]
-									t1 = mem64[t0 + x86_enc.XO_RCLS]
+									t1 = smem8[t0 + x86_enc.XO_RCLS]
 									if t1 ~= x86_enc.XR_MM then
 										a1 = 1
 										invoke set_mand_pp
@@ -4799,12 +4799,12 @@ enc_pextr_pinsr_mmx:
 								end
 								a0 = mem64[s_ctx + XSC_ES]
 								t0 = mem64[s_ctx + XSC_O0]
-								a1 = mem64[t0 + x86_enc.XO_RCLS]
+								a1 = smem8[t0 + x86_enc.XO_RCLS]
 								a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 								invoke x86_enc.es_apply_reg_fld
 								a0 = mem64[s_ctx + XSC_ES]
 								t0 = mem64[s_ctx + XSC_O1]
-								a1 = mem64[t0 + x86_enc.XO_RCLS]
+								a1 = smem8[t0 + x86_enc.XO_RCLS]
 								a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 								invoke x86_enc.es_apply_rm_reg
 								a0 = mem64[s_ctx + XSC_ES]
@@ -4847,7 +4847,7 @@ enc_pextr_pinsr_mmx:
 								end
 								a0 = mem64[s_ctx + XSC_ES]
 								t0 = mem64[s_ctx + XSC_O1]
-								a1 = mem64[t0 + x86_enc.XO_RCLS]
+								a1 = smem8[t0 + x86_enc.XO_RCLS]
 								a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 								invoke x86_enc.es_apply_reg_fld
 								match s_op
@@ -4948,7 +4948,7 @@ enc_pextr_pinsr_mmx:
 						if t0 ~= x86_enc.XOP_REG then
 							a3 = 0
 						else
-							t0 = mem64[a0 + x86_enc.XO_RCLS]
+							t0 = smem8[a0 + x86_enc.XO_RCLS]
 							if t0 == x86_enc.XR_XMM then
 								a3 = 1
 							elseif t0 == x86_enc.XR_MM then
@@ -4972,7 +4972,7 @@ enc_pextr_pinsr_mmx:
 							if t1 ~= x86_enc.XOP_REG then
 								a3 = 0
 							else
-								t1 = mem64[a1 + x86_enc.XO_RCLS]
+								t1 = smem8[a1 + x86_enc.XO_RCLS]
 								if t1 ~= x86_enc.XR_XMM then
 									a3 = 0
 								else
@@ -5021,7 +5021,7 @@ enc_pextr_pinsr_mmx:
 											mem64[a0 + x86_enc.ES_OP0] = s_op
 										else
 											t0 = mem64[s_ctx + XSC_O0]
-											t1 = mem64[t0 + x86_enc.XO_RCLS]
+											t1 = smem8[t0 + x86_enc.XO_RCLS]
 											if t1 ~= x86_enc.XR_MM then
 												a1 = 1
 												invoke set_mand_pp
@@ -5041,7 +5041,7 @@ enc_pextr_pinsr_mmx:
 										end
 										a0 = mem64[s_ctx + XSC_ES]
 										t0 = mem64[s_ctx + XSC_O0]
-										a1 = mem64[t0 + x86_enc.XO_RCLS]
+										a1 = smem8[t0 + x86_enc.XO_RCLS]
 										a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 										invoke x86_enc.es_apply_reg_fld
 										if s_op == 0x20 then
@@ -5106,7 +5106,7 @@ enc_pextr_pinsr_mmx:
 								t1:32 = mem8[a1 + x86_enc.XO_KIND]
 								if t0 == x86_enc.XOP_MEM then
 									if t1 == x86_enc.XOP_REG then
-										t0 = mem64[a1 + x86_enc.XO_RCLS]
+										t0 = smem8[a1 + x86_enc.XO_RCLS]
 										s_aux = 0
 										if t0 == x86_enc.XR_GP32 then
 											s_aux = 4
@@ -5132,7 +5132,7 @@ enc_pextr_pinsr_mmx:
 											invoke set_legacy_op
 											a0 = mem64[s_ctx + XSC_ES]
 											t0 = mem64[s_ctx + XSC_O1]
-											a1 = mem64[t0 + x86_enc.XO_RCLS]
+											a1 = smem8[t0 + x86_enc.XO_RCLS]
 											a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 											invoke x86_enc.es_apply_reg_fld
 											t0 = mem64[s_ctx + XSC_O0]
@@ -5185,7 +5185,7 @@ enc_pextr_pinsr_mmx:
 									a0 = mem64[s_ctx + XSC_O0]
 									t0:32 = mem8[a0 + x86_enc.XO_KIND]
 									if t0 == x86_enc.XOP_REG then
-										t0 = mem64[a0 + x86_enc.XO_RCLS]
+										t0 = smem8[a0 + x86_enc.XO_RCLS]
 										t1 = s_aux
 										t1 >>= 16
 										t1 &= 255
@@ -5206,7 +5206,7 @@ enc_pextr_pinsr_mmx:
 											invoke set_legacy_op
 											a0 = mem64[s_ctx + XSC_ES]
 											t0 = mem64[s_ctx + XSC_O0]
-											a1 = mem64[t0 + x86_enc.XO_RCLS]
+											a1 = smem8[t0 + x86_enc.XO_RCLS]
 											a2:32 = mem8[t0 + x86_enc.XO_RNUM]
 											invoke x86_enc.es_apply_reg_fld
 											a1 = s_aux

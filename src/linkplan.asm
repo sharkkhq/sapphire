@@ -1308,7 +1308,7 @@ link_walk_expr:
 				t0 = mem64[ctx + LK_DEF_LINE]
 			end
 			mem64[ctx + LK_REF_LINE] = t0
-			t0 = mem64[expr + sapphire.EX_KIND]
+			t0:32 = mem32[expr + sapphire.EX_KIND]
 			if t0 == sapphire.EXPR_INT then
 			elseif t0 == sapphire.EXPR_DOLLAR then
 			elseif t0 == sapphire.EXPR_UNARY then
@@ -1476,7 +1476,7 @@ link_scan_stmt_refs:
 			mem64[ctx + LK_DEF_FILE] = t0
 			t0 = mem64[stmt_in + sapphire.SN_LINE]
 			mem64[ctx + LK_DEF_LINE] = t0
-			t0 = mem64[stmt_in + sapphire.SN_KIND]
+			t0:32 = mem32[stmt_in + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_DATA then
 				base = mem64[stmt_in + sapphire.SN_ARG2]
 				nops = mem64[stmt_in + sapphire.SN_ARG3]
@@ -1652,7 +1652,7 @@ process_region:
 			t0 *= cnt
 			t0 += arr
 			mem64[stack + frame.stmtp] = t0
-			t1 = mem64[t0 + sapphire.SN_KIND]
+			t1:32 = mem32[t0 + sapphire.SN_KIND]
 			mem64[stack + frame.kind] = t1
 			if t1 == 0 then
 				a0 = mem64[t0 + sapphire.SN_ARG1]

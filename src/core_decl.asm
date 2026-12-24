@@ -3887,7 +3887,7 @@ emit_region_into_current:
 					a2 = mem64[src + sapphire.SN_LINE]
 					a3 = mem64[src + sapphire.SN_MOD]
 					a4 = -1
-					a5 = mem64[src + sapphire.SN_BITS]
+					a5:32 = mem16[src + sapphire.SN_BITS]
 					invoke core.add_stmt
 					t0 = mem64[stack + frame.al_val]
 					mem64[r0 + sapphire.SN_ARG1] = t0
@@ -3918,7 +3918,7 @@ emit_region_into_current:
 			src = idx
 			src *= t1
 			src += arr
-			a0 = mem64[src + sapphire.SN_KIND]
+			a0:32 = mem32[src + sapphire.SN_KIND]
 			if a0 == sapphire.STMT_EMIT_REG then
 				a0 = mem64[src + sapphire.SN_ARG1]
 				mem64[stack + frame.sym_idx] = a0
@@ -3952,7 +3952,7 @@ emit_region_into_current:
 							a2 *= t0
 							t0 = mem64[state + sapphire.ST_STMTS]
 							a2 += t0
-							t0 = mem64[a2 + sapphire.SN_KIND]
+							t0:32 = mem32[a2 + sapphire.SN_KIND]
 							if t0 == 0 then
 								a0 = mem64[a2 + sapphire.SN_ARG1]
 								if a0 >=s 0 then
@@ -3983,7 +3983,7 @@ emit_region_into_current:
 			a2 = mem64[src + sapphire.SN_LINE]
 			a3 = mem64[src + sapphire.SN_MOD]
 			a4 = mem64[src + sapphire.SN_SCOPE]
-			a5 = mem64[src + sapphire.SN_BITS]
+			a5:32 = mem16[src + sapphire.SN_BITS]
 			invoke core.add_stmt
 			mem64[stack + frame.dst_st] = r0
 			mem64[stack + frame.new_idx] = r1
@@ -4002,8 +4002,8 @@ emit_region_into_current:
 			mem64[r0 + sapphire.SN_SRC_REG] = t0
 			t0 = mem64[src + sapphire.SN_FRAME_ID]
 			mem64[r0 + sapphire.SN_FRAME_ID] = t0
-			t0 = mem64[src + sapphire.SN_SUGAR]
-			mem64[r0 + sapphire.SN_SUGAR] = t0
+			t0:32 = mem16[src + sapphire.SN_SUGAR]
+			mem16[r0 + sapphire.SN_SUGAR] = t0:32
 			t0 = mem64[src + sapphire.SN_MECH_CALL]
 			mem64[r0 + sapphire.SN_MECH_CALL] = t0
 			t0 = mem64[src + sapphire.SN_FLAGS]
@@ -4015,7 +4015,7 @@ emit_region_into_current:
 			t0 = mem64[stack + frame.dst_st]
 			mem64[t0 + sapphire.SN_EXP_ID] = r0
 
-			t0 = mem64[src + sapphire.SN_KIND]
+			t0:32 = mem32[src + sapphire.SN_KIND]
 			if t0 == 0 then
 				goto .es_upd_sym
 			end
@@ -4032,7 +4032,7 @@ emit_region_into_current:
 			if t1 >=s 0 then
 				mem64[r0 + sapphire.SM_REG_IDX] = t1
 			end
-			t0 = mem64[src + sapphire.SN_KIND]
+			t0:32 = mem32[src + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_ANCHOR then
 				t1 = mem64[stack + frame.new_idx]
 				mem64[r0 + sapphire.SM_ADDR_DEF] = t1
@@ -4270,7 +4270,7 @@ expand_region_emits:
 				src = idx
 				src *= t0
 				src += arr
-				t0 = mem64[src + sapphire.SN_KIND]
+				t0:32 = mem32[src + sapphire.SN_KIND]
 				if t0 == sapphire.STMT_EMIT_REG then
 					t1 = 1
 					goto .has_emit
@@ -4299,7 +4299,7 @@ expand_region_emits:
 				src = idx
 				src *= t0
 				src += arr
-				a0 = mem64[src + sapphire.SN_KIND]
+				a0:32 = mem32[src + sapphire.SN_KIND]
 				if a0 == sapphire.STMT_EMIT_REG then
 					a0 = mem64[src + sapphire.SN_ARG1]
 					mem64[stack + frame.child_rid] = a0
@@ -4323,7 +4323,7 @@ expand_region_emits:
 					a2 = mem64[src + sapphire.SN_LINE]
 					a3 = mem64[src + sapphire.SN_MOD]
 					a4 = mem64[src + sapphire.SN_SCOPE]
-					a5 = mem64[src + sapphire.SN_BITS]
+					a5:32 = mem16[src + sapphire.SN_BITS]
 					invoke core.add_stmt
 					mem64[stack + frame.dst_st] = r0
 					mem64[stack + frame.new_idx] = r1
@@ -4341,8 +4341,8 @@ expand_region_emits:
 					mem64[r0 + sapphire.SN_SRC_REG] = t0
 					t0 = mem64[src + sapphire.SN_FRAME_ID]
 					mem64[r0 + sapphire.SN_FRAME_ID] = t0
-					t0 = mem64[src + sapphire.SN_SUGAR]
-					mem64[r0 + sapphire.SN_SUGAR] = t0
+					t0:32 = mem16[src + sapphire.SN_SUGAR]
+					mem16[r0 + sapphire.SN_SUGAR] = t0:32
 					t0 = mem64[src + sapphire.SN_MECH_CALL]
 					mem64[r0 + sapphire.SN_MECH_CALL] = t0
 					t0 = mem64[src + sapphire.SN_FLAGS]
@@ -4352,7 +4352,7 @@ expand_region_emits:
 					invoke debug_info.clone_exp_under
 					t0 = mem64[stack + frame.dst_st]
 					mem64[t0 + sapphire.SN_EXP_ID] = r0
-					t0 = mem64[src + sapphire.SN_KIND]
+					t0:32 = mem32[src + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_ANCHOR then
 						a0 = mem64[src + sapphire.SN_ARG1]
 						if a0 >=s 0 then

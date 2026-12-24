@@ -1227,7 +1227,7 @@ sb_target_expr:
 				addr.near @a0, d_s_tgt
 				invoke sb_cstr
 			else
-				kind = mem64[ex + sapphire.EX_KIND]
+				kind:32 = mem32[ex + sapphire.EX_KIND]
 				if kind == sapphire.EXPR_SYM then
 					a0 = mem64[ex + sapphire.EX_B]
 					invoke sb_cstr
@@ -1278,7 +1278,7 @@ resolve_expr_to_label_sym:
 			ex = a1
 			res = -1
 			if ex ~= 0 then
-				kind = mem64[ex + sapphire.EX_KIND]
+				kind:32 = mem32[ex + sapphire.EX_KIND]
 				if kind == sapphire.EXPR_PRIV_SYM then
 					sid = mem64[ex + sapphire.EX_LO]
 					t0 = mem64[state + sapphire.ST_SYM_LEN]
@@ -1377,11 +1377,11 @@ is_fallthrough_call:
 			if st == 0 then
 				goto .ifc_fail
 			end
-			t0 = mem64[st + sapphire.SN_KIND]
+			t0:32 = mem32[st + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				goto .ifc_fail
 			end
-			t0 = mem64[st + sapphire.SN_BITS]
+			t0:32 = mem16[st + sapphire.SN_BITS]
 			if t0 ~= 16 then
 				if t0 ~= 32 then
 					if t0 ~= 64 then
@@ -1459,7 +1459,7 @@ is_fallthrough_call:
 			if t1 ~= 0 then
 				goto .ifc_fail
 			end
-			t1 = mem64[r0 + sapphire.SN_KIND]
+			t1:32 = mem32[r0 + sapphire.SN_KIND]
 			if t1 == sapphire.STMT_LABEL then
 				goto .ifc_next
 			end
@@ -1802,7 +1802,7 @@ x86_op_read_regs:
 			op = a0
 			kind:32 = mem8[op + x86_enc.XO_KIND]
 			if kind == x86_enc.XOP_REG then
-				a0 = mem64[op + x86_enc.XO_RCLS]
+				a0 = smem8[op + x86_enc.XO_RCLS]
 				a1:32 = mem8[op + x86_enc.XO_RNUM]
 				invoke x86_reg_bit
 			else
@@ -3022,7 +3022,7 @@ analyze_x86_cfg_entry:
 												mem64[rec + CF_RREGS] = r0
 												t0:32 = mem8[ops + x86_enc.XO_KIND]
 												if t0 == x86_enc.XOP_REG then
-													a0 = mem64[ops + x86_enc.XO_RCLS]
+													a0 = smem8[ops + x86_enc.XO_RCLS]
 													a1:32 = mem8[ops + x86_enc.XO_RNUM]
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
@@ -3058,7 +3058,7 @@ analyze_x86_cfg_entry:
 												mem64[rec + CF_RREGS] = r0
 												t0:32 = mem8[ops + x86_enc.XO_KIND]
 												if t0 == x86_enc.XOP_REG then
-													a0 = mem64[ops + x86_enc.XO_RCLS]
+													a0 = smem8[ops + x86_enc.XO_RCLS]
 													a1:32 = mem8[ops + x86_enc.XO_RNUM]
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
@@ -3081,7 +3081,7 @@ analyze_x86_cfg_entry:
 											aux = r0
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												if a0 == x86_enc.XR_GP64 then
 													invoke x86_reg_bit
@@ -3137,7 +3137,7 @@ analyze_x86_cfg_entry:
 										if nops ~= 0 then
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												mem64[stack + frame.idx] = a0
 												invoke x86_reg_bit
@@ -3221,8 +3221,8 @@ analyze_x86_cfg_entry:
 												t1 += x86_enc.XO_SIZE
 												u0:32 = mem8[t1 + x86_enc.XO_KIND]
 												if u0 == x86_enc.XOP_REG then
-													u0 = mem64[ops + x86_enc.XO_RCLS]
-													u1 = mem64[t1 + x86_enc.XO_RCLS]
+													u0 = smem8[ops + x86_enc.XO_RCLS]
+													u1 = smem8[t1 + x86_enc.XO_RCLS]
 													if u0 == u1 then
 														a0:32 = mem8[ops + x86_enc.XO_RNUM]
 														a1:32 = mem8[t1 + x86_enc.XO_RNUM]
@@ -3240,7 +3240,7 @@ analyze_x86_cfg_entry:
 										if t0 == 0 then
 											t1 = XF_ALL
 											mem64[rec + CF_KFLAGS] = t1
-											a0 = mem64[ops + x86_enc.XO_RCLS]
+											a0 = smem8[ops + x86_enc.XO_RCLS]
 											a1:32 = mem8[ops + x86_enc.XO_RNUM]
 											invoke x86_reg_bit
 											mem64[rec + CF_WREGS] = r0
@@ -3269,7 +3269,7 @@ analyze_x86_cfg_entry:
 											mem64[rec + CF_RREGS] = r0
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
@@ -3302,7 +3302,7 @@ analyze_x86_cfg_entry:
 											mem64[rec + CF_RREGS] = r0
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
@@ -3328,7 +3328,7 @@ analyze_x86_cfg_entry:
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											u1 = 0x1F
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												if a0 == x86_enc.XR_GP64 then
 													u1 = 0x3F
@@ -3336,7 +3336,7 @@ analyze_x86_cfg_entry:
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
 											elseif t0 == x86_enc.XOP_MEM then
-												t1:32 = mem16[ops + x86_enc.XO_SZHINT]
+												t1:32 = mem8[ops + x86_enc.XO_SZHINT]
 												if t1 == 8 then
 													u1 = 0x3F
 												end
@@ -3347,7 +3347,7 @@ analyze_x86_cfg_entry:
 											if t0 == x86_enc.XOP_IMM then
 												a0 = mem64[t1 + x86_enc.XO_BASE_CLS]
 												if a0 ~= 0 then
-													t0 = mem64[a0 + sapphire.EX_KIND]
+													t0:32 = mem32[a0 + sapphire.EX_KIND]
 													if t0 == sapphire.EXPR_INT then
 														t0 = mem64[a0 + sapphire.EX_LO]
 														t0 &= u1
@@ -3384,7 +3384,7 @@ analyze_x86_cfg_entry:
 											mem64[rec + CF_RREGS] = r0
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[rec + CF_WREGS] = r0
@@ -3414,7 +3414,7 @@ analyze_x86_cfg_entry:
 											t1 = 5
 											u0:32 = mem8[ops + x86_enc.XO_KIND]
 											if u0 == x86_enc.XOP_REG then
-												u1 = mem64[ops + x86_enc.XO_RCLS]
+												u1 = smem8[ops + x86_enc.XO_RCLS]
 												if u1 == x86_enc.XR_GP8 then
 													t1 = 1
 												elseif u1 == x86_enc.XR_GP8H then
@@ -3423,7 +3423,7 @@ analyze_x86_cfg_entry:
 													r0 |= t1
 												end
 											elseif u0 == x86_enc.XOP_MEM then
-												u1:32 = mem16[ops + x86_enc.XO_SZHINT]
+												u1:32 = mem8[ops + x86_enc.XO_SZHINT]
 												if u1 == 1 then
 													t1 = 1
 												elseif u1 == 2 then
@@ -3442,7 +3442,7 @@ analyze_x86_cfg_entry:
 											aux = r0
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												mem64[stack + frame.idx] = a0
 												invoke x86_reg_bit
@@ -3520,7 +3520,7 @@ analyze_x86_cfg_entry:
 											mem64[stack + frame.idx] = t0
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[stack + frame.idx] = r0
@@ -3529,7 +3529,7 @@ analyze_x86_cfg_entry:
 											t1 += x86_enc.XO_SIZE
 											t0:32 = mem8[t1 + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[t1 + x86_enc.XO_RCLS]
+												a0 = smem8[t1 + x86_enc.XO_RCLS]
 												a1:32 = mem8[t1 + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												t0 = mem64[stack + frame.idx]
@@ -3563,7 +3563,7 @@ analyze_x86_cfg_entry:
 											if t0 ~= 0 then
 												t0:32 = mem8[ops + x86_enc.XO_KIND]
 												if t0 == x86_enc.XOP_REG then
-													a0 = mem64[ops + x86_enc.XO_RCLS]
+													a0 = smem8[ops + x86_enc.XO_RCLS]
 													a1:32 = mem8[ops + x86_enc.XO_RNUM]
 													invoke x86_reg_bit
 													mem64[rec + CF_WREGS] = r0
@@ -3615,7 +3615,7 @@ analyze_x86_cfg_entry:
 											mem64[stack + frame.idx] = t0
 											t0:32 = mem8[ops + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[ops + x86_enc.XO_RCLS]
+												a0 = smem8[ops + x86_enc.XO_RCLS]
 												a1:32 = mem8[ops + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												mem64[stack + frame.idx] = r0
@@ -3624,7 +3624,7 @@ analyze_x86_cfg_entry:
 											t1 += x86_enc.XO_SIZE
 											t0:32 = mem8[t1 + x86_enc.XO_KIND]
 											if t0 == x86_enc.XOP_REG then
-												a0 = mem64[t1 + x86_enc.XO_RCLS]
+												a0 = smem8[t1 + x86_enc.XO_RCLS]
 												a1:32 = mem8[t1 + x86_enc.XO_RNUM]
 												invoke x86_reg_bit
 												t0 = mem64[stack + frame.idx]
@@ -3738,7 +3738,7 @@ analyze_x86_cfg_entry:
 					mem64[rec + CF_RREGS] = r0
 					t0:32 = mem8[ops + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_REG then
-						a0 = mem64[ops + x86_enc.XO_RCLS]
+						a0 = smem8[ops + x86_enc.XO_RCLS]
 						a1:32 = mem8[ops + x86_enc.XO_RNUM]
 						invoke x86_reg_bit
 						mem64[rec + CF_WREGS] = r0
@@ -3750,7 +3750,7 @@ analyze_x86_cfg_entry:
 				if nops ~= 0 then
 					t0:32 = mem8[ops + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_REG then
-						a0 = mem64[ops + x86_enc.XO_RCLS]
+						a0 = smem8[ops + x86_enc.XO_RCLS]
 						a1:32 = mem8[ops + x86_enc.XO_RNUM]
 						mem64[stack + frame.idx] = a0
 						invoke x86_reg_bit
@@ -4131,7 +4131,7 @@ build_cfg:
 			while idx <s stmt_len do
 				a0 = idx
 				invoke core.stmt_ptr
-				t0 = mem64[r0 + sapphire.SN_KIND]
+				t0:32 = mem32[r0 + sapphire.SN_KIND]
 				if t0 == 0 then
 					t0 = mem64[r0 + sapphire.SN_ARG1]
 					t1 = mem64[stack + frame.sym_len]
@@ -4182,7 +4182,7 @@ build_cfg:
 				a0 = idx
 				invoke core.stmt_ptr
 				mem64[stack + frame.st_sp] = r0
-				t0 = mem64[r0 + sapphire.SN_KIND]
+				t0:32 = mem32[r0 + sapphire.SN_KIND]
 				if t0 == 0 then
 					// STMT_LABEL -> fallthrough (passthru)
 					t0 = mem64[stack + frame.rec_sp]
@@ -4551,7 +4551,7 @@ find_single_entry_prev_insn:
 						a0 = idx
 						invoke core.stmt_ptr
 						st = r0
-						t0 = mem64[st + sapphire.SN_KIND]
+						t0:32 = mem32[st + sapphire.SN_KIND]
 						if t0 == sapphire.STMT_ANCHOR then
 							t0 = idx
 							t1 = CF_SIZE
@@ -4645,7 +4645,7 @@ x86_insn_req_features:
 					t0 += u1
 					t1:32 = mem8[t0 + x86_enc.XO_KIND]
 					if t1 == x86_enc.XOP_REG then
-						t1 = mem64[t0 + x86_enc.XO_RCLS]
+						t1 = smem8[t0 + x86_enc.XO_RCLS]
 						if t1 == x86_enc.XR_YMM then
 							has_ymm = 1
 							break
@@ -4891,7 +4891,7 @@ stmt_direct_target_sym:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			st = a0
 			res = -1
-			t0 = mem64[st + sapphire.SN_KIND]
+			t0:32 = mem32[st + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_INSN then
 				ins = mem64[st + sapphire.SN_ARG1]
 				if ins ~= 0 then
@@ -5071,7 +5071,7 @@ check_region_features:
 							while idx <s stmt_len do
 								a0 = idx
 								invoke core.stmt_ptr
-								t0 = mem64[r0 + sapphire.SN_KIND]
+								t0:32 = mem32[r0 + sapphire.SN_KIND]
 								if t0 == sapphire.STMT_INSN then
 									t0 = mem64[r0 + sapphire.SN_SRC_REG]
 									if t0 >=s 0 then
@@ -5142,7 +5142,7 @@ check_region_features:
 						a0 = idx
 						invoke core.stmt_ptr
 						mem64[stack + frame.st_sp] = r0
-						t0 = mem64[r0 + sapphire.SN_KIND]
+						t0:32 = mem32[r0 + sapphire.SN_KIND]
 						if t0 == sapphire.STMT_INSN then
 							t0 = mem64[r0 + sapphire.SN_SRC_REG]
 							if t0 >=s 0 then
@@ -5331,7 +5331,7 @@ check_region_features:
 					a0 = idx
 					invoke core.stmt_ptr
 					mem64[stack + frame.st_sp] = r0
-					t0 = mem64[r0 + sapphire.SN_KIND]
+					t0:32 = mem32[r0 + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_INSN then
 						// Check region `allow_simd` opt-in
 						t1 = 0
@@ -5368,7 +5368,7 @@ check_region_features:
 										t0 += x86_enc.XI_OPS
 										t1:32 = mem8[t0 + x86_enc.XO_KIND]
 										if t1 == x86_enc.XOP_REG then
-											t1 = mem64[t0 + x86_enc.XO_RCLS]
+											t1 = smem8[t0 + x86_enc.XO_RCLS]
 											if t1 == x86_enc.XR_XMM then
 												t0 = 1
 												mem64[stack + frame.emitted] = t0
@@ -5538,10 +5538,10 @@ check_region_features:
 								a0 = idx
 								invoke core.stmt_ptr
 								mem64[stack + frame.st_sp] = r0
-								t0 = mem64[r0 + sapphire.SN_KIND]
+								t0:32 = mem32[r0 + sapphire.SN_KIND]
 								if t0 == sapphire.STMT_INSN then
 									// Check raw instructions (SN_SUGAR == 0) AND portable native-arm instructions (SN_SUGAR == 3)
-									t1 = mem64[r0 + sapphire.SN_SUGAR]
+									t1:32 = mem16[r0 + sapphire.SN_SUGAR]
 									a0 = 0
 									if t1 == 0 then
 										a0 = 1
@@ -5584,7 +5584,7 @@ check_region_features:
 															a2 += x86_enc.XI_OPS
 															t1:32 = mem8[a2 + x86_enc.XO_KIND]
 															if t1 == x86_enc.XOP_REG then
-																a0 = mem64[a2 + x86_enc.XO_RCLS]
+																a0 = smem8[a2 + x86_enc.XO_RCLS]
 																a1:32 = mem8[a2 + x86_enc.XO_RNUM]
 																invoke x86_reg_bit
 																t1 = mem64[stack + frame.emitted]
@@ -5627,7 +5627,7 @@ check_region_features:
 																a2 += x86_enc.XI_OPS + x86_enc.XO_SIZE
 																t1:32 = mem8[a2 + x86_enc.XO_KIND]
 																if t1 == x86_enc.XOP_REG then
-																	a0 = mem64[a2 + x86_enc.XO_RCLS]
+																	a0 = smem8[a2 + x86_enc.XO_RCLS]
 																	a1:32 = mem8[a2 + x86_enc.XO_RNUM]
 																	invoke x86_reg_bit
 																	t1 = mem64[stack + frame.emitted]

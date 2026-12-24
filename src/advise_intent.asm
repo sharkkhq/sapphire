@@ -334,9 +334,9 @@ check_paired_memory:
 							a0 = idx
 							invoke core.stmt_ptr
 							stmt2 = r0
-							t0 = mem64[stmt2 + sapphire.SN_KIND]
+							t0:32 = mem32[stmt2 + sapphire.SN_KIND]
 							if t0 == sapphire.STMT_INSN then
-								t0 = mem64[stmt2 + sapphire.SN_SUGAR]
+								t0:32 = mem16[stmt2 + sapphire.SN_SUGAR]
 								if t0 == 0 then
 									ins2 = mem64[stmt2 + sapphire.SN_ARG1]
 									if ins2 ~= 0 then
@@ -379,7 +379,7 @@ check_paired_memory:
 																a0 := r0
 																invoke core.stmt_ptr
 																mem64[stack + frame.stmt1] = r0
-																t0 = mem64[r0 + sapphire.SN_SUGAR]
+																t0:32 = mem16[r0 + sapphire.SN_SUGAR]
 																if t0 == 0 then
 																	t0 = mem64[r0 + sapphire.SN_ARG1]
 																	if t0 ~= 0 then
@@ -740,9 +740,9 @@ check_indexed_memory:
 							a0 = idx
 							invoke core.stmt_ptr
 							stmt2 = r0
-							t0 = mem64[stmt2 + sapphire.SN_KIND]
+							t0:32 = mem32[stmt2 + sapphire.SN_KIND]
 							if t0 == sapphire.STMT_INSN then
-								t0 = mem64[stmt2 + sapphire.SN_SUGAR]
+								t0:32 = mem16[stmt2 + sapphire.SN_SUGAR]
 								if t0 == 0 then
 									a0 = ctx
 									a1 = idx
@@ -751,7 +751,7 @@ check_indexed_memory:
 										a0 := r0
 										invoke core.stmt_ptr
 										stmt1 = r0
-										t0 = mem64[stmt1 + sapphire.SN_SUGAR]
+										t0:32 = mem16[stmt1 + sapphire.SN_SUGAR]
 										if t0 == 0 then
 											t0 = mem64[stmt1 + sapphire.SN_ARG1]
 											t1 = mem64[stmt2 + sapphire.SN_ARG1]
@@ -943,9 +943,9 @@ check_tail_call:
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + sapphire.SN_KIND]
+						t0:32 = mem32[r0 + sapphire.SN_KIND]
 						if t0 == sapphire.STMT_INSN then
-							t0 = mem64[r0 + sapphire.SN_SUGAR]
+							t0:32 = mem16[r0 + sapphire.SN_SUGAR]
 							if t0 == 0 then
 								t0 = idx
 								t1 = advise.CF_SIZE
@@ -965,7 +965,7 @@ check_tail_call:
 											a0 = pidx
 											invoke core.stmt_ptr
 											mem64[stack + frame.pst] = r0
-											t0 = mem64[r0 + sapphire.SN_KIND]
+											t0:32 = mem32[r0 + sapphire.SN_KIND]
 											if t0 == sapphire.STMT_INSN then
 												t0 = 1
 												mem64[stack + frame.found] = t0
@@ -997,7 +997,7 @@ check_tail_call:
 										t0 = mem64[stack + frame.found]
 										if t0 ~= 0 then
 											t0 = mem64[stack + frame.pst]
-											t1 = mem64[t0 + sapphire.SN_SUGAR]
+											t1:32 = mem16[t0 + sapphire.SN_SUGAR]
 											if t1 == 0 then
 												t0 = pidx
 												t1 = advise.CF_SIZE
@@ -1111,7 +1111,7 @@ check_leaf_frame:
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + sapphire.SN_KIND]
+						t0:32 = mem32[r0 + sapphire.SN_KIND]
 						if t0 == 0 then
 							a0 = mem64[r0 + sapphire.SN_ARG1]
 							if a0 >=s 0 then
@@ -1128,9 +1128,9 @@ check_leaf_frame:
 										a0 := r0
 										invoke core.stmt_ptr
 										mem64[stack + frame.f0] = r0
-										t0 = mem64[r0 + sapphire.SN_BITS]
+										t0:32 = mem16[r0 + sapphire.SN_BITS]
 										if t0 == 64 then
-											t0 = mem64[r0 + sapphire.SN_SUGAR]
+											t0:32 = mem16[r0 + sapphire.SN_SUGAR]
 											if t0 == 0 then
 												t0 = mem64[r0 + sapphire.SN_ARG1]
 												if t0 ~= 0 then
@@ -1243,7 +1243,7 @@ check_leaf_frame:
 																				a0 = scan_i
 																				invoke core.stmt_ptr
 																				mem64[stack + frame.sk] = r0
-																				t0 = mem64[r0 + sapphire.SN_KIND]
+																				t0:32 = mem32[r0 + sapphire.SN_KIND]
 																				if t0 == sapphire.STMT_ANCHOR then
 																					// skip
 																				else
@@ -1420,7 +1420,7 @@ check_leaf_frame:
 																t0 += x86_enc.XI_OPS
 																t1:32 = mem8[t0 + x86_enc.XO_KIND]
 																if t1 == x86_enc.XOP_REG then
-																	t1 = mem64[t0 + x86_enc.XO_RCLS]
+																	t1 = smem8[t0 + x86_enc.XO_RCLS]
 																	if t1 == x86_enc.XR_GP64 then
 																		t1:32 = mem8[t0 + x86_enc.XO_RNUM]
 																		if t1 == 5 then
@@ -1436,7 +1436,7 @@ check_leaf_frame:
 																				if r0 == t0 then
 																					a0 = scan_i
 																					invoke core.stmt_ptr
-																					t0 = mem64[r0 + sapphire.SN_SUGAR]
+																					t0:32 = mem16[r0 + sapphire.SN_SUGAR]
 																					if t0 == 0 then
 																						t0 = mem64[r0 + sapphire.SN_ARG1]
 																						if t0 ~= 0 then
@@ -1452,13 +1452,13 @@ check_leaf_frame:
 																									t1 = 0
 																									a0:32 = mem8[t0 + x86_enc.XO_KIND]
 																									if a0 == x86_enc.XOP_REG then
-																										a0 = mem64[t0 + x86_enc.XO_RCLS]
+																										a0 = smem8[t0 + x86_enc.XO_RCLS]
 																										if a0 == x86_enc.XR_GP64 then
 																											a0:32 = mem8[t0 + x86_enc.XO_RNUM]
 																											if a0 == 5 then
 																												a0:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 																												if a0 == x86_enc.XOP_REG then
-																													a0 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+																													a0 = smem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 																													if a0 == x86_enc.XR_GP64 then
 																														a0:32 = mem8[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 																														if a0 == 4 then
@@ -1479,7 +1479,7 @@ check_leaf_frame:
 																											a0 = scan_i
 																											invoke core.stmt_ptr
 																											mem64[stack + frame.sk] = r0
-																											t0 = mem64[r0 + sapphire.SN_KIND]
+																											t0:32 = mem32[r0 + sapphire.SN_KIND]
 																											if t0 == sapphire.STMT_ANCHOR then
 																												// skip
 																											else
@@ -1513,7 +1513,7 @@ check_leaf_frame:
 																															t0 += x86_enc.XI_OPS
 																															a0:32 = mem8[t0 + x86_enc.XO_KIND]
 																															if a0 == x86_enc.XOP_REG then
-																																a0 = mem64[t0 + x86_enc.XO_RCLS]
+																																a0 = smem8[t0 + x86_enc.XO_RCLS]
 																																if a0 == x86_enc.XR_GP64 then
 																																	a0:32 = mem8[t0 + x86_enc.XO_RNUM]
 																																	if a0 == 5 then
@@ -1671,7 +1671,7 @@ is_simple_loop_region:
 				while k <=u backedge do
 					a0 = k
 					invoke core.stmt_ptr
-					t0 = mem64[r0 + sapphire.SN_KIND]
+					t0:32 = mem32[r0 + sapphire.SN_KIND]
 					if t0 ~= 0 then
 						if t0 ~= sapphire.STMT_ANCHOR then
 							if t0 ~= sapphire.STMT_INSN then
@@ -1785,7 +1785,7 @@ check_loop_backedge:
 						a0 = idx
 						invoke core.stmt_ptr
 						st = r0
-						t0 = mem64[st + sapphire.SN_KIND]
+						t0:32 = mem32[st + sapphire.SN_KIND]
 						if t0 == sapphire.STMT_INSN then
 							t0 = idx
 							t1 = advise.CF_SIZE
@@ -1923,7 +1923,7 @@ check_accumulator_chain:
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + sapphire.SN_KIND]
+						t0:32 = mem32[r0 + sapphire.SN_KIND]
 						if t0 == sapphire.STMT_INSN then
 							t0 = idx
 							t1 = advise.CF_SIZE
@@ -1976,7 +1976,7 @@ check_accumulator_chain:
 									while k <s idx do
 										a0 = k
 										invoke core.stmt_ptr
-										t0 = mem64[r0 + sapphire.SN_KIND]
+										t0:32 = mem32[r0 + sapphire.SN_KIND]
 										if t0 == sapphire.STMT_INSN then
 											t0 = mem64[r0 + sapphire.SN_ARG1]
 											if t0 ~= 0 then
@@ -2019,7 +2019,7 @@ check_accumulator_chain:
 																t0 += x86_enc.XI_OPS
 																t1:32 = mem8[t0 + x86_enc.XO_KIND]
 																if t1 == x86_enc.XOP_REG then
-																	t1 = mem64[t0 + x86_enc.XO_RCLS]
+																	t1 = smem8[t0 + x86_enc.XO_RCLS]
 																	if t1 == x86_enc.XR_GP64 then
 																		t1:32 = mem8[t0 + x86_enc.XO_RNUM]
 																		if t1 ~= 4 then
@@ -2145,7 +2145,7 @@ check_accumulator_chain:
 															t0 += x86_enc.XI_OPS
 															t1:32 = mem8[t0 + x86_enc.XO_KIND]
 															if t1 == x86_enc.XOP_REG then
-																t1 = mem64[t0 + x86_enc.XO_RCLS]
+																t1 = smem8[t0 + x86_enc.XO_RCLS]
 																a0 = 0
 																if t1 == x86_enc.XR_GP64 then
 																	a0 = 1
@@ -2358,7 +2358,7 @@ check_vectorization:
 					while idx <s stmt_len do
 						a0 = idx
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + sapphire.SN_KIND]
+						t0:32 = mem32[r0 + sapphire.SN_KIND]
 						if t0 == sapphire.STMT_INSN then
 							t0 = idx
 							t1 = advise.CF_SIZE
@@ -2388,7 +2388,7 @@ check_vectorization:
 											while k <s idx do
 												a0 = k
 												invoke core.stmt_ptr
-												t0 = mem64[r0 + sapphire.SN_KIND]
+												t0:32 = mem32[r0 + sapphire.SN_KIND]
 												if t0 == sapphire.STMT_INSN then
 													t0 = mem64[r0 + sapphire.SN_ARG1]
 													if t0 ~= 0 then
@@ -2478,7 +2478,7 @@ check_vectorization:
 													a0 = k
 													invoke core.stmt_ptr
 													mem64[stack + frame.sk] = r0
-													t0 = mem64[r0 + sapphire.SN_KIND]
+													t0:32 = mem32[r0 + sapphire.SN_KIND]
 													if t0 == sapphire.STMT_INSN then
 														t0 = mem64[r0 + sapphire.SN_ARG1]
 														if t0 ~= 0 then
@@ -2836,7 +2836,7 @@ bb_next_insn:
 					r0 = -1
 					goto .bn_done
 				end
-				t0 = mem64[r0 + sapphire.SN_KIND]
+				t0:32 = mem32[r0 + sapphire.SN_KIND]
 				if t0 == sapphire.STMT_INSN then
 					r0 = j
 					goto .bn_done
@@ -2948,8 +2948,8 @@ classify_fp_gpr_move:
 			if t1 ~= x86_enc.XOP_REG then
 				goto .cfg_no
 			end
-			t0 = mem64[ops + x86_enc.XO_RCLS]
-			t1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+			t0 = smem8[ops + x86_enc.XO_RCLS]
+			t1 = smem8[ops + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 			if t1 == x86_enc.XR_XMM then
 				if t0 >=s x86_enc.XR_GP32 then
 					if t0 <=s x86_enc.XR_GP64 then
@@ -3077,7 +3077,7 @@ match_sp_mem:
 				if t0 ~= x86_enc.XOP_REG then
 					goto .msm_no
 				end
-				wcls = mem64[a3 + x86_enc.XO_RCLS]
+				wcls = smem8[a3 + x86_enc.XO_RCLS]
 				t0 = 0
 				if wcls == x86_enc.XR_GP32 then
 					t0 = 1
@@ -3156,7 +3156,7 @@ check_fp_gpr_bounce:
 				a0 = idx
 				invoke core.stmt_ptr
 				stmt1 = r0
-				t0 = mem64[stmt1 + sapphire.SN_KIND]
+				t0:32 = mem32[stmt1 + sapphire.SN_KIND]
 				if t0 == sapphire.STMT_INSN then
 					a0 = arch
 					a1 = mem64[stmt1 + sapphire.SN_ARG1]
@@ -3260,7 +3260,7 @@ check_stack_scratch_reload:
 			while idx <s stmt_len do
 				a0 = idx
 				invoke core.stmt_ptr
-				t0 = mem64[r0 + sapphire.SN_KIND]
+				t0:32 = mem32[r0 + sapphire.SN_KIND]
 				if t0 ~= sapphire.STMT_INSN then
 					goto .sr_next
 				end
@@ -3395,7 +3395,7 @@ check_unfused_setcc_branch:
 				a0 = idx
 				invoke core.stmt_ptr
 				stmt1 = r0
-				t0 = mem64[stmt1 + sapphire.SN_KIND]
+				t0:32 = mem32[stmt1 + sapphire.SN_KIND]
 				if t0 ~= sapphire.STMT_INSN then
 					goto .sb_next
 				end
@@ -3560,7 +3560,7 @@ check_unfused_setcc_branch:
 				if r0 >=s 0 then
 					a0 := r0
 					invoke core.stmt_ptr
-					t0 = mem64[r0 + sapphire.SN_KIND]
+					t0:32 = mem32[r0 + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_INSN then
 						a1 = mem64[r0 + sapphire.SN_ARG1]
 						if a1 ~= 0 then
@@ -3772,7 +3772,7 @@ check_div_in_loop:
 				a0 = idx
 				invoke core.stmt_ptr
 				stmt1 = r0
-				t0 = mem64[stmt1 + sapphire.SN_KIND]
+				t0:32 = mem32[stmt1 + sapphire.SN_KIND]
 				if t0 ~= sapphire.STMT_INSN then
 					goto .dl_next
 				end
@@ -3810,7 +3810,7 @@ check_div_in_loop:
 				if t0 ~= t1 then
 					goto .dl_next
 				end
-				t0 = mem64[r0 + sapphire.SN_KIND]
+				t0:32 = mem32[r0 + sapphire.SN_KIND]
 				if t0 == sapphire.STMT_LABEL then
 					a0 = mem64[r0 + sapphire.SN_ARG1]
 					if a0 <s 0 then
@@ -3858,7 +3858,7 @@ check_div_in_loop:
 							if t0 ~= t1 then
 								goto .dl_snext
 							end
-							t0 = mem64[r0 + sapphire.SN_KIND]
+							t0:32 = mem32[r0 + sapphire.SN_KIND]
 							if t0 == sapphire.STMT_LABEL then
 								a0 = mem64[r0 + sapphire.SN_ARG1]
 								if a0 <s 0 then
@@ -3925,7 +3925,7 @@ check_pow2_imul:
 				a0 = idx
 				invoke core.stmt_ptr
 				stmt1 = r0
-				t0 = mem64[stmt1 + sapphire.SN_KIND]
+				t0:32 = mem32[stmt1 + sapphire.SN_KIND]
 				if t0 ~= sapphire.STMT_INSN then
 					goto .pm_next
 				end
@@ -4156,7 +4156,7 @@ is_in_callfree_loop:
 				if t0 ~= t1 then
 					break
 				end
-				t0 = mem64[r0 + sapphire.SN_KIND]
+				t0:32 = mem32[r0 + sapphire.SN_KIND]
 				if t0 == sapphire.STMT_LABEL then
 					a0 = mem64[r0 + sapphire.SN_ARG1]
 					if a0 <s 0 then
@@ -4297,7 +4297,7 @@ check_perf_antipatterns:
 				a0 = idx
 				invoke core.stmt_ptr
 				st = r0
-				t0 = mem64[st + sapphire.SN_KIND]
+				t0:32 = mem32[st + sapphire.SN_KIND]
 				if t0 == sapphire.STMT_LABEL then
 					a0 = mem64[st + sapphire.SN_ARG1]
 					if a0 >=s 0 then
@@ -4357,7 +4357,7 @@ check_perf_antipatterns:
 								a0 += t1
 								t1:32 = mem8[a0 + x86_enc.XO_KIND]
 								if t1 == x86_enc.XOP_REG then
-									t1 = mem64[a0 + x86_enc.XO_RCLS]
+									t1 = smem8[a0 + x86_enc.XO_RCLS]
 									if t1 == x86_enc.XR_YMM then
 										a1 = 1
 									elseif t1 == x86_enc.XR_ZMM then
@@ -4422,7 +4422,7 @@ check_perf_antipatterns:
 								a2 = mem64[stack + frame.ops]
 								t0:32 = mem8[a2 + x86_enc.XO_KIND]
 								if t0 == x86_enc.XOP_REG then
-									t0 = mem64[a2 + x86_enc.XO_RCLS]
+									t0 = smem8[a2 + x86_enc.XO_RCLS]
 									t1 = 0
 									if t0 == x86_enc.XR_GP32 then
 										t1 = 1
@@ -4457,7 +4457,7 @@ check_perf_antipatterns:
 													if t0 == 2 then
 														t0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_KIND]
 														if t0 == x86_enc.XOP_REG then
-															t0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
+															t0 = smem8[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
 															a0 = 0
 															if t0 == x86_enc.XR_GP32 then
 																a0 = 1
@@ -4483,8 +4483,8 @@ check_perf_antipatterns:
 																		t1 = 1
 																		t0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 																		if t0 == x86_enc.XOP_REG then
-																			t0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
-																			a0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
+																			t0 = smem8[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+																			a0 = smem8[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
 																			if t0 == a0 then
 																				t0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 																				a0 = mem64[stack + frame.dst_reg]
@@ -4532,14 +4532,14 @@ check_perf_antipatterns:
 									a2 = mem64[stack + frame.ops]
 									t0:32 = mem8[a2 + x86_enc.XO_KIND]
 									if t0 == x86_enc.XOP_REG then
-										t0 = mem64[a2 + x86_enc.XO_RCLS]
+										t0 = smem8[a2 + x86_enc.XO_RCLS]
 										if t0 == x86_enc.XR_XMM then
 											t0:32 = mem8[a2 + x86_enc.XO_RNUM]
 											mem64[stack + frame.dst_reg] = t0
 											t1 = 1
 											a0:32 = mem8[a2 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 											if a0 == x86_enc.XOP_REG then
-												a0 = mem64[a2 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+												a0 = smem8[a2 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 												if a0 == x86_enc.XR_XMM then
 													a0:32 = mem8[a2 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 													if a0 == t0 then
@@ -4563,7 +4563,7 @@ check_perf_antipatterns:
 														if t0 >=s 2 then
 															t0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_KIND]
 															if t0 == x86_enc.XOP_REG then
-																t0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
+																t0 = smem8[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
 																if t0 == x86_enc.XR_XMM then
 																	t0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
 																	a0 = mem64[stack + frame.dst_reg]
@@ -4580,7 +4580,7 @@ check_perf_antipatterns:
 																			if t0 == 2 then
 																				a0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 																				if a0 == x86_enc.XOP_REG then
-																					a0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+																					a0 = smem8[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 																					if a0 == x86_enc.XR_XMM then
 																						a0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
 																						t0 = mem64[stack + frame.dst_reg]
@@ -4736,8 +4736,8 @@ check_perf_antipatterns:
 														t1:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_KIND]
 														if a0 == x86_enc.XOP_REG then
 															if t1 == x86_enc.XOP_REG then
-																a0 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
-																t1 = mem64[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+																a0 = smem8[a2 + x86_enc.XI_OPS + x86_enc.XO_RCLS]
+																t1 = smem8[a2 + x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
 																if a0 == x86_enc.XR_GP64 then
 																	if t1 == x86_enc.XR_GP64 then
 																		t0:32 = mem8[a2 + x86_enc.XI_OPS + x86_enc.XO_RNUM]
@@ -4837,7 +4837,7 @@ stmt_public_label_sym:
 		frame save abi.lr, abi.s0, align 16
 			sid = -1
 			invoke core.stmt_ptr
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_LABEL then
 				t0 = mem64[r0 + sapphire.SN_ARG1]
 				if t0 >=s 0 then
@@ -5498,7 +5498,7 @@ scan_arm:
 			a0 = mem64[stack + frame.p]
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_INSN then
 				t0 = mem64[r0 + sapphire.SN_ARG1]
 				mem64[stack + frame.ins] = t0
@@ -5610,7 +5610,7 @@ check_cold_arm_pressure:
 			a0 = t0
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_INSN then
 				t0 = mem64[r0 + sapphire.SN_ARG1]
 				mem64[stack + frame.ins] = t0
@@ -6064,7 +6064,7 @@ check_hot_loop_tiny_callee:
 			a0 = t0
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			mem64[stack + frame.kind] = t0
 			if t0 == sapphire.STMT_LABEL then
 				t0 = mem64[r0 + sapphire.SN_ARG1]
@@ -6332,7 +6332,7 @@ check_hot_loop_tiny_callee:
 			a0 = mem64[stack + frame.idx]
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				goto .ht_next
 			end
@@ -6522,7 +6522,7 @@ check_large_stack_frame:
 			a0 = t0
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			mem64[stack + frame.kind] = t0
 			if t0 == sapphire.STMT_LABEL then
 				t0 = mem64[r0 + sapphire.SN_ARG1]
@@ -6808,7 +6808,7 @@ check_large_stack_frame:
 								mem64[stack + frame.ops] = t0
 								t1:32 = mem8[t0 + x86_enc.XO_KIND]
 								if t1 == x86_enc.XOP_REG then
-									t1 = mem64[t0 + x86_enc.XO_RCLS]
+									t1 = smem8[t0 + x86_enc.XO_RCLS]
 									a0 = 0
 									if t1 == x86_enc.XR_GP64 then
 										a0 = 1

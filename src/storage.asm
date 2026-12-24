@@ -141,6 +141,11 @@ grow_array:
 .message: byte "fatal: array capacity overflow\n", 0
 align 4
 
+contract recycle_scratch
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract release_scratch
 	inputs    state
 	clobbers  abi.volatile_gp, flags
@@ -152,8 +157,35 @@ contract release_compilation
 	stack_net 0
 end
 
+// Source and tokens overlap during lexing. Keep the two largest idle
+// mappings; nested imports can always acquire additional live mappings.
+recycle_scratch:
+	do
+		let data @ abi.arg0, bytes @ abi.arg1, slot @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+		movi @slot, sapphire.ST_LEX_SCRATCH
+		slot += state
+		t0 = mem64[slot + 8]
+		t1 = mem64[slot + 24]
+		if t1 <u t0 then
+			slot += 16
+			t0 = t1
+		end
+		if bytes >u t0 then
+			t1 = mem64[slot]
+			mem64[slot] = data
+			mem64[slot + 8] = bytes
+			if t1 == 0 then
+				ret
+			end
+			data = t1
+			bytes = t0
+		end
+		tail_invoke sys.munmap_anon
+	end
+
 // The lexer slots and portable block scratch are consecutive (pointer, bytes) pairs.
-assert sapphire.ST_DO_SCRATCH == sapphire.ST_LEX_SCRATCH + 64
+assert sapphire.ST_DO_SCRATCH == sapphire.ST_LEX_SCRATCH + 32
 assert sapphire.ST_DO_SCRATCH_CAP == sapphire.ST_DO_SCRATCH + 8
 release_scratch:
 	do
@@ -163,7 +195,7 @@ release_scratch:
 			movi @slot, sapphire.ST_LEX_SCRATCH
 			slot += state
 			stop = slot
-			stop += 80
+			stop += 48
 			while slot <u stop do
 				a0 = mem64[slot]
 				if a0 ~= 0 then

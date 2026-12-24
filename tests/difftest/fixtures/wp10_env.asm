@@ -54,13 +54,24 @@ ST_SYM_HT_CNT   = 496
 ST_LOC_HT_CNT   = 496
 ST_ADV_FLAGS       = 496
 ST_STMT_CAP        = 208
-ST_LEX_SCRATCH     = 424
+ST_LEX_SCRATCH     = 456
 ST_DO_SCRATCH      = 488
 ST_DO_SCRATCH_CAP  = 496
 ST_FUZZ_COV        = 504
 ST_WP10_SIZE       = 512
 
 // Compact Stmt (128 bytes for wp10_write_list_file.spec vectors)
+SN_BITS      = 40
+SN_OFFSET    = 48
+SN_SIZE_B    = 56
+SN_ARG1      = 64
+SN_ARG2      = 72
+SN_ARG3      = 80
+SN_SRC_REG   = 88
+SN_FRAME_ID  = 96
+SN_SUGAR     = 104
+SN_MECH_CALL = 112
+SN_EXP_ID    = 120
 SN_SIZE      = 128
 
 // Compact RegRec (128 bytes)

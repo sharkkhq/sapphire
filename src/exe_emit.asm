@@ -2487,7 +2487,7 @@ build_dep0_payload:
 						mem64[stack + frame.cur_raw] = a1
 						a0 = a1
 						invoke core.stmt_ptr
-						t0 = mem64[r0 + sapphire.SN_KIND]
+						t0:32 = mem32[r0 + sapphire.SN_KIND]
 						if t0 == sapphire.STMT_DATA then
 							t0 = mem64[r0 + sapphire.SN_ARG1]
 							if t0 == 1 then

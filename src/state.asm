@@ -467,10 +467,6 @@ struct State
 	lex_scratch_cap: u64
 	lex_scratch1:    u64
 	lex_scratch1_cap: u64
-	lex_scratch2:    u64
-	lex_scratch2_cap: u64
-	lex_scratch3:    u64
-	lex_scratch3_cap: u64
 	do_scratch:      u64
 	do_scratch_cap:  u64
 	embed_src:       u64
@@ -554,9 +550,9 @@ struct State
 	link_cap:        u64
 	link_report_path: u64
 end
-assert State.SIZE == 1848
+assert State.SIZE == 1816
 assert (State.SIZE & 7) == 0
-assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
+assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -721,10 +717,6 @@ ST_LEX_SCRATCH      = State.lex_scratch
 ST_LEX_SCRATCH_CAP  = State.lex_scratch_cap
 ST_LEX_SCRATCH1     = State.lex_scratch1
 ST_LEX_SCRATCH1_CAP = State.lex_scratch1_cap
-ST_LEX_SCRATCH2     = State.lex_scratch2
-ST_LEX_SCRATCH2_CAP = State.lex_scratch2_cap
-ST_LEX_SCRATCH3     = State.lex_scratch3
-ST_LEX_SCRATCH3_CAP = State.lex_scratch3_cap
 ST_DO_SCRATCH       = State.do_scratch
 ST_DO_SCRATCH_CAP   = State.do_scratch_cap
 ST_EMBED_SRC       = State.embed_src
@@ -1221,15 +1213,15 @@ EXPR_PRIV_SYM = ExprKind.PRIV_SYM
 EXPR_RELOC    = ExprKind.RELOC
 
 struct Expr
-	kind: u64
+	kind: u32
+	op:   u32
 	line: u64
 	// Literals and private symbol IDs never have child pointers.
 	a:    u64
 	b:    u64
-	op:   u64
 	file: u64
 end
-assert Expr.SIZE == 48
+assert Expr.SIZE == 40
 
 EX_KIND = Expr.kind
 EX_LINE = Expr.line
@@ -1369,12 +1361,13 @@ STMT_INSN     = StmtKind.INSN
 STMT_EMIT_REG = StmtKind.EMIT_REG
 
 struct Stmt
-	kind:     u64
+	kind:     u32
+	bits:     u16
+	sugar:    u16
 	file:     u64
 	line:     u64
 	mod_id:   u64
 	scope:    u64
-	bits:     u64
 	offset:   u64
 	size_b:   u64
 	arg1:     u64
@@ -1382,12 +1375,11 @@ struct Stmt
 	arg3:     u64
 	src_reg:  u64
 	frame_id: u64
-	sugar:    u64
 	mech_call: u64
 	exp_id:   u64
 	flags:    u64
 end
-assert Stmt.SIZE == 136
+assert Stmt.SIZE == 120
 
 SN_KIND     = Stmt.kind
 SN_FILE     = Stmt.file

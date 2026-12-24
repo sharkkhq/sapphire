@@ -198,7 +198,7 @@ try_encode:
 			if s_nops == 1 then
 				t0:32 = mem8[s_op0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t1 = mem64[s_op0 + x86_enc.XO_RCLS]
+					t1 = smem8[s_op0 + x86_enc.XO_RCLS]
 					if t1 == x86_enc.XR_GP16 then
 						// 1a. fnstsw ax (DF E0) / fstsw ax (9B DF E0)
 						t0:32 = mem8[s_op0 + x86_enc.XO_RNUM]
@@ -279,7 +279,7 @@ try_encode:
 				if t0 ~= x86_enc.XOP_MEM then
 					goto .unhandled
 				end
-				t0:32 = mem16[s_op0 + x86_enc.XO_SZHINT]
+				t0:32 = mem8[s_op0 + x86_enc.XO_SZHINT]
 				mem64[stack + frame.f_szh] = t0
 				addr.near @t0, x87_mem_tbl
 				mem64[stack + frame.f_tbl] = t0
@@ -357,11 +357,11 @@ try_encode:
 			if t0 ~= x86_enc.XOP_REG then
 				goto .unhandled
 			end
-			t0 = mem64[s_op0 + x86_enc.XO_RCLS]
+			t0 = smem8[s_op0 + x86_enc.XO_RCLS]
 			if t0 ~= x86_enc.XR_ST then
 				goto .unhandled
 			end
-			t0 = mem64[a4 + x86_enc.XO_RCLS]
+			t0 = smem8[a4 + x86_enc.XO_RCLS]
 			if t0 ~= x86_enc.XR_ST then
 				goto .unhandled
 			end

@@ -35,22 +35,23 @@ XBR_SHORT = 1
 XBR_NEAR  = 2
 XBR_FAR   = 3
 
-// Keep pointers, source positions and signed sentinels full-width.
+// Only ISA-bounded fields are packed. Pointers and source lines stay full width.
 struct X86Op, layout=c
-	register_class: u64 // or segment override (-1 or 0..5)
 	line: u64
-	size_hint: u16
+	base_class: u64 // or immediate / far segment Expr*
+	size_hint: u8 // bytes (up to 64 for zmm)
+	register_class: i8 // or segment override (-1 or 0..5)
 	kind: u8
 	branch_hint: u8
 	register_number: u8 // or address mode
 	index_class: u8
 	index_number: u8
 	scale: u8
-	base_class: u64 // or immediate / far segment Expr*
 	base_number: u64 // or far offset Expr*
 	displacement: u64
 end
-assert X86Op.SIZE == 48
+assert X86Op.SIZE == 40
+assert XR_ST < 128
 XO_KIND = X86Op.kind
 XO_LINE = X86Op.line
 XO_SZHINT = X86Op.size_hint
@@ -1107,7 +1108,7 @@ is_gp_sz:
 check_mem_sz:
 	do
 		let op @ abi.arg0, exp_sz @ abi.arg1, res @ abi.ret0, h @ abi.t0
-		h:32 = mem16[op + XO_SZHINT]
+		h:32 = mem8[op + XO_SZHINT]
 		if h == 0 then
 			res = 1
 			ret
@@ -1369,7 +1370,7 @@ parse_x86_mem:
 			t0 = XOP_MEM
 			mem8[p3 + XO_KIND] = t0:32
 			t0 = -1
-			mem64[p3 + XO_RCLS] = t0    // seg_override = -1
+			mem8[p3 + XO_RCLS] = t0:32    // seg_override = -1
 			t0 = 0
 			mem8[p3 + XO_RNUM] = t0:32    // addr_mode = XAM_AUTO
 			t0 = 1
@@ -1406,7 +1407,7 @@ parse_x86_mem:
 						a0 = mem64[stack + frame.tmp_a]
 						invoke parse_reg
 						if r0 == XR_SEG then
-							mem64[p3 + XO_RCLS] = r1
+							mem8[p3 + XO_RCLS] = r1:32
 							p4 += 2
 							mem64[p2] = p4
 						end
@@ -1666,7 +1667,7 @@ parse_x86_mem:
 				if t1 ~= 0 then
 					t0 = sapphire.TOK_MINUS
 				end
-				mem64[r0 + sapphire.EX_OP] = t0
+				mem32[r0 + sapphire.EX_OP] = t0:32
 				t0 = mem64[stack + frame.tmp_b]
 				mem64[r0 + sapphire.EX_A] = t0
 				t0 = mem64[stack + frame.tmp_a]
@@ -1681,7 +1682,7 @@ parse_x86_mem:
 				a2 = mem64[stack + frame.file]
 				invoke expr.make_node
 				t0 = sapphire.TOK_MINUS
-				mem64[r0 + sapphire.EX_OP] = t0
+				mem32[r0 + sapphire.EX_OP] = t0:32
 				t0 = mem64[stack + frame.tmp_a]
 				mem64[r0 + sapphire.EX_A] = t0
 				mem64[p3 + XO_DISP] = r0
@@ -1863,7 +1864,7 @@ parse_insn:
 				goto .chk_mem
 			end
 			t1 = mem64[stack + frame.cur_op]
-			mem16[t1 + XO_SZHINT] = r1:32
+			mem8[t1 + XO_SZHINT] = r1:32
 			p4 += 1
 			mem64[p2] = p4
 
@@ -1944,7 +1945,7 @@ parse_insn:
 											t0 = XOP_REG
 											mem8[a2 + XO_KIND] = t0:32
 											t0 = XR_ST
-											mem64[a2 + XO_RCLS] = t0
+											mem8[a2 + XO_RCLS] = t0:32
 											t0 = mem64[stack + frame.st_idx]
 											mem8[a2 + XO_RNUM] = t0:32
 											p4 += 4
@@ -1959,7 +1960,7 @@ parse_insn:
 						t0 = XOP_REG
 						mem8[a2 + XO_KIND] = t0:32
 						t0 = XR_ST
-						mem64[a2 + XO_RCLS] = t0
+						mem8[a2 + XO_RCLS] = t0:32
 						t0 = 0
 						mem8[a2 + XO_RNUM] = t0:32
 						p4 += 1
@@ -1976,7 +1977,7 @@ parse_insn:
 			t1 = mem64[stack + frame.cur_op]
 			t0 = XOP_REG
 			mem8[t1 + XO_KIND] = t0:32
-			mem64[t1 + XO_RCLS] = r0
+			mem8[t1 + XO_RCLS] = r0:32
 			mem8[t1 + XO_RNUM] = r1:32
 			p4 += 1
 			mem64[p2] = p4
@@ -3020,7 +3021,7 @@ resolve_mem:
 			mem64[p3 + 56] = t1
 			mem64[p3 + 64] = t1
 			mem64[p3 + 72] = t1
-			t0 = mem64[p1 + XO_RCLS]    // seg_override
+			t0 = smem8[p1 + XO_RCLS]    // seg_override
 			mem64[p3 + EM_SEG] = t0
 
 			// Determine address size
@@ -4132,7 +4133,7 @@ enc_branches:
 			if a2 == XBR_FAR then
 				t1 = 1
 			end
-			a2:32 = mem16[p4 + XO_SZHINT]
+			a2:32 = mem8[p4 + XO_SZHINT]
 			if a2 == 6 then
 				t1 = 1
 			end
@@ -4144,7 +4145,7 @@ enc_branches:
 				if t1 ~= 0 then
 					goto .unsup
 				end
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				if r0 == 0 then
 					goto .unsup
@@ -4187,7 +4188,7 @@ enc_branches:
 				mem64[p0 + XEC_ES + ES_MODRM] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
@@ -4195,7 +4196,7 @@ enc_branches:
 			if t0 ~= XOP_MEM then
 				goto .unsup
 			end
-			a2:32 = mem16[p4 + XO_SZHINT]
+			a2:32 = mem8[p4 + XO_SZHINT]
 			if t1 == 0 then
 				if a2 ~= 0 then
 					if p2 == 64 then
@@ -4243,7 +4244,7 @@ enc_branches:
 			t1 = mem64[stack + frame.v1]
 			if t1 == 0 then
 				if p2 ~= 64 then
-					a1:32 = mem16[p4 + XO_SZHINT]
+					a1:32 = mem8[p4 + XO_SZHINT]
 					if a1 ~= 0 then
 						a0 = p0
 						a0 += XEC_ES
@@ -4252,7 +4253,7 @@ enc_branches:
 					end
 				end
 			else
-				t0:32 = mem16[p4 + XO_SZHINT]
+				t0:32 = mem8[p4 + XO_SZHINT]
 				a1 = 0
 				if t0 == 4 then
 					a1 = 2
@@ -4322,7 +4323,7 @@ enc_branches:
 			end
 			a1 = p2
 			a1 >>= 3
-			t0:32 = mem16[p4 + XO_SZHINT]
+			t0:32 = mem8[p4 + XO_SZHINT]
 			if t0 == 2 then
 				a1 = 2
 			else
@@ -4995,7 +4996,7 @@ enc_mov:
 				if t1 ~= XOP_IMM then
 					goto .unsup
 				end
-				t0 = mem64[p3 + XO_RCLS]
+				t0 = smem8[p3 + XO_RCLS]
 				if t0 ~= XR_GP64 then
 					goto .unsup
 				end
@@ -5062,7 +5063,7 @@ enc_mov:
 			if t0 ~= 0 then
 				goto .unsup
 			end
-			t0 = mem64[a2 + XO_RCLS]
+			t0 = smem8[a2 + XO_RCLS]
 			if t0 == XR_GP8H then
 				goto .unsup
 			end
@@ -5105,7 +5106,7 @@ enc_mov:
 				goto .unsup
 			end
 			a2 = mem64[stack + frame.v1]
-			a0 = mem64[a2 + XO_RCLS]
+			a0 = smem8[a2 + XO_RCLS]
 			invoke reg_size
 			mem64[stack + frame.v4] = r0 // sz
 			a1 = r0
@@ -5125,7 +5126,7 @@ enc_mov:
 			a2 = 0
 			invoke es_apply_osize
 			a3 = mem64[stack + frame.v2]
-			t0 = mem64[a3 + XO_RCLS]
+			t0 = smem8[a3 + XO_RCLS]
 			if t0 >=s 0 then
 				t0 += 1
 				t0 <<= 16
@@ -5160,14 +5161,14 @@ enc_mov:
 
 			// mov sreg, r16/32/64 or m16
 			if t0 == XOP_REG then
-				a2 = mem64[p3 + XO_RCLS]
+				a2 = smem8[p3 + XO_RCLS]
 				if a2 == XR_SEG then
 					a2:32 = mem8[p3 + XO_RNUM]
 					if a2 == 1 then
 						goto .unsup     // mov cs, r/m invalid
 					end
 					if t1 == XOP_REG then
-						a0 = mem64[p4 + XO_RCLS]
+						a0 = smem8[p4 + XO_RCLS]
 						invoke reg_size
 						if r0 <s 2 then
 							goto .unsup
@@ -5186,7 +5187,7 @@ enc_mov:
 						mem64[p0 + XEC_ES + ES_MODRM] = t0
 						a0 = p0
 						a0 += XEC_ES
-						a1 = mem64[p4 + XO_RCLS]
+						a1 = smem8[p4 + XO_RCLS]
 						a2:32 = mem8[p4 + XO_RNUM]
 						invoke es_apply_rm_reg
 						goto .build
@@ -5232,10 +5233,10 @@ enc_mov:
 
 			// mov r/m16, sreg
 			if t1 == XOP_REG then
-				a2 = mem64[p4 + XO_RCLS]
+				a2 = smem8[p4 + XO_RCLS]
 				if a2 == XR_SEG then
 					if t0 == XOP_REG then
-						a0 = mem64[p3 + XO_RCLS]
+						a0 = smem8[p3 + XO_RCLS]
 						invoke reg_size
 						if r0 <s 2 then
 							goto .unsup
@@ -5260,7 +5261,7 @@ enc_mov:
 						mem64[p0 + XEC_ES + ES_MODRM] = t0
 						a0 = p0
 						a0 += XEC_ES
-						a1 = mem64[p3 + XO_RCLS]
+						a1 = smem8[p3 + XO_RCLS]
 						a2:32 = mem8[p3 + XO_RNUM]
 						invoke es_apply_rm_reg
 						goto .build
@@ -5311,8 +5312,8 @@ enc_mov:
 			if t1 ~= XOP_REG then
 				goto .mov_chk_ri
 			end
-			a2 = mem64[p3 + XO_RCLS]
-			a3 = mem64[p4 + XO_RCLS]
+			a2 = smem8[p3 + XO_RCLS]
+			a3 = smem8[p4 + XO_RCLS]
 			t0 = 0
 			if a2 == XR_CR then
 				t0 = 0x22
@@ -5342,7 +5343,7 @@ enc_mov:
 				end
 				mem64[stack + frame.v1] = a2
 				mem64[stack + frame.v2] = a3
-				t0 = mem64[a3 + XO_RCLS]
+				t0 = smem8[a3 + XO_RCLS]
 				if p2 == 64 then
 					if t0 ~= XR_GP64 then
 						goto .unsup
@@ -5381,17 +5382,17 @@ enc_mov:
 				a3 = mem64[stack + frame.v2]
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[a3 + XO_RCLS]
+				a1 = smem8[a3 + XO_RCLS]
 				a2:32 = mem8[a3 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
 			end
 
 			// mov reg, reg (canonical MR 88/89)
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			mem64[stack + frame.v0] = r0
-			a0 = mem64[p4 + XO_RCLS]
+			a0 = smem8[p4 + XO_RCLS]
 			invoke reg_size
 			t0 = mem64[stack + frame.v0]
 			if r0 ~= t0 then
@@ -5417,12 +5418,12 @@ enc_mov:
 			mem64[p0 + XEC_ES + ES_OP0] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_rm_reg
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p4 + XO_RCLS]
+			a1 = smem8[p4 + XO_RCLS]
 			a2:32 = mem8[p4 + XO_RNUM]
 			invoke es_apply_reg_fld
 			goto .build
@@ -5439,7 +5440,7 @@ enc_mov:
 				goto .mov_rm_go
 			end
 			// mov reg, imm
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 == 0 then
 				goto .unsup
@@ -5467,7 +5468,7 @@ enc_mov:
 					if t0 ~= 4 then
 						goto .unsup
 					end
-					a0 = mem64[p3 + XO_RCLS]
+					a0 = smem8[p3 + XO_RCLS]
 					if a0 ~= XR_GP32 then
 						goto .unsup
 					end
@@ -5600,7 +5601,7 @@ enc_mov:
 						mem64[p0 + XEC_ES + ES_OP0] = t0
 						a0 = p0
 						a0 += XEC_ES
-						a1 = mem64[p3 + XO_RCLS]
+						a1 = smem8[p3 + XO_RCLS]
 						a2:32 = mem8[p3 + XO_RNUM]
 						invoke es_apply_rm_reg
 						t0 = 4
@@ -5638,7 +5639,7 @@ enc_mov:
 			if a2 >=s 8 then
 				t0 |= 1
 			end
-			a3 = mem64[p3 + XO_RCLS]
+			a3 = smem8[p3 + XO_RCLS]
 			if a3 == XR_GP8 then
 				if a2 >=s 4 then
 					t0 |= 0x10
@@ -5668,7 +5669,7 @@ enc_mov:
 				goto .unsup
 			end
 			// mov mem, imm
-			t0:32 = mem16[p3 + XO_SZHINT]
+			t0:32 = mem8[p3 + XO_SZHINT]
 			if t0 == 0 then
 				goto .err_ambig
 			end
@@ -5750,7 +5751,7 @@ enc_mov:
 
 			.mov_rm_go:
 			a2 = mem64[stack + frame.v1] // rop
-			a0 = mem64[a2 + XO_RCLS]
+			a0 = smem8[a2 + XO_RCLS]
 			invoke reg_size
 			if r0 == 0 then
 				goto .unsup
@@ -5778,7 +5779,7 @@ enc_mov:
 					a2 = mem64[stack + frame.v1]
 					t0:32 = mem8[a2 + XO_RNUM]
 					if t0 == 0 then
-						t0 = mem64[a2 + XO_RCLS]
+						t0 = smem8[a2 + XO_RCLS]
 						if t0 ~= XR_GP8H then
 							a0 = p0
 							a0 += XEC_ES
@@ -5876,7 +5877,7 @@ enc_mov:
 			a3 = mem64[stack + frame.v1]
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[a3 + XO_RCLS]
+			a1 = smem8[a3 + XO_RCLS]
 			a2:32 = mem8[a3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			a0 = p0
@@ -6031,20 +6032,20 @@ enc_alu_grp1:
 			t1:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
 				if t1 == XOP_REG then
-					a0 = mem64[p3 + XO_RCLS]
+					a0 = smem8[p3 + XO_RCLS]
 					invoke is_gp
 					if r0 == 0 then
 						goto .unsup
 					end
-					a0 = mem64[p4 + XO_RCLS]
+					a0 = smem8[p4 + XO_RCLS]
 					invoke is_gp
 					if r0 == 0 then
 						goto .unsup
 					end
-					a0 = mem64[p3 + XO_RCLS]
+					a0 = smem8[p3 + XO_RCLS]
 					invoke reg_size
 					mem64[stack + frame.sz] = r0
-					a0 = mem64[p4 + XO_RCLS]
+					a0 = smem8[p4 + XO_RCLS]
 					invoke reg_size
 					t0 = mem64[stack + frame.sz]
 					if r0 ~= t0 then
@@ -6071,12 +6072,12 @@ enc_alu_grp1:
 					mem64[p0 + XEC_ES + ES_OP0] = t0
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p3 + XO_RCLS]
+					a1 = smem8[p3 + XO_RCLS]
 					a2:32 = mem8[p3 + XO_RNUM]
 					invoke es_apply_rm_reg
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p4 + XO_RCLS]
+					a1 = smem8[p4 + XO_RCLS]
 					a2:32 = mem8[p4 + XO_RNUM]
 					invoke es_apply_reg_fld
 					goto .build
@@ -6088,7 +6089,7 @@ enc_alu_grp1:
 					goto .unsup
 				end
 				// reg, mem (base + 2/3)
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 == 0 then
 					goto .unsup
@@ -6131,7 +6132,7 @@ enc_alu_grp1:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
@@ -6151,7 +6152,7 @@ enc_alu_grp1:
 			if t1 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p4 + XO_RCLS]
+			a0 = smem8[p4 + XO_RCLS]
 			invoke reg_size
 			if r0 == 0 then
 				goto .unsup
@@ -6198,7 +6199,7 @@ enc_alu_grp1:
 			mem64[p0 + XEC_ES + ES_OP0] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p4 + XO_RCLS]
+			a1 = smem8[p4 + XO_RCLS]
 			a2:32 = mem8[p4 + XO_RNUM]
 			invoke es_apply_reg_fld
 			a0 = p0
@@ -6211,14 +6212,14 @@ enc_alu_grp1:
 			.alu_imm:
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 == 0 then
 					goto .unsup
 				end
 				mem64[stack + frame.sz] = r0
 			else
-				t0:32 = mem16[p3 + XO_SZHINT]
+				t0:32 = mem8[p3 + XO_SZHINT]
 				if t0 == 0 then
 					goto .err_ambig
 				end
@@ -6320,7 +6321,7 @@ enc_alu_grp1:
 					if t0 == XOP_REG then
 						a0 = p0
 						a0 += XEC_ES
-						a1 = mem64[p3 + XO_RCLS]
+						a1 = smem8[p3 + XO_RCLS]
 						a2:32 = mem8[p3 + XO_RNUM]
 						invoke es_apply_rm_reg
 					else
@@ -6343,7 +6344,7 @@ enc_alu_grp1:
 			if t0 == XOP_REG then
 				t0:32 = mem8[p3 + XO_RNUM]
 				if t0 == 0 then
-					t0 = mem64[p3 + XO_RCLS]
+					t0 = smem8[p3 + XO_RCLS]
 					if t0 ~= XR_GP8H then
 						a0 = p0
 						a0 += XEC_ES
@@ -6403,7 +6404,7 @@ enc_alu_grp1:
 			if t0 == XOP_REG then
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_rm_reg
 			else
@@ -6493,12 +6494,12 @@ enc_test_lea_shift:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke is_gp
 				if r0 == 0 then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				mem64[stack + frame.v0] = r0
 				a1 = r0
@@ -6536,7 +6537,7 @@ enc_test_lea_shift:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
@@ -6549,22 +6550,22 @@ enc_test_lea_shift:
 			if t1 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p4 + XO_RCLS]
+			a0 = smem8[p4 + XO_RCLS]
 			invoke is_gp
 			if r0 == 0 then
 				goto .unsup
 			end
-			a0 = mem64[p4 + XO_RCLS]
+			a0 = smem8[p4 + XO_RCLS]
 			invoke reg_size
 			mem64[stack + frame.v0] = r0
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke is_gp
 				if r0 == 0 then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				t0 = mem64[stack + frame.v0]
 				if r0 ~= t0 then
@@ -6610,14 +6611,14 @@ enc_test_lea_shift:
 			mem64[p0 + XEC_ES + ES_OP0] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p4 + XO_RCLS]
+			a1 = smem8[p4 + XO_RCLS]
 			a2:32 = mem8[p4 + XO_RNUM]
 			invoke es_apply_reg_fld
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_REG then
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_rm_reg
 			else
@@ -6632,7 +6633,7 @@ enc_test_lea_shift:
 			.tst_imm:
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 == 0 then
 					goto .unsup
@@ -6642,7 +6643,7 @@ enc_test_lea_shift:
 				if t0 ~= XOP_MEM then
 					goto .unsup
 				end
-				t0:32 = mem16[p3 + XO_SZHINT]
+				t0:32 = mem8[p3 + XO_SZHINT]
 				if t0 == 0 then
 					goto .err_ambig
 				end
@@ -6694,7 +6695,7 @@ enc_test_lea_shift:
 			if t0 == XOP_REG then
 				t0:32 = mem8[p3 + XO_RNUM]
 				if t0 == 0 then
-					t0 = mem64[p3 + XO_RCLS]
+					t0 = smem8[p3 + XO_RCLS]
 					if t0 ~= XR_GP8H then
 						a0 = p0
 						a0 += XEC_ES
@@ -6747,7 +6748,7 @@ enc_test_lea_shift:
 			if t0 == XOP_REG then
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_rm_reg
 			else
@@ -6779,7 +6780,7 @@ enc_test_lea_shift:
 				if t0 ~= XOP_MEM then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 <s 2 then
 					goto .unsup
@@ -6810,7 +6811,7 @@ enc_test_lea_shift:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
@@ -6851,7 +6852,7 @@ enc_test_lea_shift:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 <s 2 then
 				goto .unsup
@@ -6859,7 +6860,7 @@ enc_test_lea_shift:
 			mem64[stack + frame.v0] = r0 // dst sz
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				if r0 ~= 1 then
 					if r0 ~= 2 then
@@ -6870,7 +6871,7 @@ enc_test_lea_shift:
 				if t0 ~= XOP_MEM then
 					goto .unsup
 				end
-				r0:32 = mem16[p4 + XO_SZHINT]
+				r0:32 = mem8[p4 + XO_SZHINT]
 				if r0 == 0 then
 					goto .err_ambig
 				end
@@ -6907,14 +6908,14 @@ enc_test_lea_shift:
 			mem64[p0 + XEC_ES + ES_OP0] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
@@ -6944,7 +6945,7 @@ enc_test_lea_shift:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 <s 2 then
 				goto .unsup
@@ -6952,7 +6953,7 @@ enc_test_lea_shift:
 			mem64[stack + frame.v0] = r0 // dst sz
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				if r0 ~= 4 then
 					t1 = mem64[stack + frame.v0]
@@ -6999,14 +7000,14 @@ enc_test_lea_shift:
 			mem64[p0 + XEC_ES + ES_OP0] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
@@ -7063,7 +7064,7 @@ enc_test_lea_shift:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 <s 2 then
 				goto .unsup
@@ -7071,7 +7072,7 @@ enc_test_lea_shift:
 			mem64[stack + frame.v0] = r0
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				t1 = mem64[stack + frame.v0]
 				if r0 ~= t1 then
@@ -7106,14 +7107,14 @@ enc_test_lea_shift:
 			mem64[p0 + XEC_ES + ES_OP0] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
@@ -7132,12 +7133,12 @@ enc_test_lea_shift:
 			mem64[stack + frame.v1] = r1 // shift ext
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke is_gp
 				if r0 == 0 then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 == 0 then
 					goto .unsup
@@ -7160,14 +7161,14 @@ enc_test_lea_shift:
 				mem64[p0 + XEC_ES + ES_MODRM] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_rm_reg
 			else
 				if t0 ~= XOP_MEM then
 					goto .unsup
 				end
-				t0:32 = mem16[p3 + XO_SZHINT]
+				t0:32 = mem8[p3 + XO_SZHINT]
 				if t0 == 0 then
 					goto .err_ambig
 				end
@@ -7209,7 +7210,7 @@ enc_test_lea_shift:
 			end
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				if r0 ~= 1 then
 					goto .unsup
@@ -7362,12 +7363,12 @@ enc_3op_1op_gp:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke is_gp
 			if r0 == 0 then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 ~= 4 then
 				if r0 ~= 8 then
@@ -7395,7 +7396,7 @@ enc_3op_1op_gp:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[a2 + XO_RCLS]
+			a0 = smem8[a2 + XO_RCLS]
 			invoke reg_size
 			t0 = mem64[stack + frame.v0]
 			if r0 ~= t0 then
@@ -7404,7 +7405,7 @@ enc_3op_1op_gp:
 			a3 = mem64[stack + frame.v4]
 			t0:32 = mem8[a3 + XO_KIND]
 			if t0 == XOP_MEM then
-				t1:32 = mem16[a3 + XO_SZHINT]
+				t1:32 = mem8[a3 + XO_SZHINT]
 				if t1 ~= 0 then
 					a2 = mem64[stack + frame.v0]
 					if t1 ~= a2 then
@@ -7424,7 +7425,7 @@ enc_3op_1op_gp:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[a3 + XO_RCLS]
+				a0 = smem8[a3 + XO_RCLS]
 				invoke reg_size
 				t0 = mem64[stack + frame.v0]
 				if r0 ~= t0 then
@@ -7463,7 +7464,7 @@ enc_3op_1op_gp:
 			mem64[p0 + XEC_ES + ES_OP0] = a2
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			a3 = mem64[stack + frame.v4]
@@ -7477,7 +7478,7 @@ enc_3op_1op_gp:
 			else
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[a3 + XO_RCLS]
+				a1 = smem8[a3 + XO_RCLS]
 				a2:32 = mem8[a3 + XO_RNUM]
 				invoke es_apply_rm_reg
 			end
@@ -7491,7 +7492,7 @@ enc_3op_1op_gp:
 			end
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_MEM then
-				t1:32 = mem16[p4 + XO_SZHINT]
+				t1:32 = mem8[p4 + XO_SZHINT]
 				if t1 ~= 0 then
 					a3 = mem64[stack + frame.v0]
 					if t1 ~= a3 then
@@ -7511,7 +7512,7 @@ enc_3op_1op_gp:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				t0 = mem64[stack + frame.v0]
 				if r0 ~= t0 then
@@ -7561,7 +7562,7 @@ enc_3op_1op_gp:
 			mem64[p0 + XEC_ES + ES_IVAL] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			t0:32 = mem8[p4 + XO_KIND]
@@ -7574,7 +7575,7 @@ enc_3op_1op_gp:
 			else
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_rm_reg
 			end
@@ -7585,12 +7586,12 @@ enc_3op_1op_gp:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p4 + XO_RCLS]
+			a0 = smem8[p4 + XO_RCLS]
 			invoke is_gp
 			if r0 == 0 then
 				goto .unsup
 			end
-			a0 = mem64[p4 + XO_RCLS]
+			a0 = smem8[p4 + XO_RCLS]
 			invoke reg_size
 			if r0 <s 2 then
 				goto .unsup
@@ -7601,7 +7602,7 @@ enc_3op_1op_gp:
 			mem64[stack + frame.v1] = r0 // sz
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_MEM then
-				t1:32 = mem16[p3 + XO_SZHINT]
+				t1:32 = mem8[p3 + XO_SZHINT]
 				if t1 ~= 0 then
 					if t1 ~= r0 then
 						goto .unsup
@@ -7620,7 +7621,7 @@ enc_3op_1op_gp:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				t1 = mem64[stack + frame.v1]
 				if r0 ~= t1 then
@@ -7630,7 +7631,7 @@ enc_3op_1op_gp:
 			a2 = mem64[stack + frame.o2]
 			t0:32 = mem8[a2 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[a2 + XO_RCLS]
+				a0 = smem8[a2 + XO_RCLS]
 				invoke reg_size
 				if r0 ~= 1 then
 					goto .unsup
@@ -7706,7 +7707,7 @@ enc_3op_1op_gp:
 			end
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p4 + XO_RCLS]
+			a1 = smem8[p4 + XO_RCLS]
 			a2:32 = mem8[p4 + XO_RNUM]
 			invoke es_apply_reg_fld
 			t0:32 = mem8[p3 + XO_KIND]
@@ -7719,7 +7720,7 @@ enc_3op_1op_gp:
 			else
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_rm_reg
 			end
@@ -7741,7 +7742,7 @@ enc_3op_1op_gp:
 			if t0 ~= XOP_IMM then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 <s 2 then
 				goto .unsup
@@ -7752,7 +7753,7 @@ enc_3op_1op_gp:
 			mem64[stack + frame.v0] = r0 // sz
 			t1:32 = mem8[p4 + XO_KIND]
 			if t1 == XOP_MEM then
-				t0:32 = mem16[p4 + XO_SZHINT]
+				t0:32 = mem8[p4 + XO_SZHINT]
 				if t0 ~= 0 then
 					if t0 ~= r0 then
 						goto .unsup
@@ -7768,7 +7769,7 @@ enc_3op_1op_gp:
 					goto .fail
 				end
 			else
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				t0 = mem64[stack + frame.v0]
 				if r0 ~= t0 then
@@ -7841,7 +7842,7 @@ enc_3op_1op_gp:
 			mem64[p0 + XEC_ES + ES_IVAL] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			t0:32 = mem8[p4 + XO_KIND]
@@ -7854,7 +7855,7 @@ enc_3op_1op_gp:
 			else
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_rm_reg
 			end
@@ -7917,7 +7918,7 @@ enc_3op_1op_gp:
 							mem64[stack + frame.v0] = r0
 							t0:32 = mem8[p3 + XO_KIND]
 							if t0 == XOP_MEM then
-								t1:32 = mem16[p3 + XO_SZHINT]
+								t1:32 = mem8[p3 + XO_SZHINT]
 								if t1 ~= 0 then
 									if t1 ~= 1 then
 										goto .unsup
@@ -7954,7 +7955,7 @@ enc_3op_1op_gp:
 							if t0 ~= XOP_REG then
 								goto .unsup
 							end
-							a0 = mem64[p3 + XO_RCLS]
+							a0 = smem8[p3 + XO_RCLS]
 							invoke reg_size
 							if r0 ~= 1 then
 								goto .unsup
@@ -7973,7 +7974,7 @@ enc_3op_1op_gp:
 							mem64[p0 + XEC_ES + ES_OP0] = t0
 							a0 = p0
 							a0 += XEC_ES
-							a1 = mem64[p3 + XO_RCLS]
+							a1 = smem8[p3 + XO_RCLS]
 							a2:32 = mem8[p3 + XO_RNUM]
 							invoke es_apply_rm_reg
 							goto .build
@@ -7993,7 +7994,7 @@ enc_3op_1op_gp:
 			mem64[stack + frame.v0] = r1 // ext
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_MEM then
-				t1:32 = mem16[p3 + XO_SZHINT]
+				t1:32 = mem8[p3 + XO_SZHINT]
 				if t1 == 0 then
 					goto .err_ambig
 				end
@@ -8053,12 +8054,12 @@ enc_3op_1op_gp:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke is_gp
 			if r0 == 0 then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 == 0 then
 				goto .unsup
@@ -8087,7 +8088,7 @@ enc_3op_1op_gp:
 			mem64[p0 + XEC_ES + ES_MODRM] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_rm_reg
 			goto .build
@@ -8095,7 +8096,7 @@ enc_3op_1op_gp:
 			.pp_go:
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_MEM then
-				t1:32 = mem16[p3 + XO_SZHINT]
+				t1:32 = mem8[p3 + XO_SZHINT]
 				if t1 == 0 then
 					goto .err_ambig
 				end
@@ -8272,7 +8273,7 @@ enc_3op_1op_gp:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			t1 = mem64[p3 + XO_RCLS]
+			t1 = smem8[p3 + XO_RCLS]
 			if t1 == XR_SEG then
 				a2:32 = mem8[p3 + XO_RNUM]
 				if a2 >=s 4 then
@@ -8328,7 +8329,7 @@ enc_3op_1op_gp:
 			if r0 == 0 then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 <s 2 then
 				goto .unsup
@@ -8371,7 +8372,7 @@ enc_3op_1op_gp:
 			.id_go:
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_MEM then
-				t1:32 = mem16[p3 + XO_SZHINT]
+				t1:32 = mem8[p3 + XO_SZHINT]
 				if t1 == 0 then
 					goto .err_ambig
 				end
@@ -8426,7 +8427,7 @@ enc_3op_1op_gp:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 == 0 then
 				goto .unsup
@@ -8478,7 +8479,7 @@ enc_3op_1op_gp:
 			mem64[p0 + XEC_ES + ES_MODRM] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_rm_reg
 			goto .build
@@ -8488,7 +8489,7 @@ enc_3op_1op_gp:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 ~= 4 then
 				if r0 ~= 8 then
@@ -8650,20 +8651,20 @@ enc_ext2_gp:
 					if t1 ~= XOP_REG then
 						goto .unsup
 					end
-					a0 = mem64[p3 + XO_RCLS]
+					a0 = smem8[p3 + XO_RCLS]
 					invoke is_gp
 					if r0 == 0 then
 						goto .unsup
 					end
-					a0 = mem64[p4 + XO_RCLS]
+					a0 = smem8[p4 + XO_RCLS]
 					invoke is_gp
 					if r0 == 0 then
 						goto .unsup
 					end
-					a0 = mem64[p3 + XO_RCLS]
+					a0 = smem8[p3 + XO_RCLS]
 					invoke reg_size
 					mem64[stack + frame.v0] = r0
-					a0 = mem64[p4 + XO_RCLS]
+					a0 = smem8[p4 + XO_RCLS]
 					invoke reg_size
 					t0 = mem64[stack + frame.v0]
 					if r0 ~= t0 then
@@ -8734,12 +8735,12 @@ enc_ext2_gp:
 					mem64[p0 + XEC_ES + ES_OP0] = t0
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p4 + XO_RCLS]
+					a1 = smem8[p4 + XO_RCLS]
 					a2:32 = mem8[p4 + XO_RNUM]
 					invoke es_apply_reg_fld
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p3 + XO_RCLS]
+					a1 = smem8[p3 + XO_RCLS]
 					a2:32 = mem8[p3 + XO_RNUM]
 					invoke es_apply_rm_reg
 					goto .build
@@ -8754,13 +8755,13 @@ enc_ext2_gp:
 				mem64[stack + frame.v2] = p3 // mop
 				.xchg_m_go:
 				a2 = mem64[stack + frame.v1]
-				a0 = mem64[a2 + XO_RCLS]
+				a0 = smem8[a2 + XO_RCLS]
 				invoke is_gp
 				if r0 == 0 then
 					goto .unsup
 				end
 				a2 = mem64[stack + frame.v1]
-				a0 = mem64[a2 + XO_RCLS]
+				a0 = smem8[a2 + XO_RCLS]
 				invoke reg_size
 				mem64[stack + frame.v0] = r0
 				a1 = r0
@@ -8801,7 +8802,7 @@ enc_ext2_gp:
 				a3 = mem64[stack + frame.v1]
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[a3 + XO_RCLS]
+				a1 = smem8[a3 + XO_RCLS]
 				a2:32 = mem8[a3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
@@ -8840,7 +8841,7 @@ enc_ext2_gp:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[a2 + XO_RCLS]
+				a0 = smem8[a2 + XO_RCLS]
 				invoke reg_size
 				if r0 == 0 then
 					goto .unsup
@@ -8907,7 +8908,7 @@ enc_ext2_gp:
 					if t0 ~= XOP_REG then
 						goto .unsup
 					end
-					a0 = mem64[a3 + XO_RCLS]
+					a0 = smem8[a3 + XO_RCLS]
 					invoke reg_size
 					t1 = mem64[stack + frame.v0]
 					if r0 ~= t1 then
@@ -8988,7 +8989,7 @@ enc_ext2_gp:
 				a3 = mem64[stack + frame.v2]
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[a3 + XO_RCLS]
+				a1 = smem8[a3 + XO_RCLS]
 				a2:32 = mem8[a3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a3 = mem64[stack + frame.v3]
@@ -9002,7 +9003,7 @@ enc_ext2_gp:
 				else
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[a3 + XO_RCLS]
+					a1 = smem8[a3 + XO_RCLS]
 					a2:32 = mem8[a3 + XO_RNUM]
 					invoke es_apply_rm_reg
 				end
@@ -9031,7 +9032,7 @@ enc_ext2_gp:
 				if t0 ~= XOP_MEM then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 == 0 then
 					goto .unsup
@@ -9155,7 +9156,7 @@ enc_ext2_gp:
 				mem64[p0 + XEC_ES + ES_OP0] = t1
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
@@ -9194,7 +9195,7 @@ enc_ext2_gp:
 					mem64[stack + frame.v3] = p4 // rop
 				end
 				a2 = mem64[stack + frame.v3]
-				a0 = mem64[a2 + XO_RCLS]
+				a0 = smem8[a2 + XO_RCLS]
 				invoke reg_size
 				if r0 <s 2 then
 					goto .unsup
@@ -9235,7 +9236,7 @@ enc_ext2_gp:
 				a3 = mem64[stack + frame.v3]
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[a3 + XO_RCLS]
+				a1 = smem8[a3 + XO_RCLS]
 				a2:32 = mem8[a3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
@@ -9256,7 +9257,7 @@ enc_ext2_gp:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 ~= 4 then
 					if r0 ~= 8 then
@@ -9288,7 +9289,7 @@ enc_ext2_gp:
 					if t0 ~= XOP_REG then
 						goto .unsup
 					end
-					a0 = mem64[p4 + XO_RCLS]
+					a0 = smem8[p4 + XO_RCLS]
 					invoke reg_size
 					t1 = mem64[stack + frame.v0]
 					if r0 ~= t1 then
@@ -9326,7 +9327,7 @@ enc_ext2_gp:
 				else
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p4 + XO_RCLS]
+					a1 = smem8[p4 + XO_RCLS]
 					a2:32 = mem8[p4 + XO_RNUM]
 					invoke es_apply_rm_reg
 				end
@@ -9347,7 +9348,7 @@ enc_ext2_gp:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				mem64[stack + frame.v0] = r0
 				t0 = mem64[stack + frame.v1]
@@ -9416,7 +9417,7 @@ enc_ext2_gp:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
@@ -9447,7 +9448,7 @@ enc_ext2_gp:
 			if t0 ~= 0 then
 				goto .unsup
 			end
-			t0 = mem64[p4 + XO_RCLS]
+			t0 = smem8[p4 + XO_RCLS]
 			if t0 ~= XR_GP32 then
 				goto .unsup
 			end
@@ -9455,7 +9456,7 @@ enc_ext2_gp:
 			if t0 ~= 1 then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 <s 2 then
 				goto .unsup
@@ -9550,7 +9551,7 @@ enc_io_imul_bt_avx512:
 			if t0 ~= 0 then
 				goto .unsup
 			end
-			t0 = mem64[a2 + XO_RCLS]
+			t0 = smem8[a2 + XO_RCLS]
 			if t0 == XR_GP8H then
 				goto .unsup
 			end
@@ -9618,7 +9619,7 @@ enc_io_imul_bt_avx512:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			t0 = mem64[a3 + XO_RCLS]
+			t0 = smem8[a3 + XO_RCLS]
 			if t0 ~= XR_GP16 then
 				goto .unsup
 			end
@@ -9674,7 +9675,7 @@ enc_io_imul_bt_avx512:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a0 = mem64[p3 + XO_RCLS]
+			a0 = smem8[p3 + XO_RCLS]
 			invoke reg_size
 			if r0 <s 2 then
 				goto .unsup
@@ -9701,12 +9702,12 @@ enc_io_imul_bt_avx512:
 			mem64[p0 + XEC_ES + ES_OP0] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			t0:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				if r0 <s 2 then
 					goto .unsup
@@ -9716,7 +9717,7 @@ enc_io_imul_bt_avx512:
 				end
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
@@ -9755,7 +9756,7 @@ enc_io_imul_bt_avx512:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 <s 2 then
 					goto .unsup
@@ -9831,18 +9832,18 @@ enc_io_imul_bt_avx512:
 					mem64[p0 + XEC_ES + ES_IVAL] = t0
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p3 + XO_RCLS]
+					a1 = smem8[p3 + XO_RCLS]
 					a2:32 = mem8[p3 + XO_RNUM]
 					invoke es_apply_reg_fld
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p3 + XO_RCLS]
+					a1 = smem8[p3 + XO_RCLS]
 					a2:32 = mem8[p3 + XO_RNUM]
 					invoke es_apply_rm_reg
 					goto .build
 				end
 				if t0 == XOP_MEM then
-					t1:32 = mem16[p4 + XO_SZHINT]
+					t1:32 = mem8[p4 + XO_SZHINT]
 					if t1 ~= 0 then
 						if t1 ~= r0 then
 							goto .unsup
@@ -9861,7 +9862,7 @@ enc_io_imul_bt_avx512:
 					if t0 ~= XOP_REG then
 						goto .unsup
 					end
-					a0 = mem64[p4 + XO_RCLS]
+					a0 = smem8[p4 + XO_RCLS]
 					invoke reg_size
 					t1 = mem64[stack + frame.v0]
 					if r0 ~= t1 then
@@ -9884,7 +9885,7 @@ enc_io_imul_bt_avx512:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				t0:32 = mem8[p4 + XO_KIND]
@@ -9897,7 +9898,7 @@ enc_io_imul_bt_avx512:
 				else
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p4 + XO_RCLS]
+					a1 = smem8[p4 + XO_RCLS]
 					a2:32 = mem8[p4 + XO_RNUM]
 					invoke es_apply_rm_reg
 				end
@@ -9914,7 +9915,7 @@ enc_io_imul_bt_avx512:
 				t1:32 = mem8[p4 + XO_KIND]
 				if t1 == XOP_IMM then
 					if t0 == XOP_MEM then
-						t1:32 = mem16[p3 + XO_SZHINT]
+						t1:32 = mem8[p3 + XO_SZHINT]
 						if t1 == 0 then
 							goto .err_ambig
 						end
@@ -9945,7 +9946,7 @@ enc_io_imul_bt_avx512:
 						if t0 ~= XOP_REG then
 							goto .unsup
 						end
-						a0 = mem64[p3 + XO_RCLS]
+						a0 = smem8[p3 + XO_RCLS]
 						invoke reg_size
 						if r0 <s 2 then
 							goto .unsup
@@ -10009,7 +10010,7 @@ enc_io_imul_bt_avx512:
 					else
 						a0 = p0
 						a0 += XEC_ES
-						a1 = mem64[p3 + XO_RCLS]
+						a1 = smem8[p3 + XO_RCLS]
 						a2:32 = mem8[p3 + XO_RNUM]
 						invoke es_apply_rm_reg
 					end
@@ -10018,7 +10019,7 @@ enc_io_imul_bt_avx512:
 				if t1 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p4 + XO_RCLS]
+				a0 = smem8[p4 + XO_RCLS]
 				invoke reg_size
 				if r0 <s 2 then
 					goto .unsup
@@ -10029,7 +10030,7 @@ enc_io_imul_bt_avx512:
 				mem64[stack + frame.v1] = r0
 				t0:32 = mem8[p3 + XO_KIND]
 				if t0 == XOP_MEM then
-					t1:32 = mem16[p3 + XO_SZHINT]
+					t1:32 = mem8[p3 + XO_SZHINT]
 					if t1 ~= 0 then
 						if t1 ~= r0 then
 							goto .unsup
@@ -10053,7 +10054,7 @@ enc_io_imul_bt_avx512:
 					if t0 ~= XOP_REG then
 						goto .unsup
 					end
-					a0 = mem64[p3 + XO_RCLS]
+					a0 = smem8[p3 + XO_RCLS]
 					invoke reg_size
 					t1 = mem64[stack + frame.v1]
 					if r0 ~= t1 then
@@ -10080,7 +10081,7 @@ enc_io_imul_bt_avx512:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_reg_fld
 				t0:32 = mem8[p3 + XO_KIND]
@@ -10093,7 +10094,7 @@ enc_io_imul_bt_avx512:
 				else
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p3 + XO_RCLS]
+					a1 = smem8[p3 + XO_RCLS]
 					a2:32 = mem8[p3 + XO_RNUM]
 					invoke es_apply_rm_reg
 				end
@@ -10110,7 +10111,7 @@ enc_io_imul_bt_avx512:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 <s 2 then
 					goto .unsup
@@ -10121,7 +10122,7 @@ enc_io_imul_bt_avx512:
 				mem64[stack + frame.v1] = r0
 				t0:32 = mem8[p4 + XO_KIND]
 				if t0 == XOP_MEM then
-					t1:32 = mem16[p4 + XO_SZHINT]
+					t1:32 = mem8[p4 + XO_SZHINT]
 					if t1 ~= 0 then
 						if t1 ~= r0 then
 							goto .unsup
@@ -10140,7 +10141,7 @@ enc_io_imul_bt_avx512:
 					if t0 ~= XOP_REG then
 						goto .unsup
 					end
-					a0 = mem64[p4 + XO_RCLS]
+					a0 = smem8[p4 + XO_RCLS]
 					invoke reg_size
 					t1 = mem64[stack + frame.v1]
 					if r0 ~= t1 then
@@ -10169,7 +10170,7 @@ enc_io_imul_bt_avx512:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				t0:32 = mem8[p4 + XO_KIND]
@@ -10182,7 +10183,7 @@ enc_io_imul_bt_avx512:
 				else
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p4 + XO_RCLS]
+					a1 = smem8[p4 + XO_RCLS]
 					a2:32 = mem8[p4 + XO_RNUM]
 					invoke es_apply_rm_reg
 				end
@@ -10198,7 +10199,7 @@ enc_io_imul_bt_avx512:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 ~= 4 then
 					if r0 ~= 8 then
@@ -10208,7 +10209,7 @@ enc_io_imul_bt_avx512:
 				mem64[stack + frame.v0] = r0 // dst_sz
 				t0:32 = mem8[p4 + XO_KIND]
 				if t0 == XOP_MEM then
-					t1:32 = mem16[p4 + XO_SZHINT]
+					t1:32 = mem8[p4 + XO_SZHINT]
 					if t1 == 0 then
 						goto .err_ambig
 					end
@@ -10216,7 +10217,7 @@ enc_io_imul_bt_avx512:
 					if t0 ~= XOP_REG then
 						goto .unsup
 					end
-					a0 = mem64[p4 + XO_RCLS]
+					a0 = smem8[p4 + XO_RCLS]
 					invoke reg_size
 					t1 = r0
 				end
@@ -10293,7 +10294,7 @@ enc_io_imul_bt_avx512:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				t0:32 = mem8[p4 + XO_KIND]
@@ -10306,7 +10307,7 @@ enc_io_imul_bt_avx512:
 				else
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p4 + XO_RCLS]
+					a1 = smem8[p4 + XO_RCLS]
 					a2:32 = mem8[p4 + XO_RNUM]
 					invoke es_apply_rm_reg
 				end
@@ -10340,7 +10341,7 @@ enc_io_imul_bt_avx512:
 				if t1 ~= XOP_REG then
 					goto .unsup
 				end
-				a2 = mem64[p4 + XO_RCLS]
+				a2 = smem8[p4 + XO_RCLS]
 				if a2 ~= XR_K then
 					goto .unsup
 				end
@@ -10380,7 +10381,7 @@ enc_io_imul_bt_avx512:
 				mem64[p0 + XEC_ES + ES_OP0] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
@@ -10393,7 +10394,7 @@ enc_io_imul_bt_avx512:
 			if t0 ~= XOP_REG then
 				goto .unsup
 			end
-			a2 = mem64[p3 + XO_RCLS]
+			a2 = smem8[p3 + XO_RCLS]
 			if a2 == XR_K then
 				if t1 == XOP_MEM then
 					a0 = p4
@@ -10432,7 +10433,7 @@ enc_io_imul_bt_avx512:
 					mem64[p0 + XEC_ES + ES_OP0] = t0
 					a0 = p0
 					a0 += XEC_ES
-					a1 = mem64[p3 + XO_RCLS]
+					a1 = smem8[p3 + XO_RCLS]
 					a2:32 = mem8[p3 + XO_RNUM]
 					invoke es_apply_reg_fld
 					a0 = p0
@@ -10445,7 +10446,7 @@ enc_io_imul_bt_avx512:
 				if t1 ~= XOP_REG then
 					goto .unsup
 				end
-				a3 = mem64[p4 + XO_RCLS]
+				a3 = smem8[p4 + XO_RCLS]
 				if a3 == XR_K then
 					a0 = p0
 					a0 += XEC_ES
@@ -10490,12 +10491,12 @@ enc_io_imul_bt_avx512:
 				end
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_reg_fld
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p4 + XO_RCLS]
+				a1 = smem8[p4 + XO_RCLS]
 				a2:32 = mem8[p4 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
@@ -10504,7 +10505,7 @@ enc_io_imul_bt_avx512:
 			if t1 ~= XOP_REG then
 				goto .unsup
 			end
-			a3 = mem64[p4 + XO_RCLS]
+			a3 = smem8[p4 + XO_RCLS]
 			if a3 ~= XR_K then
 				goto .unsup
 			end
@@ -10534,12 +10535,12 @@ enc_io_imul_bt_avx512:
 			mem64[p0 + XEC_ES + ES_OP0] = t0
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p3 + XO_RCLS]
+			a1 = smem8[p3 + XO_RCLS]
 			a2:32 = mem8[p3 + XO_RNUM]
 			invoke es_apply_reg_fld
 			a0 = p0
 			a0 += XEC_ES
-			a1 = mem64[p4 + XO_RCLS]
+			a1 = smem8[p4 + XO_RCLS]
 			a2:32 = mem8[p4 + XO_RNUM]
 			invoke es_apply_rm_reg
 			goto .build
@@ -10560,12 +10561,12 @@ enc_io_imul_bt_avx512:
 			t0:32 = mem8[p3 + XO_KIND]
 			t1:32 = mem8[p4 + XO_KIND]
 			if t0 == XOP_REG then
-				a2 = mem64[p3 + XO_RCLS]
+				a2 = smem8[p3 + XO_RCLS]
 				if a2 ~= XR_ZMM then
 					goto .unsup
 				end
 				if t1 == XOP_REG then
-					a2 = mem64[p4 + XO_RCLS]
+					a2 = smem8[p4 + XO_RCLS]
 					if a2 ~= XR_ZMM then
 						goto .unsup
 					end
@@ -10626,7 +10627,7 @@ enc_io_imul_bt_avx512:
 				if t1 ~= XOP_MEM then
 					goto .unsup
 				end
-				a2:32 = mem16[p4 + XO_SZHINT]
+				a2:32 = mem8[p4 + XO_SZHINT]
 				if a2 ~= 0 then
 					if a2 ~= 64 then
 						goto .unsup
@@ -10650,11 +10651,11 @@ enc_io_imul_bt_avx512:
 				if t1 ~= XOP_REG then
 					goto .unsup
 				end
-				a2 = mem64[p4 + XO_RCLS]
+				a2 = smem8[p4 + XO_RCLS]
 				if a2 ~= XR_ZMM then
 					goto .unsup
 				end
-				a2:32 = mem16[p3 + XO_SZHINT]
+				a2:32 = mem8[p3 + XO_SZHINT]
 				if a2 ~= 0 then
 					if a2 ~= 64 then
 						goto .unsup
@@ -10912,7 +10913,7 @@ enc_sys_1op:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 == 0 then
 					goto .unsup
@@ -11026,7 +11027,7 @@ enc_sys_1op:
 				mem64[p0 + XEC_ES + ES_MODRM] = a2
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
@@ -11082,7 +11083,7 @@ enc_sys_1op:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				t1 = mem64[stack + frame.v1]
 				t1 &= 0x10000           // is_store (sldt/str/smsw)
@@ -11125,7 +11126,7 @@ enc_sys_1op:
 				mem64[p0 + XEC_ES + ES_MODRM] = t0
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_rm_reg
 				goto .build
@@ -11145,7 +11146,7 @@ enc_sys_1op:
 				if t0 ~= 0 then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 <s 2 then
 					goto .unsup
@@ -11273,7 +11274,7 @@ enc_sys_1op:
 			end
 			t0:32 = mem8[p3 + XO_KIND]
 			if t0 == XOP_MEM then
-				t1:32 = mem16[p3 + XO_SZHINT]
+				t1:32 = mem8[p3 + XO_SZHINT]
 				if t1 == 0 then
 					goto .err_ambig
 				end
@@ -11299,7 +11300,7 @@ enc_sys_1op:
 				if t0 ~= XOP_REG then
 					goto .unsup
 				end
-				a0 = mem64[p3 + XO_RCLS]
+				a0 = smem8[p3 + XO_RCLS]
 				invoke reg_size
 				if r0 <s 2 then
 					goto .unsup
@@ -11330,7 +11331,7 @@ enc_sys_1op:
 			else
 				a0 = p0
 				a0 += XEC_ES
-				a1 = mem64[p3 + XO_RCLS]
+				a1 = smem8[p3 + XO_RCLS]
 				a2:32 = mem8[p3 + XO_RNUM]
 				invoke es_apply_rm_reg
 			end
@@ -11386,7 +11387,7 @@ encode_stmt:
 			mem64[p0 + XEC_INSN] = p1
 			t0 = mem64[p1 + XI_MNEM]
 			mem64[p0 + XEC_MNEM] = t0
-			t0 = mem64[a0 + sapphire.SN_BITS]
+			t0:32 = mem16[a0 + sapphire.SN_BITS]
 			mem64[p0 + XEC_MBITS] = t0
 			t0:32 = mem8[p1 + XI_NOPS]
 			mem64[p0 + XEC_NOPS] = t0

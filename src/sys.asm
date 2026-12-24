@@ -1058,7 +1058,7 @@ read_file_ex:
 				movi @a3, 262144
 				t0 = mem64[stack + frame.sv_tmp]
 				if t0 == 0 then
-					while a2 <u 64 do
+					while a2 <u 32 do
 						t0 = mem64[a1 + a2]
 						if t0 ~= 0 then
 							t1 = a2
@@ -1078,7 +1078,7 @@ read_file_ex:
 					// Pop smallest ST_LEX_SCRATCH slot >= 256 KiB (caller returns it to pool after lexing)
 					a0 = -1
 					cap = -1
-					while a2 <u 64 do
+					while a2 <u 32 do
 						t0 = mem64[a1 + a2]
 						if t0 ~= 0 then
 							t1 = a2
