@@ -1470,12 +1470,20 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	}
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 414 end
 	local before_pack = cmd.cursor
+	local original_va = gps.particle_buf.gpu_va
+	local original_handle = gps.particle_buf.handle
 	local bad_scratch = scratch
 	bad_scratch.size = gp.pack_bytes(gps.count) - 1
 	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_OOM then return 428 end
 	bad_scratch = scratch
 	bad_scratch.gpu_va = gps.particle_buf.gpu_va + 64
 	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_INVALID then return 429 end
+	bad_scratch.gpu_va = gps.stats_buf.gpu_va
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_INVALID then return 442 end
+	bad_scratch.gpu_va = cmd.ib_gpu_va
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_INVALID then return 443 end
+	bad_scratch.gpu_va = scratch.gpu_va + 1
+	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_INVALID then return 444 end
 	bad_scratch.gpu_va = 0xFFFFFFFFFFFFFFFC
 	if gp.record_pack(&gps, &cmd, &pack_pipe, &bad_scratch) ~= bt.ERR_OVERFLOW then return 430 end
 	if cmd.cursor ~= before_pack then return 431 end
@@ -1491,8 +1499,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	local mapped = gps.particle_buf.cpu_va as *const anim.Particle
 	local packed_idx: u32 = 0
 	for orig in 0 ..< pack_count do
-		local dead = (orig % 5) == 0 or (orig % 8) == 7 or orig == 64 or orig == 134
-		if not dead then
+		if sys_gpu.particles[orig as usize].lifetime > step_pack.dt then
 			local pt = &mapped[packed_idx as usize]
 			if pt.id ~= orig + 1 then return 421 end
 			if pt.flags ~= orig + 100 then return 422 end
@@ -1512,6 +1519,9 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 
 	// Pack raw slots first: stepping would normalize invalid ages and signed zero.
 	sys_gpu.count = 6
+	for i in 0 ..< sys_gpu.count do
+		sys_gpu.particles[i as usize] = { id = i + 1, lifetime = 2.0, ..0 }
+	end
 	sys_gpu.particles[0].age = -1.0
 	sys_gpu.particles[1].age = _f32_from_bits(0x80000000)
 	sys_gpu.particles[2].age = nan_f
@@ -1521,13 +1531,15 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 432 end
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 433 end
 	if gp.record_pack(&gps, &cmd, &pack_pipe, &scratch) ~= bt.OK then return 434 end
-	if gp.record_pack(&gps, &cmd, &pack_pipe, &scratch) ~= bt.OK then return 435 end
+	if gps.particle_buf.gpu_va ~= original_va or gps.particle_buf.handle.id ~= original_handle.id or gps.particle_buf.handle.gen ~= original_handle.gen then return 435 end
 	if bf.finish(&cmd) ~= bt.OK then return 436 end
 	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_pack) ~= bt.OK then return 437 end
 	if bf.wait(&dev, &f_pack, 5000000000) ~= bt.OK then return 438 end
 	if gp.live_count(&gps) ~= 2 or mapped[0].id ~= 2 or mapped[1].id ~= 6 then return 439 end
 	if mapped_words[3] ~= 0x80000000 or mapped[2].lifetime ~= 0.0 then return 440 end
 	if gp.sync(&gps, &sys_gpu) ~= bt.OK or gps.count ~= 2 or sys_gpu.count ~= 2 then return 441 end
+
+	if sys_gpu.particles[0].id ~= 2 or sys_gpu.particles[1].id ~= 6 then return 445 end
 
 	bf.free_buffer(&dev, &scratch)
 	bf.free_pipeline(&dev, ((pack_pipe.gen as u64) << 32) | (pack_pipe.id as u64))
