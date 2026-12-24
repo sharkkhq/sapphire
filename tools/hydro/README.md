@@ -51,6 +51,26 @@ Version 1 `kind: "graph"` JSON lists `target`, `root` and `modules` in resolver 
 
 Writers lock the build directory and publish each file by sibling rename, with the plan last. A failure may leave complete dependency outputs or an older plan. Only consume the tree after a successful command. Keep inputs stable while building. Remove the dedicated tree to discard obsolete outputs and records.
 
+## Linux executables
+
+```sh
+./hydro build app/main.hydro -t sysv_x64 -o app-cli --plan graph.json --link-report regions.txt --prune
+```
+
+Declare a single entry in the root source, for example:
+
+```hydro
+region text
+	export function main(argc: u64, argv: **const u8, envp: **const u8): i64
+		return argc as i64
+	end
+end
+```
+
+`sysv_x64` and `aapcs64` use `std/host_exe.asm`. The argument and environment arrays are NUL-terminated vectors of pointers into process startup storage, valid for the program's lifetime. `argc` includes the executable name. Linux reports the low eight bits of the returned status to the parent. No C runtime or system linker is needed.
+
+The native driver keeps `host.asm`, `main.asm` and library artifacts under `<output>.hydro-build/` (override with `--out-dir DIR`). The root uses `link app.main as image`, emits code and constants before page-aligned writable data, then places zero-filled BSS. Hydro invokes `sapphire` next to the compiler or `./sapphire`, forwarding the selected target, standard library and optional `--prune`. Graph cache options work as for `compile --graph`; Sapphire always assembles the final image. Custom startup and layouts still use `compile` and a handwritten root.
+
 ## Layout
 
 | File | Responsibility |

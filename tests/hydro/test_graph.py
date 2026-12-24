@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import struct
 import subprocess
 import tempfile
 
@@ -41,7 +42,7 @@ def graph(root, target):
     extra = src / 'private.hydro'
     out = root / 'build' / target
     plan = out / 'graph.json'
-    write(leaf, 'region text\nexport noinline function value(): i64\n return 20\nend\nend\n')
+    write(leaf, 'region text\n\texport noinline function value(): i64\n\t\treturn 20\n\tend\nend\n')
     for branch in (left, right):
         write(branch, 'import "../leaf.hydro" as leaf\nregion text\n'
                       'export noinline function part(): i64\n return leaf.value()\nend\nend\n')
@@ -118,6 +119,156 @@ emit host.start_main(entry_fn=unit0.main)
     machine = 'x86_64' if target == 'sysv_x64' else 'aarch64'
     runner = [] if platform.machine() == machine else [f'qemu-{machine}']
     assert subprocess.run([*runner, binary, 'x']).returncode == 43
+    check_host(root / 'host-src', out, target, runner)
+
+
+def check_host(src, out, target, runner):
+    main = src / 'main.hydro'
+    lib = src / 'library.hydro'
+    storage = src / 'storage.asm'
+    write(storage, '''// hydro: function update(): i64
+contract update
+	inputs none
+	outputs abi.ret0
+	clobbers abi.t0, abi.t1, flags
+	stack_net 0
+end
+region text
+update:
+	do
+		let result @ abi.ret0, dest @ abi.t0, temp @ abi.t1
+		addr.near @dest, initialized
+		result = mem64[dest]
+		addr.near @dest, scratch
+		temp = mem64[dest]
+		result += temp
+		mem64[dest] = result
+		ret
+	end
+end
+region data, align=8
+initialized:
+	qword 42
+end
+region bss, nobits, align=8
+scratch:
+	reserve u64[1]
+end
+''')
+    write(lib, '''import "storage.asm" as storage
+region text
+	export noinline function answer(): i64
+		return storage.update()
+	end
+end
+''')
+    write(main, '''import "library.hydro" as lib
+region text
+	export function main(argc: u64, argv: **const u8, envp: **const u8): i64
+		local expected: *const u8 = "x"
+		if argc ~= 2 then
+			return 1
+		end
+		if argv[1][0] ~= expected[0] then
+			return 2
+		end
+		return lib.answer()
+	end
+end
+''')
+    tree = out / 'cli'
+    plan = tree / 'graph.json'
+    run(HYDRO, 'compile', main, '--graph', '--out-dir', tree, '-t', target, '--plan', plan)
+    manual = tree / 'explicit.asm'
+    write(manual, f'''import "std/host_exe.asm" as host
+import "main.asm" as app
+import "{modules(plan)[lib].name}" as lib
+import "{os.path.relpath(storage, tree)}" as storage
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=mem_end)
+emit host.start_main(entry_fn=app.main)
+emit app.text
+emit lib.text
+emit storage.text
+emit app.rodata
+text_end:
+align host.PAGE_SIZE
+data_start:
+emit storage.data
+data_end:
+emit storage.bss
+mem_end:
+emit host.footer
+''')
+    for flags in ([], ['--prune']):
+        reference = tree / 'explicit'
+        run(SAPPHIRE, 'build', manual, '-t', target, '-o', reference, *flags)
+        reference.chmod(0o755)
+        for args, code in (([], 1), (['y'], 2), (['x'], 42)):
+            assert subprocess.run([*runner, reference, *args]).returncode == code
+        binary = tree / 'app'
+        report = tree / 'link.txt'
+        run(HYDRO, 'build', main, '-t', target, '-o', binary, '--out-dir', tree, '--plan', plan,
+            '--link-report', report, *flags)
+        assert (tree / 'host.asm').is_file() and 'main' in report.read_text()
+        for args, code in (([], 1), (['y'], 2), (['x'], 42)):
+            assert subprocess.run([*runner, binary, *args]).returncode == code
+        data = binary.read_bytes()
+        headers = [struct.unpack_from('<II6Q', data, 64 + i * 56) for i in range(3)]
+        assert [header[1] for header in headers] == [5, 6, 6]
+        assert headers[1][2] % 4096 == 0 and headers[1][5:7] == (8, 16)
+
+
+def check_packages(root):
+    project = root / 'project'
+    out = root / 'package-build'
+    main = project / 'src' / 'main.hydro'
+    plan = out / 'graph.json'
+    write(project / 'sapphire.toml', '[packages]\nleft = "../left"\nright = "../right"\n')
+    write(main, '''import "left" as left
+import "right" as right
+region text
+	export function main(argc: u64, argv: **const u8, envp: **const u8): i64
+		local value: left.Value = { number = left.math.get() }
+		return right.read(&value)
+	end
+end
+''')
+    for name, alias in (('left', 'common'), ('right', 'private_dep')):
+        write(root / name / 'sapphire.toml', '[package]\nhydro = "src/public.hydro"\n'
+              f'[packages]\n{alias} = "../common"\n')
+    write(root / 'left/src/public.hydro', '''export from "common" { Value }
+export import "common" as math
+''')
+    write(root / 'right/src/public.hydro', 'export from "private_dep" { Value, read }\n')
+    manifest = root / 'common/sapphire.toml'
+    leaf = root / 'common/src/public.hydro'
+    write(manifest, '[package]\nhydro = "src/public.hydro"\n')
+    write(leaf, '''export struct Value
+	number: i64
+end
+region text
+	export noinline function get(): i64
+		return 41
+	end
+	export noinline function read(value: *const Value): i64
+		return value.number + 1
+	end
+end
+''')
+    target = 'aapcs64' if platform.machine() == 'aarch64' else 'sysv_x64'
+    command = [HYDRO, 'build', main, '-t', target, '-o', out / 'app', '--out-dir', out,
+               '--plan', plan, '--reproducible']
+    assert 'compiled 4, reused 0' in run(*command)
+    assert len(modules(plan)) == 4 and leaf in modules(plan)
+    assert subprocess.run([out / 'app']).returncode == 42
+    assert 'compiled 0, reused 4' in run(*command)
+    moved = leaf.with_name('moved.hydro')
+    leaf.rename(moved)
+    write(manifest, '[package]\nhydro = "src/moved.hydro"\n')
+    run(*command)
+    assert leaf not in modules(plan) and moved in modules(plan)
+    assert subprocess.run([out / 'app']).returncode == 42
 
 
 def check_shadow_contract(root):
@@ -220,9 +371,11 @@ def check_inputs(root):
     assert 'cycl' in error and not (root / 'cycle/main.asm').exists(), error
 
 
-with tempfile.TemporaryDirectory() as directory:
-    check_inputs(Path(directory))
-    check_shadow_contract(Path(directory))
-    check_output_paths(Path(directory))
-    for abi in ('sysv_x64', 'aapcs64'):
-        graph(Path(directory), abi)
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as directory:
+        check_inputs(Path(directory))
+        check_shadow_contract(Path(directory))
+        check_output_paths(Path(directory))
+        for abi in ('sysv_x64', 'aapcs64'):
+            graph(Path(directory), abi)
+        check_packages(Path(directory) / 'packages')

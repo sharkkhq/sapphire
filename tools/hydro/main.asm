@@ -2694,6 +2694,24 @@ host_main:
                     idx += 1
                     continue
                 end
+				a0 := cur_arg
+				addr.near @a1, .s_link_report
+				invoke cstr_eq
+				if r0 ~= 0 then
+					idx += 1
+					if idx >=s s_argc then
+						goto .bad_graph
+					end
+					invoke _enable_graph
+					t0 = mem64[r0 + defs.Graph.report]
+					if t0 ~= 0 then
+						goto .bad_graph
+					end
+					t0 = mem64[s_argv + idx * 8]
+					mem64[r0 + defs.Graph.report] = t0
+					idx += 1
+					continue
+				end
                 a0 := cur_arg
                 addr.near @a1, .s_no_cache
                 invoke cstr_eq
@@ -3234,6 +3252,7 @@ host_main:
 .s_no_cache:       byte "--no-cache", 0
 .s_explain:        byte "--explain", 0
 .s_prune:          byte "--prune", 0
+.s_link_report:    byte "--link-report", 0
 .s_err_graph:      byte "hydro: expected compile --graph --out-dir DIR or build -t sysv_x64|aapcs64 -o FILE with a named input\n", 0
 .s_cmd_lex:        byte "lex", 0
 .s_cmd_parse:      byte "parse", 0
@@ -3270,7 +3289,7 @@ host_main:
     byte "Usage:\n"
     byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>] [-MF <depfile>] [-MT <target>] [--plan <file>] [--reproducible]\n"
     byte "  hydro compile <in.hydro> --graph --out-dir DIR [-t TARGET] [--plan FILE] [--no-cache] [--explain]\n"
-    byte "  hydro build   <in.hydro> -t sysv_x64|aapcs64 -o FILE [--out-dir DIR] [--plan FILE] [--prune] [--no-cache] [--explain]\n"
+    byte "  hydro build   <in.hydro> -t sysv_x64|aapcs64 -o FILE [--out-dir DIR] [--plan FILE] [--link-report FILE] [--prune] [--no-cache] [--explain]\n"
     byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
     byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
     byte "  hydro check   <in.hydro|-> [--json] [-t, --target ...] [-I, --include <dir>] [-S, --std <dir>]\n"

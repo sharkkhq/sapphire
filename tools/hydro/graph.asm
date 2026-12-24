@@ -229,6 +229,8 @@ configure:
 					goto .bad
 				end
 				t0 = mem64[build + defs.Graph.prune]
+				t1 = mem64[build + defs.Graph.report]
+				t0 |= t1
 				t0 |= path
 				if t0 ~= 0 then
 					goto .bad

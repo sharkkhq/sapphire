@@ -109,6 +109,7 @@ struct Graph, layout=c
 	prune: u64
 	binary: ptr
 	host_path: ptr
+	report: ptr
 	cwd: ptr
 	base: ptr
 	output: ptr

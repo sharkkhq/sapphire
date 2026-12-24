@@ -98,6 +98,39 @@ validate:
 .main: byte "main", 0
 .signature: byte "expected export function main(argc: u64, argv: **const u8, envp: **const u8): i64", 0
 
+contract _reserve_output
+	inputs state, abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+align 4
+_reserve_output:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, temp @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			t0 = mem64[state + defs.State.graph]
+			a1 = mem64[t0 + defs.Graph.temp_suffix]
+			invoke graph._join
+			temp := result
+			a0 := temp
+			invoke osfs.open_excl_temp
+			if result >=s 0 then
+				a0 := result
+				invoke osfs.close
+				if result == 0 then
+					result := temp
+					goto .done
+				end
+				a0 := temp
+				invoke sys.unlink_file
+			end
+			result = 0
+		.done:
+		end
+		ret
+	end
+
 contract assemble
 	inputs state
 	outputs abi.ret0
@@ -109,7 +142,7 @@ assemble:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0
 		let build @ abi.s0, args @ abi.s1, dest @ abi.s2, temp @ abi.s3, root @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argv: u64[11], tool: u8[512]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argv: u64[13], tool: u8[512], report: ptr), align 16
 			build = mem64[state + defs.State.graph]
 			dest = mem64[build + defs.Graph.binary]
 			root = mem64[build + defs.Graph.host_path]
@@ -122,18 +155,19 @@ assemble:
 				goto .bad
 			end
 			a0 := dest
-			a1 = mem64[build + defs.Graph.temp_suffix]
-			invoke graph._join
+			invoke _reserve_output
 			temp := result
-			a0 := temp
-			invoke osfs.open_excl_temp
-			if result <s 0 then
+			if temp == 0 then
 				goto .bad
 			end
-			a0 := result
-			invoke osfs.close
-			if result ~= 0 then
-				goto .cleanup
+			a0 = mem64[build + defs.Graph.report]
+			mem64[stack + frame.report] = a0
+			if a0 ~= 0 then
+				invoke _reserve_output
+				mem64[stack + frame.report] = result
+				if result == 0 then
+					goto .cleanup
+				end
 			end
 			addr_stack @args, frame.argv
 			a0 = mem64[build + defs.Graph.compiler]
@@ -160,6 +194,13 @@ assemble:
 				mem64[a1] = t0
 				a1 += 16
 			end
+			t0 = mem64[stack + frame.report]
+			if t0 ~= 0 then
+				mem64[a1 + 8] = t0
+				addr.near @t0, .report
+				mem64[a1] = t0
+				a1 += 16
+			end
 			t0 = mem64[build + defs.Graph.prune]
 			if t0 ~= 0 then
 				addr.near @t0, .prune
@@ -178,6 +219,15 @@ assemble:
 			if result ~= 0 then
 				goto .cleanup
 			end
+			a0 = mem64[stack + frame.report]
+			if a0 ~= 0 then
+				a1 = mem64[build + defs.Graph.report]
+				invoke osfs.rename
+				if result ~= 0 then
+					goto .cleanup
+				end
+				mem64[stack + frame.report] = result
+			end
 			a0 := temp
 			a1 := dest
 			invoke osfs.rename
@@ -186,6 +236,10 @@ assemble:
 				goto .done
 			end
 		.cleanup:
+			a0 = mem64[stack + frame.report]
+			if a0 ~= 0 then
+				invoke sys.unlink_file
+			end
 			a0 := temp
 			invoke sys.unlink_file
 		.bad:
@@ -201,6 +255,7 @@ assemble:
 .target: byte "-t", 0
 .output: byte "-o", 0
 .prune: byte "--prune", 0
+.report: byte "--link-report", 0
 .std: byte "-S", 0
 .failure: byte "hydro: could not assemble or publish host executable\n", 0
 .source:

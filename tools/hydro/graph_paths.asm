@@ -228,6 +228,13 @@ validate:
 				if result == 0 then
 					goto .done
 				end
+				a0 := table
+				a1 = mem64[build + defs.Graph.report]
+				a2 = 1
+				invoke _bind
+				if result == 0 then
+					goto .done
+				end
 				a0 = mem64[build + defs.Graph.directory]
 				addr.near @a1, .host
 				invoke graph._join
