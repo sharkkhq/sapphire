@@ -5481,6 +5481,6 @@ s15_sky_physical_fs_u_BASE = 0
 s15_sky_physical_fs_u_WORDS = 64
 s15_sky_physical_fs_u_END = 64
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=b84723901df6369fc48cac1045b9306552d9e3b281f1b8f84ae1219a7a7af9c0
 // @hydro-provenance-end

@@ -319,6 +319,6 @@ end
 
 s7_ui2d_fs_tex0_SLOT = 0
 // @hydro-provenance v1
-// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=hydro path=std/bifrost/ui2d_shaders.hydro ver=1.0.0 blake3=54e73c09008431994ad74d3a9a345f0f02cc3fd75addf86f7f7ec00d80b6a69c
 // @hydro-provenance-end

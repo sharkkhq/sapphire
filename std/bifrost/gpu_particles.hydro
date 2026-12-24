@@ -19,6 +19,7 @@ const _EXPAND_FLAG_PICK_ID: u32   = 0x01000000
 const _EXPAND_FLAG_LH: u32        = 0x02000000
 const _EXPAND_FLAG_PICK_BASE: u32 = 0x04000000
 const _RENDER_REQUIRED_CAPS: u32 = bt.CAP_INLINE_COMPUTE | bt.CAP_INDEXED
+const _DEVICE_GRID_CAPS: u32 = bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_GRID
 
 // Shared 64-byte particle storage layout owned by `ergo_anim.Particle`.
 // Shader dword offsets are asserted against `anim.Particle` so CPU and GPU
@@ -323,6 +324,7 @@ export shader compute particle_pack_cs, local=(64, 1, 1)
 	uniform u: PackUniforms @ 0
 	buffer readonly particles: [u32] @ 0
 	buffer scan: [u32] @ 1
+	buffer writeonly stats: [u32] @ 3
 	buffer writeonly packed_slots: [u32] @ 2
 
 	local gid: u32 = global_id.x
@@ -347,11 +349,23 @@ export shader compute particle_pack_cs, local=(64, 1, 1)
 				end
 			end
 			scan[dst_base + gid] = value
-		elseif u.mode == 1 then
+		else
 			local total: u32 = scan[src_base + (u.count - 1)]
 			local rank: u32 = scan[src_base + gid]
 			local prev: u32 = 0
 			if gid > 0 then prev = scan[src_base + (gid - 1)] end
+			if u.mode == 2 then
+				local offset = scan[u.count + (gid >> 6)]
+				total = total + scan[u.count + (u.stride - 1)]
+				rank = rank + offset
+				if (gid & 63) == 0 then prev = 0 end
+				prev = prev + offset
+			end
+			if gid == 0 then
+				stats[4] = (total + 63) >> 6
+				stats[5] = 1
+				stats[6] = 1
+			end
 			local obase: u32 = gid * 16
 			if rank ~= prev then
 				local dbase: u32 = (rank - 1) * 16
@@ -367,6 +381,65 @@ export shader compute particle_pack_cs, local=(64, 1, 1)
 		end
 	end
 end
+
+// Local inclusive ranks followed by exclusive tile offsets. A single group
+// carries the prefix between chunks of 64 tile totals. Tail lanes contribute
+// zero but must participate in every barrier.
+export shader compute particle_scan_tile_cs, local=(64, 1, 1), shared=256
+	uniform u: PackUniforms @ 0
+	buffer readonly particles: [u32] @ 0
+	buffer scan: [u32] @ 1
+
+	local gid: u32 = global_id.x
+	local lane: u32 = local_id.x
+	local base: u32 = 0
+	local chunk: u32 = 0
+	local limit: u32 = 1
+	if u.mode == 1 then limit = u.stride end
+	while chunk < limit do
+		local idx: u32 = chunk + lane
+		local own: u32 = 0
+		if u.mode == 0 then
+			if gid < u.count then
+				local age = particles[gid * 16 + 3]
+				local life = particles[gid * 16 + 7]
+				if age == 0x80000000 then age = 0 end
+				if life < 0x7F800000 and age < life then own = 1 end
+			end
+		elseif idx < u.stride then
+			own = scan[u.count + idx]
+		end
+		local v: u32 = own
+		store_shared32(lane * 4, v)
+		local off: u32 = 1
+		while off < 64 do
+			barrier()
+			local add: u32 = 0
+			if lane >= off then add = load_shared32((lane - off) * 4) end
+			barrier()
+			v = v + add
+			store_shared32(lane * 4, v)
+			off = off * 2
+		end
+		if u.mode == 0 then
+			if gid < u.count then scan[gid] = v end
+			if lane == 63 then
+				if u.stride == 1 then v = 0 end
+				scan[u.count + (gid >> 6)] = v
+			end
+		else
+			barrier()
+			if idx < u.stride then scan[u.count + idx] = base + (v - own) end
+			base = base + load_shared32(63 * 4)
+			barrier()
+		end
+		chunk = chunk + 64
+	end
+end
+
+const assert(particle_scan_tile_cs.u_WORDS == particle_pack_cs.u_WORDS)
+const assert(particle_scan_tile_cs.particles_SLOT == particle_pack_cs.particles_SLOT)
+const assert(particle_scan_tile_cs.scan_SLOT == particle_pack_cs.scan_SLOT)
 
 // Compact the index stream, not the simulation. Keep word 1 (source and
 // winding) intact, scan in words 2/3 and scatter to word 4. A sorted stream
@@ -796,6 +869,7 @@ function _gpu_particles_valid(gp: *const GpuParticles): bool
 	if gp == nil or gp.dev == nil then return false end
 	if gp.step_pipe.gen == 0 or gp.max_particles == 0 then return false end
 	if gp.count > gp.max_particles then return false end
+	if gp.stats_buf.gpu_va == 0 or gp.stats_buf.size < 28 then return false end
 	if gp.particle_buf.cpu_va == 0 or gp.stats_buf.cpu_va == 0 then
 		return false
 	end
@@ -862,10 +936,17 @@ export function init(gp: *GpuParticles, cfg: *const GpuParticlesConfig): i32
 		destroy(gp)
 		return bt.ERR_UNSUPPORTED
 	end
-	local stats = gp.stats_buf.cpu_va as *u32
-	stats[0] = 0
-
+	_set_stats(gp, 0)
 	return bt.OK
+end
+
+// Before packing, holes can precede live slots. Only the slot bound is safe.
+function _set_stats(gp: *GpuParticles, live: u32)
+	local stats = gp.stats_buf.cpu_va as *u32
+	stats[0] = live
+	stats[4] = (gp.count + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE
+	stats[5] = 1
+	stats[6] = 1
 end
 
 export function upload(gp: *GpuParticles, sys: *const anim.ParticleSystem): i32
@@ -893,19 +974,27 @@ export function upload(gp: *GpuParticles, sys: *const anim.ParticleSystem): i32
 		end
 	end
 	gp.count = sys.count
-	local stats = gp.stats_buf.cpu_va as *u32
-	stats[0] = live
+	_set_stats(gp, live)
 	return bt.OK
 end
 
+function _step_desc_valid(desc: *const GpuParticleStepDesc): bool
+	if desc == nil then return false end
+	if not _f32_is_finite(desc.dt) or desc.dt < 0.0 then return false end
+	if not _vec3_is_finite(&desc.gravity) or not _f32_is_finite(desc.drag) or desc.drag < 0.0 then return false end
+	return true
+end
+
 export function record(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticleStepDesc): i32
-	if not _gpu_particles_valid(gp) or cmd == nil or desc == nil then
-		return bt.ERR_INVALID
-	end
-	if not _f32_is_finite(desc.dt) or desc.dt < 0.0 then
-		return bt.ERR_INVALID
-	end
-	if not _vec3_is_finite(&desc.gravity) or not _f32_is_finite(desc.drag) or desc.drag < 0.0 then
+	return _record_step(gp, cmd, desc, false)
+end
+
+export function record_indirect(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticleStepDesc): i32
+	return _record_step(gp, cmd, desc, true)
+end
+
+function _record_step(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticleStepDesc, indirect: bool): i32
+	if not _gpu_particles_valid(gp) or cmd == nil or not _step_desc_valid(desc) then
 		return bt.ERR_INVALID
 	end
 
@@ -914,6 +1003,14 @@ export function record(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticle
 		return bt.OK
 	end
 
+	local stages: u32 = bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE
+	if indirect then
+		local caps: bt.Caps
+		local status = bf.caps(gp.dev, &caps)
+		if status ~= bt.OK then return status end
+		if (caps.flags & _DEVICE_GRID_CAPS) ~= _DEVICE_GRID_CAPS then return bt.ERR_UNSUPPORTED end
+		stages = stages | bt.BARRIER_TO_INDIRECT
+	end
 	local damp: f32 = 1.0
 	local flags: u32 = 0
 	if desc.drag > 0.0 and desc.dt > 0.0 then
@@ -944,7 +1041,7 @@ export function record(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticle
 	if rc ~= bt.OK then
 		return rc
 	end
-	rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE)
+	rc = bf.barrier(cmd, stages)
 	if rc ~= bt.OK then
 		return rc
 	end
@@ -962,7 +1059,11 @@ export function record(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticle
 	disp.buf_va[particle_step_cs.particles_SLOT] = gp.particle_buf.gpu_va
 	disp.buf_va[particle_step_cs.stats_SLOT] = gp.stats_buf.gpu_va
 
+	if indirect then disp.flags = bt.DISPATCH_BIND_ONLY end
 	rc = bf.dispatch(cmd, &disp)
+	if rc == bt.OK and indirect then
+		rc = bf.dispatch_indirect(cmd, gp.stats_buf.gpu_va, 16)
+	end
 	if rc ~= bt.OK then
 		return rc
 	end
@@ -1020,7 +1121,18 @@ end
 // queued count. Packing preserves the live count recorded by upload or step.
 // Until sync, count remains the upper bound and the tail is dead.
 export function record_pack(gp: *const GpuParticles, cmd: *bt.Cmd, pipe: *const bt.Handle, scratch: *const bt.Buffer): i32
+	return record_pack_tiled(gp, cmd, nil, pipe, scratch)
+end
+
+export function record_pack_tiled(gp: *const GpuParticles, cmd: *bt.Cmd, tile_pipe: *const bt.Handle, pipe: *const bt.Handle, scratch: *const bt.Buffer): i32
 	if not _gpu_particles_valid(gp) or cmd == nil or cmd.dev ~= gp.dev as u64 or pipe == nil or pipe.gen == 0 then return bt.ERR_INVALID end
+	if tile_pipe ~= nil then
+		if tile_pipe.gen == 0 then return bt.ERR_INVALID end
+		local caps: bt.Caps
+		local status = bf.caps(gp.dev, &caps)
+		if status ~= bt.OK then return status end
+		if (caps.flags & bt.CAP_WORKGROUP_SHARED) == 0 then return bt.ERR_UNSUPPORTED end
+	end
 	if gp.count == 0 then return bt.OK end
 	if scratch == nil or scratch.gpu_va == 0 or (scratch.gpu_va & 3) ~= 0 then return bt.ERR_INVALID end
 	local bytes = pack_bytes(gp.count)
@@ -1032,13 +1144,33 @@ export function record_pack(gp: *const GpuParticles, cmd: *bt.Cmd, pipe: *const 
 	local payload = (gp.count as u64) * (sizeof(anim.Particle) as u64)
 	local u: PackUniforms = { count = gp.count, ..0 }
 	local disp: bt.Dispatch = {
-		pipeline = pipe.*, gx = (gp.count + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, gy = 1, gz = 1,
+		pipeline = pipe.*, gx = (gp.count - 1) / WORKGROUP_SIZE + 1, gy = 1, gz = 1,
 		push_ptr = (&u) as u64, push_bytes = particle_pack_cs.u_WORDS * 4, ..0
 	}
 	disp.buf_va[particle_pack_cs.particles_SLOT] = gp.particle_buf.gpu_va
 	disp.buf_va[particle_pack_cs.scan_SLOT] = scratch.gpu_va + payload
 	disp.buf_va[particle_pack_cs.packed_slots_SLOT] = scratch.gpu_va
-	local rc = _record_scan(cmd, &disp, &u, 1)
+	disp.buf_va[particle_pack_cs.stats_SLOT] = gp.stats_buf.gpu_va
+	local rc: i32 = bt.OK
+	if tile_pipe ~= nil then
+		disp.pipeline = tile_pipe.*
+		u.stride = disp.gx
+		for phase in 0 ..< 3 do
+			u.mode = phase as u32
+			if phase == 2 then disp.pipeline = pipe.* end
+			disp.gx = u.stride
+			if phase == 1 then
+				if u.stride == 1 then continue end
+				disp.gx = 1
+			end
+			rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE)
+			if rc ~= bt.OK then return rc end
+			rc = bf.dispatch(cmd, &disp)
+			if rc ~= bt.OK then return rc end
+		end
+	else
+		rc = _record_scan(cmd, &disp, &u, 1)
+	end
 	if rc ~= bt.OK then return rc end
 	rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_HOST)
 	if rc ~= bt.OK then return rc end
@@ -1093,8 +1225,7 @@ export function sync(gp: *GpuParticles, sys: *anim.ParticleSystem): i32
 
 	sys.count = write_idx
 	gp.count = write_idx
-	local stats = gp.stats_buf.cpu_va as *u32
-	stats[0] = write_idx
+	_set_stats(gp, write_idx)
 	return bt.OK
 end
 
