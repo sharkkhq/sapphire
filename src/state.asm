@@ -205,6 +205,117 @@ ARENA_SLAB_MIN  = 8 * 1024 * 1024   // 8 MiB minimum chained slab size
 SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_size, _pad)
 OUT_INIT_CAP    = 512 * 1024        // 512 KiB initial output buffer (dedicated mmap, doubles on demand)
 
+// ---- Package Manifest & Link Plan Records ----
+// PkgManifest (48 bytes): one per declaring sapphire.toml scope (root or package dir)
+struct PkgManifest
+	dir:           u64
+	manifest_path: u64
+	sapphire_rel:  u64
+	hydro_rel:     u64
+	parent:        i64
+	state:         u64
+end
+assert PkgManifest.SIZE == 48
+PM_DIR      = PkgManifest.dir
+PM_PATH     = PkgManifest.manifest_path
+PM_SAPPHIRE = PkgManifest.sapphire_rel
+PM_HYDRO    = PkgManifest.hydro_rel
+PM_PARENT   = PkgManifest.parent
+PM_STATE    = PkgManifest.state
+PM_SIZE     = PkgManifest.SIZE
+
+// LinkRoot (48 bytes): one entry-symbol root of a link plan
+struct LinkRoot
+	mod_idx:      u64
+	sym_name:     u64
+	file:         u64
+	line:         u64
+	resolved_sym: i64
+	seq:          u64
+end
+assert LinkRoot.SIZE == 48
+LR_MOD      = LinkRoot.mod_idx
+LR_NAME     = LinkRoot.sym_name
+LR_FILE     = LinkRoot.file
+LR_LINE     = LinkRoot.line
+LR_SYM      = LinkRoot.resolved_sym
+LR_SEQ      = LinkRoot.seq
+LR_SIZE     = LinkRoot.SIZE
+
+// LinkItem (112 bytes): one planned region and its first inclusion edge
+struct LinkItem
+	rid:       u64
+	mod_idx:   u64
+	parent:    i64
+	root_idx:  u64
+	ref_file:  u64
+	ref_line:  u64
+	ref_sym:   u64
+	from_sym:  u64
+	dup_hits:  u64
+	class:     u64
+	explicit:  u64
+	emitted:   u64
+	seq:       u64
+	_pad:      u64
+end
+assert LinkItem.SIZE == 112
+LI_RID      = LinkItem.rid
+LI_MOD      = LinkItem.mod_idx
+LI_PARENT   = LinkItem.parent
+LI_ROOT     = LinkItem.root_idx
+LI_REF_FILE = LinkItem.ref_file
+LI_REF_LINE = LinkItem.ref_line
+LI_REF_SYM  = LinkItem.ref_sym
+LI_FROM_SYM = LinkItem.from_sym
+LI_DUP      = LinkItem.dup_hits
+LI_CLASS    = LinkItem.class
+LI_EXPLICIT = LinkItem.explicit
+LI_EMITTED  = LinkItem.emitted
+LI_SEQ      = LinkItem.seq
+LI_SIZE     = LinkItem.SIZE
+
+// LinkPlan (96 bytes): named image plan created by `link <root> as <name>`
+struct LinkPlan
+	name:         u64
+	file:         u64
+	line:         u64
+	built:        u64
+	failed:       u64
+	roots:        u64
+	root_len:     u64
+	root_cap:     u64
+	items:        u64
+	item_len:     u64
+	item_cap:     u64
+	emitted_mask: u64
+end
+assert LinkPlan.SIZE == 96
+LP_NAME    = LinkPlan.name
+LP_FILE    = LinkPlan.file
+LP_LINE    = LinkPlan.line
+LP_BUILT   = LinkPlan.built
+LP_FAILED  = LinkPlan.failed
+LP_ROOTS   = LinkPlan.roots
+LP_ROOT_LEN = LinkPlan.root_len
+LP_ROOT_CAP = LinkPlan.root_cap
+LP_ITEMS   = LinkPlan.items
+LP_ITEM_LEN = LinkPlan.item_len
+LP_ITEM_CAP = LinkPlan.item_cap
+LP_EMASK   = LinkPlan.emitted_mask
+LP_SIZE    = LinkPlan.SIZE
+
+// link plan section classes (LinkItem.class)
+LINK_CLS_TEXT   = 1
+LINK_CLS_RODATA = 2
+LINK_CLS_DATA   = 3
+LINK_CLS_BSS    = 4
+
+// package manifest states
+PM_ST_NEW     = 0
+PM_ST_LOADING = 1
+PM_ST_LOADED  = 2
+
 // ---- Global State Struct (pointed to by x28) ----
 struct State
 	arena_cur:   u64
@@ -429,8 +540,20 @@ struct State
 	bin_len:         u64
 	bin_cap:         u64
 	chk_max_steps:   u64
+	pkg_scopes:      u64
+	pkg_canon:       u64
+	pkg_manifests:   u64
+	pkg_manifest_len: u64
+	pkg_manifest_cap: u64
+	cur_pkg_manifest: u64
+	cur_pkg_scope:   u64
+	cur_import_line: u64
+	link_plans:      u64
+	link_len:        u64
+	link_cap:        u64
+	link_report_path: u64
 end
-assert State.SIZE == 1776
+assert State.SIZE == 1872
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
@@ -665,6 +788,18 @@ ST_BIN_TBL         = State.bin_tbl
 ST_BIN_LEN         = State.bin_len
 ST_BIN_CAP         = State.bin_cap
 ST_CHK_MAX_STEPS   = State.chk_max_steps
+ST_PKG_SCOPES      = State.pkg_scopes
+ST_PKG_CANON       = State.pkg_canon
+ST_PKG_MANIFESTS   = State.pkg_manifests
+ST_PKG_MANIFEST_LEN = State.pkg_manifest_len
+ST_PKG_MANIFEST_CAP = State.pkg_manifest_cap
+ST_CUR_PKG_MANIFEST = State.cur_pkg_manifest
+ST_CUR_PKG_SCOPE   = State.cur_pkg_scope
+ST_CUR_IMPORT_LINE = State.cur_import_line
+ST_LINK_PLANS      = State.link_plans
+ST_LINK_LEN        = State.link_len
+ST_LINK_CAP        = State.link_cap
+ST_LINK_REPORT_PATH = State.link_report_path
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

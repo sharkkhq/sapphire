@@ -327,6 +327,66 @@ ST_PKG_NAMES = st.ST_PKG_NAMES
 ST_PKG_PATHS = st.ST_PKG_PATHS
 ST_PKG_LEN = st.ST_PKG_LEN
 ST_PKG_CAP = st.ST_PKG_CAP
+ST_PKG_SCOPES = st.ST_PKG_SCOPES
+ST_PKG_CANON = st.ST_PKG_CANON
+ST_PKG_MANIFESTS = st.ST_PKG_MANIFESTS
+ST_PKG_MANIFEST_LEN = st.ST_PKG_MANIFEST_LEN
+ST_PKG_MANIFEST_CAP = st.ST_PKG_MANIFEST_CAP
+ST_CUR_PKG_MANIFEST = st.ST_CUR_PKG_MANIFEST
+ST_CUR_PKG_SCOPE = st.ST_CUR_PKG_SCOPE
+ST_CUR_IMPORT_LINE = st.ST_CUR_IMPORT_LINE
+ST_LINK_PLANS = st.ST_LINK_PLANS
+ST_LINK_LEN = st.ST_LINK_LEN
+ST_LINK_CAP = st.ST_LINK_CAP
+ST_LINK_REPORT_PATH = st.ST_LINK_REPORT_PATH
+PM_DIR = st.PM_DIR
+PM_PATH = st.PM_PATH
+PM_SAPPHIRE = st.PM_SAPPHIRE
+PM_HYDRO = st.PM_HYDRO
+PM_PARENT = st.PM_PARENT
+PM_STATE = st.PM_STATE
+PM_SIZE = st.PM_SIZE
+PM_ST_NEW = st.PM_ST_NEW
+PM_ST_LOADING = st.PM_ST_LOADING
+PM_ST_LOADED = st.PM_ST_LOADED
+LR_MOD = st.LR_MOD
+LR_NAME = st.LR_NAME
+LR_FILE = st.LR_FILE
+LR_LINE = st.LR_LINE
+LR_SYM = st.LR_SYM
+LR_SEQ = st.LR_SEQ
+LR_SIZE = st.LR_SIZE
+LI_RID = st.LI_RID
+LI_MOD = st.LI_MOD
+LI_PARENT = st.LI_PARENT
+LI_ROOT = st.LI_ROOT
+LI_REF_FILE = st.LI_REF_FILE
+LI_REF_LINE = st.LI_REF_LINE
+LI_REF_SYM = st.LI_REF_SYM
+LI_FROM_SYM = st.LI_FROM_SYM
+LI_DUP = st.LI_DUP
+LI_CLASS = st.LI_CLASS
+LI_EXPLICIT = st.LI_EXPLICIT
+LI_EMITTED = st.LI_EMITTED
+LI_SEQ = st.LI_SEQ
+LI_SIZE = st.LI_SIZE
+LP_NAME = st.LP_NAME
+LP_FILE = st.LP_FILE
+LP_LINE = st.LP_LINE
+LP_BUILT = st.LP_BUILT
+LP_FAILED = st.LP_FAILED
+LP_ROOTS = st.LP_ROOTS
+LP_ROOT_LEN = st.LP_ROOT_LEN
+LP_ROOT_CAP = st.LP_ROOT_CAP
+LP_ITEMS = st.LP_ITEMS
+LP_ITEM_LEN = st.LP_ITEM_LEN
+LP_ITEM_CAP = st.LP_ITEM_CAP
+LP_EMASK = st.LP_EMASK
+LP_SIZE = st.LP_SIZE
+LINK_CLS_TEXT = st.LINK_CLS_TEXT
+LINK_CLS_RODATA = st.LINK_CLS_RODATA
+LINK_CLS_DATA = st.LINK_CLS_DATA
+LINK_CLS_BSS = st.LINK_CLS_BSS
 ST_FUZZ_COV = st.ST_FUZZ_COV
 ST_FUZZ_COV_ID = st.ST_FUZZ_COV_ID
 ST_DFG_HLOCS = st.ST_DFG_HLOCS
@@ -1362,6 +1422,14 @@ host_main:
 			if a0 ~= 0 then
 				a1 = out_path
 				invoke core_emit.write_depfile
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
+
+			a0 = mem64[state + ST_LINK_REPORT_PATH]
+			if a0 ~= 0 then
+				invoke linkplan.write_link_report
 				if r0 ~= 0 then
 					goto .write_err
 				end
@@ -4292,6 +4360,8 @@ align 4
 include once "core_decl.asm"
 align 4
 include once "core_abi.asm"
+align 4
+include once "linkplan.asm"
 align 4
 include once "shader.asm" as shdr
 emit shir.text

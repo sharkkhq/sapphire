@@ -76,7 +76,7 @@
   },
   {
     "id": "wp11",
-    "label": "WP11 core (55/55)",
+    "label": "WP11 core (57/57)",
     "env_overlay": "tests/difftest/fixtures/wp11_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -87,6 +87,7 @@
       "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_expr.asm\" as expr",
       "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_core_abi.asm\" as core_abi",
       "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_core_decl.asm\" as core_decl",
+      "include once \"tests/difftest/fixtures/wp11/stubs_linkplan.asm\" as linkplan",
       "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_dbg.asm\" as debug_info",
       "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_frames.asm\" as frames",
       "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_ext.asm\" as ext",
@@ -101,7 +102,7 @@
       }
     ],
     "expected": {
-      "core.": 56
+      "core.": 57
     },
     "seed_mode": "counts"
   },

@@ -89,10 +89,10 @@ contract build_variant_cands
 end
 
 contract match_ns_prefix
-	inputs    abi.arg0, state
+	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 384
+	stack_max 1600
 	stack_net 0
 end
 
@@ -155,7 +155,7 @@ contract resolve_inc_path
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 1984
 	stack_net 0
 end
 
@@ -855,8 +855,9 @@ build_variant_cands:
 	end
 
 align 4
-// match_ns_prefix(arg0=rel) -> (ret0=base_dir_or_0, ret1=sub_rel_or_flag)
-// Returns (base_dir, sub_rel) on std/ or <pkg>/ match, (0, -1) on dotdot escape, (0, 0) otherwise.
+// match_ns_prefix(arg0=cur_file, arg1=rel) -> (ret0=base_dir_or_0, ret1=sub_rel_or_flag)
+// Resolves std/..., <pkg>/..., and bare <pkg> (selecting its manifest Sapphire entry).
+// Package lookups are scoped to the importing module's manifest chain (#331).
 match_ns_prefix:
 	do
 		let a0 @ abi.arg0
@@ -864,22 +865,33 @@ match_ns_prefix:
 		let r0 @ abi.ret0
 		let r1 @ abi.ret1
 		let t0 @ abi.t0
-		let rel @ abi.s0
-		let cur @ abi.s1
 		let sub @ abi.s2
-		let pkg_dir @ abi.s3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			rel = a0
-			t0:32 = mem8[rel]
+		frame save abi.lr, abi.s2, align 16
+			t0:32 = mem8[a1]
+			if t0:32 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .mnp_ret
+			end
+			if t0:32 == '/' then
+				r0 = 0
+				r1 = 0
+				goto .mnp_ret
+			end
+			if t0:32 == '.' then
+				r0 = 0
+				r1 = 0
+				goto .mnp_ret
+			end
 			if t0:32 == 's' then
-				t0:32 = mem8[rel + 1]
+				t0:32 = mem8[a1 + 1]
 				if t0:32 == 't' then
-					t0:32 = mem8[rel + 2]
+					t0:32 = mem8[a1 + 2]
 					if t0:32 == 'd' then
-						t0:32 = mem8[rel + 3]
+						t0:32 = mem8[a1 + 3]
 						if t0:32 == '/' then
-							sub = rel
+							sub = a1
 							sub += 4
 							a0 = sub
 							invoke toml.has_dotdot
@@ -900,55 +912,7 @@ match_ns_prefix:
 					end
 				end
 			end
-
-			t0:32 = mem8[rel]
-			if t0:32 == 0 then
-				goto .mnp_none
-			end
-			if t0:32 == '.' then
-				goto .mnp_none
-			end
-			if t0:32 == '/' then
-				goto .mnp_none
-			end
-
-			cur = rel
-			cur += 1
-			.mnp_scan:
-			t0:32 = mem8[cur]
-			if t0:32 == 0 then
-				goto .mnp_none
-			end
-			if t0:32 == '/' then
-				goto .mnp_slash
-			end
-			cur += 1
-			goto .mnp_scan
-
-			.mnp_slash:
-			a0 = rel
-			a1 = cur
-			a1 -= rel
-			invoke toml.find_pkg
-			if r0 ~= 0 then
-				pkg_dir = r0
-				sub = cur
-				sub += 1
-				a0 = sub
-				invoke toml.has_dotdot
-				if r0 ~= 0 then
-					r0 = 0
-					r1 = -1
-					goto .mnp_ret
-				end
-				r0 = pkg_dir
-				r1 = sub
-				goto .mnp_ret
-			end
-
-			.mnp_none:
-			r0 = 0
-			r1 = 0
+			invoke toml.resolve_package_ref
 			.mnp_ret:
 		end
 		ret
@@ -990,11 +954,12 @@ resolve_inc_path:
 				goto .rip_found
 			end
 
-			// 2. Namespaced path: std/... or <pkg>/...
-			a0 = rel
+			// 2. Namespaced/bare package path: std/... or <pkg>[/...] (scoped)
+			a0 = cur_file
+			a1 = rel
 			invoke match_ns_prefix
-			t0 = -1
-			if r1 == t0 then
+			t0 = 0
+			if r1 <s t0 then
 				r0 = rel
 				r1 = 0
 				goto .rip_ret

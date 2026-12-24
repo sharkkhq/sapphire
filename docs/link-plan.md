@@ -1,0 +1,109 @@
+# Transitive Link Plans (`link … as <image>`)
+
+`link` is an opt-in **planning** directive for custom images. It discovers the
+regions needed by one or more entry symbols, follows references transitively
+through imported modules, and lets the host place only four logical sections:
+`text`, `rodata`, `data`, and `bss`. The host keeps control of layout, page
+boundaries, startup/footer regions, and writable placement.
+
+```asm
+import "app.asm" as app
+import "registry.asm" as reg
+
+link app.main as image
+// Optional additional roots: registration tables, externally reached callbacks
+// link app.main, reg.table as image
+
+emit image.text
+emit image.rodata
+emit image.data
+emit image.bss
+```
+
+`link` plans; it emits nothing itself. A single `link` directive may list
+comma-separated roots, and repeated `link … as <image>` directives with the
+same image name append roots in declaration order. Root names have the form
+`<module>.<symbol>` (or a bare symbol in the current root module).
+
+## Planning semantics
+
+- Roots are resolved as ordinary symbols (aliases resolve to their targets).
+- Each reachable symbol maps to its owning region. Regions are emitted whole:
+  every statement in a planned region is included when `--prune` is off, so
+  intra-region references remain valid.
+- Reachability follows:
+  - all expression references in instruction operands and data items,
+  - symbol aliases and constants (walking constant expressions),
+  - address-taken functions and jump/registration tables (data relocations),
+  - nested `emit` directives stored in region statements (`STMT_EMIT_REG`).
+- Planning is target-aware: only statements active under the selected
+  `if_arch` / `if_abi` / `if_gpu` / `if_const` branches are scanned.
+- Diamond dependencies are deduplicated by region: a shared region is emitted
+  once, and the repeated reference count is reported as `dedup=<n>`.
+- `emit <image>.<section>` emits each planned region of that class in
+  deterministic first-discovery order. Re-emitting the same section is
+  idempotent; regions already emitted manually are skipped and marked
+  `explicit` in the report.
+- `--prune` keeps its existing semantics: link roots are seeded as GC roots
+  alongside root/startup chunks, exported symbols, parameterized startup
+  regions (#252), and address-region bases.
+
+### Section classification
+
+A reachable region is classified into exactly one section before placement:
+
+| Attributes / region name | Section |
+| --- | --- |
+| `exec` (without `write`/`nobits`/`relro`) | `text` |
+| `nobits` | `bss` |
+| `write` | `data` |
+| `alloc` or `relro` | `rodata` |
+| Name fallback (when no explicit attributes): `text`, `rodata`/`rdata`/`relro`, `data`, `bss` | corresponding section |
+
+Conflicting attributes (for example `exec` with `write` or `nobits`), and
+regions with no unambiguous class, are **not guessed**. The host must place
+such a region explicitly (`emit <module>.<region>`) or add attributes; the
+planner diagnoses the region with a source location and inclusion path from the
+root. Parameterized regions likewise require explicit `emit` with arguments.
+
+## Determinism and report
+
+Planning and emission are deterministic for a given target, inputs, and flags.
+Repeated builds produce identical planned regions, bytes, and reports.
+
+Pass `--link-report <file>` to write a deterministic text report containing:
+
+- each plan name and root list,
+- region ownership (`owner=<module> (<module path>)`),
+- selected section class and dedup count,
+- the first inclusion path from a root (`path=root <sym> -> <mod>.<region> -> …`).
+
+Example:
+
+```text
+link image:  roots=1 regions=3
+root app.main
+  region app.text owner=app (app.asm) section=text status=planned dedup=0 path=root main -> app.text
+  region app.rodata owner=app (app.asm) section=rodata status=planned dedup=0 path=root main -> app.text -> app.rodata
+  region cb.text owner=cb (cb.asm) section=text status=planned dedup=0 path=root main -> app.text -> app.rodata -> cb.text
+```
+
+## Diagnostics
+
+The planner reports errors (nonzero exit) with source locations and a root
+path where applicable:
+
+- unknown root symbol or unresolved alias/reference,
+- imported symbol not placed in a named region,
+- unclassified or ambiguous region (requires explicit placement),
+- parameterized region without explicit emit arguments,
+- unknown image section name (expected `text`, `rodata`, `data`, `bss`).
+
+## Compatibility
+
+- Zero-byte imports, manual `emit`, `emit_once`, custom layouts, and existing
+  `--prune` behavior are preserved.
+- Startup regions (`std/host_exe.asm`, `header_wx`, `start_main`) may be emitted
+  manually alongside a linked image; they remain live with `--prune` (#252).
+- Manual placement before the first `emit image.<section>` takes precedence and
+  is skipped by the planner.

@@ -163,7 +163,7 @@ run_gc:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let ctx @ abi.s0, fmt @ abi.s1, idx @ abi.s2, lim @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total: u64, end_idx: u64, kept: u64, pruned: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total: u64, end_idx: u64, kept: u64, pruned: u64, link_i: u64, link_n: u64, root_i: u64, root_n: u64, roots_p: u64), align 16
 			t0 = 0
 			mem64[state + sapphire.ST_GC_KEPT] = t0
 			mem64[state + sapphire.ST_GC_PRUNED] = t0
@@ -294,6 +294,53 @@ run_gc:
 					end
 					idx += 1
 				end
+
+				// 2b2. Link plan entry symbols (#329)
+				t0 = mem64[state + sapphire.ST_LINK_LEN]
+				mem64[stack + frame.link_n] = t0
+				t0 = 0
+				mem64[stack + frame.link_i] = t0
+				.gc_link_loop:
+				t0 = mem64[stack + frame.link_i]
+				t1 = mem64[stack + frame.link_n]
+				if t0 >=s t1 then
+					goto .gc_link_done
+				end
+				t1 = sapphire.LP_SIZE
+				t1 *= t0
+				t0 = mem64[state + sapphire.ST_LINK_PLANS]
+				t0 += t1
+				t1 = mem64[t0 + sapphire.LP_ROOTS]
+				mem64[stack + frame.roots_p] = t1
+				t1 = mem64[t0 + sapphire.LP_ROOT_LEN]
+				mem64[stack + frame.root_n] = t1
+				t0 = 0
+				mem64[stack + frame.root_i] = t0
+				.gc_root_loop:
+				t0 = mem64[stack + frame.root_i]
+				t1 = mem64[stack + frame.root_n]
+				if t0 >=s t1 then
+					goto .gc_link_next
+				end
+				t1 = sapphire.LR_SIZE
+				t1 *= t0
+				t0 = mem64[stack + frame.roots_p]
+				t0 += t1
+				a1 = mem64[t0 + sapphire.LR_SYM]
+				if a1 >=s 0 then
+					a0 = ctx
+					invoke mark_sym
+				end
+				t0 = mem64[stack + frame.root_i]
+				t0 += 1
+				mem64[stack + frame.root_i] = t0
+				goto .gc_root_loop
+				.gc_link_next:
+				t0 = mem64[stack + frame.link_i]
+				t0 += 1
+				mem64[stack + frame.link_i] = t0
+				goto .gc_link_loop
+				.gc_link_done:
 
 				// 2c. All address= region base expressions
 				idx = 0

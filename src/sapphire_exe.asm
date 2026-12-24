@@ -96,6 +96,8 @@ include once "core_decl.asm"
 align 4
 include once "core_abi.asm"
 align 4
+include once "linkplan.asm"
+align 4
 include once "shader.asm" as shdr
 emit shir.text
 emit gpu_ir3.text
