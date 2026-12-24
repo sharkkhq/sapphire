@@ -863,7 +863,7 @@ contract _hydro_cb_805
 		// @hydro-input kind=asm path=std/bifrost/drivers/transport.asm ver=1.0.0 blake3=4d6a1ae3b441b63bb42b528724eae61541dede5bb408027e66058cdc6b88fda2
 		// @hydro-input kind=hydro path=std/bifrost/ergo_setup.hydro ver=1.0.0 blake3=4deeb8698f8a7e3e4f1f402a545af46212b753e49bac117e0c1576054a5570b9
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=ca6b9e667b252b600c2807ce7180cf1a80c419cd1b316bd6ac70dfa3bdbc5e82
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=6b23204f893606d96186c1123c4a5a55eb8d8f6e507ac8e3ed20bd9cb51a6aa1
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9952f1bf4a570509374e7bf9f50411bba5ac3d50a61371ffaa3998e372d6d302
 		// @hydro-input kind=asm path=std/gpu/amd/cmd.asm ver=1.0.0 blake3=3485dc803710f520bc7dfab9c35c6751942ceb25e5f23cc824fad823176f27d4
@@ -895,7 +895,7 @@ contract _hydro_cb_805
 		// @hydro-input kind=asm path=std/gpu/nvidia/sass64.asm ver=1.0.0 blake3=605ea2fab7291bdbe1a9ea448217b1071866204226bd1d1002a095394ef5acf7
 		// @hydro-input kind=asm path=std/gpu/shader_ir.asm ver=1.0.0 blake3=22e34ff99f674f9e979442f0d6a2e2b9d6f0eb2229d7b747e1861a80ae8b5618
 		// @hydro-input kind=asm path=std/gpu/types.asm ver=1.0.0 blake3=8b49fe0611ca51674fee3f080c44c7579edb72ef4e5c69d5f68506a30e1c0880
-		// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=57e6ad4f3d0c61fa098a303c5d39b9b95252e261f56edee25a1be5230ad3bd16
+		// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=e956e5c34d6eac6d29f299a3b89a19f5c20ed3ddd065eb74547efae7a39286d6
 		// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
 		// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf
 		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3

@@ -245,8 +245,8 @@ end
 
 function _mex_decode_vertices(buf: *const u8, hdr: *const mex.MexHeader, st: *const MexStreams, dst_verts: *three.Vertex): i32
 	local chunks_base: usize = (buf as usize) + (st.vchunks_sec.byte_off as usize)
-	local vpos_base: usize = st.vpos_ptr as usize
-	local vattr_base: usize = st.vattr_ptr as usize
+	local positions = st.vpos_ptr as *const mex.MexVpos
+	local attributes = st.vattr_ptr as *const mex.MexVattr
 	local vcnt: u32 = hdr.vertex_count
 
 	for ci in 0 ..< st.vchunks_sec.elem_count do
@@ -257,10 +257,8 @@ function _mex_decode_vertices(buf: *const u8, hdr: *const mex.MexHeader, st: *co
 		end
 		for vi in 0 ..< chunk.vertex_count do
 			local gv: u32 = chunk.first_vertex + vi
-			local vp: mex.MexVpos
-			local _vp = smem.copy((&vp) as *u8, (vpos_base + ((gv as usize) * sizeof(mex.MexVpos))) as *const u8, sizeof(mex.MexVpos))
 			local dpos: mex.MexDecodedPos
-			local drc = mex.mex_lattice_decode_pos(&chunk, &vp, hdr.scale_f32, &dpos)
+			local drc = mex.mex_lattice_decode_pos(&chunk, &positions[gv as usize], hdr.scale_f32, &dpos)
 			if drc ~= mex.MEX_OK then
 				return _map_mex_err(drc)
 			end
@@ -271,8 +269,7 @@ function _mex_decode_vertices(buf: *const u8, hdr: *const mex.MexHeader, st: *co
 			local u: f32 = 0.0
 			local v: f32 = 0.0
 			if st.has_vattr ~= 0 then
-				local va: mex.MexVattr
-				local _va = smem.copy((&va) as *u8, (vattr_base + ((gv as usize) * sizeof(mex.MexVattr))) as *const u8, sizeof(mex.MexVattr))
+				local va = &attributes[gv as usize]
 				local qf: mex.MexQuatFrame
 				mex.mex_unpack_qtangent32(va.qtangent32, &qf)
 				// Column 2 of orthonormal TBN rotation matrix R(q) -> unit normal (nx, ny, nz)

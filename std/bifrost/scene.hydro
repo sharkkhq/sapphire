@@ -1403,12 +1403,8 @@ end
 // Pack sNaN-safe finite RGBA8 (0xAABBGGRR: R=[7:0], G=[15:8], B=[23:16], A=[31:24]) + 24-bit pick_offset into Vertex (nw, cr, cg)
 export function vertex_set_rgba_pick(v: *Vertex, rgba_u32: u32, pick_offset: u32)
 	if v == nil then return end
-	local r8 = (rgba_u32 & 0xFF) as f32
-	local g8 = ((rgba_u32 >> 8) & 0xFF) as f32
-	local b8 = ((rgba_u32 >> 16) & 0xFF) as f32
-	local a8 = ((rgba_u32 >> 24) & 0xFF) as f32
-	v.nw = r8 + g8 * 256.0
-	v.cr = b8 + a8 * 256.0
+	v.nw = (rgba_u32 & 0xFFFF) as f32
+	v.cr = (rgba_u32 >> 16) as f32
 	v.cg = (pick_offset & 0xFFFFFF) as f32
 end
 
@@ -1825,10 +1821,10 @@ export function static_batch_add(sb: *StaticBatch, src_geo: *const Geometry, xfo
 	if sb == nil or src_geo == nil or src_geo.vb_cpu == 0 then
 		return bt.ERR_INVALID
 	end
-	if sb.vert_count + src_geo.vert_count > sb.max_verts then
+	if sb.vert_count > sb.max_verts or src_geo.vert_count > sb.max_verts - sb.vert_count then
 		return bt.ERR_OOM
 	end
-	if sb.idx_count + src_geo.idx_count > sb.max_indices then
+	if sb.idx_count > sb.max_indices or src_geo.idx_count > sb.max_indices - sb.idx_count then
 		return bt.ERR_OOM
 	end
 
@@ -1837,6 +1833,8 @@ export function static_batch_add(sb: *StaticBatch, src_geo: *const Geometry, xfo
 	local dst_vs = sb.vb_cpu as *Vertex
 	local rgba = (tint_pick & 0xFFFFFFFF) as u32
 	local pick_off = (tint_pick >> 32) as u32
+	local tint: Vertex
+	vertex_set_rgba_pick(&tint, rgba, pick_off)
 	local max_r2 = sb.bound_radius * sb.bound_radius
 
 	// Exact 3x3 cofactor matrix cof(xform_3x3) hoisted outside the vertex loop so non-uniform scales never skew normals!
@@ -1904,13 +1902,16 @@ export function static_batch_add(sb: *StaticBatch, src_geo: *const Geometry, xfo
 		dv.nx = nx
 		dv.ny = ny
 		dv.nz = nz
-		dv.nw = sv.nw
-		dv.u  = sv.u
-		dv.v  = sv.v
-		dv.cr = sv.cr
-		dv.cg = sv.cg
-		if rgba ~= 0 or pick_off ~= 0 then
-			vertex_set_rgba_pick(dv, rgba, pick_off)
+		dv.u = sv.u
+		dv.v = sv.v
+		if tint_pick ~= 0 then
+			dv.nw = tint.nw
+			dv.cr = tint.cr
+			dv.cg = tint.cg
+		else
+			dv.nw = sv.nw
+			dv.cr = sv.cr
+			dv.cg = sv.cg
 		end
 		local r2 = px * px + py * py + pz * pz
 		if r2 > max_r2 then
@@ -2771,23 +2772,19 @@ end
 
 function heap_sift_down(items: *DrawSortItem, root_in: u32, count: u32)
 	local root = root_in
-	while true do
-		local left = root * 2 + 1
-		if left >= count then break end
-		local largest = root
-		if items[left as usize].key > items[largest as usize].key then
-			largest = left
+	local saved = items[root as usize]
+	// Promote one child per level; keep the left child on ties.
+	while root < count / 2 do
+		local child = root * 2 + 1
+		local right = child + 1
+		if right < count and items[right as usize].key > items[child as usize].key then
+			child = right
 		end
-		local right = left + 1
-		if right < count and items[right as usize].key > items[largest as usize].key then
-			largest = right
-		end
-		if largest == root then break end
-		local tmp = items[root as usize]
-		items[root as usize]    = items[largest as usize]
-		items[largest as usize] = tmp
-		root = largest
+		if items[child as usize].key <= saved.key then break end
+		items[root as usize] = items[child as usize]
+		root = child
 	end
+	if root ~= root_in then items[root as usize] = saved end
 end
 
 export function sort_draw_items(items: *DrawSortItem, count: u32)
@@ -3235,7 +3232,7 @@ function build_frame_uniform_tail(out: *FrameUniformTail, scene: *const Scene, c
 	end
 end
 
-function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, tail: *const FrameUniformTail, node_id: u32)
+function pack_draw_ubo(u: *DrawUniforms, nd: *const SceneNode, vp: *const Mat4, tail: *const FrameUniformTail)
 	// Strictly sequential +0..255 writes (write-combining friendly for GPU upload slabs!)
 	if nd.instance_map_width ~= 0 then
 		local matrix = (&u.mvp[0]) as *Mat4
@@ -3406,7 +3403,7 @@ function alloc_node_ubo(self: *Renderer, nd: *const SceneNode, vp: *const Mat4, 
 	local off = ubo_base + self.ubo_cursor
 	self.ubo_cursor = self.ubo_cursor + UBO_STRIDE
 	local ubo_cpu = (self.ubo_slab.cpu_va + off) as *DrawUniforms
-	pack_draw_ubo(ubo_cpu, nd, vp, tail, nd.pick_id)
+	pack_draw_ubo(ubo_cpu, nd, vp, tail)
 	return self.ubo_slab.gpu_va + off
 end
 
@@ -3785,6 +3782,8 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 			bf.end_pass(cmd)
 			return bt.ERR_OOM
 		end
+		// The sort key is dead. Retain the exact binding for the pick replay.
+		if use_2pass_pick ~= 0 then buf[k as usize].key = ubo_va end
 		rc = emit_node_draw(buf[k as usize].aux, cmd, nd, &pipe, ubo_va)
 		if rc ~= bt.OK then
 			bf.end_pass(cmd)
@@ -3853,12 +3852,7 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 		for k in 0 ..< opq_cnt do
 			local ni = buf[k as usize].node_id
 			local nd = &scene.nodes[ni as usize]
-			local ubo_va = alloc_node_ubo(self, nd, &cam.vp, &tail, ubo_base, ubo_limit)
-			if ubo_va == 0 then
-				bf.end_pass(cmd)
-				return bt.ERR_OOM
-			end
-			rc = emit_node_draw(buf[k as usize].aux, cmd, nd, &self.pick_pipe, ubo_va)
+			rc = emit_node_draw(buf[k as usize].aux, cmd, nd, &self.pick_pipe, buf[k as usize].key)
 			if rc ~= bt.OK then
 				bf.end_pass(cmd)
 				return rc

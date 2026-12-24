@@ -263,6 +263,14 @@ export function run_game_scene(dev: *bt.Device, bundles: *const GameBundles, scr
 	three.mat4_trs(&xf, &pos, &rot, &scl)
 	if three.static_batch_add(&sb, &floor_plane, &xf, (0xFF389048 as u64) | ((1 as u64) << 32)) ~= bt.OK then return 16 end
 
+	local oversized = unit_box
+	oversized.vert_count = 0xFFFFFFFF
+	if three.static_batch_add(&sb, &oversized, &xf, 0) ~= bt.ERR_OOM then return 151 end
+	oversized = unit_box
+	oversized.idx_count = 0xFFFFFFFF
+	if three.static_batch_add(&sb, &oversized, &xf, 0) ~= bt.ERR_OOM then return 152 end
+	if sb.vert_count ~= floor_plane.vert_count or sb.idx_count ~= floor_plane.idx_count then return 153 end
+
 	// Placement 2: Hero target cube (bright red RGBA: R=0xE8, G=0x40, B=0x30, A=0xFF; pick_offset = 7 -> 0x00420007)
 	pos = { x = 0.0, y = 0.5, z = 0.0 }
 	scl = { x = 1.4, y = 1.4, z = 1.4 }

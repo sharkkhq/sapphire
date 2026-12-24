@@ -450,30 +450,28 @@ decode:
 						res = 0
 						goto .fd_done
 					end
-					// n = len >> 3; half = n << 2 (4*n)
-					a0 := len
-					a0 >>= 3
-					a1 := a0
-					a1 <<= 2
-					a2 = 0
-					a3 = 0
-					// a2 = src lo offset (i*4), a3 = dst offset (i*8)
-					while a2 <u a1 do
-						t0 = mem32[src + a2]
-						mem32[dst + a3] = t0
-						t1 := a2
-						t1 += a1
-						t0 = mem32[src + t1]
-						t1 := a3
-						t1 += 4
-						mem32[dst + t1] = t0
-						a2 += 4
-						a3 += 8
+					// Walk both planes in parallel, then copy the incomplete block.
+					a1 := len
+					a1 &= -8
+					len -= a1
+					a1 >>= 1
+					a0 := src
+					a0 += a1
+					while src <u a0 do
+						t0 = mem32[src]
+						t1 = mem32[src + a1]
+						mem32[dst] = t0
+						mem32[dst + 4] = t1
+						src += 4
+						dst += 8
 					end
-					while a3 <u len do
-						t0 = mem8[src + a3]
-						mem8[dst + a3] = t0
-						a3 += 1
+					src += a1
+					while len >u 0 do
+						t0 = mem8[src]
+						mem8[dst] = t0
+						src += 1
+						dst += 1
+						len -= 1
 					end
 					res = 1
 				when fmt.FACADE_BCN_16B then
@@ -481,30 +479,28 @@ decode:
 						res = 0
 						goto .fd_done
 					end
-					// n = len >> 4; half = n << 3 (8*n)
-					a0 := len
-					a0 >>= 4
-					a1 := a0
-					a1 <<= 3
-					a2 = 0
-					a3 = 0
-					// a2 = src lo offset (i*8), a3 = dst offset (i*16)
-					while a2 <u a1 do
-						t0 = mem64[src + a2]
-						mem64[dst + a3] = t0
-						t1 := a2
-						t1 += a1
-						t0 = mem64[src + t1]
-						t1 := a3
-						t1 += 8
-						mem64[dst + t1] = t0
-						a2 += 8
-						a3 += 16
+					// Walk both planes in parallel, then copy the incomplete block.
+					a1 := len
+					a1 &= -16
+					len -= a1
+					a1 >>= 1
+					a0 := src
+					a0 += a1
+					while src <u a0 do
+						t0 = mem64[src]
+						t1 = mem64[src + a1]
+						mem64[dst] = t0
+						mem64[dst + 8] = t1
+						src += 8
+						dst += 16
 					end
-					while a3 <u len do
-						t0 = mem8[src + a3]
-						mem8[dst + a3] = t0
-						a3 += 1
+					src += a1
+					while len >u 0 do
+						t0 = mem8[src]
+						mem8[dst] = t0
+						src += 1
+						dst += 1
+						len -= 1
 					end
 					res = 1
 				else

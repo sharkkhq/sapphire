@@ -630,6 +630,27 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 	ptd.key_ptr = p_bc7; ptd.key_len = cstr_len(p_bc7) as u32; ptd.mip_level = 0; ptd.out_tex = &tex_bc7
 	if epack.pack_load_tex(&st.pack, &ptd) ~= bt.OK then out.err_code = 48; return 48 end
 	out.fmt_bc7 = tex_bc7.format
+	// Native tightly packed BC7 needs only the Corphish workspace.
+	if tex_bc7.format == bt.FMT_BC7 and tex_bc7.pitch == 128 then
+		local md: tex.TexMipDesc
+		if tex.get_mip_desc(tex_bc7_p_buf, tex_bc7_p_len, &thdr, 0, &md) ~= tex.OK then return 170 end
+		local need = tex.tex_corphish_dec_scratch(tex_bc7_p_buf, tex_bc7_p_len, &md) as u64
+		if need == 0 or need > 1048576 then return 171 end
+		local direct: bt.Texture
+		local upload: epack.TexUploadDesc = {
+			dev = dev, tex_buf = tex_bc7_p_buf, tex_len = tex_bc7_p_len as u64,
+			mem_flags = ptd.mem_flags, scratch = scratch_a, scratch_cap = need,
+			out_tex = &direct, ..0
+		}
+		if epack.tex_load_memory(&upload) ~= bt.OK then return 172 end
+		local pixels = direct.cpu_va as *const u8
+		for i in 0 ..< bc7_p_blk_len do
+			if pixels[i] ~= blk_bc7_pat[i] then return 173 end
+		end
+		if bf.free_texture(dev, &direct) ~= bt.OK then return 174 end
+		upload.scratch_cap = need - 1
+		if epack.tex_load_memory(&upload) ~= bt.ERR_OOM then return 175 end
+	end
 
 	ptd.key_ptr = p_bc4; ptd.key_len = cstr_len(p_bc4) as u32; ptd.mip_level = 0; ptd.out_tex = &tex_bc4
 	if epack.pack_load_tex(&st.pack, &ptd) ~= bt.OK then out.err_code = 49; return 49 end

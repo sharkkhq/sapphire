@@ -522,16 +522,23 @@ function _upload_level(desc: *const TexUploadDesc, hdr: *const tex.TexHeader, in
 		dec_need = _align64(bytes)
 	end
 
-	// Decode straight into an exactly matching single-level mapping when scratch is unavailable.
-	if not decode and dec_need == 0 and desc.out_tex.mip_levels <= 1 and desc.out_tex.pitch == layout.row_pitch_bytes and (desc.scratch == nil or desc.scratch_cap < raw_need) then
-		trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &md, desc.out_tex.cpu_va as *u8, layout.total_bytes as usize, nil)
-		return _map_tex_err(trc)
-	end
-	local rgba_need: u64 = 0
-	if decode then rgba_need = _align64((layout.width as u64) * (layout.height as u64) * 4) end
-	if desc.scratch == nil or desc.scratch_cap < raw_need + rgba_need + dec_need then return bt.ERR_OOM end
+	// Exact linear mappings need only codec workspace, not a staged copy of the mip.
 	local raw = desc.scratch
-	local rgba = ((raw as usize) + (raw_need as usize)) as *u8
+	local rgba_need: u64 = 0
+	if decode then
+		rgba_need = _align64((layout.width as u64) * (layout.height as u64) * 4)
+	else
+		local target: bt.MipLayout
+		local rc = bf.tex_mip_layout(desc.dev, desc.out_tex, level, &target)
+		if rc ~= bt.OK then return rc end
+		if (target.flags == bt.MIP_LAYOUT_LINEAR or desc.out_tex.mip_levels <= 1) and target.pitch == layout.row_pitch_bytes and target.size_bytes == (layout.total_bytes as u64) then
+			raw = (desc.out_tex.cpu_va + target.byte_off) as *u8
+			raw_need = 0
+		end
+	end
+	local required = raw_need + rgba_need + dec_need
+	if required ~= 0 and (desc.scratch == nil or desc.scratch_cap < required) then return bt.ERR_OOM end
+	local rgba = ((desc.scratch as usize) + (raw_need as usize)) as *u8
 	local request: tex.TexDecodeMipReq = {
 		buf = desc.tex_buf, len = desc.tex_len as usize, desc = &md,
 		dst = raw, dst_cap = layout.total_bytes as usize,
@@ -539,7 +546,7 @@ function _upload_level(desc: *const TexUploadDesc, hdr: *const tex.TexHeader, in
 		scratch_cap = dec_need as usize
 	}
 	trc = tex.decode_mip_ex(&request)
-	if trc ~= tex.OK then return _map_tex_err(trc) end
+	if trc ~= tex.OK or raw_need == 0 then return _map_tex_err(trc) end
 	local up: bt.TexMipUpload = {
 		src_ptr = raw as u64, src_pitch = layout.row_pitch_bytes, mip_level = level, ..0
 	}

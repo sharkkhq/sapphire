@@ -867,6 +867,18 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 
 	// ---- Issue #254: On-demand 2x2 scissored CPU picking (BACKEND_CPU only) ----
 	if is_amd == 0 then
+		// Two opaque draws, exactly two uniform slots for both passes together.
+		local slot_bytes = st.renderer.ubo_slot_bytes
+		st.renderer.ubo_slot_bytes = 2 * ergo.UBO_STRIDE
+		st.renderer.max_mrts = 1
+		st.renderer.pick_pipe = pipe_pick_only_tex
+		if st.renderer:render_to_target(&st.scene, &st.cam, pack_handle(&col_tex.handle), &fence) ~= bt.OK then return 101 end
+		if bf.wait(&st.dev, &fence, 5000000000) ~= bt.OK then return 102 end
+		if hash_tex_u32(pick_tex.cpu_va, pick_tex.pitch, 64, 64) ~= rep.pick_hash then return 103 end
+		st.renderer.ubo_slot_bytes = slot_bytes
+		st.renderer.max_mrts = 2
+		st.renderer.pick_pipe = pipe_tex_pick
+
 		// Clear pick_tex to prove main pass runs 1-MRT BGRA8 only!
 		for y in 0 ..< 64 do
 			local row = (pick_tex.cpu_va + (y as u64) * (pick_tex.pitch as u64)) as *u32

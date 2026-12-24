@@ -1559,33 +1559,31 @@ export function particle_build_billboards(sys: *const ParticleSystem, desc: *con
 		local py = pt.pos.y
 		local pz = pt.pos.z
 
+		local tint: three.Vertex
+		three.vertex_set_rgba_pick(&tint, rgba, pick_off)
 		dst_vs[vb + 0] = {
 			px = px - rx - ux, py = py - ry - uy, pz = pz - rz - uz, pw = 1.0,
-			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = 0.0,
-			u = 0.0, v = 0.0, cr = 0.0, cg = 0.0
+			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = tint.nw,
+			u = 0.0, v = 0.0, cr = tint.cr, cg = tint.cg
 		}
-		three.vertex_set_rgba_pick(&dst_vs[vb + 0], rgba, pick_off)
 
 		dst_vs[vb + 1] = {
 			px = px + rx - ux, py = py + ry - uy, pz = pz + rz - uz, pw = 1.0,
-			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = 0.0,
-			u = 1.0, v = 0.0, cr = 0.0, cg = 0.0
+			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = tint.nw,
+			u = 1.0, v = 0.0, cr = tint.cr, cg = tint.cg
 		}
-		three.vertex_set_rgba_pick(&dst_vs[vb + 1], rgba, pick_off)
 
 		dst_vs[vb + 2] = {
 			px = px + rx + ux, py = py + ry + uy, pz = pz + rz + uz, pw = 1.0,
-			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = 0.0,
-			u = 1.0, v = 1.0, cr = 0.0, cg = 0.0
+			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = tint.nw,
+			u = 1.0, v = 1.0, cr = tint.cr, cg = tint.cg
 		}
-		three.vertex_set_rgba_pick(&dst_vs[vb + 2], rgba, pick_off)
 
 		dst_vs[vb + 3] = {
 			px = px - rx + ux, py = py - ry + uy, pz = pz - rz + uz, pw = 1.0,
-			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = 0.0,
-			u = 0.0, v = 1.0, cr = 0.0, cg = 0.0
+			nx = basis_n.x, ny = basis_n.y, nz = basis_n.z, nw = tint.nw,
+			u = 0.0, v = 1.0, cr = tint.cr, cg = tint.cg
 		}
-		three.vertex_set_rgba_pick(&dst_vs[vb + 3], rgba, pick_off)
 
 		local ib: usize = (i as usize) * 6
 		dst_ix[ib + 0] = vbase + 0
