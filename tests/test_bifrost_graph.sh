@@ -338,6 +338,14 @@ function test_transient_aliasing(h: *Harness): i32
 end
 
 // Test 5: Exact bt.BARRIER_* planning, RAR 0-barrier, redundant barrier elision & Bifrost SIM execution
+function visit_pass(cmd: *bt.Cmd, pass: *const rg.Pass, user: u64): i32
+	local cursor = user as *u32
+	if pass.exec_order ~= cursor[0] then return bt.ERR_INVALID end
+	if cursor[0] == cursor[1] then return bt.ERR_OOM end
+	cursor[0] += 1
+	return bt.OK
+end
+
 function test_barriers_and_sim(h: *Harness): i32
 	local g: rg.Graph
 	local p: rg.Plan
@@ -422,15 +430,15 @@ function test_barriers_and_sim(h: *Harness): i32
 	local ib: bt.Buffer = { ..0 }
 	if bf.new_buffer(&h.dev, &ib_desc, &ib) ~= bt.OK then return 532 end
 	if bf.begin(&h.dev, &h.cmd, &ib) ~= bt.OK then return 533 end
-	local i: u32 = 0
-	while i < p.order_count do
-		local pid = h.order[i]
-		local bmask = h.passes[pid].before_barrier
-		if bmask ~= 0 then
-			if bf.barrier(&h.cmd, bmask) ~= bt.OK then return 534 end
-		end
-		i = i + 1
-	end
+	local cursor: [2]u32
+	cursor[0] = 0
+	cursor[1] = 0xFFFFFFFF
+	if g:record(&h.cmd, visit_pass, (&cursor[0]) as u64) ~= bt.OK or cursor[0] ~= 6 then return 534 end
+	cursor[0] = 0
+	cursor[1] = 1
+	if g:record(&h.cmd, visit_pass, (&cursor[0]) as u64) ~= bt.ERR_OOM or cursor[0] ~= 1 then return 552 end
+	if g:reset() ~= bt.OK then return 553 end
+	if g:record(&h.cmd, visit_pass, (&cursor[0]) as u64) ~= bt.ERR_INVALID then return 554 end
 	if bf.finish(&h.cmd) ~= bt.OK then return 539 end
 	local fence: bt.Fence = { ..0 }
 	if bf.submit(&h.dev, bt.QUEUE_GFX, &h.cmd, &fence) ~= bt.OK then return 535 end
@@ -544,6 +552,7 @@ _start:
 emit osproc.text
 emit bf.core
 emit rg.text
+emit rg.recording
 emit gt.text
 
 align 4096

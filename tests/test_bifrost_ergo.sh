@@ -1289,6 +1289,20 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 		return 48
 	end
 
+	local delta: sc.Vec3 = { x = 2.0, ..0 }
+	local index: u32 = 1
+	local targets: [2]anim.MorphTarget
+	targets[0] = { positions = &delta, normals = &delta, count = 1, weight = 0.5, ..0 }
+	targets[1] = { positions = &delta, indices = &index, count = 1, weight = -0.25, ..0 }
+	dst_v.px = 9.0
+	if anim.morph_vertices(&src_v, &dst_v, 1, &targets[0], 2) ~= bt.ERR_INVALID or dst_v.px ~= 9.0 then return 198 end
+	index = 0
+	if anim.morph_vertices(&src_v, &dst_v, 1, &targets[0], 2) ~= bt.OK then return 199 end
+	if dst_v.px ~= 1.5 or src_v.px ~= 1.0 or dst_v.cr ~= 1.0 then return 200 end
+	if f32_abs(dst_v.nx - 0.7071) > 0.001 or f32_abs(dst_v.ny - 0.7071) > 0.001 then return 201 end
+	sdesc.src_verts = &dst_v
+	if anim.skin_deform_vertices_cpu(&sdesc) ~= bt.OK or f32_abs(dst_v.px - 1.5) > 0.02 then return 202 end
+
 	// ---- 6. Camera & Raycasting ----
 	st.cam:orthographic(5.0, 5.0, 0.1, 50.0)
 	st.cam:set_reverse_z(1)

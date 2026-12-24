@@ -93,6 +93,15 @@ export struct SkinVertWeight
 end
 const assert(sizeof(SkinVertWeight) == 24)
 
+export struct MorphTarget
+	positions: *const three.Vec3
+	normals: *const three.Vec3
+	indices: *const u32
+	count: u32
+	weight: f32
+end
+const assert(sizeof(MorphTarget) == 32)
+
 export struct SkinDeformDesc
 	src_verts:    *const three.Vertex
 	skin_weights: *const SkinVertWeight
@@ -794,6 +803,62 @@ export function skin_pack_rgba32f_tex(mats: *const three.Mat4, count: u32, dst_r
 		dst_rgba32f[r3_base + off + 3] = 1.0
 	end
 	return count
+end
+
+// Apply relative deltas before skinning. Source and destination may be identical.
+export function morph_vertices(src: *const three.Vertex, dst: *three.Vertex, vertices: u32, targets: *const MorphTarget, count: u32): i32
+	if src == nil or dst == nil or (count ~= 0 and targets == nil) then return ERR_INVALID end
+	local normals = false
+	for i in 0 ..< count do
+		local target = &targets[i]
+		if not _f32_is_finite(target.weight) then return ERR_INVALID end
+		if target.weight == 0.0 then continue end
+		if target.positions == nil and target.normals == nil then return ERR_INVALID end
+		if target.normals ~= nil then normals = true end
+		if target.indices == nil then
+			if target.count ~= vertices then return ERR_INVALID end
+		else
+			for j in 0 ..< target.count do
+				if target.indices[j] >= vertices then return ERR_INVALID end
+			end
+		end
+	end
+	if (src as u64) ~= (dst as u64) then
+		for i in 0 ..< vertices do dst[i] = src[i] end
+	end
+	for i in 0 ..< count do
+		local target = &targets[i]
+		local weight = target.weight
+		if weight == 0.0 then continue end
+		for j in 0 ..< target.count do
+			local index = j
+			if target.indices ~= nil then index = target.indices[j] end
+			local v = &dst[index]
+			if target.positions ~= nil then
+				local p = &target.positions[j]
+				v.px += weight * p.x
+				v.py += weight * p.y
+				v.pz += weight * p.z
+			end
+			if target.normals ~= nil then
+				local n = &target.normals[j]
+				v.nx += weight * n.x
+				v.ny += weight * n.y
+				v.nz += weight * n.z
+			end
+		end
+	end
+	if normals then
+		for i in 0 ..< vertices do
+			local v = &dst[i]
+			local n: three.Vec3 = { x = v.nx, y = v.ny, z = v.nz }
+			if not _normalize_axis(&n) then return ERR_INVALID end
+			v.nx = n.x
+			v.ny = n.y
+			v.nz = n.z
+		end
+	end
+	return OK
 end
 
 // Linear blend skinning transforming positions + normals (cofactor-safe for non-uniform bone scales)

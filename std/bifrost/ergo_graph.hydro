@@ -12,6 +12,7 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
 
 export const INVALID_INDEX: u32 = 0xFFFFFFFF
 
@@ -153,8 +154,9 @@ export struct Graph
 	pass_count:     u32
 	use_cap:        u32
 	use_count:      u32
+	compiled:       *Plan
 end
-const assert(sizeof(Graph) == 48)
+const assert(sizeof(Graph) == 56)
 
 export struct Plan
 	order:                     *u32
@@ -177,8 +179,9 @@ export struct Plan
 	_pad0:                     u32
 	peak_transient_bytes:      u64
 	unaliased_transient_bytes: u64
+	owner:                     *Graph
 end
-const assert(sizeof(Plan) == 104)
+const assert(sizeof(Plan) == 112)
 
 region text
 
@@ -414,6 +417,7 @@ export function Graph.init(
 	if resource_cap > 0 and resources == nil then return bt.ERR_INVALID end
 	if pass_cap > 0 and passes == nil then return bt.ERR_INVALID end
 	if use_cap > 0 and uses == nil then return bt.ERR_INVALID end
+	self.compiled = nil
 	self.resources = resources
 	self.resource_cap = resource_cap
 	self.resource_count = 0
@@ -428,6 +432,7 @@ end
 
 export function Graph.reset(self: *Graph): i32
 	if self == nil then return bt.ERR_INVALID end
+	self.compiled = nil
 	self.resource_count = 0
 	self.pass_count = 0
 	self.use_count = 0
@@ -443,6 +448,7 @@ export function Graph.add_resource(self: *Graph, desc: *const ResourceDesc, out_
 		return bt.ERR_OVERFLOW
 	end
 	local id = self.resource_count
+	self.compiled = nil
 	self.resource_count = id + 1
 
 	local clean = desc[0]
@@ -512,6 +518,7 @@ export function Graph.add_pass(self: *Graph, desc: *const PassDesc, out_id: *u32
 		return bt.ERR_OVERFLOW
 	end
 	local id = self.pass_count
+	self.compiled = nil
 	self.pass_count = id + 1
 	self.passes[id] = {
 		queue = desc.queue,
@@ -544,6 +551,7 @@ export function Graph.add_use(self: *Graph, pass: u32, resource: u32, stage: u32
 		eff_stage = _default_stage(self.passes[pass].queue, access)
 	end
 	local idx = self.use_count
+	self.compiled = nil
 	self.use_count = idx + 1
 	self.uses[idx] = {
 		pass = pass,
@@ -587,6 +595,17 @@ end
 
 export function Graph.compile(self: *Graph, plan: *Plan, scratch: *u8, scratch_size: u64): i32
 	if self == nil or plan == nil then return bt.ERR_INVALID end
+	self.compiled = nil
+	plan.owner = nil
+	local rc = _compile(self, plan, scratch, scratch_size)
+	if rc == bt.OK then
+		plan.owner = self
+		self.compiled = plan
+	end
+	return rc
+end
+
+function _compile(self: *Graph, plan: *Plan, scratch: *u8, scratch_size: u64): i32
 	local p_count = self.pass_count
 	local r_count = self.resource_count
 	local u_count = self.use_count
@@ -1471,6 +1490,30 @@ export function Graph.compile(self: *Graph, plan: *Plan, scratch: *u8, scratch_s
 		ex_idx = ex_idx + 1
 	end
 
+	return bt.OK
+end
+
+end
+
+region recording
+
+// Serialize the compiled passes onto one begun command stream. Submission stays explicit.
+export function Graph.record(self: *Graph, cmd: *bt.Cmd, visit: function(*bt.Cmd, *const Pass, u64): i32, user: u64): i32
+	if self == nil or cmd == nil or visit == nil then return bt.ERR_INVALID end
+	local plan = self.compiled
+	if plan == nil or plan.owner ~= self then return bt.ERR_INVALID end
+	for i in 0 ..< plan.order_count do
+		local id = plan.order[i]
+		if id >= self.pass_count then return bt.ERR_INVALID end
+		local pass = &self.passes[id]
+		if pass.live == 0 or pass.exec_order ~= i then return bt.ERR_INVALID end
+		if pass.before_barrier ~= 0 then
+			local rc = bf.barrier(cmd, pass.before_barrier)
+			if rc ~= bt.OK then return rc end
+		end
+		local status = visit(cmd, pass, user)
+		if status ~= bt.OK then return status end
+	end
 	return bt.OK
 end
 

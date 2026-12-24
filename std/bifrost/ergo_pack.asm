@@ -5882,7 +5882,7 @@ contract _hydro_cb_369
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=1019de04db488dd5a802604d91a5d88f09661d70a4513975df90a032544d3553
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
-		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=cafc79e8922162714b117dd330118478bdff4ea758542c32d95058c23e9989b3
+		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=c3451accaabe5f7e23a7fa3098c71f7230e539375a006193438304cc723d6f23
 		// @hydro-input kind=hydro path=std/bifrost/ergo_pack.hydro ver=1.0.0 blake3=111f179c5ab90af22ce0512c0bb849433fc70418856151a6e3737bda8ed963d3
 		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=a8c3ea65ba06102eab7ba8b18f0e5ffedf63535cce41514c5e6235f57ebf966c
 		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=3349d8b52454005ce43ae1e78468d97d03597d36f827315dc61a1236297fbb8f
