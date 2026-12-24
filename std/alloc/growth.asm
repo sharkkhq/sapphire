@@ -27,7 +27,71 @@ contract next_capacity
 	stack_net 0
 end
 
+// hydro: function required_bytes(count: usize, stride: usize, prefix: usize): usize
+contract required_bytes
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_net 0
+end
+
+// hydro: function align_up(bytes: usize, alignment: usize): usize
+contract align_up
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_net 0
+end
+
 region text, align=16
+
+// Zero means an empty request, invalid stride or overflow.
+required_bytes:
+	do
+		let count @ abi.arg0, stride @ abi.arg1, prefix @ abi.arg2
+		let result @ abi.ret0, high @ abi.t0
+		if stride == 0 then
+			result = 0
+			ret
+		end
+		high = umulh(count, stride)
+		if high ~= 0 then
+			result = 0
+			ret
+		end
+		result := count
+		result *= stride
+		result += prefix
+		if result <u prefix then
+			result = 0
+		end
+		ret
+	end
+
+align_up:
+	do
+		let bytes @ abi.arg0, alignment @ abi.arg1, result @ abi.ret0
+		let mask @ abi.t0, rounded @ abi.t1
+		mask = alignment
+		mask -= 1
+		rounded = mask
+		rounded &= alignment
+		if rounded ~= 0 then
+			result = 0
+			ret
+		end
+		rounded = bytes
+		rounded += mask
+		if rounded <u bytes then
+			result = 0
+			ret
+		end
+		mask = 0
+		mask -= alignment
+		rounded &= mask
+		result = rounded
+		ret
+	end
 
 next_capacity:
 	do

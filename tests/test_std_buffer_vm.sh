@@ -281,6 +281,30 @@ _start:
 				invoke fail
 			end
 
+			a0 = 3
+			a1 = 8
+			a2 = 16
+			invoke growth.required_bytes
+			if r0 ~= 40 then
+				a0 = 110
+				invoke fail
+			end
+			a0 = -1
+			a1 = 1
+			a2 = 2
+			invoke growth.required_bytes
+			if r0 ~= 0 then
+				a0 = 111
+				invoke fail
+			end
+			a0 = 19
+			a1 = 3
+			invoke growth.align_up
+			if r0 ~= 0 then
+				a0 = 112
+				invoke fail
+			end
+
 			// B. VmBuffer negative init/destroy cases
 			// ================================================================
 			a0 = 0

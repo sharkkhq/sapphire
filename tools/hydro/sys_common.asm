@@ -751,18 +751,17 @@ grow_out:
 			if t0 <u s_len then
 				goto .ovf
 			end
-			s_ncap := s_ocap
-			if s_ncap == 0 then
-				movi @s_ncap, defs.OUT_INIT_CAP
+			a0 = s_ocap
+			if a0 == 0 then
+				movi @a0, defs.OUT_INIT_CAP
 			end
-			while s_ncap <u t0 do
-				a1 := s_ncap
-				a1 <<= 1
-				if a1 <=u s_ncap then
-					goto .ovf
-				end
-				s_ncap := a1
+			a1 = t0
+			a2 = 1
+			invoke growth.next_capacity
+			if r0 == 0 then
+				goto .ovf
 			end
+			s_ncap = r0
 			a0 := s_ncap
 			invoke sys.mmap_anon
 			s_new := r0

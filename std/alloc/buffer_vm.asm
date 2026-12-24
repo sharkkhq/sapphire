@@ -16,15 +16,7 @@ ERR_RANGE    = -4
 
 alias VmBuffer = lay.VmBuffer
 
-contract _map_size
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.t0, flags
-	stack_max 0
-	stack_net 0
-end
-
-// hydro: function init(b: *VmBuffer, element_bytes: usize, initial_capacity: usize): i64
+// hydro: function init(b: *lay.VmBuffer, element_bytes: usize, initial_capacity: usize): i64
 contract init
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -33,7 +25,7 @@ contract init
 	stack_net 0
 end
 
-// hydro: function destroy(b: *VmBuffer): i64
+// hydro: function destroy(b: *lay.VmBuffer): i64
 contract destroy
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -42,7 +34,7 @@ contract destroy
 	stack_net 0
 end
 
-// hydro: function reset(b: *VmBuffer): i64
+// hydro: function reset(b: *lay.VmBuffer): i64
 contract reset
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -51,7 +43,7 @@ contract reset
 	stack_net 0
 end
 
-// hydro: function len(b: *const VmBuffer): usize
+// hydro: function len(b: *const lay.VmBuffer): usize
 contract len
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -60,7 +52,7 @@ contract len
 	stack_net 0
 end
 
-// hydro: function capacity(b: *const VmBuffer): usize
+// hydro: function capacity(b: *const lay.VmBuffer): usize
 contract capacity
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -69,7 +61,7 @@ contract capacity
 	stack_net 0
 end
 
-// hydro: function data(b: *const VmBuffer): *u8
+// hydro: function data(b: *const lay.VmBuffer): *u8
 contract data
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -78,7 +70,7 @@ contract data
 	stack_net 0
 end
 
-// hydro: function element_bytes(b: *const VmBuffer): usize
+// hydro: function element_bytes(b: *const lay.VmBuffer): usize
 contract element_bytes
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -87,7 +79,7 @@ contract element_bytes
 	stack_net 0
 end
 
-// hydro: function mapped_bytes(b: *const VmBuffer): usize
+// hydro: function mapped_bytes(b: *const lay.VmBuffer): usize
 contract mapped_bytes
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -96,7 +88,7 @@ contract mapped_bytes
 	stack_net 0
 end
 
-// hydro: function ensure_capacity(b: *VmBuffer, required: usize): i64
+// hydro: function ensure_capacity(b: *lay.VmBuffer, required: usize): i64
 contract ensure_capacity
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -105,7 +97,7 @@ contract ensure_capacity
 	stack_net 0
 end
 
-// hydro: function append(b: *VmBuffer, src: *const u8, count: usize): i64
+// hydro: function append(b: *lay.VmBuffer, src: *const u8, count: usize): i64
 contract append
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -114,7 +106,7 @@ contract append
 	stack_net 0
 end
 
-// hydro: function resize(b: *VmBuffer, new_len: usize): i64
+// hydro: function resize(b: *lay.VmBuffer, new_len: usize): i64
 contract resize
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -122,7 +114,7 @@ contract resize
 	stack_net 0
 end
 
-// hydro: function truncate(b: *VmBuffer, new_len: usize): i64
+// hydro: function truncate(b: *lay.VmBuffer, new_len: usize): i64
 contract truncate
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -131,7 +123,7 @@ contract truncate
 	stack_net 0
 end
 
-// hydro: function get(b: *const VmBuffer, index: usize, dst: *u8): i64
+// hydro: function get(b: *const lay.VmBuffer, index: usize, dst: *u8): i64
 contract get
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -140,7 +132,7 @@ contract get
 	stack_net 0
 end
 
-// hydro: function put(b: *VmBuffer, index: usize, src: *const u8): i64
+// hydro: function put(b: *lay.VmBuffer, index: usize, src: *const u8): i64
 contract put
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -149,7 +141,7 @@ contract put
 	stack_net 0
 end
 
-// hydro: function remove(b: *VmBuffer, index: usize): i64
+// hydro: function remove(b: *lay.VmBuffer, index: usize): i64
 contract remove
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -163,29 +155,6 @@ end
 // ============================================================================
 
 region text, align=16
-
-_map_size:
-	do
-		let bytes @ abi.arg0, res @ abi.ret0, t0 @ abi.t0
-
-		if bytes == 0 then
-			res = 0
-			ret
-		end
-		t0 = bytes
-		t0 += 4095
-		if t0 <u bytes then
-			res = 0
-			ret
-		end
-		t0 &= -4096
-		if t0 == 0 then
-			res = 0
-			ret
-		end
-		res = t0
-		ret
-	end
 
 init:
 	do
@@ -369,12 +338,14 @@ ensure_capacity:
 			t0 = cap_s
 			t0 *= elem_s
 			a0 = t0
-			invoke _map_size
+			movi @a1, 4096
+			invoke growth.align_up
 			if res == 0 then
 				cap_s = req_s
 				a0 = req_s
 				a0 *= elem_s
-				invoke _map_size
+				movi @a1, 4096
+				invoke growth.align_up
 				if res == 0 then
 					res = ERR_OVERFLOW
 					goto .ensure_done

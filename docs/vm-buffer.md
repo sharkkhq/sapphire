@@ -11,7 +11,13 @@ compiler/toolchain to inline without pulling any dependency or emitting data.
 
 ```text
 hydro: function next_capacity(old: u64, required: u64, element_bytes: u64): u64
+hydro: function required_bytes(count: usize, stride: usize, prefix: usize): usize
+hydro: function align_up(bytes: usize, alignment: usize): usize
 ```
+
+`required_bytes` computes `prefix + count * stride` with checked addition and
+multiplication. `align_up` rounds to a nonzero power-of-two alignment. Both
+return zero for an empty result, invalid input, or overflow.
 
 `next_capacity(old, required, element_bytes)` returns the new element capacity,
 or `0` on overflow/invalid input. Policy:

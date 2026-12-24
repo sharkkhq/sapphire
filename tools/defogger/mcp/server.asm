@@ -7,6 +7,7 @@
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
+import "std/alloc/growth.asm" as growth
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
@@ -291,6 +292,8 @@ if_arch x86_64
 
 	region text
 	if_arch x86_64
+		emit growth.text
+
 		// _db_ensure(db=rdi, needed=rsi) -> rax=1 ok / 0 oom
 		_db_ensure:
 			do
@@ -305,16 +308,20 @@ if_arch x86_64
 						r0 = 1
 						goto .done
 					end
-					ncap = t0
-					if ncap == 0 then
-						movi @ncap, MCP_INIT_CAP
+					a0 = t0
+					if a0 == 0 then
+						movi @a0, MCP_INIT_CAP
 					end
-					while ncap <u need do
-						ncap <<= 1
-					end
-					// Page-align ncap up to 4096
+					a1 = need
+					a2 = 1
+					invoke growth.next_capacity
+					ncap = r0
 					ncap += 4095
 					ncap &= ~4095
+					if ncap == 0 then
+						r0 = 0
+						goto .done
+					end
 					a0 = mem64[db + DynBuf.ptr]
 					if a0 == 0 then
 						a0 = ncap
@@ -380,6 +387,10 @@ if_arch x86_64
 					old_l = mem64[db + DynBuf.len]
 					a1 = old_l
 					a1 += n
+					if a1 <u old_l then
+						r0 = 0
+						goto .done
+					end
 					a0 = db
 					invoke _db_ensure
 					if r0 == 0 then
@@ -468,13 +479,19 @@ if_arch x86_64
 					t0 = mem64[db + DynBuf.len]
 					mem64[stack + frame.old_l] = t0
 					// Worst-case expansion is 6*n + 2 bytes (\u00XX per byte + quotes)
-					a1 = n
-					a1 <<= 2
-					t1 = n
-					t1 <<= 1
-					a1 += t1
-					a1 += 2
-					a1 += t0
+					a0 = n
+					a1 = 6
+					a2 = t0
+					a2 += 2
+					if a2 <u t0 then
+						r0 = 0
+						goto .done
+					end
+					invoke growth.required_bytes
+					if r0 == 0 then
+						goto .done
+					end
+					a1 = r0
 					a0 = db
 					invoke _db_ensure
 					if r0 == 0 then
@@ -1695,15 +1712,16 @@ if_arch x86_64
 					if a1 <u 256 then
 						a1 = 256
 					end
-					t0 = a1
-					t0 <<= 4
-					t1 = a1
-					t1 <<= 3
-					t0 += t1
-					a0 = ctx
-					a0 += McpCtx.toks
-					a1 := t0
-					invoke _db_ensure
+					a0 = a1
+					a1 = json.JsonToken.SIZE
+					a2 = 0
+					invoke growth.required_bytes
+					if r0 ~= 0 then
+						a0 = ctx
+						a0 += McpCtx.toks
+						a1 = r0
+						invoke _db_ensure
+					end
 					if r0 == 0 then
 						a0 = ctx
 						a1 = -1
