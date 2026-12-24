@@ -742,10 +742,10 @@ contract _hydro_cb_188
 		// @hydro-local post_bake_tex_tables targets const*PostTexSet ergo_post.hydro 223 1 0 0 8 7
 		// @hydro-local post_bake_tex_tables staged PostTables ergo_post.hydro 226 0 0 8 640 2
 		// @hydro-local post_bake_tex_tables sub bt.Buffer ergo_post.hydro 227 0 0 648 48 2
-		// @hydro-local post_bake_tex_tables hdr bt.TexBinding ergo_post.hydro 228 0 0 696 16 2
-		// @hydro-local post_bake_tex_tables bloom_a bt.TexBinding ergo_post.hydro 229 0 0 712 16 2
-		// @hydro-local post_bake_tex_tables bloom_b bt.TexBinding ergo_post.hydro 230 0 0 728 16 2
-		// @hydro-local post_bake_tex_tables binds [2]bt.TexBinding ergo_post.hydro 231 0 0 744 32 2
+		// @hydro-local post_bake_tex_tables hdr bt.TexBinding ergo_post.hydro 228 0 0 696 24 2
+		// @hydro-local post_bake_tex_tables bloom_a bt.TexBinding ergo_post.hydro 229 0 0 720 24 2
+		// @hydro-local post_bake_tex_tables bloom_b bt.TexBinding ergo_post.hydro 230 0 0 744 24 2
+		// @hydro-local post_bake_tex_tables binds [2]bt.TexBinding ergo_post.hydro 231 0 0 768 48 2
 		// @hydro-local post_bake_tex_tables slot u64 ergo_post.hydro 233 1 0 0 8 4
 		// @hydro-local post_bake_tex_tables count u32 ergo_post.hydro 234 1 1 0 4 6
 		// @hydro-local post_bake_tex_tables rc i32 ergo_post.hydro 242 1 1 0 4 6
@@ -758,7 +758,7 @@ contract _hydro_cb_188
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l2: u8[640], l3: u8[48], l4: u8[16], l5: u8[16], l6: u8[16], l7: u8[32]), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l2: u8[640], l3: u8[48], l4: u8[24], l5: u8[24], l6: u8[24], l7: u8[48]), align 16
 					r_s2 := a0
 					r_s0 := a1
 					// @loc ergo_post.hydro:224
@@ -818,6 +818,11 @@ contract _hydro_cb_188
 					// @loc ergo_post.hydro:228
 					addr_stack @t0, frame.l4
 					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					mem64[t1] = t0
+					mem64[t1 + 8] = t0
+					mem64[t1 + 16] = t0
 					t0 := r_s0
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
@@ -832,6 +837,11 @@ contract _hydro_cb_188
 					// @loc ergo_post.hydro:229
 					addr_stack @t0, frame.l5
 					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					mem64[t1] = t0
+					mem64[t1 + 8] = t0
+					mem64[t1 + 16] = t0
 					t0 := r_s0
 					t0 += 48
 					t1 = mem64[stack + frame.e0]
@@ -847,6 +857,11 @@ contract _hydro_cb_188
 					// @loc ergo_post.hydro:230
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e0]
+					mem64[t1] = t0
+					mem64[t1 + 8] = t0
+					mem64[t1 + 16] = t0
 					t0 := r_s0
 					t0 += 96
 					t1 = mem64[stack + frame.e0]
@@ -873,7 +888,8 @@ contract _hydro_cb_188
 					addr_stack @t0, frame.l7
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					t0 <<= 4
+					t1 = 24
+					t0 *= t1
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
@@ -883,12 +899,15 @@ contract _hydro_cb_188
 					mem64[t1] = a0
 					a0 = mem64[t0 + 8]
 					mem64[t1 + 8] = a0
+					a0 = mem64[t0 + 16]
+					mem64[t1 + 16] = a0
 					// @loc ergo_post.hydro:236
 					if r_s0 == 1 then
 						addr_stack @t0, frame.l7
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						t0 <<= 4
+						t1 = 24
+						t0 *= t1
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						mem64[stack + frame.e0] = t0
@@ -898,13 +917,16 @@ contract _hydro_cb_188
 						mem64[t1] = a0
 						a0 = mem64[t0 + 8]
 						mem64[t1 + 8] = a0
+						a0 = mem64[t0 + 16]
+						mem64[t1 + 16] = a0
 					end
 					// @loc ergo_post.hydro:237
 					if r_s0 == 2 then
 						addr_stack @t0, frame.l7
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						t0 <<= 4
+						t1 = 24
+						t0 *= t1
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						mem64[stack + frame.e0] = t0
@@ -914,6 +936,8 @@ contract _hydro_cb_188
 						mem64[t1] = a0
 						a0 = mem64[t0 + 8]
 						mem64[t1 + 8] = a0
+						a0 = mem64[t0 + 16]
+						mem64[t1 + 16] = a0
 					end
 					// @loc ergo_post.hydro:238
 					if r_s0 >=u 3 then
@@ -924,7 +948,8 @@ contract _hydro_cb_188
 							addr_stack @t0, frame.l7
 							mem64[stack + frame.e0] = t0
 							t0 = 1
-							t0 <<= 4
+							t1 = 24
+							t0 *= t1
 							t1 = mem64[stack + frame.e0]
 							t0 += t1
 							mem64[stack + frame.e0] = t0
@@ -934,11 +959,14 @@ contract _hydro_cb_188
 							mem64[t1] = a0
 							a0 = mem64[t0 + 8]
 							mem64[t1 + 8] = a0
+							a0 = mem64[t0 + 16]
+							mem64[t1 + 16] = a0
 						else
 							addr_stack @t0, frame.l7
 							mem64[stack + frame.e0] = t0
 							t0 = 1
-							t0 <<= 4
+							t1 = 24
+							t0 *= t1
 							t1 = mem64[stack + frame.e0]
 							t0 += t1
 							mem64[stack + frame.e0] = t0
@@ -948,6 +976,8 @@ contract _hydro_cb_188
 							mem64[t1] = a0
 							a0 = mem64[t0 + 8]
 							mem64[t1 + 8] = a0
+							a0 = mem64[t0 + 16]
+							mem64[t1 + 16] = a0
 						end
 					end
 					// @loc ergo_post.hydro:242
@@ -958,7 +988,8 @@ contract _hydro_cb_188
 					addr_stack @t0, frame.l7
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					t0 <<= 4
+					t1 = 24
+					t0 *= t1
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					a2 := t0
@@ -14496,15 +14527,15 @@ contract _hydro_cb_188
 
 		// @hydro-provenance v1
 		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=e9a09f5ecf3938f9c6c363a61f48ad391d56377821fe6de9d30f5c4a4d5d78a5
-		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=f2dc50235d0493d4fe0df22181b633da36e19cb4572b5d1c47bb64368e5474f3
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=f66da3475814fb34b1d1da41da270736f8379fbd8bfa395255e301b1c0a38dc2
+		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=b57cd9fe8b9bdc2c9f9cac1ae539b578308ed783e6af88584a55d75c2297d619
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=30a52422168c58c42b4840f5e9fd2f445ec97f6ca4f9565d34172331452269c8
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=1019de04db488dd5a802604d91a5d88f09661d70a4513975df90a032544d3553
-		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=08bcbb8fd2d6415c32682ef8abc84e993cf0b6d44951f9a9b2ea982366f78795
-		// @hydro-input kind=hydro path=std/bifrost/ergo_post.hydro ver=1.0.0 blake3=b4413e45d2ebba0529a5590e1957c41089336d216e3b5b061b1782611668b6c3
+		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
+		// @hydro-input kind=hydro path=std/bifrost/ergo_post.hydro ver=1.0.0 blake3=d6a04a42a42e57c1708414d990c8389e83333de6b775fefa1a230895f3b50f55
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=79285888c7839cbb28c3c9bf36a1cda02c8e11112e61a593d791df8455a88738
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=34e1204e3222d775dddef381b3b6581caa15c9b570be6168f93f8d60785ae4be
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9952f1bf4a570509374e7bf9f50411bba5ac3d50a61371ffaa3998e372d6d302
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=59894335f1bcd9acbae17842c01d997318793355994a85d94fbe7ca0f1ff8526
 		// @hydro-provenance-end

@@ -1818,7 +1818,7 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	bf.slice_buffer(&aux_slab, 315392, 4096,  &ui_tbl)
 	bf.slice_buffer(&aux_slab, 319488, 4096,  &ts_buf)
 
-	local inst_bind: bt.TexBinding = { tex = (&inst_tex) as u64, filter = 0, wrap = 1 }
+	local inst_bind: bt.TexBinding = { tex = (&inst_tex) as u64, filter = 0, wrap = 1, ..0 }
 	if bf.write_tex_table(&st.dev, &inst_tbl, &inst_bind, 1) ~= bt.OK then out.err_code = 122; return 122 end
 
 	st.cam:perspective(55.0, 1.0, 0.1, 100.0)

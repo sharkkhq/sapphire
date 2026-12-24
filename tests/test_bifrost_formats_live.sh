@@ -806,9 +806,9 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 	bf.slice_buffer(&tbl_slab, 1152, 128, &tbl_bc4)
 	bf.slice_buffer(&tbl_slab, 1280, 128, &tbl_astc)
 
-	local b_bc7:  bt.TexBinding = { tex = (&tex_bc7)  as u64, filter = 1, wrap = 0 }
-	local b_bc4:  bt.TexBinding = { tex = (&tex_bc4)  as u64, filter = 1, wrap = 0 }
-	local b_astc: bt.TexBinding = { tex = (&tex_astc) as u64, filter = 1, wrap = 0 }
+	local b_bc7:  bt.TexBinding = { tex = (&tex_bc7)  as u64, filter = 1, wrap = 0, ..0 }
+	local b_bc4:  bt.TexBinding = { tex = (&tex_bc4)  as u64, filter = 1, wrap = 0, ..0 }
+	local b_astc: bt.TexBinding = { tex = (&tex_astc) as u64, filter = 1, wrap = 0, ..0 }
 	if bf.write_tex_table(dev, &tbl_bc7,  &b_bc7,  1) ~= bt.OK then out.err_code = 73; return 73 end
 	if bf.write_tex_table(dev, &tbl_bc4,  &b_bc4,  1) ~= bt.OK then out.err_code = 74; return 74 end
 	if bf.write_tex_table(dev, &tbl_astc, &b_astc, 1) ~= bt.OK then out.err_code = 75; return 75 end

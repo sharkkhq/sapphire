@@ -1389,6 +1389,8 @@ _start:
 			mem32[stack + frame.tb + bt.TexBinding.filter] = t0:32
 			t0 = bt.Wrap.CLAMP
 			mem32[stack + frame.tb + bt.TexBinding.wrap] = t0:32
+			t0 = 0
+			mem64[stack + frame.tb + bt.TexBinding.first_mip] = t0
 			a0 := dev
 			addr_stack @a1, frame.tex_tbl
 			addr_stack @a2, frame.tb
@@ -2020,6 +2022,8 @@ run_portable_scene:
 			mem32[stack + frame.tb + bt.TexBinding.filter] = t0:32
 			t0 = bt.Wrap.CLAMP
 			mem32[stack + frame.tb + bt.TexBinding.wrap] = t0:32
+			t0 = 0
+			mem64[stack + frame.tb + bt.TexBinding.first_mip] = t0
 			a0 := dev
 			addr_stack @a1, frame.tex_tbl
 			addr_stack @a2, frame.tb

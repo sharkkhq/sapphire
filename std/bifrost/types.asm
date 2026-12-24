@@ -395,6 +395,7 @@ enum CapFlags
 	DISPATCH_INDIRECT = 8192
 	DEVICE_DRAW_COUNT = 16384
 	INDEXED = 32768
+	MIP_VIEWS = 65536
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -403,6 +404,7 @@ CAP_DRAW_INDIRECT = 4
 CAP_DISPATCH_INDIRECT = 8192
 CAP_DEVICE_DRAW_COUNT = 16384
 CAP_INDEXED = 32768
+CAP_MIP_VIEWS = 65536
 CAP_SW_EXEC = 256
 CAP_GFX     = 512
 CAP_BCN     = 1024
@@ -1106,13 +1108,15 @@ assert DriverRegistry.SIZE == 24
 // Allocation budget per binding, not the packed spacing. Query binding_stride(dev) for table offsets.
 TEX_SLOT_STRIDE = 64
 
-// Portable texture + sampler binding descriptor for bf.write_tex_table() (16 bytes)
+// Sampled view. Zero mip_count selects every level from first_mip through the tail.
 struct TexBinding, layout=c
 	tex: u64
 	filter: u32
 	wrap: u32
+	first_mip: u32
+	mip_count: u32
 end
-assert TexBinding.SIZE == 16
+assert TexBinding.SIZE == 24
 assert TexBinding.filter == 8
 assert TexBinding.wrap == 12
 

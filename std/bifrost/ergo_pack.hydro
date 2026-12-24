@@ -527,7 +527,7 @@ function _mex_build_material(desc: *const MexLoadDesc, mctx: *const MexMatCtx, s
 			s_idx = 3
 			out_mat.flags = out_mat.flags | three.MAT_FLG_EMISSIVE_MAP
 		end
-		binds[s_idx] = { tex = (&desc.tex_pool[pool_idx]) as u64, filter = bt.FILTER_LINEAR, wrap = 0 }
+		binds[s_idx] = { tex = (&desc.tex_pool[pool_idx]) as u64, filter = bt.FILTER_LINEAR, wrap = 0, ..0 }
 		if s_idx + 1 > count then count = s_idx + 1 end
 	end
 

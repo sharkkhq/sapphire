@@ -212,7 +212,7 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=hydro path=std/bifrost/bindings.hydro ver=1.0.0 blake3=2c6f40a54debf4a562108c9ec5d6ff662bf7d3af694acde1bbd4155b07e52583
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
-// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=08bcbb8fd2d6415c32682ef8abc84e993cf0b6d44951f9a9b2ea982366f78795
+// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9952f1bf4a570509374e7bf9f50411bba5ac3d50a61371ffaa3998e372d6d302
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=59894335f1bcd9acbae17842c01d997318793355994a85d94fbe7ca0f1ff8526
 // @hydro-provenance-end

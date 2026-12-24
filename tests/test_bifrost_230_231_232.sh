@@ -380,11 +380,11 @@ export function run_tests(st: *MyState, progs: *const TestProgs, ops: *const bt.
 	bb[0] =  0.5; bb[1] = 0.0; bb[2] = 1.0; bb[3] = 1.0; bb[4] = 0.0; bb[5] = 1.0
 
 	local tbl_cut_buf: bt.Buffer = { gpu_va = slab.gpu_va + 0x0500, cpu_va = slab.cpu_va + 0x0500, size = 256, ..0 }
-	local tb_cut: bt.TexBinding = { tex = (&tex_cut) as u64, filter = bt.FILTER_NEAREST, wrap = 1 }
+	local tb_cut: bt.TexBinding = { tex = (&tex_cut) as u64, filter = bt.FILTER_NEAREST, wrap = 1, ..0 }
 	rc = bf.write_tex_table(&st.dev, &tbl_cut_buf, &tb_cut, 1)
 	if rc ~= bt.OK then out.err_code = 7; return 7 end
 	local tbl_sky_buf: bt.Buffer = { gpu_va = slab.gpu_va + 0x0600, cpu_va = slab.cpu_va + 0x0600, size = 256, ..0 }
-	local tb_sky: bt.TexBinding = { tex = (&tex_sky) as u64, filter = bt.FILTER_NEAREST, wrap = 1 }
+	local tb_sky: bt.TexBinding = { tex = (&tex_sky) as u64, filter = bt.FILTER_NEAREST, wrap = 1, ..0 }
 	rc = bf.write_tex_table(&st.dev, &tbl_sky_buf, &tb_sky, 1)
 	if rc ~= bt.OK then out.err_code = 8; return 8 end
 

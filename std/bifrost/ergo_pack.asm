@@ -2819,21 +2819,21 @@ contract _hydro_cb_369
 		// @hydro-local _mex_build_material table *bt.Buffer ergo_pack.hydro 480 0 0 88 8 2
 		// @hydro-local _mex_build_material offset u64 ergo_pack.hydro 482 0 0 96 8 2
 		// @hydro-local _mex_build_material first u32 ergo_pack.hydro 484 0 0 104 4 2
-		// @hydro-local _mex_build_material binds [8]bt.TexBinding ergo_pack.hydro 487 0 0 320 128 2
+		// @hydro-local _mex_build_material binds [8]bt.TexBinding ergo_pack.hydro 487 0 0 320 192 2
 		// @hydro-local _mex_build_material _zb *u8 ergo_pack.hydro 488 0 0 112 8 2
 		// @hydro-local _mex_build_material count u32 ergo_pack.hydro 489 0 0 120 4 2
 		// @hydro-local _mex_build_material rc i32 ergo_pack.hydro 490 0 0 128 4 2
 		// @hydro-local _mex_build_material ri u32 ergo_pack.hydro 491 0 0 136 4 0
 		// @hydro-local _mex_build_material ref_idx u32 ergo_pack.hydro 492 1 2 0 4 6
-		// @hydro-local _mex_build_material tref mmat.MexTextureRef ergo_pack.hydro 493 0 0 448 48 2
+		// @hydro-local _mex_build_material tref mmat.MexTextureRef ergo_pack.hydro 493 0 0 512 48 2
 		// @hydro-local _mex_build_material _tr *u8 ergo_pack.hydro 494 1 2 0 8 6
 		// @hydro-local _mex_build_material pool_idx u32 ergo_pack.hydro 495 0 0 144 4 2
-		// @hydro-local _mex_build_material texture_header tex.TexHeader ergo_pack.hydro 496 0 0 496 128 2
-		// @hydro-local _mex_build_material tdesc ptex.PackTexLoadDesc ergo_pack.hydro 497 0 0 624 64 2
+		// @hydro-local _mex_build_material texture_header tex.TexHeader ergo_pack.hydro 496 0 0 560 128 2
+		// @hydro-local _mex_build_material tdesc ptex.PackTexLoadDesc ergo_pack.hydro 497 0 0 688 64 2
 		// @hydro-local _mex_build_material raw_slot u32 ergo_pack.hydro 512 1 4 0 4 6
 		// @hydro-local _mex_build_material s_idx u32 ergo_pack.hydro 513 1 2 0 4 6
 		// @hydro-local _mex_build_material i u32 ergo_pack.hydro 536 1 2 0 4 4
-		// @hydro-local _mex_build_material sub bt.Buffer ergo_pack.hydro 539 0 0 688 48 2
+		// @hydro-local _mex_build_material sub bt.Buffer ergo_pack.hydro 539 0 0 752 48 2
 		// @hydro-local _mex_build_material _zero *u8 ergo_pack.hydro 544 0 0 152 8 2
 		// @hydro-local _mex_build_material last u32 ergo_pack.hydro 550 1 0 0 4 6
 		// @hydro-local _mex_build_material released i32 ergo_pack.hydro 551 1 2 0 4 6
@@ -2845,7 +2845,7 @@ contract _hydro_cb_369
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l12: u64, l14: u64, l15: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64, l28: u64, l35: u64, l9: u8[32], l11: u8[128], l20: u8[128], l26: u8[48], l29: u8[128], l30: u8[64], l34: u8[48]), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l12: u64, l14: u64, l15: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64, l28: u64, l35: u64, l9: u8[32], l11: u8[128], l20: u8[192], l26: u8[48], l29: u8[128], l30: u8[64], l34: u8[48]), align 16
 					r_s1 := a0
 					r_s2 := a1
 					r_s4:32 := a2:32
@@ -3266,12 +3266,14 @@ contract _hydro_cb_369
 					addr_stack @t0, frame.l20
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					t0 <<= 4
+					t1 = 24
+					t0 *= t1
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					a0 := t0
 					t0 = 8
-					t0 <<= 4
+					t1 = 24
+					t0 *= t1
 					a1 := t0
 					invoke smem.zero
 					t0 := r0
@@ -3460,10 +3462,16 @@ contract _hydro_cb_369
 					addr_stack @t0, frame.l20
 					mem64[stack + frame.e1] = t0
 					t0 := r_s2
-					t0 <<= 4
+					t1 = 24
+					t0 *= t1
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
 					mem64[stack + frame.e1] = t0
+					t0 = 0
+					t1 = mem64[stack + frame.e1]
+					mem64[t1] = t0
+					mem64[t1 + 8] = t0
+					mem64[t1 + 16] = t0
 					t0 = mem64[r_s1 + 40]
 					mem64[stack + frame.e2] = t0
 					t0 = mem64[stack + frame.l28]
@@ -3513,7 +3521,8 @@ contract _hydro_cb_369
 						addr_stack @t0, frame.l20
 						mem64[stack + frame.e1] = t0
 						t0 := r_s2
-						t0 <<= 4
+						t1 = 24
+						t0 *= t1
 						t1 = mem64[stack + frame.e1]
 						t0 += t1
 						t0 = mem64[t0]
@@ -3521,7 +3530,8 @@ contract _hydro_cb_369
 							addr_stack @t0, frame.l20
 							mem64[stack + frame.e1] = t0
 							t0 := r_s2
-							t0 <<= 4
+							t1 = 24
+							t0 *= t1
 							t1 = mem64[stack + frame.e1]
 							t0 += t1
 							mem64[stack + frame.e1] = t0
@@ -3605,7 +3615,8 @@ contract _hydro_cb_369
 						addr_stack @t0, frame.l20
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						t0 <<= 4
+						t1 = 24
+						t0 *= t1
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						a2 := t0
@@ -5865,20 +5876,20 @@ contract _hydro_cb_369
 		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 		// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 		// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=e9a09f5ecf3938f9c6c363a61f48ad391d56377821fe6de9d30f5c4a4d5d78a5
-		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=f2dc50235d0493d4fe0df22181b633da36e19cb4572b5d1c47bb64368e5474f3
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=f66da3475814fb34b1d1da41da270736f8379fbd8bfa395255e301b1c0a38dc2
+		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=b57cd9fe8b9bdc2c9f9cac1ae539b578308ed783e6af88584a55d75c2297d619
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=30a52422168c58c42b4840f5e9fd2f445ec97f6ca4f9565d34172331452269c8
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=1019de04db488dd5a802604d91a5d88f09661d70a4513975df90a032544d3553
-		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=08bcbb8fd2d6415c32682ef8abc84e993cf0b6d44951f9a9b2ea982366f78795
-		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=73e2f9148ef917a3a1542c280a5aa7c9956e0af86259498554b798b7e64b936e
-		// @hydro-input kind=hydro path=std/bifrost/ergo_pack.hydro ver=1.0.0 blake3=091a8bb268d97b4dbffbcdff70933a2c49666e73f71298b8d0d10465a340265f
-		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=b3e79f0527e51c5160d2b859fe4481ee8110877118ea1849f95d95ba57bac427
-		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=0850ae04a4945f37bdba368075c5ba0f024630db023dc08c71b05ca4f70f6c12
+		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
+		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=cafc79e8922162714b117dd330118478bdff4ea758542c32d95058c23e9989b3
+		// @hydro-input kind=hydro path=std/bifrost/ergo_pack.hydro ver=1.0.0 blake3=111f179c5ab90af22ce0512c0bb849433fc70418856151a6e3737bda8ed963d3
+		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=a8c3ea65ba06102eab7ba8b18f0e5ffedf63535cce41514c5e6235f57ebf966c
+		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=3349d8b52454005ce43ae1e78468d97d03597d36f827315dc61a1236297fbb8f
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=79285888c7839cbb28c3c9bf36a1cda02c8e11112e61a593d791df8455a88738
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=34e1204e3222d775dddef381b3b6581caa15c9b570be6168f93f8d60785ae4be
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9952f1bf4a570509374e7bf9f50411bba5ac3d50a61371ffaa3998e372d6d302
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=59894335f1bcd9acbae17842c01d997318793355994a85d94fbe7ca0f1ff8526
 		// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
 		// @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa
 		// @hydro-input kind=asm path=std/compress/corphish/crabhammer.asm ver=1.0.0 blake3=990c8d3215637c0d4d25b1ffa7a61192eb5a94d2e4c8e0b42d6f27839ed3df63

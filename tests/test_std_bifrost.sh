@@ -80,6 +80,16 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 		words[stride / 4] = 99
 		if bf.write_tex_table(&probe, &table, &binds[0], 2) ~= bt.OK then return 103, 0 end
 		if words[stride / 8] ~= tex.gpu_va or words[stride / 4] ~= 99 then return 104, 0 end
+		binds[0].first_mip = 1
+		if bf.write_tex_table(&probe, &table, &binds[0], 1) ~= bt.ERR_INVALID then return 105, 0 end
+		tex.mip_levels = 3
+		binds[0].mip_count = 0xFFFFFFFF
+		if bf.write_tex_table(&probe, &table, &binds[0], 1) ~= bt.ERR_INVALID then return 106, 0 end
+		binds[0].mip_count = 0
+		if bf.write_tex_table(&probe, &table, &binds[0], 1) ~= bt.ERR_UNSUPPORTED then return 107, 0 end
+		if words[0] ~= tex.gpu_va then return 108, 0 end
+		tex.mip_levels = 0
+		binds[0] = binds[1]
 	end
 
 	// 1. Open SIM device with caller-sized memory (no artificial cap!)

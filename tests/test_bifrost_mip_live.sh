@@ -208,6 +208,7 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	// Check device capabilities (BC1 hardware support + AMD-specific guardrails)
 	local caps: bt.Caps = { ..0 }
 	if bf.caps(dev, &caps) ~= bt.OK then out.err_code = 131; return 131 end
+	if (caps.flags & bt.CAP_MIP_VIEWS) == 0 then return 132 end
 	local has_bcn: bool = (caps.flags & bt.CAP_BCN) ~= 0
 
 	// 2. Guardrail (AMD): D32F multi-mip must return ERR_UNSUPPORTED
@@ -357,17 +358,17 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	local tbl_slab: bt.Slab = { ..0 }
 	if bf.alloc_slab(dev, 4096, bt.MEM_UPLOAD | bt.MEM_GPU, &tbl_slab) ~= bt.OK then out.err_code = 27; return 27 end
 
-	// Write 7 descriptor tables (each at offset i*256), exercising Three.js `sc.Texture2D` on slots 2, 5, 6!
-	local tbl_bufs: [7]bt.Buffer
+	// Write 8 descriptor tables (each at offset i*256), exercising Three.js `sc.Texture2D` on slots 2, 5, 6!
+	local tbl_bufs: [8]bt.Buffer
 	local bind: bt.TexBinding = { ..0 }
 	local t2d: sc.Texture2D = { ..0 }
 
 	bf.slice_buffer(&tbl_slab, 0, 256, &tbl_bufs[0])
-	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0 }
+	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0, ..0 }
 	if bf.write_tex_table(dev, &tbl_bufs[0], &bind, 1) ~= bt.OK then out.err_code = 28; return 28 end
 
 	bf.slice_buffer(&tbl_slab, 256, 256, &tbl_bufs[1])
-	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_LINEAR, wrap = 0 }
+	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_LINEAR, wrap = 0, ..0 }
 	if bf.write_tex_table(dev, &tbl_bufs[1], &bind, 1) ~= bt.OK then out.err_code = 29; return 29 end
 
 	// Slot 2: 16x anisotropy (hardware via texture2d_bind_table when caps.max_anisotropy >= 16; explicit software opt-in via texture2d_to_binding + write_tex_table on driver_cpu)
@@ -383,12 +384,12 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 
 	bf.slice_buffer(&tbl_slab, 768, 256, &tbl_bufs[3])
 	if has_bcn then
-		bind = { tex = (&tex_bc1) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0 }
+		bind = { tex = (&tex_bc1) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0, ..0 }
 		if bf.write_tex_table(dev, &tbl_bufs[3], &bind, 1) ~= bt.OK then out.err_code = 31; return 31 end
 	end
 
 	bf.slice_buffer(&tbl_slab, 1024, 256, &tbl_bufs[4])
-	bind = { tex = (&tex_npot) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0 }
+	bind = { tex = (&tex_npot) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, wrap = 0, ..0 }
 	if bf.write_tex_table(dev, &tbl_bufs[4], &bind, 1) ~= bt.OK then out.err_code = 32; return 32 end
 
 	// Slot 5: Ergo `ast.tex_create_mipmapped` via `sc.Texture2D`
@@ -403,7 +404,11 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	t2d.min_filter = sc.LINEAR_MIPMAP_NEAREST_FILTER
 	if sc.texture2d_bind_table(dev, &tbl_bufs[6], &t2d, 1) ~= bt.OK then out.err_code = 322; return 322 end
 
-	// Build 18 test quads (32x32 pixel cells in 256x256 RT):
+	bf.slice_buffer(&tbl_slab, 1792, 256, &tbl_bufs[7])
+	bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_NEAREST, first_mip = 2, mip_count = 2, ..0 }
+	if bf.write_tex_table(dev, &tbl_bufs[7], &bind, 1) ~= bt.OK then return 323 end
+
+	// Build 24 test quads (32x32 pixel cells in 256x256 RT):
 	// Row 0 (y=0..32): RGBA8 mips 0..6 (cells 0..6), Trilinear LOD=0.5 (cell 7)
 	write_cell32(verts,  0,   0.0,  0.0,  0.5,  0.5) // q0: mip 0 (Red)
 	write_cell32(verts,  6,  32.0,  0.0,  1.0,  1.0) // q1: mip 1 (Green)
@@ -436,6 +441,10 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	write_cell32(verts, 114, 32.0, 128.0,  1.0,  1.0) // q19: tex_pack mip 0 (Red)
 	write_cell32(verts, 120, 64.0, 128.0,  2.0,  2.0) // q20: tex_pack mip 1 (Green)
 	write_cell32(verts, 126, 96.0, 128.0,  4.0,  4.0) // q21: tex_pack mip 2 (Blue)
+
+	// Restrict the same RGBA allocation to levels 2 and 3. Force both clamps.
+	write_cell32(verts, 132, 128.0, 128.0, 0.125, 0.125)
+	write_cell32(verts, 138, 160.0, 128.0, 32.0, 32.0)
 
 	// 7. Guardrail (AMD): begin_pass with multi-mip texture as color0 must return ERR_UNSUPPORTED!
 	if bf.begin(dev, &st.cmd, &ib_buf) ~= bt.OK then out.err_code = 33; return 33 end
@@ -498,6 +507,8 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	dr.vb_va = vb_buf.gpu_va + (114 * 16); dr.count = 18; dr.tex_table_va = tbl_bufs[6].gpu_va
 	if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 482; return 482 end
 
+	dr.vb_va = vb_buf.gpu_va + (132 * 16); dr.count = 12; dr.tex_table_va = tbl_bufs[7].gpu_va
+	if bf.draw(&st.cmd, &dr) ~= bt.OK then return 483 end
 	if bf.end_pass(&st.cmd) ~= bt.OK then out.err_code = 49; return 49 end
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 50; return 50 end
 	if bf.finish(&st.cmd) ~= bt.OK then out.err_code = 51; return 51 end
@@ -519,6 +530,9 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	out.pack_mip[0] = sample_rt_px(rt.cpu_va, rt.pitch,  48, 144)
 	out.pack_mip[1] = sample_rt_px(rt.cpu_va, rt.pitch,  80, 144)
 	out.pack_mip[2] = sample_rt_px(rt.cpu_va, rt.pitch, 112, 144)
+
+	local view_first = sample_rt_px(rt.cpu_va, rt.pitch, 144, 144)
+	local view_last = sample_rt_px(rt.cpu_va, rt.pitch, 176, 144)
 
 	// 10. Full teardown before checking pixel assertions (always leaves RES_ALIVE == 0!)
 	bf.free_slab(dev, &tbl_slab)
@@ -548,6 +562,9 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if not check_rgb(out.rgba_mip[4], LO,  HI,  HI)  then out.err_code = 64; return 64 end // Cyan
 	if not check_rgb(out.rgba_mip[5], HI,  LO,  HI)  then out.err_code = 65; return 65 end // Magenta
 	if not check_rgb(out.rgba_mip[6], HI,  HI,  HI)  then out.err_code = 66; return 66 end // White
+
+	if view_first ~= out.rgba_mip[2] then out.err_code = 90; return 90 end
+	if view_last ~= out.rgba_mip[3] then out.err_code = 91; return 91 end
 
 	// Trilinear blend at LOD=0.5: 50% Red + 50% Green
 	if not check_rgb(out.trilinear, MID, MID, LO)    then out.err_code = 67; return 67 end

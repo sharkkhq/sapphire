@@ -2377,7 +2377,7 @@ export function bind_forward_maps(dev: *const bt.Device, table: *const bt.Buffer
 	local light = maps.lights
 	if light.format ~= bt.FMT_RGBA32F or light.width == 0 or light.height ~= LIGHT_TEX_ROWS then return bt.ERR_INVALID end
 	local slots: [3]bt.TexBinding
-	slots[2] = { tex = light as u64, filter = bt.FILTER_NEAREST, wrap = CLAMP_TO_EDGE_WRAPPING }
+	slots[2] = { tex = light as u64, filter = bt.FILTER_NEAREST, wrap = CLAMP_TO_EDGE_WRAPPING, ..0 }
 	slots[0] = slots[2]
 	slots[1] = slots[2]
 	if maps.instances ~= nil then
@@ -4364,7 +4364,7 @@ export function texture2d_to_binding(t: *const Texture2D, out: *bt.TexBinding)
 	out.* = {
 		tex    = (t.tex as u64),
 		filter = flt,
-		wrap   = t.wrap & 1
+		wrap   = t.wrap & 1, ..0
 	}
 end
 

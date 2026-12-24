@@ -65,7 +65,7 @@ contract write_tex_table
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 128
+	stack_max 512
 	stack_net 0
 end
 
@@ -646,7 +646,7 @@ write_tex_table:
 		let kind @ abi.s0, dst @ abi.s1, binds @ abi.s2, cnt @ abi.s3, idx @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32, first: u32, levels: u32, device: u64, layout_info: bt.MipLayout), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
@@ -663,6 +663,7 @@ write_tex_table:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
+			mem64[stack + frame.device] = a0
 			kind:32 = mem32[a0 + bt.Device.kind]
 			dst = mem64[a1 + bt.Buffer.cpu_va]
 			if dst == 0 then
@@ -684,8 +685,8 @@ write_tex_table:
 			idx = 0
 			while idx <u cnt do
 				// Load TexBinding[idx]
-				t0 := idx
-				t0 <<= 4
+				movi @t0, bt.TexBinding.SIZE
+				t0 *= idx
 				t0 += binds
 				a0 = mem64[t0 + bt.TexBinding.tex]
 				if a0 == 0 then
@@ -697,6 +698,53 @@ write_tex_table:
 				mem32[stack + frame.flt] = t1:32
 				t1:32 = mem32[t0 + bt.TexBinding.wrap]
 				mem32[stack + frame.wrp] = t1:32
+
+				a2:32 = mem32[t0 + bt.TexBinding.first_mip]
+				a3:32 = mem32[t0 + bt.TexBinding.mip_count]
+				t0:32 = mem32[a0 + bt.Texture.mip_levels]
+				if t0:32 == 0 then
+					t0:32 = 1
+				end
+				if a2:32 >=u t0:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				mem32[stack + frame.mips] = t0:32
+				t1:32 = t0:32
+				t1:32 -= a2:32
+				if a3:32 == 0 then
+					a3:32 = t1:32
+				end
+				if a3:32 >u t1:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				mem32[stack + frame.first] = a2:32
+				mem32[stack + frame.levels] = a3:32
+				t0:32 -= 1
+				mem32[stack + frame.last_mip] = t0:32
+				if kind:32 == bt.BackendKind.AMD then
+					if t0:32 >u 15 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				elseif kind:32 == bt.BackendKind.CPU then
+					if a2:32 ~= 0 then
+						a1 := a0
+						a0 = mem64[stack + frame.device]
+						addr_stack @a3, frame.layout_info
+						invoke tex_mip_layout
+						if r0 ~= 0 then
+							goto .done
+						end
+					end
+				else
+					t0:32 += 1
+					if a3:32 ~= t0:32 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
 
 				// Compute slot pointer = dst + idx * stride
 				a1 = mem64[stack + frame.stride]
@@ -712,16 +760,6 @@ write_tex_table:
 				end
 
 				a0 = mem64[stack + frame.tex_p]
-				t0:32 = mem32[a0 + bt.Texture.mip_levels]
-				if t0:32 == 0 then
-					t0:32 = 1
-				end
-				if t0:32 >u 16 then
-					t0:32 = 16
-				end
-				mem32[stack + frame.mips] = t0:32
-				t0:32 -= 1
-				mem32[stack + frame.last_mip] = t0:32
 				if kind:32 == bt.BackendKind.AMD then
 					// GFX10.3 linear 2D T# (32B) + S# (16B) = 48B
 					a2 = mem64[a0 + bt.Texture.gpu_va]
@@ -818,7 +856,14 @@ write_tex_table:
 					t1:32 = mem32[stack + frame.mips]
 					if t1:32 >u 1 then
 						t0:32 = mem32[a1 + 12]
-						t1:32 = mem32[stack + frame.last_mip]
+						// Keep MAX_MIP tied to the allocation, not the sampled range.
+						a2:32 = mem32[stack + frame.first]
+						t1:32 = mem32[stack + frame.levels]
+						t1:32 -= 1
+						t1:32 += a2:32
+						a2:32 <<= 12
+						t0:32 |= a2:32
+						a2 = mem64[a0 + bt.Texture.gpu_va]
 						t1:32 <<= 16
 						t0:32 |= t1:32
 						movi @t1:32, 5 << 20 // SW_4KB_S = 5
@@ -916,7 +961,8 @@ write_tex_table:
 					t0:32 = 0
 					t1:32 = mem32[stack + frame.mips]
 					if t1:32 >u 1 then
-						t0:32 = mem32[stack + frame.last_mip]
+						t0:32 = mem32[stack + frame.levels]
+						t0:32 -= 1
 						t0:32 <<= 20
 					end
 					if a3:32 >u 0 then
@@ -962,13 +1008,20 @@ write_tex_table:
 					if t0 == 0 then
 						t0 = mem64[a0 + bt.Texture.gpu_va]
 					end
+					t1:32 = mem32[stack + frame.first]
+					if t1:32 ~= 0 then
+						t1 = mem64[stack + frame.layout_info + bt.MipLayout.byte_off]
+						t0 += t1
+						t1 = mem64[stack + frame.layout_info + bt.MipLayout.width]
+						mem64[a1 + 8] = t1
+						t1:32 = mem32[stack + frame.layout_info + bt.MipLayout.pitch]
+					else
+						t1 = mem64[a0 + bt.Texture.width]
+						mem64[a1 + 8] = t1
+						t1:32 = mem32[a0 + bt.Texture.pitch]
+					end
 					mem64[a1 + 0] = t0
-					t0:32 = mem32[a0 + bt.Texture.width]
-					mem32[a1 + 8] = t0:32
-					t0:32 = mem32[a0 + bt.Texture.height]
-					mem32[a1 + 12] = t0:32
-					t0:32 = mem32[a0 + bt.Texture.pitch]
-					mem32[a1 + 16] = t0:32
+					mem32[a1 + 16] = t1:32
 					a0:32 = mem32[a0 + bt.Texture.format]
 					invoke cpu_format
 					if r0 <s 0 then
@@ -987,7 +1040,7 @@ write_tex_table:
 					t1:32 &= 0x1fc // preserve MIP_FILTER[3:2] | ANISO[6:4] | MAG[8:7]
 					t0:32 |= t1:32
 					mem32[a1 + 24] = t0:32
-					t0:32 = mem32[stack + frame.mips]
+					t0:32 = mem32[stack + frame.levels]
 					mem32[a1 + 28] = t0:32
 					// CpuTexDesc reserved tail: remaining descriptors from this slot, including it.
 					t0 := cnt

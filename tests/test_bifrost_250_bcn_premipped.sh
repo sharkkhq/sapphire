@@ -236,7 +236,7 @@ function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtT
 	local bind: bt.TexBinding = {
 		tex    = (&tex) as u64,
 		filter = bt.FILTER_NEAREST_MIPMAP_NEAREST,
-		wrap   = 1
+		wrap   = 1, ..0
 	}
 	rc = bf.write_tex_table(&st.dev, rctx.tbl_buf, &bind, 1)
 	if rc ~= bt.OK then

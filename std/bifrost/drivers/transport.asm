@@ -7,6 +7,7 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
+import "features.asm" as features
 import "std/bifrost/core.asm" as core
 
 if_abi linux
@@ -335,7 +336,7 @@ elseif_abi win64_a64
 									mem32[out + bt.Adapter.device_id] = t0:32
 									t0 = mem64[stack + frame.devi + drm.DrmAmdgpuInfoDevice.ids_flags]
 									t0 &= 1
-									movi @t1, bt.CAP_INDEXED | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+									movi @t1, features.AMD
 									if t0 == 0 then
 										t1 |= bt.CapFlags.DISCRETE
 									end
@@ -776,7 +777,7 @@ elseif_abi win64_a64
 							mem32[t0 + bt.Adapter.kind] = t1:32
 							movi @t1, 0x53415048
 							mem32[t0 + bt.Adapter.vendor_id] = t1:32
-							movi @t1, bt.CAP_INDEXED | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.SW_EXEC | bt.CapFlags.GFX
+							movi @t1, features.CPU
 							mem32[t0 + bt.Adapter.flags] = t1:32
 							t1 = 100
 							mem32[t0 + bt.Adapter.score] = t1:32

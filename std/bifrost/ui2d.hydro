@@ -696,7 +696,7 @@ export function bind_texture(b: *Ui2dBatcher, tex: *const bt.Texture, filter: u3
 	local binding: bt.TexBinding = {
 		tex    = tex as u64,
 		filter = filter,
-		wrap   = wrap
+		wrap   = wrap, ..0
 	}
 	local rc = bf.write_tex_table(b.dev, &sub, &binding, 1)
 	if rc ~= bt.OK then return rc end

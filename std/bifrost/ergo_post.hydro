@@ -225,9 +225,9 @@ function post_bake_tex_tables(p: *PostChain, targets: *const PostTexSet): i32
 	if p.tex_tbl_buf.size < (sizeof(PostTables) as u64) then return bt.ERR_OVERFLOW end
 	local staged: PostTables = { ..0 }
 	local sub: bt.Buffer = { cpu_va = (&staged) as u64, size = POST_TEX_TBL_STRIDE, ..0 }
-	local hdr: bt.TexBinding = { tex = (&targets.hdr) as u64, filter = bt.FILTER_LINEAR, wrap = 1 }
-	local bloom_a: bt.TexBinding = { tex = (&targets.bloom_a) as u64, filter = bt.FILTER_LINEAR, wrap = 1 }
-	local bloom_b: bt.TexBinding = { tex = (&targets.bloom_b) as u64, filter = bt.FILTER_LINEAR, wrap = 1 }
+	local hdr: bt.TexBinding = { tex = (&targets.hdr) as u64, filter = bt.FILTER_LINEAR, wrap = 1, ..0 }
+	local bloom_a: bt.TexBinding = { tex = (&targets.bloom_a) as u64, filter = bt.FILTER_LINEAR, wrap = 1, ..0 }
+	local bloom_b: bt.TexBinding = { tex = (&targets.bloom_b) as u64, filter = bt.FILTER_LINEAR, wrap = 1, ..0 }
 	local binds: [2]bt.TexBinding
 	// Bright, blur A/B, composite A/B.
 	for slot in 0 ..< POST_TEX_TBL_SLOTS do

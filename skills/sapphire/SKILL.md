@@ -58,7 +58,7 @@ sapphire test [path|dir] [--target <abi,...>] [--filter <q>] [--json]
 
 ## Bifrost
 
-`bind_programs(out, stages, count)` relocates full `Program` records from a disjoint static table (`code_ptr` is `qword label - $`). Query `CAP_INDEXED`, `CAP_DRAW_INDIRECT` and `CAP_DISPATCH_INDIRECT` separately. GPU-generated draw counts require `CAP_DEVICE_DRAW_COUNT` and a compute-to-indirect barrier. See `docs/bifrost.md`.
+`bind_programs(out, stages, count)` relocates full `Program` records from a disjoint static table (`code_ptr` is `qword label - $`). Use `binding_view` for checked descriptor ranges. `TexBinding` is 24 bytes: zero `first_mip` and `mip_count` for the full chain; partial sampled ranges require `CAP_MIP_VIEWS`. Query `CAP_INDEXED`, `CAP_DRAW_INDIRECT` and `CAP_DISPATCH_INDIRECT` separately. GPU-generated draw counts require `CAP_DEVICE_DRAW_COUNT` and a compute-to-indirect barrier. See `docs/bifrost.md`.
 
 Read `std/bifrost/AGENTS.md`. Use Ergo for scenes, `std/bifrost/static.asm` for a fixed target, or `std/bifrost/auto.asm` for runtime selection with the `bifrost.asm` operations. With a native `--gpu` target, emit the static facade's `core` region (also `pe_iat`, `pe_idt`, `pe_rdata` for PE). Use `format_info` and `binding_stride` for layout. Test the `format_usage` mask for each required use (sample, linear filter, color or depth attachment). Direct `std/bifrost/drivers/` imports are for backend work and tests, not applications.
 
