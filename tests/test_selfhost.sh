@@ -1857,3 +1857,21 @@ for bad in "qword 100_" "qword 1__0" "qword 0x_FF" "qword 0xFF_" "qword 0b_10" "
     fi
 done
 echo "PASS: All 17 pure-Sapphire fuzzer, x86_enc & lexer regression tests passed!"
+
+# Nested private branches near rel8 limits: widening an inner branch can
+# invalidate the outer displacement. Cross several region growth boundaries.
+python3 - "$TMP/relax.asm" <<'PY'
+import sys
+with open(sys.argv[1], 'w') as out:
+    out.write('region inner\n\tdo\n\t\tlet n @ abi.arg0\n')
+    for length in range(26, 36):
+        out.write('\t\twhile n ~= 0 do\n\t\t\tif n >u 1 then\n')
+        out.write('\t\t\t\tn -= 1\n' * length)
+        out.write('\t\t\tend\n\t\t\tn -= 1\n\t\tend\n')
+    out.write('\t\tret\n\tend\nend\nregion outer\n\temit inner\nend\nemit outer\n')
+PY
+for target in sysv_x64 aapcs64; do
+    ./bootstrap/sapphire build -t "$target" "$TMP/relax.asm" -o "$TMP/expected"
+    "$SH" build -t "$target" "$TMP/relax.asm" -o "$TMP/actual"
+    cmp "$TMP/expected" "$TMP/actual"
+done

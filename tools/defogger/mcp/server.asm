@@ -1717,9 +1717,9 @@ if_arch x86_64
 					a2 = 0
 					invoke growth.required_bytes
 					if r0 ~= 0 then
+						a1 = r0
 						a0 = ctx
 						a0 += McpCtx.toks
-						a1 = r0
 						invoke _db_ensure
 					end
 					if r0 == 0 then

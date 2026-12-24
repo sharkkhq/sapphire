@@ -384,12 +384,10 @@ align 4
 stmt_ptr:
     do
         let idx @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        t0 = sapphire.SN_SIZE
+        r0 := idx
+        r0 *= t0
         t0 = mem64[state + sapphire.ST_STMT_ARR]
-        if_abi sysv_x64
-            mov @r0, @idx
-        elseif_abi aapcs64
-        end
-        r0 <<= 7
         r0 += t0
         ret
     end
@@ -441,16 +439,16 @@ add_stmt:
                 mem64[state + sapphire.ST_STMT_ARR] = t0
             end
             r1 = mem64[state + sapphire.ST_STMT_LEN]
-            r0 = r1
-            r0 <<= 7
+            r0 = sapphire.SN_SIZE
+            r0 *= r1
             r0 += t0
-            mem64[r0 + sapphire.SN_KIND] = kind
+            mem32[r0 + sapphire.SN_KIND] = kind:32
             mem64[r0 + sapphire.SN_FILE] = file
             mem64[r0 + sapphire.SN_LINE] = line
             mem64[r0 + sapphire.SN_MOD] = mid
             mem64[r0 + sapphire.SN_SCOPE] = scope
             t1 = mem64[stack + frame.bits]
-            mem64[r0 + sapphire.SN_BITS] = t1
+            mem16[r0 + sapphire.SN_BITS] = t1:32
             t1 = r1
             t1 += 1
             mem64[state + sapphire.ST_STMT_LEN] = t1

@@ -188,7 +188,7 @@ _start:
             invoke sys.alloc
             stmt = r0
             a0 = $mode_bits
-            mem64[stmt + sapphire.SN_BITS] = a0
+            mem16[stmt + sapphire.SN_BITS] = a0:32
 
             a0 = 0
             mem64[stack + frame.pos] = a0
