@@ -53,6 +53,10 @@ k_step: emit gp.particle_step_cs as $tgt
 k_expand: emit gp.particle_expand_billboards_cs as $tgt
 k_sort: emit gp.particle_sort_cs as $tgt
 EOF
+	# CPU uses the global merge; the optional tile requires workgroup synchronization.
+	if [[ $tgt != cpu_* ]]; then
+		echo "k_tile: emit gp.particle_tile_cs as $tgt" >> "$TMP/lower_$tgt.asm"
+	fi
 	"$SAP" build -t sysv_x64 "$TMP/lower_$tgt.asm" -o "$TMP/lower_$tgt.bin"
 	SZ=$(wc -c < "$TMP/lower_$tgt.bin")
 	if [ "$SZ" -le 0 ]; then
@@ -80,6 +84,7 @@ export struct TestArgs
 	prog:         bt.Program
 	expand_prog:  bt.Program
 	sort_prog:    bt.Program
+	tile_prog:    bt.Program
 	game_vs_prog: bt.Program
 	game_fs_prog: bt.Program
 end
@@ -1334,6 +1339,13 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 		sys_gpu.particles[i].pos.z = coord
 	end
 	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 382 end
+	local tile_pipe: bt.Handle = { ..0 }
+	if args.kind == bt.BACKEND_AMD then
+		local tile_desc: bt.ComputeDesc = { prog = args.tile_prog, ..0 }
+		if bf.new_compute(&dev, &tile_desc, &tile_pipe) ~= bt.OK then return 391 end
+		ex_pb.tile_pipe = tile_pipe
+		if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.ERR_INVALID then return 392 end
+	end
 	ex_pb.sort_pipe = sort_pipe
 	local diagonal = cam_rh
 	diagonal.pos.x = diagonal.pos.z
@@ -1341,7 +1353,17 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	ex_pb.barrier = bt.BARRIER_ALL
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 383 end
 	if gp.record(&gps, &cmd, &step_mw) ~= bt.OK then return 384 end
+	local baseline_bytes: u64 = 0
+	if tile_pipe.gen ~= 0 then
+		local baseline = ex_pb
+		baseline.tile_pipe = { ..0 }
+		local start = cmd.cursor
+		if gp.record_expand(&gps, &gpr_big, &cmd, &baseline) ~= bt.OK then return 393 end
+		baseline_bytes = cmd.cursor - start
+	end
+	local start_tile = cmd.cursor
 	if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.OK then return 385 end
+	if tile_pipe.gen ~= 0 and cmd.cursor - start_tile >= baseline_bytes then return 394 end
 	local copy_indices: bt.Copy = { src_va = gpr_big.index_buf.gpu_va, dst_va = readback.gpu_va, bytes = read_desc.size, kind = bt.COPY_BUF_TO_BUF, ..0 }
 	if bf.copy(&cmd, &copy_indices) ~= bt.OK then return 386 end
 	if bf.finish(&cmd) ~= bt.OK then return 387 end
@@ -1369,6 +1391,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 		end
 	end
 	bf.free_buffer(&dev, &readback)
+	if tile_pipe.gen ~= 0 then bf.free_pipeline(&dev, ((tile_pipe.gen as u64) << 32) | (tile_pipe.id as u64)) end
 	bf.free_pipeline(&dev, ((sort_pipe.gen as u64) << 32) | (sort_pipe.id as u64))
 	if gp.render_destroy(&gpr_big) ~= bt.OK then return 332 end
 
@@ -1565,7 +1588,7 @@ _start:
 			mem64[stack + frame.args + tr.TestArgs.arena] = t0
 			addr_stack @a0, frame.args + tr.TestArgs.sort_prog
 			addr.near @a1, sort_stage
-			a2 = 1
+			a2 = 2
 			invoke bf.bind_programs
 			movi @t0, bt.BACKEND_AMD
 			mem32[stack + frame.args + tr.TestArgs.kind] = t0:32
@@ -1661,6 +1684,9 @@ k_expand_amd:
 	emit gp.particle_expand_billboards_cs as amd_rdna2
 
 align 16
+k_tile: emit gp.particle_tile_cs as amd_rdna2
+assert k_tile.CONSTVEC4S > 0
+align 16
 k_sort: emit gp.particle_sort_cs as amd_rdna2
 align 8
 sort_stage:
@@ -1668,6 +1694,10 @@ sort_stage:
 	qword k_sort - \$, k_sort.SIZE
 	dword k_sort.INSTRLEN, k_sort.FULLREGS, k_sort.CONSTVEC4S, k_sort.BUF_CBASE, k_sort.USER_CBASE, k_sort.BRANCHSTACK
 	dword k_sort.LOCAL_X, k_sort.LOCAL_Y, k_sort.LOCAL_Z, k_sort.NUM_BUFS
+	dword bt.ProgramKind.NATIVE, 0
+	qword k_tile - \$, k_tile.SIZE
+	dword k_tile.INSTRLEN, k_tile.FULLREGS, k_tile.CONSTVEC4S, k_tile.BUF_CBASE, k_tile.USER_CBASE, k_tile.BRANCHSTACK
+	dword k_tile.LOCAL_X, k_tile.LOCAL_Y, k_tile.LOCAL_Z, k_tile.NUM_BUFS
 
 align 16
 k_game_vs_amd:

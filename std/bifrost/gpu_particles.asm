@@ -128,14 +128,16 @@ contract _hydro_cb_186
 			barrier: u32
 			_pad0: u32
 			sort_pipe: bt.Handle
+			tile_pipe: bt.Handle
 		end
-		assert GpuParticleExpandDesc.SIZE == 32
+		assert GpuParticleExpandDesc.SIZE == 40
 		assert GpuParticleExpandDesc.cam == 0
 		assert GpuParticleExpandDesc.pick_base == 8
 		assert GpuParticleExpandDesc.flags == 12
 		assert GpuParticleExpandDesc.barrier == 16
 		assert GpuParticleExpandDesc._pad0 == 20
 		assert GpuParticleExpandDesc.sort_pipe == 24
+		assert GpuParticleExpandDesc.tile_pipe == 32
 
 		struct SortUniforms, layout=c
 			nx: u32 // hydro: f32
@@ -1162,6 +1164,208 @@ contract _hydro_cb_186
 		s29_particle_expand_billboards_cs_particles_SLOT = 0
 		s29_particle_expand_billboards_cs_verts_SLOT = 1
 		s29_particle_expand_billboards_cs_indices_SLOT = 2
+		shader compute particle_tile_cs, local=(32, 1, 1), shared=256
+			uniform u_0 @ 0
+			uniform u_1 @ 1
+			uniform u_2 @ 2
+			uniform u_3 @ 3
+			uniform u_4 @ 4
+			uniform u_5 @ 5
+			buffer particles @ 0
+			buffer indices @ 1
+			v0 = local_id.x
+			v17 = global_id.x
+			v16 = v17 - v0
+			v17 = 2
+			v1 = v16 * v17
+			v2 = v0
+			v16 = 64
+			while u32 v2 < v16 do
+				v3 = 0
+				v17 = v1 + v2
+				v18 = u_3
+				if u32 v17 < v18 then
+					v18 = v1 + v2
+					v19 = 6
+					v17 = v18 * v19
+					v3 = v17 + 1
+					v3 = v3 << 2
+					v3 = load32 indices[v3]
+				end
+				v18 = 4
+				v17 = v2 * v18
+				store_shared32 [v17], v3
+				v2 = v2 + 32
+			end
+			v3 = u_4
+			v16 = 32
+			while u32 v3 <= v16 do
+				v4 = v3
+				v18 = 2
+				v17 = v3 * v18
+				v5 = v17 - 1
+				v17 = u_5
+				v18 = 0
+				if u32 v17 == v18 then
+					v5 = v4
+				end
+				v17 = 0
+				while u32 v4 > v17 do
+					barrier
+					v21 = 0
+					v20 = v21 - v4
+					v19 = v0 & v20
+					v18 = v0 + v19
+					v6 = v18 + v4
+					v7 = v6 ^ v5
+					v18 = v1 + v6
+					v19 = u_3
+					if u32 v18 < v19 then
+						v19 = 4
+						v18 = v7 * v19
+						v8 = load_shared32 [v18]
+						v19 = 4
+						v18 = v6 * v19
+						v9 = load_shared32 [v18]
+						v10 = v8
+						v10 = v10 >> 2
+						v11 = v9
+						v11 = v11 >> 2
+						v20 = v10
+						v20 = v20 << 6
+						v20 = load32 particles[v20]
+						v21 = u_0
+						v19 = fmul(v20, v21)
+						v21 = v10
+						v21 = v21 << 6
+						v21 = v21 + 4
+						v21 = load32 particles[v21]
+						v22 = u_1
+						v20 = fmul(v21, v22)
+						v18 = fadd(v19, v20)
+						v20 = v10
+						v20 = v20 << 6
+						v20 = v20 + 8
+						v20 = load32 particles[v20]
+						v21 = u_2
+						v19 = fmul(v20, v21)
+						v12 = fadd(v18, v19)
+						v20 = v11
+						v20 = v20 << 6
+						v20 = load32 particles[v20]
+						v21 = u_0
+						v19 = fmul(v20, v21)
+						v21 = v11
+						v21 = v21 << 6
+						v21 = v21 + 4
+						v21 = load32 particles[v21]
+						v22 = u_1
+						v20 = fmul(v21, v22)
+						v18 = fadd(v19, v20)
+						v20 = v11
+						v20 = v20 << 6
+						v20 = v20 + 8
+						v20 = load32 particles[v20]
+						v21 = u_2
+						v19 = fmul(v20, v21)
+						v13 = fadd(v18, v19)
+						v18 = v8 & 1
+						v19 = 0
+						v14 = cmp u32 v18 == v19
+						v18 = v9 & 1
+						v19 = 0
+						v15 = cmp u32 v18 == v19
+						v22 = v15
+						v21 = 1
+						v21 = v21 ^ v22
+						v20 = v14 & v21
+						v22 = v14 & v15
+						v23 = cmp u32 v10 > v11
+						v21 = v22 & v23
+						v19 = v20 | v21
+						v23 = v14
+						v22 = 1
+						v22 = v22 ^ v23
+						v24 = v15
+						v23 = 1
+						v23 = v23 ^ v24
+						v21 = v22 & v23
+						v23 = cmp f32 v12 > v13
+						v25 = cmp f32 v12 == v13
+						v26 = cmp u32 v10 > v11
+						v24 = v25 & v26
+						v22 = v23 | v24
+						v20 = v21 & v22
+						v18 = v19 | v20
+						v19 = 0
+						if u32 v18 != v19 then
+							v19 = 4
+							v18 = v7 * v19
+							store_shared32 [v18], v9
+							v19 = 4
+							v18 = v6 * v19
+							store_shared32 [v18], v8
+						end
+					end
+					v4 = v4 >> 1
+					v5 = v4
+				end
+				v17 = 2
+				v3 = v3 * v17
+			end
+			barrier
+			v2 = v0
+			v16 = 64
+			while u32 v2 < v16 do
+				v17 = v1 + v2
+				v18 = u_3
+				if u32 v17 < v18 then
+					v18 = 4
+					v17 = v2 * v18
+					v0 = load_shared32 [v17]
+					v3 = v0
+					v3 = v3 >> 2
+					v3 = v3 << 2
+					v4 = v0 & 1
+					v4 = v4 << 1
+					v17 = v1 + v2
+					v18 = 6
+					v5 = v17 * v18
+					v17 = v5
+					v17 = v17 << 2
+					v18 = v3
+					store32 indices[v17], v18
+					v17 = v5 + 1
+					v17 = v17 << 2
+					v18 = v0
+					store32 indices[v17], v18
+					v17 = v5 + 2
+					v17 = v17 << 2
+					v18 = v3 + v4
+					store32 indices[v17], v18
+					v17 = v5 + 3
+					v17 = v17 << 2
+					v18 = v3
+					store32 indices[v17], v18
+					v17 = v5 + 4
+					v17 = v17 << 2
+					v18 = v3 + v4
+					store32 indices[v17], v18
+					v17 = v5 + 5
+					v17 = v17 << 2
+					v18 = v0 ^ v4
+					store32 indices[v17], v18
+				end
+				v2 = v2 + 32
+			end
+			end_shader
+		end
+
+		s16_particle_tile_cs_u_BASE = 0
+		s16_particle_tile_cs_u_WORDS = 6
+		s16_particle_tile_cs_u_END = 6
+		s16_particle_tile_cs_particles_SLOT = 0
+		s16_particle_tile_cs_indices_SLOT = 1
 		shader compute particle_sort_cs, local=(64, 1, 1)
 			uniform u_0 @ 0
 			uniform u_1 @ 1
@@ -1187,56 +1391,58 @@ contract _hydro_cb_186
 				v2 = v0 * v12
 				v12 = 6
 				v0 = v1 * v12
-				v1 = v2
+				v1 = v2 + 1
 				v1 = v1 << 2
 				v1 = load32 indices[v1]
-				v3 = v0
+				v3 = v0 + 1
 				v3 = v3 << 2
 				v3 = load32 indices[v3]
-				v4 = v2 + 1
-				v4 = v4 << 2
-				v4 = load32 indices[v4]
-				v5 = v0 + 1
-				v5 = v5 << 2
-				v5 = load32 indices[v5]
-				v6 = v1
-				v6 = v6 >> 2
-				v7 = v3
-				v7 = v7 >> 2
-				v8 = cmp u32 v4 == v1
-				v9 = cmp u32 v5 == v3
-				v14 = v6
+				v4 = v1
+				v4 = v4 >> 2
+				v5 = v3
+				v5 = v5 >> 2
+				v6 = v4
+				v6 = v6 << 2
+				v7 = v5
+				v7 = v7 << 2
+				v12 = v1 & 1
+				v13 = 0
+				v8 = cmp u32 v12 == v13
+				v12 = v3 & 1
+				v13 = 0
+				v9 = cmp u32 v12 == v13
+				v14 = v4
 				v14 = v14 << 6
 				v14 = load32 particles[v14]
 				v15 = u_0
 				v13 = fmul(v14, v15)
-				v15 = v6
+				v15 = v4
 				v15 = v15 << 6
 				v15 = v15 + 4
 				v15 = load32 particles[v15]
 				v16 = u_1
 				v14 = fmul(v15, v16)
 				v12 = fadd(v13, v14)
-				v14 = v6
+				v14 = v4
 				v14 = v14 << 6
 				v14 = v14 + 8
 				v14 = load32 particles[v14]
 				v15 = u_2
 				v13 = fmul(v14, v15)
 				v10 = fadd(v12, v13)
-				v14 = v7
+				v14 = v5
 				v14 = v14 << 6
 				v14 = load32 particles[v14]
 				v15 = u_0
 				v13 = fmul(v14, v15)
-				v15 = v7
+				v15 = v5
 				v15 = v15 << 6
 				v15 = v15 + 4
 				v15 = load32 particles[v15]
 				v16 = u_1
 				v14 = fmul(v15, v16)
 				v12 = fadd(v13, v14)
-				v14 = v7
+				v14 = v5
 				v14 = v14 << 6
 				v14 = v14 + 8
 				v14 = load32 particles[v14]
@@ -1248,7 +1454,7 @@ contract _hydro_cb_186
 				v15 = v15 ^ v16
 				v14 = v8 & v15
 				v16 = v8 & v9
-				v17 = cmp u32 v6 > v7
+				v17 = cmp u32 v4 > v5
 				v15 = v16 & v17
 				v13 = v14 | v15
 				v17 = v8
@@ -1260,7 +1466,7 @@ contract _hydro_cb_186
 				v15 = v16 & v17
 				v17 = cmp f32 v10 > v11
 				v19 = cmp f32 v10 == v11
-				v20 = cmp u32 v6 > v7
+				v20 = cmp u32 v4 > v5
 				v18 = v19 & v20
 				v16 = v17 | v18
 				v14 = v15 & v16
@@ -1269,55 +1475,55 @@ contract _hydro_cb_186
 				if u32 v12 != v13 then
 					v12 = v2
 					v12 = v12 << 2
-					v13 = v3
+					v13 = v7
 					store32 indices[v12], v13
 					v12 = v0
 					v12 = v12 << 2
-					v13 = v1
+					v13 = v6
 					store32 indices[v12], v13
 					v12 = v2 + 1
 					v12 = v12 << 2
-					v13 = v5
+					v13 = v3
 					store32 indices[v12], v13
 					v12 = v0 + 1
 					v12 = v12 << 2
-					v13 = v4
+					v13 = v1
 					store32 indices[v12], v13
-					v6 = v4 & 1
-					v6 = v6 << 1
-					v7 = v5 & 1
-					v7 = v7 << 1
+					v4 = v1 & 1
+					v4 = v4 << 1
+					v5 = v3 & 1
+					v5 = v5 << 1
 					v12 = v2 + 2
 					v12 = v12 << 2
-					v13 = v3 + v7
+					v13 = v7 + v5
 					store32 indices[v12], v13
 					v12 = v2 + 3
 					v12 = v12 << 2
-					v13 = v3
+					v13 = v7
 					store32 indices[v12], v13
 					v12 = v2 + 4
 					v12 = v12 << 2
-					v13 = v3 + v7
+					v13 = v7 + v5
 					store32 indices[v12], v13
 					v12 = v2 + 5
 					v12 = v12 << 2
-					v13 = v5 ^ v7
+					v13 = v3 ^ v5
 					store32 indices[v12], v13
 					v12 = v0 + 2
 					v12 = v12 << 2
-					v13 = v1 + v6
+					v13 = v6 + v4
 					store32 indices[v12], v13
 					v12 = v0 + 3
 					v12 = v12 << 2
-					v13 = v1
+					v13 = v6
 					store32 indices[v12], v13
 					v12 = v0 + 4
 					v12 = v12 << 2
-					v13 = v1 + v6
+					v13 = v6 + v4
 					store32 indices[v12], v13
 					v12 = v0 + 5
 					v12 = v12 << 2
-					v13 = v4 ^ v6
+					v13 = v1 ^ v4
 					store32 indices[v12], v13
 				end
 			end
@@ -1512,9 +1718,9 @@ contract _hydro_cb_186
 			stack_net 0
 		end
 		region text
-		// @hydro-local _f32_is_finite x f32 gpu_particles.hydro 610 3 2 0 4 7
-		// @hydro-local _f32_is_finite b _GpuParticleF32Bits gpu_particles.hydro 611 0 0 8 4 2
-		// @loc gpu_particles.hydro:610
+		// @hydro-local _f32_is_finite x f32 gpu_particles.hydro 673 3 2 0 4 7
+		// @hydro-local _f32_is_finite b _GpuParticleF32Bits gpu_particles.hydro 674 0 0 8 4 2
+		// @loc gpu_particles.hydro:673
 		align 4
 		_f32_is_finite:
 			do
@@ -1527,7 +1733,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm2, @a0:32
 					end
-					// @loc gpu_particles.hydro:611
+					// @loc gpu_particles.hydro:674
 					addr_stack @t0, frame.l1
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -1540,7 +1746,7 @@ contract _hydro_cb_186
 					end
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:612
+					// @loc gpu_particles.hydro:675
 					addr_stack @t0, frame.l1
 					t0 = mem32[t0]
 					movi @t1, 2139095040
@@ -1560,8 +1766,8 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local _vec3_is_finite v const*three.Vec3 gpu_particles.hydro 615 1 0 0 8 7
-		// @loc gpu_particles.hydro:615
+		// @hydro-local _vec3_is_finite v const*three.Vec3 gpu_particles.hydro 678 1 0 0 8 7
+		// @loc gpu_particles.hydro:678
 		align 4
 		_vec3_is_finite:
 			do
@@ -1571,7 +1777,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, align 16
 					r_s0 := a0
-					// @loc gpu_particles.hydro:616
+					// @loc gpu_particles.hydro:679
 					t0 = mem32[r_s0]
 					a0 := t0
 					invoke _f32_is_finite
@@ -1598,8 +1804,8 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local _gpu_particles_valid gp const*GpuParticles gpu_particles.hydro 619 2 0 0 8 7
-		// @loc gpu_particles.hydro:619
+		// @hydro-local _gpu_particles_valid gp const*GpuParticles gpu_particles.hydro 682 2 0 0 8 7
+		// @loc gpu_particles.hydro:682
 		align 4
 		_gpu_particles_valid:
 			do
@@ -1607,7 +1813,7 @@ contract _hydro_cb_186
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0
-				// @loc gpu_particles.hydro:620
+				// @loc gpu_particles.hydro:683
 				if r_s5 == 0 then
 					goto .L6
 				end
@@ -1619,7 +1825,7 @@ contract _hydro_cb_186
 				r0 = 0
 				goto .L4
 				.L5:
-				// @loc gpu_particles.hydro:621
+				// @loc gpu_particles.hydro:684
 				t0 := r_s5
 				t0 += 8
 				t0 = mem32[t0 + 4]
@@ -1634,14 +1840,14 @@ contract _hydro_cb_186
 				r0 = 0
 				goto .L4
 				.L7:
-				// @loc gpu_particles.hydro:622
+				// @loc gpu_particles.hydro:685
 				t0 = mem32[r_s5 + 116]
 				t1 = mem32[r_s5 + 112]
 				if t0 >u t1 then
 					r0 = 0
 					goto .L4
 				end
-				// @loc gpu_particles.hydro:623
+				// @loc gpu_particles.hydro:686
 				t0 := r_s5
 				t0 += 16
 				t0 = mem64[t0 + 8]
@@ -1655,18 +1861,18 @@ contract _hydro_cb_186
 					goto .L9
 				end
 				.L10:
-				// @loc gpu_particles.hydro:624
+				// @loc gpu_particles.hydro:687
 				r0 = 0
 				goto .L4
 				.L9:
-				// @loc gpu_particles.hydro:626
+				// @loc gpu_particles.hydro:689
 				r0 = 1
 				.L4:
 				ret
 			end
 
-		// @hydro-local _particle_slot_alive pt const*anim.Particle gpu_particles.hydro 629 1 0 0 8 7
-		// @loc gpu_particles.hydro:629
+		// @hydro-local _particle_slot_alive pt const*anim.Particle gpu_particles.hydro 692 1 0 0 8 7
+		// @loc gpu_particles.hydro:692
 		align 4
 		_particle_slot_alive:
 			do
@@ -1676,7 +1882,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, align 16
 					r_s0 := a0
-					// @loc gpu_particles.hydro:630
+					// @loc gpu_particles.hydro:693
 					t0 = mem32[r_s0 + 28]
 					a0 := t0
 					invoke _f32_is_finite
@@ -1706,7 +1912,7 @@ contract _hydro_cb_186
 					r0 = 0
 					goto .L11
 					.L12:
-					// @loc gpu_particles.hydro:631
+					// @loc gpu_particles.hydro:694
 					t0 = mem32[r_s0 + 12]
 					a0 := t0
 					invoke _f32_is_finite
@@ -1755,23 +1961,23 @@ contract _hydro_cb_186
 					r0 = 0
 					goto .L11
 					.L14:
-					// @loc gpu_particles.hydro:632
+					// @loc gpu_particles.hydro:695
 					r0 = 1
 					.L11:
 				end
 				ret
 			end
 
-		// @hydro-local init gp *GpuParticles gpu_particles.hydro 635 1 0 0 8 7
-		// @hydro-local init cfg const*GpuParticlesConfig gpu_particles.hydro 635 1 1 0 8 7
-		// @hydro-local init pbytes u64 gpu_particles.hydro 647 1 2 0 8 6
-		// @hydro-local init caps bt.Caps gpu_particles.hydro 649 0 0 8 64 2
-		// @hydro-local init status i32 gpu_particles.hydro 650 1 3 0 4 6
-		// @hydro-local init bd_p bt.BufferDesc gpu_particles.hydro 662 0 0 72 56 2
-		// @hydro-local init rc i32 gpu_particles.hydro 668 1 2 0 4 6
-		// @hydro-local init bd_s bt.BufferDesc gpu_particles.hydro 674 0 0 128 56 2
-		// @hydro-local init stats *u32 gpu_particles.hydro 689 1 0 0 8 6
-		// @loc gpu_particles.hydro:635
+		// @hydro-local init gp *GpuParticles gpu_particles.hydro 698 1 0 0 8 7
+		// @hydro-local init cfg const*GpuParticlesConfig gpu_particles.hydro 698 1 1 0 8 7
+		// @hydro-local init pbytes u64 gpu_particles.hydro 710 1 2 0 8 6
+		// @hydro-local init caps bt.Caps gpu_particles.hydro 712 0 0 8 64 2
+		// @hydro-local init status i32 gpu_particles.hydro 713 1 3 0 4 6
+		// @hydro-local init bd_p bt.BufferDesc gpu_particles.hydro 725 0 0 72 56 2
+		// @hydro-local init rc i32 gpu_particles.hydro 731 1 2 0 4 6
+		// @hydro-local init bd_s bt.BufferDesc gpu_particles.hydro 737 0 0 128 56 2
+		// @hydro-local init stats *u32 gpu_particles.hydro 752 1 0 0 8 6
+		// @loc gpu_particles.hydro:698
 		align 4
 		init:
 			do
@@ -1782,7 +1988,7 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u8[64], l5: u8[56], l7: u8[56]), align 16
 					r_s0 := a0
 					r_s1 := a1
-					// @loc gpu_particles.hydro:636
+					// @loc gpu_particles.hydro:699
 					if r_s0 == 0 then
 						goto .L18
 					end
@@ -1794,12 +2000,12 @@ contract _hydro_cb_186
 						goto .L17
 					end
 					.L18:
-					// @loc gpu_particles.hydro:637
+					// @loc gpu_particles.hydro:700
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L16
 					.L17:
-					// @loc gpu_particles.hydro:639
+					// @loc gpu_particles.hydro:702
 					t0 = mem64[r_s0]
 					if t0 ~= 0 then
 						goto .L20
@@ -1819,12 +2025,12 @@ contract _hydro_cb_186
 						goto .L19
 					end
 					.L20:
-					// @loc gpu_particles.hydro:640
+					// @loc gpu_particles.hydro:703
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L16
 					.L19:
-					// @loc gpu_particles.hydro:642
+					// @loc gpu_particles.hydro:705
 					t0 := r_s1
 					t0 += 8
 					t0 = mem32[t0 + 4]
@@ -1840,12 +2046,12 @@ contract _hydro_cb_186
 						goto .L21
 					end
 					.L22:
-					// @loc gpu_particles.hydro:643
+					// @loc gpu_particles.hydro:706
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L16
 					.L21:
-					// @loc gpu_particles.hydro:647
+					// @loc gpu_particles.hydro:710
 					t0 = mem32[r_s1 + 16]
 					mem64[stack + frame.e0] = t0
 					t0 = 64
@@ -1853,15 +2059,15 @@ contract _hydro_cb_186
 					t0 = mem64[stack + frame.e0]
 					t0 *= t1
 					r_s2 := t0
-					// @loc gpu_particles.hydro:648
+					// @loc gpu_particles.hydro:711
 					movi @t0, 4294967296
 					if r_s2 >u t0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
 						goto .L16
 					end
-					// @loc gpu_particles.hydro:649
-					// @loc gpu_particles.hydro:650
+					// @loc gpu_particles.hydro:712
+					// @loc gpu_particles.hydro:713
 					t0 = mem64[r_s1]
 					a0 := t0
 					addr_stack @t0, frame.l3
@@ -1870,12 +2076,12 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r_s3 := t0
-					// @loc gpu_particles.hydro:651
+					// @loc gpu_particles.hydro:714
 					if r_s3 ~= 0 then
 						r0 := r_s3
 						goto .L16
 					end
-					// @loc gpu_particles.hydro:652
+					// @loc gpu_particles.hydro:715
 					addr_stack @t0, frame.l3
 					t0 = mem32[t0 + 12]
 					movi @t1, 131072
@@ -1885,7 +2091,7 @@ contract _hydro_cb_186
 						r0 := t0
 						goto .L16
 					end
-					// @loc gpu_particles.hydro:654
+					// @loc gpu_particles.hydro:717
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					a0 = 0
@@ -1915,7 +2121,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 116
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:662
+					// @loc gpu_particles.hydro:725
 					addr_stack @t0, frame.l5
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -1941,7 +2147,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:668
+					// @loc gpu_particles.hydro:731
 					t0 = mem64[r_s1]
 					a0 := t0
 					addr_stack @t0, frame.l5
@@ -1953,9 +2159,9 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r_s2 := t0
-					// @loc gpu_particles.hydro:669
+					// @loc gpu_particles.hydro:732
 					if r_s2 ~= 0 then
-						// @loc gpu_particles.hydro:670
+						// @loc gpu_particles.hydro:733
 						t0 := r_s0
 						mem64[stack + frame.e0] = t0
 						a0 = 0
@@ -1968,11 +2174,11 @@ contract _hydro_cb_186
 						if t1 >=u 8 then
 							goto .L24
 						end
-						// @loc gpu_particles.hydro:671
+						// @loc gpu_particles.hydro:734
 						r0 := r_s2
 						goto .L16
 					end
-					// @loc gpu_particles.hydro:674
+					// @loc gpu_particles.hydro:737
 					addr_stack @t0, frame.l7
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -1998,7 +2204,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:680
+					// @loc gpu_particles.hydro:743
 					t0 = mem64[r_s1]
 					a0 := t0
 					addr_stack @t0, frame.l7
@@ -2010,58 +2216,58 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r_s2 := t0
-					// @loc gpu_particles.hydro:681
+					// @loc gpu_particles.hydro:744
 					if r_s2 ~= 0 then
-						// @loc gpu_particles.hydro:682
+						// @loc gpu_particles.hydro:745
 						a0 := r_s0
 						invoke destroy
 						t0 := r0
 						t0 = sext32(t0)
-						// @loc gpu_particles.hydro:683
+						// @loc gpu_particles.hydro:746
 						r0 := r_s2
 						goto .L16
 					end
-					// @loc gpu_particles.hydro:685
+					// @loc gpu_particles.hydro:748
 					a0 := r_s0
 					invoke _gpu_particles_valid
 					t0 := r0
 					if t0 ~= 0 then
 						goto .L25
 					end
-					// @loc gpu_particles.hydro:686
+					// @loc gpu_particles.hydro:749
 					a0 := r_s0
 					invoke destroy
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc gpu_particles.hydro:687
+					// @loc gpu_particles.hydro:750
 					movi @t0, 18446744073709551607
 					r0 := t0
 					goto .L16
 					.L25:
-					// @loc gpu_particles.hydro:689
+					// @loc gpu_particles.hydro:752
 					t0 := r_s0
 					t0 += 64
 					t0 = mem64[t0 + 8]
 					r_s0 := t0
-					// @loc gpu_particles.hydro:690
+					// @loc gpu_particles.hydro:753
 					t0 = 0
 					mem32[r_s0] = t0
-					// @loc gpu_particles.hydro:692
+					// @loc gpu_particles.hydro:755
 					r0 = 0
 					.L16:
 				end
 				ret
 			end
 
-		// @hydro-local upload gp *GpuParticles gpu_particles.hydro 695 1 4 0 8 7
-		// @hydro-local upload sys const*anim.ParticleSystem gpu_particles.hydro 695 1 2 0 8 7
-		// @hydro-local upload dst *anim.Particle gpu_particles.hydro 709 0 0 16 8 2
-		// @hydro-local upload src *anim.Particle gpu_particles.hydro 710 0 0 24 8 2
-		// @hydro-local upload live u32 gpu_particles.hydro 711 1 3 0 4 6
-		// @hydro-local upload i u32 gpu_particles.hydro 712 1 0 0 4 4
-		// @hydro-local upload pt *anim.Particle gpu_particles.hydro 713 1 1 0 8 6
-		// @hydro-local upload stats *u32 gpu_particles.hydro 720 1 0 0 8 6
-		// @loc gpu_particles.hydro:695
+		// @hydro-local upload gp *GpuParticles gpu_particles.hydro 758 1 4 0 8 7
+		// @hydro-local upload sys const*anim.ParticleSystem gpu_particles.hydro 758 1 2 0 8 7
+		// @hydro-local upload dst *anim.Particle gpu_particles.hydro 772 0 0 16 8 2
+		// @hydro-local upload src *anim.Particle gpu_particles.hydro 773 0 0 24 8 2
+		// @hydro-local upload live u32 gpu_particles.hydro 774 1 3 0 4 6
+		// @hydro-local upload i u32 gpu_particles.hydro 775 1 0 0 4 4
+		// @hydro-local upload pt *anim.Particle gpu_particles.hydro 776 1 1 0 8 6
+		// @hydro-local upload stats *u32 gpu_particles.hydro 783 1 0 0 8 6
+		// @loc gpu_particles.hydro:758
 		align 4
 		upload:
 			do
@@ -2072,7 +2278,7 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64), align 16
 					r_s4 := a0
 					r_s2 := a1
-					// @loc gpu_particles.hydro:696
+					// @loc gpu_particles.hydro:759
 					a0 := r_s4
 					invoke _gpu_particles_valid
 					t0 := r0
@@ -2083,21 +2289,21 @@ contract _hydro_cb_186
 						goto .L27
 					end
 					.L28:
-					// @loc gpu_particles.hydro:697
+					// @loc gpu_particles.hydro:760
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L26
 					.L27:
-					// @loc gpu_particles.hydro:699
+					// @loc gpu_particles.hydro:762
 					t0 = mem32[r_s2 + 12]
 					t1 = mem32[r_s2 + 8]
 					if t0 >u t1 then
-						// @loc gpu_particles.hydro:700
+						// @loc gpu_particles.hydro:763
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L26
 					end
-					// @loc gpu_particles.hydro:702
+					// @loc gpu_particles.hydro:765
 					t0 = mem32[r_s2 + 12]
 					if t0 <=u 0 then
 						goto .L29
@@ -2106,31 +2312,31 @@ contract _hydro_cb_186
 					if t0 ~= 0 then
 						goto .L29
 					end
-					// @loc gpu_particles.hydro:703
+					// @loc gpu_particles.hydro:766
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L26
 					.L29:
-					// @loc gpu_particles.hydro:705
+					// @loc gpu_particles.hydro:768
 					t0 = mem32[r_s2 + 12]
 					t1 = mem32[r_s4 + 112]
 					if t0 >u t1 then
-						// @loc gpu_particles.hydro:706
+						// @loc gpu_particles.hydro:769
 						movi @t0, 18446744073709551614
 						r0 := t0
 						goto .L26
 					end
-					// @loc gpu_particles.hydro:709
+					// @loc gpu_particles.hydro:772
 					t0 := r_s4
 					t0 += 16
 					t0 = mem64[t0 + 8]
 					mem64[stack + frame.l2] = t0
-					// @loc gpu_particles.hydro:710
+					// @loc gpu_particles.hydro:773
 					t0 = mem64[r_s2]
 					mem64[stack + frame.l3] = t0
-					// @loc gpu_particles.hydro:711
+					// @loc gpu_particles.hydro:774
 					r_s3 = 0
-					// @loc gpu_particles.hydro:712
+					// @loc gpu_particles.hydro:775
 					t0 = 0
 					r_s0 := t0
 					t0 = mem32[r_s2 + 12]
@@ -2140,13 +2346,13 @@ contract _hydro_cb_186
 					if r_s0 >=u t1 then
 						goto .L32
 					end
-					// @loc gpu_particles.hydro:713
+					// @loc gpu_particles.hydro:776
 					t0 := r_s0
 					t0 <<= 6
 					t1 = mem64[stack + frame.l3]
 					t0 += t1
 					r_s1 := t0
-					// @loc gpu_particles.hydro:714
+					// @loc gpu_particles.hydro:777
 					t0 := r_s0
 					t0 <<= 6
 					t1 = mem64[stack + frame.l2]
@@ -2170,12 +2376,12 @@ contract _hydro_cb_186
 					mem64[t1 + 48] = a0
 					a0 = mem64[t0 + 56]
 					mem64[t1 + 56] = a0
-					// @loc gpu_particles.hydro:715
+					// @loc gpu_particles.hydro:778
 					a0 := r_s1
 					invoke _particle_slot_alive
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc gpu_particles.hydro:716
+						// @loc gpu_particles.hydro:779
 						t0 := r_s3
 						t0:32 += 1
 						r_s3 := t0
@@ -2184,36 +2390,36 @@ contract _hydro_cb_186
 					r_s0:32 += 1
 					goto .L30
 					.L32:
-					// @loc gpu_particles.hydro:719
+					// @loc gpu_particles.hydro:782
 					t0 = mem32[r_s2 + 12]
 					mem32[r_s4 + 116] = t0
-					// @loc gpu_particles.hydro:720
+					// @loc gpu_particles.hydro:783
 					t0 := r_s4
 					t0 += 64
 					t0 = mem64[t0 + 8]
 					r_s0 := t0
-					// @loc gpu_particles.hydro:721
+					// @loc gpu_particles.hydro:784
 					t0 := r_s3
 					mem32[r_s0] = t0
-					// @loc gpu_particles.hydro:722
+					// @loc gpu_particles.hydro:785
 					r0 = 0
 					.L26:
 				end
 				ret
 			end
 
-		// @hydro-local record gp *GpuParticles gpu_particles.hydro 725 1 1 0 8 7
-		// @hydro-local record cmd *bt.Cmd gpu_particles.hydro 725 1 3 0 8 7
-		// @hydro-local record desc const*GpuParticleStepDesc gpu_particles.hydro 725 1 0 0 8 7
-		// @hydro-local record damp f32 gpu_particles.hydro 741 0 0 8 4 2
-		// @hydro-local record flags u32 gpu_particles.hydro 742 1 2 0 4 6
-		// @hydro-local record uniforms GpuParticleUniforms gpu_particles.hydro 748 0 0 16 32 2
-		// @hydro-local record clear_stats bt.Copy gpu_particles.hydro 760 0 0 48 48 2
-		// @hydro-local record rc i32 gpu_particles.hydro 767 1 2 0 4 6
-		// @hydro-local record gx u32 gpu_particles.hydro 776 1 4 0 4 6
-		// @hydro-local record disp bt.Dispatch gpu_particles.hydro 777 0 0 96 80 2
-		// @hydro-local record bmask u32 gpu_particles.hydro 794 1 0 0 4 6
-		// @loc gpu_particles.hydro:725
+		// @hydro-local record gp *GpuParticles gpu_particles.hydro 788 1 1 0 8 7
+		// @hydro-local record cmd *bt.Cmd gpu_particles.hydro 788 1 3 0 8 7
+		// @hydro-local record desc const*GpuParticleStepDesc gpu_particles.hydro 788 1 0 0 8 7
+		// @hydro-local record damp f32 gpu_particles.hydro 804 0 0 8 4 2
+		// @hydro-local record flags u32 gpu_particles.hydro 805 1 2 0 4 6
+		// @hydro-local record uniforms GpuParticleUniforms gpu_particles.hydro 811 0 0 16 32 2
+		// @hydro-local record clear_stats bt.Copy gpu_particles.hydro 823 0 0 48 48 2
+		// @hydro-local record rc i32 gpu_particles.hydro 830 1 2 0 4 6
+		// @hydro-local record gx u32 gpu_particles.hydro 839 1 4 0 4 6
+		// @hydro-local record disp bt.Dispatch gpu_particles.hydro 840 0 0 96 80 2
+		// @hydro-local record bmask u32 gpu_particles.hydro 857 1 0 0 4 6
+		// @loc gpu_particles.hydro:788
 		align 4
 		record:
 			do
@@ -2225,7 +2431,7 @@ contract _hydro_cb_186
 					r_s1 := a0
 					r_s3 := a1
 					r_s0 := a2
-					// @loc gpu_particles.hydro:726
+					// @loc gpu_particles.hydro:789
 					a0 := r_s1
 					invoke _gpu_particles_valid
 					t0 := r0
@@ -2239,12 +2445,12 @@ contract _hydro_cb_186
 						goto .L34
 					end
 					.L35:
-					// @loc gpu_particles.hydro:727
+					// @loc gpu_particles.hydro:790
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L33
 					.L34:
-					// @loc gpu_particles.hydro:729
+					// @loc gpu_particles.hydro:792
 					t0 = mem32[r_s0 + 16]
 					a0 := t0
 					invoke _f32_is_finite
@@ -2271,12 +2477,12 @@ contract _hydro_cb_186
 						jbe .L36
 					end
 					.L37:
-					// @loc gpu_particles.hydro:730
+					// @loc gpu_particles.hydro:793
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L33
 					.L36:
-					// @loc gpu_particles.hydro:732
+					// @loc gpu_particles.hydro:795
 					t0 := r_s0
 					a0 := t0
 					invoke _vec3_is_finite
@@ -2310,12 +2516,12 @@ contract _hydro_cb_186
 						jbe .L38
 					end
 					.L39:
-					// @loc gpu_particles.hydro:733
+					// @loc gpu_particles.hydro:796
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L33
 					.L38:
-					// @loc gpu_particles.hydro:736
+					// @loc gpu_particles.hydro:799
 					t0 = mem64[r_s3]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s1]
@@ -2326,14 +2532,14 @@ contract _hydro_cb_186
 						r0 := t0
 						goto .L33
 					end
-					// @loc gpu_particles.hydro:737
+					// @loc gpu_particles.hydro:800
 					t0 = mem32[r_s1 + 116]
 					if t0 == 0 then
-						// @loc gpu_particles.hydro:738
+						// @loc gpu_particles.hydro:801
 						r0 = 0
 						goto .L33
 					end
-					// @loc gpu_particles.hydro:741
+					// @loc gpu_particles.hydro:804
 					movi @t0, 1065353216
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -2346,9 +2552,9 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc gpu_particles.hydro:742
+					// @loc gpu_particles.hydro:805
 					r_s2 = 0
-					// @loc gpu_particles.hydro:743
+					// @loc gpu_particles.hydro:806
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -2385,7 +2591,7 @@ contract _hydro_cb_186
 						ucomiss xmm0, xmm1
 						jbe .L40
 					end
-					// @loc gpu_particles.hydro:744
+					// @loc gpu_particles.hydro:807
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -2432,10 +2638,10 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc gpu_particles.hydro:745
+					// @loc gpu_particles.hydro:808
 					r_s2 = 1
 					.L40:
-					// @loc gpu_particles.hydro:748
+					// @loc gpu_particles.hydro:811
 					addr_stack @t0, frame.l5
 					mem64[stack + frame.e0] = t0
 					t0 = mem32[r_s1 + 116]
@@ -2493,7 +2699,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 28
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:760
+					// @loc gpu_particles.hydro:823
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -2521,7 +2727,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 40
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:767
+					// @loc gpu_particles.hydro:830
 					a0 := r_s3
 					addr_stack @t0, frame.l6
 					a1 := t0
@@ -2529,32 +2735,32 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r_s2 := t0
-					// @loc gpu_particles.hydro:768
+					// @loc gpu_particles.hydro:831
 					if r_s2 ~= 0 then
-						// @loc gpu_particles.hydro:769
+						// @loc gpu_particles.hydro:832
 						r0 := r_s2
 						goto .L33
 					end
-					// @loc gpu_particles.hydro:771
+					// @loc gpu_particles.hydro:834
 					a0 := r_s3
 					a1 = 9
 					invoke bf.barrier
 					t0 := r0
 					t0 = sext32(t0)
 					r_s2 := t0
-					// @loc gpu_particles.hydro:772
+					// @loc gpu_particles.hydro:835
 					if r_s2 ~= 0 then
-						// @loc gpu_particles.hydro:773
+						// @loc gpu_particles.hydro:836
 						r0 := r_s2
 						goto .L33
 					end
-					// @loc gpu_particles.hydro:776
+					// @loc gpu_particles.hydro:839
 					t0 = mem32[r_s1 + 116]
 					t0:32 -= 1
 					t0 >>= 6
 					t0:32 += 1
 					r_s4 := t0
-					// @loc gpu_particles.hydro:777
+					// @loc gpu_particles.hydro:840
 					addr_stack @t0, frame.l9
 					mem64[stack + frame.e0] = t0
 					a0 = 0
@@ -2592,7 +2798,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 64
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:786
+					// @loc gpu_particles.hydro:849
 					addr_stack @t0, frame.l9
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -2606,7 +2812,7 @@ contract _hydro_cb_186
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc gpu_particles.hydro:787
+					// @loc gpu_particles.hydro:850
 					addr_stack @t0, frame.l9
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -2620,7 +2826,7 @@ contract _hydro_cb_186
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc gpu_particles.hydro:789
+					// @loc gpu_particles.hydro:852
 					a0 := r_s3
 					addr_stack @t0, frame.l9
 					a1 := t0
@@ -2628,18 +2834,18 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r_s2 := t0
-					// @loc gpu_particles.hydro:790
+					// @loc gpu_particles.hydro:853
 					if r_s2 ~= 0 then
-						// @loc gpu_particles.hydro:791
+						// @loc gpu_particles.hydro:854
 						r0 := r_s2
 						goto .L33
 					end
-					// @loc gpu_particles.hydro:794
+					// @loc gpu_particles.hydro:857
 					t0 = mem32[r_s0 + 20]
 					r_s0 := t0
-					// @loc gpu_particles.hydro:795
+					// @loc gpu_particles.hydro:858
 					if r_s0 == 0 then
-						// @loc gpu_particles.hydro:796
+						// @loc gpu_particles.hydro:859
 						t0 = 8
 						t0 |= 1
 						t1 = 2
@@ -2648,7 +2854,7 @@ contract _hydro_cb_186
 						t0 |= t1
 						r_s0 := t0
 					end
-					// @loc gpu_particles.hydro:798
+					// @loc gpu_particles.hydro:861
 					a0 := r_s3
 					a1 := r_s0
 					invoke bf.barrier
@@ -2660,12 +2866,12 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local record_from_system gp *GpuParticles gpu_particles.hydro 801 1 1 0 8 7
-		// @hydro-local record_from_system cmd *bt.Cmd gpu_particles.hydro 801 1 2 0 8 7
-		// @hydro-local record_from_system sys const*anim.ParticleSystem gpu_particles.hydro 801 1 0 0 8 7
-		// @hydro-local record_from_system dt f32 gpu_particles.hydro 801 1 3 0 4 7
-		// @hydro-local record_from_system desc GpuParticleStepDesc gpu_particles.hydro 805 0 0 8 32 2
-		// @loc gpu_particles.hydro:801
+		// @hydro-local record_from_system gp *GpuParticles gpu_particles.hydro 864 1 1 0 8 7
+		// @hydro-local record_from_system cmd *bt.Cmd gpu_particles.hydro 864 1 2 0 8 7
+		// @hydro-local record_from_system sys const*anim.ParticleSystem gpu_particles.hydro 864 1 0 0 8 7
+		// @hydro-local record_from_system dt f32 gpu_particles.hydro 864 1 3 0 4 7
+		// @hydro-local record_from_system desc GpuParticleStepDesc gpu_particles.hydro 868 0 0 8 32 2
+		// @loc gpu_particles.hydro:864
 		align 4
 		record_from_system:
 			do
@@ -2678,14 +2884,14 @@ contract _hydro_cb_186
 					r_s2 := a1
 					r_s0 := a2
 					r_s3 := a3
-					// @loc gpu_particles.hydro:802
+					// @loc gpu_particles.hydro:865
 					if r_s0 == 0 then
-						// @loc gpu_particles.hydro:803
+						// @loc gpu_particles.hydro:866
 						movi @t0, 18446744073709551615
 						r0 := t0
 						goto .L42
 					end
-					// @loc gpu_particles.hydro:805
+					// @loc gpu_particles.hydro:868
 					addr_stack @t0, frame.l4
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
@@ -2711,7 +2917,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 24
 					mem64[t1] = t0
-					// @loc gpu_particles.hydro:812
+					// @loc gpu_particles.hydro:875
 					a0 := r_s1
 					a1 := r_s2
 					addr_stack @t0, frame.l4
@@ -2722,9 +2928,9 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local live_count gp const*GpuParticles gpu_particles.hydro 815 1 0 0 8 7
-		// @hydro-local live_count stats const*u32 gpu_particles.hydro 819 1 0 0 8 6
-		// @loc gpu_particles.hydro:815
+		// @hydro-local live_count gp const*GpuParticles gpu_particles.hydro 878 1 0 0 8 7
+		// @hydro-local live_count stats const*u32 gpu_particles.hydro 882 1 0 0 8 6
+		// @loc gpu_particles.hydro:878
 		align 4
 		live_count:
 			do
@@ -2734,23 +2940,23 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, align 16
 					r_s0 := a0
-					// @loc gpu_particles.hydro:816
+					// @loc gpu_particles.hydro:879
 					a0 := r_s0
 					invoke _gpu_particles_valid
 					t0 := r0
 					if t0 ~= 0 then
 						goto .L44
 					end
-					// @loc gpu_particles.hydro:817
+					// @loc gpu_particles.hydro:880
 					r0 = 0
 					goto .L43
 					.L44:
-					// @loc gpu_particles.hydro:819
+					// @loc gpu_particles.hydro:882
 					t0 := r_s0
 					t0 += 64
 					t0 = mem64[t0 + 8]
 					r_s0 := t0
-					// @loc gpu_particles.hydro:820
+					// @loc gpu_particles.hydro:883
 					t0 = mem32[r_s0]
 					r0 := t0
 					.L43:
@@ -2758,17 +2964,17 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local sync gp *GpuParticles gpu_particles.hydro 826 1 4 0 8 7
-		// @hydro-local sync sys *anim.ParticleSystem gpu_particles.hydro 826 1 3 0 8 7
-		// @hydro-local sync src *anim.Particle gpu_particles.hydro 834 1 2 0 8 6
-		// @hydro-local sync live u32 gpu_particles.hydro 836 1 0 0 4 6
-		// @hydro-local sync i u32 gpu_particles.hydro 837 1 1 0 4 4
-		// @hydro-local sync dst_p *anim.Particle gpu_particles.hydro 845 0 0 16 8 2
-		// @hydro-local sync write_idx u32 gpu_particles.hydro 846 1 0 0 4 6
-		// @hydro-local sync read_idx u32 gpu_particles.hydro 847 1 1 0 4 4
-		// @hydro-local sync pt anim.Particle gpu_particles.hydro 849 0 0 24 64 2
-		// @hydro-local sync stats *u32 gpu_particles.hydro 860 1 1 0 8 6
-		// @loc gpu_particles.hydro:826
+		// @hydro-local sync gp *GpuParticles gpu_particles.hydro 889 1 4 0 8 7
+		// @hydro-local sync sys *anim.ParticleSystem gpu_particles.hydro 889 1 3 0 8 7
+		// @hydro-local sync src *anim.Particle gpu_particles.hydro 897 1 2 0 8 6
+		// @hydro-local sync live u32 gpu_particles.hydro 899 1 0 0 4 6
+		// @hydro-local sync i u32 gpu_particles.hydro 900 1 1 0 4 4
+		// @hydro-local sync dst_p *anim.Particle gpu_particles.hydro 908 0 0 16 8 2
+		// @hydro-local sync write_idx u32 gpu_particles.hydro 909 1 0 0 4 6
+		// @hydro-local sync read_idx u32 gpu_particles.hydro 910 1 1 0 4 4
+		// @hydro-local sync pt anim.Particle gpu_particles.hydro 912 0 0 24 64 2
+		// @hydro-local sync stats *u32 gpu_particles.hydro 923 1 1 0 8 6
+		// @loc gpu_particles.hydro:889
 		align 4
 		sync:
 			do
@@ -2779,7 +2985,7 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l8: u8[64]), align 16
 					r_s4 := a0
 					r_s3 := a1
-					// @loc gpu_particles.hydro:827
+					// @loc gpu_particles.hydro:890
 					a0 := r_s4
 					invoke _gpu_particles_valid
 					t0 := r0
@@ -2790,12 +2996,12 @@ contract _hydro_cb_186
 						goto .L46
 					end
 					.L47:
-					// @loc gpu_particles.hydro:828
+					// @loc gpu_particles.hydro:891
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L45
 					.L46:
-					// @loc gpu_particles.hydro:830
+					// @loc gpu_particles.hydro:893
 					t0 = mem32[r_s3 + 8]
 					if t0 <=u 0 then
 						goto .L48
@@ -2804,23 +3010,23 @@ contract _hydro_cb_186
 					if t0 ~= 0 then
 						goto .L48
 					end
-					// @loc gpu_particles.hydro:831
+					// @loc gpu_particles.hydro:894
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L45
 					.L48:
-					// @loc gpu_particles.hydro:834
+					// @loc gpu_particles.hydro:897
 					t0 := r_s4
 					t0 += 16
 					t0 = mem64[t0 + 8]
 					r_s2 := t0
-					// @loc gpu_particles.hydro:835
+					// @loc gpu_particles.hydro:898
 					t0 = mem32[r_s3 + 8]
 					t1 = mem32[r_s4 + 116]
 					if t0 <u t1 then
-						// @loc gpu_particles.hydro:836
+						// @loc gpu_particles.hydro:899
 						r_s0 = 0
-						// @loc gpu_particles.hydro:837
+						// @loc gpu_particles.hydro:900
 						t0 = 0
 						r_s1 := t0
 						t0 = mem32[r_s4 + 116]
@@ -2830,7 +3036,7 @@ contract _hydro_cb_186
 						if r_s1 >=u t1 then
 							goto .L51
 						end
-						// @loc gpu_particles.hydro:838
+						// @loc gpu_particles.hydro:901
 						t0 := r_s1
 						t0 <<= 6
 						t1 := r_s2
@@ -2839,9 +3045,9 @@ contract _hydro_cb_186
 						invoke _particle_slot_alive
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc gpu_particles.hydro:839
+							// @loc gpu_particles.hydro:902
 							r_s0:32 += 1
-							// @loc gpu_particles.hydro:840
+							// @loc gpu_particles.hydro:903
 							t0 = mem32[r_s3 + 8]
 							if r_s0 >u t0 then
 								movi @t0, 18446744073709551614
@@ -2854,12 +3060,12 @@ contract _hydro_cb_186
 						goto .L49
 						.L51:
 					end
-					// @loc gpu_particles.hydro:845
+					// @loc gpu_particles.hydro:908
 					t0 = mem64[r_s3]
 					mem64[stack + frame.l5] = t0
-					// @loc gpu_particles.hydro:846
+					// @loc gpu_particles.hydro:909
 					r_s0 = 0
-					// @loc gpu_particles.hydro:847
+					// @loc gpu_particles.hydro:910
 					t0 = 0
 					r_s1 := t0
 					t0 = mem32[r_s4 + 116]
@@ -2869,7 +3075,7 @@ contract _hydro_cb_186
 					if r_s1 >=u t1 then
 						goto .L54
 					end
-					// @loc gpu_particles.hydro:848
+					// @loc gpu_particles.hydro:911
 					t0 := r_s1
 					t0 <<= 6
 					t1 := r_s2
@@ -2878,7 +3084,7 @@ contract _hydro_cb_186
 					invoke _particle_slot_alive
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc gpu_particles.hydro:849
+						// @loc gpu_particles.hydro:912
 						t0 := r_s1
 						t0 <<= 6
 						t1 := r_s2
@@ -2900,7 +3106,7 @@ contract _hydro_cb_186
 						mem64[t1 + 48] = a0
 						a0 = mem64[t0 + 56]
 						mem64[t1 + 56] = a0
-						// @loc gpu_particles.hydro:850
+						// @loc gpu_particles.hydro:913
 						t0 := r_s0
 						t0 <<= 6
 						t1 = mem64[stack + frame.l5]
@@ -2924,9 +3130,9 @@ contract _hydro_cb_186
 						mem64[t1 + 48] = a0
 						a0 = mem64[t0 + 56]
 						mem64[t1 + 56] = a0
-						// @loc gpu_particles.hydro:851
+						// @loc gpu_particles.hydro:914
 						if r_s0 ~= r_s1 then
-							// @loc gpu_particles.hydro:852
+							// @loc gpu_particles.hydro:915
 							t0 := r_s0
 							t0 <<= 6
 							t1 := r_s2
@@ -2951,7 +3157,7 @@ contract _hydro_cb_186
 							a0 = mem64[t0 + 56]
 							mem64[t1 + 56] = a0
 						end
-						// @loc gpu_particles.hydro:854
+						// @loc gpu_particles.hydro:917
 						t0 := r_s0
 						t0:32 += 1
 						r_s0 := t0
@@ -2960,29 +3166,29 @@ contract _hydro_cb_186
 					r_s1:32 += 1
 					goto .L52
 					.L54:
-					// @loc gpu_particles.hydro:858
+					// @loc gpu_particles.hydro:921
 					t0 := r_s0
 					mem32[r_s3 + 12] = t0
-					// @loc gpu_particles.hydro:859
+					// @loc gpu_particles.hydro:922
 					t0 := r_s0
 					mem32[r_s4 + 116] = t0
-					// @loc gpu_particles.hydro:860
+					// @loc gpu_particles.hydro:923
 					t0 := r_s4
 					t0 += 64
 					t0 = mem64[t0 + 8]
 					r_s1 := t0
-					// @loc gpu_particles.hydro:861
+					// @loc gpu_particles.hydro:924
 					t0 := r_s0
 					mem32[r_s1] = t0
-					// @loc gpu_particles.hydro:862
+					// @loc gpu_particles.hydro:925
 					r0 = 0
 					.L45:
 				end
 				ret
 			end
 
-		// @hydro-local destroy gp *GpuParticles gpu_particles.hydro 865 1 0 0 8 7
-		// @loc gpu_particles.hydro:865
+		// @hydro-local destroy gp *GpuParticles gpu_particles.hydro 928 1 0 0 8 7
+		// @loc gpu_particles.hydro:928
 		align 4
 		destroy:
 			do
@@ -2992,7 +3198,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, locals(e0: u64), align 16
 					r_s0 := a0
-					// @loc gpu_particles.hydro:866
+					// @loc gpu_particles.hydro:929
 					if r_s0 == 0 then
 						goto .L57
 					end
@@ -3001,12 +3207,12 @@ contract _hydro_cb_186
 						goto .L56
 					end
 					.L57:
-					// @loc gpu_particles.hydro:867
+					// @loc gpu_particles.hydro:930
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L55
 					.L56:
-					// @loc gpu_particles.hydro:869
+					// @loc gpu_particles.hydro:932
 					t0 := r_s0
 					t0 += 64
 					t0 += 32
@@ -3021,7 +3227,7 @@ contract _hydro_cb_186
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc gpu_particles.hydro:870
+					// @loc gpu_particles.hydro:933
 					t0 := r_s0
 					t0 += 16
 					t0 += 32
@@ -3036,7 +3242,7 @@ contract _hydro_cb_186
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc gpu_particles.hydro:871
+					// @loc gpu_particles.hydro:934
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					a0 = 0
@@ -3049,15 +3255,15 @@ contract _hydro_cb_186
 					if t1 >=u 8 then
 						goto .L58
 					end
-					// @loc gpu_particles.hydro:872
+					// @loc gpu_particles.hydro:935
 					r0 = 0
 					.L55:
 				end
 				ret
 			end
 
-		// @hydro-local _f32_abs x f32 gpu_particles.hydro 875 3 2 0 4 7
-		// @loc gpu_particles.hydro:875
+		// @hydro-local _f32_abs x f32 gpu_particles.hydro 938 3 2 0 4 7
+		// @loc gpu_particles.hydro:938
 		align 4
 		_f32_abs:
 			do
@@ -3069,7 +3275,7 @@ contract _hydro_cb_186
 				elseif_arch x86
 					movd xmm2, @a0:32
 				end
-				// @loc gpu_particles.hydro:876
+				// @loc gpu_particles.hydro:939
 				if_arch aarch64
 					fmov s1, wzr
 				elseif_arch x86
@@ -3094,7 +3300,7 @@ contract _hydro_cb_186
 				r0 := t0
 				goto .L59
 				.L60:
-				// @loc gpu_particles.hydro:877
+				// @loc gpu_particles.hydro:940
 				if_arch aarch64
 					fmov @t0:32, s2
 				elseif_arch x86
@@ -3105,14 +3311,14 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local _unproject_ndc inv_vp const*three.Mat4 gpu_particles.hydro 880 1 0 0 8 7
-		// @hydro-local _unproject_ndc nx f32 gpu_particles.hydro 880 1 2 0 4 7
-		// @hydro-local _unproject_ndc ny f32 gpu_particles.hydro 880 1 3 0 4 7
-		// @hydro-local _unproject_ndc nz f32 gpu_particles.hydro 880 1 4 0 4 7
-		// @hydro-local _unproject_ndc out *three.Vec3 gpu_particles.hydro 880 1 1 0 8 7
-		// @hydro-local _unproject_ndc cw f32 gpu_particles.hydro 881 0 0 8 4 2
-		// @hydro-local _unproject_ndc inv_w f32 gpu_particles.hydro 883 0 0 16 4 2
-		// @loc gpu_particles.hydro:880
+		// @hydro-local _unproject_ndc inv_vp const*three.Mat4 gpu_particles.hydro 943 1 0 0 8 7
+		// @hydro-local _unproject_ndc nx f32 gpu_particles.hydro 943 1 2 0 4 7
+		// @hydro-local _unproject_ndc ny f32 gpu_particles.hydro 943 1 3 0 4 7
+		// @hydro-local _unproject_ndc nz f32 gpu_particles.hydro 943 1 4 0 4 7
+		// @hydro-local _unproject_ndc out *three.Vec3 gpu_particles.hydro 943 1 1 0 8 7
+		// @hydro-local _unproject_ndc cw f32 gpu_particles.hydro 944 0 0 8 4 2
+		// @hydro-local _unproject_ndc inv_w f32 gpu_particles.hydro 946 0 0 16 4 2
+		// @loc gpu_particles.hydro:943
 		align 4
 		_unproject_ndc:
 			do
@@ -3133,7 +3339,7 @@ contract _hydro_cb_186
 					r_s2 := a1
 					r_s3 := a2
 					r_s4 := a3
-					// @loc gpu_particles.hydro:881
+					// @loc gpu_particles.hydro:944
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 12
@@ -3251,7 +3457,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc gpu_particles.hydro:882
+					// @loc gpu_particles.hydro:945
 					a0 = mem64[stack + frame.l5]
 					invoke _f32_is_finite
 					t0 := r0
@@ -3307,7 +3513,7 @@ contract _hydro_cb_186
 					r0 = 0
 					goto .L61
 					.L62:
-					// @loc gpu_particles.hydro:883
+					// @loc gpu_particles.hydro:946
 					movi @t0, 1065353216
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -3331,7 +3537,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc gpu_particles.hydro:884
+					// @loc gpu_particles.hydro:947
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -3460,7 +3666,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s1] = t0
-					// @loc gpu_particles.hydro:885
+					// @loc gpu_particles.hydro:948
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 4
@@ -3589,7 +3795,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s1 + 4] = t0
-					// @loc gpu_particles.hydro:886
+					// @loc gpu_particles.hydro:949
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 8
@@ -3718,7 +3924,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s1 + 8] = t0
-					// @loc gpu_particles.hydro:887
+					// @loc gpu_particles.hydro:950
 					a0 := r_s1
 					invoke _vec3_is_finite
 					.L61:
@@ -3726,9 +3932,9 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local _normalize_axis axis *three.Vec3 gpu_particles.hydro 890 1 0 0 8 7
-		// @hydro-local _normalize_axis len f32 gpu_particles.hydro 891 1 1 0 4 6
-		// @loc gpu_particles.hydro:890
+		// @hydro-local _normalize_axis axis *three.Vec3 gpu_particles.hydro 953 1 0 0 8 7
+		// @hydro-local _normalize_axis len f32 gpu_particles.hydro 954 1 1 0 4 6
+		// @loc gpu_particles.hydro:953
 		align 4
 		_normalize_axis:
 			do
@@ -3738,7 +3944,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0, r_s1 @ abi.s1
 				frame save abi.lr, abi.s0, abi.s1, align 16
 					r_s0 := a0
-					// @loc gpu_particles.hydro:891
+					// @loc gpu_particles.hydro:954
 					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -3819,7 +4025,7 @@ contract _hydro_cb_186
 					invoke three.sqrt_f32
 					t0 := r0
 					r_s1 := t0
-					// @loc gpu_particles.hydro:892
+					// @loc gpu_particles.hydro:955
 					a0 := r_s1
 					invoke _f32_is_finite
 					t0 := r0
@@ -3848,7 +4054,7 @@ contract _hydro_cb_186
 					r0 = 0
 					goto .L66
 					.L67:
-					// @loc gpu_particles.hydro:893
+					// @loc gpu_particles.hydro:956
 					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -3872,7 +4078,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0] = t0
-					// @loc gpu_particles.hydro:894
+					// @loc gpu_particles.hydro:957
 					t0 = mem32[r_s0 + 4]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -3896,7 +4102,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 4] = t0
-					// @loc gpu_particles.hydro:895
+					// @loc gpu_particles.hydro:958
 					t0 = mem32[r_s0 + 8]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -3920,20 +4126,20 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 8] = t0
-					// @loc gpu_particles.hydro:896
+					// @loc gpu_particles.hydro:959
 					r0 = 1
 					.L66:
 				end
 				ret
 			end
 
-		// @hydro-local _camera_billboard_axes cam const*three.Camera gpu_particles.hydro 899 1 2 0 8 7
-		// @hydro-local _camera_billboard_axes right *three.Vec3 gpu_particles.hydro 899 1 1 0 8 7
-		// @hydro-local _camera_billboard_axes up *three.Vec3 gpu_particles.hydro 899 1 0 0 8 7
-		// @hydro-local _camera_billboard_axes center three.Vec3 gpu_particles.hydro 907 0 0 16 12 2
-		// @hydro-local _camera_billboard_axes view three.Mat4 gpu_particles.hydro 919 0 0 32 64 2
-		// @hydro-local _camera_billboard_axes proj f32 gpu_particles.hydro 929 1 3 0 4 6
-		// @loc gpu_particles.hydro:899
+		// @hydro-local _camera_billboard_axes cam const*three.Camera gpu_particles.hydro 962 1 2 0 8 7
+		// @hydro-local _camera_billboard_axes right *three.Vec3 gpu_particles.hydro 962 1 1 0 8 7
+		// @hydro-local _camera_billboard_axes up *three.Vec3 gpu_particles.hydro 962 1 0 0 8 7
+		// @hydro-local _camera_billboard_axes center three.Vec3 gpu_particles.hydro 970 0 0 16 12 2
+		// @hydro-local _camera_billboard_axes view three.Mat4 gpu_particles.hydro 982 0 0 32 64 2
+		// @hydro-local _camera_billboard_axes proj f32 gpu_particles.hydro 992 1 3 0 4 6
+		// @loc gpu_particles.hydro:962
 		align 4
 		_camera_billboard_axes:
 			do
@@ -3945,9 +4151,9 @@ contract _hydro_cb_186
 					r_s2 := a0
 					r_s1 := a1
 					r_s0 := a2
-					// @loc gpu_particles.hydro:900
+					// @loc gpu_particles.hydro:963
 					if r_s2 == 0 then
-						// @loc gpu_particles.hydro:901
+						// @loc gpu_particles.hydro:964
 						t0 := r_s1
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -3957,7 +4163,7 @@ contract _hydro_cb_186
 						movi @t0, 1065353216
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc gpu_particles.hydro:902
+						// @loc gpu_particles.hydro:965
 						t0 := r_s0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -3968,15 +4174,15 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 4
 						mem32[t1] = t0
-						// @loc gpu_particles.hydro:903
+						// @loc gpu_particles.hydro:966
 						r0 = 1
 						goto .L69
 					end
-					// @loc gpu_particles.hydro:905
+					// @loc gpu_particles.hydro:968
 					t0 = mem32[r_s2 + 84]
 					if t0 ~= 0 then
-						// @loc gpu_particles.hydro:907
-						// @loc gpu_particles.hydro:908
+						// @loc gpu_particles.hydro:970
+						// @loc gpu_particles.hydro:971
 						t0 := r_s2
 						t0 += 152
 						a0 := t0
@@ -4035,11 +4241,11 @@ contract _hydro_cb_186
 							goto .L70
 						end
 						.L71:
-						// @loc gpu_particles.hydro:910
+						// @loc gpu_particles.hydro:973
 						r0 = 0
 						goto .L69
 						.L70:
-						// @loc gpu_particles.hydro:911
+						// @loc gpu_particles.hydro:974
 						addr_stack @t0, frame.l3
 						t0 = mem32[t0]
 						if_arch aarch64
@@ -4065,7 +4271,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s1] = t0
-						// @loc gpu_particles.hydro:912
+						// @loc gpu_particles.hydro:975
 						addr_stack @t0, frame.l3
 						t0 = mem32[t0 + 4]
 						if_arch aarch64
@@ -4091,7 +4297,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s1 + 4] = t0
-						// @loc gpu_particles.hydro:913
+						// @loc gpu_particles.hydro:976
 						addr_stack @t0, frame.l3
 						t0 = mem32[t0 + 8]
 						if_arch aarch64
@@ -4117,7 +4323,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s1 + 8] = t0
-						// @loc gpu_particles.hydro:914
+						// @loc gpu_particles.hydro:977
 						addr_stack @t0, frame.l3
 						t0 = mem32[t0]
 						if_arch aarch64
@@ -4143,7 +4349,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s0] = t0
-						// @loc gpu_particles.hydro:915
+						// @loc gpu_particles.hydro:978
 						addr_stack @t0, frame.l3
 						t0 = mem32[t0 + 4]
 						if_arch aarch64
@@ -4169,7 +4375,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s0 + 4] = t0
-						// @loc gpu_particles.hydro:916
+						// @loc gpu_particles.hydro:979
 						addr_stack @t0, frame.l3
 						t0 = mem32[t0 + 8]
 						if_arch aarch64
@@ -4196,7 +4402,7 @@ contract _hydro_cb_186
 						end
 						mem32[r_s0 + 8] = t0
 					else
-						// @loc gpu_particles.hydro:918
+						// @loc gpu_particles.hydro:981
 						t0 := r_s2
 						a0 := t0
 						invoke _vec3_is_finite
@@ -4224,11 +4430,11 @@ contract _hydro_cb_186
 						r0 = 0
 						goto .L69
 						.L72:
-						// @loc gpu_particles.hydro:919
-						// @loc gpu_particles.hydro:920
+						// @loc gpu_particles.hydro:982
+						// @loc gpu_particles.hydro:983
 						t0 = mem32[r_s2 + 56]
 						if t0 == 1 then
-							// @loc gpu_particles.hydro:921
+							// @loc gpu_particles.hydro:984
 							addr_stack @t0, frame.l4
 							a0 := t0
 							t0 := r_s2
@@ -4241,7 +4447,7 @@ contract _hydro_cb_186
 							a3 := t0
 							invoke three.mat4_look_at_lh
 						else
-							// @loc gpu_particles.hydro:923
+							// @loc gpu_particles.hydro:986
 							addr_stack @t0, frame.l4
 							a0 := t0
 							t0 := r_s2
@@ -4254,7 +4460,7 @@ contract _hydro_cb_186
 							a3 := t0
 							invoke three.mat4_look_at
 						end
-						// @loc gpu_particles.hydro:925
+						// @loc gpu_particles.hydro:988
 						t0 := r_s1
 						mem64[stack + frame.e0] = t0
 						addr_stack @t0, frame.l4
@@ -4271,7 +4477,7 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 8
 						mem32[t1] = t0
-						// @loc gpu_particles.hydro:926
+						// @loc gpu_particles.hydro:989
 						t0 := r_s0
 						mem64[stack + frame.e0] = t0
 						addr_stack @t0, frame.l4
@@ -4289,7 +4495,7 @@ contract _hydro_cb_186
 						t1 += 8
 						mem32[t1] = t0
 					end
-					// @loc gpu_particles.hydro:928
+					// @loc gpu_particles.hydro:991
 					a0 := r_s1
 					invoke _normalize_axis
 					t0 := r0
@@ -4299,7 +4505,7 @@ contract _hydro_cb_186
 					r0 = 0
 					goto .L69
 					.L74:
-					// @loc gpu_particles.hydro:929
+					// @loc gpu_particles.hydro:992
 					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -4377,7 +4583,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r_s3 := t0
-					// @loc gpu_particles.hydro:930
+					// @loc gpu_particles.hydro:993
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -4413,7 +4619,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0] = t0
-					// @loc gpu_particles.hydro:931
+					// @loc gpu_particles.hydro:994
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -4449,7 +4655,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 4] = t0
-					// @loc gpu_particles.hydro:932
+					// @loc gpu_particles.hydro:995
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -4485,7 +4691,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 8] = t0
-					// @loc gpu_particles.hydro:933
+					// @loc gpu_particles.hydro:996
 					a0 := r_s0
 					invoke _normalize_axis
 					.L69:
@@ -4493,8 +4699,8 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local _gpu_particle_render_valid gr const*GpuParticleRender gpu_particles.hydro 936 2 0 0 8 7
-		// @loc gpu_particles.hydro:936
+		// @hydro-local _gpu_particle_render_valid gr const*GpuParticleRender gpu_particles.hydro 999 2 0 0 8 7
+		// @loc gpu_particles.hydro:999
 		align 4
 		_gpu_particle_render_valid:
 			do
@@ -4502,7 +4708,7 @@ contract _hydro_cb_186
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0
-				// @loc gpu_particles.hydro:937
+				// @loc gpu_particles.hydro:1000
 				if r_s5 == 0 then
 					goto .L77
 				end
@@ -4514,7 +4720,7 @@ contract _hydro_cb_186
 				r0 = 0
 				goto .L75
 				.L76:
-				// @loc gpu_particles.hydro:938
+				// @loc gpu_particles.hydro:1001
 				t0 := r_s5
 				t0 += 8
 				t0 = mem32[t0 + 4]
@@ -4529,7 +4735,7 @@ contract _hydro_cb_186
 				r0 = 0
 				goto .L75
 				.L78:
-				// @loc gpu_particles.hydro:939
+				// @loc gpu_particles.hydro:1002
 				t0 := r_s5
 				t0 += 16
 				t0 += 32
@@ -4547,7 +4753,7 @@ contract _hydro_cb_186
 				r0 = 0
 				goto .L75
 				.L80:
-				// @loc gpu_particles.hydro:940
+				// @loc gpu_particles.hydro:1003
 				t0 := r_s5
 				t0 += 64
 				t0 += 32
@@ -4565,29 +4771,29 @@ contract _hydro_cb_186
 				r0 = 0
 				goto .L75
 				.L82:
-				// @loc gpu_particles.hydro:941
+				// @loc gpu_particles.hydro:1004
 				t0 = mem32[r_s5 + 116]
 				t1 = mem32[r_s5 + 112]
 				if t0 >u t1 then
 					r0 = 0
 					goto .L75
 				end
-				// @loc gpu_particles.hydro:942
+				// @loc gpu_particles.hydro:1005
 				r0 = 1
 				.L75:
 				ret
 			end
 
-		// @hydro-local render_init gr *GpuParticleRender gpu_particles.hydro 945 1 1 0 8 7
-		// @hydro-local render_init cfg const*GpuParticleRenderConfig gpu_particles.hydro 945 1 0 0 8 7
-		// @hydro-local render_init vbytes u64 gpu_particles.hydro 955 1 2 0 8 6
-		// @hydro-local render_init caps bt.Caps gpu_particles.hydro 958 0 0 8 64 2
-		// @hydro-local render_init status i32 gpu_particles.hydro 959 1 3 0 4 6
-		// @hydro-local render_init bd_v bt.BufferDesc gpu_particles.hydro 972 0 0 72 56 2
-		// @hydro-local render_init rc i32 gpu_particles.hydro 978 1 2 0 4 6
-		// @hydro-local render_init ibytes u64 gpu_particles.hydro 984 1 3 0 8 6
-		// @hydro-local render_init bd_i bt.BufferDesc gpu_particles.hydro 985 0 0 128 56 2
-		// @loc gpu_particles.hydro:945
+		// @hydro-local render_init gr *GpuParticleRender gpu_particles.hydro 1008 1 1 0 8 7
+		// @hydro-local render_init cfg const*GpuParticleRenderConfig gpu_particles.hydro 1008 1 0 0 8 7
+		// @hydro-local render_init vbytes u64 gpu_particles.hydro 1018 1 2 0 8 6
+		// @hydro-local render_init caps bt.Caps gpu_particles.hydro 1021 0 0 8 64 2
+		// @hydro-local render_init status i32 gpu_particles.hydro 1022 1 3 0 4 6
+		// @hydro-local render_init bd_v bt.BufferDesc gpu_particles.hydro 1035 0 0 72 56 2
+		// @hydro-local render_init rc i32 gpu_particles.hydro 1041 1 2 0 4 6
+		// @hydro-local render_init ibytes u64 gpu_particles.hydro 1047 1 3 0 8 6
+		// @hydro-local render_init bd_i bt.BufferDesc gpu_particles.hydro 1048 0 0 128 56 2
+		// @loc gpu_particles.hydro:1008
 		align 4
 		render_init:
 			do
@@ -4598,7 +4804,7 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u8[64], l5: u8[56], l8: u8[56]), align 16
 					r_s1 := a0
 					r_s0 := a1
-					// @loc gpu_particles.hydro:946
+					// @loc gpu_particles.hydro:1009
 					if r_s1 == 0 then
 						goto .L86
 					end
@@ -4610,12 +4816,12 @@ contract _hydro_cb_186
 						goto .L85
 					end
 					.L86:
-					// @loc gpu_particles.hydro:947
+					// @loc gpu_particles.hydro:1010
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L84
 					.L85:
-					// @loc gpu_particles.hydro:949
+					// @loc gpu_particles.hydro:1012
 					t0 = mem64[r_s1]
 					if t0 ~= 0 then
 						goto .L88
@@ -4635,12 +4841,12 @@ contract _hydro_cb_186
 						goto .L87
 					end
 					.L88:
-					// @loc gpu_particles.hydro:950
+					// @loc gpu_particles.hydro:1013
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L84
 					.L87:
-					// @loc gpu_particles.hydro:952
+					// @loc gpu_particles.hydro:1015
 					t0 := r_s0
 					t0 += 8
 					t0 = mem32[t0 + 4]
@@ -4656,12 +4862,12 @@ contract _hydro_cb_186
 						goto .L89
 					end
 					.L90:
-					// @loc gpu_particles.hydro:953
+					// @loc gpu_particles.hydro:1016
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L84
 					.L89:
-					// @loc gpu_particles.hydro:955
+					// @loc gpu_particles.hydro:1018
 					t0 = mem32[r_s0 + 16]
 					t0 <<= 2
 					mem64[stack + frame.e0] = t0
@@ -4670,15 +4876,15 @@ contract _hydro_cb_186
 					t0 = mem64[stack + frame.e0]
 					t0 *= t1
 					r_s2 := t0
-					// @loc gpu_particles.hydro:956
+					// @loc gpu_particles.hydro:1019
 					movi @t0, 4294967296
 					if r_s2 >u t0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
 						goto .L84
 					end
-					// @loc gpu_particles.hydro:958
-					// @loc gpu_particles.hydro:959
+					// @loc gpu_particles.hydro:1021
+					// @loc gpu_particles.hydro:1022
 					t0 = mem64[r_s0]
 					a0 := t0
 					addr_stack @t0, frame.l3
@@ -4687,24 +4893,24 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r_s3 := t0
-					// @loc gpu_particles.hydro:960
+					// @loc gpu_particles.hydro:1023
 					if r_s3 ~= 0 then
 						r0 := r_s3
 						goto .L84
 					end
-					// @loc gpu_particles.hydro:961
+					// @loc gpu_particles.hydro:1024
 					addr_stack @t0, frame.l3
 					t0 = mem32[t0 + 12]
 					movi @t1, 163840
 					t0:32 &= t1:32
 					movi @t1, 163840
 					if t0 ~= t1 then
-						// @loc gpu_particles.hydro:962
+						// @loc gpu_particles.hydro:1025
 						movi @t0, 18446744073709551607
 						r0 := t0
 						goto .L84
 					end
-					// @loc gpu_particles.hydro:965
+					// @loc gpu_particles.hydro:1028
 					t0 := r_s1
 					mem64[stack + frame.e0] = t0
 					a0 = 0
@@ -4730,7 +4936,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 112
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:972
+					// @loc gpu_particles.hydro:1035
 					addr_stack @t0, frame.l5
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -4753,7 +4959,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:978
+					// @loc gpu_particles.hydro:1041
 					t0 = mem64[r_s0]
 					a0 := t0
 					addr_stack @t0, frame.l5
@@ -4765,9 +4971,9 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r_s2 := t0
-					// @loc gpu_particles.hydro:979
+					// @loc gpu_particles.hydro:1042
 					if r_s2 ~= 0 then
-						// @loc gpu_particles.hydro:980
+						// @loc gpu_particles.hydro:1043
 						t0 := r_s1
 						mem64[stack + frame.e0] = t0
 						a0 = 0
@@ -4780,16 +4986,16 @@ contract _hydro_cb_186
 						if t1 >=u 8 then
 							goto .L92
 						end
-						// @loc gpu_particles.hydro:981
+						// @loc gpu_particles.hydro:1044
 						r0 := r_s2
 						goto .L84
 					end
-					// @loc gpu_particles.hydro:984
+					// @loc gpu_particles.hydro:1047
 					t0 = mem32[r_s0 + 16]
 					t1 = 24
 					t0 *= t1
 					r_s3 := t0
-					// @loc gpu_particles.hydro:985
+					// @loc gpu_particles.hydro:1048
 					addr_stack @t0, frame.l8
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -4812,7 +5018,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:991
+					// @loc gpu_particles.hydro:1054
 					t0 = mem64[r_s0]
 					a0 := t0
 					addr_stack @t0, frame.l8
@@ -4824,43 +5030,43 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r_s2 := t0
-					// @loc gpu_particles.hydro:992
+					// @loc gpu_particles.hydro:1055
 					if r_s2 ~= 0 then
-						// @loc gpu_particles.hydro:993
+						// @loc gpu_particles.hydro:1056
 						a0 := r_s1
 						invoke render_destroy
 						t0 := r0
 						t0 = sext32(t0)
-						// @loc gpu_particles.hydro:994
+						// @loc gpu_particles.hydro:1057
 						r0 := r_s2
 						goto .L84
 					end
-					// @loc gpu_particles.hydro:996
+					// @loc gpu_particles.hydro:1059
 					a0 := r_s1
 					invoke _gpu_particle_render_valid
 					t0 := r0
 					if t0 ~= 0 then
 						goto .L93
 					end
-					// @loc gpu_particles.hydro:997
+					// @loc gpu_particles.hydro:1060
 					a0 := r_s1
 					invoke render_destroy
 					t0 := r0
 					t0 = sext32(t0)
-					// @loc gpu_particles.hydro:998
+					// @loc gpu_particles.hydro:1061
 					movi @t0, 18446744073709551607
 					r0 := t0
 					goto .L84
 					.L93:
-					// @loc gpu_particles.hydro:1000
+					// @loc gpu_particles.hydro:1063
 					r0 = 0
 					.L84:
 				end
 				ret
 			end
 
-		// @hydro-local render_destroy gr *GpuParticleRender gpu_particles.hydro 1003 1 0 0 8 7
-		// @loc gpu_particles.hydro:1003
+		// @hydro-local render_destroy gr *GpuParticleRender gpu_particles.hydro 1066 1 0 0 8 7
+		// @loc gpu_particles.hydro:1066
 		align 4
 		render_destroy:
 			do
@@ -4870,7 +5076,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, locals(e0: u64), align 16
 					r_s0 := a0
-					// @loc gpu_particles.hydro:1004
+					// @loc gpu_particles.hydro:1067
 					if r_s0 == 0 then
 						goto .L96
 					end
@@ -4879,12 +5085,12 @@ contract _hydro_cb_186
 						goto .L95
 					end
 					.L96:
-					// @loc gpu_particles.hydro:1005
+					// @loc gpu_particles.hydro:1068
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L94
 					.L95:
-					// @loc gpu_particles.hydro:1007
+					// @loc gpu_particles.hydro:1070
 					t0 := r_s0
 					t0 += 64
 					t0 += 32
@@ -4899,7 +5105,7 @@ contract _hydro_cb_186
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc gpu_particles.hydro:1008
+					// @loc gpu_particles.hydro:1071
 					t0 := r_s0
 					t0 += 16
 					t0 += 32
@@ -4914,7 +5120,7 @@ contract _hydro_cb_186
 						t0 := r0
 						t0 = sext32(t0)
 					end
-					// @loc gpu_particles.hydro:1009
+					// @loc gpu_particles.hydro:1072
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					a0 = 0
@@ -4927,25 +5133,26 @@ contract _hydro_cb_186
 					if t1 >=u 8 then
 						goto .L97
 					end
-					// @loc gpu_particles.hydro:1010
+					// @loc gpu_particles.hydro:1073
 					r0 = 0
 					.L94:
 				end
 				ret
 			end
 
-		// @hydro-local _sort_indices gp const*GpuParticles gpu_particles.hydro 1013 1 3 0 8 7
-		// @hydro-local _sort_indices gr *GpuParticleRender gpu_particles.hydro 1013 0 0 8 8 3
-		// @hydro-local _sort_indices cmd *bt.Cmd gpu_particles.hydro 1013 1 1 0 8 7
-		// @hydro-local _sort_indices desc const*GpuParticleExpandDesc gpu_particles.hydro 1013 1 4 0 8 7
-		// @hydro-local _sort_indices right const*three.Vec3 gpu_particles.hydro 1013 1 0 0 8 7
-		// @hydro-local _sort_indices up const*three.Vec3 gpu_particles.hydro 1013 1 2 0 8 7
-		// @hydro-local _sort_indices sign f32 gpu_particles.hydro 1015 0 0 16 4 2
-		// @hydro-local _sort_indices u SortUniforms gpu_particles.hydro 1017 0 0 24 24 2
-		// @hydro-local _sort_indices disp bt.Dispatch gpu_particles.hydro 1023 0 0 48 80 2
-		// @hydro-local _sort_indices run u32 gpu_particles.hydro 1029 1 2 0 4 6
-		// @hydro-local _sort_indices rc i32 gpu_particles.hydro 1034 1 0 0 4 6
-		// @loc gpu_particles.hydro:1013
+		// @hydro-local _sort_indices gp const*GpuParticles gpu_particles.hydro 1076 1 4 0 8 7
+		// @hydro-local _sort_indices gr *GpuParticleRender gpu_particles.hydro 1076 1 3 0 8 7
+		// @hydro-local _sort_indices cmd *bt.Cmd gpu_particles.hydro 1076 0 0 8 8 3
+		// @hydro-local _sort_indices desc const*GpuParticleExpandDesc gpu_particles.hydro 1076 1 2 0 8 7
+		// @hydro-local _sort_indices right const*three.Vec3 gpu_particles.hydro 1076 1 0 0 8 7
+		// @hydro-local _sort_indices up const*three.Vec3 gpu_particles.hydro 1076 1 1 0 8 7
+		// @hydro-local _sort_indices sign f32 gpu_particles.hydro 1078 0 0 16 4 2
+		// @hydro-local _sort_indices u SortUniforms gpu_particles.hydro 1080 0 0 24 24 2
+		// @hydro-local _sort_indices disp bt.Dispatch gpu_particles.hydro 1086 0 0 48 80 2
+		// @hydro-local _sort_indices run u32 gpu_particles.hydro 1092 1 1 0 4 6
+		// @hydro-local _sort_indices tiled bool gpu_particles.hydro 1097 1 3 0 1 6
+		// @hydro-local _sort_indices rc i32 gpu_particles.hydro 1106 1 0 0 4 6
+		// @loc gpu_particles.hydro:1076
 		align 4
 		_sort_indices:
 			do
@@ -4963,15 +5170,15 @@ contract _hydro_cb_186
 					mov @t0, x4
 					mov @t1, x5
 				end
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l6: u64, l7: u8[24], l8: u8[80]), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l6: u64, l7: u8[24], l8: u8[80]), align 16
 					r_s0 := t0
 					t0 := t1
-					r_s2 := t0
-					r_s3 := a0
-					mem64[stack + frame.l1] = a1
-					r_s1 := a2
-					r_s4 := a3
-					// @loc gpu_particles.hydro:1015
+					r_s1 := t0
+					r_s4 := a0
+					r_s3 := a1
+					mem64[stack + frame.l2] = a2
+					r_s2 := a3
+					// @loc gpu_particles.hydro:1078
 					movi @t0, 1056964608
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -4984,12 +5191,12 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc gpu_particles.hydro:1016
-					t0 = mem64[r_s4]
+					// @loc gpu_particles.hydro:1079
+					t0 = mem64[r_s2]
 					if t0 == 0 then
 						goto .L99
 					end
-					t0 = mem64[r_s4]
+					t0 = mem64[r_s2]
 					t0 = mem32[t0 + 56]
 					if t0 ~= 1 then
 						goto .L99
@@ -5014,7 +5221,7 @@ contract _hydro_cb_186
 						movss [@t1], xmm0
 					end
 					.L99:
-					// @loc gpu_particles.hydro:1017
+					// @loc gpu_particles.hydro:1080
 					addr_stack @t0, frame.l7
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -5028,7 +5235,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s2 + 8]
+					t0 = mem32[r_s1 + 8]
 					if_arch aarch64
 						fmov s1, @t0:32
 					elseif_arch x86
@@ -5050,7 +5257,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s2 + 4]
+					t0 = mem32[r_s1 + 4]
 					if_arch aarch64
 						fmov s1, @t0:32
 					elseif_arch x86
@@ -5100,7 +5307,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s2]
+					t0 = mem32[r_s1]
 					if_arch aarch64
 						fmov s1, @t0:32
 					elseif_arch x86
@@ -5122,7 +5329,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s2 + 8]
+					t0 = mem32[r_s1 + 8]
 					if_arch aarch64
 						fmov s1, @t0:32
 					elseif_arch x86
@@ -5173,7 +5380,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s2 + 4]
+					t0 = mem32[r_s1 + 4]
 					if_arch aarch64
 						fmov s1, @t0:32
 					elseif_arch x86
@@ -5195,7 +5402,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s2]
+					t0 = mem32[r_s1]
 					if_arch aarch64
 						fmov s1, @t0:32
 					elseif_arch x86
@@ -5240,11 +5447,11 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 8
 					mem32[t1] = t0
-					t0 = mem32[r_s3 + 116]
+					t0 = mem32[r_s4 + 116]
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:1023
+					// @loc gpu_particles.hydro:1086
 					addr_stack @t0, frame.l8
 					mem64[stack + frame.e0] = t0
 					a0 = 0
@@ -5257,19 +5464,6 @@ contract _hydro_cb_186
 					if t1 >=u 8 then
 						goto .L100
 					end
-					t0 := r_s4
-					t0 += 24
-					t1 = mem64[stack + frame.e0]
-					a0 = mem64[t0]
-					mem64[t1] = a0
-					t0 = mem32[r_s3 + 116]
-					t0 >>= 1
-					t0:32 += 64
-					t0:32 -= 1
-					t0 >>= 6
-					t1 = mem64[stack + frame.e0]
-					t1 += 40
-					mem32[t1] = t0
 					t0 = 1
 					t1 = mem64[stack + frame.e0]
 					t1 += 44
@@ -5286,7 +5480,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 64
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:1027
+					// @loc gpu_particles.hydro:1090
 					addr_stack @t0, frame.l8
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -5295,12 +5489,12 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
-					t0 := r_s3
+					t0 := r_s4
 					t0 += 16
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc gpu_particles.hydro:1028
+					// @loc gpu_particles.hydro:1091
 					addr_stack @t0, frame.l8
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -5309,67 +5503,153 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l1]
+					t0 := r_s3
 					t0 += 64
 					t0 = mem64[t0]
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc gpu_particles.hydro:1029
-					r_s2 = 1
-					// @loc gpu_particles.hydro:1030
+					// @loc gpu_particles.hydro:1092
+					r_s1 = 1
+					// @loc gpu_particles.hydro:1093
 					.L101:
-					t0 = mem32[r_s3 + 116]
-					if r_s2 >=u t0 then
+					t0 = mem32[r_s4 + 116]
+					if r_s1 >=u t0 then
 						goto .L102
 					end
-					// @loc gpu_particles.hydro:1031
+					// @loc gpu_particles.hydro:1094
 					addr_stack @t0, frame.l7
 					t0 += 16
 					t1 := t0
-					t0 := r_s2
+					t0 := r_s1
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:1032
+					// @loc gpu_particles.hydro:1095
 					addr_stack @t0, frame.l7
 					t0 += 20
 					mem64[stack + frame.e0] = t0
-					t0 := r_s2
+					t0 := r_s1
 					t0:32 <<= 1
 					t0:32 -= 1
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:1033
+					// @loc gpu_particles.hydro:1096
 					.L103:
 					addr_stack @t0, frame.l7
 					t0 = mem32[t0 + 16]
 					if t0 <=u 0 then
 						goto .L104
 					end
-					// @loc gpu_particles.hydro:1034
-					a0 := r_s1
+					// @loc gpu_particles.hydro:1097
+					t0 := r_s2
+					t0 += 32
+					t0 = mem32[t0 + 4]
+					t1 = 0
+					if_arch aarch64
+						cmp @t0, @t1
+						cset @t0:32, ne
+					elseif_arch x86
+						cmp @t0, @t1
+						setne r10b
+						movzx @t0:32, r10b
+					end
+					if t0 == 0 then
+						goto .L105
+					end
+					addr_stack @t0, frame.l7
+					t0 = mem32[t0 + 16]
+					t1 = 32
+					if_arch aarch64
+						cmp @t0, @t1
+						cset @t0:32, ls
+					elseif_arch x86
+						cmp @t0, @t1
+						setbe r10b
+						movzx @t0:32, r10b
+					end
+					.L105:
+					r_s3 := t0
+					// @loc gpu_particles.hydro:1098
+					if r_s3 ~= 0 then
+						// @loc gpu_particles.hydro:1099
+						addr_stack @t0, frame.l8
+						mem64[stack + frame.e0] = t0
+						t0 := r_s2
+						t0 += 32
+						t1 = mem64[stack + frame.e0]
+						a0 = mem64[t0]
+						mem64[t1] = a0
+						// @loc gpu_particles.hydro:1100
+						addr_stack @t0, frame.l8
+						t0 += 40
+						mem64[stack + frame.e0] = t0
+						t0 = mem32[r_s4 + 116]
+						t0:32 += 63
+						t0 >>= 6
+						t1 = mem64[stack + frame.e0]
+						mem32[t1] = t0
+						// @loc gpu_particles.hydro:1101
+						if r_s1 >u 32 then
+							addr_stack @t0, frame.l7
+							t0 += 20
+							t1 := t0
+							t0 = 0
+							mem32[t1] = t0
+						end
+					else
+						// @loc gpu_particles.hydro:1103
+						addr_stack @t0, frame.l8
+						mem64[stack + frame.e0] = t0
+						t0 := r_s2
+						t0 += 24
+						t1 = mem64[stack + frame.e0]
+						a0 = mem64[t0]
+						mem64[t1] = a0
+						// @loc gpu_particles.hydro:1104
+						addr_stack @t0, frame.l8
+						t0 += 40
+						mem64[stack + frame.e0] = t0
+						t0 = mem32[r_s4 + 116]
+						t0 >>= 1
+						t0:32 += 64
+						t0:32 -= 1
+						t0 >>= 6
+						t1 = mem64[stack + frame.e0]
+						mem32[t1] = t0
+					end
+					// @loc gpu_particles.hydro:1106
+					a0 = mem64[stack + frame.l2]
 					a1 = 9
 					invoke bf.barrier
 					t0 := r0
 					t0 = sext32(t0)
 					r_s0 := t0
-					// @loc gpu_particles.hydro:1035
+					// @loc gpu_particles.hydro:1107
 					if r_s0 ~= 0 then
 						r0 := r_s0
 						goto .L98
 					end
-					// @loc gpu_particles.hydro:1036
-					a0 := r_s1
+					// @loc gpu_particles.hydro:1108
+					a0 = mem64[stack + frame.l2]
 					addr_stack @t0, frame.l8
 					a1 := t0
 					invoke bf.dispatch
 					t0 := r0
 					t0 = sext32(t0)
 					r_s0 := t0
-					// @loc gpu_particles.hydro:1037
+					// @loc gpu_particles.hydro:1109
 					if r_s0 ~= 0 then
 						r0 := r_s0
 						goto .L98
 					end
-					// @loc gpu_particles.hydro:1038
+					// @loc gpu_particles.hydro:1110
+					if r_s3 ~= 0 then
+						// @loc gpu_particles.hydro:1111
+						if r_s1 == 1 then
+							r_s1 = 32
+						end
+						// @loc gpu_particles.hydro:1112
+						goto .L104
+					end
+					// @loc gpu_particles.hydro:1114
 					addr_stack @t0, frame.l7
 					t0 += 16
 					mem64[stack + frame.e0] = t0
@@ -5378,7 +5658,7 @@ contract _hydro_cb_186
 					t0 >>= 1
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc gpu_particles.hydro:1039
+					// @loc gpu_particles.hydro:1115
 					addr_stack @t0, frame.l7
 					t0 += 20
 					mem64[stack + frame.e0] = t0
@@ -5388,33 +5668,33 @@ contract _hydro_cb_186
 					mem32[t1] = t0
 					goto .L103
 					.L104:
-					// @loc gpu_particles.hydro:1041
-					t0 := r_s2
+					// @loc gpu_particles.hydro:1117
+					t0 := r_s1
 					t0:32 <<= 1
-					r_s2 := t0
+					r_s1 := t0
 					goto .L101
 					.L102:
-					// @loc gpu_particles.hydro:1043
+					// @loc gpu_particles.hydro:1119
 					r0 = 0
 					.L98:
 				end
 				ret
 			end
 
-		// @hydro-local record_expand gp const*GpuParticles gpu_particles.hydro 1046 1 0 0 8 7
-		// @hydro-local record_expand gr *GpuParticleRender gpu_particles.hydro 1046 1 1 0 8 7
-		// @hydro-local record_expand cmd *bt.Cmd gpu_particles.hydro 1046 1 4 0 8 7
-		// @hydro-local record_expand desc const*GpuParticleExpandDesc gpu_particles.hydro 1046 1 2 0 8 7
-		// @hydro-local record_expand basis_r three.Vec3 gpu_particles.hydro 1060 0 0 8 12 2
-		// @hydro-local record_expand basis_u three.Vec3 gpu_particles.hydro 1061 0 0 24 12 2
-		// @hydro-local record_expand pick_flags u32 gpu_particles.hydro 1067 1 3 0 4 6
-		// @hydro-local record_expand uniforms GpuParticleExpandUniforms gpu_particles.hydro 1078 0 0 40 32 2
-		// @hydro-local record_expand gx u32 gpu_particles.hydro 1089 1 3 0 4 6
-		// @hydro-local record_expand disp bt.Dispatch gpu_particles.hydro 1090 0 0 72 80 2
-		// @hydro-local record_expand rc i32 gpu_particles.hydro 1104 1 3 0 4 6
-		// @hydro-local record_expand bmask u32 gpu_particles.hydro 1116 1 2 0 4 6
-		// @hydro-local record_expand status i32 gpu_particles.hydro 1120 1 2 0 4 6
-		// @loc gpu_particles.hydro:1046
+		// @hydro-local record_expand gp const*GpuParticles gpu_particles.hydro 1122 1 1 0 8 7
+		// @hydro-local record_expand gr *GpuParticleRender gpu_particles.hydro 1122 1 2 0 8 7
+		// @hydro-local record_expand cmd *bt.Cmd gpu_particles.hydro 1122 1 4 0 8 7
+		// @hydro-local record_expand desc const*GpuParticleExpandDesc gpu_particles.hydro 1122 1 0 0 8 7
+		// @hydro-local record_expand basis_r three.Vec3 gpu_particles.hydro 1137 0 0 8 12 2
+		// @hydro-local record_expand basis_u three.Vec3 gpu_particles.hydro 1138 0 0 24 12 2
+		// @hydro-local record_expand pick_flags u32 gpu_particles.hydro 1144 1 3 0 4 6
+		// @hydro-local record_expand uniforms GpuParticleExpandUniforms gpu_particles.hydro 1155 0 0 40 32 2
+		// @hydro-local record_expand gx u32 gpu_particles.hydro 1166 1 3 0 4 6
+		// @hydro-local record_expand disp bt.Dispatch gpu_particles.hydro 1167 0 0 72 80 2
+		// @hydro-local record_expand rc i32 gpu_particles.hydro 1181 1 3 0 4 6
+		// @hydro-local record_expand bmask u32 gpu_particles.hydro 1193 1 0 0 4 6
+		// @hydro-local record_expand status i32 gpu_particles.hydro 1197 1 0 0 4 6
+		// @loc gpu_particles.hydro:1122
 		align 4
 		record_expand:
 			do
@@ -5423,78 +5703,95 @@ contract _hydro_cb_186
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u8[16], l5: u8[16], l7: u8[32], l9: u8[80]), outargs 48, align 16
-					r_s0 := a0
-					r_s1 := a1
+					r_s1 := a0
+					r_s2 := a1
 					r_s4 := a2
-					r_s2 := a3
-					// @loc gpu_particles.hydro:1047
-					a0 := r_s0
+					r_s0 := a3
+					// @loc gpu_particles.hydro:1123
+					a0 := r_s1
 					invoke _gpu_particles_valid
 					t0 := r0
 					if t0 == 0 then
-						goto .L107
+						goto .L108
 					end
-					a0 := r_s1
+					a0 := r_s2
 					invoke _gpu_particle_render_valid
 					t0 := r0
 					if t0 == 0 then
-						goto .L107
+						goto .L108
 					end
 					if r_s4 == 0 then
+						goto .L108
+					end
+					if r_s0 ~= 0 then
 						goto .L107
 					end
-					if r_s2 ~= 0 then
-						goto .L106
-					end
-					.L107:
-					// @loc gpu_particles.hydro:1048
+					.L108:
+					// @loc gpu_particles.hydro:1124
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L105
-					.L106:
-					// @loc gpu_particles.hydro:1050
-					t0 = mem64[r_s0]
-					t1 = mem64[r_s1]
+					goto .L106
+					.L107:
+					// @loc gpu_particles.hydro:1126
+					t0 = mem64[r_s1]
+					t1 = mem64[r_s2]
 					if t0 ~= t1 then
-						goto .L109
+						goto .L110
 					end
 					t0 = mem64[r_s4]
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[r_s0]
+					t0 = mem64[r_s1]
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 == t1 then
-						goto .L108
+						goto .L109
 					end
-					.L109:
-					// @loc gpu_particles.hydro:1051
+					.L110:
+					// @loc gpu_particles.hydro:1127
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L105
-					.L108:
-					// @loc gpu_particles.hydro:1053
-					t0 = mem32[r_s2 + 12]
+					goto .L106
+					.L109:
+					// @loc gpu_particles.hydro:1129
+					t0 := r_s0
+					t0 += 32
+					t0 = mem32[t0 + 4]
+					if t0 == 0 then
+						goto .L111
+					end
+					t0 := r_s0
+					t0 += 24
+					t0 = mem32[t0 + 4]
+					if t0 ~= 0 then
+						goto .L111
+					end
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L106
+					.L111:
+					// @loc gpu_particles.hydro:1130
+					t0 = mem32[r_s0 + 12]
 					movi @t1, 4294967294
 					t0:32 &= t1:32
 					if t0 ~= 0 then
-						// @loc gpu_particles.hydro:1054
+						// @loc gpu_particles.hydro:1131
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L105
+						goto .L106
 					end
-					// @loc gpu_particles.hydro:1056
-					t0 = mem32[r_s0 + 116]
-					t1 = mem32[r_s1 + 112]
+					// @loc gpu_particles.hydro:1133
+					t0 = mem32[r_s1 + 116]
+					t1 = mem32[r_s2 + 112]
 					if t0 >u t1 then
-						// @loc gpu_particles.hydro:1057
+						// @loc gpu_particles.hydro:1134
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L105
+						goto .L106
 					end
-					// @loc gpu_particles.hydro:1060
-					// @loc gpu_particles.hydro:1061
-					// @loc gpu_particles.hydro:1062
-					t0 = mem64[r_s2]
+					// @loc gpu_particles.hydro:1137
+					// @loc gpu_particles.hydro:1138
+					// @loc gpu_particles.hydro:1139
+					t0 = mem64[r_s0]
 					a0 := t0
 					addr_stack @t0, frame.l4
 					a1 := t0
@@ -5503,57 +5800,57 @@ contract _hydro_cb_186
 					invoke _camera_billboard_axes
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L110
+						goto .L112
 					end
-					// @loc gpu_particles.hydro:1063
+					// @loc gpu_particles.hydro:1140
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L105
-					.L110:
-					// @loc gpu_particles.hydro:1066
-					t0 = mem32[r_s0 + 116]
+					goto .L106
+					.L112:
+					// @loc gpu_particles.hydro:1143
+					t0 = mem32[r_s1 + 116]
 					if t0 >u 0 then
-						// @loc gpu_particles.hydro:1067
-						t0 = mem32[r_s2 + 8]
+						// @loc gpu_particles.hydro:1144
+						t0 = mem32[r_s0 + 8]
 						movi @t1, 16777215
 						t0:32 &= t1:32
 						r_s3 := t0
-						// @loc gpu_particles.hydro:1068
-						t0 = mem32[r_s2 + 12]
+						// @loc gpu_particles.hydro:1145
+						t0 = mem32[r_s0 + 12]
 						t0:32 &= 1
 						if t0 ~= 0 then
-							// @loc gpu_particles.hydro:1069
+							// @loc gpu_particles.hydro:1146
 							t0 := r_s3
 							movi @t1, 16777216
 							t0:32 |= t1:32
 							r_s3 := t0
 						end
-						// @loc gpu_particles.hydro:1071
-						t0 = mem64[r_s2]
+						// @loc gpu_particles.hydro:1148
+						t0 = mem64[r_s0]
 						if t0 == 0 then
-							goto .L111
+							goto .L113
 						end
-						t0 = mem64[r_s2]
+						t0 = mem64[r_s0]
 						t0 = mem32[t0 + 56]
 						if t0 ~= 1 then
-							goto .L111
+							goto .L113
 						end
-						// @loc gpu_particles.hydro:1072
+						// @loc gpu_particles.hydro:1149
 						t0 := r_s3
 						movi @t1, 33554432
 						t0:32 |= t1:32
 						r_s3 := t0
-						.L111:
-						// @loc gpu_particles.hydro:1074
-						t0 = mem32[r_s2 + 8]
+						.L113:
+						// @loc gpu_particles.hydro:1151
+						t0 = mem32[r_s0 + 8]
 						if t0 ~= 0 then
-							// @loc gpu_particles.hydro:1075
+							// @loc gpu_particles.hydro:1152
 							t0 := r_s3
 							movi @t1, 67108864
 							t0:32 |= t1:32
 							r_s3 := t0
 						end
-						// @loc gpu_particles.hydro:1078
+						// @loc gpu_particles.hydro:1155
 						addr_stack @t0, frame.l7
 						mem64[stack + frame.e0] = t0
 						addr_stack @t0, frame.l4
@@ -5585,7 +5882,7 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 20
 						mem32[t1] = t0
-						t0 = mem32[r_s0 + 116]
+						t0 = mem32[r_s1 + 116]
 						t1 = mem64[stack + frame.e0]
 						t1 += 24
 						mem32[t1] = t0
@@ -5593,26 +5890,26 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 28
 						mem32[t1] = t0
-						// @loc gpu_particles.hydro:1089
-						t0 = mem32[r_s0 + 116]
+						// @loc gpu_particles.hydro:1166
+						t0 = mem32[r_s1 + 116]
 						t0:32 -= 1
 						t0 >>= 6
 						t0:32 += 1
 						r_s3 := t0
-						// @loc gpu_particles.hydro:1090
+						// @loc gpu_particles.hydro:1167
 						addr_stack @t0, frame.l9
 						mem64[stack + frame.e0] = t0
 						a0 = 0
 						t0 = mem64[stack + frame.e0]
 						t1 = 80
-						.L112:
+						.L114:
 						mem64[t0] = a0
 						t0 += 8
 						t1 -= 8
 						if t1 >=u 8 then
-							goto .L112
+							goto .L114
 						end
-						t0 := r_s1
+						t0 := r_s2
 						t0 += 8
 						t1 = mem64[stack + frame.e0]
 						a0 = mem64[t0]
@@ -5637,7 +5934,7 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 64
 						mem32[t1] = t0
-						// @loc gpu_particles.hydro:1099
+						// @loc gpu_particles.hydro:1176
 						addr_stack @t0, frame.l9
 						t0 += 8
 						mem64[stack + frame.e0] = t0
@@ -5646,12 +5943,12 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						mem64[stack + frame.e0] = t0
-						t0 := r_s0
+						t0 := r_s1
 						t0 += 16
 						t0 = mem64[t0]
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc gpu_particles.hydro:1100
+						// @loc gpu_particles.hydro:1177
 						addr_stack @t0, frame.l9
 						t0 += 8
 						mem64[stack + frame.e0] = t0
@@ -5660,12 +5957,12 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						mem64[stack + frame.e0] = t0
-						t0 := r_s1
+						t0 := r_s2
 						t0 += 16
 						t0 = mem64[t0]
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc gpu_particles.hydro:1101
+						// @loc gpu_particles.hydro:1178
 						addr_stack @t0, frame.l9
 						t0 += 8
 						mem64[stack + frame.e0] = t0
@@ -5674,15 +5971,15 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						mem64[stack + frame.e0] = t0
-						t0 := r_s1
+						t0 := r_s2
 						t0 += 64
 						t0 = mem64[t0]
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc gpu_particles.hydro:1103
+						// @loc gpu_particles.hydro:1180
 						t0 = 0
-						mem32[r_s1 + 116] = t0
-						// @loc gpu_particles.hydro:1104
+						mem32[r_s2 + 116] = t0
+						// @loc gpu_particles.hydro:1181
 						a0 := r_s4
 						addr_stack @t0, frame.l9
 						a1 := t0
@@ -5690,25 +5987,25 @@ contract _hydro_cb_186
 						t0 := r0
 						t0 = sext32(t0)
 						r_s3 := t0
-						// @loc gpu_particles.hydro:1105
+						// @loc gpu_particles.hydro:1182
 						if r_s3 ~= 0 then
-							goto .L113
+							goto .L115
 						end
-						t0 := r_s2
+						t0 := r_s0
 						t0 += 24
 						t0 = mem32[t0 + 4]
 						if t0 == 0 then
-							goto .L113
+							goto .L115
 						end
-						t0 = mem32[r_s0 + 116]
+						t0 = mem32[r_s1 + 116]
 						if t0 <=u 1 then
-							goto .L113
+							goto .L115
 						end
-						// @loc gpu_particles.hydro:1106
-						a0 := r_s0
-						a1 := r_s1
+						// @loc gpu_particles.hydro:1183
+						a0 := r_s1
+						a1 := r_s2
 						a2 := r_s4
-						a3 := r_s2
+						a3 := r_s0
 						addr_stack @t0, frame.l4
 						if_abi win64_x64
 							mov [rsp + 32], @t0
@@ -5729,62 +6026,62 @@ contract _hydro_cb_186
 						t0 := r0
 						t0 = sext32(t0)
 						r_s3 := t0
-						.L113:
-						// @loc gpu_particles.hydro:1108
+						.L115:
+						// @loc gpu_particles.hydro:1185
 						if r_s3 ~= 0 then
-							// @loc gpu_particles.hydro:1109
+							// @loc gpu_particles.hydro:1186
 							r0 := r_s3
-							goto .L105
+							goto .L106
 						end
 					else
-						// @loc gpu_particles.hydro:1112
+						// @loc gpu_particles.hydro:1189
 						t0 = 0
-						mem32[r_s1 + 116] = t0
-						// @loc gpu_particles.hydro:1113
+						mem32[r_s2 + 116] = t0
+						// @loc gpu_particles.hydro:1190
 						r0 = 0
-						goto .L105
+						goto .L106
 					end
-					// @loc gpu_particles.hydro:1116
-					t0 = mem32[r_s2 + 16]
-					r_s2 := t0
-					// @loc gpu_particles.hydro:1117
-					if r_s2 == 0 then
-						// @loc gpu_particles.hydro:1118
+					// @loc gpu_particles.hydro:1193
+					t0 = mem32[r_s0 + 16]
+					r_s0 := t0
+					// @loc gpu_particles.hydro:1194
+					if r_s0 == 0 then
+						// @loc gpu_particles.hydro:1195
 						t0 = 2
 						t0 |= 1
-						r_s2 := t0
+						r_s0 := t0
 					end
-					// @loc gpu_particles.hydro:1120
+					// @loc gpu_particles.hydro:1197
 					a0 := r_s4
-					a1 := r_s2
+					a1 := r_s0
 					invoke bf.barrier
 					t0 := r0
 					t0 = sext32(t0)
-					r_s2 := t0
-					// @loc gpu_particles.hydro:1121
-					if r_s2 ~= 0 then
-						// @loc gpu_particles.hydro:1122
+					r_s0 := t0
+					// @loc gpu_particles.hydro:1198
+					if r_s0 ~= 0 then
+						// @loc gpu_particles.hydro:1199
 						t0 = 0
-						mem32[r_s1 + 116] = t0
-						// @loc gpu_particles.hydro:1123
-						r0 := r_s2
-						goto .L105
+						mem32[r_s2 + 116] = t0
+						// @loc gpu_particles.hydro:1200
+						r0 := r_s0
+						goto .L106
 					end
-					// @loc gpu_particles.hydro:1125
-					t0 = mem32[r_s0 + 116]
-					mem32[r_s1 + 116] = t0
-					// @loc gpu_particles.hydro:1126
+					// @loc gpu_particles.hydro:1202
+					t0 = mem32[r_s1 + 116]
+					mem32[r_s2 + 116] = t0
+					// @loc gpu_particles.hydro:1203
 					r0 = 0
-					.L105:
+					.L106:
 				end
 				ret
 			end
 
-		// @hydro-local record_draw gr const*GpuParticleRender gpu_particles.hydro 1131 1 0 0 8 7
-		// @hydro-local record_draw cmd *bt.Cmd gpu_particles.hydro 1131 1 2 0 8 7
-		// @hydro-local record_draw desc const*GpuParticleDrawDesc gpu_particles.hydro 1131 1 1 0 8 7
-		// @hydro-local record_draw dr bt.Draw gpu_particles.hydro 1143 0 0 8 80 2
-		// @loc gpu_particles.hydro:1131
+		// @hydro-local record_draw gr const*GpuParticleRender gpu_particles.hydro 1208 1 0 0 8 7
+		// @hydro-local record_draw cmd *bt.Cmd gpu_particles.hydro 1208 1 2 0 8 7
+		// @hydro-local record_draw desc const*GpuParticleDrawDesc gpu_particles.hydro 1208 1 1 0 8 7
+		// @hydro-local record_draw dr bt.Draw gpu_particles.hydro 1220 0 0 8 80 2
+		// @loc gpu_particles.hydro:1208
 		align 4
 		record_draw:
 			do
@@ -5796,53 +6093,53 @@ contract _hydro_cb_186
 					r_s0 := a0
 					r_s2 := a1
 					r_s1 := a2
-					// @loc gpu_particles.hydro:1132
+					// @loc gpu_particles.hydro:1209
 					a0 := r_s0
 					invoke _gpu_particle_render_valid
 					t0 := r0
 					if t0 == 0 then
-						goto .L116
+						goto .L118
 					end
 					if r_s2 == 0 then
-						goto .L116
+						goto .L118
 					end
 					if r_s1 ~= 0 then
-						goto .L115
+						goto .L117
 					end
-					.L116:
-					// @loc gpu_particles.hydro:1133
+					.L118:
+					// @loc gpu_particles.hydro:1210
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L114
-					.L115:
-					// @loc gpu_particles.hydro:1135
+					goto .L116
+					.L117:
+					// @loc gpu_particles.hydro:1212
 					t0 = mem64[r_s2]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0]
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 ~= t1 then
-						goto .L118
+						goto .L120
 					end
 					t0 := r_s1
 					t0 = mem32[t0 + 4]
 					if t0 ~= 0 then
-						goto .L117
+						goto .L119
 					end
-					.L118:
-					// @loc gpu_particles.hydro:1136
+					.L120:
+					// @loc gpu_particles.hydro:1213
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L114
-					.L117:
-					// @loc gpu_particles.hydro:1139
+					goto .L116
+					.L119:
+					// @loc gpu_particles.hydro:1216
 					t0 = mem32[r_s0 + 116]
 					if t0 == 0 then
-						// @loc gpu_particles.hydro:1140
+						// @loc gpu_particles.hydro:1217
 						r0 = 0
-						goto .L114
+						goto .L116
 					end
-					// @loc gpu_particles.hydro:1143
+					// @loc gpu_particles.hydro:1220
 					addr_stack @t0, frame.l3
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
@@ -5912,7 +6209,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 72
 					mem64[t1] = t0
-					// @loc gpu_particles.hydro:1160
+					// @loc gpu_particles.hydro:1237
 					a0 := r_s2
 					addr_stack @t0, frame.l3
 					a1 := t0
@@ -5920,7 +6217,7 @@ contract _hydro_cb_186
 					t0 := r0
 					t0 = sext32(t0)
 					r0 := t0
-					.L114:
+					.L116:
 				end
 				ret
 			end
@@ -5937,7 +6234,7 @@ contract _hydro_cb_186
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=0d905b807b4933cd973584841f22a57482398a22ce40f088f2e66d8bace5c787
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=1636444d85e0a2ef05ac32320d715f7a089c6e39ce5b489927aef12df386d011
 		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=b410635480adbec5d0f1e77fdc765bdfaff938c30586934fb8802d4d38e5f3aa
-		// @hydro-input kind=hydro path=std/bifrost/gpu_particles.hydro ver=1.0.0 blake3=ef344e93c869d5a94bf77ba3f4af0903bde0321bdab7befc471b3e67e051cd88
+		// @hydro-input kind=hydro path=std/bifrost/gpu_particles.hydro ver=1.0.0 blake3=254722b5d592e305d37f5ce42d216630e105b3aa433b163a1fd113d97879ebdc
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=295eb4c9ec00fa3316015d7b7c0787692560bf383e30f65c450f451418f313e5
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
