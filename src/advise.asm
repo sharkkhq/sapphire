@@ -1955,7 +1955,7 @@ a64_op_read_regs:
 		let op @ abi.s0, m @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			op = a0
-			kind = mem64[op + a64_enc.AO_KIND]
+			kind:32 = mem16[op + a64_enc.AO_KIND]
 			if kind == a64_enc.AOP_REG then
 				a0 = mem64[op + a64_enc.AO_A]
 				a1 = mem64[op + a64_enc.AO_B]
@@ -1975,7 +1975,7 @@ a64_op_read_regs:
 					end
 					kind = mem64[op + a64_enc.AO_A]
 					if kind == a64_enc.AMEM_REG then
-						a1 = mem64[op + a64_enc.AO_D]
+						a1:32 = mem16[op + a64_enc.AO_D]
 						if a1 <u 31 then
 							addr.near @tbl, d_bit32_tbl
 							kind = mem32[tbl + a1 * 4]
@@ -2064,7 +2064,7 @@ analyze_a64_cfg_entry:
 							t0 = CFM_ESCAPES | CFM_CALL
 							mem64[rec + CF_META] = t0
 							if nops == 1 then
-								t0 = mem64[ops + a64_enc.AO_KIND]
+								t0:32 = mem16[ops + a64_enc.AO_KIND]
 								if t0 == a64_enc.AOP_IMM then
 									t0 = mem64[ops + a64_enc.AO_E]
 									mem64[rec + CF_BRTGT] = t0
@@ -2079,7 +2079,7 @@ analyze_a64_cfg_entry:
 							invoke sys.streq
 							if r0 ~= 0 then
 								if nops == 1 then
-									t0 = mem64[ops + a64_enc.AO_KIND]
+									t0:32 = mem16[ops + a64_enc.AO_KIND]
 									if t0 == a64_enc.AOP_IMM then
 										t0 = CFM_UNCOND
 										mem64[rec + CF_META] = t0
@@ -2108,7 +2108,7 @@ analyze_a64_cfg_entry:
 								end
 								if t0 ~= 0 then
 									if nops == 1 then
-										t0 = mem64[ops + a64_enc.AO_KIND]
+										t0:32 = mem16[ops + a64_enc.AO_KIND]
 										if t0 == a64_enc.AOP_IMM then
 											a0 = mnem
 											a0 += 2
@@ -2147,7 +2147,7 @@ analyze_a64_cfg_entry:
 										if nops == 2 then
 											t0 = ops
 											t0 += a64_enc.AO_SIZE
-											t1 = mem64[t0 + a64_enc.AO_KIND]
+											t1:32 = mem16[t0 + a64_enc.AO_KIND]
 											if t1 == a64_enc.AOP_IMM then
 												t1 = mem64[t0 + a64_enc.AO_E]
 												mem64[rec + CF_BRTGT] = t1
@@ -2178,7 +2178,7 @@ analyze_a64_cfg_entry:
 											if nops == 3 then
 												t0 = ops
 												t0 += AO_SIZE2
-												t1 = mem64[t0 + a64_enc.AO_KIND]
+												t1:32 = mem16[t0 + a64_enc.AO_KIND]
 												if t1 == a64_enc.AOP_IMM then
 													t1 = mem64[t0 + a64_enc.AO_E]
 													mem64[rec + CF_BRTGT] = t1
@@ -2237,7 +2237,7 @@ analyze_a64_cfg_entry:
 														t0 = ops
 														t0 += a64_enc.AO_SIZE
 														t0 += AO_SIZE2
-														t1 = mem64[t0 + a64_enc.AO_KIND]
+														t1:32 = mem16[t0 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_COND then
 															a0 = mem64[t0 + a64_enc.AO_A]
 															invoke a64_cond_read_flags
@@ -2306,7 +2306,7 @@ analyze_a64_cfg_entry:
 														t1 = a64_enc.AO_SIZE
 														t0 *= t1
 														t0 += ops
-														t1 = mem64[t0 + a64_enc.AO_KIND]
+														t1:32 = mem16[t0 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_COND then
 															a0 = mem64[t0 + a64_enc.AO_A]
 															invoke a64_cond_read_flags
@@ -2351,7 +2351,7 @@ analyze_a64_cfg_entry:
 														idx |= r0
 														a0 = ops
 														a0 += AO_SIZE2
-														t0 = mem64[a0 + a64_enc.AO_KIND]
+														t0:32 = mem16[a0 + a64_enc.AO_KIND]
 														if t0 == a64_enc.AOP_MEM then
 															t0 = mem64[a0 + a64_enc.AO_A]
 															if t0 == a64_enc.AMEM_PRE then
@@ -2429,7 +2429,7 @@ analyze_a64_cfg_entry:
 					t1 = a64_enc.AO_SIZE
 					a0 *= t1
 					a0 += ops
-					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_MEM then
 						t0 = mem64[a0 + a64_enc.AO_A]
 						if t0 == a64_enc.AMEM_PRE then
@@ -2475,7 +2475,7 @@ analyze_a64_cfg_entry:
 							t1 = a64_enc.AO_SIZE
 							a0 *= t1
 							a0 += ops
-							t0 = mem64[a0 + a64_enc.AO_KIND]
+							t0:32 = mem16[a0 + a64_enc.AO_KIND]
 							if t0 == a64_enc.AOP_MEM then
 								t0 = mem64[a0 + a64_enc.AO_A]
 								if t0 == a64_enc.AMEM_PRE then
@@ -4963,7 +4963,7 @@ stmt_direct_target_sym:
 									t0 *= t1
 									t0 += ins
 									t0 += a64_enc.AI_OPS
-									t1 = mem64[t0 + a64_enc.AO_KIND]
+									t1:32 = mem16[t0 + a64_enc.AO_KIND]
 									if t1 == a64_enc.AOP_IMM then
 										a0 = st
 										a1 = mem64[t0 + a64_enc.AO_E]
@@ -5415,7 +5415,7 @@ check_region_features:
 										t0 *= t1
 										t0 += eff_req
 										t0 += a64_enc.AI_OPS
-										t1 = mem64[t0 + a64_enc.AO_KIND]
+										t1:32 = mem16[t0 + a64_enc.AO_KIND]
 										if t1 == a64_enc.AOP_FIMM then
 											t0 = 1
 											mem64[stack + frame.emitted] = t0
@@ -5654,7 +5654,7 @@ check_region_features:
 													t0 *= t1
 													t0 += eff_req
 													t0 += a64_enc.AI_OPS
-													t1 = mem64[t0 + a64_enc.AO_KIND]
+													t1:32 = mem16[t0 + a64_enc.AO_KIND]
 													if t1 == a64_enc.AOP_MEM then
 														t1 = mem64[t0 + a64_enc.AO_A]
 														if t1 == a64_enc.AMEM_PRE then
@@ -5706,7 +5706,7 @@ check_region_features:
 													if t0 >=s 1 then
 														a2 = eff_req
 														a2 += a64_enc.AI_OPS
-														t1 = mem64[a2 + a64_enc.AO_KIND]
+														t1:32 = mem16[a2 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_REG then
 															t1 = mem64[a2 + a64_enc.AO_A]
 															if t1 == a64_enc.RCLS_X then
@@ -5729,7 +5729,7 @@ check_region_features:
 													if t0 >=s 2 then
 														a2 = eff_req
 														a2 += a64_enc.AI_OPS + a64_enc.AO_SIZE
-														t1 = mem64[a2 + a64_enc.AO_KIND]
+														t1:32 = mem16[a2 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_REG then
 															t1 = mem64[a2 + a64_enc.AO_A]
 															if t1 == a64_enc.RCLS_X then

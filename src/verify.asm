@@ -1125,7 +1125,7 @@ _pc_resolve_br_target:
 				ops *= t1
 				ops += ins
 				ops += a64_enc.AI_OPS
-				t0 = mem64[ops + a64_enc.AO_KIND]
+				t0:32 = mem16[ops + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_IMM then
 					r0 = -1
 					goto .rbt_ret
@@ -2920,7 +2920,7 @@ _pc_insn_write_mask:
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
 					a2 = mem64[stack + frame.ops]
-					t0 = mem64[a2 + a64_enc.AO_KIND]
+					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						t1 = mem64[a2 + a64_enc.AO_B]
 						if t1 <u 31 then
@@ -2933,7 +2933,7 @@ _pc_insn_write_mask:
 						end
 					end
 					a2 += a64_enc.AO_SIZE
-					t0 = mem64[a2 + a64_enc.AO_KIND]
+					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						t1 = mem64[a2 + a64_enc.AO_B]
 						if t1 <u 31 then
@@ -2952,7 +2952,7 @@ _pc_insn_write_mask:
 				t0 = mem64[stack + frame.nops]
 				if t0 >=u 1 then
 					a2 = mem64[stack + frame.ops]
-					t0 = mem64[a2 + a64_enc.AO_KIND]
+					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						t0 = mem64[a2 + a64_enc.AO_A]
 						t1 = mem64[a2 + a64_enc.AO_B]
@@ -2985,7 +2985,7 @@ _pc_insn_write_mask:
 					a2 *= a1
 					t1 = mem64[stack + frame.ops]
 					a2 += t1
-					t1 = mem64[a2 + a64_enc.AO_KIND]
+					t1:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t1 == a64_enc.AOP_MEM then
 						t1 = mem64[a2 + a64_enc.AO_A]
 						if t1 == a64_enc.AMEM_PRE then
@@ -3881,7 +3881,7 @@ _pc_ct_reaches:
 							t1 = mem64[a0 + a64_enc.AI_NOPS]
 							if t1 == 1 then
 								a0 += a64_enc.AI_OPS
-								t1 = mem64[a0 + a64_enc.AO_KIND]
+								t1:32 = mem16[a0 + a64_enc.AO_KIND]
 								if t1 == a64_enc.AOP_IMM then
 									a1 = mem64[a0 + a64_enc.AO_E]
 									a0 = a2
@@ -3979,7 +3979,7 @@ _pc_handle_call:
 					goto .hc_uncon
 				end
 				a0 += a64_enc.AI_OPS
-				t1 = mem64[a0 + a64_enc.AO_KIND]
+				t1:32 = mem16[a0 + a64_enc.AO_KIND]
 				if t1 ~= a64_enc.AOP_IMM then
 					goto .hc_uncon
 				end

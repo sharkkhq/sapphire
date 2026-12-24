@@ -1509,7 +1509,7 @@ link_scan_stmt_refs:
 						op_p *= t0
 						op_p += base
 						op_p += a64_enc.AI_OPS
-						t0 = mem64[op_p + a64_enc.AO_KIND]
+						t0:32 = mem16[op_p + a64_enc.AO_KIND]
 						if t0 == a64_enc.AOP_IMM then
 							a0 = ctx
 							a1 = mem64[op_p + a64_enc.AO_E]

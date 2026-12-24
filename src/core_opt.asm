@@ -479,13 +479,13 @@ a64_mem_uses_reg:
 		end
 		t0 = mem64[op + a64_enc.AO_A]
 		if t0 == a64_enc.AMEM_REG then
-			t1 = mem64[op + a64_enc.AO_D]
+			t1:32 = mem16[op + a64_enc.AO_D]
 			if t1 == rnum then
 				r0 = 1
 				ret
 			end
 		elseif t0 == a64_enc.AMEM_POST_REG then
-			t1 = mem64[op + a64_enc.AO_D]
+			t1:32 = mem16[op + a64_enc.AO_D]
 			if t1 == rnum then
 				r0 = 1
 				ret
@@ -1769,7 +1769,7 @@ opt_a64_pass:
 				invoke sys.streq
 				if r0 ~= 0 then
 					a0 = mem64[stack + frame.o0]
-					t1 = mem64[a0 + a64_enc.AO_KIND]
+					t1:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t1 == a64_enc.AOP_IMM then
 						a2 = mem64[a0 + a64_enc.AO_E]
 						a0 = ctx
@@ -1806,7 +1806,7 @@ opt_a64_pass:
 					.a_cs_chk:
 					mem64[stack + frame.v0] = t0    // is_tbnz
 					a0 = mem64[stack + frame.o0]
-					t1 = mem64[a0 + a64_enc.AO_KIND]
+					t1:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_IMM then
 						goto .nx
 					end
@@ -1842,7 +1842,7 @@ opt_a64_pass:
 					end
 					t0 = mem64[stack + frame.prev_ins]
 					t0 += a64_enc.AI_OPS
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -1859,7 +1859,7 @@ opt_a64_pass:
 					mem64[stack + frame.v2] = a2    // rcls
 					mem64[stack + frame.v3] = a3    // rnum
 					t0 += a64_enc.AO_SIZE
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_IMM then
 						goto .nx
 					end
@@ -1899,21 +1899,21 @@ opt_a64_pass:
 					a0 = ins
 					a0 += a64_enc.AI_OPS
 					t0 = a64_enc.AOP_REG
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					t0 = mem64[stack + frame.v2]
 					mem64[a0 + a64_enc.AO_A] = t0
 					t0 = mem64[stack + frame.v3]
 					mem64[a0 + a64_enc.AO_B] = t0
 					a0 += a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_IMM
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					t0 = mem64[stack + frame.v4]
 					mem64[a0 + a64_enc.AO_E] = t0
 					t1 = mem64[st + sapphire.SN_LINE]
 					mem64[a0 + a64_enc.AO_LINE] = t1
 					a0 += a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_IMM
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					t0 = mem64[stack + frame.v1]
 					mem64[a0 + a64_enc.AO_E] = t0
 					mem64[a0 + a64_enc.AO_LINE] = t1
@@ -1938,8 +1938,8 @@ opt_a64_pass:
 					// Rule A-copy-prop: `mov t, s` / `ldr[b|h] t, [mem]` + `mov d, t` (t dead) -> `mov d, s` / `ldr[b|h] d, [mem]`
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
-					t1 = mem64[a1 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
+					t1:32 = mem16[a1 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						if t1 == a64_enc.AOP_REG then
 							t0 = mem64[a0 + a64_enc.AO_A]
@@ -1977,7 +1977,7 @@ opt_a64_pass:
 													t1 = mem64[t0 + a64_enc.AI_NOPS]
 													if t1 >=s 2 then
 														t0 += a64_enc.AI_OPS
-														a1 = mem64[t0 + a64_enc.AO_KIND]
+														a1:32 = mem16[t0 + a64_enc.AO_KIND]
 														if a1 == a64_enc.AOP_REG then
 															a1 = mem64[t0 + a64_enc.AO_B]
 															a2 = mem64[stack + frame.v2]
@@ -2007,7 +2007,7 @@ opt_a64_pass:
 																		if r0 ~= 0 then
 																			t0 = mem64[stack + frame.prev_ins]
 																			t0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
-																			t1 = mem64[t0 + a64_enc.AO_KIND]
+																			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																			if t1 == a64_enc.AOP_REG then
 																				t1 = mem64[t0 + a64_enc.AO_A]
 																				if t1 == a64_enc.RCLS_X then
@@ -2036,7 +2036,7 @@ opt_a64_pass:
 																		if r0 ~= 0 then
 																			t0 = mem64[stack + frame.prev_ins]
 																			t0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
-																			t1 = mem64[t0 + a64_enc.AO_KIND]
+																			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																			if t1 == a64_enc.AOP_IMM then
 																				a0 = mem64[stack + frame.prev_st]
 																				a1 = mem64[t0 + a64_enc.AO_E]
@@ -2062,7 +2062,7 @@ opt_a64_pass:
 																		if r0 ~= 0 then
 																			t0 = mem64[stack + frame.prev_ins]
 																			t0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
-																			t1 = mem64[t0 + a64_enc.AO_KIND]
+																			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																			if t1 == a64_enc.AOP_IMM then
 																				a0 = mem64[stack + frame.prev_st]
 																				a1 = mem64[t0 + a64_enc.AO_E]
@@ -2089,14 +2089,14 @@ opt_a64_pass:
 																			mem64[stack + frame.v0] = r1    // 1=add/sub, 2=log, 3=mul, 4=lsl
 																			t0 = mem64[stack + frame.prev_ins]
 																			t0 += a64_enc.AI_OPS + a64_enc.AO_SIZE  // o1
-																			t1 = mem64[t0 + a64_enc.AO_KIND]
+																			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																			if t1 == a64_enc.AOP_REG then
 																				t1 = mem64[t0 + a64_enc.AO_A]
 																				if t1 == a64_enc.RCLS_X then
 																					t1 = mem64[t0 + a64_enc.AO_B]
 																					if t1 <u 31 then
 																						t0 += a64_enc.AO_SIZE       // o2
-																						t1 = mem64[t0 + a64_enc.AO_KIND]
+																						t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																						a2 = mem64[stack + frame.v0]
 																						if a2 == 4 then
 																							// lsl Xd, Xn, #k (1..31) -> lsl Wd, Wn, #k
@@ -2216,7 +2216,7 @@ opt_a64_pass:
 															// `mov t, s; mov d, t` -> `mov d, s`
 															t0 = mem64[stack + frame.prev_ins]
 															t0 += a64_enc.AI_OPS
-															t1 = mem64[t0 + a64_enc.AO_KIND]
+															t1:32 = mem16[t0 + a64_enc.AO_KIND]
 															if t1 == a64_enc.AOP_REG then
 																t1 = mem64[t0 + a64_enc.AO_A]
 																a2 = mem64[stack + frame.v1]
@@ -2225,7 +2225,7 @@ opt_a64_pass:
 																	a2 = mem64[stack + frame.v3]
 																	if t1 == a2 then
 																		t0 += a64_enc.AO_SIZE
-																		t1 = mem64[t0 + a64_enc.AO_KIND]
+																		t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																		if t1 == a64_enc.AOP_REG then
 																			t1 = mem64[t0 + a64_enc.AO_A]
 																			a2 = mem64[stack + frame.v1]
@@ -2254,7 +2254,7 @@ opt_a64_pass:
 															if r0 ~= 0 then
 																t0 = mem64[stack + frame.prev_ins]
 																t0 += a64_enc.AI_OPS
-																t1 = mem64[t0 + a64_enc.AO_KIND]
+																t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																if t1 == a64_enc.AOP_REG then
 																	t1 = mem64[t0 + a64_enc.AO_A]
 																	a2 = mem64[stack + frame.v1]
@@ -2263,7 +2263,7 @@ opt_a64_pass:
 																		a2 = mem64[stack + frame.v3]
 																		if t1 == a2 then
 																			t0 += a64_enc.AO_SIZE
-																			t1 = mem64[t0 + a64_enc.AO_KIND]
+																			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																			if t1 == a64_enc.AOP_MEM then
 																				t1 = mem64[t0 + a64_enc.AO_A]
 																				if t1 == a64_enc.AMEM_OFF then
@@ -2316,11 +2316,11 @@ opt_a64_pass:
 					mem64[stack + frame.v0] = t0    // is_tbnz
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
-					t0 = mem64[a1 + a64_enc.AO_KIND]
+					t0:32 = mem16[a1 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_IMM then
 						goto .nx
 					end
@@ -2368,7 +2368,7 @@ opt_a64_pass:
 						if r0 ~= 0 then
 							t0 = mem64[stack + frame.prev_ins]
 							t0 += a64_enc.AI_OPS
-							t1 = mem64[t0 + a64_enc.AO_KIND]
+							t1:32 = mem16[t0 + a64_enc.AO_KIND]
 							if t1 == a64_enc.AOP_REG then
 								t1 = mem64[t0 + a64_enc.AO_A]
 								a2 = mem64[stack + frame.v1]
@@ -2377,7 +2377,7 @@ opt_a64_pass:
 									a2 = mem64[stack + frame.v2]
 									if t1 == a2 then
 										t0 += a64_enc.AO_SIZE
-										t1 = mem64[t0 + a64_enc.AO_KIND]
+										t1:32 = mem16[t0 + a64_enc.AO_KIND]
 										if t1 == a64_enc.AOP_REG then
 											t1 = mem64[t0 + a64_enc.AO_A]
 											a2 = mem64[stack + frame.v1]
@@ -2411,7 +2411,7 @@ opt_a64_pass:
 					end
 					t0 = mem64[stack + frame.prev_ins]
 					t0 += a64_enc.AI_OPS
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -2426,7 +2426,7 @@ opt_a64_pass:
 						goto .nx
 					end
 					t0 += a64_enc.AO_SIZE           // prev.o1 = src
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -2441,7 +2441,7 @@ opt_a64_pass:
 					end
 					mem64[stack + frame.v4] = t1    // s_reg
 					t0 += a64_enc.AO_SIZE           // prev.o2 = imm
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_IMM then
 						goto .nx
 					end
@@ -2500,14 +2500,14 @@ opt_a64_pass:
 					mem64[a0 + a64_enc.AO_B] = t0
 					a0 += a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_IMM
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					t0 = mem64[stack + frame.v5]
 					mem64[a0 + a64_enc.AO_E] = t0
 					t1 = mem64[st + sapphire.SN_LINE]
 					mem64[a0 + a64_enc.AO_LINE] = t1
 					a0 += a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_IMM
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					t0 = mem64[stack + frame.v3]
 					mem64[a0 + a64_enc.AO_E] = t0
 					mem64[a0 + a64_enc.AO_LINE] = t1
@@ -2543,11 +2543,11 @@ opt_a64_pass:
 					mem64[stack + frame.v0] = t0    // 1=str, 2=strb, 3=strh
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
-					t0 = mem64[a1 + a64_enc.AO_KIND]
+					t0:32 = mem16[a1 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_MEM then
 						goto .nx
 					end
@@ -2602,7 +2602,7 @@ opt_a64_pass:
 										if r0 ~= 0 then
 											t0 = mem64[stack + frame.prev_ins]
 											t0 += a64_enc.AI_OPS
-											t1 = mem64[t0 + a64_enc.AO_KIND]
+											t1:32 = mem16[t0 + a64_enc.AO_KIND]
 											if t1 == a64_enc.AOP_REG then
 												t1 = mem64[t0 + a64_enc.AO_A]
 												if t1 == a64_enc.RCLS_W then
@@ -2610,7 +2610,7 @@ opt_a64_pass:
 													a2 = mem64[stack + frame.v2]
 													if t1 == a2 then
 														t0 += a64_enc.AO_SIZE
-														t1 = mem64[t0 + a64_enc.AO_KIND]
+														t1:32 = mem16[t0 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_REG then
 															t1 = mem64[t0 + a64_enc.AO_A]
 															if t1 == a64_enc.RCLS_W then
@@ -2645,7 +2645,7 @@ opt_a64_pass:
 										// Also check 1 intervening non-interfering `ldr`/`mov` between `uxtb/uxth Wr, Wr` and `strb/strh Wr, [mem]`
 										t0 = mem64[stack + frame.prev_ins]
 										t0 += a64_enc.AI_OPS
-										t1 = mem64[t0 + a64_enc.AO_KIND]
+										t1:32 = mem16[t0 + a64_enc.AO_KIND]
 										if t1 == a64_enc.AOP_REG then
 											t1 = mem64[t0 + a64_enc.AO_B]
 											a2 = mem64[stack + frame.v2]
@@ -2657,7 +2657,7 @@ opt_a64_pass:
 													if r0 ~= 0 then
 														t0 = mem64[stack + frame.prev_ins]
 														t0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
-														t1 = mem64[t0 + a64_enc.AO_KIND]
+														t1:32 = mem16[t0 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_MEM then
 															t1 = mem64[t0 + a64_enc.AO_A]
 															if t1 == a64_enc.AMEM_OFF then
@@ -2679,7 +2679,7 @@ opt_a64_pass:
 														if r0 ~= 0 then
 															t0 = mem64[stack + frame.prev_ins]
 															t0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
-															t1 = mem64[t0 + a64_enc.AO_KIND]
+															t1:32 = mem16[t0 + a64_enc.AO_KIND]
 															if t1 == a64_enc.AOP_IMM then
 																goto .a_zst_prev2
 															elseif t1 == a64_enc.AOP_REG then
@@ -2708,7 +2708,7 @@ opt_a64_pass:
 																				if r0 ~= 0 then
 																					t0 = mem64[stack + frame.v5]
 																					t0 += a64_enc.AI_OPS
-																					t1 = mem64[t0 + a64_enc.AO_KIND]
+																					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																					if t1 == a64_enc.AOP_REG then
 																						t1 = mem64[t0 + a64_enc.AO_A]
 																						if t1 == a64_enc.RCLS_W then
@@ -2716,7 +2716,7 @@ opt_a64_pass:
 																							a2 = mem64[stack + frame.v2]
 																							if t1 == a2 then
 																								t0 += a64_enc.AO_SIZE
-																								t1 = mem64[t0 + a64_enc.AO_KIND]
+																								t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																								if t1 == a64_enc.AOP_REG then
 																									t1 = mem64[t0 + a64_enc.AO_A]
 																									if t1 == a64_enc.RCLS_W then
@@ -2752,13 +2752,13 @@ opt_a64_pass:
 									if r0 ~= 0 then
 										t0 = mem64[stack + frame.prev_ins]
 										t0 += a64_enc.AI_OPS
-										t1 = mem64[t0 + a64_enc.AO_KIND]
+										t1:32 = mem16[t0 + a64_enc.AO_KIND]
 										if t1 == a64_enc.AOP_REG then
 											t1 = mem64[t0 + a64_enc.AO_B]
 											a2 = mem64[stack + frame.v2]
 											if t1 == a2 then
 												t0 += a64_enc.AO_SIZE
-												t1 = mem64[t0 + a64_enc.AO_KIND]
+												t1:32 = mem16[t0 + a64_enc.AO_KIND]
 												if t1 == a64_enc.AOP_REG then
 													// Rule A-copy-prop: `mov t, s; str[b|h] t, [mem]` (t dead, non-writeback mem) -> `str[b|h] s, [mem]`
 													a0 = mem64[stack + frame.o1]
@@ -2859,7 +2859,7 @@ opt_a64_pass:
 										t1 = mem64[t0 + a64_enc.AO_A]
 										if t1 == a64_enc.RCLS_SP then
 											t0 += a64_enc.AO_SIZE
-											t1 = mem64[t0 + a64_enc.AO_KIND]
+											t1:32 = mem16[t0 + a64_enc.AO_KIND]
 											if t1 == a64_enc.AOP_IMM then
 												a0 = mem64[stack + frame.prev_st]
 												a1 = mem64[t0 + a64_enc.AO_E]
@@ -2923,7 +2923,7 @@ opt_a64_pass:
 				if r0 ~= 0 then
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -2934,7 +2934,7 @@ opt_a64_pass:
 						end
 					end
 					mem64[stack + frame.v0] = t0    // dst_cls (RCLS_X or RCLS_W)
-					t0 = mem64[a1 + a64_enc.AO_KIND]
+					t0:32 = mem16[a1 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_MEM then
 						goto .nx
 					end
@@ -2976,7 +2976,7 @@ opt_a64_pass:
 						end
 						t0 = mem64[stack + frame.prev_ins]
 						t0 += a64_enc.AI_OPS
-						t1 = mem64[t0 + a64_enc.AO_KIND]
+						t1:32 = mem16[t0 + a64_enc.AO_KIND]
 						if t1 ~= a64_enc.AOP_REG then
 							goto .nx
 						end
@@ -2988,7 +2988,7 @@ opt_a64_pass:
 						t1 = mem64[t0 + a64_enc.AO_B]
 						mem64[stack + frame.v1] = t1 // Rt (0..31, incl. xzr/wzr)
 						t0 += a64_enc.AO_SIZE       // prev.o1 = mem1
-						t1 = mem64[t0 + a64_enc.AO_KIND]
+						t1:32 = mem16[t0 + a64_enc.AO_KIND]
 						if t1 ~= a64_enc.AOP_MEM then
 							goto .nx
 						end
@@ -3049,12 +3049,12 @@ opt_a64_pass:
 						mem64[ins + a64_enc.AI_MNEM] = a0
 						a1 = mem64[stack + frame.o1]
 						a0 = a64_enc.AOP_REG
-						mem64[a1 + a64_enc.AO_KIND] = a0
+						mem16[a1 + a64_enc.AO_KIND] = a0:32
 						mem64[a1 + a64_enc.AO_A] = t0
 						mem64[a1 + a64_enc.AO_B] = t1
 						a0 = 0
-						mem64[a1 + a64_enc.AO_C] = a0
-						mem64[a1 + a64_enc.AO_D] = a0
+						mem16[a1 + a64_enc.AO_C] = a0:32
+						mem16[a1 + a64_enc.AO_D] = a0:32
 						mem64[a1 + a64_enc.AO_E] = a0
 						t0 = mem64[stack + frame.chg]
 						t0 += 1
@@ -3079,7 +3079,7 @@ opt_a64_pass:
 					mem64[stack + frame.v0] = t0    // is_load
 					t0 = mem64[stack + frame.prev_ins]
 					t0 += a64_enc.AI_OPS
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -3090,7 +3090,7 @@ opt_a64_pass:
 					t1 = mem64[t0 + a64_enc.AO_B]
 					mem64[stack + frame.v1] = t1    // r1
 					t0 += a64_enc.AO_SIZE           // prev.o1 = mem1
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_MEM then
 						goto .nx
 					end
@@ -3219,7 +3219,7 @@ opt_a64_pass:
 					a0 = ins
 					a0 += a64_enc.AI_OPS
 					t0 = a64_enc.AOP_REG
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					mem64[a0 + a64_enc.AO_LINE] = t1
 					t0 = a64_enc.RCLS_X
 					mem64[a0 + a64_enc.AO_A] = t0
@@ -3227,7 +3227,7 @@ opt_a64_pass:
 					mem64[a0 + a64_enc.AO_B] = t0
 					a0 += a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_REG
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					mem64[a0 + a64_enc.AO_LINE] = t1
 					t0 = a64_enc.RCLS_X
 					mem64[a0 + a64_enc.AO_A] = t0
@@ -3235,7 +3235,7 @@ opt_a64_pass:
 					mem64[a0 + a64_enc.AO_B] = t0
 					a0 += a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_MEM
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					mem64[a0 + a64_enc.AO_LINE] = t1
 					t0 = a64_enc.AMEM_OFF
 					mem64[a0 + a64_enc.AO_A] = t0
@@ -3258,8 +3258,8 @@ opt_a64_pass:
 				if r0 ~= 0 then
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
-					t1 = mem64[a1 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
+					t1:32 = mem16[a1 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						if t1 == a64_enc.AOP_REG then
 							t0 = mem64[a0 + a64_enc.AO_A]
@@ -3300,7 +3300,7 @@ opt_a64_pass:
 																if r0 ~= 0 then
 																	t0 = mem64[stack + frame.prev_ins]
 																	t0 += a64_enc.AI_OPS
-																	t1 = mem64[t0 + a64_enc.AO_KIND]
+																	t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																	if t1 == a64_enc.AOP_REG then
 																		a2 = mem64[t0 + a64_enc.AO_A]
 																		a3 = mem64[stack + frame.v0]
@@ -3309,7 +3309,7 @@ opt_a64_pass:
 																			a3 = mem64[stack + frame.v1]
 																			if a2 == a3 then
 																				t0 += a64_enc.AO_SIZE
-																				t1 = mem64[t0 + a64_enc.AO_KIND]
+																				t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																				if t1 == a64_enc.AOP_REG then
 																					a2 = mem64[t0 + a64_enc.AO_A]
 																					a3 = mem64[stack + frame.v0]
@@ -3338,7 +3338,7 @@ opt_a64_pass:
 																	mem64[stack + frame.v2] = r1 // AMOD_*
 																	t0 = mem64[stack + frame.prev_ins]
 																	t0 += a64_enc.AI_OPS
-																	t1 = mem64[t0 + a64_enc.AO_KIND]
+																	t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																	if t1 == a64_enc.AOP_REG then
 																		a2 = mem64[t0 + a64_enc.AO_A]
 																		a3 = mem64[stack + frame.v0]
@@ -3347,7 +3347,7 @@ opt_a64_pass:
 																			a3 = mem64[stack + frame.v1]
 																			if a2 == a3 then
 																				t0 += a64_enc.AO_SIZE
-																				t1 = mem64[t0 + a64_enc.AO_KIND]
+																				t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																				if t1 == a64_enc.AOP_REG then
 																					a2 = mem64[t0 + a64_enc.AO_A]
 																					a3 = mem64[stack + frame.v0]
@@ -3356,7 +3356,7 @@ opt_a64_pass:
 																						if a2 <u 31 then
 																							mem64[stack + frame.v3] = a2 // s
 																							t0 += a64_enc.AO_SIZE
-																							t1 = mem64[t0 + a64_enc.AO_KIND]
+																							t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																							if t1 == a64_enc.AOP_IMM then
 																								a1 = mem64[t0 + a64_enc.AO_E]
 																								mem64[stack + frame.v4] = a1
@@ -3382,7 +3382,7 @@ opt_a64_pass:
 																											mem64[a0 + a64_enc.AO_B] = t0
 																											a0 += a64_enc.AO_SIZE
 																											t0 = a64_enc.AOP_MOD
-																											mem64[a0 + a64_enc.AO_KIND] = t0
+																											mem16[a0 + a64_enc.AO_KIND] = t0:32
 																											t0 = mem64[st + sapphire.SN_LINE]
 																											mem64[a0 + a64_enc.AO_LINE] = t0
 																											t0 = mem64[stack + frame.v2]
@@ -3427,8 +3427,8 @@ opt_a64_pass:
 					mem64[stack + frame.v0] = r1    // 1=same-cls, 2=sxt (src is W)
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
-					t1 = mem64[a1 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
+					t1:32 = mem16[a1 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -3470,7 +3470,7 @@ opt_a64_pass:
 					end
 					t0 = mem64[stack + frame.prev_ins]
 					t0 += a64_enc.AI_OPS
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -3481,7 +3481,7 @@ opt_a64_pass:
 						goto .nx
 					end
 					t0 += a64_enc.AO_SIZE
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -3528,7 +3528,7 @@ opt_a64_pass:
 				if t0 == a64_enc.RCLS_SP then
 					t0 = mem64[a1 + a64_enc.AO_A]
 					if t0 == a64_enc.RCLS_SP then
-						t0 = mem64[a2 + a64_enc.AO_KIND]
+						t0:32 = mem16[a2 + a64_enc.AO_KIND]
 						if t0 == a64_enc.AOP_IMM then
 							a0 = st
 							a1 = mem64[a2 + a64_enc.AO_E]
@@ -3561,7 +3561,7 @@ opt_a64_pass:
 																t1 = mem64[t0 + a64_enc.AO_B]
 																if t1 <u 31 then
 																	t0 += a64_enc.AO_SIZE
-																	t1 = mem64[t0 + a64_enc.AO_KIND]
+																	t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																	if t1 == a64_enc.AOP_MEM then
 																		t1 = mem64[t0 + a64_enc.AO_A]
 																		if t1 == a64_enc.AMEM_OFF then
@@ -3627,11 +3627,11 @@ opt_a64_pass:
 			a0 = mem64[stack + frame.o0]
 			a1 = mem64[stack + frame.o1]
 			a2 = mem64[stack + frame.o2]
-			t0 = mem64[a0 + a64_enc.AO_KIND]
+			t0:32 = mem16[a0 + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				goto .nx
 			end
-			t0 = mem64[a1 + a64_enc.AO_KIND]
+			t0:32 = mem16[a1 + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				goto .nx
 			end
@@ -3678,7 +3678,7 @@ opt_a64_pass:
 			invoke sys.streq
 			if r0 ~= 0 then
 				a2 = mem64[stack + frame.o2]
-				t0 = mem64[a2 + a64_enc.AO_KIND]
+				t0:32 = mem16[a2 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_IMM then
 					a0 = st
 					a1 = mem64[a2 + a64_enc.AO_E]
@@ -3721,7 +3721,7 @@ opt_a64_pass:
 										if r0 ~= 0 then
 											t0 = mem64[stack + frame.prev_ins]
 											t0 += a64_enc.AI_OPS
-											t1 = mem64[t0 + a64_enc.AO_KIND]
+											t1:32 = mem16[t0 + a64_enc.AO_KIND]
 											if t1 == a64_enc.AOP_REG then
 												a2 = mem64[t0 + a64_enc.AO_A]
 												a3 = mem64[stack + frame.v1]
@@ -3730,7 +3730,7 @@ opt_a64_pass:
 													a3 = mem64[stack + frame.v3]
 													if a2 == a3 then
 														t0 += a64_enc.AO_SIZE
-														t1 = mem64[t0 + a64_enc.AO_KIND]
+														t1:32 = mem16[t0 + a64_enc.AO_KIND]
 														if t1 == a64_enc.AOP_REG then
 															a2 = mem64[t0 + a64_enc.AO_A]
 															a3 = mem64[stack + frame.v1]
@@ -3739,7 +3739,7 @@ opt_a64_pass:
 																if a2 <u 31 then
 																	mem64[stack + frame.v5] = a2    // s
 																	t0 += a64_enc.AO_SIZE
-																	t1 = mem64[t0 + a64_enc.AO_KIND]
+																	t1:32 = mem16[t0 + a64_enc.AO_KIND]
 																	if t1 == a64_enc.AOP_IMM then
 																		a0 = mem64[stack + frame.prev_st]
 																		a1 = mem64[t0 + a64_enc.AO_E]
@@ -3783,7 +3783,7 @@ opt_a64_pass:
 																					t0 = ins
 																					t0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
 																					t1 = a64_enc.AOP_IMM
-																					mem64[t0 + a64_enc.AO_KIND] = t1
+																					mem16[t0 + a64_enc.AO_KIND] = t1:32
 																					t1 = mem64[st + sapphire.SN_LINE]
 																					mem64[t0 + a64_enc.AO_LINE] = t1
 																					mem64[t0 + a64_enc.AO_E] = r0
@@ -3796,7 +3796,7 @@ opt_a64_pass:
 																					t0 = ins
 																					t0 += a64_enc.AI_OPS + 3 * a64_enc.AO_SIZE
 																					t1 = a64_enc.AOP_IMM
-																					mem64[t0 + a64_enc.AO_KIND] = t1
+																					mem16[t0 + a64_enc.AO_KIND] = t1:32
 																					t1 = mem64[st + sapphire.SN_LINE]
 																					mem64[t0 + a64_enc.AO_LINE] = t1
 																					mem64[t0 + a64_enc.AO_E] = r0
@@ -3832,7 +3832,7 @@ opt_a64_pass:
 			invoke sys.streq
 			if r0 ~= 0 then
 				a2 = mem64[stack + frame.o2]
-				t0 = mem64[a2 + a64_enc.AO_KIND]
+				t0:32 = mem16[a2 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					t0 = mem64[a2 + a64_enc.AO_A]
 					t1 = mem64[stack + frame.v1]
@@ -3849,7 +3849,7 @@ opt_a64_pass:
 								if r0 ~= 0 then
 									t0 = mem64[stack + frame.prev_ins]
 									t0 += a64_enc.AI_OPS
-									t1 = mem64[t0 + a64_enc.AO_KIND]
+									t1:32 = mem16[t0 + a64_enc.AO_KIND]
 									if t1 == a64_enc.AOP_REG then
 										a2 = mem64[t0 + a64_enc.AO_A]
 										a3 = mem64[stack + frame.v1]
@@ -3889,7 +3889,7 @@ opt_a64_pass:
 										end
 										mem64[stack + frame.v4] = t1        // x (preserve frame.v3 = lhs for Rule 3a!)
 										t0 += a64_enc.AO_SIZE               // prev.o1 = imm
-										t1 = mem64[t0 + a64_enc.AO_KIND]
+										t1:32 = mem16[t0 + a64_enc.AO_KIND]
 										if t1 == a64_enc.AOP_IMM then
 											a0 = mem64[stack + frame.prev_st]
 											a1 = mem64[t0 + a64_enc.AO_E]
@@ -3931,7 +3931,7 @@ opt_a64_pass:
 															mem64[a1 + a64_enc.AO_B] = t1
 															a1 = mem64[stack + frame.o2]
 															t0 = a64_enc.AOP_IMM
-															mem64[a1 + a64_enc.AO_KIND] = t0
+															mem16[a1 + a64_enc.AO_KIND] = t0:32
 															t0 = 0
 															mem64[a1 + a64_enc.AO_A] = t0
 															mem64[a1 + a64_enc.AO_B] = t0
@@ -3980,7 +3980,7 @@ opt_a64_pass:
 																t0 = ins
 																t0 += a64_enc.AI_OPS + 3 * a64_enc.AO_SIZE
 																t1 = a64_enc.AOP_MOD
-																mem64[t0 + a64_enc.AO_KIND] = t1
+																mem16[t0 + a64_enc.AO_KIND] = t1:32
 																t1 = mem64[st + sapphire.SN_LINE]
 																mem64[t0 + a64_enc.AO_LINE] = t1
 																t1 = a64_enc.AMOD_LSL
@@ -4020,7 +4020,7 @@ opt_a64_pass:
 					if r0 ~= 0 then
 						t0 = mem64[stack + frame.prev_ins]
 						t0 += a64_enc.AI_OPS
-						t1 = mem64[t0 + a64_enc.AO_KIND]
+						t1:32 = mem16[t0 + a64_enc.AO_KIND]
 						if t1 == a64_enc.AOP_REG then
 							a2 = mem64[t0 + a64_enc.AO_A]
 							a3 = mem64[stack + frame.v1]
@@ -4029,7 +4029,7 @@ opt_a64_pass:
 								a3 = mem64[stack + frame.v2]
 								if a2 == a3 then
 									t0 += a64_enc.AO_SIZE
-									t1 = mem64[t0 + a64_enc.AO_KIND]
+									t1:32 = mem16[t0 + a64_enc.AO_KIND]
 									if t1 == a64_enc.AOP_REG then
 										a2 = mem64[t0 + a64_enc.AO_A]
 										a3 = mem64[stack + frame.v1]
@@ -4040,7 +4040,7 @@ opt_a64_pass:
 												a1 = mem64[stack + frame.o1]
 												mem64[a1 + a64_enc.AO_B] = a2
 												a1 = mem64[stack + frame.o2]
-												t1 = mem64[a1 + a64_enc.AO_KIND]
+												t1:32 = mem16[a1 + a64_enc.AO_KIND]
 												if t1 == a64_enc.AOP_REG then
 													t1 = mem64[a1 + a64_enc.AO_B]
 													a3 = mem64[stack + frame.v2]
@@ -4066,7 +4066,7 @@ opt_a64_pass:
 
 			// Remaining 3-op fusions require op2 == AOP_REG with matching rcls and < 31
 			a2 = mem64[stack + frame.o2]
-			t0 = mem64[a2 + a64_enc.AO_KIND]
+			t0:32 = mem16[a2 + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				goto .nx
 			end
@@ -4104,14 +4104,14 @@ opt_a64_pass:
 					end
 					t0 = mem64[stack + frame.prev_ins]
 					t0 += a64_enc.AI_OPS
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 == a64_enc.AOP_REG then
 						a2 = mem64[t0 + a64_enc.AO_B]
 						a3 = mem64[stack + frame.v4]
 						if a2 == a3 then
 							a2 = mem64[t0 + a64_enc.AO_A]
 							t0 += a64_enc.AO_SIZE
-							t1 = mem64[t0 + a64_enc.AO_KIND]
+							t1:32 = mem16[t0 + a64_enc.AO_KIND]
 							if t1 == a64_enc.AOP_REG then
 								a3 = mem64[stack + frame.v1]
 								if a2 == a3 then
@@ -4192,7 +4192,7 @@ opt_a64_pass:
 				if r0 ~= 0 then
 					t0 = mem64[stack + frame.prev_ins]
 					t0 += a64_enc.AI_OPS
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 == a64_enc.AOP_REG then
 						a2 = mem64[t0 + a64_enc.AO_A]
 						a3 = mem64[stack + frame.v1]
@@ -4269,7 +4269,7 @@ opt_a64_pass:
 								mem64[a0 + a64_enc.AO_B] = t0
 								a0 += a64_enc.AO_SIZE
 								t0 = a64_enc.AOP_REG
-								mem64[a0 + a64_enc.AO_KIND] = t0
+								mem16[a0 + a64_enc.AO_KIND] = t0:32
 								mem64[a0 + a64_enc.AO_LINE] = t1
 								t0 = mem64[stack + frame.v1]
 								mem64[a0 + a64_enc.AO_A] = t0
@@ -4302,7 +4302,7 @@ opt_a64_pass:
 			mem64[stack + frame.v5] = r1            // AMOD_*
 			t0 = mem64[stack + frame.prev_ins]
 			t0 += a64_enc.AI_OPS
-			t1 = mem64[t0 + a64_enc.AO_KIND]
+			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 			if t1 ~= a64_enc.AOP_REG then
 				goto .nx
 			end
@@ -4350,7 +4350,7 @@ opt_a64_pass:
 				mem64[stack + frame.v3] = t1        // unshifted = old rhs
 			end
 			t0 += a64_enc.AO_SIZE                   // prev.o1 = s
-			t1 = mem64[t0 + a64_enc.AO_KIND]
+			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 			if t1 ~= a64_enc.AOP_REG then
 				goto .nx
 			end
@@ -4365,7 +4365,7 @@ opt_a64_pass:
 			end
 			mem64[stack + frame.v4] = a2            // save s
 			t0 += a64_enc.AO_SIZE                   // prev.o2 = #k
-			t1 = mem64[t0 + a64_enc.AO_KIND]
+			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 			if t1 ~= a64_enc.AOP_IMM then
 				goto .nx
 			end
@@ -4402,7 +4402,7 @@ opt_a64_pass:
 			mem64[a0 + a64_enc.AO_B] = t0
 			a0 += a64_enc.AO_SIZE
 			t0 = a64_enc.AOP_MOD
-			mem64[a0 + a64_enc.AO_KIND] = t0
+			mem16[a0 + a64_enc.AO_KIND] = t0:32
 			t0 = mem64[st + sapphire.SN_LINE]
 			mem64[a0 + a64_enc.AO_LINE] = t0
 			t0 = mem64[stack + frame.v5]            // AMOD_*
@@ -4846,7 +4846,7 @@ opt_thread_jumps:
 				goto .nx
 			end
 			t0 = mem64[stack + frame.br_op]
-			t1 = mem64[t0 + a64_enc.AO_KIND]
+			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 			if t1 ~= a64_enc.AOP_IMM then
 				goto .nx
 			end
@@ -5134,7 +5134,7 @@ opt_invert_branch_over_jmp:
 				goto .nx
 			end
 			t0 = mem64[stack + frame.br_op]
-			t1 = mem64[t0 + a64_enc.AO_KIND]
+			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 			if t1 ~= a64_enc.AOP_IMM then
 				goto .nx
 			end
@@ -7533,8 +7533,8 @@ opt_a64_max_pass:
 					end
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
-					t1 = mem64[a1 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
+					t1:32 = mem16[a1 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -7598,7 +7598,7 @@ opt_a64_max_pass:
 					mem64[stack + frame.v2] = r0    // cond (0..13)
 					t0 = mem64[stack + frame.prev_ins]
 					t0 += a64_enc.AI_OPS
-					t1 = mem64[t0 + a64_enc.AO_KIND]
+					t1:32 = mem16[t0 + a64_enc.AO_KIND]
 					if t1 ~= a64_enc.AOP_IMM then
 						goto .nx
 					end
@@ -7621,7 +7621,7 @@ opt_a64_max_pass:
 					a0 = ins
 					a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_REG
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					mem64[a0 + a64_enc.AO_LINE] = t1
 					t0 = a64_enc.RCLS_X
 					mem64[a0 + a64_enc.AO_A] = t0
@@ -7629,7 +7629,7 @@ opt_a64_max_pass:
 					mem64[a0 + a64_enc.AO_B] = t0
 					a0 += a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_REG
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					mem64[a0 + a64_enc.AO_LINE] = t1
 					t0 = a64_enc.RCLS_X
 					mem64[a0 + a64_enc.AO_A] = t0
@@ -7637,7 +7637,7 @@ opt_a64_max_pass:
 					mem64[a0 + a64_enc.AO_B] = t0
 					a0 += a64_enc.AO_SIZE
 					t0 = a64_enc.AOP_COND
-					mem64[a0 + a64_enc.AO_KIND] = t0
+					mem16[a0 + a64_enc.AO_KIND] = t0:32
 					mem64[a0 + a64_enc.AO_LINE] = t1
 					t0 = mem64[stack + frame.v2]    // cond
 					mem64[a0 + a64_enc.AO_A] = t0
@@ -7658,8 +7658,8 @@ opt_a64_max_pass:
 					mem64[stack + frame.v3] = r1    // bit4=is_load, low4=access_sz (0=>4 if W else 8)
 					a0 = mem64[stack + frame.o0]
 					a1 = mem64[stack + frame.o1]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
-					t1 = mem64[a1 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
+					t1:32 = mem16[a1 + a64_enc.AO_KIND]
 					if t0 ~= a64_enc.AOP_REG then
 						goto .nx
 					end
@@ -7739,7 +7739,7 @@ opt_a64_max_pass:
 						if a3 ~= 0 then
 							t0 = mem64[stack + frame.prev_ins]
 							t0 += a64_enc.AI_OPS
-							t1 = mem64[t0 + a64_enc.AO_KIND]
+							t1:32 = mem16[t0 + a64_enc.AO_KIND]
 							if t1 == a64_enc.AOP_REG then
 								t1 = mem64[t0 + a64_enc.AO_A]
 								if t1 == a64_enc.RCLS_X then
@@ -7748,7 +7748,7 @@ opt_a64_max_pass:
 									if t1 == a2 then
 										// prev.o1 = base (RCLS_X < 31 or RCLS_SP == 31)
 										t0 += a64_enc.AO_SIZE
-										t1 = mem64[t0 + a64_enc.AO_KIND]
+										t1:32 = mem16[t0 + a64_enc.AO_KIND]
 										if t1 == a64_enc.AOP_REG then
 											t1 = mem64[t0 + a64_enc.AO_A]
 											a2 = mem64[t0 + a64_enc.AO_B]
@@ -7764,7 +7764,7 @@ opt_a64_max_pass:
 											mem64[stack + frame.v1] = a2    // new_base
 											// prev.o2 = idx (RCLS_X < 31) or imm
 											t0 += a64_enc.AO_SIZE
-											t1 = mem64[t0 + a64_enc.AO_KIND]
+											t1:32 = mem16[t0 + a64_enc.AO_KIND]
 											if t1 == a64_enc.AOP_REG then
 												t1 = mem64[t0 + a64_enc.AO_A]
 												if t1 == a64_enc.RCLS_X then
@@ -7777,11 +7777,11 @@ opt_a64_max_pass:
 														t0 = mem64[stack + frame.v1]
 														mem64[a1 + a64_enc.AO_B] = t0
 														t0 = a64_enc.RCLS_X
-														mem64[a1 + a64_enc.AO_C] = t0
-														mem64[a1 + a64_enc.AO_D] = a3
+														mem16[a1 + a64_enc.AO_C] = t0:32
+														mem16[a1 + a64_enc.AO_D] = a3:32
 														t0 = 0
 														mem64[a1 + a64_enc.AO_E] = t0
-														mem64[a1 + a64_enc.AO_F] = t0
+														mem16[a1 + a64_enc.AO_F] = t0:32
 														mem64[a1 + a64_enc.AO_G] = t0
 														a0 = mem64[stack + frame.prev_st]
 														invoke mark_deleted
@@ -7869,7 +7869,7 @@ opt_a64_max_pass:
 						mem64[stack + frame.v1] = t0
 						t0 = mem64[stack + frame.prev_ins]
 						t0 += a64_enc.AI_OPS
-						t1 = mem64[t0 + a64_enc.AO_KIND]
+						t1:32 = mem16[t0 + a64_enc.AO_KIND]
 						if t1 ~= a64_enc.AOP_REG then
 							goto .nx
 						end
@@ -7883,7 +7883,7 @@ opt_a64_max_pass:
 							goto .nx
 						end
 						t0 += a64_enc.AO_SIZE
-						t1 = mem64[t0 + a64_enc.AO_KIND]
+						t1:32 = mem16[t0 + a64_enc.AO_KIND]
 						if t1 ~= a64_enc.AOP_REG then
 							goto .nx
 						end
@@ -7896,7 +7896,7 @@ opt_a64_max_pass:
 							goto .nx
 						end
 						t0 += a64_enc.AO_SIZE
-						t1 = mem64[t0 + a64_enc.AO_KIND]
+						t1:32 = mem16[t0 + a64_enc.AO_KIND]
 						if t1 ~= a64_enc.AOP_IMM then
 							goto .nx
 						end
@@ -7961,15 +7961,15 @@ opt_a64_max_pass:
 				a0 = mem64[stack + frame.o0]
 				a1 = mem64[stack + frame.o1]
 				a2 = mem64[stack + frame.o2]
-				t0 = mem64[a0 + a64_enc.AO_KIND]
+				t0:32 = mem16[a0 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_REG then
 					goto .nx
 				end
-				t0 = mem64[a1 + a64_enc.AO_KIND]
+				t0:32 = mem16[a1 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_REG then
 					goto .nx
 				end
-				t0 = mem64[a2 + a64_enc.AO_KIND]
+				t0:32 = mem16[a2 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_IMM then
 					goto .nx
 				end
@@ -8035,7 +8035,7 @@ opt_a64_max_pass:
 				end
 				t0 = mem64[stack + frame.prev_ins]
 				t0 += a64_enc.AI_OPS
-				t1 = mem64[t0 + a64_enc.AO_KIND]
+				t1:32 = mem16[t0 + a64_enc.AO_KIND]
 				if t1 ~= a64_enc.AOP_REG then
 					goto .nx
 				end
@@ -8045,7 +8045,7 @@ opt_a64_max_pass:
 					goto .nx                        // ARMv8 writeback UNPREDICTABLE if Rt == Rn!
 				end
 				t0 += a64_enc.AO_SIZE               // prev.o1 = [mem]
-				t1 = mem64[t0 + a64_enc.AO_KIND]
+				t1:32 = mem16[t0 + a64_enc.AO_KIND]
 				if t1 ~= a64_enc.AOP_MEM then
 					goto .nx
 				end
@@ -9950,7 +9950,7 @@ tiny_a64_insn_ok:
 			if nops >=u 2 then
 				t0 = ins
 				t0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
-				t1 = mem64[t0 + a64_enc.AO_KIND]
+				t1:32 = mem16[t0 + a64_enc.AO_KIND]
 				if t1 == a64_enc.AOP_IMM then
 					a0 = mn
 					addr.near @a1, opt_tiny_a64_lit_tbl
@@ -9968,7 +9968,7 @@ tiny_a64_insn_ok:
 				t0 *= t1
 				t0 += a64_enc.AI_OPS
 				t0 += ins
-				t1 = mem64[t0 + a64_enc.AO_KIND]
+				t1:32 = mem16[t0 + a64_enc.AO_KIND]
 				if t1 == a64_enc.AOP_REG then
 					t1 = mem64[t0 + a64_enc.AO_A]
 					if t1 == a64_enc.RCLS_SP then
@@ -9999,7 +9999,7 @@ tiny_a64_insn_ok:
 						goto .no
 					end
 					if t1 == a64_enc.AMEM_REG then
-						a0 = mem64[t0 + a64_enc.AO_D]
+						a0:32 = mem16[t0 + a64_enc.AO_D]
 						if a0 >=u 30 then
 							goto .no
 						end
@@ -10098,7 +10098,7 @@ _tiny_call_target_sym:
 				end
 				t0 = ins
 				t0 += a64_enc.AI_OPS
-				t1 = mem64[t0 + a64_enc.AO_KIND]
+				t1:32 = mem16[t0 + a64_enc.AO_KIND]
 				if t1 ~= a64_enc.AOP_IMM then
 					goto .no
 				end
@@ -10406,7 +10406,7 @@ _tiny_materialize_exprs:
 					op *= t1
 					op += a64_enc.AI_OPS
 					op += ins
-					t0 = mem64[op + a64_enc.AO_KIND]
+					t0:32 = mem16[op + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_IMM then
 						a1 = mem64[op + a64_enc.AO_E]
 						if a1 ~= 0 then

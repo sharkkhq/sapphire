@@ -2568,7 +2568,7 @@ _ct_a64_read_reg:
 	do
 		let op @ abi.arg0, ct @ abi.arg1, num @ abi.arg2, ps @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-		t0 = mem64[op + a64_enc.AO_KIND]
+		t0:32 = mem16[op + a64_enc.AO_KIND]
 		if t0 ~= a64_enc.AOP_REG then
 			r0 = 0
 			r1 = 0
@@ -2626,7 +2626,7 @@ _ct_a64_write_reg:
 		let op @ abi.arg0, ct @ abi.arg1, vt @ abi.arg2, pt @ abi.arg3, bit @ abi.arg4, fp_s @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		fp_s := pt
-		t0 = mem64[op + a64_enc.AO_KIND]
+		t0:32 = mem16[op + a64_enc.AO_KIND]
 		if t0 ~= a64_enc.AOP_REG then
 			ret
 		end
@@ -2692,7 +2692,7 @@ _ct_a64_check_mem:
 			mem64[stack + frame.is_stk] = t0
 			mem64[stack + frame.eff_off] = t0
 
-			t0 = mem64[op + a64_enc.AO_KIND]
+			t0:32 = mem16[op + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_MEM then
 				// PC-relative literal load (AOP_IMM)
 				t0:32 = mem8[ct + CtState.mem_tainted]
@@ -2756,7 +2756,7 @@ _ct_a64_check_mem:
 			end
 			goto .acm_stk
 			.acm_idx:
-			t1 = mem64[op + a64_enc.AO_D]
+			t1:32 = mem16[op + a64_enc.AO_D]
 			if t1 <u 31 then
 				a0 := t1
 				invoke _ct_bit_mask
@@ -3583,7 +3583,7 @@ _ct_step_a64:
 				t1 = mem64[a1 + a64_enc.AO_A]
 				if t1 == a64_enc.RCLS_SP then
 					a2 = mem64[stack + frame.op2]
-					t0 = mem64[a2 + a64_enc.AO_KIND]
+					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_IMM then
 						a0 = st
 						a1 = mem64[a2 + a64_enc.AO_E]
@@ -3607,9 +3607,9 @@ _ct_step_a64:
 				if nops == 3 then
 					a0 = mem64[stack + frame.op1]
 					a1 = mem64[stack + frame.op2]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
-						t1 = mem64[a1 + a64_enc.AO_KIND]
+						t1:32 = mem16[a1 + a64_enc.AO_KIND]
 						if t1 == a64_enc.AOP_REG then
 							t0 = mem64[a0 + a64_enc.AO_B]
 							t1 = mem64[a1 + a64_enc.AO_B]
@@ -3662,9 +3662,9 @@ _ct_step_a64:
 				if nops == 3 then
 					a0 = mem64[stack + frame.op1]
 					a1 = mem64[stack + frame.op2]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
-						t1 = mem64[a1 + a64_enc.AO_KIND]
+						t1:32 = mem16[a1 + a64_enc.AO_KIND]
 						if t1 == a64_enc.AOP_REG then
 							t0 = mem64[a0 + a64_enc.AO_B]
 							t1 = mem64[a1 + a64_enc.AO_B]

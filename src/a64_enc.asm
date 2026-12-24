@@ -61,25 +61,39 @@ AMOD_SXTW = 11
 AMOD_SXTX = 12
 AMOD_MSL  = 13
 
-// A64Op layout (72 bytes)
-AO_KIND = 0
-AO_LINE = 8
-AO_A    = 16
-AO_B    = 24
-AO_C    = 32
-AO_D    = 40
-AO_E    = 48
-AO_F    = 56
-AO_G    = 64
-AO_SIZE = 72
+// Pack only validated ISA tags. Floating bits, lines and all pointer
+// variants (including the system-register spelling) retain a full word.
+struct A64Op, layout=c
+	kind: u16
+	arrangement: u16 // or memory index class
+	index: u16 // or lane flag / post-index class
+	modifier: u16 // or lane index
+	line: u64
+	value: u64
+	argument: u64
+	expression: u64
+	amount: u64
+end
+assert A64Op.SIZE == 48
+AO_KIND = A64Op.kind
+AO_LINE = A64Op.line
+AO_A = A64Op.value
+AO_B = A64Op.argument
+AO_C = A64Op.arrangement
+AO_D = A64Op.index
+AO_E = A64Op.expression
+AO_F = A64Op.modifier
+AO_G = A64Op.amount
+AO_SYS_NAME = A64Op.amount
+AO_SIZE = A64Op.SIZE
 
-// A64Insn layout (392 bytes)
+// A64Insn layout (32-byte header plus actual operands)
 AI_MNEM = 0
 AI_FILE = 8
 AI_LINE = 16
 AI_NOPS = 24
 AI_OPS  = 32
-AI_SIZE = 392
+AI_SIZE = AI_OPS + 5 * AO_SIZE
 
 // ---- Contracts (24 self-contained routines; enc_branch_rel, enc_add_sub,
 //      and encode_stmt/helpers calling expr.eval/core.*/a64_simd.try_encode
@@ -1856,7 +1870,7 @@ parse_mem:
 			op = a4
 
 			t0 = AOP_MEM
-			mem64[op + AO_KIND] = t0
+			mem16[op + AO_KIND] = t0:32
 			t0 = 0
 			mem64[op + AO_A] = t0       // AMEM_OFF
 
@@ -1951,8 +1965,8 @@ parse_mem:
 			end
 			t0 = AMEM_REG
 			mem64[op + AO_A] = t0
-			mem64[op + AO_C] = r0       // idx cls
-			mem64[op + AO_D] = r1       // idx num
+			mem16[op + AO_C] = r0:32       // idx cls
+			mem16[op + AO_D] = r1:32       // idx num
 			t0 = mem64[stack + frame.pos]
 			t0 += 1
 			mem64[stack + frame.pos] = t0
@@ -1988,7 +2002,7 @@ parse_mem:
 			if r0 == 0 then
 				goto .err_rbr
 			end
-			mem64[op + AO_F] = r0       // mem_mod_kind
+			mem16[op + AO_F] = r0:32       // mem_mod_kind
 			t0 = mem64[stack + frame.pos]
 			t0 += 1
 			mem64[stack + frame.pos] = t0
@@ -2116,7 +2130,7 @@ parse_mem:
 					if r1 <s 31 then
 						t0 = AMEM_POST_REG
 						mem64[op + AO_A] = t0
-						mem64[op + AO_D] = r0
+						mem16[op + AO_D] = r0:32
 						mem64[op + AO_E] = r1
 						t0 = mem64[stack + frame.pos]
 						t0 += 1
@@ -2192,7 +2206,7 @@ parse_insn:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let toks @ abi.s0, ntoks @ abi.s1, pos_ptr @ abi.s2, file @ abi.s3, insn @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64, cur_tok: u64, op_ptr: u64, op_idx: u64, mnem: u64, sfx: u64, len1: u64, len2: u64, txt: u64, tkind: u64, buf: u8[392]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64, cur_tok: u64, op_ptr: u64, op_idx: u64, mnem: u64, sfx: u64, len1: u64, len2: u64, txt: u64, tkind: u64, buf: u8[AI_SIZE]), align 16
 			toks = a0
 			ntoks = a1
 			pos_ptr = a2
@@ -2376,7 +2390,7 @@ parse_insn:
 					end
 					t0 = mem64[stack + frame.op_ptr]
 					t1 = AOP_REG
-					mem64[t0 + AO_KIND] = t1
+					mem16[t0 + AO_KIND] = t1:32
 					mem64[t0 + AO_A] = r0
 					mem64[t0 + AO_B] = r1
 					t1 = mem64[stack + frame.pos]
@@ -2406,7 +2420,7 @@ parse_insn:
 			if r0 ~= 0 then
 				t0 = mem64[stack + frame.op_ptr]
 				t1 = AOP_REG
-				mem64[t0 + AO_KIND] = t1
+				mem16[t0 + AO_KIND] = t1:32
 				mem64[t0 + AO_A] = r0
 				mem64[t0 + AO_B] = r1
 				t1 = mem64[stack + frame.pos]
@@ -2434,7 +2448,7 @@ parse_insn:
 					if r0 >=s 0 then
 						t0 = mem64[stack + frame.op_ptr]
 						t1 = AOP_COND
-						mem64[t0 + AO_KIND] = t1
+						mem16[t0 + AO_KIND] = t1:32
 						mem64[t0 + AO_A] = r0
 						t1 = mem64[stack + frame.pos]
 						t1 += 1
@@ -2556,7 +2570,7 @@ parse_insn:
 			.is_bar:
 			t0 = mem64[stack + frame.op_ptr]
 			t1 = AOP_BARRIER
-			mem64[t0 + AO_KIND] = t1
+			mem16[t0 + AO_KIND] = t1:32
 			t1 = mem64[stack + frame.txt]
 			mem64[t0 + AO_B] = t1
 			t1 = mem64[stack + frame.pos]
@@ -2608,12 +2622,12 @@ parse_insn:
 			end
 			t0 = mem64[stack + frame.op_ptr]
 			t1 = AOP_REG
-			mem64[t0 + AO_KIND] = t1
+			mem16[t0 + AO_KIND] = t1:32
 			t1 = RCLS_SYS
 			mem64[t0 + AO_A] = t1
 			mem64[t0 + AO_B] = r1
 			t1 = mem64[stack + frame.txt]
-			mem64[t0 + AO_C] = t1
+			mem64[t0 + AO_SYS_NAME] = t1
 			t1 = mem64[stack + frame.pos]
 			t1 += 1
 			mem64[stack + frame.pos] = t1
@@ -2623,7 +2637,7 @@ parse_insn:
 			.is_mod:
 			t0 = mem64[stack + frame.op_ptr]
 			t1 = AOP_MOD
-			mem64[t0 + AO_KIND] = t1
+			mem16[t0 + AO_KIND] = t1:32
 			mem64[t0 + AO_A] = r0
 			t1 = mem64[stack + frame.pos]
 			t1 += 1
@@ -2690,7 +2704,7 @@ parse_insn:
 			.op_fimm:
 			t0 = mem64[stack + frame.op_ptr]
 			t1 = AOP_FIMM
-			mem64[t0 + AO_KIND] = t1
+			mem16[t0 + AO_KIND] = t1:32
 			tmp = mem64[stack + frame.cur_tok]
 			t1 = mem64[tmp + sapphire.TK_LO]
 			mem64[t0 + AO_A] = t1
@@ -2722,7 +2736,7 @@ parse_insn:
 			end
 			t1 = mem64[stack + frame.op_ptr]
 			tmp = AOP_FIMM
-			mem64[t1 + AO_KIND] = tmp
+			mem16[t1 + AO_KIND] = tmp:32
 			mem64[t1 + AO_A] = t0
 			t0 = mem64[stack + frame.pos]
 			t0 += 2
@@ -2764,7 +2778,7 @@ parse_insn:
 			end
 			t0 = mem64[stack + frame.op_ptr]
 			t1 = AOP_IMM
-			mem64[t0 + AO_KIND] = t1
+			mem16[t0 + AO_KIND] = t1:32
 			mem64[t0 + AO_E] = r0
 
 			.op_next:
@@ -3299,7 +3313,7 @@ enc_add_sub:
 			a0 = insn
 			a1 = t0
 			invoke op_ptr
-			t1 = mem64[r0 + AO_KIND]
+			t1:32 = mem16[r0 + AO_KIND]
 			if t1 ~= AOP_REG then
 				goto .fail
 			end
@@ -3323,7 +3337,7 @@ enc_add_sub:
 				a0 = insn
 				a1 = 0
 				invoke op_ptr
-				t1 = mem64[r0 + AO_KIND]
+				t1:32 = mem16[r0 + AO_KIND]
 				if t1 ~= AOP_REG then
 					goto .fail
 				end
@@ -3377,7 +3391,7 @@ enc_add_sub:
 				mem64[stack + frame.mod_op] = r0
 			end
 
-			t0 = mem64[src2_op + AO_KIND]
+			t0:32 = mem16[src2_op + AO_KIND]
 			if t0 == AOP_IMM then
 				goto .as_imm
 			end
@@ -3464,7 +3478,7 @@ enc_add_sub:
 				end
 				goto .emit_ext
 			end
-			a0 = mem64[a2 + AO_KIND]
+			a0:32 = mem16[a2 + AO_KIND]
 			if a0 ~= AOP_MOD then
 				goto .fail
 			end
@@ -3579,7 +3593,7 @@ enc_add_sub:
 			t1 = 0                      // amt
 			a2 = mem64[stack + frame.mod_op]
 			if a2 ~= 0 then
-				a0 = mem64[a2 + AO_KIND]
+				a0:32 = mem16[a2 + AO_KIND]
 				if a0 ~= AOP_MOD then
 					goto .fail
 				end
@@ -3727,7 +3741,7 @@ enc_add_sub:
 			a2 = mem64[stack + frame.mod_op]
 			if a2 ~= 0 then
 				// Explicit lsl #0 or lsl #12
-				a0 = mem64[a2 + AO_KIND]
+				a0:32 = mem16[a2 + AO_KIND]
 				if a0 ~= AOP_MOD then
 					goto .fail
 				end
@@ -3885,7 +3899,7 @@ enc_sys_misc:
 				invoke lookup_tbl
 				if r0 ~= 0 then
 					mem64[stack + frame.aux] = r1
-					t1 = mem64[o0 + AO_KIND]
+					t1:32 = mem16[o0 + AO_KIND]
 					if t1 == AOP_BARRIER then
 						a0 = mem64[o0 + AO_B]
 						invoke parse_barrier
@@ -3918,7 +3932,7 @@ enc_sys_misc:
 				end
 
 				// ==== 2b. 1-op hint/sync aliases: bti c|j|jc|r, psb csync, tsb csync ====
-				t1 = mem64[o0 + AO_KIND]
+				t1:32 = mem16[o0 + AO_KIND]
 				if t1 == AOP_BARRIER then
 					a0 = mnem
 					addr.near @a1, _k_bti
@@ -4056,7 +4070,7 @@ enc_sys_misc:
 				addr.near @a1, _k_mrs
 				invoke sys.streq
 				if r0 ~= 0 then
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -4064,7 +4078,7 @@ enc_sys_misc:
 					if t0 ~= RCLS_X then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -4086,8 +4100,8 @@ enc_sys_misc:
 				addr.near @a1, _k_msr
 				invoke sys.streq
 				if r0 ~= 0 then
-					t0 = mem64[o0 + AO_KIND]
-					t1 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
+					t1:32 = mem16[o1 + AO_KIND]
 					if t0 == AOP_REG then
 						if t1 == AOP_REG then
 							t0 = mem64[o0 + AO_A]
@@ -4119,7 +4133,7 @@ enc_sys_misc:
 						if t1 ~= RCLS_SYS then
 							goto .unsup
 						end
-						t1 = mem64[o0 + AO_C]
+						t1 = mem64[o0 + AO_SYS_NAME]
 					else
 						goto .unsup
 					end
@@ -4160,7 +4174,7 @@ enc_sys_misc:
 			end
 			if nops == 2 then
 				.try_sysop:
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 == AOP_BARRIER then
 					addr.near @t0, a64_sysop_tbl
 					mem64[stack + frame.tbl] = t0
@@ -4191,7 +4205,7 @@ enc_sys_misc:
 								if nops ~= 2 then
 									goto .unsup
 								end
-								t1 = mem64[o1 + AO_KIND]
+								t1:32 = mem16[o1 + AO_KIND]
 								if t1 ~= AOP_REG then
 									goto .unsup
 								end
@@ -4229,7 +4243,7 @@ enc_sys_misc:
 					a0 = insn
 					a1 = 4
 					invoke op_ptr
-					t1 = mem64[r0 + AO_KIND]
+					t1:32 = mem16[r0 + AO_KIND]
 					if t1 ~= AOP_REG then
 						goto .unsup
 					end
@@ -4260,7 +4274,7 @@ enc_sys_misc:
 			if nops ~= 5 then
 				goto .unsup
 			end
-			t0 = mem64[o0 + AO_KIND]
+			t0:32 = mem16[o0 + AO_KIND]
 			if t0 ~= AOP_REG then
 				goto .unsup
 			end
@@ -4285,22 +4299,22 @@ enc_sys_misc:
 
 			.sys_enc_go:
 			t0 = mem64[stack + frame.p1]
-			t1 = mem64[t0 + AO_KIND]
+			t1:32 = mem16[t0 + AO_KIND]
 			if t1 ~= AOP_IMM then
 				goto .unsup
 			end
 			t0 = mem64[stack + frame.p2]
-			t1 = mem64[t0 + AO_KIND]
+			t1:32 = mem16[t0 + AO_KIND]
 			if t1 ~= AOP_BARRIER then
 				goto .unsup
 			end
 			t0 = mem64[stack + frame.p3]
-			t1 = mem64[t0 + AO_KIND]
+			t1:32 = mem16[t0 + AO_KIND]
 			if t1 ~= AOP_BARRIER then
 				goto .unsup
 			end
 			t0 = mem64[stack + frame.p4]
-			t1 = mem64[t0 + AO_KIND]
+			t1:32 = mem16[t0 + AO_KIND]
 			if t1 ~= AOP_IMM then
 				goto .unsup
 			end
@@ -4427,7 +4441,7 @@ enc_branch_adr:
 					.do_b_bl:
 					mem64[stack + frame.aux] = t0
 					mem64[stack + frame.aux2] = t1
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_IMM then
 						goto .unsup
 					end
@@ -4460,7 +4474,7 @@ enc_branch_adr:
 							goto .unsup
 						end
 						mem64[stack + frame.aux] = r0
-						t0 = mem64[o0 + AO_KIND]
+						t0:32 = mem16[o0 + AO_KIND]
 						if t0 ~= AOP_IMM then
 							goto .unsup
 						end
@@ -4486,7 +4500,7 @@ enc_branch_adr:
 					end
 				end
 
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .not_br1
 				end
@@ -4558,11 +4572,11 @@ enc_branch_adr:
 					t0 = 1
 					.cbz_go:
 					mem64[stack + frame.aux] = t0
-					t1 = mem64[o0 + AO_KIND]
+					t1:32 = mem16[o0 + AO_KIND]
 					if t1 ~= AOP_REG then
 						goto .unsup
 					end
-					t1 = mem64[o1 + AO_KIND]
+					t1:32 = mem16[o1 + AO_KIND]
 					if t1 ~= AOP_IMM then
 						goto .unsup
 					end
@@ -4618,7 +4632,7 @@ enc_branch_adr:
 					t0 = 1
 					.tbz_go:
 					mem64[stack + frame.aux] = t0
-					t1 = mem64[o0 + AO_KIND]
+					t1:32 = mem16[o0 + AO_KIND]
 					if t1 ~= AOP_REG then
 						goto .unsup
 					end
@@ -4627,12 +4641,12 @@ enc_branch_adr:
 					if r0 == 0 then
 						goto .unsup
 					end
-					t1 = mem64[o1 + AO_KIND]
+					t1:32 = mem16[o1 + AO_KIND]
 					if t1 ~= AOP_IMM then
 						goto .unsup
 					end
 					t0 = mem64[stack + frame.o2]
-					t1 = mem64[t0 + AO_KIND]
+					t1:32 = mem16[t0 + AO_KIND]
 					if t1 ~= AOP_IMM then
 						goto .unsup
 					end
@@ -4710,7 +4724,7 @@ enc_branch_adr:
 					t0 = 1
 					.adr_go:
 					mem64[stack + frame.aux] = t0
-					t1 = mem64[o0 + AO_KIND]
+					t1:32 = mem16[o0 + AO_KIND]
 					if t1 ~= AOP_REG then
 						goto .unsup
 					end
@@ -4718,7 +4732,7 @@ enc_branch_adr:
 					if t1 ~= RCLS_X then
 						goto .unsup
 					end
-					t1 = mem64[o1 + AO_KIND]
+					t1:32 = mem16[o1 + AO_KIND]
 					if t1 ~= AOP_IMM then
 						goto .unsup
 					end
@@ -4878,11 +4892,11 @@ enc_mov:
 				if nops ~= 2 then
 					goto .unsup
 				end
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
-				t1 = mem64[o1 + AO_KIND]
+				t1:32 = mem16[o1 + AO_KIND]
 				if t1 == AOP_REG then
 					a0 = mem64[o0 + AO_A]
 					invoke is_r64
@@ -5057,7 +5071,7 @@ enc_mov:
 				if nops >s 3 then
 					goto .unsup
 				end
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -5066,7 +5080,7 @@ enc_mov:
 				if r0 == 0 then
 					goto .unsup
 				end
-				t0 = mem64[o1 + AO_KIND]
+				t0:32 = mem16[o1 + AO_KIND]
 				if t0 ~= AOP_IMM then
 					goto .unsup
 				end
@@ -5092,7 +5106,7 @@ enc_mov:
 				t1 = 0                                  // hw = 0
 				if nops == 3 then
 					t0 = mem64[stack + frame.o2]
-					a0 = mem64[t0 + AO_KIND]
+					a0:32 = mem16[t0 + AO_KIND]
 					if a0 ~= AOP_MOD then
 						goto .unsup
 					end
@@ -5162,11 +5176,11 @@ enc_mov:
 				if nops >s 3 then
 					goto .unsup
 				end
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
-				t0 = mem64[o1 + AO_KIND]
+				t0:32 = mem16[o1 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -5188,7 +5202,7 @@ enc_mov:
 				t1 = 0                                  // amt = 0
 				if nops == 3 then
 					t0 = mem64[stack + frame.o2]
-					a0 = mem64[t0 + AO_KIND]
+					a0:32 = mem16[t0 + AO_KIND]
 					if a0 ~= AOP_MOD then
 						goto .unsup
 					end
@@ -5330,11 +5344,11 @@ enc_addsub_logic:
 				if nops >s 3 then
 					goto .unsup
 				end
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
-				t0 = mem64[o1 + AO_KIND]
+				t0:32 = mem16[o1 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -5356,7 +5370,7 @@ enc_addsub_logic:
 				t1 = 0                  // shift amt
 				if nops == 3 then
 					t0 = mem64[stack + frame.o2]
-					a0 = mem64[t0 + AO_KIND]
+					a0:32 = mem16[t0 + AO_KIND]
 					if a0 ~= AOP_MOD then
 						goto .unsup
 					end
@@ -5430,11 +5444,11 @@ enc_addsub_logic:
 					t0 = 1
 					.ngc_go:
 					mem64[stack + frame.aux] = t0
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -5475,16 +5489,16 @@ enc_addsub_logic:
 				invoke lookup_tbl
 				if r0 ~= 0 then
 					mem64[stack + frame.aux] = r1
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
 					t1 = mem64[stack + frame.o2]
-					t0 = mem64[t1 + AO_KIND]
+					t0:32 = mem16[t1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -5575,20 +5589,20 @@ enc_addsub_logic:
 			end
 
 			t0 = mem64[stack + frame.rn_op]
-			t1 = mem64[t0 + AO_KIND]
+			t1:32 = mem16[t0 + AO_KIND]
 			if t1 ~= AOP_REG then
 				goto .unsup
 			end
 			t0 = mem64[stack + frame.rd_op]
 			if t0 ~= 0 then
-				t1 = mem64[t0 + AO_KIND]
+				t1:32 = mem16[t0 + AO_KIND]
 				if t1 ~= AOP_REG then
 					goto .unsup
 				end
 			end
 			t0 = mem64[stack + frame.mod_op]
 			if t0 ~= 0 then
-				t1 = mem64[t0 + AO_KIND]
+				t1:32 = mem16[t0 + AO_KIND]
 				if t1 ~= AOP_MOD then
 					goto .unsup
 				end
@@ -5623,7 +5637,7 @@ enc_addsub_logic:
 			mem64[stack + frame.rn_num] = t1
 
 			t0 = mem64[stack + frame.src2_op]
-			t1 = mem64[t0 + AO_KIND]
+			t1:32 = mem16[t0 + AO_KIND]
 			if t1 == AOP_IMM then
 				goto .log_imm_chk
 			end
@@ -5858,11 +5872,11 @@ enc_shift_dp:
 				invoke lookup_tbl
 				if r0 ~= 0 then
 					mem64[stack + frame.aux] = r1
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -5880,7 +5894,7 @@ enc_shift_dp:
 					invoke is_r64
 					mem64[stack + frame.sf] = r0
 					t0 = mem64[stack + frame.o2]
-					t1 = mem64[t0 + AO_KIND]
+					t1:32 = mem16[t0 + AO_KIND]
 					if t1 == AOP_REG then
 						t0 = mem64[stack + frame.aux]
 						t0 += 8                 // 8=lslv, 9=lsrv, 10=asrv, 11=rorv
@@ -5995,16 +6009,16 @@ enc_shift_dp:
 					t1 = r1
 					t1 >>= 32                           // form (0..5)
 					mem64[stack + frame.aux2] = t1
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
 					a2 = mem64[stack + frame.o2]
-					t0 = mem64[a2 + AO_KIND]
+					t0:32 = mem16[a2 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -6112,16 +6126,16 @@ enc_shift_dp:
 				addr.near @a1, _k_bfc
 				invoke sys.streq
 				if r0 ~= 0 then
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_IMM then
 						goto .unsup
 					end
 					t1 = mem64[stack + frame.o2]
-					t0 = mem64[t1 + AO_KIND]
+					t0:32 = mem16[t1 + AO_KIND]
 					if t0 ~= AOP_IMM then
 						goto .unsup
 					end
@@ -6197,7 +6211,7 @@ enc_shift_dp:
 				addr.near @a1, _k_rmif
 				invoke sys.streq
 				if r0 ~= 0 then
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -6205,12 +6219,12 @@ enc_shift_dp:
 					if t0 ~= RCLS_X then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_IMM then
 						goto .unsup
 					end
 					t1 = mem64[stack + frame.o2]
-					t0 = mem64[t1 + AO_KIND]
+					t0:32 = mem16[t1 + AO_KIND]
 					if t0 ~= AOP_IMM then
 						goto .unsup
 					end
@@ -6258,21 +6272,21 @@ enc_shift_dp:
 				addr.near @a1, _k_extr
 				invoke sys.streq
 				if r0 ~= 0 then
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
 					t1 = mem64[stack + frame.o2]
-					t0 = mem64[t1 + AO_KIND]
+					t0:32 = mem16[t1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
 					a2 = mem64[stack + frame.o3]
-					t0 = mem64[a2 + AO_KIND]
+					t0:32 = mem16[a2 + AO_KIND]
 					if t0 ~= AOP_IMM then
 						goto .unsup
 					end
@@ -6344,21 +6358,21 @@ enc_shift_dp:
 					mem64[stack + frame.aux] = t0       // base_op
 					t1 = r1
 					t1 >>= 32                           // form: 0=madd/msub, 1=smaddl..umsubl
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
 					a2 = mem64[stack + frame.o2]
-					t0 = mem64[a2 + AO_KIND]
+					t0:32 = mem16[a2 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
 					a3 = mem64[stack + frame.o3]
-					t0 = mem64[a3 + AO_KIND]
+					t0:32 = mem16[a3 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -6423,11 +6437,11 @@ enc_shift_dp:
 
 			// ==== 1-source: rbit/rev16/rev32/rev/clz/cls & sxtb/sxth/sxtw/uxtb/uxth & 2-op PAuth ====
 			if nops == 2 then
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .not_1src
 				end
-				t0 = mem64[o1 + AO_KIND]
+				t0:32 = mem16[o1 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .not_1src
 				end
@@ -6581,21 +6595,21 @@ enc_shift_dp:
 			.not_1src:
 			// ==== 10b. Bitfield (sbfm/bfm/ubfm/sbfx/ubfx/sbfiz/ubfiz/bfi/bfxil) ====
 			if nops == 4 then
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unmatched
 				end
-				t0 = mem64[o1 + AO_KIND]
+				t0:32 = mem16[o1 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unmatched
 				end
 				t1 = mem64[stack + frame.o2]
-				t0 = mem64[t1 + AO_KIND]
+				t0:32 = mem16[t1 + AO_KIND]
 				if t0 ~= AOP_IMM then
 					goto .unmatched
 				end
 				a2 = mem64[stack + frame.o3]
-				t0 = mem64[a2 + AO_KIND]
+				t0:32 = mem16[a2 + AO_KIND]
 				if t0 ~= AOP_IMM then
 					goto .unmatched
 				end
@@ -6771,7 +6785,7 @@ enc_cond_sel:
 						if nops ~= 2 then
 							goto .unsup
 						end
-						t0 = mem64[o0 + AO_KIND]
+						t0:32 = mem16[o0 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
@@ -6780,7 +6794,7 @@ enc_cond_sel:
 						if r0 == 0 then
 							goto .unsup
 						end
-						t0 = mem64[o1 + AO_KIND]
+						t0:32 = mem16[o1 + AO_KIND]
 						if t0 ~= AOP_COND then
 							goto .unsup
 						end
@@ -6807,16 +6821,16 @@ enc_cond_sel:
 						if nops ~= 3 then
 							goto .unsup
 						end
-						t0 = mem64[o0 + AO_KIND]
+						t0:32 = mem16[o0 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
-						t0 = mem64[o1 + AO_KIND]
+						t0:32 = mem16[o1 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
 						t1 = mem64[stack + frame.o2]
-						t0 = mem64[t1 + AO_KIND]
+						t0:32 = mem16[t1 + AO_KIND]
 						if t0 ~= AOP_COND then
 							goto .unsup
 						end
@@ -6861,21 +6875,21 @@ enc_cond_sel:
 						if nops ~= 4 then
 							goto .unsup
 						end
-						t0 = mem64[o0 + AO_KIND]
+						t0:32 = mem16[o0 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
-						t0 = mem64[o1 + AO_KIND]
+						t0:32 = mem16[o1 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
 						t1 = mem64[stack + frame.o2]
-						t0 = mem64[t1 + AO_KIND]
+						t0:32 = mem16[t1 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
 						t1 = mem64[stack + frame.o3]
-						t0 = mem64[t1 + AO_KIND]
+						t0:32 = mem16[t1 + AO_KIND]
 						if t0 ~= AOP_COND then
 							goto .unsup
 						end
@@ -6936,7 +6950,7 @@ enc_cond_sel:
 				if nops ~= 4 then
 					goto .unsup
 				end
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -6946,12 +6960,12 @@ enc_cond_sel:
 					goto .unsup
 				end
 				t1 = mem64[stack + frame.o2]
-				t0 = mem64[t1 + AO_KIND]
+				t0:32 = mem16[t1 + AO_KIND]
 				if t0 ~= AOP_IMM then
 					goto .unsup
 				end
 				t0 = mem64[stack + frame.o3]
-				t0 = mem64[t0 + AO_KIND]
+				t0:32 = mem16[t0 + AO_KIND]
 				if t0 ~= AOP_COND then
 					goto .unsup
 				end
@@ -6973,7 +6987,7 @@ enc_cond_sel:
 				a0 = mem64[o0 + AO_A]
 				invoke is_r64
 				mem64[stack + frame.sf] = r0
-				t0 = mem64[o1 + AO_KIND]
+				t0:32 = mem16[o1 + AO_KIND]
 				if t0 == AOP_IMM then
 					a0 = mem64[o1 + AO_E]
 					invoke expr.eval
@@ -7086,7 +7100,7 @@ enc_ldst_pair_excl:
 			// ==== Pair: ldp/stp/ldpsw/ldnp/stnp (3 ops, o2=MEM) ====
 			if nops == 3 then
 				t1 = mem64[stack + frame.o2]
-				t0 = mem64[t1 + AO_KIND]
+				t0:32 = mem16[t1 + AO_KIND]
 				if t0 == AOP_MEM then
 					a0 = mnem
 					addr.near @a1, _pair_tbl
@@ -7099,11 +7113,11 @@ enc_ldst_pair_excl:
 						mem64[stack + frame.aux] = t0       // is_load
 						mem64[stack + frame.aux2] = t1      // subkind (0=norm, 1=nt, 2=sw)
 						// Validate Rt and Rt2 are both X or both W (and X for ldpsw)
-						t0 = mem64[o0 + AO_KIND]
+						t0:32 = mem16[o0 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
-						t0 = mem64[o1 + AO_KIND]
+						t0:32 = mem16[o1 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
@@ -7256,7 +7270,7 @@ enc_ldst_pair_excl:
 				a1 = 4
 				invoke op_ptr
 				mem64[stack + frame.o4] = r0
-				t0 = mem64[r0 + AO_KIND]
+				t0:32 = mem16[r0 + AO_KIND]
 				if t0 ~= AOP_MEM then
 					goto .unmatched
 				end
@@ -7275,21 +7289,21 @@ enc_ldst_pair_excl:
 				end             // kind==2 (casp)
 				mem64[stack + frame.aux] = a2               // L(acq)
 				mem64[stack + frame.aux2] = a3              // o0(rel)
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
-				t0 = mem64[o1 + AO_KIND]
+				t0:32 = mem16[o1 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
 				t1 = mem64[stack + frame.o2]
-				t0 = mem64[t1 + AO_KIND]
+				t0:32 = mem16[t1 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
 				a2 = mem64[stack + frame.o3]
-				t0 = mem64[a2 + AO_KIND]
+				t0:32 = mem16[a2 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -7366,7 +7380,7 @@ enc_ldst_pair_excl:
 			// ==== Exclusive store pair: stxp / stlxp Ws, Rt, Rt2, [Rn] (4 ops) ====
 			if nops == 4 then
 				t1 = mem64[stack + frame.o3]
-				t0 = mem64[t1 + AO_KIND]
+				t0:32 = mem16[t1 + AO_KIND]
 				if t0 == AOP_MEM then
 					a0 = mnem
 					addr.near @a1, _k_stxp
@@ -7382,7 +7396,7 @@ enc_ldst_pair_excl:
 						t0 = 1
 						.stxp_go:
 						mem64[stack + frame.aux] = t0
-						t0 = mem64[o0 + AO_KIND]
+						t0:32 = mem16[o0 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
@@ -7390,12 +7404,12 @@ enc_ldst_pair_excl:
 						if t0 ~= RCLS_W then
 							goto .unsup
 						end
-						t0 = mem64[o1 + AO_KIND]
+						t0:32 = mem16[o1 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
 						t1 = mem64[stack + frame.o2]
-						t0 = mem64[t1 + AO_KIND]
+						t0:32 = mem16[t1 + AO_KIND]
 						if t0 ~= AOP_REG then
 							goto .unsup
 						end
@@ -7476,7 +7490,7 @@ enc_ldst_pair_excl:
 			// ==== 3-op exclusive / LSE: ldxp/ldaxp, stxr*/stlxr*, cas*/ld<op>*/swp* ====
 			if nops == 3 then
 				t1 = mem64[stack + frame.o2]
-				t0 = mem64[t1 + AO_KIND]
+				t0:32 = mem16[t1 + AO_KIND]
 				if t0 ~= AOP_MEM then
 					goto .unmatched
 				end
@@ -7495,11 +7509,11 @@ enc_ldst_pair_excl:
 					t0 = 1
 					.ldxp_go:
 					mem64[stack + frame.aux] = t0
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -7569,7 +7583,7 @@ enc_ldst_pair_excl:
 					t1 &= 255
 					mem64[stack + frame.aux] = t0           // o0 (rel)
 					mem64[stack + frame.v0] = t1            // sz (0,1,9)
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -7577,7 +7591,7 @@ enc_ldst_pair_excl:
 					if t0 ~= RCLS_W then
 						goto .unsup
 					end
-					t0 = mem64[o1 + AO_KIND]
+					t0:32 = mem16[o1 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -7664,11 +7678,11 @@ enc_ldst_pair_excl:
 				mem64[stack + frame.aux] = a2               // A
 				mem64[stack + frame.aux2] = a3              // R
 				mem64[stack + frame.v2] = a4                // fixed_sz
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
-				t0 = mem64[o1 + AO_KIND]
+				t0:32 = mem16[o1 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -7796,7 +7810,7 @@ enc_ldst_single:
 				goto .unmatched
 			end
 
-			t0 = mem64[o1 + AO_KIND]
+			t0:32 = mem16[o1 + AO_KIND]
 			if t0 == AOP_MEM then
 				t1:32 = mem8[mnem]
 				if t1:32 ~= 'p' then
@@ -7834,7 +7848,7 @@ enc_ldst_single:
 				t0 = 1
 				.prfm_parse_op0:
 				mem64[stack + frame.aux] = t0               // 0=prfm, 1=prfum
-				t1 = mem64[o0 + AO_KIND]
+				t1:32 = mem16[o0 + AO_KIND]
 				if t1 == AOP_BARRIER then
 					a0 = mem64[o0 + AO_B]
 					invoke parse_prfop
@@ -7865,7 +7879,7 @@ enc_ldst_single:
 				t0 = mem64[stack + frame.aux]
 				if t0 ~= 0 then
 					// prfum
-					t1 = mem64[o1 + AO_KIND]
+					t1:32 = mem16[o1 + AO_KIND]
 					if t1 ~= AOP_MEM then
 						goto .unsup
 					end
@@ -7911,7 +7925,7 @@ enc_ldst_single:
 					goto .ret
 				end
 				// prfm
-				t1 = mem64[o1 + AO_KIND]
+				t1:32 = mem16[o1 + AO_KIND]
 				if t1 == AOP_IMM then
 					a0 = mem64[o1 + AO_E]
 					a1 = 19
@@ -8000,13 +8014,13 @@ enc_ldst_single:
 
 			// ==== Load literal: ldr/ldrsw reg, label (o1=IMM) ====
 			.chk_lit:
-			t0 = mem64[o1 + AO_KIND]
+			t0:32 = mem16[o1 + AO_KIND]
 			if t0 == AOP_IMM then
 				a0 = mnem
 				addr.near @a1, _k_ldr
 				invoke sys.streq
 				if r0 ~= 0 then
-					t0 = mem64[o0 + AO_KIND]
+					t0:32 = mem16[o0 + AO_KIND]
 					if t0 ~= AOP_REG then
 						goto .unsup
 					end
@@ -8026,7 +8040,7 @@ enc_ldst_single:
 				if r0 == 0 then
 					goto .unmatched
 				end
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -8078,7 +8092,7 @@ enc_ldst_single:
 				t1 = r1
 				t1 >>= 32
 				mem64[stack + frame.sz] = t1                // sz (0, 1, 9)
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -8142,7 +8156,7 @@ enc_ldst_single:
 				t0 = 1
 				.ldra_go:
 				mem64[stack + frame.aux] = t0               // M
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -8222,7 +8236,7 @@ enc_ldst_single:
 				mem64[stack + frame.opc] = a1
 				mem64[stack + frame.aux] = a3
 				mem64[stack + frame.sz] = a4
-				t0 = mem64[o0 + AO_KIND]
+				t0:32 = mem16[o0 + AO_KIND]
 				if t0 ~= AOP_REG then
 					goto .unsup
 				end
@@ -8274,7 +8288,7 @@ enc_ldst_single:
 			// ==== Single Loads & Stores (_ls_tbl) ====
 			.ls_matched:
 			mem64[stack + frame.aux] = r1                   // sz | (opc<<8) | (unsc<<16)
-			t0 = mem64[o0 + AO_KIND]
+			t0:32 = mem16[o0 + AO_KIND]
 			if t0 ~= AOP_REG then
 				goto .unsup
 			end
@@ -8537,14 +8551,14 @@ enc_ldst_single:
 			goto .ret
 
 			.ls_reg:
-			a0 = mem64[o1 + AO_C]                           // idx cls
+			a0:32 = mem16[o1 + AO_C]                           // idx cls
 			invoke is_r64
 			mem64[stack + frame.idx64] = r0
 			t0 = r0
 			t0 += 2                                         // opt = idx64 ? 3 : 2
 			mem64[stack + frame.opt] = t0
 			t1 = 0                                          // S = 0
-			a0 = mem64[o1 + AO_F]                           // mem_mod_kind
+			a0:32 = mem16[o1 + AO_F]                           // mem_mod_kind
 			if a0 == 0 then
 				a1 = mem64[stack + frame.idx64]
 				if a1 == 0 then
@@ -8621,7 +8635,7 @@ enc_ldst_single:
 			a0 = mem64[stack + frame.opc]
 			a0 <<= 22
 			t0 |= a0
-			a0 = mem64[o1 + AO_D]                           // rm
+			a0:32 = mem16[o1 + AO_D]                           // rm
 			a0 <<= 16
 			t0 |= a0
 			a0 = mem64[stack + frame.opt]

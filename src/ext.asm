@@ -3806,7 +3806,7 @@ aop_reg:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let a4 @ abi.arg4
 		a4 = a64_enc.AOP_REG
-		mem64[a0 + a64_enc.AO_KIND] = a4
+		mem16[a0 + a64_enc.AO_KIND] = a4:32
 		mem64[a0 + a64_enc.AO_LINE] = a3
 		mem64[a0 + a64_enc.AO_A] = a1
 		mem64[a0 + a64_enc.AO_B] = a2
@@ -3822,7 +3822,7 @@ aop_mem:
 		frame save abi.lr, abi.s0, align 16
 			op = a0
 			t0 = a64_enc.AOP_MEM
-			mem64[op + a64_enc.AO_KIND] = t0
+			mem16[op + a64_enc.AO_KIND] = t0:32
 			a2 = mem64[a1 + EMA_LINE]
 			mem64[op + a64_enc.AO_LINE] = a2
 			t0 = 0
@@ -3834,13 +3834,13 @@ aop_mem:
 				t0 = a64_enc.AMEM_REG
 				mem64[op + a64_enc.AO_A] = t0
 				t0 = a64_enc.RCLS_X
-				mem64[op + a64_enc.AO_C] = t0
-				mem64[op + a64_enc.AO_D] = a4
+				mem16[op + a64_enc.AO_C] = t0:32
+				mem16[op + a64_enc.AO_D] = a4:32
 				a5 = mem64[a1 + EMA_SCALE_SIGN]
 				a5 &= 0xFF
 				if a5 >s 1 then
 					t0 = a64_enc.AMOD_LSL
-					mem64[op + a64_enc.AO_F] = t0
+					mem16[op + a64_enc.AO_F] = t0:32
 					a0 = 1
 					if a5 == 4 then
 						a0 = 2
@@ -3866,7 +3866,7 @@ aop_imm:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a4 @ abi.arg4
 		a4 = a64_enc.AOP_IMM
-		mem64[a0 + a64_enc.AO_KIND] = a4
+		mem16[a0 + a64_enc.AO_KIND] = a4:32
 		mem64[a0 + a64_enc.AO_LINE] = a2
 		mem64[a0 + a64_enc.AO_E] = a1
 		ret
@@ -4892,7 +4892,7 @@ emit_bitop:
 				a3 = line
 				invoke aop_reg
 				t0 = EXT_A64_ARR_8B
-				mem64[a0 + a64_enc.AO_C] = t0
+				mem16[a0 + a64_enc.AO_C] = t0:32
 				a0 = mem64[stack + frame.insn]
 				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
 				a1 = EXT_A64_RCLS_V
@@ -4900,7 +4900,7 @@ emit_bitop:
 				a3 = line
 				invoke aop_reg
 				t0 = EXT_A64_ARR_8B
-				mem64[a0 + a64_enc.AO_C] = t0
+				mem16[a0 + a64_enc.AO_C] = t0:32
 				a0 = ctx
 				a1 = mem64[stack + frame.insn]
 				a2 = line
@@ -4925,7 +4925,7 @@ emit_bitop:
 				a3 = line
 				invoke aop_reg
 				t0 = EXT_A64_ARR_8B
-				mem64[a0 + a64_enc.AO_C] = t0
+				mem16[a0 + a64_enc.AO_C] = t0:32
 				a0 = ctx
 				a1 = mem64[stack + frame.insn]
 				a2 = line
@@ -4950,10 +4950,10 @@ emit_bitop:
 				a3 = line
 				invoke aop_reg
 				t0 = 1
-				mem64[a0 + a64_enc.AO_D] = t0
+				mem16[a0 + a64_enc.AO_D] = t0:32
 				t0 = 0
 				mem64[a0 + a64_enc.AO_E] = t0
-				mem64[a0 + a64_enc.AO_F] = t0
+				mem16[a0 + a64_enc.AO_F] = t0:32
 				a0 = ctx
 				a1 = mem64[stack + frame.insn]
 				a2 = line
@@ -6382,7 +6382,7 @@ emit_fpop:
 			a0 = mem64[stack + frame.insn]
 			a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
 			t0 = EXT_A64_AOP_COND
-			mem64[a0 + a64_enc.AO_KIND] = t0
+			mem16[a0 + a64_enc.AO_KIND] = t0:32
 			match kind
 				when FPOP_F32_CMP_EQ, FPOP_F64_CMP_EQ then
 					t0 = 0
@@ -18479,7 +18479,7 @@ parse_port_barrier:
 				a0 = insn
 				a0 += a64_enc.AI_OPS
 				t0 = EXT_A64_AOP_BARRIER
-				mem64[a0 + a64_enc.AO_KIND] = t0
+				mem16[a0 + a64_enc.AO_KIND] = t0:32
 				mem64[a0 + a64_enc.AO_LINE] = line
 				if kind == 0 then
 					addr.near @t0, ext_s_ishld
@@ -18661,7 +18661,7 @@ parse_port_cache:
 				a0 = insn
 				a0 += a64_enc.AI_OPS
 				t0 = EXT_A64_AOP_BARRIER
-				mem64[a0 + a64_enc.AO_KIND] = t0
+				mem16[a0 + a64_enc.AO_KIND] = t0:32
 				mem64[a0 + a64_enc.AO_LINE] = line
 				if kind == 0 then
 					addr.near @t0, ext_s_cvac

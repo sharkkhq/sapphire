@@ -4796,7 +4796,7 @@ _a64_read_reg:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			is = a0
 			op = a1
-			t0 = mem64[op + a64_enc.AO_KIND]
+			t0:32 = mem16[op + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				r0 = 0
 				r1 = 0
@@ -4865,7 +4865,7 @@ _a64_write_reg:
 			is = a0
 			op = a1
 			vid = a2
-			t0 = mem64[op + a64_enc.AO_KIND]
+			t0:32 = mem16[op + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				r0 = 0
 				goto .awr_ret
@@ -5102,7 +5102,7 @@ _a64_mem_addr:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_stk: u64, off_id: u64), align 16
 			is = a0
 			op = a1
-			t0 = mem64[op + a64_enc.AO_KIND]
+			t0:32 = mem16[op + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_MEM then
 				r0 = 0
 				r1 = 0
@@ -5130,7 +5130,7 @@ _a64_mem_addr:
 
 			if mode == a64_enc.AMEM_REG then
 				// [base, idx{, mod #amt}]
-				a1 = mem64[op + a64_enc.AO_D]
+				a1:32 = mem16[op + a64_enc.AO_D]
 				if a1 == 31 then
 					a0 = is
 					a1 = 0
@@ -5140,7 +5140,7 @@ _a64_mem_addr:
 					invoke _def_tmp_reg
 				end
 				a1 = r0
-				a2 = mem64[op + a64_enc.AO_F]
+				a2:32 = mem16[op + a64_enc.AO_F]
 				a3 = mem64[op + a64_enc.AO_G]
 				a4 = 64
 				a0 = is
@@ -5395,7 +5395,7 @@ step_a64:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a1 = mem64[stack + frame.op1]
-				t0 = mem64[a1 + a64_enc.AO_KIND]
+				t0:32 = mem16[a1 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					a0 = is
 					invoke _a64_read_reg
@@ -5728,7 +5728,7 @@ step_a64:
 			mem64[stack + frame.lhs] = r0
 			bw = r1
 			a1 = mem64[stack + frame.op1]
-			t0 = mem64[a1 + a64_enc.AO_KIND]
+			t0:32 = mem16[a1 + a64_enc.AO_KIND]
 			if t0 == a64_enc.AOP_REG then
 				a0 = is
 				invoke _a64_read_reg
@@ -5812,7 +5812,7 @@ step_a64:
 			mem64[stack + frame.lhs] = r0
 			bw = r1
 			a1 = mem64[stack + frame.op2]
-			t0 = mem64[a1 + a64_enc.AO_KIND]
+			t0:32 = mem16[a1 + a64_enc.AO_KIND]
 			if t0 == a64_enc.AOP_REG then
 				a0 = is
 				invoke _a64_read_reg
@@ -6751,7 +6751,7 @@ step_a64:
 					end
 				end
 				a0 = mem64[stack + frame.op2]
-				t0 = mem64[a0 + a64_enc.AO_KIND]
+				t0:32 = mem16[a0 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_IMM then
 					a1 = mem64[a0 + a64_enc.AO_E]
 					a0 = is

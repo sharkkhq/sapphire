@@ -2151,7 +2151,7 @@ check_unsp_a64_reads:
 				t1 *= t0
 				t1 += ins
 				t1 += a64_enc.AI_OPS
-				t0 = mem64[t1 + a64_enc.AO_KIND]
+				t0:32 = mem16[t1 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					t0 = mem64[t1 + a64_enc.AO_A]
 					if t0 == a64_enc.RCLS_X then
@@ -2192,7 +2192,7 @@ check_unsp_a64_reads:
 					end
 					t0 = mem64[tbl + a64_enc.AO_A]
 					if t0 == a64_enc.AMEM_REG then
-						cnt = mem64[tbl + a64_enc.AO_D]
+						cnt:32 = mem16[tbl + a64_enc.AO_D]
 						if cnt <s 31 then
 							t0 = 1
 							if_arch aarch64
@@ -4389,7 +4389,7 @@ cc_step_a64_ctrl:
 					goto .cac_uncon
 				end
 				t1 = mem64[ccc + CCC_OPS]
-				t0 = mem64[t1 + a64_enc.AO_KIND]
+				t0:32 = mem16[t1 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_IMM then
 					goto .cac_uncon
 				end
@@ -4436,7 +4436,7 @@ cc_step_a64_ctrl:
 					goto .cac_unres
 				end
 				t1 = mem64[ccc + CCC_OPS]
-				t0 = mem64[t1 + a64_enc.AO_KIND]
+				t0:32 = mem16[t1 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_IMM then
 					goto .cac_unres
 				end
@@ -4514,7 +4514,7 @@ cc_step_a64_ctrl:
 			t0 *= t1
 			t1 = mem64[ccc + CCC_OPS]
 			t0 += t1
-			t1 = mem64[t0 + a64_enc.AO_KIND]
+			t1:32 = mem16[t0 + a64_enc.AO_KIND]
 			if t1 ~= a64_enc.AOP_IMM then
 				goto .cac_unres
 			end
@@ -4672,7 +4672,7 @@ cc_step_a64_mem:
 				end
 				t1 = ops
 				t1 += AO_SIZE_2
-				t0 = mem64[t1 + a64_enc.AO_KIND]
+				t0:32 = mem16[t1 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_MEM then
 					r0 = CC_ACT_NEXT
 					goto .cam_done
@@ -4717,7 +4717,7 @@ cc_step_a64_mem:
 				mem64[stack + frame.r1v] = t0
 				t0 = 8
 				mem64[stack + frame.step] = t0
-				t0 = mem64[ops + a64_enc.AO_KIND]
+				t0:32 = mem16[ops + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					t0 = mem64[ops + a64_enc.AO_A]
 					t1 = mem64[ops + a64_enc.AO_B]
@@ -4741,7 +4741,7 @@ cc_step_a64_mem:
 				end
 				reg_k = ops
 				reg_k += a64_enc.AO_SIZE
-				t0 = mem64[reg_k + a64_enc.AO_KIND]
+				t0:32 = mem16[reg_k + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					t0 = mem64[reg_k + a64_enc.AO_A]
 					t1 = mem64[reg_k + a64_enc.AO_B]
@@ -4812,7 +4812,7 @@ cc_step_a64_mem:
 				end
 				t1 = ops
 				t1 += AO_SIZE_2
-				t0 = mem64[t1 + a64_enc.AO_KIND]
+				t0:32 = mem16[t1 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_MEM then
 					r0 = CC_ACT_NEXT
 					goto .cam_done
@@ -4854,7 +4854,7 @@ cc_step_a64_mem:
 				t1 -= r0        // base_slot_off
 				mem64[stack + frame.s0_off] = t1
 				t0 = 8
-				t1 = mem64[ops + a64_enc.AO_KIND]
+				t1:32 = mem16[ops + a64_enc.AO_KIND]
 				if t1 == a64_enc.AOP_REG then
 					t1 = mem64[ops + a64_enc.AO_A]
 					if t1 == a64_enc.RCLS_Q then
@@ -4868,7 +4868,7 @@ cc_step_a64_mem:
 					t1 = reg_k
 					t1 *= t0
 					t1 += ops
-					t0 = mem64[t1 + a64_enc.AO_KIND]
+					t0:32 = mem16[t1 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						t0 = mem64[t1 + a64_enc.AO_A]
 						cnt = mem64[t1 + a64_enc.AO_B]
@@ -5041,7 +5041,7 @@ cc_step_a64_mem:
 				end
 				reg_k = ops
 				reg_k += a64_enc.AO_SIZE
-				t0 = mem64[reg_k + a64_enc.AO_KIND]
+				t0:32 = mem16[reg_k + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_MEM then
 					r0 = CC_ACT_NEXT
 					goto .cam_done
@@ -5096,7 +5096,7 @@ cc_step_a64_mem:
 						invoke sys.streq
 					end
 					if r0 ~= 0 then
-						t0 = mem64[ops + a64_enc.AO_KIND]
+						t0:32 = mem16[ops + a64_enc.AO_KIND]
 						if t0 == a64_enc.AOP_REG then
 							t0 = mem64[ops + a64_enc.AO_A]
 							t1 = mem64[ops + a64_enc.AO_B]
@@ -5132,7 +5132,7 @@ cc_step_a64_mem:
 					a2 = mem64[stack + frame.step]
 					if a2 == 0 then
 						a2 = 8
-						t0 = mem64[ops + a64_enc.AO_KIND]
+						t0:32 = mem16[ops + a64_enc.AO_KIND]
 						if t0 == a64_enc.AOP_REG then
 							t0 = mem64[ops + a64_enc.AO_A]
 							match t0
@@ -5176,7 +5176,7 @@ cc_step_a64_mem:
 					if r0 ~= 0 then
 						a0 := r0
 						a1 = 0
-						t0 = mem64[ops + a64_enc.AO_KIND]
+						t0:32 = mem16[ops + a64_enc.AO_KIND]
 						if t0 == a64_enc.AOP_REG then
 							t0 = mem64[ops + a64_enc.AO_A]
 							if t0 == a64_enc.RCLS_X then
@@ -5281,7 +5281,7 @@ cc_step_a64_mem:
 				end
 				reg_k = ops
 				reg_k += a64_enc.AO_SIZE
-				t0 = mem64[reg_k + a64_enc.AO_KIND]
+				t0:32 = mem16[reg_k + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_MEM then
 					r0 = CC_ACT_NEXT
 					goto .cam_done
@@ -5292,7 +5292,7 @@ cc_step_a64_mem:
 				t0 = 0
 				mem64[stack + frame.rcls] = t0
 				mem64[stack + frame.rest] = t0
-				t0 = mem64[ops + a64_enc.AO_KIND]
+				t0:32 = mem16[ops + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					t0 = mem64[ops + a64_enc.AO_A]
 					t1 = mem64[ops + a64_enc.AO_B]
@@ -5504,7 +5504,7 @@ cc_step_a64_mem:
 										r0 = CC_ACT_NEXT
 										goto .cam_done
 									end
-									t0 = mem64[ops + a64_enc.AO_KIND]
+									t0:32 = mem16[ops + a64_enc.AO_KIND]
 									if t0 ~= a64_enc.AOP_VLIST then
 										r0 = CC_ACT_NEXT
 										goto .cam_done
@@ -5538,7 +5538,7 @@ cc_step_a64_mem:
 									end
 									reg_k = ops
 									reg_k += a64_enc.AO_SIZE
-									t0 = mem64[reg_k + a64_enc.AO_KIND]
+									t0:32 = mem16[reg_k + a64_enc.AO_KIND]
 									if t0 == a64_enc.AOP_MEM then
 										t0 = mem64[reg_k + a64_enc.AO_A]
 										if t0 == a64_enc.AMEM_POST then
@@ -5590,7 +5590,7 @@ cc_step_a64_mem:
 				r0 = CC_ACT_NEXT
 				goto .cam_done
 			end
-			t0 = mem64[ops + a64_enc.AO_KIND]
+			t0:32 = mem16[ops + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				r0 = CC_ACT_NEXT
 				goto .cam_done
@@ -5602,7 +5602,7 @@ cc_step_a64_mem:
 			end
 			t1 = ops
 			t1 += a64_enc.AO_SIZE
-			t0 = mem64[t1 + a64_enc.AO_KIND]
+			t0:32 = mem16[t1 + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				goto .cam_dynsp
 			end
@@ -5614,7 +5614,7 @@ cc_step_a64_mem:
 					if t0 <s 31 then
 						t1 = ops
 						t1 += AO_SIZE_2
-						t0 = mem64[t1 + a64_enc.AO_KIND]
+						t0:32 = mem16[t1 + a64_enc.AO_KIND]
 						if t0 == a64_enc.AOP_IMM then
 							a0 = st
 							a1 = mem64[t1 + a64_enc.AO_E]
@@ -5634,7 +5634,7 @@ cc_step_a64_mem:
 			end
 			t1 = ops
 			t1 += AO_SIZE_2
-			t0 = mem64[t1 + a64_enc.AO_KIND]
+			t0:32 = mem16[t1 + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_IMM then
 				goto .cam_dynsp
 			end
@@ -5874,7 +5874,7 @@ cc_step_a64_gen:
 					if r0 ~= 0 then
 						t0 = mem64[ccc + CCC_NOPS]
 						if t0 >=s 1 then
-							t0 = mem64[ops + a64_enc.AO_KIND]
+							t0:32 = mem16[ops + a64_enc.AO_KIND]
 							if t0 == a64_enc.AOP_REG then
 								t0 = mem64[ops + a64_enc.AO_A]
 								if t0 == a64_enc.RCLS_SYS then
@@ -5982,7 +5982,7 @@ cc_step_a64_gen:
 			if t0 >=s 2 then
 				ptr = ops
 				ptr += a64_enc.AO_SIZE
-				t0 = mem64[ptr + a64_enc.AO_KIND]
+				t0:32 = mem16[ptr + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					t0 = mem64[ptr + a64_enc.AO_A]
 					cnt = mem64[ptr + a64_enc.AO_B]
@@ -6026,7 +6026,7 @@ cc_step_a64_gen:
 			if t0 == 0 then
 				goto .cag_pair
 			end
-			t0 = mem64[ops + a64_enc.AO_KIND]
+			t0:32 = mem16[ops + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				goto .cag_pair
 			end
@@ -6042,7 +6042,7 @@ cc_step_a64_gen:
 					if r0 ~= 0 then
 						t1 = ops
 						t1 += a64_enc.AO_SIZE
-						t0 = mem64[t1 + a64_enc.AO_KIND]
+						t0:32 = mem16[t1 + a64_enc.AO_KIND]
 						if t0 == a64_enc.AOP_REG then
 							t0 = mem64[t1 + a64_enc.AO_A]
 							if t0 == a64_enc.RCLS_X then
@@ -6114,7 +6114,7 @@ cc_step_a64_gen:
 						if r0 ~= 0 then
 							ptr = ops
 							ptr += a64_enc.AO_SIZE
-							t0 = mem64[ptr + a64_enc.AO_KIND]
+							t0:32 = mem16[ptr + a64_enc.AO_KIND]
 							if t0 == a64_enc.AOP_REG then
 								t0 = mem64[ptr + a64_enc.AO_A]
 								if t0 == a64_enc.RCLS_X then
@@ -6122,7 +6122,7 @@ cc_step_a64_gen:
 									t1 = mem64[stack + frame.dst_reg]
 									if t0 == t1 then
 										ptr += a64_enc.AO_SIZE
-										t0 = mem64[ptr + a64_enc.AO_KIND]
+										t0:32 = mem16[ptr + a64_enc.AO_KIND]
 										if t0 == a64_enc.AOP_IMM then
 											a1 = mem64[ptr + a64_enc.AO_E]
 											t0:32 = mem32[a1 + sapphire.EX_KIND]
@@ -6183,7 +6183,7 @@ cc_step_a64_gen:
 				if r0 ~= 0 then
 					ptr = ops
 					ptr += a64_enc.AO_SIZE
-					t0 = mem64[ptr + a64_enc.AO_KIND]
+					t0:32 = mem16[ptr + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_IMM then
 						a0 = st
 						a1 = mem64[ptr + a64_enc.AO_E]
@@ -6204,7 +6204,7 @@ cc_step_a64_gen:
 				if r0 ~= 0 then
 					ptr = ops
 					ptr += a64_enc.AO_SIZE
-					t0 = mem64[ptr + a64_enc.AO_KIND]
+					t0:32 = mem16[ptr + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						t0 = mem64[ptr + a64_enc.AO_A]
 						if t0 == a64_enc.RCLS_X then
@@ -6283,7 +6283,7 @@ cc_step_a64_gen:
 			if t0 >=s 2 then
 				ptr = ops
 				ptr += a64_enc.AO_SIZE
-				t0 = mem64[ptr + a64_enc.AO_KIND]
+				t0:32 = mem16[ptr + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					t0 = mem64[ptr + a64_enc.AO_A]
 					cnt = mem64[ptr + a64_enc.AO_B]
@@ -6337,7 +6337,7 @@ cc_step_a64_gen:
 			if t0 == 3 then
 				ptr = ops
 				ptr += AO_SIZE_2
-				t0 = mem64[ptr + a64_enc.AO_KIND]
+				t0:32 = mem16[ptr + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_MEM then
 					t0 = mem64[ptr + a64_enc.AO_A]
 					if t0 == a64_enc.AMEM_PRE then
@@ -10257,7 +10257,7 @@ cc_check_redzone:
 					a0 = a64_enc.AO_SIZE
 					t0 *= a0
 					t0 += ops
-					a0 = mem64[t0 + a64_enc.AO_KIND]
+					a0:32 = mem16[t0 + a64_enc.AO_KIND]
 					if a0 == a64_enc.AOP_MEM then
 						a0 = mem64[t0 + a64_enc.AO_B]
 						if a0 == 31 then
@@ -11616,7 +11616,7 @@ check_contracts:
 							if r0 ~= 0 then
 								a0 = mem64[ccc + CCC_OPS]
 								a0 += a64_enc.AO_SIZE
-								t0 = mem64[a0 + a64_enc.AO_KIND]
+								t0:32 = mem16[a0 + a64_enc.AO_KIND]
 								if t0 == a64_enc.AOP_REG then
 									t0 = mem64[a0 + a64_enc.AO_A]
 									if t0 == a64_enc.RCLS_SP then
@@ -11630,14 +11630,14 @@ check_contracts:
 								invoke sys.streq
 								if r0 ~= 0 then
 									a0 = mem64[ccc + CCC_OPS]
-									t0 = mem64[a0 + a64_enc.AO_KIND]
+									t0:32 = mem16[a0 + a64_enc.AO_KIND]
 									if t0 == a64_enc.AOP_REG then
 										t0 = mem64[a0 + a64_enc.AO_A]
 										if t0 == a64_enc.RCLS_X then
 											t0 = mem64[a0 + a64_enc.AO_B]
 											if t0 == 31 then
 												a0 += a64_enc.AO_SIZE
-												t0 = mem64[a0 + a64_enc.AO_KIND]
+												t0:32 = mem16[a0 + a64_enc.AO_KIND]
 												if t0 == a64_enc.AOP_MEM then
 													t0 = mem64[a0 + a64_enc.AO_B]
 													if t0 == 31 then
@@ -11657,7 +11657,7 @@ check_contracts:
 							if r0 ~= 0 then
 								a0 = mem64[ccc + CCC_OPS]
 								a0 += a64_enc.AO_SIZE
-								t0 = mem64[a0 + a64_enc.AO_KIND]
+								t0:32 = mem16[a0 + a64_enc.AO_KIND]
 								if t0 == a64_enc.AOP_REG then
 									t0 = mem64[a0 + a64_enc.AO_A]
 									if t0 == a64_enc.RCLS_SP then
@@ -11674,7 +11674,7 @@ check_contracts:
 									if r0 ~= 0 then
 										a0 = mem64[ccc + CCC_OPS]
 										a0 += AO_SIZE_2
-										t0 = mem64[a0 + a64_enc.AO_KIND]
+										t0:32 = mem16[a0 + a64_enc.AO_KIND]
 										if t0 == a64_enc.AOP_IMM then
 											a1 = mem64[a0 + a64_enc.AO_E]
 											a0 = st
@@ -11696,7 +11696,7 @@ check_contracts:
 							invoke sys.streq
 							if r0 ~= 0 then
 								a0 = mem64[ccc + CCC_OPS]
-								t0 = mem64[a0 + a64_enc.AO_KIND]
+								t0:32 = mem16[a0 + a64_enc.AO_KIND]
 								if t0 == a64_enc.AOP_IMM then
 									a0 = mem64[a0 + a64_enc.AO_E]
 									if a0 ~= 0 then
