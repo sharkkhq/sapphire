@@ -3298,8 +3298,8 @@ if_arch aarch64
 								mem32[stack + frame.dr + bt.Draw.first_instance] = t1:32
 								t1:32 = mem32[desc + bt.IndirectDraw.vb_stride]
 								mem32[stack + frame.dr + bt.Draw.vb_stride] = t1:32
-								t1:32 = mem32[desc + bt.IndirectDraw.flags]
-								mem32[stack + frame.dr + bt.Draw.flags] = t1:32
+								t1:32 = mem32[desc + bt.IndirectDraw.binding_count]
+								mem32[stack + frame.dr + bt.Draw.binding_count] = t1:32
 								t1 = mem64[desc + bt.IndirectDraw.tex_table_va]
 								mem64[stack + frame.dr + bt.Draw.tex_table_va] = t1
 								a0 := cmd

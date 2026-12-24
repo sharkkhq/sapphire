@@ -758,7 +758,7 @@ struct Draw, layout=c
 	first_instance: u32
 	vertex_offset: i32
 	vb_stride: u32
-	flags: u32
+	binding_count: u32 // zero uses the complete encoded run
 	push_ptr: u64
 	push_bytes: u32
 	first_index: u32
@@ -790,7 +790,7 @@ struct IndirectDraw, layout=c
 	stride: u32
 	ib_va: u64
 	idx_type: u32
-	flags: u32
+	binding_count: u32
 	vb_va: u64
 	tex_table_va: u64
 	vb_stride: u32

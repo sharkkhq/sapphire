@@ -230,7 +230,7 @@ struct CpuCmdState, layout=c
 	bound_vb_va:     u64
 	bound_tex_va:    u64
 	bound_vb_stride: u32
-	_pad_cmd:        u32
+	bound_tex_count: u32
 	vs_unifs:        u32[64]
 	fs_unifs:        u32[64]
 	tex_descs:       cabi.CpuTexDesc[16]
@@ -760,7 +760,7 @@ contract cpu_aot_cb
 	end
 
 	contract _bind_draw_textures
-		inputs    abi.arg0, abi.arg1
+		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 256
@@ -8001,17 +8001,22 @@ contract cpu_aot_cb
 			ret
 		end
 
-	// _bind_draw_textures(cdev: arg0, tex_table_va: arg1)
+	// _bind_draw_textures(cdev: arg0, tex_table_va: arg1, binding_count: arg2)
 	// Supports BOTH direct bt.Texture.gpu_va (single texture bound to slot 0)
 	// AND a pointer/GPU-VA to cabi.CpuTexDesc[16] (up to 16 texture slots)!
 	align 4
 	_bind_draw_textures:
 		do
 			let cdev @ abi.s0, tva @ abi.s1, i @ abi.s2, dst @ abi.s3, remaining @ abi.s4
-			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			let a0 @ abi.arg0, a1 @ abi.arg1, count @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(requested: u32), align 16
 				cdev := a0
 				tva := a1
+				if count:32 >u 16 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .failed
+				end
+				mem32[stack + frame.requested] = count:32
 				if tva == 0 then
 					goto .done
 				end
@@ -8033,6 +8038,10 @@ contract cpu_aot_cb
 				if t0:32 ~= 0 then
 					t1 = mem64[a0 + CpuTexRec.gpu_va]
 					if t1 == tva then
+						if count:32 >u 1 then
+							r0 = bt.Status.INVALID
+							goto .failed
+						end
 						t0 = mem64[a0 + CpuTexRec.cpu_va]
 						mem64[dst + cabi.CpuTexDesc.data_ptr] = t0
 						t0:32 = mem32[a0 + CpuTexRec.width]
@@ -8075,7 +8084,8 @@ contract cpu_aot_cb
 						mem32[dst + cabi.CpuTexDesc.depth] = t0:32
 						t0:32 = mem32[a0 + CpuTexRec.slice_pitch]
 						mem32[dst + cabi.CpuTexDesc.slice_pitch] = t0:32
-						goto .done
+						i = 1
+						goto .bound
 					end
 				end
 				i += 1
@@ -8097,6 +8107,16 @@ contract cpu_aot_cb
 				end
 				// Raw descriptors use a zero terminator. Core tables carry an exact span.
 				t0 = mem64[tva + cabi.CpuTexDesc._rsv1]
+				t1:32 = mem32[stack + frame.requested]
+				if t1 ~= 0 then
+					if t0 ~= 0 then
+						if t1 >u t0 then
+							r0 = bt.Status.OVERFLOW
+							goto .failed
+						end
+					end
+					t0 := t1
+				end
 				if t0 ~= 0 then
 					if t0 >u 16 then
 						t0 = 16
@@ -8151,6 +8171,19 @@ contract cpu_aot_cb
 					i += 1
 				end
 
+				.bound:
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.bound_tex_count]
+				mem32[cdev + CpuDev.cmd + CpuCmdState.bound_tex_count] = i:32
+				if i <u t0 then
+					t0 -= i
+					movi @t1, cabi.CpuTexDesc.SIZE
+					i *= t1
+					t0 *= t1
+					a0 := dst
+					a0 += i
+					a1 := t0
+					invoke core._zero
+				end
 				.done:
 				r0 = bt.Status.OK
 				.failed:
@@ -9213,12 +9246,14 @@ contract cpu_aot_cb
 				// Optional texture binding (direct bt.Texture.gpu_va or CpuTexDesc[16] table)
 				a1 = mem64[desc + bt.Draw.tex_table_va]
 				if a1 ~= 0 then
-					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = a1
+					a2:32 = mem32[desc + bt.Draw.binding_count]
 					a0 := cdev
 					invoke _bind_draw_textures
 					if r0 ~= bt.Status.OK then
 						goto .done
 					end
+					t0 = mem64[desc + bt.Draw.tex_table_va]
+					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = t0
 				end
 
 				// Translate VB and optional IB into PassDrawRec (saving remaining byte bounds for OOB-safe reads!)
@@ -10066,8 +10101,12 @@ contract cpu_aot_cb
 				t1 = mem64[desc + bt.IndirectDraw.tex_table_va]
 				if t1 == 0 then
 					t1 = mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va]
+					a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.bound_tex_count]
+				else
+					a1:32 = mem32[desc + bt.IndirectDraw.binding_count]
 				end
 				mem64[stack + frame.dr + bt.Draw.tex_table_va] = t1
+				mem32[stack + frame.dr + bt.Draw.binding_count] = a1:32
 				t1:32 = mem32[desc + bt.IndirectDraw.vb_stride]
 				if t1:32 == 0 then
 					t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.bound_vb_stride]

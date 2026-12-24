@@ -58,6 +58,7 @@ import "std/bifrost/core.asm" as bcore
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/gpu/cpu/abi.asm" as cabi
+import "std/bifrost/drivers/cpu.asm" as dcpu
 
 if_gpu cpu_x64_avx2
 	AOT_ISA_ID = cabi.CPU_ISA_AVX2
@@ -243,7 +244,7 @@ _start:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nadp: u32, pipe_cs_aot: u64, pipe_cs_ir: u64, pipe_cs_ind_aot: u64, pipe_cs_ind_ir: u64, pipe_col_aot: u64, pipe_col_ir: u64, pipe_cull: u64, pipe_disc: u64, pipe_blend: u64, pipe_tex: u64, pipe_mrt: u64, hash_aot: u64, hash_ir: u64, push: u32[4], push_ind: u32[4], fence: bt.Fence, p: pool.Pool, d: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, cmd: bt.Cmd, cp_desc: bt.ComputeDesc, gp_desc: bt.GfxDesc, disp: bt.Dispatch, cp: bt.Copy, td: bt.TextureDesc, tex_c0: bt.Texture, tex_c1: bt.Texture, tex_d: bt.Texture, tex_src: bt.Texture, pass: bt.Pass, dr: bt.Draw, adps: bt.Adapter[8]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nadp: u32, pipe_cs_aot: u64, pipe_cs_ir: u64, pipe_cs_ind_aot: u64, pipe_cs_ind_ir: u64, pipe_col_aot: u64, pipe_col_ir: u64, pipe_cull: u64, pipe_disc: u64, pipe_blend: u64, pipe_tex: u64, pipe_mrt: u64, hash_aot: u64, hash_ir: u64, push: u32[4], push_ind: u32[4], fence: bt.Fence, p: pool.Pool, d: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, cmd: bt.Cmd, cp_desc: bt.ComputeDesc, gp_desc: bt.GfxDesc, disp: bt.Dispatch, cp: bt.Copy, td: bt.TextureDesc, tex_c0: bt.Texture, tex_c1: bt.Texture, tex_d: bt.Texture, tex_src: bt.Texture, descriptors: cabi.CpuTexDesc[2], pass: bt.Pass, dr: bt.Draw, adps: bt.Adapter[8]), align 16
 
 			// ==== T1: cpu_count() & multi-core std/os/pool.asm parallel_for ====
 			invoke thr.cpu_count
@@ -1271,6 +1272,40 @@ _start:
 			end
 			if a1:32 >u 130 then
 				err = 103
+				goto .fail
+			end
+
+			// A short view must not inherit slot 1 from a previous two-slot binding.
+			addr_stack @a0, frame.descriptors
+			a1 = 2 * cabi.CpuTexDesc.SIZE
+			invoke bcore._zero
+			addr_stack @a1, frame.descriptors
+			addr_stack @a2, frame.tex_src
+			t0 = mem64[a2 + bt.Texture.cpu_va]
+			mem64[a1 + cabi.CpuTexDesc.data_ptr] = t0
+			mem64[a1 + cabi.CpuTexDesc.SIZE + cabi.CpuTexDesc.data_ptr] = t0
+			t0 = 2
+			mem64[a1 + cabi.CpuTexDesc._rsv1] = t0
+			a0 = mem64[dev + bt.Device.state]
+			a2 = 2
+			invoke dcpu._bind_draw_textures
+			a0 = mem64[dev + bt.Device.state]
+			t0 = mem64[a0 + dcpu.CpuDev.cmd + dcpu.CpuCmdState.tex_descs + cabi.CpuTexDesc.SIZE]
+			if t0 == 0 then
+				err = 157
+				goto .fail
+			end
+			addr_stack @a1, frame.descriptors
+			a2 = 1
+			invoke dcpu._bind_draw_textures
+			if r0 ~= bt.Status.OK then
+				err = 158
+				goto .fail
+			end
+			a0 = mem64[dev + bt.Device.state]
+			t0 = mem64[a0 + dcpu.CpuDev.cmd + dcpu.CpuCmdState.tex_descs + cabi.CpuTexDesc.SIZE]
+			if t0 ~= 0 then
+				err = 159
 				goto .fail
 			end
 
