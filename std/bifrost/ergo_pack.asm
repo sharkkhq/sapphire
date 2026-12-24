@@ -5876,21 +5876,21 @@ contract _hydro_cb_369
 		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 		// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 		// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=f66da3475814fb34b1d1da41da270736f8379fbd8bfa395255e301b1c0a38dc2
-		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=d291c964512ac2b05f0eb0ae1a25d2ca5429b8740d0577cf935d0f50e046e698
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=ac20195e235fe114abec9a478061a3ab2909bac85ff2e8ae42867d0fcea60691
+		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=b635dd3115321887acbc19331d640077605d9cd2a3a5049c8f9a63abdfe7f06b
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=30a52422168c58c42b4840f5e9fd2f445ec97f6ca4f9565d34172331452269c8
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
-		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=548abfe097d39187025816a2f734a6551b4b86bddc8f9f646ef32e12cd413dc9
-		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=3799aec946f06ea69b0e09ef8635be2ec6f093749710401398f8129a7ab58eeb
+		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=7eaa4434a5fdc2e50e3422ba266bc75a447eb30cf3802dbe2a3405bb1ac5db60
+		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=0d905b807b4933cd973584841f22a57482398a22ce40f088f2e66d8bace5c787
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
-		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=55b75d0bc1db4045cdd28d2d24d1361267e9526c2b9a7629ed6c9818524d83ce
+		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=6043f843721c7651ca47d9548a65a9f1455d18f796e5901c61fc6da30b703e3c
 		// @hydro-input kind=hydro path=std/bifrost/ergo_pack.hydro ver=1.0.0 blake3=111f179c5ab90af22ce0512c0bb849433fc70418856151a6e3737bda8ed963d3
-		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=5aa98cfaed6d44e39d1a0aef93965e6d83b4837aecc99503e22ec76ca375a91a
-		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=968ed55b2156f857edb54b1f15975f38cab87eda35822e2e702bfbefbd9c523c
+		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=33ccb21b15d378733a1d1bc042b5c5fce8e482ae8f7f3dd59eb69a9f1d3e6bb6
+		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=a2b320f0f493f5bb9ff6f52ab9ca6a2ef1e08bd3c4006164a559deab0de51682
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=3aa55e3e95188c3b786b0c158624e01a61b2075c30af45d99e507a18e003c4dc
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=cf8668450cb3845640c17369044b4ea8ac7415841f2e9ef0edb8a13d308ab364
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=f1ff1f48ca0574fde9c7c2baaf59983ba21b81b331657b48c77b3c6c05eb282d
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=b8ff0bfe004e241334fc2f53f316974ce0e8ca643b02b216998d517fcad5fbe8
 		// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
 		// @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa
 		// @hydro-input kind=asm path=std/compress/corphish/crabhammer.asm ver=1.0.0 blake3=990c8d3215637c0d4d25b1ffa7a61192eb5a94d2e4c8e0b42d6f27839ed3df63

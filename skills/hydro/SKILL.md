@@ -26,7 +26,11 @@ sapphire build --target sysv_x64 app.asm -o app
 - **Systems & FFI:** `bswap*`, `clz*`, `ctz*`, `popcnt*`, `mmio_*`, `fence_*`, `atomic_*`, `asm portable (...)`, direct `.hydro` & `.asm` (`// hydro: function ...`) imports. Query `.asm` FFI signatures instantly via `sapphire api <mod.asm>`.
 - **GPU Shaders:** `shader compute|vertex|fragment`, `texture <name>: texture2d @ <slot>`, stage I/O (`in_pos`/`in_col`/`in_uv`/`instance_id`/`prim_id`/`varyings`/`clip_pos`/`mrt0..3`), `mrt`, `sample2d`, `bary`/`bary_last`, `ddx`/`ddy`.
 
+Reflect checked shader declarations in host expressions with `shaderName.resource_SLOT` (texture or buffer) and `shaderName.uniform_BASE`, `_WORDS`, `_END` (exclusive dwords). Use the declaration before constant references. Imported Hydro shaders also support `module.shaderName.resource_SLOT`.
+
 ## Bifrost scenes
+
+For opt-in effects see [Bifrost](../../docs/bifrost.md): `standard_vs` + `physical_fs` for linear GGX, `clusters.asm` for perspective light lists, `post_vs` + `temporal_fs` for motion-based history resolve. `gpu_particles.asm` uses `CAP_INLINE_COMPUTE`; wait on the submitted fence before `sync` or `destroy`.
 
 Use `ergo.ui_dashed_polyline` for continuous phased strokes, `ergo.terrain_height` for checked mesh-surface queries, and `ergo.PARTICLE_BACK_TO_FRONT` for transparent billboards with a readable index buffer. Sorting leaves simulation and pick IDs intact.
 

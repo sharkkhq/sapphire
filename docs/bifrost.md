@@ -15,12 +15,12 @@ The middle column names usable Bifrost paths, including opt-in modules. The last
 | Geometry | Heightfields, procedural meshes, submeshes, static merging, dynamic streams, instancing, indirect lists and distance detail levels | Automatic merging of arbitrary materials, meshlets, streaming terrain |
 | Visibility | Sphere/frustum tests, opaque blocker volumes, sorted transparency, CPU/compute frustum compaction | Depth-pyramid occlusion, hardware visibility queries, spatial acceleration and LOD hysteresis |
 | Interaction | Object IDs, MRT or separate picking, ray/sphere and ray/box tests | Triangle acceleration structures, asynchronous pick queues |
-| Materials | Basic, standard, textured variants, alpha cutout, per-stage uniforms, custom Hydro pairs, cached pipelines | Material graph compiler, reflection-driven binding and hot reload |
-| Lighting | Ambient, directional, point, spotlight cones, opt-in forward light texture, directional and projected spotlight PCF, instance-map casters | Clustered lighting, point shadows, multiple simultaneous shadow maps, cascades, area lights, probes and image-based lighting |
-| Motion | Clips, mixer, quaternion transforms, dense and sparse morph targets, CPU skinning, packed joint matrices, deterministic CPU particles with billboard, point and instance outputs | Automatic GPU skinning selection, morph tracks, GPU particle simulation |
+| Materials | Basic, standard, linear GGX, textured variants, alpha cutout, per-stage uniforms, custom Hydro pairs, cached pipelines | Material graph compiler, reflection-driven binding and hot reload |
+| Lighting | Ambient, directional, point, spotlight cones, forward and clustered light textures, directional and projected spotlight PCF, instance-map casters | Clustered shadow receivers, point shadows, multiple simultaneous shadow maps, cascades, area lights, probes and image-based lighting |
+| Motion | Clips, mixer, quaternion transforms, dense and sparse morph targets, CPU skinning, packed joint matrices, CPU and compute particle updates with host billboard, point and instance outputs | Automatic GPU skinning selection, morph tracks, GPU-only compaction and rendering |
 | Assets | OBJ, GLB, MEX, packed texture adapters, mip generation/upload, texture cache | Background streaming, virtual textures, full glTF extension coverage |
-| Frame effects | Render graph scheduling and transient planning, offscreen targets, fog, sky, HDR, bloom, blur, tone mapping, FXAA, four-tap resolve, lens shader, custom passes | Asynchronous graph submission, native multisample attachments, temporal AA, motion vectors, SSAO and reflections |
-| Shader stages | Hydro vertex, fragment and compute; varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. No general Core storage-image, tessellation, mesh or ray pipeline contract |
+| Frame effects | Render graph scheduling and transient planning, offscreen targets, fog, sky, HDR, bloom, blur, tone mapping, FXAA, four-tap resolve, motion-reprojected temporal resolve, lens shader, custom passes | Asynchronous graph submission, native multisample attachments, automatic history and motion vectors, SSAO and reflections |
+| Shader stages | Hydro vertex, fragment and compute; compile-time binding reflection, varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. No general Core storage-image, tessellation, mesh or ray pipeline contract |
 | Execution | Buffers, textures, slabs, commands, copies, fills, barriers, queues, fences, timestamps, swapchains | Backend-specific restrictions on copying, formats, synchronization and presentation; no universal sparse residency contract |
 | Diagnostics | Debug lines/points, GPU profiler, frame hashes, SIM, VAPOR, Defogger and packet tests | Per-device silicon coverage is separate from cross-compilation |
 
@@ -31,6 +31,8 @@ Start with [the scene demo](../examples/gpu/bifrost_three_demo.hydro). `Renderer
 ### Authoring a material
 
 Declare `export shader vertex` and `export shader fragment` with a shared varying type. See [basic_vs/basic_fs](../std/bifrost/shaders.hydro) for the minimal pair and [the shader specification](portable-gpu-shaders.md) for target metadata. Compile the Hydro module with `./hydro compile --reproducible my.hydro -o my.asm`. Emitting a stage is explicit; importing the module alone emits no code.
+
+Hydro host code can read `particle_step_cs.particles_SLOT` and `particle_step_cs.u_WORDS` directly. Texture/buffer slots and uniform `_BASE`, `_WORDS` and exclusive `_END` are read-only integers in dword units for uniforms. Use them after header resolution. A Hydro import adds the module prefix. Sapphire consumers use `s<shader name length>_<shader>_<binding>_<suffix>` (for example `s10_reflect_fs_normal_SLOT`). No runtime reflection table is required.
 
 Use `SetupDesc.pipelines` and `pipeline_count` to supply `PsoEntry` storage. Setup creates pipelines on demand, reuses them across frames and retires them after draining the swapchain. A custom-only scene can omit `SetupDesc.shaders`. A material without an explicit pair then needs an explicit pipeline. Without cache storage, supply the usual complete basic/standard library.
 
@@ -61,6 +63,8 @@ Emit `ergo.anim`. Initialize a `ParticleSystem` with `particle_system_init(&syst
 
 `particle_build_billboards` needs four vertices and six indices per survivor. Set `PARTICLE_BACK_TO_FRONT` for stable transparent ordering by camera depth. Only triangle indices change: birth order, vertex offsets and pick IDs stay fixed. The sort borrows the writable, readable index buffer as scratch. Set the camera handedness to match custom matrices. `particle_build_points` needs one vertex per survivor. For `standard_inst_vs`, `particle_pack_rgba32f_tex` writes four tight rows of RGBA32F (affine transform plus tint); upload the returned live width, not capacity. These builders reject short buffers without partial writes. See [the rendering tests](../tests/test_bifrost_ergo.sh).
 
+For [compute updates](../tests/test_bifrost_gpu_particles.sh), import `std/bifrost/gpu_particles.asm` and emit `text`. Initialize a zeroed `GpuParticles` with a borrowed `particle_step_cs` compute pipeline and capacity. `upload` copies CPU slots. On a begun graphics command stream call `record_from_system` once per simulation tick. `CAP_INLINE_COMPUTE` (CPU and AMD) guarantees each step snapshots its own 32 bytes. Submit and wait before `live_count`, `sync`, another upload or `destroy`. Dead slots stay in place until `sync` compacts both arrays in birth order. The helper owns two mapped buffers, not the pipeline. The SIM driver models fills, not shader execution.
+
 ### Optional Ergo modules
 
 - [Canvas](../tests/test_bifrost_canvas.sh): import `std/bifrost/ergo_canvas.asm`, emit its `text` alongside `ui2d.text`. Supply a node array, add groups and primitives, and use setters to invalidate layout. `hit_test_detail` returns local coordinates. `emit_batches` appends in painter order to a begun batcher; discard the partial batch on failure.
@@ -69,7 +73,15 @@ Emit `ergo.anim`. Initialize a `ParticleSystem` with `particle_system_init(&syst
 - Morphs: `morph_vertices(src, dst, vertices, targets, count)` applies weighted relative position and normal deltas before skinning. Each `MorphTarget` supplies dense data or an index per sparse delta. Exact in-place use is supported. Use separate output for repeated poses; discard output if a resulting normal is degenerate.
 - [Terrain](../tests/test_bifrost_ergo.sh): `ergo.terrain_geometry` builds a +Y-facing mesh from a row-major `TerrainDesc.heights` grid. `spacing` is world distance per sample. Zero `segs_x`/`segs_z` preserves input resolution; other values resample bilinearly over the same extent. `local status, y = ergo.terrain_height(&desc, x, z)` samples the resulting triangles, not the source bilinear patch. Coordinates clamp to the mesh edges; a collapsed query interval returns `ERR_INVALID`.
 
+### Temporal resolve
+
+Pair `post_vs` with `temporal_fs`. Supply clamp-to-edge current color, previous resolved color and motion at slots 0, 1 and 2, respectively. Motion RG is previous UV minus current UV, including jitter. Set `TemporalUniforms` to reciprocal render dimensions and a history weight in [0,1]. Use zero on the first frame, camera cuts and resizes. The shader rejects off-screen history, clamps RGB to the current five-tap neighborhood and retains current alpha. Alternate separate history targets; motion generation and pass scheduling are caller responsibilities.
+
 ## Forward lighting
+
+For linear HDR, pair `standard_vs` with `physical_fs`. The shader uses the stock draw uniforms for metallic/roughness GGX with correlated Smith visibility, Schlick Fresnel, a directional key, ambient and emission. Tone map after lighting. This is not an IBL or clustered PBR variant.
+
+For [clustered lighting](../tests/test_bifrost_clusters.sh), import `std/bifrost/clusters.asm`, emit `text`, and pair `standard_vs` with `clustered_fs`. Use `config_from_camera` for a perspective grid and a per-cell light budget. Supply one `Range` per cell and a flat u32 index array to `build`; on overflow it reports the total required without writing indices. Rebuild after camera or light changes. Use `pack_grid` (X by Y*Z) and `pack_indices` (width by 1) for nearest RGBA32F maps. `bind_maps` writes a four-entry table with indices at 0, lights at 2 and grid at 3. Supply the same enabled lights as `scene_pack_lights_tex` below. Set `fill_uniforms` and `set_light_count` with actual texture widths and pass the 256-byte block via `mat_set_custom_fs_unif`. Slot 0 is unavailable for instance maps in this variant.
 
 The small standard path uses one directional and one point light plus ambient. For `standard_multilight_fs`, pair it with a compatible `StandardLink` vertex shader. `scene_pack_lights_tex(&scene, dst, capacity)` returns `(status, width)`. Reserve `capacity * LIGHT_TEX_ROWS * 4` floats. On overflow the required width is returned without writing. Upload **width**, not capacity, by four RGBA32F rows, nearest sampling, no mips. Use `bind_forward_maps(&dev, &table, &maps)` with `ForwardMaps.lights` and optional `instances` and `shadow`. Provide three `TEX_SLOT_STRIDE` allocation units. The shader layout has changed: transforms occupy slot 0, depth slot 1 and lights slot 2. Repack after changes; the light list must agree with the draw uniforms. At zero width there are no light samples.
 
@@ -81,11 +93,13 @@ Core `binding_view(&dev, &table, first, count, &view)` returns a borrowed, tight
 
 ## Performance and profiling
 
-Run `bash tests/bench_bifrost_ergo.sh /tmp/ergo.json` for the 20 Hydro hot loops (five warmups, 32 measurements, checksums, bounds and resource checks). UI flush here records SIM commands; it does not measure pixel throughput. `bash tests/bench_bifrost.sh /tmp/core.json` exercises native AMD queues, synchronization, memory placement, raw recording, scene updates, offscreen graphics and host shader lowering.
+Run `bash tests/bench_bifrost_ergo.sh /tmp/ergo.json` for the 22 Hydro hot loops (five warmups, 32 measurements, checksums, bounds and resource checks). UI flush here records SIM commands; it does not measure pixel throughput. `bash tests/bench_bifrost.sh /tmp/core.json` exercises native AMD queues, synchronization, memory placement, raw recording, scene updates, offscreen graphics and host shader lowering.
 
 On Linux x86-64 with `perf` user-cycle access, AVX2 and live AMD, run `python3 tests/profile_bifrost.py --repeats 9 /tmp/bifrost-run` with a **new** output directory. Use `--suite bench_bifrost_ergo` for a CPU-only subset. The runner saves test logs, benchmark JSON and `profiles.json`. It records hardware counters once per native executable, then collects cycle samples and separate uninstrumented timings on repeated launches. Samples are attributed to the nearest preceding Sapphire map symbol, including test code and worker threads. Compare shares within a workload, not raw counts across workloads. The period varies by binary. Small fixtures are sensitive to sampling overhead. Compiler, shell and emulated target runs are excluded.
 
 ### Retained rendering and skinning
+
+On native x86-64, `cluster_assign` (16 x 9 x 8 cells, 64 bounded lights) fell from about 908 us to 78 us p50 by transforming each light once per traversal and intersecting shared angular planes instead of testing every light in every cell. Both produced 2,176 assignments with index checksum `0x398acfee54ee8393`. This excludes texture upload and shading.
 
 Seven alternating native x86-64 launches against `af29bee6` with the same extended harness gave these median p50 times. All 20 checksums matched. These are CPU workloads, not frame times.
 
