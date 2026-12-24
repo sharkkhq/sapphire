@@ -497,7 +497,7 @@ contract _hydro_cb_124
 		end
 	else
 		contract _preflight
-			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 			outputs   abi.ret0
 			clobbers  abi.volatile, flags
 			stack_net 0
@@ -5463,9 +5463,9 @@ contract _hydro_cb_124
 	// @hydro-local _device_caps dev const*bt.Device program_bindings.hydro 431 1 0 0 8 7
 	// @hydro-local _device_caps out *bt.Caps program_bindings.hydro 431 1 1 0 8 7
 	// @hydro-local _device_caps diag *bt.ValidationDiag program_bindings.hydro 431 1 2 0 8 7
-	// @hydro-local _device_caps ops const*bt.DriverOps program_bindings.hydro 432 1 3 0 8 6
-	// @hydro-local _device_caps query function(const*bt.Device,*bt.Caps):i32 program_bindings.hydro 434 1 3 0 8 6
-	// @hydro-local _device_caps status i32 program_bindings.hydro 435 1 3 0 4 6
+	// @hydro-local _device_caps ops const*bt.DriverOps program_bindings.hydro 433 1 3 0 8 6
+	// @hydro-local _device_caps query function(const*bt.Device,*bt.Caps):i32 program_bindings.hydro 438 1 3 0 8 6
+	// @hydro-local _device_caps status i32 program_bindings.hydro 439 1 3 0 4 6
 	// @loc program_bindings.hydro:431
 	align 4
 	_device_caps:
@@ -5479,23 +5479,18 @@ contract _hydro_cb_124
 				r_s1 := a1
 				r_s2 := a2
 				// @loc program_bindings.hydro:432
-				t0 = mem64[r_s0]
-				r_s3 := t0
-				// @loc program_bindings.hydro:433
-				if r_s3 == 0 then
+				if r_s0 == 0 then
 					goto .L229
 				end
-				t0 = mem64[r_s3 + 16]
+				t0 = mem32[r_s0 + 40]
 				if t0 ~= 0 then
 					goto .L228
 				end
 				.L229:
-				t0 = mem32[r_s0 + 40]
-				mem64[stack + frame.e0] = t0
 				a0 := r_s2
 				movi @a1, 18446744073709551615
 				a2 = 1
-				t0 = mem64[stack + frame.e0]
+				t0 = 0
 				a3 := t0
 				t0 = 0
 				if_abi win64_x64
@@ -5512,10 +5507,46 @@ contract _hydro_cb_124
 				r0 := t0
 				goto .L227
 				.L228:
+				// @loc program_bindings.hydro:433
+				t0 = mem64[r_s0]
+				r_s3 := t0
 				// @loc program_bindings.hydro:434
+				if r_s3 == 0 then
+					goto .L232
+				end
+				t0 = mem64[r_s3 + 16]
+				if t0 ~= 0 then
+					goto .L231
+				end
+				.L232:
+				// @loc program_bindings.hydro:435
+				t0 := r_s1
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				mem64[t1] = t0
+				mem64[t1 + 8] = t0
+				mem64[t1 + 16] = t0
+				mem64[t1 + 24] = t0
+				mem64[t1 + 32] = t0
+				mem64[t1 + 40] = t0
+				mem64[t1 + 48] = t0
+				mem64[t1 + 56] = t0
+				t0 = mem32[r_s0 + 40]
+				t1 = mem64[stack + frame.e0]
+				mem32[t1] = t0
+				movi @t0, 263681
+				t1 = mem64[stack + frame.e0]
+				t1 += 12
+				mem32[t1] = t0
+				// @loc program_bindings.hydro:436
+				r0 = 0
+				goto .L227
+				.L231:
+				// @loc program_bindings.hydro:438
 				t0 = mem64[r_s3 + 16]
 				r_s3 := t0
-				// @loc program_bindings.hydro:435
+				// @loc program_bindings.hydro:439
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				a0 := r_s0
@@ -5525,7 +5556,7 @@ contract _hydro_cb_124
 				t0 := r0
 				t0 = sext32(t0)
 				r_s3 := t0
-				// @loc program_bindings.hydro:436
+				// @loc program_bindings.hydro:440
 				if r_s3 ~= 0 then
 					a0 := r_s2
 					a1 := r_s3
@@ -5543,7 +5574,7 @@ contract _hydro_cb_124
 					invoke _fail
 					goto .L227
 				end
-				// @loc program_bindings.hydro:437
+				// @loc program_bindings.hydro:441
 				t0 = mem32[r_s1]
 				t1 = mem32[r_s0 + 40]
 				if t0 ~= t1 then
@@ -5565,28 +5596,28 @@ contract _hydro_cb_124
 					invoke _fail
 					t0 := r0
 					t0 = sext32(t0)
-					.L231:
+					.L233:
 					r0 := t0
 					goto .L227
 				end
-				// @loc program_bindings.hydro:438
+				// @loc program_bindings.hydro:442
 				r0 = 0
 				.L227:
 			end
 			ret
 		end
 
-	// @hydro-local _descriptor dev const*bt.Device program_bindings.hydro 443 1 2 0 8 7
-	// @hydro-local _descriptor item const*bt.BindingItem program_bindings.hydro 443 1 0 0 8 7
-	// @hydro-local _descriptor dst *bt.Buffer program_bindings.hydro 443 1 3 0 8 7
-	// @hydro-local _descriptor remaining u32 program_bindings.hydro 443 0 0 8 4 3
-	// @hydro-local _descriptor diag *bt.ValidationDiag program_bindings.hydro 443 0 0 16 8 3
-	// @hydro-local _descriptor status i32 program_bindings.hydro 444 1 1 0 4 6
-	// @hydro-local _descriptor words *u32 program_bindings.hydro 446 1 4 0 8 6
-	// @hydro-local _descriptor view const*bt.TextureView program_bindings.hydro 449 1 4 0 8 6
-	// @hydro-local _descriptor raw bt.TextureView program_bindings.hydro 450 0 0 24 80 2
-	// @hydro-local _descriptor entry bt.ViewBinding program_bindings.hydro 454 0 0 104 24 2
-	// @loc program_bindings.hydro:443
+	// @hydro-local _descriptor dev const*bt.Device program_bindings.hydro 447 1 2 0 8 7
+	// @hydro-local _descriptor item const*bt.BindingItem program_bindings.hydro 447 1 0 0 8 7
+	// @hydro-local _descriptor dst *bt.Buffer program_bindings.hydro 447 1 3 0 8 7
+	// @hydro-local _descriptor remaining u32 program_bindings.hydro 447 0 0 8 4 3
+	// @hydro-local _descriptor diag *bt.ValidationDiag program_bindings.hydro 447 0 0 16 8 3
+	// @hydro-local _descriptor status i32 program_bindings.hydro 448 1 1 0 4 6
+	// @hydro-local _descriptor words *u32 program_bindings.hydro 450 1 4 0 8 6
+	// @hydro-local _descriptor view const*bt.TextureView program_bindings.hydro 453 1 4 0 8 6
+	// @hydro-local _descriptor raw bt.TextureView program_bindings.hydro 454 0 0 24 80 2
+	// @hydro-local _descriptor entry bt.ViewBinding program_bindings.hydro 458 0 0 104 24 2
+	// @loc program_bindings.hydro:447
 	align 4
 	_descriptor:
 		do
@@ -5608,15 +5639,15 @@ contract _hydro_cb_124
 				r_s3 := a2
 				t0:32 := a3:32
 				mem64[stack + frame.l3] = t0
-				// @loc program_bindings.hydro:444
+				// @loc program_bindings.hydro:448
 				r_s1 = 0
-				// @loc program_bindings.hydro:445
+				// @loc program_bindings.hydro:449
 				t0 = mem32[r_s0 + 8]
 				if t0 == 5 then
-					// @loc program_bindings.hydro:446
+					// @loc program_bindings.hydro:450
 					t0 = mem64[r_s3 + 8]
 					r_s4 := t0
-					// @loc program_bindings.hydro:447
+					// @loc program_bindings.hydro:451
 					t0 = mem64[r_s0 + 16]
 					a0 := t0
 					t0 = 0
@@ -5634,51 +5665,51 @@ contract _hydro_cb_124
 					t0 = sext32(t0)
 					r_s1 := t0
 				else
-					// @loc program_bindings.hydro:449
+					// @loc program_bindings.hydro:453
 					t0 = mem64[r_s0 + 16]
 					r_s4 := t0
-					// @loc program_bindings.hydro:450
+					// @loc program_bindings.hydro:454
 					t0 := r_s4
 					addr_stack @t1, frame.l8
 					a1 = 80
-					.L233:
+					.L235:
 					a0 = mem64[t0]
 					mem64[t1] = a0
 					t0 += 8
 					t1 += 8
 					a1 -= 8
 					if a1 >=u 8 then
-						goto .L233
+						goto .L235
 					end
-					// @loc program_bindings.hydro:451
+					// @loc program_bindings.hydro:455
 					t0 = mem32[r_s2 + 40]
 					if t0 ~= 2 then
-						goto .L234
+						goto .L236
 					end
 					t0 = mem32[r_s0 + 8]
 					if t0 ~= 4 then
-						goto .L234
+						goto .L236
 					end
-					// @loc program_bindings.hydro:452
+					// @loc program_bindings.hydro:456
 					addr_stack @t0, frame.l8
 					t0 = mem32[t0 + 40]
 					if t0 == 1 then
-						goto .L236
+						goto .L238
 					end
 					addr_stack @t0, frame.l8
 					t0 = mem32[t0 + 40]
 					if t0 ~= 8 then
-						goto .L235
+						goto .L237
 					end
-					.L236:
+					.L238:
 					addr_stack @t0, frame.l8
 					t0 += 40
 					t1 := t0
 					t0 = 5
 					mem32[t1] = t0
-					.L235:
-					.L234:
-					// @loc program_bindings.hydro:454
+					.L237:
+					.L236:
+					// @loc program_bindings.hydro:458
 					addr_stack @t0, frame.l9
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -5693,7 +5724,7 @@ contract _hydro_cb_124
 					t1 = mem64[stack + frame.e0]
 					t1 += 8
 					mem64[t1] = t0
-					// @loc program_bindings.hydro:455
+					// @loc program_bindings.hydro:459
 					a0 := r_s2
 					a1 := r_s3
 					addr_stack @t0, frame.l9
@@ -5703,7 +5734,7 @@ contract _hydro_cb_124
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc program_bindings.hydro:456
+					// @loc program_bindings.hydro:460
 					if r_s1 == 0 then
 						a0 := r_s2
 						a1 := r_s3
@@ -5714,7 +5745,7 @@ contract _hydro_cb_124
 						r_s1 := t0
 					end
 				end
-				// @loc program_bindings.hydro:458
+				// @loc program_bindings.hydro:462
 				if r_s1 ~= 0 then
 					a0 = mem64[stack + frame.l4]
 					a1 := r_s1
@@ -5730,25 +5761,25 @@ contract _hydro_cb_124
 						mov x4, @t0
 					end
 					invoke _fail
-					goto .L232
+					goto .L234
 				end
-				// @loc program_bindings.hydro:459
+				// @loc program_bindings.hydro:463
 				r0 = 0
-				.L232:
+				.L234:
 			end
 			ret
 		end
 
-	// @hydro-local _check_texture dev const*bt.Device program_bindings.hydro 462 0 0 8 8 3
-	// @hydro-local _check_texture device_caps const*bt.Caps program_bindings.hydro 462 1 4 0 8 7
-	// @hydro-local _check_texture item const*bt.BindingItem program_bindings.hydro 462 1 1 0 8 7
-	// @hydro-local _check_texture decl const*bt.BindingDecl program_bindings.hydro 462 0 0 16 8 3
-	// @hydro-local _check_texture diag *bt.ValidationDiag program_bindings.hydro 462 1 2 0 8 7
-	// @hydro-local _check_texture view const*bt.TextureView program_bindings.hydro 464 1 0 0 8 6
-	// @hydro-local _check_texture status i32 program_bindings.hydro 465 1 3 0 4 6
-	// @hydro-local _check_texture usage u32 program_bindings.hydro 468 0 0 24 4 2
-	// @hydro-local _check_texture required u32 program_bindings.hydro 469 0 0 32 4 2
-	// @loc program_bindings.hydro:462
+	// @hydro-local _check_texture dev const*bt.Device program_bindings.hydro 466 0 0 8 8 3
+	// @hydro-local _check_texture device_caps const*bt.Caps program_bindings.hydro 466 1 4 0 8 7
+	// @hydro-local _check_texture item const*bt.BindingItem program_bindings.hydro 466 1 1 0 8 7
+	// @hydro-local _check_texture decl const*bt.BindingDecl program_bindings.hydro 466 0 0 16 8 3
+	// @hydro-local _check_texture diag *bt.ValidationDiag program_bindings.hydro 466 1 2 0 8 7
+	// @hydro-local _check_texture view const*bt.TextureView program_bindings.hydro 468 1 0 0 8 6
+	// @hydro-local _check_texture status i32 program_bindings.hydro 469 1 3 0 4 6
+	// @hydro-local _check_texture usage u32 program_bindings.hydro 472 0 0 24 4 2
+	// @hydro-local _check_texture required u32 program_bindings.hydro 473 0 0 32 4 2
+	// @loc program_bindings.hydro:466
 	align 4
 	_check_texture:
 		do
@@ -5769,7 +5800,7 @@ contract _hydro_cb_124
 				r_s4 := a1
 				r_s1 := a2
 				mem64[stack + frame.l3] = a3
-				// @loc program_bindings.hydro:463
+				// @loc program_bindings.hydro:467
 				t0 = mem32[r_s1 + 8]
 				if t0 == 5 then
 					a0 := r_s4
@@ -5780,12 +5811,12 @@ contract _hydro_cb_124
 					t0 := r0
 					t0 = sext32(t0)
 					r0 := t0
-					goto .L237
+					goto .L239
 				end
-				// @loc program_bindings.hydro:464
+				// @loc program_bindings.hydro:468
 				t0 = mem64[r_s1 + 16]
 				r_s0 := t0
-				// @loc program_bindings.hydro:465
+				// @loc program_bindings.hydro:469
 				a0 = mem64[stack + frame.l0]
 				t0 := r_s0
 				t0 += 16
@@ -5796,12 +5827,12 @@ contract _hydro_cb_124
 				t0 := r0
 				t0 = sext32(t0)
 				r_s3 := t0
-				// @loc program_bindings.hydro:466
+				// @loc program_bindings.hydro:470
 				if r_s3 ~= 0 then
 					r0 := r_s3
-					goto .L237
+					goto .L239
 				end
-				// @loc program_bindings.hydro:467
+				// @loc program_bindings.hydro:471
 				t0 = mem32[r_s0 + 44]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l3]
@@ -5829,49 +5860,49 @@ contract _hydro_cb_124
 					invoke _fail
 					t0 := r0
 					t0 = sext32(t0)
-					.L238:
+					.L240:
 					r0 := t0
-					goto .L237
+					goto .L239
 				end
-				// @loc program_bindings.hydro:468
+				// @loc program_bindings.hydro:472
 				a0 := r_s4
 				t0 = mem32[r_s0 + 40]
 				a1 := t0
 				invoke textures.format_usage
 				t0:32 := r0:32
 				mem64[stack + frame.l7] = t0
-				// @loc program_bindings.hydro:469
+				// @loc program_bindings.hydro:473
 				t0 = 1
 				mem64[stack + frame.l8] = t0
-				// @loc program_bindings.hydro:470
+				// @loc program_bindings.hydro:474
 				t0 = mem32[r_s1 + 8]
 				if t0 == 4 then
-					// @loc program_bindings.hydro:471
+					// @loc program_bindings.hydro:475
 					t0 = 16
 					t1 = 32
 					t0 |= t1
 					mem64[stack + frame.l8] = t0
-					// @loc program_bindings.hydro:472
+					// @loc program_bindings.hydro:476
 					t0 = mem64[stack + frame.l0]
 					t0 = mem32[t0 + 40]
 					if t0 ~= 2 then
-						goto .L239
+						goto .L241
 					end
 					t0 = mem32[r_s0 + 40]
 					if t0 == 5 then
-						goto .L239
+						goto .L241
 					end
 					t0 = mem32[r_s0 + 40]
 					if t0 == 8 then
-						goto .L239
+						goto .L241
 					end
 					t0 = mem32[r_s0 + 40]
 					if t0 == 1 then
-						goto .L239
+						goto .L241
 					end
 					t0 = mem32[r_s0 + 40]
 					if t0 == 4 then
-						goto .L239
+						goto .L241
 					end
 					t0 = mem32[r_s0 + 40]
 					mem64[stack + frame.e0] = t0
@@ -5891,12 +5922,12 @@ contract _hydro_cb_124
 					invoke _fail
 					t0 := r0
 					t0 = sext32(t0)
-					.L240:
+					.L242:
 					r0 := t0
-					goto .L237
-					.L239:
+					goto .L239
+					.L241:
 				end
-				// @loc program_bindings.hydro:474
+				// @loc program_bindings.hydro:478
 				t0 = mem64[stack + frame.l7]
 				t1 = mem64[stack + frame.l8]
 				t0:32 &= t1:32
@@ -5917,14 +5948,14 @@ contract _hydro_cb_124
 					invoke _fail
 					t0 := r0
 					t0 = sext32(t0)
-					.L241:
+					.L243:
 					r0 := t0
-					goto .L237
+					goto .L239
 				end
-				// @loc program_bindings.hydro:475
+				// @loc program_bindings.hydro:479
 				t0 = mem64[r_s1 + 24]
 				if t0 ~= 0 then
-					// @loc program_bindings.hydro:476
+					// @loc program_bindings.hydro:480
 					a0 := r_s4
 					t0 = mem64[r_s1 + 24]
 					a1 := t0
@@ -5933,39 +5964,40 @@ contract _hydro_cb_124
 					t0 := r0
 					t0 = sext32(t0)
 					r_s3 := t0
-					// @loc program_bindings.hydro:477
+					// @loc program_bindings.hydro:481
 					if r_s3 ~= 0 then
 						r0 := r_s3
-						goto .L237
+						goto .L239
 					end
 				end
-				// @loc program_bindings.hydro:479
+				// @loc program_bindings.hydro:483
 				r0 = 0
-				.L237:
+				.L239:
 			end
 			ret
 		end
 
-	// @hydro-local _preflight dev const*bt.Device program_bindings.hydro 482 0 0 16 8 3
-	// @hydro-local _preflight layout const*bt.BindingLayout program_bindings.hydro 482 0 0 24 8 3
-	// @hydro-local _preflight items const*bt.BindingItem program_bindings.hydro 482 1 2 0 8 7
-	// @hydro-local _preflight count u32 program_bindings.hydro 482 0 0 32 4 3
-	// @hydro-local _preflight diag *bt.ValidationDiag program_bindings.hydro 482 1 4 0 8 7
-	// @hydro-local _preflight sig const*bt.ProgramSignature program_bindings.hydro 483 0 0 40 8 2
-	// @hydro-local _preflight device_caps bt.Caps program_bindings.hydro 484 0 0 72 64 2
-	// @hydro-local _preflight scratch [6]u64 program_bindings.hydro 485 0 0 136 48 2
-	// @hydro-local _preflight dst bt.Buffer program_bindings.hydro 486 0 0 184 48 2
-	// @hydro-local _preflight i u32 program_bindings.hydro 487 1 3 0 4 6
-	// @hydro-local _preflight item const*bt.BindingItem program_bindings.hydro 489 1 0 0 8 6
-	// @hydro-local _preflight d const*bt.BindingDecl program_bindings.hydro 490 0 0 48 8 2
-	// @hydro-local _preflight n u32 program_bindings.hydro 492 1 1 0 4 6
-	// @hydro-local _preflight j u32 program_bindings.hydro 494 1 1 0 4 6
-	// @hydro-local _preflight status i32 program_bindings.hydro 499 1 1 0 4 6
-	// @hydro-local _preflight list const*bt.BindingDecl program_bindings.hydro 515 0 0 56 8 2
-	// @hydro-local _preflight d const*bt.BindingDecl program_bindings.hydro 518 1 1 0 8 6
-	// @hydro-local _preflight bound u32 program_bindings.hydro 520 0 0 64 4 2
-	// @hydro-local _preflight j u32 program_bindings.hydro 521 1 0 0 4 6
-	// @loc program_bindings.hydro:482
+	// @hydro-local _preflight dev const*bt.Device program_bindings.hydro 486 0 0 16 8 3
+	// @hydro-local _preflight layout const*bt.BindingLayout program_bindings.hydro 486 0 0 24 8 3
+	// @hydro-local _preflight storage_handle const*bt.Handle program_bindings.hydro 486 1 0 0 8 7
+	// @hydro-local _preflight items const*bt.BindingItem program_bindings.hydro 486 1 2 0 8 7
+	// @hydro-local _preflight count u32 program_bindings.hydro 486 0 0 32 4 3
+	// @hydro-local _preflight diag *bt.ValidationDiag program_bindings.hydro 486 1 4 0 8 7
+	// @hydro-local _preflight sig const*bt.ProgramSignature program_bindings.hydro 487 0 0 40 8 2
+	// @hydro-local _preflight device_caps bt.Caps program_bindings.hydro 488 0 0 72 64 2
+	// @hydro-local _preflight scratch [6]u64 program_bindings.hydro 489 0 0 136 48 2
+	// @hydro-local _preflight dst bt.Buffer program_bindings.hydro 490 0 0 184 48 2
+	// @hydro-local _preflight i u32 program_bindings.hydro 491 1 3 0 4 6
+	// @hydro-local _preflight item const*bt.BindingItem program_bindings.hydro 493 1 0 0 8 6
+	// @hydro-local _preflight d const*bt.BindingDecl program_bindings.hydro 494 0 0 48 8 2
+	// @hydro-local _preflight n u32 program_bindings.hydro 496 1 1 0 4 6
+	// @hydro-local _preflight j u32 program_bindings.hydro 498 1 1 0 4 6
+	// @hydro-local _preflight status i32 program_bindings.hydro 503 1 1 0 4 6
+	// @hydro-local _preflight list const*bt.BindingDecl program_bindings.hydro 519 0 0 56 8 2
+	// @hydro-local _preflight d const*bt.BindingDecl program_bindings.hydro 522 1 1 0 8 6
+	// @hydro-local _preflight bound u32 program_bindings.hydro 524 0 0 64 4 2
+	// @hydro-local _preflight j u32 program_bindings.hydro 525 1 0 0 4 6
+	// @loc program_bindings.hydro:486
 	align 4
 	_preflight:
 		do
@@ -5975,24 +6007,29 @@ contract _hydro_cb_124
 			let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 			if_abi win64_x64
 				mov @t0, [rsp + 40]
+				mov @t1, [rsp + 48]
 			elseif_arch x86_64
 				mov @t0, r8
+				mov @t1, r9
 			elseif_arch aarch64
 				mov @t0, x4
+				mov @t1, x5
 			end
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l3: u64, l5: u64, l11: u64, l15: u64, l17: u64, l6: u8[64], l7: u8[48], l8: u8[48]), outargs 48, align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l4: u64, l6: u64, l12: u64, l16: u64, l18: u64, l7: u8[64], l8: u8[48], l9: u8[48]), outargs 48, align 16
+				t0:32 := t0:32
+				mem64[stack + frame.l4] = t0
+				t0 := t1
 				r_s4 := t0
 				mem64[stack + frame.l0] = a0
 				mem64[stack + frame.l1] = a1
-				r_s2 := a2
-				t0:32 := a3:32
-				mem64[stack + frame.l3] = t0
-				// @loc program_bindings.hydro:483
+				r_s0 := a2
+				r_s2 := a3
+				// @loc program_bindings.hydro:487
 				t0 = mem64[stack + frame.l1]
 				t0 = mem64[t0 + 88]
-				mem64[stack + frame.l5] = t0
-				// @loc program_bindings.hydro:484
-				addr_stack @t0, frame.l6
+				mem64[stack + frame.l6] = t0
+				// @loc program_bindings.hydro:488
+				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
@@ -6004,9 +6041,9 @@ contract _hydro_cb_124
 				mem64[t1 + 40] = t0
 				mem64[t1 + 48] = t0
 				mem64[t1 + 56] = t0
-				// @loc program_bindings.hydro:485
-				// @loc program_bindings.hydro:486
-				addr_stack @t0, frame.l8
+				// @loc program_bindings.hydro:489
+				// @loc program_bindings.hydro:490
+				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
@@ -6016,7 +6053,7 @@ contract _hydro_cb_124
 				mem64[t1 + 24] = t0
 				mem64[t1 + 32] = t0
 				mem64[t1 + 40] = t0
-				addr_stack @t0, frame.l7
+				addr_stack @t0, frame.l8
 				mem64[stack + frame.e1] = t0
 				t0 = 0
 				t0 <<= 3
@@ -6029,23 +6066,28 @@ contract _hydro_cb_124
 				t1 = mem64[stack + frame.e0]
 				t1 += 16
 				mem64[t1] = t0
-				// @loc program_bindings.hydro:487
+				t0 := r_s0
+				t1 = mem64[stack + frame.e0]
+				t1 += 32
+				a0 = mem64[t0]
+				mem64[t1] = a0
+				// @loc program_bindings.hydro:491
 				r_s3 = 0
-				// @loc program_bindings.hydro:488
-				.L243:
-				t0 = mem64[stack + frame.l3]
+				// @loc program_bindings.hydro:492
+				.L245:
+				t0 = mem64[stack + frame.l4]
 				if r_s3 >=u t0 then
-					goto .L244
+					goto .L246
 				end
-				// @loc program_bindings.hydro:489
+				// @loc program_bindings.hydro:493
 				t0 := r_s3
 				t0 <<= 5
 				t1 := r_s2
 				t0 += t1
 				r_s0 := t0
-				// @loc program_bindings.hydro:490
-				a0 = mem64[stack + frame.l5]
-				t0 = mem64[stack + frame.l5]
+				// @loc program_bindings.hydro:494
+				a0 = mem64[stack + frame.l6]
+				t0 = mem64[stack + frame.l6]
 				t0 = mem32[t0 + 48]
 				a1 := t0
 				t0 = mem32[r_s0]
@@ -6054,16 +6096,16 @@ contract _hydro_cb_124
 				a3 := t0
 				invoke _find
 				t0 := r0
-				mem64[stack + frame.l11] = t0
-				// @loc program_bindings.hydro:491
+				mem64[stack + frame.l12] = t0
+				// @loc program_bindings.hydro:495
 				if t0 == 0 then
-					goto .L246
+					goto .L248
 				end
 				t0 = mem64[r_s0 + 16]
 				if t0 ~= 0 then
-					goto .L245
+					goto .L247
 				end
-				.L246:
+				.L248:
 				t0 = mem32[r_s0]
 				mem64[stack + frame.e0] = t0
 				a0 := r_s4
@@ -6082,17 +6124,17 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L247:
+				.L249:
 				r0 := t0
-				goto .L242
-				.L245:
-				// @loc program_bindings.hydro:492
-				a0 = mem64[stack + frame.l5]
-				a1 = mem64[stack + frame.l11]
+				goto .L244
+				.L247:
+				// @loc program_bindings.hydro:496
+				a0 = mem64[stack + frame.l6]
+				a1 = mem64[stack + frame.l12]
 				invoke _length
 				t0:32 := r0:32
 				r_s1 := t0
-				// @loc program_bindings.hydro:493
+				// @loc program_bindings.hydro:497
 				t0 = mem32[r_s0 + 4]
 				if t0 >=u r_s1 then
 					a0 := r_s4
@@ -6109,16 +6151,16 @@ contract _hydro_cb_124
 						mov x4, @t0
 					end
 					invoke _fail
-					goto .L242
+					goto .L244
 				end
-				// @loc program_bindings.hydro:494
+				// @loc program_bindings.hydro:498
 				r_s1 = 0
-				// @loc program_bindings.hydro:495
-				.L248:
+				// @loc program_bindings.hydro:499
+				.L250:
 				if r_s1 >=u r_s3 then
-					goto .L249
+					goto .L251
 				end
-				// @loc program_bindings.hydro:496
+				// @loc program_bindings.hydro:500
 				t0 := r_s1
 				t0 <<= 5
 				t1 := r_s2
@@ -6126,7 +6168,7 @@ contract _hydro_cb_124
 				t0 = mem32[t0]
 				t1 = mem32[r_s0]
 				if t0 ~= t1 then
-					goto .L250
+					goto .L252
 				end
 				t0 := r_s1
 				t0 <<= 5
@@ -6135,7 +6177,7 @@ contract _hydro_cb_124
 				t0 = mem32[t0 + 4]
 				t1 = mem32[r_s0 + 4]
 				if t0 ~= t1 then
-					goto .L250
+					goto .L252
 				end
 				t0 := r_s1
 				t0 <<= 5
@@ -6153,7 +6195,7 @@ contract _hydro_cb_124
 					movzx @t0:32, r10b
 				end
 				if t0 ~= 0 then
-					goto .L251
+					goto .L253
 				end
 				t0 = mem64[stack + frame.e0]
 				t1 = 2
@@ -6165,7 +6207,7 @@ contract _hydro_cb_124
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L251:
+				.L253:
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0 + 8]
 				mem64[stack + frame.e1] = t0
@@ -6179,7 +6221,7 @@ contract _hydro_cb_124
 					movzx @t0:32, r10b
 				end
 				if t0 ~= 0 then
-					goto .L252
+					goto .L254
 				end
 				t0 = mem64[stack + frame.e1]
 				t1 = 2
@@ -6191,11 +6233,11 @@ contract _hydro_cb_124
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L252:
+				.L254:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= t1 then
-					goto .L250
+					goto .L252
 				end
 				t0 = mem32[r_s0]
 				mem64[stack + frame.e0] = t0
@@ -6215,65 +6257,65 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L253:
+				.L255:
 				r0 := t0
-				goto .L242
-				.L250:
-				// @loc program_bindings.hydro:497
+				goto .L244
+				.L252:
+				// @loc program_bindings.hydro:501
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
-				goto .L248
-				.L249:
-				// @loc program_bindings.hydro:499
+				goto .L250
+				.L251:
+				// @loc program_bindings.hydro:503
 				r_s1 = 0
-				// @loc program_bindings.hydro:500
+				// @loc program_bindings.hydro:504
 				t0 = mem32[r_s0 + 8]
 				mem64[stack + frame.e0] = t0
 				if t0 == 1 then
-					goto .L255
+					goto .L257
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= 2 then
-					goto .L254
+					goto .L256
 				end
-				.L255:
-				// @loc program_bindings.hydro:501
+				.L257:
+				// @loc program_bindings.hydro:505
 				a0 = mem64[stack + frame.l0]
 				a1 := r_s0
-				a2 = mem64[stack + frame.l11]
+				a2 = mem64[stack + frame.l12]
 				a3 := r_s4
 				invoke _check_buffer
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				goto .L256
-				.L254:
-				// @loc program_bindings.hydro:503
-				addr_stack @t0, frame.l6
+				goto .L258
+				.L256:
+				// @loc program_bindings.hydro:507
+				addr_stack @t0, frame.l7
 				t0 = mem32[t0]
 				if t0 == 0 then
-					// @loc program_bindings.hydro:504
+					// @loc program_bindings.hydro:508
 					a0 = mem64[stack + frame.l0]
-					addr_stack @t0, frame.l6
+					addr_stack @t0, frame.l7
 					a1 := t0
 					a2 := r_s4
 					invoke _device_caps
 					t0 := r0
 					t0 = sext32(t0)
 					r_s1 := t0
-					// @loc program_bindings.hydro:505
+					// @loc program_bindings.hydro:509
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L242
+						goto .L244
 					end
 				end
-				// @loc program_bindings.hydro:507
+				// @loc program_bindings.hydro:511
 				a0 = mem64[stack + frame.l0]
-				addr_stack @t0, frame.l6
+				addr_stack @t0, frame.l7
 				a1 := t0
 				a2 := r_s0
-				a3 = mem64[stack + frame.l11]
+				a3 = mem64[stack + frame.l12]
 				t0 := r_s4
 				if_abi win64_x64
 					mov [rsp + 32], @t0
@@ -6286,15 +6328,15 @@ contract _hydro_cb_124
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc program_bindings.hydro:508
+				// @loc program_bindings.hydro:512
 				if r_s1 ~= 0 then
 					r0 := r_s1
-					goto .L242
+					goto .L244
 				end
-				// @loc program_bindings.hydro:509
+				// @loc program_bindings.hydro:513
 				a0 = mem64[stack + frame.l0]
 				a1 := r_s0
-				addr_stack @t0, frame.l8
+				addr_stack @t0, frame.l9
 				a2 := t0
 				t0 = mem64[stack + frame.l1]
 				t0 = mem32[t0 + 100]
@@ -6315,55 +6357,55 @@ contract _hydro_cb_124
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				.L256:
-				// @loc program_bindings.hydro:511
+				.L258:
+				// @loc program_bindings.hydro:515
 				if r_s1 ~= 0 then
 					r0 := r_s1
-					goto .L242
+					goto .L244
 				end
-				// @loc program_bindings.hydro:512
+				// @loc program_bindings.hydro:516
 				t0 := r_s3
 				t0:32 += 1
 				r_s3 := t0
-				goto .L243
-				.L244:
-				// @loc program_bindings.hydro:515
-				t0 = mem64[stack + frame.l5]
+				goto .L245
+				.L246:
+				// @loc program_bindings.hydro:519
+				t0 = mem64[stack + frame.l6]
 				t0 = mem64[t0 + 16]
-				mem64[stack + frame.l15] = t0
-				// @loc program_bindings.hydro:516
+				mem64[stack + frame.l16] = t0
+				// @loc program_bindings.hydro:520
 				r_s3 = 0
-				// @loc program_bindings.hydro:517
-				.L257:
-				t0 = mem64[stack + frame.l5]
+				// @loc program_bindings.hydro:521
+				.L259:
+				t0 = mem64[stack + frame.l6]
 				t0 = mem32[t0 + 48]
 				if r_s3 >=u t0 then
-					goto .L258
+					goto .L260
 				end
-				// @loc program_bindings.hydro:518
+				// @loc program_bindings.hydro:522
 				t0 := r_s3
 				t1 = 40
 				t0 *= t1
-				t1 = mem64[stack + frame.l15]
+				t1 = mem64[stack + frame.l16]
 				t0 += t1
 				r_s1 := t0
-				// @loc program_bindings.hydro:519
+				// @loc program_bindings.hydro:523
 				t0 = mem32[r_s1 + 28]
 				t1 = 2
 				t0:32 &= t1:32
 				if t0 == 0 then
-					// @loc program_bindings.hydro:520
+					// @loc program_bindings.hydro:524
 					t0 = 0
-					mem64[stack + frame.l17] = t0
-					// @loc program_bindings.hydro:521
+					mem64[stack + frame.l18] = t0
+					// @loc program_bindings.hydro:525
 					r_s0 = 0
-					// @loc program_bindings.hydro:522
-					.L259:
-					t0 = mem64[stack + frame.l3]
+					// @loc program_bindings.hydro:526
+					.L261:
+					t0 = mem64[stack + frame.l4]
 					if r_s0 >=u t0 then
-						goto .L260
+						goto .L262
 					end
-					// @loc program_bindings.hydro:523
+					// @loc program_bindings.hydro:527
 					t0 := r_s0
 					t0 <<= 5
 					t1 := r_s2
@@ -6371,7 +6413,7 @@ contract _hydro_cb_124
 					t0 = mem32[t0]
 					t1 = mem32[r_s1]
 					if t0 ~= t1 then
-						goto .L261
+						goto .L263
 					end
 					t0 := r_s0
 					t0 <<= 5
@@ -6380,25 +6422,25 @@ contract _hydro_cb_124
 					t0 = mem32[t0 + 8]
 					t1 = mem32[r_s1 + 4]
 					if t0 ~= t1 then
-						goto .L261
+						goto .L263
 					end
-					t0 = mem64[stack + frame.l17]
+					t0 = mem64[stack + frame.l18]
 					t0:32 += 1
-					mem64[stack + frame.l17] = t0
-					.L261:
-					// @loc program_bindings.hydro:524
+					mem64[stack + frame.l18] = t0
+					.L263:
+					// @loc program_bindings.hydro:528
 					t0 := r_s0
 					t0:32 += 1
 					r_s0 := t0
-					goto .L259
-					.L260:
-					// @loc program_bindings.hydro:526
-					a0 = mem64[stack + frame.l5]
+					goto .L261
+					.L262:
+					// @loc program_bindings.hydro:530
+					a0 = mem64[stack + frame.l6]
 					a1 := r_s1
 					invoke _length
 					t0:32 := r0:32
 					t1 := t0
-					t0 = mem64[stack + frame.l17]
+					t0 = mem64[stack + frame.l18]
 					if t0 ~= t1 then
 						t0 = mem32[r_s1]
 						mem64[stack + frame.e0] = t0
@@ -6418,27 +6460,27 @@ contract _hydro_cb_124
 						invoke _fail
 						t0 := r0
 						t0 = sext32(t0)
-						.L262:
+						.L264:
 						r0 := t0
-						goto .L242
+						goto .L244
 					end
 				end
-				// @loc program_bindings.hydro:528
+				// @loc program_bindings.hydro:532
 				t0 := r_s3
 				t0:32 += 1
 				r_s3 := t0
-				goto .L257
-				.L258:
-				// @loc program_bindings.hydro:530
+				goto .L259
+				.L260:
+				// @loc program_bindings.hydro:534
 				r0 = 0
-				.L242:
+				.L244:
 			end
 			ret
 		end
 
-	// @hydro-local _adjust address u64 program_bindings.hydro 533 2 0 0 8 7
-	// @hydro-local _adjust offset u64 program_bindings.hydro 533 2 1 0 8 7
-	// @loc program_bindings.hydro:533
+	// @hydro-local _adjust address u64 program_bindings.hydro 537 2 0 0 8 7
+	// @hydro-local _adjust offset u64 program_bindings.hydro 537 2 1 0 8 7
+	// @loc program_bindings.hydro:537
 	align 4
 	_adjust:
 		do
@@ -6446,42 +6488,42 @@ contract _hydro_cb_124
 			let r0 @ abi.ret0, r1 @ abi.ret1
 			let t0 @ abi.t0, t1 @ abi.t1
 			let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-			// @loc program_bindings.hydro:534
+			// @loc program_bindings.hydro:538
 			if r_s5 == 0 then
 				r0 = 0
-				goto .L263
+				goto .L265
 			end
-			// @loc program_bindings.hydro:535
+			// @loc program_bindings.hydro:539
 			t0 := r_s5
 			t0 += r_s6
 			r0 := t0
-			.L263:
+			.L265:
 			ret
 		end
 
-	// @hydro-local write_bindings dev const*bt.Device program_bindings.hydro 540 0 0 24 8 3
-	// @hydro-local write_bindings layout const*bt.BindingLayout program_bindings.hydro 540 1 1 0 8 7
-	// @hydro-local write_bindings storage const*bt.Buffer program_bindings.hydro 540 1 2 0 8 7
-	// @hydro-local write_bindings items const*bt.BindingItem program_bindings.hydro 540 0 0 32 8 3
-	// @hydro-local write_bindings item_count u32 program_bindings.hydro 540 0 0 40 4 3
-	// @hydro-local write_bindings out_table *bt.BindingTable program_bindings.hydro 540 0 0 48 8 3
-	// @hydro-local write_bindings diag *bt.ValidationDiag program_bindings.hydro 540 0 0 56 8 3
-	// @hydro-local write_bindings status i32 program_bindings.hydro 544 1 3 0 4 6
-	// @hydro-local write_bindings check bt.BindingLayout program_bindings.hydro 546 0 0 120 104 2
-	// @hydro-local write_bindings size u64 program_bindings.hydro 550 0 0 64 8 2
-	// @hydro-local write_bindings last u64 program_bindings.hydro 553 1 0 0 8 6
-	// @hydro-local write_bindings words *u64 program_bindings.hydro 557 1 4 0 8 6
-	// @hydro-local write_bindings pos u64 program_bindings.hydro 558 1 0 0 8 6
-	// @hydro-local write_bindings i u32 program_bindings.hydro 563 0 0 72 4 2
-	// @hydro-local write_bindings item const*bt.BindingItem program_bindings.hydro 565 1 0 0 8 6
-	// @hydro-local write_bindings slot u32 program_bindings.hydro 566 0 0 80 4 2
-	// @hydro-local write_bindings view const*bt.BufferView program_bindings.hydro 568 0 0 88 8 2
-	// @hydro-local write_bindings base u64 program_bindings.hydro 569 0 0 96 8 2
-	// @hydro-local write_bindings stride u64 program_bindings.hydro 575 0 0 104 8 2
-	// @hydro-local write_bindings offset u64 program_bindings.hydro 576 0 0 112 8 2
-	// @hydro-local write_bindings dst bt.Buffer program_bindings.hydro 577 0 0 224 48 2
-	// @hydro-local write_bindings gen u32 program_bindings.hydro 583 1 0 0 4 6
-	// @loc program_bindings.hydro:540
+	// @hydro-local write_bindings dev const*bt.Device program_bindings.hydro 544 0 0 24 8 3
+	// @hydro-local write_bindings layout const*bt.BindingLayout program_bindings.hydro 544 1 2 0 8 7
+	// @hydro-local write_bindings storage const*bt.Buffer program_bindings.hydro 544 1 1 0 8 7
+	// @hydro-local write_bindings items const*bt.BindingItem program_bindings.hydro 544 0 0 32 8 3
+	// @hydro-local write_bindings item_count u32 program_bindings.hydro 544 0 0 40 4 3
+	// @hydro-local write_bindings out_table *bt.BindingTable program_bindings.hydro 544 0 0 48 8 3
+	// @hydro-local write_bindings diag *bt.ValidationDiag program_bindings.hydro 544 0 0 56 8 3
+	// @hydro-local write_bindings status i32 program_bindings.hydro 548 1 3 0 4 6
+	// @hydro-local write_bindings check bt.BindingLayout program_bindings.hydro 550 0 0 120 104 2
+	// @hydro-local write_bindings size u64 program_bindings.hydro 554 0 0 64 8 2
+	// @hydro-local write_bindings last u64 program_bindings.hydro 557 1 0 0 8 6
+	// @hydro-local write_bindings words *u64 program_bindings.hydro 561 1 4 0 8 6
+	// @hydro-local write_bindings pos u64 program_bindings.hydro 562 1 0 0 8 6
+	// @hydro-local write_bindings i u32 program_bindings.hydro 567 0 0 72 4 2
+	// @hydro-local write_bindings item const*bt.BindingItem program_bindings.hydro 569 1 0 0 8 6
+	// @hydro-local write_bindings slot u32 program_bindings.hydro 570 0 0 80 4 2
+	// @hydro-local write_bindings view const*bt.BufferView program_bindings.hydro 572 0 0 88 8 2
+	// @hydro-local write_bindings base u64 program_bindings.hydro 573 0 0 96 8 2
+	// @hydro-local write_bindings stride u64 program_bindings.hydro 579 0 0 104 8 2
+	// @hydro-local write_bindings offset u64 program_bindings.hydro 580 0 0 112 8 2
+	// @hydro-local write_bindings dst bt.Buffer program_bindings.hydro 581 0 0 224 48 2
+	// @hydro-local write_bindings gen u32 program_bindings.hydro 587 1 0 0 4 6
+	// @loc program_bindings.hydro:544
 	align 4
 	write_bindings:
 		do
@@ -6507,52 +6549,52 @@ contract _hydro_cb_124
 				t0 = mem64[t1 + 8]
 				mem64[stack + frame.l6] = t0
 				mem64[stack + frame.l0] = a0
-				r_s1 := a1
-				r_s2 := a2
+				r_s2 := a1
+				r_s1 := a2
 				mem64[stack + frame.l3] = a3
-				// @loc program_bindings.hydro:541
+				// @loc program_bindings.hydro:545
 				t0 = mem64[stack + frame.l0]
 				if t0 == 0 then
-					goto .L266
+					goto .L268
 				end
-				if r_s2 == 0 then
-					goto .L266
+				if r_s1 == 0 then
+					goto .L268
 				end
 				t0 = mem64[stack + frame.l5]
 				if t0 == 0 then
-					goto .L266
+					goto .L268
 				end
-				if r_s1 == 0 then
-					goto .L266
+				if r_s2 == 0 then
+					goto .L268
 				end
-				t0 = mem32[r_s1]
+				t0 = mem32[r_s2]
 				movi @t1, 1397179970
 				if t0 ~= t1 then
-					goto .L266
+					goto .L268
 				end
-				t0 = mem32[r_s1 + 4]
+				t0 = mem32[r_s2 + 4]
 				if t0 ~= 1 then
-					goto .L266
+					goto .L268
 				end
-				t0 = mem32[r_s1 + 12]
+				t0 = mem32[r_s2 + 12]
 				if t0 == 1 then
-					goto .L267
+					goto .L269
 				end
-				t0 = mem32[r_s1 + 12]
+				t0 = mem32[r_s2 + 12]
 				if t0 ~= 2 then
-					goto .L266
+					goto .L268
 				end
-				.L267:
-				t0 = mem32[r_s1 + 8]
+				.L269:
+				t0 = mem32[r_s2 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 40]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					goto .L265
+					goto .L267
 				end
-				.L266:
+				.L268:
 				a0 = mem64[stack + frame.l6]
 				movi @a1, 18446744073709551615
 				a2 = 31
@@ -6569,11 +6611,11 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L268:
+				.L270:
 				r0 := t0
-				goto .L264
-				.L265:
-				// @loc program_bindings.hydro:542
+				goto .L266
+				.L267:
+				// @loc program_bindings.hydro:546
 				t0 = mem64[stack + frame.l5]
 				t0 = mem32[t0 + 60]
 				t0:32 &= 1
@@ -6593,18 +6635,18 @@ contract _hydro_cb_124
 						mov x4, @t0
 					end
 					invoke _fail
-					goto .L264
+					goto .L266
 				end
-				// @loc program_bindings.hydro:543
+				// @loc program_bindings.hydro:547
 				t0 = mem64[stack + frame.l3]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l4]
 				if t0 == 0 then
-					goto .L269
+					goto .L271
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 == 0 then
-					goto .L270
+					goto .L272
 				end
 				t0 = mem64[stack + frame.l4]
 				mem64[stack + frame.e1] = t0
@@ -6618,9 +6660,9 @@ contract _hydro_cb_124
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 <=u t1 then
-					goto .L269
+					goto .L271
 				end
-				.L270:
+				.L272:
 				a0 = mem64[stack + frame.l6]
 				movi @a1, 18446744073709551615
 				a2 = 27
@@ -6637,13 +6679,13 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L271:
+				.L273:
 				r0 := t0
-				goto .L264
-				.L269:
-				// @loc program_bindings.hydro:544
+				goto .L266
+				.L271:
+				// @loc program_bindings.hydro:548
 				a0 = mem64[stack + frame.l0]
-				t0 := r_s2
+				t0 := r_s1
 				t0 += 32
 				a1 := t0
 				a2 = 1
@@ -6652,16 +6694,16 @@ contract _hydro_cb_124
 				t0 := r0
 				t0 = sext32(t0)
 				r_s3 := t0
-				// @loc program_bindings.hydro:545
+				// @loc program_bindings.hydro:549
 				if r_s3 ~= 0 then
 					r0 := r_s3
-					goto .L264
+					goto .L266
 				end
-				// @loc program_bindings.hydro:546
-				// @loc program_bindings.hydro:547
+				// @loc program_bindings.hydro:550
+				// @loc program_bindings.hydro:551
 				a0 = mem64[stack + frame.l0]
 				a1 = 0
-				t0 = mem64[r_s1 + 88]
+				t0 = mem64[r_s2 + 88]
 				a2 := t0
 				addr_stack @t0, frame.l8
 				a3 := t0
@@ -6677,13 +6719,13 @@ contract _hydro_cb_124
 				t0 := r0
 				t0 = sext32(t0)
 				r_s3 := t0
-				// @loc program_bindings.hydro:548
+				// @loc program_bindings.hydro:552
 				if r_s3 ~= 0 then
 					r0 := r_s3
-					goto .L264
+					goto .L266
 				end
-				// @loc program_bindings.hydro:549
-				a0 := r_s1
+				// @loc program_bindings.hydro:553
+				a0 := r_s2
 				addr_stack @t0, frame.l8
 				a1 := t0
 				invoke layouts_compatible
@@ -6705,22 +6747,22 @@ contract _hydro_cb_124
 					invoke _fail
 					t0 := r0
 					t0 = sext32(t0)
-					.L272:
+					.L274:
 					r0 := t0
-					goto .L264
+					goto .L266
 				end
-				// @loc program_bindings.hydro:550
-				t0 = mem64[r_s1 + 48]
+				// @loc program_bindings.hydro:554
+				t0 = mem64[r_s2 + 48]
 				mem64[stack + frame.l9] = t0
-				// @loc program_bindings.hydro:551
-				t0 = mem64[r_s2 + 16]
+				// @loc program_bindings.hydro:555
+				t0 = mem64[r_s1 + 16]
 				t1 = mem64[stack + frame.l9]
 				if t0 <u t1 then
 					a0 = mem64[stack + frame.l6]
 					movi @a1, 18446744073709551611
 					a2 = 19
 					a3 = mem64[stack + frame.l9]
-					t0 = mem64[r_s2 + 16]
+					t0 = mem64[r_s1 + 16]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -6729,32 +6771,32 @@ contract _hydro_cb_124
 						mov x4, @t0
 					end
 					invoke _fail
-					goto .L264
+					goto .L266
 				end
-				// @loc program_bindings.hydro:552
-				t0 = mem64[r_s2 + 8]
+				// @loc program_bindings.hydro:556
+				t0 = mem64[r_s1 + 8]
 				if t0 == 0 then
-					goto .L274
+					goto .L276
 				end
-				t0 = mem64[r_s2 + 8]
-				t1 = mem64[r_s2]
+				t0 = mem64[r_s1 + 8]
+				t1 = mem64[r_s1]
 				t0 |= t1
 				mem64[stack + frame.e0] = t0
-				t0 = mem32[r_s1 + 44]
+				t0 = mem32[r_s2 + 44]
 				t0 -= 1
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 &= t1
 				if t0 == 0 then
-					goto .L273
+					goto .L275
 				end
-				.L274:
+				.L276:
 				a0 = mem64[stack + frame.l6]
 				movi @a1, 18446744073709551615
 				a2 = 15
-				t0 = mem64[r_s2 + 8]
+				t0 = mem64[r_s1 + 8]
 				a3 := t0
-				t0 = mem32[r_s1 + 44]
+				t0 = mem32[r_s2 + 44]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -6763,27 +6805,27 @@ contract _hydro_cb_124
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L264
-				.L273:
-				// @loc program_bindings.hydro:553
+				goto .L266
+				.L275:
+				// @loc program_bindings.hydro:557
 				movi @t0, 18446744073709551615
 				t1 = mem64[stack + frame.l9]
 				t0 -= t1
 				r_s0 := t0
-				// @loc program_bindings.hydro:554
-				t0 = mem64[r_s2 + 8]
+				// @loc program_bindings.hydro:558
+				t0 = mem64[r_s1 + 8]
 				if t0 >u r_s0 then
-					goto .L276
+					goto .L278
 				end
-				t0 = mem64[r_s2]
+				t0 = mem64[r_s1]
 				if t0 >u r_s0 then
-					goto .L276
+					goto .L278
 				end
-				t0 = mem64[r_s2 + 24]
+				t0 = mem64[r_s1 + 24]
 				if t0 <=u r_s0 then
-					goto .L275
+					goto .L277
 				end
-				.L276:
+				.L278:
 				a0 = mem64[stack + frame.l6]
 				movi @a1, 18446744073709551611
 				a2 = 21
@@ -6797,14 +6839,16 @@ contract _hydro_cb_124
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L264
-				.L275:
-				// @loc program_bindings.hydro:555
+				goto .L266
+				.L277:
+				// @loc program_bindings.hydro:559
 				a0 = mem64[stack + frame.l0]
-				a1 := r_s1
-				a2 = mem64[stack + frame.l3]
-				a3 = mem64[stack + frame.l4]
-				t0 = mem64[stack + frame.l6]
+				a1 := r_s2
+				t0 := r_s1
+				t0 += 32
+				a2 := t0
+				a3 = mem64[stack + frame.l3]
+				t0 = mem64[stack + frame.l4]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -6812,73 +6856,81 @@ contract _hydro_cb_124
 				elseif_arch aarch64
 					mov x4, @t0
 				end
+				t0 = mem64[stack + frame.l6]
+				if_abi win64_x64
+					mov [rsp + 40], @t0
+				elseif_arch x86_64
+					mov r9, @t0
+				elseif_arch aarch64
+					mov x5, @t0
+				end
 				invoke _preflight
 				t0 := r0
 				t0 = sext32(t0)
 				r_s3 := t0
-				// @loc program_bindings.hydro:556
+				// @loc program_bindings.hydro:560
 				if r_s3 ~= 0 then
 					r0 := r_s3
-					goto .L264
+					goto .L266
 				end
-				// @loc program_bindings.hydro:557
-				t0 = mem64[r_s2 + 8]
+				// @loc program_bindings.hydro:561
+				t0 = mem64[r_s1 + 8]
 				r_s4 := t0
-				// @loc program_bindings.hydro:558
+				// @loc program_bindings.hydro:562
 				r_s0 = 0
-				// @loc program_bindings.hydro:559
-				.L277:
+				// @loc program_bindings.hydro:563
+				.L279:
 				t0 = mem64[stack + frame.l9]
 				t0 >>= 3
 				if r_s0 >=u t0 then
-					goto .L278
+					goto .L280
 				end
-				// @loc program_bindings.hydro:560
+				// @loc program_bindings.hydro:564
 				t0 = 0
 				mem64[r_s4 + r_s0 * 8] = t0
-				// @loc program_bindings.hydro:561
+				// @loc program_bindings.hydro:565
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L277
-				.L278:
-				// @loc program_bindings.hydro:563
+				goto .L279
+				.L280:
+				// @loc program_bindings.hydro:567
 				t0 = 0
 				mem64[stack + frame.l13] = t0
-				// @loc program_bindings.hydro:564
-				.L279:
+				// @loc program_bindings.hydro:568
+				.L281:
 				t0 = mem64[stack + frame.l13]
 				t1 = mem64[stack + frame.l4]
 				if t0 >=u t1 then
-					goto .L280
+					goto .L282
 				end
-				// @loc program_bindings.hydro:565
+				// @loc program_bindings.hydro:569
 				t0 = mem64[stack + frame.l13]
 				t0 <<= 5
 				t1 = mem64[stack + frame.l3]
 				t0 += t1
 				r_s0 := t0
-				// @loc program_bindings.hydro:566
+				// @loc program_bindings.hydro:570
 				t0 = mem32[r_s0]
 				t1 = mem32[r_s0 + 4]
 				t0:32 += t1:32
 				mem64[stack + frame.l15] = t0
-				// @loc program_bindings.hydro:567
+				// @loc program_bindings.hydro:571
 				t0 = mem32[r_s0 + 8]
 				mem64[stack + frame.e0] = t0
 				if t0 == 1 then
-					goto .L282
+					goto .L284
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= 2 then
-					goto .L281
+					goto .L283
 				end
-				.L282:
-				// @loc program_bindings.hydro:568
+				.L284:
+				// @loc program_bindings.hydro:572
 				t0 = mem64[r_s0 + 16]
 				mem64[stack + frame.l16] = t0
-				// @loc program_bindings.hydro:569
-				t0 = mem32[r_s1 + 56]
+				// @loc program_bindings.hydro:573
+				t0 = mem32[r_s2 + 56]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l15]
 				t0 <<= 5
@@ -6887,7 +6939,7 @@ contract _hydro_cb_124
 				t0 += t1
 				t0 >>= 3
 				mem64[stack + frame.l17] = t0
-				// @loc program_bindings.hydro:570
+				// @loc program_bindings.hydro:574
 				t0 <<= 3
 				t1 := r_s4
 				t0 += t1
@@ -6900,15 +6952,15 @@ contract _hydro_cb_124
 				t0 = mem64[stack + frame.e1]
 				if t0 == 0 then
 					t0 = 0
-					goto .L283
+					goto .L285
 				end
 				t0 = mem64[stack + frame.e1]
 				t1 = mem64[stack + frame.e2]
 				t0 += t1
-				.L283:
+				.L285:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc program_bindings.hydro:571
+				// @loc program_bindings.hydro:575
 				t0 = mem64[stack + frame.l17]
 				t0 += 1
 				t0 <<= 3
@@ -6923,15 +6975,15 @@ contract _hydro_cb_124
 				t0 = mem64[stack + frame.e1]
 				if t0 == 0 then
 					t0 = 0
-					goto .L284
+					goto .L286
 				end
 				t0 = mem64[stack + frame.e1]
 				t1 = mem64[stack + frame.e2]
 				t0 += t1
-				.L284:
+				.L286:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc program_bindings.hydro:572
+				// @loc program_bindings.hydro:576
 				t0 = mem64[stack + frame.l17]
 				t0 += 2
 				t0 <<= 3
@@ -6944,7 +6996,7 @@ contract _hydro_cb_124
 				t0 -= t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc program_bindings.hydro:573
+				// @loc program_bindings.hydro:577
 				t0 = mem64[stack + frame.l17]
 				t0 += 3
 				t0 <<= 3
@@ -6954,13 +7006,13 @@ contract _hydro_cb_124
 				t0 = mem32[r_s0 + 12]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				goto .L285
-				.L281:
-				// @loc program_bindings.hydro:575
-				t0 = mem32[r_s1 + 68]
+				goto .L287
+				.L283:
+				// @loc program_bindings.hydro:579
+				t0 = mem32[r_s2 + 68]
 				mem64[stack + frame.l18] = t0
-				// @loc program_bindings.hydro:576
-				t0 = mem32[r_s1 + 60]
+				// @loc program_bindings.hydro:580
+				t0 = mem32[r_s2 + 60]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l15]
 				t1 = mem64[stack + frame.l18]
@@ -6969,7 +7021,7 @@ contract _hydro_cb_124
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l19] = t0
-				// @loc program_bindings.hydro:577
+				// @loc program_bindings.hydro:581
 				addr_stack @t0, frame.l20
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -6980,19 +7032,19 @@ contract _hydro_cb_124
 				mem64[t1 + 24] = t0
 				mem64[t1 + 32] = t0
 				mem64[t1 + 40] = t0
-				t0 = mem64[r_s2]
+				t0 = mem64[r_s1]
 				mem64[stack + frame.e1] = t0
 				if t0 == 0 then
 					t0 = 0
-					goto .L286
+					goto .L288
 				end
 				t0 = mem64[stack + frame.e1]
 				t1 = mem64[stack + frame.l19]
 				t0 += t1
-				.L286:
+				.L288:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				t0 = mem64[r_s2 + 8]
+				t0 = mem64[r_s1 + 8]
 				t1 = mem64[stack + frame.l19]
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
@@ -7002,22 +7054,28 @@ contract _hydro_cb_124
 				t1 = mem64[stack + frame.e0]
 				t1 += 16
 				mem64[t1] = t0
-				t0 = mem64[r_s2 + 24]
+				t0 = mem64[r_s1 + 24]
 				t1 = mem64[stack + frame.l19]
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				t1 += 24
 				mem64[t1] = t0
-				t0 = mem32[r_s2 + 40]
+				t0 := r_s1
+				t0 += 32
+				t1 = mem64[stack + frame.e0]
+				t1 += 32
+				a0 = mem64[t0]
+				mem64[t1] = a0
+				t0 = mem32[r_s1 + 40]
 				t1 = mem64[stack + frame.e0]
 				t1 += 40
 				mem32[t1] = t0
-				// @loc program_bindings.hydro:578
+				// @loc program_bindings.hydro:582
 				a0 = mem64[stack + frame.l0]
 				a1 := r_s0
 				addr_stack @t0, frame.l20
 				a2 := t0
-				t0 = mem32[r_s1 + 100]
+				t0 = mem32[r_s2 + 100]
 				t1 = mem64[stack + frame.l15]
 				t0:32 -= t1:32
 				a3 := t0
@@ -7033,39 +7091,39 @@ contract _hydro_cb_124
 				t0 := r0
 				t0 = sext32(t0)
 				r_s3 := t0
-				// @loc program_bindings.hydro:579
+				// @loc program_bindings.hydro:583
 				if r_s3 ~= 0 then
 					r0 := r_s3
-					goto .L264
+					goto .L266
 				end
-				.L285:
-				// @loc program_bindings.hydro:581
+				.L287:
+				// @loc program_bindings.hydro:585
 				t0 = mem64[stack + frame.l13]
 				t0:32 += 1
 				mem64[stack + frame.l13] = t0
-				goto .L279
-				.L280:
-				// @loc program_bindings.hydro:583
+				goto .L281
+				.L282:
+				// @loc program_bindings.hydro:587
 				t0 = mem64[stack + frame.l5]
 				t0 = mem32[t0 + 12]
 				t0:32 += 1
 				r_s0 := t0
-				// @loc program_bindings.hydro:584
+				// @loc program_bindings.hydro:588
 				if r_s0 == 0 then
 					r_s0 = 1
 				end
-				// @loc program_bindings.hydro:585
+				// @loc program_bindings.hydro:589
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				a0 = 0
 				t0 = mem64[stack + frame.e0]
 				t1 = 112
-				.L287:
+				.L289:
 				mem64[t0] = a0
 				t0 += 8
 				t1 -= 8
 				if t1 >=u 8 then
-					goto .L287
+					goto .L289
 				end
 				movi @t0, 1397179970
 				t1 = mem64[stack + frame.e0]
@@ -7083,15 +7141,15 @@ contract _hydro_cb_124
 				t1 = mem64[stack + frame.e0]
 				t1 += 12
 				mem32[t1] = t0
-				t0 := r_s1
+				t0 := r_s2
 				t1 = mem64[stack + frame.e0]
 				t1 += 16
 				mem64[t1] = t0
-				t0 = mem64[r_s2]
+				t0 = mem64[r_s1]
 				t1 = mem64[stack + frame.e0]
 				t1 += 24
 				mem64[t1] = t0
-				t0 = mem64[r_s2 + 8]
+				t0 = mem64[r_s1 + 8]
 				t1 = mem64[stack + frame.e0]
 				t1 += 32
 				mem64[t1] = t0
@@ -7099,25 +7157,25 @@ contract _hydro_cb_124
 				t1 = mem64[stack + frame.e0]
 				t1 += 40
 				mem64[t1] = t0
-				t0 := r_s2
+				t0 := r_s1
 				t0 += 32
 				t1 = mem64[stack + frame.e0]
 				t1 += 48
 				a0 = mem64[t0]
 				mem64[t1] = a0
-				t0 = mem32[r_s1 + 12]
+				t0 = mem32[r_s2 + 12]
 				t1 = mem64[stack + frame.e0]
 				t1 += 56
 				mem32[t1] = t0
-				t0 = mem32[r_s1 + 24]
+				t0 = mem32[r_s2 + 24]
 				t1 = mem64[stack + frame.e0]
 				t1 += 64
 				mem32[t1] = t0
-				t0 = mem32[r_s1 + 28]
+				t0 = mem32[r_s2 + 28]
 				t1 = mem64[stack + frame.e0]
 				t1 += 68
 				mem32[t1] = t0
-				t0 = mem32[r_s1 + 32]
+				t0 = mem32[r_s2 + 32]
 				t1 = mem64[stack + frame.e0]
 				t1 += 72
 				mem32[t1] = t0
@@ -7125,31 +7183,31 @@ contract _hydro_cb_124
 				t1 = mem64[stack + frame.e0]
 				t1 += 76
 				mem32[t1] = t0
-				t0 = mem32[r_s1 + 56]
+				t0 = mem32[r_s2 + 56]
 				t1 = mem64[stack + frame.e0]
 				t1 += 80
 				mem32[t1] = t0
-				t0 = mem32[r_s1 + 60]
+				t0 = mem32[r_s2 + 60]
 				t1 = mem64[stack + frame.e0]
 				t1 += 84
 				mem32[t1] = t0
-				t0 = mem64[r_s1 + 72]
+				t0 = mem64[r_s2 + 72]
 				t1 = mem64[stack + frame.e0]
 				t1 += 96
 				mem64[t1] = t0
-				t0 = mem64[r_s1 + 80]
+				t0 = mem64[r_s2 + 80]
 				t1 = mem64[stack + frame.e0]
 				t1 += 104
 				mem64[t1] = t0
-				// @loc program_bindings.hydro:593
+				// @loc program_bindings.hydro:597
 				r0 = 0
-				.L264:
+				.L266:
 			end
 			ret
 		end
 
-	// @hydro-local _valid_table table const*bt.BindingTable program_bindings.hydro 596 2 0 0 8 7
-	// @loc program_bindings.hydro:596
+	// @hydro-local _valid_table table const*bt.BindingTable program_bindings.hydro 600 2 0 0 8 7
+	// @loc program_bindings.hydro:600
 	align 4
 	_valid_table:
 		do
@@ -7157,7 +7215,7 @@ contract _hydro_cb_124
 			let r0 @ abi.ret0, r1 @ abi.ret1
 			let t0 @ abi.t0, t1 @ abi.t1
 			let r_s5 @ abi.arg0
-			// @loc program_bindings.hydro:597
+			// @loc program_bindings.hydro:601
 			t0 := r_s5
 			t1 = 0
 			if_arch aarch64
@@ -7169,7 +7227,7 @@ contract _hydro_cb_124
 				movzx @t0:32, r10b
 			end
 			if t0 == 0 then
-				goto .L291
+				goto .L293
 			end
 			t0 = mem32[r_s5]
 			movi @t1, 1397179970
@@ -7181,9 +7239,9 @@ contract _hydro_cb_124
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L291:
+			.L293:
 			if t0 == 0 then
-				goto .L290
+				goto .L292
 			end
 			t0 = mem32[r_s5 + 4]
 			t1 = 1
@@ -7195,9 +7253,9 @@ contract _hydro_cb_124
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L290:
+			.L292:
 			if t0 == 0 then
-				goto .L289
+				goto .L291
 			end
 			t0 = mem32[r_s5 + 12]
 			t1 = 0
@@ -7209,19 +7267,19 @@ contract _hydro_cb_124
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L289:
+			.L291:
 			r0 := t0
-			.L288:
+			.L290:
 			ret
 		end
 
-	// @hydro-local binding_table_view table const*bt.BindingTable program_bindings.hydro 600 1 0 0 8 7
-	// @hydro-local binding_table_view active_count u32 program_bindings.hydro 600 1 2 0 4 7
-	// @hydro-local binding_table_view dynamic_offset u64 program_bindings.hydro 600 1 1 0 8 7
-	// @hydro-local binding_table_view out_view *bt.BindingTable program_bindings.hydro 600 1 4 0 8 7
-	// @hydro-local binding_table_view diag *bt.ValidationDiag program_bindings.hydro 600 1 3 0 8 7
-	// @hydro-local binding_table_view result bt.BindingTable program_bindings.hydro 605 0 0 8 112 2
-	// @loc program_bindings.hydro:600
+	// @hydro-local binding_table_view table const*bt.BindingTable program_bindings.hydro 604 1 0 0 8 7
+	// @hydro-local binding_table_view active_count u32 program_bindings.hydro 604 1 2 0 4 7
+	// @hydro-local binding_table_view dynamic_offset u64 program_bindings.hydro 604 1 1 0 8 7
+	// @hydro-local binding_table_view out_view *bt.BindingTable program_bindings.hydro 604 1 4 0 8 7
+	// @hydro-local binding_table_view diag *bt.ValidationDiag program_bindings.hydro 604 1 3 0 8 7
+	// @hydro-local binding_table_view result bt.BindingTable program_bindings.hydro 609 0 0 8 112 2
+	// @loc program_bindings.hydro:604
 	align 4
 	binding_table_view:
 		do
@@ -7242,27 +7300,27 @@ contract _hydro_cb_124
 				r_s2:32 := a1:32
 				r_s1 := a2
 				r_s4 := a3
-				// @loc program_bindings.hydro:601
+				// @loc program_bindings.hydro:605
 				if r_s0 == 0 then
-					goto .L294
+					goto .L296
 				end
 				t0 = mem32[r_s0]
 				movi @t1, 1397179970
 				if t0 ~= t1 then
-					goto .L294
+					goto .L296
 				end
 				t0 = mem32[r_s0 + 4]
 				if t0 ~= 1 then
-					goto .L294
+					goto .L296
 				end
 				t0 = mem32[r_s0 + 12]
 				if t0 == 0 then
-					goto .L294
+					goto .L296
 				end
 				if r_s4 ~= 0 then
-					goto .L293
+					goto .L295
 				end
-				.L294:
+				.L296:
 				a0 := r_s3
 				movi @a1, 18446744073709551615
 				a2 = 32
@@ -7279,11 +7337,11 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L295:
+				.L297:
 				r0 := t0
-				goto .L292
-				.L293:
-				// @loc program_bindings.hydro:602
+				goto .L294
+				.L295:
+				// @loc program_bindings.hydro:606
 				t0 = mem32[r_s0 + 76]
 				if r_s2 >u t0 then
 					a0 := r_s3
@@ -7300,9 +7358,9 @@ contract _hydro_cb_124
 						mov x4, @t0
 					end
 					invoke _fail
-					goto .L292
+					goto .L294
 				end
-				// @loc program_bindings.hydro:603
+				// @loc program_bindings.hydro:607
 				t0 := r_s1
 				t0 &= 15
 				if t0 ~= 0 then
@@ -7319,21 +7377,21 @@ contract _hydro_cb_124
 						mov x4, @t0
 					end
 					invoke _fail
-					goto .L292
+					goto .L294
 				end
-				// @loc program_bindings.hydro:604
+				// @loc program_bindings.hydro:608
 				t0 = mem64[r_s0 + 40]
 				if r_s1 >u t0 then
-					goto .L297
+					goto .L299
 				end
 				t0 = mem64[r_s0 + 40]
 				if r_s1 ~= t0 then
-					goto .L296
+					goto .L298
 				end
 				if r_s2 == 0 then
-					goto .L296
+					goto .L298
 				end
-				.L297:
+				.L299:
 				a0 := r_s3
 				movi @a1, 18446744073709551615
 				a2 = 21
@@ -7347,34 +7405,34 @@ contract _hydro_cb_124
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L292
-				.L296:
-				// @loc program_bindings.hydro:605
+				goto .L294
+				.L298:
+				// @loc program_bindings.hydro:609
 				t0 := r_s0
 				addr_stack @t1, frame.l5
 				a1 = 112
-				.L298:
+				.L300:
 				a0 = mem64[t0]
 				mem64[t1] = a0
 				t0 += 8
 				t1 += 8
 				a1 -= 8
 				if a1 >=u 8 then
-					goto .L298
+					goto .L300
 				end
-				// @loc program_bindings.hydro:606
+				// @loc program_bindings.hydro:610
 				addr_stack @t0, frame.l5
 				t0 += 76
 				t1 := t0
 				t0 := r_s2
 				mem32[t1] = t0
-				// @loc program_bindings.hydro:607
+				// @loc program_bindings.hydro:611
 				addr_stack @t0, frame.l5
 				t0 += 88
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
-				// @loc program_bindings.hydro:608
+				// @loc program_bindings.hydro:612
 				addr_stack @t0, frame.l5
 				t0 += 60
 				mem64[stack + frame.e0] = t0
@@ -7386,7 +7444,7 @@ contract _hydro_cb_124
 				t0:32 &= t1:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc program_bindings.hydro:609
+				// @loc program_bindings.hydro:613
 				if r_s1 ~= 0 then
 					addr_stack @t0, frame.l5
 					t0 += 60
@@ -7398,31 +7456,31 @@ contract _hydro_cb_124
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 				end
-				// @loc program_bindings.hydro:610
+				// @loc program_bindings.hydro:614
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l5
 				t1 = mem64[stack + frame.e0]
 				a1 = 112
-				.L299:
+				.L301:
 				a0 = mem64[t0]
 				mem64[t1] = a0
 				t0 += 8
 				t1 += 8
 				a1 -= 8
 				if a1 >=u 8 then
-					goto .L299
+					goto .L301
 				end
-				// @loc program_bindings.hydro:611
+				// @loc program_bindings.hydro:615
 				r0 = 0
-				.L292:
+				.L294:
 			end
 			ret
 		end
 
-	// @hydro-local set_table_in_flight table *bt.BindingTable program_bindings.hydro 614 1 0 0 8 7
-	// @hydro-local set_table_in_flight in_flight u32 program_bindings.hydro 614 1 1 0 4 7
-	// @loc program_bindings.hydro:614
+	// @hydro-local set_table_in_flight table *bt.BindingTable program_bindings.hydro 618 1 0 0 8 7
+	// @hydro-local set_table_in_flight in_flight u32 program_bindings.hydro 618 1 1 0 4 7
+	// @loc program_bindings.hydro:618
 	align 4
 	set_table_in_flight:
 		do
@@ -7433,55 +7491,55 @@ contract _hydro_cb_124
 			frame save abi.lr, abi.s0, abi.s1, align 16
 				r_s0 := a0
 				r_s1:32 := a1:32
-				// @loc program_bindings.hydro:615
+				// @loc program_bindings.hydro:619
 				if r_s0 == 0 then
-					goto .L302
+					goto .L304
 				end
 				t0 = mem32[r_s0]
 				movi @t1, 1397179970
 				if t0 ~= t1 then
-					goto .L302
+					goto .L304
 				end
 				t0 = mem32[r_s0 + 4]
 				if t0 ~= 1 then
-					goto .L302
+					goto .L304
 				end
 				t0 = mem32[r_s0 + 12]
 				if t0 ~= 0 then
-					goto .L301
+					goto .L303
 				end
-				.L302:
+				.L304:
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L300
-				.L301:
-				// @loc program_bindings.hydro:616
+				goto .L302
+				.L303:
+				// @loc program_bindings.hydro:620
 				if r_s1 ~= 0 then
-					// @loc program_bindings.hydro:617
+					// @loc program_bindings.hydro:621
 					t0 = mem32[r_s0 + 60]
 					t0:32 |= 1
 					mem32[r_s0 + 60] = t0
 				else
-					// @loc program_bindings.hydro:619
+					// @loc program_bindings.hydro:623
 					t0 = mem32[r_s0 + 60]
 					movi @t1, 4294967294
 					t0:32 &= t1:32
 					mem32[r_s0 + 60] = t0
 				end
-				// @loc program_bindings.hydro:621
+				// @loc program_bindings.hydro:625
 				r0 = 0
-				.L300:
+				.L302:
 			end
 			ret
 		end
 
-	// @hydro-local validate_table_for_use dev const*bt.Device program_bindings.hydro 624 1 1 0 8 7
-	// @hydro-local validate_table_for_use table const*bt.BindingTable program_bindings.hydro 624 1 0 0 8 7
-	// @hydro-local validate_table_for_use expected_layout const*bt.BindingLayout program_bindings.hydro 624 1 3 0 8 7
-	// @hydro-local validate_table_for_use diag *bt.ValidationDiag program_bindings.hydro 624 1 2 0 8 7
-	// @hydro-local validate_table_for_use status i32 program_bindings.hydro 627 1 1 0 4 6
-	// @hydro-local validate_table_for_use layout const*bt.BindingLayout program_bindings.hydro 629 1 1 0 8 6
-	// @loc program_bindings.hydro:624
+	// @hydro-local validate_table_for_use dev const*bt.Device program_bindings.hydro 628 1 1 0 8 7
+	// @hydro-local validate_table_for_use table const*bt.BindingTable program_bindings.hydro 628 1 0 0 8 7
+	// @hydro-local validate_table_for_use expected_layout const*bt.BindingLayout program_bindings.hydro 628 1 3 0 8 7
+	// @hydro-local validate_table_for_use diag *bt.ValidationDiag program_bindings.hydro 628 1 2 0 8 7
+	// @hydro-local validate_table_for_use status i32 program_bindings.hydro 631 1 1 0 4 6
+	// @hydro-local validate_table_for_use layout const*bt.BindingLayout program_bindings.hydro 633 1 1 0 8 6
+	// @loc program_bindings.hydro:628
 	align 4
 	validate_table_for_use:
 		do
@@ -7494,24 +7552,24 @@ contract _hydro_cb_124
 				r_s0 := a1
 				r_s3 := a2
 				r_s2 := a3
-				// @loc program_bindings.hydro:625
+				// @loc program_bindings.hydro:629
 				if r_s0 == 0 then
-					goto .L305
+					goto .L307
 				end
 				t0 = mem32[r_s0]
 				movi @t1, 1397179970
 				if t0 ~= t1 then
-					goto .L305
+					goto .L307
 				end
 				t0 = mem32[r_s0 + 4]
 				if t0 ~= 1 then
-					goto .L305
+					goto .L307
 				end
 				t0 = mem32[r_s0 + 12]
 				if t0 ~= 0 then
-					goto .L304
+					goto .L306
 				end
-				.L305:
+				.L307:
 				a0 := r_s2
 				movi @a1, 18446744073709551615
 				a2 = 32
@@ -7528,20 +7586,20 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L306:
+				.L308:
 				r0 := t0
-				goto .L303
-				.L304:
-				// @loc program_bindings.hydro:626
+				goto .L305
+				.L306:
+				// @loc program_bindings.hydro:630
 				if r_s1 == 0 then
-					goto .L308
+					goto .L310
 				end
 				t0 = mem32[r_s1 + 40]
 				t1 = mem32[r_s0 + 8]
 				if t0 == t1 then
-					goto .L307
+					goto .L309
 				end
-				.L308:
+				.L310:
 				t0 = mem32[r_s0 + 8]
 				mem64[stack + frame.e0] = t0
 				a0 := r_s2
@@ -7560,11 +7618,11 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L309:
+				.L311:
 				r0 := t0
-				goto .L303
-				.L307:
-				// @loc program_bindings.hydro:627
+				goto .L305
+				.L309:
+				// @loc program_bindings.hydro:631
 				a0 := r_s1
 				t0 := r_s0
 				t0 += 48
@@ -7575,47 +7633,47 @@ contract _hydro_cb_124
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc program_bindings.hydro:628
+				// @loc program_bindings.hydro:632
 				if r_s1 ~= 0 then
 					r0 := r_s1
-					goto .L303
+					goto .L305
 				end
-				// @loc program_bindings.hydro:629
+				// @loc program_bindings.hydro:633
 				t0 = mem64[r_s0 + 16]
 				r_s1 := t0
-				// @loc program_bindings.hydro:630
+				// @loc program_bindings.hydro:634
 				if r_s1 == 0 then
-					goto .L311
+					goto .L313
 				end
 				t0 = mem32[r_s1]
 				movi @t1, 1397179970
 				if t0 ~= t1 then
-					goto .L311
+					goto .L313
 				end
 				t0 = mem32[r_s1 + 4]
 				if t0 ~= 1 then
-					goto .L311
+					goto .L313
 				end
 				t0 = mem32[r_s1 + 12]
 				if t0 == 1 then
-					goto .L312
+					goto .L314
 				end
 				t0 = mem32[r_s1 + 12]
 				if t0 ~= 2 then
-					goto .L311
+					goto .L313
 				end
-				.L312:
+				.L314:
 				t0 = mem32[r_s1 + 8]
 				t1 = mem32[r_s0 + 8]
 				if t0 ~= t1 then
-					goto .L311
+					goto .L313
 				end
 				t0 = mem32[r_s1 + 12]
 				t1 = mem32[r_s0 + 56]
 				if t0 == t1 then
-					goto .L310
+					goto .L312
 				end
-				.L311:
+				.L313:
 				a0 := r_s2
 				movi @a1, 18446744073709551615
 				a2 = 31
@@ -7632,32 +7690,32 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L313:
+				.L315:
 				r0 := t0
-				goto .L303
-				.L310:
-				// @loc program_bindings.hydro:631
+				goto .L305
+				.L312:
+				// @loc program_bindings.hydro:635
 				t0 = mem64[r_s0 + 96]
 				t1 = mem64[r_s1 + 72]
 				if t0 ~= t1 then
-					goto .L315
+					goto .L317
 				end
 				t0 = mem64[r_s0 + 104]
 				t1 = mem64[r_s1 + 80]
 				if t0 ~= t1 then
-					goto .L315
+					goto .L317
 				end
 				t0 = mem64[r_s0 + 40]
 				t1 = mem64[r_s1 + 48]
 				if t0 ~= t1 then
-					goto .L315
+					goto .L317
 				end
 				t0 = mem32[r_s0 + 76]
 				t1 = mem32[r_s1 + 20]
 				if t0 <=u t1 then
-					goto .L314
+					goto .L316
 				end
-				.L315:
+				.L317:
 				a0 := r_s2
 				movi @a1, 18446744073709551615
 				a2 = 31
@@ -7674,22 +7732,22 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L316:
+				.L318:
 				r0 := t0
-				goto .L303
-				.L314:
-				// @loc program_bindings.hydro:632
+				goto .L305
+				.L316:
+				// @loc program_bindings.hydro:636
 				t0 = mem32[r_s0 + 80]
 				t1 = mem32[r_s1 + 56]
 				if t0 ~= t1 then
-					goto .L318
+					goto .L320
 				end
 				t0 = mem32[r_s0 + 84]
 				t1 = mem32[r_s1 + 60]
 				if t0 == t1 then
-					goto .L317
+					goto .L319
 				end
-				.L318:
+				.L320:
 				a0 := r_s2
 				movi @a1, 18446744073709551615
 				a2 = 31
@@ -7706,27 +7764,27 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L319:
+				.L321:
 				r0 := t0
-				goto .L303
-				.L317:
-				// @loc program_bindings.hydro:633
+				goto .L305
+				.L319:
+				// @loc program_bindings.hydro:637
 				t0 = mem32[r_s0 + 64]
 				t1 = mem32[r_s1 + 24]
 				if t0 >u t1 then
-					goto .L321
+					goto .L323
 				end
 				t0 = mem32[r_s0 + 68]
 				t1 = mem32[r_s1 + 28]
 				if t0 >u t1 then
-					goto .L321
+					goto .L323
 				end
 				t0 = mem32[r_s0 + 72]
 				t1 = mem32[r_s1 + 32]
 				if t0 <=u t1 then
-					goto .L320
+					goto .L322
 				end
-				.L321:
+				.L323:
 				a0 := r_s2
 				movi @a1, 18446744073709551615
 				a2 = 31
@@ -7743,27 +7801,27 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L322:
+				.L324:
 				r0 := t0
-				goto .L303
-				.L320:
-				// @loc program_bindings.hydro:634
+				goto .L305
+				.L322:
+				// @loc program_bindings.hydro:638
 				t0 = mem32[r_s0 + 80]
 				t1 = mem64[r_s0 + 40]
 				if t0 >u t1 then
-					goto .L324
+					goto .L326
 				end
 				t0 = mem32[r_s0 + 84]
 				t1 = mem64[r_s0 + 40]
 				if t0 >u t1 then
-					goto .L324
+					goto .L326
 				end
 				t0 = mem32[r_s0 + 80]
 				t1 = mem32[r_s0 + 84]
 				if t0 <=u t1 then
-					goto .L323
+					goto .L325
 				end
-				.L324:
+				.L326:
 				a0 := r_s2
 				movi @a1, 18446744073709551615
 				a2 = 21
@@ -7778,15 +7836,15 @@ contract _hydro_cb_124
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L303
-				.L323:
-				// @loc program_bindings.hydro:635
+				goto .L305
+				.L325:
+				// @loc program_bindings.hydro:639
 				t0 = mem64[r_s0 + 40]
 				if t0 ~= 0 then
-					// @loc program_bindings.hydro:636
+					// @loc program_bindings.hydro:640
 					t0 = mem64[r_s0 + 32]
 					if t0 == 0 then
-						goto .L326
+						goto .L328
 					end
 					t0 = mem64[r_s0 + 32]
 					mem64[stack + frame.e0] = t0
@@ -7798,9 +7856,9 @@ contract _hydro_cb_124
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 <=u t1 then
-						goto .L325
+						goto .L327
 					end
-					.L326:
+					.L328:
 					a0 := r_s2
 					movi @a1, 18446744073709551611
 					a2 = 21
@@ -7815,52 +7873,52 @@ contract _hydro_cb_124
 						mov x4, @t0
 					end
 					invoke _fail
-					goto .L303
-					.L325:
-					// @loc program_bindings.hydro:637
-					t0 = mem64[r_s0 + 24]
-					if t0 == 0 then
-						goto .L327
-					end
-					t0 = mem64[r_s0 + 24]
-					mem64[stack + frame.e0] = t0
-					t0 = mem64[r_s0 + 40]
-					t0 -= 1
-					t1 := t0
-					movi @t0, 18446744073709551615
-					t0 -= t1
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					if t0 <=u t1 then
-						goto .L327
-					end
-					a0 := r_s2
-					movi @a1, 18446744073709551611
-					a2 = 21
-					t0 = mem64[r_s0 + 40]
-					a3 := t0
-					t0 = 0
-					if_abi win64_x64
-						mov [rsp + 32], @t0
-					elseif_arch x86_64
-						mov r8, @t0
-					elseif_arch aarch64
-						mov x4, @t0
-					end
-					invoke _fail
-					goto .L303
+					goto .L305
 					.L327:
+					// @loc program_bindings.hydro:641
+					t0 = mem64[r_s0 + 24]
+					if t0 == 0 then
+						goto .L329
+					end
+					t0 = mem64[r_s0 + 24]
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[r_s0 + 40]
+					t0 -= 1
+					t1 := t0
+					movi @t0, 18446744073709551615
+					t0 -= t1
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					if t0 <=u t1 then
+						goto .L329
+					end
+					a0 := r_s2
+					movi @a1, 18446744073709551611
+					a2 = 21
+					t0 = mem64[r_s0 + 40]
+					a3 := t0
+					t0 = 0
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
+					end
+					invoke _fail
+					goto .L305
+					.L329:
 				end
-				// @loc program_bindings.hydro:639
+				// @loc program_bindings.hydro:643
 				if r_s3 == 0 then
-					goto .L328
+					goto .L330
 				end
 				a0 := r_s1
 				a1 := r_s3
 				invoke layouts_compatible
 				t0:32 := r0:32
 				if t0 ~= 0 then
-					goto .L328
+					goto .L330
 				end
 				a0 := r_s2
 				movi @a1, 18446744073709551615
@@ -7878,13 +7936,13 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L329:
+				.L331:
 				r0 := t0
-				goto .L303
-				.L328:
-				// @loc program_bindings.hydro:640
+				goto .L305
+				.L330:
+				// @loc program_bindings.hydro:644
 				r0 = 0
-				.L303:
+				.L305:
 			end
 			ret
 		end
@@ -7893,11 +7951,11 @@ contract _hydro_cb_124
 
 	// @hydro-provenance v1
 	// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
-	// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=f807b43e9bee6b5bc2142c67e89a616a0a3c05297213ee15ae4d25a2b5701826
+	// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=049de887bdd47847f07808bb0bcd12187df2a049cd0384302ec1ccbaccd2ba39
 	// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=e5c3fb9e7c656c8bea5cb9892d8ab2ef7511a49028a58fb090d2295d98f06506
 	// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=46c083e0b26220fbf6be285298adc3794c71df342292587b4c16a53796b2b7ad
-	// @hydro-input kind=hydro path=std/bifrost/program_bindings.hydro ver=1.0.0 blake3=d76cf041942013263311cb0a4c15a02258408f7c27be0aaf73eec6f1b441750c
+	// @hydro-input kind=hydro path=std/bifrost/program_bindings.hydro ver=1.0.0 blake3=d649dfb2dcf27d83d4b969dd1acae2ef9eb9275fd8ec24ec3142bacbc6271594
 	// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=2877ad01b7aa828f3eb42d9d9ed49bf21be82668c1d4b0425fa8b5234294cefe
 	// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=bcf65ec906c5e72e39a6fe452eaefc64c7f956028b105f8b8de6c5419f4297b7
-	// @hydro-input kind=asm path=std/bifrost/views.asm ver=1.0.0 blake3=e88e5d53cb41a82ad66a697ecd58f89f2aafea4722629c273c7139300b983046
+	// @hydro-input kind=asm path=std/bifrost/views.asm ver=1.0.0 blake3=8703012707e26c4c526d50b2504bb66fc779853c1775c2b9944a2bac8d448bdf
 	// @hydro-provenance-end

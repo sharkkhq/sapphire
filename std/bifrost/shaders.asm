@@ -175,6 +175,12 @@ shader vertex basic_vs
 	end_shader
 end
 
+s8_basic_vs_STAGE = 1
+s8_basic_vs_NUM_BINDINGS = 0
+s8_basic_vs_NUM_BUFS = 0
+s8_basic_vs_NUM_TEXS = 0
+s8_basic_vs_NUM_UNIFORMS = 1
+s8_basic_vs_UNIFORM_WORDS = 64
 s8_basic_vs_u_BASE = 0
 s8_basic_vs_u_WORDS = 64
 s8_basic_vs_u_END = 64
@@ -195,6 +201,12 @@ shader fragment basic_fs
 	end_shader
 end
 
+s8_basic_fs_STAGE = 2
+s8_basic_fs_NUM_BINDINGS = 0
+s8_basic_fs_NUM_BUFS = 0
+s8_basic_fs_NUM_TEXS = 0
+s8_basic_fs_NUM_UNIFORMS = 0
+s8_basic_fs_UNIFORM_WORDS = 0
 shader vertex standard_vs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -400,6 +412,12 @@ shader vertex standard_vs
 	end_shader
 end
 
+s11_standard_vs_STAGE = 1
+s11_standard_vs_NUM_BINDINGS = 0
+s11_standard_vs_NUM_BUFS = 0
+s11_standard_vs_NUM_TEXS = 0
+s11_standard_vs_NUM_UNIFORMS = 1
+s11_standard_vs_UNIFORM_WORDS = 64
 s11_standard_vs_u_BASE = 0
 s11_standard_vs_u_WORDS = 64
 s11_standard_vs_u_END = 64
@@ -831,6 +849,12 @@ shader fragment physical_fs
 	end_shader
 end
 
+s11_physical_fs_STAGE = 2
+s11_physical_fs_NUM_BINDINGS = 0
+s11_physical_fs_NUM_BUFS = 0
+s11_physical_fs_NUM_TEXS = 0
+s11_physical_fs_NUM_UNIFORMS = 1
+s11_physical_fs_UNIFORM_WORDS = 64
 s11_physical_fs_u_BASE = 0
 s11_physical_fs_u_WORDS = 64
 s11_physical_fs_u_END = 64
@@ -1176,6 +1200,12 @@ shader fragment standard_fs
 	end_shader
 end
 
+s11_standard_fs_STAGE = 2
+s11_standard_fs_NUM_BINDINGS = 0
+s11_standard_fs_NUM_BUFS = 0
+s11_standard_fs_NUM_TEXS = 0
+s11_standard_fs_NUM_UNIFORMS = 1
+s11_standard_fs_UNIFORM_WORDS = 64
 s11_standard_fs_u_BASE = 0
 s11_standard_fs_u_WORDS = 64
 s11_standard_fs_u_END = 64
@@ -1268,6 +1298,12 @@ shader vertex sky_vs
 	end_shader
 end
 
+s6_sky_vs_STAGE = 1
+s6_sky_vs_NUM_BINDINGS = 0
+s6_sky_vs_NUM_BUFS = 0
+s6_sky_vs_NUM_TEXS = 0
+s6_sky_vs_NUM_UNIFORMS = 0
+s6_sky_vs_UNIFORM_WORDS = 0
 shader fragment sky_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -1359,6 +1395,12 @@ shader fragment sky_fs
 	end_shader
 end
 
+s6_sky_fs_STAGE = 2
+s6_sky_fs_NUM_BINDINGS = 0
+s6_sky_fs_NUM_BUFS = 0
+s6_sky_fs_NUM_TEXS = 0
+s6_sky_fs_NUM_UNIFORMS = 1
+s6_sky_fs_UNIFORM_WORDS = 64
 s6_sky_fs_u_BASE = 0
 s6_sky_fs_u_WORDS = 64
 s6_sky_fs_u_END = 64
@@ -1744,6 +1786,12 @@ shader vertex game_vs
 	end_shader
 end
 
+s7_game_vs_STAGE = 1
+s7_game_vs_NUM_BINDINGS = 0
+s7_game_vs_NUM_BUFS = 0
+s7_game_vs_NUM_TEXS = 0
+s7_game_vs_NUM_UNIFORMS = 1
+s7_game_vs_UNIFORM_WORDS = 64
 s7_game_vs_u_BASE = 0
 s7_game_vs_u_WORDS = 64
 s7_game_vs_u_END = 64
@@ -1764,6 +1812,12 @@ shader fragment game_fs
 	end_shader
 end
 
+s7_game_fs_STAGE = 2
+s7_game_fs_NUM_BINDINGS = 0
+s7_game_fs_NUM_BUFS = 0
+s7_game_fs_NUM_TEXS = 0
+s7_game_fs_NUM_UNIFORMS = 0
+s7_game_fs_UNIFORM_WORDS = 0
 shader fragment game_pick_fs
 	mrt 0, rgba
 	mrt 1, r32u
@@ -1790,6 +1844,12 @@ shader fragment game_pick_fs
 	end_shader
 end
 
+s12_game_pick_fs_STAGE = 2
+s12_game_pick_fs_NUM_BINDINGS = 0
+s12_game_pick_fs_NUM_BUFS = 0
+s12_game_pick_fs_NUM_TEXS = 0
+s12_game_pick_fs_NUM_UNIFORMS = 0
+s12_game_pick_fs_UNIFORM_WORDS = 0
 shader fragment pick_only_fs
 	mrt 0, r32u
 	v8 = bary(4)
@@ -1804,6 +1864,12 @@ shader fragment pick_only_fs
 	end_shader
 end
 
+s12_pick_only_fs_STAGE = 2
+s12_pick_only_fs_NUM_BINDINGS = 0
+s12_pick_only_fs_NUM_BUFS = 0
+s12_pick_only_fs_NUM_TEXS = 0
+s12_pick_only_fs_NUM_UNIFORMS = 0
+s12_pick_only_fs_UNIFORM_WORDS = 0
 shader vertex game_tex_vs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -2190,6 +2256,12 @@ shader vertex game_tex_vs
 	end_shader
 end
 
+s11_game_tex_vs_STAGE = 1
+s11_game_tex_vs_NUM_BINDINGS = 0
+s11_game_tex_vs_NUM_BUFS = 0
+s11_game_tex_vs_NUM_TEXS = 0
+s11_game_tex_vs_NUM_UNIFORMS = 1
+s11_game_tex_vs_UNIFORM_WORDS = 64
 s11_game_tex_vs_u_BASE = 0
 s11_game_tex_vs_u_WORDS = 64
 s11_game_tex_vs_u_END = 64
@@ -2289,10 +2361,19 @@ shader fragment game_tex_fs
 	end_shader
 end
 
+s11_game_tex_fs_STAGE = 2
+s11_game_tex_fs_NUM_BINDINGS = 1
+s11_game_tex_fs_NUM_BUFS = 0
+s11_game_tex_fs_NUM_TEXS = 1
+s11_game_tex_fs_NUM_UNIFORMS = 1
+s11_game_tex_fs_UNIFORM_WORDS = 64
 s11_game_tex_fs_u_BASE = 0
 s11_game_tex_fs_u_WORDS = 64
 s11_game_tex_fs_u_END = 64
 s11_game_tex_fs_tex0_SLOT = 0
+s11_game_tex_fs_tex0_KIND = 3
+s11_game_tex_fs_tex0_ACCESS = 1
+s11_game_tex_fs_tex0_SHAPE = 4
 shader fragment game_tex_pick_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -2398,10 +2479,19 @@ shader fragment game_tex_pick_fs
 	end_shader
 end
 
+s16_game_tex_pick_fs_STAGE = 2
+s16_game_tex_pick_fs_NUM_BINDINGS = 1
+s16_game_tex_pick_fs_NUM_BUFS = 0
+s16_game_tex_pick_fs_NUM_TEXS = 1
+s16_game_tex_pick_fs_NUM_UNIFORMS = 1
+s16_game_tex_pick_fs_UNIFORM_WORDS = 64
 s16_game_tex_pick_fs_u_BASE = 0
 s16_game_tex_pick_fs_u_WORDS = 64
 s16_game_tex_pick_fs_u_END = 64
 s16_game_tex_pick_fs_tex0_SLOT = 0
+s16_game_tex_pick_fs_tex0_KIND = 3
+s16_game_tex_pick_fs_tex0_ACCESS = 1
+s16_game_tex_pick_fs_tex0_SHAPE = 4
 shader fragment pick_only_tex_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -2496,10 +2586,19 @@ shader fragment pick_only_tex_fs
 	end_shader
 end
 
+s16_pick_only_tex_fs_STAGE = 2
+s16_pick_only_tex_fs_NUM_BINDINGS = 1
+s16_pick_only_tex_fs_NUM_BUFS = 0
+s16_pick_only_tex_fs_NUM_TEXS = 1
+s16_pick_only_tex_fs_NUM_UNIFORMS = 1
+s16_pick_only_tex_fs_UNIFORM_WORDS = 64
 s16_pick_only_tex_fs_u_BASE = 0
 s16_pick_only_tex_fs_u_WORDS = 64
 s16_pick_only_tex_fs_u_END = 64
 s16_pick_only_tex_fs_tex0_SLOT = 0
+s16_pick_only_tex_fs_tex0_KIND = 3
+s16_pick_only_tex_fs_tex0_ACCESS = 1
+s16_pick_only_tex_fs_tex0_SHAPE = 4
 struct TexDrawUniforms, layout=c
 	mvp: u32[16] // hydro: [16]f32
 	model: u32[12] // hydro: [12]f32
@@ -2984,6 +3083,12 @@ shader vertex standard_tex_vs
 	end_shader
 end
 
+s15_standard_tex_vs_STAGE = 1
+s15_standard_tex_vs_NUM_BINDINGS = 0
+s15_standard_tex_vs_NUM_BUFS = 0
+s15_standard_tex_vs_NUM_TEXS = 0
+s15_standard_tex_vs_NUM_UNIFORMS = 1
+s15_standard_tex_vs_UNIFORM_WORDS = 64
 s15_standard_tex_vs_u_BASE = 0
 s15_standard_tex_vs_u_WORDS = 64
 s15_standard_tex_vs_u_END = 64
@@ -3609,13 +3714,31 @@ shader fragment standard_tex_fs
 	end_shader
 end
 
+s15_standard_tex_fs_STAGE = 2
+s15_standard_tex_fs_NUM_BINDINGS = 4
+s15_standard_tex_fs_NUM_BUFS = 0
+s15_standard_tex_fs_NUM_TEXS = 4
+s15_standard_tex_fs_NUM_UNIFORMS = 1
+s15_standard_tex_fs_UNIFORM_WORDS = 64
 s15_standard_tex_fs_u_BASE = 0
 s15_standard_tex_fs_u_WORDS = 64
 s15_standard_tex_fs_u_END = 64
 s15_standard_tex_fs_tex0_SLOT = 0
+s15_standard_tex_fs_tex0_KIND = 3
+s15_standard_tex_fs_tex0_ACCESS = 1
+s15_standard_tex_fs_tex0_SHAPE = 4
 s15_standard_tex_fs_tex1_SLOT = 1
+s15_standard_tex_fs_tex1_KIND = 3
+s15_standard_tex_fs_tex1_ACCESS = 1
+s15_standard_tex_fs_tex1_SHAPE = 4
 s15_standard_tex_fs_tex2_SLOT = 2
+s15_standard_tex_fs_tex2_KIND = 3
+s15_standard_tex_fs_tex2_ACCESS = 1
+s15_standard_tex_fs_tex2_SHAPE = 4
 s15_standard_tex_fs_tex3_SLOT = 3
+s15_standard_tex_fs_tex3_KIND = 3
+s15_standard_tex_fs_tex3_ACCESS = 1
+s15_standard_tex_fs_tex3_SHAPE = 4
 shader vertex standard_inst_vs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -3878,10 +4001,19 @@ shader vertex standard_inst_vs
 	end_shader
 end
 
+s16_standard_inst_vs_STAGE = 1
+s16_standard_inst_vs_NUM_BINDINGS = 1
+s16_standard_inst_vs_NUM_BUFS = 0
+s16_standard_inst_vs_NUM_TEXS = 1
+s16_standard_inst_vs_NUM_UNIFORMS = 1
+s16_standard_inst_vs_UNIFORM_WORDS = 64
 s16_standard_inst_vs_u_BASE = 0
 s16_standard_inst_vs_u_WORDS = 64
 s16_standard_inst_vs_u_END = 64
 s16_standard_inst_vs_tex0_SLOT = 0
+s16_standard_inst_vs_tex0_KIND = 3
+s16_standard_inst_vs_tex0_ACCESS = 1
+s16_standard_inst_vs_tex0_SHAPE = 4
 shader fragment standard_multilight_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -4488,12 +4620,27 @@ shader fragment standard_multilight_fs
 	end_shader
 end
 
+s22_standard_multilight_fs_STAGE = 2
+s22_standard_multilight_fs_NUM_BINDINGS = 3
+s22_standard_multilight_fs_NUM_BUFS = 0
+s22_standard_multilight_fs_NUM_TEXS = 3
+s22_standard_multilight_fs_NUM_UNIFORMS = 1
+s22_standard_multilight_fs_UNIFORM_WORDS = 64
 s22_standard_multilight_fs_u_BASE = 0
 s22_standard_multilight_fs_u_WORDS = 64
 s22_standard_multilight_fs_u_END = 64
 s22_standard_multilight_fs_tex1_SLOT = 1
+s22_standard_multilight_fs_tex1_KIND = 3
+s22_standard_multilight_fs_tex1_ACCESS = 1
+s22_standard_multilight_fs_tex1_SHAPE = 4
 s22_standard_multilight_fs_lights_SLOT = 2
+s22_standard_multilight_fs_lights_KIND = 3
+s22_standard_multilight_fs_lights_ACCESS = 1
+s22_standard_multilight_fs_lights_SHAPE = 4
 s22_standard_multilight_fs_cascades_SLOT = 3
+s22_standard_multilight_fs_cascades_KIND = 3
+s22_standard_multilight_fs_cascades_ACCESS = 1
+s22_standard_multilight_fs_cascades_SHAPE = 4
 shader vertex shadow_depth_vs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -4673,10 +4820,19 @@ shader vertex shadow_depth_vs
 	end_shader
 end
 
+s15_shadow_depth_vs_STAGE = 1
+s15_shadow_depth_vs_NUM_BINDINGS = 1
+s15_shadow_depth_vs_NUM_BUFS = 0
+s15_shadow_depth_vs_NUM_TEXS = 1
+s15_shadow_depth_vs_NUM_UNIFORMS = 1
+s15_shadow_depth_vs_UNIFORM_WORDS = 64
 s15_shadow_depth_vs_u_BASE = 0
 s15_shadow_depth_vs_u_WORDS = 64
 s15_shadow_depth_vs_u_END = 64
 s15_shadow_depth_vs_transforms_SLOT = 0
+s15_shadow_depth_vs_transforms_KIND = 3
+s15_shadow_depth_vs_transforms_ACCESS = 1
+s15_shadow_depth_vs_transforms_SHAPE = 4
 shader fragment shadow_depth_fs
 	mrt 0, rgba32f
 	v4 = bary(0)
@@ -4693,6 +4849,12 @@ shader fragment shadow_depth_fs
 	end_shader
 end
 
+s15_shadow_depth_fs_STAGE = 2
+s15_shadow_depth_fs_NUM_BINDINGS = 0
+s15_shadow_depth_fs_NUM_BUFS = 0
+s15_shadow_depth_fs_NUM_TEXS = 0
+s15_shadow_depth_fs_NUM_UNIFORMS = 0
+s15_shadow_depth_fs_UNIFORM_WORDS = 0
 shader compute cull_cs, local=(64, 1, 1)
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -4803,13 +4965,31 @@ shader compute cull_cs, local=(64, 1, 1)
 	end_shader
 end
 
+s7_cull_cs_STAGE = 4
+s7_cull_cs_NUM_BINDINGS = 4
+s7_cull_cs_NUM_BUFS = 4
+s7_cull_cs_NUM_TEXS = 0
+s7_cull_cs_NUM_UNIFORMS = 1
+s7_cull_cs_UNIFORM_WORDS = 4
 s7_cull_cs_u_BASE = 0
 s7_cull_cs_u_WORDS = 4
 s7_cull_cs_u_END = 4
 s7_cull_cs_items_SLOT = 0
+s7_cull_cs_items_KIND = 2
+s7_cull_cs_items_ACCESS = 1
+s7_cull_cs_items_SHAPE = 1
 s7_cull_cs_out_cmds_SLOT = 1
+s7_cull_cs_out_cmds_KIND = 2
+s7_cull_cs_out_cmds_ACCESS = 2
+s7_cull_cs_out_cmds_SHAPE = 1
 s7_cull_cs_count_buf_SLOT = 2
+s7_cull_cs_count_buf_KIND = 2
+s7_cull_cs_count_buf_ACCESS = 3
+s7_cull_cs_count_buf_SHAPE = 1
 s7_cull_cs_planes_SLOT = 3
+s7_cull_cs_planes_KIND = 2
+s7_cull_cs_planes_ACCESS = 1
+s7_cull_cs_planes_SHAPE = 1
 shader vertex post_vs
 	v0 = in_pos.x
 	v1 = in_pos.y
@@ -4832,6 +5012,12 @@ shader vertex post_vs
 	end_shader
 end
 
+s7_post_vs_STAGE = 1
+s7_post_vs_NUM_BINDINGS = 0
+s7_post_vs_NUM_BUFS = 0
+s7_post_vs_NUM_TEXS = 0
+s7_post_vs_NUM_UNIFORMS = 0
+s7_post_vs_UNIFORM_WORDS = 0
 struct TemporalUniforms, layout=c
 	texel_x: u32 // hydro: f32
 	texel_y: u32 // hydro: f32
@@ -4953,12 +5139,27 @@ shader fragment temporal_fs
 	end_shader
 end
 
+s11_temporal_fs_STAGE = 2
+s11_temporal_fs_NUM_BINDINGS = 3
+s11_temporal_fs_NUM_BUFS = 0
+s11_temporal_fs_NUM_TEXS = 3
+s11_temporal_fs_NUM_UNIFORMS = 1
+s11_temporal_fs_UNIFORM_WORDS = 3
 s11_temporal_fs_u_BASE = 0
 s11_temporal_fs_u_WORDS = 3
 s11_temporal_fs_u_END = 3
 s11_temporal_fs_current_SLOT = 0
+s11_temporal_fs_current_KIND = 3
+s11_temporal_fs_current_ACCESS = 1
+s11_temporal_fs_current_SHAPE = 4
 s11_temporal_fs_history_SLOT = 1
+s11_temporal_fs_history_KIND = 3
+s11_temporal_fs_history_ACCESS = 1
+s11_temporal_fs_history_SHAPE = 4
 s11_temporal_fs_motion_SLOT = 2
+s11_temporal_fs_motion_KIND = 3
+s11_temporal_fs_motion_ACCESS = 1
+s11_temporal_fs_motion_SHAPE = 4
 shader fragment post_bright_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -5020,10 +5221,19 @@ shader fragment post_bright_fs
 	end_shader
 end
 
+s14_post_bright_fs_STAGE = 2
+s14_post_bright_fs_NUM_BINDINGS = 1
+s14_post_bright_fs_NUM_BUFS = 0
+s14_post_bright_fs_NUM_TEXS = 1
+s14_post_bright_fs_NUM_UNIFORMS = 1
+s14_post_bright_fs_UNIFORM_WORDS = 8
 s14_post_bright_fs_u_BASE = 0
 s14_post_bright_fs_u_WORDS = 8
 s14_post_bright_fs_u_END = 8
 s14_post_bright_fs_tex0_SLOT = 0
+s14_post_bright_fs_tex0_KIND = 3
+s14_post_bright_fs_tex0_ACCESS = 1
+s14_post_bright_fs_tex0_SHAPE = 4
 shader fragment post_blur_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -5099,10 +5309,19 @@ shader fragment post_blur_fs
 	end_shader
 end
 
+s12_post_blur_fs_STAGE = 2
+s12_post_blur_fs_NUM_BINDINGS = 1
+s12_post_blur_fs_NUM_BUFS = 0
+s12_post_blur_fs_NUM_TEXS = 1
+s12_post_blur_fs_NUM_UNIFORMS = 1
+s12_post_blur_fs_UNIFORM_WORDS = 8
 s12_post_blur_fs_u_BASE = 0
 s12_post_blur_fs_u_WORDS = 8
 s12_post_blur_fs_u_END = 8
 s12_post_blur_fs_tex0_SLOT = 0
+s12_post_blur_fs_tex0_KIND = 3
+s12_post_blur_fs_tex0_ACCESS = 1
+s12_post_blur_fs_tex0_SHAPE = 4
 shader fragment post_aces_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -5242,11 +5461,23 @@ shader fragment post_aces_fs
 	end_shader
 end
 
+s12_post_aces_fs_STAGE = 2
+s12_post_aces_fs_NUM_BINDINGS = 2
+s12_post_aces_fs_NUM_BUFS = 0
+s12_post_aces_fs_NUM_TEXS = 2
+s12_post_aces_fs_NUM_UNIFORMS = 1
+s12_post_aces_fs_UNIFORM_WORDS = 8
 s12_post_aces_fs_u_BASE = 0
 s12_post_aces_fs_u_WORDS = 8
 s12_post_aces_fs_u_END = 8
 s12_post_aces_fs_tex0_SLOT = 0
+s12_post_aces_fs_tex0_KIND = 3
+s12_post_aces_fs_tex0_ACCESS = 1
+s12_post_aces_fs_tex0_SHAPE = 4
 s12_post_aces_fs_tex1_SLOT = 1
+s12_post_aces_fs_tex1_KIND = 3
+s12_post_aces_fs_tex1_ACCESS = 1
+s12_post_aces_fs_tex1_SHAPE = 4
 shader fragment post_lens_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -5362,10 +5593,19 @@ shader fragment post_lens_fs
 	end_shader
 end
 
+s12_post_lens_fs_STAGE = 2
+s12_post_lens_fs_NUM_BINDINGS = 1
+s12_post_lens_fs_NUM_BUFS = 0
+s12_post_lens_fs_NUM_TEXS = 1
+s12_post_lens_fs_NUM_UNIFORMS = 1
+s12_post_lens_fs_UNIFORM_WORDS = 8
 s12_post_lens_fs_u_BASE = 0
 s12_post_lens_fs_u_WORDS = 8
 s12_post_lens_fs_u_END = 8
 s12_post_lens_fs_tex0_SLOT = 0
+s12_post_lens_fs_tex0_KIND = 3
+s12_post_lens_fs_tex0_ACCESS = 1
+s12_post_lens_fs_tex0_SHAPE = 4
 shader fragment sky_physical_fs
 	uniform u_0 @ 0
 	uniform u_1 @ 1
@@ -5634,6 +5874,12 @@ shader fragment sky_physical_fs
 	end_shader
 end
 
+s15_sky_physical_fs_STAGE = 2
+s15_sky_physical_fs_NUM_BINDINGS = 0
+s15_sky_physical_fs_NUM_BUFS = 0
+s15_sky_physical_fs_NUM_TEXS = 0
+s15_sky_physical_fs_NUM_UNIFORMS = 1
+s15_sky_physical_fs_UNIFORM_WORDS = 64
 s15_sky_physical_fs_u_BASE = 0
 s15_sky_physical_fs_u_WORDS = 64
 s15_sky_physical_fs_u_END = 64

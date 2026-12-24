@@ -1565,7 +1565,8 @@ export function record_draw(gr: *const GpuParticleRender, cmd: *bt.Cmd, desc: *c
 			vb_va         = gr.vertex_buf.gpu_va,
 			tex_table_va  = desc.tex_table_va,
 			vb_stride     = sizeof(three.Vertex) as u32,
-			_pad0         = 0
+			_pad0         = 0,
+			..0
 		}
 		return bf.draw_indirect(cmd, &ind)
 	end
@@ -1585,7 +1586,8 @@ export function record_draw(gr: *const GpuParticleRender, cmd: *bt.Cmd, desc: *c
 		push_ptr       = 0,
 		push_bytes     = 0,
 		first_index    = 0,
-		tex_table_va   = desc.tex_table_va
+		tex_table_va   = desc.tex_table_va,
+		..0
 	}
 	return bf.draw(cmd, &dr)
 end

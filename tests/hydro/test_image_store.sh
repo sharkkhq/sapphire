@@ -110,10 +110,10 @@ emit shaders.img_cs as gpu.target
 emit shaders.wide_slot as gpu.target
 emit shaders.positions as gpu.target
 ASM
-for target in shader_ir amd_rdna2 amd_rdna3; do
+for target in shader_ir amd_rdna2 amd_rdna3 cpu_x64_sse2 cpu_x64_avx2 cpu_a64_neon; do
 	"$KY" build -t sysv_x64 --gpu "$target" "$TMP/emit.asm" -o "$TMP/$target"
 done
-for target in dxil spirv10 apple_msl adreno_a7xx intel_gen9 intel_gen12 intel_xe intel_xe2 nvidia_sm30 nvidia_sm35 nvidia_sm50 nvidia_sm80 cpu_x64_sse2 cpu_x64_avx2 cpu_a64_neon; do
+for target in dxil spirv10 apple_msl adreno_a7xx intel_gen9 intel_gen12 intel_xe intel_xe2 nvidia_sm30 nvidia_sm35 nvidia_sm50 nvidia_sm80; do
 	if "$KY" build -t sysv_x64 --gpu "$target" "$TMP/emit.asm" -o "$TMP/rejected" 2>"$TMP/error"; then
 		echo "FAIL: $target accepted an unsupported store" >&2
 		exit 1

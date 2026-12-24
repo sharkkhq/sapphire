@@ -68,6 +68,12 @@ shader vertex ui2d_vs
 	end_shader
 end
 
+s7_ui2d_vs_STAGE = 1
+s7_ui2d_vs_NUM_BINDINGS = 0
+s7_ui2d_vs_NUM_BUFS = 0
+s7_ui2d_vs_NUM_TEXS = 0
+s7_ui2d_vs_NUM_UNIFORMS = 1
+s7_ui2d_vs_UNIFORM_WORDS = 4
 s7_ui2d_vs_u_BASE = 0
 s7_ui2d_vs_u_WORDS = 4
 s7_ui2d_vs_u_END = 4
@@ -317,7 +323,16 @@ shader fragment ui2d_fs
 	end_shader
 end
 
+s7_ui2d_fs_STAGE = 2
+s7_ui2d_fs_NUM_BINDINGS = 1
+s7_ui2d_fs_NUM_BUFS = 0
+s7_ui2d_fs_NUM_TEXS = 1
+s7_ui2d_fs_NUM_UNIFORMS = 0
+s7_ui2d_fs_UNIFORM_WORDS = 0
 s7_ui2d_fs_tex0_SLOT = 0
+s7_ui2d_fs_tex0_KIND = 3
+s7_ui2d_fs_tex0_ACCESS = 1
+s7_ui2d_fs_tex0_SHAPE = 4
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=hydro path=std/bifrost/ui2d_shaders.hydro ver=1.0.0 blake3=54e73c09008431994ad74d3a9a345f0f02cc3fd75addf86f7f7ec00d80b6a69c

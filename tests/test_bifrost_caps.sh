@@ -68,7 +68,8 @@ export function probe(amd_flags: u32, cpu_flags: u32, sim_flags: u32, adreno_fla
 	// CPU backend checks (1 combined queue, host_emulation, BC1/BC1_SRGB view)
 	device = { kind = bt.BACKEND_CPU, flags = cpu_flags, ..0 }
 	if caps.limits(&device, &lim) ~= bt.OK or lim.exec_mode ~= bt.EXEC_HOST_EMULATION or lim.queue_family_count ~= 1 then return 23 end
-	if (lim.shader_ops & bt.SHADER_OP_WORKGROUP_SHARED) ~= 0 or (lim.shader_ops & bt.SHADER_OP_IMAGE_STORE) ~= 0 then return 24 end
+	if (lim.shader_ops & bt.SHADER_OP_WORKGROUP_SHARED) ~= 0 or (lim.shader_ops & bt.SHADER_OP_IMAGE_STORE) == 0 or (lim.shader_ops & bt.SHADER_OP_IMAGE_STORE_VEC4) == 0 then return 24 end
+	if lim.max_compute_bufs ~= 8 or lim.max_storage_images ~= 16 or (lim.binding_caps & bt.BCAP_COMPUTE_TABLE) == 0 then return 24 end
 	if caps.query_queues(&device, &families[0], 2, &count) ~= bt.OK or count ~= 1 or families[0].kind ~= bt.QUEUE_GFX then return 25 end
 	req = { format = bt.FMT_BC1, view_format = bt.FMT_BC1_SRGB, width = 9, height = 5, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
 	if caps.validate_texture(&device, &req, &result, &diag) ~= bt.OK or diag.status ~= bt.OK then return 10 end

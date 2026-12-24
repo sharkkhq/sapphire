@@ -429,8 +429,12 @@ function _check_buffer(dev: *const bt.Device, item: *const bt.BindingItem, d: *c
 end
 
 function _device_caps(dev: *const bt.Device, out: *bt.Caps, diag: *bt.ValidationDiag): i32
+	if dev == nil or dev.kind == bt.BACKEND_AUTO then return _invalid(diag, bt.DIAG_CAPS, 0) end
 	local ops = dev.ops as *const bt.DriverOps
-	if ops == nil or ops.caps == 0 then return _invalid(diag, bt.DIAG_CAPS, dev.kind) end
+	if ops == nil or ops.caps == 0 then
+		out.* = { kind = dev.kind, flags = 1 | bt.CAP_GFX | bt.CAP_WORKGROUP_SHARED | bt.CAP_BCN, ..0 }
+		return bt.OK
+	end
 	local query = ops.caps as QueryCaps
 	local status = query(dev, out)
 	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_CAPS, dev.kind as u64, 0) end
@@ -479,11 +483,11 @@ function _check_texture(dev: *const bt.Device, device_caps: *const bt.Caps, item
 	return bt.OK
 end
 
-function _preflight(dev: *const bt.Device, layout: *const bt.BindingLayout, items: *const bt.BindingItem, count: u32, diag: *bt.ValidationDiag): i32
+function _preflight(dev: *const bt.Device, layout: *const bt.BindingLayout, storage_handle: *const bt.Handle, items: *const bt.BindingItem, count: u32, diag: *bt.ValidationDiag): i32
 	local sig = layout.sig_ptr as *const bt.ProgramSignature
 	local device_caps: bt.Caps = { ..0 }
 	local scratch: [6]u64
-	local dst: bt.Buffer = { cpu_va = (&scratch[0]) as u64, size = sizeof([6]u64) as u64, ..0 }
+	local dst: bt.Buffer = { cpu_va = (&scratch[0]) as u64, size = sizeof([6]u64) as u64, handle = storage_handle.*, ..0 }
 	local i: u32 = 0
 	while i < count do
 		local item = &items[i]
@@ -552,7 +556,7 @@ export function write_bindings(dev: *const bt.Device, layout: *const bt.BindingL
 	if storage.cpu_va == 0 or ((storage.cpu_va | storage.gpu_va) & ((layout.table_align as u64) - 1)) ~= 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ALIGN, storage.cpu_va, layout.table_align as u64) end
 	local last = MAX_BYTES - size
 	if storage.cpu_va > last or storage.gpu_va > last or storage.offset > last then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_RANGE, size, last) end
-	status = _preflight(dev, layout, items, item_count, diag)
+	status = _preflight(dev, layout, &storage.handle, items, item_count, diag)
 	if status ~= bt.OK then return status end
 	local words = storage.cpu_va as *u64
 	local pos: u64 = 0
@@ -574,7 +578,7 @@ export function write_bindings(dev: *const bt.Device, layout: *const bt.BindingL
 		else
 			local stride = layout._priv_tex_stride as u64
 			local offset = (layout.tex_region_off as u64) + (slot as u64) * stride
-			local dst: bt.Buffer = { gpu_va = _adjust(storage.gpu_va, offset), cpu_va = storage.cpu_va + offset, size = stride, offset = storage.offset + offset, mem = storage.mem, ..0 }
+			local dst: bt.Buffer = { gpu_va = _adjust(storage.gpu_va, offset), cpu_va = storage.cpu_va + offset, size = stride, offset = storage.offset + offset, handle = storage.handle, mem = storage.mem, ..0 }
 			status = _descriptor(dev, item, &dst, layout.max_tex_slot - slot, diag)
 			if status ~= bt.OK then return status end
 		end
