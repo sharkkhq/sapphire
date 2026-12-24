@@ -261,6 +261,10 @@ s_union_kw:   byte "union", 0
 s_defer_kw:   byte "defer", 0
 s_s5_reg:     byte "s5", 0
 s_type_kw:    byte "type", 0
+s_from_kw:    byte "from", 0
+s_reexp_pfx:  byte "__hydro_reexp_", 0
+m_empty_reexp:    byte "empty export list in 'export from'", 0
+m_wildcard_reexp: byte "wildcard re-export is not allowed; list exported names explicitly", 0
 s_inline_kw:   byte "inline", 0
 s_noinline_kw: byte "noinline", 0
 s_ns_kw:      byte "namespace", 0
@@ -311,6 +315,7 @@ m_exp_sh_loc: byte "shader compute requires local=(lx, ly, lz) clause", 0
 m_bad_sh_hdr: byte "unknown shader header clause", 0
 m_exp_emit:   byte "expected 'emit' after label ':'", 0
 m_exp_target: byte "expected 'target' after 'gpu.'", 0
+m_exp_lbrace: byte "expected '{'", 0
 m_exp_rbrace: byte "expected '}'", 0
 m_exp_zero:   byte "expected '0' after '..'", 0
 m_exp_colon:  byte "expected ':'", 0
@@ -988,6 +993,8 @@ type_expr:
                 mem64[stack + frame.len] = t0
                 invoke advance
                 s_a = 0
+                s_b = 0
+            .ty_dot_loop:
                 invoke peek_kind
                 if r0 == defs.TK_DOT then
                     invoke advance
@@ -999,18 +1006,27 @@ type_expr:
                         r0 = 0
                         goto .ret
                     end
-                    // Allocate NK_IDENT for module alias
+                    // Append NK_IDENT segment to qualifier chain (head=s_a, tail=s_b)
                     a0 = defs.NK_IDENT
                     a1 := s_line
                     invoke alloc_node
-                    s_a := r0
-                    if s_a ~= 0 then
-                        a0 := s_a
+                    s_nid := r0
+                    if s_nid ~= 0 then
+                        a0 := s_nid
                         invoke node_ptr
                         t0 = mem64[stack + frame.ptr]
                         mem64[r0 + defs.AstNode.ptr] = t0
                         t0 = mem64[stack + frame.len]
                         mem64[r0 + defs.AstNode.len] = t0
+                        if s_a == 0 then
+                            s_a := s_nid
+                            s_b := s_nid
+                        else
+                            a0 := s_b
+                            invoke node_ptr
+                            mem32[r0 + defs.AstNode.next] = s_nid:32
+                            s_b := s_nid
+                        end
                     end
                     invoke cur_tok
                     t0 = mem64[r0 + defs.Token.ptr]
@@ -1018,6 +1034,7 @@ type_expr:
                     t0:32 = mem32[r0 + defs.Token.len]
                     mem64[stack + frame.len] = t0
                     invoke advance
+                    goto .ty_dot_loop
                 end
                 a0 = defs.NK_TY_NAME
                 a1 := s_line
@@ -4735,6 +4752,8 @@ top_decl:
                     goto .exp_decl
                 elseif r0 == defs.KW_SHADER then
                     goto .exp_decl
+                elseif r0 == defs.KW_IMPORT then
+                    goto .exp_decl
                 elseif r0 == defs.KW_CONST then
                 .exp_decl:
                     invoke top_decl
@@ -4764,6 +4783,10 @@ top_decl:
                             t1 |= defs.NFLG_EXPORT
                             mem32[r0 + defs.AstNode.flags] = t1:32
                         elseif t0 == defs.NK_SHADER_DECL then
+                            t1:32 = mem32[r0 + defs.AstNode.flags]
+                            t1 |= defs.NFLG_EXPORT
+                            mem32[r0 + defs.AstNode.flags] = t1:32
+                        elseif t0 == defs.NK_IMPORT_DECL then
                             t1:32 = mem32[r0 + defs.AstNode.flags]
                             t1 |= defs.NFLG_EXPORT
                             mem32[r0 + defs.AstNode.flags] = t1:32
@@ -4856,6 +4879,18 @@ top_decl:
                         invoke sys.streq_cstr
                         if r0 ~= 0 then
                             goto .exp_decl
+                        end
+                        invoke cur_tok
+                        t0 := r0
+                        a0 = mem64[t0 + defs.Token.ptr]
+                        a1:32 = mem32[t0 + defs.Token.len]
+                        addr.near @a2, s_from_kw
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            invoke advance
+                            a0 := s_line
+                            invoke parse_export_from
+                            goto .ret
                         end
                     end
                     a0 := s_line
@@ -5803,6 +5838,209 @@ top_decl:
         end
         ret
     end
+
+// ---- Explicit Re-Export Parser (`export from "<path>" [require M.m.p] { Name1, Name2, ... }`) ----
+
+contract parse_export_from
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+parse_export_from:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_line @ abi.s0, s_head @ abi.s1, s_tail @ abi.s2, s_nid @ abi.s3, s_req @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pptr: u64, plen: u64, ap: u64, alen: u64, iline: u64, iptr: u64, ilen: u64, alias_nid: u64), align 16
+			s_line := a0
+			t0 = 0
+			mem64[stack + frame.pptr] = t0
+			mem64[stack + frame.plen] = t0
+			s_req = 0
+			s_head = 0
+			s_tail = 0
+
+			invoke cur_tok
+			t0 := r0
+			t1:32 = mem32[t0 + defs.Token.kind]
+			if t1 == defs.TK_STR then
+				t1 = mem64[t0 + defs.Token.ptr]
+				mem64[stack + frame.pptr] = t1
+				t1:32 = mem32[t0 + defs.Token.len]
+				mem64[stack + frame.plen] = t1
+				invoke advance
+			else
+				a0 := s_line
+				addr.near @a1, m_exp_str
+				invoke sys.diag_err
+			end
+
+			// Optional `require M.m.p`
+			invoke peek_kind
+			if r0 == defs.TK_IDENT then
+				invoke cur_tok
+				t0 := r0
+				a0 = mem64[t0 + defs.Token.ptr]
+				a1:32 = mem32[t0 + defs.Token.len]
+				addr.near @a2, s_require_kw
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					invoke advance
+					a0 := s_line
+					invoke parse_require_ver
+					s_req := r0
+				end
+			end
+
+			a0 = defs.TK_LBRACE
+			addr.near @a1, m_exp_lbrace
+			invoke expect
+
+		.item_loop:
+			invoke peek_kind
+			if r0 == defs.TK_RBRACE then
+				goto .items_done
+			end
+			if r0 == defs.TK_EOF then
+				goto .items_done
+			end
+			if r0 == defs.TK_STAR then
+				invoke cur_tok
+				a0:32 = mem32[r0 + defs.Token.line]
+				addr.near @a1, m_wildcard_reexp
+				invoke sys.diag_err
+				invoke advance
+				goto .after_item
+			end
+			if r0 == defs.TK_IDENT then
+				invoke cur_tok
+				t0 := r0
+				t1:32 = mem32[t0 + defs.Token.line]
+				mem64[stack + frame.iline] = t1
+				t1 = mem64[t0 + defs.Token.ptr]
+				mem64[stack + frame.iptr] = t1
+				t1:32 = mem32[t0 + defs.Token.len]
+				mem64[stack + frame.ilen] = t1
+				invoke advance
+
+				a0 = defs.NK_IDENT
+				a1 = mem64[stack + frame.iline]
+				invoke alloc_node
+				s_nid := r0
+				if s_nid ~= 0 then
+					a0 := s_nid
+					invoke node_ptr
+					t0 = mem64[stack + frame.iptr]
+					mem64[r0 + defs.AstNode.ptr] = t0
+					t0 = mem64[stack + frame.ilen]
+					mem64[r0 + defs.AstNode.len] = t0
+					if s_head == 0 then
+						s_head := s_nid
+						s_tail := s_nid
+					else
+						a0 := s_tail
+						invoke node_ptr
+						mem32[r0 + defs.AstNode.next] = s_nid:32
+						s_tail := s_nid
+					end
+				end
+			else
+				invoke cur_tok
+				a0:32 = mem32[r0 + defs.Token.line]
+				addr.near @a1, m_exp_ident
+				invoke sys.diag_err
+				invoke advance
+			end
+
+		.after_item:
+			invoke peek_kind
+			if r0 == defs.TK_COMMA then
+				invoke advance
+				goto .item_loop
+			end
+			if r0 == defs.TK_RBRACE then
+				goto .items_done
+			end
+			if r0 == defs.TK_EOF then
+				goto .items_done
+			end
+			invoke cur_tok
+			a0:32 = mem32[r0 + defs.Token.line]
+			addr.near @a1, m_exp_comma
+			invoke sys.diag_err
+			goto .items_done
+
+		.items_done:
+			a0 = defs.TK_RBRACE
+			addr.near @a1, m_exp_rbrace
+			invoke expect
+
+			if s_head == 0 then
+				a0 := s_line
+				addr.near @a1, m_empty_reexp
+				invoke sys.diag_err
+			end
+
+			// Allocate deterministic synthetic alias "__hydro_reexp_<seq>"
+			a0 = 40
+			invoke sys.alloc
+			mem64[stack + frame.ap] = r0
+			if r0 ~= 0 then
+				a0 := r0
+				a1 = 0
+				a2 = 38
+				addr.near @a3, s_reexp_pfx
+				invoke interop.buf_app_cstr
+				a1 := r0
+				a0 = mem64[stack + frame.ap]
+				a2 = 38
+				a3 = mem64[state + defs.State.reexp_seq]
+				t0 := a3
+				t0 += 1
+				mem64[state + defs.State.reexp_seq] = t0
+				invoke interop.buf_app_u16
+				mem64[stack + frame.alen] = r0
+			end
+
+			a0 = defs.NK_IDENT
+			a1 := s_line
+			invoke alloc_node
+			mem64[stack + frame.alias_nid] = r0
+			if r0 ~= 0 then
+				a0 := r0
+				invoke node_ptr
+				t0 = mem64[stack + frame.ap]
+				mem64[r0 + defs.AstNode.ptr] = t0
+				t0 = mem64[stack + frame.alen]
+				mem64[r0 + defs.AstNode.len] = t0
+			end
+
+			a0 = defs.NK_IMPORT_DECL
+			a1 := s_line
+			invoke alloc_node
+			s_nid := r0
+			if s_nid ~= 0 then
+				a0 := s_nid
+				invoke node_ptr
+				t0 = 1
+				mem32[r0 + defs.AstNode.op] = t0:32
+				t0 = defs.NFLG_EXPORT
+				mem32[r0 + defs.AstNode.flags] = t0:32
+				t0 = mem64[stack + frame.alias_nid]
+				mem32[r0 + defs.AstNode.a] = t0:32
+				mem32[r0 + defs.AstNode.b] = s_head:32
+				t0 = mem64[stack + frame.pptr]
+				mem64[r0 + defs.AstNode.ptr] = t0
+				t0 = mem64[stack + frame.plen]
+				mem64[r0 + defs.AstNode.len] = t0
+				mem64[r0 + defs.AstNode.val] = s_req
+			end
+			r0 := s_nid
+		end
+		ret
+	end
 
 // ---- Module Version & Import Require Helpers ----
 

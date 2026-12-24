@@ -1478,6 +1478,23 @@ resolve_import_path:
 				end
 			end
 
+			// 2b. Local package resolution via nearest enclosing sapphire.toml ([packages] & [package] hydro)
+			a0 = mem64[stack + frame.dir_ptr]
+			a1 = mem64[stack + frame.dir_len]
+			a2 := s_ptr
+			a3 := s_len
+			a4 := s_buf
+			a5 = 0
+			invoke interop_pkg.resolve_pkg_import
+			if r0 == 1 then
+				goto .found
+			end
+			if r0 == 2 then
+				r0 = 0
+				r1 = 1
+				goto .ret
+			end
+
 			// 3. Input source file directory (<src_dir>/<path>)
 			t0 = 0
 			mem64[stack + frame.src_slash] = t0
@@ -1724,33 +1741,9 @@ resolve_import_path:
 // lookup_mod_member(mod_sym_id: arg0, name_ptr: arg1, name_len: arg2) -> sym_id: ret0
 lookup_mod_member:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
-        let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_sp @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-            s_ptr := a1
-            s_len := a2
-            invoke sema.sym_ptr
-            s_cur = mem64[r0 + defs.Sym.val]
-        .loop:
-            if s_cur == 0 then
-                r0 = 0
-                goto .ret
-            end
-            a0 := s_cur
-            invoke sema.sym_ptr
-            s_sp := r0
-            a0 := s_ptr
-            a1 := s_len
-            a2 = mem64[s_sp + defs.Sym.name_ptr]
-            a3 = mem64[s_sp + defs.Sym.name_len]
-            invoke sys.streq_slice
-            if r0 ~= 0 then
-                r0 := s_cur
-                goto .ret
-            end
-            s_cur:32 = mem32[s_sp + defs.Sym.next_field]
-            goto .loop
-        .ret:
+        let r0 @ abi.ret0
+        frame save abi.lr, align 16
+            invoke interop_reexp.lookup_mod_member_nested
         end
         ret
     end
@@ -8689,10 +8682,10 @@ _mangle_ns_sym:
 
 collect_hydro_exports:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_mod @ abi.s1, s_line @ abi.s2, s_np @ abi.s3, s_sym @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mcur: u64, mhead: u64, sym_id: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mcur: u64, mhead: u64, sym_id: u64, pfx_buf: u8[256]), align 16
             s_cur := a0
             s_mod := a1
             s_line := a2
@@ -8747,11 +8740,132 @@ collect_hydro_exports:
 							a0 := s_sym
 							invoke _mangle_ns_sym
 							mem32[s_sym + defs.Sym.slot] = s_mod:32
+							a0 := s_mod
+							a1 = mem64[s_sym + defs.Sym.name_ptr]
+							a2 = mem64[s_sym + defs.Sym.name_len]
+							a3:32 = mem32[s_np + defs.AstNode.line]
+							a4 = mem64[state + defs.State.src_path]
+							invoke interop_reexp.record_priv_sym
 						end
+					end
+				elseif t0 == defs.NK_STRUCT_DECL then
+					goto .rec_priv_decl
+				elseif t0 == defs.NK_ENUM_DECL then
+					goto .rec_priv_decl
+				elseif t0 == defs.NK_CONST_DECL then
+					goto .rec_priv_decl
+				elseif t0 == defs.NK_TYPE_ALIAS then
+				.rec_priv_decl:
+					a0 := s_mod
+					a1 = mem64[s_np + defs.AstNode.ptr]
+					a2 = mem64[s_np + defs.AstNode.len]
+					a3:32 = mem32[s_np + defs.AstNode.line]
+					a4 = mem64[state + defs.State.src_path]
+					invoke interop_reexp.record_priv_sym
+				elseif t0 == defs.NK_IMPORT_DECL then
+					a0:32 = mem32[s_np + defs.AstNode.a]
+					if a0 ~= 0 then
+						invoke parser.node_ptr
+						a1 = mem64[r0 + defs.AstNode.ptr]
+						a2 = mem64[r0 + defs.AstNode.len]
+						a0 := s_mod
+						a3:32 = mem32[s_np + defs.AstNode.line]
+						a4 = mem64[state + defs.State.src_path]
+						invoke interop_reexp.record_priv_sym
 					end
 				end
 				goto .next
 			end
+
+            if t0 == defs.NK_IMPORT_DECL then
+                t1:32 = mem32[s_np + defs.AstNode.op]
+                if t1 == 1 then
+                    // export from "<path>" { Name1, Name2, ... }
+                    t0:32 = mem32[s_np + defs.AstNode.b]
+                    mem64[stack + frame.mcur] = t0
+                .ef_exp_loop:
+                    t0 = mem64[stack + frame.mcur]
+                    if t0 == 0 then
+                        goto .next
+                    end
+                    a0 := t0
+                    invoke parser.node_ptr
+                    t1:32 = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.mcur] = t1
+                    a0:32 = mem32[r0 + defs.AstNode.d]
+                    if a0 ~= 0 then
+                        a1 := s_mod
+                        a2 := s_mod
+                        a3 = 0
+                        a4 = 0
+                        a5 := s_line
+                        a5 <<= 8
+                        a5 |= 2
+                        invoke interop_reexp.clone_one_sym
+                    end
+                    goto .ef_exp_loop
+                end
+                // export import "<path>" as <alias>: expose nested SYMK_MODULE member on s_mod
+                a0:32 = mem32[s_np + defs.AstNode.d]
+                if a0 == 0 then
+                    goto .next
+                end
+                mem64[stack + frame.mcur] = a0
+                invoke sema.sym_ptr
+                s_sym := r0
+                a0 = defs.SYMK_MODULE
+                movi @a1, INTEROP_SCOPE_CLOSED
+                a2 = mem64[s_sym + defs.Sym.name_ptr]
+                a3 = mem64[s_sym + defs.Sym.name_len]
+                a4 := s_line
+                invoke sema.alloc_sym
+                mem64[stack + frame.sym_id] = r0
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    mem32[r0 + defs.Sym.slot] = s_mod:32
+                    t0 = defs.SFLG_EXPORT
+                    mem32[r0 + defs.Sym.flags] = t0:32
+                    t0 = 0
+                    mem64[r0 + defs.Sym.val] = t0
+                    // Prepend nested SYMK_MODULE onto s_mod.val
+                    a0 := s_mod
+                    invoke sema.sym_ptr
+                    t0 = mem64[r0 + defs.Sym.val]
+                    mem64[stack + frame.mhead] = t0
+                    a0 = mem64[stack + frame.sym_id]
+                    invoke sema.sym_ptr
+                    t0 = mem64[stack + frame.mhead]
+                    mem32[r0 + defs.Sym.next_field] = t0:32
+                    a0 := s_mod
+                    invoke sema.sym_ptr
+                    t1 = mem64[stack + frame.sym_id]
+                    mem64[r0 + defs.Sym.val] = t1
+
+                    // Build prefix "<alias>__" and clone all members of imported module into nested SYMK_MODULE
+                    addr_stack @a0, frame.pfx_buf
+                    a1 = 0
+                    a2 = 240
+                    a3 = mem64[s_sym + defs.Sym.name_ptr]
+                    a4 = mem64[s_sym + defs.Sym.name_len]
+                    invoke buf_app_slice
+                    a1 := r0
+                    addr_stack @a0, frame.pfx_buf
+                    a2 = 240
+                    addr.near @a3, interop_reexp.s_reexp_dunder
+                    invoke buf_app_cstr
+                    a4 := r0
+                    a0 = mem64[stack + frame.mcur]
+                    a1 := s_mod
+                    a2 = mem64[stack + frame.sym_id]
+                    addr_stack @a3, frame.pfx_buf
+                    a5 := s_line
+                    a5 <<= 8
+                    a5 |= 2
+                    invoke interop_reexp.clone_mod_tree
+                end
+                goto .next
+            end
 
             if t0 == defs.NK_STRUCT_DECL then
                 goto .exp_type
@@ -8913,96 +9027,31 @@ collect_hydro_exports:
     end
 
 // clone_cached_members(src_mod: arg0, dst_mod: arg1, is_root: arg2, import_line: arg3)
-// Clones lightweight Sym headers onto dst_mod.val sharing identical canonical TypeDesc IDs.
-// When is_root != 0, binds canonical TypeDesc.sym_id and method owner slots to dst_mod's alias
-// so emitted Sapphire .asm uses the root module's own import alias on diamond imports.
+// Clones lightweight Sym headers (including nested SYMK_MODULE trees) onto dst_mod.val sharing identical canonical TypeDesc IDs.
 clone_cached_members:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        let s_cur @ abi.s0, s_dst @ abi.s1, s_root @ abi.s2, s_line @ abi.s3, s_sp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(new_id: u64, new_ptr: u64, mcur: u64), align 16
-            s_dst := a1
-            s_root := a2
-            s_line := a3
-            invoke sema.sym_ptr
-            s_cur = mem64[r0 + defs.Sym.val]
-        .loop:
-            if s_cur == 0 then
-                goto .ret
-            end
-            a0 := s_cur
-            invoke sema.sym_ptr
-            s_sp := r0
-            a0:32 = mem32[s_sp + defs.Sym.kind]
-            movi @a1, INTEROP_SCOPE_CLOSED
-            a2 = mem64[s_sp + defs.Sym.name_ptr]
-            a3 = mem64[s_sp + defs.Sym.name_len]
-            a4 := s_line
-            invoke sema.alloc_sym
-            mem64[stack + frame.new_id] = r0
-            if r0 ~= 0 then
-                a0 := r0
-                invoke sema.sym_ptr
-                t0:32 = mem32[s_sp + defs.Sym.type_id]
-                mem32[r0 + defs.Sym.type_id] = t0:32
-                t0:32 = mem32[s_sp + defs.Sym.ret2_type_id]
-                mem32[r0 + defs.Sym.ret2_type_id] = t0:32
-                t0:32 = mem32[s_sp + defs.Sym.flags]
-                mem32[r0 + defs.Sym.flags] = t0:32
-                mem32[r0 + defs.Sym.slot] = s_dst:32
-                t0:32 = mem32[s_sp + defs.Sym.node_id]
-                mem32[r0 + defs.Sym.node_id] = t0:32
-                t0 = mem64[s_sp + defs.Sym.val]
-                mem64[r0 + defs.Sym.val] = t0
-                t0 = mem64[s_sp + defs.Sym.aux]
-                mem64[r0 + defs.Sym.aux] = t0
-
-                // Prepend cloned sym onto dst_mod.val
-                mem64[stack + frame.new_ptr] = r0
-                a0 := s_dst
-                invoke sema.sym_ptr
-                t0 = mem64[r0 + defs.Sym.val]
-                t1 = mem64[stack + frame.new_ptr]
-                mem32[t1 + defs.Sym.next_field] = t0:32
-                t0 = mem64[stack + frame.new_id]
-                mem64[r0 + defs.Sym.val] = t0
-
-                // If root module, bind canonical TypeDesc.sym_id & attached methods to dst_mod's alias
-                if s_root ~= 0 then
-                    t0:32 = mem32[s_sp + defs.Sym.kind]
-                    if t0 == defs.SYMK_STRUCT then
-                        goto .rebind_ty
-                    elseif t0 == defs.SYMK_ENUM then
-                    .rebind_ty:
-                        a0:32 = mem32[s_sp + defs.Sym.type_id]
-                        if a0 ~= 0 then
-                            invoke sema.type_ptr
-                            t0 = mem64[stack + frame.new_id]
-                            mem32[r0 + defs.TypeDesc.sym_id] = t0:32
-                        end
-                        t0 = mem64[s_sp + defs.Sym.val]
-                        mem64[stack + frame.mcur] = t0
-                    .rb_mloop:
-                        t0 = mem64[stack + frame.mcur]
-                        if t0 ~= 0 then
-                            a0 := t0
-                            invoke sema.sym_ptr
-                            t1 = mem64[stack + frame.new_id]
-                            mem32[r0 + defs.Sym.slot] = t1:32
-                            t0:32 = mem32[r0 + defs.Sym.next_field]
-                            mem64[stack + frame.mcur] = t0
-                            goto .rb_mloop
-                        end
-                    end
-                end
-            end
-            s_cur:32 = mem32[s_sp + defs.Sym.next_field]
-            goto .loop
-        .ret:
-        end
-        ret
-    end
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let s_src @ abi.s0, s_dst @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s_src := a0
+			s_dst := a1
+			a5 := a3
+			a5 <<= 8
+			if a2 ~= 0 then
+				a5 |= 1
+			end
+			a0 := s_src
+			a1 := s_dst
+			a2 := s_dst
+			a3 = 0
+			a4 = 0
+			invoke interop_reexp.clone_mod_tree
+			a0 := s_src
+			a1 := s_dst
+			invoke interop_reexp.clone_priv_syms
+		end
+		ret
+	end
 
 // load_hydro_import(rpath: arg0, rlen: arg1, mod_sym_id: arg2, import_line: arg3) -> ok: ret0
 // Checks mod_cache BEFORE calling sys.read_file (zero disk I/O or buffer allocation on cache hits).
@@ -9012,7 +9061,7 @@ load_hydro_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_ht_cap: u64, sv_ht_cnt: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sv_pin: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64, sv_scnt: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_ht_cap: u64, sv_ht_cnt: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sv_pin: u64, sv_reexp: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64, sv_scnt: u64), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -9023,8 +9072,9 @@ load_hydro_import:
 			t0 = mem64[state + defs.State.import_depth]
 			if t0 >=u defs.MAX_IMPORT_DEPTH then
 				a0 := s_line
-				addr.near @a1, m_cyclic_import
-				invoke sys.diag_err
+				a1 = mem64[stack + frame.rpath]
+				a2 = mem64[stack + frame.rlen]
+				invoke interop_pkg.emit_cycle_err
 				r0 = 1
 				goto .ret
 			end
@@ -9043,8 +9093,9 @@ load_hydro_import:
 				invoke is_root_self_import
 				if r0 ~= 0 then
 					a0 := s_line
-					addr.near @a1, m_cyclic_import
-					invoke sys.diag_err
+					a1 = mem64[stack + frame.rpath]
+					a2 = mem64[stack + frame.rlen]
+					invoke interop_pkg.emit_cycle_err
 					r0 = 1
 					goto .ret
 				end
@@ -9058,8 +9109,9 @@ load_hydro_import:
 				t1 = mem64[r0 + 24]
 				if t1 ~= 0 then
 					a0 := s_line
-					addr.near @a1, m_cyclic_import
-					invoke sys.diag_err
+					a1 = mem64[stack + frame.rpath]
+					a2 = mem64[stack + frame.rlen]
+					invoke interop_pkg.emit_cycle_err
 					r0 = 1
 					goto .ret
 				end
@@ -9186,8 +9238,17 @@ load_hydro_import:
 			mem64[stack + frame.sv_root] = t0
 			t0 = mem64[state + defs.State.pin_head]
 			mem64[stack + frame.sv_pin] = t0
+			t0 = mem64[state + defs.State.reexp_seq]
+			mem64[stack + frame.sv_reexp] = t0
 			t0 = 0
 			mem64[state + defs.State.pin_head] = t0
+			mem64[state + defs.State.reexp_seq] = t0
+
+			// Push active import frame for cycle & re-export diagnostics
+			a0 = mem64[stack + frame.rpath]
+			a1 = mem64[stack + frame.rlen]
+			a2 := s_line
+			invoke interop_pkg.push_imp_frame
 
 			// Install fresh isolated scope/lex state for the imported .hydro module
 			t0 = mem64[state + defs.State.import_depth]
@@ -9478,8 +9539,11 @@ load_hydro_import:
 			mem64[state + defs.State.parse_depth] = t0
 			t0 = mem64[stack + frame.sv_root]
 			mem64[state + defs.State.root_node] = t0
+			invoke interop_pkg.pop_imp_frame
 			t0 = mem64[stack + frame.sv_pin]
 			mem64[state + defs.State.pin_head] = t0
+			t0 = mem64[stack + frame.sv_reexp]
+			mem64[state + defs.State.reexp_seq] = t0
 			r0 = 1
 		.ret:
 		end
@@ -10212,6 +10276,13 @@ load_asm_import:
 				invoke resolve_asm_aliases
 			end
 
+			// Pass 4b: Reconstruct nested SYMK_MODULE namespaces from `// hydro: export module <path>` markers
+			a0 = mem64[stack + frame.buf_start]
+			a1 := s_end
+			a1 -= a0
+			a2 := s_mod
+			invoke interop_reexp.scan_asm_export_modules
+
 			// Pass 5: Fail-closed clobber finalization for unproven imported functions/methods (#274)
 			a0 := s_mod
 			invoke finalize_asm_clobbers
@@ -10584,8 +10655,10 @@ load_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0
 		let s_mod @ abi.s0, s_line @ abi.s1, s_rpath @ abi.s2, s_rlen @ abi.s3, s_req @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path_ptr: u64, path_len: u64, mod_ver: u64, err_buf: u8[384]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path_ptr: u64, path_len: u64, mod_ver: u64, pushed_root: u64, err_buf: u8[384]), align 16
 			s_mod := a1
+			t0 = 0
+			mem64[stack + frame.pushed_root] = t0
 			invoke parser.node_ptr
 			s_line:32 = mem32[r0 + defs.AstNode.line]
 			s_req = mem64[r0 + defs.AstNode.val]
@@ -10593,22 +10666,41 @@ load_import:
 			a0 = mem64[r0 + defs.AstNode.ptr]
 			mem64[stack + frame.path_ptr] = a0
 			mem64[stack + frame.path_len] = a1
+
+			// Push root file frame onto import chain if stack is empty
+			t0 = mem64[state + defs.State.imp_chain]
+			if t0 == 0 then
+				a0 = mem64[state + defs.State.src_path]
+				if a0 ~= 0 then
+					invoke sys.strlen
+					a1 := r0
+					a0 = mem64[state + defs.State.src_path]
+					a2 := s_line
+					invoke interop_pkg.push_imp_frame
+					t0 = 1
+					mem64[stack + frame.pushed_root] = t0
+				end
+			end
+
+			a0 = mem64[stack + frame.path_ptr]
+			a1 = mem64[stack + frame.path_len]
 			invoke resolve_import_path
 			if r0 == 0 then
-				a0 := s_line
-				addr.near @a1, m_import_open
-				invoke sys.diag_err
+				if r1 == 0 then
+					a0 := s_line
+					addr.near @a1, m_import_open
+					invoke sys.diag_err
+				end
 				goto .ret
 			end
 
 			s_rpath := r0
 			s_rlen := r1
 
-			// Direct .hydro module import if path ends with ".hydro"
-			t0 = mem64[stack + frame.path_len]
-			if t0 >=u 6 then
-				a0 = mem64[stack + frame.path_ptr]
-				a0 += t0
+			// Direct .hydro module import if RESOLVED path ends with ".hydro"
+			if s_rlen >=u 6 then
+				a0 := s_rpath
+				a0 += s_rlen
 				a0 -= 6
 				a1 = 6
 				addr.near @a2, s_hydro_ext
@@ -10678,6 +10770,13 @@ load_import:
 				end
 			end
 		.ret:
+			t0 = mem64[stack + frame.pushed_root]
+			if t0 ~= 0 then
+				invoke interop_pkg.pop_imp_frame
+			end
 		end
 		ret
 	end
+
+include once "interop_pkg.asm"
+include once "interop_reexp.asm"
