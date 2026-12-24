@@ -1,9 +1,25 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
+import "std/bifrost/resources.asm" as resources
 import "std/bifrost/drivers/textures.asm" as textures
 
 region text
+
+// Borrow a linear image as raw compute words. Rows retain the texture pitch.
+export function storage_view(caps: *const bt.Caps, tex: *const bt.Texture, out: *bt.Buffer): i32
+	if caps == nil or tex == nil or out == nil then return bt.ERR_INVALID end
+	if tex.width == 0 or tex.height == 0 or tex.gpu_va == 0 then return bt.ERR_INVALID end
+	if tex.mip_levels > 1 or (textures.format_usage(caps, tex.format) & bt.USAGE_STORAGE) == 0 then return bt.ERR_UNSUPPORTED end
+	local info = resources.format_info(tex.format)
+	local row = (tex.width as u64) * (info.bytes_per_block as u64)
+	if (tex.pitch as u64) < row or ((tex.gpu_va | tex.cpu_va | (tex.pitch as u64)) & 3) ~= 0 then return bt.ERR_INVALID end
+	local bytes = (tex.pitch as u64) * (tex.height as u64)
+	local limit = 0xFFFFFFFFFFFFFFFF - (bytes - 1)
+	if tex.gpu_va > limit or tex.cpu_va > limit then return bt.ERR_OVERFLOW end
+	out.* = { gpu_va = tex.gpu_va, cpu_va = tex.cpu_va, size = bytes, handle = tex.handle, mem = tex.mem, ..0 }
+	return bt.OK
+end
 
 // Non-owning packed descriptor range. A subrange retains the original buffer handle.
 export function binding_view(dev: *const bt.Device, table: *const bt.Buffer, first: u32, count: u32, out: *bt.Buffer): i32

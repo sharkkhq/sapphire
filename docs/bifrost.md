@@ -20,7 +20,7 @@ The middle column names usable Bifrost paths, including opt-in modules. The last
 | Motion | Clips, mixer, quaternion transforms, dense and sparse morph targets, CPU skinning, packed joint matrices, CPU and compute particle updates with host billboard, point and instance outputs | Automatic GPU skinning selection, morph tracks, GPU-only compaction and rendering |
 | Assets | OBJ, GLB, MEX, packed texture adapters, mip generation/upload, texture cache | Background streaming, virtual textures, full glTF extension coverage |
 | Frame effects | Render graph scheduling and transient planning, offscreen targets, fog, sky, HDR, bloom, blur, tone mapping, FXAA, four-tap resolve, motion-reprojected temporal resolve, lens shader, custom passes | Asynchronous graph submission, native multisample attachments, automatic history and motion vectors, SSAO and reflections |
-| Shader stages | Hydro vertex, fragment and compute; compile-time binding reflection, varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. No general Core storage-image, tessellation, mesh or ray pipeline contract |
+| Shader stages | Hydro vertex, fragment and compute; compile-time binding reflection, varyings, MRT, 2D/3D texture sampling, derivatives, workgroups, barriers, atomics, portable IR and native lowering | Not every instruction is available on every target. Linear storage views only; no typed image stores, tessellation, mesh or ray pipeline contract |
 | Execution | Buffers, textures, slabs, commands, copies, fills, barriers, queues, fences, timestamps, swapchains | Backend-specific restrictions on copying, formats, synchronization and presentation; no universal sparse residency contract |
 | Diagnostics | Debug lines/points, GPU profiler, frame hashes, SIM, VAPOR, Defogger and packet tests | Per-device silicon coverage is separate from cross-compilation |
 
@@ -156,6 +156,8 @@ Sample a mip range without copying the texture by setting `TexBinding.first_mip`
 
 The [machine-readable driver matrix](bifrost-capabilities.json) tracks selected Core operations, Hydro/Ergo integration and the kind of evidence available per driver. Its flags are checked against `drivers/features.asm`; they describe driver implementation, not unexposed silicon features or a claim of live verification for every operation.
 
+For compute-written textures, check `USAGE_STORAGE` and call `storage_view(&caps, &texture, &buffer)` with caps from the owning device. CPU and AMD expose single-level linear, non-depth formats with whole 32-bit words per texel. Bind `buffer.gpu_va` to a Hydro compute buffer slot and use `texture.pitch / 4` for the row stride in words. Data is raw (no automatic normalization or sRGB conversion). Insert a compute-to-graphics barrier before sampling; never free the borrowed buffer separately. The live AMD test checks every word of a 256 x 256 RGBA8 image.
+
 Use `format_usage` for each required operation, not just the compression family. Check `CAP_INDEXED` before indexed geometry, `CAP_DRAW_INDIRECT` for lists and `CAP_DISPATCH_INDIRECT` for compute grids. Only `CAP_DEVICE_DRAW_COUNT` permits a preceding GPU pass to generate the count and records in the same stream. Use the compute-to-indirect barrier. Host replay requires readable, synchronized arguments. CPU indirect arguments and counts must be in live mapped slabs.
 
 | Driver | Indexed | Indirect draw | Indirect dispatch | Evidence |
@@ -168,6 +170,6 @@ Use `format_usage` for each required operation, not just the compression family.
 | NVIDIA | No | No | No | Offline fill packets; array draws only |
 | Metal | Direct U16/U32 | Host replay, unindexed and zero-based | No | Both Darwin ABIs with mock Objective-C, not live Metal |
 
-Metal indexed draws support `first_index`, signed `vertex_offset` and instancing, with zero `first_vertex` and `first_instance`. The driver checks slab bounds; the caller must keep index spans and referenced vertices within their own buffer slices.
+Metal records compute push data inline and synchronously replays each dispatch before reusing the constant buffer. Oversized packets fail instead of truncating. Metal indexed draws support `first_index`, signed `vertex_offset` and instancing, with zero `first_vertex` and `first_instance`. The driver checks slab bounds; the caller must keep index spans and referenced vertices within their own buffer slices.
 
 Intel and NVIDIA `COPY_FILL_U32` encode one device write per word and need sufficient command storage. NVIDIA's release packet addresses 40 bits. These paths do not require a CPU mapping of the destination. A successful static link alone does not establish live feature support.

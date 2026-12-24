@@ -354,8 +354,8 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	if bf.format_usage(&caps, td_unsup.format) ~= 0 then bf.close(&st.dev); return 71 end
 	if bf.format_usage(&caps, bt.FMT_BC1) ~= filtered then bf.close(&st.dev); return 72 end
 	if bf.format_usage(&caps, 0xFFFFFFFF) ~= 0 then bf.close(&st.dev); return 73 end
-	if bf.format_usage(&caps, bt.FMT_BGRA8) ~= (filtered | bt.USAGE_COLOR) then bf.close(&st.dev); return 74 end
-	if bf.format_usage(&caps, bt.FMT_R32U) ~= (bt.USAGE_SAMPLE | bt.USAGE_COLOR) then bf.close(&st.dev); return 75 end
+	if bf.format_usage(&caps, bt.FMT_BGRA8) ~= (filtered | bt.USAGE_COLOR | bt.USAGE_STORAGE) then bf.close(&st.dev); return 74 end
+	if bf.format_usage(&caps, bt.FMT_R32U) ~= (bt.USAGE_SAMPLE | bt.USAGE_COLOR | bt.USAGE_STORAGE) then bf.close(&st.dev); return 75 end
 	if (bf.format_usage(&caps, bt.FMT_D32F) & (bt.USAGE_DEPTH | bt.USAGE_COLOR)) ~= bt.USAGE_DEPTH then bf.close(&st.dev); return 76 end
 	if bf.format_usage(nil, bt.FMT_RGBA8) ~= 0 then bf.close(&st.dev); return 77 end
 	local limited = caps

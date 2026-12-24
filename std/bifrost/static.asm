@@ -26,6 +26,7 @@ alias resolve_program    = core.resolve_program
 alias pack_clear_color   = core.pack_clear_color
 alias binding_stride     = core.binding_stride
 alias binding_view = core.binding_view
+alias storage_view = core.storage_view
 alias write_tex_table    = core.write_tex_table
 alias open_ops           = core.open_ops
 

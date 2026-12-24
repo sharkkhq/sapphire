@@ -563,6 +563,7 @@ format_usage:
 				goto .unsupported
 			end
 			kind:32 = mem32[caps + bt.Caps.kind]
+			caps := r0 // Preserve FormatInfo across cpu_format.
 			if kind:32 == bt.BackendKind.CPU then
 				a0:32 = fmt:32
 				invoke cpu_format
@@ -590,6 +591,18 @@ format_usage:
 			if fmt == bt.Format.D32F then
 				r0 |= bt.USAGE_DEPTH
 				goto .done
+			end
+			movi @required, _cpu | _amd
+			required &= flags_in
+			if required ~= 0 then
+				required:32 = mem8[caps + bt.FormatInfo.block_width]
+				if required == 1 then
+					required:32 = mem8[caps + bt.FormatInfo.bytes_per_block]
+					required &= 3
+					if required == 0 then
+						r0 |= bt.USAGE_STORAGE
+					end
+				end
 			end
 			if fmt == bt.Format.RGBA8 then
 				required = _targets

@@ -696,6 +696,14 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 
 	local td_col: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_BGRA8, mem = bt.MEM_GPU | bt.MEM_READBACK, ..0 }
 	if bf.new_texture(&st.dev, &td_col, &col_tex) ~= bt.OK then return 60 end
+	local storage: bt.Buffer
+	if bf.storage_view(&caps, &col_tex, &storage) ~= bt.OK then return 155 end
+	if storage.gpu_va ~= col_tex.gpu_va or storage.size ~= (col_tex.pitch as u64) * (col_tex.height as u64) then return 156 end
+	if bf.storage_view(&caps, &cutout_tex, &storage) ~= bt.ERR_UNSUPPORTED then return 157 end
+	local bad_image = col_tex
+	bad_image.pitch = 1
+	if bf.storage_view(&caps, &bad_image, &storage) ~= bt.ERR_INVALID then return 158 end
+	if storage.gpu_va ~= col_tex.gpu_va then return 159 end
 
 	local depth_mem: u32 = bt.MEM_GPU
 	if is_amd == 0 then

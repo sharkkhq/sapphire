@@ -116,6 +116,7 @@ USAGE_SAMPLE = 1
 USAGE_LINEAR = 2
 USAGE_COLOR = 4
 USAGE_DEPTH = 8
+USAGE_STORAGE = 16 // Single-level, linear, word-addressed compute buffer view.
 
 // Uncompressed formats occupy one texel per block. Sample requirements are capability bits.
 struct FormatInfo, layout=c

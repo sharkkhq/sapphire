@@ -65,6 +65,7 @@ assert bfs.open == expected.$entry
 qword bfs.format_usage
 qword bfs.bind_programs
 qword bfs.binding_view
+qword bfs.storage_view
 EOF
 	cat "$TMP/verbs.asm" >> "$TMP/static_ops.asm"
 	"$KY" build --target "$abi" --gpu "$gpu" "$TMP/static_ops.asm" -o "$TMP/static_ops.bin"
@@ -371,7 +372,7 @@ run_compute_on_power:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let pwr @ abi.s0, arena @ abi.s1, y @ abi.s2, x @ abi.s3, fb_cpu @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev: bt.Device, ddesc: bt.DeviceDesc, c: bt.Caps, slab: bt.Slab, ib: bt.Buffer, fb: bt.Buffer, ts: bt.Buffer, cdesc: bt.ComputeDesc, pipe: bt.Handle, cmd: bt.Cmd, disp: bt.Dispatch, fence: bt.Fence, unif: u32[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev: bt.Device, ddesc: bt.DeviceDesc, c: bt.Caps, slab: bt.Slab, ib: bt.Buffer, fb: bt.Buffer, image: bt.Texture, image_desc: bt.TextureDesc, ts: bt.Buffer, cdesc: bt.ComputeDesc, pipe: bt.Handle, cmd: bt.Cmd, disp: bt.Dispatch, fence: bt.Fence, unif: u32[4]), align 16
 			pwr:32 = a0:32
 			arena := a1
 
@@ -407,7 +408,7 @@ run_compute_on_power:
 				goto .done
 			end
 
-			// Allocate 1 MiB slab and carve IB (64 KiB) + FB (256 KiB) + TS (4 KiB)
+			// Command and timestamp storage. Compute writes directly into a texture.
 			addr_stack @a0, frame.dev
 			movi @a1, 1024 * 1024
 			a2 = bt.Mem.UPLOAD | bt.Mem.READBACK | bt.Mem.CMD
@@ -422,13 +423,41 @@ run_compute_on_power:
 			movi @a2, 65536
 			addr_stack @a3, frame.ib
 			invoke bf.slice_buffer
+			addr_stack @a0, frame.image_desc
+			a1 = bt.TextureDesc.SIZE
+			invoke core._zero
+			t0 = IMG_W
+			mem32[stack + frame.image_desc + bt.TextureDesc.width] = t0:32
+			t0 = IMG_H
+			mem32[stack + frame.image_desc + bt.TextureDesc.height] = t0:32
+			t0 = bt.Format.RGBA8
+			mem32[stack + frame.image_desc + bt.TextureDesc.format] = t0:32
+			t0 = bt.Mem.GPU | bt.Mem.READBACK
+			mem32[stack + frame.image_desc + bt.TextureDesc.mem] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.image_desc
+			addr_stack @a2, frame.image
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				r0 = 22
+				goto .free_slab
+			end
+			addr_stack @a0, frame.c
+			addr_stack @a1, frame.image
+			addr_stack @a2, frame.fb
+			invoke bf.storage_view
+			if r0 ~= bt.Status.OK then
+				r0 = 23
+				goto .cleanup
+			end
+			t0 = mem64[stack + frame.fb + bt.Buffer.size]
+			movi @t1, FB_BYTES
+			if t0 ~= t1 then
+				r0 = 24
+				goto .cleanup
+			end
 			addr_stack @a0, frame.slab
 			movi @a1, 65536
-			movi @a2, FB_BYTES
-			addr_stack @a3, frame.fb
-			invoke bf.slice_buffer
-			addr_stack @a0, frame.slab
-			movi @a1, 65536 + FB_BYTES
 			movi @a2, 4096
 			addr_stack @a3, frame.ts
 			invoke bf.slice_buffer
@@ -607,6 +636,12 @@ run_compute_on_power:
 			r0 = 0
 
 			.cleanup:
+			y := r0
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.image
+			invoke bf.free_texture
+			r0 := y
+			.free_slab:
 			y := r0
 			addr_stack @a0, frame.dev
 			addr_stack @a1, frame.slab

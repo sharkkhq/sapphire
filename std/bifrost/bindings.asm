@@ -2,7 +2,15 @@
 
 module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
+import "std/bifrost/resources.asm" as resources
 import "std/bifrost/drivers/textures.asm" as textures
+// hydro: function storage_view(caps: *const bt.Caps, tex: *const bt.Texture, out: *bt.Buffer): i32
+contract storage_view
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
 // hydro: function binding_view(dev: *const bt.Device, table: *const bt.Buffer, first: u32, count: u32, out: *bt.Buffer): i32
 if_arch x86
 	if_abi win64_x64
@@ -29,18 +37,194 @@ else
 	end
 end
 region text
-// @hydro-local binding_view dev const*bt.Device bindings.hydro 9 1 1 0 8 7
-// @hydro-local binding_view table const*bt.Buffer bindings.hydro 9 1 0 0 8 7
-// @hydro-local binding_view first u32 bindings.hydro 9 0 0 8 4 3
-// @hydro-local binding_view count u32 bindings.hydro 9 1 2 0 4 7
-// @hydro-local binding_view out *bt.Buffer bindings.hydro 9 1 3 0 8 7
-// @hydro-local binding_view stride u64 bindings.hydro 11 1 4 0 8 6
-// @hydro-local binding_view start u64 bindings.hydro 12 1 1 0 8 6
-// @hydro-local binding_view bytes u64 bindings.hydro 13 1 4 0 8 6
-// @hydro-local binding_view last u64 bindings.hydro 14 1 2 0 8 6
-// @hydro-local binding_view limit u64 bindings.hydro 16 1 2 0 8 6
-// @hydro-local binding_view view bt.Buffer bindings.hydro 18 0 0 16 48 2
-// @loc bindings.hydro:9
+// @hydro-local storage_view caps const*bt.Caps bindings.hydro 10 1 1 0 8 7
+// @hydro-local storage_view tex const*bt.Texture bindings.hydro 10 1 0 0 8 7
+// @hydro-local storage_view out *bt.Buffer bindings.hydro 10 1 2 0 8 7
+// @hydro-local storage_view info const*bt.FormatInfo bindings.hydro 14 1 1 0 8 6
+// @hydro-local storage_view row u64 bindings.hydro 15 1 1 0 8 6
+// @hydro-local storage_view bytes u64 bindings.hydro 17 1 1 0 8 6
+// @hydro-local storage_view limit u64 bindings.hydro 18 1 3 0 8 6
+// @loc bindings.hydro:10
+align 4
+storage_view:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+			r_s1 := a0
+			r_s0 := a1
+			r_s2 := a2
+			// @loc bindings.hydro:11
+			if r_s1 == 0 then
+				goto .L2
+			end
+			if r_s0 == 0 then
+				goto .L2
+			end
+			if r_s2 ~= 0 then
+				goto .L1
+			end
+			.L2:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L0
+			.L1:
+			// @loc bindings.hydro:12
+			t0 = mem32[r_s0 + 24]
+			if t0 == 0 then
+				goto .L4
+			end
+			t0 = mem32[r_s0 + 28]
+			if t0 == 0 then
+				goto .L4
+			end
+			t0 = mem64[r_s0]
+			if t0 ~= 0 then
+				goto .L3
+			end
+			.L4:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L0
+			.L3:
+			// @loc bindings.hydro:13
+			t0 = mem32[r_s0 + 44]
+			if t0 >u 1 then
+				goto .L6
+			end
+			a0 := r_s1
+			t0 = mem32[r_s0 + 36]
+			a1 := t0
+			invoke textures.format_usage
+			t0:32 := r0:32
+			t1 = 16
+			t0:32 &= t1:32
+			if t0 ~= 0 then
+				goto .L5
+			end
+			.L6:
+			movi @t0, 18446744073709551607
+			r0 := t0
+			goto .L0
+			.L5:
+			// @loc bindings.hydro:14
+			t0 = mem32[r_s0 + 36]
+			a0 := t0
+			invoke resources.format_info
+			t0 := r0
+			r_s1 := t0
+			// @loc bindings.hydro:15
+			t0 = mem32[r_s0 + 24]
+			mem64[stack + frame.e0] = t0
+			t0 = mem8[r_s1 + 2]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 *= t1
+			r_s1 := t0
+			// @loc bindings.hydro:16
+			t0 = mem32[r_s0 + 32]
+			if t0 <u r_s1 then
+				goto .L8
+			end
+			t0 = mem64[r_s0]
+			t1 = mem64[r_s0 + 8]
+			t0 |= t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem32[r_s0 + 32]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			t0 &= 3
+			if t0 == 0 then
+				goto .L7
+			end
+			.L8:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L0
+			.L7:
+			// @loc bindings.hydro:17
+			t0 = mem32[r_s0 + 32]
+			mem64[stack + frame.e0] = t0
+			t0 = mem32[r_s0 + 28]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 *= t1
+			r_s1 := t0
+			// @loc bindings.hydro:18
+			t0 := r_s1
+			t0 -= 1
+			t1 := t0
+			movi @t0, 18446744073709551615
+			t0 -= t1
+			r_s3 := t0
+			// @loc bindings.hydro:19
+			t0 = mem64[r_s0]
+			if t0 >u r_s3 then
+				goto .L10
+			end
+			t0 = mem64[r_s0 + 8]
+			if t0 <=u r_s3 then
+				goto .L9
+			end
+			.L10:
+			movi @t0, 18446744073709551611
+			r0 := t0
+			goto .L0
+			.L9:
+			// @loc bindings.hydro:20
+			t0 := r_s2
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			mem64[t1 + 8] = t0
+			mem64[t1 + 16] = t0
+			mem64[t1 + 24] = t0
+			mem64[t1 + 32] = t0
+			mem64[t1 + 40] = t0
+			t0 = mem64[r_s0]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			t0 = mem64[r_s0 + 8]
+			t1 = mem64[stack + frame.e0]
+			t1 += 8
+			mem64[t1] = t0
+			t0 := r_s1
+			t1 = mem64[stack + frame.e0]
+			t1 += 16
+			mem64[t1] = t0
+			t0 := r_s0
+			t0 += 16
+			t1 = mem64[stack + frame.e0]
+			t1 += 32
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			t0 = mem32[r_s0 + 40]
+			t1 = mem64[stack + frame.e0]
+			t1 += 40
+			mem32[t1] = t0
+			// @loc bindings.hydro:21
+			r0 = 0
+			.L0:
+		end
+		ret
+	end
+
+// @hydro-local binding_view dev const*bt.Device bindings.hydro 25 1 1 0 8 7
+// @hydro-local binding_view table const*bt.Buffer bindings.hydro 25 1 0 0 8 7
+// @hydro-local binding_view first u32 bindings.hydro 25 0 0 8 4 3
+// @hydro-local binding_view count u32 bindings.hydro 25 1 2 0 4 7
+// @hydro-local binding_view out *bt.Buffer bindings.hydro 25 1 3 0 8 7
+// @hydro-local binding_view stride u64 bindings.hydro 27 1 4 0 8 6
+// @hydro-local binding_view start u64 bindings.hydro 28 1 1 0 8 6
+// @hydro-local binding_view bytes u64 bindings.hydro 29 1 4 0 8 6
+// @hydro-local binding_view last u64 bindings.hydro 30 1 2 0 8 6
+// @hydro-local binding_view limit u64 bindings.hydro 32 1 2 0 8 6
+// @hydro-local binding_view view bt.Buffer bindings.hydro 34 0 0 16 48 2
+// @loc bindings.hydro:25
 align 4
 binding_view:
 	do
@@ -62,72 +246,72 @@ binding_view:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s2:32 := a3:32
-			// @loc bindings.hydro:10
+			// @loc bindings.hydro:26
 			if r_s1 == 0 then
-				goto .L2
+				goto .L13
 			end
 			if r_s0 == 0 then
-				goto .L2
+				goto .L13
 			end
 			if r_s3 == 0 then
-				goto .L2
+				goto .L13
 			end
 			if r_s2 ~= 0 then
-				goto .L1
+				goto .L12
 			end
-			.L2:
+			.L13:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L0
-			.L1:
-			// @loc bindings.hydro:11
+			goto .L11
+			.L12:
+			// @loc bindings.hydro:27
 			a0 := r_s1
 			invoke textures.binding_stride
 			t0 := r0
 			r_s4 := t0
-			// @loc bindings.hydro:12
+			// @loc bindings.hydro:28
 			t0 = mem64[stack + frame.l2]
 			t0 *= r_s4
 			r_s1 := t0
-			// @loc bindings.hydro:13
+			// @loc bindings.hydro:29
 			t0 := r_s2
 			t0 *= r_s4
 			r_s4 := t0
-			// @loc bindings.hydro:14
+			// @loc bindings.hydro:30
 			t0 := r_s1
 			t0 += r_s4
 			t0 -= 1
 			r_s2 := t0
-			// @loc bindings.hydro:15
+			// @loc bindings.hydro:31
 			t0 = mem64[r_s0 + 16]
 			if r_s2 >=u t0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L0
+				goto .L11
 			end
-			// @loc bindings.hydro:16
+			// @loc bindings.hydro:32
 			movi @t0, 18446744073709551615
 			t0 -= r_s2
 			r_s2 := t0
-			// @loc bindings.hydro:17
+			// @loc bindings.hydro:33
 			t0 = mem64[r_s0 + 8]
 			if t0 >u r_s2 then
-				goto .L4
+				goto .L15
 			end
 			t0 = mem64[r_s0]
 			if t0 >u r_s2 then
-				goto .L4
+				goto .L15
 			end
 			t0 = mem64[r_s0 + 24]
 			if t0 <=u r_s2 then
-				goto .L3
+				goto .L14
 			end
-			.L4:
+			.L15:
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L0
-			.L3:
-			// @loc bindings.hydro:18
+			goto .L11
+			.L14:
+			// @loc bindings.hydro:34
 			t0 := r_s0
 			addr_stack @t1, frame.l10
 			a0 = mem64[t0]
@@ -142,7 +326,7 @@ binding_view:
 			mem64[t1 + 32] = a0
 			a0 = mem64[t0 + 40]
 			mem64[t1 + 40] = a0
-			// @loc bindings.hydro:19
+			// @loc bindings.hydro:35
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
@@ -155,7 +339,7 @@ binding_view:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			end
-			// @loc bindings.hydro:20
+			// @loc bindings.hydro:36
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0]
 			if t0 ~= 0 then
@@ -167,7 +351,7 @@ binding_view:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			end
-			// @loc bindings.hydro:21
+			// @loc bindings.hydro:37
 			addr_stack @t0, frame.l10
 			t0 += 24
 			mem64[stack + frame.e0] = t0
@@ -176,13 +360,13 @@ binding_view:
 			t0 += r_s1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc bindings.hydro:22
+			// @loc bindings.hydro:38
 			addr_stack @t0, frame.l10
 			t0 += 16
 			t1 := t0
 			t0 := r_s4
 			mem64[t1] = t0
-			// @loc bindings.hydro:23
+			// @loc bindings.hydro:39
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l10
@@ -199,9 +383,9 @@ binding_view:
 			mem64[t1 + 32] = a0
 			a0 = mem64[t0 + 40]
 			mem64[t1 + 40] = a0
-			// @loc bindings.hydro:24
+			// @loc bindings.hydro:40
 			r0 = 0
-			.L0:
+			.L11:
 		end
 		ret
 	end
@@ -210,9 +394,9 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/bifrost/bindings.hydro ver=1.0.0 blake3=2c6f40a54debf4a562108c9ec5d6ff662bf7d3af694acde1bbd4155b07e52583
+// @hydro-input kind=hydro path=std/bifrost/bindings.hydro ver=1.0.0 blake3=f0246cb80e805a79889de9486071f41b36592b2d77c0abd0b77bb5aa82465d10
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
-// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
+// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=1636444d85e0a2ef05ac32320d715f7a089c6e39ce5b489927aef12df386d011
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=b8ff0bfe004e241334fc2f53f316974ce0e8ca643b02b216998d517fcad5fbe8
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=3eec455cb53556ac279975ce02bf2dc15113ba1d6d357751aea0954c7f028cb9
 // @hydro-provenance-end
