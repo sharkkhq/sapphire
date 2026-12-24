@@ -108,6 +108,7 @@ SEL_DISP_TG = 102
 struct Rec, layout=c
 	dispatch_calls: u64
 	cur_buf0:       u64
+	offsets:        u64[5]
 	cur_unif:       u64
 	seen_buf0:      u64[4]
 	seen_unif:      u64[4]
@@ -242,8 +243,10 @@ _start:
 			addr.near @a0, g_disp
 			invoke zero_disp
 			mem64[a0 + bt.Dispatch.pipeline] = pipe_h
-			movi @t0, 0x100000
+			movi @t0, 0x100040
 			mem64[a0 + bt.Dispatch.buf_va + 0] = t0
+			movi @t0, 0x100C00
+			mem64[a0 + bt.Dispatch.buf_va + 24] = t0
 			t0 = 4
 			mem32[a0 + bt.Dispatch.gx] = t0:32
 			t0 = 1
@@ -301,6 +304,21 @@ _start:
 			t0 = mem64[a0 + Rec.dispatch_calls]
 			if t0 ~= 1 then
 				a0 = 13
+				invoke proc.exit
+			end
+			t0 = mem64[a0 + Rec.offsets]
+			if t0 ~= 64 then
+				a0 = 81
+				invoke proc.exit
+			end
+			t0 = mem64[a0 + Rec.offsets + 24]
+			if t0 ~= 3072 then
+				a0 = 82
+				invoke proc.exit
+			end
+			t0 = mem64[a0 + Rec.offsets + 32]
+			if t0 ~= 0 then
+				a0 = 83
 				invoke proc.exit
 			end
 			t0 = mem64[a0 + Rec.seen_buf0 + 0]
@@ -531,6 +549,36 @@ _start:
 				invoke proc.exit
 			end
 
+			// A non-null VA one past the slab must not become an unbound argument.
+			addr.near @cur, g_cmd
+			invoke reset_cmd
+			addr.near @a0, g_disp
+			invoke zero_disp
+			mem64[a0 + bt.Dispatch.pipeline] = pipe_h
+			movi @t0, 0x101000
+			mem64[a0 + bt.Dispatch.buf_va + 8] = t0
+			a0 := cur
+			addr.near @a1, g_disp
+			t0 = mem64[blob]
+			t0 += blob
+			invoke_ind @t0
+			if r0 ~= bt.Status.OK then
+				a0 = 84
+				invoke proc.exit
+			end
+			addr.near @a0, g_device
+			a1 = 0
+			a2 := cur
+			addr.near @a3, g_fence
+			t0 = mem64[blob + 8]
+			t0 += blob
+			invoke_ind @t0
+			movi @t1, bt.Status.INVALID
+			if r0:32 ~= t1:32 then
+				a0 = 85
+				invoke proc.exit
+			end
+
 			// ---- Test 3: push_bytes > MTL_CONST_BYTES (4096) leaves cursor unchanged ----
 			addr.near @cur, g_cmd
 			invoke reset_cmd
@@ -739,6 +787,7 @@ mock_msg_send:
 		ret
 	.ms_set_buf:
 		lea r10, [rel g_rec]
+		mov [r10 + Rec.offsets + r8 * 8], rcx
 		cmp r8, 0
 		jne .ms_chk_unif
 		mov [r10 + Rec.cur_buf0], rdx
@@ -789,6 +838,8 @@ mock_msg_send:
 		ret
 	.ms_set_buf:
 		adr x10, g_rec
+		add x11, x10, Rec.offsets
+		str x3, [x11, x4, lsl 3]
 		cmp x4, 0
 		b.ne .ms_chk_unif
 		str x2, [x10, Rec.cur_buf0]

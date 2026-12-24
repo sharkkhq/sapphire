@@ -178,6 +178,6 @@ Use `format_usage` for each required operation, not just the compression family.
 | NVIDIA | No | No | No | Offline fill packets; array draws only |
 | Metal | Direct U16/U32 | Host replay, unindexed and zero-based | No | Both Darwin ABIs with mock Objective-C, not live Metal |
 
-Metal records compute push data inline and synchronously replays each dispatch before reusing the constant buffer. Oversized packets fail instead of truncating. Metal indexed draws support `first_index`, signed `vertex_offset` and instancing, with zero `first_vertex` and `first_instance`. The driver checks slab bounds; the caller must keep index spans and referenced vertices within their own buffer slices.
+Metal resolves each nonzero compute address to a live slab and passes the byte offset to the encoder. Out-of-slab addresses fail submission. It records compute push data inline and synchronously replays each dispatch before reusing the constant buffer. Oversized packets fail instead of truncating. Metal indexed draws support `first_index`, signed `vertex_offset` and instancing, with zero `first_vertex` and `first_instance`. The driver checks slab bounds; the caller must keep index spans and referenced vertices within their own buffer slices.
 
 Intel and NVIDIA `COPY_FILL_U32` encode one device write per word and need sufficient command storage. NVIDIA's release packet addresses 40 bits. These paths do not require a CPU mapping of the destination. A successful static link alone does not establish live feature support.

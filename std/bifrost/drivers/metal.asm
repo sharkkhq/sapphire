@@ -169,14 +169,6 @@ if_abi darwin
 		stack_net 0
 	end
 
-	contract _find_slab_buf
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   abi.ret0
-		clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
-		stack_max 0
-		stack_net 0
-	end
-
 	contract _find_slab_slice
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -591,52 +583,6 @@ if_abi darwin
 					r0 = MTL_PF_ASTC_4X4_SRGB
 			end
 			ret
-		end
-
-	// _find_slab_buf(st: arg0, va: arg1, out_mbuf: arg2) -> 1 if found, 0 if not
-	_find_slab_buf:
-		do
-			let st @ abi.arg0, va @ abi.arg1, out @ abi.arg2, idx @ abi.arg3, rec @ abi.arg4
-			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			if va == 0 then
-				r0 = 0
-				ret
-			end
-			idx = 0
-			.lp:
-			t1:32 = mem32[st + MetalDev.slab_cap]
-			if idx:32 >=u t1:32 then
-				r0 = 0
-				ret
-			end
-			rec = mem64[st + MetalDev.slab_ptr]
-			t0 = idx
-			movi @t1, MetalSlabRec.SIZE
-			t0 *= t1
-			rec += t0
-			t0 = mem64[rec + MetalSlabRec.mtl]
-			if t0 ~= 0 then
-				mem64[out + mtl.MetalBuf.mtl_buf] = t0
-				t1 = mem64[rec + MetalSlabRec.va]
-				if va >=u t1 then
-					rec = va
-					rec -= t1
-					t1 = idx
-					movi @t0, MetalSlabRec.SIZE
-					t1 *= t0
-					t0 = mem64[st + MetalDev.slab_ptr]
-					t1 += t0
-					t1 = mem64[t1 + MetalSlabRec.sz]
-					if rec <u t1 then
-						mem64[out + mtl.MetalBuf.cpu_ptr] = va
-						mem64[out + mtl.MetalBuf.size] = t1
-						r0 = 1
-						ret
-					end
-				end
-			end
-			idx += 1
-			goto .lp
 		end
 
 	// _find_slab_slice(st: arg0, va: arg1, out_mbuf: arg2, out_off: arg3) -> 1 if found, 0 if not
@@ -3485,9 +3431,9 @@ if_abi darwin
 	// _exec_dispatch(st: arg0, pipe_h: arg1, disp: arg2) -> Status
 	_exec_dispatch:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-			let st @ abi.s0, disp @ abi.s1, pipe @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(md: mtl.MetalDispatch, b0: mtl.MetalBuf, b1: mtl.MetalBuf, b2: mtl.MetalBuf, b3: mtl.MetalBuf), align 16
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let st @ abi.s0, disp @ abi.s1, pipe @ abi.s2, slot @ abi.s3, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(md: mtl.MetalDispatch, buffers: mtl.MetalBuf[4], offsets: u64[5]), align 16
 				st := a0
 				disp := a2
 				a2 = bt.ResKind.PIPELINE
@@ -3506,38 +3452,33 @@ if_abi darwin
 				a1 = mtl.MetalDispatch.SIZE
 				invoke core._zero
 
-				a0 := st
-				a1 = mem64[disp + bt.Dispatch.buf_va + 0]
-				addr_stack @a2, frame.b0
-				invoke _find_slab_buf
-				if r0 ~= 0 then
-					addr_stack @t0, frame.b0
-					mem64[stack + frame.md + mtl.MetalDispatch.buf0] = t0
+				slot = 0
+				while slot <u 32 do
+					t0 = disp
+					t0 += bt.Dispatch.buf_va
+					a1 = mem64[t0 + slot]
+					if a1 ~= 0 then
+						addr_stack @a2, frame.buffers
+						t0 = slot
+						t1 = mtl.MetalBuf.SIZE
+						t1 >>= 3
+						t0 *= t1
+						a2 += t0
+						addr_stack @t0, frame.md
+						mem64[t0 + slot] = a2
+						addr_stack @a3, frame.offsets
+						a3 += slot
+						a0 := st
+						invoke _find_slab_slice
+						if r0 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+					end
+					slot += 8
 				end
-				a0 := st
-				a1 = mem64[disp + bt.Dispatch.buf_va + 8]
-				addr_stack @a2, frame.b1
-				invoke _find_slab_buf
-				if r0 ~= 0 then
-					addr_stack @t0, frame.b1
-					mem64[stack + frame.md + mtl.MetalDispatch.buf1] = t0
-				end
-				a0 := st
-				a1 = mem64[disp + bt.Dispatch.buf_va + 16]
-				addr_stack @a2, frame.b2
-				invoke _find_slab_buf
-				if r0 ~= 0 then
-					addr_stack @t0, frame.b2
-					mem64[stack + frame.md + mtl.MetalDispatch.buf2] = t0
-				end
-				a0 := st
-				a1 = mem64[disp + bt.Dispatch.buf_va + 24]
-				addr_stack @a2, frame.b3
-				invoke _find_slab_buf
-				if r0 ~= 0 then
-					addr_stack @t0, frame.b3
-					mem64[stack + frame.md + mtl.MetalDispatch.buf3] = t0
-				end
+				t0 = 0
+				mem64[stack + frame.offsets + 32] = t0
 
 				t0 = mem64[disp + bt.Dispatch.push_ptr]
 				t1:32 = mem32[disp + bt.Dispatch.push_bytes]
@@ -3585,7 +3526,8 @@ if_abi darwin
 				a1 = pipe
 				a1 += MetalPipe.kernel
 				addr_stack @a2, frame.md
-				invoke mtl.dispatch_sync
+				addr_stack @a3, frame.offsets
+				invoke mtl.dispatch_sync_offsets
 				if r0 ~= 0 then
 					r0 = bt.Status.IO
 				else

@@ -161,6 +161,14 @@ if_abi darwin
 								stack_net 0
 							end
 
+							contract dispatch_sync_offsets
+								inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+								outputs   abi.ret0
+								clobbers  abi.volatile, abi.lr, flags
+								stack_max 192
+								stack_net 0
+							end
+
 							contract cmd_begin
 								inputs    abi.arg0, abi.arg1
 								outputs   abi.ret0
@@ -392,7 +400,12 @@ if_abi darwin
 
 								// dispatch_sync(x0=MetalCtx*, x1=MetalKernel*, x2=const MetalDispatch*) -> x0=0 / -1
 							dispatch_sync:
-								frame save x19..x26, x29, x30, locals(pool: u64, grid: u64[3], tg: u64[3]), align 16
+								mov x3, 0
+
+							// Optional five byte offsets, one per data or uniform binding.
+							dispatch_sync_offsets:
+								frame save x19..x26, x29, x30, locals(offsets: u64, pool: u64, grid: u64[3], tg: u64[3]), align 16
+									str x3, [sp, frame.offsets]
 									mov x19, x0                     // ctx
 									mov x20, x1                     // kernel
 									mov x21, x2                     // dispatch desc
@@ -450,7 +463,10 @@ if_abi darwin
 									cbz x2, .md_bind_next
 									mov x0, x24                     // enc
 									mov x1, x25                     // setBuffer:offset:atIndex:
-									mov x3, 0                       // offset = 0
+									ldr x3, [sp, frame.offsets]
+									cbz x3, .md_zero_offset
+									ldr x3, [x3, x26, lsl 3]
+								.md_zero_offset:
 									mov x4, x26                     // index = slot
 									ldr x9, [x22, MetalProcs.objc_msg_send]
 									blr x9 // advise:contract cb_mtl_5
@@ -916,7 +932,12 @@ if_abi darwin
 
 								// dispatch_sync(rdi=MetalCtx*, rsi=MetalKernel*, rdx=const MetalDispatch*) -> rax=0 / -1
 							dispatch_sync:
-								frame save rbx, r12, r13, r14, outargs 48, locals(pool: u64, cb: u64, enc: u64, sel_buf: u64, kern: u64), align 16
+								xor ecx, ecx
+
+							// Optional five byte offsets, one per data or uniform binding.
+							dispatch_sync_offsets:
+								frame save rbx, r12, r13, r14, outargs 48, locals(offsets: u64, pool: u64, cb: u64, enc: u64, sel_buf: u64, kern: u64), align 16
+									mov [rsp + frame.offsets], rcx
 									mov rbx, rdi                    // ctx
 									mov [rsp + frame.kern], rsi
 									mov r12, rdx                    // dispatch desc
@@ -978,7 +999,11 @@ if_abi darwin
 									jz .md_bind_next
 									mov rdi, [rsp + frame.enc]
 									mov rsi, [rsp + frame.sel_buf]
-									xor ecx, ecx
+									mov rcx, [rsp + frame.offsets]
+									test rcx, rcx
+									jz .md_zero_offset
+									mov rcx, [rcx + r14 * 8]
+								.md_zero_offset:
 									mov r8, r14
 									mov rax, [r13 + MetalProcs.objc_msg_send]
 									call rax // advise:contract cb_mtl_5
