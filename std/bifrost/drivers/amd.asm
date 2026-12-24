@@ -1837,6 +1837,8 @@ if_abi linux
 				end
 
 				// Populate Device header
+				t0:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
+				mem32[st + bt.ResTable.isa_id] = t0:32
 				mem64[dev + bt.Device.state] = st
 				mem64[dev + bt.Device.mem] = st
 				t0 = mem64[desc + bt.DeviceDesc.mem_bytes]
@@ -3018,27 +3020,15 @@ if_abi linux
 				t1 = mem64[st + AmdState.pipes_ptr]
 				ap += t1
 
-				// Resolve ProgramKind.BUNDLE (prefer RDNA3 on GFX11+, else RDNA2; fallback to SHADER_IR)
+				// Never prefer an incompatible native program over portable IR.
 				a0 := desc
 				a0 += bt.ComputeDesc.prog
-				a1 = bt.IsaId.AMD_RDNA2
-				a2 = bt.IsaId.AMD_RDNA3
-				t0:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
-				if t0:32 >=u 11 then
-					a1 = bt.IsaId.AMD_RDNA3
-					a2 = bt.IsaId.AMD_RDNA2
-				end
+				a1:32 = mem32[st + bt.ResTable.isa_id]
+				a2 = bt.IsaId.SHADER_IR
 				invoke core.resolve_program
 				if r0 == 0 then
-					a0 := desc
-					a0 += bt.ComputeDesc.prog
-					a1 = bt.IsaId.SHADER_IR
-					a2 = 0
-					invoke core.resolve_program
-					if r0 == 0 then
-						r0 = bt.Status.UNSUPPORTED
-						goto .done
-					end
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
 				end
 				t0:32 = mem32[r0 + bt.Program.kind]
 				t1:32 = mem32[r0 + bt.Program.isa_id]
@@ -3059,6 +3049,11 @@ if_abi linux
 					elseif t1:32 == bt.IsaId.AMD_RDNA3 then
 						t0:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
 						if t0:32 ~= 11 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+					elseif t1:32 ~= 0 then
+						if t1:32 ~= bt.IsaId.SHADER_IR then
 							r0 = bt.Status.UNSUPPORTED
 							goto .done
 						end

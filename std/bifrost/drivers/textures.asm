@@ -781,7 +781,18 @@ write_tex_table:
 
 				a0 = mem64[stack + frame.tex_p]
 				if kind:32 == bt.BackendKind.AMD then
-					// GFX10.3 linear 2D T# (32B) + S# (16B) = 48B
+					// GFX10.3 / GFX11 2D T# (32B) + S# (16B).
+					t0:32 = mem32[a0 + bt.Texture.width]
+					t1:32 = mem32[a0 + bt.Texture.height]
+					movi @a3:32, 16384
+					if t0:32 >u a3:32 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					if t1:32 >u a3:32 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
 					a2 = mem64[a0 + bt.Texture.gpu_va]
 					if a2 == 0 then
 						r0 = bt.Status.INVALID
@@ -948,6 +959,39 @@ write_tex_table:
 						t0:32 |= t1:32
 					end
 					mem32[a1 + 20] = t0:32
+					t0 = mem64[stack + frame.device]
+					t0 = mem64[t0 + bt.Device.state]
+					if t0 ~= 0 then
+						t0:32 = mem32[t0 + bt.ResTable.isa_id]
+						if t0:32 == bt.IsaId.AMD_RDNA3 then
+							// GFX11 compacts FORMAT, moves MAX_MIP to word 1 and drops RESOURCE_LEVEL.
+							t0:32 = mem32[a1 + 4]
+							t1:32 = t0:32
+							t1:32 >>= 20
+							t1:32 &= 511
+							match t1
+								when 56, 57, 71, 77 then
+									t1:32 -= 14
+								when 130 then
+									t1:32 = 66
+								when 169, 170, 173, 174, 175, 177, 179, 181, 182 then
+									t1:32 -= 60
+							end
+							t1:32 <<= 20
+							movi @a3:32, 0xc00000ff
+							t0:32 &= a3:32
+							t0:32 |= t1:32
+							t1:32 = mem32[stack + frame.last_mip]
+							t1:32 <<= 16
+							t0:32 |= t1:32
+							mem32[a1 + 4] = t0:32
+							t0:32 = mem32[a1 + 8]
+							t0:32 &= 0x7fffffff
+							mem32[a1 + 8] = t0:32
+							movi @t0:32, 4 << 20
+							mem32[a1 + 20] = t0:32
+						end
+					end
 					// Extract extended filter bits: min(bit0), mip_f([3:2]), aniso([6:4]), mag_ovr(bit7), mag(bit8)
 					a2:32 = mem32[stack + frame.flt]
 					a3:32 = a2:32

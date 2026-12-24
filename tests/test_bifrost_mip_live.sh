@@ -31,12 +31,25 @@ import "std/bifrost/ergo_pack_tex.asm" as epack
 
 import "std/bifrost/transfers.asm" as tiles
 
+export shader compute paint, local=(8, 8, 1)
+	texture target_map: texture2d @ 1
+	local row = global_id.x
+	local column = global_id.y
+	if row < 39 then
+		if column < 67 then
+			image_store(target_map, column, row, f32x4(column as f32, row as f32, -1.0, 0.5))
+		end
+	end
+end
+
 export struct MipShaders
 	vs: bt.Program
 	fs: bt.Program
 	words: bt.Program
 	vectors: bt.Program
 	image_words: bt.Program
+	image_vectors: bt.Program
+	paint_ir: bt.Program
 end
 
 export struct MipRunArgs
@@ -51,6 +64,8 @@ end
 export struct MipReport
 	buffer_ns: u64
 	image_ns: u64
+	vector_buffer_ns: u64
+	vector_image_ns: u64
 	rgba_mip:   [7]u32   // sampled center BGRA pixels for RGBA8 mips 0..6
 	trilinear:  u32      // sampled center BGRA pixel for LOD=0.5 trilinear
 	aniso_1x:   u32      // 8:1 oblique with 1x trilinear (expects mip 3 = Yellow)
@@ -207,12 +222,10 @@ function upload_bc1_chain(dev: *bt.Device, tex: *const bt.Texture, scratch: *u8)
 end
 
 // Compare every byte, including padding and untouched mip-tail gaps.
-function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShaders, reference: *u8, format: u32, pixel: u32, sampled: *const bt.Texture, elapsed: *u64): i32
+function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShaders, reference: *u8, format: u32, pixel: u32, sampled: *const bt.Texture, native: bool, elapsed: *u64): i32
 	local desc: bt.TextureDesc = { width = 67, height = 39, format = format, mem = bt.MEM_GPU | bt.MEM_UPLOAD, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
-	if sampled == nil then
-		desc.width = 32
-		desc.height = 64
-	end
+	local count: u32 = 0
+	if sampled ~= nil then count = sampled.mip_levels end
 	local image: bt.Texture
 	if bf.new_texture(dev, &desc, &image) ~= bt.OK then return 61 end
 	local base: bt.MipLayout
@@ -222,22 +235,37 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 	local _a = smem.set(reference, 165, bytes as usize)
 	local _b = smem.set(image.cpu_va as *u8, 165, bytes as usize)
 	local slab: bt.Slab
-	if bf.alloc_slab(dev, 65536 + 16, bt.MEM_UPLOAD | bt.MEM_GPU, &slab) ~= bt.OK then return 64 end
+	count = count + image.mip_levels
+	local descriptor_bytes = (count as u64) * 48
+	if bf.alloc_slab(dev, 65536 + 16 + descriptor_bytes, bt.MEM_UPLOAD | bt.MEM_GPU, &slab) ~= bt.OK then return 64 end
 	local src: bt.Buffer
 	bf.slice_buffer(&slab, 0, 65536, &src)
 	local words = src.cpu_va as *u32
-	for i in 0 ..< 16384 do words[i] = (i as u32) * 7919 + 1 end
+	for i in 0 ..< 16384 do words[i] = (i as u32) * 2654435761 + 1 end
+	words[0] = 0x7f800001
+	words[1] = 0x80000000
+	words[2] = 0xffffffff
 	local cd: bt.ComputeDesc = { prog = sh.words, ..0 }
 	if pixel == 16 then cd.prog = sh.vectors end
 	local pipelines: tiles.Pipelines = { ..0 }
 	local pipeline = &pipelines.words
 	if pixel == 16 then pipeline = &pipelines.vectors end
-	if format == bt.FMT_R32U then
+	local descriptors: bt.Buffer
+	if native then
+		if bf.slice_buffer(&slab, 65552, descriptor_bytes, &descriptors) ~= bt.OK then return 86 end
+		pipelines.descriptors = &descriptors
 		cd.prog = sh.image_words
 		pipeline = &pipelines.image_words
-		cd.prog.isa_id = bt.ISA_AMD_RDNA3
+		if pixel == 16 then
+			cd.prog = sh.image_vectors
+			pipeline = &pipelines.image_vectors
+		end
+		local isa = cd.prog.isa_id
+		if isa == bt.ISA_AMD_RDNA2 then cd.prog.isa_id = bt.ISA_AMD_RDNA3 else cd.prog.isa_id = bt.ISA_AMD_RDNA2 end
 		if bf.new_compute(dev, &cd, pipeline) ~= bt.ERR_UNSUPPORTED then return 82 end
-		cd.prog = sh.image_words
+		cd.prog.isa_id = bt.ISA_INTEL_XE
+		if bf.new_compute(dev, &cd, pipeline) ~= bt.ERR_UNSUPPORTED then return 96 end
+		cd.prog.isa_id = isa
 	end
 	if bf.new_compute(dev, &cd, pipeline) ~= bt.OK then return 65 end
 	local cmd: bt.Cmd = { ..0 }
@@ -254,6 +282,14 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 	stale.handle.gen = 0
 	if tiles.record(&cmd, &pipelines, &src, pitch, &stale, 0) ~= bt.ERR_INVALID then return 78 end
 	if tiles.record(&cmd, &pipelines, &src, pitch, &image, image.mip_levels) ~= bt.ERR_INVALID then return 79 end
+	if native then
+		local saved = descriptors
+		descriptors.size = 47
+		if tiles.record(&cmd, &pipelines, &src, pitch, &image, 0) ~= bt.ERR_OVERFLOW then return 87 end
+		descriptors = ib.*
+		if tiles.record(&cmd, &pipelines, &src, pitch, &image, 0) ~= bt.ERR_INVALID then return 88 end
+		descriptors = saved
+	end
 	if bf.timestamp(&cmd, slab.gpu_va + 65536, 1) ~= bt.OK then return 83 end
 	for level in 0 ..< image.mip_levels do
 		local offset = (level as u64) * 256
@@ -278,6 +314,7 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 			offset = offset + length
 		end
 	end
+	if native and descriptors.size ~= 0 then return 89 end
 	if bf.barrier(&cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_HOST | bt.BARRIER_TO_GFX) ~= bt.OK then return 71 end
 	if bf.finish(&cmd) ~= bt.OK then return 72 end
 	local fence: bt.Fence = { ..0 }
@@ -291,12 +328,68 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 	end
 	if smem.cmp(reference, image.cpu_va as *const u8, bytes as usize) ~= 0 then return 75 end
 	if bf.free_pipeline(dev, (pipeline.id as u64) | ((pipeline.gen as u64) << 32)) ~= bt.OK then return 76 end
+	if native and pixel == 16 then
+		// Exercise the general intrinsic via IR fallback, with reversed coordinates and a nonzero slot.
+		local entries: [2]bt.ProgramEntry
+		entries[0] = { isa_id = bt.ISA_AMD_RDNA3, prog = sh.image_vectors, ..0 }
+		if sh.image_vectors.isa_id == bt.ISA_AMD_RDNA3 then entries[0].isa_id = bt.ISA_AMD_RDNA2 end
+		entries[0].prog.isa_id = entries[0].isa_id
+		entries[1] = { isa_id = bt.ISA_SHADER_IR, prog = sh.paint_ir, ..0 }
+		cd.prog = { kind = bt.PROG_BUNDLE, code_ptr = (&entries[0]) as u64, code_bytes = 2, ..0 }
+		if bf.new_compute(dev, &cd, pipeline) ~= bt.OK then return 97 end
+		if bf.slice_buffer(&slab, 65552, descriptor_bytes, &descriptors) ~= bt.OK then return 98 end
+		local bindings: [2]bt.TexBinding
+		bindings[0] = { tex = (&image) as u64, first_mip = 1, mip_count = 1, ..0 }
+		bindings[paint.target_map_SLOT] = { tex = (&image) as u64, mip_count = 1, ..0 }
+		if bf.write_tex_table(dev, &descriptors, &bindings[0], 2) ~= bt.OK then return 99 end
+		local grid: bt.Dispatch = { pipeline = pipeline.*, gx = 5, gy = 9, gz = 1, ..0 }
+		grid.buf_va[3] = descriptors.gpu_va
+		if bf.begin(dev, &cmd, ib) ~= bt.OK or bf.dispatch(&cmd, &grid) ~= bt.OK then return 100 end
+		if bf.barrier(&cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_HOST) ~= bt.OK or bf.finish(&cmd) ~= bt.OK then return 101 end
+		if bf.submit(dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.OK or bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 102 end
+		local colors = src.cpu_va as *f32
+		for y in 0 ..< 39 do
+			for x in 0 ..< 67 do
+				local i = (y * 67 + x) * 4
+				colors[i] = x as f32
+				colors[i + 1] = y as f32
+				colors[i + 2] = -1.0
+				colors[i + 3] = 0.5
+			end
+		end
+		local up: bt.TexMipUpload = { src_ptr = src.cpu_va, src_pitch = 67 * 16, dst_override = reference as u64, ..0 }
+		if bf.upload_tex_mip(dev, &image, &up) ~= bt.OK then return 103 end
+		if smem.cmp(reference, image.cpu_va as *const u8, bytes as usize) ~= 0 then return 104 end
+		if bf.free_pipeline(dev, (pipeline.id as u64) | ((pipeline.gen as u64) << 32)) ~= bt.OK then return 105 end
+	end
 	bf.free_slab(dev, &slab)
 	bf.free_texture(dev, &image)
 	return 0
 end
 
+function check_image_descriptors(): i32
+	local state: bt.ResTable = { ..0 }
+	local device: bt.Device = { kind = bt.BACKEND_AMD, state = (&state) as u64, ..0 }
+	local image: bt.Texture = { width = 67, height = 39, mip_levels = 7, format = bt.FMT_RGBA32F, gpu_va = 0x100000, ..0 }
+	local binding: bt.TexBinding = { tex = (&image) as u64, first_mip = 3, mip_count = 1, ..0 }
+	local words: [12]u32
+	local table: bt.Buffer = { cpu_va = (&words[0]) as u64, size = 48, ..0 }
+	state.isa_id = bt.ISA_AMD_RDNA2
+	if bf.write_tex_table(&device, &table, &binding, 1) ~= bt.OK then return 90 end
+	if words[1] ~= 0x84d00000 or words[2] ~= 0x80098010 or words[3] ~= 0x90533fac or words[5] ~= 0x400060 then return 91 end
+	state.isa_id = bt.ISA_AMD_RDNA3
+	if bf.write_tex_table(&device, &table, &binding, 1) ~= bt.OK then return 92 end
+	if words[1] ~= 0x83f60000 or words[2] ~= 0x98010 or words[3] ~= 0x90533fac or words[5] ~= 0x400000 then return 93 end
+	image.format = bt.FMT_R32U
+	if bf.write_tex_table(&device, &table, &binding, 1) ~= bt.OK or words[1] ~= 0x81460000 then return 94 end
+	image.width = 16385
+	if bf.write_tex_table(&device, &table, &binding, 1) ~= bt.ERR_OVERFLOW then return 95 end
+	return 0
+end
+
 function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *MipReport): i32
+	local descriptor_status = check_image_descriptors()
+	if descriptor_status ~= 0 then return descriptor_status end
 	local st = (arena + 0x010000) as *MipState
 	local scratch = (arena + 0x040000) as *u8
 
@@ -336,7 +429,11 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	//    tex_npot: 96x48 RGBA8, full chain (7 mips)
 	local tex_rgba: bt.Texture = { ..0 }
 	local td_rgba: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_RGBA8, mem = bt.MEM_UPLOAD | bt.MEM_GPU, mip_levels = bt.MIP_LEVELS_AUTO, ..0 }
-	if can_write then td_rgba.mem = bt.MEM_GPU end
+	if can_write then
+		local resources = dev.state as *const bt.ResTable
+		if resources.isa_id ~= sh.image_words.isa_id then return 106 end
+		td_rgba.mem = bt.MEM_GPU
+	end
 	if bf.new_texture(dev, &td_rgba, &tex_rgba) ~= bt.OK then out.err_code = 16; return 16 end
 	if tex_rgba.mip_levels ~= 7 then out.err_code = 17; return 17 end
 
@@ -456,12 +553,16 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	local ib_buf: bt.Buffer = { ..0 }
 	bf.slice_buffer(&ib_slab, 0, 65536, &ib_buf)
 	if can_write then
-		local rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA8, 4, &tex_rgba, &out.buffer_ns)
-		if rc ~= 0 then out.err_code = rc; return rc end
-		rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_R32U, 4, &tex_rgba, &out.image_ns)
-		if rc ~= bt.OK then out.err_code = rc; return rc end
-		rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA32F, 16, nil, nil)
-		if rc ~= 0 then out.err_code = rc + 20; return rc + 20 end
+		for attempt in 0 ..< 2 do
+			local native = attempt == 1
+			local scalar = &out.buffer_ns
+			local vector = &out.vector_buffer_ns
+			if native then scalar = &out.image_ns; vector = &out.vector_image_ns end
+			local rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA8, 4, &tex_rgba, native, scalar)
+			if rc ~= 0 then out.err_code = rc; return rc end
+			rc = check_tiles(dev, &ib_buf, sh, scratch, bt.FMT_RGBA32F, 16, nil, native, vector)
+			if rc ~= 0 then out.err_code = rc + 20; return rc + 20 end
+		end
 	end
 
 	local vb_slab: bt.Slab = { ..0 }
@@ -734,6 +835,9 @@ end
 end
 EOF
 
+if [[ ${BIFROST_IMAGE_FIRST:-0} == 1 ]]; then
+	sed -i 's/local native = attempt == 1/local native = attempt == 0/' "$TMP/mip_rt.hydro"
+fi
 "$HYDRO" compile --reproducible -I "$ROOT" "$TMP/mip_rt.hydro" -o "$TMP/mip_rt.asm"
 
 cat > "$TMP/mip_amd_main.asm" <<EOF
@@ -862,7 +966,7 @@ _start:
 
 			addr_stack @a0, frame.sh + rt.MipShaders.words
 			addr.near @a1, tile_programs
-			a2 = 3
+			a2 = 5
 			invoke bf.bind_programs
 			t0:32 = bt.BackendKind.AMD
 			mem32[stack + frame.args + rt.MipRunArgs.kind] = t0:32
@@ -960,6 +1064,14 @@ _start:
 			a1 = 9
 			a2 = mem64[stack + frame.rep + rt.MipReport.image_ns]
 			invoke _print_kv_dec
+			addr.near @a0, s_vector_buffer_time
+			a1 = 17
+			a2 = mem64[stack + frame.rep + rt.MipReport.vector_buffer_ns]
+			invoke _print_kv_dec
+			addr.near @a0, s_vector_image_time
+			a1 = 16
+			a2 = mem64[stack + frame.rep + rt.MipReport.vector_image_ns]
+			invoke _print_kv_dec
 			addr.near @a0, s_err
 			movi @a1, s_err_end - s_err
 			a2:32 = mem32[stack + frame.rep + rt.MipReport.err_code]
@@ -975,17 +1087,24 @@ _start:
 	end
 
 align 256
-k_mip_vs: emit mip_vs as amd_rdna2
+k_mip_vs: emit mip_vs as gpu.target
 
 emit tiles.shaders
 emit tiles.image_shader
 tile_programs: emit tiles.programs
 emit tiles.image_program
+dword bt.ProgramKind.SHADER_IR, bt.ISA_SHADER_IR
+qword k_paint - $, k_paint.SIZE
+dword k_paint.INSTRLEN, 0, 0, 0, 0, 0
+dword k_paint.LOCAL_X, k_paint.LOCAL_Y, k_paint.LOCAL_Z, k_paint.NUM_BUFS
+k_paint: emit rt.paint as shader_ir
 s_buffer_time: byte "BUFFER_NS="
 s_image_time: byte "IMAGE_NS="
+s_vector_buffer_time: byte "VECTOR_BUFFER_NS="
+s_vector_image_time: byte "VECTOR_IMAGE_NS="
 
 align 256
-k_mip_fs: emit mip_fs as amd_rdna2
+k_mip_fs: emit mip_fs as gpu.target
 
 emit smem.text
 emit lnx.text
@@ -1051,17 +1170,28 @@ test_arena:
 bss_end = test_arena + 0x200000
 EOF
 
+# Cross-build the complete command path, including program relocation, without
+# submitting a binary for the wrong generation to the live device.
+sed 's/POWER_PREF/bt.POWER_LOW/g' "$TMP/mip_amd_main.asm" > "$TMP/mip_cross.asm"
+for target in amd_rdna2 amd_rdna3; do
+	"$SAP" build --target sysv_x64 --gpu "$target" "$TMP/mip_cross.asm" -o "$TMP/cross_$target"
+done
+
 run_gpu_target() {
 	local label="$1"
 	local power_const="$2"
 	echo "=== Live AMD Silicon ($label) ==="
 	sed "s/POWER_PREF/$power_const/g" "$TMP/mip_amd_main.asm" > "$TMP/mip_${label}.asm"
-	"$SAP" build --target sysv_x64 --gpu amd_rdna2 "$TMP/mip_${label}.asm" -o "$TMP/mip_${label}"
+	"$SAP" build --target sysv_x64 --gpu "${BIFROST_AMD_TARGET:-amd_rdna2}" "$TMP/mip_${label}.asm" -o "$TMP/mip_${label}"
 	chmod +x "$TMP/mip_${label}"
 	local ts
 	ts="$(date '+%Y-%m-%d %H:%M:%S')"
 	local rc=0
-	"$TMP/mip_${label}" || rc=$?
+	local runs=${BIFROST_MIP_RUNS:-1}
+	[[ $runs =~ ^[1-9][0-9]*$ ]] || { echo 'BIFROST_MIP_RUNS must be positive' >&2; exit 1; }
+	for ((i=0; i<runs; i++)); do
+		"$TMP/mip_${label}" || { rc=$?; break; }
+	done
 	if [ "$rc" -ne 0 ]; then
 		echo "FAIL: $label returned exit code $rc"
 		exit 1

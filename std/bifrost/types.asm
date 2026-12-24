@@ -1106,7 +1106,7 @@ struct ResTable, layout=c
 	free_head: u32
 	bump: u32
 	next_gen: u32
-	_pad0: u32
+	isa_id: u32
 end
 assert ResTable.SIZE == 32
 assert ResTable.cap == 8

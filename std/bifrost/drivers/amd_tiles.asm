@@ -151,15 +151,93 @@ s12_tile_vectors_pitch_blocks_WORDS = 1
 s12_tile_vectors_pitch_blocks_END = 4
 s12_tile_vectors_src_SLOT = 0
 s12_tile_vectors_dst_SLOT = 1
+shader compute store_words, local=(8, 8, 1)
+	uniform width @ 0
+	uniform height @ 1
+	uniform stride @ 2
+	buffer src @ 0
+	texture target @ 0
+	v0 = global_id.x
+	v1 = global_id.y
+	v2 = width
+	if u32 v0 < v2 then
+		v2 = height
+		if u32 v1 < v2 then
+			v4 = stride
+			v3 = v1 * v4
+			v2 = v3 + v0
+			v2 = v2 << 2
+			v2 = load32 src[v2]
+			image_store 0, v0, v1, v2
+		end
+	end
+	end_shader
+end
+
+s11_store_words_width_BASE = 0
+s11_store_words_width_WORDS = 1
+s11_store_words_width_END = 1
+s11_store_words_height_BASE = 1
+s11_store_words_height_WORDS = 1
+s11_store_words_height_END = 2
+s11_store_words_stride_BASE = 2
+s11_store_words_stride_WORDS = 1
+s11_store_words_stride_END = 3
+s11_store_words_src_SLOT = 0
+s11_store_words_target_SLOT = 0
+shader compute store_vectors, local=(8, 8, 1)
+	uniform width @ 0
+	uniform height @ 1
+	uniform stride @ 2
+	buffer src @ 0
+	texture target @ 0
+	v0 = global_id.x
+	v1 = global_id.y
+	v2 = width
+	if u32 v0 < v2 then
+		v2 = height
+		if u32 v1 < v2 then
+			v8 = stride
+			v7 = v1 * v8
+			v6 = v7 + v0
+			v6 = v6 << 4
+			v2 = load32 src[v6]
+			v6 = v6 + 4
+			v3 = load32 src[v6]
+			v6 = v6 + 4
+			v4 = load32 src[v6]
+			v6 = v6 + 4
+			v5 = load32 src[v6]
+			image_store4 0, v0, v1, v2
+		end
+	end
+	end_shader
+end
+
+s13_store_vectors_width_BASE = 0
+s13_store_vectors_width_WORDS = 1
+s13_store_vectors_width_END = 1
+s13_store_vectors_height_BASE = 1
+s13_store_vectors_height_WORDS = 1
+s13_store_vectors_height_END = 2
+s13_store_vectors_stride_BASE = 2
+s13_store_vectors_stride_WORDS = 1
+s13_store_vectors_stride_END = 3
+s13_store_vectors_src_SLOT = 0
+s13_store_vectors_target_SLOT = 0
 struct Pipelines, layout=c
 	words: bt.Handle
 	vectors: bt.Handle
 	image_words: bt.Handle
+	image_vectors: bt.Handle
+	descriptors: u64 // hydro: *bt.Buffer
 end
-assert Pipelines.SIZE == 24
+assert Pipelines.SIZE == 40
 assert Pipelines.words == 0
 assert Pipelines.vectors == 8
 assert Pipelines.image_words == 16
+assert Pipelines.image_vectors == 24
+assert Pipelines.descriptors == 32
 
 // hydro: function record(cmd: *bt.Cmd, pipelines: *const Pipelines, src: *const bt.Buffer, pitch: u32, image: *const bt.Texture, level: u32): i32
 if_abi win64_x64
@@ -178,32 +256,35 @@ else
 	end
 end
 region text
-// @hydro-local record cmd *bt.Cmd amd_tiles.hydro 75 1 2 0 8 7
-// @hydro-local record pipelines const*Pipelines amd_tiles.hydro 75 0 0 16 8 3
-// @hydro-local record src const*bt.Buffer amd_tiles.hydro 75 1 1 0 8 7
-// @hydro-local record pitch u32 amd_tiles.hydro 75 0 0 24 4 3
-// @hydro-local record image const*bt.Texture amd_tiles.hydro 75 1 0 0 8 7
-// @hydro-local record level u32 amd_tiles.hydro 75 0 0 32 4 3
-// @hydro-local record dev const*bt.Device amd_tiles.hydro 77 0 0 40 8 2
-// @hydro-local record handle u64 amd_tiles.hydro 82 1 3 0 8 6
-// @hydro-local record slot *bt.ResSlot amd_tiles.hydro 83 1 3 0 8 6
-// @hydro-local record info const*bt.FormatInfo amd_tiles.hydro 86 0 0 48 8 2
-// @hydro-local record pixel u32 amd_tiles.hydro 88 1 4 0 4 6
-// @hydro-local record mip bt.MipLayout amd_tiles.hydro 90 0 0 104 32 2
-// @hydro-local record aux u64 amd_tiles.hydro 91 0 0 56 8 2
-// @hydro-local record status i32 amd_tiles.hydro 92 0 0 64 4 2
-// @hydro-local record pipeline bt.Handle amd_tiles.hydro 96 0 0 72 8 2
-// @hydro-local record native bool amd_tiles.hydro 98 0 0 80 1 2
-// @hydro-local record bytes u64 amd_tiles.hydro 101 0 0 88 8 2
-// @hydro-local record dst u64 amd_tiles.hydro 103 1 3 0 8 6
-// @hydro-local record command_end u64 amd_tiles.hydro 106 0 0 96 8 2
-// @hydro-local record args [4]u32 amd_tiles.hydro 110 0 0 136 16 2
-// @hydro-local record dispatch bt.Dispatch amd_tiles.hydro 116 0 0 152 80 2
-// @hydro-local record view bt.Texture amd_tiles.hydro 124 0 0 232 48 2
-// @hydro-local record binding bt.TexBinding amd_tiles.hydro 126 0 0 280 24 2
-// @hydro-local record descriptor [12]u32 amd_tiles.hydro 127 0 0 304 48 2
-// @hydro-local record table bt.Buffer amd_tiles.hydro 128 0 0 352 48 2
-// @loc amd_tiles.hydro:75
+// @hydro-local record cmd *bt.Cmd amd_tiles.hydro 110 1 3 0 8 7
+// @hydro-local record pipelines const*Pipelines amd_tiles.hydro 110 1 1 0 8 7
+// @hydro-local record src const*bt.Buffer amd_tiles.hydro 110 1 2 0 8 7
+// @hydro-local record pitch u32 amd_tiles.hydro 110 0 0 16 4 3
+// @hydro-local record image const*bt.Texture amd_tiles.hydro 110 1 0 0 8 7
+// @hydro-local record level u32 amd_tiles.hydro 110 0 0 24 4 3
+// @hydro-local record dev const*bt.Device amd_tiles.hydro 112 0 0 32 8 2
+// @hydro-local record handle u64 amd_tiles.hydro 117 1 4 0 8 6
+// @hydro-local record slot *bt.ResSlot amd_tiles.hydro 118 1 4 0 8 6
+// @hydro-local record info const*bt.FormatInfo amd_tiles.hydro 121 0 0 40 8 2
+// @hydro-local record pixel u32 amd_tiles.hydro 123 0 0 48 4 2
+// @hydro-local record mip bt.MipLayout amd_tiles.hydro 125 0 0 136 32 2
+// @hydro-local record aux u64 amd_tiles.hydro 126 0 0 56 8 2
+// @hydro-local record status i32 amd_tiles.hydro 127 0 0 64 4 2
+// @hydro-local record pipeline bt.Handle amd_tiles.hydro 131 0 0 72 8 2
+// @hydro-local record store bt.Handle amd_tiles.hydro 133 0 0 80 8 2
+// @hydro-local record native bool amd_tiles.hydro 135 0 0 88 1 2
+// @hydro-local record bytes u64 amd_tiles.hydro 138 0 0 96 8 2
+// @hydro-local record dst u64 amd_tiles.hydro 140 0 0 104 8 2
+// @hydro-local record command_end u64 amd_tiles.hydro 143 0 0 112 8 2
+// @hydro-local record args [4]u32 amd_tiles.hydro 147 0 0 168 16 2
+// @hydro-local record dispatch bt.Dispatch amd_tiles.hydro 153 0 0 184 80 2
+// @hydro-local record table *bt.Buffer amd_tiles.hydro 159 1 1 0 8 6
+// @hydro-local record start u64 amd_tiles.hydro 161 0 0 120 8 2
+// @hydro-local record limit u64 amd_tiles.hydro 162 0 0 128 8 2
+// @hydro-local record view bt.Texture amd_tiles.hydro 167 0 0 264 48 2
+// @hydro-local record binding bt.TexBinding amd_tiles.hydro 169 0 0 312 24 2
+// @hydro-local record descriptor *u32 amd_tiles.hydro 174 1 0 0 8 6
+// @loc amd_tiles.hydro:110
 align 4
 record:
 	do
@@ -221,25 +302,24 @@ record:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l5: u64, l6: u64, l9: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l11: u8[32], l19: u8[16], l20: u8[80], l21: u8[48], l22: u8[24], l23: u8[48], l24: u8[48]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l5: u64, l6: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l23: u64, l24: u64, l11: u8[32], l20: u8[16], l21: u8[80], l25: u8[48], l26: u8[24]), align 16
 			r_s0 := t0
 			t0 := t1
 			t0:32 := t0:32
 			mem64[stack + frame.l5] = t0
-			r_s2 := a0
-			mem64[stack + frame.l1] = a1
-			r_s1 := a2
+			r_s3 := a0
+			r_s1 := a1
+			r_s2 := a2
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc amd_tiles.hydro:76
-			if r_s2 == 0 then
-				goto .L2
-			end
-			t0 = mem64[stack + frame.l1]
-			if t0 == 0 then
+			// @loc amd_tiles.hydro:111
+			if r_s3 == 0 then
 				goto .L2
 			end
 			if r_s1 == 0 then
+				goto .L2
+			end
+			if r_s2 == 0 then
 				goto .L2
 			end
 			if r_s0 ~= 0 then
@@ -250,10 +330,10 @@ record:
 			r0 := t0
 			goto .L0
 			.L1:
-			// @loc amd_tiles.hydro:77
-			t0 = mem64[r_s2]
+			// @loc amd_tiles.hydro:112
+			t0 = mem64[r_s3]
 			mem64[stack + frame.l6] = t0
-			// @loc amd_tiles.hydro:78
+			// @loc amd_tiles.hydro:113
 			if t0 == 0 then
 				goto .L4
 			end
@@ -261,11 +341,11 @@ record:
 			if t0 == 0 then
 				goto .L4
 			end
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s2]
 			if t0 == 0 then
 				goto .L4
 			end
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s2]
 			t0 &= 3
 			if t0 == 0 then
 				goto .L3
@@ -275,7 +355,7 @@ record:
 			r0 := t0
 			goto .L0
 			.L3:
-			// @loc amd_tiles.hydro:79
+			// @loc amd_tiles.hydro:114
 			t0 = mem64[stack + frame.l6]
 			t0 = mem32[t0 + 40]
 			if t0 ~= 2 then
@@ -283,7 +363,7 @@ record:
 				r0 := t0
 				goto .L0
 			end
-			// @loc amd_tiles.hydro:80
+			// @loc amd_tiles.hydro:115
 			t0 = mem32[r_s0 + 24]
 			if t0 == 0 then
 				goto .L6
@@ -302,14 +382,14 @@ record:
 			r0 := t0
 			goto .L0
 			.L5:
-			// @loc amd_tiles.hydro:81
+			// @loc amd_tiles.hydro:116
 			t0 = mem32[r_s0 + 44]
 			if t0 <=u 1 then
 				movi @t0, 18446744073709551607
 				r0 := t0
 				goto .L0
 			end
-			// @loc amd_tiles.hydro:82
+			// @loc amd_tiles.hydro:117
 			t0 := r_s0
 			t0 += 16
 			t0 = mem32[t0]
@@ -321,31 +401,31 @@ record:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
-			r_s3 := t0
-			// @loc amd_tiles.hydro:83
+			r_s4 := t0
+			// @loc amd_tiles.hydro:118
 			t0 = mem64[stack + frame.l6]
 			t0 = mem64[t0 + 8]
 			a0 := t0
-			a1 := r_s3
+			a1 := r_s4
 			a2 = 2
 			invoke bf.table_get
 			t0 := r0
-			r_s3 := t0
-			// @loc amd_tiles.hydro:84
-			if r_s3 == 0 then
+			r_s4 := t0
+			// @loc amd_tiles.hydro:119
+			if r_s4 == 0 then
 				goto .L8
 			end
-			t0 = mem64[r_s3]
+			t0 = mem64[r_s4]
 			t1 = mem64[r_s0]
 			if t0 ~= t1 then
 				goto .L8
 			end
-			t0 = mem32[r_s3 + 56]
+			t0 = mem32[r_s4 + 56]
 			t1 = mem32[r_s0 + 24]
 			if t0 ~= t1 then
 				goto .L8
 			end
-			t0 = mem32[r_s3 + 60]
+			t0 = mem32[r_s4 + 60]
 			t1 = mem32[r_s0 + 28]
 			if t0 == t1 then
 				goto .L7
@@ -355,14 +435,14 @@ record:
 			r0 := t0
 			goto .L0
 			.L7:
-			// @loc amd_tiles.hydro:85
-			t0 = mem32[r_s3 + 48]
+			// @loc amd_tiles.hydro:120
+			t0 = mem32[r_s4 + 48]
 			t0 >>= 8
 			t1 = mem32[r_s0 + 44]
 			if t0 ~= t1 then
 				goto .L10
 			end
-			t0 = mem64[r_s3 + 32]
+			t0 = mem64[r_s4 + 32]
 			t0 >>= 32
 			t0:32 := t0:32
 			t1 = mem32[r_s0 + 36]
@@ -374,23 +454,23 @@ record:
 			r0 := t0
 			goto .L0
 			.L9:
-			// @loc amd_tiles.hydro:86
+			// @loc amd_tiles.hydro:121
 			t0 = mem32[r_s0 + 36]
 			a0 := t0
 			invoke bf.format_info
 			t0 := r0
 			mem64[stack + frame.l9] = t0
-			// @loc amd_tiles.hydro:87
+			// @loc amd_tiles.hydro:122
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L0
 			end
-			// @loc amd_tiles.hydro:88
+			// @loc amd_tiles.hydro:123
 			t0 = mem64[stack + frame.l9]
 			t0 = mem8[t0 + 2]
-			r_s4 := t0
-			// @loc amd_tiles.hydro:89
+			mem64[stack + frame.l10] = t0
+			// @loc amd_tiles.hydro:124
 			t0 = mem64[stack + frame.l9]
 			t0 = mem8[t0]
 			if t0 ~= 1 then
@@ -400,10 +480,12 @@ record:
 			if t0 == 6 then
 				goto .L12
 			end
-			if r_s4 == 4 then
+			t0 = mem64[stack + frame.l10]
+			if t0 == 4 then
 				goto .L11
 			end
-			if r_s4 == 16 then
+			t0 = mem64[stack + frame.l10]
+			if t0 == 16 then
 				goto .L11
 			end
 			.L12:
@@ -411,11 +493,11 @@ record:
 			r0 := t0
 			goto .L0
 			.L11:
-			// @loc amd_tiles.hydro:90
-			// @loc amd_tiles.hydro:91
+			// @loc amd_tiles.hydro:125
+			// @loc amd_tiles.hydro:126
 			t0 = 0
 			mem64[stack + frame.l12] = t0
-			// @loc amd_tiles.hydro:92
+			// @loc amd_tiles.hydro:127
 			a0 := r_s0
 			a1 = mem64[stack + frame.l5]
 			addr_stack @t0, frame.l11
@@ -426,13 +508,13 @@ record:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l13] = t0
-			// @loc amd_tiles.hydro:93
+			// @loc amd_tiles.hydro:128
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l13]
 				r0 := t0
 				goto .L0
 			end
-			// @loc amd_tiles.hydro:94
+			// @loc amd_tiles.hydro:129
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
@@ -447,7 +529,7 @@ record:
 			addr_stack @t0, frame.l11
 			t0 = mem32[t0 + 16]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l10]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
@@ -464,17 +546,17 @@ record:
 			r0 := t0
 			goto .L0
 			.L13:
-			// @loc amd_tiles.hydro:95
+			// @loc amd_tiles.hydro:130
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0]
-			t1 = mem64[r_s3 + 16]
+			t1 = mem64[r_s4 + 16]
 			if t0 >u t1 then
 				goto .L16
 			end
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[r_s3 + 16]
+			t0 = mem64[r_s4 + 16]
 			mem64[stack + frame.e1] = t0
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0]
@@ -491,39 +573,40 @@ record:
 			r0 := t0
 			goto .L0
 			.L15:
-			// @loc amd_tiles.hydro:96
-			t0 = mem64[stack + frame.l1]
+			// @loc amd_tiles.hydro:131
+			t0 := r_s1
 			addr_stack @t1, frame.l14
 			a0 = mem64[t0]
 			mem64[t1] = a0
-			// @loc amd_tiles.hydro:97
-			if r_s4 == 16 then
-				t0 = mem64[stack + frame.l1]
+			// @loc amd_tiles.hydro:132
+			t0 = mem64[stack + frame.l10]
+			if t0 == 16 then
+				t0 := r_s1
 				t0 += 8
 				addr_stack @t1, frame.l14
 				a0 = mem64[t0]
 				mem64[t1] = a0
 			end
-			// @loc amd_tiles.hydro:98
-			t0 := r_s4
-			t1 = 4
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, eq
-			elseif_arch x86
-				cmp @t0, @t1
-				sete r10b
-				movzx @t0:32, r10b
-			end
-			if t0 == 0 then
-				goto .L17
-			end
-			t0 = mem64[stack + frame.l1]
+			// @loc amd_tiles.hydro:133
+			t0 := r_s1
 			t0 += 16
+			addr_stack @t1, frame.l15
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			// @loc amd_tiles.hydro:134
+			t0 = mem64[stack + frame.l10]
+			if t0 == 16 then
+				t0 := r_s1
+				t0 += 24
+				addr_stack @t1, frame.l15
+				a0 = mem64[t0]
+				mem64[t1] = a0
+			end
+			// @loc amd_tiles.hydro:135
+			addr_stack @t0, frame.l15
 			t0 = mem32[t0 + 4]
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l1]
-			t0 += 16
+			addr_stack @t0, frame.l15
 			t0 = mem32[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
@@ -537,31 +620,29 @@ record:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L17:
-			mem64[stack + frame.l15] = t0
-			// @loc amd_tiles.hydro:99
+			mem64[stack + frame.l16] = t0
+			// @loc amd_tiles.hydro:136
 			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l1]
-				t0 += 16
+				addr_stack @t0, frame.l15
 				addr_stack @t1, frame.l14
 				a0 = mem64[t0]
 				mem64[t1] = a0
 			end
-			// @loc amd_tiles.hydro:100
+			// @loc amd_tiles.hydro:137
 			addr_stack @t0, frame.l14
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				goto .L19
+				goto .L18
 			end
 			addr_stack @t0, frame.l11
 			t0 = mem32[t0 + 24]
 			t1 := t0
 			t0 = mem64[stack + frame.l3]
 			if t0 <u t1 then
-				goto .L19
+				goto .L18
 			end
 			t0 = mem64[stack + frame.l3]
-			t1 := r_s4
+			t1 = mem64[stack + frame.l10]
 			if t1 == 0 then
 				t0 = 0
 			else
@@ -577,14 +658,14 @@ record:
 			end
 			t0:32 := t0:32
 			if t0 == 0 then
-				goto .L18
+				goto .L17
 			end
-			.L19:
+			.L18:
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L0
-			.L18:
-			// @loc amd_tiles.hydro:101
+			.L17:
+			// @loc amd_tiles.hydro:138
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l11
@@ -599,23 +680,23 @@ record:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.l16] = t0
-			// @loc amd_tiles.hydro:102
-			t1 = mem64[r_s1 + 16]
+			mem64[stack + frame.l17] = t0
+			// @loc amd_tiles.hydro:139
+			t1 = mem64[r_s2 + 16]
 			if t0 >u t1 then
-				goto .L21
-			end
-			t0 = mem64[stack + frame.l16]
-			movi @t1, 4294967296
-			if t0 <=u t1 then
 				goto .L20
 			end
-			.L21:
+			t0 = mem64[stack + frame.l17]
+			movi @t1, 4294967296
+			if t0 <=u t1 then
+				goto .L19
+			end
+			.L20:
 			movi @t0, 18446744073709551611
 			r0 := t0
 			goto .L0
-			.L20:
-			// @loc amd_tiles.hydro:103
+			.L19:
+			// @loc amd_tiles.hydro:140
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l11
@@ -623,77 +704,102 @@ record:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s3 := t0
-			// @loc amd_tiles.hydro:104
-			t0 = mem64[r_s0]
-			if r_s3 <u t0 then
-				goto .L23
+			mem64[stack + frame.l18] = t0
+			// @loc amd_tiles.hydro:141
+			t1 = mem64[r_s0]
+			if t0 <u t1 then
+				goto .L22
 			end
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 8]
 			t1 := t0
-			t0 := r_s3
+			t0 = mem64[stack + frame.l18]
 			t0 += t1
-			if t0 <u r_s3 then
-				goto .L23
-			end
-			t0 = mem64[r_s1]
-			t1 = mem64[stack + frame.l16]
-			t0 += t1
-			t1 = mem64[r_s1]
-			if t0 >=u t1 then
+			t1 = mem64[stack + frame.l18]
+			if t0 <u t1 then
 				goto .L22
 			end
-			.L23:
+			t0 = mem64[r_s2]
+			t1 = mem64[stack + frame.l17]
+			t0 += t1
+			t1 = mem64[r_s2]
+			if t0 >=u t1 then
+				goto .L21
+			end
+			.L22:
 			movi @t0, 18446744073709551611
 			r0 := t0
 			goto .L0
-			.L22:
-			// @loc amd_tiles.hydro:105
-			t0 = mem64[r_s1]
+			.L21:
+			// @loc amd_tiles.hydro:142
+			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l11
 			t0 = mem64[t0 + 8]
 			t1 := t0
-			t0 := r_s3
+			t0 = mem64[stack + frame.l18]
+			t0 += t1
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 >=u t1 then
+				goto .L23
+			end
+			t0 = mem64[r_s2]
+			t1 = mem64[stack + frame.l17]
+			t0 += t1
+			t1 := t0
+			t0 = mem64[stack + frame.l18]
+			if t0 >=u t1 then
+				goto .L23
+			end
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L0
+			.L23:
+			// @loc amd_tiles.hydro:143
+			t0 = mem64[r_s3 + 16]
+			t1 = mem64[r_s3 + 32]
+			t0 += t1
+			mem64[stack + frame.l19] = t0
+			// @loc amd_tiles.hydro:144
+			t1 = mem64[r_s3 + 16]
+			if t0 <u t1 then
+				movi @t0, 18446744073709551611
+				r0 := t0
+				goto .L0
+			end
+			// @loc amd_tiles.hydro:145
+			t0 = mem64[r_s2]
+			t1 = mem64[stack + frame.l19]
+			if t0 >=u t1 then
+				goto .L24
+			end
+			t0 = mem64[r_s3 + 16]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[r_s2]
+			t1 = mem64[stack + frame.l17]
 			t0 += t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
 				goto .L24
 			end
-			t0 = mem64[r_s1]
-			t1 = mem64[stack + frame.l16]
-			t0 += t1
-			if r_s3 >=u t0 then
-				goto .L24
-			end
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L0
 			.L24:
-			// @loc amd_tiles.hydro:106
-			t0 = mem64[r_s2 + 16]
-			t1 = mem64[r_s2 + 32]
-			t0 += t1
-			mem64[stack + frame.l18] = t0
-			// @loc amd_tiles.hydro:107
-			t1 = mem64[r_s2 + 16]
-			if t0 <u t1 then
-				movi @t0, 18446744073709551611
-				r0 := t0
-				goto .L0
-			end
-			// @loc amd_tiles.hydro:108
-			t0 = mem64[r_s1]
-			t1 = mem64[stack + frame.l18]
+			// @loc amd_tiles.hydro:146
+			t0 = mem64[stack + frame.l18]
+			t1 = mem64[stack + frame.l19]
 			if t0 >=u t1 then
 				goto .L25
 			end
-			t0 = mem64[r_s2 + 16]
+			t0 = mem64[r_s3 + 16]
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[r_s1]
-			t1 = mem64[stack + frame.l16]
+			addr_stack @t0, frame.l11
+			t0 = mem64[t0 + 8]
+			t1 := t0
+			t0 = mem64[stack + frame.l18]
 			t0 += t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
@@ -704,30 +810,9 @@ record:
 			r0 := t0
 			goto .L0
 			.L25:
-			// @loc amd_tiles.hydro:109
-			t0 = mem64[stack + frame.l18]
-			if r_s3 >=u t0 then
-				goto .L26
-			end
-			t0 = mem64[r_s2 + 16]
-			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l11
-			t0 = mem64[t0 + 8]
-			t1 := t0
-			t0 := r_s3
-			t0 += t1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 >=u t1 then
-				goto .L26
-			end
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L0
-			.L26:
-			// @loc amd_tiles.hydro:110
-			// @loc amd_tiles.hydro:111
-			addr_stack @t0, frame.l19
+			// @loc amd_tiles.hydro:147
+			// @loc amd_tiles.hydro:148
+			addr_stack @t0, frame.l20
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t0 <<= 2
@@ -738,8 +823,8 @@ record:
 			t0 = mem32[t0 + 16]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc amd_tiles.hydro:112
-			addr_stack @t0, frame.l19
+			// @loc amd_tiles.hydro:149
+			addr_stack @t0, frame.l20
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			t0 <<= 2
@@ -750,8 +835,8 @@ record:
 			t0 = mem32[t0 + 20]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc amd_tiles.hydro:113
-			addr_stack @t0, frame.l19
+			// @loc amd_tiles.hydro:150
+			addr_stack @t0, frame.l20
 			mem64[stack + frame.e0] = t0
 			t0 = 2
 			t0 <<= 2
@@ -759,7 +844,7 @@ record:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
-			t1 := r_s4
+			t1 = mem64[stack + frame.l10]
 			if t1 == 0 then
 				t0 = 0
 			else
@@ -775,8 +860,8 @@ record:
 			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc amd_tiles.hydro:115
-			addr_stack @t0, frame.l19
+			// @loc amd_tiles.hydro:152
+			addr_stack @t0, frame.l20
 			mem64[stack + frame.e0] = t0
 			t0 = 3
 			t0 <<= 2
@@ -788,18 +873,18 @@ record:
 			t0 >>= 1
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc amd_tiles.hydro:116
-			addr_stack @t0, frame.l20
+			// @loc amd_tiles.hydro:153
+			addr_stack @t0, frame.l21
 			mem64[stack + frame.e0] = t0
 			a0 = 0
 			t0 = mem64[stack + frame.e0]
 			t1 = 80
-			.L27:
+			.L26:
 			mem64[t0] = a0
 			t0 += 8
 			t1 -= 8
 			if t1 >=u 8 then
-				goto .L27
+				goto .L26
 			end
 			addr_stack @t0, frame.l14
 			t1 = mem64[stack + frame.e0]
@@ -823,7 +908,7 @@ record:
 			t1 = mem64[stack + frame.e0]
 			t1 += 48
 			mem32[t1] = t0
-			addr_stack @t0, frame.l19
+			addr_stack @t0, frame.l20
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			t0 <<= 2
@@ -836,8 +921,8 @@ record:
 			t1 = mem64[stack + frame.e0]
 			t1 += 64
 			mem32[t1] = t0
-			// @loc amd_tiles.hydro:120
-			addr_stack @t0, frame.l20
+			// @loc amd_tiles.hydro:157
+			addr_stack @t0, frame.l21
 			t0 += 8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -845,30 +930,125 @@ record:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t1 := t0
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s2]
 			mem64[t1] = t0
-			// @loc amd_tiles.hydro:121
-			t0 = mem64[stack + frame.l15]
+			// @loc amd_tiles.hydro:158
+			t0 = mem64[stack + frame.l16]
 			if t0 ~= 0 then
-				// @loc amd_tiles.hydro:123
-				t0 = mem32[r_s0 + 24]
-				movi @t1, 65536
-				if t0 >u t1 then
-					goto .L29
-				end
-				t0 = mem32[r_s0 + 28]
-				movi @t1, 65536
-				if t0 <=u t1 then
+				// @loc amd_tiles.hydro:159
+				t0 = mem64[r_s1 + 32]
+				r_s1 := t0
+				// @loc amd_tiles.hydro:160
+				if r_s1 == 0 then
 					goto .L28
 				end
-				.L29:
+				t0 = mem64[r_s1 + 8]
+				if t0 == 0 then
+					goto .L28
+				end
+				t0 = mem64[r_s1]
+				if t0 == 0 then
+					goto .L28
+				end
+				t0 = mem64[r_s1 + 8]
+				t1 = mem64[r_s1]
+				t0 |= t1
+				t0 &= 15
+				if t0 == 0 then
+					goto .L27
+				end
+				.L28:
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L0
+				.L27:
+				// @loc amd_tiles.hydro:161
+				t0 = mem64[r_s1]
+				mem64[stack + frame.l23] = t0
+				// @loc amd_tiles.hydro:162
+				t0 += 48
+				mem64[stack + frame.l24] = t0
+				// @loc amd_tiles.hydro:163
+				t0 = mem64[r_s1 + 16]
+				if t0 <u 48 then
+					goto .L30
+				end
+				t0 = mem64[stack + frame.l24]
+				t1 = mem64[stack + frame.l23]
+				if t0 <u t1 then
+					goto .L30
+				end
+				t0 = mem64[r_s1 + 8]
+				t0 += 48
+				t1 = mem64[r_s1 + 8]
+				if t0 <u t1 then
+					goto .L30
+				end
+				t0 = mem64[r_s1 + 24]
+				t0 += 48
+				t1 = mem64[r_s1 + 24]
+				if t0 >=u t1 then
+					goto .L29
+				end
+				.L30:
 				movi @t0, 18446744073709551611
 				r0 := t0
 				goto .L0
-				.L28:
-				// @loc amd_tiles.hydro:124
+				.L29:
+				// @loc amd_tiles.hydro:164
+				t0 = mem64[stack + frame.l23]
+				t1 = mem64[stack + frame.l19]
+				if t0 >=u t1 then
+					goto .L31
+				end
+				t0 = mem64[r_s3 + 16]
+				t1 = mem64[stack + frame.l24]
+				if t0 >=u t1 then
+					goto .L31
+				end
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L0
+				.L31:
+				// @loc amd_tiles.hydro:165
+				t0 = mem64[r_s2]
+				t1 = mem64[stack + frame.l17]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l23]
+				if t0 >=u t1 then
+					goto .L32
+				end
+				t0 = mem64[r_s2]
+				t1 = mem64[stack + frame.l24]
+				if t0 >=u t1 then
+					goto .L32
+				end
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L0
+				.L32:
+				// @loc amd_tiles.hydro:166
+				t0 = mem64[r_s0]
+				t1 = mem64[r_s4 + 16]
+				t0 += t1
+				t1 := t0
+				t0 = mem64[stack + frame.l23]
+				if t0 >=u t1 then
+					goto .L33
+				end
+				t0 = mem64[r_s0]
+				t1 = mem64[stack + frame.l24]
+				if t0 >=u t1 then
+					goto .L33
+				end
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L0
+				.L33:
+				// @loc amd_tiles.hydro:167
 				t0 := r_s0
-				addr_stack @t1, frame.l21
+				addr_stack @t1, frame.l25
 				a0 = mem64[t0]
 				mem64[t1] = a0
 				a0 = mem64[t0 + 8]
@@ -881,21 +1061,24 @@ record:
 				mem64[t1 + 32] = a0
 				a0 = mem64[t0 + 40]
 				mem64[t1 + 40] = a0
-				// @loc amd_tiles.hydro:125
-				addr_stack @t0, frame.l21
-				t0 += 36
-				t1 := t0
-				t0 = 5
-				mem32[t1] = t0
-				// @loc amd_tiles.hydro:126
-				addr_stack @t0, frame.l22
+				// @loc amd_tiles.hydro:168
+				t0 = mem64[stack + frame.l10]
+				if t0 == 4 then
+					addr_stack @t0, frame.l25
+					t0 += 36
+					t1 := t0
+					t0 = 5
+					mem32[t1] = t0
+				end
+				// @loc amd_tiles.hydro:169
+				addr_stack @t0, frame.l26
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 				mem64[t1 + 8] = t0
 				mem64[t1 + 16] = t0
-				addr_stack @t0, frame.l21
+				addr_stack @t0, frame.l25
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 				t0 = mem64[stack + frame.l5]
@@ -906,111 +1089,80 @@ record:
 				t1 = mem64[stack + frame.e0]
 				t1 += 20
 				mem32[t1] = t0
-				// @loc amd_tiles.hydro:127
-				// @loc amd_tiles.hydro:128
-				addr_stack @t0, frame.l24
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				mem64[t1 + 8] = t0
-				mem64[t1 + 16] = t0
-				mem64[t1 + 24] = t0
-				mem64[t1 + 32] = t0
-				mem64[t1 + 40] = t0
-				addr_stack @t0, frame.l23
-				mem64[stack + frame.e1] = t0
-				t0 = 0
-				t0 <<= 2
-				t1 = mem64[stack + frame.e1]
-				t0 += t1
-				t1 = mem64[stack + frame.e0]
-				t1 += 8
-				mem64[t1] = t0
-				t0 = 48
-				t1 = mem64[stack + frame.e0]
-				t1 += 16
-				mem64[t1] = t0
-				// @loc amd_tiles.hydro:129
+				// @loc amd_tiles.hydro:170
 				a0 = mem64[stack + frame.l6]
-				addr_stack @t0, frame.l24
-				a1 := t0
-				addr_stack @t0, frame.l22
+				a1 := r_s1
+				addr_stack @t0, frame.l26
 				a2 := t0
 				a3 = 1
 				invoke bf.write_tex_table
 				t0 := r0
 				t0 = sext32(t0)
 				mem64[stack + frame.l13] = t0
-				// @loc amd_tiles.hydro:130
+				// @loc amd_tiles.hydro:171
 				if t0 ~= 0 then
 					t0 = mem64[stack + frame.l13]
 					r0 := t0
 					goto .L0
 				end
-				// @loc amd_tiles.hydro:132
-				addr_stack @t0, frame.l23
+				// @loc amd_tiles.hydro:172
+				t0 = mem64[stack + frame.l10]
+				if t0 == 16 then
+					// @loc amd_tiles.hydro:174
+					t0 = mem64[r_s1 + 8]
+					r_s0 := t0
+					// @loc amd_tiles.hydro:175
+					t0 = mem32[r_s0 + 4]
+					movi @t1, 2097152
+					t0:32 -= t1:32
+					mem32[r_s0 + 4] = t0
+				end
+				// @loc amd_tiles.hydro:177
+				addr_stack @t0, frame.l21
+				t0 += 8
 				mem64[stack + frame.e0] = t0
-				t0 = 6
-				t0 <<= 2
+				t0 = 3
+				t0 <<= 3
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
-				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l11
-				t0 = mem32[t0 + 16]
-				t0:32 -= 1
-				mem64[stack + frame.e1] = t0
-				addr_stack @t0, frame.l11
-				t0 = mem32[t0 + 20]
-				t0:32 -= 1
-				t0:32 <<= 16
 				t1 := t0
-				t0 = mem64[stack + frame.e1]
-				t0:32 |= t1:32
-				t1 = mem64[stack + frame.e0]
-				mem32[t1] = t0
-				// @loc amd_tiles.hydro:133
-				addr_stack @t0, frame.l23
-				mem64[stack + frame.e0] = t0
-				t0 = 7
-				t0 <<= 2
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l3]
-				t0 >>= 2
-				t1 = mem64[stack + frame.e0]
-				mem32[t1] = t0
-				// @loc amd_tiles.hydro:134
-				addr_stack @t0, frame.l20
-				t0 += 56
-				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l23
-				mem64[stack + frame.e1] = t0
-				t0 = 0
-				t0 <<= 2
-				t1 = mem64[stack + frame.e1]
-				t0 += t1
-				t1 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l23]
 				mem64[t1] = t0
-				// @loc amd_tiles.hydro:135
-				addr_stack @t0, frame.l20
-				t0 += 64
-				t1 := t0
-				t0 = 32
-				mem32[t1] = t0
-				// @loc amd_tiles.hydro:136
-				a0 := r_s2
-				addr_stack @t0, frame.l20
+				// @loc amd_tiles.hydro:178
+				a0 := r_s3
+				addr_stack @t0, frame.l21
 				a1 := t0
 				invoke bf.dispatch
 				t0 := r0
 				t0 = sext32(t0)
-				r0 := t0
+				mem64[stack + frame.l13] = t0
+				// @loc amd_tiles.hydro:179
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.l13]
+					r0 := t0
+					goto .L0
+				end
+				// @loc amd_tiles.hydro:180
+				t0 = mem64[r_s1 + 8]
+				t0 += 48
+				mem64[r_s1 + 8] = t0
+				// @loc amd_tiles.hydro:181
+				t0 = mem64[stack + frame.l24]
+				mem64[r_s1] = t0
+				// @loc amd_tiles.hydro:182
+				t0 = mem64[r_s1 + 24]
+				t0 += 48
+				mem64[r_s1 + 24] = t0
+				// @loc amd_tiles.hydro:183
+				t0 = mem64[r_s1 + 16]
+				t0 -= 48
+				mem64[r_s1 + 16] = t0
+				// @loc amd_tiles.hydro:184
+				r0 = 0
 				goto .L0
 			end
-			// @loc amd_tiles.hydro:138
-			addr_stack @t0, frame.l20
+			// @loc amd_tiles.hydro:186
+			addr_stack @t0, frame.l21
 			t0 += 8
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -1018,11 +1170,11 @@ record:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t1 := t0
-			t0 := r_s3
+			t0 = mem64[stack + frame.l18]
 			mem64[t1] = t0
-			// @loc amd_tiles.hydro:139
-			a0 := r_s2
-			addr_stack @t0, frame.l20
+			// @loc amd_tiles.hydro:187
+			a0 := r_s3
+			addr_stack @t0, frame.l21
 			a1 := t0
 			invoke bf.dispatch
 			t0 := r0
@@ -1037,11 +1189,11 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
-// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=c72c2be569b603e5e1a88d38e3acf3943de768bf9c326fdde08621ed24498a8d
-// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=5021423c330ab6a013ccf521d075d44002fd1a08bdfda87f8bd401f2916eef53
+// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=32d7a281d626c5c8313fcc65bd14f81222ffaeb17781065f6391ebf798e69f13
+// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=7668c8c2faa776c43c5534d4e3a3bf83d7a66cfc39121a5f426e0ffefc906b46
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=95e60fc6a5b61d276a0640f4c16fbce39c3a72bc697a77adf6aba5965f5aabb0
-// @hydro-input kind=hydro path=std/bifrost/drivers/amd_tiles.hydro ver=1.0.0 blake3=c66d7e1bdd7c362179e9f004fb52718936ab95616efedd1376e042f985dcdf85
-// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=fc5381a8f6d4af31cb058f7b05b19029fa3a888fd6664b683420e8c8e487ba63
+// @hydro-input kind=hydro path=std/bifrost/drivers/amd_tiles.hydro ver=1.0.0 blake3=6deb55f9ee3ceaedc9af2eaae6ff1833b9d3c5f32d8e635c60c9f9cd58fcea40
+// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=fb006d827c03e968b913e1c1b69e10d5f8024e9f9354d911fc5e017605166bd9
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8b0ed6cc59df79cbbd3b732003ee5c3b5b277686b6e826f30b88ab3661fb1b14
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=f7047b03b05a212d099404c4d38cac3f1bd7fea416a8bbba7b566a306ad20125
 // @hydro-provenance-end

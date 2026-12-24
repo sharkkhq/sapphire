@@ -670,7 +670,7 @@ contract cb_ops_1
 						t0 = 0
 						mem32[tbl + bt.ResTable.alive] = t0:32
 						mem32[tbl + bt.ResTable.bump] = t0:32
-						mem32[tbl + bt.ResTable._pad0] = t0:32
+						mem32[tbl + bt.ResTable.isa_id] = t0:32
 						t0 = 1
 						mem32[tbl + bt.ResTable.next_gen] = t0:32
 						r0 = bt.Status.OK
