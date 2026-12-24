@@ -2313,33 +2313,16 @@ align 4
 grow_sym_table:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let s_ncap @ abi.s0
-		frame save abi.lr, abi.s0, align 16
-			t1 = mem64[state + sapphire.ST_SYM_CAP]
-			if t1 == 0 then
-				movi @t1, SYM_MAX
-			end
-			a0 = t1
-			a0 <<= 1
-			s_ncap = a0
-			t1 = sapphire.SM_SIZE
-			a0 *= t1
-			invoke sys.alloc
-			a1 = mem64[state + sapphire.ST_SYMS]
-			a2 = mem64[state + sapphire.ST_SYM_LEN]
-			t1 = sapphire.SM_SIZE
-			a2 *= t1
-			a3 = r0
-			while a2 ~= 0 do
-				t0 = mem64[a1]
-				mem64[a3] = t0
-				a1 += 8
-				a3 += 8
-				a2 -= 8
-			end
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		frame save abi.lr, align 16
+			a0 = mem64[state + sapphire.ST_SYMS]
+			a1 = mem64[state + sapphire.ST_SYM_CAP]
+			a2 = sapphire.SM_SIZE
+			a3 = a1
+			a3 += 1
+			invoke storage.grow_array
 			mem64[state + sapphire.ST_SYMS] = r0
-			mem64[state + sapphire.ST_SYM_CAP] = s_ncap
+			mem64[state + sapphire.ST_SYM_CAP] = r1
 		end
 		ret
 	end

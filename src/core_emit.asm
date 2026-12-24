@@ -184,11 +184,13 @@ assemble_file:
 			mem64[state + sapphire.ST_MODS] = r0
 			t0 = core.MOD_INITIAL
 			mem64[state + sapphire.ST_MOD_CAP] = t0
-			movi @a0, core.SYM_MAX * sapphire.SM_SIZE
-			invoke sys.alloc
+			a0 = 0
+			a1 = 0
+			a2 = sapphire.SM_SIZE
+			movi @a3, core.SYM_MAX
+			invoke storage.grow_array
 			mem64[state + sapphire.ST_SYMS] = r0
-			movi @t0, core.SYM_MAX
-			mem64[state + sapphire.ST_SYM_CAP] = t0
+			mem64[state + sapphire.ST_SYM_CAP] = r1
 			a0 = 0
 			a1 = 0
 			a2 = sapphire.SN_SIZE
