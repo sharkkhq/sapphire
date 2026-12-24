@@ -339,6 +339,12 @@ function _run_particles(args: *const TestArgs, power: u32): i32
 	end
 	local step_zero: gp.GpuParticleStepDesc = { gravity = grav, drag = 0.35, dt = 0.016, barrier = 0, _pad0 = 0 }
 	if gp.record(&gps, &cmd, &step_zero) ~= bt.OK then return 21 end
+	local empty_cursor = cmd.cursor
+	local empty_status = gp.record_indirect(&gps, &cmd, &step_zero)
+	if args.kind == bt.BACKEND_CPU then
+		if empty_status ~= bt.ERR_UNSUPPORTED then return 490 end
+	elseif empty_status ~= bt.OK then return 491 end
+	if cmd.cursor ~= empty_cursor then return 492 end
 	if gp.live_count(&gps) ~= 0 then return 22 end
 
 	local nan_f = _f32_from_bits(0x7FC00000)

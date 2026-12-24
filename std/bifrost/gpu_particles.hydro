@@ -999,10 +999,6 @@ function _record_step(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticleS
 	end
 
 	if cmd.dev ~= gp.dev as u64 then return bt.ERR_INVALID end
-	if gp.count == 0 then
-		return bt.OK
-	end
-
 	local stages: u32 = bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE
 	if indirect then
 		local caps: bt.Caps
@@ -1011,6 +1007,8 @@ function _record_step(gp: *GpuParticles, cmd: *bt.Cmd, desc: *const GpuParticleS
 		if (caps.flags & _DEVICE_GRID_CAPS) ~= _DEVICE_GRID_CAPS then return bt.ERR_UNSUPPORTED end
 		stages = stages | bt.BARRIER_TO_INDIRECT
 	end
+	if gp.count == 0 then return bt.OK end
+
 	local damp: f32 = 1.0
 	local flags: u32 = 0
 	if desc.drag > 0.0 and desc.dt > 0.0 then
