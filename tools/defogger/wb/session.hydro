@@ -3676,7 +3676,7 @@ function _unavailable(message: *const u8): i64
 end
 
 function _version(): *const u8
-	return "0.28.0" as *const u8
+	return "0.29.0" as *const u8
 end
 
 function _print_version(revision: u64): i64
