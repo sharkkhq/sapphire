@@ -24,4 +24,4 @@ compare mem st[144:152]
 compare mem st[216:240]
 compare mem stmts[0:120]
 
-case prune_dead_imp st=zero(88),u64(1),u64(0),u64(@ptr:regs),u64(0),u64(@ptr:syms),u64(1),u64(@ptr:stmts),u64(3),zero(2000) regs=zero(176) syms=u64(0),u64(0),u64(1),u64(-1),u64(0),u64(0),u64(0),u64(1),u64(0),u64(0),u64(0),u64(0) stmts=u64(2),u64(0),u64(-1),u64(0x55),zero(88),u64(0),u64(1),u64(-1),u64(0),zero(88),u64(2),u64(1),u64(-1),u64(0x99),zero(88) expect mem:st[144:152]=hex(0100000000000000) expect mem:st[216:240]=hex(000000000000000001000000000000000200000000000000)
+case prune_dead_imp st=zero(88),u64(1),u64(0),u64(@ptr:regs),u64(0),u64(@ptr:syms),u64(1),u64(@ptr:stmts),u64(3),zero(96) regs=zero(176) syms=u64(0),u64(0),u64(1),u64(-1),u64(0),u64(0),u64(0),u64(1),u64(0),u64(0),u64(0),u64(0) stmts=u64(2),u64(0),u64(-1),u64(0x55),zero(88),u64(0),u64(1),u64(-1),u64(0),zero(88),u64(2),u64(1),u64(-1),u64(0x99),zero(88) expect mem:st[144:152]=hex(0100000000000000) expect mem:st[216:240]=hex(000000000000000001000000000000000200000000000000)

@@ -912,6 +912,12 @@ match_ns_prefix:
 					end
 				end
 			end
+			t0 = mem64[state + sapphire.ST_PKG_LEN]
+			if t0 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .mnp_ret
+			end
 			invoke toml.resolve_package_ref
 			.mnp_ret:
 		end

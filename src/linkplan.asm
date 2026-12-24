@@ -128,6 +128,79 @@ contract build_plan
 	stack_max 1536
 	stack_net 0
 end
+contract check_report_path
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+check_report_path:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0
+		let report @ abi.s0, cursor @ abi.s1, count @ abi.s2, stride @ abi.s3, phase @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(outputs: u64[5]), align 16
+			addr_stack @cursor, frame.outputs
+			mem64[cursor] = a0
+			a0 = mem64[state + sapphire.ST_LINK_REPORT_PATH]
+			if a0 == 0 then
+				goto .ok
+			end
+			invoke sys.canon_path
+			report := result
+			t0 = mem64[state + sapphire.ST_LIST_PATH]
+			mem64[cursor + 8] = t0
+			t0 = mem64[state + sapphire.ST_MAP_PATH]
+			mem64[cursor + 16] = t0
+			t0 = mem64[state + sapphire.ST_DEP_PATH]
+			mem64[cursor + 24] = t0
+			t0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
+			mem64[cursor + 32] = t0
+			count = 5
+			stride = 8
+			phase = 0
+		.scan:
+			while count ~= 0 do
+				a0 = mem64[cursor]
+				if a0 ~= 0 then
+					invoke sys.canon_path
+					a0 := result
+					a1 := report
+					invoke sys.streq
+					if result ~= 0 then
+						a0 = 2
+						addr.near @a1, .error
+						invoke sys.write_cstr
+						result = 0
+						goto .done
+					end
+				end
+				cursor += stride
+				count -= 1
+			end
+			if phase == 0 then
+				cursor = mem64[state + sapphire.ST_MODS]
+				cursor += sapphire.MOD_PATH
+				count = mem64[state + sapphire.ST_MOD_LEN]
+				stride = sapphire.MOD_SIZE
+				phase = 1
+				goto .scan
+			elseif phase == 1 then
+				cursor = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				cursor += sapphire.PM_PATH
+				count = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
+				stride = sapphire.PM_SIZE
+				phase = 2
+				goto .scan
+			end
+		.ok:
+			result = 1
+		.done:
+		end
+		ret
+	end
+.error: byte "sapphire: --link-report must be distinct from inputs and other outputs\n", 0
+
 contract write_link_report
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -511,48 +584,48 @@ report_diag:
 			mem64[stack + frame.pos] = t0
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 1024
+			a2 = 1023
 			addr.near @a3, lp_s_link
 			invoke _lp_append
 			t0 = mem64[stack + frame.plan]
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 1024
+			a2 = 1023
 			a3 = mem64[t0 + sapphire.LP_NAME]
 			invoke _lp_append
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 1024
+			a2 = 1023
 			addr.near @a3, lp_s_colon
 			invoke _lp_append
 			if kind == 1 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_uncls1
 				invoke _lp_append
 			elseif kind == 2 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_ambig1
 				invoke _lp_append
 			elseif kind == 3 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_param1
 				invoke _lp_append
 			elseif kind == 4 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_unres1
 				invoke _lp_append
 			else
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_unplaced1
 				if kind == 6 then
 					addr.near @a3, lp_s_uncls1
@@ -563,50 +636,50 @@ report_diag:
 			if t0 ~= 0 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				a3 = t0
 				invoke _lp_append
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_dot
 				invoke _lp_append
 			end
 			if name ~= 0 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				a3 = name
 				invoke _lp_append
 			end
 			if kind == 1 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_uncls2
 				invoke _lp_append
 			elseif kind == 2 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_ambig2
 				invoke _lp_append
 			elseif kind == 3 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_param2
 				invoke _lp_append
 			elseif kind == 4 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_unres2
 				invoke _lp_append
 			else
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_unplaced2
 				if kind == 6 then
 					addr.near @a3, lp_s_missing
@@ -616,13 +689,13 @@ report_diag:
 			if iidx >=s 0 then
 				addr_stack @a0, frame.buf
 				addr_stack @a1, frame.pos
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, lp_s_path
 				invoke _lp_append
 				// _lp_append_path needs buf/pos/cap/pidx/iidx
 				addr_stack @a0, frame.buf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				a3 = pidx
 				a4 = iidx
 				invoke _lp_append_path
@@ -668,55 +741,55 @@ diag_root_missing:
 			mem64[stack + frame.pos] = t0
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			addr.near @a3, lp_s_link
 			invoke _lp_append
 			t0 = mem64[stack + frame.plan]
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			a3 = mem64[t0 + sapphire.LP_NAME]
 			invoke _lp_append
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			addr.near @a3, lp_s_colon
 			invoke _lp_append
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			addr.near @a3, lp_s_unres1
 			invoke _lp_append
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			a3 = mem64[stack + frame.modname]
 			invoke _lp_append
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			addr.near @a3, lp_s_dot
 			invoke _lp_append
 			t0 = mem64[stack + frame.rootp]
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			a3 = mem64[t0 + sapphire.LR_NAME]
 			invoke _lp_append
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			addr.near @a3, lp_s_unres2
 			invoke _lp_append
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			addr.near @a3, lp_s_rootpath
 			invoke _lp_append
 			t0 = mem64[stack + frame.rootp]
 			addr_stack @a0, frame.buf
 			addr_stack @a1, frame.pos
-			a2 = 512
+			a2 = 511
 			a3 = mem64[t0 + sapphire.LR_NAME]
 			invoke _lp_append
 			a0 = mem64[stack + frame.file]
@@ -2498,7 +2571,6 @@ lp_s_dot:        byte ".", 0
 lp_s_arrow:      byte " -> ", 0
 lp_s_nl:         byte "\n", 0
 lp_s_root:       byte "root ", 0
-lp_s_root2:      byte "", 0
 lp_s_roots:      byte " roots=", 0
 lp_s_regions:    byte " regions=", 0
 lp_s_rootline:   byte "root ", 0
@@ -2534,4 +2606,3 @@ lp_s_unplaced1:  byte "imported symbol '", 0
 lp_s_unplaced2:  byte "' is not in a named region; place it in a classified region", 0
 lp_s_missing: byte "' has no placement; emit its image section or place it explicitly", 0
 lp_e_badsection: byte "unknown link image section (expected text, rodata, data, bss)", 0
-

@@ -492,4 +492,18 @@ printf 'emit image.rodata\n' >> "$TMP/local.asm"
 [ "$(hex_of "$TMP/local")" = '08000000000000002a' ] || fail "root-module region not placed"
 pass "bare roots include local regions and fail closed on omitted placement"
 
+cp "$TMP/local.asm" "$TMP/original"
+for report in "$TMP/./local.asm" "$TMP/local"; do
+	if "$SAPPHIRE" build -t sysv_x64 "$TMP/local.asm" -o "$TMP/local" --link-report "$report" 2> "$TMP/conflict"; then
+		fail "accepted a link report that overwrites an input or output"
+	fi
+	grep -q -- '--link-report must be distinct' "$TMP/conflict" || fail "missing report path diagnostic"
+done
+cmp "$TMP/original" "$TMP/local.asm"
+printf 'import "%s/c.asm" as image\nlink image.cmain as image\n' "$D6" > "$TMP/clash.asm"
+if "$SAPPHIRE" build -t sysv_x64 "$TMP/clash.asm" -o "$TMP/clash" 2> "$TMP/conflict"; then
+	fail "accepted an ambiguous plan name"
+fi
+grep -q 'conflicts with an imported module' "$TMP/conflict" || fail "missing plan name diagnostic"
+
 echo "=== Results: $PASS passed ==="

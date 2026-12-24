@@ -6549,6 +6549,10 @@ dir_link:
 			goto .dl_find_as
 			.dl_as_found:
 			t0 = mem64[stack + frame.as_pos]
+			t1 = mem64[stack + frame.pos]
+			if t0 == t1 then
+				goto .dl_syn
+			end
 			t0 += 1
 			t1 = mem64[stack + frame.eol]
 			if t0 >=s t1 then
@@ -6563,7 +6567,14 @@ dir_link:
 			end
 			t0 = mem64[r0 + sapphire.TK_TEXT]
 			mem64[stack + frame.plan_name] = t0
-			a0 = t0
+			a0 = mem64[s_ctx + PC_MID]
+			a1 := t0
+			invoke find_mod_in_scope
+			if r0 >=s 0 then
+				addr.near @a2, _m_link_name
+				goto .dl_diag_skip
+			end
+			a0 = mem64[stack + frame.plan_name]
 			a1 = mem64[stack + frame.file]
 			a2 = mem64[stack + frame.line]
 			invoke linkplan.get_or_create_plan
@@ -9254,6 +9265,7 @@ _m_emit_mod:    byte "unknown module in 'emit'", 0
 _m_link_syn:    byte "malformed link directive (expected: link <mod>.<sym>[, ...] as <image>)", 0
 _m_link_reg:    byte "link directive must appear at top level", 0
 _m_link_mod:    byte "unknown module in link root", 0
+_m_link_name:   byte "link plan name conflicts with an imported module", 0
 _m_link_root:   byte "cannot register link plan root", 0
 _m_emit_reg:    byte "unknown region in 'emit'", 0
 _m_emit_self:   byte "cannot emit a region inside itself", 0

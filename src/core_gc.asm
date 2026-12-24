@@ -295,7 +295,11 @@ run_gc:
 					idx += 1
 				end
 
-				// 2b2. Link plan entry symbols (#329)
+				// Compact analysis states have no link-plan tail.
+				t0 = mem64[state + sapphire.ST_OUT_BUF]
+				if t0 == 0 then
+					goto .gc_link_done
+				end
 				t0 = mem64[state + sapphire.ST_LINK_LEN]
 				mem64[stack + frame.link_n] = t0
 				t0 = 0

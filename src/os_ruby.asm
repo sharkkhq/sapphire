@@ -1280,6 +1280,11 @@ host_main:
 			end
 
 			a0 = out_path
+			invoke linkplan.check_report_path
+			if r0 == 0 then
+				goto .exit_err
+			end
+			a0 = out_path
 			a1 = mem64[state + ST_OUT_BUF]
 			a2 = mem64[state + ST_OUT_LEN]
 			invoke sys.write_file
