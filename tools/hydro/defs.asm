@@ -29,10 +29,10 @@ MAX_IMPORT_DEPTH = 64                   // stack-safety guard for pathological i
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
 HYDRO_VER_MAJOR  = 0
-HYDRO_VER_MINOR  = 3
+HYDRO_VER_MINOR  = 4
 HYDRO_VER_PATCH  = 0
 STDLIB_VER_MAJOR = 1
-STDLIB_VER_MINOR = 0
+STDLIB_VER_MINOR = 1
 STDLIB_VER_PATCH = 0
 
 // ---- Command Modes ----

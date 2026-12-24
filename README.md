@@ -224,7 +224,7 @@ make rebuild        # Self-compile ./sapphire using ./sapphire (no C compiler ne
 
 The Linux CI job installs the [test dependencies](.github/workflows/ci.yml) in an Arch Linux container and builds a pinned [Unown](https://github.com/sharkkhq/unown) solver for the proof suites. For local proofs, place the solver next to `./sapphire` or at `../unown/build/unown`. Bootstrap and release packaging work without Unown.
 
-`version.toml` records the toolchain versions. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Add `--tool hydro` to change Hydro's own version. After a Sapphire bump, regenerate the workbench and the Windows adapter that imports it, in this order:
+`version.toml` records the toolchain versions. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Use `--tool hydro` for Hydro or `--tool stdlib` for the library. After a library bump, rebuild Sapphire and run `./sapphire std-manifest --write`. After a Sapphire bump, regenerate the workbench and the Windows adapter that imports it, in this order:
 
 ```sh
 make hydro

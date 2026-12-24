@@ -23,7 +23,7 @@ def replace(text, pattern, value, count=1):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bump', choices=('minor', 'patch'))
-    parser.add_argument('--tool', choices=('sapphire', 'hydro'), default='sapphire')
+    parser.add_argument('--tool', choices=('sapphire', 'hydro', 'stdlib'), default='sapphire')
     args = parser.parse_args()
     manifest = MANIFEST.read_text()
     versions = tomllib.loads(manifest)['toolchain']

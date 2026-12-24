@@ -33292,7 +33292,7 @@ contract _hydro_cb_279
 				_hstr_25412:
 					byte "--command=", 0
 				_hstr_25498:
-					byte "0.28.0", 0
+					byte "0.29.0", 0
 				_hstr_25513:
 					byte "defogger ", 0
 				_hstr_25537:
@@ -33523,7 +33523,7 @@ contract _hydro_cb_279
 					byte "error: unknown subcommand or missing args", 10, 0
 				end
 				// @hydro-provenance v1
-				// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+				// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 				// @hydro-input kind=asm path=analysis.asm ver=1.0.0 blake3=7048d0826e2596999497a950ef86dca553a65627b0c2d1eb6bf2b832bb891b1c
 				// @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 				// @hydro-input kind=asm path=config.asm ver=1.0.0 blake3=0fe34f5f76aade4c1eeaef58e48e6ff2e757674c268ab214189acd5af4d2b66b
@@ -33537,7 +33537,7 @@ contract _hydro_cb_279
 				// @hydro-input kind=asm path=remediate.asm ver=1.0.0 blake3=fcf8fd37c6ab11240f51e312a32504e964178b16b73537400d66bee7de7a929f
 				// @hydro-input kind=asm path=remote.asm ver=1.0.0 blake3=b228bcb25dc90d71402bcd46a7374c945e3b3228d95a7046308d2d19cf33893b
 				// @hydro-input kind=asm path=rewrite.asm ver=1.0.0 blake3=78adbfb67ce51c3b84c6f0246068651461d6e5a7db1b7ff23355db17fd8accc5
-				// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=106292459c89c4dc426494f53c2a98f4b38d82032f2dd2644d8bbdc83b1c7e0f
+				// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=de2904b192ad5a8d081d597f11f3c2ac5d0d9aa3ee4b659fd3cd5e91231be2d6
 				// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 				// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 				// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
@@ -33545,8 +33545,8 @@ contract _hydro_cb_279
 				// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
 				// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
 				// @hydro-input kind=asm path=std/os/linux_proc.asm ver=1.0.0 blake3=848f9b34151a01302444ce93238c6d6000885bd6675b5f3a4948ded6a1e2371c
-				// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=39bfeb6625d16290a996088b4e881d7aba3899aee1e98ef5b0ae40b7c07681dc
-				// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=476017b84f29163bce941141e97f2cbd6786405e4c5231efa89f9f674cece832
+				// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=fbb4f62816f65cacfa438a6bdcee148ca5f5dee842b18079bb2812bf89ff1fde
+				// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=2647f6c7af7a97137b6295a8ae1d73b4766cbe3ec9d0f52deeaccce9104425ce
 				// @hydro-input kind=asm path=std/os/proc.asm ver=1.0.0 blake3=84933086e19aacf40e5ca8a4b194052e5a6a2ac9653fb2786375606a49a31620
 				// @hydro-input kind=asm path=std/os/proc_types.asm ver=1.0.0 blake3=01823143032a36d5c70290bbd66438dc6398d65d548076b11841494f308d941b
 				// @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
