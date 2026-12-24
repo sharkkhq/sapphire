@@ -427,6 +427,23 @@ plan:
 			invoke sys.out_cstr
 			a0 = mem64[state + defs.State.src_path]
 			invoke sys.out_json_cstr
+			addr.near @a0, .manifests
+			invoke sys.out_cstr
+			item = mem64[state + defs.State.pkg_manifests]
+			left = 0
+			while item ~= 0 do
+				edge = mem64[item + interop_pkg.PkgManifest.path_ptr]
+				if edge ~= 0 then
+					if left ~= 0 then
+						a0 = ','
+						invoke sys.out_ch
+					end
+					a0 := edge
+					invoke sys.out_json_cstr
+					left = 1
+				end
+				item = mem64[item + interop_pkg.PkgManifest.next]
+			end
 			addr.near @a0, .units
 			invoke sys.out_cstr
 			t0 = mem64[state + defs.State.graph]
@@ -486,7 +503,8 @@ plan:
 	end
 .head: byte "{\"version\":1,\"kind\":\"graph\",\"target\":", 0
 .root: byte ",\"root\":", 0
-.units: byte ",\"modules\":[", 0
+.manifests: byte ",\"manifests\":[", 0
+.units: byte "],\"modules\":[", 0
 .source: byte "{\"source\":", 0
 .output: byte ",\"output\":", 0
 .imports: byte ",\"imports\":[", 0

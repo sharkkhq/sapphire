@@ -12,8 +12,8 @@ HYDRO = Path(os.environ.get('HYDRO', './hydro')).resolve()
 SAPPHIRE = Path(os.environ.get('SAPPHIRE', './sapphire')).resolve()
 
 
-def run(*args, success=True):
-    result = subprocess.run(args, capture_output=True, text=True)
+def run(*args, success=True, cwd=None):
+    result = subprocess.run(args, capture_output=True, text=True, cwd=cwd)
     assert (result.returncode == 0) == success, (args, result.stderr)
     return result.stderr
 
@@ -224,7 +224,8 @@ def check_packages(root):
     out = root / 'package-build'
     main = project / 'src' / 'main.hydro'
     plan = out / 'graph.json'
-    write(project / 'sapphire.toml', '[packages]\nleft = "../left"\nright = "../right"\n')
+    write(project / 'sapphire.toml', '[packages]\nleft = "../left"\nright = "../right"\n'
+          '[bin.cli]\nentry = "src/host.asm"\n')
     write(main, '''import "left" as left
 import "right" as right
 region text
@@ -235,15 +236,18 @@ region text
 end
 ''')
     for name, alias in (('left', 'common'), ('right', 'private_dep')):
-        write(root / name / 'sapphire.toml', '[package]\nhydro = "src/public.hydro"\n'
-              f'[packages]\n{alias} = "../common"\n')
+        write(root / name / 'sapphire.toml', '[package]\nhydro = "src/public.hydro"\nsapphire = "src/api.asm"\n'
+              f'[packages]\n{alias} = "../common"\n[bin.cli]\nentry = "src/api.asm"\n')
+        write(root / name / 'src/api.asm', f'import "{alias}" as shared\nanswer = shared.number\n')
     write(root / 'left/src/public.hydro', '''export from "common" { Value }
 export import "common" as math
 ''')
     write(root / 'right/src/public.hydro', 'export from "private_dep" { Value, read }\n')
     manifest = root / 'common/sapphire.toml'
     leaf = root / 'common/src/public.hydro'
-    write(manifest, '[package]\nhydro = "src/public.hydro"\n')
+    write(manifest, '[package]\nhydro = "src/public.hydro"\nsapphire = "src/api.asm"\n')
+    write(root / 'common/src/api.asm', 'number = 42\n')
+    write(project / 'src/host.asm', 'import "left" as left\nimport "right" as right\nbyte left.answer, right.answer\n')
     write(leaf, '''export struct Value
 	number: i64
 end
@@ -256,16 +260,24 @@ region text
 	end
 end
 ''')
+    for cwd in (project, main.parent):
+        run(HYDRO, 'check', os.path.relpath(main, cwd), cwd=cwd)
+        run(SAPPHIRE, 'build', os.path.relpath(project / 'src/host.asm', cwd), '-o', root / 'values', cwd=cwd)
+        assert (root / 'values').read_bytes() == b'**'
     target = 'aapcs64' if platform.machine() == 'aarch64' else 'sysv_x64'
     command = [HYDRO, 'build', main, '-t', target, '-o', out / 'app', '--out-dir', out,
                '--plan', plan, '--reproducible']
     assert 'compiled 4, reused 0' in run(*command)
     assert len(modules(plan)) == 4 and leaf in modules(plan)
+    assert str(manifest) in json.loads(plan.read_bytes())['manifests']
+    original = manifest.read_bytes()
+    run(HYDRO, 'compile', main, '--graph', '--out-dir', out, '--plan', manifest, success=False)
+    assert manifest.read_bytes() == original
     assert subprocess.run([out / 'app']).returncode == 42
     assert 'compiled 0, reused 4' in run(*command)
     moved = leaf.with_name('moved.hydro')
     leaf.rename(moved)
-    write(manifest, '[package]\nhydro = "src/moved.hydro"\n')
+    write(manifest, '[package]\nhydro = "src/moved.hydro"\nsapphire = "src/api.asm"\n')
     run(*command)
     assert leaf not in modules(plan) and moved in modules(plan)
     assert subprocess.run([out / 'app']).returncode == 42

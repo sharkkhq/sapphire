@@ -173,6 +173,17 @@ validate:
 			table -= 1
 			mem64[result] = table
 			table := result
+			item = mem64[state + defs.State.pkg_manifests]
+			while item ~= 0 do
+				a0 := table
+				a1 = mem64[item + interop_pkg.PkgManifest.path_ptr]
+				a2 = 0
+				invoke _bind
+				if result == 0 then
+					goto .done
+				end
+				item = mem64[item + interop_pkg.PkgManifest.next]
+			end
 			item = mem64[build + defs.Graph.nodes]
 			while left ~= 0 do
 				a0 := table
