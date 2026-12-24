@@ -55,6 +55,18 @@ end
     for name in ('app', 'renamed'):
         assert 'compiled 0, reused 1' in run(HYDRO, 'build', main, '-o', name, cwd=root)
         assert subprocess.run([root / name]).returncode == 42
+    binary = root / 'app'
+    command_build = [HYDRO, 'build', main, '-o', binary]
+    expected = binary.read_bytes()
+    binary.write_bytes(b'partial')
+    run(*command_build, cwd=root)
+    assert binary.read_bytes() == expected and os.access(binary, os.X_OK)
+    # A new ABI-specific file can supersede a previously resolved input.
+    variant = root / output.with_name(f'main_abi{target}.asm')
+    write(variant, 'invalid_variant_directive\n')
+    run(*command_build, cwd=root, success=False)
+    assert binary.read_bytes() == expected
+    variant.unlink()
     (root / output).unlink()
     assert 'compiled 1, reused 0' in run(*command, cwd=root)
     run(*command, '--out-dir', '', success=False, cwd=root)
