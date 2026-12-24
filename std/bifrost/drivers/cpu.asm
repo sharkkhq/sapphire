@@ -8006,9 +8006,9 @@ contract cpu_aot_cb
 	align 4
 	_bind_draw_textures:
 		do
-			let cdev @ abi.s0, tva @ abi.s1, i @ abi.s2, dst @ abi.s3
-			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let cdev @ abi.s0, tva @ abi.s1, i @ abi.s2, dst @ abi.s3, remaining @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 				cdev := a0
 				tva := a1
 				if tva == 0 then
@@ -8089,8 +8089,31 @@ contract cpu_aot_cb
 					goto .done
 				end
 				tva := r0
+				remaining := r1
+				if remaining <u cabi.CpuTexDesc.SIZE then
+					r0 = bt.Status.OVERFLOW
+					goto .failed
+				end
+				// Raw descriptors use a zero terminator. Core tables carry an exact span.
+				t0 = mem64[tva + cabi.CpuTexDesc._rsv1]
+				if t0 ~= 0 then
+					if t0 >u 16 then
+						t0 = 16
+					end
+					movi @t1, cabi.CpuTexDesc.SIZE
+					t0 *= t1
+					if t0 >u remaining then
+						r0 = bt.Status.OVERFLOW
+						goto .failed
+					end
+					remaining := t0
+				end
 				i = 0
 				while i <u 16 do
+					if remaining <u cabi.CpuTexDesc.SIZE then
+						break
+					end
+					remaining -= cabi.CpuTexDesc.SIZE
 					movi @t0, cabi.CpuTexDesc.SIZE
 					t0 *= i
 					a0 := tva

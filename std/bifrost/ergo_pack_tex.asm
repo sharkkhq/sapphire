@@ -4139,11 +4139,12 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
-// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=6703332b97eb73ae3f15952b726941e639c7a064110edafd5d98cee1aad93e4d
-// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=f88478ae266ab3d91dc7fe7db8c3adddbcf20fe7e0d9921c7ae026ca2b364948
+// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=e9a09f5ecf3938f9c6c363a61f48ad391d56377821fe6de9d30f5c4a4d5d78a5
+// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=f2dc50235d0493d4fe0df22181b633da36e19cb4572b5d1c47bb64368e5474f3
+// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=30a52422168c58c42b4840f5e9fd2f445ec97f6ca4f9565d34172331452269c8
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
 // @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=1019de04db488dd5a802604d91a5d88f09661d70a4513975df90a032544d3553
-// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=a7c3a1e929cc7ba8db53cdeb6ea3780314a8382d99649e09b0cd12ed0803cdb4
+// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=08bcbb8fd2d6415c32682ef8abc84e993cf0b6d44951f9a9b2ea982366f78795
 // @hydro-input kind=hydro path=std/bifrost/ergo_pack_tex.hydro ver=1.0.0 blake3=899af4cf3d7bc96a1ec0d44ca832c1b4b7b1b2f89fb0cf2396a915156c53ed57
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 // @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb

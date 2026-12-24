@@ -1,0 +1,27 @@
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/drivers/textures.asm" as textures
+
+region text
+
+// Non-owning packed descriptor range. A subrange retains the original buffer handle.
+export function binding_view(dev: *const bt.Device, table: *const bt.Buffer, first: u32, count: u32, out: *bt.Buffer): i32
+	if dev == nil or table == nil or out == nil or count == 0 then return bt.ERR_INVALID end
+	local stride = textures.binding_stride(dev)
+	local start = (first as u64) * stride
+	local bytes = (count as u64) * stride
+	local last = start + bytes - 1
+	if last >= table.size then return bt.ERR_OVERFLOW end
+	local limit = 0xFFFFFFFFFFFFFFFF - last
+	if table.cpu_va > limit or table.gpu_va > limit or table.offset > limit then return bt.ERR_OVERFLOW end
+	local view = table.*
+	if view.cpu_va ~= 0 then view.cpu_va = view.cpu_va + start end
+	if view.gpu_va ~= 0 then view.gpu_va = view.gpu_va + start end
+	view.offset = view.offset + start
+	view.size = bytes
+	out.* = view
+	return bt.OK
+end
+
+end

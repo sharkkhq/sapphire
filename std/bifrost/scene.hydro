@@ -2365,6 +2365,34 @@ export function node_set_instance_count(scene: *Scene, h: u64, count: u32): i32
 	return bt.OK
 end
 
+export struct ForwardMaps
+	lights: *const bt.Texture
+	shadow: *const bt.Texture
+	instances: *const bt.Texture
+end
+
+// Keep the table dense even when a stage does not sample its optional input.
+export function bind_forward_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: *const ForwardMaps): i32
+	if maps == nil or maps.lights == nil then return bt.ERR_INVALID end
+	local light = maps.lights
+	if light.format ~= bt.FMT_RGBA32F or light.width == 0 or light.height ~= LIGHT_TEX_ROWS then return bt.ERR_INVALID end
+	local slots: [3]bt.TexBinding
+	slots[2] = { tex = light as u64, filter = bt.FILTER_NEAREST, wrap = CLAMP_TO_EDGE_WRAPPING }
+	slots[0] = slots[2]
+	slots[1] = slots[2]
+	if maps.instances ~= nil then
+		local rows = maps.instances
+		if rows.format ~= bt.FMT_RGBA32F or rows.width == 0 or rows.height ~= 4 then return bt.ERR_INVALID end
+		slots[0].tex = rows as u64
+	end
+	if maps.shadow ~= nil then
+		local depth = maps.shadow
+		if depth.format ~= bt.FMT_R32F or depth.width == 0 or depth.height == 0 then return bt.ERR_INVALID end
+		slots[1].tex = depth as u64
+	end
+	return bf.write_tex_table(dev, table, &slots[0], 3)
+end
+
 // Slot 0 contains world-space affine rows and tint for standard_inst_vs.
 export function node_set_instance_map(scene: *Scene, h: u64, table_va: u64, width: u32): i32
 	local nd = scene_get_node(scene, h)
@@ -4345,8 +4373,9 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 	if dev == nil or dst_buf == nil then return bt.ERR_INVALID end
 	if count == 0 then return bt.OK end
 	if textures == nil or dst_buf.cpu_va == 0 then return bt.ERR_INVALID end
-	local stride = bf.binding_stride(dev)
-	if (count as u64) * stride > dst_buf.size then return bt.ERR_OVERFLOW end
+	local sub: bt.Buffer
+	local status = bf.binding_view(dev, dst_buf, 0, count, &sub)
+	if status ~= bt.OK then return status end
 	local max_aniso: u32 = 0
 	local dc: bt.Caps
 	if bf.caps(dev, &dc) == bt.OK then
@@ -4370,16 +4399,10 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 				texture2d_to_binding(src_t, &binds[i as usize])
 			end
 		end
-		local byte_off: u64 = (off_idx as u64) * stride
-		local sub: bt.Buffer = {
-			gpu_va = dst_buf.gpu_va + byte_off,
-			cpu_va = dst_buf.cpu_va + byte_off,
-			size   = dst_buf.size - byte_off,
-			offset = dst_buf.offset + byte_off,
-			handle = dst_buf.handle,
-			mem    = dst_buf.mem,
-			_pad0  = 0
-		}
+		if off_idx ~= 0 then
+			status = bf.binding_view(dev, dst_buf, off_idx, batch, &sub)
+			if status ~= bt.OK then return status end
+		end
 		local rc = bf.write_tex_table(dev, &sub, &binds[0], batch)
 		if rc ~= bt.OK then return rc end
 		off_idx = off_idx + batch

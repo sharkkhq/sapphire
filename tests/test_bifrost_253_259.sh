@@ -516,7 +516,7 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 		end
 	end
 
-	// Allocate descriptor table slab (cutout @ 0, opaque @ 256, 20-slot table @ 1024)
+	// Allocate descriptor table slab (cutout @ 0, opaque at the exact slab end, 20-slot table @ 1024)
 	local tbl_slab: bt.Slab
 	if bf.alloc_slab(&st.dev, 8192, bt.MEM_UPLOAD, &tbl_slab) ~= bt.OK then
 		bf.close(&st.dev)
@@ -527,7 +527,7 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	local tbl20_buf:  bt.Buffer
 	local zero_buf:   bt.Buffer
 	bf.slice_buffer(&tbl_slab, 0,    256,  &cutout_tbl)
-	bf.slice_buffer(&tbl_slab, 256,  256,  &opaque_tbl)
+	bf.slice_buffer(&tbl_slab, tbl_slab.size - 48, 48, &opaque_tbl)
 	bf.slice_buffer(&tbl_slab, 1024, 2048, &tbl20_buf)
 	zero_buf = {
 		gpu_va = cutout_tbl.gpu_va,
@@ -660,7 +660,12 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	if st.t2ds[0].anisotropy ~= 4 or st.t2ds[19].anisotropy ~= 4 then return 51 end
 
 	local s0_base: u64 = tbl20_buf.cpu_va
-	local s19_base: u64 = tbl20_buf.cpu_va + 19 * 48
+	local view: bt.Buffer
+	if bf.binding_view(&st.dev, &tbl20_buf, 19, 1, &view) ~= bt.OK then return 151 end
+	if view.size ~= 48 or view.offset ~= tbl20_buf.offset + 19 * 48 then return 152 end
+	if bf.binding_view(&st.dev, &view, 1, 1, &view) ~= bt.ERR_OVERFLOW then return 153 end
+	if view.cpu_va ~= tbl20_buf.cpu_va + 19 * 48 then return 154 end
+	local s19_base = view.cpu_va
 	if is_amd == 0 then
 		// CPU CpuTexDesc (48B): +0 = cpu_va, +24 = flags (bits [6:4] = aniso -> clamped to 0!)
 		local s0_va_p  = s0_base as *const u64

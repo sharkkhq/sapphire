@@ -3472,8 +3472,8 @@ shader fragment standard_multilight_fs
 	uniform u_61 @ 61
 	uniform u_62 @ 62
 	uniform u_63 @ 63
-	texture tex0 @ 0
 	texture tex1 @ 1
+	texture lights @ 2
 	mrt 0, rgba
 	v4 = bary(0)
 	v5 = bary(1)
@@ -3656,13 +3656,13 @@ shader fragment standard_multilight_fs
 			v16 = fmul(v16, v14)
 			v34 = v16
 			v35 = 1040187392
-			(v17, v18, v19, v20) = sample2d(tex0, v34, v35)
+			(v17, v18, v19, v20) = sample2d(lights, v34, v35)
 			v34 = v16
 			v35 = 1052770304
-			(v21, v22, v23, v24) = sample2d(tex0, v34, v35)
+			(v21, v22, v23, v24) = sample2d(lights, v34, v35)
 			v34 = v16
 			v35 = 1063256064
-			(v25, v26, v27, v28) = sample2d(tex0, v34, v35)
+			(v25, v26, v27, v28) = sample2d(lights, v34, v35)
 			v12 = v27
 			v34 = 0
 			v3 = v34
@@ -3738,7 +3738,7 @@ shader fragment standard_multilight_fs
 						end
 						v34 = v16
 						v35 = 1059061760
-						(v29, v30, v31, v32) = sample2d(tex0, v34, v35)
+						(v29, v30, v31, v32) = sample2d(lights, v34, v35)
 						v16 = fmul(v17, v29)
 						v16 = fma(v18, v30, v16)
 						v16 = fma(v19, v31, v16)
@@ -4844,5 +4844,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=7f0d7b985c78330536c34a8860bfebb525ecdb0f9e081152bb73c67b69c40811
+// @hydro-input kind=hydro path=std/bifrost/shaders.hydro ver=1.0.0 blake3=41bc38581a14153e807813518b73d48369bd7d2b5a8dea9852f32af8dfe22624
 // @hydro-provenance-end

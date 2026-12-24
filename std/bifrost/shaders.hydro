@@ -1476,8 +1476,8 @@ end
 // 4d. Uncapped N-Light Forward PBR + Optional 4-Tap PCF Shadow Lookup
 export shader fragment standard_multilight_fs
 	uniform u: TexDrawUniforms @ 0
-	texture tex0: texture2d @ 0
 	texture tex1: texture2d @ 1
+	texture lights: texture2d @ 2
 	mrt 0, rgba
 	input v: StandardLink @ varyings
 	output out_col: f32x4 @ mrt0
@@ -1551,9 +1551,9 @@ export shader fragment standard_multilight_fs
 			local lu: f32 = i as f32
 			lu = lu + 0.5
 			lu = lu * inv_w
-			local r0: f32x4 = sample2d(tex0, lu, 0.125)
-			local r1: f32x4 = sample2d(tex0, lu, 0.375)
-			local params: f32x4 = sample2d(tex0, lu, 0.875)
+			local r0: f32x4 = sample2d(lights, lu, 0.125)
+			local r1: f32x4 = sample2d(lights, lu, 0.375)
+			local params: f32x4 = sample2d(lights, lu, 0.875)
 			ambient = params.z
 			out_col.w = 0.0
 			if params.y > 2.5 and params.y < 3.5 then
@@ -1584,7 +1584,7 @@ export shader fragment standard_multilight_fs
 				out_col.w = fma(r0.z, r0.z, out_col.w)
 				if params.y >= 3.5 then
 					if params.w > 0.0 and (u.mat_flags & 1024) ~= 0 then r0.w = r0.w * sh end
-					local cone: f32x4 = sample2d(tex0, lu, 0.625)
+					local cone: f32x4 = sample2d(lights, lu, 0.625)
 					local cosine: f32 = r0.x * cone.x
 					cosine = fma(r0.y, cone.y, cosine)
 					cosine = fma(r0.z, cone.z, cosine)

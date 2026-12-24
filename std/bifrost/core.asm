@@ -8,6 +8,7 @@ module_version 1, 0, 0
 import "types.asm" as bt
 import "resources.asm" as res
 import "drivers/textures.asm" as textures
+import "bindings.asm" as bindings
 
 alias bind_programs = res.bind_programs
 alias format_info = res.format_info
@@ -17,6 +18,7 @@ alias linear_mip_total_bytes = res.linear_mip_total_bytes
 alias tex_mip_layout = textures.tex_mip_layout
 alias upload_tex_mip = textures.upload_tex_mip
 alias binding_stride = textures.binding_stride
+alias binding_view = bindings.binding_view
 alias write_tex_table = textures.write_tex_table
 
 FREE_NONE = 0xFFFFFFFF
@@ -455,6 +457,7 @@ contract cb_ops_1
 				region text, align=16
 					emit_once res.text
 					emit_once textures.text
+					emit_once bindings.text
 
 				_zero:
 					do

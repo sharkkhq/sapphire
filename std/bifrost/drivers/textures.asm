@@ -989,6 +989,10 @@ write_tex_table:
 					mem32[a1 + 24] = t0:32
 					t0:32 = mem32[stack + frame.mips]
 					mem32[a1 + 28] = t0:32
+					// CpuTexDesc reserved tail: remaining descriptors from this slot, including it.
+					t0 := cnt
+					t0 -= idx
+					mem64[a1 + 40] = t0
 				elseif kind:32 == bt.BackendKind.ADRENO then
 					// GfxTexDesc (32B): gpu_va, w, h, pitch, filter (full flags), wrap|(mips<<16), format
 					t0 = mem64[a0 + bt.Texture.gpu_va]

@@ -55,11 +55,16 @@ region text
 function check_cone(program: u64, texels: *f32, registers: *f32, packed: *const three.DrawUniforms): bool
 	local helpers: wave.CpuShaderHelpers
 	wave.init_helpers(&helpers)
-	local table: [2]wave.CpuTexDesc
-	table[0] = {
-		data_ptr = texels as u64, width = 2, height = three.LIGHT_TEX_ROWS, stride = 32,
-		fmt = wave.CPU_TEX_FMT_RGBA32F, flags = wave.CPU_TEX_FILTER_NEAREST, ..0
-	}
+	local table: [3]wave.CpuTexDesc
+	local cpu: bt.Device = { kind = bt.BACKEND_CPU, ..0 }
+	local target: bt.Buffer = { cpu_va = (&table[0]) as u64, size = (sizeof(wave.CpuTexDesc) as u64) * 3, ..0 }
+	local light: bt.Texture = { cpu_va = texels as u64, width = 2, height = three.LIGHT_TEX_ROWS, pitch = 32, format = bt.FMT_RGBA32F, ..0 }
+	local rows: [16]f32
+	for j in 0 ..< 16 do rows[j] = 0.0 end
+	local transforms: bt.Texture = { cpu_va = (&rows[0]) as u64, width = 1, height = 4, pitch = 16, format = bt.FMT_RGBA32F, ..0 }
+	local maps: three.ForwardMaps = { lights = &light, instances = &transforms, ..0 }
+	if three.bind_forward_maps(&cpu, &target, &maps) ~= bt.OK then return false end
+	if table[0].data_ptr ~= transforms.cpu_va or table[2].data_ptr ~= light.cpu_va then return false end
 	local uniforms: three.DrawUniforms = { ..0 }
 	local words = (&uniforms) as *u32
 	words[31] = 2
@@ -84,8 +89,11 @@ function check_cone(program: u64, texels: *f32, registers: *f32, packed: *const 
 	if not (registers[4] > registers[5] and registers[5] > registers[6] and registers[6] > registers[7]) then return false end
 	local lit = registers[4]
 	local depth: f32 = 0.4
-	table[1] = { data_ptr = (&depth) as u64, width = 1, height = 1, stride = 4,
-		fmt = wave.CPU_TEX_FMT_R32F, flags = wave.CPU_TEX_FILTER_NEAREST | wave.CPU_TEX_WRAP_CLAMP, ..0 }
+	local shadow: bt.Texture = { cpu_va = (&depth) as u64, width = 1, height = 1, pitch = 4, format = bt.FMT_R32F, ..0 }
+	maps.shadow = &shadow
+	if three.bind_forward_maps(&cpu, &target, &maps) ~= bt.OK then return false end
+	if table[1].data_ptr ~= shadow.cpu_va then return false end
+	if table[0]._rsv1 ~= 3 or table[1]._rsv1 ~= 2 or table[2]._rsv1 ~= 1 then return false end
 	uniforms = packed.*
 	uniforms.base_color[1] = 1.0
 	run(&context)
