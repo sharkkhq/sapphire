@@ -523,37 +523,17 @@ _lex_core:
 			a0 += 16
 			a1 = sapphire.TK_SIZE
 			a0 *= a1
-			// In mode==1, reuse best-fit pooled ST_LEX_SCRATCH buffer when large enough (eliminates per-file mmap/page-faults)
+			// Token storage is independent of the simultaneously live source.
 			t0 = mem64[stack + frame.sp_mode]
 			if t0 ~= 0 then
-				movi @a1, sapphire.ST_LEX_SCRATCH
-				a1 += state
-				a2 = 0
-				a3 = -1
-				a4 = -1
-				while a2 <u 32 do
-					t0 = mem64[a1 + a2]
-					if t0 ~= 0 then
-						t1 = a2
-						t1 += 8
-						t1 = mem64[a1 + t1]
-						if t1 >=u a0 then
-							if t1 <u a4 then
-								a4 = t1
-								a3 = a2
-							end
-						end
-					end
-					a2 += 16
-				end
-				if a3 >=s 0 then
-					t1 = mem64[a1 + a3]
-					t0 = 0
-					mem64[a1 + a3] = t0
-					a3 += 8
-					mem64[a1 + a3] = t0
-					mem64[stack + frame.sp_mmap_cap] = a4
+				t0 = mem64[state + sapphire.ST_LEX_SCRATCH1_CAP]
+				if t0 >=u a0 then
+					t1 = mem64[state + sapphire.ST_LEX_SCRATCH1]
+					mem64[stack + frame.sp_mmap_cap] = t0
 					mem64[stack + frame.sp_toks] = t1
+					t0 = 0
+					mem64[state + sapphire.ST_LEX_SCRATCH1] = t0
+					mem64[state + sapphire.ST_LEX_SCRATCH1_CAP] = t0
 					r0 = t1
 					goto .alloc_done
 				end

@@ -142,7 +142,7 @@ grow_array:
 align 4
 
 contract recycle_scratch
-	inputs    abi.arg0, abi.arg1, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -157,20 +157,13 @@ contract release_compilation
 	stack_net 0
 end
 
-// Source and tokens overlap during lexing. Keep the two largest idle
-// mappings; nested imports can always acquire additional live mappings.
+// Retain one idle mapping per role, irrespective of live import depth.
 recycle_scratch:
 	do
 		let data @ abi.arg0, bytes @ abi.arg1, slot @ abi.arg2
 		let t0 @ abi.t0, t1 @ abi.t1
-		movi @slot, sapphire.ST_LEX_SCRATCH
 		slot += state
 		t0 = mem64[slot + 8]
-		t1 = mem64[slot + 24]
-		if t1 <u t0 then
-			slot += 16
-			t0 = t1
-		end
 		if bytes >u t0 then
 			t1 = mem64[slot]
 			mem64[slot] = data

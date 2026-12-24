@@ -2361,25 +2361,13 @@ read_file:
 
 			t0 = mem64[state + ST_OUT_BUF]
 			if t0 ~= 0 then
-				movi @a1, ST_LEX_SCRATCH
-				a1 += state
-				a2 = 0
-				movi @a3, 262144
-				while a2 <u 32 do
-					t0 = mem64[a1 + a2]
-					if t0 ~= 0 then
-						t1 = a2
-						t1 += 8
-						t1 = mem64[a1 + t1]
-						if t1 >=u a3 then
-							cap = t1
-							res0 = t0
-							t0 = 0
-							mem64[stack + frame.sv_own] = t0
-							goto .rf_big_copy
-						end
-					end
-					a2 += 16
+				t0 = mem64[state + ST_LEX_SCRATCH]
+				if t0 ~= 0 then
+					cap = mem64[state + ST_LEX_SCRATCH_CAP]
+					res0 = t0
+					t0 = 0
+					mem64[stack + frame.sv_own] = t0
+					goto .rf_big_copy
 				end
 			end
 			movi @cap, 262144

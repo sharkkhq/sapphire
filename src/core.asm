@@ -3255,6 +3255,7 @@ parse_include_ex:
 				a0 = mem64[stack + frame.src_ptr]
 				t0 = 0
 				mem64[stack + frame.src_cap] = t0
+				movi @a2, sapphire.ST_LEX_SCRATCH
 				invoke storage.recycle_scratch
 			end
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
@@ -3306,6 +3307,7 @@ parse_include_ex:
 			a1 = mem64[stack + frame.tok_cap]
 			if a1 ~= 0 then
 				a0 = mem64[stack + frame.toks]
+				movi @a2, sapphire.ST_LEX_SCRATCH1
 				invoke storage.recycle_scratch
 			end
 			a0 = mem64[stack + frame.sv_exp]
