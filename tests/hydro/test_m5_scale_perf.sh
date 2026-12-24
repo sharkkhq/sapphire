@@ -84,10 +84,13 @@ echo "  PASS: 5000+ syms, rehash shadowing, 600+ array/ptr types passed on x86-6
 echo "=== 2. Dual-Arch Byte-Identical Compilation on 83-Import bifrost_three_demo.hydro ==="
 "$SAP" build --target aapcs64 "$ROOT/tools/hydro/hydro.asm" -o "$TMP/hydro_a64"
 chmod +x "$TMP/hydro_a64"
-"$HYDRO" compile --reproducible "$ROOT/examples/gpu/bifrost_three_demo.hydro" -o "$TMP/three_x64.asm"
-run_a64 "$TMP/hydro_a64" compile --reproducible "$ROOT/examples/gpu/bifrost_three_demo.hydro" -o "$TMP/three_a64.asm"
-cmp "$TMP/three_x64.asm" "$TMP/three_a64.asm"
-echo "  PASS: hydro_x64 == hydro_a64 byte-identical on 83-import bifrost_three_demo.hydro!"
+three=(compile --reproducible -S "$ROOT/std" "$ROOT/examples/gpu/bifrost_three_demo.hydro" -o "$TMP/three.asm")
+"$HYDRO" "${three[@]}" --plan "$TMP/three_host.json"
+mv "$TMP/three.asm" "$TMP/three_host.asm"
+run_a64 "$TMP/hydro_a64" "${three[@]}" --plan "$TMP/three_a64.json"
+cmp "$TMP/three_host.asm" "$TMP/three.asm"
+cmp "$TMP/three_host.json" "$TMP/three_a64.json"
+echo "  PASS: byte-identical assembly and plan on 83-import bifrost_three_demo.hydro!"
 
 echo "=== 3. Defogger -g Live Provenance, Breakpoint, Locals & Kscript Assertion ==="
 if [ -x "$DEFOG" ]; then

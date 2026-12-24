@@ -525,6 +525,12 @@ contract dir_emit
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract dir_link
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
 contract parse_include
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
@@ -850,6 +856,7 @@ _d_exe_kind: byte "exe_kind", 0
 _d_lib_id:   byte "library_id", 0
 _d_imp_lib:  byte "import_lib", 0
 _d_imp_sym:  byte "import_sym", 0
+_d_link:     byte "link", 0
 align 8
 _core_dir_tbl:
 	qword _d_bits - _core_dir_tbl, _d_org - _core_dir_tbl, _d_byte - _core_dir_tbl, _d_cstr - _core_dir_tbl, _d_word - _core_dir_tbl, _d_dword - _core_dir_tbl
@@ -1534,7 +1541,7 @@ try_eval_region_param:
 		assert_distinct a3, a4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ev_rid: u64, plen: u64, sv_mod: u64, sv_scope: u64, sv_reg: u64), align 16
 			s_ex = a0
-			t0 = mem64[s_ex + sapphire.EX_KIND]
+			t0:32 = mem32[s_ex + sapphire.EX_KIND]
 			if t0 ~= sapphire.EXPR_SYM then
 				goto .tep_none
 			end
@@ -1836,7 +1843,7 @@ resolve_sym:
 		assert_distinct a2, a3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sv_mod: u64, sv_scope: u64, sv_dol: u64, sv_mord: u64, sv_dinv: u64), align 16
 			s_ex = a0
-			t0 = mem64[s_ex + sapphire.EX_KIND]
+			t0:32 = mem32[s_ex + sapphire.EX_KIND]
 			if t0 == sapphire.EXPR_PRIV_SYM then
 				r0 = mem64[s_ex + sapphire.EX_LO]
 				goto .rs_got_sid
@@ -2306,33 +2313,16 @@ align 4
 grow_sym_table:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let s_ncap @ abi.s0
-		frame save abi.lr, abi.s0, align 16
-			t1 = mem64[state + sapphire.ST_SYM_CAP]
-			if t1 == 0 then
-				movi @t1, SYM_MAX
-			end
-			a0 = t1
-			a0 <<= 1
-			s_ncap = a0
-			t1 = sapphire.SM_SIZE
-			a0 *= t1
-			invoke sys.alloc
-			a1 = mem64[state + sapphire.ST_SYMS]
-			a2 = mem64[state + sapphire.ST_SYM_LEN]
-			t1 = sapphire.SM_SIZE
-			a2 *= t1
-			a3 = r0
-			while a2 ~= 0 do
-				t0 = mem64[a1]
-				mem64[a3] = t0
-				a1 += 8
-				a3 += 8
-				a2 -= 8
-			end
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		frame save abi.lr, align 16
+			a0 = mem64[state + sapphire.ST_SYMS]
+			a1 = mem64[state + sapphire.ST_SYM_CAP]
+			a2 = sapphire.SM_SIZE
+			a3 = a1
+			a3 += 1
+			invoke storage.grow_array
 			mem64[state + sapphire.ST_SYMS] = r0
-			mem64[state + sapphire.ST_SYM_CAP] = s_ncap
+			mem64[state + sapphire.ST_SYM_CAP] = r1
 		end
 		ret
 	end
@@ -2533,7 +2523,7 @@ add_stmt_region:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_kind @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_mod @ abi.s3, s_reg @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_sp: u64, bits_sp: u64, ncap_sp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_sp: u64, bits_sp: u64), align 16
 			s_kind = a0
 			s_file = a1
 			s_line = a2
@@ -2546,31 +2536,17 @@ add_stmt_region:
 			t0 = mem64[s_reg + sapphire.RG_STMT_LEN]
 			t1 = mem64[s_reg + sapphire.RG_STMT_CAP]
 			if t0 >=s t1 then
+				a0 = mem64[s_reg + sapphire.RG_STMTS]
+				a1 = t1
+				a2 = sapphire.SN_SIZE
+				a3 = t0
+				a3 += 1
 				if t1 == 0 then
-					a0 = 64
-				else
-					a0 = t1
-					a0 <<= 1
+					a3 = 64
 				end
-				mem64[stack + frame.ncap_sp] = a0
-				t1 = sapphire.SN_SIZE
-				a0 *= t1
-				invoke sys.alloc
-				a1 = mem64[s_reg + sapphire.RG_STMTS]
-				a2 = mem64[s_reg + sapphire.RG_STMT_LEN]
-				t1 = sapphire.SN_SIZE
-				a2 *= t1
-				a3 = r0
-				while a2 ~= 0 do
-					t0 = mem64[a1]
-					mem64[a3] = t0
-					a1 += 8
-					a3 += 8
-					a2 -= 8
-				end
+				invoke storage.grow_array
 				mem64[s_reg + sapphire.RG_STMTS] = r0
-				t0 = mem64[stack + frame.ncap_sp]
-				mem64[s_reg + sapphire.RG_STMT_CAP] = t0
+				mem64[s_reg + sapphire.RG_STMT_CAP] = r1
 			end
 			t0 = mem64[s_reg + sapphire.RG_STMT_LEN]
 			t1 = t0
@@ -2580,20 +2556,20 @@ add_stmt_region:
 			a0 *= t0
 			t1 = mem64[s_reg + sapphire.RG_STMTS]
 			a0 += t1
-			mem64[a0 + sapphire.SN_KIND] = s_kind
+			mem32[a0 + sapphire.SN_KIND] = s_kind:32
 			mem64[a0 + sapphire.SN_FILE] = s_file
 			mem64[a0 + sapphire.SN_LINE] = s_line
 			mem64[a0 + sapphire.SN_MOD] = s_mod
 			t1 = mem64[stack + frame.sc_sp]
 			mem64[a0 + sapphire.SN_SCOPE] = t1
 			t1 = mem64[stack + frame.bits_sp]
-			mem64[a0 + sapphire.SN_BITS] = t1
+			mem16[a0 + sapphire.SN_BITS] = t1:32
 			t1 = mem64[state + sapphire.ST_ACT_REG]
 			mem64[a0 + sapphire.SN_SRC_REG] = t1
 			t1 = mem64[state + sapphire.ST_ACT_FRAME]
 			mem64[a0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
-			mem64[a0 + sapphire.SN_SUGAR] = t1
+			mem16[a0 + sapphire.SN_SUGAR] = t1:32
 			mem64[a0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[a0 + sapphire.SN_EXP_ID] = t1
@@ -2610,38 +2586,22 @@ add_stmt_flat_grow:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-		let s_kind @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_mod @ abi.s3, s_ncap @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_sp: u64, bits_sp: u64), align 16
+		let s_kind @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_mod @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sc_sp: u64, bits_sp: u64), align 16
 			s_kind = a0
 			s_file = a1
 			s_line = a2
 			s_mod = a3
 			mem64[stack + frame.sc_sp] = a4
 			mem64[stack + frame.bits_sp] = a5
-			t1 = mem64[state + sapphire.ST_STMT_CAP]
-			if t1 == 0 then
-				movi @t1, STMT_MAX
-			end
-			a0 = t1
-			a0 <<= 1
-			s_ncap = a0
-			t1 = sapphire.SN_SIZE
-			a0 *= t1
-			invoke sys.alloc
-			a1 = mem64[state + sapphire.ST_STMTS]
-			a2 = mem64[state + sapphire.ST_STMT_LEN]
-			t1 = sapphire.SN_SIZE
-			a2 *= t1
-			a3 = r0
-			while a2 ~= 0 do
-				t0 = mem64[a1]
-				mem64[a3] = t0
-				a1 += 8
-				a3 += 8
-				a2 -= 8
-			end
+			a0 = mem64[state + sapphire.ST_STMTS]
+			a1 = mem64[state + sapphire.ST_STMT_CAP]
+			a2 = sapphire.SN_SIZE
+			a3 = a1
+			a3 += 1
+			invoke storage.grow_array
 			mem64[state + sapphire.ST_STMTS] = r0
-			mem64[state + sapphire.ST_STMT_CAP] = s_ncap
+			mem64[state + sapphire.ST_STMT_CAP] = r1
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			t1 = t0
 			t1 += 1
@@ -2650,20 +2610,20 @@ add_stmt_flat_grow:
 			a0 *= t0
 			t1 = mem64[state + sapphire.ST_STMTS]
 			a0 += t1
-			mem64[a0 + sapphire.SN_KIND] = s_kind
+			mem32[a0 + sapphire.SN_KIND] = s_kind:32
 			mem64[a0 + sapphire.SN_FILE] = s_file
 			mem64[a0 + sapphire.SN_LINE] = s_line
 			mem64[a0 + sapphire.SN_MOD] = s_mod
 			t1 = mem64[stack + frame.sc_sp]
 			mem64[a0 + sapphire.SN_SCOPE] = t1
 			t1 = mem64[stack + frame.bits_sp]
-			mem64[a0 + sapphire.SN_BITS] = t1
+			mem16[a0 + sapphire.SN_BITS] = t1:32
 			t1 = mem64[state + sapphire.ST_ACT_REG]
 			mem64[a0 + sapphire.SN_SRC_REG] = t1
 			t1 = mem64[state + sapphire.ST_ACT_FRAME]
 			mem64[a0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
-			mem64[a0 + sapphire.SN_SUGAR] = t1
+			mem16[a0 + sapphire.SN_SUGAR] = t1:32
 			mem64[a0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[a0 + sapphire.SN_EXP_ID] = t1
@@ -2701,18 +2661,18 @@ add_stmt:
 			t0 *= s_idx
 			t1 = mem64[state + sapphire.ST_STMTS]
 			t0 += t1
-			mem64[t0 + sapphire.SN_KIND] = kind
+			mem32[t0 + sapphire.SN_KIND] = kind:32
 			mem64[t0 + sapphire.SN_FILE] = file
 			mem64[t0 + sapphire.SN_LINE] = line
 			mem64[t0 + sapphire.SN_MOD] = mod
 			mem64[t0 + sapphire.SN_SCOPE] = scope
-			mem64[t0 + sapphire.SN_BITS] = nbits
+			mem16[t0 + sapphire.SN_BITS] = nbits:32
 			t1 = mem64[state + sapphire.ST_ACT_REG]
 			mem64[t0 + sapphire.SN_SRC_REG] = t1
 			t1 = mem64[state + sapphire.ST_ACT_FRAME]
 			mem64[t0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
-			mem64[t0 + sapphire.SN_SUGAR] = t1
+			mem16[t0 + sapphire.SN_SUGAR] = t1:32
 			mem64[t0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[t0 + sapphire.SN_EXP_ID] = t1
@@ -2762,7 +2722,7 @@ place_priv_label:
 			invoke add_stmt
 			mem64[r0 + sapphire.SN_ARG1] = s_sid
 			t0 = 1
-			mem64[r0 + sapphire.SN_SUGAR] = t0
+			mem16[r0 + sapphire.SN_SUGAR] = t0:32
 		end
 		ret
 	end
@@ -2787,7 +2747,7 @@ emit_insn_stmt:
 			invoke add_stmt
 			mem64[r0 + sapphire.SN_ARG1] = s_ins
 			t0 = 1
-			mem64[r0 + sapphire.SN_SUGAR] = t0
+			mem16[r0 + sapphire.SN_SUGAR] = t0:32
 		end
 		ret
 	end
@@ -3290,48 +3250,13 @@ parse_include_ex:
 				t0 = 0
 				mem64[stack + frame.tok_cap] = t0
 			end
-			// Return temporary source mmap to ST_LEX_SCRATCH pool (4 slots; freed at end of assemble_file)
-			t1 = mem64[stack + frame.src_cap]
-			if t1 ~= 0 then
+			a1 = mem64[stack + frame.src_cap]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.src_ptr]
 				t0 = 0
 				mem64[stack + frame.src_cap] = t0
 				movi @a2, sapphire.ST_LEX_SCRATCH
-				a2 += state
-				a3 = 0
-				a4 = -1
-				a5 = -1
-				while a3 <u 64 do
-					t0 = mem64[a2 + a3]
-					if t0 == 0 then
-						t0 = mem64[stack + frame.src_ptr]
-						mem64[a2 + a3] = t0
-						a3 += 8
-						mem64[a2 + a3] = t1
-						goto .pi_src_done
-					end
-					t0 = a3
-					t0 += 8
-					t0 = mem64[a2 + t0]
-					if t0 <u a5 then
-						a5 = t0
-						a4 = a3
-					end
-					a3 += 16
-				end
-				if t1 >u a5 then
-					a0 = mem64[a2 + a4]
-					a1 = a5
-					t0 = mem64[stack + frame.src_ptr]
-					mem64[a2 + a4] = t0
-					a4 += 8
-					mem64[a2 + a4] = t1
-					invoke sys.munmap_anon
-				else
-					a0 = mem64[stack + frame.src_ptr]
-					a1 = t1
-					invoke sys.munmap_anon
-				end
-				.pi_src_done:
+				invoke storage.recycle_scratch
 			end
 			t0 = mem64[state + sapphire.ST_ERR_COUNT]
 			t1 = mem64[stack + frame.err0]
@@ -3379,45 +3304,11 @@ parse_include_ex:
 			a4 = mem64[s_args + PIA_IS_ROOT]
 			a5 = mem64[s_args + PIA_IS_IMP]
 			invoke parse_file_tokens
-			t1 = mem64[stack + frame.tok_cap]
-			if t1 ~= 0 then
-				movi @a2, sapphire.ST_LEX_SCRATCH
-				a2 += state
-				a3 = 0
-				a4 = -1
-				a5 = -1
-				while a3 <u 64 do
-					t0 = mem64[a2 + a3]
-					if t0 == 0 then
-						t0 = mem64[stack + frame.toks]
-						mem64[a2 + a3] = t0
-						a3 += 8
-						mem64[a2 + a3] = t1
-						goto .pi_scratch_done
-					end
-					t0 = a3
-					t0 += 8
-					t0 = mem64[a2 + t0]
-					if t0 <u a5 then
-						a5 = t0
-						a4 = a3
-					end
-					a3 += 16
-				end
-				if t1 >u a5 then
-					a0 = mem64[a2 + a4]
-					a1 = a5
-					t0 = mem64[stack + frame.toks]
-					mem64[a2 + a4] = t0
-					a4 += 8
-					mem64[a2 + a4] = t1
-					invoke sys.munmap_anon
-				else
-					a0 = mem64[stack + frame.toks]
-					a1 = t1
-					invoke sys.munmap_anon
-				end
-				.pi_scratch_done:
+			a1 = mem64[stack + frame.tok_cap]
+			if a1 ~= 0 then
+				a0 = mem64[stack + frame.toks]
+				movi @a2, sapphire.ST_LEX_SCRATCH1
+				invoke storage.recycle_scratch
 			end
 			a0 = mem64[stack + frame.sv_exp]
 			invoke debug_info.pop_exp
@@ -4267,6 +4158,8 @@ dir_incbin:
 			a2 += PC_POS
 			a3 = mem64[s_ctx + PC_FILE]
 			invoke expect_eol
+			t0 = mem64[s_tok + sapphire.TK_LINE]
+			mem64[state + sapphire.ST_CUR_IMPORT_LINE] = t0
 			a0 = mem64[s_ctx + PC_FILE]
 			a1 = s_rel
 			invoke core_decl.resolve_inc_path
@@ -5480,7 +5373,7 @@ dir_inc_imp:
 					t0 += 8
 				end
 				t0 = sapphire.EXPR_INT
-				mem64[s_rel + sapphire.EX_KIND] = t0
+				mem32[s_rel + sapphire.EX_KIND] = t0:32
 				t0 = mem64[stack + frame.req_line]
 				mem64[s_rel + sapphire.EX_LINE] = t0
 				t0 = mem64[s_ctx + PC_FILE]
@@ -5929,6 +5822,9 @@ dir_inc_imp:
 			if s_imp == 0 then
 				invoke mark_org_blocked
 			end
+			t0 = mem64[s_ctx + PC_KW_TOK]
+			t0 = mem64[t0 + sapphire.TK_LINE]
+			mem64[state + sapphire.ST_CUR_IMPORT_LINE] = t0
 			a0 = mem64[s_ctx + PC_FILE]
 			a1 = s_rel
 			invoke core_decl.resolve_inc_path
@@ -6188,7 +6084,7 @@ dir_emit:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_ctx @ abi.s0, s_name @ abi.s1, s_tmod @ abi.s2, s_rid @ abi.s3, s_sv @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(eaa: u8[96], brpa: u8[56], allow_dup: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(eaa: u8[96], brpa: u8[56], allow_dup: u64, plan_nm: u64), align 16
 			s_ctx = a0
 			mem64[stack + frame.allow_dup] = a1
 			t0 = mem64[s_ctx + PC_IS_IMP]
@@ -6218,6 +6114,7 @@ dir_emit:
 				goto .pem_err_skip
 			end
 			s_name = mem64[r0 + sapphire.TK_TEXT]
+			mem64[stack + frame.plan_nm] = s_name
 			s_tmod = mem64[s_ctx + PC_MID]
 			t0 = mem64[s_ctx + PC_POS]
 			t0 += 1
@@ -6252,6 +6149,33 @@ dir_emit:
 					s_name = s_sv
 					s_tmod = r0
 					if s_tmod <s 0 then
+						// Try a named link plan (`emit image.text`)
+						a0 = mem64[stack + frame.plan_nm]
+						invoke linkplan.find_plan
+						if r0 <s 0 then
+							addr.near @a2, _m_emit_mod
+							goto .pem_err_skip
+						end
+						t0 = mem64[s_ctx + PC_CUR_REG]
+						if t0 >=s 0 then
+							addr.near @a2, _m_emit_plan_top
+							goto .pem_diag
+						end
+						a0 = mem64[s_ctx + PC_TOKS]
+						a1 = mem64[s_ctx + PC_NTOKS]
+						a2 = s_ctx
+						a2 += PC_POS
+						a3 = mem64[s_ctx + PC_FILE]
+						invoke expect_eol
+						a0 = mem64[stack + frame.plan_nm]
+						a1 = s_name
+						a2 = mem64[s_ctx + PC_FILE]
+						t0 = mem64[s_ctx + PC_KW_TOK]
+						a3 = mem64[t0 + sapphire.TK_LINE]
+						invoke linkplan.emit_plan_section
+						if r0 ~= 0 then
+							goto .pem_ret
+						end
 						addr.near @a2, _m_emit_mod
 						goto .pem_err_skip
 					end
@@ -6444,6 +6368,214 @@ dir_emit:
 			a2 += PC_POS
 			invoke skip_eol
 			.pem_ret:
+		end
+		ret
+	end
+
+// dir_link(ctx) — `link <mod>.<sym>[, ...] as <image>` (#329)
+dir_link:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_ctx @ abi.s0
+		frame save abi.lr, abi.s0, locals(file: u64, line: u64, pos: u64, as_pos: i64, eol: u64, build_scan: u64, plan_idx: u64, mod_idx: u64, sym_name: u64, mod_name: u64, plan_name: u64, tokp: u64, kind: u64), align 16
+			s_ctx = a0
+			t0 = mem64[s_ctx + PC_FILE]
+			mem64[stack + frame.file] = t0
+			t0 = mem64[s_ctx + PC_KW_TOK]
+			t0 = mem64[t0 + sapphire.TK_LINE]
+			mem64[stack + frame.line] = t0
+			t0 = mem64[s_ctx + PC_CUR_REG]
+			if t0 >=s 0 then
+				addr.near @a2, _m_link_reg
+				goto .dl_diag_skip
+			end
+			t0 = mem64[s_ctx + PC_POS]
+			t0 += 1
+			mem64[stack + frame.pos] = t0
+			t0 = mem64[s_ctx + PC_NTOKS]
+			mem64[stack + frame.eol] = t0
+			t0 = -1
+			mem64[stack + frame.as_pos] = t0
+			t0 = mem64[stack + frame.pos]
+			mem64[stack + frame.build_scan] = t0
+			.dl_find_as:
+			t0 = mem64[stack + frame.build_scan]
+			t1 = mem64[stack + frame.eol]
+			if t0 >=s t1 then
+				goto .dl_syn
+			end
+			a0 = mem64[s_ctx + PC_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			mem64[stack + frame.tokp] = r0
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			mem64[stack + frame.kind] = t0
+			if t0 == sapphire.TOK_NEWLINE then
+				goto .dl_syn
+			end
+			if t0 == sapphire.TOK_EOF then
+				goto .dl_syn
+			end
+			if t0 == sapphire.TOK_IDENT then
+				a0 = mem64[r0 + sapphire.TK_TEXT]
+				addr.near @a1, _kw_as
+				invoke sys.strcaseeq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.build_scan]
+					mem64[stack + frame.as_pos] = t0
+					goto .dl_as_found
+				end
+			end
+			t0 = mem64[stack + frame.build_scan]
+			t0 += 1
+			mem64[stack + frame.build_scan] = t0
+			goto .dl_find_as
+			.dl_as_found:
+			t0 = mem64[stack + frame.as_pos]
+			t1 = mem64[stack + frame.pos]
+			if t0 == t1 then
+				goto .dl_syn
+			end
+			t0 += 1
+			t1 = mem64[stack + frame.eol]
+			if t0 >=s t1 then
+				goto .dl_syn
+			end
+			a0 = mem64[s_ctx + PC_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
+				goto .dl_syn
+			end
+			t0 = mem64[r0 + sapphire.TK_TEXT]
+			mem64[stack + frame.plan_name] = t0
+			a0 = mem64[s_ctx + PC_MID]
+			a1 := t0
+			invoke find_mod_in_scope
+			if r0 >=s 0 then
+				addr.near @a2, _m_link_name
+				goto .dl_diag_skip
+			end
+			a0 = mem64[stack + frame.plan_name]
+			a1 = mem64[stack + frame.file]
+			a2 = mem64[stack + frame.line]
+			invoke linkplan.get_or_create_plan
+			mem64[stack + frame.plan_idx] = r0
+			// Parse roots between pos and as_pos
+			t0 = mem64[stack + frame.pos]
+			mem64[stack + frame.build_scan] = t0
+			.dl_root_loop:
+			t0 = mem64[stack + frame.build_scan]
+			t1 = mem64[stack + frame.as_pos]
+			if t0 >=s t1 then
+				goto .dl_roots_done
+			end
+			a0 = mem64[s_ctx + PC_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			mem64[stack + frame.tokp] = r0
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
+				goto .dl_syn
+			end
+			t0 = mem64[r0 + sapphire.TK_TEXT]
+			mem64[stack + frame.mod_name] = t0
+			mem64[stack + frame.sym_name] = t0
+			t0 = mem64[s_ctx + PC_MID]
+			mem64[stack + frame.mod_idx] = t0
+			t0 = mem64[stack + frame.build_scan]
+			t0 += 1
+			mem64[stack + frame.build_scan] = t0
+			t1 = mem64[stack + frame.as_pos]
+			if t0 <s t1 then
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 == sapphire.TOK_DOT then
+					t0 = mem64[stack + frame.build_scan]
+					t0 += 1
+					mem64[stack + frame.build_scan] = t0
+					t1 = mem64[stack + frame.as_pos]
+					if t0 >=s t1 then
+						goto .dl_syn
+					end
+					a0 = mem64[s_ctx + PC_TOKS]
+					a1 = t0
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 ~= sapphire.TOK_IDENT then
+						goto .dl_syn
+					end
+					t0 = mem64[r0 + sapphire.TK_TEXT]
+					mem64[stack + frame.sym_name] = t0
+					t0 = mem64[stack + frame.build_scan]
+					t0 += 1
+					mem64[stack + frame.build_scan] = t0
+					a0 = mem64[s_ctx + PC_MID]
+					a1 = mem64[stack + frame.mod_name]
+					invoke find_mod_in_scope
+					if r0 <s 0 then
+						addr.near @a2, _m_link_mod
+						goto .dl_diag_skip
+					end
+					mem64[stack + frame.mod_idx] = r0
+				end
+			end
+			a0 = mem64[stack + frame.plan_idx]
+			a1 = mem64[stack + frame.mod_idx]
+			a2 = mem64[stack + frame.sym_name]
+			a3 = mem64[stack + frame.file]
+			a4 = mem64[stack + frame.line]
+			invoke linkplan.add_plan_root
+			if r0 == 0 then
+				addr.near @a2, _m_link_root
+				goto .dl_diag_skip
+			end
+			t0 = mem64[stack + frame.build_scan]
+			t1 = mem64[stack + frame.as_pos]
+			if t0 <s t1 then
+				a0 = mem64[s_ctx + PC_TOKS]
+				a1 = t0
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .dl_syn
+				end
+				t0 = mem64[stack + frame.build_scan]
+				t0 += 1
+				mem64[stack + frame.build_scan] = t0
+				t1 = mem64[stack + frame.as_pos]
+				if t0 >=s t1 then
+					goto .dl_syn
+				end
+			end
+			goto .dl_root_loop
+			.dl_roots_done:
+			t0 = mem64[stack + frame.as_pos]
+			t0 += 2
+			mem64[s_ctx + PC_POS] = t0
+			a0 = mem64[s_ctx + PC_TOKS]
+			a1 = mem64[s_ctx + PC_NTOKS]
+			a2 = s_ctx
+			a2 += PC_POS
+			a3 = mem64[stack + frame.file]
+			invoke expect_eol
+			goto .dl_ret
+			.dl_syn:
+			addr.near @a2, _m_link_syn
+			.dl_diag_skip:
+			a0 = mem64[stack + frame.file]
+			a1 = mem64[stack + frame.line]
+			invoke sys.diag_err
+			a0 = mem64[s_ctx + PC_TOKS]
+			a1 = mem64[s_ctx + PC_NTOKS]
+			a2 = s_ctx
+			a2 += PC_POS
+			invoke skip_eol
+			.dl_ret:
 		end
 		ret
 	end
@@ -8029,6 +8161,14 @@ parse_file_tokens:
 				goto .pft_loop
 			end
 			a0 = s_txt
+			addr.near @a1, _kw_link
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = s_ctx
+				invoke dir_link
+				goto .pft_loop
+			end
+			a0 = s_txt
 			addr.near @a1, _kw_export
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
@@ -8626,7 +8766,7 @@ parse_float_data_stmt:
 			a0 = sapphire.EX_SIZE
 			invoke sys.alloc
 			t0 = sapphire.EXPR_INT
-			mem64[r0 + sapphire.EX_KIND] = t0
+			mem32[r0 + sapphire.EX_KIND] = t0:32
 			t0 = mem64[stack + frame.tok_p]
 			t1 = mem64[t0 + sapphire.TK_LINE]
 			mem64[r0 + sapphire.EX_LINE] = t1
@@ -8802,7 +8942,7 @@ layout_address_regions:
 					a0 *= s_j
 					a0 += s_stmts
 					mem64[stack + frame.st_p] = a0
-					t0 = mem64[a0 + sapphire.SN_KIND]
+					t0:32 = mem32[a0 + sapphire.SN_KIND]
 					if t0 == 0 then
 						t1 = s_j
 						t1 += 1
@@ -8811,7 +8951,7 @@ layout_address_regions:
 							a1 = sapphire.SN_SIZE
 							a1 *= t1
 							a1 += s_stmts
-							t0 = mem64[a1 + sapphire.SN_KIND]
+							t0:32 = mem32[a1 + sapphire.SN_KIND]
 							if t0 == sapphire.STMT_RESERVE then
 								t0 = mem64[a1 + sapphire.SN_ARG2]
 								t1 = t0
@@ -8942,6 +9082,7 @@ _kw_frame:      byte "frame", 0
 _kw_shader:     byte "shader", 0
 _kw_export:     byte "export", 0
 _kw_extern:     byte "extern", 0
+_kw_link:       byte "link", 0
 _kw_alias:      byte "alias", 0
 _kw_dll_imp:    byte "dll_import", 0
 _ka_function:   byte "function", 0
@@ -9003,7 +9144,13 @@ _m_reg_name:    byte "expected valid region name after 'region'", 0
 _m_reg_reopen:  byte "cannot reopen region after it has already been emitted", 0
 _m_reg_eof:     byte "unterminated 'region' block before EOF", 0
 _m_emit_syn:    byte "'emit' expects a region name (e.g. 'emit mod.text' or 'emit text')", 0
+_m_emit_plan_top: byte "link image section emit must appear at top level", 0
 _m_emit_mod:    byte "unknown module in 'emit'", 0
+_m_link_syn:    byte "malformed link directive (expected: link <mod>.<sym>[, ...] as <image>)", 0
+_m_link_reg:    byte "link directive must appear at top level", 0
+_m_link_mod:    byte "unknown module in link root", 0
+_m_link_name:   byte "link plan name conflicts with an imported module", 0
+_m_link_root:   byte "cannot register link plan root", 0
 _m_emit_reg:    byte "unknown region in 'emit'", 0
 _m_emit_self:   byte "cannot emit a region inside itself", 0
 _m_emit_dup:    byte "region has already been emitted", 0

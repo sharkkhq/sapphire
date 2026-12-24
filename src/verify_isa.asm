@@ -2704,7 +2704,7 @@ _expr_has_sym:
 				r0 = 0
 				goto .ehs_ret
 			end
-			t0 = mem64[ex + sapphire.EX_KIND]
+			t0:32 = mem32[ex + sapphire.EX_KIND]
 			if t0 == sapphire.EXPR_INT then
 				r0 = 0
 				goto .ehs_ret
@@ -2749,7 +2749,7 @@ _x64_mem_addr:
 				a1 = mem64[op + x86_enc.XO_BASE_NUM]
 				if a1 == 4 then
 					// Only mark stack-relative when unindexed (no dynamic [rsp + idx])!
-					t1 = mem64[op + x86_enc.XO_IDX_CLS]
+					t1:32 = mem8[op + x86_enc.XO_IDX_CLS]
 					if t1 == x86_enc.XR_NONE then
 						is_stk = 1
 					end
@@ -2803,12 +2803,12 @@ _x64_mem_addr:
 			end
 
 			// Index * scale
-			t0 = mem64[op + x86_enc.XO_IDX_CLS]
+			t0:32 = mem8[op + x86_enc.XO_IDX_CLS]
 			if t0 == x86_enc.XR_GP64 then
 				a0 = is
-				a1 = mem64[op + x86_enc.XO_IDX_NUM]
+				a1:32 = mem8[op + x86_enc.XO_IDX_NUM]
 				invoke _def_tmp_reg
-				sc = mem64[op + x86_enc.XO_SCALE]
+				sc:32 = mem8[op + x86_enc.XO_SCALE]
 				if sc >u 1 then
 					mem64[stack + frame.idx_id] = r0
 					a0 = is
@@ -2894,10 +2894,10 @@ _x64_read_op:
 			is = a0
 			op = a1
 			dbytes = a2
-			t0 = mem64[op + x86_enc.XO_KIND]
+			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
-				t0 = mem64[op + x86_enc.XO_RCLS]
-				a1 = mem64[op + x86_enc.XO_RNUM]
+				t0 = smem8[op + x86_enc.XO_RCLS]
+				a1:32 = mem8[op + x86_enc.XO_RNUM]
 				if t0 == x86_enc.XR_GP64 then
 					a0 = is
 					invoke _def_tmp_reg
@@ -2960,7 +2960,7 @@ _x64_read_op:
 				r1 <<= 3
 				goto .xro_ret
 			elseif t0 == x86_enc.XOP_MEM then
-				t0 = mem64[op + x86_enc.XO_SZHINT]
+				t0:32 = mem8[op + x86_enc.XO_SZHINT]
 				if t0 ~= 0 then
 					dbytes = t0
 				end
@@ -3009,10 +3009,10 @@ _x64_write_op:
 			op = a1
 			vid = a2
 			dbytes = a3
-			t0 = mem64[op + x86_enc.XO_KIND]
+			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
-				t0 = mem64[op + x86_enc.XO_RCLS]
-				rid = mem64[op + x86_enc.XO_RNUM]
+				t0 = smem8[op + x86_enc.XO_RCLS]
+				rid:32 = mem8[op + x86_enc.XO_RNUM]
 				if t0 == x86_enc.XR_GP64 then
 					a0 = is
 					a1 = rid
@@ -3094,7 +3094,7 @@ _x64_write_op:
 				r0 = 0
 				goto .xwo_ret
 			elseif t0 == x86_enc.XOP_MEM then
-				t0 = mem64[op + x86_enc.XO_SZHINT]
+				t0:32 = mem8[op + x86_enc.XO_SZHINT]
 				if t0 ~= 0 then
 					dbytes = t0
 				end
@@ -3144,7 +3144,7 @@ step_x86:
 			mem64[is + IsaState.err_msg] = t0
 
 			mnem = mem64[a2 + x86_enc.XI_MNEM]
-			nops = mem64[a2 + x86_enc.XI_NOPS]
+			nops:32 = mem8[a2 + x86_enc.XI_NOPS]
 			ops = a2
 			ops += x86_enc.XI_OPS
 			mem64[stack + frame.op0] = ops
@@ -3158,9 +3158,9 @@ step_x86:
 			t0 = 8
 			if nops >=u 1 then
 				a0 = mem64[stack + frame.op0]
-				t1 = mem64[a0 + x86_enc.XO_KIND]
+				t1:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t1 == x86_enc.XOP_REG then
-					t1 = mem64[a0 + x86_enc.XO_RCLS]
+					t1 = smem8[a0 + x86_enc.XO_RCLS]
 					if t1 == x86_enc.XR_GP32 then
 						t0 = 4
 					elseif t1 == x86_enc.XR_GP16 then
@@ -3171,14 +3171,14 @@ step_x86:
 						t0 = 1
 					end
 				elseif t1 == x86_enc.XOP_MEM then
-					t1 = mem64[a0 + x86_enc.XO_SZHINT]
+					t1:32 = mem8[a0 + x86_enc.XO_SZHINT]
 					if t1 ~= 0 then
 						t0 = t1
 					elseif nops >=u 2 then
 						a0 = mem64[stack + frame.op1]
-						t1 = mem64[a0 + x86_enc.XO_KIND]
+						t1:32 = mem8[a0 + x86_enc.XO_KIND]
 						if t1 == x86_enc.XOP_REG then
-							t1 = mem64[a0 + x86_enc.XO_RCLS]
+							t1 = smem8[a0 + x86_enc.XO_RCLS]
 							if t1 == x86_enc.XR_GP32 then
 								t0 = 4
 							elseif t1 == x86_enc.XR_GP16 then
@@ -4487,11 +4487,11 @@ step_x86:
 				goto .sx_unsup
 			end
 			a0 = mem64[stack + frame.op0]
-			t0 = mem64[a0 + x86_enc.XO_KIND]
+			t0:32 = mem8[a0 + x86_enc.XO_KIND]
 			if t0 ~= x86_enc.XOP_REG then
 				goto .sx_unsup
 			end
-			t0 = mem64[a0 + x86_enc.XO_RCLS]
+			t0 = smem8[a0 + x86_enc.XO_RCLS]
 			if t0 == x86_enc.XR_GP32 then
 				t1 = 4
 				bw = 32
@@ -4571,7 +4571,7 @@ step_x86:
 				invoke _def_close
 				a0 = is
 				a1 = mem64[stack + frame.op0]
-				t0 = mem64[a1 + x86_enc.XO_RNUM]
+				t0:32 = mem8[a1 + x86_enc.XO_RNUM]
 				a0 = is
 				a1 = t0
 				a2 = mem64[stack + frame.res]
@@ -4643,7 +4643,7 @@ step_x86:
 			a0 = is
 			invoke _def_close
 			a0 = mem64[stack + frame.op0]
-			t0 = mem64[a0 + x86_enc.XO_RNUM]
+			t0:32 = mem8[a0 + x86_enc.XO_RNUM]
 			a0 = is
 			a1 = t0
 			a2 = mem64[stack + frame.res]
@@ -4796,13 +4796,13 @@ _a64_read_reg:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			is = a0
 			op = a1
-			t0 = mem64[op + a64_enc.AO_KIND]
+			t0:32 = mem16[op + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				r0 = 0
 				r1 = 0
 				goto .arr_ret
 			end
-			t0 = mem64[op + a64_enc.AO_A]
+			t0:32 = mem16[op + a64_enc.AO_A]
 			a1 = mem64[op + a64_enc.AO_B]
 			if t0 == a64_enc.RCLS_X then
 				if a1 == 31 then
@@ -4865,12 +4865,12 @@ _a64_write_reg:
 			is = a0
 			op = a1
 			vid = a2
-			t0 = mem64[op + a64_enc.AO_KIND]
+			t0:32 = mem16[op + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				r0 = 0
 				goto .awr_ret
 			end
-			t0 = mem64[op + a64_enc.AO_A]
+			t0:32 = mem16[op + a64_enc.AO_A]
 			rid = mem64[op + a64_enc.AO_B]
 			if t0 == a64_enc.RCLS_X then
 				if rid == 31 then
@@ -5102,13 +5102,13 @@ _a64_mem_addr:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_stk: u64, off_id: u64), align 16
 			is = a0
 			op = a1
-			t0 = mem64[op + a64_enc.AO_KIND]
+			t0:32 = mem16[op + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_MEM then
 				r0 = 0
 				r1 = 0
 				goto .ama_ret
 			end
-			mode = mem64[op + a64_enc.AO_A]
+			mode:32 = mem16[op + a64_enc.AO_A]
 			if mode >u a64_enc.AMEM_REG then
 				// Fail closed on AMEM_POST_REG or unknown addressing modes
 				r0 = 0
@@ -5130,7 +5130,7 @@ _a64_mem_addr:
 
 			if mode == a64_enc.AMEM_REG then
 				// [base, idx{, mod #amt}]
-				a1 = mem64[op + a64_enc.AO_D]
+				a1:32 = mem8[op + a64_enc.AO_D]
 				if a1 == 31 then
 					a0 = is
 					a1 = 0
@@ -5140,7 +5140,7 @@ _a64_mem_addr:
 					invoke _def_tmp_reg
 				end
 				a1 = r0
-				a2 = mem64[op + a64_enc.AO_F]
+				a2:32 = mem8[op + a64_enc.AO_F]
 				a3 = mem64[op + a64_enc.AO_G]
 				a4 = 64
 				a0 = is
@@ -5395,7 +5395,7 @@ step_a64:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a1 = mem64[stack + frame.op1]
-				t0 = mem64[a1 + a64_enc.AO_KIND]
+				t0:32 = mem16[a1 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_REG then
 					a0 = is
 					invoke _a64_read_reg
@@ -5728,7 +5728,7 @@ step_a64:
 			mem64[stack + frame.lhs] = r0
 			bw = r1
 			a1 = mem64[stack + frame.op1]
-			t0 = mem64[a1 + a64_enc.AO_KIND]
+			t0:32 = mem16[a1 + a64_enc.AO_KIND]
 			if t0 == a64_enc.AOP_REG then
 				a0 = is
 				invoke _a64_read_reg
@@ -5751,7 +5751,7 @@ step_a64:
 			if nops >=u 3 then
 				a1 = r0
 				a0 = mem64[stack + frame.op2]
-				a2 = mem64[a0 + a64_enc.AO_A]
+				a2:32 = mem16[a0 + a64_enc.AO_A]
 				a3 = mem64[a0 + a64_enc.AO_B]
 				a4 = bw
 				a0 = is
@@ -5812,7 +5812,7 @@ step_a64:
 			mem64[stack + frame.lhs] = r0
 			bw = r1
 			a1 = mem64[stack + frame.op2]
-			t0 = mem64[a1 + a64_enc.AO_KIND]
+			t0:32 = mem16[a1 + a64_enc.AO_KIND]
 			if t0 == a64_enc.AOP_REG then
 				a0 = is
 				invoke _a64_read_reg
@@ -5835,7 +5835,7 @@ step_a64:
 			if nops >=u 4 then
 				a1 = r0
 				a0 = mem64[stack + frame.op3]
-				a2 = mem64[a0 + a64_enc.AO_A]
+				a2:32 = mem16[a0 + a64_enc.AO_A]
 				a3 = mem64[a0 + a64_enc.AO_B]
 				a4 = bw
 				a0 = is
@@ -6098,7 +6098,7 @@ step_a64:
 				if nops >=u 3 then
 					a1 = r0
 					a0 = mem64[stack + frame.op2]
-					a2 = mem64[a0 + a64_enc.AO_A]
+					a2:32 = mem16[a0 + a64_enc.AO_A]
 					a3 = mem64[a0 + a64_enc.AO_B]
 					a4 = bw
 					a0 = is
@@ -6152,7 +6152,7 @@ step_a64:
 				if nops >=u 3 then
 					a1 = r0
 					a0 = mem64[stack + frame.op2]
-					a2 = mem64[a0 + a64_enc.AO_A]
+					a2:32 = mem16[a0 + a64_enc.AO_A]
 					a3 = mem64[a0 + a64_enc.AO_B]
 					a4 = bw
 					a0 = is
@@ -6290,7 +6290,7 @@ step_a64:
 			.sa_cset:
 			mem64[stack + frame.tag] = a0
 			a1 = mem64[stack + frame.op1]
-			a1 = mem64[a1 + a64_enc.AO_A]
+			a1:32 = mem16[a1 + a64_enc.AO_A]
 			a0 = is
 			invoke _emit_a64_cond
 			mem64[stack + frame.lhs] = r0
@@ -6362,7 +6362,7 @@ step_a64:
 			end
 			mem64[stack + frame.rhs] = r0
 			a1 = mem64[stack + frame.op3]
-			a1 = mem64[a1 + a64_enc.AO_A]
+			a1:32 = mem16[a1 + a64_enc.AO_A]
 			a0 = is
 			invoke _emit_a64_cond
 			mem64[stack + frame.tag] = r0
@@ -6414,7 +6414,7 @@ step_a64:
 			end
 			if r0 ~= 0 then
 				a0 = mem64[stack + frame.op0]
-				t0 = mem64[a0 + a64_enc.AO_A]
+				t0:32 = mem16[a0 + a64_enc.AO_A]
 				if t0 == a64_enc.RCLS_W then
 					a2 = 4
 				else
@@ -6502,7 +6502,7 @@ step_a64:
 			end
 			if r0 ~= 0 then
 				a0 = mem64[stack + frame.op0]
-				t0 = mem64[a0 + a64_enc.AO_A]
+				t0:32 = mem16[a0 + a64_enc.AO_A]
 				if t0 == a64_enc.RCLS_W then
 					a2 = 4
 				else
@@ -6557,7 +6557,7 @@ step_a64:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a0 = mem64[stack + frame.op0]
-				t0 = mem64[a0 + a64_enc.AO_A]
+				t0:32 = mem16[a0 + a64_enc.AO_A]
 				if t0 == a64_enc.RCLS_W then
 					t1 = 4
 				else
@@ -6618,7 +6618,7 @@ step_a64:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a0 = mem64[stack + frame.op0]
-				t0 = mem64[a0 + a64_enc.AO_A]
+				t0:32 = mem16[a0 + a64_enc.AO_A]
 				if t0 == a64_enc.RCLS_W then
 					t1 = 4
 				else
@@ -6751,7 +6751,7 @@ step_a64:
 					end
 				end
 				a0 = mem64[stack + frame.op2]
-				t0 = mem64[a0 + a64_enc.AO_KIND]
+				t0:32 = mem16[a0 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_IMM then
 					a1 = mem64[a0 + a64_enc.AO_E]
 					a0 = is
@@ -7125,7 +7125,7 @@ step_insn:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
 		frame save abi.lr, align 16
-			t0 = mem64[a1 + sapphire.SN_KIND]
+			t0:32 = mem32[a1 + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				r0 = STEP_NEXT
 				goto .si_ret

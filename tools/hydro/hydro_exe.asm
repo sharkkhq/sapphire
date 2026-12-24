@@ -7,6 +7,8 @@ export _start
 
 include once "defs.asm"
 import "std/crypto/blake3.asm" as blake3
+import "std/enc/codec.asm" as codec
+import "std/alloc/growth.asm" as growth
 if_abi sysv_x64
 	import "std/arch/cpu.asm" as cpu
 end
@@ -65,7 +67,11 @@ include once "fmt.asm"
 align 4
 include once "emit.asm" as codegen
 align 4
+include once "graph_exe.asm" as graph
 include once "main.asm"
+emit growth.text
+emit codec.text
+emit codec.rodata
 emit blake3.text
 if_abi sysv_x64
 	emit cpu.text

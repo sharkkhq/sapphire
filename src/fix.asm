@@ -2583,7 +2583,7 @@ _verify_buf_all:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let req @ abi.s0, buf @ abi.s1, blen @ abi.s2, mflg @ abi.s3, out @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(snap: u8[sapphire.ST_SIZE], ti: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, slab_nx: u64, saved_edits: u64, saved_elen: u64, saved_weak: u64, tmp_nbuf: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(snap: u8[sapphire.ST_SIZE], ti: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, saved_edits: u64, saved_elen: u64, saved_weak: u64, tmp_nbuf: u64), align 16
 			req = a0
 			buf = a1
 			blen = a2
@@ -2685,10 +2685,6 @@ _verify_buf_all:
 			mem64[state + sapphire.ST_LEX_SCRATCH_CAP] = t0
 			mem64[state + sapphire.ST_LEX_SCRATCH1] = t0
 			mem64[state + sapphire.ST_LEX_SCRATCH1_CAP] = t0
-			mem64[state + sapphire.ST_LEX_SCRATCH2] = t0
-			mem64[state + sapphire.ST_LEX_SCRATCH2_CAP] = t0
-			mem64[state + sapphire.ST_LEX_SCRATCH3] = t0
-			mem64[state + sapphire.ST_LEX_SCRATCH3_CAP] = t0
 			mem64[state + sapphire.ST_PCHKS] = t0
 			mem64[state + sapphire.ST_PCHK_LEN] = t0
 			mem64[state + sapphire.ST_PCHK_CAP] = t0
@@ -2870,57 +2866,7 @@ _verify_buf_all:
 			end
 
 			.vba_cleanup:
-			// Free per-trial transient scratch, lexer pools, port_chks & slab chain (zero memory leaks!)
-			a2 = 0
-			while a2 <u 64 do
-				movi @t0, sapphire.ST_LEX_SCRATCH
-				t0 += state
-				a0 = mem64[t0 + a2]
-				if a0 ~= 0 then
-					t1 = a2
-					t1 += 8
-					a1 = mem64[t0 + t1]
-					t1 = 0
-					mem64[t0 + a2] = t1
-					t1 = a2
-					t1 += 8
-					t0 += t1
-					t1 = 0
-					mem64[t0] = t1
-					mem64[stack + frame.slab_nx] = a2
-					invoke sys.munmap_anon
-					a2 = mem64[stack + frame.slab_nx]
-				end
-				a2 += 16
-			end
-			a0 = mem64[state + sapphire.ST_DO_SCRATCH]
-			if a0 ~= 0 then
-				a1 = mem64[state + sapphire.ST_DO_SCRATCH_CAP]
-				invoke sys.munmap_anon
-				t0 = 0
-				mem64[state + sapphire.ST_DO_SCRATCH] = t0
-				mem64[state + sapphire.ST_DO_SCRATCH_CAP] = t0
-			end
-			a0 = mem64[state + sapphire.ST_PCHKS]
-			if a0 ~= 0 then
-				a1 = mem64[state + sapphire.ST_PCHK_CAP]
-				t0 = ext.PCHK_SIZE
-				a1 *= t0
-				invoke sys.munmap_anon
-				t0 = 0
-				mem64[state + sapphire.ST_PCHKS] = t0
-				mem64[state + sapphire.ST_PCHK_LEN] = t0
-				mem64[state + sapphire.ST_PCHK_CAP] = t0
-			end
-			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
-			while t0 ~= 0 do
-				t1 = mem64[t0]
-				mem64[stack + frame.slab_nx] = t1
-				a0 = t0
-				a1 = mem64[t0 + 8]
-				invoke sys.munmap_anon
-				t0 = mem64[stack + frame.slab_nx]
-			end
+			invoke storage.release_compilation
 
 			t0 = mem64[stack + frame.ti]
 			t0 += 1

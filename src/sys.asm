@@ -617,10 +617,14 @@ alloc:
 		let s_sz @ abi.s0, s_slab @ abi.s1
 		assert_distinct next, res
 		sz += 7
-		sz &= ~7
-		if sz == 0 then
+		if sz <u 8 then
+			if sz ~= 7 then
+				sz = -1
+				goto .slow
+			end
 			sz = 8
 		end
+		sz &= ~7
 		cur = mem64[state + sapphire.ST_ARENA_CUR]
 		next = cur
 		next += sz
@@ -632,6 +636,7 @@ alloc:
 				ret
 			end
 		end
+		.slow:
 		// Slow path: allocate a fresh anonymous RW slab via mmap_anon and link into ST_SLAB_HEAD
 		frame save abi.lr, abi.s0, abi.s1, locals(sv_a4: u64, sv_a5: u64, sv_t0: u64, sv_t1: u64), align 16
 			if_arch x86
@@ -681,8 +686,10 @@ alloc:
 			s_slab &= t0
 			sz := s_slab
 			invoke mmap_anon
-			// Link 24-byte slab header (next_slab, slab_size, _pad) into ST_SLAB_HEAD
 			t0 = mem64[state + sapphire.ST_SLAB_HEAD]
+			if t0 ~= 0 then
+				mem64[t0 + 16] = res
+			end
 			mem64[res] = t0
 			mem64[res + 8] = s_slab
 			mem64[state + sapphire.ST_SLAB_HEAD] = res
@@ -1042,62 +1049,21 @@ read_file_ex:
 				goto .rf_done
 			end
 
-			// Large file (>= 3584 B): reuse pooled ST_LEX_SCRATCH if available (borrow in arena mode, pop in tmp mode), else mmap_anon (256 KiB, doubling)
+			// Borrow for arena reads, transfer ownership for temporary reads.
 			t0 = mem64[state + sapphire.ST_OUT_BUF]
 			if t0 ~= 0 then
-				movi @a1, sapphire.ST_LEX_SCRATCH
-				a1 += state
-				a2 = 0
-				movi @a3, 262144
-				t0 = mem64[stack + frame.sv_tmp]
-				if t0 == 0 then
-					while a2 <u 64 do
-						t0 = mem64[a1 + a2]
-						if t0 ~= 0 then
-							t1 = a2
-							t1 += 8
-							t1 = mem64[a1 + t1]
-							if t1 >=u a3 then
-								cap = t1
-								res0 = t0
-								t0 = 0
-								mem64[stack + frame.sv_own] = t0
-								goto .rf_big_copy
-							end
-						end
-						a2 += 16
+				t0 = mem64[state + sapphire.ST_LEX_SCRATCH]
+				if t0 ~= 0 then
+					cap = mem64[state + sapphire.ST_LEX_SCRATCH_CAP]
+					t1 = mem64[stack + frame.sv_tmp]
+					mem64[stack + frame.sv_own] = t1
+					if t1 ~= 0 then
+						t1 = 0
+						mem64[state + sapphire.ST_LEX_SCRATCH] = t1
+						mem64[state + sapphire.ST_LEX_SCRATCH_CAP] = t1
 					end
-				else
-					// Pop smallest ST_LEX_SCRATCH slot >= 256 KiB (caller returns it to pool after lexing)
-					a0 = -1
-					cap = -1
-					while a2 <u 64 do
-						t0 = mem64[a1 + a2]
-						if t0 ~= 0 then
-							t1 = a2
-							t1 += 8
-							t1 = mem64[a1 + t1]
-							if t1 >=u a3 then
-								if t1 <u cap then
-									cap = t1
-									a0 = a2
-								end
-							end
-						end
-						a2 += 16
-					end
-					if a0 >=s 0 then
-						a2 = a0
-						t1 = mem64[a1 + a2]
-						t0 = 0
-						mem64[a1 + a2] = t0
-						a2 += 8
-						mem64[a1 + a2] = t0
-						t0 = 1
-						mem64[stack + frame.sv_own] = t0
-						res0 = t1
-						goto .rf_big_copy
-					end
+					res0 = t0
+					goto .rf_big_copy
 				end
 			end
 			movi @cap, 262144

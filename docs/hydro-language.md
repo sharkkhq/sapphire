@@ -469,6 +469,36 @@ end
 - **Direct `.hydro` imports:** `import "path/to/mod.hydro" as mod` checks the imported module's exported interface directly (with canonical diamond type identity and cycle detection) so `hydro check` requires no prebuilt `.asm` files, while `hydro compile` emits `import "path/to/mod.asm" as mod` preserving Sapphire's zero-byte-on-import separate compilation model.
 - **Contextual `type` and `namespace`:** Both `type Alias = Target` and single-level non-reopenable `namespace <name> ... end` are contextual at top-level declaration position, preserving Hydro's 34 reserved keywords. Namespace members lower deterministically to `<ns>__<member>` Sapphire labels (with explicit collision rejection against top-level `<ns>__<member>` symbols).
 
+- **Explicit public re-exports and nested module namespaces:** A public facade module can publish selected items or expose a sub-module as a named namespace without wrapper functions or duplicate code emission:
+  ```lua
+  export import "layout.hydro" as layout
+  export from "types.hydro" { Tree, Rect }
+  export from "widgets.hydro" { find }
+  ```
+  - Consumers importing the facade (`import "ui.hydro" as ui`) can access `ui.Tree`, `ui.find`, `ui.layout.measure`, and arbitrary nested chains (`ui.layout.grid.Cell`).
+  - Ordinary `import` declarations remain module-private; wildcard re-exports (`{ * }`) and empty export lists (`{ }`) are rejected.
+  - Canonical declaration identity is preserved across direct, transitive, and diamond imports. Compiled `.asm` output emits zero-byte Sapphire `alias` declarations (plus `// hydro: export module <name>` markers so consumers importing compiled `.asm` see the exact same nested namespaces) with no wrapper thunks or duplicate storage.
+  - Collisions (re-export vs. re-export or local declarations), cycles, missing names, and private names are diagnosed with the import chain and declaration sites.
+- **Local package entry points & manifest resolution (`sapphire.toml`):** Hydro discovers the nearest enclosing `sapphire.toml` relative to the importing source file (walking upward from its directory) rather than the top-level invocation directory.
+  - A package declares its public Hydro entry file in `[package]` and its own local dependencies in `[packages]`:
+    ```toml
+    [package]
+    hydro = "src/public.hydro"
+
+    [packages]
+    core = "../core"
+    ```
+  - A bare package import (`import "widgets" as ui`) resolves `widgets` in the importing file's nearest `sapphire.toml` `[packages]`, then selects `[package] hydro` from `widgets/sapphire.toml`. Package-local `[packages]` mappings stay scoped to their declaring package and never leak into the host or sibling packages; equivalent normalized paths identify the same module and canonical types across diamond dependencies.
+  - **Import resolution precedence:**
+    1. Exact absolute path (`/path/to/file`).
+    2. `std/` prefix (`std/...`, rejecting `..` traversal; `std` is reserved and cannot be mapped in `[packages]`).
+    3. Explicit relative path (`./...` or `../...`, resolved relative to the importing file's directory; never treated as a package name).
+    4. Nearest enclosing `sapphire.toml` `[packages]`: bare package names (no `/` and no `.hydro`/`.asm` extension) resolve via the target package's `[package] hydro` entry; package subpaths (`<pkg>/<rel>`, rejecting `..` traversal) resolve relative to `<pkg>`'s directory.
+    5. Importing source file directory (`<src_dir>/<path>`).
+    6. Explicit `-I` / `--include` directories in CLI order.
+    7. Literal CWD and ancestor fallback (only when the import did not match a package in `[packages]` with a manifest/entry error).
+  - Missing `[package] hydro` entries, missing entry files, duplicate/ambiguous keys, reserved `std` bindings, and package/import cycles are diagnosed with the manifest path and dependency chain.
+
 At the `.asm` call boundary, **both a type signature and a Sapphire contract are required** (types distinguish `*Parser` from `u64`; contracts specify clobbers, `pin` usage, and stack bounds):
 
 ```lua

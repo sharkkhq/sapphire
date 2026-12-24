@@ -3,6 +3,9 @@
 include once "src/sys.asm" as real_sys
 
 alloc                = real_sys.alloc
+mmap_anon            = real_sys.mmap_anon
+write_cstr           = real_sys.write_cstr
+exit                 = real_sys.exit
 munmap_anon          = real_sys.munmap_anon
 diag_err             = real_sys.diag_err
 i128_fits_data_width = real_sys.i128_fits_data_width

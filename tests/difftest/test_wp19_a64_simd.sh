@@ -64,6 +64,7 @@ echo "  PASS: WP19 strict contracts: 35/35 a64_simd routines PROVEN (0 findings,
 make_enc_driver() {
     local simd_src="$1"
     local out_asm="$2"
+    local enc_src="$3"
     cat > "$out_asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
 import "std/abi/elf64.asm" as elf
@@ -233,7 +234,7 @@ include once "src/ieee.asm" as ieee
 include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp19_core_stub.asm" as core
 include once "src/expr.asm" as expr
-include once "src/a64_enc.asm" as a64_enc
+include once "$enc_src" as a64_enc
 include once "tests/difftest/fixtures/wp19_a64_dis_stub.asm" as a64_dis
 include once "$simd_src" as a64_simd
 file_end:
@@ -454,8 +455,9 @@ fmov v7.2d, -0.5
 fmov v8.8h, 2.0
 EOF
 
-make_enc_driver "src/a64_simd.asm" "$TMP/enc_port.asm"
-make_enc_driver "tests/difftest/ref/a64_simd_a64.asm" "$TMP/enc_ref.asm"
+# Pair each SIMD reader with the parser that produces its operand layout.
+make_enc_driver "src/a64_simd.asm" "$TMP/enc_port.asm" "src/a64_enc.asm"
+make_enc_driver "tests/difftest/ref/a64_simd_a64.asm" "$TMP/enc_ref.asm" "tests/difftest/ref/a64_enc_a64.asm"
 
 "$KY" build --target sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_port.asm" -o "$TMP/enc_x64"
 "$KY" build --target aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_port.asm" -o "$TMP/enc_a64"

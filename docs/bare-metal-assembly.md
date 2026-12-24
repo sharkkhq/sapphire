@@ -68,13 +68,15 @@ Each source file contributes one namespace, named for its filename without the e
 `import` and `include` paths resolve deterministically without requiring manual `-I .` flags:
 
 1. **`std/` auto-resolution:** Paths starting with `std/` resolve against `--std <dir>` if explicitly passed, or otherwise the auto-discovered standard library directory (`<exe_dir>/std`, `<exe_dir>/../std`, `<exe_dir>/../share/sapphire/std`, or `<project_root>/std`).
-2. **`sapphire.toml` `[packages]`:** Sapphire walks upward from the current working directory to locate `sapphire.toml` (falling back to `.` as the project root if no manifest is present). A `[packages]` section maps package names (excluding reserved `std`, up to 64 packages) to relative paths under the project root:
+2. **`sapphire.toml` `[packages]`:** Sapphire walks upward from the current working directory to locate `sapphire.toml` (falling back to `.` as the project root if no manifest is present). A `[packages]` section maps package names (excluding reserved `std`) to relative paths under the declaring manifest:
    ```toml
    [packages]
    mylib = "libs/mylib"
    ```
-   A path starting with `<pkg>/` (e.g. `import "mylib/math.asm"`) resolves relative to that package's directory.
+   A path starting with `<pkg>/` (e.g. `import "mylib/math.asm"`) resolves relative to that package's directory. A package manifest may also declare a public entry in `[package]` (`sapphire = "entry.asm"`), selected by a bare `import "mylib"`; package manifests resolve their own `[packages]` transitively and scoped to their declaring manifest. See [packages.md](packages.md).
 3. **Directory search & project-root fallback:** All other paths search the containing file's directory first, then each `-I <dir>` in order, and finally the discovered project root. Under an ABI or GPU `--target`/`--gpu`, each directory probes target-specific variants (`*_gpu<gpu>_abi<abi>.asm`, `*_gpu<gpu>.asm`, `*_abi<abi>.asm`) before the plain filename (see [abi-profiles.md](abi-profiles.md)).
+
+Custom images can opt into transitive region planning with `link <module>.<symbol> as <image>` and `emit image.{text,rodata,data,bss}`; see [link-plan.md](link-plan.md).
 
 ## Constants and image layout
 

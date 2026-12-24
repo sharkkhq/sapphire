@@ -9,6 +9,8 @@ SEC_CHECK    = 3
 SEC_TOOLS    = 4
 SEC_DEFOGGER = 5
 SEC_BIN      = 6
+SEC_PACKAGE  = 7
+SEC_IGNORE   = 8
 
 // [check] profile IDs
 CHK_PROF_NONE   = 0
@@ -82,8 +84,8 @@ end
 contract add_pkg
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 192
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
 	stack_net 0
 end
 
@@ -209,21 +211,20 @@ contract parse_kv_line
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 352
+	stack_max 768
 	stack_net 0
 end
 contract parse_toml
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 512
+	stack_max 1024
 	stack_net 0
 end
 contract discover_and_load
 	inputs    state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 576
 	stack_net 0
 end
 contract probe_std_dir
@@ -262,6 +263,7 @@ end
 
 s_std:             byte "std", 0
 s_packages:        byte "packages", 0
+s_package:         byte "package", 0
 s_project:         byte "project", 0
 s_check:           byte "check", 0
 s_tools:           byte "tools", 0
@@ -331,6 +333,8 @@ err_val_enum:      byte "invalid option value in sapphire.toml", 0
 err_bin_name:      byte "invalid [bin.<name>] target name in sapphire.toml", 0
 err_bin_dup:       byte "duplicate [bin.<name>] target in sapphire.toml", 0
 err_pkg_add:       byte "duplicate package name in sapphire.toml", 0
+err_entry_escape:  byte "package entry path must stay inside its package directory", 0
+err_manifest_read: byte "cannot read package sapphire.toml", 0
 
 align 4
 
@@ -430,7 +434,12 @@ add_pkg:
 			else
 				names = mem64[state + sapphire.ST_PKG_NAMES]
 				len = mem64[state + sapphire.ST_PKG_LEN]
-				i = 0
+				t0 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
+				t1 = sapphire.PM_SIZE
+				t0 *= t1
+				t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				t0 += t1
+				i = mem64[t0 + sapphire.PM_FIRST]
 				res = 0
 				while i <s len do
 					off = i
@@ -503,7 +512,10 @@ find_pkg:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			nptr = a0
 			nlen = a1
-			len = mem64[state + sapphire.ST_PKG_LEN]
+			len = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			if len ~= 0 then
+				len = mem64[len + sapphire.PM_LIMIT]
+			end
 			names = mem64[state + sapphire.ST_PKG_NAMES]
 			res = 0
 			if names ~= 0 then
@@ -528,6 +540,841 @@ find_pkg:
 		end
 		ret
 	end
+
+// ============================================================================
+// Scoped Package Manifests & Transitive Dependency Resolution (#331)
+// ============================================================================
+
+contract pkg_prefix_match
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
+	stack_max 0
+	stack_net 0
+end
+contract pkg_find_manifest_dir
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+contract pkg_ensure_manifest
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+contract pkg_root_manifest
+	inputs    state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 32
+	stack_net 0
+end
+contract pkg_owning_manifest
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 160
+	stack_net 0
+end
+contract find_pkg_scoped
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
+contract resolve_package_ref
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 1536
+	stack_net 0
+end
+contract pkg_cycle_diag
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 1600
+	stack_net 0
+end
+contract pkg_load_children
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract pkg_load_manifest
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+// pkg_prefix_match(arg0=dir_cstr, arg1=path_cstr) -> 1 if dir is a path-component prefix
+pkg_prefix_match:
+	do
+		let dir @ abi.arg0, path @ abi.arg1, p @ abi.arg2, r @ abi.arg3, c @ abi.arg4, d @ abi.arg5
+		let res @ abi.ret0
+		p = dir
+		r = path
+		c:32 = mem8[p]
+		if c:32 == '.' then
+			d:32 = mem8[p + 1]
+			if d:32 == 0 then
+				c:32 = mem8[r]
+				if c:32 == '/' then
+					res = 0
+					ret
+				end
+				if c:32 == '.' then
+					c:32 = mem8[r + 1]
+					if c:32 == '.' then
+						c:32 = mem8[r + 2]
+						if c:32 == 0 then
+							res = 0
+							ret
+						end
+						if c:32 == '/' then
+							res = 0
+							ret
+						end
+					end
+				end
+				res = 1
+				ret
+			end
+		end
+		while p ~= 0 do
+			d:32 = mem8[p]
+			if d:32 == 0 then
+				c:32 = mem8[r]
+				if c:32 == 0 then
+					res = 1
+					ret
+				end
+				if c:32 == '/' then
+					res = 1
+					ret
+				end
+				res = 0
+				ret
+			end
+			c:32 = mem8[r]
+			if c:32 ~= d:32 then
+				res = 0
+				ret
+			end
+			p += 1
+			r += 1
+		end
+		res = 0
+		ret
+	end
+
+align 4
+// pkg_find_manifest_dir(arg0=canon_dir) -> manifest idx or -1
+pkg_find_manifest_dir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let dir @ abi.s0, tbl @ abi.s1, len @ abi.s2, i @ abi.s3, rec @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			dir = a0
+			tbl = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			len = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
+			i = 0
+			while i <s len do
+				rec = sapphire.PM_SIZE
+				rec *= i
+				rec += tbl
+				a0 = mem64[rec + sapphire.PM_DIR]
+				a1 = dir
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = i
+					goto .pfmd_ret
+				end
+				i += 1
+			end
+			r0 = -1
+			.pfmd_ret:
+		end
+		ret
+	end
+
+align 4
+// pkg_root_manifest() -> idx of root manifest (parent < 0) or -1
+pkg_root_manifest:
+	do
+		let tbl @ abi.arg0, len @ abi.arg1, i @ abi.arg2, rec @ abi.arg3, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		tbl = mem64[state + sapphire.ST_PKG_MANIFESTS]
+		len = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
+		i = 0
+		while i <s len do
+			rec = sapphire.PM_SIZE
+			rec *= i
+			rec += tbl
+			t0 = mem64[rec + sapphire.PM_PARENT]
+			if t0 <s 0 then
+				r0 = i
+				goto .prm_ret
+			end
+			i += 1
+		end
+		r0 = -1
+		.prm_ret:
+		ret
+	end
+
+align 4
+// pkg_ensure_manifest(arg0=canon_dir, arg1=manifest_path, arg2=parent_i64) -> idx
+pkg_ensure_manifest:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let dir @ abi.s0, mpath @ abi.s1, parent @ abi.s2, len @ abi.s3, cap @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tbl: u64, ncap: u64, src: u64, dst: u64, bytes: u64), align 16
+			dir = a0
+			mpath = a1
+			parent = a2
+			invoke pkg_find_manifest_dir
+			if r0 >=s 0 then
+				t0 = r0
+				t1 = sapphire.PM_SIZE
+				t0 *= t1
+				t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				t0 += t1
+				t1 = mem64[t0 + sapphire.PM_PATH]
+				if t1 == 0 then
+					mem64[t0 + sapphire.PM_PATH] = mpath
+				end
+				goto .pem_ret
+			end
+			len = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
+			cap = mem64[state + sapphire.ST_PKG_MANIFEST_CAP]
+			if len >=u cap then
+				if cap == 0 then
+					cap = 8
+				else
+					cap <<= 1
+				end
+				mem64[stack + frame.ncap] = cap
+				a0 = cap
+				t1 = sapphire.PM_SIZE
+				a0 *= t1
+				invoke sys.alloc
+				mem64[stack + frame.tbl] = r0
+				t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				mem64[stack + frame.src] = t1
+				mem64[stack + frame.dst] = r0
+				t0 = len
+				t1 = sapphire.PM_SIZE
+				t0 *= t1
+				mem64[stack + frame.bytes] = t0
+				while t0 ~= 0 do
+					t1 = mem64[stack + frame.src]
+					a0 = mem64[t1]
+					t1 = mem64[stack + frame.dst]
+					mem64[t1] = a0
+					t0 = mem64[stack + frame.src]
+					t0 += 8
+					mem64[stack + frame.src] = t0
+					t0 = mem64[stack + frame.dst]
+					t0 += 8
+					mem64[stack + frame.dst] = t0
+					t0 = mem64[stack + frame.bytes]
+					t0 -= 8
+					mem64[stack + frame.bytes] = t0
+				end
+				t0 = mem64[stack + frame.tbl]
+				mem64[state + sapphire.ST_PKG_MANIFESTS] = t0
+				t0 = mem64[stack + frame.ncap]
+				mem64[state + sapphire.ST_PKG_MANIFEST_CAP] = t0
+			end
+			t0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			a0 = sapphire.PM_SIZE
+			t1 = len
+			t1 *= a0
+			t0 += t1
+			mem64[t0 + sapphire.PM_DIR] = dir
+			mem64[t0 + sapphire.PM_PATH] = mpath
+			t1 = 0
+			mem64[t0 + sapphire.PM_SAPPHIRE] = t1
+			mem64[t0 + sapphire.PM_HYDRO] = t1
+			mem64[t0 + sapphire.PM_PARENT] = parent
+			mem64[t0 + sapphire.PM_STATE] = t1
+			t1 = mem64[state + sapphire.ST_PKG_LEN]
+			mem64[t0 + sapphire.PM_FIRST] = t1
+			mem64[t0 + sapphire.PM_LIMIT] = t1
+			t1 = len
+			t1 += 1
+			mem64[state + sapphire.ST_PKG_MANIFEST_LEN] = t1
+			r0 = len
+			.pem_ret:
+		end
+		ret
+	end
+
+align 4
+// pkg_owning_manifest(arg0=canon_path) -> deepest manifest idx whose dir prefixes path, else root
+pkg_owning_manifest:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let path @ abi.s0, tbl @ abi.s1, len @ abi.s2, i @ abi.s3, rec @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(best: i64, best_len: u64, dlen: u64, dir: u64), align 16
+			path = a0
+			tbl = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			len = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
+			t0 = -1
+			mem64[stack + frame.best] = t0
+			t0 = 0
+			mem64[stack + frame.best_len] = t0
+			if path ~= 0 then
+				i = 0
+				while i <s len do
+					rec = sapphire.PM_SIZE
+					rec *= i
+					rec += tbl
+					t1 = mem64[rec + sapphire.PM_DIR]
+					mem64[stack + frame.dir] = t1
+					a0 = t1
+					a1 = path
+					invoke pkg_prefix_match
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.dir]
+						invoke sys.strlen
+						mem64[stack + frame.dlen] = r0
+						t0 = mem64[stack + frame.best_len]
+						if r0 >=u t0 then
+							mem64[stack + frame.best_len] = r0
+							t0 = i
+							mem64[stack + frame.best] = t0
+						end
+					end
+					i += 1
+				end
+			end
+			t0 = mem64[stack + frame.best]
+			if t0 <s 0 then
+				invoke pkg_root_manifest
+				t0 = r0
+			end
+			r0 = t0
+		end
+		ret
+	end
+
+align 4
+// find_pkg_scoped(arg0=name_ptr, arg1=name_len, arg2=cur_file) -> (dir_or_0, declaring_manifest_or_-1)
+find_pkg_scoped:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let nptr @ abi.s0, nlen @ abi.s1, cfile @ abi.s2, i @ abi.s3, off @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(own: i64), align 16
+			nptr = a0
+			nlen = a1
+			cfile = a2
+			r0 = 0
+			r1 = -1
+			t0 = -1
+			mem64[stack + frame.own] = t0
+			if cfile ~= 0 then
+				t0:32 = mem8[cfile]
+				if t0:32 ~= 0 then
+					t1 = 1
+					if t0:32 == '-' then
+						t0:32 = mem8[cfile + 1]
+						if t0:32 == 0 then
+							t1 = 0
+						end
+					end
+					if t1 ~= 0 then
+						a0 = cfile
+						invoke sys.canon_path
+						a0 := r0
+						invoke pkg_owning_manifest
+						mem64[stack + frame.own] = r0
+					end
+				end
+			end
+			t0 = mem64[stack + frame.own]
+			if t0 <s 0 then
+				invoke pkg_root_manifest
+				mem64[stack + frame.own] = r0
+			end
+			t0 = mem64[stack + frame.own]
+			if t0 >=s 0 then
+				t1 = sapphire.PM_SIZE
+				t1 *= t0
+				t0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				t1 += t0
+				i = mem64[t1 + sapphire.PM_FIRST]
+				cfile = mem64[t1 + sapphire.PM_LIMIT]
+				while i <u cfile do
+					off = i
+					off <<= 3
+					t0 = mem64[state + sapphire.ST_PKG_NAMES]
+					a0 = mem64[t0 + off]
+					a1 = nptr
+					a2 = nlen
+					invoke streq_n
+					if r0 ~= 0 then
+						t0 = mem64[state + sapphire.ST_PKG_PATHS]
+						r0 = mem64[t0 + off]
+						r1 = mem64[stack + frame.own]
+						goto .fps_ret
+					end
+					i += 1
+				end
+			end
+			r0 = 0
+			r1 = -1
+			.fps_ret:
+		end
+		ret
+	end
+
+align 4
+// resolve_package_ref(arg0=cur_file, arg1=rel) -> (ret0=base_dir, ret1=sub_or_marker)
+resolve_package_ref:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let cur_file @ abi.s0, rel @ abi.s1, pkg_dir @ abi.s2, sub @ abi.s3, i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slash: u64, rel_len: u64, midx: i64, entry: u64, mpath: u64, pos: u64, cbuf: u8[1024]), align 16
+			cur_file = a0
+			rel = a1
+			r0 = 0
+			r1 = 0
+			t0 = 0
+			mem64[stack + frame.slash] = t0
+			i = 0
+			while i == i do
+				t0:32 = mem8[rel + i]
+				if t0:32 == 0 then
+					break
+				end
+				if t0:32 == '/' then
+					t0 = i
+					mem64[stack + frame.slash] = t0
+					break
+				end
+				i += 1
+			end
+			t0 = mem64[stack + frame.slash]
+			if t0 ~= 0 then
+				a0 = rel
+				a1 = t0
+				a2 = cur_file
+				invoke find_pkg_scoped
+				if r0 == 0 then
+					r0 = 0
+					r1 = 0
+					goto .rpr_ret
+				end
+				pkg_dir = r0
+				sub = rel
+				t0 = mem64[stack + frame.slash]
+				sub += t0
+				sub += 1
+				a0 = sub
+				invoke has_dotdot
+				if r0 ~= 0 then
+					r0 = 0
+					r1 = -1
+					goto .rpr_ret
+				end
+				r0 = pkg_dir
+				r1 = sub
+				goto .rpr_ret
+			end
+			a0 = rel
+			invoke sys.strlen
+			mem64[stack + frame.rel_len] = r0
+			a0 = rel
+			a1 = mem64[stack + frame.rel_len]
+			a2 = cur_file
+			invoke find_pkg_scoped
+			if r0 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .rpr_ret
+			end
+			pkg_dir = r0
+			a0 = pkg_dir
+			invoke sys.canon_path
+			a0 := r0
+			invoke pkg_find_manifest_dir
+			mem64[stack + frame.midx] = r0
+			t0 = 0
+			mem64[stack + frame.entry] = t0
+			mem64[stack + frame.mpath] = t0
+			t0 = mem64[stack + frame.midx]
+			if t0 >=s 0 then
+				t1 = sapphire.PM_SIZE
+				t0 *= t1
+				t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				t0 += t1
+				t1 = mem64[t0 + sapphire.PM_SAPPHIRE]
+				mem64[stack + frame.entry] = t1
+				t1 = mem64[t0 + sapphire.PM_PATH]
+				mem64[stack + frame.mpath] = t1
+			else
+				a0 = pkg_dir
+				addr.near @a1, s_sapphire_toml
+				invoke sys.path_join
+				mem64[stack + frame.mpath] = r0
+			end
+			t0 = mem64[stack + frame.entry]
+			if t0 == 0 then
+				addr_stack @a0, frame.cbuf
+				a1 = 0
+				a2 = 1023
+				addr.near @a3, pkg_e_noentry_1
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.cbuf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				a3 = rel
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.cbuf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				addr.near @a3, pkg_e_noentry_2
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.cbuf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				a3 = mem64[stack + frame.mpath]
+				invoke sys.buf_append_cstr
+				a0 = cur_file
+				a1 = mem64[state + sapphire.ST_CUR_IMPORT_LINE]
+				addr_stack @a2, frame.cbuf
+				invoke sys.diag_err
+				r0 = 0
+				r1 = -2
+				goto .rpr_ret
+			end
+			a0 = pkg_dir
+			a1 = mem64[stack + frame.entry]
+			invoke sys.path_join
+			mem64[stack + frame.pos] = r0
+			a0 := r0
+			invoke sys.file_exists
+			if r0 == 0 then
+				addr_stack @a0, frame.cbuf
+				a1 = 0
+				a2 = 1023
+				addr.near @a3, pkg_e_badentry_1
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.cbuf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				a3 = rel
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.cbuf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				addr.near @a3, pkg_e_badentry_2
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.cbuf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				a3 = mem64[stack + frame.entry]
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.cbuf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				addr.near @a3, pkg_e_badentry_3
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.cbuf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				a3 = mem64[stack + frame.mpath]
+				invoke sys.buf_append_cstr
+				a0 = cur_file
+				a1 = mem64[state + sapphire.ST_CUR_IMPORT_LINE]
+				addr_stack @a2, frame.cbuf
+				invoke sys.diag_err
+				r0 = 0
+				r1 = -2
+				goto .rpr_ret
+			end
+			r0 = pkg_dir
+			r1 = mem64[stack + frame.entry]
+			.rpr_ret:
+		end
+		ret
+	end
+
+align 4
+// pkg_cycle_diag(arg0=manifest_idx) — report a manifest dependency cycle with manifest paths
+pkg_cycle_diag:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let midx @ abi.s0, tbl @ abi.s1, depth @ abi.s2, cur @ abi.s3, i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(chain: u64, rec: u64, pos: u64, caller: i64, buf: u8[1024]), align 16
+			midx = a0
+			mem64[stack + frame.caller] = a1
+			tbl = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			depth = 0
+			cur = midx
+			while cur >=s 0 do
+				depth += 1
+				t0 = sapphire.PM_SIZE
+				t0 *= cur
+				t0 += tbl
+				cur = mem64[t0 + sapphire.PM_PARENT]
+			end
+			a0 = depth
+			a0 <<= 3
+			a0 += 8
+			invoke sys.alloc
+			mem64[stack + frame.chain] = r0
+			cur = midx
+			i = depth
+			while i >s 0 do
+				i -= 1
+				t0 = i
+				t0 <<= 3
+				t1 = mem64[stack + frame.chain]
+				mem64[t1 + t0] = cur
+				t0 = sapphire.PM_SIZE
+				t0 *= cur
+				t0 += tbl
+				cur = mem64[t0 + sapphire.PM_PARENT]
+			end
+			addr_stack @a0, frame.buf
+			a1 = 0
+			a2 = 1023
+			addr.near @a3, pkg_e_cycle
+			invoke sys.buf_append_cstr
+			mem64[stack + frame.pos] = r0
+			i = 0
+			while i <s depth do
+				t0 = i
+				t0 <<= 3
+				t1 = mem64[stack + frame.chain]
+				t1 = mem64[t1 + t0]
+				t0 = sapphire.PM_SIZE
+				t0 *= t1
+				t0 += tbl
+				mem64[stack + frame.rec] = t0
+				addr_stack @a0, frame.buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				a3 = mem64[t0 + sapphire.PM_PATH]
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				addr.near @a3, pkg_e_arrow
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				i += 1
+			end
+			t0 = mem64[stack + frame.caller]
+			if t0 >=s 0 then
+				t1 = sapphire.PM_SIZE
+				t1 *= t0
+				t0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				t1 += t0
+				mem64[stack + frame.rec] = t1
+				addr_stack @a0, frame.buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				a3 = mem64[t1 + sapphire.PM_PATH]
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+				addr_stack @a0, frame.buf
+				a1 = mem64[stack + frame.pos]
+				a2 = 1023
+				addr.near @a3, pkg_e_arrow
+				invoke sys.buf_append_cstr
+				mem64[stack + frame.pos] = r0
+			end
+			t0 = sapphire.PM_SIZE
+			t0 *= midx
+			t0 += tbl
+			mem64[stack + frame.rec] = t0
+			addr_stack @a0, frame.buf
+			a1 = mem64[stack + frame.pos]
+			a2 = 1023
+			a3 = mem64[t0 + sapphire.PM_PATH]
+			invoke sys.buf_append_cstr
+			t0 = mem64[stack + frame.rec]
+			a0 = mem64[t0 + sapphire.PM_PATH]
+			a1 = 1
+			addr_stack @a2, frame.buf
+			invoke sys.diag_err
+		end
+		ret
+	end
+
+align 4
+// Each manifest appends a contiguous slice before descending into children.
+// Keep indices, not pointers: recursion can grow both backing tables.
+pkg_load_children:
+	do
+		let parent @ abi.s0, index @ abi.s1, limit @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			parent := a0
+			t0 = sapphire.PM_SIZE
+			t0 *= parent
+			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			t0 += t1
+			index = mem64[t0 + sapphire.PM_FIRST]
+			limit = mem64[state + sapphire.ST_PKG_LEN]
+			mem64[t0 + sapphire.PM_LIMIT] = limit
+			while index <u limit do
+				t0 = mem64[state + sapphire.ST_PKG_PATHS]
+				a0 = mem64[t0 + index * 8]
+				a1 := parent
+				invoke pkg_load_manifest
+				if result == 0 then
+					goto .done
+				end
+				index += 1
+			end
+			result = 1
+		.done:
+		end
+		ret
+	end
+
+align 4
+// pkg_load_manifest(arg0=dir_cstr, arg1=parent_manifest_idx) -> 1 ok / 0 fail
+pkg_load_manifest:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let dir @ abi.s0, parent @ abi.s1, canon @ abi.s2, mpath @ abi.s3, idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rec: u64, saved_m: u64, res: u64), align 16
+			dir = a0
+			parent = a1
+			a0 = dir
+			invoke sys.canon_path
+			canon = r0
+			a0 = canon
+			addr.near @a1, s_sapphire_toml
+			invoke sys.path_join
+			mpath = r0
+			a0 = canon
+			invoke pkg_find_manifest_dir
+			idx = r0
+			if idx >=s 0 then
+				t0 = sapphire.PM_SIZE
+				t0 *= idx
+				t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				t0 += t1
+				t1 = mem64[t0 + sapphire.PM_STATE]
+				if t1 == sapphire.PM_ST_LOADED then
+					r0 = 1
+					goto .plm_ret
+				end
+				if t1 == sapphire.PM_ST_LOADING then
+					a0 = idx
+					a1 = parent
+					invoke pkg_cycle_diag
+					r0 = 0
+					goto .plm_ret
+				end
+			end
+			// Legacy directory mappings without a manifest do not open a new scope.
+			a0 = mpath
+			invoke sys.file_exists
+			if r0 == 0 then
+				r0 = 1
+				goto .plm_ret
+			end
+			a0 = canon
+			a1 = mpath
+			a2 = parent
+			invoke pkg_ensure_manifest
+			idx = r0
+			t0 = sapphire.PM_SIZE
+			t0 *= idx
+			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			t0 += t1
+			mem64[stack + frame.rec] = t0
+			a0 = mpath
+			invoke sys.read_file
+			if r0 == 0 then
+				a0 = mpath
+				a1 = 1
+				addr.near @a2, err_manifest_read
+				invoke sys.diag_err
+				r0 = 0
+				goto .plm_ret
+			end
+			a2 := r1
+			a1 := r0
+			t0 = mem64[stack + frame.rec]
+			t1 = sapphire.PM_ST_LOADING
+			mem64[t0 + sapphire.PM_STATE] = t1
+			t1 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
+			mem64[stack + frame.saved_m] = t1
+			mem64[state + sapphire.ST_CUR_PKG_MANIFEST] = idx
+			a3 = canon
+			a0 = mpath
+			invoke parse_toml
+			mem64[stack + frame.res] = r0
+			t0 = mem64[stack + frame.saved_m]
+			mem64[state + sapphire.ST_CUR_PKG_MANIFEST] = t0
+			t0 = sapphire.PM_SIZE
+			t0 *= idx
+			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			t0 += t1
+			mem64[stack + frame.rec] = t0
+			t1 = mem64[stack + frame.res]
+			if t1 == 0 then
+				t1 = sapphire.PM_ST_NEW
+				mem64[t0 + sapphire.PM_STATE] = t1
+				r0 = 0
+				goto .plm_ret
+			end
+			a0 = idx
+			invoke pkg_load_children
+			t0 = sapphire.PM_SIZE
+			t0 *= idx
+			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			t0 += t1
+			t1 = sapphire.PM_ST_NEW
+			if r0 ~= 0 then
+				t1 = sapphire.PM_ST_LOADED
+			end
+			mem64[t0 + sapphire.PM_STATE] = t1
+			.plm_ret:
+		end
+		ret
+	end
+
+// Diagnostic message fragments for package resolution
+pkg_e_noentry_1:   byte "package '", 0
+pkg_e_noentry_2:   byte "' has no sapphire entry in '", 0
+pkg_e_badentry_1:  byte "package '", 0
+pkg_e_badentry_2:  byte "' sapphire entry '", 0
+pkg_e_badentry_3:  byte "' not found (declared in '", 0
+pkg_e_cycle:       byte "package manifest dependency cycle: ", 0
+pkg_e_arrow:       byte " -> ", 0
 
 // ============================================================================
 // TOML Lexing / Line-Parsing Helpers
@@ -1299,15 +2146,34 @@ apply_include_csv:
 // parse_section_line(arg0=p, arg1=eol, arg2=seen_mask, arg3=path, arg4=line_no) -> ret0=SEC_* (or 0), ret1=BinTarget*_or_0
 parse_section_line:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let c @ abi.t0, t1 @ abi.t1, res @ abi.ret0, res1 @ abi.ret1
 		let p @ abi.s0, eol @ abi.s1, nstart @ abi.s2, nlen @ abi.s3, seen @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path: u64, lno: u64, sec_id: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path: u64, lno: u64, sec_id: u64, dep: u64), align 16
 			p = a0
 			eol = a1
 			seen = a2
 			mem64[stack + frame.path] = a3
 			mem64[stack + frame.lno] = a4
+			c = 0
+			t1 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
+			a5 = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
+			if t1 >=s a5 then
+				goto .psl_dep_done
+			end
+			if t1 <s 0 then
+				goto .psl_dep_done
+			end
+			a5 = sapphire.PM_SIZE
+			a5 *= t1
+			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			a5 += t1
+			t1 = mem64[a5 + sapphire.PM_PARENT]
+			if t1 >=s 0 then
+				c = 1
+			end
+			.psl_dep_done:
+			mem64[stack + frame.dep] = c
 
 			p += 1
 			a0 = p
@@ -1379,12 +2245,27 @@ parse_section_line:
 				t1 = SEC_PACKAGES
 				goto .psl_singleton
 			end
+			addr.near @a0, s_package
+			a1 = nstart
+			a2 = nlen
+			invoke streq_n
+			if res ~= 0 then
+				t1 = SEC_PACKAGE
+				goto .psl_singleton
+			end
 			addr.near @a0, s_project
 			a1 = nstart
 			a2 = nlen
 			invoke streq_n
 			if res ~= 0 then
 				t1 = SEC_PROJECT
+				a5 = mem64[stack + frame.dep]
+				if a5 ~= 0 then
+					t1 = SEC_IGNORE
+					res = t1
+					res1 = 0
+					goto .psl_ret
+				end
 				goto .psl_singleton
 			end
 			addr.near @a0, s_check
@@ -1393,6 +2274,13 @@ parse_section_line:
 			invoke streq_n
 			if res ~= 0 then
 				t1 = SEC_CHECK
+				a5 = mem64[stack + frame.dep]
+				if a5 ~= 0 then
+					t1 = SEC_IGNORE
+					res = t1
+					res1 = 0
+					goto .psl_ret
+				end
 				goto .psl_singleton
 			end
 			addr.near @a0, s_tools
@@ -1401,6 +2289,13 @@ parse_section_line:
 			invoke streq_n
 			if res ~= 0 then
 				t1 = SEC_TOOLS
+				a5 = mem64[stack + frame.dep]
+				if a5 ~= 0 then
+					t1 = SEC_IGNORE
+					res = t1
+					res1 = 0
+					goto .psl_ret
+				end
 				goto .psl_singleton
 			end
 			addr.near @a0, s_defogger
@@ -1409,6 +2304,13 @@ parse_section_line:
 			invoke streq_n
 			if res ~= 0 then
 				t1 = SEC_DEFOGGER
+				a5 = mem64[stack + frame.dep]
+				if a5 ~= 0 then
+					t1 = SEC_IGNORE
+					res = t1
+					res1 = 0
+					goto .psl_ret
+				end
 				goto .psl_singleton
 			end
 
@@ -1454,6 +2356,13 @@ parse_section_line:
 										goto .psl_ret
 									end
 									p += 1
+								end
+								a5 = mem64[stack + frame.dep]
+								if a5 ~= 0 then
+									res = SEC_BIN
+									t1 = -1
+									res1 = t1
+									goto .psl_ret
 								end
 								a0 = nstart
 								a0 += 4
@@ -1502,6 +2411,8 @@ parse_section_line:
 					c = 16
 				when SEC_DEFOGGER then
 					c = 32
+				when SEC_PACKAGE then
+					c = 64
 			end
 			c &= seen
 			if c ~= 0 then
@@ -1699,6 +2610,78 @@ parse_v2_kv:
 
 			t0 = mem64[ctx + TomlCtx.sec_id]
 			match t0
+				when SEC_PACKAGE then
+					// [package] sapphire|hydro = "<entry file relative to package dir>"
+					addr.near @a0, s_k_sapphire
+					a1 = kstart
+					a2 = klen
+					invoke streq_n
+					if r0 ~= 0 then
+						t0 = 0
+						mem64[stack + frame.bit] = t0
+					else
+						addr.near @a0, s_k_hydro
+						a1 = kstart
+						a2 = klen
+						invoke streq_n
+						if r0 == 0 then
+							addr.near @a2, err_key_unknown
+							goto .v2_err
+						end
+						t0 = 1
+						mem64[stack + frame.bit] = t0
+					end
+					a0 = p
+					a1 = eol
+					invoke parse_quoted_val
+					if r0 == 0 then
+						t0 = r1
+						if t0 == 1 then
+							addr.near @a2, err_val_quote
+						elseif t0 == 2 then
+							addr.near @a2, err_val_unterm
+						elseif t0 == 3 then
+							addr.near @a2, err_val_ctrl
+						elseif t0 == 4 then
+							addr.near @a2, err_val_empty
+						elseif t0 == 5 then
+							addr.near @a2, err_val_abs
+						else
+							addr.near @a2, err_val_trail
+						end
+						goto .v2_err
+					end
+					a0 := r0
+					a1 := r1
+					invoke sys.strndup
+					mem64[stack + frame.tmp_s] = r0
+					a0 := r0
+					invoke has_dotdot
+					if r0 ~= 0 then
+						addr.near @a2, err_entry_escape
+						goto .v2_err
+					end
+					t0 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
+					t1 = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
+					if t0 >=u t1 then
+						addr.near @a2, err_key_unknown
+						goto .v2_err
+					end
+					t1 = sapphire.PM_SIZE
+					t1 *= t0
+					t0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+					t1 += t0
+					t0 = mem64[stack + frame.bit]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.tmp_s]
+						mem64[t1 + sapphire.PM_SAPPHIRE] = t0
+					else
+						t0 = mem64[stack + frame.tmp_s]
+						mem64[t1 + sapphire.PM_HYDRO] = t0
+					end
+					r0 = 1
+					goto .v2_ret
+
 				when SEC_PROJECT then
 					addr.near @a0, s_k_name
 					a1 = kstart
@@ -2004,9 +2987,14 @@ parse_v2_kv:
 					goto .v2_ret
 
 				else
-					// SEC_BIN
-					addr.near @a0, s_k_entry
-					a1 = kstart
+									// SEC_BIN
+						t0 = mem64[ctx + TomlCtx.cur_bin]
+						if t0 <s 0 then
+							r0 = 1
+							goto .v2_ret
+						end
+						addr.near @a0, s_k_entry
+						a1 = kstart
 					a2 = klen
 					invoke streq_n
 					if r0 ~= 0 then
@@ -2323,6 +3311,8 @@ parse_toml:
 									c = 16
 								when SEC_DEFOGGER then
 									c = 32
+								when SEC_PACKAGE then
+									c = 64
 							end
 							t1 = mem64[stack + frame.seen_secs]
 							t1 |= c
@@ -2346,6 +3336,8 @@ parse_toml:
 							a3 = lno
 							a4 = mem64[stack + frame.bdir]
 							invoke parse_kv_line
+						elseif a0 == SEC_IGNORE then
+							res = 1
 						else
 							addr_stack @a2, frame.tctx
 							c = mem64[stack + frame.path]
@@ -2437,9 +3429,9 @@ _toml_scan_str_swar:
 discover_and_load:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let res0 @ abi.ret0, res1 @ abi.ret1
+		let res0 @ abi.ret0, res1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let cwd @ abi.s0, cur @ abi.s1, depth @ abi.s2, cand @ abi.s3, parent @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_m: u64, saved_m: u64, res: u64), align 16
 			// Idempotent fast-path: skip re-discovery when already loaded (e.g. warm `sapphire serve`)
 			res0 = mem64[state + sapphire.ST_CONFIG_PATH]
 			if res0 ~= 0 then
@@ -2454,7 +3446,7 @@ discover_and_load:
 				cur = cwd
 				depth = 0
 				cand = 0
-				while depth <s 32 do
+				while cur ~= 0 do
 					a0 = cur
 					addr.near @a1, s_sapphire_toml
 					invoke sys.path_join
@@ -2468,6 +3460,24 @@ discover_and_load:
 						end
 						mem64[state + sapphire.ST_PROJ_ROOT] = cur
 						mem64[state + sapphire.ST_CONFIG_PATH] = cand
+						a0 = cur
+						invoke sys.canon_path
+						a0 := res0
+						a1 = cand
+						a2 = -1
+						invoke pkg_ensure_manifest
+						mem64[stack + frame.root_m] = res0
+						t0 = mem64[stack + frame.root_m]
+						t1 = sapphire.PM_SIZE
+						t1 *= t0
+						t0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+						t1 += t0
+						t0 = sapphire.PM_ST_LOADING
+						mem64[t1 + sapphire.PM_STATE] = t0
+						t1 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
+						mem64[stack + frame.saved_m] = t1
+						t0 = mem64[stack + frame.root_m]
+						mem64[state + sapphire.ST_CUR_PKG_MANIFEST] = t0
 						a0 = cand
 						invoke sys.read_file
 						if res0 == 0 then
@@ -2475,16 +3485,52 @@ discover_and_load:
 							a1 = 1
 							addr.near @a2, err_read
 							invoke sys.diag_err
-							res0 = 0
+							t0 = 0
+							mem64[stack + frame.res] = t0
 						else
 							a2 := res1
 							a1 := res0
 							a0 = cand
 							a3 = cur
 							invoke parse_toml
+							mem64[stack + frame.res] = res0
 						end
-						depth = 99
-						break
+						t1 = mem64[stack + frame.saved_m]
+						mem64[state + sapphire.ST_CUR_PKG_MANIFEST] = t1
+						t0 = mem64[stack + frame.root_m]
+						t1 = sapphire.PM_SIZE
+						t1 *= t0
+						a0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+						t1 += a0
+						a0 = mem64[stack + frame.res]
+						if a0 == 0 then
+							a0 = sapphire.PM_ST_NEW
+							mem64[t1 + sapphire.PM_STATE] = a0
+						else
+							a0 = mem64[stack + frame.root_m]
+							invoke pkg_load_children
+							mem64[stack + frame.res] = res0
+							t1 = mem64[stack + frame.res]
+							if t1 == 0 then
+								t0 = mem64[stack + frame.root_m]
+								t1 = sapphire.PM_SIZE
+								t1 *= t0
+								a0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+								t1 += a0
+								t0 = sapphire.PM_ST_NEW
+								mem64[t1 + sapphire.PM_STATE] = t0
+							else
+								t0 = mem64[stack + frame.root_m]
+								t1 = sapphire.PM_SIZE
+								t1 *= t0
+								a0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+								t1 += a0
+								t0 = sapphire.PM_ST_LOADED
+								mem64[t1 + sapphire.PM_STATE] = t0
+							end
+						end
+						res0 = mem64[stack + frame.res]
+						goto .dl_ret
 					end
 
 					a0 = cur
@@ -2506,13 +3552,11 @@ discover_and_load:
 					depth += 1
 				end
 
-				if depth ~= 99 then
-					addr.near @a0, s_dot
-					mem64[state + sapphire.ST_PROJ_ROOT] = a0
-					a0 = 0
-					mem64[state + sapphire.ST_CONFIG_PATH] = a0
-					res0 = 1
-				end
+				addr.near @a0, s_dot
+				mem64[state + sapphire.ST_PROJ_ROOT] = a0
+				a0 = 0
+				mem64[state + sapphire.ST_CONFIG_PATH] = a0
+				res0 = 1
 			end
 			.dl_ret:
 		end

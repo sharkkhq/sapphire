@@ -76,6 +76,20 @@ contract read_file
 	stack_net 0
 end
 
+contract plan_destination_ok
+	inputs state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _file_identity
+	inputs abi.arg0
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract write_file
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -736,6 +750,125 @@ read_file:
 		ret
 	end
 
+// An existing plan may alias another file through a link or an absolute
+// spelling. Check after the other outputs exist, before truncating it.
+plan_destination_ok:
+	do
+		let a0 @ abi.arg0, result @ abi.ret0, second @ abi.ret1, t0 @ abi.t0
+		let device @ abi.s0, inode @ abi.s1, cursor @ abi.s2, remaining @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(names: u64[3]), align 16
+			a0 = mem64[state + defs.State.plan_path]
+			invoke _file_identity
+			movi @t0, -2
+			if result == t0 then
+				goto .ok
+			end
+			if result <s 0 then
+				goto .bad
+			end
+			device := result
+			inode := second
+			addr_stack @cursor, frame.names
+			t0 = mem64[state + defs.State.src_path]
+			mem64[cursor] = t0
+			t0 = mem64[state + defs.State.out_path]
+			mem64[cursor + 8] = t0
+			t0 = mem64[state + defs.State.dep_path]
+			mem64[cursor + 16] = t0
+			remaining = 3
+			while remaining ~= 0 do
+				a0 = mem64[cursor]
+				if a0 ~= 0 then
+					invoke _file_identity
+					if result <s 0 then
+						goto .bad
+					end
+					if result == device then
+						if second == inode then
+							goto .bad
+						end
+					end
+				end
+				cursor += 8
+				remaining -= 1
+			end
+			cursor = mem64[state + defs.State.mod_cache]
+			remaining = mem64[state + defs.State.mod_cache_cnt]
+			while remaining ~= 0 do
+				a0 = mem64[cursor + defs.ModCacheEntry.path_ptr]
+				invoke _file_identity
+				if result <s 0 then
+					goto .bad
+				end
+				if result == device then
+					if second == inode then
+						goto .bad
+					end
+				end
+				cursor += defs.ModCacheEntry.SIZE
+				remaining -= 1
+			end
+		.ok:
+			result = 1
+			goto .done
+		.bad:
+			result = 0
+		.done:
+		end
+		ret
+	end
+
+// (device, inode) or negative errno.
+_file_identity:
+	do
+		frame locals(info: u8[256], saved_number: u64), align 16
+			if_abi darwin_a64
+				str x16, [sp, frame.saved_number]
+				mov x1, sp
+				mov x16, dsys.SYS_STAT64
+				svc 0x80
+				b.cc .ok
+				neg x0, x0
+				b .done
+			.ok:
+				ldr w0, [sp]
+				ldr x1, [sp, 8]
+			elseif_arch aarch64
+				str x8, [sp, frame.saved_number]
+				mov x1, x0
+				mov x0, lsys.AT_FDCWD
+				mov x2, 0
+				mov x3, 0x100
+				mov x4, sp
+				mov x8, lsys.SYS_STATX
+				svc 0
+				cbnz x0, .done
+				ldr x0, [sp, 136]
+				ldr x1, [sp, 32]
+			elseif_arch x86
+				mov rsi, rdi
+				mov rdi, lsys.AT_FDCWD
+				xor edx, edx
+				mov r10d, 0x100
+				mov r8, rsp
+				mov eax, lsys.SYS_STATX
+				syscall
+				test rax, rax
+				jnz .done
+				mov rax, [rsp + 136]
+				mov rdx, [rsp + 32]
+			end
+		.done:
+			if_abi darwin_a64
+				ldr x16, [sp, frame.saved_number]
+			elseif_arch aarch64
+				ldr x8, [sp, frame.saved_number]
+			elseif_arch x86
+			end
+		end
+		ret
+	end
+
 // write_file(arg0=path, arg1=buf, arg2=len) -> ret0=1 on success, 0 on failure
 write_file:
     do
@@ -961,6 +1094,42 @@ readlink_exe:
 		end
 	.s_proc_self_exe: byte "/proc/self/exe", 0
 	align 4
+	end
+
+import "std/os/fs.asm" as osfs
+
+contract parent_depth
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+align 4
+parent_depth:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, path @ abi.t0, value @ abi.t1
+		frame save abi.lr, locals(directory: u8[4096]), align 16
+			addr_stack @a0, frame.directory
+			a1 = 4096
+			invoke osfs.getcwd
+			if result <=s 0 then
+				result = 0
+				goto .done
+			end
+			addr_stack @path, frame.directory
+			result = 0
+			repeat
+				value = mem8[path]
+				if value == '/' then
+					value = mem8[path + 1]
+					if value ~= 0 then
+						result += 1
+					end
+				end
+				path += 1
+			until value == 0
+		.done:
+		end
+		ret
 	end
 
 // ---- Directory & Process Helpers (for `hydro test`) ----
@@ -1341,6 +1510,11 @@ spawn_wait:
 				goto .hsw_ret
 			end
 			if r0 == 0 then
+				// A graph worker inherits the resolved graph copy-on-write, without exec.
+				if s_exe == 0 then
+					r0 = -2
+					goto .hsw_ret
+				end
 				a0 := s_exe
 				a1 := s_argv
 				addr_stack @a2, frame.empty_env

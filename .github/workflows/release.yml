@@ -7,22 +7,42 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build & publish (e.g. v0.1.0)"
+        description: "Existing release tag to build & publish (e.g. v0.1.0)"
         required: true
         type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
   build-and-publish-release:
     name: Golden Bootstrap, Build All ABIs & Publish Release (GitHub / Gitea)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository (zero submodules)
-        uses: actions/checkout@v4
+      - name: Validate release tag
+        run: |
+          if [[ ! $TAG =~ ^v[0-9][A-Za-z0-9._-]*$ ]]; then
+            echo 'Expected a version tag such as v0.28.0' >&2
+            exit 1
+          fi
+
+      - name: Checkout release tag and history for release notes
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: refs/tags/${{ env.TAG }}
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify pushed tag still points to the triggering commit
+        if: github.event_name == 'push'
+        run: test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
 
       - name: Install lightweight release tools (zero C compiler required)
         run: |
@@ -34,23 +54,7 @@ jobs:
             $SUDO apt-get install -y -qq make python3 qemu-user ca-certificates
           fi
 
-      - name: Resolve release tag
-        id: meta
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          set -euo pipefail
-          if [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Resolved release tag: $TAG"
-
       - name: Verify golden seeds, self-host and build six native and EXE1 archives
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
         run: |
           set -euo pipefail
           bash tests/test_bootstrap_goldens.sh
@@ -60,10 +64,10 @@ jobs:
           ./sapphire check --target aapcs64 --failures-only --contracts src/sapphire.asm
           ./sapphire check --target darwin_a64 --failures-only --contracts src/sapphire.asm
           bash tools/build_release.sh --version "$TAG" --out dist --skip-bootstrap --studio
+          (cd dist && sha256sum --check SHA256SUMS)
 
       - name: Publish release & upload all ABI artifacts (GitHub or Gitea)
         env:
-          TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           GITHUB_SERVER_URL: ${{ github.server_url }}
           GITHUB_API_URL: ${{ github.api_url }}

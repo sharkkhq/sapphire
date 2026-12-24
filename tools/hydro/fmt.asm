@@ -536,6 +536,9 @@ fmt_grow_buf:
 			cap = a2
 			req = used
 			req += a3
+			if req <u used then
+				goto .overflow
+			end
 			if req <=u cap then
 				r0 = buf
 				r1 = cap
@@ -544,10 +547,15 @@ fmt_grow_buf:
 			if cap <u 64 then
 				cap = 64
 			end
-			while cap <u req do
-				cap <<= 1
-			end
 			a0 = cap
+			a1 = req
+			a2 = 1
+			invoke growth.next_capacity
+			if r0 == 0 then
+				goto .overflow
+			end
+			cap = r0
+			a0 := r0
 			invoke sys.alloc
 			t0 = 0
 			while t0 <u used do
@@ -556,10 +564,19 @@ fmt_grow_buf:
 				t0 += 1
 			end
 			r1 = cap
+			goto .fg_ret
+			.overflow:
+			a0 = 2
+			addr.near @a1, .message
+			invoke sys.write_cstr
+			a0 = 2
+			invoke sys.exit
 			.fg_ret:
 		end
 		ret
 	end
+
+.message: byte "fatal: formatter buffer overflow\n", 0
 
 align 4
 // format_source(arg0=src, arg1=src_len, arg2=FmtResult*)

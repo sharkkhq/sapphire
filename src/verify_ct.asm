@@ -427,7 +427,7 @@ _ct_gather_secrets:
 					end
 					a0 = t1
 					invoke core.stmt_ptr
-					t0 = mem64[r0 + sapphire.SN_KIND]
+					t0:32 = mem32[r0 + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_INSN then
 						goto .gs_chk_st1_f
 					elseif t0 == sapphire.STMT_LABEL then
@@ -600,7 +600,7 @@ _ct_gather_secrets:
 							end
 							a0 = t1
 							invoke core.stmt_ptr
-							t0 = mem64[r0 + sapphire.SN_KIND]
+							t0:32 = mem32[r0 + sapphire.SN_KIND]
 							if t0 ~= sapphire.STMT_INSN then
 								if t0 ~= sapphire.STMT_LABEL then
 									goto .gs_chk_st2_nx
@@ -976,7 +976,7 @@ _ct_x86_check_mem:
 			t1 = mem64[op + x86_enc.XO_BASE_NUM]
 			if t1 == 4 then
 				mflg |= 4
-				a1 = mem64[op + x86_enc.XO_IDX_CLS]
+				a1:32 = mem8[op + x86_enc.XO_IDX_CLS]
 				if a1 == x86_enc.XR_NONE then
 					a0 = st
 					a1 = mem64[op + x86_enc.XO_DISP]
@@ -994,7 +994,7 @@ _ct_x86_check_mem:
 			end
 
 			.xcm_chk_idx:
-			t0 = mem64[op + x86_enc.XO_IDX_CLS]
+			t0:32 = mem8[op + x86_enc.XO_IDX_CLS]
 			if t0 == x86_enc.XR_GP64 then
 				goto .xcm_ireg
 			elseif t0 == x86_enc.XR_GP32 then
@@ -1004,7 +1004,7 @@ _ct_x86_check_mem:
 			end
 			goto .xcm_done
 			.xcm_ireg:
-			a0 = mem64[op + x86_enc.XO_IDX_NUM]
+			a0:32 = mem8[op + x86_enc.XO_IDX_NUM]
 			invoke _ct_bit_mask
 			a1 = mem64[ct + CtState.gp_taint]
 			a1 &= r0
@@ -1074,14 +1074,14 @@ _ct_x86_read_op:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			op = a2
 			ct = a3
-			t0 = mem64[op + x86_enc.XO_KIND]
+			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_IMM then
 				r0 = CT_OK
 				r1 = 0
 				a3 = 0
 				goto .xro_ret
 			elseif t0 == x86_enc.XOP_REG then
-				t1 = mem64[op + x86_enc.XO_RCLS]
+				t1 = smem8[op + x86_enc.XO_RCLS]
 				if t1 == x86_enc.XR_GP64 then
 					goto .xro_gp
 				elseif t1 == x86_enc.XR_GP32 then
@@ -1091,7 +1091,7 @@ _ct_x86_read_op:
 				elseif t1 == x86_enc.XR_GP8 then
 					goto .xro_gp
 				elseif t1 == x86_enc.XR_GP8H then
-					t0 = mem64[op + x86_enc.XO_RNUM]
+					t0:32 = mem8[op + x86_enc.XO_RNUM]
 					t0 -= 4
 					goto .xro_gp_num
 				end
@@ -1100,7 +1100,7 @@ _ct_x86_read_op:
 				a3 = 0
 				goto .xro_ret
 				.xro_gp:
-				t0 = mem64[op + x86_enc.XO_RNUM]
+				t0:32 = mem8[op + x86_enc.XO_RNUM]
 				.xro_gp_num:
 				a0 := t0
 				invoke _ct_bit_mask
@@ -1176,9 +1176,9 @@ _ct_x86_write_op:
 			ct = a3
 			vt = a4
 			pt = a5
-			t0 = mem64[op + x86_enc.XO_KIND]
+			t0:32 = mem8[op + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
-				t1 = mem64[op + x86_enc.XO_RCLS]
+				t1 = smem8[op + x86_enc.XO_RCLS]
 				if t1 == x86_enc.XR_GP64 then
 					is_full = 1
 					goto .xwo_gp
@@ -1193,14 +1193,14 @@ _ct_x86_write_op:
 					goto .xwo_gp
 				elseif t1 == x86_enc.XR_GP8H then
 					is_full = 0
-					t0 = mem64[op + x86_enc.XO_RNUM]
+					t0:32 = mem8[op + x86_enc.XO_RNUM]
 					t0 -= 4
 					goto .xwo_gp_num
 				end
 				r0 = CT_OK
 				goto .xwo_ret
 				.xwo_gp:
-				t0 = mem64[op + x86_enc.XO_RNUM]
+				t0:32 = mem8[op + x86_enc.XO_RNUM]
 				.xwo_gp_num:
 				a0 := t0
 				invoke _ct_bit_mask
@@ -1311,7 +1311,7 @@ _ct_step_x86:
 			st = a1
 			ct = a3
 			mnem = mem64[a2 + x86_enc.XI_MNEM]
-			nops = mem64[a2 + x86_enc.XI_NOPS]
+			nops:32 = mem8[a2 + x86_enc.XI_NOPS]
 			t0 = a2
 			t0 += x86_enc.XI_OPS
 			mem64[stack + frame.op0] = t0
@@ -1398,7 +1398,7 @@ _ct_step_x86:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a2 = mem64[stack + frame.op0]
-				t0 = mem64[a2 + x86_enc.XO_KIND]
+				t0:32 = mem8[a2 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_IMM then
 					r0 = CT_OK
 					goto .sx_ret
@@ -1432,7 +1432,7 @@ _ct_step_x86:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a2 = mem64[stack + frame.op0]
-				t0 = mem64[a2 + x86_enc.XO_KIND]
+				t0:32 = mem8[a2 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_IMM then
 					a0 = pctx
 					a1 = st
@@ -1667,7 +1667,7 @@ _ct_step_x86:
 				end
 				.sx_lea_i:
 				a2 = mem64[stack + frame.op1]
-				t0 = mem64[a2 + x86_enc.XO_IDX_CLS]
+				t0:32 = mem8[a2 + x86_enc.XO_IDX_CLS]
 				if t0 == x86_enc.XR_GP64 then
 					goto .sx_lea_ir
 				elseif t0 == x86_enc.XR_GP32 then
@@ -1675,7 +1675,7 @@ _ct_step_x86:
 				end
 				goto .sx_lea_wr
 				.sx_lea_ir:
-				a0 = mem64[a2 + x86_enc.XO_IDX_NUM]
+				a0:32 = mem8[a2 + x86_enc.XO_IDX_NUM]
 				invoke _ct_bit_mask
 				t0 = mem64[ct + CtState.gp_taint]
 				t0 &= r0
@@ -1969,12 +1969,12 @@ _ct_step_x86:
 			.sx_self_clr:
 			a0 = mem64[stack + frame.op0]
 			a1 = mem64[stack + frame.op1]
-			t0 = mem64[a0 + x86_enc.XO_KIND]
+			t0:32 = mem8[a0 + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_REG then
-				t1 = mem64[a1 + x86_enc.XO_KIND]
+				t1:32 = mem8[a1 + x86_enc.XO_KIND]
 				if t1 == x86_enc.XOP_REG then
 					// ONLY treat as self-clearing when XO_RCLS == XR_GP32 || XR_GP64!
-					t0 = mem64[a0 + x86_enc.XO_RCLS]
+					t0 = smem8[a0 + x86_enc.XO_RCLS]
 					if t0 == x86_enc.XR_GP64 then
 						goto .sx_sc_cls_ok
 					elseif t0 == x86_enc.XR_GP32 then
@@ -1982,10 +1982,10 @@ _ct_step_x86:
 					end
 					goto .sx_sc_not
 					.sx_sc_cls_ok:
-					t1 = mem64[a1 + x86_enc.XO_RCLS]
+					t1 = smem8[a1 + x86_enc.XO_RCLS]
 					if t0 == t1 then
-						t0 = mem64[a0 + x86_enc.XO_RNUM]
-						t1 = mem64[a1 + x86_enc.XO_RNUM]
+						t0:32 = mem8[a0 + x86_enc.XO_RNUM]
+						t1:32 = mem8[a1 + x86_enc.XO_RNUM]
 						if t0 == t1 then
 							// Self-clearing! Clear gp_taint, ptr_secret, ptr_stack, and flags_taint!
 							a0 = pctx
@@ -2007,12 +2007,12 @@ _ct_step_x86:
 			t0 = mem64[stack + frame.flag_tag]
 			if t0 == 1 then
 				a0 = mem64[stack + frame.op0]
-				t0 = mem64[a0 + x86_enc.XO_KIND]
+				t0:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t1 = mem64[a0 + x86_enc.XO_RNUM]
+					t1:32 = mem8[a0 + x86_enc.XO_RNUM]
 					if t1 == 4 then
 						a1 = mem64[stack + frame.op1]
-						t0 = mem64[a1 + x86_enc.XO_KIND]
+						t0:32 = mem8[a1 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_IMM then
 							a0 = st
 							a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
@@ -2064,12 +2064,12 @@ _ct_step_x86:
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
 				a0 = mem64[stack + frame.op0]
-				t0 = mem64[a0 + x86_enc.XO_KIND]
+				t0:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t1 = mem64[a0 + x86_enc.XO_RNUM]
+					t1:32 = mem8[a0 + x86_enc.XO_RNUM]
 					if t1 == 4 then
 						a1 = mem64[stack + frame.op1]
-						t0 = mem64[a1 + x86_enc.XO_KIND]
+						t0:32 = mem8[a1 + x86_enc.XO_KIND]
 						if t0 == x86_enc.XOP_IMM then
 							a0 = st
 							a1 = mem64[a1 + x86_enc.XO_BASE_CLS]
@@ -2568,13 +2568,13 @@ _ct_a64_read_reg:
 	do
 		let op @ abi.arg0, ct @ abi.arg1, num @ abi.arg2, ps @ abi.arg4
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-		t0 = mem64[op + a64_enc.AO_KIND]
+		t0:32 = mem16[op + a64_enc.AO_KIND]
 		if t0 ~= a64_enc.AOP_REG then
 			r0 = 0
 			r1 = 0
 			ret
 		end
-		t1 = mem64[op + a64_enc.AO_A]
+		t1:32 = mem16[op + a64_enc.AO_A]
 		if t1 == a64_enc.RCLS_SP then
 			r0 = 0
 			r1 = 2
@@ -2626,11 +2626,11 @@ _ct_a64_write_reg:
 		let op @ abi.arg0, ct @ abi.arg1, vt @ abi.arg2, pt @ abi.arg3, bit @ abi.arg4, fp_s @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		fp_s := pt
-		t0 = mem64[op + a64_enc.AO_KIND]
+		t0:32 = mem16[op + a64_enc.AO_KIND]
 		if t0 ~= a64_enc.AOP_REG then
 			ret
 		end
-		t1 = mem64[op + a64_enc.AO_A]
+		t1:32 = mem16[op + a64_enc.AO_A]
 		if t1 ~= a64_enc.RCLS_X then
 			if t1 ~= a64_enc.RCLS_W then
 				ret
@@ -2692,7 +2692,7 @@ _ct_a64_check_mem:
 			mem64[stack + frame.is_stk] = t0
 			mem64[stack + frame.eff_off] = t0
 
-			t0 = mem64[op + a64_enc.AO_KIND]
+			t0:32 = mem16[op + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_MEM then
 				// PC-relative literal load (AOP_IMM)
 				t0:32 = mem8[ct + CtState.mem_tainted]
@@ -2710,7 +2710,7 @@ _ct_a64_check_mem:
 				goto .acm_ret
 			end
 
-			t0 = mem64[op + a64_enc.AO_A]
+			t0:32 = mem16[op + a64_enc.AO_A]
 			mem64[stack + frame.mode] = t0
 			t1 = mem64[op + a64_enc.AO_B]
 			mem64[stack + frame.bnum] = t1
@@ -2756,7 +2756,7 @@ _ct_a64_check_mem:
 			end
 			goto .acm_stk
 			.acm_idx:
-			t1 = mem64[op + a64_enc.AO_D]
+			t1:32 = mem8[op + a64_enc.AO_D]
 			if t1 <u 31 then
 				a0 := t1
 				invoke _ct_bit_mask
@@ -3577,13 +3577,13 @@ _ct_step_a64:
 			.sa_addsub:
 			// Track `add/sub sp, sp, #imm`
 			a0 = mem64[stack + frame.op0]
-			t0 = mem64[a0 + a64_enc.AO_A]
+			t0:32 = mem16[a0 + a64_enc.AO_A]
 			if t0 == a64_enc.RCLS_SP then
 				a1 = mem64[stack + frame.op1]
-				t1 = mem64[a1 + a64_enc.AO_A]
+				t1:32 = mem16[a1 + a64_enc.AO_A]
 				if t1 == a64_enc.RCLS_SP then
 					a2 = mem64[stack + frame.op2]
-					t0 = mem64[a2 + a64_enc.AO_KIND]
+					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_IMM then
 						a0 = st
 						a1 = mem64[a2 + a64_enc.AO_E]
@@ -3607,9 +3607,9 @@ _ct_step_a64:
 				if nops == 3 then
 					a0 = mem64[stack + frame.op1]
 					a1 = mem64[stack + frame.op2]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
-						t1 = mem64[a1 + a64_enc.AO_KIND]
+						t1:32 = mem16[a1 + a64_enc.AO_KIND]
 						if t1 == a64_enc.AOP_REG then
 							t0 = mem64[a0 + a64_enc.AO_B]
 							t1 = mem64[a1 + a64_enc.AO_B]
@@ -3662,9 +3662,9 @@ _ct_step_a64:
 				if nops == 3 then
 					a0 = mem64[stack + frame.op1]
 					a1 = mem64[stack + frame.op2]
-					t0 = mem64[a0 + a64_enc.AO_KIND]
+					t0:32 = mem16[a0 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
-						t1 = mem64[a1 + a64_enc.AO_KIND]
+						t1:32 = mem16[a1 + a64_enc.AO_KIND]
 						if t1 == a64_enc.AOP_REG then
 							t0 = mem64[a0 + a64_enc.AO_B]
 							t1 = mem64[a1 + a64_enc.AO_B]
@@ -4269,7 +4269,7 @@ verify_ct_routine:
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
 
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_INSN then
 				a2 = mem64[r0 + sapphire.SN_ARG1]
 				if a2 ~= 0 then

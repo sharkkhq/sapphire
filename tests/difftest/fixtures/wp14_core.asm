@@ -149,15 +149,16 @@ add_stmt:
         t1 = t0
         t1 += 1
         mem64[state + sapphire.ST_STMT_LEN] = t1
+        t1 = sapphire.SN_SIZE
+        t0 *= t1
         t1 = mem64[state + sapphire.ST_STMT_ARR]
-        t0 <<= 7
         t1 += t0
-        mem64[t1 + sapphire.SN_KIND] = a0
+        mem32[t1 + sapphire.SN_KIND] = a0:32
         mem64[t1 + sapphire.SN_FILE] = a1
         mem64[t1 + sapphire.SN_LINE] = a2
         mem64[t1 + sapphire.SN_MOD] = a3
         mem64[t1 + sapphire.SN_SCOPE] = a4
-        mem64[t1 + sapphire.SN_BITS] = a5
+        mem16[t1 + sapphire.SN_BITS] = a5:32
         r0 = t1
         ret
     end

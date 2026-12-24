@@ -122,7 +122,7 @@ make_node:
 			s_file = a2
 			a0 = sapphire.EX_SIZE
 			invoke sys.alloc
-			mem64[res + sapphire.EX_KIND] = s_kind
+			mem32[res + sapphire.EX_KIND] = s_kind:32
 			mem64[res + sapphire.EX_LINE] = s_line
 			mem64[res + sapphire.EX_FILE] = s_file
 		end
@@ -174,7 +174,7 @@ make_unary:
 			a1 = a2
 			a2 = a3
 			invoke make_node
-			mem64[res + sapphire.EX_OP] = s_op
+			mem32[res + sapphire.EX_OP] = s_op:32
 			mem64[res + sapphire.EX_A] = s_sub
 		end
 		ret
@@ -324,7 +324,7 @@ parse_primary:
 			a2 = s_file
 			invoke make_node
 			u0 = mem64[stack + frame.tmp]   // rop
-			mem64[res + sapphire.EX_OP] = u0
+			mem32[res + sapphire.EX_OP] = u0:32
 			mem64[res + sapphire.EX_A] = s_pos
 			goto .ret
 
@@ -613,7 +613,7 @@ parse_unary:
 			a1 = mem64[stack + frame.line]
 			a2 = s_file
 			invoke make_node
-			mem64[res + sapphire.EX_OP] = s_op
+			mem32[res + sapphire.EX_OP] = s_op:32
 			mem64[res + sapphire.EX_A] = s_toks
 			.ret:
 		end
@@ -691,7 +691,7 @@ parse_bin:
 			t0 = mem64[stack + frame.cur_op]
 			t1 = mem64[stack + frame.lhs]
 			u0 = mem64[stack + frame.rhs]
-			mem64[res + sapphire.EX_OP] = t0
+			mem32[res + sapphire.EX_OP] = t0:32
 			mem64[res + sapphire.EX_A] = t1
 			mem64[res + sapphire.EX_B] = u0
 			goto .loop
@@ -792,7 +792,7 @@ eval:
 			r_ok = 0
 			ret
 		end
-		t0 = mem64[a0 + sapphire.EX_KIND]
+		t0:32 = mem32[a0 + sapphire.EX_KIND]
 		if t0 == sapphire.EXPR_INT then
 			t0 = -1
 			t1 = 0
@@ -811,7 +811,7 @@ eval:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l_fl: u64, r_fl: u64, comb_fl: u64, l_rsym: u64, l_rreg: u64, l_radd: u64, l_rop: u64, r_rsym: u64, r_rreg: u64, r_radd: u64, r_rop: u64), align 16
 			s_ex = a0
 			invoke clear_ev_reloc
-			u0 = mem64[s_ex + sapphire.EX_KIND]
+			u0:32 = mem32[s_ex + sapphire.EX_KIND]
 
 			if u0 == sapphire.EXPR_DOLLAR then
 				goto .ev_dollar
@@ -869,7 +869,7 @@ eval:
 				end
 				r_fl |= sapphire.EVF_ADDR | sapphire.EVF_LABEL_DEP | sapphire.EVF_UNRES
 			end
-			u0 = mem64[s_ex + sapphire.EX_OP]
+			u0:32 = mem32[s_ex + sapphire.EX_OP]
 			mem64[state + sapphire.ST_EV_ROP] = u0
 			goto .ret_ok
 			.err_nest_rel:
@@ -891,7 +891,7 @@ eval:
 			if r_ok == 0 then
 				goto .fail
 			end
-			u0 = mem64[s_ex + sapphire.EX_OP]
+			u0:32 = mem32[s_ex + sapphire.EX_OP]
 			if u0 == sapphire.TOK_PLUS then
 				goto .ret_ok
 			end
@@ -978,7 +978,7 @@ eval:
 			u0 &= sapphire.EVF_LABEL_DEP | sapphire.EVF_UNRES
 			mem64[stack + frame.comb_fl] = u0
 
-			u0 = mem64[s_ex + sapphire.EX_OP]
+			u0:32 = mem32[s_ex + sapphire.EX_OP]
 			if u0 == sapphire.TOK_PLUS then
 				goto .b_add
 			end

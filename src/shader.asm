@@ -685,7 +685,7 @@ expr_uses_binding:
 			ex = a0
 			abuf = a1
 			alen = a2
-			tmp = mem64[ex + sapphire.EX_KIND]
+			tmp:32 = mem32[ex + sapphire.EX_KIND]
 			if tmp == sapphire.EXPR_SYM then
 				a0 = mem64[ex + sapphire.EX_B]
 				if a0 == 0 then

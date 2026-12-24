@@ -19,6 +19,21 @@ echo "=== 1. ./hydro check on comprehensive Layer 1 std/ FFI surface ==="
 "$HYDRO" check tests/hydro/test_std_ffi_surface.hydro
 echo "  PASS: ./hydro check tests/hydro/test_std_ffi_surface.hydro"
 
+# A public alias and the header type in the imported contracts must agree.
+"$HYDRO" check - <<'EOF'
+import "std/alloc/buffer_vm.asm" as vb
+region text
+export function buffer_roundtrip(): i64
+	local storage: vb.VmBuffer
+	local status = vb.init(&storage, 1, 0)
+	if status ~= 0 then
+		return status
+	end
+	return vb.destroy(&storage)
+end
+end
+EOF
+
 echo "=== 2. Compile & execute Hydro FFI surface + official BLAKE3 init_keyed/init_derive_key vectors (sysv_x64 + aapcs64) ==="
 "$HYDRO" compile tests/hydro/test_std_ffi_surface.hydro -o "$TMP/ffi_mod.asm"
 

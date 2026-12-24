@@ -2,11 +2,17 @@
 pin state @ sysv_x64:r15, aapcs64:x28
 include once "tests/difftest/fixtures/wp11_env.asm" as sapphire
 include once "src/sys.asm" as sys
+include once "std/os/vm.asm" as vm
+include once "std/alloc/growth.asm" as growth
+emit vm.text
+emit growth.text
+include once "src/storage.asm" as storage
 include once "src/ieee.asm" as ieee
 include once "src/lexer.asm" as lexer
 include once "src/expr.asm" as expr
 include once "tests/difftest/fixtures/wp11/stubs_core_abi.asm" as core_abi
 include once "tests/difftest/fixtures/wp11/stubs_core_decl.asm" as core_decl
+include once "tests/difftest/fixtures/wp11/stubs_linkplan.asm" as linkplan
 include once "tests/difftest/fixtures/wp11/stubs_dbg.asm" as debug_info
 include once "tests/difftest/fixtures/wp11/stubs_frames.asm" as frames
 include once "tests/difftest/fixtures/wp11/stubs_ext.asm" as ext

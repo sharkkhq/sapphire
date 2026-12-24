@@ -202,8 +202,123 @@ CPU_FEAT_SHANI = 64
 
 ARENA_SLAB_INIT = 4 * 1024 * 1024   // 4 MiB initial bump slab (holds State + CLI/early allocs)
 ARENA_SLAB_MIN  = 8 * 1024 * 1024   // 8 MiB minimum chained slab size
-SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_size, _pad)
+SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_size, previous_slab)
 OUT_INIT_CAP    = 512 * 1024        // 512 KiB initial output buffer (dedicated mmap, doubles on demand)
+
+// ---- Package Manifest & Link Plan Records ----
+// PkgManifest (64 bytes): one per declaring sapphire.toml scope (root or package dir)
+struct PkgManifest
+	dir:           u64
+	manifest_path: u64
+	sapphire_rel:  u64
+	hydro_rel:     u64
+	parent:        i64
+	state:         u64
+	first_binding: u64
+	binding_limit: u64
+end
+assert PkgManifest.SIZE == 64
+PM_DIR      = PkgManifest.dir
+PM_PATH     = PkgManifest.manifest_path
+PM_SAPPHIRE = PkgManifest.sapphire_rel
+PM_HYDRO    = PkgManifest.hydro_rel
+PM_PARENT   = PkgManifest.parent
+PM_STATE    = PkgManifest.state
+PM_FIRST    = PkgManifest.first_binding
+PM_LIMIT    = PkgManifest.binding_limit
+PM_SIZE     = PkgManifest.SIZE
+
+// LinkRoot (48 bytes): one entry-symbol root of a link plan
+struct LinkRoot
+	mod_idx:      u64
+	sym_name:     u64
+	file:         u64
+	line:         u64
+	resolved_sym: i64
+	seq:          u64
+end
+assert LinkRoot.SIZE == 48
+LR_MOD      = LinkRoot.mod_idx
+LR_NAME     = LinkRoot.sym_name
+LR_FILE     = LinkRoot.file
+LR_LINE     = LinkRoot.line
+LR_SYM      = LinkRoot.resolved_sym
+LR_SEQ      = LinkRoot.seq
+LR_SIZE     = LinkRoot.SIZE
+
+// LinkItem (112 bytes): one planned region and its first inclusion edge
+struct LinkItem
+	rid:       u64
+	mod_idx:   u64
+	parent:    i64
+	root_idx:  u64
+	ref_file:  u64
+	ref_line:  u64
+	ref_sym:   u64
+	from_sym:  u64
+	dup_hits:  u64
+	class:     u64
+	explicit:  u64
+	emitted:   u64
+	seq:       u64
+	_pad:      u64
+end
+assert LinkItem.SIZE == 112
+LI_RID      = LinkItem.rid
+LI_MOD      = LinkItem.mod_idx
+LI_PARENT   = LinkItem.parent
+LI_ROOT     = LinkItem.root_idx
+LI_REF_FILE = LinkItem.ref_file
+LI_REF_LINE = LinkItem.ref_line
+LI_REF_SYM  = LinkItem.ref_sym
+LI_FROM_SYM = LinkItem.from_sym
+LI_DUP      = LinkItem.dup_hits
+LI_CLASS    = LinkItem.class
+LI_EXPLICIT = LinkItem.explicit
+LI_EMITTED  = LinkItem.emitted
+LI_SEQ      = LinkItem.seq
+LI_SIZE     = LinkItem.SIZE
+
+// LinkPlan (96 bytes): named image plan created by `link <root> as <name>`
+struct LinkPlan
+	name:         u64
+	file:         u64
+	line:         u64
+	built:        u64
+	failed:       u64
+	roots:        u64
+	root_len:     u64
+	root_cap:     u64
+	items:        u64
+	item_len:     u64
+	item_cap:     u64
+	path_scratch: u64
+end
+assert LinkPlan.SIZE == 96
+LP_NAME    = LinkPlan.name
+LP_FILE    = LinkPlan.file
+LP_LINE    = LinkPlan.line
+LP_BUILT   = LinkPlan.built
+LP_FAILED  = LinkPlan.failed
+LP_ROOTS   = LinkPlan.roots
+LP_ROOT_LEN = LinkPlan.root_len
+LP_ROOT_CAP = LinkPlan.root_cap
+LP_ITEMS   = LinkPlan.items
+LP_ITEM_LEN = LinkPlan.item_len
+LP_ITEM_CAP = LinkPlan.item_cap
+LP_CHAIN   = LinkPlan.path_scratch
+LP_SIZE    = LinkPlan.SIZE
+
+// link plan section classes (LinkItem.class)
+LINK_CLS_TEXT   = 1
+LINK_CLS_RODATA = 2
+LINK_CLS_DATA   = 3
+LINK_CLS_BSS    = 4
+
+// package manifest states
+PM_ST_NEW     = 0
+PM_ST_LOADING = 1
+PM_ST_LOADED  = 2
 
 // ---- Global State Struct (pointed to by x28) ----
 struct State
@@ -352,10 +467,6 @@ struct State
 	lex_scratch_cap: u64
 	lex_scratch1:    u64
 	lex_scratch1_cap: u64
-	lex_scratch2:    u64
-	lex_scratch2_cap: u64
-	lex_scratch3:    u64
-	lex_scratch3_cap: u64
 	do_scratch:      u64
 	do_scratch_cap:  u64
 	embed_src:       u64
@@ -429,10 +540,19 @@ struct State
 	bin_len:         u64
 	bin_cap:         u64
 	chk_max_steps:   u64
+	pkg_manifests:   u64
+	pkg_manifest_len: u64
+	pkg_manifest_cap: u64
+	cur_pkg_manifest: u64
+	cur_import_line: u64
+	link_plans:      u64
+	link_len:        u64
+	link_cap:        u64
+	link_report_path: u64
 end
-assert State.SIZE == 1776
+assert State.SIZE == 1816
 assert (State.SIZE & 7) == 0
-assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
+assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
 ALC_FILE  = 0
@@ -597,10 +717,6 @@ ST_LEX_SCRATCH      = State.lex_scratch
 ST_LEX_SCRATCH_CAP  = State.lex_scratch_cap
 ST_LEX_SCRATCH1     = State.lex_scratch1
 ST_LEX_SCRATCH1_CAP = State.lex_scratch1_cap
-ST_LEX_SCRATCH2     = State.lex_scratch2
-ST_LEX_SCRATCH2_CAP = State.lex_scratch2_cap
-ST_LEX_SCRATCH3     = State.lex_scratch3
-ST_LEX_SCRATCH3_CAP = State.lex_scratch3_cap
 ST_DO_SCRATCH       = State.do_scratch
 ST_DO_SCRATCH_CAP   = State.do_scratch_cap
 ST_EMBED_SRC       = State.embed_src
@@ -665,6 +781,15 @@ ST_BIN_TBL         = State.bin_tbl
 ST_BIN_LEN         = State.bin_len
 ST_BIN_CAP         = State.bin_cap
 ST_CHK_MAX_STEPS   = State.chk_max_steps
+ST_PKG_MANIFESTS   = State.pkg_manifests
+ST_PKG_MANIFEST_LEN = State.pkg_manifest_len
+ST_PKG_MANIFEST_CAP = State.pkg_manifest_cap
+ST_CUR_PKG_MANIFEST = State.cur_pkg_manifest
+ST_CUR_IMPORT_LINE = State.cur_import_line
+ST_LINK_PLANS      = State.link_plans
+ST_LINK_LEN        = State.link_len
+ST_LINK_CAP        = State.link_cap
+ST_LINK_REPORT_PATH = State.link_report_path
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1088,21 +1213,20 @@ EXPR_PRIV_SYM = ExprKind.PRIV_SYM
 EXPR_RELOC    = ExprKind.RELOC
 
 struct Expr
-	kind: u64
+	kind: u32
+	op:   u32
 	line: u64
-	lo:   u64
-	hi:   u64
+	// Literals and private symbol IDs never have child pointers.
 	a:    u64
 	b:    u64
-	op:   u64
 	file: u64
 end
-assert Expr.SIZE == 64
+assert Expr.SIZE == 40
 
 EX_KIND = Expr.kind
 EX_LINE = Expr.line
-EX_LO   = Expr.lo
-EX_HI   = Expr.hi
+EX_LO   = Expr.a
+EX_HI   = Expr.b
 EX_A    = Expr.a
 EX_B    = Expr.b
 EX_OP   = Expr.op
@@ -1237,12 +1361,13 @@ STMT_INSN     = StmtKind.INSN
 STMT_EMIT_REG = StmtKind.EMIT_REG
 
 struct Stmt
-	kind:     u64
+	kind:     u32
+	bits:     u16
+	sugar:    u16
 	file:     u64
 	line:     u64
 	mod_id:   u64
 	scope:    u64
-	bits:     u64
 	offset:   u64
 	size_b:   u64
 	arg1:     u64
@@ -1250,12 +1375,11 @@ struct Stmt
 	arg3:     u64
 	src_reg:  u64
 	frame_id: u64
-	sugar:    u64
 	mech_call: u64
 	exp_id:   u64
 	flags:    u64
 end
-assert Stmt.SIZE == 136
+assert Stmt.SIZE == 120
 
 SN_KIND     = Stmt.kind
 SN_FILE     = Stmt.file

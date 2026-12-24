@@ -28,7 +28,7 @@ Inherits root `AGENTS.md`. Rules below govern compiler development in `src/`.
 - In `ext.asm`, every portable op that clobbers registers or returns (`invoke`, `sys_trap`, native arms) must call `al_clear(ctx)` to preserve `aapcs64` alias-clobber tracking.
 - Run `./sapphire check --target <abi> --failures-only --contracts src/sapphire.asm` **one target per invocation** (`sysv_x64`, `aapcs64`, `darwin_a64`); use `--only <sym> --json` for fast single-routine iteration (~15 ms on 4.5 MiB via raw-byte `do..end` skipping) and `-` for stdin snippets.
 - Append new `struct State` fields at the **end** of `src/state.asm` (re-export `ST_*` in `src/sapphire.asm` & `src/os_ruby.asm`, and reset in `src/fix.asm` trial state); guard tail-`State` reads in `sys.asm`/`core*.asm`/`lexer.asm` against compact `difftest` stubs (`ST_OUT_BUF != 0` or `cur_file == "-"`).
-- `ST_INTERN_TBL`, `ST_SYM_HT`, `ST_LOC_HT`, `ST_MOD_ALIAS_HT`, and `ST_CT_HT` are dynamically grown (zero caps), and `ST_LEX_SCRATCH` pools 4 reusable `mmap_anon` buffers freed at the end of `core_emit.assemble_file`.
+- `ST_INTERN_TBL`, `ST_SYM_HT`, `ST_LOC_HT`, `ST_MOD_ALIAS_HT`, and `ST_CT_HT` are dynamically grown (zero caps), and `ST_LEX_SCRATCH` retains two idle `mmap_anon` buffers (source and tokens), released before layout or on compilation teardown. Moving arrays use `src/storage.asm`: keep indices across growth and never retain pointers into consumed regions.
 - Grep `tests/difftest/` before renaming internal `src/` labels or adding cross-module calls, and keep `tests/difftest/wp_contracts.json` + frozen reference stubs in lockstep.
 
 ## Verification

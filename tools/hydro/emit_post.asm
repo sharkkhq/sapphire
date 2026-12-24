@@ -2499,6 +2499,8 @@ func:
         ret
     end
 
+include once "emit_exports.asm"
+
 contract import_decl
     inputs    abi.arg0, state
     outputs   none
@@ -2517,6 +2519,13 @@ import_decl:
             invoke sys.out_cstr
             s_ptr = mem64[s_np + defs.AstNode.ptr]
             s_len = mem64[s_np + defs.AstNode.len]
+            a0 = mem64[state + defs.State.graph]
+            if a0 ~= 0 then
+                a0 := s_ptr
+                a1 := s_len
+                invoke graph.emit_path
+                goto .path_done
+            end
             // Direct .hydro import emits `import "<stem>.asm" as <alias>` for Sapphire separate compilation
             if s_len >=u 6 then
                 a0 := s_ptr
@@ -2569,6 +2578,12 @@ import_decl:
                 invoke sys.out_u64
             end
             invoke sys.out_nl
+			a0 = mem32[s_np + defs.AstNode.flags]
+			a0 &= defs.NFLG_EXPORT
+			if a0 ~= 0 then
+				a0 := s_np
+				invoke emit_exports.aliases
+			end
         end
         ret
     end
@@ -4151,6 +4166,15 @@ emit_provenance:
 				addr_stack @a2, frame.tool_dig
 				invoke sys.hash_blake3
 			else
+				t0 = mem64[state + defs.State.graph]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.tool_dig
+					a1 := t0
+					a1 += defs.Graph.tool_digest
+					a2 = 32
+					invoke interop.copy_bytes
+					goto .tool_ready
+				end
 				addr_stack @a0, frame.ebuf
 				a1 = 512
 				invoke sys.readlink_exe
@@ -4166,6 +4190,7 @@ emit_provenance:
 				end
 			end
 
+		.tool_ready:
 			// Line 1: // @hydro-provenance v1
 			addr.near @a0, codegen.s_prov_hdr
 			invoke sys.out_cstr
@@ -4210,9 +4235,26 @@ emit_provenance:
 			invoke sys.out_nl
 
 			// Prepare normalized std_dir, root_dir, and 8 KiB path scratch in arena
-			movi @a0, 4096
+			t0 = mem64[state + defs.State.graph]
+			if t0 ~= 0 then
+				r0 = mem64[t0 + defs.Graph.prov_scratch]
+				if r0 ~= 0 then
+					goto .have_scratch
+				end
+			end
+			movi @a0, 16384
 			invoke sys.alloc
+			t0 = mem64[state + defs.State.graph]
+			if t0 ~= 0 then
+				mem64[t0 + defs.Graph.prov_scratch] = r0
+			end
+		.have_scratch:
 			mem64[stack + frame.std_buf] = r0
+			t0 = 4096
+			r0 += t0
+			mem64[stack + frame.root_buf] = r0
+			r0 += t0
+			mem64[stack + frame.scratch] = r0
 			t0 = 0
 			mem64[stack + frame.std_len] = t0
 			a1 = mem64[state + defs.State.std_dir]
@@ -4222,9 +4264,6 @@ emit_provenance:
 				mem64[stack + frame.std_len] = r0
 			end
 
-			movi @a0, 4096
-			invoke sys.alloc
-			mem64[stack + frame.root_buf] = r0
 			t0 = 0
 			mem64[stack + frame.root_dlen] = t0
 			a1 = mem64[state + defs.State.src_path]
@@ -4243,11 +4282,11 @@ emit_provenance:
 				end
 			end
 
-			movi @a0, 8192
-			invoke sys.alloc
-			mem64[stack + frame.scratch] = r0
-
-			// Hash root .hydro source bytes
+			// A refresh uses the already verified module digest and version.
+			t0 = mem64[stack + frame.root_node]
+			if t0 == 0 then
+				goto .collect_inputs
+			end
 			a0 = mem64[state + defs.State.src_ptr]
 			a1 = mem64[state + defs.State.src_len]
 			if a0 ~= 0 then
@@ -4255,6 +4294,7 @@ emit_provenance:
 				invoke sys.hash_blake3
 			end
 
+		.collect_inputs:
 			// Collect root .hydro + all mod_cache entries into ProvEntry[1 + mod_cache_cnt]
 			s_cnt = mem64[state + defs.State.mod_cache_cnt]
 			s_cnt += 1
@@ -4276,11 +4316,18 @@ emit_provenance:
 			t0 = defs.MOD_KIND_HYDRO
 			mem32[s_arr + defs.ProvEntry.kind] = t0:32
 			a0 = mem64[stack + frame.root_node]
-			invoke parser.node_ptr
-			t0 = mem64[r0 + defs.AstNode.val]
+			if a0 == 0 then
+				t1 = mem64[state + defs.State.graph]
+				t1 = mem64[t1 + defs.Graph.refresh]
+				t0 = mem64[t1 + defs.ModCacheEntry.packed_ver]
+				t1 = mem64[t1 + defs.ModCacheEntry.hash_ptr]
+			else
+				invoke parser.node_ptr
+				t0 = mem64[r0 + defs.AstNode.val]
+				addr_stack @t1, frame.root_dig
+			end
 			mem64[s_arr + defs.ProvEntry.packed_ver] = t0
-			addr_stack @t0, frame.root_dig
-			mem64[s_arr + defs.ProvEntry.hash_ptr] = t0
+			mem64[s_arr + defs.ProvEntry.hash_ptr] = t1
 
 			// Entries 1..mod_cache_cnt: transitive .hydro and .asm imports (skip shadow-only probes)
 			s_cnt = 1
@@ -4502,36 +4549,29 @@ _di_word_cont:
         ret
     end
 
-// _di_scan_alias(buf, len, alias_ptr, alias_len, skip_s, skip_e) -> ret0=1 if `<alias>.` appears outside skipped line/comments/strings
-contract _di_scan_alias
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+// Index dotted prefixes once, before in-place compaction invalidates output slices.
+contract _di_used_symbols
+	inputs state, abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
 end
 align 4
-_di_scan_alias:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
-        let s_buf @ abi.s0, s_len @ abi.s1, s_ap @ abi.s2, s_an @ abi.s3, s_pos @ abi.s4
-        let t0 @ abi.t0, t1 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(skip_s: u64, skip_e: u64, in_bc: u64, wstart: u64, wlen: u64), align 16
-            s_buf := a0
-            s_len := a1
-            s_ap := a2
-            s_an := a3
-            mem64[stack + frame.skip_s] = a4
-            mem64[stack + frame.skip_e] = a5
-            s_pos = 0
-            t0 = 0
-            mem64[stack + frame.in_bc] = t0
-            while s_pos <u s_len do
-                t0 = mem64[stack + frame.skip_s]
-                if s_pos == t0 then
-                    t0 = mem64[stack + frame.skip_e]
-                    s_pos := t0
-                    continue
-                end
+_di_used_symbols:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let s_buf @ abi.s0, s_len @ abi.s1, used @ abi.s2, s_pos @ abi.s4
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s4, locals(in_bc: u64, wstart: u64), align 16
+			s_buf := a0
+			s_len := a1
+			a0 = mem64[state + defs.State.sym_cnt]
+			invoke sys.alloc
+			used := r0
+			s_pos = 0
+			t0 = 0
+			mem64[stack + frame.in_bc] = t0
+			while s_pos <u s_len do
                 t0 = mem8[s_buf + s_pos]
                 if t0 == 10 then
                     s_pos += 1
@@ -4659,49 +4699,34 @@ _di_scan_alias:
                         end
                         s_pos += 1
                     end
-                    t0 = s_pos
-                    t1 = mem64[stack + frame.wstart]
-                    t0 -= t1
-                    mem64[stack + frame.wlen] = t0
-                    if t0 == s_an then
-                        if s_pos <u s_len then
-                            t0 = mem8[s_buf + s_pos]
-                            if t0 == 46 then
-                                // Reject middle segments of dotted paths like `foo.S.SIZE`
-                                t1 = mem64[stack + frame.wstart]
-                                if t1 >u 0 then
-                                    t1 -= 1
-                                    t0 = mem8[s_buf + t1]
-                                    if t0 == 46 then
-                                        continue
-                                    end
-                                end
-                                t1 = 0
-                                while t1 <u s_an do
-                                    t0 = mem64[stack + frame.wstart]
-                                    t0 += t1
-                                    t0 = mem8[s_buf + t0]
-                                    a0 := s_ap
-                                    a0 += t1
-                                    a0 = mem8[a0]
-                                    if t0 ~= a0 then
-                                        break
-                                    end
-                                    t1 += 1
-                                end
-                                if t1 == s_an then
-                                    r0 = 1
-                                    goto .dsa_done
-                                end
-                            end
-                        end
-                    end
-                    continue
-                end
-                s_pos += 1
-            end
-            r0 = 0
-        .dsa_done:
+					if s_pos >=u s_len then
+						break
+					end
+					t0 = mem8[s_buf + s_pos]
+					if t0 ~= '.' then
+						continue
+					end
+					t1 = mem64[stack + frame.wstart]
+					a0 := s_buf
+					a0 += t1
+					if t1 ~= 0 then
+						t0 = mem8[a0 - 1]
+						if t0 == '.' then
+							continue
+						end
+					end
+					a1 := s_pos
+					a1 -= t1
+					invoke sema.lookup_sym
+					if r0 ~= 0 then
+						t0 = 1
+						mem8[used + r0] = t0
+					end
+					continue
+				end
+				s_pos += 1
+			end
+			r0 := used
         end
         ret
     end
@@ -4715,13 +4740,14 @@ end
 align 4
 prune_dead_imports:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_buf @ abi.s0, s_len @ abi.s1, s_ls @ abi.s2, s_wp @ abi.s3, s_rp @ abi.s4
         let t0 @ abi.t0, t1 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line_next: u64, line_len: u64, is_imp: u64, alias_s: u64, alias_n: u64, pos: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line_next: u64, line_len: u64, is_imp: u64, alias_s: u64, alias_n: u64, pos: u64, used: u64), align 16
             s_buf = mem64[state + defs.State.out_buf]
             s_len = mem64[state + defs.State.out_len]
             s_ls = 0
+			mem64[stack + frame.used] = s_ls
             s_wp = 0
             while s_ls <u s_len do
                 s_rp := s_ls
@@ -4829,18 +4855,25 @@ prune_dead_imports:
                 end
                 t0 = mem64[stack + frame.is_imp]
                 if t0 ~= 0 then
-                    a0 = s_buf
-                    a1 = s_len
-                    a2 = mem64[stack + frame.alias_s]
-                    a2 += s_buf
-                    a3 = mem64[stack + frame.alias_n]
-                    a4 = s_wp
-                    a5 = mem64[stack + frame.line_next]
-                    invoke _di_scan_alias
-                    if r0 == 0 then
-                        s_ls = mem64[stack + frame.line_next]
-                        continue
-                    end
+					t0 = mem64[stack + frame.used]
+					if t0 == 0 then
+						a0 := s_buf
+						a1 := s_len
+						invoke _di_used_symbols
+						mem64[stack + frame.used] = r0
+					end
+					a0 = mem64[stack + frame.alias_s]
+					a0 += s_buf
+					a1 = mem64[stack + frame.alias_n]
+					invoke sema.lookup_sym
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.used]
+						t0 = mem8[t0 + r0]
+						if t0 == 0 then
+							s_ls = mem64[stack + frame.line_next]
+							continue
+						end
+					end
                 end
                 if s_wp ~= s_ls then
                     t0 = s_ls

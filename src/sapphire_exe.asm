@@ -5,6 +5,7 @@
 pin state @ sysv_x64:r15, aapcs64:x28
 export _start
 
+import "std/alloc/growth.asm" as growth
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as gpu_ir3
 import "std/gpu/adreno/ir3_v2.asm" as gpu_ir3_2
@@ -77,6 +78,8 @@ _start:
 align 4
 include once "os_ruby.asm" as sys
 include once "os_ruby.asm" as sapphire
+include once "os_ruby.asm" as vm
+include once "storage.asm"
 align 4
 include once "cli.asm"
 align 4
@@ -96,7 +99,10 @@ include once "core_decl.asm"
 align 4
 include once "core_abi.asm"
 align 4
+include once "linkplan.asm"
+align 4
 include once "shader.asm" as shdr
+emit growth.text
 emit shir.text
 emit gpu_ir3.text
 emit gpu_ir3_2.text

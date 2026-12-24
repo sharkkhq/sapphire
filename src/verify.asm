@@ -1125,21 +1125,21 @@ _pc_resolve_br_target:
 				ops *= t1
 				ops += ins
 				ops += a64_enc.AI_OPS
-				t0 = mem64[ops + a64_enc.AO_KIND]
+				t0:32 = mem16[ops + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_IMM then
 					r0 = -1
 					goto .rbt_ret
 				end
 				a1 = mem64[ops + a64_enc.AO_E]
 			else
-				t1 = mem64[ins + x86_enc.XI_NOPS]
+				t1:32 = mem8[ins + x86_enc.XI_NOPS]
 				if t1 ~= 1 then
 					r0 = -1
 					goto .rbt_ret
 				end
 				ops = ins
 				ops += x86_enc.XI_OPS
-				t0 = mem64[ops + x86_enc.XO_KIND]
+				t0:32 = mem8[ops + x86_enc.XO_KIND]
 				if t0 ~= x86_enc.XOP_IMM then
 					r0 = -1
 					goto .rbt_ret
@@ -1178,7 +1178,7 @@ _pc_classify_stmt:
 			a0 = sidx
 			invoke core.stmt_ptr
 			st = r0
-			t0 = mem64[st + sapphire.SN_KIND]
+			t0:32 = mem32[st + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				r0 = verify_isa.STEP_NEXT
 				r1 = nxt
@@ -2816,7 +2816,7 @@ _pc_insn_write_mask:
 			t0 = 0
 			mem64[stack + frame.wmem] = t0
 
-			t0 = mem64[st + sapphire.SN_KIND]
+			t0:32 = mem32[st + sapphire.SN_KIND]
 			if t0 ~= sapphire.STMT_INSN then
 				r0 = 0
 				r1 = 0
@@ -2920,7 +2920,7 @@ _pc_insn_write_mask:
 				invoke sys.strcaseeq
 				if r0 ~= 0 then
 					a2 = mem64[stack + frame.ops]
-					t0 = mem64[a2 + a64_enc.AO_KIND]
+					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						t1 = mem64[a2 + a64_enc.AO_B]
 						if t1 <u 31 then
@@ -2933,7 +2933,7 @@ _pc_insn_write_mask:
 						end
 					end
 					a2 += a64_enc.AO_SIZE
-					t0 = mem64[a2 + a64_enc.AO_KIND]
+					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
 						t1 = mem64[a2 + a64_enc.AO_B]
 						if t1 <u 31 then
@@ -2952,9 +2952,9 @@ _pc_insn_write_mask:
 				t0 = mem64[stack + frame.nops]
 				if t0 >=u 1 then
 					a2 = mem64[stack + frame.ops]
-					t0 = mem64[a2 + a64_enc.AO_KIND]
+					t0:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t0 == a64_enc.AOP_REG then
-						t0 = mem64[a2 + a64_enc.AO_A]
+						t0:32 = mem16[a2 + a64_enc.AO_A]
 						t1 = mem64[a2 + a64_enc.AO_B]
 						if t0 == a64_enc.RCLS_SP then
 							t1 = 31
@@ -2985,9 +2985,9 @@ _pc_insn_write_mask:
 					a2 *= a1
 					t1 = mem64[stack + frame.ops]
 					a2 += t1
-					t1 = mem64[a2 + a64_enc.AO_KIND]
+					t1:32 = mem16[a2 + a64_enc.AO_KIND]
 					if t1 == a64_enc.AOP_MEM then
-						t1 = mem64[a2 + a64_enc.AO_A]
+						t1:32 = mem16[a2 + a64_enc.AO_A]
 						if t1 == a64_enc.AMEM_PRE then
 							t1 = mem64[a2 + a64_enc.AO_B]
 							a0 = 1
@@ -3013,7 +3013,7 @@ _pc_insn_write_mask:
 
 			// x86-64 write mask
 			mnem = mem64[ins + x86_enc.XI_MNEM]
-			t0 = mem64[ins + x86_enc.XI_NOPS]
+			t0:32 = mem8[ins + x86_enc.XI_NOPS]
 			mem64[stack + frame.nops] = t0
 			t1 = ins
 			t1 += x86_enc.XI_OPS
@@ -3094,10 +3094,10 @@ _pc_insn_write_mask:
 			t0 = mem64[stack + frame.nops]
 			if t0 >=u 1 then
 				a2 = mem64[stack + frame.ops]
-				t0 = mem64[a2 + x86_enc.XO_KIND]
+				t0:32 = mem8[a2 + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
-					t1 = mem64[a2 + x86_enc.XO_RNUM]
-					t0 = mem64[a2 + x86_enc.XO_RCLS]
+					t1:32 = mem8[a2 + x86_enc.XO_RNUM]
+					t0 = smem8[a2 + x86_enc.XO_RCLS]
 					if t0 == x86_enc.XR_GP8H then
 						t1 -= 4
 					end
@@ -3859,7 +3859,7 @@ _pc_ct_reaches:
 			a0 = t0
 			invoke core.stmt_ptr
 			mem64[stack + frame.st] = r0
-			t0 = mem64[r0 + sapphire.SN_KIND]
+			t0:32 = mem32[r0 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_LABEL then
 				// Stop at next top-level routine label (SYM_LABEL, not local/private)
 				a0 = mem64[r0 + sapphire.SN_ARG1]
@@ -3881,7 +3881,7 @@ _pc_ct_reaches:
 							t1 = mem64[a0 + a64_enc.AI_NOPS]
 							if t1 == 1 then
 								a0 += a64_enc.AI_OPS
-								t1 = mem64[a0 + a64_enc.AO_KIND]
+								t1:32 = mem16[a0 + a64_enc.AO_KIND]
 								if t1 == a64_enc.AOP_IMM then
 									a1 = mem64[a0 + a64_enc.AO_E]
 									a0 = a2
@@ -3890,10 +3890,10 @@ _pc_ct_reaches:
 								end
 							end
 						else
-							t1 = mem64[a0 + x86_enc.XI_NOPS]
+							t1:32 = mem8[a0 + x86_enc.XI_NOPS]
 							if t1 == 1 then
 								a0 += x86_enc.XI_OPS
-								t1 = mem64[a0 + x86_enc.XO_KIND]
+								t1:32 = mem8[a0 + x86_enc.XO_KIND]
 								if t1 == x86_enc.XOP_IMM then
 									a1 = mem64[a0 + x86_enc.XO_BASE_CLS]
 									a0 = a2
@@ -3979,18 +3979,18 @@ _pc_handle_call:
 					goto .hc_uncon
 				end
 				a0 += a64_enc.AI_OPS
-				t1 = mem64[a0 + a64_enc.AO_KIND]
+				t1:32 = mem16[a0 + a64_enc.AO_KIND]
 				if t1 ~= a64_enc.AOP_IMM then
 					goto .hc_uncon
 				end
 				a1 = mem64[a0 + a64_enc.AO_E]
 			else
-				t1 = mem64[a0 + x86_enc.XI_NOPS]
+				t1:32 = mem8[a0 + x86_enc.XI_NOPS]
 				if t1 ~= 1 then
 					goto .hc_uncon
 				end
 				a0 += x86_enc.XI_OPS
-				t1 = mem64[a0 + x86_enc.XO_KIND]
+				t1:32 = mem8[a0 + x86_enc.XO_KIND]
 				if t1 ~= x86_enc.XOP_IMM then
 					goto .hc_uncon
 				end
@@ -6562,6 +6562,7 @@ run_prove_cmd:
 			if r0 ~= 0 then
 				rc = 1
 			end
+			invoke storage.release_compilation
 			ti += 1
 			goto .rpc_lp
 

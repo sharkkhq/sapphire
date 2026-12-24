@@ -25,6 +25,7 @@ SCOPE_INIT_CAP  = 256                   // initial lexical scope stack entries (
 INC_INIT_CAP    = 16                    // initial -I/--include directory entries (doubles on demand)
 SCOPE_CLOSED    = 0xffffffff            // u32 sentinel for closed/module-member Sym.scope
 MAX_PARSE_DEPTH = 128                   // stack-safety recursion guard for pathological nesting
+IMPORT_PATH_BYTES = 4032                // resolver scratch including the trailing NUL
 MAX_IMPORT_DEPTH = 64                   // stack-safety guard for pathological import chains
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
@@ -99,6 +100,41 @@ struct InlFrame, layout=c
 	val:      u64[16]   // +128 128 bytes: imm / reg_idx / e_slot / l_slot
 end
 assert InlFrame.SIZE == 256
+
+struct SourceDigest, layout=c
+	content: u8[32]
+	interface_key: u8[32]
+end
+
+struct Graph, layout=c
+	enabled: u64
+	executable: u64
+	directory: ptr
+	bypass: u64
+	explain: u64
+	prune: u64
+	binary: ptr
+	host_path: ptr
+	report: ptr
+	cwd: ptr
+	base: ptr
+	output: ptr
+	edges: ptr
+	nodes: ptr
+	current: ptr
+	compiled: u64
+	reused: u64
+	compiler: ptr
+	temp_suffix: ptr
+	surface_start: ptr
+	refresh: ptr
+	prov_scratch: ptr
+	closure: ptr
+	generation: u64
+	has_assembly: u64
+	tool_digest: u8[32]
+	config: u8[32]
+end
 
 // ---- Global Compiler State (pinned in `state` @ sysv_x64:r15, aapcs64:x28) ----
 struct State, layout=c
@@ -196,6 +232,13 @@ struct State, layout=c
     cur_fn_xargs_max: u64  // max u64 pack entries for >6-param calls in current function
     dep_path:        u64   // -MF <path> Make depfile output path (0 = disabled)
     dep_target:      u64   // -MT <target> override Make depfile target name (0 = use out_path)
+    plan_path:       u64   // --plan <path> deterministic JSON compile plan output (0 = disabled)
+    graph:           u64   // Graph for graph compilation only
+    parent_depth:    u64   // accessible ancestors above the invocation directory
+    pkg_manifests:   u64   // cached parsed PkgManifest linked list head
+    imp_chain:       u64   // active import chain linked list head (for diagnostics)
+    reexp_seq:       u64   // per-module counter for synthetic export-from import aliases
+    priv_mods:       u64   // per-module private top-level symbol table (for export-from diagnostics)
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----

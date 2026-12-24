@@ -14,7 +14,7 @@ make clean-hydro    # Remove ./hydro binary, depfile, and build/hydro
 ## CLI
 
 ```bash
-./hydro compile <in.hydro> [-o|--output <out.asm>] [-t|--target portable|aapcs64|sysv_x64|darwin_a64]
+./hydro compile <in.hydro> [-o|--output <out.asm>] [-t|--target portable|aapcs64|sysv_x64|darwin_a64] [-MF <depfile>] [--plan <file.json>]
 ./hydro check   <in.hydro>
 ./hydro lex     <in.hydro> [-o|--output <out>]
 ./hydro parse   <in.hydro> [-o|--output <out>]
@@ -22,6 +22,56 @@ make clean-hydro    # Remove ./hydro binary, depfile, and build/hydro
 ```
 
 Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to `portable` (emitting portable Sapphire `.asm` accepted by `sapphire build` on `aapcs64`, `darwin_a64`, and `sysv_x64`).
+
+## Compilation plan
+
+Keep project configuration in `sapphire.toml`. Use `--plan` for a machine-readable JSON record of a successful compile, or `-MF` for Make dependencies. Both can be requested together. A plan requires a named input and `-o`; use UTF-8 paths and distinct files for all outputs.
+
+```sh
+./hydro compile main.hydro -t sysv_x64 -o main.asm --plan main.json
+```
+
+For a module that imports `types.hydro`, the version 1 record looks like this:
+
+```json
+{"version":1,"target":"sysv_x64","root":"main.hydro","output":"main.asm","inputs":["main.hydro","types.hydro"]}
+```
+
+`inputs` lists the root first, then active transitive Hydro and assembly inputs in compiler discovery order, once per path. A type-only dependency can appear even if no assembly import survives lowering. This is one compilation, not a topological build order, link plan or cache key. Paths depend on the invocation; use the same working directory and arguments for repeatable output. Use `-S` to pin the standard library path when comparing different compiler installations. Outputs are written in order (assembly, optional depfile, plan), not as an atomic group. A late error can leave earlier outputs or a previous plan on disk. Consume them only on exit status zero.
+
+## Module graphs (native compiler)
+
+```sh
+./hydro compile app/main.hydro --graph -t sysv_x64 --plan graph.json
+```
+
+`compile --graph` and `build` automatically reuse `.cache/hydro/<target>/<root-hash>/` under the working directory. The hash is BLAKE3 of the normalized source path relative to that directory. Changing the executable name does not move the cache. `compile` defaults to `portable`, so specify the same target as `build` to share artifacts. Use `--plan` to find the generated paths or `--out-dir build/x64` for a fixed location per root and target. In the latter case, import `build/x64/main.asm` from a custom Sapphire root. Each resolved Hydro dependency gets a sibling `<BLAKE3 of root-relative source path>.asm`; handwritten assembly stays in place and is referenced relative to the build directory. No per-library include flags or precompiled Hydro inputs are needed. Placement is still the assembly root's responsibility. `--graph` does not accept `-o` or Make depfiles.
+
+Version 1 `kind: "graph"` JSON lists `target`, `root`, the `manifests` consulted and `modules` in resolver order. Every module has `source`; Hydro modules also have `output` and direct semantic `imports`. These are not necessarily runtime edges. The compiler checks source interfaces even on a warm build. It generates assembly dependency-first. Each `.asm.key` stores BLAKE3 fingerprints for all inputs, code generation and the output artifact. Keys include the compiler binary, target, reproducibility mode, ordered include directories, resolved module paths, source bytes and dependency keys.
+
+In pure Hydro graphs, an imported function body discarded by the parser (for example, a `noinline` body) can change without regenerating caller code. Retained bodies, declarations, source locations after omitted bodies and clobber flags remain part of the transitive interface. On an interface hit, Hydro verifies the cached assembly and rewrites its provenance from current inputs. Graphs with assembly inputs use full dependency keys. `--explain` distinguishes hits, provenance refreshes and misses. Refreshed modules count as reused; `--no-cache` regenerates all entries.
+
+Writers lock the build directory and publish each file by sibling rename, with the plan last. A failure may leave complete dependency outputs or an older plan. Only consume the tree after a successful command. Keep inputs stable while building. Remove the dedicated tree to discard obsolete outputs and records.
+
+## Linux executables
+
+```sh
+./hydro build app/main.hydro -o app-cli
+```
+
+Declare a single entry in the root source, for example:
+
+```hydro
+region text
+	export function main(argc: u64, argv: **const u8, envp: **const u8): i64
+		return argc as i64
+	end
+end
+```
+
+`sysv_x64` and `aapcs64` use `std/host_exe.asm`. The argument and environment arrays are NUL-terminated vectors of pointers into process startup storage, valid for the program's lifetime. `argc` includes the executable name. Linux reports the low eight bits of the returned status to the parent. No C runtime or system linker is needed.
+
+On Linux, `build` defaults to the compiler's native ABI. Use `-t sysv_x64` or `-t aapcs64` to cross-compile. The driver keeps `host.asm`, `main.asm` and library artifacts in the graph cache (use `--out-dir app-cli.hydro-build` for the previous layout). The root uses `link app.main as image`, emits code and constants before page-aligned writable data, then places zero-filled BSS. Hydro invokes `sapphire` next to the compiler or `./sapphire`, forwarding the selected target, standard library and optional `--prune`. Graph cache options work as for `compile --graph`; Sapphire always assembles the final image. Custom startup and layouts still use `compile` and a handwritten root.
 
 ## Layout
 

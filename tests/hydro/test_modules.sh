@@ -497,6 +497,51 @@ EOF
 "$HYDRO" check "$TMP/m3/main.hydro" >/dev/null
 echo "  PASS: 'hydro check main.hydro' resolved direct .hydro diamond with zero .asm files"
 
+# Type-only dependencies stay in the plan even when absent from emitted assembly.
+python3 - "$HYDRO" "$TMP/m3" <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+hydro, directory = sys.argv[1:]
+root = Path(directory) / 'main.hydro'
+output = root.with_name('out "quoted"\\\x01.asm')
+plan = root.with_suffix('.json')
+depfile = root.with_suffix('.d')
+args = ['compile', root, '-o', output, '--reproducible']
+subprocess.run([hydro, *args], check=True)
+original = output.read_bytes()
+for target in ('portable', 'sysv_x64', 'aapcs64'):
+    flags = [] if target == 'portable' else ['-t', target]
+    command = [hydro, *args, *flags, '--plan', plan]
+    subprocess.run([*command, '-MF', depfile], check=True)
+    first = plan.read_bytes()
+    inputs = [str(root), str(root.with_name('a.hydro')), str(root.with_name('b.hydro'))]
+    assert json.loads(first) == dict(version=1, target=target, root=str(root), output=str(output), inputs=inputs)
+    assert depfile.read_text().split(': ', 1)[1].split() == inputs
+    if not flags:
+        assert output.read_bytes() == original
+    subprocess.run([hydro, *args, *flags, f'--plan={plan}'], check=True)
+    assert plan.read_bytes() == first
+
+plan.unlink()
+output.unlink()
+alias = root.with_name('alias.json')
+alias.symlink_to(root)
+source = root.read_bytes()
+result = subprocess.run([hydro, *args, '--plan', alias], capture_output=True)
+assert result.returncode == 1 and b'--plan' in result.stderr and root.read_bytes() == source
+for bad in (['compile', root, '--plan', plan], ['compile', '-', '-o', output, '--plan', plan],
+            ['check', root, '--plan', plan], [*args, '--plan'], [*args, '--plan', output],
+            [*args, '--plan', plan, '--plan', plan], [*args, '--plan=-'],
+            ['compile', root, '-o', bytes(output) + b'\xff', '--plan', plan],
+            [*args, '--plan', directory + '/./a.hydro'], [*args, '--plan', plan, '-MF', plan],
+            [*args, '--plan', directory], ['compile', root.with_name('missing.hydro'), '-o', output, '--plan', plan]):
+    result = subprocess.run([hydro, *bad], input=b'', capture_output=True)
+    assert result.returncode == 1 and result.stderr and not plan.exists(), bad
+PY
+
 # 3b. Separate compilation of a.hydro, b.hydro, main.hydro (byte-identical across x64 & a64 hosts)
 run_hydro_both "$TMP/m3/a.hydro" "$TMP/m3/a.asm"
 run_hydro_both "$TMP/m3/b.hydro" "$TMP/m3/b.asm"

@@ -103,6 +103,14 @@ contract read_file
 	stack_net 0
 end
 
+// Ruby isolates writes in out_dir_cap; it exposes no filesystem inode.
+contract plan_destination_ok
+	inputs state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract write_file
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -695,6 +703,20 @@ read_file:
 		ret
 	end
 
+plan_destination_ok:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0
+		frame save abi.lr, align 16
+			a0 = mem64[state + defs.State.plan_path]
+			a1 = 1
+			invoke _resolve_cap_path
+			if result ~= 0 then
+				result = 1
+			end
+		end
+		ret
+	end
+
 // write_file(arg0=path, arg1=buf, arg2=len) -> ret0=1 on success, 0 on failure
 write_file:
 	do
@@ -786,7 +808,14 @@ readlink_exe:
 
 // ---- Sandbox Stubs for `hydro test` OS Seam Parity ----
 
+// The working directory capability is the root of the accessible tree.
+contract parent_depth
+	outputs abi.ret0
+	clobbers flags
+	stack_net 0
+end
 align 4
+parent_depth:
 is_dir:
 	do
 		let r0 @ abi.ret0

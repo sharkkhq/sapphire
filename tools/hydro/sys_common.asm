@@ -751,18 +751,17 @@ grow_out:
 			if t0 <u s_len then
 				goto .ovf
 			end
-			s_ncap := s_ocap
-			if s_ncap == 0 then
-				movi @s_ncap, defs.OUT_INIT_CAP
+			a0 = s_ocap
+			if a0 == 0 then
+				movi @a0, defs.OUT_INIT_CAP
 			end
-			while s_ncap <u t0 do
-				a1 := s_ncap
-				a1 <<= 1
-				if a1 <=u s_ncap then
-					goto .ovf
-				end
-				s_ncap := a1
+			a1 = t0
+			a2 = 1
+			invoke growth.next_capacity
+			if r0 == 0 then
+				goto .ovf
 			end
+			s_ncap = r0
 			a0 := s_ncap
 			invoke sys.mmap_anon
 			s_new := r0
@@ -995,7 +994,18 @@ out_json_str:
 					a1 = 2
 					invoke out_bytes
 				else
-					a0 = ' '
+					// Remaining C0 control bytes: \u00XX
+					addr.near @a0, .s_je_u00
+					a1 = 4
+					invoke out_bytes
+					a0 := chr
+					a0 >>= 4
+					a0 += '0'
+					invoke out_ch
+					addr.near @a1, .s_je_hex
+					a0 := chr
+					a0 &= 15
+					a0 = mem8[a1 + a0]
 					invoke out_ch
 				end
 				idx += 1
@@ -1018,6 +1028,8 @@ out_json_str:
 .s_je_n:    byte "\\n"
 .s_je_r:    byte "\\r"
 .s_je_t:    byte "\\t"
+.s_je_hex:  byte "0123456789abcdef"
+.s_je_u00:  byte "\\u00"
 
 align 4
 // out_json_cstr(arg0=cstr_or_0)

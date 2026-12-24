@@ -1298,7 +1298,7 @@ parse_vreg_suffix:
 			end
 			.pvs_set_arr:
 			t0 = mem64[stack + frame.arr]
-			mem64[op + a64_enc.AO_C] = t0
+			mem16[op + a64_enc.AO_C] = t0:32
 			t1 = mem64[stack + frame.pos]
 			t1 += 2
 			mem64[pos_ptr] = t1
@@ -1395,11 +1395,11 @@ parse_vreg_suffix:
 			t0 += 1
 			mem64[pos_ptr] = t0
 			t0 = 1
-			mem64[op + a64_enc.AO_D] = t0
+			mem8[op + a64_enc.AO_D] = t0:32
 			t0 = mem64[stack + frame.lsz]
 			mem64[op + a64_enc.AO_E] = t0
 			t0 = mem64[stack + frame.lidx]
-			mem64[op + a64_enc.AO_F] = t0
+			mem8[op + a64_enc.AO_F] = t0:32
 			r0 = 1
 			goto .pvs_ret
 
@@ -1744,33 +1744,33 @@ parse_vlist:
 			t0 += 1
 			mem64[pos_ptr] = t0
 			t0 = a64_enc.AOP_VLIST
-			mem64[op + a64_enc.AO_KIND] = t0
+			mem16[op + a64_enc.AO_KIND] = t0:32
 			t0 = mem64[stack + frame.first_num]
-			mem64[op + a64_enc.AO_A] = t0
+			mem16[op + a64_enc.AO_A] = t0:32
 			t0 = mem64[stack + frame.count]
 			mem64[op + a64_enc.AO_B] = t0
 			t0 = 0
-			mem64[op + a64_enc.AO_C] = t0
+			mem16[op + a64_enc.AO_C] = t0:32
 			t0 = 1
-			mem64[op + a64_enc.AO_D] = t0
+			mem8[op + a64_enc.AO_D] = t0:32
 			t0 = mem64[stack + frame.first_lsz]
 			mem64[op + a64_enc.AO_E] = t0
 			t0 = mem64[stack + frame.lidx]
-			mem64[op + a64_enc.AO_F] = t0
+			mem8[op + a64_enc.AO_F] = t0:32
 			r0 = 1
 			goto .vl_ret
 
 			.vl_arr_done:
 			t0 = a64_enc.AOP_VLIST
-			mem64[op + a64_enc.AO_KIND] = t0
+			mem16[op + a64_enc.AO_KIND] = t0:32
 			t0 = mem64[stack + frame.first_num]
-			mem64[op + a64_enc.AO_A] = t0
+			mem16[op + a64_enc.AO_A] = t0:32
 			t0 = mem64[stack + frame.count]
 			mem64[op + a64_enc.AO_B] = t0
 			t0 = mem64[stack + frame.first_arr]
-			mem64[op + a64_enc.AO_C] = t0
+			mem16[op + a64_enc.AO_C] = t0:32
 			t0 = 0
-			mem64[op + a64_enc.AO_D] = t0
+			mem8[op + a64_enc.AO_D] = t0:32
 			r0 = 1
 			goto .vl_ret
 
@@ -1904,15 +1904,15 @@ enc_ldst_fp:
 			if a0 == 0 then
 				goto .chk_a2
 			end
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .chk_a2
 			end
-			a4 = mem64[o1 + a64_enc.AO_KIND]
+			a4:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_IMM then
 				goto .chk_a2
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 <s a64_enc.RCLS_S then
 				goto .chk_a2
 			end
@@ -2002,15 +2002,15 @@ enc_ldst_fp:
 			if nops ~= 2 then
 				goto .chk_a3
 			end
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .chk_a3
 			end
-			a4 = mem64[o1 + a64_enc.AO_KIND]
+			a4:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_MEM then
 				goto .chk_a3
 			end
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke is_fp_scalar
 			a0 := r0
 			if a0 == 0 then
@@ -2059,7 +2059,7 @@ enc_ldst_fp:
 			end
 			.a2_go:
 			// Compute sz(x8), opc(x9), shift(x10) from reg class
-			a4 = mem64[o0 + a64_enc.AO_A]
+			a4:32 = mem16[o0 + a64_enc.AO_A]
 			if a4 == a64_enc.RCLS_Q then
 				goto .a2_q
 			end
@@ -2081,7 +2081,7 @@ enc_ldst_fp:
 			mem64[stack + frame.r10] = t0
 			.a2_mode:
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r11] = t0
 			if t0 == a64_enc.AMEM_REG then
 				goto .a2_reg
@@ -2360,7 +2360,7 @@ enc_ldst_fp:
 			if t0 ~= 0 then
 				goto .h_unsup
 			end
-			a4 = mem64[o1 + a64_enc.AO_C]
+			a4:32 = mem16[o1 + a64_enc.AO_C]
 			if a4 == a64_enc.RCLS_X then
 				t0 = 1
 				mem64[stack + frame.r12] = t0
@@ -2373,7 +2373,7 @@ enc_ldst_fp:
 			t0 = 0
 			mem64[stack + frame.r14] = t0
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r15] = t0
 			if t0 ~= 0 then
 				goto .a2_reg_mod
@@ -2483,7 +2483,7 @@ enc_ldst_fp:
 			t0 = 1
 			mem64[stack + frame.r14] = t0
 			.a2_reg_emit:
-			a4 = mem64[o1 + a64_enc.AO_D]
+			a4:32 = mem8[o1 + a64_enc.AO_D]
 			a5 = mem64[o1 + a64_enc.AO_B]
 			t0 = o0
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -2516,23 +2516,23 @@ enc_ldst_fp:
 			if nops ~= 3 then
 				goto .chk_a4
 			end
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .chk_a4
 			end
-			a4 = mem64[o1 + a64_enc.AO_KIND]
+			a4:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .chk_a4
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 ~= a64_enc.AOP_MEM then
 				goto .chk_a4
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
 			t1 := t0
 			if a5 ~= t1 then
@@ -2586,7 +2586,7 @@ enc_ldst_fp:
 			end
 			.a3_go:
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r8] = t0
 			if t0 == a64_enc.AMEM_REG then
 				goto .h_unsup
@@ -2605,7 +2605,7 @@ enc_ldst_fp:
 			end
 			.a3_nt_ok:
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r9] = t0
 			t0 -= a64_enc.RCLS_S
 			mem64[stack + frame.r9] = t0
@@ -2753,11 +2753,11 @@ enc_ldst_fp:
 			if nops ~= 2 then
 				goto .h_not
 			end
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_VLIST then
 				goto .h_not
 			end
-			a4 = mem64[o1 + a64_enc.AO_KIND]
+			a4:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_MEM then
 				goto .h_not
 			end
@@ -2782,12 +2782,12 @@ enc_ldst_fp:
 			if t0 ~= 0 then
 				goto .a4_repl
 			end
-			a4 = mem64[o0 + a64_enc.AO_D]
+			a4:32 = mem8[o0 + a64_enc.AO_D]
 			if a4 ~= 0 then
 				goto .a4_lane
 			end
 			// --- Multiple structures: ld1..4 / st1..4 ---
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			a0 := r0
 			if a0 == 0 then
@@ -2836,10 +2836,10 @@ enc_ldst_fp:
 			t0 = mem64[t0 + a64_enc.AO_B]
 			mem64[stack + frame.r12] = t0
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r13] = t0
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r14] = t0
 			if t0 ~= a64_enc.AMEM_OFF then
 				goto .a4_post
@@ -2971,7 +2971,7 @@ enc_ldst_fp:
 			goto .h_ok
 			// --- Replicate: ld1r..ld4r ---
 			.a4_repl:
-			a4 = mem64[o0 + a64_enc.AO_D]
+			a4:32 = mem8[o0 + a64_enc.AO_D]
 			if a4 ~= 0 then
 				goto .h_unsup
 			end
@@ -2982,7 +2982,7 @@ enc_ldst_fp:
 			if t0 ~= t1 then
 				goto .h_unsup
 			end
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			a0 := r0
 			if a0 == 0 then
@@ -3025,7 +3025,7 @@ enc_ldst_fp:
 			t1 <<= 5
 			t0 |= t1
 			mem64[stack + frame.r8] = t0
-			a4 = mem64[o0 + a64_enc.AO_A]
+			a4:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = mem64[stack + frame.r8]
 			t0 |= a4
 			mem64[stack + frame.r8] = t0
@@ -3052,7 +3052,7 @@ enc_ldst_fp:
 			t0 = mem64[t0 + a64_enc.AO_E]
 			mem64[stack + frame.r11] = t0
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r12] = t0
 			// Compute Q(x4), op21(x5), S(x6), size(x7)
 			t0 = mem64[stack + frame.r11]
@@ -3160,7 +3160,7 @@ enc_ldst_fp:
 			t1 <<= 5
 			t0 |= t1
 			mem64[stack + frame.r8] = t0
-			a4 = mem64[o0 + a64_enc.AO_A]
+			a4:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = mem64[stack + frame.r8]
 			t0 |= a4
 			mem64[stack + frame.r8] = t0
@@ -3176,7 +3176,7 @@ enc_ldst_fp:
 			.a4_0d_mode:
 			// Shared addressing mode finish for 0x0D replicate & single-lane (x8=base, x9=exp_imm)
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r14] = t0
 			if t0 ~= a64_enc.AMEM_OFF then
 				goto .a4_0d_post
@@ -3294,30 +3294,30 @@ enc_scalar_fp3:
 			if nops ~= 3 then
 				goto .chk_b2
 			end
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .chk_b2
 			end
-			a4 = mem64[o1 + a64_enc.AO_KIND]
+			a4:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .chk_b2
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 ~= a64_enc.AOP_REG then
 				goto .chk_b2
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
 			t1 := t0
 			if a5 ~= t1 then
 				goto .chk_b1_3diff
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
 			t1 := t0
 			if a5 ~= t1 then
@@ -3366,7 +3366,7 @@ enc_scalar_fp3:
 			goto .h_ok
 			.chk_b1_simd:
 			// Scalar AdvSIMD 3-same (integer t_si3 & FP t_sf3)
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 <s a64_enc.RCLS_B then
 				goto .chk_b2
 			end
@@ -3552,7 +3552,7 @@ enc_scalar_fp3:
 			.chk_b1_3diff:
 			// Scalar 3-different: sqdmlal/sqdmlsl/sqdmull s, h, h (sz=1) or d, s, s (sz=2)
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -3630,16 +3630,16 @@ enc_scalar_fp3:
 			if nops ~= 4 then
 				goto .h_not
 			end
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_not
 			end
-			a4 = mem64[o1 + a64_enc.AO_KIND]
+			a4:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_not
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 == a64_enc.AOP_IMM then
 				goto .chk_b6_ccmp
@@ -3648,12 +3648,12 @@ enc_scalar_fp3:
 				goto .h_not
 			end
 			t0 = mem64[stack + frame.r25]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 ~= a64_enc.AOP_REG then
 				goto .chk_b6
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			a0 = a5
 			invoke fp_ftype
 			a0 := r0
@@ -3661,21 +3661,21 @@ enc_scalar_fp3:
 				goto .h_not
 			end
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
 			t1 := t0
 			if a5 ~= t1 then
 				goto .h_not
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
 			t1 := t0
 			if a5 ~= t1 then
 				goto .h_not
 			end
 			t0 = mem64[stack + frame.r25]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
 			t1 := t0
 			if a5 ~= t1 then
@@ -3718,7 +3718,7 @@ enc_scalar_fp3:
 				goto .h_not
 			end
 			.b2_go:
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke fp_ftype
 			a0 := r0
 			mem64[stack + frame.r6] = a0
@@ -3774,7 +3774,7 @@ enc_scalar_fp3:
 			if a0 == 0 then
 				goto .h_not
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			a0 = a5
 			invoke fp_ftype
 			a0 := r0
@@ -3783,14 +3783,14 @@ enc_scalar_fp3:
 			end
 			mem64[stack + frame.r6] = a0
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			t1 := t0
 			if a5 ~= t1 then
 				goto .h_not
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			t1 := t0
 			if a5 ~= t1 then
@@ -3807,7 +3807,7 @@ enc_scalar_fp3:
 			t1 <<= 16
 			a2 |= t1
 			t0 = mem64[stack + frame.r25]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			t1 := t0
 			t1 <<= 12
@@ -3827,7 +3827,7 @@ enc_scalar_fp3:
 			// ==== B6b. fccmp / fccmpe h/s/d, h/s/d, #nzcv, cond ====
 			.chk_b6_ccmp:
 			t0 = mem64[stack + frame.r25]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 ~= a64_enc.AOP_COND then
 				goto .h_not
@@ -3851,7 +3851,7 @@ enc_scalar_fp3:
 				goto .h_not
 			end
 			.b6c_go:
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			a0 = a5
 			invoke fp_ftype
 			a0 := r0
@@ -3859,7 +3859,7 @@ enc_scalar_fp3:
 				goto .h_unsup
 			end
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r6] = t0
 			t1 := t0
 			if a5 ~= t1 then
@@ -3880,7 +3880,7 @@ enc_scalar_fp3:
 				goto .h_unsup
 			end
 			mem64[stack + frame.sp0] = a0
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke fp_ftype
 			a0 := r0
 			mem64[stack + frame.r6] = a0
@@ -3897,7 +3897,7 @@ enc_scalar_fp3:
 			t1 <<= 16
 			a2 |= t1
 			t0 = mem64[stack + frame.r25]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			t1 := t0
 			t1 <<= 12
@@ -3952,13 +3952,13 @@ enc_scalar_fp2:
 			if nops ~= 2 then
 				goto .h_not
 			end
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_not
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			mem64[stack + frame.r6] = t0
 			// B3: 1-src scalar FP (same S/D class)
 			if t0 ~= a64_enc.AOP_REG then
@@ -3979,12 +3979,12 @@ enc_scalar_fp2:
 			if a0 == 0 then
 				goto .b3_chk_sha1h
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_H then
 				goto .h_unsup
 			end
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			if t0 ~= a64_enc.RCLS_S then
 				goto .h_unsup
@@ -4005,12 +4005,12 @@ enc_scalar_fp2:
 			if a0 == 0 then
 				goto .b3_not_sha1h
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_S then
 				goto .h_unsup
 			end
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			if t0 ~= a64_enc.RCLS_S then
 				goto .h_unsup
@@ -4025,9 +4025,9 @@ enc_scalar_fp2:
 			goto .h_ok
 			.b3_not_sha1h:
 			// Check scalar 2-reg misc for B/H/S/D (same-size sqabs/sqneg/suqadd/usqadd + narrowing sqxtn/uqxtn/sqxtun/fcvtxn)
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			if a5 <s a64_enc.RCLS_B then
 				goto .chk_b7_gp
@@ -4080,7 +4080,7 @@ enc_scalar_fp2:
 			if a0 ~= 0 then
 				goto .b3_s2i_go
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			a0 = a5
 			invoke fp_ftype
 			a0 := r0
@@ -4089,7 +4089,7 @@ enc_scalar_fp2:
 			end
 			goto .b3_sd_same
 			.b3_s2i_go:
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = a5
 			t0 -= a64_enc.RCLS_B
 			mem64[stack + frame.r27] = t0
@@ -4210,7 +4210,7 @@ enc_scalar_fp2:
 			if a0 == 0 then
 				goto .chk_b5_reg
 			end
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke fp_ftype
 			a0 := r0
 			mem64[stack + frame.r8] = a0
@@ -4272,7 +4272,7 @@ enc_scalar_fp2:
 				goto .b5_scvt_go
 			end
 			// Scalar AdvSIMD abs/neg d, d
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_D then
 				goto .h_not
 			end
@@ -4310,7 +4310,7 @@ enc_scalar_fp2:
 			a2 |= t1
 			goto .h_ok
 			.b5_scvt_go:
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			a4 = a1
 			a4 >>= 16
 			a4 &= 0x1
@@ -4383,7 +4383,7 @@ enc_scalar_fp2:
 			a2 |= t1
 			goto .h_ok
 			.b5_reg_go:
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke fp_ftype
 			a0 := r0
 			mem64[stack + frame.r8] = a0
@@ -4408,9 +4408,9 @@ enc_scalar_fp2:
 			goto .h_ok
 			.chk_b4:
 			// fcvt h/s/d, h/s/d (all 6 distinct pairs: S=0, D=1, H=3)
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			t1 := t0
 			if a5 == t1 then
@@ -4472,9 +4472,9 @@ enc_scalar_fp2:
 			goto .h_ok
 			.chk_b7_gp:
 			// B7: fmov GP<->FP (incl. top-half v.d[1]), B8: scvtf/ucvtf/fcvt*
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			a0 = mnem
 			addr.near @a1, m_fmov
@@ -4553,7 +4553,7 @@ enc_scalar_fp2:
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_not
 			end
-			a4 = mem64[o1 + a64_enc.AO_D]
+			a4:32 = mem8[o1 + a64_enc.AO_D]
 			if a4 == 0 then
 				goto .h_unsup
 			end
@@ -4561,7 +4561,7 @@ enc_scalar_fp2:
 			if a4 ~= 3 then
 				goto .h_unsup
 			end
-			a4 = mem64[o1 + a64_enc.AO_F]
+			a4:32 = mem8[o1 + a64_enc.AO_F]
 			if a4 ~= 1 then
 				goto .h_unsup
 			end
@@ -4582,7 +4582,7 @@ enc_scalar_fp2:
 			if t0 ~= a64_enc.RCLS_X then
 				goto .h_not
 			end
-			a4 = mem64[o0 + a64_enc.AO_D]
+			a4:32 = mem8[o0 + a64_enc.AO_D]
 			if a4 == 0 then
 				goto .h_unsup
 			end
@@ -4590,7 +4590,7 @@ enc_scalar_fp2:
 			if a4 ~= 3 then
 				goto .h_unsup
 			end
-			a4 = mem64[o0 + a64_enc.AO_F]
+			a4:32 = mem8[o0 + a64_enc.AO_F]
 			if a4 ~= 1 then
 				goto .h_unsup
 			end
@@ -4617,12 +4617,12 @@ enc_scalar_fp2:
 			if a0 == 0 then
 				goto .b8_not_js
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_W then
 				goto .h_unsup
 			end
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			mem64[stack + frame.r7] = t0
 			if t0 ~= a64_enc.RCLS_D then
 				goto .h_unsup
@@ -4666,20 +4666,20 @@ enc_scalar_fp2:
 			end
 			mem64[stack + frame.r26] = a1
 			.b8_f2i:
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke a64_enc.is_zr_gp
 			a0 := r0
 			if a0 == 0 then
 				goto .h_not
 			end
-			a0 = mem64[o1 + a64_enc.AO_A]
+			a0:32 = mem16[o1 + a64_enc.AO_A]
 			invoke fp_ftype
 			a0 := r0
 			if a0 <s 0 then
 				goto .h_not
 			end
 			mem64[stack + frame.r9] = a0
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 == a64_enc.RCLS_X then
 				t0 = 1
 				mem64[stack + frame.r8] = t0
@@ -4705,20 +4705,20 @@ enc_scalar_fp2:
 			a2 |= a4
 			goto .h_ok
 			.b8_i2f:
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke fp_ftype
 			a0 := r0
 			if a0 <s 0 then
 				goto .h_not
 			end
 			mem64[stack + frame.r9] = a0
-			a0 = mem64[o1 + a64_enc.AO_A]
+			a0:32 = mem16[o1 + a64_enc.AO_A]
 			invoke a64_enc.is_zr_gp
 			a0 := r0
 			if a0 == 0 then
 				goto .h_not
 			end
-			a5 = mem64[o1 + a64_enc.AO_A]
+			a5:32 = mem16[o1 + a64_enc.AO_A]
 			if a5 == a64_enc.RCLS_X then
 				t0 = 1
 				mem64[stack + frame.r8] = t0
@@ -4778,7 +4778,7 @@ enc_scalar_fp2:
 			end
 			// B7b: fmov h/s/d, #imm8
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			mem64[stack + frame.r6] = t0
 			if t0 == a64_enc.AOP_FIMM then
 				goto .b7_fimm
@@ -4808,7 +4808,7 @@ enc_scalar_fp2:
 			a0 := r0
 			goto .b7_enc8
 			.b7_fimm:
-			a0 = mem64[o1 + a64_enc.AO_A]
+			a0 = mem64[o1 + a64_enc.AO_FLOAT]
 			.b7_enc8:
 			invoke ieee.encode_fp_imm8
 			a0 := r0
@@ -4817,7 +4817,7 @@ enc_scalar_fp2:
 				goto .h_unsup
 			end
 			mem64[stack + frame.sp0] = a1
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke fp_ftype
 			a0 := r0
 			mem64[stack + frame.r8] = a0
@@ -4838,13 +4838,13 @@ enc_scalar_fp2:
 			goto .h_ok
 			.b5_z:
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			mem64[stack + frame.r6] = t0
 			if t0 ~= a64_enc.AOP_FIMM then
 				goto .b5_z_int
 			end
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0 = mem64[t0 + a64_enc.AO_FLOAT]
 			mem64[stack + frame.r7] = t0
 			if t0 ~= 0 then
 				goto .h_unsup
@@ -4866,7 +4866,7 @@ enc_scalar_fp2:
 				goto .h_unsup
 			end
 			.b5_z_emit:
-			a0 = mem64[o0 + a64_enc.AO_A]
+			a0:32 = mem16[o0 + a64_enc.AO_A]
 			invoke fp_ftype
 			a0 := r0
 			mem64[stack + frame.r8] = a0
@@ -4919,31 +4919,31 @@ enc_vec_3same:
 			o2 = o1
 			o2 += a64_enc.AO_SIZE
 
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .chk_c3_sc
 			end
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
-			t0 = mem64[o2 + a64_enc.AO_A]
+			t0:32 = mem16[o2 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
 			// Indexed vector 3-op is handled by enc_vec_elem
-			t0 = mem64[o2 + a64_enc.AO_D]
+			t0:32 = mem8[o2 + a64_enc.AO_D]
 			if t0 ~= 0 then
 				goto .h_not
 			end
-			t0 = mem64[o0 + a64_enc.AO_C]
+			t0:32 = mem16[o0 + a64_enc.AO_C]
 			mem64[stack + frame.arr0] = t0
 			if t0 == 0 then
 				goto .h_unsup
 			end
-			t1 = mem64[o1 + a64_enc.AO_C]
+			t1:32 = mem16[o1 + a64_enc.AO_C]
 			mem64[stack + frame.arr1] = t1
-			a4 = mem64[o2 + a64_enc.AO_C]
+			a4:32 = mem16[o2 + a64_enc.AO_C]
 			mem64[stack + frame.arr2] = a4
 			if t0 ~= t1 then
 				goto .chk_c2_diff
@@ -5419,11 +5419,11 @@ enc_vec_3same:
 
 			// C3s. Scalar by element & Crypto 3-op (sha1c/p/m, sha256h/h2, sha512h/h2)
 			.chk_c3_sc:
-			t0 = mem64[o2 + a64_enc.AO_A]
+			t0:32 = mem16[o2 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
-			t0 = mem64[o2 + a64_enc.AO_D]
+			t0:32 = mem8[o2 + a64_enc.AO_D]
 			if t0 ~= 0 then
 				goto .c3s_el_go
 			end
@@ -5441,14 +5441,14 @@ enc_vec_3same:
 			t0 = a1
 			t0 >>= 32
 			t0 &= 0xff
-			t1 = mem64[o1 + a64_enc.AO_A]
+			t1:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 ~= t1 then
 				goto .h_unsup
 			end
 			t0 = a1
 			t0 >>= 40
 			t0 &= 0xff
-			t1 = mem64[o2 + a64_enc.AO_C]
+			t1:32 = mem16[o2 + a64_enc.AO_C]
 			if t0 ~= t1 then
 				goto .h_unsup
 			end
@@ -5458,7 +5458,7 @@ enc_vec_3same:
 			goto .pack_v3
 
 			.c3s_el_go:
-			t1 = mem64[o1 + a64_enc.AO_A]
+			t1:32 = mem16[o1 + a64_enc.AO_A]
 			if a5 ~= t1 then
 				goto .c3s_long
 			end
@@ -5476,7 +5476,7 @@ enc_vec_3same:
 				goto .c3s_fp_go
 			end
 			.c3s_int:
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 <s a64_enc.RCLS_H then
 				goto .h_unsup
 			end
@@ -5514,7 +5514,7 @@ enc_vec_3same:
 			mem64[stack + frame.desc] = r1
 
 			.c3s_hs_go:
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			t0 -= a64_enc.RCLS_B
 			mem64[stack + frame.sz] = t0
 			t1 = mem64[o2 + a64_enc.AO_E]
@@ -5527,7 +5527,7 @@ enc_vec_3same:
 			goto .c3s_idx_s
 
 			.c3s_fp_go:
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			t1 = mem64[o2 + a64_enc.AO_E]
 			if a5 == a64_enc.RCLS_H then
 				if t1 ~= 1 then
@@ -5545,7 +5545,7 @@ enc_vec_3same:
 				mem64[stack + frame.sz] = t0
 				t0 = 0
 				mem64[stack + frame.l] = t0
-				t0 = mem64[o2 + a64_enc.AO_F]
+				t0:32 = mem8[o2 + a64_enc.AO_F]
 				t0 &= 1
 				mem64[stack + frame.h] = t0
 				t0 = mem64[o2 + a64_enc.AO_B]
@@ -5563,7 +5563,7 @@ enc_vec_3same:
 			t0 = 2
 			mem64[stack + frame.sz] = t0
 			.c3s_idx_s:
-			t0 = mem64[o2 + a64_enc.AO_F]
+			t0:32 = mem8[o2 + a64_enc.AO_F]
 			t1 = t0
 			t1 &= 1
 			mem64[stack + frame.l] = t1
@@ -5585,7 +5585,7 @@ enc_vec_3same:
 			end
 			t0 &= 15
 			mem64[stack + frame.rm4] = t0
-			t0 = mem64[o2 + a64_enc.AO_F]
+			t0:32 = mem8[o2 + a64_enc.AO_F]
 			t1 = t0
 			t1 &= 1
 			mem64[stack + frame.m] = t1
@@ -5674,10 +5674,10 @@ enc_vec_elem:
 			mem64[stack + frame.r24] = t0
 			.do_c3:
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -5786,7 +5786,7 @@ enc_vec_elem:
 				goto .h_unsup
 			end
 			.c3_int:
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			a0 := r0
 			if a0 == 0 then
@@ -5802,7 +5802,7 @@ enc_vec_elem:
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r8] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -5852,13 +5852,13 @@ enc_vec_elem:
 			goto .c3_emit_all
 			.c3_fp:
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_E]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r8] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -6022,8 +6022,8 @@ enc_vec_elem:
 				goto .c3l_std
 			end
 			// Check bfmlalb/bfmlalt (4s, 8h, v0..v15.h[0..7])
-			a4 = mem64[o0 + a64_enc.AO_C]
-			a5 = mem64[o1 + a64_enc.AO_C]
+			a4:32 = mem16[o0 + a64_enc.AO_C]
+			a5:32 = mem16[o1 + a64_enc.AO_C]
 			if a4 ~= a64_enc.ARR_4S then
 				goto .c3l_chk_fhm
 			end
@@ -6050,7 +6050,7 @@ enc_vec_elem:
 			end
 			.c3l_bfmla_go:
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r8] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -6136,7 +6136,7 @@ enc_vec_elem:
 			end
 			.c3l_fhm_go:
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r8] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -6163,8 +6163,8 @@ enc_vec_elem:
 			goto .c3_emit_all
 			.c3l_dot4b:
 			// sdot/udot/usdot/sudot v.2s/4s, v.8b/16b, v0..v31.4b[0..3]
-			a4 = mem64[o0 + a64_enc.AO_C]
-			a5 = mem64[o1 + a64_enc.AO_C]
+			a4:32 = mem16[o0 + a64_enc.AO_C]
+			a5:32 = mem16[o1 + a64_enc.AO_C]
 			if a4 == a64_enc.ARR_2S then
 				goto .c3l_d4_q0
 			end
@@ -6226,7 +6226,7 @@ enc_vec_elem:
 			end
 			.c3l_d4_go:
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r8] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -6255,8 +6255,8 @@ enc_vec_elem:
 			if a0 == 0 then
 				goto .h_unsup
 			end
-			a4 = mem64[o0 + a64_enc.AO_C]
-			a5 = mem64[o1 + a64_enc.AO_C]
+			a4:32 = mem16[o0 + a64_enc.AO_C]
+			a5:32 = mem16[o1 + a64_enc.AO_C]
 			if a4 == a64_enc.ARR_2S then
 				goto .c3l_bf_q0
 			end
@@ -6325,7 +6325,7 @@ enc_vec_elem:
 			mem64[stack + frame.r26] = t0
 			t0 = mem64[stack + frame.r10]
 			mem64[stack + frame.sp0] = t0
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			a0 := r0
 			if a0 == 0 then
@@ -6335,7 +6335,7 @@ enc_vec_elem:
 				goto .c3l_fail
 			end
 			mem64[stack + frame.r11] = a2
-			a0 = mem64[o1 + a64_enc.AO_C]
+			a0:32 = mem16[o1 + a64_enc.AO_C]
 			invoke vec_arr_info
 			a0 := r0
 			t0 = mem64[stack + frame.sp0]
@@ -6362,7 +6362,7 @@ enc_vec_elem:
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r8] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -6428,23 +6428,23 @@ enc_vec_shift_cmp:
 			o2 = o1
 			o2 += a64_enc.AO_SIZE
 
-			a4 = mem64[o2 + a64_enc.AO_KIND]
+			a4:32 = mem16[o2 + a64_enc.AO_KIND]
 			if a4 == a64_enc.AOP_FIMM then
 				goto .chk_c5_fp0
 			end
 			if a4 ~= a64_enc.AOP_IMM then
 				goto .h_unsup
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .chk_b8_fix
 			end
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
-			t0 = mem64[o0 + a64_enc.AO_C]
-			t1 = mem64[o1 + a64_enc.AO_C]
+			t0:32 = mem16[o0 + a64_enc.AO_C]
+			t1:32 = mem16[o1 + a64_enc.AO_C]
 			if t0 ~= t1 then
 				goto .chk_c5_diff
 			end
@@ -6468,16 +6468,16 @@ enc_vec_shift_cmp:
 			goto .chk_c5_fp0_try
 
 			.chk_c5_fp0:
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .chk_b8_sfp0
 			end
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
-			t0 = mem64[o0 + a64_enc.AO_C]
-			t1 = mem64[o1 + a64_enc.AO_C]
+			t0:32 = mem16[o0 + a64_enc.AO_C]
+			t1:32 = mem16[o1 + a64_enc.AO_C]
 			if t0 ~= t1 then
 				goto .h_unsup
 			end
@@ -6494,14 +6494,14 @@ enc_vec_shift_cmp:
 			addr.near @a1, t_fcm0
 			invoke lookup_tbl
 			if r0 == 0 then
-				a4 = mem64[o2 + a64_enc.AO_KIND]
+				a4:32 = mem16[o2 + a64_enc.AO_KIND]
 				if a4 == a64_enc.AOP_IMM then
 					goto .chk_c6
 				end
 				goto .h_unsup
 			end
 			mem64[stack + frame.desc] = r1
-			t0 = mem64[o0 + a64_enc.AO_C]
+			t0:32 = mem16[o0 + a64_enc.AO_C]
 			if t0 == a64_enc.ARR_4H then
 				goto .c5_fp0_chk
 			end
@@ -6518,9 +6518,9 @@ enc_vec_shift_cmp:
 				goto .h_unsup
 			end
 			.c5_fp0_chk:
-			a4 = mem64[o2 + a64_enc.AO_KIND]
+			a4:32 = mem16[o2 + a64_enc.AO_KIND]
 			if a4 == a64_enc.AOP_FIMM then
-				t0 = mem64[o2 + a64_enc.AO_A]
+				t0 = mem64[o2 + a64_enc.AO_FLOAT]
 				if t0 ~= 0 then
 					goto .h_unsup
 				end
@@ -6542,7 +6542,7 @@ enc_vec_shift_cmp:
 			a4 &= 1
 			a5 = a1
 			a5 &= 0x1f
-			t0 = mem64[o0 + a64_enc.AO_C]
+			t0:32 = mem16[o0 + a64_enc.AO_C]
 			if t0 == a64_enc.ARR_4H then
 				goto .c5_fp0_h
 			end
@@ -6649,7 +6649,7 @@ enc_vec_shift_cmp:
 			t0 = mem64[stack + frame.tbl]
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.desc] = t0
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			if r0 == 0 then
 				goto .h_unsup
@@ -6662,7 +6662,7 @@ enc_vec_shift_cmp:
 				goto .h_unsup
 			end
 			mem64[stack + frame.sz] = a2
-			a0 = mem64[o1 + a64_enc.AO_C]
+			a0:32 = mem16[o1 + a64_enc.AO_C]
 			invoke vec_arr_info
 			if r0 == 0 then
 				goto .h_unsup
@@ -6706,7 +6706,7 @@ enc_vec_shift_cmp:
 			goto .c6_emit
 
 			.c5_wsh:
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			if r0 == 0 then
 				goto .h_unsup
@@ -6720,7 +6720,7 @@ enc_vec_shift_cmp:
 			t0 = a2
 			t0 -= 1
 			mem64[stack + frame.sz] = t0
-			a0 = mem64[o1 + a64_enc.AO_C]
+			a0:32 = mem16[o1 + a64_enc.AO_C]
 			invoke vec_arr_info
 			if r0 == 0 then
 				goto .h_unsup
@@ -6767,7 +6767,7 @@ enc_vec_shift_cmp:
 			goto .c6_emit
 
 			.c5_shll:
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			if r0 == 0 then
 				goto .h_unsup
@@ -6781,7 +6781,7 @@ enc_vec_shift_cmp:
 			t0 = a2
 			t0 -= 1
 			mem64[stack + frame.sz] = t0
-			a0 = mem64[o1 + a64_enc.AO_C]
+			a0:32 = mem16[o1 + a64_enc.AO_C]
 			invoke vec_arr_info
 			if r0 == 0 then
 				goto .h_unsup
@@ -6871,7 +6871,7 @@ enc_vec_shift_cmp:
 				mem64[stack + frame.desc] = r1
 				goto .c6_go
 			end
-			t0 = mem64[o0 + a64_enc.AO_C]
+			t0:32 = mem16[o0 + a64_enc.AO_C]
 			if t0 == a64_enc.ARR_4H then
 				goto .c6_fix_ok
 			end
@@ -6975,8 +6975,8 @@ enc_vec_shift_cmp:
 
 			// B8b: Scalar FP compare-zero, scalar shifts (same & narrowing), and fixed-point conversions
 			.chk_b8_sfp0:
-			a5 = mem64[o0 + a64_enc.AO_A]
-			t1 = mem64[o1 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
+			t1:32 = mem16[o1 + a64_enc.AO_A]
 			if a5 ~= t1 then
 				goto .h_unsup
 			end
@@ -6992,9 +6992,9 @@ enc_vec_shift_cmp:
 				goto .h_unsup
 			end
 			mem64[stack + frame.desc] = r1
-			a4 = mem64[o2 + a64_enc.AO_KIND]
+			a4:32 = mem16[o2 + a64_enc.AO_KIND]
 			if a4 == a64_enc.AOP_FIMM then
-				t0 = mem64[o2 + a64_enc.AO_A]
+				t0 = mem64[o2 + a64_enc.AO_FLOAT]
 				if t0 ~= 0 then
 					goto .h_unsup
 				end
@@ -7016,7 +7016,7 @@ enc_vec_shift_cmp:
 			a4 &= 1
 			a5 = a1
 			a5 &= 0x1f
-			t0 = mem64[o0 + a64_enc.AO_A]
+			t0:32 = mem16[o0 + a64_enc.AO_A]
 			if t0 == a64_enc.RCLS_H then
 				movi @a2, 0x5ef80800
 			else
@@ -7038,8 +7038,8 @@ enc_vec_shift_cmp:
 
 			.chk_b8_fix:
 			// Scalar AdvSIMD cm* d, d, #0; scalar shifts (b/h/s/d & narrowing); scalar fcm* #0
-			a5 = mem64[o0 + a64_enc.AO_A]
-			t0 = mem64[o1 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			mem64[stack + frame.rcls1] = t0
 			if a5 <s a64_enc.RCLS_B then
 				goto .b8f_try
@@ -7208,8 +7208,8 @@ enc_vec_shift_cmp:
 				goto .h_unsup
 			end
 			mem64[stack + frame.fbits] = a0
-			a5 = mem64[o0 + a64_enc.AO_A]
-			t0 = mem64[o1 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			mem64[stack + frame.rcls1] = t0
 			if a5 ~= t0 then
 				goto .b8f_gp
@@ -7395,35 +7395,35 @@ enc_vec_4op:
 				goto .h_unsup
 			end
 			.c9_chk:
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_unsup
 			end
-			a4 = mem64[o1 + a64_enc.AO_KIND]
+			a4:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_VLIST then
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_unsup
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			a5 = t0
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -7431,7 +7431,7 @@ enc_vec_4op:
 				goto .h_unsup
 			end
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r8] = t0
 			if t0 ~= a64_enc.ARR_16B then
 				goto .h_unsup
@@ -7473,7 +7473,7 @@ enc_vec_4op:
 			t1 = mem64[stack + frame.r26]
 			t1 <<= 12
 			a2 |= t1
-			a4 = mem64[o1 + a64_enc.AO_A]
+			a4:32 = mem16[o1 + a64_enc.AO_A]
 			t1 = a4
 			t1 <<= 5
 			a2 |= t1
@@ -7485,36 +7485,36 @@ enc_vec_4op:
 			if nops ~= 4 then
 				goto .h_unsup
 			end
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_unsup
 			end
-			a4 = mem64[o1 + a64_enc.AO_KIND]
+			a4:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_unsup
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
-			a5 = mem64[o1 + a64_enc.AO_A]
+			a5:32 = mem16[o1 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			a5 = t0
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r25]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 == a64_enc.AOP_REG then
 				goto .c8_eor3_bcax
@@ -7524,16 +7524,16 @@ enc_vec_4op:
 			end
 			// Check fcmla indexed (o2 has lane)
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_D]
+			t0:32 = mem8[t0 + a64_enc.AO_D]
 			mem64[stack + frame.r6] = t0
 			if t0 ~= 0 then
 				goto .c8_fcmla_el
 			end
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -7541,7 +7541,7 @@ enc_vec_4op:
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -7557,7 +7557,7 @@ enc_vec_4op:
 				goto .c8_chk_fc
 			end
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			if t0 ~= a64_enc.ARR_2D then
 				goto .h_unsup
@@ -7614,7 +7614,7 @@ enc_vec_4op:
 				goto .c8_chk_ext
 			end
 			.c8_fc_go:
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			a0 := r0
 			if a0 == 0 then
@@ -7742,10 +7742,10 @@ enc_vec_4op:
 				goto .h_unsup
 			end
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -7785,13 +7785,13 @@ enc_vec_4op:
 			end
 			.c8_fcel_r:
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_E]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_F]
+			t0:32 = mem8[t0 + a64_enc.AO_F]
 			mem64[stack + frame.r8] = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -7902,19 +7902,19 @@ enc_vec_4op:
 			.c8_eor3_bcax:
 			// eor3 / bcax vD.16b, vN.16b, vM.16b, vA.16b
 			t0 = mem64[stack + frame.r25]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			a5 = t0
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			if t0 ~= a64_enc.ARR_16B then
 				goto .h_unsup
 			end
 			t0 = o1
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -7922,7 +7922,7 @@ enc_vec_4op:
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -7930,7 +7930,7 @@ enc_vec_4op:
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r25]
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r7] = t0
 			t0 = mem64[stack + frame.r6]
 			t1 = mem64[stack + frame.r7]
@@ -7982,7 +7982,7 @@ enc_vec_4op:
 				goto .h_unsup
 			end
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			if t0 == a64_enc.ARR_8B then
 				goto .c8_go
@@ -8086,24 +8086,24 @@ enc_vec_2op:
 			if r0 == 0 then
 				goto .chk_c4
 			end
-			t0 = mem64[o0 + a64_enc.AO_KIND]
+			t0:32 = mem16[o0 + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				goto .chk_c4
 			end
-			t0 = mem64[o1 + a64_enc.AO_KIND]
+			t0:32 = mem16[o1 + a64_enc.AO_KIND]
 			if t0 ~= a64_enc.AOP_REG then
 				goto .chk_c4
 			end
-			t0 = mem64[o0 + a64_enc.AO_A]
+			t0:32 = mem16[o0 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .chk_c4
 			end
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .chk_c4
 			end
-			t0 = mem64[o0 + a64_enc.AO_C]
-			t1 = mem64[o1 + a64_enc.AO_C]
+			t0:32 = mem16[o0 + a64_enc.AO_C]
+			t1:32 = mem16[o1 + a64_enc.AO_C]
 			if t0 ~= t1 then
 				goto .chk_c4
 			end
@@ -8122,11 +8122,11 @@ enc_vec_2op:
 			goto .pack_v2
 
 			.chk_c4:
-			a4 = mem64[o0 + a64_enc.AO_KIND]
+			a4:32 = mem16[o0 + a64_enc.AO_KIND]
 			if a4 ~= a64_enc.AOP_REG then
 				goto .h_unsup
 			end
-			a5 = mem64[o1 + a64_enc.AO_KIND]
+			a5:32 = mem16[o1 + a64_enc.AO_KIND]
 			if a5 == a64_enc.AOP_IMM then
 				goto .h_not
 			end
@@ -8137,9 +8137,9 @@ enc_vec_2op:
 				goto .h_unsup
 			end
 
-			t0 = mem64[o0 + a64_enc.AO_A]
+			t0:32 = mem16[o0 + a64_enc.AO_A]
 			mem64[stack + frame.rcls0] = t0
-			t1 = mem64[o1 + a64_enc.AO_A]
+			t1:32 = mem16[o1 + a64_enc.AO_A]
 			mem64[stack + frame.rcls1] = t1
 			if t0 ~= a64_enc.RCLS_V then
 				goto .chk_c7
@@ -8147,12 +8147,12 @@ enc_vec_2op:
 			if t1 ~= a64_enc.RCLS_V then
 				goto .chk_c10
 			end
-			t0 = mem64[o0 + a64_enc.AO_C]
+			t0:32 = mem16[o0 + a64_enc.AO_C]
 			mem64[stack + frame.arr0] = t0
 			if t0 == 0 then
 				goto .chk_c10
 			end
-			t1 = mem64[o1 + a64_enc.AO_C]
+			t1:32 = mem16[o1 + a64_enc.AO_C]
 			if t1 == 0 then
 				goto .chk_c10
 			end
@@ -8245,7 +8245,7 @@ enc_vec_2op:
 			end
 			mem64[stack + frame.dq] = a1
 			mem64[stack + frame.dsz] = a2
-			a0 = mem64[o1 + a64_enc.AO_C]
+			a0:32 = mem16[o1 + a64_enc.AO_C]
 			invoke vec_arr_info
 			if r0 == 0 then
 				goto .h_unsup
@@ -8583,7 +8583,7 @@ enc_vec_2op:
 				goto .h_unsup
 			end
 			// Scalar dup / mov: dup/mov b/h/s/d, vN.b/h/s/d[idx]
-			a4 = mem64[o1 + a64_enc.AO_D]
+			a4:32 = mem8[o1 + a64_enc.AO_D]
 			if a4 == 0 then
 				goto .c7_not_dup
 			end
@@ -8598,7 +8598,7 @@ enc_vec_2op:
 					goto .h_unsup
 				end
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 >s a64_enc.RCLS_D then
 				goto .h_unsup
 			end
@@ -8610,7 +8610,7 @@ enc_vec_2op:
 				goto .h_unsup
 			end
 			// imm5 = (idx << (sz + 1)) | (1 << sz)
-			t0 = mem64[o1 + a64_enc.AO_F]
+			t0:32 = mem8[o1 + a64_enc.AO_F]
 			t1 = mem64[stack + frame.dsz]
 			t1 += 1
 			if_arch aarch64
@@ -8635,13 +8635,13 @@ enc_vec_2op:
 			goto .pack_v2
 
 			.c7_not_dup:
-			t0 = mem64[o1 + a64_enc.AO_C]
+			t0:32 = mem16[o1 + a64_enc.AO_C]
 			mem64[stack + frame.arr0] = t0
 			if t0 == 0 then
 				goto .h_unsup
 			end
 			// Scalar pairwise: addp d, v.2d; faddp/fmaxp/fminp/fmaxnmp/fminnmp h/s/d, v.2h/2s/2d
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if t0 == a64_enc.ARR_2H then
 				if a5 ~= a64_enc.RCLS_H then
 					goto .h_unsup
@@ -8719,7 +8719,7 @@ enc_vec_2op:
 					goto .h_unsup
 				end
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			// saddlv / uaddlv (dst = RCLS_H + sz)
 			a4 = mem64[stack + frame.dsz]
 			a4 += a64_enc.RCLS_H
@@ -8827,7 +8827,7 @@ enc_vec_2op:
 			goto .h_unsup
 
 			.c10_dup:
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			if r0 == 0 then
 				goto .h_unsup
@@ -8839,13 +8839,13 @@ enc_vec_2op:
 					goto .h_unsup
 				end
 			end
-			a0 = mem64[o1 + a64_enc.AO_A]
+			a0:32 = mem16[o1 + a64_enc.AO_A]
 			invoke a64_enc.is_zr_gp
 			if r0 == 0 then
 				goto .c10_dup_el
 			end
 			a5 = 0
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 == a64_enc.RCLS_X then
 				a5 = 1
 			end
@@ -8871,11 +8871,11 @@ enc_vec_2op:
 			goto .c4_pack_q
 
 			.c10_dup_el:
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
-			t0 = mem64[o1 + a64_enc.AO_D]
+			t0:32 = mem8[o1 + a64_enc.AO_D]
 			if t0 == 0 then
 				goto .h_unsup
 			end
@@ -8884,7 +8884,7 @@ enc_vec_2op:
 			if a5 ~= t1 then
 				goto .h_unsup
 			end
-			t0 = mem64[o1 + a64_enc.AO_F]
+			t0:32 = mem8[o1 + a64_enc.AO_F]
 			t1 = mem64[stack + frame.dsz]
 			t1 += 1
 			if_arch aarch64
@@ -8909,7 +8909,7 @@ enc_vec_2op:
 			goto .c4_pack_q
 
 			.c10_ins:
-			t0 = mem64[o0 + a64_enc.AO_D]
+			t0:32 = mem8[o0 + a64_enc.AO_D]
 			if t0 == 0 then
 				goto .h_unsup
 			end
@@ -8918,7 +8918,7 @@ enc_vec_2op:
 				goto .h_unsup
 			end
 			mem64[stack + frame.dsz] = t0
-			t0 = mem64[o0 + a64_enc.AO_F]
+			t0:32 = mem8[o0 + a64_enc.AO_F]
 			t1 = mem64[stack + frame.dsz]
 			t1 += 1
 			if_arch aarch64
@@ -8939,13 +8939,13 @@ enc_vec_2op:
 			a4 |= t0
 			mem64[stack + frame.imm5] = a4
 
-			a0 = mem64[o1 + a64_enc.AO_A]
+			a0:32 = mem16[o1 + a64_enc.AO_A]
 			invoke a64_enc.is_zr_gp
 			if r0 == 0 then
 				goto .c10_ins_el
 			end
 			a5 = 0
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 == a64_enc.RCLS_X then
 				a5 = 1
 			end
@@ -8964,11 +8964,11 @@ enc_vec_2op:
 			goto .pack_v2
 
 			.c10_ins_el:
-			t0 = mem64[o1 + a64_enc.AO_A]
+			t0:32 = mem16[o1 + a64_enc.AO_A]
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
-			t0 = mem64[o1 + a64_enc.AO_D]
+			t0:32 = mem8[o1 + a64_enc.AO_D]
 			if t0 == 0 then
 				goto .h_unsup
 			end
@@ -8977,7 +8977,7 @@ enc_vec_2op:
 			if a5 ~= t1 then
 				goto .h_unsup
 			end
-			t0 = mem64[o1 + a64_enc.AO_F]
+			t0:32 = mem8[o1 + a64_enc.AO_F]
 			t1 = mem64[stack + frame.dsz]
 			if_arch aarch64
 				lsl @t0, @t0, @t1
@@ -9004,7 +9004,7 @@ enc_vec_2op:
 			if t0 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
-			t0 = mem64[o1 + a64_enc.AO_D]
+			t0:32 = mem8[o1 + a64_enc.AO_D]
 			if t0 == 0 then
 				goto .h_unsup
 			end
@@ -9020,7 +9020,7 @@ enc_vec_2op:
 				goto .h_unsup
 			end
 			mem64[stack + frame.dsz] = t0
-			t0 = mem64[o1 + a64_enc.AO_F]
+			t0:32 = mem8[o1 + a64_enc.AO_F]
 			t1 = mem64[stack + frame.dsz]
 			t1 += 1
 			if_arch aarch64
@@ -9042,7 +9042,7 @@ enc_vec_2op:
 			mem64[stack + frame.imm5] = a4
 
 			a5 = 0
-			t0 = mem64[o0 + a64_enc.AO_A]
+			t0:32 = mem16[o0 + a64_enc.AO_A]
 			if t0 == a64_enc.RCLS_X then
 				a5 = 1
 			end
@@ -9130,7 +9130,7 @@ enc_vec_modimm:
 			t0 += a64_enc.AO_SIZE
 			mem64[stack + frame.r24] = t0
 			if nops == 2 then
-				t0 = mem64[o1 + a64_enc.AO_KIND]
+				t0:32 = mem16[o1 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_FIMM then
 					goto .chk_c11_fmov
 				end
@@ -9139,13 +9139,13 @@ enc_vec_modimm:
 			.chk_c11_mod:
 			// 3-op: o0=REG(V), o1=IMM, o2=MOD (lsl/msl)
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_KIND]
+			t0:32 = mem16[t0 + a64_enc.AO_KIND]
 			a4 = t0
 			if a4 ~= a64_enc.AOP_MOD then
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r24]
-			t0 = mem64[t0 + a64_enc.AO_A]
+			t0:32 = mem16[t0 + a64_enc.AO_A]
 			a4 = t0
 			t0 = mem64[stack + frame.r24]
 			t0 = mem64[t0 + a64_enc.AO_B]
@@ -9176,12 +9176,12 @@ enc_vec_modimm:
 			if a0 == 0 then
 				goto .h_unsup
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			if t0 == a64_enc.ARR_4H then
 				goto .c11_fm_ok
@@ -9203,7 +9203,7 @@ enc_vec_modimm:
 				goto .h_unsup
 			end
 			.c11_fm_ok:
-			a0 = mem64[o1 + a64_enc.AO_A]
+			a0 = mem64[o1 + a64_enc.AO_FLOAT]
 			invoke ieee.encode_fp_imm8
 			a0 := r0
 			a1 := r1
@@ -9212,7 +9212,7 @@ enc_vec_modimm:
 			end
 			.c11_fm_enc:
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			mem64[stack + frame.r6] = t0
 			a4 = a1
 			a4 >>= 5
@@ -9346,7 +9346,7 @@ enc_vec_modimm:
 			if t0 ~= 0 then
 				goto .h_unsup
 			end
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_V then
 				goto .h_unsup
 			end
@@ -9380,7 +9380,7 @@ enc_vec_modimm:
 				goto .h_unsup
 			end
 			t0 = o0
-			t0 = mem64[t0 + a64_enc.AO_C]
+			t0:32 = mem16[t0 + a64_enc.AO_C]
 			if t0 == a64_enc.ARR_4H then
 				goto .c11_fm_enc
 			end
@@ -9413,7 +9413,7 @@ enc_vec_modimm:
 				goto .h_fail
 			end
 			// Check scalar movi dD, #imm64
-			a5 = mem64[o0 + a64_enc.AO_A]
+			a5:32 = mem16[o0 + a64_enc.AO_A]
 			if a5 ~= a64_enc.RCLS_D then
 				goto .c11_vec
 			end
@@ -9438,7 +9438,7 @@ enc_vec_modimm:
 			mem64[stack + frame.sp2] = t0
 			t0 = mem64[stack + frame.r14]
 			mem64[stack + frame.sp3] = t0
-			a0 = mem64[o0 + a64_enc.AO_C]
+			a0:32 = mem16[o0 + a64_enc.AO_C]
 			invoke vec_arr_info
 			a0 := r0
 			mem64[stack + frame.r26] = a1
@@ -9742,7 +9742,7 @@ try_encode:
 			t0 = 0
 			t1 = o0
 			while t0 <s nops do
-				a0 = mem64[t1 + a64_enc.AO_KIND]
+				a0:32 = mem16[t1 + a64_enc.AO_KIND]
 				if a0 == a64_enc.AOP_FIMM then
 					goto .te_is_fp
 				end
@@ -9750,7 +9750,7 @@ try_encode:
 					goto .te_is_fp
 				end
 				if a0 == a64_enc.AOP_REG then
-					a0 = mem64[t1 + a64_enc.AO_A]
+					a0:32 = mem16[t1 + a64_enc.AO_A]
 					if a0 >=s a64_enc.RCLS_B then
 						goto .te_is_fp
 					end
@@ -9792,13 +9792,13 @@ try_encode:
 				goto .te_res
 			end
 			if nops == 3 then
-				t0 = mem64[o0 + a64_enc.AO_KIND]
+				t0:32 = mem16[o0 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_REG then
 					a0 = insn
 					invoke enc_vec_4op
 					goto .te_res
 				end
-				t0 = mem64[o1 + a64_enc.AO_KIND]
+				t0:32 = mem16[o1 + a64_enc.AO_KIND]
 				if t0 == a64_enc.AOP_IMM then
 					a0 = insn
 					invoke enc_vec_modimm
@@ -9809,23 +9809,23 @@ try_encode:
 					invoke enc_vec_4op
 					goto .te_res
 				end
-				t0 = mem64[o2 + a64_enc.AO_KIND]
+				t0:32 = mem16[o2 + a64_enc.AO_KIND]
 				if t0 ~= a64_enc.AOP_REG then
 					a0 = insn
 					invoke enc_vec_shift_cmp
 					goto .te_res
 				end
-				t0 = mem64[o0 + a64_enc.AO_A]
+				t0:32 = mem16[o0 + a64_enc.AO_A]
 				if t0 == a64_enc.RCLS_V then
-					t0 = mem64[o1 + a64_enc.AO_A]
+					t0:32 = mem16[o1 + a64_enc.AO_A]
 					if t0 ~= a64_enc.RCLS_V then
 						goto .te_unsup
 					end
-					t0 = mem64[o2 + a64_enc.AO_A]
+					t0:32 = mem16[o2 + a64_enc.AO_A]
 					if t0 ~= a64_enc.RCLS_V then
 						goto .te_unsup
 					end
-					t0 = mem64[o2 + a64_enc.AO_D]
+					t0:32 = mem8[o2 + a64_enc.AO_D]
 					if t0 ~= 0 then
 						a0 = insn
 						invoke enc_vec_elem

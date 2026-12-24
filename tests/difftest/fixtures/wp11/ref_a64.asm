@@ -7,6 +7,7 @@ include once "src/lexer.asm" as lexer
 include once "src/expr.asm" as expr
 include once "tests/difftest/fixtures/wp11/stubs_core_abi.asm" as core_abi
 include once "tests/difftest/fixtures/wp11/stubs_core_decl.asm" as core_decl
+include once "tests/difftest/fixtures/wp11/stubs_linkplan.asm" as linkplan
 include once "tests/difftest/fixtures/wp11/stubs_dbg.asm" as debug_info
 include once "tests/difftest/fixtures/wp11/stubs_frames.asm" as frames
 include once "tests/difftest/fixtures/wp11/stubs_ext.asm" as ext

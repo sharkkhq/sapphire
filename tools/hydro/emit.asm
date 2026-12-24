@@ -1327,9 +1327,10 @@ module:
 
             kind = mem64[state + defs.State.err_cnt]
             if kind == 0 then
+                // The provenance trailer is comments only; avoid rescanning it for every alias.
+                invoke emit_post.prune_dead_imports
                 a0 := s_root
                 invoke emit_post.emit_provenance
-                invoke emit_post.prune_dead_imports
                 invoke fmt.apply
                 r0 = 1
             else

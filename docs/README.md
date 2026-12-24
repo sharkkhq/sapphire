@@ -1,10 +1,12 @@
 # Sapphire Documentation Index
 
-All **53** documents under `docs/`, grouped by topic. For library APIs, see [`../std/README.md`](../std/README.md).
+All **55** documents under `docs/`, grouped by topic. For library APIs, see [`../std/README.md`](../std/README.md).
 
 ## Language & ABI
 
 - [bare-metal-assembly.md](bare-metal-assembly.md) — Sapphire bare-metal assembly specification, modules, regions, encoding, and CLI
+- [link-plan.md](link-plan.md) — Opt-in transitive link plans (`link … as <image>`, `emit image.*`, `--link-report`)
+- [packages.md](packages.md) — Scoped local packages, `[package]` entry points, transitive resolution, and diagnostics
 - [portable-assembly.md](portable-assembly.md) — Portable CPU assembly (`do … end`), ABI roles, and zero-overhead constructs
 - [portable-migration.md](portable-migration.md) — Portable assembly migration plan for `src/*.asm` and `std/gpu/*.asm`
 - [abi-profiles.md](abi-profiles.md) — Assembly-time ABI profiles (`--target`), `abi.*` roles, aliases, and GPU profiles
@@ -29,6 +31,7 @@ All **53** documents under `docs/`, grouped by topic. For library APIs, see [`..
 - [tex-spec.md](tex-spec.md) — `TEX1` texture container specification
 - [mex-spec.md](mex-spec.md) — `MEX1` / `MATS` mesh and material format specification
 - [corphish-spec.md](corphish-spec.md) — Corphish (`CRPH`) multi-tier compression specification
+- [vm-buffer.md](vm-buffer.md) — Checked capacity growth (`std/alloc/growth.asm`), L0 allocator memory layouts, and L2 page-backed VM buffer (`std/alloc/buffer_vm.asm`)
 
 ## GPU & Shaders
 

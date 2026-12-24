@@ -235,6 +235,8 @@ python3 tools/version.py
 
 The last command checks the embedded constants and server identities. Version bumps and publishing release tags are separate steps.
 
+CI runs on pushes and pull requests to `main`. The Linux build job packages all six archives, verifies `SHA256SUMS` and rehearses publication without uploading. After CI passes, push a version tag such as `v0.28.0` to trigger [Release](.github/workflows/release.yml). To retry, run Release manually with the existing tag. It builds the tagged commit, not the selected branch, and replaces same-named release assets.
+
 ```bash
 make check          # Fast parallel verification gate (~1–3 min)
 make check-full     # Full pre-push gate (adds Defogger, GPU, GFX, fuzz, full ISA audits)

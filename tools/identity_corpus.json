@@ -41,7 +41,7 @@
   {"id": "build/aquarium_full", "kind": "build", "input": "examples/gpu/aquarium.asm", "flags": ["--target", "sysv_x64", "--gpu", "amd_rdna2", "--prune", "-I", "examples/gpu/aquarium_shaders"], "artifacts": ["map", "list", "deps"], "sample": true},
   {"id": "advise/aquarium", "kind": "advise", "input": "examples/gpu/aquarium.asm", "flags": ["--target", "sysv_x64", "--gpu", "amd_rdna2", "--prune", "-I", "examples/gpu/aquarium_shaders", "--contracts"], "sample": false},
 
-  {"id": "build/gfx_vk_mesh", "kind": "build", "input": "examples/gfx/vk_mesh.asm", "flags": ["--target", "aarch64"], "sample": true},
+  {"id": "build/gfx_vk_mesh", "kind": "build", "input": "examples/gfx/vk_mesh.asm", "flags": ["--target", "win64_a64"], "sample": true},
   {"id": "advise/gfx_vk_mesh", "kind": "advise", "input": "examples/gfx/vk_mesh.asm", "flags": ["--target", "aarch64", "--contracts"], "sample": false},
   {"id": "build/gfx_d3d12_mesh", "kind": "build", "input": "examples/gfx/d3d12_mesh.asm", "flags": ["--target", "aarch64"], "sample": false},
   {"id": "advise/gfx_d3d12_mesh", "kind": "advise", "input": "examples/gfx/d3d12_mesh.asm", "flags": ["--target", "aarch64", "--contracts"], "sample": false},
@@ -63,7 +63,7 @@
   {"id": "build/gpu_amd_probe", "kind": "build", "input": "examples/gpu/amd_probe.asm", "flags": ["--target", "x86"], "sample": false},
   {"id": "build/gpu_amd_phase1", "kind": "build", "input": "examples/gpu/amd_phase1.asm", "flags": ["--target", "x86"], "sample": false},
   {"id": "build/gpu_amd_compute_ppm", "kind": "build", "input": "examples/gpu/amd_compute_ppm.asm", "flags": ["--target", "x86"], "sample": false},
-  {"id": "build/gpu_amd_3d_raytrace", "kind": "build", "input": "examples/gpu/amd_3d_raytrace.asm", "flags": ["--target", "x86"], "sample": true},
+  {"id": "build/gpu_amd_3d_raytrace", "kind": "build", "input": "examples/gpu/amd_3d_raytrace.asm", "flags": ["--target", "sysv_x64"], "sample": true},
   {"id": "build/gpu_amd_sgemm_atomic", "kind": "build", "input": "examples/gpu/amd_sgemm_atomic.asm", "flags": ["--target", "x86"], "sample": false},
   {"id": "build/gpu_amd_hw_3d_cube", "kind": "build", "input": "examples/gpu/amd_hw_3d_cube.asm", "flags": ["--target", "x86"], "sample": false},
   {"id": "build/gpu_amd_hw_tex_pbr", "kind": "build", "input": "examples/gpu/amd_hw_tex_pbr.asm", "flags": ["--target", "x86"], "sample": false},
@@ -72,7 +72,7 @@
   {"id": "build/gpu_amd_bench_win", "kind": "build", "input": "examples/gpu/amd_bench_win.asm", "flags": ["--target", "x86"], "sample": false},
   {"id": "build/gpu_amd_gpu_driven", "kind": "build", "input": "examples/gpu/amd_gpu_driven.asm", "flags": ["--target", "x86"], "sample": false},
 
-  {"id": "build/crypto_khash", "kind": "build", "input": "examples/crypto/khash.asm", "flags": ["--target", "x86"], "sample": true},
+  {"id": "build/crypto_khash", "kind": "build", "input": "examples/crypto/khash.asm", "flags": ["--target", "sysv_x64"], "sample": true},
   {"id": "build/net_khttp_server", "kind": "build", "input": "examples/net/khttp_server.asm", "flags": ["--target", "x86"], "sample": false},
   {"id": "build/net_kcurl", "kind": "build", "input": "examples/net/kcurl.asm", "flags": ["--target", "x86"], "sample": false},
 

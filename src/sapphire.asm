@@ -327,6 +327,65 @@ ST_PKG_NAMES = st.ST_PKG_NAMES
 ST_PKG_PATHS = st.ST_PKG_PATHS
 ST_PKG_LEN = st.ST_PKG_LEN
 ST_PKG_CAP = st.ST_PKG_CAP
+ST_PKG_MANIFESTS = st.ST_PKG_MANIFESTS
+ST_PKG_MANIFEST_LEN = st.ST_PKG_MANIFEST_LEN
+ST_PKG_MANIFEST_CAP = st.ST_PKG_MANIFEST_CAP
+ST_CUR_PKG_MANIFEST = st.ST_CUR_PKG_MANIFEST
+ST_CUR_IMPORT_LINE = st.ST_CUR_IMPORT_LINE
+ST_LINK_PLANS = st.ST_LINK_PLANS
+ST_LINK_LEN = st.ST_LINK_LEN
+ST_LINK_CAP = st.ST_LINK_CAP
+ST_LINK_REPORT_PATH = st.ST_LINK_REPORT_PATH
+PM_DIR = st.PM_DIR
+PM_PATH = st.PM_PATH
+PM_SAPPHIRE = st.PM_SAPPHIRE
+PM_HYDRO = st.PM_HYDRO
+PM_PARENT = st.PM_PARENT
+PM_STATE = st.PM_STATE
+PM_FIRST = st.PM_FIRST
+PM_LIMIT = st.PM_LIMIT
+PM_SIZE = st.PM_SIZE
+PM_ST_NEW = st.PM_ST_NEW
+PM_ST_LOADING = st.PM_ST_LOADING
+PM_ST_LOADED = st.PM_ST_LOADED
+LR_MOD = st.LR_MOD
+LR_NAME = st.LR_NAME
+LR_FILE = st.LR_FILE
+LR_LINE = st.LR_LINE
+LR_SYM = st.LR_SYM
+LR_SEQ = st.LR_SEQ
+LR_SIZE = st.LR_SIZE
+LI_RID = st.LI_RID
+LI_MOD = st.LI_MOD
+LI_PARENT = st.LI_PARENT
+LI_ROOT = st.LI_ROOT
+LI_REF_FILE = st.LI_REF_FILE
+LI_REF_LINE = st.LI_REF_LINE
+LI_REF_SYM = st.LI_REF_SYM
+LI_FROM_SYM = st.LI_FROM_SYM
+LI_DUP = st.LI_DUP
+LI_CLASS = st.LI_CLASS
+LI_EXPLICIT = st.LI_EXPLICIT
+LI_EMITTED = st.LI_EMITTED
+LI_SEQ = st.LI_SEQ
+LI_SIZE = st.LI_SIZE
+LP_NAME = st.LP_NAME
+LP_FILE = st.LP_FILE
+LP_LINE = st.LP_LINE
+LP_BUILT = st.LP_BUILT
+LP_FAILED = st.LP_FAILED
+LP_ROOTS = st.LP_ROOTS
+LP_ROOT_LEN = st.LP_ROOT_LEN
+LP_ROOT_CAP = st.LP_ROOT_CAP
+LP_ITEMS = st.LP_ITEMS
+LP_ITEM_LEN = st.LP_ITEM_LEN
+LP_ITEM_CAP = st.LP_ITEM_CAP
+LP_CHAIN = st.LP_CHAIN
+LP_SIZE = st.LP_SIZE
+LINK_CLS_TEXT = st.LINK_CLS_TEXT
+LINK_CLS_RODATA = st.LINK_CLS_RODATA
+LINK_CLS_DATA = st.LINK_CLS_DATA
+LINK_CLS_BSS = st.LINK_CLS_BSS
 ST_FUZZ_COV = st.ST_FUZZ_COV
 ST_FUZZ_COV_ID = st.ST_FUZZ_COV_ID
 ST_DFG_HLOCS = st.ST_DFG_HLOCS
@@ -347,10 +406,6 @@ ST_LEX_SCRATCH = st.ST_LEX_SCRATCH
 ST_LEX_SCRATCH_CAP = st.ST_LEX_SCRATCH_CAP
 ST_LEX_SCRATCH1 = st.ST_LEX_SCRATCH1
 ST_LEX_SCRATCH1_CAP = st.ST_LEX_SCRATCH1_CAP
-ST_LEX_SCRATCH2 = st.ST_LEX_SCRATCH2
-ST_LEX_SCRATCH2_CAP = st.ST_LEX_SCRATCH2_CAP
-ST_LEX_SCRATCH3 = st.ST_LEX_SCRATCH3
-ST_LEX_SCRATCH3_CAP = st.ST_LEX_SCRATCH3_CAP
 ST_DO_SCRATCH = st.ST_DO_SCRATCH
 ST_DO_SCRATCH_CAP = st.ST_DO_SCRATCH_CAP
 ST_EMBED_SRC = st.ST_EMBED_SRC
@@ -755,7 +810,7 @@ host_main:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_argc @ abi.s0, s_argv @ abi.s1, verb @ abi.s2, in_path @ abi.s3, out_path @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, slab_next: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64), align 16
 			s_argc = a0
 			s_argv = a1
 
@@ -1201,46 +1256,7 @@ host_main:
 							invoke sys.write_fd
 						end
 					end
-					// Reclaim pooled lexer scratch buffers, do scratch buffer, & every slab allocated for this target
-					a2 = 0
-					while a2 <u 64 do
-						movi @t0, ST_LEX_SCRATCH
-						t0 += state
-						a0 = mem64[t0 + a2]
-						if a0 ~= 0 then
-							t1 = a2
-							t1 += 8
-							a1 = mem64[t0 + t1]
-							t1 = 0
-							mem64[t0 + a2] = t1
-							t1 = a2
-							t1 += 8
-							t0 += t1
-							t1 = 0
-							mem64[t0] = t1
-							mem64[stack + frame.slab_next] = a2
-							invoke sys.munmap_anon
-							a2 = mem64[stack + frame.slab_next]
-						end
-						a2 += 16
-					end
-					a0 = mem64[state + ST_DO_SCRATCH]
-					if a0 ~= 0 then
-						a1 = mem64[state + ST_DO_SCRATCH_CAP]
-						invoke sys.munmap_anon
-						t0 = 0
-						mem64[state + ST_DO_SCRATCH] = t0
-						mem64[state + ST_DO_SCRATCH_CAP] = t0
-					end
-					t0 = mem64[state + ST_SLAB_HEAD]
-					while t0 ~= 0 do
-						t1 = mem64[t0]
-						mem64[stack + frame.slab_next] = t1
-						a0 = t0
-						a1 = mem64[t0 + 8]
-						invoke sys.munmap_anon
-						t0 = mem64[stack + frame.slab_next]
-					end
+					invoke storage.release_compilation
 					t0 = mem64[stack + frame.ti]
 					t0 += 1
 					mem64[stack + frame.ti] = t0
@@ -1327,6 +1343,11 @@ host_main:
 			end
 
 			a0 = out_path
+			invoke linkplan.check_report_path
+			if r0 == 0 then
+				goto .exit_err
+			end
+			a0 = out_path
 			a1 = mem64[state + ST_OUT_BUF]
 			a2 = mem64[state + ST_OUT_LEN]
 			invoke sys.write_file
@@ -1362,6 +1383,14 @@ host_main:
 			if a0 ~= 0 then
 				a1 = out_path
 				invoke core_emit.write_depfile
+				if r0 ~= 0 then
+					goto .write_err
+				end
+			end
+
+			a0 = mem64[state + ST_LINK_REPORT_PATH]
+			if a0 ~= 0 then
+				invoke linkplan.write_link_report
 				if r0 ~= 0 then
 					goto .write_err
 				end
@@ -4274,6 +4303,11 @@ msg_macho_sign_err: byte "error: --sign-macho requires an unsigned 64-bit Mach-O
 
 align 4
 include once "sys.asm"
+import "std/os/vm.asm" as vm
+import "std/alloc/growth.asm" as growth
+emit vm.text
+emit growth.text
+include once "storage.asm"
 align 4
 include once "cli.asm"
 align 4
@@ -4292,6 +4326,8 @@ align 4
 include once "core_decl.asm"
 align 4
 include once "core_abi.asm"
+align 4
+include once "linkplan.asm"
 align 4
 include once "shader.asm" as shdr
 emit shir.text

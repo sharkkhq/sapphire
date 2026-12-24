@@ -141,6 +141,7 @@ OPT_FMT_ONLY         = 90
 OPT_PROFILE          = 91
 OPT_CHECK_CT         = 92
 OPT_ALLOW_CONTRACT_VIOLATIONS = 93
+OPT_LINK_REPORT      = 94
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -2100,6 +2101,9 @@ apply_extra_val_opt:
 				when OPT_EMIT_ASM then
 					mem64[cfg + CFG_OPT_EMIT_ASM] = val
 					r0 = PARSE_OK
+				when OPT_LINK_REPORT then
+					mem64[state + sapphire.ST_LINK_REPORT_PATH] = val
+					r0 = PARSE_OK
 				else
 					r0 = PARSE_ERR
 			end
@@ -2649,6 +2653,7 @@ str_o_defogger: byte "--defogger", 0
 str_o_map:      byte "--map", 0
 str_o_list:     byte "--list", 0
 str_o_deps:     byte "--deps", 0
+str_o_link_report: byte "--link-report", 0
 str_o_remap:    byte "--remap-path", 0
 str_o_contracts: byte "--contracts", 0
 str_o_nosimd:    byte "--no-simd", 0
@@ -2829,6 +2834,7 @@ msg_usage_all:
 	byte "  -m, --map <FILE>            Write symbol map ('-' for stdout)\n"
 	byte "  -l, --list <FILE>           Write disassembly listing ('-' for stdout)\n"
 	byte "  -d, --deps <FILE>           Write Makefile dependency file\n"
+	byte "      --link-report <FILE>    Write deterministic link plan report\n"
 	byte "  -r, --remap-path <OLD=NEW>  Remap source path prefix (repeatable)\n"
 	byte "      --embed-source          Embed LZ4 source capsule (RBY1) in EXE1 DEP0\n"
 	byte "      --sign-macho            Append Apple ad-hoc SHA-256 LC_CODE_SIGNATURE to Mach-O output\n"
@@ -2953,6 +2959,7 @@ opt_tbl:
 	qword OPT_MAP,       'm', str_o_map - opt_tbl,       OF_VAL,          VERB_BUILD
 	qword OPT_LIST,      'l', str_o_list - opt_tbl,      OF_VAL,          VERB_BUILD
 	qword OPT_DEPS,      'd', str_o_deps - opt_tbl,      OF_VAL,          VERB_BUILD
+	qword OPT_LINK_REPORT, 0,  str_o_link_report - opt_tbl, OF_VAL,        VERB_BUILD
 	qword OPT_EMBED_SRC,  0,   str_o_embed_src - opt_tbl,  0,               VERB_BUILD
 	qword OPT_SIGN_MACHO, 0,   str_o_sign_macho - opt_tbl, 0,               VERB_BUILD
 	qword OPT_FUZZ_COV,   0,   str_o_fuzz_cov - opt_tbl,   0,               VERB_BUILD

@@ -163,7 +163,7 @@ run_gc:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let ctx @ abi.s0, fmt @ abi.s1, idx @ abi.s2, lim @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total: u64, end_idx: u64, kept: u64, pruned: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total: u64, end_idx: u64, kept: u64, pruned: u64, link_i: u64, link_n: u64, root_i: u64, root_n: u64, roots_p: u64), align 16
 			t0 = 0
 			mem64[state + sapphire.ST_GC_KEPT] = t0
 			mem64[state + sapphire.ST_GC_PRUNED] = t0
@@ -294,6 +294,57 @@ run_gc:
 					end
 					idx += 1
 				end
+
+				// Compact analysis states have no link-plan tail.
+				t0 = mem64[state + sapphire.ST_OUT_BUF]
+				if t0 == 0 then
+					goto .gc_link_done
+				end
+				t0 = mem64[state + sapphire.ST_LINK_LEN]
+				mem64[stack + frame.link_n] = t0
+				t0 = 0
+				mem64[stack + frame.link_i] = t0
+				.gc_link_loop:
+				t0 = mem64[stack + frame.link_i]
+				t1 = mem64[stack + frame.link_n]
+				if t0 >=s t1 then
+					goto .gc_link_done
+				end
+				t1 = sapphire.LP_SIZE
+				t1 *= t0
+				t0 = mem64[state + sapphire.ST_LINK_PLANS]
+				t0 += t1
+				t1 = mem64[t0 + sapphire.LP_ROOTS]
+				mem64[stack + frame.roots_p] = t1
+				t1 = mem64[t0 + sapphire.LP_ROOT_LEN]
+				mem64[stack + frame.root_n] = t1
+				t0 = 0
+				mem64[stack + frame.root_i] = t0
+				.gc_root_loop:
+				t0 = mem64[stack + frame.root_i]
+				t1 = mem64[stack + frame.root_n]
+				if t0 >=s t1 then
+					goto .gc_link_next
+				end
+				t1 = sapphire.LR_SIZE
+				t1 *= t0
+				t0 = mem64[stack + frame.roots_p]
+				t0 += t1
+				a1 = mem64[t0 + sapphire.LR_SYM]
+				if a1 >=s 0 then
+					a0 = ctx
+					invoke mark_sym
+				end
+				t0 = mem64[stack + frame.root_i]
+				t0 += 1
+				mem64[stack + frame.root_i] = t0
+				goto .gc_root_loop
+				.gc_link_next:
+				t0 = mem64[stack + frame.link_i]
+				t0 += 1
+				mem64[stack + frame.link_i] = t0
+				goto .gc_link_loop
+				.gc_link_done:
 
 				// 2c. All address= region base expressions
 				idx = 0
@@ -544,7 +595,7 @@ partition_stream:
 				mem64[stack + frame.s_mod] = t0
 				t1 = mem64[stmt_p + sapphire.SN_SRC_REG]
 				mem64[stack + frame.s_reg] = t1
-				t3 = mem64[stmt_p + sapphire.SN_KIND]
+				t3:32 = mem32[stmt_p + sapphire.SN_KIND]
 				t4 = 0                  // rec_sym = 0
 
 				if t0 == 0 then
@@ -808,7 +859,7 @@ partition_stream:
 
 				if t4 ~= 0 then
 					// Map STMT_LABEL and STMT_ANCHOR symbols -> cur_ck
-					t0 = mem64[stmt_p + sapphire.SN_KIND]
+					t0:32 = mem32[stmt_p + sapphire.SN_KIND]
 					t1 = 0
 					if t0 == 0 then
 						t1 = 1
@@ -944,7 +995,7 @@ chunk_falls_through:
 					t4 = cur_i
 					t4 *= t0
 					t4 += stmts
-					t0 = mem64[t4 + sapphire.SN_KIND]
+					t0:32 = mem32[t4 + sapphire.SN_KIND]
 					if t0 ~= sapphire.STMT_ANCHOR then
 						if t0 ~= sapphire.STMT_ALIGN then
 							if t0 == sapphire.STMT_LABEL then
@@ -991,7 +1042,7 @@ chunk_owner_reg:
 				t1 = cur_i
 				t1 *= t0
 				t1 += stmts
-				t0 = mem64[t1 + sapphire.SN_KIND]
+				t0:32 = mem32[t1 + sapphire.SN_KIND]
 				if t0 == 0 then
 					a0 = mem64[t1 + sapphire.SN_ARG1]
 					if a0 >=s 0 then
@@ -1196,7 +1247,7 @@ walk_expr:
 			mod_id = mod_in
 			scope = scope_in
 			sreg = sreg_in
-			t0 = mem64[expr + sapphire.EX_KIND]
+			t0:32 = mem32[expr + sapphire.EX_KIND]
 
 			if t0 == sapphire.EXPR_INT then
 				// no refs
@@ -1376,7 +1427,7 @@ scan_stmt_refs:
 			mem64[stack + frame.scope] = t0
 			t0 = mem64[stmt_in + sapphire.SN_SRC_REG]
 			mem64[stack + frame.src_reg] = t0
-			t0 = mem64[stmt_in + sapphire.SN_KIND]
+			t0:32 = mem32[stmt_in + sapphire.SN_KIND]
 
 			if t0 == sapphire.STMT_DATA then
 				base = mem64[stmt_in + sapphire.SN_ARG2] // DataItem*
@@ -1412,7 +1463,7 @@ scan_stmt_refs:
 							op_p *= t0
 							op_p += base
 							op_p += a64_enc.AI_OPS // A64Op*
-							t0 = mem64[op_p + a64_enc.AO_KIND]
+							t0:32 = mem16[op_p + a64_enc.AO_KIND]
 							if t0 == a64_enc.AOP_IMM then
 								a0 = ctx
 								a1 = mem64[op_p + a64_enc.AO_E]
@@ -1432,7 +1483,7 @@ scan_stmt_refs:
 									end
 								else
 									if t0 == a64_enc.AOP_MEM then
-										t1 = mem64[op_p + a64_enc.AO_A] // mem mode
+										t1:32 = mem16[op_p + a64_enc.AO_A] // mem mode
 										if t1 <=s a64_enc.AMEM_POST then
 											a1 = mem64[op_p + a64_enc.AO_E]
 											if a1 ~= 0 then
@@ -1462,7 +1513,7 @@ scan_stmt_refs:
 					else
 						// x86 instruction operands
 						base = mem64[stmt_in + sapphire.SN_ARG1] // X86Insn*
-						nops = mem64[base + x86_enc.XI_NOPS]
+						nops:32 = mem8[base + x86_enc.XI_NOPS]
 						idx = 0
 						while idx <s nops do
 							t0 = x86_enc.XO_SIZE
@@ -1470,7 +1521,7 @@ scan_stmt_refs:
 							op_p *= t0
 							op_p += base
 							op_p += x86_enc.XI_OPS // X86Op*
-							t0 = mem64[op_p + x86_enc.XO_KIND]
+							t0:32 = mem8[op_p + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_IMM then
 								a0 = ctx
 								a1 = mem64[op_p + x86_enc.XO_BASE_CLS]
@@ -1691,7 +1742,7 @@ write_align_stmt:
 			off += 8
 		end
 		v = sapphire.STMT_ALIGN
-		mem64[dst + sapphire.SN_KIND] = v
+		mem32[dst + sapphire.SN_KIND] = v:32
 		v = -1
 		mem64[dst + sapphire.SN_SCOPE] = v
 		mem64[dst + sapphire.SN_FRAME_ID] = v
@@ -1701,7 +1752,7 @@ write_align_stmt:
 		mem64[dst + sapphire.SN_SIZE_B] = v
 		mem64[dst + sapphire.SN_ARG2] = v
 		mem64[dst + sapphire.SN_ARG3] = v
-		mem64[dst + sapphire.SN_SUGAR] = v
+		mem16[dst + sapphire.SN_SUGAR] = v:32
 		mem64[dst + sapphire.SN_MECH_CALL] = v
 		mem64[dst + sapphire.SN_FLAGS] = v
 		ret
@@ -1796,7 +1847,7 @@ compact_stream:
 											a2 = cur_i
 											a2 *= a1
 											a2 += stmts
-											a3 = mem64[a2 + sapphire.SN_KIND]
+											a3:32 = mem32[a2 + sapphire.SN_KIND]
 											if a3 == sapphire.STMT_ALIGN then
 												a3 = mem64[a2 + sapphire.SN_ARG1]
 												if a3 >u t0 then
@@ -1819,7 +1870,7 @@ compact_stream:
 											a2 = cur_i
 											a2 *= a1
 											a2 += stmts
-											a3 = mem64[a2 + sapphire.SN_KIND]
+											a3:32 = mem32[a2 + sapphire.SN_KIND]
 											t0 = 0
 											if a3 == sapphire.STMT_ALIGN then
 												a3 = mem64[a2 + sapphire.SN_ARG1]
@@ -1980,7 +2031,7 @@ compact_stream:
 									end
 								end
 								// If STMT_ANCHOR with valid sym_idx, update sym->SM_ADDR_DEF = dst
-								a4 = mem64[a3 + sapphire.SN_KIND]
+								a4:32 = mem32[a3 + sapphire.SN_KIND]
 								if a4 == sapphire.STMT_ANCHOR then
 									a0 = mem64[a3 + sapphire.SN_ARG1]
 									if a0 >=s 0 then
@@ -2003,7 +2054,7 @@ compact_stream:
 								a2 = cur_i
 								a2 *= a1
 								a2 += stmts
-								a3 = mem64[a2 + sapphire.SN_KIND]
+								a3:32 = mem32[a2 + sapphire.SN_KIND]
 								if a3 == 0 then // STMT_LABEL == 0
 									a0 = mem64[a2 + sapphire.SN_ARG1]
 									if a0 >=s 0 then

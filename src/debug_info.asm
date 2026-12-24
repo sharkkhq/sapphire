@@ -1602,7 +1602,7 @@ record_raw_stmt:
 		if tmp == 0 then
 			ret
 		end
-		kind = mem64[stmt_in + sapphire.SN_KIND]
+		kind:32 = mem32[stmt_in + sapphire.SN_KIND]
 		if kind == sapphire.STMT_RESERVE then
 			tmp = mem64[state + sapphire.ST_ORG]
 			kind = mem64[stmt_in + sapphire.SN_OFFSET]
@@ -1649,7 +1649,7 @@ record_obj_stmt:
 			invoke core.reg_ptr
 			tmp = mem64[r0 + sapphire.RG_ATTRS]
 			tmp &= 8
-			kind = mem64[stmt_s + sapphire.SN_KIND]
+			kind:32 = mem32[stmt_s + sapphire.SN_KIND]
 			if tmp ~= 0 then
 				// REG_ATTR_NOBITS
 				if kind == sapphire.STMT_RESERVE then
@@ -2826,7 +2826,7 @@ emit_range_row:
 			if stmt ~= 0 then
 				sh_len = mem64[state + sapphire.ST_DFG_SHLEN]
 				if sh_len ~= 0 then
-					div56 = mem64[stmt + sapphire.SN_KIND]
+					div56:32 = mem32[stmt + sapphire.SN_KIND]
 					if div56 == sapphire.STMT_DATA then
 						rs_p = mem64[stmt + sapphire.SN_ARG2]
 						sh_arr = mem64[state + sapphire.ST_DFG_FLC]
@@ -2984,7 +2984,7 @@ emit_range_row:
 				invoke db_u32
 
 				// 0x34 stmt_kind
-				sh_idx = mem64[stmt + sapphire.SN_KIND]
+				sh_idx:32 = mem32[stmt + sapphire.SN_KIND]
 				a1 = RK_DATA
 				if sh_idx == sapphire.STMT_INSN then
 					a1 = RK_INSN
@@ -3005,17 +3005,17 @@ emit_range_row:
 				invoke db_u8
 
 				// 0x35 isa_bits
-				sh_idx = mem64[stmt + sapphire.SN_KIND]
+				sh_idx:32 = mem32[stmt + sapphire.SN_KIND]
 				a1 = 0
 				if sh_idx == sapphire.STMT_INSN then
-					a1 = mem64[stmt + sapphire.SN_BITS]
+					a1:32 = mem16[stmt + sapphire.SN_BITS]
 				end
 				a0 = rdb
 				invoke db_u8
 
 				// 0x36 flags: bit 0 = SUGAR, bit 1 = MECH_CALL
 				a1 = 0
-				sh_idx = mem64[stmt + sapphire.SN_SUGAR]
+				sh_idx:32 = mem16[stmt + sapphire.SN_SUGAR]
 				if sh_idx ~= 0 then
 					a1 |= 1
 				end
@@ -5186,7 +5186,7 @@ write_defogger_file:
 							a3 = sapphire.SN_SIZE
 							a3 *= t0
 							a3 += sv3
-							t1 = mem64[a3 + sapphire.SN_KIND]
+							t1:32 = mem32[a3 + sapphire.SN_KIND]
 							if t1 == sapphire.STMT_RESERVE then
 								a0 = mem64[a3 + sapphire.SN_OFFSET]
 								a1 = mem64[a3 + sapphire.SN_SIZE_B]
