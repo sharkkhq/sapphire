@@ -1,0 +1,78 @@
+// tests/hydro/fixtures/shader_reflect.hydro — compile-time shader resource reflection fixture
+struct DrawData
+	mvp:   [16]f32
+	color: f32x4
+	rough: f32
+end
+
+struct Tail
+	weights: f32x4
+	flags:   u32x2
+end
+
+export shader fragment reflect_fs
+	uniform u: DrawData @ 0
+	texture albedo: texture2d @ 0
+	texture normal: texture2d @ 2
+	mrt 0, rgba
+	input v: f32x4 @ varyings
+	output c: f32x4 @ mrt0
+
+	local t: f32x4 = sample2d(albedo, v.xy)
+	c = t * u.color
+end
+
+export shader compute reflect_cs, local=(8, 1, 1)
+	uniform base: u32 @ 3
+	uniform tail: Tail @ 8
+	buffer readonly src: [u32] @ 0
+	buffer writeonly dst: [u32] @ 2
+
+	local g: u32 = global_id.x
+	if g < base then
+		dst[g] = src[g] + (tail.flags.x as u32)
+	end
+end
+
+// These names collide if the boundary between shader and resource is lost.
+shader compute test_a, local=(1, 1, 1)
+	buffer writeonly result: [u32] @ 1
+	result[global_id.x] = 1
+end
+shader compute test, local=(1, 1, 1)
+	buffer writeonly a_result: [u32] @ 2
+	a_result[global_id.x] = 2
+end
+
+const assert(reflect_fs.u_BASE == 0)
+const assert(reflect_fs.u_WORDS == 21)
+const assert(reflect_fs.u_END == 21)
+const assert(reflect_fs.albedo_SLOT == 0)
+const assert(reflect_fs.normal_SLOT == 2)
+const assert(reflect_cs.base_BASE == 3)
+const assert(reflect_cs.base_WORDS == 1)
+const assert(reflect_cs.base_END == 4)
+const assert(reflect_cs.tail_BASE == 8)
+const assert(reflect_cs.tail_WORDS == 6)
+const assert(reflect_cs.tail_END == 14)
+const assert(reflect_cs.src_SLOT == 0)
+const assert(reflect_cs.dst_SLOT == 2)
+
+region text
+export function verify_reflection(): u64
+	if (reflect_fs.u_BASE as u32) ~= 0 then return 1 end
+	if (reflect_fs.u_WORDS as u32) ~= 21 then return 2 end
+	if (reflect_fs.u_END as u32) ~= 21 then return 3 end
+	if (reflect_fs.albedo_SLOT as u32) ~= 0 then return 4 end
+	if (reflect_fs.normal_SLOT as u32) ~= 2 then return 5 end
+	if (reflect_cs.base_BASE as u32) ~= 3 then return 6 end
+	if (reflect_cs.base_WORDS as u32) ~= 1 then return 7 end
+	if (reflect_cs.base_END as u32) ~= 4 then return 8 end
+	if (reflect_cs.tail_BASE as u32) ~= 8 then return 9 end
+	if (reflect_cs.tail_WORDS as u32) ~= 6 then return 10 end
+	if (reflect_cs.tail_END as u32) ~= 14 then return 11 end
+	if (reflect_cs.src_SLOT as u32) ~= 0 then return 12 end
+	if (reflect_cs.dst_SLOT as u32) ~= 2 then return 13 end
+	return 0
+end
+end

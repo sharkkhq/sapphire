@@ -225,6 +225,22 @@ contract is_shader_meta_field
     stack_net 0
 end
 
+contract shader_field_eq
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract shader_reflect_value
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 640
+    stack_net 0
+end
+
 contract record_temps
     inputs    abi.arg0, abi.arg1
     clobbers  abi.t0, abi.t1, flags
@@ -325,6 +341,13 @@ end
 
 contract out_cf_type
     inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract emit_reflect_head
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 512
     stack_net 0
@@ -595,6 +618,10 @@ s_sh_buf:      byte "    buffer ", 0
 s_sh_uni:      byte "    uniform ", 0
 s_sh_at:       byte " @ ", 0
 s_sh_end_op:   byte "    end_shader\nend\n\n", 0
+s_rf_slot:     byte "_SLOT", 0
+s_rf_base:     byte "_BASE", 0
+s_rf_words:    byte "_WORDS", 0
+s_rf_end:      byte "_END", 0
 s_emit_ind:    byte "    emit ", 0
 s_emit_bare:   byte "emit ", 0
 s_sp_as_sp:    byte " as ", 0
@@ -1939,6 +1966,150 @@ is_shader_meta_field:
         ret
     end
 
+// shader_field_eq(bind_ptr: arg0, bind_len: arg1, field_ptr: arg2, field_len: arg3, suffix: arg4) -> bool: ret0
+// True iff field is exactly `<bind_name><suffix>`.
+shader_field_eq:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_bp @ abi.s0, s_bl @ abi.s1, s_fp @ abi.s2, s_fl @ abi.s3, s_suf @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_bp := a0
+            s_bl := a1
+            s_fp := a2
+            s_fl := a3
+            s_suf := a4
+            a0 := s_suf
+            invoke sys.strlen
+            t0 := r0
+            a0 := s_bl
+            a0 += t0
+            if a0 ~= s_fl then
+                r0 = 0
+                goto .ret
+            end
+            a0 := s_fp
+            a1 := s_bl
+            a2 := s_bp
+            a3 := s_bl
+            invoke sys.streq_slice
+            if r0 == 0 then
+                r0 = 0
+                goto .ret
+            end
+            a0 := s_fp
+            a0 += s_bl
+            a1 := t0
+            a2 := s_suf
+            a3 := t0
+            invoke sys.streq_slice
+        .ret:
+        end
+        ret
+    end
+
+// shader_reflect_value(shader_nid: arg0, field_ptr: arg1, field_len: arg2, state) -> (found: ret0, value: ret1)
+// Resolves `<binding>_SLOT` (texture/buffer), `<binding>_BASE|_WORDS|_END` (uniform) to its reflection value.
+shader_reflect_value:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let s_nid @ abi.s0, s_fp @ abi.s1, s_fl @ abi.s2, s_bp @ abi.s3, s_cur @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(words: u64), align 16
+            s_nid := a0
+            s_fp := a1
+            s_fl := a2
+            if s_nid == 0 then
+                r0 = 0
+                r1 = 0
+                goto .ret
+            end
+            a0 := s_nid
+            invoke parser.node_ptr
+            t0:32 = mem32[r0 + defs.AstNode.flags]
+            movi @a1, defs.NFLG_SHADER_READY
+            t0 &= a1
+            if t0 == 0 then
+                r0 = 2
+                r1 = 0
+                goto .ret
+            end
+            s_cur:32 = mem32[r0 + defs.AstNode.a]
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                s_bp := r0
+                t0:32 = mem32[s_bp + defs.AstNode.op]
+                if t0 == defs.SHB_TEXTURE then
+                    goto .chk_slot
+                elseif t0 == defs.SHB_BUFFER then
+                    goto .chk_slot
+                elseif t0 == defs.SHB_UNIFORM then
+                    goto .chk_uniform
+                end
+                goto .next
+            .chk_slot:
+                a0 = mem64[s_bp + defs.AstNode.ptr]
+                a1 = mem64[s_bp + defs.AstNode.len]
+                a2 := s_fp
+                a3 := s_fl
+                addr.near @a4, s_rf_slot
+                invoke shader_field_eq
+                if r0 ~= 0 then
+                    r0 = 1
+                    r1 = mem64[s_bp + defs.AstNode.val]
+                    goto .ret
+                end
+                goto .next
+            .chk_uniform:
+                a0:32 = mem32[s_bp + defs.AstNode.type_id]
+                invoke sh_type_lanes
+                mem64[stack + frame.words] = r0
+                a0 = mem64[s_bp + defs.AstNode.ptr]
+                a1 = mem64[s_bp + defs.AstNode.len]
+                a2 := s_fp
+                a3 := s_fl
+                addr.near @a4, s_rf_base
+                invoke shader_field_eq
+                if r0 ~= 0 then
+                    r0 = 1
+                    r1 = mem64[s_bp + defs.AstNode.val]
+                    goto .ret
+                end
+                a0 = mem64[s_bp + defs.AstNode.ptr]
+                a1 = mem64[s_bp + defs.AstNode.len]
+                a2 := s_fp
+                a3 := s_fl
+                addr.near @a4, s_rf_words
+                invoke shader_field_eq
+                if r0 ~= 0 then
+                    r0 = 1
+                    r1 = mem64[stack + frame.words]
+                    goto .ret
+                end
+                a0 = mem64[s_bp + defs.AstNode.ptr]
+                a1 = mem64[s_bp + defs.AstNode.len]
+                a2 := s_fp
+                a3 := s_fl
+                addr.near @a4, s_rf_end
+                invoke shader_field_eq
+                if r0 ~= 0 then
+                    r0 = 1
+                    r1 = mem64[s_bp + defs.AstNode.val]
+                    t0 = mem64[stack + frame.words]
+                    r1 += t0
+                    goto .ret
+                end
+            .next:
+                s_cur:32 = mem32[s_bp + defs.AstNode.next]
+            end
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
 // lookup_sh_semantic(ptr: arg0, len: arg1) -> SHSEM_*: ret0
 lookup_sh_semantic:
     do
@@ -2424,6 +2595,38 @@ out_cf_type:
             else
                 addr.near @a0, s_ty_u32
             end
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_reflect_head(shader_ptr: arg0, shader_len: arg1, bind_ptr: arg2, bind_len: arg3, suffix: arg4)
+// Prefix the shader length so foo_bar.baz and foo.bar_baz stay distinct.
+emit_reflect_head:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let s_hp @ abi.s0, s_hl @ abi.s1, s_bp @ abi.s2, s_bl @ abi.s3, s_suf @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_hp := a0
+            s_hl := a1
+            s_bp := a2
+            s_bl := a3
+            s_suf := a4
+            a0 = 115 // 's'
+            invoke sys.out_ch
+            a0 := s_hl
+            invoke sys.out_u64
+            a0 = 95
+            invoke sys.out_ch
+            a0 := s_hp
+            a1 := s_hl
+            invoke sys.out_bytes
+            a0 = 95 // '_'
+            invoke sys.out_ch
+            a0 := s_bp
+            a1 := s_bl
+            invoke sys.out_bytes
+            a0 := s_suf
             invoke sys.out_cstr
         end
         ret
@@ -12806,7 +13009,7 @@ emit_block:
 // emit_decl(shader_nid: arg0)
 emit_decl:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_np @ abi.s0, s_mp @ abi.s1, s_cur @ abi.s2, s_bp @ abi.s3, s_ctx @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: ShEmitCtx), align 16
@@ -13042,6 +13245,72 @@ emit_decl:
 
             addr.near @a0, s_sh_end_op
             invoke sys.out_cstr
+
+            // Resource reflection: zero-byte Sapphire constants for every declared binding.
+            s_cur:32 = mem32[s_np + defs.AstNode.a]
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                s_bp := r0
+                t0:32 = mem32[s_bp + defs.AstNode.op]
+                if t0 == defs.SHB_TEXTURE then
+                    goto .reflect_slot
+                elseif t0 == defs.SHB_BUFFER then
+                .reflect_slot:
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    a2 = mem64[s_bp + defs.AstNode.ptr]
+                    a3 = mem64[s_bp + defs.AstNode.len]
+                    addr.near @a4, s_rf_slot
+                    invoke emit_reflect_head
+                    addr.near @a0, s_eq_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[s_bp + defs.AstNode.val]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                elseif t0 == defs.SHB_UNIFORM then
+                    a0:32 = mem32[s_bp + defs.AstNode.type_id]
+                    invoke sh_type_lanes
+                    s_mp := r0
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    a2 = mem64[s_bp + defs.AstNode.ptr]
+                    a3 = mem64[s_bp + defs.AstNode.len]
+                    addr.near @a4, s_rf_base
+                    invoke emit_reflect_head
+                    addr.near @a0, s_eq_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[s_bp + defs.AstNode.val]
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    a2 = mem64[s_bp + defs.AstNode.ptr]
+                    a3 = mem64[s_bp + defs.AstNode.len]
+                    addr.near @a4, s_rf_words
+                    invoke emit_reflect_head
+                    addr.near @a0, s_eq_sp
+                    invoke sys.out_cstr
+                    a0 := s_mp
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    a2 = mem64[s_bp + defs.AstNode.ptr]
+                    a3 = mem64[s_bp + defs.AstNode.len]
+                    addr.near @a4, s_rf_end
+                    invoke emit_reflect_head
+                    addr.near @a0, s_eq_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[s_bp + defs.AstNode.val]
+                    a0 += s_mp
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                end
+                s_cur:32 = mem32[s_bp + defs.AstNode.next]
+            end
         end
         ret
     end

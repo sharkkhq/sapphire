@@ -522,6 +522,7 @@ m_dup_local:    byte "duplicate local or parameter in same scope", 0
 m_unk_type:     byte "unknown type name", 0
 m_unk_ident:    byte "undeclared identifier", 0
 m_unk_field:    byte "unknown struct field", 0
+m_reflect_unavail: byte "shader reflection field referenced before shader declaration is checked", 0
 m_not_const:    byte "expression is not a compile-time constant", 0
 m_rot_range:    byte "rotate count out of range (expected 0..31 for 32-bit or 0..63 for 64-bit)", 0
 m_cassert_fail: byte "const assert failed", 0
@@ -3412,6 +3413,27 @@ eval_const_expr:
                         r0 = mem64[s_np + defs.AstNode.val]
                         r1 = 1
                         goto .ret
+                    elseif t1 == defs.SYMK_SHADER then
+                    .eval_shader_field:
+                        a0:32 = mem32[r0 + defs.Sym.node_id]
+                        a1 = mem64[s_np + defs.AstNode.ptr]
+                        a2 = mem64[s_np + defs.AstNode.len]
+                        invoke sh.shader_reflect_value
+                        if r0 == 2 then
+                            a0:32 = mem32[s_np + defs.AstNode.line]
+                            addr.near @a1, m_reflect_unavail
+                            invoke sys.diag_err
+                            r0 = 0
+                            r1 = 0
+                            goto .ret
+                        end
+                        if r0 == 0 then
+                            goto .err
+                        end
+                        mem64[s_np + defs.AstNode.val] = r1
+                        r0 := r1
+                        r1 = 1
+                        goto .ret
                     end
                 else
                     a0:32 = mem32[s_np + defs.AstNode.a]
@@ -3446,7 +3468,9 @@ eval_const_expr:
                                                 a0 := r0
                                                 invoke sym_ptr
                                                 t0:32 = mem32[r0 + defs.Sym.kind]
-                                                if t0 == defs.SYMK_ENUM then
+                                                if t0 == defs.SYMK_SHADER then
+                                                    goto .eval_shader_field
+                                                elseif t0 == defs.SYMK_ENUM then
                                                     a0:32 = mem32[r0 + defs.Sym.type_id]
                                                     a1 = mem64[s_np + defs.AstNode.ptr]
                                                     a2 = mem64[s_np + defs.AstNode.len]
@@ -3491,7 +3515,10 @@ eval_const_expr:
                                         end
                                     end
                                 end
-                                if t0 == defs.SYMK_ENUM then
+                                if t0 == defs.SYMK_SHADER then
+                                    r0 := s_rval
+                                    goto .eval_shader_field
+                                elseif t0 == defs.SYMK_ENUM then
                                     a0:32 = mem32[s_rval + defs.Sym.type_id]
                                     a1 = mem64[s_np + defs.AstNode.ptr]
                                     a2 = mem64[s_np + defs.AstNode.len]
@@ -4221,7 +4248,7 @@ ambiguous_operand:
 // check_expr(node_id: arg0, hint_tid: arg1) -> tid: ret0
 check_expr:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_hint @ abi.s1, s_np @ abi.s2, s_kind @ abi.s3, s_res @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, lt: u64, rt: u64, tmp1: u64, tmp2: u64, allow_r2: u64), align 16
@@ -5431,7 +5458,10 @@ check_expr:
                                     a0 := r0
                                     invoke sym_ptr
                                     t0:32 = mem32[r0 + defs.Sym.kind]
-                                    if t0 == defs.SYMK_ENUM then
+                                    if t0 == defs.SYMK_SHADER then
+                                        mem64[stack + frame.tmp1] = r0
+                                        goto .reflect_shader
+                                    elseif t0 == defs.SYMK_ENUM then
                                         s_res:32 = mem32[r0 + defs.Sym.type_id]
                                         a0 := s_res
                                         a1 = mem64[s_np + defs.AstNode.ptr]
@@ -5499,6 +5529,32 @@ check_expr:
                             mem32[s_np + defs.AstNode.d] = t1:32
                             t0 = 2
                             mem32[s_np + defs.AstNode.op] = t0:32
+                            s_res = defs.TY_ID_UNTYPED_INT
+                            goto .store
+                        end
+                        if t0 == defs.SYMK_SHADER then
+                        .reflect_shader:
+                            a0 = mem64[stack + frame.tmp1]
+                            a0:32 = mem32[a0 + defs.Sym.node_id]
+                            a1 = mem64[s_np + defs.AstNode.ptr]
+                            a2 = mem64[s_np + defs.AstNode.len]
+                            invoke sh.shader_reflect_value
+                            if r0 == 2 then
+                                a0 = mem64[stack + frame.line]
+                                addr.near @a1, m_reflect_unavail
+                                invoke sys.diag_err
+                                s_res = 0
+                                goto .store
+                            elseif r0 == 0 then
+                                a0 = mem64[stack + frame.line]
+                                addr.near @a1, m_unk_field
+                                invoke sys.diag_err
+                                s_res = 0
+                                goto .store
+                            end
+                            mem64[s_np + defs.AstNode.val] = r1
+                            t0 = defs.NK_INT_LIT
+                            mem32[s_np + defs.AstNode.kind] = t0:32
                             s_res = defs.TY_ID_UNTYPED_INT
                             goto .store
                         end
@@ -9816,6 +9872,10 @@ layout_structs:
             elseif s_kind == defs.NK_SHADER_DECL then
                 a0 := s_cur
                 invoke sh.check_header
+                t0:32 = mem32[s_np + defs.AstNode.flags]
+                movi @a1, defs.NFLG_SHADER_READY
+                t0 |= a1
+                mem32[s_np + defs.AstNode.flags] = t0:32
             elseif s_kind == defs.NK_SHADER_EMIT then
                 a0 := s_cur
                 invoke sh.check_emit
