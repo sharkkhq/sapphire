@@ -89,7 +89,7 @@ import "std/bifrost/ergo_assets.asm" as ast
 import "std/bifrost/ergo_canvas.asm" as canvas
 import "std/bifrost/ergo_graph.asm" as graph
 
-export const NUM_BENCHES: usize = 20
+export const NUM_BENCHES: usize = 21
 export const NUM_SAMPLES: usize = 32
 const WARMUP_ITERS: usize = 5
 
@@ -113,6 +113,7 @@ const IDX_GEO_STREAM:    usize = 16
 const IDX_SKIN_VARIED:   usize = 17
 const IDX_HIT_STACK:     usize = 18
 const IDX_GRAPH:         usize = 19
+const IDX_SORTED_BBOARD: usize = 20
 
 export const EXPECTED_ERROR_CHECKS: u64 = 17
 
@@ -664,22 +665,43 @@ function bench_particles_suite(scratch: u64, samples_base: *u64, out: *ErgoBench
 		pick_base   = 0,
 		flags       = anim.PARTICLE_BILLBOARD_PICK_ID
 	}
-	local smps6 = &samples_base[IDX_PART_BBOARD * NUM_SAMPLES]
-	local tot6: u64 = 0
-	local chk6: u64 = 0x203
-	for iter in 0 ..< (WARMUP_ITERS + NUM_SAMPLES) do
-		local t0 = ostime.clock_monotonic_ns()
-		local rc, built = anim.particle_build_billboards(&sys, &bb_desc)
-		local t1 = ostime.clock_monotonic_ns()
-		if rc ~= bt.OK or built ~= 4096 then return 216 end
-		chk6 = hash_mix(chk6, (f32_bits(bb_vs[0].px) as u64) ^ ((f32_bits(bb_vs[16383].py) as u64) << 32) ^ (bb_ix[24575] as u64))
-		if iter >= WARMUP_ITERS then
-			local dt = t1 - t0
-			smps6[iter - WARMUP_ITERS] = dt
-			tot6 = tot6 + dt
+	for mode in 0 ..< 2 do
+		local bench = IDX_PART_BBOARD
+		if mode == 1 then
+			bench = IDX_SORTED_BBOARD
+			bb_desc.flags = bb_desc.flags | anim.PARTICLE_BACK_TO_FRONT
 		end
+		local smps6 = &samples_base[bench * NUM_SAMPLES]
+		local tot6: u64 = 0
+		local chk6: u64 = 0x203
+		for iter in 0 ..< (WARMUP_ITERS + NUM_SAMPLES) do
+			local t0 = ostime.clock_monotonic_ns()
+			local rc, built = anim.particle_build_billboards(&sys, &bb_desc)
+			local t1 = ostime.clock_monotonic_ns()
+			if rc ~= bt.OK or built ~= 4096 then return 216 end
+			chk6 = hash_mix(chk6, (f32_bits(bb_vs[0].px) as u64) ^ ((f32_bits(bb_vs[16383].py) as u64) << 32) ^ (bb_ix[24575] as u64))
+			if iter >= WARMUP_ITERS then
+				local dt = t1 - t0
+				smps6[iter - WARMUP_ITERS] = dt
+				tot6 = tot6 + dt
+			end
+		end
+		if mode == 1 then
+			local last_depth: f32 = 0.0
+			local last_index: u32 = 0
+			for i in 0 ..< 4096 do
+				local base = bb_ix[i * 6]
+				if base >= 16384 or (base & 3) ~= 0 then return 221 end
+				local p = &pbuf[(base / 4) as usize].pos
+				local depth = p.x * bb_vs[0].nx + p.y * bb_vs[0].ny + p.z * bb_vs[0].nz
+				if i > 0 and (depth < last_depth or (depth == last_depth and base <= last_index)) then return 222 end
+				last_depth = depth
+				last_index = base
+				chk6 = hash_mix(chk6, base as u64)
+			end
+		end
+		record_entry(out, bench, smps6, tot6, 4096, 16384, chk6)
 	end
-	record_entry(out, IDX_PART_BBOARD, smps6, tot6, 4096, 16384, chk6)
 
 	// ---- Bench 7: Particle RGBA32F Texture Pack + AABB Bounds (4,096 particles) ----
 	local smps7 = &samples_base[IDX_PART_PACK * NUM_SAMPLES]
@@ -1638,6 +1660,7 @@ SPECS = [
     (16, "geometry",  "geo_dyn_stream_ring",    "alloc",    "ring_slots"),
     (17, "anim",      "anim_skin_varied",       "vertex",   "weights_per_vert"),
     (18, "ui2d",      "canvas_hit_stack",       "node",     "hits"),
+    (20, "particles", "particles_sorted", "particle", "vertices"),
     (19, "graph",     "graph_compile",          "pass",     "scratch_bytes"),
 ]
 
