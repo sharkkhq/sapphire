@@ -13,6 +13,12 @@ import "std/bifrost/ergo_anim.asm" as anim
 
 export const WORKGROUP_SIZE: u32 = 64
 export const FLAG_DRAG: u32 = 1
+export const BILLBOARD_PICK_ID: u32 = anim.PARTICLE_BILLBOARD_PICK_ID
+
+const _EXPAND_FLAG_PICK_ID: u32   = 0x01000000
+const _EXPAND_FLAG_LH: u32        = 0x02000000
+const _EXPAND_FLAG_PICK_BASE: u32 = 0x04000000
+const _RENDER_REQUIRED_CAPS: u32 = bt.CAP_INLINE_COMPUTE | bt.CAP_INDEXED
 
 // Shared 64-byte particle storage layout owned by `ergo_anim.Particle`.
 // Shader dword offsets are asserted against `anim.Particle` so CPU and GPU
@@ -22,9 +28,15 @@ const assert(offsetof(anim.Particle, pos) == 0)
 const assert(offsetof(anim.Particle, age) == 12)
 const assert(offsetof(anim.Particle, vel) == 16)
 const assert(offsetof(anim.Particle, lifetime) == 28)
+const assert(offsetof(anim.Particle, size_start) == 32)
+const assert(offsetof(anim.Particle, size_end) == 36)
+const assert(offsetof(anim.Particle, color_start) == 40)
+const assert(offsetof(anim.Particle, color_end) == 44)
 const assert(offsetof(anim.Particle, rotation) == 48)
 const assert(offsetof(anim.Particle, spin) == 52)
 const assert(offsetof(anim.Particle, id) == 56)
+const assert(offsetof(anim.Particle, flags) == 60)
+const assert(sizeof(three.Vertex) == 48)
 
 // 32-byte compute uniforms (8 dwords; fits inline in Bifrost push constants).
 export struct GpuParticleUniforms
@@ -64,6 +76,81 @@ export struct GpuParticles
 	max_particles: u32
 	count:         u32
 end
+
+// 32-byte compute uniforms for GPU billboard expansion (8 dwords; inline push-constant safe).
+export struct GpuParticleExpandUniforms
+	right_x:    f32 // +0   orthonormal camera right.x
+	right_y:    f32 // +4   orthonormal camera right.y
+	right_z:    f32 // +8   orthonormal camera right.z
+	up_x:       f32 // +12  orthonormal camera up.x
+	up_y:       f32 // +16  orthonormal camera up.y
+	up_z:       f32 // +20  orthonormal camera up.z
+	count:      u32 // +24  active particle slots to inspect
+	pick_flags: u32 // +28  bits[23:0]=pick_base, bit24=PICK_ID, bit25=LH, bit26=HAS_PICK_BASE
+end
+const assert(sizeof(GpuParticleExpandUniforms) == 32)
+
+export struct GpuParticleRenderConfig
+	dev:           *bt.Device // +0   Bifrost device
+	expand_pipe:   bt.Handle  // +8   compute pipeline created from `particle_expand_billboards_cs`
+	max_particles: u32        // +16  maximum expanded billboard quads (> 0)
+	flags:         u32        // +20  reserved (must be 0)
+end
+const assert(sizeof(GpuParticleRenderConfig) == 24)
+
+export struct GpuParticleExpandDesc
+	cam:       *const three.Camera // +0   camera for billboard orientation (nil => XY identity)
+	pick_base: u32                 // +8   24-bit base pick id when BILLBOARD_PICK_ID is clear
+	flags:     u32                 // +12  BILLBOARD_PICK_ID (0 or 1)
+	barrier:   u32                 // +16  post-dispatch barrier mask (0 => COMPUTE|TO_GFX)
+	_pad0:     u32                 // +20
+end
+const assert(sizeof(GpuParticleExpandDesc) == 24)
+
+export struct GpuParticleDrawDesc
+	pipeline:      bt.Handle // +0   graphics pipeline reading 48-byte `three.Vertex`
+	tex_table_va:  u64       // +8   optional bindless texture table VA (0 => keep/none)
+	binding_count: u32       // +16  optional texture binding count (0 => full run)
+	_pad0:         u32       // +20
+end
+const assert(sizeof(GpuParticleDrawDesc) == 24)
+
+export struct GpuParticleRender
+	dev:           *bt.Device
+	expand_pipe:   bt.Handle
+	vertex_buf:    bt.Buffer
+	index_buf:     bt.Buffer
+	max_particles: u32
+	count:         u32 // particle slots expanded by the last `record_expand` (draw issues count * 6 indices)
+end
+const assert(sizeof(GpuParticleRender) == 120)
+const assert(offsetof(GpuParticleRender, count) == 116)
+
+struct _GpuParticleSlot
+	px:          f32
+	py:          f32
+	pz:          f32
+	age:         f32
+	vx:          f32
+	vy:          f32
+	vz:          f32
+	lifetime:    f32
+	size_start:  f32
+	size_end:    f32
+	color_start: u32
+	color_end:   u32
+	rotation:    f32
+	spin:        f32
+	id:          u32
+	flags:       u32
+end
+const assert(sizeof(_GpuParticleSlot) == sizeof(anim.Particle))
+const assert(offsetof(_GpuParticleSlot, age) == offsetof(anim.Particle, age))
+const assert(offsetof(_GpuParticleSlot, lifetime) == offsetof(anim.Particle, lifetime))
+const assert(offsetof(_GpuParticleSlot, size_start) == offsetof(anim.Particle, size_start))
+const assert(offsetof(_GpuParticleSlot, color_start) == offsetof(anim.Particle, color_start))
+const assert(offsetof(_GpuParticleSlot, rotation) == offsetof(anim.Particle, rotation))
+const assert(offsetof(_GpuParticleSlot, id) == offsetof(anim.Particle, id))
 
 union _GpuParticleF32Bits
 	f: f32
@@ -210,6 +297,260 @@ export shader compute particle_step_cs, local=(64, 1, 1)
 	end
 end
 
+// Portable GPU-Resident Particle Billboard Expansion Compute Shader.
+// Reads `GpuParticles.particle_buf` directly on the GPU without host sync/readback
+// or atomics: each source slot `gid` deterministically writes its own 48-byte
+// `three.Vertex` quad (4 verts + 6 u32 indices) with wrapped rotation in [-pi, pi]
+// and stable `pick_base + gid` picking matching `ergo_anim.particle_build_billboards`.
+// Dead or non-finite slots write a finite zeroed anchor vertex and 6 degenerate
+// indices `(vbase, vbase, vbase, vbase, vbase, vbase)` so zero pixels rasterize.
+export shader compute particle_expand_billboards_cs, local=(64, 1, 1)
+	uniform u: GpuParticleExpandUniforms @ 0
+	buffer readonly particles: [_GpuParticleSlot] @ 0
+	buffer writeonly verts: [f32] @ 1
+	buffer writeonly indices: [u32] @ 2
+
+	local gid: u32 = global_id.x
+	if gid < u.count then
+		local px: f32 = particles[gid].px
+		local py: f32 = particles[gid].py
+		local pz: f32 = particles[gid].pz
+		local age: f32 = particles[gid].age
+		local life: f32 = particles[gid].lifetime
+		local size0: f32 = particles[gid].size_start
+		local size1: f32 = particles[gid].size_end
+		local rot: f32 = particles[gid].rotation
+
+		local fin: f32 = (px - px) + (py - py) + (pz - pz) + (age - age) + (life - life) + (size0 - size0) + (size1 - size1) + (rot - rot)
+		// Match the CPU billboard bound before interpolation or rotation.
+		local extent: f32 = max(max(px, -px), max(py, -py))
+		extent = max(extent, max(pz, -pz)) + max(size0, size1) * 0.70710678
+		fin = fin + (extent - extent)
+		local alive: u32 = 0
+		if fin == 0.0 and size0 >= 0.0 and size1 >= 0.0 then
+			if life > 0.0 then
+				if age >= 0.0 then
+					if age < life then
+						alive = 1
+					end
+				end
+			end
+		end
+
+		local fv: u32 = (gid << 5) + (gid << 4)
+		local vbase: u32 = gid << 2
+		local ibase: u32 = (gid << 2) + (gid << 1)
+
+		if alive ~= 0 then
+			local frac: f32 = clamp(age / life, 0.0, 1.0)
+			local size: f32 = max(size0 + (size1 - size0) * frac, 0.0)
+			local half: f32 = size * 0.5
+
+			// Wrap raw uploaded rotations into [-pi, pi] before trig evaluation.
+			local wrapped: f32 = rot
+			local pi: f32 = 3.14159265
+			local neg_pi: f32 = -3.14159265
+			local need_wrap: u32 = 0
+			if wrapped > pi then
+				need_wrap = 1
+			end
+			if wrapped < neg_pi then
+				need_wrap = 1
+			end
+			if need_wrap ~= 0 then
+				local turn_hi: f32 = 6.283185005187988
+				local turn_lo: f32 = 0.000000301991598
+				local two_pi: f32 = 6.28318531
+				local x_hi: f32 = wrapped
+				local x_lo: f32 = 0.0
+				local neg: u32 = 0
+				if x_hi < 0.0 then
+					x_hi = -x_hi
+					neg = 1
+				end
+				local half_x: f32 = x_hi * 0.5
+				local step_hi: f32 = turn_hi
+				local step_lo: f32 = turn_lo
+				while step_hi <= half_x do
+					step_hi = step_hi * 2.0
+					step_lo = step_lo * 2.0
+				end
+				while step_hi >= turn_hi do
+					local take: u32 = 0
+					if x_hi > step_hi then
+						take = 1
+					else
+						if x_hi == step_hi then
+							if x_lo >= step_lo then
+								take = 1
+							end
+						end
+					end
+					if take ~= 0 then
+						local s: f32 = x_hi - step_hi
+						local t: f32 = x_lo - step_lo
+						local nh: f32 = s + t
+						local nl: f32 = t - (nh - s)
+						if nh >= 0.0 then
+							x_hi = nh
+							x_lo = nl
+						end
+					end
+					step_hi = step_hi * 0.5
+					step_lo = step_lo * 0.5
+				end
+				wrapped = x_hi + x_lo
+				if wrapped > pi then
+					wrapped = wrapped - two_pi
+				end
+				if wrapped > pi then
+					wrapped = wrapped - two_pi
+				end
+				if wrapped < neg_pi then
+					wrapped = wrapped + two_pi
+				end
+				if neg ~= 0 then
+					wrapped = -wrapped
+				end
+			end
+
+			local sr: f32 = sin(wrapped)
+			local cr: f32 = cos(wrapped)
+
+			local rx: f32 = (u.right_x * cr + u.up_x * sr) * half
+			local ry: f32 = (u.right_y * cr + u.up_y * sr) * half
+			local rz: f32 = (u.right_z * cr + u.up_z * sr) * half
+			local ux: f32 = (u.up_x * cr - u.right_x * sr) * half
+			local uy: f32 = (u.up_y * cr - u.right_y * sr) * half
+			local uz: f32 = (u.up_z * cr - u.right_z * sr) * half
+
+			local nx: f32 = u.right_y * u.up_z - u.right_z * u.up_y
+			local ny: f32 = u.right_z * u.up_x - u.right_x * u.up_z
+			local nz: f32 = u.right_x * u.up_y - u.right_y * u.up_x
+			local second: u32 = 1
+			local third: u32 = 3
+			if (u.pick_flags & 0x02000000) ~= 0 then
+				nx = -nx
+				ny = -ny
+				nz = -nz
+				second = 3
+				third = 1
+			end
+
+			local c0: u32 = particles[gid].color_start
+			local c1: u32 = particles[gid].color_end
+			local r0: f32 = (c0 & 255) as f32
+			local r1: f32 = (c1 & 255) as f32
+			local r8: f32 = floor(clamp(r0 + (r1 - r0) * frac, 0.0, 255.0) + 0.5)
+			local g0: f32 = ((c0 >> 8) & 255) as f32
+			local g1: f32 = ((c1 >> 8) & 255) as f32
+			local g8: f32 = floor(clamp(g0 + (g1 - g0) * frac, 0.0, 255.0) + 0.5)
+			local b0: f32 = ((c0 >> 16) & 255) as f32
+			local b1: f32 = ((c1 >> 16) & 255) as f32
+			local b8: f32 = floor(clamp(b0 + (b1 - b0) * frac, 0.0, 255.0) + 0.5)
+			local a0: f32 = ((c0 >> 24) & 255) as f32
+			local a1: f32 = ((c1 >> 24) & 255) as f32
+			local a8: f32 = floor(clamp(a0 + (a1 - a0) * frac, 0.0, 255.0) + 0.5)
+
+			local nw: f32 = r8 + g8 * 256.0
+			local cr_v: f32 = b8 + a8 * 256.0
+			local pick_off: u32 = 0
+			if (u.pick_flags & 0x01000000) ~= 0 then
+				pick_off = particles[gid].id & 0xFFFFFF
+			else
+				if (u.pick_flags & 0x04000000) ~= 0 then
+					pick_off = ((u.pick_flags & 0xFFFFFF) + gid) & 0xFFFFFF
+				end
+			end
+			local cg: f32 = pick_off as f32
+
+			// Vertex 0: bottom-left (u=0, v=0)
+			verts[fv + 0]  = px - rx - ux
+			verts[fv + 1]  = py - ry - uy
+			verts[fv + 2]  = pz - rz - uz
+			verts[fv + 3]  = 1.0
+			verts[fv + 4]  = nx
+			verts[fv + 5]  = ny
+			verts[fv + 6]  = nz
+			verts[fv + 7]  = nw
+			verts[fv + 8]  = 0.0
+			verts[fv + 9]  = 0.0
+			verts[fv + 10] = cr_v
+			verts[fv + 11] = cg
+
+			// Vertex 1: bottom-right (u=1, v=0)
+			verts[fv + 12] = px + rx - ux
+			verts[fv + 13] = py + ry - uy
+			verts[fv + 14] = pz + rz - uz
+			verts[fv + 15] = 1.0
+			verts[fv + 16] = nx
+			verts[fv + 17] = ny
+			verts[fv + 18] = nz
+			verts[fv + 19] = nw
+			verts[fv + 20] = 1.0
+			verts[fv + 21] = 0.0
+			verts[fv + 22] = cr_v
+			verts[fv + 23] = cg
+
+			// Vertex 2: top-right (u=1, v=1)
+			verts[fv + 24] = px + rx + ux
+			verts[fv + 25] = py + ry + uy
+			verts[fv + 26] = pz + rz + uz
+			verts[fv + 27] = 1.0
+			verts[fv + 28] = nx
+			verts[fv + 29] = ny
+			verts[fv + 30] = nz
+			verts[fv + 31] = nw
+			verts[fv + 32] = 1.0
+			verts[fv + 33] = 1.0
+			verts[fv + 34] = cr_v
+			verts[fv + 35] = cg
+
+			// Vertex 3: top-left (u=0, v=1)
+			verts[fv + 36] = px - rx + ux
+			verts[fv + 37] = py - ry + uy
+			verts[fv + 38] = pz - rz + uz
+			verts[fv + 39] = 1.0
+			verts[fv + 40] = nx
+			verts[fv + 41] = ny
+			verts[fv + 42] = nz
+			verts[fv + 43] = nw
+			verts[fv + 44] = 0.0
+			verts[fv + 45] = 1.0
+			verts[fv + 46] = cr_v
+			verts[fv + 47] = cg
+
+			indices[ibase + 0] = vbase
+			indices[ibase + 1] = vbase + second
+			indices[ibase + 2] = vbase + 2
+			indices[ibase + 3] = vbase
+			indices[ibase + 4] = vbase + 2
+			indices[ibase + 5] = vbase + third
+		else
+			// Dead slot: write finite anchor vertex 0 + degenerate indices.
+			verts[fv + 0]  = 0.0
+			verts[fv + 1]  = 0.0
+			verts[fv + 2]  = 0.0
+			verts[fv + 3]  = 1.0
+			verts[fv + 4]  = 0.0
+			verts[fv + 5]  = 0.0
+			verts[fv + 6]  = 1.0
+			verts[fv + 7]  = 0.0
+			verts[fv + 8]  = 0.0
+			verts[fv + 9]  = 0.0
+			verts[fv + 10] = 0.0
+			verts[fv + 11] = 0.0
+
+			indices[ibase + 0] = vbase
+			indices[ibase + 1] = vbase
+			indices[ibase + 2] = vbase
+			indices[ibase + 3] = vbase
+			indices[ibase + 4] = vbase
+			indices[ibase + 5] = vbase
+		end
+	end
+end
+
 region text
 
 function _f32_is_finite(x: f32): bool
@@ -248,8 +589,9 @@ export function init(gp: *GpuParticles, cfg: *const GpuParticlesConfig): i32
 		return bt.ERR_INVALID
 	end
 
-	// The shader indexes sixteen dwords per slot with a u32 address.
-	if cfg.max_particles > 0x10000000 then return bt.ERR_OVERFLOW end
+	// Hydro lowers buffer accesses to u32 byte offsets, not element indices.
+	local pbytes = (cfg.max_particles as u64) * (sizeof(anim.Particle) as u64)
+	if pbytes > 0x100000000 then return bt.ERR_OVERFLOW end
 	local caps: bt.Caps
 	local status = bf.caps(cfg.dev, &caps)
 	if status ~= bt.OK then return status end
@@ -263,7 +605,6 @@ export function init(gp: *GpuParticles, cfg: *const GpuParticlesConfig): i32
 		..0
 	}
 
-	local pbytes: u64 = (cfg.max_particles as u64) * 64
 	local bd_p: bt.BufferDesc = {
 		size  = pbytes,
 		mem   = bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_GPU,
@@ -475,6 +816,260 @@ export function destroy(gp: *GpuParticles): i32
 	if gp.particle_buf.handle.gen ~= 0 then bf.free_buffer(gp.dev, &gp.particle_buf) end
 	gp.* = { ..0 }
 	return bt.OK
+end
+
+function _f32_abs(x: f32): f32
+	if x < 0.0 then return -x end
+	return x
+end
+
+function _unproject_ndc(inv_vp: *const three.Mat4, nx: f32, ny: f32, nz: f32, out: *three.Vec3): bool
+	local cw = inv_vp.m[12] * nx + inv_vp.m[13] * ny + inv_vp.m[14] * nz + inv_vp.m[15]
+	if not _f32_is_finite(cw) or _f32_abs(cw) <= 0.00001 then return false end
+	local inv_w = 1.0 / cw
+	out.x = (inv_vp.m[0] * nx + inv_vp.m[1] * ny + inv_vp.m[2] * nz + inv_vp.m[3]) * inv_w
+	out.y = (inv_vp.m[4] * nx + inv_vp.m[5] * ny + inv_vp.m[6] * nz + inv_vp.m[7]) * inv_w
+	out.z = (inv_vp.m[8] * nx + inv_vp.m[9] * ny + inv_vp.m[10] * nz + inv_vp.m[11]) * inv_w
+	return _vec3_is_finite(out)
+end
+
+function _normalize_axis(axis: *three.Vec3): bool
+	local len = three.sqrt_f32(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z)
+	if not _f32_is_finite(len) or len <= 0.0 then return false end
+	axis.x = axis.x / len
+	axis.y = axis.y / len
+	axis.z = axis.z / len
+	return true
+end
+
+function _camera_billboard_axes(cam: *const three.Camera, right: *three.Vec3, up: *three.Vec3): bool
+	if cam == nil then
+		right.* = { x = 1.0, ..0 }
+		up.* = { y = 1.0, ..0 }
+		return true
+	end
+	if cam.custom_view ~= 0 then
+		// Unproject one screen plane: reversing depth must not reverse the normal.
+		local center: three.Vec3
+		if not _unproject_ndc(&cam.inv_vp, 0.0, 0.0, 0.5, &center) or
+		   not _unproject_ndc(&cam.inv_vp, 1.0, 0.0, 0.5, right) or
+		   not _unproject_ndc(&cam.inv_vp, 0.0, 1.0, 0.5, up) then return false end
+		right.x = right.x - center.x
+		right.y = right.y - center.y
+		right.z = right.z - center.z
+		up.x = up.x - center.x
+		up.y = up.y - center.y
+		up.z = up.z - center.z
+	else
+		if not _vec3_is_finite(&cam.pos) or not _vec3_is_finite(&cam.target) or not _vec3_is_finite(&cam.up) then return false end
+		local view: three.Mat4
+		if cam.handedness == three.CAM_LH then
+			three.mat4_look_at_lh(&view, &cam.pos, &cam.target, &cam.up)
+		else
+			three.mat4_look_at(&view, &cam.pos, &cam.target, &cam.up)
+		end
+		right.* = { x = view.m[0], y = view.m[1], z = view.m[2] }
+		up.* = { x = view.m[4], y = view.m[5], z = view.m[6] }
+	end
+	if not _normalize_axis(right) then return false end
+	local proj = up.x * right.x + up.y * right.y + up.z * right.z
+	up.x = up.x - proj * right.x
+	up.y = up.y - proj * right.y
+	up.z = up.z - proj * right.z
+	return _normalize_axis(up)
+end
+
+function _gpu_particle_render_valid(gr: *const GpuParticleRender): bool
+	if gr == nil or gr.dev == nil then return false end
+	if gr.expand_pipe.gen == 0 or gr.max_particles == 0 then return false end
+	if gr.vertex_buf.handle.gen == 0 or gr.vertex_buf.gpu_va == 0 then return false end
+	if gr.index_buf.handle.gen == 0 or gr.index_buf.gpu_va == 0 then return false end
+	if gr.count > gr.max_particles then return false end
+	return true
+end
+
+export function render_init(gr: *GpuParticleRender, cfg: *const GpuParticleRenderConfig): i32
+	if gr == nil or cfg == nil or cfg.dev == nil then
+		return bt.ERR_INVALID
+	end
+	if gr.dev ~= nil or gr.vertex_buf.handle.gen ~= 0 or gr.index_buf.handle.gen ~= 0 then
+		return bt.ERR_INVALID
+	end
+	if cfg.expand_pipe.gen == 0 or cfg.max_particles == 0 or cfg.flags ~= 0 then
+		return bt.ERR_INVALID
+	end
+	local vbytes = (cfg.max_particles as u64) * 4 * (sizeof(three.Vertex) as u64)
+	if vbytes > 0x100000000 then return bt.ERR_OVERFLOW end
+
+	local caps: bt.Caps
+	local status = bf.caps(cfg.dev, &caps)
+	if status ~= bt.OK then return status end
+	if (caps.flags & _RENDER_REQUIRED_CAPS) ~= _RENDER_REQUIRED_CAPS then
+		return bt.ERR_UNSUPPORTED
+	end
+
+	gr.* = {
+		dev           = cfg.dev,
+		expand_pipe   = cfg.expand_pipe,
+		max_particles = cfg.max_particles,
+		..0
+	}
+
+	local bd_v: bt.BufferDesc = {
+		size  = vbytes,
+		mem   = bt.MEM_GPU,
+		align = 64,
+		..0
+	}
+	local rc = bf.new_buffer(cfg.dev, &bd_v, &gr.vertex_buf)
+	if rc ~= bt.OK then
+		gr.* = { ..0 }
+		return rc
+	end
+
+	local ibytes: u64 = (cfg.max_particles as u64) * 24
+	local bd_i: bt.BufferDesc = {
+		size  = ibytes,
+		mem   = bt.MEM_GPU,
+		align = 64,
+		..0
+	}
+	rc = bf.new_buffer(cfg.dev, &bd_i, &gr.index_buf)
+	if rc ~= bt.OK then
+		render_destroy(gr)
+		return rc
+	end
+	if not _gpu_particle_render_valid(gr) then
+		render_destroy(gr)
+		return bt.ERR_UNSUPPORTED
+	end
+	return bt.OK
+end
+
+export function render_destroy(gr: *GpuParticleRender): i32
+	if gr == nil or gr.dev == nil then
+		return bt.ERR_INVALID
+	end
+	if gr.index_buf.handle.gen ~= 0 then bf.free_buffer(gr.dev, &gr.index_buf) end
+	if gr.vertex_buf.handle.gen ~= 0 then bf.free_buffer(gr.dev, &gr.vertex_buf) end
+	gr.* = { ..0 }
+	return bt.OK
+end
+
+// Expands live particles from `gp.particle_buf` into GPU-resident billboard vertex
+// and index buffers without any host sync or readback. The known slot count lets
+// `record_draw` issue a direct indexed draw with no indirect argument buffer.
+export function record_expand(gp: *const GpuParticles, gr: *GpuParticleRender, cmd: *bt.Cmd, desc: *const GpuParticleExpandDesc): i32
+	if not _gpu_particles_valid(gp) or not _gpu_particle_render_valid(gr) or cmd == nil or desc == nil then
+		return bt.ERR_INVALID
+	end
+	if gp.dev ~= gr.dev or cmd.dev ~= gp.dev as u64 then
+		return bt.ERR_INVALID
+	end
+	if (desc.flags & ~BILLBOARD_PICK_ID) ~= 0 then
+		return bt.ERR_INVALID
+	end
+	if gp.count > gr.max_particles then
+		return bt.ERR_OVERFLOW
+	end
+
+	local basis_r: three.Vec3
+	local basis_u: three.Vec3
+	if not _camera_billboard_axes(desc.cam, &basis_r, &basis_u) then
+		return bt.ERR_INVALID
+	end
+
+	if gp.count > 0 then
+		local pick_flags: u32 = desc.pick_base & 0xFFFFFF
+		if (desc.flags & BILLBOARD_PICK_ID) ~= 0 then
+			pick_flags = pick_flags | _EXPAND_FLAG_PICK_ID
+		end
+		if desc.cam ~= nil and desc.cam.handedness == three.CAM_LH then
+			pick_flags = pick_flags | _EXPAND_FLAG_LH
+		end
+		if desc.pick_base ~= 0 then
+			pick_flags = pick_flags | _EXPAND_FLAG_PICK_BASE
+		end
+
+		local uniforms: GpuParticleExpandUniforms = {
+			right_x    = basis_r.x,
+			right_y    = basis_r.y,
+			right_z    = basis_r.z,
+			up_x       = basis_u.x,
+			up_y       = basis_u.y,
+			up_z       = basis_u.z,
+			count      = gp.count,
+			pick_flags = pick_flags
+		}
+
+		local gx: u32 = (gp.count - 1) / WORKGROUP_SIZE + 1
+		local disp: bt.Dispatch = {
+			pipeline   = gr.expand_pipe,
+			gx         = gx,
+			gy         = 1,
+			gz         = 1,
+			push_ptr   = (&uniforms) as u64,
+			push_bytes = particle_expand_billboards_cs.u_WORDS * 4,
+			..0
+		}
+		disp.buf_va[particle_expand_billboards_cs.particles_SLOT] = gp.particle_buf.gpu_va
+		disp.buf_va[particle_expand_billboards_cs.verts_SLOT] = gr.vertex_buf.gpu_va
+		disp.buf_va[particle_expand_billboards_cs.indices_SLOT] = gr.index_buf.gpu_va
+
+		local rc = bf.dispatch(cmd, &disp)
+		if rc ~= bt.OK then
+			return rc
+		end
+	else
+		gr.count = 0
+		return bt.OK
+	end
+
+	local bmask: u32 = desc.barrier
+	if bmask == 0 then
+		bmask = bt.BARRIER_COMPUTE | bt.BARRIER_TO_GFX
+	end
+	local status = bf.barrier(cmd, bmask)
+	if status ~= bt.OK then
+		gr.count = 0
+		return status
+	end
+	gr.count = gp.count
+	return bt.OK
+end
+
+// Issues one direct indexed draw for the most recently expanded slot count.
+// Must be called inside an active render pass after `record_expand`.
+export function record_draw(gr: *const GpuParticleRender, cmd: *bt.Cmd, desc: *const GpuParticleDrawDesc): i32
+	if not _gpu_particle_render_valid(gr) or cmd == nil or desc == nil then
+		return bt.ERR_INVALID
+	end
+	if cmd.dev ~= gr.dev as u64 or desc.pipeline.gen == 0 then
+		return bt.ERR_INVALID
+	end
+	// Zero expanded slots need no draw; backends reject zero-count direct draws.
+	if gr.count == 0 then
+		return bt.OK
+	end
+
+	local dr: bt.Draw = {
+		pipeline       = desc.pipeline,
+		vb_va          = gr.vertex_buf.gpu_va,
+		ib_va          = gr.index_buf.gpu_va,
+		idx_type       = bt.IDX_U32,
+		count          = gr.count * 6,
+		instances      = 1,
+		first_vertex   = 0,
+		first_instance = 0,
+		vertex_offset  = 0,
+		vb_stride      = sizeof(three.Vertex) as u32,
+		binding_count  = desc.binding_count,
+		push_ptr       = 0,
+		push_bytes     = 0,
+		first_index    = 0,
+		tex_table_va   = desc.tex_table_va
+	}
+	return bf.draw(cmd, &dr)
 end
 
 end

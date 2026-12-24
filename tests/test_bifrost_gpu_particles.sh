@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# tests/test_bifrost_gpu_particles.sh — GPU Particle Update Compute Shader & Dispatch Helper Tests
+# tests/test_bifrost_gpu_particles.sh — GPU Particle Update & GPU-Resident Render Tests
 # Proves:
 #   1. Hydro check + 6-ABI pin-safe contract, lint & fmt proofs on std/bifrost/gpu_particles.asm
 #   2. 0-byte import proof
-#   3. 12-target portable compute shader lowering (shader_ir, amd_rdna2/3, spirv10, adreno_a7xx,
+#   3. 12-target portable compute shader lowering for both `particle_step_cs` and
+#      `particle_expand_billboards_cs` (shader_ir, amd_rdna2/3, spirv10, adreno_a7xx,
 #      intel_gen12/xe2, nvidia_sm80, apple_msl, dxil, cpu_x64_avx2, cpu_a64_neon)
-#   4. Dual-arch (sysv_x64 + aapcs64 via QEMU) live compute execution on Bifrost CPU backend
-#      (shader_ir) comparing GPU particle_step_cs against CPU reference ergo_anim.particle_system_step:
-#        - Negative validation & atomic short-capacity rejection
-#        - Zero-count & dt==0 identity
-#        - Multi-workgroup (>64) chained 3-step simulation in one Cmd (gravity, drag, +/- rotation wrap,
-#          staged expirations, non-finite overflow retirement, pre-dead slots, birth-order compaction)
-#        - Zero-drag parity step & clean destroy / double-destroy rejection
+#   4. Dual-arch (sysv_x64 + aapcs64 via QEMU) live execution on Bifrost CPU backend (shader_ir):
+#        - Simulation parity vs CPU reference `ergo_anim.particle_system_step`
+#        - Capability gating: requires CAP_INLINE_COMPUTE | CAP_INDEXED only; direct indexed
+#          draw works without any indirect-draw capability
+#        - GPU-resident simulate -> deterministic no-atomic per-source billboard expansion
+#          (degenerate indices for dead slots) -> direct indexed draw with ZERO host sync/readback,
+#          compared pixel-by-pixel against CPU `particle_build_billboards` reference
+#          (RH/LH handedness & culling, reversed-depth custom_view, raw uploaded rotation
+#          wrapping, R32U pick IDs, stable pick_base + source slot across >64 workgroups,
+#          all-expired & zero-count draws)
 #   5. Live AMD GPU hardware execution (amd_rdna2) when /dev/kfd + /dev/dri/renderD* are accessible.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -41,11 +45,12 @@ if [ "$ZERO_SZ" -ne 0 ]; then
 fi
 echo "PASS: 0-byte import"
 
-echo "=== 3. Portable Compute Shader Lowering (12 Targets) ==="
+echo "=== 3. Portable Compute Shader Lowering (12 Targets x 2 Shaders) ==="
 for tgt in shader_ir amd_rdna2 amd_rdna3 spirv10 adreno_a7xx intel_gen12 intel_xe2 nvidia_sm80 apple_msl dxil cpu_x64_avx2 cpu_a64_neon; do
 	cat > "$TMP/lower_$tgt.asm" <<EOF
 import "std/bifrost/gpu_particles.asm" as gp
-k: emit gp.particle_step_cs as $tgt
+k_step: emit gp.particle_step_cs as $tgt
+k_expand: emit gp.particle_expand_billboards_cs as $tgt
 EOF
 	"$SAP" build -t sysv_x64 "$TMP/lower_$tgt.asm" -o "$TMP/lower_$tgt.bin"
 	SZ=$(wc -c < "$TMP/lower_$tgt.bin")
@@ -54,7 +59,7 @@ EOF
 		exit 1
 	fi
 done
-echo "PASS: 12-target lowering"
+echo "PASS: 12-target lowering (particle_step_cs + particle_expand_billboards_cs)"
 
 echo "=== 4. Building Shared Hydro Test Suite ==="
 cat > "$TMP/test_runner.hydro" <<'EOF'
@@ -68,11 +73,31 @@ import "std/bifrost/ergo_anim.asm" as anim
 import "std/bifrost/gpu_particles.asm" as gp
 
 export struct TestArgs
-	arena: u64
-	kind:  u32
-	_pad0: u32
-	prog:  bt.Program
+	arena:        u64
+	kind:         u32
+	_pad0:        u32
+	prog:         bt.Program
+	expand_prog:  bt.Program
+	game_vs_prog: bt.Program
+	game_fs_prog: bt.Program
 end
+
+struct GameUniforms
+	mvp:            [16]f32
+	model:          [16]f32
+	base_color:     [4]f32
+	emissive_rough: [4]f32
+	cam_pos_metal:  [4]f32
+	light_dir_int:  [4]f32
+	light_col_amb:  [4]f32
+	pt_pos_int:     [4]f32
+	pt_col_pad:     [4]f32
+	extra0:         u32
+	fog_packed:     u32
+	pick_base:      u32
+	fog_inv_range:  f32
+end
+const assert(sizeof(GameUniforms) == 256)
 
 union F32Bits
 	f: f32
@@ -102,6 +127,34 @@ end
 
 function _near(a: f32, b: f32, eps: f32): bool
 	return _f32_abs(a - b) <= eps
+end
+
+function _caps_no_inline_compute(_dev: *const bt.Device, out: *bt.Caps): i32
+	out.* = {
+		flags = bt.CAP_INDEXED,
+		..0
+	}
+	return bt.OK
+end
+
+function _caps_no_indexed(_dev: *const bt.Device, out: *bt.Caps): i32
+	out.* = {
+		flags = bt.CAP_INLINE_COMPUTE,
+		..0
+	}
+	return bt.OK
+end
+
+function _caps_direct_indexed_only(_dev: *const bt.Device, out: *bt.Caps): i32
+	out.* = {
+		flags = bt.CAP_INLINE_COMPUTE | bt.CAP_INDEXED,
+		..0
+	}
+	return bt.OK
+end
+
+function _new_buffer_oom(_dev: *bt.Device, _desc: *const bt.BufferDesc, _out_buf: *bt.Buffer): i32
+	return bt.ERR_OOM
 end
 
 function _verify_parity(cpu_sys: *const anim.ParticleSystem, gpu_sys: *const anim.ParticleSystem, err_base: i32): i32
@@ -138,7 +191,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 		power     = bt.POWER_ANY,
 		flags     = 0,
 		mem       = args.arena,
-		mem_bytes = 65536,
+		mem_bytes = 524288,
 		..0
 	}
 	if bfa.open(&dev, &dd) ~= bt.OK then
@@ -180,6 +233,9 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	if gp.init(&gps, &bad_cfg) ~= bt.ERR_INVALID then return 12 end
 	bad_cfg = { dev = &dev, step_pipe = pipe, max_particles = 16, flags = 1 }
 	if gp.init(&gps, &bad_cfg) ~= bt.ERR_INVALID then return 13 end
+	bad_cfg.flags = 0
+	bad_cfg.max_particles = 0x04000001
+	if gp.init(&gps, &bad_cfg) ~= bt.ERR_OVERFLOW then return 375 end
 
 	local cfg: gp.GpuParticlesConfig = {
 		dev           = &dev,
@@ -191,10 +247,10 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	// Guard reinit: calling init on an already-initialized GpuParticles must fail without leaking.
 	if gp.init(&gps, &cfg) ~= bt.ERR_INVALID then return 18 end
 
-	// Backing storage in caller arena (offset 64 KiB+)
-	local cpu_buf   = (args.arena + 0x10000) as *anim.Particle
-	local gpu_buf   = (args.arena + 0x14000) as *anim.Particle
-	local small_buf = (args.arena + 0x18000) as *anim.Particle
+	// Backing storage in caller arena (offset 512 KiB+)
+	local cpu_buf   = (args.arena + 0x80000) as *anim.Particle
+	local gpu_buf   = (args.arena + 0x84000) as *anim.Particle
+	local small_buf = (args.arena + 0x88000) as *anim.Particle
 
 	local sys_cpu: anim.ParticleSystem = { ..0 }
 	local sys_gpu: anim.ParticleSystem = { ..0 }
@@ -554,6 +610,725 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	if gp.destroy(&gps) ~= bt.OK then return 120 end
 	if gp.destroy(&gps) ~= bt.ERR_INVALID then return 121 end
 	if gp.init(&gps, &cfg) ~= bt.OK then return 122 end
+
+	// ---- K. GpuParticleRender validation, overflow, reinit & lifecycle ----
+	local exp_desc: bt.ComputeDesc = {
+		prog  = args.expand_prog,
+		flags = 0,
+		_pad0 = 0
+	}
+	local expand_pipe: bt.Handle = { ..0 }
+	if bf.new_compute(&dev, &exp_desc, &expand_pipe) ~= bt.OK then return 200 end
+
+	local gpr: gp.GpuParticleRender = { ..0 }
+	local bad_rcfg: gp.GpuParticleRenderConfig = { dev = nil, expand_pipe = expand_pipe, max_particles = 16, flags = 0 }
+	if gp.render_init(&gpr, &bad_rcfg) ~= bt.ERR_INVALID then return 201 end
+	bad_rcfg = { dev = &dev, expand_pipe = { id = 0, gen = 0 }, max_particles = 16, flags = 0 }
+	if gp.render_init(&gpr, &bad_rcfg) ~= bt.ERR_INVALID then return 202 end
+	bad_rcfg = { dev = &dev, expand_pipe = expand_pipe, max_particles = 0, flags = 0 }
+	if gp.render_init(&gpr, &bad_rcfg) ~= bt.ERR_INVALID then return 203 end
+	bad_rcfg = { dev = &dev, expand_pipe = expand_pipe, max_particles = 16, flags = 1 }
+	if gp.render_init(&gpr, &bad_rcfg) ~= bt.ERR_INVALID then return 204 end
+	bad_rcfg = { dev = &dev, expand_pipe = expand_pipe, max_particles = 0x01555556, flags = 0 }
+	if gp.render_init(&gpr, &bad_rcfg) ~= bt.ERR_OVERFLOW then return 205 end
+
+	// Capability gating: direct indexed rendering requires only INLINE_COMPUTE | INDEXED.
+	local mock_ops_no_ic: bt.DriverOps = { caps = (_caps_no_inline_compute) as u64, ..0 }
+	local mock_dev_no_ic: bt.Device = { ops = (&mock_ops_no_ic) as u64, ..0 }
+	local cap_rcfg: gp.GpuParticleRenderConfig = {
+		dev           = &mock_dev_no_ic,
+		expand_pipe   = expand_pipe,
+		max_particles = 16,
+		flags         = 0
+	}
+	if gp.render_init(&gpr, &cap_rcfg) ~= bt.ERR_UNSUPPORTED or gpr.dev ~= nil then return 205 end
+	local mock_ops_no_idx: bt.DriverOps = { caps = (_caps_no_indexed) as u64, ..0 }
+	local mock_dev_no_idx: bt.Device = { ops = (&mock_ops_no_idx) as u64, ..0 }
+	cap_rcfg.dev = &mock_dev_no_idx
+	if gp.render_init(&gpr, &cap_rcfg) ~= bt.ERR_UNSUPPORTED or gpr.dev ~= nil then return 205 end
+	// A device lacking indirect-draw caps must pass the capability gate (fails later at allocation).
+	local mock_ops_dir: bt.DriverOps = {
+		caps       = (_caps_direct_indexed_only) as u64,
+		new_buffer = (_new_buffer_oom) as u64,
+		..0
+	}
+	local mock_dev_dir: bt.Device = { ops = (&mock_ops_dir) as u64, ..0 }
+	cap_rcfg.dev = &mock_dev_dir
+	if gp.render_init(&gpr, &cap_rcfg) ~= bt.ERR_OOM or gpr.dev ~= nil then return 205 end
+
+	local rcfg: gp.GpuParticleRenderConfig = {
+		dev           = &dev,
+		expand_pipe   = expand_pipe,
+		max_particles = 16,
+		flags         = 0
+	}
+	if gp.render_init(&gpr, &rcfg) ~= bt.OK then return 206 end
+	if gp.render_init(&gpr, &rcfg) ~= bt.ERR_INVALID then return 207 end
+
+	// Negative record_expand / record_draw checks
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 208 end
+	local bad_ex: gp.GpuParticleExpandDesc = { cam = nil, pick_base = 0, flags = 2, barrier = 0, _pad0 = 0 }
+	if gp.record_expand(&gps, &gpr, &cmd, &bad_ex) ~= bt.ERR_INVALID then return 209 end
+	local bad_cam: three.Camera = {
+		pos        = { x = nan_f, y = 0.0, z = 0.0 },
+		target     = { x = 0.0, y = 0.0, z = 0.0 },
+		up         = { x = 0.0, y = 1.0, z = 0.0 },
+		handedness = three.CAM_RH,
+		..0
+	}
+	bad_ex = { cam = &bad_cam, pick_base = 0, flags = 0, barrier = 0, _pad0 = 0 }
+	if gp.record_expand(&gps, &gpr, &cmd, &bad_ex) ~= bt.ERR_INVALID then return 210 end
+	local bad_custom_cam: three.Camera = { custom_view = 1, ..0 }
+	bad_ex = { cam = &bad_custom_cam, pick_base = 0, flags = 0, barrier = 0, _pad0 = 0 }
+	if gp.record_expand(&gps, &gpr, &cmd, &bad_ex) ~= bt.ERR_INVALID then return 210 end
+	local bad_dr: gp.GpuParticleDrawDesc = { pipeline = { id = 0, gen = 0 }, tex_table_va = 0, binding_count = 0, _pad0 = 0 }
+	if gp.record_draw(&gpr, &cmd, &bad_dr) ~= bt.ERR_INVALID then return 211 end
+	if bf.finish(&cmd) ~= bt.OK then return 212 end
+
+	// Capacity overflow: gps has 20 particles > gpr.max_particles (16) -> ERR_OVERFLOW
+	for i in 0 ..< 20 do
+		sys_gpu.particles[i as usize] = {
+			pos = { x = 0.0, y = 0.0, z = 0.0 }, age = 0.0,
+			vel = { x = 0.0, y = 0.0, z = 0.0 }, lifetime = 2.0,
+			size_start = 1.0, size_end = 1.0, color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF,
+			rotation = 0.0, spin = 0.0, id = (i + 1) as u32, flags = 0
+		}
+	end
+	sys_gpu.count = 20
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 213 end
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 214 end
+	local ok_ex: gp.GpuParticleExpandDesc = { cam = nil, pick_base = 0, flags = 0, barrier = 0, _pad0 = 0 }
+	if gp.record_expand(&gps, &gpr, &cmd, &ok_ex) ~= bt.ERR_OVERFLOW then return 215 end
+	if bf.finish(&cmd) ~= bt.OK then return 216 end
+
+	if gp.render_destroy(&gpr) ~= bt.OK then return 217 end
+	if gp.render_destroy(&gpr) ~= bt.ERR_INVALID then return 218 end
+	if gp.render_init(&gpr, &rcfg) ~= bt.OK then return 219 end
+
+	// ---- L. Zero-host-sync GPU-resident simulate + expand + direct indexed draw vs CPU reference ----
+	local gd_gfx: bt.GfxDesc = {
+		vs          = args.game_vs_prog,
+		fs          = args.game_fs_prog,
+		color_count = 2,
+		depth_fmt   = bt.FMT_D32F,
+		cull        = bt.CULL_BACK,
+		front       = 0,
+		depth_cmp   = 1,
+		depth_write = bt.DEPTH_WRITE_ON,
+		vb_stride   = three.VERTEX_STRIDE,
+		..0
+	}
+	gd_gfx.color_fmt[0] = bt.FMT_BGRA8
+	gd_gfx.color_fmt[1] = bt.FMT_R32U
+	local gfx_pipe: bt.Handle = { ..0 }
+	if bf.new_gfx(&dev, &gd_gfx, &gfx_pipe) ~= bt.OK then return 220 end
+
+	local gd_rev: bt.GfxDesc = gd_gfx
+	gd_rev.depth_cmp = 3
+	local gfx_pipe_rev: bt.Handle = { ..0 }
+	if bf.new_gfx(&dev, &gd_rev, &gfx_pipe_rev) ~= bt.OK then return 221 end
+
+	local gd_lh: bt.GfxDesc = gd_gfx
+	gd_lh.cull = bt.CULL_FRONT
+	gd_lh.front = 0
+	local gfx_pipe_lh: bt.Handle = { ..0 }
+	if bf.new_gfx(&dev, &gd_lh, &gfx_pipe_lh) ~= bt.OK then return 221 end
+
+	local td_col: bt.TextureDesc = {
+		width = 64, height = 64, depth = 1, mip_levels = 1,
+		format = bt.FMT_BGRA8, mem = bt.MEM_READBACK | bt.MEM_GPU,
+		..0
+	}
+	local td_pick: bt.TextureDesc = {
+		width = 64, height = 64, depth = 1, mip_levels = 1,
+		format = bt.FMT_R32U, mem = bt.MEM_READBACK | bt.MEM_GPU,
+		..0
+	}
+	local td_depth: bt.TextureDesc = {
+		width = 64, height = 64, depth = 1, mip_levels = 1,
+		format = bt.FMT_D32F, mem = bt.MEM_GPU,
+		..0
+	}
+	local rt_gpu: bt.Texture = { ..0 }
+	local rt_ref: bt.Texture = { ..0 }
+	local pk_gpu: bt.Texture = { ..0 }
+	local pk_ref: bt.Texture = { ..0 }
+	local rt_depth: bt.Texture = { ..0 }
+	if bf.new_texture(&dev, &td_col, &rt_gpu) ~= bt.OK then return 222 end
+	if bf.new_texture(&dev, &td_col, &rt_ref) ~= bt.OK then return 223 end
+	if bf.new_texture(&dev, &td_pick, &pk_gpu) ~= bt.OK then return 224 end
+	if bf.new_texture(&dev, &td_pick, &pk_ref) ~= bt.OK then return 225 end
+	if bf.new_texture(&dev, &td_depth, &rt_depth) ~= bt.OK then return 226 end
+
+	local ref_vb_desc: bt.BufferDesc = { size = 16 * 192, mem = bt.MEM_UPLOAD | bt.MEM_GPU, align = 64, ..0 }
+	local ref_ib_desc: bt.BufferDesc = { size = 16 * 24, mem = bt.MEM_UPLOAD | bt.MEM_GPU, align = 64, ..0 }
+	local ref_vb: bt.Buffer = { ..0 }
+	local ref_ib: bt.Buffer = { ..0 }
+	if bf.new_buffer(&dev, &ref_vb_desc, &ref_vb) ~= bt.OK then return 227 end
+	if bf.new_buffer(&dev, &ref_ib_desc, &ref_ib) ~= bt.OK then return 228 end
+
+	// 7 particle slots: 4 surviving (distinct quadrants, colors, sizes, rotations, IDs),
+	// 2 expiring during GPU step, 1 pre-dead slot.
+	local zero_grav: three.Vec3 = { x = 0.0, y = -1.0, z = 0.0 }
+	anim.particle_system_set_forces(&sys_cpu, &zero_grav, 0.0)
+	anim.particle_system_set_forces(&sys_gpu, &zero_grav, 0.0)
+
+	sys_cpu.particles[0] = {
+		pos = { x = -1.6, y = 1.4, z = 0.0 }, age = 0.25,
+		vel = { x = 0.2, y = 0.0, z = 0.0 }, lifetime = 2.0,
+		size_start = 1.4, size_end = 1.8, color_start = 0xFF2020FF, color_end = 0xFF40FF40,
+		rotation = 0.35, spin = 0.5, id = 101, flags = 1
+	}
+	sys_cpu.particles[1] = {
+		pos = { x = 0.0, y = 0.0, z = 0.0 }, age = 0.45,
+		vel = { x = 0.0, y = 0.0, z = 0.0 }, lifetime = 0.5, // expires on dt=0.25
+		size_start = 2.0, size_end = 2.0, color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF,
+		rotation = 0.0, spin = 0.0, id = 901, flags = 2
+	}
+	sys_cpu.particles[2] = {
+		pos = { x = 1.6, y = 1.4, z = 0.0 }, age = 0.50,
+		vel = { x = -0.2, y = 0.0, z = 0.0 }, lifetime = 2.0,
+		size_start = 1.6, size_end = 1.2, color_start = 0xFFFF3020, color_end = 0xFF30FFFF,
+		rotation = -0.5, spin = -0.4, id = 102, flags = 3
+	}
+	sys_cpu.particles[3] = {
+		pos = { x = 0.0, y = 0.0, z = 0.0 }, age = 0.0,
+		vel = { x = 0.0, y = 0.0, z = 0.0 }, lifetime = 0.0, // pre-dead slot
+		size_start = 2.0, size_end = 2.0, color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF,
+		rotation = 0.0, spin = 0.0, id = 902, flags = 4
+	}
+	sys_cpu.particles[4] = {
+		pos = { x = -1.6, y = -1.4, z = 0.0 }, age = 0.75,
+		vel = { x = 0.0, y = 0.4, z = 0.0 }, lifetime = 2.0,
+		size_start = 1.2, size_end = 2.0, color_start = 0xFF20FF20, color_end = 0xFFFF20FF,
+		rotation = 0.9, spin = 0.2, id = 103, flags = 5
+	}
+	sys_cpu.particles[5] = {
+		pos = { x = 1.6, y = -1.4, z = 0.0 }, age = 0.10,
+		vel = { x = 0.0, y = 0.2, z = 0.0 }, lifetime = 2.0,
+		size_start = 1.5, size_end = 1.5, color_start = 0xFF10C0FF, color_end = 0xFFFFC010,
+		rotation = -0.8, spin = 0.3, id = 104, flags = 6
+	}
+	sys_cpu.particles[6] = {
+		pos = { x = 0.0, y = 0.5, z = 0.0 }, age = 0.90,
+		vel = { x = 0.0, y = 0.0, z = 0.0 }, lifetime = 1.0, // expires on dt=0.25
+		size_start = 2.0, size_end = 2.0, color_start = 0xFFFFFFFF, color_end = 0xFFFFFFFF,
+		rotation = 0.0, spin = 0.0, id = 903, flags = 7
+	}
+	sys_cpu.count = 7
+	for i in 0 ..< 7 do
+		sys_gpu.particles[i as usize] = sys_cpu.particles[i as usize]
+	end
+	sys_gpu.count = 7
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 229 end
+
+	// RH Camera looking at origin from (0, 0, 6)
+	local cam_rh: three.Camera = {
+		pos        = { x = 0.0, y = 0.0, z = 6.0 },
+		target     = { x = 0.0, y = 0.0, z = 0.0 },
+		up         = { x = 0.0, y = 1.0, z = 0.0 },
+		fov_deg    = 60.0,
+		aspect     = 1.0,
+		near_z     = 0.1,
+		far_z      = 100.0,
+		handedness = three.CAM_RH,
+		..0
+	}
+	cam_rh:update()
+
+	local gu: GameUniforms = { ..0 }
+	for i in 0 ..< 16 do
+		gu.mvp[i as usize] = cam_rh.vp.m[i as usize]
+	end
+	gu.model[0] = 1.0
+	gu.model[5] = 1.0
+	gu.model[10] = 1.0
+	gu.model[15] = 1.0
+	gu.base_color[0] = 1.0
+	gu.base_color[1] = 1.0
+	gu.base_color[2] = 1.0
+	gu.base_color[3] = 1.0
+	// Pure directional light from +Z (ambient = 0): requires billboard normal.z > 0 to be lit!
+	gu.light_dir_int[0] = 0.0
+	gu.light_dir_int[1] = 0.0
+	gu.light_dir_int[2] = 1.0
+	gu.light_dir_int[3] = 1.0
+	gu.light_col_amb[0] = 1.0
+	gu.light_col_amb[1] = 1.0
+	gu.light_col_amb[2] = 1.0
+	gu.light_col_amb[3] = 0.0
+	gu.pick_base = 0
+
+	// ONE command buffer: GPU step -> GPU expand -> GPU direct indexed draw (ZERO host sync/readback!)
+	local pass_gpu: bt.Pass = {
+		depth_tex   = rt_depth.handle,
+		depth_load  = bt.LOAD_CLEAR,
+		depth_store = bt.STORE_DISCARD,
+		clear_depth = 1.0,
+		color_count = 2,
+		vp          = { x = 0, y = 0, w = 64, h = 64 },
+		..0
+	}
+	pass_gpu.color[0] = { tex = rt_gpu.handle, load = bt.LOAD_CLEAR, store = bt.STORE_KEEP, clear_r = 0.0, clear_g = 0.0, clear_b = 0.0, clear_a = 1.0 }
+	pass_gpu.color[1] = { tex = pk_gpu.handle, load = bt.LOAD_CLEAR, store = bt.STORE_KEEP, clear_r = 0.0, clear_g = 0.0, clear_b = 0.0, clear_a = 0.0 }
+
+	local step_l: gp.GpuParticleStepDesc = { gravity = zero_grav, drag = 0.0, dt = 0.25, barrier = 0, _pad0 = 0 }
+	local ex_rh: gp.GpuParticleExpandDesc = { cam = &cam_rh, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, _pad0 = 0 }
+	local dr_rh: gp.GpuParticleDrawDesc = { pipeline = gfx_pipe, tex_table_va = 0, binding_count = 0, _pad0 = 0 }
+
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 230 end
+	if gp.record(&gps, &cmd, &step_l) ~= bt.OK then return 231 end
+	if gp.record_expand(&gps, &gpr, &cmd, &ex_rh) ~= bt.OK then return 232 end
+	if bf.begin_pass(&cmd, &pass_gpu) ~= bt.OK then return 233 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 234 end
+	if gp.record_draw(&gpr, &cmd, &dr_rh) ~= bt.OK then return 235 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 236 end
+	if bf.finish(&cmd) ~= bt.OK then return 237 end
+	local f_ren1: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_ren1) ~= bt.OK then return 238 end
+	if bf.wait(&dev, &f_ren1, 5000000000) ~= bt.OK then return 239 end
+
+	// CPU Reference: step + build billboards + direct indexed draw into rt_ref/pk_ref
+	if anim.particle_system_step(&sys_cpu, 0.25) ~= anim.OK then return 240 end
+	if sys_cpu.count ~= 4 then return 241 end
+	local ref_bdesc: anim.ParticleBillboardDesc = {
+		cam         = &cam_rh,
+		dst_verts   = ref_vb.cpu_va as *three.Vertex,
+		dst_indices = ref_ib.cpu_va as *u32,
+		vert_cap    = 64,
+		index_cap   = 96,
+		pick_base   = 0,
+		flags       = anim.PARTICLE_BILLBOARD_PICK_ID
+	}
+	local st_bb, n_bb = anim.particle_build_billboards(&sys_cpu, &ref_bdesc)
+	if st_bb ~= anim.OK or n_bb ~= 4 then return 242 end
+
+	local pass_ref: bt.Pass = pass_gpu
+	pass_ref.color[0].tex = rt_ref.handle
+	pass_ref.color[1].tex = pk_ref.handle
+	local dr_ref: bt.Draw = {
+		pipeline  = gfx_pipe,
+		vb_va     = ref_vb.gpu_va,
+		ib_va     = ref_ib.gpu_va,
+		idx_type  = bt.IDX_U32,
+		count     = n_bb * 6,
+		instances = 1,
+		vb_stride = three.VERTEX_STRIDE,
+		..0
+	}
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 243 end
+	if bf.begin_pass(&cmd, &pass_ref) ~= bt.OK then return 244 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 245 end
+	if bf.draw(&cmd, &dr_ref) ~= bt.OK then return 246 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 247 end
+	if bf.finish(&cmd) ~= bt.OK then return 248 end
+	local f_ref1: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_ref1) ~= bt.OK then return 249 end
+	if bf.wait(&dev, &f_ref1, 5000000000) ~= bt.OK then return 250 end
+
+	// Compare GPU-resident RT vs CPU-reference RT (pick IDs + RGBA color + all 4 IDs present)
+	local gpu_col = rt_gpu.cpu_va as *const u32
+	local ref_col = rt_ref.cpu_va as *const u32
+	local gpu_pk  = pk_gpu.cpu_va as *const u32
+	local ref_pk  = pk_ref.cpu_va as *const u32
+	local seen_mask: u32 = 0
+	local lit_pixels: u32 = 0
+	for p in 0 ..< 4096 do
+		local gp_id = gpu_pk[p as usize]
+		local rf_id = ref_pk[p as usize]
+		if gp_id ~= rf_id then return 251 end
+		if gp_id == 101 then seen_mask = seen_mask | 1
+		elseif gp_id == 102 then seen_mask = seen_mask | 2
+		elseif gp_id == 103 then seen_mask = seen_mask | 4
+		elseif gp_id == 104 then seen_mask = seen_mask | 8
+		elseif gp_id ~= 0 then return 252 end
+
+		local gc = gpu_col[p as usize]
+		local rc_px = ref_col[p as usize]
+		if gp_id == 0 then
+			if gc ~= rc_px then return 253 end
+		else
+			lit_pixels = lit_pixels + 1
+			for shift in 0 ..< 4 do
+				local s = (shift * 8) as u32
+				local c_g = ((gc >> s) & 0xFF) as i32
+				local c_r = ((rc_px >> s) & 0xFF) as i32
+				local d = c_g - c_r
+				if d < 0 then d = -d end
+				if d > 3 then return 254 end
+			end
+		end
+	end
+	if seen_mask ~= 15 or lit_pixels < 100 then return 255 end
+
+	// ---- M1. Left-handed camera (CAM_LH) with CULL_BACK (flipped winding + negated normal) ----
+	local cam_lh: three.Camera = {
+		pos        = { x = 0.0, y = 0.0, z = -6.0 },
+		target     = { x = 0.0, y = 0.0, z = 0.0 },
+		up         = { x = 0.0, y = 1.0, z = 0.0 },
+		fov_deg    = 60.0,
+		aspect     = 1.0,
+		near_z     = 0.1,
+		far_z      = 100.0,
+		handedness = three.CAM_LH,
+		..0
+	}
+	cam_lh:update()
+
+	for i in 0 ..< 16 do
+		gu.mvp[i as usize] = cam_lh.vp.m[i as usize]
+	end
+	// LH camera at z=-6 looks toward +Z, so camera-facing billboard normal points toward -Z!
+	gu.light_dir_int[0] = 0.0
+	gu.light_dir_int[1] = 0.0
+	gu.light_dir_int[2] = -1.0
+	gu.light_dir_int[3] = 1.0
+
+	local ex_lh: gp.GpuParticleExpandDesc = { cam = &cam_lh, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, _pad0 = 0 }
+	local dr_lh: gp.GpuParticleDrawDesc = { pipeline = gfx_pipe_lh, tex_table_va = 0, binding_count = 0, _pad0 = 0 }
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 260 end
+	if gp.record_expand(&gps, &gpr, &cmd, &ex_lh) ~= bt.OK then return 261 end
+	if bf.begin_pass(&cmd, &pass_gpu) ~= bt.OK then return 262 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 263 end
+	if gp.record_draw(&gpr, &cmd, &dr_lh) ~= bt.OK then return 264 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 265 end
+	if bf.finish(&cmd) ~= bt.OK then return 266 end
+	local f_lh: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_lh) ~= bt.OK then return 267 end
+	if bf.wait(&dev, &f_lh, 5000000000) ~= bt.OK then return 268 end
+
+	ref_bdesc.cam = &cam_lh
+	local st_lh, n_lh = anim.particle_build_billboards(&sys_cpu, &ref_bdesc)
+	if st_lh ~= anim.OK or n_lh ~= 4 then return 269 end
+	local dr_ref_lh: bt.Draw = dr_ref
+	dr_ref_lh.pipeline = gfx_pipe_lh
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 270 end
+	if bf.begin_pass(&cmd, &pass_ref) ~= bt.OK then return 271 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 272 end
+	if bf.draw(&cmd, &dr_ref_lh) ~= bt.OK then return 273 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 274 end
+	if bf.finish(&cmd) ~= bt.OK then return 275 end
+	local f_lh_ref: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_lh_ref) ~= bt.OK then return 276 end
+	if bf.wait(&dev, &f_lh_ref, 5000000000) ~= bt.OK then return 277 end
+
+	local lh_seen: u32 = 0
+	local lh_lit: u32 = 0
+	for p in 0 ..< 4096 do
+		local gp_id = gpu_pk[p as usize]
+		if gp_id ~= ref_pk[p as usize] then return 278 end
+		if gp_id == 101 then lh_seen = lh_seen | 1
+		elseif gp_id == 102 then lh_seen = lh_seen | 2
+		elseif gp_id == 103 then lh_seen = lh_seen | 4
+		elseif gp_id == 104 then lh_seen = lh_seen | 8 end
+		if gp_id ~= 0 then
+			lh_lit = lh_lit + 1
+			local gc = gpu_col[p as usize]
+			local rc_px = ref_col[p as usize]
+			for shift in 0 ..< 4 do
+				local s = (shift * 8) as u32
+				local d = (((gc >> s) & 0xFF) as i32) - (((rc_px >> s) & 0xFF) as i32)
+				if d < 0 then d = -d end
+				if d > 3 then return 279 end
+			end
+		end
+	end
+	if lh_seen ~= 15 or lh_lit < 100 then return 280 end
+
+	// ---- M2. Reversed-depth custom_view camera (normal must NOT flip) ----
+	local cam_rev: three.Camera = {
+		pos        = { x = 0.0, y = 0.0, z = 6.0 },
+		target     = { x = 0.0, y = 0.0, z = 0.0 },
+		up         = { x = 0.0, y = 1.0, z = 0.0 },
+		fov_deg    = 60.0,
+		aspect     = 1.0,
+		near_z     = 0.1,
+		far_z      = 100.0,
+		handedness = three.CAM_RH,
+		reverse_z  = 1,
+		..0
+	}
+	cam_rev:update()
+	cam_rev.custom_view = 1
+
+	for i in 0 ..< 16 do
+		gu.mvp[i as usize] = cam_rev.vp.m[i as usize]
+	end
+	gu.light_dir_int[0] = 0.0
+	gu.light_dir_int[1] = 0.0
+	gu.light_dir_int[2] = 1.0
+	gu.light_dir_int[3] = 1.0
+
+	local pass_rev: bt.Pass = pass_gpu
+	pass_rev.clear_depth = 0.0
+	local ex_rev: gp.GpuParticleExpandDesc = { cam = &cam_rev, pick_base = 0, flags = gp.BILLBOARD_PICK_ID, barrier = 0, _pad0 = 0 }
+	local dr_rev: gp.GpuParticleDrawDesc = { pipeline = gfx_pipe_rev, tex_table_va = 0, binding_count = 0, _pad0 = 0 }
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 281 end
+	if gp.record_expand(&gps, &gpr, &cmd, &ex_rev) ~= bt.OK then return 282 end
+	if bf.begin_pass(&cmd, &pass_rev) ~= bt.OK then return 283 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 284 end
+	if gp.record_draw(&gpr, &cmd, &dr_rev) ~= bt.OK then return 285 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 286 end
+	if bf.finish(&cmd) ~= bt.OK then return 287 end
+	local f_rev: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_rev) ~= bt.OK then return 288 end
+	if bf.wait(&dev, &f_rev, 5000000000) ~= bt.OK then return 289 end
+
+	local rev_seen: u32 = 0
+	local rev_lit: u32 = 0
+	for p in 0 ..< 4096 do
+		local gp_id = gpu_pk[p as usize]
+		if gp_id == 101 then rev_seen = rev_seen | 1
+		elseif gp_id == 102 then rev_seen = rev_seen | 2
+		elseif gp_id == 103 then rev_seen = rev_seen | 4
+		elseif gp_id == 104 then rev_seen = rev_seen | 8 end
+		if gp_id ~= 0 then
+			if (gpu_col[p as usize] & 0x00FFFFFF) == 0 then return 290 end
+			rev_lit = rev_lit + 1
+		end
+	end
+	if rev_seen ~= 15 or rev_lit < 100 then return 291 end
+
+	// ---- M3. Raw uploaded rotations (no prior step) wrapped accurately for render ----
+	for i in 0 ..< 16 do
+		gu.mvp[i as usize] = cam_rh.vp.m[i as usize]
+	end
+	gu.light_dir_int[0] = 0.0
+	gu.light_dir_int[1] = 0.0
+	gu.light_dir_int[2] = 1.0
+	gu.light_dir_int[3] = 1.0
+
+	// 2 moderate-large raw rotations checked pixel-by-pixel against CPU particle_build_billboards
+	sys_cpu.particles[0] = {
+		pos = { x = -1.5, y = 0.0, z = 0.0 }, age = 0.2,
+		vel = { x = 0.0, y = 0.0, z = 0.0 }, lifetime = 2.0,
+		size_start = 1.5, size_end = 1.5, color_start = 0xFF30D0FF, color_end = 0xFF30D0FF,
+		rotation = 1000.0, spin = 0.0, id = 201, flags = 0
+	}
+	sys_cpu.particles[1] = {
+		pos = { x = 1.5, y = 0.0, z = 0.0 }, age = 0.2,
+		vel = { x = 0.0, y = 0.0, z = 0.0 }, lifetime = 2.0,
+		size_start = 1.5, size_end = 1.5, color_start = 0xFFFF8030, color_end = 0xFFFF8030,
+		rotation = -1000.0, spin = 0.0, id = 202, flags = 0
+	}
+	sys_cpu.count = 2
+	sys_gpu.particles[0] = sys_cpu.particles[0]
+	sys_gpu.particles[1] = sys_cpu.particles[1]
+	sys_gpu.count = 2
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 340 end
+
+	// Expand + draw directly after upload (no gp.record step!)
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 341 end
+	if gp.record_expand(&gps, &gpr, &cmd, &ex_rh) ~= bt.OK then return 342 end
+	if bf.begin_pass(&cmd, &pass_gpu) ~= bt.OK then return 343 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 344 end
+	if gp.record_draw(&gpr, &cmd, &dr_rh) ~= bt.OK then return 345 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 346 end
+	if bf.finish(&cmd) ~= bt.OK then return 347 end
+	local f_rot1: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_rot1) ~= bt.OK then return 348 end
+	if bf.wait(&dev, &f_rot1, 5000000000) ~= bt.OK then return 349 end
+
+	ref_bdesc.cam = &cam_rh
+	local st_rot, n_rot = anim.particle_build_billboards(&sys_cpu, &ref_bdesc)
+	if st_rot ~= anim.OK or n_rot ~= 2 then return 350 end
+	local dr_ref_rot: bt.Draw = dr_ref
+	dr_ref_rot.count = n_rot * 6
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 351 end
+	if bf.begin_pass(&cmd, &pass_ref) ~= bt.OK then return 352 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 353 end
+	if bf.draw(&cmd, &dr_ref_rot) ~= bt.OK then return 354 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 355 end
+	if bf.finish(&cmd) ~= bt.OK then return 356 end
+	local f_rot2: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_rot2) ~= bt.OK then return 357 end
+	if bf.wait(&dev, &f_rot2, 5000000000) ~= bt.OK then return 358 end
+
+	local rot_seen: u32 = 0
+	local rot_lit: u32 = 0
+	for p in 0 ..< 4096 do
+		local gp_id = gpu_pk[p as usize]
+		if gp_id ~= ref_pk[p as usize] then return 359 end
+		if gp_id == 201 then rot_seen = rot_seen | 1
+		elseif gp_id == 202 then rot_seen = rot_seen | 2
+		elseif gp_id ~= 0 then return 360 end
+		if gp_id ~= 0 then
+			rot_lit = rot_lit + 1
+		end
+	end
+	if rot_seen ~= 3 or rot_lit < 100 then return 361 end
+
+	// Extreme raw uploaded rotations (~1e20 and ~-3e38) without prior step must wrap cleanly and render.
+	sys_gpu.particles[0].rotation = 1.0e20
+	sys_gpu.particles[0].id = 203
+	sys_gpu.particles[1].rotation = -3.0e38
+	sys_gpu.particles[1].id = 204
+	// Neither a negative endpoint nor an overflowing radius can emit a live quad.
+	sys_gpu.particles[2] = sys_gpu.particles[0]
+	sys_gpu.particles[2].id = 205
+	sys_gpu.particles[2].age = 0.0
+	sys_gpu.particles[2].size_end = -1.0
+	sys_gpu.particles[3] = sys_gpu.particles[1]
+	sys_gpu.particles[3].id = 206
+	sys_gpu.particles[3].pos.x = 3.0e38
+	sys_gpu.particles[3].size_start = 2.0e38
+	sys_gpu.count = 4
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 362 end
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 363 end
+	if gp.record_expand(&gps, &gpr, &cmd, &ex_rh) ~= bt.OK then return 364 end
+	if bf.begin_pass(&cmd, &pass_gpu) ~= bt.OK then return 365 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 366 end
+	if gp.record_draw(&gpr, &cmd, &dr_rh) ~= bt.OK then return 367 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 368 end
+	if bf.finish(&cmd) ~= bt.OK then return 369 end
+	local f_rot3: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_rot3) ~= bt.OK then return 370 end
+	if bf.wait(&dev, &f_rot3, 5000000000) ~= bt.OK then return 371 end
+
+	local ext_seen: u32 = 0
+	local ext_lit: u32 = 0
+	for p in 0 ..< 4096 do
+		local gp_id = gpu_pk[p as usize]
+		if gp_id == 203 then ext_seen = ext_seen | 1
+		elseif gp_id == 204 then ext_seen = ext_seen | 2
+		elseif gp_id ~= 0 then return 372 end
+		if gp_id ~= 0 then
+			if (gpu_col[p as usize] & 0x00FFFFFF) == 0 then return 373 end
+			ext_lit = ext_lit + 1
+		end
+	end
+	if ext_seen ~= 3 or ext_lit < 100 then return 374 end
+
+	// ---- N. All-expired on GPU -> expand -> draw renders 0 pixels (no stale geometry) ----
+	for i in 0 ..< 16 do
+		gu.mvp[i as usize] = cam_rh.vp.m[i as usize]
+	end
+	gu.light_dir_int[0] = 0.0
+	gu.light_dir_int[1] = 0.0
+	gu.light_dir_int[2] = 1.0
+	gu.light_dir_int[3] = 1.0
+	local step_kill: gp.GpuParticleStepDesc = { gravity = zero_grav, drag = 0.0, dt = 10.0, barrier = 0, _pad0 = 0 }
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 292 end
+	if gp.record(&gps, &cmd, &step_kill) ~= bt.OK then return 293 end
+	if gp.record_expand(&gps, &gpr, &cmd, &ex_rh) ~= bt.OK then return 294 end
+	if bf.begin_pass(&cmd, &pass_gpu) ~= bt.OK then return 295 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 296 end
+	if gp.record_draw(&gpr, &cmd, &dr_rh) ~= bt.OK then return 297 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 298 end
+	if bf.finish(&cmd) ~= bt.OK then return 299 end
+	local f_kill: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_kill) ~= bt.OK then return 300 end
+	if bf.wait(&dev, &f_kill, 5000000000) ~= bt.OK then return 301 end
+
+	for p in 0 ..< 4096 do
+		if gpu_pk[p as usize] ~= 0 then return 302 end
+		if gpu_col[p as usize] ~= 0xFF000000 then return 303 end
+	end
+
+	// Zero-count upload -> expand -> draw renders 0 pixels
+	sys_gpu.count = 0
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 304 end
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 305 end
+	if gp.record_expand(&gps, &gpr, &cmd, &ex_rh) ~= bt.OK then return 306 end
+	if bf.begin_pass(&cmd, &pass_gpu) ~= bt.OK then return 307 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 308 end
+	if gp.record_draw(&gpr, &cmd, &dr_rh) ~= bt.OK then return 309 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 310 end
+	if bf.finish(&cmd) ~= bt.OK then return 311 end
+	local f_zero: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_zero) ~= bt.OK then return 312 end
+	if bf.wait(&dev, &f_zero, 5000000000) ~= bt.OK then return 313 end
+	for p in 0 ..< 4096 do
+		if gpu_pk[p as usize] ~= 0 then return 314 end
+		if gpu_col[p as usize] ~= 0xFF000000 then return 315 end
+	end
+
+	// ---- O. Multi-workgroup (>64) GPU-resident simulate + expand + direct indexed draw with pick_base ----
+	local gpr_big: gp.GpuParticleRender = { ..0 }
+	local rcfg_big: gp.GpuParticleRenderConfig = {
+		dev           = &dev,
+		expand_pipe   = expand_pipe,
+		max_particles = 96,
+		flags         = 0
+	}
+	if gp.render_init(&gpr_big, &rcfg_big) ~= bt.OK then return 317 end
+
+	// 80 slots across 2 workgroups (64 + 16): 70 survive, 10 expire on dt=0.1
+	for i in 0 ..< 80 do
+		local col_x = ((i % 10) as f32) * 0.45 - 2.025
+		local row_y = ((i / 10) as f32) * 0.45 - 1.575
+		local life: f32 = 2.0
+		if (i % 8) == 7 then life = 0.05 end
+		sys_gpu.particles[i as usize] = {
+			pos = { x = col_x, y = row_y, z = 0.0 }, age = 0.0,
+			vel = { x = 0.0, y = 0.0, z = 0.0 }, lifetime = life,
+			size_start = 0.32, size_end = 0.32, color_start = 0xFF40D0FF, color_end = 0xFF40D0FF,
+			rotation = 0.1, spin = 0.0, id = (i + 1) as u32, flags = 0
+		}
+	end
+	sys_gpu.count = 80
+	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 318 end
+
+	local step_mw: gp.GpuParticleStepDesc = { gravity = { x = 0.0, y = 0.0, z = 0.0 }, drag = 0.0, dt = 0.1, barrier = 0, _pad0 = 0 }
+	local ex_pb: gp.GpuParticleExpandDesc = { cam = &cam_rh, pick_base = 500, flags = 0, barrier = 0, _pad0 = 0 }
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 319 end
+	if gp.record(&gps, &cmd, &step_mw) ~= bt.OK then return 320 end
+	if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.OK then return 321 end
+	if bf.begin_pass(&cmd, &pass_gpu) ~= bt.OK then return 322 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 323 end
+	if gp.record_draw(&gpr_big, &cmd, &dr_rh) ~= bt.OK then return 324 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 325 end
+	if bf.finish(&cmd) ~= bt.OK then return 326 end
+	local f_mw: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_mw) ~= bt.OK then return 327 end
+	if bf.wait(&dev, &f_mw, 5000000000) ~= bt.OK then return 328 end
+
+	local mw_lit: u32 = 0
+	local mw_markers: u32 = 0
+	for p in 0 ..< 4096 do
+		local pk = gpu_pk[p as usize]
+		if pk ~= 0 then
+			if pk < 500 or pk >= 580 then return 329 end
+			// Dead slots (gid % 8 == 7) must emit degenerate indices and never appear.
+			if ((pk - 500) % 8) == 7 then return 333 end
+			if pk == 500 then mw_markers = mw_markers | 1 end
+			if pk == 508 then mw_markers = mw_markers | 2 end
+			if pk == 578 then mw_markers = mw_markers | 4 end
+			if (gpu_col[p as usize] & 0x00FFFFFF) == 0 then return 330 end
+			mw_lit = mw_lit + 1
+		end
+	end
+	if mw_lit < 400 or mw_markers ~= 7 then return 331 end
+
+	// Re-run expand + draw into pk_ref and verify 100% deterministic pick output across runs.
+	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 334 end
+	if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.OK then return 335 end
+	if bf.begin_pass(&cmd, &pass_ref) ~= bt.OK then return 336 end
+	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 337 end
+	if gp.record_draw(&gpr_big, &cmd, &dr_rh) ~= bt.OK then return 338 end
+	if bf.end_pass(&cmd) ~= bt.OK then return 339 end
+	if bf.finish(&cmd) ~= bt.OK then return 339 end
+	local f_mw2: bt.Fence = { ..0 }
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_mw2) ~= bt.OK then return 339 end
+	if bf.wait(&dev, &f_mw2, 5000000000) ~= bt.OK then return 339 end
+	for p in 0 ..< 4096 do
+		if gpu_pk[p as usize] ~= ref_pk[p as usize] then return 339 end
+	end
+	if gp.render_destroy(&gpr_big) ~= bt.OK then return 332 end
+
+	// Cleanup
+	bf.free_buffer(&dev, &ref_ib)
+	bf.free_buffer(&dev, &ref_vb)
+	bf.free_texture(&dev, &rt_depth)
+	bf.free_texture(&dev, &pk_ref)
+	bf.free_texture(&dev, &pk_gpu)
+	bf.free_texture(&dev, &rt_ref)
+	bf.free_texture(&dev, &rt_gpu)
+	bf.free_pipeline(&dev, ((gfx_pipe_lh.gen as u64) << 32) | (gfx_pipe_lh.id as u64))
+	bf.free_pipeline(&dev, ((gfx_pipe_rev.gen as u64) << 32) | (gfx_pipe_rev.id as u64))
+	bf.free_pipeline(&dev, ((gfx_pipe.gen as u64) << 32) | (gfx_pipe.id as u64))
+	if gp.render_destroy(&gpr) ~= bt.OK then return 316 end
+	bf.free_pipeline(&dev, ((expand_pipe.gen as u64) << 32) | (expand_pipe.id as u64))
 	if gp.destroy(&gps) ~= bt.OK then return 123 end
 
 	bf.free_buffer(&dev, &ib)
@@ -575,6 +1350,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
+import "std/bifrost/shaders.asm" as sh
 import "std/bifrost/gpu_particles.asm" as gp
 import "$TMP/test_runner.asm" as tr
 
@@ -595,8 +1371,6 @@ _start:
 			mem32[stack + frame.args + tr.TestArgs.kind] = t0:32
 			movi @t0, bt.ProgramKind.SHADER_IR
 			mem32[stack + frame.args + tr.TestArgs.prog + bt.Program.kind] = t0:32
-			movi @t0, 0
-			mem32[stack + frame.args + tr.TestArgs.prog + bt.Program.isa_id] = t0:32
 			addr.near @t0, sh_particle_ir
 			mem64[stack + frame.args + tr.TestArgs.prog + bt.Program.code_ptr] = t0
 			movi @t0, sh_particle_ir_end - sh_particle_ir
@@ -608,6 +1382,34 @@ _start:
 			mem32[stack + frame.args + tr.TestArgs.prog + bt.Program.local_z] = t0:32
 			movi @t0, 2
 			mem32[stack + frame.args + tr.TestArgs.prog + bt.Program.num_bufs] = t0:32
+
+			movi @t0, bt.ProgramKind.SHADER_IR
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.kind] = t0:32
+			addr.near @t0, sh_expand_ir
+			mem64[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.code_ptr] = t0
+			movi @t0, sh_expand_ir_end - sh_expand_ir
+			mem64[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.code_bytes] = t0
+			movi @t0, 64
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.local_x] = t0:32
+			movi @t0, 1
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.local_y] = t0:32
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.local_z] = t0:32
+			movi @t0, 3
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.num_bufs] = t0:32
+
+			movi @t0, bt.ProgramKind.SHADER_IR
+			mem32[stack + frame.args + tr.TestArgs.game_vs_prog + bt.Program.kind] = t0:32
+			addr.near @t0, sh_game_vs_ir
+			mem64[stack + frame.args + tr.TestArgs.game_vs_prog + bt.Program.code_ptr] = t0
+			movi @t0, sh_game_vs_ir_end - sh_game_vs_ir
+			mem64[stack + frame.args + tr.TestArgs.game_vs_prog + bt.Program.code_bytes] = t0
+
+			movi @t0, bt.ProgramKind.SHADER_IR
+			mem32[stack + frame.args + tr.TestArgs.game_fs_prog + bt.Program.kind] = t0:32
+			addr.near @t0, sh_game_fs_ir
+			mem64[stack + frame.args + tr.TestArgs.game_fs_prog + bt.Program.code_ptr] = t0
+			movi @t0, sh_game_fs_ir_end - sh_game_fs_ir
+			mem64[stack + frame.args + tr.TestArgs.game_fs_prog + bt.Program.code_bytes] = t0
 
 			addr_stack @a0, frame.args
 			invoke tr.run_gpu_particle_tests
@@ -621,6 +1423,21 @@ sh_particle_ir:
 	emit gp.particle_step_cs as shader_ir
 sh_particle_ir_end:
 
+align 16
+sh_expand_ir:
+	emit gp.particle_expand_billboards_cs as shader_ir
+sh_expand_ir_end:
+
+align 16
+sh_game_vs_ir:
+	emit sh.game_vs as shader_ir
+sh_game_vs_ir_end:
+
+align 16
+sh_game_fs_ir:
+	emit sh.game_pick_fs as shader_ir
+sh_game_fs_ir_end:
+
 emit smem.text
 emit osproc.text
 emit bfa.core
@@ -633,7 +1450,7 @@ emit tr.text
 align 4096
 text_end:
 region bss, address=text_end
-	g_arena: reserve u8[262144], align=16
+	g_arena: reserve u8[1048576], align=16
 	align 4096
 	bss_end:
 end
@@ -660,6 +1477,7 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
+import "std/bifrost/shaders.asm" as sh
 import "std/bifrost/gpu_particles.asm" as gp
 import "$TMP/test_runner.asm" as tr
 
@@ -680,8 +1498,6 @@ _start:
 			mem32[stack + frame.args + tr.TestArgs.kind] = t0:32
 			movi @t0, bt.ProgramKind.NATIVE
 			mem32[stack + frame.args + tr.TestArgs.prog + bt.Program.kind] = t0:32
-			movi @t0, 0
-			mem32[stack + frame.args + tr.TestArgs.prog + bt.Program.isa_id] = t0:32
 			addr.near @t0, k_particle_amd
 			mem64[stack + frame.args + tr.TestArgs.prog + bt.Program.code_ptr] = t0
 			movi @t0, k_particle_amd.SIZE
@@ -707,6 +1523,55 @@ _start:
 			movi @t0, k_particle_amd.NUM_BUFS
 			mem32[stack + frame.args + tr.TestArgs.prog + bt.Program.num_bufs] = t0:32
 
+			movi @t0, bt.ProgramKind.NATIVE
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.kind] = t0:32
+			addr.near @t0, k_expand_amd
+			mem64[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.code_ptr] = t0
+			movi @t0, k_expand_amd.SIZE
+			mem64[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.code_bytes] = t0
+			movi @t0, k_expand_amd.INSTRLEN
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.instr_units] = t0:32
+			movi @t0, k_expand_amd.FULLREGS
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.full_regs] = t0:32
+			movi @t0, k_expand_amd.CONSTVEC4S
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.const_vec4s] = t0:32
+			movi @t0, k_expand_amd.BUF_CBASE
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.buf_cbase] = t0:32
+			movi @t0, k_expand_amd.USER_CBASE
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.user_cbase] = t0:32
+			movi @t0, k_expand_amd.BRANCHSTACK
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.branchstack] = t0:32
+			movi @t0, k_expand_amd.LOCAL_X
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.local_x] = t0:32
+			movi @t0, k_expand_amd.LOCAL_Y
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.local_y] = t0:32
+			movi @t0, k_expand_amd.LOCAL_Z
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.local_z] = t0:32
+			movi @t0, k_expand_amd.NUM_BUFS
+			mem32[stack + frame.args + tr.TestArgs.expand_prog + bt.Program.num_bufs] = t0:32
+
+			movi @t0, bt.ProgramKind.NATIVE
+			mem32[stack + frame.args + tr.TestArgs.game_vs_prog + bt.Program.kind] = t0:32
+			addr.near @t0, k_game_vs_amd
+			mem64[stack + frame.args + tr.TestArgs.game_vs_prog + bt.Program.code_ptr] = t0
+			movi @t0, k_game_vs_amd.SIZE
+			mem64[stack + frame.args + tr.TestArgs.game_vs_prog + bt.Program.code_bytes] = t0
+			movi @t0, k_game_vs_amd.FULLREGS
+			mem32[stack + frame.args + tr.TestArgs.game_vs_prog + bt.Program.full_regs] = t0:32
+			movi @t0, k_game_vs_amd.CONSTVEC4S
+			mem32[stack + frame.args + tr.TestArgs.game_vs_prog + bt.Program.const_vec4s] = t0:32
+
+			movi @t0, bt.ProgramKind.NATIVE
+			mem32[stack + frame.args + tr.TestArgs.game_fs_prog + bt.Program.kind] = t0:32
+			addr.near @t0, k_game_fs_amd
+			mem64[stack + frame.args + tr.TestArgs.game_fs_prog + bt.Program.code_ptr] = t0
+			movi @t0, k_game_fs_amd.SIZE
+			mem64[stack + frame.args + tr.TestArgs.game_fs_prog + bt.Program.code_bytes] = t0
+			movi @t0, k_game_fs_amd.FULLREGS
+			mem32[stack + frame.args + tr.TestArgs.game_fs_prog + bt.Program.full_regs] = t0:32
+			movi @t0, k_game_fs_amd.CONSTVEC4S
+			mem32[stack + frame.args + tr.TestArgs.game_fs_prog + bt.Program.const_vec4s] = t0:32
+
 			addr_stack @a0, frame.args
 			invoke tr.run_gpu_particle_tests
 			a0 := r0
@@ -717,6 +1582,18 @@ _start:
 align 16
 k_particle_amd:
 	emit gp.particle_step_cs as amd_rdna2
+
+align 16
+k_expand_amd:
+	emit gp.particle_expand_billboards_cs as amd_rdna2
+
+align 16
+k_game_vs_amd:
+	emit sh.game_vs as amd_rdna2
+
+align 16
+k_game_fs_amd:
+	emit sh.game_pick_fs as amd_rdna2
 
 emit smem.text
 emit osproc.text
@@ -730,7 +1607,7 @@ emit tr.text
 align 4096
 text_end:
 region bss, address=text_end
-	g_arena: reserve u8[262144], align=16
+	g_arena: reserve u8[1048576], align=16
 	align 4096
 	bss_end:
 end
