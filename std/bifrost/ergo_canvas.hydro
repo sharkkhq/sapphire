@@ -50,7 +50,7 @@ const CANVAS_MAX_DIM: u32 = 0x7FFFFFFF
 // Caller-Owned Retained Node & Canvas POD Types
 // ============================================================================
 
-// 160-byte retained node. Layout fields are mutated through the setters; resolved
+// Layout fields are mutated through the setters; resolved
 // fields are refreshed by `resolve` and are read-only to callers.
 export struct Node
 	// hierarchy linkage
@@ -99,8 +99,9 @@ export struct Node
 	clip_y1:      f32
 	order:        u32
 	visible:      u32
+	page:         *const bt.Texture
 end
-const assert(sizeof(Node) == 160)
+const assert(sizeof(Node) == 168)
 
 export struct Canvas
 	nodes:      *Node
@@ -112,6 +113,21 @@ export struct Canvas
 	_pad0:      u32
 end
 const assert(sizeof(Canvas) == 32)
+
+export struct SpriteFrame
+	end_tick: u64
+	page: *const bt.Texture
+	u0: f32
+	v0: f32
+	u1: f32
+	v1: f32
+end
+
+export struct SpriteClip
+	frames: *const SpriteFrame
+	count: u32
+	looping: u32
+end
 
 export struct Hit
 	node:    u32
@@ -602,7 +618,47 @@ export function set_uvs(c: *Canvas, node: u32, u0: f32, v0: f32, u1: f32, v1: f3
 	nd.v0 = v0
 	nd.u1 = u1
 	nd.v1 = v1
-	c.dirty = 1
+	return bt.OK
+end
+
+// Frame ends are exclusive. Borrow immutable frames so seeking costs O(log count).
+export function SpriteClip.init(self: *SpriteClip, frames: *const SpriteFrame, count: u32, looping: u32): i32
+	if self == nil or frames == nil or count == 0 or looping > 1 then return bt.ERR_INVALID end
+	local previous: u64 = 0
+	for i in 0 ..< count do
+		local item = &frames[i]
+		if item.end_tick <= previous then return bt.ERR_INVALID end
+		if not _f32_is_finite(item.u0) or not _f32_is_finite(item.v0) then return bt.ERR_INVALID end
+		if not _f32_is_finite(item.u1) or not _f32_is_finite(item.v1) then return bt.ERR_INVALID end
+		previous = item.end_tick
+	end
+	self.* = { frames = frames, count = count, looping = looping }
+	return bt.OK
+end
+
+export function animate_sprite(c: *Canvas, node: u32, clip: *const SpriteClip, elapsed: u64): i32
+	local nd = _node_at(c, node)
+	if nd == nil or nd.kind ~= SPRITE or clip == nil or clip.frames == nil or clip.count == 0 then return bt.ERR_INVALID end
+	local lo: u32 = 0
+	local hi = clip.count - 1
+	local duration = clip.frames[hi].end_tick
+	if duration == 0 then return bt.ERR_INVALID end
+	local tick = elapsed
+	if clip.looping ~= 0 and tick >= duration then tick = tick % duration end
+	while lo < hi do
+		local mid = lo + ((hi - lo) >> 1)
+		if tick < clip.frames[mid].end_tick then
+			hi = mid
+		else
+			lo = mid + 1
+		end
+	end
+	local item = &clip.frames[lo]
+	nd.page = item.page
+	nd.u0 = item.u0
+	nd.v0 = item.v0
+	nd.u1 = item.u1
+	nd.v1 = item.v1
 	return bt.OK
 end
 
@@ -1079,7 +1135,13 @@ function _emit_node(nd: *const Node, b: *ui2d.Ui2dBatcher): i32
 		pushed = 1
 	end
 
-	local rc = _emit_primitive(nd, b)
+	local prior = b.cur_tex_va
+	local rc: i32 = bt.OK
+	if nd.kind == SPRITE and nd.page ~= nil then
+		rc = ui2d.bind_texture(b, nd.page, bt.FILTER_NEAREST, 1)
+	end
+	if rc == bt.OK then rc = _emit_primitive(nd, b) end
+	b.cur_tex_va = prior
 	if pushed ~= 0 then
 		local pop_rc = ui2d.pop_scissor(b)
 		if rc == bt.OK then rc = pop_rc end
@@ -1089,7 +1151,7 @@ end
 
 // Emits every visible painted node in painter order (preorder: parent then children,
 // later siblings atop earlier siblings) into an already-begun `Ui2dBatcher`.
-// Consecutive nodes sharing an effective clip coalesce into one `UiBatch`.
+// Consecutive nodes sharing an effective clip and texture coalesce into one `UiBatch`.
 export function emit_batches(c: *Canvas, b: *ui2d.Ui2dBatcher): i32
 	if c == nil or b == nil then return bt.ERR_INVALID end
 	local rc = resolve(c)

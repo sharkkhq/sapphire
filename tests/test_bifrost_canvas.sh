@@ -588,6 +588,47 @@ function test_emit_modes(): i32
 	if not color_near(g0, COL_A) or not color_near(g1, COL_B) then return 528 end
 	if not color_near(g2, COL_C) or not color_near(g3, COL_D) then return 529 end
 
+	// Uneven frame intervals, exact boundary, seek, wrap and hold. Keep the horizontal flip.
+	local frames: [3]canvas.SpriteFrame
+	frames[0] = { end_tick = 2, u1 = 0.25, v1 = 1.0, ..0 }
+	frames[1] = { end_tick = 7, u0 = 0.25, u1 = 0.5, v1 = 1.0, ..0 }
+	frames[2] = { end_tick = 9, u0 = 0.5, u1 = 0.75, v1 = 1.0, ..0 }
+	local clip: canvas.SpriteClip
+	if clip:init(&frames[0], 3, 1) ~= bt.OK then return 550 end
+	if canvas.animate_sprite(&c, r, &clip, 2) ~= bt.ERR_INVALID then return 551 end
+	if canvas.animate_sprite(&c, sp, &clip, 2) ~= bt.OK or nodes[sp].u0 ~= 0.25 then return 552 end
+	if canvas.animate_sprite(&c, sp, &clip, 9) ~= bt.OK or nodes[sp].u0 ~= 0.0 then return 553 end
+	if canvas.animate_sprite(&c, sp, &clip, 9000000006) ~= bt.OK or nodes[sp].u0 ~= 0.25 then return 554 end
+	if clip:init(&frames[0], 3, 0) ~= bt.OK then return 555 end
+	if canvas.animate_sprite(&c, sp, &clip, 99) ~= bt.OK or nodes[sp].u0 ~= 0.5 then return 556 end
+	if canvas.animate_sprite(&c, sp, &clip, 1) ~= bt.OK or c.dirty ~= 0 then return 557 end
+	if ui2d.begin(&b, 200, 150) ~= bt.OK or canvas.emit_batches(&c, &b) ~= bt.OK then return 558 end
+	if v_at(&b, 36).u ~= 0.25 or v_at(&b, 37).u ~= 0.0 then return 559 end
+	// Page changes reuse descriptors without disturbing the caller's binding.
+	local page_a: bt.Texture = { gpu_va = 4096, width = 32, height = 32, format = bt.FMT_RGBA8, ..0 }
+	local page_b: bt.Texture = { gpu_va = 8192, width = 32, height = 32, format = bt.FMT_RGBA8, ..0 }
+	frames[0].page = &page_a
+	frames[1].page = &page_b
+	if clip:init(&frames[0], 3, 1) ~= bt.OK then return 561 end
+	if canvas.reset(&c) ~= bt.OK or ui2d.begin(&b, 200, 150) ~= bt.OK then return 562 end
+	local storage: [16]u64
+	b.tex_tbl_buf = { cpu_va = (&storage[0]) as u64, gpu_va = 16384, size = 128, ..0 }
+	if ui2d.set_texture(&b, 32768) ~= bt.OK then return 563 end
+	for i in 0 ..< 4 do
+		local sprite = canvas.add_sprite(&c, 0, 0.0, 0.0, 10.0, 10.0, 0.0, 0.0, 1.0, 1.0, COL_A, 0)
+		local tick: u64 = 0
+		if i == 2 then tick = 2 end
+		if canvas.animate_sprite(&c, sprite, &clip, tick) ~= bt.OK then return 564 end
+	end
+	if canvas.emit_batches(&c, &b) ~= bt.OK or b.batch_count ~= 3 then return 565 end
+	if batches[0].index_count ~= 12 or batches[0].tex_table_va ~= 16384 or batches[1].tex_table_va ~= 16448 or batches[2].tex_table_va ~= 16384 then return 566 end
+	if b.tex_tbl_cursor ~= 128 or b.cur_tex_va ~= 32768 then return 567 end
+	if ui2d.begin(&b, 200, 150) ~= bt.OK or ui2d.set_texture(&b, 32768) ~= bt.OK then return 568 end
+	b.tex_tbl_buf.size = 64
+	if canvas.emit_batches(&c, &b) ~= bt.ERR_OVERFLOW or b.cur_tex_va ~= 32768 then return 569 end
+	frames[1].end_tick = 2
+	if clip:init(&frames[0], 3, 1) ~= bt.ERR_INVALID then return 560 end
+
 	// Scaled node scales radius/border/blur/thickness in world units
 	if canvas.reset(&c) ~= bt.OK then return 530 end
 	if ui2d.begin(&b, 200, 150) ~= bt.OK then return 531 end
