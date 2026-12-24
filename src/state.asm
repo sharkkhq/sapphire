@@ -206,7 +206,7 @@ SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_siz
 OUT_INIT_CAP    = 512 * 1024        // 512 KiB initial output buffer (dedicated mmap, doubles on demand)
 
 // ---- Package Manifest & Link Plan Records ----
-// PkgManifest (48 bytes): one per declaring sapphire.toml scope (root or package dir)
+// PkgManifest (64 bytes): one per declaring sapphire.toml scope (root or package dir)
 struct PkgManifest
 	dir:           u64
 	manifest_path: u64
@@ -214,14 +214,18 @@ struct PkgManifest
 	hydro_rel:     u64
 	parent:        i64
 	state:         u64
+	first_binding: u64
+	binding_limit: u64
 end
-assert PkgManifest.SIZE == 48
+assert PkgManifest.SIZE == 64
 PM_DIR      = PkgManifest.dir
 PM_PATH     = PkgManifest.manifest_path
 PM_SAPPHIRE = PkgManifest.sapphire_rel
 PM_HYDRO    = PkgManifest.hydro_rel
 PM_PARENT   = PkgManifest.parent
 PM_STATE    = PkgManifest.state
+PM_FIRST    = PkgManifest.first_binding
+PM_LIMIT    = PkgManifest.binding_limit
 PM_SIZE     = PkgManifest.SIZE
 
 // LinkRoot (48 bytes): one entry-symbol root of a link plan
@@ -540,20 +544,17 @@ struct State
 	bin_len:         u64
 	bin_cap:         u64
 	chk_max_steps:   u64
-	pkg_scopes:      u64
-	pkg_canon:       u64
 	pkg_manifests:   u64
 	pkg_manifest_len: u64
 	pkg_manifest_cap: u64
 	cur_pkg_manifest: u64
-	cur_pkg_scope:   u64
 	cur_import_line: u64
 	link_plans:      u64
 	link_len:        u64
 	link_cap:        u64
 	link_report_path: u64
 end
-assert State.SIZE == 1872
+assert State.SIZE == 1848
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
@@ -788,13 +789,10 @@ ST_BIN_TBL         = State.bin_tbl
 ST_BIN_LEN         = State.bin_len
 ST_BIN_CAP         = State.bin_cap
 ST_CHK_MAX_STEPS   = State.chk_max_steps
-ST_PKG_SCOPES      = State.pkg_scopes
-ST_PKG_CANON       = State.pkg_canon
 ST_PKG_MANIFESTS   = State.pkg_manifests
 ST_PKG_MANIFEST_LEN = State.pkg_manifest_len
 ST_PKG_MANIFEST_CAP = State.pkg_manifest_cap
 ST_CUR_PKG_MANIFEST = State.cur_pkg_manifest
-ST_CUR_PKG_SCOPE   = State.cur_pkg_scope
 ST_CUR_IMPORT_LINE = State.cur_import_line
 ST_LINK_PLANS      = State.link_plans
 ST_LINK_LEN        = State.link_len

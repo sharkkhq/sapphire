@@ -60,9 +60,9 @@ shared = "../shared"
 util = "../a-util"
 ```
 
-Resolution for an import inside a package module walks that package's manifest
-chain (its own `[packages]`, then declaring parents up to the root manifest).
-Package-local aliases therefore do not leak into the host or siblings. Two
+An import uses its owning manifest's `[packages]` only. It never inherits
+aliases from the consumer that first loaded it. Directory mappings without
+an inner manifest keep the enclosing scope. Two
 packages that map the same directory (including canonically equivalent paths)
 resolve to the **same module**, so symbols and types have one identity.
 

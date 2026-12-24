@@ -106,6 +106,15 @@ ASM
 [ "$(hex_of "$P/explicit.bin")" = "7600000009000000" ] || fail "explicit package subpath bytes wrong: $(hex_of "$P/explicit.bin")"
 pass "host sees only its direct [packages] mappings; explicit subpaths remain supported"
 
+# The common dependency must not inherit the first consumer's private util alias.
+cp "$P/libs/shared/shared.asm" "$TMP/shared.orig"
+printf 'import "util/u.asm" as inherited\nSHARED_FLAG = 7\n' > "$P/libs/shared/shared.asm"
+if (cd "$P" && "$SAPPHIRE" build --target sysv_x64 main.asm -o inherited.bin 2> inherited.err); then
+	fail "a dependency inherited its consumer's private package mapping"
+fi
+grep -q 'shared.asm:' "$P/inherited.err" || fail "missing diagnostic in common dependency"
+cp "$TMP/shared.orig" "$P/libs/shared/shared.asm"
+
 echo "=== 4. Moving an entry file requires only the owning manifest edit ==="
 cp "$P/main.asm" "$P/main.before.asm"
 mv "$P/libs/a/lib.asm" "$P/libs/a/entry2.asm"

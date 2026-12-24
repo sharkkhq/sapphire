@@ -418,123 +418,87 @@ streq_n:
 // add_pkg(arg0=name_cstr, arg1=dir_cstr) -> ret0=1 (ok) / 0 (dup or "std")
 add_pkg:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, off @ abi.arg2
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, off @ abi.arg2, paths @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
 		let name @ abi.s0, dir @ abi.s1, names @ abi.s2, len @ abi.s3, i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scope: u64, canon: u64, ncap: u64, nnames: u64, npaths: u64, nscopes: u64, ncanon: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(new_names: u64, new_cap: u64), align 16
 			name = a0
 			dir = a1
+
+			// Reject reserved name "std"
 			a0 = name
 			addr.near @a1, s_std
 			invoke sys.streq
-			if r0 ~= 0 then
-				r0 = 0
-				goto .ap_ret
-			end
-			a0 = dir
-			invoke sys.canon_path
-			mem64[stack + frame.canon] = r0
-			t0 = mem64[state + sapphire.ST_CUR_PKG_SCOPE]
-			if t0 == 0 then
-				addr.near @t0, s_dot
-			end
-			mem64[stack + frame.scope] = t0
-			len = mem64[state + sapphire.ST_PKG_LEN]
-			i = 0
-			while i <s len do
-				off = i
-				off <<= 3
-				t0 = mem64[state + sapphire.ST_PKG_SCOPES]
-				a0 = mem64[t0 + off]
-				a1 = mem64[stack + frame.scope]
-				invoke sys.streq
-				if r0 ~= 0 then
-					off = i
-					off <<= 3
-					t0 = mem64[state + sapphire.ST_PKG_NAMES]
-					a0 = mem64[t0 + off]
-					a1 = name
-					invoke sys.streq
-					if r0 ~= 0 then
-						r0 = 0
-						goto .ap_ret
-					end
-				end
-				i += 1
-			end
-			t0 = mem64[state + sapphire.ST_PKG_CAP]
-			if len >=u t0 then
-				if t0 == 0 then
-					t0 = 16
-				else
-					t0 <<= 1
-				end
-				mem64[stack + frame.ncap] = t0
-				a0 = t0
-				a0 <<= 3
-				invoke sys.alloc
-				mem64[stack + frame.nnames] = r0
-				a0 = mem64[stack + frame.ncap]
-				a0 <<= 3
-				invoke sys.alloc
-				mem64[stack + frame.npaths] = r0
-				a0 = mem64[stack + frame.ncap]
-				a0 <<= 3
-				invoke sys.alloc
-				mem64[stack + frame.nscopes] = r0
-				a0 = mem64[stack + frame.ncap]
-				a0 <<= 3
-				invoke sys.alloc
-				mem64[stack + frame.ncanon] = r0
-				i = 0
+			if res ~= 0 then
+				res = 0
+			else
+				names = mem64[state + sapphire.ST_PKG_NAMES]
+				len = mem64[state + sapphire.ST_PKG_LEN]
+				t0 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
+				t1 = sapphire.PM_SIZE
+				t0 *= t1
+				t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				t0 += t1
+				i = mem64[t0 + sapphire.PM_FIRST]
+				res = 0
 				while i <s len do
 					off = i
 					off <<= 3
-					t0 = mem64[state + sapphire.ST_PKG_NAMES]
-					t1 = mem64[t0 + off]
-					t0 = mem64[stack + frame.nnames]
-					mem64[t0 + off] = t1
-					t0 = mem64[state + sapphire.ST_PKG_PATHS]
-					t1 = mem64[t0 + off]
-					t0 = mem64[stack + frame.npaths]
-					mem64[t0 + off] = t1
-					t0 = mem64[state + sapphire.ST_PKG_SCOPES]
-					t1 = mem64[t0 + off]
-					t0 = mem64[stack + frame.nscopes]
-					mem64[t0 + off] = t1
-					t0 = mem64[state + sapphire.ST_PKG_CANON]
-					t1 = mem64[t0 + off]
-					t0 = mem64[stack + frame.ncanon]
-					mem64[t0 + off] = t1
+					a0 = mem64[names + off]
+					a1 = name
+					invoke sys.streq
+					if res ~= 0 then
+						break
+					end
 					i += 1
 				end
-				t0 = mem64[stack + frame.nnames]
-				mem64[state + sapphire.ST_PKG_NAMES] = t0
-				t0 = mem64[stack + frame.npaths]
-				mem64[state + sapphire.ST_PKG_PATHS] = t0
-				t0 = mem64[stack + frame.nscopes]
-				mem64[state + sapphire.ST_PKG_SCOPES] = t0
-				t0 = mem64[stack + frame.ncanon]
-				mem64[state + sapphire.ST_PKG_CANON] = t0
-				t0 = mem64[stack + frame.ncap]
-				mem64[state + sapphire.ST_PKG_CAP] = t0
+
+				if res ~= 0 then
+					res = 0
+				else
+					t0 = mem64[state + sapphire.ST_PKG_CAP]
+					if len >=u t0 then
+						if t0 == 0 then
+							t0 = 16
+						else
+							t0 <<= 1
+						end
+						mem64[stack + frame.new_cap] = t0
+						a0 := t0
+						a0 <<= 3
+						invoke sys.alloc
+						mem64[stack + frame.new_names] = res
+						a0 = mem64[stack + frame.new_cap]
+						a0 <<= 3
+						invoke sys.alloc
+						paths = mem64[state + sapphire.ST_PKG_PATHS]
+						t0 = mem64[stack + frame.new_names]
+						i = 0
+						while i <s len do
+							off = i
+							off <<= 3
+							t1 = mem64[names + off]
+							mem64[t0 + off] = t1
+							t1 = mem64[paths + off]
+							mem64[res + off] = t1
+							i += 1
+						end
+						names = t0
+						mem64[state + sapphire.ST_PKG_NAMES] = names
+						mem64[state + sapphire.ST_PKG_PATHS] = res
+						t0 = mem64[stack + frame.new_cap]
+						mem64[state + sapphire.ST_PKG_CAP] = t0
+					end
+					paths = mem64[state + sapphire.ST_PKG_PATHS]
+					off = len
+					off <<= 3
+					mem64[names + off] = name
+					mem64[paths + off] = dir
+					len += 1
+					mem64[state + sapphire.ST_PKG_LEN] = len
+					res = 1
+				end
 			end
-			off = len
-			off <<= 3
-			t0 = mem64[state + sapphire.ST_PKG_NAMES]
-			mem64[t0 + off] = name
-			t0 = mem64[state + sapphire.ST_PKG_PATHS]
-			mem64[t0 + off] = dir
-			t0 = mem64[state + sapphire.ST_PKG_SCOPES]
-			t1 = mem64[stack + frame.scope]
-			mem64[t0 + off] = t1
-			t0 = mem64[state + sapphire.ST_PKG_CANON]
-			t1 = mem64[stack + frame.canon]
-			mem64[t0 + off] = t1
-			len += 1
-			mem64[state + sapphire.ST_PKG_LEN] = len
-			r0 = 1
-			.ap_ret:
 		end
 		ret
 	end
@@ -548,7 +512,10 @@ find_pkg:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			nptr = a0
 			nlen = a1
-			len = mem64[state + sapphire.ST_PKG_LEN]
+			len = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			if len ~= 0 then
+				len = mem64[len + sapphire.PM_LIMIT]
+			end
 			names = mem64[state + sapphire.ST_PKG_NAMES]
 			res = 0
 			if names ~= 0 then
@@ -634,7 +601,7 @@ contract pkg_cycle_diag
 	stack_net 0
 end
 contract pkg_load_children
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -841,6 +808,9 @@ pkg_ensure_manifest:
 			mem64[t0 + sapphire.PM_HYDRO] = t1
 			mem64[t0 + sapphire.PM_PARENT] = parent
 			mem64[t0 + sapphire.PM_STATE] = t1
+			t1 = mem64[state + sapphire.ST_PKG_LEN]
+			mem64[t0 + sapphire.PM_FIRST] = t1
+			mem64[t0 + sapphire.PM_LIMIT] = t1
 			t1 = len
 			t1 += 1
 			mem64[state + sapphire.ST_PKG_MANIFEST_LEN] = t1
@@ -881,7 +851,7 @@ pkg_owning_manifest:
 						invoke sys.strlen
 						mem64[stack + frame.dlen] = r0
 						t0 = mem64[stack + frame.best_len]
-						if r0 >u t0 then
+						if r0 >=u t0 then
 							mem64[stack + frame.best_len] = r0
 							t0 = i
 							mem64[stack + frame.best] = t0
@@ -907,7 +877,7 @@ find_pkg_scoped:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let nptr @ abi.s0, nlen @ abi.s1, cfile @ abi.s2, i @ abi.s3, off @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(own: i64, rec: u64, sc: u64, plen: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(own: i64), align 16
 			nptr = a0
 			nlen = a1
 			cfile = a2
@@ -939,55 +909,33 @@ find_pkg_scoped:
 				invoke pkg_root_manifest
 				mem64[stack + frame.own] = r0
 			end
-			.fr_outer:
 			t0 = mem64[stack + frame.own]
-			if t0 <s 0 then
-				r0 = 0
-				r1 = -1
-				goto .fps_ret
-			end
-			t1 = sapphire.PM_SIZE
-			t1 *= t0
-			t0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
-			t1 += t0
-			mem64[stack + frame.rec] = t1
-			t0 = mem64[t1 + sapphire.PM_DIR]
-			mem64[stack + frame.sc] = t0
-			t0 = mem64[state + sapphire.ST_PKG_LEN]
-			mem64[stack + frame.plen] = t0
-			i = 0
-			.fr_inner:
-			t0 = mem64[stack + frame.plen]
-			if i >=s t0 then
-				goto .fr_next
-			end
-			off = i
-			off <<= 3
-			t0 = mem64[state + sapphire.ST_PKG_SCOPES]
-			a0 = mem64[t0 + off]
-			a1 = mem64[stack + frame.sc]
-			invoke sys.streq
-			if r0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_PKG_NAMES]
-				a0 = mem64[t0 + off]
-				a1 = nptr
-				a2 = nlen
-				invoke streq_n
-				if r0 ~= 0 then
-					t0 = mem64[state + sapphire.ST_PKG_PATHS]
-					r0 = mem64[t0 + off]
-					t0 = mem64[stack + frame.own]
-					r1 = t0
-					goto .fps_ret
+			if t0 >=s 0 then
+				t1 = sapphire.PM_SIZE
+				t1 *= t0
+				t0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+				t1 += t0
+				i = mem64[t1 + sapphire.PM_FIRST]
+				cfile = mem64[t1 + sapphire.PM_LIMIT]
+				while i <u cfile do
+					off = i
+					off <<= 3
+					t0 = mem64[state + sapphire.ST_PKG_NAMES]
+					a0 = mem64[t0 + off]
+					a1 = nptr
+					a2 = nlen
+					invoke streq_n
+					if r0 ~= 0 then
+						t0 = mem64[state + sapphire.ST_PKG_PATHS]
+						r0 = mem64[t0 + off]
+						r1 = mem64[stack + frame.own]
+						goto .fps_ret
+					end
+					i += 1
 				end
 			end
-			i += 1
-			goto .fr_inner
-			.fr_next:
-			t0 = mem64[stack + frame.rec]
-			t0 = mem64[t0 + sapphire.PM_PARENT]
-			mem64[stack + frame.own] = t0
-			goto .fr_outer
+			r0 = 0
+			r1 = -1
 			.fps_ret:
 		end
 		ret
@@ -1088,25 +1036,25 @@ resolve_package_ref:
 			if t0 == 0 then
 				addr_stack @a0, frame.cbuf
 				a1 = 0
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, pkg_e_noentry_1
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.cbuf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				a3 = rel
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.cbuf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, pkg_e_noentry_2
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.cbuf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				a3 = mem64[stack + frame.mpath]
 				invoke sys.buf_append_cstr
 				a0 = cur_file
@@ -1126,37 +1074,37 @@ resolve_package_ref:
 			if r0 == 0 then
 				addr_stack @a0, frame.cbuf
 				a1 = 0
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, pkg_e_badentry_1
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.cbuf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				a3 = rel
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.cbuf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, pkg_e_badentry_2
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.cbuf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				a3 = mem64[stack + frame.entry]
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.cbuf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, pkg_e_badentry_3
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.cbuf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				a3 = mem64[stack + frame.mpath]
 				invoke sys.buf_append_cstr
 				a0 = cur_file
@@ -1193,9 +1141,6 @@ pkg_cycle_diag:
 				t0 *= cur
 				t0 += tbl
 				cur = mem64[t0 + sapphire.PM_PARENT]
-				if depth >u 64 then
-					break
-				end
 			end
 			a0 = depth
 			a0 <<= 3
@@ -1217,7 +1162,7 @@ pkg_cycle_diag:
 			end
 			addr_stack @a0, frame.buf
 			a1 = 0
-			a2 = 1024
+			a2 = 1023
 			addr.near @a3, pkg_e_cycle
 			invoke sys.buf_append_cstr
 			mem64[stack + frame.pos] = r0
@@ -1233,13 +1178,13 @@ pkg_cycle_diag:
 				mem64[stack + frame.rec] = t0
 				addr_stack @a0, frame.buf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				a3 = mem64[t0 + sapphire.PM_PATH]
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.buf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, pkg_e_arrow
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
@@ -1254,13 +1199,13 @@ pkg_cycle_diag:
 				mem64[stack + frame.rec] = t1
 				addr_stack @a0, frame.buf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				a3 = mem64[t1 + sapphire.PM_PATH]
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
 				addr_stack @a0, frame.buf
 				a1 = mem64[stack + frame.pos]
-				a2 = 1024
+				a2 = 1023
 				addr.near @a3, pkg_e_arrow
 				invoke sys.buf_append_cstr
 				mem64[stack + frame.pos] = r0
@@ -1271,7 +1216,7 @@ pkg_cycle_diag:
 			mem64[stack + frame.rec] = t0
 			addr_stack @a0, frame.buf
 			a1 = mem64[stack + frame.pos]
-			a2 = 1024
+			a2 = 1023
 			a3 = mem64[t0 + sapphire.PM_PATH]
 			invoke sys.buf_append_cstr
 			t0 = mem64[stack + frame.rec]
@@ -1284,40 +1229,33 @@ pkg_cycle_diag:
 	end
 
 align 4
-// pkg_load_children(arg0=scope_canon, arg1=parent_manifest_idx, arg2=row_end) -> 1 ok / 0 fail
+// Each manifest appends a contiguous slice before descending into children.
+// Keep indices, not pointers: recursion can grow both backing tables.
 pkg_load_children:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let sc @ abi.s0, parent @ abi.s1, row_end @ abi.s2, i @ abi.s3, off @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(res: u64), align 16
-			sc = a0
-			parent = a1
-			row_end = a2
-			t0 = 1
-			mem64[stack + frame.res] = t0
-			i = 0
-			while i <s row_end do
-				off = i
-				off <<= 3
-				t0 = mem64[state + sapphire.ST_PKG_SCOPES]
-				a0 = mem64[t0 + off]
-				a1 = sc
-				invoke sys.streq
-				if r0 ~= 0 then
-					t0 = mem64[state + sapphire.ST_PKG_PATHS]
-					a0 = mem64[t0 + off]
-					a1 = parent
-					invoke pkg_load_manifest
-					if r0 == 0 then
-						t0 = 0
-						mem64[stack + frame.res] = t0
-						break
-					end
+		let parent @ abi.s0, index @ abi.s1, limit @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			parent := a0
+			t0 = sapphire.PM_SIZE
+			t0 *= parent
+			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			t0 += t1
+			index = mem64[t0 + sapphire.PM_FIRST]
+			limit = mem64[state + sapphire.ST_PKG_LEN]
+			mem64[t0 + sapphire.PM_LIMIT] = limit
+			while index <u limit do
+				t0 = mem64[state + sapphire.ST_PKG_PATHS]
+				a0 = mem64[t0 + index * 8]
+				a1 := parent
+				invoke pkg_load_manifest
+				if result == 0 then
+					goto .done
 				end
-				i += 1
+				index += 1
 			end
-			r0 = mem64[stack + frame.res]
+			result = 1
+		.done:
 		end
 		ret
 	end
@@ -1329,7 +1267,7 @@ pkg_load_manifest:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let dir @ abi.s0, parent @ abi.s1, canon @ abi.s2, mpath @ abi.s3, idx @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rec: u64, saved_m: u64, saved_s: u64, res: u64, row_end: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rec: u64, saved_m: u64, res: u64), align 16
 			dir = a0
 			parent = a1
 			a0 = dir
@@ -1360,6 +1298,13 @@ pkg_load_manifest:
 					goto .plm_ret
 				end
 			end
+			// Legacy directory mappings without a manifest do not open a new scope.
+			a0 = mpath
+			invoke sys.file_exists
+			if r0 == 0 then
+				r0 = 1
+				goto .plm_ret
+			end
 			a0 = canon
 			a1 = mpath
 			a2 = parent
@@ -1370,15 +1315,6 @@ pkg_load_manifest:
 			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
 			t0 += t1
 			mem64[stack + frame.rec] = t0
-			a0 = mpath
-			invoke sys.file_exists
-			if r0 == 0 then
-				t0 = mem64[stack + frame.rec]
-				t1 = sapphire.PM_ST_LOADED
-				mem64[t0 + sapphire.PM_STATE] = t1
-				r0 = 1
-				goto .plm_ret
-			end
 			a0 = mpath
 			invoke sys.read_file
 			if r0 == 0 then
@@ -1396,18 +1332,13 @@ pkg_load_manifest:
 			mem64[t0 + sapphire.PM_STATE] = t1
 			t1 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
 			mem64[stack + frame.saved_m] = t1
-			t1 = mem64[state + sapphire.ST_CUR_PKG_SCOPE]
-			mem64[stack + frame.saved_s] = t1
 			mem64[state + sapphire.ST_CUR_PKG_MANIFEST] = idx
-			mem64[state + sapphire.ST_CUR_PKG_SCOPE] = canon
 			a3 = canon
 			a0 = mpath
 			invoke parse_toml
 			mem64[stack + frame.res] = r0
 			t0 = mem64[stack + frame.saved_m]
 			mem64[state + sapphire.ST_CUR_PKG_MANIFEST] = t0
-			t0 = mem64[stack + frame.saved_s]
-			mem64[state + sapphire.ST_CUR_PKG_SCOPE] = t0
 			t0 = sapphire.PM_SIZE
 			t0 *= idx
 			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
@@ -1420,23 +1351,17 @@ pkg_load_manifest:
 				r0 = 0
 				goto .plm_ret
 			end
-			t0 = mem64[state + sapphire.ST_PKG_LEN]
-			mem64[stack + frame.row_end] = t0
-			a0 = canon
-			a1 = idx
-			a2 = t0
+			a0 = idx
 			invoke pkg_load_children
-			if r0 == 0 then
-				t0 = mem64[stack + frame.rec]
-				t1 = sapphire.PM_ST_NEW
-				mem64[t0 + sapphire.PM_STATE] = t1
-				r0 = 0
-				goto .plm_ret
+			t0 = sapphire.PM_SIZE
+			t0 *= idx
+			t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+			t0 += t1
+			t1 = sapphire.PM_ST_NEW
+			if r0 ~= 0 then
+				t1 = sapphire.PM_ST_LOADED
 			end
-			t0 = mem64[stack + frame.rec]
-			t1 = sapphire.PM_ST_LOADED
 			mem64[t0 + sapphire.PM_STATE] = t1
-			r0 = 1
 			.plm_ret:
 		end
 		ret
@@ -2738,7 +2663,7 @@ parse_v2_kv:
 					end
 					t0 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
 					t1 = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
-					if t0 >=s t1 then
+					if t0 >=u t1 then
 						addr.near @a2, err_key_unknown
 						goto .v2_err
 					end
@@ -3506,7 +3431,7 @@ discover_and_load:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let res0 @ abi.ret0, res1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let cwd @ abi.s0, cur @ abi.s1, depth @ abi.s2, cand @ abi.s3, parent @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_dir: u64, root_m: u64, row_end: u64, saved_m: u64, saved_s: u64, res: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root_m: u64, saved_m: u64, res: u64), align 16
 			// Idempotent fast-path: skip re-discovery when already loaded (e.g. warm `sapphire serve`)
 			res0 = mem64[state + sapphire.ST_CONFIG_PATH]
 			if res0 ~= 0 then
@@ -3521,7 +3446,7 @@ discover_and_load:
 				cur = cwd
 				depth = 0
 				cand = 0
-				while depth <s 32 do
+				while cur ~= 0 do
 					a0 = cur
 					addr.near @a1, s_sapphire_toml
 					invoke sys.path_join
@@ -3537,7 +3462,6 @@ discover_and_load:
 						mem64[state + sapphire.ST_CONFIG_PATH] = cand
 						a0 = cur
 						invoke sys.canon_path
-						mem64[stack + frame.root_dir] = res0
 						a0 := res0
 						a1 = cand
 						a2 = -1
@@ -3552,12 +3476,8 @@ discover_and_load:
 						mem64[t1 + sapphire.PM_STATE] = t0
 						t1 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
 						mem64[stack + frame.saved_m] = t1
-						t1 = mem64[state + sapphire.ST_CUR_PKG_SCOPE]
-						mem64[stack + frame.saved_s] = t1
 						t0 = mem64[stack + frame.root_m]
 						mem64[state + sapphire.ST_CUR_PKG_MANIFEST] = t0
-						t1 = mem64[stack + frame.root_dir]
-						mem64[state + sapphire.ST_CUR_PKG_SCOPE] = t1
 						a0 = cand
 						invoke sys.read_file
 						if res0 == 0 then
@@ -3577,8 +3497,6 @@ discover_and_load:
 						end
 						t1 = mem64[stack + frame.saved_m]
 						mem64[state + sapphire.ST_CUR_PKG_MANIFEST] = t1
-						t1 = mem64[stack + frame.saved_s]
-						mem64[state + sapphire.ST_CUR_PKG_SCOPE] = t1
 						t0 = mem64[stack + frame.root_m]
 						t1 = sapphire.PM_SIZE
 						t1 *= t0
@@ -3589,11 +3507,7 @@ discover_and_load:
 							a0 = sapphire.PM_ST_NEW
 							mem64[t1 + sapphire.PM_STATE] = a0
 						else
-							t0 = mem64[state + sapphire.ST_PKG_LEN]
-							mem64[stack + frame.row_end] = t0
-							a0 = mem64[stack + frame.root_dir]
-							a1 = mem64[stack + frame.root_m]
-							a2 = t0
+							a0 = mem64[stack + frame.root_m]
 							invoke pkg_load_children
 							mem64[stack + frame.res] = res0
 							t1 = mem64[stack + frame.res]
@@ -3616,8 +3530,7 @@ discover_and_load:
 							end
 						end
 						res0 = mem64[stack + frame.res]
-						depth = 99
-						break
+						goto .dl_ret
 					end
 
 					a0 = cur
@@ -3639,13 +3552,11 @@ discover_and_load:
 					depth += 1
 				end
 
-				if depth ~= 99 then
-					addr.near @a0, s_dot
-					mem64[state + sapphire.ST_PROJ_ROOT] = a0
-					a0 = 0
-					mem64[state + sapphire.ST_CONFIG_PATH] = a0
-					res0 = 1
-				end
+				addr.near @a0, s_dot
+				mem64[state + sapphire.ST_PROJ_ROOT] = a0
+				a0 = 0
+				mem64[state + sapphire.ST_CONFIG_PATH] = a0
+				res0 = 1
 			end
 			.dl_ret:
 		end

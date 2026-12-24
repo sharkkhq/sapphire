@@ -857,7 +857,7 @@ build_variant_cands:
 align 4
 // match_ns_prefix(arg0=cur_file, arg1=rel) -> (ret0=base_dir_or_0, ret1=sub_rel_or_flag)
 // Resolves std/..., <pkg>/..., and bare <pkg> (selecting its manifest Sapphire entry).
-// Package lookups are scoped to the importing module's manifest chain (#331).
+// Package lookups use only the importing module's owning manifest.
 match_ns_prefix:
 	do
 		let a0 @ abi.arg0

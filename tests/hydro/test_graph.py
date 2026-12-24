@@ -264,9 +264,11 @@ end
         run(HYDRO, 'check', os.path.relpath(main, cwd), cwd=cwd)
         run(SAPPHIRE, 'build', os.path.relpath(project / 'src/host.asm', cwd), '-o', root / 'values', cwd=cwd)
         assert (root / 'values').read_bytes() == b'**'
-    nested = main.parent.joinpath(*(['nested'] * 20))
+    nested = main.parent.joinpath(*(['nested'] * 40))
     write(nested / 'consumer.hydro', main.read_text())
     run(HYDRO, 'check', 'consumer.hydro', cwd=nested)
+    run(SAPPHIRE, 'build', os.path.relpath(project / 'src/host.asm', nested), '-o', root / 'deep', cwd=nested)
+    assert (root / 'deep').read_bytes() == b'**'
     target = 'aapcs64' if platform.machine() == 'aarch64' else 'sysv_x64'
     command = [HYDRO, 'build', main, '-t', target, '-o', out / 'app', '--out-dir', out,
                '--plan', plan, '--reproducible']
