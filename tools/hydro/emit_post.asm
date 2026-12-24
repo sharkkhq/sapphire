@@ -4519,36 +4519,29 @@ _di_word_cont:
         ret
     end
 
-// _di_scan_alias(buf, len, alias_ptr, alias_len, skip_s, skip_e) -> ret0=1 if `<alias>.` appears outside skipped line/comments/strings
-contract _di_scan_alias
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-    outputs   abi.ret0
-    clobbers  abi.volatile_gp, flags
-    stack_net 0
+// Index dotted prefixes once, before in-place compaction invalidates output slices.
+contract _di_used_symbols
+	inputs state, abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
 end
 align 4
-_di_scan_alias:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
-        let s_buf @ abi.s0, s_len @ abi.s1, s_ap @ abi.s2, s_an @ abi.s3, s_pos @ abi.s4
-        let t0 @ abi.t0, t1 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(skip_s: u64, skip_e: u64, in_bc: u64, wstart: u64, wlen: u64), align 16
-            s_buf := a0
-            s_len := a1
-            s_ap := a2
-            s_an := a3
-            mem64[stack + frame.skip_s] = a4
-            mem64[stack + frame.skip_e] = a5
-            s_pos = 0
-            t0 = 0
-            mem64[stack + frame.in_bc] = t0
-            while s_pos <u s_len do
-                t0 = mem64[stack + frame.skip_s]
-                if s_pos == t0 then
-                    t0 = mem64[stack + frame.skip_e]
-                    s_pos := t0
-                    continue
-                end
+_di_used_symbols:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let s_buf @ abi.s0, s_len @ abi.s1, used @ abi.s2, s_pos @ abi.s4
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s4, locals(in_bc: u64, wstart: u64), align 16
+			s_buf := a0
+			s_len := a1
+			a0 = mem64[state + defs.State.sym_cnt]
+			invoke sys.alloc
+			used := r0
+			s_pos = 0
+			t0 = 0
+			mem64[stack + frame.in_bc] = t0
+			while s_pos <u s_len do
                 t0 = mem8[s_buf + s_pos]
                 if t0 == 10 then
                     s_pos += 1
@@ -4676,49 +4669,34 @@ _di_scan_alias:
                         end
                         s_pos += 1
                     end
-                    t0 = s_pos
-                    t1 = mem64[stack + frame.wstart]
-                    t0 -= t1
-                    mem64[stack + frame.wlen] = t0
-                    if t0 == s_an then
-                        if s_pos <u s_len then
-                            t0 = mem8[s_buf + s_pos]
-                            if t0 == 46 then
-                                // Reject middle segments of dotted paths like `foo.S.SIZE`
-                                t1 = mem64[stack + frame.wstart]
-                                if t1 >u 0 then
-                                    t1 -= 1
-                                    t0 = mem8[s_buf + t1]
-                                    if t0 == 46 then
-                                        continue
-                                    end
-                                end
-                                t1 = 0
-                                while t1 <u s_an do
-                                    t0 = mem64[stack + frame.wstart]
-                                    t0 += t1
-                                    t0 = mem8[s_buf + t0]
-                                    a0 := s_ap
-                                    a0 += t1
-                                    a0 = mem8[a0]
-                                    if t0 ~= a0 then
-                                        break
-                                    end
-                                    t1 += 1
-                                end
-                                if t1 == s_an then
-                                    r0 = 1
-                                    goto .dsa_done
-                                end
-                            end
-                        end
-                    end
-                    continue
-                end
-                s_pos += 1
-            end
-            r0 = 0
-        .dsa_done:
+					if s_pos >=u s_len then
+						break
+					end
+					t0 = mem8[s_buf + s_pos]
+					if t0 ~= '.' then
+						continue
+					end
+					t1 = mem64[stack + frame.wstart]
+					a0 := s_buf
+					a0 += t1
+					if t1 ~= 0 then
+						t0 = mem8[a0 - 1]
+						if t0 == '.' then
+							continue
+						end
+					end
+					a1 := s_pos
+					a1 -= t1
+					invoke sema.lookup_sym
+					if r0 ~= 0 then
+						t0 = 1
+						mem8[used + r0] = t0
+					end
+					continue
+				end
+				s_pos += 1
+			end
+			r0 := used
         end
         ret
     end
@@ -4732,13 +4710,14 @@ end
 align 4
 prune_dead_imports:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_buf @ abi.s0, s_len @ abi.s1, s_ls @ abi.s2, s_wp @ abi.s3, s_rp @ abi.s4
         let t0 @ abi.t0, t1 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line_next: u64, line_len: u64, is_imp: u64, alias_s: u64, alias_n: u64, pos: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line_next: u64, line_len: u64, is_imp: u64, alias_s: u64, alias_n: u64, pos: u64, used: u64), align 16
             s_buf = mem64[state + defs.State.out_buf]
             s_len = mem64[state + defs.State.out_len]
             s_ls = 0
+			mem64[stack + frame.used] = s_ls
             s_wp = 0
             while s_ls <u s_len do
                 s_rp := s_ls
@@ -4846,18 +4825,25 @@ prune_dead_imports:
                 end
                 t0 = mem64[stack + frame.is_imp]
                 if t0 ~= 0 then
-                    a0 = s_buf
-                    a1 = s_len
-                    a2 = mem64[stack + frame.alias_s]
-                    a2 += s_buf
-                    a3 = mem64[stack + frame.alias_n]
-                    a4 = s_wp
-                    a5 = mem64[stack + frame.line_next]
-                    invoke _di_scan_alias
-                    if r0 == 0 then
-                        s_ls = mem64[stack + frame.line_next]
-                        continue
-                    end
+					t0 = mem64[stack + frame.used]
+					if t0 == 0 then
+						a0 := s_buf
+						a1 := s_len
+						invoke _di_used_symbols
+						mem64[stack + frame.used] = r0
+					end
+					a0 = mem64[stack + frame.alias_s]
+					a0 += s_buf
+					a1 = mem64[stack + frame.alias_n]
+					invoke sema.lookup_sym
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.used]
+						t0 = mem8[t0 + r0]
+						if t0 == 0 then
+							s_ls = mem64[stack + frame.line_next]
+							continue
+						end
+					end
                 end
                 if s_wp ~= s_ls then
                     t0 = s_ls
