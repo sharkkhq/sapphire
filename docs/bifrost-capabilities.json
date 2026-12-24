@@ -1,4 +1,24 @@
 {
+  "schema": "bifrost-capabilities/v2",
+  "verified_by": "tools/check_bifrost_caps.py",
+  "vocabulary": {
+    "exec_mode": {
+      "native": "bt.EXEC_NATIVE: encodes and executes work on the target family",
+      "host_emulation": "bt.EXEC_HOST_EMULATION: the host replays or emulates the device contract",
+      "model": "bt.EXEC_MODEL: models state, ownership and hazards only; never executes"
+    },
+    "hardware": {
+      "verified": "live device or host CPU observed with bit-exact results",
+      "unknown": "no local device; packets/ISA encode offline only (distinct from unsupported)",
+      "unsupported": "no hardware exists for this generation"
+    },
+    "shader_ops": "lowercase bt.SHADER_OP_* names from std/bifrost/types.asm",
+    "core_commands": {
+      "gfx": ["draw", "draw_indexed", "dispatch", "copy", "barrier", "submit"],
+      "compute": ["dispatch", "copy", "barrier", "submit"]
+    }
+  },
+  "hydro_lowering_rule": "A generation lists a shader op in hydro_lowering only when Bifrost advertises the matching capability in std/bifrost/drivers/features.asm AND that generation's lowering source implements the opcodes. Ops a backend can lower but discovery does not advertise stay in hydro_lowering_withheld so the gap remains visible; Core rejects them before encoding. Neither 'unknown' nor 'unsupported' hardware enables execution.",
   "operations": {
     "INDEXED": {"core": "Draw.idx_type", "hydro": "host", "ergo": "indexed geometry"},
     "DRAW_INDIRECT": {"core": "IndirectDraw", "hydro": "host", "ergo": "indirect scene nodes"},
@@ -10,12 +30,406 @@
     "MIP_VIEWS": {"core": "TexBinding", "hydro": "sample2d", "ergo": null}
   },
   "drivers": {
-    "CPU": {"flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "MIP_VIEWS", "INLINE_COMPUTE"], "execution": "host", "evidence": "x86-64 and AArch64", "test": "tests/test_bifrost_cpu.sh"},
-    "SIM": {"flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT"], "execution": "model", "evidence": "state and hazards only", "test": "tests/test_std_bifrost.sh"},
-    "AMD": {"flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "DEVICE_DRAW_COUNT", "MIP_VIEWS", "INLINE_COMPUTE", "WORKGROUP_SHARED", "DEVICE_GRID"], "execution": "device", "evidence": "live RDNA2", "test": "tests/test_bifrost_ergo.sh"},
-    "ADRENO": {"flags": ["INDEXED", "DRAW_INDIRECT"], "execution": "host replay", "evidence": "cross-build", "test": "tests/test_std_bifrost_live.sh"},
-    "INTEL": {"flags": ["INDEXED"], "execution": "direct", "evidence": "offline packets", "test": "tests/test_std_bifrost_live.sh"},
-    "NVIDIA": {"flags": [], "execution": "direct arrays", "evidence": "offline fill packets", "test": "tests/test_std_bifrost_live.sh"},
-    "METAL": {"flags": ["INDEXED", "DRAW_INDIRECT", "INLINE_COMPUTE"], "execution": "indexed direct; zero-based unindexed host replay; inline compute snapshots", "evidence": "Darwin build", "test": "tests/test_bifrost_metal_inline_compute.sh"}
-  }
+    "CPU": {
+      "flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "MIP_VIEWS", "INLINE_COMPUTE"],
+      "exec_mode": "host_emulation",
+      "composed_flags": ["ASTC", "BCN", "BDA", "BINDLESS", "DISPATCH_INDIRECT", "DRAW_INDIRECT", "GFX", "HDR16F", "INDEXED", "INLINE_COMPUTE", "MIP_VIEWS", "SW_EXEC"],
+      "execution": "host",
+      "evidence": "x86-64 and AArch64",
+      "test": "tests/test_bifrost_cpu.sh",
+      "queues": [
+        {"kind": "gfx", "exec_mode": "host_emulation", "flags": ["GFX", "COMPUTE", "TRANSFER", "PRESENT", "INDIRECT"], "commands": ["draw", "draw_indexed", "dispatch", "copy", "barrier", "submit"], "operations": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "INLINE_COMPUTE"]}
+      ],
+      "generations": [
+        {
+          "id": "x86_64",
+          "isa": "CPU_AVX2",
+          "hardware": "verified",
+          "encoder": "std/gpu/cpu/x64_avx2.asm:lower (fallback std/gpu/cpu/x64_sse2.asm:lower) + std/bifrost/drivers/cpu_interp.asm:exec_wave",
+          "lowering_sources": ["std/gpu/cpu/x64_avx2.asm", "std/gpu/cpu/x64_sse2.asm", "std/bifrost/drivers/cpu_interp.asm"],
+          "driver_mode": "aot_soa_simd_plus_shader_ir_interpreter",
+          "hydro_lowering": ["derivatives", "atomics", "fp16"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": "x86_64 host (AMD Ryzen 9 7950X, AVX2 with SSE2 fallback)",
+          "evidence": "live host execution of AOT AVX2/SSE2 and SHADER_IR interpreter paths",
+          "test": "tests/test_bifrost_cpu.sh"
+        },
+        {
+          "id": "aarch64",
+          "isa": "CPU_NEON",
+          "hardware": "unknown",
+          "encoder": "std/gpu/cpu/a64_neon.asm:lower + std/bifrost/drivers/cpu_interp.asm:exec_wave",
+          "lowering_sources": ["std/gpu/cpu/a64_neon.asm", "std/bifrost/drivers/cpu_interp.asm"],
+          "driver_mode": "aot_soa_simd_plus_shader_ir_interpreter",
+          "hydro_lowering": ["derivatives", "atomics", "fp16"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "AOT NEON verified bit-exact under qemu-aarch64 emulation; no local AArch64 silicon, so no live device is claimed",
+          "test": "tests/test_bifrost_cpu.sh"
+        }
+      ],
+      "notes": "Host CPU is the device: discovery and opened devices run the same AOT or interpreted code. ShaderIR is the portable fallback program kind."
+    },
+    "SIM": {
+      "flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT"],
+      "exec_mode": "model",
+      "composed_flags": ["ASYNC_COMPUTE", "BDA", "BINDLESS", "DISPATCH_INDIRECT", "DRAW_INDIRECT", "HDR16F", "INDEXED", "SW_EXEC", "TIMESTAMPS"],
+      "execution": "model",
+      "evidence": "state and hazards only",
+      "test": "tests/test_std_bifrost.sh",
+      "queues": [
+        {"kind": "compute", "exec_mode": "model", "flags": ["COMPUTE", "TRANSFER", "TIMESTAMPS", "INDIRECT"], "commands": ["dispatch", "copy", "barrier", "submit"], "operations": ["DISPATCH_INDIRECT"]}
+      ],
+      "generations": [
+        {
+          "id": "sim",
+          "isa": "SHADER_IR",
+          "hardware": "unsupported",
+          "hardware_note": "no silicon exists for SIM; it is a pure software model of ownership, hazards and failure atomicity",
+          "encoder": "none",
+          "lowering_sources": [],
+          "driver_mode": "state_and_hazard_model",
+          "hydro_lowering": [],
+          "last_live_device": null,
+          "evidence": "models ownership, ranges, hazards and failure atomicity; never executes shaders",
+          "test": "tests/test_std_bifrost.sh"
+        }
+      ],
+      "notes": "Advertised operations gate Ergo/consumer planning paths only. A model result is never a hardware result."
+    },
+    "AMD": {
+      "flags": ["INDEXED", "DRAW_INDIRECT", "DISPATCH_INDIRECT", "DEVICE_DRAW_COUNT", "MIP_VIEWS", "INLINE_COMPUTE", "WORKGROUP_SHARED", "DEVICE_GRID"],
+      "exec_mode": "native",
+      "composed_flags": ["ASYNC_COMPUTE", "BCN", "BDA", "BINDLESS", "DEVICE_DRAW_COUNT", "DEVICE_GRID", "DISPATCH_INDIRECT", "DMABUF", "DRAW_INDIRECT", "GFX", "HDR16F", "INDEXED", "INLINE_COMPUTE", "MIP_VIEWS", "TIMESTAMPS", "WORKGROUP_SHARED"],
+      "execution": "device",
+      "evidence": "live RDNA2",
+      "test": "tests/test_bifrost_ergo.sh",
+      "queues": [
+        {"kind": "gfx", "exec_mode": "native", "flags": ["GFX", "COMPUTE", "TRANSFER", "PRESENT", "TIMESTAMPS", "INDIRECT", "DEVICE_GRID"], "commands": ["draw", "draw_indexed", "dispatch", "copy", "barrier", "submit"], "operations": ["INDEXED", "DRAW_INDIRECT", "DEVICE_DRAW_COUNT", "DEVICE_GRID"]},
+        {"kind": "compute", "exec_mode": "native", "flags": ["COMPUTE", "TRANSFER", "TIMESTAMPS", "INDIRECT", "DEVICE_GRID"], "commands": ["dispatch", "copy", "barrier", "submit"], "operations": ["DISPATCH_INDIRECT", "INLINE_COMPUTE", "WORKGROUP_SHARED", "DEVICE_GRID"]}
+      ],
+      "generations": [
+        {
+          "id": "rdna2",
+          "isa": "AMD_RDNA2",
+          "hardware": "verified",
+          "encoder": "std/gpu/amd/rdna.asm:lower_gen (RDNA_GEN_2 = 10, GFX10.3 / gfx1030)",
+          "lowering_sources": ["std/gpu/amd/rdna.asm", "std/gpu/amd/rdna_v2.asm"],
+          "driver_mode": "native_pm4_and_cs_plus_host_write_tex_table",
+          "hydro_lowering": ["workgroup_shared", "image_store", "image_store_vec4", "derivatives", "atomics", "fp16"],
+          "last_live_device": "AMD RX 6700 XT / Radeon 610M",
+          "evidence": "live RDNA2 bit-exact pixels, bytes and GPU timestamps",
+          "test": "tests/test_bifrost_mip_live.sh"
+        },
+        {
+          "id": "rdna3",
+          "isa": "AMD_RDNA3",
+          "hardware": "unknown",
+          "encoder": "std/gpu/amd/rdna.asm:lower_rdna3 (RDNA_GEN_3 = 11, GFX11 / gfx1100)",
+          "lowering_sources": ["std/gpu/amd/rdna.asm", "std/gpu/amd/rdna_v2.asm"],
+          "driver_mode": "native_pm4_and_cs_plus_host_write_tex_table",
+          "hydro_lowering": ["workgroup_shared", "image_store", "image_store_vec4", "derivatives", "atomics", "fp16"],
+          "last_live_device": null,
+          "evidence": "GFX11 encoding verified against llvm-mc gfx1100 and descriptor layout tests; no local RDNA3 silicon",
+          "test": "tests/test_bifrost_mip_live.sh"
+        }
+      ],
+      "notes": "Native compute image stores use the fixed 48-byte texture table in compute buffer slot 3 (33-byte-free slots 0..2 for real buffers) and fixed-table ShaderIR, not bindless IR2."
+    },
+    "ADRENO": {
+      "flags": ["INDEXED", "DRAW_INDIRECT"],
+      "exec_mode": "native",
+      "composed_flags": ["ASTC", "BCN", "BDA", "BINDLESS", "DRAW_INDIRECT", "GFX", "HOST_WC", "INDEXED", "TIMESTAMPS"],
+      "composed_flags_aapcs64_additions": ["HOST_WC"],
+      "execution": "native direct; host replay for indirect draws",
+      "evidence": "cross-build",
+      "test": "tests/test_std_bifrost_live.sh",
+      "queues": [
+        {"kind": "gfx", "exec_mode": "native", "flags": ["GFX", "COMPUTE", "TRANSFER", "PRESENT", "TIMESTAMPS", "INDIRECT"], "commands": ["draw", "draw_indexed", "dispatch", "copy", "barrier", "submit"], "operations": ["INDEXED", "DRAW_INDIRECT"]}
+      ],
+      "generations": [
+        {
+          "id": "a7xx",
+          "isa": "ADRENO_A7XX",
+          "hardware": "unknown",
+          "encoder": "std/gpu/adreno/ir3.asm:lower (+ std/gpu/adreno/ir3_v2.asm)",
+          "lowering_sources": ["std/gpu/adreno/ir3.asm", "std/gpu/adreno/ir3_v2.asm"],
+          "driver_mode": "host_replay_pm4_encode",
+          "hydro_lowering": ["derivatives"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "cross-build and offline PM4/ir3 encoding; the live suite targets Adreno X1-85 through /dev/dxg, which is absent on this host",
+          "test": "tests/test_std_bifrost_live.sh"
+        }
+      ],
+      "notes": "Indirect draw arguments are read by the host and replayed as direct PM4. HOST_WC is composed only on aapcs64 and is not a tracked operation, so tracked flags are identical on every ABI."
+    },
+    "INTEL": {
+      "flags": ["INDEXED"],
+      "exec_mode": "native",
+      "composed_flags": ["ASYNC_COMPUTE", "BCN", "BDA", "BINDLESS", "DMABUF", "GFX", "INDEXED", "TIMESTAMPS"],
+      "execution": "direct",
+      "evidence": "offline packets",
+      "test": "tests/test_std_bifrost_live.sh",
+      "queues": [
+        {"kind": "gfx", "exec_mode": "native", "flags": ["GFX", "COMPUTE", "TRANSFER", "PRESENT", "TIMESTAMPS"], "commands": ["draw", "draw_indexed", "dispatch", "copy", "barrier", "submit"], "operations": ["INDEXED"]},
+        {"kind": "compute", "exec_mode": "native", "flags": ["COMPUTE", "TRANSFER", "TIMESTAMPS"], "commands": ["dispatch", "copy", "barrier", "submit"], "operations": [], "note": "compute dispatch is encoded, but no tracked capability flag is advertised: CAP_DISPATCH_INDIRECT, CAP_INLINE_COMPUTE and CAP_WORKGROUP_SHARED are all clear"}
+      ],
+      "generations": [
+        {
+          "id": "gen9",
+          "isa": "INTEL_GEN9",
+          "hardware": "unknown",
+          "encoder": "std/gpu/intel/eu.asm:lower_isa (isa_id)",
+          "lowering_sources": ["std/gpu/intel/eu.asm"],
+          "driver_mode": "i915_softpin_packet_encode",
+          "hydro_lowering": ["derivatives"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "offline Gen9 EU packets and CPU codegen only; no local Intel GPU",
+          "test": "tests/test_std_bifrost_live.sh"
+        },
+        {
+          "id": "gen12",
+          "isa": "INTEL_GEN12",
+          "hardware": "unknown",
+          "encoder": "std/gpu/intel/eu.asm:lower_isa (isa_id)",
+          "lowering_sources": ["std/gpu/intel/eu.asm"],
+          "driver_mode": "i915_softpin_packet_encode",
+          "hydro_lowering": ["derivatives"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "offline Gen12.0 EU packets and SWSB encoding only",
+          "test": "tests/test_std_bifrost_live.sh"
+        },
+        {
+          "id": "xe",
+          "isa": "INTEL_XE",
+          "hardware": "unknown",
+          "encoder": "std/gpu/intel/eu.asm:lower_isa (isa_id)",
+          "lowering_sources": ["std/gpu/intel/eu.asm"],
+          "driver_mode": "xe_vm_bind_packet_encode",
+          "hydro_lowering": ["derivatives"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "offline Xe LSC/UGM packet encoding only",
+          "test": "tests/test_std_bifrost_live.sh"
+        },
+        {
+          "id": "xe2",
+          "isa": "INTEL_XE2",
+          "hardware": "unknown",
+          "encoder": "std/gpu/intel/eu.asm:lower_isa (isa_id)",
+          "lowering_sources": ["std/gpu/intel/eu.asm"],
+          "driver_mode": "xe_vm_bind_packet_encode",
+          "hydro_lowering": ["derivatives"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "offline Xe2 64-byte SIMD16 EU encoding only",
+          "test": "tests/test_std_bifrost_live.sh"
+        }
+      ],
+      "notes": "No draw_indirect or dispatch_indirect verb is implemented, so neither indirect flag is composed. Generation is selected at runtime from DRM_IOCTL_VERSION and from the requested gpu target."
+    },
+    "NVIDIA": {
+      "flags": [],
+      "exec_mode": "native",
+      "composed_flags": ["ASYNC_COMPUTE", "BDA", "BINDLESS", "DISCRETE", "DMABUF", "GFX", "TIMESTAMPS"],
+      "execution": "direct arrays",
+      "evidence": "offline fill packets",
+      "test": "tests/test_std_bifrost_live.sh",
+      "queues": [
+        {"kind": "gfx", "exec_mode": "native", "flags": ["GFX", "COMPUTE", "TRANSFER", "PRESENT", "TIMESTAMPS"], "commands": ["draw", "dispatch", "copy", "barrier", "submit"], "operations": [], "note": "indexed fetch is implemented in the encoder but deliberately unadvertised until verified on real devices; CAP_INDEXED is clear"},
+        {"kind": "compute", "exec_mode": "native", "flags": ["COMPUTE", "TRANSFER", "TIMESTAMPS"], "commands": ["dispatch", "copy", "barrier", "submit"], "operations": [], "note": "compute dispatch is encoded, but no tracked capability flag is advertised"}
+      ],
+      "generations": [
+        {
+          "id": "sm70",
+          "isa": "NVIDIA_SM70",
+          "hardware": "unknown",
+          "encoder": "std/gpu/nvidia/sass.asm:lower_sm (sm 70; sass64.asm covers sm30..sm62)",
+          "lowering_sources": ["std/gpu/nvidia/sass.asm"],
+          "driver_mode": "nouveau_vm_bind_exec_packet_encode",
+          "hydro_lowering": ["derivatives"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "offline Volta SASS encoding only; no local NVIDIA device",
+          "test": "tests/test_std_bifrost_live.sh"
+        },
+        {
+          "id": "sm80",
+          "isa": "NVIDIA_SM80",
+          "hardware": "unknown",
+          "encoder": "std/gpu/nvidia/sass.asm:lower_sm (sm 80)",
+          "lowering_sources": ["std/gpu/nvidia/sass.asm"],
+          "driver_mode": "nouveau_vm_bind_exec_packet_encode",
+          "hydro_lowering": ["derivatives"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "offline Ampere SASS encoding only; no local NVIDIA device",
+          "test": "tests/test_std_bifrost_live.sh"
+        }
+      ],
+      "notes": "Indexed fetch and base offsets are implemented in the encoder but deliberately not advertised: no tracked capability flag is set until they are verified on real devices."
+    },
+    "METAL": {
+      "flags": ["INDEXED", "DRAW_INDIRECT", "INLINE_COMPUTE"],
+      "exec_mode": "native",
+      "composed_flags": ["ASTC", "BCN", "BDA", "BINDLESS", "DRAW_INDIRECT", "GFX", "HDR16F", "INDEXED", "INLINE_COMPUTE", "TIMESTAMPS"],
+      "execution": "indexed direct; zero-based unindexed host replay; inline compute snapshots",
+      "evidence": "Darwin build",
+      "test": "tests/test_bifrost_metal_inline_compute.sh",
+      "queues": [
+        {"kind": "gfx", "exec_mode": "native", "flags": ["GFX", "COMPUTE", "TRANSFER", "PRESENT", "TIMESTAMPS", "INDIRECT"], "commands": ["draw", "draw_indexed", "dispatch", "copy", "barrier", "submit"], "operations": ["INDEXED", "DRAW_INDIRECT", "INLINE_COMPUTE"], "note": "zero-based unindexed draws replay on the host"}
+      ],
+      "generations": [
+        {
+          "id": "apple_msl",
+          "isa": "APPLE_MSL",
+          "hardware": "unknown",
+          "encoder": "std/gpu/apple/msl.asm:lower (MSL source + Metal command encoding)",
+          "lowering_sources": ["std/gpu/apple/msl.asm"],
+          "driver_mode": "indexed_direct_draw_with_host_replay_and_inline_compute_snapshots",
+          "hydro_lowering": ["derivatives", "atomics", "fp16"],
+          "hydro_lowering_withheld": [
+            {"op": "workgroup_shared", "reason": "backend lowers store_shared32/load_shared32/barrier but features.asm leaves CAP_WORKGROUP_SHARED clear"}
+          ],
+          "last_live_device": null,
+          "evidence": "Darwin cross-builds plus MSL source snapshots; no local Apple Silicon or macOS host",
+          "test": "tests/test_bifrost_metal_inline_compute.sh"
+        }
+      ],
+      "notes": "One apple_msl generation covers darwin_a64 and darwin_x64. dispatch_indirect remains the unimplemented core stub, so DISPATCH_INDIRECT is not composed."
+    }
+  },
+  "ergo_workarounds": [
+    {
+      "id": "amd_image_slot3_table",
+      "layer": "ergo+driver",
+      "drivers": ["AMD"],
+      "core_hook": "Dispatch.buf_va[3]",
+      "summary": "Native compute image stores bind the fixed 48-byte GFX10.3/GFX11 texture table in compute buffer slot 3, leaving slots 0..2 for real buffers. Ergo (PostFrame.cull, amd_tiles.record) also uses slot 3 for the planes buffer, so the slot is overloaded by convention.",
+      "replaced_by": "docs/bifrost-core-plan.md step 3 (counted reflected bindings, no magic slot)",
+      "evidence": ["std/bifrost/drivers/textures.asm", "std/bifrost/drivers/amd_tiles.hydro", "std/bifrost/ergo_post.hydro", "docs/bifrost.md"],
+      "test": "tests/test_bifrost_mip_live.sh"
+    },
+    {
+      "id": "forward_maps_fixed_slots",
+      "layer": "ergo",
+      "drivers": ["CPU", "AMD", "ADRENO", "INTEL", "NVIDIA", "METAL"],
+      "core_hook": "ForwardMaps -> write_tex_table slots 0..3",
+      "summary": "The forward pass samples lights, shadow, instances and cascades from fixed texture table slots (instances 0, shadow 1, lights 2, cascade rows 3). bind_forward_maps pads the table densely even when a stage does not sample its optional input.",
+      "replaced_by": "docs/bifrost-core-plan.md step 3 (reflected program signatures)",
+      "evidence": ["std/bifrost/scene.hydro", "std/bifrost/AGENTS.md", "docs/bifrost.md"],
+      "test": "tests/test_bifrost_ergo.sh"
+    },
+    {
+      "id": "inline_compute_push_snapshot",
+      "layer": "core+ergo",
+      "drivers": ["CPU", "AMD", "METAL"],
+      "core_hook": "Dispatch.push_ptr / push_bytes (CAP_INLINE_COMPUTE)",
+      "summary": "Uniforms are snapshotted into the command by copying at most 32 bytes from push_ptr at record time. There is no native push-constant buffer contract, so callers must keep the bytes alive only until the recording call returns.",
+      "replaced_by": "docs/bifrost-core-plan.md step 3 (constant snapshots vs borrowed uniform ranges)",
+      "evidence": ["std/bifrost/types.asm", "std/bifrost/gpu_particles.hydro", "std/bifrost/AGENTS.md"],
+      "test": "tests/test_bifrost_gpu_particles.sh"
+    },
+    {
+      "id": "device_grid_two_phase",
+      "layer": "ergo+driver",
+      "drivers": ["AMD"],
+      "core_hook": "DISPATCH_BIND_ONLY + dispatch_indirect (CAP_DEVICE_GRID)",
+      "summary": "A device-produced grid is staged by a bind-only dispatch that snapshots user registers into the command itself, followed by an indirect dispatch that fetches grid dimensions from device memory (PKT3_SET_BASE + PKT3_DISPATCH_INDIRECT, rewritten to MEC form on compute queues).",
+      "replaced_by": "docs/bifrost-core-plan.md step 5 (device-generated grids and conditional execution)",
+      "evidence": ["std/bifrost/types.asm", "std/bifrost/gpu_particles.hydro", "docs/bifrost.md"],
+      "test": "tests/test_bifrost_gpu_particles.sh"
+    },
+    {
+      "id": "mip_views_binding_ranges",
+      "layer": "ergo+driver",
+      "drivers": ["CPU", "AMD"],
+      "core_hook": "TexBinding.first_mip / mip_count (CAP_MIP_VIEWS)",
+      "summary": "Subresource sampling is expressed as mip ranges inside one descriptor slot instead of a view object; every other driver rejects partial ranges with ERR_UNSUPPORTED rather than copying.",
+      "replaced_by": "docs/bifrost-core-plan.md step 2 (immutable borrowed views)",
+      "evidence": ["std/bifrost/drivers/textures.asm", "docs/bifrost.md"],
+      "test": "tests/test_bifrost_mip_live.sh"
+    },
+    {
+      "id": "amd_single_level_storage_image",
+      "layer": "ergo+driver",
+      "drivers": ["CPU", "AMD"],
+      "core_hook": "storage_image / storage_view (USAGE_STORAGE) and USAGE_MIP_WRITE + transfers.asm",
+      "summary": "Writable images are single-level, linear, non-depth and whole-word per texel. A multi-level GPU upload therefore needs USAGE_MIP_WRITE and the transfers compute shaders rather than a writable mip or array view.",
+      "replaced_by": "docs/bifrost-core-plan.md step 2 (typed views and footprints)",
+      "evidence": ["docs/bifrost.md", "std/bifrost/transfers.asm", "std/bifrost/drivers/textures.asm"],
+      "test": "tests/test_bifrost_mip_live.sh"
+    },
+    {
+      "id": "amd_rdna3_descriptor_fixup",
+      "layer": "driver",
+      "drivers": ["AMD"],
+      "core_hook": "write_tex_table + amd_tiles.record descriptor word patch",
+      "summary": "GFX11 compacts the resource FORMAT field and moves MAX_MIP into word 1, so the shared 2D T# writer is post-patched in place (including the 32_32_32_32_UINT fixup in amd_tiles.record) per generation.",
+      "replaced_by": "docs/bifrost-core-plan.md step 6 (generation-specific descriptor writers behind one contract)",
+      "evidence": ["std/bifrost/drivers/textures.asm", "std/bifrost/drivers/amd_tiles.hydro"],
+      "test": "tests/test_bifrost_mip_live.sh"
+    },
+    {
+      "id": "format_usage_driver_bitmasks",
+      "layer": "driver",
+      "drivers": ["CPU", "SIM", "AMD", "ADRENO", "INTEL", "NVIDIA", "METAL"],
+      "core_hook": "format_usage(caps, format)",
+      "summary": "Format support (sampling bits, color, depth, linear storage, mip write) is decided by hard-coded per-family bitmasks and branch chains instead of complete request validation; custom BackendKind values are never inferred.",
+      "replaced_by": "docs/bifrost-core-plan.md step 1 (validate complete requests before allocation)",
+      "evidence": ["std/bifrost/drivers/textures.asm", "std/bifrost/AGENTS.md"],
+      "test": "tests/test_bifrost_formats_live.sh"
+    },
+    {
+      "id": "metal_unindexed_and_indirect_host_replay",
+      "layer": "driver",
+      "drivers": ["METAL"],
+      "core_hook": "Draw (zero-based unindexed) and IndirectDraw replay",
+      "summary": "Only indexed draws encode directly. Zero-based unindexed draws and indirect draws are replayed by the host into direct command snapshots, and dispatch_indirect stays the unimplemented core stub.",
+      "replaced_by": "docs/bifrost-core-plan.md step 4 (uniform direct and indirect fetch rules)",
+      "evidence": ["std/bifrost/drivers/metal.asm", "docs/bifrost-core-plan.md"],
+      "test": "tests/test_bifrost_metal_indexed.sh"
+    },
+    {
+      "id": "adreno_host_replay_arguments",
+      "layer": "driver",
+      "drivers": ["ADRENO"],
+      "core_hook": "IndirectDraw host replay and compute dispatch",
+      "summary": "Adreno reads indirect draw arguments on the host and replays them as direct PM4; the compute queue encodes plain dispatch only and dispatch_indirect remains the unimplemented core stub, so no tracked compute capability flag is composed.",
+      "replaced_by": "docs/bifrost-core-plan.md step 5/7 (device argument reads, honest queue families)",
+      "evidence": ["std/bifrost/drivers/adreno.asm", "docs/bifrost-core-plan.md"],
+      "test": "tests/test_std_bifrost_live.sh"
+    },
+    {
+      "id": "four_color_attachment_ceiling",
+      "layer": "core",
+      "drivers": ["CPU", "SIM", "AMD", "ADRENO", "INTEL", "NVIDIA", "METAL"],
+      "core_hook": "GfxDesc.color_fmt[4] and Pass.color[4]",
+      "summary": "MRT is capped at four color targets by fixed arrays in the graphics descriptor and pass, and Ergo sizes pipelines to that ceiling instead of querying a counted attachment limit.",
+      "replaced_by": "docs/bifrost-core-plan.md step 4 (target signature with counted attachment views)",
+      "evidence": ["std/bifrost/types.asm", "docs/bifrost-core-plan.md"],
+      "test": "tests/test_bifrost_ergo.sh"
+    }
+  ]
 }

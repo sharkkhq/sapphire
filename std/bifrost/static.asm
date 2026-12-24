@@ -7,8 +7,13 @@ module_version 1, 0, 0
 import "core.asm" as core
 
 alias bind_programs      = core.bind_programs
-alias format_info        = core.format_info
-alias format_usage       = core.format_usage
+alias format_info         = core.format_info
+alias format_usage        = core.format_usage
+alias limits              = core.limits
+alias query_queues        = core.query_queues
+alias query_surface_modes = core.query_surface_modes
+alias validate_texture    = core.validate_texture
+alias validate_buffer     = core.validate_buffer
 alias copy_wc_to_wb      = core.copy_wc_to_wb
 alias calc_mip_levels    = core.calc_mip_levels
 alias resolve_mip_levels = core.resolve_mip_levels

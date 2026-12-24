@@ -9,10 +9,16 @@ import "types.asm" as bt
 import "resources.asm" as res
 import "drivers/textures.asm" as textures
 import "bindings.asm" as bindings
+import "caps.asm" as caps_q
 
 alias bind_programs = res.bind_programs
 alias format_info = res.format_info
 alias format_usage = textures.format_usage
+alias limits = caps_q.limits
+alias query_queues = caps_q.query_queues
+alias query_surface_modes = caps_q.query_surface_modes
+alias validate_texture = caps_q.validate_texture
+alias validate_buffer = caps_q.validate_buffer
 alias _copy = res._copy
 alias linear_mip_total_bytes = res.linear_mip_total_bytes
 alias tex_mip_layout = textures.tex_mip_layout
@@ -460,6 +466,7 @@ contract cb_ops_1
 					emit_once res.text
 					emit_once textures.text
 					emit_once bindings.text
+					emit_once caps_q.text
 
 				_zero:
 					do

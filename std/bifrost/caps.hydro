@@ -1,0 +1,317 @@
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/resources.asm" as resources
+import "std/bifrost/drivers/textures.asm" as textures
+import "std/bifrost/drivers/amd_layout.asm" as amd_layout
+
+// CapFlags members without flat Hydro FFI aliases in types.asm.
+const ASYNC_COMPUTE: u32 = 8
+const HDR16F: u32 = 16
+const DMABUF: u32 = 32
+const TIMESTAMPS: u32 = 64
+
+region text
+
+function _default(value: u32, fallback: u32): u32
+	if value == 0 then return fallback end
+	return value
+end
+
+function _mode(kind: u32): u32
+	if kind == bt.BACKEND_CPU then return bt.EXEC_HOST_EMULATION end
+	if kind == bt.BACKEND_SIM then return bt.EXEC_MODEL end
+	if kind >= bt.BACKEND_AMD and kind <= bt.BACKEND_METAL then return bt.EXEC_NATIVE end
+	return bt.EXEC_UNKNOWN
+end
+
+function _queue_count(flags: u32): u32
+	if (flags & bt.CAP_GFX) ~= 0 and (flags & ASYNC_COMPUTE) ~= 0 then return 2 end
+	return 1
+end
+
+function _canonical_pitch(kind: u32): u32
+	if kind == bt.BACKEND_ADRENO then return 64 end
+	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_INTEL then return 256 end
+	return 16
+end
+
+function _mip_count(width: u32, height: u32): u32
+	return 32 - clz32(width | height)
+end
+
+export function limits(caps: *const bt.Caps, out: *bt.Limits): i32
+	if out == nil then return bt.ERR_INVALID end
+	out.* = { ..0 }
+	if caps == nil then return bt.ERR_INVALID end
+	local kind = caps.kind
+	if kind == bt.BACKEND_AUTO then return bt.ERR_UNSUPPORTED end
+	local flags = caps.flags
+	out.exec_mode = _mode(kind)
+	out.queue_family_count = _queue_count(flags)
+	out.mem_classes = bt.MEM_GPU | bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_SHADER | bt.MEM_CMD | bt.MEM_COHERENT
+	if (flags & DMABUF) ~= 0 then out.mem_classes = out.mem_classes | bt.MEM_EXPORT end
+	out.shader_stages = bt.STAGE_COMPUTE
+	out.max_color_attachments = caps.max_mrts
+	if (flags & bt.CAP_GFX) ~= 0 then
+		out.shader_stages = bt.STAGE_ALL
+		out.max_color_attachments = _default(caps.max_mrts, 4)
+		out.max_vertex_streams = 1
+		out.max_vertex_stride = 2048
+		out.color_sample_counts = 1
+		out.depth_sample_counts = 1
+		out.present_modes = (1 << bt.PRESENT_FIFO) | (1 << bt.PRESENT_MAILBOX) | (1 << bt.PRESENT_IMMEDIATE)
+		out.surface_mode_count = 3
+		if out.exec_mode == bt.EXEC_NATIVE or kind == bt.BACKEND_CPU then out.shader_ops = bt.SHADER_OP_DERIVATIVES end
+	end
+	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU then
+		out.storage_sample_counts = 1
+		out.max_storage_images = 1
+	end
+	if kind == bt.BACKEND_AMD then out.shader_ops = out.shader_ops | bt.SHADER_OP_IMAGE_STORE | bt.SHADER_OP_IMAGE_STORE_VEC4 end
+	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_METAL then
+		out.shader_ops = out.shader_ops | bt.SHADER_OP_ATOMICS
+	end
+	if (flags & bt.CAP_WORKGROUP_SHARED) ~= 0 and kind == bt.BACKEND_AMD then
+		out.shader_ops = out.shader_ops | bt.SHADER_OP_WORKGROUP_SHARED
+		out.max_wg_shared_bytes = 32768
+	end
+	if (flags & HDR16F) ~= 0 and (out.exec_mode == bt.EXEC_NATIVE or kind == bt.BACKEND_CPU) then
+		out.shader_ops = out.shader_ops | bt.SHADER_OP_FP16
+	end
+	out.subgroup_min_width = _default(caps.wave_size, 1)
+	out.subgroup_max_width = out.subgroup_min_width
+	out.max_buffer_bytes = caps.vram_bytes
+	if out.max_buffer_bytes == 0 then out.max_buffer_bytes = 268435456 end
+	out.max_tex_2d = 8192
+	if out.exec_mode == bt.EXEC_NATIVE then out.max_tex_2d = 16384 end
+	out.max_tex_layers = 1
+	out.max_tex_mips = _mip_count(out.max_tex_2d, 1)
+	out.max_wg_invocations = _default(caps.max_wg_size, 64)
+	out.max_wg_x = out.max_wg_invocations
+	out.max_wg_y = out.max_wg_invocations
+	out.max_wg_z = out.max_wg_invocations
+	out.max_compute_bufs = 4
+	out.max_sampled_textures = 16
+	out.max_push_bytes = _default(caps.max_push_bytes, 128)
+	out.tex_descriptor_bytes = 48
+	if kind == bt.BACKEND_ADRENO then out.tex_descriptor_bytes = 32 end
+	local pitch = _canonical_pitch(kind)
+	out.min_buf_align = _default(caps.min_buf_align, 16)
+	out.tex_pitch_align = _default(caps.tex_pitch_align, pitch)
+	out.shader_align = _default(caps.shader_align, 256)
+	if (flags & TIMESTAMPS) ~= 0 then
+		out.timestamp_bits = 64
+		if caps.clock_hz ~= 0 then out.timestamp_period_ns = _default(((1000000000 as u64) / caps.clock_hz) as u32, 1) end
+	end
+	return bt.OK
+end
+
+export function query_queues(caps: *const bt.Caps, dst: *bt.QueueFamily, cap: u32, out_count: *u32): i32
+	if caps == nil or out_count == nil then return bt.ERR_INVALID end
+	if caps.kind == bt.BACKEND_AUTO then
+		out_count.* = 0
+		return bt.ERR_UNSUPPORTED
+	end
+	local flags = caps.flags
+	local needed = _queue_count(flags)
+	out_count.* = needed
+	if dst == nil then return bt.OK end
+	if cap < needed then return bt.ERR_OVERFLOW end
+	local base_flags: u32 = bt.QFLAG_COMPUTE | bt.QFLAG_TRANSFER
+	local ts_bits: u32 = 0
+	if (flags & TIMESTAMPS) ~= 0 then
+		base_flags = base_flags | bt.QFLAG_TIMESTAMPS
+		ts_bits = 64
+	end
+	if (flags & bt.CAP_DEVICE_GRID) ~= 0 then base_flags = base_flags | bt.QFLAG_DEVICE_GRID end
+	local compute_flags = base_flags
+	if (flags & bt.CAP_DISPATCH_INDIRECT) ~= 0 then compute_flags = compute_flags | bt.QFLAG_INDIRECT end
+	local family: bt.QueueFamily = { kind = bt.QUEUE_COMPUTE, count = 1, flags = compute_flags, exec_mode = _mode(caps.kind), timestamp_bits = ts_bits, ..0 }
+	if needed == 2 then dst[1] = family end
+	if (flags & bt.CAP_GFX) ~= 0 then
+		local gfx_flags = base_flags | bt.QFLAG_GFX | bt.QFLAG_PRESENT
+		if (flags & bt.CAP_DRAW_INDIRECT) ~= 0 then gfx_flags = gfx_flags | bt.QFLAG_INDIRECT end
+		if needed == 1 and (flags & bt.CAP_DISPATCH_INDIRECT) ~= 0 then gfx_flags = gfx_flags | bt.QFLAG_INDIRECT end
+		family.kind = bt.QUEUE_GFX
+		family.flags = gfx_flags
+	end
+	dst[0] = family
+	return bt.OK
+end
+
+export function query_surface_modes(caps: *const bt.Caps, dst: *u32, cap: u32, out_count: *u32): i32
+	if caps == nil or out_count == nil then return bt.ERR_INVALID end
+	if caps.kind == bt.BACKEND_AUTO then
+		out_count.* = 0
+		return bt.ERR_UNSUPPORTED
+	end
+	if (caps.flags & bt.CAP_GFX) == 0 then
+		out_count.* = 0
+		return bt.OK
+	end
+	out_count.* = 3
+	if dst == nil then return bt.OK end
+	if cap < 3 then return bt.ERR_OVERFLOW end
+	dst[0] = bt.PRESENT_FIFO
+	dst[1] = bt.PRESENT_MAILBOX
+	dst[2] = bt.PRESENT_IMMEDIATE
+	return bt.OK
+end
+
+function _invalid(diag: *bt.ValidationDiag, field: u32, requested: u64, limit: u64): i32
+	if diag ~= nil then diag.* = { status = bt.ERR_INVALID, field = field, requested = requested, limit = limit } end
+	return bt.ERR_INVALID
+end
+
+function _unsupported(diag: *bt.ValidationDiag, field: u32, requested: u64, limit: u64): i32
+	if diag ~= nil then diag.* = { status = bt.ERR_UNSUPPORTED, field = field, requested = requested, limit = limit } end
+	return bt.ERR_UNSUPPORTED
+end
+
+function _overflow(diag: *bt.ValidationDiag, requested: u64, limit: u64): i32
+	if diag ~= nil then diag.* = { status = bt.ERR_OVERFLOW, field = bt.DIAG_SIZE, requested = requested, limit = limit } end
+	return bt.ERR_OVERFLOW
+end
+
+function _check_limits(caps: *const bt.Caps, lim: *bt.Limits, diag: *bt.ValidationDiag): i32
+	if caps == nil then return _invalid(diag, bt.DIAG_CAPS, 0, 1) end
+	if limits(caps, lim) ~= bt.OK then return _unsupported(diag, bt.DIAG_CAPS, caps.kind as u64, bt.BACKEND_CUSTOM) end
+	return bt.OK
+end
+
+function _check_mem(mem: u32, classes: u32, diag: *bt.ValidationDiag): i32
+	if mem > 0x7F then return _invalid(diag, bt.DIAG_MEM, mem as u64, 0x7F) end
+	if (mem & classes) ~= mem then return _unsupported(diag, bt.DIAG_MEM, mem as u64, classes as u64) end
+	return bt.OK
+end
+
+function _linear_format(fmt: u32): u32
+	if fmt == bt.FMT_RGBA8_SRGB then return bt.FMT_RGBA8 end
+	if fmt == bt.FMT_BC1_SRGB then return bt.FMT_BC1 end
+	if fmt == bt.FMT_BC3_SRGB then return bt.FMT_BC3 end
+	if fmt == bt.FMT_BC7_SRGB then return bt.FMT_BC7 end
+	if fmt == bt.FMT_ASTC_4X4_SRGB then return bt.FMT_ASTC_4X4 end
+	return fmt
+end
+
+function _power_of_two(value: u32): bool
+	return value ~= 0 and (value & (value - 1)) == 0
+end
+
+export function validate_texture(caps: *const bt.Caps, req: *const bt.TexReq, out_req: *bt.MemReq, out_diag: *bt.ValidationDiag): i32
+	if out_req ~= nil then out_req.* = { ..0 } end
+	local lim: bt.Limits
+	local status = _check_limits(caps, &lim, out_diag)
+	if status ~= bt.OK then return status end
+	if req == nil then return _invalid(out_diag, bt.DIAG_FORMAT, 0, 1) end
+	local fmt = req.format
+	local info = resources.format_info(fmt)
+	if info == nil then return _invalid(out_diag, bt.DIAG_FORMAT, fmt as u64, bt.FORMAT_COUNT - 1) end
+	if req.dim > bt.TEX_DIM_CUBE then return _invalid(out_diag, bt.DIAG_DIM, req.dim as u64, bt.TEX_DIM_CUBE) end
+	if req.dim ~= 0 and req.dim ~= bt.TEX_DIM_2D then return _unsupported(out_diag, bt.DIAG_DIM, req.dim as u64, bt.TEX_DIM_2D) end
+	local w = req.width
+	local h = req.height
+	if w == 0 then return _invalid(out_diag, bt.DIAG_WIDTH, 0, 1) end
+	if h == 0 then return _invalid(out_diag, bt.DIAG_HEIGHT, 0, 1) end
+	if w > lim.max_tex_2d then return _unsupported(out_diag, bt.DIAG_WIDTH, w as u64, lim.max_tex_2d as u64) end
+	if h > lim.max_tex_2d then return _unsupported(out_diag, bt.DIAG_HEIGHT, h as u64, lim.max_tex_2d as u64) end
+	if req.depth > 1 then return _unsupported(out_diag, bt.DIAG_DEPTH, req.depth as u64, 1) end
+	if req.layers > 1 then return _unsupported(out_diag, bt.DIAG_LAYERS, req.layers as u64, 1) end
+	local samples = _default(req.samples, 1)
+	if samples > 64 or not _power_of_two(samples) then return _invalid(out_diag, bt.DIAG_SAMPLES, samples as u64, 64) end
+	if samples > 1 then return _unsupported(out_diag, bt.DIAG_SAMPLES, samples as u64, 1) end
+	if req.tiling > bt.TEX_TILING_OPTIMAL then return _invalid(out_diag, bt.DIAG_TILING, req.tiling as u64, bt.TEX_TILING_OPTIMAL) end
+	local usage = _default(req.usage, bt.USAGE_SAMPLE)
+	if usage > 0x3F then return _invalid(out_diag, bt.DIAG_USAGE, usage as u64, 0x3F) end
+	local supported = textures.format_usage(caps, fmt)
+	if (supported & usage) ~= usage then return _unsupported(out_diag, bt.DIAG_USAGE, usage as u64, supported as u64) end
+	if (usage & bt.USAGE_COLOR) ~= 0 and (usage & bt.USAGE_DEPTH) ~= 0 then return _unsupported(out_diag, bt.DIAG_USAGE, usage as u64, supported as u64) end
+	if (usage & bt.USAGE_LINEAR) ~= 0 and (usage & bt.USAGE_SAMPLE) == 0 then return _unsupported(out_diag, bt.DIAG_USAGE, usage as u64, supported as u64) end
+	local possible = _mip_count(w, h)
+	local mips = _default(req.mip_levels, 1)
+	if mips == bt.MIP_LEVELS_AUTO then mips = possible end
+	if mips > possible then return _invalid(out_diag, bt.DIAG_MIP_LEVELS, mips as u64, possible as u64) end
+	if (usage & bt.USAGE_STORAGE) ~= 0 then
+		if mips > 1 or info.srgb ~= 0 or (usage & bt.USAGE_MIP_WRITE) ~= 0 then return _unsupported(out_diag, bt.DIAG_USAGE, usage as u64, (supported ^ bt.USAGE_STORAGE) as u64) end
+		if req.tiling == bt.TEX_TILING_OPTIMAL then return _unsupported(out_diag, bt.DIAG_TILING, req.tiling as u64, bt.TEX_TILING_LINEAR) end
+	end
+	if (usage & bt.USAGE_MIP_WRITE) ~= 0 and req.tiling == bt.TEX_TILING_LINEAR and mips > 1 and caps.kind == bt.BACKEND_AMD then
+		return _unsupported(out_diag, bt.DIAG_TILING, req.tiling as u64, bt.TEX_TILING_OPTIMAL)
+	end
+	local view = req.view_format
+	if view ~= 0 and view ~= fmt then
+		local other = resources.format_info(view)
+		if other == nil then return _invalid(out_diag, bt.DIAG_VIEW_FORMAT, view as u64, bt.FORMAT_COUNT - 1) end
+		if _linear_format(view) ~= _linear_format(fmt) or other.block_width ~= info.block_width or other.block_height ~= info.block_height or other.bytes_per_block ~= info.bytes_per_block or other.srgb == info.srgb or (textures.format_usage(caps, view) & usage) ~= usage then
+			return _unsupported(out_diag, bt.DIAG_VIEW_FORMAT, view as u64, fmt as u64)
+		end
+	end
+	local mem = _default(req.mem, bt.MEM_GPU)
+	status = _check_mem(mem, lim.mem_classes, out_diag)
+	if status ~= bt.OK then return status end
+	local result: bt.MemReq = { mem_mask = mem, mip_levels = mips, descriptor_bytes = lim.tex_descriptor_bytes, ..0 }
+	local bw = info.block_width as u64
+	local bh = info.block_height as u64
+	local pitch = (((w as u64) + bw - 1) / bw) * (info.bytes_per_block as u64)
+	local rows = ((h as u64) + bh - 1) / bh
+	local tiled = caps.kind == bt.BACKEND_AMD and mips > 1 and req.tiling ~= bt.TEX_TILING_LINEAR
+	if tiled then
+		// Like amd_layout.mip_info, expose tight source rows for swizzled uploads.
+		result.align_bytes = 4096
+		result.tiling = bt.MIP_LAYOUT_AMD_SW4KB_S
+	else
+		local canonical = _canonical_pitch(caps.kind)
+		if lim.tex_pitch_align ~= canonical or not _power_of_two(lim.tex_pitch_align) then
+			return _invalid(out_diag, bt.DIAG_ALIGN, lim.tex_pitch_align as u64, canonical as u64)
+		end
+		result.align_bytes = lim.tex_pitch_align as u64
+		pitch = (pitch + result.align_bytes - 1) & (0 - result.align_bytes)
+		result.tiling = bt.MIP_LAYOUT_LINEAR
+		if caps.kind == bt.BACKEND_ADRENO then result.tiling = bt.MIP_LAYOUT_ADRENO_LIN end
+	end
+	// Dimensions are at most 16384 and alignment is u32, so this product fits u64.
+	local slice = pitch * rows
+	if slice > 0xFFFFFFFF then return _overflow(out_diag, slice, 0xFFFFFFFF) end
+	result.row_pitch = pitch as u32
+	result.slice_pitch = slice as u32
+	if tiled then
+		result.size_bytes = amd_layout.total_bytes(fmt, w, h, mips)
+	else
+		// Each of at most 15 levels is bounded by the checked u32 base slice.
+		result.size_bytes = resources.linear_mip_total_bytes(fmt, w, h, ((mips as u64) << 32) | result.align_bytes)
+	end
+	if result.size_bytes == 0 then return _overflow(out_diag, 0, lim.max_buffer_bytes) end
+	if result.size_bytes > lim.max_buffer_bytes then return _unsupported(out_diag, bt.DIAG_SIZE, result.size_bytes, lim.max_buffer_bytes) end
+	if out_req ~= nil then out_req.* = result end
+	if out_diag ~= nil then out_diag.* = { status = bt.OK, ..0 } end
+	return bt.OK
+end
+
+export function validate_buffer(caps: *const bt.Caps, desc: *const bt.BufferDesc, out_req: *bt.MemReq, out_diag: *bt.ValidationDiag): i32
+	if out_req ~= nil then out_req.* = { ..0 } end
+	local lim: bt.Limits
+	local status = _check_limits(caps, &lim, out_diag)
+	if status ~= bt.OK then return status end
+	if desc == nil or desc.size == 0 then return _invalid(out_diag, bt.DIAG_SIZE, 0, 1) end
+	if desc.size > lim.max_buffer_bytes then return _unsupported(out_diag, bt.DIAG_SIZE, desc.size, lim.max_buffer_bytes) end
+	local alignment = _default(desc.align, lim.min_buf_align)
+	if not _power_of_two(alignment) then return _invalid(out_diag, bt.DIAG_ALIGN, alignment as u64, lim.min_buf_align as u64) end
+	if not _power_of_two(lim.min_buf_align) then return _invalid(out_diag, bt.DIAG_ALIGN, lim.min_buf_align as u64, 0) end
+	if alignment < lim.min_buf_align then alignment = lim.min_buf_align end
+	local mem = _default(desc.mem, bt.MEM_GPU)
+	status = _check_mem(mem, lim.mem_classes, out_diag)
+	if status ~= bt.OK then return status end
+	if desc.init_bytes > desc.size then return _invalid(out_diag, bt.DIAG_SIZE, desc.init_bytes, desc.size) end
+	if desc.init_bytes ~= 0 and desc.init_data == 0 then return _invalid(out_diag, bt.DIAG_SIZE, desc.init_bytes, 0) end
+	local padding = (alignment as u64) - 1
+	local largest = 0xFFFFFFFFFFFFFFFF - padding
+	if desc.size > largest then return _overflow(out_diag, desc.size, largest) end
+	local size = (desc.size + padding) & largest
+	if size > lim.max_buffer_bytes then return _unsupported(out_diag, bt.DIAG_SIZE, size, lim.max_buffer_bytes) end
+	if out_req ~= nil then out_req.* = { size_bytes = size, align_bytes = alignment as u64, mem_mask = mem, ..0 } end
+	if out_diag ~= nil then out_diag.* = { status = bt.OK, ..0 } end
+	return bt.OK
+end
+
+end

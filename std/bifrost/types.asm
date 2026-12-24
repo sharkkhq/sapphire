@@ -21,6 +21,7 @@ enum Status
 	UNSUPPORTED = -9
 	BUSY = -10
 	HAZARD = -11
+	STALE = -12
 end
 
 OK              = 0
@@ -35,6 +36,7 @@ ERR_OUT_OF_DATE = -8
 ERR_UNSUPPORTED = -9
 ERR_BUSY        = -10
 ERR_HAZARD      = -11
+ERR_STALE       = -12
 
 // ============================================================================
 // Memory Domains & Usage Flags (bitmask)
@@ -1185,3 +1187,217 @@ assert DarwinCtx.SIZE == 32
 assert DarwinCtx.metal_procs == 8
 assert DarwinCtx.thread_procs == 16
 assert DarwinCtx.cocoa_procs == 24
+
+// ============================================================================
+// Milestone 1: Detailed Capability Queries, Limits & Pre-Allocation Validation
+// ============================================================================
+
+enum ExecMode
+	UNKNOWN = 0
+	NATIVE = 1
+	HOST_EMULATION = 2
+	MODEL = 3
+end
+
+EXEC_UNKNOWN        = 0 // advise:ignore enum-opportunity
+EXEC_NATIVE         = 1
+EXEC_HOST_EMULATION = 2
+EXEC_MODEL          = 3
+
+enum TexDim
+	D1 = 1
+	D2 = 2
+	D3 = 3
+	CUBE = 4
+end
+
+TEX_DIM_1D   = 1 // advise:ignore enum-opportunity
+TEX_DIM_2D   = 2
+TEX_DIM_3D   = 3
+TEX_DIM_CUBE = 4
+
+enum TexTiling
+	AUTO = 0
+	LINEAR = 1
+	OPTIMAL = 2
+end
+
+TEX_TILING_AUTO    = 0 // advise:ignore enum-opportunity
+TEX_TILING_LINEAR  = 1
+TEX_TILING_OPTIMAL = 2
+
+// Target-lowerable shader operation bitmask (driver + Hydro lowering must both agree)
+SHADER_OP_WORKGROUP_SHARED = 1
+SHADER_OP_IMAGE_STORE      = 2
+SHADER_OP_IMAGE_STORE_VEC4 = 4
+SHADER_OP_DERIVATIVES      = 8
+SHADER_OP_ATOMICS          = 16
+SHADER_OP_SUBGROUP         = 32
+SHADER_OP_FP16             = 64
+SHADER_OP_INT64            = 128
+
+// Per-queue capability bitmask
+QFLAG_GFX         = 1
+QFLAG_COMPUTE     = 2
+QFLAG_TRANSFER    = 4
+QFLAG_PRESENT     = 8
+QFLAG_TIMESTAMPS  = 16
+QFLAG_INDIRECT    = 32
+QFLAG_DEVICE_GRID = 64
+
+// Validation diagnostic field identifier
+enum DiagField
+	NONE = 0
+	CAPS = 1
+	FORMAT = 2
+	DIM = 3
+	WIDTH = 4
+	HEIGHT = 5
+	DEPTH = 6
+	LAYERS = 7
+	MIP_LEVELS = 8
+	SAMPLES = 9
+	TILING = 10
+	USAGE = 11
+	MEM = 12
+	VIEW_FORMAT = 13
+	SIZE = 14
+	ALIGN = 15
+	QUEUE = 16
+	SHADER_OP = 17
+	HANDLE = 18
+	CAPACITY = 19
+end
+
+DIAG_NONE        = 0 // advise:ignore enum-opportunity
+DIAG_CAPS        = 1
+DIAG_FORMAT      = 2
+DIAG_DIM         = 3
+DIAG_WIDTH       = 4
+DIAG_HEIGHT      = 5
+DIAG_DEPTH       = 6
+DIAG_LAYERS      = 7
+DIAG_MIP_LEVELS  = 8
+DIAG_SAMPLES     = 9
+DIAG_TILING      = 10
+DIAG_USAGE       = 11
+DIAG_MEM         = 12
+DIAG_VIEW_FORMAT = 13
+DIAG_SIZE        = 14
+DIAG_ALIGN       = 15
+DIAG_QUEUE       = 16
+DIAG_SHADER_OP   = 17
+DIAG_HANDLE      = 18
+DIAG_CAPACITY    = 19
+
+// Queue family descriptor returned by query_queues (24 bytes)
+struct QueueFamily, layout=c
+	kind: u32
+	count: u32
+	flags: u32
+	exec_mode: u32
+	timestamp_bits: u32
+	_pad0: u32
+end
+assert QueueFamily.SIZE == 24
+assert QueueFamily.flags == 8
+assert QueueFamily.exec_mode == 12
+assert QueueFamily.timestamp_bits == 16
+
+// Detailed device limits & execution properties returned by limits() (152 bytes)
+struct Limits, layout=c
+	exec_mode: u32
+	queue_family_count: u32
+	mem_classes: u32
+	shader_stages: u32
+	shader_ops: u32
+	subgroup_min_width: u32
+	subgroup_max_width: u32
+	subgroup_ops: u32
+	max_buffer_bytes: u64
+	max_tex_1d: u32
+	max_tex_2d: u32
+	max_tex_3d: u32
+	max_tex_layers: u32
+	max_tex_mips: u32
+	max_color_attachments: u32
+	max_vertex_streams: u32
+	max_vertex_stride: u32
+	color_sample_counts: u32
+	depth_sample_counts: u32
+	storage_sample_counts: u32
+	max_wg_x: u32
+	max_wg_y: u32
+	max_wg_z: u32
+	max_wg_invocations: u32
+	max_wg_shared_bytes: u32
+	max_compute_bufs: u32
+	max_sampled_textures: u32
+	max_storage_images: u32
+	max_push_bytes: u32
+	tex_descriptor_bytes: u32
+	min_buf_align: u32
+	tex_pitch_align: u32
+	shader_align: u32
+	timestamp_bits: u32
+	timestamp_period_ns: u32
+	present_modes: u32
+	surface_mode_count: u32
+end
+assert Limits.SIZE == 152
+assert Limits.max_buffer_bytes == 32
+assert Limits.max_tex_1d == 40
+assert Limits.max_wg_x == 84
+assert Limits.max_compute_bufs == 104
+assert Limits.surface_mode_count == 148
+
+// Complete texture validation request (48 bytes; zero defaults to 2D, 1 depth/layer/mip/sample, AUTO tiling, USAGE_SAMPLE, MEM_GPU)
+struct TexReq, layout=c
+	format: u32
+	dim: u32
+	width: u32
+	height: u32
+	depth: u32
+	layers: u32
+	mip_levels: u32
+	samples: u32
+	tiling: u32
+	usage: u32
+	mem: u32
+	view_format: u32
+end
+assert TexReq.SIZE == 48
+assert TexReq.width == 8
+assert TexReq.mip_levels == 24
+assert TexReq.usage == 36
+assert TexReq.view_format == 44
+
+// Pre-allocation memory & layout requirements returned by validate_texture / validate_buffer (48 bytes)
+struct MemReq, layout=c
+	size_bytes: u64
+	align_bytes: u64
+	scratch_bytes: u64
+	row_pitch: u32
+	slice_pitch: u32
+	mip_levels: u32
+	mem_mask: u32
+	descriptor_bytes: u32
+	tiling: u32
+end
+assert MemReq.SIZE == 48
+assert MemReq.align_bytes == 8
+assert MemReq.scratch_bytes == 16
+assert MemReq.row_pitch == 24
+assert MemReq.tiling == 44
+
+// Optional validation failure diagnostics (24 bytes; untouched or status=OK on success)
+struct ValidationDiag, layout=c
+	status: i32
+	field: u32
+	requested: u64
+	limit: u64
+end
+assert ValidationDiag.SIZE == 24
+assert ValidationDiag.field == 4
+assert ValidationDiag.requested == 8
+assert ValidationDiag.limit == 16

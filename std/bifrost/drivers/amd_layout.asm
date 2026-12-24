@@ -13,6 +13,7 @@ contract swizzle_offset
 end
 
 // Internal: GFX10.3 SW_4KB_S total byte size (fmt, w, h, mip_levels) -> ret0=bytes
+// hydro: function total_bytes(fmt: u32, w: u32, h: u32, mips: u32): u64
 contract total_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0

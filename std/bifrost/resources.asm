@@ -12,6 +12,7 @@ contract format_info
 end
 
 // Internal: Contiguous linear mip-chain total bytes (fmt, w, h, (mips<<32)|align) -> ret0=bytes
+// hydro: function linear_mip_total_bytes(fmt: u32, w: u32, h: u32, mips_align: u64): u64
 contract linear_mip_total_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
