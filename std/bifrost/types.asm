@@ -398,6 +398,7 @@ enum CapFlags
 	INDEXED = 32768
 	MIP_VIEWS = 65536
 	INLINE_COMPUTE = 131072
+	WORKGROUP_SHARED = 262144
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -409,6 +410,8 @@ CAP_INDEXED = 32768
 CAP_MIP_VIEWS = 65536
 // Dispatch copies up to 32 bytes from push_ptr before returning.
 CAP_INLINE_COMPUTE = 131072
+// Compute workgroups can exchange shared words across uniform barriers.
+CAP_WORKGROUP_SHARED = 262144
 CAP_SW_EXEC = 256
 CAP_GFX     = 512
 CAP_BCN     = 1024

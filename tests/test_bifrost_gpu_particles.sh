@@ -3,7 +3,7 @@
 # Proves:
 #   1. Hydro check + 6-ABI pin-safe contract, lint & fmt proofs on std/bifrost/gpu_particles.asm
 #   2. 0-byte import proof
-#   3. 12-target portable compute shader lowering for `particle_step_cs`, `particle_sort_cs` and
+#   3. 12-target lowering for `particle_step_cs`, `particle_sort_cs`, `particle_compact_cs` and
 #      `particle_expand_billboards_cs` (shader_ir, amd_rdna2/3, spirv10, adreno_a7xx,
 #      intel_gen12/xe2, nvidia_sm80, apple_msl, dxil, cpu_x64_avx2, cpu_a64_neon)
 #   4. Dual-arch (sysv_x64 + aapcs64 via QEMU) live execution on Bifrost CPU backend (shader_ir):
@@ -16,7 +16,7 @@
 #          (RH/LH handedness & culling, reversed-depth custom_view, raw uploaded rotation
 #          wrapping, R32U pick IDs, stable pick_base + source slot across >64 workgroups,
 #          all-expired & zero-count draws)
-#   5. Live AMD GPU hardware execution (amd_rdna2) when /dev/kfd + /dev/dri/renderD* are accessible.
+#   5. Live AMD: shared-memory sorting, stable compaction and device-written indexed draws.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/tests/test_common.sh"
@@ -27,15 +27,16 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_bifrost_gpu_particles.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Hydro Check & 6-ABI Pin-Safe Contract Proofs ==="
+GP_ASM="$ROOT/std/bifrost/gpu_particles.asm"
 "$HYDRO" check "$ROOT/std/bifrost/gpu_particles.hydro" >/dev/null
 "$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,win64_a64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe --lint --fmt \
-	"$ROOT/std/bifrost/gpu_particles.asm" >/dev/null
+	"$GP_ASM" >/dev/null
 echo "PASS: 6-ABI contract/pin/lint/fmt proofs"
 
 echo "=== 2. 0-Byte Import Proof ==="
-cat > "$TMP/zero_import.asm" <<'EOF'
-import "std/bifrost/gpu_particles.asm" as gp
+cat > "$TMP/zero_import.asm" <<EOF
+import "$GP_ASM" as gp
 EOF
 "$SAP" build -t sysv_x64 "$TMP/zero_import.asm" -o "$TMP/zero_import.bin"
 ZERO_SZ=$(wc -c < "$TMP/zero_import.bin")
@@ -45,17 +46,18 @@ if [ "$ZERO_SZ" -ne 0 ]; then
 fi
 echo "PASS: 0-byte import"
 
-echo "=== 3. Portable Compute Shader Lowering (12 Targets x 3 Shaders) ==="
+echo "=== 3. Portable Compute Shader Lowering (12 targets plus optional workgroup tiles) ==="
 for tgt in shader_ir amd_rdna2 amd_rdna3 spirv10 adreno_a7xx intel_gen12 intel_xe2 nvidia_sm80 apple_msl dxil cpu_x64_avx2 cpu_a64_neon; do
 	cat > "$TMP/lower_$tgt.asm" <<EOF
-import "std/bifrost/gpu_particles.asm" as gp
+import "$GP_ASM" as gp
 k_step: emit gp.particle_step_cs as $tgt
 k_expand: emit gp.particle_expand_billboards_cs as $tgt
 k_sort: emit gp.particle_sort_cs as $tgt
+k_compact: emit gp.particle_compact_cs as $tgt
 EOF
 	# CPU uses the global merge; the optional tile requires workgroup synchronization.
 	if [[ $tgt != cpu_* ]]; then
-		echo "k_tile: emit gp.particle_tile_cs as $tgt" >> "$TMP/lower_$tgt.asm"
+		printf 'k_tile: emit gp.particle_tile_cs as %s\nassert k_tile.SIZE > 0\n' "$tgt" >> "$TMP/lower_$tgt.asm"
 	fi
 	"$SAP" build -t sysv_x64 "$TMP/lower_$tgt.asm" -o "$TMP/lower_$tgt.bin"
 	SZ=$(wc -c < "$TMP/lower_$tgt.bin")
@@ -64,10 +66,10 @@ EOF
 		exit 1
 	fi
 done
-echo "PASS: 12-target lowering (particle_step_cs + particle_expand_billboards_cs + particle_sort_cs)"
+echo "PASS: 12-target lowering (particle_step_cs + particle_expand_billboards_cs + particle_sort_cs + particle_compact_cs)"
 
 echo "=== 4. Building Shared Hydro Test Suite ==="
-cat > "$TMP/test_runner.hydro" <<'EOF'
+cat > "$TMP/test_runner.hydro" <<EOF
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
@@ -75,7 +77,7 @@ import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/scene.asm" as three
 import "std/bifrost/ergo_anim.asm" as anim
-import "std/bifrost/gpu_particles.asm" as gp
+import "$GP_ASM" as gp
 
 export struct TestArgs
 	arena:        u64
@@ -85,6 +87,7 @@ export struct TestArgs
 	expand_prog:  bt.Program
 	sort_prog:    bt.Program
 	tile_prog:    bt.Program
+	compact_prog: bt.Program
 	game_vs_prog: bt.Program
 	game_fs_prog: bt.Program
 end
@@ -626,6 +629,11 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	}
 	local expand_pipe: bt.Handle = { ..0 }
 	if bf.new_compute(&dev, &exp_desc, &expand_pipe) ~= bt.OK then return 200 end
+	local compact_pipe: bt.Handle = { ..0 }
+	if args.kind == bt.BACKEND_AMD then
+		local compact_desc: bt.ComputeDesc = { prog = args.compact_prog, ..0 }
+		if bf.new_compute(&dev, &compact_desc, &compact_pipe) ~= bt.OK then return 396 end
+	end
 
 	local gpr: gp.GpuParticleRender = { ..0 }
 	local bad_rcfg: gp.GpuParticleRenderConfig = { dev = nil, expand_pipe = expand_pipe, max_particles = 16, flags = 0 }
@@ -1182,6 +1190,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	sys_gpu.count = 4
 	if gp.upload(&gps, &sys_gpu) ~= bt.OK then return 362 end
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 363 end
+	ex_rh.compact_pipe = compact_pipe
 	if gp.record_expand(&gps, &gpr, &cmd, &ex_rh) ~= bt.OK then return 364 end
 	if bf.begin_pass(&cmd, &pass_gpu) ~= bt.OK then return 365 end
 	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 366 end
@@ -1309,7 +1318,15 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 
 	// Re-run expand + draw into pk_ref and verify 100% deterministic pick output across runs.
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 334 end
+	ex_pb.compact_pipe = compact_pipe
+	ex_pb.barrier = bt.BARRIER_ALL
+	if args.kind == bt.BACKEND_CPU then
+		ex_pb.compact_pipe = expand_pipe
+		if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.ERR_UNSUPPORTED then return 400 end
+		ex_pb.compact_pipe = { ..0 }
+	end
 	if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.OK then return 335 end
+	if args.kind == bt.BACKEND_AMD and gpr_big.indirect == 0 then return 403 end
 	if bf.begin_pass(&cmd, &pass_ref) ~= bt.OK then return 336 end
 	if bf.constants(&cmd, bt.STAGE_VERTEX, (&gu) as *const u8, 256) ~= bt.OK then return 337 end
 	if gp.record_draw(&gpr_big, &cmd, &dr_rh) ~= bt.OK then return 338 end
@@ -1325,7 +1342,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	local sort_desc: bt.ComputeDesc = { prog = args.sort_prog, ..0 }
 	local sort_pipe: bt.Handle = { ..0 }
 	if bf.new_compute(&dev, &sort_desc, &sort_pipe) ~= bt.OK then return 380 end
-	local read_desc: bt.BufferDesc = { size = 159 * 24, mem = bt.MEM_READBACK | bt.MEM_GPU, align = 64, ..0 }
+	local read_desc: bt.BufferDesc = { size = 159 * 24 + 20, mem = bt.MEM_READBACK | bt.MEM_GPU, align = 64, ..0 }
 	local readback: bt.Buffer
 	if bf.new_buffer(&dev, &read_desc, &readback) ~= bt.OK then return 381 end
 	sys_gpu.count = 159
@@ -1347,6 +1364,11 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 		if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.ERR_INVALID then return 392 end
 	end
 	ex_pb.sort_pipe = sort_pipe
+	if args.kind == bt.BACKEND_CPU then
+		ex_pb.tile_pipe = sort_pipe
+		if gp.record_expand(&gps, &gpr_big, &cmd, &ex_pb) ~= bt.ERR_UNSUPPORTED then return 395 end
+		ex_pb.tile_pipe = { ..0 }
+	end
 	local diagonal = cam_rh
 	diagonal.pos.x = diagonal.pos.z
 	ex_pb.cam = &diagonal
@@ -1370,6 +1392,10 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &f_mw) ~= bt.OK then return 388 end
 	if bf.wait(&dev, &f_mw, 5000000000) ~= bt.OK then return 389 end
 	local sorted = readback.cpu_va as *const u32
+	if args.kind == bt.BACKEND_AMD then
+		if sorted[159 * 6] ~= 140 * 6 or sorted[159 * 6 + 1] ~= 1 then return 401 end
+		if sorted[956] ~= 0 or sorted[957] ~= 0 or sorted[958] ~= 0 then return 402 end
+	end
 	local cursor: usize = 0
 	for depth in 0 ..< 6 do
 		for i in 0 ..< 159 do
@@ -1391,6 +1417,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 		end
 	end
 	bf.free_buffer(&dev, &readback)
+
 	if tile_pipe.gen ~= 0 then bf.free_pipeline(&dev, ((tile_pipe.gen as u64) << 32) | (tile_pipe.id as u64)) end
 	bf.free_pipeline(&dev, ((sort_pipe.gen as u64) << 32) | (sort_pipe.id as u64))
 	if gp.render_destroy(&gpr_big) ~= bt.OK then return 332 end
@@ -1407,6 +1434,7 @@ export function run_gpu_particle_tests(args: *const TestArgs): i32
 	bf.free_pipeline(&dev, ((gfx_pipe_rev.gen as u64) << 32) | (gfx_pipe_rev.id as u64))
 	bf.free_pipeline(&dev, ((gfx_pipe.gen as u64) << 32) | (gfx_pipe.id as u64))
 	if gp.render_destroy(&gpr) ~= bt.OK then return 316 end
+	if compact_pipe.gen ~= 0 then bf.free_pipeline(&dev, ((compact_pipe.gen as u64) << 32) | (compact_pipe.id as u64)) end
 	bf.free_pipeline(&dev, ((expand_pipe.gen as u64) << 32) | (expand_pipe.id as u64))
 	if gp.destroy(&gps) ~= bt.OK then return 123 end
 
@@ -1430,7 +1458,7 @@ import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
 import "std/bifrost/shaders.asm" as sh
-import "std/bifrost/gpu_particles.asm" as gp
+import "$GP_ASM" as gp
 import "$TMP/test_runner.asm" as tr
 
 org 0x400000
@@ -1570,7 +1598,7 @@ import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/ergo.asm" as ergo
 import "std/bifrost/shaders.asm" as sh
-import "std/bifrost/gpu_particles.asm" as gp
+import "$GP_ASM" as gp
 import "$TMP/test_runner.asm" as tr
 
 org 0x400000
@@ -1588,7 +1616,7 @@ _start:
 			mem64[stack + frame.args + tr.TestArgs.arena] = t0
 			addr_stack @a0, frame.args + tr.TestArgs.sort_prog
 			addr.near @a1, sort_stage
-			a2 = 2
+			a2 = 3
 			invoke bf.bind_programs
 			movi @t0, bt.BACKEND_AMD
 			mem32[stack + frame.args + tr.TestArgs.kind] = t0:32
@@ -1684,6 +1712,10 @@ k_expand_amd:
 	emit gp.particle_expand_billboards_cs as amd_rdna2
 
 align 16
+k_compact_amd:
+	emit gp.particle_compact_cs as amd_rdna2
+
+align 16
 k_tile: emit gp.particle_tile_cs as amd_rdna2
 assert k_tile.CONSTVEC4S > 0
 align 16
@@ -1698,6 +1730,10 @@ sort_stage:
 	qword k_tile - \$, k_tile.SIZE
 	dword k_tile.INSTRLEN, k_tile.FULLREGS, k_tile.CONSTVEC4S, k_tile.BUF_CBASE, k_tile.USER_CBASE, k_tile.BRANCHSTACK
 	dword k_tile.LOCAL_X, k_tile.LOCAL_Y, k_tile.LOCAL_Z, k_tile.NUM_BUFS
+	dword bt.ProgramKind.NATIVE, 0
+	qword k_compact_amd - \$, k_compact_amd.SIZE
+	dword k_compact_amd.INSTRLEN, k_compact_amd.FULLREGS, k_compact_amd.CONSTVEC4S, k_compact_amd.BUF_CBASE, k_compact_amd.USER_CBASE, k_compact_amd.BRANCHSTACK
+	dword k_compact_amd.LOCAL_X, k_compact_amd.LOCAL_Y, k_compact_amd.LOCAL_Z, k_compact_amd.NUM_BUFS
 
 align 16
 k_game_vs_amd:

@@ -1519,8 +1519,40 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 		if post.culler_set_item(&st.culler, ci as u32, &sph[0], &icmd) ~= bt.OK then out.err_code = 59; return 59 end
 	end
 
+	local slices: [3]post.ShadowCascade
+	local fit: post.ShadowCascadeDesc = { light_dir = { z = -1.0, ..0 }, lambda = 1.0, texel_size = 64, max_distance = 8.0, z_margin = 1.0, ..0 }
+	local viewer: sc.Camera = { ..0 }
+	viewer:perspective(90.0, 1.0, 1.0, 16.0)
+	viewer:set_position(0.0, 0.0, 0.0)
+	viewer:look_at(0.0, 0.0, -1.0)
+	viewer:update()
+	if post.shadow_fit_cascades(&viewer, &fit, &slices[0], 3) ~= bt.OK then return 350 end
+	if f32_abs(slices[0].split_far - 2.0) > 0.001 or f32_abs(slices[1].split_far - 4.0) > 0.001 or slices[2].split_far ~= 8.0 then return 351 end
+	viewer:set_reverse_z(1)
+	viewer:update()
+	if post.shadow_fit_cascades(&viewer, &fit, &slices[0], 3) ~= bt.OK then return 352 end
+	for i in 0 ..< 3 do
+		local part = &slices[i as usize]
+		if part.texel_world <= 0.0 or part.ortho_half < part.split_far then return 353 end
+		local m = &part.light_cam.vp.m[0]
+		local edge = m[0] * part.split_far + m[3]
+		local z = m[11] - m[10] * part.split_far
+		if edge > 1.0001 or edge < 0.8 or z < 0.999 or z > 1.001 then return 354 end
+	end
+	viewer:orthographic(2.0, 1.0, 1.0, 101.0)
+	sc.camera_set_handedness(&viewer, sc.CAM_LH)
+	viewer:update()
+	fit.lambda = 0.0
+	fit.max_distance = 0.0
+	fit.texel_size = 1
+	if post.shadow_fit_cascades(&viewer, &fit, &slices[0], 1) ~= bt.OK then return 357 end
+	if f32_abs(slices[0].ortho_half - 2.0) > 0.001 then return 358 end
+	fit.light_dir.z = 0.0
+	if post.shadow_fit_cascades(&viewer, &fit, &slices[0], 1) ~= bt.ERR_INVALID then return 359 end
 	local smcfg: post.ShadowConfig = { dev = &st.dev, shadow_pipe = shadow_pipe, size = 64, ortho_half = 6.0, near_z = 0.1, far_z = 30.0 }
 	if post.shadow_init(&st.smap, &smcfg) ~= bt.OK then out.err_code = 60; return 60 end
+	if post.shadow_apply_cascade(&st.smap, &slices[0]) ~= bt.OK or st.smap.light_vp.m[0] ~= slices[0].light_cam.vp.m[0] then return 355 end
+	if st.smap.near_z ~= 0.1 or st.smap.far_z ~= 30.0 then return 356 end
 	local ldir: sc.Vec3 = { x = -0.4, y = -1.0, z = -0.5 }
 	local lctr: sc.Vec3 = { x = 0.0, y = 0.0, z = -3.5 }
 	local spot: sc.SpotLightDesc = {

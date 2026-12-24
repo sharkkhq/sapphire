@@ -174,6 +174,25 @@ export struct ShadowMap
 	_pad0:       u32
 end
 
+export struct ShadowCascadeDesc
+	light_dir:    three.Vec3
+	lambda:       f32
+	max_distance: f32
+	z_margin:     f32
+	texel_size:   u32
+	_pad0:        u32
+end
+const assert(sizeof(ShadowCascadeDesc) == 32)
+
+export struct ShadowCascade
+	light_cam:   three.Camera
+	split_near:  f32
+	split_far:   f32
+	texel_world: f32
+	ortho_half:  f32
+end
+const assert(sizeof(ShadowCascade) == 328)
+
 // ============================================================================
 // 3. GpuCuller (GPU Compute Frustum Culling + Automatic CPU SIMD Fallback)
 // ============================================================================
@@ -929,6 +948,346 @@ export function shadow_destroy(sm: *ShadowMap): i32
 	if sm.d32f_tex.handle.gen ~= 0 then bf.free_texture(sm.dev, &sm.d32f_tex) end
 	if sm.r32f_tex.handle.gen ~= 0 then bf.free_texture(sm.dev, &sm.r32f_tex) end
 	sm.* = { ..0 }
+	return bt.OK
+end
+
+function _f32_finite(v: f32): bool
+	return (v - v) == 0.0
+end
+
+function _f32_round_nearest(x: f32): f32
+	if x >= 8388608.0 or x <= -8388608.0 then
+		return x
+	end
+	if x >= 0.0 then
+		return ((x + 0.5) as i32) as f32
+	end
+	return ((x - 0.5) as i32) as f32
+end
+
+function _unproject_ndc(inv_vp: *const three.Mat4, nx: f32, ny: f32, nz: f32, out: *three.Vec3): bool
+	local m = &inv_vp.m[0]
+	local wx = m[0] * nx + m[1] * ny + m[2] * nz + m[3]
+	local wy = m[4] * nx + m[5] * ny + m[6] * nz + m[7]
+	local wz = m[8] * nx + m[9] * ny + m[10] * nz + m[11]
+	local ww = m[12] * nx + m[13] * ny + m[14] * nz + m[15]
+	if not _f32_finite(ww) or ww == 0.0 then
+		return false
+	end
+	local inv_w = 1.0 / ww
+	local ox = wx * inv_w
+	local oy = wy * inv_w
+	local oz = wz * inv_w
+	if not _f32_finite(ox) or not _f32_finite(oy) or not _f32_finite(oz) then
+		return false
+	end
+	out.x = ox
+	out.y = oy
+	out.z = oz
+	return true
+end
+
+// Fit caller-sized directional shadow cascades to a viewer camera frustum.
+// Honors Camera projection contracts: perspective/orthographic, RH/LH, standard/reverse-Z,
+// and custom_view (cached inv_vp must match the depth range). Discard output on error.
+export function shadow_fit_cascades(cam: *const three.Camera, desc: *const ShadowCascadeDesc, out: *ShadowCascade, count: u32): i32
+	if cam == nil or desc == nil or out == nil or count == 0 then
+		return bt.ERR_INVALID
+	end
+	if cam.proj_kind ~= three.CAM_PERSPECTIVE and cam.proj_kind ~= three.CAM_ORTHOGRAPHIC then
+		return bt.ERR_UNSUPPORTED
+	end
+	if not _f32_finite(cam.near_z) or not _f32_finite(cam.far_z) then
+		return bt.ERR_INVALID
+	end
+	if not (cam.far_z > cam.near_z) or not _f32_finite(cam.far_z - cam.near_z) then
+		return bt.ERR_INVALID
+	end
+	if not _f32_finite(desc.lambda) or not (desc.lambda >= 0.0 and desc.lambda <= 1.0) then
+		return bt.ERR_INVALID
+	end
+	if cam.proj_kind == three.CAM_PERSPECTIVE and not (cam.near_z > 0.0) then
+		return bt.ERR_INVALID
+	end
+	if desc.lambda > 0.0 and not (cam.near_z > 0.0) then
+		return bt.ERR_INVALID
+	end
+	if not _f32_finite(desc.max_distance) or not (desc.max_distance >= 0.0) then
+		return bt.ERR_INVALID
+	end
+	if not _f32_finite(desc.z_margin) or not (desc.z_margin >= 0.0) then
+		return bt.ERR_INVALID
+	end
+
+	local shadow_far = cam.far_z
+	if desc.max_distance > 0.0 then
+		if not (desc.max_distance > cam.near_z) then
+			return bt.ERR_INVALID
+		end
+		if desc.max_distance < shadow_far then
+			shadow_far = desc.max_distance
+		end
+	end
+
+	local dir_x = desc.light_dir.x
+	local dir_y = desc.light_dir.y
+	local dir_z = desc.light_dir.z
+	if not _f32_finite(dir_x) or not _f32_finite(dir_y) or not _f32_finite(dir_z) then
+		return bt.ERR_INVALID
+	end
+	local dir_len = three.sqrt_f32(dir_x * dir_x + dir_y * dir_y + dir_z * dir_z)
+	if not _f32_finite(dir_len) or not (dir_len > 0.0) then
+		return bt.ERR_INVALID
+	end
+	local inv_dir = 1.0 / dir_len
+	dir_x = dir_x * inv_dir
+	dir_y = dir_y * inv_dir
+	dir_z = dir_z * inv_dir
+
+	for i in 0 ..< 16 do
+		if not _f32_finite(cam.inv_vp.m[i as usize]) then
+			return bt.ERR_INVALID
+		end
+	end
+
+	// Reconstruct the 4 near and 4 far world-space frustum corners from cam.inv_vp.
+	local z_near_ndc: f32 = 0.0
+	local z_far_ndc: f32 = 1.0
+	if cam.reverse_z ~= 0 then
+		z_near_ndc = 1.0
+		z_far_ndc = 0.0
+	end
+	local near_c: [4]three.Vec3
+	local far_c: [4]three.Vec3
+	if not _unproject_ndc(&cam.inv_vp, -1.0, -1.0, z_near_ndc, &near_c[0]) then return bt.ERR_INVALID end
+	if not _unproject_ndc(&cam.inv_vp,  1.0, -1.0, z_near_ndc, &near_c[1]) then return bt.ERR_INVALID end
+	if not _unproject_ndc(&cam.inv_vp, -1.0,  1.0, z_near_ndc, &near_c[2]) then return bt.ERR_INVALID end
+	if not _unproject_ndc(&cam.inv_vp,  1.0,  1.0, z_near_ndc, &near_c[3]) then return bt.ERR_INVALID end
+	if not _unproject_ndc(&cam.inv_vp, -1.0, -1.0, z_far_ndc,  &far_c[0])  then return bt.ERR_INVALID end
+	if not _unproject_ndc(&cam.inv_vp,  1.0, -1.0, z_far_ndc,  &far_c[1])  then return bt.ERR_INVALID end
+	if not _unproject_ndc(&cam.inv_vp, -1.0,  1.0, z_far_ndc,  &far_c[2])  then return bt.ERR_INVALID end
+	if not _unproject_ndc(&cam.inv_vp,  1.0,  1.0, z_far_ndc,  &far_c[3])  then return bt.ERR_INVALID end
+
+	// Build origin-anchored right-handed light basis (matches shadow_update_directional).
+	local origin: three.Vec3 = { ..0 }
+	local forward: three.Vec3 = { x = dir_x, y = dir_y, z = dir_z }
+	local up_vec: three.Vec3
+	if f32_abs_local(dir_y) > 0.99 then
+		up_vec = { x = 0.0, y = 0.0, z = 1.0 }
+	else
+		up_vec = { x = 0.0, y = 1.0, z = 0.0 }
+	end
+	local light_rot: three.Mat4
+	three.mat4_look_at(&light_rot, &origin, &forward, &up_vec)
+	local right_x = light_rot.m[0]
+	local right_y = light_rot.m[1]
+	local right_z = light_rot.m[2]
+	local up_x    = light_rot.m[4]
+	local up_y    = light_rot.m[5]
+	local up_z    = light_rot.m[6]
+	local back_x  = light_rot.m[8]
+	local back_y  = light_rot.m[9]
+	local back_z  = light_rot.m[10]
+
+	local cam_range = cam.far_z - cam.near_z
+	local inv_cam_range = 1.0 / cam_range
+	local shadow_range = shadow_far - cam.near_z
+	local ratio: f32 = 1.0
+	if desc.lambda > 0.0 then
+		ratio = shadow_far / cam.near_z
+		if not _f32_finite(ratio) then return bt.ERR_INVALID end
+	end
+	local inv_count = 1.0 / (count as f32)
+	local prev_split = cam.near_z
+
+	for i in 0 ..< count do
+		local split_near = prev_split
+		local split_far = shadow_far
+		if i + 1 < count then
+			local p = ((i + 1) as f32) * inv_count
+			local lin = cam.near_z + shadow_range * p
+			if desc.lambda > 0.0 then
+				local log_d = cam.near_z * _post_pow_f32(ratio, p)
+				split_far = lin + (log_d - lin) * desc.lambda
+			else
+				split_far = lin
+			end
+			if split_far > shadow_far then
+				split_far = shadow_far
+			end
+		end
+		if not _f32_finite(split_far) or not (split_far > split_near) then
+			return bt.ERR_INVALID
+		end
+		prev_split = split_far
+
+		local frac0 = (split_near - cam.near_z) * inv_cam_range
+		local frac1 = (split_far - cam.near_z) * inv_cam_range
+
+		local slice_c: [8]three.Vec3
+		for k in 0 ..< 4 do
+			local ku = k as usize
+			local edge_x = far_c[ku].x - near_c[ku].x
+			local edge_y = far_c[ku].y - near_c[ku].y
+			local edge_z = far_c[ku].z - near_c[ku].z
+			slice_c[ku] = {
+				x = near_c[ku].x + edge_x * frac0,
+				y = near_c[ku].y + edge_y * frac0,
+				z = near_c[ku].z + edge_z * frac0
+			}
+			slice_c[ku + 4] = {
+				x = near_c[ku].x + edge_x * frac1,
+				y = near_c[ku].y + edge_y * frac1,
+				z = near_c[ku].z + edge_z * frac1
+			}
+		end
+
+		// Project the 8 slice corners into the origin-anchored light basis.
+		local min_x: f32 = 0.0
+		local max_x: f32 = 0.0
+		local min_y: f32 = 0.0
+		local max_y: f32 = 0.0
+		local min_z: f32 = 0.0
+		local max_z: f32 = 0.0
+		for k in 0 ..< 8 do
+			local ku = k as usize
+			local px = slice_c[ku].x
+			local py = slice_c[ku].y
+			local pz = slice_c[ku].z
+			local lx = right_x * px + right_y * py + right_z * pz
+			local ly = up_x * px + up_y * py + up_z * pz
+			local lz = back_x * px + back_y * py + back_z * pz
+			if k == 0 then
+				min_x = lx
+				max_x = lx
+				min_y = ly
+				max_y = ly
+				min_z = lz
+				max_z = lz
+			else
+				if lx < min_x then min_x = lx end
+				if lx > max_x then max_x = lx end
+				if ly < min_y then min_y = ly end
+				if ly > max_y then max_y = ly end
+				if lz < min_z then min_z = lz end
+				if lz > max_z then max_z = lz end
+			end
+		end
+
+		local ctr_x = (min_x + max_x) * 0.5
+		local ctr_y = (min_y + max_y) * 0.5
+		local half_x = (max_x - min_x) * 0.5
+		local half_y = (max_y - min_y) * 0.5
+		if not (half_x > 0.0 and half_y > 0.0) then return bt.ERR_INVALID end
+		local ortho_half = half_x
+		if half_y > ortho_half then ortho_half = half_y end
+		local texel_world: f32 = 0.0
+		if desc.texel_size > 0 then
+			// Fit the light-space footprint, not its depth. Reserve half a
+			// texel on each side for snapping, except on a single-texel map.
+			if desc.texel_size > 1 then
+				texel_world = (2.000002 * ortho_half) / ((desc.texel_size - 1) as f32)
+				ctr_x = _f32_round_nearest(ctr_x / texel_world) * texel_world
+				ctr_y = _f32_round_nearest(ctr_y / texel_world) * texel_world
+				ortho_half = 0.5 * (desc.texel_size as f32) * texel_world
+			else
+				texel_world = 2.0 * ortho_half
+			end
+			half_x = ortho_half
+			half_y = ortho_half
+		end
+
+		local eye_lz = max_z + desc.z_margin
+		local depth_span = eye_lz - min_z
+		if not _f32_finite(depth_span) or not (depth_span > 0.0) then
+			return bt.ERR_INVALID
+		end
+
+		local view = light_rot
+		view.m[3]  = -ctr_x
+		view.m[7]  = -ctr_y
+		view.m[11] = -eye_lz
+
+		local od: three.OrthoDesc = {
+			left   = -half_x,
+			right  = half_x,
+			bottom = -half_y,
+			top    = half_y,
+			near_z = 0.0,
+			far_z  = depth_span
+		}
+		local proj: three.Mat4
+		three.mat4_orthographic(&proj, &od)
+
+		local eye_pos: three.Vec3 = {
+			x = right_x * ctr_x + up_x * ctr_y + back_x * eye_lz,
+			y = right_y * ctr_x + up_y * ctr_y + back_y * eye_lz,
+			z = right_z * ctr_x + up_z * ctr_y + back_z * eye_lz
+		}
+		local half_depth = depth_span * 0.5
+		local target_pos: three.Vec3 = {
+			x = eye_pos.x + dir_x * half_depth,
+			y = eye_pos.y + dir_y * half_depth,
+			z = eye_pos.z + dir_z * half_depth
+		}
+		local aspect: f32 = 1.0
+		if half_y > 0.0001 then
+			aspect = half_x / half_y
+		end
+		local lcam: three.Camera = {
+			pos        = eye_pos,
+			fov_deg    = 0.0,
+			target     = target_pos,
+			aspect     = aspect,
+			up         = up_vec,
+			near_z     = 0.0,
+			far_z      = depth_span,
+			proj_kind  = three.CAM_ORTHOGRAPHIC,
+			handedness = three.CAM_RH,
+			reverse_z  = 0,
+			ortho_l    = -half_x,
+			ortho_r    = half_x,
+			ortho_b    = -half_y,
+			ortho_t    = half_y,
+			layer_mask = 0xFFFFFFFF,
+			..0
+		}
+		three.camera_set_matrices(&lcam, &view, &proj)
+		for m_idx in 0 ..< 16 do
+			if not _f32_finite(lcam.vp.m[m_idx as usize]) then
+				return bt.ERR_INVALID
+			end
+		end
+
+		local dst = &out[i as usize]
+		dst.light_cam   = lcam
+		dst.split_near  = split_near
+		dst.split_far   = split_far
+		dst.texel_world = texel_world
+		dst.ortho_half  = ortho_half
+	end
+
+	return bt.OK
+end
+
+export function shadow_apply_cascade(sm: *ShadowMap, cascade: *const ShadowCascade): i32
+	if sm == nil or cascade == nil then
+		return bt.ERR_INVALID
+	end
+	if cascade.light_cam.proj_kind ~= three.CAM_ORTHOGRAPHIC then return bt.ERR_INVALID end
+	if not _f32_finite(cascade.light_cam.near_z) or not _f32_finite(cascade.light_cam.far_z) then
+		return bt.ERR_INVALID
+	end
+	if not (cascade.light_cam.far_z > cascade.light_cam.near_z) then
+		return bt.ERR_INVALID
+	end
+	for i in 0 ..< 16 do
+		if not _f32_finite(cascade.light_cam.vp.m[i as usize]) then
+			return bt.ERR_INVALID
+		end
+	end
+	sm.light_cam  = cascade.light_cam
+	sm.light_vp   = cascade.light_cam.vp
 	return bt.OK
 end
 

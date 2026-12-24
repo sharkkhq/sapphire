@@ -106,8 +106,9 @@ export struct GpuParticleExpandDesc
 	_pad0:     u32                 // +20
 	sort_pipe: bt.Handle           // optional particle_sort_cs for transparent draws
 	tile_pipe: bt.Handle           // optional particle_tile_cs for shared-memory merges
+	compact_pipe: bt.Handle        // optional particle_compact_cs for GPU-only stable compaction
 end
-const assert(sizeof(GpuParticleExpandDesc) == 40)
+const assert(sizeof(GpuParticleExpandDesc) == 48)
 
 struct SortUniforms
 	nx: f32
@@ -116,6 +117,13 @@ struct SortUniforms
 	count: u32
 	half_span: u32
 	partner_mask: u32
+end
+
+struct CompactUniforms
+	count: u32
+	stride: u32
+	source: u32
+	mode: u32
 end
 
 export struct GpuParticleDrawDesc
@@ -133,8 +141,9 @@ export struct GpuParticleRender
 	index_buf:     bt.Buffer
 	max_particles: u32
 	count:         u32 // particle slots expanded by the last `record_expand` (draw issues count * 6 indices)
+	indirect:      u32
 end
-const assert(sizeof(GpuParticleRender) == 120)
+const assert(sizeof(GpuParticleRender) == 128)
 const assert(offsetof(GpuParticleRender, count) == 116)
 
 struct _GpuParticleSlot
@@ -304,6 +313,59 @@ export shader compute particle_step_cs, local=(64, 1, 1)
 		else
 			particles[base + 3] = 0.0
 			particles[base + 7] = 0.0
+		end
+	end
+end
+
+// Compact the index stream, not the simulation. Keep word 1 (source and
+// winding) intact, scan in words 2/3 and scatter to word 4. A sorted stream
+// already has a dead suffix, so only a binary search is needed there.
+export shader compute particle_compact_cs, local=(64, 1, 1)
+	uniform u: CompactUniforms @ 0
+	buffer indices: [u32] @ 0
+	local gid: u32 = global_id.x
+	local base = gid * 6
+	local args = u.count * 6
+	if gid < u.count then
+		local total: u32 = 0
+		if u.mode == 0 then
+			local value = indices[base + 1] & 1
+			if u.stride > 0 then
+				value = indices[base + u.source]
+				if gid >= u.stride then value = value + indices[(gid - u.stride) * 6 + u.source] end
+			end
+			indices[base + (5 - u.source)] = value
+		elseif u.mode == 1 then
+			local word = indices[base + 1]
+			if (word & 1) ~= 0 then
+				local rank = indices[base + u.source] - 1
+				indices[rank * 6 + 4] = word
+			end
+			if gid == 0 then total = indices[args - 6 + u.source] end
+		elseif u.mode == 2 then
+			if base < indices[args] then
+				local word = indices[base + 4]
+				local anchor = (word >> 2) << 2
+				indices[base] = anchor
+				indices[base + 1] = word
+				indices[base + 2] = anchor + 2
+				indices[base + 3] = anchor
+				indices[base + 4] = anchor + 2
+				indices[base + 5] = word ^ 2
+			end
+		elseif gid == 0 then
+			local high = u.count
+			while total < high do
+				local mid = (total + high) >> 1
+				if (indices[mid * 6 + 1] & 1) ~= 0 then total = mid + 1 else high = mid end
+			end
+		end
+		if gid == 0 and (u.mode == 1 or u.mode == 3) then
+			indices[args] = total * 6
+			indices[args + 1] = 1
+			indices[args + 2] = 0
+			indices[args + 3] = 0
+			indices[args + 4] = 0
 		end
 	end
 end
@@ -1046,7 +1108,7 @@ export function render_init(gr: *GpuParticleRender, cfg: *const GpuParticleRende
 
 	local ibytes: u64 = (cfg.max_particles as u64) * 24
 	local bd_i: bt.BufferDesc = {
-		size  = ibytes,
+		size  = ibytes + (sizeof(bt.IndirectDrawCmd) as u64),
 		mem   = bt.MEM_GPU,
 		align = 64,
 		..0
@@ -1070,6 +1132,34 @@ export function render_destroy(gr: *GpuParticleRender): i32
 	if gr.index_buf.handle.gen ~= 0 then bf.free_buffer(gr.dev, &gr.index_buf) end
 	if gr.vertex_buf.handle.gen ~= 0 then bf.free_buffer(gr.dev, &gr.vertex_buf) end
 	gr.* = { ..0 }
+	return bt.OK
+end
+
+function _compact_indices(gp: *const GpuParticles, gr: *GpuParticleRender, cmd: *bt.Cmd, desc: *const GpuParticleExpandDesc): i32
+	local u: CompactUniforms = { count = gp.count, source = 3, ..0 }
+	local groups = (gp.count + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE
+	if desc.sort_pipe.gen ~= 0 then
+		u.mode = 3
+		groups = 1
+	end
+	local disp: bt.Dispatch = {
+		pipeline = desc.compact_pipe, gx = groups, gy = 1, gz = 1,
+		push_ptr = (&u) as u64, push_bytes = particle_compact_cs.u_WORDS * 4, ..0
+	}
+	disp.buf_va[particle_compact_cs.indices_SLOT] = gr.index_buf.gpu_va
+	while true do
+		local rc = bf.barrier(cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_COMPUTE)
+		if rc ~= bt.OK then return rc end
+		rc = bf.dispatch(cmd, &disp)
+		if rc ~= bt.OK or u.mode >= 2 then return rc end
+		if u.mode == 1 then
+			u.mode = 2
+		else
+			u.source = 5 - u.source
+			if u.stride == 0 then u.stride = 1 else u.stride = u.stride * 2 end
+			if u.stride >= gp.count then u.mode = 1 end
+		end
+	end
 	return bt.OK
 end
 
@@ -1126,7 +1216,14 @@ export function record_expand(gp: *const GpuParticles, gr: *GpuParticleRender, c
 	if gp.dev ~= gr.dev or cmd.dev ~= gp.dev as u64 then
 		return bt.ERR_INVALID
 	end
-	if desc.tile_pipe.gen ~= 0 and desc.sort_pipe.gen == 0 then return bt.ERR_INVALID end
+	if desc.tile_pipe.gen ~= 0 or desc.compact_pipe.gen ~= 0 then
+		if desc.tile_pipe.gen ~= 0 and desc.sort_pipe.gen == 0 then return bt.ERR_INVALID end
+		local caps: bt.Caps
+		local status = bf.caps(gr.dev, &caps)
+		if status ~= bt.OK then return status end
+		if desc.tile_pipe.gen ~= 0 and (caps.flags & bt.CAP_WORKGROUP_SHARED) == 0 then return bt.ERR_UNSUPPORTED end
+		if desc.compact_pipe.gen ~= 0 and (caps.flags & bt.CAP_DEVICE_DRAW_COUNT) == 0 then return bt.ERR_UNSUPPORTED end
+	end
 	if (desc.flags & ~BILLBOARD_PICK_ID) ~= 0 then
 		return bt.ERR_INVALID
 	end
@@ -1178,6 +1275,7 @@ export function record_expand(gp: *const GpuParticles, gr: *GpuParticleRender, c
 		disp.buf_va[particle_expand_billboards_cs.indices_SLOT] = gr.index_buf.gpu_va
 
 		gr.count = 0
+		gr.indirect = 0
 		local rc = bf.dispatch(cmd, &disp)
 		if rc == bt.OK and desc.sort_pipe.gen ~= 0 and gp.count > 1 then
 			rc = _sort_indices(gp, gr, cmd, desc, &basis_r, &basis_u)
@@ -1185,8 +1283,14 @@ export function record_expand(gp: *const GpuParticles, gr: *GpuParticleRender, c
 		if rc ~= bt.OK then
 			return rc
 		end
+		if desc.compact_pipe.gen ~= 0 then
+			rc = _compact_indices(gp, gr, cmd, desc)
+			if rc ~= bt.OK then return rc end
+			gr.indirect = 1
+		end
 	else
 		gr.count = 0
+		gr.indirect = 0
 		return bt.OK
 	end
 
@@ -1195,6 +1299,10 @@ export function record_expand(gp: *const GpuParticles, gr: *GpuParticleRender, c
 		bmask = bt.BARRIER_COMPUTE | bt.BARRIER_TO_GFX
 	end
 	local status = bf.barrier(cmd, bmask)
+	if status == bt.OK and gr.indirect ~= 0 then
+		// ALL is queue-neutral; explicitly synchronize the graphics command reader.
+		status = bf.barrier(cmd, bt.BARRIER_TO_INDIRECT)
+	end
 	if status ~= bt.OK then
 		gr.count = 0
 		return status
@@ -1203,7 +1311,7 @@ export function record_expand(gp: *const GpuParticles, gr: *GpuParticleRender, c
 	return bt.OK
 end
 
-// Issues one direct indexed draw for the most recently expanded slot count.
+// Issue the most recent expansion, using the device-written count when compacted.
 // Must be called inside an active render pass after `record_expand`.
 export function record_draw(gr: *const GpuParticleRender, cmd: *bt.Cmd, desc: *const GpuParticleDrawDesc): i32
 	if not _gpu_particle_render_valid(gr) or cmd == nil or desc == nil then
@@ -1215,6 +1323,24 @@ export function record_draw(gr: *const GpuParticleRender, cmd: *bt.Cmd, desc: *c
 	// Zero expanded slots need no draw; backends reject zero-count direct draws.
 	if gr.count == 0 then
 		return bt.OK
+	end
+
+	if gr.indirect ~= 0 then
+		local ind: bt.IndirectDraw = {
+			pipeline      = desc.pipeline,
+			args_va       = gr.index_buf.gpu_va + (gr.count as u64) * 24,
+			count_va      = 0,
+			max_draws     = 1,
+			stride        = sizeof(bt.IndirectDrawCmd) as u32,
+			ib_va         = gr.index_buf.gpu_va,
+			idx_type      = bt.IDX_U32,
+			binding_count = desc.binding_count,
+			vb_va         = gr.vertex_buf.gpu_va,
+			tex_table_va  = desc.tex_table_va,
+			vb_stride     = sizeof(three.Vertex) as u32,
+			_pad0         = 0
+		}
+		return bf.draw_indirect(cmd, &ind)
 	end
 
 	local dr: bt.Draw = {

@@ -5876,21 +5876,21 @@ contract _hydro_cb_371
 		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 		// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 		// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=baaf043424b43d40b357d7df1b94d598503ebcdfb2f62e6edea4c12ebf6511ba
-		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=746fe685193f92693474a74ce95ea8ff551314586cae422e567e7f40557407f7
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=d73710bbc4606b6329b6dcabcb315e82a11ed759fae68bb8808d2d38ffa89be9
+		// @hydro-input kind=asm path=std/bifrost/bindings.asm ver=1.0.0 blake3=cd2f483ada90f3729fe817ecde72d345d795a417e2e5b712480ca0f9dbe8b25e
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=5021423c330ab6a013ccf521d075d44002fd1a08bdfda87f8bd401f2916eef53
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
-		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=70f5bc3d91793e8dbf71811e8a92772cdc2e9815d6d2b7fdb9daad9a25efc25e
+		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=ac343afbc257b4cec72ca5bc044f68f009b0c591945a076e3d8404a780128cfc
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=0d905b807b4933cd973584841f22a57482398a22ce40f088f2e66d8bace5c787
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=1636444d85e0a2ef05ac32320d715f7a089c6e39ce5b489927aef12df386d011
-		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=b410635480adbec5d0f1e77fdc765bdfaff938c30586934fb8802d4d38e5f3aa
+		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=9fa8d19de318ba0d5be44dd2b20556ed8eb7aa1c5de23e0b3afa4d6e3474e9c0
 		// @hydro-input kind=hydro path=std/bifrost/ergo_pack.hydro ver=1.0.0 blake3=111f179c5ab90af22ce0512c0bb849433fc70418856151a6e3737bda8ed963d3
-		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=bee8e46f65cd2a23d6313bb9011374196c0eefbf477704b07875b1175421911b
-		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=55d169e75902c854c92ab8488a89675af676ddba4454851d38edc5372a451217
+		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=1f25fa27dcec19b1dac100544d3a1c4d96c6fe7daf4cc8b6defa0ab8bdfddbc9
+		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=17fce4a64329a1f5fb6a39863a63c6fb1c5253d10ae825f54f42f8453f4c5cd9
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=295eb4c9ec00fa3316015d7b7c0787692560bf383e30f65c450f451418f313e5
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=5701624148005933e43759dcecd26835ce266c53ddbe14f64e1564e138a77d2a
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=fcec3bee88d240da6489b7ea8962bb77cf9fc35022589fe1374cf665e4b7c25b
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=532a39af694ea5786d4a436827f6ca3ff5c597c2e27f9dfa9a55c8b77bde7a1b
 		// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
 		// @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa
 		// @hydro-input kind=asm path=std/compress/corphish/crabhammer.asm ver=1.0.0 blake3=990c8d3215637c0d4d25b1ffa7a61192eb5a94d2e4c8e0b42d6f27839ed3df63
