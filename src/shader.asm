@@ -2154,6 +2154,107 @@ parse_decl:
 				goto .pd_body
 			end
 
+			// image_store[4] slot, x, y, first_data_register
+			a0 = sv3
+			addr.near @a1, sh_s_image_store
+			invoke sys.strcaseeq
+			sv4 = 1
+			if r0 == 0 then
+				a0 = sv3
+				addr.near @a1, sh_s_image_store4
+				invoke sys.strcaseeq
+				sv4 = 4
+			end
+			if r0 ~= 0 then
+				t0 = mem64[stack + frame.stage]
+				if t0 ~= shir.SH_STAGE_COMPUTE then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				t0 = mem64[stack + frame.sab + SAB_BUF]
+				mem64[stack + frame.seca + SECA_ALIASES] = t0
+				t0 = mem64[stack + frame.sab + SAB_LEN]
+				mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+				addr_stack @a0, frame.seca
+				invoke eval_const
+				if a2 == 0 then
+					goto .pd_line_err
+				end
+				if a1 ~= 0 then
+					goto .pd_line_err
+				end
+				if r0 >=u SH_TEX_MAX then
+					goto .pd_line_err
+				end
+				sv4 <<= 8
+				sv4 |= r0
+				sv3 = 0
+				while sv3 <u 24 do
+					a1 = mem64[pos_p]
+					if a1 >=s ntoks then
+						goto .pd_line_err
+					end
+					a0 = toks
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 ~= sapphire.TOK_COMMA then
+						goto .pd_line_err
+					end
+					a1 = mem64[pos_p]
+					a1 += 1
+					mem64[pos_p] = a1
+					if a1 >=s ntoks then
+						goto .pd_line_err
+					end
+					a0 = toks
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 ~= sapphire.TOK_IDENT then
+						goto .pd_line_err
+					end
+					a2 = mem64[r0 + sapphire.TK_TEXT]
+					a0 = mem64[stack + frame.sab + SAB_BUF]
+					a1 = mem64[stack + frame.sab + SAB_LEN]
+					invoke resolve_vreg
+					if r0 <s 0 then
+						goto .pd_line_err
+					end
+					addr_stack @t0, frame.tmp0
+					mem64[t0 + sv3] = r0
+					sv3 += 8
+					a1 = mem64[pos_p]
+					a1 += 1
+					mem64[pos_p] = a1
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				addr_stack @a0, frame.sob
+				a1 = shir.SH_OP_IMAGE_STORE
+				a2 = mem64[stack + frame.tmp2]
+				t0 = sv4
+				t0 >>= 8
+				t0 += a2
+				if t0 >u SH_VREG_MAX then
+					goto .pd_line_err
+				end
+				a3 = mem64[stack + frame.tmp0]
+				a4 = mem64[stack + frame.tmp1]
+				a5 = sv4
+				invoke push_op
+				goto .pd_body
+			end
+
 			// Check `store32 <buf>[<off>], <val>`
 			a0 = sv3
 			addr.near @a1, sh_s_store32
@@ -5331,6 +5432,11 @@ _resolve_scratch_vregs:
 						if opv:32 ~= SH_OP_FS_OUT then
 							if opv:32 == SH_OP_SAMPLE_TEX2D then
 								vv:32 += 3
+							elseif opv:32 == shir.SH_OP_IMAGE_STORE then
+								opv:32 = mem8[t1 + 5]
+								vv:32 += opv:32
+								vv:32 -= 1
+								opv:32 = shir.SH_OP_IMAGE_STORE
 							elseif opv:32 == shir.SH_OP_SAMPLE_BINDLESS_2D then
 								vv:32 += 3
 							end
@@ -6721,6 +6827,8 @@ sh_s_texture:    byte "texture", 0
 sh_s_sample2d:   byte "sample2d", 0
 sh_s_let:        byte "let", 0
 sh_s_load32:     byte "load32", 0
+sh_s_image_store: byte "image_store", 0
+sh_s_image_store4: byte "image_store4", 0
 sh_s_store32:    byte "store32", 0
 sh_s_load32_bda: byte "load32_bda", 0
 sh_s_store32_bda: byte "store32_bda", 0
@@ -6858,6 +6966,7 @@ align 8
 sh_res_tbl:
 	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_prim_id - sh_res_tbl
 	qword sh_s_buffer - sh_res_tbl, sh_s_uniform - sh_res_tbl, sh_s_texture - sh_res_tbl, sh_s_sample2d - sh_res_tbl, sh_s_let - sh_res_tbl, sh_s_mrt - sh_res_tbl, sh_s_exp_pid - sh_res_tbl
+	qword sh_s_image_store - sh_res_tbl, sh_s_image_store4 - sh_res_tbl
 	qword sh_s_load32 - sh_res_tbl, sh_s_store32 - sh_res_tbl, sh_s_load32_bda - sh_res_tbl, sh_s_store32_bda - sh_res_tbl, sh_s_load16 - sh_res_tbl, sh_s_load16_bda - sh_res_tbl, sh_s_store16 - sh_res_tbl, sh_s_end_shader - sh_res_tbl, sh_s_end - sh_res_tbl
 	qword sh_s_shared - sh_res_tbl, sh_s_ld_sh32 - sh_res_tbl, sh_s_st_sh32 - sh_res_tbl, sh_s_barrier - sh_res_tbl, sh_s_atom_add - sh_res_tbl, sh_s_atom_f32 - sh_res_tbl, sh_s_atom_cas - sh_res_tbl
 	qword sh_s_bary - sh_res_tbl, sh_s_bary_last - sh_res_tbl

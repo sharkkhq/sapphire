@@ -5899,6 +5899,10 @@ _lower_impl:
 				a3:32 = mem32[t0 + shir.ShaderIrOp.imm32]
 			end
 
+			if tmp == shir.SH_OP_IMAGE_STORE then
+				res = -1
+				goto .done
+			end
 			if tmp >=u shir.SH_OP_COUNT then
 				res = -1
 				goto .done

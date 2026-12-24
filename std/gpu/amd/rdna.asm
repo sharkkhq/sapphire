@@ -2,10 +2,10 @@
 // Dependencies: Layer 1 (std/gpu/shader_ir.asm). Zero OS/kernel dependencies, 0 bytes on import.
 //
 // Lowers backend-agnostic compute/vertex/fragment ShaderIr into native 32/64-bit AMD RDNA 2/3 Wave32 machine code:
-//   - v0..v2             : hardware local_id.x/y/z (TIDIG_COMP_CNT = 2)
+//   - v0..v2             : local_id.x/y/z (GFX11 packs three 10-bit fields in v0 on entry)
 //   - v4..v19 (or v4..v35): portable virtual registers v0..v15 (or v0..v31 when high vregs used)
 //   - v20..v23 (or v36..v39): internal scratch VGPRs (64-bit global VA pair + temp)
-//   - Compute SGPRs      : s[0:7] = buf0..3 (or s[6:7] = tex_table when sample2d used, max 3 bufs),
+//   - Compute SGPRs      : s[0:7] = buf0..3 (or s[6:7] = tex_table when sample2d/image_store used, max 3 bufs),
 //                          s[8:15] = u0..u7 (USER_SGPR = 16), s[16:18] = wg_id.x/y/z
 //   - Vertex SGPRs       : s[0:1] = vb_va, s2 = vb_stride, s[4:5] = vs_unif_va, s[6:7] = tex_table,
 //                          s[8:15] = buf0..3 (USER_SGPR = 16), s[56:63]/s[64:67] = T#/S#
@@ -130,7 +130,8 @@ RDNA3_VOP3_MUL_LO_U32   = 0x32c
 RDNA_VOP3_LSHL_ADD_U32  = 0x346       // v_lshl_add_u32 (full-rate shift-add for pow2 local_dim)
 RDNA3_VOP3_LSHL_ADD_U32 = 0x246
 
-RDNA2_MIMG_IMAGE_STORE_2D = 0xf0000000 | (0x08 << 18) | (1 << 3) // GFX10.3, add dmask in bits 11:8
+RDNA2_MIMG_IMAGE_STORE_2D = 0xf0000000 | (0x08 << 18) | (1 << 12) | (1 << 3) // GFX10.3 unorm 2D, add dmask<<8
+RDNA3_MIMG_IMAGE_STORE_2D = 0xf0000000 | (0x06 << 18) | (1 << 7) | (1 << 2)  // GFX11 unorm 2D, add dmask<<8
 
 // ---- Structured Control-Flow Frame Kinds ----
 RDNA_CF_IF         = 1
@@ -1004,7 +1005,7 @@ else
 					need = 0
 					t0:32 = mem8[op_p + shir.ShaderIrOp.op]
 					match t0
-						when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
+						when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID, shir.SH_OP_IMAGE_STORE then
 							res0 = 1
 							goto .done
 						when shir.SH_OP_BARRIER then
@@ -1186,7 +1187,7 @@ else
 		// lower_with_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
 		lower_with_prov:
 			do
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32, out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32]), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(local_ids: u32, lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32, out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32]), align 16
 					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 					let t0 @ abi.t0, t1 @ abi.t1, res0 @ abi.ret0, res1 @ abi.ret1
 					let out_p @ abi.s0, ops_p @ abi.s1, scr0 @ abi.s2, op_idx @ abi.s3, sv0 @ abi.s4
@@ -1248,6 +1249,7 @@ else
 					mem64[out_p + RdnaOut.count] = t0
 					mem64[out_p + RdnaOut.cap] = a2
 					mem64[stack + frame.lds_bytes] = t0
+					mem32[stack + frame.local_ids] = t0:32
 					mem32[stack + frame.mrt_cfg] = t0:32
 
 					// Pre-scan: find max referenced virtual register (0..95) to select tightest VGPR tier
@@ -1328,6 +1330,52 @@ else
 							t1:32 = 5
 							mem32[stack + frame.vs_params] = t1:32
 							goto .ps_nx
+						when shir.SH_OP_IMAGE_STORE then
+							t0:32 = mem32[stack + frame.stage]
+							if t0:32 ~= shir.SH_STAGE_COMPUTE then
+								goto .fail
+							end
+							t0:32 = mem32[stack + frame.num_bufs]
+							if t0:32 >u 3 then
+								goto .fail
+							end
+							t1:32 = mem32[a1 + shir.ShaderIrOp.imm32]
+							t0:32 = t1:32
+							t0:32 &= 0xff
+							if t0:32 >=u shir.TEX_MAX then
+								goto .fail
+							end
+							t1:32 >>= 8
+							if t1:32 == 1 then
+								if a3:32 >=u shir.VREG_MAX then
+									goto .fail
+								end
+								t0:32 = a3:32
+							elseif t1:32 == 4 then
+								if a3:32 >=u shir.VREG_MAX - 3 then
+									goto .fail
+								end
+								t0:32 = a3:32
+								t0:32 += 3
+							else
+								goto .fail
+							end
+							if a4:32 >=u shir.VREG_MAX then
+								goto .fail
+							end
+							if a5:32 >=u shir.VREG_MAX then
+								goto .fail
+							end
+							if t0:32 >u scr0:32 then
+								scr0:32 = t0:32
+							end
+							if a4:32 >u scr0:32 then
+								scr0:32 = a4:32
+							end
+							if a5:32 >u scr0:32 then
+								scr0:32 = a5:32
+							end
+							goto .ps_nx
 						when shir.SH_OP_STORE_U32, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_IF, shir.SH_OP_WHILE_COND goto .ps_chk_s01
 					end
 					t0:32 = mem32[stack + frame.stage]
@@ -1356,7 +1404,19 @@ else
 					end
 					.ps_chk_s01:
 					match a2
-						when shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_SYS, shir.SH_OP_BARY_F goto .ps_nx
+						when shir.SH_OP_MOV_SYS then
+							t0:32 = mem32[stack + frame.local_ids]
+							match a4
+								when shir.SH_SYS_LOCAL_ID_X, shir.SH_SYS_GLOBAL_ID_X then
+									t0:32 |= 1
+								when shir.SH_SYS_LOCAL_ID_Y, shir.SH_SYS_GLOBAL_ID_Y then
+									t0:32 |= 2
+								when shir.SH_SYS_LOCAL_ID_Z, shir.SH_SYS_GLOBAL_ID_Z then
+									t0:32 |= 4
+							end
+							mem32[stack + frame.local_ids] = t0:32
+							goto .ps_nx
+						when shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_BARY_F goto .ps_nx
 						when shir.SH_OP_LOAD_U32 goto .ps_chk_s1
 					end
 					if a4:32 >u scr0:32 then
@@ -1430,6 +1490,47 @@ else
 					mem64[stack + frame.sb + RdnaSb.vm_hi] = t0
 					mem64[stack + frame.sb + RdnaSb.lgkm_lo] = t0
 					mem64[stack + frame.sb + RdnaSb.lgkm_hi] = t0
+
+					// GFX11 supplies packed workitem IDs. Extract Y/Z before replacing X.
+					t0:32 = mem32[stack + frame.stage]
+					t1 = mem64[out_p + RdnaOut.gen]
+					if t0:32 == shir.SH_STAGE_COMPUTE then
+						if t1:32 == RDNA_GEN_3 then
+							t0:32 = mem32[stack + frame.local_ids]
+							t0:32 &= 4
+							if t0:32 ~= 0 then
+								a0 = out_p
+								movi @a1:32, 0xd6100002
+								movi @a2:32, 0x02292900 // v_bfe_u32 v2, v0, 20, 10
+								invoke push2
+								if res0 == 0 then
+									goto .fail
+								end
+							end
+							t0:32 = mem32[stack + frame.local_ids]
+							t0:32 &= 2
+							if t0:32 ~= 0 then
+								a0 = out_p
+								movi @a1:32, 0xd6100001
+								movi @a2:32, 0x02291500 // v_bfe_u32 v1, v0, 10, 10
+								invoke push2
+								if res0 == 0 then
+									goto .fail
+								end
+							end
+							t0:32 = mem32[stack + frame.local_ids]
+							t0:32 &= 1
+							if t0:32 ~= 0 then
+								a0 = out_p
+								movi @a1:32, 0x360000ff
+								a2 = 1023 // v_and_b32 v0, 0x3ff, v0
+								invoke push2
+								if res0 == 0 then
+									goto .fail
+								end
+							end
+						end
+					end
 
 					// Fragment shader prologue:
 					//   num_bufs <= 1 (USER_SGPR=6):  prim_mask=s6,  exec_save=s7
@@ -1943,6 +2044,7 @@ else
 						when shir.SH_OP_WHILE_END goto .op_while_end
 						when shir.SH_OP_BARY_F goto .op_bary_f
 						when shir.SH_OP_SAMPLE_TEX2D goto .op_sample_tex2d
+						when shir.SH_OP_IMAGE_STORE goto .op_image_store
 						when shir.SH_OP_DDX, shir.SH_OP_DDY goto .ddxy_stage
 						when shir.SH_OP_CMP goto .op_cmp
 						when shir.SH_OP_DISCARD goto .op_discard
@@ -4394,6 +4496,110 @@ else
 					a2:32 = sv0:32
 					a2:32 += 3
 					invoke _sb_set_bit
+					goto .op_nx
+
+					// ---- SH_OP_IMAGE_STORE (92) — Compute 2D image store (RDNA2/RDNA3, 1 or 4 components) ----
+					// dst=base data vreg (contiguous), src0=x, src1=y, imm32=slot | (component_count<<8) (count=1 or 4).
+					// Uses compute tex_table s[6:7] with 48-byte slot stride (32B T# + 16B S#), T# loaded into s[56:63].
+					.op_image_store:
+					t0:32 = a4:32
+					t0:32 &= 0xff
+					t1:32 = 0x100
+					if a4:32 >=u 0x400 then
+						t1:32 = 0xf00
+					end
+					mem32[stack + frame.tmp0] = t1:32
+					// Byte offset = slot * 48 (32B T# + 16B S#, same stride as sample2d)
+					sv0:32 = t0:32
+					sv0:32 <<= 5
+					t0:32 <<= 4
+					sv0:32 += t0:32
+					// s_load_dwordx8 / s_load_b256 s[56:63], s[6:7], slot*48
+					movi @a1:32, 0xf40c0e03
+					t1 = mem64[out_p + RdnaOut.gen]
+					if t1:32 == RDNA_GEN_3 then
+						movi @a2:32, 0xf8000000
+					else
+						movi @a2:32, 0xfa000000
+					end
+					a2:32 |= sv0:32
+					a0 = out_p
+					invoke push2
+					if res0 == 0 then
+						goto .fail
+					end
+					// Overlap the descriptor fetch with pending coordinate and data loads.
+					t1 = mem64[out_p + RdnaOut.gen]
+					if t1:32 == RDNA_GEN_3 then
+						movi @a1:32, RDNA3_S_WAITCNT_ALL
+					else
+						movi @a1:32, RDNA_S_WAITCNT_ALL
+					end
+					a0 = out_p
+					invoke push_word
+					if res0 == 0 then
+						goto .fail
+					end
+					t0 = 0
+					mem64[stack + frame.sb + RdnaSb.lgkm_lo] = t0
+					mem64[stack + frame.sb + RdnaSb.lgkm_hi] = t0
+					mem64[stack + frame.sb + RdnaSb.vm_lo] = t0
+					mem64[stack + frame.sb + RdnaSb.vm_hi] = t0
+					// Reuse consecutive coordinates directly.
+					a5 = op_idx
+					a5 <<= 3
+					a5 += ops_p
+					t0:32 = mem8[a5 + shir.ShaderIrOp.src0]
+					t1:32 = mem8[a5 + shir.ShaderIrOp.src1]
+					t1:32 -= 1
+					sv0:32 = t0:32
+					sv0:32 += RDNA_V0_BASE
+					if t0:32 == t1:32 then
+						goto .image_coords_ready
+					end
+					sv0:32 = scr0:32
+					t0:32 += RDNA_V0_BASE
+					t1:32 = scr0:32
+					t1:32 <<= 17
+					movi @a1:32, 0x7e000300
+					a1:32 |= t1:32
+					a1:32 |= t0:32
+					t0:32 = mem8[a5 + shir.ShaderIrOp.src1]
+					t0:32 += RDNA_V0_BASE
+					t1:32 = scr0:32
+					t1:32 += 1
+					t1:32 <<= 17
+					movi @a2:32, 0x7e000300
+					a2:32 |= t1:32
+					a2:32 |= t0:32
+					a0 = out_p
+					invoke push_pair
+					if res0 == 0 then
+						goto .fail
+					end
+					.image_coords_ready:
+					a5 = op_idx
+					a5 <<= 3
+					a5 += ops_p
+					t0:32 = mem8[a5 + shir.ShaderIrOp.dst]
+					t0:32 += RDNA_V0_BASE
+					t0:32 <<= 8
+					t1 = mem64[out_p + RdnaOut.gen]
+					if t1:32 == RDNA_GEN_3 then
+						movi @a1:32, RDNA3_MIMG_IMAGE_STORE_2D
+					else
+						movi @a1:32, RDNA2_MIMG_IMAGE_STORE_2D
+					end
+					a3:32 = mem32[stack + frame.tmp0]
+					a1:32 |= a3:32
+					movi @a2:32, 0x000e0000
+					a2:32 |= t0:32
+					a2:32 |= sv0:32
+					a0 = out_p
+					invoke push2
+					if res0 == 0 then
+						goto .fail
+					end
 					goto .op_nx
 
 					// ---- SH_OP_DDX (56) / SH_OP_DDY (57) ----

@@ -13,6 +13,8 @@ Inherits root `AGENTS.md`. Applies to `tools/hydro/` compiler development and al
   - Systems intrinsics (`bswap*`/`clz*`/`ctz*`/`popcnt*`/`clear_lowest_bit32/64`/`mmio_*`/`fence_*`/`atomic_*`), `asm portable (...)`, direct `.hydro` & `.asm` (`// hydro:`) imports (inspect `.asm` FFI signatures instantly via `./sapphire api <mod.asm>`).
   - `shader compute`, `shader vertex`, `shader fragment`, `texture <name>: texture2d @ <slot>`, `input`/`output` stage bindings (`in_pos`/`in_col`/`in_uv`/`instance_id`/`prim_id`/`varyings`/`clip_pos`/`mrt0..3`), `mrt <slot>, <fmt>`, `sample2d`, `bary`/`bary_last`, `ddx`/`ddy`, and automatic fragment `bary_last` across `gpu.target`, AMD, Adreno, Apple MSL, DXIL, Intel, NVIDIA, SPIR-V, and `shader_ir`.
 
+`image_store(tex, x, y, value)` is a compute statement for RDNA2/3. Require a declared texture, u32 coordinates and a scalar or four-lane u32/f32 value. Keep binding reflection and temporary register budgets consistent with emitted code.
+
 Shader resource reflection is compile-time only: `shader_name.textureName_SLOT` (also buffers), `shader_name.uniformName_BASE`, `_WORDS`, `_END` (exclusive, in dwords). Resolve after checking the header; never substitute zero for an unresolved slot. Keep generated Sapphire names length-delimited and imports byte-free.
 
 ## Compiler Invariants (`tools/hydro/*.asm`)

@@ -80,6 +80,7 @@ SH_STMT_EXP_PID     = 3
 SH_STMT_STORE_SH32  = 4
 SH_STMT_STORE32_BDA = 5
 SH_STMT_STORE16     = 6
+SH_STMT_IMAGE_STORE = 7
 
 struct ShInlineBind, layout=c
     name_ptr: u64
@@ -554,6 +555,7 @@ s_intr_stbda:  byte "store32_bda", 0
 s_intr_ld16:   byte "load16", 0
 s_intr_ld16b:  byte "load16_bda", 0
 s_intr_st16:   byte "store16", 0
+s_intr_imgst:  byte "image_store", 0
 s_stmt_disc:   byte "discard", 0
 s_stmt_epid:   byte "export_prim_id", 0
 s_disc_ln:     byte "discard\n", 0
@@ -565,6 +567,8 @@ s_stbda_sp:    byte "store32_bda ", 0
 s_ld16_sp:     byte "load16 ", 0
 s_ld16b_sp:    byte "load16_bda ", 0
 s_st16_sp:     byte "store16 ", 0
+s_imgst_sp:    byte "image_store ", 0
+s_imgst4_sp:   byte "image_store4 ", 0
 s_aadd32_sp:   byte "atomic_add32 ", 0
 s_aaddf_sp:    byte "atomic_add_f32 ", 0
 s_acas32_sp:   byte "atomic_cas32 ", 0
@@ -694,6 +698,7 @@ m_bad_sh_cond:   byte "shader if/while condition must be a comparison (a <cmp> b
 m_bad_sh_call:   byte "shader call target must be barrier() or a scalar helper function", 0
 m_sh_rec_call:   byte "recursive or too-deep helper call in shader", 0
 m_bad_sample_tex: byte "sample2d() first argument must be a declared texture binding", 0
+m_bad_image_tex:  byte "image_store() first argument must be a declared texture binding", 0
 m_vary_limit:    byte "@ varyings struct exceeds maximum of 16 float lanes", 0
 m_dup_vary:      byte "duplicate @ varyings input in shader", 0
 m_bary_conflict: byte "cannot call explicit bary() when @ varyings input is declared", 0
@@ -7214,6 +7219,145 @@ check_stmt:
                                 mem32[s_tmp + defs.AstNode.op] = t0:32
                                 goto .ret
                             end
+                            // image_store(tex: texture2d, x: u32, y: u32, value: u32/f32 scalar or 4-lane vector)
+                            t1 = mem64[stack + frame.tmp2]
+                            a0 = mem64[t1 + defs.AstNode.ptr]
+                            a1 = mem64[t1 + defs.AstNode.len]
+                            addr.near @a2, s_intr_imgst
+                            invoke sys.streq_cstr
+                            if r0 ~= 0 then
+                                t0 = mem64[s_ctx + ShSemaCtx.stage]
+                                if t0 ~= defs.SH_STAGE_COMPUTE then
+                                    a0 := s_line
+                                    addr.near @a1, m_bad_sh_stage
+                                    invoke sys.diag_err
+                                end
+                                t0:32 = mem32[s_tmp + defs.AstNode.c]
+                                if t0 ~= 4 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_bad_argc
+                                    invoke sys.diag_err
+                                    goto .ret
+                                end
+                                // arg0 must be a declared SYMK_SH_TEXTURE binding
+                                a0:32 = mem32[s_tmp + defs.AstNode.b]
+                                mem64[stack + frame.tid] = a0
+                                invoke parser.node_ptr
+                                t0:32 = mem32[r0 + defs.AstNode.kind]
+                                if t0 ~= defs.NK_IDENT then
+                                    a0 := s_line
+                                    addr.near @a1, m_bad_image_tex
+                                    invoke sys.diag_err
+                                else
+                                    a1 = mem64[r0 + defs.AstNode.len]
+                                    a0 = mem64[r0 + defs.AstNode.ptr]
+                                    invoke sema.lookup_sym
+                                    if r0 == 0 then
+                                        a0 := s_line
+                                        addr.near @a1, m_bad_image_tex
+                                        invoke sys.diag_err
+                                    else
+                                        a0 := r0
+                                        invoke sema.sym_ptr
+                                        t0:32 = mem32[r0 + defs.Sym.kind]
+                                        if t0 ~= defs.SYMK_SH_TEXTURE then
+                                            a0 := s_line
+                                            addr.near @a1, m_bad_image_tex
+                                            invoke sys.diag_err
+                                        else
+                                            t0:32 = mem32[r0 + defs.Sym.slot]
+                                            mem64[s_tmp + defs.AstNode.val] = t0
+                                        end
+                                    end
+                                end
+                                // arg1: x must be u32
+                                a0 = mem64[stack + frame.tid]
+                                invoke parser.node_ptr
+                                a0:32 = mem32[r0 + defs.AstNode.next]
+                                mem64[stack + frame.tid] = a0
+                                a1 := s_ctx
+                                invoke check_expr
+                                t0 := r1
+                                t0 += 1
+                                mem64[stack + frame.tmp1] = t0
+                                a1 := r0
+                                a0 = defs.TY_ID_U32
+                                invoke unify_types
+                                if r0 == 0 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_ty_mismatch
+                                    invoke sys.diag_err
+                                end
+                                // arg2: y must be u32
+                                a0 = mem64[stack + frame.tid]
+                                invoke parser.node_ptr
+                                a0:32 = mem32[r0 + defs.AstNode.next]
+                                mem64[stack + frame.tid] = a0
+                                a1 := s_ctx
+                                invoke check_expr
+                                t0 := r1
+                                t0 += 2
+                                t1 = mem64[stack + frame.tmp1]
+                                if t0 >u t1 then
+                                    mem64[stack + frame.tmp1] = t0
+                                end
+                                a1 := r0
+                                a0 = defs.TY_ID_U32
+                                invoke unify_types
+                                if r0 == 0 then
+                                    a0 := s_line
+                                    addr.near @a1, sema.m_ty_mismatch
+                                    invoke sys.diag_err
+                                end
+                                // arg3: scalar u32/f32 or 4-lane u32x4/f32x4 vector
+                                a0 = mem64[stack + frame.tid]
+                                invoke parser.node_ptr
+                                a0:32 = mem32[r0 + defs.AstNode.next]
+                                mem64[stack + frame.tid] = a0
+                                a1 := s_ctx
+                                invoke check_expr
+                                mem64[stack + frame.itid] = r0
+                                mem64[stack + frame.tmp2] = r1
+                                a0 = mem64[stack + frame.itid]
+                                if a0 ~= 0 then
+                                    if a0 ~= defs.TY_ID_U32 then
+                                        if a0 ~= defs.TY_ID_F32 then
+                                            if a0 ~= defs.TY_ID_U32X4 then
+                                                if a0 ~= defs.TY_ID_F32X4 then
+                                                    if a0 ~= defs.TY_ID_UNTYPED_INT then
+                                                        if a0 ~= defs.TY_ID_UNTYPED_FLOAT then
+                                                            a0 := s_line
+                                                            addr.near @a1, sema.m_ty_mismatch
+                                                            invoke sys.diag_err
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                t0 = mem64[stack + frame.itid]
+                                t1 = 1
+                                if t0 == defs.TY_ID_U32X4 then
+                                    t1 = 4
+                                end
+                                if t0 == defs.TY_ID_F32X4 then
+                                    t1 = 4
+                                end
+                                t0 = mem64[stack + frame.tmp2]
+                                t0 += t1
+                                t0 += 3
+                                t1 = mem64[stack + frame.tmp1]
+                                if t0 >u t1 then
+                                    mem64[stack + frame.tmp1] = t0
+                                end
+                                a0 := s_ctx
+                                a1 = mem64[stack + frame.tmp1]
+                                invoke record_temps
+                                t0 = SH_STMT_IMAGE_STORE
+                                mem32[s_tmp + defs.AstNode.op] = t0:32
+                                goto .ret
+                            end
                             // H5: allow atomic_*() as standalone expression statement
                             t1 = mem64[stack + frame.tmp2]
                             a0 = mem64[t1 + defs.AstNode.ptr]
@@ -12900,6 +13044,118 @@ emit_stmt:
                     addr.near @a0, s_rb_comma
                     invoke sys.out_cstr
                     a0 = mem64[stack + frame.v2]
+                    invoke out_vreg
+                    invoke sys.out_nl
+                elseif t1 == SH_STMT_IMAGE_STORE then
+                    mem64[stack + frame.body_tb] = s_tb
+                    // Resolve arg1 (x)
+                    a0:32 = mem32[s_tmp + defs.AstNode.b]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.cond_p] = a0
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.v1] = r1
+                    else
+                        t0 = mem64[stack + frame.body_tb]
+                        mem64[stack + frame.v1] = t0
+                        t1 := t0
+                        t1 += 1
+                        mem64[stack + frame.body_tb] = t1
+                        a0 = mem64[stack + frame.cond_p]
+                        a1 := s_ctx
+                        a2 := t0
+                        a3 := t1
+                        a4 := s_ind
+                        invoke emit_expr
+                    end
+                    // Resolve arg2 (y)
+                    a0 = mem64[stack + frame.cond_p]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.cond_p] = a0
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.v2] = r1
+                    else
+                        t0 = mem64[stack + frame.body_tb]
+                        mem64[stack + frame.v2] = t0
+                        t1 := t0
+                        t1 += 1
+                        mem64[stack + frame.body_tb] = t1
+                        a0 = mem64[stack + frame.cond_p]
+                        a1 := s_ctx
+                        a2 := t0
+                        a3 := t1
+                        a4 := s_ind
+                        invoke emit_expr
+                    end
+                    // Resolve arg3 (value)
+                    a0 = mem64[stack + frame.cond_p]
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.next]
+                    mem64[stack + frame.cond_p] = a0
+                    invoke parser.node_ptr
+                    a0:32 = mem32[r0 + defs.AstNode.type_id]
+                    invoke sh_type_lanes
+                    if r0 == 4 then
+                        t0 = 1
+                        mem64[stack + frame.ety] = t0
+                        t0 = 4
+                    else
+                        t0 = 0
+                        mem64[stack + frame.ety] = t0
+                        t0 = 1
+                    end
+                    mem64[stack + frame.op] = t0
+                    a0 = mem64[stack + frame.cond_p]
+                    a1 := s_ctx
+                    invoke try_static_vreg
+                    if r0 ~= 0 then
+                        mem64[stack + frame.vl_is_loc] = r1
+                    else
+                        t0 = mem64[stack + frame.body_tb]
+                        mem64[stack + frame.vl_is_loc] = t0
+                        t1 := t0
+                        t0 = mem64[stack + frame.op]
+                        t1 += t0
+                        mem64[stack + frame.body_tb] = t1
+                        a0 = mem64[stack + frame.cond_p]
+                        a1 := s_ctx
+                        a2 = mem64[stack + frame.vl_is_loc]
+                        a3 := t1
+                        a4 := s_ind
+                        t0 = mem64[stack + frame.op]
+                        if t0 >u 1 then
+                            invoke emit_vec_expr
+                        else
+                            invoke emit_expr
+                        end
+                    end
+                    a0 := s_ind
+                    invoke out_indent
+                    t0 = mem64[stack + frame.ety]
+                    if t0 ~= 0 then
+                        addr.near @a0, s_imgst4_sp
+                    else
+                        addr.near @a0, s_imgst_sp
+                    end
+                    invoke sys.out_cstr
+                    a0 = mem64[s_tmp + defs.AstNode.val]
+                    invoke sys.out_u64
+                    addr.near @a0, s_sh_comma
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.v1]
+                    invoke out_vreg
+                    addr.near @a0, s_sh_comma
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.v2]
+                    invoke out_vreg
+                    addr.near @a0, s_sh_comma
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.vl_is_loc]
                     invoke out_vreg
                     invoke sys.out_nl
                 elseif t1 >=u SH_INTR_ATOM_ADD32 then

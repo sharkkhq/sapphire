@@ -175,7 +175,8 @@ SH_OP_SAMPLE_BINDLESS_2D    = 88 // (dst..dst+3) = sample2d(tex=imm32&0xffff, sa
 SH_OP_LOAD_BDA_U32          = 89 // dst = *(u32*)(u64(src0, src1) + imm32)
 SH_OP_STORE_BDA_U32         = 90 // *(u32*)(u64(src0, src1) + imm32) = dst
 SH_OP_DISCARD               = 91 // Fragment stage: kill active lanes (prevents MRT & late-Z write)
-SH_OP_COUNT                 = 92
+SH_OP_IMAGE_STORE           = 92 // CS: image[imm32 & 255][src0,src1] = dst..dst+(imm32 >> 8)-1
+SH_OP_COUNT                 = 93
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -782,6 +783,38 @@ else
 						ret
 					end
 					if src0_v:32 >=u VREG_MAX - 3 then
+						res = 0
+						ret
+					end
+				elseif op_v:32 == SH_OP_IMAGE_STORE then
+					tmp:32 = mem32[ir + ShaderIr.num_bufs]
+					if tmp:32 >u 3 then
+						res = 0
+						ret
+					end
+					tmp:32 = imm_v:32
+					tmp:32 &= 255
+					if tmp:32 >=u TEX_MAX then
+						res = 0
+						ret
+					end
+					tmp:32 = src0_v:32
+					tmp:32 |= src1_v:32
+					if tmp:32 >=u VREG_MAX then
+						res = 0
+						ret
+					end
+					tmp:32 = imm_v:32
+					tmp:32 >>= 8
+					if tmp:32 ~= 1 then
+						if tmp:32 ~= 4 then
+							res = 0
+							ret
+						end
+					end
+					cnt = VREG_MAX
+					cnt -= tmp
+					if dst_v:32 >u cnt:32 then
 						res = 0
 						ret
 					end
@@ -1496,6 +1529,11 @@ else
 				ret
 			end
 			op_v:32 = mem16[op_p + ShaderIrOp2.op]
+			// Image stores use the fixed compute texture table, not the bindless V2 ABI.
+			if op_v:32 == SH_OP_IMAGE_STORE then
+				res = 0
+				ret
+			end
 			if op_v:32 >=u SH_OP_COUNT then
 				res = 0
 				ret
