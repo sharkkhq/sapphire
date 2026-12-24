@@ -8617,6 +8617,8 @@ scan_asm_structs:
 // ---- Direct .hydro Module Imports (Issue #65) ----
 
 MOD_CACHE_INIT = 64
+IMPORT_BUCKETS_INIT = 64
+IMPORT_SCOPES_INIT = 8
 
 // collect_hydro_exports(head_id: arg0, mod_sym_id: arg1, import_line: arg2)
 // Walks parsed & interface-checked .hydro AST declarations, extracting ONLY `export`-marked
@@ -9062,7 +9064,7 @@ load_hydro_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_ht_cap: u64, sv_ht_cnt: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sv_pin: u64, sv_reexp: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64, sv_scnt: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_ht_cap: u64, sv_ht_cnt: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sv_pin: u64, sv_reexp: u64, sub_head: u64, cidx: u64, sub_ver: u64, hptr: u64, sv_scnt: u64, buckets: u64[IMPORT_BUCKETS_INIT], scopes: u64[IMPORT_SCOPES_INIT]), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -9265,17 +9267,21 @@ load_hydro_import:
 			mem64[state + defs.State.cur_scope] = t0
 			mem64[state + defs.State.parse_depth] = t0
 
-			movi @a0, defs.SYM_HT_BUCKETS * 8
-			invoke sys.alloc
-			mem64[state + defs.State.sym_ht] = r0
-			movi @t0, defs.SYM_HT_BUCKETS
-			mem64[state + defs.State.sym_ht_cap] = t0
-			t0 = 0
+			// Only the active import chain needs lexical tables. Larger interfaces
+			// grow into the arena via grow_sym_ht and open_scope as usual.
+			addr_stack @a0, frame.buckets
+			mem64[state + defs.State.sym_ht] = a0
 			mem64[state + defs.State.sym_ht_cnt] = t0
-			movi @a0, defs.SCOPE_INIT_CAP * 8
-			invoke sys.alloc
+			t1 = IMPORT_BUCKETS_INIT
+			mem64[state + defs.State.sym_ht_cap] = t1
+			while t1 ~= 0 do
+				mem64[a0] = t0
+				a0 += 8
+				t1 -= 1
+			end
+			addr_stack @r0, frame.scopes
 			mem64[state + defs.State.scope_starts] = r0
-			movi @t0, defs.SCOPE_INIT_CAP
+			t0 = IMPORT_SCOPES_INIT
 			mem64[state + defs.State.scope_cap] = t0
 			t0 = mem64[state + defs.State.sym_cnt]
 			mem64[r0] = t0

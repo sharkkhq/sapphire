@@ -838,6 +838,15 @@ run:
 					goto .bad
 				end
 			end
+			// Parsing is complete. Workers initialize their own token buffers.
+			a0 = mem64[state + defs.State.toks]
+			a1 = mem64[state + defs.State.tok_cap]
+			a1 <<= 6
+			invoke sys.munmap_anon
+			t0 = 0
+			mem64[state + defs.State.toks] = t0
+			mem64[state + defs.State.tok_cap] = t0
+			mem64[state + defs.State.tok_cnt] = t0
 			invoke _lock_tree
 			if result == 0 then
 				goto .bad
