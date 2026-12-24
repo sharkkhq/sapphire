@@ -31,6 +31,7 @@ All **55** documents under `docs/`, grouped by topic. For library APIs, see [`..
 - [tex-spec.md](tex-spec.md) — `TEX1` texture container specification
 - [mex-spec.md](mex-spec.md) — `MEX1` / `MATS` mesh and material format specification
 - [corphish-spec.md](corphish-spec.md) — Corphish (`CRPH`) multi-tier compression specification
+- [vm-buffer.md](vm-buffer.md) — Checked capacity growth (`std/alloc/growth.asm`), L0 allocator memory layouts, and L2 page-backed VM buffer (`std/alloc/buffer_vm.asm`)
 
 ## GPU & Shaders
 
