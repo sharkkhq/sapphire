@@ -186,4 +186,7 @@ if [ "$rc_reg_x64" -ne 42 ]; then
 fi
 echo "  PASS: reg_x64 ($X64_MODE) exited with 42"
 
+echo "=== Graph compilation, cache and standard host roots ==="
+HYDRO="$HYDRO_HOST" SAPPHIRE="$KY" python3 "$SCRIPT_DIR/test_graph.py"
+
 echo "=== ALL HYDRO TESTS PASSED ==="

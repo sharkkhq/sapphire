@@ -532,7 +532,6 @@ s_dword_ty:       byte "dword", 0
 s_qword_ty:       byte "qword", 0
 
 m_import_open:    byte "cannot open imported file", 0
-m_cyclic_import:  byte "cyclic .hydro import", 0
 m_dup_import_sym: byte "duplicate imported function in module", 0
 m_bad_sig:        byte "malformed '// hydro: function' signature", 0
 m_sig_too_many:   byte "imported function exceeds maximum of 6 parameters", 0

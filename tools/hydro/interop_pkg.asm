@@ -129,7 +129,7 @@ s_pkg_asm_ext:     byte ".asm", 0
 s_pkg_chain_pfx:   byte " (import chain: ", 0
 s_pkg_chain_arr:   byte " -> ", 0
 s_pkg_chain_end:   byte ")", 0
-s_pkg_cyc_pfx:     byte "cyclic import of '", 0
+s_pkg_cyc_pfx:     byte "cyclic .hydro import of '", 0
 s_pkg_quote_end:   byte "'", 0
 s_pkg_colon_sp:    byte ": ", 0
 s_pkg_colon:       byte ":", 0
@@ -196,7 +196,7 @@ format_imp_chain:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_buf @ abi.s0, s_pos @ abi.s1, s_cap @ abi.s2, s_cnt @ abi.s3, s_cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptrs: u64[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptrs: u64[defs.MAX_IMPORT_DEPTH + 1]), align 16
 			s_buf := a0
 			s_pos := a1
 			s_cap := a2
@@ -205,10 +205,10 @@ format_imp_chain:
 				r0 := s_pos
 				goto .ret
 			end
-			// Collect frames in reverse (leaf -> root) up to 64
+			// Include the root as well as the active imports.
 			s_cnt = 0
 			while s_cur ~= 0 do
-				if s_cnt >=u 64 then
+				if s_cnt >=u defs.MAX_IMPORT_DEPTH + 1 then
 					break
 				end
 				addr_stack @t0, frame.ptrs
