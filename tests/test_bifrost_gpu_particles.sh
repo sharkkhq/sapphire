@@ -228,15 +228,23 @@ function _check_launches(cmd: *const bt.Cmd, start: u64, direct: u32, address: u
 end
 
 export function run_gpu_particle_tests(args: *const TestArgs): i32
+	if args.kind ~= bt.BACKEND_AMD then return _run_particles(args, bt.POWER_ANY) end
+	local status = _run_particles(args, bt.POWER_LOW)
+	if status ~= bt.OK then return status end
+	return _run_particles(args, bt.POWER_HIGH)
+end
+
+function _run_particles(args: *const TestArgs, power: u32): i32
 	local dev: bt.Device = { ..0 }
 	local dd: bt.DeviceDesc = {
 		kind      = args.kind,
-		power     = bt.POWER_ANY,
+		power     = power,
 		flags     = 0,
 		mem       = args.arena,
 		mem_bytes = 524288,
 		..0
 	}
+	if args.kind == bt.BACKEND_AMD then dd.flags = bt.DEV_FLAG_VALIDATE_PM4 end
 	if bfa.open(&dev, &dd) ~= bt.OK then
 		return 1
 	end
