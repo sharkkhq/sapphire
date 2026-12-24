@@ -101,6 +101,11 @@ struct InlFrame, layout=c
 end
 assert InlFrame.SIZE == 256
 
+struct SourceDigest, layout=c
+	content: u8[32]
+	interface_key: u8[32]
+end
+
 struct Graph, layout=c
 	enabled: u64
 	executable: u64
@@ -121,6 +126,12 @@ struct Graph, layout=c
 	reused: u64
 	compiler: ptr
 	temp_suffix: ptr
+	surface_start: ptr
+	refresh: ptr
+	prov_scratch: ptr
+	closure: ptr
+	generation: u64
+	has_assembly: u64
 	tool_digest: u8[32]
 	config: u8[32]
 end

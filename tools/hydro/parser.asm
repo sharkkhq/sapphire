@@ -2920,6 +2920,62 @@ stmt:
         ret
     end
 
+// Imported bodies discarded by the parser cannot be inlined. Frame the
+// retained source slices by length, keeping locations after each omission.
+contract _omit_body
+	inputs state, abi.arg0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_omit_body:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+		let start @ abi.s0, length @ abi.s1, last @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			t0 = mem64[state + defs.State.tok_pos]
+			if t0 <=u a0 then
+				goto .done
+			end
+			t1 = mem64[state + defs.State.toks]
+			a0 <<= 6
+			a0 += t1
+			t0 -= 1
+			t0 <<= 6
+			last := t1
+			last += t0
+			t0:32 = mem32[last + defs.Token.sub]
+			if t0 ~= defs.KW_END then
+				goto .done
+			end
+			t0 = mem64[state + defs.State.graph]
+			start = mem64[t0 + defs.Graph.surface_start]
+			length = mem64[a0 + defs.Token.ptr]
+			t1 = mem64[last + defs.Token.ptr]
+			if length <u start then
+				goto .done
+			end
+			if length >u t1 then
+				goto .done
+			end
+			mem64[t0 + defs.Graph.surface_start] = t1
+			length -= start
+			a0 := length
+			invoke sys.out_u64
+			a0 = ':'
+			invoke sys.out_ch
+			a0 := start
+			a1 := length
+			invoke sys.out_bytes
+			a0 := last
+			a0 += defs.Token.line
+			a1 = 8
+			invoke sys.out_bytes
+		.done:
+		end
+		ret
+	end
+
 // ---- Top-Level Declaration Parsers ----
 
 // func_decl(flags: arg0, line: arg1) -> func_id: ret0
@@ -2928,7 +2984,7 @@ func_decl:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_flags @ abi.s0, s_line @ abi.s1, s_phead @ abi.s2, s_ptail @ abi.s3, s_nid @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, pidx: u64, pty: u64, pptr: u64, plen: u64, pline: u64, ret1: u64, ret2: u64, body: u64, recv_ty: u64, saved_nc: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, pidx: u64, pty: u64, pptr: u64, plen: u64, pline: u64, ret1: u64, ret2: u64, body: u64, recv_ty: u64, saved_nc: u64, body_pos: u64), align 16
             s_flags := a0
             s_line := a1
             t0 = 0
@@ -3111,6 +3167,8 @@ func_decl:
             else
                 t0 = mem64[state + defs.State.node_cnt]
                 mem64[stack + frame.saved_nc] = t0
+                t0 = mem64[state + defs.State.tok_pos]
+                mem64[stack + frame.body_pos] = t0
                 invoke block
                 mem64[stack + frame.body] = r0
                 a0 = defs.KW_END
@@ -3192,6 +3250,14 @@ func_decl:
                     s_nid += 1
                     goto .imp_scan
                 .imp_reclaim:
+                    t0 = mem64[state + defs.State.graph]
+                    if t0 ~= 0 then
+                        t1 = mem64[t0 + defs.Graph.surface_start]
+                        if t1 ~= 0 then
+                            a0 = mem64[stack + frame.body_pos]
+                            invoke _omit_body
+                        end
+                    end
                     t0 = mem64[stack + frame.saved_nc]
                     mem64[state + defs.State.node_cnt] = t0
                     t0 = 0

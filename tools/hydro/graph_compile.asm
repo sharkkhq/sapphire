@@ -135,17 +135,28 @@ _generate:
 		ret
 	end
 
+include once "graph_interface.asm" as surface_cache
+
+struct Record, layout=c
+	inputs_key: u8[32]
+	code_key: u8[32]
+	artifact: u8[32]
+end
+assert Record.SIZE == 96
+assert graph.Unit.code_key - graph.Unit.key == Record.code_key
+
 contract _key
-	inputs state, abi.arg0
+	inputs state, abi.arg0, abi.arg1
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
 align 4
 _key:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, item @ abi.s0, edge @ abi.s1, child @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, item @ abi.s0, edge @ abi.s1, child @ abi.s2, offset @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			item := a0
+			offset := a1
 			invoke graph._clear
 			a0 = mem64[state + defs.State.graph]
 			a0 += defs.Graph.config
@@ -162,7 +173,7 @@ _key:
 				a0 = mem64[child + graph.Unit.name]
 				invoke sys.out_json_cstr
 				a0 := child
-				a0 += graph.Unit.key
+				a0 += offset
 				a1 = 32
 				invoke sys.out_bytes
 				edge = mem64[edge + graph.Edge.next]
@@ -170,8 +181,28 @@ _key:
 			a0 = mem64[state + defs.State.out_buf]
 			a1 = mem64[state + defs.State.out_len]
 			a2 := item
-			a2 += graph.Unit.key
-			invoke graph._hash
+			if offset == graph.Unit.key then
+				a2 += graph.Unit.key
+				invoke graph._hash
+			else
+				a2 += graph.Unit.code_key
+				invoke graph._hash
+				// Callers only see retained source and transitive interfaces.
+				a0 = mem64[item + graph.Unit.entry]
+				if a0 ~= 0 then
+					a0 = mem64[state + defs.State.out_buf]
+					a0 += 32
+					a1 = mem64[item + graph.Unit.digest]
+					a1 += defs.SourceDigest.interface_key
+					a2 = 32
+					invoke interop.copy_bytes
+					a0 = mem64[state + defs.State.out_buf]
+					a1 = mem64[state + defs.State.out_len]
+					a2 := item
+					a2 += graph.Unit.surface
+					invoke graph._hash
+				end
+			end
 			invoke graph._clear
 		end
 		ret
@@ -258,7 +289,7 @@ visit:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0
 		let t0 @ abi.t0, item @ abi.s0, edge @ abi.s1, build @ abi.s2, stamp @ abi.s3, record @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(data: u8[64], saved: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(data: u8[Record.SIZE], saved: u8[Record.SIZE], refresh: u64), align 16
 			item := a0
 			build = mem64[state + defs.State.graph]
 			t0 = mem64[item + graph.Unit.kind]
@@ -283,7 +314,14 @@ visit:
 				edge = mem64[edge + graph.Edge.next]
 			end
 			a0 := item
+			a1 = graph.Unit.key
 			invoke _key
+			t0 = mem64[build + defs.Graph.has_assembly]
+			if t0 == 0 then
+				a0 := item
+				a1 = graph.Unit.surface
+				invoke _key
+			end
 			stamp = mem64[item + graph.Unit.stamp]
 			t0 = mem64[build + defs.Graph.bypass]
 			if t0 ~= 0 then
@@ -293,9 +331,9 @@ visit:
 			addr_stack @record, frame.saved
 			a0 := stamp
 			a1 := record
-			a2 = 64
+			a2 = Record.SIZE
 			invoke osfs.read_file_buf
-			if result ~= 64 then
+			if result ~= Record.SIZE then
 				addr.near @a1, .absent
 				goto .miss
 			end
@@ -306,8 +344,35 @@ visit:
 			a3 = 32
 			invoke sys.streq_slice
 			if result == 0 then
-				addr.near @a1, .changed
-				goto .miss
+				t0 = mem64[build + defs.Graph.has_assembly]
+				if t0 ~= 0 then
+					goto .changed_inputs
+				end
+				a0 := record
+				a0 += Record.code_key
+				a1 = 32
+				a2 := item
+				a2 += graph.Unit.code_key
+				a3 = 32
+				invoke sys.streq_slice
+				if result == 0 then
+					goto .changed_inputs
+				end
+				a0 := item
+				a1 := record
+				a1 += Record.artifact
+				invoke surface_cache.refresh
+				if result == 0 then
+					goto .changed_inputs
+				end
+				mem64[stack + frame.refresh] = result
+				t0 = mem64[build + defs.Graph.explain]
+				if t0 ~= 0 then
+					a0 := item
+					addr.near @a1, .refreshed
+					invoke _report
+				end
+				goto .stamp
 			end
 			a0 = mem64[item + graph.Unit.output]
 			addr_stack @a1, frame.data
@@ -316,7 +381,7 @@ visit:
 				addr_stack @a0, frame.data
 				a1 = 32
 				a2 := record
-				a2 += 32
+				a2 += Record.artifact
 				a3 = 32
 				invoke sys.streq_slice
 				if result ~= 0 then
@@ -326,14 +391,16 @@ visit:
 						addr.near @a1, .hit
 						invoke _report
 					end
-					t0 = mem64[build + defs.Graph.reused]
-					t0 += 1
-					mem64[build + defs.Graph.reused] = t0
-					goto .ok
+					goto .reuse
 				end
 			end
 			addr.near @a1, .corrupt
+			goto .miss
+		.changed_inputs:
+			addr.near @a1, .changed
 		.miss:
+			t0 = 0
+			mem64[stack + frame.refresh] = t0
 			t0 = mem64[build + defs.Graph.explain]
 			if t0 ~= 0 then
 				a0 := item
@@ -369,27 +436,45 @@ visit:
 					goto .bad
 				end
 			end
+		.stamp:
 			addr_stack @a0, frame.data
 			a1 := item
 			a1 += graph.Unit.key
-			a2 = 32
+			a2 = Record.artifact
 			invoke interop.copy_bytes
-			a1 := result
-			a0 = mem64[item + graph.Unit.output]
-			invoke hash_file
-			if result == 0 then
-				goto .bad
+			t0 = mem64[stack + frame.refresh]
+			if t0 ~= 0 then
+				a2 := result
+				a0 = mem64[state + defs.State.out_buf]
+				a1 = mem64[state + defs.State.out_len]
+				invoke graph._hash
+			else
+				a1 := result
+				a0 = mem64[item + graph.Unit.output]
+				invoke hash_file
+				if result == 0 then
+					goto .bad
+				end
 			end
 			a0 := stamp
 			addr_stack @a1, frame.data
-			a2 = 64
+			a2 = Record.SIZE
 			invoke graph._publish
 			if result == 0 then
 				goto .bad
 			end
+			t0 = mem64[stack + frame.refresh]
+			if t0 ~= 0 then
+				goto .reuse
+			end
 			t0 = mem64[build + defs.Graph.compiled]
 			t0 += 1
 			mem64[build + defs.Graph.compiled] = t0
+			goto .ok
+		.reuse:
+			t0 = mem64[build + defs.Graph.reused]
+			t0 += 1
+			mem64[build + defs.Graph.reused] = t0
 		.ok:
 			t0 = 2
 			mem64[item + graph.Unit.status] = t0
@@ -405,6 +490,7 @@ visit:
 		ret
 	end
 .hit: byte "hit: ", 0
+.refreshed: byte "refreshed provenance: ", 0
 .bypass: byte "miss (cache bypassed): ", 0
 .absent: byte "miss (no valid record): ", 0
 .changed: byte "miss (inputs or configuration changed): ", 0

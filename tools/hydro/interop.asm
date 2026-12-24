@@ -9143,8 +9143,18 @@ load_hydro_import:
 			s_buf := r0
 			s_len := r1
 
-			// Compute BLAKE3-256 digest of exact raw bytes for provenance
+			// The raw digest remains the provenance identity. Graph discovery also
+			// fingerprints the source retained by the import parser.
 			a0 = 32
+			t0 = mem64[state + defs.State.graph]
+			if t0 ~= 0 then
+				t1 = mem64[t0 + defs.Graph.nodes]
+				if t1 == 0 then
+					a0 = defs.SourceDigest.SIZE
+					mem64[t0 + defs.Graph.surface_start] = s_buf
+					mem64[state + defs.State.out_len] = t1
+				end
+			end
 			invoke sys.alloc
 			mem64[stack + frame.hptr] = r0
 			a0 := s_buf
@@ -9456,6 +9466,37 @@ load_hydro_import:
 							end
 						end
 						t0 += 1
+					end
+					// The token scan above sees clobbers even in discarded bodies.
+					t0 = mem64[state + defs.State.graph]
+					if t0 ~= 0 then
+						a0 = mem64[t0 + defs.Graph.surface_start]
+						if a0 ~= 0 then
+							t1 = 0
+							mem64[t0 + defs.Graph.surface_start] = t1
+							mem64[stack + frame.sv_scnt] = a0
+							a0 = 0
+							invoke sys.out_ch
+							a0 = mem64[stack + frame.sv_scnt]
+							a1 := s_buf
+							a1 += s_len
+							a1 -= a0
+							invoke sys.out_bytes
+							a0 = mem64[state + defs.State.root_node]
+							invoke parser.node_ptr
+							a0 := r0
+							a0 += defs.AstNode.flags
+							a1 = 4
+							invoke sys.out_bytes
+							a0 = mem64[state + defs.State.out_buf]
+							a1 = mem64[state + defs.State.out_len]
+							a2 = mem64[stack + frame.hptr]
+							a2 += defs.SourceDigest.interface_key
+							a3 = 32
+							invoke blake3.hash
+							t0 = 0
+							mem64[state + defs.State.out_len] = t0
+						end
 					end
 					a0 = mem64[stack + frame.sub_head]
 					invoke sema.collect_types

@@ -4235,9 +4235,26 @@ emit_provenance:
 			invoke sys.out_nl
 
 			// Prepare normalized std_dir, root_dir, and 8 KiB path scratch in arena
-			movi @a0, 4096
+			t0 = mem64[state + defs.State.graph]
+			if t0 ~= 0 then
+				r0 = mem64[t0 + defs.Graph.prov_scratch]
+				if r0 ~= 0 then
+					goto .have_scratch
+				end
+			end
+			movi @a0, 16384
 			invoke sys.alloc
+			t0 = mem64[state + defs.State.graph]
+			if t0 ~= 0 then
+				mem64[t0 + defs.Graph.prov_scratch] = r0
+			end
+		.have_scratch:
 			mem64[stack + frame.std_buf] = r0
+			t0 = 4096
+			r0 += t0
+			mem64[stack + frame.root_buf] = r0
+			r0 += t0
+			mem64[stack + frame.scratch] = r0
 			t0 = 0
 			mem64[stack + frame.std_len] = t0
 			a1 = mem64[state + defs.State.std_dir]
@@ -4247,9 +4264,6 @@ emit_provenance:
 				mem64[stack + frame.std_len] = r0
 			end
 
-			movi @a0, 4096
-			invoke sys.alloc
-			mem64[stack + frame.root_buf] = r0
 			t0 = 0
 			mem64[stack + frame.root_dlen] = t0
 			a1 = mem64[state + defs.State.src_path]
@@ -4268,11 +4282,11 @@ emit_provenance:
 				end
 			end
 
-			movi @a0, 8192
-			invoke sys.alloc
-			mem64[stack + frame.scratch] = r0
-
-			// Hash root .hydro source bytes
+			// A refresh uses the already verified module digest and version.
+			t0 = mem64[stack + frame.root_node]
+			if t0 == 0 then
+				goto .collect_inputs
+			end
 			a0 = mem64[state + defs.State.src_ptr]
 			a1 = mem64[state + defs.State.src_len]
 			if a0 ~= 0 then
@@ -4280,6 +4294,7 @@ emit_provenance:
 				invoke sys.hash_blake3
 			end
 
+		.collect_inputs:
 			// Collect root .hydro + all mod_cache entries into ProvEntry[1 + mod_cache_cnt]
 			s_cnt = mem64[state + defs.State.mod_cache_cnt]
 			s_cnt += 1
@@ -4301,11 +4316,18 @@ emit_provenance:
 			t0 = defs.MOD_KIND_HYDRO
 			mem32[s_arr + defs.ProvEntry.kind] = t0:32
 			a0 = mem64[stack + frame.root_node]
-			invoke parser.node_ptr
-			t0 = mem64[r0 + defs.AstNode.val]
+			if a0 == 0 then
+				t1 = mem64[state + defs.State.graph]
+				t1 = mem64[t1 + defs.Graph.refresh]
+				t0 = mem64[t1 + defs.ModCacheEntry.packed_ver]
+				t1 = mem64[t1 + defs.ModCacheEntry.hash_ptr]
+			else
+				invoke parser.node_ptr
+				t0 = mem64[r0 + defs.AstNode.val]
+				addr_stack @t1, frame.root_dig
+			end
 			mem64[s_arr + defs.ProvEntry.packed_ver] = t0
-			addr_stack @t0, frame.root_dig
-			mem64[s_arr + defs.ProvEntry.hash_ptr] = t0
+			mem64[s_arr + defs.ProvEntry.hash_ptr] = t1
 
 			// Entries 1..mod_cache_cnt: transitive .hydro and .asm imports (skip shadow-only probes)
 			s_cnt = 1

@@ -18,7 +18,11 @@ struct Unit, layout=c
 	kind: u64
 	status: u64
 	cursor: ptr
+	entry: ptr
+	generation: u64
 	key: u8[32]
+	code_key: u8[32]
+	surface: u8[32]
 end
 
 contract _clear
@@ -693,6 +697,19 @@ _prepare:
 			if a0 ~= 0 then
 				invoke sys.out_json_cstr
 			end
+			a0 = 0
+			invoke sys.out_ch
+			// Canonical provenance selects the first matching include directory.
+			left = mem64[state + defs.State.inc_len]
+			entry = mem64[state + defs.State.inc_dirs]
+			while left ~= 0 do
+				a0 = mem64[entry]
+				invoke sys.out_json_cstr
+				entry += 8
+				left -= 1
+			end
+			a0 = 0
+			invoke sys.out_ch
 			// Include transitive assembly contracts even when reached only by aliases.
 			left = mem64[state + defs.State.mod_cache_cnt]
 			entry = mem64[state + defs.State.mod_cache]
@@ -748,6 +765,7 @@ _prepare:
 			invoke _hash
 			while left ~= 0 do
 				item += Unit.SIZE
+				mem64[item + Unit.entry] = entry
 				t0 = mem64[entry + defs.ModCacheEntry.kind]
 				mem64[item + Unit.kind] = t0
 				t0 = mem64[entry + defs.ModCacheEntry.hash_ptr]
@@ -771,6 +789,8 @@ _prepare:
 					invoke _join
 					mem64[item + Unit.output] = result
 				else
+					t0 = 1
+					mem64[build + defs.Graph.has_assembly] = t0
 					a1 = mem64[build + defs.Graph.output]
 					invoke _relative
 					mem64[item + Unit.name] = result

@@ -123,7 +123,8 @@ end
     stamp = extra.stat()
     write(extra, extra.read_text().replace('22', '23'))
     os.utime(extra, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
-    assert 'compiled 3, reused 2' in run(*command)
+    log = run(*command)
+    assert 'compiled 1, reused 4' in log and log.count('refreshed provenance:') == 2, log
     warm = artifacts(plan)
     assert 'compiled 5, reused 0' in run(*command, '--no-cache')
     assert warm == artifacts(plan)
@@ -357,15 +358,35 @@ end
 ''')
     command = [HYDRO, 'build', main, '-o', binary, '--out-dir', plan.parent, '--plan', plan]
     for modifier, expression, value in [('noinline', '11', 11), ('noinline', '12', 12),
-                                        ('inline', '13', 13), ('inline', '14', 14),
-                                        ('noinline', 'popcnt64(7) as i64', 3)]:
+                                        ('noinline', 'popcnt64(7) as i64', 3),
+                                        ('inline', '13', 13), ('inline', '14', 14)]:
         write(leaf, f'region text\nexport {modifier} function value(): i64\n return {expression}\nend\nend\n')
         log = run(*command)
+        if value == 12:
+            assert 'compiled 1, reused 4' in log, log
+        if value in (3, 14):
+            assert 'compiled 5, reused 0' in log, log
         assert subprocess.run([binary]).returncode == len(branches) * value, log
         incremental = artifacts(plan), binary.read_bytes()
         assert 'compiled 0, reused 5' in run(*command)
         assert 'compiled 5, reused 0' in run(*command, '--no-cache')
         assert incremental == (artifacts(plan), binary.read_bytes()), log
+
+
+def check_include_provenance(root):
+    source = root / 'src/entry.hydro'
+    lib = root / 'vendor/pkg/lib.hydro'
+    out = root / 'out'
+    write(source, 'import "../vendor/pkg/lib.hydro" as lib\nexport const result: u64 = lib.value\n')
+    write(lib, 'export const value: u64 = 1\n')
+    command = [HYDRO, 'compile', source, '--graph', '--out-dir', out]
+    run(*command, '-I', lib.parent.parent, '-I', lib.parent)
+    first = (out / 'main.asm').read_bytes()
+    reordered = [*command, '-I', lib.parent, '-I', lib.parent.parent]
+    run(*reordered)
+    updated = (out / 'main.asm').read_bytes()
+    run(*reordered, '--no-cache')
+    assert first != updated == (out / 'main.asm').read_bytes()
 
 
 def check_wide_exports(root):
@@ -484,6 +505,7 @@ if __name__ == '__main__':
         check_default_cache(Path(directory))
         check_inputs(Path(directory))
         check_invalidation(Path(directory) / 'fanout')
+        check_include_provenance(Path(directory) / 'includes')
         check_wide_exports(Path(directory))
         check_shadow_contract(Path(directory))
         check_output_paths(Path(directory))
