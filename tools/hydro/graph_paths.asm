@@ -1,5 +1,7 @@
 // Compare existing files by identity and new destinations by parent identity
 // plus basename. Absolute paths, hard links and aliased directories all agree.
+import "std/os/fs.asm" as osfs
+
 struct Binding, layout=c
 	device: u64
 	inode: u64
@@ -73,6 +75,17 @@ _bind:
 			mem64[key + Binding.device] = result
 			mem64[key + Binding.inode] = second
 			mem64[key + Binding.name] = name
+			t0 = mem64[stack + frame.writing]
+			if t0 ~= 0 then
+				t0 = mem8[name]
+				if t0 == 0 then
+					a0 := path
+					invoke osfs.is_dir
+					if result ~= 0 then
+						goto .bad
+					end
+				end
+			end
 			a0 := name
 			invoke sys.strlen
 			a1 := result

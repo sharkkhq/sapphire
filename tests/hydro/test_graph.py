@@ -158,6 +158,49 @@ end
     assert 'abi.volatile, flags' not in (out / 'main.asm').read_text()
 
 
+def check_output_paths(root):
+    src = root / 'written'
+    tree = root / 'nested' / 'physical'
+    tree.mkdir(parents=True)
+    alias = root / 'link'
+    alias.symlink_to(tree, target_is_directory=True)
+    write(src / 'entry.hydro', '''import "lib.asm" as lib
+region text
+	export function answer(): i64
+		return lib.value()
+	end
+end
+''')
+    write(src / 'lib.asm', '''// hydro: function value(): i64
+contract value
+	inputs none
+	outputs abi.ret0
+	clobbers flags
+	stack_net 0
+end
+region text
+value:
+	do
+		let result @ abi.ret0
+		result = 42
+		ret
+	end
+end
+''')
+    command = [HYDRO, 'compile', src / 'entry.hydro', '--graph', '--out-dir', f'{alias}//', '-t', 'sysv_x64']
+    run(*command, '--plan', tree, success=False)
+    assert not (tree / 'main.asm').exists()
+    plan = root / 'written.json'
+    run(*command, '--plan', plan)
+    assert json.loads(plan.read_bytes())['modules'][0]['output'] == str(alias / 'main.asm')
+    write(tree / 'manual.asm', '''import "main.asm" as app
+import "../../written/lib.asm" as lib
+emit app.text
+emit lib.text
+''')
+    run(SAPPHIRE, 'build', tree / 'manual.asm', '-t', 'sysv_x64', '-o', tree / 'assembled')
+
+
 def check_inputs(root):
     src = root / 'project'
     lib = src / 'main.asm'
@@ -180,5 +223,6 @@ def check_inputs(root):
 with tempfile.TemporaryDirectory() as directory:
     check_inputs(Path(directory))
     check_shadow_contract(Path(directory))
+    check_output_paths(Path(directory))
     for abi in ('sysv_x64', 'aapcs64'):
         graph(Path(directory), abi)

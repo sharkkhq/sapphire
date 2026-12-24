@@ -242,8 +242,22 @@ configure:
 				goto .bad
 			end
 			a0 := dir
-			addr.near @a1, .slash
-			invoke _join
+			invoke sys.strlen
+			a1 := result
+			while a1 ~= 0 do
+				t0 := dir
+				t0 += a1
+				t0 = mem8[t0 - 1]
+				if t0 ~= '/' then
+					break
+				end
+				a1 -= 1
+			end
+			a0 := dir
+			invoke sys.out_bytes
+			a0 = '/'
+			invoke sys.out_ch
+			invoke _take
 			mem64[build + defs.Graph.directory] = result
 			a0 := result
 			addr.near @a1, .root
@@ -262,12 +276,6 @@ configure:
 			addr.near @a1, .slash
 			invoke _join
 			mem64[build + defs.Graph.cwd] = result
-			a0 := dir
-			invoke _absolute
-			a0 := result
-			addr.near @a1, .slash
-			invoke _join
-			mem64[build + defs.Graph.output] = result
 			a0 = mem64[state + defs.State.src_path]
 			invoke _absolute
 			path := result
@@ -470,6 +478,34 @@ _lock_tree:
 			if result ~= 0 then
 				goto .bad
 			end
+			// Relative assembly imports must be based on the physical directory,
+			// including when the caller reached it through a symlink.
+			a0 = 4096
+			invoke sys.alloc
+			cursor := result
+			a0 := dir
+			invoke osfs.chdir
+			if result ~= 0 then
+				goto .bad
+			end
+			a0 := cursor
+			a1 = 4096
+			invoke osfs.getcwd
+			dir := result
+			t0 = mem64[state + defs.State.graph]
+			a0 = mem64[t0 + defs.Graph.cwd]
+			invoke osfs.chdir
+			if result ~= 0 then
+				goto .bad
+			end
+			if dir <=s 0 then
+				goto .bad
+			end
+			a0 := cursor
+			addr.near @a1, .slash
+			invoke _join
+			t0 = mem64[state + defs.State.graph]
+			mem64[t0 + defs.Graph.output] = result
 			result = 1
 			goto .done
 		.bad:
@@ -478,6 +514,8 @@ _lock_tree:
 		end
 		ret
 	end
+
+.slash: byte "/", 0
 
 contract _publish
 	inputs state, abi.arg0, abi.arg1, abi.arg2

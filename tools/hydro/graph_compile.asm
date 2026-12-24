@@ -110,7 +110,10 @@ _generate:
 			invoke graph._clear
 			a0 = mem64[state + defs.State.root_node]
 			invoke codegen.module
-			if result ~= 0 then
+			a1 = mem64[state + defs.State.err_cnt]
+			if a1 ~= 0 then
+				result = 0
+			elseif result ~= 0 then
 				a0 = mem64[item + graph.Unit.output]
 				a1 = mem64[state + defs.State.out_buf]
 				a2 = mem64[state + defs.State.out_len]
