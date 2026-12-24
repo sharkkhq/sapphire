@@ -372,6 +372,7 @@ alias shadow_init                   = post.shadow_init
 alias shadow_update_dir             = post.shadow_update_directional
 alias shadow_update_spot            = post.shadow_update_spot
 alias shadow_record                 = post.shadow_record
+alias shadow_record_cascades        = post.shadow_record_cascades
 alias shadow_destroy                = post.shadow_destroy
 alias culler_init                   = post.culler_init
 alias culler_set_item               = post.culler_set_item

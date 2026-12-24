@@ -823,6 +823,26 @@ export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.
 		end
 	end
 	three.Scene.update_world_matrices(scene)
+	return _shadow_pass(sm, active, r, scene, ctx)
+end
+
+// Directional cascades use their fitted cameras even in scenes with spotlights.
+export function shadow_record_cascades(maps: *ShadowMap, count: u32, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	if maps == nil or count == 0 or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then return bt.ERR_INVALID end
+	for i in 0 ..< count do
+		local sm = &maps[i as usize]
+		if sm.dev as u64 ~= ctx.cmd.dev or sm.r32f_tex.handle.gen == 0 or sm.d32f_tex.handle.gen == 0 or sm.shadow_pipe.gen == 0 or sm.light_cam.proj_kind ~= three.CAM_ORTHOGRAPHIC then return bt.ERR_INVALID end
+	end
+	three.Scene.update_world_matrices(scene)
+	for i in 0 ..< count do
+		local sm = &maps[i as usize]
+		local rc = _shadow_pass(sm, sm, r, scene, ctx)
+		if rc ~= bt.OK then return rc end
+	end
+	return bt.OK
+end
+
+function _shadow_pass(sm: *ShadowMap, active: *ShadowMap, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
 	sm.last_draws = 0
 
 	local cmd = ctx.cmd

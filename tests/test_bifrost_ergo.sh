@@ -2049,6 +2049,8 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	if sc.node_set_instance_count(&st.scene, box_node, 12) ~= bt.OK then return 342 end
 	if st.scene:set_position(box_node, 1000.0, 0.0, 0.0) ~= bt.OK then return 337 end
 	if bf.barrier(&st.cmd, bt.BARRIER_GFX) ~= bt.OK then return 331 end
+	if post.shadow_record_cascades(&st.smap, 1, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 346 end
+	if st.scene.spot_texel ~= 0.0 or st.smap.last_draws == 0 then return 347 end
 	if post.shadow_record(&st.smap, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 332 end
 	if st.scene.spot_texel ~= 0.0078125 or st.scene.spot_vp.m[14] ~= -1.0 then return 338 end
 	if st.smap.light_cam.custom_view ~= 0 then return 343 end
