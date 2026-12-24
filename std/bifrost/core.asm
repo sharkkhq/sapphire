@@ -12,6 +12,7 @@ import "bindings.asm" as bindings
 import "caps.asm" as caps_q
 import "views.asm" as views
 import "transfers_ops.asm" as xfer
+import "program_bindings.asm" as pbind
 
 alias bind_programs = res.bind_programs
 alias format_info = res.format_info
@@ -40,6 +41,14 @@ alias blit_view = xfer.blit_view
 alias fill_buffer_view = xfer.fill_buffer_view
 alias clear_view = xfer.clear_view
 alias generate_view_mips = xfer.generate_view_mips
+alias validate_signature = pbind.validate_signature
+alias merge_signatures = pbind.merge_signatures
+alias compile_layout = pbind.compile_layout
+alias layouts_compatible = pbind.layouts_compatible
+alias write_bindings = pbind.write_bindings
+alias binding_table_view = pbind.binding_table_view
+alias set_table_in_flight = pbind.set_table_in_flight
+alias validate_table_for_use = pbind.validate_table_for_use
 alias _copy = res._copy
 alias linear_mip_total_bytes = res.linear_mip_total_bytes
 alias tex_mip_layout = textures.tex_mip_layout
@@ -490,6 +499,7 @@ contract cb_ops_1
 					emit_once caps_q.text
 					emit_once views.text
 					emit_once xfer.text
+					emit_once pbind.text
 
 				_zero:
 					do

@@ -1,0 +1,636 @@
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/caps.asm" as caps
+import "std/bifrost/views.asm" as views
+import "std/bifrost/drivers/textures.asm" as textures
+
+const MAX_COUNT: u64 = 0xffffffff
+const MAX_BYTES: u64 = 0xffffffffffffffff
+const BUFFER_STRIDE: u64 = 32
+
+type QueryCaps = function(*const bt.Device, *bt.Caps): i32
+
+region text
+
+function _fail(diag: *bt.ValidationDiag, status: i32, field: u32, requested: u64, limit: u64): i32
+	if diag ~= nil then diag.* = { status = status, field = field, requested = requested, limit = limit } end
+	return status
+end
+
+function _invalid(diag: *bt.ValidationDiag, field: u32, index: u32): i32
+	return _fail(diag, bt.ERR_INVALID, field, index as u64, 0)
+end
+
+function _max(a: u32, b: u32): u32
+	if a > b then return a end
+	return b
+end
+
+function _buffer(kind: u32): bool
+	return kind == bt.BIND_UNIFORM_BUF or kind == bt.BIND_STORAGE_BUF
+end
+
+// Runtime arrays occupy the tail of the reflected slot span in their region.
+function _length(sig: *const bt.ProgramSignature, decl: *const bt.BindingDecl): u32
+	if decl.array_len ~= 0 then return decl.array_len end
+	local bound = sig.tex_slots
+	if _buffer(decl.kind) then bound = sig.buf_slots end
+	if bound <= decl.slot then return 0 end
+	return bound - decl.slot
+end
+
+function _binding_ok(d: *const bt.BindingDecl, stages: u32): bool
+	if d.kind < bt.BIND_UNIFORM_BUF or d.kind > bt.BIND_COMBINED_TEX then return false end
+	if d.access < bt.ACCESS_READ or d.access > bt.ACCESS_READ_WRITE then return false end
+	if d.kind ~= bt.BIND_STORAGE_BUF and d.kind ~= bt.BIND_STORAGE_IMG and d.access ~= bt.ACCESS_READ then return false end
+	if d.stages == 0 or (d.stages & stages) ~= d.stages then return false end
+	if d.array_len == 0 and (d.flags & bt.BIND_FLG_RUNTIME_ARRAY) == 0 then return false end
+	if d.min_align ~= 0 and (d.min_align & (d.min_align - 1)) ~= 0 then return false end
+	if d.scalar_type > bt.SCALAR_VEC4_I32 then return false end
+	if _buffer(d.kind) then return d.shape == bt.SHAPE_RAW_BUF or d.shape == bt.SHAPE_STRUCT_BUF end
+	if d.kind == bt.BIND_SAMPLER then return d.shape == bt.SHAPE_SAMPLER end
+	return d.shape >= bt.SHAPE_TEX_1D and d.shape <= bt.SHAPE_TEX_CUBE_ARRAY
+end
+
+function _same_binding(a: *const bt.BindingDecl, b: *const bt.BindingDecl): bool
+	return a.kind == b.kind and a.shape == b.shape and a.scalar_type == b.scalar_type and a.array_len == b.array_len and a.flags == b.flags
+end
+
+function _overlap(a: u32, n: u32, b: u32, m: u32): bool
+	return a < b + m and b < a + n
+end
+
+function _same_uniform(a: *const bt.UniformDecl, b: *const bt.UniformDecl): bool
+	return a.base_word == b.base_word and a.word_count == b.word_count and a.scalar_type == b.scalar_type and a.flags == b.flags
+end
+
+function _location(entries: *const bt.StageIO, count: u32, location: u32): *const bt.StageIO
+	local i: u32 = 0
+	while i < count do
+		if entries[i].location == location then return &entries[i] end
+		i = i + 1
+	end
+	return nil
+end
+
+function _check_io(address: u64, count: u32, diag: *bt.ValidationDiag): i32
+	local entries = address as *const bt.StageIO
+	local i: u32 = 0
+	while i < count do
+		local loc = entries[i].location
+		if _location(entries, i, loc) ~= nil then return _invalid(diag, bt.DIAG_VARYING, loc) end
+		i = i + 1
+	end
+	return bt.OK
+end
+
+function _span(address: u64, count: u32, stride: usize): bool
+	return count == 0 or (address ~= 0 and address <= MAX_BYTES - (count as u64) * (stride as u64))
+end
+
+export function validate_signature(sig: *const bt.ProgramSignature, diag: *bt.ValidationDiag): i32
+	if sig == nil or sig.magic ~= bt.SIG_MAGIC or sig.version ~= bt.SIG_VERSION then return _invalid(diag, bt.DIAG_SIGNATURE, 0) end
+	if sig.stages == 0 or (sig.stages & bt.STAGE_ALL) ~= sig.stages then return _invalid(diag, bt.DIAG_STAGE, sig.stages) end
+	if not _span(sig.bindings_ptr, sig.binding_count, sizeof(bt.BindingDecl)) or not _span(sig.uniforms_ptr, sig.uniform_count, sizeof(bt.UniformDecl)) then return _invalid(diag, bt.DIAG_SIGNATURE, 0) end
+	if not _span(sig.inputs_ptr, sig.input_count, sizeof(bt.StageIO)) or not _span(sig.outputs_ptr, sig.output_count, sizeof(bt.StageIO)) then return _invalid(diag, bt.DIAG_VARYING, 0) end
+	local bindings = sig.bindings_ptr as *const bt.BindingDecl
+	local i: u32 = 0
+	while i < sig.binding_count do
+		local d = &bindings[i]
+		if not _binding_ok(d, sig.stages) then return _invalid(diag, bt.DIAG_BINDING, d.slot) end
+		local n = _max(1, _length(sig, d))
+		local extent = (d.slot as u64) + (n as u64)
+		if extent > MAX_COUNT then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_BINDING, extent, MAX_COUNT) end
+		local j: u32 = 0
+		while j < i do
+			local p = &bindings[j]
+			if _buffer(p.kind) == _buffer(d.kind) and _overlap(p.slot, _max(1, _length(sig, p)), d.slot, n) then
+				if p.slot ~= d.slot or not _same_binding(p, d) or p.access ~= d.access or p.min_bytes ~= d.min_bytes or p.min_align ~= d.min_align then return _invalid(diag, bt.DIAG_BINDING, d.slot) end
+			end
+			j = j + 1
+		end
+		i = i + 1
+	end
+	local uniforms = sig.uniforms_ptr as *const bt.UniformDecl
+	i = 0
+	while i < sig.uniform_count do
+		local u = &uniforms[i]
+		if u.word_count == 0 or u.stages == 0 or (u.stages & sig.stages) ~= u.stages then return _invalid(diag, bt.DIAG_UNIFORM, u.base_word) end
+		local last = (u.base_word as u64) + (u.word_count as u64)
+		if last > MAX_COUNT then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_UNIFORM, last, MAX_COUNT) end
+		local j: u32 = 0
+		while j < i do
+			local p = &uniforms[j]
+			if (p.stages & u.stages) ~= 0 and _overlap(p.base_word, p.word_count, u.base_word, u.word_count) and not _same_uniform(p, u) then return _invalid(diag, bt.DIAG_UNIFORM, u.base_word) end
+			j = j + 1
+		end
+		i = i + 1
+	end
+	local status = _check_io(sig.inputs_ptr, sig.input_count, diag)
+	if status ~= bt.OK then return status end
+	return _check_io(sig.outputs_ptr, sig.output_count, diag)
+end
+
+function _binding_at(a: *const bt.ProgramSignature, b: *const bt.ProgramSignature, index: u64): *const bt.BindingDecl
+	local list = a.bindings_ptr as *const bt.BindingDecl
+	if index < (a.binding_count as u64) then return &list[index] end
+	list = b.bindings_ptr as *const bt.BindingDecl
+	return &list[index - (a.binding_count as u64)]
+end
+
+function _uniform_at(a: *const bt.ProgramSignature, b: *const bt.ProgramSignature, index: u64): *const bt.UniformDecl
+	local list = a.uniforms_ptr as *const bt.UniformDecl
+	if index < (a.uniform_count as u64) then return &list[index] end
+	list = b.uniforms_ptr as *const bt.UniformDecl
+	return &list[index - (a.uniform_count as u64)]
+end
+
+// Walk the concatenated declarations twice: count/check first, then publish in first-use order.
+function _merge(a: *const bt.ProgramSignature, b: *const bt.ProgramSignature, result: *bt.ProgramSignature, bindings: *bt.BindingDecl, uniforms: *bt.UniformDecl, diag: *bt.ValidationDiag): i32
+	local count = (a.binding_count as u64) + (b.binding_count as u64)
+	local i: u64 = 0
+	result.binding_count = 0
+	result.uniform_count = 0
+	while i < count do
+		local d = _binding_at(a, b, i)
+		local merged: bt.BindingDecl = d.*
+		local j: u64 = 0
+		while j < count do
+			local p = _binding_at(a, b, j)
+			if _buffer(p.kind) == _buffer(d.kind) then
+				if p.slot == d.slot then
+					if j < i then break end
+					if not _same_binding(p, d) then return _invalid(diag, bt.DIAG_BINDING, d.slot) end
+					merged.stages = merged.stages | p.stages
+					merged.access = merged.access | p.access
+					merged.min_bytes = _max(merged.min_bytes, p.min_bytes)
+					merged.min_align = _max(merged.min_align, p.min_align)
+				elseif _overlap(p.slot, _max(1, _length(result, p)), d.slot, _max(1, _length(result, d))) then
+					return _invalid(diag, bt.DIAG_BINDING, d.slot)
+				end
+			end
+			j = j + 1
+		end
+		if j == count then
+			if result.binding_count == 0xffffffff then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_CAPACITY, count, MAX_COUNT) end
+			if bindings ~= nil then bindings[result.binding_count] = merged end
+			result.binding_count = result.binding_count + 1
+		end
+		i = i + 1
+	end
+	count = (a.uniform_count as u64) + (b.uniform_count as u64)
+	i = 0
+	while i < count do
+		local u = _uniform_at(a, b, i)
+		local merged: bt.UniformDecl = u.*
+		local j: u64 = 0
+		while j < count do
+			local p = _uniform_at(a, b, j)
+			if _overlap(p.base_word, p.word_count, u.base_word, u.word_count) then
+				if not _same_uniform(p, u) then return _invalid(diag, bt.DIAG_UNIFORM, u.base_word) end
+				if j < i then break end
+				merged.stages = merged.stages | p.stages
+			end
+			j = j + 1
+		end
+		if j == count then
+			if result.uniform_count == 0xffffffff then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_CAPACITY, count, MAX_COUNT) end
+			if uniforms ~= nil then uniforms[result.uniform_count] = merged end
+			result.uniform_count = result.uniform_count + 1
+		end
+		i = i + 1
+	end
+	return bt.OK
+end
+
+// Output arrays must be disjoint from borrowed inputs. Nil denotes zero capacity.
+export function merge_signatures(vs_sig: *const bt.ProgramSignature, fs_sig: *const bt.ProgramSignature, out_bindings: *bt.BindingDecl, bindings_cap: u32, out_uniforms: *bt.UniformDecl, uniforms_cap: u32, out_sig: *bt.ProgramSignature, diag: *bt.ValidationDiag): i32
+	local status = validate_signature(vs_sig, diag)
+	if status ~= bt.OK then return status end
+	status = validate_signature(fs_sig, diag)
+	if status ~= bt.OK then return status end
+	if out_sig == nil then return _invalid(diag, bt.DIAG_SIGNATURE, 0) end
+	if vs_sig.stages ~= bt.STAGE_VERTEX or fs_sig.stages ~= bt.STAGE_FRAGMENT then return _invalid(diag, bt.DIAG_STAGE, vs_sig.stages | fs_sig.stages) end
+	local inputs = fs_sig.inputs_ptr as *const bt.StageIO
+	local i: u32 = 0
+	while i < fs_sig.input_count do
+		local item = &inputs[i]
+		local src = _location(vs_sig.outputs_ptr as *const bt.StageIO, vs_sig.output_count, item.location)
+		if src == nil or src.components ~= item.components or (src.format ~= 0 and item.format ~= 0 and src.format ~= item.format) then return _invalid(diag, bt.DIAG_VARYING, item.location) end
+		i = i + 1
+	end
+	local result: bt.ProgramSignature = vs_sig.*
+	result.stages = bt.STAGE_ALL_GFX
+	result.flags = result.flags | fs_sig.flags
+	result.bindings_ptr = out_bindings as u64
+	result.uniforms_ptr = out_uniforms as u64
+	result.outputs_ptr = fs_sig.outputs_ptr
+	result.output_count = fs_sig.output_count
+	result.required_ops = result.required_ops | fs_sig.required_ops
+	result.push_bytes = _max(result.push_bytes, fs_sig.push_bytes)
+	result.buf_slots = _max(result.buf_slots, fs_sig.buf_slots)
+	result.tex_slots = _max(result.tex_slots, fs_sig.tex_slots)
+	status = _merge(vs_sig, fs_sig, &result, nil, nil, diag)
+	if status ~= bt.OK then return status end
+	if result.binding_count > bindings_cap or not _span(result.bindings_ptr, result.binding_count, sizeof(bt.BindingDecl)) then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_CAPACITY, result.binding_count as u64, bindings_cap as u64) end
+	if result.uniform_count > uniforms_cap or not _span(result.uniforms_ptr, result.uniform_count, sizeof(bt.UniformDecl)) then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_CAPACITY, result.uniform_count as u64, uniforms_cap as u64) end
+	status = _merge(vs_sig, fs_sig, &result, out_bindings, out_uniforms, diag)
+	if status ~= bt.OK then return status end
+	out_sig.* = result
+	return bt.OK
+end
+
+function _features(d: *const bt.BindingDecl): u32
+	local bits: u32 = 0
+	if d.array_len > 1 then bits = bt.BCAP_FIXED_ARRAY end
+	if (d.flags & bt.BIND_FLG_RUNTIME_ARRAY) ~= 0 then bits = bits | bt.BCAP_RUNTIME_ARRAY end
+	if (d.flags & bt.BIND_FLG_NONUNIFORM) ~= 0 then bits = bits | bt.BCAP_NONUNIFORM_IDX end
+	if (d.flags & bt.BIND_FLG_PARTIAL) ~= 0 then bits = bits | bt.BCAP_PARTIAL_BIND end
+	if (d.flags & bt.BIND_FLG_RESIDENT_HANDLE) ~= 0 then bits = bits | bt.BCAP_RESIDENT_HANDLE end
+	return bits
+end
+
+// The ABI stores ten binding words and five uniform words followed by padding.
+function _words(layout: *bt.BindingLayout, words: *const u32, count: u32)
+	local lo = layout.struct_hash_lo
+	local hi = layout.struct_hash_hi
+	local i: u32 = 0
+	while i < count do
+		local word = words[i] as u64
+		lo = (lo ^ word) * 0x100000001b3
+		hi = (hi + word + (lo >> 32)) * 0x9e3779b185ebca87
+		i = i + 1
+	end
+	layout.struct_hash_lo = lo
+	layout.struct_hash_hi = hi
+end
+
+function _find(sig: *const bt.ProgramSignature, count: u32, slot: u32, kind: u32): *const bt.BindingDecl
+	local list = sig.bindings_ptr as *const bt.BindingDecl
+	local i: u32 = 0
+	while i < count do
+		if list[i].slot == slot and list[i].kind == kind then return &list[i] end
+		i = i + 1
+	end
+	return nil
+end
+
+function _unsupported(diag: *bt.ValidationDiag, field: u32, requested: u32, limit: u32): i32
+	return _fail(diag, bt.ERR_UNSUPPORTED, field, requested as u64, limit as u64)
+end
+
+// Slot maxima are exclusive. Counts exclude holes; physical sizes include them.
+function _layout(dev: *const bt.Device, lim: *const bt.Limits, sig: *const bt.ProgramSignature, result: *bt.BindingLayout, diag: *bt.ValidationDiag): i32
+	local status = validate_signature(sig, diag)
+	if status ~= bt.OK then return status end
+	local stride = textures.binding_stride(dev)
+	if stride == 0 or stride > MAX_COUNT then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_LAYOUT, stride, MAX_COUNT) end
+	result.* = {
+		magic = bt.SIG_MAGIC, version = bt.SIG_VERSION, dev_kind = dev.kind,
+		mode = bt.LAYOUT_FAST_INLINE, stages = sig.stages, push_bytes = sig.push_bytes,
+		table_align = 32, _priv_tex_stride = stride as u32, sig_ptr = sig as u64,
+		struct_hash_lo = 0xcbf29ce484222325, struct_hash_hi = 0x6a09e667f3bcc909,
+		..0
+	}
+	local total: u64 = 0
+	local needed: u32 = 0
+	local bindings = sig.bindings_ptr as *const bt.BindingDecl
+	local i: u32 = 0
+	while i < sig.binding_count do
+		local d = &bindings[i]
+		_words(result, d as *const u32, 10)
+		if _find(sig, i, d.slot, d.kind) == nil then
+			needed = needed | _features(d)
+			local n = _length(sig, d)
+			if n == 0 then return _invalid(diag, bt.DIAG_RANGE, d.slot) end
+			total = total + (n as u64)
+			if total > MAX_COUNT then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_CAPACITY, total, MAX_COUNT) end
+			if _buffer(d.kind) then
+				result.buf_count = result.buf_count + n
+				result.max_buf_slot = _max(result.max_buf_slot, d.slot + n)
+			else
+				result.max_tex_slot = _max(result.max_tex_slot, d.slot + n)
+				if d.kind == bt.BIND_STORAGE_IMG then
+					result.img_count = result.img_count + n
+				elseif d.kind == bt.BIND_SAMPLER then
+					result.sampler_count = result.sampler_count + n
+				else
+					result.tex_count = result.tex_count + n
+				end
+			end
+		end
+		i = i + 1
+	end
+	local uniforms = sig.uniforms_ptr as *const bt.UniformDecl
+	i = 0
+	while i < sig.uniform_count do
+		_words(result, (&uniforms[i]) as *const u32, 5)
+		i = i + 1
+	end
+	result.binding_count = total as u32
+	local compute = (sig.stages & bt.STAGE_COMPUTE) ~= 0
+	if compute and (result.buf_count > 4 or (result.buf_count > 3 and (result.tex_count > 0 or result.img_count > 0))) then
+		needed = needed | bt.BCAP_COMPUTE_TABLE
+		result.mode = bt.LAYOUT_TABLE
+	end
+	if lim ~= nil then
+		if (sig.stages & lim.shader_stages) ~= sig.stages then return _unsupported(diag, bt.DIAG_STAGE, sig.stages, lim.shader_stages) end
+		if (sig.required_ops & lim.shader_ops) ~= sig.required_ops then return _unsupported(diag, bt.DIAG_SHADER_OP, sig.required_ops, lim.shader_ops) end
+		if sig.push_bytes > lim.max_push_bytes then return _unsupported(diag, bt.DIAG_UNIFORM, sig.push_bytes, lim.max_push_bytes) end
+		if compute and result.buf_count > lim.max_compute_bufs then return _unsupported(diag, bt.DIAG_BINDING, result.buf_count, lim.max_compute_bufs) end
+		if result.tex_count > lim.max_sampled_textures then return _unsupported(diag, bt.DIAG_BINDING, result.tex_count, lim.max_sampled_textures) end
+		if result.img_count > lim.max_storage_images then return _unsupported(diag, bt.DIAG_BINDING, result.img_count, lim.max_storage_images) end
+		if result.sampler_count > lim.max_samplers then return _unsupported(diag, bt.DIAG_BINDING, result.sampler_count, lim.max_samplers) end
+		if result.binding_count > lim.max_bindings then return _unsupported(diag, bt.DIAG_CAPACITY, result.binding_count, lim.max_bindings) end
+		if (needed & lim.binding_caps) ~= needed then return _unsupported(diag, bt.DIAG_CAPS, needed, lim.binding_caps) end
+	end
+	local offset = (result.max_buf_slot as u64) * BUFFER_STRIDE
+	if offset > MAX_COUNT then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_LAYOUT, offset, MAX_COUNT) end
+	result.tex_region_off = offset as u32
+	result.img_region_off = offset as u32
+	result.table_bytes = offset + (result.max_tex_slot as u64) * stride
+	return bt.OK
+end
+
+// The caller retains the immutable signature and its arrays for the layout lifetime.
+export function compile_layout(dev: *const bt.Device, dev_caps: *const bt.Caps, sig: *const bt.ProgramSignature, out_layout: *bt.BindingLayout, diag: *bt.ValidationDiag): i32
+	if dev == nil or dev_caps == nil or dev.kind ~= dev_caps.kind then return _invalid(diag, bt.DIAG_CAPS, 0) end
+	if out_layout == nil then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	local lim: bt.Limits = { ..0 }
+	local status = caps.limits(dev_caps, &lim)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_CAPS, dev.kind as u64, 0) end
+	local result: bt.BindingLayout
+	status = _layout(dev, &lim, sig, &result, diag)
+	if status ~= bt.OK then return status end
+	out_layout.* = result
+	return bt.OK
+end
+
+function _valid_layout(layout: *const bt.BindingLayout): bool
+	return layout ~= nil and layout.magic == bt.SIG_MAGIC and layout.version == bt.SIG_VERSION and (layout.mode == bt.LAYOUT_FAST_INLINE or layout.mode == bt.LAYOUT_TABLE)
+end
+
+export function layouts_compatible(a: *const bt.BindingLayout, b: *const bt.BindingLayout): u32
+	if not _valid_layout(a) or not _valid_layout(b) then return 0 end
+	if a.dev_kind ~= b.dev_kind or a.mode ~= b.mode or a.stages ~= b.stages or a.push_bytes ~= b.push_bytes then return 0 end
+	if a.binding_count ~= b.binding_count or a.buf_count ~= b.buf_count or a.tex_count ~= b.tex_count or a.img_count ~= b.img_count or a.sampler_count ~= b.sampler_count then return 0 end
+	if a.table_align ~= b.table_align or a.table_bytes ~= b.table_bytes or a.buf_region_off ~= b.buf_region_off or a.tex_region_off ~= b.tex_region_off or a.img_region_off ~= b.img_region_off then return 0 end
+	if a._priv_tex_stride ~= b._priv_tex_stride or a.max_buf_slot ~= b.max_buf_slot or a.max_tex_slot ~= b.max_tex_slot then return 0 end
+	if a.struct_hash_lo ~= b.struct_hash_lo or a.struct_hash_hi ~= b.struct_hash_hi then return 0 end
+	if a.sig_ptr == 0 or b.sig_ptr == 0 then return 1 end
+	local left = a.sig_ptr as *const bt.ProgramSignature
+	local right = b.sig_ptr as *const bt.ProgramSignature
+	if left.binding_count ~= right.binding_count or left.uniform_count ~= right.uniform_count then return 0 end
+	local x = left.bindings_ptr as *const bt.BindingDecl
+	local y = right.bindings_ptr as *const bt.BindingDecl
+	if left.binding_count > 0 and (x == nil or y == nil) then return 0 end
+	local i: u32 = 0
+	while i < left.binding_count do
+		if not _same_binding(&x[i], &y[i]) or x[i].slot ~= y[i].slot or x[i].access ~= y[i].access or x[i].stages ~= y[i].stages or x[i].min_bytes ~= y[i].min_bytes or x[i].min_align ~= y[i].min_align then return 0 end
+		i = i + 1
+	end
+	local u = left.uniforms_ptr as *const bt.UniformDecl
+	local v = right.uniforms_ptr as *const bt.UniformDecl
+	if left.uniform_count > 0 and (u == nil or v == nil) then return 0 end
+	i = 0
+	while i < left.uniform_count do
+		if not _same_uniform(&u[i], &v[i]) or u[i].stages ~= v[i].stages then return 0 end
+		i = i + 1
+	end
+	return 1
+end
+
+function _owner(dev: *const bt.Device, handle: *const bt.Handle, kind: u32, diag: *bt.ValidationDiag): i32
+	local packed = (handle.id as u64) | ((handle.gen as u64) << 32)
+	local status = textures.check_owner_handle(dev, packed, kind)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_HANDLE, packed, kind as u64) end
+	return bt.OK
+end
+
+function _check_buffer(dev: *const bt.Device, item: *const bt.BindingItem, d: *const bt.BindingDecl, diag: *bt.ValidationDiag): i32
+	local view = item.resource_ptr as *const bt.BufferView
+	local status = _owner(dev, &view.owner, bt.RES_BUFFER, diag)
+	if status ~= bt.OK then return status end
+	local usage: u32 = bt.BUF_USAGE_STORAGE
+	if d.kind == bt.BIND_UNIFORM_BUF then usage = bt.BUF_USAGE_UNIFORM end
+	if (view.usage & usage) == 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_USAGE, view.usage as u64, usage as u64) end
+	if view.gpu_va == 0 and view.cpu_va == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
+	if dev.kind == bt.BACKEND_CPU and view.cpu_va == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
+	if dev.kind == bt.BACKEND_AMD and view.gpu_va == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
+	local offset = item.aux_ptr
+	if offset ~= 0 and (d.flags & bt.BIND_FLG_DYNAMIC_OFFSET) == 0 then return _invalid(diag, bt.DIAG_RANGE, item.slot) end
+	if offset >= view.byte_size or view.byte_size - offset < (d.min_bytes as u64) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SIZE, view.byte_size, d.min_bytes as u64) end
+	local last = MAX_BYTES - view.byte_size
+	if view.byte_offset > last or view.gpu_va > last or view.cpu_va > last then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_RANGE, view.byte_size, last) end
+	local mask = (_max(1, d.min_align) - 1) as u64
+	if view.align < d.min_align or ((view.gpu_va | view.cpu_va | offset) & mask) ~= 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ALIGN, view.align as u64, d.min_align as u64) end
+	return bt.OK
+end
+
+function _device_caps(dev: *const bt.Device, out: *bt.Caps, diag: *bt.ValidationDiag): i32
+	local ops = dev.ops as *const bt.DriverOps
+	if ops == nil or ops.caps == 0 then return _invalid(diag, bt.DIAG_CAPS, dev.kind) end
+	local query = ops.caps as QueryCaps
+	local status = query(dev, out)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_CAPS, dev.kind as u64, 0) end
+	if out.kind ~= dev.kind then return _invalid(diag, bt.DIAG_CAPS, out.kind) end
+	return bt.OK
+end
+
+// Use the same encoder for the scratch preflight and publication. No driver
+// descriptor bytes are interpreted here, including CPU remaining-slot metadata.
+function _descriptor(dev: *const bt.Device, item: *const bt.BindingItem, dst: *bt.Buffer, remaining: u32, diag: *bt.ValidationDiag): i32
+	local status: i32 = bt.OK
+	if item.kind == bt.BIND_SAMPLER then
+		local words = dst.cpu_va as *u32
+		status = views.encode_sampler(item.resource_ptr as *const bt.SamplerDesc, &words[0], &words[1])
+	else
+		local view = item.resource_ptr as *const bt.TextureView
+		local raw: bt.TextureView = view.*
+		if dev.kind == bt.BACKEND_AMD and item.kind == bt.BIND_STORAGE_IMG then
+			if raw.format == bt.FMT_RGBA8 or raw.format == bt.FMT_R32F then raw.format = bt.FMT_R32U end
+		end
+		local entry: bt.ViewBinding = { view = (&raw) as u64, sampler = item.aux_ptr, ..0 }
+		status = views.write_view_table(dev, dst, &entry, 1)
+		if status == bt.OK then status = textures.finalize_table_slot(dev, dst, remaining) end
+	end
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_BINDING, item.slot as u64, 0) end
+	return bt.OK
+end
+
+function _check_texture(dev: *const bt.Device, device_caps: *const bt.Caps, item: *const bt.BindingItem, decl: *const bt.BindingDecl, diag: *bt.ValidationDiag): i32
+	if item.kind == bt.BIND_SAMPLER then return views.validate_sampler(device_caps, item.resource_ptr as *const bt.SamplerDesc, diag) end
+	local view = item.resource_ptr as *const bt.TextureView
+	local status = _owner(dev, &view.owner, bt.RES_TEXTURE, diag)
+	if status ~= bt.OK then return status end
+	if view.dim ~= decl.shape - bt.SHAPE_TEX_1D + bt.TEX_DIM_1D then return _invalid(diag, bt.DIAG_DIM, view.dim) end
+	local usage = textures.format_usage(device_caps, view.format)
+	local required: u32 = bt.USAGE_SAMPLE
+	if item.kind == bt.BIND_STORAGE_IMG then
+		required = bt.USAGE_STORAGE | bt.USAGE_MIP_WRITE
+		if dev.kind == bt.BACKEND_AMD and view.format ~= bt.FMT_R32U and view.format ~= bt.FMT_R32F and view.format ~= bt.FMT_RGBA8 and view.format ~= bt.FMT_RGBA32F then return _unsupported(diag, bt.DIAG_FORMAT, view.format, 0) end
+	end
+	if (usage & required) == 0 then return _unsupported(diag, bt.DIAG_USAGE, usage, required) end
+	if item.aux_ptr ~= 0 then
+		status = views.validate_sampler(device_caps, item.aux_ptr as *const bt.SamplerDesc, diag)
+		if status ~= bt.OK then return status end
+	end
+	return bt.OK
+end
+
+function _preflight(dev: *const bt.Device, layout: *const bt.BindingLayout, items: *const bt.BindingItem, count: u32, diag: *bt.ValidationDiag): i32
+	local sig = layout.sig_ptr as *const bt.ProgramSignature
+	local device_caps: bt.Caps = { ..0 }
+	local scratch: [6]u64
+	local dst: bt.Buffer = { cpu_va = (&scratch[0]) as u64, size = sizeof([6]u64) as u64, ..0 }
+	local i: u32 = 0
+	while i < count do
+		local item = &items[i]
+		local d = _find(sig, sig.binding_count, item.slot, item.kind)
+		if d == nil or item.resource_ptr == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
+		local n = _length(sig, d)
+		if item.array_index >= n then return _fail(diag, bt.ERR_INVALID, bt.DIAG_RANGE, item.array_index as u64, n as u64) end
+		local j: u32 = 0
+		while j < i do
+			if items[j].slot == item.slot and items[j].array_index == item.array_index and _buffer(items[j].kind) == _buffer(item.kind) then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
+			j = j + 1
+		end
+		local status: i32 = bt.OK
+		if _buffer(item.kind) then
+			status = _check_buffer(dev, item, d, diag)
+		else
+			if device_caps.kind == 0 then
+				status = _device_caps(dev, &device_caps, diag)
+				if status ~= bt.OK then return status end
+			end
+			status = _check_texture(dev, &device_caps, item, d, diag)
+			if status ~= bt.OK then return status end
+			status = _descriptor(dev, item, &dst, layout.max_tex_slot - item.slot - item.array_index, diag)
+		end
+		if status ~= bt.OK then return status end
+		i = i + 1
+	end
+	// Unique, in-range assignments make cardinality sufficient even for large arrays.
+	local list = sig.bindings_ptr as *const bt.BindingDecl
+	i = 0
+	while i < sig.binding_count do
+		local d = &list[i]
+		if (d.flags & bt.BIND_FLG_PARTIAL) == 0 then
+			local bound: u32 = 0
+			local j: u32 = 0
+			while j < count do
+				if items[j].slot == d.slot and items[j].kind == d.kind then bound = bound + 1 end
+				j = j + 1
+			end
+			if bound ~= _length(sig, d) then return _invalid(diag, bt.DIAG_BINDING, d.slot) end
+		end
+		i = i + 1
+	end
+	return bt.OK
+end
+
+function _adjust(address: u64, offset: u64): u64
+	if address == 0 then return 0 end
+	return address + offset
+end
+
+// All borrowed inputs and owner generations must stay stable and disjoint from
+// the destination for both passes. Publication never allocates a shadow table.
+export function write_bindings(dev: *const bt.Device, layout: *const bt.BindingLayout, storage: *const bt.Buffer, items: *const bt.BindingItem, item_count: u32, out_table: *bt.BindingTable, diag: *bt.ValidationDiag): i32
+	if dev == nil or storage == nil or out_table == nil or not _valid_layout(layout) or layout.dev_kind ~= dev.kind then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	if (out_table.flags & bt.BTABLE_FLG_IN_FLIGHT) ~= 0 then return _fail(diag, bt.ERR_BUSY, bt.DIAG_GENERATION, out_table.gen as u64, 0) end
+	if not _span(items as u64, item_count, sizeof(bt.BindingItem)) then return _invalid(diag, bt.DIAG_BINDING, 0) end
+	local status = _owner(dev, &storage.handle, bt.RES_BUFFER, diag)
+	if status ~= bt.OK then return status end
+	local check: bt.BindingLayout
+	status = _layout(dev, nil, layout.sig_ptr as *const bt.ProgramSignature, &check, diag)
+	if status ~= bt.OK then return status end
+	if layouts_compatible(layout, &check) == 0 then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	local size = layout.table_bytes
+	if storage.size < size then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_CAPACITY, size, storage.size) end
+	if storage.cpu_va == 0 or ((storage.cpu_va | storage.gpu_va) & ((layout.table_align as u64) - 1)) ~= 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ALIGN, storage.cpu_va, layout.table_align as u64) end
+	local last = MAX_BYTES - size
+	if storage.cpu_va > last or storage.gpu_va > last or storage.offset > last then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_RANGE, size, last) end
+	status = _preflight(dev, layout, items, item_count, diag)
+	if status ~= bt.OK then return status end
+	local words = storage.cpu_va as *u64
+	local pos: u64 = 0
+	while pos < (size >> 3) do
+		words[pos] = 0
+		pos = pos + 1
+	end
+	local i: u32 = 0
+	while i < item_count do
+		local item = &items[i]
+		local slot = item.slot + item.array_index
+		if _buffer(item.kind) then
+			local view = item.resource_ptr as *const bt.BufferView
+			local base = ((layout.buf_region_off as u64) + (slot as u64) * BUFFER_STRIDE) >> 3
+			words[base] = _adjust(view.gpu_va, item.aux_ptr)
+			words[base + 1] = _adjust(view.cpu_va, item.aux_ptr)
+			words[base + 2] = view.byte_size - item.aux_ptr
+			words[base + 3] = item.flags as u64
+		else
+			local stride = layout._priv_tex_stride as u64
+			local offset = (layout.tex_region_off as u64) + (slot as u64) * stride
+			local dst: bt.Buffer = { gpu_va = _adjust(storage.gpu_va, offset), cpu_va = storage.cpu_va + offset, size = stride, offset = storage.offset + offset, mem = storage.mem, ..0 }
+			status = _descriptor(dev, item, &dst, layout.max_tex_slot - slot, diag)
+			if status ~= bt.OK then return status end
+		end
+		i = i + 1
+	end
+	local gen = out_table.gen + 1
+	if gen == 0 then gen = 1 end
+	out_table.* = {
+		magic = bt.SIG_MAGIC, version = bt.SIG_VERSION, dev_kind = dev.kind, gen = gen,
+		layout_ptr = layout as u64, gpu_va = storage.gpu_va, cpu_va = storage.cpu_va,
+		byte_size = size, owner = storage.handle, mode = layout.mode,
+		buf_count = layout.buf_count, tex_count = layout.tex_count, img_count = layout.img_count,
+		active_count = item_count, buf_region_off = layout.buf_region_off, tex_region_off = layout.tex_region_off,
+		struct_hash_lo = layout.struct_hash_lo, struct_hash_hi = layout.struct_hash_hi, ..0
+	}
+	return bt.OK
+end
+
+function _valid_table(table: *const bt.BindingTable): bool
+	return table ~= nil and table.magic == bt.SIG_MAGIC and table.version == bt.SIG_VERSION and table.gen ~= 0
+end
+
+export function binding_table_view(table: *const bt.BindingTable, active_count: u32, dynamic_offset: u64, out_view: *bt.BindingTable, diag: *bt.ValidationDiag): i32
+	if not _valid_table(table) or out_view == nil then return _invalid(diag, bt.DIAG_GENERATION, 0) end
+	if active_count > table.active_count then return _fail(diag, bt.ERR_INVALID, bt.DIAG_CAPACITY, active_count as u64, table.active_count as u64) end
+	if (dynamic_offset & 15) ~= 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ALIGN, dynamic_offset, 16) end
+	if dynamic_offset > table.byte_size or (dynamic_offset == table.byte_size and active_count ~= 0) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_RANGE, dynamic_offset, table.byte_size) end
+	local result: bt.BindingTable = table.*
+	result.active_count = active_count
+	result.dynamic_offset = dynamic_offset
+	result.flags = (result.flags | bt.BTABLE_FLG_SUBVIEW) & ~bt.BTABLE_FLG_HAS_DYN
+	if dynamic_offset ~= 0 then result.flags = result.flags | bt.BTABLE_FLG_HAS_DYN end
+	out_view.* = result
+	return bt.OK
+end
+
+export function set_table_in_flight(table: *bt.BindingTable, in_flight: u32): i32
+	if not _valid_table(table) then return bt.ERR_INVALID end
+	if in_flight ~= 0 then
+		table.flags = table.flags | bt.BTABLE_FLG_IN_FLIGHT
+	else
+		table.flags = table.flags & ~bt.BTABLE_FLG_IN_FLIGHT
+	end
+	return bt.OK
+end
+
+export function validate_table_for_use(dev: *const bt.Device, table: *const bt.BindingTable, expected_layout: *const bt.BindingLayout, diag: *bt.ValidationDiag): i32
+	if not _valid_table(table) then return _invalid(diag, bt.DIAG_GENERATION, 0) end
+	if dev == nil or dev.kind ~= table.dev_kind then return _invalid(diag, bt.DIAG_LAYOUT, table.dev_kind) end
+	local status = _owner(dev, &table.owner, bt.RES_BUFFER, diag)
+	if status ~= bt.OK then return status end
+	local layout = table.layout_ptr as *const bt.BindingLayout
+	if not _valid_layout(layout) or layout.dev_kind ~= table.dev_kind or layout.mode ~= table.mode then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	if table.struct_hash_lo ~= layout.struct_hash_lo or table.struct_hash_hi ~= layout.struct_hash_hi or table.byte_size ~= layout.table_bytes or table.active_count > layout.binding_count then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	if expected_layout ~= nil and layouts_compatible(layout, expected_layout) == 0 then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	return bt.OK
+end
+
+end

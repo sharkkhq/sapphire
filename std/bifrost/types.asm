@@ -794,13 +794,15 @@ struct Draw, layout=c
 	push_bytes: u32
 	first_index: u32
 	tex_table_va: u64
+	bindings: u64 // *const BindingTable (0 = direct tex_table_va fast path)
 end
-assert Draw.SIZE == 80
+assert Draw.SIZE == 88
 assert Draw.vb_va == 8
 assert Draw.count == 28
 assert Draw.push_ptr == 56
 assert Draw.first_index == 68
 assert Draw.tex_table_va == 72
+assert Draw.bindings == 80
 
 // Exact 20-byte hardware indirect indexed draw command (AMD/Intel/NVIDIA/Vulkan/D3D12 native)
 struct IndirectDrawCmd, layout=c
@@ -826,13 +828,15 @@ struct IndirectDraw, layout=c
 	tex_table_va: u64
 	vb_stride: u32
 	_pad0: u32
+	bindings: u64 // *const BindingTable (0 = direct tex_table_va fast path)
 end
-assert IndirectDraw.SIZE == 72
+assert IndirectDraw.SIZE == 80
 assert IndirectDraw.args_va == 8
 assert IndirectDraw.ib_va == 32
 assert IndirectDraw.vb_va == 48
 assert IndirectDraw.tex_table_va == 56
 assert IndirectDraw.vb_stride == 64
+assert IndirectDraw.bindings == 72
 
 // Compute dispatch descriptor (80 bytes; optional inline pipeline & push constants)
 struct Dispatch, layout=c
@@ -846,12 +850,14 @@ struct Dispatch, layout=c
 	push_bytes: u32
 	_pad0: u32
 	unif_va: u64
+	bindings: u64 // *const BindingTable (0 = direct buf_va[0..3] fast path)
 end
-assert Dispatch.SIZE == 80
+assert Dispatch.SIZE == 88
 assert Dispatch.buf_va == 8
 assert Dispatch.gx == 40
 assert Dispatch.push_ptr == 56
 assert Dispatch.unif_va == 72
+assert Dispatch.bindings == 80
 
 // DMA copy / fill descriptor (48 bytes)
 struct Copy, layout=c
@@ -1281,6 +1287,13 @@ enum DiagField
 	REGION = 23
 	OVERLAP = 24
 	PITCH = 25
+	SIGNATURE = 26
+	BINDING = 27
+	STAGE = 28
+	UNIFORM = 29
+	VARYING = 30
+	LAYOUT = 31
+	GENERATION = 32
 end
 
 DIAG_NONE        = 0 // advise:ignore enum-opportunity
@@ -1309,6 +1322,13 @@ DIAG_SAMPLER     = 22
 DIAG_REGION      = 23
 DIAG_OVERLAP     = 24
 DIAG_PITCH       = 25
+DIAG_SIGNATURE   = 26
+DIAG_BINDING     = 27
+DIAG_STAGE       = 28
+DIAG_UNIFORM     = 29
+DIAG_VARYING     = 30
+DIAG_LAYOUT      = 31
+DIAG_GENERATION  = 32
 
 // Queue family descriptor returned by query_queues (24 bytes)
 struct QueueFamily, layout=c
@@ -1363,13 +1383,20 @@ struct Limits, layout=c
 	timestamp_period_ns: u32
 	present_modes: u32
 	surface_mode_count: u32
+	binding_caps: u32
+	max_bindings: u32
+	max_samplers: u32
+	_pad_lim: u32
 end
-assert Limits.SIZE == 152
+assert Limits.SIZE == 168
 assert Limits.max_buffer_bytes == 32
 assert Limits.max_tex_1d == 40
 assert Limits.max_wg_x == 84
 assert Limits.max_compute_bufs == 104
 assert Limits.surface_mode_count == 148
+assert Limits.binding_caps == 152
+assert Limits.max_bindings == 156
+assert Limits.max_samplers == 160
 
 // Complete texture validation request (48 bytes; zero defaults to 2D, 1 depth/layer/mip/sample, AUTO tiling, USAGE_SAMPLE, MEM_GPU)
 struct TexReq, layout=c
@@ -1720,3 +1747,263 @@ assert ImageBlit.SIZE == 80
 assert ImageBlit.dst_region == 32
 assert ImageBlit.src_aspect == 64
 assert ImageBlit.filter == 72
+
+// ── Milestone 3: Program Signatures, Compiled Binding Layouts & Tables ───────
+
+// Schema identity for program signatures, layouts, and binding tables
+SIG_MAGIC   = 0x53474642 // "BFGS"
+SIG_VERSION = 1
+
+// Resource binding kind
+enum BindKind
+	UNIFORM_BUF = 1
+	STORAGE_BUF = 2
+	SAMPLED_TEX = 3
+	STORAGE_IMG = 4
+	SAMPLER = 5
+	COMBINED_TEX = 6
+end
+
+BIND_UNIFORM_BUF  = 1 // advise:ignore enum-opportunity
+BIND_STORAGE_BUF  = 2
+BIND_SAMPLED_TEX  = 3
+BIND_STORAGE_IMG  = 4
+BIND_SAMPLER      = 5
+BIND_COMBINED_TEX = 6
+
+// Resource access mode
+enum BindAccess
+	READ = 1
+	WRITE = 2
+	READ_WRITE = 3
+end
+
+ACCESS_READ       = 1 // advise:ignore enum-opportunity
+ACCESS_WRITE      = 2
+ACCESS_READ_WRITE = 3
+
+// Resource shape
+enum BindShape
+	RAW_BUF = 1
+	STRUCT_BUF = 2
+	TEX_1D = 3 // advise:ignore enum-opportunity
+	TEX_2D = 4
+	TEX_3D = 5
+	TEX_CUBE = 6
+	TEX_2D_ARRAY = 7
+	TEX_CUBE_ARRAY = 8
+	SAMPLER = 9
+end
+
+SHAPE_RAW_BUF        = 1 // advise:ignore enum-opportunity
+SHAPE_STRUCT_BUF     = 2
+SHAPE_TEX_1D         = 3 // advise:ignore enum-opportunity
+SHAPE_TEX_2D         = 4
+SHAPE_TEX_3D         = 5
+SHAPE_TEX_CUBE       = 6
+SHAPE_TEX_2D_ARRAY   = 7
+SHAPE_TEX_CUBE_ARRAY = 8
+SHAPE_SAMPLER        = 9
+
+// Reflected scalar / vector element type
+enum ScalarType
+	ANY = 0
+	U32 = 1
+	I32 = 2
+	F32 = 3
+	F16 = 4
+	VEC2_F32 = 5
+	VEC4_F32 = 6
+	VEC4_U32 = 7
+	VEC4_I32 = 8
+end
+
+SCALAR_ANY      = 0 // advise:ignore enum-opportunity
+SCALAR_U32      = 1
+SCALAR_I32      = 2
+SCALAR_F32      = 3
+SCALAR_F16      = 4
+SCALAR_VEC2_F32 = 5
+SCALAR_VEC4_F32 = 6
+SCALAR_VEC4_U32 = 7
+SCALAR_VEC4_I32 = 8
+
+// Per-binding declaration flags
+BIND_FLG_RUNTIME_ARRAY   = 1
+BIND_FLG_PARTIAL         = 2
+BIND_FLG_DYNAMIC_OFFSET  = 4
+BIND_FLG_NONUNIFORM      = 8
+BIND_FLG_RESIDENT_HANDLE = 16
+BIND_FLG_COMPARE_SAMPLER = 32
+
+// Distinct device binding/indexing capabilities (Limits.binding_caps)
+BCAP_FIXED_ARRAY     = 1
+BCAP_RUNTIME_ARRAY   = 2
+BCAP_DYN_UNIFORM_IDX = 4
+BCAP_NONUNIFORM_IDX  = 8
+BCAP_PARTIAL_BIND    = 16
+BCAP_RESIDENT_HANDLE = 32
+BCAP_COMPUTE_TABLE   = 64
+
+// Compiled layout lowering mode
+enum LayoutMode
+	FAST_INLINE = 1
+	TABLE = 2
+end
+
+LAYOUT_FAST_INLINE = 1 // advise:ignore enum-opportunity
+LAYOUT_TABLE       = 2
+
+// BindingTable.flags
+BTABLE_FLG_IN_FLIGHT = 1
+BTABLE_FLG_SUBVIEW   = 2
+BTABLE_FLG_HAS_DYN   = 4
+
+// Declared shader resource binding (40 bytes)
+struct BindingDecl, layout=c
+	slot: u32
+	kind: u32
+	access: u32
+	shape: u32
+	scalar_type: u32
+	array_len: u32 // 1 = scalar resource; >1 = fixed array; 0 = runtime array (requires BIND_FLG_RUNTIME_ARRAY)
+	stages: u32
+	flags: u32
+	min_bytes: u32
+	min_align: u32
+end
+assert BindingDecl.SIZE == 40
+assert BindingDecl.kind == 4
+assert BindingDecl.array_len == 20
+assert BindingDecl.stages == 24
+assert BindingDecl.min_bytes == 32
+
+// Declared shader uniform / push-constant range (24 bytes)
+struct UniformDecl, layout=c
+	base_word: u32
+	word_count: u32
+	scalar_type: u32
+	stages: u32
+	flags: u32
+	_pad0: u32
+end
+assert UniformDecl.SIZE == 24
+assert UniformDecl.word_count == 4
+assert UniformDecl.stages == 12
+
+// Declared stage interface item: vertex input, varying, or fragment output (16 bytes)
+struct StageIO, layout=c
+	location: u32
+	format: u32
+	components: u32
+	flags: u32
+end
+assert StageIO.SIZE == 16
+assert StageIO.format == 4
+assert StageIO.components == 8
+
+// Compact schema-versioned program signature (80 bytes; reflected by Hydro or hand-authored)
+struct ProgramSignature, layout=c
+	magic: u32
+	version: u32
+	stages: u32
+	flags: u32
+	bindings_ptr: u64
+	uniforms_ptr: u64
+	inputs_ptr: u64
+	outputs_ptr: u64
+	binding_count: u32
+	uniform_count: u32
+	input_count: u32
+	output_count: u32
+	push_bytes: u32
+	required_ops: u32
+	buf_slots: u32
+	tex_slots: u32
+end
+assert ProgramSignature.SIZE == 80
+assert ProgramSignature.bindings_ptr == 16
+assert ProgramSignature.uniforms_ptr == 24
+assert ProgramSignature.binding_count == 48
+assert ProgramSignature.push_bytes == 64
+assert ProgramSignature.required_ops == 68
+
+// Compiled driver binding layout (96 bytes; native table stride remains private to Core/drivers)
+struct BindingLayout, layout=c
+	magic: u32
+	version: u32
+	dev_kind: u32
+	mode: u32
+	stages: u32
+	binding_count: u32
+	buf_count: u32
+	tex_count: u32
+	img_count: u32
+	sampler_count: u32
+	push_bytes: u32
+	table_align: u32
+	table_bytes: u64
+	buf_region_off: u32
+	tex_region_off: u32
+	img_region_off: u32
+	_priv_tex_stride: u32
+	struct_hash_lo: u64
+	struct_hash_hi: u64
+	sig_ptr: u64
+	max_buf_slot: u32
+	max_tex_slot: u32
+end
+assert BindingLayout.SIZE == 104
+assert BindingLayout.mode == 12
+assert BindingLayout.table_bytes == 48
+assert BindingLayout.buf_region_off == 56
+assert BindingLayout.tex_region_off == 60
+assert BindingLayout.struct_hash_lo == 72
+assert BindingLayout.sig_ptr == 88
+assert BindingLayout.max_buf_slot == 96
+
+// Caller-supplied binding assignment entry for write_bindings (32 bytes)
+struct BindingItem, layout=c
+	slot: u32
+	array_index: u32
+	kind: u32
+	flags: u32
+	resource_ptr: u64 // *const BufferView or *const TextureView
+	aux_ptr: u64      // optional *const SamplerDesc or dynamic byte offset
+end
+assert BindingItem.SIZE == 32
+assert BindingItem.kind == 8
+assert BindingItem.resource_ptr == 16
+assert BindingItem.aux_ptr == 24
+
+// Published caller-owned binding table (104 bytes; generational, reusable, bounded)
+struct BindingTable, layout=c
+	magic: u32
+	version: u32
+	dev_kind: u32
+	gen: u32
+	layout_ptr: u64
+	gpu_va: u64
+	cpu_va: u64
+	byte_size: u64
+	owner: Handle
+	mode: u32
+	flags: u32
+	buf_count: u32
+	tex_count: u32
+	img_count: u32
+	active_count: u32
+	buf_region_off: u32
+	tex_region_off: u32
+	dynamic_offset: u64
+	struct_hash_lo: u64
+	struct_hash_hi: u64
+end
+assert BindingTable.SIZE == 112
+assert BindingTable.layout_ptr == 16
+assert BindingTable.gpu_va == 24
+assert BindingTable.owner == 48
+assert BindingTable.buf_count == 64
+assert BindingTable.tex_region_off == 84
+assert BindingTable.dynamic_offset == 88
+assert BindingTable.struct_hash_lo == 96

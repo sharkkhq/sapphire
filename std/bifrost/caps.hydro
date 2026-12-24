@@ -64,11 +64,13 @@ export function limits(caps: *const bt.Caps, out: *bt.Limits): i32
 		out.surface_mode_count = 3
 		if out.exec_mode == bt.EXEC_NATIVE or kind == bt.BACKEND_CPU then out.shader_ops = bt.SHADER_OP_DERIVATIVES end
 	end
-	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU then
+	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then
 		out.storage_sample_counts = 1
-		out.max_storage_images = 1
+		out.max_storage_images = 16
 	end
-	if kind == bt.BACKEND_AMD then out.shader_ops = out.shader_ops | bt.SHADER_OP_IMAGE_STORE | bt.SHADER_OP_IMAGE_STORE_VEC4 end
+	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU then
+		out.shader_ops = out.shader_ops | bt.SHADER_OP_IMAGE_STORE | bt.SHADER_OP_IMAGE_STORE_VEC4
+	end
 	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_METAL then
 		out.shader_ops = out.shader_ops | bt.SHADER_OP_ATOMICS
 	end
@@ -92,10 +94,20 @@ export function limits(caps: *const bt.Caps, out: *bt.Limits): i32
 	out.max_wg_y = out.max_wg_invocations
 	out.max_wg_z = out.max_wg_invocations
 	out.max_compute_bufs = 4
+	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then
+		out.max_compute_bufs = 8
+	end
 	out.max_sampled_textures = 16
 	out.max_push_bytes = _default(caps.max_push_bytes, 128)
 	out.tex_descriptor_bytes = 48
 	if kind == bt.BACKEND_ADRENO then out.tex_descriptor_bytes = 32 end
+	out.max_samplers = 16
+	out.max_bindings = out.max_compute_bufs + out.max_sampled_textures
+	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then
+		out.binding_caps = bt.BCAP_FIXED_ARRAY | bt.BCAP_DYN_UNIFORM_IDX | bt.BCAP_PARTIAL_BIND | bt.BCAP_COMPUTE_TABLE
+	elseif kind == bt.BACKEND_METAL or kind == bt.BACKEND_ADRENO or kind == bt.BACKEND_INTEL or kind == bt.BACKEND_NVIDIA then
+		out.binding_caps = bt.BCAP_FIXED_ARRAY
+	end
 	local pitch = _canonical_pitch(kind)
 	out.min_buf_align = _default(caps.min_buf_align, 16)
 	out.tex_pitch_align = _default(caps.tex_pitch_align, pitch)
