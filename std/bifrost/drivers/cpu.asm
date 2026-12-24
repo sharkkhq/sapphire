@@ -309,14 +309,14 @@ assert TileJob.SIZE == 48
 struct ComputeJob, layout=c
 	cdev:      u64
 	pipe:      u64
-	buf_ptrs:  u64[4]
-	buf_sizes: u64[4]
+	buf_ptrs:  u64[8]
+	buf_sizes: u64[8]
 	gx:        u32
 	gy:        u32
 	gz:        u32
 	_pad0:     u32
 end
-assert ComputeJob.SIZE == 96
+assert ComputeJob.SIZE == 160
 
 // Callback contract for AOT CPU SIMD shaders: fn(ctx: *CpuWaveCtx)
 contract cpu_aot_cb
@@ -762,6 +762,14 @@ contract cpu_aot_cb
 	contract _bind_draw_textures
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _bind_table_textures
+		inputs    abi.arg0, abi.arg1
+		outputs   none
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 256
 		stack_net 0
@@ -8312,6 +8320,104 @@ contract cpu_aot_cb
 			ret
 		end
 
+	// _bind_table_textures(cdev: arg0, tbl: arg1)
+	// Copies up to min(16, tbl.active_count, tex_region_slots) 48B CpuTexDescs from a validated
+	// BindingTable into CpuCmdState.tex_descs and zeroes all retired slots >= bound_count.
+	align 4
+	_bind_table_textures:
+		do
+			let cdev @ abi.s0, tbl @ abi.s1, i @ abi.s2, dst @ abi.s3, n @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				cdev := a0
+				tbl := a1
+				t0 = mem64[tbl + bt.BindingTable.byte_size]
+				t1:32 = mem32[tbl + bt.BindingTable.tex_region_off]
+				n = 0
+				if t1 <u t0 then
+					t0 -= t1
+					while n <u 16 do
+						if t0 <u cabi.CpuTexDesc.SIZE then
+							break
+						end
+						t0 -= cabi.CpuTexDesc.SIZE
+						n += 1
+					end
+				end
+				t0:32 = mem32[tbl + bt.BindingTable.active_count]
+				if t0 <u n then
+					n := t0
+				end
+				dst := cdev
+				dst += CpuDev.cmd + CpuCmdState.tex_descs
+				i = 0
+				while i <u n do
+					movi @t0, cabi.CpuTexDesc.SIZE
+					t0 *= i
+					a0 = mem64[tbl + bt.BindingTable.cpu_va]
+					t1:32 = mem32[tbl + bt.BindingTable.tex_region_off]
+					a0 += t1
+					a0 += t0
+					a1 = mem64[a0 + cabi.CpuTexDesc.data_ptr]
+					if a1 == 0 then
+						a0 := dst
+						a0 += t0
+						a1 = cabi.CpuTexDesc.SIZE
+						invoke core._zero
+					else
+						a0 := cdev
+						invoke _va_to_host
+						movi @t0, cabi.CpuTexDesc.SIZE
+						t0 *= i
+						t1 := dst
+						t1 += t0
+						mem64[t1 + cabi.CpuTexDesc.data_ptr] = r0
+						a0 = mem64[tbl + bt.BindingTable.cpu_va]
+						a1:32 = mem32[tbl + bt.BindingTable.tex_region_off]
+						a0 += a1
+						a0 += t0
+						t0:32 = mem32[a0 + cabi.CpuTexDesc.width]
+						mem32[t1 + cabi.CpuTexDesc.width] = t0:32
+						t0:32 = mem32[a0 + cabi.CpuTexDesc.height]
+						mem32[t1 + cabi.CpuTexDesc.height] = t0:32
+						t0:32 = mem32[a0 + cabi.CpuTexDesc.stride]
+						mem32[t1 + cabi.CpuTexDesc.stride] = t0:32
+						t0:32 = mem32[a0 + cabi.CpuTexDesc.fmt]
+						mem32[t1 + cabi.CpuTexDesc.fmt] = t0:32
+						t0:32 = mem32[a0 + cabi.CpuTexDesc.flags]
+						mem32[t1 + cabi.CpuTexDesc.flags] = t0:32
+						t0:32 = mem32[a0 + cabi.CpuTexDesc.mip_levels]
+						mem32[t1 + cabi.CpuTexDesc.mip_levels] = t0:32
+						t0:32 = mem32[a0 + cabi.CpuTexDesc.depth]
+						mem32[t1 + cabi.CpuTexDesc.depth] = t0:32
+						t0:32 = mem32[a0 + cabi.CpuTexDesc.slice_pitch]
+						mem32[t1 + cabi.CpuTexDesc.slice_pitch] = t0:32
+						t0 = 0
+						mem64[t1 + cabi.CpuTexDesc._rsv1] = t0
+					end
+					i += 1
+				end
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.bound_tex_count]
+				mem32[cdev + CpuDev.cmd + CpuCmdState.bound_tex_count] = n:32
+				if n <u t0 then
+					t0 -= n
+					movi @t1, cabi.CpuTexDesc.SIZE
+					i := n
+					i *= t1
+					t0 *= t1
+					a0 := dst
+					a0 += i
+					a1 := t0
+					invoke core._zero
+				end
+				t0 = mem64[tbl + bt.BindingTable.cpu_va]
+				t1:32 = mem32[tbl + bt.BindingTable.tex_region_off]
+				t0 += t1
+				mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = t0
+			end
+			ret
+		end
+
 	// ---- Compute Dispatch & DMA Copy ----
 
 	// _udivmod_u32(n: arg0, d: arg1) -> (q: ret0, rem: ret1)
@@ -8666,23 +8772,79 @@ contract cpu_aot_cb
 					end
 				end
 
-				// Translate storage buffers 0..3
+				// Translate storage buffers (from validated BindingTable or direct buf_va[0..3])
 				mem64[stack + frame.job + ComputeJob.cdev] = cdev
 				mem64[stack + frame.job + ComputeJob.pipe] = pipe
-				i = 0
-				while i <u 4 do
-					t0 := desc
-					t0 += bt.Dispatch.buf_va
-					a1 = mem64[t0 + i * 8]
-					a0 := cdev
-					invoke _va_to_host
-					addr_stack @t0, frame.job
-					t0 += ComputeJob.buf_ptrs
-					mem64[t0 + i * 8] = r0
-					addr_stack @t0, frame.job
-					t0 += ComputeJob.buf_sizes
-					mem64[t0 + i * 8] = r1
-					i += 1
+				t1 = mem64[desc + bt.Dispatch.bindings]
+				if t1 ~= 0 then
+					a0 = mem64[stack + frame.cmd]
+					a0 = mem64[a0 + bt.Cmd.dev]
+					a1 := t1
+					a2 = 0
+					a3 = 0
+					invoke core.validate_table_for_use
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					a2 = mem64[desc + bt.Dispatch.bindings]
+					a3:32 = mem32[a2 + bt.BindingTable.buf_count]
+					i = 0
+					while i <u 8 do
+						if i <u a3 then
+							t0 = mem64[a2 + bt.BindingTable.cpu_va]
+							t1:32 = mem32[a2 + bt.BindingTable.buf_region_off]
+							t0 += t1
+							t1 := i
+							t1 <<= 5
+							t0 += t1
+							a0 = mem64[t0 + 8]
+							a1 = mem64[t0 + 16]
+						else
+							a0 = 0
+							a1 = 0
+						end
+						addr_stack @t0, frame.job
+						t0 += ComputeJob.buf_ptrs
+						mem64[t0 + i * 8] = a0
+						addr_stack @t0, frame.job
+						t0 += ComputeJob.buf_sizes
+						mem64[t0 + i * 8] = a1
+						i += 1
+					end
+					t0:32 = mem32[a2 + bt.BindingTable.tex_count]
+					t1:32 = mem32[a2 + bt.BindingTable.img_count]
+					t0:32 |= t1:32
+					if t0:32 ~= 0 then
+						a0 := cdev
+						a1 := a2
+						invoke _bind_table_textures
+					end
+				else
+					i = 0
+					while i <u 4 do
+						t0 := desc
+						t0 += bt.Dispatch.buf_va
+						a1 = mem64[t0 + i * 8]
+						a0 := cdev
+						invoke _va_to_host
+						addr_stack @t0, frame.job
+						t0 += ComputeJob.buf_ptrs
+						mem64[t0 + i * 8] = r0
+						addr_stack @t0, frame.job
+						t0 += ComputeJob.buf_sizes
+						mem64[t0 + i * 8] = r1
+						i += 1
+					end
+					t1 = 0
+					while i <u 8 do
+						addr_stack @t0, frame.job
+						t0 += ComputeJob.buf_ptrs
+						mem64[t0 + i * 8] = t1
+						addr_stack @t0, frame.job
+						t0 += ComputeJob.buf_sizes
+						mem64[t0 + i * 8] = t1
+						i += 1
+					end
 				end
 
 				t0:32 = mem32[desc + bt.Dispatch.gx]
@@ -9370,17 +9532,32 @@ contract cpu_aot_cb
 					end
 				end
 
-				// Optional texture binding (direct bt.Texture.gpu_va or CpuTexDesc[16] table)
-				a1 = mem64[desc + bt.Draw.tex_table_va]
-				if a1 ~= 0 then
-					a2:32 = mem32[desc + bt.Draw.binding_count]
-					a0 := cdev
-					invoke _bind_draw_textures
+				// Optional texture binding (validated BindingTable or direct tex_table_va)
+				t1 = mem64[desc + bt.Draw.bindings]
+				if t1 ~= 0 then
+					a0 = mem64[cmd + bt.Cmd.dev]
+					a1 := t1
+					a2 = 0
+					a3 = 0
+					invoke core.validate_table_for_use
 					if r0 ~= bt.Status.OK then
 						goto .done
 					end
-					t0 = mem64[desc + bt.Draw.tex_table_va]
-					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = t0
+					a0 := cdev
+					a1 = mem64[desc + bt.Draw.bindings]
+					invoke _bind_table_textures
+				else
+					a1 = mem64[desc + bt.Draw.tex_table_va]
+					if a1 ~= 0 then
+						a2:32 = mem32[desc + bt.Draw.binding_count]
+						a0 := cdev
+						invoke _bind_draw_textures
+						if r0 ~= bt.Status.OK then
+							goto .done
+						end
+						t0 = mem64[desc + bt.Draw.tex_table_va]
+						mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = t0
+					end
 				end
 
 				// Translate VB and optional IB into PassDrawRec (saving remaining byte bounds for OOB-safe reads!)
@@ -10110,7 +10287,8 @@ contract cpu_aot_cb
 	draw_indirect:
 		do
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, i @ abi.s3, args_h @ abi.s4
-			let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr: bt.Draw, args_rem: u64, ndraws: u32, stride: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
@@ -10137,6 +10315,21 @@ contract cpu_aot_cb
 					goto .done
 				end
 				desc := a1
+				// Validate and bind optional BindingTable before any early-out or draw replay
+				t1 = mem64[desc + bt.IndirectDraw.bindings]
+				if t1 ~= 0 then
+					a0 = mem64[cmd + bt.Cmd.dev]
+					a1 := t1
+					a2 = 0
+					a3 = 0
+					invoke core.validate_table_for_use
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					a0 := cdev
+					a1 = mem64[desc + bt.IndirectDraw.bindings]
+					invoke _bind_table_textures
+				end
 				// Indirect arguments must live in a mapped slab: no host-pointer fallback.
 				a0 := cdev
 				a1 = mem64[desc + bt.IndirectDraw.args_va]
@@ -10225,15 +10418,18 @@ contract cpu_aot_cb
 					t1 = mem64[cdev + CpuDev.cmd + CpuCmdState.bound_vb_va]
 				end
 				mem64[stack + frame.dr + bt.Draw.vb_va] = t1
-				t1 = mem64[desc + bt.IndirectDraw.tex_table_va]
+				t1 = mem64[desc + bt.IndirectDraw.bindings]
 				if t1 == 0 then
-					t1 = mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va]
-					a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.bound_tex_count]
-				else
-					a1:32 = mem32[desc + bt.IndirectDraw.binding_count]
+					t1 = mem64[desc + bt.IndirectDraw.tex_table_va]
+					if t1 == 0 then
+						t1 = mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va]
+						a1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.bound_tex_count]
+					else
+						a1:32 = mem32[desc + bt.IndirectDraw.binding_count]
+					end
+					mem64[stack + frame.dr + bt.Draw.tex_table_va] = t1
+					mem32[stack + frame.dr + bt.Draw.binding_count] = a1:32
 				end
-				mem64[stack + frame.dr + bt.Draw.tex_table_va] = t1
-				mem32[stack + frame.dr + bt.Draw.binding_count] = a1:32
 				t1:32 = mem32[desc + bt.IndirectDraw.vb_stride]
 				if t1:32 == 0 then
 					t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.bound_vb_stride]

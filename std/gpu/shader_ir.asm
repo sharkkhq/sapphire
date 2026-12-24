@@ -10,7 +10,7 @@ module_version 1, 0, 0
 
 // ---- Portable Virtual Registers (v0..v127; Adreno ir3 caps at 32) ----
 VREG_MAX = 128
-BUF_MAX  = 4
+BUF_MAX  = 8
 UNIF_MAX = 64
 TEX_MAX  = 16
 SH_CF_MAX_DEPTH = 32

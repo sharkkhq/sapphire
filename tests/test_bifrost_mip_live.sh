@@ -250,9 +250,13 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 	local pipelines: tiles.Pipelines = { ..0 }
 	local pipeline = &pipelines.words
 	if pixel == 16 then pipeline = &pipelines.vectors end
-	local descriptors: bt.Buffer
+	local descriptors: bt.Buffer = { ..0 }
+	local desc_buf: bt.Buffer = { ..0 }
 	if native then
-		if bf.slice_buffer(&slab, 65552, descriptor_bytes, &descriptors) ~= bt.OK then return 86 end
+		local dbd: bt.BufferDesc = { size = descriptor_bytes, align = 16, mem = bt.MEM_UPLOAD | bt.MEM_COHERENT, ..0 }
+		if bf.new_buffer(dev, &dbd, &desc_buf) ~= bt.OK then return 86 end
+		descriptors = desc_buf
+		descriptors.size = descriptor_bytes
 		pipelines.descriptors = &descriptors
 		cd.prog = sh.image_words
 		pipeline = &pipelines.image_words
@@ -337,13 +341,24 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 		entries[1] = { isa_id = bt.ISA_SHADER_IR, prog = sh.paint_ir, ..0 }
 		cd.prog = { kind = bt.PROG_BUNDLE, code_ptr = (&entries[0]) as u64, code_bytes = 2, ..0 }
 		if bf.new_compute(dev, &cd, pipeline) ~= bt.OK then return 97 end
-		if bf.slice_buffer(&slab, 65552, descriptor_bytes, &descriptors) ~= bt.OK then return 98 end
+		descriptors = desc_buf
+		descriptors.size = descriptor_bytes
 		local bindings: [2]bt.TexBinding
 		bindings[0] = { tex = (&image) as u64, first_mip = 1, mip_count = 1, ..0 }
 		bindings[paint.target_map_SLOT] = { tex = (&image) as u64, mip_count = 1, ..0 }
 		if bf.write_tex_table(dev, &descriptors, &bindings[0], 2) ~= bt.OK then return 99 end
-		local grid: bt.Dispatch = { pipeline = pipeline.*, gx = 5, gy = 9, gz = 1, ..0 }
-		grid.buf_va[3] = descriptors.gpu_va
+		local play: bt.BindingLayout = {
+			magic = bt.SIG_MAGIC, version = bt.SIG_VERSION, dev_kind = bt.BACKEND_AMD,
+			mode = bt.LAYOUT_FAST_INLINE, stages = bt.STAGE_COMPUTE, binding_count = 2,
+			img_count = 2, table_align = 16, table_bytes = 96, _priv_tex_stride = 48, ..0
+		}
+		local ptbl: bt.BindingTable = {
+			magic = bt.SIG_MAGIC, version = bt.SIG_VERSION, dev_kind = bt.BACKEND_AMD, gen = 1,
+			layout_ptr = (&play) as u64, gpu_va = descriptors.gpu_va, cpu_va = descriptors.cpu_va,
+			byte_size = 96, owner = descriptors.handle, mode = bt.LAYOUT_FAST_INLINE,
+			img_count = 2, active_count = 2, ..0
+		}
+		local grid: bt.Dispatch = { pipeline = pipeline.*, gx = 5, gy = 9, gz = 1, bindings = (&ptbl) as u64, ..0 }
 		if bf.begin(dev, &cmd, ib) ~= bt.OK or bf.dispatch(&cmd, &grid) ~= bt.OK then return 100 end
 		if bf.barrier(&cmd, bt.BARRIER_COMPUTE | bt.BARRIER_TO_HOST) ~= bt.OK or bf.finish(&cmd) ~= bt.OK then return 101 end
 		if bf.submit(dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.OK or bf.wait(dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 102 end
@@ -362,6 +377,7 @@ function check_tiles(dev: *bt.Device, ib: *const bt.Buffer, sh: *const MipShader
 		if smem.cmp(reference, image.cpu_va as *const u8, bytes as usize) ~= 0 then return 104 end
 		if bf.free_pipeline(dev, (pipeline.id as u64) | ((pipeline.gen as u64) << 32)) ~= bt.OK then return 105 end
 	end
+	if native then bf.free_buffer(dev, &desc_buf) end
 	bf.free_slab(dev, &slab)
 	bf.free_texture(dev, &image)
 	return 0

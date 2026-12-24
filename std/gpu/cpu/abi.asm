@@ -61,7 +61,7 @@ assert CpuTexDesc.SIZE == 48
 assert CpuTexDesc.depth == 32
 assert CpuTexDesc.slice_pitch == 36
 
-// ---- Helper Function Vtable (104 bytes, 8-byte aligned, PIC-safe) ----
+// ---- Helper Function Vtable (112 bytes, 8-byte aligned, PIC-safe) ----
 // All helpers take <= 4 GP args (6-ABI compliant) and preserve callee-saved regs + pin.
 struct CpuShaderHelpers, layout=c
 	fn_sin_f32:       u64 // +0:  (u32 bits) -> u32 bits
@@ -77,8 +77,9 @@ struct CpuShaderHelpers, layout=c
 	fn_f32_to_f16:    u64 // +80: (u32 f32_bits) -> u32 h_bits
 	fn_bda_load:      u64 // +88: (CpuWaveCtx*, va: u64) -> u32 val
 	fn_bda_store:     u64 // +96: (CpuWaveCtx*, va: u64, val: u32)
+	fn_image_store:   u64 // +104: (CpuWaveCtx*, slot_count: u32, xy_packed: u64, val_ptr: *const u32)
 end
-assert CpuShaderHelpers.SIZE == 104
+assert CpuShaderHelpers.SIZE == 112
 
 // ---- Wave Execution Context (128 bytes, 16-byte aligned) ----
 // Passed in abi.arg0 to every AOT CPU SIMD shader and to cpu_interp.exec_wave.
@@ -89,8 +90,8 @@ struct CpuWaveCtx, layout=c
 	exec_mask:   u64 // +8:   active lane bitmask (bits 0..3 or 0..7)
 	alive_mask:  u64 // +16:  live pixel mask (cleared by SH_OP_DISCARD)
 	uniforms:    u64 // +24:  ptr to u32[64] scalar uniform words
-	buf_ptrs:    u64 // +32:  ptr to u64[4] storage buffer host pointers
-	buf_sizes:   u64 // +40:  ptr to u64[4] storage buffer byte sizes
+	buf_ptrs:    u64 // +32:  ptr to u64[8] storage buffer host pointers
+	buf_sizes:   u64 // +40:  ptr to u64[8] storage buffer byte sizes
 	shared_ptr:  u64 // +48:  ptr to workgroup shared memory (LDS)
 	shared_size: u64 // +56:  LDS byte size
 	tex_descs:   u64 // +64:  ptr to CpuTexDesc[16]
@@ -294,6 +295,15 @@ contract bda_store_u32_helper
 	stack_net 0
 end
 
+// hydro: function cpu_image_store(ctx: *CpuWaveCtx, slot_count: u32, xy_packed: u64, val_ptr: *const u32)
+contract cpu_image_store
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -331,6 +341,8 @@ init_helpers:
 		mem64[out + CpuShaderHelpers.fn_bda_load] = t0
 		addr.near @t0, bda_store_u32_helper
 		mem64[out + CpuShaderHelpers.fn_bda_store] = t0
+		addr.near @t0, cpu_image_store
+		mem64[out + CpuShaderHelpers.fn_image_store] = t0
 		ret
 	end
 
@@ -2198,7 +2210,7 @@ atomic_add_u32_helper:
 	do
 		let ctx @ abi.arg0, slot @ abi.arg1, off @ abi.arg2, val @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
-		if slot:32 >=u 4 then
+		if slot:32 >=u 8 then
 			res:32 = 0
 			ret
 		end
@@ -2246,7 +2258,7 @@ atomic_cas_u32_helper:
 	do
 		let ctx @ abi.arg0, slot @ abi.arg1, off @ abi.arg2, cn @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
-		if slot:32 >=u 4 then
+		if slot:32 >=u 8 then
 			res:32 = 0
 			ret
 		end
@@ -2314,6 +2326,86 @@ bda_store_u32_helper:
 		let va @ abi.arg1, val @ abi.arg2
 		if va ~= 0 then
 			mem32[va] = val:32
+		end
+		ret
+	end
+
+// cpu_image_store(ctx: arg0, slot_count: arg1, xy_packed: arg2, val_ptr: arg3)
+align 4
+cpu_image_store:
+	do
+		let ctx @ abi.arg0, sc @ abi.arg1, xy @ abi.arg2, vp @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		if ctx == 0 then
+			ret
+		end
+		if vp == 0 then
+			ret
+		end
+		t0:32 = sc:32
+		t0:32 &= 0xFF
+		if t0:32 >=u 16 then
+			ret
+		end
+		sc:32 >>= 8
+		sc:32 &= 0xFF
+		ctx = mem64[ctx + CpuWaveCtx.tex_descs]
+		if ctx == 0 then
+			ret
+		end
+		movi @t1, CpuTexDesc.SIZE
+		t0 *= t1
+		ctx += t0
+		t0:32 = xy:32
+		t1:32 = mem32[ctx + CpuTexDesc.width]
+		if t0:32 >=u t1:32 then
+			ret
+		end
+		xy >>= 32
+		t1:32 = mem32[ctx + CpuTexDesc.height]
+		if xy:32 >=u t1:32 then
+			ret
+		end
+		if sc:32 == 1 then
+			t1:32 = mem32[ctx + CpuTexDesc.width]
+			t1 <<= 2
+			sc:32 = mem32[ctx + CpuTexDesc.stride]
+			if sc <u t1 then
+				ret
+			end
+			t1 = mem64[ctx + CpuTexDesc.data_ptr]
+			if t1 == 0 then
+				ret
+			end
+			xy *= sc
+			t1 += xy
+			t0 <<= 2
+			t1 += t0
+			t0:32 = mem32[vp]
+			mem32[t1] = t0:32
+		elseif sc:32 == 4 then
+			t1:32 = mem32[ctx + CpuTexDesc.width]
+			t1 <<= 4
+			sc:32 = mem32[ctx + CpuTexDesc.stride]
+			if sc <u t1 then
+				ret
+			end
+			t1 = mem64[ctx + CpuTexDesc.data_ptr]
+			if t1 == 0 then
+				ret
+			end
+			xy *= sc
+			t1 += xy
+			t0 <<= 4
+			t1 += t0
+			t0:32 = mem32[vp + 0]
+			mem32[t1 + 0] = t0:32
+			t0:32 = mem32[vp + 4]
+			mem32[t1 + 4] = t0:32
+			t0:32 = mem32[vp + 8]
+			mem32[t1 + 8] = t0:32
+			t0:32 = mem32[vp + 12]
+			mem32[t1 + 12] = t0:32
 		end
 		ret
 	end

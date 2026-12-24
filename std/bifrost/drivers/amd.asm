@@ -86,7 +86,8 @@ if_abi linux
 		kind: u32             // +120   PIPE_COMPUTE or PIPE_GFX
 		depth_cmp: u8         // +124   GFX10 FRAG_* (0..7; default FRAG_LESS=1)
 		topology: u8          // +125   GFX10 DI_PT_* (default DI_PT_TRILIST=4)
-		_pad0: u16            // +126
+		table_mode: u8        // +126   1 = compute table-mode ABI (s[0:1]=buf_table, s[2:3]=tex_table)
+		_pad0: u8             // +127
 		depth_bias_const: u32 // +128   f32 polygon offset constant
 		depth_bias_slope: u32 // +132   f32 polygon offset slope factor
 	end
@@ -3115,6 +3116,8 @@ if_abi linux
 				end
 				t0 = PIPE_COMPUTE
 				mem32[ap + AmdPipe.kind] = t0:32
+				t0:32 = mem32[stack + frame.sd + gt.GpuShaderDesc.buf_cbase]
+				mem8[ap + AmdPipe.table_mode] = t0
 
 				a0 := st
 				a1 = bt.ResKind.PIPELINE
@@ -4094,7 +4097,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, rp @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, vb_stride: u32, was_first: u32, vs_u: u64, fs_u: u64, eff_vs_u: u64, eff_fs_u: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, vb_stride: u32, was_first: u32, vs_u: u64, fs_u: u64, eff_vs_u: u64, eff_fs_u: u64, eff_tex_va: u64), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -4154,6 +4157,37 @@ if_abi linux
 					goto .done
 				end
 				ap = mem64[r0 + bt.ResSlot.aux0]
+				t0 = mem64[desc + bt.Draw.bindings]
+				if t0 ~= 0 then
+					a0 = mem64[cmd + bt.Cmd.dev]
+					a1 := t0
+					a2 = 0
+					a3 = 0
+					invoke core.validate_table_for_use
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					a1 = mem64[desc + bt.Draw.bindings]
+					t0:32 = mem32[a1 + bt.BindingTable.tex_count]
+					t1:32 = mem32[a1 + bt.BindingTable.img_count]
+					t0:32 |= t1:32
+					if t0:32 ~= 0 then
+						t1:32 = mem32[a1 + bt.BindingTable.active_count]
+						if t1:32 ~= 0 then
+							t0 = mem64[a1 + bt.BindingTable.gpu_va]
+							t1:32 = mem32[a1 + bt.BindingTable.tex_region_off]
+							t0 += t1
+						else
+							t0 = 0
+						end
+					else
+						t0 = 0
+					end
+					mem64[stack + frame.eff_tex_va] = t0
+				else
+					t0 = mem64[desc + bt.Draw.tex_table_va]
+					mem64[stack + frame.eff_tex_va] = t0
+				end
 				t0:32 = mem32[ap + AmdPipe.kind]
 				if t0:32 ~= PIPE_GFX then
 					r0 = bt.Status.INVALID
@@ -4229,7 +4263,7 @@ if_abi linux
 				end
 
 				// Incremental PS + VS texture table rebind (only if tex_table_va changed on direct draw!)
-				t0 = mem64[desc + bt.Draw.tex_table_va]
+				t0 = mem64[stack + frame.eff_tex_va]
 				t1 = mem64[st + AmdState.bound_tex_va]
 				if t0 ~= t1 then
 					addr_stack @a0, frame.cb
@@ -4254,7 +4288,7 @@ if_abi linux
 					mem32[a2 + 0] = a3:32
 					movi @a3, ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 24) - apm4r.SI_SH_REG_OFFSET) >> 2
 					mem32[a2 + 4] = a3:32
-					t0 = mem64[desc + bt.Draw.tex_table_va]
+					t0 = mem64[stack + frame.eff_tex_va]
 					mem32[a2 + 8] = t0:32
 					t1 := t0
 					t1 >>= 32
@@ -4327,7 +4361,7 @@ if_abi linux
 				mem32[rp + gt.GpuRenderPass.vb_stride] = t0:32
 				t0:32 = mem32[desc + bt.Draw.count]
 				mem32[rp + gt.GpuRenderPass.vertex_count] = t0:32
-				t0 = mem64[desc + bt.Draw.tex_table_va]
+				t0 = mem64[stack + frame.eff_tex_va]
 				mem64[rp + gt.GpuRenderPass.fs_tex_table_gpu_va] = t0
 				t0 = mem64[desc + bt.Draw.ib_va]
 				mem64[rp + gt.GpuRenderPass.idx_gpu_va] = t0
@@ -4391,7 +4425,7 @@ if_abi linux
 				mem64[st + AmdState.bound_vb_va] = t0
 				t0:32 = mem32[stack + frame.vb_stride]
 				mem32[st + AmdState.bound_vb_stride] = t0:32
-				t0 = mem64[desc + bt.Draw.tex_table_va]
+				t0 = mem64[stack + frame.eff_tex_va]
 				if t0 ~= 0 then
 					// Explicitly bind SPI_SHADER_USER_DATA_VS_6..7 for VS sample2d on first draw & pipeline switches
 					a0 = mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes]
@@ -4505,7 +4539,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, rp @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, cur_i: u32, stride: u32, max_d: u32, off_b: u32, eff_stride: u32, was_first: u32, eff_vb: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, cur_i: u32, stride: u32, max_d: u32, off_b: u32, eff_stride: u32, was_first: u32, eff_vb: u64, eff_tex_va: u64), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -4534,8 +4568,39 @@ if_abi linux
 					goto .done
 				end
 				ap = mem64[r0 + bt.ResSlot.aux0]
+				t0 = mem64[desc + bt.IndirectDraw.bindings]
+				if t0 ~= 0 then
+					a0 = mem64[cmd + bt.Cmd.dev]
+					a1 := t0
+					a2 = 0
+					a3 = 0
+					invoke core.validate_table_for_use
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					a1 = mem64[desc + bt.IndirectDraw.bindings]
+					t0:32 = mem32[a1 + bt.BindingTable.tex_count]
+					t1:32 = mem32[a1 + bt.BindingTable.img_count]
+					t0:32 |= t1:32
+					if t0:32 ~= 0 then
+						t1:32 = mem32[a1 + bt.BindingTable.active_count]
+						if t1:32 ~= 0 then
+							t0 = mem64[a1 + bt.BindingTable.gpu_va]
+							t1:32 = mem32[a1 + bt.BindingTable.tex_region_off]
+							t0 += t1
+						else
+							t0 = 0
+						end
+					else
+						t0 = 0
+					end
+					mem64[stack + frame.eff_tex_va] = t0
+				else
+					t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
+					mem64[stack + frame.eff_tex_va] = t0
+				end
 
-				// Resolve effective vb_va / vb_stride from 72B IndirectDraw
+				// Resolve effective vb_va / vb_stride from IndirectDraw
 				t0 = mem64[desc + bt.IndirectDraw.vb_va]
 				if t0 == 0 then
 					t0 = mem64[st + AmdState.bound_vb_va]
@@ -4598,7 +4663,7 @@ if_abi linux
 						mem32[st + AmdState.bound_vb_stride] = t0:32
 					end
 				end
-				t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
+				t0 = mem64[stack + frame.eff_tex_va]
 				if t0 ~= 0 then
 					t1 = mem64[st + AmdState.bound_tex_va]
 					if t0 ~= t1 then
@@ -4609,7 +4674,7 @@ if_abi linux
 							r0 = bt.Status.OVERFLOW
 							goto .done
 						end
-						t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
+						t0 = mem64[stack + frame.eff_tex_va]
 						mem64[st + AmdState.bound_tex_va] = t0
 					end
 				end
@@ -4636,7 +4701,7 @@ if_abi linux
 				mem64[rp + gt.GpuRenderPass.vb_gpu_va] = t0
 				t0:32 = mem32[stack + frame.eff_stride]
 				mem32[rp + gt.GpuRenderPass.vb_stride] = t0:32
-				t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
+				t0 = mem64[stack + frame.eff_tex_va]
 				mem64[rp + gt.GpuRenderPass.fs_tex_table_gpu_va] = t0
 				t0 = mem64[desc + bt.IndirectDraw.ib_va]
 				mem64[rp + gt.GpuRenderPass.idx_gpu_va] = t0
@@ -4691,7 +4756,7 @@ if_abi linux
 				mem64[st + AmdState.bound_vb_va] = t0
 				t0:32 = mem32[stack + frame.eff_stride]
 				mem32[st + AmdState.bound_vb_stride] = t0:32
-				t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
+				t0 = mem64[stack + frame.eff_tex_va]
 				mem64[st + AmdState.bound_tex_va] = t0
 				t0 = mem64[st + AmdState.vs_buf_va]
 				if t0 ~= 0 then
@@ -5012,14 +5077,90 @@ if_abi linux
 				a1 = gt.GpuDispatch.SIZE
 				invoke core._zero
 				mem64[stack + frame.gd + gt.GpuDispatch.pipeline_ptr] = ap
-				t0 = mem64[desc + bt.Dispatch.buf_va + 0]
-				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 0] = t0
-				t0 = mem64[desc + bt.Dispatch.buf_va + 8]
-				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 8] = t0
-				t0 = mem64[desc + bt.Dispatch.buf_va + 16]
-				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 16] = t0
-				t0 = mem64[desc + bt.Dispatch.buf_va + 24]
-				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 24] = t0
+				t0 = mem64[desc + bt.Dispatch.bindings]
+				if t0 ~= 0 then
+					a0 = mem64[cmd + bt.Cmd.dev]
+					a1 := t0
+					a2 = 0
+					a3 = 0
+					invoke core.validate_table_for_use
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					a1 = mem64[desc + bt.Dispatch.bindings]
+					t0 = mem8[ap + AmdPipe.table_mode]
+					if t0:32 ~= 0 then
+						// Table-mode compute ABI: s[0:1] = buf_region_va, s[2:3] = tex_region_va
+						t0 = mem64[a1 + bt.BindingTable.gpu_va]
+						t1:32 = mem32[a1 + bt.BindingTable.buf_region_off]
+						t0 += t1
+						mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 0] = t0
+						t0 = mem64[a1 + bt.BindingTable.gpu_va]
+						t1:32 = mem32[a1 + bt.BindingTable.tex_region_off]
+						t0 += t1
+						mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 8] = t0
+					else
+						// Direct fast-path compute ABI: load up to 4 buf VAs + internal tex_table in s[6:7]
+						t0:32 = mem32[a1 + bt.BindingTable.buf_count]
+						if t0:32 >u 4 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						if t0:32 == 0 then
+							a2 = mem64[desc + bt.Dispatch.buf_va + 0]
+							mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 0] = a2
+							a2 = mem64[desc + bt.Dispatch.buf_va + 8]
+							mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 8] = a2
+							a2 = mem64[desc + bt.Dispatch.buf_va + 16]
+							mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 16] = a2
+						else
+							a2 = mem64[a1 + bt.BindingTable.cpu_va]
+							a3:32 = mem32[a1 + bt.BindingTable.buf_region_off]
+							a2 += a3
+							a4 = 0
+							while a4 <u t0 do
+								a0 = a4
+								a0 <<= 5
+								a0 += a2
+								a3 = mem64[a0]
+								a0 = a4
+								a0 <<= 3
+								addr_stack @t1, frame.gd
+								t1 += gt.GpuDispatch.buf_va
+								t1 += a0
+								mem64[t1] = a3
+								a4 += 1
+							end
+						end
+						t1:32 = mem32[a1 + bt.BindingTable.tex_count]
+						a0:32 = mem32[a1 + bt.BindingTable.img_count]
+						t1:32 |= a0:32
+						if t1:32 ~= 0 then
+							if t0:32 >u 3 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							t0 = mem64[a1 + bt.BindingTable.gpu_va]
+							t1:32 = mem32[a1 + bt.BindingTable.tex_region_off]
+							t0 += t1
+							mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 24] = t0
+						end
+					end
+				else
+					t0 = mem8[ap + AmdPipe.table_mode]
+					if t0:32 ~= 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[desc + bt.Dispatch.buf_va + 0]
+					mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 0] = t0
+					t0 = mem64[desc + bt.Dispatch.buf_va + 8]
+					mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 8] = t0
+					t0 = mem64[desc + bt.Dispatch.buf_va + 16]
+					mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 16] = t0
+					t0 = mem64[desc + bt.Dispatch.buf_va + 24]
+					mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 24] = t0
+				end
 				t0:32 = mem32[desc + bt.Dispatch.gx]
 				mem32[stack + frame.gd + gt.GpuDispatch.grid_x] = t0:32
 				t0:32 = mem32[desc + bt.Dispatch.gy]

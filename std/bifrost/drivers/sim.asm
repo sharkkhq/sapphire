@@ -346,7 +346,7 @@ contract draw
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 128
+	stack_max 512
 	stack_net 0
 end
 
@@ -355,7 +355,7 @@ contract draw_indirect
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 128
+	stack_max 512
 	stack_net 0
 end
 
@@ -373,7 +373,7 @@ contract dispatch
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 128
+	stack_max 512
 	stack_net 0
 end
 
@@ -2103,7 +2103,7 @@ scissor:
 
 draw:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -2129,6 +2129,18 @@ draw:
 			end
 			t0 = mem64[cmd + bt.Cmd.dev]
 			st = mem64[t0 + bt.Device.state]
+
+			t1 = mem64[desc + bt.Draw.bindings]
+			if t1 ~= 0 then
+				a0 := t0
+				a1 := t1
+				a2 = 0
+				a3 = 0
+				invoke core.validate_table_for_use
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+			end
 
 			// Optional inline pipeline bind (with redundant-bind elision)
 			t0 = mem64[desc + bt.Draw.pipeline]
@@ -2189,7 +2201,7 @@ draw:
 
 draw_indirect:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -2215,6 +2227,18 @@ draw_indirect:
 			end
 			t0 = mem64[cmd + bt.Cmd.dev]
 			st = mem64[t0 + bt.Device.state]
+
+			t1 = mem64[desc + bt.IndirectDraw.bindings]
+			if t1 ~= 0 then
+				a0 := t0
+				a1 := t1
+				a2 = 0
+				a3 = 0
+				invoke core.validate_table_for_use
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+			end
 
 			// Hazard check: compute wrote indirect args without Barrier.TO_INDIRECT!
 			t0:32 = mem32[st + SimState.dirty_mask]
@@ -2310,7 +2334,7 @@ end_pass:
 
 dispatch:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -2343,6 +2367,18 @@ dispatch:
 			end
 			t0 = mem64[cmd + bt.Cmd.dev]
 			st = mem64[t0 + bt.Device.state]
+
+			t1 = mem64[desc + bt.Dispatch.bindings]
+			if t1 ~= 0 then
+				a0 := t0
+				a1 := t1
+				a2 = 0
+				a3 = 0
+				invoke core.validate_table_for_use
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+			end
 
 			// Hazard check: GFX rendered without Barrier.TO_COMPUTE before compute reads!
 			t0:32 = mem32[st + SimState.dirty_mask]

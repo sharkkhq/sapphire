@@ -2092,7 +2092,7 @@ _lower_impl:
 					a3 = 0x40
 					invoke _eb3
 					t0:32 = mem32[stack + frame.s0_v]
-					t0:32 &= 3
+					t0:32 &= 7
 					t0:32 <<= 3
 					a0 := ctx
 					a1:32 = t0:32
@@ -2106,7 +2106,7 @@ _lower_impl:
 					a3 = 0x49
 					invoke _eb3
 					t0:32 = mem32[stack + frame.s0_v]
-					t0:32 &= 3
+					t0:32 &= 7
 					t0:32 <<= 3
 					a0 := ctx
 					a1:32 = t0:32
@@ -2213,7 +2213,7 @@ _lower_impl:
 					a3 = 0x40
 					invoke _eb3
 					t0:32 = mem32[stack + frame.dst_v]
-					t0:32 &= 3
+					t0:32 &= 7
 					t0:32 <<= 3
 					a0 := ctx
 					a1:32 = t0:32
@@ -2227,7 +2227,7 @@ _lower_impl:
 					a3 = 0x49
 					invoke _eb3
 					t0:32 = mem32[stack + frame.dst_v]
-					t0:32 &= 3
+					t0:32 &= 7
 					t0:32 <<= 3
 					a0 := ctx
 					a1:32 = t0:32
@@ -2944,6 +2944,235 @@ _lower_impl:
 					mem32[stack + frame.lane] = t0:32
 					goto .bda_lp
 
+				when shir.SH_OP_IMAGE_STORE then
+					// 4-lane masked call to [rbp + fn_image_store](rbx, imm32, x|(y<<32), rsp+X64_OFF_SCR)
+					t0:32 = 0
+					mem32[stack + frame.lane] = t0:32
+					.imgst_lp:
+					t0:32 = mem32[stack + frame.lane]
+					if t0:32 >=u 4 then
+						t0:32 = mem32[ctx + SseCtx.cf_depth]
+						if t0:32 ~= 0 then
+							a0 := ctx
+							invoke _sync_xmm4
+						end
+						goto .next_op
+					end
+					// test r13d, (1 << lane); jz rel32
+					a0 := ctx
+					a1 = 0x41
+					a2 = 0xF7
+					a3 = 0xC5
+					invoke _eb3
+					t1:32 = 1
+					a2:32 = mem32[stack + frame.lane]
+					while a2:32 >u 0 do
+						t1:32 <<= 1
+						a2:32 -= 1
+					end
+					a0 := ctx
+					a1:32 = t1:32
+					invoke _ed
+					a0 := ctx
+					a1 = 0x0F
+					a2 = 0x84
+					invoke _eb2
+					t0 = mem64[ctx + SseCtx.pos]
+					mem32[stack + frame.tmp_v] = t0:32
+					a0 := ctx
+					a1 = 0
+					invoke _ed
+					// Copy dst[lane] -> [rsp + X64_OFF_SCR + 0]
+					a0 := ctx
+					movi @a1:32, 0x24848B41
+					invoke _ed
+					t0:32 = mem32[stack + frame.dst_v]
+					t0:32 <<= 4
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					a0 := ctx
+					a1 = 0x89
+					a2 = 0x44
+					a3 = 0x24
+					invoke _eb3
+					a0 := ctx
+					a1 = X64_OFF_SCR
+					invoke _eb
+					t0:32 = mem32[stack + frame.imm_v]
+					t0:32 >>= 8
+					t0:32 &= 0xFF
+					if t0:32 == 4 then
+						// Copy dst+1[lane] -> [rsp + X64_OFF_SCR + 4]
+						a0 := ctx
+						movi @a1:32, 0x24848B41
+						invoke _ed
+						t0:32 = mem32[stack + frame.dst_v]
+						t0:32 += 1
+						t0:32 <<= 4
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+						a0 := ctx
+						a1 = 0x89
+						a2 = 0x44
+						a3 = 0x24
+						invoke _eb3
+						a0 := ctx
+						a1 = X64_OFF_SCR + 4
+						invoke _eb
+						// Copy dst+2[lane] -> [rsp + X64_OFF_SCR + 8]
+						a0 := ctx
+						movi @a1:32, 0x24848B41
+						invoke _ed
+						t0:32 = mem32[stack + frame.dst_v]
+						t0:32 += 2
+						t0:32 <<= 4
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+						a0 := ctx
+						a1 = 0x89
+						a2 = 0x44
+						a3 = 0x24
+						invoke _eb3
+						a0 := ctx
+						a1 = X64_OFF_SCR + 8
+						invoke _eb
+						// Copy dst+3[lane] -> [rsp + X64_OFF_SCR + 12]
+						a0 := ctx
+						movi @a1:32, 0x24848B41
+						invoke _ed
+						t0:32 = mem32[stack + frame.dst_v]
+						t0:32 += 3
+						t0:32 <<= 4
+						t1:32 = mem32[stack + frame.lane]
+						t1:32 <<= 2
+						t0:32 += t1:32
+						a0 := ctx
+						a1:32 = t0:32
+						invoke _ed
+						a0 := ctx
+						a1 = 0x89
+						a2 = 0x44
+						a3 = 0x24
+						invoke _eb3
+						a0 := ctx
+						a1 = X64_OFF_SCR + 12
+						invoke _eb
+					end
+					// Pack rax = x | (y << 32)
+					a0 := ctx
+					movi @a1:32, 0x24848B41
+					invoke _ed
+					t0:32 = mem32[stack + frame.s1_v]
+					t0:32 <<= 4
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x20E0C148
+					invoke _ed
+					a0 := ctx
+					movi @a1:32, 0x248C8B41
+					invoke _ed
+					t0:32 = mem32[stack + frame.s0_v]
+					t0:32 <<= 4
+					t1:32 = mem32[stack + frame.lane]
+					t1:32 <<= 2
+					t0:32 += t1:32
+					a0 := ctx
+					a1:32 = t0:32
+					invoke _ed
+					a0 := ctx
+					a1 = 0x48
+					a2 = 0x09
+					a3 = 0xC8
+					invoke _eb3
+					// Set args for Win64 (rcx, edx, r8, r9) or SysV (rdi, esi, rdx, rcx)
+					t0:32 = mem32[ctx + SseCtx.is_win64]
+					if t0:32 ~= 0 then
+						// mov rcx, rbx
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xD9
+						invoke _eb3
+						// mov edx, imm32
+						a0 := ctx
+						a1 = 0xBA
+						invoke _eb
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						invoke _ed
+						// mov r8, rax
+						a0 := ctx
+						a1 = 0x49
+						a2 = 0x89
+						a3 = 0xC0
+						invoke _eb3
+						// lea r9, [rsp + X64_OFF_SCR]
+						a0 := ctx
+						movi @a1:32, 0x244C8D4C
+						invoke _ed
+						a0 := ctx
+						a1 = X64_OFF_SCR
+						invoke _eb
+					else
+						// mov rdi, rbx
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xDF
+						invoke _eb3
+						// mov esi, imm32
+						a0 := ctx
+						a1 = 0xBE
+						invoke _eb
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						invoke _ed
+						// mov rdx, rax
+						a0 := ctx
+						a1 = 0x48
+						a2 = 0x89
+						a3 = 0xC2
+						invoke _eb3
+						// lea rcx, [rsp + X64_OFF_SCR]
+						a0 := ctx
+						movi @a1:32, 0x244C8D48
+						invoke _ed
+						a0 := ctx
+						a1 = X64_OFF_SCR
+						invoke _eb
+					end
+					// call [rbp + fn_image_store]
+					a0 := ctx
+					a1 = 0xFF
+					a2 = 0x55
+					a3 = cabi.CpuShaderHelpers.fn_image_store
+					invoke _eb3
+					a0 := ctx
+					a1:32 = mem32[stack + frame.tmp_v]
+					a2 = mem64[ctx + SseCtx.pos]
+					invoke _patch_rel32
+					t0:32 = mem32[stack + frame.lane]
+					t0:32 += 1
+					mem32[stack + frame.lane] = t0:32
+					goto .imgst_lp
+
 				when shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_BINDLESS_U32 then
 					// 4-lane masked call to [rbp + fn_atomic_add](rbx, slot, byte_off, val) -> eax
 					t0:32 = 0
@@ -2997,7 +3226,7 @@ _lower_impl:
 						invoke _eb
 						a0 := ctx
 						a1:32 = mem32[stack + frame.imm_v]
-						a1:32 &= 3
+						a1:32 &= 7
 						invoke _ed
 						// mov r8d, [r12 + s0_off]
 						a0 := ctx
@@ -3036,7 +3265,7 @@ _lower_impl:
 						invoke _eb
 						a0 := ctx
 						a1:32 = mem32[stack + frame.imm_v]
-						a1:32 &= 3
+						a1:32 &= 7
 						invoke _ed
 						// mov edx, [r12 + s0_off]
 						a0 := ctx
@@ -3168,14 +3397,14 @@ _lower_impl:
 						a2 = 0x89
 						a3 = 0xD9
 						invoke _eb3
-						// mov edx, slot ((imm >> 8) & 3)
+						// mov edx, slot ((imm >> 8) & 7)
 						a0 := ctx
 						a1 = 0xBA
 						invoke _eb
 						a0 := ctx
 						a1:32 = mem32[stack + frame.imm_v]
 						a1:32 >>= 8
-						a1:32 &= 3
+						a1:32 &= 7
 						invoke _ed
 						// mov r8d, [r12 + s0_off]
 						a0 := ctx
@@ -3203,14 +3432,14 @@ _lower_impl:
 						a2 = 0x89
 						a3 = 0xDF
 						invoke _eb3
-						// mov esi, slot ((imm >> 8) & 3)
+						// mov esi, slot ((imm >> 8) & 7)
 						a0 := ctx
 						a1 = 0xBE
 						invoke _eb
 						a0 := ctx
 						a1:32 = mem32[stack + frame.imm_v]
 						a1:32 >>= 8
-						a1:32 &= 3
+						a1:32 &= 7
 						invoke _ed
 						// mov edx, [r12 + s0_off]
 						a0 := ctx

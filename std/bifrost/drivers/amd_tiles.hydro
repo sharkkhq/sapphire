@@ -174,7 +174,17 @@ export function record(cmd: *bt.Cmd, pipelines: *const Pipelines, src: *const bt
 			local descriptor = table.cpu_va as *u32
 			descriptor[1] = descriptor[1] - (2 << 20)
 		end
-		dispatch.buf_va[3] = start
+		local blay: bt.BindingLayout = {
+			magic = bt.SIG_MAGIC, version = bt.SIG_VERSION, dev_kind = bt.BACKEND_AMD,
+			mode = bt.LAYOUT_FAST_INLINE, stages = bt.STAGE_COMPUTE, binding_count = 1,
+			img_count = 1, table_align = 16, table_bytes = 48, _priv_tex_stride = 48, ..0
+		}
+		local btbl: bt.BindingTable = {
+			magic = bt.SIG_MAGIC, version = bt.SIG_VERSION, dev_kind = bt.BACKEND_AMD, gen = 1,
+			layout_ptr = (&blay) as u64, gpu_va = start, cpu_va = table.cpu_va, byte_size = 48,
+			owner = table.handle, mode = bt.LAYOUT_FAST_INLINE, img_count = 1, active_count = 1, ..0
+		}
+		dispatch.bindings = (&btbl) as u64
 		status = bf.dispatch(cmd, &dispatch)
 		if status ~= bt.OK then return status end
 		table.cpu_va = table.cpu_va + 48

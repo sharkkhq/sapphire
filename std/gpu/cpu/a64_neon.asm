@@ -1761,7 +1761,7 @@ lower:
 					movi @a1:32, 0xF9400000 | ((cabi.CpuWaveCtx.buf_ptrs >> 3) << 10) | (19 << 5) | 9
 					invoke _emit32
 					t0:32 = mem32[stack + frame.s0_v]
-					t0:32 &= 3
+					t0:32 &= 7
 					t0:32 <<= 10
 					movi @a1:32, 0xF9400000 | (9 << 5) | 9
 					a1:32 |= t0:32
@@ -1771,7 +1771,7 @@ lower:
 					movi @a1:32, 0xF9400000 | ((cabi.CpuWaveCtx.buf_sizes >> 3) << 10) | (19 << 5) | 10
 					invoke _emit32
 					t0:32 = mem32[stack + frame.s0_v]
-					t0:32 &= 3
+					t0:32 &= 7
 					t0:32 <<= 10
 					movi @a1:32, 0xF9400000 | (10 << 5) | 10
 					a1:32 |= t0:32
@@ -1853,7 +1853,7 @@ lower:
 					movi @a1:32, 0xF9400000 | ((cabi.CpuWaveCtx.buf_ptrs >> 3) << 10) | (19 << 5) | 9
 					invoke _emit32
 					t0:32 = mem32[stack + frame.dst_v]
-					t0:32 &= 3
+					t0:32 &= 7
 					t0:32 <<= 10
 					movi @a1:32, 0xF9400000 | (9 << 5) | 9
 					a1:32 |= t0:32
@@ -1863,7 +1863,7 @@ lower:
 					movi @a1:32, 0xF9400000 | ((cabi.CpuWaveCtx.buf_sizes >> 3) << 10) | (19 << 5) | 10
 					invoke _emit32
 					t0:32 = mem32[stack + frame.dst_v]
-					t0:32 &= 3
+					t0:32 &= 7
 					t0:32 <<= 10
 					movi @a1:32, 0xF9400000 | (10 << 5) | 10
 					a1:32 |= t0:32
@@ -2449,6 +2449,157 @@ lower:
 					mem32[stack + frame.lane] = t0:32
 					goto .bda_st_lp
 
+				when shir.SH_OP_IMAGE_STORE then
+					// 4-lane masked call to [x23 + fn_image_store](x19, imm32, x|(y<<32), sp+A64_OFF_SCR)
+					a0 := ctx
+					invoke _emit_spill_all16
+					t0:32 = 0
+					mem32[stack + frame.lane] = t0:32
+					.imgst_lp:
+					t0:32 = mem32[stack + frame.lane]
+					if t0:32 >=u 4 then
+						a0 := ctx
+						invoke _emit_reload_all16
+						t0:32 = mem32[ctx + NeonCtx.cf_depth]
+						if t0:32 ~= 0 then
+							a0 := ctx
+							invoke _emit_sync_v4
+						end
+						goto .next_op
+					end
+					// tbz w21, #lane, #(12 for count!=4, 18 for count==4)
+					t1:32 = mem32[stack + frame.imm_v]
+					t1:32 >>= 8
+					t1:32 &= 0xFF
+					if t1:32 == 4 then
+						movi @a1:32, 0x36000000 | (18 << 5) | 21
+					else
+						movi @a1:32, 0x36000000 | (12 << 5) | 21
+					end
+					t1:32 = t0:32
+					t1:32 <<= 19
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					// mov x0, x19
+					a0 := ctx
+					movi @a1:32, 0xAA0003E0 | (19 << 16) | 0
+					invoke _emit32
+					// movz/movk w1, imm32
+					t1:32 = mem32[stack + frame.imm_v]
+					t1:32 &= 0xFFFF
+					t1:32 <<= 5
+					movi @a1:32, 0x52800001
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t1:32 = mem32[stack + frame.imm_v]
+					t1:32 >>= 16
+					t1:32 &= 0xFFFF
+					t1:32 <<= 5
+					movi @a1:32, 0x72A00001
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					// Pack x2 = x | (y << 32)
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.s0_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9400000 | (20 << 5) | 2
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.s1_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9400000 | (20 << 5) | 9
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					// orr x2, x2, x9, lsl #32
+					a0 := ctx
+					movi @a1:32, 0xAA098042
+					invoke _emit32
+					// Store dst[lane] -> [sp + A64_OFF_SCR + 0]
+					t0:32 = mem32[stack + frame.lane]
+					t1:32 = mem32[stack + frame.dst_v]
+					t1:32 <<= 2
+					t1:32 += t0:32
+					t1:32 <<= 10
+					movi @a1:32, 0xB9400000 | (20 << 5) | 9
+					a1:32 |= t1:32
+					a0 := ctx
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xB9000000 | ((A64_OFF_SCR >> 2) << 10) | (31 << 5) | 9
+					invoke _emit32
+					t1:32 = mem32[stack + frame.imm_v]
+					t1:32 >>= 8
+					t1:32 &= 0xFF
+					if t1:32 == 4 then
+						// dst+1[lane] -> [sp + A64_OFF_SCR + 4]
+						t0:32 = mem32[stack + frame.lane]
+						t1:32 = mem32[stack + frame.dst_v]
+						t1:32 += 1
+						t1:32 <<= 2
+						t1:32 += t0:32
+						t1:32 <<= 10
+						movi @a1:32, 0xB9400000 | (20 << 5) | 9
+						a1:32 |= t1:32
+						a0 := ctx
+						invoke _emit32
+						a0 := ctx
+						movi @a1:32, 0xB9000000 | (((A64_OFF_SCR + 4) >> 2) << 10) | (31 << 5) | 9
+						invoke _emit32
+						// dst+2[lane] -> [sp + A64_OFF_SCR + 8]
+						t0:32 = mem32[stack + frame.lane]
+						t1:32 = mem32[stack + frame.dst_v]
+						t1:32 += 2
+						t1:32 <<= 2
+						t1:32 += t0:32
+						t1:32 <<= 10
+						movi @a1:32, 0xB9400000 | (20 << 5) | 9
+						a1:32 |= t1:32
+						a0 := ctx
+						invoke _emit32
+						a0 := ctx
+						movi @a1:32, 0xB9000000 | (((A64_OFF_SCR + 8) >> 2) << 10) | (31 << 5) | 9
+						invoke _emit32
+						// dst+3[lane] -> [sp + A64_OFF_SCR + 12]
+						t0:32 = mem32[stack + frame.lane]
+						t1:32 = mem32[stack + frame.dst_v]
+						t1:32 += 3
+						t1:32 <<= 2
+						t1:32 += t0:32
+						t1:32 <<= 10
+						movi @a1:32, 0xB9400000 | (20 << 5) | 9
+						a1:32 |= t1:32
+						a0 := ctx
+						invoke _emit32
+						a0 := ctx
+						movi @a1:32, 0xB9000000 | (((A64_OFF_SCR + 12) >> 2) << 10) | (31 << 5) | 9
+						invoke _emit32
+					end
+					// add x3, sp, #A64_OFF_SCR
+					a0 := ctx
+					movi @a1:32, 0x910003E0 | (A64_OFF_SCR << 10) | 3
+					invoke _emit32
+					// ldr x9, [x23, #fn_image_store]; blr x9
+					a0 := ctx
+					movi @a1:32, 0xF9400000 | ((cabi.CpuShaderHelpers.fn_image_store >> 3) << 10) | (23 << 5) | 9
+					invoke _emit32
+					a0 := ctx
+					movi @a1:32, 0xD63F0000 | (9 << 5)
+					invoke _emit32
+					t0:32 = mem32[stack + frame.lane]
+					t0:32 += 1
+					mem32[stack + frame.lane] = t0:32
+					goto .imgst_lp
+
 				when shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_BINDLESS_U32 then
 					a0 := ctx
 					invoke _emit_spill_all16
@@ -2476,7 +2627,7 @@ lower:
 					movi @a1:32, 0xAA0003E0 | (19 << 16) | 0
 					invoke _emit32
 					t1:32 = mem32[stack + frame.imm_v]
-					t1:32 &= 3
+					t1:32 &= 7
 					t1:32 <<= 5
 					movi @a1:32, 0x52800000 | 1
 					a1:32 |= t1:32
@@ -2574,7 +2725,7 @@ lower:
 					invoke _emit32
 					t1:32 = mem32[stack + frame.imm_v]
 					t1:32 >>= 8
-					t1:32 &= 3
+					t1:32 &= 7
 					t1:32 <<= 5
 					movi @a1:32, 0x52800000 | 1
 					a1:32 |= t1:32

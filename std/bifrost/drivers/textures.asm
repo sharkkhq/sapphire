@@ -1323,6 +1323,12 @@ check_owner_handle:
 			end
 			if kind:32 ~= 0 then
 				if t0:32 ~= kind:32 then
+					if kind:32 == bt.ResKind.BUFFER then
+						if t0:32 == bt.ResKind.SLAB then
+							r0 = bt.Status.OK
+							goto .done
+						end
+					end
 					r0 = bt.Status.INVALID
 					goto .done
 				end

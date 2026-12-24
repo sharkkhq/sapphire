@@ -250,7 +250,7 @@ else
 		end
 
 		contract _buf_sgpr_pair
-			inputs    abi.arg0, abi.arg1
+			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
 			clobbers  flags
 			stack_max 0
@@ -317,7 +317,7 @@ else
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 			outputs   abi.ret0
 			clobbers  abi.volatile_gp, flags
-			stack_max 576
+			stack_max 608
 			stack_net 0
 		end
 
@@ -325,7 +325,7 @@ else
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 			outputs   abi.ret0
 			clobbers  abi.volatile_gp, flags
-			stack_max 576
+			stack_max 608
 			stack_net 0
 		end
 
@@ -333,7 +333,7 @@ else
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
 			clobbers  abi.volatile_gp, flags
-			stack_max 576
+			stack_max 608
 			stack_net 0
 		end
 
@@ -341,7 +341,7 @@ else
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
 			clobbers  abi.volatile_gp, flags
-			stack_max 576
+			stack_max 608
 			stack_net 0
 		end
 
@@ -748,16 +748,27 @@ else
 				ret
 			end
 
-		// _buf_sgpr_pair(arg0=stage, arg1=buf_id) -> ret0=sgpr_pair_idx(0..7) or 0xffffffff on out-of-range
+		// _buf_sgpr_pair(arg0=stage, arg1=buf_id, arg2=table_mode) -> ret0=sgpr_pair_idx or 0xffffffff on out-of-range
 		// Disjoint user-SGPR pair mapping across all stages:
-		//   Compute  (0): buf 0..3 -> s[0:1], s[2:3], s[4:5], s[6:7]       (pairs 0..3)
-		//   Vertex   (1): buf 0..3 -> s[8:9], s[10:11], s[12:13], s[14:15] (pairs 4..7; s[0:1]=vb, s2=stride, s[4:5]=unif, s[6:7]=tex)
-		//   Fragment (2): buf 0    -> s[2:3]                               (pair 1; s[0:1]=tex, s[4:5]=unif)
-		//                 buf 1..3 -> s[6:7], s[8:9], s[10:11]             (pairs 3..5; USER_SGPR=12, prim_mask=s12, exec_save=s13)
+		//   Compute  (0, direct): buf 0..3 -> s[0:1], s[2:3], s[4:5], s[6:7]       (pairs 0..3)
+		//   Compute  (0, table):  buf 0..7 -> s[68:69]..s[82:83]                   (pairs 34..41; preloaded from s[0:1])
+		//   Vertex   (1):         buf 0..3 -> s[8:9], s[10:11], s[12:13], s[14:15] (pairs 4..7)
+		//   Fragment (2):         buf 0 -> s[2:3] (pair 1), buf 1..3 -> s[6:7..10:11] (pairs 3..5)
 		_buf_sgpr_pair:
 			do
-				let st @ abi.arg0, bid @ abi.arg1, res @ abi.ret0
-				if bid:32 >=u shir.BUF_MAX then
+				let st @ abi.arg0, bid @ abi.arg1, tmode @ abi.arg2, res @ abi.ret0
+				if st == shir.SH_STAGE_COMPUTE then
+					if tmode:32 ~= 0 then
+						if bid:32 >=u shir.BUF_MAX then
+							movi @res:32, 0xffffffff
+							ret
+						end
+						res:32 = bid:32
+						res:32 += 34
+						ret
+					end
+				end
+				if bid:32 >=u 4 then
 					movi @res:32, 0xffffffff
 					ret
 				end
@@ -1187,7 +1198,7 @@ else
 		// lower_with_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
 		lower_with_prov:
 			do
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(local_ids: u32, lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32, out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32]), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(local_ids: u32, lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32, saw_tex_img: u32, table_mode: u32, out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32]), align 16
 					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 					let t0 @ abi.t0, t1 @ abi.t1, res0 @ abi.ret0, res1 @ abi.ret1
 					let out_p @ abi.s0, ops_p @ abi.s1, scr0 @ abi.s2, op_idx @ abi.s3, sv0 @ abi.s4
@@ -1251,6 +1262,8 @@ else
 					mem64[stack + frame.lds_bytes] = t0
 					mem32[stack + frame.local_ids] = t0:32
 					mem32[stack + frame.mrt_cfg] = t0:32
+					mem32[stack + frame.saw_tex_img] = t0:32
+					mem32[stack + frame.table_mode] = t0:32
 
 					// Pre-scan: find max referenced virtual register (0..95) to select tightest VGPR tier
 					scr0:32 = 0
@@ -1335,10 +1348,8 @@ else
 							if t0:32 ~= shir.SH_STAGE_COMPUTE then
 								goto .fail
 							end
-							t0:32 = mem32[stack + frame.num_bufs]
-							if t0:32 >u 3 then
-								goto .fail
-							end
+							t0:32 = 1
+							mem32[stack + frame.saw_tex_img] = t0:32
 							t1:32 = mem32[a1 + shir.ShaderIrOp.imm32]
 							t0:32 = t1:32
 							t0:32 &= 0xff
@@ -1397,6 +1408,8 @@ else
 					end
 					t0:32 = a3:32
 					if a2:32 == shir.SH_OP_SAMPLE_TEX2D then
+						t1:32 = 1
+						mem32[stack + frame.saw_tex_img] = t1:32
 						t0:32 += 3
 					end
 					if t0:32 >u scr0:32 then
@@ -1462,6 +1475,25 @@ else
 					op_idx += 1
 					goto .prescan
 					.ps_done:
+					// Select compute table-mode ABI automatically when >4 bufs or (>3 bufs + tex/image)
+					t0:32 = mem32[stack + frame.stage]
+					t1:32 = mem32[stack + frame.num_bufs]
+					if t0:32 == shir.SH_STAGE_COMPUTE then
+						if t1:32 >u 4 then
+							t0:32 = 1
+							mem32[stack + frame.table_mode] = t0:32
+						elseif t1:32 >u 3 then
+							t0:32 = mem32[stack + frame.saw_tex_img]
+							if t0:32 ~= 0 then
+								t0:32 = 1
+								mem32[stack + frame.table_mode] = t0:32
+							end
+						end
+					else
+						if t1:32 >u 4 then
+							goto .fail
+						end
+					end
 					mem32[stack + frame.max_vreg] = scr0:32
 					if scr0:32 <u 16 then
 						scr0:32 = RDNA_SCR0_LO
@@ -1528,6 +1560,56 @@ else
 								if res0 == 0 then
 									goto .fail
 								end
+							end
+						end
+					end
+
+					// Compute table-mode prologue: preload buffer base VAs from s[0:1] (32B stride) into s[68..83]
+					t0:32 = mem32[stack + frame.stage]
+					if t0:32 == shir.SH_STAGE_COMPUTE then
+						t0:32 = mem32[stack + frame.table_mode]
+						if t0:32 ~= 0 then
+							a4:32 = 0
+							.cs_tbl_lp:
+							t0:32 = mem32[stack + frame.num_bufs]
+							if a4:32 >=u t0:32 then
+								goto .cs_tbl_wait
+							end
+							t1:32 = a4:32
+							t1:32 <<= 1
+							t1:32 += 68
+							t1:32 <<= 6
+							movi @a1:32, 0xf4040000
+							a1:32 |= t1:32
+							t1 = mem64[out_p + RdnaOut.gen]
+							if t1:32 == RDNA_GEN_3 then
+								movi @a2:32, 0xf8000000
+							else
+								movi @a2:32, 0xfa000000
+							end
+							t0:32 = a4:32
+							t0:32 <<= 5
+							a2:32 |= t0:32
+							a0 = out_p
+							mem32[stack + frame.tmp0] = a4:32
+							invoke push2
+							if res0 == 0 then
+								goto .fail
+							end
+							a4:32 = mem32[stack + frame.tmp0]
+							a4:32 += 1
+							goto .cs_tbl_lp
+							.cs_tbl_wait:
+							t1 = mem64[out_p + RdnaOut.gen]
+							if t1:32 == RDNA_GEN_3 then
+								movi @a1:32, RDNA3_S_WAITCNT_LGKM0
+							else
+								movi @a1:32, RDNA_S_WAITCNT_LGKM0
+							end
+							a0 = out_p
+							invoke push_word
+							if res0 == 0 then
+								goto .fail
 							end
 						end
 					end
@@ -3394,8 +3476,9 @@ else
 					sv0:32 = a3:32
 					sv0:32 += RDNA_V0_BASE              // vVal
 					a0:32 = mem32[stack + frame.stage]
+					a2:32 = mem32[stack + frame.table_mode]
 					invoke _buf_sgpr_pair
-					if res0:32 >=u 8 then
+					if res0:32 >=u 48 then
 						goto .fail
 					end
 					res0:32 <<= 1
@@ -3458,8 +3541,9 @@ else
 					mem32[stack + frame.tmp1] = a3:32   // vOff
 					a1:32 = a2:32
 					a0:32 = mem32[stack + frame.stage]
+					a2:32 = mem32[stack + frame.table_mode]
 					invoke _buf_sgpr_pair
-					if res0:32 >=u 8 then
+					if res0:32 >=u 48 then
 						goto .fail
 					end
 					// Perf 1: Hardware saddr=s[sgpr_lo:sgpr_lo+1] + 32-bit byte offset vOff
@@ -3510,8 +3594,9 @@ else
 					mem32[stack + frame.tmp1] = a3:32   // vVal
 					a0:32 = mem32[stack + frame.stage]
 					a1:32 = a4:32
+					a2:32 = mem32[stack + frame.table_mode]
 					invoke _buf_sgpr_pair
-					if res0:32 >=u 8 then
+					if res0:32 >=u 48 then
 						goto .fail
 					end
 					res0:32 <<= 1
@@ -3621,8 +3706,9 @@ else
 					end
 					a0:32 = mem32[stack + frame.stage]
 					a1:32 = mem32[stack + frame.tmp0]   // buf_id
+					a2:32 = mem32[stack + frame.table_mode]
 					invoke _buf_sgpr_pair
-					if res0:32 >=u 8 then
+					if res0:32 >=u 48 then
 						goto .fail
 					end
 					res0:32 <<= 1
@@ -3697,8 +3783,9 @@ else
 					mem32[stack + frame.tmp1] = a2:32   // vOff
 					a0:32 = mem32[stack + frame.stage]
 					a1:32 = a4:32
+					a2:32 = mem32[stack + frame.table_mode]
 					invoke _buf_sgpr_pair
-					if res0:32 >=u 8 then
+					if res0:32 >=u 48 then
 						goto .fail
 					end
 					res0:32 <<= 1
@@ -4322,13 +4409,6 @@ else
 					// ---- SH_OP_SAMPLE_TEX2D (46) — FS (implicit LOD), VS & CS (explicit LOD 0 via image_sample_lz) ----
 					.op_sample_tex2d:
 					t1:32 = mem32[stack + frame.stage]
-					if t1:32 == 0 then
-						// Compute stage uses buf3 slot (s[6:7]) for texture descriptor table -> max 3 storage bufs
-						t0:32 = mem32[stack + frame.num_bufs]
-						if t0:32 >u 3 then
-							goto .fail
-						end
-					end
 					if a1:32 >=u shir.VREG_MAX - 3 then
 						goto .fail
 					end
@@ -4351,7 +4431,12 @@ else
 					// so s[8:15] (VS buffers 0..3 / FS buffers 2..3) and s[12:13] (FS prim_mask/exec_save) are never clobbered!
 					t0:32 = 3
 					a5:32 = 1
-					if t1:32 == shir.SH_STAGE_FRAGMENT then
+					if t1:32 == shir.SH_STAGE_COMPUTE then
+						a3:32 = mem32[stack + frame.table_mode]
+						if a3:32 ~= 0 then
+							t0:32 = 1
+						end
+					elseif t1:32 == shir.SH_STAGE_FRAGMENT then
 						t0:32 = 0
 						a3:32 = mem32[stack + frame.num_bufs]
 						if a3:32 <=u 1 then
@@ -4514,8 +4599,13 @@ else
 					sv0:32 <<= 5
 					t0:32 <<= 4
 					sv0:32 += t0:32
-					// s_load_dwordx8 / s_load_b256 s[56:63], s[6:7], slot*48
-					movi @a1:32, 0xf40c0e03
+					// s_load_dwordx8 / s_load_b256 s[56:63], s[6:7] (direct) or s[2:3] (table_mode), slot*48
+					t0:32 = mem32[stack + frame.table_mode]
+					if t0:32 ~= 0 then
+						movi @a1:32, 0xf40c0e01
+					else
+						movi @a1:32, 0xf40c0e03
+					end
 					t1 = mem64[out_p + RdnaOut.gen]
 					if t1:32 == RDNA_GEN_3 then
 						movi @a2:32, 0xf8000000
@@ -4795,7 +4885,7 @@ else
 						end
 					end
 					mem32[ops_p + shir.ShaderArtifact.const_vec4s] = t1:32
-					t0:32 = 0
+					t0:32 = mem32[stack + frame.table_mode]
 					mem32[ops_p + shir.ShaderArtifact.buf_cbase] = t0:32
 					t0:32 = RDNA_SGPR_UNIF0
 					mem32[ops_p + shir.ShaderArtifact.user_cbase] = t0:32
