@@ -1,0 +1,646 @@
+// std/bifrost/clusters.hydro — Layer 1: Clustered Light Assignment & Hydro Shader Consumption
+// Compiles deterministically to `std/bifrost/clusters.asm` (Layer 1 Freestanding, All 6 ABIs, 0 syscalls).
+//
+// Clusters are frustum-aligned cells in right-handed view space (-Z forward):
+//   * X/Y tiles partition the perspective frustum at each depth slice.
+//   * Z slices partition [near_z, far_z] linearly.
+//   * Local point/spot lights are assigned by conservative sphere-vs-cell
+//     plane tests; directional and ambient lights are assigned to every cell.
+//   * Enabled light indices match `three.scene_pack_lights_tex` columns.
+//
+// The fragment shader `clustered_fs` consumes the packed cluster grid (slot 3),
+// flat light index list (slot 0) and the existing 4-row light table (slot 2).
+// Its `Link` varying matches `shaders.StandardLink` so it pairs with
+// `standard_vs`. Slot 0 is reserved for indices, not instance transforms.
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/scene.asm" as three
+
+// RGBA32F texels carry exact integers only up to 2^24.
+export const F32_EXACT: u32 = 16777216
+
+// ============================================================================
+// 1. CPU/GPU Shared Layouts
+// ============================================================================
+
+// Cluster grid + optics description. `view` is a rigid world->cluster view
+// matrix (3 rows of [xyz, w], last row [0, 0, 0, 1], -Z forward).
+export struct Config
+	grid_x:     u32
+	grid_y:     u32
+	grid_z:     u32
+	max_lights: u32
+	near_z:     f32
+	far_z:      f32
+	tan_x:      f32
+	tan_y:      f32
+	view:       [16]f32
+end
+const assert(sizeof(Config) == 96)
+
+// Varying link matching `shaders.StandardLink` (24 bytes) verbatim.
+export struct Link
+	wnx: f32
+	wny: f32
+	wnz: f32
+	wpx: f32
+	wpy: f32
+	wpz: f32
+end
+const assert(sizeof(Link) == 24)
+
+// Per-cell header. `offset` indexes the flat light-index list.
+export struct Range
+	offset: u32
+	count:  u32
+end
+const assert(sizeof(Range) == 8)
+
+// 256-byte fragment uniform block matching the standard UBO stride.
+export struct Uniforms
+	view_row0:       f32x4
+	view_row1:       f32x4
+	view_row2:       f32x4
+	grid_x:          u32
+	grid_y:          u32
+	grid_z:          u32
+	light_count:     u32
+	index_width:     u32
+	_pad0:           u32
+	inv_grid_x:      f32
+	inv_grid_y:      f32
+	near_z:          f32
+	inv_z_range:     f32
+	tan_x:           f32
+	tan_y:           f32
+	inv_index_width: f32
+	inv_light_count: f32
+	ambient:         f32
+	inv_grid_yz:     f32
+	base_color:      f32x4
+	emissive_rough:  f32x4
+	cam_pos_metal:   f32x4
+	extra:           f32x4
+	_rsv:            [20]f32
+end
+const assert(sizeof(Uniforms) == 256)
+
+// Borrowed texture maps consumed by `clustered_fs`.
+export struct Maps
+	indices: *const bt.Texture
+	grid:    *const bt.Texture
+	lights:  *const bt.Texture
+end
+
+// ============================================================================
+// 2. Configuration
+// ============================================================================
+
+region text
+
+// False for NaN and +/-Inf; `(v - v) == 0.0` is the portable finiteness test.
+function _f32_finite(v: f32): bool
+	return (v - v) == 0.0
+end
+
+// Cell count must fit the u32 cell index space without u64 overflow. `grid_x *
+// grid_y` is bounded first, so the second product stays below 2^64.
+function _cell_count_ok(grid_x: u32, grid_y: u32, grid_z: u32): bool
+	if grid_x == 0 or grid_y == 0 or grid_z == 0 then return false end
+	local xy = (grid_x as u64) * (grid_y as u64)
+	if xy > 0xFFFFFFFF then return false end
+	local total = xy * (grid_z as u64)
+	return total ~= 0 and total <= 0xFFFFFFFF
+end
+
+function config_ok(cfg: *const Config): bool
+	if cfg == nil then return false end
+	if not _cell_count_ok(cfg.grid_x, cfg.grid_y, cfg.grid_z) then return false end
+	if cfg.max_lights == 0 then return false end
+	if not _f32_finite(cfg.near_z) or not _f32_finite(cfg.far_z) then return false end
+	if not (cfg.near_z > 0.0) then return false end
+	if not (cfg.far_z > cfg.near_z) then return false end
+	if not _f32_finite(cfg.far_z - cfg.near_z) then return false end
+	if not _f32_finite(cfg.tan_x) or not _f32_finite(cfg.tan_y) then return false end
+	if not (cfg.tan_x > 0.0) then return false end
+	if not (cfg.tan_y > 0.0) then return false end
+	for i in 0 ..< 16 do
+		if not _f32_finite(cfg.view[i]) then return false end
+	end
+	return true
+end
+
+export function config_init(out: *Config, grid_x: u32, grid_y: u32, grid_z: u32, max_lights: u32): i32
+	if out == nil then return bt.ERR_INVALID end
+	if grid_x == 0 or grid_y == 0 or grid_z == 0 or max_lights == 0 then return bt.ERR_INVALID end
+	if not _cell_count_ok(grid_x, grid_y, grid_z) then return bt.ERR_OVERFLOW end
+	out.grid_x = grid_x
+	out.grid_y = grid_y
+	out.grid_z = grid_z
+	out.max_lights = max_lights
+	out.near_z = 0.0
+	out.far_z = 0.0
+	out.tan_x = 0.0
+	out.tan_y = 0.0
+	for i in 0 ..< 16 do out.view[i] = 0.0 end
+	out.view[0] = 1.0
+	out.view[5] = 1.0
+	out.view[10] = 1.0
+	out.view[15] = 1.0
+	return bt.OK
+end
+
+export function config_perspective(out: *Config, fov_deg: f32, aspect: f32, near_z: f32, far_z: f32): i32
+	if out == nil then return bt.ERR_INVALID end
+	if out.grid_x == 0 or out.grid_y == 0 or out.grid_z == 0 or out.max_lights == 0 then return bt.ERR_INVALID end
+	if not _f32_finite(fov_deg) or not _f32_finite(aspect) then return bt.ERR_INVALID end
+	if not _f32_finite(near_z) or not _f32_finite(far_z) then return bt.ERR_INVALID end
+	if not (fov_deg > 0.0 and fov_deg < 180.0) then return bt.ERR_INVALID end
+	if not (aspect > 0.0) then return bt.ERR_INVALID end
+	if not (near_z > 0.0) then return bt.ERR_INVALID end
+	if not (far_z > near_z) then return bt.ERR_INVALID end
+	if not _f32_finite(far_z - near_z) then return bt.ERR_INVALID end
+	local half_rad = fov_deg * 0.0087266463
+	local s, c = three.sincos_f32(half_rad)
+	if not (s > 0.000001) or not (c > 0.000001) then return bt.ERR_INVALID end
+	local tan_y = s / c
+	local tan_x = tan_y * aspect
+	if not _f32_finite(tan_y) or not _f32_finite(tan_x) then return bt.ERR_INVALID end
+	if not (tan_y > 0.0) or not (tan_x > 0.0) then return bt.ERR_INVALID end
+	out.near_z = near_z
+	out.far_z = far_z
+	out.tan_y = tan_y
+	out.tan_x = tan_x
+	return bt.OK
+end
+
+export function set_view(cfg: *Config, view: *const three.Mat4): i32
+	if cfg == nil or view == nil then return bt.ERR_INVALID end
+	local m = &view.m[0]
+	// Reject NaN/Inf before the range checks so NaN comparisons cannot slip through.
+	for i in 0 ..< 16 do
+		if not _f32_finite(m[i]) then return bt.ERR_INVALID end
+	end
+	local r0 = m[0] * m[0] + m[1] * m[1] + m[2] * m[2]
+	local r1 = m[4] * m[4] + m[5] * m[5] + m[6] * m[6]
+	local r2 = m[8] * m[8] + m[9] * m[9] + m[10] * m[10]
+	if not (r0 >= 0.999 and r0 <= 1.001) then return bt.ERR_INVALID end
+	if not (r1 >= 0.999 and r1 <= 1.001) then return bt.ERR_INVALID end
+	if not (r2 >= 0.999 and r2 <= 1.001) then return bt.ERR_INVALID end
+	local d01 = m[0] * m[4] + m[1] * m[5] + m[2] * m[6]
+	local d02 = m[0] * m[8] + m[1] * m[9] + m[2] * m[10]
+	local d12 = m[4] * m[8] + m[5] * m[9] + m[6] * m[10]
+	if not (d01 >= -0.001 and d01 <= 0.001) then return bt.ERR_INVALID end
+	if not (d02 >= -0.001 and d02 <= 0.001) then return bt.ERR_INVALID end
+	if not (d12 >= -0.001 and d12 <= 0.001) then return bt.ERR_INVALID end
+	if m[12] ~= 0.0 or m[13] ~= 0.0 or m[14] ~= 0.0 or m[15] ~= 1.0 then return bt.ERR_INVALID end
+	for i in 0 ..< 16 do cfg.view[i] = m[i] end
+	return bt.OK
+end
+
+export function config_from_camera(out: *Config, cam: *const three.Camera, grid_x: u32, grid_y: u32, grid_z: u32, max_lights: u32): i32
+	if cam == nil then return bt.ERR_INVALID end
+	if cam.proj_kind ~= three.CAM_PERSPECTIVE then return bt.ERR_UNSUPPORTED end
+	local rc = config_init(out, grid_x, grid_y, grid_z, max_lights)
+	if rc ~= bt.OK then return rc end
+	rc = config_perspective(out, cam.fov_deg, cam.aspect, cam.near_z, cam.far_z)
+	if rc ~= bt.OK then return rc end
+	local view: three.Mat4
+	if cam.handedness ~= 0 then
+		three.mat4_look_at_lh(&view, &cam.pos, &cam.target, &cam.up)
+		view.m[8] = -view.m[8]
+		view.m[9] = -view.m[9]
+		view.m[10] = -view.m[10]
+		view.m[11] = -view.m[11]
+	else
+		three.mat4_look_at(&view, &cam.pos, &cam.target, &cam.up)
+	end
+	rc = set_view(out, &view)
+	if rc ~= bt.OK then return rc end
+	return bt.OK
+end
+
+// ============================================================================
+// 3. Cell Selection & Light Assignment
+// ============================================================================
+
+export function index_world(cfg: *const Config, wx: f32, wy: f32, wz: f32): u32
+	local vx = cfg.view[0] * wx + cfg.view[1] * wy + cfg.view[2] * wz + cfg.view[3]
+	local vy = cfg.view[4] * wx + cfg.view[5] * wy + cfg.view[6] * wz + cfg.view[7]
+	local vz = cfg.view[8] * wx + cfg.view[9] * wy + cfg.view[10] * wz + cfg.view[11]
+	local d = -vz
+	local iz: u32 = 0
+	local inv_z = 1.0 / (cfg.far_z - cfg.near_z)
+	local tz = (d - cfg.near_z) * inv_z
+	if tz >= 1.0 then
+		iz = cfg.grid_z - 1
+	elseif tz > 0.0 then
+		iz = (tz * (cfg.grid_z as f32)) as u32
+		if iz >= cfg.grid_z then iz = cfg.grid_z - 1 end
+	end
+	local ix: u32 = 0
+	local iy: u32 = 0
+	if d > 0.00001 then
+		local fx = (vx / (d * cfg.tan_x)) * 0.5 + 0.5
+		local fy = (vy / (d * cfg.tan_y)) * 0.5 + 0.5
+		if fx >= 1.0 then
+			ix = cfg.grid_x - 1
+		elseif fx > 0.0 then
+			ix = (fx * (cfg.grid_x as f32)) as u32
+			if ix >= cfg.grid_x then ix = cfg.grid_x - 1 end
+		end
+		if fy >= 1.0 then
+			iy = cfg.grid_y - 1
+		elseif fy > 0.0 then
+			iy = (fy * (cfg.grid_y as f32)) as u32
+			if iy >= cfg.grid_y then iy = cfg.grid_y - 1 end
+		end
+	end
+	return (iz * cfg.grid_y + iy) * cfg.grid_x + ix
+end
+
+// All depth slices share the same angular planes. Test each plane only once
+// per light, retaining the conservative interval between the outermost hits.
+function tile_span(center: f32, depth: f32, radius: f32, tangent: f32, tiles: u32): (u32, u32)
+	local first = tiles
+	local limit: u32 = 0
+	local scale = 2.0 / (tiles as f32)
+	local distance = center + depth * tangent
+	local reach = radius * three.sqrt_f32(1.0 + tangent * tangent)
+	for i in 0 ..< tiles do
+		local inside = distance >= -reach
+		local slope = (((i + 1) as f32) * scale - 1.0) * tangent
+		distance = center - depth * slope
+		reach = radius * three.sqrt_f32(1.0 + slope * slope)
+		if inside and distance <= reach then
+			if first == tiles then first = i as u32 end
+			limit = (i as u32) + 1
+		end
+	end
+	return first, limit
+end
+
+// Count first and then scatter using the same spans. Cell order is independent
+// of light order; each cell's indices follow the packed enabled-light table.
+function assign(scene: *const three.Scene, cfg: *const Config, ranges: *Range, indices: *u32)
+	local step_z = (cfg.far_z - cfg.near_z) / (cfg.grid_z as f32)
+	local enabled: u32 = 0
+	for li in 0 ..< scene.light_count do
+		local lt = &scene.lights[li as usize]
+		if lt.enabled == 0 then continue end
+		local column = enabled
+		enabled += 1
+		local first_x: u32 = 0
+		local first_y: u32 = 0
+		local x_end = cfg.grid_x
+		local y_end = cfg.grid_y
+		local depth: f32 = 0.0
+		local radius = lt.range
+		local bounded = lt.kind ~= three.LIGHT_DIR and lt.kind ~= three.LIGHT_AMBIENT and radius > 0.0001
+		if bounded then
+			depth = -(cfg.view[8] * lt.x + cfg.view[9] * lt.y + cfg.view[10] * lt.z + cfg.view[11])
+			if depth + radius < cfg.near_z or depth - radius > cfg.far_z then continue end
+			local cx = cfg.view[0] * lt.x + cfg.view[1] * lt.y + cfg.view[2] * lt.z + cfg.view[3]
+			local left, right = tile_span(cx, depth, radius, cfg.tan_x, cfg.grid_x)
+			if left >= right then continue end
+			first_x = left
+			x_end = right
+			local cy = cfg.view[4] * lt.x + cfg.view[5] * lt.y + cfg.view[6] * lt.z + cfg.view[7]
+			local bottom, top = tile_span(cy, depth, radius, cfg.tan_y, cfg.grid_y)
+			if bottom >= top then continue end
+			first_y = bottom
+			y_end = top
+		end
+		for iz in 0 ..< cfg.grid_z do
+			if bounded then
+				local near = cfg.near_z + (iz as f32) * step_z
+				local far = cfg.near_z + ((iz + 1) as f32) * step_z
+				if near > depth + radius then break end
+				if far < depth - radius then continue end
+			end
+			for iy in first_y ..< y_end do
+				local row = (iz * cfg.grid_y + iy) * cfg.grid_x
+				for ix in first_x ..< x_end do
+					local cell = &ranges[(row + ix) as usize]
+					if indices ~= nil then indices[(cell.offset + cell.count) as usize] = column end
+					cell.count += 1
+				end
+			end
+		end
+	end
+end
+
+// On overflow return the required total (saturated to u32), without writing indices.
+export function build(scene: *const three.Scene, cfg: *const Config, ranges: *Range, indices: *u32, index_capacity: u32): (i32, u32)
+	if scene == nil or ranges == nil or not config_ok(cfg) then return bt.ERR_INVALID, 0 end
+	if indices == nil and index_capacity ~= 0 then return bt.ERR_INVALID, 0 end
+	if scene.light_count ~= 0 and scene.lights == nil then return bt.ERR_INVALID, 0 end
+	local cells = cfg.grid_x * cfg.grid_y * cfg.grid_z
+	for i in 0 ..< cells do ranges[i].count = 0 end
+	assign(scene, cfg, ranges, nil)
+	local needed: u64 = 0
+	local overflow = false
+	for i in 0 ..< cells do
+		local cell = &ranges[i]
+		cell.offset = needed as u32
+		needed += cell.count as u64
+		if cell.count > cfg.max_lights then overflow = true end
+		cell.count = 0
+	end
+	if needed > 0xFFFFFFFF then return bt.ERR_OVERFLOW, 0xFFFFFFFF end
+	if overflow or needed > (index_capacity as u64) then return bt.ERR_OVERFLOW, needed as u32 end
+	if needed ~= 0 then assign(scene, cfg, ranges, indices) end
+	return bt.OK, needed as u32
+end
+
+// ============================================================================
+// 4. GPU Packing & Texture Binding
+// ============================================================================
+
+// Grid texture is width = grid_x, height = grid_y * grid_z, RGBA32F
+// (offset, count, 0, 0) per cell in row-major cell order.
+export function pack_grid(cfg: *const Config, ranges: *const Range, dst: *f32): i32
+	if ranges == nil or dst == nil then return bt.ERR_INVALID end
+	if not config_ok(cfg) then return bt.ERR_INVALID end
+	for iz in 0 ..< cfg.grid_z do
+		for iy in 0 ..< cfg.grid_y do
+			for ix in 0 ..< cfg.grid_x do
+				local cell = (iz * cfg.grid_y + iy) * cfg.grid_x + ix
+				local rg = &ranges[cell as usize]
+				if rg.offset > F32_EXACT or rg.count > F32_EXACT then return bt.ERR_OVERFLOW end
+				local base = (cell as usize) * 4
+				dst[base] = rg.offset as f32
+				dst[base + 1] = rg.count as f32
+				dst[base + 2] = 0.0
+				dst[base + 3] = 0.0
+			end
+		end
+	end
+	return bt.OK
+end
+
+// Index texture is width = capacity, height = 1, RGBA32F (light index, 0, 0, 0).
+// Every written texel (both the texel coordinate and each light index) must be
+// exactly representable in f32, and all inputs are validated before any writes.
+export function pack_indices(indices: *const u32, count: u32, dst: *f32, width: u32): i32
+	if dst == nil or width == 0 or count > width then return bt.ERR_INVALID end
+	if width > F32_EXACT then return bt.ERR_OVERFLOW end
+	if count ~= 0 and indices == nil then return bt.ERR_INVALID end
+	for i in 0 ..< count do
+		if indices[i as usize] > F32_EXACT then return bt.ERR_OVERFLOW end
+	end
+	for i in 0 ..< width do
+		local v: f32 = 0.0
+		if i < count then v = indices[i as usize] as f32 end
+		local base = (i as usize) * 4
+		dst[base] = v
+		dst[base + 1] = 0.0
+		dst[base + 2] = 0.0
+		dst[base + 3] = 0.0
+	end
+	return bt.OK
+end
+
+// Fill the cluster half and standard material fields of the 256-byte block.
+// Set `light_count` afterwards with `set_light_count`.
+export function fill_uniforms(out: *Uniforms, cfg: *const Config, index_width: u32, ambient: f32, mat: *const three.Material, cam: *const three.Camera): i32
+	if out == nil or mat == nil or cam == nil then return bt.ERR_INVALID end
+	if not config_ok(cfg) or index_width == 0 then return bt.ERR_INVALID end
+	if index_width > F32_EXACT or cfg.grid_x > F32_EXACT or cfg.grid_y * cfg.grid_z > F32_EXACT then return bt.ERR_OVERFLOW end
+	out.view_row0 = f32x4(cfg.view[0], cfg.view[1], cfg.view[2], cfg.view[3])
+	out.view_row1 = f32x4(cfg.view[4], cfg.view[5], cfg.view[6], cfg.view[7])
+	out.view_row2 = f32x4(cfg.view[8], cfg.view[9], cfg.view[10], cfg.view[11])
+	out.grid_x = cfg.grid_x
+	out.grid_y = cfg.grid_y
+	out.grid_z = cfg.grid_z
+	out.light_count = 0
+	out.inv_light_count = 0.0
+	out.index_width = index_width
+	out._pad0 = 0
+	out.inv_grid_x = 1.0 / (cfg.grid_x as f32)
+	out.inv_grid_y = 1.0 / (cfg.grid_y as f32)
+	out.inv_grid_yz = 1.0 / ((cfg.grid_y * cfg.grid_z) as f32)
+	out.near_z = cfg.near_z
+	out.inv_z_range = 1.0 / (cfg.far_z - cfg.near_z)
+	out.tan_x = cfg.tan_x
+	out.tan_y = cfg.tan_y
+	out.inv_index_width = 1.0 / (index_width as f32)
+	out.ambient = ambient
+	local rgba: [4]f32
+	three.color_from_hex(mat.color_hex, &rgba[0])
+	out.base_color = f32x4(rgba[0], rgba[1], rgba[2], mat.opacity)
+	if mat.emissive_hex == 0 then
+		out.emissive_rough = f32x4(0.0, 0.0, 0.0, mat.roughness)
+	else
+		three.color_from_hex(mat.emissive_hex, &rgba[0])
+		out.emissive_rough = f32x4(rgba[0], rgba[1], rgba[2], mat.roughness)
+	end
+	out.cam_pos_metal = f32x4(cam.pos.x, cam.pos.y, cam.pos.z, mat.metallic)
+	out.extra = f32x4(0.0, 0.0, 0.0, 0.0)
+	for i in 0 ..< 20 do out._rsv[i] = 0.0 end
+	return bt.OK
+end
+
+export function set_light_count(out: *Uniforms, light_count: u32): i32
+	if out == nil then return bt.ERR_INVALID end
+	if light_count > F32_EXACT then return bt.ERR_OVERFLOW end
+	out.light_count = light_count
+	if light_count == 0 then
+		out.inv_light_count = 0.0
+	else
+		out.inv_light_count = 1.0 / (light_count as f32)
+	end
+	return bt.OK
+end
+
+// Bind clustered maps densely: slot 0 = index list, slot 1 = dense fallback,
+// slot 2 = 4-row light table, slot 3 = cluster grid.
+export function bind_maps(dev: *const bt.Device, table: *const bt.Buffer, maps: *const Maps): i32
+	if dev == nil or table == nil or maps == nil then return bt.ERR_INVALID end
+	if maps.indices == nil or maps.grid == nil or maps.lights == nil then return bt.ERR_INVALID end
+	local idx = maps.indices
+	if idx.format ~= bt.FMT_RGBA32F or idx.width == 0 or idx.height ~= 1 then return bt.ERR_INVALID end
+	local grid = maps.grid
+	if grid.format ~= bt.FMT_RGBA32F or grid.width == 0 or grid.height == 0 then return bt.ERR_INVALID end
+	local lights = maps.lights
+	if lights.format ~= bt.FMT_RGBA32F or lights.width == 0 or lights.height ~= three.LIGHT_TEX_ROWS then return bt.ERR_INVALID end
+	local slots: [4]bt.TexBinding
+	slots[0] = { tex = idx as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
+	slots[1] = { tex = lights as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
+	slots[2] = slots[1]
+	slots[3] = { tex = grid as u64, filter = bt.FILTER_NEAREST, wrap = three.CLAMP_TO_EDGE_WRAPPING, ..0 }
+	return bf.write_tex_table(dev, table, &slots[0], 4)
+end
+
+end
+
+// ============================================================================
+// 5. Clustered Forward Fragment Shader
+// ============================================================================
+
+export shader fragment clustered_fs
+	uniform u: Uniforms @ 0
+	texture indices: texture2d @ 0
+	texture lights: texture2d @ 2
+	texture grid: texture2d @ 3
+	mrt 0, rgba
+	input v: Link @ varyings
+	output out_col: f32x4 @ mrt0
+
+	local n_inv: f32 = v.wnx * v.wnx
+	n_inv = fma(v.wny, v.wny, n_inv)
+	n_inv = fma(v.wnz, v.wnz, n_inv)
+	n_inv = max(n_inv, 0.00001)
+	n_inv = rsqrt(n_inv)
+
+	// World position -> cluster view space (right-handed, -Z forward).
+	local vx: f32 = u.view_row0.x * v.wpx + u.view_row0.y * v.wpy + u.view_row0.z * v.wpz + u.view_row0.w
+	local vy: f32 = u.view_row1.x * v.wpx + u.view_row1.y * v.wpy + u.view_row1.z * v.wpz + u.view_row1.w
+	local vz: f32 = u.view_row2.x * v.wpx + u.view_row2.y * v.wpy + u.view_row2.z * v.wpz + u.view_row2.w
+	local d: f32 = -vz
+
+	local iz: u32 = 0
+	local tz: f32 = (d - u.near_z) * u.inv_z_range
+	if tz >= 1.0 then
+		iz = u.grid_z - 1
+	elseif tz > 0.0 then
+		iz = (tz * (u.grid_z as f32)) as u32
+		if iz >= u.grid_z then iz = u.grid_z - 1 end
+	end
+
+	local ix: u32 = 0
+	local iy: u32 = 0
+	if d > 0.00001 then
+		local fx: f32 = (vx / (d * u.tan_x)) * 0.5 + 0.5
+		local fy: f32 = (vy / (d * u.tan_y)) * 0.5 + 0.5
+		if fx >= 1.0 then
+			ix = u.grid_x - 1
+		elseif fx > 0.0 then
+			ix = (fx * (u.grid_x as f32)) as u32
+			if ix >= u.grid_x then ix = u.grid_x - 1 end
+		end
+		if fy >= 1.0 then
+			iy = u.grid_y - 1
+		elseif fy > 0.0 then
+			iy = (fy * (u.grid_y as f32)) as u32
+			if iy >= u.grid_y then iy = u.grid_y - 1 end
+		end
+	end
+
+	local row: u32 = iz * u.grid_y + iy
+	local grid_u: f32 = ((ix as f32) + 0.5) * u.inv_grid_x
+	local grid_v: f32 = ((row as f32) + 0.5) * u.inv_grid_yz
+	local hdr: f32x4 = sample2d(grid, grid_u, grid_v)
+	local offset: u32 = hdr.x as u32
+	local cell_lights: u32 = hdr.y as u32
+	if offset >= u.index_width then
+		cell_lights = 0
+	elseif cell_lights > u.index_width - offset then
+		cell_lights = 0
+	end
+	local total_lights: u32 = u.light_count
+
+	out_col.x = 0.0
+	out_col.y = 0.0
+	out_col.z = 0.0
+	out_col.w = 1.0
+	local i: u32 = 0
+	while i < cell_lights do
+		local idx_u: f32 = (((offset + i) as f32) + 0.5) * u.inv_index_width
+		local sel: f32x4 = sample2d(indices, idx_u, 0.5)
+		local light_index: u32 = sel.x as u32
+		if total_lights > 0 and light_index < total_lights then
+			local lu: f32 = ((light_index as f32) + 0.5) * u.inv_light_count
+			local r0: f32x4 = sample2d(lights, lu, 0.125)
+			local r1: f32x4 = sample2d(lights, lu, 0.375)
+			local params: f32x4 = sample2d(lights, lu, 0.875)
+			out_col.w = 0.0
+			if params.y > 2.5 and params.y < 3.5 then
+				// Ambient light
+				out_col.w = r0.w
+			elseif params.y < 1.5 then
+				// Directional light (r0.xyz = -dir, r0.w = intensity)
+				r1.w = r0.x * r0.x
+				r1.w = fma(r0.y, r0.y, r1.w)
+				r1.w = fma(r0.z, r0.z, r1.w)
+				r1.w = max(r1.w, 0.00001)
+				r1.w = rsqrt(r1.w)
+				out_col.w = v.wnx * r0.x
+				out_col.w = fma(v.wny, r0.y, out_col.w)
+				out_col.w = fma(v.wnz, r0.z, out_col.w)
+				out_col.w = out_col.w * n_inv
+				out_col.w = out_col.w * r1.w
+				out_col.w = max(out_col.w, 0.0)
+				out_col.w = out_col.w * r0.w
+			else
+				// Point / spot light (r0.xyz = pos, r0.w = intensity, r1.w = inv_range2)
+				r0.x = r0.x - v.wpx
+				r0.y = r0.y - v.wpy
+				r0.z = r0.z - v.wpz
+				out_col.w = r0.x * r0.x
+				out_col.w = fma(r0.y, r0.y, out_col.w)
+				out_col.w = fma(r0.z, r0.z, out_col.w)
+				if params.y >= 3.5 then
+					local cone: f32x4 = sample2d(lights, lu, 0.625)
+					local cosine: f32 = r0.x * cone.x
+					cosine = fma(r0.y, cone.y, cosine)
+					cosine = fma(r0.z, cone.z, cosine)
+					cosine = -cosine * rsqrt(max(out_col.w, 0.00001))
+					if cosine < cone.w then
+						r0.w = 0.0
+					elseif cosine < params.x then
+						local t: f32 = (cosine - cone.w) * rcp(params.x - cone.w)
+						r0.w = r0.w * t * t * (3.0 - 2.0 * t)
+					end
+				end
+				r0.x = v.wnx * r0.x
+				r0.x = fma(v.wny, r0.y, r0.x)
+				r0.x = fma(v.wnz, r0.z, r0.x)
+				r0.x = r0.x * n_inv
+				r0.y = max(out_col.w, 0.00001)
+				r0.y = rsqrt(r0.y)
+				r0.x = r0.x * r0.y
+				r0.x = max(r0.x, 0.0)
+				r0.z = fma(-out_col.w, r1.w, 1.0)
+				r0.z = saturate(r0.z)
+				r0.z = r0.z * r0.z
+				out_col.w = fma(out_col.w, 0.12, 1.0)
+				out_col.w = rcp(out_col.w)
+				out_col.w = out_col.w * r0.z
+				out_col.w = out_col.w * r0.x
+				out_col.w = out_col.w * r0.w
+			end
+			if out_col.w > 0.0 then
+				out_col.x = fma(r1.x, out_col.w, out_col.x)
+				out_col.y = fma(r1.y, out_col.w, out_col.y)
+				out_col.z = fma(r1.z, out_col.w, out_col.z)
+			end
+		end
+		i = i + 1
+	end
+
+	// Hemisphere sky lift + ambient + albedo + emissive + Reinhard tonemap
+	local sh: f32 = v.wny * n_inv
+	sh = max(sh, 0.0)
+	sh = fma(sh, 0.14, u.ambient)
+	out_col.x = out_col.x + sh
+	out_col.y = out_col.y + sh
+	out_col.z = out_col.z + sh
+	out_col.x = fma(out_col.x, u.base_color.x, u.emissive_rough.x)
+	out_col.y = fma(out_col.y, u.base_color.y, u.emissive_rough.y)
+	out_col.z = fma(out_col.z, u.base_color.z, u.emissive_rough.z)
+
+	sh = out_col.x + 1.0
+	sh = rcp(sh)
+	out_col.x = out_col.x * sh
+	sh = out_col.y + 1.0
+	sh = rcp(sh)
+	out_col.y = out_col.y * sh
+	sh = out_col.z + 1.0
+	sh = rcp(sh)
+	out_col.z = out_col.z * sh
+	out_col.a = u.base_color.a
+end

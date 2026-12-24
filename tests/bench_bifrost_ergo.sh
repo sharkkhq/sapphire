@@ -89,7 +89,9 @@ import "std/bifrost/ergo_assets.asm" as ast
 import "std/bifrost/ergo_canvas.asm" as canvas
 import "std/bifrost/ergo_graph.asm" as graph
 
-export const NUM_BENCHES: usize = 21
+import "std/bifrost/clusters.asm" as clusters
+
+export const NUM_BENCHES: usize = 22
 export const NUM_SAMPLES: usize = 32
 const WARMUP_ITERS: usize = 5
 
@@ -114,6 +116,7 @@ const IDX_SKIN_VARIED:   usize = 17
 const IDX_HIT_STACK:     usize = 18
 const IDX_GRAPH:         usize = 19
 const IDX_SORTED_BBOARD: usize = 20
+const IDX_CLUSTERS: usize = 21
 
 export const EXPECTED_ERROR_CHECKS: u64 = 17
 
@@ -1291,6 +1294,37 @@ function bench_retained(scratch: u64, samples: *u64, out: *ErgoBenchReport): i32
 		end
 	end
 	record_entry(out, IDX_GRAPH, times, total, 1024, bytes, digest)
+
+	local scene: three.Scene
+	if scene:init(scratch as *three.SceneNode, 1, (scratch + 0x1000) as *three.Light, 64) ~= bt.OK then return 613 end
+	for i in 0 ..< 64 do
+		local x = ((i % 8) as f32) - 3.5
+		local y = ((i / 8) as f32) - 3.5
+		if scene:add_point_light(x, y, -10.0, 0xffffff, 1.0) ~= bt.OK then return 614 end
+		if scene:set_light_range(i as u32, 2.0) ~= bt.OK then return 615 end
+	end
+	local cfg: clusters.Config
+	if clusters.config_init(&cfg, 16, 9, 8, 64) ~= bt.OK then return 616 end
+	if clusters.config_perspective(&cfg, 60.0, 1.777778, 0.1, 32.0) ~= bt.OK then return 617 end
+	local ranges = (scratch + 0x8000) as *clusters.Range
+	local indices = (scratch + 0x10000) as *u32
+	times = &samples[IDX_CLUSTERS * NUM_SAMPLES]
+	total = 0
+	digest = 0x603
+	local assignments: u32 = 0
+	for iter in 0 ..< (WARMUP_ITERS + NUM_SAMPLES) do
+		local start = ostime.clock_monotonic_ns()
+		local rc, count = clusters.build(&scene, &cfg, ranges, indices, 73728)
+		local elapsed = ostime.clock_monotonic_ns() - start
+		if rc ~= bt.OK or count == 0 then return 618 end
+		assignments = count
+		for i in 0 ..< count do digest = hash_mix(digest, indices[i] as u64) end
+		if iter >= WARMUP_ITERS then
+			times[iter - WARMUP_ITERS] = elapsed
+			total += elapsed
+		end
+	end
+	record_entry(out, IDX_CLUSTERS, times, total, 1152, assignments as u64, digest)
 	return 0
 end
 
@@ -1382,6 +1416,7 @@ import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/ergo.asm" as ergo
 import "std/bifrost/ergo_canvas.asm" as canvas
 import "std/bifrost/ergo_graph.asm" as graph
+import "std/bifrost/clusters.asm" as clusters
 import "$TMP/bench_ergo_core.asm" as bc
 
 org host.ORG_BASE
@@ -1594,6 +1629,7 @@ emit ergo.anim
 emit ergo.geo
 emit canvas.text
 emit graph.text
+emit clusters.text
 emit bc.text
 
 s_bpre:  byte "bench_"
@@ -1662,6 +1698,7 @@ SPECS = [
     (18, "ui2d",      "canvas_hit_stack",       "node",     "hits"),
     (20, "particles", "particles_sorted", "particle", "vertices"),
     (19, "graph",     "graph_compile",          "pass",     "scratch_bytes"),
+    (21, "lighting",  "cluster_assign",         "cell",     "assignments"),
 ]
 
 kv = {}
