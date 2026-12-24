@@ -79,9 +79,23 @@ Core `binding_view(&dev, &table, first, count, &view)` returns a borrowed, tight
 
 ## Performance and profiling
 
-Run `bash tests/bench_bifrost_ergo.sh /tmp/ergo.json` for the 17 Hydro hot loops (five warmups, 32 measurements, checksums, bounds and resource checks). UI flush here records SIM commands; it does not measure pixel throughput. `bash tests/bench_bifrost.sh /tmp/core.json` exercises native AMD queues, synchronization, memory placement, raw recording, scene updates, offscreen graphics and host shader lowering.
+Run `bash tests/bench_bifrost_ergo.sh /tmp/ergo.json` for the 20 Hydro hot loops (five warmups, 32 measurements, checksums, bounds and resource checks). UI flush here records SIM commands; it does not measure pixel throughput. `bash tests/bench_bifrost.sh /tmp/core.json` exercises native AMD queues, synchronization, memory placement, raw recording, scene updates, offscreen graphics and host shader lowering.
 
 On Linux x86-64 with `perf` user-cycle access, AVX2 and live AMD, run `python3 tests/profile_bifrost.py --repeats 9 /tmp/bifrost-run` with a **new** output directory. Use `--suite bench_bifrost_ergo` for a CPU-only subset. The runner saves test logs, benchmark JSON and `profiles.json`. It records hardware counters once per native executable, then collects cycle samples and separate uninstrumented timings on repeated launches. Samples are attributed to the nearest preceding Sapphire map symbol, including test code and worker threads. Compare shares within a workload, not raw counts across workloads. The period varies by binary. Small fixtures are sensitive to sampling overhead. Compiler, shell and emulated target runs are excluded.
+
+### Retained rendering and skinning
+
+Seven alternating native x86-64 launches against `af29bee6` with the same extended harness gave these median p50 times. All 20 checksums matched. These are CPU workloads, not frame times.
+
+| Workload | Before (us) | After (us) |
+| --- | ---: | ---: |
+| All hits, 1,024 overlapping Canvas rectangles | 264.68 | 11.64 |
+| Compile 1,024 passes, reverse transient order and shared readers | 700.57 | 144.08 |
+| Skin 2,048 vertices, 32 consecutive identical influence records per run | 160.41 | 61.13 |
+| Same skinning with bounds | 165.01 | 65.18 |
+| Skin 2,048 vertices, different weights on every vertex | 160.74 | 161.22 |
+
+Canvas walks the resolved tree backwards, stopping when the requested stack is full. Graph compilation reuses dead scratch for stable transient ordering and remembers the second writer for early readers. Best-fit slot selection still scans allocated slots. Skinning shares the matrix and normal cofactors only within exact runs; varying weights show no clear benefit. No vertex reordering or persistent cache is required.
 
 ### Draw and asset fast paths
 

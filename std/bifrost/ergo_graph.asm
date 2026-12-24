@@ -2527,175 +2527,175 @@ contract _hydro_cb_145
 			ret
 		end
 
-	// @hydro-local _compile self *Graph ergo_graph.hydro 608 0 0 24 8 3
-	// @hydro-local _compile plan *Plan ergo_graph.hydro 608 0 0 32 8 3
+	// @hydro-local _compile self *Graph ergo_graph.hydro 608 1 4 0 8 7
+	// @hydro-local _compile plan *Plan ergo_graph.hydro 608 0 0 24 8 3
 	// @hydro-local _compile scratch *u8 ergo_graph.hydro 608 1 0 0 8 7
 	// @hydro-local _compile scratch_size u64 ergo_graph.hydro 608 1 3 0 8 7
-	// @hydro-local _compile p_count u32 ergo_graph.hydro 609 0 0 40 4 2
-	// @hydro-local _compile r_count u32 ergo_graph.hydro 610 0 0 48 4 2
-	// @hydro-local _compile u_count u32 ergo_graph.hydro 611 0 0 56 4 2
+	// @hydro-local _compile p_count u32 ergo_graph.hydro 609 0 0 32 4 2
+	// @hydro-local _compile r_count u32 ergo_graph.hydro 610 0 0 40 4 2
+	// @hydro-local _compile u_count u32 ergo_graph.hydro 611 0 0 48 4 2
 	// @hydro-local _compile i u32 ergo_graph.hydro 629 1 1 0 4 6
 	// @hydro-local _compile need_scratch u64 ergo_graph.hydro 654 1 2 0 8 6
-	// @hydro-local _compile base u64 ergo_graph.hydro 659 1 3 0 8 6
+	// @hydro-local _compile base u64 ergo_graph.hydro 659 1 2 0 8 6
 	// @hydro-local _compile off u64 ergo_graph.hydro 660 1 0 0 8 6
-	// @hydro-local _compile p_bytes u64 ergo_graph.hydro 661 0 0 64 8 2
-	// @hydro-local _compile p1_bytes u64 ergo_graph.hydro 662 1 4 0 8 6
-	// @hydro-local _compile r_bytes u64 ergo_graph.hydro 663 1 2 0 8 6
+	// @hydro-local _compile p_bytes u64 ergo_graph.hydro 661 0 0 56 8 2
+	// @hydro-local _compile p1_bytes u64 ergo_graph.hydro 662 0 0 64 8 2
+	// @hydro-local _compile r_bytes u64 ergo_graph.hydro 663 1 3 0 8 6
 	// @hydro-local _compile r1_bytes u64 ergo_graph.hydro 664 0 0 72 8 2
 	// @hydro-local _compile u_bytes u64 ergo_graph.hydro 665 0 0 80 8 2
 	// @hydro-local _compile e_bytes u64 ergo_graph.hydro 666 0 0 88 8 2
 	// @hydro-local _compile pass_use_off *u32 ergo_graph.hydro 668 0 0 96 8 2
-	// @hydro-local _compile pass_use_cur *u32 ergo_graph.hydro 669 1 4 0 8 6
-	// @hydro-local _compile pass_mark *u32 ergo_graph.hydro 670 0 0 104 8 2
-	// @hydro-local _compile pass_slot *u32 ergo_graph.hydro 671 0 0 112 8 2
-	// @hydro-local _compile rev_head *u32 ergo_graph.hydro 672 0 0 120 8 2
-	// @hydro-local _compile fwd_head *u32 ergo_graph.hydro 673 0 0 128 8 2
-	// @hydro-local _compile indegree *u32 ergo_graph.hydro 674 0 0 136 8 2
-	// @hydro-local _compile heap *u32 ergo_graph.hydro 675 0 0 144 8 2
-	// @hydro-local _compile res_use_off *u32 ergo_graph.hydro 677 0 0 152 8 2
-	// @hydro-local _compile res_use_cur *u32 ergo_graph.hydro 678 0 0 160 8 2
-	// @hydro-local _compile trans_order *u32 ergo_graph.hydro 679 0 0 168 8 2
-	// @hydro-local _compile res_last_w_exec *u32 ergo_graph.hydro 680 0 0 176 8 2
-	// @hydro-local _compile res_last_w_pass *u32 ergo_graph.hydro 681 0 0 184 8 2
-	// @hydro-local _compile res_last_w_stage *u32 ergo_graph.hydro 682 0 0 192 8 2
-	// @hydro-local _compile res_last_w_access *u32 ergo_graph.hydro 683 0 0 200 8 2
-	// @hydro-local _compile res_last_r_exec *u32 ergo_graph.hydro 684 0 0 208 8 2
-	// @hydro-local _compile res_last_r_pass *u32 ergo_graph.hydro 685 0 0 216 8 2
-	// @hydro-local _compile res_last_r_stage *u32 ergo_graph.hydro 686 0 0 224 8 2
-	// @hydro-local _compile res_last_r_access *u32 ergo_graph.hydro 687 0 0 232 8 2
-	// @hydro-local _compile slot_owner_res *u32 ergo_graph.hydro 688 0 0 240 8 2
-	// @hydro-local _compile slot_owner_exec *u32 ergo_graph.hydro 689 0 0 248 8 2
-	// @hydro-local _compile slot_owner_pass *u32 ergo_graph.hydro 690 0 0 256 8 2
-	// @hydro-local _compile slot_owner_stage *u32 ergo_graph.hydro 691 0 0 264 8 2
-	// @hydro-local _compile slot_owner_access *u32 ergo_graph.hydro 692 0 0 272 8 2
-	// @hydro-local _compile res_use_idx *u32 ergo_graph.hydro 694 0 0 280 8 2
-	// @hydro-local _compile pass_use_idx *u32 ergo_graph.hydro 695 0 0 288 8 2
-	// @hydro-local _compile coal_pass *u32 ergo_graph.hydro 696 0 0 296 8 2
-	// @hydro-local _compile coal_stage *u32 ergo_graph.hydro 697 0 0 304 8 2
-	// @hydro-local _compile coal_access *u32 ergo_graph.hydro 698 1 2 0 8 6
-	// @hydro-local _compile coal_flags *u32 ergo_graph.hydro 699 0 0 312 8 2
-	// @hydro-local _compile rev_to *u32 ergo_graph.hydro 700 0 0 320 8 2
-	// @hydro-local _compile rev_next *u32 ergo_graph.hydro 701 0 0 328 8 2
-	// @hydro-local _compile fwd_to *u32 ergo_graph.hydro 702 0 0 336 8 2
-	// @hydro-local _compile fwd_next *u32 ergo_graph.hydro 703 0 0 344 8 2
-	// @hydro-local _compile u Use ergo_graph.hydro 728 0 0 824 24 2
-	// @hydro-local _compile u Use ergo_graph.hydro 751 0 0 848 24 2
+	// @hydro-local _compile pass_use_cur *u32 ergo_graph.hydro 669 0 0 104 8 2
+	// @hydro-local _compile pass_mark *u32 ergo_graph.hydro 670 0 0 112 8 2
+	// @hydro-local _compile pass_slot *u32 ergo_graph.hydro 671 0 0 120 8 2
+	// @hydro-local _compile rev_head *u32 ergo_graph.hydro 672 0 0 128 8 2
+	// @hydro-local _compile fwd_head *u32 ergo_graph.hydro 673 0 0 136 8 2
+	// @hydro-local _compile indegree *u32 ergo_graph.hydro 674 0 0 144 8 2
+	// @hydro-local _compile heap *u32 ergo_graph.hydro 675 0 0 152 8 2
+	// @hydro-local _compile res_use_off *u32 ergo_graph.hydro 677 0 0 160 8 2
+	// @hydro-local _compile res_use_cur *u32 ergo_graph.hydro 678 0 0 168 8 2
+	// @hydro-local _compile trans_order *u32 ergo_graph.hydro 679 0 0 176 8 2
+	// @hydro-local _compile res_last_w_exec *u32 ergo_graph.hydro 680 0 0 184 8 2
+	// @hydro-local _compile res_last_w_pass *u32 ergo_graph.hydro 681 0 0 192 8 2
+	// @hydro-local _compile res_last_w_stage *u32 ergo_graph.hydro 682 0 0 200 8 2
+	// @hydro-local _compile res_last_w_access *u32 ergo_graph.hydro 683 0 0 208 8 2
+	// @hydro-local _compile res_last_r_exec *u32 ergo_graph.hydro 684 0 0 216 8 2
+	// @hydro-local _compile res_last_r_pass *u32 ergo_graph.hydro 685 0 0 224 8 2
+	// @hydro-local _compile res_last_r_stage *u32 ergo_graph.hydro 686 0 0 232 8 2
+	// @hydro-local _compile res_last_r_access *u32 ergo_graph.hydro 687 0 0 240 8 2
+	// @hydro-local _compile slot_owner_res *u32 ergo_graph.hydro 688 0 0 248 8 2
+	// @hydro-local _compile slot_owner_exec *u32 ergo_graph.hydro 689 0 0 256 8 2
+	// @hydro-local _compile slot_owner_pass *u32 ergo_graph.hydro 690 0 0 264 8 2
+	// @hydro-local _compile slot_owner_stage *u32 ergo_graph.hydro 691 0 0 272 8 2
+	// @hydro-local _compile slot_owner_access *u32 ergo_graph.hydro 692 0 0 280 8 2
+	// @hydro-local _compile res_use_idx *u32 ergo_graph.hydro 694 0 0 288 8 2
+	// @hydro-local _compile pass_use_idx *u32 ergo_graph.hydro 695 0 0 296 8 2
+	// @hydro-local _compile coal_pass *u32 ergo_graph.hydro 696 0 0 304 8 2
+	// @hydro-local _compile coal_stage *u32 ergo_graph.hydro 697 0 0 312 8 2
+	// @hydro-local _compile coal_access *u32 ergo_graph.hydro 698 0 0 320 8 2
+	// @hydro-local _compile coal_flags *u32 ergo_graph.hydro 699 0 0 328 8 2
+	// @hydro-local _compile rev_to *u32 ergo_graph.hydro 700 0 0 336 8 2
+	// @hydro-local _compile rev_next *u32 ergo_graph.hydro 701 0 0 344 8 2
+	// @hydro-local _compile fwd_to *u32 ergo_graph.hydro 702 0 0 352 8 2
+	// @hydro-local _compile fwd_next *u32 ergo_graph.hydro 703 0 0 360 8 2
+	// @hydro-local _compile u Use ergo_graph.hydro 728 0 0 904 24 2
+	// @hydro-local _compile u Use ergo_graph.hydro 751 0 0 928 24 2
 	// @hydro-local _compile pc u32 ergo_graph.hydro 752 1 0 0 4 6
 	// @hydro-local _compile rc u32 ergo_graph.hydro 756 1 0 0 4 6
-	// @hydro-local _compile rev_edge_count u32 ergo_graph.hydro 765 1 3 0 4 6
-	// @hydro-local _compile q_head u32 ergo_graph.hydro 766 0 0 352 4 2
-	// @hydro-local _compile q_tail u32 ergo_graph.hydro 767 0 0 360 4 2
-	// @hydro-local _compile r u32 ergo_graph.hydro 780 0 0 368 4 2
+	// @hydro-local _compile rev_edge_count u32 ergo_graph.hydro 765 1 2 0 4 6
+	// @hydro-local _compile q_head u32 ergo_graph.hydro 766 0 0 368 4 2
+	// @hydro-local _compile q_tail u32 ergo_graph.hydro 767 0 0 376 4 2
+	// @hydro-local _compile r u32 ergo_graph.hydro 780 0 0 384 4 2
 	// @hydro-local _compile u_begin u32 ergo_graph.hydro 782 1 0 0 4 6
-	// @hydro-local _compile u_end u32 ergo_graph.hydro 783 0 0 376 4 2
-	// @hydro-local _compile c_len u32 ergo_graph.hydro 786 1 4 0 4 6
-	// @hydro-local _compile stamp u32 ergo_graph.hydro 787 0 0 384 4 2
+	// @hydro-local _compile u_end u32 ergo_graph.hydro 783 0 0 392 4 2
+	// @hydro-local _compile c_len u32 ergo_graph.hydro 786 1 3 0 4 6
+	// @hydro-local _compile stamp u32 ergo_graph.hydro 787 0 0 400 4 2
 	// @hydro-local _compile k u32 ergo_graph.hydro 788 1 0 0 4 6
-	// @hydro-local _compile u Use ergo_graph.hydro 790 0 0 872 24 2
-	// @hydro-local _compile slot_i u32 ergo_graph.hydro 792 0 0 392 4 2
-	// @hydro-local _compile c_flg u32 ergo_graph.hydro 805 0 0 400 4 2
-	// @hydro-local _compile first_w_idx u32 ergo_graph.hydro 816 0 0 408 4 2
-	// @hydro-local _compile last_w_pass u32 ergo_graph.hydro 817 0 0 416 4 2
-	// @hydro-local _compile r_flags u32 ergo_graph.hydro 830 0 0 424 4 2
-	// @hydro-local _compile cur_w_pass u32 ergo_graph.hydro 843 0 0 432 4 2
-	// @hydro-local _compile r_ext bool ergo_graph.hydro 844 0 0 440 1 2
-	// @hydro-local _compile p_id u32 ergo_graph.hydro 847 0 0 448 4 2
-	// @hydro-local _compile acc u32 ergo_graph.hydro 848 0 0 456 4 2
-	// @hydro-local _compile flg u32 ergo_graph.hydro 849 0 0 464 4 2
-	// @hydro-local _compile is_r bool ergo_graph.hydro 850 0 0 472 1 2
-	// @hydro-local _compile is_w bool ergo_graph.hydro 851 0 0 480 1 2
-	// @hydro-local _compile prod u32 ergo_graph.hydro 854 0 0 488 4 2
+	// @hydro-local _compile u Use ergo_graph.hydro 790 0 0 952 24 2
+	// @hydro-local _compile slot_i u32 ergo_graph.hydro 792 0 0 408 4 2
+	// @hydro-local _compile c_flg u32 ergo_graph.hydro 805 0 0 416 4 2
+	// @hydro-local _compile first_w_idx u32 ergo_graph.hydro 816 0 0 424 4 2
+	// @hydro-local _compile last_w_pass u32 ergo_graph.hydro 817 0 0 432 4 2
+	// @hydro-local _compile r_flags u32 ergo_graph.hydro 830 0 0 440 4 2
+	// @hydro-local _compile cur_w_pass u32 ergo_graph.hydro 843 0 0 448 4 2
+	// @hydro-local _compile r_ext bool ergo_graph.hydro 844 0 0 456 1 2
+	// @hydro-local _compile p_id u32 ergo_graph.hydro 847 0 0 464 4 2
+	// @hydro-local _compile acc u32 ergo_graph.hydro 848 0 0 472 4 2
+	// @hydro-local _compile flg u32 ergo_graph.hydro 849 0 0 480 4 2
+	// @hydro-local _compile is_r bool ergo_graph.hydro 850 0 0 488 1 2
+	// @hydro-local _compile is_w bool ergo_graph.hydro 851 0 0 496 1 2
+	// @hydro-local _compile prod u32 ergo_graph.hydro 854 0 0 504 4 2
 	// @hydro-local _compile cur u32 ergo_graph.hydro 885 1 0 0 4 6
 	// @hydro-local _compile e u32 ergo_graph.hydro 887 1 0 0 4 6
-	// @hydro-local _compile dep u32 ergo_graph.hydro 889 1 3 0 4 6
-	// @hydro-local _compile live_pass_count u32 ergo_graph.hydro 899 0 0 496 4 2
+	// @hydro-local _compile dep u32 ergo_graph.hydro 889 1 2 0 4 6
+	// @hydro-local _compile live_pass_count u32 ergo_graph.hydro 899 0 0 512 4 2
 	// @hydro-local _compile fwd_edge_count u32 ergo_graph.hydro 917 1 0 0 4 6
-	// @hydro-local _compile u_begin u32 ergo_graph.hydro 926 1 4 0 4 6
-	// @hydro-local _compile u_end u32 ergo_graph.hydro 927 0 0 504 4 2
-	// @hydro-local _compile c_len u32 ergo_graph.hydro 930 1 3 0 4 6
-	// @hydro-local _compile stamp u32 ergo_graph.hydro 931 0 0 512 4 2
-	// @hydro-local _compile k u32 ergo_graph.hydro 932 0 0 520 4 2
-	// @hydro-local _compile u Use ergo_graph.hydro 934 0 0 896 24 2
-	// @hydro-local _compile slot_i u32 ergo_graph.hydro 937 1 4 0 4 6
-	// @hydro-local _compile first_w_idx u32 ergo_graph.hydro 961 0 0 528 4 2
-	// @hydro-local _compile w_count u32 ergo_graph.hydro 962 1 4 0 4 6
-	// @hydro-local _compile last_w u32 ergo_graph.hydro 963 0 0 536 4 2
-	// @hydro-local _compile r_ext bool ergo_graph.hydro 979 0 0 544 1 2
-	// @hydro-local _compile cur_w_idx u32 ergo_graph.hydro 985 0 0 552 4 2
-	// @hydro-local _compile next_w_idx u32 ergo_graph.hydro 986 0 0 560 4 2
-	// @hydro-local _compile p_id u32 ergo_graph.hydro 989 0 0 568 4 2
-	// @hydro-local _compile acc u32 ergo_graph.hydro 990 1 4 0 4 6
-	// @hydro-local _compile is_r bool ergo_graph.hydro 991 0 0 576 1 2
-	// @hydro-local _compile is_w bool ergo_graph.hydro 992 0 0 584 1 2
-	// @hydro-local _compile src u32 ergo_graph.hydro 997 1 4 0 4 6
-	// @hydro-local _compile dst u32 ergo_graph.hydro 1005 1 4 0 4 6
-	// @hydro-local _compile src u32 ergo_graph.hydro 1016 1 4 0 4 6
-	// @hydro-local _compile after_w u32 ergo_graph.hydro 1023 1 4 0 4 6
-	// @hydro-local _compile dst u32 ergo_graph.hydro 1028 1 4 0 4 6
-	// @hydro-local _compile dst u32 ergo_graph.hydro 1038 1 4 0 4 6
-	// @hydro-local _compile src u32 ergo_graph.hydro 1052 1 4 0 4 6
-	// @hydro-local _compile nw u32 ergo_graph.hydro 1061 1 4 0 4 6
-	// @hydro-local _compile heap_len u32 ergo_graph.hydro 1084 0 0 592 4 2
-	// @hydro-local _compile out_count u32 ergo_graph.hydro 1093 0 0 600 4 2
-	// @hydro-local _compile p_id u32 ergo_graph.hydro 1095 1 0 0 4 6
-	// @hydro-local _compile e u32 ergo_graph.hydro 1100 1 0 0 4 6
-	// @hydro-local _compile dst u32 ergo_graph.hydro 1102 1 2 0 4 6
-	// @hydro-local _compile deg u32 ergo_graph.hydro 1103 1 3 0 4 6
-	// @hydro-local _compile u Use ergo_graph.hydro 1123 0 0 920 24 2
-	// @hydro-local _compile p Pass ergo_graph.hydro 1124 0 0 944 40 2
-	// @hydro-local _compile ex u32 ergo_graph.hydro 1126 1 2 0 4 6
-	// @hydro-local _compile res *Resource ergo_graph.hydro 1127 1 0 0 8 6
-	// @hydro-local _compile trans_count u32 ergo_graph.hydro 1139 0 0 608 4 2
-	// @hydro-local _compile res *Resource ergo_graph.hydro 1142 1 0 0 8 6
-	// @hydro-local _compile key_r u32 ergo_graph.hydro 1155 0 0 616 4 2
-	// @hydro-local _compile key_first u32 ergo_graph.hydro 1156 1 4 0 4 6
-	// @hydro-local _compile j u32 ergo_graph.hydro 1157 1 0 0 4 6
-	// @hydro-local _compile prev_r u32 ergo_graph.hydro 1159 1 2 0 4 6
-	// @hydro-local _compile prev_first u32 ergo_graph.hydro 1160 1 3 0 4 6
-	// @hydro-local _compile res_id u32 ergo_graph.hydro 1174 1 0 0 4 6
-	// @hydro-local _compile res *Resource ergo_graph.hydro 1175 1 2 0 8 6
-	// @hydro-local _compile best_slot u32 ergo_graph.hydro 1176 0 0 624 4 2
-	// @hydro-local _compile best_fit_ge bool ergo_graph.hydro 1177 0 0 632 1 2
-	// @hydro-local _compile best_bytes u64 ergo_graph.hydro 1178 1 4 0 8 6
-	// @hydro-local _compile sl u32 ergo_graph.hydro 1180 1 3 0 4 6
-	// @hydro-local _compile slot_ref *TransientSlot ergo_graph.hydro 1182 1 0 0 8 6
-	// @hydro-local _compile compat bool ergo_graph.hydro 1184 0 0 640 1 2
-	// @hydro-local _compile cur_ge bool ergo_graph.hydro 1198 0 0 648 1 2
-	// @hydro-local _compile slot_ref *TransientSlot ergo_graph.hydro 1221 1 0 0 8 6
-	// @hydro-local _compile new_sl u32 ergo_graph.hydro 1233 1 0 0 4 6
-	// @hydro-local _compile last_barrier_exec [6]u32 ergo_graph.hydro 1281 0 0 984 24 2
-	// @hydro-local _compile ex_idx u32 ergo_graph.hydro 1288 1 2 0 4 6
-	// @hydro-local _compile p_id u32 ergo_graph.hydro 1290 0 0 656 4 2
-	// @hydro-local _compile p_ref *Pass ergo_graph.hydro 1291 0 0 664 8 2
-	// @hydro-local _compile u_begin u32 ergo_graph.hydro 1292 0 0 672 4 2
-	// @hydro-local _compile u_end u32 ergo_graph.hydro 1293 0 0 680 4 2
-	// @hydro-local _compile b_first u32 ergo_graph.hydro 1294 0 0 688 4 2
-	// @hydro-local _compile pass_mask u32 ergo_graph.hydro 1295 1 3 0 4 6
-	// @hydro-local _compile k u32 ergo_graph.hydro 1298 1 4 0 4 6
-	// @hydro-local _compile u Use ergo_graph.hydro 1300 0 0 1008 24 2
-	// @hydro-local _compile res_id u32 ergo_graph.hydro 1301 1 0 0 4 6
-	// @hydro-local _compile res_slot u32 ergo_graph.hydro 1302 1 1 0 4 6
-	// @hydro-local _compile is_r bool ergo_graph.hydro 1303 0 0 696 1 2
-	// @hydro-local _compile is_w bool ergo_graph.hydro 1304 0 0 704 1 2
-	// @hydro-local _compile prev_res u32 ergo_graph.hydro 1308 0 0 712 4 2
-	// @hydro-local _compile prev_ex u32 ergo_graph.hydro 1310 0 0 720 4 2
-	// @hydro-local _compile need u32 ergo_graph.hydro 1311 0 0 728 4 2
-	// @hydro-local _compile rc i32 ergo_graph.hydro 1318 0 0 736 4 2
-	// @hydro-local _compile w_ex u32 ergo_graph.hydro 1339 0 0 744 4 2
-	// @hydro-local _compile need u32 ergo_graph.hydro 1340 0 0 752 4 2
-	// @hydro-local _compile rc i32 ergo_graph.hydro 1347 0 0 760 4 2
-	// @hydro-local _compile has_war bool ergo_graph.hydro 1367 0 0 768 1 2
-	// @hydro-local _compile r_ex u32 ergo_graph.hydro 1374 0 0 776 4 2
-	// @hydro-local _compile need u32 ergo_graph.hydro 1375 0 0 784 4 2
-	// @hydro-local _compile rc i32 ergo_graph.hydro 1382 0 0 792 4 2
-	// @hydro-local _compile w_ex u32 ergo_graph.hydro 1400 0 0 800 4 2
-	// @hydro-local _compile need u32 ergo_graph.hydro 1401 0 0 808 4 2
-	// @hydro-local _compile rc i32 ergo_graph.hydro 1408 1 0 0 4 6
-	// @hydro-local _compile u Use ergo_graph.hydro 1443 0 0 1032 24 2
-	// @hydro-local _compile res_id u32 ergo_graph.hydro 1444 1 0 0 4 6
-	// @hydro-local _compile res_slot u32 ergo_graph.hydro 1445 1 1 0 4 6
-	// @hydro-local _compile is_r bool ergo_graph.hydro 1446 0 0 816 1 2
-	// @hydro-local _compile is_w bool ergo_graph.hydro 1447 1 3 0 1 6
+	// @hydro-local _compile u_begin u32 ergo_graph.hydro 926 1 2 0 4 6
+	// @hydro-local _compile u_end u32 ergo_graph.hydro 927 0 0 520 4 2
+	// @hydro-local _compile c_len u32 ergo_graph.hydro 930 0 0 528 4 2
+	// @hydro-local _compile stamp u32 ergo_graph.hydro 931 0 0 536 4 2
+	// @hydro-local _compile k u32 ergo_graph.hydro 932 1 3 0 4 6
+	// @hydro-local _compile u Use ergo_graph.hydro 934 0 0 976 24 2
+	// @hydro-local _compile slot_i u32 ergo_graph.hydro 937 1 2 0 4 6
+	// @hydro-local _compile first_w_idx u32 ergo_graph.hydro 961 0 0 544 4 2
+	// @hydro-local _compile second_w_idx u32 ergo_graph.hydro 962 0 0 552 4 2
+	// @hydro-local _compile w_count u32 ergo_graph.hydro 963 1 2 0 4 6
+	// @hydro-local _compile last_w u32 ergo_graph.hydro 964 0 0 560 4 2
+	// @hydro-local _compile r_ext bool ergo_graph.hydro 982 0 0 568 1 2
+	// @hydro-local _compile cur_w_idx u32 ergo_graph.hydro 988 0 0 576 4 2
+	// @hydro-local _compile next_w_idx u32 ergo_graph.hydro 989 0 0 584 4 2
+	// @hydro-local _compile p_id u32 ergo_graph.hydro 992 1 2 0 4 6
+	// @hydro-local _compile acc u32 ergo_graph.hydro 993 0 0 592 4 2
+	// @hydro-local _compile is_r bool ergo_graph.hydro 994 0 0 600 1 2
+	// @hydro-local _compile is_w bool ergo_graph.hydro 995 0 0 608 1 2
+	// @hydro-local _compile src u32 ergo_graph.hydro 1000 0 0 616 4 2
+	// @hydro-local _compile dst u32 ergo_graph.hydro 1008 0 0 624 4 2
+	// @hydro-local _compile src u32 ergo_graph.hydro 1019 0 0 632 4 2
+	// @hydro-local _compile dst u32 ergo_graph.hydro 1026 0 0 640 4 2
+	// @hydro-local _compile dst u32 ergo_graph.hydro 1036 0 0 648 4 2
+	// @hydro-local _compile src u32 ergo_graph.hydro 1050 0 0 656 4 2
+	// @hydro-local _compile nw u32 ergo_graph.hydro 1059 1 2 0 4 6
+	// @hydro-local _compile heap_len u32 ergo_graph.hydro 1082 0 0 664 4 2
+	// @hydro-local _compile out_count u32 ergo_graph.hydro 1091 0 0 672 4 2
+	// @hydro-local _compile p_id u32 ergo_graph.hydro 1093 1 0 0 4 6
+	// @hydro-local _compile e u32 ergo_graph.hydro 1098 1 0 0 4 6
+	// @hydro-local _compile dst u32 ergo_graph.hydro 1100 1 2 0 4 6
+	// @hydro-local _compile deg u32 ergo_graph.hydro 1101 1 3 0 4 6
+	// @hydro-local _compile u Use ergo_graph.hydro 1121 0 0 1000 24 2
+	// @hydro-local _compile p Pass ergo_graph.hydro 1122 0 0 1024 40 2
+	// @hydro-local _compile ex u32 ergo_graph.hydro 1124 1 2 0 4 6
+	// @hydro-local _compile res *Resource ergo_graph.hydro 1125 1 0 0 8 6
+	// @hydro-local _compile trans_count u32 ergo_graph.hydro 1138 0 0 680 4 2
+	// @hydro-local _compile res *Resource ergo_graph.hydro 1147 1 0 0 8 6
+	// @hydro-local _compile bucket_off u32 ergo_graph.hydro 1159 1 0 0 4 6
+	// @hydro-local _compile count u32 ergo_graph.hydro 1162 1 2 0 4 6
+	// @hydro-local _compile res_id u32 ergo_graph.hydro 1169 1 0 0 4 6
+	// @hydro-local _compile fe u32 ergo_graph.hydro 1170 1 2 0 4 6
+	// @hydro-local _compile dst u32 ergo_graph.hydro 1171 1 3 0 4 6
+	// @hydro-local _compile res_id u32 ergo_graph.hydro 1182 1 0 0 4 6
+	// @hydro-local _compile res *Resource ergo_graph.hydro 1183 1 2 0 8 6
+	// @hydro-local _compile best_slot u32 ergo_graph.hydro 1184 0 0 688 4 2
+	// @hydro-local _compile best_fit_ge bool ergo_graph.hydro 1185 0 0 696 1 2
+	// @hydro-local _compile best_bytes u64 ergo_graph.hydro 1186 0 0 704 8 2
+	// @hydro-local _compile sl u32 ergo_graph.hydro 1188 1 3 0 4 6
+	// @hydro-local _compile slot_ref *TransientSlot ergo_graph.hydro 1190 1 0 0 8 6
+	// @hydro-local _compile compat bool ergo_graph.hydro 1192 0 0 712 1 2
+	// @hydro-local _compile cur_ge bool ergo_graph.hydro 1206 0 0 720 1 2
+	// @hydro-local _compile slot_ref *TransientSlot ergo_graph.hydro 1229 1 0 0 8 6
+	// @hydro-local _compile new_sl u32 ergo_graph.hydro 1241 1 0 0 4 6
+	// @hydro-local _compile last_barrier_exec [6]u32 ergo_graph.hydro 1289 0 0 1064 24 2
+	// @hydro-local _compile ex_idx u32 ergo_graph.hydro 1296 1 2 0 4 6
+	// @hydro-local _compile p_id u32 ergo_graph.hydro 1298 0 0 728 4 2
+	// @hydro-local _compile p_ref *Pass ergo_graph.hydro 1299 0 0 736 8 2
+	// @hydro-local _compile u_begin u32 ergo_graph.hydro 1300 0 0 744 4 2
+	// @hydro-local _compile u_end u32 ergo_graph.hydro 1301 0 0 752 4 2
+	// @hydro-local _compile b_first u32 ergo_graph.hydro 1302 0 0 760 4 2
+	// @hydro-local _compile pass_mask u32 ergo_graph.hydro 1303 1 3 0 4 6
+	// @hydro-local _compile k u32 ergo_graph.hydro 1306 0 0 768 4 2
+	// @hydro-local _compile u Use ergo_graph.hydro 1308 0 0 1088 24 2
+	// @hydro-local _compile res_id u32 ergo_graph.hydro 1309 1 0 0 4 6
+	// @hydro-local _compile res_slot u32 ergo_graph.hydro 1310 1 1 0 4 6
+	// @hydro-local _compile is_r bool ergo_graph.hydro 1311 0 0 776 1 2
+	// @hydro-local _compile is_w bool ergo_graph.hydro 1312 0 0 784 1 2
+	// @hydro-local _compile prev_res u32 ergo_graph.hydro 1316 0 0 792 4 2
+	// @hydro-local _compile prev_ex u32 ergo_graph.hydro 1318 0 0 800 4 2
+	// @hydro-local _compile need u32 ergo_graph.hydro 1319 0 0 808 4 2
+	// @hydro-local _compile rc i32 ergo_graph.hydro 1326 0 0 816 4 2
+	// @hydro-local _compile w_ex u32 ergo_graph.hydro 1347 0 0 824 4 2
+	// @hydro-local _compile need u32 ergo_graph.hydro 1348 0 0 832 4 2
+	// @hydro-local _compile rc i32 ergo_graph.hydro 1355 0 0 840 4 2
+	// @hydro-local _compile has_war bool ergo_graph.hydro 1375 0 0 848 1 2
+	// @hydro-local _compile r_ex u32 ergo_graph.hydro 1382 0 0 856 4 2
+	// @hydro-local _compile need u32 ergo_graph.hydro 1383 0 0 864 4 2
+	// @hydro-local _compile rc i32 ergo_graph.hydro 1390 0 0 872 4 2
+	// @hydro-local _compile w_ex u32 ergo_graph.hydro 1408 0 0 880 4 2
+	// @hydro-local _compile need u32 ergo_graph.hydro 1409 0 0 888 4 2
+	// @hydro-local _compile rc i32 ergo_graph.hydro 1416 1 0 0 4 6
+	// @hydro-local _compile u Use ergo_graph.hydro 1451 0 0 1112 24 2
+	// @hydro-local _compile res_id u32 ergo_graph.hydro 1452 1 0 0 4 6
+	// @hydro-local _compile res_slot u32 ergo_graph.hydro 1453 1 1 0 4 6
+	// @hydro-local _compile is_r bool ergo_graph.hydro 1454 0 0 896 1 2
+	// @hydro-local _compile is_w bool ergo_graph.hydro 1455 1 3 0 1 6
 	// @loc ergo_graph.hydro:608
 	align 4
 	_compile:
@@ -2704,22 +2704,19 @@ contract _hydro_cb_145
 			let r0 @ abi.ret0, r1 @ abi.ret1
 			let t0 @ abi.t0, t1 @ abi.t1
 			let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l4: u64, l5: u64, l6: u64, l11: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l56: u64, l57: u64, l58: u64, l60: u64, l62: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l81: u64, l84: u64, l86: u64, l87: u64, l90: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l98: u64, l99: u64, l108: u64, l109: u64, l118: u64, l120: u64, l127: u64, l128: u64, l132: u64, l133: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l167: u64, l51: u8[24], l52: u8[24], l64: u8[24], l88: u8[24], l114: u8[24], l115: u8[40], l136: u8[24], l145: u8[24], l164: u8[24], xargs: u64[6]), outargs 48, align 16
-				mem64[stack + frame.l0] = a0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l4: u64, l5: u64, l6: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l56: u64, l57: u64, l58: u64, l60: u64, l62: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l81: u64, l84: u64, l85: u64, l86: u64, l90: u64, l91: u64, l93: u64, l94: u64, l95: u64, l96: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l108: u64, l109: u64, l118: u64, l127: u64, l128: u64, l129: u64, l132: u64, l133: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l144: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l167: u64, l51: u8[24], l52: u8[24], l64: u8[24], l88: u8[24], l114: u8[24], l115: u8[40], l136: u8[24], l145: u8[24], l164: u8[24], xargs: u64[6]), outargs 48, align 16
+				r_s4 := a0
 				mem64[stack + frame.l1] = a1
 				r_s0 := a2
 				r_s3 := a3
 				// @loc ergo_graph.hydro:609
-				t0 = mem64[stack + frame.l0]
-				t0 = mem32[t0 + 36]
+				t0 = mem32[r_s4 + 36]
 				mem64[stack + frame.l4] = t0
 				// @loc ergo_graph.hydro:610
-				t0 = mem64[stack + frame.l0]
-				t0 = mem32[t0 + 28]
+				t0 = mem32[r_s4 + 28]
 				mem64[stack + frame.l5] = t0
 				// @loc ergo_graph.hydro:611
-				t0 = mem64[stack + frame.l0]
-				t0 = mem32[t0 + 44]
+				t0 = mem32[r_s4 + 44]
 				mem64[stack + frame.l6] = t0
 				// @loc ergo_graph.hydro:614
 				t0 = mem64[stack + frame.l1]
@@ -2808,8 +2805,7 @@ contract _hydro_cb_145
 					goto .L69
 				end
 				// @loc ergo_graph.hydro:631
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 40
@@ -2821,8 +2817,7 @@ contract _hydro_cb_145
 				t0 = 0
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:632
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 40
@@ -2834,8 +2829,7 @@ contract _hydro_cb_145
 				movi @t0, 4294967295
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:633
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 40
@@ -2847,8 +2841,7 @@ contract _hydro_cb_145
 				t0 = 0
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:634
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 40
@@ -2860,8 +2853,7 @@ contract _hydro_cb_145
 				t0 = 0
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:635
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 40
@@ -2887,8 +2879,7 @@ contract _hydro_cb_145
 					goto .L71
 				end
 				// @loc ergo_graph.hydro:640
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 72
@@ -2900,8 +2891,7 @@ contract _hydro_cb_145
 				t0 = 0
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:641
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 72
@@ -2913,8 +2903,7 @@ contract _hydro_cb_145
 				movi @t0, 4294967295
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:642
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 72
@@ -2926,8 +2915,7 @@ contract _hydro_cb_145
 				movi @t0, 4294967295
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:643
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 72
@@ -2939,8 +2927,7 @@ contract _hydro_cb_145
 				movi @t0, 4294967295
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:644
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 72
@@ -2952,8 +2939,7 @@ contract _hydro_cb_145
 				t0 = 0
 				mem32[t1] = t0
 				// @loc ergo_graph.hydro:645
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 72
@@ -3009,7 +2995,7 @@ contract _hydro_cb_145
 				end
 				// @loc ergo_graph.hydro:659
 				t0 := r_s0
-				r_s3 := t0
+				r_s2 := t0
 				// @loc ergo_graph.hydro:660
 				r_s0 = 0
 				// @loc ergo_graph.hydro:661
@@ -3028,7 +3014,7 @@ contract _hydro_cb_145
 				t0 += 7
 				movi @t1, 18446744073709551608
 				t0 &= t1
-				r_s4 := t0
+				mem64[stack + frame.l12] = t0
 				// @loc ergo_graph.hydro:663
 				t0 = mem64[stack + frame.l5]
 				t0 <<= 2
@@ -3036,7 +3022,7 @@ contract _hydro_cb_145
 				t0 += 7
 				movi @t1, 18446744073709551608
 				t0 &= t1
-				r_s2 := t0
+				r_s3 := t0
 				// @loc ergo_graph.hydro:664
 				t0 = mem64[stack + frame.l5]
 				t0 += 1
@@ -3063,22 +3049,23 @@ contract _hydro_cb_145
 				t0 &= t1
 				mem64[stack + frame.l16] = t0
 				// @loc ergo_graph.hydro:668
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l17] = t0
 				t0 := r_s0
-				t0 += r_s4
+				t1 = mem64[stack + frame.l12]
+				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:669
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
-				r_s4 := t0
+				mem64[stack + frame.l18] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.l11]
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:670
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l19] = t0
 				t0 := r_s0
@@ -3086,7 +3073,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:671
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l20] = t0
 				t0 := r_s0
@@ -3094,7 +3081,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:672
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l21] = t0
 				t0 := r_s0
@@ -3102,7 +3089,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:673
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l22] = t0
 				t0 := r_s0
@@ -3110,7 +3097,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:674
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l23] = t0
 				t0 := r_s0
@@ -3118,7 +3105,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:675
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l24] = t0
 				t0 := r_s0
@@ -3126,7 +3113,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:677
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l25] = t0
 				t0 := r_s0
@@ -3134,112 +3121,112 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:678
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l26] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:679
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l27] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:680
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l28] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:681
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l29] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:682
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l30] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:683
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l31] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:684
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l32] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:685
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l33] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:686
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l34] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:687
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l35] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:688
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l36] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:689
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l37] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:690
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l38] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:691
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l39] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:692
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l40] = t0
 				t0 := r_s0
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc ergo_graph.hydro:694
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l41] = t0
 				t0 := r_s0
@@ -3247,7 +3234,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:695
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l42] = t0
 				t0 := r_s0
@@ -3255,7 +3242,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:696
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l43] = t0
 				t0 := r_s0
@@ -3263,7 +3250,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:697
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l44] = t0
 				t0 := r_s0
@@ -3271,15 +3258,15 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:698
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
-				r_s2 := t0
+				mem64[stack + frame.l45] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.l15]
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:699
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l46] = t0
 				t0 := r_s0
@@ -3287,7 +3274,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:700
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l47] = t0
 				t0 := r_s0
@@ -3295,7 +3282,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:701
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l48] = t0
 				t0 := r_s0
@@ -3303,7 +3290,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:702
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l49] = t0
 				t0 := r_s0
@@ -3311,7 +3298,7 @@ contract _hydro_cb_145
 				t0 += t1
 				r_s0 := t0
 				// @loc ergo_graph.hydro:703
-				t0 := r_s3
+				t0 := r_s2
 				t0 += r_s0
 				mem64[stack + frame.l50] = t0
 				t0 := r_s0
@@ -3393,8 +3380,7 @@ contract _hydro_cb_145
 					goto .L80
 				end
 				// @loc ergo_graph.hydro:728
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 16]
+				t0 = mem64[r_s4 + 16]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 24
@@ -3476,7 +3462,8 @@ contract _hydro_cb_145
 				// @loc ergo_graph.hydro:738
 				t1 = mem64[stack + frame.l17]
 				t0 = mem32[t1 + r_s1 * 4]
-				mem32[r_s4 + r_s1 * 4] = t0
+				t1 = mem64[stack + frame.l18]
+				mem32[t1 + r_s1 * 4] = t0
 				// @loc ergo_graph.hydro:739
 				t0 := r_s1
 				t0:32 += 1
@@ -3530,8 +3517,7 @@ contract _hydro_cb_145
 					goto .L86
 				end
 				// @loc ergo_graph.hydro:751
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 16]
+				t0 = mem64[r_s4 + 16]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 24
@@ -3548,7 +3534,8 @@ contract _hydro_cb_145
 				// @loc ergo_graph.hydro:752
 				addr_stack @t0, frame.l52
 				t0 = mem32[t0]
-				t0 = mem32[r_s4 + t0 * 4]
+				t1 = mem64[stack + frame.l18]
+				t0 = mem32[t1 + t0 * 4]
 				r_s0 := t0
 				// @loc ergo_graph.hydro:753
 				t0 := r_s1
@@ -3558,7 +3545,7 @@ contract _hydro_cb_145
 				addr_stack @t0, frame.l52
 				t0 = mem32[t0]
 				t0 <<= 2
-				t1 := r_s4
+				t1 = mem64[stack + frame.l18]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -3593,7 +3580,7 @@ contract _hydro_cb_145
 				goto .L85
 				.L86:
 				// @loc ergo_graph.hydro:765
-				r_s3 = 0
+				r_s2 = 0
 				// @loc ergo_graph.hydro:766
 				t0 = 0
 				mem64[stack + frame.l56] = t0
@@ -3609,8 +3596,7 @@ contract _hydro_cb_145
 					goto .L88
 				end
 				// @loc ergo_graph.hydro:772
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 40
@@ -3621,8 +3607,7 @@ contract _hydro_cb_145
 				t0:32 &= 1
 				if t0 ~= 0 then
 					// @loc ergo_graph.hydro:773
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 8]
+					t0 = mem64[r_s4 + 8]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
 					t1 = 40
@@ -3677,7 +3662,7 @@ contract _hydro_cb_145
 				// @loc ergo_graph.hydro:784
 				if r_s0 <u t0 then
 					// @loc ergo_graph.hydro:786
-					r_s4 = 0
+					r_s3 = 0
 					// @loc ergo_graph.hydro:787
 					t0 = mem64[stack + frame.l58]
 					t0:32 += 1
@@ -3690,8 +3675,7 @@ contract _hydro_cb_145
 						goto .L92
 					end
 					// @loc ergo_graph.hydro:790
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 16]
+					t0 = mem64[r_s4 + 16]
 					mem64[stack + frame.e0] = t0
 					t1 = mem64[stack + frame.l41]
 					t0 = mem32[t1 + r_s0 * 4]
@@ -3739,12 +3723,13 @@ contract _hydro_cb_145
 						// @loc ergo_graph.hydro:794
 						t0 = mem64[stack + frame.l65]
 						t0 <<= 2
-						t1 := r_s2
+						t1 = mem64[stack + frame.l45]
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l65]
 						t0:32 := t0:32
-						t0 = mem32[r_s2 + t0 * 4]
+						t1 = mem64[stack + frame.l45]
+						t0 = mem32[t1 + t0 * 4]
 						mem64[stack + frame.e1] = t0
 						addr_stack @t0, frame.l64
 						t0 = mem32[t0 + 12]
@@ -3762,7 +3747,8 @@ contract _hydro_cb_145
 						end
 						t0 = mem64[stack + frame.l65]
 						t0:32 := t0:32
-						t0 = mem32[r_s2 + t0 * 4]
+						t1 = mem64[stack + frame.l45]
+						t0 = mem32[t1 + t0 * 4]
 						t0:32 &= 31
 						if t0 == 0 then
 							goto .L93
@@ -3800,22 +3786,23 @@ contract _hydro_cb_145
 						t1 = mem64[stack + frame.l20]
 						t0 += t1
 						t1 := t0
-						t0 := r_s4
+						t0 := r_s3
 						mem32[t1] = t0
 						// @loc ergo_graph.hydro:802
 						addr_stack @t0, frame.l64
 						t0 = mem32[t0]
 						t1 = mem64[stack + frame.l43]
-						mem32[t1 + r_s4 * 4] = t0
+						mem32[t1 + r_s3 * 4] = t0
 						// @loc ergo_graph.hydro:803
 						addr_stack @t0, frame.l64
 						t0 = mem32[t0 + 8]
 						t1 = mem64[stack + frame.l44]
-						mem32[t1 + r_s4 * 4] = t0
+						mem32[t1 + r_s3 * 4] = t0
 						// @loc ergo_graph.hydro:804
 						addr_stack @t0, frame.l64
 						t0 = mem32[t0 + 12]
-						mem32[r_s2 + r_s4 * 4] = t0
+						t1 = mem64[stack + frame.l45]
+						mem32[t1 + r_s3 * 4] = t0
 						// @loc ergo_graph.hydro:805
 						addr_stack @t0, frame.l64
 						t0 = mem32[t0 + 16]
@@ -3834,11 +3821,11 @@ contract _hydro_cb_145
 						// @loc ergo_graph.hydro:809
 						t0 = mem64[stack + frame.l66]
 						t1 = mem64[stack + frame.l46]
-						mem32[t1 + r_s4 * 4] = t0
+						mem32[t1 + r_s3 * 4] = t0
 						// @loc ergo_graph.hydro:810
-						t0 := r_s4
+						t0 := r_s3
 						t0:32 += 1
-						r_s4 := t0
+						r_s3 := t0
 					end
 					// @loc ergo_graph.hydro:812
 					t0 := r_s0
@@ -3856,11 +3843,12 @@ contract _hydro_cb_145
 					r_s0 = 0
 					// @loc ergo_graph.hydro:819
 					.L95:
-					if r_s0 >=u r_s4 then
+					if r_s0 >=u r_s3 then
 						goto .L96
 					end
 					// @loc ergo_graph.hydro:820
-					t0 = mem32[r_s2 + r_s0 * 4]
+					t1 = mem64[stack + frame.l45]
+					t0 = mem32[t1 + r_s0 * 4]
 					t1 = 480
 					t0:32 &= t1:32
 					if t0 ~= 0 then
@@ -3884,8 +3872,7 @@ contract _hydro_cb_145
 					goto .L95
 					.L96:
 					// @loc ergo_graph.hydro:830
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0]
+					t0 = mem64[r_s4]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l58]
 					t1 = 72
@@ -3906,8 +3893,7 @@ contract _hydro_cb_145
 						goto .L97
 					end
 					// @loc ergo_graph.hydro:832
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 8]
+					t0 = mem64[r_s4 + 8]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l68]
 					t1 = 40
@@ -3917,8 +3903,7 @@ contract _hydro_cb_145
 					t0 = mem32[t0 + 12]
 					if t0 == 0 then
 						// @loc ergo_graph.hydro:833
-						t0 = mem64[stack + frame.l0]
-						t0 = mem64[t0 + 8]
+						t0 = mem64[r_s4 + 8]
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l68]
 						t1 = 40
@@ -3964,7 +3949,7 @@ contract _hydro_cb_145
 					r_s0 = 0
 					// @loc ergo_graph.hydro:846
 					.L98:
-					if r_s0 >=u r_s4 then
+					if r_s0 >=u r_s3 then
 						goto .L99
 					end
 					// @loc ergo_graph.hydro:847
@@ -3972,7 +3957,8 @@ contract _hydro_cb_145
 					t0 = mem32[t1 + r_s0 * 4]
 					mem64[stack + frame.l72] = t0
 					// @loc ergo_graph.hydro:848
-					t0 = mem32[r_s2 + r_s0 * 4]
+					t1 = mem64[stack + frame.l45]
+					t0 = mem32[t1 + r_s0 * 4]
 					mem64[stack + frame.l73] = t0
 					// @loc ergo_graph.hydro:849
 					t1 = mem64[stack + frame.l46]
@@ -4052,26 +4038,26 @@ contract _hydro_cb_145
 					// @loc ergo_graph.hydro:859
 					t0 = mem64[stack + frame.l77]
 					t1 = mem64[stack + frame.l47]
-					mem32[t1 + r_s3 * 4] = t0
+					mem32[t1 + r_s2 * 4] = t0
 					// @loc ergo_graph.hydro:860
 					t0 = mem64[stack + frame.l72]
 					t0:32 := t0:32
 					t1 = mem64[stack + frame.l21]
 					t0 = mem32[t1 + t0 * 4]
 					t1 = mem64[stack + frame.l48]
-					mem32[t1 + r_s3 * 4] = t0
+					mem32[t1 + r_s2 * 4] = t0
 					// @loc ergo_graph.hydro:861
 					t0 = mem64[stack + frame.l72]
 					t0 <<= 2
 					t1 = mem64[stack + frame.l21]
 					t0 += t1
 					t1 := t0
-					t0 := r_s3
+					t0 := r_s2
 					mem32[t1] = t0
 					// @loc ergo_graph.hydro:862
-					t0 := r_s3
+					t0 := r_s2
 					t0:32 += 1
-					r_s3 := t0
+					r_s2 := t0
 					.L102:
 					.L100:
 					// @loc ergo_graph.hydro:866
@@ -4102,26 +4088,26 @@ contract _hydro_cb_145
 						// @loc ergo_graph.hydro:869
 						t0 = mem64[stack + frame.l70]
 						t1 = mem64[stack + frame.l47]
-						mem32[t1 + r_s3 * 4] = t0
+						mem32[t1 + r_s2 * 4] = t0
 						// @loc ergo_graph.hydro:870
 						t0 = mem64[stack + frame.l72]
 						t0:32 := t0:32
 						t1 = mem64[stack + frame.l21]
 						t0 = mem32[t1 + t0 * 4]
 						t1 = mem64[stack + frame.l48]
-						mem32[t1 + r_s3 * 4] = t0
+						mem32[t1 + r_s2 * 4] = t0
 						// @loc ergo_graph.hydro:871
 						t0 = mem64[stack + frame.l72]
 						t0 <<= 2
 						t1 = mem64[stack + frame.l21]
 						t0 += t1
 						t1 := t0
-						t0 := r_s3
+						t0 := r_s2
 						mem32[t1] = t0
 						// @loc ergo_graph.hydro:872
-						t0 := r_s3
+						t0 := r_s2
 						t0:32 += 1
-						r_s3 := t0
+						r_s2 := t0
 						.L104:
 						.L103:
 						// @loc ergo_graph.hydro:875
@@ -4171,12 +4157,11 @@ contract _hydro_cb_145
 				// @loc ergo_graph.hydro:889
 				t1 = mem64[stack + frame.l47]
 				t0 = mem32[t1 + r_s0 * 4]
-				r_s3 := t0
+				r_s2 := t0
 				// @loc ergo_graph.hydro:890
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s3
+				t0 := r_s2
 				t1 = 40
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
@@ -4184,10 +4169,9 @@ contract _hydro_cb_145
 				t0 = mem32[t0 + 12]
 				if t0 == 0 then
 					// @loc ergo_graph.hydro:891
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 8]
+					t0 = mem64[r_s4 + 8]
 					mem64[stack + frame.e0] = t0
-					t0 := r_s3
+					t0 := r_s2
 					t1 = 40
 					t0 *= t1
 					t1 = mem64[stack + frame.e0]
@@ -4202,7 +4186,7 @@ contract _hydro_cb_145
 					t1 = mem64[stack + frame.l24]
 					t0 += t1
 					t1 := t0
-					t0 := r_s3
+					t0 := r_s2
 					mem32[t1] = t0
 					// @loc ergo_graph.hydro:893
 					t0 = mem64[stack + frame.l57]
@@ -4303,7 +4287,7 @@ contract _hydro_cb_145
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l25]
 				t0 = mem32[t1 + t0 * 4]
-				r_s4 := t0
+				r_s2 := t0
 				// @loc ergo_graph.hydro:927
 				t0 = mem64[stack + frame.l58]
 				t0:32 += 1
@@ -4311,31 +4295,27 @@ contract _hydro_cb_145
 				t0 = mem32[t1 + t0 * 4]
 				mem64[stack + frame.l84] = t0
 				// @loc ergo_graph.hydro:928
-				if r_s4 <u t0 then
+				if r_s2 <u t0 then
 					// @loc ergo_graph.hydro:930
-					r_s3 = 0
+					t0 = 0
+					mem64[stack + frame.l85] = t0
 					// @loc ergo_graph.hydro:931
 					t0 = mem64[stack + frame.l58]
 					t0:32 += 1
 					mem64[stack + frame.l86] = t0
 					// @loc ergo_graph.hydro:932
-					t0 := r_s4
-					mem64[stack + frame.l87] = t0
+					r_s3 := r_s2
 					// @loc ergo_graph.hydro:933
 					.L114:
-					t0 = mem64[stack + frame.l87]
-					t1 = mem64[stack + frame.l84]
-					if t0 >=u t1 then
+					t0 = mem64[stack + frame.l84]
+					if r_s3 >=u t0 then
 						goto .L115
 					end
 					// @loc ergo_graph.hydro:934
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 16]
+					t0 = mem64[r_s4 + 16]
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l87]
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.l41]
-					t0 = mem32[t1 + t0 * 4]
+					t0 = mem32[t1 + r_s3 * 4]
 					t1 = 24
 					t0 *= t1
 					t1 = mem64[stack + frame.e0]
@@ -4348,8 +4328,7 @@ contract _hydro_cb_145
 					a0 = mem64[t0 + 16]
 					mem64[t1 + 16] = a0
 					// @loc ergo_graph.hydro:935
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 8]
+					t0 = mem64[r_s4 + 8]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t0, frame.l88
 					t0 = mem32[t0]
@@ -4371,10 +4350,10 @@ contract _hydro_cb_145
 							t0 = mem32[t0]
 							t1 = mem64[stack + frame.l20]
 							t0 = mem32[t1 + t0 * 4]
-							r_s4 := t0
+							r_s2 := t0
 							// @loc ergo_graph.hydro:938
 							t1 = mem64[stack + frame.l44]
-							t0 = mem32[t1 + r_s4 * 4]
+							t0 = mem32[t1 + r_s2 * 4]
 							mem64[stack + frame.e0] = t0
 							addr_stack @t0, frame.l88
 							t0 = mem32[t0 + 8]
@@ -4382,16 +4361,18 @@ contract _hydro_cb_145
 							t0 = mem64[stack + frame.e0]
 							t0:32 |= t1:32
 							t1 = mem64[stack + frame.l44]
-							mem32[t1 + r_s4 * 4] = t0
+							mem32[t1 + r_s2 * 4] = t0
 							// @loc ergo_graph.hydro:939
-							t0 = mem32[r_s2 + r_s4 * 4]
+							t1 = mem64[stack + frame.l45]
+							t0 = mem32[t1 + r_s2 * 4]
 							mem64[stack + frame.e0] = t0
 							addr_stack @t0, frame.l88
 							t0 = mem32[t0 + 12]
 							t1 := t0
 							t0 = mem64[stack + frame.e0]
 							t0:32 |= t1:32
-							mem32[r_s2 + r_s4 * 4] = t0
+							t1 = mem64[stack + frame.l45]
+							mem32[t1 + r_s2 * 4] = t0
 							// @loc ergo_graph.hydro:940
 							addr_stack @t0, frame.l88
 							t0 = mem32[t0 + 16]
@@ -4399,7 +4380,8 @@ contract _hydro_cb_145
 							if t0 == 0 then
 								goto .L117
 							end
-							t0 = mem32[r_s2 + r_s4 * 4]
+							t1 = mem64[stack + frame.l45]
+							t0 = mem32[t1 + r_s2 * 4]
 							t0:32 &= 31
 							if t0 == 0 then
 								goto .L116
@@ -4407,11 +4389,11 @@ contract _hydro_cb_145
 							.L117:
 							// @loc ergo_graph.hydro:941
 							t1 = mem64[stack + frame.l46]
-							t0 = mem32[t1 + r_s4 * 4]
+							t0 = mem32[t1 + r_s2 * 4]
 							movi @t1, 4294967294
 							t0:32 &= t1:32
 							t1 = mem64[stack + frame.l46]
-							mem32[t1 + r_s4 * 4] = t0
+							mem32[t1 + r_s2 * 4] = t0
 							.L116:
 						else
 							// @loc ergo_graph.hydro:944
@@ -4430,44 +4412,65 @@ contract _hydro_cb_145
 							t1 = mem64[stack + frame.l20]
 							t0 += t1
 							t1 := t0
-							t0 := r_s3
+							t0 = mem64[stack + frame.l85]
 							mem32[t1] = t0
 							// @loc ergo_graph.hydro:946
+							t0 = mem64[stack + frame.l85]
+							t0 <<= 2
+							t1 = mem64[stack + frame.l43]
+							t0 += t1
+							mem64[stack + frame.e0] = t0
 							addr_stack @t0, frame.l88
 							t0 = mem32[t0]
-							t1 = mem64[stack + frame.l43]
-							mem32[t1 + r_s3 * 4] = t0
+							t1 = mem64[stack + frame.e0]
+							mem32[t1] = t0
 							// @loc ergo_graph.hydro:947
+							t0 = mem64[stack + frame.l85]
+							t0 <<= 2
+							t1 = mem64[stack + frame.l44]
+							t0 += t1
+							mem64[stack + frame.e0] = t0
 							addr_stack @t0, frame.l88
 							t0 = mem32[t0 + 8]
-							t1 = mem64[stack + frame.l44]
-							mem32[t1 + r_s3 * 4] = t0
+							t1 = mem64[stack + frame.e0]
+							mem32[t1] = t0
 							// @loc ergo_graph.hydro:948
+							t0 = mem64[stack + frame.l85]
+							t0 <<= 2
+							t1 = mem64[stack + frame.l45]
+							t0 += t1
+							mem64[stack + frame.e0] = t0
 							addr_stack @t0, frame.l88
 							t0 = mem32[t0 + 12]
-							mem32[r_s2 + r_s3 * 4] = t0
+							t1 = mem64[stack + frame.e0]
+							mem32[t1] = t0
 							// @loc ergo_graph.hydro:949
+							t0 = mem64[stack + frame.l85]
+							t0 <<= 2
+							t1 = mem64[stack + frame.l46]
+							t0 += t1
+							mem64[stack + frame.e0] = t0
 							addr_stack @t0, frame.l88
 							t0 = mem32[t0 + 16]
-							t1 = mem64[stack + frame.l46]
-							mem32[t1 + r_s3 * 4] = t0
+							t1 = mem64[stack + frame.e0]
+							mem32[t1] = t0
 							// @loc ergo_graph.hydro:950
-							t0 := r_s3
+							t0 = mem64[stack + frame.l85]
 							t0:32 += 1
-							r_s3 := t0
+							mem64[stack + frame.l85] = t0
 						end
 					end
 					// @loc ergo_graph.hydro:953
-					t0 = mem64[stack + frame.l87]
+					t0 := r_s3
 					t0:32 += 1
-					mem64[stack + frame.l87] = t0
+					r_s3 := t0
 					goto .L114
 					.L115:
 					// @loc ergo_graph.hydro:956
-					if r_s3 >u 0 then
+					t0 = mem64[stack + frame.l85]
+					if t0 >u 0 then
 						// @loc ergo_graph.hydro:957
-						t0 = mem64[stack + frame.l0]
-						t0 = mem64[t0]
+						t0 = mem64[r_s4]
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l58]
 						t1 = 72
@@ -4491,54 +4494,61 @@ contract _hydro_cb_145
 						movi @t0, 4294967295
 						mem64[stack + frame.l90] = t0
 						// @loc ergo_graph.hydro:962
-						r_s4 = 0
-						// @loc ergo_graph.hydro:963
 						movi @t0, 4294967295
-						mem64[stack + frame.l92] = t0
+						mem64[stack + frame.l91] = t0
+						// @loc ergo_graph.hydro:963
+						r_s2 = 0
 						// @loc ergo_graph.hydro:964
-						t0 = 0
-						mem64[stack + frame.l87] = t0
+						movi @t0, 4294967295
+						mem64[stack + frame.l93] = t0
 						// @loc ergo_graph.hydro:965
+						r_s3 = 0
+						// @loc ergo_graph.hydro:966
 						.L118:
-						t0 = mem64[stack + frame.l87]
-						if t0 >=u r_s3 then
+						t0 = mem64[stack + frame.l85]
+						if r_s3 >=u t0 then
 							goto .L119
 						end
-						// @loc ergo_graph.hydro:966
-						t0 = mem64[stack + frame.l87]
-						t0:32 := t0:32
-						t0 = mem32[r_s2 + t0 * 4]
+						// @loc ergo_graph.hydro:967
+						t1 = mem64[stack + frame.l45]
+						t0 = mem32[t1 + r_s3 * 4]
 						t1 = 480
 						t0:32 &= t1:32
 						if t0 ~= 0 then
-							// @loc ergo_graph.hydro:967
+							// @loc ergo_graph.hydro:968
 							t0 = mem64[stack + frame.l90]
 							movi @t1, 4294967295
 							if t0 == t1 then
-								// @loc ergo_graph.hydro:968
-								t0 = mem64[stack + frame.l87]
+								// @loc ergo_graph.hydro:969
+								t0 := r_s3
 								mem64[stack + frame.l90] = t0
+							else
+								// @loc ergo_graph.hydro:970
+								t0 = mem64[stack + frame.l91]
+								movi @t1, 4294967295
+								if t0 == t1 then
+									// @loc ergo_graph.hydro:971
+									t0 := r_s3
+									mem64[stack + frame.l91] = t0
+								end
 							end
-							// @loc ergo_graph.hydro:970
-							t0 := r_s4
+							// @loc ergo_graph.hydro:973
+							t0 := r_s2
 							t0:32 += 1
-							r_s4 := t0
-							// @loc ergo_graph.hydro:971
-							t0 = mem64[stack + frame.l87]
-							t0:32 := t0:32
+							r_s2 := t0
+							// @loc ergo_graph.hydro:974
 							t1 = mem64[stack + frame.l43]
-							t0 = mem32[t1 + t0 * 4]
-							mem64[stack + frame.l92] = t0
+							t0 = mem32[t1 + r_s3 * 4]
+							mem64[stack + frame.l93] = t0
 						end
-						// @loc ergo_graph.hydro:973
-						t0 = mem64[stack + frame.l87]
+						// @loc ergo_graph.hydro:976
+						t0 := r_s3
 						t0:32 += 1
-						mem64[stack + frame.l87] = t0
+						r_s3 := t0
 						goto .L118
 						.L119:
-						// @loc ergo_graph.hydro:975
-						t0 = mem64[stack + frame.l0]
-						t0 = mem64[t0]
+						// @loc ergo_graph.hydro:978
+						t0 = mem64[r_s4]
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l58]
 						t1 = 72
@@ -4547,11 +4557,10 @@ contract _hydro_cb_145
 						t0 += t1
 						t0 += 64
 						t1 := t0
-						t0 := r_s4
+						t0 := r_s2
 						mem32[t1] = t0
-						// @loc ergo_graph.hydro:976
-						t0 = mem64[stack + frame.l0]
-						t0 = mem64[t0]
+						// @loc ergo_graph.hydro:979
+						t0 = mem64[r_s4]
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l58]
 						t1 = 72
@@ -4560,11 +4569,10 @@ contract _hydro_cb_145
 						t0 += t1
 						t0 += 68
 						t1 := t0
-						t0 = mem64[stack + frame.l92]
+						t0 = mem64[stack + frame.l93]
 						mem32[t1] = t0
-						// @loc ergo_graph.hydro:979
-						t0 = mem64[stack + frame.l0]
-						t0 = mem64[t0]
+						// @loc ergo_graph.hydro:982
+						t0 = mem64[r_s4]
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l58]
 						t1 = 72
@@ -4584,47 +4592,42 @@ contract _hydro_cb_145
 							setne r10b
 							movzx @t0:32, r10b
 						end
-						mem64[stack + frame.l93] = t0
-						// @loc ergo_graph.hydro:980
+						mem64[stack + frame.l94] = t0
+						// @loc ergo_graph.hydro:983
 						if t0 ~= 0 then
 							goto .L120
 						end
-						if r_s4 ~= 0 then
+						if r_s2 ~= 0 then
 							goto .L120
 						end
-						// @loc ergo_graph.hydro:981
+						// @loc ergo_graph.hydro:984
 						movi @t0, 18446744073709551605
 						r0 := t0
 						goto .L67
 						.L120:
-						// @loc ergo_graph.hydro:985
-						movi @t0, 4294967295
-						mem64[stack + frame.l94] = t0
-						// @loc ergo_graph.hydro:986
-						t0 = mem64[stack + frame.l90]
-						mem64[stack + frame.l95] = t0
-						// @loc ergo_graph.hydro:987
-						t0 = 0
-						mem64[stack + frame.l87] = t0
 						// @loc ergo_graph.hydro:988
-						.L121:
-						t0 = mem64[stack + frame.l87]
-						if t0 >=u r_s3 then
-							goto .L122
-						end
+						movi @t0, 4294967295
+						mem64[stack + frame.l95] = t0
 						// @loc ergo_graph.hydro:989
-						t0 = mem64[stack + frame.l87]
-						t0:32 := t0:32
-						t1 = mem64[stack + frame.l43]
-						t0 = mem32[t1 + t0 * 4]
+						t0 = mem64[stack + frame.l90]
 						mem64[stack + frame.l96] = t0
 						// @loc ergo_graph.hydro:990
-						t0 = mem64[stack + frame.l87]
-						t0:32 := t0:32
-						t0 = mem32[r_s2 + t0 * 4]
-						r_s4 := t0
+						r_s3 = 0
 						// @loc ergo_graph.hydro:991
-						t0 := r_s4
+						.L121:
+						t0 = mem64[stack + frame.l85]
+						if r_s3 >=u t0 then
+							goto .L122
+						end
+						// @loc ergo_graph.hydro:992
+						t1 = mem64[stack + frame.l43]
+						t0 = mem32[t1 + r_s3 * 4]
+						r_s2 := t0
+						// @loc ergo_graph.hydro:993
+						t1 = mem64[stack + frame.l45]
+						t0 = mem32[t1 + r_s3 * 4]
+						mem64[stack + frame.l98] = t0
+						// @loc ergo_graph.hydro:994
 						t0:32 &= 31
 						t1 = 0
 						if_arch aarch64
@@ -4635,9 +4638,9 @@ contract _hydro_cb_145
 							setne r10b
 							movzx @t0:32, r10b
 						end
-						mem64[stack + frame.l98] = t0
-						// @loc ergo_graph.hydro:992
-						t0 := r_s4
+						mem64[stack + frame.l99] = t0
+						// @loc ergo_graph.hydro:995
+						t0 = mem64[stack + frame.l98]
 						t1 = 480
 						t0:32 &= t1:32
 						t1 = 0
@@ -4649,99 +4652,98 @@ contract _hydro_cb_145
 							setne r10b
 							movzx @t0:32, r10b
 						end
-						mem64[stack + frame.l99] = t0
-						// @loc ergo_graph.hydro:994
-						t0 = mem64[stack + frame.l98]
+						mem64[stack + frame.l100] = t0
+						// @loc ergo_graph.hydro:997
+						t0 = mem64[stack + frame.l99]
 						if t0 == 0 then
 							goto .L123
 						end
-						t0 = mem64[stack + frame.l99]
+						t0 = mem64[stack + frame.l100]
 						if t0 ~= 0 then
 							goto .L123
 						end
-						// @loc ergo_graph.hydro:995
-						t0 = mem64[stack + frame.l94]
+						// @loc ergo_graph.hydro:998
+						t0 = mem64[stack + frame.l95]
 						movi @t1, 4294967295
 						if t0 ~= t1 then
-							// @loc ergo_graph.hydro:997
-							t0 = mem64[stack + frame.l94]
+							// @loc ergo_graph.hydro:1000
+							t0 = mem64[stack + frame.l95]
 							t0:32 := t0:32
 							t1 = mem64[stack + frame.l43]
 							t0 = mem32[t1 + t0 * 4]
-							r_s4 := t0
-							// @loc ergo_graph.hydro:998
-							t0 = mem64[stack + frame.l96]
+							mem64[stack + frame.l101] = t0
+							// @loc ergo_graph.hydro:1001
+							t0 := r_s2
 							t1 = mem64[stack + frame.l49]
 							mem32[t1 + r_s0 * 4] = t0
-							// @loc ergo_graph.hydro:999
+							// @loc ergo_graph.hydro:1002
+							t0 = mem64[stack + frame.l101]
+							t0:32 := t0:32
 							t1 = mem64[stack + frame.l22]
-							t0 = mem32[t1 + r_s4 * 4]
+							t0 = mem32[t1 + t0 * 4]
 							t1 = mem64[stack + frame.l50]
 							mem32[t1 + r_s0 * 4] = t0
-							// @loc ergo_graph.hydro:1000
-							t0 := r_s0
+							// @loc ergo_graph.hydro:1003
+							t0 = mem64[stack + frame.l101]
+							t0 <<= 2
 							t1 = mem64[stack + frame.l22]
-							mem32[t1 + r_s4 * 4] = t0
-							// @loc ergo_graph.hydro:1001
+							t0 += t1
+							t1 := t0
+							t0 := r_s0
+							mem32[t1] = t0
+							// @loc ergo_graph.hydro:1004
 							t0 := r_s0
 							t0:32 += 1
 							r_s0 := t0
-							// @loc ergo_graph.hydro:1002
-							t0 = mem64[stack + frame.l96]
-							t0 <<= 2
+							// @loc ergo_graph.hydro:1005
 							t1 = mem64[stack + frame.l23]
-							t0 += t1
-							mem64[stack + frame.e0] = t0
-							t0 = mem64[stack + frame.l96]
-							t0:32 := t0:32
-							t1 = mem64[stack + frame.l23]
-							t0 = mem32[t1 + t0 * 4]
+							t0 = mem32[t1 + r_s2 * 4]
 							t0:32 += 1
-							t1 = mem64[stack + frame.e0]
-							mem32[t1] = t0
-							// @loc ergo_graph.hydro:1004
-							t0 = mem64[stack + frame.l95]
+							t1 = mem64[stack + frame.l23]
+							mem32[t1 + r_s2 * 4] = t0
+							// @loc ergo_graph.hydro:1007
+							t0 = mem64[stack + frame.l96]
 							movi @t1, 4294967295
 							if t0 ~= t1 then
-								// @loc ergo_graph.hydro:1005
-								t0 = mem64[stack + frame.l95]
+								// @loc ergo_graph.hydro:1008
+								t0 = mem64[stack + frame.l96]
 								t0:32 := t0:32
 								t1 = mem64[stack + frame.l43]
 								t0 = mem32[t1 + t0 * 4]
-								r_s4 := t0
-								// @loc ergo_graph.hydro:1006
-								t0 := r_s4
+								mem64[stack + frame.l102] = t0
+								// @loc ergo_graph.hydro:1009
 								t1 = mem64[stack + frame.l49]
 								mem32[t1 + r_s0 * 4] = t0
-								// @loc ergo_graph.hydro:1007
-								t0 = mem64[stack + frame.l96]
-								t0:32 := t0:32
+								// @loc ergo_graph.hydro:1010
 								t1 = mem64[stack + frame.l22]
-								t0 = mem32[t1 + t0 * 4]
+								t0 = mem32[t1 + r_s2 * 4]
 								t1 = mem64[stack + frame.l50]
 								mem32[t1 + r_s0 * 4] = t0
-								// @loc ergo_graph.hydro:1008
-								t0 = mem64[stack + frame.l96]
-								t0 <<= 2
-								t1 = mem64[stack + frame.l22]
-								t0 += t1
-								t1 := t0
+								// @loc ergo_graph.hydro:1011
 								t0 := r_s0
-								mem32[t1] = t0
-								// @loc ergo_graph.hydro:1009
+								t1 = mem64[stack + frame.l22]
+								mem32[t1 + r_s2 * 4] = t0
+								// @loc ergo_graph.hydro:1012
 								t0 := r_s0
 								t0:32 += 1
 								r_s0 := t0
-								// @loc ergo_graph.hydro:1010
+								// @loc ergo_graph.hydro:1013
+								t0 = mem64[stack + frame.l102]
+								t0 <<= 2
 								t1 = mem64[stack + frame.l23]
-								t0 = mem32[t1 + r_s4 * 4]
+								t0 += t1
+								mem64[stack + frame.e0] = t0
+								t0 = mem64[stack + frame.l102]
+								t0:32 := t0:32
+								t1 = mem64[stack + frame.l23]
+								t0 = mem32[t1 + t0 * 4]
 								t0:32 += 1
-								t1 = mem64[stack + frame.l23]
-								mem32[t1 + r_s4 * 4] = t0
+								t1 = mem64[stack + frame.e0]
+								mem32[t1] = t0
 							end
 						else
-							// @loc ergo_graph.hydro:1014
-							t0 = mem64[stack + frame.l93]
+							// @loc ergo_graph.hydro:1017
+							t0 = mem64[stack + frame.l94]
 							if t0 ~= 0 then
 								goto .L124
 							end
@@ -4750,181 +4752,74 @@ contract _hydro_cb_145
 							if t0 == t1 then
 								goto .L124
 							end
-							// @loc ergo_graph.hydro:1016
+							// @loc ergo_graph.hydro:1019
 							t0 = mem64[stack + frame.l90]
 							t0:32 := t0:32
 							t1 = mem64[stack + frame.l43]
 							t0 = mem32[t1 + t0 * 4]
-							r_s4 := t0
-							// @loc ergo_graph.hydro:1017
-							t0 = mem64[stack + frame.l96]
+							mem64[stack + frame.l103] = t0
+							// @loc ergo_graph.hydro:1020
+							t0 := r_s2
 							t1 = mem64[stack + frame.l49]
 							mem32[t1 + r_s0 * 4] = t0
-							// @loc ergo_graph.hydro:1018
+							// @loc ergo_graph.hydro:1021
+							t0 = mem64[stack + frame.l103]
+							t0:32 := t0:32
 							t1 = mem64[stack + frame.l22]
-							t0 = mem32[t1 + r_s4 * 4]
+							t0 = mem32[t1 + t0 * 4]
 							t1 = mem64[stack + frame.l50]
 							mem32[t1 + r_s0 * 4] = t0
-							// @loc ergo_graph.hydro:1019
-							t0 := r_s0
+							// @loc ergo_graph.hydro:1022
+							t0 = mem64[stack + frame.l103]
+							t0 <<= 2
 							t1 = mem64[stack + frame.l22]
-							mem32[t1 + r_s4 * 4] = t0
-							// @loc ergo_graph.hydro:1020
+							t0 += t1
+							t1 := t0
+							t0 := r_s0
+							mem32[t1] = t0
+							// @loc ergo_graph.hydro:1023
 							t0 := r_s0
 							t0:32 += 1
 							r_s0 := t0
-							// @loc ergo_graph.hydro:1021
-							t0 = mem64[stack + frame.l96]
-							t0 <<= 2
-							t1 = mem64[stack + frame.l23]
-							t0 += t1
-							mem64[stack + frame.e0] = t0
-							t0 = mem64[stack + frame.l96]
-							t0:32 := t0:32
-							t1 = mem64[stack + frame.l23]
-							t0 = mem32[t1 + t0 * 4]
-							t0:32 += 1
-							t1 = mem64[stack + frame.e0]
-							mem32[t1] = t0
-							// @loc ergo_graph.hydro:1023
-							t0 = mem64[stack + frame.l90]
-							t0:32 += 1
-							r_s4 := t0
 							// @loc ergo_graph.hydro:1024
-							.L125:
-							if r_s4 >=u r_s3 then
-								goto .L126
-							end
-							t0 = mem32[r_s2 + r_s4 * 4]
-							t1 = 480
-							t0:32 &= t1:32
-							if t0 ~= 0 then
-								goto .L126
-							end
-							// @loc ergo_graph.hydro:1025
-							t0 := r_s4
+							t1 = mem64[stack + frame.l23]
+							t0 = mem32[t1 + r_s2 * 4]
 							t0:32 += 1
-							r_s4 := t0
-							goto .L125
-							.L126:
-							// @loc ergo_graph.hydro:1027
-							if r_s4 <u r_s3 then
+							t1 = mem64[stack + frame.l23]
+							mem32[t1 + r_s2 * 4] = t0
+							// @loc ergo_graph.hydro:1025
+							t0 = mem64[stack + frame.l91]
+							movi @t1, 4294967295
+							if t0 ~= t1 then
+								// @loc ergo_graph.hydro:1026
+								t0 = mem64[stack + frame.l91]
+								t0:32 := t0:32
+								t1 = mem64[stack + frame.l43]
+								t0 = mem32[t1 + t0 * 4]
+								mem64[stack + frame.l104] = t0
+								// @loc ergo_graph.hydro:1027
+								t1 = mem64[stack + frame.l49]
+								mem32[t1 + r_s0 * 4] = t0
 								// @loc ergo_graph.hydro:1028
-								t1 = mem64[stack + frame.l43]
-								t0 = mem32[t1 + r_s4 * 4]
-								r_s4 := t0
+								t1 = mem64[stack + frame.l22]
+								t0 = mem32[t1 + r_s2 * 4]
+								t1 = mem64[stack + frame.l50]
+								mem32[t1 + r_s0 * 4] = t0
 								// @loc ergo_graph.hydro:1029
-								t0 := r_s4
-								t1 = mem64[stack + frame.l49]
-								mem32[t1 + r_s0 * 4] = t0
+								t0 := r_s0
+								t1 = mem64[stack + frame.l22]
+								mem32[t1 + r_s2 * 4] = t0
 								// @loc ergo_graph.hydro:1030
-								t0 = mem64[stack + frame.l96]
-								t0:32 := t0:32
-								t1 = mem64[stack + frame.l22]
-								t0 = mem32[t1 + t0 * 4]
-								t1 = mem64[stack + frame.l50]
-								mem32[t1 + r_s0 * 4] = t0
+								t0 := r_s0
+								t0:32 += 1
+								r_s0 := t0
 								// @loc ergo_graph.hydro:1031
-								t0 = mem64[stack + frame.l96]
-								t0 <<= 2
-								t1 = mem64[stack + frame.l22]
-								t0 += t1
-								t1 := t0
-								t0 := r_s0
-								mem32[t1] = t0
-								// @loc ergo_graph.hydro:1032
-								t0 := r_s0
-								t0:32 += 1
-								r_s0 := t0
-								// @loc ergo_graph.hydro:1033
-								t1 = mem64[stack + frame.l23]
-								t0 = mem32[t1 + r_s4 * 4]
-								t0:32 += 1
-								t1 = mem64[stack + frame.l23]
-								mem32[t1 + r_s4 * 4] = t0
-							end
-							goto .L127
-							.L124:
-							// @loc ergo_graph.hydro:1037
-							t0 = mem64[stack + frame.l90]
-							movi @t1, 4294967295
-							if t0 ~= t1 then
-								// @loc ergo_graph.hydro:1038
-								t0 = mem64[stack + frame.l90]
-								t0:32 := t0:32
-								t1 = mem64[stack + frame.l43]
-								t0 = mem32[t1 + t0 * 4]
-								r_s4 := t0
-								// @loc ergo_graph.hydro:1039
-								t0 := r_s4
-								t1 = mem64[stack + frame.l49]
-								mem32[t1 + r_s0 * 4] = t0
-								// @loc ergo_graph.hydro:1040
-								t0 = mem64[stack + frame.l96]
-								t0:32 := t0:32
-								t1 = mem64[stack + frame.l22]
-								t0 = mem32[t1 + t0 * 4]
-								t1 = mem64[stack + frame.l50]
-								mem32[t1 + r_s0 * 4] = t0
-								// @loc ergo_graph.hydro:1041
-								t0 = mem64[stack + frame.l96]
-								t0 <<= 2
-								t1 = mem64[stack + frame.l22]
-								t0 += t1
-								t1 := t0
-								t0 := r_s0
-								mem32[t1] = t0
-								// @loc ergo_graph.hydro:1042
-								t0 := r_s0
-								t0:32 += 1
-								r_s0 := t0
-								// @loc ergo_graph.hydro:1043
-								t1 = mem64[stack + frame.l23]
-								t0 = mem32[t1 + r_s4 * 4]
-								t0:32 += 1
-								t1 = mem64[stack + frame.l23]
-								mem32[t1 + r_s4 * 4] = t0
-							end
-							.L127:
-						end
-						.L123:
-						// @loc ergo_graph.hydro:1049
-						t0 = mem64[stack + frame.l99]
-						if t0 ~= 0 then
-							// @loc ergo_graph.hydro:1050
-							t0 = mem64[stack + frame.l94]
-							movi @t1, 4294967295
-							if t0 ~= t1 then
-								// @loc ergo_graph.hydro:1052
-								t0 = mem64[stack + frame.l94]
-								t0:32 := t0:32
-								t1 = mem64[stack + frame.l43]
-								t0 = mem32[t1 + t0 * 4]
-								r_s4 := t0
-								// @loc ergo_graph.hydro:1053
-								t0 = mem64[stack + frame.l96]
-								t1 = mem64[stack + frame.l49]
-								mem32[t1 + r_s0 * 4] = t0
-								// @loc ergo_graph.hydro:1054
-								t1 = mem64[stack + frame.l22]
-								t0 = mem32[t1 + r_s4 * 4]
-								t1 = mem64[stack + frame.l50]
-								mem32[t1 + r_s0 * 4] = t0
-								// @loc ergo_graph.hydro:1055
-								t0 := r_s0
-								t1 = mem64[stack + frame.l22]
-								mem32[t1 + r_s4 * 4] = t0
-								// @loc ergo_graph.hydro:1056
-								t0 := r_s0
-								t0:32 += 1
-								r_s0 := t0
-								// @loc ergo_graph.hydro:1057
-								t0 = mem64[stack + frame.l96]
+								t0 = mem64[stack + frame.l104]
 								t0 <<= 2
 								t1 = mem64[stack + frame.l23]
 								t0 += t1
 								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l96]
+								t0 = mem64[stack + frame.l104]
 								t0:32 := t0:32
 								t1 = mem64[stack + frame.l23]
 								t0 = mem32[t1 + t0 * 4]
@@ -4932,56 +4827,147 @@ contract _hydro_cb_145
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
 							end
-							// @loc ergo_graph.hydro:1059
-							t0 = mem64[stack + frame.l87]
-							mem64[stack + frame.l94] = t0
-							// @loc ergo_graph.hydro:1061
-							t0 = mem64[stack + frame.l87]
-							t0:32 += 1
-							r_s4 := t0
-							// @loc ergo_graph.hydro:1062
-							.L128:
-							if r_s4 >=u r_s3 then
-								goto .L129
+							goto .L125
+							.L124:
+							// @loc ergo_graph.hydro:1035
+							t0 = mem64[stack + frame.l90]
+							movi @t1, 4294967295
+							if t0 ~= t1 then
+								// @loc ergo_graph.hydro:1036
+								t0 = mem64[stack + frame.l90]
+								t0:32 := t0:32
+								t1 = mem64[stack + frame.l43]
+								t0 = mem32[t1 + t0 * 4]
+								mem64[stack + frame.l105] = t0
+								// @loc ergo_graph.hydro:1037
+								t1 = mem64[stack + frame.l49]
+								mem32[t1 + r_s0 * 4] = t0
+								// @loc ergo_graph.hydro:1038
+								t1 = mem64[stack + frame.l22]
+								t0 = mem32[t1 + r_s2 * 4]
+								t1 = mem64[stack + frame.l50]
+								mem32[t1 + r_s0 * 4] = t0
+								// @loc ergo_graph.hydro:1039
+								t0 := r_s0
+								t1 = mem64[stack + frame.l22]
+								mem32[t1 + r_s2 * 4] = t0
+								// @loc ergo_graph.hydro:1040
+								t0 := r_s0
+								t0:32 += 1
+								r_s0 := t0
+								// @loc ergo_graph.hydro:1041
+								t0 = mem64[stack + frame.l105]
+								t0 <<= 2
+								t1 = mem64[stack + frame.l23]
+								t0 += t1
+								mem64[stack + frame.e0] = t0
+								t0 = mem64[stack + frame.l105]
+								t0:32 := t0:32
+								t1 = mem64[stack + frame.l23]
+								t0 = mem32[t1 + t0 * 4]
+								t0:32 += 1
+								t1 = mem64[stack + frame.e0]
+								mem32[t1] = t0
 							end
-							t0 = mem32[r_s2 + r_s4 * 4]
+							.L125:
+						end
+						.L123:
+						// @loc ergo_graph.hydro:1047
+						t0 = mem64[stack + frame.l100]
+						if t0 ~= 0 then
+							// @loc ergo_graph.hydro:1048
+							t0 = mem64[stack + frame.l95]
+							movi @t1, 4294967295
+							if t0 ~= t1 then
+								// @loc ergo_graph.hydro:1050
+								t0 = mem64[stack + frame.l95]
+								t0:32 := t0:32
+								t1 = mem64[stack + frame.l43]
+								t0 = mem32[t1 + t0 * 4]
+								mem64[stack + frame.l106] = t0
+								// @loc ergo_graph.hydro:1051
+								t0 := r_s2
+								t1 = mem64[stack + frame.l49]
+								mem32[t1 + r_s0 * 4] = t0
+								// @loc ergo_graph.hydro:1052
+								t0 = mem64[stack + frame.l106]
+								t0:32 := t0:32
+								t1 = mem64[stack + frame.l22]
+								t0 = mem32[t1 + t0 * 4]
+								t1 = mem64[stack + frame.l50]
+								mem32[t1 + r_s0 * 4] = t0
+								// @loc ergo_graph.hydro:1053
+								t0 = mem64[stack + frame.l106]
+								t0 <<= 2
+								t1 = mem64[stack + frame.l22]
+								t0 += t1
+								t1 := t0
+								t0 := r_s0
+								mem32[t1] = t0
+								// @loc ergo_graph.hydro:1054
+								t0 := r_s0
+								t0:32 += 1
+								r_s0 := t0
+								// @loc ergo_graph.hydro:1055
+								t1 = mem64[stack + frame.l23]
+								t0 = mem32[t1 + r_s2 * 4]
+								t0:32 += 1
+								t1 = mem64[stack + frame.l23]
+								mem32[t1 + r_s2 * 4] = t0
+							end
+							// @loc ergo_graph.hydro:1057
+							t0 := r_s3
+							mem64[stack + frame.l95] = t0
+							// @loc ergo_graph.hydro:1059
+							t0 := r_s3
+							t0:32 += 1
+							r_s2 := t0
+							// @loc ergo_graph.hydro:1060
+							.L126:
+							t0 = mem64[stack + frame.l85]
+							if r_s2 >=u t0 then
+								goto .L127
+							end
+							t1 = mem64[stack + frame.l45]
+							t0 = mem32[t1 + r_s2 * 4]
 							t1 = 480
 							t0:32 &= t1:32
 							if t0 ~= 0 then
-								goto .L129
+								goto .L127
 							end
-							// @loc ergo_graph.hydro:1063
-							t0 := r_s4
+							// @loc ergo_graph.hydro:1061
+							t0 := r_s2
 							t0:32 += 1
-							r_s4 := t0
-							goto .L128
-							.L129:
-							// @loc ergo_graph.hydro:1065
-							if r_s4 <u r_s3 then
-								// @loc ergo_graph.hydro:1066
-								t0 := r_s4
-								mem64[stack + frame.l95] = t0
+							r_s2 := t0
+							goto .L126
+							.L127:
+							// @loc ergo_graph.hydro:1063
+							t0 = mem64[stack + frame.l85]
+							if r_s2 <u t0 then
+								// @loc ergo_graph.hydro:1064
+								t0 := r_s2
+								mem64[stack + frame.l96] = t0
 							else
-								// @loc ergo_graph.hydro:1068
+								// @loc ergo_graph.hydro:1066
 								movi @t0, 4294967295
-								mem64[stack + frame.l95] = t0
+								mem64[stack + frame.l96] = t0
 							end
 						end
-						// @loc ergo_graph.hydro:1072
-						t0 = mem64[stack + frame.l87]
+						// @loc ergo_graph.hydro:1070
+						t0 := r_s3
 						t0:32 += 1
-						mem64[stack + frame.l87] = t0
+						r_s3 := t0
 						goto .L121
 						.L122:
 					end
 				end
-				// @loc ergo_graph.hydro:1076
+				// @loc ergo_graph.hydro:1074
 				t0 = mem64[stack + frame.l58]
 				t0:32 += 1
 				mem64[stack + frame.l58] = t0
 				goto .L112
 				.L113:
-				// @loc ergo_graph.hydro:1079
+				// @loc ergo_graph.hydro:1077
 				t0 = mem64[stack + frame.l1]
 				t0 += 60
 				mem64[stack + frame.e0] = t0
@@ -4992,20 +4978,19 @@ contract _hydro_cb_145
 				t0:32 -= t1:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1084
+				// @loc ergo_graph.hydro:1082
 				t0 = 0
 				mem32[stack + frame.l108] = t0
-				// @loc ergo_graph.hydro:1085
+				// @loc ergo_graph.hydro:1083
 				r_s1 = 0
-				// @loc ergo_graph.hydro:1086
-				.L130:
+				// @loc ergo_graph.hydro:1084
+				.L128:
 				t0 = mem64[stack + frame.l4]
 				if r_s1 >=u t0 then
-					goto .L131
+					goto .L129
 				end
-				// @loc ergo_graph.hydro:1087
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				// @loc ergo_graph.hydro:1085
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 40
@@ -5014,43 +4999,43 @@ contract _hydro_cb_145
 				t0 += t1
 				t0 = mem32[t0 + 12]
 				if t0 == 0 then
-					goto .L132
+					goto .L130
 				end
 				t1 = mem64[stack + frame.l23]
 				t0 = mem32[t1 + r_s1 * 4]
 				if t0 ~= 0 then
-					goto .L132
+					goto .L130
 				end
-				// @loc ergo_graph.hydro:1088
+				// @loc ergo_graph.hydro:1086
 				a0 = mem64[stack + frame.l24]
 				addr_stack @t0, frame.l108
 				a1 := t0
 				a2 := r_s1
 				invoke _heap_push
-				.L132:
-				// @loc ergo_graph.hydro:1090
+				.L130:
+				// @loc ergo_graph.hydro:1088
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
-				goto .L130
-				.L131:
-				// @loc ergo_graph.hydro:1093
+				goto .L128
+				.L129:
+				// @loc ergo_graph.hydro:1091
 				t0 = 0
 				mem64[stack + frame.l109] = t0
-				// @loc ergo_graph.hydro:1094
-				.L133:
+				// @loc ergo_graph.hydro:1092
+				.L131:
 				t0 = mem32[stack + frame.l108]
 				if t0 <=u 0 then
-					goto .L134
+					goto .L132
 				end
-				// @loc ergo_graph.hydro:1095
+				// @loc ergo_graph.hydro:1093
 				a0 = mem64[stack + frame.l24]
 				addr_stack @t0, frame.l108
 				a1 := t0
 				invoke _heap_pop
 				t0:32 := r0:32
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1096
+				// @loc ergo_graph.hydro:1094
 				t0 = mem64[stack + frame.l1]
 				t0 = mem64[t0]
 				mem64[stack + frame.e0] = t0
@@ -5061,9 +5046,8 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 := r_s0
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1097
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				// @loc ergo_graph.hydro:1095
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = 40
@@ -5074,76 +5058,75 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = mem64[stack + frame.l109]
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1098
+				// @loc ergo_graph.hydro:1096
 				t0 = mem64[stack + frame.l109]
 				t0:32 += 1
 				mem64[stack + frame.l109] = t0
-				// @loc ergo_graph.hydro:1100
+				// @loc ergo_graph.hydro:1098
 				t1 = mem64[stack + frame.l22]
 				t0 = mem32[t1 + r_s0 * 4]
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1101
-				.L135:
+				// @loc ergo_graph.hydro:1099
+				.L133:
 				movi @t0, 4294967295
 				if r_s0 == t0 then
-					goto .L136
+					goto .L134
 				end
-				// @loc ergo_graph.hydro:1102
+				// @loc ergo_graph.hydro:1100
 				t1 = mem64[stack + frame.l49]
 				t0 = mem32[t1 + r_s0 * 4]
 				r_s2 := t0
-				// @loc ergo_graph.hydro:1103
+				// @loc ergo_graph.hydro:1101
 				t1 = mem64[stack + frame.l23]
 				t0 = mem32[t1 + r_s2 * 4]
 				t0:32 -= 1
 				r_s3 := t0
-				// @loc ergo_graph.hydro:1104
+				// @loc ergo_graph.hydro:1102
 				t0 := r_s3
 				t1 = mem64[stack + frame.l23]
 				mem32[t1 + r_s2 * 4] = t0
-				// @loc ergo_graph.hydro:1105
+				// @loc ergo_graph.hydro:1103
 				if r_s3 == 0 then
-					// @loc ergo_graph.hydro:1106
+					// @loc ergo_graph.hydro:1104
 					a0 = mem64[stack + frame.l24]
 					addr_stack @t0, frame.l108
 					a1 := t0
 					a2 := r_s2
 					invoke _heap_push
 				end
-				// @loc ergo_graph.hydro:1108
+				// @loc ergo_graph.hydro:1106
 				t1 = mem64[stack + frame.l50]
 				t0 = mem32[t1 + r_s0 * 4]
 				r_s0 := t0
-				goto .L135
-				.L136:
 				goto .L133
 				.L134:
-				// @loc ergo_graph.hydro:1113
+				goto .L131
+				.L132:
+				// @loc ergo_graph.hydro:1111
 				t0 = mem64[stack + frame.l109]
 				t1 = mem64[stack + frame.l81]
 				if t0 ~= t1 then
-					// @loc ergo_graph.hydro:1114
+					// @loc ergo_graph.hydro:1112
 					movi @t0, 18446744073709551605
 					r0 := t0
 					goto .L67
 				end
-				// @loc ergo_graph.hydro:1116
+				// @loc ergo_graph.hydro:1114
 				t0 = mem64[stack + frame.l1]
 				t0 += 28
 				t1 := t0
 				t0 = mem64[stack + frame.l109]
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1121
+				// @loc ergo_graph.hydro:1119
 				r_s1 = 0
-				// @loc ergo_graph.hydro:1122
-				.L137:
+				// @loc ergo_graph.hydro:1120
+				.L135:
 				t0 = mem64[stack + frame.l6]
 				if r_s1 >=u t0 then
-					goto .L138
+					goto .L136
 				end
-				// @loc ergo_graph.hydro:1123
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 16]
+				// @loc ergo_graph.hydro:1121
+				t0 = mem64[r_s4 + 16]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = 24
@@ -5157,9 +5140,8 @@ contract _hydro_cb_145
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				// @loc ergo_graph.hydro:1124
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				// @loc ergo_graph.hydro:1122
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l114
 				t0 = mem32[t0]
@@ -5178,17 +5160,16 @@ contract _hydro_cb_145
 				mem64[t1 + 24] = a0
 				a0 = mem64[t0 + 32]
 				mem64[t1 + 32] = a0
-				// @loc ergo_graph.hydro:1125
+				// @loc ergo_graph.hydro:1123
 				addr_stack @t0, frame.l115
 				t0 = mem32[t0 + 12]
 				if t0 ~= 0 then
-					// @loc ergo_graph.hydro:1126
+					// @loc ergo_graph.hydro:1124
 					addr_stack @t0, frame.l115
 					t0 = mem32[t0 + 24]
 					r_s2 := t0
-					// @loc ergo_graph.hydro:1127
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0]
+					// @loc ergo_graph.hydro:1125
+					t0 = mem64[r_s4]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t0, frame.l114
 					t0 = mem32[t0 + 4]
@@ -5197,214 +5178,237 @@ contract _hydro_cb_145
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_graph.hydro:1128
+					// @loc ergo_graph.hydro:1126
 					t0 = mem32[r_s0 + 52]
+					movi @t1, 4294967295
+					if t0 == t1 then
+						goto .L138
+					end
+					t0 = mem32[r_s0 + 52]
+					if r_s2 >=u t0 then
+						goto .L137
+					end
+					.L138:
+					// @loc ergo_graph.hydro:1127
+					t0 := r_s2
+					mem32[r_s0 + 52] = t0
+					.L137:
+					// @loc ergo_graph.hydro:1129
+					t0 = mem32[r_s0 + 56]
 					movi @t1, 4294967295
 					if t0 == t1 then
 						goto .L140
 					end
-					t0 = mem32[r_s0 + 52]
-					if r_s2 >=u t0 then
+					t0 = mem32[r_s0 + 56]
+					if r_s2 <=u t0 then
 						goto .L139
 					end
 					.L140:
-					// @loc ergo_graph.hydro:1129
-					t0 := r_s2
-					mem32[r_s0 + 52] = t0
-					.L139:
-					// @loc ergo_graph.hydro:1131
-					t0 = mem32[r_s0 + 56]
-					movi @t1, 4294967295
-					if t0 == t1 then
-						goto .L142
-					end
-					t0 = mem32[r_s0 + 56]
-					if r_s2 <=u t0 then
-						goto .L141
-					end
-					.L142:
-					// @loc ergo_graph.hydro:1132
+					// @loc ergo_graph.hydro:1130
 					t0 := r_s2
 					mem32[r_s0 + 56] = t0
-					.L141:
+					.L139:
 				end
-				// @loc ergo_graph.hydro:1135
+				// @loc ergo_graph.hydro:1133
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
-				goto .L137
-				.L138:
+				goto .L135
+				.L136:
+				// @loc ergo_graph.hydro:1138
+				t0 = 0
+				mem64[stack + frame.l118] = t0
 				// @loc ergo_graph.hydro:1139
-				t0 = 0
-				mem64[stack + frame.l118] = t0
-				// @loc ergo_graph.hydro:1140
-				t0 = 0
-				mem64[stack + frame.l58] = t0
-				// @loc ergo_graph.hydro:1141
-				.L143:
-				t0 = mem64[stack + frame.l58]
-				t1 = mem64[stack + frame.l5]
-				if t0 >=u t1 then
-					goto .L144
+				t0 = mem64[stack + frame.l109]
+				if t0 >u 0 then
+					// @loc ergo_graph.hydro:1140
+					r_s1 = 0
+					// @loc ergo_graph.hydro:1141
+					.L141:
+					t0 = mem64[stack + frame.l109]
+					if r_s1 >=u t0 then
+						goto .L142
+					end
+					// @loc ergo_graph.hydro:1142
+					t0 = 0
+					t1 = mem64[stack + frame.l24]
+					mem32[t1 + r_s1 * 4] = t0
+					// @loc ergo_graph.hydro:1143
+					t0 := r_s1
+					t0:32 += 1
+					r_s1 := t0
+					goto .L141
+					.L142:
+					// @loc ergo_graph.hydro:1145
+					t0 = 0
+					mem64[stack + frame.l58] = t0
+					// @loc ergo_graph.hydro:1146
+					.L143:
+					t0 = mem64[stack + frame.l58]
+					t1 = mem64[stack + frame.l5]
+					if t0 >=u t1 then
+						goto .L144
+					end
+					// @loc ergo_graph.hydro:1147
+					t0 = mem64[r_s4]
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[stack + frame.l58]
+					t1 = 72
+					t0 *= t1
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					r_s0 := t0
+					// @loc ergo_graph.hydro:1148
+					t0 = mem32[r_s0 + 48]
+					if t0 == 0 then
+						goto .L145
+					end
+					t0 := r_s0
+					t0 = mem32[t0 + 4]
+					mem64[stack + frame.e0] = t0
+					t0:32 &= 7
+					if t0 ~= 0 then
+						goto .L145
+					end
+					// @loc ergo_graph.hydro:1149
+					t0 = mem64[stack + frame.l118]
+					t0 <<= 2
+					t1 = mem64[stack + frame.l26]
+					t0 += t1
+					t1 := t0
+					t0 = mem64[stack + frame.l58]
+					mem32[t1] = t0
+					// @loc ergo_graph.hydro:1150
+					t0 = mem64[stack + frame.l118]
+					t0:32 += 1
+					mem64[stack + frame.l118] = t0
+					// @loc ergo_graph.hydro:1151
+					t0 = mem32[r_s0 + 52]
+					t0 <<= 2
+					t1 = mem64[stack + frame.l24]
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 = mem32[r_s0 + 52]
+					t1 = mem64[stack + frame.l24]
+					t0 = mem32[t1 + t0 * 4]
+					t0:32 += 1
+					t1 = mem64[stack + frame.e0]
+					mem32[t1] = t0
+					// @loc ergo_graph.hydro:1152
+					t0 = mem64[stack + frame.l1]
+					t0 += 96
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[stack + frame.l1]
+					t0 = mem64[t0 + 96]
+					mem64[stack + frame.e1] = t0
+					t0 := r_s0
+					t0 = mem64[t0 + 32]
+					t1 := t0
+					t0 = mem64[stack + frame.e1]
+					t0 += t1
+					t1 = mem64[stack + frame.e0]
+					mem64[t1] = t0
+					.L145:
+					// @loc ergo_graph.hydro:1154
+					t0 = mem64[stack + frame.l58]
+					t0:32 += 1
+					mem64[stack + frame.l58] = t0
+					goto .L143
+					.L144:
+					// @loc ergo_graph.hydro:1156
+					t0 = mem64[stack + frame.l1]
+					t0 += 64
+					t1 := t0
+					t0 = mem64[stack + frame.l118]
+					mem32[t1] = t0
+					// @loc ergo_graph.hydro:1158
+					t0 = mem64[stack + frame.l118]
+					if t0 >u 0 then
+						// @loc ergo_graph.hydro:1159
+						r_s0 = 0
+						// @loc ergo_graph.hydro:1160
+						r_s1 = 0
+						// @loc ergo_graph.hydro:1161
+						.L146:
+						t0 = mem64[stack + frame.l109]
+						if r_s1 >=u t0 then
+							goto .L147
+						end
+						// @loc ergo_graph.hydro:1162
+						t1 = mem64[stack + frame.l24]
+						t0 = mem32[t1 + r_s1 * 4]
+						r_s2 := t0
+						// @loc ergo_graph.hydro:1163
+						t0 := r_s0
+						t1 = mem64[stack + frame.l24]
+						mem32[t1 + r_s1 * 4] = t0
+						// @loc ergo_graph.hydro:1164
+						t0 := r_s0
+						t0:32 += r_s2:32
+						r_s0 := t0
+						// @loc ergo_graph.hydro:1165
+						t0 := r_s1
+						t0:32 += 1
+						r_s1 := t0
+						goto .L146
+						.L147:
+						// @loc ergo_graph.hydro:1167
+						r_s1 = 0
+						// @loc ergo_graph.hydro:1168
+						.L148:
+						t0 = mem64[stack + frame.l118]
+						if r_s1 >=u t0 then
+							goto .L149
+						end
+						// @loc ergo_graph.hydro:1169
+						t1 = mem64[stack + frame.l26]
+						t0 = mem32[t1 + r_s1 * 4]
+						r_s0 := t0
+						// @loc ergo_graph.hydro:1170
+						t0 = mem64[r_s4]
+						mem64[stack + frame.e0] = t0
+						t0 := r_s0
+						t1 = 72
+						t0 *= t1
+						t1 = mem64[stack + frame.e0]
+						t0 += t1
+						t0 = mem32[t0 + 52]
+						r_s2 := t0
+						// @loc ergo_graph.hydro:1171
+						t1 = mem64[stack + frame.l24]
+						t0 = mem32[t1 + r_s2 * 4]
+						r_s3 := t0
+						// @loc ergo_graph.hydro:1172
+						t0 := r_s0
+						t1 = mem64[stack + frame.l27]
+						mem32[t1 + r_s3 * 4] = t0
+						// @loc ergo_graph.hydro:1173
+						t0 := r_s3
+						t0:32 += 1
+						t1 = mem64[stack + frame.l24]
+						mem32[t1 + r_s2 * 4] = t0
+						// @loc ergo_graph.hydro:1174
+						t0 := r_s1
+						t0:32 += 1
+						r_s1 := t0
+						goto .L148
+						.L149:
+					end
 				end
-				// @loc ergo_graph.hydro:1142
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l58]
-				t1 = 72
-				t0 *= t1
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				r_s0 := t0
-				// @loc ergo_graph.hydro:1143
-				t0 = mem32[r_s0 + 48]
-				if t0 == 0 then
-					goto .L145
-				end
-				t0 := r_s0
-				t0 = mem32[t0 + 4]
-				mem64[stack + frame.e0] = t0
-				t0:32 &= 7
-				if t0 ~= 0 then
-					goto .L145
-				end
-				// @loc ergo_graph.hydro:1144
-				t0 = mem64[stack + frame.l118]
-				t0 <<= 2
-				t1 = mem64[stack + frame.l27]
-				t0 += t1
-				t1 := t0
-				t0 = mem64[stack + frame.l58]
-				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1145
-				t0 = mem64[stack + frame.l118]
-				t0:32 += 1
-				mem64[stack + frame.l118] = t0
-				// @loc ergo_graph.hydro:1146
-				t0 = mem64[stack + frame.l1]
-				t0 += 96
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l1]
-				t0 = mem64[t0 + 96]
-				mem64[stack + frame.e1] = t0
-				t0 := r_s0
-				t0 = mem64[t0 + 32]
-				t1 := t0
-				t0 = mem64[stack + frame.e1]
-				t0 += t1
-				t1 = mem64[stack + frame.e0]
-				mem64[t1] = t0
-				.L145:
-				// @loc ergo_graph.hydro:1148
-				t0 = mem64[stack + frame.l58]
-				t0:32 += 1
-				mem64[stack + frame.l58] = t0
-				goto .L143
-				.L144:
-				// @loc ergo_graph.hydro:1150
-				t0 = mem64[stack + frame.l1]
-				t0 += 64
-				t1 := t0
-				t0 = mem64[stack + frame.l118]
-				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1153
-				r_s1 = 1
-				// @loc ergo_graph.hydro:1154
-				.L146:
+				// @loc ergo_graph.hydro:1180
+				r_s1 = 0
+				// @loc ergo_graph.hydro:1181
+				.L150:
 				t0 = mem64[stack + frame.l118]
 				if r_s1 >=u t0 then
-					goto .L147
-				end
-				// @loc ergo_graph.hydro:1155
-				t1 = mem64[stack + frame.l27]
-				t0 = mem32[t1 + r_s1 * 4]
-				mem64[stack + frame.l120] = t0
-				// @loc ergo_graph.hydro:1156
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l120]
-				t1 = 72
-				t0 *= t1
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				t0 = mem32[t0 + 52]
-				r_s4 := t0
-				// @loc ergo_graph.hydro:1157
-				r_s0 := r_s1
-				// @loc ergo_graph.hydro:1158
-				.L148:
-				if r_s0 <=u 0 then
-					goto .L149
-				end
-				// @loc ergo_graph.hydro:1159
-				t0 := r_s0
-				t0:32 -= 1
-				t1 = mem64[stack + frame.l27]
-				t0 = mem32[t1 + t0 * 4]
-				r_s2 := t0
-				// @loc ergo_graph.hydro:1160
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
-				mem64[stack + frame.e0] = t0
-				t0 := r_s2
-				t1 = 72
-				t0 *= t1
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				t0 = mem32[t0 + 52]
-				r_s3 := t0
-				// @loc ergo_graph.hydro:1161
-				if r_s3 <u r_s4 then
 					goto .L151
 				end
-				if r_s3 ~= r_s4 then
-					goto .L150
-				end
-				t0 = mem64[stack + frame.l120]
-				if r_s2 >=u t0 then
-					goto .L150
-				end
-				.L151:
-				// @loc ergo_graph.hydro:1162
-				goto .L149
-				.L150:
-				// @loc ergo_graph.hydro:1164
-				t0 := r_s2
-				t1 = mem64[stack + frame.l27]
-				mem32[t1 + r_s0 * 4] = t0
-				// @loc ergo_graph.hydro:1165
-				t0 := r_s0
-				t0:32 -= 1
-				r_s0 := t0
-				goto .L148
-				.L149:
-				// @loc ergo_graph.hydro:1167
-				t0 = mem64[stack + frame.l120]
-				t1 = mem64[stack + frame.l27]
-				mem32[t1 + r_s0 * 4] = t0
-				// @loc ergo_graph.hydro:1168
-				t0 := r_s1
-				t0:32 += 1
-				r_s1 := t0
-				goto .L146
-				.L147:
-				// @loc ergo_graph.hydro:1172
-				r_s1 = 0
-				// @loc ergo_graph.hydro:1173
-				.L152:
-				t0 = mem64[stack + frame.l118]
-				if r_s1 >=u t0 then
-					goto .L153
-				end
-				// @loc ergo_graph.hydro:1174
+				// @loc ergo_graph.hydro:1182
 				t1 = mem64[stack + frame.l27]
 				t0 = mem32[t1 + r_s1 * 4]
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1175
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				// @loc ergo_graph.hydro:1183
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = 72
@@ -5412,24 +5416,25 @@ contract _hydro_cb_145
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s2 := t0
-				// @loc ergo_graph.hydro:1176
+				// @loc ergo_graph.hydro:1184
 				movi @t0, 4294967295
 				mem64[stack + frame.l127] = t0
-				// @loc ergo_graph.hydro:1177
+				// @loc ergo_graph.hydro:1185
 				t0 = 0
 				mem64[stack + frame.l128] = t0
-				// @loc ergo_graph.hydro:1178
-				r_s4 = 0
-				// @loc ergo_graph.hydro:1180
+				// @loc ergo_graph.hydro:1186
+				t0 = 0
+				mem64[stack + frame.l129] = t0
+				// @loc ergo_graph.hydro:1188
 				r_s3 = 0
-				// @loc ergo_graph.hydro:1181
-				.L154:
+				// @loc ergo_graph.hydro:1189
+				.L152:
 				t0 = mem64[stack + frame.l1]
 				t0 = mem32[t0 + 36]
 				if r_s3 >=u t0 then
-					goto .L155
+					goto .L153
 				end
-				// @loc ergo_graph.hydro:1182
+				// @loc ergo_graph.hydro:1190
 				t0 = mem64[stack + frame.l1]
 				t0 = mem64[t0 + 8]
 				mem64[stack + frame.e0] = t0
@@ -5439,11 +5444,11 @@ contract _hydro_cb_145
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1183
+				// @loc ergo_graph.hydro:1191
 				t0 = mem32[r_s0 + 44]
 				t1 = mem32[r_s2 + 52]
 				if t0 >=u t1 then
-					goto .L156
+					goto .L154
 				end
 				t0 = mem32[r_s0]
 				mem64[stack + frame.e0] = t0
@@ -5452,7 +5457,7 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= t1 then
-					goto .L156
+					goto .L154
 				end
 				t0 = mem32[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
@@ -5461,20 +5466,20 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= t1 then
-					goto .L156
+					goto .L154
 				end
-				// @loc ergo_graph.hydro:1184
+				// @loc ergo_graph.hydro:1192
 				t0 = 0
 				mem64[stack + frame.l132] = t0
-				// @loc ergo_graph.hydro:1185
+				// @loc ergo_graph.hydro:1193
 				t0 := r_s2
 				t0 = mem32[t0]
 				if t0 == 0 then
-					// @loc ergo_graph.hydro:1186
+					// @loc ergo_graph.hydro:1194
 					t0 = 1
 					mem64[stack + frame.l132] = t0
 				else
-					// @loc ergo_graph.hydro:1188
+					// @loc ergo_graph.hydro:1196
 					t0 = mem32[r_s0 + 4]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s2
@@ -5482,7 +5487,7 @@ contract _hydro_cb_145
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 ~= t1 then
-						goto .L157
+						goto .L155
 					end
 					t0 = mem32[r_s0 + 8]
 					mem64[stack + frame.e0] = t0
@@ -5491,7 +5496,7 @@ contract _hydro_cb_145
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 ~= t1 then
-						goto .L157
+						goto .L155
 					end
 					t0 = mem32[r_s0 + 12]
 					mem64[stack + frame.e0] = t0
@@ -5500,7 +5505,7 @@ contract _hydro_cb_145
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 ~= t1 then
-						goto .L157
+						goto .L155
 					end
 					t0 = mem32[r_s0 + 16]
 					mem64[stack + frame.e0] = t0
@@ -5509,7 +5514,7 @@ contract _hydro_cb_145
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 ~= t1 then
-						goto .L157
+						goto .L155
 					end
 					t0 = mem32[r_s0 + 20]
 					mem64[stack + frame.e0] = t0
@@ -5518,24 +5523,24 @@ contract _hydro_cb_145
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 ~= t1 then
-						goto .L157
+						goto .L155
 					end
-					// @loc ergo_graph.hydro:1189
+					// @loc ergo_graph.hydro:1197
 					t0 = 1
 					mem64[stack + frame.l132] = t0
-					.L157:
+					.L155:
 				end
-				// @loc ergo_graph.hydro:1192
+				// @loc ergo_graph.hydro:1200
 				t0 = mem64[stack + frame.l132]
 				if t0 ~= 0 then
-					// @loc ergo_graph.hydro:1193
+					// @loc ergo_graph.hydro:1201
 					t0 = mem64[stack + frame.l127]
 					movi @t1, 4294967295
 					if t0 == t1 then
-						// @loc ergo_graph.hydro:1194
+						// @loc ergo_graph.hydro:1202
 						t0 := r_s3
 						mem64[stack + frame.l127] = t0
-						// @loc ergo_graph.hydro:1195
+						// @loc ergo_graph.hydro:1203
 						t0 = mem64[r_s0 + 32]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s2
@@ -5551,11 +5556,11 @@ contract _hydro_cb_145
 							movzx @t0:32, r10b
 						end
 						mem64[stack + frame.l128] = t0
-						// @loc ergo_graph.hydro:1196
+						// @loc ergo_graph.hydro:1204
 						t0 = mem64[r_s0 + 32]
-						r_s4 := t0
+						mem64[stack + frame.l129] = t0
 					else
-						// @loc ergo_graph.hydro:1198
+						// @loc ergo_graph.hydro:1206
 						t0 = mem64[r_s0 + 32]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s2
@@ -5571,82 +5576,84 @@ contract _hydro_cb_145
 							movzx @t0:32, r10b
 						end
 						mem64[stack + frame.l133] = t0
-						// @loc ergo_graph.hydro:1199
+						// @loc ergo_graph.hydro:1207
 						if t0 == 0 then
-							goto .L158
+							goto .L156
 						end
 						t0 = mem64[stack + frame.l128]
 						if t0 ~= 0 then
-							goto .L158
+							goto .L156
 						end
-						// @loc ergo_graph.hydro:1200
+						// @loc ergo_graph.hydro:1208
 						t0 := r_s3
 						mem64[stack + frame.l127] = t0
-						// @loc ergo_graph.hydro:1201
+						// @loc ergo_graph.hydro:1209
 						t0 = 1
 						mem64[stack + frame.l128] = t0
-						// @loc ergo_graph.hydro:1202
-						t0 = mem64[r_s0 + 32]
-						r_s4 := t0
-						goto .L159
-						.L158:
-						// @loc ergo_graph.hydro:1204
-						t0 = mem64[stack + frame.l133]
-						if t0 == 0 then
-							goto .L160
-						end
-						t0 = mem64[stack + frame.l128]
-						if t0 == 0 then
-							goto .L160
-						end
-						t0 = mem64[r_s0 + 32]
-						if t0 >=u r_s4 then
-							goto .L160
-						end
-						// @loc ergo_graph.hydro:1205
-						t0 := r_s3
-						mem64[stack + frame.l127] = t0
-						// @loc ergo_graph.hydro:1206
-						t0 = mem64[r_s0 + 32]
-						r_s4 := t0
-						goto .L161
-						.L160:
-						// @loc ergo_graph.hydro:1208
-						t0 = mem64[stack + frame.l133]
-						if t0 ~= 0 then
-							goto .L162
-						end
-						t0 = mem64[stack + frame.l128]
-						if t0 ~= 0 then
-							goto .L162
-						end
-						t0 = mem64[r_s0 + 32]
-						if t0 <=u r_s4 then
-							goto .L162
-						end
-						// @loc ergo_graph.hydro:1209
-						t0 := r_s3
-						mem64[stack + frame.l127] = t0
 						// @loc ergo_graph.hydro:1210
 						t0 = mem64[r_s0 + 32]
-						r_s4 := t0
-						.L162:
-						.L161:
+						mem64[stack + frame.l129] = t0
+						goto .L157
+						.L156:
+						// @loc ergo_graph.hydro:1212
+						t0 = mem64[stack + frame.l133]
+						if t0 == 0 then
+							goto .L158
+						end
+						t0 = mem64[stack + frame.l128]
+						if t0 == 0 then
+							goto .L158
+						end
+						t0 = mem64[r_s0 + 32]
+						t1 = mem64[stack + frame.l129]
+						if t0 >=u t1 then
+							goto .L158
+						end
+						// @loc ergo_graph.hydro:1213
+						t0 := r_s3
+						mem64[stack + frame.l127] = t0
+						// @loc ergo_graph.hydro:1214
+						t0 = mem64[r_s0 + 32]
+						mem64[stack + frame.l129] = t0
+						goto .L159
+						.L158:
+						// @loc ergo_graph.hydro:1216
+						t0 = mem64[stack + frame.l133]
+						if t0 ~= 0 then
+							goto .L160
+						end
+						t0 = mem64[stack + frame.l128]
+						if t0 ~= 0 then
+							goto .L160
+						end
+						t0 = mem64[r_s0 + 32]
+						t1 = mem64[stack + frame.l129]
+						if t0 <=u t1 then
+							goto .L160
+						end
+						// @loc ergo_graph.hydro:1217
+						t0 := r_s3
+						mem64[stack + frame.l127] = t0
+						// @loc ergo_graph.hydro:1218
+						t0 = mem64[r_s0 + 32]
+						mem64[stack + frame.l129] = t0
+						.L160:
 						.L159:
+						.L157:
 					end
 				end
-				.L156:
-				// @loc ergo_graph.hydro:1217
+				.L154:
+				// @loc ergo_graph.hydro:1225
 				t0 := r_s3
 				t0:32 += 1
 				r_s3 := t0
-				goto .L154
-				.L155:
-				// @loc ergo_graph.hydro:1220
+				goto .L152
+				.L153:
+				// @loc ergo_graph.hydro:1228
 				t0 = mem64[stack + frame.l127]
 				movi @t1, 4294967295
 				if t0 ~= t1 then
-					// @loc ergo_graph.hydro:1221
+					// @loc ergo_graph.hydro:1229
 					t0 = mem64[stack + frame.l1]
 					t0 = mem64[t0 + 8]
 					mem64[stack + frame.e0] = t0
@@ -5656,27 +5663,27 @@ contract _hydro_cb_145
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_graph.hydro:1222
+					// @loc ergo_graph.hydro:1230
 					t0 = mem32[r_s2 + 56]
 					mem32[r_s0 + 44] = t0
-					// @loc ergo_graph.hydro:1223
+					// @loc ergo_graph.hydro:1231
 					t0 = mem32[r_s0 + 28]
 					t0:32 += 1
 					mem32[r_s0 + 28] = t0
-					// @loc ergo_graph.hydro:1224
+					// @loc ergo_graph.hydro:1232
 					t0 := r_s2
 					t0 = mem64[t0 + 32]
 					t1 = mem64[r_s0 + 32]
 					if t0 >u t1 then
-						// @loc ergo_graph.hydro:1225
+						// @loc ergo_graph.hydro:1233
 						t0 := r_s2
 						t0 = mem64[t0 + 32]
 						mem64[r_s0 + 32] = t0
 					end
-					// @loc ergo_graph.hydro:1227
+					// @loc ergo_graph.hydro:1235
 					t0 = mem64[stack + frame.l127]
 					mem32[r_s2 + 60] = t0
-					// @loc ergo_graph.hydro:1228
+					// @loc ergo_graph.hydro:1236
 					t0 = mem64[stack + frame.l1]
 					t0 += 68
 					mem64[stack + frame.e0] = t0
@@ -5686,11 +5693,11 @@ contract _hydro_cb_145
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 				else
-					// @loc ergo_graph.hydro:1230
+					// @loc ergo_graph.hydro:1238
 					t0 = mem64[stack + frame.l1]
 					t0 = mem64[t0 + 8]
 					if t0 == 0 then
-						goto .L164
+						goto .L162
 					end
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 36]
@@ -5700,19 +5707,19 @@ contract _hydro_cb_145
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 <u t1 then
-						goto .L163
+						goto .L161
 					end
-					.L164:
-					// @loc ergo_graph.hydro:1231
+					.L162:
+					// @loc ergo_graph.hydro:1239
 					movi @t0, 18446744073709551611
 					r0 := t0
 					goto .L67
-					.L163:
-					// @loc ergo_graph.hydro:1233
+					.L161:
+					// @loc ergo_graph.hydro:1241
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 36]
 					r_s0 := t0
-					// @loc ergo_graph.hydro:1234
+					// @loc ergo_graph.hydro:1242
 					t0 = mem64[stack + frame.l1]
 					t0 += 36
 					mem64[stack + frame.e0] = t0
@@ -5720,7 +5727,7 @@ contract _hydro_cb_145
 					t0:32 += 1
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc ergo_graph.hydro:1235
+					// @loc ergo_graph.hydro:1243
 					t0 = mem64[stack + frame.l1]
 					t0 = mem64[t0 + 8]
 					mem64[stack + frame.e0] = t0
@@ -5781,26 +5788,26 @@ contract _hydro_cb_145
 					t1 = mem64[stack + frame.e0]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_graph.hydro:1248
+					// @loc ergo_graph.hydro:1256
 					t0 := r_s0
 					mem32[r_s2 + 60] = t0
 				end
-				// @loc ergo_graph.hydro:1250
+				// @loc ergo_graph.hydro:1258
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
-				goto .L152
-				.L153:
-				// @loc ergo_graph.hydro:1254
+				goto .L150
+				.L151:
+				// @loc ergo_graph.hydro:1262
 				r_s1 = 0
-				// @loc ergo_graph.hydro:1255
-				.L165:
+				// @loc ergo_graph.hydro:1263
+				.L163:
 				t0 = mem64[stack + frame.l1]
 				t0 = mem32[t0 + 36]
 				if r_s1 >=u t0 then
-					goto .L166
+					goto .L164
 				end
-				// @loc ergo_graph.hydro:1256
+				// @loc ergo_graph.hydro:1264
 				t0 = mem64[stack + frame.l1]
 				t0 += 88
 				mem64[stack + frame.e0] = t0
@@ -5821,23 +5828,23 @@ contract _hydro_cb_145
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc ergo_graph.hydro:1257
+				// @loc ergo_graph.hydro:1265
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
-				goto .L165
-				.L166:
-				// @loc ergo_graph.hydro:1263
+				goto .L163
+				.L164:
+				// @loc ergo_graph.hydro:1271
 				t0 = 0
 				mem64[stack + frame.l58] = t0
-				// @loc ergo_graph.hydro:1264
-				.L167:
+				// @loc ergo_graph.hydro:1272
+				.L165:
 				t0 = mem64[stack + frame.l58]
 				t1 = mem64[stack + frame.l5]
 				if t0 >=u t1 then
-					goto .L168
+					goto .L166
 				end
-				// @loc ergo_graph.hydro:1265
+				// @loc ergo_graph.hydro:1273
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l28]
@@ -5845,7 +5852,7 @@ contract _hydro_cb_145
 				t1 := t0
 				movi @t0, 4294967295
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1266
+				// @loc ergo_graph.hydro:1274
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l29]
@@ -5853,7 +5860,7 @@ contract _hydro_cb_145
 				t1 := t0
 				movi @t0, 4294967295
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1267
+				// @loc ergo_graph.hydro:1275
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l30]
@@ -5861,7 +5868,7 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1268
+				// @loc ergo_graph.hydro:1276
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l31]
@@ -5869,7 +5876,7 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1269
+				// @loc ergo_graph.hydro:1277
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l32]
@@ -5877,7 +5884,7 @@ contract _hydro_cb_145
 				t1 := t0
 				movi @t0, 4294967295
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1270
+				// @loc ergo_graph.hydro:1278
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l33]
@@ -5885,7 +5892,7 @@ contract _hydro_cb_145
 				t1 := t0
 				movi @t0, 4294967295
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1271
+				// @loc ergo_graph.hydro:1279
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l34]
@@ -5893,7 +5900,7 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1272
+				// @loc ergo_graph.hydro:1280
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l35]
@@ -5901,7 +5908,7 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1273
+				// @loc ergo_graph.hydro:1281
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l36]
@@ -5909,7 +5916,7 @@ contract _hydro_cb_145
 				t1 := t0
 				movi @t0, 4294967295
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1274
+				// @loc ergo_graph.hydro:1282
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l37]
@@ -5917,7 +5924,7 @@ contract _hydro_cb_145
 				t1 := t0
 				movi @t0, 4294967295
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1275
+				// @loc ergo_graph.hydro:1283
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l38]
@@ -5925,7 +5932,7 @@ contract _hydro_cb_145
 				t1 := t0
 				movi @t0, 4294967295
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1276
+				// @loc ergo_graph.hydro:1284
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l39]
@@ -5933,7 +5940,7 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1277
+				// @loc ergo_graph.hydro:1285
 				t0 = mem64[stack + frame.l58]
 				t0 <<= 2
 				t1 = mem64[stack + frame.l40]
@@ -5941,46 +5948,45 @@ contract _hydro_cb_145
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1278
+				// @loc ergo_graph.hydro:1286
 				t0 = mem64[stack + frame.l58]
 				t0:32 += 1
 				mem64[stack + frame.l58] = t0
-				goto .L167
-				.L168:
-				// @loc ergo_graph.hydro:1281
-				// @loc ergo_graph.hydro:1282
+				goto .L165
+				.L166:
+				// @loc ergo_graph.hydro:1289
+				// @loc ergo_graph.hydro:1290
 				r_s1 = 0
-				// @loc ergo_graph.hydro:1283
-				.L169:
+				// @loc ergo_graph.hydro:1291
+				.L167:
 				if r_s1 >=u 6 then
-					goto .L170
+					goto .L168
 				end
-				// @loc ergo_graph.hydro:1284
+				// @loc ergo_graph.hydro:1292
 				movi @t0, 4294967295
 				addr_stack @t1, frame.l136
 				mem32[t1 + r_s1 * 4] = t0
-				// @loc ergo_graph.hydro:1285
+				// @loc ergo_graph.hydro:1293
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
-				goto .L169
-				.L170:
-				// @loc ergo_graph.hydro:1288
+				goto .L167
+				.L168:
+				// @loc ergo_graph.hydro:1296
 				r_s2 = 0
-				// @loc ergo_graph.hydro:1289
-				.L171:
+				// @loc ergo_graph.hydro:1297
+				.L169:
 				t0 = mem64[stack + frame.l109]
 				if r_s2 >=u t0 then
-					goto .L172
+					goto .L170
 				end
-				// @loc ergo_graph.hydro:1290
+				// @loc ergo_graph.hydro:1298
 				t0 = mem64[stack + frame.l1]
 				t0 = mem64[t0]
 				t0 = mem32[t0 + r_s2 * 4]
 				mem64[stack + frame.l138] = t0
-				// @loc ergo_graph.hydro:1291
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 8]
+				// @loc ergo_graph.hydro:1299
+				t0 = mem64[r_s4 + 8]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l138]
 				t1 = 40
@@ -5988,38 +5994,41 @@ contract _hydro_cb_145
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l139] = t0
-				// @loc ergo_graph.hydro:1292
+				// @loc ergo_graph.hydro:1300
 				t0 = mem64[stack + frame.l138]
 				t0:32 := t0:32
 				t1 = mem64[stack + frame.l17]
 				t0 = mem32[t1 + t0 * 4]
 				mem64[stack + frame.l140] = t0
-				// @loc ergo_graph.hydro:1293
+				// @loc ergo_graph.hydro:1301
 				t0 = mem64[stack + frame.l138]
 				t0:32 += 1
 				t1 = mem64[stack + frame.l17]
 				t0 = mem32[t1 + t0 * 4]
 				mem64[stack + frame.l141] = t0
-				// @loc ergo_graph.hydro:1294
+				// @loc ergo_graph.hydro:1302
 				t0 = mem64[stack + frame.l1]
 				t0 = mem32[t0 + 44]
 				mem64[stack + frame.l142] = t0
-				// @loc ergo_graph.hydro:1295
+				// @loc ergo_graph.hydro:1303
 				r_s3 = 0
-				// @loc ergo_graph.hydro:1298
-				r_s4 = mem64[stack + frame.l140]
-				// @loc ergo_graph.hydro:1299
-				.L173:
-				t0 = mem64[stack + frame.l141]
-				if r_s4 >=u t0 then
-					goto .L174
+				// @loc ergo_graph.hydro:1306
+				t0 = mem64[stack + frame.l140]
+				mem64[stack + frame.l144] = t0
+				// @loc ergo_graph.hydro:1307
+				.L171:
+				t0 = mem64[stack + frame.l144]
+				t1 = mem64[stack + frame.l141]
+				if t0 >=u t1 then
+					goto .L172
 				end
-				// @loc ergo_graph.hydro:1300
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 16]
+				// @loc ergo_graph.hydro:1308
+				t0 = mem64[r_s4 + 16]
 				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l144]
+				t0:32 := t0:32
 				t1 = mem64[stack + frame.l42]
-				t0 = mem32[t1 + r_s4 * 4]
+				t0 = mem32[t1 + t0 * 4]
 				t1 = 24
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
@@ -6031,13 +6040,12 @@ contract _hydro_cb_145
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				// @loc ergo_graph.hydro:1301
+				// @loc ergo_graph.hydro:1309
 				addr_stack @t0, frame.l145
 				t0 = mem32[t0 + 4]
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1302
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				// @loc ergo_graph.hydro:1310
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = 72
@@ -6046,7 +6054,7 @@ contract _hydro_cb_145
 				t0 += t1
 				t0 = mem32[t0 + 60]
 				r_s1 := t0
-				// @loc ergo_graph.hydro:1303
+				// @loc ergo_graph.hydro:1311
 				addr_stack @t0, frame.l145
 				t0 = mem32[t0 + 12]
 				t0:32 &= 31
@@ -6060,7 +6068,7 @@ contract _hydro_cb_145
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l148] = t0
-				// @loc ergo_graph.hydro:1304
+				// @loc ergo_graph.hydro:1312
 				addr_stack @t0, frame.l145
 				t0 = mem32[t0 + 12]
 				t1 = 480
@@ -6075,27 +6083,27 @@ contract _hydro_cb_145
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l149] = t0
-				// @loc ergo_graph.hydro:1307
+				// @loc ergo_graph.hydro:1315
 				movi @t0, 4294967295
 				if r_s1 ~= t0 then
-					// @loc ergo_graph.hydro:1308
+					// @loc ergo_graph.hydro:1316
 					t1 = mem64[stack + frame.l36]
 					t0 = mem32[t1 + r_s1 * 4]
 					mem64[stack + frame.l150] = t0
-					// @loc ergo_graph.hydro:1309
+					// @loc ergo_graph.hydro:1317
 					movi @t1, 4294967295
 					if t0 == t1 then
-						goto .L175
+						goto .L173
 					end
 					t0 = mem64[stack + frame.l150]
 					if t0 == r_s0 then
-						goto .L175
+						goto .L173
 					end
-					// @loc ergo_graph.hydro:1310
+					// @loc ergo_graph.hydro:1318
 					t1 = mem64[stack + frame.l37]
 					t0 = mem32[t1 + r_s1 * 4]
 					mem64[stack + frame.l151] = t0
-					// @loc ergo_graph.hydro:1311
+					// @loc ergo_graph.hydro:1319
 					t1 = mem64[stack + frame.l39]
 					t0 = mem32[t1 + r_s1 * 4]
 					a0 := t0
@@ -6111,7 +6119,7 @@ contract _hydro_cb_145
 					invoke _compute_barrier_mask
 					t0:32 := r0:32
 					mem64[stack + frame.l152] = t0
-					// @loc ergo_graph.hydro:1317
+					// @loc ergo_graph.hydro:1325
 					a0 := t0
 					a1 = mem64[stack + frame.l151]
 					addr_stack @t0, frame.l136
@@ -6124,9 +6132,9 @@ contract _hydro_cb_145
 					invoke _barrier_covered
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L176
+						goto .L174
 					end
-					// @loc ergo_graph.hydro:1318
+					// @loc ergo_graph.hydro:1326
 					a0 = mem64[stack + frame.l1]
 					t1 = mem64[stack + frame.l38]
 					t0 = mem32[t1 + r_s1 * 4]
@@ -6175,36 +6183,36 @@ contract _hydro_cb_145
 					t0 := r0
 					t0 = sext32(t0)
 					mem64[stack + frame.l153] = t0
-					// @loc ergo_graph.hydro:1331
+					// @loc ergo_graph.hydro:1339
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l153]
 						r0 := t0
 						goto .L67
 					end
-					// @loc ergo_graph.hydro:1332
+					// @loc ergo_graph.hydro:1340
 					t0 := r_s3
 					t1 = mem64[stack + frame.l152]
 					t0:32 |= t1:32
 					r_s3 := t0
-					.L176:
-					.L175:
+					.L174:
+					.L173:
 				end
-				// @loc ergo_graph.hydro:1338
+				// @loc ergo_graph.hydro:1346
 				t0 = mem64[stack + frame.l148]
 				if t0 == 0 then
-					goto .L177
+					goto .L175
 				end
 				t1 = mem64[stack + frame.l28]
 				t0 = mem32[t1 + r_s0 * 4]
 				movi @t1, 4294967295
 				if t0 == t1 then
-					goto .L177
+					goto .L175
 				end
-				// @loc ergo_graph.hydro:1339
+				// @loc ergo_graph.hydro:1347
 				t1 = mem64[stack + frame.l28]
 				t0 = mem32[t1 + r_s0 * 4]
 				mem64[stack + frame.l154] = t0
-				// @loc ergo_graph.hydro:1340
+				// @loc ergo_graph.hydro:1348
 				t1 = mem64[stack + frame.l30]
 				t0 = mem32[t1 + r_s0 * 4]
 				a0 := t0
@@ -6220,7 +6228,7 @@ contract _hydro_cb_145
 				invoke _compute_barrier_mask
 				t0:32 := r0:32
 				mem64[stack + frame.l155] = t0
-				// @loc ergo_graph.hydro:1346
+				// @loc ergo_graph.hydro:1354
 				a0 := t0
 				a1 = mem64[stack + frame.l154]
 				addr_stack @t0, frame.l136
@@ -6233,9 +6241,9 @@ contract _hydro_cb_145
 				invoke _barrier_covered
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L178
+					goto .L176
 				end
-				// @loc ergo_graph.hydro:1347
+				// @loc ergo_graph.hydro:1355
 				a0 = mem64[stack + frame.l1]
 				t1 = mem64[stack + frame.l29]
 				t0 = mem32[t1 + r_s0 * 4]
@@ -6284,36 +6292,36 @@ contract _hydro_cb_145
 				t0 := r0
 				t0 = sext32(t0)
 				mem64[stack + frame.l156] = t0
-				// @loc ergo_graph.hydro:1360
+				// @loc ergo_graph.hydro:1368
 				if t0 ~= 0 then
 					t0 = mem64[stack + frame.l156]
 					r0 := t0
 					goto .L67
 				end
-				// @loc ergo_graph.hydro:1361
+				// @loc ergo_graph.hydro:1369
 				t0 := r_s3
 				t1 = mem64[stack + frame.l155]
 				t0:32 |= t1:32
 				r_s3 := t0
-				.L178:
-				.L177:
-				// @loc ergo_graph.hydro:1366
+				.L176:
+				.L175:
+				// @loc ergo_graph.hydro:1374
 				t0 = mem64[stack + frame.l149]
 				if t0 ~= 0 then
-					// @loc ergo_graph.hydro:1367
+					// @loc ergo_graph.hydro:1375
 					t0 = 0
 					mem64[stack + frame.l157] = t0
-					// @loc ergo_graph.hydro:1368
+					// @loc ergo_graph.hydro:1376
 					t1 = mem64[stack + frame.l32]
 					t0 = mem32[t1 + r_s0 * 4]
 					movi @t1, 4294967295
 					if t0 ~= t1 then
-						// @loc ergo_graph.hydro:1369
+						// @loc ergo_graph.hydro:1377
 						t1 = mem64[stack + frame.l28]
 						t0 = mem32[t1 + r_s0 * 4]
 						movi @t1, 4294967295
 						if t0 == t1 then
-							goto .L180
+							goto .L178
 						end
 						t1 = mem64[stack + frame.l32]
 						t0 = mem32[t1 + r_s0 * 4]
@@ -6323,22 +6331,22 @@ contract _hydro_cb_145
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						if t0 <u t1 then
-							goto .L179
+							goto .L177
 						end
-						.L180:
-						// @loc ergo_graph.hydro:1370
+						.L178:
+						// @loc ergo_graph.hydro:1378
 						t0 = 1
 						mem64[stack + frame.l157] = t0
-						.L179:
+						.L177:
 					end
-					// @loc ergo_graph.hydro:1373
+					// @loc ergo_graph.hydro:1381
 					t0 = mem64[stack + frame.l157]
 					if t0 ~= 0 then
-						// @loc ergo_graph.hydro:1374
+						// @loc ergo_graph.hydro:1382
 						t1 = mem64[stack + frame.l32]
 						t0 = mem32[t1 + r_s0 * 4]
 						mem64[stack + frame.l158] = t0
-						// @loc ergo_graph.hydro:1375
+						// @loc ergo_graph.hydro:1383
 						t1 = mem64[stack + frame.l34]
 						t0 = mem32[t1 + r_s0 * 4]
 						a0 := t0
@@ -6354,7 +6362,7 @@ contract _hydro_cb_145
 						invoke _compute_barrier_mask
 						t0:32 := r0:32
 						mem64[stack + frame.l159] = t0
-						// @loc ergo_graph.hydro:1381
+						// @loc ergo_graph.hydro:1389
 						a0 := t0
 						a1 = mem64[stack + frame.l158]
 						addr_stack @t0, frame.l136
@@ -6367,9 +6375,9 @@ contract _hydro_cb_145
 						invoke _barrier_covered
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L181
+							goto .L179
 						end
-						// @loc ergo_graph.hydro:1382
+						// @loc ergo_graph.hydro:1390
 						a0 = mem64[stack + frame.l1]
 						t1 = mem64[stack + frame.l33]
 						t0 = mem32[t1 + r_s0 * 4]
@@ -6418,29 +6426,29 @@ contract _hydro_cb_145
 						t0 := r0
 						t0 = sext32(t0)
 						mem64[stack + frame.l160] = t0
-						// @loc ergo_graph.hydro:1395
+						// @loc ergo_graph.hydro:1403
 						if t0 ~= 0 then
 							t0 = mem64[stack + frame.l160]
 							r0 := t0
 							goto .L67
 						end
-						// @loc ergo_graph.hydro:1396
+						// @loc ergo_graph.hydro:1404
 						t0 := r_s3
 						t1 = mem64[stack + frame.l159]
 						t0:32 |= t1:32
 						r_s3 := t0
-						.L181:
+						.L179:
 					else
-						// @loc ergo_graph.hydro:1399
+						// @loc ergo_graph.hydro:1407
 						t1 = mem64[stack + frame.l28]
 						t0 = mem32[t1 + r_s0 * 4]
 						movi @t1, 4294967295
 						if t0 ~= t1 then
-							// @loc ergo_graph.hydro:1400
+							// @loc ergo_graph.hydro:1408
 							t1 = mem64[stack + frame.l28]
 							t0 = mem32[t1 + r_s0 * 4]
 							mem64[stack + frame.l161] = t0
-							// @loc ergo_graph.hydro:1401
+							// @loc ergo_graph.hydro:1409
 							t1 = mem64[stack + frame.l30]
 							t0 = mem32[t1 + r_s0 * 4]
 							a0 := t0
@@ -6456,7 +6464,7 @@ contract _hydro_cb_145
 							invoke _compute_barrier_mask
 							t0:32 := r0:32
 							mem64[stack + frame.l162] = t0
-							// @loc ergo_graph.hydro:1407
+							// @loc ergo_graph.hydro:1415
 							a0 := t0
 							a1 = mem64[stack + frame.l161]
 							addr_stack @t0, frame.l136
@@ -6469,9 +6477,9 @@ contract _hydro_cb_145
 							invoke _barrier_covered
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L182
+								goto .L180
 							end
-							// @loc ergo_graph.hydro:1408
+							// @loc ergo_graph.hydro:1416
 							a0 = mem64[stack + frame.l1]
 							t1 = mem64[stack + frame.l29]
 							t0 = mem32[t1 + r_s0 * 4]
@@ -6520,39 +6528,39 @@ contract _hydro_cb_145
 							t0 := r0
 							t0 = sext32(t0)
 							r_s0 := t0
-							// @loc ergo_graph.hydro:1421
+							// @loc ergo_graph.hydro:1429
 							if r_s0 ~= 0 then
 								r0 := r_s0
 								goto .L67
 							end
-							// @loc ergo_graph.hydro:1422
+							// @loc ergo_graph.hydro:1430
 							t0 := r_s3
 							t1 = mem64[stack + frame.l162]
 							t0:32 |= t1:32
 							r_s3 := t0
-							.L182:
+							.L180:
 						end
 					end
 				end
-				// @loc ergo_graph.hydro:1428
-				t0 := r_s4
+				// @loc ergo_graph.hydro:1436
+				t0 = mem64[stack + frame.l144]
 				t0:32 += 1
-				r_s4 := t0
-				goto .L173
-				.L174:
-				// @loc ergo_graph.hydro:1432
+				mem64[stack + frame.l144] = t0
+				goto .L171
+				.L172:
+				// @loc ergo_graph.hydro:1440
 				t0 = mem64[stack + frame.l139]
 				t0 += 28
 				t1 := t0
 				t0 := r_s3
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1433
+				// @loc ergo_graph.hydro:1441
 				t0 = mem64[stack + frame.l139]
 				t0 += 32
 				t1 := t0
 				t0 = mem64[stack + frame.l142]
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1434
+				// @loc ergo_graph.hydro:1442
 				t0 = mem64[stack + frame.l139]
 				t0 += 36
 				mem64[stack + frame.e0] = t0
@@ -6562,9 +6570,9 @@ contract _hydro_cb_145
 				t0:32 -= t1:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc ergo_graph.hydro:1435
+				// @loc ergo_graph.hydro:1443
 				if r_s3 ~= 0 then
-					// @loc ergo_graph.hydro:1436
+					// @loc ergo_graph.hydro:1444
 					t0 = mem64[stack + frame.l1]
 					t0 += 76
 					mem64[stack + frame.e0] = t0
@@ -6573,7 +6581,7 @@ contract _hydro_cb_145
 					t0:32 += 1
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc ergo_graph.hydro:1437
+					// @loc ergo_graph.hydro:1445
 					a0 := r_s3
 					a1 := r_s2
 					addr_stack @t0, frame.l136
@@ -6585,20 +6593,23 @@ contract _hydro_cb_145
 					a2 := t0
 					invoke _record_barrier_exec
 				end
-				// @loc ergo_graph.hydro:1441
-				r_s4 = mem64[stack + frame.l140]
-				// @loc ergo_graph.hydro:1442
-				.L183:
-				t0 = mem64[stack + frame.l141]
-				if r_s4 >=u t0 then
-					goto .L184
+				// @loc ergo_graph.hydro:1449
+				t0 = mem64[stack + frame.l140]
+				mem64[stack + frame.l144] = t0
+				// @loc ergo_graph.hydro:1450
+				.L181:
+				t0 = mem64[stack + frame.l144]
+				t1 = mem64[stack + frame.l141]
+				if t0 >=u t1 then
+					goto .L182
 				end
-				// @loc ergo_graph.hydro:1443
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0 + 16]
+				// @loc ergo_graph.hydro:1451
+				t0 = mem64[r_s4 + 16]
 				mem64[stack + frame.e0] = t0
+				t0 = mem64[stack + frame.l144]
+				t0:32 := t0:32
 				t1 = mem64[stack + frame.l42]
-				t0 = mem32[t1 + r_s4 * 4]
+				t0 = mem32[t1 + t0 * 4]
 				t1 = 24
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
@@ -6610,13 +6621,12 @@ contract _hydro_cb_145
 				mem64[t1 + 8] = a0
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
-				// @loc ergo_graph.hydro:1444
+				// @loc ergo_graph.hydro:1452
 				addr_stack @t0, frame.l164
 				t0 = mem32[t0 + 4]
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1445
-				t0 = mem64[stack + frame.l0]
-				t0 = mem64[t0]
+				// @loc ergo_graph.hydro:1453
+				t0 = mem64[r_s4]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = 72
@@ -6625,7 +6635,7 @@ contract _hydro_cb_145
 				t0 += t1
 				t0 = mem32[t0 + 60]
 				r_s1 := t0
-				// @loc ergo_graph.hydro:1446
+				// @loc ergo_graph.hydro:1454
 				addr_stack @t0, frame.l164
 				t0 = mem32[t0 + 12]
 				t0:32 &= 31
@@ -6639,7 +6649,7 @@ contract _hydro_cb_145
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l167] = t0
-				// @loc ergo_graph.hydro:1447
+				// @loc ergo_graph.hydro:1455
 				addr_stack @t0, frame.l164
 				t0 = mem32[t0 + 12]
 				t1 = 480
@@ -6654,13 +6664,13 @@ contract _hydro_cb_145
 					movzx @t0:32, r10b
 				end
 				r_s3 := t0
-				// @loc ergo_graph.hydro:1449
+				// @loc ergo_graph.hydro:1457
 				if r_s3 ~= 0 then
-					// @loc ergo_graph.hydro:1450
+					// @loc ergo_graph.hydro:1458
 					t1 = mem64[stack + frame.l28]
 					t0 = mem32[t1 + r_s0 * 4]
 					if t0 == r_s2 then
-						// @loc ergo_graph.hydro:1451
+						// @loc ergo_graph.hydro:1459
 						t1 = mem64[stack + frame.l30]
 						t0 = mem32[t1 + r_s0 * 4]
 						mem64[stack + frame.e0] = t0
@@ -6671,7 +6681,7 @@ contract _hydro_cb_145
 						t0:32 |= t1:32
 						t1 = mem64[stack + frame.l30]
 						mem32[t1 + r_s0 * 4] = t0
-						// @loc ergo_graph.hydro:1452
+						// @loc ergo_graph.hydro:1460
 						t1 = mem64[stack + frame.l31]
 						t0 = mem32[t1 + r_s0 * 4]
 						mem64[stack + frame.e0] = t0
@@ -6683,56 +6693,56 @@ contract _hydro_cb_145
 						t1 = mem64[stack + frame.l31]
 						mem32[t1 + r_s0 * 4] = t0
 					else
-						// @loc ergo_graph.hydro:1454
+						// @loc ergo_graph.hydro:1462
 						t0 := r_s2
 						t1 = mem64[stack + frame.l28]
 						mem32[t1 + r_s0 * 4] = t0
-						// @loc ergo_graph.hydro:1455
+						// @loc ergo_graph.hydro:1463
 						t0 = mem64[stack + frame.l138]
 						t1 = mem64[stack + frame.l29]
 						mem32[t1 + r_s0 * 4] = t0
-						// @loc ergo_graph.hydro:1456
+						// @loc ergo_graph.hydro:1464
 						addr_stack @t0, frame.l164
 						t0 = mem32[t0 + 8]
 						t1 = mem64[stack + frame.l30]
 						mem32[t1 + r_s0 * 4] = t0
-						// @loc ergo_graph.hydro:1457
+						// @loc ergo_graph.hydro:1465
 						addr_stack @t0, frame.l164
 						t0 = mem32[t0 + 12]
 						t1 = mem64[stack + frame.l31]
 						mem32[t1 + r_s0 * 4] = t0
 					end
 				end
-				// @loc ergo_graph.hydro:1461
+				// @loc ergo_graph.hydro:1469
 				if r_s3 == 0 then
-					goto .L185
+					goto .L183
 				end
 				t1 = mem64[stack + frame.l32]
 				t0 = mem32[t1 + r_s0 * 4]
 				if t0 == r_s2 then
-					goto .L185
+					goto .L183
 				end
-				// @loc ergo_graph.hydro:1462
+				// @loc ergo_graph.hydro:1470
 				t0 = 0
 				t1 = mem64[stack + frame.l34]
 				mem32[t1 + r_s0 * 4] = t0
-				// @loc ergo_graph.hydro:1463
+				// @loc ergo_graph.hydro:1471
 				t0 = 0
 				t1 = mem64[stack + frame.l35]
 				mem32[t1 + r_s0 * 4] = t0
-				.L185:
-				// @loc ergo_graph.hydro:1465
+				.L183:
+				// @loc ergo_graph.hydro:1473
 				t0 = mem64[stack + frame.l167]
 				if t0 ~= 0 then
-					// @loc ergo_graph.hydro:1466
+					// @loc ergo_graph.hydro:1474
 					t0 := r_s2
 					t1 = mem64[stack + frame.l32]
 					mem32[t1 + r_s0 * 4] = t0
-					// @loc ergo_graph.hydro:1467
+					// @loc ergo_graph.hydro:1475
 					t0 = mem64[stack + frame.l138]
 					t1 = mem64[stack + frame.l33]
 					mem32[t1 + r_s0 * 4] = t0
-					// @loc ergo_graph.hydro:1468
+					// @loc ergo_graph.hydro:1476
 					t1 = mem64[stack + frame.l34]
 					t0 = mem32[t1 + r_s0 * 4]
 					mem64[stack + frame.e0] = t0
@@ -6743,7 +6753,7 @@ contract _hydro_cb_145
 					t0:32 |= t1:32
 					t1 = mem64[stack + frame.l34]
 					mem32[t1 + r_s0 * 4] = t0
-					// @loc ergo_graph.hydro:1469
+					// @loc ergo_graph.hydro:1477
 					t1 = mem64[stack + frame.l35]
 					t0 = mem32[t1 + r_s0 * 4]
 					mem64[stack + frame.e0] = t0
@@ -6755,18 +6765,18 @@ contract _hydro_cb_145
 					t1 = mem64[stack + frame.l35]
 					mem32[t1 + r_s0 * 4] = t0
 				end
-				// @loc ergo_graph.hydro:1471
+				// @loc ergo_graph.hydro:1479
 				t1 = mem64[stack + frame.l32]
 				t0 = mem32[t1 + r_s0 * 4]
 				if t0 ~= r_s2 then
-					goto .L186
+					goto .L184
 				end
 				t1 = mem64[stack + frame.l28]
 				t0 = mem32[t1 + r_s0 * 4]
 				if t0 ~= r_s2 then
-					goto .L186
+					goto .L184
 				end
-				// @loc ergo_graph.hydro:1472
+				// @loc ergo_graph.hydro:1480
 				t1 = mem64[stack + frame.l34]
 				t0 = mem32[t1 + r_s0 * 4]
 				mem64[stack + frame.e0] = t0
@@ -6777,7 +6787,7 @@ contract _hydro_cb_145
 				t0:32 |= t1:32
 				t1 = mem64[stack + frame.l34]
 				mem32[t1 + r_s0 * 4] = t0
-				// @loc ergo_graph.hydro:1473
+				// @loc ergo_graph.hydro:1481
 				t1 = mem64[stack + frame.l35]
 				t0 = mem32[t1 + r_s0 * 4]
 				mem64[stack + frame.e0] = t0
@@ -6788,26 +6798,26 @@ contract _hydro_cb_145
 				t0:32 |= t1:32
 				t1 = mem64[stack + frame.l35]
 				mem32[t1 + r_s0 * 4] = t0
-				.L186:
-				// @loc ergo_graph.hydro:1475
+				.L184:
+				// @loc ergo_graph.hydro:1483
 				movi @t0, 4294967295
 				if r_s1 ~= t0 then
-					// @loc ergo_graph.hydro:1476
+					// @loc ergo_graph.hydro:1484
 					t1 = mem64[stack + frame.l36]
 					t0 = mem32[t1 + r_s1 * 4]
 					if t0 ~= r_s0 then
-						goto .L187
+						goto .L185
 					end
 					if r_s3 == 0 then
-						goto .L188
+						goto .L186
 					end
 					t1 = mem64[stack + frame.l37]
 					t0 = mem32[t1 + r_s1 * 4]
 					if t0 ~= r_s2 then
-						goto .L187
+						goto .L185
 					end
-					.L188:
-					// @loc ergo_graph.hydro:1477
+					.L186:
+					// @loc ergo_graph.hydro:1485
 					t1 = mem64[stack + frame.l39]
 					t0 = mem32[t1 + r_s1 * 4]
 					mem64[stack + frame.e0] = t0
@@ -6818,7 +6828,7 @@ contract _hydro_cb_145
 					t0:32 |= t1:32
 					t1 = mem64[stack + frame.l39]
 					mem32[t1 + r_s1 * 4] = t0
-					// @loc ergo_graph.hydro:1478
+					// @loc ergo_graph.hydro:1486
 					t1 = mem64[stack + frame.l40]
 					t0 = mem32[t1 + r_s1 * 4]
 					mem64[stack + frame.e0] = t0
@@ -6829,45 +6839,45 @@ contract _hydro_cb_145
 					t0:32 |= t1:32
 					t1 = mem64[stack + frame.l40]
 					mem32[t1 + r_s1 * 4] = t0
-					goto .L189
+					goto .L187
+					.L185:
+					// @loc ergo_graph.hydro:1488
+					addr_stack @t0, frame.l164
+					t0 = mem32[t0 + 8]
+					t1 = mem64[stack + frame.l39]
+					mem32[t1 + r_s1 * 4] = t0
+					// @loc ergo_graph.hydro:1489
+					addr_stack @t0, frame.l164
+					t0 = mem32[t0 + 12]
+					t1 = mem64[stack + frame.l40]
+					mem32[t1 + r_s1 * 4] = t0
 					.L187:
-					// @loc ergo_graph.hydro:1480
-					addr_stack @t0, frame.l164
-					t0 = mem32[t0 + 8]
-					t1 = mem64[stack + frame.l39]
-					mem32[t1 + r_s1 * 4] = t0
-					// @loc ergo_graph.hydro:1481
-					addr_stack @t0, frame.l164
-					t0 = mem32[t0 + 12]
-					t1 = mem64[stack + frame.l40]
-					mem32[t1 + r_s1 * 4] = t0
-					.L189:
-					// @loc ergo_graph.hydro:1483
+					// @loc ergo_graph.hydro:1491
 					t0 := r_s0
 					t1 = mem64[stack + frame.l36]
 					mem32[t1 + r_s1 * 4] = t0
-					// @loc ergo_graph.hydro:1484
+					// @loc ergo_graph.hydro:1492
 					t0 := r_s2
 					t1 = mem64[stack + frame.l37]
 					mem32[t1 + r_s1 * 4] = t0
-					// @loc ergo_graph.hydro:1485
+					// @loc ergo_graph.hydro:1493
 					t0 = mem64[stack + frame.l138]
 					t1 = mem64[stack + frame.l38]
 					mem32[t1 + r_s1 * 4] = t0
 				end
-				// @loc ergo_graph.hydro:1487
-				t0 := r_s4
+				// @loc ergo_graph.hydro:1495
+				t0 = mem64[stack + frame.l144]
 				t0:32 += 1
-				r_s4 := t0
-				goto .L183
-				.L184:
-				// @loc ergo_graph.hydro:1490
+				mem64[stack + frame.l144] = t0
+				goto .L181
+				.L182:
+				// @loc ergo_graph.hydro:1498
 				t0 := r_s2
 				t0:32 += 1
 				r_s2 := t0
-				goto .L171
-				.L172:
-				// @loc ergo_graph.hydro:1493
+				goto .L169
+				.L170:
+				// @loc ergo_graph.hydro:1501
 				r0 = 0
 				.L67:
 			end
@@ -6884,17 +6894,17 @@ contract _hydro_cb_145
 		stack_net 0
 	end
 	region recording
-	// @hydro-local Graph__record self *Graph ergo_graph.hydro 1501 1 2 0 8 7
-	// @hydro-local Graph__record cmd *bt.Cmd ergo_graph.hydro 1501 1 4 0 8 7
-	// @hydro-local Graph__record visit function(*bt.Cmd,const*Pass,u64):i32 ergo_graph.hydro 1501 0 0 16 8 3
-	// @hydro-local Graph__record user u64 ergo_graph.hydro 1501 0 0 24 8 3
-	// @hydro-local Graph__record plan *Plan ergo_graph.hydro 1503 0 0 32 8 2
-	// @hydro-local Graph__record i u32 ergo_graph.hydro 1505 1 1 0 4 4
-	// @hydro-local Graph__record id u32 ergo_graph.hydro 1506 1 0 0 4 6
-	// @hydro-local Graph__record pass *Pass ergo_graph.hydro 1508 1 0 0 8 6
-	// @hydro-local Graph__record rc i32 ergo_graph.hydro 1511 1 3 0 4 6
-	// @hydro-local Graph__record status i32 ergo_graph.hydro 1514 1 0 0 4 6
-	// @loc ergo_graph.hydro:1501
+	// @hydro-local Graph__record self *Graph ergo_graph.hydro 1509 1 2 0 8 7
+	// @hydro-local Graph__record cmd *bt.Cmd ergo_graph.hydro 1509 1 4 0 8 7
+	// @hydro-local Graph__record visit function(*bt.Cmd,const*Pass,u64):i32 ergo_graph.hydro 1509 0 0 16 8 3
+	// @hydro-local Graph__record user u64 ergo_graph.hydro 1509 0 0 24 8 3
+	// @hydro-local Graph__record plan *Plan ergo_graph.hydro 1511 0 0 32 8 2
+	// @hydro-local Graph__record i u32 ergo_graph.hydro 1513 1 1 0 4 4
+	// @hydro-local Graph__record id u32 ergo_graph.hydro 1514 1 0 0 4 6
+	// @hydro-local Graph__record pass *Pass ergo_graph.hydro 1516 1 0 0 8 6
+	// @hydro-local Graph__record rc i32 ergo_graph.hydro 1519 1 3 0 4 6
+	// @hydro-local Graph__record status i32 ergo_graph.hydro 1522 1 0 0 4 6
+	// @loc ergo_graph.hydro:1509
 	align 4
 	Graph__record:
 		do
@@ -6907,63 +6917,63 @@ contract _hydro_cb_145
 				r_s4 := a1
 				mem64[stack + frame.l2] = a2
 				mem64[stack + frame.l3] = a3
-				// @loc ergo_graph.hydro:1502
+				// @loc ergo_graph.hydro:1510
 				if r_s2 == 0 then
-					goto .L192
+					goto .L190
 				end
 				if r_s4 == 0 then
-					goto .L192
+					goto .L190
 				end
 				t0 = mem64[stack + frame.l2]
 				if t0 ~= 0 then
+					goto .L189
+				end
+				.L190:
+				movi @t0, 18446744073709551615
+				r0 := t0
+				goto .L188
+				.L189:
+				// @loc ergo_graph.hydro:1511
+				t0 = mem64[r_s2 + 48]
+				mem64[stack + frame.l4] = t0
+				// @loc ergo_graph.hydro:1512
+				if t0 == 0 then
+					goto .L192
+				end
+				t0 = mem64[stack + frame.l4]
+				t0 = mem64[t0 + 104]
+				if t0 == r_s2 then
 					goto .L191
 				end
 				.L192:
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L190
+				goto .L188
 				.L191:
-				// @loc ergo_graph.hydro:1503
-				t0 = mem64[r_s2 + 48]
-				mem64[stack + frame.l4] = t0
-				// @loc ergo_graph.hydro:1504
-				if t0 == 0 then
-					goto .L194
-				end
-				t0 = mem64[stack + frame.l4]
-				t0 = mem64[t0 + 104]
-				if t0 == r_s2 then
-					goto .L193
-				end
-				.L194:
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L190
-				.L193:
-				// @loc ergo_graph.hydro:1505
+				// @loc ergo_graph.hydro:1513
 				t0 = 0
 				r_s1 := t0
 				t0 = mem64[stack + frame.l4]
 				t0 = mem32[t0 + 28]
 				mem64[stack + frame.e0] = t0
-				.L195:
+				.L193:
 				t1 = mem64[stack + frame.e0]
 				if r_s1 >=u t1 then
-					goto .L197
+					goto .L195
 				end
-				// @loc ergo_graph.hydro:1506
+				// @loc ergo_graph.hydro:1514
 				t0 = mem64[stack + frame.l4]
 				t0 = mem64[t0]
 				t0 = mem32[t0 + r_s1 * 4]
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1507
+				// @loc ergo_graph.hydro:1515
 				t0 = mem32[r_s2 + 36]
 				if r_s0 >=u t0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L190
+					goto .L188
 				end
-				// @loc ergo_graph.hydro:1508
+				// @loc ergo_graph.hydro:1516
 				t0 = mem64[r_s2 + 8]
 				mem64[stack + frame.e1] = t0
 				t0 := r_s0
@@ -6972,24 +6982,24 @@ contract _hydro_cb_145
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1509
+				// @loc ergo_graph.hydro:1517
 				t0 = mem32[r_s0 + 12]
 				if t0 == 0 then
-					goto .L199
+					goto .L197
 				end
 				t0 = mem32[r_s0 + 24]
 				if t0 == r_s1 then
-					goto .L198
+					goto .L196
 				end
-				.L199:
+				.L197:
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L190
-				.L198:
-				// @loc ergo_graph.hydro:1510
+				goto .L188
+				.L196:
+				// @loc ergo_graph.hydro:1518
 				t0 = mem32[r_s0 + 28]
 				if t0 ~= 0 then
-					// @loc ergo_graph.hydro:1511
+					// @loc ergo_graph.hydro:1519
 					a0 := r_s4
 					t0 = mem32[r_s0 + 28]
 					a1 := t0
@@ -6997,13 +7007,13 @@ contract _hydro_cb_145
 					t0 := r0
 					t0 = sext32(t0)
 					r_s3 := t0
-					// @loc ergo_graph.hydro:1512
+					// @loc ergo_graph.hydro:1520
 					if r_s3 ~= 0 then
 						r0 := r_s3
-						goto .L190
+						goto .L188
 					end
 				end
-				// @loc ergo_graph.hydro:1514
+				// @loc ergo_graph.hydro:1522
 				t0 = mem64[stack + frame.l2]
 				mem64[stack + frame.e1] = t0
 				a0 := r_s4
@@ -7014,18 +7024,18 @@ contract _hydro_cb_145
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc ergo_graph.hydro:1515
+				// @loc ergo_graph.hydro:1523
 				if r_s0 ~= 0 then
 					r0 := r_s0
-					goto .L190
+					goto .L188
 				end
-				.L196:
+				.L194:
 				r_s1:32 += 1
-				goto .L195
-				.L197:
-				// @loc ergo_graph.hydro:1517
+				goto .L193
+				.L195:
+				// @loc ergo_graph.hydro:1525
 				r0 = 0
-				.L190:
+				.L188:
 			end
 			ret
 		end
@@ -7041,7 +7051,7 @@ contract _hydro_cb_145
 	// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=548abfe097d39187025816a2f734a6551b4b86bddc8f9f646ef32e12cd413dc9
 	// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=3799aec946f06ea69b0e09ef8635be2ec6f093749710401398f8129a7ab58eeb
 	// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
-	// @hydro-input kind=hydro path=std/bifrost/ergo_graph.hydro ver=1.0.0 blake3=a5bea84bd591d292487edd7ce7f0cdc25bb1db6bfa9987e81efc0264bb9c8686
+	// @hydro-input kind=hydro path=std/bifrost/ergo_graph.hydro ver=1.0.0 blake3=124d498f40a4785c12df8992d5ac621b6e1c6b03fd259af7ced6398ec6686d92
 	// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 	// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 	// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=f1ff1f48ca0574fde9c7c2baaf59983ba21b81b331657b48c77b3c6c05eb282d

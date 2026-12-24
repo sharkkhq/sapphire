@@ -346,6 +346,52 @@ function test_hit_shapes(): i32
 	return 0
 end
 
+// ---- Reverse painter hit traversal with reordered nested nodes ----
+function test_hit_reorder(): i32
+	local nodes: [32]canvas.Node
+	local c: canvas.Canvas = { ..0 }
+	if canvas.init(&c, &nodes[0], 32, 200, 150) ~= bt.OK then return 1 end
+	local back = canvas.add_rect(&c, canvas.NODE_ROOT, 0.0, 0.0, 100.0, 100.0, COL_A)
+	local g = canvas.add_group(&c, canvas.NODE_ROOT)
+	if back == canvas.NODE_NONE or g == canvas.NODE_NONE then return 2 end
+	if canvas.set_rect(&c, g, 10.0, 10.0, 80.0, 80.0) ~= bt.OK then return 3 end
+	if canvas.set_hit(&c, g, 0) ~= bt.OK then return 4 end
+	local mid = canvas.add_rect(&c, g, 0.0, 0.0, 80.0, 80.0, COL_B)
+	local nested = canvas.add_group(&c, g)
+	if mid == canvas.NODE_NONE or nested == canvas.NODE_NONE then return 5 end
+	if canvas.set_rect(&c, nested, 20.0, 20.0, 40.0, 40.0) ~= bt.OK then return 6 end
+	if canvas.set_hit(&c, nested, 0) ~= bt.OK then return 7 end
+	local top = canvas.add_rect(&c, nested, 0.0, 0.0, 40.0, 40.0, COL_C)
+	local front = canvas.add_rect(&c, canvas.NODE_ROOT, 50.0, 50.0, 50.0, 50.0, COL_D)
+	if top == canvas.NODE_NONE or front == canvas.NODE_NONE then return 8 end
+	// Reparent mid after front -> painter order diverges from allocation order
+	if canvas.set_parent(&c, mid, canvas.NODE_ROOT) ~= bt.OK then return 9 end
+	if canvas.hit_test(&c, 55.0, 55.0) ~= mid then return 10 end
+	local stack: [8]u32
+	local cnt = canvas.hit_test_all(&c, 55.0, 55.0, &stack[0], 8)
+	if cnt ~= 4 then return 11 end
+	if stack[0] ~= mid or stack[1] ~= front or stack[2] ~= top or stack[3] ~= back then return 12 end
+	if canvas.hit_test_all(&c, 55.0, 55.0, &stack[0], 2) ~= 2 then return 13 end
+	if stack[0] ~= mid or stack[1] ~= front then return 14 end
+	local hd: canvas.Hit
+	if canvas.hit_test_detail(&c, 55.0, 55.0, &hd) ~= bt.OK then return 15 end
+	if hd.node ~= mid or hd.order ~= 6 then return 16 end
+	if not near(hd.local_x, 55.0, 0.0001) or not near(hd.local_y, 55.0, 0.0001) then return 17 end
+	// Reparent the nested subtree: allocation order 4/5 now paints above mid/front
+	if canvas.set_parent(&c, nested, canvas.NODE_ROOT) ~= bt.OK then return 18 end
+	if canvas.hit_test(&c, 55.0, 55.0) ~= top then return 19 end
+	cnt = canvas.hit_test_all(&c, 55.0, 55.0, &stack[0], 8)
+	if cnt ~= 4 then return 20 end
+	if stack[0] ~= top or stack[1] ~= mid or stack[2] ~= front or stack[3] ~= back then return 21 end
+	// Reordered nested node with no hit flag is skipped, revealing its parent
+	if canvas.set_hit(&c, top, 0) ~= bt.OK then return 22 end
+	if canvas.hit_test(&c, 55.0, 55.0) ~= mid then return 23 end
+	cnt = canvas.hit_test_all(&c, 55.0, 55.0, &stack[0], 8)
+	if cnt ~= 3 then return 24 end
+	if stack[0] ~= mid or stack[1] ~= front or stack[2] ~= back then return 25 end
+	return 0
+end
+
 // ---- Batcher helpers ----
 function setup_batch(b: *ui2d.Ui2dBatcher, dev: *bt.Device, vb: *ui2d.UiVertex, vb_count: u32,
 	ib: *u32, ib_count: u32, ubo: *u8, batches: *ui2d.UiBatch, batch_count: u32, vpw: u32, vph: u32): i32
@@ -598,6 +644,8 @@ export function run_canvas_tests(): i32
 	rc = test_clipping()
 	if rc ~= 0 then return rc end
 	rc = test_hit_shapes()
+	if rc ~= 0 then return rc end
+	rc = test_hit_reorder()
 	if rc ~= 0 then return rc end
 	rc = test_emit_order()
 	if rc ~= 0 then return rc end

@@ -878,26 +878,13 @@ export function skin_deform_vertices_cpu(desc: *const SkinDeformDesc): i32
 	local sws = desc.skin_weights
 	local jmats = desc.joint_mats
 	local jcnt = desc.joint_count
-
-	for i in 0 ..< desc.vert_count do
-		local sv = &src_vs[i as usize]
-		local dv = &dst_vs[i as usize]
+	local i: u32 = 0
+	while i < desc.vert_count do
 		local sw = &sws[i as usize]
-
-		// Read source vertex into locals (alias-safe if dst_verts == src_verts)
-		local px = sv.px
-		local py = sv.py
-		local pz = sv.pz
-		local pw = sv.pw
-		local nx = sv.nx
-		local ny = sv.ny
-		local nz = sv.nz
-		local nw = sv.nw
-		local u  = sv.u
-		local v  = sv.v
-		local cr = sv.cr
-		local cg = sv.cg
-
+		local keys = sw as *const u64
+		local joints = keys[0]
+		local weights_lo = keys[1]
+		local weights_hi = keys[2]
 		local m00: f32 = 0.0
 		local m01: f32 = 0.0
 		local m02: f32 = 0.0
@@ -911,7 +898,6 @@ export function skin_deform_vertices_cpu(desc: *const SkinDeformDesc): i32
 		local m22: f32 = 0.0
 		local m23: f32 = 0.0
 		local wsum: f32 = 0.0
-
 		for k in 0 ..< 4 do
 			local wt = sw.weights[k as usize]
 			local ji = sw.joints[k as usize] as u32
@@ -933,48 +919,67 @@ export function skin_deform_vertices_cpu(desc: *const SkinDeformDesc): i32
 			end
 		end
 
-		if _f32_abs(wsum) > 0.000001 then
-			local opx = m00 * px + m01 * py + m02 * pz + m03
-			local opy = m10 * px + m11 * py + m12 * pz + m13
-			local opz = m20 * px + m21 * py + m22 * pz + m23
+		// Reuse the blend and normal cofactors only across bit-identical influence records.
+		local deform = _f32_abs(wsum) > 0.000001
+		local c00 = m11 * m22 - m12 * m21
+		local c01 = m12 * m20 - m10 * m22
+		local c02 = m10 * m21 - m11 * m20
+		local c10 = m02 * m21 - m01 * m22
+		local c11 = m00 * m22 - m02 * m20
+		local c12 = m01 * m20 - m00 * m21
+		local c20 = m01 * m12 - m02 * m11
+		local c21 = m02 * m10 - m00 * m12
+		local c22 = m00 * m11 - m01 * m10
+		while true do
+			local sv = &src_vs[i as usize]
+			local dv = &dst_vs[i as usize]
 
-			local c00 = m11 * m22 - m12 * m21
-			local c01 = m12 * m20 - m10 * m22
-			local c02 = m10 * m21 - m11 * m20
-			local c10 = m02 * m21 - m01 * m22
-			local c11 = m00 * m22 - m02 * m20
-			local c12 = m01 * m20 - m00 * m21
-			local c20 = m01 * m12 - m02 * m11
-			local c21 = m02 * m10 - m00 * m12
-			local c22 = m00 * m11 - m01 * m10
+			// Read source vertex into locals (alias-safe if dst_verts == src_verts)
+			local px = sv.px
+			local py = sv.py
+			local pz = sv.pz
+			local pw = sv.pw
+			local nx = sv.nx
+			local ny = sv.ny
+			local nz = sv.nz
+			local nw = sv.nw
+			local attributes = (&sv.u) as *const f32x4
 
-			local onx = c00 * nx + c01 * ny + c02 * nz
-			local ony = c10 * nx + c11 * ny + c12 * nz
-			local onz = c20 * nx + c21 * ny + c22 * nz
-			local nlen = three.sqrt_f32(onx * onx + ony * ony + onz * onz)
-			if nlen > 0.00001 then
-				local inv = 1.0 / nlen
-				nx = onx * inv
-				ny = ony * inv
-				nz = onz * inv
+			if deform then
+				local opx = m00 * px + m01 * py + m02 * pz + m03
+				local opy = m10 * px + m11 * py + m12 * pz + m13
+				local opz = m20 * px + m21 * py + m22 * pz + m23
+
+				local onx = c00 * nx + c01 * ny + c02 * nz
+				local ony = c10 * nx + c11 * ny + c12 * nz
+				local onz = c20 * nx + c21 * ny + c22 * nz
+				local nlen = three.sqrt_f32(onx * onx + ony * ony + onz * onz)
+				if nlen > 0.00001 then
+					local inv = 1.0 / nlen
+					nx = onx * inv
+					ny = ony * inv
+					nz = onz * inv
+				end
+				px = opx
+				py = opy
+				pz = opz
 			end
-			px = opx
-			py = opy
-			pz = opz
-		end
 
-		dv.px = px
-		dv.py = py
-		dv.pz = pz
-		dv.pw = pw
-		dv.nx = nx
-		dv.ny = ny
-		dv.nz = nz
-		dv.nw = nw
-		dv.u  = u
-		dv.v  = v
-		dv.cr = cr
-		dv.cg = cg
+			dv.px = px
+			dv.py = py
+			dv.pz = pz
+			dv.pw = pw
+			dv.nx = nx
+			dv.ny = ny
+			dv.nz = nz
+			dv.nw = nw
+			local dst_attributes = (&dv.u) as *f32x4
+			dst_attributes[0] = attributes[0]
+			i += 1
+			if i == desc.vert_count then break end
+			local following = (&sws[i as usize]) as *const u64
+			if following[0] ~= joints or following[1] ~= weights_lo or following[2] ~= weights_hi then break end
+		end
 	end
 	return OK
 end

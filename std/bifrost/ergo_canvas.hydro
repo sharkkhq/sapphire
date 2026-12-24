@@ -7,8 +7,9 @@
 //     dirty-tracked preorder resolution with stackless traversal (no depth cap, 0 recursion).
 //   - Hierarchical translate + non-negative axis-aligned scale, inherited visibility.
 //   - Effective axis-aligned clip = root viewport ∩ every ancestor `FLAG_CLIP` node rect.
-//   - Hit testing: topmost hit by painter order, clip/visibility aware, local-coordinate detail,
-//     disc circle + sprite-rotation exact tests, and bounded front-to-back hit stack.
+//   - Hit testing: stackless reverse painter-order traversal (early-exit topmost hit by painter
+//     order, clip/visibility aware, local-coordinate detail, disc circle + sprite-rotation exact
+//     tests, and bounded front-to-back hit stack filled in one pass).
 //   - Ordered batch emission: painter-order preorder traversal directly through existing `ui2d`
 //     primitives (rect, rounded, border, outline, shadow, disc, sprite, gradient), scissor per
 //     effective clip and coalesced (texture, scissor) sub-batches owned by `Ui2dBatcher`.
@@ -845,21 +846,47 @@ function _point_in_node(nd: *const Node, px: f32, py: f32): bool
 	return px >= nd.world_x and px < x1 and py >= nd.world_y and py < y1
 end
 
-function _hit_find(c: *Canvas, px: f32, py: f32): u32
-	local best: u32 = NODE_NONE
-	local best_order: u32 = 0
-	for i in 1 ..< c.node_count do
-		local nd = &c.nodes[i as usize]
-		if nd.visible ~= 0 and (nd.flags & FLAG_HIT) ~= 0 then
-			if _point_in_node(nd, px, py) then
-				if best == NODE_NONE or nd.order > best_order then
-					best = i
-					best_order = nd.order
-				end
-			end
-		end
+// Reverse preorder traversal shares the tree links with `_next_preorder`, so it visits
+// nodes in strictly descending painter order even after reordering nested subtrees.
+function _last_descendant(c: *Canvas, start: u32): u32
+	local cur = start
+	local steps: u32 = 0
+	while cur ~= NODE_NONE do
+		local nxt = c.nodes[cur as usize].last_child
+		if nxt == NODE_NONE then return cur end
+		if nxt >= c.node_count then return NODE_NONE end
+		steps = steps + 1
+		if steps > c.node_count then return NODE_NONE end
+		cur = nxt
 	end
-	return best
+	return NODE_NONE
+end
+
+function _prev_reverse(c: *Canvas, cur: u32): u32
+	local nd = &c.nodes[cur as usize]
+	local ps = nd.prev_sibling
+	if ps ~= NODE_NONE then
+		if ps >= c.node_count then return NODE_NONE end
+		return _last_descendant(c, ps)
+	end
+	local pa = nd.parent
+	if pa == NODE_NONE then return NODE_NONE end
+	if pa >= c.node_count then return NODE_NONE end
+	return pa
+end
+
+function _hit_find(c: *Canvas, px: f32, py: f32): u32
+	local cur = _last_descendant(c, NODE_ROOT)
+	local steps: u32 = 0
+	while cur ~= NODE_NONE and cur ~= NODE_ROOT and steps < c.node_count do
+		steps = steps + 1
+		local nd = &c.nodes[cur as usize]
+		if nd.visible ~= 0 and (nd.flags & FLAG_HIT) ~= 0 then
+			if _point_in_node(nd, px, py) then return cur end
+		end
+		cur = _prev_reverse(c, cur)
+	end
+	return NODE_NONE
 end
 
 export function hit_test(c: *Canvas, x: f32, y: f32): u32
@@ -899,27 +926,19 @@ export function hit_test_all(c: *Canvas, x: f32, y: f32, out: *u32, cap: u32): i
 	if cap == 0 then return 0 end
 	if not _f32_is_finite(x) or not _f32_is_finite(y) then return 0 end
 	local count: u32 = 0
-	for i in 1 ..< c.node_count do
-		local nd = &c.nodes[i as usize]
+	local cur = _last_descendant(c, NODE_ROOT)
+	local steps: u32 = 0
+	while cur ~= NODE_NONE and cur ~= NODE_ROOT and steps < c.node_count do
+		steps = steps + 1
+		local nd = &c.nodes[cur as usize]
 		if nd.visible ~= 0 and (nd.flags & FLAG_HIT) ~= 0 then
 			if _point_in_node(nd, x, y) then
-				local pos: u32 = 0
-				while pos < count and c.nodes[out[pos as usize] as usize].order > nd.order do
-					pos = pos + 1
-				end
-				if pos < cap then
-					local limit = count
-					if limit >= cap then limit = cap - 1 end
-					local j = limit
-					while j > pos do
-						out[j as usize] = out[(j - 1) as usize]
-						j = j - 1
-					end
-					out[pos as usize] = i
-					if count < cap then count = count + 1 end
-				end
+				out[count as usize] = cur
+				count = count + 1
+				if count == cap then break end
 			end
 		end
+		cur = _prev_reverse(c, cur)
 	end
 	return count as i32
 end

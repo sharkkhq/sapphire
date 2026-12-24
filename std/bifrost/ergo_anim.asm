@@ -10184,62 +10184,66 @@ contract _hydro_cb_186
 				ret
 			end
 
-		// @hydro-local skin_deform_vertices_cpu desc const*SkinDeformDesc ergo_anim.hydro 865 0 0 16 8 3
-		// @hydro-local skin_deform_vertices_cpu src_vs const*three.Vertex ergo_anim.hydro 876 0 0 24 8 2
-		// @hydro-local skin_deform_vertices_cpu dst_vs *three.Vertex ergo_anim.hydro 877 0 0 32 8 2
-		// @hydro-local skin_deform_vertices_cpu sws const*SkinVertWeight ergo_anim.hydro 878 0 0 40 8 2
-		// @hydro-local skin_deform_vertices_cpu jmats const*three.Mat4 ergo_anim.hydro 879 0 0 48 8 2
-		// @hydro-local skin_deform_vertices_cpu jcnt u32 ergo_anim.hydro 880 0 0 56 4 2
-		// @hydro-local skin_deform_vertices_cpu i u32 ergo_anim.hydro 882 1 4 0 4 4
-		// @hydro-local skin_deform_vertices_cpu sv const*three.Vertex ergo_anim.hydro 883 1 0 0 8 6
-		// @hydro-local skin_deform_vertices_cpu dv *three.Vertex ergo_anim.hydro 884 1 2 0 8 6
-		// @hydro-local skin_deform_vertices_cpu sw const*SkinVertWeight ergo_anim.hydro 885 1 3 0 8 6
-		// @hydro-local skin_deform_vertices_cpu px f32 ergo_anim.hydro 888 0 0 64 4 2
-		// @hydro-local skin_deform_vertices_cpu py f32 ergo_anim.hydro 889 0 0 72 4 2
-		// @hydro-local skin_deform_vertices_cpu pz f32 ergo_anim.hydro 890 0 0 80 4 2
-		// @hydro-local skin_deform_vertices_cpu pw f32 ergo_anim.hydro 891 0 0 88 4 2
-		// @hydro-local skin_deform_vertices_cpu nx f32 ergo_anim.hydro 892 0 0 96 4 2
-		// @hydro-local skin_deform_vertices_cpu ny f32 ergo_anim.hydro 893 0 0 104 4 2
-		// @hydro-local skin_deform_vertices_cpu nz f32 ergo_anim.hydro 894 0 0 112 4 2
-		// @hydro-local skin_deform_vertices_cpu nw f32 ergo_anim.hydro 895 0 0 120 4 2
-		// @hydro-local skin_deform_vertices_cpu u f32 ergo_anim.hydro 896 0 0 128 4 2
-		// @hydro-local skin_deform_vertices_cpu v f32 ergo_anim.hydro 897 0 0 136 4 2
-		// @hydro-local skin_deform_vertices_cpu cr f32 ergo_anim.hydro 898 0 0 144 4 2
-		// @hydro-local skin_deform_vertices_cpu cg f32 ergo_anim.hydro 899 0 0 152 4 2
-		// @hydro-local skin_deform_vertices_cpu m00 f32 ergo_anim.hydro 901 0 0 160 4 2
-		// @hydro-local skin_deform_vertices_cpu m01 f32 ergo_anim.hydro 902 0 0 168 4 2
-		// @hydro-local skin_deform_vertices_cpu m02 f32 ergo_anim.hydro 903 0 0 176 4 2
-		// @hydro-local skin_deform_vertices_cpu m03 f32 ergo_anim.hydro 904 0 0 184 4 2
-		// @hydro-local skin_deform_vertices_cpu m10 f32 ergo_anim.hydro 905 0 0 192 4 2
-		// @hydro-local skin_deform_vertices_cpu m11 f32 ergo_anim.hydro 906 0 0 200 4 2
-		// @hydro-local skin_deform_vertices_cpu m12 f32 ergo_anim.hydro 907 0 0 208 4 2
-		// @hydro-local skin_deform_vertices_cpu m13 f32 ergo_anim.hydro 908 0 0 216 4 2
-		// @hydro-local skin_deform_vertices_cpu m20 f32 ergo_anim.hydro 909 0 0 224 4 2
-		// @hydro-local skin_deform_vertices_cpu m21 f32 ergo_anim.hydro 910 0 0 232 4 2
-		// @hydro-local skin_deform_vertices_cpu m22 f32 ergo_anim.hydro 911 0 0 240 4 2
-		// @hydro-local skin_deform_vertices_cpu m23 f32 ergo_anim.hydro 912 0 0 248 4 2
-		// @hydro-local skin_deform_vertices_cpu wsum f32 ergo_anim.hydro 913 0 0 256 4 2
-		// @hydro-local skin_deform_vertices_cpu k u64 ergo_anim.hydro 915 1 1 0 8 4
-		// @hydro-local skin_deform_vertices_cpu wt f32 ergo_anim.hydro 916 0 0 264 4 2
-		// @hydro-local skin_deform_vertices_cpu ji u32 ergo_anim.hydro 917 1 0 0 4 6
-		// @hydro-local skin_deform_vertices_cpu jm const*three.Mat4 ergo_anim.hydro 919 1 0 0 8 6
-		// @hydro-local skin_deform_vertices_cpu opx f32 ergo_anim.hydro 937 0 0 272 4 2
-		// @hydro-local skin_deform_vertices_cpu opy f32 ergo_anim.hydro 938 0 0 280 4 2
-		// @hydro-local skin_deform_vertices_cpu opz f32 ergo_anim.hydro 939 0 0 288 4 2
-		// @hydro-local skin_deform_vertices_cpu c00 f32 ergo_anim.hydro 941 0 0 296 4 2
-		// @hydro-local skin_deform_vertices_cpu c01 f32 ergo_anim.hydro 942 0 0 304 4 2
-		// @hydro-local skin_deform_vertices_cpu c02 f32 ergo_anim.hydro 943 0 0 312 4 2
-		// @hydro-local skin_deform_vertices_cpu c10 f32 ergo_anim.hydro 944 0 0 320 4 2
-		// @hydro-local skin_deform_vertices_cpu c11 f32 ergo_anim.hydro 945 0 0 328 4 2
-		// @hydro-local skin_deform_vertices_cpu c12 f32 ergo_anim.hydro 946 0 0 336 4 2
-		// @hydro-local skin_deform_vertices_cpu c20 f32 ergo_anim.hydro 947 0 0 344 4 2
-		// @hydro-local skin_deform_vertices_cpu c21 f32 ergo_anim.hydro 948 0 0 352 4 2
-		// @hydro-local skin_deform_vertices_cpu c22 f32 ergo_anim.hydro 949 0 0 360 4 2
-		// @hydro-local skin_deform_vertices_cpu onx f32 ergo_anim.hydro 951 0 0 368 4 2
-		// @hydro-local skin_deform_vertices_cpu ony f32 ergo_anim.hydro 952 0 0 376 4 2
-		// @hydro-local skin_deform_vertices_cpu onz f32 ergo_anim.hydro 953 0 0 384 4 2
-		// @hydro-local skin_deform_vertices_cpu nlen f32 ergo_anim.hydro 954 0 0 392 4 2
-		// @hydro-local skin_deform_vertices_cpu inv f32 ergo_anim.hydro 956 0 0 400 4 2
+		// @hydro-local skin_deform_vertices_cpu desc const*SkinDeformDesc ergo_anim.hydro 865 1 4 0 8 7
+		// @hydro-local skin_deform_vertices_cpu src_vs const*three.Vertex ergo_anim.hydro 876 0 0 8 8 2
+		// @hydro-local skin_deform_vertices_cpu dst_vs *three.Vertex ergo_anim.hydro 877 0 0 16 8 2
+		// @hydro-local skin_deform_vertices_cpu sws const*SkinVertWeight ergo_anim.hydro 878 0 0 24 8 2
+		// @hydro-local skin_deform_vertices_cpu jmats const*three.Mat4 ergo_anim.hydro 879 0 0 32 8 2
+		// @hydro-local skin_deform_vertices_cpu jcnt u32 ergo_anim.hydro 880 0 0 40 4 2
+		// @hydro-local skin_deform_vertices_cpu i u32 ergo_anim.hydro 881 1 2 0 4 6
+		// @hydro-local skin_deform_vertices_cpu sw const*SkinVertWeight ergo_anim.hydro 883 1 3 0 8 6
+		// @hydro-local skin_deform_vertices_cpu keys const*u64 ergo_anim.hydro 884 1 0 0 8 6
+		// @hydro-local skin_deform_vertices_cpu joints u64 ergo_anim.hydro 885 0 0 48 8 2
+		// @hydro-local skin_deform_vertices_cpu weights_lo u64 ergo_anim.hydro 886 0 0 56 8 2
+		// @hydro-local skin_deform_vertices_cpu weights_hi u64 ergo_anim.hydro 887 0 0 64 8 2
+		// @hydro-local skin_deform_vertices_cpu m00 f32 ergo_anim.hydro 888 0 0 72 4 2
+		// @hydro-local skin_deform_vertices_cpu m01 f32 ergo_anim.hydro 889 0 0 80 4 2
+		// @hydro-local skin_deform_vertices_cpu m02 f32 ergo_anim.hydro 890 0 0 88 4 2
+		// @hydro-local skin_deform_vertices_cpu m03 f32 ergo_anim.hydro 891 0 0 96 4 2
+		// @hydro-local skin_deform_vertices_cpu m10 f32 ergo_anim.hydro 892 0 0 104 4 2
+		// @hydro-local skin_deform_vertices_cpu m11 f32 ergo_anim.hydro 893 0 0 112 4 2
+		// @hydro-local skin_deform_vertices_cpu m12 f32 ergo_anim.hydro 894 0 0 120 4 2
+		// @hydro-local skin_deform_vertices_cpu m13 f32 ergo_anim.hydro 895 0 0 128 4 2
+		// @hydro-local skin_deform_vertices_cpu m20 f32 ergo_anim.hydro 896 0 0 136 4 2
+		// @hydro-local skin_deform_vertices_cpu m21 f32 ergo_anim.hydro 897 0 0 144 4 2
+		// @hydro-local skin_deform_vertices_cpu m22 f32 ergo_anim.hydro 898 0 0 152 4 2
+		// @hydro-local skin_deform_vertices_cpu m23 f32 ergo_anim.hydro 899 0 0 160 4 2
+		// @hydro-local skin_deform_vertices_cpu wsum f32 ergo_anim.hydro 900 0 0 168 4 2
+		// @hydro-local skin_deform_vertices_cpu k u64 ergo_anim.hydro 901 1 1 0 8 4
+		// @hydro-local skin_deform_vertices_cpu wt f32 ergo_anim.hydro 902 0 0 176 4 2
+		// @hydro-local skin_deform_vertices_cpu ji u32 ergo_anim.hydro 903 1 0 0 4 6
+		// @hydro-local skin_deform_vertices_cpu jm const*three.Mat4 ergo_anim.hydro 905 1 0 0 8 6
+		// @hydro-local skin_deform_vertices_cpu deform bool ergo_anim.hydro 923 1 3 0 1 6
+		// @hydro-local skin_deform_vertices_cpu c00 f32 ergo_anim.hydro 924 0 0 184 4 2
+		// @hydro-local skin_deform_vertices_cpu c01 f32 ergo_anim.hydro 925 0 0 192 4 2
+		// @hydro-local skin_deform_vertices_cpu c02 f32 ergo_anim.hydro 926 0 0 200 4 2
+		// @hydro-local skin_deform_vertices_cpu c10 f32 ergo_anim.hydro 927 0 0 208 4 2
+		// @hydro-local skin_deform_vertices_cpu c11 f32 ergo_anim.hydro 928 0 0 216 4 2
+		// @hydro-local skin_deform_vertices_cpu c12 f32 ergo_anim.hydro 929 0 0 224 4 2
+		// @hydro-local skin_deform_vertices_cpu c20 f32 ergo_anim.hydro 930 0 0 232 4 2
+		// @hydro-local skin_deform_vertices_cpu c21 f32 ergo_anim.hydro 931 0 0 240 4 2
+		// @hydro-local skin_deform_vertices_cpu c22 f32 ergo_anim.hydro 932 0 0 248 4 2
+		// @hydro-local skin_deform_vertices_cpu sv const*three.Vertex ergo_anim.hydro 934 1 0 0 8 6
+		// @hydro-local skin_deform_vertices_cpu dv *three.Vertex ergo_anim.hydro 935 1 1 0 8 6
+		// @hydro-local skin_deform_vertices_cpu px f32 ergo_anim.hydro 938 0 0 256 4 2
+		// @hydro-local skin_deform_vertices_cpu py f32 ergo_anim.hydro 939 0 0 264 4 2
+		// @hydro-local skin_deform_vertices_cpu pz f32 ergo_anim.hydro 940 0 0 272 4 2
+		// @hydro-local skin_deform_vertices_cpu pw f32 ergo_anim.hydro 941 0 0 280 4 2
+		// @hydro-local skin_deform_vertices_cpu nx f32 ergo_anim.hydro 942 0 0 288 4 2
+		// @hydro-local skin_deform_vertices_cpu ny f32 ergo_anim.hydro 943 0 0 296 4 2
+		// @hydro-local skin_deform_vertices_cpu nz f32 ergo_anim.hydro 944 0 0 304 4 2
+		// @hydro-local skin_deform_vertices_cpu nw f32 ergo_anim.hydro 945 0 0 312 4 2
+		// @hydro-local skin_deform_vertices_cpu attributes const*f32x4 ergo_anim.hydro 946 1 0 0 8 6
+		// @hydro-local skin_deform_vertices_cpu opx f32 ergo_anim.hydro 949 0 0 320 4 2
+		// @hydro-local skin_deform_vertices_cpu opy f32 ergo_anim.hydro 950 0 0 328 4 2
+		// @hydro-local skin_deform_vertices_cpu opz f32 ergo_anim.hydro 951 0 0 336 4 2
+		// @hydro-local skin_deform_vertices_cpu onx f32 ergo_anim.hydro 953 0 0 344 4 2
+		// @hydro-local skin_deform_vertices_cpu ony f32 ergo_anim.hydro 954 0 0 352 4 2
+		// @hydro-local skin_deform_vertices_cpu onz f32 ergo_anim.hydro 955 0 0 360 4 2
+		// @hydro-local skin_deform_vertices_cpu nlen f32 ergo_anim.hydro 956 0 0 368 4 2
+		// @hydro-local skin_deform_vertices_cpu inv f32 ergo_anim.hydro 958 0 0 376 4 2
+		// @hydro-local skin_deform_vertices_cpu dst_attributes *f32x4 ergo_anim.hydro 976 1 1 0 8 6
+		// @hydro-local skin_deform_vertices_cpu following const*u64 ergo_anim.hydro 980 1 0 0 8 6
 		// @loc ergo_anim.hydro:865
 		align 4
 		skin_deform_vertices_cpu:
@@ -10248,30 +10252,25 @@ contract _hydro_cb_186
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64), align 16
-					mem64[stack + frame.l0] = a0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l26: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64), align 16
+					r_s4 := a0
 					// @loc ergo_anim.hydro:866
-					t0 := a0
+					if r_s4 == 0 then
+						goto .L187
+					end
+					t0 = mem64[r_s4]
 					if t0 == 0 then
 						goto .L187
 					end
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0]
+					t0 = mem64[r_s4 + 8]
 					if t0 == 0 then
 						goto .L187
 					end
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 8]
+					t0 = mem64[r_s4 + 16]
 					if t0 == 0 then
 						goto .L187
 					end
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 16]
-					if t0 == 0 then
-						goto .L187
-					end
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 24]
+					t0 = mem64[r_s4 + 24]
 					if t0 ~= 0 then
 						goto .L186
 					end
@@ -10282,16 +10281,14 @@ contract _hydro_cb_186
 					goto .L185
 					.L186:
 					// @loc ergo_anim.hydro:869
-					t0 = mem64[stack + frame.l0]
-					t0 = mem32[t0 + 32]
+					t0 = mem32[r_s4 + 32]
 					if t0 == 0 then
 						// @loc ergo_anim.hydro:870
 						r0 = 0
 						goto .L185
 					end
 					// @loc ergo_anim.hydro:872
-					t0 = mem64[stack + frame.l0]
-					t0 = mem32[t0 + 36]
+					t0 = mem32[r_s4 + 36]
 					if t0 == 0 then
 						// @loc ergo_anim.hydro:873
 						movi @t0, 18446744073709551615
@@ -10299,89 +10296,52 @@ contract _hydro_cb_186
 						goto .L185
 					end
 					// @loc ergo_anim.hydro:876
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0]
+					t0 = mem64[r_s4]
 					mem64[stack + frame.l1] = t0
 					// @loc ergo_anim.hydro:877
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 24]
+					t0 = mem64[r_s4 + 24]
 					mem64[stack + frame.l2] = t0
 					// @loc ergo_anim.hydro:878
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 8]
+					t0 = mem64[r_s4 + 8]
 					mem64[stack + frame.l3] = t0
 					// @loc ergo_anim.hydro:879
-					t0 = mem64[stack + frame.l0]
-					t0 = mem64[t0 + 16]
+					t0 = mem64[r_s4 + 16]
 					mem64[stack + frame.l4] = t0
 					// @loc ergo_anim.hydro:880
-					t0 = mem64[stack + frame.l0]
-					t0 = mem32[t0 + 36]
+					t0 = mem32[r_s4 + 36]
 					mem64[stack + frame.l5] = t0
+					// @loc ergo_anim.hydro:881
+					r_s2 = 0
 					// @loc ergo_anim.hydro:882
-					t0 = 0
-					r_s4 := t0
-					t0 = mem64[stack + frame.l0]
-					t0 = mem32[t0 + 32]
-					mem64[stack + frame.e0] = t0
 					.L188:
-					t1 = mem64[stack + frame.e0]
-					if r_s4 >=u t1 then
-						goto .L190
+					t0 = mem32[r_s4 + 32]
+					if r_s2 >=u t0 then
+						goto .L189
 					end
 					// @loc ergo_anim.hydro:883
-					t0 := r_s4
-					t1 = 48
-					t0 *= t1
-					t1 = mem64[stack + frame.l1]
-					t0 += t1
-					r_s0 := t0
-					// @loc ergo_anim.hydro:884
-					t0 := r_s4
-					t1 = 48
-					t0 *= t1
-					t1 = mem64[stack + frame.l2]
-					t0 += t1
-					r_s2 := t0
-					// @loc ergo_anim.hydro:885
-					t0 := r_s4
+					t0 := r_s2
 					t1 = 24
 					t0 *= t1
 					t1 = mem64[stack + frame.l3]
 					t0 += t1
 					r_s3 := t0
+					// @loc ergo_anim.hydro:884
+					t0 := r_s3
+					r_s0 := t0
+					// @loc ergo_anim.hydro:885
+					t0 = mem64[r_s0]
+					mem64[stack + frame.l9] = t0
+					// @loc ergo_anim.hydro:886
+					t0 = mem64[r_s0 + 8]
+					mem64[stack + frame.l10] = t0
+					// @loc ergo_anim.hydro:887
+					t0 = mem64[r_s0 + 16]
+					mem64[stack + frame.l11] = t0
 					// @loc ergo_anim.hydro:888
-					t0 = mem32[r_s0]
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l10
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:889
-					t0 = mem32[r_s0 + 4]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l11
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:890
-					t0 = mem32[r_s0 + 8]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l12
 					if_arch aarch64
@@ -10389,12 +10349,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:891
-					t0 = mem32[r_s0 + 12]
+					// @loc ergo_anim.hydro:889
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l13
 					if_arch aarch64
@@ -10402,12 +10361,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:892
-					t0 = mem32[r_s0 + 16]
+					// @loc ergo_anim.hydro:890
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l14
 					if_arch aarch64
@@ -10415,12 +10373,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:893
-					t0 = mem32[r_s0 + 20]
+					// @loc ergo_anim.hydro:891
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l15
 					if_arch aarch64
@@ -10428,12 +10385,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:894
-					t0 = mem32[r_s0 + 24]
+					// @loc ergo_anim.hydro:892
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l16
 					if_arch aarch64
@@ -10441,12 +10397,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:895
-					t0 = mem32[r_s0 + 28]
+					// @loc ergo_anim.hydro:893
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l17
 					if_arch aarch64
@@ -10454,12 +10409,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:896
-					t0 = mem32[r_s0 + 32]
+					// @loc ergo_anim.hydro:894
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l18
 					if_arch aarch64
@@ -10467,12 +10421,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:897
-					t0 = mem32[r_s0 + 36]
+					// @loc ergo_anim.hydro:895
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l19
 					if_arch aarch64
@@ -10480,12 +10433,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:898
-					t0 = mem32[r_s0 + 40]
+					// @loc ergo_anim.hydro:896
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l20
 					if_arch aarch64
@@ -10493,12 +10445,11 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:899
-					t0 = mem32[r_s0 + 44]
+					// @loc ergo_anim.hydro:897
 					if_arch aarch64
-						fmov s0, @t0:32
+						fmov s0, wzr
 					elseif_arch x86
-						movd xmm0, @t0:32
+						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l21
 					if_arch aarch64
@@ -10506,7 +10457,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:901
+					// @loc ergo_anim.hydro:898
 					if_arch aarch64
 						fmov s0, wzr
 					elseif_arch x86
@@ -10518,164 +10469,472 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:902
+					// @loc ergo_anim.hydro:899
 					if_arch aarch64
 						fmov s0, wzr
 					elseif_arch x86
 						xorps xmm0, xmm0
 					end
 					addr_stack @t1, frame.l23
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:900
+					if_arch aarch64
+						fmov s0, wzr
+					elseif_arch x86
+						xorps xmm0, xmm0
+					end
+					addr_stack @t1, frame.l24
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:901
+					t0 = 0
+					r_s1 := t0
+					.L190:
+					if r_s1 >=u 4 then
+						goto .L192
+					end
+					// @loc ergo_anim.hydro:902
+					t0 := r_s3
+					t0 += 8
+					mem64[stack + frame.e0] = t0
+					t0 := r_s1
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l26
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:903
-					if_arch aarch64
-						fmov s0, wzr
-					elseif_arch x86
-						xorps xmm0, xmm0
-					end
-					addr_stack @t1, frame.l24
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
+					t0 := r_s3
+					mem64[stack + frame.e0] = t0
+					t0 := r_s1
+					t0 <<= 1
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t0 = mem16[t0]
+					r_s0 := t0
 					// @loc ergo_anim.hydro:904
+					addr_stack @t1, frame.l26
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l25
 					if_arch aarch64
-						str s0, [@t1]
+						fmov s1, wzr
 					elseif_arch x86
-						movss [@t1], xmm0
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.eq .L193
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L194
+						je .L193
+						.L194:
+					end
+					t0 = mem64[stack + frame.l5]
+					if r_s0 >=u t0 then
+						goto .L193
 					end
 					// @loc ergo_anim.hydro:905
+					t0 := r_s0
+					t0 <<= 6
+					t1 = mem64[stack + frame.l4]
+					t0 += t1
+					r_s0 := t0
+					// @loc ergo_anim.hydro:906
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
 					addr_stack @t1, frame.l26
 					if_arch aarch64
-						str s0, [@t1]
+						ldr s1, [@t1]
 					elseif_arch x86
-						movss [@t1], xmm0
+						movss xmm1, [@t1]
 					end
-					// @loc ergo_anim.hydro:906
 					if_arch aarch64
-						fmov s0, wzr
+						fmul s0, s0, s1
 					elseif_arch x86
-						xorps xmm0, xmm0
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l27
+					addr_stack @t1, frame.l12
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l12
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:907
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 1
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l28
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l13
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l13
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:908
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 2
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l29
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l14
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l14
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:909
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 3
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l30
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l15
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l15
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:910
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 4
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l31
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l16
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l16
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:911
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 5
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l32
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l17
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l17
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:912
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 6
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l33
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l18
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l18
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:913
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 7
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
 					if_arch aarch64
-						fmov s0, wzr
+						ldr s0, [@t1]
 					elseif_arch x86
-						xorps xmm0, xmm0
+						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l34
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l19
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l19
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:914
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 8
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l20
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l20
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:915
-					t0 = 0
-					r_s1 := t0
-					.L191:
-					if r_s1 >=u 4 then
-						goto .L193
-					end
-					// @loc ergo_anim.hydro:916
-					t0 := r_s3
-					t0 += 8
-					mem64[stack + frame.e1] = t0
-					t0 := r_s1
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 9
 					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
+					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					t1 := t0
 					if_arch aarch64
@@ -10683,23 +10942,147 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l21
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l21
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:916
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 10
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					t1 := t0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l22
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l22
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:917
-					t0 := r_s3
-					mem64[stack + frame.e1] = t0
-					t0 := r_s1
-					t0 <<= 1
-					t1 = mem64[stack + frame.e1]
+					t0 := r_s0
+					mem64[stack + frame.e0] = t0
+					t0 = 11
+					t0 <<= 2
+					t1 = mem64[stack + frame.e0]
 					t0 += t1
-					t0 = mem16[t0]
-					r_s0 := t0
+					t1 := t0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l23
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l23
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
 					// @loc ergo_anim.hydro:918
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l24
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l26
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l24
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L193:
+					.L191:
+					r_s1 += 1
+					goto .L190
+					.L192:
+					// @loc ergo_anim.hydro:923
+					addr_stack @t1, frame.l24
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
@@ -10712,201 +11095,42 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.eq .L194
+						b.pl .L196
 					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L196
+					end
+					t0 = mem64[stack + frame.l24]
+					t1 = 1
+					t1 <<= 31
+					t0 ~= t1
+					t0:32 := t0:32
+					goto .L195
+					.L196:
+					t0 = mem64[stack + frame.l24]
+					.L195:
+					movi @t1, 897988541
+					if_arch aarch64
+						fmov s0, @t0:32
+						fmov s1, @t1:32
+						fcmp s0, s1
+						cset @t0:32, gt
+					elseif_arch x86
+						movd xmm0, @t0:32
+						movd xmm1, @t1:32
 						ucomiss xmm0, xmm1
-						jp .L195
-						je .L194
-						.L195:
+						seta r10b
+						movzx @t0:32, r10b
 					end
-					t0 = mem64[stack + frame.l5]
-					if r_s0 >=u t0 then
-						goto .L194
-					end
-					// @loc ergo_anim.hydro:919
-					t0 := r_s0
-					t0 <<= 6
-					t1 = mem64[stack + frame.l4]
-					t0 += t1
-					r_s0 := t0
-					// @loc ergo_anim.hydro:920
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 0
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l36
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l22
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fadd s0, s0, s1
-					elseif_arch x86
-						addss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l22
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:921
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 1
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l36
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l23
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fadd s0, s0, s1
-					elseif_arch x86
-						addss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l23
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:922
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 2
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l36
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l24
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fadd s0, s0, s1
-					elseif_arch x86
-						addss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l24
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:923
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 3
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l36
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l25
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fadd s0, s0, s1
-					elseif_arch x86
-						addss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l25
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
+					r_s3 := t0
 					// @loc ergo_anim.hydro:924
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 4
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
+					addr_stack @t1, frame.l17
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l22
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -10917,37 +11141,57 @@ contract _hydro_cb_186
 					elseif_arch x86
 						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l26
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					addr_stack @t1, frame.l18
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l21
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l26
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l30
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:925
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 5
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
+					addr_stack @t1, frame.l18
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l20
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -10958,37 +11202,57 @@ contract _hydro_cb_186
 					elseif_arch x86
 						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l27
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					addr_stack @t1, frame.l16
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l22
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l27
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l31
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:926
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 6
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
+					addr_stack @t1, frame.l16
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l21
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -10999,37 +11263,57 @@ contract _hydro_cb_186
 					elseif_arch x86
 						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l28
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					addr_stack @t1, frame.l17
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l20
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l28
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l32
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:927
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 7
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
+					addr_stack @t1, frame.l14
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l21
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -11040,37 +11324,57 @@ contract _hydro_cb_186
 					elseif_arch x86
 						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l29
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					addr_stack @t1, frame.l13
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l22
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l29
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l33
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:928
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 8
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
+					addr_stack @t1, frame.l12
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l22
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -11081,37 +11385,57 @@ contract _hydro_cb_186
 					elseif_arch x86
 						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l30
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					addr_stack @t1, frame.l14
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l20
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l30
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l34
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:929
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 9
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
+					addr_stack @t1, frame.l13
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l20
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -11122,37 +11446,57 @@ contract _hydro_cb_186
 					elseif_arch x86
 						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l31
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					addr_stack @t1, frame.l12
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l21
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l31
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l35
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:930
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 10
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
+					addr_stack @t1, frame.l13
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l18
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -11163,37 +11507,57 @@ contract _hydro_cb_186
 					elseif_arch x86
 						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l32
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					addr_stack @t1, frame.l14
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l17
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l32
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l36
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:931
-					t0 := r_s0
-					mem64[stack + frame.e1] = t0
-					t0 = 11
-					t0 <<= 2
-					t1 = mem64[stack + frame.e1]
-					t0 += t1
-					t1 := t0
+					addr_stack @t1, frame.l14
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l16
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -11204,1456 +11568,1091 @@ contract _hydro_cb_186
 					elseif_arch x86
 						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l33
+					if_arch aarch64
+						fmov s4, s0
+					elseif_arch x86
+						movss xmm4, xmm0
+					end
+					addr_stack @t1, frame.l12
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l18
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l33
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l37
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:932
-					addr_stack @t1, frame.l34
+					addr_stack @t1, frame.l12
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l36
+					addr_stack @t1, frame.l17
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
 						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fadd s0, s0, s1
+						fmul s0, s0, s1
 					elseif_arch x86
-						addss xmm0, xmm1
+						mulss xmm0, xmm1
 					end
-					addr_stack @t1, frame.l34
 					if_arch aarch64
-						str s0, [@t1]
+						fmov s4, s0
 					elseif_arch x86
-						movss [@t1], xmm0
+						movss xmm4, xmm0
 					end
-					.L194:
-					.L192:
-					r_s1 += 1
-					goto .L191
-					.L193:
-					// @loc ergo_anim.hydro:936
-					addr_stack @t1, frame.l34
+					addr_stack @t1, frame.l13
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
+					addr_stack @t1, frame.l16
 					if_arch aarch64
-						fmov s1, wzr
+						ldr s1, [@t1]
 					elseif_arch x86
-						xorps xmm1, xmm1
+						movss xmm1, [@t1]
 					end
 					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L198
+						fmul s0, s0, s1
 					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L198
+						mulss xmm0, xmm1
 					end
-					t0 = mem64[stack + frame.l34]
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					goto .L197
-					.L198:
-					t0 = mem64[stack + frame.l34]
+					if_arch aarch64
+						fmov s1, s0
+					elseif_arch x86
+						movss xmm1, xmm0
+					end
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.l38
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:933
 					.L197:
+					// @loc ergo_anim.hydro:934
+					t0 := r_s2
+					t1 = 48
+					t0 *= t1
+					t1 = mem64[stack + frame.l1]
+					t0 += t1
+					r_s0 := t0
+					// @loc ergo_anim.hydro:935
+					t0 := r_s2
+					t1 = 48
+					t0 *= t1
+					t1 = mem64[stack + frame.l2]
+					t0 += t1
+					r_s1 := t0
+					// @loc ergo_anim.hydro:938
+					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					movi @t0, 897988541
-					if_arch aarch64
-						fmov s1, @t0:32
-					elseif_arch x86
-						movd xmm1, @t0:32
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.le .L196
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jbe .L196
-					end
-					// @loc ergo_anim.hydro:937
-					addr_stack @t1, frame.l22
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l10
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l23
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l11
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l24
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l12
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					addr_stack @t1, frame.l25
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fadd s0, s0, s1
-					elseif_arch x86
-						addss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l39
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:938
-					addr_stack @t1, frame.l26
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l10
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l27
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l11
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l28
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l12
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					addr_stack @t1, frame.l29
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fadd s0, s0, s1
-					elseif_arch x86
-						addss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l40
+					addr_stack @t1, frame.l41
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:939
-					addr_stack @t1, frame.l30
+					t0 = mem32[r_s0 + 4]
 					if_arch aarch64
-						ldr s0, [@t1]
+						fmov s0, @t0:32
 					elseif_arch x86
-						movss xmm0, [@t1]
+						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l10
+					addr_stack @t1, frame.l42
 					if_arch aarch64
-						ldr s1, [@t1]
+						str s0, [@t1]
 					elseif_arch x86
-						movss xmm1, [@t1]
+						movss [@t1], xmm0
 					end
+					// @loc ergo_anim.hydro:940
+					t0 = mem32[r_s0 + 8]
 					if_arch aarch64
-						fmul s0, s0, s1
+						fmov s0, @t0:32
 					elseif_arch x86
-						mulss xmm0, xmm1
+						movd xmm0, @t0:32
 					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l31
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l11
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l32
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l12
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					addr_stack @t1, frame.l33
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fadd s0, s0, s1
-					elseif_arch x86
-						addss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l41
+					addr_stack @t1, frame.l43
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:941
-					addr_stack @t1, frame.l27
+					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
-						ldr s0, [@t1]
+						fmov s0, @t0:32
 					elseif_arch x86
-						movss xmm0, [@t1]
+						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l32
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l28
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l31
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l42
+					addr_stack @t1, frame.l44
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:942
-					addr_stack @t1, frame.l28
+					t0 = mem32[r_s0 + 16]
 					if_arch aarch64
-						ldr s0, [@t1]
+						fmov s0, @t0:32
 					elseif_arch x86
-						movss xmm0, [@t1]
+						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l30
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l26
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l32
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l43
+					addr_stack @t1, frame.l45
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:943
-					addr_stack @t1, frame.l26
+					t0 = mem32[r_s0 + 20]
 					if_arch aarch64
-						ldr s0, [@t1]
+						fmov s0, @t0:32
 					elseif_arch x86
-						movss xmm0, [@t1]
+						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l31
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l27
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l30
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l44
+					addr_stack @t1, frame.l46
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:944
-					addr_stack @t1, frame.l24
+					t0 = mem32[r_s0 + 24]
 					if_arch aarch64
-						ldr s0, [@t1]
+						fmov s0, @t0:32
 					elseif_arch x86
-						movss xmm0, [@t1]
+						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l31
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l23
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l32
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l45
+					addr_stack @t1, frame.l47
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:945
-					addr_stack @t1, frame.l22
+					t0 = mem32[r_s0 + 28]
 					if_arch aarch64
-						ldr s0, [@t1]
+						fmov s0, @t0:32
 					elseif_arch x86
-						movss xmm0, [@t1]
+						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l32
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l24
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l30
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l46
+					addr_stack @t1, frame.l48
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
 					// @loc ergo_anim.hydro:946
-					addr_stack @t1, frame.l23
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l30
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l22
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l31
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l47
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:947
-					addr_stack @t1, frame.l23
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l28
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l24
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l27
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l48
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
+					t0 := r_s0
+					t0 += 32
+					r_s0 := t0
 					// @loc ergo_anim.hydro:948
-					addr_stack @t1, frame.l24
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
+					if r_s3 ~= 0 then
+						// @loc ergo_anim.hydro:949
+						addr_stack @t1, frame.l12
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l41
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l13
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l42
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l14
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l43
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						addr_stack @t1, frame.l15
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fadd s0, s0, s1
+						elseif_arch x86
+							addss xmm0, xmm1
+						end
+						addr_stack @t1, frame.l50
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:950
+						addr_stack @t1, frame.l16
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l41
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l17
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l42
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l18
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l43
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						addr_stack @t1, frame.l19
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fadd s0, s0, s1
+						elseif_arch x86
+							addss xmm0, xmm1
+						end
+						addr_stack @t1, frame.l51
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:951
+						addr_stack @t1, frame.l20
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l41
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l21
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l42
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l22
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l43
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						addr_stack @t1, frame.l23
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fadd s0, s0, s1
+						elseif_arch x86
+							addss xmm0, xmm1
+						end
+						addr_stack @t1, frame.l52
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:953
+						addr_stack @t1, frame.l30
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l45
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l31
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l46
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l32
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l47
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						addr_stack @t1, frame.l53
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:954
+						addr_stack @t1, frame.l33
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l45
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l34
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l46
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l35
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l47
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						addr_stack @t1, frame.l54
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:955
+						addr_stack @t1, frame.l36
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l45
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l37
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l46
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l38
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l47
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						addr_stack @t1, frame.l55
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:956
+						addr_stack @t1, frame.l53
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l53
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l54
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l54
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						if_arch aarch64
+							fmov s4, s0
+						elseif_arch x86
+							movss xmm4, xmm0
+						end
+						addr_stack @t1, frame.l55
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l55
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						if_arch aarch64
+							fadd s0, s0, s4
+						elseif_arch x86
+							addss xmm0, xmm4
+						end
+						if_arch aarch64
+							fmov @t0:32, s0
+						elseif_arch x86
+							movd @t0:32, xmm0
+						end
+						a0 := t0
+						invoke three.sqrt_f32
+						t0 := r0
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l56
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:957
+						addr_stack @t1, frame.l56
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						movi @t0, 925353388
+						if_arch aarch64
+							fmov s1, @t0:32
+						elseif_arch x86
+							movd xmm1, @t0:32
+						end
+						if_arch aarch64
+							fcmp s0, s1
+							b.le .L199
+						elseif_arch x86
+							ucomiss xmm0, xmm1
+							jbe .L199
+						end
+						// @loc ergo_anim.hydro:958
+						movi @t0, 1065353216
+						if_arch aarch64
+							fmov s0, @t0:32
+						elseif_arch x86
+							movd xmm0, @t0:32
+						end
+						addr_stack @t1, frame.l56
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fdiv s0, s0, s1
+						elseif_arch x86
+							divss xmm0, xmm1
+						end
+						addr_stack @t1, frame.l57
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:959
+						addr_stack @t1, frame.l53
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l57
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						addr_stack @t1, frame.l45
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:960
+						addr_stack @t1, frame.l54
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l57
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						addr_stack @t1, frame.l46
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:961
+						addr_stack @t1, frame.l55
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l57
+						if_arch aarch64
+							ldr s1, [@t1]
+						elseif_arch x86
+							movss xmm1, [@t1]
+						end
+						if_arch aarch64
+							fmul s0, s0, s1
+						elseif_arch x86
+							mulss xmm0, xmm1
+						end
+						addr_stack @t1, frame.l47
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						.L199:
+						// @loc ergo_anim.hydro:963
+						addr_stack @t1, frame.l50
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l41
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:964
+						addr_stack @t1, frame.l51
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l42
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
+						// @loc ergo_anim.hydro:965
+						addr_stack @t1, frame.l52
+						if_arch aarch64
+							ldr s0, [@t1]
+						elseif_arch x86
+							movss xmm0, [@t1]
+						end
+						addr_stack @t1, frame.l43
+						if_arch aarch64
+							str s0, [@t1]
+						elseif_arch x86
+							movss [@t1], xmm0
+						end
 					end
-					addr_stack @t1, frame.l26
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l22
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l28
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l49
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:949
-					addr_stack @t1, frame.l22
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l27
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l23
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l26
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, s0
-					elseif_arch x86
-						movss xmm1, xmm0
-					end
-					if_arch aarch64
-						fmov s0, s2
-					elseif_arch x86
-						movss xmm0, xmm2
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l50
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:951
-					addr_stack @t1, frame.l42
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l14
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l43
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l15
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l44
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l16
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					addr_stack @t1, frame.l51
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:952
-					addr_stack @t1, frame.l45
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l14
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l46
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l15
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l47
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l16
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					addr_stack @t1, frame.l52
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:953
-					addr_stack @t1, frame.l48
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l14
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l49
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l15
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l50
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l16
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					addr_stack @t1, frame.l53
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:954
-					addr_stack @t1, frame.l51
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l51
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l52
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l52
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.l53
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l53
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov @t0:32, s0
-					elseif_arch x86
-						movd @t0:32, xmm0
-					end
-					a0 := t0
-					invoke three.sqrt_f32
-					t0 := r0
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l54
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:955
-					addr_stack @t1, frame.l54
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					movi @t0, 925353388
-					if_arch aarch64
-						fmov s1, @t0:32
-					elseif_arch x86
-						movd xmm1, @t0:32
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.le .L199
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jbe .L199
-					end
-					// @loc ergo_anim.hydro:956
-					movi @t0, 1065353216
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l54
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fdiv s0, s0, s1
-					elseif_arch x86
-						divss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l55
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:957
-					addr_stack @t1, frame.l51
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l55
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l14
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:958
-					addr_stack @t1, frame.l52
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l55
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l15
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:959
-					addr_stack @t1, frame.l53
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l55
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					addr_stack @t1, frame.l16
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					.L199:
-					// @loc ergo_anim.hydro:961
-					addr_stack @t1, frame.l39
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l10
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:962
-					addr_stack @t1, frame.l40
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l11
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:963
-					addr_stack @t1, frame.l41
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l12
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					.L196:
-					// @loc ergo_anim.hydro:966
-					t0 = mem64[stack + frame.l10]
-					mem32[r_s2] = t0
-					// @loc ergo_anim.hydro:967
-					t0 = mem64[stack + frame.l11]
-					mem32[r_s2 + 4] = t0
 					// @loc ergo_anim.hydro:968
-					t0 = mem64[stack + frame.l12]
-					mem32[r_s2 + 8] = t0
+					t0 = mem64[stack + frame.l41]
+					mem32[r_s1] = t0
 					// @loc ergo_anim.hydro:969
-					t0 = mem64[stack + frame.l13]
-					mem32[r_s2 + 12] = t0
+					t0 = mem64[stack + frame.l42]
+					mem32[r_s1 + 4] = t0
 					// @loc ergo_anim.hydro:970
-					t0 = mem64[stack + frame.l14]
-					mem32[r_s2 + 16] = t0
+					t0 = mem64[stack + frame.l43]
+					mem32[r_s1 + 8] = t0
 					// @loc ergo_anim.hydro:971
-					t0 = mem64[stack + frame.l15]
-					mem32[r_s2 + 20] = t0
+					t0 = mem64[stack + frame.l44]
+					mem32[r_s1 + 12] = t0
 					// @loc ergo_anim.hydro:972
-					t0 = mem64[stack + frame.l16]
-					mem32[r_s2 + 24] = t0
+					t0 = mem64[stack + frame.l45]
+					mem32[r_s1 + 16] = t0
 					// @loc ergo_anim.hydro:973
-					t0 = mem64[stack + frame.l17]
-					mem32[r_s2 + 28] = t0
+					t0 = mem64[stack + frame.l46]
+					mem32[r_s1 + 20] = t0
 					// @loc ergo_anim.hydro:974
-					t0 = mem64[stack + frame.l18]
-					mem32[r_s2 + 32] = t0
+					t0 = mem64[stack + frame.l47]
+					mem32[r_s1 + 24] = t0
 					// @loc ergo_anim.hydro:975
-					t0 = mem64[stack + frame.l19]
-					mem32[r_s2 + 36] = t0
+					t0 = mem64[stack + frame.l48]
+					mem32[r_s1 + 28] = t0
 					// @loc ergo_anim.hydro:976
-					t0 = mem64[stack + frame.l20]
-					mem32[r_s2 + 40] = t0
+					t0 := r_s1
+					t0 += 32
+					r_s1 := t0
 					// @loc ergo_anim.hydro:977
-					t0 = mem64[stack + frame.l21]
-					mem32[r_s2 + 44] = t0
-					.L189:
-					r_s4:32 += 1
-					goto .L188
-					.L190:
+					t0 = 0
+					t0 <<= 4
+					t1 := r_s1
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t0 <<= 4
+					t1 := r_s0
+					t0 += t1
+					if_arch aarch64
+						ldr q0, [@t0]
+					elseif_arch x86
+						movups xmm0, [@t0]
+					end
+					t1 = mem64[stack + frame.e0]
+					if_arch aarch64
+						str q0, [@t1]
+					elseif_arch x86
+						movups [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:978
+					r_s2:32 += 1
 					// @loc ergo_anim.hydro:979
+					t0 = mem32[r_s4 + 32]
+					if r_s2 == t0 then
+						goto .L198
+					end
+					// @loc ergo_anim.hydro:980
+					t0 := r_s2
+					t1 = 24
+					t0 *= t1
+					t1 = mem64[stack + frame.l3]
+					t0 += t1
+					r_s0 := t0
+					// @loc ergo_anim.hydro:981
+					t0 = mem64[r_s0]
+					t1 = mem64[stack + frame.l9]
+					if t0 ~= t1 then
+						goto .L201
+					end
+					t0 = mem64[r_s0 + 8]
+					t1 = mem64[stack + frame.l10]
+					if t0 ~= t1 then
+						goto .L201
+					end
+					t0 = mem64[r_s0 + 16]
+					t1 = mem64[stack + frame.l11]
+					if t0 == t1 then
+						goto .L200
+					end
+					.L201:
+					goto .L198
+					.L200:
+					goto .L197
+					.L198:
+					goto .L188
+					.L189:
+					// @loc ergo_anim.hydro:984
 					r0 = 0
 					.L185:
 				end
 				ret
 			end
 
-		// @hydro-local skin_deform_vertices_cpu_bounds desc const*SkinDeformDesc ergo_anim.hydro 983 1 4 0 8 7
-		// @hydro-local skin_deform_vertices_cpu_bounds out_aabb *three.Aabb ergo_anim.hydro 983 1 3 0 8 7
-		// @hydro-local skin_deform_vertices_cpu_bounds rc i32 ergo_anim.hydro 984 1 0 0 4 6
-		// @hydro-local skin_deform_vertices_cpu_bounds vs *three.Vertex ergo_anim.hydro 993 1 2 0 8 6
-		// @hydro-local skin_deform_vertices_cpu_bounds min_x f32 ergo_anim.hydro 994 0 0 8 4 2
-		// @hydro-local skin_deform_vertices_cpu_bounds min_y f32 ergo_anim.hydro 995 0 0 16 4 2
-		// @hydro-local skin_deform_vertices_cpu_bounds min_z f32 ergo_anim.hydro 996 0 0 24 4 2
-		// @hydro-local skin_deform_vertices_cpu_bounds max_x f32 ergo_anim.hydro 997 0 0 32 4 2
-		// @hydro-local skin_deform_vertices_cpu_bounds max_y f32 ergo_anim.hydro 998 0 0 40 4 2
-		// @hydro-local skin_deform_vertices_cpu_bounds max_z f32 ergo_anim.hydro 999 0 0 48 4 2
-		// @hydro-local skin_deform_vertices_cpu_bounds i u32 ergo_anim.hydro 1000 1 1 0 4 4
-		// @hydro-local skin_deform_vertices_cpu_bounds p *three.Vertex ergo_anim.hydro 1001 1 0 0 8 6
-		// @loc ergo_anim.hydro:983
+		// @hydro-local skin_deform_vertices_cpu_bounds desc const*SkinDeformDesc ergo_anim.hydro 988 1 4 0 8 7
+		// @hydro-local skin_deform_vertices_cpu_bounds out_aabb *three.Aabb ergo_anim.hydro 988 1 3 0 8 7
+		// @hydro-local skin_deform_vertices_cpu_bounds rc i32 ergo_anim.hydro 989 1 0 0 4 6
+		// @hydro-local skin_deform_vertices_cpu_bounds vs *three.Vertex ergo_anim.hydro 998 1 2 0 8 6
+		// @hydro-local skin_deform_vertices_cpu_bounds min_x f32 ergo_anim.hydro 999 0 0 8 4 2
+		// @hydro-local skin_deform_vertices_cpu_bounds min_y f32 ergo_anim.hydro 1000 0 0 16 4 2
+		// @hydro-local skin_deform_vertices_cpu_bounds min_z f32 ergo_anim.hydro 1001 0 0 24 4 2
+		// @hydro-local skin_deform_vertices_cpu_bounds max_x f32 ergo_anim.hydro 1002 0 0 32 4 2
+		// @hydro-local skin_deform_vertices_cpu_bounds max_y f32 ergo_anim.hydro 1003 0 0 40 4 2
+		// @hydro-local skin_deform_vertices_cpu_bounds max_z f32 ergo_anim.hydro 1004 0 0 48 4 2
+		// @hydro-local skin_deform_vertices_cpu_bounds i u32 ergo_anim.hydro 1005 1 1 0 4 4
+		// @hydro-local skin_deform_vertices_cpu_bounds p *three.Vertex ergo_anim.hydro 1006 1 0 0 8 6
+		// @loc ergo_anim.hydro:988
 		align 4
 		skin_deform_vertices_cpu_bounds:
 			do
@@ -12664,28 +12663,28 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
 					r_s4 := a0
 					r_s3 := a1
-					// @loc ergo_anim.hydro:984
+					// @loc ergo_anim.hydro:989
 					a0 := r_s4
 					invoke skin_deform_vertices_cpu
 					t0 := r0
 					t0 = sext32(t0)
 					r_s0 := t0
-					// @loc ergo_anim.hydro:985
+					// @loc ergo_anim.hydro:990
 					if r_s0 ~= 0 then
-						goto .L202
+						goto .L204
 					end
 					if r_s3 ~= 0 then
-						goto .L201
+						goto .L203
 					end
-					.L202:
-					// @loc ergo_anim.hydro:986
+					.L204:
+					// @loc ergo_anim.hydro:991
 					r0 := r_s0
-					goto .L200
-					.L201:
-					// @loc ergo_anim.hydro:988
+					goto .L202
+					.L203:
+					// @loc ergo_anim.hydro:993
 					t0 = mem32[r_s4 + 32]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:989
+						// @loc ergo_anim.hydro:994
 						t0 := r_s3
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -12699,7 +12698,7 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 8
 						mem32[t1] = t0
-						// @loc ergo_anim.hydro:990
+						// @loc ergo_anim.hydro:995
 						t0 := r_s3
 						t0 += 16
 						mem64[stack + frame.e0] = t0
@@ -12714,14 +12713,14 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 8
 						mem32[t1] = t0
-						// @loc ergo_anim.hydro:991
+						// @loc ergo_anim.hydro:996
 						r0 = 0
-						goto .L200
+						goto .L202
 					end
-					// @loc ergo_anim.hydro:993
+					// @loc ergo_anim.hydro:998
 					t0 = mem64[r_s4 + 24]
 					r_s2 := t0
-					// @loc ergo_anim.hydro:994
+					// @loc ergo_anim.hydro:999
 					t0 = 0
 					t1 = 48
 					t0 *= t1
@@ -12739,7 +12738,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:995
+					// @loc ergo_anim.hydro:1000
 					t0 = 0
 					t1 = 48
 					t0 *= t1
@@ -12757,7 +12756,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:996
+					// @loc ergo_anim.hydro:1001
 					t0 = 0
 					t1 = 48
 					t0 *= t1
@@ -12775,7 +12774,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:997
+					// @loc ergo_anim.hydro:1002
 					addr_stack @t1, frame.l4
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -12788,7 +12787,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:998
+					// @loc ergo_anim.hydro:1003
 					addr_stack @t1, frame.l5
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -12801,7 +12800,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:999
+					// @loc ergo_anim.hydro:1004
 					addr_stack @t1, frame.l6
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -12814,24 +12813,24 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1000
+					// @loc ergo_anim.hydro:1005
 					t0 = 1
 					r_s1 := t0
 					t0 = mem32[r_s4 + 32]
 					mem64[stack + frame.e0] = t0
-					.L203:
+					.L205:
 					t1 = mem64[stack + frame.e0]
 					if r_s1 >=u t1 then
-						goto .L205
+						goto .L207
 					end
-					// @loc ergo_anim.hydro:1001
+					// @loc ergo_anim.hydro:1006
 					t0 := r_s1
 					t1 = 48
 					t0 *= t1
 					t1 := r_s2
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1002
+					// @loc ergo_anim.hydro:1007
 					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -12839,72 +12838,6 @@ contract _hydro_cb_186
 						movd xmm0, @t0:32
 					end
 					addr_stack @t1, frame.l4
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L206
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L206
-					end
-					t0 = mem32[r_s0]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l4
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					.L206:
-					// @loc ergo_anim.hydro:1003
-					t0 = mem32[r_s0 + 4]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l5
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L207
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L207
-					end
-					t0 = mem32[r_s0 + 4]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l5
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					.L207:
-					// @loc ergo_anim.hydro:1004
-					t0 = mem32[r_s0 + 8]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l6
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -12917,6 +12850,72 @@ contract _hydro_cb_186
 						ucomiss xmm1, xmm0
 						jbe .L208
 					end
+					t0 = mem32[r_s0]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l4
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L208:
+					// @loc ergo_anim.hydro:1008
+					t0 = mem32[r_s0 + 4]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l5
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L209
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L209
+					end
+					t0 = mem32[r_s0 + 4]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l5
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L209:
+					// @loc ergo_anim.hydro:1009
+					t0 = mem32[r_s0 + 8]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l6
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L210
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L210
+					end
 					t0 = mem32[r_s0 + 8]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -12929,81 +12928,15 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					.L208:
-					// @loc ergo_anim.hydro:1005
-					t0 = mem32[r_s0]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l7
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.le .L209
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jbe .L209
-					end
-					t0 = mem32[r_s0]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l7
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					.L209:
-					// @loc ergo_anim.hydro:1006
-					t0 = mem32[r_s0 + 4]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l8
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.le .L210
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jbe .L210
-					end
-					t0 = mem32[r_s0 + 4]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l8
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
 					.L210:
-					// @loc ergo_anim.hydro:1007
-					t0 = mem32[r_s0 + 8]
+					// @loc ergo_anim.hydro:1010
+					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l9
+					addr_stack @t1, frame.l7
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -13016,6 +12949,72 @@ contract _hydro_cb_186
 						ucomiss xmm0, xmm1
 						jbe .L211
 					end
+					t0 = mem32[r_s0]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l7
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L211:
+					// @loc ergo_anim.hydro:1011
+					t0 = mem32[r_s0 + 4]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l8
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.le .L212
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jbe .L212
+					end
+					t0 = mem32[r_s0 + 4]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l8
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L212:
+					// @loc ergo_anim.hydro:1012
+					t0 = mem32[r_s0 + 8]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l9
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.le .L213
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jbe .L213
+					end
 					t0 = mem32[r_s0 + 8]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -13028,12 +13027,12 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					.L211:
-					.L204:
+					.L213:
+					.L206:
 					r_s1:32 += 1
-					goto .L203
-					.L205:
-					// @loc ergo_anim.hydro:1009
+					goto .L205
+					.L207:
+					// @loc ergo_anim.hydro:1014
 					t0 := r_s3
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l4]
@@ -13047,7 +13046,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 8
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1010
+					// @loc ergo_anim.hydro:1015
 					t0 := r_s3
 					t0 += 16
 					mem64[stack + frame.e0] = t0
@@ -13062,15 +13061,15 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 8
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1011
+					// @loc ergo_anim.hydro:1016
 					r0 = 0
-					.L200:
+					.L202:
 				end
 				ret
 			end
 
-		// @hydro-local _f32_is_finite val f32 ergo_anim.hydro 1018 3 2 0 4 7
-		// @loc ergo_anim.hydro:1018
+		// @hydro-local _f32_is_finite val f32 ergo_anim.hydro 1023 3 2 0 4 7
+		// @loc ergo_anim.hydro:1023
 		align 4
 		_f32_is_finite:
 			do
@@ -13082,7 +13081,7 @@ contract _hydro_cb_186
 				elseif_arch x86
 					movd xmm2, @a0:32
 				end
-				// @loc ergo_anim.hydro:1019
+				// @loc ergo_anim.hydro:1024
 				if_arch aarch64
 					fmov s0, s2
 				elseif_arch x86
@@ -13114,12 +13113,12 @@ contract _hydro_cb_186
 					movzx @t0:32, r10b
 				end
 				r0 := t0
-				.L212:
+				.L214:
 				ret
 			end
 
-		// @hydro-local _vec3_is_finite vec const*three.Vec3 ergo_anim.hydro 1022 1 0 0 8 7
-		// @loc ergo_anim.hydro:1022
+		// @hydro-local _vec3_is_finite vec const*three.Vec3 ergo_anim.hydro 1027 1 0 0 8 7
+		// @loc ergo_anim.hydro:1027
 		align 4
 		_vec3_is_finite:
 			do
@@ -13129,7 +13128,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, locals(e0: u64), align 16
 					r_s0 := a0
-					// @loc ergo_anim.hydro:1023
+					// @loc ergo_anim.hydro:1028
 					t0 = mem32[r_s0]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -13170,7 +13169,7 @@ contract _hydro_cb_186
 						movzx @t0:32, r10b
 					end
 					if t0 == 0 then
-						goto .L215
+						goto .L217
 					end
 					t0 = mem32[r_s0 + 4]
 					mem64[stack + frame.e0] = t0
@@ -13211,9 +13210,9 @@ contract _hydro_cb_186
 						and r10b, r11b
 						movzx @t0:32, r10b
 					end
-					.L215:
+					.L217:
 					if t0 == 0 then
-						goto .L214
+						goto .L216
 					end
 					t0 = mem32[r_s0 + 8]
 					mem64[stack + frame.e0] = t0
@@ -13254,17 +13253,17 @@ contract _hydro_cb_186
 						and r10b, r11b
 						movzx @t0:32, r10b
 					end
-					.L214:
+					.L216:
 					r0 := t0
-					.L213:
+					.L215:
 				end
 				ret
 			end
 
-		// @hydro-local _rng_next_u64 state *u64 ergo_anim.hydro 1027 2 0 0 8 7
-		// @hydro-local _rng_next_u64 cur u64 ergo_anim.hydro 1028 2 3 0 8 6
-		// @hydro-local _rng_next_u64 mix u64 ergo_anim.hydro 1030 2 3 0 8 6
-		// @loc ergo_anim.hydro:1027
+		// @hydro-local _rng_next_u64 state *u64 ergo_anim.hydro 1032 2 0 0 8 7
+		// @hydro-local _rng_next_u64 cur u64 ergo_anim.hydro 1033 2 3 0 8 6
+		// @hydro-local _rng_next_u64 mix u64 ergo_anim.hydro 1035 2 3 0 8 6
+		// @loc ergo_anim.hydro:1032
 		align 4
 		_rng_next_u64:
 			do
@@ -13272,15 +13271,15 @@ contract _hydro_cb_186
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-				// @loc ergo_anim.hydro:1028
+				// @loc ergo_anim.hydro:1033
 				t0 = mem64[r_s5]
 				movi @t1, 11400714819323198485
 				t0 += t1
 				r_s8 := t0
-				// @loc ergo_anim.hydro:1029
+				// @loc ergo_anim.hydro:1034
 				t0 := r_s8
 				mem64[r_s5] = t0
-				// @loc ergo_anim.hydro:1030
+				// @loc ergo_anim.hydro:1035
 				t0 := r_s8
 				t0 >>= 30
 				t1 := t0
@@ -13289,7 +13288,7 @@ contract _hydro_cb_186
 				movi @t1, 13787848793156543929
 				t0 *= t1
 				r_s8 := t0
-				// @loc ergo_anim.hydro:1031
+				// @loc ergo_anim.hydro:1036
 				t0 := r_s8
 				t0 >>= 27
 				t1 := t0
@@ -13298,20 +13297,20 @@ contract _hydro_cb_186
 				movi @t1, 10723151780598845931
 				t0 *= t1
 				r_s8 := t0
-				// @loc ergo_anim.hydro:1032
+				// @loc ergo_anim.hydro:1037
 				t0 := r_s8
 				t0 >>= 31
 				t1 := t0
 				t0 := r_s8
 				t0 ~= t1
 				r0 := t0
-				.L216:
+				.L218:
 				ret
 			end
 
-		// @hydro-local _rng_unit_f32 state *u64 ergo_anim.hydro 1036 1 0 0 8 7
-		// @hydro-local _rng_unit_f32 mant u32 ergo_anim.hydro 1037 1 0 0 4 6
-		// @loc ergo_anim.hydro:1036
+		// @hydro-local _rng_unit_f32 state *u64 ergo_anim.hydro 1041 1 0 0 8 7
+		// @hydro-local _rng_unit_f32 mant u32 ergo_anim.hydro 1042 1 0 0 4 6
+		// @loc ergo_anim.hydro:1041
 		align 4
 		_rng_unit_f32:
 			do
@@ -13321,7 +13320,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, locals(e0: u64, e1: u64, e2: u64), align 16
 					r_s0 := a0
-					// @loc ergo_anim.hydro:1037
+					// @loc ergo_anim.hydro:1042
 					t0 = mem64[r_s0]
 					movi @t1, 11400714819323198485
 					t0 += t1
@@ -13352,11 +13351,11 @@ contract _hydro_cb_186
 					t1 := t0
 					t0 = mem64[stack + frame.e2]
 					t0 ~= t1
-					.L218:
+					.L220:
 					t0 >>= 40
 					t0:32 := t0:32
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1038
+					// @loc ergo_anim.hydro:1043
 					t0 := r_s0
 					if_arch aarch64
 						scvtf s0, @t0
@@ -13387,16 +13386,16 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r0 := t0
-					.L217:
+					.L219:
 				end
 				ret
 			end
 
-		// @hydro-local _rng_range_f32 state *u64 ergo_anim.hydro 1041 1 0 0 8 7
-		// @hydro-local _rng_range_f32 lo f32 ergo_anim.hydro 1041 1 1 0 4 7
-		// @hydro-local _rng_range_f32 hi f32 ergo_anim.hydro 1041 1 2 0 4 7
-		// @hydro-local _rng_range_f32 unit f32 ergo_anim.hydro 1042 1 3 0 4 6
-		// @loc ergo_anim.hydro:1041
+		// @hydro-local _rng_range_f32 state *u64 ergo_anim.hydro 1046 1 0 0 8 7
+		// @hydro-local _rng_range_f32 lo f32 ergo_anim.hydro 1046 1 1 0 4 7
+		// @hydro-local _rng_range_f32 hi f32 ergo_anim.hydro 1046 1 2 0 4 7
+		// @hydro-local _rng_range_f32 unit f32 ergo_anim.hydro 1047 1 3 0 4 6
+		// @loc ergo_anim.hydro:1046
 		align 4
 		_rng_range_f32:
 			do
@@ -13408,7 +13407,7 @@ contract _hydro_cb_186
 					r_s0 := a0
 					r_s1 := a1
 					r_s2 := a2
-					// @loc ergo_anim.hydro:1042
+					// @loc ergo_anim.hydro:1047
 					a0 := r_s0
 					invoke _rng_next_u64
 					t0 := r0
@@ -13442,9 +13441,9 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd @t0:32, xmm0
 					end
-					.L220:
+					.L222:
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1043
+					// @loc ergo_anim.hydro:1048
 					t0 := r_s2
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -13459,15 +13458,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L221
+						b.hi .L223
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L221
+						jb .L223
 					end
 					r0 := r_s1
-					goto .L219
-					.L221:
-					// @loc ergo_anim.hydro:1044
+					goto .L221
+					.L223:
+					// @loc ergo_anim.hydro:1049
 					movi @t0, 1065353216
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -13529,16 +13528,16 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r0 := t0
-					.L219:
+					.L221:
 				end
 				ret
 			end
 
-		// @hydro-local _wrap_angle_f32 rad f32 ergo_anim.hydro 1048 1 3 0 4 7
-		// @hydro-local _wrap_angle_f32 x f64 ergo_anim.hydro 1050 1 1 0 8 6
-		// @hydro-local _wrap_angle_f32 turn f64 ergo_anim.hydro 1051 1 2 0 8 6
-		// @hydro-local _wrap_angle_f32 step f64 ergo_anim.hydro 1052 1 0 0 8 6
-		// @loc ergo_anim.hydro:1048
+		// @hydro-local _wrap_angle_f32 rad f32 ergo_anim.hydro 1053 1 3 0 4 7
+		// @hydro-local _wrap_angle_f32 x f64 ergo_anim.hydro 1055 1 1 0 8 6
+		// @hydro-local _wrap_angle_f32 turn f64 ergo_anim.hydro 1056 1 2 0 8 6
+		// @hydro-local _wrap_angle_f32 step f64 ergo_anim.hydro 1057 1 0 0 8 6
+		// @loc ergo_anim.hydro:1053
 		align 4
 		_wrap_angle_f32:
 			do
@@ -13548,7 +13547,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 					r_s3 := a0
-					// @loc ergo_anim.hydro:1049
+					// @loc ergo_anim.hydro:1054
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -13587,10 +13586,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L223
+						b.lt .L225
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L223
+						jb .L225
 					end
 					t0 := r_s3
 					if_arch aarch64
@@ -13606,15 +13605,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L223
+						b.hi .L225
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L223
+						jb .L225
 					end
 					r0 := r_s3
-					goto .L222
-					.L223:
-					// @loc ergo_anim.hydro:1050
+					goto .L224
+					.L225:
+					// @loc ergo_anim.hydro:1055
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -13628,20 +13627,20 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L225
+						b.pl .L227
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L225
+						jbe .L227
 					end
 					t0 := r_s3
 					t1 = 1
 					t1 <<= 31
 					t0 ~= t1
 					t0:32 := t0:32
-					goto .L224
-					.L225:
+					goto .L226
+					.L227:
 					t0 := r_s3
-					.L224:
+					.L226:
 					if_arch aarch64
 						fmov s0, @t0:32
 						fcvt d0, s0
@@ -13652,14 +13651,14 @@ contract _hydro_cb_186
 						movq @t0, xmm0
 					end
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1051
+					// @loc ergo_anim.hydro:1056
 					movi @t0, 4618760256179416344
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1052
+					// @loc ergo_anim.hydro:1057
 					t0 := r_s2
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1053
-					.L226:
+					// @loc ergo_anim.hydro:1058
+					.L228:
 					t0 := r_s0
 					if_arch aarch64
 						fmov d0, @t0
@@ -13674,10 +13673,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp d0, d1
-						b.hi .L227
+						b.hi .L229
 					elseif_arch x86
 						ucomisd xmm1, xmm0
-						jb .L227
+						jb .L229
 					end
 					t0 := r_s0
 					if_arch aarch64
@@ -13702,10 +13701,10 @@ contract _hydro_cb_186
 						movq @t0, xmm0
 					end
 					r_s0 := t0
-					goto .L226
-					.L227:
-					// @loc ergo_anim.hydro:1054
-					.L228:
+					goto .L228
+					.L229:
+					// @loc ergo_anim.hydro:1059
+					.L230:
 					t0 := r_s0
 					if_arch aarch64
 						fmov d0, @t0
@@ -13720,12 +13719,12 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp d0, d1
-						b.le .L229
+						b.le .L231
 					elseif_arch x86
 						ucomisd xmm0, xmm1
-						jbe .L229
+						jbe .L231
 					end
-					// @loc ergo_anim.hydro:1055
+					// @loc ergo_anim.hydro:1060
 					t0 := r_s0
 					if_arch aarch64
 						fmov d0, @t0
@@ -13749,7 +13748,7 @@ contract _hydro_cb_186
 						movq @t0, xmm0
 					end
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1056
+					// @loc ergo_anim.hydro:1061
 					t0 := r_s1
 					if_arch aarch64
 						fmov d0, @t0
@@ -13764,10 +13763,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp d0, d1
-						b.lt .L230
+						b.lt .L232
 					elseif_arch x86
 						ucomisd xmm0, xmm1
-						jb .L230
+						jb .L232
 					end
 					t0 := r_s1
 					if_arch aarch64
@@ -13792,10 +13791,10 @@ contract _hydro_cb_186
 						movq @t0, xmm0
 					end
 					r_s1 := t0
-					.L230:
-					goto .L228
-					.L229:
-					// @loc ergo_anim.hydro:1058
+					.L232:
+					goto .L230
+					.L231:
+					// @loc ergo_anim.hydro:1063
 					t0 := r_s1
 					if_arch aarch64
 						fmov d0, @t0
@@ -13810,10 +13809,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp d0, d1
-						b.le .L231
+						b.le .L233
 					elseif_arch x86
 						ucomisd xmm0, xmm1
-						jbe .L231
+						jbe .L233
 					end
 					t0 := r_s1
 					if_arch aarch64
@@ -13838,8 +13837,8 @@ contract _hydro_cb_186
 						movq @t0, xmm0
 					end
 					r_s1 := t0
-					.L231:
-					// @loc ergo_anim.hydro:1059
+					.L233:
+					// @loc ergo_anim.hydro:1064
 					t0 := r_s3
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -13853,18 +13852,18 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L232
+						b.pl .L234
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L232
+						jbe .L234
 					end
 					t0 := r_s1
 					t1 = 1
 					t1 <<= 63
 					t0 ~= t1
 					r_s1 := t0
-					.L232:
-					// @loc ergo_anim.hydro:1060
+					.L234:
+					// @loc ergo_anim.hydro:1065
 					t0 := r_s1
 					if_arch aarch64
 						fmov d0, @t0
@@ -13876,13 +13875,13 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r0 := t0
-					.L222:
+					.L224:
 				end
 				ret
 			end
 
-		// @hydro-local _particle_sys_valid sys const*ParticleSystem ergo_anim.hydro 1063 2 0 0 8 7
-		// @loc ergo_anim.hydro:1063
+		// @hydro-local _particle_sys_valid sys const*ParticleSystem ergo_anim.hydro 1068 2 0 0 8 7
+		// @loc ergo_anim.hydro:1068
 		align 4
 		_particle_sys_valid:
 			do
@@ -13890,40 +13889,40 @@ contract _hydro_cb_186
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0
-				// @loc ergo_anim.hydro:1064
+				// @loc ergo_anim.hydro:1069
 				if r_s5 == 0 then
 					r0 = 0
-					goto .L233
+					goto .L235
 				end
-				// @loc ergo_anim.hydro:1065
+				// @loc ergo_anim.hydro:1070
 				t0 = mem32[r_s5 + 12]
 				t1 = mem32[r_s5 + 8]
 				if t0 >u t1 then
 					r0 = 0
-					goto .L233
+					goto .L235
 				end
-				// @loc ergo_anim.hydro:1066
+				// @loc ergo_anim.hydro:1071
 				t0 = mem32[r_s5 + 8]
 				if t0 <=u 0 then
-					goto .L234
+					goto .L236
 				end
 				t0 = mem64[r_s5]
 				if t0 ~= 0 then
-					goto .L234
+					goto .L236
 				end
 				r0 = 0
-				goto .L233
-				.L234:
-				// @loc ergo_anim.hydro:1067
+				goto .L235
+				.L236:
+				// @loc ergo_anim.hydro:1072
 				r0 = 1
-				.L233:
+				.L235:
 				ret
 			end
 
-		// @hydro-local _particle_renderable pt const*Particle ergo_anim.hydro 1070 1 0 0 8 7
-		// @hydro-local _particle_renderable width f32 ergo_anim.hydro 1074 1 1 0 4 6
-		// @hydro-local _particle_renderable radius f32 ergo_anim.hydro 1076 1 2 0 4 6
-		// @loc ergo_anim.hydro:1070
+		// @hydro-local _particle_renderable pt const*Particle ergo_anim.hydro 1075 1 0 0 8 7
+		// @hydro-local _particle_renderable width f32 ergo_anim.hydro 1079 1 1 0 4 6
+		// @hydro-local _particle_renderable radius f32 ergo_anim.hydro 1081 1 2 0 4 6
+		// @loc ergo_anim.hydro:1075
 		align 4
 		_particle_renderable:
 			do
@@ -13933,7 +13932,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
 					r_s0 := a0
-					// @loc ergo_anim.hydro:1071
+					// @loc ergo_anim.hydro:1076
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = mem32[t0]
@@ -13962,11 +13961,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L237
+						b.ne .L239
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L237
-						jne .L237
+						jp .L239
+						jne .L239
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 4]
@@ -13995,11 +13994,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L237
+						b.ne .L239
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L237
-						jne .L237
+						jp .L239
+						jne .L239
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 8]
@@ -14028,11 +14027,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L237
+						b.ne .L239
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L237
-						jne .L237
+						jp .L239
+						jne .L239
 					end
 					t0 = mem32[r_s0 + 48]
 					mem64[stack + frame.e0] = t0
@@ -14060,125 +14059,19 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.eq .L236
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L238
-						je .L236
-						.L238:
-					end
-					.L237:
-					r0 = 0
-					goto .L235
-					.L236:
-					// @loc ergo_anim.hydro:1072
-					t0 = mem32[r_s0 + 12]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L240
+						b.eq .L238
 					elseif_arch x86
 						ucomiss xmm0, xmm1
 						jp .L240
-						jne .L240
+						je .L238
+						.L240:
 					end
-					t0 = mem32[r_s0 + 28]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L240
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L240
-						jne .L240
-					end
-					t0 = mem32[r_s0 + 12]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.mi .L240
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						ja .L240
-					end
-					t0 = mem32[r_s0 + 12]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					t0 = mem32[r_s0 + 28]
-					if_arch aarch64
-						fmov s1, @t0:32
-					elseif_arch x86
-						movd xmm1, @t0:32
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.lt .L239
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jb .L239
-					end
-					.L240:
-					r0 = 0
-					goto .L235
 					.L239:
-					// @loc ergo_anim.hydro:1073
-					t0 = mem32[r_s0 + 32]
+					r0 = 0
+					goto .L237
+					.L238:
+					// @loc ergo_anim.hydro:1077
+					t0 = mem32[r_s0 + 12]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -14210,7 +14103,7 @@ contract _hydro_cb_186
 						jp .L242
 						jne .L242
 					end
-					t0 = mem32[r_s0 + 36]
+					t0 = mem32[r_s0 + 28]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -14242,7 +14135,7 @@ contract _hydro_cb_186
 						jp .L242
 						jne .L242
 					end
-					t0 = mem32[r_s0 + 32]
+					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -14260,6 +14153,112 @@ contract _hydro_cb_186
 						ucomiss xmm1, xmm0
 						ja .L242
 					end
+					t0 = mem32[r_s0 + 12]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					t0 = mem32[r_s0 + 28]
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.lt .L241
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jb .L241
+					end
+					.L242:
+					r0 = 0
+					goto .L237
+					.L241:
+					// @loc ergo_anim.hydro:1078
+					t0 = mem32[r_s0 + 32]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L244
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L244
+						jne .L244
+					end
+					t0 = mem32[r_s0 + 36]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L244
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L244
+						jne .L244
+					end
+					t0 = mem32[r_s0 + 32]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.mi .L244
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						ja .L244
+					end
 					t0 = mem32[r_s0 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -14273,19 +14272,19 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L241
+						b.pl .L243
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L241
+						jbe .L243
 					end
-					.L242:
+					.L244:
 					r0 = 0
-					goto .L235
-					.L241:
-					// @loc ergo_anim.hydro:1074
+					goto .L237
+					.L243:
+					// @loc ergo_anim.hydro:1079
 					t0 = mem32[r_s0 + 32]
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1075
+					// @loc ergo_anim.hydro:1080
 					t0 = mem32[r_s0 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -14300,15 +14299,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L243
+						b.le .L245
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L243
+						jbe .L245
 					end
 					t0 = mem32[r_s0 + 36]
 					r_s1 := t0
-					.L243:
-					// @loc ergo_anim.hydro:1076
+					.L245:
+					// @loc ergo_anim.hydro:1081
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -14332,101 +14331,9 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1077
+					// @loc ergo_anim.hydro:1082
 					t0 := r_s0
 					t0 = mem32[t0]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L247
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L247
-					end
-					t0 = mem64[stack + frame.e0]
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					goto .L246
-					.L247:
-					t0 = mem64[stack + frame.e0]
-					.L246:
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					t0 := r_s2
-					if_arch aarch64
-						fmov s1, @t0:32
-					elseif_arch x86
-						movd xmm1, @t0:32
-					end
-					if_arch aarch64
-						fadd s0, s0, s1
-					elseif_arch x86
-						addss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov @t0:32, s0
-					elseif_arch x86
-						movd @t0:32, xmm0
-					end
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov @t0:32, s0
-					elseif_arch x86
-						movd @t0:32, xmm0
-					end
-					t1 = 0
-					if_arch aarch64
-						fmov s0, @t0:32
-						fmov s1, @t1:32
-						fcmp s0, s1
-						cset @t0:32, eq
-					elseif_arch x86
-						movd xmm0, @t0:32
-						movd xmm1, @t1:32
-						ucomiss xmm0, xmm1
-						sete r10b
-						setnp r11b
-						and r10b, r11b
-						movzx @t0:32, r10b
-					end
-					if t0 == 0 then
-						goto .L245
-					end
-					t0 := r_s0
-					t0 = mem32[t0 + 4]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -14514,12 +14421,11 @@ contract _hydro_cb_186
 						and r10b, r11b
 						movzx @t0:32, r10b
 					end
-					.L245:
 					if t0 == 0 then
-						goto .L244
+						goto .L247
 					end
 					t0 := r_s0
-					t0 = mem32[t0 + 8]
+					t0 = mem32[t0 + 4]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -14607,17 +14513,110 @@ contract _hydro_cb_186
 						and r10b, r11b
 						movzx @t0:32, r10b
 					end
-					.L244:
+					.L247:
+					if t0 == 0 then
+						goto .L246
+					end
+					t0 := r_s0
+					t0 = mem32[t0 + 8]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L253
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L253
+					end
+					t0 = mem64[stack + frame.e0]
+					t1 = 1
+					t1 <<= 31
+					t0 ~= t1
+					t0:32 := t0:32
+					goto .L252
+					.L253:
+					t0 = mem64[stack + frame.e0]
+					.L252:
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					t0 := r_s2
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fadd s0, s0, s1
+					elseif_arch x86
+						addss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					t1 = 0
+					if_arch aarch64
+						fmov s0, @t0:32
+						fmov s1, @t1:32
+						fcmp s0, s1
+						cset @t0:32, eq
+					elseif_arch x86
+						movd xmm0, @t0:32
+						movd xmm1, @t1:32
+						ucomiss xmm0, xmm1
+						sete r10b
+						setnp r11b
+						and r10b, r11b
+						movzx @t0:32, r10b
+					end
+					.L246:
 					r0 := t0
-					.L235:
+					.L237:
 				end
 				ret
 			end
 
-		// @hydro-local _particles_renderable sys const*ParticleSystem ergo_anim.hydro 1082 1 2 0 8 7
-		// @hydro-local _particles_renderable ps *Particle ergo_anim.hydro 1083 1 1 0 8 6
-		// @hydro-local _particles_renderable i u32 ergo_anim.hydro 1084 1 0 0 4 4
-		// @loc ergo_anim.hydro:1082
+		// @hydro-local _particles_renderable sys const*ParticleSystem ergo_anim.hydro 1087 1 2 0 8 7
+		// @hydro-local _particles_renderable ps *Particle ergo_anim.hydro 1088 1 1 0 8 6
+		// @hydro-local _particles_renderable i u32 ergo_anim.hydro 1089 1 0 0 4 4
+		// @loc ergo_anim.hydro:1087
 		align 4
 		_particles_renderable:
 			do
@@ -14627,20 +14626,20 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 					r_s2 := a0
-					// @loc ergo_anim.hydro:1083
+					// @loc ergo_anim.hydro:1088
 					t0 = mem64[r_s2]
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1084
+					// @loc ergo_anim.hydro:1089
 					t0 = 0
 					r_s0 := t0
 					t0 = mem32[r_s2 + 12]
 					mem64[stack + frame.e0] = t0
-					.L253:
+					.L255:
 					t1 = mem64[stack + frame.e0]
 					if r_s0 >=u t1 then
-						goto .L255
+						goto .L257
 					end
-					// @loc ergo_anim.hydro:1085
+					// @loc ergo_anim.hydro:1090
 					t0 := r_s0
 					t0 <<= 6
 					t1 := r_s1
@@ -14649,24 +14648,24 @@ contract _hydro_cb_186
 					invoke _particle_renderable
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L256
+						goto .L258
 					end
 					r0 = 0
-					goto .L252
+					goto .L254
+					.L258:
 					.L256:
-					.L254:
 					r_s0:32 += 1
-					goto .L253
-					.L255:
-					// @loc ergo_anim.hydro:1087
+					goto .L255
+					.L257:
+					// @loc ergo_anim.hydro:1092
 					r0 = 1
-					.L252:
+					.L254:
 				end
 				ret
 			end
 
-		// @hydro-local _particle_emitter_valid em const*ParticleEmitter ergo_anim.hydro 1090 1 0 0 8 7
-		// @loc ergo_anim.hydro:1090
+		// @hydro-local _particle_emitter_valid em const*ParticleEmitter ergo_anim.hydro 1095 1 0 0 8 7
+		// @loc ergo_anim.hydro:1095
 		align 4
 		_particle_emitter_valid:
 			do
@@ -14676,12 +14675,12 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0
 				frame save abi.lr, abi.s0, locals(e0: u64, e1: u64), align 16
 					r_s0 := a0
-					// @loc ergo_anim.hydro:1091
+					// @loc ergo_anim.hydro:1096
 					if r_s0 == 0 then
 						r0 = 0
-						goto .L257
+						goto .L259
 					end
-					// @loc ergo_anim.hydro:1092
+					// @loc ergo_anim.hydro:1097
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = mem32[t0]
@@ -14710,11 +14709,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L259
+						b.ne .L261
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L259
-						jne .L259
+						jp .L261
+						jne .L261
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 4]
@@ -14743,11 +14742,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L259
+						b.ne .L261
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L259
-						jne .L259
+						jp .L261
+						jne .L261
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 8]
@@ -14776,11 +14775,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L259
+						b.ne .L261
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L259
-						jne .L259
+						jp .L261
+						jne .L261
 					end
 					t0 := r_s0
 					t0 += 12
@@ -14811,11 +14810,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L260
+						b.ne .L262
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L260
-						jne .L260
+						jp .L262
+						jne .L262
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 4]
@@ -14844,11 +14843,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L260
+						b.ne .L262
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L260
-						jne .L260
+						jp .L262
+						jne .L262
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 8]
@@ -14877,19 +14876,19 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.eq .L258
+						b.eq .L260
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L261
-						je .L258
-						.L261:
+						jp .L263
+						je .L260
+						.L263:
 					end
-					.L260:
-					.L259:
+					.L262:
+					.L261:
 					r0 = 0
-					goto .L257
-					.L258:
-					// @loc ergo_anim.hydro:1093
+					goto .L259
+					.L260:
+					// @loc ergo_anim.hydro:1098
 					t0 := r_s0
 					t0 += 24
 					mem64[stack + frame.e0] = t0
@@ -14919,11 +14918,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L263
+						b.ne .L265
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L263
-						jne .L263
+						jp .L265
+						jne .L265
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 4]
@@ -14952,11 +14951,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L263
+						b.ne .L265
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L263
-						jne .L263
+						jp .L265
+						jne .L265
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 8]
@@ -14985,11 +14984,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L263
+						b.ne .L265
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L263
-						jne .L263
+						jp .L265
+						jne .L265
 					end
 					t0 := r_s0
 					t0 += 36
@@ -15020,11 +15019,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L264
+						b.ne .L266
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L264
-						jne .L264
+						jp .L266
+						jne .L266
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 4]
@@ -15053,11 +15052,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L264
+						b.ne .L266
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L264
-						jne .L264
+						jp .L266
+						jne .L266
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 8]
@@ -15086,124 +15085,19 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.eq .L262
+						b.eq .L264
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L265
-						je .L262
-						.L265:
+						jp .L267
+						je .L264
+						.L267:
 					end
-					.L264:
-					.L263:
-					r0 = 0
-					goto .L257
-					.L262:
-					// @loc ergo_anim.hydro:1094
-					t0 := r_s0
-					t0 += 12
-					t0 = mem32[t0]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.mi .L267
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						ja .L267
-					end
-					t0 := r_s0
-					t0 += 12
-					t0 = mem32[t0 + 4]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.mi .L267
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						ja .L267
-					end
-					t0 := r_s0
-					t0 += 12
-					t0 = mem32[t0 + 8]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L266
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L266
-					end
-					.L267:
-					r0 = 0
-					goto .L257
 					.L266:
-					// @loc ergo_anim.hydro:1095
-					t0 := r_s0
-					t0 = mem32[t0]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L271
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L271
-					end
-					t0 = mem64[stack + frame.e0]
-					t1 = 1
-					t1 <<= 31
-					t0 ~= t1
-					t0:32 := t0:32
-					goto .L270
-					.L271:
-					t0 = mem64[stack + frame.e0]
-					.L270:
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
+					.L265:
+					r0 = 0
+					goto .L259
+					.L264:
+					// @loc ergo_anim.hydro:1099
 					t0 := r_s0
 					t0 += 12
 					t0 = mem32[t0]
@@ -15213,32 +15107,24 @@ contract _hydro_cb_186
 						movd xmm0, @t0:32
 					end
 					if_arch aarch64
-						fadd s0, s0, s2
+						fmov s1, wzr
 					elseif_arch x86
-						addss xmm0, xmm2
+						xorps xmm1, xmm1
 					end
 					if_arch aarch64
-						fmov @t0:32, s0
+						fcmp s0, s1
+						b.mi .L269
 					elseif_arch x86
-						movd @t0:32, xmm0
+						ucomiss xmm1, xmm0
+						ja .L269
 					end
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
+					t0 := r_s0
+					t0 += 12
+					t0 = mem32[t0 + 4]
 					if_arch aarch64
-						ldr s0, [@t1]
+						fmov s0, @t0:32
 					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
+						movd xmm0, @t0:32
 					end
 					if_arch aarch64
 						fmov s1, wzr
@@ -15247,14 +15133,38 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L269
+						b.mi .L269
 					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L269
-						jne .L269
+						ucomiss xmm1, xmm0
+						ja .L269
 					end
 					t0 := r_s0
-					t0 = mem32[t0 + 4]
+					t0 += 12
+					t0 = mem32[t0 + 8]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L268
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L268
+					end
+					.L269:
+					r0 = 0
+					goto .L259
+					.L268:
+					// @loc ergo_anim.hydro:1100
+					t0 := r_s0
+					t0 = mem32[t0]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -15295,6 +15205,95 @@ contract _hydro_cb_186
 					end
 					t0 := r_s0
 					t0 += 12
+					t0 = mem32[t0]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L271
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L271
+						jne .L271
+					end
+					t0 := r_s0
+					t0 = mem32[t0 + 4]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L275
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L275
+					end
+					t0 = mem64[stack + frame.e0]
+					t1 = 1
+					t1 <<= 31
+					t0 ~= t1
+					t0:32 := t0:32
+					goto .L274
+					.L275:
+					t0 = mem64[stack + frame.e0]
+					.L274:
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					t0 := r_s0
+					t0 += 12
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -15336,11 +15335,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L269
+						b.ne .L271
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L269
-						jne .L269
+						jp .L271
+						jne .L271
 					end
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
@@ -15358,20 +15357,20 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L275
+						b.pl .L277
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L275
+						jbe .L277
 					end
 					t0 = mem64[stack + frame.e0]
 					t1 = 1
 					t1 <<= 31
 					t0 ~= t1
 					t0:32 := t0:32
-					goto .L274
-					.L275:
+					goto .L276
+					.L277:
 					t0 = mem64[stack + frame.e0]
-					.L274:
+					.L276:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -15425,19 +15424,19 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.eq .L268
+						b.eq .L270
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L276
-						je .L268
-						.L276:
+						jp .L278
+						je .L270
+						.L278:
 					end
-					.L269:
-					// @loc ergo_anim.hydro:1097
+					.L271:
+					// @loc ergo_anim.hydro:1102
 					r0 = 0
-					goto .L257
-					.L268:
-					// @loc ergo_anim.hydro:1098
+					goto .L259
+					.L270:
+					// @loc ergo_anim.hydro:1103
 					t0 := r_s0
 					t0 += 36
 					t0 = mem32[t0]
@@ -15473,10 +15472,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.mi .L278
+						b.mi .L280
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						ja .L278
+						ja .L280
 					end
 					t0 := r_s0
 					t0 += 36
@@ -15513,10 +15512,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.mi .L278
+						b.mi .L280
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						ja .L278
+						ja .L280
 					end
 					t0 := r_s0
 					t0 += 36
@@ -15553,86 +15552,86 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L277
+						b.pl .L279
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L277
-					end
-					.L278:
-					r0 = 0
-					goto .L257
-					.L277:
-					// @loc ergo_anim.hydro:1099
-					t0 = mem32[r_s0 + 48]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L280
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L280
-						jne .L280
-					end
-					t0 = mem32[r_s0 + 52]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.eq .L279
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L281
-						je .L279
-						.L281:
+						jbe .L279
 					end
 					.L280:
 					r0 = 0
-					goto .L257
+					goto .L259
 					.L279:
-					// @loc ergo_anim.hydro:1100
+					// @loc ergo_anim.hydro:1104
+					t0 = mem32[r_s0 + 48]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L282
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L282
+						jne .L282
+					end
+					t0 = mem32[r_s0 + 52]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.eq .L281
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L283
+						je .L281
+						.L283:
+					end
+					.L282:
+					r0 = 0
+					goto .L259
+					.L281:
+					// @loc ergo_anim.hydro:1105
 					t0 = mem32[r_s0 + 48]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -15646,10 +15645,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ls .L283
+						b.ls .L285
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jae .L283
+						jae .L285
 					end
 					t0 = mem32[r_s0 + 52]
 					if_arch aarch64
@@ -15665,86 +15664,86 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L282
+						b.pl .L284
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L282
-					end
-					.L283:
-					r0 = 0
-					goto .L257
-					.L282:
-					// @loc ergo_anim.hydro:1101
-					t0 = mem32[r_s0 + 56]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L285
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L285
-						jne .L285
-					end
-					t0 = mem32[r_s0 + 60]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.eq .L284
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L286
-						je .L284
-						.L286:
+						jbe .L284
 					end
 					.L285:
 					r0 = 0
-					goto .L257
+					goto .L259
 					.L284:
-					// @loc ergo_anim.hydro:1102
+					// @loc ergo_anim.hydro:1106
+					t0 = mem32[r_s0 + 56]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L287
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L287
+						jne .L287
+					end
+					t0 = mem32[r_s0 + 60]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.eq .L286
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L288
+						je .L286
+						.L288:
+					end
+					.L287:
+					r0 = 0
+					goto .L259
+					.L286:
+					// @loc ergo_anim.hydro:1107
 					t0 = mem32[r_s0 + 56]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -15758,10 +15757,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.mi .L288
+						b.mi .L290
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						ja .L288
+						ja .L290
 					end
 					t0 = mem32[r_s0 + 60]
 					if_arch aarch64
@@ -15773,94 +15772,6 @@ contract _hydro_cb_186
 						fmov s1, wzr
 					elseif_arch x86
 						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L287
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L287
-					end
-					.L288:
-					r0 = 0
-					goto .L257
-					.L287:
-					// @loc ergo_anim.hydro:1103
-					t0 = mem32[r_s0 + 72]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L290
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L290
-						jne .L290
-					end
-					t0 = mem32[r_s0 + 76]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L290
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L290
-						jne .L290
-					end
-					t0 = mem32[r_s0 + 76]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					t0 = mem32[r_s0 + 72]
-					if_arch aarch64
-						fmov s1, @t0:32
-					elseif_arch x86
-						movd xmm1, @t0:32
 					end
 					if_arch aarch64
 						fcmp s0, s1
@@ -15871,10 +15782,10 @@ contract _hydro_cb_186
 					end
 					.L290:
 					r0 = 0
-					goto .L257
+					goto .L259
 					.L289:
-					// @loc ergo_anim.hydro:1104
-					t0 = mem32[r_s0 + 80]
+					// @loc ergo_anim.hydro:1108
+					t0 = mem32[r_s0 + 72]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -15906,7 +15817,7 @@ contract _hydro_cb_186
 						jp .L292
 						jne .L292
 					end
-					t0 = mem32[r_s0 + 84]
+					t0 = mem32[r_s0 + 76]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -15938,13 +15849,13 @@ contract _hydro_cb_186
 						jp .L292
 						jne .L292
 					end
-					t0 = mem32[r_s0 + 84]
+					t0 = mem32[r_s0 + 76]
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					t0 = mem32[r_s0 + 80]
+					t0 = mem32[r_s0 + 72]
 					if_arch aarch64
 						fmov s1, @t0:32
 					elseif_arch x86
@@ -15959,10 +15870,10 @@ contract _hydro_cb_186
 					end
 					.L292:
 					r0 = 0
-					goto .L257
+					goto .L259
 					.L291:
-					// @loc ergo_anim.hydro:1105
-					t0 = mem32[r_s0 + 88]
+					// @loc ergo_anim.hydro:1109
+					t0 = mem32[r_s0 + 80]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -15994,16 +15905,49 @@ contract _hydro_cb_186
 						jp .L294
 						jne .L294
 					end
-					t0 = mem32[r_s0 + 88]
+					t0 = mem32[r_s0 + 84]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
 					if_arch aarch64
-						fmov s0, @t0:32
+						ldr s0, [@t1]
 					elseif_arch x86
-						movd xmm0, @t0:32
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
 					end
 					if_arch aarch64
 						fmov s1, wzr
 					elseif_arch x86
 						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L294
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L294
+						jne .L294
+					end
+					t0 = mem32[r_s0 + 84]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					t0 = mem32[r_s0 + 80]
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
 					end
 					if_arch aarch64
 						fcmp s0, s1
@@ -16014,10 +15958,10 @@ contract _hydro_cb_186
 					end
 					.L294:
 					r0 = 0
-					goto .L257
+					goto .L259
 					.L293:
-					// @loc ergo_anim.hydro:1106
-					t0 = mem32[r_s0 + 92]
+					// @loc ergo_anim.hydro:1110
+					t0 = mem32[r_s0 + 88]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -16049,7 +15993,7 @@ contract _hydro_cb_186
 						jp .L296
 						jne .L296
 					end
-					t0 = mem32[r_s0 + 92]
+					t0 = mem32[r_s0 + 88]
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -16069,19 +16013,74 @@ contract _hydro_cb_186
 					end
 					.L296:
 					r0 = 0
-					goto .L257
+					goto .L259
 					.L295:
-					// @loc ergo_anim.hydro:1107
+					// @loc ergo_anim.hydro:1111
+					t0 = mem32[r_s0 + 92]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L298
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L298
+						jne .L298
+					end
+					t0 = mem32[r_s0 + 92]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L297
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L297
+					end
+					.L298:
+					r0 = 0
+					goto .L259
+					.L297:
+					// @loc ergo_anim.hydro:1112
 					r0 = 1
-					.L257:
+					.L259:
 				end
 				ret
 			end
 
-		// @hydro-local _particle_next_id sys *ParticleSystem ergo_anim.hydro 1110 2 0 0 8 7
-		// @hydro-local _particle_next_id pid u32 ergo_anim.hydro 1111 2 3 0 4 6
-		// @hydro-local _particle_next_id nxt u32 ergo_anim.hydro 1113 2 2 0 4 6
-		// @loc ergo_anim.hydro:1110
+		// @hydro-local _particle_next_id sys *ParticleSystem ergo_anim.hydro 1115 2 0 0 8 7
+		// @hydro-local _particle_next_id pid u32 ergo_anim.hydro 1116 2 3 0 4 6
+		// @hydro-local _particle_next_id nxt u32 ergo_anim.hydro 1118 2 2 0 4 6
+		// @loc ergo_anim.hydro:1115
 		align 4
 		_particle_next_id:
 			do
@@ -16089,33 +16088,33 @@ contract _hydro_cb_186
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-				// @loc ergo_anim.hydro:1111
+				// @loc ergo_anim.hydro:1116
 				t0 = mem32[r_s5 + 40]
 				r_s8 := t0
-				// @loc ergo_anim.hydro:1112
+				// @loc ergo_anim.hydro:1117
 				if r_s8 == 0 then
 					r_s8 = 1
 				end
-				// @loc ergo_anim.hydro:1113
+				// @loc ergo_anim.hydro:1118
 				t0 := r_s8
 				t0:32 += 1
 				r_s7 := t0
-				// @loc ergo_anim.hydro:1114
+				// @loc ergo_anim.hydro:1119
 				if r_s7 == 0 then
 					r_s7 = 1
 				end
-				// @loc ergo_anim.hydro:1115
+				// @loc ergo_anim.hydro:1120
 				t0 := r_s7
 				mem32[r_s5 + 40] = t0
-				// @loc ergo_anim.hydro:1116
+				// @loc ergo_anim.hydro:1121
 				r0 := r_s8
-				.L297:
+				.L299:
 				ret
 			end
 
-		// @hydro-local _particle_life_t pt const*Particle ergo_anim.hydro 1119 1 0 0 8 7
-		// @hydro-local _particle_life_t frac f32 ergo_anim.hydro 1121 1 1 0 4 6
-		// @loc ergo_anim.hydro:1119
+		// @hydro-local _particle_life_t pt const*Particle ergo_anim.hydro 1124 1 0 0 8 7
+		// @hydro-local _particle_life_t frac f32 ergo_anim.hydro 1126 1 1 0 4 6
+		// @loc ergo_anim.hydro:1124
 		align 4
 		_particle_life_t:
 			do
@@ -16125,7 +16124,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0, r_s1 @ abi.s1
 				frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 					r_s0 := a0
-					// @loc ergo_anim.hydro:1120
+					// @loc ergo_anim.hydro:1125
 					t0 = mem32[r_s0 + 28]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -16152,11 +16151,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L300
+						b.ne .L302
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L300
-						jne .L300
+						jp .L302
+						jne .L302
 					end
 					t0 = mem32[r_s0 + 28]
 					if_arch aarch64
@@ -16171,17 +16170,17 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L299
+						b.hi .L301
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L299
+						jb .L301
 					end
-					.L300:
+					.L302:
 					movi @t0, 1065353216
 					r0 := t0
-					goto .L298
-					.L299:
-					// @loc ergo_anim.hydro:1121
+					goto .L300
+					.L301:
+					// @loc ergo_anim.hydro:1126
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -16205,7 +16204,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1122
+					// @loc ergo_anim.hydro:1127
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -16230,11 +16229,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L302
+						b.ne .L304
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L302
-						jne .L302
+						jp .L304
+						jne .L304
 					end
 					t0 := r_s1
 					if_arch aarch64
@@ -16249,16 +16248,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L301
+						b.hi .L303
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L301
+						jb .L303
 					end
-					.L302:
+					.L304:
 					r0 = 0
-					goto .L298
-					.L301:
-					// @loc ergo_anim.hydro:1123
+					goto .L300
+					.L303:
+					// @loc ergo_anim.hydro:1128
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -16273,26 +16272,26 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L303
+						b.lt .L305
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L303
+						jb .L305
 					end
 					movi @t0, 1065353216
 					r0 := t0
-					goto .L298
-					.L303:
-					// @loc ergo_anim.hydro:1124
+					goto .L300
+					.L305:
+					// @loc ergo_anim.hydro:1129
 					r0 := r_s1
-					.L298:
+					.L300:
 				end
 				ret
 			end
 
-		// @hydro-local _particle_size_at pt const*Particle ergo_anim.hydro 1127 1 0 0 8 7
-		// @hydro-local _particle_size_at frac f32 ergo_anim.hydro 1127 1 2 0 4 7
-		// @hydro-local _particle_size_at width f32 ergo_anim.hydro 1128 1 1 0 4 6
-		// @loc ergo_anim.hydro:1127
+		// @hydro-local _particle_size_at pt const*Particle ergo_anim.hydro 1132 1 0 0 8 7
+		// @hydro-local _particle_size_at frac f32 ergo_anim.hydro 1132 1 2 0 4 7
+		// @hydro-local _particle_size_at width f32 ergo_anim.hydro 1133 1 1 0 4 6
+		// @loc ergo_anim.hydro:1132
 		align 4
 		_particle_size_at:
 			do
@@ -16303,7 +16302,7 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 					r_s0 := a0
 					r_s2 := a1
-					// @loc ergo_anim.hydro:1128
+					// @loc ergo_anim.hydro:1133
 					t0 = mem32[r_s0 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -16349,7 +16348,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1129
+					// @loc ergo_anim.hydro:1134
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -16374,11 +16373,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L306
+						b.ne .L308
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L306
-						jne .L306
+						jp .L308
+						jne .L308
 					end
 					t0 := r_s1
 					if_arch aarch64
@@ -16393,30 +16392,30 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L305
+						b.pl .L307
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L305
+						jbe .L307
 					end
-					.L306:
+					.L308:
 					r0 = 0
-					goto .L304
-					.L305:
-					// @loc ergo_anim.hydro:1130
+					goto .L306
+					.L307:
+					// @loc ergo_anim.hydro:1135
 					r0 := r_s1
-					.L304:
+					.L306:
 				end
 				ret
 			end
 
-		// @hydro-local _particle_lerp_chan c0 u32 ergo_anim.hydro 1133 1 0 0 4 7
-		// @hydro-local _particle_lerp_chan c1 u32 ergo_anim.hydro 1133 2 1 0 4 7
-		// @hydro-local _particle_lerp_chan shift u32 ergo_anim.hydro 1133 2 2 0 4 7
-		// @hydro-local _particle_lerp_chan frac f32 ergo_anim.hydro 1133 3 4 0 4 7
-		// @hydro-local _particle_lerp_chan lo f32 ergo_anim.hydro 1134 3 3 0 4 6
-		// @hydro-local _particle_lerp_chan hi f32 ergo_anim.hydro 1135 3 5 0 4 6
-		// @hydro-local _particle_lerp_chan out f32 ergo_anim.hydro 1136 3 2 0 4 6
-		// @loc ergo_anim.hydro:1133
+		// @hydro-local _particle_lerp_chan c0 u32 ergo_anim.hydro 1138 1 0 0 4 7
+		// @hydro-local _particle_lerp_chan c1 u32 ergo_anim.hydro 1138 2 1 0 4 7
+		// @hydro-local _particle_lerp_chan shift u32 ergo_anim.hydro 1138 2 2 0 4 7
+		// @hydro-local _particle_lerp_chan frac f32 ergo_anim.hydro 1138 3 4 0 4 7
+		// @hydro-local _particle_lerp_chan lo f32 ergo_anim.hydro 1139 3 3 0 4 6
+		// @hydro-local _particle_lerp_chan hi f32 ergo_anim.hydro 1140 3 5 0 4 6
+		// @hydro-local _particle_lerp_chan out f32 ergo_anim.hydro 1141 3 2 0 4 6
+		// @loc ergo_anim.hydro:1138
 		align 4
 		_particle_lerp_chan:
 			do
@@ -16433,7 +16432,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm4, @a3:32
 					end
-					// @loc ergo_anim.hydro:1134
+					// @loc ergo_anim.hydro:1139
 					t0 := r_s0
 					t1 := r_s7
 					if_arch x86
@@ -16460,7 +16459,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss xmm3, xmm0
 					end
-					// @loc ergo_anim.hydro:1135
+					// @loc ergo_anim.hydro:1140
 					t0 := r_s6
 					t1 := r_s7
 					if_arch x86
@@ -16487,7 +16486,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss xmm5, xmm0
 					end
-					// @loc ergo_anim.hydro:1136
+					// @loc ergo_anim.hydro:1141
 					if_arch aarch64
 						fmov s0, s5
 					elseif_arch x86
@@ -16518,7 +16517,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss xmm2, xmm0
 					end
-					// @loc ergo_anim.hydro:1137
+					// @loc ergo_anim.hydro:1142
 					if_arch aarch64
 						fmov s1, wzr
 					elseif_arch x86
@@ -16526,15 +16525,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s2, s1
-						b.hi .L308
+						b.hi .L310
 					elseif_arch x86
 						ucomiss xmm1, xmm2
-						jb .L308
+						jb .L310
 					end
 					r0 = 0
-					goto .L307
-					.L308:
-					// @loc ergo_anim.hydro:1138
+					goto .L309
+					.L310:
+					// @loc ergo_anim.hydro:1143
 					movi @t0, 1132396544
 					if_arch aarch64
 						fmov s1, @t0:32
@@ -16543,35 +16542,35 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s2, s1
-						b.lt .L309
+						b.lt .L311
 					elseif_arch x86
 						ucomiss xmm2, xmm1
-						jb .L309
+						jb .L311
 					end
 					movi @t0, 1132396544
 					r0 := t0
-					goto .L307
-					.L309:
-					// @loc ergo_anim.hydro:1139
+					goto .L309
+					.L311:
+					// @loc ergo_anim.hydro:1144
 					if_arch aarch64
 						fmov @t0:32, s2
 					elseif_arch x86
 						movd @t0:32, xmm2
 					end
 					r0 := t0
-					.L307:
+					.L309:
 				end
 				ret
 			end
 
-		// @hydro-local _particle_lerp_rgba8 c0 u32 ergo_anim.hydro 1142 1 0 0 4 7
-		// @hydro-local _particle_lerp_rgba8 c1 u32 ergo_anim.hydro 1142 1 1 0 4 7
-		// @hydro-local _particle_lerp_rgba8 frac f32 ergo_anim.hydro 1142 0 0 24 4 3
-		// @hydro-local _particle_lerp_rgba8 red u32 ergo_anim.hydro 1143 1 2 0 4 6
-		// @hydro-local _particle_lerp_rgba8 green u32 ergo_anim.hydro 1144 1 3 0 4 6
-		// @hydro-local _particle_lerp_rgba8 blue u32 ergo_anim.hydro 1145 1 4 0 4 6
-		// @hydro-local _particle_lerp_rgba8 alpha u32 ergo_anim.hydro 1146 1 0 0 4 6
-		// @loc ergo_anim.hydro:1142
+		// @hydro-local _particle_lerp_rgba8 c0 u32 ergo_anim.hydro 1147 1 0 0 4 7
+		// @hydro-local _particle_lerp_rgba8 c1 u32 ergo_anim.hydro 1147 1 1 0 4 7
+		// @hydro-local _particle_lerp_rgba8 frac f32 ergo_anim.hydro 1147 0 0 24 4 3
+		// @hydro-local _particle_lerp_rgba8 red u32 ergo_anim.hydro 1148 1 2 0 4 6
+		// @hydro-local _particle_lerp_rgba8 green u32 ergo_anim.hydro 1149 1 3 0 4 6
+		// @hydro-local _particle_lerp_rgba8 blue u32 ergo_anim.hydro 1150 1 4 0 4 6
+		// @hydro-local _particle_lerp_rgba8 alpha u32 ergo_anim.hydro 1151 1 0 0 4 6
+		// @loc ergo_anim.hydro:1147
 		align 4
 		_particle_lerp_rgba8:
 			do
@@ -16583,7 +16582,7 @@ contract _hydro_cb_186
 					r_s0:32 := a0:32
 					r_s1:32 := a1:32
 					mem64[stack + frame.l2] = a2
-					// @loc ergo_anim.hydro:1143
+					// @loc ergo_anim.hydro:1148
 					t0 := r_s0
 					t1 = 0
 					if_arch x86
@@ -16676,14 +16675,14 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L312
+						b.hi .L314
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L312
+						jb .L314
 					end
 					t0 = 0
-					goto .L311
-					.L312:
+					goto .L313
+					.L314:
 					addr_stack @t1, frame.e2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -16698,16 +16697,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L313
+						b.lt .L315
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L313
+						jb .L315
 					end
 					movi @t0, 1132396544
-					goto .L311
-					.L313:
+					goto .L313
+					.L315:
 					t0 = mem64[stack + frame.e2]
-					.L311:
+					.L313:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -16738,7 +16737,7 @@ contract _hydro_cb_186
 					end
 					t0:32 := t0:32
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1144
+					// @loc ergo_anim.hydro:1149
 					t0 := r_s0
 					t1 = 8
 					if_arch x86
@@ -16831,14 +16830,14 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L315
+						b.hi .L317
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L315
+						jb .L317
 					end
 					t0 = 0
-					goto .L314
-					.L315:
+					goto .L316
+					.L317:
 					addr_stack @t1, frame.e2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -16853,16 +16852,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L316
+						b.lt .L318
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L316
+						jb .L318
 					end
 					movi @t0, 1132396544
-					goto .L314
-					.L316:
+					goto .L316
+					.L318:
 					t0 = mem64[stack + frame.e2]
-					.L314:
+					.L316:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -16893,7 +16892,7 @@ contract _hydro_cb_186
 					end
 					t0:32 := t0:32
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1145
+					// @loc ergo_anim.hydro:1150
 					t0 := r_s0
 					t1 = 16
 					if_arch x86
@@ -16986,14 +16985,14 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L318
+						b.hi .L320
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L318
+						jb .L320
 					end
 					t0 = 0
-					goto .L317
-					.L318:
+					goto .L319
+					.L320:
 					addr_stack @t1, frame.e2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -17008,16 +17007,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L319
+						b.lt .L321
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L319
+						jb .L321
 					end
 					movi @t0, 1132396544
-					goto .L317
-					.L319:
+					goto .L319
+					.L321:
 					t0 = mem64[stack + frame.e2]
-					.L317:
+					.L319:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -17048,7 +17047,7 @@ contract _hydro_cb_186
 					end
 					t0:32 := t0:32
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1146
+					// @loc ergo_anim.hydro:1151
 					t0 := r_s0
 					t1 = 24
 					if_arch x86
@@ -17141,14 +17140,14 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L321
+						b.hi .L323
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L321
+						jb .L323
 					end
 					t0 = 0
-					goto .L320
-					.L321:
+					goto .L322
+					.L323:
 					addr_stack @t1, frame.e2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -17163,16 +17162,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L322
+						b.lt .L324
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L322
+						jb .L324
 					end
 					movi @t0, 1132396544
-					goto .L320
-					.L322:
+					goto .L322
+					.L324:
 					t0 = mem64[stack + frame.e2]
-					.L320:
+					.L322:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -17203,23 +17202,23 @@ contract _hydro_cb_186
 					end
 					t0:32 := t0:32
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1147
+					// @loc ergo_anim.hydro:1152
 					if r_s2 >u 255 then
 						r_s2 = 255
 					end
-					// @loc ergo_anim.hydro:1148
+					// @loc ergo_anim.hydro:1153
 					if r_s3 >u 255 then
 						r_s3 = 255
 					end
-					// @loc ergo_anim.hydro:1149
+					// @loc ergo_anim.hydro:1154
 					if r_s4 >u 255 then
 						r_s4 = 255
 					end
-					// @loc ergo_anim.hydro:1150
+					// @loc ergo_anim.hydro:1155
 					if r_s0 >u 255 then
 						r_s0 = 255
 					end
-					// @loc ergo_anim.hydro:1151
+					// @loc ergo_anim.hydro:1156
 					t0 := r_s3
 					t0:32 <<= 8
 					t1 := t0
@@ -17238,27 +17237,27 @@ contract _hydro_cb_186
 					t0 = mem64[stack + frame.e0]
 					t0:32 |= t1:32
 					r0 := t0
-					.L310:
+					.L312:
 				end
 				ret
 			end
 
-		// @hydro-local _particle_emit_one sys *ParticleSystem ergo_anim.hydro 1155 1 1 0 8 7
-		// @hydro-local _particle_emit_one em const*ParticleEmitter ergo_anim.hydro 1155 1 0 0 8 7
-		// @hydro-local _particle_emit_one ux f32 ergo_anim.hydro 1156 0 0 32 4 2
-		// @hydro-local _particle_emit_one uy f32 ergo_anim.hydro 1157 0 0 40 4 2
-		// @hydro-local _particle_emit_one uz f32 ergo_anim.hydro 1158 0 0 48 4 2
-		// @hydro-local _particle_emit_one px f32 ergo_anim.hydro 1159 1 3 0 4 6
-		// @hydro-local _particle_emit_one py f32 ergo_anim.hydro 1160 1 4 0 4 6
-		// @hydro-local _particle_emit_one pz f32 ergo_anim.hydro 1161 0 0 56 4 2
-		// @hydro-local _particle_emit_one vx f32 ergo_anim.hydro 1166 0 0 64 4 2
-		// @hydro-local _particle_emit_one vy f32 ergo_anim.hydro 1167 0 0 72 4 2
-		// @hydro-local _particle_emit_one vz f32 ergo_anim.hydro 1168 0 0 80 4 2
-		// @hydro-local _particle_emit_one life f32 ergo_anim.hydro 1169 0 0 88 4 2
-		// @hydro-local _particle_emit_one rot f32 ergo_anim.hydro 1170 0 0 96 4 2
-		// @hydro-local _particle_emit_one spn f32 ergo_anim.hydro 1171 0 0 104 4 2
-		// @hydro-local _particle_emit_one idx usize ergo_anim.hydro 1173 1 2 0 8 6
-		// @loc ergo_anim.hydro:1155
+		// @hydro-local _particle_emit_one sys *ParticleSystem ergo_anim.hydro 1160 1 1 0 8 7
+		// @hydro-local _particle_emit_one em const*ParticleEmitter ergo_anim.hydro 1160 1 0 0 8 7
+		// @hydro-local _particle_emit_one ux f32 ergo_anim.hydro 1161 0 0 32 4 2
+		// @hydro-local _particle_emit_one uy f32 ergo_anim.hydro 1162 0 0 40 4 2
+		// @hydro-local _particle_emit_one uz f32 ergo_anim.hydro 1163 0 0 48 4 2
+		// @hydro-local _particle_emit_one px f32 ergo_anim.hydro 1164 1 3 0 4 6
+		// @hydro-local _particle_emit_one py f32 ergo_anim.hydro 1165 1 4 0 4 6
+		// @hydro-local _particle_emit_one pz f32 ergo_anim.hydro 1166 0 0 56 4 2
+		// @hydro-local _particle_emit_one vx f32 ergo_anim.hydro 1171 0 0 64 4 2
+		// @hydro-local _particle_emit_one vy f32 ergo_anim.hydro 1172 0 0 72 4 2
+		// @hydro-local _particle_emit_one vz f32 ergo_anim.hydro 1173 0 0 80 4 2
+		// @hydro-local _particle_emit_one life f32 ergo_anim.hydro 1174 0 0 88 4 2
+		// @hydro-local _particle_emit_one rot f32 ergo_anim.hydro 1175 0 0 96 4 2
+		// @hydro-local _particle_emit_one spn f32 ergo_anim.hydro 1176 0 0 104 4 2
+		// @hydro-local _particle_emit_one idx usize ergo_anim.hydro 1178 1 2 0 8 6
+		// @loc ergo_anim.hydro:1160
 		align 4
 		_particle_emit_one:
 			do
@@ -17269,107 +17268,7 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l2: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64), align 16
 					r_s1 := a0
 					r_s0 := a1
-					// @loc ergo_anim.hydro:1156
-					t0 := r_s1
-					t0 += 16
-					mem64[stack + frame.e0] = t0
-					a0 := t0
-					invoke _rng_next_u64
-					t0 := r0
-					t0 >>= 40
-					t0:32 := t0:32
-					mem64[stack + frame.e1] = t0
-					if_arch aarch64
-						scvtf s0, @t0
-						fmov @t0:32, s0
-					elseif_arch x86
-						cvtsi2ss xmm0, @t0
-						movd @t0:32, xmm0
-					end
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					movi @t0, 864026624
-					if_arch aarch64
-						fmov s1, @t0:32
-					elseif_arch x86
-						movd xmm1, @t0:32
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov @t0:32, s0
-					elseif_arch x86
-						movd @t0:32, xmm0
-					end
-					.L324:
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l2
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:1157
-					t0 := r_s1
-					t0 += 16
-					mem64[stack + frame.e0] = t0
-					a0 := t0
-					invoke _rng_next_u64
-					t0 := r0
-					t0 >>= 40
-					t0:32 := t0:32
-					mem64[stack + frame.e1] = t0
-					if_arch aarch64
-						scvtf s0, @t0
-						fmov @t0:32, s0
-					elseif_arch x86
-						cvtsi2ss xmm0, @t0
-						movd @t0:32, xmm0
-					end
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					movi @t0, 864026624
-					if_arch aarch64
-						fmov s1, @t0:32
-					elseif_arch x86
-						movd xmm1, @t0:32
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov @t0:32, s0
-					elseif_arch x86
-						movd @t0:32, xmm0
-					end
-					.L325:
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l3
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:1158
+					// @loc ergo_anim.hydro:1161
 					t0 := r_s1
 					t0 += 16
 					mem64[stack + frame.e0] = t0
@@ -17413,21 +17312,121 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
+					addr_stack @t1, frame.l2
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:1162
+					t0 := r_s1
+					t0 += 16
+					mem64[stack + frame.e0] = t0
+					a0 := t0
+					invoke _rng_next_u64
+					t0 := r0
+					t0 >>= 40
+					t0:32 := t0:32
+					mem64[stack + frame.e1] = t0
+					if_arch aarch64
+						scvtf s0, @t0
+						fmov @t0:32, s0
+					elseif_arch x86
+						cvtsi2ss xmm0, @t0
+						movd @t0:32, xmm0
+					end
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					movi @t0, 864026624
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					.L327:
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.l3
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:1163
+					t0 := r_s1
+					t0 += 16
+					mem64[stack + frame.e0] = t0
+					a0 := t0
+					invoke _rng_next_u64
+					t0 := r0
+					t0 >>= 40
+					t0:32 := t0:32
+					mem64[stack + frame.e1] = t0
+					if_arch aarch64
+						scvtf s0, @t0
+						fmov @t0:32, s0
+					elseif_arch x86
+						cvtsi2ss xmm0, @t0
+						movd @t0:32, xmm0
+					end
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					movi @t0, 864026624
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					.L328:
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
 					addr_stack @t1, frame.l4
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1159
+					// @loc ergo_anim.hydro:1164
 					t0 := r_s0
 					t0 = mem32[t0]
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1160
+					// @loc ergo_anim.hydro:1165
 					t0 := r_s0
 					t0 = mem32[t0 + 4]
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1161
+					// @loc ergo_anim.hydro:1166
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -17441,7 +17440,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1162
+					// @loc ergo_anim.hydro:1167
 					t0 := r_s0
 					t0 += 12
 					t0 = mem32[t0]
@@ -17457,10 +17456,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L327
+						b.le .L329
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L327
+						jbe .L329
 					end
 					movi @t0, 1073741824
 					if_arch aarch64
@@ -17525,8 +17524,8 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r_s3 := t0
-					.L327:
-					// @loc ergo_anim.hydro:1163
+					.L329:
+					// @loc ergo_anim.hydro:1168
 					t0 := r_s0
 					t0 += 12
 					t0 = mem32[t0 + 4]
@@ -17542,10 +17541,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L328
+						b.le .L330
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L328
+						jbe .L330
 					end
 					movi @t0, 1073741824
 					if_arch aarch64
@@ -17610,8 +17609,8 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r_s4 := t0
-					.L328:
-					// @loc ergo_anim.hydro:1164
+					.L330:
+					// @loc ergo_anim.hydro:1169
 					t0 := r_s0
 					t0 += 12
 					t0 = mem32[t0 + 8]
@@ -17627,10 +17626,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L329
+						b.le .L331
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L329
+						jbe .L331
 					end
 					movi @t0, 1073741824
 					if_arch aarch64
@@ -17695,128 +17694,18 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					.L329:
-					// @loc ergo_anim.hydro:1166
-					t0 := r_s1
-					t0 += 16
-					mem64[stack + frame.e0] = t0
-					t0 := r_s0
-					t0 += 24
-					t0 = mem32[t0]
-					mem64[stack + frame.e1] = t0
-					t0 := r_s0
-					t0 += 36
-					t0 = mem32[t0]
-					mem64[stack + frame.e2] = t0
-					a0 = mem64[stack + frame.e0]
-					invoke _rng_unit_f32
-					t0 := r0
-					mem64[stack + frame.e3] = t0
-					addr_stack @t1, frame.e2
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e1
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.hi .L331
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jb .L331
-					end
-					t0 = mem64[stack + frame.e1]
-					goto .L330
 					.L331:
-					movi @t0, 1065353216
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.e3
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					addr_stack @t1, frame.e1
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s2, s0
-					elseif_arch x86
-						movss xmm2, xmm0
-					end
-					addr_stack @t1, frame.e2
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e3
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fmul s0, s0, s1
-					elseif_arch x86
-						mulss xmm0, xmm1
-					end
-					if_arch aarch64
-						fadd s0, s0, s2
-					elseif_arch x86
-						addss xmm0, xmm2
-					end
-					if_arch aarch64
-						fmov @t0:32, s0
-					elseif_arch x86
-						movd @t0:32, xmm0
-					end
-					.L330:
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
-					end
-					addr_stack @t1, frame.l8
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					// @loc ergo_anim.hydro:1167
+					// @loc ergo_anim.hydro:1171
 					t0 := r_s1
 					t0 += 16
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
 					t0 += 24
-					t0 = mem32[t0 + 4]
+					t0 = mem32[t0]
 					mem64[stack + frame.e1] = t0
 					t0 := r_s0
 					t0 += 36
-					t0 = mem32[t0 + 4]
+					t0 = mem32[t0]
 					mem64[stack + frame.e2] = t0
 					a0 = mem64[stack + frame.e0]
 					invoke _rng_unit_f32
@@ -17910,23 +17799,23 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l9
+					addr_stack @t1, frame.l8
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1168
+					// @loc ergo_anim.hydro:1172
 					t0 := r_s1
 					t0 += 16
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
 					t0 += 24
-					t0 = mem32[t0 + 8]
+					t0 = mem32[t0 + 4]
 					mem64[stack + frame.e1] = t0
 					t0 := r_s0
 					t0 += 36
-					t0 = mem32[t0 + 8]
+					t0 = mem32[t0 + 4]
 					mem64[stack + frame.e2] = t0
 					a0 = mem64[stack + frame.e0]
 					invoke _rng_unit_f32
@@ -18020,19 +17909,23 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l10
+					addr_stack @t1, frame.l9
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1169
+					// @loc ergo_anim.hydro:1173
 					t0 := r_s1
 					t0 += 16
 					mem64[stack + frame.e0] = t0
-					t0 = mem32[r_s0 + 48]
+					t0 := r_s0
+					t0 += 24
+					t0 = mem32[t0 + 8]
 					mem64[stack + frame.e1] = t0
-					t0 = mem32[r_s0 + 52]
+					t0 := r_s0
+					t0 += 36
+					t0 = mem32[t0 + 8]
 					mem64[stack + frame.e2] = t0
 					a0 = mem64[stack + frame.e0]
 					invoke _rng_unit_f32
@@ -18126,19 +18019,19 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
-					addr_stack @t1, frame.l11
+					addr_stack @t1, frame.l10
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1170
+					// @loc ergo_anim.hydro:1174
 					t0 := r_s1
 					t0 += 16
 					mem64[stack + frame.e0] = t0
-					t0 = mem32[r_s0 + 72]
+					t0 = mem32[r_s0 + 48]
 					mem64[stack + frame.e1] = t0
-					t0 = mem32[r_s0 + 76]
+					t0 = mem32[r_s0 + 52]
 					mem64[stack + frame.e2] = t0
 					a0 = mem64[stack + frame.e0]
 					invoke _rng_unit_f32
@@ -18232,13 +18125,119 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movd xmm0, @t0:32
 					end
+					addr_stack @t1, frame.l11
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					// @loc ergo_anim.hydro:1175
+					t0 := r_s1
+					t0 += 16
+					mem64[stack + frame.e0] = t0
+					t0 = mem32[r_s0 + 72]
+					mem64[stack + frame.e1] = t0
+					t0 = mem32[r_s0 + 76]
+					mem64[stack + frame.e2] = t0
+					a0 = mem64[stack + frame.e0]
+					invoke _rng_unit_f32
+					t0 := r0
+					mem64[stack + frame.e3] = t0
+					addr_stack @t1, frame.e2
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.hi .L341
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jb .L341
+					end
+					t0 = mem64[stack + frame.e1]
+					goto .L340
+					.L341:
+					movi @t0, 1065353216
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					addr_stack @t1, frame.e3
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					addr_stack @t1, frame.e2
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e3
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fmul s0, s0, s1
+					elseif_arch x86
+						mulss xmm0, xmm1
+					end
+					if_arch aarch64
+						fadd s0, s0, s2
+					elseif_arch x86
+						addss xmm0, xmm2
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					.L340:
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
 					addr_stack @t1, frame.l12
 					if_arch aarch64
 						str s0, [@t1]
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1171
+					// @loc ergo_anim.hydro:1176
 					t0 := r_s1
 					t0 += 16
 					a0 := t0
@@ -18259,10 +18258,10 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1173
+					// @loc ergo_anim.hydro:1178
 					t0 = mem32[r_s1 + 12]
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1174
+					// @loc ergo_anim.hydro:1179
 					t0 = mem64[r_s1]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s2
@@ -18338,23 +18337,23 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 60
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1188
+					// @loc ergo_anim.hydro:1193
 					t0 = mem32[r_s1 + 12]
 					t0:32 += 1
 					mem32[r_s1 + 12] = t0
-					.L323:
+					.L325:
 				end
 				ret
 			end
 
-		// @hydro-local _unproject_ndc inv_vp const*three.Mat4 ergo_anim.hydro 1191 1 0 0 8 7
-		// @hydro-local _unproject_ndc nx f32 ergo_anim.hydro 1191 1 2 0 4 7
-		// @hydro-local _unproject_ndc ny f32 ergo_anim.hydro 1191 1 3 0 4 7
-		// @hydro-local _unproject_ndc nz f32 ergo_anim.hydro 1191 1 4 0 4 7
-		// @hydro-local _unproject_ndc out *three.Vec3 ergo_anim.hydro 1191 1 1 0 8 7
-		// @hydro-local _unproject_ndc cw f32 ergo_anim.hydro 1192 0 0 8 4 2
-		// @hydro-local _unproject_ndc inv_w f32 ergo_anim.hydro 1194 0 0 16 4 2
-		// @loc ergo_anim.hydro:1191
+		// @hydro-local _unproject_ndc inv_vp const*three.Mat4 ergo_anim.hydro 1196 1 0 0 8 7
+		// @hydro-local _unproject_ndc nx f32 ergo_anim.hydro 1196 1 2 0 4 7
+		// @hydro-local _unproject_ndc ny f32 ergo_anim.hydro 1196 1 3 0 4 7
+		// @hydro-local _unproject_ndc nz f32 ergo_anim.hydro 1196 1 4 0 4 7
+		// @hydro-local _unproject_ndc out *three.Vec3 ergo_anim.hydro 1196 1 1 0 8 7
+		// @hydro-local _unproject_ndc cw f32 ergo_anim.hydro 1197 0 0 8 4 2
+		// @hydro-local _unproject_ndc inv_w f32 ergo_anim.hydro 1199 0 0 16 4 2
+		// @loc ergo_anim.hydro:1196
 		align 4
 		_unproject_ndc:
 			do
@@ -18375,7 +18374,7 @@ contract _hydro_cb_186
 					r_s2 := a1
 					r_s3 := a2
 					r_s4 := a3
-					// @loc ergo_anim.hydro:1192
+					// @loc ergo_anim.hydro:1197
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 12
@@ -18493,7 +18492,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1193
+					// @loc ergo_anim.hydro:1198
 					addr_stack @t1, frame.l5
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -18518,11 +18517,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L342
+						b.ne .L344
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L342
-						jne .L342
+						jp .L344
+						jne .L344
 					end
 					addr_stack @t1, frame.l5
 					if_arch aarch64
@@ -18537,20 +18536,20 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L344
+						b.pl .L346
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L344
+						jbe .L346
 					end
 					t0 = mem64[stack + frame.l5]
 					t1 = 1
 					t1 <<= 31
 					t0 ~= t1
 					t0:32 := t0:32
-					goto .L343
-					.L344:
+					goto .L345
+					.L346:
 					t0 = mem64[stack + frame.l5]
-					.L343:
+					.L345:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -18564,16 +18563,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L341
+						b.hi .L343
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L341
+						jb .L343
 					end
-					.L342:
+					.L344:
 					r0 = 0
-					goto .L340
-					.L341:
-					// @loc ergo_anim.hydro:1194
+					goto .L342
+					.L343:
+					// @loc ergo_anim.hydro:1199
 					movi @t0, 1065353216
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -18597,7 +18596,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1195
+					// @loc ergo_anim.hydro:1200
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -18726,7 +18725,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s1] = t0
-					// @loc ergo_anim.hydro:1196
+					// @loc ergo_anim.hydro:1201
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 4
@@ -18855,7 +18854,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s1 + 4] = t0
-					// @loc ergo_anim.hydro:1197
+					// @loc ergo_anim.hydro:1202
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 8
@@ -18984,7 +18983,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s1 + 8] = t0
-					// @loc ergo_anim.hydro:1198
+					// @loc ergo_anim.hydro:1203
 					t0 = mem32[r_s1]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -19025,7 +19024,7 @@ contract _hydro_cb_186
 						movzx @t0:32, r10b
 					end
 					if t0 == 0 then
-						goto .L346
+						goto .L348
 					end
 					t0 = mem32[r_s1 + 4]
 					mem64[stack + frame.e0] = t0
@@ -19066,9 +19065,9 @@ contract _hydro_cb_186
 						and r10b, r11b
 						movzx @t0:32, r10b
 					end
-					.L346:
+					.L348:
 					if t0 == 0 then
-						goto .L345
+						goto .L347
 					end
 					t0 = mem32[r_s1 + 8]
 					mem64[stack + frame.e0] = t0
@@ -19109,16 +19108,16 @@ contract _hydro_cb_186
 						and r10b, r11b
 						movzx @t0:32, r10b
 					end
-					.L345:
+					.L347:
 					r0 := t0
-					.L340:
+					.L342:
 				end
 				ret
 			end
 
-		// @hydro-local _normalize_axis axis *three.Vec3 ergo_anim.hydro 1201 1 0 0 8 7
-		// @hydro-local _normalize_axis len f32 ergo_anim.hydro 1202 1 1 0 4 6
-		// @loc ergo_anim.hydro:1201
+		// @hydro-local _normalize_axis axis *three.Vec3 ergo_anim.hydro 1206 1 0 0 8 7
+		// @hydro-local _normalize_axis len f32 ergo_anim.hydro 1207 1 1 0 4 6
+		// @loc ergo_anim.hydro:1206
 		align 4
 		_normalize_axis:
 			do
@@ -19128,7 +19127,7 @@ contract _hydro_cb_186
 				let r_s0 @ abi.s0, r_s1 @ abi.s1
 				frame save abi.lr, abi.s0, abi.s1, align 16
 					r_s0 := a0
-					// @loc ergo_anim.hydro:1202
+					// @loc ergo_anim.hydro:1207
 					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -19209,7 +19208,7 @@ contract _hydro_cb_186
 					invoke three.sqrt_f32
 					t0 := r0
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1203
+					// @loc ergo_anim.hydro:1208
 					t0 := r_s1
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -19234,11 +19233,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L349
+						b.ne .L351
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L349
-						jne .L349
+						jp .L351
+						jne .L351
 					end
 					t0 := r_s1
 					if_arch aarch64
@@ -19253,16 +19252,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L348
+						b.hi .L350
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L348
+						jb .L350
 					end
-					.L349:
+					.L351:
 					r0 = 0
-					goto .L347
-					.L348:
-					// @loc ergo_anim.hydro:1204
+					goto .L349
+					.L350:
+					// @loc ergo_anim.hydro:1209
 					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -19286,7 +19285,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0] = t0
-					// @loc ergo_anim.hydro:1205
+					// @loc ergo_anim.hydro:1210
 					t0 = mem32[r_s0 + 4]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -19310,7 +19309,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 4] = t0
-					// @loc ergo_anim.hydro:1206
+					// @loc ergo_anim.hydro:1211
 					t0 = mem32[r_s0 + 8]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -19334,21 +19333,21 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 8] = t0
-					// @loc ergo_anim.hydro:1207
+					// @loc ergo_anim.hydro:1212
 					r0 = 1
-					.L347:
+					.L349:
 				end
 				ret
 			end
 
-		// @hydro-local _camera_billboard_basis cam const*three.Camera ergo_anim.hydro 1210 1 2 0 8 7
-		// @hydro-local _camera_billboard_basis right *three.Vec3 ergo_anim.hydro 1210 1 1 0 8 7
-		// @hydro-local _camera_billboard_basis up *three.Vec3 ergo_anim.hydro 1210 1 0 0 8 7
-		// @hydro-local _camera_billboard_basis normal *three.Vec3 ergo_anim.hydro 1210 1 3 0 8 7
-		// @hydro-local _camera_billboard_basis center three.Vec3 ergo_anim.hydro 1219 0 0 16 12 2
-		// @hydro-local _camera_billboard_basis view three.Mat4 ergo_anim.hydro 1231 0 0 32 64 2
-		// @hydro-local _camera_billboard_basis proj f32 ergo_anim.hydro 1241 1 4 0 4 6
-		// @loc ergo_anim.hydro:1210
+		// @hydro-local _camera_billboard_basis cam const*three.Camera ergo_anim.hydro 1215 1 2 0 8 7
+		// @hydro-local _camera_billboard_basis right *three.Vec3 ergo_anim.hydro 1215 1 1 0 8 7
+		// @hydro-local _camera_billboard_basis up *three.Vec3 ergo_anim.hydro 1215 1 0 0 8 7
+		// @hydro-local _camera_billboard_basis normal *three.Vec3 ergo_anim.hydro 1215 1 3 0 8 7
+		// @hydro-local _camera_billboard_basis center three.Vec3 ergo_anim.hydro 1224 0 0 16 12 2
+		// @hydro-local _camera_billboard_basis view three.Mat4 ergo_anim.hydro 1236 0 0 32 64 2
+		// @hydro-local _camera_billboard_basis proj f32 ergo_anim.hydro 1246 1 4 0 4 6
+		// @loc ergo_anim.hydro:1215
 		align 4
 		_camera_billboard_basis:
 			do
@@ -19361,9 +19360,9 @@ contract _hydro_cb_186
 					r_s1 := a1
 					r_s0 := a2
 					r_s3 := a3
-					// @loc ergo_anim.hydro:1211
+					// @loc ergo_anim.hydro:1216
 					if r_s2 == 0 then
-						// @loc ergo_anim.hydro:1212
+						// @loc ergo_anim.hydro:1217
 						t0 := r_s1
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -19373,7 +19372,7 @@ contract _hydro_cb_186
 						movi @t0, 1065353216
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc ergo_anim.hydro:1213
+						// @loc ergo_anim.hydro:1218
 						t0 := r_s0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -19384,7 +19383,7 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 4
 						mem32[t1] = t0
-						// @loc ergo_anim.hydro:1214
+						// @loc ergo_anim.hydro:1219
 						t0 := r_s3
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -19395,15 +19394,15 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 8
 						mem32[t1] = t0
-						// @loc ergo_anim.hydro:1215
+						// @loc ergo_anim.hydro:1220
 						r0 = 1
-						goto .L350
+						goto .L352
 					end
-					// @loc ergo_anim.hydro:1217
+					// @loc ergo_anim.hydro:1222
 					t0 = mem32[r_s2 + 84]
 					if t0 ~= 0 then
-						// @loc ergo_anim.hydro:1219
-						// @loc ergo_anim.hydro:1220
+						// @loc ergo_anim.hydro:1224
+						// @loc ergo_anim.hydro:1225
 						t0 := r_s2
 						t0 += 152
 						a0 := t0
@@ -19421,7 +19420,7 @@ contract _hydro_cb_186
 						invoke _unproject_ndc
 						t0 := r0
 						if t0 == 0 then
-							goto .L352
+							goto .L354
 						end
 						t0 := r_s2
 						t0 += 152
@@ -19440,7 +19439,7 @@ contract _hydro_cb_186
 						invoke _unproject_ndc
 						t0 := r0
 						if t0 == 0 then
-							goto .L352
+							goto .L354
 						end
 						t0 := r_s2
 						t0 += 152
@@ -19459,14 +19458,14 @@ contract _hydro_cb_186
 						invoke _unproject_ndc
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L351
+							goto .L353
 						end
-						.L352:
-						// @loc ergo_anim.hydro:1222
+						.L354:
+						// @loc ergo_anim.hydro:1227
 						r0 = 0
-						goto .L350
-						.L351:
-						// @loc ergo_anim.hydro:1223
+						goto .L352
+						.L353:
+						// @loc ergo_anim.hydro:1228
 						addr_stack @t0, frame.l4
 						t0 = mem32[t0]
 						if_arch aarch64
@@ -19492,7 +19491,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s1] = t0
-						// @loc ergo_anim.hydro:1224
+						// @loc ergo_anim.hydro:1229
 						addr_stack @t0, frame.l4
 						t0 = mem32[t0 + 4]
 						if_arch aarch64
@@ -19518,7 +19517,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s1 + 4] = t0
-						// @loc ergo_anim.hydro:1225
+						// @loc ergo_anim.hydro:1230
 						addr_stack @t0, frame.l4
 						t0 = mem32[t0 + 8]
 						if_arch aarch64
@@ -19544,7 +19543,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s1 + 8] = t0
-						// @loc ergo_anim.hydro:1226
+						// @loc ergo_anim.hydro:1231
 						addr_stack @t0, frame.l4
 						t0 = mem32[t0]
 						if_arch aarch64
@@ -19570,7 +19569,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s0] = t0
-						// @loc ergo_anim.hydro:1227
+						// @loc ergo_anim.hydro:1232
 						addr_stack @t0, frame.l4
 						t0 = mem32[t0 + 4]
 						if_arch aarch64
@@ -19596,7 +19595,7 @@ contract _hydro_cb_186
 							movd @t0:32, xmm0
 						end
 						mem32[r_s0 + 4] = t0
-						// @loc ergo_anim.hydro:1228
+						// @loc ergo_anim.hydro:1233
 						addr_stack @t0, frame.l4
 						t0 = mem32[t0 + 8]
 						if_arch aarch64
@@ -19623,7 +19622,7 @@ contract _hydro_cb_186
 						end
 						mem32[r_s0 + 8] = t0
 					else
-						// @loc ergo_anim.hydro:1230
+						// @loc ergo_anim.hydro:1235
 						t0 := r_s2
 						mem64[stack + frame.e0] = t0
 						t0 = mem32[t0]
@@ -19652,11 +19651,11 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.ne .L354
+							b.ne .L356
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L354
-							jne .L354
+							jp .L356
+							jne .L356
 						end
 						t0 = mem64[stack + frame.e0]
 						t0 = mem32[t0 + 4]
@@ -19685,11 +19684,11 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.ne .L354
+							b.ne .L356
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L354
-							jne .L354
+							jp .L356
+							jne .L356
 						end
 						t0 = mem64[stack + frame.e0]
 						t0 = mem32[t0 + 8]
@@ -19718,11 +19717,11 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.ne .L354
+							b.ne .L356
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L354
-							jne .L354
+							jp .L356
+							jne .L356
 						end
 						t0 := r_s2
 						t0 += 16
@@ -19753,11 +19752,11 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.ne .L354
+							b.ne .L356
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L354
-							jne .L354
+							jp .L356
+							jne .L356
 						end
 						t0 = mem64[stack + frame.e0]
 						t0 = mem32[t0 + 4]
@@ -19786,11 +19785,11 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.ne .L354
+							b.ne .L356
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L354
-							jne .L354
+							jp .L356
+							jne .L356
 						end
 						t0 = mem64[stack + frame.e0]
 						t0 = mem32[t0 + 8]
@@ -19819,11 +19818,11 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.ne .L354
+							b.ne .L356
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L354
-							jne .L354
+							jp .L356
+							jne .L356
 						end
 						t0 := r_s2
 						t0 += 32
@@ -19854,11 +19853,11 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.ne .L355
+							b.ne .L357
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L355
-							jne .L355
+							jp .L357
+							jne .L357
 						end
 						t0 = mem64[stack + frame.e0]
 						t0 = mem32[t0 + 4]
@@ -19887,11 +19886,11 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.ne .L355
+							b.ne .L357
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L355
-							jne .L355
+							jp .L357
+							jne .L357
 						end
 						t0 = mem64[stack + frame.e0]
 						t0 = mem32[t0 + 8]
@@ -19920,23 +19919,23 @@ contract _hydro_cb_186
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.eq .L353
+							b.eq .L355
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jp .L356
-							je .L353
-							.L356:
+							jp .L358
+							je .L355
+							.L358:
 						end
-						.L355:
-						.L354:
+						.L357:
+						.L356:
 						r0 = 0
-						goto .L350
-						.L353:
-						// @loc ergo_anim.hydro:1231
-						// @loc ergo_anim.hydro:1232
+						goto .L352
+						.L355:
+						// @loc ergo_anim.hydro:1236
+						// @loc ergo_anim.hydro:1237
 						t0 = mem32[r_s2 + 56]
 						if t0 == 1 then
-							// @loc ergo_anim.hydro:1233
+							// @loc ergo_anim.hydro:1238
 							addr_stack @t0, frame.l5
 							a0 := t0
 							t0 := r_s2
@@ -19949,7 +19948,7 @@ contract _hydro_cb_186
 							a3 := t0
 							invoke three.mat4_look_at_lh
 						else
-							// @loc ergo_anim.hydro:1235
+							// @loc ergo_anim.hydro:1240
 							addr_stack @t0, frame.l5
 							a0 := t0
 							t0 := r_s2
@@ -19962,7 +19961,7 @@ contract _hydro_cb_186
 							a3 := t0
 							invoke three.mat4_look_at
 						end
-						// @loc ergo_anim.hydro:1237
+						// @loc ergo_anim.hydro:1242
 						t0 := r_s1
 						mem64[stack + frame.e0] = t0
 						addr_stack @t0, frame.l5
@@ -19979,7 +19978,7 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 8
 						mem32[t1] = t0
-						// @loc ergo_anim.hydro:1238
+						// @loc ergo_anim.hydro:1243
 						t0 := r_s0
 						mem64[stack + frame.e0] = t0
 						addr_stack @t0, frame.l5
@@ -19997,17 +19996,17 @@ contract _hydro_cb_186
 						t1 += 8
 						mem32[t1] = t0
 					end
-					// @loc ergo_anim.hydro:1240
+					// @loc ergo_anim.hydro:1245
 					a0 := r_s1
 					invoke _normalize_axis
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L357
+						goto .L359
 					end
 					r0 = 0
-					goto .L350
-					.L357:
-					// @loc ergo_anim.hydro:1241
+					goto .L352
+					.L359:
+					// @loc ergo_anim.hydro:1246
 					t0 = mem32[r_s0]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -20085,7 +20084,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1242
+					// @loc ergo_anim.hydro:1247
 					t0 := r_s4
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -20121,7 +20120,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0] = t0
-					// @loc ergo_anim.hydro:1243
+					// @loc ergo_anim.hydro:1248
 					t0 := r_s4
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -20157,7 +20156,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 4] = t0
-					// @loc ergo_anim.hydro:1244
+					// @loc ergo_anim.hydro:1249
 					t0 := r_s4
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -20193,17 +20192,17 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s0 + 8] = t0
-					// @loc ergo_anim.hydro:1245
+					// @loc ergo_anim.hydro:1250
 					a0 := r_s0
 					invoke _normalize_axis
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L358
+						goto .L360
 					end
 					r0 = 0
-					goto .L350
-					.L358:
-					// @loc ergo_anim.hydro:1246
+					goto .L352
+					.L360:
+					// @loc ergo_anim.hydro:1251
 					t0 = mem32[r_s1 + 4]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -20264,7 +20263,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s3] = t0
-					// @loc ergo_anim.hydro:1247
+					// @loc ergo_anim.hydro:1252
 					t0 = mem32[r_s1 + 8]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -20325,7 +20324,7 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s3 + 4] = t0
-					// @loc ergo_anim.hydro:1248
+					// @loc ergo_anim.hydro:1253
 					t0 = mem32[r_s1]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -20386,24 +20385,24 @@ contract _hydro_cb_186
 						movd @t0:32, xmm0
 					end
 					mem32[r_s3 + 8] = t0
-					// @loc ergo_anim.hydro:1249
+					// @loc ergo_anim.hydro:1254
 					t0 = mem32[r_s2 + 56]
 					if t0 == 1 then
-						// @loc ergo_anim.hydro:1250
+						// @loc ergo_anim.hydro:1255
 						t0 = mem32[r_s3]
 						t1 = 1
 						t1 <<= 31
 						t0 ~= t1
 						t0:32 := t0:32
 						mem32[r_s3] = t0
-						// @loc ergo_anim.hydro:1251
+						// @loc ergo_anim.hydro:1256
 						t0 = mem32[r_s3 + 4]
 						t1 = 1
 						t1 <<= 31
 						t0 ~= t1
 						t0:32 := t0:32
 						mem32[r_s3 + 4] = t0
-						// @loc ergo_anim.hydro:1252
+						// @loc ergo_anim.hydro:1257
 						t0 = mem32[r_s3 + 8]
 						t1 = 1
 						t1 <<= 31
@@ -20411,18 +20410,18 @@ contract _hydro_cb_186
 						t0:32 := t0:32
 						mem32[r_s3 + 8] = t0
 					end
-					// @loc ergo_anim.hydro:1254
+					// @loc ergo_anim.hydro:1259
 					r0 = 1
-					.L350:
+					.L352:
 				end
 				ret
 			end
 
-		// @hydro-local particle_system_init sys *ParticleSystem ergo_anim.hydro 1257 1 0 0 8 7
-		// @hydro-local particle_system_init particles *Particle ergo_anim.hydro 1257 1 1 0 8 7
-		// @hydro-local particle_system_init capacity u32 ergo_anim.hydro 1257 2 2 0 4 7
-		// @hydro-local particle_system_init seed u64 ergo_anim.hydro 1257 2 3 0 8 7
-		// @loc ergo_anim.hydro:1257
+		// @hydro-local particle_system_init sys *ParticleSystem ergo_anim.hydro 1262 1 0 0 8 7
+		// @hydro-local particle_system_init particles *Particle ergo_anim.hydro 1262 1 1 0 8 7
+		// @hydro-local particle_system_init capacity u32 ergo_anim.hydro 1262 2 2 0 4 7
+		// @hydro-local particle_system_init seed u64 ergo_anim.hydro 1262 2 3 0 8 7
+		// @loc ergo_anim.hydro:1262
 		align 4
 		particle_system_init:
 			do
@@ -20434,35 +20433,35 @@ contract _hydro_cb_186
 					r_s0 := a0
 					r_s1 := a1
 					r_s7:32 := a2:32
-					// @loc ergo_anim.hydro:1258
+					// @loc ergo_anim.hydro:1263
 					if r_s0 == 0 then
-						goto .L361
+						goto .L363
 					end
 					if r_s1 == 0 then
-						goto .L361
+						goto .L363
 					end
 					if r_s7 ~= 0 then
-						goto .L360
+						goto .L362
 					end
-					.L361:
-					// @loc ergo_anim.hydro:1259
+					.L363:
+					// @loc ergo_anim.hydro:1264
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L359
-					.L360:
-					// @loc ergo_anim.hydro:1261
+					goto .L361
+					.L362:
+					// @loc ergo_anim.hydro:1266
 					t0 := r_s1
 					mem64[r_s0] = t0
-					// @loc ergo_anim.hydro:1262
+					// @loc ergo_anim.hydro:1267
 					t0 := r_s7
 					mem32[r_s0 + 8] = t0
-					// @loc ergo_anim.hydro:1263
+					// @loc ergo_anim.hydro:1268
 					t0 = 0
 					mem32[r_s0 + 12] = t0
-					// @loc ergo_anim.hydro:1264
+					// @loc ergo_anim.hydro:1269
 					t0 := r_s8
 					mem64[r_s0 + 16] = t0
-					// @loc ergo_anim.hydro:1265
+					// @loc ergo_anim.hydro:1270
 					t0 := r_s0
 					t0 += 24
 					mem64[stack + frame.e0] = t0
@@ -20477,25 +20476,25 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 8
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1266
+					// @loc ergo_anim.hydro:1271
 					t0 = 0
 					mem32[r_s0 + 36] = t0
-					// @loc ergo_anim.hydro:1267
+					// @loc ergo_anim.hydro:1272
 					t0 = 1
 					mem32[r_s0 + 40] = t0
-					// @loc ergo_anim.hydro:1268
+					// @loc ergo_anim.hydro:1273
 					t0 = 0
 					mem32[r_s0 + 44] = t0
-					// @loc ergo_anim.hydro:1269
+					// @loc ergo_anim.hydro:1274
 					r0 = 0
-					.L359:
+					.L361:
 				end
 				ret
 			end
 
-		// @hydro-local particle_system_reset sys *ParticleSystem ergo_anim.hydro 1272 1 0 0 8 7
-		// @hydro-local particle_system_reset seed u64 ergo_anim.hydro 1272 1 1 0 8 7
-		// @loc ergo_anim.hydro:1272
+		// @hydro-local particle_system_reset sys *ParticleSystem ergo_anim.hydro 1277 1 0 0 8 7
+		// @hydro-local particle_system_reset seed u64 ergo_anim.hydro 1277 1 1 0 8 7
+		// @loc ergo_anim.hydro:1277
 		align 4
 		particle_system_reset:
 			do
@@ -20506,58 +20505,58 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, align 16
 					r_s0 := a0
 					r_s1 := a1
-					// @loc ergo_anim.hydro:1273
+					// @loc ergo_anim.hydro:1278
 					if r_s0 == 0 then
 						t0 = 0
-						goto .L364
+						goto .L366
 					end
 					t0 = mem32[r_s0 + 12]
 					t1 = mem32[r_s0 + 8]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L364
+						goto .L366
 					end
 					t0 = mem32[r_s0 + 8]
 					if t0 <=u 0 then
-						goto .L365
+						goto .L367
 					end
 					t0 = mem64[r_s0]
 					if t0 ~= 0 then
+						goto .L367
+					end
+					t0 = 0
+					goto .L366
+					.L367:
+					t0 = 1
+					.L366:
+					if t0 ~= 0 then
 						goto .L365
 					end
-					t0 = 0
-					goto .L364
-					.L365:
-					t0 = 1
-					.L364:
-					if t0 ~= 0 then
-						goto .L363
-					end
-					// @loc ergo_anim.hydro:1274
+					// @loc ergo_anim.hydro:1279
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L362
-					.L363:
-					// @loc ergo_anim.hydro:1276
+					goto .L364
+					.L365:
+					// @loc ergo_anim.hydro:1281
 					t0 = 0
 					mem32[r_s0 + 12] = t0
-					// @loc ergo_anim.hydro:1277
+					// @loc ergo_anim.hydro:1282
 					t0 := r_s1
 					mem64[r_s0 + 16] = t0
-					// @loc ergo_anim.hydro:1278
+					// @loc ergo_anim.hydro:1283
 					t0 = 1
 					mem32[r_s0 + 40] = t0
-					// @loc ergo_anim.hydro:1279
+					// @loc ergo_anim.hydro:1284
 					r0 = 0
-					.L362:
+					.L364:
 				end
 				ret
 			end
 
-		// @hydro-local particle_system_set_forces sys *ParticleSystem ergo_anim.hydro 1282 1 0 0 8 7
-		// @hydro-local particle_system_set_forces gravity const*three.Vec3 ergo_anim.hydro 1282 1 1 0 8 7
-		// @hydro-local particle_system_set_forces drag f32 ergo_anim.hydro 1282 1 2 0 4 7
-		// @loc ergo_anim.hydro:1282
+		// @hydro-local particle_system_set_forces sys *ParticleSystem ergo_anim.hydro 1287 1 0 0 8 7
+		// @hydro-local particle_system_set_forces gravity const*three.Vec3 ergo_anim.hydro 1287 1 1 0 8 7
+		// @hydro-local particle_system_set_forces drag f32 ergo_anim.hydro 1287 1 2 0 4 7
+		// @loc ergo_anim.hydro:1287
 		align 4
 		particle_system_set_forces:
 			do
@@ -20569,43 +20568,43 @@ contract _hydro_cb_186
 					r_s0 := a0
 					r_s1 := a1
 					r_s2 := a2
-					// @loc ergo_anim.hydro:1283
+					// @loc ergo_anim.hydro:1288
 					if r_s0 == 0 then
 						t0 = 0
-						goto .L369
+						goto .L371
 					end
 					t0 = mem32[r_s0 + 12]
 					t1 = mem32[r_s0 + 8]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L369
+						goto .L371
 					end
 					t0 = mem32[r_s0 + 8]
 					if t0 <=u 0 then
-						goto .L370
+						goto .L372
 					end
 					t0 = mem64[r_s0]
 					if t0 ~= 0 then
-						goto .L370
+						goto .L372
 					end
 					t0 = 0
-					goto .L369
-					.L370:
+					goto .L371
+					.L372:
 					t0 = 1
-					.L369:
+					.L371:
 					if t0 == 0 then
-						goto .L368
+						goto .L370
 					end
 					if r_s1 ~= 0 then
-						goto .L367
+						goto .L369
 					end
-					.L368:
-					// @loc ergo_anim.hydro:1284
+					.L370:
+					// @loc ergo_anim.hydro:1289
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L366
-					.L367:
-					// @loc ergo_anim.hydro:1286
+					goto .L368
+					.L369:
+					// @loc ergo_anim.hydro:1291
 					t0 = mem32[r_s1]
 					mem64[stack + frame.e0] = t0
 					addr_stack @t1, frame.e0
@@ -20632,11 +20631,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L372
+						b.ne .L374
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L372
-						jne .L372
+						jp .L374
+						jne .L374
 					end
 					t0 = mem32[r_s1 + 4]
 					mem64[stack + frame.e0] = t0
@@ -20664,11 +20663,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L372
+						b.ne .L374
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L372
-						jne .L372
+						jp .L374
+						jne .L374
 					end
 					t0 = mem32[r_s1 + 8]
 					mem64[stack + frame.e0] = t0
@@ -20696,11 +20695,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L372
+						b.ne .L374
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L372
-						jne .L372
+						jp .L374
+						jne .L374
 					end
 					t0 := r_s2
 					if_arch aarch64
@@ -20726,11 +20725,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L372
+						b.ne .L374
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L372
-						jne .L372
+						jp .L374
+						jne .L374
 					end
 					t0 := r_s2
 					if_arch aarch64
@@ -20745,18 +20744,18 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L371
+						b.pl .L373
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L371
+						jbe .L373
 					end
-					.L372:
-					// @loc ergo_anim.hydro:1287
+					.L374:
+					// @loc ergo_anim.hydro:1292
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L366
-					.L371:
-					// @loc ergo_anim.hydro:1289
+					goto .L368
+					.L373:
+					// @loc ergo_anim.hydro:1294
 					t0 := r_s0
 					t0 += 24
 					mem64[stack + frame.e0] = t0
@@ -20766,20 +20765,20 @@ contract _hydro_cb_186
 					mem64[t1] = a0
 					a0 = mem32[t0 + 8]
 					mem32[t1 + 8] = a0
-					// @loc ergo_anim.hydro:1290
+					// @loc ergo_anim.hydro:1295
 					t0 := r_s2
 					mem32[r_s0 + 36] = t0
-					// @loc ergo_anim.hydro:1291
+					// @loc ergo_anim.hydro:1296
 					r0 = 0
-					.L366:
+					.L368:
 				end
 				ret
 			end
 
-		// @hydro-local particle_spawn sys *ParticleSystem ergo_anim.hydro 1295 1 0 0 8 7
-		// @hydro-local particle_spawn spec const*Particle ergo_anim.hydro 1295 1 1 0 8 7
-		// @hydro-local particle_spawn idx usize ergo_anim.hydro 1305 1 2 0 8 6
-		// @loc ergo_anim.hydro:1295
+		// @hydro-local particle_spawn sys *ParticleSystem ergo_anim.hydro 1300 1 0 0 8 7
+		// @hydro-local particle_spawn spec const*Particle ergo_anim.hydro 1300 1 1 0 8 7
+		// @hydro-local particle_spawn idx usize ergo_anim.hydro 1310 1 2 0 8 6
+		// @loc ergo_anim.hydro:1300
 		align 4
 		particle_spawn:
 			do
@@ -20790,48 +20789,48 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64), align 16
 					r_s0 := a0
 					r_s1 := a1
-					// @loc ergo_anim.hydro:1296
+					// @loc ergo_anim.hydro:1301
 					if r_s0 == 0 then
 						t0 = 0
-						goto .L376
+						goto .L378
 					end
 					t0 = mem32[r_s0 + 12]
 					t1 = mem32[r_s0 + 8]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L376
+						goto .L378
 					end
 					t0 = mem32[r_s0 + 8]
 					if t0 <=u 0 then
-						goto .L377
+						goto .L379
 					end
 					t0 = mem64[r_s0]
 					if t0 ~= 0 then
-						goto .L377
+						goto .L379
 					end
 					t0 = 0
-					goto .L376
-					.L377:
+					goto .L378
+					.L379:
 					t0 = 1
-					.L376:
+					.L378:
 					if t0 == 0 then
-						goto .L375
+						goto .L377
 					end
 					if r_s1 ~= 0 then
-						goto .L374
+						goto .L376
 					end
-					.L375:
-					// @loc ergo_anim.hydro:1297
+					.L377:
+					// @loc ergo_anim.hydro:1302
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L373
-					.L374:
-					// @loc ergo_anim.hydro:1299
+					goto .L375
+					.L376:
+					// @loc ergo_anim.hydro:1304
 					a0 := r_s1
 					invoke _particle_renderable
 					t0 := r0
 					if t0 == 0 then
-						goto .L379
+						goto .L381
 					end
 					t0 := r_s1
 					t0 += 16
@@ -20862,11 +20861,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L379
+						b.ne .L381
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L379
-						jne .L379
+						jp .L381
+						jne .L381
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 4]
@@ -20895,11 +20894,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L379
+						b.ne .L381
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L379
-						jne .L379
+						jp .L381
+						jne .L381
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0 + 8]
@@ -20928,11 +20927,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L379
+						b.ne .L381
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L379
-						jne .L379
+						jp .L381
+						jne .L381
 					end
 					t0 = mem32[r_s1 + 52]
 					mem64[stack + frame.e0] = t0
@@ -20960,32 +20959,32 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.eq .L378
+						b.eq .L380
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L380
-						je .L378
-						.L380:
+						jp .L382
+						je .L380
+						.L382:
 					end
-					.L379:
-					// @loc ergo_anim.hydro:1300
+					.L381:
+					// @loc ergo_anim.hydro:1305
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L373
-					.L378:
-					// @loc ergo_anim.hydro:1302
+					goto .L375
+					.L380:
+					// @loc ergo_anim.hydro:1307
 					t0 = mem32[r_s0 + 12]
 					t1 = mem32[r_s0 + 8]
 					if t0 >=u t1 then
-						// @loc ergo_anim.hydro:1303
+						// @loc ergo_anim.hydro:1308
 						movi @t0, 18446744073709551614
 						r0 := t0
-						goto .L373
+						goto .L375
 					end
-					// @loc ergo_anim.hydro:1305
+					// @loc ergo_anim.hydro:1310
 					t0 = mem32[r_s0 + 12]
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1306
+					// @loc ergo_anim.hydro:1311
 					t0 = mem64[r_s0]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s2
@@ -21011,7 +21010,7 @@ contract _hydro_cb_186
 					mem64[t1 + 48] = a0
 					a0 = mem64[t0 + 56]
 					mem64[t1 + 56] = a0
-					// @loc ergo_anim.hydro:1307
+					// @loc ergo_anim.hydro:1312
 					t0 = mem64[r_s0]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s2
@@ -21036,28 +21035,28 @@ contract _hydro_cb_186
 					t0 = mem64[stack + frame.e2]
 					mem32[r_s0 + 40] = t0
 					t0 = mem64[stack + frame.e1]
-					.L381:
+					.L383:
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1308
+					// @loc ergo_anim.hydro:1313
 					t0 = mem32[r_s0 + 12]
 					t0:32 += 1
 					mem32[r_s0 + 12] = t0
-					// @loc ergo_anim.hydro:1309
+					// @loc ergo_anim.hydro:1314
 					r0 = 0
-					.L373:
+					.L375:
 				end
 				ret
 			end
 
-		// @hydro-local particle_emit_burst sys *ParticleSystem ergo_anim.hydro 1314 1 0 0 8 7
-		// @hydro-local particle_emit_burst emitter const*ParticleEmitter ergo_anim.hydro 1314 1 2 0 8 7
-		// @hydro-local particle_emit_burst count u32 ergo_anim.hydro 1314 1 1 0 4 7
-		// @hydro-local particle_emit_burst avail u32 ergo_anim.hydro 1321 1 4 0 4 6
-		// @hydro-local particle_emit_burst to_spawn u32 ergo_anim.hydro 1322 1 3 0 4 6
-		// @hydro-local particle_emit_burst status i32 ergo_anim.hydro 1323 0 0 8 4 2
-		// @hydro-local particle_emit_burst i u32 ergo_anim.hydro 1328 1 1 0 4 4
-		// @loc ergo_anim.hydro:1314
+		// @hydro-local particle_emit_burst sys *ParticleSystem ergo_anim.hydro 1319 1 0 0 8 7
+		// @hydro-local particle_emit_burst emitter const*ParticleEmitter ergo_anim.hydro 1319 1 2 0 8 7
+		// @hydro-local particle_emit_burst count u32 ergo_anim.hydro 1319 1 1 0 4 7
+		// @hydro-local particle_emit_burst avail u32 ergo_anim.hydro 1326 1 4 0 4 6
+		// @hydro-local particle_emit_burst to_spawn u32 ergo_anim.hydro 1327 1 3 0 4 6
+		// @hydro-local particle_emit_burst status i32 ergo_anim.hydro 1328 0 0 8 4 2
+		// @hydro-local particle_emit_burst i u32 ergo_anim.hydro 1333 1 1 0 4 4
+		// @loc ergo_anim.hydro:1319
 		align 4
 		particle_emit_burst:
 			do
@@ -21069,116 +21068,116 @@ contract _hydro_cb_186
 					r_s0 := a0
 					r_s2 := a1
 					r_s1:32 := a2:32
-					// @loc ergo_anim.hydro:1315
+					// @loc ergo_anim.hydro:1320
 					if r_s0 == 0 then
 						t0 = 0
-						goto .L385
+						goto .L387
 					end
 					t0 = mem32[r_s0 + 12]
 					t1 = mem32[r_s0 + 8]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L385
+						goto .L387
 					end
 					t0 = mem32[r_s0 + 8]
 					if t0 <=u 0 then
-						goto .L386
+						goto .L388
 					end
 					t0 = mem64[r_s0]
 					if t0 ~= 0 then
-						goto .L386
+						goto .L388
 					end
 					t0 = 0
-					goto .L385
-					.L386:
+					goto .L387
+					.L388:
 					t0 = 1
-					.L385:
+					.L387:
 					if t0 == 0 then
-						goto .L384
+						goto .L386
 					end
 					a0 := r_s2
 					invoke _particle_emitter_valid
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L383
+						goto .L385
 					end
-					.L384:
-					// @loc ergo_anim.hydro:1316
+					.L386:
+					// @loc ergo_anim.hydro:1321
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L382
-					.L383:
-					// @loc ergo_anim.hydro:1318
+					goto .L384
+					.L385:
+					// @loc ergo_anim.hydro:1323
 					if r_s1 == 0 then
-						// @loc ergo_anim.hydro:1319
+						// @loc ergo_anim.hydro:1324
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L382
+						goto .L384
 					end
-					// @loc ergo_anim.hydro:1321
+					// @loc ergo_anim.hydro:1326
 					t0 = mem32[r_s0 + 8]
 					t1 = mem32[r_s0 + 12]
 					t0:32 -= t1:32
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1322
+					// @loc ergo_anim.hydro:1327
 					r_s3 := r_s1
-					// @loc ergo_anim.hydro:1323
+					// @loc ergo_anim.hydro:1328
 					t0 = 0
 					mem64[stack + frame.l5] = t0
-					// @loc ergo_anim.hydro:1324
+					// @loc ergo_anim.hydro:1329
 					if r_s3 >u r_s4 then
-						// @loc ergo_anim.hydro:1325
+						// @loc ergo_anim.hydro:1330
 						r_s3 := r_s4
-						// @loc ergo_anim.hydro:1326
+						// @loc ergo_anim.hydro:1331
 						movi @t0, 18446744073709551614
 						mem64[stack + frame.l5] = t0
 					end
-					// @loc ergo_anim.hydro:1328
+					// @loc ergo_anim.hydro:1333
 					t0 = 0
 					r_s1 := t0
 					t0 := r_s3
 					mem64[stack + frame.e0] = t0
-					.L387:
+					.L389:
 					t1 = mem64[stack + frame.e0]
 					if r_s1 >=u t1 then
-						goto .L389
+						goto .L391
 					end
-					// @loc ergo_anim.hydro:1329
+					// @loc ergo_anim.hydro:1334
 					a0 := r_s0
 					a1 := r_s2
 					invoke _particle_emit_one
-					.L388:
+					.L390:
 					r_s1:32 += 1
-					goto .L387
-					.L389:
-					// @loc ergo_anim.hydro:1331
+					goto .L389
+					.L391:
+					// @loc ergo_anim.hydro:1336
 					t0 = mem64[stack + frame.l5]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s3
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					.L382:
+					.L384:
 				end
 				ret
 			end
 
-		// @hydro-local particle_emit_rate sys *ParticleSystem ergo_anim.hydro 1340 1 1 0 8 7
-		// @hydro-local particle_emit_rate emitter *ParticleEmitter ergo_anim.hydro 1340 1 0 0 8 7
-		// @hydro-local particle_emit_rate dt f32 ergo_anim.hydro 1340 0 0 8 4 3
-		// @hydro-local particle_emit_rate total f32 ergo_anim.hydro 1350 0 0 16 4 2
-		// @hydro-local particle_emit_rate avail u32 ergo_anim.hydro 1354 1 2 0 4 6
-		// @hydro-local particle_emit_rate to_spawn u32 ergo_anim.hydro 1355 1 3 0 4 6
-		// @hydro-local particle_emit_rate status i32 ergo_anim.hydro 1356 1 4 0 4 6
-		// @hydro-local particle_emit_rate want u32 ergo_anim.hydro 1364 0 0 24 4 2
-		// @hydro-local particle_emit_rate rem f32 ergo_anim.hydro 1365 0 0 32 4 2
-		// @hydro-local particle_emit_rate i u32 ergo_anim.hydro 1377 1 2 0 4 4
-		// @loc ergo_anim.hydro:1340
+		// @hydro-local particle_emit_rate sys *ParticleSystem ergo_anim.hydro 1345 1 1 0 8 7
+		// @hydro-local particle_emit_rate emitter *ParticleEmitter ergo_anim.hydro 1345 1 0 0 8 7
+		// @hydro-local particle_emit_rate dt f32 ergo_anim.hydro 1345 0 0 8 4 3
+		// @hydro-local particle_emit_rate total f32 ergo_anim.hydro 1355 0 0 16 4 2
+		// @hydro-local particle_emit_rate avail u32 ergo_anim.hydro 1359 1 2 0 4 6
+		// @hydro-local particle_emit_rate to_spawn u32 ergo_anim.hydro 1360 1 3 0 4 6
+		// @hydro-local particle_emit_rate status i32 ergo_anim.hydro 1361 1 4 0 4 6
+		// @hydro-local particle_emit_rate want u32 ergo_anim.hydro 1369 0 0 24 4 2
+		// @hydro-local particle_emit_rate rem f32 ergo_anim.hydro 1370 0 0 32 4 2
+		// @hydro-local particle_emit_rate i u32 ergo_anim.hydro 1382 1 2 0 4 4
+		// @loc ergo_anim.hydro:1345
 		align 4
 		particle_emit_rate:
 			do
@@ -21190,49 +21189,49 @@ contract _hydro_cb_186
 					r_s1 := a0
 					r_s0 := a1
 					mem64[stack + frame.l2] = a2
-					// @loc ergo_anim.hydro:1341
+					// @loc ergo_anim.hydro:1346
 					if r_s1 == 0 then
 						t0 = 0
-						goto .L393
+						goto .L395
 					end
 					t0 = mem32[r_s1 + 12]
 					t1 = mem32[r_s1 + 8]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L393
+						goto .L395
 					end
 					t0 = mem32[r_s1 + 8]
 					if t0 <=u 0 then
-						goto .L394
+						goto .L396
 					end
 					t0 = mem64[r_s1]
 					if t0 ~= 0 then
-						goto .L394
+						goto .L396
 					end
 					t0 = 0
-					goto .L393
-					.L394:
+					goto .L395
+					.L396:
 					t0 = 1
-					.L393:
+					.L395:
 					if t0 == 0 then
-						goto .L392
+						goto .L394
 					end
 					a0 := r_s0
 					invoke _particle_emitter_valid
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L391
+						goto .L393
 					end
-					.L392:
-					// @loc ergo_anim.hydro:1342
+					.L394:
+					// @loc ergo_anim.hydro:1347
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L390
-					.L391:
-					// @loc ergo_anim.hydro:1344
+					goto .L392
+					.L393:
+					// @loc ergo_anim.hydro:1349
 					addr_stack @t1, frame.l2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -21257,11 +21256,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L396
+						b.ne .L398
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L396
-						jne .L396
+						jp .L398
+						jne .L398
 					end
 					addr_stack @t1, frame.l2
 					if_arch aarch64
@@ -21276,21 +21275,21 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L395
+						b.pl .L397
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L395
+						jbe .L397
 					end
-					.L396:
-					// @loc ergo_anim.hydro:1345
+					.L398:
+					// @loc ergo_anim.hydro:1350
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L390
-					.L395:
-					// @loc ergo_anim.hydro:1347
+					goto .L392
+					.L397:
+					// @loc ergo_anim.hydro:1352
 					addr_stack @t1, frame.l2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -21304,12 +21303,12 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.eq .L398
+						b.eq .L400
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L399
-						je .L398
-						.L399:
+						jp .L401
+						je .L400
+						.L401:
 					end
 					t0 = mem32[r_s0 + 88]
 					if_arch aarch64
@@ -21324,22 +21323,22 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L397
+						b.ne .L399
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L397
-						jne .L397
+						jp .L399
+						jne .L399
 					end
-					.L398:
-					// @loc ergo_anim.hydro:1348
+					.L400:
+					// @loc ergo_anim.hydro:1353
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L390
-					.L397:
-					// @loc ergo_anim.hydro:1350
+					goto .L392
+					.L399:
+					// @loc ergo_anim.hydro:1355
 					t0 = mem32[r_s0 + 88]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -21374,7 +21373,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1351
+					// @loc ergo_anim.hydro:1356
 					addr_stack @t1, frame.l3
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -21399,11 +21398,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L401
+						b.ne .L403
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L401
-						jne .L401
+						jp .L403
+						jne .L403
 					end
 					addr_stack @t1, frame.l3
 					if_arch aarch64
@@ -21418,30 +21417,30 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L400
+						b.pl .L402
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L400
+						jbe .L402
 					end
-					.L401:
-					// @loc ergo_anim.hydro:1352
+					.L403:
+					// @loc ergo_anim.hydro:1357
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L390
-					.L400:
-					// @loc ergo_anim.hydro:1354
+					goto .L392
+					.L402:
+					// @loc ergo_anim.hydro:1359
 					t0 = mem32[r_s1 + 8]
 					t1 = mem32[r_s1 + 12]
 					t0:32 -= t1:32
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1355
+					// @loc ergo_anim.hydro:1360
 					r_s3 = 0
-					// @loc ergo_anim.hydro:1356
+					// @loc ergo_anim.hydro:1361
 					r_s4 = 0
-					// @loc ergo_anim.hydro:1359
+					// @loc ergo_anim.hydro:1364
 					addr_stack @t1, frame.l3
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -21456,21 +21455,21 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L402
+						b.le .L404
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L402
+						jbe .L404
 					end
-					// @loc ergo_anim.hydro:1360
+					// @loc ergo_anim.hydro:1365
 					r_s3 := r_s2
-					// @loc ergo_anim.hydro:1361
+					// @loc ergo_anim.hydro:1366
 					t0 = 0
 					mem32[r_s0 + 92] = t0
-					// @loc ergo_anim.hydro:1362
+					// @loc ergo_anim.hydro:1367
 					movi @r_s4, 18446744073709551614
-					goto .L403
-					.L402:
-					// @loc ergo_anim.hydro:1364
+					goto .L405
+					.L404:
+					// @loc ergo_anim.hydro:1369
 					t0 = mem64[stack + frame.l3]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -21481,7 +21480,7 @@ contract _hydro_cb_186
 					end
 					t0:32 := t0:32
 					mem64[stack + frame.l7] = t0
-					// @loc ergo_anim.hydro:1365
+					// @loc ergo_anim.hydro:1370
 					if_arch aarch64
 						scvtf s0, @t0
 						fmov @t0:32, s0
@@ -21512,7 +21511,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1366
+					// @loc ergo_anim.hydro:1371
 					addr_stack @t1, frame.l8
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -21526,10 +21525,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L404
+						b.pl .L406
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L404
+						jbe .L406
 					end
 					if_arch aarch64
 						fmov s0, wzr
@@ -21542,85 +21541,85 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					.L404:
-					// @loc ergo_anim.hydro:1367
+					.L406:
+					// @loc ergo_anim.hydro:1372
 					t0 = mem64[stack + frame.l8]
 					mem32[r_s0 + 92] = t0
-					// @loc ergo_anim.hydro:1368
+					// @loc ergo_anim.hydro:1373
 					t0 = mem64[stack + frame.l7]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:1369
+						// @loc ergo_anim.hydro:1374
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L390
+						goto .L392
 					end
-					// @loc ergo_anim.hydro:1371
+					// @loc ergo_anim.hydro:1376
 					r_s3 = mem64[stack + frame.l7]
-					// @loc ergo_anim.hydro:1372
+					// @loc ergo_anim.hydro:1377
 					if r_s3 >u r_s2 then
-						// @loc ergo_anim.hydro:1373
+						// @loc ergo_anim.hydro:1378
 						r_s3 := r_s2
-						// @loc ergo_anim.hydro:1374
+						// @loc ergo_anim.hydro:1379
 						movi @r_s4, 18446744073709551614
 					end
-					.L403:
-					// @loc ergo_anim.hydro:1377
+					.L405:
+					// @loc ergo_anim.hydro:1382
 					t0 = 0
 					r_s2 := t0
 					t0 := r_s3
 					mem64[stack + frame.e0] = t0
-					.L405:
+					.L407:
 					t1 = mem64[stack + frame.e0]
 					if r_s2 >=u t1 then
-						goto .L407
+						goto .L409
 					end
-					// @loc ergo_anim.hydro:1378
+					// @loc ergo_anim.hydro:1383
 					a0 := r_s1
 					a1 := r_s0
 					invoke _particle_emit_one
-					.L406:
+					.L408:
 					r_s2:32 += 1
-					goto .L405
-					.L407:
-					// @loc ergo_anim.hydro:1380
+					goto .L407
+					.L409:
+					// @loc ergo_anim.hydro:1385
 					t0 := r_s4
 					mem64[stack + frame.e0] = t0
 					t0 := r_s3
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					.L390:
+					.L392:
 				end
 				ret
 			end
 
-		// @hydro-local particle_system_step sys *ParticleSystem ergo_anim.hydro 1388 1 3 0 8 7
-		// @hydro-local particle_system_step dt f32 ergo_anim.hydro 1388 0 0 16 4 3
-		// @hydro-local particle_system_step gx f32 ergo_anim.hydro 1402 0 0 24 4 2
-		// @hydro-local particle_system_step gy f32 ergo_anim.hydro 1403 0 0 32 4 2
-		// @hydro-local particle_system_step gz f32 ergo_anim.hydro 1404 0 0 40 4 2
-		// @hydro-local particle_system_step has_drag u32 ergo_anim.hydro 1405 0 0 48 4 2
-		// @hydro-local particle_system_step damp f32 ergo_anim.hydro 1406 0 0 56 4 2
-		// @hydro-local particle_system_step half_dt f32 ergo_anim.hydro 1411 0 0 64 4 2
-		// @hydro-local particle_system_step ps *Particle ergo_anim.hydro 1412 0 0 72 8 2
-		// @hydro-local particle_system_step write_idx u32 ergo_anim.hydro 1413 1 1 0 4 6
-		// @hydro-local particle_system_step read_idx u32 ergo_anim.hydro 1415 1 2 0 4 4
-		// @hydro-local particle_system_step pt *Particle ergo_anim.hydro 1416 1 0 0 8 6
-		// @hydro-local particle_system_step new_age f32 ergo_anim.hydro 1417 0 0 80 4 2
-		// @hydro-local particle_system_step keep bool ergo_anim.hydro 1419 1 4 0 1 6
-		// @hydro-local particle_system_step vx0 f32 ergo_anim.hydro 1421 0 0 88 4 2
-		// @hydro-local particle_system_step vy0 f32 ergo_anim.hydro 1422 0 0 96 4 2
-		// @hydro-local particle_system_step vz0 f32 ergo_anim.hydro 1423 0 0 104 4 2
-		// @hydro-local particle_system_step vx1 f32 ergo_anim.hydro 1424 0 0 112 4 2
-		// @hydro-local particle_system_step vy1 f32 ergo_anim.hydro 1425 0 0 120 4 2
-		// @hydro-local particle_system_step vz1 f32 ergo_anim.hydro 1426 0 0 128 4 2
-		// @hydro-local particle_system_step nx f32 ergo_anim.hydro 1432 0 0 136 4 2
-		// @hydro-local particle_system_step ny f32 ergo_anim.hydro 1433 0 0 144 4 2
-		// @hydro-local particle_system_step nz f32 ergo_anim.hydro 1434 0 0 152 4 2
-		// @hydro-local particle_system_step raw_rot f32 ergo_anim.hydro 1435 0 0 160 4 2
-		// @loc ergo_anim.hydro:1388
+		// @hydro-local particle_system_step sys *ParticleSystem ergo_anim.hydro 1393 1 3 0 8 7
+		// @hydro-local particle_system_step dt f32 ergo_anim.hydro 1393 0 0 16 4 3
+		// @hydro-local particle_system_step gx f32 ergo_anim.hydro 1407 0 0 24 4 2
+		// @hydro-local particle_system_step gy f32 ergo_anim.hydro 1408 0 0 32 4 2
+		// @hydro-local particle_system_step gz f32 ergo_anim.hydro 1409 0 0 40 4 2
+		// @hydro-local particle_system_step has_drag u32 ergo_anim.hydro 1410 0 0 48 4 2
+		// @hydro-local particle_system_step damp f32 ergo_anim.hydro 1411 0 0 56 4 2
+		// @hydro-local particle_system_step half_dt f32 ergo_anim.hydro 1416 0 0 64 4 2
+		// @hydro-local particle_system_step ps *Particle ergo_anim.hydro 1417 0 0 72 8 2
+		// @hydro-local particle_system_step write_idx u32 ergo_anim.hydro 1418 1 1 0 4 6
+		// @hydro-local particle_system_step read_idx u32 ergo_anim.hydro 1420 1 2 0 4 4
+		// @hydro-local particle_system_step pt *Particle ergo_anim.hydro 1421 1 0 0 8 6
+		// @hydro-local particle_system_step new_age f32 ergo_anim.hydro 1422 0 0 80 4 2
+		// @hydro-local particle_system_step keep bool ergo_anim.hydro 1424 1 4 0 1 6
+		// @hydro-local particle_system_step vx0 f32 ergo_anim.hydro 1426 0 0 88 4 2
+		// @hydro-local particle_system_step vy0 f32 ergo_anim.hydro 1427 0 0 96 4 2
+		// @hydro-local particle_system_step vz0 f32 ergo_anim.hydro 1428 0 0 104 4 2
+		// @hydro-local particle_system_step vx1 f32 ergo_anim.hydro 1429 0 0 112 4 2
+		// @hydro-local particle_system_step vy1 f32 ergo_anim.hydro 1430 0 0 120 4 2
+		// @hydro-local particle_system_step vz1 f32 ergo_anim.hydro 1431 0 0 128 4 2
+		// @hydro-local particle_system_step nx f32 ergo_anim.hydro 1437 0 0 136 4 2
+		// @hydro-local particle_system_step ny f32 ergo_anim.hydro 1438 0 0 144 4 2
+		// @hydro-local particle_system_step nz f32 ergo_anim.hydro 1439 0 0 152 4 2
+		// @hydro-local particle_system_step raw_rot f32 ergo_anim.hydro 1440 0 0 160 4 2
+		// @loc ergo_anim.hydro:1393
 		align 4
 		particle_system_step:
 			do
@@ -21631,39 +21630,39 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64), align 16
 					r_s3 := a0
 					mem64[stack + frame.l1] = a1
-					// @loc ergo_anim.hydro:1389
+					// @loc ergo_anim.hydro:1394
 					if r_s3 == 0 then
 						t0 = 0
-						goto .L410
+						goto .L412
 					end
 					t0 = mem32[r_s3 + 12]
 					t1 = mem32[r_s3 + 8]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L410
+						goto .L412
 					end
 					t0 = mem32[r_s3 + 8]
 					if t0 <=u 0 then
-						goto .L411
+						goto .L413
 					end
 					t0 = mem64[r_s3]
 					if t0 ~= 0 then
-						goto .L411
+						goto .L413
 					end
 					t0 = 0
+					goto .L412
+					.L413:
+					t0 = 1
+					.L412:
+					if t0 ~= 0 then
+						goto .L411
+					end
+					// @loc ergo_anim.hydro:1395
+					movi @t0, 18446744073709551615
+					r0 := t0
 					goto .L410
 					.L411:
-					t0 = 1
-					.L410:
-					if t0 ~= 0 then
-						goto .L409
-					end
-					// @loc ergo_anim.hydro:1390
-					movi @t0, 18446744073709551615
-					r0 := t0
-					goto .L408
-					.L409:
-					// @loc ergo_anim.hydro:1392
+					// @loc ergo_anim.hydro:1397
 					addr_stack @t1, frame.l1
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -21688,175 +21687,17 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L413
+						b.ne .L415
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L413
-						jne .L413
+						jp .L415
+						jne .L415
 					end
 					addr_stack @t1, frame.l1
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L412
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L412
-					end
-					.L413:
-					// @loc ergo_anim.hydro:1393
-					movi @t0, 18446744073709551615
-					r0 := t0
-					goto .L408
-					.L412:
-					// @loc ergo_anim.hydro:1395
-					t0 := r_s3
-					t0 += 24
-					mem64[stack + frame.e0] = t0
-					t0 = mem32[t0]
-					mem64[stack + frame.e1] = t0
-					addr_stack @t1, frame.e1
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e1
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L415
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L415
-						jne .L415
-					end
-					t0 = mem64[stack + frame.e0]
-					t0 = mem32[t0 + 4]
-					mem64[stack + frame.e1] = t0
-					addr_stack @t1, frame.e1
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e1
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L415
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L415
-						jne .L415
-					end
-					t0 = mem64[stack + frame.e0]
-					t0 = mem32[t0 + 8]
-					mem64[stack + frame.e1] = t0
-					addr_stack @t1, frame.e1
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e1
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L415
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L415
-						jne .L415
-					end
-					t0 = mem32[r_s3 + 36]
-					mem64[stack + frame.e0] = t0
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.e0
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fsub s0, s0, s1
-					elseif_arch x86
-						subss xmm0, xmm1
-					end
-					if_arch aarch64
-						fmov s1, wzr
-					elseif_arch x86
-						xorps xmm1, xmm1
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.ne .L415
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jp .L415
-						jne .L415
-					end
-					t0 = mem32[r_s3 + 36]
-					if_arch aarch64
-						fmov s0, @t0:32
-					elseif_arch x86
-						movd xmm0, @t0:32
 					end
 					if_arch aarch64
 						fmov s1, wzr
@@ -21871,19 +21712,177 @@ contract _hydro_cb_186
 						jbe .L414
 					end
 					.L415:
-					// @loc ergo_anim.hydro:1396
+					// @loc ergo_anim.hydro:1398
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L408
+					goto .L410
 					.L414:
-					// @loc ergo_anim.hydro:1398
+					// @loc ergo_anim.hydro:1400
+					t0 := r_s3
+					t0 += 24
+					mem64[stack + frame.e0] = t0
+					t0 = mem32[t0]
+					mem64[stack + frame.e1] = t0
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L417
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L417
+						jne .L417
+					end
+					t0 = mem64[stack + frame.e0]
+					t0 = mem32[t0 + 4]
+					mem64[stack + frame.e1] = t0
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L417
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L417
+						jne .L417
+					end
+					t0 = mem64[stack + frame.e0]
+					t0 = mem32[t0 + 8]
+					mem64[stack + frame.e1] = t0
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e1
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L417
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L417
+						jne .L417
+					end
+					t0 = mem32[r_s3 + 36]
+					mem64[stack + frame.e0] = t0
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.e0
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fsub s0, s0, s1
+					elseif_arch x86
+						subss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.ne .L417
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jp .L417
+						jne .L417
+					end
+					t0 = mem32[r_s3 + 36]
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L416
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L416
+					end
+					.L417:
+					// @loc ergo_anim.hydro:1401
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L410
+					.L416:
+					// @loc ergo_anim.hydro:1403
 					t0 = mem32[r_s3 + 12]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:1399
+						// @loc ergo_anim.hydro:1404
 						r0 = 0
-						goto .L408
+						goto .L410
 					end
-					// @loc ergo_anim.hydro:1402
+					// @loc ergo_anim.hydro:1407
 					t0 := r_s3
 					t0 += 24
 					t0 = mem32[t0]
@@ -21898,7 +21897,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1403
+					// @loc ergo_anim.hydro:1408
 					t0 := r_s3
 					t0 += 24
 					t0 = mem32[t0 + 4]
@@ -21913,7 +21912,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1404
+					// @loc ergo_anim.hydro:1409
 					t0 := r_s3
 					t0 += 24
 					t0 = mem32[t0 + 8]
@@ -21928,10 +21927,10 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1405
+					// @loc ergo_anim.hydro:1410
 					t0 = 0
 					mem64[stack + frame.l5] = t0
-					// @loc ergo_anim.hydro:1406
+					// @loc ergo_anim.hydro:1411
 					movi @t0, 1065353216
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -21944,7 +21943,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1407
+					// @loc ergo_anim.hydro:1412
 					t0 = mem32[r_s3 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -21958,10 +21957,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L416
+						b.le .L418
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L416
+						jbe .L418
 					end
 					addr_stack @t1, frame.l1
 					if_arch aarch64
@@ -21976,15 +21975,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L416
+						b.le .L418
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L416
+						jbe .L418
 					end
-					// @loc ergo_anim.hydro:1408
+					// @loc ergo_anim.hydro:1413
 					t0 = 1
 					mem64[stack + frame.l5] = t0
-					// @loc ergo_anim.hydro:1409
+					// @loc ergo_anim.hydro:1414
 					t0 = mem32[r_s3 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -22031,8 +22030,8 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					.L416:
-					// @loc ergo_anim.hydro:1411
+					.L418:
+					// @loc ergo_anim.hydro:1416
 					movi @t0, 1056964608
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -22056,28 +22055,28 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1412
+					// @loc ergo_anim.hydro:1417
 					t0 = mem64[r_s3]
 					mem64[stack + frame.l8] = t0
-					// @loc ergo_anim.hydro:1413
+					// @loc ergo_anim.hydro:1418
 					r_s1 = 0
-					// @loc ergo_anim.hydro:1415
+					// @loc ergo_anim.hydro:1420
 					t0 = 0
 					r_s2 := t0
 					t0 = mem32[r_s3 + 12]
 					mem64[stack + frame.e0] = t0
-					.L417:
+					.L419:
 					t1 = mem64[stack + frame.e0]
 					if r_s2 >=u t1 then
-						goto .L419
+						goto .L421
 					end
-					// @loc ergo_anim.hydro:1416
+					// @loc ergo_anim.hydro:1421
 					t0 := r_s2
 					t0 <<= 6
 					t1 = mem64[stack + frame.l8]
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1417
+					// @loc ergo_anim.hydro:1422
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -22101,7 +22100,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1418
+					// @loc ergo_anim.hydro:1423
 					t0 = mem32[r_s0 + 28]
 					mem64[stack + frame.e1] = t0
 					addr_stack @t1, frame.e1
@@ -22128,11 +22127,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L420
+						b.ne .L422
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L420
-						jne .L420
+						jp .L422
+						jne .L422
 					end
 					t0 = mem32[r_s0 + 28]
 					if_arch aarch64
@@ -22147,10 +22146,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L420
+						b.le .L422
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L420
+						jbe .L422
 					end
 					addr_stack @t1, frame.l12
 					if_arch aarch64
@@ -22176,11 +22175,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L420
+						b.ne .L422
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L420
-						jne .L420
+						jp .L422
+						jne .L422
 					end
 					addr_stack @t1, frame.l12
 					if_arch aarch64
@@ -22195,10 +22194,10 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L420
+						b.lt .L422
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L420
+						jb .L422
 					end
 					addr_stack @t1, frame.l12
 					if_arch aarch64
@@ -22214,14 +22213,14 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L420
+						b.pl .L422
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L420
+						jbe .L422
 					end
-					// @loc ergo_anim.hydro:1419
+					// @loc ergo_anim.hydro:1424
 					r_s4 = 1
-					// @loc ergo_anim.hydro:1420
+					// @loc ergo_anim.hydro:1425
 					addr_stack @t1, frame.l1
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -22235,12 +22234,12 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L421
+						b.le .L423
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L421
+						jbe .L423
 					end
-					// @loc ergo_anim.hydro:1421
+					// @loc ergo_anim.hydro:1426
 					t0 := r_s0
 					t0 += 16
 					t0 = mem32[t0]
@@ -22255,7 +22254,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1422
+					// @loc ergo_anim.hydro:1427
 					t0 := r_s0
 					t0 += 16
 					t0 = mem32[t0 + 4]
@@ -22270,7 +22269,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1423
+					// @loc ergo_anim.hydro:1428
 					t0 := r_s0
 					t0 += 16
 					t0 = mem32[t0 + 8]
@@ -22285,7 +22284,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1424
+					// @loc ergo_anim.hydro:1429
 					addr_stack @t1, frame.l2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -22320,7 +22319,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1425
+					// @loc ergo_anim.hydro:1430
 					addr_stack @t1, frame.l3
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -22355,7 +22354,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1426
+					// @loc ergo_anim.hydro:1431
 					addr_stack @t1, frame.l4
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -22390,10 +22389,10 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1427
+					// @loc ergo_anim.hydro:1432
 					t0 = mem64[stack + frame.l5]
 					if t0 ~= 0 then
-						// @loc ergo_anim.hydro:1428
+						// @loc ergo_anim.hydro:1433
 						addr_stack @t1, frame.l17
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -22417,7 +22416,7 @@ contract _hydro_cb_186
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc ergo_anim.hydro:1429
+						// @loc ergo_anim.hydro:1434
 						addr_stack @t1, frame.l18
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -22441,7 +22440,7 @@ contract _hydro_cb_186
 						elseif_arch x86
 							movss [@t1], xmm0
 						end
-						// @loc ergo_anim.hydro:1430
+						// @loc ergo_anim.hydro:1435
 						addr_stack @t1, frame.l19
 						if_arch aarch64
 							ldr s0, [@t1]
@@ -22466,7 +22465,7 @@ contract _hydro_cb_186
 							movss [@t1], xmm0
 						end
 					end
-					// @loc ergo_anim.hydro:1432
+					// @loc ergo_anim.hydro:1437
 					t0 := r_s0
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -22518,7 +22517,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1433
+					// @loc ergo_anim.hydro:1438
 					t0 := r_s0
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -22570,7 +22569,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1434
+					// @loc ergo_anim.hydro:1439
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -22622,7 +22621,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1435
+					// @loc ergo_anim.hydro:1440
 					t0 = mem32[r_s0 + 52]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -22657,7 +22656,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1436
+					// @loc ergo_anim.hydro:1441
 					addr_stack @t1, frame.l20
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -22682,11 +22681,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L422
+						b.ne .L424
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L422
-						jne .L422
+						jp .L424
+						jne .L424
 					end
 					addr_stack @t1, frame.l21
 					if_arch aarch64
@@ -22712,11 +22711,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L422
+						b.ne .L424
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L422
-						jne .L422
+						jp .L424
+						jne .L424
 					end
 					addr_stack @t1, frame.l22
 					if_arch aarch64
@@ -22742,11 +22741,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L422
+						b.ne .L424
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L422
-						jne .L422
+						jp .L424
+						jne .L424
 					end
 					addr_stack @t1, frame.l17
 					if_arch aarch64
@@ -22772,11 +22771,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L422
+						b.ne .L424
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L422
-						jne .L422
+						jp .L424
+						jne .L424
 					end
 					addr_stack @t1, frame.l18
 					if_arch aarch64
@@ -22802,11 +22801,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L422
+						b.ne .L424
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L422
-						jne .L422
+						jp .L424
+						jne .L424
 					end
 					addr_stack @t1, frame.l19
 					if_arch aarch64
@@ -22832,11 +22831,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L422
+						b.ne .L424
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L422
-						jne .L422
+						jp .L424
+						jne .L424
 					end
 					addr_stack @t1, frame.l23
 					if_arch aarch64
@@ -22862,68 +22861,68 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L422
+						b.ne .L424
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L422
-						jne .L422
+						jp .L424
+						jne .L424
 					end
-					// @loc ergo_anim.hydro:1439
+					// @loc ergo_anim.hydro:1444
 					t0 := r_s0
 					t1 := t0
 					t0 = mem64[stack + frame.l20]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1440
+					// @loc ergo_anim.hydro:1445
 					t0 := r_s0
 					t0 += 4
 					t1 := t0
 					t0 = mem64[stack + frame.l21]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1441
+					// @loc ergo_anim.hydro:1446
 					t0 := r_s0
 					t0 += 8
 					t1 := t0
 					t0 = mem64[stack + frame.l22]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1442
+					// @loc ergo_anim.hydro:1447
 					t0 := r_s0
 					t0 += 16
 					t1 := t0
 					t0 = mem64[stack + frame.l17]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1443
+					// @loc ergo_anim.hydro:1448
 					t0 := r_s0
 					t0 += 16
 					t0 += 4
 					t1 := t0
 					t0 = mem64[stack + frame.l18]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1444
+					// @loc ergo_anim.hydro:1449
 					t0 := r_s0
 					t0 += 16
 					t0 += 8
 					t1 := t0
 					t0 = mem64[stack + frame.l19]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1445
+					// @loc ergo_anim.hydro:1450
 					a0 = mem64[stack + frame.l23]
 					invoke _wrap_angle_f32
 					t0 := r0
 					mem32[r_s0 + 48] = t0
-					goto .L423
-					.L422:
-					// @loc ergo_anim.hydro:1447
+					goto .L425
+					.L424:
+					// @loc ergo_anim.hydro:1452
 					r_s4 = 0
+					.L425:
 					.L423:
-					.L421:
-					// @loc ergo_anim.hydro:1450
+					// @loc ergo_anim.hydro:1455
 					if r_s4 ~= 0 then
-						// @loc ergo_anim.hydro:1451
+						// @loc ergo_anim.hydro:1456
 						t0 = mem64[stack + frame.l12]
 						mem32[r_s0 + 12] = t0
-						// @loc ergo_anim.hydro:1452
+						// @loc ergo_anim.hydro:1457
 						if r_s1 ~= r_s2 then
-							// @loc ergo_anim.hydro:1453
+							// @loc ergo_anim.hydro:1458
 							t0 := r_s1
 							t0 <<= 6
 							t1 = mem64[stack + frame.l8]
@@ -22948,47 +22947,47 @@ contract _hydro_cb_186
 							a0 = mem64[t0 + 56]
 							mem64[t1 + 56] = a0
 						end
-						// @loc ergo_anim.hydro:1455
+						// @loc ergo_anim.hydro:1460
 						t0 := r_s1
 						t0:32 += 1
 						r_s1 := t0
 					end
+					.L422:
 					.L420:
-					.L418:
 					r_s2:32 += 1
-					goto .L417
-					.L419:
-					// @loc ergo_anim.hydro:1459
+					goto .L419
+					.L421:
+					// @loc ergo_anim.hydro:1464
 					t0 := r_s1
 					mem32[r_s3 + 12] = t0
-					// @loc ergo_anim.hydro:1460
+					// @loc ergo_anim.hydro:1465
 					r0 = 0
-					.L408:
+					.L410:
 				end
 				ret
 			end
 
-		// @hydro-local particle_compute_bounds sys const*ParticleSystem ergo_anim.hydro 1465 1 2 0 8 7
-		// @hydro-local particle_compute_bounds out_aabb *three.Aabb ergo_anim.hydro 1465 1 3 0 8 7
-		// @hydro-local particle_compute_bounds ps *Particle ergo_anim.hydro 1477 1 4 0 8 6
-		// @hydro-local particle_compute_bounds p0 *Particle ergo_anim.hydro 1478 1 0 0 8 6
-		// @hydro-local particle_compute_bounds ext0 f32 ergo_anim.hydro 1479 0 0 32 4 2
-		// @hydro-local particle_compute_bounds min_x f32 ergo_anim.hydro 1480 0 0 40 4 2
-		// @hydro-local particle_compute_bounds min_y f32 ergo_anim.hydro 1481 0 0 48 4 2
-		// @hydro-local particle_compute_bounds min_z f32 ergo_anim.hydro 1482 0 0 56 4 2
-		// @hydro-local particle_compute_bounds max_x f32 ergo_anim.hydro 1483 0 0 64 4 2
-		// @hydro-local particle_compute_bounds max_y f32 ergo_anim.hydro 1484 0 0 72 4 2
-		// @hydro-local particle_compute_bounds max_z f32 ergo_anim.hydro 1485 0 0 80 4 2
-		// @hydro-local particle_compute_bounds i u32 ergo_anim.hydro 1487 1 1 0 4 4
-		// @hydro-local particle_compute_bounds pt *Particle ergo_anim.hydro 1488 1 0 0 8 6
-		// @hydro-local particle_compute_bounds ext f32 ergo_anim.hydro 1489 0 0 88 4 2
-		// @hydro-local particle_compute_bounds lx f32 ergo_anim.hydro 1490 0 0 96 4 2
-		// @hydro-local particle_compute_bounds ly f32 ergo_anim.hydro 1491 0 0 104 4 2
-		// @hydro-local particle_compute_bounds lz f32 ergo_anim.hydro 1492 0 0 112 4 2
-		// @hydro-local particle_compute_bounds hx f32 ergo_anim.hydro 1493 0 0 120 4 2
-		// @hydro-local particle_compute_bounds hy f32 ergo_anim.hydro 1494 0 0 128 4 2
-		// @hydro-local particle_compute_bounds hz f32 ergo_anim.hydro 1495 0 0 136 4 2
-		// @loc ergo_anim.hydro:1465
+		// @hydro-local particle_compute_bounds sys const*ParticleSystem ergo_anim.hydro 1470 1 2 0 8 7
+		// @hydro-local particle_compute_bounds out_aabb *three.Aabb ergo_anim.hydro 1470 1 3 0 8 7
+		// @hydro-local particle_compute_bounds ps *Particle ergo_anim.hydro 1482 1 4 0 8 6
+		// @hydro-local particle_compute_bounds p0 *Particle ergo_anim.hydro 1483 1 0 0 8 6
+		// @hydro-local particle_compute_bounds ext0 f32 ergo_anim.hydro 1484 0 0 32 4 2
+		// @hydro-local particle_compute_bounds min_x f32 ergo_anim.hydro 1485 0 0 40 4 2
+		// @hydro-local particle_compute_bounds min_y f32 ergo_anim.hydro 1486 0 0 48 4 2
+		// @hydro-local particle_compute_bounds min_z f32 ergo_anim.hydro 1487 0 0 56 4 2
+		// @hydro-local particle_compute_bounds max_x f32 ergo_anim.hydro 1488 0 0 64 4 2
+		// @hydro-local particle_compute_bounds max_y f32 ergo_anim.hydro 1489 0 0 72 4 2
+		// @hydro-local particle_compute_bounds max_z f32 ergo_anim.hydro 1490 0 0 80 4 2
+		// @hydro-local particle_compute_bounds i u32 ergo_anim.hydro 1492 1 1 0 4 4
+		// @hydro-local particle_compute_bounds pt *Particle ergo_anim.hydro 1493 1 0 0 8 6
+		// @hydro-local particle_compute_bounds ext f32 ergo_anim.hydro 1494 0 0 88 4 2
+		// @hydro-local particle_compute_bounds lx f32 ergo_anim.hydro 1495 0 0 96 4 2
+		// @hydro-local particle_compute_bounds ly f32 ergo_anim.hydro 1496 0 0 104 4 2
+		// @hydro-local particle_compute_bounds lz f32 ergo_anim.hydro 1497 0 0 112 4 2
+		// @hydro-local particle_compute_bounds hx f32 ergo_anim.hydro 1498 0 0 120 4 2
+		// @hydro-local particle_compute_bounds hy f32 ergo_anim.hydro 1499 0 0 128 4 2
+		// @hydro-local particle_compute_bounds hz f32 ergo_anim.hydro 1500 0 0 136 4 2
+		// @loc ergo_anim.hydro:1470
 		align 4
 		particle_compute_bounds:
 			do
@@ -22999,58 +22998,58 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64), align 16
 					r_s2 := a0
 					r_s3 := a1
-					// @loc ergo_anim.hydro:1466
+					// @loc ergo_anim.hydro:1471
 					if r_s2 == 0 then
 						t0 = 0
-						goto .L427
+						goto .L429
 					end
 					t0 = mem32[r_s2 + 12]
 					t1 = mem32[r_s2 + 8]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L427
+						goto .L429
 					end
 					t0 = mem32[r_s2 + 8]
 					if t0 <=u 0 then
-						goto .L428
+						goto .L430
 					end
 					t0 = mem64[r_s2]
 					if t0 ~= 0 then
-						goto .L428
+						goto .L430
 					end
 					t0 = 0
-					goto .L427
-					.L428:
+					goto .L429
+					.L430:
 					t0 = 1
-					.L427:
+					.L429:
 					if t0 == 0 then
-						goto .L426
+						goto .L428
 					end
 					if r_s3 ~= 0 then
-						goto .L425
+						goto .L427
 					end
-					.L426:
-					// @loc ergo_anim.hydro:1467
+					.L428:
+					// @loc ergo_anim.hydro:1472
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L424
-					.L425:
-					// @loc ergo_anim.hydro:1469
+					goto .L426
+					.L427:
+					// @loc ergo_anim.hydro:1474
 					a0 := r_s2
 					invoke _particles_renderable
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L429
+						goto .L431
 					end
-					// @loc ergo_anim.hydro:1470
+					// @loc ergo_anim.hydro:1475
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L424
-					.L429:
-					// @loc ergo_anim.hydro:1472
+					goto .L426
+					.L431:
+					// @loc ergo_anim.hydro:1477
 					t0 = mem32[r_s2 + 12]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:1473
+						// @loc ergo_anim.hydro:1478
 						t0 := r_s3
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -23064,7 +23063,7 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 8
 						mem32[t1] = t0
-						// @loc ergo_anim.hydro:1474
+						// @loc ergo_anim.hydro:1479
 						t0 := r_s3
 						t0 += 16
 						mem64[stack + frame.e0] = t0
@@ -23079,20 +23078,20 @@ contract _hydro_cb_186
 						t1 = mem64[stack + frame.e0]
 						t1 += 8
 						mem32[t1] = t0
-						// @loc ergo_anim.hydro:1475
+						// @loc ergo_anim.hydro:1480
 						r0 = 0
-						goto .L424
+						goto .L426
 					end
-					// @loc ergo_anim.hydro:1477
+					// @loc ergo_anim.hydro:1482
 					t0 = mem64[r_s2]
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1478
+					// @loc ergo_anim.hydro:1483
 					t0 = 0
 					t0 <<= 6
 					t1 := r_s4
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1479
+					// @loc ergo_anim.hydro:1484
 					t0 = mem32[r_s0 + 28]
 					mem64[stack + frame.e1] = t0
 					addr_stack @t1, frame.e1
@@ -23119,11 +23118,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L432
+						b.ne .L434
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L432
-						jne .L432
+						jp .L434
+						jne .L434
 					end
 					t0 = mem32[r_s0 + 28]
 					if_arch aarch64
@@ -23138,15 +23137,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L431
+						b.hi .L433
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L431
+						jb .L433
 					end
-					.L432:
+					.L434:
 					movi @t0, 1065353216
-					goto .L430
-					.L431:
+					goto .L432
+					.L433:
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -23194,11 +23193,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L434
+						b.ne .L436
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L434
-						jne .L434
+						jp .L436
+						jne .L436
 					end
 					addr_stack @t1, frame.e0
 					if_arch aarch64
@@ -23213,15 +23212,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L433
+						b.hi .L435
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L433
+						jb .L435
 					end
-					.L434:
+					.L436:
 					t0 = 0
-					goto .L430
-					.L433:
+					goto .L432
+					.L435:
 					addr_stack @t1, frame.e0
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -23236,16 +23235,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L435
+						b.lt .L437
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L435
+						jb .L437
 					end
 					movi @t0, 1065353216
-					goto .L430
-					.L435:
+					goto .L432
+					.L437:
 					t0 = mem64[stack + frame.e0]
-					.L430:
+					.L432:
 					mem64[stack + frame.e0] = t0
 					t0 = mem32[r_s0 + 36]
 					if_arch aarch64
@@ -23316,11 +23315,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L438
+						b.ne .L440
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L438
-						jne .L438
+						jp .L440
+						jne .L440
 					end
 					addr_stack @t1, frame.e1
 					if_arch aarch64
@@ -23335,17 +23334,17 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L437
+						b.pl .L439
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L437
+						jbe .L439
 					end
-					.L438:
+					.L440:
 					t0 = 0
-					goto .L436
-					.L437:
+					goto .L438
+					.L439:
 					t0 = mem64[stack + frame.e1]
-					.L436:
+					.L438:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -23368,7 +23367,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1480
+					// @loc ergo_anim.hydro:1485
 					t0 := r_s0
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -23393,7 +23392,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1481
+					// @loc ergo_anim.hydro:1486
 					t0 := r_s0
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -23418,7 +23417,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1482
+					// @loc ergo_anim.hydro:1487
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -23443,7 +23442,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1483
+					// @loc ergo_anim.hydro:1488
 					t0 := r_s0
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -23468,7 +23467,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1484
+					// @loc ergo_anim.hydro:1489
 					t0 := r_s0
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -23493,7 +23492,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1485
+					// @loc ergo_anim.hydro:1490
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -23518,23 +23517,23 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1487
+					// @loc ergo_anim.hydro:1492
 					t0 = 1
 					r_s1 := t0
 					t0 = mem32[r_s2 + 12]
 					mem64[stack + frame.e0] = t0
-					.L439:
+					.L441:
 					t1 = mem64[stack + frame.e0]
 					if r_s1 >=u t1 then
-						goto .L441
+						goto .L443
 					end
-					// @loc ergo_anim.hydro:1488
+					// @loc ergo_anim.hydro:1493
 					t0 := r_s1
 					t0 <<= 6
 					t1 := r_s4
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1489
+					// @loc ergo_anim.hydro:1494
 					t0 := r_s0
 					mem64[stack + frame.e1] = t0
 					t0 = mem32[r_s0 + 28]
@@ -23563,11 +23562,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L444
+						b.ne .L446
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L444
-						jne .L444
+						jp .L446
+						jne .L446
 					end
 					t0 = mem32[r_s0 + 28]
 					if_arch aarch64
@@ -23582,15 +23581,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L443
+						b.hi .L445
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L443
+						jb .L445
 					end
-					.L444:
+					.L446:
 					movi @t0, 1065353216
-					goto .L442
-					.L443:
+					goto .L444
+					.L445:
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -23638,11 +23637,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L446
+						b.ne .L448
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L446
-						jne .L446
+						jp .L448
+						jne .L448
 					end
 					addr_stack @t1, frame.e2
 					if_arch aarch64
@@ -23657,15 +23656,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L445
+						b.hi .L447
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L445
+						jb .L447
 					end
-					.L446:
+					.L448:
 					t0 = 0
-					goto .L442
-					.L445:
+					goto .L444
+					.L447:
 					addr_stack @t1, frame.e2
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -23680,16 +23679,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L447
+						b.lt .L449
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L447
+						jb .L449
 					end
 					movi @t0, 1065353216
-					goto .L442
-					.L447:
+					goto .L444
+					.L449:
 					t0 = mem64[stack + frame.e2]
-					.L442:
+					.L444:
 					a1 := t0
 					a0 = mem64[stack + frame.e1]
 					invoke _particle_size_at
@@ -23716,7 +23715,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1490
+					// @loc ergo_anim.hydro:1495
 					t0 := r_s0
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -23741,7 +23740,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1491
+					// @loc ergo_anim.hydro:1496
 					t0 := r_s0
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -23766,7 +23765,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1492
+					// @loc ergo_anim.hydro:1497
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -23791,7 +23790,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1493
+					// @loc ergo_anim.hydro:1498
 					t0 := r_s0
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -23816,7 +23815,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1494
+					// @loc ergo_anim.hydro:1499
 					t0 := r_s0
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -23841,7 +23840,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1495
+					// @loc ergo_anim.hydro:1500
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -23866,7 +23865,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1496
+					// @loc ergo_anim.hydro:1501
 					addr_stack @t1, frame.l14
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -23874,72 +23873,6 @@ contract _hydro_cb_186
 						movss xmm0, [@t1]
 					end
 					addr_stack @t1, frame.l5
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L448
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L448
-					end
-					addr_stack @t1, frame.l14
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l5
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					.L448:
-					// @loc ergo_anim.hydro:1497
-					addr_stack @t1, frame.l15
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l6
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.pl .L449
-					elseif_arch x86
-						ucomiss xmm1, xmm0
-						jbe .L449
-					end
-					addr_stack @t1, frame.l15
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l6
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					.L449:
-					// @loc ergo_anim.hydro:1498
-					addr_stack @t1, frame.l16
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l7
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -23952,6 +23885,72 @@ contract _hydro_cb_186
 						ucomiss xmm1, xmm0
 						jbe .L450
 					end
+					addr_stack @t1, frame.l14
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l5
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L450:
+					// @loc ergo_anim.hydro:1502
+					addr_stack @t1, frame.l15
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l6
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L451
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L451
+					end
+					addr_stack @t1, frame.l15
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l6
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L451:
+					// @loc ergo_anim.hydro:1503
+					addr_stack @t1, frame.l16
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l7
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.pl .L452
+					elseif_arch x86
+						ucomiss xmm1, xmm0
+						jbe .L452
+					end
 					addr_stack @t1, frame.l16
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -23964,81 +23963,15 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					.L450:
-					// @loc ergo_anim.hydro:1499
-					addr_stack @t1, frame.l17
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l8
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.le .L451
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jbe .L451
-					end
-					addr_stack @t1, frame.l17
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l8
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
-					.L451:
-					// @loc ergo_anim.hydro:1500
-					addr_stack @t1, frame.l18
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l9
-					if_arch aarch64
-						ldr s1, [@t1]
-					elseif_arch x86
-						movss xmm1, [@t1]
-					end
-					if_arch aarch64
-						fcmp s0, s1
-						b.le .L452
-					elseif_arch x86
-						ucomiss xmm0, xmm1
-						jbe .L452
-					end
-					addr_stack @t1, frame.l18
-					if_arch aarch64
-						ldr s0, [@t1]
-					elseif_arch x86
-						movss xmm0, [@t1]
-					end
-					addr_stack @t1, frame.l9
-					if_arch aarch64
-						str s0, [@t1]
-					elseif_arch x86
-						movss [@t1], xmm0
-					end
 					.L452:
-					// @loc ergo_anim.hydro:1501
-					addr_stack @t1, frame.l19
+					// @loc ergo_anim.hydro:1504
+					addr_stack @t1, frame.l17
 					if_arch aarch64
 						ldr s0, [@t1]
 					elseif_arch x86
 						movss xmm0, [@t1]
 					end
-					addr_stack @t1, frame.l10
+					addr_stack @t1, frame.l8
 					if_arch aarch64
 						ldr s1, [@t1]
 					elseif_arch x86
@@ -24051,6 +23984,72 @@ contract _hydro_cb_186
 						ucomiss xmm0, xmm1
 						jbe .L453
 					end
+					addr_stack @t1, frame.l17
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l8
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L453:
+					// @loc ergo_anim.hydro:1505
+					addr_stack @t1, frame.l18
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l9
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.le .L454
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jbe .L454
+					end
+					addr_stack @t1, frame.l18
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l9
+					if_arch aarch64
+						str s0, [@t1]
+					elseif_arch x86
+						movss [@t1], xmm0
+					end
+					.L454:
+					// @loc ergo_anim.hydro:1506
+					addr_stack @t1, frame.l19
+					if_arch aarch64
+						ldr s0, [@t1]
+					elseif_arch x86
+						movss xmm0, [@t1]
+					end
+					addr_stack @t1, frame.l10
+					if_arch aarch64
+						ldr s1, [@t1]
+					elseif_arch x86
+						movss xmm1, [@t1]
+					end
+					if_arch aarch64
+						fcmp s0, s1
+						b.le .L455
+					elseif_arch x86
+						ucomiss xmm0, xmm1
+						jbe .L455
+					end
 					addr_stack @t1, frame.l19
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -24063,12 +24062,12 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					.L453:
-					.L440:
+					.L455:
+					.L442:
 					r_s1:32 += 1
-					goto .L439
-					.L441:
-					// @loc ergo_anim.hydro:1503
+					goto .L441
+					.L443:
+					// @loc ergo_anim.hydro:1508
 					t0 := r_s3
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l5]
@@ -24082,7 +24081,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 8
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1504
+					// @loc ergo_anim.hydro:1509
 					t0 := r_s3
 					t0 += 16
 					mem64[stack + frame.e0] = t0
@@ -24097,32 +24096,32 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e0]
 					t1 += 8
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1505
+					// @loc ergo_anim.hydro:1510
 					r0 = 0
-					.L424:
+					.L426:
 				end
 				ret
 			end
 
-		// @hydro-local particle_pack_rgba32f_tex sys const*ParticleSystem ergo_anim.hydro 1512 1 0 0 8 7
-		// @hydro-local particle_pack_rgba32f_tex dst_rgba32f *f32 ergo_anim.hydro 1512 1 1 0 8 7
-		// @hydro-local particle_pack_rgba32f_tex capacity u32 ergo_anim.hydro 1512 1 2 0 4 7
-		// @hydro-local particle_pack_rgba32f_tex count u32 ergo_anim.hydro 1516 0 0 16 4 2
-		// @hydro-local particle_pack_rgba32f_tex row_stride usize ergo_anim.hydro 1527 1 2 0 8 6
-		// @hydro-local particle_pack_rgba32f_tex r1_base usize ergo_anim.hydro 1528 1 3 0 8 6
-		// @hydro-local particle_pack_rgba32f_tex r2_base usize ergo_anim.hydro 1529 1 4 0 8 6
-		// @hydro-local particle_pack_rgba32f_tex r3_base usize ergo_anim.hydro 1530 0 0 24 8 2
-		// @hydro-local particle_pack_rgba32f_tex ps *Particle ergo_anim.hydro 1531 0 0 32 8 2
-		// @hydro-local particle_pack_rgba32f_tex i u32 ergo_anim.hydro 1533 0 0 40 4 0
-		// @hydro-local particle_pack_rgba32f_tex pt *Particle ergo_anim.hydro 1534 1 2 0 8 6
-		// @hydro-local particle_pack_rgba32f_tex frac f32 ergo_anim.hydro 1535 0 0 48 4 2
-		// @hydro-local particle_pack_rgba32f_tex width f32 ergo_anim.hydro 1536 0 0 56 4 2
-		// @hydro-local particle_pack_rgba32f_tex sr f32 ergo_anim.hydro 1537 0 0 64 4 2
-		// @hydro-local particle_pack_rgba32f_tex cr f32 ergo_anim.hydro 1537 0 0 72 4 2
-		// @hydro-local particle_pack_rgba32f_tex scaled_c f32 ergo_anim.hydro 1538 0 0 80 4 2
-		// @hydro-local particle_pack_rgba32f_tex scaled_s f32 ergo_anim.hydro 1539 0 0 88 4 2
-		// @hydro-local particle_pack_rgba32f_tex off usize ergo_anim.hydro 1540 1 0 0 8 6
-		// @loc ergo_anim.hydro:1512
+		// @hydro-local particle_pack_rgba32f_tex sys const*ParticleSystem ergo_anim.hydro 1517 1 0 0 8 7
+		// @hydro-local particle_pack_rgba32f_tex dst_rgba32f *f32 ergo_anim.hydro 1517 1 1 0 8 7
+		// @hydro-local particle_pack_rgba32f_tex capacity u32 ergo_anim.hydro 1517 1 2 0 4 7
+		// @hydro-local particle_pack_rgba32f_tex count u32 ergo_anim.hydro 1521 0 0 16 4 2
+		// @hydro-local particle_pack_rgba32f_tex row_stride usize ergo_anim.hydro 1532 1 2 0 8 6
+		// @hydro-local particle_pack_rgba32f_tex r1_base usize ergo_anim.hydro 1533 1 3 0 8 6
+		// @hydro-local particle_pack_rgba32f_tex r2_base usize ergo_anim.hydro 1534 1 4 0 8 6
+		// @hydro-local particle_pack_rgba32f_tex r3_base usize ergo_anim.hydro 1535 0 0 24 8 2
+		// @hydro-local particle_pack_rgba32f_tex ps *Particle ergo_anim.hydro 1536 0 0 32 8 2
+		// @hydro-local particle_pack_rgba32f_tex i u32 ergo_anim.hydro 1538 0 0 40 4 0
+		// @hydro-local particle_pack_rgba32f_tex pt *Particle ergo_anim.hydro 1539 1 2 0 8 6
+		// @hydro-local particle_pack_rgba32f_tex frac f32 ergo_anim.hydro 1540 0 0 48 4 2
+		// @hydro-local particle_pack_rgba32f_tex width f32 ergo_anim.hydro 1541 0 0 56 4 2
+		// @hydro-local particle_pack_rgba32f_tex sr f32 ergo_anim.hydro 1542 0 0 64 4 2
+		// @hydro-local particle_pack_rgba32f_tex cr f32 ergo_anim.hydro 1542 0 0 72 4 2
+		// @hydro-local particle_pack_rgba32f_tex scaled_c f32 ergo_anim.hydro 1543 0 0 80 4 2
+		// @hydro-local particle_pack_rgba32f_tex scaled_s f32 ergo_anim.hydro 1544 0 0 88 4 2
+		// @hydro-local particle_pack_rgba32f_tex off usize ergo_anim.hydro 1545 1 0 0 8 6
+		// @loc ergo_anim.hydro:1517
 		align 4
 		particle_pack_rgba32f_tex:
 			do
@@ -24134,100 +24133,100 @@ contract _hydro_cb_186
 					r_s0 := a0
 					r_s1 := a1
 					r_s2:32 := a2:32
-					// @loc ergo_anim.hydro:1513
+					// @loc ergo_anim.hydro:1518
 					a0 := r_s0
 					invoke _particle_sys_valid
 					t0 := r0
 					if t0 == 0 then
-						goto .L456
+						goto .L458
 					end
 					if r_s1 ~= 0 then
-						goto .L455
+						goto .L457
 					end
-					.L456:
-					// @loc ergo_anim.hydro:1514
+					.L458:
+					// @loc ergo_anim.hydro:1519
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L454
-					.L455:
-					// @loc ergo_anim.hydro:1516
+					goto .L456
+					.L457:
+					// @loc ergo_anim.hydro:1521
 					t0 = mem32[r_s0 + 12]
 					mem64[stack + frame.l3] = t0
-					// @loc ergo_anim.hydro:1517
+					// @loc ergo_anim.hydro:1522
 					if t0 >u r_s2 then
-						// @loc ergo_anim.hydro:1518
+						// @loc ergo_anim.hydro:1523
 						movi @t0, 18446744073709551611
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L454
+						goto .L456
 					end
-					// @loc ergo_anim.hydro:1520
+					// @loc ergo_anim.hydro:1525
 					a0 := r_s0
 					invoke _particles_renderable
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L457
+						goto .L459
 					end
-					// @loc ergo_anim.hydro:1521
+					// @loc ergo_anim.hydro:1526
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L454
-					.L457:
-					// @loc ergo_anim.hydro:1523
+					goto .L456
+					.L459:
+					// @loc ergo_anim.hydro:1528
 					t0 = mem64[stack + frame.l3]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:1524
+						// @loc ergo_anim.hydro:1529
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L454
+						goto .L456
 					end
-					// @loc ergo_anim.hydro:1527
+					// @loc ergo_anim.hydro:1532
 					t0 = mem64[stack + frame.l3]
 					t0 <<= 2
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1528
+					// @loc ergo_anim.hydro:1533
 					r_s3 := r_s2
-					// @loc ergo_anim.hydro:1529
+					// @loc ergo_anim.hydro:1534
 					t0 := r_s2
 					t0 <<= 1
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1530
+					// @loc ergo_anim.hydro:1535
 					t0 := r_s2
 					t1 = 3
 					t0 *= t1
 					mem64[stack + frame.l7] = t0
-					// @loc ergo_anim.hydro:1531
+					// @loc ergo_anim.hydro:1536
 					t0 = mem64[r_s0]
 					mem64[stack + frame.l8] = t0
-					// @loc ergo_anim.hydro:1533
+					// @loc ergo_anim.hydro:1538
 					t0 = 0
 					mem64[stack + frame.l9] = t0
 					t0 = mem64[stack + frame.l3]
 					mem64[stack + frame.e0] = t0
-					.L458:
+					.L460:
 					t1 = mem64[stack + frame.e0]
 					t0 = mem64[stack + frame.l9]
 					if t0 >=u t1 then
-						goto .L460
+						goto .L462
 					end
-					// @loc ergo_anim.hydro:1534
+					// @loc ergo_anim.hydro:1539
 					t0 = mem64[stack + frame.l9]
 					t0 <<= 6
 					t1 = mem64[stack + frame.l8]
 					t0 += t1
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1535
+					// @loc ergo_anim.hydro:1540
 					a0 := r_s2
 					invoke _particle_life_t
 					t0 := r0
@@ -24242,7 +24241,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1536
+					// @loc ergo_anim.hydro:1541
 					t0 = mem32[r_s2 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -24312,11 +24311,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L463
+						b.ne .L465
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L463
-						jne .L463
+						jp .L465
+						jne .L465
 					end
 					addr_stack @t1, frame.e1
 					if_arch aarch64
@@ -24331,17 +24330,17 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L462
+						b.pl .L464
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L462
+						jbe .L464
 					end
-					.L463:
+					.L465:
 					t0 = 0
-					goto .L461
-					.L462:
+					goto .L463
+					.L464:
 					t0 = mem64[stack + frame.e1]
-					.L461:
+					.L463:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -24353,7 +24352,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1537
+					// @loc ergo_anim.hydro:1542
 					t0 = mem32[r_s2 + 48]
 					a0 := t0
 					invoke _wrap_angle_f32
@@ -24362,7 +24361,7 @@ contract _hydro_cb_186
 					invoke three.sincos_f32
 					mem64[stack + frame.l13] = r0
 					mem64[stack + frame.l14] = r1
-					// @loc ergo_anim.hydro:1538
+					// @loc ergo_anim.hydro:1543
 					addr_stack @t1, frame.l12
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -24386,7 +24385,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1539
+					// @loc ergo_anim.hydro:1544
 					addr_stack @t1, frame.l12
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -24410,16 +24409,16 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1540
+					// @loc ergo_anim.hydro:1545
 					t0 = mem64[stack + frame.l9]
 					t0 <<= 2
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1542
+					// @loc ergo_anim.hydro:1547
 					t0 := r_s0
 					t1 := t0
 					t0 = mem64[stack + frame.l15]
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1543
+					// @loc ergo_anim.hydro:1548
 					t0 := r_s0
 					t0 += 1
 					t0 <<= 2
@@ -24433,13 +24432,13 @@ contract _hydro_cb_186
 					t0:32 := t0:32
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1544
+					// @loc ergo_anim.hydro:1549
 					t0 := r_s0
 					t0 += 2
 					t1 := t0
 					t0 = 0
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1545
+					// @loc ergo_anim.hydro:1550
 					t0 := r_s0
 					t0 += 3
 					t0 <<= 2
@@ -24450,27 +24449,27 @@ contract _hydro_cb_186
 					t0 = mem32[t0]
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1547
+					// @loc ergo_anim.hydro:1552
 					t0 := r_s3
 					t0 += r_s0
 					t1 := t0
 					t0 = mem64[stack + frame.l16]
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1548
+					// @loc ergo_anim.hydro:1553
 					t0 := r_s3
 					t0 += r_s0
 					t0 += 1
 					t1 := t0
 					t0 = mem64[stack + frame.l15]
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1549
+					// @loc ergo_anim.hydro:1554
 					t0 := r_s3
 					t0 += r_s0
 					t0 += 2
 					t1 := t0
 					t0 = 0
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1550
+					// @loc ergo_anim.hydro:1555
 					t0 := r_s3
 					t0 += r_s0
 					t0 += 3
@@ -24482,27 +24481,27 @@ contract _hydro_cb_186
 					t0 = mem32[t0 + 4]
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1552
+					// @loc ergo_anim.hydro:1557
 					t0 := r_s4
 					t0 += r_s0
 					t1 := t0
 					t0 = 0
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1553
+					// @loc ergo_anim.hydro:1558
 					t0 := r_s4
 					t0 += r_s0
 					t0 += 1
 					t1 := t0
 					t0 = 0
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1554
+					// @loc ergo_anim.hydro:1559
 					t0 := r_s4
 					t0 += r_s0
 					t0 += 2
 					t1 := t0
 					t0 = mem64[stack + frame.l12]
 					mem32[r_s1 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1555
+					// @loc ergo_anim.hydro:1560
 					t0 := r_s4
 					t0 += r_s0
 					t0 += 3
@@ -24514,7 +24513,7 @@ contract _hydro_cb_186
 					t0 = mem32[t0 + 8]
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1557
+					// @loc ergo_anim.hydro:1562
 					t0 = mem64[stack + frame.l7]
 					t0 += r_s0
 					t0 <<= 2
@@ -24552,7 +24551,7 @@ contract _hydro_cb_186
 					end
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1558
+					// @loc ergo_anim.hydro:1563
 					t0 = mem64[stack + frame.l7]
 					t0 += r_s0
 					t0 += 1
@@ -24591,7 +24590,7 @@ contract _hydro_cb_186
 					end
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1559
+					// @loc ergo_anim.hydro:1564
 					t0 = mem64[stack + frame.l7]
 					t0 += r_s0
 					t0 += 2
@@ -24630,7 +24629,7 @@ contract _hydro_cb_186
 					end
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1560
+					// @loc ergo_anim.hydro:1565
 					t0 = mem64[stack + frame.l7]
 					t0 += r_s0
 					t0 += 3
@@ -24669,59 +24668,59 @@ contract _hydro_cb_186
 					end
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					.L459:
+					.L461:
 					t0 = mem64[stack + frame.l9]
 					t0:32 += 1
 					mem64[stack + frame.l9] = t0
-					goto .L458
-					.L460:
-					// @loc ergo_anim.hydro:1562
+					goto .L460
+					.L462:
+					// @loc ergo_anim.hydro:1567
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l3]
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					.L454:
+					.L456:
 				end
 				ret
 			end
 
-		// @hydro-local particle_build_billboards sys const*ParticleSystem ergo_anim.hydro 1571 1 1 0 8 7
-		// @hydro-local particle_build_billboards desc const*ParticleBillboardDesc ergo_anim.hydro 1571 1 0 0 8 7
-		// @hydro-local particle_build_billboards count u32 ergo_anim.hydro 1575 0 0 16 4 2
-		// @hydro-local particle_build_billboards need_verts u64 ergo_anim.hydro 1576 1 2 0 8 6
-		// @hydro-local particle_build_billboards need_indices u64 ergo_anim.hydro 1577 1 3 0 8 6
-		// @hydro-local particle_build_billboards basis_r three.Vec3 ergo_anim.hydro 1588 0 0 184 12 2
-		// @hydro-local particle_build_billboards basis_u three.Vec3 ergo_anim.hydro 1589 0 0 200 12 2
-		// @hydro-local particle_build_billboards basis_n three.Vec3 ergo_anim.hydro 1590 0 0 216 12 2
-		// @hydro-local particle_build_billboards second u32 ergo_anim.hydro 1592 0 0 24 4 2
-		// @hydro-local particle_build_billboards ps *Particle ergo_anim.hydro 1595 0 0 32 8 2
-		// @hydro-local particle_build_billboards dst_vs *three.Vertex ergo_anim.hydro 1596 0 0 40 8 2
-		// @hydro-local particle_build_billboards dst_ix *u32 ergo_anim.hydro 1597 1 2 0 8 6
-		// @hydro-local particle_build_billboards use_id_pick u32 ergo_anim.hydro 1598 0 0 48 4 2
-		// @hydro-local particle_build_billboards pick_base u32 ergo_anim.hydro 1599 0 0 56 4 2
-		// @hydro-local particle_build_billboards i u32 ergo_anim.hydro 1601 1 3 0 4 4
-		// @hydro-local particle_build_billboards pt *Particle ergo_anim.hydro 1602 1 0 0 8 6
-		// @hydro-local particle_build_billboards frac f32 ergo_anim.hydro 1603 0 0 64 4 2
-		// @hydro-local particle_build_billboards half f32 ergo_anim.hydro 1604 0 0 72 4 2
-		// @hydro-local particle_build_billboards sr f32 ergo_anim.hydro 1605 0 0 80 4 2
-		// @hydro-local particle_build_billboards cr f32 ergo_anim.hydro 1605 0 0 88 4 2
-		// @hydro-local particle_build_billboards rx f32 ergo_anim.hydro 1606 0 0 96 4 2
-		// @hydro-local particle_build_billboards ry f32 ergo_anim.hydro 1607 0 0 104 4 2
-		// @hydro-local particle_build_billboards rz f32 ergo_anim.hydro 1608 0 0 112 4 2
-		// @hydro-local particle_build_billboards ux f32 ergo_anim.hydro 1609 0 0 120 4 2
-		// @hydro-local particle_build_billboards uy f32 ergo_anim.hydro 1610 0 0 128 4 2
-		// @hydro-local particle_build_billboards uz f32 ergo_anim.hydro 1611 0 0 136 4 2
-		// @hydro-local particle_build_billboards rgba u32 ergo_anim.hydro 1613 0 0 144 4 2
-		// @hydro-local particle_build_billboards pick_off u32 ergo_anim.hydro 1614 0 0 152 4 2
-		// @hydro-local particle_build_billboards vbase u32 ergo_anim.hydro 1621 1 1 0 4 6
-		// @hydro-local particle_build_billboards vb usize ergo_anim.hydro 1622 1 4 0 8 6
-		// @hydro-local particle_build_billboards px f32 ergo_anim.hydro 1623 0 0 160 4 2
-		// @hydro-local particle_build_billboards py f32 ergo_anim.hydro 1624 0 0 168 4 2
-		// @hydro-local particle_build_billboards pz f32 ergo_anim.hydro 1625 0 0 176 4 2
-		// @hydro-local particle_build_billboards tint three.Vertex ergo_anim.hydro 1627 0 0 232 48 2
-		// @hydro-local particle_build_billboards ib usize ergo_anim.hydro 1653 1 0 0 8 6
-		// @loc ergo_anim.hydro:1571
+		// @hydro-local particle_build_billboards sys const*ParticleSystem ergo_anim.hydro 1576 1 1 0 8 7
+		// @hydro-local particle_build_billboards desc const*ParticleBillboardDesc ergo_anim.hydro 1576 1 0 0 8 7
+		// @hydro-local particle_build_billboards count u32 ergo_anim.hydro 1580 0 0 16 4 2
+		// @hydro-local particle_build_billboards need_verts u64 ergo_anim.hydro 1581 1 2 0 8 6
+		// @hydro-local particle_build_billboards need_indices u64 ergo_anim.hydro 1582 1 3 0 8 6
+		// @hydro-local particle_build_billboards basis_r three.Vec3 ergo_anim.hydro 1593 0 0 184 12 2
+		// @hydro-local particle_build_billboards basis_u three.Vec3 ergo_anim.hydro 1594 0 0 200 12 2
+		// @hydro-local particle_build_billboards basis_n three.Vec3 ergo_anim.hydro 1595 0 0 216 12 2
+		// @hydro-local particle_build_billboards second u32 ergo_anim.hydro 1597 0 0 24 4 2
+		// @hydro-local particle_build_billboards ps *Particle ergo_anim.hydro 1600 0 0 32 8 2
+		// @hydro-local particle_build_billboards dst_vs *three.Vertex ergo_anim.hydro 1601 0 0 40 8 2
+		// @hydro-local particle_build_billboards dst_ix *u32 ergo_anim.hydro 1602 1 2 0 8 6
+		// @hydro-local particle_build_billboards use_id_pick u32 ergo_anim.hydro 1603 0 0 48 4 2
+		// @hydro-local particle_build_billboards pick_base u32 ergo_anim.hydro 1604 0 0 56 4 2
+		// @hydro-local particle_build_billboards i u32 ergo_anim.hydro 1606 1 3 0 4 4
+		// @hydro-local particle_build_billboards pt *Particle ergo_anim.hydro 1607 1 0 0 8 6
+		// @hydro-local particle_build_billboards frac f32 ergo_anim.hydro 1608 0 0 64 4 2
+		// @hydro-local particle_build_billboards half f32 ergo_anim.hydro 1609 0 0 72 4 2
+		// @hydro-local particle_build_billboards sr f32 ergo_anim.hydro 1610 0 0 80 4 2
+		// @hydro-local particle_build_billboards cr f32 ergo_anim.hydro 1610 0 0 88 4 2
+		// @hydro-local particle_build_billboards rx f32 ergo_anim.hydro 1611 0 0 96 4 2
+		// @hydro-local particle_build_billboards ry f32 ergo_anim.hydro 1612 0 0 104 4 2
+		// @hydro-local particle_build_billboards rz f32 ergo_anim.hydro 1613 0 0 112 4 2
+		// @hydro-local particle_build_billboards ux f32 ergo_anim.hydro 1614 0 0 120 4 2
+		// @hydro-local particle_build_billboards uy f32 ergo_anim.hydro 1615 0 0 128 4 2
+		// @hydro-local particle_build_billboards uz f32 ergo_anim.hydro 1616 0 0 136 4 2
+		// @hydro-local particle_build_billboards rgba u32 ergo_anim.hydro 1618 0 0 144 4 2
+		// @hydro-local particle_build_billboards pick_off u32 ergo_anim.hydro 1619 0 0 152 4 2
+		// @hydro-local particle_build_billboards vbase u32 ergo_anim.hydro 1626 1 1 0 4 6
+		// @hydro-local particle_build_billboards vb usize ergo_anim.hydro 1627 1 4 0 8 6
+		// @hydro-local particle_build_billboards px f32 ergo_anim.hydro 1628 0 0 160 4 2
+		// @hydro-local particle_build_billboards py f32 ergo_anim.hydro 1629 0 0 168 4 2
+		// @hydro-local particle_build_billboards pz f32 ergo_anim.hydro 1630 0 0 176 4 2
+		// @hydro-local particle_build_billboards tint three.Vertex ergo_anim.hydro 1632 0 0 232 48 2
+		// @hydro-local particle_build_billboards ib usize ergo_anim.hydro 1658 1 0 0 8 6
+		// @loc ergo_anim.hydro:1576
 		align 4
 		particle_build_billboards:
 			do
@@ -24732,92 +24731,92 @@ contract _hydro_cb_186
 				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l30: u64, l31: u64, l32: u64, l5: u8[16], l6: u8[16], l7: u8[16], l33: u8[48]), align 16
 					r_s1 := a0
 					r_s0 := a1
-					// @loc ergo_anim.hydro:1572
+					// @loc ergo_anim.hydro:1577
 					a0 := r_s1
 					invoke _particle_sys_valid
 					t0 := r0
 					if t0 == 0 then
-						goto .L466
+						goto .L468
 					end
 					if r_s0 == 0 then
-						goto .L466
+						goto .L468
 					end
 					t0 = mem64[r_s0 + 8]
 					if t0 == 0 then
-						goto .L466
+						goto .L468
 					end
 					t0 = mem64[r_s0 + 16]
 					if t0 ~= 0 then
-						goto .L465
+						goto .L467
 					end
-					.L466:
-					// @loc ergo_anim.hydro:1573
+					.L468:
+					// @loc ergo_anim.hydro:1578
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L464
-					.L465:
-					// @loc ergo_anim.hydro:1575
+					goto .L466
+					.L467:
+					// @loc ergo_anim.hydro:1580
 					t0 = mem32[r_s1 + 12]
 					mem64[stack + frame.l2] = t0
-					// @loc ergo_anim.hydro:1576
+					// @loc ergo_anim.hydro:1581
 					t0 <<= 2
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1577
+					// @loc ergo_anim.hydro:1582
 					t0 = mem64[stack + frame.l2]
 					t1 = 6
 					t0 *= t1
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1578
+					// @loc ergo_anim.hydro:1583
 					t0 = mem32[r_s0 + 24]
 					if t0 <u r_s2 then
-						goto .L468
+						goto .L470
 					end
 					t0 = mem32[r_s0 + 28]
 					if t0 >=u r_s3 then
-						goto .L467
+						goto .L469
 					end
-					.L468:
-					// @loc ergo_anim.hydro:1579
+					.L470:
+					// @loc ergo_anim.hydro:1584
 					movi @t0, 18446744073709551611
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l2]
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L464
-					.L467:
-					// @loc ergo_anim.hydro:1581
+					goto .L466
+					.L469:
+					// @loc ergo_anim.hydro:1586
 					a0 := r_s1
 					invoke _particles_renderable
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L469
+						goto .L471
 					end
-					// @loc ergo_anim.hydro:1582
+					// @loc ergo_anim.hydro:1587
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L464
-					.L469:
-					// @loc ergo_anim.hydro:1584
+					goto .L466
+					.L471:
+					// @loc ergo_anim.hydro:1589
 					t0 = mem64[stack + frame.l2]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:1585
+						// @loc ergo_anim.hydro:1590
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L464
+						goto .L466
 					end
-					// @loc ergo_anim.hydro:1588
-					// @loc ergo_anim.hydro:1589
-					// @loc ergo_anim.hydro:1590
-					// @loc ergo_anim.hydro:1591
+					// @loc ergo_anim.hydro:1593
+					// @loc ergo_anim.hydro:1594
+					// @loc ergo_anim.hydro:1595
+					// @loc ergo_anim.hydro:1596
 					t0 = mem64[r_s0]
 					a0 := t0
 					addr_stack @t0, frame.l5
@@ -24829,64 +24828,64 @@ contract _hydro_cb_186
 					invoke _camera_billboard_basis
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L470
+						goto .L472
 					end
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L464
-					.L470:
-					// @loc ergo_anim.hydro:1592
+					goto .L466
+					.L472:
+					// @loc ergo_anim.hydro:1597
 					t0 = 1
 					mem64[stack + frame.l8] = t0
-					// @loc ergo_anim.hydro:1593
+					// @loc ergo_anim.hydro:1598
 					t0 = mem64[r_s0]
 					if t0 == 0 then
-						goto .L471
+						goto .L473
 					end
 					t0 = mem64[r_s0]
 					t0 = mem32[t0 + 56]
 					if t0 ~= 1 then
-						goto .L471
+						goto .L473
 					end
 					t0 = 3
 					mem64[stack + frame.l8] = t0
-					.L471:
-					// @loc ergo_anim.hydro:1595
+					.L473:
+					// @loc ergo_anim.hydro:1600
 					t0 = mem64[r_s1]
 					mem64[stack + frame.l9] = t0
-					// @loc ergo_anim.hydro:1596
+					// @loc ergo_anim.hydro:1601
 					t0 = mem64[r_s0 + 8]
 					mem64[stack + frame.l10] = t0
-					// @loc ergo_anim.hydro:1597
+					// @loc ergo_anim.hydro:1602
 					t0 = mem64[r_s0 + 16]
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1598
+					// @loc ergo_anim.hydro:1603
 					t0 = mem32[r_s0 + 36]
 					t0:32 &= 1
 					mem64[stack + frame.l12] = t0
-					// @loc ergo_anim.hydro:1599
+					// @loc ergo_anim.hydro:1604
 					t0 = mem32[r_s0 + 32]
 					mem64[stack + frame.l13] = t0
-					// @loc ergo_anim.hydro:1601
+					// @loc ergo_anim.hydro:1606
 					t0 = 0
 					r_s3 := t0
 					t0 = mem64[stack + frame.l2]
 					mem64[stack + frame.e0] = t0
-					.L472:
+					.L474:
 					t1 = mem64[stack + frame.e0]
 					if r_s3 >=u t1 then
-						goto .L474
+						goto .L476
 					end
-					// @loc ergo_anim.hydro:1602
+					// @loc ergo_anim.hydro:1607
 					t0 := r_s3
 					t0 <<= 6
 					t1 = mem64[stack + frame.l9]
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1603
+					// @loc ergo_anim.hydro:1608
 					a0 := r_s0
 					invoke _particle_life_t
 					t0 := r0
@@ -24901,7 +24900,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1604
+					// @loc ergo_anim.hydro:1609
 					t0 = mem32[r_s0 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -24971,11 +24970,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L477
+						b.ne .L479
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L477
-						jne .L477
+						jp .L479
+						jne .L479
 					end
 					addr_stack @t1, frame.e1
 					if_arch aarch64
@@ -24990,17 +24989,17 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L476
+						b.pl .L478
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L476
+						jbe .L478
 					end
-					.L477:
+					.L479:
 					t0 = 0
-					goto .L475
-					.L476:
+					goto .L477
+					.L478:
 					t0 = mem64[stack + frame.e1]
-					.L475:
+					.L477:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -25023,7 +25022,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1605
+					// @loc ergo_anim.hydro:1610
 					t0 = mem32[r_s0 + 48]
 					a0 := t0
 					invoke _wrap_angle_f32
@@ -25032,7 +25031,7 @@ contract _hydro_cb_186
 					invoke three.sincos_f32
 					mem64[stack + frame.l18] = r0
 					mem64[stack + frame.l19] = r1
-					// @loc ergo_anim.hydro:1606
+					// @loc ergo_anim.hydro:1611
 					addr_stack @t0, frame.l5
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -25096,7 +25095,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1607
+					// @loc ergo_anim.hydro:1612
 					addr_stack @t0, frame.l5
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -25160,7 +25159,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1608
+					// @loc ergo_anim.hydro:1613
 					addr_stack @t0, frame.l5
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -25224,7 +25223,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1609
+					// @loc ergo_anim.hydro:1614
 					addr_stack @t0, frame.l6
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -25298,7 +25297,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1610
+					// @loc ergo_anim.hydro:1615
 					addr_stack @t0, frame.l6
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -25372,7 +25371,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1611
+					// @loc ergo_anim.hydro:1616
 					addr_stack @t0, frame.l6
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -25446,7 +25445,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1613
+					// @loc ergo_anim.hydro:1618
 					t0 = mem32[r_s0 + 40]
 					a0 := t0
 					t0 = mem32[r_s0 + 44]
@@ -25455,22 +25454,22 @@ contract _hydro_cb_186
 					invoke _particle_lerp_rgba8
 					t0:32 := r0:32
 					mem64[stack + frame.l26] = t0
-					// @loc ergo_anim.hydro:1614
+					// @loc ergo_anim.hydro:1619
 					t0 = 0
 					mem64[stack + frame.l27] = t0
-					// @loc ergo_anim.hydro:1615
+					// @loc ergo_anim.hydro:1620
 					t0 = mem64[stack + frame.l12]
 					if t0 ~= 0 then
-						// @loc ergo_anim.hydro:1616
+						// @loc ergo_anim.hydro:1621
 						t0 = mem32[r_s0 + 56]
 						movi @t1, 16777215
 						t0:32 &= t1:32
 						mem64[stack + frame.l27] = t0
 					else
-						// @loc ergo_anim.hydro:1617
+						// @loc ergo_anim.hydro:1622
 						t0 = mem64[stack + frame.l13]
 						if t0 ~= 0 then
-							// @loc ergo_anim.hydro:1618
+							// @loc ergo_anim.hydro:1623
 							t0 = mem64[stack + frame.l13]
 							t0:32 += r_s3:32
 							movi @t1, 16777215
@@ -25478,14 +25477,14 @@ contract _hydro_cb_186
 							mem64[stack + frame.l27] = t0
 						end
 					end
-					// @loc ergo_anim.hydro:1621
+					// @loc ergo_anim.hydro:1626
 					t0 := r_s3
 					t0:32 <<= 2
 					r_s1 := t0
-					// @loc ergo_anim.hydro:1622
+					// @loc ergo_anim.hydro:1627
 					t0 := r_s1
 					r_s4 := t0
-					// @loc ergo_anim.hydro:1623
+					// @loc ergo_anim.hydro:1628
 					t0 := r_s0
 					t0 = mem32[t0]
 					if_arch aarch64
@@ -25499,7 +25498,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1624
+					// @loc ergo_anim.hydro:1629
 					t0 := r_s0
 					t0 = mem32[t0 + 4]
 					if_arch aarch64
@@ -25513,7 +25512,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1625
+					// @loc ergo_anim.hydro:1630
 					t0 := r_s0
 					t0 = mem32[t0 + 8]
 					if_arch aarch64
@@ -25527,14 +25526,14 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1627
-					// @loc ergo_anim.hydro:1628
+					// @loc ergo_anim.hydro:1632
+					// @loc ergo_anim.hydro:1633
 					addr_stack @t0, frame.l33
 					a0 := t0
 					a1 = mem64[stack + frame.l26]
 					a2 = mem64[stack + frame.l27]
 					invoke three.vertex_set_rgba_pick
-					// @loc ergo_anim.hydro:1629
+					// @loc ergo_anim.hydro:1634
 					t0 := r_s4
 					t1 = 48
 					t0 *= t1
@@ -25690,7 +25689,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1635
+					// @loc ergo_anim.hydro:1640
 					t0 := r_s4
 					t0 += 1
 					t1 = 48
@@ -25847,7 +25846,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1641
+					// @loc ergo_anim.hydro:1646
 					t0 := r_s4
 					t0 += 2
 					t1 = 48
@@ -26004,7 +26003,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1647
+					// @loc ergo_anim.hydro:1652
 					t0 := r_s4
 					t0 += 3
 					t1 = 48
@@ -26161,12 +26160,12 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1653
+					// @loc ergo_anim.hydro:1658
 					t0 := r_s3
 					t1 = 6
 					t0 *= t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1654
+					// @loc ergo_anim.hydro:1659
 					t0 := r_s0
 					t0 <<= 2
 					t1 := r_s2
@@ -26175,7 +26174,7 @@ contract _hydro_cb_186
 					t0 := r_s1
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1655
+					// @loc ergo_anim.hydro:1660
 					t0 := r_s0
 					t0 += 1
 					t0 <<= 2
@@ -26187,7 +26186,7 @@ contract _hydro_cb_186
 					t0:32 += t1:32
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1656
+					// @loc ergo_anim.hydro:1661
 					t0 := r_s0
 					t0 += 2
 					t0 <<= 2
@@ -26198,13 +26197,13 @@ contract _hydro_cb_186
 					t0:32 += 2
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1657
+					// @loc ergo_anim.hydro:1662
 					t0 := r_s0
 					t0 += 3
 					t1 := t0
 					t0 := r_s1
 					mem32[r_s2 + t1 * 4] = t0
-					// @loc ergo_anim.hydro:1658
+					// @loc ergo_anim.hydro:1663
 					t0 := r_s0
 					t0 += 4
 					t0 <<= 2
@@ -26215,7 +26214,7 @@ contract _hydro_cb_186
 					t0:32 += 2
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1659
+					// @loc ergo_anim.hydro:1664
 					t0 := r_s0
 					t0 += 5
 					t0 <<= 2
@@ -26230,33 +26229,33 @@ contract _hydro_cb_186
 					t0:32 += t1:32
 					t1 = mem64[stack + frame.e1]
 					mem32[t1] = t0
-					.L473:
+					.L475:
 					r_s3:32 += 1
-					goto .L472
-					.L474:
-					// @loc ergo_anim.hydro:1661
+					goto .L474
+					.L476:
+					// @loc ergo_anim.hydro:1666
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l2]
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					.L464:
+					.L466:
 				end
 				ret
 			end
 
-		// @hydro-local particle_build_points sys const*ParticleSystem ergo_anim.hydro 1668 1 0 0 8 7
-		// @hydro-local particle_build_points dst_verts *three.Vertex ergo_anim.hydro 1668 1 4 0 8 7
-		// @hydro-local particle_build_points vert_cap u32 ergo_anim.hydro 1668 1 1 0 4 7
-		// @hydro-local particle_build_points count u32 ergo_anim.hydro 1672 0 0 24 4 2
-		// @hydro-local particle_build_points ps *Particle ergo_anim.hydro 1683 0 0 32 8 2
-		// @hydro-local particle_build_points i u32 ergo_anim.hydro 1684 1 1 0 4 4
-		// @hydro-local particle_build_points pt *Particle ergo_anim.hydro 1685 1 0 0 8 6
-		// @hydro-local particle_build_points frac f32 ergo_anim.hydro 1686 0 0 40 4 2
-		// @hydro-local particle_build_points width f32 ergo_anim.hydro 1687 0 0 48 4 2
-		// @hydro-local particle_build_points rgba u32 ergo_anim.hydro 1688 1 3 0 4 6
-		// @hydro-local particle_build_points dv *three.Vertex ergo_anim.hydro 1689 1 2 0 8 6
-		// @loc ergo_anim.hydro:1668
+		// @hydro-local particle_build_points sys const*ParticleSystem ergo_anim.hydro 1673 1 0 0 8 7
+		// @hydro-local particle_build_points dst_verts *three.Vertex ergo_anim.hydro 1673 1 4 0 8 7
+		// @hydro-local particle_build_points vert_cap u32 ergo_anim.hydro 1673 1 1 0 4 7
+		// @hydro-local particle_build_points count u32 ergo_anim.hydro 1677 0 0 24 4 2
+		// @hydro-local particle_build_points ps *Particle ergo_anim.hydro 1688 0 0 32 8 2
+		// @hydro-local particle_build_points i u32 ergo_anim.hydro 1689 1 1 0 4 4
+		// @hydro-local particle_build_points pt *Particle ergo_anim.hydro 1690 1 0 0 8 6
+		// @hydro-local particle_build_points frac f32 ergo_anim.hydro 1691 0 0 40 4 2
+		// @hydro-local particle_build_points width f32 ergo_anim.hydro 1692 0 0 48 4 2
+		// @hydro-local particle_build_points rgba u32 ergo_anim.hydro 1693 1 3 0 4 6
+		// @hydro-local particle_build_points dv *three.Vertex ergo_anim.hydro 1694 1 2 0 8 6
+		// @loc ergo_anim.hydro:1673
 		align 4
 		particle_build_points:
 			do
@@ -26268,104 +26267,104 @@ contract _hydro_cb_186
 					r_s0 := a0
 					r_s4 := a1
 					r_s1:32 := a2:32
-					// @loc ergo_anim.hydro:1669
+					// @loc ergo_anim.hydro:1674
 					if r_s0 == 0 then
 						t0 = 0
-						goto .L481
+						goto .L483
 					end
 					t0 = mem32[r_s0 + 12]
 					t1 = mem32[r_s0 + 8]
 					if t0 >u t1 then
 						t0 = 0
-						goto .L481
+						goto .L483
 					end
 					t0 = mem32[r_s0 + 8]
 					if t0 <=u 0 then
-						goto .L482
+						goto .L484
 					end
 					t0 = mem64[r_s0]
 					if t0 ~= 0 then
-						goto .L482
+						goto .L484
 					end
 					t0 = 0
-					goto .L481
-					.L482:
+					goto .L483
+					.L484:
 					t0 = 1
-					.L481:
+					.L483:
 					if t0 == 0 then
-						goto .L480
+						goto .L482
 					end
 					if r_s4 ~= 0 then
-						goto .L479
+						goto .L481
 					end
-					.L480:
-					// @loc ergo_anim.hydro:1670
+					.L482:
+					// @loc ergo_anim.hydro:1675
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L478
-					.L479:
-					// @loc ergo_anim.hydro:1672
+					goto .L480
+					.L481:
+					// @loc ergo_anim.hydro:1677
 					t0 = mem32[r_s0 + 12]
 					mem64[stack + frame.l3] = t0
-					// @loc ergo_anim.hydro:1673
+					// @loc ergo_anim.hydro:1678
 					if t0 >u r_s1 then
-						// @loc ergo_anim.hydro:1674
+						// @loc ergo_anim.hydro:1679
 						movi @t0, 18446744073709551611
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L478
+						goto .L480
 					end
-					// @loc ergo_anim.hydro:1676
+					// @loc ergo_anim.hydro:1681
 					a0 := r_s0
 					invoke _particles_renderable
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L483
+						goto .L485
 					end
-					// @loc ergo_anim.hydro:1677
+					// @loc ergo_anim.hydro:1682
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L478
-					.L483:
-					// @loc ergo_anim.hydro:1679
+					goto .L480
+					.L485:
+					// @loc ergo_anim.hydro:1684
 					t0 = mem64[stack + frame.l3]
 					if t0 == 0 then
-						// @loc ergo_anim.hydro:1680
+						// @loc ergo_anim.hydro:1685
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
-						goto .L478
+						goto .L480
 					end
-					// @loc ergo_anim.hydro:1683
+					// @loc ergo_anim.hydro:1688
 					t0 = mem64[r_s0]
 					mem64[stack + frame.l4] = t0
-					// @loc ergo_anim.hydro:1684
+					// @loc ergo_anim.hydro:1689
 					t0 = 0
 					r_s1 := t0
 					t0 = mem64[stack + frame.l3]
 					mem64[stack + frame.e0] = t0
-					.L484:
+					.L486:
 					t1 = mem64[stack + frame.e0]
 					if r_s1 >=u t1 then
-						goto .L486
+						goto .L488
 					end
-					// @loc ergo_anim.hydro:1685
+					// @loc ergo_anim.hydro:1690
 					t0 := r_s1
 					t0 <<= 6
 					t1 = mem64[stack + frame.l4]
 					t0 += t1
 					r_s0 := t0
-					// @loc ergo_anim.hydro:1686
+					// @loc ergo_anim.hydro:1691
 					t0 = mem32[r_s0 + 28]
 					mem64[stack + frame.e2] = t0
 					addr_stack @t1, frame.e2
@@ -26392,11 +26391,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L489
+						b.ne .L491
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L489
-						jne .L489
+						jp .L491
+						jne .L491
 					end
 					t0 = mem32[r_s0 + 28]
 					if_arch aarch64
@@ -26411,15 +26410,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L488
+						b.hi .L490
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L488
+						jb .L490
 					end
-					.L489:
+					.L491:
 					movi @t0, 1065353216
-					goto .L487
-					.L488:
+					goto .L489
+					.L490:
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -26467,11 +26466,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L491
+						b.ne .L493
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L491
-						jne .L491
+						jp .L493
+						jne .L493
 					end
 					addr_stack @t1, frame.e1
 					if_arch aarch64
@@ -26486,15 +26485,15 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.hi .L490
+						b.hi .L492
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jb .L490
+						jb .L492
 					end
-					.L491:
+					.L493:
 					t0 = 0
-					goto .L487
-					.L490:
+					goto .L489
+					.L492:
 					addr_stack @t1, frame.e1
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -26509,16 +26508,16 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.lt .L492
+						b.lt .L494
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jb .L492
+						jb .L494
 					end
 					movi @t0, 1065353216
-					goto .L487
-					.L492:
+					goto .L489
+					.L494:
 					t0 = mem64[stack + frame.e1]
-					.L487:
+					.L489:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -26530,7 +26529,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1687
+					// @loc ergo_anim.hydro:1692
 					t0 = mem32[r_s0 + 36]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -26600,11 +26599,11 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.ne .L495
+						b.ne .L497
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jp .L495
-						jne .L495
+						jp .L497
+						jne .L497
 					end
 					addr_stack @t1, frame.e1
 					if_arch aarch64
@@ -26619,17 +26618,17 @@ contract _hydro_cb_186
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L494
+						b.pl .L496
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L494
+						jbe .L496
 					end
-					.L495:
+					.L497:
 					t0 = 0
-					goto .L493
-					.L494:
+					goto .L495
+					.L496:
 					t0 = mem64[stack + frame.e1]
-					.L493:
+					.L495:
 					if_arch aarch64
 						fmov s0, @t0:32
 					elseif_arch x86
@@ -26641,7 +26640,7 @@ contract _hydro_cb_186
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_anim.hydro:1688
+					// @loc ergo_anim.hydro:1693
 					t0 = mem32[r_s0 + 40]
 					a0 := t0
 					t0 = mem32[r_s0 + 44]
@@ -26650,14 +26649,14 @@ contract _hydro_cb_186
 					invoke _particle_lerp_rgba8
 					t0:32 := r0:32
 					r_s3 := t0
-					// @loc ergo_anim.hydro:1689
+					// @loc ergo_anim.hydro:1694
 					t0 := r_s1
 					t1 = 48
 					t0 *= t1
 					t1 := r_s4
 					t0 += t1
 					r_s2 := t0
-					// @loc ergo_anim.hydro:1690
+					// @loc ergo_anim.hydro:1695
 					t0 := r_s2
 					mem64[stack + frame.e1] = t0
 					t0 := r_s0
@@ -26710,7 +26709,7 @@ contract _hydro_cb_186
 					t1 = mem64[stack + frame.e1]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc ergo_anim.hydro:1695
+					// @loc ergo_anim.hydro:1700
 					a0 := r_s2
 					a1 := r_s3
 					t0 = mem32[r_s0 + 56]
@@ -26718,17 +26717,17 @@ contract _hydro_cb_186
 					t0:32 &= t1:32
 					a2 := t0
 					invoke three.vertex_set_rgba_pick
-					.L485:
+					.L487:
 					r_s1:32 += 1
-					goto .L484
-					.L486:
-					// @loc ergo_anim.hydro:1697
+					goto .L486
+					.L488:
+					// @loc ergo_anim.hydro:1702
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l3]
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					.L478:
+					.L480:
 				end
 				ret
 			end
@@ -26744,7 +26743,7 @@ contract _hydro_cb_186
 		// @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=548abfe097d39187025816a2f734a6551b4b86bddc8f9f646ef32e12cd413dc9
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=3799aec946f06ea69b0e09ef8635be2ec6f093749710401398f8129a7ab58eeb
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
-		// @hydro-input kind=hydro path=std/bifrost/ergo_anim.hydro ver=1.0.0 blake3=03c48b94c2308895769c2482b61ac6b0d2fbb01fbb7ba7318224b2293796a693
+		// @hydro-input kind=hydro path=std/bifrost/ergo_anim.hydro ver=1.0.0 blake3=1e89def23feed148f45f826f682c5de02811401e3425e222a0179f7e90e23aac
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=3aa55e3e95188c3b786b0c158624e01a61b2075c30af45d99e507a18e003c4dc
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb

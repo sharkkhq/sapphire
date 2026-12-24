@@ -725,6 +725,36 @@ contract _point_in_node
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
+if_arch x86
+	contract _last_descendant
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _last_descendant
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _prev_reverse
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _prev_reverse
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
 contract _hit_find
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -787,8 +817,8 @@ contract emit_batches
 	stack_net 0
 end
 region text
-// @hydro-local _f32_is_finite v f32 ergo_canvas.hydro 143 3 2 0 4 7
-// @loc ergo_canvas.hydro:143
+// @hydro-local _f32_is_finite v f32 ergo_canvas.hydro 144 3 2 0 4 7
+// @loc ergo_canvas.hydro:144
 align 4
 _f32_is_finite:
 	do
@@ -800,7 +830,7 @@ _f32_is_finite:
 		elseif_arch x86
 			movd xmm2, @a0:32
 		end
-		// @loc ergo_canvas.hydro:144
+		// @loc ergo_canvas.hydro:145
 		if_arch aarch64
 			fmov s0, s2
 		elseif_arch x86
@@ -836,11 +866,11 @@ _f32_is_finite:
 		ret
 	end
 
-// @hydro-local _geom_ok x f32 ergo_canvas.hydro 147 1 2 0 4 7
-// @hydro-local _geom_ok y f32 ergo_canvas.hydro 147 1 3 0 4 7
-// @hydro-local _geom_ok w f32 ergo_canvas.hydro 147 1 0 0 4 7
-// @hydro-local _geom_ok h f32 ergo_canvas.hydro 147 1 1 0 4 7
-// @loc ergo_canvas.hydro:147
+// @hydro-local _geom_ok x f32 ergo_canvas.hydro 148 1 2 0 4 7
+// @hydro-local _geom_ok y f32 ergo_canvas.hydro 148 1 3 0 4 7
+// @hydro-local _geom_ok w f32 ergo_canvas.hydro 148 1 0 0 4 7
+// @hydro-local _geom_ok h f32 ergo_canvas.hydro 148 1 1 0 4 7
+// @loc ergo_canvas.hydro:148
 align 4
 _geom_ok:
 	do
@@ -853,7 +883,7 @@ _geom_ok:
 			r_s3 := a1
 			r_s0 := a2
 			r_s1 := a3
-			// @loc ergo_canvas.hydro:148
+			// @loc ergo_canvas.hydro:149
 			t0 := r_s2
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -919,7 +949,7 @@ _geom_ok:
 			r0 = 0
 			goto .L1
 			.L2:
-			// @loc ergo_canvas.hydro:149
+			// @loc ergo_canvas.hydro:150
 			t0 := r_s0
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -985,7 +1015,7 @@ _geom_ok:
 			r0 = 0
 			goto .L1
 			.L5:
-			// @loc ergo_canvas.hydro:150
+			// @loc ergo_canvas.hydro:151
 			t0 := r_s0
 			t1 = 0
 			if_arch aarch64
@@ -1024,9 +1054,9 @@ _geom_ok:
 		ret
 	end
 
-// @hydro-local _node_at c *Canvas ergo_canvas.hydro 153 2 0 0 8 7
-// @hydro-local _node_at idx u32 ergo_canvas.hydro 153 2 1 0 4 7
-// @loc ergo_canvas.hydro:153
+// @hydro-local _node_at c *Canvas ergo_canvas.hydro 154 2 0 0 8 7
+// @hydro-local _node_at idx u32 ergo_canvas.hydro 154 2 1 0 4 7
+// @loc ergo_canvas.hydro:154
 align 4
 _node_at:
 	do
@@ -1036,7 +1066,7 @@ _node_at:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		frame locals(e0: u64), align 16
 			r_s6:32 := a1:32
-			// @loc ergo_canvas.hydro:154
+			// @loc ergo_canvas.hydro:155
 			if r_s5 == 0 then
 				goto .L11
 			end
@@ -1052,7 +1082,7 @@ _node_at:
 			r0 = 0
 			goto .L9
 			.L10:
-			// @loc ergo_canvas.hydro:155
+			// @loc ergo_canvas.hydro:156
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -1066,9 +1096,9 @@ _node_at:
 		ret
 	end
 
-// @hydro-local _node_at_const c const*Canvas ergo_canvas.hydro 158 2 0 0 8 7
-// @hydro-local _node_at_const idx u32 ergo_canvas.hydro 158 2 1 0 4 7
-// @loc ergo_canvas.hydro:158
+// @hydro-local _node_at_const c const*Canvas ergo_canvas.hydro 159 2 0 0 8 7
+// @hydro-local _node_at_const idx u32 ergo_canvas.hydro 159 2 1 0 4 7
+// @loc ergo_canvas.hydro:159
 align 4
 _node_at_const:
 	do
@@ -1078,7 +1108,7 @@ _node_at_const:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		frame locals(e0: u64), align 16
 			r_s6:32 := a1:32
-			// @loc ergo_canvas.hydro:159
+			// @loc ergo_canvas.hydro:160
 			if r_s5 == 0 then
 				goto .L14
 			end
@@ -1094,7 +1124,7 @@ _node_at_const:
 			r0 = 0
 			goto .L12
 			.L13:
-			// @loc ergo_canvas.hydro:160
+			// @loc ergo_canvas.hydro:161
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -1108,9 +1138,9 @@ _node_at_const:
 		ret
 	end
 
-// @hydro-local _init_root c *Canvas ergo_canvas.hydro 163 2 3 0 8 7
-// @hydro-local _init_root root *Node ergo_canvas.hydro 164 2 2 0 8 6
-// @loc ergo_canvas.hydro:163
+// @hydro-local _init_root c *Canvas ergo_canvas.hydro 164 2 3 0 8 7
+// @hydro-local _init_root root *Node ergo_canvas.hydro 165 2 2 0 8 6
+// @loc ergo_canvas.hydro:164
 align 4
 _init_root:
 	do
@@ -1120,7 +1150,7 @@ _init_root:
 		let r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
 			r_s8 := a0
-			// @loc ergo_canvas.hydro:164
+			// @loc ergo_canvas.hydro:165
 			t0 = mem64[r_s8]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1129,7 +1159,7 @@ _init_root:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s7 := t0
-			// @loc ergo_canvas.hydro:165
+			// @loc ergo_canvas.hydro:166
 			t0 := r_s7
 			mem64[stack + frame.e0] = t0
 			a0 = 0
@@ -1244,18 +1274,18 @@ _init_root:
 		ret
 	end
 
-// @hydro-local _sincos rad f32 ergo_canvas.hydro 192 0 0 16 4 3
-// @hydro-local _sincos pi f32 ergo_canvas.hydro 193 3 4 0 4 6
-// @hydro-local _sincos two_pi f32 ergo_canvas.hydro 194 3 5 0 4 6
-// @hydro-local _sincos inv_two_pi f32 ergo_canvas.hydro 195 0 0 24 4 2
-// @hydro-local _sincos k i32 ergo_canvas.hydro 196 2 3 0 4 6
-// @hydro-local _sincos x f32 ergo_canvas.hydro 197 3 2 0 4 6
-// @hydro-local _sincos half_pi f32 ergo_canvas.hydro 203 0 0 32 4 2
-// @hydro-local _sincos cos_sign f32 ergo_canvas.hydro 204 0 0 40 4 2
-// @hydro-local _sincos x2 f32 ergo_canvas.hydro 212 3 3 0 4 6
-// @hydro-local _sincos sn f32 ergo_canvas.hydro 213 0 0 48 4 2
-// @hydro-local _sincos cs f32 ergo_canvas.hydro 214 0 0 56 4 2
-// @loc ergo_canvas.hydro:192
+// @hydro-local _sincos rad f32 ergo_canvas.hydro 193 0 0 16 4 3
+// @hydro-local _sincos pi f32 ergo_canvas.hydro 194 3 4 0 4 6
+// @hydro-local _sincos two_pi f32 ergo_canvas.hydro 195 3 5 0 4 6
+// @hydro-local _sincos inv_two_pi f32 ergo_canvas.hydro 196 0 0 24 4 2
+// @hydro-local _sincos k i32 ergo_canvas.hydro 197 2 3 0 4 6
+// @hydro-local _sincos x f32 ergo_canvas.hydro 198 3 2 0 4 6
+// @hydro-local _sincos half_pi f32 ergo_canvas.hydro 204 0 0 32 4 2
+// @hydro-local _sincos cos_sign f32 ergo_canvas.hydro 205 0 0 40 4 2
+// @hydro-local _sincos x2 f32 ergo_canvas.hydro 213 3 3 0 4 6
+// @hydro-local _sincos sn f32 ergo_canvas.hydro 214 0 0 48 4 2
+// @hydro-local _sincos cs f32 ergo_canvas.hydro 215 0 0 56 4 2
+// @loc ergo_canvas.hydro:193
 align 4
 _sincos:
 	do
@@ -1265,7 +1295,7 @@ _sincos:
 		let r_s8 @ abi.arg3
 		frame locals(e0: u64, e1: u64, l0: u64, l3: u64, l6: u64, l7: u64, l9: u64, l10: u64), align 16
 			mem64[stack + frame.l0] = a0
-			// @loc ergo_canvas.hydro:193
+			// @loc ergo_canvas.hydro:194
 			movi @t0, 1078530011
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1277,7 +1307,7 @@ _sincos:
 			elseif_arch x86
 				movss xmm4, xmm0
 			end
-			// @loc ergo_canvas.hydro:194
+			// @loc ergo_canvas.hydro:195
 			movi @t0, 1086918619
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1289,7 +1319,7 @@ _sincos:
 			elseif_arch x86
 				movss xmm5, xmm0
 			end
-			// @loc ergo_canvas.hydro:195
+			// @loc ergo_canvas.hydro:196
 			movi @t0, 1042479491
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1302,7 +1332,7 @@ _sincos:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:196
+			// @loc ergo_canvas.hydro:197
 			addr_stack @t1, frame.l0
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -1334,7 +1364,7 @@ _sincos:
 			end
 			t0 = sext32(t0)
 			r_s8 := t0
-			// @loc ergo_canvas.hydro:197
+			// @loc ergo_canvas.hydro:198
 			t0 := r_s8
 			if_arch aarch64
 				scvtf s0, @t0
@@ -1370,7 +1400,7 @@ _sincos:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ergo_canvas.hydro:198
+			// @loc ergo_canvas.hydro:199
 			if_arch aarch64
 				fcmp s2, s4
 				b.le .L18
@@ -1378,7 +1408,7 @@ _sincos:
 				ucomiss xmm2, xmm4
 				jbe .L18
 			end
-			// @loc ergo_canvas.hydro:199
+			// @loc ergo_canvas.hydro:200
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1396,7 +1426,7 @@ _sincos:
 			end
 			goto .L19
 			.L18:
-			// @loc ergo_canvas.hydro:200
+			// @loc ergo_canvas.hydro:201
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1438,7 +1468,7 @@ _sincos:
 				ucomiss xmm1, xmm0
 				jbe .L20
 			end
-			// @loc ergo_canvas.hydro:201
+			// @loc ergo_canvas.hydro:202
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1456,7 +1486,7 @@ _sincos:
 			end
 			.L20:
 			.L19:
-			// @loc ergo_canvas.hydro:203
+			// @loc ergo_canvas.hydro:204
 			movi @t0, 1070141403
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1469,7 +1499,7 @@ _sincos:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:204
+			// @loc ergo_canvas.hydro:205
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1482,7 +1512,7 @@ _sincos:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:205
+			// @loc ergo_canvas.hydro:206
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s1, [@t1]
@@ -1496,7 +1526,7 @@ _sincos:
 				ucomiss xmm2, xmm1
 				jbe .L21
 			end
-			// @loc ergo_canvas.hydro:206
+			// @loc ergo_canvas.hydro:207
 			if_arch aarch64
 				fmov s0, s4
 			elseif_arch x86
@@ -1512,7 +1542,7 @@ _sincos:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ergo_canvas.hydro:207
+			// @loc ergo_canvas.hydro:208
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1534,7 +1564,7 @@ _sincos:
 			end
 			goto .L22
 			.L21:
-			// @loc ergo_canvas.hydro:208
+			// @loc ergo_canvas.hydro:209
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1577,7 +1607,7 @@ _sincos:
 				ucomiss xmm1, xmm0
 				jbe .L23
 			end
-			// @loc ergo_canvas.hydro:209
+			// @loc ergo_canvas.hydro:210
 			if_arch aarch64
 				fmov s0, s4
 			elseif_arch x86
@@ -1600,7 +1630,7 @@ _sincos:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc ergo_canvas.hydro:210
+			// @loc ergo_canvas.hydro:211
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1622,7 +1652,7 @@ _sincos:
 			end
 			.L23:
 			.L22:
-			// @loc ergo_canvas.hydro:212
+			// @loc ergo_canvas.hydro:213
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -1638,7 +1668,7 @@ _sincos:
 			elseif_arch x86
 				movss xmm3, xmm0
 			end
-			// @loc ergo_canvas.hydro:213
+			// @loc ergo_canvas.hydro:214
 			movi @t0, 1042983595
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1815,7 +1845,7 @@ _sincos:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:214
+			// @loc ergo_canvas.hydro:215
 			movi @t0, 1056964608
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -1993,7 +2023,7 @@ _sincos:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:215
+			// @loc ergo_canvas.hydro:216
 			t0 = mem64[stack + frame.l9]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l10]
@@ -2004,8 +2034,8 @@ _sincos:
 		ret
 	end
 
-// @hydro-local _floor_i32_nonneg v f32 ergo_canvas.hydro 220 3 2 0 4 7
-// @loc ergo_canvas.hydro:220
+// @hydro-local _floor_i32_nonneg v f32 ergo_canvas.hydro 221 3 2 0 4 7
+// @loc ergo_canvas.hydro:221
 align 4
 _floor_i32_nonneg:
 	do
@@ -2017,7 +2047,7 @@ _floor_i32_nonneg:
 		elseif_arch x86
 			movd xmm2, @a0:32
 		end
-		// @loc ergo_canvas.hydro:221
+		// @loc ergo_canvas.hydro:222
 		if_arch aarch64
 			fmov @t0:32, s2
 		elseif_arch x86
@@ -2036,9 +2066,9 @@ _floor_i32_nonneg:
 		ret
 	end
 
-// @hydro-local _ceil_i32_nonneg v f32 ergo_canvas.hydro 224 3 2 0 4 7
-// @hydro-local _ceil_i32_nonneg i i32 ergo_canvas.hydro 225 2 3 0 4 6
-// @loc ergo_canvas.hydro:224
+// @hydro-local _ceil_i32_nonneg v f32 ergo_canvas.hydro 225 3 2 0 4 7
+// @hydro-local _ceil_i32_nonneg i i32 ergo_canvas.hydro 226 2 3 0 4 6
+// @loc ergo_canvas.hydro:225
 align 4
 _ceil_i32_nonneg:
 	do
@@ -2051,7 +2081,7 @@ _ceil_i32_nonneg:
 		elseif_arch x86
 			movd xmm2, @a0:32
 		end
-		// @loc ergo_canvas.hydro:225
+		// @loc ergo_canvas.hydro:226
 		if_arch aarch64
 			fmov @t0:32, s2
 		elseif_arch x86
@@ -2066,7 +2096,7 @@ _ceil_i32_nonneg:
 		end
 		t0 = sext32(t0)
 		r_s8 := t0
-		// @loc ergo_canvas.hydro:226
+		// @loc ergo_canvas.hydro:227
 		t0 := r_s8
 		if_arch aarch64
 			scvtf s0, @t0
@@ -2087,25 +2117,25 @@ _ceil_i32_nonneg:
 			ucomiss xmm2, xmm0
 			jbe .L26
 		end
-		// @loc ergo_canvas.hydro:227
+		// @loc ergo_canvas.hydro:228
 		t0 := r_s8
 		t0 += 1
 		t0 = sext32(t0)
 		r_s8 := t0
 		.L26:
-		// @loc ergo_canvas.hydro:229
+		// @loc ergo_canvas.hydro:230
 		r0 := r_s8
 		.L25:
 		ret
 	end
 
-// @hydro-local _link_last c *Canvas ergo_canvas.hydro 232 2 0 0 8 7
-// @hydro-local _link_last idx u32 ergo_canvas.hydro 232 2 1 0 4 7
-// @hydro-local _link_last parent u32 ergo_canvas.hydro 232 1 0 0 4 7
-// @hydro-local _link_last nd *Node ergo_canvas.hydro 233 2 2 0 8 6
-// @hydro-local _link_last pa *Node ergo_canvas.hydro 234 2 3 0 8 6
-// @hydro-local _link_last tail *Node ergo_canvas.hydro 241 2 2 0 8 6
-// @loc ergo_canvas.hydro:232
+// @hydro-local _link_last c *Canvas ergo_canvas.hydro 233 2 0 0 8 7
+// @hydro-local _link_last idx u32 ergo_canvas.hydro 233 2 1 0 4 7
+// @hydro-local _link_last parent u32 ergo_canvas.hydro 233 1 0 0 4 7
+// @hydro-local _link_last nd *Node ergo_canvas.hydro 234 2 2 0 8 6
+// @hydro-local _link_last pa *Node ergo_canvas.hydro 235 2 3 0 8 6
+// @hydro-local _link_last tail *Node ergo_canvas.hydro 242 2 2 0 8 6
+// @loc ergo_canvas.hydro:233
 align 4
 _link_last:
 	do
@@ -2116,7 +2146,7 @@ _link_last:
 		frame save abi.s0, locals(e0: u64), align 16
 			r_s6:32 := a1:32
 			r_s0:32 := a2:32
-			// @loc ergo_canvas.hydro:233
+			// @loc ergo_canvas.hydro:234
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -2125,7 +2155,7 @@ _link_last:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s7 := t0
-			// @loc ergo_canvas.hydro:234
+			// @loc ergo_canvas.hydro:235
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -2134,24 +2164,24 @@ _link_last:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc ergo_canvas.hydro:235
+			// @loc ergo_canvas.hydro:236
 			t0 := r_s0
 			mem32[r_s7] = t0
-			// @loc ergo_canvas.hydro:236
+			// @loc ergo_canvas.hydro:237
 			t0 = mem32[r_s8 + 8]
 			mem32[r_s7 + 16] = t0
-			// @loc ergo_canvas.hydro:237
+			// @loc ergo_canvas.hydro:238
 			movi @t0, 4294967295
 			mem32[r_s7 + 12] = t0
-			// @loc ergo_canvas.hydro:238
+			// @loc ergo_canvas.hydro:239
 			t0 = mem32[r_s8 + 8]
 			movi @t1, 4294967295
 			if t0 == t1 then
-				// @loc ergo_canvas.hydro:239
+				// @loc ergo_canvas.hydro:240
 				t0 := r_s6
 				mem32[r_s8 + 4] = t0
 			else
-				// @loc ergo_canvas.hydro:241
+				// @loc ergo_canvas.hydro:242
 				t0 = mem64[r_s5]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s8 + 8]
@@ -2160,11 +2190,11 @@ _link_last:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s7 := t0
-				// @loc ergo_canvas.hydro:242
+				// @loc ergo_canvas.hydro:243
 				t0 := r_s6
 				mem32[r_s7 + 12] = t0
 			end
-			// @loc ergo_canvas.hydro:244
+			// @loc ergo_canvas.hydro:245
 			t0 := r_s6
 			mem32[r_s8 + 8] = t0
 			.L27:
@@ -2172,12 +2202,12 @@ _link_last:
 		ret
 	end
 
-// @hydro-local _alloc c *Canvas ergo_canvas.hydro 247 1 0 0 8 7
-// @hydro-local _alloc parent u32 ergo_canvas.hydro 247 1 2 0 4 7
-// @hydro-local _alloc kind u32 ergo_canvas.hydro 247 1 3 0 4 7
-// @hydro-local _alloc idx u32 ergo_canvas.hydro 252 1 1 0 4 6
-// @hydro-local _alloc nd *Node ergo_canvas.hydro 254 1 4 0 8 6
-// @loc ergo_canvas.hydro:247
+// @hydro-local _alloc c *Canvas ergo_canvas.hydro 248 1 0 0 8 7
+// @hydro-local _alloc parent u32 ergo_canvas.hydro 248 1 2 0 4 7
+// @hydro-local _alloc kind u32 ergo_canvas.hydro 248 1 3 0 4 7
+// @hydro-local _alloc idx u32 ergo_canvas.hydro 253 1 1 0 4 6
+// @hydro-local _alloc nd *Node ergo_canvas.hydro 255 1 4 0 8 6
+// @loc ergo_canvas.hydro:248
 align 4
 _alloc:
 	do
@@ -2189,7 +2219,7 @@ _alloc:
 			r_s0 := a0
 			r_s2:32 := a1:32
 			r_s3:32 := a2:32
-			// @loc ergo_canvas.hydro:248
+			// @loc ergo_canvas.hydro:249
 			if r_s0 == 0 then
 				goto .L30
 			end
@@ -2202,20 +2232,20 @@ _alloc:
 			r0 := t0
 			goto .L28
 			.L29:
-			// @loc ergo_canvas.hydro:249
+			// @loc ergo_canvas.hydro:250
 			if r_s3 >u 8 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L28
 			end
-			// @loc ergo_canvas.hydro:250
+			// @loc ergo_canvas.hydro:251
 			t0 = mem32[r_s0 + 12]
 			if r_s2 >=u t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L28
 			end
-			// @loc ergo_canvas.hydro:251
+			// @loc ergo_canvas.hydro:252
 			t0 = mem32[r_s0 + 12]
 			t1 = mem32[r_s0 + 8]
 			if t0 >=u t1 then
@@ -2223,14 +2253,14 @@ _alloc:
 				r0 := t0
 				goto .L28
 			end
-			// @loc ergo_canvas.hydro:252
+			// @loc ergo_canvas.hydro:253
 			t0 = mem32[r_s0 + 12]
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:253
+			// @loc ergo_canvas.hydro:254
 			t0 := r_s1
 			t0:32 += 1
 			mem32[r_s0 + 12] = t0
-			// @loc ergo_canvas.hydro:254
+			// @loc ergo_canvas.hydro:255
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -2239,7 +2269,7 @@ _alloc:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s4 := t0
-			// @loc ergo_canvas.hydro:255
+			// @loc ergo_canvas.hydro:256
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			a0 = 0
@@ -2319,27 +2349,27 @@ _alloc:
 			t1 = mem64[stack + frame.e0]
 			t1 += 76
 			mem32[t1] = t0
-			// @loc ergo_canvas.hydro:275
+			// @loc ergo_canvas.hydro:276
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
 			invoke _link_last
-			// @loc ergo_canvas.hydro:276
+			// @loc ergo_canvas.hydro:277
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:277
+			// @loc ergo_canvas.hydro:278
 			r0 := r_s1
 			.L28:
 		end
 		ret
 	end
 
-// @hydro-local init c *Canvas ergo_canvas.hydro 284 1 0 0 8 7
-// @hydro-local init nodes *Node ergo_canvas.hydro 284 1 4 0 8 7
-// @hydro-local init node_cap u32 ergo_canvas.hydro 284 1 1 0 4 7
-// @hydro-local init width u32 ergo_canvas.hydro 284 1 2 0 4 7
-// @hydro-local init height u32 ergo_canvas.hydro 284 1 3 0 4 7
-// @loc ergo_canvas.hydro:284
+// @hydro-local init c *Canvas ergo_canvas.hydro 285 1 0 0 8 7
+// @hydro-local init nodes *Node ergo_canvas.hydro 285 1 4 0 8 7
+// @hydro-local init node_cap u32 ergo_canvas.hydro 285 1 1 0 4 7
+// @hydro-local init width u32 ergo_canvas.hydro 285 1 2 0 4 7
+// @hydro-local init height u32 ergo_canvas.hydro 285 1 3 0 4 7
+// @loc ergo_canvas.hydro:285
 align 4
 init:
 	do
@@ -2361,7 +2391,7 @@ init:
 			r_s4 := a1
 			r_s1:32 := a2:32
 			r_s2:32 := a3:32
-			// @loc ergo_canvas.hydro:285
+			// @loc ergo_canvas.hydro:286
 			if r_s0 == 0 then
 				goto .L34
 			end
@@ -2376,7 +2406,7 @@ init:
 			r0 := t0
 			goto .L32
 			.L33:
-			// @loc ergo_canvas.hydro:286
+			// @loc ergo_canvas.hydro:287
 			if r_s2 == 0 then
 				goto .L36
 			end
@@ -2392,51 +2422,51 @@ init:
 				goto .L35
 			end
 			.L36:
-			// @loc ergo_canvas.hydro:287
+			// @loc ergo_canvas.hydro:288
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L32
 			.L35:
-			// @loc ergo_canvas.hydro:289
+			// @loc ergo_canvas.hydro:290
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L32
 			end
-			// @loc ergo_canvas.hydro:290
+			// @loc ergo_canvas.hydro:291
 			t0 := r_s4
 			mem64[r_s0] = t0
-			// @loc ergo_canvas.hydro:291
+			// @loc ergo_canvas.hydro:292
 			t0 := r_s1
 			mem32[r_s0 + 8] = t0
-			// @loc ergo_canvas.hydro:292
+			// @loc ergo_canvas.hydro:293
 			t0 = 1
 			mem32[r_s0 + 12] = t0
-			// @loc ergo_canvas.hydro:293
+			// @loc ergo_canvas.hydro:294
 			t0 := r_s2
 			mem32[r_s0 + 16] = t0
-			// @loc ergo_canvas.hydro:294
+			// @loc ergo_canvas.hydro:295
 			t0 := r_s3
 			mem32[r_s0 + 20] = t0
-			// @loc ergo_canvas.hydro:295
+			// @loc ergo_canvas.hydro:296
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:296
+			// @loc ergo_canvas.hydro:297
 			t0 = 0
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:297
+			// @loc ergo_canvas.hydro:298
 			a0 := r_s0
 			invoke _init_root
-			// @loc ergo_canvas.hydro:298
+			// @loc ergo_canvas.hydro:299
 			r0 = 0
 			.L32:
 		end
 		ret
 	end
 
-// @hydro-local reset c *Canvas ergo_canvas.hydro 301 1 0 0 8 7
-// @loc ergo_canvas.hydro:301
+// @hydro-local reset c *Canvas ergo_canvas.hydro 302 1 0 0 8 7
+// @loc ergo_canvas.hydro:302
 align 4
 reset:
 	do
@@ -2446,7 +2476,7 @@ reset:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc ergo_canvas.hydro:302
+			// @loc ergo_canvas.hydro:303
 			if r_s0 == 0 then
 				goto .L39
 			end
@@ -2463,27 +2493,27 @@ reset:
 			r0 := t0
 			goto .L37
 			.L38:
-			// @loc ergo_canvas.hydro:303
-			t0 = 1
-			mem32[r_s0 + 12] = t0
 			// @loc ergo_canvas.hydro:304
 			t0 = 1
-			mem32[r_s0 + 24] = t0
+			mem32[r_s0 + 12] = t0
 			// @loc ergo_canvas.hydro:305
+			t0 = 1
+			mem32[r_s0 + 24] = t0
+			// @loc ergo_canvas.hydro:306
 			a0 := r_s0
 			invoke _init_root
-			// @loc ergo_canvas.hydro:306
+			// @loc ergo_canvas.hydro:307
 			r0 = 0
 			.L37:
 		end
 		ret
 	end
 
-// @hydro-local set_viewport c *Canvas ergo_canvas.hydro 309 2 0 0 8 7
-// @hydro-local set_viewport width u32 ergo_canvas.hydro 309 2 1 0 4 7
-// @hydro-local set_viewport height u32 ergo_canvas.hydro 309 2 2 0 4 7
-// @hydro-local set_viewport root *Node ergo_canvas.hydro 316 2 3 0 8 6
-// @loc ergo_canvas.hydro:309
+// @hydro-local set_viewport c *Canvas ergo_canvas.hydro 310 2 0 0 8 7
+// @hydro-local set_viewport width u32 ergo_canvas.hydro 310 2 1 0 4 7
+// @hydro-local set_viewport height u32 ergo_canvas.hydro 310 2 2 0 4 7
+// @hydro-local set_viewport root *Node ergo_canvas.hydro 317 2 3 0 8 6
+// @loc ergo_canvas.hydro:310
 align 4
 set_viewport:
 	do
@@ -2494,7 +2524,7 @@ set_viewport:
 		frame locals(e0: u64), align 16
 			r_s6:32 := a1:32
 			r_s7:32 := a2:32
-			// @loc ergo_canvas.hydro:310
+			// @loc ergo_canvas.hydro:311
 			if r_s5 == 0 then
 				goto .L42
 			end
@@ -2507,7 +2537,7 @@ set_viewport:
 			r0 := t0
 			goto .L40
 			.L41:
-			// @loc ergo_canvas.hydro:311
+			// @loc ergo_canvas.hydro:312
 			if r_s6 == 0 then
 				goto .L44
 			end
@@ -2523,18 +2553,18 @@ set_viewport:
 				goto .L43
 			end
 			.L44:
-			// @loc ergo_canvas.hydro:312
+			// @loc ergo_canvas.hydro:313
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L40
 			.L43:
-			// @loc ergo_canvas.hydro:314
+			// @loc ergo_canvas.hydro:315
 			t0 := r_s6
 			mem32[r_s5 + 16] = t0
-			// @loc ergo_canvas.hydro:315
+			// @loc ergo_canvas.hydro:316
 			t0 := r_s7
 			mem32[r_s5 + 20] = t0
-			// @loc ergo_canvas.hydro:316
+			// @loc ergo_canvas.hydro:317
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2543,7 +2573,7 @@ set_viewport:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc ergo_canvas.hydro:317
+			// @loc ergo_canvas.hydro:318
 			t0 := r_s6
 			if_arch aarch64
 				scvtf s0, @t0
@@ -2553,7 +2583,7 @@ set_viewport:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s8 + 36] = t0
-			// @loc ergo_canvas.hydro:318
+			// @loc ergo_canvas.hydro:319
 			t0 := r_s7
 			if_arch aarch64
 				scvtf s0, @t0
@@ -2563,18 +2593,18 @@ set_viewport:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s8 + 40] = t0
-			// @loc ergo_canvas.hydro:319
+			// @loc ergo_canvas.hydro:320
 			t0 = 1
 			mem32[r_s5 + 24] = t0
-			// @loc ergo_canvas.hydro:320
+			// @loc ergo_canvas.hydro:321
 			r0 = 0
 			.L40:
 		end
 		ret
 	end
 
-// @hydro-local invalidate c *Canvas ergo_canvas.hydro 323 2 0 0 8 7
-// @loc ergo_canvas.hydro:323
+// @hydro-local invalidate c *Canvas ergo_canvas.hydro 324 2 0 0 8 7
+// @loc ergo_canvas.hydro:324
 align 4
 invalidate:
 	do
@@ -2582,9 +2612,9 @@ invalidate:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc ergo_canvas.hydro:324
+		// @loc ergo_canvas.hydro:325
 		if r_s5 ~= 0 then
-			// @loc ergo_canvas.hydro:325
+			// @loc ergo_canvas.hydro:326
 			t0 = 1
 			mem32[r_s5 + 24] = t0
 		end
@@ -2592,10 +2622,10 @@ invalidate:
 		ret
 	end
 
-// @hydro-local add_node c *Canvas ergo_canvas.hydro 329 1 0 0 8 7
-// @hydro-local add_node parent u32 ergo_canvas.hydro 329 1 1 0 4 7
-// @hydro-local add_node kind u32 ergo_canvas.hydro 329 1 2 0 4 7
-// @loc ergo_canvas.hydro:329
+// @hydro-local add_node c *Canvas ergo_canvas.hydro 330 1 0 0 8 7
+// @hydro-local add_node parent u32 ergo_canvas.hydro 330 1 1 0 4 7
+// @hydro-local add_node kind u32 ergo_canvas.hydro 330 1 2 0 4 7
+// @loc ergo_canvas.hydro:330
 align 4
 add_node:
 	do
@@ -2607,7 +2637,7 @@ add_node:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc ergo_canvas.hydro:330
+			// @loc ergo_canvas.hydro:331
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
@@ -2617,9 +2647,9 @@ add_node:
 		ret
 	end
 
-// @hydro-local add_group c *Canvas ergo_canvas.hydro 333 1 0 0 8 7
-// @hydro-local add_group parent u32 ergo_canvas.hydro 333 1 1 0 4 7
-// @loc ergo_canvas.hydro:333
+// @hydro-local add_group c *Canvas ergo_canvas.hydro 334 1 0 0 8 7
+// @hydro-local add_group parent u32 ergo_canvas.hydro 334 1 1 0 4 7
+// @loc ergo_canvas.hydro:334
 align 4
 add_group:
 	do
@@ -2630,7 +2660,7 @@ add_group:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1:32 := a1:32
-			// @loc ergo_canvas.hydro:334
+			// @loc ergo_canvas.hydro:335
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 0
@@ -2640,16 +2670,16 @@ add_group:
 		ret
 	end
 
-// @hydro-local add_rect c *Canvas ergo_canvas.hydro 337 1 0 0 8 7
-// @hydro-local add_rect parent u32 ergo_canvas.hydro 337 1 1 0 4 7
-// @hydro-local add_rect x f32 ergo_canvas.hydro 337 1 3 0 4 7
-// @hydro-local add_rect y f32 ergo_canvas.hydro 337 1 4 0 4 7
-// @hydro-local add_rect w f32 ergo_canvas.hydro 337 0 0 8 4 3
-// @hydro-local add_rect h f32 ergo_canvas.hydro 337 0 0 16 4 3
-// @hydro-local add_rect rgba u32 ergo_canvas.hydro 337 1 2 0 4 7
-// @hydro-local add_rect idx u32 ergo_canvas.hydro 339 1 1 0 4 6
-// @hydro-local add_rect nd *Node ergo_canvas.hydro 341 1 0 0 8 6
-// @loc ergo_canvas.hydro:337
+// @hydro-local add_rect c *Canvas ergo_canvas.hydro 338 1 0 0 8 7
+// @hydro-local add_rect parent u32 ergo_canvas.hydro 338 1 1 0 4 7
+// @hydro-local add_rect x f32 ergo_canvas.hydro 338 1 3 0 4 7
+// @hydro-local add_rect y f32 ergo_canvas.hydro 338 1 4 0 4 7
+// @hydro-local add_rect w f32 ergo_canvas.hydro 338 0 0 8 4 3
+// @hydro-local add_rect h f32 ergo_canvas.hydro 338 0 0 16 4 3
+// @hydro-local add_rect rgba u32 ergo_canvas.hydro 338 1 2 0 4 7
+// @hydro-local add_rect idx u32 ergo_canvas.hydro 340 1 1 0 4 6
+// @hydro-local add_rect nd *Node ergo_canvas.hydro 342 1 0 0 8 6
+// @loc ergo_canvas.hydro:338
 align 4
 add_rect:
 	do
@@ -2678,7 +2708,7 @@ add_rect:
 			r_s1:32 := a1:32
 			r_s3 := a2
 			r_s4 := a3
-			// @loc ergo_canvas.hydro:338
+			// @loc ergo_canvas.hydro:339
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -2849,21 +2879,21 @@ add_rect:
 			r0 := t0
 			goto .L48
 			.L49:
-			// @loc ergo_canvas.hydro:339
+			// @loc ergo_canvas.hydro:340
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 1
 			invoke _alloc
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:340
+			// @loc ergo_canvas.hydro:341
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L48
 			end
-			// @loc ergo_canvas.hydro:341
+			// @loc ergo_canvas.hydro:342
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -2872,39 +2902,39 @@ add_rect:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:342
+			// @loc ergo_canvas.hydro:343
 			t0 := r_s3
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:343
+			// @loc ergo_canvas.hydro:344
 			t0 := r_s4
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:344
+			// @loc ergo_canvas.hydro:345
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:345
+			// @loc ergo_canvas.hydro:346
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:346
+			// @loc ergo_canvas.hydro:347
 			t0 := r_s2
 			mem32[r_s0 + 80] = t0
-			// @loc ergo_canvas.hydro:347
+			// @loc ergo_canvas.hydro:348
 			r0 := r_s1
 			.L48:
 		end
 		ret
 	end
 
-// @hydro-local add_rounded c *Canvas ergo_canvas.hydro 350 1 0 0 8 7
-// @hydro-local add_rounded parent u32 ergo_canvas.hydro 350 1 1 0 4 7
-// @hydro-local add_rounded x f32 ergo_canvas.hydro 350 1 4 0 4 7
-// @hydro-local add_rounded y f32 ergo_canvas.hydro 350 0 0 8 4 3
-// @hydro-local add_rounded w f32 ergo_canvas.hydro 350 0 0 16 4 3
-// @hydro-local add_rounded h f32 ergo_canvas.hydro 350 0 0 24 4 3
-// @hydro-local add_rounded radius f32 ergo_canvas.hydro 350 1 3 0 4 7
-// @hydro-local add_rounded rgba u32 ergo_canvas.hydro 350 1 2 0 4 7
-// @hydro-local add_rounded idx u32 ergo_canvas.hydro 352 1 1 0 4 6
-// @hydro-local add_rounded nd *Node ergo_canvas.hydro 354 1 0 0 8 6
-// @loc ergo_canvas.hydro:350
+// @hydro-local add_rounded c *Canvas ergo_canvas.hydro 351 1 0 0 8 7
+// @hydro-local add_rounded parent u32 ergo_canvas.hydro 351 1 1 0 4 7
+// @hydro-local add_rounded x f32 ergo_canvas.hydro 351 1 4 0 4 7
+// @hydro-local add_rounded y f32 ergo_canvas.hydro 351 0 0 8 4 3
+// @hydro-local add_rounded w f32 ergo_canvas.hydro 351 0 0 16 4 3
+// @hydro-local add_rounded h f32 ergo_canvas.hydro 351 0 0 24 4 3
+// @hydro-local add_rounded radius f32 ergo_canvas.hydro 351 1 3 0 4 7
+// @hydro-local add_rounded rgba u32 ergo_canvas.hydro 351 1 2 0 4 7
+// @hydro-local add_rounded idx u32 ergo_canvas.hydro 353 1 1 0 4 6
+// @hydro-local add_rounded nd *Node ergo_canvas.hydro 355 1 0 0 8 6
+// @loc ergo_canvas.hydro:351
 align 4
 add_rounded:
 	do
@@ -2935,7 +2965,7 @@ add_rounded:
 			r_s1:32 := a1:32
 			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc ergo_canvas.hydro:351
+			// @loc ergo_canvas.hydro:352
 			t0 := r_s4
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -3155,21 +3185,21 @@ add_rounded:
 			r0 := t0
 			goto .L58
 			.L59:
-			// @loc ergo_canvas.hydro:352
+			// @loc ergo_canvas.hydro:353
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 2
 			invoke _alloc
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:353
+			// @loc ergo_canvas.hydro:354
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L58
 			end
-			// @loc ergo_canvas.hydro:354
+			// @loc ergo_canvas.hydro:355
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -3178,43 +3208,43 @@ add_rounded:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:355
+			// @loc ergo_canvas.hydro:356
 			t0 := r_s4
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:356
+			// @loc ergo_canvas.hydro:357
 			t0 = mem64[stack + frame.l3]
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:357
+			// @loc ergo_canvas.hydro:358
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:358
+			// @loc ergo_canvas.hydro:359
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:359
+			// @loc ergo_canvas.hydro:360
 			t0 := r_s3
 			mem32[r_s0 + 52] = t0
-			// @loc ergo_canvas.hydro:360
+			// @loc ergo_canvas.hydro:361
 			t0 := r_s2
 			mem32[r_s0 + 80] = t0
-			// @loc ergo_canvas.hydro:361
+			// @loc ergo_canvas.hydro:362
 			r0 := r_s1
 			.L58:
 		end
 		ret
 	end
 
-// @hydro-local add_border c *Canvas ergo_canvas.hydro 364 1 0 0 8 7
-// @hydro-local add_border parent u32 ergo_canvas.hydro 364 1 1 0 4 7
-// @hydro-local add_border x f32 ergo_canvas.hydro 364 0 0 8 4 3
-// @hydro-local add_border y f32 ergo_canvas.hydro 364 0 0 16 4 3
-// @hydro-local add_border w f32 ergo_canvas.hydro 364 0 0 24 4 3
-// @hydro-local add_border h f32 ergo_canvas.hydro 364 0 0 32 4 3
-// @hydro-local add_border radius f32 ergo_canvas.hydro 364 1 3 0 4 7
-// @hydro-local add_border border_px f32 ergo_canvas.hydro 364 1 4 0 4 7
-// @hydro-local add_border rgba u32 ergo_canvas.hydro 364 1 2 0 4 7
-// @hydro-local add_border idx u32 ergo_canvas.hydro 368 1 1 0 4 6
-// @hydro-local add_border nd *Node ergo_canvas.hydro 370 1 0 0 8 6
-// @loc ergo_canvas.hydro:364
+// @hydro-local add_border c *Canvas ergo_canvas.hydro 365 1 0 0 8 7
+// @hydro-local add_border parent u32 ergo_canvas.hydro 365 1 1 0 4 7
+// @hydro-local add_border x f32 ergo_canvas.hydro 365 0 0 8 4 3
+// @hydro-local add_border y f32 ergo_canvas.hydro 365 0 0 16 4 3
+// @hydro-local add_border w f32 ergo_canvas.hydro 365 0 0 24 4 3
+// @hydro-local add_border h f32 ergo_canvas.hydro 365 0 0 32 4 3
+// @hydro-local add_border radius f32 ergo_canvas.hydro 365 1 3 0 4 7
+// @hydro-local add_border border_px f32 ergo_canvas.hydro 365 1 4 0 4 7
+// @hydro-local add_border rgba u32 ergo_canvas.hydro 365 1 2 0 4 7
+// @hydro-local add_border idx u32 ergo_canvas.hydro 369 1 1 0 4 6
+// @hydro-local add_border nd *Node ergo_canvas.hydro 371 1 0 0 8 6
+// @loc ergo_canvas.hydro:365
 align 4
 add_border:
 	do
@@ -3247,7 +3277,7 @@ add_border:
 			r_s1:32 := a1:32
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc ergo_canvas.hydro:365
+			// @loc ergo_canvas.hydro:366
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -3418,7 +3448,7 @@ add_border:
 			r0 := t0
 			goto .L69
 			.L70:
-			// @loc ergo_canvas.hydro:366
+			// @loc ergo_canvas.hydro:367
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -3472,7 +3502,7 @@ add_border:
 			r0 := t0
 			goto .L69
 			.L79:
-			// @loc ergo_canvas.hydro:367
+			// @loc ergo_canvas.hydro:368
 			t0 := r_s4
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -3526,21 +3556,21 @@ add_border:
 			r0 := t0
 			goto .L69
 			.L81:
-			// @loc ergo_canvas.hydro:368
+			// @loc ergo_canvas.hydro:369
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 3
 			invoke _alloc
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:369
+			// @loc ergo_canvas.hydro:370
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L69
 			end
-			// @loc ergo_canvas.hydro:370
+			// @loc ergo_canvas.hydro:371
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -3549,45 +3579,45 @@ add_border:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:371
+			// @loc ergo_canvas.hydro:372
 			t0 = mem64[stack + frame.l2]
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:372
+			// @loc ergo_canvas.hydro:373
 			t0 = mem64[stack + frame.l3]
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:373
+			// @loc ergo_canvas.hydro:374
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:374
+			// @loc ergo_canvas.hydro:375
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:375
+			// @loc ergo_canvas.hydro:376
 			t0 := r_s3
 			mem32[r_s0 + 52] = t0
-			// @loc ergo_canvas.hydro:376
+			// @loc ergo_canvas.hydro:377
 			t0 := r_s4
 			mem32[r_s0 + 56] = t0
-			// @loc ergo_canvas.hydro:377
+			// @loc ergo_canvas.hydro:378
 			t0 := r_s2
 			mem32[r_s0 + 80] = t0
-			// @loc ergo_canvas.hydro:378
+			// @loc ergo_canvas.hydro:379
 			r0 := r_s1
 			.L69:
 		end
 		ret
 	end
 
-// @hydro-local add_outline c *Canvas ergo_canvas.hydro 381 1 0 0 8 7
-// @hydro-local add_outline parent u32 ergo_canvas.hydro 381 1 1 0 4 7
-// @hydro-local add_outline x f32 ergo_canvas.hydro 381 1 4 0 4 7
-// @hydro-local add_outline y f32 ergo_canvas.hydro 381 0 0 8 4 3
-// @hydro-local add_outline w f32 ergo_canvas.hydro 381 0 0 16 4 3
-// @hydro-local add_outline h f32 ergo_canvas.hydro 381 0 0 24 4 3
-// @hydro-local add_outline thickness f32 ergo_canvas.hydro 381 1 3 0 4 7
-// @hydro-local add_outline rgba u32 ergo_canvas.hydro 381 1 2 0 4 7
-// @hydro-local add_outline idx u32 ergo_canvas.hydro 383 1 1 0 4 6
-// @hydro-local add_outline nd *Node ergo_canvas.hydro 385 1 0 0 8 6
-// @loc ergo_canvas.hydro:381
+// @hydro-local add_outline c *Canvas ergo_canvas.hydro 382 1 0 0 8 7
+// @hydro-local add_outline parent u32 ergo_canvas.hydro 382 1 1 0 4 7
+// @hydro-local add_outline x f32 ergo_canvas.hydro 382 1 4 0 4 7
+// @hydro-local add_outline y f32 ergo_canvas.hydro 382 0 0 8 4 3
+// @hydro-local add_outline w f32 ergo_canvas.hydro 382 0 0 16 4 3
+// @hydro-local add_outline h f32 ergo_canvas.hydro 382 0 0 24 4 3
+// @hydro-local add_outline thickness f32 ergo_canvas.hydro 382 1 3 0 4 7
+// @hydro-local add_outline rgba u32 ergo_canvas.hydro 382 1 2 0 4 7
+// @hydro-local add_outline idx u32 ergo_canvas.hydro 384 1 1 0 4 6
+// @hydro-local add_outline nd *Node ergo_canvas.hydro 386 1 0 0 8 6
+// @loc ergo_canvas.hydro:382
 align 4
 add_outline:
 	do
@@ -3618,7 +3648,7 @@ add_outline:
 			r_s1:32 := a1:32
 			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc ergo_canvas.hydro:382
+			// @loc ergo_canvas.hydro:383
 			t0 := r_s4
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -3838,21 +3868,21 @@ add_outline:
 			r0 := t0
 			goto .L83
 			.L84:
-			// @loc ergo_canvas.hydro:383
+			// @loc ergo_canvas.hydro:384
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 4
 			invoke _alloc
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:384
+			// @loc ergo_canvas.hydro:385
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L83
 			end
-			// @loc ergo_canvas.hydro:385
+			// @loc ergo_canvas.hydro:386
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -3861,42 +3891,42 @@ add_outline:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:386
+			// @loc ergo_canvas.hydro:387
 			t0 := r_s4
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:387
+			// @loc ergo_canvas.hydro:388
 			t0 = mem64[stack + frame.l3]
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:388
+			// @loc ergo_canvas.hydro:389
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:389
+			// @loc ergo_canvas.hydro:390
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:390
+			// @loc ergo_canvas.hydro:391
 			t0 := r_s3
 			mem32[r_s0 + 56] = t0
-			// @loc ergo_canvas.hydro:391
+			// @loc ergo_canvas.hydro:392
 			t0 := r_s2
 			mem32[r_s0 + 80] = t0
-			// @loc ergo_canvas.hydro:392
+			// @loc ergo_canvas.hydro:393
 			r0 := r_s1
 			.L83:
 		end
 		ret
 	end
 
-// @hydro-local add_shadow c *Canvas ergo_canvas.hydro 395 1 0 0 8 7
-// @hydro-local add_shadow parent u32 ergo_canvas.hydro 395 1 1 0 4 7
-// @hydro-local add_shadow x f32 ergo_canvas.hydro 395 1 4 0 4 7
-// @hydro-local add_shadow y f32 ergo_canvas.hydro 395 0 0 8 4 3
-// @hydro-local add_shadow w f32 ergo_canvas.hydro 395 0 0 16 4 3
-// @hydro-local add_shadow h f32 ergo_canvas.hydro 395 0 0 24 4 3
-// @hydro-local add_shadow blur_px f32 ergo_canvas.hydro 395 1 3 0 4 7
-// @hydro-local add_shadow rgba u32 ergo_canvas.hydro 395 1 2 0 4 7
-// @hydro-local add_shadow idx u32 ergo_canvas.hydro 397 1 1 0 4 6
-// @hydro-local add_shadow nd *Node ergo_canvas.hydro 399 1 0 0 8 6
-// @loc ergo_canvas.hydro:395
+// @hydro-local add_shadow c *Canvas ergo_canvas.hydro 396 1 0 0 8 7
+// @hydro-local add_shadow parent u32 ergo_canvas.hydro 396 1 1 0 4 7
+// @hydro-local add_shadow x f32 ergo_canvas.hydro 396 1 4 0 4 7
+// @hydro-local add_shadow y f32 ergo_canvas.hydro 396 0 0 8 4 3
+// @hydro-local add_shadow w f32 ergo_canvas.hydro 396 0 0 16 4 3
+// @hydro-local add_shadow h f32 ergo_canvas.hydro 396 0 0 24 4 3
+// @hydro-local add_shadow blur_px f32 ergo_canvas.hydro 396 1 3 0 4 7
+// @hydro-local add_shadow rgba u32 ergo_canvas.hydro 396 1 2 0 4 7
+// @hydro-local add_shadow idx u32 ergo_canvas.hydro 398 1 1 0 4 6
+// @hydro-local add_shadow nd *Node ergo_canvas.hydro 400 1 0 0 8 6
+// @loc ergo_canvas.hydro:396
 align 4
 add_shadow:
 	do
@@ -3927,7 +3957,7 @@ add_shadow:
 			r_s1:32 := a1:32
 			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc ergo_canvas.hydro:396
+			// @loc ergo_canvas.hydro:397
 			t0 := r_s4
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4147,21 +4177,21 @@ add_shadow:
 			r0 := t0
 			goto .L94
 			.L95:
-			// @loc ergo_canvas.hydro:397
+			// @loc ergo_canvas.hydro:398
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 5
 			invoke _alloc
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:398
+			// @loc ergo_canvas.hydro:399
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L94
 			end
-			// @loc ergo_canvas.hydro:399
+			// @loc ergo_canvas.hydro:400
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -4170,41 +4200,41 @@ add_shadow:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:400
+			// @loc ergo_canvas.hydro:401
 			t0 := r_s4
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:401
+			// @loc ergo_canvas.hydro:402
 			t0 = mem64[stack + frame.l3]
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:402
+			// @loc ergo_canvas.hydro:403
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:403
+			// @loc ergo_canvas.hydro:404
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:404
+			// @loc ergo_canvas.hydro:405
 			t0 := r_s3
 			mem32[r_s0 + 60] = t0
-			// @loc ergo_canvas.hydro:405
+			// @loc ergo_canvas.hydro:406
 			t0 := r_s2
 			mem32[r_s0 + 80] = t0
-			// @loc ergo_canvas.hydro:406
+			// @loc ergo_canvas.hydro:407
 			r0 := r_s1
 			.L94:
 		end
 		ret
 	end
 
-// @hydro-local add_disc c *Canvas ergo_canvas.hydro 409 1 0 0 8 7
-// @hydro-local add_disc parent u32 ergo_canvas.hydro 409 1 1 0 4 7
-// @hydro-local add_disc x f32 ergo_canvas.hydro 409 1 3 0 4 7
-// @hydro-local add_disc y f32 ergo_canvas.hydro 409 1 4 0 4 7
-// @hydro-local add_disc w f32 ergo_canvas.hydro 409 0 0 8 4 3
-// @hydro-local add_disc h f32 ergo_canvas.hydro 409 0 0 16 4 3
-// @hydro-local add_disc rgba u32 ergo_canvas.hydro 409 1 2 0 4 7
-// @hydro-local add_disc idx u32 ergo_canvas.hydro 411 1 1 0 4 6
-// @hydro-local add_disc nd *Node ergo_canvas.hydro 413 1 0 0 8 6
-// @loc ergo_canvas.hydro:409
+// @hydro-local add_disc c *Canvas ergo_canvas.hydro 410 1 0 0 8 7
+// @hydro-local add_disc parent u32 ergo_canvas.hydro 410 1 1 0 4 7
+// @hydro-local add_disc x f32 ergo_canvas.hydro 410 1 3 0 4 7
+// @hydro-local add_disc y f32 ergo_canvas.hydro 410 1 4 0 4 7
+// @hydro-local add_disc w f32 ergo_canvas.hydro 410 0 0 8 4 3
+// @hydro-local add_disc h f32 ergo_canvas.hydro 410 0 0 16 4 3
+// @hydro-local add_disc rgba u32 ergo_canvas.hydro 410 1 2 0 4 7
+// @hydro-local add_disc idx u32 ergo_canvas.hydro 412 1 1 0 4 6
+// @hydro-local add_disc nd *Node ergo_canvas.hydro 414 1 0 0 8 6
+// @loc ergo_canvas.hydro:410
 align 4
 add_disc:
 	do
@@ -4233,7 +4263,7 @@ add_disc:
 			r_s1:32 := a1:32
 			r_s3 := a2
 			r_s4 := a3
-			// @loc ergo_canvas.hydro:410
+			// @loc ergo_canvas.hydro:411
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4404,21 +4434,21 @@ add_disc:
 			r0 := t0
 			goto .L105
 			.L106:
-			// @loc ergo_canvas.hydro:411
+			// @loc ergo_canvas.hydro:412
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 6
 			invoke _alloc
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:412
+			// @loc ergo_canvas.hydro:413
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L105
 			end
-			// @loc ergo_canvas.hydro:413
+			// @loc ergo_canvas.hydro:414
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -4427,43 +4457,43 @@ add_disc:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:414
+			// @loc ergo_canvas.hydro:415
 			t0 := r_s3
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:415
+			// @loc ergo_canvas.hydro:416
 			t0 := r_s4
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:416
+			// @loc ergo_canvas.hydro:417
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:417
+			// @loc ergo_canvas.hydro:418
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:418
+			// @loc ergo_canvas.hydro:419
 			t0 := r_s2
 			mem32[r_s0 + 80] = t0
-			// @loc ergo_canvas.hydro:419
+			// @loc ergo_canvas.hydro:420
 			r0 := r_s1
 			.L105:
 		end
 		ret
 	end
 
-// @hydro-local add_sprite c *Canvas ergo_canvas.hydro 422 1 0 0 8 7
-// @hydro-local add_sprite parent u32 ergo_canvas.hydro 422 1 1 0 4 7
-// @hydro-local add_sprite x f32 ergo_canvas.hydro 422 1 4 0 4 7
-// @hydro-local add_sprite y f32 ergo_canvas.hydro 422 0 0 8 4 3
-// @hydro-local add_sprite w f32 ergo_canvas.hydro 422 0 0 16 4 3
-// @hydro-local add_sprite h f32 ergo_canvas.hydro 422 0 0 24 4 3
-// @hydro-local add_sprite u0 f32 ergo_canvas.hydro 422 0 0 32 4 3
-// @hydro-local add_sprite v0 f32 ergo_canvas.hydro 422 0 0 40 4 3
-// @hydro-local add_sprite u1 f32 ergo_canvas.hydro 422 0 0 48 4 3
-// @hydro-local add_sprite v1 f32 ergo_canvas.hydro 422 0 0 56 4 3
-// @hydro-local add_sprite rgba u32 ergo_canvas.hydro 422 1 2 0 4 7
-// @hydro-local add_sprite options u32 ergo_canvas.hydro 422 1 3 0 4 7
-// @hydro-local add_sprite idx u32 ergo_canvas.hydro 426 1 1 0 4 6
-// @hydro-local add_sprite nd *Node ergo_canvas.hydro 428 1 0 0 8 6
-// @loc ergo_canvas.hydro:422
+// @hydro-local add_sprite c *Canvas ergo_canvas.hydro 423 1 0 0 8 7
+// @hydro-local add_sprite parent u32 ergo_canvas.hydro 423 1 1 0 4 7
+// @hydro-local add_sprite x f32 ergo_canvas.hydro 423 1 4 0 4 7
+// @hydro-local add_sprite y f32 ergo_canvas.hydro 423 0 0 8 4 3
+// @hydro-local add_sprite w f32 ergo_canvas.hydro 423 0 0 16 4 3
+// @hydro-local add_sprite h f32 ergo_canvas.hydro 423 0 0 24 4 3
+// @hydro-local add_sprite u0 f32 ergo_canvas.hydro 423 0 0 32 4 3
+// @hydro-local add_sprite v0 f32 ergo_canvas.hydro 423 0 0 40 4 3
+// @hydro-local add_sprite u1 f32 ergo_canvas.hydro 423 0 0 48 4 3
+// @hydro-local add_sprite v1 f32 ergo_canvas.hydro 423 0 0 56 4 3
+// @hydro-local add_sprite rgba u32 ergo_canvas.hydro 423 1 2 0 4 7
+// @hydro-local add_sprite options u32 ergo_canvas.hydro 423 1 3 0 4 7
+// @hydro-local add_sprite idx u32 ergo_canvas.hydro 427 1 1 0 4 6
+// @hydro-local add_sprite nd *Node ergo_canvas.hydro 429 1 0 0 8 6
+// @loc ergo_canvas.hydro:423
 align 4
 add_sprite:
 	do
@@ -4503,7 +4533,7 @@ add_sprite:
 			r_s1:32 := a1:32
 			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc ergo_canvas.hydro:423
+			// @loc ergo_canvas.hydro:424
 			t0 := r_s4
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -4674,7 +4704,7 @@ add_sprite:
 			r0 := t0
 			goto .L115
 			.L116:
-			// @loc ergo_canvas.hydro:424
+			// @loc ergo_canvas.hydro:425
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -4741,7 +4771,7 @@ add_sprite:
 			r0 := t0
 			goto .L115
 			.L125:
-			// @loc ergo_canvas.hydro:425
+			// @loc ergo_canvas.hydro:426
 			addr_stack @t1, frame.l8
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -4808,21 +4838,21 @@ add_sprite:
 			r0 := t0
 			goto .L115
 			.L128:
-			// @loc ergo_canvas.hydro:426
+			// @loc ergo_canvas.hydro:427
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 7
 			invoke _alloc
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:427
+			// @loc ergo_canvas.hydro:428
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L115
 			end
-			// @loc ergo_canvas.hydro:428
+			// @loc ergo_canvas.hydro:429
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -4831,56 +4861,56 @@ add_sprite:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:429
+			// @loc ergo_canvas.hydro:430
 			t0 := r_s4
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:430
+			// @loc ergo_canvas.hydro:431
 			t0 = mem64[stack + frame.l3]
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:431
+			// @loc ergo_canvas.hydro:432
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:432
+			// @loc ergo_canvas.hydro:433
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:433
+			// @loc ergo_canvas.hydro:434
 			t0 = mem64[stack + frame.l6]
 			mem32[r_s0 + 64] = t0
-			// @loc ergo_canvas.hydro:434
+			// @loc ergo_canvas.hydro:435
 			t0 = mem64[stack + frame.l7]
 			mem32[r_s0 + 68] = t0
-			// @loc ergo_canvas.hydro:435
+			// @loc ergo_canvas.hydro:436
 			t0 = mem64[stack + frame.l8]
 			mem32[r_s0 + 72] = t0
-			// @loc ergo_canvas.hydro:436
+			// @loc ergo_canvas.hydro:437
 			t0 = mem64[stack + frame.l9]
 			mem32[r_s0 + 76] = t0
-			// @loc ergo_canvas.hydro:437
+			// @loc ergo_canvas.hydro:438
 			t0 := r_s2
 			mem32[r_s0 + 80] = t0
-			// @loc ergo_canvas.hydro:438
+			// @loc ergo_canvas.hydro:439
 			t0 := r_s3
 			mem32[r_s0 + 96] = t0
-			// @loc ergo_canvas.hydro:439
+			// @loc ergo_canvas.hydro:440
 			r0 := r_s1
 			.L115:
 		end
 		ret
 	end
 
-// @hydro-local add_grad c *Canvas ergo_canvas.hydro 442 1 0 0 8 7
-// @hydro-local add_grad parent u32 ergo_canvas.hydro 442 1 1 0 4 7
-// @hydro-local add_grad x f32 ergo_canvas.hydro 442 0 0 8 4 3
-// @hydro-local add_grad y f32 ergo_canvas.hydro 442 0 0 16 4 3
-// @hydro-local add_grad w f32 ergo_canvas.hydro 442 0 0 24 4 3
-// @hydro-local add_grad h f32 ergo_canvas.hydro 442 0 0 32 4 3
-// @hydro-local add_grad c_tl u32 ergo_canvas.hydro 442 1 2 0 4 7
-// @hydro-local add_grad c_tr u32 ergo_canvas.hydro 442 1 3 0 4 7
-// @hydro-local add_grad c_br u32 ergo_canvas.hydro 442 1 4 0 4 7
-// @hydro-local add_grad c_bl u32 ergo_canvas.hydro 442 0 0 40 4 3
-// @hydro-local add_grad idx u32 ergo_canvas.hydro 444 1 1 0 4 6
-// @hydro-local add_grad nd *Node ergo_canvas.hydro 446 1 0 0 8 6
-// @loc ergo_canvas.hydro:442
+// @hydro-local add_grad c *Canvas ergo_canvas.hydro 443 1 0 0 8 7
+// @hydro-local add_grad parent u32 ergo_canvas.hydro 443 1 1 0 4 7
+// @hydro-local add_grad x f32 ergo_canvas.hydro 443 0 0 8 4 3
+// @hydro-local add_grad y f32 ergo_canvas.hydro 443 0 0 16 4 3
+// @hydro-local add_grad w f32 ergo_canvas.hydro 443 0 0 24 4 3
+// @hydro-local add_grad h f32 ergo_canvas.hydro 443 0 0 32 4 3
+// @hydro-local add_grad c_tl u32 ergo_canvas.hydro 443 1 2 0 4 7
+// @hydro-local add_grad c_tr u32 ergo_canvas.hydro 443 1 3 0 4 7
+// @hydro-local add_grad c_br u32 ergo_canvas.hydro 443 1 4 0 4 7
+// @hydro-local add_grad c_bl u32 ergo_canvas.hydro 443 0 0 40 4 3
+// @hydro-local add_grad idx u32 ergo_canvas.hydro 445 1 1 0 4 6
+// @hydro-local add_grad nd *Node ergo_canvas.hydro 447 1 0 0 8 6
+// @loc ergo_canvas.hydro:443
 align 4
 add_grad:
 	do
@@ -4918,7 +4948,7 @@ add_grad:
 			r_s1:32 := a1:32
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc ergo_canvas.hydro:443
+			// @loc ergo_canvas.hydro:444
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -5089,21 +5119,21 @@ add_grad:
 			r0 := t0
 			goto .L131
 			.L132:
-			// @loc ergo_canvas.hydro:444
+			// @loc ergo_canvas.hydro:445
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 8
 			invoke _alloc
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:445
+			// @loc ergo_canvas.hydro:446
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L131
 			end
-			// @loc ergo_canvas.hydro:446
+			// @loc ergo_canvas.hydro:447
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -5112,50 +5142,50 @@ add_grad:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:447
+			// @loc ergo_canvas.hydro:448
 			t0 = mem64[stack + frame.l2]
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:448
+			// @loc ergo_canvas.hydro:449
 			t0 = mem64[stack + frame.l3]
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:449
+			// @loc ergo_canvas.hydro:450
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:450
+			// @loc ergo_canvas.hydro:451
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:451
+			// @loc ergo_canvas.hydro:452
 			t0 := r_s2
 			mem32[r_s0 + 80] = t0
-			// @loc ergo_canvas.hydro:452
+			// @loc ergo_canvas.hydro:453
 			t0 := r_s3
 			mem32[r_s0 + 84] = t0
-			// @loc ergo_canvas.hydro:453
+			// @loc ergo_canvas.hydro:454
 			t0 := r_s4
 			mem32[r_s0 + 88] = t0
-			// @loc ergo_canvas.hydro:454
+			// @loc ergo_canvas.hydro:455
 			t0 = mem64[stack + frame.l9]
 			mem32[r_s0 + 92] = t0
-			// @loc ergo_canvas.hydro:455
+			// @loc ergo_canvas.hydro:456
 			r0 := r_s1
 			.L131:
 		end
 		ret
 	end
 
-// @hydro-local set_parent c *Canvas ergo_canvas.hydro 458 1 0 0 8 7
-// @hydro-local set_parent node u32 ergo_canvas.hydro 458 1 3 0 4 7
-// @hydro-local set_parent parent u32 ergo_canvas.hydro 458 0 0 8 4 3
-// @hydro-local set_parent nd *Node ergo_canvas.hydro 462 1 4 0 8 6
-// @hydro-local set_parent walk u32 ergo_canvas.hydro 466 1 1 0 4 6
-// @hydro-local set_parent guard u32 ergo_canvas.hydro 467 1 2 0 4 6
-// @hydro-local set_parent old_parent u32 ergo_canvas.hydro 477 1 1 0 4 6
-// @hydro-local set_parent op *Node ergo_canvas.hydro 479 0 0 16 8 2
-// @hydro-local set_parent prev u32 ergo_canvas.hydro 480 1 1 0 4 6
-// @hydro-local set_parent next u32 ergo_canvas.hydro 481 1 2 0 4 6
-// @hydro-local set_parent pn *Node ergo_canvas.hydro 484 0 0 24 8 2
-// @hydro-local set_parent nn *Node ergo_canvas.hydro 491 1 2 0 8 6
-// @loc ergo_canvas.hydro:458
+// @hydro-local set_parent c *Canvas ergo_canvas.hydro 459 1 0 0 8 7
+// @hydro-local set_parent node u32 ergo_canvas.hydro 459 1 3 0 4 7
+// @hydro-local set_parent parent u32 ergo_canvas.hydro 459 0 0 8 4 3
+// @hydro-local set_parent nd *Node ergo_canvas.hydro 463 1 4 0 8 6
+// @hydro-local set_parent walk u32 ergo_canvas.hydro 467 1 1 0 4 6
+// @hydro-local set_parent guard u32 ergo_canvas.hydro 468 1 2 0 4 6
+// @hydro-local set_parent old_parent u32 ergo_canvas.hydro 478 1 1 0 4 6
+// @hydro-local set_parent op *Node ergo_canvas.hydro 480 0 0 16 8 2
+// @hydro-local set_parent prev u32 ergo_canvas.hydro 481 1 1 0 4 6
+// @hydro-local set_parent next u32 ergo_canvas.hydro 482 1 2 0 4 6
+// @hydro-local set_parent pn *Node ergo_canvas.hydro 485 0 0 24 8 2
+// @hydro-local set_parent nn *Node ergo_canvas.hydro 492 1 2 0 8 6
+// @loc ergo_canvas.hydro:459
 align 4
 set_parent:
 	do
@@ -5168,7 +5198,7 @@ set_parent:
 			r_s3:32 := a1:32
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
-			// @loc ergo_canvas.hydro:459
+			// @loc ergo_canvas.hydro:460
 			if r_s0 == 0 then
 				goto .L143
 			end
@@ -5181,7 +5211,7 @@ set_parent:
 			r0 := t0
 			goto .L141
 			.L142:
-			// @loc ergo_canvas.hydro:460
+			// @loc ergo_canvas.hydro:461
 			if r_s3 == 0 then
 				goto .L145
 			end
@@ -5194,7 +5224,7 @@ set_parent:
 			r0 := t0
 			goto .L141
 			.L144:
-			// @loc ergo_canvas.hydro:461
+			// @loc ergo_canvas.hydro:462
 			t0 = mem64[stack + frame.l2]
 			t1 = mem32[r_s0 + 12]
 			if t0 >=u t1 then
@@ -5209,7 +5239,7 @@ set_parent:
 			r0 := t0
 			goto .L141
 			.L146:
-			// @loc ergo_canvas.hydro:462
+			// @loc ergo_canvas.hydro:463
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -5218,37 +5248,37 @@ set_parent:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s4 := t0
-			// @loc ergo_canvas.hydro:463
+			// @loc ergo_canvas.hydro:464
 			t0 = mem32[r_s4]
 			t1 = mem64[stack + frame.l2]
 			if t0 == t1 then
 				r0 = 0
 				goto .L141
 			end
-			// @loc ergo_canvas.hydro:466
-			r_s1 = mem64[stack + frame.l2]
 			// @loc ergo_canvas.hydro:467
-			r_s2 = 0
+			r_s1 = mem64[stack + frame.l2]
 			// @loc ergo_canvas.hydro:468
+			r_s2 = 0
+			// @loc ergo_canvas.hydro:469
 			.L148:
 			movi @t0, 4294967295
 			if r_s1 == t0 then
 				goto .L149
 			end
-			// @loc ergo_canvas.hydro:469
+			// @loc ergo_canvas.hydro:470
 			if r_s1 == r_s3 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L141
 			end
-			// @loc ergo_canvas.hydro:470
+			// @loc ergo_canvas.hydro:471
 			t0 = mem32[r_s0 + 12]
 			if r_s1 >=u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L141
 			end
-			// @loc ergo_canvas.hydro:471
+			// @loc ergo_canvas.hydro:472
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -5258,11 +5288,11 @@ set_parent:
 			t0 += t1
 			t0 = mem32[t0]
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:472
+			// @loc ergo_canvas.hydro:473
 			t0 := r_s2
 			t0:32 += 1
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:473
+			// @loc ergo_canvas.hydro:474
 			t0 = mem32[r_s0 + 12]
 			if r_s2 >u t0 then
 				movi @t0, 18446744073709551615
@@ -5271,17 +5301,17 @@ set_parent:
 			end
 			goto .L148
 			.L149:
-			// @loc ergo_canvas.hydro:477
+			// @loc ergo_canvas.hydro:478
 			t0 = mem32[r_s4]
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:478
+			// @loc ergo_canvas.hydro:479
 			t0 = mem32[r_s0 + 12]
 			if r_s1 >=u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L141
 			end
-			// @loc ergo_canvas.hydro:479
+			// @loc ergo_canvas.hydro:480
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -5290,23 +5320,23 @@ set_parent:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l7] = t0
-			// @loc ergo_canvas.hydro:480
+			// @loc ergo_canvas.hydro:481
 			t0 = mem32[r_s4 + 16]
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:481
+			// @loc ergo_canvas.hydro:482
 			t0 = mem32[r_s4 + 12]
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:482
+			// @loc ergo_canvas.hydro:483
 			movi @t0, 4294967295
 			if r_s1 ~= t0 then
-				// @loc ergo_canvas.hydro:483
+				// @loc ergo_canvas.hydro:484
 				t0 = mem32[r_s0 + 12]
 				if r_s1 >=u t0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L141
 				end
-				// @loc ergo_canvas.hydro:484
+				// @loc ergo_canvas.hydro:485
 				t0 = mem64[r_s0]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -5315,30 +5345,30 @@ set_parent:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l10] = t0
-				// @loc ergo_canvas.hydro:485
+				// @loc ergo_canvas.hydro:486
 				t0 += 12
 				t1 := t0
 				t0 := r_s2
 				mem32[t1] = t0
 			else
-				// @loc ergo_canvas.hydro:487
+				// @loc ergo_canvas.hydro:488
 				t0 = mem64[stack + frame.l7]
 				t0 += 4
 				t1 := t0
 				t0 := r_s2
 				mem32[t1] = t0
 			end
-			// @loc ergo_canvas.hydro:489
+			// @loc ergo_canvas.hydro:490
 			movi @t0, 4294967295
 			if r_s2 ~= t0 then
-				// @loc ergo_canvas.hydro:490
+				// @loc ergo_canvas.hydro:491
 				t0 = mem32[r_s0 + 12]
 				if r_s2 >=u t0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L141
 				end
-				// @loc ergo_canvas.hydro:491
+				// @loc ergo_canvas.hydro:492
 				t0 = mem64[r_s0]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -5347,46 +5377,46 @@ set_parent:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s2 := t0
-				// @loc ergo_canvas.hydro:492
+				// @loc ergo_canvas.hydro:493
 				t0 := r_s1
 				mem32[r_s2 + 16] = t0
 			else
-				// @loc ergo_canvas.hydro:494
+				// @loc ergo_canvas.hydro:495
 				t0 = mem64[stack + frame.l7]
 				t0 += 8
 				t1 := t0
 				t0 := r_s1
 				mem32[t1] = t0
 			end
-			// @loc ergo_canvas.hydro:496
-			movi @t0, 4294967295
-			mem32[r_s4 + 16] = t0
 			// @loc ergo_canvas.hydro:497
 			movi @t0, 4294967295
-			mem32[r_s4 + 12] = t0
+			mem32[r_s4 + 16] = t0
 			// @loc ergo_canvas.hydro:498
 			movi @t0, 4294967295
+			mem32[r_s4 + 12] = t0
+			// @loc ergo_canvas.hydro:499
+			movi @t0, 4294967295
 			mem32[r_s4] = t0
-			// @loc ergo_canvas.hydro:501
+			// @loc ergo_canvas.hydro:502
 			a0 := r_s0
 			a1 := r_s3
 			a2 = mem64[stack + frame.l2]
 			invoke _link_last
-			// @loc ergo_canvas.hydro:502
+			// @loc ergo_canvas.hydro:503
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:503
+			// @loc ergo_canvas.hydro:504
 			r0 = 0
 			.L141:
 		end
 		ret
 	end
 
-// @hydro-local set_kind c *Canvas ergo_canvas.hydro 510 1 0 0 8 7
-// @hydro-local set_kind node u32 ergo_canvas.hydro 510 1 2 0 4 7
-// @hydro-local set_kind kind u32 ergo_canvas.hydro 510 1 1 0 4 7
-// @hydro-local set_kind nd *Node ergo_canvas.hydro 511 1 2 0 8 6
-// @loc ergo_canvas.hydro:510
+// @hydro-local set_kind c *Canvas ergo_canvas.hydro 511 1 0 0 8 7
+// @hydro-local set_kind node u32 ergo_canvas.hydro 511 1 2 0 4 7
+// @hydro-local set_kind kind u32 ergo_canvas.hydro 511 1 1 0 4 7
+// @hydro-local set_kind nd *Node ergo_canvas.hydro 512 1 2 0 8 6
+// @loc ergo_canvas.hydro:511
 align 4
 set_kind:
 	do
@@ -5398,13 +5428,13 @@ set_kind:
 			r_s0 := a0
 			r_s2:32 := a1:32
 			r_s1:32 := a2:32
-			// @loc ergo_canvas.hydro:511
+			// @loc ergo_canvas.hydro:512
 			a0 := r_s0
 			a1 := r_s2
 			invoke _node_at
 			t0 := r0
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:512
+			// @loc ergo_canvas.hydro:513
 			if r_s2 == 0 then
 				goto .L152
 			end
@@ -5416,27 +5446,27 @@ set_kind:
 			r0 := t0
 			goto .L150
 			.L151:
-			// @loc ergo_canvas.hydro:513
+			// @loc ergo_canvas.hydro:514
 			t0 := r_s1
 			mem32[r_s2 + 20] = t0
-			// @loc ergo_canvas.hydro:514
+			// @loc ergo_canvas.hydro:515
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:515
+			// @loc ergo_canvas.hydro:516
 			r0 = 0
 			.L150:
 		end
 		ret
 	end
 
-// @hydro-local set_rect c *Canvas ergo_canvas.hydro 518 1 1 0 8 7
-// @hydro-local set_rect node u32 ergo_canvas.hydro 518 1 0 0 4 7
-// @hydro-local set_rect x f32 ergo_canvas.hydro 518 1 2 0 4 7
-// @hydro-local set_rect y f32 ergo_canvas.hydro 518 1 3 0 4 7
-// @hydro-local set_rect w f32 ergo_canvas.hydro 518 1 4 0 4 7
-// @hydro-local set_rect h f32 ergo_canvas.hydro 518 0 0 0 4 3
-// @hydro-local set_rect nd *Node ergo_canvas.hydro 519 1 0 0 8 6
-// @loc ergo_canvas.hydro:518
+// @hydro-local set_rect c *Canvas ergo_canvas.hydro 519 1 1 0 8 7
+// @hydro-local set_rect node u32 ergo_canvas.hydro 519 1 0 0 4 7
+// @hydro-local set_rect x f32 ergo_canvas.hydro 519 1 2 0 4 7
+// @hydro-local set_rect y f32 ergo_canvas.hydro 519 1 3 0 4 7
+// @hydro-local set_rect w f32 ergo_canvas.hydro 519 1 4 0 4 7
+// @hydro-local set_rect h f32 ergo_canvas.hydro 519 0 0 0 4 3
+// @hydro-local set_rect nd *Node ergo_canvas.hydro 520 1 0 0 8 6
+// @loc ergo_canvas.hydro:519
 align 4
 set_rect:
 	do
@@ -5462,13 +5492,13 @@ set_rect:
 			r_s0:32 := a1:32
 			r_s2 := a2
 			r_s3 := a3
-			// @loc ergo_canvas.hydro:519
+			// @loc ergo_canvas.hydro:520
 			a0 := r_s1
 			a1 := r_s0
 			invoke _node_at
 			t0 := r0
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:520
+			// @loc ergo_canvas.hydro:521
 			if r_s0 == 0 then
 				goto .L155
 			end
@@ -5643,34 +5673,34 @@ set_rect:
 			r0 := t0
 			goto .L153
 			.L154:
-			// @loc ergo_canvas.hydro:521
+			// @loc ergo_canvas.hydro:522
 			t0 := r_s2
 			mem32[r_s0 + 28] = t0
-			// @loc ergo_canvas.hydro:522
+			// @loc ergo_canvas.hydro:523
 			t0 := r_s3
 			mem32[r_s0 + 32] = t0
-			// @loc ergo_canvas.hydro:523
+			// @loc ergo_canvas.hydro:524
 			t0 := r_s4
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:524
+			// @loc ergo_canvas.hydro:525
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:525
+			// @loc ergo_canvas.hydro:526
 			t0 = 1
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:526
+			// @loc ergo_canvas.hydro:527
 			r0 = 0
 			.L153:
 		end
 		ret
 	end
 
-// @hydro-local set_scale c *Canvas ergo_canvas.hydro 529 1 1 0 8 7
-// @hydro-local set_scale node u32 ergo_canvas.hydro 529 1 0 0 4 7
-// @hydro-local set_scale scale_x f32 ergo_canvas.hydro 529 1 2 0 4 7
-// @hydro-local set_scale scale_y f32 ergo_canvas.hydro 529 1 3 0 4 7
-// @hydro-local set_scale nd *Node ergo_canvas.hydro 530 1 0 0 8 6
-// @loc ergo_canvas.hydro:529
+// @hydro-local set_scale c *Canvas ergo_canvas.hydro 530 1 1 0 8 7
+// @hydro-local set_scale node u32 ergo_canvas.hydro 530 1 0 0 4 7
+// @hydro-local set_scale scale_x f32 ergo_canvas.hydro 530 1 2 0 4 7
+// @hydro-local set_scale scale_y f32 ergo_canvas.hydro 530 1 3 0 4 7
+// @hydro-local set_scale nd *Node ergo_canvas.hydro 531 1 0 0 8 6
+// @loc ergo_canvas.hydro:530
 align 4
 set_scale:
 	do
@@ -5683,19 +5713,19 @@ set_scale:
 			r_s0:32 := a1:32
 			r_s2 := a2
 			r_s3 := a3
-			// @loc ergo_canvas.hydro:530
+			// @loc ergo_canvas.hydro:531
 			a0 := r_s1
 			a1 := r_s0
 			invoke _node_at
 			t0 := r0
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:531
+			// @loc ergo_canvas.hydro:532
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L164
 			end
-			// @loc ergo_canvas.hydro:532
+			// @loc ergo_canvas.hydro:533
 			t0 := r_s2
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5762,7 +5792,7 @@ set_scale:
 			r0 := t0
 			goto .L164
 			.L165:
-			// @loc ergo_canvas.hydro:533
+			// @loc ergo_canvas.hydro:534
 			t0 := r_s2
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5804,29 +5834,29 @@ set_scale:
 			r0 := t0
 			goto .L164
 			.L168:
-			// @loc ergo_canvas.hydro:534
+			// @loc ergo_canvas.hydro:535
 			t0 := r_s2
 			mem32[r_s0 + 44] = t0
-			// @loc ergo_canvas.hydro:535
+			// @loc ergo_canvas.hydro:536
 			t0 := r_s3
 			mem32[r_s0 + 48] = t0
-			// @loc ergo_canvas.hydro:536
+			// @loc ergo_canvas.hydro:537
 			t0 = 1
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:537
+			// @loc ergo_canvas.hydro:538
 			r0 = 0
 			.L164:
 		end
 		ret
 	end
 
-// @hydro-local set_rotation c *Canvas ergo_canvas.hydro 540 1 1 0 8 7
-// @hydro-local set_rotation node u32 ergo_canvas.hydro 540 1 0 0 4 7
-// @hydro-local set_rotation angle_rad f32 ergo_canvas.hydro 540 1 2 0 4 7
-// @hydro-local set_rotation pivot_x f32 ergo_canvas.hydro 540 1 3 0 4 7
-// @hydro-local set_rotation pivot_y f32 ergo_canvas.hydro 540 1 4 0 4 7
-// @hydro-local set_rotation nd *Node ergo_canvas.hydro 541 1 0 0 8 6
-// @loc ergo_canvas.hydro:540
+// @hydro-local set_rotation c *Canvas ergo_canvas.hydro 541 1 1 0 8 7
+// @hydro-local set_rotation node u32 ergo_canvas.hydro 541 1 0 0 4 7
+// @hydro-local set_rotation angle_rad f32 ergo_canvas.hydro 541 1 2 0 4 7
+// @hydro-local set_rotation pivot_x f32 ergo_canvas.hydro 541 1 3 0 4 7
+// @hydro-local set_rotation pivot_y f32 ergo_canvas.hydro 541 1 4 0 4 7
+// @hydro-local set_rotation nd *Node ergo_canvas.hydro 542 1 0 0 8 6
+// @loc ergo_canvas.hydro:541
 align 4
 set_rotation:
 	do
@@ -5847,19 +5877,19 @@ set_rotation:
 			r_s0:32 := a1:32
 			r_s2 := a2
 			r_s3 := a3
-			// @loc ergo_canvas.hydro:541
+			// @loc ergo_canvas.hydro:542
 			a0 := r_s1
 			a1 := r_s0
 			invoke _node_at
 			t0 := r0
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:542
+			// @loc ergo_canvas.hydro:543
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L170
 			end
-			// @loc ergo_canvas.hydro:543
+			// @loc ergo_canvas.hydro:544
 			t0 := r_s2
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -5952,35 +5982,35 @@ set_rotation:
 				.L173:
 			end
 			.L172:
-			// @loc ergo_canvas.hydro:544
+			// @loc ergo_canvas.hydro:545
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L170
 			.L171:
-			// @loc ergo_canvas.hydro:546
+			// @loc ergo_canvas.hydro:547
 			t0 := r_s2
 			mem32[r_s0 + 100] = t0
-			// @loc ergo_canvas.hydro:547
+			// @loc ergo_canvas.hydro:548
 			t0 := r_s3
 			mem32[r_s0 + 104] = t0
-			// @loc ergo_canvas.hydro:548
+			// @loc ergo_canvas.hydro:549
 			t0 := r_s4
 			mem32[r_s0 + 108] = t0
-			// @loc ergo_canvas.hydro:549
+			// @loc ergo_canvas.hydro:550
 			t0 = 1
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:550
+			// @loc ergo_canvas.hydro:551
 			r0 = 0
 			.L170:
 		end
 		ret
 	end
 
-// @hydro-local set_color c *Canvas ergo_canvas.hydro 553 1 0 0 8 7
-// @hydro-local set_color node u32 ergo_canvas.hydro 553 1 1 0 4 7
-// @hydro-local set_color rgba u32 ergo_canvas.hydro 553 1 2 0 4 7
-// @hydro-local set_color nd *Node ergo_canvas.hydro 554 1 1 0 8 6
-// @loc ergo_canvas.hydro:553
+// @hydro-local set_color c *Canvas ergo_canvas.hydro 554 1 0 0 8 7
+// @hydro-local set_color node u32 ergo_canvas.hydro 554 1 1 0 4 7
+// @hydro-local set_color rgba u32 ergo_canvas.hydro 554 1 2 0 4 7
+// @hydro-local set_color nd *Node ergo_canvas.hydro 555 1 1 0 8 6
+// @loc ergo_canvas.hydro:554
 align 4
 set_color:
 	do
@@ -5992,38 +6022,38 @@ set_color:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc ergo_canvas.hydro:554
+			// @loc ergo_canvas.hydro:555
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
 			t0 := r0
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:555
+			// @loc ergo_canvas.hydro:556
 			if r_s1 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L174
 			end
-			// @loc ergo_canvas.hydro:556
+			// @loc ergo_canvas.hydro:557
 			t0 := r_s2
 			mem32[r_s1 + 80] = t0
-			// @loc ergo_canvas.hydro:557
+			// @loc ergo_canvas.hydro:558
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:558
+			// @loc ergo_canvas.hydro:559
 			r0 = 0
 			.L174:
 		end
 		ret
 	end
 
-// @hydro-local set_gradient c *Canvas ergo_canvas.hydro 561 1 1 0 8 7
-// @hydro-local set_gradient node u32 ergo_canvas.hydro 561 1 0 0 4 7
-// @hydro-local set_gradient c_tr u32 ergo_canvas.hydro 561 1 2 0 4 7
-// @hydro-local set_gradient c_br u32 ergo_canvas.hydro 561 1 3 0 4 7
-// @hydro-local set_gradient c_bl u32 ergo_canvas.hydro 561 1 4 0 4 7
-// @hydro-local set_gradient nd *Node ergo_canvas.hydro 562 1 0 0 8 6
-// @loc ergo_canvas.hydro:561
+// @hydro-local set_gradient c *Canvas ergo_canvas.hydro 562 1 1 0 8 7
+// @hydro-local set_gradient node u32 ergo_canvas.hydro 562 1 0 0 4 7
+// @hydro-local set_gradient c_tr u32 ergo_canvas.hydro 562 1 2 0 4 7
+// @hydro-local set_gradient c_br u32 ergo_canvas.hydro 562 1 3 0 4 7
+// @hydro-local set_gradient c_bl u32 ergo_canvas.hydro 562 1 4 0 4 7
+// @hydro-local set_gradient nd *Node ergo_canvas.hydro 563 1 0 0 8 6
+// @loc ergo_canvas.hydro:562
 align 4
 set_gradient:
 	do
@@ -6045,42 +6075,42 @@ set_gradient:
 			r_s0:32 := a1:32
 			r_s2:32 := a2:32
 			r_s3:32 := a3:32
-			// @loc ergo_canvas.hydro:562
+			// @loc ergo_canvas.hydro:563
 			a0 := r_s1
 			a1 := r_s0
 			invoke _node_at
 			t0 := r0
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:563
+			// @loc ergo_canvas.hydro:564
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L175
 			end
-			// @loc ergo_canvas.hydro:564
+			// @loc ergo_canvas.hydro:565
 			t0 := r_s2
 			mem32[r_s0 + 84] = t0
-			// @loc ergo_canvas.hydro:565
+			// @loc ergo_canvas.hydro:566
 			t0 := r_s3
 			mem32[r_s0 + 88] = t0
-			// @loc ergo_canvas.hydro:566
+			// @loc ergo_canvas.hydro:567
 			t0 := r_s4
 			mem32[r_s0 + 92] = t0
-			// @loc ergo_canvas.hydro:567
+			// @loc ergo_canvas.hydro:568
 			t0 = 1
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:568
+			// @loc ergo_canvas.hydro:569
 			r0 = 0
 			.L175:
 		end
 		ret
 	end
 
-// @hydro-local set_radius c *Canvas ergo_canvas.hydro 571 1 0 0 8 7
-// @hydro-local set_radius node u32 ergo_canvas.hydro 571 1 1 0 4 7
-// @hydro-local set_radius radius f32 ergo_canvas.hydro 571 1 2 0 4 7
-// @hydro-local set_radius nd *Node ergo_canvas.hydro 572 1 1 0 8 6
-// @loc ergo_canvas.hydro:571
+// @hydro-local set_radius c *Canvas ergo_canvas.hydro 572 1 0 0 8 7
+// @hydro-local set_radius node u32 ergo_canvas.hydro 572 1 1 0 4 7
+// @hydro-local set_radius radius f32 ergo_canvas.hydro 572 1 2 0 4 7
+// @hydro-local set_radius nd *Node ergo_canvas.hydro 573 1 1 0 8 6
+// @loc ergo_canvas.hydro:572
 align 4
 set_radius:
 	do
@@ -6092,13 +6122,13 @@ set_radius:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2 := a2
-			// @loc ergo_canvas.hydro:572
+			// @loc ergo_canvas.hydro:573
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
 			t0 := r0
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:573
+			// @loc ergo_canvas.hydro:574
 			if r_s1 == 0 then
 				goto .L178
 			end
@@ -6155,24 +6185,24 @@ set_radius:
 			r0 := t0
 			goto .L176
 			.L177:
-			// @loc ergo_canvas.hydro:574
+			// @loc ergo_canvas.hydro:575
 			t0 := r_s2
 			mem32[r_s1 + 52] = t0
-			// @loc ergo_canvas.hydro:575
+			// @loc ergo_canvas.hydro:576
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:576
+			// @loc ergo_canvas.hydro:577
 			r0 = 0
 			.L176:
 		end
 		ret
 	end
 
-// @hydro-local set_border c *Canvas ergo_canvas.hydro 579 1 0 0 8 7
-// @hydro-local set_border node u32 ergo_canvas.hydro 579 1 1 0 4 7
-// @hydro-local set_border border_px f32 ergo_canvas.hydro 579 1 2 0 4 7
-// @hydro-local set_border nd *Node ergo_canvas.hydro 580 1 1 0 8 6
-// @loc ergo_canvas.hydro:579
+// @hydro-local set_border c *Canvas ergo_canvas.hydro 580 1 0 0 8 7
+// @hydro-local set_border node u32 ergo_canvas.hydro 580 1 1 0 4 7
+// @hydro-local set_border border_px f32 ergo_canvas.hydro 580 1 2 0 4 7
+// @hydro-local set_border nd *Node ergo_canvas.hydro 581 1 1 0 8 6
+// @loc ergo_canvas.hydro:580
 align 4
 set_border:
 	do
@@ -6184,13 +6214,13 @@ set_border:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2 := a2
-			// @loc ergo_canvas.hydro:580
+			// @loc ergo_canvas.hydro:581
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
 			t0 := r0
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:581
+			// @loc ergo_canvas.hydro:582
 			if r_s1 == 0 then
 				goto .L181
 			end
@@ -6247,24 +6277,24 @@ set_border:
 			r0 := t0
 			goto .L179
 			.L180:
-			// @loc ergo_canvas.hydro:582
+			// @loc ergo_canvas.hydro:583
 			t0 := r_s2
 			mem32[r_s1 + 56] = t0
-			// @loc ergo_canvas.hydro:583
+			// @loc ergo_canvas.hydro:584
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:584
+			// @loc ergo_canvas.hydro:585
 			r0 = 0
 			.L179:
 		end
 		ret
 	end
 
-// @hydro-local set_blur c *Canvas ergo_canvas.hydro 587 1 0 0 8 7
-// @hydro-local set_blur node u32 ergo_canvas.hydro 587 1 1 0 4 7
-// @hydro-local set_blur blur_px f32 ergo_canvas.hydro 587 1 2 0 4 7
-// @hydro-local set_blur nd *Node ergo_canvas.hydro 588 1 1 0 8 6
-// @loc ergo_canvas.hydro:587
+// @hydro-local set_blur c *Canvas ergo_canvas.hydro 588 1 0 0 8 7
+// @hydro-local set_blur node u32 ergo_canvas.hydro 588 1 1 0 4 7
+// @hydro-local set_blur blur_px f32 ergo_canvas.hydro 588 1 2 0 4 7
+// @hydro-local set_blur nd *Node ergo_canvas.hydro 589 1 1 0 8 6
+// @loc ergo_canvas.hydro:588
 align 4
 set_blur:
 	do
@@ -6276,13 +6306,13 @@ set_blur:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2 := a2
-			// @loc ergo_canvas.hydro:588
+			// @loc ergo_canvas.hydro:589
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
 			t0 := r0
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:589
+			// @loc ergo_canvas.hydro:590
 			if r_s1 == 0 then
 				goto .L184
 			end
@@ -6339,27 +6369,27 @@ set_blur:
 			r0 := t0
 			goto .L182
 			.L183:
-			// @loc ergo_canvas.hydro:590
+			// @loc ergo_canvas.hydro:591
 			t0 := r_s2
 			mem32[r_s1 + 60] = t0
-			// @loc ergo_canvas.hydro:591
+			// @loc ergo_canvas.hydro:592
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:592
+			// @loc ergo_canvas.hydro:593
 			r0 = 0
 			.L182:
 		end
 		ret
 	end
 
-// @hydro-local set_uvs c *Canvas ergo_canvas.hydro 595 1 1 0 8 7
-// @hydro-local set_uvs node u32 ergo_canvas.hydro 595 1 0 0 4 7
-// @hydro-local set_uvs u0 f32 ergo_canvas.hydro 595 1 2 0 4 7
-// @hydro-local set_uvs v0 f32 ergo_canvas.hydro 595 1 3 0 4 7
-// @hydro-local set_uvs u1 f32 ergo_canvas.hydro 595 1 4 0 4 7
-// @hydro-local set_uvs v1 f32 ergo_canvas.hydro 595 0 0 0 4 3
-// @hydro-local set_uvs nd *Node ergo_canvas.hydro 596 1 0 0 8 6
-// @loc ergo_canvas.hydro:595
+// @hydro-local set_uvs c *Canvas ergo_canvas.hydro 596 1 1 0 8 7
+// @hydro-local set_uvs node u32 ergo_canvas.hydro 596 1 0 0 4 7
+// @hydro-local set_uvs u0 f32 ergo_canvas.hydro 596 1 2 0 4 7
+// @hydro-local set_uvs v0 f32 ergo_canvas.hydro 596 1 3 0 4 7
+// @hydro-local set_uvs u1 f32 ergo_canvas.hydro 596 1 4 0 4 7
+// @hydro-local set_uvs v1 f32 ergo_canvas.hydro 596 0 0 0 4 3
+// @hydro-local set_uvs nd *Node ergo_canvas.hydro 597 1 0 0 8 6
+// @loc ergo_canvas.hydro:596
 align 4
 set_uvs:
 	do
@@ -6385,19 +6415,19 @@ set_uvs:
 			r_s0:32 := a1:32
 			r_s2 := a2
 			r_s3 := a3
-			// @loc ergo_canvas.hydro:596
+			// @loc ergo_canvas.hydro:597
 			a0 := r_s1
 			a1 := r_s0
 			invoke _node_at
 			t0 := r0
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:597
+			// @loc ergo_canvas.hydro:598
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L185
 			end
-			// @loc ergo_canvas.hydro:598
+			// @loc ergo_canvas.hydro:599
 			t0 := r_s2
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -6464,7 +6494,7 @@ set_uvs:
 			r0 := t0
 			goto .L185
 			.L186:
-			// @loc ergo_canvas.hydro:599
+			// @loc ergo_canvas.hydro:600
 			t0 := r_s4
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -6531,33 +6561,33 @@ set_uvs:
 			r0 := t0
 			goto .L185
 			.L189:
-			// @loc ergo_canvas.hydro:600
+			// @loc ergo_canvas.hydro:601
 			t0 := r_s2
 			mem32[r_s0 + 64] = t0
-			// @loc ergo_canvas.hydro:601
+			// @loc ergo_canvas.hydro:602
 			t0 := r_s3
 			mem32[r_s0 + 68] = t0
-			// @loc ergo_canvas.hydro:602
+			// @loc ergo_canvas.hydro:603
 			t0 := r_s4
 			mem32[r_s0 + 72] = t0
-			// @loc ergo_canvas.hydro:603
+			// @loc ergo_canvas.hydro:604
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 76] = t0
-			// @loc ergo_canvas.hydro:604
+			// @loc ergo_canvas.hydro:605
 			t0 = 1
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:605
+			// @loc ergo_canvas.hydro:606
 			r0 = 0
 			.L185:
 		end
 		ret
 	end
 
-// @hydro-local set_options c *Canvas ergo_canvas.hydro 608 1 0 0 8 7
-// @hydro-local set_options node u32 ergo_canvas.hydro 608 1 1 0 4 7
-// @hydro-local set_options options u32 ergo_canvas.hydro 608 1 2 0 4 7
-// @hydro-local set_options nd *Node ergo_canvas.hydro 609 1 1 0 8 6
-// @loc ergo_canvas.hydro:608
+// @hydro-local set_options c *Canvas ergo_canvas.hydro 609 1 0 0 8 7
+// @hydro-local set_options node u32 ergo_canvas.hydro 609 1 1 0 4 7
+// @hydro-local set_options options u32 ergo_canvas.hydro 609 1 2 0 4 7
+// @hydro-local set_options nd *Node ergo_canvas.hydro 610 1 1 0 8 6
+// @loc ergo_canvas.hydro:609
 align 4
 set_options:
 	do
@@ -6569,36 +6599,36 @@ set_options:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc ergo_canvas.hydro:609
+			// @loc ergo_canvas.hydro:610
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
 			t0 := r0
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:610
+			// @loc ergo_canvas.hydro:611
 			if r_s1 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L192
 			end
-			// @loc ergo_canvas.hydro:611
+			// @loc ergo_canvas.hydro:612
 			t0 := r_s2
 			mem32[r_s1 + 96] = t0
-			// @loc ergo_canvas.hydro:612
+			// @loc ergo_canvas.hydro:613
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:613
+			// @loc ergo_canvas.hydro:614
 			r0 = 0
 			.L192:
 		end
 		ret
 	end
 
-// @hydro-local set_flags c *Canvas ergo_canvas.hydro 616 1 0 0 8 7
-// @hydro-local set_flags node u32 ergo_canvas.hydro 616 1 1 0 4 7
-// @hydro-local set_flags flags u32 ergo_canvas.hydro 616 1 2 0 4 7
-// @hydro-local set_flags nd *Node ergo_canvas.hydro 617 1 1 0 8 6
-// @loc ergo_canvas.hydro:616
+// @hydro-local set_flags c *Canvas ergo_canvas.hydro 617 1 0 0 8 7
+// @hydro-local set_flags node u32 ergo_canvas.hydro 617 1 1 0 4 7
+// @hydro-local set_flags flags u32 ergo_canvas.hydro 617 1 2 0 4 7
+// @hydro-local set_flags nd *Node ergo_canvas.hydro 618 1 1 0 8 6
+// @loc ergo_canvas.hydro:617
 align 4
 set_flags:
 	do
@@ -6610,37 +6640,37 @@ set_flags:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc ergo_canvas.hydro:617
+			// @loc ergo_canvas.hydro:618
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
 			t0 := r0
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:618
+			// @loc ergo_canvas.hydro:619
 			if r_s1 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L193
 			end
-			// @loc ergo_canvas.hydro:619
+			// @loc ergo_canvas.hydro:620
 			t0 := r_s2
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:620
+			// @loc ergo_canvas.hydro:621
 			t0 = 1
 			mem32[r_s0 + 24] = t0
-			// @loc ergo_canvas.hydro:621
+			// @loc ergo_canvas.hydro:622
 			r0 = 0
 			.L193:
 		end
 		ret
 	end
 
-// @hydro-local _set_flag c *Canvas ergo_canvas.hydro 624 1 1 0 8 7
-// @hydro-local _set_flag node u32 ergo_canvas.hydro 624 1 0 0 4 7
-// @hydro-local _set_flag bit u32 ergo_canvas.hydro 624 1 2 0 4 7
-// @hydro-local _set_flag enabled u32 ergo_canvas.hydro 624 1 3 0 4 7
-// @hydro-local _set_flag nd *Node ergo_canvas.hydro 625 1 0 0 8 6
-// @loc ergo_canvas.hydro:624
+// @hydro-local _set_flag c *Canvas ergo_canvas.hydro 625 1 1 0 8 7
+// @hydro-local _set_flag node u32 ergo_canvas.hydro 625 1 0 0 4 7
+// @hydro-local _set_flag bit u32 ergo_canvas.hydro 625 1 2 0 4 7
+// @hydro-local _set_flag enabled u32 ergo_canvas.hydro 625 1 3 0 4 7
+// @hydro-local _set_flag nd *Node ergo_canvas.hydro 626 1 0 0 8 6
+// @loc ergo_canvas.hydro:625
 align 4
 _set_flag:
 	do
@@ -6653,26 +6683,26 @@ _set_flag:
 			r_s0:32 := a1:32
 			r_s2:32 := a2:32
 			r_s3:32 := a3:32
-			// @loc ergo_canvas.hydro:625
+			// @loc ergo_canvas.hydro:626
 			a0 := r_s1
 			a1 := r_s0
 			invoke _node_at
 			t0 := r0
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:626
+			// @loc ergo_canvas.hydro:627
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L194
 			end
-			// @loc ergo_canvas.hydro:627
+			// @loc ergo_canvas.hydro:628
 			if r_s3 ~= 0 then
-				// @loc ergo_canvas.hydro:628
+				// @loc ergo_canvas.hydro:629
 				t0 = mem32[r_s0 + 24]
 				t0:32 |= r_s2:32
 				mem32[r_s0 + 24] = t0
 			else
-				// @loc ergo_canvas.hydro:630
+				// @loc ergo_canvas.hydro:631
 				t0 = mem32[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -6682,20 +6712,20 @@ _set_flag:
 				t0:32 &= t1:32
 				mem32[r_s0 + 24] = t0
 			end
-			// @loc ergo_canvas.hydro:632
+			// @loc ergo_canvas.hydro:633
 			t0 = 1
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:633
+			// @loc ergo_canvas.hydro:634
 			r0 = 0
 			.L194:
 		end
 		ret
 	end
 
-// @hydro-local set_visible c *Canvas ergo_canvas.hydro 636 1 0 0 8 7
-// @hydro-local set_visible node u32 ergo_canvas.hydro 636 1 1 0 4 7
-// @hydro-local set_visible visible u32 ergo_canvas.hydro 636 1 2 0 4 7
-// @loc ergo_canvas.hydro:636
+// @hydro-local set_visible c *Canvas ergo_canvas.hydro 637 1 0 0 8 7
+// @hydro-local set_visible node u32 ergo_canvas.hydro 637 1 1 0 4 7
+// @hydro-local set_visible visible u32 ergo_canvas.hydro 637 1 2 0 4 7
+// @loc ergo_canvas.hydro:637
 align 4
 set_visible:
 	do
@@ -6707,7 +6737,7 @@ set_visible:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc ergo_canvas.hydro:637
+			// @loc ergo_canvas.hydro:638
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
@@ -6747,10 +6777,10 @@ set_visible:
 		ret
 	end
 
-// @hydro-local set_hit c *Canvas ergo_canvas.hydro 640 1 0 0 8 7
-// @hydro-local set_hit node u32 ergo_canvas.hydro 640 1 1 0 4 7
-// @hydro-local set_hit hit u32 ergo_canvas.hydro 640 1 2 0 4 7
-// @loc ergo_canvas.hydro:640
+// @hydro-local set_hit c *Canvas ergo_canvas.hydro 641 1 0 0 8 7
+// @hydro-local set_hit node u32 ergo_canvas.hydro 641 1 1 0 4 7
+// @hydro-local set_hit hit u32 ergo_canvas.hydro 641 1 2 0 4 7
+// @loc ergo_canvas.hydro:641
 align 4
 set_hit:
 	do
@@ -6762,7 +6792,7 @@ set_hit:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc ergo_canvas.hydro:641
+			// @loc ergo_canvas.hydro:642
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
@@ -6803,10 +6833,10 @@ set_hit:
 		ret
 	end
 
-// @hydro-local set_clip c *Canvas ergo_canvas.hydro 644 1 0 0 8 7
-// @hydro-local set_clip node u32 ergo_canvas.hydro 644 1 1 0 4 7
-// @hydro-local set_clip clip u32 ergo_canvas.hydro 644 1 2 0 4 7
-// @loc ergo_canvas.hydro:644
+// @hydro-local set_clip c *Canvas ergo_canvas.hydro 645 1 0 0 8 7
+// @hydro-local set_clip node u32 ergo_canvas.hydro 645 1 1 0 4 7
+// @hydro-local set_clip clip u32 ergo_canvas.hydro 645 1 2 0 4 7
+// @loc ergo_canvas.hydro:645
 align 4
 set_clip:
 	do
@@ -6818,7 +6848,7 @@ set_clip:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc ergo_canvas.hydro:645
+			// @loc ergo_canvas.hydro:646
 			a0 := r_s0
 			a1 := r_s1
 			invoke _node_at
@@ -6859,14 +6889,14 @@ set_clip:
 		ret
 	end
 
-// @hydro-local _next_preorder c *Canvas ergo_canvas.hydro 652 2 0 0 8 7
-// @hydro-local _next_preorder cur u32 ergo_canvas.hydro 652 2 1 0 4 7
-// @hydro-local _next_preorder nd *Node ergo_canvas.hydro 653 2 2 0 8 6
-// @hydro-local _next_preorder probe *Node ergo_canvas.hydro 657 2 3 0 8 6
-// @hydro-local _next_preorder nxt u32 ergo_canvas.hydro 658 1 0 0 4 6
-// @hydro-local _next_preorder climb u32 ergo_canvas.hydro 659 2 2 0 4 6
-// @hydro-local _next_preorder pidx u32 ergo_canvas.hydro 661 2 1 0 4 6
-// @loc ergo_canvas.hydro:652
+// @hydro-local _next_preorder c *Canvas ergo_canvas.hydro 653 2 0 0 8 7
+// @hydro-local _next_preorder cur u32 ergo_canvas.hydro 653 2 1 0 4 7
+// @hydro-local _next_preorder nd *Node ergo_canvas.hydro 654 2 2 0 8 6
+// @hydro-local _next_preorder probe *Node ergo_canvas.hydro 658 2 3 0 8 6
+// @hydro-local _next_preorder nxt u32 ergo_canvas.hydro 659 1 0 0 4 6
+// @hydro-local _next_preorder climb u32 ergo_canvas.hydro 660 2 2 0 4 6
+// @hydro-local _next_preorder pidx u32 ergo_canvas.hydro 662 2 1 0 4 6
+// @loc ergo_canvas.hydro:653
 align 4
 _next_preorder:
 	do
@@ -6876,7 +6906,7 @@ _next_preorder:
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, locals(e0: u64), align 16
 			r_s6:32 := a1:32
-			// @loc ergo_canvas.hydro:653
+			// @loc ergo_canvas.hydro:654
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -6885,23 +6915,23 @@ _next_preorder:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s7 := t0
-			// @loc ergo_canvas.hydro:654
+			// @loc ergo_canvas.hydro:655
 			t0 = mem32[r_s7 + 4]
 			movi @t1, 4294967295
 			if t0 ~= t1 then
-				// @loc ergo_canvas.hydro:655
+				// @loc ergo_canvas.hydro:656
 				t0 = mem32[r_s7 + 4]
 				r0 := t0
 				goto .L201
 			end
-			// @loc ergo_canvas.hydro:657
-			r_s8 := r_s7
 			// @loc ergo_canvas.hydro:658
+			r_s8 := r_s7
+			// @loc ergo_canvas.hydro:659
 			t0 = mem32[r_s7 + 12]
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:659
-			r_s7 = 0
 			// @loc ergo_canvas.hydro:660
+			r_s7 = 0
+			// @loc ergo_canvas.hydro:661
 			.L202:
 			movi @t0, 4294967295
 			if r_s0 ~= t0 then
@@ -6912,17 +6942,17 @@ _next_preorder:
 			if t0 == t1 then
 				goto .L203
 			end
-			// @loc ergo_canvas.hydro:661
+			// @loc ergo_canvas.hydro:662
 			t0 = mem32[r_s8]
 			r_s6 := t0
-			// @loc ergo_canvas.hydro:662
+			// @loc ergo_canvas.hydro:663
 			t0 = mem32[r_s5 + 12]
 			if r_s6 >=u t0 then
 				movi @t0, 4294967295
 				r0 := t0
 				goto .L201
 			end
-			// @loc ergo_canvas.hydro:663
+			// @loc ergo_canvas.hydro:664
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -6931,14 +6961,14 @@ _next_preorder:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc ergo_canvas.hydro:664
+			// @loc ergo_canvas.hydro:665
 			t0 = mem32[r_s8 + 12]
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:665
+			// @loc ergo_canvas.hydro:666
 			t0 := r_s7
 			t0:32 += 1
 			r_s7 := t0
-			// @loc ergo_canvas.hydro:666
+			// @loc ergo_canvas.hydro:667
 			t0 = mem32[r_s5 + 12]
 			if r_s7 >u t0 then
 				movi @t0, 4294967295
@@ -6947,15 +6977,15 @@ _next_preorder:
 			end
 			goto .L202
 			.L203:
-			// @loc ergo_canvas.hydro:668
+			// @loc ergo_canvas.hydro:669
 			r0 := r_s0
 			.L201:
 		end
 		ret
 	end
 
-// @hydro-local _style_ok nd const*Node ergo_canvas.hydro 671 1 0 0 8 7
-// @loc ergo_canvas.hydro:671
+// @hydro-local _style_ok nd const*Node ergo_canvas.hydro 672 1 0 0 8 7
+// @loc ergo_canvas.hydro:672
 align 4
 _style_ok:
 	do
@@ -6965,7 +6995,7 @@ _style_ok:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc ergo_canvas.hydro:672
+			// @loc ergo_canvas.hydro:673
 			t0 = mem32[r_s0 + 52]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.e0
@@ -7020,7 +7050,7 @@ _style_ok:
 			r0 = 0
 			goto .L204
 			.L205:
-			// @loc ergo_canvas.hydro:673
+			// @loc ergo_canvas.hydro:674
 			t0 = mem32[r_s0 + 56]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.e0
@@ -7075,7 +7105,7 @@ _style_ok:
 			r0 = 0
 			goto .L204
 			.L207:
-			// @loc ergo_canvas.hydro:674
+			// @loc ergo_canvas.hydro:675
 			t0 = mem32[r_s0 + 60]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.e0
@@ -7130,7 +7160,7 @@ _style_ok:
 			r0 = 0
 			goto .L204
 			.L209:
-			// @loc ergo_canvas.hydro:675
+			// @loc ergo_canvas.hydro:676
 			t0 = mem32[r_s0 + 100]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.e0
@@ -7167,7 +7197,7 @@ _style_ok:
 			r0 = 0
 			goto .L204
 			.L211:
-			// @loc ergo_canvas.hydro:676
+			// @loc ergo_canvas.hydro:677
 			t0 = mem32[r_s0 + 104]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.e0
@@ -7237,7 +7267,7 @@ _style_ok:
 			r0 = 0
 			goto .L204
 			.L213:
-			// @loc ergo_canvas.hydro:677
+			// @loc ergo_canvas.hydro:678
 			t0 = mem32[r_s0 + 64]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.e0
@@ -7307,7 +7337,7 @@ _style_ok:
 			r0 = 0
 			goto .L204
 			.L216:
-			// @loc ergo_canvas.hydro:678
+			// @loc ergo_canvas.hydro:679
 			t0 = mem32[r_s0 + 72]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.e0
@@ -7377,31 +7407,31 @@ _style_ok:
 			r0 = 0
 			goto .L204
 			.L219:
-			// @loc ergo_canvas.hydro:679
+			// @loc ergo_canvas.hydro:680
 			r0 = 1
 			.L204:
 		end
 		ret
 	end
 
-// @hydro-local resolve c *Canvas ergo_canvas.hydro 682 1 1 0 8 7
-// @hydro-local resolve root *Node ergo_canvas.hydro 688 1 0 0 8 6
-// @hydro-local resolve i u32 ergo_canvas.hydro 693 1 0 0 4 4
-// @hydro-local resolve cur u32 ergo_canvas.hydro 697 1 3 0 4 6
-// @hydro-local resolve steps u32 ergo_canvas.hydro 698 1 4 0 4 6
-// @hydro-local resolve order u32 ergo_canvas.hydro 699 0 0 32 4 2
-// @hydro-local resolve nd *Node ergo_canvas.hydro 704 1 0 0 8 6
-// @hydro-local resolve pa *Node ergo_canvas.hydro 728 1 2 0 8 6
-// @hydro-local resolve sx f32 ergo_canvas.hydro 731 0 0 40 4 2
-// @hydro-local resolve sy f32 ergo_canvas.hydro 732 0 0 48 4 2
-// @hydro-local resolve cx0 f32 ergo_canvas.hydro 746 0 0 56 4 2
-// @hydro-local resolve cy0 f32 ergo_canvas.hydro 747 0 0 64 4 2
-// @hydro-local resolve cx1 f32 ergo_canvas.hydro 748 0 0 72 4 2
-// @hydro-local resolve cy1 f32 ergo_canvas.hydro 749 0 0 80 4 2
-// @hydro-local resolve wx1 f32 ergo_canvas.hydro 753 0 0 88 4 2
-// @hydro-local resolve wy1 f32 ergo_canvas.hydro 754 0 0 96 4 2
-// @hydro-local resolve vis u32 ergo_canvas.hydro 764 0 0 104 4 2
-// @loc ergo_canvas.hydro:682
+// @hydro-local resolve c *Canvas ergo_canvas.hydro 683 1 1 0 8 7
+// @hydro-local resolve root *Node ergo_canvas.hydro 689 1 0 0 8 6
+// @hydro-local resolve i u32 ergo_canvas.hydro 694 1 0 0 4 4
+// @hydro-local resolve cur u32 ergo_canvas.hydro 698 1 3 0 4 6
+// @hydro-local resolve steps u32 ergo_canvas.hydro 699 1 4 0 4 6
+// @hydro-local resolve order u32 ergo_canvas.hydro 700 0 0 32 4 2
+// @hydro-local resolve nd *Node ergo_canvas.hydro 705 1 0 0 8 6
+// @hydro-local resolve pa *Node ergo_canvas.hydro 729 1 2 0 8 6
+// @hydro-local resolve sx f32 ergo_canvas.hydro 732 0 0 40 4 2
+// @hydro-local resolve sy f32 ergo_canvas.hydro 733 0 0 48 4 2
+// @hydro-local resolve cx0 f32 ergo_canvas.hydro 747 0 0 56 4 2
+// @hydro-local resolve cy0 f32 ergo_canvas.hydro 748 0 0 64 4 2
+// @hydro-local resolve cx1 f32 ergo_canvas.hydro 749 0 0 72 4 2
+// @hydro-local resolve cy1 f32 ergo_canvas.hydro 750 0 0 80 4 2
+// @hydro-local resolve wx1 f32 ergo_canvas.hydro 754 0 0 88 4 2
+// @hydro-local resolve wy1 f32 ergo_canvas.hydro 755 0 0 96 4 2
+// @hydro-local resolve vis u32 ergo_canvas.hydro 765 0 0 104 4 2
+// @loc ergo_canvas.hydro:683
 align 4
 resolve:
 	do
@@ -7411,7 +7441,7 @@ resolve:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l5: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64), align 16
 			r_s1 := a0
-			// @loc ergo_canvas.hydro:683
+			// @loc ergo_canvas.hydro:684
 			if r_s1 == 0 then
 				goto .L224
 			end
@@ -7428,7 +7458,7 @@ resolve:
 			r0 := t0
 			goto .L222
 			.L223:
-			// @loc ergo_canvas.hydro:684
+			// @loc ergo_canvas.hydro:685
 			t0 = mem32[r_s1 + 16]
 			if t0 == 0 then
 				goto .L226
@@ -7442,13 +7472,13 @@ resolve:
 			r0 := t0
 			goto .L222
 			.L225:
-			// @loc ergo_canvas.hydro:685
+			// @loc ergo_canvas.hydro:686
 			t0 = mem32[r_s1 + 24]
 			if t0 == 0 then
 				r0 = 0
 				goto .L222
 			end
-			// @loc ergo_canvas.hydro:686
+			// @loc ergo_canvas.hydro:687
 			t0 = mem32[r_s1 + 12]
 			if t0 == 0 then
 				goto .L228
@@ -7463,7 +7493,7 @@ resolve:
 			r0 := t0
 			goto .L222
 			.L227:
-			// @loc ergo_canvas.hydro:688
+			// @loc ergo_canvas.hydro:689
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -7472,7 +7502,7 @@ resolve:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:689
+			// @loc ergo_canvas.hydro:690
 			t0 = mem32[r_s0 + 20]
 			if t0 >u 8 then
 				goto .L230
@@ -7488,7 +7518,7 @@ resolve:
 			r0 := t0
 			goto .L222
 			.L229:
-			// @loc ergo_canvas.hydro:690
+			// @loc ergo_canvas.hydro:691
 			t0 = mem32[r_s1 + 16]
 			if_arch aarch64
 				scvtf s0, @t0
@@ -7498,7 +7528,7 @@ resolve:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s0 + 36] = t0
-			// @loc ergo_canvas.hydro:691
+			// @loc ergo_canvas.hydro:692
 			t0 = mem32[r_s1 + 20]
 			if_arch aarch64
 				scvtf s0, @t0
@@ -7508,7 +7538,7 @@ resolve:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s0 + 40] = t0
-			// @loc ergo_canvas.hydro:693
+			// @loc ergo_canvas.hydro:694
 			t0 = 0
 			r_s0 := t0
 			t0 = mem32[r_s1 + 12]
@@ -7518,7 +7548,7 @@ resolve:
 			if r_s0 >=u t1 then
 				goto .L233
 			end
-			// @loc ergo_canvas.hydro:694
+			// @loc ergo_canvas.hydro:695
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
@@ -7534,38 +7564,38 @@ resolve:
 			r_s0:32 += 1
 			goto .L231
 			.L233:
-			// @loc ergo_canvas.hydro:697
-			r_s3 = 0
 			// @loc ergo_canvas.hydro:698
-			r_s4 = 0
+			r_s3 = 0
 			// @loc ergo_canvas.hydro:699
+			r_s4 = 0
+			// @loc ergo_canvas.hydro:700
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc ergo_canvas.hydro:700
+			// @loc ergo_canvas.hydro:701
 			.L234:
 			movi @t0, 4294967295
 			if r_s3 == t0 then
 				goto .L235
 			end
-			// @loc ergo_canvas.hydro:701
+			// @loc ergo_canvas.hydro:702
 			t0 = mem32[r_s1 + 12]
 			if r_s3 >=u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L222
 			end
-			// @loc ergo_canvas.hydro:702
+			// @loc ergo_canvas.hydro:703
 			t0 := r_s4
 			t0:32 += 1
 			r_s4 := t0
-			// @loc ergo_canvas.hydro:703
+			// @loc ergo_canvas.hydro:704
 			t0 = mem32[r_s1 + 12]
 			if r_s4 >u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L222
 			end
-			// @loc ergo_canvas.hydro:704
+			// @loc ergo_canvas.hydro:705
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -7574,14 +7604,14 @@ resolve:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:705
+			// @loc ergo_canvas.hydro:706
 			t0 = mem32[r_s0 + 20]
 			if t0 >u 8 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L222
 			end
-			// @loc ergo_canvas.hydro:706
+			// @loc ergo_canvas.hydro:707
 			a0 := r_s0
 			invoke _style_ok
 			t0 := r0
@@ -7592,7 +7622,7 @@ resolve:
 			r0 := t0
 			goto .L222
 			.L236:
-			// @loc ergo_canvas.hydro:707
+			// @loc ergo_canvas.hydro:708
 			t0 = mem32[r_s0 + 28]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 32]
@@ -7771,7 +7801,7 @@ resolve:
 			r0 := t0
 			goto .L222
 			.L237:
-			// @loc ergo_canvas.hydro:708
+			// @loc ergo_canvas.hydro:709
 			t0 = mem32[r_s0 + 44]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.e0
@@ -7842,7 +7872,7 @@ resolve:
 			r0 := t0
 			goto .L222
 			.L246:
-			// @loc ergo_canvas.hydro:709
+			// @loc ergo_canvas.hydro:710
 			t0 = mem32[r_s0 + 44]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7884,9 +7914,9 @@ resolve:
 			r0 := t0
 			goto .L222
 			.L249:
-			// @loc ergo_canvas.hydro:710
+			// @loc ergo_canvas.hydro:711
 			if r_s3 == 0 then
-				// @loc ergo_canvas.hydro:711
+				// @loc ergo_canvas.hydro:712
 				t0 = mem32[r_s0]
 				movi @t1, 4294967295
 				if t0 ~= t1 then
@@ -7894,13 +7924,13 @@ resolve:
 					r0 := t0
 					goto .L222
 				end
-				// @loc ergo_canvas.hydro:712
-				t0 = 0
-				mem32[r_s0 + 112] = t0
 				// @loc ergo_canvas.hydro:713
 				t0 = 0
-				mem32[r_s0 + 116] = t0
+				mem32[r_s0 + 112] = t0
 				// @loc ergo_canvas.hydro:714
+				t0 = 0
+				mem32[r_s0 + 116] = t0
+				// @loc ergo_canvas.hydro:715
 				t0 = mem32[r_s1 + 16]
 				if_arch aarch64
 					scvtf s0, @t0
@@ -7910,7 +7940,7 @@ resolve:
 					movd @t0:32, xmm0
 				end
 				mem32[r_s0 + 120] = t0
-				// @loc ergo_canvas.hydro:715
+				// @loc ergo_canvas.hydro:716
 				t0 = mem32[r_s1 + 20]
 				if_arch aarch64
 					scvtf s0, @t0
@@ -7920,19 +7950,19 @@ resolve:
 					movd @t0:32, xmm0
 				end
 				mem32[r_s0 + 124] = t0
-				// @loc ergo_canvas.hydro:716
-				movi @t0, 1065353216
-				mem32[r_s0 + 128] = t0
 				// @loc ergo_canvas.hydro:717
 				movi @t0, 1065353216
-				mem32[r_s0 + 132] = t0
+				mem32[r_s0 + 128] = t0
 				// @loc ergo_canvas.hydro:718
-				t0 = 0
-				mem32[r_s0 + 136] = t0
+				movi @t0, 1065353216
+				mem32[r_s0 + 132] = t0
 				// @loc ergo_canvas.hydro:719
 				t0 = 0
-				mem32[r_s0 + 140] = t0
+				mem32[r_s0 + 136] = t0
 				// @loc ergo_canvas.hydro:720
+				t0 = 0
+				mem32[r_s0 + 140] = t0
+				// @loc ergo_canvas.hydro:721
 				t0 = mem32[r_s1 + 16]
 				if_arch aarch64
 					scvtf s0, @t0
@@ -7942,7 +7972,7 @@ resolve:
 					movd @t0:32, xmm0
 				end
 				mem32[r_s0 + 144] = t0
-				// @loc ergo_canvas.hydro:721
+				// @loc ergo_canvas.hydro:722
 				t0 = mem32[r_s1 + 20]
 				if_arch aarch64
 					scvtf s0, @t0
@@ -7952,19 +7982,19 @@ resolve:
 					movd @t0:32, xmm0
 				end
 				mem32[r_s0 + 148] = t0
-				// @loc ergo_canvas.hydro:722
+				// @loc ergo_canvas.hydro:723
 				t0 = 0
 				mem32[r_s0 + 156] = t0
-				// @loc ergo_canvas.hydro:723
+				// @loc ergo_canvas.hydro:724
 				t0 = mem32[r_s0 + 24]
 				t0:32 &= 1
 				if t0 ~= 0 then
-					// @loc ergo_canvas.hydro:724
+					// @loc ergo_canvas.hydro:725
 					t0 = 1
 					mem32[r_s0 + 156] = t0
 				end
 			else
-				// @loc ergo_canvas.hydro:727
+				// @loc ergo_canvas.hydro:728
 				t0 = mem32[r_s0]
 				t1 = mem32[r_s1 + 12]
 				if t0 >=u t1 then
@@ -7972,7 +8002,7 @@ resolve:
 					r0 := t0
 					goto .L222
 				end
-				// @loc ergo_canvas.hydro:728
+				// @loc ergo_canvas.hydro:729
 				t0 = mem64[r_s1]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0]
@@ -7981,7 +8011,7 @@ resolve:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s2 := t0
-				// @loc ergo_canvas.hydro:730
+				// @loc ergo_canvas.hydro:731
 				t0 = mem32[r_s2 + 152]
 				movi @t1, 4294967295
 				if t0 == t1 then
@@ -7989,7 +8019,7 @@ resolve:
 					r0 := t0
 					goto .L222
 				end
-				// @loc ergo_canvas.hydro:731
+				// @loc ergo_canvas.hydro:732
 				t0 = mem32[r_s2 + 128]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8013,7 +8043,7 @@ resolve:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:732
+				// @loc ergo_canvas.hydro:733
 				t0 = mem32[r_s2 + 132]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8037,7 +8067,7 @@ resolve:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:733
+				// @loc ergo_canvas.hydro:734
 				addr_stack @t1, frame.l8
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -8135,18 +8165,18 @@ resolve:
 					jb .L251
 				end
 				.L252:
-				// @loc ergo_canvas.hydro:734
+				// @loc ergo_canvas.hydro:735
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L222
 				.L251:
-				// @loc ergo_canvas.hydro:736
+				// @loc ergo_canvas.hydro:737
 				t0 = mem64[stack + frame.l8]
 				mem32[r_s0 + 128] = t0
-				// @loc ergo_canvas.hydro:737
+				// @loc ergo_canvas.hydro:738
 				t0 = mem64[stack + frame.l9]
 				mem32[r_s0 + 132] = t0
-				// @loc ergo_canvas.hydro:738
+				// @loc ergo_canvas.hydro:739
 				t0 = mem32[r_s0 + 28]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8181,7 +8211,7 @@ resolve:
 					movd @t0:32, xmm0
 				end
 				mem32[r_s0 + 112] = t0
-				// @loc ergo_canvas.hydro:739
+				// @loc ergo_canvas.hydro:740
 				t0 = mem32[r_s0 + 32]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8216,7 +8246,7 @@ resolve:
 					movd @t0:32, xmm0
 				end
 				mem32[r_s0 + 116] = t0
-				// @loc ergo_canvas.hydro:740
+				// @loc ergo_canvas.hydro:741
 				t0 = mem32[r_s0 + 36]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8240,7 +8270,7 @@ resolve:
 					movd @t0:32, xmm0
 				end
 				mem32[r_s0 + 120] = t0
-				// @loc ergo_canvas.hydro:741
+				// @loc ergo_canvas.hydro:742
 				t0 = mem32[r_s0 + 40]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8264,7 +8294,7 @@ resolve:
 					movd @t0:32, xmm0
 				end
 				mem32[r_s0 + 124] = t0
-				// @loc ergo_canvas.hydro:742
+				// @loc ergo_canvas.hydro:743
 				t0 = mem32[r_s0 + 112]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t1, frame.e0
@@ -8395,12 +8425,12 @@ resolve:
 					.L255:
 				end
 				.L254:
-				// @loc ergo_canvas.hydro:744
+				// @loc ergo_canvas.hydro:745
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L222
 				.L253:
-				// @loc ergo_canvas.hydro:746
+				// @loc ergo_canvas.hydro:747
 				t0 = mem32[r_s2 + 136]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8413,7 +8443,7 @@ resolve:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:747
+				// @loc ergo_canvas.hydro:748
 				t0 = mem32[r_s2 + 140]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8426,7 +8456,7 @@ resolve:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:748
+				// @loc ergo_canvas.hydro:749
 				t0 = mem32[r_s2 + 144]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8439,7 +8469,7 @@ resolve:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:749
+				// @loc ergo_canvas.hydro:750
 				t0 = mem32[r_s2 + 148]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8452,12 +8482,12 @@ resolve:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:750
+				// @loc ergo_canvas.hydro:751
 				t0 = mem32[r_s0 + 24]
 				t1 = 4
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					// @loc ergo_canvas.hydro:751
+					// @loc ergo_canvas.hydro:752
 					t0 = mem32[r_s0 + 112]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -8490,7 +8520,7 @@ resolve:
 						movss [@t1], xmm0
 					end
 					.L256:
-					// @loc ergo_canvas.hydro:752
+					// @loc ergo_canvas.hydro:753
 					t0 = mem32[r_s0 + 116]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -8523,7 +8553,7 @@ resolve:
 						movss [@t1], xmm0
 					end
 					.L257:
-					// @loc ergo_canvas.hydro:753
+					// @loc ergo_canvas.hydro:754
 					t0 = mem32[r_s0 + 112]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -8547,7 +8577,7 @@ resolve:
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_canvas.hydro:754
+					// @loc ergo_canvas.hydro:755
 					t0 = mem32[r_s0 + 116]
 					if_arch aarch64
 						fmov s0, @t0:32
@@ -8571,7 +8601,7 @@ resolve:
 					elseif_arch x86
 						movss [@t1], xmm0
 					end
-					// @loc ergo_canvas.hydro:755
+					// @loc ergo_canvas.hydro:756
 					addr_stack @t1, frame.l14
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -8604,7 +8634,7 @@ resolve:
 						movss [@t1], xmm0
 					end
 					.L258:
-					// @loc ergo_canvas.hydro:756
+					// @loc ergo_canvas.hydro:757
 					addr_stack @t1, frame.l15
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -8637,7 +8667,7 @@ resolve:
 						movss [@t1], xmm0
 					end
 					.L259:
-					// @loc ergo_canvas.hydro:757
+					// @loc ergo_canvas.hydro:758
 					addr_stack @t1, frame.l10
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -8682,7 +8712,7 @@ resolve:
 						movss [@t1], xmm0
 					end
 					.L260:
-					// @loc ergo_canvas.hydro:758
+					// @loc ergo_canvas.hydro:759
 					addr_stack @t1, frame.l11
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -8728,22 +8758,22 @@ resolve:
 					end
 					.L261:
 				end
-				// @loc ergo_canvas.hydro:760
+				// @loc ergo_canvas.hydro:761
 				t0 = mem64[stack + frame.l10]
 				mem32[r_s0 + 136] = t0
-				// @loc ergo_canvas.hydro:761
+				// @loc ergo_canvas.hydro:762
 				t0 = mem64[stack + frame.l11]
 				mem32[r_s0 + 140] = t0
-				// @loc ergo_canvas.hydro:762
+				// @loc ergo_canvas.hydro:763
 				t0 = mem64[stack + frame.l12]
 				mem32[r_s0 + 144] = t0
-				// @loc ergo_canvas.hydro:763
+				// @loc ergo_canvas.hydro:764
 				t0 = mem64[stack + frame.l13]
 				mem32[r_s0 + 148] = t0
-				// @loc ergo_canvas.hydro:764
+				// @loc ergo_canvas.hydro:765
 				t0 = 0
 				mem64[stack + frame.l16] = t0
-				// @loc ergo_canvas.hydro:765
+				// @loc ergo_canvas.hydro:766
 				t0 = mem32[r_s2 + 156]
 				if t0 == 0 then
 					goto .L262
@@ -8753,7 +8783,7 @@ resolve:
 				if t0 == 0 then
 					goto .L262
 				end
-				// @loc ergo_canvas.hydro:766
+				// @loc ergo_canvas.hydro:767
 				addr_stack @t1, frame.l12
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -8792,23 +8822,23 @@ resolve:
 					ucomiss xmm0, xmm1
 					jbe .L263
 				end
-				// @loc ergo_canvas.hydro:767
+				// @loc ergo_canvas.hydro:768
 				t0 = 1
 				mem64[stack + frame.l16] = t0
 				.L263:
 				.L262:
-				// @loc ergo_canvas.hydro:770
+				// @loc ergo_canvas.hydro:771
 				t0 = mem64[stack + frame.l16]
 				mem32[r_s0 + 156] = t0
 			end
-			// @loc ergo_canvas.hydro:772
+			// @loc ergo_canvas.hydro:773
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s0 + 152] = t0
-			// @loc ergo_canvas.hydro:773
+			// @loc ergo_canvas.hydro:774
 			t0 = mem64[stack + frame.l5]
 			t0:32 += 1
 			mem64[stack + frame.l5] = t0
-			// @loc ergo_canvas.hydro:774
+			// @loc ergo_canvas.hydro:775
 			a0 := r_s1
 			a1 := r_s3
 			invoke _next_preorder
@@ -8816,29 +8846,29 @@ resolve:
 			r_s3 := t0
 			goto .L234
 			.L235:
-			// @loc ergo_canvas.hydro:778
+			// @loc ergo_canvas.hydro:779
 			t0 = mem32[r_s1 + 12]
 			if r_s4 ~= t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L222
 			end
-			// @loc ergo_canvas.hydro:779
+			// @loc ergo_canvas.hydro:780
 			t0 = 0
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:780
+			// @loc ergo_canvas.hydro:781
 			r0 = 0
 			.L222:
 		end
 		ret
 	end
 
-// @hydro-local node_bounds c *Canvas ergo_canvas.hydro 783 1 0 0 8 7
-// @hydro-local node_bounds node u32 ergo_canvas.hydro 783 1 3 0 4 7
-// @hydro-local node_bounds out *Bounds ergo_canvas.hydro 783 1 1 0 8 7
-// @hydro-local node_bounds rc i32 ergo_canvas.hydro 785 1 2 0 4 6
-// @hydro-local node_bounds nd const*Node ergo_canvas.hydro 787 1 0 0 8 6
-// @loc ergo_canvas.hydro:783
+// @hydro-local node_bounds c *Canvas ergo_canvas.hydro 784 1 0 0 8 7
+// @hydro-local node_bounds node u32 ergo_canvas.hydro 784 1 3 0 4 7
+// @hydro-local node_bounds out *Bounds ergo_canvas.hydro 784 1 1 0 8 7
+// @hydro-local node_bounds rc i32 ergo_canvas.hydro 786 1 2 0 4 6
+// @hydro-local node_bounds nd const*Node ergo_canvas.hydro 788 1 0 0 8 6
+// @loc ergo_canvas.hydro:784
 align 4
 node_bounds:
 	do
@@ -8850,7 +8880,7 @@ node_bounds:
 			r_s0 := a0
 			r_s3:32 := a1:32
 			r_s1 := a2
-			// @loc ergo_canvas.hydro:784
+			// @loc ergo_canvas.hydro:785
 			if r_s0 == 0 then
 				goto .L266
 			end
@@ -8862,48 +8892,48 @@ node_bounds:
 			r0 := t0
 			goto .L264
 			.L265:
-			// @loc ergo_canvas.hydro:785
+			// @loc ergo_canvas.hydro:786
 			a0 := r_s0
 			invoke resolve
 			t0 := r0
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:786
+			// @loc ergo_canvas.hydro:787
 			if r_s2 ~= 0 then
 				r0 := r_s2
 				goto .L264
 			end
-			// @loc ergo_canvas.hydro:787
+			// @loc ergo_canvas.hydro:788
 			a0 := r_s0
 			a1 := r_s3
 			invoke _node_at_const
 			t0 := r0
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:788
+			// @loc ergo_canvas.hydro:789
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L264
 			end
-			// @loc ergo_canvas.hydro:789
+			// @loc ergo_canvas.hydro:790
 			t0 = mem32[r_s0 + 112]
 			mem32[r_s1] = t0
-			// @loc ergo_canvas.hydro:790
+			// @loc ergo_canvas.hydro:791
 			t0 = mem32[r_s0 + 116]
 			mem32[r_s1 + 4] = t0
-			// @loc ergo_canvas.hydro:791
+			// @loc ergo_canvas.hydro:792
 			t0 = mem32[r_s0 + 120]
 			mem32[r_s1 + 8] = t0
-			// @loc ergo_canvas.hydro:792
+			// @loc ergo_canvas.hydro:793
 			t0 = mem32[r_s0 + 124]
 			mem32[r_s1 + 12] = t0
-			// @loc ergo_canvas.hydro:793
+			// @loc ergo_canvas.hydro:794
 			t0 = mem32[r_s0 + 136]
 			mem32[r_s1 + 16] = t0
-			// @loc ergo_canvas.hydro:794
+			// @loc ergo_canvas.hydro:795
 			t0 = mem32[r_s0 + 140]
 			mem32[r_s1 + 20] = t0
-			// @loc ergo_canvas.hydro:795
+			// @loc ergo_canvas.hydro:796
 			t0 = mem32[r_s0 + 144]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -8927,7 +8957,7 @@ node_bounds:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s1 + 24] = t0
-			// @loc ergo_canvas.hydro:796
+			// @loc ergo_canvas.hydro:797
 			t0 = mem32[r_s0 + 148]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -8951,31 +8981,31 @@ node_bounds:
 				movd @t0:32, xmm0
 			end
 			mem32[r_s1 + 28] = t0
-			// @loc ergo_canvas.hydro:797
+			// @loc ergo_canvas.hydro:798
 			t0 = mem32[r_s0 + 156]
 			mem32[r_s1 + 32] = t0
-			// @loc ergo_canvas.hydro:798
+			// @loc ergo_canvas.hydro:799
 			t0 = mem32[r_s0 + 152]
 			mem32[r_s1 + 36] = t0
-			// @loc ergo_canvas.hydro:799
+			// @loc ergo_canvas.hydro:800
 			r0 = 0
 			.L264:
 		end
 		ret
 	end
 
-// @hydro-local _local_point nd const*Node ergo_canvas.hydro 806 1 0 0 8 7
-// @hydro-local _local_point px f32 ergo_canvas.hydro 806 0 0 8 4 3
-// @hydro-local _local_point py f32 ergo_canvas.hydro 806 0 0 16 4 3
-// @hydro-local _local_point x f32 ergo_canvas.hydro 807 1 1 0 4 6
-// @hydro-local _local_point y f32 ergo_canvas.hydro 808 1 2 0 4 6
-// @hydro-local _local_point ox f32 ergo_canvas.hydro 810 1 3 0 4 6
-// @hydro-local _local_point oy f32 ergo_canvas.hydro 811 1 4 0 4 6
-// @hydro-local _local_point dx f32 ergo_canvas.hydro 812 0 0 24 4 2
-// @hydro-local _local_point dy f32 ergo_canvas.hydro 813 0 0 32 4 2
-// @hydro-local _local_point sn f32 ergo_canvas.hydro 814 0 0 40 4 2
-// @hydro-local _local_point cs f32 ergo_canvas.hydro 814 0 0 48 4 2
-// @loc ergo_canvas.hydro:806
+// @hydro-local _local_point nd const*Node ergo_canvas.hydro 807 1 0 0 8 7
+// @hydro-local _local_point px f32 ergo_canvas.hydro 807 0 0 8 4 3
+// @hydro-local _local_point py f32 ergo_canvas.hydro 807 0 0 16 4 3
+// @hydro-local _local_point x f32 ergo_canvas.hydro 808 1 1 0 4 6
+// @hydro-local _local_point y f32 ergo_canvas.hydro 809 1 2 0 4 6
+// @hydro-local _local_point ox f32 ergo_canvas.hydro 811 1 3 0 4 6
+// @hydro-local _local_point oy f32 ergo_canvas.hydro 812 1 4 0 4 6
+// @hydro-local _local_point dx f32 ergo_canvas.hydro 813 0 0 24 4 2
+// @hydro-local _local_point dy f32 ergo_canvas.hydro 814 0 0 32 4 2
+// @hydro-local _local_point sn f32 ergo_canvas.hydro 815 0 0 40 4 2
+// @hydro-local _local_point cs f32 ergo_canvas.hydro 815 0 0 48 4 2
+// @loc ergo_canvas.hydro:807
 align 4
 _local_point:
 	do
@@ -8987,7 +9017,7 @@ _local_point:
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
-			// @loc ergo_canvas.hydro:807
+			// @loc ergo_canvas.hydro:808
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9011,7 +9041,7 @@ _local_point:
 				movd @t0:32, xmm0
 			end
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:808
+			// @loc ergo_canvas.hydro:809
 			addr_stack @t1, frame.l2
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9035,7 +9065,7 @@ _local_point:
 				movd @t0:32, xmm0
 			end
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:809
+			// @loc ergo_canvas.hydro:810
 			t0 = mem32[r_s0 + 20]
 			if t0 ~= 7 then
 				goto .L268
@@ -9060,7 +9090,7 @@ _local_point:
 				je .L268
 				.L269:
 			end
-			// @loc ergo_canvas.hydro:810
+			// @loc ergo_canvas.hydro:811
 			t0 = mem32[r_s0 + 120]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9084,7 +9114,7 @@ _local_point:
 				movd @t0:32, xmm0
 			end
 			r_s3 := t0
-			// @loc ergo_canvas.hydro:811
+			// @loc ergo_canvas.hydro:812
 			t0 = mem32[r_s0 + 124]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9108,7 +9138,7 @@ _local_point:
 				movd @t0:32, xmm0
 			end
 			r_s4 := t0
-			// @loc ergo_canvas.hydro:812
+			// @loc ergo_canvas.hydro:813
 			t0 := r_s1
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9132,7 +9162,7 @@ _local_point:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:813
+			// @loc ergo_canvas.hydro:814
 			t0 := r_s2
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9156,13 +9186,13 @@ _local_point:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:814
+			// @loc ergo_canvas.hydro:815
 			t0 = mem32[r_s0 + 100]
 			a0 := t0
 			invoke _sincos
 			mem64[stack + frame.l9] = r0
 			mem64[stack + frame.l10] = r1
-			// @loc ergo_canvas.hydro:815
+			// @loc ergo_canvas.hydro:816
 			addr_stack @t1, frame.l7
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9224,7 +9254,7 @@ _local_point:
 				movd @t0:32, xmm0
 			end
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:816
+			// @loc ergo_canvas.hydro:817
 			addr_stack @t1, frame.l7
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -9288,7 +9318,7 @@ _local_point:
 			end
 			r_s2 := t0
 			.L268:
-			// @loc ergo_canvas.hydro:818
+			// @loc ergo_canvas.hydro:819
 			t0 := r_s1
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9341,23 +9371,23 @@ _local_point:
 		ret
 	end
 
-// @hydro-local _point_in_node nd const*Node ergo_canvas.hydro 821 1 0 0 8 7
-// @hydro-local _point_in_node px f32 ergo_canvas.hydro 821 1 1 0 4 7
-// @hydro-local _point_in_node py f32 ergo_canvas.hydro 821 1 2 0 4 7
-// @hydro-local _point_in_node bx1 f32 ergo_canvas.hydro 826 0 0 8 4 2
-// @hydro-local _point_in_node by1 f32 ergo_canvas.hydro 827 0 0 16 4 2
-// @hydro-local _point_in_node rw f32 ergo_canvas.hydro 829 1 3 0 4 6
-// @hydro-local _point_in_node rh f32 ergo_canvas.hydro 830 1 4 0 4 6
-// @hydro-local _point_in_node rad f32 ergo_canvas.hydro 831 0 0 24 4 2
-// @hydro-local _point_in_node cx f32 ergo_canvas.hydro 833 0 0 32 4 2
-// @hydro-local _point_in_node cy f32 ergo_canvas.hydro 834 0 0 40 4 2
-// @hydro-local _point_in_node dx f32 ergo_canvas.hydro 835 0 0 48 4 2
-// @hydro-local _point_in_node dy f32 ergo_canvas.hydro 836 0 0 56 4 2
-// @hydro-local _point_in_node x f32 ergo_canvas.hydro 840 0 0 64 4 2
-// @hydro-local _point_in_node y f32 ergo_canvas.hydro 840 0 0 72 4 2
-// @hydro-local _point_in_node x1 f32 ergo_canvas.hydro 843 0 0 80 4 2
-// @hydro-local _point_in_node y1 f32 ergo_canvas.hydro 844 0 0 88 4 2
-// @loc ergo_canvas.hydro:821
+// @hydro-local _point_in_node nd const*Node ergo_canvas.hydro 822 1 0 0 8 7
+// @hydro-local _point_in_node px f32 ergo_canvas.hydro 822 1 1 0 4 7
+// @hydro-local _point_in_node py f32 ergo_canvas.hydro 822 1 2 0 4 7
+// @hydro-local _point_in_node bx1 f32 ergo_canvas.hydro 827 0 0 8 4 2
+// @hydro-local _point_in_node by1 f32 ergo_canvas.hydro 828 0 0 16 4 2
+// @hydro-local _point_in_node rw f32 ergo_canvas.hydro 830 1 3 0 4 6
+// @hydro-local _point_in_node rh f32 ergo_canvas.hydro 831 1 4 0 4 6
+// @hydro-local _point_in_node rad f32 ergo_canvas.hydro 832 0 0 24 4 2
+// @hydro-local _point_in_node cx f32 ergo_canvas.hydro 834 0 0 32 4 2
+// @hydro-local _point_in_node cy f32 ergo_canvas.hydro 835 0 0 40 4 2
+// @hydro-local _point_in_node dx f32 ergo_canvas.hydro 836 0 0 48 4 2
+// @hydro-local _point_in_node dy f32 ergo_canvas.hydro 837 0 0 56 4 2
+// @hydro-local _point_in_node x f32 ergo_canvas.hydro 841 0 0 64 4 2
+// @hydro-local _point_in_node y f32 ergo_canvas.hydro 841 0 0 72 4 2
+// @hydro-local _point_in_node x1 f32 ergo_canvas.hydro 844 0 0 80 4 2
+// @hydro-local _point_in_node y1 f32 ergo_canvas.hydro 845 0 0 88 4 2
+// @loc ergo_canvas.hydro:822
 align 4
 _point_in_node:
 	do
@@ -9369,7 +9399,7 @@ _point_in_node:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc ergo_canvas.hydro:822
+			// @loc ergo_canvas.hydro:823
 			t0 = mem32[r_s0 + 120]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9410,7 +9440,7 @@ _point_in_node:
 			r0 = 0
 			goto .L270
 			.L271:
-			// @loc ergo_canvas.hydro:823
+			// @loc ergo_canvas.hydro:824
 			t0 := r_s1
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9453,7 +9483,7 @@ _point_in_node:
 			r0 = 0
 			goto .L270
 			.L273:
-			// @loc ergo_canvas.hydro:824
+			// @loc ergo_canvas.hydro:825
 			t0 := r_s2
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -9496,10 +9526,10 @@ _point_in_node:
 			r0 = 0
 			goto .L270
 			.L275:
-			// @loc ergo_canvas.hydro:825
+			// @loc ergo_canvas.hydro:826
 			t0 = mem32[r_s0 + 20]
 			if t0 == 6 then
-				// @loc ergo_canvas.hydro:826
+				// @loc ergo_canvas.hydro:827
 				t0 = mem32[r_s0 + 112]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9523,7 +9553,7 @@ _point_in_node:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:827
+				// @loc ergo_canvas.hydro:828
 				t0 = mem32[r_s0 + 116]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9547,7 +9577,7 @@ _point_in_node:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:828
+				// @loc ergo_canvas.hydro:829
 				t0 := r_s1
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9628,13 +9658,13 @@ _point_in_node:
 				r0 = 0
 				goto .L270
 				.L277:
-				// @loc ergo_canvas.hydro:829
+				// @loc ergo_canvas.hydro:830
 				t0 = mem32[r_s0 + 120]
 				r_s3 := t0
-				// @loc ergo_canvas.hydro:830
+				// @loc ergo_canvas.hydro:831
 				t0 = mem32[r_s0 + 124]
 				r_s4 := t0
-				// @loc ergo_canvas.hydro:831
+				// @loc ergo_canvas.hydro:832
 				t0 := r_s3
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9658,7 +9688,7 @@ _point_in_node:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:832
+				// @loc ergo_canvas.hydro:833
 				t0 := r_s4
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9702,7 +9732,7 @@ _point_in_node:
 					movss [@t1], xmm0
 				end
 				.L279:
-				// @loc ergo_canvas.hydro:833
+				// @loc ergo_canvas.hydro:834
 				t0 := r_s3
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9737,7 +9767,7 @@ _point_in_node:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:834
+				// @loc ergo_canvas.hydro:835
 				t0 := r_s4
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9772,7 +9802,7 @@ _point_in_node:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:835
+				// @loc ergo_canvas.hydro:836
 				t0 := r_s1
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9796,7 +9826,7 @@ _point_in_node:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:836
+				// @loc ergo_canvas.hydro:837
 				t0 := r_s2
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -9820,7 +9850,7 @@ _point_in_node:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc ergo_canvas.hydro:837
+				// @loc ergo_canvas.hydro:838
 				addr_stack @t1, frame.l10
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -9910,7 +9940,7 @@ _point_in_node:
 				r0 := t0
 				goto .L270
 			end
-			// @loc ergo_canvas.hydro:839
+			// @loc ergo_canvas.hydro:840
 			t0 = mem32[r_s0 + 20]
 			if t0 ~= 7 then
 				goto .L280
@@ -9935,14 +9965,14 @@ _point_in_node:
 				je .L280
 				.L281:
 			end
-			// @loc ergo_canvas.hydro:840
+			// @loc ergo_canvas.hydro:841
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
 			invoke _local_point
 			mem64[stack + frame.l12] = r0
 			mem64[stack + frame.l13] = r1
-			// @loc ergo_canvas.hydro:841
+			// @loc ergo_canvas.hydro:842
 			t0 = mem64[stack + frame.l12]
 			t1 = 0
 			if_arch aarch64
@@ -10014,7 +10044,7 @@ _point_in_node:
 			r0 := t0
 			goto .L270
 			.L280:
-			// @loc ergo_canvas.hydro:843
+			// @loc ergo_canvas.hydro:844
 			t0 = mem32[r_s0 + 112]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10038,7 +10068,7 @@ _point_in_node:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:844
+			// @loc ergo_canvas.hydro:845
 			t0 = mem32[r_s0 + 116]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10062,7 +10092,7 @@ _point_in_node:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc ergo_canvas.hydro:845
+			// @loc ergo_canvas.hydro:846
 			t0 := r_s1
 			t1 = mem32[r_s0 + 112]
 			if_arch aarch64
@@ -10137,14 +10167,152 @@ _point_in_node:
 		ret
 	end
 
-// @hydro-local _hit_find c *Canvas ergo_canvas.hydro 848 1 4 0 8 7
-// @hydro-local _hit_find px f32 ergo_canvas.hydro 848 0 0 16 4 3
-// @hydro-local _hit_find py f32 ergo_canvas.hydro 848 0 0 24 4 3
-// @hydro-local _hit_find best u32 ergo_canvas.hydro 849 1 2 0 4 6
-// @hydro-local _hit_find best_order u32 ergo_canvas.hydro 850 1 3 0 4 6
-// @hydro-local _hit_find i u32 ergo_canvas.hydro 851 1 1 0 4 4
-// @hydro-local _hit_find nd *Node ergo_canvas.hydro 852 1 0 0 8 6
-// @loc ergo_canvas.hydro:848
+// @hydro-local _last_descendant c *Canvas ergo_canvas.hydro 851 2 0 0 8 7
+// @hydro-local _last_descendant start u32 ergo_canvas.hydro 851 2 1 0 4 7
+// @hydro-local _last_descendant cur u32 ergo_canvas.hydro 852 2 3 0 4 6
+// @hydro-local _last_descendant steps u32 ergo_canvas.hydro 853 2 1 0 4 6
+// @hydro-local _last_descendant nxt u32 ergo_canvas.hydro 855 2 2 0 4 6
+// @loc ergo_canvas.hydro:851
+align 4
+_last_descendant:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
+			r_s6:32 := a1:32
+			// @loc ergo_canvas.hydro:852
+			r_s8 := r_s6
+			// @loc ergo_canvas.hydro:853
+			r_s6 = 0
+			// @loc ergo_canvas.hydro:854
+			.L289:
+			movi @t0, 4294967295
+			if r_s8 == t0 then
+				goto .L290
+			end
+			// @loc ergo_canvas.hydro:855
+			t0 = mem64[r_s5]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t1 = 160
+			t0 *= t1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = mem32[t0 + 8]
+			r_s7 := t0
+			// @loc ergo_canvas.hydro:856
+			movi @t0, 4294967295
+			if r_s7 == t0 then
+				r0 := r_s8
+				goto .L288
+			end
+			// @loc ergo_canvas.hydro:857
+			t0 = mem32[r_s5 + 12]
+			if r_s7 >=u t0 then
+				movi @t0, 4294967295
+				r0 := t0
+				goto .L288
+			end
+			// @loc ergo_canvas.hydro:858
+			t0 := r_s6
+			t0:32 += 1
+			r_s6 := t0
+			// @loc ergo_canvas.hydro:859
+			t0 = mem32[r_s5 + 12]
+			if r_s6 >u t0 then
+				movi @t0, 4294967295
+				r0 := t0
+				goto .L288
+			end
+			// @loc ergo_canvas.hydro:860
+			r_s8 := r_s7
+			goto .L289
+			.L290:
+			// @loc ergo_canvas.hydro:862
+			movi @t0, 4294967295
+			r0 := t0
+			.L288:
+		end
+		ret
+	end
+
+// @hydro-local _prev_reverse c *Canvas ergo_canvas.hydro 865 1 0 0 8 7
+// @hydro-local _prev_reverse cur u32 ergo_canvas.hydro 865 1 1 0 4 7
+// @hydro-local _prev_reverse nd *Node ergo_canvas.hydro 866 1 2 0 8 6
+// @hydro-local _prev_reverse ps u32 ergo_canvas.hydro 867 1 1 0 4 6
+// @hydro-local _prev_reverse pa u32 ergo_canvas.hydro 872 1 1 0 4 6
+// @loc ergo_canvas.hydro:865
+align 4
+_prev_reverse:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+			r_s0 := a0
+			r_s1:32 := a1:32
+			// @loc ergo_canvas.hydro:866
+			t0 = mem64[r_s0]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = 160
+			t0 *= t1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s2 := t0
+			// @loc ergo_canvas.hydro:867
+			t0 = mem32[r_s2 + 16]
+			r_s1 := t0
+			// @loc ergo_canvas.hydro:868
+			movi @t0, 4294967295
+			if r_s1 ~= t0 then
+				// @loc ergo_canvas.hydro:869
+				t0 = mem32[r_s0 + 12]
+				if r_s1 >=u t0 then
+					movi @t0, 4294967295
+					r0 := t0
+					goto .L291
+				end
+				// @loc ergo_canvas.hydro:870
+				a0 := r_s0
+				a1 := r_s1
+				invoke _last_descendant
+				goto .L291
+			end
+			// @loc ergo_canvas.hydro:872
+			t0 = mem32[r_s2]
+			r_s1 := t0
+			// @loc ergo_canvas.hydro:873
+			movi @t0, 4294967295
+			if r_s1 == t0 then
+				movi @t0, 4294967295
+				r0 := t0
+				goto .L291
+			end
+			// @loc ergo_canvas.hydro:874
+			t0 = mem32[r_s0 + 12]
+			if r_s1 >=u t0 then
+				movi @t0, 4294967295
+				r0 := t0
+				goto .L291
+			end
+			// @loc ergo_canvas.hydro:875
+			r0 := r_s1
+			.L291:
+		end
+		ret
+	end
+
+// @hydro-local _hit_find c *Canvas ergo_canvas.hydro 878 1 2 0 8 7
+// @hydro-local _hit_find px f32 ergo_canvas.hydro 878 1 4 0 4 7
+// @hydro-local _hit_find py f32 ergo_canvas.hydro 878 0 0 8 4 3
+// @hydro-local _hit_find cur u32 ergo_canvas.hydro 879 1 0 0 4 6
+// @hydro-local _hit_find steps u32 ergo_canvas.hydro 880 1 3 0 4 6
+// @hydro-local _hit_find nd *Node ergo_canvas.hydro 883 1 1 0 8 6
+// @loc ergo_canvas.hydro:878
 align 4
 _hit_find:
 	do
@@ -10152,84 +10320,86 @@ _hit_find:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64), align 16
-			r_s4 := a0
-			mem64[stack + frame.l1] = a1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64), align 16
+			r_s2 := a0
+			r_s4 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc ergo_canvas.hydro:849
-			movi @r_s2, 4294967295
-			// @loc ergo_canvas.hydro:850
+			// @loc ergo_canvas.hydro:879
+			a0 := r_s2
+			a1 = 0
+			invoke _last_descendant
+			t0:32 := r0:32
+			r_s0 := t0
+			// @loc ergo_canvas.hydro:880
 			r_s3 = 0
-			// @loc ergo_canvas.hydro:851
-			t0 = 1
-			r_s1 := t0
-			t0 = mem32[r_s4 + 12]
-			mem64[stack + frame.e0] = t0
-			.L289:
-			t1 = mem64[stack + frame.e0]
-			if r_s1 >=u t1 then
-				goto .L291
+			// @loc ergo_canvas.hydro:881
+			.L293:
+			movi @t0, 4294967295
+			if r_s0 == t0 then
+				goto .L294
 			end
-			// @loc ergo_canvas.hydro:852
-			t0 = mem64[r_s4]
-			mem64[stack + frame.e1] = t0
-			t0 := r_s1
+			if r_s0 == 0 then
+				goto .L294
+			end
+			t0 = mem32[r_s2 + 12]
+			if r_s3 >=u t0 then
+				goto .L294
+			end
+			// @loc ergo_canvas.hydro:882
+			t0 := r_s3
+			t0:32 += 1
+			r_s3 := t0
+			// @loc ergo_canvas.hydro:883
+			t0 = mem64[r_s2]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
 			t1 = 160
 			t0 *= t1
-			t1 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s0 := t0
-			// @loc ergo_canvas.hydro:853
-			t0 = mem32[r_s0 + 156]
+			r_s1 := t0
+			// @loc ergo_canvas.hydro:884
+			t0 = mem32[r_s1 + 156]
 			if t0 == 0 then
-				goto .L292
+				goto .L295
 			end
-			t0 = mem32[r_s0 + 24]
+			t0 = mem32[r_s1 + 24]
 			t1 = 2
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L292
+				goto .L295
 			end
-			// @loc ergo_canvas.hydro:854
-			a0 := r_s0
-			a1 = mem64[stack + frame.l1]
+			// @loc ergo_canvas.hydro:885
+			a0 := r_s1
+			a1 := r_s4
 			a2 = mem64[stack + frame.l2]
 			invoke _point_in_node
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc ergo_canvas.hydro:855
-				movi @t0, 4294967295
-				if r_s2 == t0 then
-					goto .L294
-				end
-				t0 = mem32[r_s0 + 152]
-				if t0 <=u r_s3 then
-					goto .L293
-				end
-				.L294:
-				// @loc ergo_canvas.hydro:856
-				r_s2 := r_s1
-				// @loc ergo_canvas.hydro:857
-				t0 = mem32[r_s0 + 152]
-				r_s3 := t0
-				.L293:
+				r0 := r_s0
+				goto .L292
 			end
+			.L295:
+			// @loc ergo_canvas.hydro:887
+			a0 := r_s2
+			a1 := r_s0
+			invoke _prev_reverse
+			t0:32 := r0:32
+			r_s0 := t0
+			goto .L293
+			.L294:
+			// @loc ergo_canvas.hydro:889
+			movi @t0, 4294967295
+			r0 := t0
 			.L292:
-			.L290:
-			r_s1:32 += 1
-			goto .L289
-			.L291:
-			// @loc ergo_canvas.hydro:862
-			r0 := r_s2
-			.L288:
 		end
 		ret
 	end
 
-// @hydro-local hit_test c *Canvas ergo_canvas.hydro 865 1 0 0 8 7
-// @hydro-local hit_test x f32 ergo_canvas.hydro 865 1 1 0 4 7
-// @hydro-local hit_test y f32 ergo_canvas.hydro 865 1 2 0 4 7
-// @loc ergo_canvas.hydro:865
+// @hydro-local hit_test c *Canvas ergo_canvas.hydro 892 1 0 0 8 7
+// @hydro-local hit_test x f32 ergo_canvas.hydro 892 1 1 0 4 7
+// @hydro-local hit_test y f32 ergo_canvas.hydro 892 1 2 0 4 7
+// @loc ergo_canvas.hydro:892
 align 4
 hit_test:
 	do
@@ -10241,13 +10411,13 @@ hit_test:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc ergo_canvas.hydro:866
+			// @loc ergo_canvas.hydro:893
 			if r_s0 == 0 then
 				movi @t0, 4294967295
 				r0 := t0
-				goto .L295
+				goto .L296
 			end
-			// @loc ergo_canvas.hydro:867
+			// @loc ergo_canvas.hydro:894
 			a0 := r_s0
 			invoke resolve
 			t0 := r0
@@ -10255,9 +10425,9 @@ hit_test:
 			if t0 ~= 0 then
 				movi @t0, 4294967295
 				r0 := t0
-				goto .L295
+				goto .L296
 			end
-			// @loc ergo_canvas.hydro:868
+			// @loc ergo_canvas.hydro:895
 			t0 := r_s1
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10282,68 +10452,68 @@ hit_test:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L297
-			elseif_arch x86
-				ucomiss xmm0, xmm1
-				jp .L297
-				jne .L297
-			end
-			t0 := r_s2
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			t0 := r_s2
-			if_arch aarch64
-				fmov s1, @t0:32
-			elseif_arch x86
-				movd xmm1, @t0:32
-			end
-			if_arch aarch64
-				fsub s0, s0, s1
-			elseif_arch x86
-				subss xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.eq .L296
+				b.ne .L298
 			elseif_arch x86
 				ucomiss xmm0, xmm1
 				jp .L298
-				je .L296
-				.L298:
+				jne .L298
 			end
-			.L297:
+			t0 := r_s2
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			t0 := r_s2
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.eq .L297
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L299
+				je .L297
+				.L299:
+			end
+			.L298:
 			movi @t0, 4294967295
 			r0 := t0
-			goto .L295
-			.L296:
-			// @loc ergo_canvas.hydro:869
+			goto .L296
+			.L297:
+			// @loc ergo_canvas.hydro:896
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
 			invoke _hit_find
-			.L295:
+			.L296:
 		end
 		ret
 	end
 
-// @hydro-local hit_test_detail c *Canvas ergo_canvas.hydro 872 1 1 0 8 7
-// @hydro-local hit_test_detail x f32 ergo_canvas.hydro 872 1 3 0 4 7
-// @hydro-local hit_test_detail y f32 ergo_canvas.hydro 872 1 4 0 4 7
-// @hydro-local hit_test_detail out *Hit ergo_canvas.hydro 872 1 0 0 8 7
-// @hydro-local hit_test_detail rc i32 ergo_canvas.hydro 874 1 2 0 4 6
-// @hydro-local hit_test_detail found u32 ergo_canvas.hydro 881 1 2 0 4 6
-// @hydro-local hit_test_detail nd *Node ergo_canvas.hydro 883 1 1 0 8 6
-// @hydro-local hit_test_detail lx f32 ergo_canvas.hydro 886 0 0 8 4 2
-// @hydro-local hit_test_detail ly f32 ergo_canvas.hydro 886 0 0 16 4 2
-// @loc ergo_canvas.hydro:872
+// @hydro-local hit_test_detail c *Canvas ergo_canvas.hydro 899 1 1 0 8 7
+// @hydro-local hit_test_detail x f32 ergo_canvas.hydro 899 1 3 0 4 7
+// @hydro-local hit_test_detail y f32 ergo_canvas.hydro 899 1 4 0 4 7
+// @hydro-local hit_test_detail out *Hit ergo_canvas.hydro 899 1 0 0 8 7
+// @hydro-local hit_test_detail rc i32 ergo_canvas.hydro 901 1 2 0 4 6
+// @hydro-local hit_test_detail found u32 ergo_canvas.hydro 908 1 2 0 4 6
+// @hydro-local hit_test_detail nd *Node ergo_canvas.hydro 910 1 1 0 8 6
+// @hydro-local hit_test_detail lx f32 ergo_canvas.hydro 913 0 0 8 4 2
+// @hydro-local hit_test_detail ly f32 ergo_canvas.hydro 913 0 0 16 4 2
+// @loc ergo_canvas.hydro:899
 align 4
 hit_test_detail:
 	do
@@ -10356,42 +10526,42 @@ hit_test_detail:
 			r_s3 := a1
 			r_s4 := a2
 			r_s0 := a3
-			// @loc ergo_canvas.hydro:873
+			// @loc ergo_canvas.hydro:900
 			if r_s1 == 0 then
-				goto .L301
+				goto .L302
 			end
 			if r_s0 ~= 0 then
-				goto .L300
+				goto .L301
 			end
-			.L301:
+			.L302:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L299
-			.L300:
-			// @loc ergo_canvas.hydro:874
+			goto .L300
+			.L301:
+			// @loc ergo_canvas.hydro:901
 			a0 := r_s1
 			invoke resolve
 			t0 := r0
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:875
+			// @loc ergo_canvas.hydro:902
 			if r_s2 ~= 0 then
 				r0 := r_s2
-				goto .L299
+				goto .L300
 			end
-			// @loc ergo_canvas.hydro:876
+			// @loc ergo_canvas.hydro:903
 			movi @t0, 4294967295
 			mem32[r_s0] = t0
-			// @loc ergo_canvas.hydro:877
+			// @loc ergo_canvas.hydro:904
 			t0 = 0
 			mem32[r_s0 + 4] = t0
-			// @loc ergo_canvas.hydro:878
+			// @loc ergo_canvas.hydro:905
 			t0 = 0
 			mem32[r_s0 + 8] = t0
-			// @loc ergo_canvas.hydro:879
+			// @loc ergo_canvas.hydro:906
 			t0 = 0
 			mem32[r_s0 + 12] = t0
-			// @loc ergo_canvas.hydro:880
+			// @loc ergo_canvas.hydro:907
 			t0 := r_s3
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10416,61 +10586,61 @@ hit_test_detail:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L303
-			elseif_arch x86
-				ucomiss xmm0, xmm1
-				jp .L303
-				jne .L303
-			end
-			t0 := r_s4
-			if_arch aarch64
-				fmov s0, @t0:32
-			elseif_arch x86
-				movd xmm0, @t0:32
-			end
-			t0 := r_s4
-			if_arch aarch64
-				fmov s1, @t0:32
-			elseif_arch x86
-				movd xmm1, @t0:32
-			end
-			if_arch aarch64
-				fsub s0, s0, s1
-			elseif_arch x86
-				subss xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.eq .L302
+				b.ne .L304
 			elseif_arch x86
 				ucomiss xmm0, xmm1
 				jp .L304
-				je .L302
-				.L304:
+				jne .L304
 			end
-			.L303:
+			t0 := r_s4
+			if_arch aarch64
+				fmov s0, @t0:32
+			elseif_arch x86
+				movd xmm0, @t0:32
+			end
+			t0 := r_s4
+			if_arch aarch64
+				fmov s1, @t0:32
+			elseif_arch x86
+				movd xmm1, @t0:32
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.eq .L303
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L305
+				je .L303
+				.L305:
+			end
+			.L304:
 			r0 = 0
-			goto .L299
-			.L302:
-			// @loc ergo_canvas.hydro:881
+			goto .L300
+			.L303:
+			// @loc ergo_canvas.hydro:908
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
 			invoke _hit_find
 			t0:32 := r0:32
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:882
+			// @loc ergo_canvas.hydro:909
 			movi @t0, 4294967295
 			if r_s2 == t0 then
 				r0 = 0
-				goto .L299
+				goto .L300
 			end
-			// @loc ergo_canvas.hydro:883
+			// @loc ergo_canvas.hydro:910
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -10479,45 +10649,43 @@ hit_test_detail:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:884
+			// @loc ergo_canvas.hydro:911
 			t0 := r_s2
 			mem32[r_s0] = t0
-			// @loc ergo_canvas.hydro:885
+			// @loc ergo_canvas.hydro:912
 			t0 = mem32[r_s1 + 152]
 			mem32[r_s0 + 4] = t0
-			// @loc ergo_canvas.hydro:886
+			// @loc ergo_canvas.hydro:913
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
 			invoke _local_point
 			mem64[stack + frame.l7] = r0
 			mem64[stack + frame.l8] = r1
-			// @loc ergo_canvas.hydro:887
+			// @loc ergo_canvas.hydro:914
 			t0 = mem64[stack + frame.l7]
 			mem32[r_s0 + 8] = t0
-			// @loc ergo_canvas.hydro:888
+			// @loc ergo_canvas.hydro:915
 			t0 = mem64[stack + frame.l8]
 			mem32[r_s0 + 12] = t0
-			// @loc ergo_canvas.hydro:889
+			// @loc ergo_canvas.hydro:916
 			r0 = 0
-			.L299:
+			.L300:
 		end
 		ret
 	end
 
-// @hydro-local hit_test_all c *Canvas ergo_canvas.hydro 894 1 4 0 8 7
-// @hydro-local hit_test_all x f32 ergo_canvas.hydro 894 0 0 16 4 3
-// @hydro-local hit_test_all y f32 ergo_canvas.hydro 894 0 0 24 4 3
-// @hydro-local hit_test_all out *u32 ergo_canvas.hydro 894 1 2 0 8 7
-// @hydro-local hit_test_all cap u32 ergo_canvas.hydro 894 0 0 32 4 3
-// @hydro-local hit_test_all rc i32 ergo_canvas.hydro 897 1 0 0 4 6
-// @hydro-local hit_test_all count u32 ergo_canvas.hydro 901 1 3 0 4 6
-// @hydro-local hit_test_all i u32 ergo_canvas.hydro 902 0 0 40 4 0
-// @hydro-local hit_test_all nd *Node ergo_canvas.hydro 903 1 1 0 8 6
-// @hydro-local hit_test_all pos u32 ergo_canvas.hydro 906 1 0 0 4 6
-// @hydro-local hit_test_all limit u32 ergo_canvas.hydro 911 1 1 0 4 6
-// @hydro-local hit_test_all j u32 ergo_canvas.hydro 913 1 1 0 4 6
-// @loc ergo_canvas.hydro:894
+// @hydro-local hit_test_all c *Canvas ergo_canvas.hydro 921 1 2 0 8 7
+// @hydro-local hit_test_all x f32 ergo_canvas.hydro 921 0 0 8 4 3
+// @hydro-local hit_test_all y f32 ergo_canvas.hydro 921 0 0 16 4 3
+// @hydro-local hit_test_all out *u32 ergo_canvas.hydro 921 0 0 24 8 3
+// @hydro-local hit_test_all cap u32 ergo_canvas.hydro 921 0 0 32 4 3
+// @hydro-local hit_test_all rc i32 ergo_canvas.hydro 924 1 0 0 4 6
+// @hydro-local hit_test_all count u32 ergo_canvas.hydro 928 1 1 0 4 6
+// @hydro-local hit_test_all cur u32 ergo_canvas.hydro 929 1 0 0 4 6
+// @hydro-local hit_test_all steps u32 ergo_canvas.hydro 930 1 4 0 4 6
+// @hydro-local hit_test_all nd *Node ergo_canvas.hydro 933 1 3 0 8 6
+// @loc ergo_canvas.hydro:921
 align 4
 hit_test_all:
 	do
@@ -10532,49 +10700,50 @@ hit_test_all:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l4: u64, l7: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64), align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
-			r_s4 := a0
+			r_s2 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
-			r_s2 := a3
-			// @loc ergo_canvas.hydro:895
-			if r_s4 == 0 then
+			mem64[stack + frame.l3] = a3
+			// @loc ergo_canvas.hydro:922
+			if r_s2 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L305
+				goto .L306
 			end
-			// @loc ergo_canvas.hydro:896
+			// @loc ergo_canvas.hydro:923
 			t0 = mem64[stack + frame.l4]
 			if t0 <=u 0 then
-				goto .L306
+				goto .L307
 			end
-			if r_s2 ~= 0 then
-				goto .L306
+			t0 = mem64[stack + frame.l3]
+			if t0 ~= 0 then
+				goto .L307
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L305
-			.L306:
-			// @loc ergo_canvas.hydro:897
-			a0 := r_s4
+			goto .L306
+			.L307:
+			// @loc ergo_canvas.hydro:924
+			a0 := r_s2
 			invoke resolve
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc ergo_canvas.hydro:898
+			// @loc ergo_canvas.hydro:925
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L305
+				goto .L306
 			end
-			// @loc ergo_canvas.hydro:899
+			// @loc ergo_canvas.hydro:926
 			t0 = mem64[stack + frame.l4]
 			if t0 == 0 then
 				r0 = 0
-				goto .L305
+				goto .L306
 			end
-			// @loc ergo_canvas.hydro:900
+			// @loc ergo_canvas.hydro:927
 			addr_stack @t1, frame.l1
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10599,191 +10768,150 @@ hit_test_all:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.ne .L308
-			elseif_arch x86
-				ucomiss xmm0, xmm1
-				jp .L308
-				jne .L308
-			end
-			addr_stack @t1, frame.l2
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l2
-			if_arch aarch64
-				ldr s1, [@t1]
-			elseif_arch x86
-				movss xmm1, [@t1]
-			end
-			if_arch aarch64
-				fsub s0, s0, s1
-			elseif_arch x86
-				subss xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov s1, wzr
-			elseif_arch x86
-				xorps xmm1, xmm1
-			end
-			if_arch aarch64
-				fcmp s0, s1
-				b.eq .L307
+				b.ne .L309
 			elseif_arch x86
 				ucomiss xmm0, xmm1
 				jp .L309
-				je .L307
-				.L309:
+				jne .L309
 			end
-			.L308:
+			addr_stack @t1, frame.l2
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l2
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fsub s0, s0, s1
+			elseif_arch x86
+				subss xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov s1, wzr
+			elseif_arch x86
+				xorps xmm1, xmm1
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.eq .L308
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L310
+				je .L308
+				.L310:
+			end
+			.L309:
 			r0 = 0
-			goto .L305
-			.L307:
-			// @loc ergo_canvas.hydro:901
-			r_s3 = 0
-			// @loc ergo_canvas.hydro:902
-			t0 = 1
-			mem64[stack + frame.l7] = t0
-			t0 = mem32[r_s4 + 12]
-			mem64[stack + frame.e0] = t0
-			.L310:
-			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l7]
-			if t0 >=u t1 then
+			goto .L306
+			.L308:
+			// @loc ergo_canvas.hydro:928
+			r_s1 = 0
+			// @loc ergo_canvas.hydro:929
+			a0 := r_s2
+			a1 = 0
+			invoke _last_descendant
+			t0:32 := r0:32
+			r_s0 := t0
+			// @loc ergo_canvas.hydro:930
+			r_s4 = 0
+			// @loc ergo_canvas.hydro:931
+			.L311:
+			movi @t0, 4294967295
+			if r_s0 == t0 then
 				goto .L312
 			end
-			// @loc ergo_canvas.hydro:903
-			t0 = mem64[r_s4]
-			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.l7]
+			if r_s0 == 0 then
+				goto .L312
+			end
+			t0 = mem32[r_s2 + 12]
+			if r_s4 >=u t0 then
+				goto .L312
+			end
+			// @loc ergo_canvas.hydro:932
+			t0 := r_s4
+			t0:32 += 1
+			r_s4 := t0
+			// @loc ergo_canvas.hydro:933
+			t0 = mem64[r_s2]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
 			t1 = 160
 			t0 *= t1
-			t1 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s1 := t0
-			// @loc ergo_canvas.hydro:904
-			t0 = mem32[r_s1 + 156]
+			r_s3 := t0
+			// @loc ergo_canvas.hydro:934
+			t0 = mem32[r_s3 + 156]
 			if t0 == 0 then
 				goto .L313
 			end
-			t0 = mem32[r_s1 + 24]
+			t0 = mem32[r_s3 + 24]
 			t1 = 2
 			t0:32 &= t1:32
 			if t0 == 0 then
 				goto .L313
 			end
-			// @loc ergo_canvas.hydro:905
-			a0 := r_s1
+			// @loc ergo_canvas.hydro:935
+			a0 := r_s3
 			a1 = mem64[stack + frame.l1]
 			a2 = mem64[stack + frame.l2]
 			invoke _point_in_node
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc ergo_canvas.hydro:906
-				r_s0 = 0
-				// @loc ergo_canvas.hydro:907
-				.L314:
-				if r_s0 >=u r_s3 then
-					goto .L315
-				end
-				t0 = mem64[r_s4]
-				mem64[stack + frame.e1] = t0
-				t0 := r_s0
-				t0 = mem32[r_s2 + t0 * 4]
-				t1 = 160
-				t0 *= t1
-				t1 = mem64[stack + frame.e1]
+				// @loc ergo_canvas.hydro:936
+				t0 := r_s1
+				t0 <<= 2
+				t1 = mem64[stack + frame.l3]
 				t0 += t1
-				t0 = mem32[t0 + 152]
-				t1 = mem32[r_s1 + 152]
-				if t0 <=u t1 then
-					goto .L315
-				end
-				// @loc ergo_canvas.hydro:908
+				t1 := t0
 				t0 := r_s0
+				mem32[t1] = t0
+				// @loc ergo_canvas.hydro:937
+				t0 := r_s1
 				t0:32 += 1
-				r_s0 := t0
-				goto .L314
-				.L315:
-				// @loc ergo_canvas.hydro:910
+				r_s1 := t0
+				// @loc ergo_canvas.hydro:938
 				t0 = mem64[stack + frame.l4]
-				if r_s0 <u t0 then
-					// @loc ergo_canvas.hydro:911
-					r_s1 := r_s3
-					// @loc ergo_canvas.hydro:912
-					t0 = mem64[stack + frame.l4]
-					if r_s1 >=u t0 then
-						t0 = mem64[stack + frame.l4]
-						t0:32 -= 1
-						r_s1 := t0
-					end
-					// @loc ergo_canvas.hydro:913
-					// @loc ergo_canvas.hydro:914
-					.L316:
-					if r_s1 <=u r_s0 then
-						goto .L317
-					end
-					// @loc ergo_canvas.hydro:915
-					t0 := r_s1
-					t0 <<= 2
-					t1 := r_s2
-					t0 += t1
-					mem64[stack + frame.e1] = t0
-					t0 := r_s1
-					t0:32 -= 1
-					t0 = mem32[r_s2 + t0 * 4]
-					t1 = mem64[stack + frame.e1]
-					mem32[t1] = t0
-					// @loc ergo_canvas.hydro:916
-					t0 := r_s1
-					t0:32 -= 1
-					r_s1 := t0
-					goto .L316
-					.L317:
-					// @loc ergo_canvas.hydro:918
-					t0 := r_s0
-					t1 := t0
-					t0 = mem64[stack + frame.l7]
-					mem32[r_s2 + t1 * 4] = t0
-					// @loc ergo_canvas.hydro:919
-					t0 = mem64[stack + frame.l4]
-					if r_s3 <u t0 then
-						t0 := r_s3
-						t0:32 += 1
-						r_s3 := t0
-					end
+				if r_s1 == t0 then
+					goto .L312
 				end
 			end
 			.L313:
-			.L311:
-			t0 = mem64[stack + frame.l7]
-			t0:32 += 1
-			mem64[stack + frame.l7] = t0
-			goto .L310
+			// @loc ergo_canvas.hydro:941
+			a0 := r_s2
+			a1 := r_s0
+			invoke _prev_reverse
+			t0:32 := r0:32
+			r_s0 := t0
+			goto .L311
 			.L312:
-			// @loc ergo_canvas.hydro:924
-			t0 := r_s3
+			// @loc ergo_canvas.hydro:943
+			t0 := r_s1
 			t0 = sext32(t0)
 			r0 := t0
-			.L305:
+			.L306:
 		end
 		ret
 	end
 
-// @hydro-local _emit_primitive nd const*Node ergo_canvas.hydro 931 1 0 0 8 7
-// @hydro-local _emit_primitive b *ui2d.Ui2dBatcher ergo_canvas.hydro 931 1 1 0 8 7
-// @hydro-local _emit_primitive scale f32 ergo_canvas.hydro 932 1 3 0 4 6
-// @hydro-local _emit_primitive desc ui2d.UiRectRounded ergo_canvas.hydro 937 0 0 8 24 2
-// @hydro-local _emit_primitive desc ui2d.UiRectBorder ergo_canvas.hydro 947 0 0 32 32 2
-// @hydro-local _emit_primitive desc ui2d.UiOutline ergo_canvas.hydro 959 0 0 64 24 2
-// @hydro-local _emit_primitive desc ui2d.UiShadow ergo_canvas.hydro 969 0 0 88 24 2
-// @hydro-local _emit_primitive radius f32 ergo_canvas.hydro 979 1 4 0 4 6
-// @hydro-local _emit_primitive textured u32 ergo_canvas.hydro 981 1 2 0 4 6
-// @hydro-local _emit_primitive desc ui2d.UiDisc ergo_canvas.hydro 983 0 0 112 40 2
-// @hydro-local _emit_primitive desc ui2d.UiSprite ergo_canvas.hydro 997 0 0 152 56 2
-// @hydro-local _emit_primitive desc ui2d.UiRectGrad ergo_canvas.hydro 1015 0 0 208 32 2
-// @loc ergo_canvas.hydro:931
+// @hydro-local _emit_primitive nd const*Node ergo_canvas.hydro 950 1 0 0 8 7
+// @hydro-local _emit_primitive b *ui2d.Ui2dBatcher ergo_canvas.hydro 950 1 1 0 8 7
+// @hydro-local _emit_primitive scale f32 ergo_canvas.hydro 951 1 3 0 4 6
+// @hydro-local _emit_primitive desc ui2d.UiRectRounded ergo_canvas.hydro 956 0 0 8 24 2
+// @hydro-local _emit_primitive desc ui2d.UiRectBorder ergo_canvas.hydro 966 0 0 32 32 2
+// @hydro-local _emit_primitive desc ui2d.UiOutline ergo_canvas.hydro 978 0 0 64 24 2
+// @hydro-local _emit_primitive desc ui2d.UiShadow ergo_canvas.hydro 988 0 0 88 24 2
+// @hydro-local _emit_primitive radius f32 ergo_canvas.hydro 998 1 4 0 4 6
+// @hydro-local _emit_primitive textured u32 ergo_canvas.hydro 1000 1 2 0 4 6
+// @hydro-local _emit_primitive desc ui2d.UiDisc ergo_canvas.hydro 1002 0 0 112 40 2
+// @hydro-local _emit_primitive desc ui2d.UiSprite ergo_canvas.hydro 1016 0 0 152 56 2
+// @hydro-local _emit_primitive desc ui2d.UiRectGrad ergo_canvas.hydro 1034 0 0 208 32 2
+// @loc ergo_canvas.hydro:950
 align 4
 _emit_primitive:
 	do
@@ -10794,10 +10922,10 @@ _emit_primitive:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u8[24], l4: u8[32], l5: u8[24], l6: u8[24], l9: u8[40], l10: u8[56], l11: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc ergo_canvas.hydro:932
+			// @loc ergo_canvas.hydro:951
 			t0 = mem32[r_s0 + 128]
 			r_s3 := t0
-			// @loc ergo_canvas.hydro:933
+			// @loc ergo_canvas.hydro:952
 			t0 = mem32[r_s0 + 132]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10812,18 +10940,18 @@ _emit_primitive:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L319
+				b.pl .L315
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L319
+				jbe .L315
 			end
 			t0 = mem32[r_s0 + 132]
 			r_s3 := t0
-			.L319:
-			// @loc ergo_canvas.hydro:934
+			.L315:
+			// @loc ergo_canvas.hydro:953
 			t0 = mem32[r_s0 + 20]
 			if t0 == 1 then
-				// @loc ergo_canvas.hydro:935
+				// @loc ergo_canvas.hydro:954
 				a0 := r_s1
 				t0 = mem32[r_s0 + 112]
 				a1 := t0
@@ -10851,12 +10979,12 @@ _emit_primitive:
 				t0 := r0
 				t0 = sext32(t0)
 				r0 := t0
-				goto .L318
+				goto .L314
 			else
-				// @loc ergo_canvas.hydro:936
+				// @loc ergo_canvas.hydro:955
 				t0 = mem32[r_s0 + 20]
 				if t0 == 2 then
-					// @loc ergo_canvas.hydro:937
+					// @loc ergo_canvas.hydro:956
 					addr_stack @t0, frame.l3
 					mem64[stack + frame.e0] = t0
 					t0 = mem32[r_s0 + 112]
@@ -10903,7 +11031,7 @@ _emit_primitive:
 					t1 = mem64[stack + frame.e0]
 					t1 += 20
 					mem32[t1] = t0
-					// @loc ergo_canvas.hydro:945
+					// @loc ergo_canvas.hydro:964
 					a0 := r_s1
 					addr_stack @t0, frame.l3
 					a1 := t0
@@ -10911,12 +11039,12 @@ _emit_primitive:
 					t0 := r0
 					t0 = sext32(t0)
 					r0 := t0
-					goto .L318
+					goto .L314
 				else
-					// @loc ergo_canvas.hydro:946
+					// @loc ergo_canvas.hydro:965
 					t0 = mem32[r_s0 + 20]
 					if t0 == 3 then
-						// @loc ergo_canvas.hydro:947
+						// @loc ergo_canvas.hydro:966
 						addr_stack @t0, frame.l4
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -10994,7 +11122,7 @@ _emit_primitive:
 						t1 = mem64[stack + frame.e0]
 						t1 += 24
 						mem32[t1] = t0
-						// @loc ergo_canvas.hydro:957
+						// @loc ergo_canvas.hydro:976
 						a0 := r_s1
 						addr_stack @t0, frame.l4
 						a1 := t0
@@ -11002,12 +11130,12 @@ _emit_primitive:
 						t0 := r0
 						t0 = sext32(t0)
 						r0 := t0
-						goto .L318
+						goto .L314
 					else
-						// @loc ergo_canvas.hydro:958
+						// @loc ergo_canvas.hydro:977
 						t0 = mem32[r_s0 + 20]
 						if t0 == 4 then
-							// @loc ergo_canvas.hydro:959
+							// @loc ergo_canvas.hydro:978
 							addr_stack @t0, frame.l5
 							mem64[stack + frame.e0] = t0
 							t0 = mem32[r_s0 + 112]
@@ -11054,7 +11182,7 @@ _emit_primitive:
 							t1 = mem64[stack + frame.e0]
 							t1 += 20
 							mem32[t1] = t0
-							// @loc ergo_canvas.hydro:967
+							// @loc ergo_canvas.hydro:986
 							a0 := r_s1
 							addr_stack @t0, frame.l5
 							a1 := t0
@@ -11062,12 +11190,12 @@ _emit_primitive:
 							t0 := r0
 							t0 = sext32(t0)
 							r0 := t0
-							goto .L318
+							goto .L314
 						else
-							// @loc ergo_canvas.hydro:968
+							// @loc ergo_canvas.hydro:987
 							t0 = mem32[r_s0 + 20]
 							if t0 == 5 then
-								// @loc ergo_canvas.hydro:969
+								// @loc ergo_canvas.hydro:988
 								addr_stack @t0, frame.l6
 								mem64[stack + frame.e0] = t0
 								t0 = mem32[r_s0 + 112]
@@ -11114,7 +11242,7 @@ _emit_primitive:
 								t1 = mem64[stack + frame.e0]
 								t1 += 20
 								mem32[t1] = t0
-								// @loc ergo_canvas.hydro:977
+								// @loc ergo_canvas.hydro:996
 								a0 := r_s1
 								addr_stack @t0, frame.l6
 								a1 := t0
@@ -11122,12 +11250,12 @@ _emit_primitive:
 								t0 := r0
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L318
+								goto .L314
 							else
-								// @loc ergo_canvas.hydro:978
+								// @loc ergo_canvas.hydro:997
 								t0 = mem32[r_s0 + 20]
 								if t0 == 6 then
-									// @loc ergo_canvas.hydro:979
+									// @loc ergo_canvas.hydro:998
 									t0 = mem32[r_s0 + 120]
 									if_arch aarch64
 										fmov s0, @t0:32
@@ -11151,7 +11279,7 @@ _emit_primitive:
 										movd @t0:32, xmm0
 									end
 									r_s4 := t0
-									// @loc ergo_canvas.hydro:980
+									// @loc ergo_canvas.hydro:999
 									t0 = mem32[r_s0 + 124]
 									if_arch aarch64
 										fmov s0, @t0:32
@@ -11166,10 +11294,10 @@ _emit_primitive:
 									end
 									if_arch aarch64
 										fcmp s0, s1
-										b.pl .L320
+										b.pl .L316
 									elseif_arch x86
 										ucomiss xmm1, xmm0
-										jbe .L320
+										jbe .L316
 									end
 									t0 = mem32[r_s0 + 124]
 									if_arch aarch64
@@ -11194,16 +11322,16 @@ _emit_primitive:
 										movd @t0:32, xmm0
 									end
 									r_s4 := t0
-									.L320:
-									// @loc ergo_canvas.hydro:981
+									.L316:
+									// @loc ergo_canvas.hydro:1000
 									r_s2 = 0
-									// @loc ergo_canvas.hydro:982
+									// @loc ergo_canvas.hydro:1001
 									t0 = mem32[r_s0 + 96]
 									t0:32 &= 1
 									if t0 ~= 0 then
 										r_s2 = 1
 									end
-									// @loc ergo_canvas.hydro:983
+									// @loc ergo_canvas.hydro:1002
 									addr_stack @t0, frame.l9
 									mem64[stack + frame.e0] = t0
 									t0 = mem32[r_s0 + 120]
@@ -11309,7 +11437,7 @@ _emit_primitive:
 									t1 = mem64[stack + frame.e0]
 									t1 += 36
 									mem32[t1] = t0
-									// @loc ergo_canvas.hydro:995
+									// @loc ergo_canvas.hydro:1014
 									a0 := r_s1
 									addr_stack @t0, frame.l9
 									a1 := t0
@@ -11317,12 +11445,12 @@ _emit_primitive:
 									t0 := r0
 									t0 = sext32(t0)
 									r0 := t0
-									goto .L318
+									goto .L314
 								else
-									// @loc ergo_canvas.hydro:996
+									// @loc ergo_canvas.hydro:1015
 									t0 = mem32[r_s0 + 20]
 									if t0 == 7 then
-										// @loc ergo_canvas.hydro:997
+										// @loc ergo_canvas.hydro:1016
 										addr_stack @t0, frame.l10
 										mem64[stack + frame.e0] = t0
 										t0 = 0
@@ -11385,7 +11513,7 @@ _emit_primitive:
 										t1 = mem64[stack + frame.e0]
 										t1 += 48
 										mem32[t1] = t0
-										// @loc ergo_canvas.hydro:1013
+										// @loc ergo_canvas.hydro:1032
 										a0 := r_s1
 										addr_stack @t0, frame.l10
 										a1 := t0
@@ -11393,12 +11521,12 @@ _emit_primitive:
 										t0 := r0
 										t0 = sext32(t0)
 										r0 := t0
-										goto .L318
+										goto .L314
 									else
-										// @loc ergo_canvas.hydro:1014
+										// @loc ergo_canvas.hydro:1033
 										t0 = mem32[r_s0 + 20]
 										if t0 == 8 then
-											// @loc ergo_canvas.hydro:1015
+											// @loc ergo_canvas.hydro:1034
 											addr_stack @t0, frame.l11
 											mem64[stack + frame.e0] = t0
 											t0 = mem32[r_s0 + 112]
@@ -11432,7 +11560,7 @@ _emit_primitive:
 											t1 = mem64[stack + frame.e0]
 											t1 += 28
 											mem32[t1] = t0
-											// @loc ergo_canvas.hydro:1025
+											// @loc ergo_canvas.hydro:1044
 											a0 := r_s1
 											addr_stack @t0, frame.l11
 											a1 := t0
@@ -11440,7 +11568,7 @@ _emit_primitive:
 											t0 := r0
 											t0 = sext32(t0)
 											r0 := t0
-											goto .L318
+											goto .L314
 										end
 									end
 								end
@@ -11449,18 +11577,18 @@ _emit_primitive:
 					end
 				end
 			end
-			// @loc ergo_canvas.hydro:1027
+			// @loc ergo_canvas.hydro:1046
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L318:
+			.L314:
 		end
 		ret
 	end
 
-// @hydro-local _intersects_clip nd const*Node ergo_canvas.hydro 1033 2 0 0 8 7
-// @hydro-local _intersects_clip wx1 f32 ergo_canvas.hydro 1036 3 2 0 4 6
-// @hydro-local _intersects_clip wy1 f32 ergo_canvas.hydro 1037 3 3 0 4 6
-// @loc ergo_canvas.hydro:1033
+// @hydro-local _intersects_clip nd const*Node ergo_canvas.hydro 1052 2 0 0 8 7
+// @hydro-local _intersects_clip wx1 f32 ergo_canvas.hydro 1055 3 2 0 4 6
+// @hydro-local _intersects_clip wy1 f32 ergo_canvas.hydro 1056 3 3 0 4 6
+// @loc ergo_canvas.hydro:1052
 align 4
 _intersects_clip:
 	do
@@ -11468,7 +11596,7 @@ _intersects_clip:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc ergo_canvas.hydro:1034
+		// @loc ergo_canvas.hydro:1053
 		t0 = mem32[r_s5 + 120]
 		if_arch aarch64
 			fmov s0, @t0:32
@@ -11482,10 +11610,10 @@ _intersects_clip:
 		end
 		if_arch aarch64
 			fcmp s0, s1
-			b.ls .L323
+			b.ls .L319
 		elseif_arch x86
 			ucomiss xmm1, xmm0
-			jae .L323
+			jae .L319
 		end
 		t0 = mem32[r_s5 + 124]
 		if_arch aarch64
@@ -11500,19 +11628,19 @@ _intersects_clip:
 		end
 		if_arch aarch64
 			fcmp s0, s1
-			b.hi .L322
+			b.hi .L318
 		elseif_arch x86
 			ucomiss xmm1, xmm0
-			jb .L322
+			jb .L318
 		end
-		.L323:
+		.L319:
 		r0 = 0
-		goto .L321
-		.L322:
-		// @loc ergo_canvas.hydro:1035
+		goto .L317
+		.L318:
+		// @loc ergo_canvas.hydro:1054
 		t0 = mem32[r_s5 + 20]
 		if t0 == 5 then
-			goto .L325
+			goto .L321
 		end
 		t0 = mem32[r_s5 + 100]
 		if_arch aarch64
@@ -11527,18 +11655,18 @@ _intersects_clip:
 		end
 		if_arch aarch64
 			fcmp s0, s1
-			b.eq .L324
+			b.eq .L320
 		elseif_arch x86
 			ucomiss xmm0, xmm1
-			jp .L326
-			je .L324
-			.L326:
+			jp .L322
+			je .L320
+			.L322:
 		end
-		.L325:
+		.L321:
 		r0 = 1
-		goto .L321
-		.L324:
-		// @loc ergo_canvas.hydro:1036
+		goto .L317
+		.L320:
+		// @loc ergo_canvas.hydro:1055
 		t0 = mem32[r_s5 + 112]
 		if_arch aarch64
 			fmov s0, @t0:32
@@ -11561,7 +11689,7 @@ _intersects_clip:
 		elseif_arch x86
 			movss xmm2, xmm0
 		end
-		// @loc ergo_canvas.hydro:1037
+		// @loc ergo_canvas.hydro:1056
 		t0 = mem32[r_s5 + 116]
 		if_arch aarch64
 			fmov s0, @t0:32
@@ -11584,7 +11712,7 @@ _intersects_clip:
 		elseif_arch x86
 			movss xmm3, xmm0
 		end
-		// @loc ergo_canvas.hydro:1038
+		// @loc ergo_canvas.hydro:1057
 		t0 = mem32[r_s5 + 136]
 		if_arch aarch64
 			fmov s1, @t0:32
@@ -11593,10 +11721,10 @@ _intersects_clip:
 		end
 		if_arch aarch64
 			fcmp s2, s1
-			b.ls .L328
+			b.ls .L324
 		elseif_arch x86
 			ucomiss xmm1, xmm2
-			jae .L328
+			jae .L324
 		end
 		t0 = mem32[r_s5 + 112]
 		if_arch aarch64
@@ -11612,16 +11740,16 @@ _intersects_clip:
 		end
 		if_arch aarch64
 			fcmp s0, s1
-			b.lt .L327
+			b.lt .L323
 		elseif_arch x86
 			ucomiss xmm0, xmm1
-			jb .L327
+			jb .L323
 		end
-		.L328:
+		.L324:
 		r0 = 0
-		goto .L321
-		.L327:
-		// @loc ergo_canvas.hydro:1039
+		goto .L317
+		.L323:
+		// @loc ergo_canvas.hydro:1058
 		t0 = mem32[r_s5 + 140]
 		if_arch aarch64
 			fmov s1, @t0:32
@@ -11630,10 +11758,10 @@ _intersects_clip:
 		end
 		if_arch aarch64
 			fcmp s3, s1
-			b.ls .L330
+			b.ls .L326
 		elseif_arch x86
 			ucomiss xmm1, xmm3
-			jae .L330
+			jae .L326
 		end
 		t0 = mem32[r_s5 + 116]
 		if_arch aarch64
@@ -11649,34 +11777,34 @@ _intersects_clip:
 		end
 		if_arch aarch64
 			fcmp s0, s1
-			b.lt .L329
+			b.lt .L325
 		elseif_arch x86
 			ucomiss xmm0, xmm1
-			jb .L329
+			jb .L325
 		end
-		.L330:
+		.L326:
 		r0 = 0
-		goto .L321
-		.L329:
-		// @loc ergo_canvas.hydro:1040
+		goto .L317
+		.L325:
+		// @loc ergo_canvas.hydro:1059
 		r0 = 1
-		.L321:
+		.L317:
 		ret
 	end
 
-// @hydro-local _emit_node nd const*Node ergo_canvas.hydro 1043 1 1 0 8 7
-// @hydro-local _emit_node b *ui2d.Ui2dBatcher ergo_canvas.hydro 1043 1 0 0 8 7
-// @hydro-local _emit_node sx0 i32 ergo_canvas.hydro 1047 1 2 0 4 6
-// @hydro-local _emit_node sy0 i32 ergo_canvas.hydro 1048 1 3 0 4 6
-// @hydro-local _emit_node sx1 i32 ergo_canvas.hydro 1049 1 4 0 4 6
-// @hydro-local _emit_node sy1 i32 ergo_canvas.hydro 1050 0 0 16 4 2
-// @hydro-local _emit_node sw u32 ergo_canvas.hydro 1052 1 4 0 4 6
-// @hydro-local _emit_node sh u32 ergo_canvas.hydro 1053 0 0 24 4 2
-// @hydro-local _emit_node pushed u32 ergo_canvas.hydro 1055 0 0 32 4 2
-// @hydro-local _emit_node prc i32 ergo_canvas.hydro 1058 1 2 0 4 6
-// @hydro-local _emit_node rc i32 ergo_canvas.hydro 1063 1 1 0 4 6
-// @hydro-local _emit_node pop_rc i32 ergo_canvas.hydro 1065 1 0 0 4 6
-// @loc ergo_canvas.hydro:1043
+// @hydro-local _emit_node nd const*Node ergo_canvas.hydro 1062 1 1 0 8 7
+// @hydro-local _emit_node b *ui2d.Ui2dBatcher ergo_canvas.hydro 1062 1 0 0 8 7
+// @hydro-local _emit_node sx0 i32 ergo_canvas.hydro 1066 1 2 0 4 6
+// @hydro-local _emit_node sy0 i32 ergo_canvas.hydro 1067 1 3 0 4 6
+// @hydro-local _emit_node sx1 i32 ergo_canvas.hydro 1068 1 4 0 4 6
+// @hydro-local _emit_node sy1 i32 ergo_canvas.hydro 1069 0 0 16 4 2
+// @hydro-local _emit_node sw u32 ergo_canvas.hydro 1071 1 4 0 4 6
+// @hydro-local _emit_node sh u32 ergo_canvas.hydro 1072 0 0 24 4 2
+// @hydro-local _emit_node pushed u32 ergo_canvas.hydro 1074 0 0 32 4 2
+// @hydro-local _emit_node prc i32 ergo_canvas.hydro 1077 1 2 0 4 6
+// @hydro-local _emit_node rc i32 ergo_canvas.hydro 1082 1 1 0 4 6
+// @hydro-local _emit_node pop_rc i32 ergo_canvas.hydro 1084 1 0 0 4 6
+// @loc ergo_canvas.hydro:1062
 align 4
 _emit_node:
 	do
@@ -11687,17 +11815,17 @@ _emit_node:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u64, l7: u64, l8: u64), outargs 48, align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc ergo_canvas.hydro:1044
+			// @loc ergo_canvas.hydro:1063
 			a0 := r_s1
 			invoke _intersects_clip
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L332
+				goto .L328
 			end
 			r0 = 0
-			goto .L331
-			.L332:
-			// @loc ergo_canvas.hydro:1047
+			goto .L327
+			.L328:
+			// @loc ergo_canvas.hydro:1066
 			t0 = mem32[r_s1 + 136]
 			mem64[stack + frame.e0] = t0
 			if_arch aarch64
@@ -11709,7 +11837,7 @@ _emit_node:
 			end
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:1048
+			// @loc ergo_canvas.hydro:1067
 			t0 = mem32[r_s1 + 140]
 			mem64[stack + frame.e0] = t0
 			if_arch aarch64
@@ -11721,7 +11849,7 @@ _emit_node:
 			end
 			t0 = sext32(t0)
 			r_s3 := t0
-			// @loc ergo_canvas.hydro:1049
+			// @loc ergo_canvas.hydro:1068
 			t0 = mem32[r_s1 + 144]
 			mem64[stack + frame.e0] = t0
 			if_arch aarch64
@@ -11753,20 +11881,20 @@ _emit_node:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L334
+				b.pl .L330
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L334
+				jbe .L330
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 += 1
 			t0 = sext32(t0)
 			mem64[stack + frame.e1] = t0
-			.L334:
+			.L330:
 			t0 = mem64[stack + frame.e1]
-			.L333:
+			.L329:
 			r_s4 := t0
-			// @loc ergo_canvas.hydro:1050
+			// @loc ergo_canvas.hydro:1069
 			t0 = mem32[r_s1 + 148]
 			mem64[stack + frame.e0] = t0
 			if_arch aarch64
@@ -11798,74 +11926,74 @@ _emit_node:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L336
+				b.pl .L332
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L336
+				jbe .L332
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 += 1
 			t0 = sext32(t0)
 			mem64[stack + frame.e1] = t0
-			.L336:
+			.L332:
 			t0 = mem64[stack + frame.e1]
-			.L335:
+			.L331:
 			mem64[stack + frame.l5] = t0
-			// @loc ergo_canvas.hydro:1051
+			// @loc ergo_canvas.hydro:1070
 			if r_s4 <=s r_s2 then
-				goto .L338
+				goto .L334
 			end
 			t0 = mem64[stack + frame.l5]
 			if t0 >s r_s3 then
-				goto .L337
+				goto .L333
 			end
-			.L338:
+			.L334:
 			r0 = 0
-			goto .L331
-			.L337:
-			// @loc ergo_canvas.hydro:1052
+			goto .L327
+			.L333:
+			// @loc ergo_canvas.hydro:1071
 			t0 := r_s4
 			t0 -= r_s2
 			t0 = sext32(t0)
 			t0:32 := t0:32
 			r_s4 := t0
-			// @loc ergo_canvas.hydro:1053
+			// @loc ergo_canvas.hydro:1072
 			t0 = mem64[stack + frame.l5]
 			t0 -= r_s3
 			t0 = sext32(t0)
 			t0:32 := t0:32
 			mem64[stack + frame.l7] = t0
-			// @loc ergo_canvas.hydro:1055
+			// @loc ergo_canvas.hydro:1074
 			t0 = 0
 			mem64[stack + frame.l8] = t0
-			// @loc ergo_canvas.hydro:1056
+			// @loc ergo_canvas.hydro:1075
 			t0 := r_s0
 			t0 += 272
 			t0 = smem32[t0]
 			if t0 ~= r_s2 then
-				goto .L340
+				goto .L336
 			end
 			t0 := r_s0
 			t0 += 272
 			t0 = smem32[t0 + 4]
 			if t0 ~= r_s3 then
-				goto .L340
+				goto .L336
 			end
 			t0 := r_s0
 			t0 += 272
 			t0 = mem32[t0 + 8]
 			if t0 ~= r_s4 then
-				goto .L340
+				goto .L336
 			end
 			t0 := r_s0
 			t0 += 272
 			t0 = mem32[t0 + 12]
 			t1 = mem64[stack + frame.l7]
 			if t0 == t1 then
-				goto .L339
+				goto .L335
 			end
-			.L340:
-			// @loc ergo_canvas.hydro:1058
+			.L336:
+			// @loc ergo_canvas.hydro:1077
 			a0 := r_s0
 			a1 := r_s2
 			a2 := r_s3
@@ -11882,50 +12010,50 @@ _emit_node:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:1059
+			// @loc ergo_canvas.hydro:1078
 			if r_s2 ~= 0 then
 				r0 := r_s2
-				goto .L331
+				goto .L327
 			end
-			// @loc ergo_canvas.hydro:1060
+			// @loc ergo_canvas.hydro:1079
 			t0 = 1
 			mem64[stack + frame.l8] = t0
-			.L339:
-			// @loc ergo_canvas.hydro:1063
+			.L335:
+			// @loc ergo_canvas.hydro:1082
 			a0 := r_s1
 			a1 := r_s0
 			invoke _emit_primitive
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc ergo_canvas.hydro:1064
+			// @loc ergo_canvas.hydro:1083
 			t0 = mem64[stack + frame.l8]
 			if t0 ~= 0 then
-				// @loc ergo_canvas.hydro:1065
+				// @loc ergo_canvas.hydro:1084
 				a0 := r_s0
 				invoke ui2d.pop_scissor
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc ergo_canvas.hydro:1066
+				// @loc ergo_canvas.hydro:1085
 				if r_s1 == 0 then
 					r_s1 := r_s0
 				end
 			end
-			// @loc ergo_canvas.hydro:1068
+			// @loc ergo_canvas.hydro:1087
 			r0 := r_s1
-			.L331:
+			.L327:
 		end
 		ret
 	end
 
-// @hydro-local emit_batches c *Canvas ergo_canvas.hydro 1074 1 1 0 8 7
-// @hydro-local emit_batches b *ui2d.Ui2dBatcher ergo_canvas.hydro 1074 0 0 8 8 3
-// @hydro-local emit_batches rc i32 ergo_canvas.hydro 1076 1 3 0 4 6
-// @hydro-local emit_batches cur u32 ergo_canvas.hydro 1079 1 0 0 4 6
-// @hydro-local emit_batches steps u32 ergo_canvas.hydro 1080 1 4 0 4 6
-// @hydro-local emit_batches nd *Node ergo_canvas.hydro 1085 1 2 0 8 6
-// @loc ergo_canvas.hydro:1074
+// @hydro-local emit_batches c *Canvas ergo_canvas.hydro 1093 1 1 0 8 7
+// @hydro-local emit_batches b *ui2d.Ui2dBatcher ergo_canvas.hydro 1093 0 0 8 8 3
+// @hydro-local emit_batches rc i32 ergo_canvas.hydro 1095 1 3 0 4 6
+// @hydro-local emit_batches cur u32 ergo_canvas.hydro 1098 1 0 0 4 6
+// @hydro-local emit_batches steps u32 ergo_canvas.hydro 1099 1 4 0 4 6
+// @hydro-local emit_batches nd *Node ergo_canvas.hydro 1104 1 2 0 8 6
+// @loc ergo_canvas.hydro:1093
 align 4
 emit_batches:
 	do
@@ -11936,59 +12064,59 @@ emit_batches:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64), align 16
 			r_s1 := a0
 			mem64[stack + frame.l1] = a1
-			// @loc ergo_canvas.hydro:1075
+			// @loc ergo_canvas.hydro:1094
 			if r_s1 == 0 then
-				goto .L343
+				goto .L339
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
-				goto .L342
+				goto .L338
 			end
-			.L343:
+			.L339:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L341
-			.L342:
-			// @loc ergo_canvas.hydro:1076
+			goto .L337
+			.L338:
+			// @loc ergo_canvas.hydro:1095
 			a0 := r_s1
 			invoke resolve
 			t0 := r0
 			t0 = sext32(t0)
 			r_s3 := t0
-			// @loc ergo_canvas.hydro:1077
+			// @loc ergo_canvas.hydro:1096
 			if r_s3 ~= 0 then
 				r0 := r_s3
-				goto .L341
+				goto .L337
 			end
-			// @loc ergo_canvas.hydro:1079
+			// @loc ergo_canvas.hydro:1098
 			r_s0 = 0
-			// @loc ergo_canvas.hydro:1080
+			// @loc ergo_canvas.hydro:1099
 			r_s4 = 0
-			// @loc ergo_canvas.hydro:1081
-			.L344:
+			// @loc ergo_canvas.hydro:1100
+			.L340:
 			movi @t0, 4294967295
 			if r_s0 == t0 then
-				goto .L345
+				goto .L341
 			end
-			// @loc ergo_canvas.hydro:1082
+			// @loc ergo_canvas.hydro:1101
 			t0 = mem32[r_s1 + 12]
 			if r_s0 >=u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L341
+				goto .L337
 			end
-			// @loc ergo_canvas.hydro:1083
+			// @loc ergo_canvas.hydro:1102
 			t0 := r_s4
 			t0:32 += 1
 			r_s4 := t0
-			// @loc ergo_canvas.hydro:1084
+			// @loc ergo_canvas.hydro:1103
 			t0 = mem32[r_s1 + 12]
 			if r_s4 >u t0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L341
+				goto .L337
 			end
-			// @loc ergo_canvas.hydro:1085
+			// @loc ergo_canvas.hydro:1104
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -11997,42 +12125,42 @@ emit_batches:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc ergo_canvas.hydro:1086
+			// @loc ergo_canvas.hydro:1105
 			if r_s0 == 0 then
-				goto .L346
+				goto .L342
 			end
 			t0 = mem32[r_s2 + 156]
 			if t0 == 0 then
-				goto .L346
+				goto .L342
 			end
 			t0 = mem32[r_s2 + 20]
 			if t0 == 0 then
-				goto .L346
+				goto .L342
 			end
-			// @loc ergo_canvas.hydro:1087
+			// @loc ergo_canvas.hydro:1106
 			a0 := r_s2
 			a1 = mem64[stack + frame.l1]
 			invoke _emit_node
 			t0 := r0
 			t0 = sext32(t0)
 			r_s3 := t0
-			// @loc ergo_canvas.hydro:1088
+			// @loc ergo_canvas.hydro:1107
 			if r_s3 ~= 0 then
 				r0 := r_s3
-				goto .L341
+				goto .L337
 			end
-			.L346:
-			// @loc ergo_canvas.hydro:1090
+			.L342:
+			// @loc ergo_canvas.hydro:1109
 			a0 := r_s1
 			a1 := r_s0
 			invoke _next_preorder
 			t0:32 := r0:32
 			r_s0 := t0
-			goto .L344
-			.L345:
-			// @loc ergo_canvas.hydro:1092
-			r0 = 0
+			goto .L340
 			.L341:
+			// @loc ergo_canvas.hydro:1111
+			r0 = 0
+			.L337:
 		end
 		ret
 	end
@@ -12048,7 +12176,7 @@ end
 // @hydro-input kind=asm path=std/bifrost/drivers/features.asm ver=1.0.0 blake3=548abfe097d39187025816a2f734a6551b4b86bddc8f9f646ef32e12cd413dc9
 // @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=3799aec946f06ea69b0e09ef8635be2ec6f093749710401398f8129a7ab58eeb
 // @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=718bed2251a9209f33f8aa8fab3970f1f311afef825a5da009136c001f2f4e60
-// @hydro-input kind=hydro path=std/bifrost/ergo_canvas.hydro ver=1.0.0 blake3=0a9b5e281abc4eebc3f1922555e536f576273c7d4d1e1a1fc945506be4f65aa4
+// @hydro-input kind=hydro path=std/bifrost/ergo_canvas.hydro ver=1.0.0 blake3=d9490d09d7924a0b1de41c6da8bac6a4a71b8d7333366c139e2fc235fa6fce4d
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 // @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 // @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=f1ff1f48ca0574fde9c7c2baaf59983ba21b81b331657b48c77b3c6c05eb282d

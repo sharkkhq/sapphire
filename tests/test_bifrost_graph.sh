@@ -212,6 +212,19 @@ function test_ordering(h: *Harness): i32
 	if g:compile(&p, &h.scratch[0], 16384) ~= bt.OK then return 235 end
 	if p.order_count ~= 3 then return 236 end
 	if h.order[0] ~= p_r_before or h.order[1] ~= p_w or h.order[2] ~= p_r_after then return 237 end
+
+	// An early transient reader must run between the first and second writers,
+	// even when the second writer has the lowest ID.
+	if g:reset() ~= bt.OK then return 238 end
+	if g:add_buffer(256, bt.MEM_GPU, 0, 0, &r_hdr) ~= bt.OK then return 239 end
+	if g:add_pass(&pd_se, &p_post) ~= bt.OK then return 240 end
+	if g:add_pass(&pd_se, &p_light) ~= bt.OK then return 241 end
+	if g:add_pass(&pd_se, &p_shadow) ~= bt.OK then return 242 end
+	if g:add_use(p_light, r_hdr, 0, rg.ACCESS_READ_SAMPLED, 0) ~= bt.OK then return 243 end
+	if g:add_use(p_shadow, r_hdr, 0, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 244 end
+	if g:add_use(p_post, r_hdr, 0, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 245 end
+	if g:compile(&p, &h.scratch[0], 16384) ~= bt.OK then return 246 end
+	if h.order[0] ~= p_shadow or h.order[1] ~= p_light or h.order[2] ~= p_post then return 247 end
 	return 0
 end
 
@@ -334,6 +347,94 @@ function test_transient_aliasing(h: *Harness): i32
 		bi = bi + 1
 	end
 	if not found_alias then return 434 end
+	return 0
+end
+
+// Test 4b: Stable counting-sort transient ordering by (first_exec, res_id) with ties, gaps & exact scratch
+function test_transient_order_stability(h: *Harness): i32
+	local g: rg.Graph
+	local p: rg.Plan
+	if _init_gp(h, &g, &p) ~= bt.OK then return 450 end
+
+	// Declare transients in reverse first_exec order with same-first_exec ties, a dead transient & PERSISTENT
+	local r_late_0: u32 = 0
+	local r_late_1: u32 = 0
+	local r_mid: u32 = 0
+	local r_early_0: u32 = 0
+	local r_early_1: u32 = 0
+	local r_dead: u32 = 0
+	local r_persist: u32 = 0
+	local r_out: u32 = 0
+	if g:add_buffer(2048, bt.MEM_GPU, rg.RES_FLAG_TRANSIENT, 1, &r_late_0) ~= bt.OK then return 451 end
+	if g:add_buffer(1024, bt.MEM_GPU, rg.RES_FLAG_TRANSIENT, 2, &r_late_1) ~= bt.OK then return 452 end
+	if g:add_buffer(4096, bt.MEM_GPU, rg.RES_FLAG_TRANSIENT, 3, &r_mid) ~= bt.OK then return 453 end
+	if g:add_buffer(512, bt.MEM_GPU, rg.RES_FLAG_TRANSIENT, 4, &r_early_0) ~= bt.OK then return 454 end
+	if g:add_buffer(256, bt.MEM_GPU, rg.RES_FLAG_TRANSIENT, 5, &r_early_1) ~= bt.OK then return 455 end
+	if g:add_buffer(8192, bt.MEM_GPU, rg.RES_FLAG_TRANSIENT, 6, &r_dead) ~= bt.OK then return 456 end
+	if g:add_buffer(8192, bt.MEM_GPU, rg.RES_FLAG_PERSISTENT, 7, &r_persist) ~= bt.OK then return 457 end
+	if g:add_buffer(64, bt.MEM_GPU, rg.RES_FLAG_OUTPUT, 8, &r_out) ~= bt.OK then return 458 end
+
+	local pd: rg.PassDesc = { queue = bt.QUEUE_COMPUTE, flags = 0, tag = 0, ..0 }
+	local p0: u32 = 0
+	local p1: u32 = 0
+	local p2: u32 = 0
+	local p3: u32 = 0
+	local p4: u32 = 0
+	local p_dead: u32 = 0
+	if g:add_pass(&pd, &p0) ~= bt.OK then return 459 end
+	if g:add_pass(&pd, &p1) ~= bt.OK then return 460 end
+	if g:add_pass(&pd, &p2) ~= bt.OK then return 461 end
+	if g:add_pass(&pd, &p3) ~= bt.OK then return 462 end
+	if g:add_pass(&pd, &p4) ~= bt.OK then return 463 end
+	if g:add_pass(&pd, &p_dead) ~= bt.OK then return 464 end
+
+	// p0 [exec 0]: writes r_early_0, r_early_1 (tie at first_exec=0) and r_persist
+	if g:add_use(p0, r_early_0, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 465 end
+	if g:add_use(p0, r_early_1, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 466 end
+	if g:add_use(p0, r_persist, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 467 end
+	// p1 [exec 1]: reads r_persist, writes r_mid [1,2]
+	if g:add_use(p1, r_persist, bt.STAGE_COMPUTE, rg.ACCESS_READ_SAMPLED, 0) ~= bt.OK then return 468 end
+	if g:add_use(p1, r_mid, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 469 end
+	// p2 [exec 2]: reads r_mid, writes r_persist (empty first_exec bucket 2)
+	if g:add_use(p2, r_mid, bt.STAGE_COMPUTE, rg.ACCESS_READ_SAMPLED, 0) ~= bt.OK then return 470 end
+	if g:add_use(p2, r_persist, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 471 end
+	// p3 [exec 3]: reads r_persist, writes r_late_0, r_late_1 (tie at first_exec=3)
+	if g:add_use(p3, r_persist, bt.STAGE_COMPUTE, rg.ACCESS_READ_SAMPLED, 0) ~= bt.OK then return 472 end
+	if g:add_use(p3, r_late_0, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 473 end
+	if g:add_use(p3, r_late_1, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 474 end
+	// p4 [exec 4]: reads r_late_0, r_late_1, writes r_out (empty first_exec bucket 4)
+	if g:add_use(p4, r_late_0, bt.STAGE_COMPUTE, rg.ACCESS_READ_SAMPLED, 0) ~= bt.OK then return 475 end
+	if g:add_use(p4, r_late_1, bt.STAGE_COMPUTE, rg.ACCESS_READ_SAMPLED, 0) ~= bt.OK then return 476 end
+	if g:add_use(p4, r_out, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 477 end
+	// p_dead: writes r_dead (pruned)
+	if g:add_use(p_dead, r_dead, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 478 end
+
+	local need = rg.scratch_bytes(g.pass_count, g.resource_count, g.use_count)
+	if g:compile(&p, &h.scratch[0], need) ~= bt.OK then return 479 end
+
+	// Stable (first_exec, res_id) order: r_early_0(3)->slot0, r_early_1(4)->slot1,
+	// r_mid(2)->slot0 (grows 512->4096), r_late_0(0)->slot0 (fits 4096), r_late_1(1)->slot1 (grows 256->1024).
+	if p.transient_resources ~= 5 or p.slot_count ~= 2 or p.aliased_reuses ~= 3 then return 480 end
+	if h.resources[r_early_0].slot ~= 0 or h.resources[r_early_1].slot ~= 1 then return 481 end
+	if h.resources[r_mid].slot ~= 0 or h.resources[r_late_0].slot ~= 0 or h.resources[r_late_1].slot ~= 1 then return 482 end
+	if h.resources[r_dead].slot ~= rg.INVALID_INDEX or h.resources[r_persist].slot ~= rg.INVALID_INDEX then return 483 end
+	if h.slots[0].bytes ~= 4096 or h.slots[0].reuse_count ~= 3 or h.slots[0].first_exec ~= 0 or h.slots[0].last_exec ~= 4 then return 484 end
+	if h.slots[1].bytes ~= 1024 or h.slots[1].reuse_count ~= 2 or h.slots[1].first_exec ~= 0 or h.slots[1].last_exec ~= 4 then return 485 end
+	if p.peak_transient_bytes ~= 5120 or p.unaliased_transient_bytes ~= 7936 then return 486 end
+
+	// Zero aliasable transients on a live graph (only PERSISTENT + OUTPUT) with exact scratch
+	if g:reset() ~= bt.OK then return 487 end
+	local r_na: u32 = 0
+	local r_o2: u32 = 0
+	local q0: u32 = 0
+	if g:add_buffer(128, bt.MEM_GPU, rg.RES_FLAG_PERSISTENT, 9, &r_na) ~= bt.OK then return 488 end
+	if g:add_buffer(128, bt.MEM_GPU, rg.RES_FLAG_OUTPUT, 10, &r_o2) ~= bt.OK then return 489 end
+	if g:add_pass(&pd, &q0) ~= bt.OK then return 490 end
+	if g:add_use(q0, r_na, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 491 end
+	if g:add_use(q0, r_o2, bt.STAGE_COMPUTE, rg.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 492 end
+	need = rg.scratch_bytes(g.pass_count, g.resource_count, g.use_count)
+	if g:compile(&p, &h.scratch[0], need) ~= bt.OK then return 493 end
+	if p.order_count ~= 1 or p.transient_resources ~= 0 or p.slot_count ~= 0 or p.peak_transient_bytes ~= 0 or p.unaliased_transient_bytes ~= 0 then return 494 end
 	return 0
 end
 
@@ -513,6 +614,8 @@ export function run_all(h: *Harness): i32
 	rc = test_hazard_errors(h)
 	if rc ~= 0 then return rc end
 	rc = test_transient_aliasing(h)
+	if rc ~= 0 then return rc end
+	rc = test_transient_order_stability(h)
 	if rc ~= 0 then return rc end
 	rc = test_barriers_and_sim(h)
 	if rc ~= 0 then return rc end

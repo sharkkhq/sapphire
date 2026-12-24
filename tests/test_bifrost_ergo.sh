@@ -1303,6 +1303,37 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	sdesc.src_verts = &dst_v
 	if anim.skin_deform_vertices_cpu(&sdesc) ~= bt.OK or f32_abs(dst_v.px - 1.5) > 0.02 then return 202 end
 
+	// Compare in-place runs with independent single-vertex blends at each key boundary.
+	local influences: [5]anim.SkinVertWeight
+	local posed: [5]sc.Vertex
+	local expected: [5]sc.Vertex
+	for i in 0 ..< 5 do
+		posed[i] = src_v
+		posed[i].py = i as f32
+		influences[i] = sw
+	end
+	influences[2].weights[1] = 0.25
+	influences[3] = influences[2]
+	influences[3].weights[3] = 0.5
+	influences[4] = influences[3]
+	influences[4].joints[3] = 1
+	for i in 0 ..< 5 do
+		sdesc.src_verts = &posed[i]
+		sdesc.dst_verts = &expected[i]
+		sdesc.skin_weights = &influences[i]
+		if anim.skin_deform_vertices_cpu(&sdesc) ~= bt.OK then return 203 end
+	end
+	sdesc.src_verts = &posed[0]
+	sdesc.dst_verts = &posed[0]
+	sdesc.skin_weights = &influences[0]
+	sdesc.vert_count = 5
+	if anim.skin_deform_vertices_cpu(&sdesc) ~= bt.OK then return 204 end
+	local actual_bits = (&posed[0]) as *const u32
+	local reference_bits = (&expected[0]) as *const u32
+	for i in 0 ..< 60 do
+		if actual_bits[i] ~= reference_bits[i] then return 205 end
+	end
+
 	// ---- 6. Camera & Raycasting ----
 	st.cam:orthographic(5.0, 5.0, 0.1, 50.0)
 	st.cam:set_reverse_z(1)

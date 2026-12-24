@@ -86,7 +86,10 @@ import "std/bifrost/ui2d.asm" as ui2d
 import "std/bifrost/ergo_anim.asm" as anim
 import "std/bifrost/ergo_assets.asm" as ast
 
-export const NUM_BENCHES: usize = 17
+import "std/bifrost/ergo_canvas.asm" as canvas
+import "std/bifrost/ergo_graph.asm" as graph
+
+export const NUM_BENCHES: usize = 20
 export const NUM_SAMPLES: usize = 32
 const WARMUP_ITERS: usize = 5
 
@@ -107,6 +110,9 @@ const IDX_ANIM_QUAT_TRS: usize = 13
 const IDX_GEO_PROC:      usize = 14
 const IDX_GEO_BATCH:     usize = 15
 const IDX_GEO_STREAM:    usize = 16
+const IDX_SKIN_VARIED:   usize = 17
+const IDX_HIT_STACK:     usize = 18
+const IDX_GRAPH:         usize = 19
 
 export const EXPECTED_ERROR_CHECKS: u64 = 17
 
@@ -122,7 +128,7 @@ end
 const assert(sizeof(BenchEntry) == 56)
 
 export struct ErgoBenchReport
-	entries:             [17]BenchEntry
+	entries:             [NUM_BENCHES]BenchEntry
 	error_checks_passed: u64
 	error_checks_total:  u64
 	sim_invariants_ok:   u64
@@ -952,6 +958,28 @@ function bench_anim_suite(scratch: u64, samples_base: *u64, out: *ErgoBenchRepor
 	end
 	record_entry(out, IDX_ANIM_SKIN_BOX, smps12, tot12, 2048, 4, chk12)
 
+	// Break weight locality without changing the palette or influence count.
+	for i in 0 ..< 2048 do
+		local shift = ((i & 31) as f32) * 0.001
+		weights[i].weights[2] = 0.15 + shift
+		weights[i].weights[3] = 0.10 - shift
+	end
+	local varied = &samples_base[IDX_SKIN_VARIED * NUM_SAMPLES]
+	local total: u64 = 0
+	local digest: u64 = 0x305
+	for iter in 0 ..< (WARMUP_ITERS + NUM_SAMPLES) do
+		local start = ostime.clock_monotonic_ns()
+		if anim.skin_deform_vertices_cpu(&deform_desc) ~= bt.OK then return 317 end
+		local elapsed = ostime.clock_monotonic_ns() - start
+		if iter >= WARMUP_ITERS then
+			varied[iter - WARMUP_ITERS] = elapsed
+			total += elapsed
+		end
+	end
+	local words = dst_verts as *const u64
+	for i in 0 ..< (2048 * 6) do digest = hash_mix(digest, words[i]) end
+	record_entry(out, IDX_SKIN_VARIED, varied, total, 2048, 4, digest)
+
 	// ---- Bench 13: Quat SLERP + TRS Mat4 Hot Loop (2,048x per sample) ----
 	local smps13 = &samples_base[IDX_ANIM_QUAT_TRS * NUM_SAMPLES]
 	local tot13: u64 = 0
@@ -1183,6 +1211,67 @@ function bench_geometry_suite(dev: *bt.Device, samples_base: *u64, out: *ErgoBen
 	return 0
 end
 
+function bench_retained(scratch: u64, samples: *u64, out: *ErgoBenchReport): i32
+	local c: canvas.Canvas
+	if canvas.init(&c, scratch as *canvas.Node, 1025, 256, 256) ~= bt.OK then return 601 end
+	for i in 0 ..< 1024 do
+		if canvas.add_rect(&c, 0, 0.0, 0.0, 64.0, 64.0, 0xFFFFFFFF) == canvas.NODE_NONE then return 602 end
+	end
+	local hits = (scratch + 0x40000) as *u32
+	local times = &samples[IDX_HIT_STACK * NUM_SAMPLES]
+	local total: u64 = 0
+	local digest: u64 = 0x601
+	for iter in 0 ..< (WARMUP_ITERS + NUM_SAMPLES) do
+		local start = ostime.clock_monotonic_ns()
+		local found = canvas.hit_test_all(&c, 32.0, 32.0, hits, 1024)
+		local elapsed = ostime.clock_monotonic_ns() - start
+		if found ~= 1024 then return 603 end
+		for i in 0 ..< 1024 do
+			if hits[i] ~= (1024 as u32) - (i as u32) then return 604 end
+			digest = hash_mix(digest, hits[i] as u64)
+		end
+		if iter >= WARMUP_ITERS then
+			times[iter - WARMUP_ITERS] = elapsed
+			total += elapsed
+		end
+	end
+	record_entry(out, IDX_HIT_STACK, times, total, 1024, 1024, digest)
+
+	// Reverse creation order plus a shared transient with readers on both sides of its writer.
+	local g: graph.Graph
+	local plan: graph.Plan
+	if g:init(scratch as *graph.Resource, 1025, (scratch + 0x20000) as *graph.Pass, 1024, (scratch + 0x30000) as *graph.Use, 2048) ~= bt.OK then return 605 end
+	if plan:init((scratch + 0x40000) as *u32, 1024, (scratch + 0x50000) as *graph.TransientSlot, 2, nil, 0) ~= bt.OK then return 606 end
+	local pd: graph.PassDesc = { queue = bt.QUEUE_COMPUTE, flags = graph.PASS_FLAG_SIDE_EFFECT, ..0 }
+	for i in 0 ..< 1025 do
+		if g:add_buffer(256, bt.MEM_GPU, 0, i as u32, nil) ~= bt.OK then return 607 end
+	end
+	for i in 0 ..< 1024 do
+		if g:add_pass(&pd, nil) ~= bt.OK then return 608 end
+		if g:add_use(i as u32, (1023 as u32) - (i as u32), 0, graph.ACCESS_WRITE_STORAGE, 0) ~= bt.OK then return 609 end
+		local access: u32 = graph.ACCESS_READ_SAMPLED
+		if i == 512 then access = graph.ACCESS_WRITE_STORAGE end
+		if g:add_use(i as u32, 1024, 0, access, 0) ~= bt.OK then return 610 end
+	end
+	local bytes = graph.scratch_bytes(g.pass_count, g.resource_count, g.use_count)
+	times = &samples[IDX_GRAPH * NUM_SAMPLES]
+	total = 0
+	digest = 0x602
+	for iter in 0 ..< (WARMUP_ITERS + NUM_SAMPLES) do
+		local start = ostime.clock_monotonic_ns()
+		if g:compile(&plan, (scratch + 0x60000) as *u8, bytes) ~= bt.OK then return 611 end
+		local elapsed = ostime.clock_monotonic_ns() - start
+		if plan.order_count ~= 1024 or plan.order[0] ~= 512 or plan.slot_count ~= 2 then return 612 end
+		for i in 0 ..< 1024 do digest = hash_mix(digest, plan.order[i] as u64) end
+		if iter >= WARMUP_ITERS then
+			times[iter - WARMUP_ITERS] = elapsed
+			total += elapsed
+		end
+	end
+	record_entry(out, IDX_GRAPH, times, total, 1024, bytes, digest)
+	return 0
+end
+
 // ============================================================================
 // Entry Point
 // ============================================================================
@@ -1193,7 +1282,7 @@ export function run_ergo_bench(arena: *u8, out: *ErgoBenchReport): i32
 	// Arena layout (32 MiB BSS):
 	//   [0x0000000 .. 0x0000100)  256 B   SIM DriverOps
 	//   [0x0000100 .. 0x1000000)  ~16 MiB SIM DeviceDesc.mem (virtual VRAM)
-	//   [0x1000000 .. 0x1010000)   64 KiB Per-sample timing arrays (17 * 32 * 8B = 4,352 B)
+	//   [0x1000000 .. 0x1010000)   64 KiB Per-sample timing arrays (NUM_BENCHES * NUM_SAMPLES * 8B)
 	//   [0x1010000 .. 0x2000000)  ~16 MiB Caller scratch for UI2D / Particles / Anim
 	local base = arena as u64
 	local ops_p = base as *bt.DriverOps
@@ -1232,6 +1321,9 @@ export function run_ergo_bench(arena: *u8, out: *ErgoBenchReport): i32
 	rc = bench_geometry_suite(&dev, samples_base, out)
 	if rc ~= 0 then out.err_code = rc; bf.close(&dev); return rc end
 
+	rc = bench_retained(scratch, samples_base, out)
+	if rc ~= 0 then out.err_code = rc; bf.close(&dev); return rc end
+
 	// Final error/leak/invariant check (#17)
 	out.res_alive_at_end = dev.res_alive as u64
 	local inv_rc = sim.check_invariants(&dev)
@@ -1266,6 +1358,8 @@ import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/ergo.asm" as ergo
+import "std/bifrost/ergo_canvas.asm" as canvas
+import "std/bifrost/ergo_graph.asm" as graph
 import "$TMP/bench_ergo_core.asm" as bc
 
 org host.ORG_BASE
@@ -1476,6 +1570,8 @@ emit ergo.core
 emit ergo.ui2d
 emit ergo.anim
 emit ergo.geo
+emit canvas.text
+emit graph.text
 emit bc.text
 
 s_bpre:  byte "bench_"
@@ -1540,6 +1636,9 @@ SPECS = [
     (14, "geometry",  "geo_procedural_suite",   "vertex",   "indices"),
     (15, "geometry",  "geo_static_batch_merge", "vertex",   "indices"),
     (16, "geometry",  "geo_dyn_stream_ring",    "alloc",    "ring_slots"),
+    (17, "anim",      "anim_skin_varied",       "vertex",   "weights_per_vert"),
+    (18, "ui2d",      "canvas_hit_stack",       "node",     "hits"),
+    (19, "graph",     "graph_compile",          "pass",     "scratch_bytes"),
 ]
 
 kv = {}
