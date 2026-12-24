@@ -7679,15 +7679,188 @@ contract _hydro_cb_124
 				goto .L303
 				.L314:
 				// @loc program_bindings.hydro:632
-				if r_s3 == 0 then
+				t0 = mem32[r_s0 + 80]
+				t1 = mem32[r_s1 + 56]
+				if t0 ~= t1 then
+					goto .L318
+				end
+				t0 = mem32[r_s0 + 84]
+				t1 = mem32[r_s1 + 60]
+				if t0 == t1 then
 					goto .L317
+				end
+				.L318:
+				a0 := r_s2
+				movi @a1, 18446744073709551615
+				a2 = 31
+				t0 = 0
+				a3 := t0
+				t0 = 0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke _fail
+				t0 := r0
+				t0 = sext32(t0)
+				.L319:
+				r0 := t0
+				goto .L303
+				.L317:
+				// @loc program_bindings.hydro:633
+				t0 = mem32[r_s0 + 64]
+				t1 = mem32[r_s1 + 24]
+				if t0 >u t1 then
+					goto .L321
+				end
+				t0 = mem32[r_s0 + 68]
+				t1 = mem32[r_s1 + 28]
+				if t0 >u t1 then
+					goto .L321
+				end
+				t0 = mem32[r_s0 + 72]
+				t1 = mem32[r_s1 + 32]
+				if t0 <=u t1 then
+					goto .L320
+				end
+				.L321:
+				a0 := r_s2
+				movi @a1, 18446744073709551615
+				a2 = 31
+				t0 = 0
+				a3 := t0
+				t0 = 0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke _fail
+				t0 := r0
+				t0 = sext32(t0)
+				.L322:
+				r0 := t0
+				goto .L303
+				.L320:
+				// @loc program_bindings.hydro:634
+				t0 = mem32[r_s0 + 80]
+				t1 = mem64[r_s0 + 40]
+				if t0 >u t1 then
+					goto .L324
+				end
+				t0 = mem32[r_s0 + 84]
+				t1 = mem64[r_s0 + 40]
+				if t0 >u t1 then
+					goto .L324
+				end
+				t0 = mem32[r_s0 + 80]
+				t1 = mem32[r_s0 + 84]
+				if t0 <=u t1 then
+					goto .L323
+				end
+				.L324:
+				a0 := r_s2
+				movi @a1, 18446744073709551615
+				a2 = 21
+				t0 = mem64[r_s0 + 40]
+				a3 := t0
+				t0 = 0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke _fail
+				goto .L303
+				.L323:
+				// @loc program_bindings.hydro:635
+				t0 = mem64[r_s0 + 40]
+				if t0 ~= 0 then
+					// @loc program_bindings.hydro:636
+					t0 = mem64[r_s0 + 32]
+					if t0 == 0 then
+						goto .L326
+					end
+					t0 = mem64[r_s0 + 32]
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[r_s0 + 40]
+					t0 -= 1
+					t1 := t0
+					movi @t0, 18446744073709551615
+					t0 -= t1
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					if t0 <=u t1 then
+						goto .L325
+					end
+					.L326:
+					a0 := r_s2
+					movi @a1, 18446744073709551611
+					a2 = 21
+					t0 = mem64[r_s0 + 40]
+					a3 := t0
+					t0 = 0
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
+					end
+					invoke _fail
+					goto .L303
+					.L325:
+					// @loc program_bindings.hydro:637
+					t0 = mem64[r_s0 + 24]
+					if t0 == 0 then
+						goto .L327
+					end
+					t0 = mem64[r_s0 + 24]
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[r_s0 + 40]
+					t0 -= 1
+					t1 := t0
+					movi @t0, 18446744073709551615
+					t0 -= t1
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					if t0 <=u t1 then
+						goto .L327
+					end
+					a0 := r_s2
+					movi @a1, 18446744073709551611
+					a2 = 21
+					t0 = mem64[r_s0 + 40]
+					a3 := t0
+					t0 = 0
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
+					end
+					invoke _fail
+					goto .L303
+					.L327:
+				end
+				// @loc program_bindings.hydro:639
+				if r_s3 == 0 then
+					goto .L328
 				end
 				a0 := r_s1
 				a1 := r_s3
 				invoke layouts_compatible
 				t0:32 := r0:32
 				if t0 ~= 0 then
-					goto .L317
+					goto .L328
 				end
 				a0 := r_s2
 				movi @a1, 18446744073709551615
@@ -7705,11 +7878,11 @@ contract _hydro_cb_124
 				invoke _fail
 				t0 := r0
 				t0 = sext32(t0)
-				.L318:
+				.L329:
 				r0 := t0
 				goto .L303
-				.L317:
-				// @loc program_bindings.hydro:633
+				.L328:
+				// @loc program_bindings.hydro:640
 				r0 = 0
 				.L303:
 			end
@@ -7723,8 +7896,8 @@ contract _hydro_cb_124
 	// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=f807b43e9bee6b5bc2142c67e89a616a0a3c05297213ee15ae4d25a2b5701826
 	// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=e5c3fb9e7c656c8bea5cb9892d8ab2ef7511a49028a58fb090d2295d98f06506
 	// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=46c083e0b26220fbf6be285298adc3794c71df342292587b4c16a53796b2b7ad
-	// @hydro-input kind=hydro path=std/bifrost/program_bindings.hydro ver=1.0.0 blake3=6ad144afc29b2b2cae62463c2eeef94c1c7d41be93042d37df4cf75f9e79ee05
+	// @hydro-input kind=hydro path=std/bifrost/program_bindings.hydro ver=1.0.0 blake3=d76cf041942013263311cb0a4c15a02258408f7c27be0aaf73eec6f1b441750c
 	// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=2877ad01b7aa828f3eb42d9d9ed49bf21be82668c1d4b0425fa8b5234294cefe
-	// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8fa613253a942f7eabfa6836d6a56ed3fae23662d4949b1985f17c42f95e3673
+	// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=bcf65ec906c5e72e39a6fe452eaefc64c7f956028b105f8b8de6c5419f4297b7
 	// @hydro-input kind=asm path=std/bifrost/views.asm ver=1.0.0 blake3=e88e5d53cb41a82ad66a697ecd58f89f2aafea4722629c273c7139300b983046
 	// @hydro-provenance-end

@@ -2367,6 +2367,16 @@ cpu_image_store:
 			ret
 		end
 		if sc:32 == 1 then
+			t1:32 = mem32[ctx + CpuTexDesc.fmt]
+			if t1:32 ~= CPU_TEX_FMT_RGBA8 then
+				if t1:32 ~= CPU_TEX_FMT_BGRA8 then
+					if t1:32 ~= CPU_TEX_FMT_R32U then
+						if t1:32 ~= CPU_TEX_FMT_R32F then
+							ret
+						end
+					end
+				end
+			end
 			t1:32 = mem32[ctx + CpuTexDesc.width]
 			t1 <<= 2
 			sc:32 = mem32[ctx + CpuTexDesc.stride]
@@ -2384,6 +2394,10 @@ cpu_image_store:
 			t0:32 = mem32[vp]
 			mem32[t1] = t0:32
 		elseif sc:32 == 4 then
+			t1:32 = mem32[ctx + CpuTexDesc.fmt]
+			if t1:32 ~= CPU_TEX_FMT_RGBA32F then
+				ret
+			end
 			t1:32 = mem32[ctx + CpuTexDesc.width]
 			t1 <<= 4
 			sc:32 = mem32[ctx + CpuTexDesc.stride]

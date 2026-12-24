@@ -8344,9 +8344,13 @@ contract cpu_aot_cb
 						n += 1
 					end
 				end
-				t0:32 = mem32[tbl + bt.BindingTable.active_count]
-				if t0 <u n then
-					n := t0
+				t0:32 = mem32[tbl + bt.BindingTable.flags]
+				t0:32 &= bt.BTABLE_FLG_SUBVIEW
+				if t0:32 ~= 0 then
+					t0:32 = mem32[tbl + bt.BindingTable.active_count]
+					if t0 <u n then
+						n := t0
+					end
 				end
 				dst := cdev
 				dst += CpuDev.cmd + CpuCmdState.tex_descs
@@ -8787,7 +8791,13 @@ contract cpu_aot_cb
 						goto .done
 					end
 					a2 = mem64[desc + bt.Dispatch.bindings]
-					a3:32 = mem32[a2 + bt.BindingTable.buf_count]
+					a3:32 = mem32[a2 + bt.BindingTable.tex_region_off]
+					t0:32 = mem32[a2 + bt.BindingTable.buf_region_off]
+					a3:32 -= t0:32
+					a3:32 >>= 5
+					if a3:32 >u 8 then
+						a3 = 8
+					end
 					i = 0
 					while i <u 8 do
 						if i <u a3 then
@@ -8799,6 +8809,17 @@ contract cpu_aot_cb
 							t0 += t1
 							a0 = mem64[t0 + 8]
 							a1 = mem64[t0 + 16]
+							if i == 0 then
+								t1 = mem64[a2 + bt.BindingTable.dynamic_offset]
+								if t1 ~= 0 then
+									if t1 >=u a1 then
+										r0 = bt.Status.OVERFLOW
+										goto .done
+									end
+									a0 += t1
+									a1 -= t1
+								end
+							end
 						else
 							a0 = 0
 							a1 = 0
@@ -8811,6 +8832,13 @@ contract cpu_aot_cb
 						mem64[t0 + i * 8] = a1
 						i += 1
 					end
+					t0 = mem64[a2 + bt.BindingTable.dynamic_offset]
+					if t0 ~= 0 then
+						if a3 == 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
+						end
+					end
 					t0:32 = mem32[a2 + bt.BindingTable.tex_count]
 					t1:32 = mem32[a2 + bt.BindingTable.img_count]
 					t0:32 |= t1:32
@@ -8818,6 +8846,11 @@ contract cpu_aot_cb
 						a0 := cdev
 						a1 := a2
 						invoke _bind_table_textures
+					else
+						a0 := cdev
+						a0 += CpuDev.cmd + CpuCmdState.tex_descs
+						movi @a1, 16 * cabi.CpuTexDesc.SIZE
+						invoke core._zero
 					end
 				else
 					i = 0

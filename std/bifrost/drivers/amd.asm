@@ -4168,6 +4168,11 @@ if_abi linux
 						goto .done
 					end
 					a1 = mem64[desc + bt.Draw.bindings]
+					t0 = mem64[a1 + bt.BindingTable.dynamic_offset]
+					if t0 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 					t0:32 = mem32[a1 + bt.BindingTable.tex_count]
 					t1:32 = mem32[a1 + bt.BindingTable.img_count]
 					t0:32 |= t1:32
@@ -4579,6 +4584,11 @@ if_abi linux
 						goto .done
 					end
 					a1 = mem64[desc + bt.IndirectDraw.bindings]
+					t0 = mem64[a1 + bt.BindingTable.dynamic_offset]
+					if t0 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 					t0:32 = mem32[a1 + bt.BindingTable.tex_count]
 					t1:32 = mem32[a1 + bt.BindingTable.img_count]
 					t0:32 |= t1:32
@@ -4664,19 +4674,17 @@ if_abi linux
 					end
 				end
 				t0 = mem64[stack + frame.eff_tex_va]
-				if t0 ~= 0 then
-					t1 = mem64[st + AmdState.bound_tex_va]
-					if t0 ~= t1 then
-						addr_stack @a0, frame.cb
-						a1 := t0
-						invoke amd.cmd_bind_fs_tex
-						if r0 ~= 0 then
-							r0 = bt.Status.OVERFLOW
-							goto .done
-						end
-						t0 = mem64[stack + frame.eff_tex_va]
-						mem64[st + AmdState.bound_tex_va] = t0
+				t1 = mem64[st + AmdState.bound_tex_va]
+				if t0 ~= t1 then
+					addr_stack @a0, frame.cb
+					a1 := t0
+					invoke amd.cmd_bind_fs_tex
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
 					end
+					t0 = mem64[stack + frame.eff_tex_va]
+					mem64[st + AmdState.bound_tex_va] = t0
 				end
 				goto .ind_ready
 
@@ -5090,7 +5098,26 @@ if_abi linux
 					a1 = mem64[desc + bt.Dispatch.bindings]
 					t0 = mem8[ap + AmdPipe.table_mode]
 					if t0:32 ~= 0 then
-						// Table-mode compute ABI: s[0:1] = buf_region_va, s[2:3] = tex_region_va
+						// Table-mode compute ABI: require LAYOUT_TABLE, no dynamic offset, sufficient buffer span
+						t0:32 = mem32[a1 + bt.BindingTable.mode]
+						if t0:32 ~= bt.LAYOUT_TABLE then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						t0 = mem64[a1 + bt.BindingTable.dynamic_offset]
+						if t0 ~= 0 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+						t0:32 = mem32[a1 + bt.BindingTable.tex_region_off]
+						t1:32 = mem32[a1 + bt.BindingTable.buf_region_off]
+						t0:32 -= t1:32
+						t0:32 >>= 5
+						t1:32 = mem32[ap + AmdPipe.gpipe + gt.GpuPipeline.num_bufs]
+						if t0:32 <u t1:32 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
 						t0 = mem64[a1 + bt.BindingTable.gpu_va]
 						t1:32 = mem32[a1 + bt.BindingTable.buf_region_off]
 						t0 += t1
@@ -5100,13 +5127,21 @@ if_abi linux
 						t0 += t1
 						mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 8] = t0
 					else
-						// Direct fast-path compute ABI: load up to 4 buf VAs + internal tex_table in s[6:7]
-						t0:32 = mem32[a1 + bt.BindingTable.buf_count]
+						// Direct fast-path compute ABI: iterate physical buffer slot span (supports sparse slots)
+						t0:32 = mem32[a1 + bt.BindingTable.tex_region_off]
+						t1:32 = mem32[a1 + bt.BindingTable.buf_region_off]
+						t0:32 -= t1:32
+						t0:32 >>= 5
 						if t0:32 >u 4 then
 							r0 = bt.Status.INVALID
 							goto .done
 						end
 						if t0:32 == 0 then
+							t1 = mem64[a1 + bt.BindingTable.dynamic_offset]
+							if t1 ~= 0 then
+								r0 = bt.Status.OVERFLOW
+								goto .done
+							end
 							a2 = mem64[desc + bt.Dispatch.buf_va + 0]
 							mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 0] = a2
 							a2 = mem64[desc + bt.Dispatch.buf_va + 8]
@@ -5123,6 +5158,17 @@ if_abi linux
 								a0 <<= 5
 								a0 += a2
 								a3 = mem64[a0]
+								if a4 == 0 then
+									t1 = mem64[a1 + bt.BindingTable.dynamic_offset]
+									if t1 ~= 0 then
+										a0 = mem64[a0 + 16]
+										if t1 >=u a0 then
+											r0 = bt.Status.OVERFLOW
+											goto .done
+										end
+										a3 += t1
+									end
+								end
 								a0 = a4
 								a0 <<= 3
 								addr_stack @t1, frame.gd

@@ -788,7 +788,7 @@ else
 					end
 				elseif op_v:32 == SH_OP_IMAGE_STORE then
 					tmp:32 = mem32[ir + ShaderIr.num_bufs]
-					if tmp:32 >u 3 then
+					if tmp:32 >u BUF_MAX then
 						res = 0
 						ret
 					end

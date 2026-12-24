@@ -629,6 +629,13 @@ export function validate_table_for_use(dev: *const bt.Device, table: *const bt.B
 	local layout = table.layout_ptr as *const bt.BindingLayout
 	if not _valid_layout(layout) or layout.dev_kind ~= table.dev_kind or layout.mode ~= table.mode then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
 	if table.struct_hash_lo ~= layout.struct_hash_lo or table.struct_hash_hi ~= layout.struct_hash_hi or table.byte_size ~= layout.table_bytes or table.active_count > layout.binding_count then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	if table.buf_region_off ~= layout.buf_region_off or table.tex_region_off ~= layout.tex_region_off then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	if table.buf_count > layout.buf_count or table.tex_count > layout.tex_count or table.img_count > layout.img_count then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	if (table.buf_region_off as u64) > table.byte_size or (table.tex_region_off as u64) > table.byte_size or table.buf_region_off > table.tex_region_off then return _fail(diag, bt.ERR_INVALID, bt.DIAG_RANGE, table.byte_size, 0) end
+	if table.byte_size ~= 0 then
+		if table.cpu_va == 0 or table.cpu_va > MAX_BYTES - (table.byte_size - 1) then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_RANGE, table.byte_size, 0) end
+		if table.gpu_va ~= 0 and table.gpu_va > MAX_BYTES - (table.byte_size - 1) then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_RANGE, table.byte_size, 0) end
+	end
 	if expected_layout ~= nil and layouts_compatible(layout, expected_layout) == 0 then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
 	return bt.OK
 end

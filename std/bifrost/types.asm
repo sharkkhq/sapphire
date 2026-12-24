@@ -1928,7 +1928,7 @@ assert ProgramSignature.binding_count == 48
 assert ProgramSignature.push_bytes == 64
 assert ProgramSignature.required_ops == 68
 
-// Compiled driver binding layout (96 bytes; native table stride remains private to Core/drivers)
+// Compiled driver binding layout (104 bytes; native table stride remains private to Core/drivers)
 struct BindingLayout, layout=c
 	magic: u32
 	version: u32
@@ -1976,7 +1976,7 @@ assert BindingItem.kind == 8
 assert BindingItem.resource_ptr == 16
 assert BindingItem.aux_ptr == 24
 
-// Published caller-owned binding table (104 bytes; generational, reusable, bounded)
+// Published caller-owned binding table (112 bytes; generational, reusable, bounded)
 struct BindingTable, layout=c
 	magic: u32
 	version: u32
