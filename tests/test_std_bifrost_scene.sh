@@ -32,7 +32,7 @@ echo "=== 2. 6-ABI Pin-Safe Contract Proofs (scene.asm + shaders.asm) ==="
 "$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 	--check-unemitted --std-pin --pin-safe "$ROOT/std/bifrost/scene.asm" >/dev/null
 "$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
-	--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/std/bifrost/shaders.asm" >/dev/null
+	--check-unemitted --std-pin --pin-safe --lint --hide enum-opportunity --fmt "$ROOT/std/bifrost/shaders.asm" >/dev/null # Hydro reflects consecutive binding slots as constants.
 echo "PASS: scene.asm & shaders.asm PROVEN across all 6 ABIs."
 for target in cpu_x64_sse2 cpu_a64_neon shader_ir amd_rdna2 amd_rdna3 adreno_a7xx spirv10 apple_msl dxil intel_xe nvidia_sm80; do
 	printf 'import "std/bifrost/shaders.asm" as sh\nemit sh.standard_multilight_fs as %s\n' "$target" | \
@@ -52,12 +52,12 @@ import "std/gpu/cpu/abi.asm" as wave
 
 region text
 
-function check_cone(program: u64, texels: *f32, registers: *f32, packed: *const three.DrawUniforms): bool
+function check_cone(scene: *three.Scene, receiver: u64, program: u64, texels: *f32, registers: *f32, packed: *const three.DrawUniforms): bool
 	local helpers: wave.CpuShaderHelpers
 	wave.init_helpers(&helpers)
-	local table: [3]wave.CpuTexDesc
+	local table: [4]wave.CpuTexDesc
 	local cpu: bt.Device = { kind = bt.BACKEND_CPU, ..0 }
-	local target: bt.Buffer = { cpu_va = (&table[0]) as u64, size = (sizeof(wave.CpuTexDesc) as u64) * 3, ..0 }
+	local target: bt.Buffer = { cpu_va = (&table[0]) as u64, size = (sizeof(wave.CpuTexDesc) as u64) * 4, ..0 }
 	local light: bt.Texture = { cpu_va = texels as u64, width = 2, height = three.LIGHT_TEX_ROWS, pitch = 32, format = bt.FMT_RGBA32F, ..0 }
 	local rows: [16]f32
 	for j in 0 ..< 16 do rows[j] = 0.0 end
@@ -92,8 +92,8 @@ function check_cone(program: u64, texels: *f32, registers: *f32, packed: *const 
 	local shadow: bt.Texture = { cpu_va = (&depth) as u64, width = 1, height = 1, pitch = 4, format = bt.FMT_R32F, ..0 }
 	maps.shadow = &shadow
 	if three.bind_forward_maps(&cpu, &target, &maps) ~= bt.OK then return false end
-	if table[1].data_ptr ~= shadow.cpu_va then return false end
-	if table[0]._rsv1 ~= 3 or table[1]._rsv1 ~= 2 or table[2]._rsv1 ~= 1 then return false end
+	if table[1].data_ptr ~= shadow.cpu_va or table[3].data_ptr ~= light.cpu_va then return false end
+	if table[0]._rsv1 ~= 4 or table[1]._rsv1 ~= 3 or table[2]._rsv1 ~= 2 or table[3]._rsv1 ~= 1 then return false end
 	uniforms = packed.*
 	uniforms.base_color[1] = 1.0
 	run(&context)
@@ -108,7 +108,59 @@ function check_cone(program: u64, texels: *f32, registers: *f32, packed: *const 
 	uniforms.pt_col_pad[3] = 2.0
 	texels[31] = 0.0 // Non-owning spotlight
 	run(&context)
-	return registers[4] == lit
+	if registers[4] ~= lit then return false end
+
+	// At the right edge of tile zero, every tap must stay inside the dark tile.
+	local atlas: [16]f32
+	for i in 0 ..< 16 do atlas[i] = 1.0 end
+	atlas[0] = 0.0
+	atlas[1] = 0.0
+	atlas[4] = 0.0
+	atlas[5] = 0.0
+	shadow = { cpu_va = (&atlas[0]) as u64, width = 4, height = 4, pitch = 16, format = bt.FMT_R32F, ..0 }
+	local splits: [32]f32
+	for i in 0 ..< 32 do splits[i] = 0.0 end
+	for i in 0 ..< 2 do
+		local base = i * 16
+		splits[base + 3] = 1.0
+		splits[base + 11] = 0.5
+		splits[base + 12] = 2.5 + (i as f32) * 0.5
+		splits[base + 13] = (i as f32) * 0.5
+		splits[base + 15] = 0.5
+	end
+	local metadata: bt.Texture = { cpu_va = (&splits[0]) as u64, width = 4, height = 2, pitch = 64, format = bt.FMT_RGBA32F, ..0 }
+	maps.cascades = &metadata
+	shadow.handle.gen = 1
+	metadata.handle.gen = 2
+	target.gpu_va = target.cpu_va
+	if scene:bind_forward(receiver, &cpu, &target, &maps) ~= bt.OK or table[3].data_ptr ~= metadata.cpu_va then return false end
+	words[28] = 2048
+	uniforms.model[13] = 0.25
+	uniforms.light_dir_int[0] = 1.0
+	uniforms.light_dir_int[3] = 0.0
+	uniforms.light_col_amb[0] = 0.5
+	uniforms.light_col_amb[1] = 0.0005
+	uniforms.light_col_amb[2] = 2.0
+	uniforms.light_col_amb[3] = 2.0
+	texels[0] = 0.0
+	texels[1] = 1.0
+	texels[2] = 0.0
+	texels[3] = 1.0
+	texels[7] = 0.0
+	texels[9] = 1.0
+	texels[27] = 1.0
+	run(&context)
+	if not (registers[4] == registers[5] and registers[5] < registers[6] and registers[6] == registers[7]) then return false end
+	local bright = registers[7]
+	for i in 0 ..< 16 do atlas[i] = 0.0 end
+	run(&context)
+	if not (registers[6] == registers[4] and registers[7] == bright) then return false end
+	uniforms.light_col_amb[3] = 2.25
+	run(&context)
+	if registers[4] ~= bright or registers[5] == bright then return false end
+	texels[27] = 0.0
+	run(&context)
+	return registers[4] == bright and registers[6] == bright
 end
 
 export function custom_hook(cmd: *bt.Cmd, ctx: u64): i32
@@ -357,12 +409,37 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 			local offset = (slot as u64) * renderer.ubo_slot_bytes + (draw as u64) * three.UBO_STRIDE
 			local packed_draw = (renderer.ubo_slab.cpu_va + offset) as *const three.DrawUniforms
 			if packed_draw.extra[2] == receiver.pick_id and packed_draw.model[13] == 1.0 then
-				if not check_cone(program, &texels[0], (&arena[720896]) as *f32, packed_draw) then return 101, 0 end
+				if not check_cone(&scene, torus_h, program, &texels[0], (&arena[720896]) as *f32, packed_draw) then return 101, 0 end
 				found = true
 			end
 		end
 	end
 	if not found then return 113, 0 end
+
+	scene.cascade_atlas = 1 << 32
+	scene.cascade_rows = 2 << 32
+	scene.lights[0].cast_shadow = 1
+	local duplicate, _ = three.scene_pack_lights_tex(&scene, &texels[0], 3)
+	if duplicate ~= bt.ERR_UNSUPPORTED then return 117, 0 end
+	scene.lights[2].enabled = 0
+	scene.cascade_count = 2
+	scene.atlas_size = 128
+	cam:set_reverse_z(1)
+	cam:set_position(0.0, 0.0, 4.0)
+	cam:look_at(0.0, 0.0, 0.0)
+	if renderer:render(&scene, &cam) ~= bt.OK then return 114, 0 end
+	found = false
+	for slot in 0 ..< renderer.ring_slots do
+		for draw in 0 ..< renderer.last_draws do
+			local offset = (slot as u64) * renderer.ubo_slot_bytes + (draw as u64) * three.UBO_STRIDE
+			local packed_draw = (renderer.ubo_slab.cpu_va + offset) as *const three.DrawUniforms
+			if packed_draw.extra[2] == receiver.pick_id and packed_draw.model[13] == 0.0078125 then
+				if packed_draw.light_col_amb[0] ~= 0.5 or packed_draw.light_dir_int[2] > -0.999 or packed_draw.light_dir_int[3] < 3.999 or packed_draw.light_dir_int[3] > 4.001 then return 115, 0 end
+				found = true
+			end
+		end
+	end
+	if not found then return 116, 0 end
 
 	// Clean teardown -> zero leaked GPU handles!
 	renderer:destroy()

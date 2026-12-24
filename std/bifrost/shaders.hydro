@@ -929,13 +929,12 @@ end
 // ============================================================================
 // 4. Bifrost Ergo Shader Suite (Textured PBR, Instanced, Multilight+PCF,
 //    Linear Shadow Depth, GPU Frustum Cull Compute, HDR Bloom + ACES Post)
-//    All shaders proven <= 24 VGPRs on AMD RDNA2/3 across all 7 targets!
 // ============================================================================
 
 export struct TexDrawUniforms
 	mvp:            [16]f32
 	model:          [12]f32 // 3x4 affine model matrix
-	mat_flags:      u32     // model[12]: bit0=albedo tex0, bit1=MR tex1, bit2=normal tex2, bit4=alpha-cutoff, bit6=shadow tex1
+	mat_flags:      u32     // model[12]: bit0=albedo tex0, bit1=MR tex1, bit2=normal tex2, bit4=alpha-cutoff, bit6=shadow tex1, bit10=spot, bit11=cascades
 	pt_inv_range2:  f32     // model[13]: 1/range^2 smooth distance attenuation window
 	alpha_cutoff:   f32     // model[14]: alpha-cutoff discard threshold
 	light_count:    u32     // model[15]: width of the packed light texture
@@ -1556,6 +1555,7 @@ export shader fragment standard_multilight_fs
 	uniform u: TexDrawUniforms @ 0
 	texture tex1: texture2d @ 1
 	texture lights: texture2d @ 2
+	texture cascades: texture2d @ 3
 	mrt 0, rgba
 	input v: StandardLink @ varyings
 	output out_col: f32x4 @ mrt0
@@ -1568,9 +1568,56 @@ export shader fragment standard_multilight_fs
 	n_inv = rsqrt(n_inv)
 	local sh: f32 = 1.0
 
-	// A projected spot borrows the four single-light vectors for row-major light VP.
+	// Shadow lookup: bit 2048 = directional cascades (tex1 atlas + cascades @3),
+	// bit 1024 = projected spot (row-major light VP in single-light vectors), bit 64 = legacy ortho.
 	out_col.w = 0.0
-	if (u.mat_flags & 1024) ~= 0 then
+	local uv_lo_x: f32 = 0.0
+	local uv_lo_y: f32 = 0.0
+	local uv_hi_x: f32 = 1.0
+	local uv_hi_y: f32 = 1.0
+	if (u.mat_flags & 2048) ~= 0 then
+		local depth: f32 = fma(u.light_dir_int.x, v.wpx, u.light_dir_int.w)
+		depth = fma(u.light_dir_int.y, v.wpy, depth)
+		depth = fma(u.light_dir_int.z, v.wpz, depth)
+		if depth >= u.light_col_amb.w then
+			// Lower bound on inclusive far splits. Integer indices avoid accumulated UV drift.
+			local first: u32 = 0
+			local last: u32 = u.light_col_amb.z as u32
+			while first < last do
+				local mid: u32 = first + ((last - first) >> 1)
+				local probe: f32x4 = sample2d(cascades, 0.875, ((mid as f32) + 0.5) * u.light_col_amb.x)
+				if probe.x < depth then first = mid + 1 else last = mid end
+			end
+			if (first as f32) < u.light_col_amb.z then
+				local cv: f32 = ((first as f32) + 0.5) * u.light_col_amb.x
+				local meta: f32x4 = sample2d(cascades, 0.875, cv)
+				local row: f32x4 = sample2d(cascades, 0.125, cv)
+				out_col.x = fma(row.x, v.wpx, row.w)
+				out_col.x = fma(row.y, v.wpy, out_col.x)
+				out_col.x = fma(row.z, v.wpz, out_col.x)
+				row = sample2d(cascades, 0.375, cv)
+				out_col.y = fma(row.x, v.wpx, row.w)
+				out_col.y = fma(row.y, v.wpy, out_col.y)
+				out_col.y = fma(row.z, v.wpz, out_col.y)
+				row = sample2d(cascades, 0.625, cv)
+				out_col.z = fma(row.x, v.wpx, row.w)
+				out_col.z = fma(row.y, v.wpy, out_col.z)
+				out_col.z = fma(row.z, v.wpz, out_col.z)
+				if out_col.z >= 0.0 and out_col.z <= 1.0 and out_col.x >= -1.0 and out_col.x <= 1.0 and out_col.y >= -1.0 and out_col.y <= 1.0 then
+					out_col.x = fma(out_col.x, 0.5, 0.5)
+					out_col.y = fma(out_col.y, -0.5, 0.5)
+					out_col.x = fma(out_col.x, meta.w, meta.y)
+					out_col.y = fma(out_col.y, meta.w, meta.z)
+					out_col.z = out_col.z - u.light_col_amb.y
+					out_col.w = u.pt_inv_range2 * 0.5
+					uv_lo_x = meta.y + out_col.w
+					uv_hi_x = meta.y + meta.w - out_col.w
+					uv_lo_y = meta.z + out_col.w
+					uv_hi_y = meta.z + meta.w - out_col.w
+				end
+			end
+		end
+	elseif (u.mat_flags & 1024) ~= 0 then
 		out_col.x = fma(u.light_dir_int.x, v.wpx, u.light_dir_int.w)
 		out_col.x = fma(u.light_dir_int.y, v.wpy, out_col.x)
 		out_col.x = fma(u.light_dir_int.z, v.wpz, out_col.x)
@@ -1602,14 +1649,18 @@ export shader fragment standard_multilight_fs
 		if out_col.w <= 0.0 then out_col.w = 0.0009765625 end
 	end
 	if out_col.w > 0.0 then
+		local u0: f32 = clamp(out_col.x - out_col.w, uv_lo_x, uv_hi_x)
+		local u1: f32 = clamp(out_col.x + out_col.w, uv_lo_x, uv_hi_x)
+		local v0: f32 = clamp(out_col.y - out_col.w, uv_lo_y, uv_hi_y)
+		local v1: f32 = clamp(out_col.y + out_col.w, uv_lo_y, uv_hi_y)
 		sh = 0.0
-		local s0: f32x4 = sample2d(tex1, out_col.x - out_col.w, out_col.y - out_col.w)
+		local s0: f32x4 = sample2d(tex1, u0, v0)
 		if s0.x >= out_col.z then sh = sh + 0.25 end
-		local s1: f32x4 = sample2d(tex1, out_col.x + out_col.w, out_col.y - out_col.w)
+		local s1: f32x4 = sample2d(tex1, u1, v0)
 		if s1.x >= out_col.z then sh = sh + 0.25 end
-		local s2: f32x4 = sample2d(tex1, out_col.x - out_col.w, out_col.y + out_col.w)
+		local s2: f32x4 = sample2d(tex1, u0, v1)
 		if s2.x >= out_col.z then sh = sh + 0.25 end
-		local s3: f32x4 = sample2d(tex1, out_col.x + out_col.w, out_col.y + out_col.w)
+		local s3: f32x4 = sample2d(tex1, u1, v1)
 		if s3.x >= out_col.z then sh = sh + 0.25 end
 	end
 
@@ -1651,7 +1702,11 @@ export shader fragment standard_multilight_fs
 				out_col.w = out_col.w * r1.w
 				out_col.w = max(out_col.w, 0.0)
 				out_col.w = out_col.w * r0.w
-				if (u.mat_flags & 1024) == 0 then out_col.w = out_col.w * sh end
+				if (u.mat_flags & 2048) ~= 0 then
+					if params.w > 0.0 then out_col.w = out_col.w * sh end
+				elseif (u.mat_flags & 1024) == 0 then
+					out_col.w = out_col.w * sh
+				end
 			else
 				// Point / spot light (r0.xyz = pos, r0.w = intensity, r1.w = inv_range2)
 				r0.x = r0.x - v.wpx
@@ -1661,7 +1716,7 @@ export shader fragment standard_multilight_fs
 				out_col.w = fma(r0.y, r0.y, out_col.w)
 				out_col.w = fma(r0.z, r0.z, out_col.w)
 				if params.y >= 3.5 then
-					if params.w > 0.0 and (u.mat_flags & 1024) ~= 0 then r0.w = r0.w * sh end
+					if params.w > 0.0 and (u.mat_flags & 3072) == 1024 then r0.w = r0.w * sh end
 					local cone: f32x4 = sample2d(lights, lu, 0.625)
 					local cosine: f32 = r0.x * cone.x
 					cosine = fma(r0.y, cone.y, cosine)

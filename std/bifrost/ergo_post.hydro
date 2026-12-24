@@ -861,20 +861,108 @@ export function shadow_record_cascades(maps: *ShadowMap, count: u32, r: *three.R
 	return bt.OK
 end
 
-function _shadow_pass(sm: *ShadowMap, active: *ShadowMap, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
-	sm.last_draws = 0
+// Square grid dimension holding `count` cascade tiles: ceil(sqrt(count)), or 0 when count == 0.
+export function shadow_atlas_grid(count: u32): u32
+	if count == 0 then return 0 end
+	local grid = three.sqrt_f32(count as f32) as u64
+	if grid * grid < (count as u64) then grid = grid + 1 end
+	return grid as u32
+end
+
+// Row-major cascade atlas: the existing square ShadowMap is split into a ceil(sqrt(count))
+// grid; each tile renders one cascade with its own light camera and viewport/scissor.
+// Use independent passes: mid-pass viewport changes can lose tiles on native hardware.
+// The caller owns one writable, single-level 4 x count float texture per in-flight atlas.
+export function shadow_record_atlas(sm: *ShadowMap, slices: *const ShadowCascade, count: u32, metadata: *const bt.Texture, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	if sm == nil or slices == nil or count == 0 or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then return bt.ERR_INVALID end
+	if sm.dev == nil or sm.dev as u64 ~= ctx.cmd.dev or r.dev ~= sm.dev then return bt.ERR_INVALID end
+	if sm.r32f_tex.handle.gen == 0 or sm.d32f_tex.handle.gen == 0 or sm.shadow_pipe.gen == 0 then return bt.ERR_INVALID end
+	if metadata == nil or metadata.handle.gen == 0 or metadata.format ~= bt.FMT_RGBA32F or metadata.width ~= 4 or metadata.height ~= count or metadata.mip_levels ~= 1 then return bt.ERR_INVALID end
+	if metadata.gpu_va == 0 or (metadata.mem & (bt.MEM_UPLOAD | bt.MEM_GPU)) ~= (bt.MEM_UPLOAD | bt.MEM_GPU) then return bt.ERR_INVALID end
+	if metadata.cpu_va == 0 or metadata.pitch < 64 or ((metadata.cpu_va | (metadata.pitch as u64)) & 3) ~= 0 then return bt.ERR_INVALID end
+	if metadata.cpu_va > 0xFFFFFFFFFFFFFFFF - (metadata.pitch as u64) * (count as u64) then return bt.ERR_OVERFLOW end
+	local rows = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
+	if sm.dev.res_table ~= 0 then
+		local slot = bf.table_get(sm.dev.res_table as *const bt.ResTable, rows, bt.RES_TEXTURE)
+		if slot == nil or slot.cpu_va ~= metadata.cpu_va or slot.va ~= metadata.gpu_va or slot.w ~= 4 or slot.h ~= count or slot.size < (metadata.pitch as u64) * (count as u64) then return bt.ERR_INVALID end
+	end
+	local grid = shadow_atlas_grid(count)
+	if sm.size == 0 or sm.size % grid ~= 0 then return bt.ERR_INVALID end
+	if sm.r32f_tex.width ~= sm.size or sm.r32f_tex.height ~= sm.size or sm.d32f_tex.width ~= sm.size or sm.d32f_tex.height ~= sm.size then return bt.ERR_INVALID end
+	local tile = sm.size / grid
+	for i in 0 ..< count do
+		local casc = &slices[i as usize]
+		if _check_cascade(casc) ~= bt.OK or not _f32_finite(casc.split_near) or not _f32_finite(casc.split_far) or not (casc.split_far > casc.split_near) then return bt.ERR_INVALID end
+		if i ~= 0 and casc.split_near ~= slices[(i - 1) as usize].split_far then return bt.ERR_INVALID end
+	end
 
 	local cmd = ctx.cmd
+	local scale = 1.0 / (grid as f32)
+	three.Scene.update_world_matrices(scene)
+	sm.last_draws = 0
+	for i in 0 ..< count do
+		local casc = &slices[i as usize]
+		local x = (i % grid) * tile
+		local y = (i / grid) * tile
+		local load: u32 = bt.LOAD_KEEP
+		// Some drivers defer clears until the first draw.
+		if sm.last_draws == 0 then load = bt.LOAD_CLEAR end
+		local rc = _shadow_begin(sm, cmd, load)
+		if rc ~= bt.OK then return rc end
+		local vp: bt.Viewport = { x = x, y = y, w = tile, h = tile }
+		rc = bf.viewport(cmd, &vp)
+		if rc ~= bt.OK then
+			bf.end_pass(cmd)
+			return rc
+		end
+		local tile_rect: bt.Rect = { x = x as i32, y = y as i32, w = tile, h = tile }
+		rc = bf.scissor(cmd, &tile_rect)
+		if rc ~= bt.OK then
+			bf.end_pass(cmd)
+			return rc
+		end
+		rc = _shadow_draw_nodes(sm, &casc.light_cam, &casc.light_cam.vp, r, scene, ctx)
+		if rc ~= bt.OK then
+			bf.end_pass(cmd)
+			return rc
+		end
+		rc = bf.end_pass(cmd)
+		if rc ~= bt.OK then return rc end
+	end
+	local rc = bf.barrier(cmd, bt.BARRIER_GFX)
+	if rc == bt.OK then
+		// Publish only after all commands have been recorded successfully.
+		for i in 0 ..< count do
+			local casc = &slices[i as usize]
+			local dst = (metadata.cpu_va + (i as u64) * (metadata.pitch as u64)) as *f32x4
+			local src = (&casc.light_cam.vp.m[0]) as *const f32x4
+			dst[0] = src[0]
+			dst[1] = src[1]
+			dst[2] = src[2]
+			dst[3] = f32x4(casc.split_far, ((i % grid) as f32) * scale, ((i / grid) as f32) * scale, scale)
+		end
+		scene.cascade_count = count
+		if sm.last_draws == 0 then scene.cascade_count = 0 end
+		scene.atlas_size = sm.size
+		scene.cascade_near = slices[0].split_near
+		scene.cascade_atlas = (sm.r32f_tex.handle.id as u64) | ((sm.r32f_tex.handle.gen as u64) << 32)
+		scene.cascade_rows = rows
+		scene.spot_texel = 0.0
+	end
+	return rc
+end
+
+function _shadow_begin(sm: *ShadowMap, cmd: *bt.Cmd, load: u32): i32
 	local pass: bt.Pass = {
 		color_count = 1,
 		depth_tex   = sm.d32f_tex.handle,
-		depth_load  = bt.LOAD_CLEAR,
+		depth_load  = load,
 		depth_store = bt.STORE_KEEP,
 		clear_depth = 1.0,
 		..0
 	}
 	pass.color[0].tex     = sm.r32f_tex.handle
-	pass.color[0].load    = bt.LOAD_CLEAR
+	pass.color[0].load    = load
 	pass.color[0].store   = bt.STORE_KEEP
 	pass.color[0].clear_r = 1.0
 	pass.color[0].clear_g = 0.0
@@ -883,52 +971,26 @@ function _shadow_pass(sm: *ShadowMap, active: *ShadowMap, r: *three.Renderer, sc
 	pass.vp.w             = sm.size
 	pass.vp.h             = sm.size
 
-	local rc = bf.begin_pass(cmd, &pass)
+	return bf.begin_pass(cmd, &pass)
+end
+
+function _shadow_pass(sm: *ShadowMap, active: *ShadowMap, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	sm.last_draws = 0
+	local cmd = ctx.cmd
+	local rc = _shadow_begin(sm, cmd, bt.LOAD_CLEAR)
 	if rc ~= bt.OK then return rc end
 
-	for i in 0 ..< scene.node_bump do
-		local nd = &scene.nodes[i as usize]
-		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == three.NODE_MESH or nd.kind == three.NODE_INSTANCED) then
-			local is_inst = nd.instance_map_width ~= 0
-			if is_inst and (nd.mat.tex_table_va == 0 or nd.instance_count == 0) then
-				bf.end_pass(cmd)
-				return bt.ERR_INVALID
-			end
-			// Instances carry independent transforms: never cull them by the parent bound sphere.
-			if is_inst or nd.kind == three.NODE_INSTANCED or frustum_test_node_simd(&active.light_cam.frustum, nd) then
-				if r.ubo_cursor > r.ubo_slot_bytes or three.UBO_STRIDE > r.ubo_slot_bytes - r.ubo_cursor then
-					bf.end_pass(cmd)
-					return bt.ERR_OOM
-				end
-				local off = ctx.ubo_base + r.ubo_cursor
-				r.ubo_cursor = r.ubo_cursor + three.UBO_STRIDE
-				local ubo_cpu = (r.ubo_slab.cpu_va + off) as *three.DrawUniforms
-				ubo_cpu.model[12] = 0.0
-				local table_va: u64 = 0
-				if is_inst then
-					// Same slot 0 and width as standard_inst_vs: the node's RGBA32F instance texture
-					// (rows 0..2 = world-space 3x4 affine, v = 0.125/0.375/0.625) at nd.mat.tex_table_va.
-					// mvp is light_vp (no world_mat), mirroring standard_inst_vs's VP uniform convention.
-					local mvp_dst = (&ubo_cpu.mvp[0]) as *three.Mat4
-					mvp_dst.* = active.light_vp
-					ubo_cpu.model[0] = 1.0 / (nd.instance_map_width as f32)
-					ubo_cpu.model[12] = 1.0
-					table_va = nd.mat.tex_table_va
-				else
-					three.mat4_mul((&ubo_cpu.mvp[0]) as *three.Mat4, &active.light_vp, &nd.world_mat)
-				end
-				local ubo_va = r.ubo_slab.gpu_va + off
-				rc = bf.constants(cmd, 3, ubo_va as *const u8, 256)
-				if rc == bt.OK then
-					rc = three.draw_geometry(cmd, nd, &nd.geo, &sm.shadow_pipe, table_va)
-				end
-				if rc ~= bt.OK then
-					bf.end_pass(cmd)
-					return rc
-				end
-				sm.last_draws = sm.last_draws + 1
-			end
-		end
+	local target = (sm.r32f_tex.handle.id as u64) | ((sm.r32f_tex.handle.gen as u64) << 32)
+	if target == scene.cascade_atlas then
+		scene.cascade_atlas = 0
+		scene.cascade_count = 0
+		scene.atlas_size = 0
+		scene.cascade_rows = 0
+	end
+	rc = _shadow_draw_nodes(sm, &active.light_cam, &active.light_vp, r, scene, ctx)
+	if rc ~= bt.OK then
+		bf.end_pass(cmd)
+		return rc
 	end
 
 	rc = bf.end_pass(cmd)
@@ -939,6 +1001,48 @@ function _shadow_pass(sm: *ShadowMap, active: *ShadowMap, r: *three.Renderer, sc
 		scene.spot_texel = 1.0 / (sm.size as f32)
 	end
 	return rc
+end
+
+// Shadow-depth draw loop shared by the single-map and atlas passes. The caller owns the
+// pass: begin/end, viewport, scissor and the atlas clear.
+function _shadow_draw_nodes(sm: *ShadowMap, cam: *const three.Camera, light_vp: *const three.Mat4, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	local cmd = ctx.cmd
+	for i in 0 ..< scene.node_bump do
+		local nd = &scene.nodes[i as usize]
+		if nd.alive ~= 0 and nd.world_visible ~= 0 and (nd.kind == three.NODE_MESH or nd.kind == three.NODE_INSTANCED) then
+			local is_inst = nd.instance_map_width ~= 0
+			if is_inst and (nd.mat.tex_table_va == 0 or nd.instance_count == 0) then return bt.ERR_INVALID end
+			// Instances carry independent transforms: never cull them by the parent bound sphere.
+			if is_inst or nd.kind == three.NODE_INSTANCED or frustum_test_node_simd(&cam.frustum, nd) then
+				if r.ubo_cursor > r.ubo_slot_bytes or three.UBO_STRIDE > r.ubo_slot_bytes - r.ubo_cursor then return bt.ERR_OOM end
+				local off = ctx.ubo_base + r.ubo_cursor
+				r.ubo_cursor = r.ubo_cursor + three.UBO_STRIDE
+				local ubo_cpu = (r.ubo_slab.cpu_va + off) as *three.DrawUniforms
+				ubo_cpu.model[12] = 0.0
+				local table_va: u64 = 0
+				if is_inst then
+					// Same slot 0 and width as standard_inst_vs: the node's RGBA32F instance texture
+					// (rows 0..2 = world-space 3x4 affine, v = 0.125/0.375/0.625) at nd.mat.tex_table_va.
+					// mvp is light_vp (no world_mat), mirroring standard_inst_vs's VP uniform convention.
+					local mvp_dst = (&ubo_cpu.mvp[0]) as *three.Mat4
+					mvp_dst.* = light_vp.*
+					ubo_cpu.model[0] = 1.0 / (nd.instance_map_width as f32)
+					ubo_cpu.model[12] = 1.0
+					table_va = nd.mat.tex_table_va
+				else
+					three.mat4_mul((&ubo_cpu.mvp[0]) as *three.Mat4, light_vp, &nd.world_mat)
+				end
+				local ubo_va = r.ubo_slab.gpu_va + off
+				local rc = bf.constants(cmd, 3, ubo_va as *const u8, 256)
+				if rc == bt.OK then
+					rc = three.draw_geometry(cmd, nd, &nd.geo, &sm.shadow_pipe, table_va)
+				end
+				if rc ~= bt.OK then return rc end
+				sm.last_draws = sm.last_draws + 1
+			end
+		end
+	end
+	return bt.OK
 end
 
 export function shadow_destroy(sm: *ShadowMap): i32
@@ -1270,11 +1374,8 @@ export function shadow_fit_cascades(cam: *const three.Camera, desc: *const Shado
 	return bt.OK
 end
 
-export function shadow_apply_cascade(sm: *ShadowMap, cascade: *const ShadowCascade): i32
-	if sm == nil or cascade == nil then
-		return bt.ERR_INVALID
-	end
-	if cascade.light_cam.proj_kind ~= three.CAM_ORTHOGRAPHIC then return bt.ERR_INVALID end
+function _check_cascade(cascade: *const ShadowCascade): i32
+	if cascade.light_cam.proj_kind ~= three.CAM_ORTHOGRAPHIC or cascade.light_cam.reverse_z ~= 0 then return bt.ERR_INVALID end
 	if not _f32_finite(cascade.light_cam.near_z) or not _f32_finite(cascade.light_cam.far_z) then
 		return bt.ERR_INVALID
 	end
@@ -1286,6 +1387,11 @@ export function shadow_apply_cascade(sm: *ShadowMap, cascade: *const ShadowCasca
 			return bt.ERR_INVALID
 		end
 	end
+	return bt.OK
+end
+
+export function shadow_apply_cascade(sm: *ShadowMap, cascade: *const ShadowCascade): i32
+	if sm == nil or cascade == nil or _check_cascade(cascade) ~= bt.OK then return bt.ERR_INVALID end
 	sm.light_cam  = cascade.light_cam
 	sm.light_vp   = cascade.light_cam.vp
 	return bt.OK

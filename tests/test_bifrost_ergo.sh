@@ -343,6 +343,7 @@ import "std/bifrost/ergo_assets.asm" as ast
 export struct ErgoShaders
 	std_vs:       bt.Program
 	std_fs:       bt.Program
+	forward_fs:   bt.Program
 	basic_vs:     bt.Program
 	basic_fs:     bt.Program
 	inst_vs:      bt.Program
@@ -1807,6 +1808,11 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	st.gd.color_fmt[0] = bt.FMT_RGBA16F
 	if bf.new_gfx(&st.dev, &st.gd, &std_pipe) ~= bt.OK then out.err_code = 104; return 104 end
 
+	local forward_pipe: bt.Handle
+	st.gd.fs = sh.forward_fs
+	st.gd.color_fmt[0] = bt.FMT_BGRA8
+	if bf.new_gfx(&st.dev, &st.gd, &forward_pipe) ~= bt.OK then return 371 end
+
 	local inst_pipe: bt.Handle
 	st.gd = {
 		vs = sh.inst_vs, fs = sh.std_fs,
@@ -1937,7 +1943,7 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	// ---- 4. ShadowMap (128x128 FMT_R32F + FMT_D32F) ----
 	local smcfg: post.ShadowConfig = { dev = &st.dev, shadow_pipe = shadow_pipe, size = 128, ortho_half = 5.0, near_z = 0.1, far_z = 25.0 }
 	if post.shadow_init(&st.smap, &smcfg) ~= bt.OK then out.err_code = 118; return 118 end
-	local ldir: sc.Vec3 = { x = -0.3, y = -1.0, z = -0.4 }
+	local ldir: sc.Vec3 = { x = 0.0, y = 0.0, z = -1.0 }
 	local lctr: sc.Vec3 = { x = 0.0, y = 0.0, z = -3.0 }
 	post.shadow_update_directional(&st.smap, &ldir, &lctr)
 
@@ -2042,23 +2048,87 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	}
 	ui2d.glyph_sdf(&st.uib, &sdf_g)
 
-	// ---- 8. Record ENTIRE Multi-Pass Ergo Pipeline into ONE bt.Cmd! ----
+	// ---- 8. Verify atlas reception, then profile the regular multipass command. ----
 	st.dctx = {
 		lb = &st.lb, pb = &st.pb, cam = &st.cam,
 	}
-	st.renderer:set_custom_pass(custom_debug_cb, (&st.dctx) as u64)
-
 	local hdr_rt: sc.RenderTargetDesc
 	post.post_hdr_target(&st.pchain, &hdr_rt)
 	hdr_rt.depth_tex = rt_depth.handle
+	local probe_rt: sc.RenderTargetDesc = { color_tex = rt_ldr.handle, depth_tex = rt_depth.handle, vp_w = 256, vp_h = 256, clear_flags = sc.CLEAR_COLOR | sc.CLEAR_DEPTH, ..0 }
+	if st.renderer:begin_offscreen(&st.cmd, &probe_rt, &st.fctx) ~= bt.OK then out.err_code = 126; return 126 end
 
-	if st.renderer:begin_offscreen(&st.cmd, &hdr_rt, &st.fctx) ~= bt.OK then out.err_code = 126; return 126 end
-
-	if dbg.profiler_mark(&st.prof, &st.cmd, 0) < 0 then out.err_code = 127; return 127 end
 	if post.culler_record(&st.culler, &st.cmd, &st.cam, 10) ~= bt.OK then out.err_code = 128; return 128 end
-	if post.shadow_record(&st.smap, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then out.err_code = 129; return 129 end
+	// Three identical projections must occupy three disjoint tiles, with the fourth clear.
+	local slices: [3]post.ShadowCascade
+	for i in 0 ..< 3 do
+		slices[i] = { light_cam = st.smap.light_cam, split_near = i as f32, split_far = (i as f32) + 1.0, ..0 }
+	end
+	local meta: bt.Texture
+	local td_meta: bt.TextureDesc = { width = 4, height = 3, format = bt.FMT_RGBA32F, mem = bt.MEM_GPU | bt.MEM_UPLOAD, ..0 }
+	if bf.new_texture(&st.dev, &td_meta, &meta) ~= bt.OK then return 360 end
+	if post.shadow_atlas_grid(0xFFFFFFFF) ~= 65536 then return 361 end
+	slices[1].split_far = 1.0
+	if post.shadow_record_atlas(&st.smap, &slices[0], 3, &meta, &st.renderer, &st.scene, &st.fctx) ~= bt.ERR_INVALID then return 362 end
+	slices[1].split_far = 2.0
+	local stale = meta
+	stale.handle.gen = stale.handle.gen + 1
+	if post.shadow_record_atlas(&st.smap, &slices[0], 3, &stale, &st.renderer, &st.scene, &st.fctx) ~= bt.ERR_INVALID then return 384 end
+	slices[0].light_cam.reverse_z = 1
+	if post.shadow_record_atlas(&st.smap, &slices[0], 3, &meta, &st.renderer, &st.scene, &st.fctx) ~= bt.ERR_INVALID then return 385 end
+	slices[0].light_cam.reverse_z = 0
+	if post.shadow_record_atlas(&st.smap, &slices[0], 3, &meta, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 363 end
+	local row = (meta.cpu_va + 2 * (meta.pitch as u64)) as *const f32
+	if row[11] ~= st.smap.light_vp.m[11] or row[12] ~= 3.0 or row[13] ~= 0.0 or row[14] ~= 0.5 or row[15] ~= 0.5 then return 364 end
 
-	// Read back ShadowMap R32F into shadow_rb in the same cmd buffer (wait for GFX EOP before CP_DMA copy)
+	if st.smap.last_draws ~= 3 then return 370 end
+
+	// Put one receiver behind the caster and a control beside it, both in split 2.
+	local light_map: bt.Texture
+	local td_light: bt.TextureDesc = { width = 1, height = 4, format = bt.FMT_RGBA32F, mem = bt.MEM_GPU | bt.MEM_UPLOAD, ..0 }
+	if bf.new_texture(&st.dev, &td_light, &light_map) ~= bt.OK then return 372 end
+	local key = &st.scene.lights[0]
+	local saved_key = key.*
+	key.x = 0.0
+	key.y = 0.0
+	key.z = -1.0
+	key.cast_shadow = 1
+	local texels: [16]f32
+	local status, width = sc.scene_pack_lights_tex(&st.scene, &texels[0], 1)
+	if status ~= bt.OK or width ~= 1 then return 373 end
+	local upload: bt.TexMipUpload = { src_ptr = (&texels[0]) as u64, src_pitch = 16, ..0 }
+	if bf.upload_tex_mip(&st.dev, &light_map, &upload) ~= bt.OK then return 374 end
+	local maps: sc.ForwardMaps = { lights = &light_map, shadow = &st.smap.r32f_tex, cascades = &meta, ..0 }
+	local table: bt.Buffer
+	bf.slice_buffer(&aux_slab, 393216, 4096, &table)
+	local white: sc.Material
+	sc.material_standard(0xFFFFFF, 0.5, 0.0, &white)
+	white.pipeline = forward_pipe
+	local control = st.scene:add_mesh(&geo_box, &white)
+	st.scene:set_position(control, 1.0, 0.0, -4.0)
+	local caster = &nodes_p[(ind_h & 0xFFFFFFFF) as usize]
+	local saved_caster = caster.*
+	caster.mat = white
+	st.scene:set_position(ind_h, 0.0, 0.0, -4.0)
+	if st.scene:bind_forward(ind_h, &st.dev, &table, &maps) ~= bt.OK then return 375 end
+	if st.scene:bind_forward(control, &st.dev, &table, &maps) ~= bt.OK then return 376 end
+	local probe: sc.Camera = { ..0 }
+	probe:orthographic(2.0, 2.0, 0.1, 10.0)
+	probe:set_position(0.0, 0.0, -1.25)
+	probe:look_at(0.0, 0.0, -4.0)
+	if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 377 end
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 378 end
+	if st.renderer:end_offscreen(&st.fctx, &st.fence) ~= bt.OK then return 379 end
+	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 380 end
+	local pixels = (rt_ldr.cpu_va + 128 * (rt_ldr.pitch as u64)) as *const u32
+	if (pixels[128] & 255) < 20 or (pixels[128] & 255) > 80 or (pixels[192] & 255) < 140 then return 381 end
+	st.scene:remove(control)
+	caster.* = saved_caster
+	key.* = saved_key
+	st.renderer:set_custom_pass(custom_debug_cb, (&st.dctx) as u64)
+	if st.renderer:begin_offscreen(&st.cmd, &hdr_rt, &st.fctx) ~= bt.OK then return 382 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 0) < 0 then out.err_code = 127; return 127 end
+	if post.culler_record(&st.culler, &st.cmd, &st.cam, 10) ~= bt.OK then return 383 end
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 130; return 130 end
 	local cpy: bt.Copy = {
 		src_va = st.smap.r32f_tex.gpu_va, dst_va = shadow_rb.gpu_va,
@@ -2082,7 +2152,7 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	if st.scene:set_position(box_node, 1000.0, 0.0, 0.0) ~= bt.OK then return 337 end
 	if bf.barrier(&st.cmd, bt.BARRIER_GFX) ~= bt.OK then return 331 end
 	if post.shadow_record_cascades(&st.smap, 1, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 346 end
-	if st.scene.spot_texel ~= 0.0 or st.smap.last_draws == 0 then return 347 end
+	if st.scene.spot_texel ~= 0.0 or st.smap.last_draws == 0 or st.scene.cascade_count ~= 0 then return 347 end
 	if post.shadow_record(&st.smap, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 332 end
 	if st.scene.spot_texel ~= 0.0078125 or st.scene.spot_vp.m[14] ~= -1.0 then return 338 end
 	if st.smap.light_cam.custom_view ~= 0 then return 343 end
@@ -2121,6 +2191,21 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 			sh_lit = sh_lit + 1
 		end
 	end
+	local hits: [3]u32
+	for t in 0 ..< 3 do hits[t] = 0 end
+	for y in 0 ..< 64 do
+		for x in 0 ..< 64 do
+			local p = (y * 128 + x) as usize
+			if sh_f[p + 8256] ~= 1.0 then return 365 end
+			if sh_f[p] < 0.999 then hits[0] = hits[0] + 1 end
+			if sh_f[p + 64] < 0.999 then hits[1] = hits[1] + 1 end
+			if sh_f[p + 8192] < 0.999 then hits[2] = hits[2] + 1 end
+		end
+	end
+	if hits[0] == 0 or hits[0] ~= hits[1] or hits[1] ~= hits[2] then return 366 end
+	bf.free_texture(&st.dev, &meta)
+	bf.free_texture(&st.dev, &light_map)
+	bf.free_pipeline(&st.dev, ui2d.pack_handle(forward_pipe.id, forward_pipe.gen))
 	out.shadow_lit_px = sh_lit
 	// Center ray hits the radius-0.55 sphere at a distance between 2.45 and 3.55.
 	local projected = spot_rb.cpu_va as *const f32
@@ -2673,6 +2758,15 @@ _start:
 			movi @t0, k_std_fs.CONSTVEC4S
 			mem32[stack + frame.shs + rt.ErgoShaders.std_fs + bt.Program.const_vec4s] = t0:32
 
+			addr.near @t0, k_forward_fs
+			mem64[stack + frame.shs + rt.ErgoShaders.forward_fs + bt.Program.code_ptr] = t0
+			movi @t0, k_forward_fs.SIZE
+			mem64[stack + frame.shs + rt.ErgoShaders.forward_fs + bt.Program.code_bytes] = t0
+			movi @t0, k_forward_fs.FULLREGS
+			mem32[stack + frame.shs + rt.ErgoShaders.forward_fs + bt.Program.full_regs] = t0:32
+			movi @t0, k_forward_fs.CONSTVEC4S
+			mem32[stack + frame.shs + rt.ErgoShaders.forward_fs + bt.Program.const_vec4s] = t0:32
+
 			addr.near @t0, k_basic_vs
 			mem64[stack + frame.shs + rt.ErgoShaders.basic_vs + bt.Program.code_ptr] = t0
 			movi @t0, k_basic_vs.SIZE
@@ -2859,6 +2953,8 @@ align 256
 k_std_vs:    emit sh.standard_vs as amd_rdna2
 align 256
 k_std_fs:    emit sh.standard_fs as amd_rdna2
+align 256
+k_forward_fs: emit sh.standard_multilight_fs as amd_rdna2
 align 256
 k_basic_vs:  emit sh.basic_vs as amd_rdna2
 align 256

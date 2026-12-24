@@ -1891,7 +1891,7 @@ contract _hydro_cb_190
 					t0 = mem64[r_s5]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s8
-					t1 = 400
+					t1 = 424
 					t0 *= t1
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
@@ -1972,7 +1972,7 @@ contract _hydro_cb_190
 					t0 = mem64[r_s5]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s8
-					t1 = 400
+					t1 = 424
 					t0 *= t1
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
@@ -27309,7 +27309,7 @@ contract _hydro_cb_190
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=fc5381a8f6d4af31cb058f7b05b19029fa3a888fd6664b683420e8c8e487ba63
 		// @hydro-input kind=hydro path=std/bifrost/ergo_anim.hydro ver=1.0.0 blake3=62ca89c8eb91d0daa330593f08333212618263b2885c6ff571645e46d0cdd3c2
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=bf7074b09a17434b2f31e3ceb54196a751813bdc10fb8c49356b6f9f38801ef2
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=e6b1e80c4246060d4295ac54f7549049539bec94d55de1e5083d310ae6c5bc52
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8b0ed6cc59df79cbbd3b732003ee5c3b5b277686b6e826f30b88ab3661fb1b14
 		// @hydro-provenance-end
