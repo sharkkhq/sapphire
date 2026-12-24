@@ -26,6 +26,24 @@ if [ "$(wc -c < "$TMP/imp_st_amd.bin")" -ne 0 ] || [ "$(wc -c < "$TMP/imp_st_sim
 fi
 echo "PASS: static.asm 0-byte import verified for --gpu amd_rdna2 and --gpu shader_ir."
 
+# Compare the published operation subset with the flags consumed by discovery and open.
+python3 - "$ROOT" > "$TMP/features.asm" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+matrix = json.loads((root / 'docs/bifrost-capabilities.json').read_text())
+print('import "std/bifrost/drivers/features.asm" as features')
+print('import "std/bifrost/types.asm" as bt')
+mask = ' | '.join('bt.CAP_' + key for key in matrix['operations'])
+for name, driver in matrix['drivers'].items():
+    if not (root / driver['test']).is_file() or set(driver['flags']) - matrix['operations'].keys():
+        raise SystemExit(f'Invalid evidence or operation in {name}')
+    expected = ' | '.join('bt.CAP_' + key for key in driver['flags']) or '0'
+    print(f'assert (features.{name} & ({mask})) == ({expected})')
+PY
+for abi in sysv_x64 aapcs64 win64_a64 darwin_a64; do
+	"$KY" build --target "$abi" "$TMP/features.asm" -o "$TMP/features.bin"
+done
+
 # Force every alias to resolve and link, not just the subset called by the live test.
 awk '/^struct DriverOps,/ { ops=1; next } ops && /^end/ { exit }
      ops { sub(/:/,"",$1); print "qword bfs." $1 }' "$ROOT/std/bifrost/types.asm" > "$TMP/verbs.asm"

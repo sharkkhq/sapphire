@@ -6,6 +6,7 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
+import "features.asm" as features
 import "std/bifrost/core.asm" as core
 import "std/gpu/shader_ir.asm" as shir
 
@@ -1244,7 +1245,7 @@ if_abi darwin
 			mem32[out + bt.Caps.vendor_id] = t0:32
 			t0 = 0
 			mem32[out + bt.Caps.device_id] = t0:32
-			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.GFX | bt.CapFlags.HDR16F | bt.CAP_DRAW_INDIRECT | bt.CapFlags.TIMESTAMPS | bt.CapFlags.BCN | bt.CapFlags.ASTC
+			movi @t0, features.METAL
 			mem32[out + bt.Caps.flags] = t0:32
 			t0 = 0
 			mem64[out + bt.Caps.vram_bytes] = t0

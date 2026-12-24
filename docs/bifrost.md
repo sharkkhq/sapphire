@@ -124,6 +124,8 @@ The last row is a single instrumented frame per launch, not sustained throughput
 
 Sample a mip range without copying the texture by setting `TexBinding.first_mip` and `mip_count` before `write_tex_table`. Count zero means through the last allocated mip. **ABI change:** `TexBinding` grew from 16 to 24 bytes. Zero both new fields for whole textures. Invalid ranges return `ERR_INVALID`; partial ranges require `CAP_MIP_VIEWS` (CPU and AMD), otherwise `ERR_UNSUPPORTED`. This does not enable render-to-mip. [Live sampling test](../tests/test_bifrost_mip_live.sh) checks both LOD clamps.
 
+The [machine-readable driver matrix](bifrost-capabilities.json) tracks selected Core operations, Hydro/Ergo integration and the kind of evidence available per driver. Its flags are checked against `drivers/features.asm`; they describe driver implementation, not unexposed silicon features or a claim of live verification for every operation.
+
 Use `format_usage` for each required operation, not just the compression family. Check `CAP_INDEXED` before indexed geometry, `CAP_DRAW_INDIRECT` for lists and `CAP_DISPATCH_INDIRECT` for compute grids. Only `CAP_DEVICE_DRAW_COUNT` permits a preceding GPU pass to generate the count and records in the same stream. Use the compute-to-indirect barrier. Host replay requires readable, synchronized arguments. CPU indirect arguments and counts must be in live mapped slabs.
 
 | Driver | Indexed | Indirect draw | Indirect dispatch | Evidence |

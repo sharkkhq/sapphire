@@ -7,6 +7,7 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
+import "features.asm" as features
 import "std/bifrost/core.asm" as core
 
 // Canonical ASLR-independent virtual GPU VA base (never hashes raw host pointers)
@@ -875,7 +876,7 @@ caps:
 		mem32[out + bt.Caps.vendor_id] = t0:32
 		t0 = 1
 		mem32[out + bt.Caps.device_id] = t0:32
-		movi @t0, bt.CAP_INDEXED | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.TIMESTAMPS | bt.CapFlags.SW_EXEC
+		movi @t0, features.SIM
 		mem32[out + bt.Caps.flags] = t0:32
 		t0 = mem64[t1 + SimState.vram_cap]
 		mem64[out + bt.Caps.vram_bytes] = t0

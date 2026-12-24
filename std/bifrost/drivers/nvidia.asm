@@ -7,6 +7,7 @@ module_version 1, 0, 0
 import "std/gpu/types.asm" as gt
 import "std/gpu/shader_ir.asm" as shir
 import "std/bifrost/types.asm" as bt
+import "features.asm" as features
 import "std/bifrost/core.asm" as core
 import "gpu_ops.asm" as br
 
@@ -255,7 +256,7 @@ if_abi linux
 				mem32[out + br.BridgeCfg.info_offset] = t0:32
 				t0 = 1
 				mem32[out + br.BridgeCfg.poll_takes_dev] = t0:32
-				movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.DISCRETE | bt.CapFlags.GFX
+				movi @t0, features.NVIDIA
 				mem32[out + br.BridgeCfg.flags] = t0:32
 				t0 = 2
 				mem32[out + br.BridgeCfg.max_mrts] = t0:32

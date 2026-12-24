@@ -6,6 +6,7 @@ module_version 1, 0, 0
 
 import "std/gpu/types.asm" as gt
 import "std/bifrost/types.asm" as bt
+import "features.asm" as features
 import "std/bifrost/core.asm" as core
 import "gpu_ops.asm" as br
 
@@ -31,12 +32,6 @@ elseif_abi win64_a64
 	import "std/gpu/adreno/cmd.asm" as acmd
 	import "std/gpu/adreno/gfx.asm" as agfx
 	import "std/gpu/backend/adreno_win32.asm" as be
-end
-
-if_abi aapcs64
-	CAP_FLAGS = bt.CAP_INDEXED | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC | bt.CapFlags.HOST_WC
-else
-	CAP_FLAGS = bt.CAP_INDEXED | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN | bt.CapFlags.ASTC
 end
 
 // Adreno A7xx Graphics Pipeline Record (64 bytes; stored inside gt.GpuPipeline[88] slot)
@@ -477,7 +472,7 @@ if_arch aarch64
 					mem32[out + br.BridgeCfg.info_offset] = t0:32
 					t0 = 0
 					mem32[out + br.BridgeCfg.poll_takes_dev] = t0:32
-					movi @t0, CAP_FLAGS
+					movi @t0, features.ADRENO
 					mem32[out + br.BridgeCfg.flags] = t0:32
 					a0 = out
 					a0 += br.BridgeCfg.gops
