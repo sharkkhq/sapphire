@@ -405,6 +405,8 @@ export struct Scene
 	spot_texel: f32
 	spot_vp: Mat4
 	spot_target: u64
+	spot_rows: u64
+	spot_count: u32
 	cascade_count: u32
 	atlas_size: u32
 	cascade_near: f32
@@ -2099,6 +2101,8 @@ export function Scene.init(self: *Scene, nodes_ptr: *SceneNode, node_cap: u32, l
 	self.occluder_count = 0
 	self.spot_texel = 0.0
 	self.spot_target = 0
+	self.spot_rows = 0
+	self.spot_count = 0
 	self.cascade_count = 0
 	self.atlas_size = 0
 	self.cascade_atlas = 0
@@ -2516,6 +2520,13 @@ export function Scene.add_point_light(self: *Scene, px: f32, py: f32, pz: f32, c
 	return bt.OK
 end
 
+function _invalidate_spots(scene: *Scene)
+	scene.spot_target = 0
+	scene.spot_texel = 0.0
+	scene.spot_rows = 0
+	scene.spot_count = 0
+end
+
 export function Scene.add_spot_light(self: *Scene, desc: *const SpotLightDesc): i32
 	if self == nil or desc == nil or self.lights == nil then
 		return bt.ERR_INVALID
@@ -2525,11 +2536,7 @@ export function Scene.add_spot_light(self: *Scene, desc: *const SpotLightDesc): 
 	end
 	if not (desc.outer_cos >= -1.0 and desc.inner_cos <= 1.0 and desc.inner_cos >= desc.outer_cos) then return bt.ERR_INVALID end
 	if desc.cast_shadow ~= 0 then
-		if not (desc.outer_cos > 0.0 and desc.outer_cos < 1.0 and desc.range >= 0.0) then return bt.ERR_INVALID end
-		for i in 0 ..< self.light_count do
-			local owner = &self.lights[i as usize]
-			if owner.enabled ~= 0 and owner.kind == LIGHT_SPOT and owner.cast_shadow ~= 0 then return bt.ERR_UNSUPPORTED end
-		end
+		if not (desc.outer_cos > 0.0 and desc.outer_cos < 1.0 and desc.range >= 0.0 and desc.range - desc.range == 0.0) then return bt.ERR_INVALID end
 	end
 	local dx = desc.dir.x
 	local dy = desc.dir.y
@@ -2564,8 +2571,7 @@ export function Scene.add_spot_light(self: *Scene, desc: *const SpotLightDesc): 
 		..0
 	}
 	if desc.cast_shadow ~= 0 then
-		self.spot_target = 0
-		self.spot_texel = 0.0
+		_invalidate_spots(self)
 	end
 	self.light_count = self.light_count + 1
 	return bt.OK
@@ -2594,23 +2600,28 @@ export function Scene.set_light_range(self: *Scene, light_idx: u32, range: f32):
 	if self == nil or self.lights == nil or light_idx >= self.light_count then
 		return bt.ERR_INVALID
 	end
-	self.lights[light_idx as usize].range = range
+	local light = &self.lights[light_idx as usize]
+	if light.kind == LIGHT_SPOT and light.cast_shadow ~= 0 and range ~= light.range then
+		if not (range >= 0.0 and range - range == 0.0) then return bt.ERR_INVALID end
+		if light.enabled ~= 0 then _invalidate_spots(self) end
+	end
+	light.range = range
 	return bt.OK
 end
 
 // Tight RGBA32F rows: position/intensity, color/range, direction/outer cosine,
-// inner cosine/kind. Upload the returned width, not the storage capacity.
+// inner cosine/kind/ambient/one-based shadow owner. Upload the returned width, not the storage capacity.
 export function scene_pack_lights_tex(scene: *const Scene, dst: *f32, capacity: u32): (i32, u32)
 	if scene == nil or dst == nil then return bt.ERR_INVALID, 0 end
 	local width: u32 = 0
-	local has_spot = false
+	local spots: u32 = 0
 	local has_directional = false
 	for i in 0 ..< scene.light_count do
 		local light = &scene.lights[i as usize]
 		if light.enabled == 0 then continue end
 		if light.cast_shadow ~= 0 then
-			if light.kind == LIGHT_SPOT and not has_spot then
-				has_spot = true
+			if light.kind == LIGHT_SPOT then
+				spots = spots + 1
 			elseif light.kind == LIGHT_DIR and not has_directional then
 				has_directional = true
 			else
@@ -2619,8 +2630,10 @@ export function scene_pack_lights_tex(scene: *const Scene, dst: *f32, capacity: 
 		end
 		width = width + 1
 	end
-	if width > capacity then return bt.ERR_OVERFLOW, width end
+	// Every one-based owner index must round-trip through the RGBA32F table.
+	if width > capacity or spots > 16777216 then return bt.ERR_OVERFLOW, width end
 	local stride = (width as usize) * 4
+	local spot_index: u32 = 0
 	local col: usize = 0
 	for i in 0 ..< scene.light_count do
 		local lt = &scene.lights[i as usize]
@@ -2644,7 +2657,12 @@ export function scene_pack_lights_tex(scene: *const Scene, dst: *f32, capacity: 
 		dst[row] = lt.inner_cos
 		dst[row + 1] = lt.kind as f32
 		dst[row + 2] = scene.ambient
-		dst[row + 3] = lt.cast_shadow as f32
+		if lt.kind == LIGHT_SPOT and lt.cast_shadow ~= 0 then
+			spot_index = spot_index + 1
+			dst[row + 3] = spot_index as f32
+		else
+			dst[row + 3] = lt.cast_shadow as f32
+		end
 		col = col + 4
 	end
 	return bt.OK, width
@@ -3838,7 +3856,7 @@ export function Renderer.record_scene(self: *Renderer, scene: *Scene, cam: *Came
 				elseif (nd.mat.flags & MAT_FLG_SHADOW_MAP) ~= 0 then
 					local stale = nd.shadow_table ~= 0 and nd.mat.tex_table_va ~= nd.shadow_table
 					if tail.spot_scene ~= nil then
-						stale = stale or scene.spot_texel <= 0.0 or (nd.shadow_table ~= 0 and nd.shadow_target ~= scene.spot_target)
+						stale = stale or scene.spot_rows ~= 0 or scene.spot_texel <= 0.0 or (nd.shadow_table ~= 0 and nd.shadow_target ~= scene.spot_target)
 						if check_spot and scene.spot_target ~= 0 then
 							stale = stale or bf.table_get(resources, scene.spot_target, bt.RES_TEXTURE) == nil
 							check_spot = false

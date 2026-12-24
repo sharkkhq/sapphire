@@ -377,6 +377,7 @@ export struct ErgoReport
 	cull_shadow_ns: u64
 	main_ns: u64
 	cluster_ns: u64
+	spots_ns: u64
 	post_ns: u64
 	ui_ns: u64
 	culled_count:   u32
@@ -2167,7 +2168,7 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	local cu = (aux_slab.cpu_va + 397312) as *clusters.Uniforms
 	if clusters.fill_uniforms(cu, &cfg, 2, st.scene.ambient, &white, &probe) ~= bt.OK then return 400 end
 	if clusters.set_light_count(cu, 2) ~= bt.OK then return 401 end
-	local cm: clusters.Maps = { indices = &indices, grid = &grid, lights = &lighting, shadow = &projector.r32f_tex, atlas = &st.smap.r32f_tex, cascades = &meta }
+	local cm: clusters.Maps = { indices = &indices, grid = &grid, lights = &lighting, shadow = &projector.r32f_tex, atlas = &st.smap.r32f_tex, cascades = &meta, ..0 }
 	if clusters.bind_maps(&st.dev, &table, &cm) ~= bt.OK then return 402 end
 	if clusters.set_shadow(cu, &st.scene, &cm) ~= bt.OK then return 403 end
 	white.pipeline = cluster_pipe
@@ -2187,6 +2188,46 @@ export function run_ergo_amd_live(args: *const ErgoRunArgs, out: *ErgoReport): i
 	out.cluster_ns = dbg.profiler_delta_ns(&st.prof, 0, 1)
 	if out.cluster_ns == 0 then return 411 end
 	dbg.profiler_reset(&st.prof)
+	// Keep the fenced two-column table, replacing the directional key with a second projector.
+	key.enabled = 0
+	lamp.pos.x = 1.4
+	lamp.color_hex = 0x00ff00
+	if st.scene:add_spot_light(&lamp) ~= bt.OK then return 415 end
+	local spot_rows: bt.Texture
+	td_light.width = 5
+	td_light.height = 2
+	if bf.new_texture(&st.dev, &td_light, &spot_rows) ~= bt.OK then return 416 end
+	local pair_rc, pair_width = sc.scene_pack_lights_tex(&st.scene, &both[0], 2)
+	if pair_rc ~= bt.OK or pair_width ~= 2 or both[31] ~= 2.0 then return 417 end
+	upload.src_ptr = (&both[0]) as u64
+	upload.src_pitch = 32
+	if bf.upload_tex_mip(&st.dev, &lighting, &upload) ~= bt.OK then return 418 end
+	if st.renderer:begin_offscreen(&st.cmd, &probe_rt, &st.fctx) ~= bt.OK then return 419 end
+	if post.shadow_record(&projector, &st.renderer, &st.scene, &st.fctx) ~= bt.ERR_UNSUPPORTED then return 420 end
+	if post.shadow_record_spots(&projector, &meta, &st.renderer, &st.scene, &st.fctx) ~= bt.ERR_INVALID then return 421 end
+	// A shadow-only box blocks the axial red projector but not the offset green one.
+	st.scene:set_position(control, 0.0, 0.0, -2.0)
+	if post.shadow_record_spots(&projector, &spot_rows, &st.renderer, &st.scene, &st.fctx) ~= bt.OK then return 422 end
+	if st.scene.spot_count ~= 2 or st.scene.cascade_count ~= 3 then return 423 end
+	local second_row = (spot_rows.cpu_va + (spot_rows.pitch as u64)) as *const f32
+	if second_row[3] == 0.0 or second_row[16] ~= 0.5 or second_row[17] ~= 0.0 or second_row[18] ~= 0.5 then return 424 end
+	st.scene:set_position(control, 1.0, 0.0, -4.0)
+	cm.spots = &spot_rows
+	cm.atlas = nil
+	cm.cascades = nil
+	if clusters.bind_maps(&st.dev, &table, &cm) ~= bt.OK then return 425 end
+	if clusters.set_shadow(cu, &st.scene, &cm) ~= bt.OK then return 426 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 0 then return 427 end
+	if st.renderer:record_scene(&st.scene, &probe, &st.fctx) ~= bt.OK then return 428 end
+	if dbg.profiler_mark(&st.prof, &st.cmd, 1) ~= 1 then return 429 end
+	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then return 430 end
+	if st.renderer:end_offscreen(&st.fctx, &st.fence) ~= bt.OK then return 431 end
+	if bf.wait(&st.dev, &st.fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 432 end
+	if ((pixels[128] >> 16) & 255) ~= (pixels[128] & 255) or ((pixels[128] >> 8) & 255) <= (pixels[128] & 255) + 20 then return 433 end
+	out.spots_ns = dbg.profiler_delta_ns(&st.prof, 0, 1)
+	if out.spots_ns == 0 then return 434 end
+	dbg.profiler_reset(&st.prof)
+	bf.free_texture(&st.dev, &spot_rows)
 	st.scene.light_count = 1
 	bf.free_texture(&st.dev, &lighting)
 	bf.free_texture(&st.dev, &indices)
@@ -2999,6 +3040,10 @@ _start:
 			a1 = 11
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.cluster_ns]
 			invoke _print_kv_dec
+			addr.near @a0, msg_spots_time
+			a1 = 9
+			a2 = mem64[stack + frame.rep + rt.ErgoReport.spots_ns]
+			invoke _print_kv_dec
 			addr.near @a0, msg_main_time
 			a1 = 8
 			a2 = mem64[stack + frame.rep + rt.ErgoReport.main_ns]
@@ -3091,6 +3136,7 @@ msg_inst: byte "INST_LIT_PX="
 msg_sdf:  byte "SDF_LIT_PX="
 msg_cull_shadow_time: byte "CULL_SHADOW_NS="
 msg_cluster_time: byte "CLUSTER_NS="
+msg_spots_time: byte "SPOTS_NS="
 msg_main_time: byte "MAIN_NS="
 msg_post_time: byte "POST_NS="
 msg_ui_time: byte "UI_NS="

@@ -383,7 +383,6 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	}
 	spot.cast_shadow = 1
 	if scene:add_spot_light(&spot) ~= bt.OK then return 95, 0 end
-	if scene:add_spot_light(&spot) ~= bt.ERR_UNSUPPORTED then return 102, 0 end
 	spot.cast_shadow = 0
 	spot.inner_cos = 0.4
 	if scene:add_spot_light(&spot) ~= bt.ERR_INVALID then return 96, 0 end
@@ -435,7 +434,24 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	local duplicate, _ = three.scene_pack_lights_tex(&scene, &texels[0], 3)
 	if duplicate ~= bt.ERR_UNSUPPORTED then return 118, 0 end
 	scene.lights[2].kind = saved_kind
+	spot.inner_cos = 0.9
+	spot.cast_shadow = 1
+	if scene:add_spot_light(&spot) ~= bt.OK then return 102, 0 end
+	local multi, cols = three.scene_pack_lights_tex(&scene, &texels[0], 3)
+	if multi ~= bt.OK or cols ~= 3 or texels[43] ~= 1.0 or texels[47] ~= 2.0 then return 123, 0 end
+	scene.spot_target = scene.cascade_atlas
+	scene.spot_rows = scene.cascade_rows
+	scene.spot_count = 2
+	scene.spot_texel = 0.25
+	receiver.cascade_rows = 0
+	if renderer:render(&scene, &cam) ~= bt.ERR_INVALID then return 125, 0 end
+	receiver.cascade_rows = scene.cascade_rows
+	if scene:set_light_range(3, -1.0) ~= bt.ERR_INVALID or scene.spot_count ~= 2 then return 126, 0 end
+	if scene:set_light_range(3, 3.0) ~= bt.OK or scene.spot_target ~= 0 or scene.spot_rows ~= 0 then return 127, 0 end
 	scene.lights[2].enabled = 0
+	local single, remaining = three.scene_pack_lights_tex(&scene, &texels[0], 3)
+	if single ~= bt.OK or remaining ~= 2 or texels[31] ~= 1.0 then return 124, 0 end
+	scene.lights[3].enabled = 0
 	scene.cascade_count = 2
 	scene.atlas_size = 128
 	cam:set_reverse_z(1)
@@ -458,10 +474,11 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	bf.free_texture(&dev, &metadata)
 	if renderer:render(&scene, &cam) ~= bt.ERR_INVALID then return 121, 0 end
 	bf.free_texture(&dev, &atlas)
-	spot.inner_cos = 0.9
-	spot.cast_shadow = 1
 	scene.spot_target = 1 << 32
-	if scene:add_spot_light(&spot) ~= bt.OK or scene.spot_target ~= 0 or scene.spot_texel ~= 0.0 then return 122, 0 end
+	scene.spot_rows = (1 << 32) | 1
+	scene.spot_count = 2
+	scene.spot_texel = 0.25
+	if scene:add_spot_light(&spot) ~= bt.OK or scene.spot_target ~= 0 or scene.spot_texel ~= 0.0 or scene.spot_count ~= 0 or scene.spot_rows ~= 0 then return 122, 0 end
 
 	// Clean teardown -> zero leaked GPU handles!
 	renderer:destroy()

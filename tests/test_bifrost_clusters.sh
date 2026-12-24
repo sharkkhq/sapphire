@@ -648,7 +648,7 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	du.light_col_amb[3] = scene.ambient
 
 	// Texture bindings (CPU)
-	local table: [6]wave.CpuTexDesc
+	local table: [7]wave.CpuTexDesc
 	local cpu: bt.Device = { kind = bt.BACKEND_CPU, ..0 }
 	local tb: bt.Buffer = { cpu_va = (&table[0]) as u64, size = (sizeof(wave.CpuTexDesc) as u64) * 4, ..0 }
 	local ti: bt.Texture = { cpu_va = (&idtex1[0]) as u64, width = idw1, height = 1, pitch = idw1 * 16, format = bt.FMT_RGBA32F, ..0 }
@@ -786,6 +786,72 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	for i in 0 ..< 4 do depth[i] = 0.0 end
 	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
 	if cl_regs[4] >= directional then return 127 end
+	// Duplicate the spot in the last column. Only the second tile is lit.
+	local projections: [15]f32x4
+	for i in 0 ..< 2 do
+		projections[i * 5] = rows[0]
+		projections[i * 5 + 1] = rows[1]
+		projections[i * 5 + 2] = rows[2]
+		projections[i * 5 + 3] = f32x4(0.0, 0.0, 0.0, 1.0)
+		projections[i * 5 + 4] = f32x4((i as f32) * 0.5, 0.0, 0.5, 0.0)
+	end
+	local spots: bt.Texture = { handle = { id = 4, gen = 1 }, cpu_va = (&projections[0]) as u64, width = 5, height = 2, pitch = 80, format = bt.FMT_RGBA32F, mip_levels = 1, ..0 }
+	scene.spot_count = 2
+	scene.spot_rows = (1 << 32) | 4
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.ERR_INVALID then return 133 end
+	maps.spots = &spots
+	if clusters.bind_maps(&cpu, &tb, &maps) == bt.OK then return 134 end
+	spots.handle.gen = 2
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.ERR_INVALID then return 138 end
+	spots.handle.gen = 1
+	scene.spot_count = 0
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK or cu.half_texel ~= 0.0 then return 139 end
+	scene.spot_count = 2
+	tb.size = (sizeof(wave.CpuTexDesc) as u64) * 7
+	if clusters.bind_maps(&cpu, &tb, &maps) ~= bt.OK then return 135 end
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK or cu.spot_half ~= 0.25 then return 136 end
+	local saved: [16]f32
+	for i in 0 ..< 16 do
+		local j = (i / 4) * 20 + i % 4
+		saved[i] = packed[j + 16]
+		packed[j + 16] = packed[j + 8]
+	end
+	packed[79] = 2.0
+	packed[19] = packed[11] * 0.5
+	depth[1] = 1.0
+	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
+	local second = cl_regs[4]
+	local primary = packed[11]
+	packed[11] = 0.0
+	packed[3] = 0.0
+	exec_fs(stock_prog, (&du) as u64, (&table[0]) as u64, &vary[0], &reference[0])
+	packed[3] = key_intensity
+	exec_fs(stock_prog, (&du) as u64, (&table[0]) as u64, &vary[0], &st_regs[0])
+	for j in 0 ..< 16 do
+		local expected = st_regs[j]
+		if j % 2 == 0 then expected = reference[j] end
+		if cl_regs[j] ~= expected then return 140 end
+	end
+	packed[11] = primary
+	depth[0] = 1.0
+	depth[1] = 0.0
+	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
+	if cl_regs[4] <= second then return 137 end
+	// A cell need not contain all owners. Select the lower-left tile, with a dark neighbor.
+	depth[0] = 0.0
+	depth[2] = 1.0
+	for i in 0 ..< 4 do projections[i + 10] = projections[i] end
+	projections[14] = f32x4(0.0, 0.5, 0.5, 0.0)
+	spots.height = 3
+	packed[79] = 3.0
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.ERR_INVALID or cu.spot_count ~= 2 then return 142 end
+	scene.spot_count = 3
+	if clusters.bind_maps(&cpu, &tb, &maps) ~= bt.OK or clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK then return 143 end
+	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
+	if cl_regs[4] ~= second then return 144 end
+	for i in 0 ..< 16 do packed[(i / 4) * 20 + i % 4 + 16] = saved[i] end
+	exec_fs(cluster_prog, (&cu) as u64, (&table[0]) as u64, &vary[0], &cl_regs[0])
+	maps.spots = nil
 	// Both occluded owners must match removing just their intensities.
 	packed[3] = 0.0
 	packed[11] = 0.0
@@ -798,6 +864,10 @@ export function run_tests(cluster_prog: u64, stock_prog: u64, physical: u64, tem
 	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK or cu.half_texel ~= 0.0 or cu.cascade_count ~= 2 then return 131 end
 	scene.cascade_count = 0
 	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK or cu.cascade_count ~= 0 then return 132 end
+
+	maps.atlas = nil
+	maps.cascades = nil
+	if clusters.set_shadow(&cu, &scene, &maps) ~= bt.OK or cu.spot_half ~= 0.0 or cu.spot_count ~= 0 or cu.cascade_count ~= 0 then return 141 end
 
 	// Multi-cell lookup: one point light, 4x4x8 grid
 	local l2: [2]three.Light

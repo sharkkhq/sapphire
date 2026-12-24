@@ -826,18 +826,13 @@ export function shadow_record(sm: *ShadowMap, r: *three.Renderer, scene: *three.
 	// Automatic selection must not overwrite a caller's directional camera.
 	local projector: ShadowMap
 	local active = sm
+	local has_spot = false
 	for i in 0 ..< scene.light_count do
 		local light = &scene.lights[i as usize]
 		if light.enabled ~= 0 and light.kind == three.LIGHT_SPOT and light.cast_shadow ~= 0 then
-			if active ~= sm then return bt.ERR_UNSUPPORTED end
-			local spot: three.SpotLightDesc = {
-				pos = { x = light.x, y = light.y, z = light.z },
-				dir = { x = light.dir_x, y = light.dir_y, z = light.dir_z },
-				inner_cos = light.inner_cos, outer_cos = light.outer_cos, range = light.range, ..0
-			}
-			projector.near_z = sm.near_z
-			projector.far_z = sm.far_z
-			local status = shadow_update_spot(&projector, &spot)
+			if has_spot then return bt.ERR_UNSUPPORTED end
+			has_spot = true
+			local status = _shadow_spot_camera(sm, light, &projector)
 			if status ~= bt.OK then return status end
 			active = &projector
 		end
@@ -870,27 +865,58 @@ export function shadow_atlas_grid(count: u32): u32
 	return grid as u32
 end
 
+function _validate_atlas(sm: *const ShadowMap, metadata: *const bt.Texture, columns: u32, count: u32, r: *const three.Renderer, scene: *const three.Scene, ctx: *const three.FrameCtx): i32
+	if sm == nil or count == 0 or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then return bt.ERR_INVALID end
+	if sm.dev == nil or sm.dev as u64 ~= ctx.cmd.dev or r.dev ~= sm.dev then return bt.ERR_INVALID end
+	if sm.r32f_tex.handle.gen == 0 or sm.d32f_tex.handle.gen == 0 or sm.shadow_pipe.gen == 0 then return bt.ERR_INVALID end
+	if metadata == nil or metadata.handle.gen == 0 or metadata.format ~= bt.FMT_RGBA32F or metadata.width ~= columns or metadata.height ~= count or metadata.mip_levels ~= 1 then return bt.ERR_INVALID end
+	if metadata.gpu_va == 0 or (metadata.mem & (bt.MEM_UPLOAD | bt.MEM_GPU)) ~= (bt.MEM_UPLOAD | bt.MEM_GPU) then return bt.ERR_INVALID end
+	if metadata.cpu_va == 0 or metadata.pitch < columns * 16 or ((metadata.cpu_va | (metadata.pitch as u64)) & 3) ~= 0 then return bt.ERR_INVALID end
+	if metadata.cpu_va > 0xFFFFFFFFFFFFFFFF - (metadata.pitch as u64) * (count as u64) then return bt.ERR_OVERFLOW end
+	local rows = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
+	if sm.dev.res_table ~= 0 then
+		local slot = bf.table_get(sm.dev.res_table as *const bt.ResTable, rows, bt.RES_TEXTURE)
+		if slot == nil or slot.cpu_va ~= metadata.cpu_va or slot.va ~= metadata.gpu_va or slot.w ~= columns or slot.h ~= count or slot.size < (metadata.pitch as u64) * (count as u64) then return bt.ERR_INVALID end
+	end
+	local grid = shadow_atlas_grid(count)
+	if sm.size == 0 or sm.size % grid ~= 0 then return bt.ERR_INVALID end
+	if sm.r32f_tex.width ~= sm.size or sm.r32f_tex.height ~= sm.size or sm.d32f_tex.width ~= sm.size or sm.d32f_tex.height ~= sm.size then return bt.ERR_INVALID end
+	return bt.OK
+end
+
+function _shadow_tile(sm: *ShadowMap, cam: *const three.Camera, index: u32, grid: u32, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	local cmd = ctx.cmd
+	local tile = sm.size / grid
+	local x = (index % grid) * tile
+	local y = (index / grid) * tile
+	local load: u32 = bt.LOAD_KEEP
+	// Some drivers defer clears until the first draw.
+	if sm.last_draws == 0 then load = bt.LOAD_CLEAR end
+	local rc = _shadow_begin(sm, cmd, load)
+	if rc ~= bt.OK then return rc end
+	if index == 0 then _shadow_invalidate_owner(sm, scene) end
+	local vp: bt.Viewport = { x = x, y = y, w = tile, h = tile }
+	rc = bf.viewport(cmd, &vp)
+	if rc == bt.OK then
+		local rect: bt.Rect = { x = x as i32, y = y as i32, w = tile, h = tile }
+		rc = bf.scissor(cmd, &rect)
+	end
+	if rc == bt.OK then rc = _shadow_draw_nodes(sm, cam, &cam.vp, r, scene, ctx) end
+	local finish = bf.end_pass(cmd)
+	if rc ~= bt.OK then return rc end
+	return finish
+end
+
 // Row-major cascade atlas: the existing square ShadowMap is split into a ceil(sqrt(count))
 // grid; each tile renders one cascade with its own light camera and viewport/scissor.
 // Use independent passes: mid-pass viewport changes can lose tiles on native hardware.
 // The caller owns one writable, single-level 4 x count float texture per in-flight atlas.
 export function shadow_record_atlas(sm: *ShadowMap, slices: *const ShadowCascade, count: u32, metadata: *const bt.Texture, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
-	if sm == nil or slices == nil or count == 0 or r == nil or scene == nil or ctx == nil or ctx.cmd == nil then return bt.ERR_INVALID end
-	if sm.dev == nil or sm.dev as u64 ~= ctx.cmd.dev or r.dev ~= sm.dev then return bt.ERR_INVALID end
-	if sm.r32f_tex.handle.gen == 0 or sm.d32f_tex.handle.gen == 0 or sm.shadow_pipe.gen == 0 then return bt.ERR_INVALID end
-	if metadata == nil or metadata.handle.gen == 0 or metadata.format ~= bt.FMT_RGBA32F or metadata.width ~= 4 or metadata.height ~= count or metadata.mip_levels ~= 1 then return bt.ERR_INVALID end
-	if metadata.gpu_va == 0 or (metadata.mem & (bt.MEM_UPLOAD | bt.MEM_GPU)) ~= (bt.MEM_UPLOAD | bt.MEM_GPU) then return bt.ERR_INVALID end
-	if metadata.cpu_va == 0 or metadata.pitch < 64 or ((metadata.cpu_va | (metadata.pitch as u64)) & 3) ~= 0 then return bt.ERR_INVALID end
-	if metadata.cpu_va > 0xFFFFFFFFFFFFFFFF - (metadata.pitch as u64) * (count as u64) then return bt.ERR_OVERFLOW end
+	if slices == nil then return bt.ERR_INVALID end
+	local status = _validate_atlas(sm, metadata, 4, count, r, scene, ctx)
+	if status ~= bt.OK then return status end
 	local rows = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
-	if sm.dev.res_table ~= 0 then
-		local slot = bf.table_get(sm.dev.res_table as *const bt.ResTable, rows, bt.RES_TEXTURE)
-		if slot == nil or slot.cpu_va ~= metadata.cpu_va or slot.va ~= metadata.gpu_va or slot.w ~= 4 or slot.h ~= count or slot.size < (metadata.pitch as u64) * (count as u64) then return bt.ERR_INVALID end
-	end
 	local grid = shadow_atlas_grid(count)
-	if sm.size == 0 or sm.size % grid ~= 0 then return bt.ERR_INVALID end
-	if sm.r32f_tex.width ~= sm.size or sm.r32f_tex.height ~= sm.size or sm.d32f_tex.width ~= sm.size or sm.d32f_tex.height ~= sm.size then return bt.ERR_INVALID end
-	local tile = sm.size / grid
 	for i in 0 ..< count do
 		local casc = &slices[i as usize]
 		if _check_cascade(casc) ~= bt.OK or not _f32_finite(casc.split_near) or not _f32_finite(casc.split_far) or not (casc.split_far > casc.split_near) then return bt.ERR_INVALID end
@@ -902,33 +928,7 @@ export function shadow_record_atlas(sm: *ShadowMap, slices: *const ShadowCascade
 	three.Scene.update_world_matrices(scene)
 	sm.last_draws = 0
 	for i in 0 ..< count do
-		local casc = &slices[i as usize]
-		local x = (i % grid) * tile
-		local y = (i / grid) * tile
-		local load: u32 = bt.LOAD_KEEP
-		// Some drivers defer clears until the first draw.
-		if sm.last_draws == 0 then load = bt.LOAD_CLEAR end
-		local rc = _shadow_begin(sm, cmd, load)
-		if rc ~= bt.OK then return rc end
-		if i == 0 then _shadow_invalidate_owner(sm, scene) end
-		local vp: bt.Viewport = { x = x, y = y, w = tile, h = tile }
-		rc = bf.viewport(cmd, &vp)
-		if rc ~= bt.OK then
-			bf.end_pass(cmd)
-			return rc
-		end
-		local tile_rect: bt.Rect = { x = x as i32, y = y as i32, w = tile, h = tile }
-		rc = bf.scissor(cmd, &tile_rect)
-		if rc ~= bt.OK then
-			bf.end_pass(cmd)
-			return rc
-		end
-		rc = _shadow_draw_nodes(sm, &casc.light_cam, &casc.light_cam.vp, r, scene, ctx)
-		if rc ~= bt.OK then
-			bf.end_pass(cmd)
-			return rc
-		end
-		rc = bf.end_pass(cmd)
+		local rc = _shadow_tile(sm, &slices[i as usize].light_cam, i, grid, r, scene, ctx)
 		if rc ~= bt.OK then return rc end
 	end
 	local rc = bf.barrier(cmd, bt.BARRIER_GFX)
@@ -953,6 +953,73 @@ export function shadow_record_atlas(sm: *ShadowMap, slices: *const ShadowCascade
 	return rc
 end
 
+// Spotlights use the shared multi-projector layout: one tile per enabled casting spot
+// in scene order, split across a ceil(sqrt(owner_count)) grid. The caller owns one
+// writable, single-level 5 x owner_count RGBA32F texture: columns 0..3 hold the projector
+// VP rows and column 4 holds (tile_u, tile_v, tile_scale, 0).
+export function shadow_record_spots(sm: *ShadowMap, metadata: *const bt.Texture, r: *three.Renderer, scene: *three.Scene, ctx: *three.FrameCtx): i32
+	if scene == nil or sm == nil or scene.lights == nil or scene.light_count > scene.light_cap then return bt.ERR_INVALID end
+	local projector: ShadowMap
+	local count: u32 = 0
+	for i in 0 ..< scene.light_count do
+		local light = &scene.lights[i as usize]
+		if light.enabled == 0 or light.kind ~= three.LIGHT_SPOT or light.cast_shadow == 0 then continue end
+		local status = _shadow_spot_camera(sm, light, &projector)
+		if status ~= bt.OK then return status end
+		count = count + 1
+	end
+	if count > 16777216 then return bt.ERR_OVERFLOW end
+	local valid = _validate_atlas(sm, metadata, 5, count, r, scene, ctx)
+	if valid ~= bt.OK then return valid end
+	local rows = (metadata.handle.id as u64) | ((metadata.handle.gen as u64) << 32)
+	local grid = shadow_atlas_grid(count)
+	local scale = 1.0 / (grid as f32)
+	three.Scene.update_world_matrices(scene)
+	sm.last_draws = 0
+	local owner: u32 = 0
+	for i in 0 ..< scene.light_count do
+		local light = &scene.lights[i as usize]
+		if light.enabled == 0 or light.kind ~= three.LIGHT_SPOT or light.cast_shadow == 0 then continue end
+		local status = _shadow_spot_camera(sm, light, &projector)
+		if status ~= bt.OK then return status end
+		local before = sm.last_draws
+		local rc = _shadow_tile(sm, &projector.light_cam, owner, grid, r, scene, ctx)
+		if rc ~= bt.OK then return rc end
+		// Metadata is caller scratch until the barrier publishes both handles.
+		if owner == 0 and rows == scene.spot_rows then _invalidate_spot_owner(scene) end
+		local dst = (metadata.cpu_va + (owner as u64) * (metadata.pitch as u64)) as *f32x4
+		local src = (&projector.light_vp.m[0]) as *const f32x4
+		dst[0] = src[0]
+		dst[1] = src[1]
+		dst[2] = src[2]
+		// W = 0 skips depth taps for empty tiles even on deferred-clear backends.
+		dst[3] = src[3]
+		if before == sm.last_draws then dst[3] = f32x4(0.0, 0.0, 0.0, 0.0) end
+		dst[4] = f32x4(((owner % grid) as f32) * scale, ((owner / grid) as f32) * scale, scale, 0.0)
+		owner = owner + 1
+	end
+	local rc = bf.barrier(ctx.cmd, bt.BARRIER_GFX)
+	if rc == bt.OK then
+		scene.spot_rows = rows
+		scene.spot_count = count
+		if sm.last_draws == 0 then scene.spot_count = 0 end
+		scene.spot_target = _shadow_target(sm)
+		scene.spot_texel = 1.0 / (sm.size as f32)
+	end
+	return rc
+end
+
+function _shadow_spot_camera(sm: *const ShadowMap, light: *const three.Light, out: *ShadowMap): i32
+	out.near_z = sm.near_z
+	out.far_z = sm.far_z
+	local spot: three.SpotLightDesc = {
+		pos = { x = light.x, y = light.y, z = light.z },
+		dir = { x = light.dir_x, y = light.dir_y, z = light.dir_z },
+		inner_cos = light.inner_cos, outer_cos = light.outer_cos, range = light.range, ..0
+	}
+	return shadow_update_spot(out, &spot)
+end
+
 function _shadow_target(sm: *const ShadowMap): u64
 	return (sm.r32f_tex.handle.id as u64) | ((sm.r32f_tex.handle.gen as u64) << 32)
 end
@@ -966,10 +1033,14 @@ function _shadow_invalidate_owner(sm: *const ShadowMap, scene: *three.Scene)
 		scene.cascade_rows = 0
 		scene.cascade_near = 0.0
 	end
-	if target == scene.spot_target then
-		scene.spot_texel = 0.0
-		scene.spot_target = 0
-	end
+	if target == scene.spot_target then _invalidate_spot_owner(scene) end
+end
+
+function _invalidate_spot_owner(scene: *three.Scene)
+	scene.spot_rows = 0
+	scene.spot_count = 0
+	scene.spot_texel = 0.0
+	scene.spot_target = 0
 end
 
 function _shadow_begin(sm: *ShadowMap, cmd: *bt.Cmd, load: u32): i32
@@ -1012,6 +1083,8 @@ function _shadow_pass(sm: *ShadowMap, active: *ShadowMap, r: *three.Renderer, sc
 	rc = bf.barrier(cmd, bt.BARRIER_GFX)
 	if rc == bt.OK and active ~= sm then
 		scene.spot_vp = active.light_vp
+		scene.spot_rows = 0
+		scene.spot_count = 0
 		scene.spot_texel = 1.0 / (sm.size as f32)
 		scene.spot_target = _shadow_target(sm)
 	end

@@ -380,6 +380,7 @@ alias shadow_apply_cascade          = post.shadow_apply_cascade
 alias shadow_record_cascades        = post.shadow_record_cascades
 alias shadow_atlas_grid = post.shadow_atlas_grid
 alias shadow_record_atlas = post.shadow_record_atlas
+alias shadow_record_spots = post.shadow_record_spots
 alias shadow_destroy                = post.shadow_destroy
 alias culler_init                   = post.culler_init
 alias culler_set_item               = post.culler_set_item
