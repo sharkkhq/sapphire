@@ -1,0 +1,477 @@
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/caps.asm" as caps_mod
+import "std/bifrost/drivers/textures.asm" as textures
+import "std/hash/fnv.asm" as fnv
+
+region text
+
+function _clear(diag: *bt.ValidationDiag)
+	if diag ~= nil then diag.* = { ..0 } end
+end
+
+function _invalid(diag: *bt.ValidationDiag, field: u32, requested: u64, limit: u64): i32
+	if diag ~= nil then diag.* = { status = bt.ERR_INVALID, field = field, requested = requested, limit = limit } end
+	return bt.ERR_INVALID
+end
+
+function _unsupported(diag: *bt.ValidationDiag, field: u32, requested: u32, limit: u32): i32
+	if diag ~= nil then diag.* = { status = bt.ERR_UNSUPPORTED, field = field, requested = requested as u64, limit = limit as u64 } end
+	return bt.ERR_UNSUPPORTED
+end
+
+function _limits(caps: *const bt.Caps, lim: *bt.Limits, diag: *bt.ValidationDiag): i32
+	_clear(diag)
+	if caps == nil then return _invalid(diag, bt.DIAG_CAPS, 0, 1) end
+	if caps_mod.limits(caps, lim) ~= bt.OK then return _unsupported(diag, bt.DIAG_CAPS, caps.kind, bt.BACKEND_CUSTOM) end
+	return bt.OK
+end
+
+function _feature(diag: *bt.ValidationDiag, required: u32, available: u32): i32
+	return _unsupported(diag, bt.DIAG_CAPS, required, available)
+end
+
+export function vertex_format_size(fmt: u32): u32
+	if fmt == bt.VFMT_F32X4 then return 16 end
+	if fmt == bt.VFMT_F32X3 then return 12 end
+	if fmt == bt.VFMT_F32X2 or fmt == bt.VFMT_F16X4 then return 8 end
+	if fmt == bt.VFMT_F32 or fmt == bt.VFMT_U32 or fmt == bt.VFMT_I32 or fmt == bt.VFMT_U8X4_NORM or fmt == bt.VFMT_F16X2 then return 4 end
+	return 0
+end
+
+function _stream(streams: *const bt.VertexStream, count: u32, binding: u32): *const bt.VertexStream
+	for i in 0 ..< count do
+		if streams[i].binding == binding then return &streams[i] end
+	end
+	return nil
+end
+
+function _layout(lim: *const bt.Limits, layout: *const bt.VertexLayout, diag: *bt.ValidationDiag): i32
+	if layout == nil then return _invalid(diag, bt.DIAG_LAYOUT, 0, 1) end
+	local ns = layout.stream_count
+	local na = layout.attrib_count
+	if ns == 0 and na ~= 0 then return _invalid(diag, bt.DIAG_LAYOUT, na as u64, 0) end
+	if ns > lim.max_vertex_streams then return _unsupported(diag, bt.DIAG_LAYOUT, ns, lim.max_vertex_streams) end
+	if na > lim.max_vertex_attribs then return _unsupported(diag, bt.DIAG_VARYING, na, lim.max_vertex_attribs) end
+	local features = lim.gfx_caps
+	if ns > 1 and (features & bt.GCAP_MULTI_STREAM) == 0 then return _feature(diag, bt.GCAP_MULTI_STREAM, features) end
+	if (layout.flags & bt.DRAW_FLG_PRIM_RESTART) ~= 0 and (features & bt.GCAP_PRIM_RESTART) == 0 then return _feature(diag, bt.GCAP_PRIM_RESTART, features) end
+	local streams = layout.streams_ptr as *const bt.VertexStream
+	local attribs = layout.attribs_ptr as *const bt.VertexAttrib
+	if ns > 0 and streams == nil then return _invalid(diag, bt.DIAG_BINDING, 0, ns as u64) end
+	if na > 0 and attribs == nil then return _invalid(diag, bt.DIAG_VARYING, 0, na as u64) end
+	for i in 0 ..< ns do
+		local stream = &streams[i]
+		if stream.stride > lim.max_vertex_stride then return _unsupported(diag, bt.DIAG_PITCH, stream.stride, lim.max_vertex_stride) end
+		if stream.step_rate > bt.STEP_INSTANCE then return _invalid(diag, bt.DIAG_LAYOUT, stream.step_rate as u64, bt.STEP_INSTANCE) end
+		if _stream(streams, i, stream.binding) ~= nil then return _invalid(diag, bt.DIAG_BINDING, stream.binding as u64, i as u64) end
+		if stream.divisor > 1 then
+			if stream.step_rate == bt.STEP_VERTEX then return _invalid(diag, bt.DIAG_LAYOUT, stream.divisor as u64, 1) end
+			if (features & bt.GCAP_INST_DIVISOR) == 0 then return _feature(diag, bt.GCAP_INST_DIVISOR, features) end
+		end
+	end
+	for i in 0 ..< na do
+		local attr = &attribs[i]
+		local bytes = vertex_format_size(attr.format)
+		if bytes == 0 then return _invalid(diag, bt.DIAG_FORMAT, attr.format as u64, bt.VFMT_F16X4) end
+		local stream = _stream(streams, ns, attr.binding)
+		if stream == nil then return _invalid(diag, bt.DIAG_BINDING, attr.binding as u64, ns as u64) end
+		local extent = (attr.offset as u64) + (bytes as u64)
+		if extent > (stream.stride as u64) then return _invalid(diag, bt.DIAG_RANGE, extent, stream.stride as u64) end
+		for j in 0 ..< i do
+			if attribs[j].location == attr.location then return _invalid(diag, bt.DIAG_VARYING, attr.location as u64, j as u64) end
+		end
+	end
+	return bt.OK
+end
+
+export function validate_vertex_layout(caps: *const bt.Caps, layout: *const bt.VertexLayout, diag: *bt.ValidationDiag): i32
+	local lim: bt.Limits
+	local status = _limits(caps, &lim, diag)
+	if status ~= bt.OK then return status end
+	return _layout(&lim, layout, diag)
+end
+
+function _one(value: u32): u32
+	if value == 0 then return 1 end
+	return value
+end
+
+export function extract_target_signature(desc: *const bt.GfxDesc, out_sig: *bt.TargetSignature, out_fmts: *u32, out_cap: u32): i32
+	if desc == nil or out_sig == nil then return bt.ERR_INVALID end
+	local ex = desc.state_ex as *const bt.GfxStateEx
+	local sig: bt.TargetSignature = { ..0 }
+	if ex ~= nil and ex.target_sig_ptr ~= 0 then
+		local source = ex.target_sig_ptr as *const bt.TargetSignature
+		sig.color_fmts_ptr = source.color_fmts_ptr
+		sig.color_count = source.color_count
+		sig.depth_fmt = source.depth_fmt
+		sig.stencil_fmt = source.stencil_fmt
+		sig.samples = source.samples
+		sig.view_mask = source.view_mask
+		sig.flags = source.flags
+	else
+		if desc.color_count > 4 then return bt.ERR_OVERFLOW end
+		sig.color_fmts_ptr = (&desc.color_fmt[0]) as u64
+		sig.color_count = desc.color_count
+		sig.depth_fmt = desc.depth_fmt
+	end
+	sig.samples = _one(sig.samples)
+	if sig.depth_fmt == bt.FMT_D32F_S8 and sig.stencil_fmt == 0 then sig.stencil_fmt = bt.FMT_D32F_S8 end
+	if out_fmts ~= nil and sig.color_count > out_cap then return bt.ERR_OVERFLOW end
+	if sig.color_count > 0 and sig.color_fmts_ptr == 0 then return bt.ERR_INVALID end
+	if out_fmts ~= nil then
+		local colors = sig.color_fmts_ptr as *const u32
+		for i in 0 ..< sig.color_count do out_fmts[i] = colors[i] end
+		sig.color_fmts_ptr = out_fmts as u64
+	end
+	out_sig.* = sig
+	return bt.OK
+end
+
+export function target_signatures_compatible(pipe_sig: *const bt.TargetSignature, pass_sig: *const bt.TargetSignature, diag: *bt.ValidationDiag): i32
+	_clear(diag)
+	if pipe_sig == nil or pass_sig == nil then return _invalid(diag, bt.DIAG_SIGNATURE, 0, 1) end
+	if pipe_sig.color_count ~= pass_sig.color_count then return _invalid(diag, bt.DIAG_SIGNATURE, pass_sig.color_count as u64, pipe_sig.color_count as u64) end
+	local expected = pipe_sig.color_fmts_ptr as *const u32
+	local actual = pass_sig.color_fmts_ptr as *const u32
+	if pipe_sig.color_count > 0 and (expected == nil or actual == nil) then return _invalid(diag, bt.DIAG_FORMAT, 0, pipe_sig.color_count as u64) end
+	for i in 0 ..< pipe_sig.color_count do
+		if expected[i] ~= actual[i] then return _invalid(diag, bt.DIAG_FORMAT, actual[i] as u64, expected[i] as u64) end
+	end
+	if pipe_sig.depth_fmt ~= pass_sig.depth_fmt then return _invalid(diag, bt.DIAG_DEPTH, pass_sig.depth_fmt as u64, pipe_sig.depth_fmt as u64) end
+	if pipe_sig.stencil_fmt ~= pass_sig.stencil_fmt then return _invalid(diag, bt.DIAG_ASPECT, pass_sig.stencil_fmt as u64, pipe_sig.stencil_fmt as u64) end
+	local samples = _one(pass_sig.samples)
+	if _one(pipe_sig.samples) ~= samples then return _invalid(diag, bt.DIAG_SAMPLES, samples as u64, _one(pipe_sig.samples) as u64) end
+	if pipe_sig.view_mask ~= pass_sig.view_mask then return _invalid(diag, bt.DIAG_LAYERS, pass_sig.view_mask as u64, pipe_sig.view_mask as u64) end
+	return bt.OK
+end
+
+function _samples(samples: u32, supported: u32, diag: *bt.ValidationDiag): i32
+	if samples > 8 or (samples & (samples - 1)) ~= 0 then return _invalid(diag, bt.DIAG_SAMPLES, samples as u64, 8) end
+	if (samples & supported) == 0 then return _unsupported(diag, bt.DIAG_SAMPLES, samples, supported) end
+	return bt.OK
+end
+
+function _targets(caps: *const bt.Caps, lim: *const bt.Limits, sig: *const bt.TargetSignature, diag: *bt.ValidationDiag): i32
+	if sig.color_count > lim.max_color_attachments then return _unsupported(diag, bt.DIAG_SIGNATURE, sig.color_count, lim.max_color_attachments) end
+	local colors = sig.color_fmts_ptr as *const u32
+	if sig.color_count > 0 and colors == nil then return _invalid(diag, bt.DIAG_FORMAT, 0, sig.color_count as u64) end
+	for i in 0 ..< sig.color_count do
+		if (textures.format_usage(caps, colors[i]) & bt.USAGE_COLOR) == 0 then return _unsupported(diag, bt.DIAG_FORMAT, colors[i], bt.USAGE_COLOR) end
+	end
+	if sig.depth_fmt ~= 0 and (textures.format_usage(caps, sig.depth_fmt) & bt.USAGE_DEPTH) == 0 then return _unsupported(diag, bt.DIAG_FORMAT, sig.depth_fmt, bt.USAGE_DEPTH) end
+	if sig.stencil_fmt ~= 0 and (textures.format_usage(caps, sig.stencil_fmt) & bt.USAGE_STENCIL) == 0 then return _unsupported(diag, bt.DIAG_FORMAT, sig.stencil_fmt, bt.USAGE_STENCIL) end
+	if sig.view_mask ~= 0 and (lim.gfx_caps & bt.GCAP_MULTIVIEW) == 0 then return _feature(diag, bt.GCAP_MULTIVIEW, lim.gfx_caps) end
+	local supported = lim.color_sample_counts
+	if sig.depth_fmt ~= 0 or sig.stencil_fmt ~= 0 then supported = supported & lim.depth_sample_counts end
+	return _samples(_one(sig.samples), supported, diag)
+end
+
+function _face(face: *const bt.StencilFace, diag: *bt.ValidationDiag): i32
+	if face.fail_op > bt.STENCIL_DECR_WRAP then return _invalid(diag, bt.DIAG_LAYOUT, face.fail_op as u64, bt.STENCIL_DECR_WRAP) end
+	if face.depth_fail_op > bt.STENCIL_DECR_WRAP then return _invalid(diag, bt.DIAG_LAYOUT, face.depth_fail_op as u64, bt.STENCIL_DECR_WRAP) end
+	if face.pass_op > bt.STENCIL_DECR_WRAP then return _invalid(diag, bt.DIAG_LAYOUT, face.pass_op as u64, bt.STENCIL_DECR_WRAP) end
+	if face.compare_op > 7 then return _invalid(diag, bt.DIAG_LAYOUT, face.compare_op as u64, 7) end
+	return bt.OK
+end
+
+function _same_target(a: *const bt.BlendTarget, b: *const bt.BlendTarget): bool
+	return a.enable == b.enable and a.src_color == b.src_color and a.dst_color == b.dst_color and a.color_op == b.color_op and a.src_alpha == b.src_alpha and a.dst_alpha == b.dst_alpha and a.alpha_op == b.alpha_op and a.write_mask == b.write_mask
+end
+
+function _blend(lim: *const bt.Limits, blend: *const bt.BlendState, diag: *bt.ValidationDiag): i32
+	if blend.logic_op_enable ~= 0 then
+		if (lim.gfx_caps & bt.GCAP_LOGIC_OP) == 0 then return _feature(diag, bt.GCAP_LOGIC_OP, lim.gfx_caps) end
+		if blend.logic_op > 15 then return _invalid(diag, bt.DIAG_LAYOUT, blend.logic_op as u64, 15) end
+	end
+	if blend.target_count > lim.max_color_attachments then return _unsupported(diag, bt.DIAG_SIGNATURE, blend.target_count, lim.max_color_attachments) end
+	local targets = blend.targets_ptr as *const bt.BlendTarget
+	if blend.target_count > 0 and targets == nil then return _invalid(diag, bt.DIAG_LAYOUT, 0, blend.target_count as u64) end
+	for i in 0 ..< blend.target_count do
+		local t = &targets[i]
+		if t.src_color > bt.BF_INV_CONST_ALPHA or t.dst_color > bt.BF_INV_CONST_ALPHA or t.src_alpha > bt.BF_INV_CONST_ALPHA or t.dst_alpha > bt.BF_INV_CONST_ALPHA then return _invalid(diag, bt.DIAG_LAYOUT, i as u64, bt.BF_INV_CONST_ALPHA) end
+		if t.color_op > bt.BOP_MAX or t.alpha_op > bt.BOP_MAX then return _invalid(diag, bt.DIAG_LAYOUT, i as u64, bt.BOP_MAX) end
+		if t.write_mask > bt.COLOR_MASK_NONE then return _invalid(diag, bt.DIAG_LAYOUT, t.write_mask as u64, bt.COLOR_MASK_NONE) end
+		if i > 0 and (lim.gfx_caps & bt.GCAP_INDEP_BLEND) == 0 and not _same_target(targets, t) then return _feature(diag, bt.GCAP_INDEP_BLEND, lim.gfx_caps) end
+	end
+	return bt.OK
+end
+
+function _multisample(lim: *const bt.Limits, ms: *const bt.MultisampleState, sig: *const bt.TargetSignature, diag: *bt.ValidationDiag): i32
+	if ms.samples > 1 then
+		local status = _samples(ms.samples, lim.color_sample_counts, diag)
+		if status ~= bt.OK then return status end
+		if sig ~= nil and sig.samples > 1 and sig.samples ~= ms.samples then return _invalid(diag, bt.DIAG_SAMPLES, ms.samples as u64, sig.samples as u64) end
+	end
+	if ms.alpha_to_coverage ~= 0 and (lim.gfx_caps & bt.GCAP_ALPHA_TO_COV) == 0 then return _feature(diag, bt.GCAP_ALPHA_TO_COV, lim.gfx_caps) end
+	if ms.sample_shading ~= 0 then
+		if (lim.gfx_caps & bt.GCAP_SAMPLE_SHADING) == 0 then return _feature(diag, bt.GCAP_SAMPLE_SHADING, lim.gfx_caps) end
+		if not (ms.min_sample_shading >= 0.0 and ms.min_sample_shading <= 1.0) then return _invalid(diag, bt.DIAG_RANGE, 0, 1) end
+	end
+	return bt.OK
+end
+
+export function validate_gfx_desc(caps: *const bt.Caps, desc: *const bt.GfxDesc, diag: *bt.ValidationDiag): i32
+	local lim: bt.Limits
+	local status = _limits(caps, &lim, diag)
+	if status ~= bt.OK then return status end
+	if desc == nil then return _invalid(diag, bt.DIAG_LAYOUT, 0, 1) end
+	if desc.topology > 3 then return _invalid(diag, bt.DIAG_LAYOUT, desc.topology as u64, 3) end
+	if desc.cull > bt.CULL_FRONT then return _invalid(diag, bt.DIAG_LAYOUT, desc.cull as u64, bt.CULL_FRONT) end
+	if desc.front > 1 then return _invalid(diag, bt.DIAG_LAYOUT, desc.front as u64, 1) end
+	if desc.depth_cmp > 7 then return _invalid(diag, bt.DIAG_DEPTH, desc.depth_cmp as u64, 7) end
+	if desc.blend > bt.BLEND_ADDITIVE then return _invalid(diag, bt.DIAG_LAYOUT, desc.blend as u64, bt.BLEND_ADDITIVE) end
+	if desc.color_count > lim.max_color_attachments then return _unsupported(diag, bt.DIAG_SIGNATURE, desc.color_count, lim.max_color_attachments) end
+	local ex = desc.state_ex as *const bt.GfxStateEx
+	if desc.color_count > 4 and (ex == nil or ex.target_sig_ptr == 0) then return _invalid(diag, bt.DIAG_SIGNATURE, desc.color_count as u64, 4) end
+	if ex == nil then return bt.OK end
+	if ex.shader_color_outputs > lim.max_color_attachments then return _unsupported(diag, bt.DIAG_VARYING, ex.shader_color_outputs, lim.max_color_attachments) end
+	if ex.vertex_layout_ptr ~= 0 then
+		status = _layout(&lim, ex.vertex_layout_ptr as *const bt.VertexLayout, diag)
+		if status ~= bt.OK then return status end
+	end
+	local sig = ex.target_sig_ptr as *const bt.TargetSignature
+	if sig ~= nil then
+		status = _targets(caps, &lim, sig, diag)
+		if status ~= bt.OK then return status end
+	end
+	local stencil = ex.stencil_ptr as *const bt.StencilState
+	if stencil ~= nil and stencil.enable ~= 0 then
+		if (lim.gfx_caps & bt.GCAP_STENCIL) == 0 then return _feature(diag, bt.GCAP_STENCIL, lim.gfx_caps) end
+		status = _face(&stencil.front, diag)
+		if status ~= bt.OK then return status end
+		status = _face(&stencil.back, diag)
+		if status ~= bt.OK then return status end
+	end
+	if ex.blend_ptr ~= 0 then
+		status = _blend(&lim, ex.blend_ptr as *const bt.BlendState, diag)
+		if status ~= bt.OK then return status end
+	end
+	local raster = ex.raster_ptr as *const bt.RasterState
+	if raster ~= nil then
+		if raster.polygon_mode > bt.POLY_POINT then return _invalid(diag, bt.DIAG_LAYOUT, raster.polygon_mode as u64, bt.POLY_POINT) end
+		if raster.depth_clamp ~= 0 and (lim.gfx_caps & bt.GCAP_DEPTH_CLAMP) == 0 then return _feature(diag, bt.GCAP_DEPTH_CLAMP, lim.gfx_caps) end
+		if raster.depth_bounds_enable ~= 0 and (lim.gfx_caps & bt.GCAP_DEPTH_BOUNDS) == 0 then return _feature(diag, bt.GCAP_DEPTH_BOUNDS, lim.gfx_caps) end
+		if raster.conservative ~= 0 and (lim.gfx_caps & bt.GCAP_CONSERVATIVE_RASTER) == 0 then return _feature(diag, bt.GCAP_CONSERVATIVE_RASTER, lim.gfx_caps) end
+	end
+	if ex.msaa_ptr ~= 0 then return _multisample(&lim, ex.msaa_ptr as *const bt.MultisampleState, sig, diag) end
+	return bt.OK
+end
+
+export function validate_resolve(caps: *const bt.Caps, desc: *const bt.ResolveDesc, src_info: *const bt.TextureDesc, dst_info: *const bt.TextureDesc, diag: *bt.ValidationDiag): i32
+	local lim: bt.Limits
+	local status = _limits(caps, &lim, diag)
+	if status ~= bt.OK then return status end
+	if desc == nil or src_info == nil or dst_info == nil then return _invalid(diag, bt.DIAG_HANDLE, 0, 1) end
+	if (lim.gfx_caps & bt.GCAP_MSAA_RESOLVE) == 0 then return _feature(diag, bt.GCAP_MSAA_RESOLVE, lim.gfx_caps) end
+	local src = (desc.src_tex.id as u64) | ((desc.src_tex.gen as u64) << 32)
+	local dst = (desc.dst_tex.id as u64) | ((desc.dst_tex.gen as u64) << 32)
+	if src == 0 or dst == 0 or src == dst then return _invalid(diag, bt.DIAG_HANDLE, src, dst) end
+	if src_info.samples ~= 2 and src_info.samples ~= 4 and src_info.samples ~= 8 then return _invalid(diag, bt.DIAG_SAMPLES, src_info.samples as u64, 2 | 4 | 8) end
+	if dst_info.samples > 1 then return _invalid(diag, bt.DIAG_SAMPLES, dst_info.samples as u64, 1) end
+	local fmt = src_info.format
+	if fmt ~= dst_info.format or fmt == bt.FMT_NONE or fmt >= bt.FORMAT_COUNT then return _invalid(diag, bt.DIAG_FORMAT, dst_info.format as u64, fmt as u64) end
+	if desc.src_layer >= _one(src_info.layers) then return _invalid(diag, bt.DIAG_LAYERS, desc.src_layer as u64, _one(src_info.layers) as u64) end
+	if desc.dst_layer >= _one(dst_info.layers) then return _invalid(diag, bt.DIAG_LAYERS, desc.dst_layer as u64, _one(dst_info.layers) as u64) end
+	local width = src_info.width
+	local height = src_info.height
+	if dst_info.width < width then width = dst_info.width end
+	if dst_info.height < height then height = dst_info.height end
+	if desc.width == 0 or desc.width > width then return _invalid(diag, bt.DIAG_WIDTH, desc.width as u64, width as u64) end
+	if desc.height == 0 or desc.height > height then return _invalid(diag, bt.DIAG_HEIGHT, desc.height as u64, height as u64) end
+	if desc.mode < bt.RESOLVE_AVERAGE or desc.mode > bt.RESOLVE_SAMPLE0 then return _invalid(diag, bt.DIAG_USAGE, desc.mode as u64, bt.RESOLVE_SAMPLE0) end
+	if desc.mode == bt.RESOLVE_AVERAGE then
+		local color = fmt == bt.FMT_RGBA8 or fmt == bt.FMT_BGRA8 or fmt == bt.FMT_RGBA16F or fmt == bt.FMT_RGBA32F or fmt == bt.FMT_R8 or fmt == bt.FMT_R32F or fmt == bt.FMT_RG16F or fmt == bt.FMT_RGBA8_SRGB
+		if not color then return _invalid(diag, bt.DIAG_FORMAT, fmt as u64, desc.mode as u64) end
+	end
+	return bt.OK
+end
+
+// FNV-1a over little-endian scalar fields, with a presence word for each optional block.
+function _word(hash: u64, value: u32): u64
+	local h = hash
+	local bits = value
+	for i in 0 ..< 4 do
+		h = (h ^ ((bits & 255) as u64)) * fnv.FNV64_PRIME
+		bits = bits >> 8
+	end
+	return h
+end
+
+function _float(hash: u64, value: *const f32): u64
+	return _word(hash, (value as *const u32)[0])
+end
+
+function _present(hash: u64, address: u64): u64
+	if address == 0 then return _word(hash, 0) end
+	return _word(hash, 1)
+end
+
+function _program_hash(hash: u64, prog: *const bt.Program): u64
+	local h = _word(hash, prog.kind)
+	h = _word(h, prog.isa_id)
+	h = _word(h, prog.code_bytes as u32)
+	h = _word(h, (prog.code_bytes >> 32) as u32)
+	if prog.code_ptr ~= 0 then
+		local code = prog.code_ptr as *const u8
+		local i: u64 = 0
+		while i < prog.code_bytes do
+			h = (h ^ (code[i] as u64)) * fnv.FNV64_PRIME
+			i = i + 1
+		end
+	end
+	h = _word(h, prog.instr_units)
+	h = _word(h, prog.full_regs)
+	h = _word(h, prog.const_vec4s)
+	h = _word(h, prog.buf_cbase)
+	h = _word(h, prog.user_cbase)
+	h = _word(h, prog.branchstack)
+	h = _word(h, prog.local_x)
+	h = _word(h, prog.local_y)
+	h = _word(h, prog.local_z)
+	return _word(h, prog.num_bufs)
+end
+
+function _layout_hash(hash: u64, layout: *const bt.VertexLayout): u64
+	local h = _word(hash, layout.stream_count)
+	h = _word(h, layout.attrib_count)
+	h = _word(h, layout.flags)
+	h = _word(h, layout.restart_index)
+	local streams = layout.streams_ptr as *const bt.VertexStream
+	for i in 0 ..< layout.stream_count do
+		local stream = &streams[i]
+		h = _word(h, stream.binding)
+		h = _word(h, stream.stride)
+		h = _word(h, stream.step_rate)
+		h = _word(h, stream.divisor)
+	end
+	local attrs = layout.attribs_ptr as *const bt.VertexAttrib
+	for i in 0 ..< layout.attrib_count do
+		local attr = &attrs[i]
+		h = _word(h, attr.location)
+		h = _word(h, attr.binding)
+		h = _word(h, attr.format)
+		h = _word(h, attr.offset)
+	end
+	return h
+end
+
+function _signature_hash(hash: u64, sig: *const bt.TargetSignature): u64
+	local h = _word(hash, sig.color_count)
+	local colors = sig.color_fmts_ptr as *const u32
+	for i in 0 ..< sig.color_count do h = _word(h, colors[i]) end
+	h = _word(h, sig.depth_fmt)
+	h = _word(h, sig.stencil_fmt)
+	h = _word(h, sig.samples)
+	h = _word(h, sig.view_mask)
+	return _word(h, sig.flags)
+end
+
+function _face_hash(hash: u64, face: *const bt.StencilFace): u64
+	local h = _word(hash, face.fail_op)
+	h = _word(h, face.depth_fail_op)
+	h = _word(h, face.pass_op)
+	h = _word(h, face.compare_op)
+	h = _word(h, face.compare_mask)
+	return _word(h, face.write_mask)
+end
+
+function _blend_hash(hash: u64, blend: *const bt.BlendState): u64
+	local h = _word(hash, blend.target_count)
+	h = _word(h, blend.logic_op_enable)
+	h = _word(h, blend.logic_op)
+	h = _word(h, blend.flags)
+	h = _float(h, &blend.const_r)
+	h = _float(h, &blend.const_g)
+	h = _float(h, &blend.const_b)
+	h = _float(h, &blend.const_a)
+	local targets = blend.targets_ptr as *const bt.BlendTarget
+	for i in 0 ..< blend.target_count do
+		local t = &targets[i]
+		h = _word(h, t.enable)
+		h = _word(h, t.src_color)
+		h = _word(h, t.dst_color)
+		h = _word(h, t.color_op)
+		h = _word(h, t.src_alpha)
+		h = _word(h, t.dst_alpha)
+		h = _word(h, t.alpha_op)
+		h = _word(h, t.write_mask)
+	end
+	return h
+end
+
+// The descriptor, shader bytes and counted arrays must remain readable for the call.
+export function gfx_state_hash(desc: *const bt.GfxDesc): u64
+	if desc == nil then return 0 end
+	local h = _program_hash(fnv.FNV64_OFFSET, &desc.vs)
+	h = _program_hash(h, &desc.fs)
+	for i in 0 ..< 4 do h = _word(h, desc.color_fmt[i]) end
+	h = _word(h, desc.color_count)
+	h = _word(h, desc.depth_fmt)
+	h = _word(h, desc.topology)
+	h = _word(h, desc.cull)
+	h = _word(h, desc.front)
+	h = _word(h, desc.blend)
+	h = _word(h, desc.depth_cmp)
+	h = _word(h, desc.depth_write)
+	h = _word(h, desc.vb_stride)
+	h = _word(h, desc.flags)
+	h = _float(h, &desc.depth_bias_const)
+	h = _float(h, &desc.depth_bias_slope)
+	h = _present(h, desc.state_ex)
+	local ex = desc.state_ex as *const bt.GfxStateEx
+	if ex == nil then return h end
+	h = _present(h, ex.vertex_layout_ptr)
+	if ex.vertex_layout_ptr ~= 0 then h = _layout_hash(h, ex.vertex_layout_ptr as *const bt.VertexLayout) end
+	h = _present(h, ex.target_sig_ptr)
+	if ex.target_sig_ptr ~= 0 then h = _signature_hash(h, ex.target_sig_ptr as *const bt.TargetSignature) end
+	h = _present(h, ex.stencil_ptr)
+	local stencil = ex.stencil_ptr as *const bt.StencilState
+	if stencil ~= nil then
+		h = _face_hash(h, &stencil.front)
+		h = _face_hash(h, &stencil.back)
+		h = _word(h, stencil.enable)
+		h = _word(h, stencil.ref_front)
+		h = _word(h, stencil.ref_back)
+		h = _word(h, stencil.flags)
+	end
+	h = _present(h, ex.blend_ptr)
+	if ex.blend_ptr ~= 0 then h = _blend_hash(h, ex.blend_ptr as *const bt.BlendState) end
+	h = _present(h, ex.raster_ptr)
+	local raster = ex.raster_ptr as *const bt.RasterState
+	if raster ~= nil then
+		h = _word(h, raster.polygon_mode)
+		h = _word(h, raster.cull)
+		h = _word(h, raster.front)
+		h = _word(h, raster.depth_clamp)
+		h = _word(h, raster.depth_bounds_enable)
+		h = _word(h, raster.conservative)
+		h = _float(h, &raster.depth_bias_const)
+		h = _float(h, &raster.depth_bias_slope)
+		h = _float(h, &raster.depth_bias_clamp)
+		h = _float(h, &raster.line_width)
+	end
+	h = _present(h, ex.msaa_ptr)
+	local ms = ex.msaa_ptr as *const bt.MultisampleState
+	if ms ~= nil then
+		h = _word(h, ms.samples)
+		h = _word(h, ms.sample_mask)
+		h = _word(h, ms.alpha_to_coverage)
+		h = _word(h, ms.sample_shading)
+		h = _float(h, &ms.min_sample_shading)
+		h = _word(h, ms.flags)
+	end
+	h = _word(h, ex.dynamic_mask)
+	h = _word(h, ex.shader_color_outputs)
+	return _word(h, ex.flags)
+end
+
+export function dynamic_state_reset(out: *bt.DynamicState): i32
+	if out == nil then return bt.ERR_INVALID end
+	out.* = { depth_bounds_max = 1.0, line_width = 1.0, ..0 }
+	return bt.OK
+end
+
+end
