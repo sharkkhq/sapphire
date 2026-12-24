@@ -259,6 +259,7 @@ alias USAGE_COLOR = bt.USAGE_COLOR
 alias USAGE_DEPTH = bt.USAGE_DEPTH
 alias USAGE_STORAGE = bt.USAGE_STORAGE
 alias storage_view = core.storage_view
+alias storage_image = core.storage_image
 alias copy_wc_to_wb      = core.copy_wc_to_wb
 alias calc_mip_levels    = core.calc_mip_levels
 alias resolve_mip_levels = core.resolve_mip_levels

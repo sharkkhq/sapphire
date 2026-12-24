@@ -20,6 +20,7 @@ alias upload_tex_mip = textures.upload_tex_mip
 alias binding_stride = textures.binding_stride
 alias binding_view = bindings.binding_view
 alias storage_view = bindings.storage_view
+alias storage_image = bindings.storage_image
 alias write_tex_table = textures.write_tex_table
 
 FREE_NONE = 0xFFFFFFFF

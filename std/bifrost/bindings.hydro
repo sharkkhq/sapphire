@@ -21,6 +21,26 @@ export function storage_view(caps: *const bt.Caps, tex: *const bt.Texture, out: 
 	return bt.OK
 end
 
+// Hydro indexes typed buffers with 32-bit byte offsets. The last row's
+// trailing padding is never addressed by a valid texel coordinate.
+export function storage_image(caps: *const bt.Caps, tex: *const bt.Texture, format: u32, out: *bt.StorageImage): i32
+	if caps == nil or tex == nil or out == nil or tex.format ~= format then return bt.ERR_INVALID end
+	local pixel_bytes: u32 = 4
+	if format == bt.FMT_RGBA32F then
+		pixel_bytes = 16
+	elseif format ~= bt.FMT_R32F and format ~= bt.FMT_R32U then
+		return bt.ERR_UNSUPPORTED
+	end
+	local view: bt.Buffer
+	local status = storage_view(caps, tex, &view)
+	if status ~= bt.OK then return status end
+	if tex.pitch % pixel_bytes ~= 0 then return bt.ERR_INVALID end
+	local end_bytes = view.size - (tex.pitch as u64) + (tex.width as u64) * (pixel_bytes as u64)
+	if end_bytes > 0x100000000 then return bt.ERR_OVERFLOW end
+	out.* = { gpu_va = view.gpu_va, width = tex.width, height = tex.height, stride = tex.pitch / pixel_bytes, format = format }
+	return bt.OK
+end
+
 // Non-owning packed descriptor range. A subrange retains the original buffer handle.
 export function binding_view(dev: *const bt.Device, table: *const bt.Buffer, first: u32, count: u32, out: *bt.Buffer): i32
 	if dev == nil or table == nil or out == nil or count == 0 then return bt.ERR_INVALID end

@@ -66,6 +66,7 @@ qword bfs.format_usage
 qword bfs.bind_programs
 qword bfs.binding_view
 qword bfs.storage_view
+qword bfs.storage_image
 EOF
 	cat "$TMP/verbs.asm" >> "$TMP/static_ops.asm"
 	"$KY" build --target "$abi" --gpu "$gpu" "$TMP/static_ops.asm" -o "$TMP/static_ops.bin"
@@ -291,7 +292,7 @@ emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 
 IMG_W      = 256
 IMG_H      = 256
-FB_BYTES   = IMG_W * IMG_H * 4
+COMPUTE_W  = 248 // Exercise rows padded to a native pitch.
 BG_RGBA    = 0xff1e1410
 
 shader compute xor_rgba, local=(8, 8, 1)
@@ -372,7 +373,7 @@ run_compute_on_power:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let pwr @ abi.s0, arena @ abi.s1, y @ abi.s2, x @ abi.s3, fb_cpu @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev: bt.Device, ddesc: bt.DeviceDesc, c: bt.Caps, slab: bt.Slab, ib: bt.Buffer, fb: bt.Buffer, image: bt.Texture, image_desc: bt.TextureDesc, ts: bt.Buffer, cdesc: bt.ComputeDesc, pipe: bt.Handle, cmd: bt.Cmd, disp: bt.Dispatch, fence: bt.Fence, unif: u32[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev: bt.Device, ddesc: bt.DeviceDesc, c: bt.Caps, slab: bt.Slab, ib: bt.Buffer, fb: bt.StorageImage, image: bt.Texture, image_desc: bt.TextureDesc, ts: bt.Buffer, cdesc: bt.ComputeDesc, pipe: bt.Handle, cmd: bt.Cmd, disp: bt.Dispatch, fence: bt.Fence, unif: u32[4]), align 16
 			pwr:32 = a0:32
 			arena := a1
 
@@ -426,11 +427,11 @@ run_compute_on_power:
 			addr_stack @a0, frame.image_desc
 			a1 = bt.TextureDesc.SIZE
 			invoke core._zero
-			t0 = IMG_W
+			t0 = COMPUTE_W
 			mem32[stack + frame.image_desc + bt.TextureDesc.width] = t0:32
 			t0 = IMG_H
 			mem32[stack + frame.image_desc + bt.TextureDesc.height] = t0:32
-			t0 = bt.Format.RGBA8
+			t0 = bt.Format.R32U
 			mem32[stack + frame.image_desc + bt.TextureDesc.format] = t0:32
 			t0 = bt.Mem.GPU | bt.Mem.READBACK
 			mem32[stack + frame.image_desc + bt.TextureDesc.mem] = t0:32
@@ -444,15 +445,15 @@ run_compute_on_power:
 			end
 			addr_stack @a0, frame.c
 			addr_stack @a1, frame.image
-			addr_stack @a2, frame.fb
-			invoke bf.storage_view
+			a2 = bt.Format.R32U
+			addr_stack @a3, frame.fb
+			invoke bf.storage_image
 			if r0 ~= bt.Status.OK then
 				r0 = 23
 				goto .cleanup
 			end
-			t0 = mem64[stack + frame.fb + bt.Buffer.size]
-			movi @t1, FB_BYTES
-			if t0 ~= t1 then
+			t0:32 = mem32[stack + frame.fb + bt.StorageImage.stride]
+			if t0 <u COMPUTE_W then
 				r0 = 24
 				goto .cleanup
 			end
@@ -500,7 +501,7 @@ run_compute_on_power:
 				goto .done
 			end
 
-			// Record timestamp0 -> dispatch(32x32x1 = 65536 GPU threads) -> barrier -> timestamp1
+			// Record timestamp0 -> dispatch(31x32x1) -> barrier -> timestamp1
 			addr_stack @a0, frame.dev
 			addr_stack @a1, frame.cmd
 			addr_stack @a2, frame.ib
@@ -520,15 +521,15 @@ run_compute_on_power:
 			invoke core._zero
 			t0 = mem64[stack + frame.pipe]
 			mem64[stack + frame.disp + bt.Dispatch.pipeline] = t0
-			t0 = mem64[stack + frame.fb + bt.Buffer.gpu_va]
+			t0 = mem64[stack + frame.fb + bt.StorageImage.gpu_va]
 			mem64[stack + frame.disp + bt.Dispatch.buf_va] = t0
-			t0 = IMG_W >> 3
+			t0 = COMPUTE_W >> 3
 			mem32[stack + frame.disp + bt.Dispatch.gx] = t0:32
 			t0 = IMG_H >> 3
 			mem32[stack + frame.disp + bt.Dispatch.gy] = t0:32
 			t0 = 1
 			mem32[stack + frame.disp + bt.Dispatch.gz] = t0:32
-			t0 = IMG_W
+			t0:32 = mem32[stack + frame.fb + bt.StorageImage.stride]
 			mem32[stack + frame.unif] = t0:32
 			addr_stack @t0, frame.unif
 			mem64[stack + frame.disp + bt.Dispatch.push_ptr] = t0
@@ -576,12 +577,12 @@ run_compute_on_power:
 				goto .done
 			end
 
-			// Verify ALL 65,536 pixels bit-for-bit!
-			fb_cpu = mem64[stack + frame.fb + bt.Buffer.cpu_va]
+			// Verify every pixel independently using the allocation's byte pitch.
+			fb_cpu = mem64[stack + frame.image + bt.Texture.cpu_va]
 			y = 0
 			while y <u IMG_H do
 				x = 0
-				while x <u IMG_W do
+				while x <u COMPUTE_W do
 					// expected = x | (y << 8) | ((x ^ y) << 16) | 0xff000000
 					t0 = x
 					t0 ^= y
@@ -592,9 +593,7 @@ run_compute_on_power:
 					t0 |= x
 					movi @t1, 0xff000000
 					t0 |= t1
-					t1 = y
-					t1 <<= 8
-					t1 += x
+					t1 = x
 					t1 <<= 2
 					r0:32 = mem32[fb_cpu + t1]
 					if r0:32 ~= t0:32 then
@@ -603,6 +602,8 @@ run_compute_on_power:
 					end
 					x += 1
 				end
+				t0:32 = mem32[stack + frame.image + bt.Texture.pitch]
+				fb_cpu += t0
 				y += 1
 			end
 
@@ -873,6 +874,9 @@ test_on_device_lowering:
 		let scr @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, locals(ir_p: bt.Program, rdesc: shl.ResolveDesc, out_p: bt.Program), align 16
 			scr := a0
+			addr_stack @a0, frame.rdesc
+			a1 = shl.ResolveDesc.SIZE
+			invoke core._zero
 			addr_stack @a0, frame.ir_p
 			a1 = bt.Program.SIZE
 			invoke core._zero
@@ -990,7 +994,7 @@ _start:
 				invoke osproc.exit
 			end
 
-			// 2. Run 65,536-thread compute + HW timestamps on Power.HIGH GPU (RX 6700 XT)
+			// 2. Run pitched image compute + HW timestamps on Power.HIGH GPU (RX 6700 XT)
 			a0 = bt.Power.HIGH
 			addr.near @a1, g_arena_hi
 			invoke run_compute_on_power

@@ -637,6 +637,16 @@ assert Texture.handle == 16
 assert Texture.width == 24
 assert Texture.format == 36
 
+// Borrowed compute address and shader coordinates in texels, not bytes.
+struct StorageImage, layout=c
+	gpu_va: u64
+	width: u32
+	height: u32
+	stride: u32
+	format: u32
+end
+assert StorageImage.SIZE == 24
+
 // 2D Texture creation descriptor (48 bytes)
 struct TextureDesc, layout=c
 	width: u32

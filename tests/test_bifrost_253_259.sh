@@ -715,6 +715,23 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	local td_pck: bt.TextureDesc = { width = 64, height = 64, format = bt.FMT_R32U, mem = bt.MEM_GPU | bt.MEM_READBACK, ..0 }
 	if bf.new_texture(&st.dev, &td_pck, &pick_tex) ~= bt.OK then return 62 end
 
+	local image: bt.StorageImage
+	if bf.storage_image(&caps, &pick_tex, bt.FMT_R32U, &image) ~= bt.OK then return 160 end
+	if image.gpu_va ~= pick_tex.gpu_va or image.stride * 4 ~= pick_tex.pitch then return 161 end
+	if bf.storage_image(&caps, &pick_tex, bt.FMT_R32F, &image) ~= bt.ERR_INVALID then return 162 end
+	if bf.storage_image(&caps, &col_tex, bt.FMT_BGRA8, &image) ~= bt.ERR_UNSUPPORTED then return 163 end
+	if image.gpu_va ~= pick_tex.gpu_va then return 164 end
+	bad_image = pick_tex
+	bad_image.format = bt.FMT_RGBA32F
+	bad_image.width = 3
+	bad_image.pitch = 68
+	if bf.storage_image(&caps, &bad_image, bt.FMT_RGBA32F, &image) ~= bt.ERR_INVALID then return 165 end
+	bad_image.pitch = 64
+	bad_image.height = 0x4000000
+	if bf.storage_image(&caps, &bad_image, bt.FMT_RGBA32F, &image) ~= bt.OK or image.stride ~= 4 then return 166 end
+	bad_image.height = bad_image.height + 1
+	if bf.storage_image(&caps, &bad_image, bt.FMT_RGBA32F, &image) ~= bt.ERR_OVERFLOW then return 167 end
+
 	// ---- Pipelines: 1-MRT game_tex_fs, 2-MRT game_tex_pick_fs, 1-MRT R32U pick_only_fs & pick_only_tex_fs ----
 	local pipe_tex:           bt.Handle
 	local pipe_tex_pick:      bt.Handle
