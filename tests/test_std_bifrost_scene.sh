@@ -419,8 +419,13 @@ export function run_scene_tests(arena: *u8, arena_bytes: u64, hook_fn: u64, prog
 	scene.cascade_atlas = 1 << 32
 	scene.cascade_rows = 2 << 32
 	scene.lights[0].cast_shadow = 1
+	local combined, owners = three.scene_pack_lights_tex(&scene, &texels[0], 3)
+	if combined ~= bt.OK or owners ~= 2 or texels[27] ~= 1.0 or texels[31] ~= 1.0 then return 117, 0 end
+	local saved_kind = scene.lights[2].kind
+	scene.lights[2].kind = three.LIGHT_DIR
 	local duplicate, _ = three.scene_pack_lights_tex(&scene, &texels[0], 3)
-	if duplicate ~= bt.ERR_UNSUPPORTED then return 117, 0 end
+	if duplicate ~= bt.ERR_UNSUPPORTED then return 118, 0 end
+	scene.lights[2].kind = saved_kind
 	scene.lights[2].enabled = 0
 	scene.cascade_count = 2
 	scene.atlas_size = 128

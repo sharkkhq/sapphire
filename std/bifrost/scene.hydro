@@ -2519,7 +2519,8 @@ export function Scene.add_spot_light(self: *Scene, desc: *const SpotLightDesc): 
 	if desc.cast_shadow ~= 0 then
 		if not (desc.outer_cos > 0.0 and desc.outer_cos < 1.0 and desc.range >= 0.0) then return bt.ERR_INVALID end
 		for i in 0 ..< self.light_count do
-			if self.lights[i as usize].cast_shadow ~= 0 then return bt.ERR_UNSUPPORTED end
+			local owner = &self.lights[i as usize]
+			if owner.enabled ~= 0 and owner.kind == LIGHT_SPOT and owner.cast_shadow ~= 0 then return bt.ERR_UNSUPPORTED end
 		end
 	end
 	local dx = desc.dir.x
@@ -2590,13 +2591,19 @@ end
 export function scene_pack_lights_tex(scene: *const Scene, dst: *f32, capacity: u32): (i32, u32)
 	if scene == nil or dst == nil then return bt.ERR_INVALID, 0 end
 	local width: u32 = 0
-	local shadow_owner = false
+	local has_spot = false
+	local has_directional = false
 	for i in 0 ..< scene.light_count do
 		local light = &scene.lights[i as usize]
 		if light.enabled == 0 then continue end
 		if light.cast_shadow ~= 0 then
-			if shadow_owner then return bt.ERR_UNSUPPORTED, 0 end
-			shadow_owner = true
+			if light.kind == LIGHT_SPOT and not has_spot then
+				has_spot = true
+			elseif light.kind == LIGHT_DIR and not has_directional then
+				has_directional = true
+			else
+				return bt.ERR_UNSUPPORTED, 0
+			end
 		end
 		width = width + 1
 	end
