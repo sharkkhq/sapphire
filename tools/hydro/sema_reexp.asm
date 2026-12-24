@@ -198,8 +198,7 @@ check_prior_reexp_collision:
 	end
 
 // process_import_reexport(imp_nid: arg0, mod_sym: arg1)
-// Validates `export from` items (missing/private/collision) and splices generated Sapphire `alias` NK_RAW_ASM
-// for both `export from` and `export import` when compiling the root unit (import_depth == 0).
+// Resolve selected names to the original declarations for interface and code generation.
 align 4
 process_import_reexport:
 	do
@@ -223,7 +222,7 @@ process_import_reexport:
 				s_it:32 = mem32[s_np + defs.AstNode.b]
 			.ef_loop:
 				if s_it == 0 then
-					goto .ef_done
+					goto .ret
 				end
 				a0 := s_it
 				invoke parser.node_ptr
@@ -299,44 +298,6 @@ process_import_reexport:
 				s_it:32 = mem32[s_inp + defs.AstNode.next]
 				goto .ef_loop
 
-			.ef_done:
-				t0 = mem64[state + defs.State.import_depth]
-				if t0 == 0 then
-					a0 := s_mod
-					a1:32 = mem32[s_np + defs.AstNode.b]
-					a2:32 = mem32[s_np + defs.AstNode.line]
-					a3 = 0
-					a4 = 0
-					invoke interop_reexp.make_reexp_raw_asm
-					if r0 ~= 0 then
-						s_it := r0
-						a0 := s_it
-						invoke parser.node_ptr
-						t0:32 = mem32[s_np + defs.AstNode.next]
-						mem32[r0 + defs.AstNode.next] = t0:32
-						mem32[s_np + defs.AstNode.next] = s_it:32
-					end
-				end
-				goto .ret
-			end
-
-			// export import "<path>" as <alias>
-			t0 = mem64[state + defs.State.import_depth]
-			if t0 == 0 then
-				a0 := s_mod
-				a1 = 0
-				a2:32 = mem32[s_np + defs.AstNode.line]
-				a3 = 1
-				a4 = 0
-				invoke interop_reexp.make_reexp_raw_asm
-				if r0 ~= 0 then
-					s_it := r0
-					a0 := s_it
-					invoke parser.node_ptr
-					t0:32 = mem32[s_np + defs.AstNode.next]
-					mem32[r0 + defs.AstNode.next] = t0:32
-					mem32[s_np + defs.AstNode.next] = s_it:32
-				end
 			end
 		.ret:
 		end

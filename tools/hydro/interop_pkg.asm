@@ -146,6 +146,9 @@ s_pkg_err_no_ent:  byte "' does not declare [package] hydro entry in '", 0
 s_pkg_err_miss1:   byte "' hydro entry '", 0
 s_pkg_err_miss2:   byte "' not found (declared in '", 0
 s_pkg_err_miss3:   byte "')", 0
+s_pkg_read_error: byte "cannot read package manifest", 0
+s_pkg_path_error: byte "package path exceeds resolver storage", 0
+s_pkg_no_subpath: byte "mapped package subpath not found", 0
 s_pkg_err_sub_dd:  byte "invalid '..' traversal in package subpath import", 0
 
 // ---- Import Chain Stack ----
@@ -528,6 +531,11 @@ pkg_parse_manifest:
 			a0 = mem64[stack + frame.pptr]
 			invoke sys.read_file
 			if r0 == 0 then
+				a0 = mem64[stack + frame.pptr]
+				a1 = mem64[stack + frame.plen]
+				a2 = 1
+				addr.near @a3, s_pkg_read_error
+				invoke pkg_diag_manifest
 				t0 = 1
 				mem64[s_man + PkgManifest.parsed_err] = t0
 				r0 := s_man
@@ -873,7 +881,20 @@ pkg_parse_manifest:
 				goto .next_line
 			end
 
-			// Join manifest dir + val and normalize
+			// Include both the optional separator and terminating NUL before copying.
+			t0 = mem64[stack + frame.dlen]
+			t1 = mem64[stack + frame.vlen]
+			t0 += t1
+			if t0 >u 4094 then
+				t0 = 1
+				mem64[s_man + PkgManifest.parsed_err] = t0
+				a0 = mem64[stack + frame.pptr]
+				a1 = mem64[stack + frame.plen]
+				a2 = mem64[stack + frame.lno]
+				addr.near @a3, s_pkg_path_error
+				invoke pkg_diag_manifest
+				goto .next_line
+			end
 			addr_stack @a0, frame.jbuf
 			t0 = mem64[stack + frame.dlen]
 			if t0 >u 0 then
@@ -1265,14 +1286,25 @@ pkg_find_nearest_manifest:
 				r0 = 0
 				goto .ret
 			end
-			// Walk upward from current relative base via "..", "../..", up to 16 levels
-			s_up = 0
+			// A normalized relative base here is empty or a chain of '..' components.
+			s_up = mem64[state + defs.State.parent_depth]
+			t0 := s_len
+			while t0 >=u 2 do
+				if s_up == 0 then
+					break
+				end
+				s_up -= 1
+				if t0 <u 3 then
+					break
+				end
+				t0 -= 3
+			end
 		.rel_up_loop:
-			if s_up >=u 16 then
+			if s_up == 0 then
 				r0 = 0
 				goto .ret
 			end
-			s_up += 1
+			s_up -= 1
 			if s_len == 0 then
 				t0 = '.'
 				mem8[s_buf] = t0
@@ -1517,7 +1549,12 @@ resolve_pkg_import:
 					goto .ret
 				end
 
-				// Build "<pkg_dir>/<hydro_entry>" into s_out
+				t0 = mem64[s_ent + PkgEntry.dir_len]
+				t1 = mem64[s_man + PkgManifest.hydro_len]
+				t0 += t1
+				if t0 >u defs.IMPORT_PATH_BYTES - 2 then
+					goto .too_long
+				end
 				a0 := s_out
 				t0 = mem64[s_ent + PkgEntry.dir_len]
 				if t0 >u 0 then
@@ -1636,7 +1673,14 @@ resolve_pkg_import:
 				goto .ret
 			end
 
-			// Build "<pkg_dir>/<rest>" into s_out
+			t0 = mem64[stack + frame.slash]
+			t1 := s_plen
+			t1 -= t0
+			t0 = mem64[s_ent + PkgEntry.dir_len]
+			t1 += t0
+			if t1 >=u defs.IMPORT_PATH_BYTES then
+				goto .too_long
+			end
 			a0 := s_out
 			t0 = mem64[s_ent + PkgEntry.dir_len]
 			if t0 >u 0 then
@@ -1671,7 +1715,16 @@ resolve_pkg_import:
 				r1 = mem64[stack + frame.epos]
 				goto .ret
 			end
-			r0 = 0
+			addr.near @a3, s_pkg_no_subpath
+			goto .package_error
+		.too_long:
+			addr.near @a3, s_pkg_path_error
+		.package_error:
+			a0 = mem64[s_man + PkgManifest.path_ptr]
+			a1 = mem64[s_man + PkgManifest.path_len]
+			a2 = mem64[s_ent + PkgEntry.line]
+			invoke pkg_diag_manifest
+			r0 = 2
 			r1 = 0
 		.ret:
 		end

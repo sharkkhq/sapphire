@@ -3056,6 +3056,13 @@ host_main:
                 end
             end
 
+			a0 = mem64[state + defs.State.src_path]
+			t0 = mem8[a0]
+			if t0 ~= '/' then
+				invoke sys.parent_depth
+				mem64[state + defs.State.parent_depth] = r0
+			end
+
             // Auto-discover std/ relative to hydro binary if -S/--std was not provided
             invoke discover_std
 

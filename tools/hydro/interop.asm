@@ -72,7 +72,7 @@ contract imp_cache_insert
 end
 
 contract resolve_import_path
-	inputs    abi.arg0, abi.arg1, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 	stack_net 0
@@ -1323,11 +1323,12 @@ resolve_import_path:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_ptr @ abi.s0, s_len @ abi.s1, s_buf @ abi.s2, s_src @ abi.s3, s_idx @ abi.s4
 		// Locals = 8*8 + 4032 + 4096 = 8192 (0x2000) and nbuf at 4096 (0x1000) for AArch64 imm encoding
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_slash: u64, inc_cnt: u64, dir_ptr: u64, dir_len: u64, raw_ptr: u64, raw_len: u64, res_ptr: u64, res_len: u64, pbuf: u8[4032], nbuf: u8[4096]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_slash: u64, inc_cnt: u64, dir_ptr: u64, dir_len: u64, raw_ptr: u64, raw_len: u64, res_ptr: u64, res_len: u64, pbuf: u8[defs.IMPORT_PATH_BYTES], nbuf: u8[4096]), align 16
 			s_ptr := a0
 			s_len := a1
 			mem64[stack + frame.raw_ptr] = s_ptr
 			mem64[stack + frame.raw_len] = s_len
+			mem64[stack + frame.res_len] = a2 // import line until a path is found
 			addr_stack @s_buf, frame.pbuf
 
 			if s_len == 0 then
@@ -1484,7 +1485,7 @@ resolve_import_path:
 			a2 := s_ptr
 			a3 := s_len
 			a4 := s_buf
-			a5 = 0
+			a5 = mem64[stack + frame.res_len]
 			invoke interop_pkg.resolve_pkg_import
 			if r0 == 1 then
 				goto .found
@@ -8685,7 +8686,7 @@ collect_hydro_exports:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_mod @ abi.s1, s_line @ abi.s2, s_np @ abi.s3, s_sym @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mcur: u64, mhead: u64, sym_id: u64, pfx_buf: u8[256]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mcur: u64, mhead: u64, sym_id: u64, prefix: ptr), align 16
             s_cur := a0
             s_mod := a1
             s_line := a2
@@ -8843,22 +8844,23 @@ collect_hydro_exports:
                     mem64[r0 + defs.Sym.val] = t1
 
                     // Build prefix "<alias>__" and clone all members of imported module into nested SYMK_MODULE
-                    addr_stack @a0, frame.pfx_buf
-                    a1 = 0
-                    a2 = 240
-                    a3 = mem64[s_sym + defs.Sym.name_ptr]
-                    a4 = mem64[s_sym + defs.Sym.name_len]
-                    invoke buf_app_slice
-                    a1 := r0
-                    addr_stack @a0, frame.pfx_buf
-                    a2 = 240
-                    addr.near @a3, interop_reexp.s_reexp_dunder
-                    invoke buf_app_cstr
-                    a4 := r0
+					a0 = mem64[s_sym + defs.Sym.name_len]
+					a0 += 2
+					invoke sys.alloc
+					mem64[stack + frame.prefix] = r0
+					a0 := r0
+					a1 = mem64[s_sym + defs.Sym.name_ptr]
+					a2 = mem64[s_sym + defs.Sym.name_len]
+					invoke copy_bytes
+					t0 = '_'
+					mem8[r0] = t0
+					mem8[r0 + 1] = t0
+					a4 = mem64[s_sym + defs.Sym.name_len]
+					a4 += 2
                     a0 = mem64[stack + frame.mcur]
                     a1 := s_mod
                     a2 = mem64[stack + frame.sym_id]
-                    addr_stack @a3, frame.pfx_buf
+					a3 = mem64[stack + frame.prefix]
                     a5 := s_line
                     a5 <<= 8
                     a5 |= 2
@@ -9574,6 +9576,7 @@ load_asm_sub_import:
 			// Resolve relative to current State.src_path (already set to owner .asm file!) without disk read
 			a0 := a1
 			a1 := a2
+			a2 := s_line
 			invoke resolve_import_path
 			if r0 == 0 then
 				goto .ret
@@ -10684,6 +10687,7 @@ load_import:
 
 			a0 = mem64[stack + frame.path_ptr]
 			a1 = mem64[stack + frame.path_len]
+			a2 := s_line
 			invoke resolve_import_path
 			if r0 == 0 then
 				if r1 == 0 then

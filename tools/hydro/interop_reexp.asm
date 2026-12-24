@@ -55,13 +55,6 @@ contract diag_reexp_collision
 	stack_net 0
 end
 
-contract build_mod_prefix
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_net 0
-end
-
 contract lookup_mod_member_nested
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0
@@ -82,20 +75,6 @@ contract clone_mod_tree
 	stack_net 0
 end
 
-contract reexp_append_member_aliases
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_net 0
-end
-
-contract make_reexp_raw_asm
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-	stack_net 0
-end
-
 contract attach_asm_export_modules
 	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -103,11 +82,6 @@ contract attach_asm_export_modules
 end
 
 // ---- String Constants ----
-s_reexp_dunder:     byte "__", 0
-s_reexp_alias_pfx:  byte "alias ", 0
-s_reexp_eq_sp:      byte " = ", 0
-s_reexp_dot:        byte ".", 0
-s_reexp_nl:         byte "\n", 0
 s_reexp_exp_mod:    byte "// hydro: export module ", 0
 s_reexp_miss1:      byte "re-exported symbol '", 0
 s_reexp_miss2:      byte "' not found in '", 0
@@ -405,125 +379,59 @@ diag_reexp_collision:
 
 // ---- Prefix-Aware Nested Module Lookup ----
 
-// build_mod_prefix(mod_sym: arg0, out_buf: arg1, cap: arg2) -> len: ret0
-// For root SYMK_MODULE (slot == 0), returns 0.
-// For nested SYMK_MODULE (e.g. ui.layout.grid), writes "layout__grid__" into out_buf.
-align 4
-build_mod_prefix:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let s_buf @ abi.s0, s_cap @ abi.s1, s_cnt @ abi.s2, s_pos @ abi.s3, s_cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(chain: u64[32]), align 16
-			s_cur := a0
-			s_buf := a1
-			s_cap := a2
-			s_cnt = 0
-			while s_cur ~= 0 do
-				a0 := s_cur
-				invoke sema.sym_ptr
-				t0:32 = mem32[r0 + defs.Sym.kind]
-				if t0 ~= defs.SYMK_MODULE then
-					break
-				end
-				t0:32 = mem32[r0 + defs.Sym.slot]
-				if t0 == 0 then
-					break
-				end
-				if s_cnt >=u 32 then
-					break
-				end
-				addr_stack @t1, frame.chain
-				a1 := s_cnt
-				a1 <<= 3
-				mem64[t1 + a1] = r0
-				s_cnt += 1
-				s_cur := t0
-			end
-			s_pos = 0
-			while s_cnt >u 0 do
-				s_cnt -= 1
-				addr_stack @t1, frame.chain
-				a1 := s_cnt
-				a1 <<= 3
-				s_cur = mem64[t1 + a1]
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[s_cur + defs.Sym.name_ptr]
-				a4 = mem64[s_cur + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_dunder
-				invoke interop.buf_app_cstr
-				s_pos := r0
-			end
-			r0 := s_pos
-		end
-		ret
-	end
-
-// lookup_mod_member_nested(mod_sym: arg0, name_ptr: arg1, name_len: arg2) -> sym_id: ret0
+// Only leaf names carry the flattened namespace prefix. The member list
+// already selects the namespace, so compare the suffix without a scratch copy.
 align 4
 lookup_mod_member_nested:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let r0 @ abi.ret0, t0 @ abi.t0
-		let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_sp @ abi.s3, s_flen @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mod_id: u64, fbuf: u8[512]), align 16
-			mem64[stack + frame.mod_id] = a0
-			s_ptr := a1
-			s_len := a2
-
-			addr_stack @a1, frame.fbuf
-			a2 = 500
-			invoke build_mod_prefix
-			s_flen := r0
-			if s_flen >u 0 then
-				addr_stack @a0, frame.fbuf
-				a1 := s_flen
-				a2 = 500
-				a3 := s_ptr
-				a4 := s_len
-				invoke interop.buf_app_slice
-				s_flen := r0
-			end
-
-			a0 = mem64[stack + frame.mod_id]
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let name @ abi.s0, length @ abi.s1, member @ abi.s2, symbol @ abi.s3, prefix @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			name := a1
+			length := a2
 			invoke sema.sym_ptr
-			s_cur = mem64[r0 + defs.Sym.val]
-		.loop:
-			if s_cur == 0 then
-				r0 = 0
-				goto .ret
+			member = mem64[result + defs.Sym.val]
+			prefix = 0
+			repeat
+				t0 = mem32[result + defs.Sym.kind]
+				if t0 ~= defs.SYMK_MODULE then
+					break
+				end
+				t0 = mem32[result + defs.Sym.slot]
+				if t0 == 0 then
+					break
+				end
+				t1 = mem64[result + defs.Sym.name_len]
+				prefix += t1
+				prefix += 2
+				a0 := t0
+				invoke sema.sym_ptr
+			until result == 0
+			while member ~= 0 do
+				a0 := member
+				invoke sema.sym_ptr
+				symbol := result
+				a2 = mem64[symbol + defs.Sym.name_ptr]
+				a3 = mem64[symbol + defs.Sym.name_len]
+				t0 = mem32[symbol + defs.Sym.kind]
+				if t0 ~= defs.SYMK_MODULE then
+					if a3 <u prefix then
+						goto .next
+					end
+					a2 += prefix
+					a3 -= prefix
+				end
+				a0 := name
+				a1 := length
+				invoke sys.streq_slice
+				if result ~= 0 then
+					break
+				end
+			.next:
+				member = mem32[symbol + defs.Sym.next_field]
 			end
-			a0 := s_cur
-			invoke sema.sym_ptr
-			s_sp := r0
-			t0:32 = mem32[s_sp + defs.Sym.kind]
-			if t0 == defs.SYMK_MODULE then
-				a0 := s_ptr
-				a1 := s_len
-			elseif s_flen >u 0 then
-				addr_stack @a0, frame.fbuf
-				a1 := s_flen
-			else
-				a0 := s_ptr
-				a1 := s_len
-			end
-			a2 = mem64[s_sp + defs.Sym.name_ptr]
-			a3 = mem64[s_sp + defs.Sym.name_len]
-			invoke sys.streq_slice
-			if r0 ~= 0 then
-				r0 := s_cur
-				goto .ret
-			end
-			s_cur:32 = mem32[s_sp + defs.Sym.next_field]
-			goto .loop
-		.ret:
+			result := member
 		end
 		ret
 	end
@@ -761,401 +669,6 @@ clone_mod_tree:
 		ret
 	end
 
-// ---- Sapphire `alias` Raw ASM Generation for Re-Exports ----
-
-// reexp_append_member_aliases(buf: arg0, pos: arg1, cap: arg2, sym_id: arg3, pub_pfx_ptr: arg4, imp_alias_sym: arg5) -> new_pos: ret0
-// pub_pfx_ptr is a NUL-terminated C string ("" for unprefixed `export from`, "<alias>__" for `export import`).
-align 4
-reexp_append_member_aliases:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let s_buf @ abi.s0, s_pos @ abi.s1, s_cap @ abi.s2, s_sp @ abi.s3, s_imp @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pfx: u64, imp_sym: u64, mcur: u64, msp: u64, cur_sym: u64), align 16
-			s_buf := a0
-			s_pos := a1
-			s_cap := a2
-			mem64[stack + frame.pfx] = a4
-			mem64[stack + frame.imp_sym] = a5
-
-			a0 := a5
-			invoke sema.sym_ptr
-			s_imp := r0
-
-			a0 := a3
-			invoke sema.sym_ptr
-			s_sp := r0
-			t0:32 = mem32[s_sp + defs.Sym.kind]
-
-			if t0 == defs.SYMK_MODULE then
-				// Emit `// hydro: export module <pfx><mod.name>\n`
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_exp_mod
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[stack + frame.pfx]
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[s_sp + defs.Sym.name_ptr]
-				a4 = mem64[s_sp + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_nl
-				invoke interop.buf_app_cstr
-				s_pos := r0
-
-				t0 = mem64[s_sp + defs.Sym.val]
-				mem64[stack + frame.mcur] = t0
-			.mod_loop:
-				t0 = mem64[stack + frame.mcur]
-				if t0 == 0 then
-					r0 := s_pos
-					goto .ret
-				end
-				mem64[stack + frame.cur_sym] = t0
-				a0 := t0
-				invoke sema.sym_ptr
-				t1:32 = mem32[r0 + defs.Sym.next_field]
-				mem64[stack + frame.mcur] = t1
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[stack + frame.cur_sym]
-				a4 = mem64[stack + frame.pfx]
-				a5 = mem64[stack + frame.imp_sym]
-				invoke reexp_append_member_aliases
-				s_pos := r0
-				goto .mod_loop
-			end
-
-			// Skip SYMK_TYPE_ALIAS (Hydro-only transparent alias, no Sapphire label)
-			if t0 == defs.SYMK_TYPE_ALIAS then
-				r0 := s_pos
-				goto .ret
-			end
-
-			// Emit `alias <pfx><sym.name> = <imp_alias>.<sym.name>\n`
-			a0 := s_buf
-			a1 := s_pos
-			a2 := s_cap
-			addr.near @a3, s_reexp_alias_pfx
-			invoke interop.buf_app_cstr
-			s_pos := r0
-			a0 := s_buf
-			a1 := s_pos
-			a2 := s_cap
-			a3 = mem64[stack + frame.pfx]
-			invoke interop.buf_app_cstr
-			s_pos := r0
-			a0 := s_buf
-			a1 := s_pos
-			a2 := s_cap
-			a3 = mem64[s_sp + defs.Sym.name_ptr]
-			a4 = mem64[s_sp + defs.Sym.name_len]
-			invoke interop.buf_app_slice
-			s_pos := r0
-			a0 := s_buf
-			a1 := s_pos
-			a2 := s_cap
-			addr.near @a3, s_reexp_eq_sp
-			invoke interop.buf_app_cstr
-			s_pos := r0
-			a0 := s_buf
-			a1 := s_pos
-			a2 := s_cap
-			a3 = mem64[s_imp + defs.Sym.name_ptr]
-			a4 = mem64[s_imp + defs.Sym.name_len]
-			invoke interop.buf_app_slice
-			s_pos := r0
-			a0 := s_buf
-			a1 := s_pos
-			a2 := s_cap
-			addr.near @a3, s_reexp_dot
-			invoke interop.buf_app_cstr
-			s_pos := r0
-			a0 := s_buf
-			a1 := s_pos
-			a2 := s_cap
-			a3 = mem64[s_sp + defs.Sym.name_ptr]
-			a4 = mem64[s_sp + defs.Sym.name_len]
-			invoke interop.buf_app_slice
-			s_pos := r0
-			a0 := s_buf
-			a1 := s_pos
-			a2 := s_cap
-			addr.near @a3, s_reexp_nl
-			invoke interop.buf_app_cstr
-			s_pos := r0
-
-			// If struct or enum, also alias every exported method attached on sym.val
-			t0:32 = mem32[s_sp + defs.Sym.kind]
-			if t0 == defs.SYMK_STRUCT then
-				goto .do_methods
-			elseif t0 == defs.SYMK_ENUM then
-			.do_methods:
-				t0 = mem64[s_sp + defs.Sym.val]
-				mem64[stack + frame.mcur] = t0
-			.meth_loop:
-				t0 = mem64[stack + frame.mcur]
-				if t0 == 0 then
-					goto .done
-				end
-				a0 := t0
-				invoke sema.sym_ptr
-				mem64[stack + frame.msp] = r0
-				t1:32 = mem32[r0 + defs.Sym.next_field]
-				mem64[stack + frame.mcur] = t1
-				t1:32 = mem32[r0 + defs.Sym.kind]
-				if t1 ~= defs.SYMK_METHOD then
-					goto .meth_loop
-				end
-
-				// alias <pfx><Type>__<method> = <imp_alias>.<Type>__<method>\n
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_alias_pfx
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[stack + frame.pfx]
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[s_sp + defs.Sym.name_ptr]
-				a4 = mem64[s_sp + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_dunder
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				t0 = mem64[stack + frame.msp]
-				a3 = mem64[t0 + defs.Sym.name_ptr]
-				a4 = mem64[t0 + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_eq_sp
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[s_imp + defs.Sym.name_ptr]
-				a4 = mem64[s_imp + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_dot
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[s_sp + defs.Sym.name_ptr]
-				a4 = mem64[s_sp + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_dunder
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				t0 = mem64[stack + frame.msp]
-				a3 = mem64[t0 + defs.Sym.name_ptr]
-				a4 = mem64[t0 + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_nl
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				goto .meth_loop
-			end
-
-		.done:
-			r0 := s_pos
-		.ret:
-		end
-		ret
-	end
-
-// make_reexp_raw_asm(mod_sym: arg0, item_list_or_0: arg1, line: arg2, is_export_import: arg3, unused: arg4) -> raw_nid: ret0
-align 4
-make_reexp_raw_asm:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let s_mod @ abi.s0, s_items @ abi.s1, s_buf @ abi.s2, s_pos @ abi.s3, s_cap @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, is_exp_imp: u64, mcur: u64, cur_sym: u64, pfx_buf: u8[256]), align 16
-			s_mod := a0
-			s_items := a1
-			mem64[stack + frame.line] = a2
-			mem64[stack + frame.is_exp_imp] = a3
-
-			// Allocate 64 KiB scratch buffer from arena for emitted alias declarations
-			movi @s_cap, 65536
-			a0 := s_cap
-			invoke sys.alloc
-			s_buf := r0
-			if s_buf == 0 then
-				r0 = 0
-				goto .ret
-			end
-			s_pos = 0
-			s_cap -= 16
-
-			t0 = mem64[stack + frame.is_exp_imp]
-			if t0 ~= 0 then
-				// export import "..." as <alias>:
-				// 1. Emit `// hydro: export module <alias>\n`
-				// 2. Build pfx = "<alias>__"
-				// 3. Emit alias for every member of s_mod
-				a0 := s_mod
-				invoke sema.sym_ptr
-				mem64[stack + frame.mcur] = r0
-
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_exp_mod
-				invoke interop.buf_app_cstr
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				t0 = mem64[stack + frame.mcur]
-				a3 = mem64[t0 + defs.Sym.name_ptr]
-				a4 = mem64[t0 + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				s_pos := r0
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr.near @a3, s_reexp_nl
-				invoke interop.buf_app_cstr
-				s_pos := r0
-
-				addr_stack @a0, frame.pfx_buf
-				a1 = 0
-				a2 = 240
-				t0 = mem64[stack + frame.mcur]
-				a3 = mem64[t0 + defs.Sym.name_ptr]
-				a4 = mem64[t0 + defs.Sym.name_len]
-				invoke interop.buf_app_slice
-				a1 := r0
-				addr_stack @a0, frame.pfx_buf
-				a2 = 240
-				addr.near @a3, s_reexp_dunder
-				invoke interop.buf_app_cstr
-
-				t0 = mem64[stack + frame.mcur]
-				t0 = mem64[t0 + defs.Sym.val]
-				mem64[stack + frame.mcur] = t0
-			.ei_loop:
-				t0 = mem64[stack + frame.mcur]
-				if t0 == 0 then
-					goto .mk_node
-				end
-				mem64[stack + frame.cur_sym] = t0
-				a0 := t0
-				invoke sema.sym_ptr
-				t1:32 = mem32[r0 + defs.Sym.next_field]
-				mem64[stack + frame.mcur] = t1
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				a3 = mem64[stack + frame.cur_sym]
-				addr_stack @a4, frame.pfx_buf
-				a5 := s_mod
-				invoke reexp_append_member_aliases
-				s_pos := r0
-				goto .ei_loop
-			end
-
-			// export from "..." { Name1, Name2, ... }
-			addr_stack @a0, frame.pfx_buf
-			t0 = 0
-			mem8[a0] = t0
-		.ef_loop:
-			if s_items == 0 then
-				goto .mk_node
-			end
-			a0 := s_items
-			invoke parser.node_ptr
-			t0:32 = mem32[r0 + defs.AstNode.next]
-			s_items := t0
-			a3:32 = mem32[r0 + defs.AstNode.d]
-			if a3 ~= 0 then
-				a0 := s_buf
-				a1 := s_pos
-				a2 := s_cap
-				addr_stack @a4, frame.pfx_buf
-				a5 := s_mod
-				invoke reexp_append_member_aliases
-				s_pos := r0
-			end
-			goto .ef_loop
-
-		.mk_node:
-			if s_pos == 0 then
-				r0 = 0
-				goto .ret
-			end
-			// Strip trailing '\n' because emit_post appends a newline after NK_RAW_ASM
-			t0 := s_pos
-			t0 -= 1
-			t1 = mem8[s_buf + t0]
-			if t1 == 10 then
-				s_pos := t0
-			end
-			a0 = defs.NK_RAW_ASM
-			a1 = mem64[stack + frame.line]
-			invoke parser.alloc_node
-			if r0 ~= 0 then
-				mem64[stack + frame.mcur] = r0
-				a0 := r0
-				invoke parser.node_ptr
-				mem64[r0 + defs.AstNode.ptr] = s_buf
-				mem64[r0 + defs.AstNode.len] = s_pos
-				r0 = mem64[stack + frame.mcur]
-			end
-		.ret:
-		end
-		ret
-	end
-
 // ---- Reconstruct Nested SYMK_MODULEs from `// hydro: export module <path>` in Compiled .asm ----
 
 // attach_asm_export_modules(mod_sym: arg0, exp_mod_head: arg1)
@@ -1165,7 +678,7 @@ attach_asm_export_modules:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_mod @ abi.s0, s_cur @ abi.s1, s_cont @ abi.s2, s_pptr @ abi.s3, s_plen @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_start: u64, seg_len: u64, scan: u64, mcur: u64, cur_sym: u64, pbuf: u8[512]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seg_start: u64, seg_len: u64, scan: u64, mcur: u64, cur_sym: u64), align 16
 			s_mod := a0
 			s_cur := a1
 		.em_loop:
@@ -1260,20 +773,6 @@ attach_asm_export_modules:
 			goto .seg_loop
 
 		.seg_done:
-			// Populate s_cont with cloned members from s_mod matching "<s_pptr>__"
-			addr_stack @a0, frame.pbuf
-			a1 = 0
-			a2 = 500
-			a3 := s_pptr
-			a4 := s_plen
-			invoke interop.buf_app_slice
-			a1 := r0
-			addr_stack @a0, frame.pbuf
-			a2 = 500
-			addr.near @a3, s_reexp_dunder
-			invoke interop.buf_app_cstr
-			mem64[stack + frame.seg_len] = r0
-
 			a0 := s_mod
 			invoke sema.sym_ptr
 			t0 = mem64[r0 + defs.Sym.val]
@@ -1294,14 +793,25 @@ attach_asm_export_modules:
 			end
 			// Check if member name starts with "<s_pptr>__"
 			a1 = mem64[r0 + defs.Sym.name_len]
-			a2 = mem64[stack + frame.seg_len]
+			a2 := s_plen
+			a2 += 2
 			if a1 <=u a2 then
 				goto .pop_loop
 			end
 			a0 = mem64[r0 + defs.Sym.name_ptr]
-			a1 := a2
-			addr_stack @a2, frame.pbuf
-			a3 = mem64[stack + frame.seg_len]
+			t0 := a0
+			t0 += s_plen
+			t1 = mem8[t0]
+			if t1 ~= '_' then
+				goto .pop_loop
+			end
+			t1 = mem8[t0 + 1]
+			if t1 ~= '_' then
+				goto .pop_loop
+			end
+			a1 := s_plen
+			a2 := s_pptr
+			a3 := s_plen
 			invoke sys.streq_slice
 			if r0 == 0 then
 				goto .pop_loop

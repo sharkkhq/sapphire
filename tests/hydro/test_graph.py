@@ -264,6 +264,9 @@ end
         run(HYDRO, 'check', os.path.relpath(main, cwd), cwd=cwd)
         run(SAPPHIRE, 'build', os.path.relpath(project / 'src/host.asm', cwd), '-o', root / 'values', cwd=cwd)
         assert (root / 'values').read_bytes() == b'**'
+    nested = main.parent.joinpath(*(['nested'] * 20))
+    write(nested / 'consumer.hydro', main.read_text())
+    run(HYDRO, 'check', 'consumer.hydro', cwd=nested)
     target = 'aapcs64' if platform.machine() == 'aarch64' else 'sysv_x64'
     command = [HYDRO, 'build', main, '-t', target, '-o', out / 'app', '--out-dir', out,
                '--plan', plan, '--reproducible']
@@ -274,6 +277,12 @@ end
     run(HYDRO, 'compile', main, '--graph', '--out-dir', out, '--plan', manifest, success=False)
     assert manifest.read_bytes() == original
     assert subprocess.run([out / 'app']).returncode == 42
+    compiled = main.read_text()
+    for package in ('left', 'right'):
+        asm = modules(plan)[root / package / 'src/public.hydro']
+        compiled = compiled.replace(f'"{package}"', f'"{asm}"')
+    write(out / 'consumer.hydro', compiled)
+    run(HYDRO, 'check', out / 'consumer.hydro')
     assert 'compiled 0, reused 4' in run(*command)
     moved = leaf.with_name('moved.hydro')
     leaf.rename(moved)
@@ -281,6 +290,17 @@ end
     run(*command)
     assert leaf not in modules(plan) and moved in modules(plan)
     assert subprocess.run([out / 'app']).returncode == 42
+
+
+def check_wide_exports(root):
+    src = root / 'wide'
+    names = [f'value{index}' for index in range(2600)]
+    write(src / 'values.hydro', ''.join(f'export const {name}: u64 = 42\n' for name in names))
+    write(src / 'public.hydro', 'export import "values.hydro" as shared\n')
+    run(HYDRO, 'compile', src / 'public.hydro', '--graph', '--out-dir', src / 'build')
+    lines = (src / 'build/main.asm').read_text().splitlines()
+    assert {line for line in lines if line.startswith('alias ')} == {
+        f'alias shared__{name} = shared.{name}' for name in names}
 
 
 def check_shadow_contract(root):
@@ -386,6 +406,7 @@ def check_inputs(root):
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         check_inputs(Path(directory))
+        check_wide_exports(Path(directory))
         check_shadow_contract(Path(directory))
         check_output_paths(Path(directory))
         for abi in ('sysv_x64', 'aapcs64'):

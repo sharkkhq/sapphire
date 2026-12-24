@@ -29,6 +29,18 @@ _frontend:
 			end
 			t0 = mem64[old + defs.State.graph]
 			mem64[state + defs.State.graph] = t0
+			// Resolver keys are (importer directory, spelling); inherited paths and
+			// parsed manifests remain valid across the copy-on-write fork.
+			t0 = mem64[old + defs.State.pkg_manifests]
+			mem64[state + defs.State.pkg_manifests] = t0
+			t0 = mem64[old + defs.State.imp_cache_ptr]
+			mem64[state + defs.State.imp_cache_ptr] = t0
+			t0 = mem64[old + defs.State.imp_cache_cap]
+			mem64[state + defs.State.imp_cache_cap] = t0
+			t0 = mem64[old + defs.State.imp_cache_cnt]
+			mem64[state + defs.State.imp_cache_cnt] = t0
+			t0 = mem64[old + defs.State.parent_depth]
+			mem64[state + defs.State.parent_depth] = t0
 			t0 = mem64[old + defs.State.std_dir]
 			mem64[state + defs.State.std_dir] = t0
 			t0 = mem64[old + defs.State.inc_dirs]

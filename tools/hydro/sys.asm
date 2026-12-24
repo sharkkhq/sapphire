@@ -1096,6 +1096,42 @@ readlink_exe:
 	align 4
 	end
 
+import "std/os/fs.asm" as osfs
+
+contract parent_depth
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+align 4
+parent_depth:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, path @ abi.t0, value @ abi.t1
+		frame save abi.lr, locals(directory: u8[4096]), align 16
+			addr_stack @a0, frame.directory
+			a1 = 4096
+			invoke osfs.getcwd
+			if result <=s 0 then
+				result = 0
+				goto .done
+			end
+			addr_stack @path, frame.directory
+			result = 0
+			repeat
+				value = mem8[path]
+				if value == '/' then
+					value = mem8[path + 1]
+					if value ~= 0 then
+						result += 1
+					end
+				end
+				path += 1
+			until value == 0
+		.done:
+		end
+		ret
+	end
+
 // ---- Directory & Process Helpers (for `hydro test`) ----
 
 align 4

@@ -2499,6 +2499,8 @@ func:
         ret
     end
 
+include once "emit_exports.asm"
+
 contract import_decl
     inputs    abi.arg0, state
     outputs   none
@@ -2576,6 +2578,12 @@ import_decl:
                 invoke sys.out_u64
             end
             invoke sys.out_nl
+			a0 = mem32[s_np + defs.AstNode.flags]
+			a0 &= defs.NFLG_EXPORT
+			if a0 ~= 0 then
+				a0 := s_np
+				invoke emit_exports.aliases
+			end
         end
         ret
     end

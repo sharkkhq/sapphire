@@ -384,6 +384,8 @@ emit_path:
 		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0
 		let path @ abi.s0, edge @ abi.s1, child @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			let line @ abi.arg2
+			line = 0
 			invoke interop.resolve_import_path
 			path := result
 			if path == 0 then

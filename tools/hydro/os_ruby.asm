@@ -808,7 +808,14 @@ readlink_exe:
 
 // ---- Sandbox Stubs for `hydro test` OS Seam Parity ----
 
+// The working directory capability is the root of the accessible tree.
+contract parent_depth
+	outputs abi.ret0
+	clobbers flags
+	stack_net 0
+end
 align 4
+parent_depth:
 is_dir:
 	do
 		let r0 @ abi.ret0

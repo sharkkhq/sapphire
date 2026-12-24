@@ -25,6 +25,7 @@ SCOPE_INIT_CAP  = 256                   // initial lexical scope stack entries (
 INC_INIT_CAP    = 16                    // initial -I/--include directory entries (doubles on demand)
 SCOPE_CLOSED    = 0xffffffff            // u32 sentinel for closed/module-member Sym.scope
 MAX_PARSE_DEPTH = 128                   // stack-safety recursion guard for pathological nesting
+IMPORT_PATH_BYTES = 4032                // resolver scratch including the trailing NUL
 MAX_IMPORT_DEPTH = 64                   // stack-safety guard for pathological import chains
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
@@ -222,6 +223,7 @@ struct State, layout=c
     dep_target:      u64   // -MT <target> override Make depfile target name (0 = use out_path)
     plan_path:       u64   // --plan <path> deterministic JSON compile plan output (0 = disabled)
     graph:           u64   // Graph for graph compilation only
+    parent_depth:    u64   // accessible ancestors above the invocation directory
     pkg_manifests:   u64   // cached parsed PkgManifest linked list head
     imp_chain:       u64   // active import chain linked list head (for diagnostics)
     reexp_seq:       u64   // per-module counter for synthetic export-from import aliases
