@@ -2,10 +2,11 @@
 
 Core describes hardware operations. Drivers encode them. Ergo chooses which operations a scene needs. Keep [the capability matrix](../../docs/bifrost.md) current; separate live execution from packet and build evidence.
 
-- Preserve painter order and atomic capacity checks for 2D runs. Use shared miter edges, not overlapping quads at ordinary joins.
+- Preserve painter order and atomic capacity checks for 2D runs. Share miter edges and limit their reach by both adjacent fragment lengths, including partial dashes.
 - Keep Canvas picking and batch emission on the same resolved transforms and clips. UV-only animation must preserve resolved layout and restore the caller's page binding. In graph planning, preserve all outstanding reader stages through a write or slot reuse; a barrier mask is not a cross-queue fence.
-- Keep particle simulation independent of cameras. Preserve birth order during compaction, and verify billboard normals against winding for both handednesses and reversed depth.
+- Keep particle simulation independent of cameras. Sort transparent billboard indices only. Preserve birth order during compaction, and verify billboard normals against winding for both handednesses and reversed depth.
 - Preserve equal-key draw order and LOD payloads. Reuse opaque uniform bindings only within the same frame's pick replay; sort keys are temporary.
+- Terrain queries must interpolate the emitted triangles using rounded vertex positions, not the original heightfield.
 - Cull only known mesh bounds. Occluders are inscribed opaque volumes, never enclosing bounds. Select detail per camera and keep picking consistent with color.
 - Shadow depth is projected Z/W. Divide after interpolation. Apply projected PCF only to the owning spot, without replacing the directional camera. Instance maps use world rows and texture width, not parent bounds or draw count.
 - Hydro is the shader source. Keep light packing, uniforms and shader sampling in sync. Borrow immutable `ShaderPair` identities for the full pipeline-cache lifetime.

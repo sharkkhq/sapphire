@@ -12655,5 +12655,5 @@ end
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=95133568c272f6b1bbbd1df80076645c179432036410e39f81dccbefb4cd94fd
 // @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 // @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=f1ff1f48ca0574fde9c7c2baaf59983ba21b81b331657b48c77b3c6c05eb282d
-// @hydro-input kind=asm path=std/bifrost/ui2d.asm ver=1.0.0 blake3=2264a50f79c7707927c9d878f479eb5ee77eb1dbb3ae020fb98c92ca49c55827
+// @hydro-input kind=asm path=std/bifrost/ui2d.asm ver=1.0.0 blake3=84fb8deaff8bfc569c4768c1b2484dc29e402c2df2e68b226ec0dd91a688ad97
 // @hydro-provenance-end

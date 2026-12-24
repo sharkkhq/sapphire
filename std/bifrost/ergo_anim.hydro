@@ -23,6 +23,12 @@ export const ANIM_INTERP_LINEAR: u32 = 1
 
 export const PARTICLE_TEX_ROWS:          u32 = 4
 export const PARTICLE_BILLBOARD_PICK_ID: u32 = 1
+export const PARTICLE_BACK_TO_FRONT: u32 = 2
+
+union DepthBits
+	value: f32
+	bits: u32
+end
 
 // ============================================================================
 // POD Types (Zero Hidden State, Zero Artificial Caps)
@@ -169,7 +175,7 @@ export struct ParticleBillboardDesc
 	vert_cap:    u32                 // +24  capacity in vertices
 	index_cap:   u32                 // +28  capacity in indices
 	pick_base:   u32                 // +32  base pick offset (0 => none unless PICK_ID flag)
-	flags:       u32                 // +36  PARTICLE_BILLBOARD_PICK_ID or 0
+	flags:       u32                 // +36  PARTICLE_BILLBOARD_PICK_ID | PARTICLE_BACK_TO_FRONT
 end
 const assert(sizeof(ParticleBillboardDesc) == 40)
 
@@ -1567,6 +1573,57 @@ export function particle_pack_rgba32f_tex(sys: *const ParticleSystem, dst_rgba32
 	return OK, count
 end
 
+// Stable byte radix sort. Borrow three of six index words per particle, then
+// expand backwards so the final triangles never overwrite an unread index.
+function _billboard_order(ps: *const Particle, count: usize, normal: *const three.Vec3, order: *u32)
+	local other = &order[count]
+	local keys = &order[count * 2]
+	local varying: u32 = 0
+	local sorted = true
+	for i in 0 ..< count do
+		local p = &ps[i].pos
+		local depth: DepthBits = { value = p.x * normal.x + p.y * normal.y + p.z * normal.z }
+		local key = depth.bits ^ 0x80000000
+		if depth.value == 0.0 then key = 0x80000000
+		elseif depth.value < 0.0 then key = depth.bits ^ 0xFFFFFFFF end
+		if i > 0 and key < keys[i - 1] then sorted = false end
+		keys[i] = key
+		varying = varying | (key ^ keys[0])
+		order[i] = i as u32
+	end
+	if sorted then return end
+	local src = order
+	local dst = other
+	for pass_idx in 0 ..< 4 do
+		local shift = (pass_idx * 8) as u32
+		if ((varying >> shift) & 255) == 0 then continue end
+		local bins: [256]u32
+		for j in 0 ..< 256 do bins[j] = 0 end
+		for i in 0 ..< count do
+			local digit = ((keys[i] >> shift) & 255) as usize
+			bins[digit] = bins[digit] + 1
+		end
+		local start: u32 = 0
+		for j in 0 ..< 256 do
+			local size = bins[j]
+			bins[j] = start
+			start = start + size
+		end
+		for i in 0 ..< count do
+			local index = src[i]
+			local digit = ((keys[index as usize] >> shift) & 255) as usize
+			dst[bins[digit] as usize] = index
+			bins[digit] = bins[digit] + 1
+		end
+		local tmp = src
+		src = dst
+		dst = tmp
+	end
+	if src ~= order then
+		for i in 0 ..< count do order[i] = src[i] end
+	end
+end
+
 // Emits camera-facing CCW billboard quads (4 `three.Vertex` + 6 `u32` indices per live particle)
 // with per-particle roll, facing normal, UVs (0..1), and sNaN-safe RGBA8 + 24-bit pick offset.
 // With PARTICLE_BILLBOARD_PICK_ID the pick offset is the particle `id & 0xFFFFFF` (id wins over
@@ -1655,8 +1712,18 @@ export function particle_build_billboards(sys: *const ParticleSystem, desc: *con
 			u = 0.0, v = 1.0, cr = tint.cr, cg = tint.cg
 		}
 
-		local ib: usize = (i as usize) * 6
-		dst_ix[ib + 0] = vbase + 0
+	end
+
+	local ordered = (desc.flags & PARTICLE_BACK_TO_FRONT) ~= 0
+	if ordered then _billboard_order(ps, count as usize, &basis_n, dst_ix) end
+	local remaining = count
+	while remaining > 0 do
+		remaining = remaining - 1
+		local i = remaining as usize
+		local vbase = remaining * 4
+		if ordered then vbase = dst_ix[i] * 4 end
+		local ib = i * 6
+		dst_ix[ib + 0] = vbase
 		dst_ix[ib + 1] = vbase + second
 		dst_ix[ib + 2] = vbase + 2
 		dst_ix[ib + 3] = vbase

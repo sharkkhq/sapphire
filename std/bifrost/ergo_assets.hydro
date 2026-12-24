@@ -3,7 +3,7 @@
 // Zero GC, zero hidden heap, zero artificial caps. Pay only for the regions you emit:
 //   - `region tex`:  Procedural textures, mipmaps, scratch sizing & 1-call create+bind
 //                    (depends ONLY on bt, bf core & scene.tex2d — zero json/prs/geo/rodata!)
-//   - `region geo`:  Procedural Geometry Builders: Cylinder/Cone/Frustum (`cylinder_geometry`), Capsule (`capsule_geometry`), Icosphere (`icosphere_geometry`), Terrain heightfield (`terrain_geometry`)
+//   - `region geo`:  Procedural Geometry Builders: Cylinder/Cone/Frustum (`cylinder_geometry`), Capsule (`capsule_geometry`), Icosphere (`icosphere_geometry`), Terrain heightfield (`terrain_geometry`) with matching rendered-surface height sampling (`terrain_height`)
 //   - `region gltf`: 6-ABI Sans-IO Wavefront `.obj` Loader (`obj_load_geometry`) with n-gon fan triangulation,
 //                    negative indices & auto-normals; 6-ABI Sans-IO GLB 2.0 (`.glb`) Loader (`glb_load_scene`)
 //                    via `std/json.asm` with strict OOB/truncation/cycle validation
@@ -629,38 +629,137 @@ function _terrain_sample(heights: *const f32, width: u32, height: u32, fx: f32, 
 	return h0 + (h1 - h0) * tz
 end
 
-// Heightfield terrain mesh: +Y front faces (CCW), smooth central-difference normals and
-// caller-selectable output tessellation (`segs_x` / `segs_z`) independent of source resolution.
-export function terrain_geometry(r: *three.Renderer, desc: *const TerrainDesc, out_geo: *three.Geometry): i32
-	if r == nil or desc == nil or out_geo == nil or desc.heights == nil then
-		return ERR_INVALID
-	end
+struct TerrainGrid
+	segs_x: u32
+	segs_z: u32
+	scale: f32
+	step_x: f32
+	step_z: f32
+	cell_x: f32
+	cell_z: f32
+end
+
+function _terrain_grid(desc: *const TerrainDesc, grid: *TerrainGrid): i32
+	if desc == nil or desc.heights == nil then return ERR_INVALID end
 	local src_w = desc.width
 	local src_h = desc.height
-	if src_w < 2 or src_h < 2 then
-		return ERR_INVALID
-	end
-	if not _terrain_is_finite(desc.spacing) or desc.spacing <= 0.0 then
-		return ERR_INVALID
-	end
+	if src_w < 2 or src_h < 2 then return ERR_INVALID end
+	if not _terrain_is_finite(desc.spacing) or desc.spacing <= 0.0 then return ERR_INVALID end
 	if not _terrain_is_finite(desc.height_scale) or not _terrain_is_finite(desc.origin_x) or not _terrain_is_finite(desc.origin_z) then
 		return ERR_INVALID
 	end
-
-	local heights = desc.heights
-	local samples = (src_w as u64) * (src_h as u64)
-	if samples > (0xFFFFFFFFFFFFFFFF - (heights as u64)) / 4 then return bt.ERR_OVERFLOW end
-
-	local scale = desc.height_scale
-	if scale == 0.0 then scale = 1.0 end
+	if (src_w as u64) * (src_h as u64) > (0xFFFFFFFFFFFFFFFF - (desc.heights as u64)) / 4 then return bt.ERR_OVERFLOW end
 
 	local segs_x = desc.segs_x
 	local segs_z = desc.segs_z
 	if segs_x == 0 then segs_x = src_w - 1 end
 	if segs_z == 0 then segs_z = src_h - 1 end
-	if (segs_x as u64) * (segs_z as u64) > 0xFFFFFFFF / 6 then
-		return bt.ERR_OVERFLOW
+	if (segs_x as u64) * (segs_z as u64) > 0xFFFFFFFF / 6 then return bt.ERR_OVERFLOW end
+
+	local scale = desc.height_scale
+	if scale == 0.0 then scale = 1.0 end
+
+	local inv_sx = 1.0 / (segs_x as f32)
+	local inv_sz = 1.0 / (segs_z as f32)
+	local step_x = ((src_w - 1) as f32) * inv_sx
+	local step_z = ((src_h - 1) as f32) * inv_sz
+	local cell_x = desc.spacing * step_x
+	local cell_z = desc.spacing * step_z
+	if not _terrain_is_finite(cell_x) or not _terrain_is_finite(cell_z) or cell_x <= 0.0 or cell_z <= 0.0 then
+		return ERR_INVALID
 	end
+
+	if not _terrain_is_finite(desc.origin_x + (segs_x as f32) * cell_x) or
+	   not _terrain_is_finite(desc.origin_z + (segs_z as f32) * cell_z) then return ERR_INVALID end
+	grid.* = { segs_x = segs_x, segs_z = segs_z, scale = scale, step_x = step_x, step_z = step_z, cell_x = cell_x, cell_z = cell_z }
+	return bt.OK
+end
+
+// Bracket using the rounded positions emitted to the vertex buffer. The ideal
+// grid estimate usually lands in the correct interval on the first probe.
+function _terrain_interval(pos: f32, origin: f32, cell: f32, count: u32): (u32, f32)
+	local lo: u32 = 0
+	local hi = count
+	local index: u32 = 0
+	if pos > origin then
+		local estimate = (pos - origin) / cell
+		if estimate >= (count as f32) then index = count - 1 else index = estimate as u32 end
+	end
+	while lo < hi do
+		local a = origin + (index as f32) * cell
+		local b = origin + ((index + 1) as f32) * cell
+		if pos < a and index > 0 then
+			hi = index
+		elseif pos > b and index + 1 < count then
+			lo = index + 1
+		else
+			if b <= a then return index, -1.0 end
+			if pos <= a then return index, 0.0 end
+			if pos >= b then return index, 1.0 end
+			return index, (pos - a) / (b - a)
+		end
+		index = lo + (hi - lo) / 2
+	end
+	return 0, -1.0
+end
+
+// Height sample on the rendered terrain surface at world X/Z. Mirrors terrain_geometry:
+// outputs resample the source heightfield bilinearly onto the `segs_x`/`segs_z` grid,
+// then each cell is split along the b=(ix+1,iz)..c=(ix,iz+1) diagonal into (a,c,b) and
+// (b,c,d) triangles. Samples outside the heightfield clamp to the rendered boundary edges.
+export function terrain_height(desc: *const TerrainDesc, x: f32, z: f32): (i32, f32)
+	local grid: TerrainGrid
+	local status = _terrain_grid(desc, &grid)
+	if status ~= bt.OK then return status, 0.0 end
+	if not _terrain_is_finite(x) or not _terrain_is_finite(z) then return ERR_INVALID, 0.0 end
+	local src_w = desc.width
+	local src_h = desc.height
+	local segs_x = grid.segs_x
+	local segs_z = grid.segs_z
+	local step_x = grid.step_x
+	local step_z = grid.step_z
+	local scale = grid.scale
+	local ix, tx = _terrain_interval(x, desc.origin_x, grid.cell_x, segs_x)
+	local iz, tz = _terrain_interval(z, desc.origin_z, grid.cell_z, segs_z)
+	if tx < 0.0 or tz < 0.0 then return ERR_INVALID, 0.0 end
+
+	local heights = desc.heights
+	local fx0 = (ix as f32) * step_x
+	local fz0 = (iz as f32) * step_z
+	local fx1 = ((ix + 1) as f32) * step_x
+	local fz1 = ((iz + 1) as f32) * step_z
+	local result: f32
+	local h10 = _terrain_sample(heights, src_w, src_h, fx1, fz0) * scale
+	local h01 = _terrain_sample(heights, src_w, src_h, fx0, fz1) * scale
+	if tx + tz <= 1.0 then
+		local h00 = _terrain_sample(heights, src_w, src_h, fx0, fz0) * scale
+		result = h00 + (h10 - h00) * tx + (h01 - h00) * tz
+	else
+		local h11 = _terrain_sample(heights, src_w, src_h, fx1, fz1) * scale
+		result = h11 + (h01 - h11) * (1.0 - tx) + (h10 - h11) * (1.0 - tz)
+	end
+	if not _terrain_is_finite(result) then return ERR_INVALID, 0.0 end
+	return bt.OK, result
+end
+
+// Heightfield terrain mesh: +Y front faces (CCW), smooth central-difference normals and
+// caller-selectable output tessellation (`segs_x` / `segs_z`) independent of source resolution.
+export function terrain_geometry(r: *three.Renderer, desc: *const TerrainDesc, out_geo: *three.Geometry): i32
+	if r == nil or out_geo == nil then return ERR_INVALID end
+	local grid: TerrainGrid
+	local status = _terrain_grid(desc, &grid)
+	if status ~= bt.OK then return status end
+	local src_w = desc.width
+	local src_h = desc.height
+	local segs_x = grid.segs_x
+	local segs_z = grid.segs_z
+	local step_x = grid.step_x
+	local step_z = grid.step_z
+	local scale = grid.scale
+	local cell_x = grid.cell_x
+	local cell_z = grid.cell_z
+	local heights = desc.heights
+	local samples = (src_w as u64) * (src_h as u64)
 	local vcnt: u64 = ((segs_x + 1) as u64) * ((segs_z + 1) as u64)
 	local icnt: u64 = (segs_x as u64) * (segs_z as u64) * 6
 	for i in 0 ..< samples do
@@ -675,38 +774,25 @@ export function terrain_geometry(r: *three.Renderer, desc: *const TerrainDesc, o
 	local idx = storage.ib_cpu as *u32
 	local inv_sx = 1.0 / (segs_x as f32)
 	local inv_sz = 1.0 / (segs_z as f32)
-	local src_max_x = (src_w - 1) as f32
-	local src_max_z = (src_h - 1) as f32
-	local step_x = src_max_x * inv_sx
-	local step_z = src_max_z * inv_sz
-	local cell_x = desc.spacing * step_x
-	local cell_z = desc.spacing * step_z
-
 	local max_r2: f32 = 0.0
 	local vi: usize = 0
 	for iz in 0 ..< (segs_z + 1) do
 		local fz = (iz as f32) * step_z
 		local wz = desc.origin_z + (iz as f32) * cell_z
 		local vv = (iz as f32) * inv_sz
+		local hc = _terrain_sample(heights, src_w, src_h, 0.0, fz) * scale
+		local hl = hc
 		for ix in 0 ..< (segs_x + 1) do
 			local fx = (ix as f32) * step_x
 			local wx = desc.origin_x + (ix as f32) * cell_x
 			local uu = (ix as f32) * inv_sx
-			local hc = _terrain_sample(heights, src_w, src_h, fx, fz) * scale
-
-			// Central differences on the output grid, one-sided at the borders.
-			local dhdx: f32 = 0.0
-			if ix == 0 then
-				local hr = _terrain_sample(heights, src_w, src_h, fx + step_x, fz) * scale
-				dhdx = (hr - hc) / cell_x
-			elseif ix == segs_x then
-				local hl = _terrain_sample(heights, src_w, src_h, fx - step_x, fz) * scale
-				dhdx = (hc - hl) / cell_x
-			else
-				local hr = _terrain_sample(heights, src_w, src_h, fx + step_x, fz) * scale
-				local hl = _terrain_sample(heights, src_w, src_h, fx - step_x, fz) * scale
-				dhdx = (hr - hl) / (2.0 * cell_x)
+			local hr = hc
+			if ix < segs_x then
+				hr = _terrain_sample(heights, src_w, src_h, ((ix + 1) as f32) * step_x, fz) * scale
 			end
+			local span = cell_x
+			if ix > 0 and ix < segs_x then span = 2.0 * cell_x end
+			local dhdx = (hr - hl) / span
 
 			local dhdz: f32 = 0.0
 			if iz == 0 then
@@ -739,6 +825,8 @@ export function terrain_geometry(r: *three.Renderer, desc: *const TerrainDesc, o
 			three.write_vert_pos(&vs[vi], wx, hc, wz)
 			three.write_vert_nrm_uv(&vs[vi], nx * inv_n, ny * inv_n, nz * inv_n, uu, vv)
 			local r2 = wx * wx + hc * hc + wz * wz
+			hl = hc
+			hc = hr
 			if r2 > max_r2 then max_r2 = r2 end
 			vi = vi + 1
 		end

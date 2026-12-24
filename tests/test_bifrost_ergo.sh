@@ -817,6 +817,23 @@ function verify_particles_suite(renderer: *sc.Renderer, scene: *sc.Scene, cam: *
 		cam = &ccam, dst_verts = &cv_buf[0], dst_indices = &ci_buf[0],
 		vert_cap = 12, index_cap = 18, pick_base = 10, flags = 0
 	}
+	local sorted_ps: [3]anim.Particle
+	for i in 0 ..< 3 do sorted_ps[i] = sys_a.particles[i] end
+	sorted_ps[0].pos.z = 1.0
+	sorted_ps[1].pos.z = -2.0
+	sorted_ps[2].pos.z = -2.0
+	local sorted_sys = sys_a
+	sorted_sys.particles = &sorted_ps[0]
+	sorted_sys.capacity = 3
+	cdesc.flags = anim.PARTICLE_BACK_TO_FRONT
+	local ordered_rc, ordered_n = anim.particle_build_billboards(&sorted_sys, &cdesc)
+	if ordered_rc ~= bt.OK or ordered_n ~= 3 or ci_buf[0] ~= 4 or ci_buf[6] ~= 8 or ci_buf[12] ~= 0 then return 363 end
+	if sorted_ps[0].pos.z ~= 1.0 or cv_buf[0].cg ~= 10.0 or cv_buf[4].cg ~= 11.0 then return 364 end
+	ccam.handedness = sc.CAM_LH
+	local left_rc, _ = anim.particle_build_billboards(&sorted_sys, &cdesc)
+	if left_rc ~= bt.OK or ci_buf[0] ~= 0 or ci_buf[1] ~= 3 or ci_buf[6] ~= 4 or ci_buf[12] ~= 8 then return 365 end
+	ccam.handedness = sc.CAM_RH
+	cdesc.flags = 0
 	local cbs, cbn = anim.particle_build_billboards(&sys_a, &cdesc)
 	if cbs ~= bt.OK or cbn ~= 3 or cv_buf[0].nz < 0.99 or f32_abs(cv_buf[0].cg - 10.0) > 0.01 then return 261 end
 
@@ -1141,6 +1158,84 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	terrain.segs_x = 0xFFFFFFFF
 	if ast.terrain_geometry(&st.renderer, &terrain, &hill) ~= bt.ERR_OVERFLOW then return 196 end
 	if st.renderer:mark_geometry() ~= terrain_mark then return 197 end
+
+	// Terrain height sampling must match the rendered triangles (including the b..c
+	// diagonal split) and clamp to the rendered boundary edges.
+	local tg_h: [9]f32
+	tg_h[0] = 0.0
+	tg_h[1] = 0.0
+	tg_h[2] = 0.0
+	tg_h[3] = 0.0
+	tg_h[4] = 2.0
+	tg_h[5] = 0.0
+	tg_h[6] = 0.0
+	tg_h[7] = 1.0
+	tg_h[8] = 0.0
+	local tg_desc: ast.TerrainDesc = {
+		heights = &tg_h[0], width = 3, height = 3, spacing = 2.0, height_scale = 0.5,
+		origin_x = -3.0, origin_z = 4.0, segs_x = 0, segs_z = 0
+	}
+	local tg: sc.Geometry
+	if ast.terrain_geometry(&st.renderer, &tg_desc, &tg) ~= bt.OK then return 348 end
+	if tg.vert_count ~= 9 or tg.idx_count ~= 24 then return 349 end
+	local tgh = tg.vb_cpu as *sc.Vertex
+	for i in 0 ..< 9 do
+		local rc_height, hy = ast.terrain_height(&tg_desc, tgh[i].px, tgh[i].pz)
+		if rc_height ~= bt.OK or f32_abs(hy - tgh[i].py) > 0.0001 then return 350 end
+	end
+	// Cell (0,0): a=0, b=0, c=0, d=1. On the diagonal and (a,c,b) side the surface is
+	// flat 0 (bilinear would give 0.25 at the cell center).
+	local rc351, y351 = ast.terrain_height(&tg_desc, -2.0, 5.0)
+	if rc351 ~= bt.OK or f32_abs(y351) > 0.0001 then return 351 end
+	local rc352, y352 = ast.terrain_height(&tg_desc, -1.5, 5.5)
+	if rc352 ~= bt.OK or f32_abs(y352 - 0.5) > 0.0001 then return 352 end
+	// Boundary edges clamp to the rendered border vertices and edges.
+	local rc353, y353 = ast.terrain_height(&tg_desc, -10.0, 5.0)
+	if rc353 ~= bt.OK or f32_abs(y353) > 0.0001 then return 353 end
+	local rc354, y354 = ast.terrain_height(&tg_desc, 10.0, 6.0)
+	if rc354 ~= bt.OK or f32_abs(y354) > 0.0001 then return 354 end
+	local rc355, y355 = ast.terrain_height(&tg_desc, -1.0, 100.0)
+	if rc355 ~= bt.OK or f32_abs(y355 - 0.5) > 0.0001 then return 355 end
+	local invalid_height, _ = ast.terrain_height(nil, 0.0, 0.0)
+	if invalid_height ~= bt.ERR_INVALID then return 356 end
+	local bad_grid = tg_desc
+	bad_grid.width = 0xFFFFFFFF; bad_grid.height = 0xFFFFFFFF
+	bad_grid.segs_x = 1; bad_grid.segs_z = 1
+	local huge_grid, _ = ast.terrain_height(&bad_grid, 0.0, 0.0)
+	if huge_grid ~= bt.ERR_OVERFLOW then return 362 end
+	local offset_grid = tg_desc
+	offset_grid.origin_x = 1000000.0; offset_grid.spacing = 0.1
+	local offset_mesh: sc.Geometry
+	if ast.terrain_geometry(&st.renderer, &offset_grid, &offset_mesh) ~= bt.OK then return 366 end
+	local center = &(offset_mesh.vb_cpu as *sc.Vertex)[4]
+	local center_rc, center_y = ast.terrain_height(&offset_grid, center.px, center.pz)
+	if center_rc ~= bt.OK or center_y ~= center.py or center_y ~= 1.0 then return 367 end
+
+	// Resampled output tessellation: sampling follows the rendered output triangles,
+	// not the source heightfield's bilinear value.
+	local rs_h: [4]f32
+	rs_h[0] = 0.0
+	rs_h[1] = 0.0
+	rs_h[2] = 0.0
+	rs_h[3] = 1.0
+	local rs_desc: ast.TerrainDesc = {
+		heights = &rs_h[0], width = 2, height = 2, spacing = 1.0, height_scale = 1.0,
+		origin_x = 0.0, origin_z = 0.0, segs_x = 2, segs_z = 1
+	}
+	local rs: sc.Geometry
+	if ast.terrain_geometry(&st.renderer, &rs_desc, &rs) ~= bt.OK then return 357 end
+	if rs.vert_count ~= 6 or rs.idx_count ~= 12 then return 358 end
+	local rsv = rs.vb_cpu as *sc.Vertex
+	for i in 0 ..< 6 do
+		local rc_height, hy = ast.terrain_height(&rs_desc, rsv[i].px, rsv[i].pz)
+		if rc_height ~= bt.OK or f32_abs(hy - rsv[i].py) > 0.0001 then return 359 end
+	end
+	local rc360, y360 = ast.terrain_height(&rs_desc, 0.375, 0.75)
+	if rc360 ~= bt.OK or f32_abs(y360 - 0.25) > 0.0001 then return 360 end
+	local rc361, y361 = ast.terrain_height(&rs_desc, 2.0, 2.0)
+	if rc361 ~= bt.OK or f32_abs(y361 - 1.0) > 0.0001 then return 361 end
+	if st.renderer:reset_geometry(terrain_mark) ~= bt.OK then return 362 end
+	if st.renderer:mark_geometry() ~= terrain_mark then return 363 end
 	local geo_cap: sc.Geometry
 	local cap_d: ast.CapsuleDesc = { radius = 0.35, length = 0.6, cap_segs = 4, radial_segs = 8 }
 	if ast.capsule_geometry(&st.renderer, &cap_d, &geo_cap) ~= bt.OK or geo_cap.idx_count == 0 then out.err_code = 30; return 30 end

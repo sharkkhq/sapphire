@@ -7,6 +7,8 @@
 #      nested push_scissor/pop_scissor, and rotated circularly-masked disc plus transformed atlas sprites
 #      (pivot scale, texel inset, rotation, FLIP_H) and ordered coalescing sprite_batch/atlas_batch runs, plus
 #      ordered connected polyline strokes with miter-joined corners (atomic capacity reject + explicit errors),
+#      dashed polyline strokes with phase (live rendering, negative/large phase wrapping, shared miter joins
+#      across corners, odd dash_count doubling, atomic capacity reject, nonprogress guards + explicit errors),
 #      quadratic & cubic bezier strokes (live curve rendering, aliasing-safe scratch, atomic reject + errors),
 #      plus viewport-culled atlas tilemaps (unaligned viewport, edge-culling, empty cells, FLIP_H/FLIP_V + tint,
 #      large/negative grid bounds without cutoffs, cross-call painter order, atomic reject on full capacity) on:
@@ -723,6 +725,163 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 	if ui2d.bezier(&b, &c_curve, &samples[0], 9) ~= bt.OK then return 221 end
 	if b.vert_count ~= bz_vc + 64 or b.index_count ~= bz_ic + 96 or b.batch_count ~= bz_bc then return 222 end
 
+	// ---- Dashed Polyline Strokes with Phase (Live + Atomic Capacity + Nonprogress + Error Surface) ----
+	// Live 1: Horizontal dashed line y=60, x=16..96 (len 80), pattern [16, 12], phase=6 ->
+	//   dashes [16..26], [38..54], [66..82], [94..96] (4 quads, Magenta).
+	local dh_pts: [2]ui2d.UiPoint
+	dh_pts[0] = { x = 16.0, y = 60.0 }
+	dh_pts[1] = { x = 96.0, y = 60.0 }
+	local dh_pat: [2]f32
+	dh_pat[0] = 16.0
+	dh_pat[1] = 12.0
+	local dh_desc: ui2d.UiDashedPolyline = {
+		points = &dh_pts[0], dashes = &dh_pat[0], count = 2, dash_count = 2,
+		thickness = 4.0, phase = 6.0, rgba = ui2d.pack_rgba(255, 0, 255, 255), _pad0 = 0
+	}
+	local dp_vc = b.vert_count
+	local dp_ic = b.index_count
+	local dp_bc = b.batch_count
+	if ui2d.dashed_polyline(&b, &dh_desc) ~= bt.OK then return 244 end
+	if b.vert_count ~= dp_vc + 16 or b.index_count ~= dp_ic + 24 or b.batch_count ~= dp_bc then return 245 end
+
+	// Live 2: Bent polyline with negative phase (-4 wraps to 24 on cycle 28 -> 4px leading gap),
+	//   pattern [20, 8], crossing the 90-degree corner (136,56) with a shared miter join (2 quads, Lime).
+	local db_pts: [4]ui2d.UiPoint
+	db_pts[0] = { x = 116.0, y = 56.0 }
+	db_pts[1] = { x = 136.0, y = 56.0 }
+	db_pts[2] = db_pts[1] // duplicate vertex must preserve dash phase & miter join
+	db_pts[3] = { x = 136.0, y = 68.0 }
+	local db_pat: [2]f32
+	db_pat[0] = 20.0
+	db_pat[1] = 8.0
+	local db_desc: ui2d.UiDashedPolyline = {
+		points = &db_pts[0], dashes = &db_pat[0], count = 4, dash_count = 2,
+		thickness = 4.0, phase = -4.0, rgba = ui2d.pack_rgba(0, 255, 0, 255), _pad0 = 0
+	}
+	if ui2d.dashed_polyline(&b, &db_desc) ~= bt.OK then return 246 end
+	if b.vert_count ~= dp_vc + 24 or b.index_count ~= dp_ic + 36 or b.batch_count ~= dp_bc then return 247 end
+
+	// Atomic capacity & full-batcher behavior on `sb` (capacity = 2 quads = 8 verts, 12 indices)
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 248 end
+	if ui2d.dashed_polyline(&sb, &dh_desc) ~= bt.ERR_OVERFLOW then return 248 end
+	if sb.vert_count ~= 0 or sb.index_count ~= 0 or sb.batch_count ~= 0 then return 248 end
+	if ui2d.dashed_polyline(&sb, &db_desc) ~= bt.OK then return 249 end
+	if sb.vert_count ~= 8 or sb.index_count ~= 12 or sb.batch_count ~= 1 then return 249 end
+	// Full batcher: a segment lying completely inside a gap emits 0 quads and succeeds
+	local gap_pts: [2]ui2d.UiPoint
+	gap_pts[0] = { x = 0.0, y = 0.0 }
+	gap_pts[1] = { x = 4.0, y = 0.0 }
+	local gap_desc: ui2d.UiDashedPolyline = {
+		points = &gap_pts[0], dashes = &dh_pat[0], count = 2, dash_count = 2,
+		thickness = 4.0, phase = 16.0, rgba = 0xFFFFFFFF, _pad0 = 0
+	}
+	if ui2d.dashed_polyline(&sb, &gap_desc) ~= bt.OK or sb.vert_count ~= 8 then return 250 end
+	// Full batcher: 1-quad dash rejects atomically
+	gap_desc.phase = 0.0
+	if ui2d.dashed_polyline(&sb, &gap_desc) ~= bt.ERR_OVERFLOW or sb.vert_count ~= 8 then return 250 end
+
+	// Odd dash_count doubling rule, zero-length entries, and solid/empty degenerate patterns
+	local odd_pts: [2]ui2d.UiPoint
+	odd_pts[0] = { x = 0.0, y = 0.0 }
+	odd_pts[1] = { x = 30.0, y = 0.0 }
+	local odd_pat: [1]f32
+	odd_pat[0] = 10.0
+	local odd_desc: ui2d.UiDashedPolyline = {
+		points = &odd_pts[0], dashes = &odd_pat[0], count = 2, dash_count = 1,
+		thickness = 4.0, phase = 0.0, rgba = 0xFFFFFFFF, _pad0 = 0
+	}
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 251 end
+	if ui2d.dashed_polyline(&sb, &odd_desc) ~= bt.OK or sb.vert_count ~= 8 then return 251 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 251 end
+	odd_desc.phase = 10.0
+	if ui2d.dashed_polyline(&sb, &odd_desc) ~= bt.OK or sb.vert_count ~= 4 then return 251 end
+
+	// Zero-length pattern entries: all-gap -> 0 quads, all-dash -> solid 1 quad, 0-gap coalesces dashes
+	local zp_gap: [2]f32
+	zp_gap[0] = 0.0; zp_gap[1] = 10.0
+	local zp_solid: [2]f32
+	zp_solid[0] = 10.0; zp_solid[1] = 0.0
+	local zp_coal: [4]f32
+	zp_coal[0] = 5.0; zp_coal[1] = 0.0; zp_coal[2] = 5.0; zp_coal[3] = 10.0
+	local z_desc = odd_desc
+	z_desc.points = &gap_pts[0]
+	gap_pts[1] = { x = 20.0, y = 0.0 }
+	z_desc.phase = 0.0
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 252 end
+	z_desc.dashes = &zp_gap[0]; z_desc.dash_count = 2
+	if ui2d.dashed_polyline(&sb, &z_desc) ~= bt.OK or sb.vert_count ~= 0 then return 252 end
+	z_desc.dashes = &zp_solid[0]; z_desc.dash_count = 2
+	if ui2d.dashed_polyline(&sb, &z_desc) ~= bt.OK or sb.vert_count ~= 4 then return 252 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 252 end
+	z_desc.dashes = &zp_coal[0]; z_desc.dash_count = 4
+	if ui2d.dashed_polyline(&sb, &z_desc) ~= bt.OK or sb.vert_count ~= 4 then return 252 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 252 end
+	z_desc.dashes = nil; z_desc.dash_count = 0
+	if ui2d.dashed_polyline(&sb, &z_desc) ~= bt.OK or sb.vert_count ~= 4 then return 252 end
+
+	// Nonprogress & extreme input guards: huge +/- phase, huge segment / tiny dash, sub-ULP gap
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 253 end
+	local ext_desc = z_desc
+	ext_desc.dashes = &dh_pat[0]; ext_desc.dash_count = 2; ext_desc.phase = 1.0e20
+	if ui2d.dashed_polyline(&sb, &ext_desc) ~= bt.OK or sb.vert_count ~= 4 then return 253 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 253 end
+	ext_desc.phase = -1.0e20
+	if ui2d.dashed_polyline(&sb, &ext_desc) ~= bt.OK or sb.vert_count ~= 4 then return 253 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 253 end
+	local huge_pts: [2]ui2d.UiPoint
+	huge_pts[0] = { x = 0.0, y = 0.0 }
+	huge_pts[1] = { x = 1.0e8, y = 0.0 }
+	local tiny_pat: [2]f32
+	tiny_pat[0] = 0.001; tiny_pat[1] = 0.001
+	ext_desc.points = &huge_pts[0]; ext_desc.dashes = &tiny_pat[0]; ext_desc.phase = 0.0
+	if ui2d.dashed_polyline(&sb, &ext_desc) ~= bt.ERR_OVERFLOW or sb.vert_count ~= 0 then return 253 end
+	local subulp_pat: [2]f32
+	subulp_pat[0] = 10.0; subulp_pat[1] = 1.0e-30
+	ext_desc.points = &gap_pts[0]; ext_desc.dashes = &subulp_pat[0]
+	if ui2d.dashed_polyline(&sb, &ext_desc) ~= bt.OK or sb.vert_count ~= 8 then return 253 end
+
+	local dash_vs = sb.vb_buf.cpu_va as *ui2d.UiVertex
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 201 end
+	subulp_pat[0] = 16.0; subulp_pat[1] = 1.0e20
+	ext_desc.phase = -4.0
+	if ui2d.dashed_polyline(&sb, &ext_desc) ~= bt.OK or sb.vert_count ~= 4 or dash_vs[0].sx ~= 4.0 then return 202 end
+	if ui2d.begin(&sb, 256, 256) ~= bt.OK then return 203 end
+	db_pat[0] = 21.0; db_pat[1] = 20.0
+	db_desc.phase = 0.0; db_desc.thickness = 8.0
+	if ui2d.dashed_polyline(&sb, &db_desc) ~= bt.OK or sb.vert_count ~= 8 then return 204 end
+	if dash_vs[7].sy >= dash_vs[6].sy or dash_vs[7].sy ~= dash_vs[2].sy then return 205 end
+
+	// Error surface: nil, negative/NaN/Inf/all-zero dashes, NaN/Inf phase/thickness/points, no-op thickness/count
+	if ui2d.dashed_polyline(nil, &dh_desc) ~= bt.ERR_INVALID then return 254 end
+	if ui2d.dashed_polyline(&sb, nil) ~= bt.ERR_INVALID then return 254 end
+	local bad_dp = dh_desc
+	bad_dp.dashes = nil
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_dp = dh_desc; bad_dp.points = nil
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	local bad_pat: [2]f32
+	bad_pat[0] = -1.0; bad_pat[1] = 4.0
+	bad_dp = dh_desc; bad_dp.dashes = &bad_pat[0]
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_pat[0] = nan_f; bad_pat[1] = 4.0
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_pat[0] = inf_f; bad_pat[1] = 4.0
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_pat[0] = 0.0; bad_pat[1] = 0.0
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_dp = dh_desc; bad_dp.phase = nan_f
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_dp = dh_desc; bad_dp.phase = inf_f
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_dp = dh_desc; bad_dp.thickness = nan_f
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_dp = dh_desc; bad_dp.points = &bad_pts[0]
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.ERR_INVALID then return 254 end
+	bad_dp = dh_desc; bad_dp.thickness = 0.0
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.OK or sb.vert_count ~= 8 then return 254 end
+	bad_dp = dh_desc; bad_dp.count = 1
+	if ui2d.dashed_polyline(&sb, &bad_dp) ~= bt.OK or sb.vert_count ~= 8 then return 254 end
+
 	// ---- P16..P20: Viewport-Culled Atlas Tilemaps ----
 	// An 8x8 cell grid at [104..136, 236..252] over a RED backing: a culled cell is provably
 	// unemitted because the red survives, and culled/empty cells consume no quad capacity.
@@ -1207,6 +1366,24 @@ export function run_ui2d_frame(args: *Ui2dRunArgs): i32
 	if err == 0 and is_rgb(px_at(fb, pitch, 231, 250), 255, 255, 0, 5) == 0 then err = 136 end
 	if err == 0 and is_bg(px_at(fb, pitch, 193, 250)) == 0 then err = 137 end
 	if err == 0 and is_bg(px_at(fb, pitch, 231, 238)) == 0 then err = 138 end
+
+	// 24. Dashed horizontal line (y=60, x=16..96, [16,12], phase=6, Magenta):
+	//     dashes at [16..26], [38..54], [66..82]; gaps at [26..38], [54..66], [82..94]
+	if err == 0 and is_rgb(px_at(fb, pitch, 21, 60), 255, 0, 255, 5) == 0 then err = 139 end
+	if err == 0 and is_bg(px_at(fb, pitch, 32, 60)) == 0 then err = 140 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 46, 60), 255, 0, 255, 5) == 0 then err = 141 end
+	if err == 0 and is_bg(px_at(fb, pitch, 60, 60)) == 0 then err = 142 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 74, 60), 255, 0, 255, 5) == 0 then err = 143 end
+	if err == 0 and is_bg(px_at(fb, pitch, 88, 60)) == 0 then err = 144 end
+
+	// 25. Dashed bent polyline with negative phase (-4) & shared miter join across (136,56) (Lime):
+	//     leading gap (118,56)=BG, dash (128,56)=Lime, outer miter corner (137,55)=Lime,
+	//     post-corner dash (136,58)=Lime, trailing gap (136,65)=BG
+	if err == 0 and is_bg(px_at(fb, pitch, 118, 56)) == 0 then err = 145 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 128, 56), 0, 255, 0, 5) == 0 then err = 146 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 137, 55), 0, 255, 0, 5) == 0 then err = 147 end
+	if err == 0 and is_rgb(px_at(fb, pitch, 136, 58), 0, 255, 0, 5) == 0 then err = 148 end
+	if err == 0 and is_bg(px_at(fb, pitch, 136, 65)) == 0 then err = 149 end
 
 	if err == 0 then
 		args.out_hash = hash_bgra_256(fb, pitch)

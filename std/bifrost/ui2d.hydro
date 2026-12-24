@@ -11,7 +11,8 @@
 // when the run cannot fit. `tilemap` walks a row-major index grid of atlas tiles and emits only
 // the cells whose destination rect intersects its viewport, reusing the same atlas quad writer,
 // painter order and atomic run reservation. `polyline` strokes ordered point runs as connected segments with
-// miter-joined corners (length-limited on sharp turns) through the same quad capacity, and `bezier`
+// miter-joined corners (length-limited on sharp turns) through the same quad capacity, `dashed_polyline`
+// strokes alternating dash/gap patterns with wrapped phase and shared miter joins across corners, and `bezier`
 // samples quadratic or cubic curves into caller scratch storage through the same stroke writer.
 
 module_version 1, 0, 0
@@ -282,6 +283,20 @@ export struct UiPolyline
 end
 const assert(sizeof(UiPolyline) == 24)
 
+// Dashed polyline stroke: alternating on/off dash lengths (screen px) with wrapped phase.
+// Odd `dash_count` repeats the pattern twice (alternating on/off across two cycles).
+export struct UiDashedPolyline
+	points:     *const UiPoint
+	dashes:     *const f32
+	count:      u32
+	dash_count: u32
+	thickness:  f32
+	phase:      f32
+	rgba:       u32 // 0xRRGGBBAA
+	_pad0:      u32
+end
+const assert(sizeof(UiDashedPolyline) == 40)
+
 // Atlas page description in texel space. `inset` shrinks every sampled region on all
 // four sides by that many texels (bleed guard under linear / mip filtering).
 export struct UiAtlasPage
@@ -355,6 +370,17 @@ union FloatBits
 	u: u32
 end
 
+union Float64Bits
+	f: f64
+	u: u64
+end
+
+struct DashCursor
+	rem: f64
+	idx: u32
+	on:  u32
+end
+
 region text
 
 // ============================================================================
@@ -400,12 +426,28 @@ function f32_is_finite(x: f32): bool
 	return (x - x) == 0.0
 end
 
+function f64_is_finite(x: f64): bool
+	return (x - x) == 0.0
+end
+
 // Deterministic Layer-1 square root: bit-hack seed (exponent halving) plus four Newton
 // halvings, so stroke normals are bit-identical across all 6 ABI profiles.
 function f32_sqrt(x: f32): f32
 	if x <= 0.0 then return 0.0 end
 	local bits: FloatBits = { f = x }
 	bits.u = (bits.u >> 1) + 0x1FC00000
+	local s = bits.f
+	s = 0.5 * (s + x / s)
+	s = 0.5 * (s + x / s)
+	s = 0.5 * (s + x / s)
+	s = 0.5 * (s + x / s)
+	return s
+end
+
+function f64_sqrt(x: f64): f64
+	if x <= 0.0 then return 0.0 end
+	local bits: Float64Bits = { f = x }
+	bits.u = (bits.u >> 1) + 0x1FF8000000000000
 	local s = bits.f
 	s = 0.5 * (s + x / s)
 	s = 0.5 * (s + x / s)
@@ -991,6 +1033,42 @@ export function bezier(b: *Ui2dBatcher, curve: *const UiPolyline, scratch: *UiPo
 	return polyline(b, &stroke)
 end
 
+function stroke_quad(b: *Ui2dBatcher, tint: *const UiVertex, x0: f32, y0: f32, x1: f32, y1: f32, nx: f32, ny: f32, px: f32, py: f32, h: f32, join: bool, limit: f32): i32
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local mx = nx * h
+	local my = ny * h
+	local base, status = reserve_quad(b)
+	if status ~= bt.OK then return status end
+	local k = base as usize
+	local denom = 0.5 * ((px + nx) * (px + nx) + (py + ny) * (py + ny))
+	if join and denom > 0.0 then
+		// Clamp the miter length to four half-widths at sharp turns.
+		local scale = h / denom
+		if denom < 0.125 then scale = 4.0 * h / f32_sqrt(2.0 * denom) end
+		mx = (px + nx) * scale
+		my = (py + ny) * scale
+		// Leave half of each fragment for its other join.
+		local reach = mx * ny - my * nx
+		if reach < 0.0 then reach = -reach end
+		if reach > limit then
+			mx = mx * (limit / reach)
+			my = my * (limit / reach)
+		end
+		write_v_pos(&vs[k - 3], x0 - mx, y0 - my, 1.0, -1.0)
+		write_v_pos(&vs[k - 2], x0 + mx, y0 + my, 1.0, 1.0)
+	end
+	write_v_pos(&vs[k], x0 - mx, y0 - my, -1.0, -1.0)
+	write_v_pos(&vs[k + 1], x1 - nx * h, y1 - ny * h, 1.0, -1.0)
+	write_v_pos(&vs[k + 2], x1 + nx * h, y1 + ny * h, 1.0, 1.0)
+	write_v_pos(&vs[k + 3], x0 + mx, y0 + my, -1.0, 1.0)
+	for j in 0 ..< 4 do
+		local v = &vs[k + (j as usize)]
+		v.r = tint.r; v.g = tint.g; v.b = tint.b; v.a = tint.a
+		write_v_uv(v, 0.0, 0.0, 0.0, MODE_SOLID)
+	end
+	return bt.OK
+end
+
 // Adjacent quads share their cross-section, so translucent corners blend only once.
 export function polyline(b: *Ui2dBatcher, desc: *const UiPolyline): i32
 	if b == nil or desc == nil then return bt.ERR_INVALID end
@@ -1009,47 +1087,259 @@ export function polyline(b: *Ui2dBatcher, desc: *const UiPolyline): i32
 	if rc ~= bt.OK then return rc end
 
 	local h = desc.thickness * 0.5
-	local vs = b.vb_buf.cpu_va as *UiVertex
+	local previous: f32 = 0.0
+	local tint: UiVertex
+	unpack_rgba(desc.rgba, &tint)
 	local px: f32 = 0.0
 	local py: f32 = 0.0
-	local first = b.vert_count
 	for i in 1 ..< desc.count do
 		local a = &points[(i - 1) as usize]
 		local z = &points[i as usize]
-		local dx = z.x - a.x
-		local dy = z.y - a.y
+		local dx = (z.x as f64) - (a.x as f64)
+		local dy = (z.y as f64) - (a.y as f64)
 		if dx == 0.0 and dy == 0.0 then continue end
-		local length = f32_sqrt(dx * dx + dy * dy)
-		local nx = -dy / length
-		local ny = dx / length
-		local mx = nx * h
-		local my = ny * h
-		local base, status = reserve_quad(b)
+		local length = f64_sqrt(dx * dx + dy * dy)
+		local inv_len = 1.0 / length
+		local nx = (-dy * inv_len) as f32
+		local ny = (dx * inv_len) as f32
+		local half_len = (length * 0.5) as f32
+		local limit = half_len
+		if previous < limit then limit = previous end
+		local status = stroke_quad(b, &tint, a.x, a.y, z.x, z.y, nx, ny, px, py, h, previous > 0.0, limit)
 		if status ~= bt.OK then return status end
-		local k = base as usize
-		local denom = 0.5 * ((px + nx) * (px + nx) + (py + ny) * (py + ny))
-		if base ~= first and denom > 0.0 then
-			// Clamp the miter length to four half-widths at sharp turns.
-			local scale = h / denom
-			if denom < 0.125 then scale = 4.0 * h / f32_sqrt(2.0 * denom) end
-			mx = (px + nx) * scale
-			my = (py + ny) * scale
-			write_v_pos(&vs[k - 3], a.x - mx, a.y - my, 1.0, -1.0)
-			write_v_pos(&vs[k - 2], a.x + mx, a.y + my, 1.0, 1.0)
-		end
-		write_v_pos(&vs[k], a.x - mx, a.y - my, -1.0, -1.0)
-		write_v_pos(&vs[k + 1], z.x - nx * h, z.y - ny * h, 1.0, -1.0)
-		write_v_pos(&vs[k + 2], z.x + nx * h, z.y + ny * h, 1.0, 1.0)
-		write_v_pos(&vs[k + 3], a.x + mx, a.y + my, -1.0, 1.0)
-		for j in 0 ..< 4 do
-			local v = &vs[k + (j as usize)]
-			unpack_rgba(desc.rgba, v)
-			write_v_uv(v, 0.0, 0.0, 0.0, MODE_SOLID)
-		end
+		previous = half_len
 		px = nx
 		py = ny
 	end
 	return bt.OK
+end
+
+function wrap_phase(phase: f32, cycle: f64): f64
+	local p = phase as f64
+	if p < 0.0 then p = -p end
+	// Binary reduction preserves the phase even when the quotient loses integer precision.
+	local step = cycle
+	while step + step <= p do step = step + step end
+	while step >= cycle do
+		if p >= step then p = p - step end
+		step = step * 0.5
+	end
+	return p
+end
+
+// Advance past zero-length pattern entries; bounded by `dash_count` (requires positive period).
+function dash_skip_zeros(cur: *DashCursor, dashes: *const f32, dash_count: u32)
+	for _ in 0 ..< dash_count do
+		if cur.rem > 0.0 then return end
+		cur.idx = cur.idx + 1
+		if cur.idx >= dash_count then cur.idx = 0 end
+		cur.on = cur.on ^ 1
+		cur.rem = dashes[cur.idx as usize] as f64
+	end
+end
+
+function dash_init_cursor(cur: *DashCursor, dashes: *const f32, dash_count: u32, phase: f32, cycle: f64)
+	local rem = wrap_phase(phase, cycle)
+	cur.idx = 0
+	cur.on = 1
+	cur.rem = dashes[0] as f64
+	local max_steps = dash_count as u64
+	if (dash_count & 1) == 1 then max_steps = max_steps * 2 end
+	if phase < 0.0 and rem > 0.0 then
+		for _ in 0 ..< max_steps do
+			if cur.idx == 0 then cur.idx = dash_count end
+			cur.idx = cur.idx - 1
+			cur.on = cur.on ^ 1
+			local width = dashes[cur.idx as usize] as f64
+			if rem <= width then
+				cur.rem = rem
+				return
+			end
+			rem = rem - width
+		end
+	end
+	for _ in 0 ..< max_steps do
+		if cur.rem > rem then
+			cur.rem = cur.rem - rem
+			rem = 0.0
+			break
+		end
+		rem = rem - cur.rem
+		cur.idx = cur.idx + 1
+		if cur.idx >= dash_count then cur.idx = 0 end
+		cur.on = cur.on ^ 1
+		cur.rem = dashes[cur.idx as usize] as f64
+	end
+	dash_skip_zeros(cur, dashes, dash_count)
+end
+
+function dashed_walk(b: *Ui2dBatcher, desc: *const UiDashedPolyline, cycle: f64, avail: u32, write_quads: bool): i32
+	local points = desc.points
+	local dashes = desc.dashes
+	local dash_count = desc.dash_count
+	local max_steps = dash_count as u64
+	if (dash_count & 1) == 1 then max_steps = max_steps * 2 end
+
+	local cur: DashCursor = { rem = 0.0, idx = 0, on = 1 }
+	dash_init_cursor(&cur, dashes, dash_count, desc.phase, cycle)
+
+	local quads: u32 = 0
+	local h = desc.thickness * 0.5
+	local previous: f32 = 0.0
+	local tint: UiVertex
+	unpack_rgba(desc.rgba, &tint)
+	local px: f32 = 0.0
+	local py: f32 = 0.0
+	local joined: bool = false
+
+	for i in 1 ..< desc.count do
+		local a = &points[(i - 1) as usize]
+		local z = &points[i as usize]
+		local dx = (z.x as f64) - (a.x as f64)
+		local dy = (z.y as f64) - (a.y as f64)
+		if dx == 0.0 and dy == 0.0 then continue end
+		local seg_len = f64_sqrt(dx * dx + dy * dy)
+		if not f64_is_finite(seg_len) then return bt.ERR_INVALID end
+		if seg_len <= 0.0 then continue end
+
+		// Every complete cycle emits at least one dash quad (both on and off entries exist).
+		if not write_quads then
+			if seg_len / cycle > ((avail - quads) as f64) + 2.0 then
+				return bt.ERR_OVERFLOW
+			end
+		end
+
+		local inv_len = 1.0 / seg_len
+		local nx = (-dy * inv_len) as f32
+		local ny = (dx * inv_len) as f32
+		local pos: f64 = 0.0
+		local no_progress: u64 = 0
+
+		while pos < seg_len do
+			local dash_start = pos
+			local on = cur.on
+			while pos < seg_len and cur.on == on do
+				local left = seg_len - pos
+				if cur.rem < left then
+					local next_pos = pos + cur.rem
+					if next_pos <= pos then
+						no_progress = no_progress + 1
+						if no_progress >= max_steps then return bt.ERR_INVALID end
+					else
+						pos = next_pos
+						no_progress = 0
+					end
+					cur.rem = 0.0
+				else
+					cur.rem = cur.rem - left
+					pos = seg_len
+				end
+				dash_skip_zeros(&cur, dashes, dash_count)
+			end
+			if on == 0 then
+				joined = false
+			else
+				if pos > dash_start then
+					if not write_quads then
+						if quads >= avail then return bt.ERR_OVERFLOW end
+						quads = quads + 1
+					else
+						local sx0 = a.x
+						local sy0 = a.y
+						if dash_start > 0.0 then
+							local t0 = dash_start * inv_len
+							sx0 = ((a.x as f64) + dx * t0) as f32
+							sy0 = ((a.y as f64) + dy * t0) as f32
+						end
+						local sx1 = z.x
+						local sy1 = z.y
+						if pos < seg_len then
+							local t1 = pos * inv_len
+							sx1 = ((a.x as f64) + dx * t1) as f32
+							sy1 = ((a.y as f64) + dy * t1) as f32
+						end
+						local half_len = ((pos - dash_start) * 0.5) as f32
+						local limit = half_len
+						if previous < limit then limit = previous end
+						local status = stroke_quad(b, &tint, sx0, sy0, sx1, sy1, nx, ny, px, py, h, dash_start == 0.0 and joined, limit)
+						if status ~= bt.OK then return status end
+						previous = half_len
+					end
+					joined = (pos >= seg_len) and (cur.on ~= 0)
+				else
+					joined = false
+				end
+			end
+		end
+
+		px = nx
+		py = ny
+	end
+	return bt.OK
+end
+
+// Dashed polyline stroke with phase offset, atomic capacity check and shared miter joins
+// when a dash continues across a vertex.
+export function dashed_polyline(b: *Ui2dBatcher, desc: *const UiDashedPolyline): i32
+	if b == nil or desc == nil then return bt.ERR_INVALID end
+	if not f32_is_finite(desc.thickness) or not f32_is_finite(desc.phase) then
+		return bt.ERR_INVALID
+	end
+	if desc.dash_count > 0 and desc.dashes == nil then return bt.ERR_INVALID end
+	if desc.count >= 2 and desc.points == nil then return bt.ERR_INVALID end
+
+	local period: f64 = 0.0
+	local has_on: bool = false
+	local has_off: bool = false
+	for i in 0 ..< desc.dash_count do
+		local d = desc.dashes[i as usize]
+		if not f32_is_finite(d) or d < 0.0 then return bt.ERR_INVALID end
+		period = period + (d as f64)
+		if (i & 1) == 0 then
+			if d > 0.0 then has_on = true end
+		else
+			if d > 0.0 then has_off = true end
+		end
+	end
+	local cycle: f64 = period
+	if desc.dash_count > 0 then
+		if not f64_is_finite(period) or period <= 0.0 then return bt.ERR_INVALID end
+		if (desc.dash_count & 1) == 1 then
+			cycle = period * 2.0
+			if not f64_is_finite(cycle) then return bt.ERR_INVALID end
+			has_on = true
+			has_off = true
+		end
+	end
+
+	if desc.count >= 2 then
+		for i in 0 ..< desc.count do
+			local pt = &desc.points[i as usize]
+			if not (f32_is_finite(pt.x) and f32_is_finite(pt.y)) then
+				return bt.ERR_INVALID
+			end
+		end
+	end
+
+	if desc.count < 2 or desc.thickness <= 0.0 then return bt.OK end
+	if b.cur_scissor.w == 0 or b.cur_scissor.h == 0 then return bt.OK end
+
+	if desc.dash_count == 0 or not has_off then
+		local solid: UiPolyline = {
+			points = desc.points,
+			count = desc.count,
+			thickness = desc.thickness,
+			rgba = desc.rgba,
+			_pad0 = 0
+		}
+		return polyline(b, &solid)
+	end
+	if not has_on then return bt.OK end
+
+	local avail = remaining_quads(b)
+	local rc = dashed_walk(b, desc, cycle, avail, false)
+	if rc ~= bt.OK then return rc end
+	return dashed_walk(b, desc, cycle, avail, true)
 end
 
 export function disc(b: *Ui2dBatcher, desc: *const UiDisc): i32
