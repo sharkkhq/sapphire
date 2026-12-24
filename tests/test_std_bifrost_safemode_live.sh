@@ -121,7 +121,10 @@ function test_igpu_safemode(sh: *const SafeShaders, arena: *u8, out: *SafeReport
 	grid[2] = 1
 	if bf.begin(&dev, &cmd, &ib) ~= bt.OK then return 50 end
 	if bf.dispatch(&cmd, &disp) ~= bt.OK then return 51 end
+	local sync_start = cmd.cursor
 	if bf.barrier(&cmd, bt.BARRIER_ALL) ~= bt.OK then return 52 end
+	// One partial flush, one cache acquire, one graphics front-end sync.
+	if cmd.cursor - sync_start ~= (2 + 8 + 2) * 4 then return 68 end
 	if bf.dispatch_indirect(&cmd, temp_slab.gpu_va, 0) ~= bt.OK then return 53 end
 	if bf.finish(&cmd) ~= bt.OK then return 54 end
 	local stream = (&cmd) as u64
@@ -159,6 +162,7 @@ function test_igpu_safemode(sh: *const SafeShaders, arena: *u8, out: *SafeReport
 	ib32[word + 4] = 0xffff1000
 	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.ERR_INVALID then return 66 end
 	if ib32[word + 4] ~= 0xffff1000 then return 67 end
+	if bf.submit(&dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.ERR_INVALID then return 69 end
 
 	// D. Adversarial 3: GPU UAF — record dispatch using temp_slab, free temp_slab, then submit -> MUST reject with PM4_ERR_MMU_BOUNDS (-12) + exact bad_va!
 	local uaf_va = temp_slab.gpu_va
