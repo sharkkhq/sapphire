@@ -33,6 +33,33 @@ def artifacts(plan):
     return {source: path.read_bytes() for source, path in modules(plan).items()}
 
 
+def check_default_cache(root):
+    target = 'sysv_x64' if platform.machine() == 'x86_64' else 'aapcs64'
+    other = 'aapcs64' if target == 'sysv_x64' else 'sysv_x64'
+    main = root / 'src/main.hydro'
+    write(main, '''region text
+export function main(argc: u64, argv: **const u8, envp: **const u8): i64
+    return 42
+end
+end
+''')
+    plan = root / 'graph.json'
+    command = [HYDRO, 'compile', main, '--graph', '-t', target, '--plan', plan]
+    assert 'compiled 1, reused 0' in run(*command, cwd=root)
+    output = modules(plan)[main]
+    assert output.parent.parent == Path('.cache/hydro') / target
+    run(HYDRO, 'compile', main, '--graph', '-t', other, cwd=root)
+    sibling = root / 'other/main.hydro'
+    write(sibling, main.read_text().replace('42', '43'))
+    run(HYDRO, 'compile', sibling, '--graph', '-t', target, cwd=root)
+    for name in ('app', 'renamed'):
+        assert 'compiled 0, reused 1' in run(HYDRO, 'build', main, '-o', name, cwd=root)
+        assert subprocess.run([root / name]).returncode == 42
+    (root / output).unlink()
+    assert 'compiled 1, reused 0' in run(*command, cwd=root)
+    run(*command, '--out-dir', '', success=False, cwd=root)
+
+
 def graph(root, target):
     src = root / 'src'
     main = src / 'main.hydro'
@@ -407,6 +434,7 @@ def check_inputs(root):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
+        check_default_cache(Path(directory))
         check_inputs(Path(directory))
         check_wide_exports(Path(directory))
         check_shadow_contract(Path(directory))

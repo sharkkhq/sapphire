@@ -168,6 +168,29 @@ _relative:
 	end
 .up: byte "../", 0
 
+contract _out_path_hash
+	inputs state, abi.arg0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_out_path_hash:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, path @ abi.s0
+		frame save abi.lr, abi.s0, locals(digest: u8[32]), align 16
+			path := a0
+			invoke sys.strlen
+			a1 := result
+			a0 := path
+			addr_stack @a2, frame.digest
+			invoke _hash
+			addr_stack @a0, frame.digest
+			a1 = 32
+			invoke main.out_hex_bytes
+		end
+		ret
+	end
+
 contract configure
 	inputs state
 	outputs abi.ret0
@@ -217,12 +240,6 @@ configure:
 					end
 				end
 				mem64[build + defs.Graph.binary] = path
-				if dir == 0 then
-					a0 := path
-					addr.near @a1, .tree
-					invoke _join
-					dir := result
-				end
 			else
 				t0 = mem64[build + defs.Graph.enabled]
 				if t0 == 0 then
@@ -235,9 +252,40 @@ configure:
 				if t0 ~= 0 then
 					goto .bad
 				end
-				if dir == 0 then
-					goto .bad
-				end
+			end
+			a0 = 4096
+			invoke sys.alloc
+			path := result
+			a0 := path
+			a1 = 4096
+			invoke osfs.getcwd
+			if result <=s 0 then
+				goto .bad
+			end
+			a0 := path
+			addr.near @a1, .slash
+			invoke _join
+			mem64[build + defs.Graph.cwd] = result
+			a0 = mem64[state + defs.State.src_path]
+			invoke _absolute
+			path := result
+			if dir == 0 then
+				a0 := path
+				a1 = mem64[build + defs.Graph.cwd]
+				invoke _relative
+				dir := result
+				addr.near @a0, .tree
+				invoke sys.out_cstr
+				a0 = mem64[state + defs.State.target_abi]
+				invoke main.abi_name_cstr
+				a0 := result
+				invoke sys.out_cstr
+				a0 = '/'
+				invoke sys.out_ch
+				a0 := dir
+				invoke _out_path_hash
+				invoke _take
+				dir := result
 			end
 			t0 = mem8[dir]
 			if t0 == 0 then
@@ -265,22 +313,6 @@ configure:
 			addr.near @a1, .root
 			invoke _join
 			mem64[state + defs.State.out_path] = result
-			a0 = 4096
-			invoke sys.alloc
-			path := result
-			a0 := path
-			a1 = 4096
-			invoke osfs.getcwd
-			if result <=s 0 then
-				goto .bad
-			end
-			a0 := path
-			addr.near @a1, .slash
-			invoke _join
-			mem64[build + defs.Graph.cwd] = result
-			a0 = mem64[state + defs.State.src_path]
-			invoke _absolute
-			path := result
 			a0 := path
 			invoke sys.strlen
 			t0 := path
@@ -305,7 +337,7 @@ configure:
 	end
 .slash: byte "/", 0
 .root: byte "main.asm", 0
-.tree: byte ".hydro-build", 0
+.tree: byte ".cache/hydro/", 0
 .dash: byte "-", 0
 
 contract _index
@@ -728,16 +760,8 @@ _prepare:
 				if t0 == defs.MOD_KIND_HYDRO then
 					a1 = mem64[build + defs.Graph.base]
 					invoke _relative
-					path := result
-					a0 := path
-					invoke sys.strlen
-					a1 := result
-					a0 := path
-					addr_stack @a2, frame.digest
-					invoke _hash
-					addr_stack @a0, frame.digest
-					a1 = 32
-					invoke main.out_hex_bytes
+					a0 := result
+					invoke _out_path_hash
 					addr.near @a0, .extension
 					invoke sys.out_cstr
 					invoke _take
