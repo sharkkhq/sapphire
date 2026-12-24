@@ -321,6 +321,41 @@ end
     assert subprocess.run([out / 'app']).returncode == 42
 
 
+def check_invalidation(root):
+    leaf = root / 'shared.hydro'
+    main = root / 'main.hydro'
+    plan = root / 'build/graph.json'
+    binary = root / 'app'
+    branches = ['left', 'right', 'middle']
+    for name in branches:
+        write(root / f'{name}.hydro', '''import "shared.hydro" as shared
+region text
+	export noinline function part(): i64
+		return shared.value()
+	end
+end
+''')
+    imports = ''.join(f'import "{name}.hydro" as {name}\n' for name in branches)
+    total = ' + '.join(f'{name}.part()' for name in branches)
+    write(main, imports + f'''region text
+	export function main(argc: u64, argv: **const u8, envp: **const u8): i64
+		return {total}
+	end
+end
+''')
+    command = [HYDRO, 'build', main, '-o', binary, '--out-dir', plan.parent, '--plan', plan]
+    for modifier, expression, value in [('noinline', '11', 11), ('noinline', '12', 12),
+                                        ('inline', '13', 13), ('inline', '14', 14),
+                                        ('noinline', 'popcnt64(7) as i64', 3)]:
+        write(leaf, f'region text\nexport {modifier} function value(): i64\n return {expression}\nend\nend\n')
+        log = run(*command)
+        assert subprocess.run([binary]).returncode == len(branches) * value, log
+        incremental = artifacts(plan), binary.read_bytes()
+        assert 'compiled 0, reused 5' in run(*command)
+        assert 'compiled 5, reused 0' in run(*command, '--no-cache')
+        assert incremental == (artifacts(plan), binary.read_bytes()), log
+
+
 def check_wide_exports(root):
     src = root / 'wide'
     names = [f'value{index}' for index in range(2600)]
@@ -436,6 +471,7 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         check_default_cache(Path(directory))
         check_inputs(Path(directory))
+        check_invalidation(Path(directory) / 'fanout')
         check_wide_exports(Path(directory))
         check_shadow_contract(Path(directory))
         check_output_paths(Path(directory))
