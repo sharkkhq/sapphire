@@ -181,7 +181,8 @@ SH_OP_DOT4_U8               = 93 // zero-extend both inputs per byte
 // Compute-only wave32 collectives, evaluated over the active lanes at this instruction.
 SH_OP_SUBGROUP_BALLOT = 94 // dst bit i is set iff lane i is active and its src0 != 0
 SH_OP_SUBGROUP_BROADCAST_FIRST = 95 // dst = raw src0 bits of the lowest active lane
-SH_OP_COUNT = 96
+SH_OP_SUBGROUP_SHUFFLE = 96 // dst = src0 bits of lane (src1 & 31); inactive source undefined
+SH_OP_COUNT = 97
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -505,6 +506,15 @@ else
 		// hydro: function subgroup_broadcast_first(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
 		contract subgroup_broadcast_first
 			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_shuffle(ir: *ShaderIr, dst_vreg: u32, value_vreg: u32, lane_vreg: u32): bool
+		contract subgroup_shuffle
+			inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs abi.ret0
 			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 			stack_max 0
@@ -863,7 +873,7 @@ else
 				end
 				tmp:32 = op_v:32
 				match tmp
-					when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST then
+					when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE then
 						if ir == 0 then
 							res = 0
 							ret
@@ -880,6 +890,13 @@ else
 						if src0_v:32 >=u VREG_MAX then
 							res = 0
 							ret
+						end
+						// Shuffle reads a second source vreg for the lane; the collectives ignore src1.
+						if op_v:32 == SH_OP_SUBGROUP_SHUFFLE then
+							if src1_v:32 >=u VREG_MAX then
+								res = 0
+								ret
+							end
 						end
 				end
 				if op_v:32 == SH_OP_PACK_UNORM4X8_F32 then
@@ -976,6 +993,18 @@ else
 				dst_v:32 = opcode:32
 				opcode:32 = SH_OP_SUBGROUP_BROADCAST_FIRST
 				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		// subgroup_shuffle(arg0=ir, arg1=dst_vreg, arg2=value_vreg, arg3=lane_vreg) -> ret0=1 ok / 0 fail
+		subgroup_shuffle:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, value_v @ abi.arg3, lane_v @ abi.arg4, imm_v @ abi.arg5
+				lane_v:32 = value_v:32
+				value_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_SHUFFLE
 				imm_v:32 = 0
 				tail_invoke emit_op
 			end
@@ -1367,7 +1396,7 @@ else
 					while remaining ~= 0 do
 						nb:32 = mem8[tmp + ShaderIrOp.op]
 						match nb
-							when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST then
+							when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE then
 								res = 0
 								ret
 						end
@@ -1668,13 +1697,13 @@ else
 				ret
 			end
 			match op_v
-				when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST then
+				when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE then
 					cur:32 = mem16[ir2 + ShaderIr2.stage]
 					if cur:32 ~= SH_STAGE_COMPUTE then
 						res = 0
 						ret
 					end
-					// Both vregs are required; src1 and imm32 do not participate in liveness.
+					// dst and src0 are required; only shuffle also consumes src1.
 					cur:32 = mem32[op_p + ShaderIrOp2.dst]
 					cur:32 += 1
 					if cur:32 == 0 then
@@ -1686,6 +1715,14 @@ else
 					if cur:32 == 0 then
 						res = 0
 						ret
+					end
+					if op_v:32 == SH_OP_SUBGROUP_SHUFFLE then
+						cur:32 = mem32[op_p + ShaderIrOp2.src1]
+						cur:32 += 1
+						if cur:32 == 0 then
+							res = 0
+							ret
+						end
 					end
 			end
 			if op_v:32 == SH_OP_SAMPLE_TEX2D then
@@ -1949,6 +1986,8 @@ else
 				tmp:32 = 1
 			elseif op_v:32 == SH_OP_DOT4_U8 then
 				tmp:32 = 1
+			elseif op_v:32 == SH_OP_SUBGROUP_SHUFFLE then
+				tmp:32 = 1
 			elseif op_v:32 >=u SH_OP_ADD_U32 then
 				if op_v:32 <=u SH_OP_XOR_U32 then
 					tmp:32 = 1
@@ -2130,7 +2169,7 @@ else
 					addr_stack @a1, frame.tmp_op
 					val:32 = mem8[tmp + ShaderIrOp.op]
 					match val
-						when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST then
+						when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE then
 							res:32 = mem8[tmp + ShaderIrOp.dst]
 							if res:32 >=u VREG_MAX then
 								res = 0
@@ -2140,6 +2179,13 @@ else
 							if res:32 >=u VREG_MAX then
 								res = 0
 								goto .upgrade_done
+							end
+							if val:32 == SH_OP_SUBGROUP_SHUFFLE then
+								res:32 = mem8[tmp + ShaderIrOp.src1]
+								if res:32 >=u VREG_MAX then
+									res = 0
+									goto .upgrade_done
+								end
 							end
 					end
 					mem16[a1 + ShaderIrOp2.op] = val:32
@@ -2456,6 +2502,8 @@ else
 					if a2:32 == SH_OP_DOT4_I8 then
 						tmp:32 = 1
 					elseif a2:32 == SH_OP_DOT4_U8 then
+						tmp:32 = 1
+					elseif a2:32 == SH_OP_SUBGROUP_SHUFFLE then
 						tmp:32 = 1
 					elseif a2:32 >=u SH_OP_ADD_U32 then
 						if a2:32 <=u SH_OP_XOR_U32 then

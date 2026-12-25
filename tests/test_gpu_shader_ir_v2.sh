@@ -177,8 +177,23 @@ shader compute waves_bda, local=(17,1,1)
 	v0 = subgroup_ballot(v3)
 	end_shader
 end
+shader compute shuffle, local=(17,1,1)
+	buffer input @ 0
+	v39 = load32 input[v0]
+	v39 = subgroup_shuffle(v39, v0)
+	v0 = v39 + v0
+	end_shader
+end
+shader compute shuffle_bda, local=(17,1,1)
+	v3 = load32_bda v6, v7, 0
+	v3 = subgroup_shuffle(v6, v3)
+	v0 = v3 + v6
+	end_shader
+end
 EOF
-for op in subgroup_ballot subgroup_broadcast_first; do
+for op in subgroup_ballot subgroup_broadcast_first subgroup_shuffle; do
+    args=v1
+    if [[ $op == subgroup_shuffle ]]; then args='v1, v2'; fi
     for stage in vertex fragment 'compute bad, local=(1,1,1)'; do
         target=shader_ir
         diagnostic='invalid statement inside'
@@ -188,14 +203,14 @@ for op in subgroup_ballot subgroup_broadcast_first; do
         else
             stage="$stage bad"
         fi
-        if printf 'shader %s\n v0 = %s(v1)\n end_shader\nend\nemit bad as %s\n' "$stage" "$op" "$target" | "$KY" build - -o "$TMP/bad.bin" 2>"$TMP/wave.err"; then
+        if printf 'shader %s\n v0 = %s(%s)\n end_shader\nend\nemit bad as %s\n' "$stage" "$op" "$args" "$target" | "$KY" build - -o "$TMP/bad.bin" 2>"$TMP/wave.err"; then
             echo "FAIL: $stage accepted $op for $target"
             exit 1
         fi
         grep -q "$diagnostic" "$TMP/wave.err"
     done
 done
-for sh in dots dots_bda waves waves_bda; do
+for sh in dots dots_bda waves waves_bda shuffle shuffle_bda; do
     for tgt in shader_ir amd_rdna2 amd_rdna3 spirv10 cpu_x64_avx2; do
         printf 'import "%s/dots.asm" as m\nemit m.%s as %s\n' "$TMP" "$sh" "$tgt" > "$TMP/dots_emit.asm"
         if [[ $tgt != shader_ir && $tgt != amd_rdna2 ]]; then
@@ -218,6 +233,8 @@ import struct, sys
 root = Path(sys.argv[1])
 ir = (root / 'waves_shader_ir_sysv_x64.bin').read_bytes()
 assert list(struct.iter_unpack('<4BI', ir))[1:3] == [(94, 38, 39, 0, 0), (95, 38, 38, 0, 0)]
+ir = (root / 'shuffle_shader_ir_sysv_x64.bin').read_bytes()
+assert struct.unpack_from('<4BI', ir, 8) == (96, 39, 39, 0, 0)
 ir = (root / 'dots_shader_ir_sysv_x64.bin').read_bytes()
 assert list(struct.iter_unpack('<4BI', ir))[1:3] == [(92, 0, 1, 2, 39), (93, 39, 1, 2, 39)]
 code = (root / 'dots_amd_rdna2_sysv_x64.bin').read_bytes()
@@ -275,7 +292,7 @@ fi
 echo "=== 4. LLVM llvm-mc RDNA2 (gfx1030) & RDNA3 (gfx1100) Disassembly Oracle ==="
 if command -v llvm-mc >/dev/null 2>&1; then
     python3 - "$TMP" <<'PYEOF'
-import os, subprocess, sys
+import os, re, subprocess, sys
 tmp = sys.argv[1]
 
 def disasm(cpu, path):
@@ -301,6 +318,18 @@ for name in ('waves', 'waves_bda'):
         assert 'v_mov_b32_e32 v42, vcc_lo' in wave and 'v_readfirstlane_b32 vcc_lo, v42' in wave, wave
     else:
         assert 'v_cmp_ne_u32_e32 vcc_lo, 0, v4' in wave and 'v_mov_b32_e32 v5, vcc_lo' in wave, wave
+for name in ('shuffle', 'shuffle_bda'):
+    wave = disasm('gfx1030', os.path.join(tmp, name + '_amd_rdna2_sysv_x64.bin'))
+    shift = wave.index('v_lshlrev_b32')
+    exchange = wave.index('ds_bpermute_b32')
+    wait = wave.index('lgkmcnt(0)', exchange)
+    assert wave.index('vmcnt(0)') < shift < exchange < wait < wave.index('v_add'), wave
+    dst, value, lane = ('v43', 'v43', 'v4') if name == 'shuffle' else ('v4', 'v5', 'v4')
+    shifted = re.search(rf'v_lshlrev_b32_e32 (v\d+), 2, {lane}\b', wave)
+    assert shifted, wave
+    address = shifted.group(1)
+    assert address != value and f'ds_bpermute_b32 {dst}, {address}, {value}' in wave, wave
+    assert 'exec_lo' not in wave, wave
 dots = disasm("gfx1030", os.path.join(tmp, "dots_amd_rdna2_sysv_x64.bin"))
 assert "v_dot4_i32_i8 v4, v5, v6, v43" in dots, dots
 assert "v_dot4_u32_u8 v43, v5, v6, v43" in dots, dots
@@ -786,6 +815,31 @@ _start:
 			invoke shir.set_stage
 			if r0 ~= 0 then
 				code = 42
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 127
+			a2 = 126
+			a3 = shir.VREG_MAX
+			invoke shir.subgroup_shuffle
+			if r0 ~= 0 then
+				code = 43
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 127
+			a2 = 126
+			a3 = 127
+			invoke shir.subgroup_shuffle
+			if r0 ~= 1 then
+				code = 44
+				goto .fail
+			end
+			t0 = mem64[ops_p + 3 * shir.ShaderIrOp.SIZE]
+			movi @a1, 0x7f7e7f60
+			if t0 ~= a1 then
+				code = 45
 				goto .fail
 			end
 

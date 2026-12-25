@@ -121,6 +121,7 @@ RDNA_CF_WHILE_COND = 4
 
 _VOPC_NE_U32_ZERO = 0x7d8a0080 // v_cmp_ne_u32_e32 vcc_lo, 0, vN (N << 9)
 _READFIRSTLANE_VCC = 0x7ed40500 // v_readfirstlane_b32 vcc_lo, vN
+_DS_BPERMUTE_B32 = 0xdacc0000
 
 // ---- ShaderIr v2 Unbounded Lowering Context (64 bytes, caller-stack owned) ----
 HW_AVAIL = 240          // v4..v243 (240 coalesced physical VGPRs)
@@ -2344,6 +2345,8 @@ else
 						invoke _v2_store_dst
 					elseif t0:32 == shir.SH_OP_SUBGROUP_BALLOT then
 						goto .v2_subgroup
+					elseif t0:32 == shir.SH_OP_SUBGROUP_SHUFFLE then
+						goto .v2_subgroup
 					elseif t0:32 == shir.SH_OP_SUBGROUP_BROADCAST_FIRST then
 						.v2_subgroup:
 						t1:32 = mem32[ctx_p + RdnaV2Ctx.stage]
@@ -2362,16 +2365,54 @@ else
 							res = -1
 							goto .v2_done
 						end
+						if t0:32 == shir.SH_OP_SUBGROUP_SHUFFLE then
+							a2:32 = mem32[op_p + shir.ShaderIrOp2.src1]
+							if a2:32 >u t1:32 then
+								res = -1
+								goto .v2_done
+							end
+						end
+						// Keep spills and the lane address in distinct slots of the reported scratch window.
+						vs1:32 = mem32[stack + frame.used_hw]
+						vs1:32 += RDNA_V0_BASE
 						a0 := ctx_p
-						a2:32 = SCR0
+						a2:32 = vs1:32
 						invoke _v2_load_src
 						vs0:32 = res:32
 						a0 := ctx_p
 						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
-						a2:32 = SCR0 + 1
+						vs1:32 += 1
+						a2:32 = vs1:32
 						invoke _v2_dst_reg
 						vd:32 = res:32
 						t0:32 = mem16[op_p + shir.ShaderIrOp2.op]
+						if t0:32 == shir.SH_OP_SUBGROUP_SHUFFLE then
+							a0 := ctx_p
+							a1:32 = mem32[op_p + shir.ShaderIrOp2.src1]
+							vs1:32 += 1
+							a2:32 = vs1:32
+							invoke _v2_load_src
+							// Wave32 BPERMUTE reads address bits 6:2.
+							a3:32 = res:32
+							a3:32 <<= 16
+							a3:32 += RDNA_SRC_INT0 + 2
+							a0 := ctx_p
+							a1:32 = RDNA_VOP2_LSHLREV_B32
+							a2:32 = vs1:32
+							invoke _v2_vop2
+							a0 := ctx_p
+							movi @a1:32, _DS_BPERMUTE_B32
+							a2:32 = vd:32
+							a2:32 <<= 24
+							vs0:32 <<= 8
+							a2:32 |= vs0:32
+							a2:32 |= vs1:32
+							invoke _v2_push2
+							a0 := ctx_p
+							movi @a1:32, RDNA_S_WAITCNT_LGKM0
+							invoke _v2_push
+							goto .v2_subgroup_store
+						end
 						if t0:32 == shir.SH_OP_SUBGROUP_BALLOT then
 							vs0:32 <<= 9
 							movi @a1:32, _VOPC_NE_U32_ZERO
@@ -2386,6 +2427,7 @@ else
 						a2:32 = vd:32
 						a3:32 = RDNA_SGPR_VCC_LO
 						invoke _v2_vop1
+						.v2_subgroup_store:
 						a0 := ctx_p
 						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
 						a2:32 = vd:32
