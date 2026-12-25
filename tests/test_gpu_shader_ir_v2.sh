@@ -149,6 +149,68 @@ EOF
 done
 echo "PASS: All 5 shaders lowered cleanly across all 5 targets (x64 == a64 byte-identical)."
 
+# Native RDNA2 packed dot products: load-to-accumulator dependency and in-place update.
+cat > "$TMP/dots.asm" <<'EOF'
+shader compute dots, local=(1,1,1)
+	buffer input @ 0
+	v39 = load32 input[v0]
+	v0 = dot4_i8(v1, v2, v39)
+	v39 = dot4_u8(v1, v2, v39)
+	end_shader
+end
+shader compute dots_bda, local=(1,1,1)
+	v3 = load32_bda v6, v7, 0
+	v0 = dot4_i8(v1, v2, v3)
+	v3 = dot4_u8(v1, v2, v3)
+	end_shader
+end
+EOF
+for sh in dots dots_bda; do
+    for tgt in shader_ir amd_rdna2 amd_rdna3 spirv10 cpu_x64_avx2; do
+        printf 'import "%s/dots.asm" as m\nemit m.%s as %s\n' "$TMP" "$sh" "$tgt" > "$TMP/dots_emit.asm"
+        if [[ $tgt != shader_ir && $tgt != amd_rdna2 ]]; then
+            if "$KY" build "$TMP/dots_emit.asm" -o "$TMP/bad.bin" > "$TMP/dot.err" 2>&1; then
+                echo "FAIL: $tgt accepted dot products"
+                exit 1
+            fi
+            grep -q 'require amd_rdna2' "$TMP/dot.err"
+            continue
+        fi
+        for host in sysv_x64 aapcs64; do
+            "$KY" build -t "$host" "$TMP/dots_emit.asm" -o "$TMP/${sh}_${tgt}_$host.bin"
+        done
+        cmp "$TMP/${sh}_${tgt}_sysv_x64.bin" "$TMP/${sh}_${tgt}_aapcs64.bin"
+    done
+done
+python3 - "$TMP" <<'PYEOF'
+from pathlib import Path
+import struct, sys
+root = Path(sys.argv[1])
+ir = (root / 'dots_shader_ir_sysv_x64.bin').read_bytes()
+assert list(struct.iter_unpack('<4BI', ir))[1:3] == [(92, 0, 1, 2, 39), (93, 39, 1, 2, 39)]
+code = (root / 'dots_amd_rdna2_sysv_x64.bin').read_bytes()
+# gfx1030: s_waitcnt vmcnt(0), v_dot4_i32_i8 v4,v5,v6,v43, v_dot4_u32_u8 v43,v5,v6,v43
+assert struct.unpack_from('<5I', code, 8) == (0xbf8c3f70, 0xcc164004, 0x1cae0d05, 0xcc17402b, 0x1cae0d05)
+for name in ('dots', 'dots_bda'):
+    code = (root / f'{name}_amd_rdna2_sysv_x64.bin').read_bytes()
+    words = [w for w, in struct.iter_unpack('<I', code)]
+    dots = [(w, words[i+1]) for i, w in enumerate(words) if w >> 16 in (0xcc16, 0xcc17)]
+    assert len(dots) == 2
+    # Execute the emitted VOP3P operand fields against signed extrema and wraparound.
+    for x, y, acc, expected in [(0x80808080, 0x01010101, 1, (0xfffffe01, 513)),
+                                (0xffffffff, 0xffffffff, 0xffffffff, (3, 260099)),
+                                (0x04030201, 0x08070605, 10, (80, 80))]:
+        regs = {5: x, 6: y, 43: acc} if name == 'dots' else {6: x, 7: y, 4: acc}
+        results = []
+        for lo, hi in dots:
+            a, b, c = (regs[(hi >> shift) & 255] for shift in (0, 9, 18))
+            fmt = '<4b' if lo >> 16 == 0xcc16 else '<4B'
+            lanes = lambda v: struct.unpack(fmt, v.to_bytes(4, 'little'))
+            regs[lo & 255] = (c + sum(i*j for i, j in zip(lanes(a), lanes(b)))) & 0xffffffff
+            results.append(regs[lo & 255])
+        assert tuple(results) == expected, (name, results)
+PYEOF
+
 echo "=== 3. Khronos spirv-val --target-env vulkan1.0 & spirv-dis Structural Oracle ==="
 if command -v spirv-val >/dev/null 2>&1; then
     for sh in vis_vs vis_fs gbuf_fs cs_sample cs_atomics; do
@@ -195,6 +257,11 @@ def disasm(cpu, path):
     return p.stdout
 
 # RDNA2 (gfx1030) checks
+dots = disasm("gfx1030", os.path.join(tmp, "dots_amd_rdna2_sysv_x64.bin"))
+assert "v_dot4_i32_i8 v4, v5, v6, v43" in dots, dots
+assert "v_dot4_u32_u8 v43, v5, v6, v43" in dots, dots
+dots_bda = disasm("gfx1030", os.path.join(tmp, "dots_bda_amd_rdna2_sysv_x64.bin"))
+assert "v_dot4_i32_i8" in dots_bda and "v_dot4_u32_u8" in dots_bda, dots_bda
 r2_vs = disasm("gfx1030", os.path.join(tmp, "vis_vs_amd_rdna2_x64.bin"))
 assert "exp param4, v2, off, off, off" in r2_vs, r2_vs
 
@@ -608,6 +675,34 @@ _start:
 			invoke shir.store_u32
 			if r0 ~= 0 then
 				code = 34
+				goto .fail
+			end
+
+			// A rejected accumulator must not consume an op slot.
+			a0 = ir_p
+			a1 = 0
+			a2 = 1
+			a3 = 2
+			a4 = shir.VREG_MAX
+			invoke shir.dot4_u8
+			if r0 ~= 0 then
+				code = 36
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 0
+			a2 = 1
+			a3 = 2
+			a4 = 127
+			invoke shir.dot4_i8
+			if r0 ~= 1 then
+				code = 37
+				goto .fail
+			end
+			t0 = mem64[ops_p + shir.ShaderIrOp.SIZE]
+			movi @a1, 0x0000007f0201005c
+			if t0 ~= a1 then
+				code = 38
 				goto .fail
 			end
 

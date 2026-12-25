@@ -1764,7 +1764,12 @@ else
 						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
 						a2:32 = vd:32
 						invoke _v2_store_dst
+					elseif t0:32 == shir.SH_OP_DOT4_I8 then
+						goto .v2_ternary
+					elseif t0:32 == shir.SH_OP_DOT4_U8 then
+						goto .v2_ternary
 					elseif t0:32 == shir.SH_OP_FMA then
+						.v2_ternary:
 						a0 := ctx_p
 						a1:32 = mem32[op_p + shir.ShaderIrOp2.src0]
 						a2:32 = SCR0
@@ -1780,16 +1785,25 @@ else
 						a2:32 = SCR0 + 2
 						invoke _v2_load_src
 						vd:32 = res:32
-						// v_fma_f32 vDst, vS0, vS1, vS2 (VOP3 0x14b)
 						a0 := ctx_p
 						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
 						a2:32 = SCR0 + 3
 						invoke _v2_dst_reg
-						movi @a1:32, 0xd54b0000
-						a1:32 |= res:32
 						a2:32 = vd:32
 						a2:32 |= 0x100
 						a2:32 <<= 18
+						t0:32 = mem16[op_p + shir.ShaderIrOp2.op]
+						if t0:32 == shir.SH_OP_FMA then
+							movi @a1:32, 0xd54b0000
+						else
+							if t0:32 == shir.SH_OP_DOT4_I8 then
+								movi @a1:32, 0xcc164000
+							else
+								movi @a1:32, 0xcc174000
+							end
+							a2:32 |= 0x18000000
+						end
+						a1:32 |= res:32
 						t0:32 = vs1:32
 						t0:32 |= 0x100
 						t0:32 <<= 9

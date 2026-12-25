@@ -175,7 +175,10 @@ SH_OP_SAMPLE_BINDLESS_2D    = 88 // (dst..dst+3) = sample2d(tex=imm32&0xffff, sa
 SH_OP_LOAD_BDA_U32          = 89 // dst = *(u32*)(u64(src0, src1) + imm32)
 SH_OP_STORE_BDA_U32         = 90 // *(u32*)(u64(src0, src1) + imm32) = dst
 SH_OP_DISCARD               = 91 // Fragment stage: kill active lanes (prevents MRT & late-Z write)
-SH_OP_COUNT                 = 92
+// Four corresponding byte products plus the accumulator vreg in imm32, modulo 2^32.
+SH_OP_DOT4_I8               = 92 // sign-extend both inputs per byte
+SH_OP_DOT4_U8               = 93 // zero-extend both inputs per byte
+SH_OP_COUNT                 = 94
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -531,6 +534,32 @@ else
 		// hydro: function fma(ir: *ShaderIr, dst: u32, src0: u32, src1: u32, src2: u32): bool
 		contract fma
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function dot4_i8(ir: *ShaderIr, dst: u32, src0: u32, src1: u32, src2: u32): bool
+		contract dot4_i8
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function dot4_u8(ir: *ShaderIr, dst: u32, src0: u32, src1: u32, src2: u32): bool
+		contract dot4_u8
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		contract _ternary
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 			outputs   abi.ret0
 			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 			stack_max 0
@@ -1040,9 +1069,33 @@ else
 		// fma(arg0=ir, arg1=dst, arg2=src0, arg3=src1, arg4=src2) -> ret0=1 ok / 0 fail
 		fma:
 			do
+				let opcode @ abi.arg5
+				opcode:32 = SH_OP_FMA
+				tail_invoke _ternary
+			end
+
+		dot4_i8:
+			do
+				let opcode @ abi.arg5
+				opcode:32 = SH_OP_DOT4_I8
+				tail_invoke _ternary
+			end
+
+		dot4_u8:
+			do
+				let opcode @ abi.arg5
+				opcode:32 = SH_OP_DOT4_U8
+				tail_invoke _ternary
+			end
+
+		_ternary:
+			do
+				let opcode @ abi.t0
+				let kind @ abi.arg5
 				let dst_v @ abi.arg1, src0_v @ abi.arg2, src1_v @ abi.arg3, src2_v @ abi.arg4
 				let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
 				let res @ abi.ret0
+				opcode:32 = kind:32
 				if dst_v:32 >=u VREG_MAX then
 					res = 0
 					ret
@@ -1063,7 +1116,7 @@ else
 				src1_arg:32 = src1_v:32
 				src0_arg:32 = src0_v:32
 				dst_arg:32 = dst_v:32
-				op_arg:32 = SH_OP_FMA
+				op_arg:32 = opcode:32
 				tail_invoke emit_op
 			end
 
@@ -1757,7 +1810,11 @@ else
 
 			// 3) src1 vreg check
 			tmp:32 = 0
-			if op_v:32 >=u SH_OP_ADD_U32 then
+			if op_v:32 == SH_OP_DOT4_I8 then
+				tmp:32 = 1
+			elseif op_v:32 == SH_OP_DOT4_U8 then
+				tmp:32 = 1
+			elseif op_v:32 >=u SH_OP_ADD_U32 then
 				if op_v:32 <=u SH_OP_XOR_U32 then
 					tmp:32 = 1
 				elseif op_v:32 == SH_OP_STORE_U32 then
@@ -1814,25 +1871,16 @@ else
 			end
 
 			// 4) imm32-encoded vreg check
-			if op_v:32 == SH_OP_FMA then
-				val:32 = mem32[op_p + ShaderIrOp2.imm32]
-				tmp:32 = val:32
-				tmp:32 += 1
-				if tmp:32 ~= 0 then
-					if val:32 >u cur:32 then
-						cur:32 = val:32
-					end
-				end
+			if op_v:32 == SH_OP_DOT4_I8 then
+				goto .op_v_ternary
+			elseif op_v:32 == SH_OP_DOT4_U8 then
+				goto .op_v_ternary
 			elseif op_v:32 == SH_OP_SELECT then
-				val:32 = mem32[op_p + ShaderIrOp2.imm32]
-				tmp:32 = val:32
-				tmp:32 += 1
-				if tmp:32 ~= 0 then
-					if val:32 >u cur:32 then
-						cur:32 = val:32
-					end
-				end
+				goto .op_v_ternary
 			elseif op_v:32 == SH_OP_FNMA then
+				goto .op_v_ternary
+			elseif op_v:32 == SH_OP_FMA then
+				.op_v_ternary:
 				val:32 = mem32[op_p + ShaderIrOp2.imm32]
 				tmp:32 = val:32
 				tmp:32 += 1
@@ -2257,7 +2305,11 @@ else
 					val = mem64[tmp + 8]
 					a2:32 = mem16[a1 + ShaderIrOp2.op]
 					tmp:32 = 0
-					if a2:32 >=u SH_OP_ADD_U32 then
+					if a2:32 == SH_OP_DOT4_I8 then
+						tmp:32 = 1
+					elseif a2:32 == SH_OP_DOT4_U8 then
+						tmp:32 = 1
+					elseif a2:32 >=u SH_OP_ADD_U32 then
 						if a2:32 <=u SH_OP_XOR_U32 then
 							tmp:32 = 1
 						elseif a2:32 == SH_OP_STORE_U32 then
@@ -2315,19 +2367,16 @@ else
 					a1 = mem64[tmp + 40]
 					val = mem64[tmp + 8]
 					a2:32 = mem16[a1 + ShaderIrOp2.op]
-					if a2:32 == SH_OP_FMA then
-						a3:32 = val:32
-						a2:32 = mem32[a1 + ShaderIrOp2.imm32]
-						a0 := iv_s
-						a1 := nv_s
-						invoke _ra_touch
+					if a2:32 == SH_OP_DOT4_I8 then
+						goto .a2_ternary
+					elseif a2:32 == SH_OP_DOT4_U8 then
+						goto .a2_ternary
 					elseif a2:32 == SH_OP_SELECT then
-						a3:32 = val:32
-						a2:32 = mem32[a1 + ShaderIrOp2.imm32]
-						a0 := iv_s
-						a1 := nv_s
-						invoke _ra_touch
+						goto .a2_ternary
 					elseif a2:32 == SH_OP_FNMA then
+						goto .a2_ternary
+					elseif a2:32 == SH_OP_FMA then
+						.a2_ternary:
 						a3:32 = val:32
 						a2:32 = mem32[a1 + ShaderIrOp2.imm32]
 						a0 := iv_s

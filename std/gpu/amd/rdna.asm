@@ -1064,7 +1064,7 @@ else
 							invoke _sb_hit_vreg
 							need:32 |= res0:32
 							goto .do_flush
-						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_SELECT then
+						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SELECT then
 							a0 = sb_p
 							a1:32 = mem32[op_p + shir.ShaderIrOp.imm32]
 							invoke _sb_hit_vreg
@@ -1368,7 +1368,7 @@ else
 								scr0:32 = t0:32
 							end
 							goto .ps_nx
-						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_SELECT goto .ps_chk_fma
+						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SELECT goto .ps_chk_fma
 						when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_STORE_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_IF, shir.SH_OP_WHILE_COND, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 goto .ps_chk_s1
 						when shir.SH_OP_ATOMIC_CAS_U32 then
 							if a5:32 >u scr0:32 then
@@ -1765,7 +1765,7 @@ else
 					t0:32 = mem32[stack + frame.vs_voff_valid]
 					if t0:32 ~= 0 then
 						match a0
-							when shir.SH_OP_MOV_SYS, shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_REG, shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_PACK_F16, shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32, shir.SH_OP_FSAT, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_SELECT, shir.SH_OP_CMP, shir.SH_OP_VS_EXPORT_PRIM_ID then
+							when shir.SH_OP_MOV_SYS, shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_REG, shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_PACK_F16, shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32, shir.SH_OP_FSAT, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_FFRACT, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_SELECT, shir.SH_OP_CMP, shir.SH_OP_VS_EXPORT_PRIM_ID then
 							else
 								t0:32 = 0
 								mem32[stack + frame.vs_voff_valid] = t0:32
@@ -1824,7 +1824,7 @@ else
 							t0:32 = RDNA_VOP2_CVT_PKRTZ_F16
 							goto .do_vop2_rr
 						when shir.SH_OP_MUL_U32 goto .op_mul_u32
-						when shir.SH_OP_FMA, shir.SH_OP_FNMA goto .do_fma
+						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8 goto .do_ternary
 						when shir.SH_OP_SHL_U32_IMM goto .op_shl_imm
 						when shir.SH_OP_SHR_U32_IMM goto .op_shr_imm
 						when shir.SH_OP_SHR_S32_IMM goto .op_ashr_imm
@@ -2738,7 +2738,7 @@ else
 					end
 					goto .op_nx
 
-					.do_fma:
+					.do_ternary:
 					if a1:32 >=u shir.VREG_MAX then
 						goto .fail
 					end
@@ -2753,7 +2753,12 @@ else
 					end
 					sv0:32 = a0:32
 					t1 = mem64[out_p + RdnaOut.gen]
-					if t1:32 == RDNA_GEN_3 then
+					if sv0:32 >=u shir.SH_OP_DOT4_I8 then
+						if t1:32 ~= RDNA_GEN_2 then
+							goto .fail
+						end
+						a0:32 = 0
+					elseif t1:32 == RDNA_GEN_3 then
 						a0:32 = RDNA3_VOP3_FMA_F32
 					else
 						a0:32 = RDNA_VOP3_FMA_F32
@@ -2771,7 +2776,17 @@ else
 					a2:32 = 0
 					invoke enc_vop3
 					a2:32 = res1:32
-					if sv0:32 == shir.SH_OP_FNMA then
+					// VOP3P shares the VOP3 source fields; set OP_SEL_HI=7, CLAMP=0.
+					if sv0:32 >=u shir.SH_OP_DOT4_I8 then
+						res0:32 &= 0xff
+						if sv0:32 == shir.SH_OP_DOT4_I8 then
+							movi @t0:32, 0xcc164000
+						else
+							movi @t0:32, 0xcc174000
+						end
+						res0:32 |= t0:32
+						a2:32 |= 0x18000000
+					elseif sv0:32 == shir.SH_OP_FNMA then
 						a2:32 |= 0x20000000
 					end
 					a1:32 = res0:32
