@@ -35,12 +35,15 @@ struct AmdgpuDevice
 	last_seq:      u64              // +96  latest submitted CS sequence handle
 	info:          gt.GpuDeviceInfo // +104..151 (48 B)
 	dma_rings:     u32              // +152 available SDMA ring bitmask (AMDGPU_HW_IP_DMA)
-	_pad0:         u32              // +156
+	vcn_dec_rings: u16              // +156 VCN ring masks fit in the former padding
+	vcn_enc_rings: u16              // +158
 end
 assert AmdgpuDevice.SIZE == 160
 assert AmdgpuDevice.va_base == 48
 assert AmdgpuDevice.info == 104
 assert AmdgpuDevice.dma_rings == 152
+assert AmdgpuDevice.vcn_dec_rings == 156
+assert AmdgpuDevice.vcn_enc_rings == 158
 
 if_abi linux
 
@@ -392,6 +395,28 @@ if_abi linux
 				if res >=s 0 then
 					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.available_rings]
 					mem32[dev + AmdgpuDevice.dma_rings] = t0:32
+				end
+
+				// INFO is input-only. Reuse the request; absent IPs keep their zero masks.
+				t0:32 = drm.AMDGPU_HW_IP_VCN_DEC
+				mem32[stack + frame.info_req + drm.DrmAmdgpuInfo.param0] = t0:32
+				a0 := fd
+				movi @a1:32, drm.DRM_IOCTL_AMDGPU_INFO
+				addr_stack @a2, frame.info_req
+				invoke linux.ioctl
+				if res >=s 0 then
+					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.available_rings]
+					mem16[dev + AmdgpuDevice.vcn_dec_rings] = t0
+				end
+				t0:32 = drm.AMDGPU_HW_IP_VCN_ENC
+				mem32[stack + frame.info_req + drm.DrmAmdgpuInfo.param0] = t0:32
+				a0 := fd
+				movi @a1:32, drm.DRM_IOCTL_AMDGPU_INFO
+				addr_stack @a2, frame.info_req
+				invoke linux.ioctl
+				if res >=s 0 then
+					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.available_rings]
+					mem16[dev + AmdgpuDevice.vcn_enc_rings] = t0
 				end
 
 				// Allocate AMDGPU context with LOW priority (-512) so heavy bare-metal compute/3D workloads

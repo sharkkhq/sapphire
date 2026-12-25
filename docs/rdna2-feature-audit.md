@@ -472,6 +472,40 @@ Times are medians except p95. Hardware PCF and gather plus averaging differed by
 | RX 6700 XT | 120.25 us | 126.11 us | 1.05x |
 | Radeon 610M | 67.06 us | 70.66 us | 1.05x |
 
+## Primitive and attachment VRS on GFX10.3
+
+- `std/gpu/amd/vrs.asm` (Layer-1 freestanding, 6-ABI contract-proven) implements per-primitive VRS (`PA_CL_VS_OUT_CNTL.USE_VTX_VRS_RATE`, `SPI_SHADER_POS_FORMAT` POS1, `exp pos1` `.y` bits `[3:2]`/`[5:4]`), HTILE image-based attachment VRS (`DB_HTILE_SURFACE.VRS_HTILE_ENCODING = 2`, HTILE bits `[7:6]`/`[11:10]`), and `PA_CL_VRS_CNTL` / `DB_VRS_OVERRIDE_CNTL` hardware combiners (`PASSTHRU`, `OVERRIDE`, `MIN`, `MAX`, `SATURATE`).
+- `bash tests/test_amd_vrs_advanced.sh --run --all-gpus` passed bit-exact per-primitive, HTILE attachment, and `MAX`/`MIN` combiner verification with zero GPU faults on both GPUs (512x512, 21 paired rounds):
+
+| GPU | Per-Prim 1x1 | Per-Prim 2x2 | HTILE 1x1 | HTILE 2x2 | Speedup |
+|---|---:|---:|---:|---:|---:|
+| RX 6700 XT | 324.2 us | 158.7 us | 325.9 us | 158.7 us | 2.05x |
+| Radeon 610M | 6079.2 us | 1541.8 us | 6079.4 us | 1542.6 us | 3.94x |
+
+## Hardware mesh shaders (NGG pipeline) on GFX10.3
+
+- `std/gpu/amd/mesh.asm` (Layer-1 freestanding, 6-ABI contract-proven) implements the RDNA 2 NGG mesh shader pipeline (`SPI_SHADER_PGM_*_GS`, `VGT_SHADER_STAGES_EN`, `GE_CNTL`, `GE_MAX_OUTPUT_PER_SUBGROUP`, `GE_NGG_SUBGRP_CNTL`, `VGT_GS_ONCHIP_CNTL`), meshlet dispatch, and ISA encoders (`s_sendmsg(MSG_GS_ALLOC_REQ)` = `0xbf900009`, `exp prim`, `exp pos0`, `exp param0`).
+- `bash tests/test_amd_mesh.sh --run --all-gpus` passed bit-exact zero-VB procedural quad and 128-triangle meshlet grid readbacks with zero GPU faults on both GPUs (256x256, 21 paired rounds):
+
+| GPU | NGG mesh | Legacy VS+IB |
+|---|---:|---:|
+| RX 6700 XT | 61.77 us | 61.43 us |
+| Radeon 610M | 33.62 us | 33.27 us |
+
+## VCN 3.0 hardware video decode and encode on GFX10.3
+
+- `std/gpu/amd/vcn.asm` (Layer-1 freestanding, 6-ABI contract-proven), `std/abi/drm.asm` (`AMDGPU_HW_IP_VCN_DEC = 6`, `AMDGPU_HW_IP_VCN_ENC = 7`, `AMDGPU_HW_IP_VCN_JPEG = 8`), `std/gpu/drm/amdgpu_rt.asm`, and `std/gpu/backend/amd_drm.asm` implement native VCN 3.0 H.264 encode and decode ring submission and firmware feedback verification.
+- `bash tests/test_amd_vcn.sh --run --all-gpus` ran full hardware H.264 IDR encode -> hardware H.264 decode -> byte-exact 6,144-byte NV12 match against FFmpeg on both GPUs with zero GPU faults:
+
+| Submit-to-fence latency (us) | RX 6700 XT | Radeon 610M |
+|---|---:|---:|
+| Encode initialize | 3429.6 | 1660.6 |
+| Encode frame (64x64 H.264 IDR) | 885.6 | 1375.6 |
+| Encode close | 179.0 | 1723.5 |
+| Decode create | 3521.7 | 792.3 |
+| Decode frame (64x64 NV12) | 1196.2 | 499.3 |
+| Decode destroy | 214.2 | 108.3 |
+
 ## Reproducing the evidence
 
 - `lspci -nnk`, `ls -l /dev/dri/by-path`, `rocminfo`; read `mem_info_{vram,vis_vram,gtt}_total` and `ip_discovery/die/0/{GC,SDMA*,UVD,DMU}/*/{major,minor,revision}` under each `/sys/class/drm/cardN/device`. Check connector `status` separately.

@@ -216,6 +216,50 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function vcn_dec_rings(dev: *const GpuDevice): u32
+	contract vcn_dec_rings
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function vcn_enc_rings(dev: *const GpuDevice): u32
+	contract vcn_enc_rings
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function submit_vcn_dec(dev: *GpuDevice, cb: *const gt.GpuCmdBuf, out_fence: *gt.GpuFence): i32
+	contract submit_vcn_dec
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	// hydro: function submit_vcn_enc(dev: *GpuDevice, cb: *const gt.GpuCmdBuf, out_fence: *gt.GpuFence): i32
+	contract submit_vcn_enc
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
+
+	contract _submit_ring
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_max 224
+		stack_net 0
+	end
+
 	// hydro: function submit_dma(dev: *GpuDevice, cb: *const gt.GpuCmdBuf, ring: u32, out_fence: *gt.GpuFence): i32
 	contract submit_dma
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -685,8 +729,75 @@ if_abi linux
 	// Submits a recorded SDMA v5.2 indirect buffer to AMDGPU_HW_IP_DMA on the specified ring (0, 1, ...).
 	submit_dma:
 		do
+			let engine @ abi.arg4
+			engine = drm.AMDGPU_HW_IP_DMA
+			tail_invoke _submit_ring
+		end
+
+	vcn_dec_rings:
+		do
+			let dev @ abi.arg0, res @ abi.ret0
+			if dev == 0 then
+				res = 0
+				ret
+			end
+			res:32 = mem16[dev + GpuDevice.rt + amdgpu.AmdgpuDevice.vcn_dec_rings]
+			ret
+		end
+
+	vcn_enc_rings:
+		do
+			let dev @ abi.arg0, res @ abi.ret0
+			if dev == 0 then
+				res = 0
+				ret
+			end
+			res:32 = mem16[dev + GpuDevice.rt + amdgpu.AmdgpuDevice.vcn_enc_rings]
+			ret
+		end
+
+	submit_vcn_dec:
+		do
+			let dev @ abi.arg0, ring @ abi.arg2, out_f @ abi.arg3, engine @ abi.arg4, res @ abi.ret0
+			if dev == 0 then
+				res = gt.GPU_ERR_INVALID
+				ret
+			end
+			out_f := ring
+			ring:32 = mem16[dev + GpuDevice.rt + amdgpu.AmdgpuDevice.vcn_dec_rings]
+			ring:32 &= 1
+			if ring == 0 then
+				res = gt.GPU_ERR_UNSUPPORTED
+				ret
+			end
+			ring = 0
+			engine = drm.AMDGPU_HW_IP_VCN_DEC
+			tail_invoke _submit_ring
+		end
+
+	submit_vcn_enc:
+		do
+			let dev @ abi.arg0, ring @ abi.arg2, out_f @ abi.arg3, engine @ abi.arg4, res @ abi.ret0
+			if dev == 0 then
+				res = gt.GPU_ERR_INVALID
+				ret
+			end
+			out_f := ring
+			ring:32 = mem16[dev + GpuDevice.rt + amdgpu.AmdgpuDevice.vcn_enc_rings]
+			ring:32 &= 1
+			if ring == 0 then
+				res = gt.GPU_ERR_UNSUPPORTED
+				ret
+			end
+			ring = 0
+			engine = drm.AMDGPU_HW_IP_VCN_ENC
+			tail_invoke _submit_ring
+		end
+
+	_submit_ring:
+		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-			let out_f @ abi.s0, cb @ abi.s1, ring @ abi.s2
+			let out_f @ abi.s0, engine @ abi.s1, ring @ abi.s2
 			let t0 @ abi.t0, res @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(seq: u64), align 16
 				if a0 == 0 then
@@ -706,18 +817,39 @@ if_abi linux
 					res = sext32(t0)
 					goto .done
 				end
+				engine := a4
 				a4 = mem64[a1 + gt.GpuCmdBuf.cursor_bytes]
-				if a4 == 0 then
-					res = gt.GPU_ERR_INVALID
-					goto .done
+				if engine ~= drm.AMDGPU_HW_IP_DMA then
+					t0 = mem64[a1 + gt.GpuCmdBuf.ib_gpu_va]
+					t0 &= 255
+					if t0 ~= 0 then
+						res = gt.GPU_ERR_INVALID
+						goto .done
+					end
+					if engine == drm.AMDGPU_HW_IP_VCN_DEC then
+						t0 := a4
+						t0 &= 63
+						if t0 ~= 0 then
+							res = gt.GPU_ERR_INVALID
+							goto .done
+						end
+					end
+					t0 = mem64[a1 + gt.GpuCmdBuf.ib_cap_bytes]
+					if a4 >u t0 then
+						res = gt.GPU_ERR_INVALID
+						goto .done
+					end
+					t0 := a4
+					t0 >>= 32
+					if t0 ~= 0 then
+						res = gt.GPU_ERR_INVALID
+						goto .done
+					end
 				end
-
-				cb := a1
 				ring:32 = a2:32
 				out_f := a3
-				a1 = drm.AMDGPU_HW_IP_DMA
-				a2:32 = ring:32
-				a3 = mem64[cb + gt.GpuCmdBuf.ib_gpu_va]
+				a3 = mem64[a1 + gt.GpuCmdBuf.ib_gpu_va]
+				a1 := engine
 				addr_stack @a5, frame.seq
 				invoke amdgpu.submit_ib
 				if res ~= 0 then
@@ -730,7 +862,7 @@ if_abi linux
 				mem64[out_f + gt.GpuFence.fence_cpu_va] = t0
 				t0:32 = ring:32
 				t0:32 <<= 16
-				t0:32 |= drm.AMDGPU_HW_IP_DMA
+				t0:32 |= engine:32
 				mem32[out_f + gt.GpuFence.sync_obj] = t0:32
 				t0:32 = gt.GPU_BACKEND_AMD_DRM
 				mem32[out_f + gt.GpuFence.backend_tag] = t0:32
