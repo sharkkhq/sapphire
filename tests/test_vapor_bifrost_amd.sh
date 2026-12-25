@@ -350,7 +350,7 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	// Golden reference hash on real AMD silicon (under DEV_FLAG_VALIDATE_PM4)
 	local gh: u64 = 0
 	if run_live_frame(c, &gh) ~= bt.OK then return 3 end
-	// Each Wave32 covers four 8-pixel rows. Only odd columns enter the branch.
+	// Each Wave32 covers four 8-pixel rows. Odd columns test vote/shuffle; (x & 3) == 1 tests partial wave sums with inactive boundary lanes 0, 15, 16, 31.
 	local pixels = c.fb_buf.cpu_va as *const u32
 	for i in 0 ..< 65536 do
 		local red = (i as u32) & 255
@@ -362,11 +362,38 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		local expected = packed + (signed_sum as u32) + weighted
 		local lane = ((green & 3) << 3) | (red & 7)
 		expected = expected ^ (32 << 24) ^ (lane << 16)
+		local wx = red & 248
+		local wy = green & 252
+		local full_add: u32 = 0
+		local full_inc: u32 = 0
+		local full_exc: u32 = 0
+		local div_add: u32 = 0
+		local div_inc: u32 = 0
+		local div_exc: u32 = 0
+		local lu: u32 = 0
+		while lu < 32 do
+			local lx = wx | (lu & 7)
+			local ly = wy | (lu >> 3)
+			local lv: u32 = 0x7fffffff + (((ly << 8) | lx) << 2)
+			full_add += lv
+			if lu <= lane then full_inc += lv end
+			if lu < lane then full_exc += lv end
+			if (lu & 3) == 1 then
+				div_add += lv
+				if lu <= lane then div_inc += lv end
+				if lu < lane then div_exc += lv end
+			end
+			lu += 1
+		end
+		expected = ((expected + full_add) ^ (full_inc * 3)) + (full_exc * 5)
 		if (red & 1) ~= 0 then
 			local first = ((red & 248) + 1) | ((green & 252) << 8)
 			local peer = (red ^ 6) | ((green ^ 3) << 8)
 			expected = expected ^ (8 << 8) ^ (lane >> 2)
 			expected = expected ^ 0x88888888 ^ (first << 2) ^ (peer << 2)
+		end
+		if (red & 3) == 1 then
+			expected = ((expected ^ div_add) + (div_inc * 7)) ^ (div_exc * 9)
 		end
 		if pixels[i] ~= expected then return 6 end
 	end
@@ -993,6 +1020,19 @@ shader compute xor_cs, local=(8, 8, 1)
 	v8 = v8 << 16
 	px = px ^ v9
 	px = px ^ v8
+	// Full-wave wrapping u32 sums (v12 >= 0x7fffffff in all 32 lanes, live across divergent branches).
+	v12 = 0x7fffffff
+	v12 = v12 + off
+	v8 = subgroup_add(v12)
+	v9 = subgroup_inclusive_add(v12)
+	v10 = subgroup_exclusive_add(v12)
+	v11 = 3
+	v9 = v9 * v11
+	v11 = 5
+	v10 = v10 * v11
+	px = px + v8
+	px = px ^ v9
+	px = px + v10
 	v8 = gx & 1
 	v9 = 0
 	if u32 v8 ~= v9 then
@@ -1014,6 +1054,21 @@ shader compute xor_cs, local=(8, 8, 1)
 		v10 = v10 ^ v8
 		v10 = subgroup_shuffle(off, v10)
 		px = px ^ v10
+	end
+	// Divergent partial wave (lanes 1,5,9,13,17,21,25,29 active; boundary lanes 0,15,16,31 inactive with non-zero v12).
+	v8 = gx & 3
+	v9 = 1
+	if u32 v8 == v9 then
+		v8 = subgroup_add(v12)
+		v9 = subgroup_inclusive_add(v12)
+		v12 = subgroup_exclusive_add(v12)
+		v11 = 7
+		v9 = v9 * v11
+		v11 = 9
+		v12 = v12 * v11
+		px = px ^ v8
+		px = px + v9
+		px = px ^ v12
 	end
 	store32 fb[off], px
 	end_shader
