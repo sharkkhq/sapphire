@@ -14,6 +14,13 @@ import "gfx10_3d_regs.asm" as ag3d
 SW_LINEAR  = 0
 SW_64KB_Z  = 1
 
+// GFX10.3 interleaves Z and stencil base registers (address units of 256 B).
+DB_STENCIL_READ_BASE = ag3d.DB_Z_READ_BASE + 4
+DB_STENCIL_WRITE_BASE = ag3d.DB_Z_WRITE_BASE + 4
+DB_STENCIL_READ_BASE_HI = ag3d.DB_Z_READ_BASE_HI + 4
+DB_STENCIL_WRITE_BASE_HI = ag3d.DB_Z_WRITE_BASE_HI + 4
+S8_INFO = ag3d.DB_STENCIL_INFO_FORMAT_MASK | (apm4r.ADDR_SW_64KB_Z_X << ag3d.DB_STENCIL_INFO_SW_MODE_SHIFT) | ag3d.DB_STENCIL_INFO_TILE_STENCIL_DISABLE_MASK
+
 // ---- Queue Identifiers (match bt.Queue / gt.GPU_QUEUE_*) ----
 QUEUE_GFX     = 0
 QUEUE_COMPUTE = 1
@@ -118,9 +125,14 @@ struct _Pm4Shadow, layout=c
 	ps_ud: u32[12]          // +320..367 (48B)
 	cs_ud: u32[8]           // +368..399 (32B; s0..s7 = 4x 64b buf VAs)
 	cs_indirect_base_va: u64 // +400 PKT3_SET_BASE(1) with PM4_SHADER_TYPE_COMPUTE
+	stencil_read: u32
+	stencil_read_hi: u32
+	stencil_write: u32
+	stencil_write_hi: u32
+	db_stencil_info: u32
 end
 assert ag3d.CB_COLOR0_BASE_EXT - ag3d.CB_COLOR0_BASE == 8 * 0x3c
-assert _Pm4Shadow.SIZE == 408
+assert _Pm4Shadow.SIZE == 432
 assert _Pm4Shadow.vs_ud == 256
 assert _Pm4Shadow.ps_ud == 320
 assert _Pm4Shadow.cs_ud == 368
@@ -179,7 +191,7 @@ contract verify_ib
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.lr, flags
-	stack_max 688
+	stack_max 720
 	stack_net 0
 end
 
@@ -222,7 +234,7 @@ end
 region text, align=16
 
 // surface_layout(bpp: arg0, sw_mode: arg1, width: arg2, height: arg3) -> (pitch: ret0, total_bytes: ret1)
-// Single source of truth for AMD GFX10.3 linear color (256B pitch) and SW_64KB_Z D32F (128x128 macrotiles).
+// GFX10.3 linear color (256B pitch) and SW_64KB_Z depth/stencil planes.
 surface_layout:
 	do
 		let bpp @ abi.arg0, sw @ abi.arg1, w @ abi.arg2, h @ abi.arg3
@@ -251,7 +263,19 @@ surface_layout:
 		end
 		t1:32 = sw:32
 		if t1:32 == SW_64KB_Z then
-			// SW_64KB_Z macrotiles are 128x128 (64 KiB for 4Bpp Z32_FLOAT)
+			// S8 has 256x256 texels per 64 KiB tile; Z32 has 128x128.
+			if bpp:32 == 1 then
+				t0:32 = w:32
+				t0 += 255
+				t0 &= -256
+				t1:32 = h:32
+				t1 += 255
+				t1 &= -256
+				r0 := t0
+				r1 := t0
+				r1 *= t1
+				ret
+			end
 			t0:32 = w:32
 			t0 += 127
 			t0 &= -128
@@ -852,6 +876,31 @@ _latch_ctx_reg:
 			mem32[sh + _Pm4Shadow.db_z_wr_hi] = val:32
 			goto .ok
 		end
+		movi @t1, ag3d.DB_STENCIL_INFO
+		if t0:32 == t1:32 then
+			mem32[sh + _Pm4Shadow.db_stencil_info] = val:32
+			goto .ok
+		end
+		movi @t1, DB_STENCIL_READ_BASE
+		if t0:32 == t1:32 then
+			mem32[sh + _Pm4Shadow.stencil_read] = val:32
+			goto .ok
+		end
+		movi @t1, DB_STENCIL_READ_BASE_HI
+		if t0:32 == t1:32 then
+			mem32[sh + _Pm4Shadow.stencil_read_hi] = val:32
+			goto .ok
+		end
+		movi @t1, DB_STENCIL_WRITE_BASE
+		if t0:32 == t1:32 then
+			mem32[sh + _Pm4Shadow.stencil_write] = val:32
+			goto .ok
+		end
+		movi @t1, DB_STENCIL_WRITE_BASE_HI
+		if t0:32 == t1:32 then
+			mem32[sh + _Pm4Shadow.stencil_write_hi] = val:32
+			goto .ok
+		end
 		movi @t1, ag3d.DB_Z_INFO
 		if t0:32 == t1:32 then
 			mem32[sh + _Pm4Shadow.db_z_info] = val:32
@@ -1053,6 +1102,25 @@ _check_draw_state:
 				end
 			end
 
+			// Stencil must use the uncompressed companion plane of a Z32 target.
+			t0:32 = mem32[sh + _Pm4Shadow.db_depth_ctrl]
+			t0:32 &= ag3d.DB_DEPTH_CONTROL_STENCIL_ENABLE_MASK
+			t1:32 = mem32[sh + _Pm4Shadow.db_stencil_info]
+			if t0:32 ~= 0 then
+				r0 = PM4_ERR_STATE
+				movi @t0:32, S8_INFO
+				if t1:32 ~= t0:32 then
+					goto .done
+				end
+				t0:32 = mem32[sh + _Pm4Shadow.db_z_info]
+				t0:32 &= 3
+				if t0:32 ~= ag3d.Z_32_FLOAT then
+					goto .done
+				end
+			elseif t1:32 ~= 0 then
+				r0 = PM4_ERR_STATE
+				goto .done
+			end
 			// 4. Depth Z32 target (only when Z_ENABLE or DB_Z_INFO.FORMAT != 0)
 			t0:32 = mem32[sh + _Pm4Shadow.db_depth_ctrl]
 			t0:32 &= ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK
@@ -1126,6 +1194,44 @@ _check_draw_state:
 					mem64[bva_p] = va
 					r0 = PM4_ERR_MMU_BOUNDS
 					goto .done
+				end
+				t0:32 = mem32[sh + _Pm4Shadow.db_stencil_info]
+				if t0:32 ~= 0 then
+					t0 = mem64[stack + frame.tmp_len]
+					va += t0
+					t0 = va
+					t0 >>= 8
+					r0 = PM4_ERR_MMU_BOUNDS
+					t1 = mem64[sh + _Pm4Shadow.stencil_read]
+					if t0 == t1 then
+						t1 = mem64[sh + _Pm4Shadow.stencil_write]
+					end
+					if t0 ~= t1 then
+						t1 <<= 8
+						mem64[bva_p] = t1
+						goto .done
+					end
+					a2:32 = mem32[sh + _Pm4Shadow.db_depth_size]
+					a3:32 = a2:32
+					a3:32 >>= 16
+					movi @t1, 0x3fff
+					a2:32 &= t1:32
+					a3:32 &= t1:32
+					a2 += 1
+					a3 += 1
+					a0 = 1
+					a1 = SW_64KB_Z
+					invoke surface_layout
+					a2 := r1
+					a0 := mmu
+					a1 := va
+					movi @a3, 0xffff
+					invoke mmu_lookup
+					if r0 == 0 then
+						mem64[bva_p] = va
+						r0 = PM4_ERR_MMU_BOUNDS
+						goto .done
+					end
 				end
 			end
 
@@ -1735,6 +1841,9 @@ verify_ib:
 				mem32[stack + frame.sh + _Pm4Shadow.cb_color_ctrl] = t0:32
 				mem32[stack + frame.sh + _Pm4Shadow.db_depth_ctrl] = t0:32
 				mem32[stack + frame.sh + _Pm4Shadow.db_z_info] = t0:32
+				mem32[stack + frame.sh + _Pm4Shadow.db_stencil_info] = t0:32
+				mem64[stack + frame.sh + _Pm4Shadow.stencil_read] = t0
+				mem64[stack + frame.sh + _Pm4Shadow.stencil_write] = t0
 				mem32[stack + frame.sh + _Pm4Shadow.index_bytes] = t0:32
 				goto .next_pkt
 			end

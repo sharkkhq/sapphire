@@ -91,6 +91,7 @@ enum Format
 	BC6H_SF16 = 27
 	RGB10A2 = 28 // UNORM, R in bits 0..9, alpha in 30..31
 	R11G11B10F = 29 // Unsigned float, R in bits 0..10
+	D32F_S8 = 30 // Attachment only: separate tiled Z32F and S8 planes
 end
 
 FMT_NONE          = 0 // advise:ignore enum-opportunity
@@ -123,6 +124,8 @@ FMT_BC5_SNORM     = 26
 FMT_BC6H_SF16     = 27
 FMT_RGB10A2       = 28
 FMT_R11G11B10F    = 29
+FMT_D32F_S8       = 30
+// Single-plane format_info / sampling table limit, excluding planar attachments.
 FORMAT_COUNT = FMT_R11G11B10F + 1
 EXTENDED_BC_COUNT = FMT_BC6H_SF16 - FMT_BC2 + 1
 
@@ -132,6 +135,7 @@ USAGE_LINEAR = 2
 USAGE_COLOR = 4
 USAGE_DEPTH = 8
 USAGE_STORAGE = 16
+USAGE_STENCIL = 32
 
 // Uncompressed formats occupy one texel per block. Sample requirements are capability bits.
 struct FormatInfo, layout=c
@@ -599,6 +603,7 @@ enum CapFlags
 	MRT8 = 134217728
 	WAVE64 = 268435456
 	STORAGE_IMAGE = 536870912
+	STENCIL = 1073741824
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -626,6 +631,7 @@ CAP_DUAL_SOURCE_BLEND = 67108864
 CAP_MRT8 = 134217728
 CAP_WAVE64 = 268435456
 CAP_STORAGE_IMAGE = 536870912
+CAP_STENCIL = 1073741824
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1
@@ -932,6 +938,49 @@ assert GfxDesc.depth_fmt == 148
 assert GfxDesc.depth_bias_const == 184
 assert GfxDesc.depth_bias_slope == 188
 
+// Set GFX_FLAG_STENCIL in base.topology and pass &base to new_gfx.
+// Mutually exclusive with the extended slot-blend descriptors.
+GFX_FLAG_STENCIL = 1024
+STENCIL_ENABLE = 1
+STENCIL_TWO_SIDED = 2
+// Stencil has no automatic comparison: Compare.AUTO's slot means not equal.
+STENCIL_NOTEQUAL = 0
+STENCIL_EQUAL = 5
+STENCIL_ALWAYS = 6
+assert STENCIL_EQUAL == Compare.EQUAL
+assert STENCIL_ALWAYS == Compare.ALWAYS
+STENCIL_KEEP = 0
+STENCIL_ZERO = 1
+STENCIL_REPLACE = 3
+STENCIL_INCR_CLAMP = 5
+STENCIL_DECR_CLAMP = 6
+STENCIL_INVERT = 7
+STENCIL_INCR_WRAP = 8
+STENCIL_DECR_WRAP = 9
+
+struct StencilFace, layout=c
+	cmp: u32 // Compare or STENCIL_NOTEQUAL
+	fail_op: u8
+	zpass_op: u8
+	zfail_op: u8
+	ref: u8
+	read_mask: u8
+	write_mask: u8
+	_pad: u16
+	op_val: u32 // Increment/decrement step, 0 selects 1; maximum 255.
+end
+assert StencilFace.SIZE == 16
+
+struct GfxStencilDesc, layout=c
+	base: GfxDesc
+	front: StencilFace
+	back: StencilFace
+	stencil_flags: u32 // STENCIL_ENABLE | optional STENCIL_TWO_SIDED
+	_pad: u32
+end
+assert GfxStencilDesc.SIZE == 232
+assert GfxStencilDesc.base == 0
+
 // Pass &base to new_gfx with GFX_FLAG_SLOT_BLEND and base.blend = GfxBlendDesc.SIZE.
 struct GfxBlendDesc, layout=c
 	base: GfxDesc
@@ -994,6 +1043,9 @@ assert Pass.vp == 152
 // CAP_MRT8: pass &base to begin_pass with PASS_FLAG_MRT8 in base.flags
 // and base.color_count in 5..8. MRT4 starts after the entire legacy Pass.
 PASS_FLAG_MRT8 = 1
+// D32F_S8: clear independently of depth_load, value in Pass.flags bits 8..15.
+PASS_FLAG_CLEAR_STENCIL = 2
+PASS_CLEAR_STENCIL_SHIFT = 8
 struct PassMrt8, layout=c
 	base: Pass
 	extra_color: Attach[4]

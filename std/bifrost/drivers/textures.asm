@@ -786,6 +786,15 @@ format_usage:
 			if caps == 0 then
 				goto .unsupported
 			end
+			if fmt:32 == bt.Format.D32F_S8 then
+				flags_in:32 = mem32[caps + bt.Caps.flags]
+				flags_in:32 &= bt.CAP_STENCIL
+				if flags_in:32 == 0 then
+					goto .unsupported
+				end
+				r0 = bt.USAGE_DEPTH | bt.USAGE_STENCIL
+				goto .done
+			end
 			a0:32 = fmt:32
 			invoke res.format_info
 			if r0 == 0 then

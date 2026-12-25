@@ -116,8 +116,11 @@ if_abi linux
 		raster: u32
 		dual_source: u8
 		cs_flags: u8
+		stencil_depth: u32
+		stencil_control: u32
+		stencil_masks: u32[2]
 	end
-	assert AmdPipe.SIZE == 240
+	assert AmdPipe.SIZE == 256
 	assert AmdPipe.fs_va == 88
 	assert AmdPipe.kind == 120
 	assert AmdPipe.depth_cmp == 124
@@ -188,8 +191,10 @@ if_abi linux
 		cs_push: u32[32]            // +960..1087 compute push constants (s[8:15] inline + extended ring)
 		vs_buf_va: u64              // +1088     VS storage buffer 0 GPU VA (Stage.VS_BUF -> SPI_SHADER_USER_DATA_VS_8..9)
 		bound_vs_buf_va: u64        // +1096     pass-scoped cached VS storage buffer 0 GPU VA
+		stencil_va: u64
+		stencil_clear: u32
 	end
-	assert AmdState.SIZE == 1104
+	assert AmdState.SIZE == 1120
 	assert AmdState.SIZE <= 4096
 	assert AmdState.amd_dev == 32
 	assert AmdState.shader_slab == 248
@@ -596,7 +601,7 @@ if_abi linux
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 256
+		stack_max 272
 		stack_net 0
 	end
 
@@ -1016,9 +1021,14 @@ if_abi linux
 				bytes := a2
 				pixel := a3
 				written:32 = fmt:32
-				a0:32 = fmt:32
-				a1 := pixel
-				invoke _clear_word
+				if fmt:32 == bt.Format.D32F_S8 then
+					movi @result:32, 0x01010101
+					result:32 *= pixel:32
+				else
+					a0:32 = fmt:32
+					a1 := pixel
+					invoke _clear_word
+				end
 				if result >=s 0 then
 					a3:32 = result:32
 					t0 = mem64[cb + gt.GpuCmdBuf.ib_cpu_va]
@@ -1318,6 +1328,12 @@ if_abi linux
 			ret
 		end
 
+	_stencil_regs:
+		dword pm4v.DB_STENCIL_READ_BASE, pm4v.DB_STENCIL_WRITE_BASE
+		dword pm4v.DB_STENCIL_READ_BASE_HI, pm4v.DB_STENCIL_WRITE_BASE_HI
+		dword 0x28028, ag3d.DB_STENCIL_INFO // DB_STENCIL_CLEAR, INFO
+		dword 0x2842c, 0x28430, 0x28434 // CONTROL, REFMASK, REFMASK_BF
+
 	// _emit_pass_overrides(cb: arg0, st: arg1, ap: arg2) -> Status.OK or Status.OVERFLOW
 	// Emits non-default DB_DEPTH_CONTROL, VGT_PRIMITIVE_TYPE, MRT1..7 state, and custom scissor.
 	// The default single-target pipeline needs no overrides.
@@ -1326,7 +1342,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let cb @ abi.s0, st @ abi.s1, ap @ abi.s2, idx @ abi.s3, mrt @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: apm4.AmdPm4Stream, col_fmt: u32, cb_mask: u32, down: u32, epsilon: u32, shift: u32, blends: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: apm4.AmdPm4Stream, col_fmt: u32, cb_mask: u32, down: u32, epsilon: u32, shift: u32, blends: u32, stencil: u32[9]), align 16
 				cb := a0
 				st := a1
 				ap := a2
@@ -1340,29 +1356,71 @@ if_abi linux
 				t0 >>= 2
 				mem64[stack + frame.s + apm4.AmdPm4Stream.cap] = t0
 
-				// 1. Depth compare override when depth buffer active and depth_cmp != FRAG_LESS
-				t0 = mem64[st + AmdState.cur_pass + gt.GpuRenderPass.depth_gpu_va]
-				if t0 ~= 0 then
-					t1:32 = mem8[ap + AmdPipe.depth_cmp]
-					if t1:32 ~= ag3d.FRAG_LESS then
-						t1:32 <<= ag3d.DB_DEPTH_CONTROL_ZFUNC_SHIFT
-						t1:32 |= ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK
-						t0:32 = mem32[ap + AmdPipe.pass_flags]
-						t0:32 &= gt.GPU_PASS_DEPTH_NO_WRITE
-						if t0:32 == 0 then
-							t1:32 |= ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK
-						end
+				// The base bind disables stencil. Only opt-in pipelines override it.
+				t0:32 = mem32[ap + AmdPipe.stencil_depth]
+				if t0:32 ~= 0 then
+					t0 = mem64[st + AmdState.stencil_va]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					addr_stack @mrt, frame.stencil
+					t0 >>= 8
+					mem32[mrt] = t0:32
+					mem32[mrt + 4] = t0:32
+					t0 >>= 32
+					mem32[mrt + 8] = t0:32
+					mem32[mrt + 12] = t0:32
+					t0:32 = mem32[st + AmdState.stencil_clear]
+					mem32[mrt + 16] = t0:32
+					movi @t0:32, pm4v.S8_INFO
+					mem32[mrt + 20] = t0:32
+					t0:32 = mem32[ap + AmdPipe.stencil_control]
+					mem32[mrt + 24] = t0:32
+					t0 = mem64[ap + AmdPipe.stencil_masks]
+					mem64[mrt + 28] = t0
+					idx = 0
+					while idx <u 9 do
 						addr_stack @a0, frame.s
-						movi @a1, ag3d.DB_DEPTH_CONTROL
-						a2:32 = t1:32
+						addr.near @a1, _stencil_regs
+						a1:32 = mem32[a1 + idx * 4]
+						a2:32 = mem32[mrt + idx * 4]
 						invoke apm4.emit_set_context_reg1
 						if r0 == 0 then
 							r0 = bt.Status.OVERFLOW
 							goto .done
 						end
+						idx += 1
+					end
+				end
+				t0 = mem64[st + AmdState.cur_pass + gt.GpuRenderPass.depth_gpu_va]
+				if t0 ~= 0 then
+					t1:32 = mem8[ap + AmdPipe.depth_cmp]
+					t0:32 = mem32[ap + AmdPipe.stencil_depth]
+					if t0:32 == 0 then
+						if t1:32 == ag3d.FRAG_LESS then
+							goto .depth_done
+						end
+					end
+					t1:32 <<= ag3d.DB_DEPTH_CONTROL_ZFUNC_SHIFT
+					t1:32 |= t0:32
+					t1:32 |= ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK
+					t0:32 = mem32[ap + AmdPipe.pass_flags]
+					t0:32 &= gt.GPU_PASS_DEPTH_NO_WRITE
+					if t0:32 == 0 then
+						t1:32 |= ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK
+					end
+					addr_stack @a0, frame.s
+					movi @a1, ag3d.DB_DEPTH_CONTROL
+					a2:32 = t1:32
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
 					end
 				end
 
+				.depth_done:
 				// 2. Primitive topology override when topology != DI_PT_TRILIST
 				t0:32 = mem8[ap + AmdPipe.topology]
 				if t0:32 ~= apm4r.DI_PT_TRILIST then
@@ -2310,6 +2368,7 @@ if_abi linux
 					t0:32 |= bt.CAP_VRS
 					t0:32 |= bt.CAP_RASTER_MODES
 					t0:32 |= bt.CAP_SAMPLER_STATE
+					t0:32 |= bt.CAP_STENCIL
 					mem32[st + AmdState.adapter_flags] = t0:32
 				end
 				// Allocate 2 MiB GPU shader code slab + linear arena
@@ -3139,6 +3198,15 @@ if_abi linux
 				mem32[stack + frame.mips] = r0:32
 
 				a0:32 = mem32[desc + bt.TextureDesc.format]
+				if a0:32 == bt.Format.D32F_S8 then
+					t0:32 = mem32[st + AmdState.adapter_flags]
+					t0:32 &= bt.CAP_STENCIL
+					if t0:32 == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+					a0 = bt.Format.D32F
+				end
 				invoke core.format_info
 				if r0 == 0 then
 					r0 = bt.Status.INVALID
@@ -3148,6 +3216,10 @@ if_abi linux
 				t0:32 = mem32[stack + frame.mips]
 				if t0:32 >u 1 then
 					t1:32 = mem32[desc + bt.TextureDesc.format]
+					if t1:32 == bt.Format.D32F_S8 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 					if t1:32 == bt.Format.D32F then
 						r0 = bt.Status.UNSUPPORTED
 						goto .done
@@ -3186,7 +3258,9 @@ if_abi linux
 						a0:32 = pitch:32
 						a1 = pm4v.SW_LINEAR
 						t0:32 = mem32[desc + bt.TextureDesc.format]
-						if t0:32 == bt.Format.D32F then
+						if t0:32 == bt.Format.D32F_S8 then
+							a1 = pm4v.SW_64KB_Z
+						elseif t0:32 == bt.Format.D32F then
 							a1 = pm4v.SW_64KB_Z
 						end
 						a2:32 = mem32[desc + bt.TextureDesc.width]
@@ -3198,6 +3272,17 @@ if_abi linux
 						end
 						pitch := r0
 						mem64[stack + frame.total] = r1
+						t0:32 = mem32[desc + bt.TextureDesc.format]
+						if t0:32 == bt.Format.D32F_S8 then
+							a0 = 1
+							a1 = pm4v.SW_64KB_Z
+							a2:32 = mem32[desc + bt.TextureDesc.width]
+							a3:32 = mem32[desc + bt.TextureDesc.height]
+							invoke pm4v.surface_layout
+							t0 = mem64[stack + frame.total]
+							t0 += r1
+							mem64[stack + frame.total] = t0
+						end
 					end
 				end
 
@@ -3221,7 +3306,9 @@ if_abi linux
 					end
 					t0 = mem64[t1 + bt.Slab.gpu_va]
 					r0:32 = mem32[desc + bt.TextureDesc.format]
-					if r0:32 == bt.Format.D32F then
+					if r0:32 == bt.Format.D32F_S8 then
+						t0 &= 0xffff
+					elseif r0:32 == bt.Format.D32F then
 						t0 &= 0xffff
 					else
 						r0:32 = mem32[stack + frame.mips]
@@ -3680,6 +3767,10 @@ if_abi linux
 			ret
 		end
 
+	_stencil_functions:
+		byte ag3d.FRAG_NOTEQUAL, ag3d.FRAG_LESS, ag3d.FRAG_LEQUAL, ag3d.FRAG_GREATER
+		byte ag3d.FRAG_GEQUAL, ag3d.FRAG_EQUAL, ag3d.FRAG_ALWAYS, ag3d.FRAG_NEVER
+
 	new_gfx:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, mode @ abi.arg5
@@ -3720,7 +3811,7 @@ if_abi linux
 					goto .done
 				end
 				t0:32 = mem32[desc + bt.GfxDesc.topology]
-				movi @t1:32, 0xffff ^ bt.GFX_DEPTH_CLAMP
+				movi @t1:32, 0xffff ^ bt.GFX_DEPTH_CLAMP ^ bt.GFX_FLAG_STENCIL
 				t1:32 &= t0:32
 				a3:32 = t0:32
 				a3:32 >>= bt.GFX_LINE_WIDTH_SHIFT
@@ -3781,12 +3872,110 @@ if_abi linux
 				ap += t1
 
 				t0:32 = mem32[desc + bt.GfxDesc.depth_fmt]
-				if t0:32 ~= bt.Format.NONE then
+				if t0:32 == bt.Format.D32F_S8 then
+					t1:32 = mem32[st + AmdState.adapter_flags]
+					t1:32 &= bt.CAP_STENCIL
+					if t1:32 == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				elseif t0:32 ~= bt.Format.NONE then
 					if t0:32 ~= bt.Format.D32F then
 						r0 = bt.Status.UNSUPPORTED
 						goto .done
 					end
 				end
+				t1 = 0
+				mem64[ap + AmdPipe.stencil_depth] = t1
+				mem64[ap + AmdPipe.stencil_masks] = t1
+				t1:32 = mem32[desc + bt.GfxDesc.topology]
+				t1:32 &= bt.GFX_FLAG_STENCIL
+				if t1:32 == 0 then
+					goto .blend_desc
+				end
+				if t0:32 ~= bt.Format.D32F_S8 then
+					goto .bad_stencil
+				end
+				t0:32 = mem32[desc + bt.GfxDesc.flags]
+				t0:32 >>= bt.GFX_BLEND1_SHIFT
+				if t0:32 == (bt.GFX_FLAG_SLOT_BLEND >> bt.GFX_BLEND1_SHIFT) then
+					goto .bad_stencil
+				end
+				t0:32 = mem32[desc + bt.GfxStencilDesc.stencil_flags]
+				if t0:32 == 0 then
+					goto .blend_desc
+				elseif t0:32 >u 3 then
+					goto .bad_stencil
+				elseif t0:32 == bt.STENCIL_TWO_SIDED then
+					goto .bad_stencil
+				end
+				a0 = desc
+				a0 += bt.GfxStencilDesc.front
+				.stencil_face:
+				t0:32 = mem32[a0 + bt.StencilFace.cmp]
+				if t0:32 >u 7 then
+					goto .bad_stencil
+				end
+				addr.near @a4, _stencil_functions
+				a4:32 = mem8[a4 + t0]
+				a1 = 0
+				a2 = bt.StencilFace.zfail_op
+				.stencil_op:
+				t0:32 = mem8[a0 + a2]
+				if t0:32 >u bt.STENCIL_DECR_WRAP then
+					goto .bad_stencil
+				elseif t0:32 == 2 then
+					goto .bad_stencil
+				elseif t0:32 == 4 then
+					goto .bad_stencil
+				end
+				a1:32 <<= 4
+				a1:32 |= t0:32
+				a2 -= 1
+				if a2 >=u bt.StencilFace.fail_op then
+					goto .stencil_op
+				end
+				a3:32 = mem32[a0 + bt.StencilFace.op_val]
+				if a3:32 == 0 then
+					a3 = 1 // GFX10 ADD/SUB uses STENCILOPVAL, not an implicit unit.
+				elseif a3:32 >u 255 then
+					goto .bad_stencil
+				end
+				a3:32 <<= 16
+				t0:32 = mem16[a0 + bt.StencilFace.read_mask]
+				a3:32 |= t0:32
+				a3:32 <<= 8
+				t0:32 = mem8[a0 + bt.StencilFace.ref]
+				a3:32 |= t0:32
+				t0:32 = mem32[ap + AmdPipe.stencil_depth]
+				if t0:32 == 0 then
+					a4:32 <<= ag3d.DB_DEPTH_CONTROL_STENCILFUNC_SHIFT
+					a4:32 |= ag3d.DB_DEPTH_CONTROL_STENCIL_ENABLE_MASK
+					mem32[ap + AmdPipe.stencil_depth] = a4:32
+					mem32[ap + AmdPipe.stencil_control] = a1:32
+					mem32[ap + AmdPipe.stencil_masks] = a3:32
+					t0:32 = mem32[desc + bt.GfxStencilDesc.stencil_flags]
+					t0:32 &= bt.STENCIL_TWO_SIDED
+					if t0:32 ~= 0 then
+						a0 += bt.StencilFace.SIZE
+						goto .stencil_face
+					end
+				else
+					a4:32 <<= ag3d.DB_DEPTH_CONTROL_STENCILFUNC_BF_SHIFT
+					a4:32 |= ag3d.DB_DEPTH_CONTROL_BACKFACE_ENABLE_MASK
+					a4:32 |= t0:32
+					mem32[ap + AmdPipe.stencil_depth] = a4:32
+					a1:32 <<= 12
+					t0:32 = mem32[ap + AmdPipe.stencil_control]
+					a1:32 |= t0:32
+					mem32[ap + AmdPipe.stencil_control] = a1:32
+					mem32[ap + AmdPipe.stencil_masks + 4] = a3:32
+				end
+				goto .blend_desc
+				.bad_stencil:
+				r0 = bt.Status.INVALID
+				goto .done
+				.blend_desc:
 				t1:32 = mem32[desc + bt.GfxDesc.color_count]
 				t0:32 = mem32[desc + bt.GfxDesc.flags]
 				t0:32 >>= bt.GFX_BLEND1_SHIFT
@@ -4271,6 +4460,13 @@ if_abi linux
 				elseif t0:32 == bt.Cull.FRONT then
 					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_CULL_FRONT_MASK
 				end
+				t0:32 = mem32[ap + AmdPipe.stencil_depth]
+				if t0:32 ~= 0 then
+					t0:32 = mem32[desc + bt.GfxDesc.front]
+					if t0:32 == bt.Front.CW then
+						t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_FACE_MASK
+					end
+				end
 				t0:32 = mem32[desc + bt.GfxDesc.topology]
 				t0:32 &= bt.GFX_WIREFRAME
 				if t0:32 ~= 0 then
@@ -4605,8 +4801,14 @@ if_abi linux
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				t0:32 = mem32[pass + bt.Pass.color_count]
 				t1:32 = mem32[pass + bt.Pass.flags]
+				t0:32 = t1:32
+				t0:32 &= bt.PASS_FLAG_CLEAR_STENCIL
+				if t0:32 ~= 0 then
+					movi @t0:32, ~(bt.PASS_FLAG_CLEAR_STENCIL | (255 << bt.PASS_CLEAR_STENCIL_SHIFT))
+					t1:32 &= t0:32
+				end
+				t0:32 = mem32[pass + bt.Pass.color_count]
 				if t1:32 == bt.PASS_FLAG_MRT8 then
 					r0 = bt.Status.INVALID
 					if t0:32 <=u 4 then
@@ -4780,6 +4982,9 @@ if_abi linux
 				end
 
 				// Resolve optional depth texture
+				t0 = 0
+				mem64[st + AmdState.stencil_va] = t0
+				mem32[st + AmdState.stencil_clear] = t0:32
 				t0 = mem64[pass + bt.Pass.depth_tex]
 				if t0 ~= 0 then
 					a0 := st
@@ -4793,7 +4998,19 @@ if_abi linux
 					t0 = mem64[r0 + bt.ResSlot.va]
 					t1 = mem64[r0 + bt.ResSlot.aux1]
 					t1 >>= 32
-					if t1:32 ~= bt.Format.D32F then
+					if t1:32 == bt.Format.D32F_S8 then
+						// Z pitch and height are rounded to whole 128x128 tiles.
+						idx:32 = mem32[r0 + bt.ResSlot.h]
+						idx += 127
+						idx &= -128
+						t1:32 = mem32[r0 + bt.ResSlot.aux1]
+						idx *= t1
+						t1 = mem64[r0 + bt.ResSlot.size]
+						t1 -= idx
+						idx += t0
+						mem64[st + AmdState.stencil_va] = idx
+						idx := t1
+					elseif t1:32 ~= bt.Format.D32F then
 						r0 = bt.Status.UNSUPPORTED
 						goto .done
 					end
@@ -4814,6 +5031,26 @@ if_abi linux
 						mem32[rp + gt.GpuRenderPass.pass_flags] = t1:32
 						t1:32 = mem32[pass + bt.Pass.clear_depth]
 						mem32[rp + gt.GpuRenderPass.clear_depth] = t1:32
+					end
+				end
+
+				t0:32 = mem32[pass + bt.Pass.flags]
+				t0:32 &= bt.PASS_FLAG_CLEAR_STENCIL
+				if t0:32 ~= 0 then
+					a1 = mem64[st + AmdState.stencil_va]
+					if a1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					addr_stack @a0, frame.cb
+					a2 := idx
+					a3:32 = mem32[pass + bt.Pass.flags]
+					a3:32 >>= bt.PASS_CLEAR_STENCIL_SHIFT
+					mem32[st + AmdState.stencil_clear] = a3:32
+					a4 = bt.Format.D32F_S8
+					invoke _clear_attachment
+					if r0 ~= bt.Status.OK then
+						goto .done
 					end
 				end
 
