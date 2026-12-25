@@ -6315,6 +6315,15 @@ parse_region_attrs:
                 t0 := r0
                 t1:32 = mem32[t0 + defs.Token.kind]
                 if t1 == defs.TK_INT then
+                    t1:32 = mem32[t0 + defs.Token.flags]
+                    t1 &= defs.TFLG_OVERFLOW
+                    if t1 ~= 0 then
+                        a0 = mem64[stack + frame.aline]
+                        addr.near @a1, m_int_ovf
+                        invoke sys.diag_err
+                        invoke advance
+                        goto .loop
+                    end
                     t1 = mem64[t0 + defs.Token.val]
                     if t1 ~= 0 then
                         t0 := t1

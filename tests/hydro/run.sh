@@ -191,5 +191,6 @@ echo "=== Graph compilation, cache and standard host roots ==="
 ln -s "$(realpath "$KY")" "$TMP/sapphire"
 ln -s "$ROOT/std" "$TMP/std"
 HYDRO="$HYDRO_HOST" SAPPHIRE="$KY" python3 "$SCRIPT_DIR/test_graph.py"
+HYDRO="$HYDRO_HOST" SAPPHIRE="$KY" bash "$ROOT/tests/test_std_region_class_344.sh"
 
 echo "=== ALL HYDRO TESTS PASSED ==="

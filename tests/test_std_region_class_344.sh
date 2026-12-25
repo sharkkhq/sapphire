@@ -8,25 +8,16 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/sapphire_344.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-QEMU_A64=""
-if command -v qemu-aarch64 >/dev/null 2>&1; then
-	QEMU_A64="qemu-aarch64"
-elif command -v qemu-aarch64-static >/dev/null 2>&1; then
-	QEMU_A64="qemu-aarch64-static"
-fi
-
 run_bin() {
-	local abi="$1"
-	local bin="$2"
-	shift 2
-	if [ "$abi" = "sysv_x64" ]; then
-		"$bin" "$@"
-	elif [ "$abi" = "aapcs64" ]; then
-		if [ -n "$QEMU_A64" ]; then
-			"$QEMU_A64" "$bin" "$@"
-		else
-			return 0
-		fi
+	local machine=x86_64
+	if [ "$1" = aapcs64 ]; then machine=aarch64; fi
+	shift
+	if [ "$(uname -m)" = "$machine" ]; then
+		"$@"
+	elif command -v "qemu-$machine" >/dev/null; then
+		"qemu-$machine" "$@"
+	else
+		"qemu-$machine-static" "$@"
 	fi
 }
 
@@ -186,6 +177,7 @@ ASM
 for abi in sysv_x64 aapcs64; do
 	"$SAPPHIRE" check -t "$abi" "$TMP/explicit_root.asm" >/dev/null
 	"$SAPPHIRE" build -t "$abi" "$TMP/explicit_root.asm" -o "$TMP/exp_${abi}.bin" --link-report "$TMP/exp_${abi}.report" >/dev/null
+	cmp "$TMP/unicode_${abi}.bin" "$TMP/exp_${abi}.bin"
 	grep -q "region u.rodata_props .* section=rodata status=explicit" "$TMP/exp_${abi}.report"
 	grep -q "region u.text_props .* section=text status=planned" "$TMP/exp_${abi}.report"
 done
@@ -250,6 +242,11 @@ if printf 'region bad, align=3\nend\n' | "$HYDRO" check - >/dev/null 2>&1; then
 	echo "FAIL: hydro accepted non-power-of-two region align" >&2
 	exit 1
 fi
+if printf 'region bad, align=18446744073709551632\nend\n' | "$HYDRO" check - >"$TMP/overflow.err" 2>&1; then
+	echo "FAIL: hydro truncated overflowing region alignment" >&2
+	exit 1
+fi
+grep -q 'integer literal overflows' "$TMP/overflow.err"
 echo "  PASS: Hydro preserves valid region attributes and rejects invalid ones"
 
 echo "=== 8. Diagnostics preserved for ambiguous, layout-bundle & parameterized regions ==="
