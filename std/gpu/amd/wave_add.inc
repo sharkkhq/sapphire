@@ -1,4 +1,4 @@
-// kind = opcode - SH_OP_SUBGROUP_ADD: total, inclusive, exclusive for add, fadd, umin, umax, smin, smax.
+// kind = opcode - SH_OP_SUBGROUP_ADD: total, inclusive, exclusive for add, fadd, umin, umax, smin, smax, fmin, fmax.
 // pair = (destination << 8) | source. Return zero on overflow, otherwise one
 // width bit per instruction (LSB first, 1 = two dwords) followed by a stop bit.
 contract encode
@@ -17,7 +17,14 @@ encode:
 		lo = mem64[words + 8]
 		hi = mem64[words + 16]
 		lo += 18
-		if kind:32 >=u 12 then
+		if kind:32 >=u 18 then
+			lo += 3 // load identity and fold NaNs before widening EXEC
+			if kind:32 == 20 then
+				lo += 6
+			elseif kind:32 == 23 then
+				lo += 6
+			end
+		elseif kind:32 >=u 12 then
 			lo += 3 // two literal XORs replace one move
 			if kind:32 == 12 then
 				lo += 1 // reduction combines both rows before decoding
@@ -49,7 +56,30 @@ encode:
 		words = mem64[words]
 		hi <<= 2
 		words += hi
-		// Map extrema to unsigned max. Flip the sign bit for signed order,
+		// Fold each active value with the identity, including singleton NaNs.
+		if kind:32 >=u 18 then
+			movi @lo:32, 0xbeea03ff // s_mov_b32 vcc_lo, +/-infinity
+			mem32[words] = lo:32
+			if kind:32 <u 21 then
+				movi @hi:32, 0x7f800000
+				movi @lo:32, 0x1e00006a
+			else
+				movi @hi:32, 0xff800000
+				movi @lo:32, 0x2000006a
+			end
+			mem32[words + 4] = hi:32
+			hi:32 = pair:32
+			hi:32 &= 255
+			hi:32 <<= 9
+			lo:32 |= hi:32
+			hi:32 = temp:32
+			hi:32 <<= 17
+			lo:32 |= hi:32
+			mem32[words + 8] = lo:32
+			words += 12
+			goto .use_temp
+		end
+		// Map integer extrema to unsigned max. Flip the sign bit for signed order,
 		// then complement for min. Zero-filled boundaries decode to the identity.
 		if kind:32 >=u 12 then
 			lo:32 = pair:32
@@ -79,6 +109,7 @@ encode:
 				if kind:32 >=u 12 then
 					words += 4
 				end
+				.use_temp:
 				pair:32 >>= 8
 				pair:32 <<= 8
 				pair:32 |= temp:32
@@ -94,15 +125,23 @@ encode:
 		lo:32 = pair:32
 		lo:32 &= 255
 		lo:32 <<= 9
-		movi @hi:32, 0x004e0080
+		if kind:32 >=u 18 then
+			movi @hi:32, 0x004e006a // inactive lanes take the identity in vcc_lo
+		else
+			movi @hi:32, 0x004e0080
+		end
 		lo:32 |= hi:32
 		mem32[words + 8] = lo:32
-		// Parallel 16-lane inclusive scans: row_shr with zero at the boundary.
+		// Float extrema preserve the destination at row boundaries instead of folding zero.
 		lo:32 = temp:32
 		lo:32 <<= 8
 		lo:32 |= temp:32
 		lo:32 <<= 9
-		if kind:32 >=u 6 then
+		if kind:32 >=u 21 then
+			movi @hi:32, 0x200000fa
+		elseif kind:32 >=u 18 then
+			movi @hi:32, 0x1e0000fa
+		elseif kind:32 >=u 6 then
 			movi @hi:32, 0x280000fa // v_max_u32_dpp
 		elseif kind:32 >=u 3 then
 			movi @hi:32, 0x060000fa // v_add_f32_dpp
@@ -114,7 +153,11 @@ encode:
 		mem32[words + 20] = lo:32
 		mem32[words + 28] = lo:32
 		mem32[words + 36] = lo:32
-		movi @hi:32, 0xff091100
+		if kind:32 >=u 18 then
+			movi @hi:32, 0xff011100
+		else
+			movi @hi:32, 0xff091100
+		end
 		hi:32 |= temp:32
 		mem32[words + 16] = hi:32
 		hi:32 += 256
@@ -139,6 +182,10 @@ encode:
 			goto .total
 		elseif kind:32 == 15 then
 			goto .total
+		elseif kind:32 == 18 then
+			goto .total
+		elseif kind:32 == 21 then
+			goto .total
 		end
 		if kind:32 == 0 then
 			.total:
@@ -149,7 +196,16 @@ encode:
 			mem32[words + 56] = lo:32
 			hi:32 |= 0x2000
 			mem32[words + 60] = hi:32
-			if kind:32 >=u 12 then
+			if kind:32 >=u 18 then
+				pair:32 >>= 8
+				if kind:32 == 18 then
+					movi @lo:32, 0xd50f0000
+				else
+					movi @lo:32, 0xd5100000
+				end
+				kind:32 = 0x1df9
+				goto .combine_rows
+			elseif kind:32 >=u 12 then
 				movi @lo:32, 0xd5140000 // v_max_u32_e64 temp, vcc_lo, s19
 				lo:32 |= temp:32
 				mem32[words + 64] = lo:32
@@ -174,11 +230,13 @@ encode:
 				else
 					movi @lo:32, 0xd5140000 // v_max_u32_e64
 				end
+				kind:32 = 0x77e
+				.combine_rows:
 				lo:32 |= pair:32
 				mem32[words + 64] = lo:32
 				movi @hi:32, 0x0200266a
 				mem32[words + 68] = hi:32
-				widths:32 = 0x77e
+				widths:32 = kind:32
 				ret
 			end
 			movi @lo:32, 0x806a136a
@@ -194,6 +252,10 @@ encode:
 				goto .shift
 			elseif kind:32 == 17 then
 				goto .shift
+			elseif kind:32 == 20 then
+				goto .shift
+			elseif kind:32 == 23 then
+				goto .shift
 			end
 			if kind:32 == 5 then
 				.shift:
@@ -205,7 +267,22 @@ encode:
 				mem32[words + 52] = lo:32
 				hi:32 = mem32[words + 16]
 				mem32[words + 56] = hi:32
-				lo:32 = mem32[words + 12]
+				if kind:32 >=u 18 then
+					// Seed lanes 0 and 16 before applying the carry to the upper row.
+					movi @lo:32, 0xbefe03ff
+					mem32[words + 60] = lo:32
+					movi @lo:32, 0x10001
+					mem32[words + 64] = lo:32
+					lo:32 = mem32[words + 52]
+					lo:32 += 5 // literal instead of DPP
+					mem32[words + 68] = lo:32
+					lo:32 = mem32[words - 8]
+					mem32[words + 72] = lo:32
+					lo:32 = mem32[words + 12]
+					words += 16
+				else
+					lo:32 = mem32[words + 12]
+				end
 				words += 8
 			end
 			// Restrict EXEC to the upper row, combine the carry, then restore EXEC.
@@ -217,7 +294,18 @@ encode:
 			mem32[words + 60] = lo:32
 			movi @lo:32, 0xbefe0313
 			mem32[words + 64] = lo:32
-			if kind:32 >=u 12 then
+			if kind:32 >=u 18 then
+				movi @lo:32, 0x7e000300
+				lo:32 |= temp:32
+				if kind:32 == 20 then
+					movi @kind:32, 0x11ff9
+				elseif kind:32 == 23 then
+					movi @kind:32, 0x11ff9
+				else
+					movi @kind:32, 0x23f9
+				end
+				goto .write_dst
+			elseif kind:32 >=u 12 then
 				movi @hi:32, 0x19fd
 				if kind:32 == 14 then
 					movi @hi:32, 0x33fd

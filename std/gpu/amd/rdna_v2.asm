@@ -2353,7 +2353,7 @@ else
 						a2:32 = vd:32
 						invoke _v2_store_dst
 					elseif t0:32 >=u shir.SH_OP_SUBGROUP_BALLOT then
-						if t0:32 >u shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX then
+						if t0:32 >u shir.SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
 							res = -3
 							goto .v2_done
 						end
