@@ -810,6 +810,61 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	btd.format = 99
 	if bf.new_texture(&c.dev, &btd, &dt) == bt.OK then return 13 end
 
+	// Exhaust the axis and border selectors without submitting a descriptor.
+	local words: [12]u32
+	local table: bt.Buffer = { cpu_va = (&words[0]) as u64, size = 48, ..0 }
+	local binding: bt.TexBinding = { tex = (&c.rt_tex) as u64, ..0 }
+	local modes: [4]u32
+	modes[0] = 0
+	modes[1] = 2
+	modes[2] = 1
+	modes[3] = 6
+	for code in 0 ..< 128 do
+		for j in 0 ..< 12 do words[j] = 0xDEADBEEF end
+		binding.wrap = code as u32
+		local vertical = (binding.wrap >> 2) & 7
+		local border = binding.wrap >> 5
+		local status = bf.write_tex_table(&c.dev, &table, &binding, 1)
+		if vertical > 4 or border == 3 then
+			if status ~= bt.ERR_INVALID then return 191 end
+			for j in 0 ..< 12 do if words[j] ~= 0xDEADBEEF then return 192 end end
+		else
+			if status ~= bt.OK then return 193 end
+			local horizontal = modes[(binding.wrap & 3) as usize]
+			local expected_v = horizontal
+			if vertical ~= 0 then expected_v = modes[(vertical - 1) as usize] end
+			if (words[8] & 63) ~= (horizontal | (expected_v << 3)) or (words[11] >> 30) ~= border then return 194 end
+		end
+	end
+
+	// A malformed second sampler must not publish a new first descriptor.
+	local pair: [2]bt.TexBinding
+	pair[0] = { tex = (&c.rt_tex) as u64, ..0 }
+	pair[1] = pair[0]
+	local destination: [24]u32
+	for j in 0 ..< 24 do destination[j] = 0xDEADBEEF end
+	table.cpu_va = (&destination[0]) as u64
+	table.size = 96
+	for code in 0 ..< 6 do
+		pair[1].filter = 0
+		pair[1].wrap = 0
+		if code == 0 then pair[1].filter = 0x0C
+		elseif code == 1 then pair[1].filter = 0x50
+		elseif code == 2 then pair[1].filter = 0x100
+		elseif code == 3 then pair[1].filter = 0x40000000
+		elseif code == 4 then pair[1].wrap = 0x100
+		else pair[1].wrap = bt.WRAP_LOD_RANGE | (1 << bt.WRAP_MIN_LOD_SHIFT) end
+		if bf.write_tex_table(&c.dev, &table, &pair[0], 2) ~= bt.ERR_INVALID then return 195 end
+		for j in 0 ..< 24 do if destination[j] ~= 0xDEADBEEF then return 196 end end
+	end
+	pair[1] = pair[0]
+	local overlap: bt.Buffer = { cpu_va = (&pair[1]) as u64, size = 96, ..0 }
+	if bf.write_tex_table(&c.dev, &overlap, &pair[0], 2) ~= bt.ERR_INVALID then return 199 end
+	local legacy: bt.Device = { kind = bt.BACKEND_AMD, ..0 }
+	pair[1].wrap = bt.WRAP_LOD_RANGE
+	if bf.write_tex_table(&legacy, &table, &pair[0], 2) ~= bt.ERR_UNSUPPORTED then return 197 end
+	for j in 0 ..< 24 do if destination[j] ~= 0xDEADBEEF then return 198 end end
+
 	// ---- Storm 1b: Hostile GfxDesc rejection (NULL code_ptr / zero code_bytes) ----
 	local bgd: bt.GfxDesc = { vs = c.sh.vs_prog, fs = c.sh.fs_prog_a, color_count = 1, ..0 }
 	local dh: bt.Handle

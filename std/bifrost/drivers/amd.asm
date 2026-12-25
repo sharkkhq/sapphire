@@ -2232,6 +2232,7 @@ if_abi linux
 					t0:32 = mem32[st + AmdState.adapter_flags]
 					t0:32 |= bt.CAP_VRS
 					t0:32 |= bt.CAP_RASTER_MODES
+					t0:32 |= bt.CAP_SAMPLER_STATE
 					mem32[st + AmdState.adapter_flags] = t0:32
 				end
 				// Allocate 2 MiB GPU shader code slab + linear arena
@@ -2275,7 +2276,13 @@ if_abi linux
 				mem64[dev + bt.Device.mem_bytes] = t0
 				t0 = bt.BackendKind.AMD
 				mem32[dev + bt.Device.kind] = t0:32
+				// Cache the detected sampler capability for the shared table writer.
 				t0:32 = mem32[desc + bt.DeviceDesc.flags]
+				movi @t1:32, ~bt.CAP_SAMPLER_STATE
+				t0:32 &= t1:32
+				t1:32 = mem32[st + AmdState.adapter_flags]
+				t1:32 &= bt.CAP_SAMPLER_STATE
+				t0:32 |= t1:32
 				mem32[dev + bt.Device.flags] = t0:32
 				t0 = mem64[desc + bt.DeviceDesc.user_ctx]
 				mem64[dev + bt.Device.user_ctx] = t0
@@ -3032,7 +3039,9 @@ if_abi linux
 					goto .done
 				end
 				a0 := desc
-				a1 = bt.BackendKind.AMD
+				a1:32 = mem32[st + AmdState.adapter_flags]
+				a1:32 &= bt.CAP_SAMPLER_STATE
+				a1:32 |= bt.BackendKind.AMD
 				invoke core.validate_texture
 				if r0 ~= bt.Status.OK then
 					goto .done

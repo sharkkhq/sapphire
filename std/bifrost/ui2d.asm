@@ -18910,14 +18910,14 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=9877d1a67d8c5172c0b91f74f2289e8c6edb231e9563d92337b3e9d75fd92479
+// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=d0cd41e4b31193b17d2c5ff5cdddb329456b2adf6b730f79fa3826df055d872a
 // @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=91bcf22b95b5d07aae9f87d72cc5aac9fa3495c5f1301d64366e1e59ddb30b85
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
 // @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=b268e1d5ba0ffe94e10db3bff9200106c94039d396100c56c4a22de0166a430e
-// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=e213c9519084b6e25d47c1485365b32773c9b2e6b11dc091f86fd0bb10cfa85a
+// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=484d8ac098b586b2b14cf5c728a6445ee3eb6cbe8bfd0272a89dd9e6d78e7fe5
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=4baee736ab3a793817dfedfe2e5ce05e49103a01ecbbfbe1587b6b7b1d147f9d
 // @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=0a4aecd28502b99d8d54494a09fea7362dda079e4c693bb79ec153be290444d0
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=884ba47dfb4f0df2ec403e744d430d74984c217fbd0ab0fb588e26570b4c1477
 // @hydro-input kind=hydro path=std/bifrost/ui2d.hydro ver=1.0.0 blake3=cd5246483848ac3f2bdf7d814cbdd486b5f7710e579745a2c1ec075151fec071
 // @hydro-input kind=asm path=std/gpu/amd/gfx.asm ver=1.0.0 blake3=93c78a19794a4188f8ed63ba63a22d45847a897de335f11cccf73e0ce5f97969
 // @hydro-input kind=asm path=std/gpu/amd/gfx10_3d_regs.asm ver=1.0.0 blake3=bfe39e804b144ae38259f64ed99e65f3ad0e7a1798686c18f7555ac589008355

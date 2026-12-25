@@ -9,7 +9,8 @@
 #   3. Anisotropic filtering (16x vs 1x): 8:1 oblique UV selects mip 3 at 1x, mip 0 at 16x
 #   4. 64x64 BC1 7-mip chain: SW_4KB_S bpe=8 swizzle + 4KiB mip tail (mips 0, 2, 5, 6)
 #   5. 96x48 NPOT RGBA8 7-mip chain: ShiftCeil NPOT sizing + mip tail (mips 0, 2, 4, 6)
-#   6. Guardrails: D32F multi-mip rejected; multi-mip CB render target rejected; RES_ALIVE == 0.
+#   6. AMD sampler: independent U/V, all border colors, fractional clamps and signed bias.
+#   7. Guardrails: D32F multi-mip rejected; multi-mip CB render target rejected; RES_ALIVE == 0.
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
@@ -44,6 +45,9 @@ export struct MipRunArgs
 end
 
 export struct MipReport
+	device_id: u32
+	sampler: [8]u32
+	control: [3]u32
 	rgba_mip:   [7]u32   // sampled center BGRA pixels for RGBA8 mips 0..6
 	trilinear:  u32      // sampled center BGRA pixel for LOD=0.5 trilinear
 	aniso_1x:   u32      // 8:1 oblique with 1x trilinear (expects mip 3 = Yellow)
@@ -208,6 +212,8 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	// Check device capabilities (BC1 hardware support + AMD-specific guardrails)
 	local caps: bt.Caps = { ..0 }
 	if bf.caps(dev, &caps) ~= bt.OK then out.err_code = 131; return 131 end
+	out.device_id = caps.device_id
+	if caps.kind == bt.BACKEND_AMD and (caps.flags & bt.CAP_SAMPLER_STATE) == 0 then out.err_code = 133; return 133 end
 	local has_bcn: bool = (caps.flags & bt.CAP_BCN) ~= 0
 
 	// 2. Guardrail (AMD): D32F multi-mip must return ERR_UNSUPPORTED
@@ -357,8 +363,8 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	local tbl_slab: bt.Slab = { ..0 }
 	if bf.alloc_slab(dev, 4096, bt.MEM_UPLOAD | bt.MEM_GPU, &tbl_slab) ~= bt.OK then out.err_code = 27; return 27 end
 
-	// Write 7 descriptor tables (each at offset i*256), exercising Three.js `sc.Texture2D` on slots 2, 5, 6!
-	local tbl_bufs: [7]bt.Buffer
+	// Slots 0..6 are portable; AMD sampler probes use slots 7..14.
+	local tbl_bufs: [15]bt.Buffer
 	local bind: bt.TexBinding = { ..0 }
 	local t2d: sc.Texture2D = { ..0 }
 
@@ -403,7 +409,7 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	t2d.min_filter = sc.LINEAR_MIPMAP_NEAREST_FILTER
 	if sc.texture2d_bind_table(dev, &tbl_bufs[6], &t2d, 1) ~= bt.OK then out.err_code = 322; return 322 end
 
-	// Build 18 test quads (32x32 pixel cells in 256x256 RT):
+	// Build test quads (32x32 pixel cells in 256x256 RT):
 	// Row 0 (y=0..32): RGBA8 mips 0..6 (cells 0..6), Trilinear LOD=0.5 (cell 7)
 	write_cell32(verts,  0,   0.0,  0.0,  0.5,  0.5) // q0: mip 0 (Red)
 	write_cell32(verts,  6,  32.0,  0.0,  1.0,  1.0) // q1: mip 1 (Green)
@@ -436,6 +442,38 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	write_cell32(verts, 114, 32.0, 128.0,  1.0,  1.0) // q19: tex_pack mip 0 (Red)
 	write_cell32(verts, 120, 64.0, 128.0,  2.0,  2.0) // q20: tex_pack mip 1 (Green)
 	write_cell32(verts, 126, 96.0, 128.0,  4.0,  4.0) // q21: tex_pack mip 2 (Blue)
+
+	// Row 5: UV extent 2 selects mip 2 (blue). Change one axis or LOD at a time.
+	if caps.kind == bt.BACKEND_AMD then
+		local limits: u32 = bt.WRAP_LOD_RANGE | (0x180 << bt.WRAP_MIN_LOD_SHIFT) | (0x380 << bt.WRAP_MAX_LOD_SHIFT)
+		for i in 0 ..< 8 do
+			local slot = (i as usize) + 7
+			local extent: f32 = 2.0
+			bind = { tex = (&tex_rgba) as u64, filter = bt.FILTER_LINEAR_MIPMAP_LINEAR, wrap = 0 }
+			if i == 0 then
+				bind.wrap = bt.WRAP_BORDER | ((bt.WRAP_REPEAT + 1) << bt.WRAP_V_SHIFT)
+			elseif i == 1 then
+				bind.wrap = bt.WRAP_CLAMP | ((bt.WRAP_BORDER + 1) << bt.WRAP_V_SHIFT) | (bt.BORDER_OPAQUE_BLACK << bt.WRAP_BORDER_SHIFT)
+			elseif i == 2 then
+				bind.wrap = bt.WRAP_BORDER | (bt.BORDER_OPAQUE_WHITE << bt.WRAP_BORDER_SHIFT) // V inherits U
+			elseif i == 3 then
+				bind.wrap = limits
+				extent = 0.5 // LOD 0 -> 1.5
+			elseif i == 4 then
+				bind.wrap = limits
+				extent = 16.0 // LOD 5 -> 3.5
+			elseif i == 5 then
+				bind.wrap = bt.WRAP_LOD_RANGE // explicit [0, 0]
+			elseif i == 6 then
+				bind.filter = bind.filter | (0x180 << bt.FILTER_LOD_BIAS_SHIFT) // +1.5
+			else
+				bind.filter = bind.filter | (0x3E80 << bt.FILTER_LOD_BIAS_SHIFT) // -1.5
+			end
+			if bf.slice_buffer(&tbl_slab, (slot as u64) * 256, 256, &tbl_bufs[slot]) ~= bt.OK then out.err_code = 99; return 99 end
+			if bf.write_tex_table(dev, &tbl_bufs[slot], &bind, 1) ~= bt.OK then out.err_code = 100 + (i as i32); return out.err_code end
+			write_cell32(verts, 132 + (i as usize) * 6, (i as f32) * 32.0, 160.0, extent, extent)
+		end
+	end
 
 	// 7. Guardrail (AMD): begin_pass with multi-mip texture as color0 must return ERR_UNSUPPORTED!
 	if bf.begin(dev, &st.cmd, &ib_buf) ~= bt.OK then out.err_code = 33; return 33 end
@@ -498,6 +536,15 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	dr.vb_va = vb_buf.gpu_va + (114 * 16); dr.count = 18; dr.tex_table_va = tbl_bufs[6].gpu_va
 	if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 482; return 482 end
 
+	if caps.kind == bt.BACKEND_AMD then
+		dr.count = 6
+		for i in 0 ..< 8 do
+			dr.vb_va = vb_buf.gpu_va + (132 + (i as u64) * 6) * 16
+			dr.tex_table_va = tbl_bufs[7 + (i as usize)].gpu_va
+			if bf.draw(&st.cmd, &dr) ~= bt.OK then out.err_code = 110 + (i as i32); return out.err_code end
+		end
+	end
+
 	if bf.end_pass(&st.cmd) ~= bt.OK then out.err_code = 49; return 49 end
 	if bf.barrier(&st.cmd, bt.BARRIER_TO_HOST) ~= bt.OK then out.err_code = 50; return 50 end
 	if bf.finish(&st.cmd) ~= bt.OK then out.err_code = 51; return 51 end
@@ -519,6 +566,20 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	out.pack_mip[0] = sample_rt_px(rt.cpu_va, rt.pitch,  48, 144)
 	out.pack_mip[1] = sample_rt_px(rt.cpu_va, rt.pitch,  80, 144)
 	out.pack_mip[2] = sample_rt_px(rt.cpu_va, rt.pitch, 112, 144)
+
+	if caps.kind == bt.BACKEND_AMD then
+		// Cross only U, only V, then inherited V. Opposite-axis controls
+		// distinguish the overrides from applying one mode to both axes.
+		out.sampler[0] = sample_rt_px(rt.cpu_va, rt.pitch, 24, 168)
+		out.control[0] = sample_rt_px(rt.cpu_va, rt.pitch, 8, 184)
+		out.sampler[1] = sample_rt_px(rt.cpu_va, rt.pitch, 40, 184)
+		out.control[1] = sample_rt_px(rt.cpu_va, rt.pitch, 56, 168)
+		out.sampler[2] = sample_rt_px(rt.cpu_va, rt.pitch, 72, 184)
+		out.control[2] = sample_rt_px(rt.cpu_va, rt.pitch, 72, 168)
+		for i in 3 ..< 8 do
+			out.sampler[i as usize] = sample_rt_px(rt.cpu_va, rt.pitch, (i as u32) * 32 + 16, 176)
+		end
+	end
 
 	// 10. Full teardown before checking pixel assertions (always leaves RES_ALIVE == 0!)
 	bf.free_slab(dev, &tbl_slab)
@@ -576,6 +637,21 @@ function run_mip_test(dev: *bt.Device, sh: *const MipShaders, arena: u64, out: *
 	if not check_rgb(out.pack_mip[1], LO,  HI, LO)  then out.err_code = 80; return 80 end
 	if not check_rgb(out.pack_mip[2], LO,  LO, HI)  then out.err_code = 81; return 81 end
 
+	if caps.kind == bt.BACKEND_AMD then
+		if out.sampler[0] ~= 0 then out.err_code = 120; return 120 end
+		if out.sampler[1] ~= 0xFF000000 then out.err_code = 121; return 121 end
+		if out.sampler[2] ~= 0xFFFFFFFF then out.err_code = 122; return 122 end
+		for i in 0 ..< 3 do
+			if out.control[i as usize] ~= 0xFF0000FF then out.err_code = 130 + (i as i32); return out.err_code end
+		end
+		// Half-level blends: green/blue, yellow/cyan, and red/green.
+		local half: u32 = (132 << 8) | 123
+		if not check_rgb(out.sampler[3], LO, half, half) then out.err_code = 123; return 123 end
+		if not check_rgb(out.sampler[4], half, HI, half) then out.err_code = 124; return 124 end
+		if out.sampler[5] ~= 0xFFFF0000 then out.err_code = 125; return 125 end
+		if not check_rgb(out.sampler[6], half, HI, half) then out.err_code = 126; return 126 end
+		if not check_rgb(out.sampler[7], half, half, LO) then out.err_code = 127; return 127 end
+	end
 	return 0
 end
 
@@ -783,6 +859,30 @@ _start:
 			movi @a1, s_a16_end - s_a16
 			a2:32 = mem32[stack + frame.rep + rt.MipReport.aniso_16x]
 			invoke _print_kv_hex
+			addr.near @a0, s_device
+			movi @a1, s_device_end - s_device
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.device_id]
+			invoke _print_kv_hex
+			addr.near @a0, s_border
+			movi @a1, s_border_end - s_border
+			a2 = mem64[stack + frame.rep + rt.MipReport.sampler]
+			invoke _print_kv_hex
+			addr.near @a0, s_white
+			movi @a1, s_white_end - s_white
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.sampler + 8]
+			invoke _print_kv_hex
+			addr.near @a0, s_range
+			movi @a1, s_range_end - s_range
+			a2 = mem64[stack + frame.rep + rt.MipReport.sampler + 12]
+			invoke _print_kv_hex
+			addr.near @a0, s_zero
+			movi @a1, s_zero_end - s_zero
+			a2:32 = mem32[stack + frame.rep + rt.MipReport.sampler + 20]
+			invoke _print_kv_hex
+			addr.near @a0, s_bias
+			movi @a1, s_bias_end - s_bias
+			a2 = mem64[stack + frame.rep + rt.MipReport.sampler + 24]
+			invoke _print_kv_hex
 			addr.near @a0, s_bc0
 			movi @a1, s_bc0_end - s_bc0
 			a2:32 = mem32[stack + frame.rep + rt.MipReport.bc1_mip + 0]
@@ -870,6 +970,18 @@ s_a1:   byte "ANISO_1X=0x"
 s_a1_end:
 s_a16:  byte "ANISO_16X=0x"
 s_a16_end:
+s_device: byte "AMD_DEVICE=0x"
+s_device_end:
+s_border: byte "BORDER_V_U=0x"
+s_border_end:
+s_white: byte "BORDER_INHERITED=0x"
+s_white_end:
+s_range: byte "LOD_MAX_MIN=0x"
+s_range_end:
+s_zero: byte "LOD_ZERO=0x"
+s_zero_end:
+s_bias: byte "BIAS_NEG_POS=0x"
+s_bias_end:
 s_bc0:  byte "BC1_MIP0=0x"
 s_bc0_end:
 s_bc2:  byte "BC1_MIP2=0x"
@@ -922,7 +1034,7 @@ run_gpu_target() {
 			exit 1
 		fi
 	fi
-	echo "PASS: $label multi-mip + trilinear + 16x aniso + BC1 + NPOT clean (0 GPU faults)!"
+	echo "PASS: $label multi-mip + trilinear + 16x aniso + BC1 + NPOT + U/V + borders + LOD range/bias clean (0 GPU faults)!"
 }
 
 cat > "$TMP/mip_cpu_main.asm" <<EOF

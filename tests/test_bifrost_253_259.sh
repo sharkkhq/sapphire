@@ -586,6 +586,16 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	if ergo.tex_create_and_bind(&cbd_neg) ~= bt.ERR_INVALID then return 48 end
 	if st.dev.res_alive ~= alive_before then return 49 end
 
+	// Ergo must preserve a negative half-level bias and an independent V override.
+	local sampler: ergo.Texture2D = {
+		min_filter = ergo.LINEAR_MIPMAP_LINEAR_FILTER | (0x3F80 << bt.FILTER_LOD_BIAS_SHIFT),
+		mag_filter = ergo.LINEAR_FILTER, generate_mipmaps = 1,
+		wrap = bt.WRAP_CLAMP | ((bt.WRAP_MIRROR + 1) << bt.WRAP_V_SHIFT), ..0
+	}
+	local packed_sampler: bt.TexBinding
+	ergo.texture2d_to_binding(&sampler, &packed_sampler)
+	if packed_sampler.filter ~= 0x3F800009 or packed_sampler.wrap ~= 13 then return 97 end
+
 	// ---- Issue #257: Positive tex_create_and_bind (32x32 4-mip cutout + opaque) ----
 	local cutout_tex: bt.Texture
 	local cutout_t2d: ergo.Texture2D
@@ -608,6 +618,19 @@ export function run_253_259(st: *State253, ops: *const bt.DriverOps, progs: *con
 	}
 	local probe = cbd_cut
 	probe.anisotropy = 1
+	probe.filter = sampler.min_filter
+	probe.wrap = sampler.wrap
+	if (caps.flags & bt.CAP_SAMPLER_STATE) ~= 0 then
+		if ergo.tex_create_and_bind(&probe) ~= bt.OK then return 110 end
+		if cutout_t2d.min_filter ~= sampler.min_filter or cutout_t2d.wrap ~= sampler.wrap then return 111 end
+		bf.free_texture(&st.dev, &cutout_tex)
+		probe.wrap = bt.WRAP_LOD_RANGE | (256 << bt.WRAP_MIN_LOD_SHIFT)
+		if ergo.tex_create_and_bind(&probe) ~= bt.ERR_INVALID then return 112 end
+	else
+		if ergo.tex_create_and_bind(&probe) ~= bt.ERR_UNSUPPORTED then return 113 end
+	end
+	if st.dev.res_alive ~= alive_before then return 114 end
+	probe.wrap = cbd_cut.wrap
 	probe.filter = 0x100 // MAG value without override
 	if ergo.tex_create_and_bind(&probe) ~= bt.ERR_INVALID then return 106 end
 	probe.filter = bt.FILTER_MAG_LINEAR

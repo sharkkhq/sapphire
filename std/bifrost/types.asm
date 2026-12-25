@@ -403,8 +403,20 @@ MIP_LAYOUT_LINEAR      = 0
 MIP_LAYOUT_AMD_SW4KB_S = 1
 MIP_LAYOUT_ADRENO_LIN  = 2
 
-// Texture addressing modes (TexBinding.wrap). BORDER samples the backend's default
-// border color, transparent black (0, 0, 0, 0).
+// CAP_SAMPLER_STATE extends TexBinding and TextureDesc. Bias is signed Q6.8 (mask to 14 bits
+// before shifting). V inherits U unless set to (mode + 1) << WRAP_V_SHIFT.
+// WRAP_LOD_RANGE enables both unsigned Q4.8 limits, clamped to the last mip.
+FILTER_LOD_BIAS_SHIFT = 16
+WRAP_V_SHIFT = 2
+WRAP_BORDER_SHIFT = 5
+WRAP_LOD_RANGE = 128
+WRAP_MIN_LOD_SHIFT = 8
+WRAP_MAX_LOD_SHIFT = 20
+BORDER_TRANSPARENT_BLACK = 0
+BORDER_OPAQUE_BLACK = 1
+BORDER_OPAQUE_WHITE = 2
+
+// Texture addressing modes (TexBinding.wrap). BORDER defaults to transparent black.
 enum Wrap
 	REPEAT = 0
 	CLAMP = 1
@@ -566,6 +578,7 @@ enum CapFlags
 	LOGIC = 4194304
 	SLOT_BLEND = 8388608
 	RASTER_MODES = 16777216
+	SAMPLER_STATE = 33554432
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -588,6 +601,7 @@ CAP_CUSTOM_BLEND = 2097152
 CAP_LOGIC = 4194304
 CAP_SLOT_BLEND = 8388608
 CAP_RASTER_MODES = 16777216
+CAP_SAMPLER_STATE = 33554432
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

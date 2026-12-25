@@ -31,7 +31,15 @@ end
 contract validate_texture
 	inputs abi.arg0, abi.arg1
 	outputs abi.ret0
-	clobbers abi.t0, flags
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _validate_sampler
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -610,28 +618,103 @@ upload_tex_mip:
 validate_texture:
 	do
 		let desc @ abi.arg0, kind @ abi.arg1, value @ abi.t0, result @ abi.ret0
+		let backend @ abi.arg2
+		backend:32 = kind:32
+		kind:32 &= 255 // AMD also supplies CAP_SAMPLER_STATE for GFX10.3.
 		if kind:32 ~= bt.BackendKind.CPU then
 			value:32 = mem32[desc + bt.TextureDesc.depth]
 			if value:32 >u 1 then
 				goto .unsupported
 			end
 		end
-		value:32 = mem32[desc + bt.TextureDesc.wrap]
-		if kind:32 == bt.BackendKind.AMD then
-			if value:32 >u bt.Wrap.BORDER then
-				goto .unsupported
-			end
-		else
-			if value:32 >u bt.Wrap.CLAMP then
-				goto .unsupported
-			end
+		if kind:32 ~= bt.BackendKind.AMD then
 			value:32 = mem32[desc + bt.TextureDesc.format]
 			value:32 -= bt.Format.BC2
 			if value:32 <u _AMD_ONLY_COUNT then
 				goto .unsupported
 			end
 		end
+		kind:32 = mem32[desc + bt.TextureDesc.filter]
+		desc:32 = mem32[desc + bt.TextureDesc.wrap]
+		tail_invoke _validate_sampler
+		.unsupported:
+		result = bt.Status.UNSUPPORTED
+		ret
+	end
+
+_validate_sampler:
+	do
+		let wrap @ abi.arg0, filtering @ abi.arg1, kind @ abi.arg2
+		let low @ abi.t0, high @ abi.t1, result @ abi.ret0
+		movi @low:32, 0xc000fe02
+		low:32 &= filtering:32
+		if low:32 ~= 0 then
+			goto .invalid
+		end
+		low:32 = filtering:32
+		low:32 &= bt.FILTER_MAG_LINEAR
+		if low:32 == 256 then
+			goto .invalid
+		end
+		low:32 = filtering:32
+		low:32 &= 112
+		if low:32 >u bt.FILTER_ANISO_16X then
+			goto .invalid
+		end
+		low:32 = filtering:32
+		low:32 &= 12
+		if low:32 == 12 then
+			goto .invalid
+		end
+		high:32 = kind:32
+		high:32 &= bt.CAP_SAMPLER_STATE
+		if high:32 == 0 then
+			if kind:32 ~= bt.BackendKind.AMD then
+				if wrap:32 >u bt.Wrap.CLAMP then
+					goto .unsupported
+				end
+			end
+			if wrap:32 >u bt.Wrap.BORDER then
+				goto .unsupported
+			end
+			high:32 = filtering:32
+			high:32 >>= bt.FILTER_LOD_BIAS_SHIFT
+			if high:32 ~= 0 then
+				goto .unsupported
+			end
+		else
+			low:32 = wrap:32
+			low:32 >>= bt.WRAP_V_SHIFT
+			low:32 &= 7
+			if low:32 >u 4 then
+				goto .invalid
+			end
+			low:32 = wrap:32
+			low:32 >>= bt.WRAP_BORDER_SHIFT
+			low:32 &= 3
+			if low:32 == 3 then
+				goto .invalid
+			end
+			if wrap:32 >=u bt.WRAP_LOD_RANGE then
+				low:32 = wrap:32
+				low:32 &= bt.WRAP_LOD_RANGE
+				if low:32 == 0 then
+					goto .invalid
+				end
+				low:32 = wrap:32
+				low:32 >>= bt.WRAP_MIN_LOD_SHIFT
+				low:32 &= 4095
+				high:32 = wrap:32
+				high:32 >>= bt.WRAP_MAX_LOD_SHIFT
+				if low:32 >u high:32 then
+					goto .invalid
+				end
+			end
+		end
 		result = bt.Status.OK
+		ret
+		.invalid:
+		result = bt.Status.INVALID
 		ret
 		.unsupported:
 		result = bt.Status.UNSUPPORTED
@@ -806,7 +889,7 @@ write_tex_table:
 		let kind @ abi.s0, dst @ abi.s1, binds @ abi.s2, cnt @ abi.s3, idx @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32, lod: u32), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
@@ -824,6 +907,11 @@ write_tex_table:
 				goto .done
 			end
 			kind:32 = mem32[a0 + bt.Device.kind]
+			if kind:32 == bt.BackendKind.AMD then
+				t0:32 = mem32[a0 + bt.Device.flags]
+				t0:32 &= bt.CAP_SAMPLER_STATE
+				kind:32 |= t0:32
+			end
 			dst = mem64[a1 + bt.Buffer.cpu_va]
 			if dst == 0 then
 				r0 = bt.Status.INVALID
@@ -841,6 +929,43 @@ write_tex_table:
 				goto .done
 			end
 
+			// Publishing a descriptor must not overwrite any prevalidated binding.
+			t0 := binds
+			t0 -= dst
+			if t0 <u t1 then
+				goto .invalid_binding
+			end
+			t0 := dst
+			t0 -= binds
+			t1 := cnt
+			t1 <<= 4
+			if t0 <u t1 then
+				goto .invalid_binding
+			end
+			// Reject malformed sampler state anywhere in the batch before publishing slots.
+			idx = 0
+			while idx <u cnt do
+				t0 := idx
+				t0 <<= 4
+				t0 += binds
+				t1 = mem64[t0 + bt.TexBinding.tex]
+				if t1 == 0 then
+					goto .invalid_binding
+				end
+				a0:32 = mem32[t0 + bt.TexBinding.wrap]
+				a1:32 = mem32[t0 + bt.TexBinding.filter]
+				t1:32 = a0:32
+				t1:32 |= a1:32
+				if t1:32 >u 1 then
+					a2:32 = kind:32
+					invoke _validate_sampler
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+				end
+				idx += 1
+			end
+			kind:32 &= 255
 			idx = 0
 			while idx <u cnt do
 				// Load TexBinding[idx]
@@ -848,10 +973,6 @@ write_tex_table:
 				t0 <<= 4
 				t0 += binds
 				a0 = mem64[t0 + bt.TexBinding.tex]
-				if a0 == 0 then
-					r0 = bt.Status.INVALID
-					goto .done
-				end
 				if kind:32 ~= bt.BackendKind.AMD then
 					t1:32 = mem32[a0 + bt.Texture.format]
 					t1:32 -= bt.Format.BC2
@@ -865,16 +986,6 @@ write_tex_table:
 				mem32[stack + frame.flt] = t1:32
 				t1:32 = mem32[t0 + bt.TexBinding.wrap]
 				mem32[stack + frame.wrp] = t1:32
-				if t1:32 >u bt.Wrap.BORDER then
-					r0 = bt.Status.UNSUPPORTED
-					goto .done
-				end
-				if t1:32 >u bt.Wrap.CLAMP then
-					if kind:32 ~= bt.BackendKind.AMD then
-						r0 = bt.Status.UNSUPPORTED
-						goto .done
-					end
-				end
 
 				// Compute slot pointer = dst + idx * stride
 				a1 = mem64[stack + frame.stride]
@@ -891,6 +1002,24 @@ write_tex_table:
 				t0:32 -= 1
 				mem32[stack + frame.last_mip] = t0:32
 				if kind:32 == bt.BackendKind.AMD then
+					// Clamp both ends to LAST_LEVEL before packing the Q4.8 range.
+					t0:32 <<= 8
+					a2:32 = 0
+					if t1:32 >=u bt.WRAP_LOD_RANGE then
+						a2:32 = t1:32
+						a2:32 >>= bt.WRAP_MIN_LOD_SHIFT
+						a2:32 &= 4095
+						t1:32 >>= bt.WRAP_MAX_LOD_SHIFT
+						if t1:32 <u t0:32 then
+							t0:32 = t1:32
+						end
+						if a2:32 >u t0:32 then
+							a2:32 = t0:32
+						end
+					end
+					t0:32 <<= 12
+					t0:32 |= a2:32
+					mem32[stack + frame.lod] = t0:32
 					// GFX10.3 linear 2D T# (32B) + S# (16B) = 48B
 					a2 = mem64[a0 + bt.Texture.gpu_va]
 					if a2 == 0 then
@@ -1010,20 +1139,32 @@ write_tex_table:
 					mem32[a1 + 20] = t0:32
 					t0 = 0
 					mem64[a1 + 24] = t0
+					t0:32 = mem32[stack + frame.wrp]
+					t0:32 >>= bt.WRAP_BORDER_SHIFT
+					t0:32 <<= 30
 					mem32[a1 + 44] = t0:32
 					// Extract extended filter bits: min(bit0), mip_f([3:2]), aniso([6:4]), mag_ovr(bit7), mag(bit8)
 					a2:32 = mem32[stack + frame.flt]
 					a3:32 = a2:32
 					a3:32 >>= 4
 					a3:32 &= 7 // aniso_ratio (0..4)
-					if a3:32 >u 4 then
-						a3:32 = 4
-					end
 					// samp[0]: CLAMP_X[2:0] | CLAMP_Y[5:3] | CLAMP_Z[8:6] | MAX_ANISO_RATIO[11:9] |
 					//          ANISO_THRESHOLD[18:16] | ANISO_BIAS[26:21] | DISABLE_CUBE_WRAP[28]
 					t1:32 = mem32[stack + frame.wrp]
-					addr.near @t0, agfx.sampler_word
-					t0:32 = mem32[t0 + t1 * 4]
+					addr.near @a0, agfx.sampler_word
+					t0:32 = t1:32
+					t0:32 &= 3
+					t0:32 = mem32[a0 + t0 * 4]
+					t1:32 >>= bt.WRAP_V_SHIFT
+					t1:32 &= 7
+					if t1:32 ~= 0 then
+						t1:32 -= 1
+						t1:32 = mem32[a0 + t1 * 4]
+						t1:32 &= 56
+						movi @a0:32, ~56
+						t0:32 &= a0:32
+						t0:32 |= t1:32
+					end
 					if a3:32 >u 0 then
 						t1:32 = a3:32
 						t1:32 <<= 9
@@ -1037,13 +1178,8 @@ write_tex_table:
 						t0:32 |= t1:32
 					end
 					mem32[a1 + 32] = t0:32
-					// samp[1]: MIN_LOD=0 | MAX_LOD=(last_mip << 20) | PERF_MIP=((aniso+6)<<24)
-					t0:32 = 0
-					t1:32 = mem32[stack + frame.mips]
-					if t1:32 >u 1 then
-						t0:32 = mem32[stack + frame.last_mip]
-						t0:32 <<= 20
-					end
+					// samp[1]: MIN_LOD[11:0] | MAX_LOD[23:12] | PERF_MIP[27:24]
+					t0:32 = mem32[stack + frame.lod]
 					if a3:32 >u 0 then
 						t1:32 = a3:32
 						t1:32 += 6
@@ -1074,12 +1210,11 @@ write_tex_table:
 						t1:32 = a2:32
 						t1:32 >>= 2
 						t1:32 &= 3
-						if t1:32 == 3 then
-							t1:32 = 2
-						end
 						t1:32 <<= 26
 						t0:32 |= t1:32
 					end
+					a2:32 >>= bt.FILTER_LOD_BIAS_SHIFT
+					t0:32 |= a2:32
 					mem32[a1 + 40] = t0:32
 				elseif kind:32 == bt.BackendKind.CPU then
 					// CpuTexDesc (48B): data_ptr, w, h, stride, fmt, flags, mip_levels
@@ -1167,6 +1302,9 @@ write_tex_table:
 				idx += 1
 			end
 			r0 = bt.Status.OK
+			goto .done
+			.invalid_binding:
+			r0 = bt.Status.INVALID
 			.done:
 		end
 		ret

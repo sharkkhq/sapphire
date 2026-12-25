@@ -305,7 +305,7 @@ export const CLAMP_TO_EDGE_WRAPPING:        u32 = 1
 
 export struct Texture2D
 	tex:              *const bt.Texture // +0  underlying Bifrost Texture
-	min_filter:       u32               // +8  NEAREST/LINEAR[_MIPMAP_NEAREST|_MIPMAP_LINEAR]_FILTER
+	min_filter:       u32               // +8  min/mip filter plus optional FILTER_LOD_BIAS_SHIFT bits
 	mag_filter:       u32               // +12 NEAREST_FILTER or LINEAR_FILTER
 	wrap:             u32               // +16 bt.WRAP_*
 	anisotropy:       u32               // +20 1, 2, 4, 8, or 16 (clamped to 1..16)
@@ -4332,7 +4332,7 @@ export function texture2d_to_binding(t: *const Texture2D, out: *bt.TexBinding)
 			flt = flt | bt.FILTER_MAG_NEAREST
 		end
 	end
-	flt = flt | aniso_to_filter_bits(t.anisotropy)
+	flt = flt | aniso_to_filter_bits(t.anisotropy) | (t.min_filter & 0xFFFF0000)
 	out.* = {
 		tex    = (t.tex as u64),
 		filter = flt,

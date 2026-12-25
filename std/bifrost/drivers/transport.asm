@@ -390,6 +390,7 @@ elseif_abi win64_a64
 										t0:32 = mem32[out + bt.Adapter.flags]
 										t0:32 |= bt.CAP_VRS
 										t0:32 |= bt.CAP_RASTER_MODES
+										t0:32 |= bt.CAP_SAMPLER_STATE
 										mem32[out + bt.Adapter.flags] = t0:32
 									end
 								end

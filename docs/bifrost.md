@@ -121,6 +121,14 @@ AMD linear, single-mip color targets support RGBA8, BGRA8, R8 UNORM, RGBA8 sRGB/
 
 AMD samples pre-encoded BC1 through BC7, including `FMT_BC2`, `FMT_BC2_SRGB`, `FMT_BC4_SNORM`, `FMT_BC5_SNORM` and `FMT_BC6H_SF16`. These are sampled textures, not attachments. `TexBinding.wrap` and Ergo `Texture2D.wrap` support `WRAP_MIRROR` (mirrored repeat) and `WRAP_BORDER` (transparent black) on AMD. Other built-in backends reject these modes rather than substituting repeat or clamp. `TextureDesc.depth` 0 and 1 both mean 2D; only CPU accepts volumes.
 
+With `CAP_SAMPLER_STATE` (AMD GFX10.3), `TexBinding` and `TexCreateBindDesc` accept independent U/V modes, border colors and fractional mip controls without a larger descriptor. Set the sampler on each binding; texture allocation does not override later bindings. Ergo `Texture2D` takes the same `wrap` word and the bias in `min_filter`.
+
+- `wrap`: use the existing mode for U. V inherits U unless you OR in `(v_mode + 1) << WRAP_V_SHIFT`. For an opaque border add `BORDER_OPAQUE_BLACK << WRAP_BORDER_SHIFT` or `BORDER_OPAQUE_WHITE << WRAP_BORDER_SHIFT`.
+- For a mip range, OR `WRAP_LOD_RANGE | (min_q8 << WRAP_MIN_LOD_SHIFT) | (max_q8 << WRAP_MAX_LOD_SHIFT)` into `wrap`. Use 0..4095 in units of 1/256 level, minimum first. Both limits clamp to the last available mip. `WRAP_LOD_RANGE` alone selects level zero; omit the entire field to use the full chain.
+- `filter`: choose a mip filter and OR in `(bias_q8 & 0x3fff) << FILTER_LOD_BIAS_SHIFT`, with signed bias -8192..8191 in the same units. For example, `0x3f80 << FILTER_LOD_BIAS_SHIFT` biases by -0.5 level.
+
+`write_tex_table` checks sampler encodings for the whole call before writing. This is not a transaction for texture errors or across separate calls (including Ergo's 16-slot batches).
+
 Check `CAP_INDEPENDENT_BLEND` for independent AMD blend presets. `GfxDesc.blend` selects MRT0 as before. For MRT1–3, OR `BLEND_OPAQUE`, `BLEND_ALPHA`, `BLEND_PREMUL` or `BLEND_ADDITIVE` into `GfxDesc.flags` at `GFX_BLEND1_SHIFT`, `GFX_BLEND2_SHIFT` or `GFX_BLEND3_SHIFT`. For example, `BLEND_ALPHA << GFX_BLEND2_SHIFT` blends only MRT2 when the other fields are zero. Secondary targets default to opaque. AMD rejects invalid presets and nonzero presets on absent targets with `ERR_INVALID`, and R32U blending with `ERR_UNSUPPORTED`. Other drivers return `ERR_UNSUPPORTED` for nonzero secondary presets.
 
 With `CAP_BLEND_EQUATIONS`, set bit `GFX_EQUATION_SHIFT + i` in `GfxDesc.flags` to interpret slot i's preset as `GFX_EQUATION_MIN`, `GFX_EQUATION_MAX`, `GFX_EQUATION_SUBTRACT` (source minus destination) or `GFX_EQUATION_REVERSE_SUBTRACT` (destination minus source). All use unit factors and apply the same operation to RGB and alpha. For example, set `blend = GFX_EQUATION_MIN` and `flags = 1 << GFX_EQUATION_SHIFT` for a minimum on MRT0. Even minimum (code zero) requires a present, blendable target. Other built-in drivers reject equation bits.

@@ -1801,7 +1801,7 @@ function _resolve_filter(dev: *const bt.Device, fmt: u32, mips: u32, word: u32):
 	local aniso = word & 0x70
 	local mag = word & bt.FILTER_MAG_LINEAR
 	// The MAG value bit is only defined with MAG_OVERRIDE set.
-	if mag == 0x100 or (word & 0xFFFFFE02) ~= 0 or (word & 0x0C) == 0x0C or aniso > bt.FILTER_ANISO_16X then
+	if mag == 0x100 or (word & 0xC000FE02) ~= 0 or (word & 0x0C) == 0x0C or aniso > bt.FILTER_ANISO_16X then
 		return ERR_INVALID, 0
 	end
 	local caps: bt.Caps
@@ -2049,7 +2049,7 @@ export function tex_create_and_bind(desc: *const TexCreateBindDesc): i32
 		end
 		if min_f == bt.FILTER_NEAREST then min_f = three.NEAREST_FILTER end
 		if mag_f == bt.FILTER_NEAREST then mag_f = three.NEAREST_FILTER end
-		t2d.min_filter = min_f
+		t2d.min_filter = min_f | (desc.filter & 0x3FFF0000)
 		t2d.mag_filter = mag_f
 	end
 
