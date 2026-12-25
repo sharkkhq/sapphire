@@ -509,6 +509,7 @@ s_abi_fret_pfx:   byte "abi.fret", 0
 s_outputs_kw:     byte "outputs", 0
 s_none_tok:       byte "none", 0
 s_size_tok:       byte "SIZE", 0
+s_count_tok:      byte "COUNT", 0
 s_flags_tok:      byte "flags", 0
 s_abi_arg_pfx:    byte "abi.arg", 0
 s_abi_ret_pfx:    byte "abi.ret", 0
@@ -4156,13 +4157,15 @@ is_asm_blk_open:
 					end
 				end
 			when 'e' then
-				if s_l == 4 then
-					a0 := s_p
-					a1 := s_l
-					addr.near @a2, s_enum_kw
-					invoke sys.streq_cstr
-					if r0 ~= 0 then
-						goto .yes
+				if s_in ~= 0 then
+					if s_l == 4 then
+						a0 := s_p
+						a1 := s_l
+						addr.near @a2, s_enum_kw
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .yes
+						end
 					end
 				end
 			when 'b' then
@@ -4870,7 +4873,7 @@ eval_asm_primary:
                                     end
                                 end
                             end
-                            // Else check local `Struct.SIZE` / `Struct.field`
+                            // Else check local `Enum.MEMBER` or `Struct.SIZE` / `Struct.field`
                             t0 = mem64[s_ctx + ExprCtx.ctbl]
                             a0 = mem64[t0 + AsmConstTbl.mod_sym]
                             a1 = mem64[stack + frame.start1]
@@ -4880,9 +4883,34 @@ eval_asm_primary:
                                 r0 = 0
                                 goto .ret
                             end
+                            s_lo := r0
                             a0 := r0
                             invoke sema.sym_ptr
                             t0:32 = mem32[r0 + defs.Sym.kind]
+                            if t0 == defs.SYMK_NAMESPACE then
+                                a0 := s_lo
+                                a1 = mem64[stack + frame.start2]
+                                a2 = mem64[stack + frame.len2]
+                                invoke lookup_mod_member
+                                if r0 == 0 then
+                                    r0 = 0
+                                    goto .ret
+                                end
+                                a0 := r0
+                                invoke sema.sym_ptr
+                                t0:32 = mem32[r0 + defs.Sym.kind]
+                                if t0 ~= defs.SYMK_CONST then
+                                    r0 = 0
+                                    goto .ret
+                                end
+                                t0 = mem64[r0 + defs.Sym.val]
+                                t1 = mem64[r0 + defs.Sym.aux]
+                                mem64[s_ctx + ExprCtx.cur] = s_p
+                                mem64[s_ctx + ExprCtx.lo] = t0
+                                mem64[s_ctx + ExprCtx.hi] = t1
+                                r0 = 1
+                                goto .ret
+                            end
                             if t0 ~= defs.SYMK_STRUCT then
                                 r0 = 0
                                 goto .ret
@@ -6867,7 +6895,7 @@ scan_asm_structs:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, line_no: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64, cur_st_sym: u64, cmt_ptr: u64, cmt_end: u64, in_enum: u64, en_sym: u64, en_tid: u64, en_nptr: u64, en_nlen: u64, en_vhead: u64, en_vtail: u64, const_hi: u64, in_blk_cmt: u64, cond_sp: u64, reg_cond_base: u64, alias_head: u64, al_sub_ptr: u64, al_sub_len: u64, in_region: u64, is_packed: u64, prev_mod_head: u64, probe_abi: u64, probe_subs: u64, al_sub_mod: u64, al_state: u64, scan_out: u64, sv_shadow: u64, line_p: u64, cspan_start: u64, cspan_flags: u64, cspan_depth: u64, mv_ds: u64, mv_acc: u64, mv_pi: u64, cond_stk: u8[32]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, line_no: u64, ctbl: u64, in_st: u64, blk_depth: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64, cur_st_sym: u64, cmt_ptr: u64, cmt_end: u64, in_enum: u64, en_sym: u64, en_tid: u64, en_nptr: u64, en_nlen: u64, en_vhead: u64, en_vtail: u64, en_next: u64, en_next_hi: u64, en_cnt: u64, const_hi: u64, in_blk_cmt: u64, cond_sp: u64, reg_cond_base: u64, alias_head: u64, al_sub_ptr: u64, al_sub_len: u64, in_region: u64, is_packed: u64, prev_mod_head: u64, probe_abi: u64, probe_subs: u64, al_sub_mod: u64, al_state: u64, scan_out: u64, sv_shadow: u64, line_p: u64, cspan_start: u64, cspan_flags: u64, cspan_depth: u64, mv_ds: u64, mv_acc: u64, mv_pi: u64, cond_stk: u8[32]), align 16
             s_cur := a0
             s_end := a1
             s_mod := a2
@@ -7040,6 +7068,10 @@ scan_asm_structs:
                 if t0 ~= 0 then
                     goto .line_loop
                 end
+                t0 = mem64[stack + frame.in_enum]
+                if t0 >=u 2 then
+                    goto .line_loop
+                end
                 // Check `// hydro: end`
                 t0 := s_p
                 t0 += 3
@@ -7050,7 +7082,7 @@ scan_asm_structs:
                     invoke sys.streq_cstr
                     if r0 ~= 0 then
                         t0 = mem64[stack + frame.in_enum]
-                        if t0 ~= 0 then
+                        if t0 == 1 then
                             a0 = mem64[stack + frame.en_tid]
                             invoke sema.type_ptr
                             t0 = mem64[stack + frame.en_vhead]
@@ -7471,6 +7503,167 @@ scan_asm_structs:
                 goto .line_loop
             end
 
+            // Inside native Sapphire `enum <Name> ... end` block (in_enum == 2 active, 3 skipping)
+            t0 = mem64[stack + frame.in_enum]
+            if t0 >=u 2 then
+                // Check if trimmed line is exactly `end`
+                t0 := s_lend
+                t0 -= s_p
+                if t0 == 3 then
+                    a0 := s_p
+                    a1 = 3
+                    addr.near @a2, s_end_kw
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.in_enum]
+                        if t0 == 2 then
+                            // Emit auto-generated `COUNT` member if not already defined
+                            a0 = mem64[stack + frame.en_sym]
+                            addr.near @a1, s_count_tok
+                            a2 = 5
+                            invoke lookup_mod_member
+                            if r0 == 0 then
+                                a0 = defs.SYMK_CONST
+                                movi @a1, INTEROP_SCOPE_CLOSED
+                                addr.near @a2, s_count_tok
+                                a3 = 5
+                                a4 = mem64[stack + frame.line]
+                                invoke sema.alloc_sym
+                                mem64[stack + frame.fsym] = r0
+                                if r0 ~= 0 then
+                                    a0 := r0
+                                    invoke sema.sym_ptr
+                                    t0 = defs.TY_ID_UNTYPED_INT
+                                    mem32[r0 + defs.Sym.type_id] = t0:32
+                                    t0 = mem64[stack + frame.en_sym]
+                                    mem32[r0 + defs.Sym.slot] = t0:32
+                                    t0 = mem64[stack + frame.en_cnt]
+                                    mem64[r0 + defs.Sym.val] = t0
+                                    t0 = 0
+                                    mem64[r0 + defs.Sym.aux] = t0
+                                    s_p := r0
+                                    a0 = mem64[stack + frame.en_sym]
+                                    invoke sema.sym_ptr
+                                    t0 = mem64[r0 + defs.Sym.val]
+                                    mem32[s_p + defs.Sym.next_field] = t0:32
+                                    t1 = mem64[stack + frame.fsym]
+                                    mem64[r0 + defs.Sym.val] = t1
+                                end
+                            end
+                        end
+                        t0 = 0
+                        mem64[stack + frame.in_enum] = t0
+                        goto .line_loop
+                    end
+                end
+
+                // If skipping a duplicate/malformed enum body, ignore lines until `end`
+                t0 = mem64[stack + frame.in_enum]
+                if t0 ~= 2 then
+                    goto .line_loop
+                end
+
+                // Parse member: `<IDENT>` or `<IDENT> = <expr>`
+                a0 = mem8[s_p]
+                invoke is_ident_start
+                if r0 == 0 then
+                    goto .enum_abort
+                end
+                mem64[stack + frame.wstart] = s_p
+                s_p += 1
+                while s_p <u s_lend do
+                    a0 = mem8[s_p]
+                    invoke is_ident_cont
+                    if r0 == 0 then
+                        break
+                    end
+                    s_p += 1
+                end
+                t0 := s_p
+                t1 = mem64[stack + frame.wstart]
+                t0 -= t1
+                mem64[stack + frame.wlen] = t0
+
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p <u s_lend then
+                    t0 = mem8[s_p]
+                    if t0 ~= '=' then
+                        goto .enum_abort
+                    end
+                    s_p += 1
+                    a0 := s_p
+                    a1 := s_lend
+                    a2 = mem64[stack + frame.ctbl]
+                    addr_stack @a3, frame.const_hi
+                    invoke parse_asm_int128
+                    if r1 == 0 then
+                        goto .enum_abort
+                    end
+                    mem64[stack + frame.en_next] = r0
+                    t0 = mem64[stack + frame.const_hi]
+                    mem64[stack + frame.en_next_hi] = t0
+                end
+
+                // Register `<IDENT>` as SYMK_CONST on `en_sym` unless already defined
+                a0 = mem64[stack + frame.en_sym]
+                a1 = mem64[stack + frame.wstart]
+                a2 = mem64[stack + frame.wlen]
+                invoke lookup_mod_member
+                if r0 == 0 then
+                    a0 = defs.SYMK_CONST
+                    movi @a1, INTEROP_SCOPE_CLOSED
+                    a2 = mem64[stack + frame.wstart]
+                    a3 = mem64[stack + frame.wlen]
+                    a4 = mem64[stack + frame.line]
+                    invoke sema.alloc_sym
+                    mem64[stack + frame.fsym] = r0
+                    if r0 ~= 0 then
+                        a0 := r0
+                        invoke sema.sym_ptr
+                        t0 = defs.TY_ID_UNTYPED_INT
+                        mem32[r0 + defs.Sym.type_id] = t0:32
+                        t0 = mem64[stack + frame.en_sym]
+                        mem32[r0 + defs.Sym.slot] = t0:32
+                        t0 = mem64[stack + frame.en_next]
+                        mem64[r0 + defs.Sym.val] = t0
+                        t0 = mem64[stack + frame.en_next_hi]
+                        mem64[r0 + defs.Sym.aux] = t0
+                        s_p := r0
+                        a0 = mem64[stack + frame.en_sym]
+                        invoke sema.sym_ptr
+                        t0 = mem64[r0 + defs.Sym.val]
+                        mem32[s_p + defs.Sym.next_field] = t0:32
+                        t1 = mem64[stack + frame.fsym]
+                        mem64[r0 + defs.Sym.val] = t1
+                    end
+                end
+                // 128-bit increment (en_next, en_next_hi) += 1
+                t0 = mem64[stack + frame.en_next]
+                t0 += 1
+                mem64[stack + frame.en_next] = t0
+                if t0 == 0 then
+                    t1 = mem64[stack + frame.en_next_hi]
+                    t1 += 1
+                    mem64[stack + frame.en_next_hi] = t1
+                end
+                t0 = mem64[stack + frame.en_cnt]
+                t0 += 1
+                mem64[stack + frame.en_cnt] = t0
+                goto .line_loop
+            .enum_abort:
+                // Unlink partially scanned enum from s_mod.val so failed initializers never drift values/COUNT
+                a0 := s_mod
+                invoke sema.sym_ptr
+                t0 = mem64[stack + frame.prev_mod_head]
+                mem64[r0 + defs.Sym.val] = t0
+                t0 = 3
+                mem64[stack + frame.in_enum] = t0
+                goto .line_loop
+            end
+
             // Outside struct: scan first identifier token
             a0 = mem8[s_p]
             invoke is_ident_start
@@ -7686,6 +7879,12 @@ scan_asm_structs:
                         a1 = mem64[stack + frame.wlen]
                         addr.near @a2, s_struct_kw
                         invoke sys.streq_cstr
+                        if r0 == 0 then
+                            a0 = mem64[stack + frame.wstart]
+                            a1 = mem64[stack + frame.wlen]
+                            addr.near @a2, s_enum_kw
+                            invoke sys.streq_cstr
+                        end
                         if r0 ~= 0 then
                             t1 = 0
                             if s_p <u s_lend then
@@ -8378,6 +8577,108 @@ scan_asm_structs:
                 goto .line_loop
             end
 
+            // Case 1a: `enum <Name>` (native Sapphire scoped integer constants)
+            a0 = mem64[stack + frame.wstart]
+            a1 = mem64[stack + frame.wlen]
+            addr.near @a2, s_enum_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                // Must be followed by whitespace and identifier, with no trailing tokens
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                t0 = mem8[s_p]
+                if t0 ~= ' ' then
+                    if t0 ~= 9 then
+                        goto .line_loop
+                    end
+                end
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    t0 = 3
+                    mem64[stack + frame.in_enum] = t0
+                    goto .line_loop
+                end
+                a0 = mem8[s_p]
+                invoke is_ident_start
+                if r0 == 0 then
+                    t0 = 3
+                    mem64[stack + frame.in_enum] = t0
+                    goto .line_loop
+                end
+                mem64[stack + frame.en_nptr] = s_p
+                s_p += 1
+                while s_p <u s_lend do
+                    a0 = mem8[s_p]
+                    invoke is_ident_cont
+                    if r0 == 0 then
+                        break
+                    end
+                    s_p += 1
+                end
+                t0 := s_p
+                t1 = mem64[stack + frame.en_nptr]
+                t0 -= t1
+                mem64[stack + frame.en_nlen] = t0
+
+                // Trailing ws was already trimmed; skip body if extra tokens appear after `<Name>`
+                if s_p <u s_lend then
+                    t0 = 3
+                    mem64[stack + frame.in_enum] = t0
+                    goto .line_loop
+                end
+
+                // If `<Name>` already exists on `s_mod`, skip body cleanly without duplicating
+                a0 := s_mod
+                a1 = mem64[stack + frame.en_nptr]
+                a2 = mem64[stack + frame.en_nlen]
+                invoke lookup_mod_member
+                if r0 ~= 0 then
+                    t0 = 3
+                    mem64[stack + frame.in_enum] = t0
+                    goto .line_loop
+                end
+
+                // Allocate SYMK_NAMESPACE `<Name>` on `s_mod.val`
+                a0 = defs.SYMK_NAMESPACE
+                movi @a1, INTEROP_SCOPE_CLOSED
+                a2 = mem64[stack + frame.en_nptr]
+                a3 = mem64[stack + frame.en_nlen]
+                a4 = mem64[stack + frame.line]
+                invoke sema.alloc_sym
+                mem64[stack + frame.en_sym] = r0
+                if r0 == 0 then
+                    t0 = 3
+                    mem64[stack + frame.in_enum] = t0
+                    goto .line_loop
+                end
+                a0 := r0
+                invoke sema.sym_ptr
+                mem32[r0 + defs.Sym.slot] = s_mod:32
+                t0 = 0
+                mem64[r0 + defs.Sym.val] = t0
+                s_p := r0
+
+                a0 := s_mod
+                invoke sema.sym_ptr
+                t0 = mem64[r0 + defs.Sym.val]
+                mem64[stack + frame.prev_mod_head] = t0
+                mem32[s_p + defs.Sym.next_field] = t0:32
+                t1 = mem64[stack + frame.en_sym]
+                mem64[r0 + defs.Sym.val] = t1
+
+                t0 = 0
+                mem64[stack + frame.en_next] = t0
+                mem64[stack + frame.en_next_hi] = t0
+                mem64[stack + frame.en_cnt] = t0
+                t0 = 2
+                mem64[stack + frame.in_enum] = t0
+                goto .line_loop
+            end
+
             // Case 1b: Top-level `module_version M, m, p` (fused from Pass 5)
             t0 = mem64[stack + frame.wlen]
             if t0 == 14 then
@@ -8508,7 +8809,7 @@ scan_asm_structs:
                 mem64[stack + frame.ftid] = r0  // save parsed constant lo value
                 // If inside `// hydro: enum <Name>: <T>`, register `<Name>__<Variant>` as SYMK_ENUM_VAR
                 t0 = mem64[stack + frame.in_enum]
-                if t0 ~= 0 then
+                if t0 == 1 then
                     t0 = mem64[stack + frame.en_nlen]
                     t1 = mem64[stack + frame.wlen]
                     a0 := t0
@@ -9776,15 +10077,17 @@ resolve_one_alias:
 							if t0 ~= defs.SYMK_STRUCT then
 								if t0 ~= defs.SYMK_ENUM then
 									if t0 ~= defs.SYMK_TYPE_ALIAS then
-										a0 := s_mod
-										a1 = mem64[s_cur + AsmAlias.pub_ptr]
-										a2 = mem64[s_cur + AsmAlias.pub_len]
-										a3 = 0
-										invoke add_sub_import
-										t0 = 2
-										mem32[s_cur + AsmAlias.state] = t0:32
-										r0 = 1
-										goto .ret
+										if t0 ~= defs.SYMK_NAMESPACE then
+											a0 := s_mod
+											a1 = mem64[s_cur + AsmAlias.pub_ptr]
+											a2 = mem64[s_cur + AsmAlias.pub_len]
+											a3 = 0
+											invoke add_sub_import
+											t0 = 2
+											mem32[s_cur + AsmAlias.state] = t0:32
+											r0 = 1
+											goto .ret
+										end
 									end
 								end
 							end
