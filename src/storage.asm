@@ -2,7 +2,9 @@
 // outstanding mappings (including parse failures) share normal teardown.
 POOLED_BYTES = 16384
 
-if_abi win64_a64
+if_const cli_defined(SAP_WINDOWS_X64)
+	alias _remap = wx.remap
+elseif_abi win64_a64
 	contract _remap
 		inputs abi.arg0, abi.arg1, abi.arg2
 		outputs abi.ret0

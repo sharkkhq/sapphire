@@ -111,7 +111,20 @@ if_abi win64_a64
 		ret
 end
 
-if_abi win64_a64
+if_const cli_defined(SAP_WINDOWS_X64)
+	WINDOWS_HOST = 1
+elseif_abi win64_a64
+	WINDOWS_HOST = 1
+else
+	WINDOWS_HOST = 0
+end
+if_const WINDOWS_HOST
+	ALT_SEPARATOR = 92
+else
+	ALT_SEPARATOR = '/'
+end
+
+if_const WINDOWS_HOST
 contract exit
 	inputs    abi.arg0
 	clobbers  abi.volatile, abi.lr, flags
@@ -177,7 +190,7 @@ contract read_file
 	stack_net 0
 end
 
-if_abi win64_a64
+if_const WINDOWS_HOST
 contract read_stdin_chunk
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -199,7 +212,7 @@ contract read_file_ex
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-if_abi win64_a64
+if_const WINDOWS_HOST
 contract mmap_anon
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -231,7 +244,7 @@ contract out_ensure
 	clobbers  flags
 	stack_net 0
 end
-if_abi win64_a64
+if_const WINDOWS_HOST
 contract write_file
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -453,7 +466,7 @@ contract out_hex_bytes
 	stack_max 128
 	stack_net 0
 end
-if_abi win64_a64
+if_const WINDOWS_HOST
 else
 contract open_dir
 	inputs    abi.arg0
@@ -480,7 +493,7 @@ contract format_semver_err
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-if_abi win64_a64
+if_const WINDOWS_HOST
 contract is_dir
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -522,7 +535,7 @@ contract mkdir_p
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-if_abi win64_a64
+if_const WINDOWS_HOST
 contract rename_file
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -583,7 +596,7 @@ contract spawn_wait
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-if_abi win64_a64
+if_const WINDOWS_HOST
 else
 contract _mono_ms
 	inputs    none
@@ -607,7 +620,7 @@ contract _sigpipe_set
 	stack_net 0
 end
 end
-if_abi win64_a64
+if_const WINDOWS_HOST
 contract spawn_pipe
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -643,15 +656,12 @@ contract solver_proc_close
 	stack_max 192
 	stack_net 0
 end
-if_abi win64_a64
-else
 contract _sp_find_sentinel
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
-end
 end
 contract solver_proc_query
 	inputs    abi.arg0, abi.arg1, state
@@ -778,6 +788,31 @@ end
 
 
 align 4
+if_const cli_defined(SAP_WINDOWS_X64)
+	include once "sys_windows_x64.asm" as wx
+	alias exit = wx.exit
+	alias mmap_anon = wx.mmap_anon
+	alias munmap_anon = wx.munmap_anon
+	alias write_fd = wx.write_fd
+	alias write_file = wx.write_file
+	alias file_exists = wx.file_exists
+	alias getcwd = wx.getcwd
+	alias readlink_exe = wx.readlink_exe
+	alias is_dir = wx.is_dir
+	alias mkdir_one = wx.mkdir_one
+	alias rename_file = wx.rename_file
+	alias unlink_file = wx.unlink_file
+	alias rmdir_one = wx.rmdir_one
+	alias chmod_exec = wx.chmod_exec
+	alias list_dir = wx.list_dir
+	alias getpid = wx.getpid
+	alias temp_file = wx.temp_file
+	alias spawn_wait = wx.spawn_wait
+	alias spawn_pipe = wx.spawn_pipe
+	alias solver_proc_close = wx.solver_proc_close
+	alias solver_proc_query = wx.solver_proc_query
+	alias read_stdin_chunk = wx.read_stdin_chunk
+else
 // exit(arg0=code)
 exit:
 	do
@@ -977,6 +1012,7 @@ end
 	end
 
 align 4
+end
 // alloc(arg0=size) -> ret0=zeroed 8-byte aligned pointer (chains mmap slabs on demand)
 alloc:
 	do
@@ -1095,6 +1131,8 @@ alloc:
 
 align 4
 // write_fd(arg0=fd, arg1=buf, arg2=len) -> ret0=0 on complete write, -1 on error
+if_const cli_defined(SAP_WINDOWS_X64)
+else
 write_fd:
 if_abi win64_a64
 	adr x8, _win_write_fd
@@ -1159,6 +1197,7 @@ end
 	end
 	end
 
+end
 // write_cstr(arg0=fd, arg1=cstr)
 write_cstr:
 	do
@@ -1291,6 +1330,47 @@ read_file:
 		tail_invoke read_file_ex
 	end
 
+if_const cli_defined(SAP_WINDOWS_X64)
+	alias _open_read = wx.open_read
+	alias _file_read = wx.read
+	alias _file_close = wx.close
+elseif_arch x86
+contract _open_read
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _file_read
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _file_close
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+_open_read:
+	mov rsi, rdi
+	mov rdi, sapphire.AT_FDCWD
+	xor edx, edx
+	xor r10d, r10d
+	mov eax, sapphire.SYS_OPENAT
+	syscall
+	ret
+_file_read:
+	mov eax, sapphire.SYS_READ
+	syscall
+	ret
+_file_close:
+	mov eax, sapphire.SYS_CLOSE
+	syscall
+	ret
+end
+
 // read_file_ex(arg0=path, arg1=tmp_mmap_mode) -> ret0=buf (0 on error), ret1=len, arg2=mmap_cap (0 if arena-allocated)
 read_file_ex:
 if_abi win64_a64
@@ -1349,12 +1429,8 @@ end
 				mov x8, sapphire.SYS_OPENAT
 				svc 0
 			elseif_arch x86
-				mov rdi, sapphire.AT_FDCWD
-				mov rsi, @path
-				mov edx, sapphire.O_RDONLY
-				xor r10d, r10d
-				mov eax, sapphire.SYS_OPENAT
-				syscall
+				mov rdi, @path
+				call _open_read
 			end
 			if res0 <s 0 then
 				res0 = 0
@@ -1397,8 +1473,7 @@ end
 					svc 0
 				elseif_arch x86
 					mov rdi, @fd
-					mov eax, sapphire.SYS_READ
-					syscall
+					call _file_read
 				end
 				if res0 == 0 then
 					break
@@ -1430,8 +1505,7 @@ end
 						svc 0
 					elseif_arch x86
 						mov rdi, @fd
-						mov eax, sapphire.SYS_CLOSE
-						syscall
+						call _file_close
 					end
 				end
 				a0 = total
@@ -1565,8 +1639,7 @@ end
 				svc 0
 			elseif_arch x86
 				mov rdi, @fd
-				mov eax, sapphire.SYS_READ
-				syscall
+				call _file_read
 			end
 			if res0 == 0 then
 				goto .rf_big_eof
@@ -1597,8 +1670,7 @@ end
 					svc 0
 				elseif_arch x86
 					mov rdi, @fd
-					mov eax, sapphire.SYS_CLOSE
-					syscall
+					call _file_close
 				end
 			end
 			t0 = mem64[stack + frame.sv_tmp]
@@ -1682,8 +1754,7 @@ end
 					svc 0
 				elseif_arch x86
 					mov rdi, @fd
-					mov eax, sapphire.SYS_CLOSE
-					syscall
+					call _file_close
 				end
 			end
 			res0 = 0
@@ -1694,6 +1765,8 @@ end
 		ret
 	end
 
+if_const cli_defined(SAP_WINDOWS_X64)
+else
 // write_file(arg0=path, arg1=buf, arg2=len) -> ret0=0 on success, -1 on error
 write_file:
 if_abi win64_a64
@@ -2052,6 +2125,7 @@ end
 	align 4
 	end
 
+end
 // canon_path(arg0=path) -> ret0=canonical deduplication path (relative if inside CWD, else normalized abs)
 if_abi win64_a64
 	// A null input selects the executable. Keep UNC prefixes intact.
@@ -2098,10 +2172,28 @@ if_abi win64_a64
 		ret
 end
 
+if_const cli_defined(SAP_WINDOWS_X64)
+	alias _absolute_path = wx.full_path
+elseif_abi win64_a64
+	contract _absolute_path
+		inputs abi.arg0, state
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+_absolute_path:
+	mov x1, 0
+	mov x2, 0
+	adr x8, _full_path
+	b _host_call
+else
+	alias _absolute_path = path_normalize
+end
+
 canon_path:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
-		let c0 @ abi.arg2, c1 @ abi.arg3, idx @ abi.arg4
+		let c0 @ abi.arg2, c1 @ abi.arg3, idx @ abi.arg4, windows @ abi.t0
 		let p_in @ abi.s0, cwd @ abi.s1, norm @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			p_in = a0
@@ -2111,44 +2203,41 @@ canon_path:
 				a0 = p_in
 				invoke path_normalize
 			else
-				if_abi win64_a64
-					mov x0, @p_in
-					mov x1, 0
-					mov x2, 0
-					adr x8, _full_path
-					bl _host_call
-					cbnz x0, .absolute
-					mov x0, @p_in
-					b .canon_done
-				elseif_arch aarch64
-				elseif_arch x86
-				end
-				c0 = mem8[p_in]
-				if c0:32 == '/' then
+				windows = WINDOWS_HOST
+				if windows ~= 0 then
 					a0 = p_in
+					invoke _absolute_path
+					if res == 0 then
+						res = p_in
+						goto .canon_done
+					end
 				else
-					a0 = cwd
-					a1 = p_in
-					invoke path_join
-					a0 := res
+					c0 = mem8[p_in]
+					if c0:32 == '/' then
+						a0 = p_in
+					else
+						a0 = cwd
+						a1 = p_in
+						invoke path_join
+						a0 := res
+					end
+					invoke path_normalize
 				end
-				invoke path_normalize
-			.absolute:
 				norm = res
 
 				idx = 0
 				repeat
 					c1 = mem8[cwd + idx]
-					if_abi win64_a64
-						cmp w3, '/'
-						b.ne .not_root
-						add x9, @cwd, @idx
-						ldrb w9, [x9, 1]
-						cbnz w9, .not_root
-						mov w3, 0
-					.not_root:
-					elseif_arch aarch64
-					elseif_arch x86
+					if c1:32 == '/' then
+						windows = WINDOWS_HOST
+						if windows ~= 0 then
+							c0 = cwd
+							c0 += idx
+							c0 = mem8[c0 + 1]
+							if c0 == 0 then
+								c1 = 0
+							end
+						end
 					end
 					if c1:32 == 0 then
 						c0 = mem8[norm + idx]
@@ -2169,21 +2258,24 @@ canon_path:
 						break
 					end
 					c0 = mem8[norm + idx]
-					if_abi win64_a64
-						sub w9, w2, 'A'
-						cmp w9, 25
-						add w9, w2, 32
-						csel w2, w9, w2, ls
-						sub w9, w3, 'A'
-						cmp w9, 25
-						add w9, w3, 32
-						csel w3, w9, w3, ls
-					elseif_arch aarch64
-					elseif_arch x86
-					end
 					if c0:32 ~= c1:32 then
-						res = norm
-						break
+						windows = WINDOWS_HOST
+						if windows ~= 0 then
+							if c0:32 >=u 'A' then
+								if c0:32 <=u 'Z' then
+									c0 += 32
+								end
+							end
+							if c1:32 >=u 'A' then
+								if c1:32 <=u 'Z' then
+									c1 += 32
+								end
+							end
+						end
+						if c0:32 ~= c1:32 then
+							res = norm
+							break
+						end
 					end
 					idx += 1
 				until idx <s 0
@@ -2212,8 +2304,7 @@ out_overflow_fatal:
 			mov x8, sapphire.SYS_WRITE
 			svc 0
 		elseif_arch x86
-			mov eax, sapphire.SYS_WRITE
-			syscall
+			call write_fd
 		end
 		a0 = 2
 		tail_invoke exit
@@ -2845,20 +2936,16 @@ strdup_lower:
 // path_dirname(arg0=path) -> ret0=dir string
 path_dirname:
 	do
-		let p @ abi.arg0, c @ abi.arg1, a1 @ abi.arg1
+		let p @ abi.arg0, c @ abi.arg1, a1 @ abi.arg1, drive @ abi.arg2
 		let orig @ abi.s0, last_sl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			orig = p
 			last_sl = 0
 			c = mem8[p]
 			while c:32 ~= 0 do
-				if_abi win64_a64
-					cmp w1, 92
-					csel @last_sl, @p, @last_sl, eq
-				elseif_arch aarch64
-				elseif_arch x86
-				end
 				if c:32 == '/' then
+					last_sl = p
+				elseif c:32 == ALT_SEPARATOR then
 					last_sl = p
 				end
 				p += 1
@@ -2876,15 +2963,14 @@ path_dirname:
 				p = orig
 				a1 = last_sl
 				a1 -= orig
-				if_abi win64_a64
-					cmp x1, 2
-					b.ne .not_drive
-					ldrb w2, [x0, 1]
-					cmp w2, ':'
-					cinc x1, x1, eq
-				.not_drive:
-				elseif_arch aarch64
-				elseif_arch x86
+				if a1 == 2 then
+					drive = WINDOWS_HOST
+					if drive ~= 0 then
+						drive = mem8[p + 1]
+						if drive == ':' then
+							a1 += 1
+						end
+					end
 				end
 				invoke strndup
 			end
@@ -2905,18 +2991,16 @@ path_join:
 			dir = a0
 			rel = a1
 			c = mem8[rel]
-			if_abi win64_a64
-				cbz w3, .relative
-				cmp w3, 92
-				b.eq .rooted
-				ldrb w0, [@rel, 1]
-				cmp w0, ':'
-				b.ne .relative
-			.rooted:
-				mov w3, '/'
-			.relative:
-			elseif_arch aarch64
-			elseif_arch x86
+			a0 = WINDOWS_HOST
+			if a0 ~= 0 then
+				if c:32 == 92 then
+					c = '/'
+				elseif c:32 ~= 0 then
+					a0 = mem8[rel + 1]
+					if a0 == ':' then
+						c = '/'
+					end
+				end
 			end
 			a0 = 0
 			if c:32 == '/' then
@@ -2984,13 +3068,8 @@ path_module_name:
 			p = a0
 			c = mem8[p]
 			while c:32 ~= 0 do
-				if_abi win64_a64
-					cmp w2, 92
-					b.ne .check_slash
-					mov w2, '/'
-				.check_slash:
-				elseif_arch aarch64
-				elseif_arch x86
+				if c:32 == ALT_SEPARATOR then
+					c:32 = '/'
 				end
 				if c:32 == '/' then
 					base = p
@@ -3027,28 +3106,78 @@ path_module_name:
 		ret
 	end
 
+// Normalize a private path copy and return the prefix that '..' must not pop.
+contract _path_root
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+	stack_max 0
+	stack_net 0
+end
+_path_root:
+	do
+		let path @ abi.arg0, result @ abi.ret0, c @ abi.arg1, pos @ abi.arg2, parts @ abi.arg3
+		pos = 0
+		parts = WINDOWS_HOST
+		if parts ~= 0 then
+			c = mem8[path]
+			while c ~= 0 do
+				if c == 92 then
+					c = '/'
+					mem8[path + pos] = c
+				end
+				pos += 1
+				c = mem8[path + pos]
+			end
+			if pos >=u 3 then
+				c = mem8[path + 1]
+				if c == ':' then
+					c = mem8[path + 2]
+					if c == '/' then
+						result = 3
+						ret
+					end
+				end
+			end
+			if pos <u 2 then
+				goto .single_root
+			end
+			c = mem16[path]
+			movi @parts, 0x2f2f
+			if c == parts then
+				pos = 2
+				parts = 2
+				while parts ~= 0 do
+					c = mem8[path + pos]
+					if c == 0 then
+						break
+					end
+					pos += 1
+					if c == '/' then
+						parts -= 1
+					end
+				end
+				result = pos
+				ret
+			end
+		end
+	.single_root:
+		c = mem8[path]
+		result = 0
+		if c == '/' then
+			result = 1
+		end
+		ret
+	end
+
 // path_normalize(arg0=path) -> ret0=normalized path (collapses ./ and foo/..)
 path_normalize:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, c @ abi.arg2, idx @ abi.arg3
 		let res @ abi.ret0
 		let orig @ abi.s0, parts @ abi.s1, nparts @ abi.s2, p @ abi.s3, tok @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_abs: u64, parts_cap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(root: u64, prefix: u64, parts_cap: u64), align 16
 			orig = a0
-			c = mem8[orig]
-			if c:32 == '/' then
-				a0 = 1
-				if_abi win64_a64
-					ldrb w2, [@orig, 1]
-					cmp w2, '/'
-					cinc x0, x0, eq
-				elseif_arch aarch64
-				elseif_arch x86
-				end
-			else
-				a0 = 0
-			end
-			mem64[stack + frame.is_abs] = a0
 			// Allocate parts array (initial 128 ptrs, grows dynamically) and copy of path
 			a0 = 128
 			mem64[stack + frame.parts_cap] = a0
@@ -3062,6 +3191,11 @@ path_normalize:
 			a0 = orig
 			invoke strndup
 			p = res
+			mem64[stack + frame.root] = p
+			a0 = p
+			invoke _path_root
+			mem64[stack + frame.prefix] = res
+			p += res
 			// Tokenize by '/'
 			c = mem8[p]
 			while c:32 ~= 0 do
@@ -3108,7 +3242,7 @@ path_normalize:
 							end
 						end
 						if a0 == 0 then
-							a1 = mem64[stack + frame.is_abs]
+							a1 = mem64[stack + frame.prefix]
 							if a1 == 0 then
 								a0 = 0
 							else
@@ -3149,19 +3283,14 @@ path_normalize:
 			invoke alloc
 			orig = res                  // out
 			p = res                     // cur
-			a1 = mem64[stack + frame.is_abs]
-			if a1 ~= 0 then
-				c:32 = '/'
+			a1 = mem64[stack + frame.prefix]
+			a0 = mem64[stack + frame.root]
+			while a1 ~= 0 do
+				c = mem8[a0]
 				mem8[p] = c
 				p += 1
-				if_abi win64_a64
-					cmp x1, 2
-					b.ne .single_root
-					strb w2, [@p], 1
-				.single_root:
-				elseif_arch aarch64
-				elseif_arch x86
-				end
+				a0 += 1
+				a1 -= 1
 			end
 			tok = 0                     // part index
 			while tok <s nparts do
@@ -3328,7 +3457,8 @@ out_hex_bytes:
 		ret
 	end
 
-if_abi win64_a64
+if_const cli_defined(SAP_WINDOWS_X64)
+elseif_abi win64_a64
 	is_dir:
 	mov x1, 0
 	mov x2, 0
@@ -3825,7 +3955,7 @@ format_semver_err:
 
 // ---- Directory, Atomic File & Subprocess Helpers ----
 
-if_abi win64_a64
+if_const WINDOWS_HOST
 else
 // is_dir(arg0=path) -> ret0=1 if directory, 0 otherwise
 align 4
@@ -3932,19 +4062,13 @@ mkdir_p:
 			t0 = 0
 			while t0 <=u s_len do
 				t1 = mem8[s_path + t0]
-				if_abi win64_a64
-					cmp w10, 92
-					b.ne .mp_copy
-					mov w10, '/'
-				.mp_copy:
-				elseif_arch aarch64
-				elseif_arch x86
-				end
 				mem8[s_buf + t0] = t1
 				t0 += 1
 			end
-			// Trim trailing slashes except root "/"
-			while s_len >u 1 do
+			a0 = s_buf
+			invoke _path_root
+			s_idx = r0
+			while s_len >u s_idx do
 				t0 = s_len
 				t0 -= 1
 				t1 = mem8[s_buf + t0]
@@ -3955,40 +4079,9 @@ mkdir_p:
 				mem8[s_buf + t0] = t1
 				s_len = t0
 			end
-			// Root "/" already exists
-			if s_len == 1 then
-				t0 = mem8[s_buf]
-				if t0 == '/' then
-					r0 = 0
-					goto .mp_ret
-				end
-			end
-			s_idx = 1
-			if_abi win64_a64
-				// Skip drive and UNC server/share prefixes.
-				ldrb w9, [@s_buf, 1]
-				cmp w9, ':'
-				b.ne .mp_unc
-				mov @s_idx, 3
-				b .mp_ready
-			.mp_unc:
-				ldrh w9, [@s_buf]
-				mov w10, 0x2f2f
-				cmp w9, w10
-				b.ne .mp_ready
-				mov @s_idx, 2
-				mov x10, 2
-			.mp_root:
-				ldrb w9, [@s_buf, @s_idx]
-				cbz w9, .mp_ready
-				add @s_idx, @s_idx, 1
-				cmp w9, '/'
-				b.ne .mp_root
-				subs x10, x10, 1
-				b.ne .mp_root
-			.mp_ready:
-			elseif_arch aarch64
-			elseif_arch x86
+			if s_idx == s_len then
+				r0 = 0
+				goto .mp_ret
 			end
 			while s_idx <=u s_len do
 				s_ch = mem8[s_buf + s_idx]
@@ -4028,7 +4121,7 @@ mkdir_p:
 		ret
 	end
 
-if_abi win64_a64
+if_const WINDOWS_HOST
 else
 // rename_file(arg0=old_path, arg1=new_path) -> ret0=0 on success, -errno on error
 align 4
@@ -4117,6 +4210,8 @@ rmdir_one:
 // getpid() -> ret0=pid
 end
 align 4
+if_const cli_defined(SAP_WINDOWS_X64)
+else
 getpid:
 if_abi win64_a64
 	frame save x1..x3, x8, x30, align 16
@@ -4145,7 +4240,9 @@ end
 		ret
 	end
 
-if_abi win64_a64
+end
+if_const cli_defined(SAP_WINDOWS_X64)
+elseif_abi win64_a64
 	include once "sys_windows.asm" as windows
 	contract temp_file
 		inputs abi.arg0
@@ -4172,9 +4269,13 @@ spawn_pipe:
 _win_spawn_pipe:
 	b windows.spawn_pipe
 	solver_proc_close:
-		b windows.solver_proc_close
+		mov x2, 0
+		adr x8, windows.solver_proc_close
+		b _host_call
 	solver_proc_query:
-		b windows.solver_proc_query
+		mov x2, 0
+		adr x8, windows.solver_proc_query
+		b _host_call
 else
 // spawn_wait(arg0=exe_path, arg1=argv_ptr) -> ret0=child_exit_code (or -1 on fork/wait error)
 align 4
@@ -4291,6 +4392,8 @@ spawn_wait:
 
 end
 align 4
+if_const cli_defined(SAP_WINDOWS_X64)
+else
 // read_stdin_chunk(arg0=buf, arg1=max_len) -> ret0=bytes_read (0=EOF, <0=err)
 read_stdin_chunk:
 if_abi win64_a64
@@ -4350,8 +4453,9 @@ end
 	end
 	end
 
+end
 align 4
-if_abi win64_a64
+if_const WINDOWS_HOST
 else
 // _mono_ms() -> ret0=monotonic milliseconds (Linux clock_gettime, Darwin gettimeofday)
 _mono_ms:
@@ -5201,7 +5305,7 @@ find_solver:
 		end
 		ret
 	end
-if_abi win64_a64
+if_const WINDOWS_HOST
 .fs_r1: byte "unown.exe", 0
 else
 .fs_r1: byte "unown", 0
@@ -5215,7 +5319,7 @@ end
 align 4
 
 align 4
-if_abi win64_a64
+if_const WINDOWS_HOST
 else
 // solver_proc_close(arg0=SolverProc*, arg1=force_kill)
 solver_proc_close:
@@ -5370,6 +5474,7 @@ solver_proc_close:
 		ret
 	end
 
+end
 align 4
 // _sp_find_sentinel(arg0=buf, arg1=len) -> ret0=line_start (>=0) or -1
 _sp_find_sentinel:
@@ -5448,7 +5553,8 @@ _spq_end:  byte "\n(reset)\n(echo \"__SAPPHIRE_END__\")\n"
 _spq_end_e:
 SPQ_END_LEN = 35
 assert _spq_end_e - _spq_end == SPQ_END_LEN
-
+if_const WINDOWS_HOST
+else
 align 4
 // solver_proc_query(arg0=SolverProc*, arg1=SpawnPipeArgs*) -> ret0=0 ok, -1 error, -2 timeout
 // Persistent bidirectional SMT-LIB2 coprocess streaming with (reset)+(echo) synchronization.

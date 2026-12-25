@@ -98,6 +98,13 @@ _put_be64:
 	end
 
 align 4
+if_const cli_defined(SAP_WINDOWS_X64)
+	ALT_SEPARATOR = 92
+elseif_abi win64_a64
+	ALT_SEPARATOR = 92
+else
+	ALT_SEPARATOR = '/'
+end
 // sign_out_buf(arg0=out_path_or_0) -> ret0=1 (ok) / 0 (invalid Mach-O or missing __TEXT/__LINKEDIT/headerpad)
 sign_out_buf:
 	do
@@ -111,13 +118,8 @@ sign_out_buf:
 				idx = cur
 				t0:32 = mem8[cur]
 				while t0:32 ~= 0 do
-					if_abi win64_a64
-						cmp w9, 92
-						b.ne .check_slash
-						mov w9, '/'
-					.check_slash:
-					elseif_arch aarch64
-					elseif_arch x86
+					if t0:32 == ALT_SEPARATOR then
+						t0:32 = '/'
 					end
 					if t0:32 == '/' then
 						idx = cur

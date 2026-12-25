@@ -26,6 +26,27 @@ if_abi win64_a64
 		clobbers abi.volatile, flags
 		noreturn
 	end
+	contract iat_PeekNamedPipe
+		callback
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+	contract iat_GetTickCount64
+		callback
+		inputs none
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+	contract iat_CancelSynchronousIo
+		callback
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
 	contract iat_GetLastError
 		callback
 		inputs none
@@ -103,8 +124,23 @@ if_abi win64_a64
 		clobbers abi.volatile, flags
 		stack_net 0
 	end
+end
+if_const cli_defined(SAP_WINDOWS_X64)
+	WINDOWS = 1
+elseif_abi win64_a64
+	WINDOWS = 1
+else
+	WINDOWS = 0
+end
+if_const WINDOWS
+	import "std/abi/pe64.asm" as pe
 	dll_import kernel, "KERNEL32.dll"
 		ExitProcess
+		VirtualAlloc
+		VirtualFree
+		GetTickCount64
+		PeekNamedPipe
+		CancelSynchronousIo
 		GetCommandLineW
 		GetACP
 		GetFullPathNameA
@@ -123,7 +159,54 @@ if_abi win64_a64
 	dll_import shell, "SHELL32.dll"
 		CommandLineToArgvW
 	end
-	emit host.header(entry=_start, text_end=sapphire.iat_start, rdata_start=sapphire.iat_start, rdata_end=sapphire.data_start, data_start=sapphire.data_start, data_end=sapphire.file_end, mem_end=sapphire.file_end, import_rva=sapphire.idt_start, import_size=sapphire.idt_end - sapphire.idt_start, iat_rva=sapphire.iat_start, iat_size=sapphire.iat_end - sapphire.iat_start)
+end
+if_const WINDOWS
+	// ---- Windows PE32+ Header (.text/.rdata/.data/.rsrc with UTF-8 activeCodePage manifest) ----
+dos_hdr:
+	word pe.IMAGE_DOS_SIGNATURE
+	fill 58, 0
+	dword pe_hdr
+pe_hdr:
+	dword pe.IMAGE_NT_SIGNATURE
+	word pe.PE_HOST_MACHINE, 4
+	dword 0, 0, 0
+	word pe.IMAGE_OPT_HDR64_SIZE
+	word pe.IMAGE_FILE_EXECUTABLE_IMAGE | pe.IMAGE_FILE_LARGE_ADDRESS_AWARE
+opt_hdr:
+	word pe.IMAGE_NT_OPTIONAL_PE32P
+	byte 14, 0
+	dword sapphire.iat_start - 0x1000, sapphire.file_end - sapphire.iat_start, 0
+	dword _start, 0x1000
+	qword pe.PE_IMAGE_BASE
+	dword 0x1000, pe.PE_FILE_ALIGN
+	word 6, 0, 0, 0, 6, 0
+	dword 0, sapphire.file_end, 0x1000, 0
+	word pe.IMAGE_SUBSYSTEM_WINDOWS_CUI, pe.PE_DLLCHAR_DEFAULT
+	qword 0x200000, 0x40000, 0x100000, 0x1000
+	dword 0, 16
+	dword 0, 0
+	dword sapphire.idt_start, sapphire.idt_end - sapphire.idt_start
+	dword sapphire.rsrc_start, sapphire.rsrc_end - sapphire.rsrc_start
+	fill 9 * 8, 0
+	dword sapphire.iat_start, sapphire.iat_end - sapphire.iat_start
+	fill 3 * 8, 0
+	byte ".text", 0, 0, 0
+	dword sapphire.iat_start - 0x1000, 0x1000, sapphire.iat_start - 0x1000, 0x1000, 0, 0
+	word 0, 0
+	dword pe.SCN_TEXT
+	byte ".rdata", 0, 0
+	dword sapphire.data_start - sapphire.iat_start, sapphire.iat_start, sapphire.data_start - sapphire.iat_start, sapphire.iat_start, 0, 0
+	word 0, 0
+	dword pe.SCN_RDATA
+	byte ".data", 0, 0, 0
+	dword sapphire.rsrc_start - sapphire.data_start, sapphire.data_start, sapphire.rsrc_start - sapphire.data_start, sapphire.data_start, 0, 0
+	word 0, 0
+	dword pe.SCN_DATA
+	byte ".rsrc", 0, 0, 0
+	dword sapphire.rsrc_end - sapphire.rsrc_start, sapphire.rsrc_start, sapphire.file_end - sapphire.rsrc_start, sapphire.rsrc_start, 0, 0
+	word 0, 0
+	dword pe.SCN_RSRC
+	padto 0x1000
 elseif_abi darwin_a64
 	// ---- Mach-O 64-bit ARM64 Executable Header ----
 	ehdr:
@@ -324,6 +407,11 @@ _start:
 		mov x0, 0
 		b sys.exit
 	elseif_arch x86
+		if_const cli_defined(SAP_WINDOWS_X64)
+			and rsp, -16
+			mov edi, sapphire.ARENA_SLAB_INIT
+			call sys.mmap_anon
+		else
 		// Linux x86-64 ABI on entry: [rsp] = argc, [rsp+8] = argv[0], ...
 		mov rbx, qword [rsp]        // rbx = argc
 		lea rbp, [rsp + 8]          // rbp = argv
@@ -340,6 +428,7 @@ _start:
 		syscall
 		cmp rax, -4096
 		ja .oom
+		end
 
 		// Initialize State at base of mmap (pin state = r15)
 		mov r15, rax                // advise:ignore pin-clobber
@@ -361,8 +450,14 @@ _start:
 		call sys.alloc
 		mov qword [r15 + sapphire.ST_TMP_BUF], rax
 
-		mov rdi, rbx
-		mov rsi, rbp
+		if_const cli_defined(SAP_WINDOWS_X64)
+			call wx.arguments
+			mov rdi, rax
+			mov rsi, rdx
+		else
+			mov rdi, rbx
+			mov rsi, rbp
+		end
 		call sapphire.host_main
 		xor edi, edi
 		jmp sys.exit

@@ -1,7 +1,12 @@
-// Sapphire Assembly Toolchain (Linux ELF64 / macOS Mach-O ARM64 / Windows PE32+ ARM64)
+// Sapphire Assembly Toolchain (Linux ELF64 / macOS Mach-O ARM64 / Windows PE32+ ARM64/x64)
 // Supports x86 (16/32/64-bit) and AArch64 following bare-metal-assembly.md
 
-if_abi win64_a64
+// The x64 Windows host uses SysV registers internally, not at the PE boundary.
+if_const cli_defined(SAP_WINDOWS_X64)
+	org 0
+	import "std/os/win32_fs.asm" as hostfs
+	import "std/os/win32_proc.asm" as child
+elseif_abi win64_a64
 	import "std/host_exe.asm" as host
 	org host.ORG_BASE
 elseif_abi darwin_a64
@@ -4312,12 +4317,19 @@ align 4
 include once "sys.asm"
 import "std/os/vm.asm" as vm
 import "std/alloc/growth.asm" as growth
-emit vm.text
+if_const cli_defined(SAP_WINDOWS_X64)
+	emit hostfs.text
+	emit child.text
+else
+	emit vm.text
+end
 if_abi win64_a64
 	import "std/os/fs.asm" as hostfs
 	import "std/os/io.asm" as hostio
+	import "std/os/win32_proc.asm" as child
 	emit hostfs.text
 	emit hostio.text
+	emit child.text
 end
 emit growth.text
 include once "storage.asm"
@@ -4444,34 +4456,80 @@ include once "verify_ct.asm"
 align 4
 include once "export.asm" as export_lib
 
+// PE32+ RT_MANIFEST (type=24, id=1, lang=0x0409) resource directory enabling UTF-8 process ACP
+region _win_utf8_manifest_rsrc(base)
+	// Level 1: Type directory (RT_MANIFEST = 24)
+	dword 0, 0
+	word 0, 0, 0, 1
+	dword 24, 0x80000000 | (_rsrc_l2 - base)
+_rsrc_l2:
+	// Level 2: Name/ID directory (CREATEPROCESS_MANIFEST_RESOURCE_ID = 1)
+	dword 0, 0
+	word 0, 0, 0, 1
+	dword 1, 0x80000000 | (_rsrc_l3 - base)
+_rsrc_l3:
+	// Level 3: Language directory (en-US = 0x0409)
+	dword 0, 0
+	word 0, 0, 0, 1
+	dword 0x0409, _rsrc_data - base
+_rsrc_data:
+	// IMAGE_RESOURCE_DATA_ENTRY (OffsetToData is an RVA)
+	dword _rsrc_xml
+	dword _rsrc_xml_end - _rsrc_xml
+	dword 0, 0
+_rsrc_xml:
+	byte "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+	byte "<assembly manifestVersion=\"1.0\" xmlns=\"urn:schemas-microsoft-com:asm.v1\">\n"
+	byte "<application xmlns=\"urn:schemas-microsoft-com:asm.v3\">\n"
+	byte "<windowsSettings>\n"
+	byte "<activeCodePage xmlns=\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\">UTF-8</activeCodePage>\n"
+	byte "</windowsSettings>\n"
+	byte "</application>\n"
+	byte "</assembly>\n"
+_rsrc_xml_end:
+	align 4
+end
+
 align 8
 if_abi darwin_a64
 	align 0x4000
-elseif_abi win64_a64
-	align host.PAGE_SIZE
+elseif_const spine.WINDOWS
+	align 4096
 iat_start:
-	emit vm.iat
+	if_abi win64_a64
+		emit vm.iat
+		emit hostio.iat
+	end
+	emit child.iat
 	emit hostfs.iat
-	emit hostio.iat
 	emit spine.kernel_iat
 	emit spine.shell_iat
 iat_end:
 idt_start:
-	emit vm.idt
+	if_abi win64_a64
+		emit vm.idt
+		emit hostio.idt
+	end
+	emit child.idt
 	emit hostfs.idt
-	emit hostio.idt
 	emit spine.kernel_idt
 	emit spine.shell_idt
 	fill 20, 0
 idt_end:
-	emit vm.rdata
+	if_abi win64_a64
+		emit vm.rdata
+		emit hostio.rdata
+	end
+	emit child.rdata
 	emit hostfs.rdata
-	emit hostio.rdata
 	emit spine.kernel_rdata
 	emit spine.shell_rdata
-	align host.PAGE_SIZE
+	align 4096
 data_start:
-	qword 0
-	align host.PAGE_SIZE
+	fill 4096, 0
+rsrc_start:
+	emit _win_utf8_manifest_rsrc(base=rsrc_start)
+rsrc_end:
+	align 4096
 end
 file_end:

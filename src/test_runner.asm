@@ -58,7 +58,10 @@ contract run_test_cmd
 	stack_net 0
 end
 
-if_abi sysv_x64
+if_const cli_defined(SAP_WINDOWS_X64)
+	TR_HOST_ABI = sapphire.ABI_WIN64_X64
+	TR_HOST_LINUX = 0
+elseif_abi sysv_x64
 	TR_HOST_ABI   = sapphire.ABI_SYSV_X64
 	TR_HOST_LINUX = 1
 elseif_abi aapcs64
@@ -514,6 +517,63 @@ tr_json_item:
 		ret
 	end
 
+if_const cli_defined(SAP_WINDOWS_X64)
+	alias _test_path = sys.temp_file
+elseif_abi win64_a64
+	alias _test_path = sys.temp_file
+else
+contract _test_path
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+_test_path:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+		let path @ abi.s0, pid @ abi.s1, fi @ abi.s2, ti @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			path = a0
+			pid = a1
+			fi = a2
+			ti = a3
+			// Format unique tmp binary path: /tmp/sapphire_test_<pid>_<fi>_<ti>
+			a0 = path
+			a1 = 0
+			a2 = 255
+			addr.near @a3, tr_s_tmp_pfx
+			invoke sys.buf_append_cstr
+			a1 := r0
+			a0 = path
+			a2 = 255
+			a3 = pid
+			invoke tr_append_u64
+			a1 := r0
+			a0 = path
+			a2 = 255
+			addr.near @a3, tr_s_us
+			invoke sys.buf_append_cstr
+			a1 := r0
+			a0 = path
+			a2 = 255
+			a3 = fi
+			invoke tr_append_u64
+			a1 := r0
+			a0 = path
+			a2 = 255
+			addr.near @a3, tr_s_us
+			invoke sys.buf_append_cstr
+			a1 := r0
+			a0 = path
+			a2 = 255
+			a3 = ti
+			invoke tr_append_u64
+			r0 = 1
+		end
+		ret
+	end
+end
+
 // run_test_cmd(arg0=CliCfg*) -> ret0=exit_code (0 iff failed==0)
 run_test_cmd:
 	do
@@ -710,48 +770,15 @@ run_test_cmd:
 						continue
 					end
 
-					if_abi win64_a64
-						add x0, sp, frame.tmp_path
-						bl sys.temp_file
-						cbnz w0, .have_path
-						mov x0, -1
-						b .temp_failed
-					elseif_arch aarch64
-					elseif_arch x86
-					end
-					// Format unique tmp binary path: /tmp/sapphire_test_<pid>_<fi>_<ti>
 					addr_stack @a0, frame.tmp_path
-					a1 = 0
-					a2 = 255
-					addr.near @a3, tr_s_tmp_pfx
-					invoke sys.buf_append_cstr
-					a1 := r0
-					addr_stack @a0, frame.tmp_path
-					a2 = 255
-					a3 = pid
-					invoke tr_append_u64
-					a1 := r0
-					addr_stack @a0, frame.tmp_path
-					a2 = 255
-					addr.near @a3, tr_s_us
-					invoke sys.buf_append_cstr
-					a1 := r0
-					addr_stack @a0, frame.tmp_path
-					a2 = 255
-					a3 = fi
-					invoke tr_append_u64
-					a1 := r0
-					addr_stack @a0, frame.tmp_path
-					a2 = 255
-					addr.near @a3, tr_s_us
-					invoke sys.buf_append_cstr
-					a1 := r0
-					addr_stack @a0, frame.tmp_path
-					a2 = 255
+					a1 = pid
+					a2 = fi
 					a3 = ti
-					invoke tr_append_u64
-
-				.have_path:
+					invoke _test_path
+					if r0 == 0 then
+						r0 = -1
+						goto .temp_failed
+					end
 					// 1. Build: <self_exe> build --target <tname> [--sign-macho] <cur_file> -o <tmp_path>
 					addr_stack @a1, frame.argv_b
 					mem64[a1 + 0] = self_exe
