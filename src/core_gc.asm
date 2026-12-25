@@ -941,7 +941,7 @@ partition_stream:
 						end
 						// Cross-region/cross-module nested emit inside an imported facade region
 						// (e.g. std/host_exe.asm: `_start: emit elf_exe.start_main(...)`, #252):
-						// spliced inner labels inherit outer SM_REG_IDX via core_decl.emit_region_into_current.
+						// spliced inner regions share the outer GC owner.
 						a0 = stmt_p
 						invoke chunk_falls_through
 						if r0 ~= 0 then
@@ -1049,7 +1049,15 @@ chunk_owner_reg:
 						invoke core.sym_ptr
 						t0 = mem64[r0 + sapphire.SM_REG_IDX]
 						if t0 >=s 0 then
-							r0 = t0
+							cur_i = t0
+							a0 = t0
+							invoke core.reg_ptr
+							t0 = mem64[r0 + sapphire.RG_GC_OWNER]
+							r0 = cur_i
+							if t0 ~= 0 then
+								r0 = t0
+								r0 -= 1
+							end
 							goto .ret
 						end
 					end

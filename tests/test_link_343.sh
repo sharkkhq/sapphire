@@ -68,8 +68,7 @@ for tgt in sysv_x64 aapcs64; do
 	(cd "$D2" && "$SAPPHIRE" build --target "$tgt" main.asm -o "out_${tgt}.bin" --link-report "rep_${tgt}.txt")
 	(cd "$D2" && "$SAPPHIRE" build --target "$tgt" --prune main.asm -o "out_${tgt}_p.bin" --link-report "repp_${tgt}.txt")
 	for rep in "$D2/rep_${tgt}.txt" "$D2/repp_${tgt}.txt"; do
-		grep -Fq "region spk.text owner=spk (" "$rep" || fail "$tgt: spk report missing explicit spk.text owner"
-		grep -Eq 'region spk\.text .* status=explicit' "$rep" || fail "$tgt: spk.text not reported explicit"
+		grep -Eq 'region spk\.decode owner=spk .* status=explicit' "$rep" || fail "$tgt: nested spk.decode not reported explicit"
 		grep -Eq 'region crc32c\.text owner=crc32c \([^)]*crc32c\.asm\) section=text status=planned' "$rep" || \
 			fail "$tgt: spk report missing planned crc32c dependency"
 		grep -Eq 'region xxh\.rodata owner=xxh \([^)]*xxhash\.asm\) section=rodata status=planned' "$rep" || \
@@ -144,6 +143,19 @@ for tgt in sysv_x64 aapcs64; do
 	hex="$(hex_of "$D3/out_${tgt}.bin")"
 	[ "$(count_hex "$hex" 'efcdab8967452301')" -eq 1 ] || \
 		fail "$tgt: nested shared table emitted more than once"
+done
+cat > "$D3/child.asm" <<'ASM'
+import "parent.asm" as q
+import "nest.asm" as n
+emit q.text
+link n.child_fn as image
+emit image.text
+emit image.rodata
+ASM
+for tgt in sysv_x64 aapcs64; do
+	(cd "$D3" && "$SAPPHIRE" build -t "$tgt" --prune child.asm -o child.bin --link-report child.txt)
+	grep -Fq 'path=root child_fn -> n.text -> n.rodata' "$D3/child.txt" || fail "$tgt: nested root lost its defining owner"
+	if grep -Fq 'region q.text' "$D3/child.txt"; then fail "$tgt: nested root pulled in its wrapper"; fi
 done
 pass "nested emits under a manual region traverse their dependencies without duplicate placement"
 

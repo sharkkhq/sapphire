@@ -3958,10 +3958,17 @@ emit_region_into_current:
 				invoke core.reg_ptr
 				t0 = mem64[r0 + sapphire.RG_EMITTED]
 				if t0 == 0 then
-					invoke core.cur_stmt_count
-					mem64[stack + frame.new_idx] = r0
-					a0 = mem64[stack + frame.sym_idx]
-					invoke core.reg_ptr
+					// Only GC needs the enclosing owner (#252). Keep symbol
+					// ownership intact for links rooted at the child itself.
+					t0 = mem64[state + sapphire.ST_ACT_REG]
+					if t0 <s 0 then
+						t0 = mem64[reg + sapphire.RG_GC_OWNER]
+						if t0 == 0 then
+							t0 = mem64[stack + frame.rid]
+							t0 += 1
+						end
+						mem64[r0 + sapphire.RG_GC_OWNER] = t0
+					end
 					a3 = mem64[r0 + sapphire.RG_NAME]
 					a0 = debug_info.EXP_REGION_EMIT
 					a1 = mem64[src + sapphire.SN_FILE]
@@ -3973,42 +3980,6 @@ emit_region_into_current:
 					invoke emit_region_into_current
 					a0 = mem64[stack + frame.dst_st]
 					invoke debug_info.pop_exp
-					// Propagate enclosing region id onto nested-emitted labels in flat stream (#252)
-					t0 = mem64[state + sapphire.ST_ACT_REG]
-					if t0 <s 0 then
-						invoke core.cur_stmt_count
-						mem64[stack + frame.dst_st] = r0    // child_end
-						a1 = mem64[stack + frame.new_idx]   // child_i
-						while a1 <s r0 do
-							t0 = sapphire.SN_SIZE
-							a2 = a1
-							a2 *= t0
-							t0 = mem64[state + sapphire.ST_STMTS]
-							a2 += t0
-							t0:32 = mem32[a2 + sapphire.SN_KIND]
-							if t0 == 0 then
-								a0 = mem64[a2 + sapphire.SN_ARG1]
-								if a0 >=s 0 then
-									mem64[stack + frame.new_idx] = a1
-									invoke core.sym_ptr
-									t1 = mem64[stack + frame.rid]
-									mem64[r0 + sapphire.SM_REG_IDX] = t1
-									a1 = mem64[stack + frame.new_idx]
-								end
-							elseif t0 == sapphire.STMT_ANCHOR then
-								a0 = mem64[a2 + sapphire.SN_ARG1]
-								if a0 >=s 0 then
-									mem64[stack + frame.new_idx] = a1
-									invoke core.sym_ptr
-									t1 = mem64[stack + frame.rid]
-									mem64[r0 + sapphire.SM_REG_IDX] = t1
-									a1 = mem64[stack + frame.new_idx]
-								end
-							end
-							a1 += 1
-							r0 = mem64[stack + frame.dst_st]
-						end
-					end
 				end
 				invoke core.cur_stmt_count
 				t0 = mem64[stack + frame.edge]
