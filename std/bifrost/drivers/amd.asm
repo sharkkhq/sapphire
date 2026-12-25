@@ -115,6 +115,7 @@ if_abi linux
 		uses_constants: u32
 		raster: u32
 		dual_source: u8
+		cs_flags: u8
 	end
 	assert AmdPipe.SIZE == 240
 	assert AmdPipe.fs_va == 88
@@ -336,7 +337,7 @@ if_abi linux
 	end
 
 	contract _amd_lower_ir
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 4096
@@ -2431,7 +2432,7 @@ if_abi linux
 			mem32[out + bt.Caps.vendor_id] = t0:32
 			t0:32 = mem32[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.device_id]
 			mem32[out + bt.Caps.device_id] = t0:32
-			movi @t0, xport.AMD_FLAGS | bt.CAP_DUAL_SOURCE_BLEND | bt.CAP_MRT8
+			movi @t0, xport.AMD_FLAGS | bt.CAP_DUAL_SOURCE_BLEND | bt.CAP_MRT8 | bt.CAP_WAVE64
 			r0:32 = mem32[t1 + AmdState.adapter_flags]
 			t0:32 |= r0:32
 			mem32[out + bt.Caps.flags] = t0:32
@@ -3377,15 +3378,15 @@ if_abi linux
 			ret
 		end
 
-	// _amd_lower_ir(prog: arg0, gfx_major: arg1, stage: arg2, out_prog: arg3) -> Status
+	// _amd_lower_ir(prog: arg0, gfx_major: arg1, stage: arg2, out_prog: arg3, compute_flags: arg4) -> Status
 	// Lowers portable ProgramKind.SHADER_IR on-device into a 64 KiB vm.alloc_rw scratch buffer.
 	// Caller MUST vm.free(out_prog.code_ptr, 65536) after uploading into GPU shader_arena.
 	_amd_lower_ir:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let prog @ abi.s0, gmajor @ abi.s1, stage @ abi.s2, out @ abi.s3, scr @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact, compute_flags: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -3398,6 +3399,13 @@ if_abi linux
 				gmajor:32 = a1:32
 				stage:32 = a2:32
 				out := a3
+				if a4:32 == bt.COMPUTE_FLAG_WAVE64 then
+					if gmajor:32 ~= rdna.RDNA_GEN_2 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
+				mem32[stack + frame.compute_flags] = a4:32
 				t0 = mem64[prog + bt.Program.code_ptr]
 				t1 = mem64[prog + bt.Program.code_bytes]
 				if t0 == 0 then
@@ -3451,7 +3459,10 @@ if_abi linux
 				a1 := scr
 				movi @a2, 65536 >> 2
 				addr_stack @a3, frame.art
-				if gmajor:32 >=u 11 then
+				t0:32 = mem32[stack + frame.compute_flags]
+				if t0:32 == bt.COMPUTE_FLAG_WAVE64 then
+					invoke rdna.lower_wave64
+				elseif gmajor:32 >=u 11 then
 					invoke rdna.lower_rdna3
 				else
 					invoke rdna.lower
@@ -3503,7 +3514,7 @@ if_abi linux
 
 	new_compute:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sd: gt.GpuShaderDesc, low_prog: bt.Program, low_scr: u64, ret_v: i64), align 16
@@ -3532,6 +3543,11 @@ if_abi linux
 				t0:32 = mem32[dev + bt.Device.lost]
 				if t0:32 ~= 0 then
 					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.ComputeDesc.flags]
+				if t0:32 >u bt.COMPUTE_FLAG_WAVE64 then
+					r0 = bt.Status.INVALID
 					goto .done
 				end
 				t0:32 = mem32[st + AmdState.pipe_next]
@@ -3577,6 +3593,7 @@ if_abi linux
 					a1:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
 					a2 = shir.SH_STAGE_COMPUTE
 					addr_stack @a3, frame.low_prog
+					a4:32 = mem32[desc + bt.ComputeDesc.flags]
 					invoke _amd_lower_ir
 					if r0 ~= bt.Status.OK then
 						goto .done
@@ -3624,6 +3641,11 @@ if_abi linux
 				end
 				t0 = PIPE_COMPUTE
 				mem32[ap + AmdPipe.kind] = t0:32
+				t0:32 = mem32[desc + bt.ComputeDesc.flags]
+				if t0:32 == bt.COMPUTE_FLAG_WAVE64 then
+					t0 = acs.AMD_CS_FLAG_WAVE64
+				end
+				mem8[ap + AmdPipe.cs_flags] = t0:32
 
 				a0 := st
 				a1 = bt.ResKind.PIPELINE
@@ -4029,6 +4051,7 @@ if_abi linux
 					a1:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
 					a2 = shir.SH_STAGE_VERTEX
 					addr_stack @a3, frame.vs_low
+					a4 = 0
 					invoke _amd_lower_ir
 					if r0 ~= bt.Status.OK then
 						goto .done
@@ -4070,6 +4093,7 @@ if_abi linux
 					a1:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
 					a2 = shir.SH_STAGE_FRAGMENT
 					addr_stack @a3, frame.fs_low
+					a4 = 0
 					invoke _amd_lower_ir
 					if r0 ~= bt.Status.OK then
 						goto .done
@@ -5957,6 +5981,8 @@ if_abi linux
 				a1 = gt.GpuDispatch.SIZE
 				invoke core._zero
 				mem64[stack + frame.gd + gt.GpuDispatch.pipeline_ptr] = ap
+				t0:32 = mem8[ap + AmdPipe.cs_flags]
+				mem32[stack + frame.gd + gt.GpuDispatch.flags] = t0:32
 				t0 = mem64[desc + bt.Dispatch.buf_va + 0]
 				mem64[stack + frame.gd + gt.GpuDispatch.buf_va + 0] = t0
 				mem64[st + AmdState.cs_buf_va + 0] = t0
@@ -6174,10 +6200,13 @@ if_abi linux
 
 				// 3. COMPUTE_PGM_RSRC1 & COMPUTE_PGM_RSRC2
 				t0:32 = mem32[ap + AmdPipe.gpipe + gt.GpuPipeline.full_regs]
-				t0:32 += 7
-				t0:32 >>= 3
 				t0:32 -= 1
-				t0:32 &= 0x3f
+				t1:32 = mem8[ap + AmdPipe.cs_flags]
+				if t1:32 == acs.AMD_CS_FLAG_WAVE64 then
+					t0:32 >>= 2
+				else
+					t0:32 >>= 3
+				end
 				movi @t1, (0xc0 << ag10r.COMPUTE_PGM_RSRC1_FLOAT_MODE_SHIFT) | ag10r.COMPUTE_PGM_RSRC1_WGP_MODE_MASK | ag10r.COMPUTE_PGM_RSRC1_MEM_ORDERED_MASK | ag10r.COMPUTE_PGM_RSRC1_FWD_PROGRESS_MASK
 				t0:32 |= t1:32
 				addr_stack @a2, frame.regs
@@ -6256,8 +6285,8 @@ if_abi linux
 					goto .ovf_rb
 				end
 
-				// 7. 7-dw GFX sequence: PKT3_SET_BASE(1, va) + PKT3_DISPATCH_INDIRECT(1, 0, 0x8005)
-				// (Rewritten in-place to MEC-native PKT3_DISPATCH_INDIRECT(2, va_lo, va_hi, 0x8005) + PKT3_NOP(1) on Queue.COMPUTE submit!)
+				// 7. 7-dw GFX sequence: PKT3_SET_BASE(1, va) + PKT3_DISPATCH_INDIRECT(1, 0, initiator)
+				// (Rewritten in-place to MEC-native PKT3_DISPATCH_INDIRECT(2, va_lo, va_hi, initiator) + PKT3_NOP(1) on Queue.COMPUTE submit!)
 				t0 = mem64[stack + frame.s + apm4.AmdPm4Stream.dwords]
 				t1 = t0
 				t1 += 7
@@ -6281,7 +6310,11 @@ if_abi linux
 				mem32[a2 + 16] = a3:32
 				a3 = 0
 				mem32[a2 + 20] = a3:32
-				movi @a3, ag10r.COMPUTE_DISPATCH_INITIATOR_COMPUTE_SHADER_EN_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_FORCE_START_AT_000_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_CS_W32_EN_MASK
+				movi @a3, ag10r.COMPUTE_DISPATCH_INITIATOR_COMPUTE_SHADER_EN_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_FORCE_START_AT_000_MASK
+				t0:32 = mem8[ap + AmdPipe.cs_flags]
+				if t0:32 == 0 then
+					a3:32 |= ag10r.COMPUTE_DISPATCH_INITIATOR_CS_W32_EN_MASK
+				end
 				mem32[a2 + 24] = a3:32
 				mem64[stack + frame.s + apm4.AmdPm4Stream.dwords] = t1
 

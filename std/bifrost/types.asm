@@ -596,6 +596,7 @@ enum CapFlags
 	SAMPLER_STATE = 33554432
 	DUAL_SOURCE_BLEND = 67108864
 	MRT8 = 134217728
+	WAVE64 = 268435456
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -621,6 +622,7 @@ CAP_RASTER_MODES = 16777216
 CAP_SAMPLER_STATE = 33554432
 CAP_DUAL_SOURCE_BLEND = 67108864
 CAP_MRT8 = 134217728
+CAP_WAVE64 = 268435456
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1
@@ -892,7 +894,8 @@ struct ProgramEntry, layout=c
 end
 assert ProgramEntry.SIZE == 72
 
-// Compute pipeline descriptor (72 bytes)
+// Compute pipeline descriptor (72 bytes). Zero selects the device default.
+COMPUTE_FLAG_WAVE64 = 1 // Requires CAP_WAVE64 and matching wave mode for native code.
 struct ComputeDesc, layout=c
 	prog: Program
 	flags: u32

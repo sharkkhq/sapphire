@@ -398,6 +398,18 @@ Times are medians except p95. Hardware PCF and gather plus averaging differed by
 | RX 6700 XT | 63.14 us | 118.12 us (1.90x) | 40.09 us | 40.41 us (1.03x) |
 | Radeon 610M | 126.02 us | 272.02 us (2.15x) | 57.73 us | 68.95 us (1.18x) |
 
+## Wave64 compute and subgroups on GFX10.3
+
+- `COMPUTE_FLAG_WAVE64` (`1`) and `CAP_WAVE64` (`1 << 28`) enable native RDNA 2 Wave64 compute dispatch (`COMPUTE_DISPATCH_INITIATOR.CS_W32_EN = 0`, 4-VGPR granularity in `COMPUTE_PGM_RSRC1.VGPRS`) across direct and indirect dispatch (`std/gpu/amd/compute.asm`, `std/bifrost/drivers/amd.asm`).
+- `rdna.lower_wave64` (`RDNA_GEN_FLG_WAVE64` / `RDNA_OUT_FLG_WAVE64`) lowers 64-bit EXEC control flow (`s_and_saveexec_b64`, `s_andn2_b64`, `s_or_b64`, `s_mov_b64`), 64-bit `ATOMIC_ADD_F32` CAS loops, `subgroup_count` (`s_bcnt1_i32_b64`), `subgroup_exclusive_count` (`v_mbcnt_lo` + `v_mbcnt_hi`), `subgroup_broadcast_first`, `subgroup_ballot`, and full 64-lane cross-half-wave `subgroup_shuffle` via a zero-LDS `v_readfirstlane_b32` + `v_readlane_b32` waterfall (since GFX10.3 `ds_bpermute_b32` is 32-lane per half-wave in Wave64).
+
+`bash tests/test_amd_wave64.sh --run --all-gpus` passed 64x64 lanes (5 bit-exact results/lane) on both GPUs (65,536-element benchmark, 31 paired rounds, median submit-to-fence):
+
+| GPU | Wave32 | Wave64 | Paired speedup |
+|---|---:|---:|---:|
+| RX 6700 XT | 64.54 us | 64.66 us | 1.00x |
+| Radeon 610M | 32.80 us | 24.31 us | 1.25x |
+
 ## Reproducing the evidence
 
 - `lspci -nnk`, `ls -l /dev/dri/by-path`, `rocminfo`; read `mem_info_{vram,vis_vram,gtt}_total` and `ip_discovery/die/0/{GC,SDMA*,UVD,DMU}/*/{major,minor,revision}` under each `/sys/class/drm/cardN/device`. Check connector `status` separately.

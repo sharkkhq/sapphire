@@ -900,6 +900,12 @@ contract cb_gpu_1
 								r0 = bt.Status.INVALID
 								goto .done
 							end
+							t0:32 = mem32[desc + bt.ComputeDesc.flags]
+							t0:32 &= bt.COMPUTE_FLAG_WAVE64
+							if t0:32 ~= 0 then
+								r0 = bt.Status.UNSUPPORTED
+								goto .done
+							end
 							t0:32 = mem32[st + BridgeState.pipe_next]
 							t1:32 = mem32[st + BridgeState.pipe_cap]
 							if t0:32 >=u t1:32 then

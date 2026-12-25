@@ -2500,6 +2500,12 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[a1 + bt.ComputeDesc.flags]
+				t0:32 &= bt.COMPUTE_FLAG_WAVE64
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
 				t0:32 = mem32[a0 + bt.Device.lost]
 				if t0:32 ~= 0 then
 					r0 = bt.Status.LOST

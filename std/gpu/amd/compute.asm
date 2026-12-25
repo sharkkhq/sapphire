@@ -9,6 +9,11 @@ import "pm4_regs.asm" as apm4r
 import "gfx10_regs.asm" as ag10r
 import "pm4.asm" as apm4
 
+// Dispatch flags for emit_dispatch_flags
+AMD_CS_FLAG_NO_FLUSH = 1        // skip post-dispatch barrier
+AMD_CS_FLAG_L1_ONLY  = 2        // GLV+GL1 inv only (keep GL2 hot)
+AMD_CS_FLAG_WAVE64   = 4        // RDNA2 Wave64 dispatch (4-VGPR granularity, CS_W32_EN=0)
+
 // Caller-owned AMD RDNA 2/3 Wave32 compute dispatch descriptor (104 bytes)
 struct AmdCsDispatchDesc
 	shader_gpu_va: u64          // +0   256B-aligned RDNA2/3 code GPU VA
@@ -427,7 +432,7 @@ else
 		end
 
 	// emit_dispatch_flags(arg0=AmdPm4Stream*, arg1=AmdCsDispatchDesc*, arg2=flags) -> ret0=1 ok / 0 fail
-	// flags: bit0=NO_FLUSH (skip barrier), bit1=L1_ONLY (GLV+GL1 inv, keep L2 hot), 0=full GL2 WB+INV.
+	// flags: bit0=NO_FLUSH (skip barrier), bit1=L1_ONLY (GLV+GL1 inv, keep L2 hot), bit2=WAVE64 (4-VGPR gran, CS_W32_EN=0).
 	emit_dispatch_flags:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -534,10 +539,23 @@ else
 
 				// 3. COMPUTE_PGM_RSRC1 & COMPUTE_PGM_RSRC2
 				t0:32 = mem32[desc + AmdCsDispatchDesc.vgprs]
-				t0:32 += 7
-				t0:32 >>= 3
-				t0:32 -= 1
-				t0:32 &= 0x3f
+				t1:32 = flg:32
+				t1:32 &= AMD_CS_FLAG_WAVE64
+				if t1:32 ~= 0 then
+					// Wave64: 4-VGPR granularity ((vgprs + 3) >> 2) - 1, clamped 0..63
+					t0:32 += 3
+					t0:32 >>= 2
+					t0:32 -= 1
+					if t0:32 >u 63 then
+						t0:32 = 63
+					end
+				else
+					// Wave32: 8-VGPR granularity ((vgprs + 7) >> 3) - 1
+					t0:32 += 7
+					t0:32 >>= 3
+					t0:32 -= 1
+					t0:32 &= 0x3f
+				end
 				movi @t1:32, (0xc0 << ag10r.COMPUTE_PGM_RSRC1_FLOAT_MODE_SHIFT) | ag10r.COMPUTE_PGM_RSRC1_WGP_MODE_MASK | ag10r.COMPUTE_PGM_RSRC1_MEM_ORDERED_MASK | ag10r.COMPUTE_PGM_RSRC1_FWD_PROGRESS_MASK
 				t0:32 |= t1:32
 				addr_stack @a2, frame.regs
@@ -619,12 +637,18 @@ else
 					goto .fail_rb
 				end
 
-				// 7. PKT3_DISPATCH_DIRECT (Wave32: COMPUTE_SHADER_EN | FORCE_START_AT_000 | CS_W32_EN = 0x8005)
+				// 7. PKT3_DISPATCH_DIRECT (Wave32: 0x8005 with CS_W32_EN; Wave64: 0x0005 without CS_W32_EN)
 				a0 = st
 				a1:32 = mem32[desc + AmdCsDispatchDesc.grid_x]
 				a2:32 = mem32[desc + AmdCsDispatchDesc.grid_y]
 				a3:32 = mem32[desc + AmdCsDispatchDesc.grid_z]
-				movi @a4:32, ag10r.COMPUTE_DISPATCH_INITIATOR_COMPUTE_SHADER_EN_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_FORCE_START_AT_000_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_CS_W32_EN_MASK
+				t0:32 = flg:32
+				t0:32 &= AMD_CS_FLAG_WAVE64
+				if t0:32 ~= 0 then
+					movi @a4:32, ag10r.COMPUTE_DISPATCH_INITIATOR_COMPUTE_SHADER_EN_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_FORCE_START_AT_000_MASK
+				else
+					movi @a4:32, ag10r.COMPUTE_DISPATCH_INITIATOR_COMPUTE_SHADER_EN_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_FORCE_START_AT_000_MASK | ag10r.COMPUTE_DISPATCH_INITIATOR_CS_W32_EN_MASK
+				end
 				invoke _pm4_dispatch_direct
 				if res == 0 then
 					goto .fail_rb
