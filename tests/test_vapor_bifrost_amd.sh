@@ -362,7 +362,8 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		local expected = packed + (signed_sum as u32) + weighted
 		if (red & 1) ~= 0 then
 			local first = ((red & 248) + 1) | ((green & 252) << 8)
-			expected = expected ^ 0x88888888 ^ (first << 2)
+			local peer = (red ^ 6) | ((green ^ 3) << 8)
+			expected = expected ^ 0x88888888 ^ (first << 2) ^ (peer << 2)
 		end
 		if pixels[i] ~= expected then return 6 end
 	end
@@ -990,6 +991,14 @@ shader compute xor_cs, local=(8, 8, 1)
 		v11 = subgroup_broadcast_first(off)
 		px = px ^ v10
 		px = px ^ v11
+		// Reverse rows and odd columns, retaining high bits to test lane wrapping.
+		v10 = gy << 3
+		v11 = gx & 7
+		v10 = v10 | v11
+		v8 = 30
+		v10 = v10 ^ v8
+		v10 = subgroup_shuffle(off, v10)
+		px = px ^ v10
 	end
 	store32 fb[off], px
 	end_shader
