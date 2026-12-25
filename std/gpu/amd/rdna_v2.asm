@@ -144,6 +144,10 @@ struct RdnaV2Ctx, layout=c
 	local_x:  u32               // +60: workgroup local_x
 end
 assert RdnaV2Ctx.SIZE == 64
+// Shared wave.encode output prefix.
+assert RdnaV2Ctx.out_base == 0
+assert RdnaV2Ctx.out_cnt == 8
+assert RdnaV2Ctx.out_cap == 16
 
 
 if_abi none
@@ -2348,22 +2352,11 @@ else
 						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
 						a2:32 = vd:32
 						invoke _v2_store_dst
-					elseif t0:32 == shir.SH_OP_SUBGROUP_ADD then
-						goto .v2_subgroup
-					elseif t0:32 == shir.SH_OP_SUBGROUP_INCLUSIVE_ADD then
-						goto .v2_subgroup
-					elseif t0:32 == shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD then
-						goto .v2_subgroup
-					elseif t0:32 == shir.SH_OP_SUBGROUP_BALLOT then
-						goto .v2_subgroup
-					elseif t0:32 == shir.SH_OP_SUBGROUP_SHUFFLE then
-						goto .v2_subgroup
-					elseif t0:32 == shir.SH_OP_SUBGROUP_COUNT then
-						goto .v2_subgroup
-					elseif t0:32 == shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
-						goto .v2_subgroup
-					elseif t0:32 == shir.SH_OP_SUBGROUP_BROADCAST_FIRST then
-						.v2_subgroup:
+					elseif t0:32 >=u shir.SH_OP_SUBGROUP_BALLOT then
+						if t0:32 >u shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD then
+							res = -3
+							goto .v2_done
+						end
 						t1:32 = mem32[ctx_p + RdnaV2Ctx.stage]
 						if t1:32 ~= shir.SH_STAGE_COMPUTE then
 							res = -3
@@ -2409,20 +2402,12 @@ else
 							a1:32 |= vs0:32
 							a2:32 = vs1:32
 							a2:32 += 1
-							t0 = mem64[ctx_p + RdnaV2Ctx.out_cnt]
-							t1 = mem64[ctx_p + RdnaV2Ctx.out_cap]
-							t1 -= t0
-							if t1 <u 18 then
+							a0 := ctx_p
+							invoke wave.encode
+							if res == 0 then
 								res = -2
 								goto .v2_done
 							end
-							a0 = mem64[ctx_p + RdnaV2Ctx.out_base]
-							t1 = t0
-							t1 <<= 2
-							a0 += t1
-							t0 += 18
-							mem64[ctx_p + RdnaV2Ctx.out_cnt] = t0
-							invoke wave.encode
 							goto .v2_subgroup_store
 						end
 						if t0:32 == shir.SH_OP_SUBGROUP_SHUFFLE then

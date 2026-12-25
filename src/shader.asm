@@ -3941,15 +3941,16 @@ parse_decl:
 			t1 = mem64[sv4 + 16]                     // arity (1, 2, or 3)
 			mem64[stack + frame.tmp1] = t0
 			mem64[stack + frame.tmp2] = t1
-			match t0
-				when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_SHUFFLE, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD then
-					t1 = mem64[stack + frame.stage]
-					if t1 ~= shir.SH_STAGE_COMPUTE then
-						goto .pd_line_err
+			if t0 >=u shir.SH_OP_DOT4_I8 then
+				if t0 <=u shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD then
+					if t0 >=u shir.SH_OP_SUBGROUP_BALLOT then
+						t1 = mem64[stack + frame.stage]
+						if t1 ~= shir.SH_STAGE_COMPUTE then
+							goto .pd_line_err
+						end
 					end
 					mem64[stack + frame.rdna2_only] = t0
-				when shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8 then
-					mem64[stack + frame.rdna2_only] = t0
+				end
 			end
 			// Consume fn and '('
 			a1 = mem64[pos_p]
@@ -6799,6 +6800,9 @@ sh_s_exclusive_count: byte "subgroup_exclusive_count", 0
 sh_s_add: byte "subgroup_add", 0
 sh_s_inclusive_add: byte "subgroup_inclusive_add", 0
 sh_s_exclusive_add: byte "subgroup_exclusive_add", 0
+sh_s_subgroup_fadd: byte "subgroup_fadd", 0
+sh_s_subgroup_inclusive_fadd: byte "subgroup_inclusive_fadd", 0
+sh_s_subgroup_exclusive_fadd: byte "subgroup_exclusive_fadd", 0
 sh_s_shuffle: byte "subgroup_shuffle", 0
 sh_s_dot4_i8:    byte "dot4_i8", 0
 sh_s_dot4_u8:    byte "dot4_u8", 0
@@ -6890,6 +6894,7 @@ align 8
 sh_res_tbl:
 	qword sh_s_count - sh_res_tbl, sh_s_exclusive_count - sh_res_tbl
 	qword sh_s_add - sh_res_tbl, sh_s_inclusive_add - sh_res_tbl, sh_s_exclusive_add - sh_res_tbl
+	qword sh_s_subgroup_fadd - sh_res_tbl, sh_s_subgroup_inclusive_fadd - sh_res_tbl, sh_s_subgroup_exclusive_fadd - sh_res_tbl
 	qword sh_s_ballot - sh_res_tbl, sh_s_broadcast_first - sh_res_tbl, sh_s_shuffle - sh_res_tbl
 	qword sh_s_dot4_i8 - sh_res_tbl, sh_s_dot4_u8 - sh_res_tbl
 	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_prim_id - sh_res_tbl
@@ -6916,6 +6921,9 @@ sh_builtin_tbl:
 	qword sh_s_add - sh_builtin_tbl, shir.SH_OP_SUBGROUP_ADD, 1
 	qword sh_s_inclusive_add - sh_builtin_tbl, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, 1
 	qword sh_s_exclusive_add - sh_builtin_tbl, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD, 1
+	qword sh_s_subgroup_fadd - sh_builtin_tbl, shir.SH_OP_SUBGROUP_FADD, 1
+	qword sh_s_subgroup_inclusive_fadd - sh_builtin_tbl, shir.SH_OP_SUBGROUP_INCLUSIVE_FADD, 1
+	qword sh_s_subgroup_exclusive_fadd - sh_builtin_tbl, shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD, 1
 	qword sh_s_ballot - sh_builtin_tbl, shir.SH_OP_SUBGROUP_BALLOT, 1
 	qword sh_s_broadcast_first - sh_builtin_tbl, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, 1
 	qword sh_s_shuffle - sh_builtin_tbl, shir.SH_OP_SUBGROUP_SHUFFLE, 2
