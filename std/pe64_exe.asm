@@ -11,7 +11,7 @@ import "abi/pe64.asm" as pe
 // Parameterized, deterministic 3-section (.text/.rdata/.data) PE32+ EXE header.
 // Backwards-compatible with all existing callers; optional export/exception/reloc directories
 // and dll_chars may be supplied via named arguments.
-region headers(machine, entry, text_start, text_end, rdata_start, rdata_end, data_start, data_vsize, import_rva, import_size, iat_rva, iat_size, image_base=pe.PE_IMAGE_BASE, subsystem=pe.IMAGE_SUBSYSTEM_WINDOWS_CUI, file_align=pe.PE_FILE_ALIGN, stack_reserve=0x200000, stack_commit=0x40000, heap_reserve=0x100000, heap_commit=0x1000, data_raw_size=file_align, characteristics=pe.IMAGE_FILE_EXECUTABLE_IMAGE | pe.IMAGE_FILE_LARGE_ADDRESS_AWARE, export_rva=0, export_size=0, except_rva=0, except_size=0, reloc_rva=0, reloc_size=0, dll_chars=pe.PE_DLLCHAR_DEFAULT)
+region headers(machine, entry, text_start, text_end, rdata_start, rdata_end, data_start, data_vsize, import_rva, import_size, iat_rva, iat_size, image_base=pe.PE_IMAGE_BASE, subsystem=pe.IMAGE_SUBSYSTEM_WINDOWS_CUI, file_align=pe.PE_FILE_ALIGN, stack_reserve=0x200000, stack_commit=0x40000, heap_reserve=0x100000, heap_commit=0x1000, data_raw_size=file_align, characteristics=pe.IMAGE_FILE_EXECUTABLE_IMAGE | pe.IMAGE_FILE_LARGE_ADDRESS_AWARE, export_rva=0, export_size=0, except_rva=0, except_size=0, reloc_rva=0, reloc_size=0, dll_chars=pe.PE_DLLCHAR_DEFAULT, resource_rva=0, resource_size=0)
 
 dos_hdr:
 	word pe.IMAGE_DOS_SIGNATURE
@@ -37,7 +37,7 @@ opt_hdr:
 	dword 0, 16
 	dword export_rva, export_size
 	dword import_rva, import_size
-	dword 0, 0
+	dword resource_rva, resource_size
 	dword except_rva, except_size
 	dword 0, 0
 	dword reloc_rva, reloc_size
