@@ -184,7 +184,11 @@ SH_OP_SUBGROUP_BROADCAST_FIRST = 95 // dst = raw src0 bits of the lowest active 
 SH_OP_SUBGROUP_SHUFFLE = 96 // dst = src0 bits of lane (src1 & 31); inactive source undefined
 SH_OP_SUBGROUP_COUNT = 97 // count active lanes with nonzero src0
 SH_OP_SUBGROUP_EXCLUSIVE_COUNT = 98 // same count restricted to lower lane IDs
-SH_OP_COUNT = 99
+SH_OP_SUBGROUP_ADD = 99 // dst = wrapping u32 sum of src0 over all active lanes
+SH_OP_SUBGROUP_INCLUSIVE_ADD = 100 // dst = wrapping u32 sum of src0 over active lanes with lane_id <= own lane
+SH_OP_SUBGROUP_EXCLUSIVE_ADD = 101 // dst = wrapping u32 sum of src0 over active lanes with lane_id < own lane
+SH_OP_COUNT = 102
+assert SH_OP_COUNT == SH_OP_SUBGROUP_EXCLUSIVE_ADD + 1
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -507,6 +511,33 @@ else
 
 		// hydro: function subgroup_count(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
 		contract subgroup_count
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_add(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_add
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_inclusive_add(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_inclusive_add
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_exclusive_add(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_exclusive_add
 			inputs abi.arg0, abi.arg1, abi.arg2
 			outputs abi.ret0
 			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -893,7 +924,7 @@ else
 				end
 				tmp:32 = op_v:32
 				match tmp
-					when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE, SH_OP_SUBGROUP_COUNT, SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+					when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE, SH_OP_SUBGROUP_COUNT, SH_OP_SUBGROUP_EXCLUSIVE_COUNT, SH_OP_SUBGROUP_ADD, SH_OP_SUBGROUP_INCLUSIVE_ADD, SH_OP_SUBGROUP_EXCLUSIVE_ADD then
 						if ir == 0 then
 							res = 0
 							ret
@@ -1012,6 +1043,39 @@ else
 				src0_v:32 = dst_v:32
 				dst_v:32 = opcode:32
 				opcode:32 = SH_OP_SUBGROUP_COUNT
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_add:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_ADD
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_inclusive_add:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_INCLUSIVE_ADD
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_exclusive_add:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_EXCLUSIVE_ADD
 				src1_v:32 = 0
 				imm_v:32 = 0
 				tail_invoke emit_op
@@ -1438,7 +1502,7 @@ else
 					while remaining ~= 0 do
 						nb:32 = mem8[tmp + ShaderIrOp.op]
 						match nb
-							when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE, SH_OP_SUBGROUP_COUNT, SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+							when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE, SH_OP_SUBGROUP_COUNT, SH_OP_SUBGROUP_EXCLUSIVE_COUNT, SH_OP_SUBGROUP_ADD, SH_OP_SUBGROUP_INCLUSIVE_ADD, SH_OP_SUBGROUP_EXCLUSIVE_ADD then
 								res = 0
 								ret
 						end
@@ -1739,7 +1803,7 @@ else
 				ret
 			end
 			match op_v
-				when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE, SH_OP_SUBGROUP_COUNT, SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+				when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE, SH_OP_SUBGROUP_COUNT, SH_OP_SUBGROUP_EXCLUSIVE_COUNT, SH_OP_SUBGROUP_ADD, SH_OP_SUBGROUP_INCLUSIVE_ADD, SH_OP_SUBGROUP_EXCLUSIVE_ADD then
 					cur:32 = mem16[ir2 + ShaderIr2.stage]
 					if cur:32 ~= SH_STAGE_COMPUTE then
 						res = 0
@@ -2211,7 +2275,7 @@ else
 					addr_stack @a1, frame.tmp_op
 					val:32 = mem8[tmp + ShaderIrOp.op]
 					match val
-						when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE, SH_OP_SUBGROUP_COUNT, SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+						when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST, SH_OP_SUBGROUP_SHUFFLE, SH_OP_SUBGROUP_COUNT, SH_OP_SUBGROUP_EXCLUSIVE_COUNT, SH_OP_SUBGROUP_ADD, SH_OP_SUBGROUP_INCLUSIVE_ADD, SH_OP_SUBGROUP_EXCLUSIVE_ADD then
 							res:32 = mem8[tmp + ShaderIrOp.dst]
 							if res:32 >=u VREG_MAX then
 								res = 0

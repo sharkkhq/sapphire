@@ -204,7 +204,25 @@ shader compute shuffle_bda, local=(17,1,1)
 	end_shader
 end
 EOF
-for op in subgroup_ballot subgroup_broadcast_first subgroup_shuffle subgroup_count subgroup_exclusive_count; do
+sums=(subgroup_add subgroup_inclusive_add subgroup_exclusive_add)
+sum_shaders=()
+for op in "${sums[@]}"; do
+    sum_shaders+=("${op}_classic" "${op}_bda")
+    cat >> "$TMP/dots.asm" <<EOF
+shader compute ${op}_classic, local=(17,1,1)
+	buffer input @ 0
+	v39 = load32 input[v0]
+	v39 = $op(v39)
+	end_shader
+end
+shader compute ${op}_bda, local=(17,1,1)
+	v3 = load32_bda v6, v7, 0
+	v0 = $op(v3)
+	end_shader
+end
+EOF
+done
+for op in subgroup_ballot subgroup_broadcast_first subgroup_shuffle subgroup_count subgroup_exclusive_count "${sums[@]}"; do
     args=v1
     if [[ $op == subgroup_shuffle ]]; then args='v1, v2'; fi
     for stage in vertex fragment 'compute bad, local=(1,1,1)'; do
@@ -223,7 +241,7 @@ for op in subgroup_ballot subgroup_broadcast_first subgroup_shuffle subgroup_cou
         grep -q "$diagnostic" "$TMP/wave.err"
     done
 done
-for sh in dots dots_bda waves waves_bda shuffle shuffle_bda counts counts_bda; do
+for sh in dots dots_bda waves waves_bda shuffle shuffle_bda counts counts_bda "${sum_shaders[@]}"; do
     for tgt in shader_ir amd_rdna2 amd_rdna3 spirv10 cpu_x64_avx2; do
         printf 'import "%s/dots.asm" as m\nemit m.%s as %s\n' "$TMP" "$sh" "$tgt" > "$TMP/dots_emit.asm"
         if [[ $tgt != shader_ir && $tgt != amd_rdna2 ]]; then
@@ -257,6 +275,20 @@ for name, ops, compare, first, second in (
     code = (root / f'{name}_amd_rdna2_sysv_x64.bin').read_bytes()
     # gfx1030: cmp_ne_u32(0, predicate) then bcnt/mbcnt_lo(VCC_LO, 0).
     assert struct.pack('<6I', compare, first, 0x0201006a, compare, second, 0x0201006a) in code, name
+for opcode, op in enumerate(('subgroup_add', 'subgroup_inclusive_add', 'subgroup_exclusive_add'), 99):
+    for suffix, dst, src in (('classic', 39, 39), ('bda', 0, 3)):
+        name = f'{op}_{suffix}'
+        ir = (root / f'{name}_shader_ir_sysv_x64.bin').read_bytes()
+        assert struct.unpack_from('<4BI', ir, 8) == (opcode, dst, src, 0, 0), name
+        code = (root / f'{name}_amd_rdna2_sysv_x64.bin').read_bytes()
+        words = [w for w, in struct.iter_unpack('<I', code)]
+        # gfx1030: wrapping v_add_nc_u32 DPP scans both rows; lane 15 carries into row two.
+        pairs = list(zip(words, words[1:]))
+        shifts = [(i, (hi >> 8) & 0x1ff) for i, (lo, hi) in enumerate(pairs)
+                  if lo & 0xfe0001ff == 0x4a0000fa]
+        assert [ctrl for _, ctrl in shifts] == [0x111, 0x112, 0x114, 0x118], name
+        assert any(lo & 0xffffff00 == 0xd7600000 and (hi >> 9) & 0x1ff == 0x8f
+                   for lo, hi in pairs[shifts[-1][0]+2:]), name
 ir = (root / 'dots_shader_ir_sysv_x64.bin').read_bytes()
 assert list(struct.iter_unpack('<4BI', ir))[1:3] == [(92, 0, 1, 2, 39), (93, 39, 1, 2, 39)]
 code = (root / 'dots_amd_rdna2_sysv_x64.bin').read_bytes()
@@ -328,6 +360,26 @@ def disasm(cpu, path):
     return p.stdout
 
 # RDNA2 (gfx1030) checks
+for suffix, src, dst in (('classic', 'v43', 'v43'), ('bda', 'v4', 'v5')):
+    for op in ('subgroup_add', 'subgroup_inclusive_add', 'subgroup_exclusive_add'):
+        wave = disasm('gfx1030', os.path.join(tmp, f'{op}_{suffix}_amd_rdna2_sysv_x64.bin'))
+        lines = [' '.join(line.split()) for line in wave.splitlines()]
+        start = lines.index('s_or_saveexec_b32 s19, -1')
+        assert 'vmcnt(0)' in lines[start-1], wave
+        scratch = re.fullmatch(rf'v_cndmask_b32_e64 (v\d+), 0, {src}, s19', lines[start+1])
+        assert scratch and scratch[1] not in (src, dst), wave
+        reg = scratch[1]
+        scan = [f'v_add_nc_u32_dpp {reg}, {reg}, {reg} row_shr:{n} row_mask:0xf bank_mask:0xf bound_ctrl:1'
+                for n in (1, 2, 4, 8)]
+        scan.append(f'v_readlane_b32 vcc_lo, {reg}, 15')
+        if op == 'subgroup_add':
+            scan += ['s_mov_b32 exec_lo, s19', f'v_readlane_b32 s19, {reg}, 31',
+                     's_add_u32 vcc_lo, vcc_lo, s19', f'v_mov_b32_e32 {dst}, vcc_lo']
+        else:
+            scan += ['s_and_b32 exec_lo, s19, 0xffff0000', f'v_add_nc_u32_e32 {reg}, vcc_lo, {reg}',
+                     's_mov_b32 exec_lo, s19', f'v_mov_b32_e32 {dst}, {reg}' if op == 'subgroup_inclusive_add'
+                     else f'v_sub_nc_u32_e32 {dst}, {reg}, {src}']
+        assert lines[start+2:start+11] == scan, wave
 for name in ('waves', 'waves_bda'):
     wave = disasm('gfx1030', os.path.join(tmp, name + '_amd_rdna2_sysv_x64.bin'))
     ballot = wave.index('v_cmp_ne_u32')
@@ -902,6 +954,57 @@ _start:
 			movi @a1, 0x007f7f62
 			if t0 ~= a1 then
 				code = 49
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 127
+			a2 = shir.VREG_MAX
+			invoke shir.subgroup_add
+			if r0 ~= 0 then
+				code = 50
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 127
+			a2 = 126
+			invoke shir.subgroup_add
+			if r0 ~= 1 then
+				code = 51
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 127
+			a2 = 127
+			invoke shir.subgroup_inclusive_add
+			if r0 ~= 1 then
+				code = 52
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 126
+			a2 = 127
+			invoke shir.subgroup_exclusive_add
+			if r0 ~= 1 then
+				code = 53
+				goto .fail
+			end
+			t0 = mem64[ops_p + 6 * shir.ShaderIrOp.SIZE]
+			movi @a1, 0x007e7f63
+			if t0 ~= a1 then
+				code = 54
+				goto .fail
+			end
+			t0 = mem64[ops_p + 7 * shir.ShaderIrOp.SIZE]
+			movi @a1, 0x007f7f64
+			if t0 ~= a1 then
+				code = 55
+				goto .fail
+			end
+			t0 = mem64[ops_p + 8 * shir.ShaderIrOp.SIZE]
+			movi @a1, 0x007f7e65
+			if t0 ~= a1 then
+				code = 56
 				goto .fail
 			end
 

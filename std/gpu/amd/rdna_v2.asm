@@ -239,6 +239,8 @@ else
 	// ShaderIr v2 Unbounded Bindless Lowerer (<= 4 GP args, full 6-ABI parity)
 	// ============================================================================
 
+	include once "wave_add.inc" as wave
+
 	// _v2_push(arg0=ctx, arg1=dw)
 	_v2_push:
 		do
@@ -2346,6 +2348,12 @@ else
 						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
 						a2:32 = vd:32
 						invoke _v2_store_dst
+					elseif t0:32 == shir.SH_OP_SUBGROUP_ADD then
+						goto .v2_subgroup
+					elseif t0:32 == shir.SH_OP_SUBGROUP_INCLUSIVE_ADD then
+						goto .v2_subgroup
+					elseif t0:32 == shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD then
+						goto .v2_subgroup
 					elseif t0:32 == shir.SH_OP_SUBGROUP_BALLOT then
 						goto .v2_subgroup
 					elseif t0:32 == shir.SH_OP_SUBGROUP_SHUFFLE then
@@ -2393,6 +2401,30 @@ else
 						invoke _v2_dst_reg
 						vd:32 = res:32
 						t0:32 = mem16[op_p + shir.ShaderIrOp2.op]
+						if t0:32 >=u shir.SH_OP_SUBGROUP_ADD then
+							a3:32 = t0:32
+							a3:32 -= shir.SH_OP_SUBGROUP_ADD
+							a1:32 = vd:32
+							a1:32 <<= 8
+							a1:32 |= vs0:32
+							a2:32 = vs1:32
+							a2:32 += 1
+							t0 = mem64[ctx_p + RdnaV2Ctx.out_cnt]
+							t1 = mem64[ctx_p + RdnaV2Ctx.out_cap]
+							t1 -= t0
+							if t1 <u 18 then
+								res = -2
+								goto .v2_done
+							end
+							a0 = mem64[ctx_p + RdnaV2Ctx.out_base]
+							t1 = t0
+							t1 <<= 2
+							a0 += t1
+							t0 += 18
+							mem64[ctx_p + RdnaV2Ctx.out_cnt] = t0
+							invoke wave.encode
+							goto .v2_subgroup_store
+						end
 						if t0:32 == shir.SH_OP_SUBGROUP_SHUFFLE then
 							a0 := ctx_p
 							a1:32 = mem32[op_p + shir.ShaderIrOp2.src1]

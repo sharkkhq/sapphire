@@ -359,6 +359,8 @@ else
 	if_abi win64
 	else
 
+		include once "wave_add.inc" as wave
+
 		// push_word(arg0=RdnaOut*, arg1=dword) -> ret0=1 ok / 0 overflow
 		push_word:
 			do
@@ -1098,7 +1100,7 @@ else
 							need:32 |= res0:32
 							goto .chk_dst
 						when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32, shir.SH_OP_SUBGROUP_SHUFFLE goto .chk_s0_s1_dst
-						when shir.SH_OP_MOV_REG, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSAT, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_LOAD_SHARED_U32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_DDX, shir.SH_OP_DDY, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32, shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT goto .chk_s0_dst
+						when shir.SH_OP_MOV_REG, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSAT, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_LOAD_SHARED_U32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_DDX, shir.SH_OP_DDY, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32, shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD goto .chk_s0_dst
 						else
 							res0 = 1
 							goto .done
@@ -1376,7 +1378,7 @@ else
 							goto .ps_nx
 						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SELECT goto .ps_chk_fma
 						when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_STORE_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_IF, shir.SH_OP_WHILE_COND, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 goto .ps_chk_s1
-						when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_SHUFFLE, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
+						when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_SHUFFLE, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD then
 							t0 = mem64[out_p + RdnaOut.gen]
 							if t0:32 ~= RDNA_GEN_2 then
 								goto .fail
@@ -1974,6 +1976,7 @@ else
 						when shir.SH_OP_DISCARD goto .op_discard
 						when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT goto .op_subgroup
 						when shir.SH_OP_SUBGROUP_SHUFFLE goto .op_subgroup_shuffle
+						when shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD goto .op_wave_add
 						else
 							goto .fail
 					end
@@ -4564,7 +4567,65 @@ else
 					end
 					goto .op_nx
 
-					// All unary collectives use VCC_LO without modifying EXEC.
+					.op_wave_add:
+					a3:32 = a0:32
+					a3:32 -= shir.SH_OP_SUBGROUP_ADD
+					a1:32 += RDNA_V0_BASE
+					a2:32 += RDNA_V0_BASE
+					a1:32 <<= 8
+					a1:32 |= a2:32
+					a2:32 = scr0:32
+					sv0 = mem64[out_p + RdnaOut.count]
+					t0 = mem64[out_p + RdnaOut.cap]
+					t0 -= sv0
+					if t0 <u 18 then
+						goto .fail
+					end
+					t0 = sv0
+					t0 += 18
+					mem64[out_p + RdnaOut.count] = t0
+					sv0 <<= 2
+					a0 = mem64[out_p + RdnaOut.base]
+					a0 += sv0
+					invoke wave.encode
+					a1 = sv0
+					sv0:32 = res0:32
+					a0 = mem64[out_p + RdnaOut.prov]
+					if a0 == 0 then
+						goto .op_nx
+					end
+					a3 = mem64[a0 + shir.ShaderProvSink.recs]
+					if a3 == 0 then
+						goto .op_nx
+					end
+					a4 = mem64[a0 + shir.ShaderProvSink.rec_cnt]
+					a5 = mem64[a0 + shir.ShaderProvSink.rec_cap]
+					t0 = a4
+					t0 <<= 4
+					a3 += t0
+					t1 = mem64[out_p + RdnaOut.cur_op]
+					.wave_prov:
+					if a4 >=u a5 then
+						goto .op_nx
+					end
+					a2:32 = sv0:32
+					a2:32 &= 1
+					a2:32 += 1
+					a2:32 <<= 2
+					mem32[a3 + shir.ShaderProvRec.byte_off] = a1:32
+					mem32[a3 + shir.ShaderProvRec.byte_len] = a2:32
+					mem64[a3 + shir.ShaderProvRec.ir_op_idx] = t1
+					a3 += shir.ShaderProvRec.SIZE
+					a4 += 1
+					mem64[a0 + shir.ShaderProvSink.rec_cnt] = a4
+					a1 += a2
+					sv0:32 >>= 1
+					if sv0:32 >u 1 then
+						goto .wave_prov
+					end
+					goto .op_nx
+
+					// Votes and broadcasts use VCC_LO without modifying EXEC.
 					.op_subgroup:
 					mem32[stack + frame.tmp0] = a0:32
 					sv0:32 = a1:32
