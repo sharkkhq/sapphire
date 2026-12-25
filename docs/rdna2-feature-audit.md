@@ -46,7 +46,7 @@ The middle column is the baseline on **both** devices. The last column describes
 | Rasterization | 16 viewports, 8 multiview views, non-solid fill, wide lines, depth clamp, clip/cull distances, conservative rasterization | Triangles, strips, lines, points, culling, winding, scissor and one viewport. Missing those extended states, viewport arrays, layered/multiview output and conservative mode. |
 | Variable rate shading | Pipeline, primitive and attachment rates; maximum fragment 2x2, attachment texel 8x8 | [Fixed pipeline rates](../std/gpu/amd/gfx.asm) at 1x1, 2x1, 1x2 and 2x2 on GFX10.3 (`CAP_VRS`). No rate image, per-primitive output or configurable combiners. |
 | Multisampling | Color/depth sample counts 1/2/4/8, sample shading and programmable sample locations | Single-sample attachments. No multisample layout, coverage masks, sample-frequency shading, alpha-to-coverage or native resolves. FXAA and a four-tap shader are not MSAA. Check formats individually. |
-| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). All four independently select opaque, alpha, premultiplied or additive blending (`CAP_INDEPENDENT_BLEND`) on blendable formats. Missing slots 4-7, per-target blend equations, separate factors, dual source and logic ops. Raising `max_mrts` alone would break the contract. |
+| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). All four independently select opaque, alpha, premultiplied or additive blending (`CAP_INDEPENDENT_BLEND`) on blendable formats. `CAP_BLEND_EQUATIONS` adds per-target min, max, subtract and reverse subtract with unit factors. Missing slots 4-7, arbitrary factors, separate RGB/alpha equations, dual source and logic ops. Raising `max_mrts` alone would break the contract. |
 | Depth/stencil | D16, D32F, combined depth/stencil, depth bounds | D32F, comparison, write control and bias. Missing stencil planes, front/back stencil ops/masks, depth bounds, additional formats and depth mip chains. |
 | Image views | 16,384 maximum 2D dimension, 8,192 array layers, cubes/cube arrays and volumes | AMD validates 2D dimensions and rejects `TextureDesc.depth > 1` before allocation. CPU supports volumes. No complete native volume, cube, array, layer or mip-view path. Multi-mip color attachments are [rejected](../std/bifrost/drivers/amd.asm#L3664). |
 | Sampling | 16x anisotropy, gather, comparison, border and mirror addressing, LOD controls | 2D sampling, bindless tables, min/mag/mip selection, repeat, clamp, mirrored repeat, transparent-black border and up to 16x anisotropy. Missing general comparison samplers, gather and explicit sampler LOD range/bias. Manual shadow taps are not hardware comparison filtering. |
@@ -251,6 +251,19 @@ Run `bash tests/bench_bifrost_amd_mrt.sh --run --power low --memory readback --w
 | 610M | Mapped GPU | 1.476 / 1.480 | 3.317 / 3.324 | 3.319 / 3.327 |
 
 The 6700 XT took about one third as long with mapped GPU targets as with readback targets. The 610M did not benefit from that change. On both, mixed and additive medians were within 1% of each other. These results do not isolate the cost of individual blend equations.
+
+### Per-target blend equations
+
+`tests/bench_bifrost_amd_mrt.sh --equations --run --warmup 15 --iterations 100 --rounds 20` uses the same geometry, depth and memory paths, with overlapping source and destination channels. MRT0 stays opaque. MRT1–3 all apply the selected operation to RGBA with unit factors. Two balanced ten-round cycles per device and memory path gave 40,000 timed frames. Median / p95 of batch means in ms/frame, including CPU recording and fence waits:
+
+| GPU | Color memory | Add | Min | Max | Source − destination | Destination − source |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 6700 XT | Readback | 1.654 / 1.706 | 1.661 / 1.698 | 1.660 / 1.706 | 1.662 / 1.698 | 1.669 / 1.712 |
+| 6700 XT | Mapped GPU | 0.488 / 0.492 | 0.487 / 0.490 | 0.487 / 0.491 | 0.488 / 0.490 | 0.488 / 0.491 |
+| 610M | Readback | 3.149 / 3.179 | 3.149 / 3.183 | 3.149 / 3.183 | 3.151 / 3.178 | 3.151 / 3.177 |
+| 610M | Mapped GPU | 3.343 / 3.411 | 3.334 / 3.422 | 3.339 / 3.379 | 3.337 / 3.405 | 3.340 / 3.377 |
+
+Median paired batch ratios versus addition ranged from 0.997 to 1.003. Memory placement mattered more than equation choice here. The timed variants check exact pixels after each batch. The separate arbitrary-width fixture exercises different equations simultaneously and switches back to opaque. VAPOR rejects even zero-code MIN on absent and integer slots.
 
 Separate lifecycle follow-up in `std/bifrost/drivers/amd.asm`: pipeline slots and shader storage use monotonic allocation. Exercise repeated create/free and late allocation failures with VAPOR before introducing reuse; Sapphire's layout checks cannot prove runtime reclamation, and Defogger would need host allocation traces rather than PM4 alone.
 

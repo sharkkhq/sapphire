@@ -20,12 +20,16 @@ root = Path(sys.argv.pop(1))
 parser = argparse.ArgumentParser(prog='tests/bench_bifrost_amd_mrt.sh', allow_abbrev=False,
     description='Build four-MRT variants offline; only --run executes GPU work.')
 parser.add_argument('--run', action='store_true', help='time record + clear + draw + submit + fence wait')
+parser.add_argument('--equations', action='store_true',
+    help='compare additive with MIN/MAX/SUBTRACT/REVERSE_SUBTRACT on MRT1-3 (exact RGBA8)')
 parser.add_argument('--memory', choices=('readback', 'mapped-gpu'), default='readback')
 parser.add_argument('--power', choices=('low', 'high'), default='high')
 parser.add_argument('--warmup', type=int, default=10, help='untimed frames per batch (default 10)')
 parser.add_argument('--iterations', type=int, default=100, help='timed frames per batch (default 100)')
-parser.add_argument('--rounds', type=int, default=3, help='batches per variant, rotating order (default 3)')
+parser.add_argument('--rounds', type=int, help='batches per variant (default 3; 10 for a balanced --equations cycle)')
 args = parser.parse_args()
+if args.rounds is None:
+    args.rounds = 10 if args.equations else 3
 if args.warmup < 0 or args.iterations < 1 or args.rounds < 1:
     parser.error('warmup must be nonnegative; iterations and rounds must be positive')
 if args.warmup + args.iterations >= 1 << 64:
@@ -65,12 +69,15 @@ splice('W_SM  =', 'shader vertex arb_vs')
 splice('// Single-RT green FS', 'shader fragment arb_fs_mrt')
 replace('\tuniform pick_id @ 0\n', '')
 replace('mrt 1, r32u', 'mrt 1, rgba')
-# Half-green over red separates all four blend equations, even after UNORM rounding.
+# Overlap red and alpha so MAX differs from addition; green reverses the operand order.
+secondary = [0.75, 0.25, 0.0, 0.75] if args.equations else [0.0, 0.5, 0.0, 0.5]
 splice('\tv4 = pick_id', '\tend_shader\nend\n\norg', ''.join(
-    f'\tv{i} = {value}\n' for i, value in enumerate([0.0, 0.5, 0.0, 0.5] * 3, 4)))
+    f'\tv{i} = {value}\n' for i, value in enumerate(secondary * 3, 4)))
 replace('bt.Format.R32U', 'bt.Format.RGBA8', 2)
 splice('verts_far_red:', 'align 4\n_start:')
 replace('a2 = 192', 'a2 = 96')
+if not args.equations:
+    splice('t0:32 &= bt.CAP_BLEND_EQUATIONS', '// Allocate slab for IB')
 splice('rt_sm: bt.Texture,', 'tdesc: bt.TextureDesc')
 splice('pipe_masked: bt.Handle,', 'cmd: bt.Cmd')
 replace('push_val: u32[4]', 'result: u64[4]')
@@ -90,9 +97,15 @@ splice('\t\t\t// ---- CASE B:', '\t\t\taddr_stack @a0, frame.dev\n\t\t\taddr_sta
 ''')
 if args.memory == 'mapped-gpu':
     replace('t0 = bt.Mem.READBACK', 't0 = bt.Mem.GPU | bt.Mem.UPLOAD')
-replace('movi @t0:32, 0xCAFE0001', '''movi @t0:32, 0x3f800000
-			mem32[stack + frame.pass + bt.Pass.color + 64 + bt.Attach.clear_r] = t0:32
-			mem32[stack + frame.pass + bt.Pass.color + 96 + bt.Attach.clear_r] = t0:32''')
+clear = {'r': 0.25, 'g': 1.0, 'a': 0.25} if args.equations else {'r': 1.0}
+clear_lines = []
+for channel, value in clear.items():
+    bits, = struct.unpack('<I', struct.pack('<f', value))
+    clear_lines.append(f'movi @t0:32, {bits:#x}')
+    for slot in range(1, 4):
+        clear_lines.append(f'mem32[stack + frame.pass + bt.Pass.color + {slot * 32} + bt.Attach.clear_{channel}] = t0:32')
+replace('movi @t0:32, 0xCAFE0001\n\t\t\tmem32[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.clear_r] = t0:32',
+        '\n\t\t\t'.join(clear_lines))
 splice('// Clear all four colors without a draw.', '// Depth D32F clear')
 splice('// Pass B:', 'addr_stack @a0, frame.cmd\n\t\t\tinvoke bf.finish')
 splice('// Draw 2:', 'addr_stack @a0, frame.cmd\n\t\t\tinvoke bf.end_pass\n\t\t\tif r0 ~= bt.Status.OK then\n\t\t\t\terr = 34')
@@ -148,10 +161,30 @@ variants = {'opaque': ['OPAQUE'] * 3, 'mixed': ['ALPHA', 'PREMUL', 'ADDITIVE'],
             'additive': ['ADDITIVE'] * 3}
 expected = {'OPAQUE': (0, 128, 0, 128), 'ALPHA': (128, 64, 0, 128),
             'PREMUL': (128, 128, 0, 128), 'ADDITIVE': (255, 128, 0, 128)}
+if args.equations:
+    # RGBA8 source (191,64,0,191) over destination (64,255,0,64).
+    expected = {'ADDITIVE': (255, 255, 0, 255), 'MIN': (64, 64, 0, 64),
+                'MAX': (191, 255, 0, 191), 'SUBTRACT': (127, 0, 0, 127),
+                'REVERSE_SUBTRACT': (0, 191, 0, 0)}
+    variants = {mode.lower(): [mode] * 3 for mode in expected}
+
+
+def blend_flags(modes):
+    if args.equations and modes[0] != 'ADDITIVE':
+        # Select all secondary equations but leave MRT0 opaque.
+        fields = ['(bt.GFX_EQUATION_BITS & ~(1 << bt.GFX_EQUATION_SHIFT))']
+        prefix = 'bt.GFX_EQUATION_'
+    else:
+        fields = []
+        prefix = 'bt.Blend.'
+    fields.extend(f'({prefix}{mode} << bt.GFX_BLEND{slot}_SHIFT)' for slot, mode in enumerate(modes, 1))
+    return ' | '.join(fields)
+
+
 with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
     binaries = {}
     for name, modes in variants.items():
-        flags = ' | '.join(f'(bt.Blend.{mode} << bt.GFX_BLEND{slot}_SHIFT)' for slot, mode in enumerate(modes, 1))
+        flags = blend_flags(modes)
         binary = Path(directory) / name
         asm = binary.with_suffix('.asm')
         asm.write_text('import "std/os/time.asm" as ostime\n' + source.replace('SECONDARY_FLAGS', flags))
@@ -167,10 +200,18 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
 
     samples = {name: [] for name in variants}
     device = None
-    orders = itertools.cycle(itertools.permutations(variants))
+    if args.equations:
+        # Williams design: balance positions every five rounds and ordered neighbors every ten.
+        names = list(variants)
+        rows = [[names[(i + j) % 5] for j in (0, 1, 4, 2, 3)] for i in range(5)]
+        orders = itertools.cycle(rows + [row[::-1] for row in rows])
+    else:
+        orders = itertools.cycle(itertools.permutations(variants))
     for index in range(args.rounds):
         for name in next(orders):
             run = subprocess.run([binaries[name]], stdout=subprocess.PIPE)
+            if args.equations and run.returncode == 110:
+                sys.exit(f'{name}: adapter lacks CAP_BLEND_EQUATIONS')
             if run.returncode or len(run.stdout) != 28:
                 sys.exit(f'{name}: fixture exit {run.returncode}, got {len(run.stdout)} of 28 bytes')
             elapsed, primary, *pixels, current = struct.unpack('<QI4s4s4sI', run.stdout)
@@ -180,16 +221,23 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
             if not elapsed or primary != 0xff00ff00:
                 sys.exit(f'{name}: invalid elapsed={elapsed} ns or MRT0={primary:#x}')
             for slot, (pixel, mode) in enumerate(zip(pixels, variants[name]), 1):
-                if any(abs(a-b) > 1 for a, b in zip(pixel, expected[mode])):
+                tolerance = 0 if args.equations else 1
+                if any(abs(a-b) > tolerance for a, b in zip(pixel, expected[mode])):
                     sys.exit(f'{name}: MRT{slot} {mode} expected RGBA={expected[mode]}, got {tuple(pixel)}; check secondary blend support')
             samples[name].append(elapsed / args.iterations / 1000)
 
     print(f'AMD {device:#06x}, {args.memory}, 850x1050 BGRA8 + 3 RGBA8 + D32F, PM4 validation, wall us/frame (record through wait); '
           f'{args.warmup} warmup + {args.iterations} timed per round')
-    baseline = statistics.median(samples['opaque'])
+    reference = 'additive' if args.equations else 'opaque'
+    baseline = samples[reference]
     for name, values in samples.items():
         median = statistics.median(values)
         p95 = sorted(values)[math.ceil(len(values) * .95) - 1]
-        print(f'{name}: median={median:.3f} batch-p95={p95:.3f} us/frame ({median/baseline:.3f}x opaque) rounds:',
+        if args.equations:
+            ratio = statistics.median(value / base for value, base in zip(values, baseline))
+            comparison = f'{ratio:.3f}x additive, median paired ratio'
+        else:
+            comparison = f'{median/statistics.median(baseline):.3f}x opaque'
+        print(f'{name}: median={median:.3f} batch-p95={p95:.3f} us/frame ({comparison}) rounds:',
               *(f'{v:.3f}' for v in values))
 PY
