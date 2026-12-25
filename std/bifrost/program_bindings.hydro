@@ -289,7 +289,7 @@ function _layout(dev: *const bt.Device, prof: *hw.SiliconProfile, lim: *const bt
 	status = profiles.fill_profile_device(dev, prof)
 	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_CAPS, dev.kind as u64, 0) end
 	local stride = prof.tex_table_stride as u64
-	if stride == 0 then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_LAYOUT, stride, MAX_COUNT) end
+	if stride == 0 or stride > 128 or (stride & 7) ~= 0 then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_LAYOUT, stride, 128) end
 	result.* = {
 		magic = bt.SIG_MAGIC, version = bt.SIG_VERSION, dev_kind = dev.kind,
 		mode = bt.LAYOUT_FAST_INLINE, stages = sig.stages, push_bytes = sig.push_bytes,
@@ -361,11 +361,13 @@ end
 export function compile_layout(dev: *const bt.Device, dev_caps: *const bt.Caps, sig: *const bt.ProgramSignature, out_layout: *bt.BindingLayout, diag: *bt.ValidationDiag): i32
 	if dev == nil or dev_caps == nil or dev.kind ~= dev_caps.kind then return _invalid(diag, bt.DIAG_CAPS, 0) end
 	if out_layout == nil then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
+	local prof: hw.SiliconProfile
+	local status = profiles.fill_profile_device(dev, &prof)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_CAPS, dev.kind as u64, 0) end
 	local lim: bt.Limits = { ..0 }
-	local status = caps.limits(dev_caps, &lim)
+	status = caps.limits_with_profile(dev_caps, &prof, &lim)
 	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_CAPS, dev.kind as u64, 0) end
 	local result: bt.BindingLayout
-	local prof: hw.SiliconProfile
 	status = _layout(dev, &prof, &lim, sig, &result, diag)
 	if status ~= bt.OK then return status end
 	out_layout.* = result
@@ -491,8 +493,8 @@ end
 function _preflight(dev: *const bt.Device, profile_flags: u32, layout: *const bt.BindingLayout, storage_handle: *const bt.Handle, items: *const bt.BindingItem, count: u32, diag: *bt.ValidationDiag): i32
 	local sig = layout.sig_ptr as *const bt.ProgramSignature
 	local device_caps: bt.Caps = { ..0 }
-	local scratch: [6]u64
-	local dst: bt.Buffer = { cpu_va = (&scratch[0]) as u64, size = sizeof([6]u64) as u64, handle = storage_handle.*, ..0 }
+	local scratch: [16]u64
+	local dst: bt.Buffer = { cpu_va = (&scratch[0]) as u64, size = sizeof([16]u64) as u64, handle = storage_handle.*, ..0 }
 	local i: u32 = 0
 	while i < count do
 		local item = &items[i]

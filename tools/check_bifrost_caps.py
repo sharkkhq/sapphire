@@ -375,10 +375,20 @@ def parse_silicon_profiles(types_text: str, profiles_text: str) -> dict[str, dic
     bcap = parse_named_bits(types_text, "BCAP_")
     execs = parse_enums(types_text).get("ExecMode", {})
     sil_text = (ROOT / "std/bifrost/drivers/silicon.asm").read_text()
-    sil_bits: dict[str, int] = {}
-    for m in re.finditer(r"^(SIL_[A-Z0-9_]+)\s*=\s*1\s*<<\s*(\d+)", sil_text, re.M):
+    sil_bits: dict[str, int] = {"XPORT_NONE": 0}
+    for m in re.finditer(r"^((?:SIL|XPORT|PROF_FLG)_[A-Z0-9_]+)\s*=\s*1\s*<<\s*(\d+)", sil_text, re.M):
         sil_bits[m.group(1)] = 1 << int(m.group(2))
-    consts: dict[str, int] = {**gcap, **bcap}
+    sil_enums = parse_enums(sil_text)
+    for ename, emap in sil_enums.items():
+        for k, v in emap.items():
+            sil_bits[f"{ename}.{k}"] = v
+    bt_consts: dict[str, int] = {**gcap, **bcap}
+    for ename, emap in parse_enums(types_text).items():
+        for k, v in emap.items():
+            bt_consts[f"{ename}.{k}"] = v
+    for m in re.finditer(r"^(MIP_LAYOUT_[A-Z0-9_]+)\s*=\s*(\d+)", types_text, re.M):
+        bt_consts[m.group(1)] = int(m.group(2))
+    consts: dict[str, int] = {**bt_consts}
     for m in re.finditer(r"^(_[A-Z0-9_]+)\s*=\s*(.+)$", profiles_text, re.M):
         expr = m.group(2).split("//")[0].strip()
         val = 0
@@ -386,8 +396,33 @@ def parse_silicon_profiles(types_text: str, profiles_text: str) -> dict[str, dic
             tok = part.strip()
             if tok.startswith("bt."):
                 tok = tok[3:]
-            val |= consts.get(tok, 0)
+            if tok not in consts:
+                raise ValueError(f"profiles.asm: unknown constant {tok!r}")
+            val |= consts[tok]
         consts[m.group(1)] = val
+
+    # Load imported architecture profile modules referenced by profiles.asm
+    arch_mods: dict[str, dict[str, int]] = {}
+    for m in re.finditer(r'^\s*import\s+"(std/bifrost/drivers/[^"]+)"\s+as\s+([A-Za-z0-9_]+)', profiles_text, re.M):
+        mod_path, alias = ROOT / m.group(1), m.group(2)
+        if alias in ("bt", "hw") or not mod_path.exists():
+            continue
+        if alias == "cpu_arch" and alias in arch_mods:
+            continue
+        mod_vals: dict[str, int] = {}
+        for cm in re.finditer(r"^([A-Z][A-Z0-9_]*)\s*=\s*(.+)$", mod_path.read_text(), re.M):
+            cname, cexpr = cm.group(1), cm.group(2).split("//")[0].strip()
+            cval = 0
+            for part in cexpr.split("|"):
+                tok = part.strip()
+                if tok.isdigit():
+                    cval |= int(tok)
+                elif tok.startswith("hw.") and tok[3:] in sil_bits:
+                    cval |= sil_bits[tok[3:]]
+                else:
+                    raise ValueError(f"{mod_path.name}: unknown token {tok!r} in {cname}")
+            mod_vals[cname] = cval
+        arch_mods[alias] = mod_vals
 
     def eval_scalar(expr: str) -> int:
         expr = expr.split("//")[0].strip()
@@ -397,13 +432,21 @@ def parse_silicon_profiles(types_text: str, profiles_text: str) -> dict[str, dic
             if tok.isdigit():
                 val |= int(tok)
             elif tok.startswith("bt.EXEC_"):
-                val |= execs.get(tok[len("bt.EXEC_"):], 0)
-            elif tok.startswith("bt."):
-                val |= consts.get(tok[3:], 0)
-            elif tok.startswith("hw."):
-                val |= sil_bits.get(tok[3:], 0)
+                val |= execs[tok[len("bt.EXEC_"):]]
+            elif tok.startswith("bt.") and tok[3:] in bt_consts:
+                val |= bt_consts[tok[3:]]
+            elif tok.startswith("hw.") and tok[3:] in sil_bits:
+                val |= sil_bits[tok[3:]]
+            elif "." in tok:
+                mod_name, attr = tok.split(".", 1)
+                if mod_name in arch_mods and attr in arch_mods[mod_name]:
+                    val |= arch_mods[mod_name][attr]
+                else:
+                    raise ValueError(f"profiles.asm: unresolved symbol {tok!r}")
+            elif tok in consts:
+                val |= consts[tok]
             else:
-                val |= consts.get(tok, 0)
+                raise ValueError(f"profiles.asm: unresolved token {tok!r}")
         return val
 
     profiles: dict[str, dict[str, int]] = {}
@@ -421,9 +464,12 @@ def parse_silicon_profiles(types_text: str, profiles_text: str) -> dict[str, dic
             })
             last_t0 = 0
             continue
-        if line.startswith("elseif kind:32 >=") or line == "else":
-            if cur_backend is not None and not line.startswith("else"):
-                cur_backend = None
+        if line.startswith("elseif kind:32 >=") or line == ".done:":
+            if line == ".done:" and cur_backend is not None:
+                break
+            cur_backend = None
+            continue
+        if line == "else":
             continue
         if cur_backend is None:
             continue

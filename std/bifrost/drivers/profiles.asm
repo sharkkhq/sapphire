@@ -711,7 +711,7 @@ fill_profile_kind:
 				mem64[out + hw.SiliconProfile.tex_caps] = t0
 				movi @t0, apple_agx.SIL_SYNC
 				mem64[out + hw.SiliconProfile.sync_caps] = t0
-				movi @t0, apple_agx.WIRED_EXEC | hw.SIL_EXEC_ATOMICS_I32
+				movi @t0, apple_agx.WIRED_EXEC
 				mem64[out + hw.SiliconProfile.wired_exec] = t0
 				movi @t0, apple_agx.WIRED_GFX
 				mem64[out + hw.SiliconProfile.wired_gfx] = t0
@@ -758,6 +758,8 @@ fill_profile_kind:
 				mem32[out + hw.SiliconProfile.mip_layout] = t0:32
 				t0 = 4
 				mem32[out + hw.SiliconProfile.max_color_attachments] = t0:32
+				t0 = 20
+				mem32[out + hw.SiliconProfile.max_bindings] = t0:32
 				t0 = 16
 				mem32[out + hw.SiliconProfile.max_samplers] = t0:32
 				t0 = 1
@@ -814,6 +816,8 @@ fill_profile_kind:
 				mem32[out + hw.SiliconProfile.mip_layout] = t0:32
 				t0 = 4
 				mem32[out + hw.SiliconProfile.max_color_attachments] = t0:32
+				t0 = 20
+				mem32[out + hw.SiliconProfile.max_bindings] = t0:32
 				t0 = 16
 				mem32[out + hw.SiliconProfile.max_samplers] = t0:32
 				t0 = 1
@@ -963,11 +967,21 @@ fill_silicon_ops:
 
 probe_amd:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
 		frame save abi.lr, align 16
 			a2 := a1
+			t0 = 10
+			if a0 ~= 0 then
+				a1 = mem64[a0 + bt.Device.state]
+				if a1 ~= 0 then
+					a1:32 = mem32[a1 + bt.ResTable.isa_id]
+					if a1:32 ~= 0 then
+						t0:32 = a1:32
+					end
+				end
+			end
 			a0 = bt.BackendKind.AMD
-			a1 = 10
+			a1:32 = t0:32
 			invoke fill_profile_kind
 		end
 		ret

@@ -232,7 +232,7 @@ assert SiliconProfile.wired_exec == 144
 struct SiliconOps, layout=c
 	probe_profile: ptr    // (out: *SiliconProfile) -> i32 Status
 	calc_tile_layout: ptr // (desc: *TexDesc, out: *SubresourceFootprint) -> i32 Status
-	encode_tex_desc: ptr  // (view: *TextureView, dst: ptr) -> i32 Status
+	encode_tex_desc: ptr  // (bind: *const bt.TexBinding, dst: ptr) -> i32 Status
 	encode_buf_desc: ptr  // (view: *BufferView, dst: ptr) -> i32 Status
 	encode_samp_desc: ptr // (desc: *SamplerDesc, dst: ptr) -> i32 Status
 	emit_barrier: ptr     // (cmd: ptr, scope: u32) -> i32 Status

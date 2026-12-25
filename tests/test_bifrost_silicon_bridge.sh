@@ -156,6 +156,17 @@ export function run_bridge_tests(mem_base: *u8, mem_bytes: u64): i32
 	if core.write_tex_table(&cdev, &ok_buf, &bind, 1) ~= bt.OK then return 64 end
 	if slot_mem[0] ~= 0x53494C49434F4E21 or slot_mem[1] ~= 320 or slot_mem[2] ~= 240 or slot_mem[7] ~= 0xCAFEBABE12345678 then return 65 end
 
+	// F. Custom driver format_usage for D32F / D32F_S8 & custom tex_pitch_align=128 in validate_texture
+	local ccaps: bt.Caps = { kind = bt.BACKEND_CUSTOM, flags = bt.CAP_GFX, tex_pitch_align = 128, ..0 }
+	local du = core.format_usage(&ccaps, bt.FMT_D32F)
+	if (du & bt.USAGE_DEPTH) == 0 then return 66 end
+	local dsu = core.format_usage(&ccaps, bt.FMT_D32F_S8)
+	if (dsu & bt.USAGE_DEPTH) == 0 or (dsu & bt.USAGE_STENCIL) == 0 or (dsu & bt.USAGE_LINEAR) ~= 0 then return 67 end
+	local treq: bt.TexReq = { format = bt.FMT_RGBA8, width = 16, height = 16, mip_levels = 1, ..0 }
+	local mreq: bt.MemReq
+	local diag: bt.ValidationDiag
+	if core.validate_texture(&ccaps, &treq, &mreq, &diag) ~= bt.OK or mreq.align_bytes ~= 128 then return 68 end
+
 	return 0
 end
 end

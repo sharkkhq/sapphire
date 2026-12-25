@@ -194,7 +194,7 @@ _start:
 			addr.near @t0, ops
 			mem64[cmd + bt.Cmd.ops] = t0
 			t1 = 1
-			mem32[t0 + 256 + driver.$pass.in_pass] = t1:32
+			mem32[t0 + bt.DriverOps.SIZE + driver.$pass.in_pass] = t1:32
 			mem32[desc + bt.Draw.pipeline + bt.Handle.gen] = t1:32
 			t1 = bt.IndexType.U16
 			mem32[desc + bt.Draw.idx_type] = t1:32
@@ -207,7 +207,7 @@ _start:
 			t1 = is_intel
 			if t1 == 1 then
 				addr.near @t1, pipeline
-				mem64[t0 + 256 + driver.$pass.last_pipe] = t1
+				mem64[t0 + bt.DriverOps.SIZE + driver.$pass.last_pipe] = t1
 				addr.near @t0, slot
 				mem64[t0 + bt.ResSlot.aux0] = t1
 				movi @t1, test_tag
@@ -261,7 +261,7 @@ device = request + bt.Copy.SIZE
 storage = device + bt.Device.SIZE
 packets = storage + bridge.BridgeState.SIZE
 ops = packets + 256
-mesh = ops + 256 + driver.$pass.SIZE
+mesh = ops + bt.DriverOps.SIZE + driver.$pass.SIZE
 slot = mesh + bt.Draw.SIZE
 pipeline = slot + bt.ResSlot.SIZE
 mem_end = pipeline + 128

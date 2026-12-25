@@ -34,6 +34,14 @@ export function limits(caps: *const bt.Caps, out: *bt.Limits): i32
 	return _limits(caps, out, &prof)
 end
 
+export function limits_with_profile(caps: *const bt.Caps, prof: *const hw.SiliconProfile, out: *bt.Limits): i32
+	if out == nil then return bt.ERR_INVALID end
+	out.* = { ..0 }
+	if caps == nil or prof == nil then return bt.ERR_INVALID end
+	if caps.kind == bt.BACKEND_AUTO then return bt.ERR_UNSUPPORTED end
+	return _fill_limits(caps, prof, out)
+end
+
 function _limits(caps: *const bt.Caps, out: *bt.Limits, prof: *hw.SiliconProfile): i32
 	if out == nil then return bt.ERR_INVALID end
 	out.* = { ..0 }
@@ -41,6 +49,10 @@ function _limits(caps: *const bt.Caps, out: *bt.Limits, prof: *hw.SiliconProfile
 	if caps.kind == bt.BACKEND_AUTO then return bt.ERR_UNSUPPORTED end
 	local status = profiles.fill_profile_caps(caps, prof)
 	if status ~= bt.OK then return status end
+	return _fill_limits(caps, prof, out)
+end
+
+function _fill_limits(caps: *const bt.Caps, prof: *const hw.SiliconProfile, out: *bt.Limits): i32
 	local flags = caps.flags
 	out.exec_mode = prof.exec_mode
 	out.queue_family_count = _queue_count(flags)
@@ -271,7 +283,8 @@ export function validate_texture(caps: *const bt.Caps, req: *const bt.TexReq, ou
 		result.tiling = bt.MIP_LAYOUT_AMD_SW4KB_S
 	else
 		local canonical = prof.pitch_align
-		if lim.tex_pitch_align ~= canonical or not _power_of_two(lim.tex_pitch_align) then
+		local custom_ok = caps.kind >= bt.BACKEND_CUSTOM and lim.tex_pitch_align >= canonical
+		if (not custom_ok and lim.tex_pitch_align ~= canonical) or not _power_of_two(lim.tex_pitch_align) then
 			return _invalid(out_diag, bt.DIAG_ALIGN, lim.tex_pitch_align as u64, canonical as u64)
 		end
 		result.align_bytes = lim.tex_pitch_align as u64

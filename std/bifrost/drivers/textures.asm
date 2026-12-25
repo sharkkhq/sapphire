@@ -623,6 +623,14 @@ format_usage:
 					goto .unsupported
 				end
 			end
+			if fmt == bt.Format.D32F then
+				r0 = bt.USAGE_SAMPLE | bt.USAGE_LINEAR | bt.USAGE_DEPTH
+				goto .done
+			elseif fmt == bt.Format.D32F_S8 then
+				// Depth + 8-bit stencil attachment (point-sampled depth, no linear filtering)
+				r0 = bt.USAGE_SAMPLE | bt.USAGE_DEPTH | bt.USAGE_STENCIL
+				goto .done
+			end
 			r0 = bt.USAGE_SAMPLE
 			if fmt:32 ~= bt.Format.R32U then
 				r0 |= bt.USAGE_LINEAR
@@ -635,14 +643,6 @@ format_usage:
 			flags_in &= _targets
 			if flags_in == 0 then
 				goto .unsupported
-			end
-			if fmt == bt.Format.D32F then
-				r0 |= bt.USAGE_DEPTH
-				goto .done
-			elseif fmt == bt.Format.D32F_S8 then
-				// Depth + 8-bit stencil attachment (point-sampled depth, no linear filtering)
-				r0 = bt.USAGE_SAMPLE | bt.USAGE_DEPTH | bt.USAGE_STENCIL
-				goto .done
 			end
 			movi @required, _cpu | _amd
 			required &= flags_in
@@ -727,7 +727,7 @@ write_tex_table:
 		let kind @ abi.s0, dst @ abi.s1, binds @ abi.s2, cnt @ abi.s3, idx @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32, first: u32, levels: u32, device: u64, dst_size: u64, sops: hw.SiliconOps, layout_info: bt.MipLayout), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32, first: u32, levels: u32, device: u64, dst_size: u64, sprof: hw.SiliconProfile, sops: hw.SiliconOps, layout_info: bt.MipLayout), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
@@ -755,7 +755,23 @@ write_tex_table:
 			mem64[stack + frame.dst_size] = t0
 			binds := a2
 			cnt:32 = a3:32
-			invoke binding_stride
+			addr_stack @a1, frame.sprof
+			invoke prof.fill_profile_device
+			if r0 ~= 0 then
+				goto .done
+			end
+			addr_stack @t0, frame.sprof
+			r0:32 = mem32[t0 + hw.SiliconProfile.tex_table_stride]
+			if r0 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			t1 = r0
+			t1 &= 7
+			if t1 ~= 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
 			mem64[stack + frame.stride] = r0
 			t1:32 = cnt:32
 			t1 *= r0
