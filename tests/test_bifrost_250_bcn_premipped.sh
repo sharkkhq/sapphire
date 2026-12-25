@@ -66,7 +66,7 @@ export struct State250
 	cmd:      bt.Cmd
 	mem:      [131072]u8
 	rgba_tmp: [256]u8   // up to 8x8x4 = 256B
-	mip_buf:  [256]u8   // up to 7 blocks * 16B = 112B
+	mip_buf:  [340]u8   // (64 + 16 + 4 + 1) packed 32-bit texels
 end
 
 struct TexLink
@@ -210,7 +210,20 @@ end
 
 function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtTestCase): i32
 	local total_len: u64 = 0
-	if tc.codec_fmt == 0 then
+	local packed_color = tc.bf_fmt == bt.FMT_RGB10A2 or tc.bf_fmt == bt.FMT_R11G11B10F
+	local tolerance: u32 = 8
+	if packed_color then
+		tolerance = 0
+		local pixels = (&st.mip_buf[0]) as *u32
+		// At x=8 the sample is 75% of the way from column 3 to column 4.
+		for i in 0 ..< 64 do
+			if (i & 7) < 4 then pixels[i] = tc.c1 else pixels[i] = tc.c0 end
+		end
+		for i in 64 ..< 80 do pixels[i] = tc.c1 end
+		for i in 80 ..< 84 do pixels[i] = tc.c2 end
+		pixels[84] = tc.c3
+		total_len = 340
+	elseif tc.codec_fmt == 0 then
 		// Four 8x8 blocks, then one per tail level. Index zero selects endpoint zero.
 		local words = (&st.mip_buf[0]) as *u64
 		local stride: usize = 2
@@ -262,6 +275,10 @@ function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtT
 		tex = &tex, min_filter = scene.NEAREST_MIPMAP_NEAREST_FILTER,
 		mag_filter = scene.NEAREST_FILTER, wrap = tc.wrap, generate_mipmaps = 1, ..0
 	}
+	if packed_color then
+		sampled.min_filter = scene.LINEAR_MIPMAP_NEAREST_FILTER
+		sampled.mag_filter = scene.LINEAR_FILTER
+	end
 	rc = scene.texture2d_bind_table(&st.dev, rctx.tbl_buf, &sampled, 1)
 	if rc ~= bt.OK then
 		bf.free_texture(&st.dev, &tex)
@@ -335,10 +352,10 @@ function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtT
 
 	bf.free_texture(&st.dev, &tex)
 
-	if not check_bgra(px0, tc.e0 & 255, (tc.e0 >> 8) & 255, (tc.e0 >> 16) & 255, (tc.e0 >> 24) & 255, 8) then return tc.err_base + 10 end
-	if not check_bgra(px1, tc.e1 & 255, (tc.e1 >> 8) & 255, (tc.e1 >> 16) & 255, (tc.e1 >> 24) & 255, 8) then return tc.err_base + 11 end
-	if not check_bgra(px2, tc.e2 & 255, (tc.e2 >> 8) & 255, (tc.e2 >> 16) & 255, (tc.e2 >> 24) & 255, 8) then return tc.err_base + 12 end
-	if not check_bgra(px3, tc.e3 & 255, (tc.e3 >> 8) & 255, (tc.e3 >> 16) & 255, (tc.e3 >> 24) & 255, 8) then return tc.err_base + 13 end
+	if not check_bgra(px0, tc.e0 & 255, (tc.e0 >> 8) & 255, (tc.e0 >> 16) & 255, (tc.e0 >> 24) & 255, tolerance) then return tc.err_base + 10 end
+	if not check_bgra(px1, tc.e1 & 255, (tc.e1 >> 8) & 255, (tc.e1 >> 16) & 255, (tc.e1 >> 24) & 255, tolerance) then return tc.err_base + 11 end
+	if not check_bgra(px2, tc.e2 & 255, (tc.e2 >> 8) & 255, (tc.e2 >> 16) & 255, (tc.e2 >> 24) & 255, tolerance) then return tc.err_base + 12 end
+	if not check_bgra(px3, tc.e3 & 255, (tc.e3 >> 8) & 255, (tc.e3 >> 16) & 255, (tc.e3 >> 24) & 255, tolerance) then return tc.err_base + 13 end
 	return 0
 end
 
@@ -594,6 +611,26 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 		if rc ~= 0 then return rc end
 	end
 
+	for fmt in bt.FMT_RGB10A2 ..< (bt.FMT_R11G11B10F + 1) do
+		if is_amd == 0 then
+			if bf.format_usage(&caps, fmt as u32) ~= 0 then return 103 end
+			td_unsup.format = fmt as u32
+			if bf.new_texture(&st.dev, &td_unsup, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 104 end
+		else
+			if bf.format_usage(&caps, fmt as u32) ~= (filtered | bt.USAGE_COLOR) then return 105 end
+			tc = { bf_fmt = fmt as u32, e0 = 0xFF0040BF, e1 = c_green, e2 = c_blue, e3 = c_yellow, wrap = bt.WRAP_CLAMP, err_base = 140, ..0 }
+			if fmt == bt.FMT_RGB10A2 then
+				tc.c0 = 0xC00003FF; tc.c1 = 0xC00FFC00; tc.c2 = 0xFFF00000; tc.c3 = 0x800FFFFF
+				tc.e3 = 0xAA00FFFF
+			else
+				// 1.0 has biased exponent 15 and zero mantissa in each field.
+				tc.c0 = 15 << 6; tc.c1 = 15 << 17; tc.c2 = 15 << 27; tc.c3 = tc.c0 | tc.c1
+			end
+			rc = test_format_4mip(st, &rctx, &tc)
+			if rc ~= 0 then return rc end
+		end
+	end
+
 	for fmt in bt.FMT_BC2 ..< (bt.FMT_BC6H_SF16 + 1) do
 		if is_amd == 0 then
 			if bf.format_usage(&caps, fmt as u32) ~= 0 then return 91 end
@@ -670,6 +707,10 @@ align 8
 clear_channels:
 	qword 0, 0
 	dword 0x3f000000, 0xbf800000, 0x3e800000, 0x3f800000
+clear_packed:
+	qword 0, 0
+	// R=2^-20, G=1+1/128 (tie to even), B=+inf, A=-1
+	dword 0x35800000, 0x3f810000, 0x7f800000, 0xbf800000
 clear_negative:
 	qword 0, 0
 	dword 0xbf800000, 0, 0, 0
@@ -717,6 +758,20 @@ _start:
 		end
 
 		// Native clear words for (0.5, -1, 0.25, 1), independent of GPU availability.
+		a0 = bt.Format.R11G11B10F
+		addr.near @a1, clear_packed
+		invoke damd._clear_word
+		movi @a2:32, (31 << 27) | (15 << 17) | 1
+		if r0 ~= a2 then
+			goto .bad_clear
+		end
+		a0 = bt.Format.RGB10A2
+		addr.near @a1, clear_channels
+		invoke damd._clear_word
+		movi @a2:32, (3 << 30) | (256 << 20) | 512
+		if r0 ~= a2 then
+			goto .bad_clear
+		end
 		a0 = bt.Format.R8
 		addr.near @a1, clear_negative
 		invoke damd._clear_word
@@ -868,7 +923,7 @@ if [ -e /dev/dri/renderD128 ]; then
 	if [ -e /dev/dri/renderD129 ]; then
 		run_x64 "$TMP/test_x64" amd high
 	fi
-	echo "PASS 3d: AMD BC1-7 sampling, mirror/border addressing and direct/indirect u8 indices."
+	echo "PASS 3d: AMD RGB10A2/R11G11B10F filtering, BC1-7 sampling, mirror/border addressing and direct/indirect u8 indices."
 else
 	echo "SKIP 3d: No /dev/dri/renderD128 present"
 fi

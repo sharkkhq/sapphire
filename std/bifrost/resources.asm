@@ -201,6 +201,12 @@ _formats:
 	byte 4, 4, 16, 0
 	dword bt.CapFlags.BCN
 
+	assert $ - _formats == bt.Format.RGB10A2 * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
+	assert $ - _formats == bt.Format.R11G11B10F * bt.FormatInfo.SIZE
+	byte 1, 1, 4, 0
+	dword 0
 	assert $ - _formats == bt.FORMAT_COUNT * bt.FormatInfo.SIZE
 
 format_info:

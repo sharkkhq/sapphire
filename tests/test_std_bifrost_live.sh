@@ -332,6 +332,7 @@ struct FmtTargetCase, layout=c
 	use_f32:  u32
 	vb_off:   u32
 	err_base: u32
+	blend: u32
 	clear_r:  u32
 	clear_g:  u32
 	clear_b:  u32
@@ -345,7 +346,8 @@ struct FmtTargetCase, layout=c
 	exp_fg2:  u32
 	exp_fg3:  u32
 end
-assert FmtTargetCase.SIZE == 72
+assert FmtTargetCase.SIZE == 76
+TARGET_CASES = 9
 
 // Helper: print cstr(arg0=ptr, arg1=len)
 print_str:
@@ -844,7 +846,7 @@ run_3d_raster:
 
 // run_3d_format_targets(arg0=power, arg1=arena_ptr) -> ret0 = 0 ok / nonzero err
 // Verifies exact clear + drawn pixel readbacks for AMD RGBA32F, RG16F, R8 UNORM,
-// RGBA8_SRGB, and RGBA8_SNORM color targets under DEV_FLAG_VALIDATE_PM4.
+// RGBA8_SRGB, RGBA8_SNORM, RGB10A2, and R11G11B10F color targets under DEV_FLAG_VALIDATE_PM4.
 run_3d_format_targets:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -886,7 +888,7 @@ run_3d_format_targets:
 				goto .cleanup_dev
 			end
 
-			// Allocate slab for IB (64 KiB) + VB (5 * 96B = 480B)
+			// Allocate slab for IB (64 KiB) + VB (7 * 96B = 672B)
 			addr_stack @a0, frame.dev
 			movi @a1, 131072
 			a2 = bt.Mem.UPLOAD | bt.Mem.CMD
@@ -907,15 +909,15 @@ run_3d_format_targets:
 			addr_stack @a3, frame.vb
 			invoke bf.slice_buffer
 
-			// Upload all 5 per-format test triangles into VB
+			// Upload all 7 per-format test triangles into VB
 			a0 = mem64[stack + frame.vb + bt.Buffer.cpu_va]
 			addr.near @a1, fmt_tri_verts
-			movi @a2, 480
+			movi @a2, fmt_target_cases - fmt_tri_verts
 			invoke core._copy
 
 			idx = 0
 			addr.near @case_p, fmt_target_cases
-			while idx <u 5 do
+			while idx <u TARGET_CASES do
 				err_b:32 = mem32[case_p + FmtTargetCase.err_base]
 				t0 = 0
 				mem32[stack + frame.has_rt] = t0:32
@@ -991,6 +993,8 @@ run_3d_format_targets:
 					movi @t0, k_fs.FULLREGS
 					mem32[stack + frame.gdesc + bt.GfxDesc.fs + bt.Program.full_regs] = t0:32
 				end
+				t0:32 = mem32[case_p + FmtTargetCase.blend]
+				mem32[stack + frame.gdesc + bt.GfxDesc.blend] = t0:32
 				// Leave color_count zero to exercise implicit single-target pipelines.
 				t0:32 = mem32[case_p + FmtTargetCase.fmt]
 				mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt] = t0:32
@@ -1141,13 +1145,13 @@ run_3d_format_targets:
 			invoke bf.free_slab
 			t0:32 = mem32[stack + frame.dev + bt.Device.res_alive]
 			if t0:32 ~= 0 then
-				r0 = 120
+				r0 = 160
 				goto .cleanup_dev
 			end
 			addr_stack @a0, frame.dev
 			invoke bf.close
 			addr.near @a0, s_fmts_ok
-			a1 = 64
+			movi @a1, s_fmts_ok_end - s_fmts_ok
 			invoke print_str
 			r0 = 0
 			goto .done
@@ -1330,7 +1334,7 @@ _start:
 				invoke osproc.exit
 			end
 
-			// 3b. Run exact 3D color target format readbacks (RGBA32F, RG16F, R8, RGBA8_SRGB, RGBA8_SNORM)
+			// 3b. Verify clears, opaque draws and additive packed targets.
 			a0 = bt.Power.HIGH
 			addr.near @a1, g_arena_hi
 			invoke run_3d_format_targets
@@ -1401,7 +1405,7 @@ tri_verts:
 	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
 	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
 
-// 5 per-format triangles (5 * 96B = 480B) with exact format-exercising colors
+// 7 per-format triangles (7 * 96B = 672B) with exact format-exercising colors
 align 16
 fmt_tri_verts:
 	// [0] RGBA32F (off=0): color=(2.5, -1.25, 1+2^-12, 0.5)
@@ -1439,41 +1443,76 @@ fmt_tri_verts:
 	dword 0x3f400000, 0xbf400000, 0x3e800000, 0xbf800000
 	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
 	dword 0x3f400000, 0xbf400000, 0x3e800000, 0xbf800000
+	// [5] RGB10A2 UNORM (off=480): (0.9375, 0.25, 0.0625, 0.75) -> 0x840403bf
+	dword 0x00000000, 0x3f19999a, 0x3f000000, 0x3f800000
+	dword 0x3f700000, 0x3e800000, 0x3d800000, 0x3f400000
+	dword 0xbf19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x3f700000, 0x3e800000, 0x3d800000, 0x3f400000
+	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x3f700000, 0x3e800000, 0x3d800000, 0x3f400000
+	// [6] R11G11B10F FLOAT (off=576): (3.25, 0.5078125, 1.03125, 1.0) -> 0x785c0c28
+	dword 0x00000000, 0x3f19999a, 0x3f000000, 0x3f800000
+	dword 0x40500000, 0x3f020000, 0x3f840000, 0x3f800000
+	dword 0xbf19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x40500000, 0x3f020000, 0x3f840000, 0x3f800000
+	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x40500000, 0x3f020000, 0x3f840000, 0x3f800000
 
 align 4
 fmt_target_cases:
 	// Case 0: RGBA32F (16 Bpp, pitch 4096, mrt rgba32f, distinct clear channels)
-	dword bt.Format.RGBA32F, 16, IMG_W * 16, 1, 0, 70
+	dword bt.Format.RGBA32F, 16, IMG_W * 16, 1, 0, 70, bt.Blend.OPAQUE
 	dword 0x3e800000, 0xbf800000, 0x40000000, 0x3f800000
 	dword 0x3e800000, 0xbf800000, 0x40000000, 0x3f800000
 	dword 0x40200000, 0xbfa00000, 0x3f800800, 0x3f000000
 	// Case 1: RG16F (4 Bpp, pitch 1024, clear (0.5, -0.25) -> 0xb4003800)
-	dword bt.Format.RG16F, 4, IMG_W * 4, 0, 96, 80
+	dword bt.Format.RG16F, 4, IMG_W * 4, 0, 96, 80, bt.Blend.OPAQUE
 	dword 0x3f000000, 0xbe800000, 0x00000000, 0x00000000
 	dword 0xb4003800, 0, 0, 0
 	dword 0xbd004100, 0, 0, 0
 	// Case 2: R8 UNORM (1 Bpp, pitch 256, clear 0.2 -> 0x33)
-	dword bt.Format.R8, 1, IMG_W, 0, 192, 90
+	dword bt.Format.R8, 1, IMG_W, 0, 192, 90, bt.Blend.OPAQUE
 	dword 0x3e4ccccd, 0x00000000, 0x00000000, 0x00000000
 	dword 0x33, 0, 0, 0
 	dword 0xcc, 0, 0, 0
 	// Case 3: RGBA8_SRGB (4 Bpp, pitch 1024, clear (0.25, 0, 0.125, 0.2) -> 0x33630089)
-	dword bt.Format.RGBA8_SRGB, 4, IMG_W * 4, 0, 288, 100
+	dword bt.Format.RGBA8_SRGB, 4, IMG_W * 4, 0, 288, 100, bt.Blend.OPAQUE
 	dword 0x3e800000, 0x00000000, 0x3e000000, 0x3e4ccccd
 	dword 0x33630089, 0, 0, 0
 	dword 0xcc89cf63, 0, 0, 0
 	// Case 4: RGBA8_SNORM (4 Bpp, pitch 1024, clear (-0.25, 0.25, -0.75, 0.75) -> 0x5fa120e0)
-	dword bt.Format.RGBA8_SNORM, 4, IMG_W * 4, 0, 384, 110
+	dword bt.Format.RGBA8_SNORM, 4, IMG_W * 4, 0, 384, 110, bt.Blend.OPAQUE
 	dword 0xbe800000, 0x3e800000, 0xbf400000, 0x3f400000
 	dword 0x5fa120e0, 0, 0, 0
 	dword 0x8120a15f, 0, 0, 0
+	// Case 5: RGB10A2 UNORM (4 Bpp, pitch 1024, clear (0.125, 0.75, 0.875, 0.25) -> 0x77fbfc80)
+	dword bt.Format.RGB10A2, 4, IMG_W * 4, 0, 480, 120, bt.Blend.OPAQUE
+	dword 0x3e000000, 0x3f400000, 0x3f600000, 0x3e800000
+	dword 0x77fbfc80, 0, 0, 0
+	dword 0x840403bf, 0, 0, 0
+	// Case 6: R11G11B10F FLOAT (4 Bpp, pitch 1024, clear (1.015625, 2.5, 0.375, 0) -> 0x6c2083c1)
+	dword bt.Format.R11G11B10F, 4, IMG_W * 4, 0, 576, 130, bt.Blend.OPAQUE
+	dword 0x3f820000, 0x40200000, 0x3ec00000, 0x00000000
+	dword 0x6c2083c1, 0, 0, 0
+	dword 0x785c0c28, 0, 0, 0
+	// Additive blending reuses the two packed triangles. UNORM saturates R and A.
+	dword bt.Format.RGB10A2, 4, IMG_W * 4, 0, 480, 140, bt.Blend.ADDITIVE
+	dword 0x3e000000, 0x3e800000, 0x3e000000, 0x3f400000
+	dword 0x88040080, 0, 0, 0
+	dword 0xcc0803ff, 0, 0, 0
+	// (3.25, 0.5078125, 1.03125) + (0.75, 0.0078125, 0.96875)
+	dword bt.Format.R11G11B10F, 4, IMG_W * 4, 0, 576, 150, bt.Blend.ADDITIVE
+	dword 0x3f400000, 0x3c000000, 0x3f780000, 0
+	dword 0x779003a0, 0, 0, 0
+	dword 0x801c1440, 0, 0, 0
+fmt_target_cases_end:
+	assert fmt_target_cases_end - fmt_target_cases == TARGET_CASES * FmtTargetCase.SIZE
 
 s_gpu_ok:   byte "  AMD COMPUTE: vram_mb="
 s_mb_ts:    byte " hw_ticks="
 s_3d_ok:    byte "  AMD 3D RASTER: PASS (bg+tri bit-exact!)\n"
-s_fmts_ok:  byte "  AMD 3D FORMATS: PASS (RGBA32F+RG16F+R8+SRGB+SNORM bit-exact!)\n"
+s_fmts_ok:  byte "  AMD 3D FORMATS: PASS (RGBA32F+RG16F+R8+SRGB+SNORM+RGB10A2+R11G11B10F bit-exact!)\n"
 s_fmts_ok_end:
-assert s_fmts_ok_end - s_fmts_ok == 64
 s_lower_ok: byte "  ON-DEVICE SHADER_IR LOWER: PASS (AMD+Intel+NV+Adreno)\n"
 s_nl:       byte 10
 

@@ -659,6 +659,10 @@ if_abi linux
 					r0 = agfx.AMD_GFX_COLOR_RGBA8_SRGB
 				when bt.Format.RGBA8_SNORM then
 					r0 = agfx.AMD_GFX_COLOR_RGBA8_SNORM
+				when bt.Format.RGB10A2 then
+					r0 = agfx.AMD_GFX_COLOR_RGB10A2
+				when bt.Format.R11G11B10F then
+					r0 = agfx.AMD_GFX_COLOR_R11G11B10F
 			end
 			ret
 		end
@@ -666,7 +670,7 @@ if_abi linux
 	// CP DMA repeats one dword. Keep successful words zero-extended, errors signed.
 	_clear_word:
 		do
-			let input @ abi.arg0, att @ abi.arg1, index @ abi.arg2, packed @ abi.arg3
+			let input @ abi.arg0, att @ abi.arg1, index @ abi.arg2
 			let low @ abi.arg4, high @ abi.arg5, value @ abi.t0, mid @ abi.t1, result @ abi.ret0
 			frame save abi.lr, abi.s0, abi.s1, align 16
 				let table @ abi.s0, fmt @ abi.s1
@@ -706,7 +710,98 @@ if_abi linux
 					input:32 = mem32[att + bt.Attach.clear_r]
 					att:32 = mem32[att + bt.Attach.clear_g]
 					invoke half.f16_pack2
+				elseif fmt:32 == bt.Format.RGB10A2 then
+					// Exact significand product, rounded half up like core._f32_unorm8.
+					let shift @ abi.arg3
+					result = 0
+					index = bt.Attach.clear_a
+					high = 3
+					.unorm_channel:
+					value:32 = mem32[att + index]
+					low = value
+					low >>= 23
+					movi @mid:32, 0x7f800000
+					if value >u mid then
+						value = 0
+					elseif low >=u 127 then
+						value = high
+					elseif low <u 116 then
+						value = 0
+					else
+						value &= 0x7fffff
+						value |= 0x800000
+						value *= high
+						shift = 149
+						shift -= low
+						value >>= shift
+						value += 1
+						value >>= 1
+					end
+					result:32 <<= 10
+					result:32 |= value:32
+					high = 1023
+					index -= 4
+					if index >=u bt.Attach.clear_r then
+						goto .unorm_channel
+					end
+				elseif fmt:32 == bt.Format.R11G11B10F then
+					// B has five fraction bits, G and R six. Round directly from f32
+					// to avoid double rounding through binary16.
+					let shift @ abi.arg3
+					result = 0
+					index = bt.Attach.clear_b
+					.float_channel:
+					value:32 = mem32[att + index]
+					low = value
+					low &= 0x7fffffff
+					movi @mid:32, 0x7f800000
+					shift = 17
+					if index == bt.Attach.clear_b then
+						shift = 18
+					end
+					if low >u mid then
+						movi @value, (31 << 23) | (1 << 22) // canonical quiet NaN
+					elseif value >u mid then
+						value = 0
+					elseif value == mid then
+						movi @value, 31 << 23 // positive infinity
+					else
+						low >>= 23
+						if low <u 106 then
+							value = 0
+						elseif low <u 113 then
+							value &= 0x7fffff
+							value |= 0x800000
+							shift += 113
+							shift -= low
+						else
+							movi @mid, 112 << 23
+							value -= mid
+						end
+						// Add half an ulp minus one plus the retained parity bit.
+						low = value
+						low >>= shift
+						low &= 1
+						high = 1
+						high <<= shift
+						high >>= 1
+						high -= 1
+						value += low
+						value += high
+						movi @mid, (31 << 23) - 1 // saturate finite overflow
+						if value >u mid then
+							value = mid
+						end
+					end
+					value >>= shift
+					result:32 <<= 11
+					result:32 |= value:32
+					index -= 4
+					if index >=u bt.Attach.clear_r then
+						goto .float_channel
+					end
 				elseif fmt:32 == bt.Format.RGBA8_SRGB then
+					let packed @ abi.arg3
 					table := att
 					input:32 = mem32[att + bt.Attach.clear_a]
 					invoke core._f32_unorm8
@@ -716,6 +811,7 @@ if_abi linux
 					addr.near @table, _clear_srgb
 					goto .channel
 				elseif fmt:32 == bt.Format.RGBA8_SNORM then
+					let packed @ abi.arg3
 					packed = 0
 					index = bt.Attach.clear_a
 					addr.near @table, _clear_snorm

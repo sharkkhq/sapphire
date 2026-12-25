@@ -83,6 +83,11 @@ contract write_tex_table
 	stack_net 0
 end
 
+// Extended BC formats followed by the two packed color formats.
+_AMD_ONLY_COUNT = bt.EXTENDED_BC_COUNT + 2
+assert bt.Format.RGB10A2 == bt.Format.BC6H_SF16 + 1
+assert bt.Format.R11G11B10F == bt.Format.BC2 + _AMD_ONLY_COUNT - 1
+
 region text, align=16
 
 // GFX10 FORMAT, byte-pitch shift, DST_SEL. BC pitch is in texels (four per block).
@@ -171,6 +176,12 @@ _amd_formats:
 	word 0x022c
 	assert $ - _amd_formats == bt.Format.BC6H_SF16 * 4
 	byte 180, 2
+	word 0x03ac
+	assert $ - _amd_formats == bt.Format.RGB10A2 * 4
+	byte 50, 2 // GFX10 2_10_10_10_UNORM
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.R11G11B10F * 4
+	byte 36, 2 // GFX10 10_11_11_FLOAT
 	word 0x03ac
 	assert $ - _amd_formats == bt.FORMAT_COUNT * 4
 
@@ -616,7 +627,7 @@ validate_texture:
 			end
 			value:32 = mem32[desc + bt.TextureDesc.format]
 			value:32 -= bt.Format.BC2
-			if value:32 <u bt.EXTENDED_BC_COUNT then
+			if value:32 <u _AMD_ONLY_COUNT then
 				goto .unsupported
 			end
 		end
@@ -701,7 +712,7 @@ format_usage:
 			kind:32 = mem32[caps + bt.Caps.kind]
 			required:32 = fmt:32
 			required:32 -= bt.Format.BC2
-			if required:32 <u bt.EXTENDED_BC_COUNT then
+			if required:32 <u _AMD_ONLY_COUNT then
 				if kind:32 ~= bt.BackendKind.AMD then
 					goto .unsupported
 				end
@@ -747,6 +758,10 @@ format_usage:
 			elseif fmt == bt.Format.R32F then
 				required = _amd | _metal | _cpu
 			elseif fmt == bt.Format.RG16F then
+				required = _amd
+			elseif fmt == bt.Format.RGB10A2 then
+				required = _amd
+			elseif fmt == bt.Format.R11G11B10F then
 				required = _amd
 			elseif fmt == bt.Format.R8 then
 				required = _amd | _metal
@@ -840,7 +855,7 @@ write_tex_table:
 				if kind:32 ~= bt.BackendKind.AMD then
 					t1:32 = mem32[a0 + bt.Texture.format]
 					t1:32 -= bt.Format.BC2
-					if t1:32 <u bt.EXTENDED_BC_COUNT then
+					if t1:32 <u _AMD_ONLY_COUNT then
 						r0 = bt.Status.UNSUPPORTED
 						goto .done
 					end

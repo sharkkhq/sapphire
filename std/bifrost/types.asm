@@ -89,6 +89,8 @@ enum Format
 	BC4_SNORM = 25
 	BC5_SNORM = 26
 	BC6H_SF16 = 27
+	RGB10A2 = 28 // UNORM, R in bits 0..9, alpha in 30..31
+	R11G11B10F = 29 // Unsigned float, R in bits 0..10
 end
 
 FMT_NONE          = 0 // advise:ignore enum-opportunity
@@ -119,7 +121,9 @@ FMT_BC2_SRGB      = 24
 FMT_BC4_SNORM     = 25
 FMT_BC5_SNORM     = 26
 FMT_BC6H_SF16     = 27
-FORMAT_COUNT = 28
+FMT_RGB10A2       = 28
+FMT_R11G11B10F    = 29
+FORMAT_COUNT = FMT_R11G11B10F + 1
 EXTENDED_BC_COUNT = FMT_BC6H_SF16 - FMT_BC2 + 1
 
 // Independent single-level texture uses. LINEAR means spatial filtering.
@@ -750,6 +754,9 @@ end
 assert Attach.SIZE == 32
 assert Attach.load == 8
 assert Attach.clear_r == 16
+assert Attach.clear_g == Attach.clear_r + 4
+assert Attach.clear_b == Attach.clear_g + 4
+assert Attach.clear_a == Attach.clear_b + 4
 
 // Dynamic render pass descriptor (176 bytes; 0..4 MRTs + optional depth)
 struct Pass, layout=c
