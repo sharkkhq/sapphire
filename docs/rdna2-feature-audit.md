@@ -442,6 +442,36 @@ Times are medians except p95. Hardware PCF and gather plus averaging differed by
 | RX 6700 XT | 185.86 us (45.1 GB/s) | 176.27 us (47.6 GB/s) | 182.60 us (45.9 GB/s) | 178.90 us (46.9 GB/s) |
 | Radeon 610M | 226.06 us (37.1 GB/s) | 227.30 us (36.9 GB/s) | 159.13 us (52.7 GB/s) | 158.62 us (52.9 GB/s) |
 
+## DCC and HTILE hardware compression on GFX10.3
+
+- `std/gpu/amd/compress.asm` (Layer-1 freestanding, 6-ABI contract-proven) implements HTILE depth compression/fast-clear (`DB_HTILE_DATA_BASE`, `DB_HTILE_SURFACE`, `DB_Z_INFO.TILE_SURFACE_ENABLE`, `HTILE_FAST_CLEAR_Z1 = 0xfffff300`) and DCC color compression/fast-clear/hardware decompress (`CB_COLOR0_DCC_BASE/CONTROL`, `SW_64KB_S`, `CB_DCC_DECOMPRESS`).
+- `bash tests/test_amd_compression.sh --run --all-gpus` passed bit-exact verification against poisoned Z32F (`0.0f`) and poisoned `SW_64KB_S` color (`0xdeadbeef`) on both GPUs (512x512, 31 paired rounds):
+
+| GPU | HTILE | Raw Z32F | HTILE speedup | DCC | Linear | DCC speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| RX 6700 XT | 99.9 us | 251.0 us | 2.52x | 58.1 us | 142.0 us | 2.80x |
+| Radeon 610M | 100.5 us | 238.2 us | 2.37x | 158.0 us | 530.9 us | 3.36x |
+
+## Hardware MSAA (2x/4x/8x) and CB resolve on GFX10.3
+
+- `std/gpu/amd/msaa.asm` (Layer-1 freestanding, 6-ABI contract-proven) programs `PA_SC_AA_CONFIG`, `PA_SC_AA_SAMPLE_LOCS_PIXEL_*`, `DB_EQAA`, `PA_SC_MODE_CNTL_0`, tiled `SW_64KB_S` MSAA `CB_COLOR0_ATTRIB`, and hardware `CB_RESOLVE` (mode 3) with GPU detiling to linear RGBA8.
+- `bash tests/test_amd_msaa.sh --run --all-gpus` verified exact interior, exterior, and intermediate anti-aliased edge coverage levels (2x: `128`; 4x: `64, 128, 191`; 8x: `32, 64, 96, 128, 159, 191, 223`) with zero GPU faults on both GPUs (256x256, 21 paired rounds):
+
+| GPU | 1x | 2x | 4x | 8x |
+|---|---:|---:|---:|---:|
+| RX 6700 XT | 69.16 us | 101.09 us | 123.08 us | 160.33 us |
+| Radeon 610M | 47.53 us | 81.51 us | 121.83 us | 202.36 us |
+
+## Hardware ray tracing (`image_bvh64_intersect_ray` + BVH4) on GFX10.3
+
+- `std/gpu/amd/rt.asm` (Layer-1 freestanding, 6-ABI contract-proven) implements RDNA 2 BVH4 128-byte `box32` and 64-byte `tri0` node builders, BVH buffer descriptors, and the native `image_bvh64_intersect_ray` MIMG instruction encoder (verified against `llvm-mc -mcpu=gfx1031`).
+- `bash tests/test_amd_rt_bvh.sh --run --all-gpus` verified 100% exact hit/miss and triangle indices (`0` max distance error, `3.31e-8` max barycentric error vs CPU Möller-Trumbore) across 4,096 + 65,536 rays on both GPUs (21 paired rounds):
+
+| GPU | Hardware RT | Software RT | Speedup |
+|---|---:|---:|---:|
+| RX 6700 XT | 120.25 us | 126.11 us | 1.05x |
+| Radeon 610M | 67.06 us | 70.66 us | 1.05x |
+
 ## Reproducing the evidence
 
 - `lspci -nnk`, `ls -l /dev/dri/by-path`, `rocminfo`; read `mem_info_{vram,vis_vram,gtt}_total` and `ip_discovery/die/0/{GC,SDMA*,UVD,DMU}/*/{major,minor,revision}` under each `/sys/class/drm/cardN/device`. Check connector `status` separately.
