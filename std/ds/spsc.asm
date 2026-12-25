@@ -11,7 +11,7 @@
 //   - Arbitrary byte stride (`elem_size >= 1`) copied bytewise to handle odd
 //     strides and unaligned caller pointers cleanly.
 
-module_version 1, 0, 0
+module_version 1, 0, 1
 
 import "../atomic.asm" as atom
 
@@ -47,7 +47,7 @@ contract init
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.ret1, abi.t0, abi.t1, flags
-	stack_max 48
+	stack_max 80
 	stack_net 0
 end
 
@@ -56,7 +56,7 @@ contract push
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
-	stack_max 32
+	stack_max 64
 	stack_net 0
 end
 
@@ -65,7 +65,7 @@ contract pop
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
-	stack_max 32
+	stack_max 64
 	stack_net 0
 end
 
@@ -74,7 +74,7 @@ contract len
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg0, flags
-	stack_max 32
+	stack_max 64
 	stack_net 0
 end
 
@@ -92,7 +92,7 @@ contract is_empty
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg0, flags
-	stack_max 48
+	stack_max 112
 	stack_net 0
 end
 
@@ -101,7 +101,7 @@ contract is_full
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.t0, flags
-	stack_max 48
+	stack_max 112
 	stack_net 0
 end
 

@@ -1,6 +1,6 @@
 # Sapphire Freestanding Standard Library (`std/`)
 
-`std/` is a strictly optional collection of **601** assembly modules for **AArch64**, **x86-64**, and **i386**.
+`std/` is a strictly optional collection of **634** assembly modules for **AArch64**, **x86-64**, and **i386**.
 
 ## Core Principles
 
@@ -10,13 +10,13 @@
 - **Deterministic resolution**: `import "std/..."` resolves automatically relative to the `sapphire` executable (overrideable via `-S`/`--std <DIR>`), eliminating `-I .` boilerplate. Project root is discovered from the nearest `sapphire.toml` walking upward from the invocation directory (or the invocation directory itself), with optional `[packages]` entries (`name = "relative/path"`). File-relative paths and explicit `-I`/`--include` directories are searched deterministically with no hidden environment variables.
 - **Single portable import path**: consumers write identical `import` lines and symbol names across AArch64 and x86-64; each architecture uses its own native instruction idioms internally.
 
-## Layer Model (3 Layers, 601 Modules)
+## Layer Model (3 Layers, 634 Modules)
 
 | Layer | Count | Responsibility | Allowed deps |
 | :--- | ---: | :--- | :--- |
-| **L0 — Constants & Layouts** | 48 | 0-byte ABI definitions, wire structs, register tables, enums, arch constants, vtable layouts | none |
-| **L1 — Freestanding** | 436 | Pure routines: core, allocators, math (scalar & opt-in SIMD), parsing, crypto, codecs, compression, audio, image, draw2d, font, scene, video, IR, JIT, Unicode, hardware, USB, shader lowerers & software backends | L0, L1 |
-| **L2 — OS & GPU Runtimes** | 117 | Linux/macOS/Win32 syscalls & façades, cross-OS I/O/fs/net/thread/window, `https`, storage WAL/KKV/atomic publish, GPU backends/selectors/swapchains/RHI/WSI, Bifrost drivers, optional OS-backed regions (`bytebuf`/`slab`/`arena_vm`/`jit_slab`) | L0–L2 |
+| **L0 — Constants & Layouts** | 51 | 0-byte ABI definitions, wire structs, register tables, enums, arch constants, vtable layouts | none |
+| **L1 — Freestanding** | 462 | Pure routines: core, allocators, math (scalar & opt-in SIMD), parsing, crypto, codecs, compression, audio, image, draw2d, font, scene, video, IR, JIT, Unicode, hardware, USB, shader lowerers & software backends | L0, L1 |
+| **L2 — OS & GPU Runtimes** | 121 | Linux/macOS/Win32 syscalls & façades, cross-OS I/O/fs/net/thread/window, `https`, storage WAL/KKV/atomic publish, GPU backends/selectors/swapchains/RHI/WSI, Bifrost drivers, optional OS-backed regions (`bytebuf`/`slab`/`arena_vm`/`jit_slab`) | L0–L2 |
 
 CPU ISA capabilities (scalar GP vs. `asimd`, `sse2`, `sse41`, `avx`, `avx2`, `fma3`, `shani`) are **orthogonal to dependency layers** and declared directly on `region` blocks via `requires=<feat>[+<feat>...]` and checked statically by `sapphire check` (`cpu-feature-mismatch` and `--no-simd`).
 
@@ -30,7 +30,7 @@ Modules declare `module_version M, m, p` outside any `region`.
 | `abi/` | 25 | L0 25 | Linux, Darwin, Win32, PE64, ELF64, Mach-O, UEFI, PCI, DRM, DXG, NVIDIA RM, Vulkan, D3D12, DXGI, window/Wayland/X11, Ruby audio, hypervisor & sandbox (`kvm`, `vfio`, `sandbox`, `hvf`, `whpx`) ABI layouts |
 | `alloc/` | 6 | L1 3 · L2 3 | `arena` (linear bump), `arena_vm` (VM-backed growable arena), `immix` (mark-region allocator), `jit_slab` (executable JIT code slab), `slab` (lock-free ABA-safe pool + optional OS `vm`), `seg` (32-bin segregated free-list) |
 | `arch/` | 5 | L0 3 · L1 2 | `aarch64`, `x86_64`, `riscv64` arch constants, `cpu` (hardware/OS SIMD capability probe), `dispatch` (GP runtime selector) |
-| `audio/` | 24 | L0 1 · L1 23 | WAV/AIFF/AU/FLAC/MP3/Vorbis/Ogg/Opus/QOA, PCM, DSP, mixer, resampler, spatial, spectrum, SIMD kernels |
+| `audio/` | 29 | L0 2 · L1 27 | [Whismur parallel mixer](audio/whismur.md), WAV/AIFF/AU/FLAC/MP3/Vorbis/Ogg/Opus/QOA, PCM, DSP, mixer, resampler, spatial, spectrum, SIMD kernels |
 | `bifrost/` | 29 | L0 1 · L1 18 · L2 10 | Bifrost graphics/compute API, Ergo scene/asset/pack/post/anim/UI2D modules, CPU wave interpreter, AMD/Adreno/Intel/NVIDIA/Metal/CPU drivers, swapchain & present |
 | `compress/` | 33 | L1 33 | DEFLATE/GZIP/DEFLATE64, LZ4 frames, Zstd, Brotli, BZIP2, LZMA, LZFSE, Snappy, LZO, Corphish (8), legacy codecs (10) |
 | `crypto/` | 80 | L1 76 · L2 4 | SHA-2/3, BLAKE2/3, AES-GCM, ChaCha20-Poly1305, Argon2/bcrypt/scrypt, P-256/384/521, Ed25519/X25519/Curve448/secp256k1, RSA, ML-KEM, Ascon, Noise, X.509, CSPRNG, classical (7) & legacy (24), OS random backends |

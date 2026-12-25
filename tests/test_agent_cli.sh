@@ -22,10 +22,11 @@ python3 - "$VJSON" "$ROOT/version.toml" <<'PY'
 import json, sys, tomllib
 d = json.loads(sys.argv[1])
 with open(sys.argv[2], 'rb') as f:
-    assert d["sapphire_version"] == tomllib.load(f)['toolchain']['sapphire'], d
+    versions = tomllib.load(f)['toolchain']
+    assert d["sapphire_version"] == versions['sapphire'], d
 assert "sysv_x64" in d["targets"] and "aapcs64" in d["targets"], d
 assert len(d["binary_blake3"]) == 64, d
-assert d.get("stdlib_version") == "1.0.0", d
+assert d.get("stdlib_version") == versions['stdlib'], d
 assert len(d.get("stdlib_merkle", "")) == 64, d
 PY
 ok

@@ -346,6 +346,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-corphish-mid", "bash tests/test_std_corphish_mid.sh", 4.0),
         Suite("test-std-corphish-crabhammer", "bash tests/test_std_corphish_crabhammer.sh", 4.5),
         Suite("test-std-corphish", "bash tests/test_std_corphish.sh", 27.0),
+        Suite("test-std-whismur", "bash tests/test_std_whismur.sh", 3.0),
         Suite("test-std-audio-core", "bash tests/test_std_audio_core.sh", 2.5),
         Suite("test-std-audio-containers", "bash tests/test_std_audio_containers.sh", 2.5),
         Suite("test-std-audio-dsp-mixer", "bash tests/test_std_audio_dsp_mixer.sh", 3.0),
