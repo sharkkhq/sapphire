@@ -100,7 +100,7 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	local c: bt.Caps
 	rc = bf.caps(&dev, &c)
 	if rc ~= bt.OK then return 2, 0 end
-	if (c.flags & (bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC | bt.CAP_SLOT_BLEND)) ~= 0 then return 2, 0 end
+	if (c.flags & (bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC | bt.CAP_SLOT_BLEND | bt.CAP_RASTER_MODES)) ~= 0 then return 2, 0 end
 	if c.max_mrts ~= 4 then return 3, 0 end
 	if c.tex_pitch_align ~= 256 then return 4, 0 end
 
@@ -168,6 +168,11 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	local gdesc: bt.GfxDesc = { color_count = 1, ..0 }
 	gdesc.color_fmt[0] = bt.FMT_RGBA16F
 	gdesc.depth_fmt = bt.FMT_D32F
+	gdesc.topology = bt.GFX_DEPTH_CLAMP | bt.GFX_WIREFRAME
+	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
+	gdesc.topology = 4
+	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
+	gdesc.topology = 0
 	gdesc.flags = bt.GFX_FLAG_VRS_2X2
 	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
 	gdesc.flags = bt.BLEND_ADDITIVE << bt.GFX_BLEND3_SHIFT

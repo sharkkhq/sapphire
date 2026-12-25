@@ -33511,90 +33511,99 @@ contract _hydro_cb_180
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
 				let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-				// @loc scene.hydro:2658
-				t0 = mem32[r_s5]
-				t0:32 &= 15
-				r_s8 := t0
-				// @loc scene.hydro:2659
-				t0 = mem32[r_s5 + 4]
-				t0:32 &= 15
-				t0 <<= 4
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2660
-				t0 = mem32[r_s5 + 8]
-				t0:32 &= 7
-				t0 <<= 8
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2661
-				t0 = mem32[r_s5 + 12]
-				t0:32 &= 15
-				t0 <<= 11
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2662
-				t0 = mem32[r_s5 + 16]
-				t0:32 &= 3
-				t0 <<= 15
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2663
-				t0 = mem32[r_s5 + 20]
-				t0:32 &= 7
-				t0 <<= 17
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2664
-				t0 = mem32[r_s5 + 24]
-				t0:32 &= 63
-				t0 <<= 20
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2665
-				t0 = mem32[r_s5 + 28]
-				t0:32 &= 63
-				t0 <<= 26
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2666
-				t0 = mem32[r_s5 + 32]
-				t0:32 &= 63
-				t0 <<= 32
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2667
-				t0 = mem32[r_s5 + 36]
-				t0:32 &= 1
-				t0 <<= 38
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r_s8 := t0
-				// @loc scene.hydro:2668
-				t0 = 1
-				t0 <<= 63
-				t1 := t0
-				t0 := r_s8
-				t0 |= t1
-				r0 := t0
-				.L475:
+				frame locals(e0: u64), align 16
+					// @loc scene.hydro:2658
+					t0 = mem32[r_s5]
+					t0:32 &= 15
+					r_s8 := t0
+					// @loc scene.hydro:2659
+					t0 = mem32[r_s5 + 4]
+					t0:32 &= 15
+					t0 <<= 4
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2660
+					t0 = mem32[r_s5 + 8]
+					t0:32 &= 7
+					t0 <<= 8
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2661
+					t0 = mem32[r_s5 + 12]
+					t0:32 &= 15
+					t0 <<= 11
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2662
+					t0 = mem32[r_s5 + 16]
+					t0:32 &= 3
+					t0 <<= 15
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2663
+					t0 = mem32[r_s5 + 20]
+					t0:32 &= 7
+					t0 <<= 17
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2664
+					t0 = mem32[r_s5 + 24]
+					t0:32 &= 63
+					t0 <<= 20
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2665
+					t0 = mem32[r_s5 + 28]
+					t0:32 &= 63
+					t0 <<= 26
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2666
+					t0 = mem32[r_s5 + 32]
+					t0:32 &= 63
+					t0 <<= 32
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2667
+					t0 = mem32[r_s5 + 36]
+					t0:32 &= 1
+					t0 <<= 38
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					r_s8 := t0
+					// @loc scene.hydro:2668
+					t0 = mem32[r_s5 + 20]
+					t0 >>= 8
+					t0 <<= 39
+					t1 := t0
+					t0 := r_s8
+					t0 |= t1
+					mem64[stack + frame.e0] = t0
+					t0 = 1
+					t0 <<= 63
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					t0 |= t1
+					r0 := t0
+					.L475:
+				end
 				ret
 			end
 
@@ -33738,7 +33747,17 @@ contract _hydro_cb_180
 						goto .L484
 					end
 					t0 = mem64[stack + frame.l2]
+					if t0 == 0 then
+						goto .L484
+					end
+					t0 = mem32[r_s0 + 20]
+					t1 = 248
+					t0:32 &= t1:32
 					if t0 ~= 0 then
+						goto .L484
+					end
+					t0 = mem32[r_s0 + 8]
+					if t0 <=u 2 then
 						goto .L483
 					end
 					.L484:
@@ -40378,10 +40397,19 @@ contract _hydro_cb_180
 					t0 += 264
 					t0 = mem64[t0 + 80]
 					if t0 ~= 0 then
-						movi @t0, 18446744073709551615
-						r0 := t0
-						goto .L610
+						goto .L614
 					end
+					t0 := r_s0
+					t0 += 264
+					t0 = mem32[t0 + 64]
+					if t0 <=u 3 then
+						goto .L613
+					end
+					.L614:
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L610
+					.L613:
 					// @loc scene.hydro:3495
 					t0 := r_s0
 					t0 += 264
@@ -40406,13 +40434,13 @@ contract _hydro_cb_180
 							t0 += 264
 							t0 = mem32[t0]
 							if t0 ~= 0 then
-								goto .L613
+								goto .L615
 							end
 							t0 := r_s1
 							t0 += 24
 							t0 = mem32[t0 + 4]
 							if t0 == 0 then
-								goto .L613
+								goto .L615
 							end
 							// @loc scene.hydro:3499
 							t0 := r_s2
@@ -40422,8 +40450,8 @@ contract _hydro_cb_180
 							t1 = mem64[stack + frame.e0]
 							a0 = mem64[t0]
 							mem64[t1] = a0
-							goto .L614
-							.L613:
+							goto .L616
+							.L615:
 							// @loc scene.hydro:3501
 							t0 := r_s2
 							mem64[stack + frame.e0] = t0
@@ -40432,7 +40460,7 @@ contract _hydro_cb_180
 							t1 = mem64[stack + frame.e0]
 							a0 = mem64[t0]
 							mem64[t1] = a0
-							.L614:
+							.L616:
 						end
 						// @loc scene.hydro:3503
 						r0 = 0
@@ -40455,13 +40483,13 @@ contract _hydro_cb_180
 						t0 += 264
 						t0 = mem32[t0 + 28]
 						if t0 ~= 0 then
-							goto .L615
+							goto .L617
 						end
 						t0 := r_s1
 						t0 += 328
 						t0 = mem32[t0 + 4]
 						if t0 == 0 then
-							goto .L615
+							goto .L617
 						end
 						// @loc scene.hydro:3508
 						t0 := r_s2
@@ -40471,20 +40499,20 @@ contract _hydro_cb_180
 						t1 = mem64[stack + frame.e0]
 						a0 = mem64[t0]
 						mem64[t1] = a0
-						goto .L616
-						.L615:
+						goto .L618
+						.L617:
 						// @loc scene.hydro:3509
 						t0 := r_s0
 						t0 += 264
 						t0 = mem32[t0]
 						if t0 ~= 0 then
-							goto .L617
+							goto .L619
 						end
 						t0 := r_s1
 						t0 += 24
 						t0 = mem32[t0 + 4]
 						if t0 == 0 then
-							goto .L617
+							goto .L619
 						end
 						// @loc scene.hydro:3510
 						t0 := r_s2
@@ -40494,8 +40522,8 @@ contract _hydro_cb_180
 						t1 = mem64[stack + frame.e0]
 						a0 = mem64[t0]
 						mem64[t1] = a0
-						goto .L618
-						.L617:
+						goto .L620
+						.L619:
 						// @loc scene.hydro:3512
 						t0 := r_s2
 						mem64[stack + frame.e0] = t0
@@ -40504,8 +40532,8 @@ contract _hydro_cb_180
 						t1 = mem64[stack + frame.e0]
 						a0 = mem64[t0]
 						mem64[t1] = a0
+						.L620:
 						.L618:
-						.L616:
 					end
 					// @loc scene.hydro:3514
 					r0 = 0
@@ -40585,7 +40613,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3525
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L619
+						goto .L621
 					end
 					// @loc scene.hydro:3526
 					t0 = mem64[r_s0]
@@ -40601,7 +40629,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3527
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L619
+						goto .L621
 					end
 					// @loc scene.hydro:3528
 					t0 = 0
@@ -40632,12 +40660,12 @@ contract _hydro_cb_180
 						// @loc scene.hydro:3534
 						if r_s1 ~= 0 then
 							r0 := r_s1
-							goto .L619
+							goto .L621
 						end
 					end
 					// @loc scene.hydro:3536
 					r0 = 0
-					.L619:
+					.L621:
 				end
 				ret
 			end
@@ -40664,27 +40692,27 @@ contract _hydro_cb_180
 					r_s4 := a3
 					// @loc scene.hydro:3540
 					if r_s1 == 0 then
-						goto .L622
+						goto .L624
 					end
 					t0 = mem64[r_s1 + 8]
 					if t0 == 0 then
-						goto .L622
+						goto .L624
 					end
 					if r_s3 == 0 then
-						goto .L622
+						goto .L624
 					end
 					if r_s0 == 0 then
-						goto .L622
+						goto .L624
 					end
 					if r_s4 ~= 0 then
-						goto .L621
+						goto .L623
 					end
-					.L622:
+					.L624:
 					// @loc scene.hydro:3541
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L620
-					.L621:
+					goto .L622
+					.L623:
 					// @loc scene.hydro:3543
 					t0 = mem64[r_s1 + 8]
 					a0 := t0
@@ -40696,7 +40724,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3544
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L620
+						goto .L622
 					end
 					// @loc scene.hydro:3545
 					t0 = 0
@@ -40715,7 +40743,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3547
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L620
+						goto .L622
 					end
 					// @loc scene.hydro:3548
 					t0 = mem32[r_s0 + 40]
@@ -40775,7 +40803,7 @@ contract _hydro_cb_180
 					mem64[t1] = t0
 					// @loc scene.hydro:3560
 					r0 = 0
-					.L620:
+					.L622:
 				end
 				ret
 			end
@@ -40803,23 +40831,23 @@ contract _hydro_cb_180
 					r_s4 := a3
 					// @loc scene.hydro:3564
 					if r_s0 == 0 then
-						goto .L625
+						goto .L627
 					end
 					if r_s2 == 0 then
-						goto .L625
+						goto .L627
 					end
 					if r_s1 == 0 then
-						goto .L625
+						goto .L627
 					end
 					if r_s4 ~= 0 then
-						goto .L624
+						goto .L626
 					end
-					.L625:
+					.L627:
 					// @loc scene.hydro:3565
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L623
-					.L624:
+					goto .L625
+					.L626:
 					// @loc scene.hydro:3567
 					t0 = mem64[r_s0 + 288]
 					t0:32 := t0:32
@@ -40840,7 +40868,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3570
 					if r_s3 ~= 0 then
 						r0 := r_s3
-						goto .L623
+						goto .L625
 					end
 					// @loc scene.hydro:3571
 					t0 = mem32[r_s0 + 380]
@@ -40850,14 +40878,14 @@ contract _hydro_cb_180
 					t0 += 8
 					t0 = mem32[t0 + 4]
 					if t0 == 0 then
-						goto .L626
+						goto .L628
 					end
 					if r_s3 ~= 0 then
-						goto .L626
+						goto .L628
 					end
 					// @loc scene.hydro:3573
 					r_s3 = 6
-					.L626:
+					.L628:
 					// @loc scene.hydro:3575
 					t0 := r_s4
 					mem64[stack + frame.e0] = t0
@@ -40906,7 +40934,7 @@ contract _hydro_cb_180
 					mem64[t1] = t0
 					// @loc scene.hydro:3585
 					r0 = 0
-					.L623:
+					.L625:
 				end
 				ret
 			end
@@ -40992,31 +41020,31 @@ contract _hydro_cb_180
 					mem64[stack + frame.l3] = a3
 					// @loc scene.hydro:3589
 					if r_s0 == 0 then
-						goto .L629
+						goto .L631
 					end
 					t0 = mem64[stack + frame.l1]
 					if t0 == 0 then
-						goto .L629
+						goto .L631
 					end
 					t0 = mem64[stack + frame.l2]
 					if t0 == 0 then
-						goto .L629
+						goto .L631
 					end
 					t0 = mem64[stack + frame.l3]
 					if t0 == 0 then
-						goto .L629
+						goto .L631
 					end
 					t0 = mem64[stack + frame.l3]
 					t0 = mem64[t0]
 					if t0 ~= 0 then
-						goto .L628
+						goto .L630
 					end
-					.L629:
+					.L631:
 					// @loc scene.hydro:3590
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L627
-					.L628:
+					goto .L629
+					.L630:
 					// @loc scene.hydro:3592
 					t0 = mem64[stack + frame.l3]
 					t0 = mem64[t0]
@@ -41045,22 +41073,22 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3601
 					t0 = mem32[r_s0 + 468]
 					if t0 ~= 0 then
-						goto .L630
+						goto .L632
 					end
 					if r_s1 ~= 0 then
-						goto .L630
+						goto .L632
 					end
 					t0 := r_s0
 					t0 += 344
 					t0 = mem32[t0 + 4]
 					if t0 == 0 then
-						goto .L630
+						goto .L632
 					end
 					t0 := r_s0
 					t0 += 336
 					t0 = mem32[t0 + 4]
 					if t0 == 0 then
-						goto .L630
+						goto .L632
 					end
 					// @loc scene.hydro:3602
 					t0 = mem32[r_s0 + 372]
@@ -41073,7 +41101,7 @@ contract _hydro_cb_180
 						t0 = 1
 						mem64[stack + frame.l9] = t0
 					end
-					.L630:
+					.L632:
 					// @loc scene.hydro:3609
 					t0 = mem32[r_s0 + 272]
 					if_arch aarch64
@@ -41110,12 +41138,12 @@ contract _hydro_cb_180
 					a0 = 0
 					t0 = mem64[stack + frame.e0]
 					t1 = 176
-					.L631:
+					.L633:
 					mem64[t0] = a0
 					t0 += 8
 					t1 -= 8
 					if t1 >=u 8 then
-						goto .L631
+						goto .L633
 					end
 					t0 = 1
 					t1 = mem64[stack + frame.e0]
@@ -41423,19 +41451,19 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3662
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L627
+						goto .L629
 					end
 					// @loc scene.hydro:3665
 					t0 := r_s0
 					t0 += 312
 					t0 = mem32[t0 + 4]
 					if t0 == 0 then
-						goto .L632
+						goto .L634
 					end
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 72]
 					if t0 == 0 then
-						goto .L632
+						goto .L634
 					end
 					// @loc scene.hydro:3666
 					a0 := r_s0
@@ -41455,9 +41483,9 @@ contract _hydro_cb_180
 						t0 = sext32(t0)
 						// @loc scene.hydro:3669
 						r0 := r_s1
-						goto .L627
+						goto .L629
 					end
-					.L632:
+					.L634:
 					// @loc scene.hydro:3674
 					// @loc scene.hydro:3675
 					addr_stack @t0, frame.l14
@@ -41470,11 +41498,11 @@ contract _hydro_cb_180
 					t0 = mem32[t0 + 80]
 					if t0 == 0 then
 						movi @t0, 4294967295
-						goto .L633
+						goto .L635
 					end
 					t0 = mem64[stack + frame.l2]
 					t0 = mem32[t0 + 80]
-					.L633:
+					.L635:
 					mem64[stack + frame.l15] = t0
 					// @loc scene.hydro:3680
 					// @loc scene.hydro:3681
@@ -41494,11 +41522,11 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3684
 					t0 = mem64[r_s0 + 424]
 					if t0 == 0 then
-						goto .L634
+						goto .L636
 					end
 					t0 = mem32[r_s0 + 432]
 					if t0 <=u 64 then
-						goto .L634
+						goto .L636
 					end
 					// @loc scene.hydro:3685
 					t0 = mem64[r_s0 + 424]
@@ -41506,7 +41534,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3686
 					t0 = mem32[r_s0 + 432]
 					mem64[stack + frame.l18] = t0
-					.L634:
+					.L636:
 					// @loc scene.hydro:3688
 					t0 = 0
 					mem64[stack + frame.l20] = t0
@@ -41519,11 +41547,11 @@ contract _hydro_cb_180
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 12]
 					mem64[stack + frame.e0] = t0
-					.L635:
+					.L637:
 					t1 = mem64[stack + frame.e0]
 					t0 = mem64[stack + frame.l22]
 					if t0 >=u t1 then
-						goto .L637
+						goto .L639
 					end
 					// @loc scene.hydro:3692
 					t0 = mem64[stack + frame.l1]
@@ -41538,21 +41566,21 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3693
 					t0 = mem32[r_s3 + 4]
 					if t0 == 0 then
-						goto .L638
+						goto .L640
 					end
 					t0 = mem32[r_s3 + 60]
 					if t0 == 0 then
-						goto .L638
+						goto .L640
 					end
 					t0 = mem32[r_s3 + 8]
 					if t0 == 2 then
-						goto .L639
+						goto .L641
 					end
 					t0 = mem32[r_s3 + 8]
 					if t0 ~= 3 then
-						goto .L638
+						goto .L640
 					end
-					.L639:
+					.L641:
 					t0 = mem32[r_s3 + 376]
 					mem64[stack + frame.e1] = t0
 					if t0 == 0 then
@@ -41571,9 +41599,9 @@ contract _hydro_cb_180
 						setne r10b
 						movzx @t0:32, r10b
 					end
-					.L640:
+					.L642:
 					if t0 == 0 then
-						goto .L638
+						goto .L640
 					end
 					// @loc scene.hydro:3694
 					a0 := r_s3
@@ -41716,18 +41744,18 @@ contract _hydro_cb_180
 						t1 = 64
 						t0:32 &= t1:32
 						if t0 == 0 then
-							goto .L641
+							goto .L643
 						end
 						t0 := r_s3
 						t0 += 264
 						t0 = mem64[t0 + 56]
 						if t0 == 0 then
-							goto .L642
+							goto .L644
 						end
 						addr_stack @t0, frame.l14
 						t0 = mem64[t0 + 96]
 						if t0 == 0 then
-							goto .L641
+							goto .L643
 						end
 						t0 = mem64[stack + frame.l1]
 						t0 = mem32[t0 + 88]
@@ -41743,12 +41771,12 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.hi .L641
+							b.hi .L643
 						elseif_arch x86
 							ucomiss xmm1, xmm0
-							jb .L641
+							jb .L643
 						end
-						.L642:
+						.L644:
 						// @loc scene.hydro:3704
 						a0 := r_s4
 						invoke bf.end_pass
@@ -41757,8 +41785,8 @@ contract _hydro_cb_180
 						// @loc scene.hydro:3705
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L627
-						.L641:
+						goto .L629
+						.L643:
 						// @loc scene.hydro:3707
 						t0 = mem32[r_s3 + 392]
 						if t0 ~= 0 then
@@ -41813,7 +41841,7 @@ contract _hydro_cb_180
 								// @loc scene.hydro:3716
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L627
+								goto .L629
 							end
 							// @loc scene.hydro:3718
 							t0 = mem64[r_s0 + 256]
@@ -41847,7 +41875,7 @@ contract _hydro_cb_180
 								// @loc scene.hydro:3726
 								movi @t0, 18446744073709551614
 								r0 := t0
-								goto .L627
+								goto .L629
 							end
 							// @loc scene.hydro:3728
 							t0 := r_s0
@@ -41869,11 +41897,11 @@ contract _hydro_cb_180
 							mem64[stack + frame.l36] = t0
 							t0 = mem64[stack + frame.l20]
 							mem64[stack + frame.e1] = t0
-							.L643:
+							.L645:
 							t1 = mem64[stack + frame.e1]
 							t0 = mem64[stack + frame.l36]
 							if t0 >=u t1 then
-								goto .L645
+								goto .L647
 							end
 							// @loc scene.hydro:3730
 							t0 = mem64[stack + frame.l36]
@@ -41890,22 +41918,22 @@ contract _hydro_cb_180
 							mem64[t1] = a0
 							a0 = mem64[t0 + 8]
 							mem64[t1 + 8] = a0
-							.L644:
+							.L646:
 							t0 = mem64[stack + frame.l36]
 							t0:32 += 1
 							mem64[stack + frame.l36] = t0
-							goto .L643
-							.L645:
+							goto .L645
+							.L647:
 							// @loc scene.hydro:3732
 							t0 = 0
 							mem64[stack + frame.l37] = t0
 							t0 = mem64[stack + frame.l21]
 							mem64[stack + frame.e1] = t0
-							.L646:
+							.L648:
 							t1 = mem64[stack + frame.e1]
 							t0 = mem64[stack + frame.l37]
 							if t0 >=u t1 then
-								goto .L648
+								goto .L650
 							end
 							// @loc scene.hydro:3733
 							t0 = mem64[stack + frame.l34]
@@ -41928,12 +41956,12 @@ contract _hydro_cb_180
 							mem64[t1] = a0
 							a0 = mem64[t0 + 8]
 							mem64[t1 + 8] = a0
-							.L647:
+							.L649:
 							t0 = mem64[stack + frame.l37]
 							t0:32 += 1
 							mem64[stack + frame.l37] = t0
-							goto .L646
-							.L648:
+							goto .L648
+							.L650:
 							// @loc scene.hydro:3735
 							r_s2 = mem64[stack + frame.l35]
 							// @loc scene.hydro:3736
@@ -42152,7 +42180,7 @@ contract _hydro_cb_180
 								t0 = sext32(t0)
 								// @loc scene.hydro:3752
 								r0 := r_s1
-								goto .L627
+								goto .L629
 							end
 							// @loc scene.hydro:3754
 							addr_stack @t0, frame.l44
@@ -42252,13 +42280,13 @@ contract _hydro_cb_180
 							mem32[t1] = t0
 						end
 					end
+					.L640:
 					.L638:
-					.L636:
 					t0 = mem64[stack + frame.l22]
 					t0:32 += 1
 					mem64[stack + frame.l22] = t0
-					goto .L635
-					.L637:
+					goto .L637
+					.L639:
 					// @loc scene.hydro:3769
 					t0 = mem64[r_s0 + 256]
 					mem64[stack + frame.l50] = t0
@@ -42288,10 +42316,10 @@ contract _hydro_cb_180
 					r_s3 := t0
 					t0 = mem64[stack + frame.l20]
 					mem64[stack + frame.e0] = t0
-					.L649:
+					.L651:
 					t1 = mem64[stack + frame.e0]
 					if r_s3 >=u t1 then
-						goto .L651
+						goto .L653
 					end
 					// @loc scene.hydro:3779
 					t0 := r_s3
@@ -42345,7 +42373,7 @@ contract _hydro_cb_180
 						t0 = sext32(t0)
 						// @loc scene.hydro:3785
 						r0 := r_s1
-						goto .L627
+						goto .L629
 					end
 					// @loc scene.hydro:3787
 					a0 := r_s0
@@ -42384,7 +42412,7 @@ contract _hydro_cb_180
 						// @loc scene.hydro:3790
 						movi @t0, 18446744073709551614
 						r0 := t0
-						goto .L627
+						goto .L629
 					end
 					// @loc scene.hydro:3793
 					t0 = mem64[stack + frame.l9]
@@ -42429,16 +42457,16 @@ contract _hydro_cb_180
 						t0 = sext32(t0)
 						// @loc scene.hydro:3797
 						r0 := r_s1
-						goto .L627
+						goto .L629
 					end
 					// @loc scene.hydro:3799
 					t0 = mem32[r_s0 + 276]
 					t0:32 += 1
 					mem32[r_s0 + 276] = t0
-					.L650:
+					.L652:
 					r_s3:32 += 1
-					goto .L649
-					.L651:
+					goto .L651
+					.L653:
 					// @loc scene.hydro:3803
 					t0 = mem64[stack + frame.l21]
 					if t0 >u 0 then
@@ -42464,10 +42492,10 @@ contract _hydro_cb_180
 						r_s3 := t0
 						t0 = mem64[stack + frame.l21]
 						mem64[stack + frame.e0] = t0
-						.L652:
+						.L654:
 						t1 = mem64[stack + frame.e0]
 						if r_s3 >=u t1 then
-							goto .L654
+							goto .L656
 						end
 						// @loc scene.hydro:3809
 						t0 = mem64[stack + frame.l56]
@@ -42522,7 +42550,7 @@ contract _hydro_cb_180
 							t0 = sext32(t0)
 							// @loc scene.hydro:3815
 							r0 := r_s1
-							goto .L627
+							goto .L629
 						end
 						// @loc scene.hydro:3817
 						a0 := r_s0
@@ -42561,7 +42589,7 @@ contract _hydro_cb_180
 							// @loc scene.hydro:3820
 							movi @t0, 18446744073709551614
 							r0 := t0
-							goto .L627
+							goto .L629
 						end
 						// @loc scene.hydro:3822
 						t0 = mem64[stack + frame.l56]
@@ -42596,16 +42624,16 @@ contract _hydro_cb_180
 							t0 = sext32(t0)
 							// @loc scene.hydro:3825
 							r0 := r_s1
-							goto .L627
+							goto .L629
 						end
 						// @loc scene.hydro:3827
 						t0 = mem32[r_s0 + 276]
 						t0:32 += 1
 						mem32[r_s0 + 276] = t0
-						.L653:
+						.L655:
 						r_s3:32 += 1
-						goto .L652
-						.L654:
+						goto .L654
+						.L656:
 					end
 					// @loc scene.hydro:3832
 					t0 = mem64[r_s0 + 296]
@@ -42630,7 +42658,7 @@ contract _hydro_cb_180
 							t0 = sext32(t0)
 							// @loc scene.hydro:3836
 							r0 := r_s1
-							goto .L627
+							goto .L629
 						end
 					end
 					// @loc scene.hydro:3840
@@ -42642,7 +42670,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3841
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L627
+						goto .L629
 					end
 					// @loc scene.hydro:3844
 					t0 = mem64[stack + frame.l9]
@@ -42653,12 +42681,12 @@ contract _hydro_cb_180
 						a0 = 0
 						t0 = mem64[stack + frame.e0]
 						t1 = 176
-						.L655:
+						.L657:
 						mem64[t0] = a0
 						t0 += 8
 						t1 -= 8
 						if t1 >=u 8 then
-							goto .L655
+							goto .L657
 						end
 						t0 = 1
 						t1 = mem64[stack + frame.e0]
@@ -42739,17 +42767,17 @@ contract _hydro_cb_180
 						// @loc scene.hydro:3858
 						if r_s1 ~= 0 then
 							r0 := r_s1
-							goto .L627
+							goto .L629
 						end
 						// @loc scene.hydro:3859
 						t0 = 0
 						r_s3 := t0
 						t0 = mem64[stack + frame.l20]
 						mem64[stack + frame.e0] = t0
-						.L656:
+						.L658:
 						t1 = mem64[stack + frame.e0]
 						if r_s3 >=u t1 then
-							goto .L658
+							goto .L660
 						end
 						// @loc scene.hydro:3860
 						t0 := r_s3
@@ -42805,12 +42833,12 @@ contract _hydro_cb_180
 							t0 = sext32(t0)
 							// @loc scene.hydro:3865
 							r0 := r_s1
-							goto .L627
+							goto .L629
 						end
-						.L657:
+						.L659:
 						r_s3:32 += 1
-						goto .L656
-						.L658:
+						goto .L658
+						.L660:
 						// @loc scene.hydro:3868
 						a0 := r_s4
 						invoke bf.end_pass
@@ -42820,12 +42848,12 @@ contract _hydro_cb_180
 						// @loc scene.hydro:3869
 						if r_s1 ~= 0 then
 							r0 := r_s1
-							goto .L627
+							goto .L629
 						end
 					end
 					// @loc scene.hydro:3872
 					r0 = 0
-					.L627:
+					.L629:
 				end
 				ret
 			end
@@ -42849,28 +42877,28 @@ contract _hydro_cb_180
 					r_s3 := a2
 					// @loc scene.hydro:3876
 					if r_s0 == 0 then
-						goto .L661
+						goto .L663
 					end
 					t0 = mem64[r_s0 + 8]
 					if t0 == 0 then
-						goto .L661
+						goto .L663
 					end
 					if r_s1 == 0 then
-						goto .L661
+						goto .L663
 					end
 					t0 = mem64[r_s1]
 					if t0 == 0 then
-						goto .L661
+						goto .L663
 					end
 					if r_s3 ~= 0 then
-						goto .L660
+						goto .L662
 					end
-					.L661:
+					.L663:
 					// @loc scene.hydro:3877
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L659
-					.L660:
+					goto .L661
+					.L662:
 					// @loc scene.hydro:3879
 					t0 = mem64[r_s0 + 408]
 					if t0 ~= 0 then
@@ -42891,7 +42919,7 @@ contract _hydro_cb_180
 						// @loc scene.hydro:3881
 						if r_s2 ~= 0 then
 							r0 := r_s2
-							goto .L659
+							goto .L661
 						end
 					end
 					// @loc scene.hydro:3883
@@ -42904,7 +42932,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3884
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L659
+						goto .L661
 					end
 					// @loc scene.hydro:3885
 					t0 = mem64[r_s0 + 8]
@@ -42925,7 +42953,7 @@ contract _hydro_cb_180
 					end
 					// @loc scene.hydro:3889
 					r0 := r_s2
-					.L659:
+					.L661:
 				end
 				ret
 			end
@@ -42949,24 +42977,24 @@ contract _hydro_cb_180
 					r_s3 := a2
 					// @loc scene.hydro:3893
 					if r_s0 == 0 then
-						goto .L664
+						goto .L666
 					end
 					if r_s1 == 0 then
-						goto .L664
+						goto .L666
 					end
 					t0 = mem64[r_s1]
 					if t0 == 0 then
-						goto .L664
+						goto .L666
 					end
 					if r_s3 ~= 0 then
-						goto .L663
+						goto .L665
 					end
-					.L664:
+					.L666:
 					// @loc scene.hydro:3894
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L662
-					.L663:
+					goto .L664
+					.L665:
 					// @loc scene.hydro:3896
 					t0 = mem64[r_s0 + 408]
 					if t0 ~= 0 then
@@ -42987,7 +43015,7 @@ contract _hydro_cb_180
 						// @loc scene.hydro:3898
 						if r_s2 ~= 0 then
 							r0 := r_s2
-							goto .L662
+							goto .L664
 						end
 					end
 					// @loc scene.hydro:3900
@@ -43000,7 +43028,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3901
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L662
+						goto .L664
 					end
 					// @loc scene.hydro:3902
 					t0 = mem64[r_s0]
@@ -43022,7 +43050,7 @@ contract _hydro_cb_180
 					end
 					// @loc scene.hydro:3906
 					r0 := r_s2
-					.L662:
+					.L664:
 				end
 				ret
 			end
@@ -43060,23 +43088,23 @@ contract _hydro_cb_180
 					mem64[stack + frame.l3] = a3
 					// @loc scene.hydro:3911
 					if r_s0 == 0 then
-						goto .L667
+						goto .L669
 					end
 					if r_s2 == 0 then
-						goto .L667
+						goto .L669
 					end
 					if r_s3 == 0 then
-						goto .L667
+						goto .L669
 					end
 					if r_s4 ~= 0 then
-						goto .L666
+						goto .L668
 					end
-					.L667:
+					.L669:
 					// @loc scene.hydro:3912
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L665
-					.L666:
+					goto .L667
+					.L668:
 					// @loc scene.hydro:3914
 					// @loc scene.hydro:3915
 					t0 = mem64[r_s0 + 288]
@@ -43099,7 +43127,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3918
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L665
+						goto .L667
 					end
 					// @loc scene.hydro:3919
 					addr_stack @t0, frame.l9
@@ -43148,7 +43176,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3930
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L665
+						goto .L667
 					end
 					// @loc scene.hydro:3931
 					a0 := r_s0
@@ -43156,7 +43184,7 @@ contract _hydro_cb_180
 					a1 := t0
 					a2 := r_s4
 					invoke Renderer__end_offscreen
-					.L665:
+					.L667:
 				end
 				ret
 			end
@@ -43183,27 +43211,27 @@ contract _hydro_cb_180
 					r_s2 := a3
 					// @loc scene.hydro:3936
 					if r_s1 == 0 then
-						goto .L670
+						goto .L672
 					end
 					if r_s3 == 0 then
-						goto .L670
+						goto .L672
 					end
 					if r_s4 == 0 then
-						goto .L670
+						goto .L672
 					end
 					if r_s2 == 0 then
-						goto .L670
+						goto .L672
 					end
 					t0 = mem64[r_s2 + 48]
 					if t0 ~= 0 then
-						goto .L669
+						goto .L671
 					end
-					.L670:
+					.L672:
 					// @loc scene.hydro:3937
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L668
-					.L669:
+					goto .L670
+					.L671:
 					// @loc scene.hydro:3939
 					// @loc scene.hydro:3940
 					// @loc scene.hydro:3941
@@ -43220,7 +43248,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3942
 					if r_s0 ~= 0 then
 						r0 := r_s0
-						goto .L668
+						goto .L670
 					end
 					// @loc scene.hydro:3943
 					a0 := r_s1
@@ -43235,7 +43263,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3944
 					if r_s0 ~= 0 then
 						r0 := r_s0
-						goto .L668
+						goto .L670
 					end
 					// @loc scene.hydro:3945
 					a0 := r_s1
@@ -43244,7 +43272,7 @@ contract _hydro_cb_180
 					t0 = mem64[r_s2 + 48]
 					a2 := t0
 					invoke Renderer__end_offscreen
-					.L668:
+					.L670:
 				end
 				ret
 			end
@@ -43270,24 +43298,24 @@ contract _hydro_cb_180
 					r_s3 := a2
 					// @loc scene.hydro:3950
 					if r_s0 == 0 then
-						goto .L673
+						goto .L675
 					end
 					t0 = mem64[r_s0 + 8]
 					if t0 == 0 then
-						goto .L673
+						goto .L675
 					end
 					if r_s2 == 0 then
-						goto .L673
+						goto .L675
 					end
 					if r_s3 ~= 0 then
-						goto .L672
+						goto .L674
 					end
-					.L673:
+					.L675:
 					// @loc scene.hydro:3951
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L671
-					.L672:
+					goto .L673
+					.L674:
 					// @loc scene.hydro:3953
 					// @loc scene.hydro:3954
 					// @loc scene.hydro:3955
@@ -43306,7 +43334,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3957
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L671
+						goto .L673
 					end
 					// @loc scene.hydro:3958
 					a0 := r_s0
@@ -43321,7 +43349,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:3959
 					if r_s1 ~= 0 then
 						r0 := r_s1
-						goto .L671
+						goto .L673
 					end
 					// @loc scene.hydro:3960
 					a0 := r_s0
@@ -43330,7 +43358,7 @@ contract _hydro_cb_180
 					addr_stack @t0, frame.l4
 					a2 := t0
 					invoke Renderer__end_frame
-					.L671:
+					.L673:
 				end
 				ret
 			end
@@ -43388,7 +43416,7 @@ contract _hydro_cb_180
 						t1 := t0
 						t0 = mem64[stack + frame.e2]
 						t0 ~= t1
-						.L675:
+						.L677:
 						r_s0 := t0
 						// @loc scene.hydro:3968
 						t0 = mem32[r_s1 + 276]
@@ -43423,7 +43451,7 @@ contract _hydro_cb_180
 						t1 := t0
 						t0 = mem64[stack + frame.e2]
 						t0 ~= t1
-						.L676:
+						.L678:
 						r_s0 := t0
 						// @loc scene.hydro:3969
 						t0 = mem32[r_s1 + 280]
@@ -43458,7 +43486,7 @@ contract _hydro_cb_180
 						t1 := t0
 						t0 = mem64[stack + frame.e2]
 						t0 ~= t1
-						.L677:
+						.L679:
 						r_s0 := t0
 						// @loc scene.hydro:3970
 						t0 = mem32[r_s1 + 436]
@@ -43495,7 +43523,7 @@ contract _hydro_cb_180
 							t1 := t0
 							t0 = mem64[stack + frame.e2]
 							t0 ~= t1
-							.L678:
+							.L680:
 							r_s0 := t0
 						end
 						// @loc scene.hydro:3971
@@ -43531,7 +43559,7 @@ contract _hydro_cb_180
 						t1 := t0
 						t0 = mem64[stack + frame.e2]
 						t0 ~= t1
-						.L679:
+						.L681:
 						r_s0 := t0
 						// @loc scene.hydro:3972
 						a0 := r_s0
@@ -43578,10 +43606,10 @@ contract _hydro_cb_180
 						r_s2 := t0
 						t0 = mem32[r_s3 + 12]
 						mem64[stack + frame.e0] = t0
-						.L680:
+						.L682:
 						t1 = mem64[stack + frame.e0]
 						if r_s2 >=u t1 then
-							goto .L682
+							goto .L684
 						end
 						// @loc scene.hydro:3980
 						t0 = mem64[r_s3]
@@ -43639,14 +43667,14 @@ contract _hydro_cb_180
 							t0 := r0
 							r_s0 := t0
 						end
-						.L681:
+						.L683:
 						r_s2:32 += 1
-						goto .L680
-						.L682:
+						goto .L682
+						.L684:
 					end
 					// @loc scene.hydro:3988
 					r0 := r_s0
-					.L674:
+					.L676:
 				end
 				ret
 			end
@@ -43742,27 +43770,27 @@ contract _hydro_cb_180
 					mem64[stack + frame.l3] = t0
 					// @loc scene.hydro:3994
 					if r_s0 == 0 then
-						goto .L685
+						goto .L687
 					end
 					t0 = mem64[r_s0 + 352]
 					if t0 == 0 then
-						goto .L685
+						goto .L687
 					end
 					t0 = mem64[stack + frame.l3]
 					t1 = mem32[r_s0 + 364]
 					if t0 >=u t1 then
-						goto .L685
+						goto .L687
 					end
 					t0 = mem64[stack + frame.l4]
 					t1 = mem32[r_s0 + 368]
 					if t0 <u t1 then
-						goto .L684
+						goto .L686
 					end
-					.L685:
+					.L687:
 					// @loc scene.hydro:3995
 					r0 = 0
-					goto .L683
-					.L684:
+					goto .L685
+					.L686:
 					// @loc scene.hydro:3997
 					t0 = mem32[r_s0 + 360]
 					mem64[stack + frame.e0] = t0
@@ -43773,69 +43801,69 @@ contract _hydro_cb_180
 					if t0 <u t1 then
 						// @loc scene.hydro:3998
 						r0 = 0
-						goto .L683
+						goto .L685
 					end
 					// @loc scene.hydro:4000
 					t0 = mem32[r_s0 + 468]
 					if t0 == 0 then
-						goto .L687
+						goto .L689
 					end
 					t0 := r_s0
 					t0 += 448
 					t0 = mem32[t0 + 4]
 					if t0 ~= 0 then
-						goto .L688
+						goto .L690
 					end
 					t0 := r_s0
 					t0 += 472
 					t0 = mem32[t0 + 4]
 					if t0 == 0 then
-						goto .L687
+						goto .L689
 					end
-					.L688:
+					.L690:
 					t0 = mem64[r_s0]
 					if t0 == 0 then
-						goto .L687
+						goto .L689
 					end
 					t0 := r_s0
 					t0 += 344
 					t0 = mem32[t0 + 4]
 					if t0 == 0 then
-						goto .L687
+						goto .L689
 					end
 					t0 = mem64[stack + frame.l1]
 					if t0 == 0 then
-						goto .L687
+						goto .L689
 					end
 					if r_s2 ~= 0 then
-						goto .L686
+						goto .L688
 					end
-					.L687:
+					.L689:
 					// @loc scene.hydro:4001
 					a0 := r_s0
 					a1 = mem64[stack + frame.l3]
 					a2 = mem64[stack + frame.l4]
 					invoke renderer_pick_sample
-					goto .L683
-					.L686:
+					goto .L685
+					.L688:
 					// @loc scene.hydro:4003
 					t0 := r_s0
 					t0 += 88
 					t0 = mem64[t0 + 8]
 					if t0 == 0 then
-						goto .L690
+						goto .L692
 					end
 					t0 := r_s0
 					t0 += 40
 					t0 = mem64[t0 + 8]
 					if t0 ~= 0 then
-						goto .L689
+						goto .L691
 					end
-					.L690:
+					.L692:
 					// @loc scene.hydro:4004
 					r0 = 0
-					goto .L683
-					.L689:
+					goto .L685
+					.L691:
 					// @loc scene.hydro:4007
 					t0 = mem64[stack + frame.l3]
 					movi @t1, 4294967294
@@ -43910,10 +43938,10 @@ contract _hydro_cb_180
 					r_s4 := t0
 					t0 = mem64[stack + frame.l8]
 					mem64[stack + frame.e0] = t0
-					.L691:
+					.L693:
 					t1 = mem64[stack + frame.e0]
 					if r_s4 >=u t1 then
-						goto .L693
+						goto .L695
 					end
 					// @loc scene.hydro:4025
 					t0 = mem64[stack + frame.l6]
@@ -43939,24 +43967,24 @@ contract _hydro_cb_180
 					r_s1 := t0
 					t0 = mem64[stack + frame.l7]
 					mem64[stack + frame.e1] = t0
-					.L694:
+					.L696:
 					t1 = mem64[stack + frame.e1]
 					if r_s1 >=u t1 then
-						goto .L696
+						goto .L698
 					end
 					// @loc scene.hydro:4028
 					t0 := r_s1
 					t1 := t0
 					t0 = 0
 					mem32[r_s3 + t1 * 4] = t0
-					.L695:
+					.L697:
 					r_s1:32 += 1
-					goto .L694
-					.L696:
-					.L692:
+					goto .L696
+					.L698:
+					.L694:
 					r_s4:32 += 1
-					goto .L691
-					.L693:
+					goto .L693
+					.L695:
 					// @loc scene.hydro:4033
 					t0 = 0
 					mem64[stack + frame.l14] = t0
@@ -43968,7 +43996,7 @@ contract _hydro_cb_180
 						// @loc scene.hydro:4035
 						t0 = mem64[r_s0 + 456]
 						if t0 == 0 then
-							goto .L697
+							goto .L699
 						end
 						t0 = mem32[r_s0 + 464]
 						mem64[stack + frame.e0] = t0
@@ -43977,17 +44005,17 @@ contract _hydro_cb_180
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						if t0 <u t1 then
-							goto .L697
+							goto .L699
 						end
 						// @loc scene.hydro:4036
 						t0 = 0
 						r_s4 := t0
 						t0 = mem64[stack + frame.l8]
 						mem64[stack + frame.e0] = t0
-						.L698:
+						.L700:
 						t1 = mem64[stack + frame.e0]
 						if r_s4 >=u t1 then
-							goto .L700
+							goto .L702
 						end
 						// @loc scene.hydro:4037
 						t0 = mem64[stack + frame.l6]
@@ -44013,30 +44041,30 @@ contract _hydro_cb_180
 						r_s1 := t0
 						t0 = mem64[stack + frame.l7]
 						mem64[stack + frame.e1] = t0
-						.L701:
+						.L703:
 						t1 = mem64[stack + frame.e1]
 						if r_s1 >=u t1 then
-							goto .L703
+							goto .L705
 						end
 						// @loc scene.hydro:4040
 						t0 := r_s1
 						t1 := t0
 						t0 = mem64[stack + frame.l9]
 						mem32[r_s3 + t1 * 4] = t0
-						.L702:
+						.L704:
 						r_s1:32 += 1
-						goto .L701
-						.L703:
-						.L699:
+						goto .L703
+						.L705:
+						.L701:
 						r_s4:32 += 1
-						goto .L698
-						.L700:
-						goto .L704
-						.L697:
+						goto .L700
+						.L702:
+						goto .L706
+						.L699:
 						// @loc scene.hydro:4044
 						t0 = 1
 						mem64[stack + frame.l14] = t0
-						.L704:
+						.L706:
 					end
 					// @loc scene.hydro:4048
 					a0 = mem64[stack + frame.l1]
@@ -44052,10 +44080,10 @@ contract _hydro_cb_180
 					t0 = mem32[r_s2 + 80]
 					if t0 == 0 then
 						movi @t0, 4294967295
-						goto .L705
+						goto .L707
 					end
 					t0 = mem32[r_s2 + 80]
-					.L705:
+					.L707:
 					mem64[stack + frame.l20] = t0
 					// @loc scene.hydro:4054
 					t0 := r_s2
@@ -44787,11 +44815,11 @@ contract _hydro_cb_180
 					t0 = mem64[stack + frame.l1]
 					t0 = mem32[t0 + 12]
 					mem64[stack + frame.e0] = t0
-					.L706:
+					.L708:
 					t1 = mem64[stack + frame.e0]
 					t0 = mem64[stack + frame.l37]
 					if t0 >=u t1 then
-						goto .L708
+						goto .L710
 					end
 					// @loc scene.hydro:4078
 					t0 = mem64[stack + frame.l1]
@@ -44806,26 +44834,26 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4079
 					t0 = mem32[r_s1 + 4]
 					if t0 == 0 then
-						goto .L709
+						goto .L711
 					end
 					t0 = mem32[r_s1 + 60]
 					if t0 == 0 then
-						goto .L709
+						goto .L711
 					end
 					t0 = mem32[r_s1 + 8]
 					if t0 == 2 then
-						goto .L710
+						goto .L712
 					end
 					t0 = mem32[r_s1 + 8]
 					if t0 ~= 3 then
-						goto .L709
+						goto .L711
 					end
-					.L710:
+					.L712:
 					t0 := r_s1
 					t0 += 264
 					t0 = mem32[t0 + 24]
 					if t0 ~= 0 then
-						goto .L709
+						goto .L711
 					end
 					t0 = mem32[r_s1 + 376]
 					mem64[stack + frame.e1] = t0
@@ -44845,9 +44873,9 @@ contract _hydro_cb_180
 						setne r10b
 						movzx @t0:32, r10b
 					end
-					.L711:
+					.L713:
 					if t0 == 0 then
-						goto .L709
+						goto .L711
 					end
 					// @loc scene.hydro:4080
 					r_s3 = 1
@@ -44860,11 +44888,11 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4083
 					t0 = mem32[r_s1 + 8]
 					if t0 ~= 2 then
-						goto .L712
+						goto .L714
 					end
 					t0 = mem32[r_s1 + 396]
 					if t0 ~= 0 then
-						goto .L712
+						goto .L714
 					end
 					// @loc scene.hydro:4084
 					a0 := r_s1
@@ -44910,10 +44938,10 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L713
+						b.le .L715
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L713
+						jbe .L715
 					end
 					// @loc scene.hydro:4087
 					t0 := r_s1
@@ -45172,10 +45200,10 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.le .L714
+							b.le .L716
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jbe .L714
+							jbe .L716
 						end
 						addr_stack @t1, frame.l46
 						if_arch aarch64
@@ -45202,10 +45230,10 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.le .L714
+							b.le .L716
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jbe .L714
+							jbe .L716
 						end
 						// @loc scene.hydro:4096
 						t0 := r_s2
@@ -45644,20 +45672,20 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.pl .L716
+							b.pl .L718
 						elseif_arch x86
 							ucomiss xmm1, xmm0
-							jbe .L716
+							jbe .L718
 						end
 						t0 = mem64[stack + frame.l48]
 						t1 = 1
 						t1 <<= 31
 						t0 ~= t1
 						t0:32 := t0:32
-						goto .L715
-						.L716:
+						goto .L717
+						.L718:
 						t0 = mem64[stack + frame.l48]
-						.L715:
+						.L717:
 						if_arch aarch64
 							fmov s0, @t0:32
 						elseif_arch x86
@@ -45744,20 +45772,20 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.pl .L718
+							b.pl .L720
 						elseif_arch x86
 							ucomiss xmm1, xmm0
-							jbe .L718
+							jbe .L720
 						end
 						t0 = mem64[stack + frame.l49]
 						t1 = 1
 						t1 <<= 31
 						t0 ~= t1
 						t0:32 := t0:32
-						goto .L717
-						.L718:
+						goto .L719
+						.L720:
 						t0 = mem64[stack + frame.l49]
-						.L717:
+						.L719:
 						if_arch aarch64
 							fmov s0, @t0:32
 						elseif_arch x86
@@ -45861,10 +45889,10 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.mi .L720
+							b.mi .L722
 						elseif_arch x86
 							ucomiss xmm1, xmm0
-							ja .L720
+							ja .L722
 						end
 						addr_stack @t1, frame.l26
 						if_arch aarch64
@@ -45919,10 +45947,10 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.gt .L720
+							b.gt .L722
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							ja .L720
+							ja .L722
 						end
 						addr_stack @t1, frame.l27
 						if_arch aarch64
@@ -45977,10 +46005,10 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.mi .L720
+							b.mi .L722
 						elseif_arch x86
 							ucomiss xmm1, xmm0
-							ja .L720
+							ja .L722
 						end
 						addr_stack @t1, frame.l27
 						if_arch aarch64
@@ -46035,19 +46063,19 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.le .L719
+							b.le .L721
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							jbe .L719
+							jbe .L721
 						end
-						.L720:
+						.L722:
 						// @loc scene.hydro:4107
 						r_s3 = 0
-						.L719:
-						.L714:
+						.L721:
+						.L716:
 					end
-					.L713:
-					.L712:
+					.L715:
+					.L714:
 					// @loc scene.hydro:4113
 					if r_s3 ~= 0 then
 						// @loc scene.hydro:4114
@@ -46059,19 +46087,19 @@ contract _hydro_cb_180
 						t0 += 472
 						t0 = mem32[t0 + 4]
 						if t0 == 0 then
-							goto .L721
+							goto .L723
 						end
 						t0 := r_s1
 						t0 += 264
 						t0 = mem64[t0 + 56]
 						if t0 == 0 then
-							goto .L721
+							goto .L723
 						end
 						t0 := r_s0
 						t0 += 448
 						t0 = mem32[t0 + 4]
 						if t0 == 0 then
-							goto .L722
+							goto .L724
 						end
 						t0 := r_s1
 						t0 += 264
@@ -46088,10 +46116,10 @@ contract _hydro_cb_180
 						end
 						if_arch aarch64
 							fcmp s0, s1
-							b.gt .L722
+							b.gt .L724
 						elseif_arch x86
 							ucomiss xmm0, xmm1
-							ja .L722
+							ja .L724
 						end
 						t0 := r_s1
 						t0 += 264
@@ -46099,14 +46127,14 @@ contract _hydro_cb_180
 						t1 = 16
 						t0:32 &= t1:32
 						if t0 == 0 then
-							goto .L721
+							goto .L723
 						end
-						.L722:
+						.L724:
 						// @loc scene.hydro:4117
 						t0 := r_s0
 						t0 += 472
 						mem64[stack + frame.l58] = t0
-						.L721:
+						.L723:
 						// @loc scene.hydro:4119
 						t0 = mem64[stack + frame.l58]
 						t0 = mem32[t0 + 4]
@@ -46172,7 +46200,7 @@ contract _hydro_cb_180
 								mem64[t1 + 40] = a0
 								// @loc scene.hydro:4125
 								r0 = 0
-								goto .L683
+								goto .L685
 							end
 							// @loc scene.hydro:4127
 							t0 = mem64[stack + frame.l36]
@@ -46216,7 +46244,7 @@ contract _hydro_cb_180
 									mem64[t1 + 40] = a0
 									// @loc scene.hydro:4132
 									r0 = 0
-									goto .L683
+									goto .L685
 								end
 								// @loc scene.hydro:4134
 								t0 = mem64[r_s0]
@@ -46255,7 +46283,7 @@ contract _hydro_cb_180
 									mem64[t1 + 40] = a0
 									// @loc scene.hydro:4138
 									r0 = 0
-									goto .L683
+									goto .L685
 								end
 								// @loc scene.hydro:4140
 								addr_stack @t0, frame.l61
@@ -46263,12 +46291,12 @@ contract _hydro_cb_180
 								a0 = 0
 								t0 = mem64[stack + frame.e1]
 								t1 = 176
-								.L723:
+								.L725:
 								mem64[t0] = a0
 								t0 += 8
 								t1 -= 8
 								if t1 >=u 8 then
-									goto .L723
+									goto .L725
 								end
 								t0 = 1
 								t1 = mem64[stack + frame.e1]
@@ -46399,7 +46427,7 @@ contract _hydro_cb_180
 									mem64[t1 + 40] = a0
 									// @loc scene.hydro:4160
 									r0 = 0
-									goto .L683
+									goto .L685
 								end
 								// @loc scene.hydro:4162
 								addr_stack @t0, frame.l62
@@ -46461,7 +46489,7 @@ contract _hydro_cb_180
 									mem64[t1 + 40] = a0
 									// @loc scene.hydro:4173
 									r0 = 0
-									goto .L683
+									goto .L685
 								end
 							end
 							// @loc scene.hydro:4176
@@ -46513,7 +46541,7 @@ contract _hydro_cb_180
 								mem64[t1 + 40] = a0
 								// @loc scene.hydro:4181
 								r0 = 0
-								goto .L683
+								goto .L685
 							end
 							// @loc scene.hydro:4183
 							t0 = mem64[stack + frame.l36]
@@ -46521,13 +46549,13 @@ contract _hydro_cb_180
 							mem64[stack + frame.l36] = t0
 						end
 					end
+					.L711:
 					.L709:
-					.L707:
 					t0 = mem64[stack + frame.l37]
 					t0:32 += 1
 					mem64[stack + frame.l37] = t0
-					goto .L706
-					.L708:
+					goto .L708
+					.L710:
 					// @loc scene.hydro:4189
 					t0 := r_s4
 					mem64[r_s0 + 232] = t0
@@ -46554,7 +46582,7 @@ contract _hydro_cb_180
 					if t0 == 0 then
 						// @loc scene.hydro:4192
 						r0 = 0
-						goto .L683
+						goto .L685
 					end
 					// @loc scene.hydro:4195
 					addr_stack @t0, frame.l35
@@ -46566,7 +46594,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4196
 					if r_s1 ~= 0 then
 						r0 = 0
-						goto .L683
+						goto .L685
 					end
 					// @loc scene.hydro:4197
 					addr_stack @t0, frame.l35
@@ -46578,7 +46606,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4198
 					if r_s1 ~= 0 then
 						r0 = 0
-						goto .L683
+						goto .L685
 					end
 					// @loc scene.hydro:4199
 					// @loc scene.hydro:4200
@@ -46596,7 +46624,7 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4201
 					if r_s1 ~= 0 then
 						r0 = 0
-						goto .L683
+						goto .L685
 					end
 					// @loc scene.hydro:4202
 					t0 = mem64[r_s0]
@@ -46611,14 +46639,14 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4203
 					if r_s1 ~= 0 then
 						r0 = 0
-						goto .L683
+						goto .L685
 					end
 					// @loc scene.hydro:4204
 					a0 := r_s0
 					a1 = mem64[stack + frame.l3]
 					a2 = mem64[stack + frame.l4]
 					invoke renderer_pick_sample
-					.L683:
+					.L685:
 				end
 				ret
 			end
@@ -46667,7 +46695,7 @@ contract _hydro_cb_180
 						mov x4, @t0
 					end
 					invoke renderer_pick_at
-					.L724:
+					.L726:
 				end
 				ret
 			end
@@ -46713,7 +46741,7 @@ contract _hydro_cb_180
 					end
 					// @loc scene.hydro:4216
 					if r_s0 == 0 then
-						goto .L725
+						goto .L727
 					end
 					// @loc scene.hydro:4217
 					addr_stack @t1, frame.l4
@@ -46736,10 +46764,10 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s2, s1
-						b.pl .L726
+						b.pl .L728
 					elseif_arch x86
 						ucomiss xmm1, xmm2
-						jbe .L726
+						jbe .L728
 					end
 					movi @t0, 1028443341
 					if_arch aarch64
@@ -46752,7 +46780,7 @@ contract _hydro_cb_180
 					elseif_arch x86
 						movss xmm2, xmm0
 					end
-					.L726:
+					.L728:
 					// @loc scene.hydro:4219
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
@@ -46824,7 +46852,7 @@ contract _hydro_cb_180
 					t1 = mem64[stack + frame.e0]
 					t1 += 44
 					mem32[t1] = t0
-					.L725:
+					.L727:
 				end
 				ret
 			end
@@ -46853,7 +46881,7 @@ contract _hydro_cb_180
 				end
 				// @loc scene.hydro:4234
 				if r_s5 == 0 then
-					goto .L727
+					goto .L729
 				end
 				// @loc scene.hydro:4235
 				t0 = mem32[r_s5 + 16]
@@ -46899,10 +46927,10 @@ contract _hydro_cb_180
 				end
 				if_arch aarch64
 					fcmp s2, s1
-					b.pl .L728
+					b.pl .L730
 				elseif_arch x86
 					ucomiss xmm1, xmm2
-					jbe .L728
+					jbe .L730
 				end
 				t0 = mem32[r_s5 + 32]
 				if_arch aarch64
@@ -46915,7 +46943,7 @@ contract _hydro_cb_180
 				elseif_arch x86
 					movss xmm2, xmm0
 				end
-				.L728:
+				.L730:
 				// @loc scene.hydro:4238
 				t0 = mem32[r_s5 + 36]
 				if_arch aarch64
@@ -46925,10 +46953,10 @@ contract _hydro_cb_180
 				end
 				if_arch aarch64
 					fcmp s2, s1
-					b.le .L729
+					b.le .L731
 				elseif_arch x86
 					ucomiss xmm2, xmm1
-					jbe .L729
+					jbe .L731
 				end
 				t0 = mem32[r_s5 + 36]
 				if_arch aarch64
@@ -46941,7 +46969,7 @@ contract _hydro_cb_180
 				elseif_arch x86
 					movss xmm2, xmm0
 				end
-				.L729:
+				.L731:
 				// @loc scene.hydro:4239
 				if_arch aarch64
 					fmov @t0:32, s2
@@ -46949,7 +46977,7 @@ contract _hydro_cb_180
 					movd @t0:32, xmm2
 				end
 				mem32[r_s5 + 20] = t0
-				.L727:
+				.L729:
 				ret
 			end
 
@@ -46983,7 +47011,7 @@ contract _hydro_cb_180
 				end
 				// @loc scene.hydro:4243
 				if r_s5 == 0 then
-					goto .L730
+					goto .L732
 				end
 				// @loc scene.hydro:4244
 				t0 = mem32[r_s5 + 40]
@@ -47005,10 +47033,10 @@ contract _hydro_cb_180
 				// @loc scene.hydro:4245
 				if_arch aarch64
 					fcmp s2, s3
-					b.pl .L731
+					b.pl .L733
 				elseif_arch x86
 					ucomiss xmm3, xmm2
-					jbe .L731
+					jbe .L733
 				end
 				if_arch aarch64
 					fmov s0, s3
@@ -47020,14 +47048,14 @@ contract _hydro_cb_180
 				elseif_arch x86
 					movss xmm2, xmm0
 				end
-				.L731:
+				.L733:
 				// @loc scene.hydro:4246
 				if_arch aarch64
 					fcmp s2, s4
-					b.le .L732
+					b.le .L734
 				elseif_arch x86
 					ucomiss xmm2, xmm4
-					jbe .L732
+					jbe .L734
 				end
 				if_arch aarch64
 					fmov s0, s4
@@ -47039,7 +47067,7 @@ contract _hydro_cb_180
 				elseif_arch x86
 					movss xmm2, xmm0
 				end
-				.L732:
+				.L734:
 				// @loc scene.hydro:4247
 				if_arch aarch64
 					fmov @t0:32, s2
@@ -47047,7 +47075,7 @@ contract _hydro_cb_180
 					movd @t0:32, xmm2
 				end
 				mem32[r_s5 + 40] = t0
-				.L730:
+				.L732:
 				ret
 			end
 
@@ -47094,7 +47122,7 @@ contract _hydro_cb_180
 					mem64[stack + frame.l3] = a3
 					// @loc scene.hydro:4251
 					if r_s0 == 0 then
-						goto .L733
+						goto .L735
 					end
 					// @loc scene.hydro:4252
 					t0 := r_s0
@@ -47128,14 +47156,14 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L734
+						b.pl .L736
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L734
+						jbe .L736
 					end
 					movi @t0, 1008981770
 					r_s3 := t0
-					.L734:
+					.L736:
 					// @loc scene.hydro:4255
 					addr_stack @t1, frame.l5
 					if_arch aarch64
@@ -47194,10 +47222,10 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L735
+						b.le .L737
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L735
+						jbe .L737
 					end
 					t0 := r_s2
 					if_arch aarch64
@@ -47213,10 +47241,10 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L735
+						b.pl .L737
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L735
+						jbe .L737
 					end
 					addr_stack @t1, frame.l10
 					if_arch aarch64
@@ -47232,10 +47260,10 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L735
+						b.le .L737
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L735
+						jbe .L737
 					end
 					// @loc scene.hydro:4259
 					addr_stack @t1, frame.l9
@@ -47332,7 +47360,7 @@ contract _hydro_cb_180
 						movd @t0:32, xmm0
 					end
 					r_s1 := t0
-					.L735:
+					.L737:
 					// @loc scene.hydro:4262
 					t0 := r_s1
 					if_arch aarch64
@@ -47348,14 +47376,14 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L736
+						b.pl .L738
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L736
+						jbe .L738
 					end
 					movi @t0, 1028443341
 					r_s1 := t0
-					.L736:
+					.L738:
 					// @loc scene.hydro:4263
 					t0 := r_s3
 					if_arch aarch64
@@ -47406,14 +47434,14 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L737
+						b.pl .L739
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L737
+						jbe .L739
 					end
 					t0 = mem32[r_s0 + 24]
 					mem32[r_s0 + 12] = t0
-					.L737:
+					.L739:
 					// @loc scene.hydro:4265
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
@@ -47429,15 +47457,15 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L738
+						b.le .L740
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L738
+						jbe .L740
 					end
 					t0 = mem32[r_s0 + 28]
 					mem32[r_s0 + 12] = t0
-					.L738:
-					.L733:
+					.L740:
+					.L735:
 				end
 				ret
 			end
@@ -47466,14 +47494,14 @@ contract _hydro_cb_180
 					r_s1 := a1
 					// @loc scene.hydro:4269
 					if r_s0 == 0 then
-						goto .L741
+						goto .L743
 					end
 					if r_s1 ~= 0 then
-						goto .L740
+						goto .L742
 					end
-					.L741:
-					goto .L739
-					.L740:
+					.L743:
+					goto .L741
+					.L742:
 					// @loc scene.hydro:4270
 					t0 = mem32[r_s0 + 40]
 					r_s3 := t0
@@ -47492,14 +47520,14 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L742
+						b.pl .L744
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L742
+						jbe .L744
 					end
 					movi @t0, 1028443341
 					r_s3 := t0
-					.L742:
+					.L744:
 					// @loc scene.hydro:4272
 					t0 = mem32[r_s0 + 12]
 					if_arch aarch64
@@ -47539,14 +47567,14 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.pl .L743
+						b.pl .L745
 					elseif_arch x86
 						ucomiss xmm1, xmm0
-						jbe .L743
+						jbe .L745
 					end
 					t0 = mem32[r_s0 + 24]
 					r_s2 := t0
-					.L743:
+					.L745:
 					// @loc scene.hydro:4274
 					t0 := r_s2
 					if_arch aarch64
@@ -47562,14 +47590,14 @@ contract _hydro_cb_180
 					end
 					if_arch aarch64
 						fcmp s0, s1
-						b.le .L744
+						b.le .L746
 					elseif_arch x86
 						ucomiss xmm0, xmm1
-						jbe .L744
+						jbe .L746
 					end
 					t0 = mem32[r_s0 + 28]
 					r_s2 := t0
-					.L744:
+					.L746:
 					// @loc scene.hydro:4275
 					t0 = mem32[r_s0 + 16]
 					a0 := t0
@@ -47744,7 +47772,7 @@ contract _hydro_cb_180
 					mem32[t1] = t0
 					a0 := r_s1
 					invoke Camera__update
-					.L745:
+					.L747:
 					// @loc scene.hydro:4281
 					t0 := r_s0
 					t0 = mem32[t0]
@@ -47774,8 +47802,8 @@ contract _hydro_cb_180
 					mem32[t1] = t0
 					a0 := r_s1
 					invoke Camera__update
-					.L746:
-					.L739:
+					.L748:
+					.L741:
 				end
 				ret
 			end
@@ -47852,32 +47880,32 @@ contract _hydro_cb_180
 				if r_s5 >=u 16 then
 					// @loc scene.hydro:4290
 					r0 = 64
-					goto .L747
+					goto .L749
 				else
 					// @loc scene.hydro:4291
 					if r_s5 >=u 8 then
 						// @loc scene.hydro:4292
 						r0 = 48
-						goto .L747
+						goto .L749
 					else
 						// @loc scene.hydro:4293
 						if r_s5 >=u 4 then
 							// @loc scene.hydro:4294
 							r0 = 32
-							goto .L747
+							goto .L749
 						else
 							// @loc scene.hydro:4295
 							if r_s5 >=u 2 then
 								// @loc scene.hydro:4296
 								r0 = 16
-								goto .L747
+								goto .L749
 							end
 						end
 					end
 				end
 				// @loc scene.hydro:4298
 				r0 = 0
-				.L747:
+				.L749:
 				ret
 			end
 
@@ -47898,7 +47926,7 @@ contract _hydro_cb_180
 					r_s7 := a1
 					// @loc scene.hydro:4302
 					if r_s7 == 0 then
-						goto .L748
+						goto .L750
 					end
 					// @loc scene.hydro:4303
 					r_s0 = 1
@@ -47906,17 +47934,17 @@ contract _hydro_cb_180
 					r_s1 = 0
 					// @loc scene.hydro:4305
 					if r_s8 == 0 then
-						goto .L749
+						goto .L751
 					end
 					t0 = mem32[r_s8 + 44]
 					if t0 <=u 1 then
-						goto .L749
+						goto .L751
 					end
 					// @loc scene.hydro:4306
 					r_s0 = 9
 					// @loc scene.hydro:4307
 					r_s1 = 1
-					.L749:
+					.L751:
 					// @loc scene.hydro:4309
 					t0 := r_s7
 					mem64[stack + frame.e0] = t0
@@ -47947,7 +47975,7 @@ contract _hydro_cb_180
 					t1 = mem64[stack + frame.e0]
 					t1 += 28
 					mem32[t1] = t0
-					.L748:
+					.L750:
 				end
 				ret
 			end
@@ -47970,14 +47998,14 @@ contract _hydro_cb_180
 					r_s2 := a1
 					// @loc scene.hydro:4321
 					if r_s1 == 0 then
-						goto .L752
+						goto .L754
 					end
 					if r_s2 ~= 0 then
-						goto .L751
+						goto .L753
 					end
-					.L752:
-					goto .L750
-					.L751:
+					.L754:
+					goto .L752
+					.L753:
 					// @loc scene.hydro:4322
 					t0 = mem32[r_s1 + 8]
 					t1 = 13
@@ -48021,28 +48049,28 @@ contract _hydro_cb_180
 					mem64[stack + frame.e0] = t0
 					if t0 >=u 16 then
 						t0 = 64
-						goto .L753
+						goto .L755
 					else
 						t0 = mem64[stack + frame.e0]
 						if t0 >=u 8 then
 							t0 = 48
-							goto .L753
+							goto .L755
 						else
 							t0 = mem64[stack + frame.e0]
 							if t0 >=u 4 then
 								t0 = 32
-								goto .L753
+								goto .L755
 							else
 								t0 = mem64[stack + frame.e0]
 								if t0 >=u 2 then
 									t0 = 16
-									goto .L753
+									goto .L755
 								end
 							end
 						end
 					end
 					t0 = 0
-					.L753:
+					.L755:
 					t1 := t0
 					t0 := r_s0
 					t0:32 |= t1:32
@@ -48061,7 +48089,7 @@ contract _hydro_cb_180
 					t1 = mem64[stack + frame.e0]
 					t1 += 12
 					mem32[t1] = t0
-					.L750:
+					.L752:
 				end
 				ret
 			end
@@ -48099,36 +48127,36 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4345
 					t0 = mem64[stack + frame.l0]
 					if t0 == 0 then
-						goto .L756
-					end
-					if r_s4 ~= 0 then
-						goto .L755
-					end
-					.L756:
-					movi @t0, 18446744073709551615
-					r0 := t0
-					goto .L754
-					.L755:
-					// @loc scene.hydro:4346
-					t0 = mem64[stack + frame.l3]
-					if t0 == 0 then
-						r0 = 0
-						goto .L754
-					end
-					// @loc scene.hydro:4347
-					t0 = mem64[stack + frame.l2]
-					if t0 == 0 then
 						goto .L758
 					end
-					t0 = mem64[r_s4 + 8]
-					if t0 ~= 0 then
+					if r_s4 ~= 0 then
 						goto .L757
 					end
 					.L758:
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L754
+					goto .L756
 					.L757:
+					// @loc scene.hydro:4346
+					t0 = mem64[stack + frame.l3]
+					if t0 == 0 then
+						r0 = 0
+						goto .L756
+					end
+					// @loc scene.hydro:4347
+					t0 = mem64[stack + frame.l2]
+					if t0 == 0 then
+						goto .L760
+					end
+					t0 = mem64[r_s4 + 8]
+					if t0 ~= 0 then
+						goto .L759
+					end
+					.L760:
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L756
+					.L759:
 					// @loc scene.hydro:4348
 					a0 = mem64[stack + frame.l0]
 					invoke bf.binding_stride
@@ -48142,7 +48170,7 @@ contract _hydro_cb_180
 					if t0 >u t1 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L754
+						goto .L756
 					end
 					// @loc scene.hydro:4350
 					r_s2 = 0
@@ -48169,10 +48197,10 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4359
 					r_s3 = 0
 					// @loc scene.hydro:4360
-					.L759:
+					.L761:
 					t0 = mem64[stack + frame.l3]
 					if r_s3 >=u t0 then
-						goto .L760
+						goto .L762
 					end
 					// @loc scene.hydro:4361
 					t0 = mem64[stack + frame.l3]
@@ -48188,10 +48216,10 @@ contract _hydro_cb_180
 					r_s0 := t0
 					t0 = mem64[stack + frame.l9]
 					mem64[stack + frame.e0] = t0
-					.L761:
+					.L763:
 					t1 = mem64[stack + frame.e0]
 					if r_s0 >=u t1 then
-						goto .L763
+						goto .L765
 					end
 					// @loc scene.hydro:4364
 					t0 := r_s3
@@ -48202,11 +48230,11 @@ contract _hydro_cb_180
 					r_s1 := t0
 					// @loc scene.hydro:4365
 					if r_s2 <=u 0 then
-						goto .L764
+						goto .L766
 					end
 					t0 = mem32[r_s1 + 20]
 					if t0 <=u r_s2 then
-						goto .L764
+						goto .L766
 					end
 					// @loc scene.hydro:4366
 					t0 := r_s1
@@ -48236,8 +48264,8 @@ contract _hydro_cb_180
 					t0 += t1
 					a1 := t0
 					invoke texture2d_to_binding
-					goto .L765
-					.L764:
+					goto .L767
+					.L766:
 					// @loc scene.hydro:4370
 					a0 := r_s1
 					addr_stack @t0, frame.l7
@@ -48248,11 +48276,11 @@ contract _hydro_cb_180
 					t0 += t1
 					a1 := t0
 					invoke texture2d_to_binding
-					.L765:
-					.L762:
+					.L767:
+					.L764:
 					r_s0:32 += 1
-					goto .L761
-					.L763:
+					goto .L763
+					.L765:
 					// @loc scene.hydro:4373
 					t0 := r_s3
 					t1 = mem64[stack + frame.l4]
@@ -48313,18 +48341,18 @@ contract _hydro_cb_180
 					// @loc scene.hydro:4384
 					if r_s0 ~= 0 then
 						r0 := r_s0
-						goto .L754
+						goto .L756
 					end
 					// @loc scene.hydro:4385
 					t0 := r_s3
 					t1 = mem64[stack + frame.l9]
 					t0:32 += t1:32
 					r_s3 := t0
-					goto .L759
-					.L760:
+					goto .L761
+					.L762:
 					// @loc scene.hydro:4387
 					r0 = 0
-					.L754:
+					.L756:
 				end
 				ret
 			end
@@ -48339,15 +48367,15 @@ contract _hydro_cb_180
 
 		// @hydro-provenance v1
 		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=638b7c909c8812170e2723947b8b01e4cf688605747cea955b8d11136330b5b0
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=9877d1a67d8c5172c0b91f74f2289e8c6edb231e9563d92337b3e9d75fd92479
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=91bcf22b95b5d07aae9f87d72cc5aac9fa3495c5f1301d64366e1e59ddb30b85
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
-		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=4a43cc6cd082ea7321e2b82ba0b1aaa1315485be193f92556258ef78561899d5
+		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=b268e1d5ba0ffe94e10db3bff9200106c94039d396100c56c4a22de0166a430e
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=e213c9519084b6e25d47c1485365b32773c9b2e6b11dc091f86fd0bb10cfa85a
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=4baee736ab3a793817dfedfe2e5ce05e49103a01ecbbfbe1587b6b7b1d147f9d
-		// @hydro-input kind=hydro path=std/bifrost/scene.hydro ver=1.0.0 blake3=5340488e3fc1e6446cfd85d953a5646bc0ce609bea11cd4762212858fffc814e
+		// @hydro-input kind=hydro path=std/bifrost/scene.hydro ver=1.0.0 blake3=4d481a73ebc6291961127a75f9f7842964d76b93298b30b4d79633316cbdb79e
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=380f004dc4a421f5ed75537b7d4d792aad8fc874a1968f6a42fa98fe2ded216d
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=0a4aecd28502b99d8d54494a09fea7362dda079e4c693bb79ec153be290444d0
 		// @hydro-input kind=asm path=std/gpu/amd/gfx.asm ver=1.0.0 blake3=93c78a19794a4188f8ed63ba63a22d45847a897de335f11cccf73e0ce5f97969
 		// @hydro-input kind=asm path=std/gpu/amd/gfx10_3d_regs.asm ver=1.0.0 blake3=bfe39e804b144ae38259f64ed99e65f3ad0e7a1798686c18f7555ac589008355
 		// @hydro-input kind=asm path=std/gpu/amd/gfx10_regs.asm ver=1.0.0 blake3=6edd277a9eccab7e953d777263f288ea9e372210e7e09de38136650ffed69266

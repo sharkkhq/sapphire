@@ -254,7 +254,8 @@ function run_live_frame(c: *AmdVaporCap, out_h: *u64): i32
 	if rc ~= bt.OK then return rc end
 
 	// 1. Timed 256x256 Compute Dispatch (65,536 threads)
-	bf.timestamp(&cmd, c.ts_buf.gpu_va, 0)
+	rc = bf.timestamp(&cmd, c.ts_buf.gpu_va, 0)
+	if rc ~= bt.OK then return rc end
 	local unif_w: u32 = 256
 	local disp: bt.Dispatch = {
 		pipeline   = c.cs_pipe,
@@ -268,7 +269,8 @@ function run_live_frame(c: *AmdVaporCap, out_h: *u64): i32
 	disp.buf_va[0] = c.fb_buf.gpu_va
 	rc = bf.dispatch(&cmd, &disp)
 	if rc ~= bt.OK then return rc end
-	bf.timestamp(&cmd, c.ts_buf.gpu_va + 8, 0)
+	rc = bf.timestamp(&cmd, c.ts_buf.gpu_va + 8, 0)
+	if rc ~= bt.OK then return rc end
 	bf.finish(&cmd)
 	rc = bf.submit(&c.dev, bt.QUEUE_COMPUTE, &cmd, &fence)
 	if rc ~= bt.OK then return rc end
@@ -278,7 +280,8 @@ function run_live_frame(c: *AmdVaporCap, out_h: *u64): i32
 	// 2. Timed 32-Draw 2-Pipeline 3D Hardware Raster Pass (16x pipe_a + mid-pass switch + 16x pipe_b!)
 	rc = bf.begin(&c.dev, &cmd, &c.ibs[1])
 	if rc ~= bt.OK then return rc end
-	bf.timestamp(&cmd, c.ts_buf.gpu_va + 16, 0)
+	rc = bf.timestamp(&cmd, c.ts_buf.gpu_va + 16, 0)
+	if rc ~= bt.OK then return rc end
 
 	local pass: bt.Pass = { color_count = 1, ..0 }
 	pass.color[0].tex = c.rt_tex.handle
@@ -319,7 +322,8 @@ function run_live_frame(c: *AmdVaporCap, out_h: *u64): i32
 
 	rc = bf.end_pass(&cmd)
 	if rc ~= bt.OK then return rc end
-	bf.timestamp(&cmd, c.ts_buf.gpu_va + 24, 0)
+	rc = bf.timestamp(&cmd, c.ts_buf.gpu_va + 24, 0)
+	if rc ~= bt.OK then return rc end
 	bf.finish(&cmd)
 	c.last_gfx_ib = cmd.cursor
 
@@ -332,10 +336,9 @@ function run_live_frame(c: *AmdVaporCap, out_h: *u64): i32
 	bf.sync_host(&c.dev, &c.slab, 262144, 262144)
 	bf.sync_host(&c.dev, &c.slab, 528384, 64)
 	local ts = c.ts_buf.cpu_va as *const u64
-	local cs_t: u64 = 0
-	if ts[1] >= ts[0] then cs_t = ts[1] - ts[0] end
-	local gx_t: u64 = 0
-	if ts[3] >= ts[2] then gx_t = ts[3] - ts[2] end
+	if ts[0] == 0 or ts[1] <= ts[0] or ts[2] == 0 or ts[3] <= ts[2] then return 190 end
+	local cs_t = ts[1] - ts[0]
+	local gx_t = ts[3] - ts[2]
 	local tot_t = cs_t + gx_t
 	c.last_gpu_ticks = tot_t
 	if tot_t > c.max_gpu_ticks then
@@ -344,6 +347,9 @@ function run_live_frame(c: *AmdVaporCap, out_h: *u64): i32
 
 	// Hash BOTH 256x256 Compute FB (262 KiB) AND 256x256 3D Hardware Raster RT (262 KiB)
 	local h1 = fnv64_stride4(c.fb_buf.cpu_va as *const u8, 262144)
+	// LESS preserves the first RGB interpolation at pixel center (128.5, 128.5).
+	local pixels = c.rt_tex.cpu_va as *const u32
+	if pixels[0] ~= 0 or pixels[128 * 256 + 128] ~= 0xff706f9f then return 191 end
 	local h2 = fnv64_stride4(c.rt_tex.cpu_va as *const u8, 262144)
 	out_h[0] = h1 ^ (h2 * 0x9E3779B97F4A7C15)
 	return bt.OK
@@ -407,6 +413,7 @@ function verify_vrs_rates(c: *AmdVaporCap): i32
 		// A single implicit target with constant alpha must survive direct and indirect binds.
 		local state: bt.GfxBlendDesc = { base = gd, ..0 }
 		if created == 2 then
+			state.base.topology = bt.GFX_DEPTH_CLAMP
 			state.base.color_count = 0
 			state.base.flags = gd.flags | bt.GFX_FLAG_SLOT_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
 			state.base.blend = sizeof(bt.GfxBlendDesc) as u32
@@ -440,15 +447,22 @@ function verify_vrs_rates(c: *AmdVaporCap): i32
 	// Switch from the opposite rate without CLEAR_STATE, in both draw paths.
 	local mode: u32 = 0
 	local rebind_bytes: u64 = 0
-	while mode < 8 and rc == 0 do
+	while mode < 12 and rc == 0 do
 		local rate = mode & 3
+		// Outside each clip plane only slot 2 may write, in either bind order.
+		if mode >= 8 then
+			local z: f32 = 1.5
+			if mode < 10 then z = (0.0 as f32) - (0.5 as f32) end
+			verts[2] = z; verts[10] = z; verts[18] = z
+			rate = 1 + (mode & 1)
+		end
 		if bf.begin(&c.dev, &cmd, &c.ibs[0]) ~= bt.OK then rc = 108; break end
 		if bf.begin_pass(&cmd, &pass) ~= bt.OK then rc = 109; break end
 		for step in 0 ..< 2 do
 			local slot = rate
 			if step == 0 then slot = rate ^ 3 end
 			local before = cmd.cursor
-			if mode < 4 then
+			if mode < 4 or mode == 8 or mode == 11 then
 				dr.pipeline = pipes[slot as usize]
 				if step == 1 and mode == 1 then
 					// Leave room for the bind but not the final draw packet.
@@ -479,6 +493,7 @@ function verify_vrs_rates(c: *AmdVaporCap): i32
 		if bf.submit(&c.dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.OK then rc = 113; break end
 		if bf.wait(&c.dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then rc = 114; break end
 
+		if mode >= 8 then rate = 2 end
 		// Coarse centers round to either neighbor. Every pixel in a block must agree.
 		local dx = rate & 1
 		local dy = rate >> 1
@@ -801,6 +816,18 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	bgd.color_fmt[0] = bt.FMT_BC2
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 8 end
 	bgd.color_fmt[0] = bt.FMT_RGBA8
+	bgd.topology = bt.GFX_WIREFRAME | 4 // line strip
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 189 end
+	bgd.topology = bt.GFX_DEPTH_CLAMP | 6
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 185 end
+	bgd.topology = 0x80000000
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 186 end
+	bgd.topology = 8 << bt.GFX_LINE_WIDTH_SHIFT
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 187 end
+	bgd.topology = 0
+	bgd.cull = 256
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 188 end
+	bgd.cull = 0
 	bgd.flags = bt.BLEND_ALPHA << bt.GFX_BLEND1_SHIFT
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 151 end
 	bgd.color_count = 2

@@ -1086,9 +1086,16 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	pk.topology = 2 // Topology.LINES
 	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_lines) ~= bt.OK then out.err_code = 23; return 23 end
 
+	// Neither a wireframe line nor a reserved topology may hit the cached line list.
+	pk.topology = 2 | bt.GFX_WIREFRAME
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_points) == bt.OK then return 214 end
+	pk.topology = 2 | 8
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_points) ~= bt.ERR_INVALID then return 215 end
 	pk.topology = 3 // Topology.POINTS
 	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_points) ~= bt.OK then out.err_code = 24; return 24 end
 
+	pk.topology = 3 | (8 << bt.GFX_LINE_WIDTH_SHIFT)
+	if sc.pso_cache_get_or_create(&st.pcache, &pk, &p_alpha2) == bt.OK then return 216 end
 	if st.pcache.count ~= 5 then out.err_code = 25; return 25 end
 	out.pso_count = st.pcache.count
 

@@ -96,7 +96,9 @@ if_abi linux
 		fs_va: u64            // +88    FS machine code GPU VA
 		fs_vgprs: u32         // +96    FS FULLREGS
 		vs_params: u32        // +100   VS CONSTVEC4S (1..4 param exports = up to 16 scalar varyings)
-		cull: u32             // +104   GPU_CULL_*
+		cull: u8              // +104   GPU_CULL_*
+		depth_clamp: u8
+		line_width: u16       // PA_SU_LINE_CNTL; zero skips the register on non-lines
 		pass_flags: u32       // +108   blend, depth-write & VRS rate GPU_PASS_* / AMD_GFX_DRAW_* bits
 		vb_stride: u32        // +112   bytes per vertex
 		color_formats: u32    // +116   One byte per MRT: selector + 1, zero for unused
@@ -110,6 +112,7 @@ if_abi linux
 		blend_opt: u32[4]     // +152   SX_MRTn_BLEND_OPT
 		constants: f32[4]
 		uses_constants: u32
+		raster: u32
 	end
 	assert AmdPipe.SIZE == 192
 	assert AmdPipe.fs_va == 88
@@ -119,6 +122,7 @@ if_abi linux
 	assert AmdPipe.depth_bias_slope == 132
 
 	// GFX10.3 polygon offset context registers (not emitted by gpu-specgen table)
+	PA_SU_LINE_CNTL = 0x28a08
 	PA_SU_POLY_OFFSET_DB_FMT_CNTL = 0x28b78
 	PA_SU_POLY_OFFSET_CLAMP = 0x28b7c
 	PA_SU_POLY_OFFSET_FRONT_SCALE = 0x28b80
@@ -1305,7 +1309,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let cb @ abi.s0, st @ abi.s1, ap @ abi.s2, idx @ abi.s3, mrt @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: apm4.AmdPm4Stream, col_fmt: u32, cb_mask: u32, shift: u32, has_bias: u32, blends: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: apm4.AmdPm4Stream, col_fmt: u32, cb_mask: u32, shift: u32, blends: u32), align 16
 				cb := a0
 				st := a1
 				ap := a2
@@ -1678,39 +1682,40 @@ if_abi linux
 					end
 				end
 
-				// 4. Polygon depth bias: PA_SU_SC_MODE_CNTL enables + PA_SU_POLY_OFFSET_*
-				t0:32 = mem32[ap + AmdPipe.depth_bias_const]
-				t1:32 = mem32[ap + AmdPipe.depth_bias_slope]
-				t0:32 |= t1:32
+				// The base bind restores both clip planes and DB viewport clamping.
+				t0:32 = mem8[ap + AmdPipe.depth_clamp]
 				if t0:32 ~= 0 then
-					t0:32 = 1
-				else
-					t0:32 = 0
+					addr_stack @a0, frame.s
+					movi @a1, ag3d.PA_CL_CLIP_CNTL
+					movi @a2, ag3d.PA_CL_CLIP_CNTL_DX_CLIP_SPACE_DEF_MASK | ag3d.PA_CL_CLIP_CNTL_DX_LINEAR_ATTR_CLIP_ENA_MASK | ag3d.PA_CL_CLIP_CNTL_ZCLIP_NEAR_DISABLE_MASK | ag3d.PA_CL_CLIP_CNTL_ZCLIP_FAR_DISABLE_MASK
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
 				end
-				mem32[stack + frame.has_bias] = t0:32
 
-				movi @t1, ag3d.PA_SU_SC_MODE_CNTL_VTX_WINDOW_OFFSET_ENABLE_MASK
-				t0:32 = mem32[ap + AmdPipe.cull]
-				if t0:32 == bt.Cull.BACK then
-					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_CULL_BACK_MASK
-				elseif t0:32 == bt.Cull.FRONT then
-					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_CULL_FRONT_MASK
-				end
-				t0:32 = mem32[stack + frame.has_bias]
-				if t0:32 ~= 0 then
-					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_POLY_OFFSET_FRONT_ENABLE_MASK
-					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_POLY_OFFSET_BACK_ENABLE_MASK
+				a2:32 = mem16[ap + AmdPipe.line_width]
+				if a2:32 ~= 0 then
+					addr_stack @a0, frame.s
+					movi @a1, PA_SU_LINE_CNTL
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
 				end
 				addr_stack @a0, frame.s
 				movi @a1, ag3d.PA_SU_SC_MODE_CNTL
-				a2:32 = t1:32
+				a2:32 = mem32[ap + AmdPipe.raster]
 				invoke apm4.emit_set_context_reg1
 				if r0 == 0 then
 					r0 = bt.Status.OVERFLOW
 					goto .done
 				end
 
-				t0:32 = mem32[stack + frame.has_bias]
+				t0:32 = mem32[ap + AmdPipe.raster]
+				t0:32 &= ag3d.PA_SU_SC_MODE_CNTL_POLY_OFFSET_FRONT_ENABLE_MASK
 				if t0:32 ~= 0 then
 					// Z32_FLOAT depth format: NEG_NUM_DB_BITS(-23) | DB_IS_FLOAT_FMT(1)
 					addr_stack @a0, frame.s
@@ -2226,6 +2231,7 @@ if_abi linux
 				if t0:32 == xport.GFX10_3 then
 					t0:32 = mem32[st + AmdState.adapter_flags]
 					t0:32 |= bt.CAP_VRS
+					t0:32 |= bt.CAP_RASTER_MODES
 					mem32[st + AmdState.adapter_flags] = t0:32
 				end
 				// Allocate 2 MiB GPU shader code slab + linear arena
@@ -3572,7 +3578,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, mode @ abi.arg5
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vs_buf: gt.GpuBuffer, fs_buf: gt.GpuBuffer, vs_p: u64, fs_p: u64, vs_low: bt.Program, fs_low: bt.Program, vs_scr: u64, fs_scr: u64, ret_v: i64, slot_offset: u32, target_count: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vs_buf: gt.GpuBuffer, fs_buf: gt.GpuBuffer, vs_p: u64, fs_p: u64, vs_low: bt.Program, fs_low: bt.Program, vs_scr: u64, fs_scr: u64, ret_v: i64, slot_offset: u32, target_count: u32, line_width: u32), align 16
 				t0 = 0
 				mem64[stack + frame.vs_scr] = t0
 				mem64[stack + frame.fs_scr] = t0
@@ -3600,6 +3606,39 @@ if_abi linux
 				if t0:32 ~= 0 then
 					r0 = bt.Status.LOST
 					goto .done
+				end
+				t0:32 = mem32[desc + bt.GfxDesc.cull]
+				if t0:32 >u bt.Cull.FRONT then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.GfxDesc.topology]
+				movi @t1:32, 0xffff ^ bt.GFX_DEPTH_CLAMP
+				t1:32 &= t0:32
+				a3:32 = t0:32
+				a3:32 >>= bt.GFX_LINE_WIDTH_SHIFT
+				match t1
+					when bt.Topology.LINES, bt.Topology.LINE_STRIP, bt.Topology.TRIANGLES | bt.GFX_WIREFRAME, bt.Topology.TRI_STRIP | bt.GFX_WIREFRAME, bt.Topology.TRI_FAN | bt.GFX_WIREFRAME then
+						if a3:32 == 0 then
+							a3 = 8
+						end
+					when bt.Topology.TRIANGLES, bt.Topology.TRI_STRIP, bt.Topology.TRI_FAN, bt.Topology.POINTS then
+						if a3:32 ~= 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+					else
+						r0 = bt.Status.INVALID
+						goto .done
+				end
+				mem32[stack + frame.line_width] = a3:32
+				if t0:32 >u bt.Topology.POINTS then
+					t0:32 = mem32[st + AmdState.adapter_flags]
+					t0:32 &= bt.CAP_RASTER_MODES
+					if t0:32 == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 				end
 				t0:32 = mem32[desc + bt.GfxDesc.flags]
 				t0:32 &= bt.GfxFlags.VRS_2X2
@@ -3969,7 +4008,7 @@ if_abi linux
 				t0:32 = mem32[t1 + bt.Program.full_regs]
 				mem32[ap + AmdPipe.fs_vgprs] = t0:32
 				t0:32 = mem32[desc + bt.GfxDesc.cull]
-				mem32[ap + AmdPipe.cull] = t0:32
+				mem8[ap + AmdPipe.cull] = t0
 				t0:32 = mem32[desc + bt.GfxDesc.vb_stride]
 				mem32[ap + AmdPipe.vb_stride] = t0:32
 
@@ -4045,6 +4084,13 @@ if_abi linux
 
 				// Map GfxDesc.topology -> GFX10 VGT_PRIMITIVE_TYPE (DI_PT_*)
 				t1:32 = mem32[desc + bt.GfxDesc.topology]
+				t0:32 = t1:32
+				t0:32 &= bt.GFX_DEPTH_CLAMP
+				t0:32 >>= 9
+				mem8[ap + AmdPipe.depth_clamp] = t0
+				t0:32 = mem32[stack + frame.line_width]
+				mem16[ap + AmdPipe.line_width] = t0
+				t1:32 &= 255
 				t0 = apm4r.DI_PT_TRILIST
 				match t1
 					when bt.Topology.TRI_STRIP then
@@ -4053,13 +4099,34 @@ if_abi linux
 						t0 = 2
 					when bt.Topology.POINTS then
 						t0 = 1
+					when bt.Topology.LINE_STRIP then
+						t0 = 3
+					when bt.Topology.TRI_FAN then
+						t0 = 5
 				end
 				mem8[ap + AmdPipe.topology] = t0
 
-				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_const]
-				mem32[ap + AmdPipe.depth_bias_const] = t0:32
-				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_slope]
-				mem32[ap + AmdPipe.depth_bias_slope] = t0:32
+				movi @t1, ag3d.PA_SU_SC_MODE_CNTL_VTX_WINDOW_OFFSET_ENABLE_MASK
+				t0:32 = mem8[ap + AmdPipe.cull]
+				if t0:32 == bt.Cull.BACK then
+					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_CULL_BACK_MASK
+				elseif t0:32 == bt.Cull.FRONT then
+					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_CULL_FRONT_MASK
+				end
+				t0:32 = mem32[desc + bt.GfxDesc.topology]
+				t0:32 &= bt.GFX_WIREFRAME
+				if t0:32 ~= 0 then
+					// POLY_MODE_DUAL, both face types LINE.
+					movi @t0:32, (1 << ag3d.PA_SU_SC_MODE_CNTL_POLY_MODE_SHIFT) | (1 << ag3d.PA_SU_SC_MODE_CNTL_POLYMODE_FRONT_PTYPE_SHIFT) | (1 << ag3d.PA_SU_SC_MODE_CNTL_POLYMODE_BACK_PTYPE_SHIFT)
+					t1:32 |= t0:32
+				end
+				t0 = mem64[desc + bt.GfxDesc.depth_bias_const]
+				mem64[ap + AmdPipe.depth_bias_const] = t0
+				if t0 ~= 0 then
+					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_POLY_OFFSET_FRONT_ENABLE_MASK
+					t1:32 |= ag3d.PA_SU_SC_MODE_CNTL_POLY_OFFSET_BACK_ENABLE_MASK
+				end
+				mem32[ap + AmdPipe.raster] = t1:32
 				t0 = PIPE_GFX
 				mem32[ap + AmdPipe.kind] = t0:32
 
@@ -5023,7 +5090,7 @@ if_abi linux
 				mem64[rp + gt.GpuRenderPass.fs_gpu_va] = t0
 				t0:32 = mem32[ap + AmdPipe.fs_vgprs]
 				mem32[rp + gt.GpuRenderPass.fs_vgprs] = t0:32
-				t0:32 = mem32[ap + AmdPipe.cull]
+				t0:32 = mem8[ap + AmdPipe.cull]
 				mem32[rp + gt.GpuRenderPass.cull_mode] = t0:32
 				t0 = mem64[stack + frame.eff_vs_u]
 				mem64[rp + gt.GpuRenderPass.vs_unif_gpu_va] = t0
@@ -5388,7 +5455,7 @@ if_abi linux
 				mem64[rp + gt.GpuRenderPass.fs_gpu_va] = t0
 				t0:32 = mem32[ap + AmdPipe.fs_vgprs]
 				mem32[rp + gt.GpuRenderPass.fs_vgprs] = t0:32
-				t0:32 = mem32[ap + AmdPipe.cull]
+				t0:32 = mem8[ap + AmdPipe.cull]
 				mem32[rp + gt.GpuRenderPass.cull_mode] = t0:32
 				t0 = mem64[st + AmdState.vs_unif_va]
 				mem64[rp + gt.GpuRenderPass.vs_unif_gpu_va] = t0

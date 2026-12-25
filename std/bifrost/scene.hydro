@@ -2665,7 +2665,7 @@ function pso_pack_key(d: *const PsoKeyDesc): u64
 	k = k | (((d.color_fmt1 & 0x3F) as u64) << 26)
 	k = k | (((d.depth_fmt & 0x3F) as u64) << 32)
 	k = k | (((d.alpha_kill & 0x1) as u64) << 38)
-	return k | ((1 as u64) << 63)
+	return k | (((d.topology >> 8) as u64) << 39) | ((1 as u64) << 63)
 end
 
 export function pso_cache_init(pc: *PsoCache, dev: *bt.Device, lib: *const ShaderLibrary, entries: *PsoEntry, cap: u32): i32
@@ -2684,7 +2684,7 @@ export function pso_cache_init(pc: *PsoCache, dev: *bt.Device, lib: *const Shade
 end
 
 export function pso_cache_get_or_create(pc: *PsoCache, desc: *const PsoKeyDesc, out_pipe: *bt.Handle): i32
-	if pc == nil or pc.dev == nil or pc.entries == nil or pc.cap == 0 or desc == nil or out_pipe == nil then
+	if pc == nil or pc.dev == nil or pc.entries == nil or pc.cap == 0 or desc == nil or out_pipe == nil or (desc.topology & 0xf8) ~= 0 or desc.cull > bt.CULL_FRONT then
 		return bt.ERR_INVALID
 	end
 	local key = pso_pack_key(desc)
@@ -3491,7 +3491,7 @@ function resolve_node_pipe(self: *Renderer, nd: *const SceneNode, cam: *const Ca
 		}
 		return pso_cache_get_or_create(self.pso_cache, &pkd, out_pipe)
 	end
-	if nd.mat.programs ~= nil then return bt.ERR_INVALID end
+	if nd.mat.programs ~= nil or nd.mat.topology > 3 then return bt.ERR_INVALID end
 	if nd.mat.blend ~= bt.BLEND_OPAQUE then
 		if self.trans_pipe.gen ~= 0 then
 			out_pipe.* = self.trans_pipe

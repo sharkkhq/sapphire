@@ -330,7 +330,20 @@ enum Topology
 	TRI_STRIP = 1
 	LINES = 2
 	POINTS = 3
+	LINE_STRIP = 4
+	TRI_FAN = 5
 end
+
+// GfxDesc.topology carries the primitive in the low bits and raster-mode flags
+// above it. GFX_WIREFRAME draws triangle edges (triangle lists, strips and fans);
+// GFX_DEPTH_CLAMP clamps depth to [0, 1] instead of clipping at the near and far
+// planes. Both default off. OR these into GfxDesc.topology, never GfxDesc.flags,
+// and check CAP_RASTER_MODES first; other drivers return ERR_UNSUPPORTED.
+GFX_WIREFRAME = 256
+GFX_DEPTH_CLAMP = 512
+// Line lists, line strips and wireframes: unsigned width in eighths of a pixel.
+// Zero selects one pixel. For example, 24 << GFX_LINE_WIDTH_SHIFT draws 3px lines.
+GFX_LINE_WIDTH_SHIFT = 16
 
 enum IndexType
 	NONE = 0
@@ -552,6 +565,7 @@ enum CapFlags
 	CUSTOM_BLEND = 2097152
 	LOGIC = 4194304
 	SLOT_BLEND = 8388608
+	RASTER_MODES = 16777216
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -573,6 +587,7 @@ CAP_BLEND_EQUATIONS = 1048576
 CAP_CUSTOM_BLEND = 2097152
 CAP_LOGIC = 4194304
 CAP_SLOT_BLEND = 8388608
+CAP_RASTER_MODES = 16777216
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

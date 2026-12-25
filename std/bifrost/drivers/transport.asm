@@ -389,6 +389,7 @@ elseif_abi win64_a64
 									if t0:32 == GFX10_3 then
 										t0:32 = mem32[out + bt.Adapter.flags]
 										t0:32 |= bt.CAP_VRS
+										t0:32 |= bt.CAP_RASTER_MODES
 										mem32[out + bt.Adapter.flags] = t0:32
 									end
 								end

@@ -1545,6 +1545,11 @@ if_arch aarch64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
+					t0:32 = mem32[a1 + bt.GfxDesc.topology]
+					if t0:32 >u bt.Topology.POINTS then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 					t0:32 = mem32[a1 + bt.GfxDesc.flags]
 					movi @t1:32, bt.GfxFlags.VRS_2X2 | bt.GFX_COLOR_MASK_BITS | bt.GFX_BLEND_BITS | bt.GFX_EQUATION_BITS | bt.GFX_FLAG_CUSTOM_BLEND | bt.GFX_FLAG_LOGIC
 					t0:32 &= t1:32

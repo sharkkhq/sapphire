@@ -425,7 +425,7 @@ run_compute_on_power:
 
 			t0:32 = mem32[stack + frame.c + bt.Caps.flags]
 			t0:32 ^= y:32
-			movi @t1:32, bt.CAP_VRS | bt.CAP_BLEND_EQUATIONS | bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC | bt.CAP_SLOT_BLEND
+			movi @t1:32, bt.CAP_VRS | bt.CAP_RASTER_MODES | bt.CAP_BLEND_EQUATIONS | bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC | bt.CAP_SLOT_BLEND
 			t0:32 &= t1:32
 			if t0:32 ~= 0 then
 				r0 = 12
