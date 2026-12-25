@@ -221,7 +221,9 @@ emit host.footer
             reference.chmod(0o755)
             log = run(*command, '--entry', entry, *flags)
             assert 'compiled 0, reused 2' in log, log
-            assert entry in report.read_text() and modules(plan) == outputs
+            links = report.read_text()
+            assert f'root app.{entry}\n' in links and modules(plan) == outputs, links
+            assert f'({outputs[source]}) section=text' in links, links
             for args, marker, code in [([], 'A', 1), (['y'], 'A', 2), (['x'], 'A', 65), (['x'], 'B', 66)]:
                 for exe in (reference, binary):
                     status = subprocess.run([*runner, exe, *args], env={'K': marker}).returncode
