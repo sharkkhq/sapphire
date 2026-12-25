@@ -160,6 +160,75 @@ emit host.start_main(entry_fn=unit0.main)
     runner = [] if platform.machine() == machine else [f'qemu-{machine}']
     assert subprocess.run([*runner, binary, 'x']).returncode == 43
     check_host(root / 'host-src', out, target, runner)
+    check_entries(root / 'entries', out / 'entries', target, runner)
+
+
+def check_entries(root, out, target, runner):
+    main = root / 'project/app.hydro'
+    lib = root / 'tools/public.hydro'
+    write(main.parent / 'sapphire.toml', '[packages]\ntools = "../tools"\n')
+    write(lib.parent / 'sapphire.toml', '[package]\nhydro = "public.hydro"\n')
+    signature = '(argc: u64, argv: **const u8, envp: **const u8): i64'
+    write(lib, f'''region text
+	export function tool_main{signature}
+		if argc ~= 2 then
+			return 1
+		end
+		if argv[1][0] ~= 120 then
+			return 2
+		end
+		return envp[0][2] as i64
+	end
+	export function internal_main{signature}
+		return 9
+	end
+	export function wrong(): i64
+		return 0
+	end
+end
+''')
+    write(main, f'''export from "tools" {{ tool_main, wrong }}
+region text
+	export function other_main{signature}
+		return 41
+	end
+	function hidden{signature}
+		return 42
+	end
+end
+''')
+    plan, report, binary = out / 'graph.json', out / 'link.txt', out / 'app'
+    command = [HYDRO, 'build', main, '-t', target, '--out-dir', out, '-o', binary,
+               '--plan', plan, '--link-report', report]
+    run(HYDRO, 'compile', main, '--graph', '-t', target, '--out-dir', out, '--plan', plan)
+    outputs = modules(plan)
+    assert set(outputs) == {main, lib}
+    for flags in ([], ['--prune']):
+        for entry, source in [('tool_main', lib), ('other_main', main)]:
+            manual, reference = out / 'manual.asm', out / 'manual'
+            write(manual, f'''import "std/host_exe.asm" as host
+import "{outputs[source].name}" as unit
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=unit.{entry})
+emit unit.text
+text_end:
+align host.PAGE_SIZE
+mem_end:
+emit host.footer
+''')
+            run(SAPPHIRE, 'build', manual, '-t', target, '-o', reference, *flags)
+            reference.chmod(0o755)
+            log = run(*command, '--entry', entry, *flags)
+            assert 'compiled 0, reused 2' in log, log
+            assert entry in report.read_text() and modules(plan) == outputs
+            for args, marker, code in [([], 'A', 1), (['y'], 'A', 2), (['x'], 'A', 65), (['x'], 'B', 66)]:
+                for exe in (reference, binary):
+                    status = subprocess.run([*runner, exe, *args], env={'K': marker}).returncode
+                    assert status == (code if source == lib else 41), (entry, exe, status)
+    for entry, source in [('missing', main), ('hidden', main), ('internal_main', main), ('wrong', lib)]:
+        error = run(*command, '--entry', entry, success=False)
+        assert entry in error and source.name in error, error
 
 
 def check_host(src, out, target, runner):
