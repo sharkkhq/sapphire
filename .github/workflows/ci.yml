@@ -153,6 +153,34 @@ jobs:
         shell: pwsh
         run: .\run.ps1
 
+  windows-arm64:
+    name: Native Windows ARM64 self-host and cross-compilation
+    if: github.server_url == 'https://github.com'
+    needs: linux
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-tests
+          path: build/reference
+      - name: Compare native and Linux-hosted outputs
+        shell: pwsh
+        run: |
+          .\build.ps1
+          if ((Get-FileHash sapphire.exe).Hash -ne (Get-FileHash build/reference/sapphire.exe).Hash) { throw 'Compiler mismatch' }
+          .\sapphire.exe check -t win64_a64 --contracts --failures-only src\sapphire.asm
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($abi in 'sysv_x64','aapcs64','darwin_x64','darwin_a64','win64_x64','win64_a64') {
+            $out = "build/native $abi.bin"
+            .\sapphire.exe build -t $abi tests\fixtures\portable\call_leaf.asm -o $out
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if ((Get-FileHash $out).Hash -ne (Get-FileHash "build/reference/$abi.bin").Hash) { throw "Mismatch for $abi" }
+          }
+          .\sapphire.exe test --target win64_a64,win64_x64 tests/windows/lock.asm
+
   macos-native:
     name: Native macOS Apple Silicon (darwin_a64)
     # Automatically skipped on Linux-only Gitea runners; runs natively on GitHub macOS runners
