@@ -20,16 +20,20 @@ root = Path(sys.argv.pop(1))
 parser = argparse.ArgumentParser(prog='tests/bench_bifrost_amd_mrt.sh', allow_abbrev=False,
     description='Build four-MRT variants offline; only --run executes GPU work.')
 parser.add_argument('--run', action='store_true', help='time record + clear + draw + submit + fence wait')
-parser.add_argument('--equations', action='store_true',
+suite = parser.add_mutually_exclusive_group()
+suite.add_argument('--color-ops', action='store_true',
+    help='compare all 16 logic operations, opaque, preset and custom blends across all four targets')
+suite.add_argument('--equations', action='store_true',
     help='compare additive with MIN/MAX/SUBTRACT/REVERSE_SUBTRACT on MRT1-3 (exact RGBA8)')
 parser.add_argument('--memory', choices=('readback', 'mapped-gpu'), default='readback')
 parser.add_argument('--power', choices=('low', 'high'), default='high')
 parser.add_argument('--warmup', type=int, default=10, help='untimed frames per batch (default 10)')
 parser.add_argument('--iterations', type=int, default=100, help='timed frames per batch (default 100)')
-parser.add_argument('--rounds', type=int, help='batches per variant (default 3; 10 for a balanced --equations cycle)')
+parser.add_argument('--rounds', type=int, help='batches per variant (default 3; 10 for --equations, 20 for --color-ops)')
 args = parser.parse_args()
 if args.rounds is None:
-    args.rounds = 10 if args.equations else 3
+    args.rounds = 20 if args.color_ops else 10 if args.equations else 3
+exact = args.equations or args.color_ops
 if args.warmup < 0 or args.iterations < 1 or args.rounds < 1:
     parser.error('warmup must be nonnegative; iterations and rounds must be positive')
 if args.warmup + args.iterations >= 1 << 64:
@@ -70,20 +74,26 @@ splice('// Single-RT green FS', 'shader fragment arb_fs_mrt')
 replace('\tuniform pick_id @ 0\n', '')
 replace('mrt 1, r32u', 'mrt 1, rgba')
 # Overlap red and alpha so MAX differs from addition; green reverses the operand order.
-secondary = [0.75, 0.25, 0.0, 0.75] if args.equations else [0.0, 0.5, 0.0, 0.5]
+secondary = [0.75, 0.25, 0.0, 0.75] if exact else [0.0, 0.5, 0.0, 0.5]
 splice('\tv4 = pick_id', '\tend_shader\nend\n\norg', ''.join(
     f'\tv{i} = {value}\n' for i, value in enumerate(secondary * 3, 4)))
 replace('bt.Format.R32U', 'bt.Format.RGBA8', 2)
 splice('verts_far_red:', 'align 4\n_start:')
 replace('a2 = 192', 'a2 = 96')
-if not args.equations:
+if args.color_ops:
+    replace('t0:32 &= bt.CAP_BLEND_EQUATIONS\n\t\t\tif t0:32 == 0 then', '''movi @t1:32, bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC
+			t0:32 &= t1:32
+			if t0:32 ~= t1:32 then''')
+elif not args.equations:
     splice('t0:32 &= bt.CAP_BLEND_EQUATIONS', '// Allocate slab for IB')
 splice('rt_sm: bt.Texture,', 'tdesc: bt.TextureDesc')
 splice('pipe_masked: bt.Handle,', 'cmd: bt.Cmd')
 replace('push_val: u32[4]', 'result: u64[4]')
 splice('movi @t0, bt.GfxFlags.NO_BLUE', 'addr_stack @a0, frame.tdesc')
 replace('addr_stack @a2, frame.pipe_mrt', '''addr_stack @a2, frame.pipe_mrt
-			movi @t0:32, SECONDARY_FLAGS
+			movi @t0:32, BLEND_WORD
+			mem32[stack + frame.gdesc + bt.GfxDesc.blend] = t0:32
+			movi @t0:32, COLOR_FLAGS
 			mem32[stack + frame.gdesc + bt.GfxDesc.flags] = t0:32''')
 splice('\t\t\t// ---- CASE B:', '\t\t\taddr_stack @a0, frame.dev\n\t\t\taddr_stack @a1, frame.cmd', f'''			t0:32 = mem32[stack + frame.caps + bt.Caps.device_id]
 			mem32[stack + frame.result + 24] = t0:32
@@ -97,7 +107,7 @@ splice('\t\t\t// ---- CASE B:', '\t\t\taddr_stack @a0, frame.dev\n\t\t\taddr_sta
 ''')
 if args.memory == 'mapped-gpu':
     replace('t0 = bt.Mem.READBACK', 't0 = bt.Mem.GPU | bt.Mem.UPLOAD')
-clear = {'r': 0.25, 'g': 1.0, 'a': 0.25} if args.equations else {'r': 1.0}
+clear = {'r': 0.25, 'g': 1.0, 'a': 0.25} if exact else {'r': 1.0}
 clear_lines = []
 for channel, value in clear.items():
     bits, = struct.unpack('<I', struct.pack('<f', value))
@@ -181,49 +191,79 @@ def blend_flags(modes):
     return ' | '.join(fields)
 
 
+# Each case supplies flags, blend word, packed BGRA8 and three RGBA8 expectations.
+cases = {name: (blend_flags(modes), '0', 0xff00ff00, [expected[m] for m in modes])
+         for name, modes in variants.items()}
+if args.color_ops:
+    custom = 'bt.GFX_FLAG_CUSTOM_BLEND | bt.GFX_EQUATION_BITS'
+    unit = '(bt.FACTOR_ONE | (bt.FACTOR_ONE << bt.DEST_FACTOR_SHIFT))'
+    add = f'{unit} | ({unit} << bt.ALPHA_SHIFT)'
+    split = f'bt.FACTOR_DST_ALPHA | (({unit} | (bt.COMBINE_REVERSE_SUBTRACT << bt.COMBINE_SHIFT)) << bt.ALPHA_SHIFT)'
+    summed = [(255, 255, 0, 255)] * 3
+    cases = {
+        'opaque': ('0', '0', 0xff00ff00, [(191, 64, 0, 191)] * 3),
+        'additive': (blend_flags(['ADDITIVE'] * 3), 'bt.Blend.ADDITIVE', 0xff00ffff, summed),
+        'custom_add': (custom, add, 0xff00ffff, summed),
+        'split': (custom, split, 0x0000ff00, [(48, 16, 0, 0)] * 3),
+    }
+    # Evaluate named operations independently of their hardware truth-table codes.
+    def logic(s, d):
+        return (0, ~(s | d), ~s & d, ~s, s & ~d, ~d, s ^ d, ~(s & d),
+                s & d, ~(s ^ d), d, ~s | d, s, s | ~d, s | d, -1)
+
+    names = ('CLEAR NOR AND_INVERTED COPY_INVERTED AND_REVERSE INVERT XOR NAND '
+             'AND EQUIVALENT NO_OP OR_INVERTED COPY OR_REVERSE OR SET').split()
+    for op, primary, secondary in zip(names, logic(0xff00ff00, 0xff0000ff), logic(0xbf0040bf, 0x4000ff40)):
+        rgba = tuple((secondary & 0xffffffff).to_bytes(4, 'little'))
+        cases[op.lower()] = ('bt.GFX_FLAG_LOGIC', 'bt.LOGIC_' + op, primary & 0xffffffff, [rgba] * 3)
+
 with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
     binaries = {}
-    for name, modes in variants.items():
-        flags = blend_flags(modes)
+    for name, (flags, word, _, _) in cases.items():
         binary = Path(directory) / name
         asm = binary.with_suffix('.asm')
-        asm.write_text('import "std/os/time.asm" as ostime\n' + source.replace('SECONDARY_FLAGS', flags))
+        asm.write_text('import "std/os/time.asm" as ostime\n' + source.replace('COLOR_FLAGS', flags).replace('BLEND_WORD', word))
         compiler = os.environ.get('SAP') or os.environ.get('SAPPHIRE') or root / 'sapphire'
         build = subprocess.run([compiler, 'build', '--target', 'sysv_x64', asm, '-o', binary])
         if build.returncode:
             sys.exit(f'{name}: Sapphire build failed ({build.returncode})')
         binary.chmod(0o700)
         binaries[name] = binary
-        print(f'{name}: {flags}')
+        print(f'{name}: flags={flags}, blend={word}')
     if not args.run:
         sys.exit(0)
 
-    samples = {name: [] for name in variants}
+    samples = {name: [] for name in cases}
     device = None
-    if args.equations:
-        # Williams design: balance positions every five rounds and ordered neighbors every ten.
-        names = list(variants)
-        rows = [[names[(i + j) % 5] for j in (0, 1, 4, 2, 3)] for i in range(5)]
-        orders = itertools.cycle(rows + [row[::-1] for row in rows])
+    if exact:
+        # Williams design balances positions and ordered neighbors over a full cycle.
+        names = list(cases)
+        count = len(names)
+        offsets = [(i + 1) // 2 if i % 2 else -(i // 2) for i in range(count)]
+        rows = [[names[(i + j) % count] for j in offsets] for i in range(count)]
+        if count % 2:
+            rows += [row[::-1] for row in rows]
+        orders = itertools.cycle(rows)
     else:
-        orders = itertools.cycle(itertools.permutations(variants))
+        orders = itertools.cycle(itertools.permutations(cases))
     for index in range(args.rounds):
         for name in next(orders):
             run = subprocess.run([binaries[name]], stdout=subprocess.PIPE)
-            if args.equations and run.returncode == 110:
-                sys.exit(f'{name}: adapter lacks CAP_BLEND_EQUATIONS')
+            if exact and run.returncode == 110:
+                sys.exit(f'{name}: adapter lacks requested color capabilities')
             if run.returncode or len(run.stdout) != 28:
                 sys.exit(f'{name}: fixture exit {run.returncode}, got {len(run.stdout)} of 28 bytes')
             elapsed, primary, *pixels, current = struct.unpack('<QI4s4s4sI', run.stdout)
             if device is not None and current != device:
                 sys.exit('adapter changed between samples')
             device = current
-            if not elapsed or primary != 0xff00ff00:
-                sys.exit(f'{name}: invalid elapsed={elapsed} ns or MRT0={primary:#x}')
-            for slot, (pixel, mode) in enumerate(zip(pixels, variants[name]), 1):
-                tolerance = 0 if args.equations else 1
-                if any(abs(a-b) > tolerance for a, b in zip(pixel, expected[mode])):
-                    sys.exit(f'{name}: MRT{slot} {mode} expected RGBA={expected[mode]}, got {tuple(pixel)}; check secondary blend support')
+            _, _, want_primary, targets = cases[name]
+            if not elapsed or primary != want_primary:
+                sys.exit(f'{name}: elapsed={elapsed} ns, MRT0={primary:#x}, expected {want_primary:#x}')
+            for slot, (pixel, want) in enumerate(zip(pixels, targets), 1):
+                tolerance = 0 if exact else 1
+                if any(abs(a-b) > tolerance for a, b in zip(pixel, want)):
+                    sys.exit(f'{name}: MRT{slot} expected RGBA={want}, got {tuple(pixel)}')
             samples[name].append(elapsed / args.iterations / 1000)
 
     print(f'AMD {device:#06x}, {args.memory}, 850x1050 BGRA8 + 3 RGBA8 + D32F, PM4 validation, wall us/frame (record through wait); '
@@ -233,9 +273,9 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
     for name, values in samples.items():
         median = statistics.median(values)
         p95 = sorted(values)[math.ceil(len(values) * .95) - 1]
-        if args.equations:
+        if exact:
             ratio = statistics.median(value / base for value, base in zip(values, baseline))
-            comparison = f'{ratio:.3f}x additive, median paired ratio'
+            comparison = f'{ratio:.3f}x {reference}, median paired ratio'
         else:
             comparison = f'{median/statistics.median(baseline):.3f}x opaque'
         print(f'{name}: median={median:.3f} batch-p95={p95:.3f} us/frame ({comparison}) rounds:',
