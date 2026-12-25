@@ -36,6 +36,7 @@ SH_SYS_PRIM_ID     = 22
 SH_SYS_COUNT       = 23
 
 SH_MRT_MAX          = 4
+SH_MRT_MAX_EXT      = 8
 SH_MRT_FMT_RGBA_F16 = 0
 SH_MRT_FMT_R32U     = 1
 SH_MRT_FMT_RGBA32F  = 2
@@ -1689,7 +1690,7 @@ parse_decl:
 				goto .pd_body
 			end
 
-			// Check `mrt <0..3>, <rgba|r32u|rgba32f>` (fragment stage only; emits SH_OP_FS_OUT)
+			// Check `mrt <0..7>, <rgba|r32u|rgba32f>` (fragment stage only; emits SH_OP_FS_OUT)
 			a0 = sv3
 			addr.near @a1, sh_s_mrt
 			invoke sys.strcaseeq
@@ -1713,7 +1714,7 @@ parse_decl:
 				if a1 ~= 0 then
 					goto .pd_line_err
 				end
-				if r0 >=u SH_MRT_MAX then
+				if r0 >=u SH_MRT_MAX_EXT then
 					goto .pd_line_err
 				end
 				mem64[stack + frame.tmp0] = r0      // mrt_idx

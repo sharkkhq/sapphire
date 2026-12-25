@@ -198,7 +198,7 @@ DEPTH_WRITE_OFF  = 2
 // VRS_2X2 is both bits, so any coarse request tests against VRS_2X2.
 // Per-attachment write suppression occupies one 4-bit slot per color attachment:
 // NO_RED/NO_GREEN/NO_BLUE/NO_ALPHA (and their union NO_COLOR) describe attachment 0,
-// and MRT i uses the same mask shifted left by 4*i (bits 8+4i .. 11+4i).
+// and MRT i (0..3) uses the same mask shifted left by 4*i (bits 8+4i .. 11+4i).
 // Bits 4..7 (GFX_EQUATION_BITS) each switch one attachment from blend factors to
 // a blend equation; see GFX_EQUATION_SHIFT below.
 enum GfxFlags
@@ -271,9 +271,9 @@ GFX_FLAG_LOGIC = 1 << 31
 // GFX_FLAG_SLOT_BLEND switches from the shared custom blend to the extended
 // GfxBlendDesc layout: GFX_FLAG_CUSTOM_BLEND plus every GFX_BLEND_BITS bit, which
 // the shared custom blend rejects. GfxDesc sits at GfxBlendDesc offset 0 and
-// GfxDesc.blend must equal GfxBlendDesc.SIZE, so one pointer serves both. As
-// before, GFX_EQUATION_BITS selects the nonempty set of attachments that blend and
-// the others stay opaque; the selected ones no longer share a word. Attachment i
+// GfxDesc.blend names the full descriptor size (GfxBlendDesc or GfxMrt8Desc).
+// GFX_EQUATION_BITS selects which of MRT0..3 blend (at least one for GfxBlendDesc);
+// the others stay opaque. Each selected attachment i
 // reads GfxBlendDesc.blends[i] with the same two 16-bit halves, but each half may
 // also name FACTOR_CONSTANT_COLOR, FACTOR_ONE_MINUS_CONSTANT_COLOR,
 // FACTOR_CONSTANT_ALPHA or FACTOR_ONE_MINUS_CONSTANT_ALPHA against
@@ -298,6 +298,11 @@ FACTOR_SRC_ALPHA_SATURATE = 10
 // read GfxBlendDesc.constants r/g/b, alpha factors read its a.
 FACTOR_CONSTANT_COLOR = 13
 FACTOR_ONE_MINUS_CONSTANT_COLOR = 14
+// CAP_DUAL_SOURCE_BLEND: only MRT0 with color_count == 1 and two shader exports.
+FACTOR_SRC1_COLOR = 15 // advise:ignore enum-opportunity
+FACTOR_ONE_MINUS_SRC1_COLOR = 16
+FACTOR_SRC1_ALPHA = 17
+FACTOR_ONE_MINUS_SRC1_ALPHA = 18
 FACTOR_CONSTANT_ALPHA = 19
 FACTOR_ONE_MINUS_CONSTANT_ALPHA = 20
 COMBINE_ADD = 0 // advise:ignore enum-opportunity
@@ -589,6 +594,8 @@ enum CapFlags
 	SLOT_BLEND = 8388608
 	RASTER_MODES = 16777216
 	SAMPLER_STATE = 33554432
+	DUAL_SOURCE_BLEND = 67108864
+	MRT8 = 134217728
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -612,6 +619,8 @@ CAP_LOGIC = 4194304
 CAP_SLOT_BLEND = 8388608
 CAP_RASTER_MODES = 16777216
 CAP_SAMPLER_STATE = 33554432
+CAP_DUAL_SOURCE_BLEND = 67108864
+CAP_MRT8 = 134217728
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1
@@ -928,6 +937,20 @@ assert GfxBlendDesc.base == 0
 assert GfxBlendDesc.blends == 192
 assert GfxBlendDesc.constants == 208
 
+// CAP_MRT8: pass &base to new_gfx with GFX_FLAG_SLOT_BLEND and the nested
+// GfxDesc at base.base: set base.base.blend = GfxMrt8Desc.SIZE (264) and
+// base.base.color_count = 1..8.
+// MRT0..3 use GFX_EQUATION_BITS (may be empty). MRT4..7 use zero for opaque
+// or a custom word per slot; extra_write_masks packs four write-disable nibbles.
+struct GfxMrt8Desc, layout=c
+	base: GfxBlendDesc
+	extra_color_fmt: u32[4]
+	extra_blends: u32[4]
+	extra_write_masks: u32
+	_pad0: u32
+end
+assert GfxMrt8Desc.SIZE == 264
+
 // Render pass color attachment (32 bytes)
 struct Attach, layout=c
 	tex: Handle
@@ -961,6 +984,15 @@ assert Pass.SIZE == 176
 assert Pass.depth_tex == 128
 assert Pass.clear_depth == 144
 assert Pass.vp == 152
+
+// CAP_MRT8: pass &base to begin_pass with PASS_FLAG_MRT8 in base.flags
+// and base.color_count in 5..8. MRT4 starts after the entire legacy Pass.
+PASS_FLAG_MRT8 = 1
+struct PassMrt8, layout=c
+	base: Pass
+	extra_color: Attach[4]
+end
+assert PassMrt8.SIZE == 304
 
 // Graphics draw call descriptor (80 bytes; optional inline pipeline & push constants)
 struct Draw, layout=c

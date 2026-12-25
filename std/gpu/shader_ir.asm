@@ -68,6 +68,7 @@ SH_SYS_COUNT       = 23
 
 // ---- Fragment Multi-MRT Output Formats (for SH_OP_FS_OUT) ----
 SH_MRT_MAX         = 4
+SH_MRT_MAX_EXT     = 8
 SH_MRT_FMT_RGBA_F16 = 0     // default: 4-comp packed FP16/RGBA8 (v[m*4..m*4+3])
 SH_MRT_FMT_R32U    = 1      // raw 1-comp u32 integer target (v[m*4], no f16 pack)
 SH_MRT_FMT_RGBA32F = 2      // raw 4-comp f32 target (v[m*4..m*4+3], no f16 pack)
@@ -2148,13 +2149,13 @@ else
 				tail_invoke emit_op
 			end
 
-		// fs_out(arg0=ir, arg1=mrt_idx(0..3), arg2=fmt(0..2)) -> ret0=1 ok / 0 fail
+		// fs_out(arg0=ir, arg1=mrt_idx(0..7), arg2=fmt(0..2)) -> ret0=1 ok / 0 fail
 		fs_out:
 			do
 				let mrt_v @ abi.arg1, fmt_v @ abi.arg2
 				let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
 				let res @ abi.ret0
-				if mrt_v:32 >=u SH_MRT_MAX then
+				if mrt_v:32 >=u SH_MRT_MAX_EXT then
 					res = 0
 					ret
 				end

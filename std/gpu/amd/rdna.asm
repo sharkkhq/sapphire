@@ -1204,7 +1204,7 @@ else
 		// lower_with_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
 		lower_with_prov:
 			do
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32, out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32]), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, saw_vstore: u32, mrt_cfg: u32, mrt_fmts: u32, tmp0: u32, tmp1: u32, tmp2: u32, tmp3: u32, vs_voff_valid: u32, unif_base: u32, unif_cap: u32, unif_min: u32, unif_mask: u32, out: RdnaOut, sb: RdnaSb, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32]), align 16
 					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 					let t0 @ abi.t0, t1 @ abi.t1, res0 @ abi.ret0, res1 @ abi.ret1
 					let out_p @ abi.s0, ops_p @ abi.s1, scr0 @ abi.s2, op_idx @ abi.s3, sv0 @ abi.s4
@@ -1267,6 +1267,7 @@ else
 					mem64[out_p + RdnaOut.cap] = a2
 					mem64[stack + frame.lds_bytes] = t0
 					mem32[stack + frame.mrt_cfg] = t0:32
+					mem32[stack + frame.mrt_fmts] = t0:32
 
 					// Pre-scan: find max referenced virtual register (0..95) to select tightest VGPR tier
 					scr0:32 = 0
@@ -1290,7 +1291,7 @@ else
 							if t0:32 ~= shir.SH_STAGE_FRAGMENT then
 								goto .fail
 							end
-							if a3:32 >=u shir.SH_MRT_MAX then
+							if a3:32 >=u shir.SH_MRT_MAX_EXT then
 								goto .fail
 							end
 							if a4:32 >=u shir.SH_MRT_FMT_COUNT then
@@ -1303,6 +1304,14 @@ else
 									t0:32 = 4
 								when 3 then
 									t0:32 = 8
+								when 4 then
+									t0:32 = 16
+								when 5 then
+									t0:32 = 32
+								when 6 then
+									t0:32 = 64
+								when 7 then
+									t0:32 = 128
 								else
 									t0:32 = 1
 							end
@@ -1313,9 +1322,9 @@ else
 								goto .fail          // duplicate MRT slot!
 							end
 							t1:32 |= t0:32
-							// Pack format nibble at bit (8 + 4*mrt_idx)
+							mem32[stack + frame.mrt_cfg] = t1:32
+							// Pack 4-bit format nibble at bit (4*mrt_idx) in mrt_fmts
 							a5:32 = a4:32
-							a5:32 <<= 8
 							match a3
 								when 1 then
 									a5:32 <<= 4
@@ -1323,9 +1332,18 @@ else
 									a5:32 <<= 8
 								when 3 then
 									a5:32 <<= 12
+								when 4 then
+									a5:32 <<= 16
+								when 5 then
+									a5:32 <<= 20
+								when 6 then
+									a5:32 <<= 24
+								when 7 then
+									a5:32 <<= 28
 							end
+							t1:32 = mem32[stack + frame.mrt_fmts]
 							t1:32 |= a5:32
-							mem32[stack + frame.mrt_cfg] = t1:32
+							mem32[stack + frame.mrt_fmts] = t1:32
 							t0:32 = a3:32
 							t0:32 <<= 2
 							if a4:32 ~= shir.SH_MRT_FMT_R32U then
@@ -2129,7 +2147,7 @@ else
 								goto .fail
 							end
 							a5:32 = mem32[stack + frame.mrt_cfg]
-							a5:32 &= 0xf
+							a5:32 &= 0xff
 							if a5:32 == 0 then
 								// Default single MRT0 RGBA_F16 (100% byte-identical legacy path)
 								a0 = out_p
@@ -2152,7 +2170,7 @@ else
 									goto .fail
 								end
 							else
-								// Explicit MRT0..MRT3 export loop (DONE set ONLY on highest active MRT!)
+								// Explicit MRT0..MRT7 export loop (DONE set ONLY on highest active MRT!)
 								t0:32 = 0
 								t1:32 = a5:32
 								t1:32 &= 2
@@ -2169,29 +2187,67 @@ else
 								if t1:32 ~= 0 then
 									t0:32 = 3
 								end
-								mem32[stack + frame.tmp0] = t0:32       // last_mrt (0..3)
-								sv0:32 = 0                              // m = 0..3
-								while sv0:32 <u shir.SH_MRT_MAX do
+								t1:32 = a5:32
+								t1:32 &= 16
+								if t1:32 ~= 0 then
+									t0:32 = 4
+								end
+								t1:32 = a5:32
+								t1:32 &= 32
+								if t1:32 ~= 0 then
+									t0:32 = 5
+								end
+								t1:32 = a5:32
+								t1:32 &= 64
+								if t1:32 ~= 0 then
+									t0:32 = 6
+								end
+								t1:32 = a5:32
+								t1:32 &= 128
+								if t1:32 ~= 0 then
+									t0:32 = 7
+								end
+								mem32[stack + frame.tmp0] = t0:32       // last_mrt (0..7)
+								sv0:32 = 0                              // m = 0..7
+								while sv0:32 <u shir.SH_MRT_MAX_EXT do
 									t0:32 = mem32[stack + frame.mrt_cfg]
-									t1:32 = 1
-									if sv0:32 == 1 then
-										t1:32 = 2
-									elseif sv0:32 == 2 then
-										t1:32 = 4
-									elseif sv0:32 == 3 then
-										t1:32 = 8
+									match sv0
+										when 1 then
+											t1:32 = 2
+										when 2 then
+											t1:32 = 4
+										when 3 then
+											t1:32 = 8
+										when 4 then
+											t1:32 = 16
+										when 5 then
+											t1:32 = 32
+										when 6 then
+											t1:32 = 64
+										when 7 then
+											t1:32 = 128
+										else
+											t1:32 = 1
 									end
 									t1:32 &= t0:32
 									if t1:32 ~= 0 then
-										// Extract fmt nibble from mrt_cfg >> (8 + 4*m)
-										a3:32 = t0:32
-										a3:32 >>= 8
-										if sv0:32 == 1 then
-											a3:32 >>= 4
-										elseif sv0:32 == 2 then
-											a3:32 >>= 8
-										elseif sv0:32 == 3 then
-											a3:32 >>= 12
+										// Extract fmt nibble from mrt_fmts >> (4*m)
+										a3:32 = mem32[stack + frame.mrt_fmts]
+										match sv0
+											when 1 then
+												a3:32 >>= 4
+											when 2 then
+												a3:32 >>= 8
+											when 3 then
+												a3:32 >>= 12
+											when 4 then
+												a3:32 >>= 16
+											when 5 then
+												a3:32 >>= 20
+											when 6 then
+												a3:32 >>= 24
+											when 7 then
+												a3:32 >>= 28
 										end
 										a3:32 &= 0xf                    // fmt (0=RGBA_F16, 1=R32U, 2=RGBA32F)
 										mem32[stack + frame.tmp1] = a3:32
@@ -2273,7 +2329,7 @@ else
 										end
 										t0:32 = sv0:32
 										t0:32 <<= 4
-										a1:32 |= t0:32                  // TARGET = mrt0..mrt3
+										a1:32 |= t0:32                  // TARGET = mrt0..mrt7
 										t0:32 = mem32[stack + frame.tmp0]
 										if sv0:32 == t0:32 then
 											a1:32 |= 0x800              // DONE bit ONLY on final MRT!
@@ -4879,15 +4935,20 @@ else
 					t1:32 = mem32[stack + frame.stage]
 					if t1:32 == shir.SH_STAGE_FRAGMENT then
 						a0:32 = mem32[stack + frame.mrt_cfg]
-						a1:32 = a0:32
-						a1:32 &= 0xf
-						if a1:32 ~= 0 then
+						a0:32 &= 0xff
+						if a0:32 ~= 0 then
+							a1:32 = a0:32
+							a1:32 &= 0xf
 							a1:32 <<= 8
-							t0:32 |= a1:32          // flags[11:8]  = active MRT mask (1..15)
-							a0:32 >>= 8
-							a0:32 &= 0xffff
-							a0:32 <<= 12
-							t0:32 |= a0:32          // flags[27:12] = 4x4-bit MRT formats
+							t0:32 |= a1:32          // flags[11:8]  = active MRT0..3 mask
+							a1:32 = a0:32
+							a1:32 >>= 4
+							a1:32 <<= 28
+							t0:32 |= a1:32          // flags[31:28] = active MRT4..7 mask
+							a1:32 = mem32[stack + frame.mrt_fmts]
+							a1:32 &= 0xffff
+							a1:32 <<= 12
+							t0:32 |= a1:32          // flags[27:12] = 4x4-bit MRT0..3 formats
 						end
 					end
 					mem32[ops_p + shir.ShaderArtifact.flags] = t0:32

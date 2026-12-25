@@ -3337,6 +3337,17 @@ contract cpu_aot_cb
 					goto .bp_done
 				end
 				pass := a1
+				t0:32 = mem32[pass + bt.Pass.flags]
+				t0:32 &= bt.PASS_FLAG_MRT8
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .bp_done
+				end
+				t0:32 = mem32[pass + bt.Pass.color_count]
+				if t0:32 >u 4 then
+					r0 = bt.Status.INVALID
+					goto .bp_done
+				end
 				cst := cdev
 				cst += CpuDev.cmd
 				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
@@ -3352,9 +3363,6 @@ contract cpu_aot_cb
 				t0:32 = 1
 				mem32[cst + CpuCmdState.in_pass] = t0:32
 				t0:32 = mem32[pass + bt.Pass.color_count]
-				if t0:32 >u 4 then
-					t0:32 = 4
-				end
 				mem32[cst + CpuCmdState.color_count] = t0:32
 				t0 = 0
 				mem32[cst + CpuCmdState.color_w] = t0:32

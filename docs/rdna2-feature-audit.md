@@ -386,6 +386,18 @@ Times are medians except p95. Hardware PCF and gather plus averaging differed by
 | RX 6700 XT | 92.25 us | 94.57 us | 133.41 us | 135.23 us |
 | Radeon 610M | 46.00 us | 67.13 us | 45.20 us | 67.03 us |
 
+## Eight MRT slots and dual-source blending on GFX10.3
+
+- **8 MRTs (`CAP_MRT8`)**: opt-in `PassMrt8` (304 B, `PASS_FLAG_MRT8`) and `GfxMrt8Desc` (264 B) extend AMD RDNA 2 rendering to all 8 hardware CB slots (`CB_COLOR0..7`, `CB_BLEND0..7_CONTROL`, `SX_MRT0..7_BLEND_OPT`, 32-bit `SPI_SHADER_COL_FORMAT`/`CB_SHADER_MASK`/`CB_TARGET_MASK`), with `mrt 0..7` supported in `src/shader.asm`, `std/gpu/shader_ir.asm`, and `std/gpu/amd/rdna.asm`. Legacy `Pass` (176 B) and `GfxDesc` (192 B) ABIs are unchanged.
+- **Dual-source blending (`CAP_DUAL_SOURCE_BLEND`)**: `FACTOR_SRC1_COLOR` (15), `FACTOR_ONE_MINUS_SRC1_COLOR` (16), `FACTOR_SRC1_ALPHA` (17), and `FACTOR_ONE_MINUS_SRC1_ALPHA` (18) route MRT0 + MRT1 exports into CB0 with `CB_COLOR_CONTROL.DISABLE_DUAL_QUAD`, `SX_PS_DOWNCONVERT = 0`, `CB_COLOR1_INFO = 0`, and `CB_TARGET_MASK` / `CB_SHADER_MASK` dual-export gating.
+
+`bash tests/test_amd_mrt8_dual_src.sh --run --all-gpus` passed bit-exact 8-MRT readbacks (independent per-slot blends and write masks) and dual-source blend verification (Modes 1 & 2 + mid-pass opaque switch) on both GPUs (256x256, 5 paired rounds x 100 frames):
+
+| GPU | 4-MRT opaque | 8-MRT opaque | Std alpha | Dual-source |
+|---|---:|---:|---:|---:|
+| RX 6700 XT | 63.14 us | 118.12 us (1.90x) | 40.09 us | 40.41 us (1.03x) |
+| Radeon 610M | 126.02 us | 272.02 us (2.15x) | 57.73 us | 68.95 us (1.18x) |
+
 ## Reproducing the evidence
 
 - `lspci -nnk`, `ls -l /dev/dri/by-path`, `rocminfo`; read `mem_info_{vram,vis_vram,gtt}_total` and `ip_discovery/die/0/{GC,SDMA*,UVD,DMU}/*/{major,minor,revision}` under each `/sys/class/drm/cardN/device`. Check connector `status` separately.

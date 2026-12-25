@@ -1357,6 +1357,17 @@ if_abi linux
 				end
 				cmd := a0
 				pass := a1
+				t0:32 = mem32[pass + bt.Pass.flags]
+				t0:32 &= bt.PASS_FLAG_MRT8
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				t0:32 = mem32[pass + bt.Pass.color_count]
+				if t0:32 >u 4 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
 				ps = mem64[cmd + bt.Cmd.ops]

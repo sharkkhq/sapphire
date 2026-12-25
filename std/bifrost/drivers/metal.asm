@@ -2559,6 +2559,17 @@ if_abi darwin
 				end
 				cmd := a0
 				pass := a1
+				t0:32 = mem32[pass + bt.Pass.flags]
+				t0:32 &= bt.PASS_FLAG_MRT8
+				if t0:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				t0:32 = mem32[pass + bt.Pass.color_count]
+				if t0:32 >u 4 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				t0:32 = mem32[cmd + bt.Cmd.state]
 				if t0:32 ~= bt.CmdState.RECORDING then
 					r0 = bt.Status.INVALID

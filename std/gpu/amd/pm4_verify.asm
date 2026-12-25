@@ -90,39 +90,40 @@ struct _Pm4Shadow, layout=c
 	cs_nty: u32             // +40
 	cs_ntz: u32             // +44
 	cs_tmpring: u32         // +48
-	// Color MRT0..3 & Depth Z32 shadowed context registers
-	cb_base: u32[4]         // +52..67
-	cb_base_ext: u32[4]     // +68..83
-	cb_info: u32[4]         // +84..99
-	cb_attrib2: u32[4]      // +100..115
-	cb_target_mask: u32     // +116
-	cb_shader_mask: u32     // +120
-	spi_shader_col_fmt: u32 // +124
-	cb_color_ctrl: u32      // +128
-	db_z_rd_base: u32       // +132
-	db_z_rd_hi: u32         // +136
-	db_z_wr_base: u32       // +140
-	db_z_wr_hi: u32         // +144
-	db_z_info: u32          // +148
-	db_depth_ctrl: u32      // +152
-	db_depth_size: u32      // +156
+	// Color MRT0..7 & Depth Z32 shadowed context registers
+	cb_base: u32[8]         // +52..83
+	cb_base_ext: u32[8]     // +84..115
+	cb_info: u32[8]         // +116..147
+	cb_attrib2: u32[8]      // +148..179
+	cb_target_mask: u32     // +180
+	cb_shader_mask: u32     // +184
+	spi_shader_col_fmt: u32 // +188
+	cb_color_ctrl: u32      // +192
+	db_z_rd_base: u32       // +196
+	db_z_rd_hi: u32         // +200
+	db_z_wr_base: u32       // +204
+	db_z_wr_hi: u32         // +208
+	db_z_info: u32          // +212
+	db_depth_ctrl: u32      // +216
+	db_depth_size: u32      // +220
 	// Draw state machine latches
-	num_instances: u32      // +160
-	index_bytes: u32        // +164 zero until INDEX_TYPE
-	index_mask: u32         // +168 index_bytes - 1
-	dirty_cs_pfp: u32       // +172 1 after DISPATCH_DIRECT on GFX until PFP_SYNC_ME
-	indirect_base_va: u64   // +176 PKT3_SET_BASE(1)
-	index_base_va: u64      // +184 PKT3_INDEX_BASE
+	num_instances: u32      // +224
+	index_bytes: u32        // +228 zero until INDEX_TYPE
+	index_mask: u32         // +232 index_bytes - 1
+	dirty_cs_pfp: u32       // +236 1 after DISPATCH_DIRECT on GFX until PFP_SYNC_ME
+	indirect_base_va: u64   // +240 PKT3_SET_BASE(1)
+	index_base_va: u64      // +248 PKT3_INDEX_BASE
 	// User-data SGPR shadow files
-	vs_ud: u32[16]          // +192..255 (64B)
-	ps_ud: u32[12]          // +256..303 (48B)
-	cs_ud: u32[8]           // +304..335 (32B; s0..s7 = 4x 64b buf VAs)
-	cs_indirect_base_va: u64 // +336 PKT3_SET_BASE(1) with PM4_SHADER_TYPE_COMPUTE
+	vs_ud: u32[16]          // +256..319 (64B)
+	ps_ud: u32[12]          // +320..367 (48B)
+	cs_ud: u32[8]           // +368..399 (32B; s0..s7 = 4x 64b buf VAs)
+	cs_indirect_base_va: u64 // +400 PKT3_SET_BASE(1) with PM4_SHADER_TYPE_COMPUTE
 end
-assert _Pm4Shadow.SIZE == 344
-assert _Pm4Shadow.vs_ud == 192
-assert _Pm4Shadow.ps_ud == 256
-assert _Pm4Shadow.cs_ud == 304
+assert ag3d.CB_COLOR0_BASE_EXT - ag3d.CB_COLOR0_BASE == 8 * 0x3c
+assert _Pm4Shadow.SIZE == 408
+assert _Pm4Shadow.vs_ud == 256
+assert _Pm4Shadow.ps_ud == 320
+assert _Pm4Shadow.cs_ud == 368
 
 // ============================================================================
 // Machine-Checkable Contracts (All 6 ABIs, <= 4 GP Args, Pin-Safe)
@@ -178,7 +179,7 @@ contract verify_ib
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.lr, flags
-	stack_max 640
+	stack_max 688
 	stack_net 0
 end
 
@@ -765,32 +766,30 @@ _latch_ctx_reg:
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		t0:32 = reg:32
 
-		// CB_COLOR{0..3}_BASE (0x28c60 + i*0x3c)
+		// CB_COLOR0..7 interleave BASE and INFO with a 0x3c stride.
 		movi @t1, ag3d.CB_COLOR0_BASE
-		if t0:32 == t1:32 then
-			mem32[sh + _Pm4Shadow.cb_base + 0] = val:32
-			goto .ok
-		end
-		movi @t1, ag3d.CB_COLOR1_BASE
-		if t0:32 == t1:32 then
-			mem32[sh + _Pm4Shadow.cb_base + 4] = val:32
-			goto .ok
-		end
-		movi @t1, ag3d.CB_COLOR2_BASE
-		if t0:32 == t1:32 then
-			mem32[sh + _Pm4Shadow.cb_base + 8] = val:32
-			goto .ok
-		end
-		movi @t1, ag3d.CB_COLOR3_BASE
-		if t0:32 == t1:32 then
-			mem32[sh + _Pm4Shadow.cb_base + 12] = val:32
-			goto .ok
+		if t0:32 >=u t1:32 then
+			movi @idx, ag3d.CB_COLOR0_BASE_EXT
+			if t0:32 <u idx:32 then
+				t0:32 -= t1:32
+				idx := sh
+				while t0:32 >=u 0x3c do
+					t0:32 -= 0x3c
+					idx += 4
+				end
+				if t0:32 == 0 then
+					mem32[idx + _Pm4Shadow.cb_base] = val:32
+				elseif t0:32 == (ag3d.CB_COLOR0_INFO - ag3d.CB_COLOR0_BASE) then
+					mem32[idx + _Pm4Shadow.cb_info] = val:32
+				end
+				goto .ok
+			end
 		end
 
-		// CB_COLOR{0..3}_BASE_EXT (0x28e40 + i*4)
+		// CB_COLOR{0..7}_BASE_EXT (0x28e40 + i*4)
 		movi @t1, ag3d.CB_COLOR0_BASE_EXT
 		if t0:32 >=u t1:32 then
-			movi @idx, ag3d.CB_COLOR0_BASE_EXT + 16
+			movi @idx, ag3d.CB_COLOR0_BASE_EXT + 32
 			if t0:32 <u idx:32 then
 				t0:32 -= t1:32
 				idx := sh
@@ -800,32 +799,10 @@ _latch_ctx_reg:
 			end
 		end
 
-		// CB_COLOR{0..3}_INFO (0x28c70 + i*0x3c)
-		movi @t1, ag3d.CB_COLOR0_INFO
-		if t0:32 == t1:32 then
-			mem32[sh + _Pm4Shadow.cb_info + 0] = val:32
-			goto .ok
-		end
-		movi @t1, ag3d.CB_COLOR1_INFO
-		if t0:32 == t1:32 then
-			mem32[sh + _Pm4Shadow.cb_info + 4] = val:32
-			goto .ok
-		end
-		movi @t1, ag3d.CB_COLOR2_INFO
-		if t0:32 == t1:32 then
-			mem32[sh + _Pm4Shadow.cb_info + 8] = val:32
-			goto .ok
-		end
-		movi @t1, ag3d.CB_COLOR3_INFO
-		if t0:32 == t1:32 then
-			mem32[sh + _Pm4Shadow.cb_info + 12] = val:32
-			goto .ok
-		end
-
-		// CB_COLOR{0..3}_ATTRIB2 (0x28ec0 + i*4)
+		// CB_COLOR{0..7}_ATTRIB2 (0x28ec0 + i*4)
 		movi @t1, ag3d.CB_COLOR0_ATTRIB2
 		if t0:32 >=u t1:32 then
-			movi @idx, ag3d.CB_COLOR0_ATTRIB2 + 16
+			movi @idx, ag3d.CB_COLOR0_ATTRIB2 + 32
 			if t0:32 <u idx:32 then
 				t0:32 -= t1:32
 				idx := sh
@@ -974,7 +951,7 @@ _check_draw_state:
 				goto .done
 			end
 
-			// 3. Color MRT0..3 (only enabled targets; skips depth-only passes!)
+			// 3. Color MRT0..7 (only enabled targets; skips depth-only passes!)
 			t0:32 = mem32[sh + _Pm4Shadow.cb_color_ctrl]
 			t0:32 >>= 4
 			t0:32 &= 7
@@ -985,7 +962,7 @@ _check_draw_state:
 				mem32[stack + frame.mrt_i] = t0:32
 				.cb_mrt_lp:
 				t0:32 = mem32[stack + frame.mrt_i]
-				if t0:32 <u 4 then
+				if t0:32 <u 8 then
 					t1:32 = mem32[stack + frame.tmask]
 					t1:32 &= 0xf
 					if t1:32 ~= 0 then
@@ -1000,6 +977,17 @@ _check_draw_state:
 						if t1:32 ~= 0 then
 							r0 = PM4_ERR_STATE
 							goto .done
+						end
+						// Dual-source blend feeds CB0 via MRT1 with CB_COLOR1_INFO == 0 and DISABLE_DUAL_QUAD set.
+						t1:32 = mem32[stack + frame.mrt_i]
+						if t1:32 == 1 then
+							if t0:32 == 0 then
+								t1:32 = mem32[sh + _Pm4Shadow.cb_color_ctrl]
+								t1:32 &= ag3d.CB_COLOR_CONTROL_DISABLE_DUAL_QUAD_MASK
+								if t1:32 ~= 0 then
+									goto .cb_mrt_nx
+								end
+							end
 						end
 						a1 := sh
 						a1 += _Pm4Shadow.cb_base_ext
@@ -1054,6 +1042,7 @@ _check_draw_state:
 							goto .done
 						end
 					end
+					.cb_mrt_nx:
 					t0:32 = mem32[stack + frame.tmask]
 					t0:32 >>= 4
 					mem32[stack + frame.tmask] = t0:32
