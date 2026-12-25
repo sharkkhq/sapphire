@@ -12,6 +12,14 @@ case "$BIFROST_VRS" in
 	2x1|1x2|2x2) rate="bt.GfxFlags.VRS_${BIFROST_VRS^^}" ;;
 	*) echo 'BIFROST_VRS must be 1x1, 2x1, 1x2 or 2x2' >&2; exit 2 ;;
 esac
+export BIFROST_COLOR_MASK="${BIFROST_COLOR_MASK:-rgba}"
+case "$BIFROST_COLOR_MASK" in
+	rgba) disabled=0 ;;
+	rgb) disabled=bt.GfxFlags.NO_ALPHA ;;
+	r) disabled='bt.GfxFlags.NO_GREEN | bt.GfxFlags.NO_BLUE | bt.GfxFlags.NO_ALPHA' ;;
+	none) disabled=bt.GfxFlags.NO_COLOR ;;
+	*) echo 'BIFROST_COLOR_MASK must be rgba, rgb, r or none' >&2; exit 2 ;;
+esac
 mkdir -p "$(dirname "$JSON_OUT")"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/bench_bifrost.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -311,6 +319,71 @@ end
 // ============================================================================
 // Bench 2 & 3 & 4: Raw PM4 Ceiling + Scene Graph Scaling + Live 720p/1080p PBR
 // ============================================================================
+// Untimed verification only. Opaque PBR fragments must differ from the clear alpha.
+function verify_pbr(renderer: *three.Renderer, scene: *three.Scene, cam: *three.Camera, color: *bt.Texture, flags: u32, render_error: i32): i32
+	local disabled = flags & bt.GFX_FLAG_NO_COLOR
+	local saved_clear = renderer.clear_bgra
+	local saved_depth = renderer.depth_tex
+	local depth: bt.Texture
+	if disabled == bt.GFX_FLAG_NO_COLOR then
+		// With no color writes, depth is the independent witness that fragments ran.
+		local desc: bt.TextureDesc = { width = 1280, height = 720, format = bt.FMT_D32F, mem = bt.MEM_GPU | bt.MEM_READBACK, ..0 }
+		if bf.new_texture(renderer.dev, &desc, &depth) ~= bt.OK then return render_error end
+		renderer.depth_tex = depth.handle
+	end
+	// Packed clears require bit 31; keep alpha distinct from opaque output.
+	local background: u32 = 0x800E121B
+	renderer:set_clear_color(background)
+	local target = (color.handle.id as u64) | ((color.handle.gen as u64) << 32)
+	local fence: bt.Fence
+	local rc = renderer:render_to_target(scene, cam, target, &fence)
+	renderer:set_clear_color(saved_clear)
+	renderer.depth_tex = saved_depth
+	if rc ~= bt.OK then
+		if disabled == bt.GFX_FLAG_NO_COLOR then bf.free_texture(renderer.dev, &depth) end
+		return render_error
+	end
+	if bf.wait(renderer.dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then
+		if disabled == bt.GFX_FLAG_NO_COLOR then bf.free_texture(renderer.dev, &depth) end
+		return 70
+	end
+
+	local mismatch = render_error + 1
+	if disabled == bt.GFX_FLAG_NO_COLOR then
+		// Scan interior D32F tiles, excluding the partially padded bottom tile row.
+		if depth.cpu_va == 0 then bf.free_texture(renderer.dev, &depth); return mismatch end
+		local values = depth.cpu_va as *const f32
+		local covered = false
+		for i in 0 ..< 1280 * (720 / 128) * 128 do
+			local z = values[i as usize]
+			if z > 0.0 and z < 1.0 then covered = true; break end
+		end
+		bf.free_texture(renderer.dev, &depth)
+		if not covered then return mismatch end
+	end
+
+	// BGRA8 in memory: red occupies bits 16..23, not the low byte.
+	if color.cpu_va == 0 then return mismatch end
+	local saw_background = false
+	local pixels = color.cpu_va as *const u32
+	local changed: u32 = 0
+	for y in 0 ..< 720 do
+		local row = (y as usize) * ((color.pitch >> 2) as usize)
+		for x in 0 ..< 1280 do
+			local delta = pixels[row + (x as usize)] ^ background
+			if delta == 0 then saw_background = true end
+			changed = changed | delta
+		end
+	end
+	local unchanged: u32 = 0
+	if (changed & 0x00FF0000) == 0 then unchanged = unchanged | bt.GFX_FLAG_NO_RED end
+	if (changed & 0x0000FF00) == 0 then unchanged = unchanged | bt.GFX_FLAG_NO_GREEN end
+	if (changed & 0x000000FF) == 0 then unchanged = unchanged | bt.GFX_FLAG_NO_BLUE end
+	if (changed & 0xFF000000) == 0 then unchanged = unchanged | bt.GFX_FLAG_NO_ALPHA end
+	if not saw_background or unchanged ~= disabled then return mismatch end
+	return 0
+end
+
 function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u8, out: *BenchResults, samples: *u64): i32
 	local std_pipe: bt.Handle
 	local gdesc: bt.GfxDesc = {
@@ -495,20 +568,8 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 	out.gfx_samples_ptr = samples as u64
 	out.gfx_samples_cnt = 50
 
-	// Verify rendered framebuffer on readback target (1 single frame, outside timing!)
-	local vtex_h = (rt_ver.handle.id as u64) | ((rt_ver.handle.gen as u64) << 32)
-	local vf: bt.Fence
-	if renderer:render_to_target(&scene, &cam, vtex_h, &vf) ~= bt.OK then return 26 end
-	if bf.wait(dev, &vf, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
-	local vp = rt_ver.cpu_va as *const u32
-	local lit_px: u32 = 0
-	local row360 = (360 as usize) * ((rt_ver.pitch >> 2) as usize)
-	for px in 0 ..< 1280 do
-		if vp[row360 + (px as usize)] ~= 0xFF0E121B then
-			lit_px = lit_px + 1
-		end
-	end
-	if lit_px == 0 then return 27 end
+	local verification = verify_pbr(&renderer, &scene, &cam, &rt_ver, sh.gfx_flags, 26)
+	if verification ~= 0 then return verification end
 
 	// ---- Bench 4B: 720p 1,000-Draw PBR Scene (3-in-flight Mailbox Swapchain Pipelined!) ----
 	for _ in 0 ..< 10 do
@@ -714,20 +775,8 @@ function bench_igpu_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u8, ou
 	out.igpu_gfx720_sync_ns = ostime.clock_monotonic_ns() - g0
 	out.igpu_gfx720_frames  = 20
 
-	// Verify real rendered pixels on iGPU readback target
-	local vtex_h = (rt_ver.handle.id as u64) | ((rt_ver.handle.gen as u64) << 32)
-	local vf: bt.Fence
-	if renderer:render_to_target(&scene, &cam, vtex_h, &vf) ~= bt.OK then return 58 end
-	if bf.wait(dev, &vf, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then return 70 end
-	local vp = rt_ver.cpu_va as *const u32
-	local lit_px: u32 = 0
-	local row360 = (360 as usize) * ((rt_ver.pitch >> 2) as usize)
-	for px in 0 ..< 1280 do
-		if vp[row360 + (px as usize)] ~= 0xFF0E121B then
-			lit_px = lit_px + 1
-		end
-	end
-	if lit_px == 0 then return 59 end
+	local verification = verify_pbr(&renderer, &scene, &cam, &rt_ver, sh.gfx_flags, 58)
+	if verification ~= 0 then return verification end
 
 	// 6B-2: 720p 1,000-Draw PBR (3-in-flight Mailbox Swapchain: 6 warmup + 30 timed)
 	for _ in 0 ..< 6 do
@@ -818,7 +867,8 @@ function bench_igpu(sh: *const BenchShaders, arena: *u8, out: *BenchResults): i3
 	if bfa.open(&dev2, &dd2) ~= bt.OK then return 42 end
 	local cap2: bt.Caps
 	if bf.caps(&dev2, &cap2) ~= bt.OK then bf.close(&dev2); return 42 end
-	if sh.gfx_flags ~= 0 and (cap2.flags & bt.CAP_VRS) == 0 then bf.close(&dev2); return 72 end
+	if (sh.gfx_flags & bt.GFX_FLAG_VRS_2X2) ~= 0 and (cap2.flags & bt.CAP_VRS) == 0 then bf.close(&dev2); return 72 end
+	if (sh.gfx_flags & bt.GFX_FLAG_NO_COLOR) ~= 0 and (cap2.flags & bt.CAP_COLOR_MASK) == 0 then bf.close(&dev2); return 73 end
 	out.igpu_clock_hz = cap2.clock_hz
 	out.igpu_vram_mb  = cap2.vram_bytes >> 20
 
@@ -936,7 +986,8 @@ export function run_e2e_bench(sh: *const BenchShaders, arena: *u8, out: *BenchRe
 	if bfa.open(&dev, &dd) ~= bt.OK then out.err_code = 1; return 1 end
 	local cap: bt.Caps
 	if bf.caps(&dev, &cap) ~= bt.OK then bf.close(&dev); return 1 end
-	if sh.gfx_flags ~= 0 and (cap.flags & bt.CAP_VRS) == 0 then bf.close(&dev); return 72 end
+	if (sh.gfx_flags & bt.GFX_FLAG_VRS_2X2) ~= 0 and (cap.flags & bt.CAP_VRS) == 0 then bf.close(&dev); return 72 end
+	if (sh.gfx_flags & bt.GFX_FLAG_NO_COLOR) ~= 0 and (cap.flags & bt.CAP_COLOR_MASK) == 0 then bf.close(&dev); return 73 end
 	out.dgpu_clock_hz = cap.clock_hz
 	out.dgpu_vram_mb  = cap.vram_bytes >> 20
 
@@ -1123,7 +1174,7 @@ _start:
 			mem32[stack + frame.bsh + bc.BenchShaders.xor_ir + bt.Program.local_z] = t0:32
 			mem32[stack + frame.bsh + bc.BenchShaders.xor_ir + bt.Program.num_bufs] = t0:32
 
-			t0 = $rate
+			t0 = $rate | $disabled
 			mem32[stack + frame.bsh + bc.BenchShaders.gfx_flags] = t0:32
 			// std_vs & std_fs (24 VGPRs!)
 			addr.near @t0, k_std_vs
@@ -1428,6 +1479,7 @@ T_BEFORE="$(date '+%Y-%m-%d %H:%M:%S')"
 "$TMP/bf_bench" > "$TMP/raw.txt" || {
 	rc=$?
 	if [ "$rc" = 72 ]; then echo "PBR rate $BIFROST_VRS requires CAP_VRS on each measured device" >&2; fi
+	if [ "$rc" = 73 ]; then echo "PBR color mask $BIFROST_COLOR_MASK requires CAP_COLOR_MASK on each measured device" >&2; fi
 	exit "$rc"
 }
 
@@ -1545,6 +1597,7 @@ report = {
     "meta": {
         "git_sha": os.environ.get("GIT_SHA", "unknown"),
         "pbr_shading_rate": os.environ["BIFROST_VRS"],
+        "pbr_color_mask": os.environ["BIFROST_COLOR_MASK"],
         "kernel_clean": os.environ.get("KERNEL_CLEAN", "1") == "1",
         "dgpu": {"vram_mb": kv.get("dgpu_vram_mb", 0), "clock_hz": dclk, "hw_exec_state": kv.get("dgpu_hw_exec", 0)},
         "igpu": {"vram_mb": kv.get("igpu_vram_mb", 0), "clock_hz": iclk, "hw_exec_state": kv.get("igpu_hw_exec", 0)},

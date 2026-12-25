@@ -46,7 +46,7 @@ The middle column is the baseline on **both** devices. The last column describes
 | Rasterization | 16 viewports, 8 multiview views, non-solid fill, wide lines, depth clamp, clip/cull distances, conservative rasterization | Triangles, strips, lines, points, culling, winding, scissor and one viewport. Missing those extended states, viewport arrays, layered/multiview output and conservative mode. |
 | Variable rate shading | Pipeline, primitive and attachment rates; maximum fragment 2x2, attachment texel 8x8 | [Fixed pipeline rates](../std/gpu/amd/gfx.asm) at 1x1, 2x1, 1x2 and 2x2 on GFX10.3 (`CAP_VRS`). No rate image, per-primitive output or configurable combiners. |
 | Multisampling | Color/depth sample counts 1/2/4/8, sample shading and programmable sample locations | Single-sample attachments. No multisample layout, coverage masks, sample-frequency shading, alpha-to-coverage or native resolves. FXAA and a four-tap shader are not MSAA. Check formats individually. |
-| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots in both `GfxDesc` and `Pass`, one blend preset (opaque, alpha, premultiplied or additive). Missing slots 4-7, per-target write masks/equations, separate factors, dual source and logic ops. Raising `max_mrts` alone would break the contract. |
+| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). MRT0 has blend presets (opaque, alpha, premultiplied or additive); MRT1-3 have blending disabled. Missing slots 4-7, per-target blend equations, separate factors, dual source and logic ops. Raising `max_mrts` alone would break the contract. |
 | Depth/stencil | D16, D32F, combined depth/stencil, depth bounds | D32F, comparison, write control and bias. Missing stencil planes, front/back stencil ops/masks, depth bounds, additional formats and depth mip chains. |
 | Image views | 16,384 maximum 2D dimension, 8,192 array layers, cubes/cube arrays and volumes | AMD validates 2D dimensions and rejects `TextureDesc.depth > 1` before allocation. CPU supports volumes. No complete native volume, cube, array, layer or mip-view path. Multi-mip color attachments are [rejected](../std/bifrost/drivers/amd.asm#L3664). |
 | Sampling | 16x anisotropy, gather, comparison, border and mirror addressing, LOD controls | 2D sampling, bindless tables, min/mag/mip selection, repeat, clamp, mirrored repeat, transparent-black border and up to 16x anisotropy. Missing general comparison samplers, gather and explicit sampler LOD range/bias. Manual shadow taps are not hardware comparison filtering. |
@@ -215,6 +215,27 @@ Run `BIFROST_VRS=2x2 bash tests/bench_bifrost.sh /tmp/bifrost-2x2.json` (default
 | 610M | 1080p offscreen | 1.004 / 1.007 | 0.769 / 0.774 | 0.770 / 0.775 | 0.603 / 0.604 |
 
 At 1080p with three frames in flight, 2x2 beat 1x1 in 22/24 rounds on the 6700 XT and 24/24 on the 610M. A separate 20-round series measured 0.329 vs 0.312 ms and 1.004 vs 0.603 ms respectively. At 720p mailbox on the 6700 XT, 2x2 won only 5/24 rounds. Coarser shading trades detail for fewer fragment invocations; it does not reduce draw count or guarantee faster frames.
+
+### Independent color write masks
+
+`GfxDesc.flags` carries four suppression bits per attachment. The AMD backend intersects format channels with the requested writes in `CB_TARGET_MASK` without changing `CB_SHADER_MASK`, clears or depth. Sapphire checks flag layout; dynamic cache publication after a rejected draw needs a runtime oracle. `tests/test_vapor_bifrost_amd.sh` checked individual channels, all writes disabled, full rebinds, retries after late direct overflow and invalid indirect count alignment, and rejection outside a pass. `tests/test_bifrost_amd_arb_width.sh` checked separate masks on BGRA8, R32U and two RGBA8 targets with D32F, including bit 31 of the native flags, on both power selections. Defogger's draw snapshots expose the target and shader masks for comparison with the offline packet assertions.
+
+Run `BIFROST_COLOR_MASK=rgb BIFROST_VRS=1x1 bash tests/bench_bifrost.sh /tmp/bifrost-rgb.json`. The mask names **enabled** channels. Untimed 720p readback checks every channel against a nonopaque clear; `none` also requires depth coverage. It still binds and clears a color target and is not equivalent to removing the attachment. Both series used all 24 permutations of the four masks in shuffled order at each rate, 1,000 draws per frame, 48,000 timed frames per series across both GPUs and all three workloads. No detected kernel GPU faults. Raw command size stayed at 57,920 bytes.
+
+Final series: median / nearest-rank p95 of 24 run means in ms/frame, three frames in flight.
+
+| GPU | Workload | Rate | RGBA | RGB | Red | No color writes |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 6700 XT | 1080p offscreen | 1x1 | 0.3265 / 0.369 | 0.327 / 0.369 | 0.326 / 0.370 | 0.309 / 0.352 |
+| 6700 XT | 1080p offscreen | 2x2 | 0.310 / 0.348 | 0.3105 / 0.352 | 0.309 / 0.354 | 0.309 / 0.352 |
+| 610M | 1080p offscreen | 1x1 | 1.004 / 1.005 | 1.004 / 1.006 | 1.004 / 1.004 | 0.3735 / 0.376 |
+| 610M | 1080p offscreen | 2x2 | 0.603 / 0.604 | 0.603 / 0.606 | 0.603 / 0.603 | 0.374 / 0.378 |
+| 6700 XT | 720p mailbox | 1x1 | 0.418 / 0.435 | 1.049 / 1.089 | 1.0405 / 1.092 | 0.312 / 0.360 |
+| 6700 XT | 720p mailbox | 2x2 | 0.417 / 0.439 | 1.052 / 1.088 | 1.0405 / 1.091 | 0.3135 / 0.372 |
+| 610M | 720p mailbox | 1x1 | 0.536 / 0.540 | 0.5365 / 0.541 | 0.536 / 0.541 | 0.176 / 0.180 |
+| 610M | 720p mailbox | 2x2 | 0.314 / 0.317 | 0.314 / 0.318 | 0.314 / 0.318 | 0.176 / 0.220 |
+
+Partial masks did not improve offscreen throughput. On the 6700 XT mailbox path, RGB and red-only writes were slower than RGBA in every paired round in both series. Synchronous 720p device-memory medians at 1x1 were 0.3995 / 0.4095 / 0.4105 / 0.398 ms respectively, so the mailbox penalty did not generalize to all 720p targets. Use masks for preservation, not as a bandwidth shortcut.
 
 ## Reproducing the evidence
 
