@@ -113,6 +113,8 @@ The last row is a single instrumented frame per launch, not sustained throughput
 
 ## Driver contracts
 
+AMD linear, single-mip color targets support RGBA8, BGRA8, R8 UNORM, RGBA8 sRGB/SNORM, RG16F, RGBA16F, RGBA32F, R32F and R32U. Match the pipeline's ordered formats to the pass. Use `mrt 0, rgba32f` for RGBA32F and R32F, a single integer export for R32U, and packed half exports otherwise. The hardware writes only the target channels. Color clears run even without a draw; supply linear floats for sRGB (alpha stays linear) and signed floats for SNORM. Blending applies to slot 0 only.
+
 AMD samples pre-encoded BC1 through BC7, including `FMT_BC2`, `FMT_BC2_SRGB`, `FMT_BC4_SNORM`, `FMT_BC5_SNORM` and `FMT_BC6H_SF16`. These are sampled textures, not attachments. `TexBinding.wrap` and Ergo `Texture2D.wrap` support `WRAP_MIRROR` (mirrored repeat) and `WRAP_BORDER` (transparent black) on AMD. Other built-in backends reject these modes rather than substituting repeat or clamp. `TextureDesc.depth` 0 and 1 both mean 2D; only CPU accepts volumes.
 
 For direct and indirect byte indices check `CAP_INDEX_U8` and set `idx_type = IDX_U8`. `first_index` counts elements, not bytes; the index buffer needs only byte alignment. No widening copy is required. Indexed indirect draws use the remaining mapped slab range for the hardware index count; untracked index addresses are rejected.
