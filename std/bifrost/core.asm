@@ -13,6 +13,7 @@ import "caps.asm" as caps_q
 import "views.asm" as views
 import "transfers_ops.asm" as xfer
 import "program_bindings.asm" as pbind
+import "gfx_state.asm" as gfx_st
 
 alias bind_programs = res.bind_programs
 alias format_info = res.format_info
@@ -49,6 +50,14 @@ alias write_bindings = pbind.write_bindings
 alias binding_table_view = pbind.binding_table_view
 alias set_table_in_flight = pbind.set_table_in_flight
 alias validate_table_for_use = pbind.validate_table_for_use
+alias vertex_format_size = gfx_st.vertex_format_size
+alias validate_vertex_layout = gfx_st.validate_vertex_layout
+alias extract_target_signature = gfx_st.extract_target_signature
+alias validate_gfx_desc = gfx_st.validate_gfx_desc
+alias target_signatures_compatible = gfx_st.target_signatures_compatible
+alias validate_resolve = gfx_st.validate_resolve
+alias gfx_state_hash = gfx_st.state_hash
+alias dynamic_state_reset = gfx_st.dynamic_state_reset
 alias _copy = res._copy
 alias linear_mip_total_bytes = res.linear_mip_total_bytes
 alias tex_mip_layout = textures.tex_mip_layout
@@ -488,6 +497,22 @@ contract cb_ops_1
 					stack_net 0
 				end
 
+				// hydro: function set_dynamic_state(cmd: *bt.Cmd, state: *const bt.DynamicState): i32
+				contract set_dynamic_state
+					inputs    abi.arg0, abi.arg1
+					outputs   abi.ret0
+					clobbers  abi.volatile, abi.lr, flags
+					stack_net 0
+				end
+
+				// hydro: function resolve_msaa(cmd: *bt.Cmd, desc: *const bt.ResolveDesc): i32
+				contract resolve_msaa
+					inputs    abi.arg0, abi.arg1
+					outputs   abi.ret0
+					clobbers  abi.volatile, abi.lr, flags
+					stack_net 0
+				end
+
 				// ============================================================================
 				// Implementation
 				// ============================================================================
@@ -500,6 +525,7 @@ contract cb_ops_1
 					emit_once views.text
 					emit_once xfer.text
 					emit_once pbind.text
+					emit_once gfx_st.text
 
 				_zero:
 					do
@@ -1987,6 +2013,54 @@ contract cb_ops_1
 								goto .done
 							end
 							fn_p = mem64[fn_p + bt.DriverOps.poll]
+							if fn_p == 0 then
+								r0 = bt.Status.UNSUPPORTED
+								goto .done
+							end
+							invoke_ind @fn_p // advise:contract cb_ops_2
+							.done:
+						end
+						ret
+					end
+
+				set_dynamic_state:
+					do
+						let a0 @ abi.arg0, fn_p @ abi.t0, r0 @ abi.ret0
+						frame save abi.lr, align 16
+							if a0 == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							fn_p = mem64[a0 + bt.Cmd.ops]
+							if fn_p == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							fn_p = mem64[fn_p + bt.DriverOps.set_dynamic_state]
+							if fn_p == 0 then
+								r0 = bt.Status.UNSUPPORTED
+								goto .done
+							end
+							invoke_ind @fn_p // advise:contract cb_ops_2
+							.done:
+						end
+						ret
+					end
+
+				resolve_msaa:
+					do
+						let a0 @ abi.arg0, fn_p @ abi.t0, r0 @ abi.ret0
+						frame save abi.lr, align 16
+							if a0 == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							fn_p = mem64[a0 + bt.Cmd.ops]
+							if fn_p == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							fn_p = mem64[fn_p + bt.DriverOps.resolve_msaa]
 							if fn_p == 0 then
 								r0 = bt.Status.UNSUPPORTED
 								goto .done

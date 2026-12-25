@@ -186,6 +186,9 @@ _formats:
 	assert $ - _formats == bt.Format.ASTC_4X4_SRGB * bt.FormatInfo.SIZE
 	byte 4, 4, 16, 1
 	dword bt.CapFlags.ASTC
+	assert $ - _formats == bt.Format.D32F_S8 * bt.FormatInfo.SIZE
+	byte 1, 1, 8, 0
+	dword 0
 
 	assert $ - _formats == bt.FORMAT_COUNT * bt.FormatInfo.SIZE
 

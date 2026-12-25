@@ -27,7 +27,7 @@ contract cb_present
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 512
+		stack_max 544
 		stack_net 0
 	end
 
@@ -72,7 +72,7 @@ contract cb_present
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 384
+		stack_max 416
 		stack_net 0
 	end
 

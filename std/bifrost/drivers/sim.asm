@@ -111,7 +111,59 @@ assert SimFaults.latency_ns == 16
 assert SimFaults.clock_skew_ns == 32
 assert SimFaults.crash_at_submit == 40
 
-// Deterministic virtual GPU device state (carved from caller DeviceDesc.mem; 320 bytes)
+// SIM texture metadata record (32 bytes; indexed by handle id, stride 32)
+struct SimTex, layout=c
+	width: u32
+	height: u32
+	format: u32
+	samples: u32 // normalized: 0 -> 1
+	layers: u32  // normalized: 0 -> 1
+	_pad0: u32
+	_pad1: u64
+end
+assert SimTex.SIZE == 32
+assert SimTex.format == 8
+assert SimTex.samples == 12
+assert SimTex.layers == 16
+
+// SIM graphics pipeline signature record (64 bytes; indexed by handle id, stride 64)
+struct SimPipe, layout=c
+	color_fmt: u32[4]
+	depth_fmt: u32
+	stencil_fmt: u32
+	samples: u32
+	color_count: u32
+	view_mask: u32
+	stream_count: u32
+	_pad0: u64
+	_pad1: u64
+	_pad2: u64
+end
+assert SimPipe.SIZE == 64
+assert SimPipe.depth_fmt == 16
+assert SimPipe.stencil_fmt == 20
+assert SimPipe.samples == 24
+assert SimPipe.color_count == 28
+assert SimPipe.view_mask == 32
+assert SimPipe.stream_count == 36
+
+// Active render-pass target signature recorded by begin_pass (40 bytes)
+struct SimPassSig, layout=c
+	color_fmt: u32[4]
+	depth_fmt: u32
+	stencil_fmt: u32
+	samples: u32
+	color_count: u32
+	view_mask: u32
+	flags: u32
+end
+assert SimPassSig.SIZE == 40
+assert SimPassSig.depth_fmt == 16
+assert SimPassSig.samples == 24
+assert SimPassSig.color_count == 28
+assert SimPassSig.view_mask == 32
+
+// Deterministic virtual GPU device state (carved from caller DeviceDesc.mem; 432 bytes)
 struct SimState, layout=c
 	res_tbl: bt.ResTable
 	faults: SimFaults
@@ -143,13 +195,26 @@ struct SimState, layout=c
 	last_hash_in: u64
 	_pad0: u64
 	_pad1: u64
+	tex_ptr: u64    // SimTex[res_cap] carved from caller memory
+	pipe_ptr: u64   // SimPipe[res_cap] carved from caller memory
+	pass_sig: SimPassSig
+	dyn: bt.DynamicState
+	in_pass: u32
+	_pad2: u32
+	_pad3: u64
+	_pad4: u64
 end
-assert SimState.SIZE == 304
+assert SimState.SIZE == 432
 assert SimState.faults == 32
 assert SimState.vram_cpu_base == 120
 assert SimState.now_ns == 160
 assert SimState.dirty_mask == 248
 assert SimState.slab_alive == 264
+assert SimState.tex_ptr == 304
+assert SimState.pipe_ptr == 312
+assert SimState.pass_sig == 320
+assert SimState.dyn == 360
+assert SimState.in_pass == 408
 
 // ---- Public Contracts (all <= 4 GP args, pin-safe across all 6 ABIs) ----
 
@@ -265,7 +330,7 @@ contract new_gfx
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 144
+	stack_max 256
 	stack_net 0
 end
 
@@ -319,7 +384,7 @@ contract begin_pass
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 96
+	stack_max 320
 	stack_net 0
 end
 
@@ -514,6 +579,24 @@ contract check_invariants
 	stack_net 0
 end
 
+// hydro: function set_dynamic_state(cmd: *bt.Cmd, state: *const bt.DynamicState): i32
+contract set_dynamic_state
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 96
+	stack_net 0
+end
+
+// hydro: function resolve_msaa(cmd: *bt.Cmd, desc: *const bt.ResolveDesc): i32
+contract resolve_msaa
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 144
+	stack_net 0
+end
+
 // Internal helpers
 contract _hash_mix
 	inputs    abi.arg0, abi.arg1
@@ -527,6 +610,42 @@ contract _emit_pkt
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// Live texture metadata record for a handle (0 when the handle is dead, stale or foreign)
+contract _sim_tex
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 64
+	stack_net 0
+end
+
+// Validate an MSAA resolve destination handle + mode against a multisampled source
+contract _check_resolve
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 144
+	stack_net 0
+end
+
+// Compare a pipeline signature record with the active pass target signature
+contract _sig_match
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// Validate a counted VertexBinding array
+contract _check_streams
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -602,6 +721,204 @@ _emit_pkt:
 		ret
 	end
 
+// _sim_tex(st: arg0, handle: arg1) -> ret0 = *SimTex of a live texture (0 otherwise)
+_sim_tex:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let st @ abi.s0, h @ abi.s1
+		let t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			st := a0
+			h := a1
+			a0 := st
+			a1 := h
+			a2 = bt.ResKind.TEXTURE
+			invoke core.table_get
+			if r0 == 0 then
+				goto .done
+			end
+			// SimTex records are indexed by the low 32 handle id bits (stride 32)
+			t0 = h
+			t0 <<= 32
+			t0 >>= 27
+			r0 = mem64[st + SimState.tex_ptr]
+			r0 += t0
+			.done:
+		end
+		ret
+	end
+
+// _check_resolve(st: arg0, src: arg1 = *SimTex, dst_handle: arg2, mode: arg3) -> ret0
+_check_resolve:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let st @ abi.s0, src @ abi.s1, mode @ abi.s2, dst @ abi.s3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			st := a0
+			src := a1
+			mode := a3
+			if src == 0 then
+				goto .bad
+			end
+			if a2 == 0 then
+				goto .bad
+			end
+			// ResolveMode.NONE is never routed here; AVERAGE..SAMPLE0 only
+			if mode:32 <u 1 then
+				goto .bad
+			end
+			if mode:32 >u 4 then
+				goto .bad
+			end
+			// Only multisampled sources can be resolved
+			t0:32 = mem32[src + SimTex.samples]
+			if t0:32 <=u 1 then
+				goto .bad
+			end
+			// Destination must match the source extent & format at single-sample
+			a0 := st
+			a1 := a2
+			invoke _sim_tex
+			if r0 == 0 then
+				goto .bad
+			end
+			dst := r0
+			t0:32 = mem32[dst + SimTex.samples]
+			if t0:32 ~= 1 then
+				goto .bad
+			end
+			t0:32 = mem32[dst + SimTex.format]
+			t1:32 = mem32[src + SimTex.format]
+			if t0:32 ~= t1:32 then
+				goto .bad
+			end
+			t0:32 = mem32[dst + SimTex.width]
+			t1:32 = mem32[src + SimTex.width]
+			if t0:32 ~= t1:32 then
+				goto .bad
+			end
+			t0:32 = mem32[dst + SimTex.height]
+			t1:32 = mem32[src + SimTex.height]
+			if t0:32 ~= t1:32 then
+				goto .bad
+			end
+			// AVERAGE is undefined for R32U and depth formats
+			if mode:32 == bt.ResolveMode.AVERAGE then
+				t0:32 = mem32[src + SimTex.format]
+				if t0:32 == bt.Format.R32U then
+					goto .bad
+				end
+				if t0:32 == bt.Format.D32F then
+					goto .bad
+				end
+				if t0:32 == bt.Format.D32F_S8 then
+					goto .bad
+				end
+			end
+			r0 = bt.Status.OK
+			goto .done
+			.bad:
+			r0 = bt.Status.INVALID
+			.done:
+		end
+		ret
+	end
+
+// _sig_match(pipe: arg0 = *SimPipe, sig: arg1 = *SimPassSig) -> ret0 = 1 when compatible
+_sig_match:
+	do
+		let p @ abi.arg0, s @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		if p == 0 then
+			r0 = 0
+			ret
+		end
+		if s == 0 then
+			r0 = 0
+			ret
+		end
+		t0:32 = mem32[p + SimPipe.color_count]
+		t1:32 = mem32[s + SimPassSig.color_count]
+		if t0:32 ~= t1:32 then
+			r0 = 0
+			ret
+		end
+		t0:32 = mem32[p + SimPipe.depth_fmt]
+		t1:32 = mem32[s + SimPassSig.depth_fmt]
+		if t0:32 ~= t1:32 then
+			r0 = 0
+			ret
+		end
+		t0:32 = mem32[p + SimPipe.stencil_fmt]
+		t1:32 = mem32[s + SimPassSig.stencil_fmt]
+		if t0:32 ~= t1:32 then
+			r0 = 0
+			ret
+		end
+		t0:32 = mem32[p + SimPipe.samples]
+		t1:32 = mem32[s + SimPassSig.samples]
+		if t0:32 ~= t1:32 then
+			r0 = 0
+			ret
+		end
+		t0:32 = mem32[p + SimPipe.view_mask]
+		t1:32 = mem32[s + SimPassSig.view_mask]
+		if t0:32 ~= t1:32 then
+			r0 = 0
+			ret
+		end
+		// Every color target format (unused slots are zero on both sides)
+		t0 = mem64[p + SimPipe.color_fmt]
+		t1 = mem64[s + SimPassSig.color_fmt]
+		if t0 ~= t1 then
+			r0 = 0
+			ret
+		end
+		t0 = mem64[p + SimPipe.color_fmt + 8]
+		t1 = mem64[s + SimPassSig.color_fmt + 8]
+		if t0 ~= t1 then
+			r0 = 0
+			ret
+		end
+		r0 = 1
+		ret
+	end
+
+// _check_streams(ptr: arg0 = *const VertexBinding, count: arg1) -> ret0 = Status
+_check_streams:
+	do
+		let ptr @ abi.arg0, left @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		if left:32 == 0 then
+			r0 = bt.Status.OK
+			ret
+		end
+		if ptr == 0 then
+			r0 = bt.Status.INVALID
+			ret
+		end
+		// SIM max_vertex_streams == 8
+		if left:32 >u 8 then
+			r0 = bt.Status.INVALID
+			ret
+		end
+		.lp:
+		t0 = mem64[ptr + bt.VertexBinding.size_bytes]
+		if t0 ~= 0 then
+			t1 = mem64[ptr + bt.VertexBinding.va]
+			if t1 == 0 then
+				r0 = bt.Status.INVALID
+				ret
+			end
+		end
+		ptr += bt.VertexBinding.SIZE
+		left:32 -= 1
+		if left:32 ~= 0 then
+			goto .lp
+		end
+		r0 = bt.Status.OK
+		ret
+	end
+
 get_ops:
 	do
 		let out @ abi.arg0, fn_p @ abi.t0
@@ -672,6 +989,10 @@ get_ops:
 		mem64[out + bt.DriverOps.wait] = fn_p
 		addr.near @fn_p, poll
 		mem64[out + bt.DriverOps.poll] = fn_p
+		addr.near @fn_p, set_dynamic_state
+		mem64[out + bt.DriverOps.set_dynamic_state] = fn_p
+		addr.near @fn_p, resolve_msaa
+		mem64[out + bt.DriverOps.resolve_msaa] = fn_p
 		ret
 	end
 
@@ -744,12 +1065,18 @@ open:
 				end
 			end
 
-			// Place ResSlot[cap] after SimState (64B aligned)
+			// Place ResSlot[cap] (64 B), SimTex[cap] (32 B) & SimPipe[cap] (64 B) after SimState
 			cur = SimState.SIZE
 			cur += 63
 			cur &= -64
 			t0 = cap
 			t0 <<= 6
+			t1 = cap
+			t1 <<= 5
+			t0 += t1
+			t1 = cap
+			t1 <<= 6
+			t0 += t1
 			t1 = cur
 			t1 += t0
 			r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
@@ -773,7 +1100,32 @@ open:
 			t0 = 1
 			mem32[dev + bt.Device.next_gen] = t0:32
 
-			// Advance cur past ResSlot[cap] and carve SimQueueEntry ring (64 slots or proportional)
+			// Carve & zero SimTex[cap] and SimPipe[cap] metadata arrays after ResSlot[cap]
+			t0 = cap
+			t0 <<= 6
+			a0 = st
+			a0 += cur
+			a0 += t0
+			mem64[st + SimState.tex_ptr] = a0
+			t0 = cap
+			t0 <<= 5
+			a1 = a0
+			a1 += t0
+			mem64[st + SimState.pipe_ptr] = a1
+			a2 = cap
+			a2 <<= 6
+			a1 = cap
+			a1 <<= 5
+			a1 += a2
+			invoke core._zero
+
+			// Advance cur past ResSlot[cap] + SimTex[cap] + SimPipe[cap], then carve the queue ring
+			t0 = cap
+			t0 <<= 6
+			cur += t0
+			t0 = cap
+			t0 <<= 5
+			cur += t0
 			t0 = cap
 			t0 <<= 6
 			cur += t0
@@ -1404,6 +1756,20 @@ new_texture:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
+			// Native sample count: 0 or 1 = single-sample, 2 or 4 = MSAA (SIM max 4x)
+			t0:32 = mem32[desc + bt.TextureDesc.samples]
+			if t0:32 == 0 then
+				t0 = 1
+			end
+			if t0:32 ~= 1 then
+				if t0:32 ~= 2 then
+					if t0:32 ~= 4 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+				end
+			end
+			// Array layers are normalized (0 -> 1) when the SIM record is stored
 			a0:32 = mem32[desc + bt.TextureDesc.format]
 			invoke core.format_info
 			if r0 ~= 0 then
@@ -1513,6 +1879,28 @@ new_texture:
 			t0:32 = mem32[st + SimState.tex_alive]
 			t0:32 += 1
 			mem32[st + SimState.tex_alive] = t0:32
+			// Record SIM texture metadata (samples/layers/format/extent) indexed by handle id
+			t0 = mem64[stack + frame.h]
+			t0 <<= 32
+			t0 >>= 27
+			t1 = mem64[st + SimState.tex_ptr]
+			t1 += t0
+			t0:32 = mem32[desc + bt.TextureDesc.width]
+			mem32[t1 + SimTex.width] = t0:32
+			t0:32 = mem32[desc + bt.TextureDesc.height]
+			mem32[t1 + SimTex.height] = t0:32
+			t0:32 = mem32[desc + bt.TextureDesc.format]
+			mem32[t1 + SimTex.format] = t0:32
+			t0:32 = mem32[desc + bt.TextureDesc.samples]
+			if t0:32 == 0 then
+				t0 = 1
+			end
+			mem32[t1 + SimTex.samples] = t0:32
+			t0:32 = mem32[desc + bt.TextureDesc.layers]
+			if t0:32 == 0 then
+				t0 = 1
+			end
+			mem32[t1 + SimTex.layers] = t0:32
 			t0:32 = mem32[st + SimState.res_tbl + bt.ResTable.alive]
 			mem32[dev + bt.Device.res_alive] = t0:32
 			r0 = bt.Status.OK
@@ -1664,10 +2052,10 @@ new_compute:
 
 new_gfx:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3
-		let t0 @ abi.t0, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, ex @ abi.s4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pipe: SimPipe, sig: u64, fmts: u64, probe: u32), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
@@ -1703,13 +2091,182 @@ new_gfx:
 				goto .done
 			end
 
+			// Build the signature in a zeroed record: compact GfxDesc defaults first
+			addr_stack @a0, frame.pipe
+			a1 = SimPipe.SIZE
+			invoke core._zero
+
 			// Color count must be 0..4 (0 = depth-only pass)
 			t0:32 = mem32[desc + bt.GfxDesc.color_count]
 			if t0:32 >u 4 then
 				r0 = bt.Status.INVALID
 				goto .done
 			end
+			mem32[stack + frame.probe] = t0:32
+			mem32[stack + frame.pipe + SimPipe.color_count] = t0:32
+			addr_stack @a0, frame.pipe
+			a1 = desc
+			a1 += bt.GfxDesc.color_fmt
+			a2 = 16
+			invoke core._copy
+			t0:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+			mem32[stack + frame.pipe + SimPipe.depth_fmt] = t0:32
+			// compact packed depth/stencil carries its stencil component
+			if t0:32 == bt.Format.D32F_S8 then
+				mem32[stack + frame.pipe + SimPipe.stencil_fmt] = t0:32
+			end
+			t0 = 1
+			mem32[stack + frame.pipe + SimPipe.samples] = t0:32
 
+			ex = mem64[desc + bt.GfxDesc.state_ex]
+			if ex == 0 then
+				goto .commit
+			end
+
+			// Declared FS color outputs must fit SIM max_color_attachments (4)
+			t0:32 = mem32[ex + bt.GfxStateEx.shader_color_outputs]
+			if t0:32 >u 4 then
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
+
+			// Optional explicit TargetSignature replaces the compact signature
+			t0 = mem64[ex + bt.GfxStateEx.target_sig_ptr]
+			if t0 == 0 then
+				goto .sig_done
+			end
+			mem64[stack + frame.sig] = t0
+			t1:32 = mem32[t0 + bt.TargetSignature.color_count]
+			if t1:32 >u 4 then
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
+			mem32[stack + frame.probe] = t1:32
+			mem32[stack + frame.pipe + SimPipe.color_count] = t1:32
+			t1 = 0
+			mem32[stack + frame.pipe + SimPipe.stencil_fmt] = t1:32
+			t0 = mem64[stack + frame.sig]
+			t1:32 = mem32[t0 + bt.TargetSignature.depth_fmt]
+			mem32[stack + frame.pipe + SimPipe.depth_fmt] = t1:32
+			if t1:32 == bt.Format.D32F_S8 then
+				mem32[stack + frame.pipe + SimPipe.stencil_fmt] = t1:32
+			end
+			t1:32 = mem32[t0 + bt.TargetSignature.stencil_fmt]
+			if t1:32 ~= 0 then
+				mem32[stack + frame.pipe + SimPipe.stencil_fmt] = t1:32
+			end
+			// Signature sample count: 0 or 1 = single-sample, 2 or 4 = MSAA
+			t1:32 = mem32[t0 + bt.TargetSignature.samples]
+			if t1:32 == 0 then
+				t1 = 1
+			end
+			if t1:32 ~= 1 then
+				if t1:32 ~= 2 then
+					if t1:32 ~= 4 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+				end
+			end
+			mem32[stack + frame.pipe + SimPipe.samples] = t1:32
+			t1:32 = mem32[t0 + bt.TargetSignature.view_mask]
+			mem32[stack + frame.pipe + SimPipe.view_mask] = t1:32
+			// Explicit per-target formats come from *const u32 color_fmts_ptr
+			a0 = mem64[t0 + bt.TargetSignature.color_fmts_ptr]
+			mem64[stack + frame.fmts] = a0
+			t1:32 = mem32[stack + frame.probe]
+			if t1:32 ~= 0 then
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+			end
+			a3 = 0
+			.fmt_lp:
+			if a3:32 >=u 4 then
+				goto .sig_done
+			end
+			t0 = 0
+			t1:32 = mem32[stack + frame.probe]
+			if a3:32 <u t1:32 then
+				a0 = mem64[stack + frame.fmts]
+				t1 = a3
+				t1 <<= 2
+				a0 += t1
+				t0:32 = mem32[a0]
+			end
+			addr_stack @a1, frame.pipe
+			t1 = a3
+			t1 <<= 2
+			a1 += t1
+			mem32[a1] = t0:32
+			a3:32 += 1
+			goto .fmt_lp
+			.sig_done:
+			// Vertex input layout (optional): counted streams & attributes
+			t0 = mem64[ex + bt.GfxStateEx.vertex_layout_ptr]
+			if t0 == 0 then
+				goto .vl_done
+			end
+			t1:32 = mem32[t0 + bt.VertexLayout.stream_count]
+			if t1:32 >u 8 then
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
+			mem32[stack + frame.pipe + SimPipe.stream_count] = t1:32
+			t1:32 = mem32[t0 + bt.VertexLayout.attrib_count]
+			if t1:32 >u 16 then
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
+			.vl_done:
+			// SIM does not advertise GCAP_LOGIC_OP
+			t0 = mem64[ex + bt.GfxStateEx.blend_ptr]
+			if t0 ~= 0 then
+				t1:32 = mem32[t0 + bt.BlendState.logic_op_enable]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+			end
+			// SIM does not advertise GCAP_CONSERVATIVE_RASTER
+			t0 = mem64[ex + bt.GfxStateEx.raster_ptr]
+			if t0 ~= 0 then
+				t1:32 = mem32[t0 + bt.RasterState.conservative]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+			end
+			// Native multisample state (optional)
+			t0 = mem64[ex + bt.GfxStateEx.msaa_ptr]
+			if t0 == 0 then
+				goto .commit
+			end
+			t1:32 = mem32[t0 + bt.MultisampleState.samples]
+			if t1:32 == 0 then
+				t1 = 1
+			end
+			if t1:32 ~= 1 then
+				if t1:32 ~= 2 then
+					if t1:32 ~= 4 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+				end
+			end
+			t0:32 = mem32[stack + frame.pipe + SimPipe.samples]
+			if t0:32 <=u 1 then
+				mem32[stack + frame.pipe + SimPipe.samples] = t1:32
+			elseif t1:32 >u 1 then
+				// Two multisampled declarations must agree
+				if t0:32 ~= t1:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+			end
+
+			.commit:
 			a0 := st
 			a1 = bt.ResKind.PIPELINE
 			a2 := out
@@ -1724,9 +2281,18 @@ new_gfx:
 			if r0 ~= 0 then
 				t0 = PIPE_GFX
 				mem64[r0 + bt.ResSlot.aux0] = t0
-				t0:32 = mem32[desc + bt.GfxDesc.color_count]
+				t0:32 = mem32[stack + frame.pipe + SimPipe.color_count]
 				mem64[r0 + bt.ResSlot.aux1] = t0
 			end
+			// Store the pipeline signature record indexed by pipeline handle id
+			t0 = mem64[out]
+			t0 <<= 32
+			t0 >>= 26
+			a0 = mem64[st + SimState.pipe_ptr]
+			a0 += t0
+			addr_stack @a1, frame.pipe
+			a2 = SimPipe.SIZE
+			invoke core._copy
 			t0:32 = mem32[st + SimState.pipe_alive]
 			t0:32 += 1
 			mem32[st + SimState.pipe_alive] = t0:32
@@ -1945,10 +2511,10 @@ constants:
 
 begin_pass:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let cmd @ abi.s0, pass @ abi.s1, st @ abi.s2, idx @ abi.s3, cnt @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sig: SimPassSig, ex: u64, att: u64, cur: u64, rec: u64, samples: u32), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
@@ -1966,6 +2532,10 @@ begin_pass:
 			end
 			t0 = mem64[cmd + bt.Cmd.dev]
 			st = mem64[t0 + bt.Device.state]
+			if st == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
 
 			// Hazard check: compute wrote without Barrier.TO_GFX before GFX pass
 			t0:32 = mem32[st + SimState.dirty_mask]
@@ -1981,48 +2551,280 @@ begin_pass:
 				end
 			end
 
+			// Reset the dynamic-state snapshot to its documented beginning-of-pass values
+			t0 = st
+			t0 += SimState.dyn
+			t1 = 0
+			mem32[t0 + bt.DynamicState.stencil_ref_front] = t1:32
+			mem32[t0 + bt.DynamicState.stencil_ref_back] = t1:32
+			mem64[t0 + bt.DynamicState.blend_const] = t1
+			mem64[t0 + bt.DynamicState.blend_const + 8] = t1
+			mem32[t0 + bt.DynamicState.depth_bounds_min] = t1:32
+			mem32[t0 + bt.DynamicState.depth_bias_const] = t1:32
+			mem32[t0 + bt.DynamicState.depth_bias_slope] = t1:32
+			mem32[t0 + bt.DynamicState.depth_bias_clamp] = t1:32
+			movi @t1, 0x3f800000
+			mem32[t0 + bt.DynamicState.depth_bounds_max] = t1:32
+			mem32[t0 + bt.DynamicState.line_width] = t1:32
+
+			// Build the active pass target signature from scratch
+			addr_stack @a0, frame.sig
+			a1 = SimPassSig.SIZE
+			invoke core._zero
+			t0 = 0
+			mem32[stack + frame.samples] = t0:32
+			mem64[stack + frame.ex] = t0
+			t0 = mem64[pass + bt.Pass.pass_ex]
+			if t0 ~= 0 then
+				mem64[stack + frame.ex] = t0
+				goto .ext_pass
+			end
+
+			// ---- Compact Pass: Attach[4] + optional depth texture ----
+			t0:32 = mem32[pass + bt.Pass.flags]
+			t0:32 &= bt.PASS_FLG_LOCAL_READ
+			if t0:32 ~= 0 then
+				goto .unsupported
+			end
 			cnt:32 = mem32[pass + bt.Pass.color_count]
 			if cnt:32 >u 4 then
-				r0 = bt.Status.INVALID
-				goto .done
+				goto .bad
 			end
-
-			// Validate every bound color texture handle
+			mem32[stack + frame.sig + SimPassSig.color_count] = cnt:32
 			idx = 0
-			while idx:32 <u cnt:32 do
-				t0 = idx
-				t0 <<= 5
-				t0 += pass
-				a0 := st
-				a1 = mem64[t0 + bt.Attach.tex]
-				a2 = bt.ResKind.TEXTURE
-				invoke core.table_get
-				if r0 == 0 then
-					t1:32 = mem32[st + SimState.uaf_count]
-					t1:32 += 1
-					mem32[st + SimState.uaf_count] = t1:32
-					r0 = bt.Status.INVALID
-					goto .done
-				end
-				idx:32 += 1
+			.c_lp:
+			if idx:32 >=u cnt:32 then
+				goto .c_depth
 			end
+			t0 = idx
+			t0 <<= 5
+			t0 += pass
+			a0 := st
+			a1 = mem64[t0 + bt.Attach.tex]
+			invoke _sim_tex
+			if r0 == 0 then
+				t1:32 = mem32[st + SimState.uaf_count]
+				t1:32 += 1
+				mem32[st + SimState.uaf_count] = t1:32
+				goto .bad
+			end
+			// color_fmt[idx] = attachment format
+			a1 = idx
+			a1 <<= 2
+			addr_stack @a2, frame.sig
+			a2 += a1
+			t1:32 = mem32[r0 + SimTex.format]
+			mem32[a2 + SimPassSig.color_fmt] = t1:32
+			// Every attachment of one pass must share a sample count
+			t1:32 = mem32[stack + frame.samples]
+			a1:32 = mem32[r0 + SimTex.samples]
+			if t1:32 == 0 then
+				mem32[stack + frame.samples] = a1:32
+			elseif t1:32 ~= a1:32 then
+				goto .bad
+			end
+			idx:32 += 1
+			goto .c_lp
 
-			// Validate optional depth texture handle
+			.c_depth:
 			t0 = mem64[pass + bt.Pass.depth_tex]
-			if t0 ~= 0 then
-				a0 := st
-				a1 := t0
-				a2 = bt.ResKind.TEXTURE
-				invoke core.table_get
-				if r0 == 0 then
-					t1:32 = mem32[st + SimState.uaf_count]
-					t1:32 += 1
-					mem32[st + SimState.uaf_count] = t1:32
-					r0 = bt.Status.INVALID
-					goto .done
+			if t0 == 0 then
+				goto .commit
+			end
+			a0 := st
+			a1 := t0
+			invoke _sim_tex
+			if r0 == 0 then
+				t1:32 = mem32[st + SimState.uaf_count]
+				t1:32 += 1
+				mem32[st + SimState.uaf_count] = t1:32
+				goto .bad
+			end
+			t1:32 = mem32[r0 + SimTex.format]
+			mem32[stack + frame.sig + SimPassSig.depth_fmt] = t1:32
+			if t1:32 == bt.Format.D32F_S8 then
+				mem32[stack + frame.sig + SimPassSig.stencil_fmt] = t1:32
+			end
+			t1:32 = mem32[stack + frame.samples]
+			a1:32 = mem32[r0 + SimTex.samples]
+			if t1:32 == 0 then
+				mem32[stack + frame.samples] = a1:32
+			elseif t1:32 ~= a1:32 then
+				goto .bad
+			end
+			goto .commit
+
+			// ---- Extended PassEx: ColorAttachEx[color_count] + DepthStencilAttachEx ----
+			.ext_pass:
+			t0 = mem64[stack + frame.ex]
+			t1:32 = mem32[t0 + bt.PassEx.flags]
+			t1:32 &= bt.PASS_FLG_LOCAL_READ
+			if t1:32 ~= 0 then
+				goto .unsupported
+			end
+			t1:32 = mem32[t0 + bt.PassEx.viewport_count]
+			if t1:32 >u 16 then
+				goto .bad
+			end
+			t1:32 = mem32[t0 + bt.PassEx.scissor_count]
+			if t1:32 >u 16 then
+				goto .bad
+			end
+			t1:32 = mem32[t0 + bt.PassEx.view_mask]
+			mem32[stack + frame.sig + SimPassSig.view_mask] = t1:32
+			cnt:32 = mem32[t0 + bt.PassEx.color_count]
+			if cnt:32 >u 4 then
+				goto .bad
+			end
+			mem32[stack + frame.sig + SimPassSig.color_count] = cnt:32
+			t0 = mem64[t0 + bt.PassEx.colors_ptr]
+			if cnt:32 ~= 0 then
+				if t0 == 0 then
+					goto .bad
 				end
 			end
+			mem64[stack + frame.att] = t0
+			idx = 0
+			.e_lp:
+			if idx:32 >=u cnt:32 then
+				goto .e_depth
+			end
+			t0 = idx
+			t0 <<= 6
+			t1 = mem64[stack + frame.att]
+			t0 += t1
+			mem64[stack + frame.cur] = t0
+			a0 := st
+			a1 = mem64[t0 + bt.ColorAttachEx.tex]
+			invoke _sim_tex
+			if r0 == 0 then
+				t1:32 = mem32[st + SimState.uaf_count]
+				t1:32 += 1
+				mem32[st + SimState.uaf_count] = t1:32
+				goto .bad
+			end
+			mem64[stack + frame.rec] = r0
+			// SIM does not advertise GCAP_LOCAL_ATTACH_READ
+			t0 = mem64[stack + frame.cur]
+			t1:32 = mem32[t0 + bt.ColorAttachEx.flags]
+			t1:32 &= bt.PASS_FLG_LOCAL_READ
+			if t1:32 ~= 0 then
+				goto .unsupported
+			end
+			// color_fmt[idx] = attachment format
+			a1 = idx
+			a1 <<= 2
+			addr_stack @a2, frame.sig
+			a2 += a1
+			t1:32 = mem32[r0 + SimTex.format]
+			mem32[a2 + SimPassSig.color_fmt] = t1:32
+			// Every attachment of one pass must share a sample count
+			t1:32 = mem32[stack + frame.samples]
+			a1:32 = mem32[r0 + SimTex.samples]
+			if t1:32 == 0 then
+				mem32[stack + frame.samples] = a1:32
+			elseif t1:32 ~= a1:32 then
+				goto .bad
+			end
+			// Optional MSAA resolve destination for this color attachment
+			t0 = mem64[stack + frame.cur]
+			t1:32 = mem32[t0 + bt.ColorAttachEx.resolve_mode]
+			if t1:32 == 0 then
+				goto .e_next
+			end
+			a0 := st
+			a1 = mem64[stack + frame.rec]
+			a2 = mem64[t0 + bt.ColorAttachEx.resolve_tex]
+			a3:32 = t1:32
+			invoke _check_resolve
+			if r0 ~= bt.Status.OK then
+				goto .bad
+			end
+			.e_next:
+			idx:32 += 1
+			goto .e_lp
 
+			.e_depth:
+			t0 = mem64[stack + frame.ex]
+			t0 = mem64[t0 + bt.PassEx.depth_stencil_ptr]
+			if t0 == 0 then
+				goto .commit
+			end
+			mem64[stack + frame.cur] = t0
+			a1 = mem64[t0 + bt.DepthStencilAttachEx.tex]
+			if a1 == 0 then
+				goto .commit
+			end
+			a0 := st
+			invoke _sim_tex
+			if r0 == 0 then
+				t1:32 = mem32[st + SimState.uaf_count]
+				t1:32 += 1
+				mem32[st + SimState.uaf_count] = t1:32
+				goto .bad
+			end
+			mem64[stack + frame.rec] = r0
+			t0 = mem64[stack + frame.cur]
+			t1:32 = mem32[t0 + bt.DepthStencilAttachEx.flags]
+			t1:32 &= bt.PASS_FLG_LOCAL_READ
+			if t1:32 ~= 0 then
+				goto .unsupported
+			end
+			t1:32 = mem32[r0 + SimTex.format]
+			mem32[stack + frame.sig + SimPassSig.depth_fmt] = t1:32
+			if t1:32 == bt.Format.D32F_S8 then
+				mem32[stack + frame.sig + SimPassSig.stencil_fmt] = t1:32
+			end
+			t1:32 = mem32[stack + frame.samples]
+			a1:32 = mem32[r0 + SimTex.samples]
+			if t1:32 == 0 then
+				mem32[stack + frame.samples] = a1:32
+			elseif t1:32 ~= a1:32 then
+				goto .bad
+			end
+			// Depth resolve destination
+			t0 = mem64[stack + frame.cur]
+			t1:32 = mem32[t0 + bt.DepthStencilAttachEx.depth_resolve_mode]
+			if t1:32 == 0 then
+				goto .ds_stencil
+			end
+			a0 := st
+			a1 = mem64[stack + frame.rec]
+			a2 = mem64[t0 + bt.DepthStencilAttachEx.resolve_tex]
+			a3:32 = t1:32
+			invoke _check_resolve
+			if r0 ~= bt.Status.OK then
+				goto .bad
+			end
+			// Stencil resolve destination
+			.ds_stencil:
+			t0 = mem64[stack + frame.cur]
+			t1:32 = mem32[t0 + bt.DepthStencilAttachEx.stencil_resolve_mode]
+			if t1:32 == 0 then
+				goto .commit
+			end
+			a0 := st
+			a1 = mem64[stack + frame.rec]
+			a2 = mem64[t0 + bt.DepthStencilAttachEx.resolve_tex]
+			a3:32 = t1:32
+			invoke _check_resolve
+			if r0 ~= bt.Status.OK then
+				goto .bad
+			end
+
+			.commit:
+			// A pass needs at least one live attachment and a uniform sample count
+			t0:32 = mem32[stack + frame.samples]
+			if t0:32 == 0 then
+				goto .bad
+			end
+			mem32[stack + frame.sig + SimPassSig.samples] = t0:32
+			// Publish the active pass target signature
+			a0 = st
+			a0 += SimState.pass_sig
+			addr_stack @a1, frame.sig
+			a2 = SimPassSig.SIZE
+			invoke core._copy
 			a0 := cmd
 			a1 = 3
 			a2 = 32
@@ -2030,6 +2832,8 @@ begin_pass:
 			if r0 ~= bt.Status.OK then
 				goto .done
 			end
+			t0 = 1
+			mem32[st + SimState.in_pass] = t0:32
 			t0 = bt.CmdState.IN_PASS
 			mem32[cmd + bt.Cmd.state] = t0:32
 			t0:32 = mem32[cmd + bt.Cmd.flags]
@@ -2040,6 +2844,196 @@ begin_pass:
 			invoke _hash_mix
 			mem64[st + SimState.cmd_hash] = r0
 			r0 = bt.Status.OK
+			goto .done
+			.bad:
+			r0 = bt.Status.INVALID
+			goto .done
+			.unsupported:
+			r0 = bt.Status.UNSUPPORTED
+			.done:
+		end
+		ret
+	end
+
+set_dynamic_state:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let cmd @ abi.s0, src @ abi.s1, st @ abi.s2, dev @ abi.s3
+		let t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			if a0 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			if a1 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			cmd := a0
+			src := a1
+			t0:32 = mem32[cmd + bt.Cmd.state]
+			if t0:32 == bt.CmdState.IDLE then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			if t0:32 == bt.CmdState.FINISHED then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			t0 = mem64[cmd + bt.Cmd.dev]
+			if t0 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			dev := t0
+			st = mem64[dev + bt.Device.state]
+			if st == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			t0:32 = mem32[dev + bt.Device.lost]
+			if t0:32 ~= 0 then
+				r0 = bt.Status.LOST
+				goto .done
+			end
+			// Snapshot the caller's dynamic state into the device model
+			t0 = st
+			t0 += SimState.dyn
+			a0 := t0
+			a1 := src
+			a2 = bt.DynamicState.SIZE
+			invoke core._copy
+			r0 = bt.Status.OK
+			.done:
+		end
+		ret
+	end
+
+resolve_msaa:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, src @ abi.s3, dst @ abi.s4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			if a0 == 0 then
+				goto .bad
+			end
+			if a1 == 0 then
+				goto .bad
+			end
+			cmd := a0
+			desc := a1
+			// A resolve is a standalone transfer, never nested inside a render pass
+			t0:32 = mem32[cmd + bt.Cmd.state]
+			if t0:32 ~= bt.CmdState.RECORDING then
+				goto .bad
+			end
+			t0 = mem64[cmd + bt.Cmd.dev]
+			if t0 == 0 then
+				goto .bad
+			end
+			st = mem64[t0 + bt.Device.state]
+			if st == 0 then
+				goto .bad
+			end
+			t1:32 = mem32[t0 + bt.Device.lost]
+			if t1:32 ~= 0 then
+				r0 = bt.Status.LOST
+				goto .done
+			end
+			t1:32 = mem32[st + SimState.in_pass]
+			if t1:32 ~= 0 then
+				goto .bad
+			end
+			// Source and destination must be distinct live textures
+			t0 = mem64[desc + bt.ResolveDesc.src_tex]
+			t1 = mem64[desc + bt.ResolveDesc.dst_tex]
+			if t0 == 0 then
+				goto .bad
+			end
+			if t1 == 0 then
+				goto .bad
+			end
+			if t0 == t1 then
+				goto .bad
+			end
+			a0 := st
+			a1 := t0
+			invoke _sim_tex
+			if r0 == 0 then
+				goto .bad
+			end
+			src := r0
+			a0 := st
+			a1 = mem64[desc + bt.ResolveDesc.dst_tex]
+			invoke _sim_tex
+			if r0 == 0 then
+				goto .bad
+			end
+			dst := r0
+			// src: multisampled, dst: single-sample, identical format
+			t0:32 = mem32[src + SimTex.samples]
+			if t0:32 <=u 1 then
+				goto .bad
+			end
+			t0:32 = mem32[dst + SimTex.samples]
+			if t0:32 ~= 1 then
+				goto .bad
+			end
+			t0:32 = mem32[src + SimTex.format]
+			t1:32 = mem32[dst + SimTex.format]
+			if t0:32 ~= t1:32 then
+				goto .bad
+			end
+			// Resolve rect must be non-empty and fit both textures
+			t0:32 = mem32[desc + bt.ResolveDesc.width]
+			if t0:32 == 0 then
+				goto .bad
+			end
+			t1:32 = mem32[src + SimTex.width]
+			if t0:32 >u t1:32 then
+				goto .bad
+			end
+			t1:32 = mem32[dst + SimTex.width]
+			if t0:32 >u t1:32 then
+				goto .bad
+			end
+			t0:32 = mem32[desc + bt.ResolveDesc.height]
+			if t0:32 == 0 then
+				goto .bad
+			end
+			t1:32 = mem32[src + SimTex.height]
+			if t0:32 >u t1:32 then
+				goto .bad
+			end
+			t1:32 = mem32[dst + SimTex.height]
+			if t0:32 >u t1:32 then
+				goto .bad
+			end
+			// ResolveMode: AVERAGE..SAMPLE0, never AVERAGE on integer/depth formats
+			t0:32 = mem32[desc + bt.ResolveDesc.mode]
+			if t0:32 <u 1 then
+				goto .bad
+			end
+			if t0:32 >u 4 then
+				goto .bad
+			end
+			if t0:32 == bt.ResolveMode.AVERAGE then
+				t1:32 = mem32[src + SimTex.format]
+				if t1:32 == bt.Format.R32U then
+					goto .bad
+				end
+				if t1:32 == bt.Format.D32F then
+					goto .bad
+				end
+				if t1:32 == bt.Format.D32F_S8 then
+					goto .bad
+				end
+			end
+			r0 = bt.Status.OK
+			goto .done
+			.bad:
+			r0 = bt.Status.INVALID
 			.done:
 		end
 		ret
@@ -2122,11 +3116,6 @@ draw:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
-			t0:32 = mem32[desc + bt.Draw.count]
-			if t0:32 == 0 then
-				r0 = bt.Status.INVALID
-				goto .done
-			end
 			t0 = mem64[cmd + bt.Cmd.dev]
 			st = mem64[t0 + bt.Device.state]
 
@@ -2170,6 +3159,38 @@ draw:
 			t0 = mem64[r0 + bt.ResSlot.aux0]
 			if t0 ~= PIPE_GFX then
 				r0 = bt.Status.INVALID
+				goto .done
+			end
+
+			// Pipeline state must match the active pass target signature
+			t0 = mem64[cmd + bt.Cmd.cur_pipe]
+			t0 <<= 32
+			t0 >>= 26
+			a0 = mem64[st + SimState.pipe_ptr]
+			a0 += t0
+			a1 = st
+			a1 += SimState.pass_sig
+			invoke _sig_match
+			if r0 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			// Counted vertex streams must be fully bound
+			a0 = mem64[desc + bt.Draw.streams_ptr]
+			a1:32 = mem32[desc + bt.Draw.stream_count]
+			invoke _check_streams
+			if r0 ~= bt.Status.OK then
+				goto .done
+			end
+			// Zero-work draws are valid no-ops once state has been validated
+			t0:32 = mem32[desc + bt.Draw.count]
+			if t0:32 == 0 then
+				r0 = bt.Status.OK
+				goto .done
+			end
+			t0:32 = mem32[desc + bt.Draw.instances]
+			if t0:32 == 0 then
+				r0 = bt.Status.OK
 				goto .done
 			end
 
@@ -2278,6 +3299,33 @@ draw_indirect:
 				goto .done
 			end
 
+			// Pipeline state must match the active pass target signature
+			t0 = mem64[cmd + bt.Cmd.cur_pipe]
+			t0 <<= 32
+			t0 >>= 26
+			a0 = mem64[st + SimState.pipe_ptr]
+			a0 += t0
+			a1 = st
+			a1 += SimState.pass_sig
+			invoke _sig_match
+			if r0 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			// Counted vertex streams must be fully bound
+			a0 = mem64[desc + bt.IndirectDraw.streams_ptr]
+			a1:32 = mem32[desc + bt.IndirectDraw.stream_count]
+			invoke _check_streams
+			if r0 ~= bt.Status.OK then
+				goto .done
+			end
+			// Zero-work indirect draws are valid no-ops once state has been validated
+			t0:32 = mem32[desc + bt.IndirectDraw.max_draws]
+			if t0:32 == 0 then
+				r0 = bt.Status.OK
+				goto .done
+			end
+
 			a0 := cmd
 			a1 = 7
 			a2 = 24
@@ -2305,7 +3353,7 @@ draw_indirect:
 end_pass:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let cmd @ abi.s0, t0 @ abi.t0, r0 @ abi.ret0
+		let cmd @ abi.s0, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
@@ -2326,6 +3374,15 @@ end_pass:
 			end
 			t0 = bt.CmdState.RECORDING
 			mem32[cmd + bt.Cmd.state] = t0:32
+			// The device is no longer inside an active pass
+			t0 = mem64[cmd + bt.Cmd.dev]
+			if t0 ~= 0 then
+				t0 = mem64[t0 + bt.Device.state]
+				if t0 ~= 0 then
+					t1 = 0
+					mem32[t0 + SimState.in_pass] = t1:32
+				end
+			end
 			r0 = bt.Status.OK
 			.done:
 		end

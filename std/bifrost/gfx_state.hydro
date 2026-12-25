@@ -403,7 +403,7 @@ function _blend_hash(hash: u64, blend: *const bt.BlendState): u64
 end
 
 // The descriptor, shader bytes and counted arrays must remain readable for the call.
-export function gfx_state_hash(desc: *const bt.GfxDesc): u64
+export function state_hash(desc: *const bt.GfxDesc): u64
 	if desc == nil then return 0 end
 	local h = _program_hash(fnv.FNV64_OFFSET, &desc.vs)
 	h = _program_hash(h, &desc.fs)

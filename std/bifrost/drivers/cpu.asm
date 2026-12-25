@@ -15,6 +15,7 @@ import "std/bifrost/core.asm" as core
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/cpu/abi.asm" as cabi
 import "cpu_interp.asm" as interp
+import "cpu_gfx_ex.asm" as cgfx
 import "textures.asm" as textures
 import "std/os/vm.asm" as vm
 import "std/os/pool.asm" as pool
@@ -78,9 +79,11 @@ struct CpuTexRec, layout=c
 	slab_o: u32 // 1 if driver-owned vm slab
 	filter: u32 // bt.Filter.*
 	depth:  u32 // volume depth in slices (1 = 2D)
-	slice_pitch: u32 // bytes between volume slices (pitch * height)
+	slice_pitch: u32 // bytes between volume slices / MSAA sample planes (pitch * height)
+	samples: u32 // 1, 2, or 4
+	layers:  u32 // 1+ array layers
 end
-assert CpuTexRec.SIZE == 56
+assert CpuTexRec.SIZE == 64
 
 // Resolved executable CPU shader (AOT native fn or ShaderIr ops)
 struct CpuExecProg, layout=c
@@ -112,8 +115,27 @@ struct CpuPipeRec, layout=c
 	vb_stride:   u32
 	depth_bias_const: f32
 	depth_bias_slope: f32
+	// Milestone 4 extended graphics state (copied by value at new_gfx)
+	stencil_fmt:    u32
+	samples:        u32
+	view_mask:      u32
+	has_ext:        u32
+	dynamic_mask:   u32
+	depth_clamp:    u32
+	depth_bounds_en: u32
+	alpha_to_cov:   u32
+	sample_mask:    u32
+	blend_count:    u32
+	prim_restart:   u32
+	restart_index:  u32
+	vstream_count:  u32
+	vattrib_count:  u32
+	stencil:        bt.StencilState
+	blend_targets:  bt.BlendTarget[4]
+	vstreams:       bt.VertexStream[8]
+	vattribs:       bt.VertexAttrib[16]
 end
-assert CpuPipeRec.SIZE == 152
+assert CpuPipeRec.SIZE == 784
 
 // Screen-space prepared triangle for tiled 2x2-quad rasterization (304 bytes)
 struct TriSetup, layout=c
@@ -132,10 +154,12 @@ struct TriSetup, layout=c
 	state_id: u32     // +104
 	zbias:    u32     // +108: f32 polygon depth bias = const + slope * max(|dz/dx|, |dz/dy|)
 	vattr:    u32[48] // +112..304 (16 varyings * 3 verts)
+	is_front: u32     // +304: 1 = front face, 0 = back face
+	_pad_f:   u32     // +308
 end
-assert TriSetup.SIZE == 304
+assert TriSetup.SIZE == 312
 
-// Per-draw VS+FS+viewport+scissor state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization (1392 bytes)
+// Per-draw VS+FS+viewport+scissor+dynamic state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization (1440 bytes)
 struct PassDrawState, layout=c
 	pipe:         u64                 // +0:   *CpuPipeRec
 	vs_unifs:     u32[64]             // +8:   256B snapshot of CpuCmdState.vs_unifs
@@ -152,8 +176,9 @@ struct PassDrawState, layout=c
 	sc_w:         u32                 // +1376
 	sc_h:         u32                 // +1380
 	_pad0:        u64                 // +1384
+	dyn:          bt.DynamicState     // +1392..1440
 end
-assert PassDrawState.SIZE == 1392
+assert PassDrawState.SIZE == 1440
 
 // Per-draw/instance deferred triangle draw descriptor (64 bytes)
 struct PassDrawRec, layout=c
@@ -202,8 +227,11 @@ struct CpuPassBin, layout=c
 	tcnt_bytes:   u64
 	tlist_ptr:    u64 // *u32[total_tile_refs]
 	tlist_bytes:  u64
+	ms_vb_ptr:    u64 // growable materialized multi-stream VB arena for current pass
+	ms_vb_bytes:  u64
+	ms_vb_used:   u64
 end
-assert CpuPassBin.SIZE == 128
+assert CpuPassBin.SIZE == 152
 
 // Active render pass & command state embedded in CpuDev
 struct CpuCmdState, layout=c
@@ -212,12 +240,25 @@ struct CpuCmdState, layout=c
 	color_ptr:    u64[4]
 	color_pitch:  u32[4]
 	color_fmt:    u32[4]
+	color_slice:  u32[4]
 	color_w:      u32
 	color_h:      u32
 	depth_ptr:    u64
 	depth_pitch:  u32
+	depth_slice:  u32
+	depth_fmt:    u32
+	stencil_fmt:  u32
 	depth_w:      u32
 	depth_h:      u32
+	pass_samples: u32
+	pass_view_mask: u32
+	pass_flags:   u32
+	_pad_pf:      u32
+	resolve_tex:  bt.Handle[4]
+	resolve_mode: u32[4]
+	depth_resolve_tex: bt.Handle
+	depth_resolve_mode: u32
+	stencil_resolve_mode: u32
 	vp_x:         u32
 	vp_y:         u32
 	vp_w:         u32
@@ -236,6 +277,7 @@ struct CpuCmdState, layout=c
 	tex_descs:       cabi.CpuTexDesc[16]
 	vs_buf_ptrs:     u64[4]
 	vs_buf_sizes:    u64[4]
+	dyn:             bt.DynamicState
 end
 
 MAX_TEX_DIM    = 16384
@@ -622,6 +664,20 @@ contract cpu_aot_cb
 		stack_net 0
 	end
 
+	contract set_dynamic_state
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_net 0
+	end
+
+	contract resolve_msaa
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_net 0
+	end
+
 	// Internal helpers
 	contract _va_to_host
 		inputs    abi.arg0, abi.arg1
@@ -906,10 +962,14 @@ contract cpu_aot_cb
 			mem64[ops + bt.DriverOps.wait] = t0
 			addr.near @t0, poll
 			mem64[ops + bt.DriverOps.poll] = t0
+			addr.near @t0, set_dynamic_state
+			mem64[ops + bt.DriverOps.set_dynamic_state] = t0
+			addr.near @t0, resolve_msaa
+			mem64[ops + bt.DriverOps.resolve_msaa] = t0
 			ret
 		end
 
-	// open_device(dev: arg0, desc: arg1) — carves 256B DriverOps at desc.mem[0..256) and opens CPU backend
+	// open_device(dev: arg0, desc: arg1) — carves DriverOps at desc.mem[0..DriverOps.SIZE) and opens CPU backend
 	align 4
 	open_device:
 		do
@@ -932,7 +992,7 @@ contract cpu_aot_cb
 					goto .done
 				end
 				t0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				if t0 <u 256 then
+				if t0 <u bt.DriverOps.SIZE then
 					r0 = bt.Status.OOM
 					goto .done
 				end
@@ -943,11 +1003,11 @@ contract cpu_aot_cb
 				movi @a2, bt.DeviceDesc.SIZE
 				invoke core._copy
 				t0 = mem64[desc + bt.DeviceDesc.mem]
-				t0 += 256
+				t0 += bt.DriverOps.SIZE
 				addr_stack @a1, frame.dcopy
 				mem64[a1 + bt.DeviceDesc.mem] = t0
 				t0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				t0 -= 256
+				t0 -= bt.DriverOps.SIZE
 				mem64[a1 + bt.DeviceDesc.mem_bytes] = t0
 				a0 := dev
 				a2 := ops_p
@@ -2285,7 +2345,7 @@ contract cpu_aot_cb
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, cdev @ abi.s3, i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, pitch: u32, bytes: u64, own: u32, mips: u32, depth: u32, slice_pitch: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sl: bt.Slab, pitch: u32, bytes: u64, own: u32, mips: u32, depth: u32, slice_pitch: u64, samples: u32, layers: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2360,6 +2420,26 @@ contract cpu_aot_cb
 				end
 				mem32[stack + frame.depth] = t0:32
 
+				// Validate samples (0 or 1 = single-sample; 2 or 4 = MSAA) and layers (0 or 1 = single layer)
+				t0:32 = mem32[desc + bt.TextureDesc.samples]
+				if t0:32 == 0 then
+					t0:32 = 1
+				end
+				if t0:32 ~= 1 then
+					if t0:32 ~= 2 then
+						if t0:32 ~= 4 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+					end
+				end
+				mem32[stack + frame.samples] = t0:32
+				t1:32 = mem32[desc + bt.TextureDesc.layers]
+				if t1:32 == 0 then
+					t1:32 = 1
+				end
+				mem32[stack + frame.layers] = t1:32
+
 				// Resolve mip count (0 -> 1, 0xFFFFFFFF -> full chain, clamped to 1..full)
 				a0:32 = mem32[desc + bt.TextureDesc.width]
 				a1:32 = mem32[desc + bt.TextureDesc.height]
@@ -2402,32 +2482,48 @@ contract cpu_aot_cb
 					goto .done
 				end
 				mem64[stack + frame.slice_pitch] = t1
-				// 3D volume (depth > 1): allocate slice_pitch * depth (64-bit), force single mip
-				t1:32 = mem32[stack + frame.depth]
+				// MSAA (samples > 1): sample-major planes (slice_pitch * samples), force single mip
+				t1:32 = mem32[stack + frame.samples]
 				if t1:32 >u 1 then
 					a1:32 = 1
 					mem32[stack + frame.mips] = a1:32
 					a0 = mem64[stack + frame.slice_pitch]
 					a0 *= t1
+					t0:32 = mem32[stack + frame.layers]
+					a0 *= t0
 					mem64[stack + frame.bytes] = a0
 				else
-					t1:32 = mem32[stack + frame.mips]
+					// 3D volume (depth > 1): allocate slice_pitch * depth (64-bit), force single mip
+					t1:32 = mem32[stack + frame.depth]
 					if t1:32 >u 1 then
-						a0:32 = mem32[desc + bt.TextureDesc.format]
-						a1:32 = mem32[desc + bt.TextureDesc.width]
-						a2:32 = mem32[desc + bt.TextureDesc.height]
-						a3 := t1
-						a3 <<= 32
-						a3 |= 16
-						invoke core.linear_mip_total_bytes
-						if r0 == 0 then
-							r0 = bt.Status.INVALID
-							goto .done
-						end
-						mem64[stack + frame.bytes] = r0
-					else
+						a1:32 = 1
+						mem32[stack + frame.mips] = a1:32
 						a0 = mem64[stack + frame.slice_pitch]
+						a0 *= t1
 						mem64[stack + frame.bytes] = a0
+					else
+						t1:32 = mem32[stack + frame.mips]
+						if t1:32 >u 1 then
+							a0:32 = mem32[desc + bt.TextureDesc.format]
+							a1:32 = mem32[desc + bt.TextureDesc.width]
+							a2:32 = mem32[desc + bt.TextureDesc.height]
+							a3 := t1
+							a3 <<= 32
+							a3 |= 16
+							invoke core.linear_mip_total_bytes
+							if r0 == 0 then
+								r0 = bt.Status.INVALID
+								goto .done
+							end
+							t0:32 = mem32[stack + frame.layers]
+							r0 *= t0
+							mem64[stack + frame.bytes] = r0
+						else
+							a0 = mem64[stack + frame.slice_pitch]
+							t0:32 = mem32[stack + frame.layers]
+							a0 *= t0
+							mem64[stack + frame.bytes] = a0
+						end
 					end
 				end
 
@@ -2518,6 +2614,10 @@ contract cpu_aot_cb
 				mem32[t0 + CpuTexRec.depth] = a0:32
 				a0 = mem64[stack + frame.slice_pitch]
 				mem32[t0 + CpuTexRec.slice_pitch] = a0:32
+				a0:32 = mem32[stack + frame.samples]
+				mem32[t0 + CpuTexRec.samples] = a0:32
+				a0:32 = mem32[stack + frame.layers]
+				mem32[t0 + CpuTexRec.layers] = a0:32
 				a0:32 = mem32[stack + frame.own]
 				mem32[t0 + CpuTexRec.slab_o] = a0:32
 				a0:32 = mem32[cdev + CpuDev.gen_seq]
@@ -2723,7 +2823,7 @@ contract cpu_aot_cb
 			let cdev @ abi.s0, desc @ abi.s1, out @ abi.s2, i @ abi.s3, pr @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev: u64, ctmp: bt.Caps, tsig: bt.TargetSignature, cfmts: u32[4]), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2736,6 +2836,7 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				mem64[stack + frame.dev] = a0
 				t0:32 = mem32[a0 + bt.Device.lost]
 				if t0:32 ~= 0 then
 					r0 = bt.Status.LOST
@@ -2748,6 +2849,20 @@ contract cpu_aot_cb
 				end
 				desc := a1
 				out := a2
+				// Validate extended graphics state against CPU device capabilities
+				t0 = mem64[desc + bt.GfxDesc.state_ex]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.dev]
+					addr_stack @a1, frame.ctmp
+					invoke caps
+					addr_stack @a0, frame.ctmp
+					a1 := desc
+					a2 = 0
+					invoke core.validate_gfx_desc
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+				end
 				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
 				t0:32 &= FAULT_PIPELINE
 				if t0:32 ~= 0 then
@@ -2869,6 +2984,182 @@ contract cpu_aot_cb
 				mem32[pr + CpuPipeRec.depth_bias_const] = t0:32
 				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_slope]
 				mem32[pr + CpuPipeRec.depth_bias_slope] = t0:32
+
+				// Extract canonical TargetSignature (supports depth-only passes & GfxStateEx)
+				a0 := desc
+				addr_stack @a1, frame.tsig
+				addr_stack @a2, frame.cfmts
+				a3 = 4
+				invoke core.extract_target_signature
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+				t0:32 = mem32[stack + frame.tsig + bt.TargetSignature.color_count]
+				mem32[pr + CpuPipeRec.color_count] = t0:32
+				t0:32 = mem32[stack + frame.cfmts + 0]
+				mem32[pr + CpuPipeRec.color_fmt + 0] = t0:32
+				t0:32 = mem32[stack + frame.cfmts + 4]
+				mem32[pr + CpuPipeRec.color_fmt + 4] = t0:32
+				t0:32 = mem32[stack + frame.cfmts + 8]
+				mem32[pr + CpuPipeRec.color_fmt + 8] = t0:32
+				t0:32 = mem32[stack + frame.cfmts + 12]
+				mem32[pr + CpuPipeRec.color_fmt + 12] = t0:32
+				t0:32 = mem32[stack + frame.tsig + bt.TargetSignature.depth_fmt]
+				mem32[pr + CpuPipeRec.depth_fmt] = t0:32
+				t0:32 = mem32[stack + frame.tsig + bt.TargetSignature.stencil_fmt]
+				mem32[pr + CpuPipeRec.stencil_fmt] = t0:32
+				t0:32 = mem32[stack + frame.tsig + bt.TargetSignature.samples]
+				if t0:32 == 0 then
+					t0:32 = 1
+				end
+				mem32[pr + CpuPipeRec.samples] = t0:32
+				if t0:32 >u 1 then
+					t1:32 = 1
+					mem32[pr + CpuPipeRec.has_ext] = t1:32
+				end
+				t0:32 = mem32[stack + frame.tsig + bt.TargetSignature.view_mask]
+				mem32[pr + CpuPipeRec.view_mask] = t0:32
+
+				// Copy optional GfxStateEx sub-structs by value into CpuPipeRec
+				t0 = mem64[desc + bt.GfxDesc.state_ex]
+				if t0 ~= 0 then
+					t1:32 = mem32[t0 + bt.GfxStateEx.dynamic_mask]
+					mem32[pr + CpuPipeRec.dynamic_mask] = t1:32
+					// StencilState
+					a1 = mem64[t0 + bt.GfxStateEx.stencil_ptr]
+					if a1 ~= 0 then
+						a0 := pr
+						a0 += CpuPipeRec.stencil
+						movi @a2, bt.StencilState.SIZE
+						invoke core._copy
+						t0 = mem64[desc + bt.GfxDesc.state_ex]
+						t1:32 = mem32[pr + CpuPipeRec.stencil + bt.StencilState.enable]
+						if t1:32 ~= 0 then
+							t1:32 = 1
+							mem32[pr + CpuPipeRec.has_ext] = t1:32
+						end
+					end
+					// BlendState (copy up to 4 BlendTarget entries)
+					a1 = mem64[t0 + bt.GfxStateEx.blend_ptr]
+					if a1 ~= 0 then
+						a2:32 = mem32[a1 + bt.BlendState.target_count]
+						if a2:32 >u 4 then
+							a2:32 = 4
+						end
+						mem32[pr + CpuPipeRec.blend_count] = a2:32
+						if a2:32 ~= 0 then
+							a1 = mem64[a1 + bt.BlendState.targets_ptr]
+							if a1 ~= 0 then
+								a0 := pr
+								a0 += CpuPipeRec.blend_targets
+								movi @t1, bt.BlendTarget.SIZE
+								a2 *= t1
+								invoke core._copy
+								t1:32 = 1
+								mem32[pr + CpuPipeRec.has_ext] = t1:32
+							end
+						end
+						t0 = mem64[desc + bt.GfxDesc.state_ex]
+					end
+					// RasterState
+					a1 = mem64[t0 + bt.GfxStateEx.raster_ptr]
+					if a1 ~= 0 then
+						t1:32 = mem32[a1 + bt.RasterState.cull]
+						if t1:32 ~= 0 then
+							mem32[pr + CpuPipeRec.cull] = t1:32
+						end
+						t1:32 = mem32[a1 + bt.RasterState.front]
+						if t1:32 ~= 0 then
+							mem32[pr + CpuPipeRec.front] = t1:32
+						end
+						t1:32 = mem32[a1 + bt.RasterState.depth_clamp]
+						mem32[pr + CpuPipeRec.depth_clamp] = t1:32
+						if t1:32 ~= 0 then
+							t1:32 = 1
+							mem32[pr + CpuPipeRec.has_ext] = t1:32
+						end
+						t1:32 = mem32[a1 + bt.RasterState.depth_bounds_enable]
+						mem32[pr + CpuPipeRec.depth_bounds_en] = t1:32
+						if t1:32 ~= 0 then
+							t1:32 = 1
+							mem32[pr + CpuPipeRec.has_ext] = t1:32
+						end
+						t1:32 = mem32[a1 + bt.RasterState.depth_bias_const]
+						if t1:32 ~= 0 then
+							mem32[pr + CpuPipeRec.depth_bias_const] = t1:32
+						end
+						t1:32 = mem32[a1 + bt.RasterState.depth_bias_slope]
+						if t1:32 ~= 0 then
+							mem32[pr + CpuPipeRec.depth_bias_slope] = t1:32
+						end
+					end
+					// MultisampleState
+					a1 = mem64[t0 + bt.GfxStateEx.msaa_ptr]
+					if a1 ~= 0 then
+						t1:32 = mem32[a1 + bt.MultisampleState.samples]
+						if t1:32 >u 1 then
+							mem32[pr + CpuPipeRec.samples] = t1:32
+							t1:32 = 1
+							mem32[pr + CpuPipeRec.has_ext] = t1:32
+						end
+						t1:32 = mem32[a1 + bt.MultisampleState.sample_mask]
+						mem32[pr + CpuPipeRec.sample_mask] = t1:32
+						if t1:32 ~= 0 then
+							t1:32 = 1
+							mem32[pr + CpuPipeRec.has_ext] = t1:32
+						end
+						t1:32 = mem32[a1 + bt.MultisampleState.alpha_to_coverage]
+						mem32[pr + CpuPipeRec.alpha_to_cov] = t1:32
+						if t1:32 ~= 0 then
+							t1:32 = 1
+							mem32[pr + CpuPipeRec.has_ext] = t1:32
+						end
+					end
+					// VertexLayout (copy up to 8 streams + 16 attribs)
+					a1 = mem64[t0 + bt.GfxStateEx.vertex_layout_ptr]
+					if a1 ~= 0 then
+						t1:32 = mem32[a1 + bt.VertexLayout.flags]
+						t1:32 &= bt.DRAW_FLG_PRIM_RESTART
+						if t1:32 ~= 0 then
+							t1:32 = 1
+							mem32[pr + CpuPipeRec.prim_restart] = t1:32
+						end
+						t1:32 = mem32[a1 + bt.VertexLayout.restart_index]
+						mem32[pr + CpuPipeRec.restart_index] = t1:32
+						a2:32 = mem32[a1 + bt.VertexLayout.stream_count]
+						if a2:32 >u 8 then
+							a2:32 = 8
+						end
+						mem32[pr + CpuPipeRec.vstream_count] = a2:32
+						if a2:32 ~= 0 then
+							a1 = mem64[a1 + bt.VertexLayout.streams_ptr]
+							if a1 ~= 0 then
+								a0 := pr
+								a0 += CpuPipeRec.vstreams
+								movi @t1, bt.VertexStream.SIZE
+								a2 *= t1
+								invoke core._copy
+							end
+						end
+						t0 = mem64[desc + bt.GfxDesc.state_ex]
+						a1 = mem64[t0 + bt.GfxStateEx.vertex_layout_ptr]
+						a2:32 = mem32[a1 + bt.VertexLayout.attrib_count]
+						if a2:32 >u 16 then
+							a2:32 = 16
+						end
+						mem32[pr + CpuPipeRec.vattrib_count] = a2:32
+						if a2:32 ~= 0 then
+							a1 = mem64[a1 + bt.VertexLayout.attribs_ptr]
+							if a1 ~= 0 then
+								a0 := pr
+								a0 += CpuPipeRec.vattribs
+								movi @t1, bt.VertexAttrib.SIZE
+								a2 *= t1
+								invoke core._copy
+							end
+						end
+					end
+				end
 
 				t0:32 = mem32[cdev + CpuDev.gen_seq]
 				t0:32 += 1
@@ -3424,7 +3715,7 @@ contract cpu_aot_cb
 			let cdev @ abi.s0, pass @ abi.s1, cst @ abi.s2, i @ abi.s3, y @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cmd: u64, clr_px: u32[4], row_p: u64, w: u32, h: u32, pitch: u32, fmt: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cmd: u64, clr_px: u32[4], row_p: u64, w: u32, h: u32, pitch: u32, fmt: u32, ccp: cgfx.ClearColorParams, cdsp: cgfx.ClearDepthStencilParams, rx0: u32, ry0: u32, rx1: u32, ry1: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .bp_done
@@ -3462,21 +3753,499 @@ contract cpu_aot_cb
 				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
 				mem32[cdev + CpuDev.bin + CpuPassBin.draws_len] = t0:32
 				mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len] = t0:32
+				mem64[cdev + CpuDev.bin + CpuPassBin.ms_vb_used] = t0
+				// Reset dynamic state at pass boundary
+				a0 := cst
+				a0 += CpuCmdState.dyn
+				invoke core.dynamic_state_reset
+				t0 = 0
+				mem32[cst + CpuCmdState.color_w] = t0:32
+				mem32[cst + CpuCmdState.color_h] = t0:32
+				mem64[cst + CpuCmdState.depth_ptr] = t0
+				mem32[cst + CpuCmdState.depth_fmt] = t0:32
+				mem32[cst + CpuCmdState.stencil_fmt] = t0:32
+				mem32[cst + CpuCmdState.depth_slice] = t0:32
+				mem32[cst + CpuCmdState.pass_samples] = t0:32
+				mem32[cst + CpuCmdState.pass_view_mask] = t0:32
+				mem32[cst + CpuCmdState.pass_flags] = t0:32
+				mem64[cst + CpuCmdState.depth_resolve_tex] = t0
+				mem32[cst + CpuCmdState.depth_resolve_mode] = t0:32
+				mem32[cst + CpuCmdState.stencil_resolve_mode] = t0:32
+				mem64[cst + CpuCmdState.color_ptr + 0] = t0
+				mem64[cst + CpuCmdState.color_ptr + 8] = t0
+				mem64[cst + CpuCmdState.color_ptr + 16] = t0
+				mem64[cst + CpuCmdState.color_ptr + 24] = t0
+				mem32[cst + CpuCmdState.color_fmt + 0] = t0:32
+				mem32[cst + CpuCmdState.color_fmt + 4] = t0:32
+				mem32[cst + CpuCmdState.color_fmt + 8] = t0:32
+				mem32[cst + CpuCmdState.color_fmt + 12] = t0:32
+				mem32[cst + CpuCmdState.color_slice + 0] = t0:32
+				mem32[cst + CpuCmdState.color_slice + 4] = t0:32
+				mem32[cst + CpuCmdState.color_slice + 8] = t0:32
+				mem32[cst + CpuCmdState.color_slice + 12] = t0:32
+				mem32[cst + CpuCmdState.resolve_mode + 0] = t0:32
+				mem32[cst + CpuCmdState.resolve_mode + 4] = t0:32
+				mem32[cst + CpuCmdState.resolve_mode + 8] = t0:32
+				mem32[cst + CpuCmdState.resolve_mode + 12] = t0:32
+				mem64[cst + CpuCmdState.resolve_tex + 0] = t0
+				mem64[cst + CpuCmdState.resolve_tex + 8] = t0
+				mem64[cst + CpuCmdState.resolve_tex + 16] = t0
+				mem64[cst + CpuCmdState.resolve_tex + 24] = t0
+
+				// Extended PassEx path when Pass.pass_ex != 0
+				t0 = mem64[pass + bt.Pass.pass_ex]
+				if t0 ~= 0 then
+					// Reject unsupported local attachment read
+					t1:32 = mem32[t0 + bt.PassEx.flags]
+					a0:32 = t1:32
+					a0:32 &= bt.PASS_FLG_LOCAL_READ
+					if a0:32 ~= 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .bp_done
+					end
+					mem32[cst + CpuCmdState.pass_flags] = t1:32
+					t1:32 = mem32[t0 + bt.PassEx.view_mask]
+					mem32[cst + CpuCmdState.pass_view_mask] = t1:32
+					t1:32 = mem32[t0 + bt.PassEx.viewport_count]
+					if t1:32 >u 16 then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					t1:32 = mem32[t0 + bt.PassEx.scissor_count]
+					if t1:32 >u 16 then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					t1:32 = mem32[t0 + bt.PassEx.color_count]
+					if t1:32 >u 4 then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					mem32[cst + CpuCmdState.color_count] = t1:32
+					if t1:32 ~= 0 then
+						a0 = mem64[t0 + bt.PassEx.colors_ptr]
+						if a0 == 0 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+					end
+
+					// Bind ColorAttachEx[0..color_count-1]
+					i = 0
+					.pex_c_lp:
+					t0 = mem64[pass + bt.Pass.pass_ex]
+					t1:32 = mem32[t0 + bt.PassEx.color_count]
+					if i >=u t1 then
+						goto .pex_depth
+					end
+					a1 = mem64[t0 + bt.PassEx.colors_ptr]
+					movi @t1, bt.ColorAttachEx.SIZE
+					t1 *= i
+					a1 += t1 // ColorAttachEx*
+					y := a1
+					a0:32 = mem32[y + bt.ColorAttachEx.tex + bt.Handle.id]
+					a2:32 = mem32[y + bt.ColorAttachEx.tex + bt.Handle.gen]
+					if a2:32 == 0 then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					t1:32 = mem32[cdev + CpuDev.texs_cap]
+					if a0:32 >=u t1:32 then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					movi @t1, CpuTexRec.SIZE
+					t1 *= a0
+					a1 = mem64[cdev + CpuDev.texs_ptr]
+					a1 += t1 // CpuTexRec*
+					a3:32 = mem32[a1 + CpuTexRec.gen]
+					if a3:32 ~= a2:32 then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					// Sample count consistency across attachments
+					a3:32 = mem32[a1 + CpuTexRec.samples]
+					if a3:32 == 0 then
+						a3:32 = 1
+					end
+					t1:32 = mem32[cst + CpuCmdState.pass_samples]
+					if t1:32 == 0 then
+						mem32[cst + CpuCmdState.pass_samples] = a3:32
+					elseif t1:32 ~= a3:32 then
+						r0 = bt.Status.INVALID
+						goto .bp_done
+					end
+					a2 = mem64[a1 + CpuTexRec.cpu_va]
+					t1 := cst
+					t1 += CpuCmdState.color_ptr
+					mem64[t1 + i * 8] = a2
+					a3:32 = mem32[a1 + CpuTexRec.pitch]
+					t1 := cst
+					t1 += CpuCmdState.color_pitch
+					mem32[t1 + i * 4] = a3:32
+					a3:32 = mem32[a1 + CpuTexRec.slice_pitch]
+					t1 := cst
+					t1 += CpuCmdState.color_slice
+					mem32[t1 + i * 4] = a3:32
+					a3:32 = mem32[a1 + CpuTexRec.format]
+					t1 := cst
+					t1 += CpuCmdState.color_fmt
+					mem32[t1 + i * 4] = a3:32
+					a3:32 = mem32[a1 + CpuTexRec.width]
+					if i == 0 then
+						mem32[cst + CpuCmdState.color_w] = a3:32
+					end
+					a3:32 = mem32[a1 + CpuTexRec.height]
+					if i == 0 then
+						mem32[cst + CpuCmdState.color_h] = a3:32
+					end
+
+					// Validate & record optional MSAA resolve destination
+					a3:32 = mem32[y + bt.ColorAttachEx.resolve_mode]
+					if a3:32 ~= bt.ResolveMode.NONE then
+						t1:32 = mem32[a1 + CpuTexRec.samples]
+						if t1:32 <=u 1 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+						t1:32 = mem32[y + bt.ColorAttachEx.resolve_tex + bt.Handle.gen]
+						if t1:32 == 0 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+						t1:32 = mem32[y + bt.ColorAttachEx.resolve_tex + bt.Handle.id]
+						a0:32 = mem32[cdev + CpuDev.texs_cap]
+						if t1:32 >=u a0:32 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+						movi @a0, CpuTexRec.SIZE
+						a0 *= t1
+						t1 = mem64[cdev + CpuDev.texs_ptr]
+						t1 += a0
+						a0:32 = mem32[t1 + CpuTexRec.gen]
+						a2:32 = mem32[y + bt.ColorAttachEx.resolve_tex + bt.Handle.gen]
+						if a0:32 ~= a2:32 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+						a0:32 = mem32[t1 + CpuTexRec.samples]
+						if a0:32 >u 1 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+						a0:32 = mem32[t1 + CpuTexRec.format]
+						a2:32 = mem32[a1 + CpuTexRec.format]
+						if a0:32 ~= a2:32 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+						a0:32 = mem32[t1 + CpuTexRec.width]
+						a2:32 = mem32[a1 + CpuTexRec.width]
+						if a0:32 ~= a2:32 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+						a0:32 = mem32[t1 + CpuTexRec.height]
+						a2:32 = mem32[a1 + CpuTexRec.height]
+						if a0:32 ~= a2:32 then
+							r0 = bt.Status.INVALID
+							goto .bp_done
+						end
+						// Integer format cannot use AVERAGE
+						if a3:32 == bt.ResolveMode.AVERAGE then
+							if a2:32 == bt.Format.R32U then
+								r0 = bt.Status.INVALID
+								goto .bp_done
+							end
+						end
+						t1 := cst
+						t1 += CpuCmdState.resolve_mode
+						mem32[t1 + i * 4] = a3:32
+						a0 = mem64[y + bt.ColorAttachEx.resolve_tex]
+						t1 := cst
+						t1 += CpuCmdState.resolve_tex
+						mem64[t1 + i * 8] = a0
+					end
+
+					// Optional partial/full clear across all samples
+					a3:32 = mem32[y + bt.ColorAttachEx.load]
+					if a3:32 == bt.Load.CLEAR then
+						a0 = mem64[a1 + CpuTexRec.cpu_va]
+						mem64[stack + frame.ccp + cgfx.ClearColorParams.ptr] = a0
+						a0:32 = mem32[a1 + CpuTexRec.pitch]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.pitch] = a0:32
+						a0:32 = mem32[a1 + CpuTexRec.slice_pitch]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.slice_pitch] = a0:32
+						a0:32 = mem32[a1 + CpuTexRec.samples]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.samples] = a0:32
+						a0:32 = mem32[a1 + CpuTexRec.format]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.format] = a0:32
+						// Compute clamped render_area rect
+						t0 = mem64[pass + bt.Pass.pass_ex]
+						a2:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.w]
+						a3:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.h]
+						if a2:32 ~= 0 then
+							if a3:32 ~= 0 then
+								t1:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.x]
+								a2:32 += t1:32
+								a0:32 = mem32[a1 + CpuTexRec.width]
+								if a2:32 >u a0:32 then
+									a2:32 = a0:32
+								end
+								mem32[stack + frame.ccp + cgfx.ClearColorParams.x0] = t1:32
+								mem32[stack + frame.ccp + cgfx.ClearColorParams.x1] = a2:32
+								t1:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.y]
+								a3:32 += t1:32
+								a0:32 = mem32[a1 + CpuTexRec.height]
+								if a3:32 >u a0:32 then
+									a3:32 = a0:32
+								end
+								mem32[stack + frame.ccp + cgfx.ClearColorParams.y0] = t1:32
+								mem32[stack + frame.ccp + cgfx.ClearColorParams.y1] = a3:32
+								goto .pex_c_do_clr
+							end
+						end
+						t1:32 = 0
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.x0] = t1:32
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.y0] = t1:32
+						a0:32 = mem32[a1 + CpuTexRec.width]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.x1] = a0:32
+						a0:32 = mem32[a1 + CpuTexRec.height]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.y1] = a0:32
+						.pex_c_do_clr:
+						a0:32 = mem32[y + bt.ColorAttachEx.clear_r]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.r] = a0:32
+						a0:32 = mem32[y + bt.ColorAttachEx.clear_g]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.g] = a0:32
+						a0:32 = mem32[y + bt.ColorAttachEx.clear_b]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.b] = a0:32
+						a0:32 = mem32[y + bt.ColorAttachEx.clear_a]
+						mem32[stack + frame.ccp + cgfx.ClearColorParams.a] = a0:32
+						addr_stack @a0, frame.ccp
+						invoke cgfx.clear_color_rect
+					end
+					i += 1
+					goto .pex_c_lp
+
+					.pex_depth:
+					t0 = mem64[pass + bt.Pass.pass_ex]
+					y = mem64[t0 + bt.PassEx.depth_stencil_ptr]
+					if y ~= 0 then
+						t1:32 = mem32[y + bt.DepthStencilAttachEx.flags]
+						a0:32 = mem32[cst + CpuCmdState.pass_flags]
+						a0:32 |= t1:32
+						mem32[cst + CpuCmdState.pass_flags] = a0:32
+						a2:32 = mem32[y + bt.DepthStencilAttachEx.tex + bt.Handle.gen]
+						if a2:32 ~= 0 then
+							a0:32 = mem32[y + bt.DepthStencilAttachEx.tex + bt.Handle.id]
+							t1:32 = mem32[cdev + CpuDev.texs_cap]
+							if a0:32 >=u t1:32 then
+								r0 = bt.Status.INVALID
+								goto .bp_done
+							end
+							movi @t1, CpuTexRec.SIZE
+							t1 *= a0
+							a1 = mem64[cdev + CpuDev.texs_ptr]
+							a1 += t1
+							t0:32 = mem32[a1 + CpuTexRec.gen]
+							if t0:32 ~= a2:32 then
+								r0 = bt.Status.INVALID
+								goto .bp_done
+							end
+							a3:32 = mem32[a1 + CpuTexRec.samples]
+							if a3:32 == 0 then
+								a3:32 = 1
+							end
+							t1:32 = mem32[cst + CpuCmdState.pass_samples]
+							if t1:32 == 0 then
+								mem32[cst + CpuCmdState.pass_samples] = a3:32
+							elseif t1:32 ~= a3:32 then
+								r0 = bt.Status.INVALID
+								goto .bp_done
+							end
+							a2 = mem64[a1 + CpuTexRec.cpu_va]
+							mem64[cst + CpuCmdState.depth_ptr] = a2
+							a3:32 = mem32[a1 + CpuTexRec.pitch]
+							mem32[cst + CpuCmdState.depth_pitch] = a3:32
+							a3:32 = mem32[a1 + CpuTexRec.slice_pitch]
+							mem32[cst + CpuCmdState.depth_slice] = a3:32
+							a3:32 = mem32[a1 + CpuTexRec.format]
+							mem32[cst + CpuCmdState.depth_fmt] = a3:32
+							if a3:32 == bt.Format.D32F_S8 then
+								mem32[cst + CpuCmdState.stencil_fmt] = a3:32
+							end
+							a0:32 = mem32[a1 + CpuTexRec.width]
+							mem32[cst + CpuCmdState.depth_w] = a0:32
+							a2:32 = mem32[a1 + CpuTexRec.height]
+							mem32[cst + CpuCmdState.depth_h] = a2:32
+							t0:32 = mem32[cst + CpuCmdState.color_w]
+							if t0:32 == 0 then
+								mem32[cst + CpuCmdState.color_w] = a0:32
+								mem32[cst + CpuCmdState.color_h] = a2:32
+							end
+							// Optional depth resolve target
+							a3:32 = mem32[y + bt.DepthStencilAttachEx.depth_resolve_mode]
+							if a3:32 ~= bt.ResolveMode.NONE then
+								if a3:32 == bt.ResolveMode.AVERAGE then
+									r0 = bt.Status.INVALID
+									goto .bp_done
+								end
+								a0 = mem64[y + bt.DepthStencilAttachEx.resolve_tex]
+								if a0 == 0 then
+									r0 = bt.Status.INVALID
+									goto .bp_done
+								end
+								mem64[cst + CpuCmdState.depth_resolve_tex] = a0
+								mem32[cst + CpuCmdState.depth_resolve_mode] = a3:32
+							end
+							// Independent depth & stencil clear
+							a0:32 = 0
+							t0:32 = mem32[y + bt.DepthStencilAttachEx.depth_load]
+							if t0:32 == bt.Load.CLEAR then
+								a0:32 = 1
+							end
+							a2:32 = 0
+							t0:32 = mem32[y + bt.DepthStencilAttachEx.stencil_load]
+							if t0:32 == bt.Load.CLEAR then
+								a2:32 = 1
+							end
+							t0:32 = a0:32
+							t0:32 |= a2:32
+							if t0:32 ~= 0 then
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.clear_depth_en] = a0:32
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.clear_stencil_en] = a2:32
+								a0 = mem64[a1 + CpuTexRec.cpu_va]
+								mem64[stack + frame.cdsp + cgfx.ClearDepthStencilParams.ptr] = a0
+								a0:32 = mem32[a1 + CpuTexRec.pitch]
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.pitch] = a0:32
+								a0:32 = mem32[a1 + CpuTexRec.slice_pitch]
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.slice_pitch] = a0:32
+								a0:32 = mem32[a1 + CpuTexRec.samples]
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.samples] = a0:32
+								a0:32 = mem32[a1 + CpuTexRec.format]
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.format] = a0:32
+								t0 = mem64[pass + bt.Pass.pass_ex]
+								a2:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.w]
+								a3:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.h]
+								if a2:32 ~= 0 then
+									if a3:32 ~= 0 then
+										t1:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.x]
+										a2:32 += t1:32
+										a0:32 = mem32[a1 + CpuTexRec.width]
+										if a2:32 >u a0:32 then
+											a2:32 = a0:32
+										end
+										mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.x0] = t1:32
+										mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.x1] = a2:32
+										t1:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.y]
+										a3:32 += t1:32
+										a0:32 = mem32[a1 + CpuTexRec.height]
+										if a3:32 >u a0:32 then
+											a3:32 = a0:32
+										end
+										mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.y0] = t1:32
+										mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.y1] = a3:32
+										goto .pex_d_do_clr
+									end
+								end
+								t1:32 = 0
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.x0] = t1:32
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.y0] = t1:32
+								a0:32 = mem32[a1 + CpuTexRec.width]
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.x1] = a0:32
+								a0:32 = mem32[a1 + CpuTexRec.height]
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.y1] = a0:32
+								.pex_d_do_clr:
+								a0:32 = mem32[y + bt.DepthStencilAttachEx.clear_depth]
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.clear_depth] = a0:32
+								a0:32 = mem32[y + bt.DepthStencilAttachEx.clear_stencil]
+								mem32[stack + frame.cdsp + cgfx.ClearDepthStencilParams.clear_stencil] = a0:32
+								addr_stack @a0, frame.cdsp
+								invoke cgfx.clear_ds_rect
+							end
+						end
+					end
+
+					t0:32 = mem32[cst + CpuCmdState.pass_samples]
+					if t0:32 == 0 then
+						t0:32 = 1
+						mem32[cst + CpuCmdState.pass_samples] = t0:32
+					end
+					t0:32 = 1
+					mem32[cst + CpuCmdState.in_pass] = t0:32
+					// Viewport & scissor from PassEx or Pass.vp
+					t0 = mem64[pass + bt.Pass.pass_ex]
+					t1:32 = mem32[t0 + bt.PassEx.viewport_count]
+					if t1:32 ~= 0 then
+						a1 = mem64[t0 + bt.PassEx.viewports_ptr]
+						if a1 ~= 0 then
+							t1:32 = mem32[a1 + bt.Viewport.x]
+							mem32[cst + CpuCmdState.vp_x] = t1:32
+							t1:32 = mem32[a1 + bt.Viewport.y]
+							mem32[cst + CpuCmdState.vp_y] = t1:32
+							t1:32 = mem32[a1 + bt.Viewport.w]
+							mem32[cst + CpuCmdState.vp_w] = t1:32
+							t1:32 = mem32[a1 + bt.Viewport.h]
+							mem32[cst + CpuCmdState.vp_h] = t1:32
+							goto .pex_sc
+						end
+					end
+					t1:32 = 0
+					mem32[cst + CpuCmdState.vp_x] = t1:32
+					mem32[cst + CpuCmdState.vp_y] = t1:32
+					t1:32 = mem32[cst + CpuCmdState.color_w]
+					mem32[cst + CpuCmdState.vp_w] = t1:32
+					t1:32 = mem32[cst + CpuCmdState.color_h]
+					mem32[cst + CpuCmdState.vp_h] = t1:32
+					.pex_sc:
+					t1:32 = mem32[t0 + bt.PassEx.scissor_count]
+					if t1:32 ~= 0 then
+						a1 = mem64[t0 + bt.PassEx.scissors_ptr]
+						if a1 ~= 0 then
+							t1:32 = mem32[a1 + bt.Rect.x]
+							mem32[cst + CpuCmdState.sc_x] = t1:32
+							t1:32 = mem32[a1 + bt.Rect.y]
+							mem32[cst + CpuCmdState.sc_y] = t1:32
+							t1:32 = mem32[a1 + bt.Rect.w]
+							mem32[cst + CpuCmdState.sc_w] = t1:32
+							t1:32 = mem32[a1 + bt.Rect.h]
+							mem32[cst + CpuCmdState.sc_h] = t1:32
+							goto .bp_finish
+						end
+					end
+					t1:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.w]
+					if t1:32 ~= 0 then
+						a2:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.h]
+						if a2:32 ~= 0 then
+							a1:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.x]
+							mem32[cst + CpuCmdState.sc_x] = a1:32
+							a1:32 = mem32[t0 + bt.PassEx.render_area + bt.Rect.y]
+							mem32[cst + CpuCmdState.sc_y] = a1:32
+							mem32[cst + CpuCmdState.sc_w] = t1:32
+							mem32[cst + CpuCmdState.sc_h] = a2:32
+							goto .bp_finish
+						end
+					end
+					t1:32 = mem32[cst + CpuCmdState.vp_x]
+					mem32[cst + CpuCmdState.sc_x] = t1:32
+					t1:32 = mem32[cst + CpuCmdState.vp_y]
+					mem32[cst + CpuCmdState.sc_y] = t1:32
+					t1:32 = mem32[cst + CpuCmdState.vp_w]
+					mem32[cst + CpuCmdState.sc_w] = t1:32
+					t1:32 = mem32[cst + CpuCmdState.vp_h]
+					mem32[cst + CpuCmdState.sc_h] = t1:32
+					goto .bp_finish
+				end
+
 				t0:32 = 1
 				mem32[cst + CpuCmdState.in_pass] = t0:32
+				mem32[cst + CpuCmdState.pass_samples] = t0:32
 				t0:32 = mem32[pass + bt.Pass.color_count]
 				if t0:32 >u 4 then
 					t0:32 = 4
 				end
 				mem32[cst + CpuCmdState.color_count] = t0:32
-				t0 = 0
-				mem32[cst + CpuCmdState.color_w] = t0:32
-				mem32[cst + CpuCmdState.color_h] = t0:32
-				mem64[cst + CpuCmdState.depth_ptr] = t0
-				mem64[cst + CpuCmdState.color_ptr + 0] = t0
-				mem64[cst + CpuCmdState.color_ptr + 8] = t0
-				mem64[cst + CpuCmdState.color_ptr + 16] = t0
-				mem64[cst + CpuCmdState.color_ptr + 24] = t0
 
 				// Bind & optionally clear each active color MRT (0..color_count-1) with strict generation check
 				i = 0
@@ -3675,6 +4444,13 @@ contract cpu_aot_cb
 					mem64[cst + CpuCmdState.depth_ptr] = a2
 					a3:32 = mem32[a1 + CpuTexRec.pitch]
 					mem32[cst + CpuCmdState.depth_pitch] = a3:32
+					t0:32 = mem32[a1 + CpuTexRec.slice_pitch]
+					mem32[cst + CpuCmdState.depth_slice] = t0:32
+					t0:32 = mem32[a1 + CpuTexRec.format]
+					mem32[cst + CpuCmdState.depth_fmt] = t0:32
+					if t0:32 == bt.Format.D32F_S8 then
+						mem32[cst + CpuCmdState.stencil_fmt] = t0:32
+					end
 					a0:32 = mem32[a1 + CpuTexRec.width]
 					mem32[cst + CpuCmdState.depth_w] = a0:32
 					a1:32 = mem32[a1 + CpuTexRec.height]
@@ -3757,6 +4533,7 @@ contract cpu_aot_cb
 				t0:32 = mem32[cst + CpuCmdState.vp_h]
 				mem32[cst + CpuCmdState.sc_h] = t0:32
 
+				.bp_finish:
 				a0 = mem64[stack + frame.cmd]
 				t0:32 = bt.CmdState.IN_PASS
 				mem32[a0 + bt.Cmd.state] = t0:32
@@ -3810,22 +4587,339 @@ contract cpu_aot_cb
 	align 4
 	end_pass:
 		do
-			let cmd @ abi.s0, cdev @ abi.s1, a0 @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, align 16
+			let cmd @ abi.s0, cdev @ abi.s1, cst @ abi.s2, i @ abi.s3, a0 @ abi.arg0
+			let a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(rp: cgfx.ResolveParams), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .ep_done
+				end
 				cmd := a0
 				t0 = mem64[cmd + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .ep_done
+				end
 				cdev = mem64[t0 + bt.Device.state]
 				t0:32 = mem32[cdev + CpuDev.bin + CpuPassBin.chunks_len]
 				if t0:32 ~= 0 then
 					a0 := cdev
 					invoke _flush_pass_bins
 				end
+
+				// Automatic MSAA resolve at end_pass for any attachment with resolve_mode != 0
+				cst := cdev
+				cst += CpuDev.cmd
+				i = 0
+				.ep_res_lp:
+				t0:32 = mem32[cst + CpuCmdState.color_count]
+				if i >=u t0 then
+					goto .ep_res_depth
+				end
+				t1 := cst
+				t1 += CpuCmdState.resolve_mode
+				t0:32 = mem32[t1 + i * 4]
+				if t0:32 ~= 0 then
+					t1 := cst
+					t1 += CpuCmdState.resolve_tex
+					t0 := i
+					t0 <<= 3
+					t1 += t0
+					a0:32 = mem32[t1 + bt.Handle.id]
+					a1:32 = mem32[t1 + bt.Handle.gen]
+					if a1:32 ~= 0 then
+						t0:32 = mem32[cdev + CpuDev.texs_cap]
+						if a0:32 <u t0:32 then
+							movi @t0, CpuTexRec.SIZE
+							t0 *= a0
+							t1 = mem64[cdev + CpuDev.texs_ptr]
+							t1 += t0
+							t0:32 = mem32[t1 + CpuTexRec.gen]
+							if t0:32 == a1:32 then
+								a0 := cst
+								a0 += CpuCmdState.color_ptr
+								a0 = mem64[a0 + i * 8]
+								mem64[stack + frame.rp + cgfx.ResolveParams.src_ptr] = a0
+								a0 = mem64[t1 + CpuTexRec.cpu_va]
+								mem64[stack + frame.rp + cgfx.ResolveParams.dst_ptr] = a0
+								a0 := cst
+								a0 += CpuCmdState.color_pitch
+								a0:32 = mem32[a0 + i * 4]
+								mem32[stack + frame.rp + cgfx.ResolveParams.src_pitch] = a0:32
+								a0 := cst
+								a0 += CpuCmdState.color_slice
+								a0:32 = mem32[a0 + i * 4]
+								mem32[stack + frame.rp + cgfx.ResolveParams.src_slice_pitch] = a0:32
+								a0:32 = mem32[t1 + CpuTexRec.pitch]
+								mem32[stack + frame.rp + cgfx.ResolveParams.dst_pitch] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.pass_samples]
+								mem32[stack + frame.rp + cgfx.ResolveParams.src_samples] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.color_w]
+								mem32[stack + frame.rp + cgfx.ResolveParams.width] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.color_h]
+								mem32[stack + frame.rp + cgfx.ResolveParams.height] = a0:32
+								a0 := cst
+								a0 += CpuCmdState.color_fmt
+								a0:32 = mem32[a0 + i * 4]
+								mem32[stack + frame.rp + cgfx.ResolveParams.format] = a0:32
+								a0 := cst
+								a0 += CpuCmdState.resolve_mode
+								a0:32 = mem32[a0 + i * 4]
+								mem32[stack + frame.rp + cgfx.ResolveParams.mode] = a0:32
+								addr_stack @a0, frame.rp
+								invoke cgfx.resolve_msaa_pixels
+							end
+						end
+					end
+				end
+				i += 1
+				goto .ep_res_lp
+
+				.ep_res_depth:
+				t0:32 = mem32[cst + CpuCmdState.depth_resolve_mode]
+				if t0:32 ~= 0 then
+					a0:32 = mem32[cst + CpuCmdState.depth_resolve_tex + bt.Handle.id]
+					a1:32 = mem32[cst + CpuCmdState.depth_resolve_tex + bt.Handle.gen]
+					if a1:32 ~= 0 then
+						t0:32 = mem32[cdev + CpuDev.texs_cap]
+						if a0:32 <u t0:32 then
+							movi @t0, CpuTexRec.SIZE
+							t0 *= a0
+							t1 = mem64[cdev + CpuDev.texs_ptr]
+							t1 += t0
+							t0:32 = mem32[t1 + CpuTexRec.gen]
+							if t0:32 == a1:32 then
+								a0 = mem64[cst + CpuCmdState.depth_ptr]
+								mem64[stack + frame.rp + cgfx.ResolveParams.src_ptr] = a0
+								a0 = mem64[t1 + CpuTexRec.cpu_va]
+								mem64[stack + frame.rp + cgfx.ResolveParams.dst_ptr] = a0
+								a0:32 = mem32[cst + CpuCmdState.depth_pitch]
+								mem32[stack + frame.rp + cgfx.ResolveParams.src_pitch] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.depth_slice]
+								mem32[stack + frame.rp + cgfx.ResolveParams.src_slice_pitch] = a0:32
+								a0:32 = mem32[t1 + CpuTexRec.pitch]
+								mem32[stack + frame.rp + cgfx.ResolveParams.dst_pitch] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.pass_samples]
+								mem32[stack + frame.rp + cgfx.ResolveParams.src_samples] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.depth_w]
+								mem32[stack + frame.rp + cgfx.ResolveParams.width] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.depth_h]
+								mem32[stack + frame.rp + cgfx.ResolveParams.height] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.depth_fmt]
+								mem32[stack + frame.rp + cgfx.ResolveParams.format] = a0:32
+								a0:32 = mem32[cst + CpuCmdState.depth_resolve_mode]
+								mem32[stack + frame.rp + cgfx.ResolveParams.mode] = a0:32
+								addr_stack @a0, frame.rp
+								invoke cgfx.resolve_msaa_pixels
+							end
+						end
+					end
+				end
+
 				t0:32 = 0
 				mem32[cdev + CpuDev.bin + CpuPassBin.states_len] = t0:32
-				mem32[cdev + CpuDev.cmd + CpuCmdState.in_pass] = t0:32
+				mem32[cst + CpuCmdState.in_pass] = t0:32
 				t0:32 = bt.CmdState.RECORDING
 				mem32[cmd + bt.Cmd.state] = t0:32
 				r0 = bt.Status.OK
+				.ep_done:
+			end
+			ret
+		end
+
+	align 4
+	set_dynamic_state:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[a0 + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[t0 + bt.Device.lost]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				t0 = mem64[t0 + bt.Device.state]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := t0
+				a0 += CpuDev.cmd + CpuCmdState.dyn
+				movi @a2, bt.DynamicState.SIZE
+				invoke core._copy
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	align 4
+	resolve_msaa:
+		do
+			let cmd @ abi.s0, desc @ abi.s1, cdev @ abi.s2, src_t @ abi.s3, dst_t @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctmp: bt.Caps, sd: bt.TextureDesc, dd: bt.TextureDesc, rp: cgfx.ResolveParams), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				cmd := a0
+				desc := a1
+				t0 = mem64[cmd + bt.Cmd.dev]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[t0 + bt.Device.lost]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.LOST
+					goto .done
+				end
+				cdev = mem64[t0 + bt.Device.state]
+				if cdev == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.in_pass]
+				if t1:32 ~= 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				// Lookup src_tex and dst_tex
+				a0:32 = mem32[desc + bt.ResolveDesc.src_tex + bt.Handle.id]
+				a1:32 = mem32[desc + bt.ResolveDesc.src_tex + bt.Handle.gen]
+				if a1:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[cdev + CpuDev.texs_cap]
+				if a0:32 >=u t1:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				movi @t1, CpuTexRec.SIZE
+				t1 *= a0
+				src_t = mem64[cdev + CpuDev.texs_ptr]
+				src_t += t1
+				t0:32 = mem32[src_t + CpuTexRec.gen]
+				if t0:32 ~= a1:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				a0:32 = mem32[desc + bt.ResolveDesc.dst_tex + bt.Handle.id]
+				a1:32 = mem32[desc + bt.ResolveDesc.dst_tex + bt.Handle.gen]
+				if a1:32 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1:32 = mem32[cdev + CpuDev.texs_cap]
+				if a0:32 >=u t1:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				movi @t1, CpuTexRec.SIZE
+				t1 *= a0
+				dst_t = mem64[cdev + CpuDev.texs_ptr]
+				dst_t += t1
+				t0:32 = mem32[dst_t + CpuTexRec.gen]
+				if t0:32 ~= a1:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				// Validate via core.validate_resolve
+				addr_stack @a0, frame.sd
+				a1 = bt.TextureDesc.SIZE
+				invoke core._zero
+				addr_stack @a0, frame.dd
+				a1 = bt.TextureDesc.SIZE
+				invoke core._zero
+				t0:32 = mem32[src_t + CpuTexRec.width]
+				mem32[stack + frame.sd + bt.TextureDesc.width] = t0:32
+				t0:32 = mem32[src_t + CpuTexRec.height]
+				mem32[stack + frame.sd + bt.TextureDesc.height] = t0:32
+				t0:32 = mem32[src_t + CpuTexRec.format]
+				mem32[stack + frame.sd + bt.TextureDesc.format] = t0:32
+				t0:32 = mem32[src_t + CpuTexRec.samples]
+				mem32[stack + frame.sd + bt.TextureDesc.samples] = t0:32
+				t0:32 = mem32[src_t + CpuTexRec.layers]
+				mem32[stack + frame.sd + bt.TextureDesc.layers] = t0:32
+
+				t0:32 = mem32[dst_t + CpuTexRec.width]
+				mem32[stack + frame.dd + bt.TextureDesc.width] = t0:32
+				t0:32 = mem32[dst_t + CpuTexRec.height]
+				mem32[stack + frame.dd + bt.TextureDesc.height] = t0:32
+				t0:32 = mem32[dst_t + CpuTexRec.format]
+				mem32[stack + frame.dd + bt.TextureDesc.format] = t0:32
+				t0:32 = mem32[dst_t + CpuTexRec.samples]
+				mem32[stack + frame.dd + bt.TextureDesc.samples] = t0:32
+				t0:32 = mem32[dst_t + CpuTexRec.layers]
+				mem32[stack + frame.dd + bt.TextureDesc.layers] = t0:32
+
+				a0 = mem64[cmd + bt.Cmd.dev]
+				addr_stack @a1, frame.ctmp
+				invoke caps
+				addr_stack @a0, frame.ctmp
+				a1 := desc
+				addr_stack @a2, frame.sd
+				addr_stack @a3, frame.dd
+				if_abi win64_x64
+					// 5th arg (diag = 0) at [rsp + 32] above 32B Win64 shadow space
+					xor r10d, r10d
+					mov [rsp + 32], r10
+				elseif_arch x86
+					xor r8d, r8d
+				else
+					mov x4, #0
+				end
+				invoke core.validate_resolve
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
+
+				// Execute reference MSAA resolve
+				t0 = mem64[src_t + CpuTexRec.cpu_va]
+				mem64[stack + frame.rp + cgfx.ResolveParams.src_ptr] = t0
+				t0 = mem64[dst_t + CpuTexRec.cpu_va]
+				mem64[stack + frame.rp + cgfx.ResolveParams.dst_ptr] = t0
+				t0:32 = mem32[src_t + CpuTexRec.pitch]
+				mem32[stack + frame.rp + cgfx.ResolveParams.src_pitch] = t0:32
+				t0:32 = mem32[src_t + CpuTexRec.slice_pitch]
+				mem32[stack + frame.rp + cgfx.ResolveParams.src_slice_pitch] = t0:32
+				t0:32 = mem32[dst_t + CpuTexRec.pitch]
+				mem32[stack + frame.rp + cgfx.ResolveParams.dst_pitch] = t0:32
+				t0:32 = mem32[src_t + CpuTexRec.samples]
+				mem32[stack + frame.rp + cgfx.ResolveParams.src_samples] = t0:32
+				t0:32 = mem32[desc + bt.ResolveDesc.width]
+				mem32[stack + frame.rp + cgfx.ResolveParams.width] = t0:32
+				t0:32 = mem32[desc + bt.ResolveDesc.height]
+				mem32[stack + frame.rp + cgfx.ResolveParams.height] = t0:32
+				t0:32 = mem32[src_t + CpuTexRec.format]
+				mem32[stack + frame.rp + cgfx.ResolveParams.format] = t0:32
+				t0:32 = mem32[desc + bt.ResolveDesc.mode]
+				mem32[stack + frame.rp + cgfx.ResolveParams.mode] = t0:32
+				addr_stack @a0, frame.rp
+				invoke cgfx.resolve_msaa_pixels
+				.done:
 			end
 			ret
 		end
@@ -3934,6 +5028,11 @@ contract cpu_aot_cb
 				a0 = mem64[bin + CpuPassBin.tlist_ptr]
 				if a0 ~= 0 then
 					a1 = mem64[bin + CpuPassBin.tlist_bytes]
+					invoke vm.free
+				end
+				a0 = mem64[bin + CpuPassBin.ms_vb_ptr]
+				if a0 ~= 0 then
+					a1 = mem64[bin + CpuPassBin.ms_vb_bytes]
 					invoke vm.free
 				end
 				a0 := bin
@@ -4358,7 +5457,7 @@ contract cpu_aot_cb
 			let job @ abi.s0, cdev @ abi.s1, tri @ abi.s2, qy @ abi.s3, qx @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, cur_pipe: u64, wid: u32, tile_x0: u32, tile_x1: u32, tile_y0: u32, tile_y1: u32, x_min: u32, y_min: u32, y_end: u32, x_end: u32, qx0: u32, qy0: u32, cur_k: u32, end_k: u32, prev_st: u32, can_dual: u32, dual: u32, qx_step: u32, voff: u32, cov: u64, cov_b: u64, lane: u32, slot: u32, mrt: u32, ww_bytes: u32, ebase: i64[3], erow: i64[3], sx: i64[3], sy: i64[3], eq: i64[3], w0: u32[4], w1: u32[4], w2: u32[4], zq: u32[4], w0_b: u32[4], w1_b: u32[4], w2_b: u32[4], zq_b: u32[4], rgba: u32[4], px4: u32[4]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wctx: cabi.CpuWaveCtx, cur_pipe: u64, cur_st: u64, pcp: cgfx.PixelCommitParams, wid: u32, tile_x0: u32, tile_x1: u32, tile_y0: u32, tile_y1: u32, x_min: u32, y_min: u32, y_end: u32, x_end: u32, qx0: u32, qy0: u32, cur_k: u32, end_k: u32, prev_st: u32, can_dual: u32, dual: u32, qx_step: u32, voff: u32, cov: u64, cov_b: u64, lane: u32, slot: u32, mrt: u32, ww_bytes: u32, ebase: i64[3], erow: i64[3], sx: i64[3], sy: i64[3], eq: i64[3], w0: u32[4], w1: u32[4], w2: u32[4], zq: u32[4], w0_b: u32[4], w1_b: u32[4], w2_b: u32[4], zq_b: u32[4], rgba: u32[4], px4: u32[4]), align 16
 				mem32[stack + frame.wid] = a1:32
 				job := a2
 				cdev = mem64[job + TileJob.cdev]
@@ -4445,6 +5544,7 @@ contract cpu_aot_cb
 					t0 *= a0
 					t1 = mem64[cdev + CpuDev.bin + CpuPassBin.states_ptr]
 					t1 += t0
+					mem64[stack + frame.cur_st] = t1
 					a2 = mem64[t1 + PassDrawState.pipe]
 					mem64[stack + frame.cur_pipe] = a2
 					a3 := t1
@@ -4523,6 +5623,26 @@ contract cpu_aot_cb
 				end
 				mem32[stack + frame.y_min] = a2:32
 				mem32[stack + frame.y_end] = a3:32
+
+				// Extended Milestone 4 per-sample rasterizer path when MSAA / Stencil / Per-target Blend / Read-Only D/S / D32F_S8 is active
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.pass_samples]
+				if t0:32 >u 1 then
+					goto .tile_tri_ext
+				end
+				a0 = mem64[stack + frame.cur_pipe]
+				t0:32 = mem32[a0 + CpuPipeRec.has_ext]
+				if t0:32 ~= 0 then
+					goto .tile_tri_ext
+				end
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_fmt]
+				if t0:32 == bt.Format.D32F_S8 then
+					goto .tile_tri_ext
+				end
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.pass_flags]
+				t0:32 &= 3 // PASS_FLG_DEPTH_READ_ONLY | PASS_FLG_STENCIL_READ_ONLY
+				if t0:32 ~= 0 then
+					goto .tile_tri_ext
+				end
 
 				// Compute exact anchored i64 edge bases ONCE per triangle-in-tile at (qx0, qy0)
 				a0:32 = mem32[stack + frame.x_min]
@@ -6039,6 +7159,210 @@ contract cpu_aot_cb
 				mem32[stack + frame.cur_k] = t0:32
 				goto .tile_tri_lp
 
+				// Extended Milestone 4 per-sample rasterizer (true per-sample MSAA 2x/4x, front/back stencil, per-target blend, depth bounds/clamp, read-only D/S)
+				.tile_tri_ext:
+				addr_stack @a0, frame.pcp
+				movi @a1, cgfx.PixelCommitParams.SIZE
+				invoke core._zero
+				// Populate invariant triangle & pass state in PixelCommitParams once per triangle
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.tri_vx
+				a1 := tri
+				a1 += TriSetup.vx
+				a2 = 12
+				invoke core._copy
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.tri_vy
+				a1 := tri
+				a1 += TriSetup.vy
+				a2 = 12
+				invoke core._copy
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.tri_ea
+				a1 := tri
+				a1 += TriSetup.ea
+				a2 = 12
+				invoke core._copy
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.tri_eb
+				a1 := tri
+				a1 += TriSetup.eb
+				a2 = 12
+				invoke core._copy
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.tri_bias
+				a1 := tri
+				a1 += TriSetup.bias
+				a2 = 12
+				invoke core._copy
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.tri_sz
+				a1 := tri
+				a1 += TriSetup.sz
+				a2 = 12
+				invoke core._copy
+				t0:32 = mem32[tri + TriSetup.inv_a2]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.tri_inv_a2] = t0:32
+				t0:32 = mem32[tri + TriSetup.zbias]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.tri_zbias] = t0:32
+				t0:32 = mem32[tri + TriSetup.is_front]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.is_front] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.pass_samples]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.samples] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_count]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.color_count] = t0:32
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.color_ptrs
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.color_ptr
+				a2 = 32
+				invoke core._copy
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.color_pitches
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.color_pitch
+				a2 = 16
+				invoke core._copy
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.color_slices
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.color_slice
+				a2 = 16
+				invoke core._copy
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.color_fmts
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.color_fmt
+				a2 = 16
+				invoke core._copy
+				t0 = mem64[cdev + CpuDev.cmd + CpuCmdState.depth_ptr]
+				mem64[stack + frame.pcp + cgfx.PixelCommitParams.depth_ptr] = t0
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_pitch]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.depth_pitch] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_slice]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.depth_slice] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_fmt]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.depth_fmt] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.pass_flags]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.pass_flags] = t0:32
+				a0 = mem64[stack + frame.cur_pipe]
+				t0:32 = mem32[a0 + CpuPipeRec.depth_cmp]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.depth_cmp] = t0:32
+				t0:32 = mem32[a0 + CpuPipeRec.depth_write]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.depth_write] = t0:32
+				t0:32 = mem32[a0 + CpuPipeRec.depth_clamp]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.depth_clamp] = t0:32
+				t0:32 = mem32[a0 + CpuPipeRec.depth_bounds_en]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.depth_bounds_en] = t0:32
+				t0:32 = mem32[a0 + CpuPipeRec.sample_mask]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.sample_mask] = t0:32
+				t0:32 = mem32[a0 + CpuPipeRec.alpha_to_cov]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.alpha_to_cov] = t0:32
+				t0:32 = mem32[a0 + CpuPipeRec.dynamic_mask]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.dynamic_mask] = t0:32
+				t0 := a0
+				t0 += CpuPipeRec.stencil
+				mem64[stack + frame.pcp + cgfx.PixelCommitParams.stencil] = t0
+				t0:32 = mem32[a0 + CpuPipeRec.blend_count]
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.blend_count] = t0:32
+				if t0:32 ~= 0 then
+					t0 := a0
+					t0 += CpuPipeRec.blend_targets
+					mem64[stack + frame.pcp + cgfx.PixelCommitParams.blend_targets] = t0
+				end
+				t0 = mem64[stack + frame.cur_st]
+				t0 += PassDrawState.dyn
+				mem64[stack + frame.pcp + cgfx.PixelCommitParams.dyn] = t0
+
+				qy:32 = mem32[stack + frame.y_min]
+				.ext_y_lp:
+				t0:32 = mem32[stack + frame.y_end]
+				if qy:32 >=u t0:32 then
+					goto .tile_tri_nx
+				end
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.py] = qy:32
+				qx:32 = mem32[stack + frame.x_min]
+				.ext_x_lp:
+				t0:32 = mem32[stack + frame.x_end]
+				if qx:32 >=u t0:32 then
+					qy:32 += 1
+					goto .ext_y_lp
+				end
+				mem32[stack + frame.pcp + cgfx.PixelCommitParams.px] = qx:32
+				addr_stack @a0, frame.pcp
+				invoke cgfx.pixel_has_coverage
+				if r0:32 == 0 then
+					qx:32 += 1
+					goto .ext_x_lp
+				end
+				// Shade pixel ONCE at pixel center (true MSAA, never shader supersampling!)
+				addr_stack @a0, frame.pcp
+				a1 := tri
+				a1 += TriSetup.inv_w
+				a2 := tri
+				a2 += TriSetup.vattr
+				a3 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals]
+				t0:32 = mem32[stack + frame.ww_bytes]
+				if_abi win64_x64
+					mov [rsp + 32], r10
+				elseif_arch x86
+					mov r8d, @t0:32
+				else
+					mov w4, @t0:32
+				end
+				invoke cgfx.interp_pixel_varyings
+				t0 = 1
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.exec_mask] = t0
+				mem64[stack + frame.wctx + cabi.CpuWaveCtx.alive_mask] = t0
+				a0 = mem64[stack + frame.cur_pipe]
+				a0 += CpuPipeRec.fs
+				addr_stack @a1, frame.wctx
+				invoke _exec_prog_wave
+				t0 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.alive_mask]
+				t0 &= 1
+				if t0 == 0 then
+					qx:32 += 1
+					goto .ext_x_lp
+				end
+				// Extract up to color_count MRT outputs from vregs[mrt*4 .. mrt*4+3] lane 0 into pcp.fs_rgba
+				a1:32 = mem32[stack + frame.ww_bytes]
+				a2 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.vregs]
+				t0 = 0
+				.ext_mrt_lp:
+				t1:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_count]
+				if t0:32 >=u t1:32 then
+					goto .ext_mrt_done
+				end
+				mem32[stack + frame.mrt] = t0:32
+				a3 := t0
+				a3 <<= 2
+				a3 *= a1
+				a3 += a2
+				addr_stack @a0, frame.pcp
+				a0 += cgfx.PixelCommitParams.fs_rgba
+				t1 := t0
+				t1 <<= 4
+				a0 += t1
+				t1:32 = mem32[a3]
+				mem32[a0 + 0] = t1:32
+				a3 += a1
+				t1:32 = mem32[a3]
+				mem32[a0 + 4] = t1:32
+				a3 += a1
+				t1:32 = mem32[a3]
+				mem32[a0 + 8] = t1:32
+				a3 += a1
+				t1:32 = mem32[a3]
+				mem32[a0 + 12] = t1:32
+				t0:32 = mem32[stack + frame.mrt]
+				t0:32 += 1
+				goto .ext_mrt_lp
+				.ext_mrt_done:
+				addr_stack @a0, frame.pcp
+				invoke cgfx.commit_pixel_samples
+				qx:32 += 1
+				goto .ext_x_lp
+
 				.done:
 			end
 			ret
@@ -6487,16 +7811,17 @@ contract cpu_aot_cb
 
 				// Winding & backface/frontface culling on exact i64 A2 (>0 = screen-CCW, <0 = screen-CW)
 				t1 = mem64[st + PassDrawState.pipe]
+				a1:32 = 0
+				if t0 >s 0 then
+					a1:32 = 1
+				end
+				a2:32 = mem32[t1 + CpuPipeRec.front]
+				if a2:32 == bt.Front.CW then
+					a1:32 ^= 1
+				end
+				mem32[tri + TriSetup.is_front] = a1:32
 				a0:32 = mem32[t1 + CpuPipeRec.cull]
 				if a0:32 ~= bt.Cull.NONE then
-					a1:32 = 0
-					if t0 >s 0 then
-						a1:32 = 1
-					end
-					a2:32 = mem32[t1 + CpuPipeRec.front]
-					if a2:32 == bt.Front.CW then
-						a1:32 ^= 1
-					end
 					if a0:32 == bt.Cull.BACK then
 						if a1:32 == 0 then
 							goto .done
@@ -9481,7 +10806,7 @@ contract cpu_aot_cb
 			let cmd @ abi.s0, cdev @ abi.s1, desc @ abi.s2, pipe @ abi.s3, tri_i @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(drec: PassDrawRec, wctx: cabi.CpuWaveCtx, sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, tri_v_ptr: u64, count: u32, insts: u32, cur_inst: u32, total_prims: u32, draw_id: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(drec: PassDrawRec, wctx: cabi.CpuWaveCtx, p_sig: bt.TargetSignature, pass_sig: bt.TargetSignature, vlay: bt.VertexLayout, mp: cgfx.MaterializeDrawParams, hptrs: u64[8], hsizes: u64[8], sys_pos_ptr: u64, sys_inst_ptr: u64, vreg4_ptr: u64, tri_v_ptr: u64, count: u32, insts: u32, cur_inst: u32, total_prims: u32, draw_id: u32, lane: u32, ww: u32, ww_bytes: u32, pverts: u32, total_slots: u32, cur_prim: u32, cur_corner: u32, pend_v: u32, wave_n: u32, v_ok: u32, rd_v: u32, eff_topo: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -9549,6 +10874,49 @@ contract cpu_aot_cb
 				t0:32 = mem32[pipe + CpuPipeRec.gen]
 				if t0:32 ~= a2:32 then
 					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				// Enforce pipeline-to-pass TargetSignature compatibility!
+				addr_stack @a0, frame.p_sig
+				a1 = bt.TargetSignature.SIZE
+				invoke core._zero
+				addr_stack @a0, frame.pass_sig
+				a1 = bt.TargetSignature.SIZE
+				invoke core._zero
+				t0 := pipe
+				t0 += CpuPipeRec.color_fmt
+				mem64[stack + frame.p_sig + bt.TargetSignature.color_fmts_ptr] = t0
+				t0:32 = mem32[pipe + CpuPipeRec.color_count]
+				mem32[stack + frame.p_sig + bt.TargetSignature.color_count] = t0:32
+				t0:32 = mem32[pipe + CpuPipeRec.depth_fmt]
+				mem32[stack + frame.p_sig + bt.TargetSignature.depth_fmt] = t0:32
+				t0:32 = mem32[pipe + CpuPipeRec.stencil_fmt]
+				mem32[stack + frame.p_sig + bt.TargetSignature.stencil_fmt] = t0:32
+				t0:32 = mem32[pipe + CpuPipeRec.samples]
+				mem32[stack + frame.p_sig + bt.TargetSignature.samples] = t0:32
+				t0:32 = mem32[pipe + CpuPipeRec.view_mask]
+				mem32[stack + frame.p_sig + bt.TargetSignature.view_mask] = t0:32
+
+				t0 := cdev
+				t0 += CpuDev.cmd + CpuCmdState.color_fmt
+				mem64[stack + frame.pass_sig + bt.TargetSignature.color_fmts_ptr] = t0
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.color_count]
+				mem32[stack + frame.pass_sig + bt.TargetSignature.color_count] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.depth_fmt]
+				mem32[stack + frame.pass_sig + bt.TargetSignature.depth_fmt] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.stencil_fmt]
+				mem32[stack + frame.pass_sig + bt.TargetSignature.stencil_fmt] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.pass_samples]
+				mem32[stack + frame.pass_sig + bt.TargetSignature.samples] = t0:32
+				t0:32 = mem32[cdev + CpuDev.cmd + CpuCmdState.pass_view_mask]
+				mem32[stack + frame.pass_sig + bt.TargetSignature.view_mask] = t0:32
+
+				addr_stack @a0, frame.p_sig
+				addr_stack @a1, frame.pass_sig
+				a2 = 0
+				invoke core.target_signatures_compatible
+				if r0 ~= bt.Status.OK then
 					goto .done
 				end
 
@@ -9652,8 +11020,201 @@ contract cpu_aot_cb
 				end
 				mem32[stack + frame.insts] = t0:32
 
-				// Whole-pass deferred parallel-geometry + 64x64 tile-binned path for TRI_LIST & TRI_STRIP!
 				t0:32 = mem32[pipe + CpuPipeRec.topology]
+				mem32[stack + frame.eff_topo] = t0:32
+
+				// Counted multi-stream vertex fetch & optional primitive restart materialization
+				t0:32 = mem32[desc + bt.Draw.stream_count]
+				if t0:32 ~= 0 then
+					if t0:32 >u 8 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t1 = mem64[desc + bt.Draw.streams_ptr]
+					if t1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					a0:32 = mem32[pipe + CpuPipeRec.vstream_count]
+					if a0:32 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					// Resolve each VertexBinding.va -> host ptr + clamped size
+					tri_i = 0
+					.ms_res_lp:
+					t0:32 = mem32[desc + bt.Draw.stream_count]
+					if tri_i >=u t0 then
+						goto .ms_res_done
+					end
+					t1 = mem64[desc + bt.Draw.streams_ptr]
+					movi @a0, bt.VertexBinding.SIZE
+					a0 *= tri_i
+					t1 += a0
+					a0 := cdev
+					a1 = mem64[t1 + bt.VertexBinding.va]
+					invoke _va_to_host
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 := r0
+					t1 := r1
+					addr_stack @a0, frame.hptrs
+					mem64[a0 + tri_i * 8] = t0
+					// Clamp t1 to VertexBinding.size_bytes when nonzero
+					a1 = mem64[desc + bt.Draw.streams_ptr]
+					movi @a0, bt.VertexBinding.SIZE
+					a0 *= tri_i
+					a1 += a0
+					a2 = mem64[a1 + bt.VertexBinding.size_bytes]
+					if a2 ~= 0 then
+						if a2 <u t1 then
+							t1 := a2
+						end
+					end
+					addr_stack @a0, frame.hsizes
+					mem64[a0 + tri_i * 8] = t1
+					tri_i += 1
+					goto .ms_res_lp
+					.ms_res_done:
+
+					// Build local VertexLayout referencing CpuPipeRec.vstreams/vattribs
+					addr_stack @a0, frame.vlay
+					a1 = bt.VertexLayout.SIZE
+					invoke core._zero
+					t0 := pipe
+					t0 += CpuPipeRec.vstreams
+					mem64[stack + frame.vlay + bt.VertexLayout.streams_ptr] = t0
+					t0 := pipe
+					t0 += CpuPipeRec.vattribs
+					mem64[stack + frame.vlay + bt.VertexLayout.attribs_ptr] = t0
+					t0:32 = mem32[pipe + CpuPipeRec.vstream_count]
+					mem32[stack + frame.vlay + bt.VertexLayout.stream_count] = t0:32
+					t0:32 = mem32[pipe + CpuPipeRec.vattrib_count]
+					mem32[stack + frame.vlay + bt.VertexLayout.attrib_count] = t0:32
+					addr_stack @a0, frame.vlay
+					invoke cgfx.layout_unpacked_words
+					if r0:32 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.stride_words] = r0:32
+
+					// Worst-case emitted vertices: TRI_STRIP -> (count-2)*3*insts, else count*insts
+					a0:32 = mem32[stack + frame.count]
+					t1:32 = mem32[pipe + CpuPipeRec.topology]
+					if t1:32 == bt.Topology.TRI_STRIP then
+						if a0:32 <u 3 then
+							r0 = bt.Status.OK
+							goto .done
+						end
+						a0:32 -= 2
+						t0 = 3
+						a0 *= t0
+					end
+					t1:32 = mem32[stack + frame.insts]
+					a0 *= t1
+					if a0 == 0 then
+						r0 = bt.Status.OK
+						goto .done
+					end
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.out_max_verts] = a0:32
+					a1:32 = mem32[stack + frame.mp + cgfx.MaterializeDrawParams.stride_words]
+					a1 <<= 2 // stride_bytes
+					a2 := a0
+					a2 *= a1 // need_bytes for this draw
+					t0 = mem64[cdev + CpuDev.bin + CpuPassBin.ms_vb_used]
+					a2 += t0
+					a0 := cdev
+					a0 += CpuDev.bin + CpuPassBin.ms_vb_ptr
+					a1 := cdev
+					a1 += CpuDev.bin + CpuPassBin.ms_vb_bytes
+					a3 = 1 // preserve earlier materialized draws in this pass
+					invoke _bin_grow
+					if r0 == 0 then
+						r0 = bt.Status.OOM
+						goto .done
+					end
+					t0 = mem64[cdev + CpuDev.bin + CpuPassBin.ms_vb_used]
+					r0 += t0
+					mem64[stack + frame.mp + cgfx.MaterializeDrawParams.out_buf] = r0
+
+					addr_stack @t0, frame.vlay
+					mem64[stack + frame.mp + cgfx.MaterializeDrawParams.layout] = t0
+					t0 = mem64[desc + bt.Draw.streams_ptr]
+					mem64[stack + frame.mp + cgfx.MaterializeDrawParams.bindings] = t0
+					addr_stack @t0, frame.hptrs
+					mem64[stack + frame.mp + cgfx.MaterializeDrawParams.host_ptrs] = t0
+					addr_stack @t0, frame.hsizes
+					mem64[stack + frame.mp + cgfx.MaterializeDrawParams.host_sizes] = t0
+					t0:32 = mem32[desc + bt.Draw.stream_count]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.binding_count] = t0:32
+					t0:32 = mem32[pipe + CpuPipeRec.topology]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.topology] = t0:32
+					t0:32 = mem32[stack + frame.drec + PassDrawRec.idx_type]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.idx_type] = t0:32
+					t0:32 = mem32[pipe + CpuPipeRec.prim_restart]
+					t1:32 = mem32[desc + bt.Draw.draw_flags]
+					t1:32 &= bt.DRAW_FLG_PRIM_RESTART
+					t0:32 |= t1:32
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.prim_restart] = t0:32
+					t0:32 = mem32[pipe + CpuPipeRec.restart_index]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.restart_index] = t0:32
+					t0 = mem64[stack + frame.drec + PassDrawRec.ib_host]
+					mem64[stack + frame.mp + cgfx.MaterializeDrawParams.ib_host] = t0
+					t0 = mem64[stack + frame.drec + PassDrawRec.ib_rem]
+					mem64[stack + frame.mp + cgfx.MaterializeDrawParams.ib_rem] = t0
+					t0:32 = mem32[stack + frame.count]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.count] = t0:32
+					t0:32 = mem32[stack + frame.insts]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.instances] = t0:32
+					t0:32 = mem32[stack + frame.drec + PassDrawRec.first_vertex]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.first_vertex] = t0:32
+					t0:32 = mem32[stack + frame.drec + PassDrawRec.vertex_offset]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.vertex_offset] = t0:32
+					t0:32 = mem32[stack + frame.drec + PassDrawRec.first_instance]
+					mem32[stack + frame.mp + cgfx.MaterializeDrawParams.first_instance] = t0:32
+					addr_stack @a0, frame.mp
+					invoke cgfx.materialize_multi_stream
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					a0:32 = mem32[stack + frame.mp + cgfx.MaterializeDrawParams.out_verts]
+					if a0:32 == 0 then
+						r0 = bt.Status.OK
+						goto .done
+					end
+					a1:32 = mem32[stack + frame.mp + cgfx.MaterializeDrawParams.stride_words]
+					a1 <<= 2
+					t1 := a0
+					t1 *= a1
+					t0 = mem64[stack + frame.mp + cgfx.MaterializeDrawParams.out_buf]
+					mem64[stack + frame.drec + PassDrawRec.vb_host] = t0
+					mem64[stack + frame.drec + PassDrawRec.vb_rem] = t1
+					t0 = mem64[cdev + CpuDev.bin + CpuPassBin.ms_vb_used]
+					t0 += t1
+					mem64[cdev + CpuDev.bin + CpuPassBin.ms_vb_used] = t0
+					t0 = 0
+					mem64[stack + frame.drec + PassDrawRec.ib_host] = t0
+					mem64[stack + frame.drec + PassDrawRec.ib_rem] = t0
+					mem32[stack + frame.drec + PassDrawRec.idx_type] = t0:32
+					mem32[stack + frame.drec + PassDrawRec.first_vertex] = t0:32
+					mem32[stack + frame.drec + PassDrawRec.vertex_offset] = t0:32
+					mem32[stack + frame.drec + PassDrawRec.stride] = a1:32
+					mem32[stack + frame.count] = a0:32
+					t0:32 = 1
+					mem32[stack + frame.insts] = t0:32
+					// TRI_STRIP was expanded into TRI_LIST during materialization
+					t0:32 = mem32[stack + frame.eff_topo]
+					if t0:32 == bt.Topology.TRI_STRIP then
+						t0:32 = bt.Topology.TRIANGLES
+						mem32[stack + frame.eff_topo] = t0:32
+					end
+				end
+
+				// Whole-pass deferred parallel-geometry + 64x64 tile-binned path for TRI_LIST & TRI_STRIP!
+				t0:32 = mem32[stack + frame.eff_topo]
 				if t0:32 == bt.Topology.POINTS then
 					goto .pts_lines_path
 				end
@@ -9726,6 +11287,17 @@ contract cpu_aot_cb
 				a1 := cdev
 				a1 += CpuDev.cmd + CpuCmdState.vp_x
 				a2 = 32
+				invoke core._copy
+				// Copy snapshotted DynamicState (48 bytes) into PassDrawState.dyn
+				t0:32 = mem32[stack + frame.drec + PassDrawRec.state_id]
+				movi @t1, PassDrawState.SIZE
+				t1 *= t0
+				a0 = mem64[cdev + CpuDev.bin + CpuPassBin.states_ptr]
+				a0 += t1
+				a0 += PassDrawState.dyn
+				a1 := cdev
+				a1 += CpuDev.cmd + CpuCmdState.dyn
+				a2 = bt.DynamicState.SIZE
 				invoke core._copy
 				t0:32 = mem32[stack + frame.drec + PassDrawRec.state_id]
 				t0:32 += 1
@@ -10482,6 +12054,12 @@ contract cpu_aot_cb
 				mem32[stack + frame.dr + bt.Draw.vertex_offset] = t1:32
 				t1:32 = mem32[t0 + bt.IndirectDrawCmd.first_instance]
 				mem32[stack + frame.dr + bt.Draw.first_instance] = t1:32
+				t1 = mem64[desc + bt.IndirectDraw.streams_ptr]
+				mem64[stack + frame.dr + bt.Draw.streams_ptr] = t1
+				t1:32 = mem32[desc + bt.IndirectDraw.stream_count]
+				mem32[stack + frame.dr + bt.Draw.stream_count] = t1:32
+				t1:32 = mem32[desc + bt.IndirectDraw.draw_flags]
+				mem32[stack + frame.dr + bt.Draw.draw_flags] = t1:32
 				a0 := cmd
 				addr_stack @a1, frame.dr
 				invoke draw
@@ -10861,6 +12439,7 @@ contract cpu_aot_cb
 		emit pool.all_text
 		emit cabi.helpers
 		emit interp.text
+		emit_once cgfx.text
 		emit text
 	end
 

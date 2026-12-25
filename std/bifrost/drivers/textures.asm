@@ -541,6 +541,8 @@ cpu_format:
 				result = 6
 			when bt.Format.D32F then
 				result = 6
+			when bt.Format.D32F_S8 then
+				result = 6
 			when bt.Format.RGBA8_SRGB then
 				result = 7
 			when bt.Format.BC1 then
@@ -617,6 +619,10 @@ format_usage:
 			end
 			if fmt == bt.Format.D32F then
 				r0 |= bt.USAGE_DEPTH
+				goto .done
+			elseif fmt == bt.Format.D32F_S8 then
+				// Depth + 8-bit stencil attachment (point-sampled depth, no linear filtering)
+				r0 = bt.USAGE_SAMPLE | bt.USAGE_DEPTH | bt.USAGE_STENCIL
 				goto .done
 			end
 			movi @required, _cpu | _amd

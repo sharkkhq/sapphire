@@ -86,6 +86,7 @@ enum Format
 	BC7_SRGB = 20
 	ASTC_4X4 = 21
 	ASTC_4X4_SRGB = 22
+	D32F_S8 = 23
 end
 
 FMT_NONE          = 0 // advise:ignore enum-opportunity
@@ -111,7 +112,8 @@ FMT_BC7           = 19
 FMT_BC7_SRGB      = 20
 FMT_ASTC_4X4      = 21
 FMT_ASTC_4X4_SRGB = 22
-FORMAT_COUNT = 23
+FMT_D32F_S8       = 23
+FORMAT_COUNT = 24
 
 // Independent texture uses. LINEAR means spatial filtering.
 USAGE_SAMPLE = 1
@@ -120,6 +122,7 @@ USAGE_COLOR = 4
 USAGE_DEPTH = 8
 USAGE_STORAGE = 16 // Single-level, linear, word-addressed compute buffer view.
 USAGE_MIP_WRITE = 32 // GPU buffer to native multi-level texture transfer.
+USAGE_STENCIL = 64 // Independent stencil attachment usage.
 
 // Uncompressed formats occupy one texel per block. Sample requirements are capability bits.
 struct FormatInfo, layout=c
@@ -171,7 +174,18 @@ enum Compare
 	EQUAL = 5
 	ALWAYS = 6
 	NEVER = 7
+	NOTEQUAL = 8
 end
+
+CMP_AUTO     = 0 // advise:ignore enum-opportunity
+CMP_LESS     = 1
+CMP_LEQUAL   = 2
+CMP_GREATER  = 3
+CMP_GEQUAL   = 4
+CMP_EQUAL    = 5
+CMP_ALWAYS   = 6
+CMP_NEVER    = 7
+CMP_NOTEQUAL = 8
 
 enum DepthWrite
 	AUTO = 0
@@ -664,7 +678,7 @@ struct StorageImage, layout=c
 end
 assert StorageImage.SIZE == 24
 
-// 2D Texture creation descriptor (48 bytes)
+// 2D/3D/Array/MSAA Texture creation descriptor (56 bytes)
 struct TextureDesc, layout=c
 	width: u32
 	height: u32
@@ -676,10 +690,14 @@ struct TextureDesc, layout=c
 	wrap: u32
 	slab: u64
 	arena: u64
+	samples: u32 // 0 or 1 = single-sample; 2, 4, 8 = native MSAA sample count
+	layers: u32  // 0 or 1 = single layer; >1 = array layers
 end
-assert TextureDesc.SIZE == 48
+assert TextureDesc.SIZE == 56
 assert TextureDesc.format == 16
 assert TextureDesc.slab == 32
+assert TextureDesc.samples == 48
+assert TextureDesc.layers == 52
 
 // Shader binary or portable IR reference (64 bytes)
 // Populated directly from `emit sh as gpu.target` (<lbl>.* constants) or `shader_ir`.
@@ -720,7 +738,7 @@ struct ComputeDesc, layout=c
 end
 assert ComputeDesc.SIZE == 72
 
-// Graphics pipeline descriptor (192 bytes; minimal valid literal needs only vs, fs, color_fmt[0])
+// Graphics pipeline descriptor (200 bytes; minimal valid literal needs only vs, fs, color_fmt[0])
 struct GfxDesc, layout=c
 	vs: Program
 	fs: Program
@@ -737,14 +755,16 @@ struct GfxDesc, layout=c
 	flags: u32
 	depth_bias_const: f32
 	depth_bias_slope: f32
+	state_ex: u64 // optional *const GfxStateEx (0 = compact defaults)
 end
-assert GfxDesc.SIZE == 192
+assert GfxDesc.SIZE == 200
 assert GfxDesc.fs == 64
 assert GfxDesc.color_fmt == 128
 assert GfxDesc.color_count == 144
 assert GfxDesc.depth_fmt == 148
 assert GfxDesc.depth_bias_const == 184
 assert GfxDesc.depth_bias_slope == 188
+assert GfxDesc.state_ex == 192
 
 // Render pass color attachment (32 bytes)
 struct Attach, layout=c
@@ -760,7 +780,7 @@ assert Attach.SIZE == 32
 assert Attach.load == 8
 assert Attach.clear_r == 16
 
-// Dynamic render pass descriptor (176 bytes; 0..4 MRTs + optional depth)
+// Dynamic render pass descriptor (184 bytes; 0..4 MRTs + optional depth + optional PassEx)
 struct Pass, layout=c
 	color: Attach[4]
 	depth_tex: Handle
@@ -771,13 +791,15 @@ struct Pass, layout=c
 	vp: Viewport
 	flags: u32
 	_pad0: u32
+	pass_ex: u64 // optional *const PassEx (0 = compact Pass)
 end
-assert Pass.SIZE == 176
+assert Pass.SIZE == 184
 assert Pass.depth_tex == 128
 assert Pass.clear_depth == 144
 assert Pass.vp == 152
+assert Pass.pass_ex == 176
 
-// Graphics draw call descriptor (80 bytes; optional inline pipeline & push constants)
+// Graphics draw call descriptor (104 bytes; optional inline pipeline, push constants, bindings & multi-stream)
 struct Draw, layout=c
 	pipeline: Handle
 	vb_va: u64
@@ -795,14 +817,20 @@ struct Draw, layout=c
 	first_index: u32
 	tex_table_va: u64
 	bindings: u64 // *const BindingTable (0 = direct tex_table_va fast path)
+	streams_ptr: u64 // optional *const VertexBinding (0 = single vb_va fast path)
+	stream_count: u32 // counted vertex streams
+	draw_flags: u32 // DrawFlags (e.g. DRAW_FLG_PRIM_RESTART)
 end
-assert Draw.SIZE == 88
+assert Draw.SIZE == 104
 assert Draw.vb_va == 8
 assert Draw.count == 28
 assert Draw.push_ptr == 56
 assert Draw.first_index == 68
 assert Draw.tex_table_va == 72
 assert Draw.bindings == 80
+assert Draw.streams_ptr == 88
+assert Draw.stream_count == 96
+assert Draw.draw_flags == 100
 
 // Exact 20-byte hardware indirect indexed draw command (AMD/Intel/NVIDIA/Vulkan/D3D12 native)
 struct IndirectDrawCmd, layout=c
@@ -814,7 +842,7 @@ struct IndirectDrawCmd, layout=c
 end
 assert IndirectDrawCmd.SIZE == 20
 
-// Indirect draw call descriptor (72 bytes; vb_va/tex_table_va/vb_stride appended at +48)
+// Indirect draw call descriptor (96 bytes; optional bindings & multi-stream)
 struct IndirectDraw, layout=c
 	pipeline: Handle
 	args_va: u64
@@ -829,14 +857,20 @@ struct IndirectDraw, layout=c
 	vb_stride: u32
 	_pad0: u32
 	bindings: u64 // *const BindingTable (0 = direct tex_table_va fast path)
+	streams_ptr: u64 // optional *const VertexBinding (0 = single vb_va fast path)
+	stream_count: u32 // counted vertex streams
+	draw_flags: u32 // DrawFlags
 end
-assert IndirectDraw.SIZE == 80
+assert IndirectDraw.SIZE == 96
 assert IndirectDraw.args_va == 8
 assert IndirectDraw.ib_va == 32
 assert IndirectDraw.vb_va == 48
 assert IndirectDraw.tex_table_va == 56
 assert IndirectDraw.vb_stride == 64
 assert IndirectDraw.bindings == 72
+assert IndirectDraw.streams_ptr == 80
+assert IndirectDraw.stream_count == 88
+assert IndirectDraw.draw_flags == 92
 
 // Compute dispatch descriptor (80 bytes; optional inline pipeline & push constants)
 struct Dispatch, layout=c
@@ -1058,13 +1092,17 @@ struct DriverOps, layout=c
 	submit_batch: u64
 	wait: u64
 	poll: u64
+	set_dynamic_state: u64
+	resolve_msaa: u64
 end
-assert DriverOps.SIZE == 256
+assert DriverOps.SIZE == 272
 assert DriverOps.open == 0
 assert DriverOps.begin == 104
 assert DriverOps.draw == 160
 assert DriverOps.submit == 224
 assert DriverOps.poll == 248
+assert DriverOps.set_dynamic_state == 256
+assert DriverOps.resolve_msaa == 264
 
 // Caller-owned GPU device (96 bytes; zero hidden globals, zero hidden malloc)
 struct Device, layout=c
@@ -1386,9 +1424,11 @@ struct Limits, layout=c
 	binding_caps: u32
 	max_bindings: u32
 	max_samplers: u32
-	_pad_lim: u32
+	gfx_caps: u32
+	max_viewports: u32
+	max_vertex_attribs: u32
 end
-assert Limits.SIZE == 168
+assert Limits.SIZE == 176
 assert Limits.max_buffer_bytes == 32
 assert Limits.max_tex_1d == 40
 assert Limits.max_wg_x == 84
@@ -1397,6 +1437,9 @@ assert Limits.surface_mode_count == 148
 assert Limits.binding_caps == 152
 assert Limits.max_bindings == 156
 assert Limits.max_samplers == 160
+assert Limits.gfx_caps == 164
+assert Limits.max_viewports == 168
+assert Limits.max_vertex_attribs == 172
 
 // Complete texture validation request (48 bytes; zero defaults to 2D, 1 depth/layer/mip/sample, AUTO tiling, USAGE_SAMPLE, MEM_GPU)
 struct TexReq, layout=c
@@ -2007,3 +2050,480 @@ assert BindingTable.buf_count == 64
 assert BindingTable.tex_region_off == 84
 assert BindingTable.dynamic_offset == 88
 assert BindingTable.struct_hash_lo == 96
+
+// ============================================================================
+// Milestone 4: Generalized Graphics State, Vertex Streams, Targets & MSAA
+// ============================================================================
+enum VertexFormat
+	NONE = 0
+	F32 = 1
+	F32X2 = 2
+	F32X3 = 3
+	F32X4 = 4
+	U32 = 5
+	I32 = 6
+	U8X4_NORM = 7
+	F16X2 = 8
+	F16X4 = 9
+end
+
+VFMT_NONE      = 0 // advise:ignore enum-opportunity
+VFMT_F32       = 1
+VFMT_F32X2     = 2
+VFMT_F32X3     = 3
+VFMT_F32X4     = 4
+VFMT_U32       = 5
+VFMT_I32       = 6
+VFMT_U8X4_NORM = 7
+VFMT_F16X2     = 8
+VFMT_F16X4     = 9
+
+enum StepRate
+	VERTEX = 0
+	INSTANCE = 1
+end
+
+STEP_VERTEX   = 0 // advise:ignore enum-opportunity
+STEP_INSTANCE = 1
+
+enum StencilOp
+	KEEP = 0
+	ZERO = 1
+	REPLACE = 2
+	INCR_CLAMP = 3
+	DECR_CLAMP = 4
+	INVERT = 5
+	INCR_WRAP = 6
+	DECR_WRAP = 7
+end
+
+STENCIL_KEEP       = 0 // advise:ignore enum-opportunity
+STENCIL_ZERO       = 1
+STENCIL_REPLACE    = 2
+STENCIL_INCR_CLAMP = 3
+STENCIL_DECR_CLAMP = 4
+STENCIL_INVERT     = 5
+STENCIL_INCR_WRAP  = 6
+STENCIL_DECR_WRAP  = 7
+
+enum BlendFactor
+	ZERO = 0
+	ONE = 1
+	SRC_COLOR = 2
+	INV_SRC_COLOR = 3
+	DST_COLOR = 4
+	INV_DST_COLOR = 5
+	SRC_ALPHA = 6
+	INV_SRC_ALPHA = 7
+	DST_ALPHA = 8
+	INV_DST_ALPHA = 9
+	CONST_COLOR = 10
+	INV_CONST_COLOR = 11
+	CONST_ALPHA = 12
+	INV_CONST_ALPHA = 13
+end
+
+BF_ZERO            = 0 // advise:ignore enum-opportunity
+BF_ONE             = 1
+BF_SRC_COLOR       = 2
+BF_INV_SRC_COLOR   = 3
+BF_DST_COLOR       = 4
+BF_INV_DST_COLOR   = 5
+BF_SRC_ALPHA       = 6
+BF_INV_SRC_ALPHA   = 7
+BF_DST_ALPHA       = 8
+BF_INV_DST_ALPHA   = 9
+BF_CONST_COLOR     = 10
+BF_INV_CONST_COLOR = 11
+BF_CONST_ALPHA     = 12
+BF_INV_CONST_ALPHA = 13
+
+enum BlendOp
+	ADD = 0
+	SUB = 1
+	REV_SUB = 2
+	MIN = 3
+	MAX = 4
+end
+
+BOP_ADD     = 0 // advise:ignore enum-opportunity
+BOP_SUB     = 1
+BOP_REV_SUB = 2
+BOP_MIN     = 3
+BOP_MAX     = 4
+
+// Per-target RGBA color write mask (0 defaults to COLOR_MASK_ALL; COLOR_MASK_NONE = 16 writes nothing)
+COLOR_MASK_R    = 1
+COLOR_MASK_G    = 2
+COLOR_MASK_B    = 4
+COLOR_MASK_A    = 8
+COLOR_MASK_ALL  = 15
+COLOR_MASK_NONE = 16
+
+enum LogicOp
+	CLEAR = 0
+	AND = 1
+	AND_REVERSE = 2
+	COPY = 3
+	AND_INVERTED = 4
+	NO_OP = 5
+	XOR = 6
+	OR = 7
+	NOR = 8
+	EQUIVALENT = 9
+	INVERT = 10
+	OR_REVERSE = 11
+	COPY_INVERTED = 12
+	OR_INVERTED = 13
+	NAND = 14
+	SET = 15
+end
+
+enum PolygonMode
+	FILL = 0
+	LINE = 1
+	POINT = 2
+end
+
+POLY_FILL  = 0 // advise:ignore enum-opportunity
+POLY_LINE  = 1
+POLY_POINT = 2
+
+enum ResolveMode
+	NONE = 0
+	AVERAGE = 1
+	MIN = 2
+	MAX = 3
+	SAMPLE0 = 4
+end
+
+RESOLVE_NONE    = 0 // advise:ignore enum-opportunity
+RESOLVE_AVERAGE = 1
+RESOLVE_MIN     = 2
+RESOLVE_MAX     = 3
+RESOLVE_SAMPLE0 = 4
+
+// Graphics capability bits in Limits.gfx_caps
+GCAP_MULTI_STREAM        = 1
+GCAP_INST_DIVISOR        = 2
+GCAP_PRIM_RESTART        = 4
+GCAP_STENCIL             = 8
+GCAP_INDEP_BLEND         = 16
+GCAP_DEPTH_BOUNDS        = 32
+GCAP_DEPTH_CLAMP         = 64
+GCAP_MSAA_2X             = 128
+GCAP_MSAA_4X             = 256
+GCAP_MSAA_RESOLVE        = 512
+GCAP_LOGIC_OP            = 1024
+GCAP_ALPHA_TO_COV        = 2048
+GCAP_SAMPLE_SHADING      = 4096
+GCAP_CONSERVATIVE_RASTER = 8192
+GCAP_MULTIVIEW           = 16384
+GCAP_LOCAL_ATTACH_READ   = 32768
+
+// PassEx.flags / ColorAttachEx.flags / DepthStencilAttachEx.flags
+PASS_FLG_DEPTH_READ_ONLY   = 1
+PASS_FLG_STENCIL_READ_ONLY = 2
+PASS_FLG_TRANSIENT         = 4
+PASS_FLG_LOCAL_READ        = 8
+PASS_FLG_RENDER_AREA       = 16
+
+// Draw.draw_flags / IndirectDraw.draw_flags
+DRAW_FLG_PRIM_RESTART = 1
+DRAW_FLG_VERTEX_PULL  = 2
+
+// GfxStateEx.dynamic_mask
+DYN_VIEWPORT     = 1
+DYN_SCISSOR      = 2
+DYN_STENCIL_REF  = 4
+DYN_BLEND_CONST  = 8
+DYN_DEPTH_BOUNDS = 16
+DYN_DEPTH_BIAS   = 32
+DYN_LINE_WIDTH   = 64
+
+// Counted vertex stream descriptor (16 bytes)
+struct VertexStream, layout=c
+	binding: u32
+	stride: u32
+	step_rate: u32 // StepRate.VERTEX or StepRate.INSTANCE
+	divisor: u32   // 0 or 1 = every instance; >1 = advance once per N instances (when step_rate == INSTANCE)
+end
+assert VertexStream.SIZE == 16
+assert VertexStream.stride == 4
+assert VertexStream.step_rate == 8
+assert VertexStream.divisor == 12
+
+// Vertex attribute descriptor (16 bytes)
+struct VertexAttrib, layout=c
+	location: u32
+	binding: u32
+	format: u32 // VertexFormat
+	offset: u32
+end
+assert VertexAttrib.SIZE == 16
+assert VertexAttrib.binding == 4
+assert VertexAttrib.format == 8
+assert VertexAttrib.offset == 12
+
+// Complete vertex input layout (32 bytes; stream_count == 0 => vertex pulling)
+struct VertexLayout, layout=c
+	streams_ptr: u64
+	attribs_ptr: u64
+	stream_count: u32
+	attrib_count: u32
+	flags: u32 // DRAW_FLG_PRIM_RESTART, DRAW_FLG_VERTEX_PULL
+	restart_index: u32 // 0 = default (0xFFFF for U16, 0xFFFFFFFF for U32)
+end
+assert VertexLayout.SIZE == 32
+assert VertexLayout.attribs_ptr == 8
+assert VertexLayout.stream_count == 16
+assert VertexLayout.attrib_count == 20
+
+// Runtime per-stream vertex buffer binding for Draw / IndirectDraw (24 bytes)
+struct VertexBinding, layout=c
+	va: u64
+	size_bytes: u64
+	stride: u32 // 0 = inherit from pipeline VertexStream.stride
+	binding: u32
+end
+assert VertexBinding.SIZE == 24
+assert VertexBinding.size_bytes == 8
+assert VertexBinding.stride == 16
+assert VertexBinding.binding == 20
+
+// Single-face stencil state (24 bytes)
+struct StencilFace, layout=c
+	fail_op: u32
+	depth_fail_op: u32
+	pass_op: u32
+	compare_op: u32 // Compare (0 = ALWAYS)
+	compare_mask: u32 // 0 = 0xFF when explicit_masks == 0
+	write_mask: u32
+end
+assert StencilFace.SIZE == 24
+assert StencilFace.compare_op == 12
+assert StencilFace.compare_mask == 16
+assert StencilFace.write_mask == 20
+
+// Front & back stencil state (64 bytes)
+struct StencilState, layout=c
+	front: StencilFace
+	back: StencilFace
+	enable: u32
+	ref_front: u32
+	ref_back: u32
+	flags: u32
+end
+assert StencilState.SIZE == 64
+assert StencilState.back == 24
+assert StencilState.enable == 48
+assert StencilState.ref_front == 52
+assert StencilState.ref_back == 56
+
+// Per-target blend equation & write mask (32 bytes)
+struct BlendTarget, layout=c
+	enable: u32
+	src_color: u32 // BlendFactor
+	dst_color: u32 // BlendFactor
+	color_op: u32  // BlendOp
+	src_alpha: u32 // BlendFactor
+	dst_alpha: u32 // BlendFactor
+	alpha_op: u32  // BlendOp
+	write_mask: u32 // 0 = COLOR_MASK_ALL; COLOR_MASK_NONE (16) = write nothing
+end
+assert BlendTarget.SIZE == 32
+assert BlendTarget.color_op == 12
+assert BlendTarget.write_mask == 28
+
+// Multi-target blend & logic-op state (40 bytes)
+struct BlendState, layout=c
+	targets_ptr: u64 // *const BlendTarget
+	target_count: u32
+	logic_op_enable: u32
+	logic_op: u32
+	flags: u32
+	const_r: f32
+	const_g: f32
+	const_b: f32
+	const_a: f32
+end
+assert BlendState.SIZE == 40
+assert BlendState.target_count == 8
+assert BlendState.const_r == 24
+
+// Extended rasterizer & depth state (40 bytes)
+struct RasterState, layout=c
+	polygon_mode: u32
+	cull: u32
+	front: u32
+	depth_clamp: u32
+	depth_bounds_enable: u32
+	conservative: u32
+	depth_bias_const: f32
+	depth_bias_slope: f32
+	depth_bias_clamp: f32
+	line_width: f32
+end
+assert RasterState.SIZE == 40
+assert RasterState.depth_clamp == 12
+assert RasterState.depth_bias_const == 24
+assert RasterState.line_width == 36
+
+// Native MSAA & sample coverage state (24 bytes)
+struct MultisampleState, layout=c
+	samples: u32 // 0 or 1 = single-sample; 2, 4, 8 = MSAA
+	sample_mask: u32 // 0 = all samples enabled; bit i enables sample i
+	alpha_to_coverage: u32
+	sample_shading: u32
+	min_sample_shading: f32
+	flags: u32
+end
+assert MultisampleState.SIZE == 24
+assert MultisampleState.sample_mask == 4
+assert MultisampleState.alpha_to_coverage == 8
+assert MultisampleState.min_sample_shading == 16
+
+// Pipeline-to-pass target compatibility signature (40 bytes; zero persistent VkRenderPass objects)
+struct TargetSignature, layout=c
+	color_fmts_ptr: u64 // *const u32 (Format[color_count])
+	color_count: u32
+	depth_fmt: u32
+	stencil_fmt: u32
+	samples: u32 // 0 or 1 = single-sample; 2, 4, 8 = MSAA
+	view_mask: u32 // 0 = non-multiview; nonzero bitmask = multiview layers
+	flags: u32
+	_pad0: u32
+end
+assert TargetSignature.SIZE == 40
+assert TargetSignature.color_count == 8
+assert TargetSignature.depth_fmt == 12
+assert TargetSignature.stencil_fmt == 16
+assert TargetSignature.samples == 20
+assert TargetSignature.view_mask == 24
+
+// Optional extended graphics pipeline state referenced by GfxDesc.state_ex (64 bytes)
+struct GfxStateEx, layout=c
+	vertex_layout_ptr: u64 // *const VertexLayout
+	target_sig_ptr: u64    // *const TargetSignature
+	stencil_ptr: u64       // *const StencilState
+	blend_ptr: u64         // *const BlendState
+	raster_ptr: u64        // *const RasterState
+	msaa_ptr: u64          // *const MultisampleState
+	dynamic_mask: u32      // DynamicFlags
+	shader_color_outputs: u32 // declared FS color outputs (checked vs Limits.max_color_attachments)
+	flags: u32
+	_pad0: u32
+end
+assert GfxStateEx.SIZE == 64
+assert GfxStateEx.target_sig_ptr == 8
+assert GfxStateEx.stencil_ptr == 16
+assert GfxStateEx.blend_ptr == 24
+assert GfxStateEx.raster_ptr == 32
+assert GfxStateEx.msaa_ptr == 40
+assert GfxStateEx.dynamic_mask == 48
+assert GfxStateEx.shader_color_outputs == 52
+
+// Extended dynamic pass color attachment with optional MSAA resolve destination (64 bytes)
+struct ColorAttachEx, layout=c
+	tex: Handle
+	resolve_tex: Handle
+	load: u32
+	store: u32
+	resolve_mode: u32 // ResolveMode (0 = NONE; requires resolve_tex != 0 when nonzero)
+	mip_level: u32
+	base_layer: u32
+	layer_count: u32
+	clear_r: f32
+	clear_g: f32
+	clear_b: f32
+	clear_a: f32
+	flags: u32 // PASS_FLG_TRANSIENT, PASS_FLG_LOCAL_READ
+	_pad0: u32
+end
+assert ColorAttachEx.SIZE == 64
+assert ColorAttachEx.resolve_tex == 8
+assert ColorAttachEx.load == 16
+assert ColorAttachEx.resolve_mode == 24
+assert ColorAttachEx.clear_r == 40
+assert ColorAttachEx.flags == 56
+
+// Extended dynamic pass depth/stencil attachment with independent load/store/clear & resolve (64 bytes)
+struct DepthStencilAttachEx, layout=c
+	tex: Handle
+	resolve_tex: Handle
+	depth_load: u32
+	depth_store: u32
+	stencil_load: u32
+	stencil_store: u32
+	depth_resolve_mode: u32
+	stencil_resolve_mode: u32
+	mip_level: u32
+	base_layer: u32
+	layer_count: u32
+	clear_depth: f32
+	clear_stencil: u32
+	flags: u32 // PASS_FLG_DEPTH_READ_ONLY, PASS_FLG_STENCIL_READ_ONLY, PASS_FLG_TRANSIENT
+end
+assert DepthStencilAttachEx.SIZE == 64
+assert DepthStencilAttachEx.resolve_tex == 8
+assert DepthStencilAttachEx.stencil_load == 24
+assert DepthStencilAttachEx.clear_depth == 52
+assert DepthStencilAttachEx.clear_stencil == 56
+assert DepthStencilAttachEx.flags == 60
+
+// Extended dynamic render pass descriptor referenced by Pass.pass_ex (72 bytes)
+struct PassEx, layout=c
+	colors_ptr: u64        // *const ColorAttachEx
+	depth_stencil_ptr: u64 // *const DepthStencilAttachEx
+	viewports_ptr: u64     // *const Viewport
+	scissors_ptr: u64      // *const Rect
+	color_count: u32
+	viewport_count: u32
+	scissor_count: u32
+	layer_count: u32
+	view_mask: u32
+	flags: u32 // PASS_FLG_*
+	render_area: Rect // x, y, w, h (active when PASS_FLG_RENDER_AREA or w/h > 0)
+end
+assert PassEx.SIZE == 72
+assert PassEx.depth_stencil_ptr == 8
+assert PassEx.color_count == 32
+assert PassEx.view_mask == 48
+assert PassEx.flags == 52
+assert PassEx.render_area == 56
+
+// Dynamic state snapshot reset at begin_pass (48 bytes)
+struct DynamicState, layout=c
+	stencil_ref_front: u32
+	stencil_ref_back: u32
+	blend_const: f32[4]
+	depth_bounds_min: f32
+	depth_bounds_max: f32
+	depth_bias_const: f32
+	depth_bias_slope: f32
+	depth_bias_clamp: f32
+	line_width: f32
+end
+assert DynamicState.SIZE == 48
+assert DynamicState.blend_const == 8
+assert DynamicState.depth_bounds_min == 24
+assert DynamicState.line_width == 44
+
+// Standalone MSAA resolve descriptor (48 bytes)
+struct ResolveDesc, layout=c
+	src_tex: Handle
+	dst_tex: Handle
+	src_mip: u32
+	src_layer: u32
+	dst_mip: u32
+	dst_layer: u32
+	width: u32
+	height: u32
+	mode: u32   // ResolveMode
+	aspect: u32 // TexAspect (0 = default COLOR for color fmts, DEPTH for depth fmts)
+end
+assert ResolveDesc.SIZE == 48
+assert ResolveDesc.dst_tex == 8
+assert ResolveDesc.width == 32
+assert ResolveDesc.mode == 40
+assert ResolveDesc.aspect == 44

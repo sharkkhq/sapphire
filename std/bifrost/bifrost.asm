@@ -397,7 +397,7 @@ open:
 				goto .done
 			end
 			r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-			if r0 <u 256 then
+			if r0 <u bt.DriverOps.SIZE then
 				r0 = bt.Status.OOM
 				goto .done
 			end
@@ -409,11 +409,11 @@ open:
 			movi @a2, bt.DeviceDesc.SIZE
 			invoke core._copy
 			t0 = mem64[desc + bt.DeviceDesc.mem]
-			t0 += 256
+			t0 += bt.DriverOps.SIZE
 			addr_stack @a1, frame.dcopy
 			mem64[a1 + bt.DeviceDesc.mem] = t0
 			r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-			r0 -= 256
+			r0 -= bt.DriverOps.SIZE
 			mem64[a1 + bt.DeviceDesc.mem_bytes] = r0
 			a0 := dev
 			a2 := ops_p

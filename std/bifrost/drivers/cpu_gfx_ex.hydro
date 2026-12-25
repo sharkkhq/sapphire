@@ -1,0 +1,1501 @@
+// std/bifrost/drivers/cpu_gfx_ex.hydro — Milestone 4 CPU Driver Reference Helpers
+// Portable 6-ABI reference implementations for MSAA resolve, front/back stencil,
+// per-target blend + write masks, and counted multi-stream vertex fetching.
+// Zero hidden globals, zero heap allocations, 0-byte import, pin-safe.
+
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+
+region text
+
+function _clamp01(v: f32): f32
+	if v < 0.0 then return 0.0 end
+	if v > 1.0 then return 1.0 end
+	return v
+end
+
+function _u8_from_f32(v: f32): u32
+	local c: f32 = _clamp01(v)
+	local scaled: f32 = c * 255.0 + 0.5
+	local iv: u32 = scaled as u32
+	if iv > 255 then return 255 end
+	return iv
+end
+
+// Fast piecewise-exact sRGB <-> linear approximation (error < 0.002; exact at 0.0 and 1.0)
+function _srgb_to_linear(u: u32): f32
+	local s: f32 = (u as f32) / 255.0
+	if s <= 0.04045 then
+		return s / 12.92
+	end
+	// ((s + 0.055) / 1.055)^2.4 via x^2 * x^0.4 ≈ x^2 * sqrt(x) * ... use rational pow2.4
+	local a: f32 = (s + 0.055) / 1.055
+	local a2: f32 = a * a
+	// a^2.4 = a^2 * a^0.4; Newton-free accurate poly for a^0.4 on [0.09, 1.0]
+	local rt: f32 = a
+	// 4 Newton steps for sqrt(a) -> a^0.5, then blend toward a^0.4
+	local g: f32 = 0.5 * (rt + a / rt)
+	g = 0.5 * (g + a / g)
+	g = 0.5 * (g + a / g)
+	g = 0.5 * (g + a / g)
+	// a^0.25 = sqrt(g)
+	local q: f32 = 0.5 * (g + g / g)
+	q = 0.5 * (q + g / q)
+	q = 0.5 * (q + g / q)
+	q = 0.5 * (q + g / q)
+	// a^0.125 = sqrt(q)
+	local e: f32 = 0.5 * (q + q / q)
+	e = 0.5 * (e + q / e)
+	e = 0.5 * (e + q / e)
+	e = 0.5 * (e + q / e)
+	// a^0.375 = q * e, a^0.5 = g; a^0.4 = a^0.375 * a^0.025 (linearly interp 0.375..0.5 at t=0.2)
+	local a04: f32 = q * e * 0.8 + g * 0.2
+	return a2 * a04
+end
+
+function _linear_to_srgb(lin: f32): u32
+	local c: f32 = _clamp01(lin)
+	if c <= 0.0031308 then
+		return _u8_from_f32(c * 12.92)
+	end
+	// c^(1/2.4) = c^0.416667 via sqrt chain: c^0.5, c^0.25, c^0.125 -> c^0.375..c^0.5 at t=0.3333
+	local g: f32 = 0.5 * (c + 1.0)
+	g = 0.5 * (g + c / g)
+	g = 0.5 * (g + c / g)
+	g = 0.5 * (g + c / g)
+	g = 0.5 * (g + c / g)
+	local q: f32 = 0.5 * (g + 1.0)
+	q = 0.5 * (q + g / q)
+	q = 0.5 * (q + g / q)
+	q = 0.5 * (q + g / q)
+	q = 0.5 * (q + g / q)
+	local e: f32 = 0.5 * (q + 1.0)
+	e = 0.5 * (e + q / e)
+	e = 0.5 * (e + q / e)
+	e = 0.5 * (e + q / e)
+	local c0416: f32 = (q * e) * 0.6666667 + g * 0.3333333
+	local s: f32 = 1.055 * c0416 - 0.055
+	return _u8_from_f32(s)
+end
+
+// Decode IEEE-754 half-precision float (f16) to f32
+function _f16_to_f32(h: u32): f32
+	local sign: u32 = (h & 0x8000) << 16
+	local exp: u32 = (h >> 10) & 0x1F
+	local mant: u32 = h & 0x03FF
+	local bits: u32 = 0
+	if exp == 0 then
+		if mant == 0 then
+			bits = sign
+		else
+			local e: u32 = 113
+			while (mant & 0x0400) == 0 do
+				mant = mant << 1
+				e = e - 1
+			end
+			mant = mant & 0x03FF
+			bits = sign | (e << 23) | (mant << 13)
+		end
+	elseif exp == 31 then
+		bits = sign | 0x7F800000 | (mant << 13)
+	else
+		bits = sign | ((exp + 112) << 23) | (mant << 13)
+	end
+	local out: f32 = 0.0
+	local p: *u32 = (&out) as *u32
+	p[0] = bits
+	return out
+end
+
+// Encode f32 to IEEE-754 half-precision float (f16)
+function _f32_to_f16(v: f32): u32
+	local p: *const u32 = (&v) as *const u32
+	local bits: u32 = p[0]
+	local sign: u32 = (bits >> 16) & 0x8000
+	local exp: i32 = (((bits >> 23) & 0xFF) as i32) - 112
+	local mant: u32 = bits & 0x007FFFFF
+	if exp <= 0 then
+		return sign
+	end
+	if exp >= 31 then
+		return sign | 0x7C00
+	end
+	return sign | ((exp as u32) << 10) | (mant >> 13)
+end
+
+// ---- Stencil Test & Operations ----
+
+export function stencil_test(cmp: u32, ref_val: u32, cur_val: u32, cmp_mask: u32): u32
+	local r: u32 = (ref_val & 0xFF) & (cmp_mask & 0xFF)
+	local c: u32 = (cur_val & 0xFF) & (cmp_mask & 0xFF)
+	if cmp == bt.CMP_ALWAYS then return 1 end
+	if cmp == bt.CMP_NEVER then return 0 end
+	if cmp == bt.CMP_LESS then
+		if r < c then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_LEQUAL then
+		if r <= c then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_GREATER then
+		if r > c then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_GEQUAL then
+		if r >= c then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_EQUAL then
+		if r == c then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_NOTEQUAL then
+		if r ~= c then return 1 end
+		return 0
+	end
+	return 1
+end
+
+export function stencil_apply_op(op: u32, cur_val: u32, ref_val: u32, write_mask: u32): u32
+	local cur: u32 = cur_val & 0xFF
+	local rv: u32 = ref_val & 0xFF
+	local wm: u32 = write_mask & 0xFF
+	local nv: u32 = cur
+	if op == bt.STENCIL_KEEP then
+		nv = cur
+	elseif op == bt.STENCIL_ZERO then
+		nv = 0
+	elseif op == bt.STENCIL_REPLACE then
+		nv = rv
+	elseif op == bt.STENCIL_INCR_CLAMP then
+		if cur < 255 then nv = cur + 1 else nv = 255 end
+	elseif op == bt.STENCIL_DECR_CLAMP then
+		if cur > 0 then nv = cur - 1 else nv = 0 end
+	elseif op == bt.STENCIL_INVERT then
+		nv = (cur ^ 0xFF)
+	elseif op == bt.STENCIL_INCR_WRAP then
+		nv = (cur + 1) & 0xFF
+	elseif op == bt.STENCIL_DECR_WRAP then
+		nv = (cur - 1) & 0xFF
+	end
+	return (cur & ((wm ^ 0xFF))) | (nv & wm)
+end
+
+// ---- Per-Target Blending & Color Write Masks ----
+
+function _blend_factor_rgb(fac: u32, sr: f32, sg: f32, sb: f32, sa: f32, dr: f32, dg: f32, db: f32, da: f32, cr: f32, cg: f32, cb: f32, ca: f32, out: *f32)
+	if fac == bt.BF_ZERO then
+		out[0] = 0.0
+		out[1] = 0.0
+		out[2] = 0.0
+	elseif fac == bt.BF_ONE then
+		out[0] = 1.0
+		out[1] = 1.0
+		out[2] = 1.0
+	elseif fac == bt.BF_SRC_COLOR then
+		out[0] = sr
+		out[1] = sg
+		out[2] = sb
+	elseif fac == bt.BF_INV_SRC_COLOR then
+		out[0] = 1.0 - sr
+		out[1] = 1.0 - sg
+		out[2] = 1.0 - sb
+	elseif fac == bt.BF_DST_COLOR then
+		out[0] = dr
+		out[1] = dg
+		out[2] = db
+	elseif fac == bt.BF_INV_DST_COLOR then
+		out[0] = 1.0 - dr
+		out[1] = 1.0 - dg
+		out[2] = 1.0 - db
+	elseif fac == bt.BF_SRC_ALPHA then
+		out[0] = sa
+		out[1] = sa
+		out[2] = sa
+	elseif fac == bt.BF_INV_SRC_ALPHA then
+		local t: f32 = 1.0 - sa
+		out[0] = t
+		out[1] = t
+		out[2] = t
+	elseif fac == bt.BF_DST_ALPHA then
+		out[0] = da
+		out[1] = da
+		out[2] = da
+	elseif fac == bt.BF_INV_DST_ALPHA then
+		local t: f32 = 1.0 - da
+		out[0] = t
+		out[1] = t
+		out[2] = t
+	elseif fac == bt.BF_CONST_COLOR then
+		out[0] = cr
+		out[1] = cg
+		out[2] = cb
+	elseif fac == bt.BF_INV_CONST_COLOR then
+		out[0] = 1.0 - cr
+		out[1] = 1.0 - cg
+		out[2] = 1.0 - cb
+	elseif fac == bt.BF_CONST_ALPHA then
+		out[0] = ca
+		out[1] = ca
+		out[2] = ca
+	elseif fac == bt.BF_INV_CONST_ALPHA then
+		local t: f32 = 1.0 - ca
+		out[0] = t
+		out[1] = t
+		out[2] = t
+	else
+		out[0] = 1.0
+		out[1] = 1.0
+		out[2] = 1.0
+	end
+end
+
+function _blend_factor_a(fac: u32, sa: f32, da: f32, ca: f32): f32
+	if fac == bt.BF_ZERO then return 0.0 end
+	if fac == bt.BF_ONE then return 1.0 end
+	if fac == bt.BF_SRC_COLOR or fac == bt.BF_SRC_ALPHA then return sa end
+	if fac == bt.BF_INV_SRC_COLOR or fac == bt.BF_INV_SRC_ALPHA then return 1.0 - sa end
+	if fac == bt.BF_DST_COLOR or fac == bt.BF_DST_ALPHA then return da end
+	if fac == bt.BF_INV_DST_COLOR or fac == bt.BF_INV_DST_ALPHA then return 1.0 - da end
+	if fac == bt.BF_CONST_COLOR or fac == bt.BF_CONST_ALPHA then return ca end
+	if fac == bt.BF_INV_CONST_COLOR or fac == bt.BF_INV_CONST_ALPHA then return 1.0 - ca end
+	return 1.0
+end
+
+function _blend_combine(op: u32, s: f32, sf: f32, d: f32, df: f32): f32
+	if op == bt.BOP_ADD then return s * sf + d * df end
+	if op == bt.BOP_SUB then return s * sf - d * df end
+	if op == bt.BOP_REV_SUB then return d * df - s * sf end
+	if op == bt.BOP_MIN then
+		if s < d then return s end
+		return d
+	end
+	if op == bt.BOP_MAX then
+		if s > d then return s end
+		return d
+	end
+	return s * sf + d * df
+end
+
+// Blends src_rgba[4] with dst_rgba[4] according to BlendTarget and blend_const[4], writing result to out_rgba[4].
+export function blend_rgba_f32(src_rgba: *const f32, dst_rgba: *const f32, target: *const bt.BlendTarget, const_rgba: *const f32, out_rgba: *f32)
+	local sr: f32 = src_rgba[0]
+	local sg: f32 = src_rgba[1]
+	local sb: f32 = src_rgba[2]
+	local sa: f32 = src_rgba[3]
+	local dr: f32 = dst_rgba[0]
+	local dg: f32 = dst_rgba[1]
+	local db: f32 = dst_rgba[2]
+	local da: f32 = dst_rgba[3]
+
+	local rr: f32 = sr
+	local rg: f32 = sg
+	local rb: f32 = sb
+	local ra: f32 = sa
+
+	if target ~= nil and target.enable ~= 0 then
+		local cr: f32 = 0.0
+		local cg: f32 = 0.0
+		local cb: f32 = 0.0
+		local ca: f32 = 0.0
+		if const_rgba ~= nil then
+			cr = const_rgba[0]
+			cg = const_rgba[1]
+			cb = const_rgba[2]
+			ca = const_rgba[3]
+		end
+		local sf: [3]f32
+		local df: [3]f32
+		_blend_factor_rgb(target.src_color, sr, sg, sb, sa, dr, dg, db, da, cr, cg, cb, ca, &sf[0])
+		_blend_factor_rgb(target.dst_color, sr, sg, sb, sa, dr, dg, db, da, cr, cg, cb, ca, &df[0])
+		rr = _blend_combine(target.color_op, sr, sf[0], dr, df[0])
+		rg = _blend_combine(target.color_op, sg, sf[1], dg, df[1])
+		rb = _blend_combine(target.color_op, sb, sf[2], db, df[2])
+		local sfa: f32 = _blend_factor_a(target.src_alpha, sa, da, ca)
+		local dfa: f32 = _blend_factor_a(target.dst_alpha, sa, da, ca)
+		ra = _blend_combine(target.alpha_op, sa, sfa, da, dfa)
+	end
+
+	local mask: u32 = bt.COLOR_MASK_ALL
+	if target ~= nil then
+		if target.write_mask == bt.COLOR_MASK_NONE then
+			mask = 0
+		elseif target.write_mask ~= 0 then
+			mask = target.write_mask & 15
+		end
+	end
+	if (mask & bt.COLOR_MASK_R) ~= 0 then out_rgba[0] = rr else out_rgba[0] = dr end
+	if (mask & bt.COLOR_MASK_G) ~= 0 then out_rgba[1] = rg else out_rgba[1] = dg end
+	if (mask & bt.COLOR_MASK_B) ~= 0 then out_rgba[2] = rb else out_rgba[2] = db end
+	if (mask & bt.COLOR_MASK_A) ~= 0 then out_rgba[3] = ra else out_rgba[3] = da end
+end
+
+// ---- Native Sample-Major MSAA Resolve ----
+
+// ResolveParams packs MSAA resolve pointers/extents cleanly into a single pointer arg.
+export struct ResolveParams
+	src_ptr: *const u8
+	dst_ptr: *u8
+	src_pitch: u32
+	src_slice_pitch: u32
+	dst_pitch: u32
+	src_samples: u32
+	width: u32
+	height: u32
+	format: u32
+	mode: u32
+end
+
+export function resolve_msaa_pixels(p: *const ResolveParams): i32
+	if p == nil or p.src_ptr == nil or p.dst_ptr == nil then
+		return bt.ERR_INVALID
+	end
+	local samples: u32 = p.src_samples
+	if samples ~= 2 and samples ~= 4 and samples ~= 8 then
+		return bt.ERR_INVALID
+	end
+	local w: u32 = p.width
+	local h: u32 = p.height
+	local fmt: u32 = p.format
+	local mode: u32 = p.mode
+	local spitch: u64 = p.src_pitch as u64
+	local sslice: u64 = p.src_slice_pitch as u64
+	local dpitch: u64 = p.dst_pitch as u64
+	local inv_s: f32 = 1.0 / (samples as f32)
+
+	local y: u32 = 0
+	while y < h do
+		local src_row_base: u64 = (y as u64) * spitch
+		local dst_row_base: u64 = (y as u64) * dpitch
+		local x: u32 = 0
+		while x < w do
+			if fmt == bt.FMT_RGBA8 or fmt == bt.FMT_BGRA8 or fmt == bt.FMT_RGBA8_SRGB then
+				local off: u64 = (x as u64) * 4
+				local dst_p: *u32 = ((p.dst_ptr as u64) + dst_row_base + off) as *u32
+				if mode == bt.RESOLVE_SAMPLE0 then
+					local s0_p: *const u32 = ((p.src_ptr as u64) + src_row_base + off) as *const u32
+					dst_p[0] = s0_p[0]
+				elseif mode == bt.RESOLVE_AVERAGE then
+					if fmt == bt.FMT_RGBA8_SRGB then
+						local ar: f32 = 0.0
+						local ag: f32 = 0.0
+						local ab: f32 = 0.0
+						local aa: f32 = 0.0
+						local s: u32 = 0
+						while s < samples do
+							local sp: *const u32 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off) as *const u32
+							local px: u32 = sp[0]
+							ar = ar + _srgb_to_linear(px & 0xFF)
+							ag = ag + _srgb_to_linear((px >> 8) & 0xFF)
+							ab = ab + _srgb_to_linear((px >> 16) & 0xFF)
+							aa = aa + (((px >> 24) & 0xFF) as f32) / 255.0
+							s = s + 1
+						end
+						local or_: u32 = _linear_to_srgb(ar * inv_s)
+						local og_: u32 = _linear_to_srgb(ag * inv_s)
+						local ob_: u32 = _linear_to_srgb(ab * inv_s)
+						local oa_: u32 = _u8_from_f32(aa * inv_s)
+						dst_p[0] = or_ | (og_ << 8) | (ob_ << 16) | (oa_ << 24)
+					else
+						local sr: u32 = 0
+						local sg: u32 = 0
+						local sb: u32 = 0
+						local sa: u32 = 0
+						local s: u32 = 0
+						while s < samples do
+							local sp: *const u32 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off) as *const u32
+							local px: u32 = sp[0]
+							sr = sr + (px & 0xFF)
+							sg = sg + ((px >> 8) & 0xFF)
+							sb = sb + ((px >> 16) & 0xFF)
+							sa = sa + ((px >> 24) & 0xFF)
+							s = s + 1
+						end
+						local half: u32 = samples >> 1
+						local or_: u32 = (sr + half) / samples
+						local og_: u32 = (sg + half) / samples
+						local ob_: u32 = (sb + half) / samples
+						local oa_: u32 = (sa + half) / samples
+						dst_p[0] = or_ | (og_ << 8) | (ob_ << 16) | (oa_ << 24)
+					end
+				elseif mode == bt.RESOLVE_MIN or mode == bt.RESOLVE_MAX then
+					local s0_p: *const u32 = ((p.src_ptr as u64) + src_row_base + off) as *const u32
+					local px0: u32 = s0_p[0]
+					local br: u32 = px0 & 0xFF
+					local bg: u32 = (px0 >> 8) & 0xFF
+					local bb: u32 = (px0 >> 16) & 0xFF
+					local ba: u32 = (px0 >> 24) & 0xFF
+					local s: u32 = 1
+					while s < samples do
+						local sp: *const u32 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off) as *const u32
+						local px: u32 = sp[0]
+						local cr: u32 = px & 0xFF
+						local cg: u32 = (px >> 8) & 0xFF
+						local cb: u32 = (px >> 16) & 0xFF
+						local ca: u32 = (px >> 24) & 0xFF
+						if mode == bt.RESOLVE_MIN then
+							if cr < br then br = cr end
+							if cg < bg then bg = cg end
+							if cb < bb then bb = cb end
+							if ca < ba then ba = ca end
+						else
+							if cr > br then br = cr end
+							if cg > bg then bg = cg end
+							if cb > bb then bb = cb end
+							if ca > ba then ba = ca end
+						end
+						s = s + 1
+					end
+					dst_p[0] = br | (bg << 8) | (bb << 16) | (ba << 24)
+				else
+					return bt.ERR_INVALID
+				end
+			elseif fmt == bt.FMT_RGBA32F then
+				local off: u64 = (x as u64) * 16
+				local dst_f: *f32 = ((p.dst_ptr as u64) + dst_row_base + off) as *f32
+				local s0_f: *const f32 = ((p.src_ptr as u64) + src_row_base + off) as *const f32
+				if mode == bt.RESOLVE_SAMPLE0 then
+					dst_f[0] = s0_f[0]
+					dst_f[1] = s0_f[1]
+					dst_f[2] = s0_f[2]
+					dst_f[3] = s0_f[3]
+				else
+					local c: u32 = 0
+					while c < 4 do
+						local acc: f32 = s0_f[c]
+						local s: u32 = 1
+						while s < samples do
+							local sf: *const f32 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off) as *const f32
+							local v: f32 = sf[c]
+							if mode == bt.RESOLVE_AVERAGE then
+								acc = acc + v
+							elseif mode == bt.RESOLVE_MIN then
+								if v < acc then acc = v end
+							else
+								if v > acc then acc = v end
+							end
+							s = s + 1
+						end
+						if mode == bt.RESOLVE_AVERAGE then acc = acc * inv_s end
+						dst_f[c] = acc
+						c = c + 1
+					end
+				end
+			elseif fmt == bt.FMT_RGBA16F then
+				local off: u64 = (x as u64) * 8
+				local dst_h: *u16 = ((p.dst_ptr as u64) + dst_row_base + off) as *u16
+				local s0_h: *const u16 = ((p.src_ptr as u64) + src_row_base + off) as *const u16
+				if mode == bt.RESOLVE_SAMPLE0 then
+					dst_h[0] = s0_h[0]
+					dst_h[1] = s0_h[1]
+					dst_h[2] = s0_h[2]
+					dst_h[3] = s0_h[3]
+				else
+					local c: u32 = 0
+					while c < 4 do
+						local acc: f32 = _f16_to_f32(s0_h[c] as u32)
+						local s: u32 = 1
+						while s < samples do
+							local sh: *const u16 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off) as *const u16
+							local v: f32 = _f16_to_f32(sh[c] as u32)
+							if mode == bt.RESOLVE_AVERAGE then
+								acc = acc + v
+							elseif mode == bt.RESOLVE_MIN then
+								if v < acc then acc = v end
+							else
+								if v > acc then acc = v end
+							end
+							s = s + 1
+						end
+						if mode == bt.RESOLVE_AVERAGE then acc = acc * inv_s end
+						dst_h[c] = _f32_to_f16(acc) as u16
+						c = c + 1
+					end
+				end
+			elseif fmt == bt.FMT_R32U then
+				local off: u64 = (x as u64) * 4
+				local dst_u: *u32 = ((p.dst_ptr as u64) + dst_row_base + off) as *u32
+				local s0_u: *const u32 = ((p.src_ptr as u64) + src_row_base + off) as *const u32
+				local best: u32 = s0_u[0]
+				if mode == bt.RESOLVE_MIN or mode == bt.RESOLVE_MAX then
+					local s: u32 = 1
+					while s < samples do
+						local su: *const u32 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off) as *const u32
+						local v: u32 = su[0]
+						if mode == bt.RESOLVE_MIN then
+							if v < best then best = v end
+						else
+							if v > best then best = v end
+						end
+						s = s + 1
+					end
+				elseif mode ~= bt.RESOLVE_SAMPLE0 then
+					return bt.ERR_INVALID
+				end
+				dst_u[0] = best
+			elseif fmt == bt.FMT_D32F then
+				local off: u64 = (x as u64) * 4
+				local dst_d: *f32 = ((p.dst_ptr as u64) + dst_row_base + off) as *f32
+				local s0_d: *const f32 = ((p.src_ptr as u64) + src_row_base + off) as *const f32
+				local best: f32 = s0_d[0]
+				if mode == bt.RESOLVE_MIN or mode == bt.RESOLVE_MAX then
+					local s: u32 = 1
+					while s < samples do
+						local sd: *const f32 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off) as *const f32
+						local v: f32 = sd[0]
+						if mode == bt.RESOLVE_MIN then
+							if v < best then best = v end
+						else
+							if v > best then best = v end
+						end
+						s = s + 1
+					end
+				elseif mode ~= bt.RESOLVE_SAMPLE0 then
+					return bt.ERR_INVALID
+				end
+				dst_d[0] = best
+			elseif fmt == bt.FMT_D32F_S8 then
+				local off: u64 = (x as u64) * 8
+				local dst_d: *f32 = ((p.dst_ptr as u64) + dst_row_base + off) as *f32
+				local dst_st: *u32 = ((p.dst_ptr as u64) + dst_row_base + off + 4) as *u32
+				local s0_d: *const f32 = ((p.src_ptr as u64) + src_row_base + off) as *const f32
+				local s0_st: *const u32 = ((p.src_ptr as u64) + src_row_base + off + 4) as *const u32
+				local best_d: f32 = s0_d[0]
+				local best_st: u32 = s0_st[0] & 0xFF
+				if mode == bt.RESOLVE_MIN or mode == bt.RESOLVE_MAX then
+					local s: u32 = 1
+					while s < samples do
+						local sd: *const f32 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off) as *const f32
+						local sst: *const u32 = ((p.src_ptr as u64) + (s as u64) * sslice + src_row_base + off + 4) as *const u32
+						local vd: f32 = sd[0]
+						local vst: u32 = sst[0] & 0xFF
+						if mode == bt.RESOLVE_MIN then
+							if vd < best_d then best_d = vd end
+							if vst < best_st then best_st = vst end
+						else
+							if vd > best_d then best_d = vd end
+							if vst > best_st then best_st = vst end
+						end
+						s = s + 1
+					end
+				elseif mode ~= bt.RESOLVE_SAMPLE0 then
+					return bt.ERR_INVALID
+				end
+				dst_d[0] = best_d
+				dst_st[0] = best_st
+			else
+				return bt.ERR_UNSUPPORTED
+			end
+			x = x + 1
+		end
+		y = y + 1
+	end
+	return bt.OK
+end
+
+// ---- Counted Multi-Stream Vertex Fetch ----
+
+// Assembles one vertex from counted VertexStreams + VertexAttribs + host-resolved stream pointers.
+// `host_ptrs[b]` and `host_sizes[b]` are indexed by binding slot (0..7) or matched via `bindings[i].binding`.
+export struct FetchVertexParams
+	layout: *const bt.VertexLayout
+	bindings: *const bt.VertexBinding
+	host_ptrs: *const u64
+	host_sizes: *const u64
+	binding_count: u32
+	vertex_id: u32
+	instance_id: u32
+	out_cap_words: u32
+	out_words: *u32
+end
+
+export function fetch_multi_stream_vertex(p: *const FetchVertexParams): i32
+	if p == nil or p.layout == nil or p.out_words == nil then
+		return bt.ERR_INVALID
+	end
+	local lay: *const bt.VertexLayout = p.layout
+	local scnt: u32 = lay.stream_count
+	local acnt: u32 = lay.attrib_count
+	if scnt == 0 or acnt == 0 then
+		return bt.OK
+	end
+	if lay.streams_ptr == 0 or lay.attribs_ptr == 0 then
+		return bt.ERR_INVALID
+	end
+	local streams: *const bt.VertexStream = lay.streams_ptr as *const bt.VertexStream
+	local attribs: *const bt.VertexAttrib = lay.attribs_ptr as *const bt.VertexAttrib
+
+	// Zero output words up to out_cap_words
+	local z: u32 = 0
+	while z < p.out_cap_words do
+		p.out_words[z] = 0
+		z = z + 1
+	end
+
+	// Decode each attribute into out_words at sequential location-ordered 4-word (or packed) slots:
+	// Convention: attributes sorted/packed sequentially by attrib index into contiguous 32-bit words
+	// matching standard Vertex struct layout (e.g. loc0=F32X3 -> words[0..2], loc1=F32X3 -> words[3..5], etc.)
+	local out_w: u32 = 0
+	local ai: u32 = 0
+	while ai < acnt do
+		local attr: *const bt.VertexAttrib = &attribs[ai]
+		// Find matching stream
+		local si: u32 = 0
+		local found_s: u32 = 0
+		local stride: u32 = 0
+		local step_rate: u32 = 0
+		local divisor: u32 = 1
+		while si < scnt do
+			if streams[si].binding == attr.binding then
+				stride = streams[si].stride
+				step_rate = streams[si].step_rate
+				divisor = streams[si].divisor
+				if divisor == 0 then divisor = 1 end
+				found_s = 1
+				si = scnt
+			else
+				si = si + 1
+			end
+		end
+		if found_s == 0 then return bt.ERR_INVALID end
+
+		// Find matching runtime binding
+		local bi: u32 = 0
+		local found_b: u32 = 0
+		local base_ptr: u64 = 0
+		local base_size: u64 = 0
+		while bi < p.binding_count do
+			if p.bindings[bi].binding == attr.binding then
+				base_ptr = p.host_ptrs[bi]
+				base_size = p.host_sizes[bi]
+				if p.bindings[bi].stride ~= 0 then
+					stride = p.bindings[bi].stride
+				end
+				found_b = 1
+				bi = p.binding_count
+			else
+				bi = bi + 1
+			end
+		end
+		if found_b == 0 or base_ptr == 0 then return bt.ERR_INVALID end
+
+		local elem_idx: u64 = p.vertex_id as u64
+		if step_rate == bt.STEP_INSTANCE then
+			elem_idx = (p.instance_id / divisor) as u64
+		end
+		local byte_off: u64 = elem_idx * (stride as u64) + (attr.offset as u64)
+		local fmt: u32 = attr.format
+		local need_bytes: u64 = 4
+		local words_out: u32 = 1
+		if fmt == bt.VFMT_F32 or fmt == bt.VFMT_U32 or fmt == bt.VFMT_I32 then
+			need_bytes = 4
+			words_out = 1
+		elseif fmt == bt.VFMT_F32X2 then
+			need_bytes = 8
+			words_out = 2
+		elseif fmt == bt.VFMT_F32X3 then
+			need_bytes = 12
+			words_out = 3
+		elseif fmt == bt.VFMT_F32X4 then
+			need_bytes = 16
+			words_out = 4
+		elseif fmt == bt.VFMT_U8X4_NORM then
+			need_bytes = 4
+			words_out = 4
+		elseif fmt == bt.VFMT_F16X2 then
+			need_bytes = 4
+			words_out = 2
+		elseif fmt == bt.VFMT_F16X4 then
+			need_bytes = 8
+			words_out = 4
+		else
+			return bt.ERR_INVALID
+		end
+
+		if byte_off + need_bytes > base_size or byte_off + need_bytes < byte_off then
+			return bt.ERR_INVALID
+		end
+		if out_w + words_out > p.out_cap_words then
+			return bt.ERR_OVERFLOW
+		end
+
+		local src_u8: *const u8 = (base_ptr + byte_off) as *const u8
+		if fmt == bt.VFMT_F32 or fmt == bt.VFMT_U32 or fmt == bt.VFMT_I32 or fmt == bt.VFMT_F32X2 or fmt == bt.VFMT_F32X3 or fmt == bt.VFMT_F32X4 then
+			local src_u32: *const u32 = src_u8 as *const u32
+			local k: u32 = 0
+			while k < words_out do
+				p.out_words[out_w + k] = src_u32[k]
+				k = k + 1
+			end
+		elseif fmt == bt.VFMT_U8X4_NORM then
+			local dst_f: *f32 = (&p.out_words[out_w]) as *f32
+			dst_f[0] = (src_u8[0] as f32) / 255.0
+			dst_f[1] = (src_u8[1] as f32) / 255.0
+			dst_f[2] = (src_u8[2] as f32) / 255.0
+			dst_f[3] = (src_u8[3] as f32) / 255.0
+		elseif fmt == bt.VFMT_F16X2 or fmt == bt.VFMT_F16X4 then
+			local src_u16: *const u16 = src_u8 as *const u16
+			local dst_f: *f32 = (&p.out_words[out_w]) as *f32
+			local k: u32 = 0
+			while k < words_out do
+				dst_f[k] = _f16_to_f32(src_u16[k] as u32)
+				k = k + 1
+			end
+		end
+		out_w = out_w + words_out
+		ai = ai + 1
+	end
+	return bt.OK
+end
+
+// ---- Extended Per-Sample MSAA / Stencil / Depth-Bounds / Per-Target Blend Commit ----
+
+function _depth_cmp_f32(cmp: u32, z_new: f32, z_cur: f32): u32
+	if cmp == bt.CMP_AUTO or cmp == bt.CMP_LESS then
+		if z_new < z_cur then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_LEQUAL then
+		if z_new <= z_cur then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_GREATER then
+		if z_new > z_cur then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_GEQUAL then
+		if z_new >= z_cur then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_EQUAL then
+		if z_new == z_cur then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_NOTEQUAL then
+		if z_new ~= z_cur then return 1 end
+		return 0
+	end
+	if cmp == bt.CMP_ALWAYS then return 1 end
+	if cmp == bt.CMP_NEVER then return 0 end
+	if z_new < z_cur then return 1 end
+	return 0
+end
+
+export struct PixelCommitParams
+	// Triangle 28.4 fixed-point edge & depth data
+	tri_vx: [3]i32
+	tri_vy: [3]i32
+	tri_ea: [3]i32
+	tri_eb: [3]i32
+	tri_bias: [3]i32
+	tri_sz: [3]f32
+	tri_inv_a2: f32
+	tri_zbias: f32
+	px: u32
+	py: u32
+	is_front: u32
+	samples: u32
+	sample_mask: u32
+	alpha_to_cov: u32
+	// Fragment shader output (computed once per pixel, up to 4 MRTs * 4 f32)
+	fs_rgba: [16]f32
+	// Active color targets
+	color_count: u32
+	color_ptrs: [4]u64
+	color_pitches: [4]u32
+	color_slices: [4]u32
+	color_fmts: [4]u32
+	// Active depth/stencil target
+	depth_ptr: u64
+	depth_pitch: u32
+	depth_slice: u32
+	depth_fmt: u32
+	depth_cmp: u32
+	depth_write: u32
+	depth_clamp: u32
+	depth_bounds_en: u32
+	pass_flags: u32
+	dynamic_mask: u32
+	// Extended state pointers
+	stencil: *const bt.StencilState
+	blend_targets: *const bt.BlendTarget
+	blend_count: u32
+	blend_const_en: u32
+	dyn: *const bt.DynamicState
+end
+
+export function commit_pixel_samples(p: *const PixelCommitParams): u32
+	if p == nil then return 0 end
+	local samples: u32 = p.samples
+	if samples == 0 then samples = 1 end
+	local written: u32 = 0
+
+	// Alpha-to-coverage threshold
+	local a2c_cov: u32 = samples
+	if p.alpha_to_cov ~= 0 and p.color_count > 0 then
+		local a: f32 = _clamp01(p.fs_rgba[3])
+		local sc: f32 = a * (samples as f32) + 0.5
+		a2c_cov = sc as u32
+		if a2c_cov > samples then a2c_cov = samples end
+	end
+
+	local base_x_fp: i64 = (p.px as i64) * 16
+	local base_y_fp: i64 = (p.py as i64) * 16
+
+	local s: u32 = 0
+	while s < samples do
+		// Sample mask & alpha-to-coverage check
+		local keep: u32 = 1
+		if p.sample_mask ~= 0 then
+			if ((p.sample_mask >> s) & 1) == 0 then keep = 0 end
+		end
+		if keep ~= 0 and p.alpha_to_cov ~= 0 then
+			if s >= a2c_cov then keep = 0 end
+		end
+
+		if keep ~= 0 then
+			// Subpixel sample offset in 28.4 fixed-point (standard D3D/Vulkan sample positions)
+			local ox: i64 = 8
+			local oy: i64 = 8
+			if samples == 2 then
+				if s == 0 then
+					ox = 4
+					oy = 4
+				else
+					ox = 12
+					oy = 12
+				end
+			elseif samples == 4 then
+				if s == 0 then
+					ox = 6
+					oy = 2
+				elseif s == 1 then
+					ox = 14
+					oy = 6
+				elseif s == 2 then
+					ox = 2
+					oy = 10
+				else
+					ox = 10
+					oy = 14
+				end
+			end
+
+			local sx_fp: i64 = base_x_fp + ox
+			local sy_fp: i64 = base_y_fp + oy
+
+			// Exact 64-bit edge equations: e0 = ea0*(x - vx1) + eb0*(y - vy1) + bias0, etc.
+			local e0: i64 = (p.tri_ea[0] as i64) * (sx_fp - (p.tri_vx[1] as i64)) + (p.tri_eb[0] as i64) * (sy_fp - (p.tri_vy[1] as i64)) + (p.tri_bias[0] as i64)
+			local e1: i64 = (p.tri_ea[1] as i64) * (sx_fp - (p.tri_vx[2] as i64)) + (p.tri_eb[1] as i64) * (sy_fp - (p.tri_vy[2] as i64)) + (p.tri_bias[1] as i64)
+			local e2: i64 = (p.tri_ea[2] as i64) * (sx_fp - (p.tri_vx[0] as i64)) + (p.tri_eb[2] as i64) * (sy_fp - (p.tri_vy[0] as i64)) + (p.tri_bias[2] as i64)
+
+			if e0 >= 0 and e1 >= 0 and e2 >= 0 then
+				// Interpolate depth at this sample
+				local l1: f32 = ((e1 - (p.tri_bias[1] as i64)) as f32) * p.tri_inv_a2
+				local l2: f32 = ((e2 - (p.tri_bias[2] as i64)) as f32) * p.tri_inv_a2
+				local z: f32 = p.tri_sz[0] + l1 * p.tri_sz[1] + l2 * p.tri_sz[2] + p.tri_zbias
+				local z_ok: u32 = 1
+				if p.depth_clamp ~= 0 then
+					z = _clamp01(z)
+				else
+					if z < 0.0 or z > 1.0 then z_ok = 0 end
+				end
+
+				// Depth + Stencil test & update
+				if z_ok ~= 0 and p.depth_ptr ~= 0 then
+					local d_off: u64 = (s as u64) * (p.depth_slice as u64) + (p.py as u64) * (p.depth_pitch as u64)
+					local d_bpp: u64 = 4
+					if p.depth_fmt == bt.FMT_D32F_S8 then d_bpp = 8 end
+					local d_addr: u64 = p.depth_ptr + d_off + (p.px as u64) * d_bpp
+					local z_ptr: *f32 = d_addr as *f32
+					local z_cur: f32 = z_ptr[0]
+
+					// Optional depth-bounds test against existing stored depth
+					if p.depth_bounds_en ~= 0 and p.dyn ~= nil then
+						if z_cur < p.dyn.depth_bounds_min or z_cur > p.dyn.depth_bounds_max then
+							z_ok = 0
+						end
+					end
+
+					if z_ok ~= 0 then
+						local st_pass: u32 = 1
+						local st_en: u32 = 0
+						local st_cur: u32 = 0
+						local st_ptr: *u32 = (d_addr + 4) as *u32
+						local face: *const bt.StencilFace = nil
+						local ref_val: u32 = 0
+						if p.depth_fmt == bt.FMT_D32F_S8 and p.stencil ~= nil and p.stencil.enable ~= 0 then
+							st_en = 1
+							st_cur = st_ptr[0] & 0xFF
+							if p.is_front ~= 0 then
+								face = &p.stencil.front
+								ref_val = p.stencil.ref_front
+								if (p.dynamic_mask & bt.DYN_STENCIL_REF) ~= 0 and p.dyn ~= nil then
+									ref_val = p.dyn.stencil_ref_front
+								end
+							else
+								face = &p.stencil.back
+								ref_val = p.stencil.ref_back
+								if (p.dynamic_mask & bt.DYN_STENCIL_REF) ~= 0 and p.dyn ~= nil then
+									ref_val = p.dyn.stencil_ref_back
+								end
+							end
+							local cmp_m: u32 = face.compare_mask
+							if cmp_m == 0 and (p.stencil.flags & 1) == 0 then cmp_m = 0xFF end
+							local cmp_op: u32 = face.compare_op
+							if cmp_op == 0 then cmp_op = bt.CMP_ALWAYS end
+							st_pass = stencil_test(cmp_op, ref_val, st_cur, cmp_m)
+						end
+
+						if st_pass == 0 then
+							// Stencil fail -> apply fail_op if writable
+							if st_en ~= 0 and (p.pass_flags & bt.PASS_FLG_STENCIL_READ_ONLY) == 0 then
+								local wm: u32 = face.write_mask
+								if wm == 0 and (p.stencil.flags & 1) == 0 then wm = 0xFF end
+								st_ptr[0] = stencil_apply_op(face.fail_op, st_cur, ref_val, wm)
+							end
+							z_ok = 0
+						else
+							// Depth test
+							local d_pass: u32 = _depth_cmp_f32(p.depth_cmp, z, z_cur)
+							if d_pass == 0 then
+								if st_en ~= 0 and (p.pass_flags & bt.PASS_FLG_STENCIL_READ_ONLY) == 0 then
+									local wm: u32 = face.write_mask
+									if wm == 0 and (p.stencil.flags & 1) == 0 then wm = 0xFF end
+									st_ptr[0] = stencil_apply_op(face.depth_fail_op, st_cur, ref_val, wm)
+								end
+								z_ok = 0
+							else
+								// Both stencil & depth passed!
+								if st_en ~= 0 and (p.pass_flags & bt.PASS_FLG_STENCIL_READ_ONLY) == 0 then
+									local wm: u32 = face.write_mask
+									if wm == 0 and (p.stencil.flags & 1) == 0 then wm = 0xFF end
+									st_ptr[0] = stencil_apply_op(face.pass_op, st_cur, ref_val, wm)
+								end
+								if p.depth_write ~= 0 and (p.pass_flags & bt.PASS_FLG_DEPTH_READ_ONLY) == 0 then
+									z_ptr[0] = z
+								end
+							end
+						end
+					end
+				end
+
+				// Write color MRTs for this sample
+				if z_ok ~= 0 then
+					written = written + 1
+					local m: u32 = 0
+					while m < p.color_count do
+						local cptr: u64 = p.color_ptrs[m]
+						if cptr ~= 0 then
+							local cfmt: u32 = p.color_fmts[m]
+							local c_off: u64 = (s as u64) * (p.color_slices[m] as u64) + (p.py as u64) * (p.color_pitches[m] as u64)
+							local btgt: *const bt.BlendTarget = nil
+							if p.blend_targets ~= nil and p.blend_count > 0 then
+								if m < p.blend_count then
+									btgt = &p.blend_targets[m]
+								else
+									btgt = &p.blend_targets[0]
+								end
+							end
+							local cconst: *const f32 = nil
+							if p.dyn ~= nil then cconst = &p.dyn.blend_const[0] end
+
+							local src_c: [4]f32
+							src_c[0] = p.fs_rgba[m * 4 + 0]
+							src_c[1] = p.fs_rgba[m * 4 + 1]
+							src_c[2] = p.fs_rgba[m * 4 + 2]
+							src_c[3] = p.fs_rgba[m * 4 + 3]
+
+							if cfmt == bt.FMT_RGBA8 or cfmt == bt.FMT_BGRA8 or cfmt == bt.FMT_RGBA8_SRGB then
+								local dp: *u32 = (cptr + c_off + (p.px as u64) * 4) as *u32
+								local dpx: u32 = dp[0]
+								local dst_c: [4]f32
+								if cfmt == bt.FMT_BGRA8 then
+									dst_c[0] = (((dpx >> 16) & 0xFF) as f32) / 255.0
+									dst_c[1] = (((dpx >> 8) & 0xFF) as f32) / 255.0
+									dst_c[2] = ((dpx & 0xFF) as f32) / 255.0
+									dst_c[3] = (((dpx >> 24) & 0xFF) as f32) / 255.0
+								elseif cfmt == bt.FMT_RGBA8_SRGB then
+									dst_c[0] = _srgb_to_linear(dpx & 0xFF)
+									dst_c[1] = _srgb_to_linear((dpx >> 8) & 0xFF)
+									dst_c[2] = _srgb_to_linear((dpx >> 16) & 0xFF)
+									dst_c[3] = (((dpx >> 24) & 0xFF) as f32) / 255.0
+								else
+									dst_c[0] = ((dpx & 0xFF) as f32) / 255.0
+									dst_c[1] = (((dpx >> 8) & 0xFF) as f32) / 255.0
+									dst_c[2] = (((dpx >> 16) & 0xFF) as f32) / 255.0
+									dst_c[3] = (((dpx >> 24) & 0xFF) as f32) / 255.0
+								end
+								local out_c: [4]f32
+								blend_rgba_f32(&src_c[0], &dst_c[0], btgt, cconst, &out_c[0])
+								if cfmt == bt.FMT_BGRA8 then
+									dp[0] = _u8_from_f32(out_c[2]) | (_u8_from_f32(out_c[1]) << 8) | (_u8_from_f32(out_c[0]) << 16) | (_u8_from_f32(out_c[3]) << 24)
+								elseif cfmt == bt.FMT_RGBA8_SRGB then
+									dp[0] = _linear_to_srgb(out_c[0]) | (_linear_to_srgb(out_c[1]) << 8) | (_linear_to_srgb(out_c[2]) << 16) | (_u8_from_f32(out_c[3]) << 24)
+								else
+									dp[0] = _u8_from_f32(out_c[0]) | (_u8_from_f32(out_c[1]) << 8) | (_u8_from_f32(out_c[2]) << 16) | (_u8_from_f32(out_c[3]) << 24)
+								end
+							elseif cfmt == bt.FMT_RGBA32F then
+								local df: *f32 = (cptr + c_off + (p.px as u64) * 16) as *f32
+								local out_c: [4]f32
+								blend_rgba_f32(&src_c[0], df, btgt, cconst, &out_c[0])
+								df[0] = out_c[0]
+								df[1] = out_c[1]
+								df[2] = out_c[2]
+								df[3] = out_c[3]
+							elseif cfmt == bt.FMT_RGBA16F then
+								local dh: *u16 = (cptr + c_off + (p.px as u64) * 8) as *u16
+								local dst_c: [4]f32
+								dst_c[0] = _f16_to_f32(dh[0] as u32)
+								dst_c[1] = _f16_to_f32(dh[1] as u32)
+								dst_c[2] = _f16_to_f32(dh[2] as u32)
+								dst_c[3] = _f16_to_f32(dh[3] as u32)
+								local out_c: [4]f32
+								blend_rgba_f32(&src_c[0], &dst_c[0], btgt, cconst, &out_c[0])
+								dh[0] = _f32_to_f16(out_c[0]) as u16
+								dh[1] = _f32_to_f16(out_c[1]) as u16
+								dh[2] = _f32_to_f16(out_c[2]) as u16
+								dh[3] = _f32_to_f16(out_c[3]) as u16
+							elseif cfmt == bt.FMT_R32U then
+								local du: *u32 = (cptr + c_off + (p.px as u64) * 4) as *u32
+								local sp_u: *const u32 = (&src_c[0]) as *const u32
+								du[0] = sp_u[0]
+							end
+						end
+						m = m + 1
+					end
+				end
+			end
+		end
+		s = s + 1
+	end
+	return written
+end
+
+// ---- Partial-Rect & Multi-Sample Clear Helpers (Color + Independent Depth/Stencil) ----
+
+export struct ClearColorParams
+	ptr: *u8
+	pitch: u32
+	slice_pitch: u32
+	samples: u32
+	format: u32
+	x0: u32
+	y0: u32
+	x1: u32
+	y1: u32
+	r: f32
+	g: f32
+	b: f32
+	a: f32
+end
+
+export function clear_color_rect(p: *const ClearColorParams)
+	if p == nil or p.ptr == nil then return end
+	local samples: u32 = p.samples
+	if samples == 0 then samples = 1 end
+	local fmt: u32 = p.format
+	local pitch: u64 = p.pitch as u64
+	local slice: u64 = p.slice_pitch as u64
+
+	local px32: u32 = 0
+	if fmt == bt.FMT_RGBA8 then
+		px32 = _u8_from_f32(p.r) | (_u8_from_f32(p.g) << 8) | (_u8_from_f32(p.b) << 16) | (_u8_from_f32(p.a) << 24)
+	elseif fmt == bt.FMT_BGRA8 then
+		px32 = _u8_from_f32(p.b) | (_u8_from_f32(p.g) << 8) | (_u8_from_f32(p.r) << 16) | (_u8_from_f32(p.a) << 24)
+	elseif fmt == bt.FMT_RGBA8_SRGB then
+		px32 = _linear_to_srgb(p.r) | (_linear_to_srgb(p.g) << 8) | (_linear_to_srgb(p.b) << 16) | (_u8_from_f32(p.a) << 24)
+	elseif fmt == bt.FMT_R32U then
+		local rp: *const u32 = (&p.r) as *const u32
+		px32 = rp[0]
+	end
+
+	local h0: u16 = 0
+	local h1: u16 = 0
+	local h2: u16 = 0
+	local h3: u16 = 0
+	if fmt == bt.FMT_RGBA16F then
+		h0 = _f32_to_f16(p.r) as u16
+		h1 = _f32_to_f16(p.g) as u16
+		h2 = _f32_to_f16(p.b) as u16
+		h3 = _f32_to_f16(p.a) as u16
+	end
+
+	local s: u32 = 0
+	while s < samples do
+		local sbase: u64 = (p.ptr as u64) + (s as u64) * slice
+		local y: u32 = p.y0
+		while y < p.y1 do
+			local rbase: u64 = sbase + (y as u64) * pitch
+			local x: u32 = p.x0
+			if fmt == bt.FMT_RGBA32F then
+				while x < p.x1 do
+					local df: *f32 = (rbase + (x as u64) * 16) as *f32
+					df[0] = p.r
+					df[1] = p.g
+					df[2] = p.b
+					df[3] = p.a
+					x = x + 1
+				end
+			elseif fmt == bt.FMT_RGBA16F then
+				while x < p.x1 do
+					local dh: *u16 = (rbase + (x as u64) * 8) as *u16
+					dh[0] = h0
+					dh[1] = h1
+					dh[2] = h2
+					dh[3] = h3
+					x = x + 1
+				end
+			else
+				while x < p.x1 do
+					local dp: *u32 = (rbase + (x as u64) * 4) as *u32
+					dp[0] = px32
+					x = x + 1
+				end
+			end
+			y = y + 1
+		end
+		s = s + 1
+	end
+end
+
+export struct ClearDepthStencilParams
+	ptr: *u8
+	pitch: u32
+	slice_pitch: u32
+	samples: u32
+	format: u32
+	x0: u32
+	y0: u32
+	x1: u32
+	y1: u32
+	clear_depth_en: u32
+	clear_stencil_en: u32
+	clear_depth: f32
+	clear_stencil: u32
+end
+
+export function clear_ds_rect(p: *const ClearDepthStencilParams)
+	if p == nil or p.ptr == nil then return end
+	if p.clear_depth_en == 0 and p.clear_stencil_en == 0 then return end
+	local samples: u32 = p.samples
+	if samples == 0 then samples = 1 end
+	local pitch: u64 = p.pitch as u64
+	local slice: u64 = p.slice_pitch as u64
+	local st_val: u32 = p.clear_stencil & 0xFF
+
+	local s: u32 = 0
+	while s < samples do
+		local sbase: u64 = (p.ptr as u64) + (s as u64) * slice
+		local y: u32 = p.y0
+		while y < p.y1 do
+			local rbase: u64 = sbase + (y as u64) * pitch
+			local x: u32 = p.x0
+			if p.format == bt.FMT_D32F_S8 then
+				while x < p.x1 do
+					local addr: u64 = rbase + (x as u64) * 8
+					if p.clear_depth_en ~= 0 then
+						local df: *f32 = addr as *f32
+						df[0] = p.clear_depth
+					end
+					if p.clear_stencil_en ~= 0 then
+						local ds: *u32 = (addr + 4) as *u32
+						ds[0] = st_val
+					end
+					x = x + 1
+				end
+			else
+				if p.clear_depth_en ~= 0 then
+					while x < p.x1 do
+						local df: *f32 = (rbase + (x as u64) * 4) as *f32
+						df[0] = p.clear_depth
+						x = x + 1
+					end
+				end
+			end
+			y = y + 1
+		end
+		s = s + 1
+	end
+end
+
+// Returns 1 if any sample 0..samples-1 of (p.px, p.py) lies inside the triangle, else 0.
+export function pixel_has_coverage(p: *const PixelCommitParams): u32
+	if p == nil then return 0 end
+	local samples: u32 = p.samples
+	if samples == 0 then samples = 1 end
+	local base_x_fp: i64 = (p.px as i64) * 16
+	local base_y_fp: i64 = (p.py as i64) * 16
+	local s: u32 = 0
+	while s < samples do
+		local ox: i64 = 8
+		local oy: i64 = 8
+		if samples == 2 then
+			if s == 0 then
+				ox = 4
+				oy = 4
+			else
+				ox = 12
+				oy = 12
+			end
+		elseif samples == 4 then
+			if s == 0 then
+				ox = 6
+				oy = 2
+			elseif s == 1 then
+				ox = 14
+				oy = 6
+			elseif s == 2 then
+				ox = 2
+				oy = 10
+			else
+				ox = 10
+				oy = 14
+			end
+		end
+		local sx_fp: i64 = base_x_fp + ox
+		local sy_fp: i64 = base_y_fp + oy
+		local e0: i64 = (p.tri_ea[0] as i64) * (sx_fp - (p.tri_vx[1] as i64)) + (p.tri_eb[0] as i64) * (sy_fp - (p.tri_vy[1] as i64)) + (p.tri_bias[0] as i64)
+		local e1: i64 = (p.tri_ea[1] as i64) * (sx_fp - (p.tri_vx[2] as i64)) + (p.tri_eb[1] as i64) * (sy_fp - (p.tri_vy[2] as i64)) + (p.tri_bias[1] as i64)
+		local e2: i64 = (p.tri_ea[2] as i64) * (sx_fp - (p.tri_vx[0] as i64)) + (p.tri_eb[2] as i64) * (sy_fp - (p.tri_vy[0] as i64)) + (p.tri_bias[2] as i64)
+		if e0 >= 0 and e1 >= 0 and e2 >= 0 then
+			return 1
+		end
+		s = s + 1
+	end
+	return 0
+end
+
+// Perspective-correct varying interpolation at pixel center (p.px + 0.5, p.py + 0.5) into 4 lanes of bary_vals.
+export function interp_pixel_varyings(p: *const PixelCommitParams, inv_w: *const f32, vattr: *const f32, bary_vals: *u8, ww_bytes: u32)
+	if p == nil or inv_w == nil or vattr == nil or bary_vals == nil then return end
+	local sx_fp: i64 = (p.px as i64) * 16 + 8
+	local sy_fp: i64 = (p.py as i64) * 16 + 8
+	local e1: i64 = (p.tri_ea[1] as i64) * (sx_fp - (p.tri_vx[2] as i64)) + (p.tri_eb[1] as i64) * (sy_fp - (p.tri_vy[2] as i64))
+	local e2: i64 = (p.tri_ea[2] as i64) * (sx_fp - (p.tri_vx[0] as i64)) + (p.tri_eb[2] as i64) * (sy_fp - (p.tri_vy[0] as i64))
+	local l1: f32 = (e1 as f32) * p.tri_inv_a2
+	local l2: f32 = (e2 as f32) * p.tri_inv_a2
+	local l0: f32 = 1.0 - l1 - l2
+	local iw0: f32 = inv_w[0]
+	local iw1: f32 = iw0 + inv_w[1]
+	local iw2: f32 = iw0 + inv_w[2]
+	local pw0: f32 = l0 * iw0
+	local pw1: f32 = l1 * iw1
+	local pw2: f32 = l2 * iw2
+	local denom: f32 = pw0 + pw1 + pw2
+	local inv_d: f32 = 1.0
+	if denom > 1e-20 or denom < -1e-20 then
+		inv_d = 1.0 / denom
+	end
+	local b0: f32 = pw0 * inv_d
+	local b1: f32 = pw1 * inv_d
+	local b2: f32 = pw2 * inv_d
+	local slot: u32 = 0
+	while slot < 16 do
+		local v0: f32 = vattr[slot * 3 + 0]
+		local v1: f32 = vattr[slot * 3 + 1]
+		local v2: f32 = vattr[slot * 3 + 2]
+		local val: f32 = b0 * v0 + b1 * v1 + b2 * v2
+		local dst: *f32 = ((bary_vals as u64) + (slot as u64) * (ww_bytes as u64)) as *f32
+		dst[0] = val
+		dst[1] = val
+		dst[2] = val
+		dst[3] = val
+		slot = slot + 1
+	end
+end
+
+// Computes unpacked stride in 32-bit words for a VertexLayout.
+export function layout_unpacked_words(layout: *const bt.VertexLayout): u32
+	if layout == nil or layout.attribs_ptr == 0 then return 0 end
+	local attribs: *const bt.VertexAttrib = layout.attribs_ptr as *const bt.VertexAttrib
+	local total: u32 = 0
+	local i: u32 = 0
+	while i < layout.attrib_count do
+		local fmt: u32 = attribs[i].format
+		if fmt == bt.VFMT_F32 or fmt == bt.VFMT_U32 or fmt == bt.VFMT_I32 then
+			total = total + 1
+		elseif fmt == bt.VFMT_F32X2 or fmt == bt.VFMT_F16X2 then
+			total = total + 2
+		elseif fmt == bt.VFMT_F32X3 then
+			total = total + 3
+		elseif fmt == bt.VFMT_F32X4 or fmt == bt.VFMT_U8X4_NORM or fmt == bt.VFMT_F16X4 then
+			total = total + 4
+		else
+			return 0
+		end
+		i = i + 1
+	end
+	return total
+end
+
+// Materializes a multi-stream (and optional indexed + primitive-restart) draw into a flat contiguous vertex buffer.
+export struct MaterializeDrawParams
+	layout: *const bt.VertexLayout
+	bindings: *const bt.VertexBinding
+	host_ptrs: *const u64
+	host_sizes: *const u64
+	binding_count: u32
+	topology: u32
+	idx_type: u32
+	prim_restart: u32
+	restart_index: u32
+	ib_host: u64
+	ib_rem: u64
+	count: u32
+	instances: u32
+	first_vertex: u32
+	vertex_offset: i32
+	first_instance: u32
+	stride_words: u32
+	out_buf: *u32
+	out_max_verts: u32
+	out_verts: u32
+end
+
+function _read_index(ib_host: u64, ib_rem: u64, idx_type: u32, pos: u32, ok: *u32): u32
+	if idx_type == bt.IDX_U32 then
+		local off: u64 = (pos as u64) * 4
+		if off + 4 > ib_rem then
+			ok[0] = 0
+			return 0
+		end
+		ok[0] = 1
+		local p: *const u32 = (ib_host + off) as *const u32
+		return p[0]
+	else
+		local off: u64 = (pos as u64) * 2
+		if off + 2 > ib_rem then
+			ok[0] = 0
+			return 0
+		end
+		ok[0] = 1
+		local p: *const u16 = (ib_host + off) as *const u16
+		return p[0] as u32
+	end
+end
+
+export function materialize_multi_stream(p: *MaterializeDrawParams): i32
+	if p == nil or p.layout == nil or p.out_buf == nil then return bt.ERR_INVALID end
+	local sw: u32 = p.stride_words
+	if sw == 0 then return bt.ERR_INVALID end
+	local ridx: u32 = p.restart_index
+	if ridx == 0 then
+		if p.idx_type == bt.IDX_U32 then ridx = 0xFFFFFFFF else ridx = 0xFFFF end
+	end
+	local emitted: u32 = 0
+	local fvp: FetchVertexParams
+	fvp.layout = p.layout
+	fvp.bindings = p.bindings
+	fvp.host_ptrs = p.host_ptrs
+	fvp.host_sizes = p.host_sizes
+	fvp.binding_count = p.binding_count
+	fvp.out_cap_words = sw
+
+	local inst: u32 = 0
+	while inst < p.instances do
+		local cur_inst: u32 = p.first_instance + inst
+		fvp.instance_id = cur_inst
+
+		if p.topology == 1 then
+			local run: u32 = 0
+			local v0: u32 = 0
+			local v1: u32 = 0
+			local k: u32 = 0
+			while k < p.count do
+				local raw_idx: u32 = p.first_vertex + k
+				local is_restart: u32 = 0
+				if p.ib_host ~= 0 and p.idx_type ~= 0 then
+					local ok: u32 = 0
+					raw_idx = _read_index(p.ib_host, p.ib_rem, p.idx_type, k, &ok)
+					if ok == 0 then return bt.ERR_INVALID end
+					if p.prim_restart ~= 0 and raw_idx == ridx then
+						is_restart = 1
+					else
+						raw_idx = ((raw_idx as i32) + p.vertex_offset) as u32
+					end
+				end
+				if is_restart ~= 0 then
+					run = 0
+				else
+					if run == 0 then
+						v0 = raw_idx
+						run = 1
+					elseif run == 1 then
+						v1 = raw_idx
+						run = 2
+					else
+						if emitted + 3 > p.out_max_verts then return bt.ERR_OVERFLOW end
+						local a: u32 = v0
+						local b: u32 = v1
+						local c: u32 = raw_idx
+						if (run & 1) ~= 0 then
+							a = v1
+							b = v0
+						end
+						fvp.vertex_id = a
+						fvp.out_words = &p.out_buf[emitted * sw]
+						local rc: i32 = fetch_multi_stream_vertex(&fvp)
+						if rc ~= bt.OK then return rc end
+						fvp.vertex_id = b
+						fvp.out_words = &p.out_buf[(emitted + 1) * sw]
+						rc = fetch_multi_stream_vertex(&fvp)
+						if rc ~= bt.OK then return rc end
+						fvp.vertex_id = c
+						fvp.out_words = &p.out_buf[(emitted + 2) * sw]
+						rc = fetch_multi_stream_vertex(&fvp)
+						if rc ~= bt.OK then return rc end
+						emitted = emitted + 3
+						v0 = v1
+						v1 = raw_idx
+						run = run + 1
+					end
+				end
+				k = k + 1
+			end
+		else
+			local step: u32 = 3
+			if p.topology == 3 then step = 1 elseif p.topology == 2 then step = 2 end
+			local k: u32 = 0
+			while k + step <= p.count do
+				local ids: [3]u32
+				local skip: u32 = 0
+				local j: u32 = 0
+				while j < step do
+					local raw_idx: u32 = p.first_vertex + k + j
+					if p.ib_host ~= 0 and p.idx_type ~= 0 then
+						local ok: u32 = 0
+						raw_idx = _read_index(p.ib_host, p.ib_rem, p.idx_type, k + j, &ok)
+						if ok == 0 then return bt.ERR_INVALID end
+						if p.prim_restart ~= 0 and raw_idx == ridx then
+							skip = 1
+						else
+							raw_idx = ((raw_idx as i32) + p.vertex_offset) as u32
+						end
+					end
+					ids[j] = raw_idx
+					j = j + 1
+				end
+				if skip == 0 then
+					if emitted + step > p.out_max_verts then return bt.ERR_OVERFLOW end
+					local j2: u32 = 0
+					while j2 < step do
+						fvp.vertex_id = ids[j2]
+						fvp.out_words = &p.out_buf[(emitted + j2) * sw]
+						local rc: i32 = fetch_multi_stream_vertex(&fvp)
+						if rc ~= bt.OK then return rc end
+						j2 = j2 + 1
+					end
+					emitted = emitted + step
+				end
+				k = k + step
+			end
+		end
+		inst = inst + 1
+	end
+	p.out_verts = emitted
+	return bt.OK
+end
+end

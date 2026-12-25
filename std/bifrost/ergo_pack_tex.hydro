@@ -664,7 +664,8 @@ export function tex_load_memory(desc: *const TexUploadDesc): i32
 		filter     = alloc_flt,
 		wrap       = wrap_mode,
 		slab       = 0,
-		arena      = 0
+		arena      = 0,
+		..0
 	}
 	rc = bf.new_texture(desc.dev, &td, desc.out_tex)
 	if rc ~= bt.OK then

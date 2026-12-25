@@ -403,8 +403,8 @@ contract _blend_hash
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-// hydro: function gfx_state_hash(desc: *const bt.GfxDesc): u64
-contract gfx_state_hash
+// hydro: function state_hash(desc: *const bt.GfxDesc): u64
+contract state_hash
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
@@ -3999,16 +3999,16 @@ _blend_hash:
 		ret
 	end
 
-// @hydro-local gfx_state_hash desc const*bt.GfxDesc gfx_state.hydro 406 1 1 0 8 7
-// @hydro-local gfx_state_hash h u64 gfx_state.hydro 408 1 0 0 8 6
-// @hydro-local gfx_state_hash i u64 gfx_state.hydro 410 1 2 0 8 4
-// @hydro-local gfx_state_hash ex const*bt.GfxStateEx gfx_state.hydro 424 1 1 0 8 6
-// @hydro-local gfx_state_hash stencil const*bt.StencilState gfx_state.hydro 431 1 2 0 8 6
-// @hydro-local gfx_state_hash raster const*bt.RasterState gfx_state.hydro 443 1 2 0 8 6
-// @hydro-local gfx_state_hash ms const*bt.MultisampleState gfx_state.hydro 457 1 2 0 8 6
+// @hydro-local state_hash desc const*bt.GfxDesc gfx_state.hydro 406 1 1 0 8 7
+// @hydro-local state_hash h u64 gfx_state.hydro 408 1 0 0 8 6
+// @hydro-local state_hash i u64 gfx_state.hydro 410 1 2 0 8 4
+// @hydro-local state_hash ex const*bt.GfxStateEx gfx_state.hydro 424 1 1 0 8 6
+// @hydro-local state_hash stencil const*bt.StencilState gfx_state.hydro 431 1 2 0 8 6
+// @hydro-local state_hash raster const*bt.RasterState gfx_state.hydro 443 1 2 0 8 6
+// @hydro-local state_hash ms const*bt.MultisampleState gfx_state.hydro 457 1 2 0 8 6
 // @loc gfx_state.hydro:406
 align 4
-gfx_state_hash: // advise:ignore prefix-stutter
+state_hash:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
@@ -4510,11 +4510,11 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
-// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=40428614fc66251b5fa73702041f4b6af2c9e78b1f66b0d9617c3739ac624ca8
+// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=a8d3f5e946dbcce6aa73e168df81937ad495fee50e8e96b9f4820ef34888f4a4
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=e5c3fb9e7c656c8bea5cb9892d8ab2ef7511a49028a58fb090d2295d98f06506
 // @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=db70746bf560c3f2c0854e3d93c8b9dc365b6d6239d91e8cac478afde94da4d7
-// @hydro-input kind=hydro path=std/bifrost/gfx_state.hydro ver=1.0.0 blake3=4276d0b8dd520f2e2bf2b502107fc546f9421fd611dbf0bd425bcec276f34df1
+// @hydro-input kind=hydro path=std/bifrost/gfx_state.hydro ver=1.0.0 blake3=fc7a41dba6b7c7e686275bc5c20a31e1c1e4cfbc7565e64d03056165e0be5069
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=00ef5c2b2a0ea5ac675bccc706d8bee27653eef39b2e64322aff6d877baeb8a1
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=058f5d210ecccd361876fec093337f85d2c3f30fc6c23cff1ee0de1c5c98d96b
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=a1193b18ebedbd2411d1a7903f943f0e4c0a5030e5636724edbad3d931828df8
 // @hydro-input kind=asm path=std/hash/fnv.asm ver=1.0.0 blake3=08cd8d2a19e001ea22696361ee13d5e587e3802a1f2c8c03a58739f60a58622d
 // @hydro-provenance-end

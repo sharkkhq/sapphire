@@ -2137,7 +2137,8 @@ export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 		filter     = flt,
 		wrap       = desc.wrap & 1,
 		slab       = 0,
-		arena      = 0
+		arena      = 0,
+		..0
 	}
 	local rc = bf.new_texture(desc.dev, &td, desc.out_tex)
 	if rc ~= STATUS_OK then return rc end
@@ -2244,7 +2245,8 @@ export function tex_create_premipped(desc: *const PremippedTextureDesc): i32
 		filter     = flt,
 		wrap       = desc.wrap & 1,
 		slab       = 0,
-		arena      = 0
+		arena      = 0,
+		..0
 	}
 	local rc = bf.new_texture(desc.dev, &td, desc.out_tex)
 	if rc ~= STATUS_OK then return rc end
