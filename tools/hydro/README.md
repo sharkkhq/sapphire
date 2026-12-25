@@ -57,9 +57,10 @@ Writers lock the build directory and publish each file by sibling rename, with t
 
 ```sh
 ./hydro build app/main.hydro -o app-cli
+./hydro build app/main.hydro --entry tool_main -t sysv_x64 -o tool
 ```
 
-Declare a single entry in the root source, for example:
+By default `build` selects `main` in the root source. Use `--entry NAME` to select another exported function with the same signature:
 
 ```hydro
 region text
@@ -69,9 +70,11 @@ region text
 end
 ```
 
+The name must be public in the root module, either declared there or explicitly re-exported (for example, `export from "tools" { tool_main }`). An ordinary import does not expose its functions. Switching entries reuses the same compiled modules and regenerates `host.asm` without a forwarding function.
+
 `sysv_x64` and `aapcs64` use `std/host_exe.asm`. The argument and environment arrays are NUL-terminated vectors of pointers into process startup storage, valid for the program's lifetime. `argc` includes the executable name. Linux reports the low eight bits of the returned status to the parent. No C runtime or system linker is needed.
 
-On Linux, `build` defaults to the compiler's native ABI. Use `-t sysv_x64` or `-t aapcs64` to cross-compile. The driver keeps `host.asm`, `main.asm` and library artifacts in the graph cache (use `--out-dir app-cli.hydro-build` for the previous layout). The root uses `link app.main as image`, emits code and constants before page-aligned writable data, then places zero-filled BSS. Hydro invokes `sapphire` next to the compiler or `./sapphire`, forwarding the selected target, standard library and optional `--prune`. Graph cache options work as for `compile --graph`; Sapphire always assembles the final image. Custom startup and layouts still use `compile` and a handwritten root.
+On Linux, `build` defaults to the compiler's native ABI. Use `-t sysv_x64` or `-t aapcs64` to cross-compile. The driver keeps `host.asm`, `main.asm` and library artifacts in the graph cache (use `--out-dir app-cli.hydro-build` for the previous layout). The root uses the selected export for both `host.start_main` and `link app.NAME as image` (including `--prune` and `--link-report FILE`), emits code and constants before page-aligned writable data, then places zero-filled BSS. Hydro invokes `sapphire` next to the compiler or `./sapphire`, forwarding the selected target, standard library and optional `--prune`. Graph cache options work as for `compile --graph`; Sapphire always assembles the final image. Custom startup and layouts still use `compile` and a handwritten root.
 
 ## Layout
 
