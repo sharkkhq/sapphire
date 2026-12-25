@@ -3537,13 +3537,13 @@ if_abi linux
 
 	// Immutable GFX10 encodings indexed only after portable enum validation.
 	_blend_factors:
-		byte 0, 1, 2, 3, 8, 9, 4, 5, 6, 7, 13, 14, 19, 20
+		byte 0, 1, 2, 3, 8, 9, 4, 5, 6, 7, 13, 14, 15, 16
 	_blend_ops:
 		byte 0, 1, 4, 2, 3
 	_stencil_ops:
 		byte 0, 1, 3, 5, 6, 7, 8, 9
 	_stencil_compare:
-		byte 7, 1, 3, 4, 6, 2, 7, 0
+		byte 7, 1, 3, 4, 6, 2, 7, 0, 5
 		align 4
 	_gfx_state:
 		do
@@ -4021,6 +4021,8 @@ if_abi linux
 						t0 = ag3d.FRAG_ALWAYS
 					when bt.Compare.NEVER then
 						t0 = ag3d.FRAG_NEVER
+					when bt.Compare.NOTEQUAL then
+						t0 = 5
 				end
 				mem8[ap + AmdPipe.depth_cmp] = t0
 

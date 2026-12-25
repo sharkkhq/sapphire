@@ -823,6 +823,8 @@ export struct PixelCommitParams
 	blend_targets: *const bt.BlendTarget
 	blend_count: u32
 	blend_const_en: u32
+	blend_const: [4]f32
+	ww_bytes: u32
 	dyn: *const bt.DynamicState
 end
 
@@ -999,8 +1001,10 @@ export function commit_pixel_samples(p: *const PixelCommitParams): u32
 									btgt = &p.blend_targets[0]
 								end
 							end
-							local cconst: *const f32 = nil
-							if p.dyn ~= nil then cconst = &p.dyn.blend_const[0] end
+							local cconst: *const f32 = &p.blend_const[0]
+							if (p.dynamic_mask & bt.DYN_BLEND_CONST) ~= 0 and p.dyn ~= nil then
+								cconst = &p.dyn.blend_const[0]
+							end
 
 							local src_c: [4]f32
 							src_c[0] = p.fs_rgba[m * 4 + 0]
@@ -1148,7 +1152,7 @@ export function clear_color_rect(p: *const ClearColorParams)
 					dh[3] = h3
 					x = x + 1
 				end
-			else
+			elseif fmt == bt.FMT_RGBA8 or fmt == bt.FMT_BGRA8 or fmt == bt.FMT_RGBA8_SRGB or fmt == bt.FMT_R32U then
 				while x < p.x1 do
 					local dp: *u32 = (rbase + (x as u64) * 4) as *u32
 					dp[0] = px32
@@ -1268,9 +1272,10 @@ export function pixel_has_coverage(p: *const PixelCommitParams): u32
 	return 0
 end
 
-// Perspective-correct varying interpolation at pixel center (p.px + 0.5, p.py + 0.5) into 4 lanes of bary_vals.
-export function interp_pixel_varyings(p: *const PixelCommitParams, inv_w: *const f32, vattr: *const f32, bary_vals: *u8, ww_bytes: u32)
+// Perspective-correct varying interpolation at pixel center (p.px + 0.5, p.py + 0.5) into 4 lanes of bary_vals (4 GP args across all 6 ABIs).
+export function interp_pixel_varyings(p: *const PixelCommitParams, inv_w: *const f32, vattr: *const f32, bary_vals: *u8)
 	if p == nil or inv_w == nil or vattr == nil or bary_vals == nil then return end
+	local ww_bytes: u32 = p.ww_bytes
 	local sx_fp: i64 = (p.px as i64) * 16 + 8
 	local sy_fp: i64 = (p.py as i64) * 16 + 8
 	local e1: i64 = (p.tri_ea[1] as i64) * (sx_fp - (p.tri_vx[2] as i64)) + (p.tri_eb[1] as i64) * (sy_fp - (p.tri_vy[2] as i64))
@@ -1289,15 +1294,13 @@ export function interp_pixel_varyings(p: *const PixelCommitParams, inv_w: *const
 	if denom > 1e-20 or denom < -1e-20 then
 		inv_d = 1.0 / denom
 	end
-	local b0: f32 = pw0 * inv_d
-	local b1: f32 = pw1 * inv_d
-	local b2: f32 = pw2 * inv_d
 	local slot: u32 = 0
 	while slot < 16 do
 		local v0: f32 = vattr[slot * 3 + 0]
 		local v1: f32 = vattr[slot * 3 + 1]
 		local v2: f32 = vattr[slot * 3 + 2]
-		local val: f32 = b0 * v0 + b1 * v1 + b2 * v2
+		// TriSetup.vattr is already pre-multiplied by inv_w (v_i / w_i); divide linearly interpolated value by sum(l_i / w_i)!
+		local val: f32 = (l0 * v0 + l1 * v1 + l2 * v2) * inv_d
 		local dst: *f32 = ((bary_vals as u64) + (slot as u64) * (ww_bytes as u64)) as *f32
 		dst[0] = val
 		dst[1] = val

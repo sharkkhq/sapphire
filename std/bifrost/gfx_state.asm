@@ -1621,6 +1621,9 @@ _samples:
 			r_s1:32 := a1:32
 			r_s2 := a2
 			// @loc gfx_state.hydro:152
+			if r_s0 == 0 then
+				goto .L59
+			end
 			if r_s0 >u 8 then
 				goto .L59
 			end
@@ -1910,12 +1913,12 @@ _face:
 			end
 			// @loc gfx_state.hydro:176
 			t0 = mem32[r_s0 + 12]
-			if t0 >u 7 then
+			if t0 >u 8 then
 				a0 := r_s1
 				a1 = 31
 				t0 = mem32[r_s0 + 12]
 				a2 := t0
-				a3 = 7
+				a3 = 8
 				invoke _invalid
 				goto .L72
 			end
@@ -2250,7 +2253,8 @@ _blend:
 // @hydro-local _multisample ms const*bt.MultisampleState gfx_state.hydro 202 1 0 0 8 7
 // @hydro-local _multisample sig const*bt.TargetSignature gfx_state.hydro 202 1 3 0 8 7
 // @hydro-local _multisample diag *bt.ValidationDiag gfx_state.hydro 202 1 2 0 8 7
-// @hydro-local _multisample status i32 gfx_state.hydro 204 1 4 0 4 6
+// @hydro-local _multisample ms_s u32 gfx_state.hydro 203 1 4 0 4 6
+// @hydro-local _multisample status i32 gfx_state.hydro 205 0 0 32 4 2
 // @loc gfx_state.hydro:202
 align 4
 _multisample:
@@ -2259,15 +2263,25 @@ _multisample:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l5: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
 			r_s3 := a2
 			r_s2 := a3
 			// @loc gfx_state.hydro:203
 			t0 = mem32[r_s0]
+			mem64[stack + frame.e0] = t0
+			if t0 == 0 then
+				t0 = 1
+				goto .L94
+			end
+			t0 = mem64[stack + frame.e0]
+			.L94:
+			r_s4 := t0
+			// @loc gfx_state.hydro:204
+			t0 = mem32[r_s0]
 			if t0 >u 1 then
-				// @loc gfx_state.hydro:204
+				// @loc gfx_state.hydro:205
 				t0 = mem32[r_s0]
 				a0 := t0
 				t0 = mem32[r_s1 + 72]
@@ -2276,45 +2290,60 @@ _multisample:
 				invoke _samples
 				t0 := r0
 				t0 = sext32(t0)
-				r_s4 := t0
-				// @loc gfx_state.hydro:205
-				if r_s4 ~= 0 then
-					r0 := r_s4
+				mem64[stack + frame.l5] = t0
+				// @loc gfx_state.hydro:206
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.l5]
+					r0 := t0
 					goto .L93
 				end
-				// @loc gfx_state.hydro:206
-				if r_s3 == 0 then
-					goto .L94
-				end
-				t0 = mem32[r_s3 + 20]
-				if t0 <=u 1 then
-					goto .L94
-				end
-				t0 = mem32[r_s3 + 20]
-				t1 = mem32[r_s0]
-				if t0 == t1 then
-					goto .L94
-				end
-				a0 := r_s2
-				a1 = 9
-				t0 = mem32[r_s0]
-				a2 := t0
-				t0 = mem32[r_s3 + 20]
-				a3 := t0
-				invoke _invalid
-				goto .L93
-				.L94:
 			end
 			// @loc gfx_state.hydro:208
+			if r_s3 == 0 then
+				goto .L95
+			end
+			t0 = mem32[r_s3 + 20]
+			mem64[stack + frame.e0] = t0
+			if t0 == 0 then
+				t0 = 1
+				goto .L96
+			end
+			t0 = mem64[stack + frame.e0]
+			.L96:
+			if t0 == r_s4 then
+				goto .L95
+			end
+			t0 := r_s2
+			mem64[stack + frame.e0] = t0
+			t0 = 9
+			mem64[stack + frame.e1] = t0
+			t0 := r_s4
+			mem64[stack + frame.e2] = t0
+			t0 = mem32[r_s3 + 20]
+			mem64[stack + frame.e3] = t0
+			if t0 == 0 then
+				t0 = 1
+				goto .L97
+			end
+			t0 = mem64[stack + frame.e3]
+			.L97:
+			a3 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			a2 = mem64[stack + frame.e2]
+			invoke _invalid
+			goto .L93
+			.L95:
+			// @loc gfx_state.hydro:209
 			t0 = mem32[r_s0 + 8]
 			if t0 == 0 then
-				goto .L95
+				goto .L98
 			end
 			t0 = mem32[r_s1 + 164]
 			t1 = 2048
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				goto .L95
+				goto .L98
 			end
 			t0 = mem32[r_s1 + 164]
 			mem64[stack + frame.e0] = t0
@@ -2325,14 +2354,14 @@ _multisample:
 			invoke _unsupported
 			t0 := r0
 			t0 = sext32(t0)
-			.L96:
+			.L99:
 			r0 := t0
 			goto .L93
-			.L95:
-			// @loc gfx_state.hydro:209
+			.L98:
+			// @loc gfx_state.hydro:210
 			t0 = mem32[r_s0 + 12]
 			if t0 ~= 0 then
-				// @loc gfx_state.hydro:210
+				// @loc gfx_state.hydro:211
 				t0 = mem32[r_s1 + 164]
 				t1 = 4096
 				t0:32 &= t1:32
@@ -2346,11 +2375,11 @@ _multisample:
 					invoke _unsupported
 					t0 := r0
 					t0 = sext32(t0)
-					.L97:
+					.L100:
 					r0 := t0
 					goto .L93
 				end
-				// @loc gfx_state.hydro:211
+				// @loc gfx_state.hydro:212
 				t0 = mem32[r_s0 + 16]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -2364,10 +2393,10 @@ _multisample:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.lt .L99
+					b.lt .L102
 				elseif_arch x86
 					ucomiss xmm0, xmm1
-					jb .L99
+					jb .L102
 				end
 				t0 = mem32[r_s0 + 16]
 				if_arch aarch64
@@ -2383,37 +2412,37 @@ _multisample:
 				end
 				if_arch aarch64
 					fcmp s0, s1
-					b.ls .L98
+					b.ls .L101
 				elseif_arch x86
 					ucomiss xmm1, xmm0
-					jae .L98
+					jae .L101
 				end
-				.L99:
+				.L102:
 				a0 := r_s2
 				a1 = 21
 				a2 = 0
 				a3 = 1
 				invoke _invalid
 				goto .L93
-				.L98:
+				.L101:
 			end
-			// @loc gfx_state.hydro:213
+			// @loc gfx_state.hydro:214
 			r0 = 0
 			.L93:
 		end
 		ret
 	end
 
-// @hydro-local validate_gfx_desc caps const*bt.Caps gfx_state.hydro 216 0 0 8 8 3
-// @hydro-local validate_gfx_desc desc const*bt.GfxDesc gfx_state.hydro 216 1 2 0 8 7
-// @hydro-local validate_gfx_desc diag *bt.ValidationDiag gfx_state.hydro 216 1 0 0 8 7
-// @hydro-local validate_gfx_desc lim bt.Limits gfx_state.hydro 217 0 0 16 176 2
-// @hydro-local validate_gfx_desc status i32 gfx_state.hydro 218 1 1 0 4 6
-// @hydro-local validate_gfx_desc ex const*bt.GfxStateEx gfx_state.hydro 227 1 3 0 8 6
-// @hydro-local validate_gfx_desc sig const*bt.TargetSignature gfx_state.hydro 235 1 4 0 8 6
-// @hydro-local validate_gfx_desc stencil const*bt.StencilState gfx_state.hydro 240 1 2 0 8 6
-// @hydro-local validate_gfx_desc raster const*bt.RasterState gfx_state.hydro 252 1 1 0 8 6
-// @loc gfx_state.hydro:216
+// @hydro-local validate_gfx_desc caps const*bt.Caps gfx_state.hydro 217 0 0 8 8 3
+// @hydro-local validate_gfx_desc desc const*bt.GfxDesc gfx_state.hydro 217 1 2 0 8 7
+// @hydro-local validate_gfx_desc diag *bt.ValidationDiag gfx_state.hydro 217 1 0 0 8 7
+// @hydro-local validate_gfx_desc lim bt.Limits gfx_state.hydro 218 0 0 16 176 2
+// @hydro-local validate_gfx_desc status i32 gfx_state.hydro 219 1 1 0 4 6
+// @hydro-local validate_gfx_desc ex const*bt.GfxStateEx gfx_state.hydro 228 1 3 0 8 6
+// @hydro-local validate_gfx_desc sig const*bt.TargetSignature gfx_state.hydro 236 1 4 0 8 6
+// @hydro-local validate_gfx_desc stencil const*bt.StencilState gfx_state.hydro 241 1 2 0 8 6
+// @hydro-local validate_gfx_desc raster const*bt.RasterState gfx_state.hydro 253 1 1 0 8 6
+// @loc gfx_state.hydro:217
 align 4
 validate_gfx_desc:
 	do
@@ -2425,8 +2454,8 @@ validate_gfx_desc:
 			mem64[stack + frame.l0] = a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc gfx_state.hydro:217
 			// @loc gfx_state.hydro:218
+			// @loc gfx_state.hydro:219
 			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l3
 			a1 := t0
@@ -2435,21 +2464,21 @@ validate_gfx_desc:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc gfx_state.hydro:219
+			// @loc gfx_state.hydro:220
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:220
+			// @loc gfx_state.hydro:221
 			if r_s2 == 0 then
 				a0 := r_s0
 				a1 = 31
 				a2 = 0
 				a3 = 1
 				invoke _invalid
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:221
+			// @loc gfx_state.hydro:222
 			t0 = mem32[r_s2 + 152]
 			if t0 >u 3 then
 				a0 := r_s0
@@ -2458,9 +2487,9 @@ validate_gfx_desc:
 				a2 := t0
 				a3 = 3
 				invoke _invalid
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:222
+			// @loc gfx_state.hydro:223
 			t0 = mem32[r_s2 + 156]
 			if t0 >u 2 then
 				a0 := r_s0
@@ -2469,9 +2498,9 @@ validate_gfx_desc:
 				a2 := t0
 				a3 = 2
 				invoke _invalid
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:223
+			// @loc gfx_state.hydro:224
 			t0 = mem32[r_s2 + 160]
 			if t0 >u 1 then
 				a0 := r_s0
@@ -2480,20 +2509,20 @@ validate_gfx_desc:
 				a2 := t0
 				a3 = 1
 				invoke _invalid
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:224
+			// @loc gfx_state.hydro:225
 			t0 = mem32[r_s2 + 168]
-			if t0 >u 7 then
+			if t0 >u 8 then
 				a0 := r_s0
 				a1 = 6
 				t0 = mem32[r_s2 + 168]
 				a2 := t0
-				a3 = 7
+				a3 = 8
 				invoke _invalid
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:225
+			// @loc gfx_state.hydro:226
 			t0 = mem32[r_s2 + 164]
 			if t0 >u 3 then
 				a0 := r_s0
@@ -2502,9 +2531,9 @@ validate_gfx_desc:
 				a2 := t0
 				a3 = 3
 				invoke _invalid
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:226
+			// @loc gfx_state.hydro:227
 			t0 = mem32[r_s2 + 144]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -2520,38 +2549,38 @@ validate_gfx_desc:
 				t0 = mem32[t0 + 60]
 				a3 := t0
 				invoke _unsupported
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:227
+			// @loc gfx_state.hydro:228
 			t0 = mem64[r_s2 + 192]
 			r_s3 := t0
-			// @loc gfx_state.hydro:228
+			// @loc gfx_state.hydro:229
 			t0 = mem32[r_s2 + 144]
 			if t0 <=u 4 then
-				goto .L101
+				goto .L104
 			end
 			if r_s3 == 0 then
-				goto .L102
+				goto .L105
 			end
 			t0 = mem64[r_s3 + 8]
 			if t0 ~= 0 then
-				goto .L101
+				goto .L104
 			end
-			.L102:
+			.L105:
 			a0 := r_s0
 			a1 = 26
 			t0 = mem32[r_s2 + 144]
 			a2 := t0
 			a3 = 4
 			invoke _invalid
-			goto .L100
-			.L101:
-			// @loc gfx_state.hydro:229
+			goto .L103
+			.L104:
+			// @loc gfx_state.hydro:230
 			if r_s3 == 0 then
 				r0 = 0
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:230
+			// @loc gfx_state.hydro:231
 			t0 = mem32[r_s3 + 52]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l3
@@ -2567,12 +2596,12 @@ validate_gfx_desc:
 				t0 = mem32[t0 + 60]
 				a3 := t0
 				invoke _unsupported
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:231
+			// @loc gfx_state.hydro:232
 			t0 = mem64[r_s3]
 			if t0 ~= 0 then
-				// @loc gfx_state.hydro:232
+				// @loc gfx_state.hydro:233
 				addr_stack @t0, frame.l3
 				a0 := t0
 				t0 = mem64[r_s3]
@@ -2582,18 +2611,18 @@ validate_gfx_desc:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc gfx_state.hydro:233
+				// @loc gfx_state.hydro:234
 				if r_s1 ~= 0 then
 					r0 := r_s1
-					goto .L100
+					goto .L103
 				end
 			end
-			// @loc gfx_state.hydro:235
+			// @loc gfx_state.hydro:236
 			t0 = mem64[r_s3 + 8]
 			r_s4 := t0
-			// @loc gfx_state.hydro:236
+			// @loc gfx_state.hydro:237
 			if r_s4 ~= 0 then
-				// @loc gfx_state.hydro:237
+				// @loc gfx_state.hydro:238
 				a0 = mem64[stack + frame.l0]
 				addr_stack @t0, frame.l3
 				a1 := t0
@@ -2603,24 +2632,24 @@ validate_gfx_desc:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc gfx_state.hydro:238
+				// @loc gfx_state.hydro:239
 				if r_s1 ~= 0 then
 					r0 := r_s1
-					goto .L100
+					goto .L103
 				end
 			end
-			// @loc gfx_state.hydro:240
+			// @loc gfx_state.hydro:241
 			t0 = mem64[r_s3 + 16]
 			r_s2 := t0
-			// @loc gfx_state.hydro:241
+			// @loc gfx_state.hydro:242
 			if r_s2 == 0 then
-				goto .L103
+				goto .L106
 			end
 			t0 = mem32[r_s2 + 48]
 			if t0 == 0 then
-				goto .L103
+				goto .L106
 			end
-			// @loc gfx_state.hydro:242
+			// @loc gfx_state.hydro:243
 			addr_stack @t0, frame.l3
 			t0 = mem32[t0 + 164]
 			t1 = 8
@@ -2636,11 +2665,11 @@ validate_gfx_desc:
 				invoke _unsupported
 				t0 := r0
 				t0 = sext32(t0)
-				.L104:
+				.L107:
 				r0 := t0
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:243
+			// @loc gfx_state.hydro:244
 			t0 := r_s2
 			a0 := t0
 			a1 := r_s0
@@ -2648,12 +2677,12 @@ validate_gfx_desc:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc gfx_state.hydro:244
+			// @loc gfx_state.hydro:245
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:245
+			// @loc gfx_state.hydro:246
 			t0 := r_s2
 			t0 += 24
 			a0 := t0
@@ -2662,16 +2691,16 @@ validate_gfx_desc:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc gfx_state.hydro:246
+			// @loc gfx_state.hydro:247
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L100
+				goto .L103
 			end
-			.L103:
-			// @loc gfx_state.hydro:248
+			.L106:
+			// @loc gfx_state.hydro:249
 			t0 = mem64[r_s3 + 24]
 			if t0 ~= 0 then
-				// @loc gfx_state.hydro:249
+				// @loc gfx_state.hydro:250
 				addr_stack @t0, frame.l3
 				a0 := t0
 				t0 = mem64[r_s3 + 24]
@@ -2681,18 +2710,18 @@ validate_gfx_desc:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s1 := t0
-				// @loc gfx_state.hydro:250
+				// @loc gfx_state.hydro:251
 				if r_s1 ~= 0 then
 					r0 := r_s1
-					goto .L100
+					goto .L103
 				end
 			end
-			// @loc gfx_state.hydro:252
+			// @loc gfx_state.hydro:253
 			t0 = mem64[r_s3 + 32]
 			r_s1 := t0
-			// @loc gfx_state.hydro:253
+			// @loc gfx_state.hydro:254
 			if r_s1 ~= 0 then
-				// @loc gfx_state.hydro:254
+				// @loc gfx_state.hydro:255
 				t0 = mem32[r_s1]
 				if t0 >u 2 then
 					a0 := r_s0
@@ -2701,19 +2730,19 @@ validate_gfx_desc:
 					a2 := t0
 					a3 = 2
 					invoke _invalid
-					goto .L100
+					goto .L103
 				end
-				// @loc gfx_state.hydro:255
+				// @loc gfx_state.hydro:256
 				t0 = mem32[r_s1 + 12]
 				if t0 == 0 then
-					goto .L105
+					goto .L108
 				end
 				addr_stack @t0, frame.l3
 				t0 = mem32[t0 + 164]
 				t1 = 64
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					goto .L105
+					goto .L108
 				end
 				addr_stack @t0, frame.l3
 				t0 = mem32[t0 + 164]
@@ -2725,21 +2754,21 @@ validate_gfx_desc:
 				invoke _unsupported
 				t0 := r0
 				t0 = sext32(t0)
-				.L106:
+				.L109:
 				r0 := t0
-				goto .L100
-				.L105:
-				// @loc gfx_state.hydro:256
+				goto .L103
+				.L108:
+				// @loc gfx_state.hydro:257
 				t0 = mem32[r_s1 + 16]
 				if t0 == 0 then
-					goto .L107
+					goto .L110
 				end
 				addr_stack @t0, frame.l3
 				t0 = mem32[t0 + 164]
 				t1 = 32
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					goto .L107
+					goto .L110
 				end
 				addr_stack @t0, frame.l3
 				t0 = mem32[t0 + 164]
@@ -2751,21 +2780,21 @@ validate_gfx_desc:
 				invoke _unsupported
 				t0 := r0
 				t0 = sext32(t0)
-				.L108:
+				.L111:
 				r0 := t0
-				goto .L100
-				.L107:
-				// @loc gfx_state.hydro:257
+				goto .L103
+				.L110:
+				// @loc gfx_state.hydro:258
 				t0 = mem32[r_s1 + 20]
 				if t0 == 0 then
-					goto .L109
+					goto .L112
 				end
 				addr_stack @t0, frame.l3
 				t0 = mem32[t0 + 164]
 				t1 = 8192
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					goto .L109
+					goto .L112
 				end
 				addr_stack @t0, frame.l3
 				t0 = mem32[t0 + 164]
@@ -2777,12 +2806,12 @@ validate_gfx_desc:
 				invoke _unsupported
 				t0 := r0
 				t0 = sext32(t0)
-				.L110:
+				.L113:
 				r0 := t0
-				goto .L100
-				.L109:
+				goto .L103
+				.L112:
 			end
-			// @loc gfx_state.hydro:259
+			// @loc gfx_state.hydro:260
 			t0 = mem64[r_s3 + 40]
 			if t0 ~= 0 then
 				addr_stack @t0, frame.l3
@@ -2792,29 +2821,29 @@ validate_gfx_desc:
 				a2 := r_s4
 				a3 := r_s0
 				invoke _multisample
-				goto .L100
+				goto .L103
 			end
-			// @loc gfx_state.hydro:260
+			// @loc gfx_state.hydro:261
 			r0 = 0
-			.L100:
+			.L103:
 		end
 		ret
 	end
 
-// @hydro-local validate_resolve caps const*bt.Caps gfx_state.hydro 263 1 2 0 8 7
-// @hydro-local validate_resolve desc const*bt.ResolveDesc gfx_state.hydro 263 1 0 0 8 7
-// @hydro-local validate_resolve src_info const*bt.TextureDesc gfx_state.hydro 263 1 4 0 8 7
-// @hydro-local validate_resolve dst_info const*bt.TextureDesc gfx_state.hydro 263 1 3 0 8 7
-// @hydro-local validate_resolve diag *bt.ValidationDiag gfx_state.hydro 263 1 1 0 8 7
-// @hydro-local validate_resolve lim bt.Limits gfx_state.hydro 264 0 0 48 176 2
-// @hydro-local validate_resolve status i32 gfx_state.hydro 265 1 2 0 4 6
-// @hydro-local validate_resolve src u64 gfx_state.hydro 269 1 2 0 8 6
-// @hydro-local validate_resolve dst u64 gfx_state.hydro 270 0 0 32 8 2
-// @hydro-local validate_resolve fmt u32 gfx_state.hydro 274 1 2 0 4 6
-// @hydro-local validate_resolve width u32 gfx_state.hydro 278 0 0 40 4 2
-// @hydro-local validate_resolve height u32 gfx_state.hydro 279 1 4 0 4 6
-// @hydro-local validate_resolve color bool gfx_state.hydro 286 1 3 0 1 6
-// @loc gfx_state.hydro:263
+// @hydro-local validate_resolve caps const*bt.Caps gfx_state.hydro 264 1 2 0 8 7
+// @hydro-local validate_resolve desc const*bt.ResolveDesc gfx_state.hydro 264 1 0 0 8 7
+// @hydro-local validate_resolve src_info const*bt.TextureDesc gfx_state.hydro 264 1 4 0 8 7
+// @hydro-local validate_resolve dst_info const*bt.TextureDesc gfx_state.hydro 264 1 3 0 8 7
+// @hydro-local validate_resolve diag *bt.ValidationDiag gfx_state.hydro 264 1 1 0 8 7
+// @hydro-local validate_resolve lim bt.Limits gfx_state.hydro 265 0 0 48 176 2
+// @hydro-local validate_resolve status i32 gfx_state.hydro 266 1 2 0 4 6
+// @hydro-local validate_resolve src u64 gfx_state.hydro 270 1 2 0 8 6
+// @hydro-local validate_resolve dst u64 gfx_state.hydro 271 0 0 32 8 2
+// @hydro-local validate_resolve fmt u32 gfx_state.hydro 275 1 2 0 4 6
+// @hydro-local validate_resolve width u32 gfx_state.hydro 279 0 0 40 4 2
+// @hydro-local validate_resolve height u32 gfx_state.hydro 280 1 4 0 4 6
+// @hydro-local validate_resolve color bool gfx_state.hydro 287 1 3 0 1 6
+// @loc gfx_state.hydro:264
 align 4
 validate_resolve:
 	do
@@ -2835,8 +2864,8 @@ validate_resolve:
 			r_s0 := a1
 			r_s4 := a2
 			r_s3 := a3
-			// @loc gfx_state.hydro:264
 			// @loc gfx_state.hydro:265
+			// @loc gfx_state.hydro:266
 			a0 := r_s2
 			addr_stack @t0, frame.l5
 			a1 := t0
@@ -2845,30 +2874,30 @@ validate_resolve:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s2 := t0
-			// @loc gfx_state.hydro:266
+			// @loc gfx_state.hydro:267
 			if r_s2 ~= 0 then
 				r0 := r_s2
-				goto .L111
+				goto .L114
 			end
-			// @loc gfx_state.hydro:267
+			// @loc gfx_state.hydro:268
 			if r_s0 == 0 then
-				goto .L113
+				goto .L116
 			end
 			if r_s4 == 0 then
-				goto .L113
+				goto .L116
 			end
 			if r_s3 ~= 0 then
-				goto .L112
+				goto .L115
 			end
-			.L113:
+			.L116:
 			a0 := r_s1
 			a1 = 18
 			a2 = 0
 			a3 = 1
 			invoke _invalid
-			goto .L111
-			.L112:
-			// @loc gfx_state.hydro:268
+			goto .L114
+			.L115:
+			// @loc gfx_state.hydro:269
 			addr_stack @t0, frame.l5
 			t0 = mem32[t0 + 164]
 			t1 = 512
@@ -2884,11 +2913,11 @@ validate_resolve:
 				invoke _unsupported
 				t0 := r0
 				t0 = sext32(t0)
-				.L114:
+				.L117:
 				r0 := t0
-				goto .L111
+				goto .L114
 			end
-			// @loc gfx_state.hydro:269
+			// @loc gfx_state.hydro:270
 			t0 := r_s0
 			t0 = mem32[t0]
 			mem64[stack + frame.e0] = t0
@@ -2899,7 +2928,7 @@ validate_resolve:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s2 := t0
-			// @loc gfx_state.hydro:270
+			// @loc gfx_state.hydro:271
 			t0 := r_s0
 			t0 += 8
 			t0 = mem32[t0]
@@ -2912,38 +2941,38 @@ validate_resolve:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[stack + frame.l8] = t0
-			// @loc gfx_state.hydro:271
+			// @loc gfx_state.hydro:272
 			if r_s2 == 0 then
-				goto .L116
+				goto .L119
 			end
 			t0 = mem64[stack + frame.l8]
 			if t0 == 0 then
-				goto .L116
+				goto .L119
 			end
 			t0 = mem64[stack + frame.l8]
 			if r_s2 ~= t0 then
-				goto .L115
+				goto .L118
 			end
-			.L116:
+			.L119:
 			a0 := r_s1
 			a1 = 18
 			a2 := r_s2
 			a3 = mem64[stack + frame.l8]
 			invoke _invalid
-			goto .L111
-			.L115:
-			// @loc gfx_state.hydro:272
+			goto .L114
+			.L118:
+			// @loc gfx_state.hydro:273
 			t0 = mem32[r_s4 + 48]
 			if t0 == 2 then
-				goto .L117
+				goto .L120
 			end
 			t0 = mem32[r_s4 + 48]
 			if t0 == 4 then
-				goto .L117
+				goto .L120
 			end
 			t0 = mem32[r_s4 + 48]
 			if t0 == 8 then
-				goto .L117
+				goto .L120
 			end
 			a0 := r_s1
 			a1 = 9
@@ -2951,9 +2980,9 @@ validate_resolve:
 			a2 := t0
 			a3 = 14
 			invoke _invalid
-			goto .L111
-			.L117:
-			// @loc gfx_state.hydro:273
+			goto .L114
+			.L120:
+			// @loc gfx_state.hydro:274
 			t0 = mem32[r_s3 + 48]
 			if t0 >u 1 then
 				a0 := r_s1
@@ -2962,23 +2991,23 @@ validate_resolve:
 				a2 := t0
 				a3 = 1
 				invoke _invalid
-				goto .L111
+				goto .L114
 			end
-			// @loc gfx_state.hydro:274
+			// @loc gfx_state.hydro:275
 			t0 = mem32[r_s4 + 16]
 			r_s2 := t0
-			// @loc gfx_state.hydro:275
+			// @loc gfx_state.hydro:276
 			t0 = mem32[r_s3 + 16]
 			if r_s2 ~= t0 then
-				goto .L119
+				goto .L122
 			end
 			if r_s2 == 0 then
-				goto .L119
+				goto .L122
 			end
 			if r_s2 <u 24 then
-				goto .L118
+				goto .L121
 			end
-			.L119:
+			.L122:
 			a0 := r_s1
 			a1 = 2
 			t0 = mem32[r_s3 + 16]
@@ -2986,19 +3015,19 @@ validate_resolve:
 			t0 := r_s2
 			a3 := t0
 			invoke _invalid
-			goto .L111
-			.L118:
-			// @loc gfx_state.hydro:276
+			goto .L114
+			.L121:
+			// @loc gfx_state.hydro:277
 			t0 = mem32[r_s0 + 20]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s4 + 52]
 			mem64[stack + frame.e1] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L120
+				goto .L123
 			end
 			t0 = mem64[stack + frame.e1]
-			.L120:
+			.L123:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
@@ -3012,28 +3041,28 @@ validate_resolve:
 				mem64[stack + frame.e3] = t0
 				if t0 == 0 then
 					t0 = 1
-					goto .L121
+					goto .L124
 				end
 				t0 = mem64[stack + frame.e3]
-				.L121:
+				.L124:
 				a3 := t0
 				a0 = mem64[stack + frame.e0]
 				a1 = mem64[stack + frame.e1]
 				a2 = mem64[stack + frame.e2]
 				invoke _invalid
-				goto .L111
+				goto .L114
 			end
-			// @loc gfx_state.hydro:277
+			// @loc gfx_state.hydro:278
 			t0 = mem32[r_s0 + 28]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s3 + 52]
 			mem64[stack + frame.e1] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L122
+				goto .L125
 			end
 			t0 = mem64[stack + frame.e1]
-			.L122:
+			.L125:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
@@ -3047,47 +3076,47 @@ validate_resolve:
 				mem64[stack + frame.e3] = t0
 				if t0 == 0 then
 					t0 = 1
-					goto .L123
+					goto .L126
 				end
 				t0 = mem64[stack + frame.e3]
-				.L123:
+				.L126:
 				a3 := t0
 				a0 = mem64[stack + frame.e0]
 				a1 = mem64[stack + frame.e1]
 				a2 = mem64[stack + frame.e2]
 				invoke _invalid
-				goto .L111
+				goto .L114
 			end
-			// @loc gfx_state.hydro:278
+			// @loc gfx_state.hydro:279
 			t0 = mem32[r_s4]
 			mem64[stack + frame.l10] = t0
-			// @loc gfx_state.hydro:279
+			// @loc gfx_state.hydro:280
 			t0 = mem32[r_s4 + 4]
 			r_s4 := t0
-			// @loc gfx_state.hydro:280
+			// @loc gfx_state.hydro:281
 			t0 = mem32[r_s3]
 			t1 = mem64[stack + frame.l10]
 			if t0 <u t1 then
 				t0 = mem32[r_s3]
 				mem64[stack + frame.l10] = t0
 			end
-			// @loc gfx_state.hydro:281
+			// @loc gfx_state.hydro:282
 			t0 = mem32[r_s3 + 4]
 			if t0 <u r_s4 then
 				t0 = mem32[r_s3 + 4]
 				r_s4 := t0
 			end
-			// @loc gfx_state.hydro:282
+			// @loc gfx_state.hydro:283
 			t0 = mem32[r_s0 + 32]
 			if t0 == 0 then
-				goto .L125
+				goto .L128
 			end
 			t0 = mem32[r_s0 + 32]
 			t1 = mem64[stack + frame.l10]
 			if t0 <=u t1 then
-				goto .L124
+				goto .L127
 			end
-			.L125:
+			.L128:
 			a0 := r_s1
 			a1 = 4
 			t0 = mem32[r_s0 + 32]
@@ -3095,18 +3124,18 @@ validate_resolve:
 			t0 = mem64[stack + frame.l10]
 			a3 := t0
 			invoke _invalid
-			goto .L111
-			.L124:
-			// @loc gfx_state.hydro:283
+			goto .L114
+			.L127:
+			// @loc gfx_state.hydro:284
 			t0 = mem32[r_s0 + 36]
 			if t0 == 0 then
-				goto .L127
+				goto .L130
 			end
 			t0 = mem32[r_s0 + 36]
 			if t0 <=u r_s4 then
-				goto .L126
+				goto .L129
 			end
-			.L127:
+			.L130:
 			a0 := r_s1
 			a1 = 5
 			t0 = mem32[r_s0 + 36]
@@ -3114,30 +3143,30 @@ validate_resolve:
 			t0 := r_s4
 			a3 := t0
 			invoke _invalid
-			goto .L111
-			.L126:
-			// @loc gfx_state.hydro:284
+			goto .L114
+			.L129:
+			// @loc gfx_state.hydro:285
 			t0 = mem32[r_s0 + 40]
 			if t0 <u 1 then
-				goto .L129
+				goto .L132
 			end
 			t0 = mem32[r_s0 + 40]
 			if t0 <=u 4 then
-				goto .L128
+				goto .L131
 			end
-			.L129:
+			.L132:
 			a0 := r_s1
 			a1 = 11
 			t0 = mem32[r_s0 + 40]
 			a2 := t0
 			a3 = 4
 			invoke _invalid
-			goto .L111
-			.L128:
-			// @loc gfx_state.hydro:285
+			goto .L114
+			.L131:
+			// @loc gfx_state.hydro:286
 			t0 = mem32[r_s0 + 40]
 			if t0 == 1 then
-				// @loc gfx_state.hydro:286
+				// @loc gfx_state.hydro:287
 				t0 := r_s2
 				t1 = 1
 				if_arch aarch64
@@ -3149,10 +3178,52 @@ validate_resolve:
 					movzx @t0:32, r10b
 				end
 				if t0 ~= 0 then
-					goto .L136
+					goto .L139
 				end
 				t0 := r_s2
 				t1 = 2
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, eq
+				elseif_arch x86
+					cmp @t0, @t1
+					sete r10b
+					movzx @t0:32, r10b
+				end
+				.L139:
+				if t0 ~= 0 then
+					goto .L138
+				end
+				t0 := r_s2
+				t1 = 3
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, eq
+				elseif_arch x86
+					cmp @t0, @t1
+					sete r10b
+					movzx @t0:32, r10b
+				end
+				.L138:
+				if t0 ~= 0 then
+					goto .L137
+				end
+				t0 := r_s2
+				t1 = 4
+				if_arch aarch64
+					cmp @t0, @t1
+					cset @t0:32, eq
+				elseif_arch x86
+					cmp @t0, @t1
+					sete r10b
+					movzx @t0:32, r10b
+				end
+				.L137:
+				if t0 ~= 0 then
+					goto .L136
+				end
+				t0 := r_s2
+				t1 = 7
 				if_arch aarch64
 					cmp @t0, @t1
 					cset @t0:32, eq
@@ -3166,7 +3237,7 @@ validate_resolve:
 					goto .L135
 				end
 				t0 := r_s2
-				t1 = 3
+				t1 = 8
 				if_arch aarch64
 					cmp @t0, @t1
 					cset @t0:32, eq
@@ -3180,7 +3251,7 @@ validate_resolve:
 					goto .L134
 				end
 				t0 := r_s2
-				t1 = 4
+				t1 = 9
 				if_arch aarch64
 					cmp @t0, @t1
 					cset @t0:32, eq
@@ -3194,48 +3265,6 @@ validate_resolve:
 					goto .L133
 				end
 				t0 := r_s2
-				t1 = 7
-				if_arch aarch64
-					cmp @t0, @t1
-					cset @t0:32, eq
-				elseif_arch x86
-					cmp @t0, @t1
-					sete r10b
-					movzx @t0:32, r10b
-				end
-				.L133:
-				if t0 ~= 0 then
-					goto .L132
-				end
-				t0 := r_s2
-				t1 = 8
-				if_arch aarch64
-					cmp @t0, @t1
-					cset @t0:32, eq
-				elseif_arch x86
-					cmp @t0, @t1
-					sete r10b
-					movzx @t0:32, r10b
-				end
-				.L132:
-				if t0 ~= 0 then
-					goto .L131
-				end
-				t0 := r_s2
-				t1 = 9
-				if_arch aarch64
-					cmp @t0, @t1
-					cset @t0:32, eq
-				elseif_arch x86
-					cmp @t0, @t1
-					sete r10b
-					movzx @t0:32, r10b
-				end
-				.L131:
-				if t0 ~= 0 then
-					goto .L130
-				end
-				t0 := r_s2
 				t1 = 10
 				if_arch aarch64
 					cmp @t0, @t1
@@ -3245,11 +3274,11 @@ validate_resolve:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L130:
+				.L133:
 				r_s3 := t0
-				// @loc gfx_state.hydro:287
+				// @loc gfx_state.hydro:288
 				if r_s3 ~= 0 then
-					goto .L137
+					goto .L140
 				end
 				a0 := r_s1
 				a1 = 2
@@ -3258,22 +3287,22 @@ validate_resolve:
 				t0 = mem32[r_s0 + 40]
 				a3 := t0
 				invoke _invalid
-				goto .L111
-				.L137:
+				goto .L114
+				.L140:
 			end
-			// @loc gfx_state.hydro:289
+			// @loc gfx_state.hydro:290
 			r0 = 0
-			.L111:
+			.L114:
 		end
 		ret
 	end
 
-// @hydro-local _word hash u64 gfx_state.hydro 293 2 0 0 8 7
-// @hydro-local _word value u32 gfx_state.hydro 293 2 1 0 4 7
-// @hydro-local _word h u64 gfx_state.hydro 294 2 2 0 8 6
-// @hydro-local _word bits u32 gfx_state.hydro 295 2 3 0 4 6
-// @hydro-local _word i u64 gfx_state.hydro 296 2 1 0 8 4
-// @loc gfx_state.hydro:293
+// @hydro-local _word hash u64 gfx_state.hydro 294 2 0 0 8 7
+// @hydro-local _word value u32 gfx_state.hydro 294 2 1 0 4 7
+// @hydro-local _word h u64 gfx_state.hydro 295 2 2 0 8 6
+// @hydro-local _word bits u32 gfx_state.hydro 296 2 3 0 4 6
+// @hydro-local _word i u64 gfx_state.hydro 297 2 1 0 8 4
+// @loc gfx_state.hydro:294
 align 4
 _word:
 	do
@@ -3282,18 +3311,18 @@ _word:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		r_s6:32 := a1:32
-		// @loc gfx_state.hydro:294
-		r_s7 := r_s5
 		// @loc gfx_state.hydro:295
-		r_s8 := r_s6
+		r_s7 := r_s5
 		// @loc gfx_state.hydro:296
+		r_s8 := r_s6
+		// @loc gfx_state.hydro:297
 		t0 = 0
 		r_s6 := t0
-		.L139:
+		.L142:
 		if r_s6 >=u 4 then
-			goto .L141
+			goto .L144
 		end
-		// @loc gfx_state.hydro:297
+		// @loc gfx_state.hydro:298
 		t0 := r_s8
 		t0:32 &= 255
 		t1 := t0
@@ -3302,23 +3331,23 @@ _word:
 		movi @t1, 1099511628211
 		t0 *= t1
 		r_s7 := t0
-		// @loc gfx_state.hydro:298
+		// @loc gfx_state.hydro:299
 		t0 := r_s8
 		t0 >>= 8
 		r_s8 := t0
-		.L140:
+		.L143:
 		r_s6 += 1
-		goto .L139
-		.L141:
-		// @loc gfx_state.hydro:300
+		goto .L142
+		.L144:
+		// @loc gfx_state.hydro:301
 		r0 := r_s7
-		.L138:
+		.L141:
 		ret
 	end
 
-// @hydro-local _float hash u64 gfx_state.hydro 303 1 0 0 8 7
-// @hydro-local _float value const*f32 gfx_state.hydro 303 1 1 0 8 7
-// @loc gfx_state.hydro:303
+// @hydro-local _float hash u64 gfx_state.hydro 304 1 0 0 8 7
+// @hydro-local _float value const*f32 gfx_state.hydro 304 1 1 0 8 7
+// @loc gfx_state.hydro:304
 align 4
 _float:
 	do
@@ -3329,20 +3358,20 @@ _float:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc gfx_state.hydro:304
+			// @loc gfx_state.hydro:305
 			a0 := r_s0
 			t0 := r_s1
 			t0 = mem32[t0]
 			a1 := t0
 			invoke _word
-			.L142:
+			.L145:
 		end
 		ret
 	end
 
-// @hydro-local _present hash u64 gfx_state.hydro 307 1 0 0 8 7
-// @hydro-local _present address u64 gfx_state.hydro 307 1 1 0 8 7
-// @loc gfx_state.hydro:307
+// @hydro-local _present hash u64 gfx_state.hydro 308 1 0 0 8 7
+// @hydro-local _present address u64 gfx_state.hydro 308 1 1 0 8 7
+// @loc gfx_state.hydro:308
 align 4
 _present:
 	do
@@ -3353,28 +3382,28 @@ _present:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc gfx_state.hydro:308
+			// @loc gfx_state.hydro:309
 			if r_s1 == 0 then
 				a0 := r_s0
 				a1 = 0
 				invoke _word
-				goto .L143
+				goto .L146
 			end
-			// @loc gfx_state.hydro:309
+			// @loc gfx_state.hydro:310
 			a0 := r_s0
 			a1 = 1
 			invoke _word
-			.L143:
+			.L146:
 		end
 		ret
 	end
 
-// @hydro-local _program_hash hash u64 gfx_state.hydro 312 1 0 0 8 7
-// @hydro-local _program_hash prog const*bt.Program gfx_state.hydro 312 1 1 0 8 7
-// @hydro-local _program_hash h u64 gfx_state.hydro 313 1 0 0 8 6
-// @hydro-local _program_hash code const*u8 gfx_state.hydro 318 1 3 0 8 6
-// @hydro-local _program_hash i u64 gfx_state.hydro 319 1 2 0 8 6
-// @loc gfx_state.hydro:312
+// @hydro-local _program_hash hash u64 gfx_state.hydro 313 1 0 0 8 7
+// @hydro-local _program_hash prog const*bt.Program gfx_state.hydro 313 1 1 0 8 7
+// @hydro-local _program_hash h u64 gfx_state.hydro 314 1 0 0 8 6
+// @hydro-local _program_hash code const*u8 gfx_state.hydro 319 1 3 0 8 6
+// @hydro-local _program_hash i u64 gfx_state.hydro 320 1 2 0 8 6
+// @loc gfx_state.hydro:313
 align 4
 _program_hash:
 	do
@@ -3385,21 +3414,21 @@ _program_hash:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc gfx_state.hydro:313
+			// @loc gfx_state.hydro:314
 			a0 := r_s0
 			t0 = mem32[r_s1]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:314
+			// @loc gfx_state.hydro:315
 			a0 := r_s0
 			t0 = mem32[r_s1 + 4]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:315
+			// @loc gfx_state.hydro:316
 			a0 := r_s0
 			t0 = mem64[r_s1 + 16]
 			t0:32 := t0:32
@@ -3407,7 +3436,7 @@ _program_hash:
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:316
+			// @loc gfx_state.hydro:317
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 16]
@@ -3418,21 +3447,21 @@ _program_hash:
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:317
+			// @loc gfx_state.hydro:318
 			t0 = mem64[r_s1 + 8]
 			if t0 ~= 0 then
-				// @loc gfx_state.hydro:318
+				// @loc gfx_state.hydro:319
 				t0 = mem64[r_s1 + 8]
 				r_s3 := t0
-				// @loc gfx_state.hydro:319
-				r_s2 = 0
 				// @loc gfx_state.hydro:320
-				.L145:
+				r_s2 = 0
+				// @loc gfx_state.hydro:321
+				.L148:
 				t0 = mem64[r_s1 + 16]
 				if r_s2 >=u t0 then
-					goto .L146
+					goto .L149
 				end
-				// @loc gfx_state.hydro:321
+				// @loc gfx_state.hydro:322
 				t0 = mem8[r_s3 + r_s2]
 				t1 := t0
 				t0 := r_s0
@@ -3440,96 +3469,96 @@ _program_hash:
 				movi @t1, 1099511628211
 				t0 *= t1
 				r_s0 := t0
-				// @loc gfx_state.hydro:322
+				// @loc gfx_state.hydro:323
 				t0 := r_s2
 				t0 += 1
 				r_s2 := t0
-				goto .L145
-				.L146:
+				goto .L148
+				.L149:
 			end
-			// @loc gfx_state.hydro:325
+			// @loc gfx_state.hydro:326
 			a0 := r_s0
 			t0 = mem32[r_s1 + 24]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:326
+			// @loc gfx_state.hydro:327
 			a0 := r_s0
 			t0 = mem32[r_s1 + 28]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:327
+			// @loc gfx_state.hydro:328
 			a0 := r_s0
 			t0 = mem32[r_s1 + 32]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:328
+			// @loc gfx_state.hydro:329
 			a0 := r_s0
 			t0 = mem32[r_s1 + 36]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:329
+			// @loc gfx_state.hydro:330
 			a0 := r_s0
 			t0 = mem32[r_s1 + 40]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:330
+			// @loc gfx_state.hydro:331
 			a0 := r_s0
 			t0 = mem32[r_s1 + 44]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:331
+			// @loc gfx_state.hydro:332
 			a0 := r_s0
 			t0 = mem32[r_s1 + 48]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:332
+			// @loc gfx_state.hydro:333
 			a0 := r_s0
 			t0 = mem32[r_s1 + 52]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:333
+			// @loc gfx_state.hydro:334
 			a0 := r_s0
 			t0 = mem32[r_s1 + 56]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:334
+			// @loc gfx_state.hydro:335
 			a0 := r_s0
 			t0 = mem32[r_s1 + 60]
 			a1 := t0
 			invoke _word
-			.L144:
+			.L147:
 		end
 		ret
 	end
 
-// @hydro-local _layout_hash hash u64 gfx_state.hydro 337 1 0 0 8 7
-// @hydro-local _layout_hash layout const*bt.VertexLayout gfx_state.hydro 337 1 3 0 8 7
-// @hydro-local _layout_hash h u64 gfx_state.hydro 338 1 0 0 8 6
-// @hydro-local _layout_hash streams const*bt.VertexStream gfx_state.hydro 342 1 4 0 8 6
-// @hydro-local _layout_hash i u32 gfx_state.hydro 343 1 2 0 4 4
-// @hydro-local _layout_hash stream const*bt.VertexStream gfx_state.hydro 344 1 1 0 8 6
-// @hydro-local _layout_hash attrs const*bt.VertexAttrib gfx_state.hydro 350 1 4 0 8 6
-// @hydro-local _layout_hash i u32 gfx_state.hydro 351 1 2 0 4 4
-// @hydro-local _layout_hash attr const*bt.VertexAttrib gfx_state.hydro 352 1 1 0 8 6
-// @loc gfx_state.hydro:337
+// @hydro-local _layout_hash hash u64 gfx_state.hydro 338 1 0 0 8 7
+// @hydro-local _layout_hash layout const*bt.VertexLayout gfx_state.hydro 338 1 3 0 8 7
+// @hydro-local _layout_hash h u64 gfx_state.hydro 339 1 0 0 8 6
+// @hydro-local _layout_hash streams const*bt.VertexStream gfx_state.hydro 343 1 4 0 8 6
+// @hydro-local _layout_hash i u32 gfx_state.hydro 345 1 2 0 4 4
+// @hydro-local _layout_hash stream const*bt.VertexStream gfx_state.hydro 346 1 1 0 8 6
+// @hydro-local _layout_hash attrs const*bt.VertexAttrib gfx_state.hydro 353 1 4 0 8 6
+// @hydro-local _layout_hash i u32 gfx_state.hydro 355 1 2 0 4 4
+// @hydro-local _layout_hash attr const*bt.VertexAttrib gfx_state.hydro 356 1 1 0 8 6
+// @loc gfx_state.hydro:338
 align 4
 _layout_hash:
 	do
@@ -3540,149 +3569,155 @@ _layout_hash:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s3 := a1
-			// @loc gfx_state.hydro:338
-			a0 := r_s0
-			t0 = mem32[r_s3 + 16]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
 			// @loc gfx_state.hydro:339
 			a0 := r_s0
-			t0 = mem32[r_s3 + 20]
+			t0 = mem32[r_s3 + 16]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
 			// @loc gfx_state.hydro:340
 			a0 := r_s0
-			t0 = mem32[r_s3 + 24]
+			t0 = mem32[r_s3 + 20]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
 			// @loc gfx_state.hydro:341
 			a0 := r_s0
-			t0 = mem32[r_s3 + 28]
+			t0 = mem32[r_s3 + 24]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
 			// @loc gfx_state.hydro:342
+			a0 := r_s0
+			t0 = mem32[r_s3 + 28]
+			a1 := t0
+			invoke _word
+			t0 := r0
+			r_s0 := t0
+			// @loc gfx_state.hydro:343
 			t0 = mem64[r_s3]
 			r_s4 := t0
-			// @loc gfx_state.hydro:343
-			t0 = 0
-			r_s2 := t0
-			t0 = mem32[r_s3 + 16]
-			mem64[stack + frame.e0] = t0
-			.L148:
-			t1 = mem64[stack + frame.e0]
-			if r_s2 >=u t1 then
-				goto .L150
-			end
 			// @loc gfx_state.hydro:344
-			t0 := r_s2
-			t0 <<= 4
-			t1 := r_s4
-			t0 += t1
-			r_s1 := t0
-			// @loc gfx_state.hydro:345
-			a0 := r_s0
-			t0 = mem32[r_s1]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:346
-			a0 := r_s0
-			t0 = mem32[r_s1 + 4]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:347
-			a0 := r_s0
-			t0 = mem32[r_s1 + 8]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:348
-			a0 := r_s0
-			t0 = mem32[r_s1 + 12]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			.L149:
-			r_s2:32 += 1
-			goto .L148
-			.L150:
-			// @loc gfx_state.hydro:350
+			if r_s4 ~= 0 then
+				// @loc gfx_state.hydro:345
+				t0 = 0
+				r_s2 := t0
+				t0 = mem32[r_s3 + 16]
+				mem64[stack + frame.e0] = t0
+				.L151:
+				t1 = mem64[stack + frame.e0]
+				if r_s2 >=u t1 then
+					goto .L153
+				end
+				// @loc gfx_state.hydro:346
+				t0 := r_s2
+				t0 <<= 4
+				t1 := r_s4
+				t0 += t1
+				r_s1 := t0
+				// @loc gfx_state.hydro:347
+				a0 := r_s0
+				t0 = mem32[r_s1]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:348
+				a0 := r_s0
+				t0 = mem32[r_s1 + 4]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:349
+				a0 := r_s0
+				t0 = mem32[r_s1 + 8]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:350
+				a0 := r_s0
+				t0 = mem32[r_s1 + 12]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				.L152:
+				r_s2:32 += 1
+				goto .L151
+				.L153:
+			end
+			// @loc gfx_state.hydro:353
 			t0 = mem64[r_s3 + 8]
 			r_s4 := t0
-			// @loc gfx_state.hydro:351
-			t0 = 0
-			r_s2 := t0
-			t0 = mem32[r_s3 + 20]
-			mem64[stack + frame.e0] = t0
-			.L151:
-			t1 = mem64[stack + frame.e0]
-			if r_s2 >=u t1 then
-				goto .L153
-			end
-			// @loc gfx_state.hydro:352
-			t0 := r_s2
-			t0 <<= 4
-			t1 := r_s4
-			t0 += t1
-			r_s1 := t0
-			// @loc gfx_state.hydro:353
-			a0 := r_s0
-			t0 = mem32[r_s1]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
 			// @loc gfx_state.hydro:354
-			a0 := r_s0
-			t0 = mem32[r_s1 + 4]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:355
-			a0 := r_s0
-			t0 = mem32[r_s1 + 8]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:356
-			a0 := r_s0
-			t0 = mem32[r_s1 + 12]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			.L152:
-			r_s2:32 += 1
-			goto .L151
-			.L153:
-			// @loc gfx_state.hydro:358
+			if r_s4 ~= 0 then
+				// @loc gfx_state.hydro:355
+				t0 = 0
+				r_s2 := t0
+				t0 = mem32[r_s3 + 20]
+				mem64[stack + frame.e0] = t0
+				.L154:
+				t1 = mem64[stack + frame.e0]
+				if r_s2 >=u t1 then
+					goto .L156
+				end
+				// @loc gfx_state.hydro:356
+				t0 := r_s2
+				t0 <<= 4
+				t1 := r_s4
+				t0 += t1
+				r_s1 := t0
+				// @loc gfx_state.hydro:357
+				a0 := r_s0
+				t0 = mem32[r_s1]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:358
+				a0 := r_s0
+				t0 = mem32[r_s1 + 4]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:359
+				a0 := r_s0
+				t0 = mem32[r_s1 + 8]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:360
+				a0 := r_s0
+				t0 = mem32[r_s1 + 12]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				.L155:
+				r_s2:32 += 1
+				goto .L154
+				.L156:
+			end
+			// @loc gfx_state.hydro:363
 			r0 := r_s0
-			.L147:
+			.L150:
 		end
 		ret
 	end
 
-// @hydro-local _signature_hash hash u64 gfx_state.hydro 361 1 0 0 8 7
-// @hydro-local _signature_hash sig const*bt.TargetSignature gfx_state.hydro 361 1 2 0 8 7
-// @hydro-local _signature_hash h u64 gfx_state.hydro 362 1 0 0 8 6
-// @hydro-local _signature_hash colors const*u32 gfx_state.hydro 363 1 3 0 8 6
-// @hydro-local _signature_hash i u32 gfx_state.hydro 364 1 1 0 4 4
-// @loc gfx_state.hydro:361
+// @hydro-local _signature_hash hash u64 gfx_state.hydro 366 1 0 0 8 7
+// @hydro-local _signature_hash sig const*bt.TargetSignature gfx_state.hydro 366 1 2 0 8 7
+// @hydro-local _signature_hash h u64 gfx_state.hydro 367 1 0 0 8 6
+// @hydro-local _signature_hash colors const*u32 gfx_state.hydro 368 1 3 0 8 6
+// @hydro-local _signature_hash i u32 gfx_state.hydro 370 1 1 0 4 4
+// @loc gfx_state.hydro:366
 align 4
 _signature_hash:
 	do
@@ -3690,81 +3725,93 @@ _signature_hash:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64), align 16
 			r_s0 := a0
 			r_s2 := a1
-			// @loc gfx_state.hydro:362
+			// @loc gfx_state.hydro:367
 			a0 := r_s0
 			t0 = mem32[r_s2 + 8]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:363
+			// @loc gfx_state.hydro:368
 			t0 = mem64[r_s2]
 			r_s3 := t0
-			// @loc gfx_state.hydro:364
-			t0 = 0
-			r_s1 := t0
-			t0 = mem32[r_s2 + 8]
-			mem64[stack + frame.e0] = t0
-			.L155:
-			t1 = mem64[stack + frame.e0]
-			if r_s1 >=u t1 then
-				goto .L157
+			// @loc gfx_state.hydro:369
+			if r_s3 ~= 0 then
+				// @loc gfx_state.hydro:370
+				t0 = 0
+				r_s1 := t0
+				t0 = mem32[r_s2 + 8]
+				mem64[stack + frame.e0] = t0
+				.L158:
+				t1 = mem64[stack + frame.e0]
+				if r_s1 >=u t1 then
+					goto .L160
+				end
+				a0 := r_s0
+				t0 = mem32[r_s3 + r_s1 * 4]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				.L159:
+				r_s1:32 += 1
+				goto .L158
+				.L160:
 			end
-			a0 := r_s0
-			t0 = mem32[r_s3 + r_s1 * 4]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			.L156:
-			r_s1:32 += 1
-			goto .L155
-			.L157:
-			// @loc gfx_state.hydro:365
+			// @loc gfx_state.hydro:372
 			a0 := r_s0
 			t0 = mem32[r_s2 + 12]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:366
+			// @loc gfx_state.hydro:373
 			a0 := r_s0
 			t0 = mem32[r_s2 + 16]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:367
-			a0 := r_s0
+			// @loc gfx_state.hydro:374
+			t0 := r_s0
+			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s2 + 20]
+			mem64[stack + frame.e1] = t0
+			if t0 == 0 then
+				t0 = 1
+				goto .L161
+			end
+			t0 = mem64[stack + frame.e1]
+			.L161:
 			a1 := t0
+			a0 = mem64[stack + frame.e0]
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:368
+			// @loc gfx_state.hydro:375
 			a0 := r_s0
 			t0 = mem32[r_s2 + 24]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:369
+			// @loc gfx_state.hydro:376
 			a0 := r_s0
 			t0 = mem32[r_s2 + 28]
 			a1 := t0
 			invoke _word
-			.L154:
+			.L157:
 		end
 		ret
 	end
 
-// @hydro-local _face_hash hash u64 gfx_state.hydro 372 1 0 0 8 7
-// @hydro-local _face_hash face const*bt.StencilFace gfx_state.hydro 372 1 1 0 8 7
-// @hydro-local _face_hash h u64 gfx_state.hydro 373 1 0 0 8 6
-// @loc gfx_state.hydro:372
+// @hydro-local _face_hash hash u64 gfx_state.hydro 379 1 0 0 8 7
+// @hydro-local _face_hash face const*bt.StencilFace gfx_state.hydro 379 1 1 0 8 7
+// @hydro-local _face_hash h u64 gfx_state.hydro 380 1 0 0 8 6
+// @loc gfx_state.hydro:379
 align 4
 _face_hash:
 	do
@@ -3775,58 +3822,58 @@ _face_hash:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc gfx_state.hydro:373
+			// @loc gfx_state.hydro:380
 			a0 := r_s0
 			t0 = mem32[r_s1]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:374
+			// @loc gfx_state.hydro:381
 			a0 := r_s0
 			t0 = mem32[r_s1 + 4]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:375
+			// @loc gfx_state.hydro:382
 			a0 := r_s0
 			t0 = mem32[r_s1 + 8]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:376
+			// @loc gfx_state.hydro:383
 			a0 := r_s0
 			t0 = mem32[r_s1 + 12]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:377
+			// @loc gfx_state.hydro:384
 			a0 := r_s0
 			t0 = mem32[r_s1 + 16]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:378
+			// @loc gfx_state.hydro:385
 			a0 := r_s0
 			t0 = mem32[r_s1 + 20]
 			a1 := t0
 			invoke _word
-			.L158:
+			.L162:
 		end
 		ret
 	end
 
-// @hydro-local _blend_hash hash u64 gfx_state.hydro 381 1 0 0 8 7
-// @hydro-local _blend_hash blend const*bt.BlendState gfx_state.hydro 381 1 3 0 8 7
-// @hydro-local _blend_hash h u64 gfx_state.hydro 382 1 0 0 8 6
-// @hydro-local _blend_hash targets const*bt.BlendTarget gfx_state.hydro 390 1 4 0 8 6
-// @hydro-local _blend_hash i u32 gfx_state.hydro 391 1 2 0 4 4
-// @hydro-local _blend_hash t const*bt.BlendTarget gfx_state.hydro 392 1 1 0 8 6
-// @loc gfx_state.hydro:381
+// @hydro-local _blend_hash hash u64 gfx_state.hydro 388 1 0 0 8 7
+// @hydro-local _blend_hash blend const*bt.BlendState gfx_state.hydro 388 1 3 0 8 7
+// @hydro-local _blend_hash h u64 gfx_state.hydro 389 1 0 0 8 6
+// @hydro-local _blend_hash targets const*bt.BlendTarget gfx_state.hydro 397 1 4 0 8 6
+// @hydro-local _blend_hash i u32 gfx_state.hydro 399 1 2 0 4 4
+// @hydro-local _blend_hash t const*bt.BlendTarget gfx_state.hydro 400 1 1 0 8 6
+// @loc gfx_state.hydro:388
 align 4
 _blend_hash:
 	do
@@ -3837,35 +3884,35 @@ _blend_hash:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64), align 16
 			r_s0 := a0
 			r_s3 := a1
-			// @loc gfx_state.hydro:382
+			// @loc gfx_state.hydro:389
 			a0 := r_s0
 			t0 = mem32[r_s3 + 8]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:383
+			// @loc gfx_state.hydro:390
 			a0 := r_s0
 			t0 = mem32[r_s3 + 12]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:384
+			// @loc gfx_state.hydro:391
 			a0 := r_s0
 			t0 = mem32[r_s3 + 16]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:385
+			// @loc gfx_state.hydro:392
 			a0 := r_s0
 			t0 = mem32[r_s3 + 20]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:386
+			// @loc gfx_state.hydro:393
 			t0 := r_s3
 			t0 += 24
 			mem64[stack + frame.e0] = t0
@@ -3875,9 +3922,9 @@ _blend_hash:
 			a1 := t0
 			invoke _word
 			t0 := r0
-			.L160:
+			.L164:
 			r_s0 := t0
-			// @loc gfx_state.hydro:387
+			// @loc gfx_state.hydro:394
 			t0 := r_s3
 			t0 += 28
 			mem64[stack + frame.e0] = t0
@@ -3887,9 +3934,9 @@ _blend_hash:
 			a1 := t0
 			invoke _word
 			t0 := r0
-			.L161:
+			.L165:
 			r_s0 := t0
-			// @loc gfx_state.hydro:388
+			// @loc gfx_state.hydro:395
 			t0 := r_s3
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -3899,9 +3946,9 @@ _blend_hash:
 			a1 := t0
 			invoke _word
 			t0 := r0
-			.L162:
+			.L166:
 			r_s0 := t0
-			// @loc gfx_state.hydro:389
+			// @loc gfx_state.hydro:396
 			t0 := r_s3
 			t0 += 36
 			mem64[stack + frame.e0] = t0
@@ -3911,102 +3958,105 @@ _blend_hash:
 			a1 := t0
 			invoke _word
 			t0 := r0
-			.L163:
-			r_s0 := t0
-			// @loc gfx_state.hydro:390
-			t0 = mem64[r_s3]
-			r_s4 := t0
-			// @loc gfx_state.hydro:391
-			t0 = 0
-			r_s2 := t0
-			t0 = mem32[r_s3 + 8]
-			mem64[stack + frame.e0] = t0
-			.L164:
-			t1 = mem64[stack + frame.e0]
-			if r_s2 >=u t1 then
-				goto .L166
-			end
-			// @loc gfx_state.hydro:392
-			t0 := r_s2
-			t0 <<= 5
-			t1 := r_s4
-			t0 += t1
-			r_s1 := t0
-			// @loc gfx_state.hydro:393
-			a0 := r_s0
-			t0 = mem32[r_s1]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:394
-			a0 := r_s0
-			t0 = mem32[r_s1 + 4]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:395
-			a0 := r_s0
-			t0 = mem32[r_s1 + 8]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:396
-			a0 := r_s0
-			t0 = mem32[r_s1 + 12]
-			a1 := t0
-			invoke _word
-			t0 := r0
+			.L167:
 			r_s0 := t0
 			// @loc gfx_state.hydro:397
-			a0 := r_s0
-			t0 = mem32[r_s1 + 16]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
+			t0 = mem64[r_s3]
+			r_s4 := t0
 			// @loc gfx_state.hydro:398
-			a0 := r_s0
-			t0 = mem32[r_s1 + 20]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:399
-			a0 := r_s0
-			t0 = mem32[r_s1 + 24]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			// @loc gfx_state.hydro:400
-			a0 := r_s0
-			t0 = mem32[r_s1 + 28]
-			a1 := t0
-			invoke _word
-			t0 := r0
-			r_s0 := t0
-			.L165:
-			r_s2:32 += 1
-			goto .L164
-			.L166:
-			// @loc gfx_state.hydro:402
+			if r_s4 ~= 0 then
+				// @loc gfx_state.hydro:399
+				t0 = 0
+				r_s2 := t0
+				t0 = mem32[r_s3 + 8]
+				mem64[stack + frame.e0] = t0
+				.L168:
+				t1 = mem64[stack + frame.e0]
+				if r_s2 >=u t1 then
+					goto .L170
+				end
+				// @loc gfx_state.hydro:400
+				t0 := r_s2
+				t0 <<= 5
+				t1 := r_s4
+				t0 += t1
+				r_s1 := t0
+				// @loc gfx_state.hydro:401
+				a0 := r_s0
+				t0 = mem32[r_s1]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:402
+				a0 := r_s0
+				t0 = mem32[r_s1 + 4]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:403
+				a0 := r_s0
+				t0 = mem32[r_s1 + 8]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:404
+				a0 := r_s0
+				t0 = mem32[r_s1 + 12]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:405
+				a0 := r_s0
+				t0 = mem32[r_s1 + 16]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:406
+				a0 := r_s0
+				t0 = mem32[r_s1 + 20]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:407
+				a0 := r_s0
+				t0 = mem32[r_s1 + 24]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				// @loc gfx_state.hydro:408
+				a0 := r_s0
+				t0 = mem32[r_s1 + 28]
+				a1 := t0
+				invoke _word
+				t0 := r0
+				r_s0 := t0
+				.L169:
+				r_s2:32 += 1
+				goto .L168
+				.L170:
+			end
+			// @loc gfx_state.hydro:411
 			r0 := r_s0
-			.L159:
+			.L163:
 		end
 		ret
 	end
 
-// @hydro-local state_hash desc const*bt.GfxDesc gfx_state.hydro 406 1 1 0 8 7
-// @hydro-local state_hash h u64 gfx_state.hydro 408 1 0 0 8 6
-// @hydro-local state_hash i u64 gfx_state.hydro 410 1 2 0 8 4
-// @hydro-local state_hash ex const*bt.GfxStateEx gfx_state.hydro 424 1 1 0 8 6
-// @hydro-local state_hash stencil const*bt.StencilState gfx_state.hydro 431 1 2 0 8 6
-// @hydro-local state_hash raster const*bt.RasterState gfx_state.hydro 443 1 2 0 8 6
-// @hydro-local state_hash ms const*bt.MultisampleState gfx_state.hydro 457 1 2 0 8 6
-// @loc gfx_state.hydro:406
+// @hydro-local state_hash desc const*bt.GfxDesc gfx_state.hydro 415 1 1 0 8 7
+// @hydro-local state_hash h u64 gfx_state.hydro 417 1 0 0 8 6
+// @hydro-local state_hash i u64 gfx_state.hydro 419 1 2 0 8 4
+// @hydro-local state_hash ex const*bt.GfxStateEx gfx_state.hydro 433 1 1 0 8 6
+// @hydro-local state_hash stencil const*bt.StencilState gfx_state.hydro 440 1 2 0 8 6
+// @hydro-local state_hash raster const*bt.RasterState gfx_state.hydro 452 1 2 0 8 6
+// @hydro-local state_hash ms const*bt.MultisampleState gfx_state.hydro 466 1 2 0 8 6
+// @loc gfx_state.hydro:415
 align 4
 state_hash:
 	do
@@ -4016,19 +4066,19 @@ state_hash:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
 			r_s1 := a0
-			// @loc gfx_state.hydro:407
+			// @loc gfx_state.hydro:416
 			if r_s1 == 0 then
 				r0 = 0
-				goto .L167
+				goto .L171
 			end
-			// @loc gfx_state.hydro:408
+			// @loc gfx_state.hydro:417
 			movi @a0, 14695981039346656037
 			t0 := r_s1
 			a1 := t0
 			invoke _program_hash
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:409
+			// @loc gfx_state.hydro:418
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 64
@@ -4036,12 +4086,12 @@ state_hash:
 			invoke _program_hash
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:410
+			// @loc gfx_state.hydro:419
 			t0 = 0
 			r_s2 := t0
-			.L168:
+			.L172:
 			if r_s2 >=u 4 then
-				goto .L170
+				goto .L174
 			end
 			a0 := r_s0
 			t0 := r_s1
@@ -4056,81 +4106,81 @@ state_hash:
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			.L169:
+			.L173:
 			r_s2 += 1
-			goto .L168
-			.L170:
-			// @loc gfx_state.hydro:411
+			goto .L172
+			.L174:
+			// @loc gfx_state.hydro:420
 			a0 := r_s0
 			t0 = mem32[r_s1 + 144]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:412
+			// @loc gfx_state.hydro:421
 			a0 := r_s0
 			t0 = mem32[r_s1 + 148]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:413
+			// @loc gfx_state.hydro:422
 			a0 := r_s0
 			t0 = mem32[r_s1 + 152]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:414
+			// @loc gfx_state.hydro:423
 			a0 := r_s0
 			t0 = mem32[r_s1 + 156]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:415
+			// @loc gfx_state.hydro:424
 			a0 := r_s0
 			t0 = mem32[r_s1 + 160]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:416
+			// @loc gfx_state.hydro:425
 			a0 := r_s0
 			t0 = mem32[r_s1 + 164]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:417
+			// @loc gfx_state.hydro:426
 			a0 := r_s0
 			t0 = mem32[r_s1 + 168]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:418
+			// @loc gfx_state.hydro:427
 			a0 := r_s0
 			t0 = mem32[r_s1 + 172]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:419
+			// @loc gfx_state.hydro:428
 			a0 := r_s0
 			t0 = mem32[r_s1 + 176]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:420
+			// @loc gfx_state.hydro:429
 			a0 := r_s0
 			t0 = mem32[r_s1 + 180]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:421
+			// @loc gfx_state.hydro:430
 			t0 := r_s1
 			t0 += 184
 			mem64[stack + frame.e0] = t0
@@ -4140,9 +4190,9 @@ state_hash:
 			a1 := t0
 			invoke _word
 			t0 := r0
-			.L171:
+			.L175:
 			r_s0 := t0
-			// @loc gfx_state.hydro:422
+			// @loc gfx_state.hydro:431
 			t0 := r_s1
 			t0 += 188
 			mem64[stack + frame.e0] = t0
@@ -4152,31 +4202,31 @@ state_hash:
 			a1 := t0
 			invoke _word
 			t0 := r0
-			.L172:
+			.L176:
 			r_s0 := t0
-			// @loc gfx_state.hydro:423
+			// @loc gfx_state.hydro:432
 			a0 := r_s0
 			t0 = mem64[r_s1 + 192]
 			a1 := t0
 			invoke _present
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:424
+			// @loc gfx_state.hydro:433
 			t0 = mem64[r_s1 + 192]
 			r_s1 := t0
-			// @loc gfx_state.hydro:425
+			// @loc gfx_state.hydro:434
 			if r_s1 == 0 then
 				r0 := r_s0
-				goto .L167
+				goto .L171
 			end
-			// @loc gfx_state.hydro:426
+			// @loc gfx_state.hydro:435
 			a0 := r_s0
 			t0 = mem64[r_s1]
 			a1 := t0
 			invoke _present
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:427
+			// @loc gfx_state.hydro:436
 			t0 = mem64[r_s1]
 			if t0 ~= 0 then
 				a0 := r_s0
@@ -4186,14 +4236,14 @@ state_hash:
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc gfx_state.hydro:428
+			// @loc gfx_state.hydro:437
 			a0 := r_s0
 			t0 = mem64[r_s1 + 8]
 			a1 := t0
 			invoke _present
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:429
+			// @loc gfx_state.hydro:438
 			t0 = mem64[r_s1 + 8]
 			if t0 ~= 0 then
 				a0 := r_s0
@@ -4203,26 +4253,26 @@ state_hash:
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc gfx_state.hydro:430
+			// @loc gfx_state.hydro:439
 			a0 := r_s0
 			t0 = mem64[r_s1 + 16]
 			a1 := t0
 			invoke _present
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:431
+			// @loc gfx_state.hydro:440
 			t0 = mem64[r_s1 + 16]
 			r_s2 := t0
-			// @loc gfx_state.hydro:432
+			// @loc gfx_state.hydro:441
 			if r_s2 ~= 0 then
-				// @loc gfx_state.hydro:433
+				// @loc gfx_state.hydro:442
 				a0 := r_s0
 				t0 := r_s2
 				a1 := t0
 				invoke _face_hash
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:434
+				// @loc gfx_state.hydro:443
 				a0 := r_s0
 				t0 := r_s2
 				t0 += 24
@@ -4230,28 +4280,28 @@ state_hash:
 				invoke _face_hash
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:435
+				// @loc gfx_state.hydro:444
 				a0 := r_s0
 				t0 = mem32[r_s2 + 48]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:436
+				// @loc gfx_state.hydro:445
 				a0 := r_s0
 				t0 = mem32[r_s2 + 52]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:437
+				// @loc gfx_state.hydro:446
 				a0 := r_s0
 				t0 = mem32[r_s2 + 56]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:438
+				// @loc gfx_state.hydro:447
 				a0 := r_s0
 				t0 = mem32[r_s2 + 60]
 				a1 := t0
@@ -4259,14 +4309,14 @@ state_hash:
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc gfx_state.hydro:440
+			// @loc gfx_state.hydro:449
 			a0 := r_s0
 			t0 = mem64[r_s1 + 24]
 			a1 := t0
 			invoke _present
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:441
+			// @loc gfx_state.hydro:450
 			t0 = mem64[r_s1 + 24]
 			if t0 ~= 0 then
 				a0 := r_s0
@@ -4276,61 +4326,61 @@ state_hash:
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc gfx_state.hydro:442
+			// @loc gfx_state.hydro:451
 			a0 := r_s0
 			t0 = mem64[r_s1 + 32]
 			a1 := t0
 			invoke _present
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:443
+			// @loc gfx_state.hydro:452
 			t0 = mem64[r_s1 + 32]
 			r_s2 := t0
-			// @loc gfx_state.hydro:444
+			// @loc gfx_state.hydro:453
 			if r_s2 ~= 0 then
-				// @loc gfx_state.hydro:445
+				// @loc gfx_state.hydro:454
 				a0 := r_s0
 				t0 = mem32[r_s2]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:446
+				// @loc gfx_state.hydro:455
 				a0 := r_s0
 				t0 = mem32[r_s2 + 4]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:447
+				// @loc gfx_state.hydro:456
 				a0 := r_s0
 				t0 = mem32[r_s2 + 8]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:448
+				// @loc gfx_state.hydro:457
 				a0 := r_s0
 				t0 = mem32[r_s2 + 12]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:449
+				// @loc gfx_state.hydro:458
 				a0 := r_s0
 				t0 = mem32[r_s2 + 16]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:450
+				// @loc gfx_state.hydro:459
 				a0 := r_s0
 				t0 = mem32[r_s2 + 20]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:451
+				// @loc gfx_state.hydro:460
 				t0 := r_s2
 				t0 += 24
 				mem64[stack + frame.e0] = t0
@@ -4340,9 +4390,9 @@ state_hash:
 				a1 := t0
 				invoke _word
 				t0 := r0
-				.L173:
+				.L177:
 				r_s0 := t0
-				// @loc gfx_state.hydro:452
+				// @loc gfx_state.hydro:461
 				t0 := r_s2
 				t0 += 28
 				mem64[stack + frame.e0] = t0
@@ -4352,9 +4402,9 @@ state_hash:
 				a1 := t0
 				invoke _word
 				t0 := r0
-				.L174:
+				.L178:
 				r_s0 := t0
-				// @loc gfx_state.hydro:453
+				// @loc gfx_state.hydro:462
 				t0 := r_s2
 				t0 += 32
 				mem64[stack + frame.e0] = t0
@@ -4364,9 +4414,9 @@ state_hash:
 				a1 := t0
 				invoke _word
 				t0 := r0
-				.L175:
+				.L179:
 				r_s0 := t0
-				// @loc gfx_state.hydro:454
+				// @loc gfx_state.hydro:463
 				t0 := r_s2
 				t0 += 36
 				mem64[stack + frame.e0] = t0
@@ -4376,50 +4426,50 @@ state_hash:
 				a1 := t0
 				invoke _word
 				t0 := r0
-				.L176:
+				.L180:
 				r_s0 := t0
 			end
-			// @loc gfx_state.hydro:456
+			// @loc gfx_state.hydro:465
 			a0 := r_s0
 			t0 = mem64[r_s1 + 40]
 			a1 := t0
 			invoke _present
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:457
+			// @loc gfx_state.hydro:466
 			t0 = mem64[r_s1 + 40]
 			r_s2 := t0
-			// @loc gfx_state.hydro:458
+			// @loc gfx_state.hydro:467
 			if r_s2 ~= 0 then
-				// @loc gfx_state.hydro:459
+				// @loc gfx_state.hydro:468
 				a0 := r_s0
 				t0 = mem32[r_s2]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:460
+				// @loc gfx_state.hydro:469
 				a0 := r_s0
 				t0 = mem32[r_s2 + 4]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:461
+				// @loc gfx_state.hydro:470
 				a0 := r_s0
 				t0 = mem32[r_s2 + 8]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:462
+				// @loc gfx_state.hydro:471
 				a0 := r_s0
 				t0 = mem32[r_s2 + 12]
 				a1 := t0
 				invoke _word
 				t0 := r0
 				r_s0 := t0
-				// @loc gfx_state.hydro:463
+				// @loc gfx_state.hydro:472
 				t0 := r_s2
 				t0 += 16
 				mem64[stack + frame.e0] = t0
@@ -4429,9 +4479,9 @@ state_hash:
 				a1 := t0
 				invoke _word
 				t0 := r0
-				.L177:
+				.L181:
 				r_s0 := t0
-				// @loc gfx_state.hydro:464
+				// @loc gfx_state.hydro:473
 				a0 := r_s0
 				t0 = mem32[r_s2 + 20]
 				a1 := t0
@@ -4439,32 +4489,32 @@ state_hash:
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc gfx_state.hydro:466
+			// @loc gfx_state.hydro:475
 			a0 := r_s0
 			t0 = mem32[r_s1 + 48]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:467
+			// @loc gfx_state.hydro:476
 			a0 := r_s0
 			t0 = mem32[r_s1 + 52]
 			a1 := t0
 			invoke _word
 			t0 := r0
 			r_s0 := t0
-			// @loc gfx_state.hydro:468
+			// @loc gfx_state.hydro:477
 			a0 := r_s0
 			t0 = mem32[r_s1 + 56]
 			a1 := t0
 			invoke _word
-			.L167:
+			.L171:
 		end
 		ret
 	end
 
-// @hydro-local dynamic_state_reset out *bt.DynamicState gfx_state.hydro 471 2 3 0 8 7
-// @loc gfx_state.hydro:471
+// @hydro-local dynamic_state_reset out *bt.DynamicState gfx_state.hydro 480 2 3 0 8 7
+// @loc gfx_state.hydro:480
 align 4
 dynamic_state_reset:
 	do
@@ -4474,13 +4524,13 @@ dynamic_state_reset:
 		let r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
 			r_s8 := a0
-			// @loc gfx_state.hydro:472
+			// @loc gfx_state.hydro:481
 			if r_s8 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L178
+				goto .L182
 			end
-			// @loc gfx_state.hydro:473
+			// @loc gfx_state.hydro:482
 			t0 := r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4499,9 +4549,9 @@ dynamic_state_reset:
 			t1 = mem64[stack + frame.e0]
 			t1 += 44
 			mem32[t1] = t0
-			// @loc gfx_state.hydro:474
+			// @loc gfx_state.hydro:483
 			r0 = 0
-			.L178:
+			.L182:
 		end
 		ret
 	end
@@ -4510,10 +4560,10 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
-// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=a8d3f5e946dbcce6aa73e168df81937ad495fee50e8e96b9f4820ef34888f4a4
+// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=6acacb826d7ada6c9cd13f17c8d621804250836bc459f373171ccc44f382b7d1
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=e5c3fb9e7c656c8bea5cb9892d8ab2ef7511a49028a58fb090d2295d98f06506
 // @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=db70746bf560c3f2c0854e3d93c8b9dc365b6d6239d91e8cac478afde94da4d7
-// @hydro-input kind=hydro path=std/bifrost/gfx_state.hydro ver=1.0.0 blake3=fc7a41dba6b7c7e686275bc5c20a31e1c1e4cfbc7565e64d03056165e0be5069
+// @hydro-input kind=hydro path=std/bifrost/gfx_state.hydro ver=1.0.0 blake3=a1baba6bff51352b005a1ca2a890647ff787855da0a180bf2367f660ad5db2ee
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=00ef5c2b2a0ea5ac675bccc706d8bee27653eef39b2e64322aff6d877baeb8a1
 // @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=a1193b18ebedbd2411d1a7903f943f0e4c0a5030e5636724edbad3d931828df8
 // @hydro-input kind=asm path=std/hash/fnv.asm ver=1.0.0 blake3=08cd8d2a19e001ea22696361ee13d5e587e3802a1f2c8c03a58739f60a58622d

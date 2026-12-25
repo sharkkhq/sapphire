@@ -201,5 +201,30 @@ alias submit            = base.submit
 alias submit_batch      = base.submit_batch
 alias wait              = base.wait
 alias poll              = base.poll
-alias set_dynamic_state = core.set_dynamic_state
-alias resolve_msaa      = core.resolve_msaa
+if_gpu amd
+	if_abi linux
+		alias set_dynamic_state = impl.set_dynamic_state
+		alias resolve_msaa      = impl.resolve_msaa
+	else
+		alias set_dynamic_state = core.set_dynamic_state
+		alias resolve_msaa      = core.resolve_msaa
+	end
+elseif_gpu cpu
+	alias set_dynamic_state = impl.set_dynamic_state
+	alias resolve_msaa      = impl.resolve_msaa
+elseif_gpu adreno_a7xx
+	alias set_dynamic_state = core.set_dynamic_state
+	alias resolve_msaa      = core.resolve_msaa
+elseif_gpu intel
+	alias set_dynamic_state = core.set_dynamic_state
+	alias resolve_msaa      = core.resolve_msaa
+elseif_gpu nvidia
+	alias set_dynamic_state = core.set_dynamic_state
+	alias resolve_msaa      = core.resolve_msaa
+elseif_gpu apple_msl
+	alias set_dynamic_state = core.set_dynamic_state
+	alias resolve_msaa      = core.resolve_msaa
+else
+	alias set_dynamic_state = impl.set_dynamic_state
+	alias resolve_msaa      = impl.resolve_msaa
+end

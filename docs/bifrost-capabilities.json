@@ -12,6 +12,11 @@
       "unknown": "no local device; packets/ISA encode offline only (distinct from unsupported)",
       "unsupported": "no hardware exists for this generation"
     },
+    "support": {
+      "native": "driver advertises the gate, validates the request and encodes or executes the work on its target family",
+      "model": "driver validates and models state, ownership and hazards only; it never executes",
+      "unsupported": "driver rejects the request (ERR_UNSUPPORTED or an unpopulated DriverOps slot); it never emulates"
+    },
     "shader_ops": "lowercase bt.SHADER_OP_* names from std/bifrost/types.asm",
     "core_commands": {
       "gfx": ["draw", "draw_indexed", "dispatch", "copy", "barrier", "submit"],
@@ -319,6 +324,145 @@
       ],
       "notes": "One apple_msl generation covers darwin_a64 and darwin_x64. dispatch_indirect remains the unimplemented core stub, so DISPATCH_INDIRECT is not composed."
     }
+  },
+  "milestone4": {
+    "plan": "docs/bifrost-core-plan.md: ### 4. Generalize graphics without persistent pass objects",
+    "limits": {
+      "source": "std/bifrost/caps.hydro",
+      "function": "limits",
+      "fields": ["gfx_caps", "max_vertex_streams", "max_vertex_attribs", "max_vertex_stride", "max_viewports", "color_sample_counts", "depth_sample_counts"],
+      "drivers": {
+        "CPU": {"gfx_caps": ["GCAP_MULTI_STREAM", "GCAP_INST_DIVISOR", "GCAP_PRIM_RESTART", "GCAP_STENCIL", "GCAP_INDEP_BLEND", "GCAP_DEPTH_BOUNDS", "GCAP_DEPTH_CLAMP", "GCAP_MSAA_2X", "GCAP_MSAA_4X", "GCAP_MSAA_RESOLVE", "GCAP_ALPHA_TO_COV"], "max_vertex_streams": 8, "max_vertex_attribs": 16, "max_vertex_stride": 2048, "max_viewports": 1, "color_sample_counts": [1, 2, 4], "depth_sample_counts": [1, 2, 4]},
+        "SIM": {"gfx_caps": ["GCAP_MULTI_STREAM", "GCAP_INST_DIVISOR", "GCAP_PRIM_RESTART", "GCAP_STENCIL", "GCAP_INDEP_BLEND", "GCAP_DEPTH_BOUNDS", "GCAP_DEPTH_CLAMP", "GCAP_MSAA_2X", "GCAP_MSAA_4X", "GCAP_MSAA_RESOLVE", "GCAP_ALPHA_TO_COV"], "max_vertex_streams": 8, "max_vertex_attribs": 16, "max_vertex_stride": 2048, "max_viewports": 1, "color_sample_counts": [1, 2, 4], "depth_sample_counts": [1, 2, 4]},
+        "AMD": {"gfx_caps": ["GCAP_STENCIL", "GCAP_INDEP_BLEND"], "max_vertex_streams": 1, "max_vertex_attribs": 16, "max_vertex_stride": 2048, "max_viewports": 1, "color_sample_counts": [1], "depth_sample_counts": [1]},
+        "ADRENO": {"gfx_caps": [], "max_vertex_streams": 1, "max_vertex_attribs": 16, "max_vertex_stride": 2048, "max_viewports": 1, "color_sample_counts": [1], "depth_sample_counts": [1]},
+        "INTEL": {"gfx_caps": [], "max_vertex_streams": 1, "max_vertex_attribs": 16, "max_vertex_stride": 2048, "max_viewports": 1, "color_sample_counts": [1], "depth_sample_counts": [1]},
+        "NVIDIA": {"gfx_caps": [], "max_vertex_streams": 1, "max_vertex_attribs": 16, "max_vertex_stride": 2048, "max_viewports": 1, "color_sample_counts": [1], "depth_sample_counts": [1]},
+        "METAL": {"gfx_caps": [], "max_vertex_streams": 1, "max_vertex_attribs": 16, "max_vertex_stride": 2048, "max_viewports": 1, "color_sample_counts": [1], "depth_sample_counts": [1]}
+      }
+    },
+    "driver_ops": {
+      "struct": "bt.DriverOps",
+      "source": "std/bifrost/types.asm",
+      "slots": 34,
+      "bytes": 272,
+      "added": [
+        {"slot": 32, "offset": 256, "name": "set_dynamic_state", "signature": "set_dynamic_state(cmd: *bt.Cmd, state: *const bt.DynamicState): i32", "core": "std/bifrost/core.asm:set_dynamic_state", "implemented_by": ["AMD", "CPU", "SIM"], "note": "Snapshots the caller's DynamicState into the command or device state and invalidates only the cached binding, so clears are never replayed. ADRENO, INTEL, NVIDIA and METAL leave the slot zero and Core returns ERR_UNSUPPORTED."},
+        {"slot": 33, "offset": 264, "name": "resolve_msaa", "signature": "resolve_msaa(cmd: *bt.Cmd, desc: *const bt.ResolveDesc): i32", "core": "std/bifrost/core.asm:resolve_msaa", "implemented_by": ["AMD", "CPU", "SIM"], "note": "CPU resolves sample-major samples natively, SIM models the transfer, and AMD validates the request then returns ERR_UNSUPPORTED because it advertises no MSAA. The other four families leave the slot zero."}
+      ]
+    },
+    "features": {
+      "multi_stream_vertex": {
+        "plan": "Describe vertex attributes and counted streams with formats, offsets, strides, step rates and divisors.",
+        "gate": {"gfx_cap": "GCAP_MULTI_STREAM", "limit": "max_vertex_streams", "at_least": 2},
+        "core": ["std/bifrost/gfx_state.hydro:validate_vertex_layout", "std/bifrost/gfx_state.hydro:validate_gfx_desc", "std/bifrost/core.asm:validate_vertex_layout"],
+        "drivers": {
+          "CPU": {"support": "native", "generation": "x86_64", "note": "Streams, attribs, step rates and divisors are validated and copied into CpuPipeRec; per-binding fetch runs on the host rasterizer and the Milestone 4 suite draws two streams (per-vertex plus per-instance) with an indirect multi-instance count."},
+          "SIM": {"support": "model", "generation": "sim", "note": "Validates stream/attribute structure, divisors and ownership; never fetches vertices."},
+          "AMD": {"support": "unsupported", "note": "Limits.max_vertex_streams is 1 and GCAP_MULTI_STREAM is clear, so validate_vertex_layout rejects stream_count > 1 with ERR_UNSUPPORTED/DIAG_LAYOUT before any PM4 is encoded."},
+          "ADRENO": {"support": "unsupported", "note": "Limits.max_vertex_streams is 1 and gfx_caps is empty, so a layout with more than one stream is rejected by validation."},
+          "INTEL": {"support": "unsupported", "note": "Limits.max_vertex_streams is 1 and gfx_caps is empty, so a layout with more than one stream is rejected by validation."},
+          "NVIDIA": {"support": "unsupported", "note": "Limits.max_vertex_streams is 1 and gfx_caps is empty, so a layout with more than one stream is rejected by validation."},
+          "METAL": {"support": "unsupported", "note": "Limits.max_vertex_streams is 1 and gfx_caps is empty, so a layout with more than one stream is rejected by validation."}
+        },
+        "evidence": ["std/bifrost/gfx_state.hydro", "std/bifrost/caps.hydro", "std/bifrost/types.asm", "std/bifrost/drivers/cpu.asm"],
+        "test": "tests/test_bifrost_gfx_state.sh"
+      },
+      "stencil_front_back": {
+        "plan": "Cover front/back stencil, depth bounds/bias/clamp, sample masks and per-target blend.",
+        "gate": {"gfx_cap": "GCAP_STENCIL"},
+        "core": ["std/bifrost/gfx_state.hydro:validate_gfx_desc", "std/bifrost/gfx_state.hydro:state_hash", "std/bifrost/core.asm:validate_gfx_desc"],
+        "drivers": {
+          "CPU": {"support": "native", "generation": "x86_64", "note": "StencilFace ops, masks and the front/back reference (static or DYN_STENCIL_REF) drive the host rasterizer; the Milestone 4 suite writes stencil 7 in a depth-only pass, then tests a PASS_FLG_DEPTH_READ_ONLY pass with a partial render-area clear."},
+          "SIM": {"support": "model", "generation": "sim", "note": "Validates both faces, the reference source and the stencil gate; models pass state without rasterizing."},
+          "AMD": {"support": "native", "generation": "rdna2", "note": "DB_STENCIL_CONTROL, DB_STENCILREFMASK(_BF) and DB_STENCIL_{READ,WRITE}_BASE(_HI) encode the validated front/back state. The live Milestone 4 suite drives AMD passes, depth-only and extended passes on AMD RX 6700 XT and Radeon 610M; stencil-test pixels are compared on CPU only (see open_gaps)."},
+          "ADRENO": {"support": "unsupported", "note": "gfx_caps is empty, so a StencilState request fails validate_gfx_desc with ERR_UNSUPPORTED."},
+          "INTEL": {"support": "unsupported", "note": "gfx_caps is empty, so a StencilState request fails validate_gfx_desc with ERR_UNSUPPORTED."},
+          "NVIDIA": {"support": "unsupported", "note": "gfx_caps is empty, so a StencilState request fails validate_gfx_desc with ERR_UNSUPPORTED."},
+          "METAL": {"support": "unsupported", "note": "gfx_caps is empty, so a StencilState request fails validate_gfx_desc with ERR_UNSUPPORTED."}
+        },
+        "evidence": ["std/bifrost/gfx_state.hydro", "std/bifrost/caps.hydro", "std/bifrost/drivers/cpu.asm", "std/bifrost/drivers/amd.asm"],
+        "test": "tests/test_bifrost_gfx_state.sh"
+      },
+      "independent_blend": {
+        "plan": "per-target blend equations and write masks, blend constants and logic operations where supported",
+        "gate": {"gfx_cap": "GCAP_INDEP_BLEND"},
+        "core": ["std/bifrost/gfx_state.hydro:validate_gfx_desc", "std/bifrost/gfx_state.hydro:state_hash", "std/bifrost/core.asm:validate_gfx_desc"],
+        "drivers": {
+          "CPU": {"support": "native", "generation": "x86_64", "note": "BlendTarget[4] with static or DYN_BLEND_CONST constants and per-target write masks drive the host commit path; the Milestone 4 suite draws two MRTs where MRT1 writes G+B only and its R channel stays at the clear value."},
+          "SIM": {"support": "model", "generation": "sim", "note": "Validates per-target equations, write masks and the independent-blend gate; never blends pixels."},
+          "AMD": {"support": "native", "generation": "rdna2", "note": "CB_BLEND{0..3}_CONTROL, CB_BLEND_RED and CB_COLOR_CONTROL are encoded per target from the validated BlendState; the live Milestone 4 suite checks an independent G+B write mask on AMD RX 6700 XT and Radeon 610M."},
+          "ADRENO": {"support": "unsupported", "note": "gfx_caps is empty, so per-target BlendState requests fail validate_gfx_desc with ERR_UNSUPPORTED and only the legacy flat Blend mode is available."},
+          "INTEL": {"support": "unsupported", "note": "gfx_caps is empty, so per-target BlendState requests fail validate_gfx_desc with ERR_UNSUPPORTED and only the legacy flat Blend mode is available."},
+          "NVIDIA": {"support": "unsupported", "note": "gfx_caps is empty, so per-target BlendState requests fail validate_gfx_desc with ERR_UNSUPPORTED and only the legacy flat Blend mode is available."},
+          "METAL": {"support": "unsupported", "note": "gfx_caps is empty, so per-target BlendState requests fail validate_gfx_desc with ERR_UNSUPPORTED and only the legacy flat Blend mode is available."}
+        },
+        "evidence": ["std/bifrost/gfx_state.hydro", "std/bifrost/caps.hydro", "std/bifrost/drivers/cpu.asm", "std/bifrost/drivers/cpu_gfx_ex.hydro", "std/bifrost/drivers/amd.asm"],
+        "test": "tests/test_bifrost_gfx_state.sh"
+      },
+      "msaa_2x_4x_resolve": {
+        "plan": "Implement native MSAA color/depth allocation and resolve destinations with legal reduction modes. Shader supersampling is not hardware MSAA.",
+        "gate": {"gfx_caps_all": ["GCAP_MSAA_2X", "GCAP_MSAA_4X", "GCAP_MSAA_RESOLVE"], "sample_counts": {"field": "color_sample_counts", "values": [2, 4]}},
+        "core": ["std/bifrost/gfx_state.hydro:validate_gfx_desc", "std/bifrost/gfx_state.hydro:validate_resolve", "std/bifrost/core.asm:validate_resolve"],
+        "drivers": {
+          "CPU": {"support": "native", "generation": "x86_64", "note": "Sample-major per-sample MSAA: CpuTexRec carries samples and slice_pitch, cpu_gfx_ex.hydro rasterizes every sample and resolves natively (resolve_msaa_pixels: RESOLVE_AVERAGE with sRGB-linear averaging and RESOLVE_SAMPLE0), and end_pass auto-resolves attachments; the Milestone 4 suite compares a 4x resolve of a diagonal triangle, including partial edge coverage."},
+          "SIM": {"support": "model", "generation": "sim", "note": "Validates ResolveDesc handles, sample counts, formats, extents and modes and models the transfer and its hazards; it never touches pixels."},
+          "AMD": {"support": "unsupported", "note": "Limits.color_sample_counts and depth_sample_counts are 1 and no GCAP_MSAA_* bit is advertised: MultisampleState.samples > 1 is rejected, resolve_msaa validates then returns ERR_UNSUPPORTED, and ColorAttachEx.resolve_tex is rejected. There is no supersampling fallback, so shader supersampling in Ergo/post is not hardware MSAA."},
+          "ADRENO": {"support": "unsupported", "note": "gfx_caps is empty and both sample-count masks are 1, so any multisample target, resolve or end_pass auto-resolve is rejected."},
+          "INTEL": {"support": "unsupported", "note": "gfx_caps is empty and both sample-count masks are 1, so any multisample target, resolve or end_pass auto-resolve is rejected."},
+          "NVIDIA": {"support": "unsupported", "note": "gfx_caps is empty and both sample-count masks are 1, so any multisample target, resolve or end_pass auto-resolve is rejected."},
+          "METAL": {"support": "unsupported", "note": "gfx_caps is empty and both sample-count masks are 1, so any multisample target, resolve or end_pass auto-resolve is rejected."}
+        },
+        "evidence": ["std/bifrost/gfx_state.hydro", "std/bifrost/caps.hydro", "std/bifrost/drivers/cpu.asm", "std/bifrost/drivers/cpu_gfx_ex.hydro", "std/bifrost/drivers/amd.asm"],
+        "test": "tests/test_bifrost_gfx_state.sh"
+      },
+      "dynamic_pass_signature": {
+        "plan": "Match a pipeline target signature to counted color, depth and stencil views at pass entry.",
+        "gate": {"driver_source_token": "bt.PassEx"},
+        "core": ["std/bifrost/gfx_state.hydro:extract_target_signature", "std/bifrost/gfx_state.hydro:target_signatures_compatible", "std/bifrost/gfx_state.hydro:validate_gfx_desc"],
+        "drivers": {
+          "CPU": {"support": "native", "generation": "x86_64", "note": "Pass.pass_ex lowers to counted ColorAttachEx/DepthStencilAttachEx with per-attachment load/store/clear, render_area and PASS_FLG_* flags, and draws inside a pass must match its target signature; the Milestone 4 suite partially clears inside a render area and rejects an incompatible pipeline."},
+          "SIM": {"support": "model", "generation": "sim", "note": "Models the extended pass, attachment counts, signature matching and the pass reset boundary."},
+          "AMD": {"support": "native", "generation": "rdna2", "note": "The extended pass lowers base-level single-view attachments into the compact pass path after target validation and rejects view masks, multiple layers and resolve destinations with ERR_UNSUPPORTED; the live Milestone 4 suite covers depth-only, render area, write masks and signature mismatch on AMD RX 6700 XT and Radeon 610M."},
+          "ADRENO": {"support": "unsupported", "note": "begin_pass reads only the compact Pass fields and never inspects Pass.pass_ex, so extended attachments, render areas and target signatures are unavailable."},
+          "INTEL": {"support": "unsupported", "note": "begin_pass reads only the compact Pass fields and never inspects Pass.pass_ex, so extended attachments, render areas and target signatures are unavailable."},
+          "NVIDIA": {"support": "unsupported", "note": "begin_pass reads only the compact Pass fields and never inspects Pass.pass_ex, so extended attachments, render areas and target signatures are unavailable."},
+          "METAL": {"support": "unsupported", "note": "begin_pass reads only the compact Pass fields and never inspects Pass.pass_ex, so extended attachments, render areas and target signatures are unavailable."}
+        },
+        "evidence": ["std/bifrost/gfx_state.hydro", "std/bifrost/drivers/cpu.asm", "std/bifrost/drivers/sim.asm", "std/bifrost/drivers/amd.asm"],
+        "test": "tests/test_bifrost_gfx_state.sh"
+      }
+    },
+    "open_gaps": [
+      {
+        "id": "caps_texture_samples_ceiling",
+        "summary": "caps.validate_texture still rejects samples > 1 for every backend, although CPU and SIM advertise Limits.color_sample_counts == 1 | 2 | 4. Multisample targets are allocated through the driver texture path (TextureDesc.samples) and are not yet accepted by the pre-allocation validation query.",
+        "evidence": ["std/bifrost/caps.hydro", "std/bifrost/gfx_state.hydro", "tests/test_bifrost_gfx_state.sh"],
+        "retires_when": "validate_texture returns footprints for the sample counts Limits advertise",
+        "still_present": {"file": "std/bifrost/caps.hydro", "tokens": ["if samples > 1 then return _unsupported"]}
+      },
+      {
+        "id": "amd_no_hardware_msaa",
+        "summary": "AMD advertises single-sample color and depth only: resolve_msaa validates the request and returns ERR_UNSUPPORTED, and the extended pass rejects ColorAttachEx.resolve_tex. Supersampling done in shaders is not hardware MSAA.",
+        "evidence": ["std/bifrost/drivers/amd.asm", "std/bifrost/caps.hydro", "tests/test_bifrost_gfx_state.sh"],
+        "retires_when": "AMD encodes multisample targets, per-sample DB/CB state and a resolve destination",
+        "still_present": {"file": "std/bifrost/drivers/amd.asm", "tokens": ["bt.ColorAttachEx.resolve_tex"]}
+      },
+      {
+        "id": "amd_stencil_live_pixels",
+        "summary": "AMD encodes front/back stencil packets, but the live Milestone 4 suite checks AMD passes, depth-only, write masks and render areas only; stencil-test pixels are compared on the CPU reference backend, so the AMD stencil path rests on packet encoding plus generation-level evidence.",
+        "evidence": ["std/bifrost/drivers/amd.asm", "tests/test_bifrost_gfx_state.sh"],
+        "retires_when": "the live AMD run compares stencil-test and stencil-write pixels with the CPU reference",
+        "absent_in": {"file": "tests/test_bifrost_gfx_state.sh", "scope": "export function test_amd_live", "tokens": ["bt.StencilState", "StencilFace"]}
+      },
+      {
+        "id": "single_viewport_no_multiview",
+        "summary": "GCAP_MULTIVIEW is clear and max_viewports is 1 for every backend, so multiview and multiple viewports/scissors are unadvertised; PassEx.viewport_count and PassEx.scissor_count are accepted by CPU and SIM, yet no validator reads Limits.max_viewports.",
+        "evidence": ["std/bifrost/caps.hydro", "std/bifrost/gfx_state.hydro", "std/bifrost/drivers/cpu.asm"],
+        "retires_when": "backend limits advertise counted viewports and a validator enforces max_viewports and view_mask",
+        "still_present": {"file": "std/bifrost/caps.hydro", "scope": "if kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then", "tokens": ["out.max_viewports = 1"]}
+      }
+    ]
   },
   "ergo_workarounds": [
     {

@@ -577,7 +577,7 @@ limits:
 				t0 = 8
 				mem32[r_s0 + 64] = t0
 				// @loc caps.hydro:67
-				t0 = 16
+				t0 = 1
 				mem32[r_s0 + 168] = t0
 				// @loc caps.hydro:68
 				t0 = 7
@@ -606,8 +606,6 @@ limits:
 				t0 |= t1
 				t1 = 2048
 				t0 |= t1
-				t1 = 16384
-				t0 |= t1
 				mem32[r_s0 + 164] = t0
 				goto .L18
 				.L16:
@@ -617,7 +615,7 @@ limits:
 					t0 = 1
 					mem32[r_s0 + 64] = t0
 					// @loc caps.hydro:73
-					t0 = 16
+					t0 = 1
 					mem32[r_s0 + 168] = t0
 					// @loc caps.hydro:74
 					t0 = 1
@@ -628,10 +626,6 @@ limits:
 					// @loc caps.hydro:76
 					t0 = 8
 					t1 = 16
-					t0 |= t1
-					t1 = 64
-					t0 |= t1
-					t1 = 16384
 					t0 |= t1
 					mem32[r_s0 + 164] = t0
 				end
@@ -2849,7 +2843,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
-// @hydro-input kind=hydro path=std/bifrost/caps.hydro ver=1.0.0 blake3=e8884a37b2d776fc596da38d3cf3fbc3dfdd1cfbd9fe95516685448093294588
+// @hydro-input kind=hydro path=std/bifrost/caps.hydro ver=1.0.0 blake3=c85fed57b35a7db0b24c87626932fe630da57ad61e6151f4c031c163d274762a
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=e5c3fb9e7c656c8bea5cb9892d8ab2ef7511a49028a58fb090d2295d98f06506
 // @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=db70746bf560c3f2c0854e3d93c8b9dc365b6d6239d91e8cac478afde94da4d7
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=00ef5c2b2a0ea5ac675bccc706d8bee27653eef39b2e64322aff6d877baeb8a1

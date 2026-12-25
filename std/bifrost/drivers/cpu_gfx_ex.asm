@@ -223,9 +223,11 @@ struct PixelCommitParams, layout=c
 	blend_targets: u64 // hydro: *const bt.BlendTarget
 	blend_count: u32
 	blend_const_en: u32
+	blend_const: u32[4] // hydro: [4]f32
+	ww_bytes: u32
 	dyn: u64 // hydro: *const bt.DynamicState
 end
-assert PixelCommitParams.SIZE == 336
+assert PixelCommitParams.SIZE == 360
 assert PixelCommitParams.tri_vx == 0
 assert PixelCommitParams.tri_vy == 12
 assert PixelCommitParams.tri_ea == 24
@@ -260,7 +262,9 @@ assert PixelCommitParams.stencil == 304
 assert PixelCommitParams.blend_targets == 312
 assert PixelCommitParams.blend_count == 320
 assert PixelCommitParams.blend_const_en == 324
-assert PixelCommitParams.dyn == 328
+assert PixelCommitParams.blend_const == 328
+assert PixelCommitParams.ww_bytes == 344
+assert PixelCommitParams.dyn == 352
 
 // hydro: function commit_pixel_samples(p: *const PixelCommitParams): u32
 contract commit_pixel_samples
@@ -359,21 +363,12 @@ else
 		stack_net 0
 	end
 end
-// hydro: function interp_pixel_varyings(p: *const PixelCommitParams, inv_w: *const f32, vattr: *const f32, bary_vals: *u8, ww_bytes: u32)
-if_abi win64_x64
-	contract interp_pixel_varyings
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   none
-		clobbers  abi.volatile, flags
-		stack_net 0
-	end
-else
-	contract interp_pixel_varyings
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-		outputs   none
-		clobbers  abi.volatile, flags
-		stack_net 0
-	end
+// hydro: function interp_pixel_varyings(p: *const PixelCommitParams, inv_w: *const f32, vattr: *const f32, bary_vals: *u8)
+contract interp_pixel_varyings
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
 end
 // hydro: function layout_unpacked_words(layout: *const bt.VertexLayout): u32
 if_arch x86
@@ -7332,63 +7327,63 @@ _depth_cmp_f32:
 		ret
 	end
 
-// @hydro-local commit_pixel_samples p const*PixelCommitParams cpu_gfx_ex.hydro 829 1 0 0 8 7
-// @hydro-local commit_pixel_samples samples u32 cpu_gfx_ex.hydro 831 0 0 24 4 2
-// @hydro-local commit_pixel_samples written u32 cpu_gfx_ex.hydro 833 0 0 32 4 2
-// @hydro-local commit_pixel_samples a2c_cov u32 cpu_gfx_ex.hydro 836 0 0 40 4 2
-// @hydro-local commit_pixel_samples a f32 cpu_gfx_ex.hydro 838 0 0 48 4 2
-// @hydro-local commit_pixel_samples sc f32 cpu_gfx_ex.hydro 839 0 0 56 4 2
-// @hydro-local commit_pixel_samples base_x_fp i64 cpu_gfx_ex.hydro 844 0 0 64 8 2
-// @hydro-local commit_pixel_samples base_y_fp i64 cpu_gfx_ex.hydro 845 0 0 72 8 2
-// @hydro-local commit_pixel_samples s u32 cpu_gfx_ex.hydro 847 0 0 80 4 2
-// @hydro-local commit_pixel_samples keep u32 cpu_gfx_ex.hydro 850 1 1 0 4 6
-// @hydro-local commit_pixel_samples ox i64 cpu_gfx_ex.hydro 860 1 1 0 8 6
-// @hydro-local commit_pixel_samples oy i64 cpu_gfx_ex.hydro 861 1 2 0 8 6
-// @hydro-local commit_pixel_samples sx_fp i64 cpu_gfx_ex.hydro 886 1 1 0 8 6
-// @hydro-local commit_pixel_samples sy_fp i64 cpu_gfx_ex.hydro 887 1 2 0 8 6
-// @hydro-local commit_pixel_samples e0 i64 cpu_gfx_ex.hydro 890 1 4 0 8 6
-// @hydro-local commit_pixel_samples e1 i64 cpu_gfx_ex.hydro 891 1 3 0 8 6
-// @hydro-local commit_pixel_samples e2 i64 cpu_gfx_ex.hydro 892 1 1 0 8 6
-// @hydro-local commit_pixel_samples l1 f32 cpu_gfx_ex.hydro 896 0 0 88 4 2
-// @hydro-local commit_pixel_samples l2 f32 cpu_gfx_ex.hydro 897 0 0 96 4 2
-// @hydro-local commit_pixel_samples z f32 cpu_gfx_ex.hydro 898 0 0 104 4 2
-// @hydro-local commit_pixel_samples z_ok u32 cpu_gfx_ex.hydro 899 1 3 0 4 6
-// @hydro-local commit_pixel_samples d_off u64 cpu_gfx_ex.hydro 908 1 2 0 8 6
-// @hydro-local commit_pixel_samples d_bpp u64 cpu_gfx_ex.hydro 909 1 1 0 8 6
-// @hydro-local commit_pixel_samples d_addr u64 cpu_gfx_ex.hydro 911 1 1 0 8 6
-// @hydro-local commit_pixel_samples z_ptr *f32 cpu_gfx_ex.hydro 912 0 0 112 8 2
-// @hydro-local commit_pixel_samples z_cur f32 cpu_gfx_ex.hydro 913 0 0 120 4 2
-// @hydro-local commit_pixel_samples st_pass u32 cpu_gfx_ex.hydro 923 0 0 128 4 2
-// @hydro-local commit_pixel_samples st_en u32 cpu_gfx_ex.hydro 924 0 0 136 4 2
-// @hydro-local commit_pixel_samples st_cur u32 cpu_gfx_ex.hydro 925 1 4 0 4 6
-// @hydro-local commit_pixel_samples st_ptr *u32 cpu_gfx_ex.hydro 926 0 0 144 8 2
-// @hydro-local commit_pixel_samples face const*bt.StencilFace cpu_gfx_ex.hydro 927 1 1 0 8 6
-// @hydro-local commit_pixel_samples ref_val u32 cpu_gfx_ex.hydro 928 1 2 0 4 6
-// @hydro-local commit_pixel_samples cmp_m u32 cpu_gfx_ex.hydro 945 0 0 152 4 2
-// @hydro-local commit_pixel_samples cmp_op u32 cpu_gfx_ex.hydro 947 0 0 160 4 2
-// @hydro-local commit_pixel_samples wm u32 cpu_gfx_ex.hydro 955 0 0 168 4 2
-// @hydro-local commit_pixel_samples d_pass u32 cpu_gfx_ex.hydro 962 0 0 176 4 2
-// @hydro-local commit_pixel_samples wm u32 cpu_gfx_ex.hydro 965 0 0 184 4 2
-// @hydro-local commit_pixel_samples wm u32 cpu_gfx_ex.hydro 973 0 0 192 4 2
-// @hydro-local commit_pixel_samples m u32 cpu_gfx_ex.hydro 988 1 1 0 4 6
-// @hydro-local commit_pixel_samples cptr u64 cpu_gfx_ex.hydro 990 1 4 0 8 6
-// @hydro-local commit_pixel_samples cfmt u32 cpu_gfx_ex.hydro 992 1 3 0 4 6
-// @hydro-local commit_pixel_samples c_off u64 cpu_gfx_ex.hydro 993 0 0 200 8 2
-// @hydro-local commit_pixel_samples btgt const*bt.BlendTarget cpu_gfx_ex.hydro 994 0 0 208 8 2
-// @hydro-local commit_pixel_samples cconst const*f32 cpu_gfx_ex.hydro 1002 0 0 216 8 2
-// @hydro-local commit_pixel_samples src_c [4]f32 cpu_gfx_ex.hydro 1005 0 0 232 16 2
-// @hydro-local commit_pixel_samples dp *u32 cpu_gfx_ex.hydro 1012 0 0 224 8 2
-// @hydro-local commit_pixel_samples dpx u32 cpu_gfx_ex.hydro 1013 1 2 0 4 6
-// @hydro-local commit_pixel_samples dst_c [4]f32 cpu_gfx_ex.hydro 1014 0 0 248 16 2
-// @hydro-local commit_pixel_samples out_c [4]f32 cpu_gfx_ex.hydro 1031 0 0 264 16 2
-// @hydro-local commit_pixel_samples df *f32 cpu_gfx_ex.hydro 1041 1 2 0 8 6
-// @hydro-local commit_pixel_samples out_c [4]f32 cpu_gfx_ex.hydro 1042 0 0 280 16 2
-// @hydro-local commit_pixel_samples dh *u16 cpu_gfx_ex.hydro 1049 1 2 0 8 6
-// @hydro-local commit_pixel_samples dst_c [4]f32 cpu_gfx_ex.hydro 1050 0 0 296 16 2
-// @hydro-local commit_pixel_samples out_c [4]f32 cpu_gfx_ex.hydro 1055 0 0 312 16 2
-// @hydro-local commit_pixel_samples du *u32 cpu_gfx_ex.hydro 1062 1 2 0 8 6
-// @hydro-local commit_pixel_samples sp_u const*u32 cpu_gfx_ex.hydro 1063 1 3 0 8 6
-// @loc cpu_gfx_ex.hydro:829
+// @hydro-local commit_pixel_samples p const*PixelCommitParams cpu_gfx_ex.hydro 831 1 0 0 8 7
+// @hydro-local commit_pixel_samples samples u32 cpu_gfx_ex.hydro 833 0 0 24 4 2
+// @hydro-local commit_pixel_samples written u32 cpu_gfx_ex.hydro 835 0 0 32 4 2
+// @hydro-local commit_pixel_samples a2c_cov u32 cpu_gfx_ex.hydro 838 0 0 40 4 2
+// @hydro-local commit_pixel_samples a f32 cpu_gfx_ex.hydro 840 0 0 48 4 2
+// @hydro-local commit_pixel_samples sc f32 cpu_gfx_ex.hydro 841 0 0 56 4 2
+// @hydro-local commit_pixel_samples base_x_fp i64 cpu_gfx_ex.hydro 846 0 0 64 8 2
+// @hydro-local commit_pixel_samples base_y_fp i64 cpu_gfx_ex.hydro 847 0 0 72 8 2
+// @hydro-local commit_pixel_samples s u32 cpu_gfx_ex.hydro 849 0 0 80 4 2
+// @hydro-local commit_pixel_samples keep u32 cpu_gfx_ex.hydro 852 1 1 0 4 6
+// @hydro-local commit_pixel_samples ox i64 cpu_gfx_ex.hydro 862 1 1 0 8 6
+// @hydro-local commit_pixel_samples oy i64 cpu_gfx_ex.hydro 863 1 2 0 8 6
+// @hydro-local commit_pixel_samples sx_fp i64 cpu_gfx_ex.hydro 888 1 1 0 8 6
+// @hydro-local commit_pixel_samples sy_fp i64 cpu_gfx_ex.hydro 889 1 2 0 8 6
+// @hydro-local commit_pixel_samples e0 i64 cpu_gfx_ex.hydro 892 1 4 0 8 6
+// @hydro-local commit_pixel_samples e1 i64 cpu_gfx_ex.hydro 893 1 3 0 8 6
+// @hydro-local commit_pixel_samples e2 i64 cpu_gfx_ex.hydro 894 1 1 0 8 6
+// @hydro-local commit_pixel_samples l1 f32 cpu_gfx_ex.hydro 898 0 0 88 4 2
+// @hydro-local commit_pixel_samples l2 f32 cpu_gfx_ex.hydro 899 0 0 96 4 2
+// @hydro-local commit_pixel_samples z f32 cpu_gfx_ex.hydro 900 0 0 104 4 2
+// @hydro-local commit_pixel_samples z_ok u32 cpu_gfx_ex.hydro 901 1 3 0 4 6
+// @hydro-local commit_pixel_samples d_off u64 cpu_gfx_ex.hydro 910 1 2 0 8 6
+// @hydro-local commit_pixel_samples d_bpp u64 cpu_gfx_ex.hydro 911 1 1 0 8 6
+// @hydro-local commit_pixel_samples d_addr u64 cpu_gfx_ex.hydro 913 1 1 0 8 6
+// @hydro-local commit_pixel_samples z_ptr *f32 cpu_gfx_ex.hydro 914 0 0 112 8 2
+// @hydro-local commit_pixel_samples z_cur f32 cpu_gfx_ex.hydro 915 0 0 120 4 2
+// @hydro-local commit_pixel_samples st_pass u32 cpu_gfx_ex.hydro 925 0 0 128 4 2
+// @hydro-local commit_pixel_samples st_en u32 cpu_gfx_ex.hydro 926 0 0 136 4 2
+// @hydro-local commit_pixel_samples st_cur u32 cpu_gfx_ex.hydro 927 1 4 0 4 6
+// @hydro-local commit_pixel_samples st_ptr *u32 cpu_gfx_ex.hydro 928 0 0 144 8 2
+// @hydro-local commit_pixel_samples face const*bt.StencilFace cpu_gfx_ex.hydro 929 1 1 0 8 6
+// @hydro-local commit_pixel_samples ref_val u32 cpu_gfx_ex.hydro 930 1 2 0 4 6
+// @hydro-local commit_pixel_samples cmp_m u32 cpu_gfx_ex.hydro 947 0 0 152 4 2
+// @hydro-local commit_pixel_samples cmp_op u32 cpu_gfx_ex.hydro 949 0 0 160 4 2
+// @hydro-local commit_pixel_samples wm u32 cpu_gfx_ex.hydro 957 0 0 168 4 2
+// @hydro-local commit_pixel_samples d_pass u32 cpu_gfx_ex.hydro 964 0 0 176 4 2
+// @hydro-local commit_pixel_samples wm u32 cpu_gfx_ex.hydro 967 0 0 184 4 2
+// @hydro-local commit_pixel_samples wm u32 cpu_gfx_ex.hydro 975 0 0 192 4 2
+// @hydro-local commit_pixel_samples m u32 cpu_gfx_ex.hydro 990 1 1 0 4 6
+// @hydro-local commit_pixel_samples cptr u64 cpu_gfx_ex.hydro 992 1 4 0 8 6
+// @hydro-local commit_pixel_samples cfmt u32 cpu_gfx_ex.hydro 994 1 3 0 4 6
+// @hydro-local commit_pixel_samples c_off u64 cpu_gfx_ex.hydro 995 0 0 200 8 2
+// @hydro-local commit_pixel_samples btgt const*bt.BlendTarget cpu_gfx_ex.hydro 996 0 0 208 8 2
+// @hydro-local commit_pixel_samples cconst const*f32 cpu_gfx_ex.hydro 1004 0 0 216 8 2
+// @hydro-local commit_pixel_samples src_c [4]f32 cpu_gfx_ex.hydro 1009 0 0 232 16 2
+// @hydro-local commit_pixel_samples dp *u32 cpu_gfx_ex.hydro 1016 0 0 224 8 2
+// @hydro-local commit_pixel_samples dpx u32 cpu_gfx_ex.hydro 1017 1 2 0 4 6
+// @hydro-local commit_pixel_samples dst_c [4]f32 cpu_gfx_ex.hydro 1018 0 0 248 16 2
+// @hydro-local commit_pixel_samples out_c [4]f32 cpu_gfx_ex.hydro 1035 0 0 264 16 2
+// @hydro-local commit_pixel_samples df *f32 cpu_gfx_ex.hydro 1045 1 2 0 8 6
+// @hydro-local commit_pixel_samples out_c [4]f32 cpu_gfx_ex.hydro 1046 0 0 280 16 2
+// @hydro-local commit_pixel_samples dh *u16 cpu_gfx_ex.hydro 1053 1 2 0 8 6
+// @hydro-local commit_pixel_samples dst_c [4]f32 cpu_gfx_ex.hydro 1054 0 0 296 16 2
+// @hydro-local commit_pixel_samples out_c [4]f32 cpu_gfx_ex.hydro 1059 0 0 312 16 2
+// @hydro-local commit_pixel_samples du *u32 cpu_gfx_ex.hydro 1066 1 2 0 8 6
+// @hydro-local commit_pixel_samples sp_u const*u32 cpu_gfx_ex.hydro 1067 1 3 0 8 6
+// @loc cpu_gfx_ex.hydro:831
 align 4
 commit_pixel_samples:
 	do
@@ -7398,26 +7393,26 @@ commit_pixel_samples:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l17: u64, l18: u64, l19: u64, l24: u64, l25: u64, l26: u64, l27: u64, l29: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l41: u64, l42: u64, l43: u64, l45: u64, l44: u8[16], l47: u8[16], l48: u8[16], l50: u8[16], l52: u8[16], l53: u8[16]), outargs 48, align 16
 			r_s0 := a0
-			// @loc cpu_gfx_ex.hydro:830
+			// @loc cpu_gfx_ex.hydro:832
 			if r_s0 == 0 then
 				r0 = 0
 				goto .L134
 			end
-			// @loc cpu_gfx_ex.hydro:831
+			// @loc cpu_gfx_ex.hydro:833
 			t0 = mem32[r_s0 + 92]
 			mem64[stack + frame.l1] = t0
-			// @loc cpu_gfx_ex.hydro:832
+			// @loc cpu_gfx_ex.hydro:834
 			if t0 == 0 then
 				t0 = 1
 				mem64[stack + frame.l1] = t0
 			end
-			// @loc cpu_gfx_ex.hydro:833
+			// @loc cpu_gfx_ex.hydro:835
 			t0 = 0
 			mem64[stack + frame.l2] = t0
-			// @loc cpu_gfx_ex.hydro:836
+			// @loc cpu_gfx_ex.hydro:838
 			t0 = mem64[stack + frame.l1]
 			mem64[stack + frame.l3] = t0
-			// @loc cpu_gfx_ex.hydro:837
+			// @loc cpu_gfx_ex.hydro:839
 			t0 = mem32[r_s0 + 100]
 			if t0 == 0 then
 				goto .L135
@@ -7426,7 +7421,7 @@ commit_pixel_samples:
 			if t0 <=u 0 then
 				goto .L135
 			end
-			// @loc cpu_gfx_ex.hydro:838
+			// @loc cpu_gfx_ex.hydro:840
 			t0 := r_s0
 			t0 += 104
 			t0 = mem32[t0 + 12]
@@ -7487,7 +7482,7 @@ commit_pixel_samples:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:839
+			// @loc cpu_gfx_ex.hydro:841
 			t0 = mem64[stack + frame.l1]
 			if_arch aarch64
 				scvtf s0, @t0
@@ -7529,7 +7524,7 @@ commit_pixel_samples:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:840
+			// @loc cpu_gfx_ex.hydro:842
 			t0 = mem64[stack + frame.l5]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7540,37 +7535,37 @@ commit_pixel_samples:
 			end
 			t0:32 := t0:32
 			mem64[stack + frame.l3] = t0
-			// @loc cpu_gfx_ex.hydro:841
+			// @loc cpu_gfx_ex.hydro:843
 			t1 = mem64[stack + frame.l1]
 			if t0 >u t1 then
 				t0 = mem64[stack + frame.l1]
 				mem64[stack + frame.l3] = t0
 			end
 			.L135:
-			// @loc cpu_gfx_ex.hydro:844
+			// @loc cpu_gfx_ex.hydro:846
 			t0 = mem32[r_s0 + 80]
 			t0 <<= 4
 			mem64[stack + frame.l6] = t0
-			// @loc cpu_gfx_ex.hydro:845
+			// @loc cpu_gfx_ex.hydro:847
 			t0 = mem32[r_s0 + 84]
 			t0 <<= 4
 			mem64[stack + frame.l7] = t0
-			// @loc cpu_gfx_ex.hydro:847
+			// @loc cpu_gfx_ex.hydro:849
 			t0 = 0
 			mem64[stack + frame.l8] = t0
-			// @loc cpu_gfx_ex.hydro:848
+			// @loc cpu_gfx_ex.hydro:850
 			.L139:
 			t0 = mem64[stack + frame.l8]
 			t1 = mem64[stack + frame.l1]
 			if t0 >=u t1 then
 				goto .L140
 			end
-			// @loc cpu_gfx_ex.hydro:850
+			// @loc cpu_gfx_ex.hydro:852
 			r_s1 = 1
-			// @loc cpu_gfx_ex.hydro:851
+			// @loc cpu_gfx_ex.hydro:853
 			t0 = mem32[r_s0 + 96]
 			if t0 ~= 0 then
-				// @loc cpu_gfx_ex.hydro:852
+				// @loc cpu_gfx_ex.hydro:854
 				t0 = mem32[r_s0 + 96]
 				t1 = mem64[stack + frame.l8]
 				if_arch x86
@@ -7584,7 +7579,7 @@ commit_pixel_samples:
 					r_s1 = 0
 				end
 			end
-			// @loc cpu_gfx_ex.hydro:854
+			// @loc cpu_gfx_ex.hydro:856
 			if r_s1 == 0 then
 				goto .L141
 			end
@@ -7592,81 +7587,81 @@ commit_pixel_samples:
 			if t0 == 0 then
 				goto .L141
 			end
-			// @loc cpu_gfx_ex.hydro:855
+			// @loc cpu_gfx_ex.hydro:857
 			t0 = mem64[stack + frame.l8]
 			t1 = mem64[stack + frame.l3]
 			if t0 >=u t1 then
 				r_s1 = 0
 			end
 			.L141:
-			// @loc cpu_gfx_ex.hydro:858
+			// @loc cpu_gfx_ex.hydro:860
 			if r_s1 ~= 0 then
-				// @loc cpu_gfx_ex.hydro:860
-				r_s1 = 8
-				// @loc cpu_gfx_ex.hydro:861
-				r_s2 = 8
 				// @loc cpu_gfx_ex.hydro:862
+				r_s1 = 8
+				// @loc cpu_gfx_ex.hydro:863
+				r_s2 = 8
+				// @loc cpu_gfx_ex.hydro:864
 				t0 = mem64[stack + frame.l1]
 				if t0 == 2 then
-					// @loc cpu_gfx_ex.hydro:863
+					// @loc cpu_gfx_ex.hydro:865
 					t0 = mem64[stack + frame.l8]
 					if t0 == 0 then
-						// @loc cpu_gfx_ex.hydro:864
+						// @loc cpu_gfx_ex.hydro:866
 						r_s1 = 4
-						// @loc cpu_gfx_ex.hydro:865
+						// @loc cpu_gfx_ex.hydro:867
 						r_s2 = 4
 					else
-						// @loc cpu_gfx_ex.hydro:867
+						// @loc cpu_gfx_ex.hydro:869
 						r_s1 = 12
-						// @loc cpu_gfx_ex.hydro:868
+						// @loc cpu_gfx_ex.hydro:870
 						r_s2 = 12
 					end
 				else
-					// @loc cpu_gfx_ex.hydro:870
+					// @loc cpu_gfx_ex.hydro:872
 					t0 = mem64[stack + frame.l1]
 					if t0 == 4 then
-						// @loc cpu_gfx_ex.hydro:871
+						// @loc cpu_gfx_ex.hydro:873
 						t0 = mem64[stack + frame.l8]
 						if t0 == 0 then
-							// @loc cpu_gfx_ex.hydro:872
+							// @loc cpu_gfx_ex.hydro:874
 							r_s1 = 6
-							// @loc cpu_gfx_ex.hydro:873
+							// @loc cpu_gfx_ex.hydro:875
 							r_s2 = 2
 						else
-							// @loc cpu_gfx_ex.hydro:874
+							// @loc cpu_gfx_ex.hydro:876
 							t0 = mem64[stack + frame.l8]
 							if t0 == 1 then
-								// @loc cpu_gfx_ex.hydro:875
+								// @loc cpu_gfx_ex.hydro:877
 								r_s1 = 14
-								// @loc cpu_gfx_ex.hydro:876
+								// @loc cpu_gfx_ex.hydro:878
 								r_s2 = 6
 							else
-								// @loc cpu_gfx_ex.hydro:877
+								// @loc cpu_gfx_ex.hydro:879
 								t0 = mem64[stack + frame.l8]
 								if t0 == 2 then
-									// @loc cpu_gfx_ex.hydro:878
+									// @loc cpu_gfx_ex.hydro:880
 									r_s1 = 2
-									// @loc cpu_gfx_ex.hydro:879
+									// @loc cpu_gfx_ex.hydro:881
 									r_s2 = 10
 								else
-									// @loc cpu_gfx_ex.hydro:881
+									// @loc cpu_gfx_ex.hydro:883
 									r_s1 = 10
-									// @loc cpu_gfx_ex.hydro:882
+									// @loc cpu_gfx_ex.hydro:884
 									r_s2 = 14
 								end
 							end
 						end
 					end
 				end
-				// @loc cpu_gfx_ex.hydro:886
+				// @loc cpu_gfx_ex.hydro:888
 				t0 = mem64[stack + frame.l6]
 				t0 += r_s1
 				r_s1 := t0
-				// @loc cpu_gfx_ex.hydro:887
+				// @loc cpu_gfx_ex.hydro:889
 				t0 = mem64[stack + frame.l7]
 				t0 += r_s2
 				r_s2 := t0
-				// @loc cpu_gfx_ex.hydro:890
+				// @loc cpu_gfx_ex.hydro:892
 				t0 := r_s0
 				t0 += 24
 				t0 = smem32[t0]
@@ -7704,7 +7699,7 @@ commit_pixel_samples:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s4 := t0
-				// @loc cpu_gfx_ex.hydro:891
+				// @loc cpu_gfx_ex.hydro:893
 				t0 := r_s0
 				t0 += 24
 				t0 = smem32[t0 + 4]
@@ -7742,7 +7737,7 @@ commit_pixel_samples:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s3 := t0
-				// @loc cpu_gfx_ex.hydro:892
+				// @loc cpu_gfx_ex.hydro:894
 				t0 := r_s0
 				t0 += 24
 				t0 = smem32[t0 + 8]
@@ -7780,7 +7775,7 @@ commit_pixel_samples:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s1 := t0
-				// @loc cpu_gfx_ex.hydro:894
+				// @loc cpu_gfx_ex.hydro:896
 				if r_s4 <s 0 then
 					goto .L142
 				end
@@ -7790,7 +7785,7 @@ commit_pixel_samples:
 				if r_s1 <s 0 then
 					goto .L142
 				end
-				// @loc cpu_gfx_ex.hydro:896
+				// @loc cpu_gfx_ex.hydro:898
 				t0 := r_s0
 				t0 += 48
 				t0 = smem32[t0 + 4]
@@ -7826,7 +7821,7 @@ commit_pixel_samples:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc cpu_gfx_ex.hydro:897
+				// @loc cpu_gfx_ex.hydro:899
 				t0 := r_s0
 				t0 += 48
 				t0 = smem32[t0 + 8]
@@ -7862,7 +7857,7 @@ commit_pixel_samples:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc cpu_gfx_ex.hydro:898
+				// @loc cpu_gfx_ex.hydro:900
 				t0 := r_s0
 				t0 += 60
 				mem64[stack + frame.e0] = t0
@@ -7961,12 +7956,12 @@ commit_pixel_samples:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc cpu_gfx_ex.hydro:899
+				// @loc cpu_gfx_ex.hydro:901
 				r_s3 = 1
-				// @loc cpu_gfx_ex.hydro:900
+				// @loc cpu_gfx_ex.hydro:902
 				t0 = mem32[r_s0 + 284]
 				if t0 ~= 0 then
-					// @loc cpu_gfx_ex.hydro:901
+					// @loc cpu_gfx_ex.hydro:903
 					addr_stack @t1, frame.l19
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -8024,7 +8019,7 @@ commit_pixel_samples:
 						movss [@t1], xmm0
 					end
 				else
-					// @loc cpu_gfx_ex.hydro:903
+					// @loc cpu_gfx_ex.hydro:905
 					addr_stack @t1, frame.l19
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -8066,7 +8061,7 @@ commit_pixel_samples:
 					r_s3 = 0
 					.L146:
 				end
-				// @loc cpu_gfx_ex.hydro:907
+				// @loc cpu_gfx_ex.hydro:909
 				if r_s3 == 0 then
 					goto .L148
 				end
@@ -8074,7 +8069,7 @@ commit_pixel_samples:
 				if t0 == 0 then
 					goto .L148
 				end
-				// @loc cpu_gfx_ex.hydro:908
+				// @loc cpu_gfx_ex.hydro:910
 				t0 = mem64[stack + frame.l8]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0 + 268]
@@ -8092,14 +8087,14 @@ commit_pixel_samples:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s2 := t0
-				// @loc cpu_gfx_ex.hydro:909
+				// @loc cpu_gfx_ex.hydro:911
 				r_s1 = 4
-				// @loc cpu_gfx_ex.hydro:910
+				// @loc cpu_gfx_ex.hydro:912
 				t0 = mem32[r_s0 + 272]
 				if t0 == 23 then
 					r_s1 = 8
 				end
-				// @loc cpu_gfx_ex.hydro:911
+				// @loc cpu_gfx_ex.hydro:913
 				t0 = mem64[r_s0 + 256]
 				t0 += r_s2
 				mem64[stack + frame.e0] = t0
@@ -8109,10 +8104,10 @@ commit_pixel_samples:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s1 := t0
-				// @loc cpu_gfx_ex.hydro:912
+				// @loc cpu_gfx_ex.hydro:914
 				t0 := r_s1
 				mem64[stack + frame.l24] = t0
-				// @loc cpu_gfx_ex.hydro:913
+				// @loc cpu_gfx_ex.hydro:915
 				t0 = 0
 				t1 = mem64[stack + frame.l24]
 				if_arch aarch64
@@ -8126,16 +8121,16 @@ commit_pixel_samples:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				// @loc cpu_gfx_ex.hydro:916
+				// @loc cpu_gfx_ex.hydro:918
 				t0 = mem32[r_s0 + 288]
 				if t0 == 0 then
 					goto .L149
 				end
-				t0 = mem64[r_s0 + 328]
+				t0 = mem64[r_s0 + 352]
 				if t0 == 0 then
 					goto .L149
 				end
-				// @loc cpu_gfx_ex.hydro:917
+				// @loc cpu_gfx_ex.hydro:919
 				addr_stack @t1, frame.l25
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -8148,7 +8143,7 @@ commit_pixel_samples:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				t0 = mem64[r_s0 + 328]
+				t0 = mem64[r_s0 + 352]
 				t0 = mem32[t0 + 24]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8185,7 +8180,7 @@ commit_pixel_samples:
 				elseif_arch x86
 					movss [@t1], xmm0
 				end
-				t0 = mem64[r_s0 + 328]
+				t0 = mem64[r_s0 + 352]
 				t0 = mem32[t0 + 28]
 				if_arch aarch64
 					fmov s0, @t0:32
@@ -8211,29 +8206,29 @@ commit_pixel_samples:
 					jbe .L150
 				end
 				.L151:
-				// @loc cpu_gfx_ex.hydro:918
+				// @loc cpu_gfx_ex.hydro:920
 				r_s3 = 0
 				.L150:
 				.L149:
-				// @loc cpu_gfx_ex.hydro:922
+				// @loc cpu_gfx_ex.hydro:924
 				if r_s3 ~= 0 then
-					// @loc cpu_gfx_ex.hydro:923
+					// @loc cpu_gfx_ex.hydro:925
 					t0 = 1
 					mem64[stack + frame.l26] = t0
-					// @loc cpu_gfx_ex.hydro:924
+					// @loc cpu_gfx_ex.hydro:926
 					t0 = 0
 					mem64[stack + frame.l27] = t0
-					// @loc cpu_gfx_ex.hydro:925
+					// @loc cpu_gfx_ex.hydro:927
 					r_s4 = 0
-					// @loc cpu_gfx_ex.hydro:926
+					// @loc cpu_gfx_ex.hydro:928
 					t0 := r_s1
 					t0 += 4
 					mem64[stack + frame.l29] = t0
-					// @loc cpu_gfx_ex.hydro:927
-					r_s1 = 0
-					// @loc cpu_gfx_ex.hydro:928
-					r_s2 = 0
 					// @loc cpu_gfx_ex.hydro:929
+					r_s1 = 0
+					// @loc cpu_gfx_ex.hydro:930
+					r_s2 = 0
+					// @loc cpu_gfx_ex.hydro:931
 					t0 = mem32[r_s0 + 272]
 					if t0 ~= 23 then
 						goto .L152
@@ -8247,70 +8242,70 @@ commit_pixel_samples:
 					if t0 == 0 then
 						goto .L152
 					end
-					// @loc cpu_gfx_ex.hydro:930
+					// @loc cpu_gfx_ex.hydro:932
 					t0 = 1
 					mem64[stack + frame.l27] = t0
-					// @loc cpu_gfx_ex.hydro:931
+					// @loc cpu_gfx_ex.hydro:933
 					t0 = mem64[stack + frame.l29]
 					t0 = mem32[t0]
 					t0:32 &= 255
 					r_s4 := t0
-					// @loc cpu_gfx_ex.hydro:932
+					// @loc cpu_gfx_ex.hydro:934
 					t0 = mem32[r_s0 + 88]
 					if t0 ~= 0 then
-						// @loc cpu_gfx_ex.hydro:933
+						// @loc cpu_gfx_ex.hydro:935
 						t0 = mem64[r_s0 + 304]
 						r_s1 := t0
-						// @loc cpu_gfx_ex.hydro:934
+						// @loc cpu_gfx_ex.hydro:936
 						t0 = mem64[r_s0 + 304]
 						t0 = mem32[t0 + 52]
 						r_s2 := t0
-						// @loc cpu_gfx_ex.hydro:935
+						// @loc cpu_gfx_ex.hydro:937
 						t0 = mem32[r_s0 + 296]
 						t1 = 4
 						t0:32 &= t1:32
 						if t0 == 0 then
 							goto .L153
 						end
-						t0 = mem64[r_s0 + 328]
+						t0 = mem64[r_s0 + 352]
 						if t0 == 0 then
 							goto .L153
 						end
-						// @loc cpu_gfx_ex.hydro:936
-						t0 = mem64[r_s0 + 328]
+						// @loc cpu_gfx_ex.hydro:938
+						t0 = mem64[r_s0 + 352]
 						t0 = mem32[t0]
 						r_s2 := t0
 						.L153:
 					else
-						// @loc cpu_gfx_ex.hydro:939
+						// @loc cpu_gfx_ex.hydro:941
 						t0 = mem64[r_s0 + 304]
 						t0 += 24
 						r_s1 := t0
-						// @loc cpu_gfx_ex.hydro:940
+						// @loc cpu_gfx_ex.hydro:942
 						t0 = mem64[r_s0 + 304]
 						t0 = mem32[t0 + 56]
 						r_s2 := t0
-						// @loc cpu_gfx_ex.hydro:941
+						// @loc cpu_gfx_ex.hydro:943
 						t0 = mem32[r_s0 + 296]
 						t1 = 4
 						t0:32 &= t1:32
 						if t0 == 0 then
 							goto .L154
 						end
-						t0 = mem64[r_s0 + 328]
+						t0 = mem64[r_s0 + 352]
 						if t0 == 0 then
 							goto .L154
 						end
-						// @loc cpu_gfx_ex.hydro:942
-						t0 = mem64[r_s0 + 328]
+						// @loc cpu_gfx_ex.hydro:944
+						t0 = mem64[r_s0 + 352]
 						t0 = mem32[t0 + 4]
 						r_s2 := t0
 						.L154:
 					end
-					// @loc cpu_gfx_ex.hydro:945
+					// @loc cpu_gfx_ex.hydro:947
 					t0 = mem32[r_s1 + 16]
 					mem64[stack + frame.l32] = t0
-					// @loc cpu_gfx_ex.hydro:946
+					// @loc cpu_gfx_ex.hydro:948
 					if t0 ~= 0 then
 						goto .L155
 					end
@@ -8323,15 +8318,15 @@ commit_pixel_samples:
 					t0 = 255
 					mem64[stack + frame.l32] = t0
 					.L155:
-					// @loc cpu_gfx_ex.hydro:947
+					// @loc cpu_gfx_ex.hydro:949
 					t0 = mem32[r_s1 + 12]
 					mem64[stack + frame.l33] = t0
-					// @loc cpu_gfx_ex.hydro:948
+					// @loc cpu_gfx_ex.hydro:950
 					if t0 == 0 then
 						t0 = 6
 						mem64[stack + frame.l33] = t0
 					end
-					// @loc cpu_gfx_ex.hydro:949
+					// @loc cpu_gfx_ex.hydro:951
 					a0 = mem64[stack + frame.l33]
 					a1 := r_s2
 					a2 := r_s4
@@ -8340,10 +8335,10 @@ commit_pixel_samples:
 					t0:32 := r0:32
 					mem64[stack + frame.l26] = t0
 					.L152:
-					// @loc cpu_gfx_ex.hydro:952
+					// @loc cpu_gfx_ex.hydro:954
 					t0 = mem64[stack + frame.l26]
 					if t0 == 0 then
-						// @loc cpu_gfx_ex.hydro:954
+						// @loc cpu_gfx_ex.hydro:956
 						t0 = mem64[stack + frame.l27]
 						if t0 == 0 then
 							goto .L156
@@ -8354,10 +8349,10 @@ commit_pixel_samples:
 						if t0 ~= 0 then
 							goto .L156
 						end
-						// @loc cpu_gfx_ex.hydro:955
+						// @loc cpu_gfx_ex.hydro:957
 						t0 = mem32[r_s1 + 20]
 						mem64[stack + frame.l34] = t0
-						// @loc cpu_gfx_ex.hydro:956
+						// @loc cpu_gfx_ex.hydro:958
 						if t0 ~= 0 then
 							goto .L157
 						end
@@ -8370,7 +8365,7 @@ commit_pixel_samples:
 						t0 = 255
 						mem64[stack + frame.l34] = t0
 						.L157:
-						// @loc cpu_gfx_ex.hydro:957
+						// @loc cpu_gfx_ex.hydro:959
 						t0 = 0
 						t0 <<= 2
 						t1 = mem64[stack + frame.l29]
@@ -8386,10 +8381,10 @@ commit_pixel_samples:
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
 						.L156:
-						// @loc cpu_gfx_ex.hydro:959
+						// @loc cpu_gfx_ex.hydro:961
 						r_s3 = 0
 					else
-						// @loc cpu_gfx_ex.hydro:962
+						// @loc cpu_gfx_ex.hydro:964
 						t0 = mem32[r_s0 + 276]
 						a0 := t0
 						a1 = mem64[stack + frame.l19]
@@ -8397,9 +8392,9 @@ commit_pixel_samples:
 						invoke _depth_cmp_f32
 						t0:32 := r0:32
 						mem64[stack + frame.l35] = t0
-						// @loc cpu_gfx_ex.hydro:963
+						// @loc cpu_gfx_ex.hydro:965
 						if t0 == 0 then
-							// @loc cpu_gfx_ex.hydro:964
+							// @loc cpu_gfx_ex.hydro:966
 							t0 = mem64[stack + frame.l27]
 							if t0 == 0 then
 								goto .L158
@@ -8410,10 +8405,10 @@ commit_pixel_samples:
 							if t0 ~= 0 then
 								goto .L158
 							end
-							// @loc cpu_gfx_ex.hydro:965
+							// @loc cpu_gfx_ex.hydro:967
 							t0 = mem32[r_s1 + 20]
 							mem64[stack + frame.l36] = t0
-							// @loc cpu_gfx_ex.hydro:966
+							// @loc cpu_gfx_ex.hydro:968
 							if t0 ~= 0 then
 								goto .L159
 							end
@@ -8426,7 +8421,7 @@ commit_pixel_samples:
 							t0 = 255
 							mem64[stack + frame.l36] = t0
 							.L159:
-							// @loc cpu_gfx_ex.hydro:967
+							// @loc cpu_gfx_ex.hydro:969
 							t0 = 0
 							t0 <<= 2
 							t1 = mem64[stack + frame.l29]
@@ -8442,10 +8437,10 @@ commit_pixel_samples:
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
 							.L158:
-							// @loc cpu_gfx_ex.hydro:969
+							// @loc cpu_gfx_ex.hydro:971
 							r_s3 = 0
 						else
-							// @loc cpu_gfx_ex.hydro:972
+							// @loc cpu_gfx_ex.hydro:974
 							t0 = mem64[stack + frame.l27]
 							if t0 == 0 then
 								goto .L160
@@ -8456,10 +8451,10 @@ commit_pixel_samples:
 							if t0 ~= 0 then
 								goto .L160
 							end
-							// @loc cpu_gfx_ex.hydro:973
+							// @loc cpu_gfx_ex.hydro:975
 							t0 = mem32[r_s1 + 20]
 							mem64[stack + frame.l37] = t0
-							// @loc cpu_gfx_ex.hydro:974
+							// @loc cpu_gfx_ex.hydro:976
 							if t0 ~= 0 then
 								goto .L161
 							end
@@ -8472,7 +8467,7 @@ commit_pixel_samples:
 							t0 = 255
 							mem64[stack + frame.l37] = t0
 							.L161:
-							// @loc cpu_gfx_ex.hydro:975
+							// @loc cpu_gfx_ex.hydro:977
 							t0 = 0
 							t0 <<= 2
 							t1 = mem64[stack + frame.l29]
@@ -8488,7 +8483,7 @@ commit_pixel_samples:
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
 							.L160:
-							// @loc cpu_gfx_ex.hydro:977
+							// @loc cpu_gfx_ex.hydro:979
 							t0 = mem32[r_s0 + 280]
 							if t0 == 0 then
 								goto .L162
@@ -8498,7 +8493,7 @@ commit_pixel_samples:
 							if t0 ~= 0 then
 								goto .L162
 							end
-							// @loc cpu_gfx_ex.hydro:978
+							// @loc cpu_gfx_ex.hydro:980
 							t0 = 0
 							t0 <<= 2
 							t1 = mem64[stack + frame.l24]
@@ -8511,21 +8506,21 @@ commit_pixel_samples:
 					end
 				end
 				.L148:
-				// @loc cpu_gfx_ex.hydro:986
+				// @loc cpu_gfx_ex.hydro:988
 				if r_s3 ~= 0 then
-					// @loc cpu_gfx_ex.hydro:987
+					// @loc cpu_gfx_ex.hydro:989
 					t0 = mem64[stack + frame.l2]
 					t0:32 += 1
 					mem64[stack + frame.l2] = t0
-					// @loc cpu_gfx_ex.hydro:988
+					// @loc cpu_gfx_ex.hydro:990
 					r_s1 = 0
-					// @loc cpu_gfx_ex.hydro:989
+					// @loc cpu_gfx_ex.hydro:991
 					.L163:
 					t0 = mem32[r_s0 + 168]
 					if r_s1 >=u t0 then
 						goto .L164
 					end
-					// @loc cpu_gfx_ex.hydro:990
+					// @loc cpu_gfx_ex.hydro:992
 					t0 := r_s0
 					t0 += 176
 					mem64[stack + frame.e0] = t0
@@ -8535,9 +8530,9 @@ commit_pixel_samples:
 					t0 += t1
 					t0 = mem64[t0]
 					r_s4 := t0
-					// @loc cpu_gfx_ex.hydro:991
+					// @loc cpu_gfx_ex.hydro:993
 					if r_s4 ~= 0 then
-						// @loc cpu_gfx_ex.hydro:992
+						// @loc cpu_gfx_ex.hydro:994
 						t0 := r_s0
 						t0 += 240
 						mem64[stack + frame.e0] = t0
@@ -8547,7 +8542,7 @@ commit_pixel_samples:
 						t0 += t1
 						t0 = mem32[t0]
 						r_s3 := t0
-						// @loc cpu_gfx_ex.hydro:993
+						// @loc cpu_gfx_ex.hydro:995
 						t0 = mem64[stack + frame.l8]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
@@ -8579,10 +8574,10 @@ commit_pixel_samples:
 						t0 = mem64[stack + frame.e0]
 						t0 += t1
 						mem64[stack + frame.l41] = t0
-						// @loc cpu_gfx_ex.hydro:994
+						// @loc cpu_gfx_ex.hydro:996
 						t0 = 0
 						mem64[stack + frame.l42] = t0
-						// @loc cpu_gfx_ex.hydro:995
+						// @loc cpu_gfx_ex.hydro:997
 						t0 = mem64[r_s0 + 312]
 						if t0 == 0 then
 							goto .L165
@@ -8591,10 +8586,10 @@ commit_pixel_samples:
 						if t0 <=u 0 then
 							goto .L165
 						end
-						// @loc cpu_gfx_ex.hydro:996
+						// @loc cpu_gfx_ex.hydro:998
 						t0 = mem32[r_s0 + 320]
 						if r_s1 <u t0 then
-							// @loc cpu_gfx_ex.hydro:997
+							// @loc cpu_gfx_ex.hydro:999
 							t0 = mem64[r_s0 + 312]
 							mem64[stack + frame.e0] = t0
 							t0 := r_s1
@@ -8603,7 +8598,7 @@ commit_pixel_samples:
 							t0 += t1
 							mem64[stack + frame.l42] = t0
 						else
-							// @loc cpu_gfx_ex.hydro:999
+							// @loc cpu_gfx_ex.hydro:1001
 							t0 = mem64[r_s0 + 312]
 							mem64[stack + frame.e0] = t0
 							t0 = 0
@@ -8613,23 +8608,38 @@ commit_pixel_samples:
 							mem64[stack + frame.l42] = t0
 						end
 						.L165:
-						// @loc cpu_gfx_ex.hydro:1002
+						// @loc cpu_gfx_ex.hydro:1004
+						t0 := r_s0
+						t0 += 328
+						mem64[stack + frame.e0] = t0
 						t0 = 0
+						t0 <<= 2
+						t1 = mem64[stack + frame.e0]
+						t0 += t1
 						mem64[stack + frame.l43] = t0
-						// @loc cpu_gfx_ex.hydro:1003
-						t0 = mem64[r_s0 + 328]
-						if t0 ~= 0 then
-							t0 = mem64[r_s0 + 328]
-							t0 += 8
-							mem64[stack + frame.e0] = t0
-							t0 = 0
-							t0 <<= 2
-							t1 = mem64[stack + frame.e0]
-							t0 += t1
-							mem64[stack + frame.l43] = t0
-						end
 						// @loc cpu_gfx_ex.hydro:1005
+						t0 = mem32[r_s0 + 296]
+						t1 = 8
+						t0:32 &= t1:32
+						if t0 == 0 then
+							goto .L166
+						end
+						t0 = mem64[r_s0 + 352]
+						if t0 == 0 then
+							goto .L166
+						end
 						// @loc cpu_gfx_ex.hydro:1006
+						t0 = mem64[r_s0 + 352]
+						t0 += 8
+						mem64[stack + frame.e0] = t0
+						t0 = 0
+						t0 <<= 2
+						t1 = mem64[stack + frame.e0]
+						t0 += t1
+						mem64[stack + frame.l43] = t0
+						.L166:
+						// @loc cpu_gfx_ex.hydro:1009
+						// @loc cpu_gfx_ex.hydro:1010
 						addr_stack @t0, frame.l44
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -8648,7 +8658,7 @@ commit_pixel_samples:
 						t0 = mem32[t0]
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc cpu_gfx_ex.hydro:1007
+						// @loc cpu_gfx_ex.hydro:1011
 						addr_stack @t0, frame.l44
 						mem64[stack + frame.e0] = t0
 						t0 = 1
@@ -8668,7 +8678,7 @@ commit_pixel_samples:
 						t0 = mem32[t0]
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc cpu_gfx_ex.hydro:1008
+						// @loc cpu_gfx_ex.hydro:1012
 						addr_stack @t0, frame.l44
 						mem64[stack + frame.e0] = t0
 						t0 = 2
@@ -8688,7 +8698,7 @@ commit_pixel_samples:
 						t0 = mem32[t0]
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc cpu_gfx_ex.hydro:1009
+						// @loc cpu_gfx_ex.hydro:1013
 						addr_stack @t0, frame.l44
 						mem64[stack + frame.e0] = t0
 						t0 = 3
@@ -8708,18 +8718,18 @@ commit_pixel_samples:
 						t0 = mem32[t0]
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
-						// @loc cpu_gfx_ex.hydro:1011
+						// @loc cpu_gfx_ex.hydro:1015
 						if r_s3 == 1 then
-							goto .L167
+							goto .L168
 						end
 						if r_s3 == 2 then
-							goto .L167
+							goto .L168
 						end
 						if r_s3 ~= 10 then
-							goto .L166
+							goto .L167
 						end
-						.L167:
-						// @loc cpu_gfx_ex.hydro:1012
+						.L168:
+						// @loc cpu_gfx_ex.hydro:1016
 						t0 := r_s4
 						t1 = mem64[stack + frame.l41]
 						t0 += t1
@@ -8730,13 +8740,13 @@ commit_pixel_samples:
 						t0 = mem64[stack + frame.e0]
 						t0 += t1
 						mem64[stack + frame.l45] = t0
-						// @loc cpu_gfx_ex.hydro:1013
+						// @loc cpu_gfx_ex.hydro:1017
 						t0 = mem32[t0]
 						r_s2 := t0
-						// @loc cpu_gfx_ex.hydro:1014
-						// @loc cpu_gfx_ex.hydro:1015
+						// @loc cpu_gfx_ex.hydro:1018
+						// @loc cpu_gfx_ex.hydro:1019
 						if r_s3 == 2 then
-							// @loc cpu_gfx_ex.hydro:1016
+							// @loc cpu_gfx_ex.hydro:1020
 							addr_stack @t0, frame.l47
 							mem64[stack + frame.e0] = t0
 							t0 = 0
@@ -8777,7 +8787,7 @@ commit_pixel_samples:
 							end
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1017
+							// @loc cpu_gfx_ex.hydro:1021
 							addr_stack @t0, frame.l47
 							mem64[stack + frame.e0] = t0
 							t0 = 1
@@ -8818,7 +8828,7 @@ commit_pixel_samples:
 							end
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1018
+							// @loc cpu_gfx_ex.hydro:1022
 							addr_stack @t0, frame.l47
 							mem64[stack + frame.e0] = t0
 							t0 = 2
@@ -8858,7 +8868,7 @@ commit_pixel_samples:
 							end
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1019
+							// @loc cpu_gfx_ex.hydro:1023
 							addr_stack @t0, frame.l47
 							mem64[stack + frame.e0] = t0
 							t0 = 3
@@ -8900,9 +8910,9 @@ commit_pixel_samples:
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
 						else
-							// @loc cpu_gfx_ex.hydro:1020
+							// @loc cpu_gfx_ex.hydro:1024
 							if r_s3 == 10 then
-								// @loc cpu_gfx_ex.hydro:1021
+								// @loc cpu_gfx_ex.hydro:1025
 								addr_stack @t0, frame.l47
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -8917,7 +8927,7 @@ commit_pixel_samples:
 								t0 := r0
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1022
+								// @loc cpu_gfx_ex.hydro:1026
 								addr_stack @t0, frame.l47
 								mem64[stack + frame.e0] = t0
 								t0 = 1
@@ -8933,7 +8943,7 @@ commit_pixel_samples:
 								t0 := r0
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1023
+								// @loc cpu_gfx_ex.hydro:1027
 								addr_stack @t0, frame.l47
 								mem64[stack + frame.e0] = t0
 								t0 = 2
@@ -8949,7 +8959,7 @@ commit_pixel_samples:
 								t0 := r0
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1024
+								// @loc cpu_gfx_ex.hydro:1028
 								addr_stack @t0, frame.l47
 								mem64[stack + frame.e0] = t0
 								t0 = 3
@@ -8991,7 +9001,7 @@ commit_pixel_samples:
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
 							else
-								// @loc cpu_gfx_ex.hydro:1026
+								// @loc cpu_gfx_ex.hydro:1030
 								addr_stack @t0, frame.l47
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -9031,7 +9041,7 @@ commit_pixel_samples:
 								end
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1027
+								// @loc cpu_gfx_ex.hydro:1031
 								addr_stack @t0, frame.l47
 								mem64[stack + frame.e0] = t0
 								t0 = 1
@@ -9072,7 +9082,7 @@ commit_pixel_samples:
 								end
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1028
+								// @loc cpu_gfx_ex.hydro:1032
 								addr_stack @t0, frame.l47
 								mem64[stack + frame.e0] = t0
 								t0 = 2
@@ -9113,7 +9123,7 @@ commit_pixel_samples:
 								end
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1029
+								// @loc cpu_gfx_ex.hydro:1033
 								addr_stack @t0, frame.l47
 								mem64[stack + frame.e0] = t0
 								t0 = 3
@@ -9156,8 +9166,8 @@ commit_pixel_samples:
 								mem32[t1] = t0
 							end
 						end
-						// @loc cpu_gfx_ex.hydro:1031
-						// @loc cpu_gfx_ex.hydro:1032
+						// @loc cpu_gfx_ex.hydro:1035
+						// @loc cpu_gfx_ex.hydro:1036
 						addr_stack @t0, frame.l44
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -9188,9 +9198,9 @@ commit_pixel_samples:
 							mov x4, @t0
 						end
 						invoke blend_rgba_f32
-						// @loc cpu_gfx_ex.hydro:1033
+						// @loc cpu_gfx_ex.hydro:1037
 						if r_s3 == 2 then
-							// @loc cpu_gfx_ex.hydro:1034
+							// @loc cpu_gfx_ex.hydro:1038
 							t0 = 0
 							t0 <<= 2
 							t1 = mem64[stack + frame.l45]
@@ -9234,9 +9244,9 @@ commit_pixel_samples:
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
 						else
-							// @loc cpu_gfx_ex.hydro:1035
+							// @loc cpu_gfx_ex.hydro:1039
 							if r_s3 == 10 then
-								// @loc cpu_gfx_ex.hydro:1036
+								// @loc cpu_gfx_ex.hydro:1040
 								t0 = 0
 								t0 <<= 2
 								t1 = mem64[stack + frame.l45]
@@ -9280,7 +9290,7 @@ commit_pixel_samples:
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
 							else
-								// @loc cpu_gfx_ex.hydro:1038
+								// @loc cpu_gfx_ex.hydro:1042
 								t0 = 0
 								t0 <<= 2
 								t1 = mem64[stack + frame.l45]
@@ -9325,11 +9335,11 @@ commit_pixel_samples:
 								mem32[t1] = t0
 							end
 						end
-						goto .L168
-						.L166:
-						// @loc cpu_gfx_ex.hydro:1040
+						goto .L169
+						.L167:
+						// @loc cpu_gfx_ex.hydro:1044
 						if r_s3 == 4 then
-							// @loc cpu_gfx_ex.hydro:1041
+							// @loc cpu_gfx_ex.hydro:1045
 							t0 := r_s4
 							t1 = mem64[stack + frame.l41]
 							t0 += t1
@@ -9340,8 +9350,8 @@ commit_pixel_samples:
 							t0 = mem64[stack + frame.e0]
 							t0 += t1
 							r_s2 := t0
-							// @loc cpu_gfx_ex.hydro:1042
-							// @loc cpu_gfx_ex.hydro:1043
+							// @loc cpu_gfx_ex.hydro:1046
+							// @loc cpu_gfx_ex.hydro:1047
 							addr_stack @t0, frame.l44
 							mem64[stack + frame.e0] = t0
 							t0 = 0
@@ -9366,26 +9376,26 @@ commit_pixel_samples:
 								mov x4, @t0
 							end
 							invoke blend_rgba_f32
-							// @loc cpu_gfx_ex.hydro:1044
+							// @loc cpu_gfx_ex.hydro:1048
 							addr_stack @t0, frame.l50
 							t0 = mem32[t0]
 							mem32[r_s2] = t0
-							// @loc cpu_gfx_ex.hydro:1045
+							// @loc cpu_gfx_ex.hydro:1049
 							addr_stack @t0, frame.l50
 							t0 = mem32[t0 + 4]
 							mem32[r_s2 + 4] = t0
-							// @loc cpu_gfx_ex.hydro:1046
+							// @loc cpu_gfx_ex.hydro:1050
 							addr_stack @t0, frame.l50
 							t0 = mem32[t0 + 8]
 							mem32[r_s2 + 8] = t0
-							// @loc cpu_gfx_ex.hydro:1047
+							// @loc cpu_gfx_ex.hydro:1051
 							addr_stack @t0, frame.l50
 							t0 = mem32[t0 + 12]
 							mem32[r_s2 + 12] = t0
 						else
-							// @loc cpu_gfx_ex.hydro:1048
+							// @loc cpu_gfx_ex.hydro:1052
 							if r_s3 == 3 then
-								// @loc cpu_gfx_ex.hydro:1049
+								// @loc cpu_gfx_ex.hydro:1053
 								t0 := r_s4
 								t1 = mem64[stack + frame.l41]
 								t0 += t1
@@ -9396,8 +9406,8 @@ commit_pixel_samples:
 								t0 = mem64[stack + frame.e0]
 								t0 += t1
 								r_s2 := t0
-								// @loc cpu_gfx_ex.hydro:1050
-								// @loc cpu_gfx_ex.hydro:1051
+								// @loc cpu_gfx_ex.hydro:1054
+								// @loc cpu_gfx_ex.hydro:1055
 								addr_stack @t0, frame.l52
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -9411,7 +9421,7 @@ commit_pixel_samples:
 								t0 := r0
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1052
+								// @loc cpu_gfx_ex.hydro:1056
 								addr_stack @t0, frame.l52
 								mem64[stack + frame.e0] = t0
 								t0 = 1
@@ -9425,7 +9435,7 @@ commit_pixel_samples:
 								t0 := r0
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1053
+								// @loc cpu_gfx_ex.hydro:1057
 								addr_stack @t0, frame.l52
 								mem64[stack + frame.e0] = t0
 								t0 = 2
@@ -9439,7 +9449,7 @@ commit_pixel_samples:
 								t0 := r0
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1054
+								// @loc cpu_gfx_ex.hydro:1058
 								addr_stack @t0, frame.l52
 								mem64[stack + frame.e0] = t0
 								t0 = 3
@@ -9453,8 +9463,8 @@ commit_pixel_samples:
 								t0 := r0
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc cpu_gfx_ex.hydro:1055
-								// @loc cpu_gfx_ex.hydro:1056
+								// @loc cpu_gfx_ex.hydro:1059
+								// @loc cpu_gfx_ex.hydro:1060
 								addr_stack @t0, frame.l44
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -9485,28 +9495,28 @@ commit_pixel_samples:
 									mov x4, @t0
 								end
 								invoke blend_rgba_f32
-								// @loc cpu_gfx_ex.hydro:1057
+								// @loc cpu_gfx_ex.hydro:1061
 								addr_stack @t0, frame.l53
 								t0 = mem32[t0]
 								a0 := t0
 								invoke _f32_to_f16
 								t0:32 := r0:32
 								mem16[r_s2] = t0
-								// @loc cpu_gfx_ex.hydro:1058
+								// @loc cpu_gfx_ex.hydro:1062
 								addr_stack @t0, frame.l53
 								t0 = mem32[t0 + 4]
 								a0 := t0
 								invoke _f32_to_f16
 								t0:32 := r0:32
 								mem16[r_s2 + 2] = t0
-								// @loc cpu_gfx_ex.hydro:1059
+								// @loc cpu_gfx_ex.hydro:1063
 								addr_stack @t0, frame.l53
 								t0 = mem32[t0 + 8]
 								a0 := t0
 								invoke _f32_to_f16
 								t0:32 := r0:32
 								mem16[r_s2 + 4] = t0
-								// @loc cpu_gfx_ex.hydro:1060
+								// @loc cpu_gfx_ex.hydro:1064
 								addr_stack @t0, frame.l53
 								t0 = mem32[t0 + 12]
 								a0 := t0
@@ -9514,9 +9524,9 @@ commit_pixel_samples:
 								t0:32 := r0:32
 								mem16[r_s2 + 6] = t0
 							else
-								// @loc cpu_gfx_ex.hydro:1061
+								// @loc cpu_gfx_ex.hydro:1065
 								if r_s3 == 5 then
-									// @loc cpu_gfx_ex.hydro:1062
+									// @loc cpu_gfx_ex.hydro:1066
 									t0 := r_s4
 									t1 = mem64[stack + frame.l41]
 									t0 += t1
@@ -9527,7 +9537,7 @@ commit_pixel_samples:
 									t0 = mem64[stack + frame.e0]
 									t0 += t1
 									r_s2 := t0
-									// @loc cpu_gfx_ex.hydro:1063
+									// @loc cpu_gfx_ex.hydro:1067
 									addr_stack @t0, frame.l44
 									mem64[stack + frame.e0] = t0
 									t0 = 0
@@ -9535,15 +9545,15 @@ commit_pixel_samples:
 									t1 = mem64[stack + frame.e0]
 									t0 += t1
 									r_s3 := t0
-									// @loc cpu_gfx_ex.hydro:1064
+									// @loc cpu_gfx_ex.hydro:1068
 									t0 = mem32[r_s3]
 									mem32[r_s2] = t0
 								end
 							end
 						end
-						.L168:
+						.L169:
 					end
-					// @loc cpu_gfx_ex.hydro:1067
+					// @loc cpu_gfx_ex.hydro:1071
 					t0 := r_s1
 					t0:32 += 1
 					r_s1 := t0
@@ -9552,13 +9562,13 @@ commit_pixel_samples:
 				end
 				.L142:
 			end
-			// @loc cpu_gfx_ex.hydro:1072
+			// @loc cpu_gfx_ex.hydro:1076
 			t0 = mem64[stack + frame.l8]
 			t0:32 += 1
 			mem64[stack + frame.l8] = t0
 			goto .L139
 			.L140:
-			// @loc cpu_gfx_ex.hydro:1074
+			// @loc cpu_gfx_ex.hydro:1078
 			t0 = mem64[stack + frame.l2]
 			r0 := t0
 			.L134:
@@ -9566,26 +9576,26 @@ commit_pixel_samples:
 		ret
 	end
 
-// @hydro-local clear_color_rect p const*ClearColorParams cpu_gfx_ex.hydro 1095 1 1 0 8 7
-// @hydro-local clear_color_rect samples u32 cpu_gfx_ex.hydro 1097 0 0 8 4 2
-// @hydro-local clear_color_rect fmt u32 cpu_gfx_ex.hydro 1099 0 0 16 4 2
-// @hydro-local clear_color_rect pitch u64 cpu_gfx_ex.hydro 1100 0 0 24 8 2
-// @hydro-local clear_color_rect slice u64 cpu_gfx_ex.hydro 1101 0 0 32 8 2
-// @hydro-local clear_color_rect px32 u32 cpu_gfx_ex.hydro 1103 1 4 0 4 6
-// @hydro-local clear_color_rect rp const*u32 cpu_gfx_ex.hydro 1111 1 0 0 8 6
-// @hydro-local clear_color_rect h0 u16 cpu_gfx_ex.hydro 1115 0 0 40 2 2
-// @hydro-local clear_color_rect h1 u16 cpu_gfx_ex.hydro 1116 0 0 48 2 2
-// @hydro-local clear_color_rect h2 u16 cpu_gfx_ex.hydro 1117 0 0 56 2 2
-// @hydro-local clear_color_rect h3 u16 cpu_gfx_ex.hydro 1118 0 0 64 2 2
-// @hydro-local clear_color_rect s u32 cpu_gfx_ex.hydro 1126 0 0 72 4 2
-// @hydro-local clear_color_rect sbase u64 cpu_gfx_ex.hydro 1128 0 0 80 8 2
-// @hydro-local clear_color_rect y u32 cpu_gfx_ex.hydro 1129 0 0 88 4 2
-// @hydro-local clear_color_rect rbase u64 cpu_gfx_ex.hydro 1131 1 3 0 8 6
-// @hydro-local clear_color_rect x u32 cpu_gfx_ex.hydro 1132 1 0 0 4 6
-// @hydro-local clear_color_rect df *f32 cpu_gfx_ex.hydro 1135 1 2 0 8 6
-// @hydro-local clear_color_rect dh *u16 cpu_gfx_ex.hydro 1144 1 2 0 8 6
-// @hydro-local clear_color_rect dp *u32 cpu_gfx_ex.hydro 1153 1 2 0 8 6
-// @loc cpu_gfx_ex.hydro:1095
+// @hydro-local clear_color_rect p const*ClearColorParams cpu_gfx_ex.hydro 1099 1 1 0 8 7
+// @hydro-local clear_color_rect samples u32 cpu_gfx_ex.hydro 1101 0 0 8 4 2
+// @hydro-local clear_color_rect fmt u32 cpu_gfx_ex.hydro 1103 1 4 0 4 6
+// @hydro-local clear_color_rect pitch u64 cpu_gfx_ex.hydro 1104 0 0 16 8 2
+// @hydro-local clear_color_rect slice u64 cpu_gfx_ex.hydro 1105 0 0 24 8 2
+// @hydro-local clear_color_rect px32 u32 cpu_gfx_ex.hydro 1107 0 0 32 4 2
+// @hydro-local clear_color_rect rp const*u32 cpu_gfx_ex.hydro 1115 1 0 0 8 6
+// @hydro-local clear_color_rect h0 u16 cpu_gfx_ex.hydro 1119 0 0 40 2 2
+// @hydro-local clear_color_rect h1 u16 cpu_gfx_ex.hydro 1120 0 0 48 2 2
+// @hydro-local clear_color_rect h2 u16 cpu_gfx_ex.hydro 1121 0 0 56 2 2
+// @hydro-local clear_color_rect h3 u16 cpu_gfx_ex.hydro 1122 0 0 64 2 2
+// @hydro-local clear_color_rect s u32 cpu_gfx_ex.hydro 1130 0 0 72 4 2
+// @hydro-local clear_color_rect sbase u64 cpu_gfx_ex.hydro 1132 0 0 80 8 2
+// @hydro-local clear_color_rect y u32 cpu_gfx_ex.hydro 1133 0 0 88 4 2
+// @hydro-local clear_color_rect rbase u64 cpu_gfx_ex.hydro 1135 1 3 0 8 6
+// @hydro-local clear_color_rect x u32 cpu_gfx_ex.hydro 1136 1 0 0 4 6
+// @hydro-local clear_color_rect df *f32 cpu_gfx_ex.hydro 1139 1 2 0 8 6
+// @hydro-local clear_color_rect dh *u16 cpu_gfx_ex.hydro 1148 1 2 0 8 6
+// @hydro-local clear_color_rect dp *u32 cpu_gfx_ex.hydro 1157 1 2 0 8 6
+// @loc cpu_gfx_ex.hydro:1099
 align 4
 clear_color_rect:
 	do
@@ -9593,42 +9603,42 @@ clear_color_rect:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64), align 16
 			r_s1 := a0
-			// @loc cpu_gfx_ex.hydro:1096
+			// @loc cpu_gfx_ex.hydro:1100
 			if r_s1 == 0 then
-				goto .L171
+				goto .L172
 			end
 			t0 = mem64[r_s1]
 			if t0 ~= 0 then
-				goto .L170
+				goto .L171
 			end
+			.L172:
+			goto .L170
 			.L171:
-			goto .L169
-			.L170:
-			// @loc cpu_gfx_ex.hydro:1097
+			// @loc cpu_gfx_ex.hydro:1101
 			t0 = mem32[r_s1 + 16]
 			mem64[stack + frame.l1] = t0
-			// @loc cpu_gfx_ex.hydro:1098
+			// @loc cpu_gfx_ex.hydro:1102
 			if t0 == 0 then
 				t0 = 1
 				mem64[stack + frame.l1] = t0
 			end
-			// @loc cpu_gfx_ex.hydro:1099
+			// @loc cpu_gfx_ex.hydro:1103
 			t0 = mem32[r_s1 + 20]
-			mem64[stack + frame.l2] = t0
-			// @loc cpu_gfx_ex.hydro:1100
+			r_s4 := t0
+			// @loc cpu_gfx_ex.hydro:1104
 			t0 = mem32[r_s1 + 8]
 			mem64[stack + frame.l3] = t0
-			// @loc cpu_gfx_ex.hydro:1101
+			// @loc cpu_gfx_ex.hydro:1105
 			t0 = mem32[r_s1 + 12]
 			mem64[stack + frame.l4] = t0
-			// @loc cpu_gfx_ex.hydro:1103
-			r_s4 = 0
-			// @loc cpu_gfx_ex.hydro:1104
-			t0 = mem64[stack + frame.l2]
-			if t0 == 1 then
-				// @loc cpu_gfx_ex.hydro:1105
+			// @loc cpu_gfx_ex.hydro:1107
+			t0 = 0
+			mem64[stack + frame.l5] = t0
+			// @loc cpu_gfx_ex.hydro:1108
+			if r_s4 == 1 then
+				// @loc cpu_gfx_ex.hydro:1109
 				t0 = mem32[r_s1 + 40]
 				a0 := t0
 				invoke _u8_from_f32
@@ -9660,12 +9670,11 @@ clear_color_rect:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0:32 |= t1:32
-				r_s4 := t0
+				mem64[stack + frame.l5] = t0
 			else
-				// @loc cpu_gfx_ex.hydro:1106
-				t0 = mem64[stack + frame.l2]
-				if t0 == 2 then
-					// @loc cpu_gfx_ex.hydro:1107
+				// @loc cpu_gfx_ex.hydro:1110
+				if r_s4 == 2 then
+					// @loc cpu_gfx_ex.hydro:1111
 					t0 = mem32[r_s1 + 48]
 					a0 := t0
 					invoke _u8_from_f32
@@ -9697,12 +9706,11 @@ clear_color_rect:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0:32 |= t1:32
-					r_s4 := t0
+					mem64[stack + frame.l5] = t0
 				else
-					// @loc cpu_gfx_ex.hydro:1108
-					t0 = mem64[stack + frame.l2]
-					if t0 == 10 then
-						// @loc cpu_gfx_ex.hydro:1109
+					// @loc cpu_gfx_ex.hydro:1112
+					if r_s4 == 10 then
+						// @loc cpu_gfx_ex.hydro:1113
 						t0 = mem32[r_s1 + 40]
 						a0 := t0
 						invoke _linear_to_srgb
@@ -9734,59 +9742,57 @@ clear_color_rect:
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						t0:32 |= t1:32
-						r_s4 := t0
+						mem64[stack + frame.l5] = t0
 					else
-						// @loc cpu_gfx_ex.hydro:1110
-						t0 = mem64[stack + frame.l2]
-						if t0 == 5 then
-							// @loc cpu_gfx_ex.hydro:1111
+						// @loc cpu_gfx_ex.hydro:1114
+						if r_s4 == 5 then
+							// @loc cpu_gfx_ex.hydro:1115
 							t0 := r_s1
 							t0 += 40
 							r_s0 := t0
-							// @loc cpu_gfx_ex.hydro:1112
+							// @loc cpu_gfx_ex.hydro:1116
 							t0 = mem32[r_s0]
-							r_s4 := t0
+							mem64[stack + frame.l5] = t0
 						end
 					end
 				end
 			end
-			// @loc cpu_gfx_ex.hydro:1115
+			// @loc cpu_gfx_ex.hydro:1119
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc cpu_gfx_ex.hydro:1116
+			// @loc cpu_gfx_ex.hydro:1120
 			t0 = 0
 			mem64[stack + frame.l8] = t0
-			// @loc cpu_gfx_ex.hydro:1117
+			// @loc cpu_gfx_ex.hydro:1121
 			t0 = 0
 			mem64[stack + frame.l9] = t0
-			// @loc cpu_gfx_ex.hydro:1118
+			// @loc cpu_gfx_ex.hydro:1122
 			t0 = 0
 			mem64[stack + frame.l10] = t0
-			// @loc cpu_gfx_ex.hydro:1119
-			t0 = mem64[stack + frame.l2]
-			if t0 == 3 then
-				// @loc cpu_gfx_ex.hydro:1120
+			// @loc cpu_gfx_ex.hydro:1123
+			if r_s4 == 3 then
+				// @loc cpu_gfx_ex.hydro:1124
 				t0 = mem32[r_s1 + 40]
 				a0 := t0
 				invoke _f32_to_f16
 				t0:32 := r0:32
 				t0 = zext16(t0)
 				mem64[stack + frame.l7] = t0
-				// @loc cpu_gfx_ex.hydro:1121
+				// @loc cpu_gfx_ex.hydro:1125
 				t0 = mem32[r_s1 + 44]
 				a0 := t0
 				invoke _f32_to_f16
 				t0:32 := r0:32
 				t0 = zext16(t0)
 				mem64[stack + frame.l8] = t0
-				// @loc cpu_gfx_ex.hydro:1122
+				// @loc cpu_gfx_ex.hydro:1126
 				t0 = mem32[r_s1 + 48]
 				a0 := t0
 				invoke _f32_to_f16
 				t0:32 := r0:32
 				t0 = zext16(t0)
 				mem64[stack + frame.l9] = t0
-				// @loc cpu_gfx_ex.hydro:1123
+				// @loc cpu_gfx_ex.hydro:1127
 				t0 = mem32[r_s1 + 52]
 				a0 := t0
 				invoke _f32_to_f16
@@ -9794,17 +9800,17 @@ clear_color_rect:
 				t0 = zext16(t0)
 				mem64[stack + frame.l10] = t0
 			end
-			// @loc cpu_gfx_ex.hydro:1126
+			// @loc cpu_gfx_ex.hydro:1130
 			t0 = 0
 			mem64[stack + frame.l11] = t0
-			// @loc cpu_gfx_ex.hydro:1127
-			.L172:
+			// @loc cpu_gfx_ex.hydro:1131
+			.L173:
 			t0 = mem64[stack + frame.l11]
 			t1 = mem64[stack + frame.l1]
 			if t0 >=u t1 then
-				goto .L173
+				goto .L174
 			end
-			// @loc cpu_gfx_ex.hydro:1128
+			// @loc cpu_gfx_ex.hydro:1132
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l11]
@@ -9814,17 +9820,17 @@ clear_color_rect:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l12] = t0
-			// @loc cpu_gfx_ex.hydro:1129
+			// @loc cpu_gfx_ex.hydro:1133
 			t0 = mem32[r_s1 + 28]
 			mem64[stack + frame.l13] = t0
-			// @loc cpu_gfx_ex.hydro:1130
-			.L174:
+			// @loc cpu_gfx_ex.hydro:1134
+			.L175:
 			t0 = mem64[stack + frame.l13]
 			t1 = mem32[r_s1 + 36]
 			if t0 >=u t1 then
-				goto .L175
+				goto .L176
 			end
-			// @loc cpu_gfx_ex.hydro:1131
+			// @loc cpu_gfx_ex.hydro:1135
 			t0 = mem64[stack + frame.l13]
 			t1 = mem64[stack + frame.l3]
 			t0 *= t1
@@ -9832,135 +9838,148 @@ clear_color_rect:
 			t0 = mem64[stack + frame.l12]
 			t0 += t1
 			r_s3 := t0
-			// @loc cpu_gfx_ex.hydro:1132
+			// @loc cpu_gfx_ex.hydro:1136
 			t0 = mem32[r_s1 + 24]
 			r_s0 := t0
-			// @loc cpu_gfx_ex.hydro:1133
-			t0 = mem64[stack + frame.l2]
-			if t0 == 4 then
-				// @loc cpu_gfx_ex.hydro:1134
-				.L176:
+			// @loc cpu_gfx_ex.hydro:1137
+			if r_s4 == 4 then
+				// @loc cpu_gfx_ex.hydro:1138
+				.L177:
 				t0 = mem32[r_s1 + 32]
 				if r_s0 >=u t0 then
-					goto .L177
+					goto .L178
 				end
-				// @loc cpu_gfx_ex.hydro:1135
+				// @loc cpu_gfx_ex.hydro:1139
 				t0 := r_s0
 				t0 <<= 4
 				t1 := t0
 				t0 := r_s3
 				t0 += t1
 				r_s2 := t0
-				// @loc cpu_gfx_ex.hydro:1136
+				// @loc cpu_gfx_ex.hydro:1140
 				t0 = mem32[r_s1 + 40]
 				mem32[r_s2] = t0
-				// @loc cpu_gfx_ex.hydro:1137
+				// @loc cpu_gfx_ex.hydro:1141
 				t0 = mem32[r_s1 + 44]
 				mem32[r_s2 + 4] = t0
-				// @loc cpu_gfx_ex.hydro:1138
+				// @loc cpu_gfx_ex.hydro:1142
 				t0 = mem32[r_s1 + 48]
 				mem32[r_s2 + 8] = t0
-				// @loc cpu_gfx_ex.hydro:1139
+				// @loc cpu_gfx_ex.hydro:1143
 				t0 = mem32[r_s1 + 52]
 				mem32[r_s2 + 12] = t0
-				// @loc cpu_gfx_ex.hydro:1140
+				// @loc cpu_gfx_ex.hydro:1144
 				t0 := r_s0
 				t0:32 += 1
 				r_s0 := t0
-				goto .L176
-				.L177:
+				goto .L177
+				.L178:
 			else
-				// @loc cpu_gfx_ex.hydro:1142
-				t0 = mem64[stack + frame.l2]
-				if t0 == 3 then
-					// @loc cpu_gfx_ex.hydro:1143
-					.L178:
+				// @loc cpu_gfx_ex.hydro:1146
+				if r_s4 == 3 then
+					// @loc cpu_gfx_ex.hydro:1147
+					.L179:
 					t0 = mem32[r_s1 + 32]
 					if r_s0 >=u t0 then
-						goto .L179
+						goto .L180
 					end
-					// @loc cpu_gfx_ex.hydro:1144
+					// @loc cpu_gfx_ex.hydro:1148
 					t0 := r_s0
 					t0 <<= 3
 					t1 := t0
 					t0 := r_s3
 					t0 += t1
 					r_s2 := t0
-					// @loc cpu_gfx_ex.hydro:1145
+					// @loc cpu_gfx_ex.hydro:1149
 					t0 = mem64[stack + frame.l7]
 					mem16[r_s2] = t0
-					// @loc cpu_gfx_ex.hydro:1146
+					// @loc cpu_gfx_ex.hydro:1150
 					t0 = mem64[stack + frame.l8]
 					mem16[r_s2 + 2] = t0
-					// @loc cpu_gfx_ex.hydro:1147
+					// @loc cpu_gfx_ex.hydro:1151
 					t0 = mem64[stack + frame.l9]
 					mem16[r_s2 + 4] = t0
-					// @loc cpu_gfx_ex.hydro:1148
+					// @loc cpu_gfx_ex.hydro:1152
 					t0 = mem64[stack + frame.l10]
 					mem16[r_s2 + 6] = t0
-					// @loc cpu_gfx_ex.hydro:1149
+					// @loc cpu_gfx_ex.hydro:1153
 					t0 := r_s0
 					t0:32 += 1
 					r_s0 := t0
-					goto .L178
-					.L179:
-				else
-					// @loc cpu_gfx_ex.hydro:1152
+					goto .L179
 					.L180:
-					t0 = mem32[r_s1 + 32]
-					if r_s0 >=u t0 then
+				else
+					// @loc cpu_gfx_ex.hydro:1155
+					if r_s4 == 1 then
+						goto .L182
+					end
+					if r_s4 == 2 then
+						goto .L182
+					end
+					if r_s4 == 10 then
+						goto .L182
+					end
+					if r_s4 ~= 5 then
 						goto .L181
 					end
-					// @loc cpu_gfx_ex.hydro:1153
+					.L182:
+					// @loc cpu_gfx_ex.hydro:1156
+					.L183:
+					t0 = mem32[r_s1 + 32]
+					if r_s0 >=u t0 then
+						goto .L184
+					end
+					// @loc cpu_gfx_ex.hydro:1157
 					t0 := r_s0
 					t0 <<= 2
 					t1 := t0
 					t0 := r_s3
 					t0 += t1
 					r_s2 := t0
-					// @loc cpu_gfx_ex.hydro:1154
-					t0 := r_s4
+					// @loc cpu_gfx_ex.hydro:1158
+					t0 = mem64[stack + frame.l5]
 					mem32[r_s2] = t0
-					// @loc cpu_gfx_ex.hydro:1155
+					// @loc cpu_gfx_ex.hydro:1159
 					t0 := r_s0
 					t0:32 += 1
 					r_s0 := t0
-					goto .L180
+					goto .L183
+					.L184:
 					.L181:
 				end
 			end
-			// @loc cpu_gfx_ex.hydro:1158
+			// @loc cpu_gfx_ex.hydro:1162
 			t0 = mem64[stack + frame.l13]
 			t0:32 += 1
 			mem64[stack + frame.l13] = t0
-			goto .L174
-			.L175:
-			// @loc cpu_gfx_ex.hydro:1160
+			goto .L175
+			.L176:
+			// @loc cpu_gfx_ex.hydro:1164
 			t0 = mem64[stack + frame.l11]
 			t0:32 += 1
 			mem64[stack + frame.l11] = t0
-			goto .L172
-			.L173:
-			.L169:
+			goto .L173
+			.L174:
+			.L170:
 		end
 		ret
 	end
 
-// @hydro-local clear_ds_rect p const*ClearDepthStencilParams cpu_gfx_ex.hydro 1180 2 0 0 8 7
-// @hydro-local clear_ds_rect samples u32 cpu_gfx_ex.hydro 1183 0 0 8 4 2
-// @hydro-local clear_ds_rect pitch u64 cpu_gfx_ex.hydro 1185 1 4 0 8 6
-// @hydro-local clear_ds_rect slice u64 cpu_gfx_ex.hydro 1186 0 0 16 8 2
-// @hydro-local clear_ds_rect st_val u32 cpu_gfx_ex.hydro 1187 1 2 0 4 6
-// @hydro-local clear_ds_rect s u32 cpu_gfx_ex.hydro 1189 0 0 24 4 2
-// @hydro-local clear_ds_rect sbase u64 cpu_gfx_ex.hydro 1191 1 3 0 8 6
-// @hydro-local clear_ds_rect y u32 cpu_gfx_ex.hydro 1192 1 1 0 4 6
-// @hydro-local clear_ds_rect rbase u64 cpu_gfx_ex.hydro 1194 2 1 0 8 6
-// @hydro-local clear_ds_rect x u32 cpu_gfx_ex.hydro 1195 2 3 0 4 6
-// @hydro-local clear_ds_rect addr u64 cpu_gfx_ex.hydro 1198 2 2 0 8 6
-// @hydro-local clear_ds_rect df *f32 cpu_gfx_ex.hydro 1200 1 0 0 8 6
-// @hydro-local clear_ds_rect ds *u32 cpu_gfx_ex.hydro 1204 2 2 0 8 6
-// @hydro-local clear_ds_rect df *f32 cpu_gfx_ex.hydro 1212 2 2 0 8 6
-// @loc cpu_gfx_ex.hydro:1180
+// @hydro-local clear_ds_rect p const*ClearDepthStencilParams cpu_gfx_ex.hydro 1184 2 0 0 8 7
+// @hydro-local clear_ds_rect samples u32 cpu_gfx_ex.hydro 1187 0 0 8 4 2
+// @hydro-local clear_ds_rect pitch u64 cpu_gfx_ex.hydro 1189 1 4 0 8 6
+// @hydro-local clear_ds_rect slice u64 cpu_gfx_ex.hydro 1190 0 0 16 8 2
+// @hydro-local clear_ds_rect st_val u32 cpu_gfx_ex.hydro 1191 1 2 0 4 6
+// @hydro-local clear_ds_rect s u32 cpu_gfx_ex.hydro 1193 0 0 24 4 2
+// @hydro-local clear_ds_rect sbase u64 cpu_gfx_ex.hydro 1195 1 3 0 8 6
+// @hydro-local clear_ds_rect y u32 cpu_gfx_ex.hydro 1196 1 1 0 4 6
+// @hydro-local clear_ds_rect rbase u64 cpu_gfx_ex.hydro 1198 2 1 0 8 6
+// @hydro-local clear_ds_rect x u32 cpu_gfx_ex.hydro 1199 2 3 0 4 6
+// @hydro-local clear_ds_rect addr u64 cpu_gfx_ex.hydro 1202 2 2 0 8 6
+// @hydro-local clear_ds_rect df *f32 cpu_gfx_ex.hydro 1204 1 0 0 8 6
+// @hydro-local clear_ds_rect ds *u32 cpu_gfx_ex.hydro 1208 2 2 0 8 6
+// @hydro-local clear_ds_rect df *f32 cpu_gfx_ex.hydro 1216 2 2 0 8 6
+// @loc cpu_gfx_ex.hydro:1184
 align 4
 clear_ds_rect:
 	do
@@ -9969,57 +9988,57 @@ clear_ds_rect:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l5: u64), align 16
-			// @loc cpu_gfx_ex.hydro:1181
+			// @loc cpu_gfx_ex.hydro:1185
 			if r_s5 == 0 then
-				goto .L184
+				goto .L187
 			end
 			t0 = mem64[r_s5]
 			if t0 ~= 0 then
-				goto .L183
+				goto .L186
 			end
-			.L184:
-			goto .L182
-			.L183:
-			// @loc cpu_gfx_ex.hydro:1182
+			.L187:
+			goto .L185
+			.L186:
+			// @loc cpu_gfx_ex.hydro:1186
 			t0 = mem32[r_s5 + 40]
 			if t0 ~= 0 then
-				goto .L185
+				goto .L188
 			end
 			t0 = mem32[r_s5 + 44]
 			if t0 ~= 0 then
-				goto .L185
+				goto .L188
 			end
-			goto .L182
-			.L185:
-			// @loc cpu_gfx_ex.hydro:1183
+			goto .L185
+			.L188:
+			// @loc cpu_gfx_ex.hydro:1187
 			t0 = mem32[r_s5 + 16]
 			mem64[stack + frame.l1] = t0
-			// @loc cpu_gfx_ex.hydro:1184
+			// @loc cpu_gfx_ex.hydro:1188
 			if t0 == 0 then
 				t0 = 1
 				mem64[stack + frame.l1] = t0
 			end
-			// @loc cpu_gfx_ex.hydro:1185
+			// @loc cpu_gfx_ex.hydro:1189
 			t0 = mem32[r_s5 + 8]
 			r_s4 := t0
-			// @loc cpu_gfx_ex.hydro:1186
+			// @loc cpu_gfx_ex.hydro:1190
 			t0 = mem32[r_s5 + 12]
 			mem64[stack + frame.l3] = t0
-			// @loc cpu_gfx_ex.hydro:1187
+			// @loc cpu_gfx_ex.hydro:1191
 			t0 = mem32[r_s5 + 52]
 			t0:32 &= 255
 			r_s2 := t0
-			// @loc cpu_gfx_ex.hydro:1189
+			// @loc cpu_gfx_ex.hydro:1193
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc cpu_gfx_ex.hydro:1190
-			.L186:
+			// @loc cpu_gfx_ex.hydro:1194
+			.L189:
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.l1]
 			if t0 >=u t1 then
-				goto .L187
+				goto .L190
 			end
-			// @loc cpu_gfx_ex.hydro:1191
+			// @loc cpu_gfx_ex.hydro:1195
 			t0 = mem64[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
@@ -10029,126 +10048,126 @@ clear_ds_rect:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc cpu_gfx_ex.hydro:1192
+			// @loc cpu_gfx_ex.hydro:1196
 			t0 = mem32[r_s5 + 28]
 			r_s1 := t0
-			// @loc cpu_gfx_ex.hydro:1193
-			.L188:
+			// @loc cpu_gfx_ex.hydro:1197
+			.L191:
 			t0 = mem32[r_s5 + 36]
 			if r_s1 >=u t0 then
-				goto .L189
+				goto .L192
 			end
-			// @loc cpu_gfx_ex.hydro:1194
+			// @loc cpu_gfx_ex.hydro:1198
 			t0 := r_s1
 			t0 *= r_s4
 			t1 := t0
 			t0 := r_s3
 			t0 += t1
 			r_s6 := t0
-			// @loc cpu_gfx_ex.hydro:1195
+			// @loc cpu_gfx_ex.hydro:1199
 			t0 = mem32[r_s5 + 24]
 			r_s8 := t0
-			// @loc cpu_gfx_ex.hydro:1196
+			// @loc cpu_gfx_ex.hydro:1200
 			t0 = mem32[r_s5 + 20]
 			if t0 == 23 then
-				// @loc cpu_gfx_ex.hydro:1197
-				.L190:
+				// @loc cpu_gfx_ex.hydro:1201
+				.L193:
 				t0 = mem32[r_s5 + 32]
 				if r_s8 >=u t0 then
-					goto .L191
+					goto .L194
 				end
-				// @loc cpu_gfx_ex.hydro:1198
+				// @loc cpu_gfx_ex.hydro:1202
 				t0 := r_s8
 				t0 <<= 3
 				t1 := t0
 				t0 := r_s6
 				t0 += t1
 				r_s7 := t0
-				// @loc cpu_gfx_ex.hydro:1199
-				t0 = mem32[r_s5 + 40]
-				if t0 ~= 0 then
-					// @loc cpu_gfx_ex.hydro:1200
-					t0 := r_s7
-					r_s0 := t0
-					// @loc cpu_gfx_ex.hydro:1201
-					t0 = mem32[r_s5 + 48]
-					mem32[r_s0] = t0
-				end
 				// @loc cpu_gfx_ex.hydro:1203
-				t0 = mem32[r_s5 + 44]
+				t0 = mem32[r_s5 + 40]
 				if t0 ~= 0 then
 					// @loc cpu_gfx_ex.hydro:1204
 					t0 := r_s7
+					r_s0 := t0
+					// @loc cpu_gfx_ex.hydro:1205
+					t0 = mem32[r_s5 + 48]
+					mem32[r_s0] = t0
+				end
+				// @loc cpu_gfx_ex.hydro:1207
+				t0 = mem32[r_s5 + 44]
+				if t0 ~= 0 then
+					// @loc cpu_gfx_ex.hydro:1208
+					t0 := r_s7
 					t0 += 4
 					r_s7 := t0
-					// @loc cpu_gfx_ex.hydro:1205
+					// @loc cpu_gfx_ex.hydro:1209
 					t0 := r_s2
 					mem32[r_s7] = t0
 				end
-				// @loc cpu_gfx_ex.hydro:1207
+				// @loc cpu_gfx_ex.hydro:1211
 				t0 := r_s8
 				t0:32 += 1
 				r_s8 := t0
-				goto .L190
-				.L191:
+				goto .L193
+				.L194:
 			else
-				// @loc cpu_gfx_ex.hydro:1210
+				// @loc cpu_gfx_ex.hydro:1214
 				t0 = mem32[r_s5 + 40]
 				if t0 ~= 0 then
-					// @loc cpu_gfx_ex.hydro:1211
-					.L192:
+					// @loc cpu_gfx_ex.hydro:1215
+					.L195:
 					t0 = mem32[r_s5 + 32]
 					if r_s8 >=u t0 then
-						goto .L193
+						goto .L196
 					end
-					// @loc cpu_gfx_ex.hydro:1212
+					// @loc cpu_gfx_ex.hydro:1216
 					t0 := r_s8
 					t0 <<= 2
 					t1 := t0
 					t0 := r_s6
 					t0 += t1
 					r_s7 := t0
-					// @loc cpu_gfx_ex.hydro:1213
+					// @loc cpu_gfx_ex.hydro:1217
 					t0 = mem32[r_s5 + 48]
 					mem32[r_s7] = t0
-					// @loc cpu_gfx_ex.hydro:1214
+					// @loc cpu_gfx_ex.hydro:1218
 					t0 := r_s8
 					t0:32 += 1
 					r_s8 := t0
-					goto .L192
-					.L193:
+					goto .L195
+					.L196:
 				end
 			end
-			// @loc cpu_gfx_ex.hydro:1218
+			// @loc cpu_gfx_ex.hydro:1222
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			goto .L188
-			.L189:
-			// @loc cpu_gfx_ex.hydro:1220
+			goto .L191
+			.L192:
+			// @loc cpu_gfx_ex.hydro:1224
 			t0 = mem64[stack + frame.l5]
 			t0:32 += 1
 			mem64[stack + frame.l5] = t0
-			goto .L186
-			.L187:
-			.L182:
+			goto .L189
+			.L190:
+			.L185:
 		end
 		ret
 	end
 
-// @hydro-local pixel_has_coverage p const*PixelCommitParams cpu_gfx_ex.hydro 1225 2 0 0 8 7
-// @hydro-local pixel_has_coverage samples u32 cpu_gfx_ex.hydro 1227 1 0 0 4 6
-// @hydro-local pixel_has_coverage base_x_fp i64 cpu_gfx_ex.hydro 1229 1 3 0 8 6
-// @hydro-local pixel_has_coverage base_y_fp i64 cpu_gfx_ex.hydro 1230 1 4 0 8 6
-// @hydro-local pixel_has_coverage s u32 cpu_gfx_ex.hydro 1231 2 1 0 4 6
-// @hydro-local pixel_has_coverage ox i64 cpu_gfx_ex.hydro 1233 2 3 0 8 6
-// @hydro-local pixel_has_coverage oy i64 cpu_gfx_ex.hydro 1234 2 2 0 8 6
-// @hydro-local pixel_has_coverage sx_fp i64 cpu_gfx_ex.hydro 1258 2 3 0 8 6
-// @hydro-local pixel_has_coverage sy_fp i64 cpu_gfx_ex.hydro 1259 2 2 0 8 6
-// @hydro-local pixel_has_coverage e0 i64 cpu_gfx_ex.hydro 1260 1 1 0 8 6
-// @hydro-local pixel_has_coverage e1 i64 cpu_gfx_ex.hydro 1261 1 2 0 8 6
-// @hydro-local pixel_has_coverage e2 i64 cpu_gfx_ex.hydro 1262 2 3 0 8 6
-// @loc cpu_gfx_ex.hydro:1225
+// @hydro-local pixel_has_coverage p const*PixelCommitParams cpu_gfx_ex.hydro 1229 2 0 0 8 7
+// @hydro-local pixel_has_coverage samples u32 cpu_gfx_ex.hydro 1231 1 0 0 4 6
+// @hydro-local pixel_has_coverage base_x_fp i64 cpu_gfx_ex.hydro 1233 1 3 0 8 6
+// @hydro-local pixel_has_coverage base_y_fp i64 cpu_gfx_ex.hydro 1234 1 4 0 8 6
+// @hydro-local pixel_has_coverage s u32 cpu_gfx_ex.hydro 1235 2 1 0 4 6
+// @hydro-local pixel_has_coverage ox i64 cpu_gfx_ex.hydro 1237 2 3 0 8 6
+// @hydro-local pixel_has_coverage oy i64 cpu_gfx_ex.hydro 1238 2 2 0 8 6
+// @hydro-local pixel_has_coverage sx_fp i64 cpu_gfx_ex.hydro 1262 2 3 0 8 6
+// @hydro-local pixel_has_coverage sy_fp i64 cpu_gfx_ex.hydro 1263 2 2 0 8 6
+// @hydro-local pixel_has_coverage e0 i64 cpu_gfx_ex.hydro 1264 1 1 0 8 6
+// @hydro-local pixel_has_coverage e1 i64 cpu_gfx_ex.hydro 1265 1 2 0 8 6
+// @hydro-local pixel_has_coverage e2 i64 cpu_gfx_ex.hydro 1266 2 3 0 8 6
+// @loc cpu_gfx_ex.hydro:1229
 align 4
 pixel_has_coverage:
 	do
@@ -10157,93 +10176,93 @@ pixel_has_coverage:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64), align 16
-			// @loc cpu_gfx_ex.hydro:1226
+			// @loc cpu_gfx_ex.hydro:1230
 			if r_s5 == 0 then
 				r0 = 0
-				goto .L194
+				goto .L197
 			end
-			// @loc cpu_gfx_ex.hydro:1227
+			// @loc cpu_gfx_ex.hydro:1231
 			t0 = mem32[r_s5 + 92]
 			r_s0 := t0
-			// @loc cpu_gfx_ex.hydro:1228
+			// @loc cpu_gfx_ex.hydro:1232
 			if r_s0 == 0 then
 				r_s0 = 1
 			end
-			// @loc cpu_gfx_ex.hydro:1229
+			// @loc cpu_gfx_ex.hydro:1233
 			t0 = mem32[r_s5 + 80]
 			t0 <<= 4
 			r_s3 := t0
-			// @loc cpu_gfx_ex.hydro:1230
+			// @loc cpu_gfx_ex.hydro:1234
 			t0 = mem32[r_s5 + 84]
 			t0 <<= 4
 			r_s4 := t0
-			// @loc cpu_gfx_ex.hydro:1231
-			r_s6 = 0
-			// @loc cpu_gfx_ex.hydro:1232
-			.L195:
-			if r_s6 >=u r_s0 then
-				goto .L196
-			end
-			// @loc cpu_gfx_ex.hydro:1233
-			r_s8 = 8
-			// @loc cpu_gfx_ex.hydro:1234
-			r_s7 = 8
 			// @loc cpu_gfx_ex.hydro:1235
+			r_s6 = 0
+			// @loc cpu_gfx_ex.hydro:1236
+			.L198:
+			if r_s6 >=u r_s0 then
+				goto .L199
+			end
+			// @loc cpu_gfx_ex.hydro:1237
+			r_s8 = 8
+			// @loc cpu_gfx_ex.hydro:1238
+			r_s7 = 8
+			// @loc cpu_gfx_ex.hydro:1239
 			if r_s0 == 2 then
-				// @loc cpu_gfx_ex.hydro:1236
+				// @loc cpu_gfx_ex.hydro:1240
 				if r_s6 == 0 then
-					// @loc cpu_gfx_ex.hydro:1237
+					// @loc cpu_gfx_ex.hydro:1241
 					r_s8 = 4
-					// @loc cpu_gfx_ex.hydro:1238
+					// @loc cpu_gfx_ex.hydro:1242
 					r_s7 = 4
 				else
-					// @loc cpu_gfx_ex.hydro:1240
+					// @loc cpu_gfx_ex.hydro:1244
 					r_s8 = 12
-					// @loc cpu_gfx_ex.hydro:1241
+					// @loc cpu_gfx_ex.hydro:1245
 					r_s7 = 12
 				end
 			else
-				// @loc cpu_gfx_ex.hydro:1243
+				// @loc cpu_gfx_ex.hydro:1247
 				if r_s0 == 4 then
-					// @loc cpu_gfx_ex.hydro:1244
+					// @loc cpu_gfx_ex.hydro:1248
 					if r_s6 == 0 then
-						// @loc cpu_gfx_ex.hydro:1245
+						// @loc cpu_gfx_ex.hydro:1249
 						r_s8 = 6
-						// @loc cpu_gfx_ex.hydro:1246
+						// @loc cpu_gfx_ex.hydro:1250
 						r_s7 = 2
 					else
-						// @loc cpu_gfx_ex.hydro:1247
+						// @loc cpu_gfx_ex.hydro:1251
 						if r_s6 == 1 then
-							// @loc cpu_gfx_ex.hydro:1248
+							// @loc cpu_gfx_ex.hydro:1252
 							r_s8 = 14
-							// @loc cpu_gfx_ex.hydro:1249
+							// @loc cpu_gfx_ex.hydro:1253
 							r_s7 = 6
 						else
-							// @loc cpu_gfx_ex.hydro:1250
+							// @loc cpu_gfx_ex.hydro:1254
 							if r_s6 == 2 then
-								// @loc cpu_gfx_ex.hydro:1251
+								// @loc cpu_gfx_ex.hydro:1255
 								r_s8 = 2
-								// @loc cpu_gfx_ex.hydro:1252
+								// @loc cpu_gfx_ex.hydro:1256
 								r_s7 = 10
 							else
-								// @loc cpu_gfx_ex.hydro:1254
+								// @loc cpu_gfx_ex.hydro:1258
 								r_s8 = 10
-								// @loc cpu_gfx_ex.hydro:1255
+								// @loc cpu_gfx_ex.hydro:1259
 								r_s7 = 14
 							end
 						end
 					end
 				end
 			end
-			// @loc cpu_gfx_ex.hydro:1258
+			// @loc cpu_gfx_ex.hydro:1262
 			t0 := r_s3
 			t0 += r_s8
 			r_s8 := t0
-			// @loc cpu_gfx_ex.hydro:1259
+			// @loc cpu_gfx_ex.hydro:1263
 			t0 := r_s4
 			t0 += r_s7
 			r_s7 := t0
-			// @loc cpu_gfx_ex.hydro:1260
+			// @loc cpu_gfx_ex.hydro:1264
 			t0 := r_s5
 			t0 += 24
 			t0 = smem32[t0]
@@ -10281,7 +10300,7 @@ pixel_has_coverage:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc cpu_gfx_ex.hydro:1261
+			// @loc cpu_gfx_ex.hydro:1265
 			t0 := r_s5
 			t0 += 24
 			t0 = smem32[t0 + 4]
@@ -10319,7 +10338,7 @@ pixel_has_coverage:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc cpu_gfx_ex.hydro:1262
+			// @loc cpu_gfx_ex.hydro:1266
 			t0 := r_s5
 			t0 += 24
 			t0 = smem32[t0 + 8]
@@ -10357,63 +10376,60 @@ pixel_has_coverage:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc cpu_gfx_ex.hydro:1263
+			// @loc cpu_gfx_ex.hydro:1267
 			if r_s1 <s 0 then
-				goto .L197
+				goto .L200
 			end
 			if r_s2 <s 0 then
-				goto .L197
+				goto .L200
 			end
 			if r_s8 <s 0 then
-				goto .L197
+				goto .L200
 			end
-			// @loc cpu_gfx_ex.hydro:1264
+			// @loc cpu_gfx_ex.hydro:1268
 			r0 = 1
-			goto .L194
-			.L197:
-			// @loc cpu_gfx_ex.hydro:1266
+			goto .L197
+			.L200:
+			// @loc cpu_gfx_ex.hydro:1270
 			t0 := r_s6
 			t0:32 += 1
 			r_s6 := t0
-			goto .L195
-			.L196:
-			// @loc cpu_gfx_ex.hydro:1268
+			goto .L198
+			.L199:
+			// @loc cpu_gfx_ex.hydro:1272
 			r0 = 0
-			.L194:
+			.L197:
 		end
 		ret
 	end
 
-// @hydro-local interp_pixel_varyings p const*PixelCommitParams cpu_gfx_ex.hydro 1272 2 0 0 8 7
-// @hydro-local interp_pixel_varyings inv_w const*f32 cpu_gfx_ex.hydro 1272 2 1 0 8 7
-// @hydro-local interp_pixel_varyings vattr const*f32 cpu_gfx_ex.hydro 1272 1 0 0 8 7
-// @hydro-local interp_pixel_varyings bary_vals *u8 cpu_gfx_ex.hydro 1272 1 1 0 8 7
-// @hydro-local interp_pixel_varyings ww_bytes u32 cpu_gfx_ex.hydro 1272 1 2 0 4 7
-// @hydro-local interp_pixel_varyings sx_fp i64 cpu_gfx_ex.hydro 1274 2 3 0 8 6
-// @hydro-local interp_pixel_varyings sy_fp i64 cpu_gfx_ex.hydro 1275 2 2 0 8 6
-// @hydro-local interp_pixel_varyings e1 i64 cpu_gfx_ex.hydro 1276 1 3 0 8 6
-// @hydro-local interp_pixel_varyings e2 i64 cpu_gfx_ex.hydro 1277 2 3 0 8 6
-// @hydro-local interp_pixel_varyings l1 f32 cpu_gfx_ex.hydro 1278 0 0 24 4 2
-// @hydro-local interp_pixel_varyings l2 f32 cpu_gfx_ex.hydro 1279 0 0 32 4 2
-// @hydro-local interp_pixel_varyings l0 f32 cpu_gfx_ex.hydro 1280 0 0 40 4 2
-// @hydro-local interp_pixel_varyings iw0 f32 cpu_gfx_ex.hydro 1281 0 0 48 4 2
-// @hydro-local interp_pixel_varyings iw1 f32 cpu_gfx_ex.hydro 1282 0 0 56 4 2
-// @hydro-local interp_pixel_varyings iw2 f32 cpu_gfx_ex.hydro 1283 0 0 64 4 2
-// @hydro-local interp_pixel_varyings pw0 f32 cpu_gfx_ex.hydro 1284 0 0 72 4 2
-// @hydro-local interp_pixel_varyings pw1 f32 cpu_gfx_ex.hydro 1285 0 0 80 4 2
-// @hydro-local interp_pixel_varyings pw2 f32 cpu_gfx_ex.hydro 1286 0 0 88 4 2
-// @hydro-local interp_pixel_varyings denom f32 cpu_gfx_ex.hydro 1287 0 0 96 4 2
-// @hydro-local interp_pixel_varyings inv_d f32 cpu_gfx_ex.hydro 1288 0 0 104 4 2
-// @hydro-local interp_pixel_varyings b0 f32 cpu_gfx_ex.hydro 1292 0 0 112 4 2
-// @hydro-local interp_pixel_varyings b1 f32 cpu_gfx_ex.hydro 1293 0 0 120 4 2
-// @hydro-local interp_pixel_varyings b2 f32 cpu_gfx_ex.hydro 1294 0 0 128 4 2
-// @hydro-local interp_pixel_varyings slot u32 cpu_gfx_ex.hydro 1295 2 3 0 4 6
-// @hydro-local interp_pixel_varyings v0 f32 cpu_gfx_ex.hydro 1297 3 3 0 4 6
-// @hydro-local interp_pixel_varyings v1 f32 cpu_gfx_ex.hydro 1298 3 4 0 4 6
-// @hydro-local interp_pixel_varyings v2 f32 cpu_gfx_ex.hydro 1299 3 5 0 4 6
-// @hydro-local interp_pixel_varyings val f32 cpu_gfx_ex.hydro 1300 3 2 0 4 6
-// @hydro-local interp_pixel_varyings dst *f32 cpu_gfx_ex.hydro 1301 2 2 0 8 6
-// @loc cpu_gfx_ex.hydro:1272
+// @hydro-local interp_pixel_varyings p const*PixelCommitParams cpu_gfx_ex.hydro 1276 2 0 0 8 7
+// @hydro-local interp_pixel_varyings inv_w const*f32 cpu_gfx_ex.hydro 1276 2 1 0 8 7
+// @hydro-local interp_pixel_varyings vattr const*f32 cpu_gfx_ex.hydro 1276 1 0 0 8 7
+// @hydro-local interp_pixel_varyings bary_vals *u8 cpu_gfx_ex.hydro 1276 1 1 0 8 7
+// @hydro-local interp_pixel_varyings ww_bytes u32 cpu_gfx_ex.hydro 1278 1 2 0 4 6
+// @hydro-local interp_pixel_varyings sx_fp i64 cpu_gfx_ex.hydro 1279 2 3 0 8 6
+// @hydro-local interp_pixel_varyings sy_fp i64 cpu_gfx_ex.hydro 1280 2 2 0 8 6
+// @hydro-local interp_pixel_varyings e1 i64 cpu_gfx_ex.hydro 1281 1 3 0 8 6
+// @hydro-local interp_pixel_varyings e2 i64 cpu_gfx_ex.hydro 1282 2 3 0 8 6
+// @hydro-local interp_pixel_varyings l1 f32 cpu_gfx_ex.hydro 1283 0 0 24 4 2
+// @hydro-local interp_pixel_varyings l2 f32 cpu_gfx_ex.hydro 1284 0 0 32 4 2
+// @hydro-local interp_pixel_varyings l0 f32 cpu_gfx_ex.hydro 1285 0 0 40 4 2
+// @hydro-local interp_pixel_varyings iw0 f32 cpu_gfx_ex.hydro 1286 0 0 48 4 2
+// @hydro-local interp_pixel_varyings iw1 f32 cpu_gfx_ex.hydro 1287 0 0 56 4 2
+// @hydro-local interp_pixel_varyings iw2 f32 cpu_gfx_ex.hydro 1288 0 0 64 4 2
+// @hydro-local interp_pixel_varyings pw0 f32 cpu_gfx_ex.hydro 1289 0 0 72 4 2
+// @hydro-local interp_pixel_varyings pw1 f32 cpu_gfx_ex.hydro 1290 0 0 80 4 2
+// @hydro-local interp_pixel_varyings pw2 f32 cpu_gfx_ex.hydro 1291 0 0 88 4 2
+// @hydro-local interp_pixel_varyings denom f32 cpu_gfx_ex.hydro 1292 0 0 96 4 2
+// @hydro-local interp_pixel_varyings inv_d f32 cpu_gfx_ex.hydro 1293 0 0 104 4 2
+// @hydro-local interp_pixel_varyings slot u32 cpu_gfx_ex.hydro 1297 2 3 0 4 6
+// @hydro-local interp_pixel_varyings v0 f32 cpu_gfx_ex.hydro 1299 3 3 0 4 6
+// @hydro-local interp_pixel_varyings v1 f32 cpu_gfx_ex.hydro 1300 3 4 0 4 6
+// @hydro-local interp_pixel_varyings v2 f32 cpu_gfx_ex.hydro 1301 3 5 0 4 6
+// @hydro-local interp_pixel_varyings val f32 cpu_gfx_ex.hydro 1303 3 2 0 4 6
+// @hydro-local interp_pixel_varyings dst *f32 cpu_gfx_ex.hydro 1304 2 2 0 8 6
+// @loc cpu_gfx_ex.hydro:1276
 align 4
 interp_pixel_varyings:
 	do
@@ -10421,45 +10437,39 @@ interp_pixel_varyings:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		if_abi win64_x64
-			mov @t0, [rsp + 40]
-		elseif_arch x86_64
-			mov @t0, r8
-		elseif_arch aarch64
-			mov @t0, x4
-		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64), align 16
-			t0:32 := t0:32
-			r_s2 := t0
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64), align 16
 			r_s0 := a2
 			r_s1 := a3
-			// @loc cpu_gfx_ex.hydro:1273
+			// @loc cpu_gfx_ex.hydro:1277
 			if r_s5 == 0 then
-				goto .L200
+				goto .L203
 			end
 			if r_s6 == 0 then
-				goto .L200
+				goto .L203
 			end
 			if r_s0 == 0 then
-				goto .L200
+				goto .L203
 			end
 			if r_s1 ~= 0 then
-				goto .L199
+				goto .L202
 			end
-			.L200:
-			goto .L198
-			.L199:
-			// @loc cpu_gfx_ex.hydro:1274
+			.L203:
+			goto .L201
+			.L202:
+			// @loc cpu_gfx_ex.hydro:1278
+			t0 = mem32[r_s5 + 344]
+			r_s2 := t0
+			// @loc cpu_gfx_ex.hydro:1279
 			t0 = mem32[r_s5 + 80]
 			t0 <<= 4
 			t0 += 8
 			r_s8 := t0
-			// @loc cpu_gfx_ex.hydro:1275
+			// @loc cpu_gfx_ex.hydro:1280
 			t0 = mem32[r_s5 + 84]
 			t0 <<= 4
 			t0 += 8
 			r_s7 := t0
-			// @loc cpu_gfx_ex.hydro:1276
+			// @loc cpu_gfx_ex.hydro:1281
 			t0 := r_s5
 			t0 += 24
 			t0 = smem32[t0 + 4]
@@ -10490,7 +10500,7 @@ interp_pixel_varyings:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc cpu_gfx_ex.hydro:1277
+			// @loc cpu_gfx_ex.hydro:1282
 			t0 := r_s5
 			t0 += 24
 			t0 = smem32[t0 + 8]
@@ -10521,7 +10531,7 @@ interp_pixel_varyings:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc cpu_gfx_ex.hydro:1278
+			// @loc cpu_gfx_ex.hydro:1283
 			t0 := r_s3
 			if_arch aarch64
 				scvtf s0, @t0
@@ -10552,7 +10562,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1279
+			// @loc cpu_gfx_ex.hydro:1284
 			t0 := r_s8
 			if_arch aarch64
 				scvtf s0, @t0
@@ -10583,7 +10593,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1280
+			// @loc cpu_gfx_ex.hydro:1285
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10618,7 +10628,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1281
+			// @loc cpu_gfx_ex.hydro:1286
 			t0 = 0
 			if_arch aarch64
 				ldr s0, [@r_s6, @t0, lsl #2]
@@ -10631,7 +10641,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1282
+			// @loc cpu_gfx_ex.hydro:1287
 			addr_stack @t1, frame.l12
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10655,7 +10665,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1283
+			// @loc cpu_gfx_ex.hydro:1288
 			addr_stack @t1, frame.l12
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10679,7 +10689,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1284
+			// @loc cpu_gfx_ex.hydro:1289
 			addr_stack @t1, frame.l11
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10703,7 +10713,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1285
+			// @loc cpu_gfx_ex.hydro:1290
 			addr_stack @t1, frame.l9
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10727,7 +10737,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1286
+			// @loc cpu_gfx_ex.hydro:1291
 			addr_stack @t1, frame.l10
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10751,7 +10761,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1287
+			// @loc cpu_gfx_ex.hydro:1292
 			addr_stack @t1, frame.l15
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10786,7 +10796,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1288
+			// @loc cpu_gfx_ex.hydro:1293
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10799,7 +10809,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1289
+			// @loc cpu_gfx_ex.hydro:1294
 			addr_stack @t1, frame.l18
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -10814,10 +10824,10 @@ interp_pixel_varyings:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.gt .L202
+				b.gt .L205
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				ja .L202
+				ja .L205
 			end
 			addr_stack @t1, frame.l18
 			if_arch aarch64
@@ -10857,13 +10867,13 @@ interp_pixel_varyings:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.pl .L201
+				b.pl .L204
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jbe .L201
+				jbe .L204
 			end
-			.L202:
-			// @loc cpu_gfx_ex.hydro:1290
+			.L205:
+			// @loc cpu_gfx_ex.hydro:1295
 			movi @t0, 1065353216
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -10887,87 +10897,15 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L201:
-			// @loc cpu_gfx_ex.hydro:1292
-			addr_stack @t1, frame.l15
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l19
-			if_arch aarch64
-				ldr s1, [@t1]
-			elseif_arch x86
-				movss xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul s0, s0, s1
-			elseif_arch x86
-				mulss xmm0, xmm1
-			end
-			addr_stack @t1, frame.l20
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc cpu_gfx_ex.hydro:1293
-			addr_stack @t1, frame.l16
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l19
-			if_arch aarch64
-				ldr s1, [@t1]
-			elseif_arch x86
-				movss xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul s0, s0, s1
-			elseif_arch x86
-				mulss xmm0, xmm1
-			end
-			addr_stack @t1, frame.l21
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc cpu_gfx_ex.hydro:1294
-			addr_stack @t1, frame.l17
-			if_arch aarch64
-				ldr s0, [@t1]
-			elseif_arch x86
-				movss xmm0, [@t1]
-			end
-			addr_stack @t1, frame.l19
-			if_arch aarch64
-				ldr s1, [@t1]
-			elseif_arch x86
-				movss xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul s0, s0, s1
-			elseif_arch x86
-				mulss xmm0, xmm1
-			end
-			addr_stack @t1, frame.l22
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc cpu_gfx_ex.hydro:1295
-			r_s8 = 0
-			// @loc cpu_gfx_ex.hydro:1296
-			.L203:
-			if r_s8 >=u 16 then
-				goto .L204
-			end
+			.L204:
 			// @loc cpu_gfx_ex.hydro:1297
+			r_s8 = 0
+			// @loc cpu_gfx_ex.hydro:1298
+			.L206:
+			if r_s8 >=u 16 then
+				goto .L207
+			end
+			// @loc cpu_gfx_ex.hydro:1299
 			t0 := r_s8
 			t1 = 3
 			t0:32 *= t1:32
@@ -10981,7 +10919,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss xmm3, xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1298
+			// @loc cpu_gfx_ex.hydro:1300
 			t0 := r_s8
 			t1 = 3
 			t0:32 *= t1:32
@@ -10996,7 +10934,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss xmm4, xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1299
+			// @loc cpu_gfx_ex.hydro:1301
 			t0 := r_s8
 			t1 = 3
 			t0:32 *= t1:32
@@ -11011,8 +10949,8 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss xmm5, xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1300
-			addr_stack @t1, frame.l20
+			// @loc cpu_gfx_ex.hydro:1303
+			addr_stack @t1, frame.l11
 			if_arch aarch64
 				ldr s0, [@t1]
 			elseif_arch x86
@@ -11029,7 +10967,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			addr_stack @t1, frame.l21
+			addr_stack @t1, frame.l9
 			if_arch aarch64
 				ldr s0, [@t1]
 			elseif_arch x86
@@ -11062,7 +11000,7 @@ interp_pixel_varyings:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			addr_stack @t1, frame.l22
+			addr_stack @t1, frame.l10
 			if_arch aarch64
 				ldr s0, [@t1]
 			elseif_arch x86
@@ -11089,12 +11027,23 @@ interp_pixel_varyings:
 			elseif_arch x86
 				addss xmm0, xmm1
 			end
+			addr_stack @t1, frame.l19
+			if_arch aarch64
+				ldr s1, [@t1]
+			elseif_arch x86
+				movss xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul s0, s0, s1
+			elseif_arch x86
+				mulss xmm0, xmm1
+			end
 			if_arch aarch64
 				fmov s2, s0
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			// @loc cpu_gfx_ex.hydro:1301
+			// @loc cpu_gfx_ex.hydro:1304
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -11107,51 +11056,51 @@ interp_pixel_varyings:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s7 := t0
-			// @loc cpu_gfx_ex.hydro:1302
-			if_arch aarch64
-				fmov @t0:32, s2
-			elseif_arch x86
-				movd @t0:32, xmm2
-			end
-			mem32[r_s7] = t0
-			// @loc cpu_gfx_ex.hydro:1303
-			if_arch aarch64
-				fmov @t0:32, s2
-			elseif_arch x86
-				movd @t0:32, xmm2
-			end
-			mem32[r_s7 + 4] = t0
-			// @loc cpu_gfx_ex.hydro:1304
-			if_arch aarch64
-				fmov @t0:32, s2
-			elseif_arch x86
-				movd @t0:32, xmm2
-			end
-			mem32[r_s7 + 8] = t0
 			// @loc cpu_gfx_ex.hydro:1305
 			if_arch aarch64
 				fmov @t0:32, s2
 			elseif_arch x86
 				movd @t0:32, xmm2
 			end
-			mem32[r_s7 + 12] = t0
+			mem32[r_s7] = t0
 			// @loc cpu_gfx_ex.hydro:1306
+			if_arch aarch64
+				fmov @t0:32, s2
+			elseif_arch x86
+				movd @t0:32, xmm2
+			end
+			mem32[r_s7 + 4] = t0
+			// @loc cpu_gfx_ex.hydro:1307
+			if_arch aarch64
+				fmov @t0:32, s2
+			elseif_arch x86
+				movd @t0:32, xmm2
+			end
+			mem32[r_s7 + 8] = t0
+			// @loc cpu_gfx_ex.hydro:1308
+			if_arch aarch64
+				fmov @t0:32, s2
+			elseif_arch x86
+				movd @t0:32, xmm2
+			end
+			mem32[r_s7 + 12] = t0
+			// @loc cpu_gfx_ex.hydro:1309
 			t0 := r_s8
 			t0:32 += 1
 			r_s8 := t0
-			goto .L203
-			.L204:
-			.L198:
+			goto .L206
+			.L207:
+			.L201:
 		end
 		ret
 	end
 
-// @hydro-local layout_unpacked_words layout const*bt.VertexLayout cpu_gfx_ex.hydro 1311 2 0 0 8 7
-// @hydro-local layout_unpacked_words attribs const*bt.VertexAttrib cpu_gfx_ex.hydro 1313 1 0 0 8 6
-// @hydro-local layout_unpacked_words total u32 cpu_gfx_ex.hydro 1314 2 2 0 4 6
-// @hydro-local layout_unpacked_words i u32 cpu_gfx_ex.hydro 1315 2 1 0 4 6
-// @hydro-local layout_unpacked_words fmt u32 cpu_gfx_ex.hydro 1317 2 3 0 4 6
-// @loc cpu_gfx_ex.hydro:1311
+// @hydro-local layout_unpacked_words layout const*bt.VertexLayout cpu_gfx_ex.hydro 1314 2 0 0 8 7
+// @hydro-local layout_unpacked_words attribs const*bt.VertexAttrib cpu_gfx_ex.hydro 1316 1 0 0 8 6
+// @hydro-local layout_unpacked_words total u32 cpu_gfx_ex.hydro 1317 2 2 0 4 6
+// @hydro-local layout_unpacked_words i u32 cpu_gfx_ex.hydro 1318 2 1 0 4 6
+// @hydro-local layout_unpacked_words fmt u32 cpu_gfx_ex.hydro 1320 2 3 0 4 6
+// @loc cpu_gfx_ex.hydro:1314
 align 4
 layout_unpacked_words:
 	do
@@ -11160,123 +11109,123 @@ layout_unpacked_words:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, align 16
-			// @loc cpu_gfx_ex.hydro:1312
+			// @loc cpu_gfx_ex.hydro:1315
 			if r_s5 == 0 then
-				goto .L207
+				goto .L210
 			end
 			t0 = mem64[r_s5 + 8]
 			if t0 ~= 0 then
-				goto .L206
-			end
-			.L207:
-			r0 = 0
-			goto .L205
-			.L206:
-			// @loc cpu_gfx_ex.hydro:1313
-			t0 = mem64[r_s5 + 8]
-			r_s0 := t0
-			// @loc cpu_gfx_ex.hydro:1314
-			r_s7 = 0
-			// @loc cpu_gfx_ex.hydro:1315
-			r_s6 = 0
-			// @loc cpu_gfx_ex.hydro:1316
-			.L208:
-			t0 = mem32[r_s5 + 20]
-			if r_s6 >=u t0 then
 				goto .L209
 			end
+			.L210:
+			r0 = 0
+			goto .L208
+			.L209:
+			// @loc cpu_gfx_ex.hydro:1316
+			t0 = mem64[r_s5 + 8]
+			r_s0 := t0
 			// @loc cpu_gfx_ex.hydro:1317
+			r_s7 = 0
+			// @loc cpu_gfx_ex.hydro:1318
+			r_s6 = 0
+			// @loc cpu_gfx_ex.hydro:1319
+			.L211:
+			t0 = mem32[r_s5 + 20]
+			if r_s6 >=u t0 then
+				goto .L212
+			end
+			// @loc cpu_gfx_ex.hydro:1320
 			t0 := r_s6
 			t0 <<= 4
 			t1 := r_s0
 			t0 += t1
 			t0 = mem32[t0 + 8]
 			r_s8 := t0
-			// @loc cpu_gfx_ex.hydro:1318
+			// @loc cpu_gfx_ex.hydro:1321
 			if r_s8 == 1 then
-				goto .L211
-			end
-			if r_s8 == 5 then
-				goto .L211
-			end
-			if r_s8 ~= 6 then
-				goto .L210
-			end
-			.L211:
-			// @loc cpu_gfx_ex.hydro:1319
-			t0 := r_s7
-			t0:32 += 1
-			r_s7 := t0
-			goto .L212
-			.L210:
-			// @loc cpu_gfx_ex.hydro:1320
-			if r_s8 == 2 then
 				goto .L214
 			end
-			if r_s8 ~= 8 then
+			if r_s8 == 5 then
+				goto .L214
+			end
+			if r_s8 ~= 6 then
 				goto .L213
 			end
 			.L214:
-			// @loc cpu_gfx_ex.hydro:1321
+			// @loc cpu_gfx_ex.hydro:1322
 			t0 := r_s7
-			t0:32 += 2
+			t0:32 += 1
 			r_s7 := t0
 			goto .L215
 			.L213:
-			// @loc cpu_gfx_ex.hydro:1322
+			// @loc cpu_gfx_ex.hydro:1323
+			if r_s8 == 2 then
+				goto .L217
+			end
+			if r_s8 ~= 8 then
+				goto .L216
+			end
+			.L217:
+			// @loc cpu_gfx_ex.hydro:1324
+			t0 := r_s7
+			t0:32 += 2
+			r_s7 := t0
+			goto .L218
+			.L216:
+			// @loc cpu_gfx_ex.hydro:1325
 			if r_s8 == 3 then
-				// @loc cpu_gfx_ex.hydro:1323
+				// @loc cpu_gfx_ex.hydro:1326
 				t0 := r_s7
 				t0:32 += 3
 				r_s7 := t0
 			else
-				// @loc cpu_gfx_ex.hydro:1324
+				// @loc cpu_gfx_ex.hydro:1327
 				if r_s8 == 4 then
-					goto .L217
+					goto .L220
 				end
 				if r_s8 == 7 then
-					goto .L217
+					goto .L220
 				end
 				if r_s8 ~= 9 then
-					goto .L216
+					goto .L219
 				end
-				.L217:
-				// @loc cpu_gfx_ex.hydro:1325
+				.L220:
+				// @loc cpu_gfx_ex.hydro:1328
 				t0 := r_s7
 				t0:32 += 4
 				r_s7 := t0
-				goto .L218
-				.L216:
-				// @loc cpu_gfx_ex.hydro:1327
+				goto .L221
+				.L219:
+				// @loc cpu_gfx_ex.hydro:1330
 				r0 = 0
-				goto .L205
-				.L218:
+				goto .L208
+				.L221:
 			end
+			.L218:
 			.L215:
-			.L212:
-			// @loc cpu_gfx_ex.hydro:1329
+			// @loc cpu_gfx_ex.hydro:1332
 			t0 := r_s6
 			t0:32 += 1
 			r_s6 := t0
-			goto .L208
-			.L209:
-			// @loc cpu_gfx_ex.hydro:1331
+			goto .L211
+			.L212:
+			// @loc cpu_gfx_ex.hydro:1334
 			r0 := r_s7
-			.L205:
+			.L208:
 		end
 		ret
 	end
 
-// @hydro-local _read_index ib_host u64 cpu_gfx_ex.hydro 1358 2 0 0 8 7
-// @hydro-local _read_index ib_rem u64 cpu_gfx_ex.hydro 1358 2 1 0 8 7
-// @hydro-local _read_index idx_type u32 cpu_gfx_ex.hydro 1358 2 2 0 4 7
-// @hydro-local _read_index pos u32 cpu_gfx_ex.hydro 1358 2 3 0 4 7
-// @hydro-local _read_index ok *u32 cpu_gfx_ex.hydro 1358 1 0 0 8 7
-// @hydro-local _read_index off u64 cpu_gfx_ex.hydro 1360 2 2 0 8 6
-// @hydro-local _read_index p const*u32 cpu_gfx_ex.hydro 1366 2 2 0 8 6
-// @hydro-local _read_index off u64 cpu_gfx_ex.hydro 1369 2 3 0 8 6
-// @hydro-local _read_index p const*u16 cpu_gfx_ex.hydro 1375 2 3 0 8 6
-// @loc cpu_gfx_ex.hydro:1358
+// @hydro-local _read_index ib_host u64 cpu_gfx_ex.hydro 1361 2 0 0 8 7
+// @hydro-local _read_index ib_rem u64 cpu_gfx_ex.hydro 1361 2 1 0 8 7
+// @hydro-local _read_index idx_type u32 cpu_gfx_ex.hydro 1361 2 2 0 4 7
+// @hydro-local _read_index pos u32 cpu_gfx_ex.hydro 1361 2 3 0 4 7
+// @hydro-local _read_index ok *u32 cpu_gfx_ex.hydro 1361 1 0 0 8 7
+// @hydro-local _read_index off u64 cpu_gfx_ex.hydro 1363 2 2 0 8 6
+// @hydro-local _read_index p const*u32 cpu_gfx_ex.hydro 1369 2 2 0 8 6
+// @hydro-local _read_index off u64 cpu_gfx_ex.hydro 1372 2 3 0 8 6
+// @hydro-local _read_index p const*u16 cpu_gfx_ex.hydro 1378 2 3 0 8 6
+// @loc cpu_gfx_ex.hydro:1361
 align 4
 _read_index:
 	do
@@ -11295,93 +11244,93 @@ _read_index:
 			r_s0 := t0
 			r_s7:32 := a2:32
 			r_s8:32 := a3:32
-			// @loc cpu_gfx_ex.hydro:1359
+			// @loc cpu_gfx_ex.hydro:1362
 			if r_s7 == 2 then
-				// @loc cpu_gfx_ex.hydro:1360
+				// @loc cpu_gfx_ex.hydro:1363
 				t0 := r_s8
 				t0 <<= 2
 				r_s7 := t0
-				// @loc cpu_gfx_ex.hydro:1361
+				// @loc cpu_gfx_ex.hydro:1364
 				t0 := r_s7
 				t0 += 4
 				if t0 >u r_s6 then
-					// @loc cpu_gfx_ex.hydro:1362
+					// @loc cpu_gfx_ex.hydro:1365
 					t0 = 0
 					mem32[r_s0] = t0
-					// @loc cpu_gfx_ex.hydro:1363
+					// @loc cpu_gfx_ex.hydro:1366
 					r0 = 0
-					goto .L219
+					goto .L222
 				end
-				// @loc cpu_gfx_ex.hydro:1365
+				// @loc cpu_gfx_ex.hydro:1368
 				t0 = 1
 				mem32[r_s0] = t0
-				// @loc cpu_gfx_ex.hydro:1366
+				// @loc cpu_gfx_ex.hydro:1369
 				t0 := r_s5
 				t0 += r_s7
 				r_s7 := t0
-				// @loc cpu_gfx_ex.hydro:1367
+				// @loc cpu_gfx_ex.hydro:1370
 				t0 = mem32[r_s7]
 				r0 := t0
 			else
-				// @loc cpu_gfx_ex.hydro:1369
+				// @loc cpu_gfx_ex.hydro:1372
 				t0 := r_s8
 				t0 <<= 1
 				r_s8 := t0
-				// @loc cpu_gfx_ex.hydro:1370
+				// @loc cpu_gfx_ex.hydro:1373
 				t0 := r_s8
 				t0 += 2
 				if t0 >u r_s6 then
-					// @loc cpu_gfx_ex.hydro:1371
+					// @loc cpu_gfx_ex.hydro:1374
 					t0 = 0
 					mem32[r_s0] = t0
-					// @loc cpu_gfx_ex.hydro:1372
+					// @loc cpu_gfx_ex.hydro:1375
 					r0 = 0
-					goto .L219
+					goto .L222
 				end
-				// @loc cpu_gfx_ex.hydro:1374
+				// @loc cpu_gfx_ex.hydro:1377
 				t0 = 1
 				mem32[r_s0] = t0
-				// @loc cpu_gfx_ex.hydro:1375
+				// @loc cpu_gfx_ex.hydro:1378
 				t0 := r_s5
 				t0 += r_s8
 				r_s8 := t0
-				// @loc cpu_gfx_ex.hydro:1376
+				// @loc cpu_gfx_ex.hydro:1379
 				t0 = mem16[r_s8]
 				r0 := t0
 			end
-			.L219:
+			.L222:
 		end
 		ret
 	end
 
-// @hydro-local materialize_multi_stream p *MaterializeDrawParams cpu_gfx_ex.hydro 1380 1 0 0 8 7
-// @hydro-local materialize_multi_stream sw u32 cpu_gfx_ex.hydro 1382 0 0 16 4 2
-// @hydro-local materialize_multi_stream ridx u32 cpu_gfx_ex.hydro 1384 0 0 24 4 2
-// @hydro-local materialize_multi_stream emitted u32 cpu_gfx_ex.hydro 1388 1 3 0 4 6
-// @hydro-local materialize_multi_stream fvp FetchVertexParams cpu_gfx_ex.hydro 1389 0 0 112 56 2
-// @hydro-local materialize_multi_stream inst u32 cpu_gfx_ex.hydro 1397 0 0 32 4 2
-// @hydro-local materialize_multi_stream cur_inst u32 cpu_gfx_ex.hydro 1399 1 1 0 4 6
-// @hydro-local materialize_multi_stream run u32 cpu_gfx_ex.hydro 1403 1 4 0 4 6
-// @hydro-local materialize_multi_stream v0 u32 cpu_gfx_ex.hydro 1404 0 0 40 4 2
-// @hydro-local materialize_multi_stream v1 u32 cpu_gfx_ex.hydro 1405 0 0 48 4 2
-// @hydro-local materialize_multi_stream k u32 cpu_gfx_ex.hydro 1406 0 0 56 4 2
-// @hydro-local materialize_multi_stream raw_idx u32 cpu_gfx_ex.hydro 1408 1 1 0 4 6
-// @hydro-local materialize_multi_stream is_restart u32 cpu_gfx_ex.hydro 1409 1 2 0 4 6
-// @hydro-local materialize_multi_stream ok u32 cpu_gfx_ex.hydro 1411 0 0 64 4 2
-// @hydro-local materialize_multi_stream a u32 cpu_gfx_ex.hydro 1431 1 2 0 4 6
-// @hydro-local materialize_multi_stream b u32 cpu_gfx_ex.hydro 1432 0 0 72 4 2
-// @hydro-local materialize_multi_stream c u32 cpu_gfx_ex.hydro 1433 0 0 80 4 2
-// @hydro-local materialize_multi_stream rc i32 cpu_gfx_ex.hydro 1440 1 2 0 4 6
-// @hydro-local materialize_multi_stream step u32 cpu_gfx_ex.hydro 1459 1 4 0 4 6
-// @hydro-local materialize_multi_stream k u32 cpu_gfx_ex.hydro 1461 0 0 88 4 2
-// @hydro-local materialize_multi_stream ids [3]u32 cpu_gfx_ex.hydro 1463 0 0 168 12 2
-// @hydro-local materialize_multi_stream skip u32 cpu_gfx_ex.hydro 1464 0 0 96 4 2
-// @hydro-local materialize_multi_stream j u32 cpu_gfx_ex.hydro 1465 1 1 0 4 6
-// @hydro-local materialize_multi_stream raw_idx u32 cpu_gfx_ex.hydro 1467 1 2 0 4 6
-// @hydro-local materialize_multi_stream ok u32 cpu_gfx_ex.hydro 1469 0 0 104 4 2
-// @hydro-local materialize_multi_stream j2 u32 cpu_gfx_ex.hydro 1483 1 1 0 4 6
-// @hydro-local materialize_multi_stream rc i32 cpu_gfx_ex.hydro 1487 1 2 0 4 6
-// @loc cpu_gfx_ex.hydro:1380
+// @hydro-local materialize_multi_stream p *MaterializeDrawParams cpu_gfx_ex.hydro 1383 1 0 0 8 7
+// @hydro-local materialize_multi_stream sw u32 cpu_gfx_ex.hydro 1385 0 0 16 4 2
+// @hydro-local materialize_multi_stream ridx u32 cpu_gfx_ex.hydro 1387 0 0 24 4 2
+// @hydro-local materialize_multi_stream emitted u32 cpu_gfx_ex.hydro 1391 1 3 0 4 6
+// @hydro-local materialize_multi_stream fvp FetchVertexParams cpu_gfx_ex.hydro 1392 0 0 112 56 2
+// @hydro-local materialize_multi_stream inst u32 cpu_gfx_ex.hydro 1400 0 0 32 4 2
+// @hydro-local materialize_multi_stream cur_inst u32 cpu_gfx_ex.hydro 1402 1 1 0 4 6
+// @hydro-local materialize_multi_stream run u32 cpu_gfx_ex.hydro 1406 1 4 0 4 6
+// @hydro-local materialize_multi_stream v0 u32 cpu_gfx_ex.hydro 1407 0 0 40 4 2
+// @hydro-local materialize_multi_stream v1 u32 cpu_gfx_ex.hydro 1408 0 0 48 4 2
+// @hydro-local materialize_multi_stream k u32 cpu_gfx_ex.hydro 1409 0 0 56 4 2
+// @hydro-local materialize_multi_stream raw_idx u32 cpu_gfx_ex.hydro 1411 1 1 0 4 6
+// @hydro-local materialize_multi_stream is_restart u32 cpu_gfx_ex.hydro 1412 1 2 0 4 6
+// @hydro-local materialize_multi_stream ok u32 cpu_gfx_ex.hydro 1414 0 0 64 4 2
+// @hydro-local materialize_multi_stream a u32 cpu_gfx_ex.hydro 1434 1 2 0 4 6
+// @hydro-local materialize_multi_stream b u32 cpu_gfx_ex.hydro 1435 0 0 72 4 2
+// @hydro-local materialize_multi_stream c u32 cpu_gfx_ex.hydro 1436 0 0 80 4 2
+// @hydro-local materialize_multi_stream rc i32 cpu_gfx_ex.hydro 1443 1 2 0 4 6
+// @hydro-local materialize_multi_stream step u32 cpu_gfx_ex.hydro 1462 1 4 0 4 6
+// @hydro-local materialize_multi_stream k u32 cpu_gfx_ex.hydro 1464 0 0 88 4 2
+// @hydro-local materialize_multi_stream ids [3]u32 cpu_gfx_ex.hydro 1466 0 0 168 12 2
+// @hydro-local materialize_multi_stream skip u32 cpu_gfx_ex.hydro 1467 0 0 96 4 2
+// @hydro-local materialize_multi_stream j u32 cpu_gfx_ex.hydro 1468 1 1 0 4 6
+// @hydro-local materialize_multi_stream raw_idx u32 cpu_gfx_ex.hydro 1470 1 2 0 4 6
+// @hydro-local materialize_multi_stream ok u32 cpu_gfx_ex.hydro 1472 0 0 104 4 2
+// @hydro-local materialize_multi_stream j2 u32 cpu_gfx_ex.hydro 1486 1 1 0 4 6
+// @hydro-local materialize_multi_stream rc i32 cpu_gfx_ex.hydro 1490 1 2 0 4 6
+// @loc cpu_gfx_ex.hydro:1383
 align 4
 materialize_multi_stream:
 	do
@@ -11391,38 +11340,38 @@ materialize_multi_stream:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l5: u64, l8: u64, l9: u64, l10: u64, l13: u64, l15: u64, l16: u64, l19: u64, l21: u64, l24: u64, l4: u8[56], l20: u8[16]), outargs 48, align 16
 			r_s0 := a0
-			// @loc cpu_gfx_ex.hydro:1381
+			// @loc cpu_gfx_ex.hydro:1384
 			if r_s0 == 0 then
-				goto .L222
+				goto .L225
 			end
 			t0 = mem64[r_s0]
 			if t0 == 0 then
-				goto .L222
+				goto .L225
 			end
 			t0 = mem64[r_s0 + 96]
 			if t0 ~= 0 then
-				goto .L221
+				goto .L224
 			end
-			.L222:
+			.L225:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L220
-			.L221:
-			// @loc cpu_gfx_ex.hydro:1382
+			goto .L223
+			.L224:
+			// @loc cpu_gfx_ex.hydro:1385
 			t0 = mem32[r_s0 + 92]
 			mem64[stack + frame.l1] = t0
-			// @loc cpu_gfx_ex.hydro:1383
+			// @loc cpu_gfx_ex.hydro:1386
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L220
+				goto .L223
 			end
-			// @loc cpu_gfx_ex.hydro:1384
+			// @loc cpu_gfx_ex.hydro:1387
 			t0 = mem32[r_s0 + 48]
 			mem64[stack + frame.l2] = t0
-			// @loc cpu_gfx_ex.hydro:1385
+			// @loc cpu_gfx_ex.hydro:1388
 			if t0 == 0 then
-				// @loc cpu_gfx_ex.hydro:1386
+				// @loc cpu_gfx_ex.hydro:1389
 				t0 = mem32[r_s0 + 40]
 				if t0 == 2 then
 					movi @t0, 4294967295
@@ -11432,106 +11381,106 @@ materialize_multi_stream:
 					mem64[stack + frame.l2] = t0
 				end
 			end
-			// @loc cpu_gfx_ex.hydro:1388
+			// @loc cpu_gfx_ex.hydro:1391
 			r_s3 = 0
-			// @loc cpu_gfx_ex.hydro:1389
-			// @loc cpu_gfx_ex.hydro:1390
+			// @loc cpu_gfx_ex.hydro:1392
+			// @loc cpu_gfx_ex.hydro:1393
 			addr_stack @t0, frame.l4
 			t1 := t0
 			t0 = mem64[r_s0]
 			mem64[t1] = t0
-			// @loc cpu_gfx_ex.hydro:1391
+			// @loc cpu_gfx_ex.hydro:1394
 			addr_stack @t0, frame.l4
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s0 + 8]
 			mem64[t1] = t0
-			// @loc cpu_gfx_ex.hydro:1392
+			// @loc cpu_gfx_ex.hydro:1395
 			addr_stack @t0, frame.l4
 			t0 += 16
 			t1 := t0
 			t0 = mem64[r_s0 + 16]
 			mem64[t1] = t0
-			// @loc cpu_gfx_ex.hydro:1393
+			// @loc cpu_gfx_ex.hydro:1396
 			addr_stack @t0, frame.l4
 			t0 += 24
 			t1 := t0
 			t0 = mem64[r_s0 + 24]
 			mem64[t1] = t0
-			// @loc cpu_gfx_ex.hydro:1394
+			// @loc cpu_gfx_ex.hydro:1397
 			addr_stack @t0, frame.l4
 			t0 += 32
 			t1 := t0
 			t0 = mem32[r_s0 + 32]
 			mem32[t1] = t0
-			// @loc cpu_gfx_ex.hydro:1395
+			// @loc cpu_gfx_ex.hydro:1398
 			addr_stack @t0, frame.l4
 			t0 += 44
 			t1 := t0
 			t0 = mem64[stack + frame.l1]
 			mem32[t1] = t0
-			// @loc cpu_gfx_ex.hydro:1397
+			// @loc cpu_gfx_ex.hydro:1400
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc cpu_gfx_ex.hydro:1398
-			.L223:
+			// @loc cpu_gfx_ex.hydro:1401
+			.L226:
 			t0 = mem64[stack + frame.l5]
 			t1 = mem32[r_s0 + 76]
 			if t0 >=u t1 then
-				goto .L224
+				goto .L227
 			end
-			// @loc cpu_gfx_ex.hydro:1399
+			// @loc cpu_gfx_ex.hydro:1402
 			t0 = mem32[r_s0 + 88]
 			t1 = mem64[stack + frame.l5]
 			t0:32 += t1:32
 			r_s1 := t0
-			// @loc cpu_gfx_ex.hydro:1400
+			// @loc cpu_gfx_ex.hydro:1403
 			addr_stack @t0, frame.l4
 			t0 += 40
 			t1 := t0
 			t0 := r_s1
 			mem32[t1] = t0
-			// @loc cpu_gfx_ex.hydro:1402
+			// @loc cpu_gfx_ex.hydro:1405
 			t0 = mem32[r_s0 + 36]
 			if t0 == 1 then
-				// @loc cpu_gfx_ex.hydro:1403
+				// @loc cpu_gfx_ex.hydro:1406
 				r_s4 = 0
-				// @loc cpu_gfx_ex.hydro:1404
+				// @loc cpu_gfx_ex.hydro:1407
 				t0 = 0
 				mem64[stack + frame.l8] = t0
-				// @loc cpu_gfx_ex.hydro:1405
+				// @loc cpu_gfx_ex.hydro:1408
 				t0 = 0
 				mem64[stack + frame.l9] = t0
-				// @loc cpu_gfx_ex.hydro:1406
+				// @loc cpu_gfx_ex.hydro:1409
 				t0 = 0
 				mem64[stack + frame.l10] = t0
-				// @loc cpu_gfx_ex.hydro:1407
-				.L225:
+				// @loc cpu_gfx_ex.hydro:1410
+				.L228:
 				t0 = mem64[stack + frame.l10]
 				t1 = mem32[r_s0 + 72]
 				if t0 >=u t1 then
-					goto .L226
+					goto .L229
 				end
-				// @loc cpu_gfx_ex.hydro:1408
+				// @loc cpu_gfx_ex.hydro:1411
 				t0 = mem32[r_s0 + 80]
 				t1 = mem64[stack + frame.l10]
 				t0:32 += t1:32
 				r_s1 := t0
-				// @loc cpu_gfx_ex.hydro:1409
+				// @loc cpu_gfx_ex.hydro:1412
 				r_s2 = 0
-				// @loc cpu_gfx_ex.hydro:1410
+				// @loc cpu_gfx_ex.hydro:1413
 				t0 = mem64[r_s0 + 56]
 				if t0 == 0 then
-					goto .L227
+					goto .L230
 				end
 				t0 = mem32[r_s0 + 40]
 				if t0 == 0 then
-					goto .L227
+					goto .L230
 				end
-				// @loc cpu_gfx_ex.hydro:1411
+				// @loc cpu_gfx_ex.hydro:1414
 				t0 = 0
 				mem32[stack + frame.l13] = t0
-				// @loc cpu_gfx_ex.hydro:1412
+				// @loc cpu_gfx_ex.hydro:1415
 				t0 = mem64[r_s0 + 56]
 				a0 := t0
 				t0 = mem64[r_s0 + 64]
@@ -11550,27 +11499,27 @@ materialize_multi_stream:
 				invoke _read_index
 				t0:32 := r0:32
 				r_s1 := t0
-				// @loc cpu_gfx_ex.hydro:1413
+				// @loc cpu_gfx_ex.hydro:1416
 				t0 = mem32[stack + frame.l13]
 				if t0 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L220
+					goto .L223
 				end
-				// @loc cpu_gfx_ex.hydro:1414
+				// @loc cpu_gfx_ex.hydro:1417
 				t0 = mem32[r_s0 + 44]
 				if t0 == 0 then
-					goto .L228
+					goto .L231
 				end
 				t0 = mem64[stack + frame.l2]
 				if r_s1 ~= t0 then
-					goto .L228
+					goto .L231
 				end
-				// @loc cpu_gfx_ex.hydro:1415
+				// @loc cpu_gfx_ex.hydro:1418
 				r_s2 = 1
-				goto .L229
-				.L228:
-				// @loc cpu_gfx_ex.hydro:1417
+				goto .L232
+				.L231:
+				// @loc cpu_gfx_ex.hydro:1420
 				t0 := r_s1
 				t0 = sext32(t0)
 				t1 = smem32[r_s0 + 84]
@@ -11578,63 +11527,63 @@ materialize_multi_stream:
 				t0 = sext32(t0)
 				t0:32 := t0:32
 				r_s1 := t0
-				.L229:
-				.L227:
-				// @loc cpu_gfx_ex.hydro:1420
+				.L232:
+				.L230:
+				// @loc cpu_gfx_ex.hydro:1423
 				if r_s2 ~= 0 then
-					// @loc cpu_gfx_ex.hydro:1421
+					// @loc cpu_gfx_ex.hydro:1424
 					r_s4 = 0
 				else
-					// @loc cpu_gfx_ex.hydro:1423
+					// @loc cpu_gfx_ex.hydro:1426
 					if r_s4 == 0 then
-						// @loc cpu_gfx_ex.hydro:1424
+						// @loc cpu_gfx_ex.hydro:1427
 						t0 := r_s1
 						mem64[stack + frame.l8] = t0
-						// @loc cpu_gfx_ex.hydro:1425
+						// @loc cpu_gfx_ex.hydro:1428
 						r_s4 = 1
 					else
-						// @loc cpu_gfx_ex.hydro:1426
+						// @loc cpu_gfx_ex.hydro:1429
 						if r_s4 == 1 then
-							// @loc cpu_gfx_ex.hydro:1427
+							// @loc cpu_gfx_ex.hydro:1430
 							t0 := r_s1
 							mem64[stack + frame.l9] = t0
-							// @loc cpu_gfx_ex.hydro:1428
+							// @loc cpu_gfx_ex.hydro:1431
 							r_s4 = 2
 						else
-							// @loc cpu_gfx_ex.hydro:1430
+							// @loc cpu_gfx_ex.hydro:1433
 							t0 := r_s3
 							t0:32 += 3
 							t1 = mem32[r_s0 + 104]
 							if t0 >u t1 then
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L220
+								goto .L223
 							end
-							// @loc cpu_gfx_ex.hydro:1431
+							// @loc cpu_gfx_ex.hydro:1434
 							r_s2 = mem64[stack + frame.l8]
-							// @loc cpu_gfx_ex.hydro:1432
+							// @loc cpu_gfx_ex.hydro:1435
 							t0 = mem64[stack + frame.l9]
 							mem64[stack + frame.l15] = t0
-							// @loc cpu_gfx_ex.hydro:1433
+							// @loc cpu_gfx_ex.hydro:1436
 							t0 := r_s1
 							mem64[stack + frame.l16] = t0
-							// @loc cpu_gfx_ex.hydro:1434
+							// @loc cpu_gfx_ex.hydro:1437
 							t0 := r_s4
 							t0:32 &= 1
 							if t0 ~= 0 then
-								// @loc cpu_gfx_ex.hydro:1435
+								// @loc cpu_gfx_ex.hydro:1438
 								r_s2 = mem64[stack + frame.l9]
-								// @loc cpu_gfx_ex.hydro:1436
+								// @loc cpu_gfx_ex.hydro:1439
 								t0 = mem64[stack + frame.l8]
 								mem64[stack + frame.l15] = t0
 							end
-							// @loc cpu_gfx_ex.hydro:1438
+							// @loc cpu_gfx_ex.hydro:1441
 							addr_stack @t0, frame.l4
 							t0 += 36
 							t1 := t0
 							t0 := r_s2
 							mem32[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1439
+							// @loc cpu_gfx_ex.hydro:1442
 							addr_stack @t0, frame.l4
 							t0 += 48
 							mem64[stack + frame.e0] = t0
@@ -11648,25 +11597,25 @@ materialize_multi_stream:
 							t0 += t1
 							t1 = mem64[stack + frame.e0]
 							mem64[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1440
+							// @loc cpu_gfx_ex.hydro:1443
 							addr_stack @t0, frame.l4
 							a0 := t0
 							invoke fetch_multi_stream_vertex
 							t0 := r0
 							t0 = sext32(t0)
 							r_s2 := t0
-							// @loc cpu_gfx_ex.hydro:1441
+							// @loc cpu_gfx_ex.hydro:1444
 							if r_s2 ~= 0 then
 								r0 := r_s2
-								goto .L220
+								goto .L223
 							end
-							// @loc cpu_gfx_ex.hydro:1442
+							// @loc cpu_gfx_ex.hydro:1445
 							addr_stack @t0, frame.l4
 							t0 += 36
 							t1 := t0
 							t0 = mem64[stack + frame.l15]
 							mem32[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1443
+							// @loc cpu_gfx_ex.hydro:1446
 							addr_stack @t0, frame.l4
 							t0 += 48
 							mem64[stack + frame.e0] = t0
@@ -11681,25 +11630,25 @@ materialize_multi_stream:
 							t0 += t1
 							t1 = mem64[stack + frame.e0]
 							mem64[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1444
+							// @loc cpu_gfx_ex.hydro:1447
 							addr_stack @t0, frame.l4
 							a0 := t0
 							invoke fetch_multi_stream_vertex
 							t0 := r0
 							t0 = sext32(t0)
 							r_s2 := t0
-							// @loc cpu_gfx_ex.hydro:1445
+							// @loc cpu_gfx_ex.hydro:1448
 							if r_s2 ~= 0 then
 								r0 := r_s2
-								goto .L220
+								goto .L223
 							end
-							// @loc cpu_gfx_ex.hydro:1446
+							// @loc cpu_gfx_ex.hydro:1449
 							addr_stack @t0, frame.l4
 							t0 += 36
 							t1 := t0
 							t0 = mem64[stack + frame.l16]
 							mem32[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1447
+							// @loc cpu_gfx_ex.hydro:1450
 							addr_stack @t0, frame.l4
 							t0 += 48
 							mem64[stack + frame.e0] = t0
@@ -11714,45 +11663,45 @@ materialize_multi_stream:
 							t0 += t1
 							t1 = mem64[stack + frame.e0]
 							mem64[t1] = t0
-							// @loc cpu_gfx_ex.hydro:1448
+							// @loc cpu_gfx_ex.hydro:1451
 							addr_stack @t0, frame.l4
 							a0 := t0
 							invoke fetch_multi_stream_vertex
 							t0 := r0
 							t0 = sext32(t0)
 							r_s2 := t0
-							// @loc cpu_gfx_ex.hydro:1449
+							// @loc cpu_gfx_ex.hydro:1452
 							if r_s2 ~= 0 then
 								r0 := r_s2
-								goto .L220
+								goto .L223
 							end
-							// @loc cpu_gfx_ex.hydro:1450
+							// @loc cpu_gfx_ex.hydro:1453
 							t0 := r_s3
 							t0:32 += 3
 							r_s3 := t0
-							// @loc cpu_gfx_ex.hydro:1451
+							// @loc cpu_gfx_ex.hydro:1454
 							t0 = mem64[stack + frame.l9]
 							mem64[stack + frame.l8] = t0
-							// @loc cpu_gfx_ex.hydro:1452
+							// @loc cpu_gfx_ex.hydro:1455
 							t0 := r_s1
 							mem64[stack + frame.l9] = t0
-							// @loc cpu_gfx_ex.hydro:1453
+							// @loc cpu_gfx_ex.hydro:1456
 							t0 := r_s4
 							t0:32 += 1
 							r_s4 := t0
 						end
 					end
 				end
-				// @loc cpu_gfx_ex.hydro:1456
+				// @loc cpu_gfx_ex.hydro:1459
 				t0 = mem64[stack + frame.l10]
 				t0:32 += 1
 				mem64[stack + frame.l10] = t0
-				goto .L225
-				.L226:
+				goto .L228
+				.L229:
 			else
-				// @loc cpu_gfx_ex.hydro:1459
+				// @loc cpu_gfx_ex.hydro:1462
 				r_s4 = 3
-				// @loc cpu_gfx_ex.hydro:1460
+				// @loc cpu_gfx_ex.hydro:1463
 				t0 = mem32[r_s0 + 36]
 				if t0 == 3 then
 					r_s4 = 1
@@ -11762,47 +11711,47 @@ materialize_multi_stream:
 						r_s4 = 2
 					end
 				end
-				// @loc cpu_gfx_ex.hydro:1461
+				// @loc cpu_gfx_ex.hydro:1464
 				t0 = 0
 				mem64[stack + frame.l19] = t0
-				// @loc cpu_gfx_ex.hydro:1462
-				.L230:
+				// @loc cpu_gfx_ex.hydro:1465
+				.L233:
 				t0 = mem64[stack + frame.l19]
 				t0:32 += r_s4:32
 				t1 = mem32[r_s0 + 72]
 				if t0 >u t1 then
-					goto .L231
+					goto .L234
 				end
-				// @loc cpu_gfx_ex.hydro:1463
-				// @loc cpu_gfx_ex.hydro:1464
+				// @loc cpu_gfx_ex.hydro:1466
+				// @loc cpu_gfx_ex.hydro:1467
 				t0 = 0
 				mem64[stack + frame.l21] = t0
-				// @loc cpu_gfx_ex.hydro:1465
+				// @loc cpu_gfx_ex.hydro:1468
 				r_s1 = 0
-				// @loc cpu_gfx_ex.hydro:1466
-				.L232:
+				// @loc cpu_gfx_ex.hydro:1469
+				.L235:
 				if r_s1 >=u r_s4 then
-					goto .L233
+					goto .L236
 				end
-				// @loc cpu_gfx_ex.hydro:1467
+				// @loc cpu_gfx_ex.hydro:1470
 				t0 = mem32[r_s0 + 80]
 				t1 = mem64[stack + frame.l19]
 				t0:32 += t1:32
 				t0:32 += r_s1:32
 				r_s2 := t0
-				// @loc cpu_gfx_ex.hydro:1468
+				// @loc cpu_gfx_ex.hydro:1471
 				t0 = mem64[r_s0 + 56]
 				if t0 == 0 then
-					goto .L234
+					goto .L237
 				end
 				t0 = mem32[r_s0 + 40]
 				if t0 == 0 then
-					goto .L234
+					goto .L237
 				end
-				// @loc cpu_gfx_ex.hydro:1469
+				// @loc cpu_gfx_ex.hydro:1472
 				t0 = 0
 				mem32[stack + frame.l24] = t0
-				// @loc cpu_gfx_ex.hydro:1470
+				// @loc cpu_gfx_ex.hydro:1473
 				t0 = mem64[r_s0 + 56]
 				a0 := t0
 				t0 = mem64[r_s0 + 64]
@@ -11823,28 +11772,28 @@ materialize_multi_stream:
 				invoke _read_index
 				t0:32 := r0:32
 				r_s2 := t0
-				// @loc cpu_gfx_ex.hydro:1471
+				// @loc cpu_gfx_ex.hydro:1474
 				t0 = mem32[stack + frame.l24]
 				if t0 == 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L220
+					goto .L223
 				end
-				// @loc cpu_gfx_ex.hydro:1472
+				// @loc cpu_gfx_ex.hydro:1475
 				t0 = mem32[r_s0 + 44]
 				if t0 == 0 then
-					goto .L235
+					goto .L238
 				end
 				t0 = mem64[stack + frame.l2]
 				if r_s2 ~= t0 then
-					goto .L235
+					goto .L238
 				end
-				// @loc cpu_gfx_ex.hydro:1473
+				// @loc cpu_gfx_ex.hydro:1476
 				t0 = 1
 				mem64[stack + frame.l21] = t0
-				goto .L236
-				.L235:
-				// @loc cpu_gfx_ex.hydro:1475
+				goto .L239
+				.L238:
+				// @loc cpu_gfx_ex.hydro:1478
 				t0 := r_s2
 				t0 = sext32(t0)
 				t1 = smem32[r_s0 + 84]
@@ -11852,38 +11801,38 @@ materialize_multi_stream:
 				t0 = sext32(t0)
 				t0:32 := t0:32
 				r_s2 := t0
-				.L236:
-				.L234:
-				// @loc cpu_gfx_ex.hydro:1478
+				.L239:
+				.L237:
+				// @loc cpu_gfx_ex.hydro:1481
 				t0 := r_s2
 				addr_stack @t1, frame.l20
 				mem32[t1 + r_s1 * 4] = t0
-				// @loc cpu_gfx_ex.hydro:1479
+				// @loc cpu_gfx_ex.hydro:1482
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
-				goto .L232
-				.L233:
-				// @loc cpu_gfx_ex.hydro:1481
+				goto .L235
+				.L236:
+				// @loc cpu_gfx_ex.hydro:1484
 				t0 = mem64[stack + frame.l21]
 				if t0 == 0 then
-					// @loc cpu_gfx_ex.hydro:1482
+					// @loc cpu_gfx_ex.hydro:1485
 					t0 := r_s3
 					t0:32 += r_s4:32
 					t1 = mem32[r_s0 + 104]
 					if t0 >u t1 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L220
+						goto .L223
 					end
-					// @loc cpu_gfx_ex.hydro:1483
+					// @loc cpu_gfx_ex.hydro:1486
 					r_s1 = 0
-					// @loc cpu_gfx_ex.hydro:1484
-					.L237:
+					// @loc cpu_gfx_ex.hydro:1487
+					.L240:
 					if r_s1 >=u r_s4 then
-						goto .L238
+						goto .L241
 					end
-					// @loc cpu_gfx_ex.hydro:1485
+					// @loc cpu_gfx_ex.hydro:1488
 					addr_stack @t0, frame.l4
 					t0 += 36
 					mem64[stack + frame.e0] = t0
@@ -11891,7 +11840,7 @@ materialize_multi_stream:
 					t0 = mem32[t1 + r_s1 * 4]
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
-					// @loc cpu_gfx_ex.hydro:1486
+					// @loc cpu_gfx_ex.hydro:1489
 					addr_stack @t0, frame.l4
 					t0 += 48
 					mem64[stack + frame.e0] = t0
@@ -11906,48 +11855,48 @@ materialize_multi_stream:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc cpu_gfx_ex.hydro:1487
+					// @loc cpu_gfx_ex.hydro:1490
 					addr_stack @t0, frame.l4
 					a0 := t0
 					invoke fetch_multi_stream_vertex
 					t0 := r0
 					t0 = sext32(t0)
 					r_s2 := t0
-					// @loc cpu_gfx_ex.hydro:1488
+					// @loc cpu_gfx_ex.hydro:1491
 					if r_s2 ~= 0 then
 						r0 := r_s2
-						goto .L220
+						goto .L223
 					end
-					// @loc cpu_gfx_ex.hydro:1489
+					// @loc cpu_gfx_ex.hydro:1492
 					t0 := r_s1
 					t0:32 += 1
 					r_s1 := t0
-					goto .L237
-					.L238:
-					// @loc cpu_gfx_ex.hydro:1491
+					goto .L240
+					.L241:
+					// @loc cpu_gfx_ex.hydro:1494
 					t0 := r_s3
 					t0:32 += r_s4:32
 					r_s3 := t0
 				end
-				// @loc cpu_gfx_ex.hydro:1493
+				// @loc cpu_gfx_ex.hydro:1496
 				t0 = mem64[stack + frame.l19]
 				t0:32 += r_s4:32
 				mem64[stack + frame.l19] = t0
-				goto .L230
-				.L231:
+				goto .L233
+				.L234:
 			end
-			// @loc cpu_gfx_ex.hydro:1496
+			// @loc cpu_gfx_ex.hydro:1499
 			t0 = mem64[stack + frame.l5]
 			t0:32 += 1
 			mem64[stack + frame.l5] = t0
-			goto .L223
-			.L224:
-			// @loc cpu_gfx_ex.hydro:1498
+			goto .L226
+			.L227:
+			// @loc cpu_gfx_ex.hydro:1501
 			t0 := r_s3
 			mem32[r_s0 + 108] = t0
-			// @loc cpu_gfx_ex.hydro:1499
+			// @loc cpu_gfx_ex.hydro:1502
 			r0 = 0
-			.L220:
+			.L223:
 		end
 		ret
 	end
@@ -11956,6 +11905,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
-// @hydro-input kind=hydro path=std/bifrost/drivers/cpu_gfx_ex.hydro ver=1.0.0 blake3=3341d6d113d5fd7b19714b6c3c4d40efa3eeac700f3e3e3bc92591bfab412e34
+// @hydro-input kind=hydro path=std/bifrost/drivers/cpu_gfx_ex.hydro ver=1.0.0 blake3=31b35bad8552d37c9aa8f9cdd4d5f565a6f792b55101d03c11a46ecafdfe3ebd
 // @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=a1193b18ebedbd2411d1a7903f943f0e4c0a5030e5636724edbad3d931828df8
 // @hydro-provenance-end

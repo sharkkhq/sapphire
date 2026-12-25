@@ -7951,7 +7951,7 @@ contract _hydro_cb_142
 
 	// @hydro-provenance v1
 	// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
-	// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=a8d3f5e946dbcce6aa73e168df81937ad495fee50e8e96b9f4820ef34888f4a4
+	// @hydro-input kind=asm path=std/bifrost/caps.asm ver=1.0.0 blake3=6acacb826d7ada6c9cd13f17c8d621804250836bc459f373171ccc44f382b7d1
 	// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=e5c3fb9e7c656c8bea5cb9892d8ab2ef7511a49028a58fb090d2295d98f06506
 	// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=db70746bf560c3f2c0854e3d93c8b9dc365b6d6239d91e8cac478afde94da4d7
 	// @hydro-input kind=hydro path=std/bifrost/program_bindings.hydro ver=1.0.0 blake3=d649dfb2dcf27d83d4b969dd1acae2ef9eb9275fd8ec24ec3142bacbc6271594

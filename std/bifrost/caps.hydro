@@ -64,16 +64,16 @@ export function limits(caps: *const bt.Caps, out: *bt.Limits): i32
 		out.depth_sample_counts = 1
 		if kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then
 			out.max_vertex_streams = 8
-			out.max_viewports = 16
+			out.max_viewports = 1
 			out.color_sample_counts = 1 | 2 | 4
 			out.depth_sample_counts = 1 | 2 | 4
-			out.gfx_caps = bt.GCAP_MULTI_STREAM | bt.GCAP_INST_DIVISOR | bt.GCAP_PRIM_RESTART | bt.GCAP_STENCIL | bt.GCAP_INDEP_BLEND | bt.GCAP_DEPTH_BOUNDS | bt.GCAP_DEPTH_CLAMP | bt.GCAP_MSAA_2X | bt.GCAP_MSAA_4X | bt.GCAP_MSAA_RESOLVE | bt.GCAP_ALPHA_TO_COV | bt.GCAP_MULTIVIEW
+			out.gfx_caps = bt.GCAP_MULTI_STREAM | bt.GCAP_INST_DIVISOR | bt.GCAP_PRIM_RESTART | bt.GCAP_STENCIL | bt.GCAP_INDEP_BLEND | bt.GCAP_DEPTH_BOUNDS | bt.GCAP_DEPTH_CLAMP | bt.GCAP_MSAA_2X | bt.GCAP_MSAA_4X | bt.GCAP_MSAA_RESOLVE | bt.GCAP_ALPHA_TO_COV
 		elseif kind == bt.BACKEND_AMD then
 			out.max_vertex_streams = 1
-			out.max_viewports = 16
+			out.max_viewports = 1
 			out.color_sample_counts = 1
 			out.depth_sample_counts = 1
-			out.gfx_caps = bt.GCAP_STENCIL | bt.GCAP_INDEP_BLEND | bt.GCAP_DEPTH_CLAMP | bt.GCAP_MULTIVIEW
+			out.gfx_caps = bt.GCAP_STENCIL | bt.GCAP_INDEP_BLEND
 		end
 		out.present_modes = (1 << bt.PRESENT_FIFO) | (1 << bt.PRESENT_MAILBOX) | (1 << bt.PRESENT_IMMEDIATE)
 		out.surface_mode_count = 3
