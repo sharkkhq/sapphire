@@ -1,4 +1,4 @@
-// kind = opcode - SH_OP_SUBGROUP_ADD: total, inclusive, exclusive for add, fadd, umin, umax.
+// kind = opcode - SH_OP_SUBGROUP_ADD: total, inclusive, exclusive for add, fadd, umin, umax, smin, smax.
 // pair = (destination << 8) | source. Return zero on overflow, otherwise one
 // width bit per instruction (LSB first, 1 = two dwords) followed by a stop bit.
 contract encode
@@ -17,7 +17,18 @@ encode:
 		lo = mem64[words + 8]
 		hi = mem64[words + 16]
 		lo += 18
-		if kind:32 >=u 6 then
+		if kind:32 >=u 12 then
+			lo += 3 // two literal XORs replace one move
+			if kind:32 == 12 then
+				lo += 1 // reduction combines both rows before decoding
+			elseif kind:32 == 15 then
+				lo += 1
+			elseif kind:32 == 14 then
+				lo += 2
+			elseif kind:32 == 17 then
+				lo += 2
+			end
+		elseif kind:32 >=u 6 then
 			if kind:32 <u 9 then
 				lo += 1 // complement input; output complement replaces the final move
 			end
@@ -38,19 +49,36 @@ encode:
 		words = mem64[words]
 		hi <<= 2
 		words += hi
-		// ~max(~x) gives unsigned min with the same zero-filled DPP boundaries.
-		// Invert only active inputs; cndmask discards inactive scratch lanes.
-		if kind:32 >=u 6 then
+		// Map extrema to unsigned max. Flip the sign bit for signed order,
+		// then complement for min. Zero-filled boundaries decode to the identity.
+		if kind:32 >=u 12 then
+			lo:32 = pair:32
+			lo:32 &= 255
+			lo:32 <<= 9
+			movi @hi:32, 0x3a0000ff
+			lo:32 |= hi:32
+			if kind:32 <u 15 then
+				movi @hi:32, 0x7fffffff
+			else
+				movi @hi:32, 0x80000000
+			end
+			mem32[words + 4] = hi:32
+			goto .transform
+		elseif kind:32 >=u 6 then
 			if kind:32 <u 9 then
-				lo:32 = temp:32
-				lo:32 <<= 17
+				lo:32 = pair:32
+				lo:32 &= 255
 				movi @hi:32, 0x7e006f00
 				lo:32 |= hi:32
-				hi:32 = pair:32
-				hi:32 &= 255
+				.transform:
+				hi:32 = temp:32
+				hi:32 <<= 17
 				lo:32 |= hi:32
 				mem32[words] = lo:32
 				words += 4
+				if kind:32 >=u 12 then
+					words += 4
+				end
 				pair:32 >>= 8
 				pair:32 <<= 8
 				pair:32 |= temp:32
@@ -107,6 +135,10 @@ encode:
 			goto .total
 		elseif kind:32 == 9 then
 			goto .total
+		elseif kind:32 == 12 then
+			goto .total
+		elseif kind:32 == 15 then
+			goto .total
 		end
 		if kind:32 == 0 then
 			.total:
@@ -117,6 +149,16 @@ encode:
 			mem32[words + 56] = lo:32
 			hi:32 |= 0x2000
 			mem32[words + 60] = hi:32
+			if kind:32 >=u 12 then
+				movi @lo:32, 0xd5140000 // v_max_u32_e64 temp, vcc_lo, s19
+				lo:32 |= temp:32
+				mem32[words + 64] = lo:32
+				movi @hi:32, 0x0200266a
+				mem32[words + 68] = hi:32
+				words += 4
+				movi @hi:32, 0x1efd
+				goto .decode_signed
+			end
 			if kind:32 == 6 then
 				// s_max_u32 vcc_lo, vcc_lo, s19; v_not_b32 dst, vcc_lo
 				movi @lo:32, 0x84ea136a
@@ -148,6 +190,10 @@ encode:
 				goto .shift
 			elseif kind:32 == 11 then
 				goto .shift
+			elseif kind:32 == 14 then
+				goto .shift
+			elseif kind:32 == 17 then
+				goto .shift
 			end
 			if kind:32 == 5 then
 				.shift:
@@ -171,6 +217,27 @@ encode:
 			mem32[words + 60] = lo:32
 			movi @lo:32, 0xbefe0313
 			mem32[words + 64] = lo:32
+			if kind:32 >=u 12 then
+				movi @hi:32, 0x19fd
+				if kind:32 == 14 then
+					movi @hi:32, 0x33fd
+				elseif kind:32 == 17 then
+					movi @hi:32, 0x33fd
+				end
+				.decode_signed:
+				if kind:32 <u 15 then
+					movi @lo:32, 0x7fffffff
+				else
+					movi @lo:32, 0x80000000
+				end
+				mem32[words + 72] = lo:32
+				kind:32 = hi:32
+				lo:32 = temp:32
+				lo:32 <<= 9
+				movi @hi:32, 0x3a0000ff
+				lo:32 |= hi:32
+				goto .write_dst
+			end
 			if kind:32 == 2 then
 				movi @lo:32, 0x4c000100
 				hi:32 = pair:32

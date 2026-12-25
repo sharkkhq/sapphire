@@ -3942,7 +3942,7 @@ parse_decl:
 			mem64[stack + frame.tmp1] = t0
 			mem64[stack + frame.tmp2] = t1
 			if t0 >=u shir.SH_OP_DOT4_I8 then
-				if t0 <=u shir.SH_OP_SUBGROUP_EXCLUSIVE_UMAX then
+				if t0 <=u shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX then
 					if t0 >=u shir.SH_OP_SUBGROUP_BALLOT then
 						t1 = mem64[stack + frame.stage]
 						if t1 ~= shir.SH_STAGE_COMPUTE then
@@ -6268,7 +6268,7 @@ lower_target:
 
 			slen = mem64[sd + SD_OP_LEN]
 			t0 = slen
-			t0 <<= 5                // 21 dwords for exclusive umin plus possible spill traffic
+			t0 <<= 5                // 23 dwords for exclusive signed extrema plus possible spill traffic
 			t0 += 128               // prologue and alignment
 			mem64[stack + frame.cap_u] = t0
 			a0 = t0
@@ -6809,6 +6809,12 @@ sh_s_subgroup_exclusive_umin: byte "subgroup_exclusive_umin", 0
 sh_s_subgroup_umax: byte "subgroup_umax", 0
 sh_s_subgroup_inclusive_umax: byte "subgroup_inclusive_umax", 0
 sh_s_subgroup_exclusive_umax: byte "subgroup_exclusive_umax", 0
+sh_s_subgroup_smin: byte "subgroup_smin", 0
+sh_s_subgroup_inclusive_smin: byte "subgroup_inclusive_smin", 0
+sh_s_subgroup_exclusive_smin: byte "subgroup_exclusive_smin", 0
+sh_s_subgroup_smax: byte "subgroup_smax", 0
+sh_s_subgroup_inclusive_smax: byte "subgroup_inclusive_smax", 0
+sh_s_subgroup_exclusive_smax: byte "subgroup_exclusive_smax", 0
 sh_s_shuffle: byte "subgroup_shuffle", 0
 sh_s_dot4_i8:    byte "dot4_i8", 0
 sh_s_dot4_u8:    byte "dot4_u8", 0
@@ -6903,6 +6909,8 @@ sh_res_tbl:
 	qword sh_s_subgroup_fadd - sh_res_tbl, sh_s_subgroup_inclusive_fadd - sh_res_tbl, sh_s_subgroup_exclusive_fadd - sh_res_tbl
 	qword sh_s_subgroup_umin - sh_res_tbl, sh_s_subgroup_inclusive_umin - sh_res_tbl, sh_s_subgroup_exclusive_umin - sh_res_tbl
 	qword sh_s_subgroup_umax - sh_res_tbl, sh_s_subgroup_inclusive_umax - sh_res_tbl, sh_s_subgroup_exclusive_umax - sh_res_tbl
+	qword sh_s_subgroup_smin - sh_res_tbl, sh_s_subgroup_inclusive_smin - sh_res_tbl, sh_s_subgroup_exclusive_smin - sh_res_tbl
+	qword sh_s_subgroup_smax - sh_res_tbl, sh_s_subgroup_inclusive_smax - sh_res_tbl, sh_s_subgroup_exclusive_smax - sh_res_tbl
 	qword sh_s_ballot - sh_res_tbl, sh_s_broadcast_first - sh_res_tbl, sh_s_shuffle - sh_res_tbl
 	qword sh_s_dot4_i8 - sh_res_tbl, sh_s_dot4_u8 - sh_res_tbl
 	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_prim_id - sh_res_tbl
@@ -6938,6 +6946,12 @@ sh_builtin_tbl:
 	qword sh_s_subgroup_umax - sh_builtin_tbl, shir.SH_OP_SUBGROUP_UMAX, 1
 	qword sh_s_subgroup_inclusive_umax - sh_builtin_tbl, shir.SH_OP_SUBGROUP_INCLUSIVE_UMAX, 1
 	qword sh_s_subgroup_exclusive_umax - sh_builtin_tbl, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMAX, 1
+	qword sh_s_subgroup_smin - sh_builtin_tbl, shir.SH_OP_SUBGROUP_SMIN, 1
+	qword sh_s_subgroup_inclusive_smin - sh_builtin_tbl, shir.SH_OP_SUBGROUP_INCLUSIVE_SMIN, 1
+	qword sh_s_subgroup_exclusive_smin - sh_builtin_tbl, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMIN, 1
+	qword sh_s_subgroup_smax - sh_builtin_tbl, shir.SH_OP_SUBGROUP_SMAX, 1
+	qword sh_s_subgroup_inclusive_smax - sh_builtin_tbl, shir.SH_OP_SUBGROUP_INCLUSIVE_SMAX, 1
+	qword sh_s_subgroup_exclusive_smax - sh_builtin_tbl, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX, 1
 	qword sh_s_ballot - sh_builtin_tbl, shir.SH_OP_SUBGROUP_BALLOT, 1
 	qword sh_s_broadcast_first - sh_builtin_tbl, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, 1
 	qword sh_s_shuffle - sh_builtin_tbl, shir.SH_OP_SUBGROUP_SHUFFLE, 2
