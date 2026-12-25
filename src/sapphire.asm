@@ -1,7 +1,15 @@
-// Sapphire Assembly Toolchain (Self-Hosting Linux ELF64 / macOS Mach-O ARM64)
+// Sapphire Assembly Toolchain (Linux ELF64 / macOS Mach-O ARM64 / Windows PE32+ ARM64/x64)
 // Supports x86 (16/32/64-bit) and AArch64 following bare-metal-assembly.md
 
-if_abi darwin_a64
+// The x64 Windows host uses SysV registers internally, not at the PE boundary.
+if_const cli_defined(SAP_WINDOWS_X64)
+	org 0 // advise:abi win64_x64
+	import "std/os/win32_fs.asm" as hostfs // advise:abi win64_x64
+	import "std/os/win32_proc.asm" as child // advise:abi win64_x64
+elseif_abi win64_a64
+	import "std/host_exe.asm" as host
+	org host.ORG_BASE
+elseif_abi darwin_a64
 	org 0x100000000
 else
 	org 0x400000
@@ -10,7 +18,7 @@ include once "spine.asm"
 
 if_abi darwin_a64
 	import "std/abi/darwin.asm" as dsys
-else
+elseif_abi linux
 	import "std/abi/linux.asm" as lsys
 end
 import "std/gpu/shader_ir.asm" as shir
@@ -494,6 +502,7 @@ CT_FLAGS = st.CT_FLAGS
 CT_STACK_MAX = st.CT_STACK_MAX
 CT_STACK_NET = st.CT_STACK_NET
 CT_SIZE = st.CT_SIZE
+CT_ABI = st.CT_ABI
 PC_REQUIRES = st.PC_REQUIRES
 PC_ENSURES = st.PC_ENSURES
 PC_READS = st.PC_READS
@@ -783,7 +792,7 @@ if_abi darwin_a64
 	F_GETPATH      = dsys.F_GETPATH
 	PROC_INFO_CALL_PIDINFO = dsys.PROC_INFO_CALL_PIDINFO
 	PROC_PIDPATHINFO       = dsys.PROC_PIDPATHINFO
-else
+elseif_abi linux
 	SYS_OPENAT     = lsys.SYS_OPENAT
 	SYS_CLOSE      = lsys.SYS_CLOSE
 	SYS_READ       = lsys.SYS_READ
@@ -4309,7 +4318,20 @@ align 4
 include once "sys.asm"
 import "std/os/vm.asm" as vm
 import "std/alloc/growth.asm" as growth
-emit vm.text
+if_const cli_defined(SAP_WINDOWS_X64)
+	emit hostfs.text
+	emit child.text
+else
+	emit vm.text
+end
+if_abi win64_a64
+	import "std/os/fs.asm" as hostfs
+	import "std/os/io.asm" as hostio
+	import "std/os/win32_proc.asm" as child
+	emit hostfs.text
+	emit hostio.text
+	emit child.text
+end
 emit growth.text
 include once "storage.asm"
 align 4
@@ -4435,8 +4457,80 @@ include once "verify_ct.asm"
 align 4
 include once "export.asm" as export_lib
 
+// PE32+ RT_MANIFEST (type=24, id=1, lang=0x0409) resource directory enabling UTF-8 process ACP
+region _win_utf8_manifest_rsrc(base)
+	// Level 1: Type directory (RT_MANIFEST = 24)
+	dword 0, 0
+	word 0, 0, 0, 1
+	dword 24, 0x80000000 | (_rsrc_l2 - base)
+_rsrc_l2:
+	// Level 2: Name/ID directory (CREATEPROCESS_MANIFEST_RESOURCE_ID = 1)
+	dword 0, 0
+	word 0, 0, 0, 1
+	dword 1, 0x80000000 | (_rsrc_l3 - base)
+_rsrc_l3:
+	// Level 3: Language directory (en-US = 0x0409)
+	dword 0, 0
+	word 0, 0, 0, 1
+	dword 0x0409, _rsrc_data - base
+_rsrc_data:
+	// IMAGE_RESOURCE_DATA_ENTRY (OffsetToData is an RVA)
+	dword _rsrc_xml
+	dword _rsrc_xml_end - _rsrc_xml
+	dword 0, 0
+_rsrc_xml:
+	byte "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+	byte "<assembly manifestVersion=\"1.0\" xmlns=\"urn:schemas-microsoft-com:asm.v1\">\n"
+	byte "<application xmlns=\"urn:schemas-microsoft-com:asm.v3\">\n"
+	byte "<windowsSettings>\n"
+	byte "<activeCodePage xmlns=\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\">UTF-8</activeCodePage>\n"
+	byte "</windowsSettings>\n"
+	byte "</application>\n"
+	byte "</assembly>\n"
+_rsrc_xml_end:
+	align 4
+end
+
 align 8
 if_abi darwin_a64
 	align 0x4000
+elseif_const spine.WINDOWS
+	align 4096
+iat_start:
+	if_abi win64_a64
+		emit vm.iat
+		emit hostio.iat
+	end
+	emit child.iat
+	emit hostfs.iat
+	emit spine.kernel_iat
+	emit spine.shell_iat
+iat_end:
+idt_start:
+	if_abi win64_a64
+		emit vm.idt
+		emit hostio.idt
+	end
+	emit child.idt
+	emit hostfs.idt
+	emit spine.kernel_idt
+	emit spine.shell_idt
+	fill 20, 0
+idt_end:
+	if_abi win64_a64
+		emit vm.rdata
+		emit hostio.rdata
+	end
+	emit child.rdata
+	emit hostfs.rdata
+	emit spine.kernel_rdata
+	emit spine.shell_rdata
+	align 4096
+data_start:
+	fill 4096, 0
+rsrc_start:
+	emit _win_utf8_manifest_rsrc(base=rsrc_start)
+rsrc_end:
+	align 4096
 end
 file_end:

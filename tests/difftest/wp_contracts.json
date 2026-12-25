@@ -1,7 +1,7 @@
 [
   {
     "id": "wp9",
-    "label": "WP9 core_abi + core_decl (59/59)",
+    "label": "WP9 core_abi + core_decl (60/60)",
     "env_overlay": "tests/difftest/fixtures/wp9_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -36,7 +36,7 @@
       }
     ],
     "expected": {
-      "core_abi.": 25,
+      "core_abi.": 26,
       "core_decl.": 34
     },
     "seed_mode": "counts"

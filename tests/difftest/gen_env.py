@@ -66,7 +66,7 @@ def parse_sapphire_decls(sapphire_path: Path) -> Tuple[List[Tuple[str, str, List
                 skip_darwin = True
                 continue
             if skip_darwin:
-                if code == "else":
+                if code in ("else", "elseif_abi linux"):
                     skip_darwin = False
                 elif code == "end":
                     skip_darwin = False

@@ -265,7 +265,7 @@ assert SpvCtx.SIZE == 144
 if_abi none
 else
 
-	if_abi win64
+	if_abi win64_x64
 	else
 
 		contract write_word
@@ -417,10 +417,10 @@ else
 	// Implementation
 	// ============================================================================
 
-	if_abi win64
-	else
+	region text, align=4
 
-		region text, align=4
+	if_abi win64_x64
+	else
 
 		// Internal helper: write_word(arg0=SpvCtx*, arg1=word)
 		write_word:
@@ -7223,7 +7223,7 @@ else
 				ret
 			end
 
-		end
+	end
 	end
 
 end

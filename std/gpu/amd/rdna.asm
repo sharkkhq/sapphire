@@ -163,7 +163,7 @@ assert RdnaSb.SIZE == 32
 if_abi none
 else
 
-	if_abi win64
+	if_abi win64_x64
 	else
 
 		contract push_word
@@ -350,7 +350,7 @@ else
 
 	region text, align=4
 
-	if_abi win64
+	if_abi win64_x64
 	else
 
 		// push_word(arg0=RdnaOut*, arg1=dword) -> ret0=1 ok / 0 overflow

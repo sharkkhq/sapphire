@@ -132,7 +132,7 @@ w_parse_contract_reg_list:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let src @ abi.s0, allow @ abi.s1, outp @ abi.s2, slen @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pos: u64, gp: u64, vec: u64, crla: u64[8]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(pos: u64, gp: u64, vec: u64, crla: u8[core_abi.CRLA_SIZE]), align 16
             src = a0
             allow = a1
             outp = a2
@@ -160,6 +160,8 @@ w_parse_contract_reg_list:
             mem64[stack + frame.crla + core_abi.CRLA_GP_PTR] = t0
             addr_stack @t0, frame.vec
             mem64[stack + frame.crla + core_abi.CRLA_VEC_PTR] = t0
+            t0 = 0
+            mem64[stack + frame.crla + core_abi.CRLA_ABI] = t0
             addr_stack @a0, frame.crla
             invoke core_abi.parse_contract_reg_list
             t0 = mem64[stack + frame.gp]

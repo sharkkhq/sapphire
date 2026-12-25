@@ -3009,7 +3009,7 @@ parse_include_ex:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_args @ abi.s0, s_norm @ abi.s1, s_bname @ abi.s2, s_mid @ abi.s3, s_tmp @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, src_ptr: u64, src_len: u64, src_cap: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64, tok_cap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, src_ptr: u64, src_len: u64, src_cap: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64, tok_cap: u64, call_abi: u64), align 16
 			s_args = a0
 			t0 = mem64[state + sapphire.ST_CUR_MOD]
 			mem64[stack + frame.caller_mid] = t0
@@ -3085,6 +3085,15 @@ parse_include_ex:
 				end
 			end
 
+			r0 = 0
+			t0 = mem64[s_args + PIA_IS_ROOT]
+			if t0 == 0 then
+				a0 = mem64[s_args + PIA_INC_FILE]
+				a1 = mem64[s_args + PIA_INC_LINE]
+				invoke core_abi.contract_abi_at
+			end
+			mem64[stack + frame.call_abi] = r0
+
 			// Check duplicates and cycles by canonical normalized path
 			s_mid = 0
 			.pi_mod_lp:
@@ -3101,6 +3110,17 @@ parse_include_ex:
 					if t0 ~= 0 then
 						addr.near @a2, _pi_m_inc_cyc
 						goto .pi_diag_fail
+					end
+					t0 = mem64[stack + frame.call_abi]
+					if t0 ~= 0 then
+						t1 = mem8[s_tmp + sapphire.MOD_FLAGS + 1]
+						if t1 == 0 then
+							t1 = mem64[state + sapphire.ST_ABI]
+						end
+						if t0 ~= t1 then
+							addr.near @a2, _pi_m_abi
+							goto .pi_diag_fail
+						end
 					end
 					t0 = mem64[s_args + PIA_IS_ONCE]
 					t1 = mem64[s_args + PIA_IS_IMP]
@@ -3221,6 +3241,9 @@ parse_include_ex:
 				end
 			end
 			mem64[r0 + sapphire.MOD_FLAGS] = t0
+
+			t0 = mem64[stack + frame.call_abi]
+			mem8[r0 + sapphire.MOD_FLAGS + 1] = t0
 
 			// Bind alias in caller's lexical scope
 			t0 = mem64[s_args + PIA_IS_ROOT]
@@ -3347,6 +3370,7 @@ parse_include_ex:
 _pi_m_dup_inc: byte "duplicate placement of included file", 0
 _pi_m_inc_cyc: byte "include cycle detected", 0
 _pi_m_dup_mod: byte "duplicate module alias in current file", 0
+_pi_m_abi: byte "conflicting contract ABI for previously loaded module", 0
 _pi_m_bad_mod: byte "invalid or reserved module name", 0
 _pi_m_read:    byte "cannot read source file", 0
 _pi_m_stdin:   byte "stdin", 0
@@ -4745,7 +4769,7 @@ dir_inc_imp:
 				end
 				if s_once ~= 0 then
 					a1 = mem64[s_rel + sapphire.MOD_FLAGS]
-					a1 &= sapphire.MODF_UNIT
+					a1 &= 0xffff
 					a1 |= sapphire.MODF_HAS_VER
 					addr_stack @a0, frame.mv_vals
 					t0 = mem64[a0]
@@ -7829,6 +7853,19 @@ parse_file_tokens:
 						mem64[state + sapphire.ST_ORG] = r0
 						t0 = 1
 						mem64[state + sapphire.ST_HAS_ORG] = t0
+						// Image platform is independent of the root's calling convention.
+						a0 = mem64[s_ctx + PC_FILE]
+						a1 = mem64[s_tok + sapphire.TK_LINE]
+						invoke core_abi.contract_abi_at
+						if r0 ~= 0 then
+							s_tmp = r0
+							a0 = mem64[s_ctx + PC_MID]
+							invoke mod_ptr
+							t0 = mem64[r0 + sapphire.MOD_FLAGS]
+							s_tmp <<= 4
+							t0 |= s_tmp
+							mem64[r0 + sapphire.MOD_FLAGS] = t0
+						end
 					end
 				end
 				goto .pft_org_eol

@@ -13,7 +13,8 @@ CRLA_FILE        = 32
 CRLA_LINE        = 40
 CRLA_GP_PTR      = 48
 CRLA_VEC_PTR     = 56
-CRLA_SIZE        = 64
+CRLA_ABI         = 64
+CRLA_SIZE        = 72
 
 // parse_contract_decl(args: ContractDeclArgs*)
 CDA_MOD          = 0
@@ -453,7 +454,15 @@ parse_contract_reg_list:
 			t0 = mem64[pos_ptr]
 			t0 += 2
 			mem64[pos_ptr] = t0
-			invoke abi_resolve_role
+			a1 = mem64[args + CRLA_ABI]
+			if a1 == 0 then
+				invoke abi_resolve_role
+			else
+				t0 = a0
+				a0 = a1
+				a1 = t0
+				invoke abi_resolve_role_for
+			end
 			if r0 == 0 then
 				goto .pcrl_err
 			end
@@ -649,6 +658,84 @@ parse_contract_reg_list:
 	end
 
 align 4
+contract contract_abi_at
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+// Advisor metadata only: never change instruction lowering or the target platform.
+contract_abi_at:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let file @ abi.s0, line @ abi.s1, tag @ abi.s2, profile @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			file = a0
+			line = a1
+			result = 0
+			t0 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
+			if t0 == 0 then
+				goto .done
+			end
+			a0 = file
+			addr.near @a2, .keyword
+			a3 = 10
+			invoke advise_contracts.find_adv_annot_at
+			if result == 0 then
+				goto .done
+			end
+			tag = result
+			a0 = tag
+			invoke sys.strlen
+			while result ~= 0 do
+				result -= 1
+				t0 = mem8[tag + result]
+				if t0 >u 32 then
+					break
+				end
+				t0 = 0
+				mem8[tag + result] = t0
+			end
+			a0 = tag
+			invoke sapphire.lookup_abi_tag
+			if result == 0 then
+				goto .bad
+			end
+			if result >u sapphire.ABI_COUNT then
+				goto .bad
+			end
+			tag = result
+			a0 = tag
+			invoke sapphire.abi_profile
+			profile = result
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			t0 = mem64[result + sapphire.AP_ARCH]
+			t1 = mem64[profile + sapphire.AP_ARCH]
+			if t0 ~= t1 then
+				goto .bad
+			end
+			t0 = mem64[result + sapphire.AP_WORD]
+			t1 = mem64[profile + sapphire.AP_WORD]
+			if t0 == t1 then
+				result = tag
+				goto .done
+			end
+			.bad:
+			a0 = file
+			a1 = line
+			addr.near @a2, .error
+			invoke sys.diag_err
+			result = 0
+			.done:
+		end
+		ret
+	end
+.keyword: byte "advise:abi", 0
+.error: byte "expected a concrete contract ABI matching target architecture and word size", 0
+align 4
 // parse_contract_decl(arg0=ContractDeclArgs*)
 parse_contract_decl:
 	do
@@ -666,7 +753,7 @@ parse_contract_decl:
 		let ct @ abi.s4
 		assert_distinct r0, a2
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(decl_line: u64, routine_name: u64, crla: u64[8]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(decl_line: u64, routine_name: u64, crla: u8[CRLA_SIZE]), align 16
 			args = a0
 			toks = mem64[args + CDA_TOKS]
 			pos_ptr = mem64[args + CDA_POS_PTR]
@@ -752,6 +839,19 @@ parse_contract_decl:
 			mem64[ct + sapphire.CT_LINE] = t0
 			t0 = 0
 			mem64[ct + sapphire.CT_STACK_ARGS] = t0
+			a0 = mem64[ct + sapphire.CT_FILE]
+			a1 = mem64[ct + sapphire.CT_LINE]
+			invoke contract_abi_at
+			if r0 == 0 then
+				a0 = mem64[ct + sapphire.CT_MOD]
+				invoke core.mod_ptr
+				r0 = mem8[r0 + sapphire.MOD_FLAGS + 1]
+			end
+			mem64[stack + frame.crla + CRLA_ABI] = r0
+			if r0 == 0 then
+				r0 = mem64[state + sapphire.ST_ABI]
+			end
+			mem64[ct + sapphire.CT_ABI] = r0
 
 			.pcd_lp:
 			t0 = mem64[pos_ptr]

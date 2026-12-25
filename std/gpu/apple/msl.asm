@@ -35,7 +35,7 @@ else
 
 	// ---- Machine-Checkable Contracts ----
 
-	if_abi win64
+	if_abi win64_x64
 	else
 
 		contract put_ch
@@ -113,7 +113,7 @@ else
 
 	region text, align=16
 
-	if_abi win64
+	if_abi win64_x64
 	else
 
 		// put_ch(arg0=MslBuf*, arg1=u8 chr)

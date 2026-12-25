@@ -1,7 +1,7 @@
 // std/net/https.asm — Layer 2: Cross-OS TCP + TLS 1.3 + HTTP/1.1 Transport Glue
 // Dependencies: std/net/tls13.asm, std/os/net.asm.
 // Emits 0 bytes on import. 100% pure portable `do ... end` (`aapcs64`, `sysv_x64`, `darwin_a64`).
-// Regions: text
+// Region: text(send_fn, recv_fn); defaults to the native socket transport.
 
 module_version 1, 0, 0
 
@@ -23,7 +23,7 @@ end
 contract https_recv_exact
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 96
 	stack_net 0
 end
@@ -32,7 +32,7 @@ end
 contract handshake
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 7936
 	stack_net 0
 end
@@ -41,7 +41,7 @@ end
 contract send
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 1280
 	stack_net 0
 end
@@ -50,7 +50,7 @@ end
 contract recv
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 7936
 	stack_net 0
 end
@@ -59,7 +59,7 @@ end
 contract close
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
-	clobbers  abi.volatile_gp, flags
+	clobbers  abi.volatile, flags
 	stack_max 1216
 	stack_net 0
 end
@@ -67,7 +67,15 @@ end
 // ============================================================================
 // Implementation Region
 // ============================================================================
-region text, align=16
+contract _socket_io
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+
+region text(send_fn=net.send_all, recv_fn=net.recv_some), align=16
 
 // ---- Internal: https_recv_exact(fd, dst, n) -> 1 (ok), 0 (clean EOF at byte 0), -1 (err) ----
 align 16
@@ -89,7 +97,8 @@ https_recv_exact:
 				a1 += got_s
 				a2 = want_s
 				a2 -= got_s
-				invoke net.recv_some
+				addr @t0, recv_fn
+				invoke_ind @t0 // advise:contract _socket_io
 				if rv >s 0 then
 					got_s += rv
 				else
@@ -158,7 +167,8 @@ handshake:
 							a2 = rv0
 							a0 = fd_s
 							a1 = tx_buf_s
-							invoke net.send_all
+							addr @t0, send_fn
+							invoke_ind @t0 // advise:contract _socket_io
 							if rv0 <s 0 then
 								t0 = 0
 							else
@@ -234,7 +244,8 @@ handshake:
 							mem64[stack + frame.ok] = t1        // temporarily save status
 							a0 = fd_s
 							a1 = tx_buf_s
-							invoke net.send_all
+							addr @t0, send_fn
+							invoke_ind @t0 // advise:contract _socket_io
 							if rv0 <s 0 then
 								t0 = 0
 								mem64[stack + frame.ok] = t0
@@ -320,7 +331,8 @@ send:
 					a2 = rv0
 					a0 = fd_s
 					a1 = rbuf_s
-					invoke net.send_all
+					addr @t0, send_fn
+					invoke_ind @t0 // advise:contract _socket_io
 					if rv0 <s 0 then
 						break
 					end
@@ -447,7 +459,8 @@ recv:
 							if a2 ~= 0 then
 								a0 = fd_s
 								addr_stack @a1, frame.tx_tmp
-								invoke net.send_all
+								addr @t0, send_fn
+								invoke_ind @t0 // advise:contract _socket_io
 								if rv0 <s 0 then
 									break
 								end
@@ -485,7 +498,7 @@ close:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
-		let fd_s @ abi.s0, rbuf_s @ abi.s1
+		let fd_s @ abi.s0, rbuf_s @ abi.s1, t0 @ abi.t0
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			fd_s = a1
 			rbuf_s = a2
@@ -496,7 +509,8 @@ close:
 				a2 = rv0
 				a0 = fd_s
 				a1 = rbuf_s
-				invoke net.send_all
+				addr @t0, send_fn
+				invoke_ind @t0 // advise:contract _socket_io
 			end
 		end
 		ret

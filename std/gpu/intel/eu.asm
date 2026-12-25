@@ -263,7 +263,7 @@ assert LowerCtx.SIZE == 80
 // Machine-Checkable Contracts (Portable sysv_x64 & aapcs64, Pin-Safe)
 // ============================================================================
 
-if_abi win64
+if_abi win64_x64
 else
 
 	// hydro: function encode_nop(out_ptr: *u32)
@@ -493,7 +493,7 @@ end
 
 region text, align=16
 
-if_abi win64
+if_abi win64_x64
 else
 
 	// Canonical EuOp -> [pre_xe_hw, xe_hw]

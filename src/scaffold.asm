@@ -1319,6 +1319,8 @@ _run_scaffold_contract:
 
 				t0 = mem64[stack + frame.mod_idx]
 				mem64[a0 + sapphire.CT_MOD] = t0
+				t0 = mem64[state + sapphire.ST_ABI]
+				mem64[a0 + sapphire.CT_ABI] = t0
 				mem64[a0 + sapphire.CT_NAME] = sym_nm
 				a1 = mem64[stack + frame.found_sym]
 				t0 = mem64[a1 + sapphire.SM_FILE]

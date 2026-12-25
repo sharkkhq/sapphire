@@ -53,6 +53,14 @@ elseif_abi win64
 			stack_net 0
 		end
 
+		contract iat_GetLastError
+			callback
+			inputs none
+			outputs abi.ret0
+			clobbers abi.volatile, flags
+			stack_net 0
+		end
+
 		contract iat_ReadFile
 			callback
 				inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -175,7 +183,12 @@ elseif_abi win64
 								add x3, sp, frame.nread
 								mov x4, 0
 								call [iat_ReadFile] using x8
-								cbz w0, .rd_err
+								cbnz w0, .rd_ok
+								call [iat_GetLastError] using x8
+								cmp w0, w32.ERROR_BROKEN_PIPE
+								b.ne .rd_err
+								b .rd_zero
+							.rd_ok:
 								ldr w0, [sp, frame.nread]
 								b .rd_ret
 							.rd_zero:
@@ -327,7 +340,12 @@ elseif_abi win64
 								mov qword [rsp + 32], 0
 								call [iat_ReadFile] // advise:contract iat_ReadFile
 								test eax, eax
-								jz .rd_err
+								jnz .rd_ok
+								call [iat_GetLastError] // advise:contract iat_GetLastError
+								cmp eax, w32.ERROR_BROKEN_PIPE
+								jne .rd_err
+								jmp .rd_zero
+							.rd_ok:
 								mov eax, [rsp + frame.nread]
 								jmp .rd_ret
 							.rd_zero:
@@ -439,6 +457,7 @@ elseif_abi win64
 
 					dll_import wio_k32, "KERNEL32.dll"
 						GetStdHandle
+						GetLastError
 						ReadFile
 						WriteFile
 						GetConsoleMode
