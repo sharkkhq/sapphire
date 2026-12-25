@@ -209,7 +209,11 @@ SH_OP_SUBGROUP_EXCLUSIVE_FMIN = 119 // dst = f32 min over active lanes with lane
 SH_OP_SUBGROUP_FMAX = 120 // dst = f32 max of f32(src0) over all active lanes
 SH_OP_SUBGROUP_INCLUSIVE_FMAX = 121 // dst = f32 max over active lanes with lane_id <= own lane
 SH_OP_SUBGROUP_EXCLUSIVE_FMAX = 122 // dst = f32 max over active lanes with lane_id < own lane (0xFF800000 when empty)
-SH_OP_COUNT = 123
+// Hardware texture gathers & explicit LOD-zero sampling (writes results into dst..dst+3)
+SH_OP_GATHER_TEX2D    = 123 // (dst..dst+3) = gather2d(tex=imm32&0x0f, component=(imm32>>4)&3, u=src0, v=src1); imm32 = tex | (component<<4), 0..63
+SH_OP_GATHER_TEX2D_LZ = 124 // (dst..dst+3) = gather2d_lz(lod=0, tex=imm32&0x0f, component=(imm32>>4)&3, u=src0, v=src1); imm32 = tex | (component<<4), 0..63
+SH_OP_SAMPLE_TEX2D_LZ = 125 // (dst..dst+3) = sample2d_lz(lod=0, tex=imm32, u=src0, v=src1); imm32 = tex, 0..15
+SH_OP_COUNT = 126
 assert SH_OP_SUBGROUP_FADD == SH_OP_SUBGROUP_ADD + 3
 assert SH_OP_SUBGROUP_INCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 4
 assert SH_OP_SUBGROUP_EXCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 5
@@ -231,7 +235,10 @@ assert SH_OP_SUBGROUP_EXCLUSIVE_FMIN == SH_OP_SUBGROUP_ADD + 20
 assert SH_OP_SUBGROUP_FMAX == SH_OP_SUBGROUP_ADD + 21
 assert SH_OP_SUBGROUP_INCLUSIVE_FMAX == SH_OP_SUBGROUP_ADD + 22
 assert SH_OP_SUBGROUP_EXCLUSIVE_FMAX == SH_OP_SUBGROUP_ADD + 23
-assert SH_OP_COUNT == SH_OP_SUBGROUP_EXCLUSIVE_FMAX + 1
+assert SH_OP_GATHER_TEX2D == SH_OP_SUBGROUP_EXCLUSIVE_FMAX + 1
+assert SH_OP_GATHER_TEX2D_LZ == SH_OP_GATHER_TEX2D + 1
+assert SH_OP_SAMPLE_TEX2D_LZ == SH_OP_GATHER_TEX2D_LZ + 1
+assert SH_OP_COUNT == SH_OP_SAMPLE_TEX2D_LZ + 1
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -992,6 +999,33 @@ else
 			stack_net 0
 		end
 
+		// hydro: function sample_tex2d_lz(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32): bool
+		contract sample_tex2d_lz
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function gather_tex2d(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32, component: u32): bool
+		contract gather_tex2d
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function gather_tex2d_lz(ir: *ShaderIr, dst_base: u32, u_vreg: u32, v_vreg: u32, tex_idx: u32, component: u32): bool
+		contract gather_tex2d_lz
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
 		// hydro: function fs_out(ir: *ShaderIr, mrt_idx: u32, fmt: u32): bool
 		contract fs_out
 			inputs    abi.arg0, abi.arg1, abi.arg2
@@ -1196,6 +1230,33 @@ else
 						res = 0
 						ret
 					end
+				end
+				match op_v
+					when SH_OP_SAMPLE_TEX2D_LZ, SH_OP_GATHER_TEX2D, SH_OP_GATHER_TEX2D_LZ then
+						if ir == 0 then
+							res = 0
+							ret
+						end
+						if dst_v:32 >=u VREG_MAX - 3 then
+							res = 0
+							ret
+						end
+						if src0_v:32 >=u VREG_MAX then
+							res = 0
+							ret
+						end
+						if src1_v:32 >=u VREG_MAX then
+							res = 0
+							ret
+						end
+						tmp:32 = TEX_MAX * 4
+						if op_v:32 == SH_OP_SAMPLE_TEX2D_LZ then
+							tmp:32 = TEX_MAX
+						end
+						if imm_v:32 >=u tmp:32 then
+							res = 0
+							ret
+						end
 				end
 				cnt = mem64[ir + ShaderIr.count]
 				tmp = mem64[ir + ShaderIr.cap]
@@ -2014,6 +2075,59 @@ else
 				tail_invoke emit_op
 			end
 
+		sample_tex2d_lz:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				imm_v:32 = src1_v:32
+				src1_v:32 = src0_v:32
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SAMPLE_TEX2D_LZ
+				tail_invoke emit_op
+			end
+
+		gather_tex2d:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				let res @ abi.ret0
+				if src1_v:32 >=u TEX_MAX then
+					res = 0
+					ret
+				end
+				if imm_v:32 >=u 4 then
+					res = 0
+					ret
+				end
+				imm_v:32 <<= 4
+				imm_v:32 |= src1_v:32
+				src1_v:32 = src0_v:32
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_GATHER_TEX2D
+				tail_invoke emit_op
+			end
+
+		gather_tex2d_lz:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				let res @ abi.ret0
+				if src1_v:32 >=u TEX_MAX then
+					res = 0
+					ret
+				end
+				if imm_v:32 >=u 4 then
+					res = 0
+					ret
+				end
+				imm_v:32 <<= 4
+				imm_v:32 |= src1_v:32
+				src1_v:32 = src0_v:32
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_GATHER_TEX2D_LZ
+				tail_invoke emit_op
+			end
+
 		// fs_out(arg0=ir, arg1=mrt_idx(0..3), arg2=fmt(0..2)) -> ret0=1 ok / 0 fail
 		fs_out:
 			do
@@ -2265,6 +2379,12 @@ else
 			if op_v:32 >=u SH_OP_COUNT then
 				res = 0
 				ret
+			end
+			// These operations require the classic RDNA2 texture table, not bindless V2.
+			match op_v
+				when SH_OP_GATHER_TEX2D, SH_OP_GATHER_TEX2D_LZ, SH_OP_SAMPLE_TEX2D_LZ then
+					res = 0
+					ret
 			end
 			if op_v:32 >=u SH_OP_SUBGROUP_BALLOT then
 				if op_v:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_FMAX then

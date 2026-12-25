@@ -386,6 +386,76 @@ for name in ('dots', 'dots_bda'):
         assert tuple(results) == expected, (name, results)
 PYEOF
 
+echo "=== Classic RDNA2 tuple texture operations (offline) ==="
+python3 - "$KY" "$TMP" <<'PYEOF'
+from pathlib import Path
+import struct, subprocess, sys
+
+compiler, root = sys.argv[1:]
+output = Path(root) / 'tuple.bin'
+fragment = 'fragment tex_test'
+compute = 'compute tex_test, local=(1,1,1)'
+
+def build(call, target, stage=fragment, diagnostic=None, dst='v45,v46,v47,v48'):
+    source = f'''env = 2
+shader {stage}
+    texture env @ 15
+    ({dst}) = {call}
+    end_shader
+end
+emit tex_test as {target}
+'''
+    result = subprocess.run([compiler, 'build', '-', '-o', output], input=source,
+                            text=True, capture_output=True)
+    if diagnostic:
+        assert result.returncode > 0 and diagnostic in result.stderr, (source, result.stderr)
+        return
+    assert result.returncode == 0, (source, result.stderr)
+    return output.read_bytes()
+
+# gfx1030: slot 15 uses descriptor offsets 15*48 and 15*48+32. The two
+# coordinate moves copy v10/v8 into v60:v61. The last tuple register v48
+# crosses a scratch allocation boundary; the MIMG writes hardware v49:v52.
+for op, opcode in [('sample2d', 46), ('sample2d_lz', 125), ('gather2d', 123), ('gather2d_lz', 124)]:
+    gather = op.startswith('gather')
+    for component in range(4 if gather else 1):
+        args = f'env,v6,v4,{component}' if gather else 'env,v6,v4'
+        call = f'{op}({args})'
+        ir = build(call, 'shader_ir')
+        assert struct.unpack_from('<4BI', ir) == (opcode, 45, 6, 4, 15 | (component << 4)), call
+        for stage in (fragment, compute):
+            code = build(call, 'amd_rdna2', stage)
+            lz = stage == compute or op.endswith('_lz')
+            if gather:
+                image = (0xf11c0008 if lz else 0xf1000008) | (0x100 << component)
+            else:
+                image = 0xf09c0f08 if lz else 0xf0800f08
+            if stage == fragment:
+                resource, sampler, operands = 0xf40c0200, 0xf4080400, 0x0082313c
+            else:
+                resource, sampler, operands = 0xf40c0e03, 0xf4081003, 0x020e313c
+            expected = struct.pack('<9I', resource, 0xfa0002d0, sampler, 0xfa0002f0,
+                                   0xbf8cc07f, 0x7e78030a, 0x7e7a0308, image, operands)
+            assert expected in code, (stage, call, code.hex())
+    if op != 'sample2d':
+        for target in ('amd_rdna3', 'spirv10', 'adreno_a7xx', 'cpu_x64_avx2'):
+            build(call, target, diagnostic='amd_rdna2')
+
+# A tuple starting at v10 writes v12/v13, so the VS must also export PARAM1.
+for call in ('sample2d(env,v6,v4)', 'gather2d(env,v6,v4,3)', 'sample2d_lz(env,v6,v4)'):
+    code = build(call, 'amd_rdna2', 'vertex tex_test', dst='v10,v11,v12,v13')
+    assert struct.pack('<2I', 0xf800021f, 0x13121110) in code, call
+
+invalid = 'invalid statement inside'
+for op in ('gather2d', 'gather2d_lz'):
+    for suffix in ('', ',-1', ',4', ',v2', ',env', ',1,2'):
+        build(f'{op}(env,v6,v4{suffix})', 'shader_ir', diagnostic=invalid)
+for call in ('sample2d_lz(env,v6,v4,0)', 'sample2d_lz(env,v6)',
+             'gather2d(missing,v6,v4,0)', 'gather2d_lz(env,0,v4,2)'):
+    build(call, 'shader_ir', diagnostic=invalid)
+build('sample2d_lz(env,v6,v4)', 'shader_ir', diagnostic=invalid, dst='v8,v9,v11,v12')
+PYEOF
+
 echo "=== 3. Khronos spirv-val --target-env vulkan1.0 & spirv-dis Structural Oracle ==="
 if command -v spirv-val >/dev/null 2>&1; then
     for sh in vis_vs vis_fs gbuf_fs cs_sample cs_atomics; do
@@ -650,7 +720,7 @@ _start:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0
 		let ir_p @ abi.s0, ops_p @ abi.s1, desc_p @ abi.s2, t0 @ abi.s3, code @ abi.s4
-		frame save abi.lr, locals(ir_slot: u8[40], desc_slot: u8[32], ops_slot: u8[256]), align 16
+		frame save abi.lr, locals(ir_slot: u8[40], desc_slot: u8[32], ops_slot: u8[256], upgraded: shir.ShaderIr2, tuple_op: shir.ShaderIrOp2), align 16
 			rt = 0x5a5a
 			addr_stack @ir_p, frame.ir_slot
 			addr_stack @desc_p, frame.desc_slot
@@ -1470,6 +1540,74 @@ _start:
 			movi @a1, 0x007f7e7a
 			if t0 ~= a1 then
 				code = 105
+				goto .fail
+			end
+
+			// Invalid tuples must not consume an op or alias a different texture.
+			t0 = 0
+			mem64[ir_p + shir.ShaderIr.count] = t0
+			a0 = ir_p
+			a1 = 124
+			a2 = 127
+			a3 = 126
+			a4 = 16
+			a5 = 0
+			invoke shir.gather_tex2d
+			if r0 ~= 0 then
+				code = 106
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 124
+			a2 = 127
+			a3 = 126
+			a4 = 15
+			a5 = 4
+			invoke shir.gather_tex2d_lz
+			if r0 ~= 0 then
+				code = 107
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 125
+			a2 = 127
+			a3 = 126
+			a4 = 15
+			invoke shir.sample_tex2d_lz
+			if r0 ~= 0 then
+				code = 108
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 124
+			a2 = 124
+			a3 = 123
+			a4 = 15
+			a5 = 3
+			invoke shir.gather_tex2d_lz
+			if r0 ~= 1 then
+				code = 109
+				goto .fail
+			end
+			t0 = mem64[ops_p]
+			movi @a1, 0x3f7b7c7c7c
+			if t0 ~= a1 then
+				code = 110
+				goto .fail
+			end
+
+			a0 = ir_p
+			addr_stack @a1, frame.upgraded
+			addr_stack @a2, frame.tuple_op
+			a3 = 1
+			invoke shir.upgrade_v1_to_v2
+			if r0 ~= 0 then
+				code = 111
+				goto .fail
+			end
+			t0 = mem64[stack + frame.upgraded + shir.ShaderIr2.count]
+			if t0 ~= 0 then
+				code = 112
 				goto .fail
 			end
 

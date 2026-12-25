@@ -1974,7 +1974,7 @@ parse_decl:
 				goto .pd_body
 			end
 
-			// Check `texture <alias> @ <slot>` (compute, vertex, or fragment stage, slot 0..3)
+			// Check `texture <alias> @ <slot>` (compute, vertex, or fragment stage, slot 0..15)
 			a0 = sv3
 			addr.near @a1, sh_s_texture
 			invoke sys.strcaseeq
@@ -5044,11 +5044,24 @@ parse_decl:
 			if t0 ~= sapphire.TOK_IDENT then
 				goto .pd_line_err
 			end
-			a0 = mem64[r0 + sapphire.TK_TEXT]
-			addr.near @a1, sh_s_sample2d
+			sv3 = mem64[r0 + sapphire.TK_TEXT]
+			addr.near @sv4, sh_tuple_tbl
+			.ts_lookup:
+			a1 = mem64[sv4]
+			if a1 == 0 then
+				goto .pd_line_err
+			end
+			addr.near @a2, sh_tuple_tbl
+			a1 += a2
+			a0 = sv3
 			invoke sys.strcaseeq
 			if r0 == 0 then
-				goto .pd_line_err
+				sv4 += 16
+				goto .ts_lookup
+			end
+			sv4 = mem64[sv4 + 8]
+			if sv4 ~= SH_OP_SAMPLE_TEX2D then
+				mem64[stack + frame.rdna2_only] = sv4
 			end
 			a1 = mem64[pos_p]
 			a1 += 1
@@ -5150,6 +5163,41 @@ parse_decl:
 			a1 = mem64[pos_p]
 			a1 += 1
 			mem64[pos_p] = a1
+			match sv4
+				when shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ then
+					if a1 >=s ntoks then
+						goto .pd_line_err
+					end
+					a0 = toks
+					invoke lexer.tok_ptr
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 ~= sapphire.TOK_COMMA then
+						goto .pd_line_err
+					end
+					a1 = mem64[pos_p]
+					a1 += 1
+					mem64[pos_p] = a1
+					t0 = mem64[stack + frame.sab + SAB_BUF]
+					mem64[stack + frame.seca + SECA_ALIASES] = t0
+					t0 = mem64[stack + frame.sab + SAB_LEN]
+					mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+					addr_stack @a0, frame.seca
+					invoke eval_const
+					if a2 == 0 then
+						goto .pd_line_err
+					end
+					if a1 ~= 0 then
+						goto .pd_line_err
+					end
+					if r0 >u 3 then
+						goto .pd_line_err
+					end
+					r0 <<= 4
+					t0 = mem64[stack + frame.tmp1]
+					t0 |= r0
+					mem64[stack + frame.tmp1] = t0
+					a1 = mem64[pos_p]
+			end
 			if a1 >=s ntoks then
 				goto .pd_line_err
 			end
@@ -5174,7 +5222,7 @@ parse_decl:
 			a2 = pos_p
 			invoke skip_line
 			addr_stack @a0, frame.sob
-			a1 = SH_OP_SAMPLE_TEX2D
+			a1 = sv4
 			a2 = mem64[stack + frame.tmp0]
 			a3 = mem64[stack + frame.tmp2]
 			a4 = mem64[stack + frame.tmp3]
@@ -5344,10 +5392,9 @@ _resolve_scratch_vregs:
 				if opv:32 ~= SH_OP_STORE_U32 then
 					if opv:32 ~= SH_OP_SHARED_BYTES then
 						if opv:32 ~= SH_OP_FS_OUT then
-							if opv:32 == SH_OP_SAMPLE_TEX2D then
-								vv:32 += 3
-							elseif opv:32 == shir.SH_OP_SAMPLE_BINDLESS_2D then
-								vv:32 += 3
+							match opv
+								when SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ then
+									vv:32 += 3
 							end
 							if vv:32 >u maxv:32 then
 								maxv:32 = vv:32
@@ -6741,6 +6788,9 @@ sh_s_buffer:     byte "buffer", 0
 sh_s_uniform:    byte "uniform", 0
 sh_s_texture:    byte "texture", 0
 sh_s_sample2d:   byte "sample2d", 0
+sh_s_sample2d_lz: byte "sample2d_lz", 0
+sh_s_gather2d: byte "gather2d", 0
+sh_s_gather2d_lz: byte "gather2d_lz", 0
 sh_s_let:        byte "let", 0
 sh_s_load32:     byte "load32", 0
 sh_s_store32:    byte "store32", 0
@@ -6905,11 +6955,18 @@ sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module al
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
 sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, cpu_a64_neon)", 0
-sh_m_rdna2_target: byte "Packed dot products and Wave32 subgroup operations require amd_rdna2 or shader_ir", 0
+sh_m_rdna2_target: byte "Packed dot products, Wave32 operations, gathers and explicit LOD-zero samples require amd_rdna2 or shader_ir", 0
 sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8
+sh_tuple_tbl:
+	qword sh_s_sample2d - sh_tuple_tbl, SH_OP_SAMPLE_TEX2D
+	qword sh_s_sample2d_lz - sh_tuple_tbl, shir.SH_OP_SAMPLE_TEX2D_LZ
+	qword sh_s_gather2d - sh_tuple_tbl, shir.SH_OP_GATHER_TEX2D
+	qword sh_s_gather2d_lz - sh_tuple_tbl, shir.SH_OP_GATHER_TEX2D_LZ
+	qword 0
 sh_res_tbl:
+	qword sh_s_sample2d_lz - sh_res_tbl, sh_s_gather2d - sh_res_tbl, sh_s_gather2d_lz - sh_res_tbl
 	qword sh_s_count - sh_res_tbl, sh_s_exclusive_count - sh_res_tbl
 	qword sh_s_add - sh_res_tbl, sh_s_inclusive_add - sh_res_tbl, sh_s_exclusive_add - sh_res_tbl
 	qword sh_s_subgroup_fadd - sh_res_tbl, sh_s_subgroup_inclusive_fadd - sh_res_tbl, sh_s_subgroup_exclusive_fadd - sh_res_tbl
