@@ -430,6 +430,7 @@ function verify_vrs_rates(c: *AmdVaporCap): i32
 
 	// Switch from the opposite rate without CLEAR_STATE, in both draw paths.
 	local mode: u32 = 0
+	local rebind_bytes: u64 = 0
 	while mode < 8 and rc == 0 do
 		local rate = mode & 3
 		if bf.begin(&c.dev, &cmd, &c.ibs[0]) ~= bt.OK then rc = 108; break end
@@ -437,17 +438,34 @@ function verify_vrs_rates(c: *AmdVaporCap): i32
 		for step in 0 ..< 2 do
 			local slot = rate
 			if step == 0 then slot = rate ^ 3 end
+			local before = cmd.cursor
 			if mode < 4 then
 				dr.pipeline = pipes[slot as usize]
+				if step == 1 and mode == 1 then
+					// Leave room for the bind but not the final draw packet.
+					local capacity = cmd.ib_cap
+					cmd.ib_cap = before + rebind_bytes - 4
+					local failed = bf.draw(&cmd, &dr)
+					cmd.ib_cap = capacity
+					if failed ~= bt.ERR_OVERFLOW or cmd.cursor ~= before then rc = 123; break end
+				end
 				rc = bf.draw(&cmd, &dr)
+				if step == 1 and mode == 0 then rebind_bytes = cmd.cursor - before end
 			else
 				indirect.pipeline = pipes[slot as usize]
+				if step == 1 and mode == 4 then
+					indirect.count_va = indirect.args_va + 1
+					local failed = bf.draw_indirect(&cmd, &indirect)
+					indirect.count_va = 0
+					if failed ~= bt.ERR_INVALID or cmd.cursor ~= before then rc = 124; break end
+				end
 				rc = bf.draw_indirect(&cmd, &indirect)
 			end
 			if rc ~= bt.OK then rc = 110; break end
 		end
 		if bf.end_pass(&cmd) ~= bt.OK then rc = 111; break end
 		if rc ~= 0 then break end
+		if mode == 4 and bf.draw_indirect(&cmd, &indirect) ~= bt.ERR_INVALID then rc = 125; break end
 		if bf.finish(&cmd) ~= bt.OK then rc = 112; break end
 		if bf.submit(&c.dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.OK then rc = 113; break end
 		if bf.wait(&c.dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then rc = 114; break end
@@ -471,6 +489,118 @@ function verify_vrs_rates(c: *AmdVaporCap): i32
 			y += 1
 		end
 		mode += 1
+	end
+
+	local fi: u32 = 0
+	while fi < created do
+		bf.free_pipeline(&c.dev, h_u64(&pipes[fi as usize]))
+		fi += 1
+	end
+	return rc
+end
+
+// Verifies live RGBA color write masks (NO_RED/GREEN/BLUE/ALPHA/COLOR) against a nonzero clear
+// destination (including alpha) and mid-pass NO_COLOR -> full reset without CLEAR_STATE.
+function verify_color_mask(c: *AmdVaporCap): i32
+	local caps: bt.Caps
+	if bf.caps(&c.dev, &caps) ~= bt.OK then return 130 end
+	if (caps.flags & bt.CAP_COLOR_MASK) == 0 then return 131 end
+
+	local gd: bt.GfxDesc = {
+		vs          = c.sh.vs_prog,
+		fs          = c.sh.fs_prog_a,
+		color_count = 1,
+		depth_fmt   = bt.FMT_NONE,
+		vb_stride   = 32,
+		..0
+	}
+	gd.color_fmt[0] = bt.FMT_RGBA8
+
+	local pipes: [6]bt.Handle
+	local flags: [6]u32
+	flags[0] = 0
+	flags[1] = bt.GFX_FLAG_NO_RED
+	flags[2] = bt.GFX_FLAG_NO_GREEN
+	flags[3] = bt.GFX_FLAG_NO_BLUE
+	flags[4] = bt.GFX_FLAG_NO_ALPHA
+	flags[5] = bt.GFX_FLAG_NO_COLOR
+
+	local wmasks: [6]u32
+	wmasks[0] = 0xffffffff
+	wmasks[1] = 0xffffff00
+	wmasks[2] = 0xffff00ff
+	wmasks[3] = 0xff00ffff
+	wmasks[4] = 0x00ffffff
+	wmasks[5] = 0x00000000
+
+	local created: u32 = 0
+	local rc: i32 = 0
+	while created < 6 do
+		gd.flags = flags[created as usize]
+		if bf.new_gfx(&c.dev, &gd, &pipes[created as usize]) ~= bt.OK then
+			rc = 132 + (created as i32)
+			break
+		end
+		created += 1
+	end
+
+	local bg: u32 = 0x44332211
+	local pass: bt.Pass = { color_count = 1, ..0 }
+	pass.color[0].tex = c.rt_tex.handle
+	pass.color[0].load = bt.LOAD_CLEAR
+	pass.color[0].clear_r = (17.0 as f32) / (255.0 as f32)
+	pass.color[0].clear_g = (34.0 as f32) / (255.0 as f32)
+	pass.color[0].clear_b = (51.0 as f32) / (255.0 as f32)
+	pass.color[0].clear_a = (68.0 as f32) / (255.0 as f32)
+
+	local dr: bt.Draw = { vb_va = c.vb_buf.gpu_va, count = 3, vb_stride = 32, ..0 }
+	local px = c.rt_tex.cpu_va as *const u32
+	local center: usize = 128 * 256 + 128
+	local src: u32 = 0
+	local cmd: bt.Cmd
+	local fence: bt.Fence
+
+	// Steps 0..5: full, NO_RED, NO_GREEN, NO_BLUE, NO_ALPHA, NO_COLOR; step 6: mid-pass NO_COLOR -> full reset.
+	local step: u32 = 0
+	while step < 7 and rc == 0 do
+		if bf.begin(&c.dev, &cmd, &c.ibs[0]) ~= bt.OK then rc = 138; break end
+		if bf.begin_pass(&cmd, &pass) ~= bt.OK then rc = 139; break end
+		if step < 6 then
+			dr.pipeline = pipes[step as usize]
+			if bf.draw(&cmd, &dr) ~= bt.OK then rc = 140 end
+		else
+			dr.pipeline = pipes[5]
+			if bf.draw(&cmd, &dr) ~= bt.OK then
+				rc = 140
+			else
+				dr.pipeline = pipes[0]
+				if bf.draw(&cmd, &dr) ~= bt.OK then rc = 140 end
+			end
+		end
+		if bf.end_pass(&cmd) ~= bt.OK then rc = 141; break end
+		if rc ~= 0 then break end
+		if bf.finish(&cmd) ~= bt.OK then rc = 142; break end
+		if bf.submit(&c.dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.OK then rc = 143; break end
+		if bf.wait(&c.dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then rc = 144; break end
+
+		if px[0] ~= bg then rc = 145; break end
+		local got = px[center]
+		if step == 0 then
+			src = got
+			if ((src ^ bg) & 0x000000ff) == 0 or ((src ^ bg) & 0x0000ff00) == 0 or ((src ^ bg) & 0x00ff0000) == 0 or ((src ^ bg) & 0xff000000) == 0 then
+				rc = 146
+				break
+			end
+		else
+			local wm: u32 = 0xffffffff
+			if step < 6 then wm = wmasks[step as usize] end
+			local expected = (src & wm) | (bg & ~wm)
+			if got ~= expected then
+				rc = 147 + (step as i32)
+				break
+			end
+		end
+		step += 1
 	end
 
 	local fi: u32 = 0
@@ -636,6 +766,9 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 
 	local vrs_rc = verify_vrs_rates(c)
 	if vrs_rc ~= 0 then return vrs_rc end
+
+	local mask_rc = verify_color_mask(c)
+	if mask_rc ~= 0 then return mask_rc end
 
 	// ---- Storm 1a: Hostile slab & texture dimension / format rejection (MUST fail pre-ioctl!) ----
 	local dsl: bt.Slab
@@ -1533,6 +1666,12 @@ emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 assert bt.GfxFlags.VRS_2X1 == bt.GFX_FLAG_VRS_2X1
 assert bt.GfxFlags.VRS_1X2 == bt.GFX_FLAG_VRS_1X2
 assert bt.GfxFlags.VRS_2X2 == bt.GFX_FLAG_VRS_2X2
+assert bt.CapFlags.COLOR_MASK == bt.CAP_COLOR_MASK
+assert bt.GfxFlags.NO_RED == bt.GFX_FLAG_NO_RED
+assert bt.GfxFlags.NO_GREEN == bt.GFX_FLAG_NO_GREEN
+assert bt.GfxFlags.NO_BLUE == bt.GFX_FLAG_NO_BLUE
+assert bt.GfxFlags.NO_ALPHA == bt.GFX_FLAG_NO_ALPHA
+assert bt.GfxFlags.NO_COLOR == bt.GFX_FLAG_NO_COLOR
 
 print_hex_kv:
 	do

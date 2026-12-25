@@ -196,12 +196,21 @@ DEPTH_WRITE_OFF  = 2
 
 // Fixed-rate variable-rate shading. VRS_2X1 coarsens along x, VRS_1X2 along y, and
 // VRS_2X2 is both bits, so any coarse request tests against VRS_2X2.
+// Per-attachment write suppression occupies one 4-bit slot per color attachment:
+// NO_RED/NO_GREEN/NO_BLUE/NO_ALPHA (and their union NO_COLOR) describe attachment 0,
+// and MRT i uses the same mask shifted left by 4*i (bits 8+4i .. 11+4i). Bits 4..7 stay
+// reserved and are never part of any mask.
 enum GfxFlags
 	DEPTH_NO_WRITE = 1
 	ALPHA_KILL = 2
 	VRS_2X1 = 4
 	VRS_1X2 = 8
 	VRS_2X2 = 12
+	NO_RED = 256
+	NO_GREEN = 512
+	NO_BLUE = 1024
+	NO_ALPHA = 2048
+	NO_COLOR = 3840
 end
 
 GFX_FLAG_DEPTH_NO_WRITE = 1
@@ -209,6 +218,12 @@ GFX_FLAG_ALPHA_KILL     = 2
 GFX_FLAG_VRS_2X1        = 4
 GFX_FLAG_VRS_1X2        = 8
 GFX_FLAG_VRS_2X2        = 12
+GFX_FLAG_NO_RED         = 256
+GFX_FLAG_NO_GREEN       = 512
+GFX_FLAG_NO_BLUE        = 1024
+GFX_FLAG_NO_ALPHA       = 2048
+GFX_FLAG_NO_COLOR       = 3840
+GFX_COLOR_MASK_BITS = GFX_FLAG_NO_COLOR * 0x1111
 
 enum Topology
 	TRIANGLES = 0
@@ -431,6 +446,7 @@ enum CapFlags
 	INDEXED = 32768
 	INDEX_U8 = 65536
 	VRS = 131072
+	COLOR_MASK = 262144
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -446,6 +462,7 @@ CAP_BCN     = 1024
 CAP_ASTC    = 2048
 CAP_HOST_WC = 4096
 CAP_VRS     = 131072
+CAP_COLOR_MASK = 262144
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

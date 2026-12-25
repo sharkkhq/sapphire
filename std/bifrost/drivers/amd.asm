@@ -59,7 +59,8 @@ if_abi linux
 
 	assert (bt.GfxFlags.VRS_2X1 << 10) == agfx.AMD_GFX_DRAW_VRS_2X1
 	assert (bt.GfxFlags.VRS_1X2 << 10) == agfx.AMD_GFX_DRAW_VRS_1X2
-	_PIPELINE_FLAGS = gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_BLEND_ADDITIVE | gt.GPU_PASS_DEPTH_NO_WRITE | gt.GPU_PASS_PS_MULTI_BUF | gt.GPU_PASS_REVZ | gt.GPU_PASS_KILL_ENABLE | agfx.AMD_GFX_DRAW_BLEND_ALPHA | agfx.AMD_GFX_DRAW_VRS_2X2
+	assert (bt.GFX_COLOR_MASK_BITS << 8) == agfx.AMD_GFX_DRAW_COLOR_BITS
+	_PIPELINE_FLAGS = agfx.AMD_GFX_DRAW_COLOR_BITS | gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_BLEND_ADDITIVE | gt.GPU_PASS_DEPTH_NO_WRITE | gt.GPU_PASS_PS_MULTI_BUF | gt.GPU_PASS_REVZ | gt.GPU_PASS_KILL_ENABLE | agfx.AMD_GFX_DRAW_BLEND_ALPHA | agfx.AMD_GFX_DRAW_VRS_2X2
 	SHADER_SLAB_BYTES = 2 * 1024 * 1024
 	SHADER_CODE_CEIL  = 1536 * 1024 // Lower 1.5 MiB for shader binaries; top 512 KiB is push-constant ring
 	PUSH_RING_OFF     = 1536 * 1024
@@ -1465,6 +1466,10 @@ if_abi linux
 					addr_stack @a0, frame.s
 					movi @a1, ag3d.CB_TARGET_MASK
 					a2:32 = mem32[stack + frame.cb_mask]
+					t0:32 = mem32[ap + AmdPipe.pass_flags]
+					t0:32 >>= agfx.AMD_GFX_DRAW_COLOR_SHIFT
+					t0:32 ^= 0xffff
+					a2:32 &= t0:32
 					invoke apm4.emit_set_context_reg1
 					if r0 == 0 then
 						r0 = bt.Status.OVERFLOW
@@ -3660,6 +3665,10 @@ if_abi linux
 				t1:32 &= bt.GfxFlags.VRS_2X2
 				t1:32 <<= 10
 				t0:32 |= t1:32
+				t1:32 = mem32[desc + bt.GfxDesc.flags]
+				t1:32 &= bt.GFX_COLOR_MASK_BITS
+				t1:32 <<= 8
+				t0:32 |= t1:32
 				mem32[ap + AmdPipe.pass_flags] = t0:32
 
 				// Map GfxDesc.depth_cmp -> GFX10 DB_DEPTH_CONTROL.ZFUNC (FRAG_*)
@@ -4485,12 +4494,11 @@ if_abi linux
 				rp = st
 				rp += AmdState.cur_pass
 
-				t0 = mem64[desc + bt.Draw.pipeline]
-				if t0 ~= 0 then
-					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				a1 = mem64[desc + bt.Draw.pipeline]
+				if a1 == 0 then
+					a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				end
 				a0 := st
-				a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				a2 = bt.ResKind.PIPELINE
 				invoke core.table_get
 				if r0 == 0 then
@@ -4564,10 +4572,8 @@ if_abi linux
 					invoke amd.cmd_bind_vs_vb
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
-					t0 = mem64[desc + bt.Draw.vb_va]
-					mem64[st + AmdState.bound_vb_va] = t0
 					t0:32 = mem32[stack + frame.vb_stride]
 					mem32[st + AmdState.bound_vb_stride] = t0:32
 				end
@@ -4581,7 +4587,7 @@ if_abi linux
 					invoke amd.cmd_bind_fs_tex
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					// Also update SPI_SHADER_USER_DATA_VS_6..7 for direct instanced VS sample2d
 					a0 = mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes]
@@ -4590,7 +4596,7 @@ if_abi linux
 					a3 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes]
 					if a1 >u a3 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					a2 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cpu_va]
 					a2 += a0
@@ -4621,7 +4627,7 @@ if_abi linux
 					invoke amd.cmd_bind_vs_buf
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					t0 = mem64[st + AmdState.vs_buf_va]
 					mem64[st + AmdState.bound_vs_buf_va] = t0
@@ -4652,7 +4658,7 @@ if_abi linux
 				t1:32 = mem32[st + AmdState.color_formats]
 				if t0:32 ~= t1:32 then
 					r0 = bt.Status.INVALID
-					goto .done
+					goto .discard
 				end
 				// Full pipeline/pass state bind via GPU_PASS_STATE_ONLY + GPU_PASS_NO_FLUSH
 				t0 = mem64[ap + AmdPipe.gpipe + gt.GpuPipeline.code_buf + gt.GpuBuffer.gpu_va]
@@ -4705,7 +4711,7 @@ if_abi linux
 				invoke amd.cmd_begin_pass
 				if r0 ~= 0 then
 					r0 = bt.Status.OVERFLOW
-					goto .done
+					goto .discard
 				end
 
 				// Apply depth_cmp, topology, MRT 1..3 regs, and custom scissor (0 bytes on default single-RT!)
@@ -4714,7 +4720,7 @@ if_abi linux
 				a2 := ap
 				invoke _emit_pass_overrides
 				if r0 ~= bt.Status.OK then
-					goto .done
+					goto .discard
 				end
 
 				// Re-apply custom viewport if caller invoked bf.viewport() in this pass
@@ -4726,14 +4732,12 @@ if_abi linux
 					invoke amd.cmd_set_viewport
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 				end
 
 				// Seed pass-scoped state cache from bound GpuRenderPass
 				mem64[st + AmdState.bound_ap] = ap
-				t0 = mem64[desc + bt.Draw.vb_va]
-				mem64[st + AmdState.bound_vb_va] = t0
 				t0:32 = mem32[stack + frame.vb_stride]
 				mem32[st + AmdState.bound_vb_stride] = t0:32
 				t0 = mem64[desc + bt.Draw.tex_table_va]
@@ -4745,7 +4749,7 @@ if_abi linux
 					a3 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes]
 					if a1 >u a3 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					a2 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cpu_va]
 					a2 += a0
@@ -4769,7 +4773,7 @@ if_abi linux
 					invoke amd.cmd_bind_vs_buf
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					t0 = mem64[st + AmdState.vs_buf_va]
 				end
@@ -4783,7 +4787,6 @@ if_abi linux
 					mem32[st + AmdState.bound_idx_type] = t0:32
 				end
 				t0 = 1
-				mem32[st + AmdState.pass_started] = t0:32
 				mem32[st + AmdState.bound_instances] = t0:32
 				t0 = 0
 				mem64[stack + frame.vs_u] = t0
@@ -4803,7 +4806,7 @@ if_abi linux
 					a3 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes]
 					if a1 >u a3 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					a2 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cpu_va]
 					a2 += a0
@@ -4834,12 +4837,26 @@ if_abi linux
 				invoke amd.cmd_draw_fast
 				if r0 ~= 0 then
 					r0 = bt.Status.OVERFLOW
-					goto .done
+					goto .discard
 				end
+				t0 = mem64[desc + bt.Draw.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
+				t0 = mem64[desc + bt.Draw.vb_va]
+				mem64[st + AmdState.bound_vb_va] = t0
+				t0 = 1
+				mem32[st + AmdState.pass_started] = t0:32
 				a0 := cmd
 				addr_stack @a1, frame.cb
 				invoke _cb_store
 				r0 = bt.Status.OK
+				goto .done
+				.discard:
+				// Cached register changes belong to uncommitted packets. Force a full bind on retry.
+				t0 = 0
+				mem64[st + AmdState.bound_ap] = t0
+				mem32[st + AmdState.bound_idx_type] = t0:32
 				.done:
 			end
 			ret
@@ -4861,6 +4878,11 @@ if_abi linux
 				end
 				cmd := a0
 				desc := a1
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.IN_PASS then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
 				t0:32 = mem32[desc + bt.IndirectDraw.idx_type]
@@ -4901,12 +4923,11 @@ if_abi linux
 				rp = st
 				rp += AmdState.cur_pass
 
-				t0 = mem64[desc + bt.IndirectDraw.pipeline]
-				if t0 ~= 0 then
-					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				a1 = mem64[desc + bt.IndirectDraw.pipeline]
+				if a1 == 0 then
+					a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				end
 				a0 := st
-				a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				a2 = bt.ResKind.PIPELINE
 				invoke core.table_get
 				if r0 == 0 then
@@ -4970,10 +4991,8 @@ if_abi linux
 						invoke amd.cmd_bind_vs_vb
 						if r0 ~= 0 then
 							r0 = bt.Status.OVERFLOW
-							goto .done
+							goto .discard
 						end
-						t0 = mem64[stack + frame.eff_vb]
-						mem64[st + AmdState.bound_vb_va] = t0
 						t0:32 = mem32[stack + frame.eff_stride]
 						mem32[st + AmdState.bound_vb_stride] = t0:32
 					end
@@ -4987,7 +5006,7 @@ if_abi linux
 						invoke amd.cmd_bind_fs_tex
 						if r0 ~= 0 then
 							r0 = bt.Status.OVERFLOW
-							goto .done
+							goto .discard
 						end
 						t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
 						mem64[st + AmdState.bound_tex_va] = t0
@@ -4999,13 +5018,13 @@ if_abi linux
 				t0:32 = mem32[ap + AmdPipe.kind]
 				if t0:32 ~= PIPE_GFX then
 					r0 = bt.Status.INVALID
-					goto .done
+					goto .discard
 				end
 				t0:32 = mem32[ap + AmdPipe.color_formats]
 				t1:32 = mem32[st + AmdState.color_formats]
 				if t0:32 ~= t1:32 then
 					r0 = bt.Status.INVALID
-					goto .done
+					goto .discard
 				end
 				t0 = mem64[ap + AmdPipe.gpipe + gt.GpuPipeline.code_buf + gt.GpuBuffer.gpu_va]
 				mem64[rp + gt.GpuRenderPass.vs_gpu_va] = t0
@@ -5052,14 +5071,14 @@ if_abi linux
 				invoke amd.cmd_begin_pass
 				if r0 ~= 0 then
 					r0 = bt.Status.OVERFLOW
-					goto .done
+					goto .discard
 				end
 				addr_stack @a0, frame.cb
 				a1 := st
 				a2 := ap
 				invoke _emit_pass_overrides
 				if r0 ~= bt.Status.OK then
-					goto .done
+					goto .discard
 				end
 				t0:32 = mem32[st + AmdState.has_custom_vp]
 				if t0:32 ~= 0 then
@@ -5069,12 +5088,10 @@ if_abi linux
 					invoke amd.cmd_set_viewport
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 				end
 				mem64[st + AmdState.bound_ap] = ap
-				t0 = mem64[stack + frame.eff_vb]
-				mem64[st + AmdState.bound_vb_va] = t0
 				t0:32 = mem32[stack + frame.eff_stride]
 				mem32[st + AmdState.bound_vb_stride] = t0:32
 				t0 = mem64[desc + bt.IndirectDraw.tex_table_va]
@@ -5087,7 +5104,7 @@ if_abi linux
 					invoke amd.cmd_bind_vs_buf
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					t0 = mem64[st + AmdState.vs_buf_va]
 				end
@@ -5101,7 +5118,6 @@ if_abi linux
 					mem32[st + AmdState.bound_idx_type] = t0:32
 				end
 				t0 = 1
-				mem32[st + AmdState.pass_started] = t0:32
 				mem32[st + AmdState.bound_instances] = t0:32
 
 				.ind_ready:
@@ -5113,7 +5129,7 @@ if_abi linux
 					invoke amd.cmd_bind_index_buf
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 				end
 
@@ -5140,18 +5156,18 @@ if_abi linux
 					t1 &= 3
 					if t1 ~= 0 then
 						r0 = bt.Status.INVALID
-						goto .done
+						goto .discard
 					end
 					t1 = mem64[desc + bt.IndirectDraw.args_va]
 					if t1 == 0 then
 						r0 = bt.Status.INVALID
-						goto .done
+						goto .discard
 					end
 					r0 := t1
 					r0 &= 3
 					if r0 ~= 0 then
 						r0 = bt.Status.INVALID
-						goto .done
+						goto .discard
 					end
 					// Worst case: 8 dw (optional VS_4..5 + VS_8..9) + 4 dw (SET_BASE) + 10 dw (MULTI) = 22 dw (88 B)
 					a0 = mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes]
@@ -5160,7 +5176,7 @@ if_abi linux
 					a3 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cap_bytes]
 					if a1 >u a3 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					a2 = mem64[stack + frame.cb + gt.GpuCmdBuf.ib_cpu_va]
 					a2 += a0
@@ -5255,7 +5271,7 @@ if_abi linux
 					invoke amd.cmd_draw_indirect
 					if r0 ~= 0 then
 						r0 = bt.Status.OVERFLOW
-						goto .done
+						goto .discard
 					end
 					t0:32 = mem32[stack + frame.cur_i]
 					t0:32 += 1
@@ -5272,10 +5288,24 @@ if_abi linux
 				t0 = 0
 				mem64[st + AmdState.bound_tex_va] = t0
 				mem32[st + AmdState.bound_instances] = t0:32
+				t0 = mem64[desc + bt.IndirectDraw.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
+				t0 = mem64[stack + frame.eff_vb]
+				mem64[st + AmdState.bound_vb_va] = t0
+				t0 = 1
+				mem32[st + AmdState.pass_started] = t0:32
 				a0 := cmd
 				addr_stack @a1, frame.cb
 				invoke _cb_store
 				r0 = bt.Status.OK
+				goto .done
+				.discard:
+				// Cached register changes belong to uncommitted packets. Force a full bind on retry.
+				t0 = 0
+				mem64[st + AmdState.bound_ap] = t0
+				mem32[st + AmdState.bound_idx_type] = t0:32
 				.done:
 			end
 			ret

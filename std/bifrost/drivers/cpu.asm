@@ -2612,7 +2612,8 @@ contract cpu_aot_cb
 					goto .done
 				end
 				t0:32 = mem32[a1 + bt.GfxDesc.flags]
-				t0:32 &= bt.GfxFlags.VRS_2X2
+				movi @t1:32, bt.GfxFlags.VRS_2X2 | bt.GFX_COLOR_MASK_BITS
+				t0:32 &= t1:32
 				if t0:32 ~= 0 then
 					r0 = bt.Status.UNSUPPORTED
 					goto .done

@@ -847,29 +847,29 @@ contract _hydro_cb_805
 		// @hydro-input kind=asm path=std/abi/window.asm ver=1.0.0 blake3=944a80c34d3f9f6f2aa4e111e6cb0603e8ad993d0d61ebd73b75c49a6a440a8d
 		// @hydro-input kind=asm path=std/atomic.asm ver=1.0.0 blake3=32230b72f648b0296a7d48170198cae5680eb94bb2bbd0ad0035318f22ec920d
 		// @hydro-input kind=asm path=std/bifrost/auto.asm ver=1.0.0 blake3=68b8488d7903b75e2e743fa4c1b9c7b043ea17afc3a0f0ecf40f38cea94c963e
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=ec1ed9624aedba05b1fb15cacf186cf603ca2ed935228c27fabc78595a04a97e
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=a847708bfe081c4cbdd71659506243f0c1fb476c4d00d2c5c01891e66c961a2a
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=91bcf22b95b5d07aae9f87d72cc5aac9fa3495c5f1301d64366e1e59ddb30b85
-		// @hydro-input kind=asm path=std/bifrost/drivers/adreno.asm ver=1.0.0 blake3=dec6d77ae589d36604d3fcf0c86ecfdc7c0c28488b7552ee33416f93aed33308
-		// @hydro-input kind=asm path=std/bifrost/drivers/amd.asm ver=1.0.0 blake3=c8e28cdd69a02e39fc475d68b93ddd7b3bffbd6233c8fb18902c0fc3da98b485
+		// @hydro-input kind=asm path=std/bifrost/drivers/adreno.asm ver=1.0.0 blake3=c7f62d51b0ed6fb9d1dd10fa4ff2878cfa3f7e6d643054525ccd5fa9f34da279
+		// @hydro-input kind=asm path=std/bifrost/drivers/amd.asm ver=1.0.0 blake3=fee156af4fcf19d485414805d95ecc0112d1a0367f01c33baefc7cd88302756f
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
-		// @hydro-input kind=asm path=std/bifrost/drivers/cpu.asm ver=1.0.0 blake3=6b31da3e8bee37c92f15f8f3fe793dad2748689ccc533c951c98a2bf2d1e1d5b
+		// @hydro-input kind=asm path=std/bifrost/drivers/cpu.asm ver=1.0.0 blake3=db4593993f0372fcc23a9a8626818efeabbe1d4a99a28dea52039c89fd4df581
 		// @hydro-input kind=asm path=std/bifrost/drivers/cpu_interp.asm ver=1.0.0 blake3=41a95c6defa216540f859a54bfd00e15eae7005284173681bc940376ead6c669
 		// @hydro-input kind=asm path=std/bifrost/drivers/gpu_ops.asm ver=1.0.0 blake3=23eff5c6834272887bc141c949926e08e2a96cc57414a00807d512a18129d739
-		// @hydro-input kind=asm path=std/bifrost/drivers/intel.asm ver=1.0.0 blake3=0213be8ff4bc06ff89d813e92892b0cd756746bc3b69ed262171209e47a1e159
-		// @hydro-input kind=asm path=std/bifrost/drivers/metal.asm ver=1.0.0 blake3=53122e2cbd859ee3e708e9814de8e1f8edb8e9d842c93b1a3d3e8eb6b15d92db
-		// @hydro-input kind=asm path=std/bifrost/drivers/nvidia.asm ver=1.0.0 blake3=296850651052847e1f45364988b3c306a518b28ad690192f0547be4f7ed57bc9
-		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=169f3455e8340ce15d7741705b2bf7eeef5e91a85f7b8db897b14ae57d31460e
+		// @hydro-input kind=asm path=std/bifrost/drivers/intel.asm ver=1.0.0 blake3=f511f971713d4de00633975ad17172c16e99ee80198ad0ba7ee9431a7d1ce73a
+		// @hydro-input kind=asm path=std/bifrost/drivers/metal.asm ver=1.0.0 blake3=d506947f3a7965e64111cb2eb8d14a0826202cc0736fc2cc4637d8a408c0deee
+		// @hydro-input kind=asm path=std/bifrost/drivers/nvidia.asm ver=1.0.0 blake3=220af47990303c3edc311f8a2ba14a7351c95e90b40ede425ea90d1c5030fa51
+		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=8a493e533d4271d6bd1aec9b01ce47fff80b73febc7b5ea31980106fbfd0f57c
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=e213c9519084b6e25d47c1485365b32773c9b2e6b11dc091f86fd0bb10cfa85a
-		// @hydro-input kind=asm path=std/bifrost/drivers/transport.asm ver=1.0.0 blake3=59bea25978643b80a5569c0cb74d6991358ced9dc8a8e3a043f3a28249d0a8d5
+		// @hydro-input kind=asm path=std/bifrost/drivers/transport.asm ver=1.0.0 blake3=64e3bd31777da7777700f193e0309053016a26a2a3a5b6037d7dd5b8fecf8e03
 		// @hydro-input kind=hydro path=std/bifrost/ergo_setup.hydro ver=1.0.0 blake3=ce11a029388b9c2a6e9ceabe15be3f90d92602c27c8735d9e7d7b838d5701021
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=4baee736ab3a793817dfedfe2e5ce05e49103a01ecbbfbe1587b6b7b1d147f9d
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=c2b06b60f72dedc2746bac286c5ff6b502f444e3968691741ab6fa8541c9764a
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=541dec3a2fa6c86681f844b47e58a83dd5a0a7d294a43eb3563eedfc8081a6d0
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=dcebaf293f65a71c6e9f7da73c0ced7a0373c615f830de020fc85beec68c58a8
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=365a7eaf525378fb876418f5c953171fabf560a3801b17fa5588c75002ba92fe
 		// @hydro-input kind=asm path=std/gpu/amd/cmd.asm ver=1.0.0 blake3=3485dc803710f520bc7dfab9c35c6751942ceb25e5f23cc824fad823176f27d4
 		// @hydro-input kind=asm path=std/gpu/amd/cmd_gfx.asm ver=1.0.0 blake3=ac04d833fc2137d89c4543867c69a992e550d6e5b672cd93bca550059bb5a984
 		// @hydro-input kind=asm path=std/gpu/amd/compute.asm ver=1.0.0 blake3=36ae5c4169eb2a8549868b1b3769c7f3a87fff10212a0b4b9b73ab8aa2ca293c
-		// @hydro-input kind=asm path=std/gpu/amd/gfx.asm ver=1.0.0 blake3=d095c47698e5bafce38c8dca922cbcbfcda1b9806c52b39547fb2ca39d2930d7
+		// @hydro-input kind=asm path=std/gpu/amd/gfx.asm ver=1.0.0 blake3=4008adfd4d17b366a7f5f76fb149dfcfb2c9a4e3fd9a0bf009785fb4b2eb9f82
 		// @hydro-input kind=asm path=std/gpu/amd/gfx10_3d_regs.asm ver=1.0.0 blake3=bfe39e804b144ae38259f64ed99e65f3ad0e7a1798686c18f7555ac589008355
 		// @hydro-input kind=asm path=std/gpu/amd/gfx10_regs.asm ver=1.0.0 blake3=6edd277a9eccab7e953d777263f288ea9e372210e7e09de38136650ffed69266
 		// @hydro-input kind=asm path=std/gpu/amd/pm4.asm ver=1.0.0 blake3=2f2d3fc61a95b63d0b5a4b81393454ddadb2fd067504014f54ccbcb10abcf372

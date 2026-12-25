@@ -1671,7 +1671,7 @@ new_gfx:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3
-		let t0 @ abi.t0, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
@@ -1686,7 +1686,8 @@ new_gfx:
 				goto .done
 			end
 			t0:32 = mem32[a1 + bt.GfxDesc.flags]
-			t0:32 &= bt.GfxFlags.VRS_2X2
+			movi @t1:32, bt.GfxFlags.VRS_2X2 | bt.GFX_COLOR_MASK_BITS
+			t0:32 &= t1:32
 			if t0:32 ~= 0 then
 				r0 = bt.Status.UNSUPPORTED
 				goto .done

@@ -17,7 +17,7 @@
 //                CB_COLOR0_INFO / SPI_SHADER_COL_FORMAT / CB_TARGET_MASK / CB_SHADER_MASK /
 //                SX_PS_DOWNCONVERT / SX_BLEND_OPT_EPSILON / blend gating straight from color_formats.
 //   PS export  : 32_R for R32_UINT, 32_ABGR for R32F/RGBA32F, FP16_ABGR otherwise.
-//                CB_TARGET_MASK selects the channels stored by the attachment.
+//                CB_TARGET_MASK excludes channels suppressed by draw_flags; CB_SHADER_MASK does not.
 //   Constraints: linear 2D, single-sample, one mip level, no DCC/CMASK/FMASK metadata (pm4_verify
 //                rejects those bits); (pitch_bytes >> log2(bpp)) <= 16384 bounds the row (R8 rows are
 //                byte-granular, so widths round up to 256 pixels); AMD_GFX_DRAW_CLEAR_COLOR is a CP-DMA
@@ -102,6 +102,10 @@ AMD_GFX_DRAW_VRS_2X1 = 4096
 AMD_GFX_DRAW_VRS_1X2 = 8192
 AMD_GFX_DRAW_VRS_2X2 = AMD_GFX_DRAW_VRS_2X1 | AMD_GFX_DRAW_VRS_1X2
 AMD_GFX_DRAW_NO_VRS_REG = 16384 // Other generations lack the GFX10.3 override register.
+
+// One RGBA suppression nibble per attachment. Zero preserves all format channels.
+AMD_GFX_DRAW_COLOR_SHIFT = 16
+AMD_GFX_DRAW_COLOR_BITS = 0xffff << AMD_GFX_DRAW_COLOR_SHIFT
 
 // GFX10.3 final combiner (not in the generated register subset).
 _DB_VRS_OVERRIDE_CNTL = 0x28064
@@ -1652,6 +1656,10 @@ if_abi linux
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
 					addr.near @t1, color_fmt_chan
 					a2:32 = mem32[t1 + t0 * 4]
+					t0:32 = mem32[desc + AmdGfxDrawDesc.draw_flags]
+					t0:32 >>= AMD_GFX_DRAW_COLOR_SHIFT
+					t0:32 ^= 15
+					a2:32 &= t0:32
 					a0 := st
 					movi @a1:32, ag3d.CB_TARGET_MASK
 					invoke apm4.emit_set_context_reg1
