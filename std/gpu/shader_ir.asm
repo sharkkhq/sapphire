@@ -415,7 +415,7 @@ else
 		stack_net 0
 	end
 
-	if_abi win64
+	if_abi win64_x64
 	else
 
 		// hydro: function prov_push(sink: *ShaderProvSink, byte_off: u32, byte_len: u32, ir_op_idx: u32, flags: u32)
@@ -721,7 +721,7 @@ else
 
 	region text, align=4
 
-	if_abi win64
+	if_abi win64_x64
 	else
 
 		// init(arg0=ir, arg1=ops_buf, arg2=cap, arg3=local_x, arg4=local_y, arg5=local_z) -> ret0=1 ok / 0 invalid
