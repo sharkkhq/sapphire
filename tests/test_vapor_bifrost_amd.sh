@@ -395,7 +395,10 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		local div_umax: u32 = 0
 		local div_umax_inc: u32 = 0
 		local div_umax_exc: u32 = 0
-		// One signed output per wave: sign-bit errors cannot cancel in the pixel hash.
+		// Select one integer or float extremum per wave so sign-bit errors cannot cancel.
+		local floating = (green & 8) ~= 0
+		local all_nan = (green & 16) ~= 0
+		local has_number = false
 		local selection = (red >> 3) & 7
 		local sparse = (green & 4) ~= 0
 		local stop: u32 = 32
@@ -419,8 +422,11 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 			if lu == 17 then sv = 0x80000001 as i32 end
 			if lu == 25 then sv = 0x7ffffffe end
 			if lu < stop and (not sparse or (lu & 3) == 1) then
-				if sv < smallest then smallest = sv end
-				if sv > largest then largest = sv end
+				if not floating or (not all_nan and lu > 1) then
+					has_number = true
+					if sv < smallest then smallest = sv end
+					if sv > largest then largest = sv end
+				end
 			end
 			local fv_u: u32 = (lu << 1) + ((((lx ^ ly) >> 3) & 3) << 1)
 			local fv: f32 = ((fv_u as f32) - (31.0 as f32)) * (0.125 as f32)
@@ -478,7 +484,17 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 			expected = ((expected + div_umax) ^ (div_umax_inc * 43)) + (div_umax_exc * 47)
 		end
 		if not sparse or (red & 3) == 1 then
-			if selection < 4 then expected = expected ^ (smallest as u32) else expected = expected ^ (largest as u32) end
+			local extreme = smallest
+			if selection >= 4 then extreme = largest end
+			local bits = extreme as u32
+			if floating then
+				// Conversion is monotone: reduce as integers before rounding to f32.
+				bits = f32_bits(extreme as f32)
+				if not has_number then
+					if selection < 4 then bits = 0x7f800000 else bits = 0xff800000 end
+				end
+			end
+			expected = expected ^ bits
 		end
 		if pixels[i] ~= expected then return 6 end
 	end
@@ -1292,12 +1308,32 @@ shader compute xor_cs, local=(8, 8, 1)
 	end
 	v9 = 1
 	if u32 v10 == v9 then
-		v8 = subgroup_smin(v16)
-		v9 = subgroup_inclusive_smin(v16)
-		v10 = subgroup_exclusive_smin(v16)
-		v11 = subgroup_smax(v16)
-		v12 = subgroup_inclusive_smax(v16)
-		v16 = subgroup_exclusive_smax(v16)
+		v8 = gy & 8
+		v9 = 0
+		if u32 v8 == v9 then
+			v8 = subgroup_smin(v16)
+			v9 = subgroup_inclusive_smin(v16)
+			v10 = subgroup_exclusive_smin(v16)
+			v11 = subgroup_smax(v16)
+			v12 = subgroup_inclusive_smax(v16)
+			v16 = subgroup_exclusive_smax(v16)
+		else
+			v16 = s32_to_f32(v16)
+			v8 = 2
+			if u32 v14 < v8 then
+				v16 = 0x7fc01234
+			end
+			v8 = gy & 16
+			if u32 v8 ~= v9 then
+				v16 = 0x7fc01234
+			end
+			v8 = subgroup_fmin(v16)
+			v9 = subgroup_inclusive_fmin(v16)
+			v10 = subgroup_exclusive_fmin(v16)
+			v11 = subgroup_fmax(v16)
+			v12 = subgroup_inclusive_fmax(v16)
+			v16 = subgroup_exclusive_fmax(v16)
+		end
 		v13 = gx >> 3
 		v13 = v13 & 7
 		v14 = 1
