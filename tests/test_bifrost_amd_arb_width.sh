@@ -12,6 +12,7 @@
 #      - Verifies padding columns (850,0), (850,525), (850,1049), (895,1049) remain strictly at clear value
 #      - Verifies D32F depth rejection on 850x1050 + MRT1 R32U at 850x1050
 #      - Verifies 37x29 RGBA8 (<64 width) and 850x1050 RGBA16F (8 Bpp, pitch=6912)
+#      - Verifies CAP_INDEPENDENT_BLEND, exact independent MRT0..3 blending (OPAQUE/ALPHA/PREMUL/ADDITIVE), and pipeline switches (blended -> opaque -> blended)
 #      - Verifies 0 amdgpu kernel errors via journalctl -k
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
@@ -448,6 +449,31 @@ shader fragment arb_fs_mrt
 	end_shader
 end
 
+// Four identical RGBA outputs (1.0, 0.0, 0.0, 0.2) for exact independent blending checks.
+shader fragment arb_fs_blend
+	mrt 0, rgba
+	mrt 1, rgba
+	mrt 2, rgba
+	mrt 3, rgba
+	v0 = 1.0
+	v1 = 0.0
+	v2 = 0.0
+	v3 = 0.2
+	v4 = 1.0
+	v5 = 0.0
+	v6 = 0.0
+	v7 = 0.2
+	v8 = 1.0
+	v9 = 0.0
+	v10 = 0.0
+	v11 = 0.2
+	v12 = 1.0
+	v13 = 0.0
+	v14 = 0.0
+	v15 = 0.2
+	end_shader
+end
+
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
 
@@ -511,7 +537,7 @@ _start:
 		let err @ abi.s0, p0 @ abi.s1, p1 @ abi.s2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dev: bt.Device, dd: bt.DeviceDesc, slab: bt.Slab, ib: bt.Buffer, vb: bt.Buffer, rt_col: bt.Texture, rt_mrt1: bt.Texture, rt_mrt2: bt.Texture, rt_mrt3: bt.Texture, rt_dep: bt.Texture, rt_sm: bt.Texture, rt_hdr: bt.Texture, tdesc: bt.TextureDesc, gdesc: bt.GfxDesc, pipe_mrt: bt.Handle, pipe_masked: bt.Handle, rect: bt.Rect, pipe_one: bt.Handle, pipe_hdr: bt.Handle, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, fence: bt.Fence, push_val: u32[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dev: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, ib: bt.Buffer, vb: bt.Buffer, rt_col: bt.Texture, rt_mrt1: bt.Texture, rt_mrt2: bt.Texture, rt_mrt3: bt.Texture, rt_dep: bt.Texture, rt_sm: bt.Texture, rt_hdr: bt.Texture, rt_b0: bt.Texture, rt_b1: bt.Texture, rt_b2: bt.Texture, rt_b3: bt.Texture, tdesc: bt.TextureDesc, gdesc: bt.GfxDesc, pipe_mrt: bt.Handle, pipe_masked: bt.Handle, rect: bt.Rect, pipe_one: bt.Handle, pipe_hdr: bt.Handle, pipe_blend: bt.Handle, pipe_blend_opaque: bt.Handle, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, fence: bt.Fence, push_val: u32[4]), align 16
 			err = 0
 
 			// Open live AMD device with VALIDATE_PM4 | REQUIRE_GFX | REQUIRE_MRT
@@ -533,6 +559,20 @@ _start:
 			invoke bfa.open
 			if r0 ~= bt.Status.OK then
 				err = 10
+				goto .fail
+			end
+
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.caps
+			invoke bf.caps
+			if r0 ~= bt.Status.OK then
+				err = 80
+				goto .fail
+			end
+			t0:32 = mem32[stack + frame.caps + bt.Caps.flags]
+			t0:32 &= bt.CAP_INDEPENDENT_BLEND
+			if t0:32 == 0 then
+				err = 81
 				goto .fail
 			end
 
@@ -613,6 +653,19 @@ _start:
 				goto .fail
 			end
 
+			// Secondary blending on R32U MRT1 must be rejected as UNSUPPORTED.
+			movi @t0, bt.BLEND_ADDITIVE << bt.GFX_BLEND1_SHIFT
+			mem32[stack + frame.gdesc + bt.GfxDesc.flags] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.gdesc
+			addr_stack @a2, frame.pipe_blend
+			invoke bf.new_gfx
+			t0 = bt.Status.UNSUPPORTED
+			if r0 ~= t0 then
+				err = 82
+				goto .fail
+			end
+
 			// 2) pipe_one: single RGBA8, no depth
 			addr_stack @a0, frame.gdesc
 			movi @a1, bt.GfxDesc.SIZE
@@ -651,6 +704,48 @@ _start:
 			invoke bf.new_gfx
 			if r0 ~= bt.Status.OK then
 				err = 15
+				goto .fail
+			end
+
+			// 4) pipe_blend_opaque & pipe_blend: four RGBA8 MRTs with independent secondary blending
+			addr_stack @a0, frame.gdesc
+			movi @a1, bt.GfxDesc.SIZE
+			invoke core._zero
+			addr_stack @a0, frame.gdesc + bt.GfxDesc.vs
+			addr.near @a1, k_vs
+			movi @a2, k_vs_end - k_vs
+			a3 = shir.SH_STAGE_VERTEX
+			invoke _init_ir_prog
+			addr_stack @a0, frame.gdesc + bt.GfxDesc.fs
+			addr.near @a1, k_fs_blend
+			movi @a2, k_fs_blend_end - k_fs_blend
+			a3 = shir.SH_STAGE_FRAGMENT
+			invoke _init_ir_prog
+			t0 = 32
+			mem32[stack + frame.gdesc + bt.GfxDesc.vb_stride] = t0:32
+			t0 = 4
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_count] = t0:32
+			t0 = bt.Format.RGBA8
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt + 0] = t0:32
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt + 4] = t0:32
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt + 8] = t0:32
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt + 12] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.gdesc
+			addr_stack @a2, frame.pipe_blend_opaque
+			invoke bf.new_gfx
+			if r0 ~= bt.Status.OK then
+				err = 83
+				goto .fail
+			end
+			movi @t0, (bt.BLEND_ALPHA << bt.GFX_BLEND1_SHIFT) | (bt.BLEND_PREMUL << bt.GFX_BLEND2_SHIFT) | (bt.BLEND_ADDITIVE << bt.GFX_BLEND3_SHIFT)
+			mem32[stack + frame.gdesc + bt.GfxDesc.flags] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.gdesc
+			addr_stack @a2, frame.pipe_blend
+			invoke bf.new_gfx
+			if r0 ~= bt.Status.OK then
+				err = 84
 				goto .fail
 			end
 
@@ -762,6 +857,48 @@ _start:
 			movi @t1:32, P_HDR
 			if t0:32 ~= t1:32 then
 				err = 26
+				goto .fail
+			end
+
+			// ---- CASE D: four 37x29 RGBA8 MRTs for independent secondary blending & pipeline switches ----
+			t0 = W_SM
+			mem32[stack + frame.tdesc + bt.TextureDesc.width] = t0:32
+			t0 = H_SM
+			mem32[stack + frame.tdesc + bt.TextureDesc.height] = t0:32
+			t0 = bt.Format.RGBA8
+			mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
+			t0 = bt.Mem.READBACK
+			mem32[stack + frame.tdesc + bt.TextureDesc.mem] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_b0
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 85
+				goto .fail
+			end
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_b1
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 86
+				goto .fail
+			end
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_b2
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 87
+				goto .fail
+			end
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_b3
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 88
 				goto .fail
 			end
 
@@ -1010,6 +1147,115 @@ _start:
 				goto .fail
 			end
 
+			// Pass D: four 37x29 RGBA8 MRTs cleared to (0, 0, 1, 0) = 0x00FF0000
+			// Draw 1 (pipe_blend) at (0..1, 0), Draw 2 (pipe_blend_opaque) at (1, 0), Draw 3 (pipe_blend) at (2, 0).
+			addr_stack @a0, frame.pass
+			movi @a1, bt.Pass.SIZE
+			invoke core._zero
+			t0 = 4
+			mem32[stack + frame.pass + bt.Pass.color_count] = t0:32
+			t0 = mem64[stack + frame.rt_b0 + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + 0 + bt.Attach.tex] = t0
+			t0 = mem64[stack + frame.rt_b1 + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.tex] = t0
+			t0 = mem64[stack + frame.rt_b2 + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + 64 + bt.Attach.tex] = t0
+			t0 = mem64[stack + frame.rt_b3 + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + 96 + bt.Attach.tex] = t0
+			t0 = bt.Load.CLEAR
+			mem32[stack + frame.pass + bt.Pass.color + 0 + bt.Attach.load] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.load] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + 64 + bt.Attach.load] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + 96 + bt.Attach.load] = t0:32
+			movi @t0:32, 0x3f800000
+			mem32[stack + frame.pass + bt.Pass.color + 0 + bt.Attach.clear_b] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.clear_b] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + 64 + bt.Attach.clear_b] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + 96 + bt.Attach.clear_b] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			if r0 ~= bt.Status.OK then
+				err = 89
+				goto .fail
+			end
+			addr_stack @a0, frame.dr
+			movi @a1, bt.Draw.SIZE
+			invoke core._zero
+			t0 = mem64[stack + frame.pipe_blend]
+			mem64[stack + frame.dr + bt.Draw.pipeline] = t0
+			t0 = mem64[stack + frame.vb + bt.Buffer.gpu_va]
+			mem64[stack + frame.dr + bt.Draw.vb_va] = t0
+			t0 = 32
+			mem32[stack + frame.dr + bt.Draw.vb_stride] = t0:32
+			t0 = 3
+			mem32[stack + frame.dr + bt.Draw.count] = t0:32
+			t0 = 0
+			mem64[stack + frame.rect + bt.Rect.x] = t0
+			t0 = 2
+			mem32[stack + frame.rect + bt.Rect.w] = t0:32
+			t0 = 1
+			mem32[stack + frame.rect + bt.Rect.h] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.rect
+			invoke bf.scissor
+			if r0 ~= bt.Status.OK then
+				err = 90
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			if r0 ~= bt.Status.OK then
+				err = 91
+				goto .fail
+			end
+			// Pipeline switch: blended -> all-opaque at (1, 0) must reset CB_BLEND1..3 and SX_MRT1..3_BLEND_OPT.
+			t0 = 1
+			mem32[stack + frame.rect + bt.Rect.x] = t0:32
+			mem32[stack + frame.rect + bt.Rect.w] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.rect
+			invoke bf.scissor
+			if r0 ~= bt.Status.OK then
+				err = 92
+				goto .fail
+			end
+			t0 = mem64[stack + frame.pipe_blend_opaque]
+			mem64[stack + frame.dr + bt.Draw.pipeline] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			if r0 ~= bt.Status.OK then
+				err = 93
+				goto .fail
+			end
+			// Pipeline switch: all-opaque -> blended at (2, 0) over fresh clear.
+			t0 = 2
+			mem32[stack + frame.rect + bt.Rect.x] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.rect
+			invoke bf.scissor
+			if r0 ~= bt.Status.OK then
+				err = 94
+				goto .fail
+			end
+			t0 = mem64[stack + frame.pipe_blend]
+			mem64[stack + frame.dr + bt.Draw.pipeline] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			if r0 ~= bt.Status.OK then
+				err = 95
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			if r0 ~= bt.Status.OK then
+				err = 96
+				goto .fail
+			end
+
 			addr_stack @a0, frame.cmd
 			invoke bf.finish
 			if r0 ~= bt.Status.OK then
@@ -1180,6 +1426,90 @@ _start:
 				goto .fail
 			end
 
+			// ---- Verify Case D: independent secondary blending & pipeline switches ----
+			// dst=(0,0,1,0)=0x00FF0000, src=(1,0,0,0.2) ->
+			//   OPAQUE=0x330000FF, ALPHA=0x33CC0033, PREMUL=0x33CC00FF, ADDITIVE=0x33FF00FF
+			p0 = mem64[stack + frame.rt_b0 + bt.Texture.cpu_va]
+			t0:32 = mem32[p0 + 0]
+			movi @t1:32, 0x330000FF
+			if t0:32 ~= t1:32 then
+				err = 97
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 4]
+			if t0:32 ~= t1:32 then
+				err = 101
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 8]
+			if t0:32 ~= t1:32 then
+				err = 105
+				goto .fail
+			end
+
+			p0 = mem64[stack + frame.rt_b1 + bt.Texture.cpu_va]
+			t0:32 = mem32[p0 + 0]
+			movi @t1:32, 0x33CC0033
+			if t0:32 ~= t1:32 then
+				err = 98
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 8]
+			if t0:32 ~= t1:32 then
+				err = 106
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 4]
+			movi @t1:32, 0x330000FF
+			if t0:32 ~= t1:32 then
+				err = 102
+				goto .fail
+			end
+
+			p0 = mem64[stack + frame.rt_b2 + bt.Texture.cpu_va]
+			t0:32 = mem32[p0 + 0]
+			movi @t1:32, 0x33CC00FF
+			if t0:32 ~= t1:32 then
+				err = 99
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 8]
+			if t0:32 ~= t1:32 then
+				err = 107
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 4]
+			movi @t1:32, 0x330000FF
+			if t0:32 ~= t1:32 then
+				err = 103
+				goto .fail
+			end
+
+			p0 = mem64[stack + frame.rt_b3 + bt.Texture.cpu_va]
+			t0:32 = mem32[p0 + 0]
+			movi @t1:32, 0x33FF00FF
+			if t0:32 ~= t1:32 then
+				err = 100
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 8]
+			if t0:32 ~= t1:32 then
+				err = 108
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 4]
+			movi @t1:32, 0x330000FF
+			if t0:32 ~= t1:32 then
+				err = 104
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 12]
+			movi @t1:32, 0x00FF0000
+			if t0:32 ~= t1:32 then
+				err = 109
+				goto .fail
+			end
+
 			addr_stack @a0, frame.dev
 			invoke bf.close
 
@@ -1212,6 +1542,10 @@ align 16
 k_fs_mrt:
 	emit arb_fs_mrt as shader_ir
 k_fs_mrt_end:
+align 16
+k_fs_blend:
+	emit arb_fs_blend as shader_ir
+k_fs_blend_end:
 
 align 16
 emit smem.text
@@ -1247,4 +1581,4 @@ if command -v journalctl >/dev/null 2>&1; then
 		exit 1
 	fi
 fi
-echo "PASS [2]: Live AMD RDNA 2/3 850x1050 (four masked MRTs + D32F), 37x29 & 850x1050 RGBA16F exact pixels + 0 kernel errors!"
+echo "PASS [2]: Live AMD RDNA 2/3 850x1050 (four masked MRTs + D32F), 37x29, 850x1050 RGBA16F & independent secondary blending exact pixels + 0 kernel errors!"

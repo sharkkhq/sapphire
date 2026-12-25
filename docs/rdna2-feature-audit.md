@@ -46,7 +46,7 @@ The middle column is the baseline on **both** devices. The last column describes
 | Rasterization | 16 viewports, 8 multiview views, non-solid fill, wide lines, depth clamp, clip/cull distances, conservative rasterization | Triangles, strips, lines, points, culling, winding, scissor and one viewport. Missing those extended states, viewport arrays, layered/multiview output and conservative mode. |
 | Variable rate shading | Pipeline, primitive and attachment rates; maximum fragment 2x2, attachment texel 8x8 | [Fixed pipeline rates](../std/gpu/amd/gfx.asm) at 1x1, 2x1, 1x2 and 2x2 on GFX10.3 (`CAP_VRS`). No rate image, per-primitive output or configurable combiners. |
 | Multisampling | Color/depth sample counts 1/2/4/8, sample shading and programmable sample locations | Single-sample attachments. No multisample layout, coverage masks, sample-frequency shading, alpha-to-coverage or native resolves. FXAA and a four-tap shader are not MSAA. Check formats individually. |
-| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). MRT0 has blend presets (opaque, alpha, premultiplied or additive); MRT1-3 have blending disabled. Missing slots 4-7, per-target blend equations, separate factors, dual source and logic ops. Raising `max_mrts` alone would break the contract. |
+| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). All four independently select opaque, alpha, premultiplied or additive blending (`CAP_INDEPENDENT_BLEND`) on blendable formats. Missing slots 4-7, per-target blend equations, separate factors, dual source and logic ops. Raising `max_mrts` alone would break the contract. |
 | Depth/stencil | D16, D32F, combined depth/stencil, depth bounds | D32F, comparison, write control and bias. Missing stencil planes, front/back stencil ops/masks, depth bounds, additional formats and depth mip chains. |
 | Image views | 16,384 maximum 2D dimension, 8,192 array layers, cubes/cube arrays and volumes | AMD validates 2D dimensions and rejects `TextureDesc.depth > 1` before allocation. CPU supports volumes. No complete native volume, cube, array, layer or mip-view path. Multi-mip color attachments are [rejected](../std/bifrost/drivers/amd.asm#L3664). |
 | Sampling | 16x anisotropy, gather, comparison, border and mirror addressing, LOD controls | 2D sampling, bindless tables, min/mag/mip selection, repeat, clamp, mirrored repeat, transparent-black border and up to 16x anisotropy. Missing general comparison samplers, gather and explicit sampler LOD range/bias. Manual shadow taps are not hardware comparison filtering. |
@@ -236,6 +236,23 @@ Final series: median / nearest-rank p95 of 24 run means in ms/frame, three frame
 | 610M | 720p mailbox | 2x2 | 0.314 / 0.317 | 0.314 / 0.318 | 0.314 / 0.318 | 0.176 / 0.220 |
 
 Partial masks did not improve offscreen throughput. On the 6700 XT mailbox path, RGB and red-only writes were slower than RGBA in every paired round in both series. Synchronous 720p device-memory medians at 1x1 were 0.3995 / 0.4095 / 0.4105 / 0.398 ms respectively, so the mailbox penalty did not generalize to all 720p targets. Use masks for preservation, not as a bandwidth shortcut.
+
+## Independent blending on four targets
+
+`tests/test_bifrost_amd_arb_width.sh` verified exact RGBA8 pixels through mixed → opaque → mixed pipeline switches on both devices. `GfxDesc.flags` bits 24–29 select MRT1–3 without enlarging the pipeline or adding PM4 packets. Sapphire asserts the preset table order. The actual descriptor is dynamic: `tests/test_vapor_bifrost_amd.sh` checks invalid presets, absent slots and integer targets before shader allocation. Defogger can inspect the emitted `CB_BLENDn_CONTROL` and `SX_MRTn_BLEND_OPT` writes, not recover rejected descriptors from a command stream.
+
+Run `bash tests/bench_bifrost_amd_mrt.sh --run --power low --memory readback --warmup 15 --iterations 100 --rounds 24` and repeat with `high` and `mapped-gpu` (`GPU | UPLOAD`). Each batch records, clears, draws one full-screen triangle and waits for each frame, including PM4 validation. One 850×1050 BGRA8 primary stays opaque; three RGBA8 secondaries use opaque, mixed (alpha, premultiplied, additive), or all additive. D32F is enabled. Readback checks all channels at the origin, center and last pixel after timing. All six orders ran four times per configuration, 28,800 timed frames total. Values are median / nearest-rank p95 of **batch means**, ms/frame, not GPU-only timings or individual frame tails.
+
+| GPU | Color memory request | Opaque | Mixed | Additive |
+| --- | --- | ---: | ---: | ---: |
+| 6700 XT | Readback | 1.554 / 1.607 | 1.741 / 1.792 | 1.745 / 1.794 |
+| 6700 XT | Mapped GPU | 0.470 / 0.476 | 0.524 / 0.549 | 0.523 / 0.551 |
+| 610M | Readback | 1.475 / 1.480 | 3.150 / 3.163 | 3.152 / 3.171 |
+| 610M | Mapped GPU | 1.476 / 1.480 | 3.317 / 3.324 | 3.319 / 3.327 |
+
+The 6700 XT took about one third as long with mapped GPU targets as with readback targets. The 610M did not benefit from that change. On both, mixed and additive medians were within 1% of each other. These results do not isolate the cost of individual blend equations.
+
+Separate lifecycle follow-up in `std/bifrost/drivers/amd.asm`: pipeline slots and shader storage use monotonic allocation. Exercise repeated create/free and late allocation failures with VAPOR before introducing reuse; Sapphire's layout checks cannot prove runtime reclamation, and Defogger would need host allocation traces rather than PM4 alone.
 
 ## Reproducing the evidence
 
