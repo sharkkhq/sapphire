@@ -139,7 +139,7 @@ elif cmd == "verify-manifest":
             k, v = line.split(" = ", 1)
             cur[k.strip()] = v.strip().strip('"')
 
-    assert std_ver == "1.0.0", f"unexpected stdlib_version {std_ver}"
+    assert std_ver == "1.1.0", f"unexpected stdlib_version {std_ver}"
     assert len(mods) >= 190, f"expected >= 190 std modules, got {len(mods)}"
     paths = [m["path"] for m in mods]
     assert paths == sorted(paths), "modules not canonically sorted"
@@ -166,7 +166,7 @@ elif cmd == "verify-manifest":
     assert magic == b"KIDX", f"bad kidx magic {magic}"
     assert ver == 1, f"bad kidx ver {ver}"
     assert cnt == len(mods), f"kidx count {cnt} != {len(mods)}"
-    assert (smaj, smin, spat, spre) == (1, 0, 0, 0)
+    assert (smaj, smin, spat, spre) == (1, 1, 0, 0)
     assert kidx_merkle == expected_merkle, "kidx merkle mismatch"
     rec_off = 56
     pool_off = 56 + cnt * 48
@@ -187,7 +187,7 @@ echo "--- 1. Root version.toml & sapphire/hydro version [--toml] ---"
 python3 tools/version.py
 KY_VERSION=$(awk -F'"' '/^sapphire = / {print $2}' version.toml)
 HY_VERSION=$(awk -F'"' '/^hydro = / {print $2}' version.toml)
-grep -q '^stdlib = "1.0.0"$' version.toml
+grep -q '^stdlib = "1.1.0"$' version.toml
 
 KY_B3_EXP="$(python3 "$TMP/verify_b3.py" hash-file "$SAPPHIRE")"
 HY_B3_EXP="$(python3 "$TMP/verify_b3.py" hash-file "$HYDRO")"
@@ -208,7 +208,7 @@ assert 'targets: ' + ', '.join(expected) in text.splitlines()
 assert 'targets = ' + json.dumps(expected) in toml.splitlines()
 assert json.loads(subprocess.check_output([sap, 'version', '--json']))['targets'] == expected
 PY
-grep -q '^stdlib_version = "1.0.0"$' <<< "$KY_VER_TOML"
+grep -q '^stdlib_version = "1.1.0"$' <<< "$KY_VER_TOML"
 grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$' <<< "$KY_VER_TOML"
 echo "  PASS: sapphire version & --toml verified (binary_blake3=${KY_B3_EXP:0:16}...)"
 
@@ -220,7 +220,7 @@ grep -Fxq "hydro_version = \"$HY_VERSION\"" <<< "$HY_VER_TOML"
 grep -q '^commit = ' <<< "$HY_VER_TOML"
 grep -q "^binary_blake3 = \"$HY_B3_EXP\"$" <<< "$HY_VER_TOML"
 grep -q '^targets = \["portable", "aapcs64", "sysv_x64", "darwin_a64", "darwin_x64", "win64_x64", "win64_a64"\]$' <<< "$HY_VER_TOML"
-grep -q '^stdlib_version = "1.0.0"$' <<< "$HY_VER_TOML"
+grep -q '^stdlib_version = "1.1.0"$' <<< "$HY_VER_TOML"
 grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$' <<< "$HY_VER_TOML"
 echo "  PASS: hydro version & --toml verified (binary_blake3=${HY_B3_EXP:0:16}...)"
 
