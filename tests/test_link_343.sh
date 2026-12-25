@@ -5,9 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
-TMP_BASE="/tmp/opencode"
-mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
-TMP="$(mktemp -d "$TMP_BASE/sapphire_link_343.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/sapphire_link_343.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 PASS=0
 pass() { echo "  [PASS] $*"; PASS=$((PASS + 1)); }
@@ -17,7 +15,7 @@ fail() { echo "  [FAIL] $*" >&2; exit 1; }
 hex_of() { od -An -tx1 -v "$1" | tr -d ' \n'; }
 count_hex() { printf '%s' "$1" | grep -o "$2" | wc -l; }
 
-echo "=== 1. Reproduced crc32c reproducer: emit crc.text before link crc.hash ==="
+echo "=== 1. Emit crc.text before linking crc.hash ==="
 D1="$TMP/crc"; mkdir -p "$D1"
 cat > "$D1/manual.asm" <<'ASM'
 import "std/hash/crc32c.asm" as crc
@@ -109,8 +107,9 @@ end
 ASM
 cat > "$D3/parent.asm" <<'ASM'
 import "nest.asm" as n
+region empty
+end
 region text
-	emit n.text
 parent_fn:
 	do
 		let a0 @ abi.arg0, r0 @ abi.ret0
@@ -119,6 +118,8 @@ parent_fn:
 		end
 		ret
 	end
+	emit n.text
+	emit empty
 end
 ASM
 cat > "$D3/main.asm" <<'ASM'
@@ -133,6 +134,7 @@ for tgt in sysv_x64 aapcs64; do
 	(cd "$D3" && "$SAPPHIRE" build --target "$tgt" --prune main.asm -o "out_${tgt}_p.bin" --link-report "repp_${tgt}.txt")
 	for rep in "$D3/rep_${tgt}.txt" "$D3/repp_${tgt}.txt"; do
 		grep -Eq 'region q\.text .* status=explicit' "$rep" || fail "$tgt: nested parent q.text not explicit"
+		grep -Eq 'region q\.empty .* status=explicit' "$rep" || fail "$tgt: trailing empty edge missing"
 		grep -Eq 'region n\.text .* status=explicit' "$rep" || fail "$tgt: nested child n.text not explicit"
 		grep -Fq "region n.rodata owner=n" "$rep" || fail "$tgt: nested child rodata dependency missing"
 		grep -Fq "region sh.rodata owner=sh" "$rep" || fail "$tgt: nested shared rodata dependency missing"
@@ -267,6 +269,7 @@ link app.app_fn as image
 emit image.text
 ASM
 (cd "$D6" && "$SAPPHIRE" build --target sysv_x64 main.asm -o out.bin --link-report rep.txt)
+[ "$(hex_of "$D6/out.bin")" = ee42 ] || fail "unrelated manual layout changed"
 grep -Fq "region app.text owner=app" "$D6/rep.txt" || fail "planned region missing in unrelated-layout test"
 if grep -q "region un\." "$D6/rep.txt"; then fail "unrelated manual region leaked into link report"; fi
 if grep -q "region crc\." "$D6/rep.txt"; then fail "zero-byte import leaked into link report"; fi
