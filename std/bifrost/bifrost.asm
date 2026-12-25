@@ -316,41 +316,37 @@ alias TexMipUpload = bt.TexMipUpload
 alias DARWIN_CTX_MAGIC = bt.DARWIN_CTX_MAGIC
 alias DarwinCtx = bt.DarwinCtx
 
-// Plain .asm enums are not modeled by Hydro's interop scanner; guard enum re-exports so
-// single-import Hydro facades skip them while Sapphire & Sapphire-assembled .hydro see them.
-BF_REEXPORT_ENUMS = 1
-if_const BF_REEXPORT_ENUMS
-	alias Status = bt.Status
-	alias Mem = bt.Mem
-	alias Format = bt.Format
-	alias Blend = bt.Blend
-	alias Cull = bt.Cull
-	alias Front = bt.Front
-	alias Compare = bt.Compare
-	alias DepthWrite = bt.DepthWrite
-	alias GfxFlags = bt.GfxFlags
-	alias Topology = bt.Topology
-	alias IndexType = bt.IndexType
-	alias Filter = bt.Filter
-	alias Wrap = bt.Wrap
-	alias Load = bt.Load
-	alias Store = bt.Store
-	alias Queue = bt.Queue
-	alias Stage = bt.Stage
-	alias Barrier = bt.Barrier
-	alias Power = bt.Power
-	alias PresentMode = bt.PresentMode
-	alias BackendKind = bt.BackendKind
-	alias ProgramKind = bt.ProgramKind
-	alias CapFlags = bt.CapFlags
-	alias DeviceFlags = bt.DeviceFlags
-	alias IsaId = bt.IsaId
-	alias SwapchainFlags = bt.SwapchainFlags
-	alias ResKind = bt.ResKind
-	alias CmdState = bt.CmdState
-	alias SwapSlotState = bt.SwapSlotState
-	alias CopyKind = bt.CopyKind
-end
+alias Status = bt.Status
+alias Mem = bt.Mem
+alias Format = bt.Format
+alias Blend = bt.Blend
+alias Cull = bt.Cull
+alias Front = bt.Front
+alias Compare = bt.Compare
+alias StencilOp = bt.StencilOp
+alias DepthWrite = bt.DepthWrite
+alias GfxFlags = bt.GfxFlags
+alias Topology = bt.Topology
+alias IndexType = bt.IndexType
+alias Filter = bt.Filter
+alias Wrap = bt.Wrap
+alias Load = bt.Load
+alias Store = bt.Store
+alias Queue = bt.Queue
+alias Stage = bt.Stage
+alias Barrier = bt.Barrier
+alias Power = bt.Power
+alias PresentMode = bt.PresentMode
+alias BackendKind = bt.BackendKind
+alias ProgramKind = bt.ProgramKind
+alias CapFlags = bt.CapFlags
+alias DeviceFlags = bt.DeviceFlags
+alias IsaId = bt.IsaId
+alias SwapchainFlags = bt.SwapchainFlags
+alias ResKind = bt.ResKind
+alias CmdState = bt.CmdState
+alias SwapSlotState = bt.SwapSlotState
+alias CopyKind = bt.CopyKind
 
 // ---- Zero-Byte Prefix-Free Re-Exports of Core Functions ----
 alias format_info        = core.format_info

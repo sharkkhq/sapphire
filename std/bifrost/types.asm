@@ -945,24 +945,23 @@ STENCIL_ENABLE = 1
 STENCIL_TWO_SIDED = 2
 // Stencil has no automatic comparison: Compare.AUTO's slot means not equal.
 STENCIL_NOTEQUAL = 0
-STENCIL_EQUAL = 5
-STENCIL_ALWAYS = 6
-assert STENCIL_EQUAL == Compare.EQUAL
-assert STENCIL_ALWAYS == Compare.ALWAYS
-STENCIL_KEEP = 0
-STENCIL_ZERO = 1
-STENCIL_REPLACE = 3
-STENCIL_INCR_CLAMP = 5 // advise:ignore enum-opportunity
-STENCIL_DECR_CLAMP = 6
-STENCIL_INVERT = 7
-STENCIL_INCR_WRAP = 8
-STENCIL_DECR_WRAP = 9
+
+enum StencilOp
+	KEEP = 0
+	ZERO = 1
+	REPLACE = 3
+	INCR_CLAMP = 5
+	DECR_CLAMP = 6
+	INVERT = 7
+	INCR_WRAP = 8
+	DECR_WRAP = 9
+end
 
 struct StencilFace, layout=c
 	cmp: u32 // Compare or STENCIL_NOTEQUAL
-	fail_op: u8
-	zpass_op: u8
-	zfail_op: u8
+	fail_op: u8 // StencilOp
+	zpass_op: u8 // StencilOp
+	zfail_op: u8 // StencilOp
 	ref: u8
 	read_mask: u8
 	write_mask: u8

@@ -3458,9 +3458,9 @@ function resolve_node_pipe(self: *Renderer, nd: *const SceneNode, cam: *const Ca
 		return bt.OK
 	end
 	if self.pso_cache ~= nil then
-		local dcmp: u32 = 1 // Compare.LESS
+		local dcmp: u32 = bt.Compare.LESS
 		if cam.reverse_z ~= 0 then
-			dcmp = 4 // Compare.GEQUAL
+			dcmp = bt.Compare.GEQUAL
 		end
 		local dw: u32 = bt.DEPTH_WRITE_OFF
 		if nd.mat.depth_write ~= 0 then

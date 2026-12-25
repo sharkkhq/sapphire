@@ -3922,7 +3922,7 @@ if_abi linux
 				a2 = bt.StencilFace.zfail_op
 				.stencil_op:
 				t0:32 = mem8[a0 + a2]
-				if t0:32 >u bt.STENCIL_DECR_WRAP then
+				if t0:32 >u bt.StencilOp.DECR_WRAP then
 					goto .bad_stencil
 				elseif t0:32 == 2 then
 					goto .bad_stencil

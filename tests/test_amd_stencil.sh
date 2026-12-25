@@ -110,22 +110,22 @@ export function run(path: u64, arena: u64, programs: *const u64, times: *u64): i
 			fragment.code_ptr = programs[4]
 			fragment.code_bytes = programs[5]
 		end
-		local gd: bt.GfxDesc = { vs = vs, fs = fragment, color_count = 1, depth_fmt = bt.FMT_D32F_S8, topology = bt.GFX_FLAG_STENCIL, depth_cmp = bt.STENCIL_ALWAYS, depth_write = bt.DEPTH_WRITE_OFF, vb_stride = 32, ..0 }
+		local gd: bt.GfxDesc = { vs = vs, fs = fragment, color_count = 1, depth_fmt = bt.FMT_D32F_S8, topology = bt.GFX_FLAG_STENCIL, depth_cmp = bt.Compare.ALWAYS, depth_write = bt.DEPTH_WRITE_OFF, vb_stride = 32, ..0 }
 		gd.color_fmt[0] = bt.FMT_RGBA8
-		local face: bt.StencilFace = { cmp = bt.STENCIL_EQUAL, ref = 0x5a, read_mask = 255, ..0 }
+		local face: bt.StencilFace = { cmp = bt.Compare.EQUAL, ref = 0x5a, read_mask = 255, ..0 }
 		local sd: bt.GfxStencilDesc = { base = gd, front = face, stencil_flags = bt.STENCIL_ENABLE, ..0 }
 		local draw: bt.Draw = { vb_va = slab.gpu_va + 65536, count = 6, instances = 1, vb_stride = 32, ..0 }
 		if i == 0 or i == 3 or i == 5 then
 			sd.base.flags = bt.GFX_FLAG_NO_COLOR
-			sd.front.cmp = bt.STENCIL_ALWAYS
+			sd.front.cmp = bt.Compare.ALWAYS
 			sd.front.write_mask = 255
-			sd.front.zpass_op = bt.STENCIL_REPLACE
+			sd.front.zpass_op = bt.StencilOp.REPLACE
 			draw.vb_va = draw.vb_va + 192
-			if i == 3 then sd.front.zpass_op = bt.STENCIL_INCR_CLAMP end
+			if i == 3 then sd.front.zpass_op = bt.StencilOp.INCR_CLAMP end
 			if i == 5 then
 				sd.stencil_flags = bt.STENCIL_ENABLE | bt.STENCIL_TWO_SIDED
 				sd.back = sd.front
-				sd.back.zpass_op = bt.STENCIL_INCR_CLAMP
+				sd.back.zpass_op = bt.StencilOp.INCR_CLAMP
 				draw.count = 12
 			end
 		elseif i == 2 then sd.front.cmp = bt.STENCIL_NOTEQUAL
@@ -134,7 +134,7 @@ export function run(path: u64, arena: u64, programs: *const u64, times: *u64): i
 		if i == 0 then
 			sd.front.fail_op = 255
 			if bf.new_gfx(&dev, &sd.base, &draw.pipeline) ~= bt.ERR_INVALID then return 18 end
-			sd.front.fail_op = bt.STENCIL_KEEP
+			sd.front.fail_op = bt.StencilOp.KEEP
 		end
 		if bf.new_gfx(&dev, &sd.base, &draw.pipeline) ~= bt.OK then return 30 + (n as i32) end
 		draws[i] = draw
