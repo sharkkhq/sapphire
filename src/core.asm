@@ -6284,6 +6284,26 @@ dir_emit:
 				addr.near @a2, _m_emit_addr
 				goto .pem_diag
 			end
+			// Library declarations and link plans use these bits as metadata.
+			// A direct local flat emit still cannot request ELF permissions.
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			if t0 ~= sapphire.FMT_RAW then
+				goto .pem_placement
+			end
+			t0 = mem64[r0 + sapphire.RG_MOD]
+			if t0 ~= 0 then
+				goto .pem_placement
+			end
+			t0 = mem64[s_ctx + PC_CUR_REG]
+			if t0 <s 0 then
+				t0 = mem64[r0 + sapphire.RG_ATTRS]
+				t0 &= sapphire.REG_ATTR_ALLOC | sapphire.REG_ATTR_WRITE | sapphire.REG_ATTR_EXEC
+				if t0 ~= 0 then
+					addr.near @a2, _m_emit_elf
+					goto .pem_diag
+				end
+			end
+			.pem_placement:
 			t0 = mem64[r0 + sapphire.RG_EMITTED]
 			t1 = mem64[r0 + sapphire.RG_PARAM_LEN]
 			if t0 ~= 0 then
@@ -9117,6 +9137,7 @@ _m_cond_eif:    byte "elseif_arch/elseif_const without matching open conditional
 _m_cond_else:   byte "else without matching open conditional", 0
 _m_cond_end:    byte "end without matching open conditional or region", 0
 _m_cond_eof:    byte "unterminated conditional block before EOF", 0
+_m_emit_elf:    byte "region attributes (alloc/write/exec) cannot be represented in flat-binary output", 0
 _m_imp_placed:  byte "placed statement or label is not allowed outside a 'region' in an imported module", 0
 _m_imp_str:     byte "'import' expects a quoted file path", 0
 _m_imp_in_reg:  byte "'import' is not allowed inside a 'region' block", 0

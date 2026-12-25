@@ -5121,19 +5121,6 @@ parse_region_attrs:
 			goto .pra_err_attr
 
 			.pra_elf_bit:
-			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 == sapphire.FMT_RAW then
-				// Imported regions carry section metadata for link plans, not
-				// permissions on the flat output itself.
-				t0 = mem64[stack + frame.mod_idx]
-				if t0 == 0 then
-					a0 = mem64[stack + frame.file]
-					a1 = mem64[stack + frame.attr_ln]
-					addr.near @a2, .m_ra_elf
-					invoke sys.diag_err
-					goto .pra_fail
-				end
-			end
 			t0 = mem64[stack + frame.elf_attrs]
 			t0 |= t1
 			mem64[stack + frame.elf_attrs] = t0
@@ -5413,7 +5400,6 @@ parse_region_attrs:
 .ka_nobits:     byte "nobits", 0
 .ka_allow_simd: byte "allow_simd", 0
 .ka_relro:      byte "relro", 0
-.m_ra_elf:    byte "region attributes (alloc/write/exec) cannot be represented in flat-binary output", 0
 .m_ra_arch:   byte "CPU feature in 'requires=' is not valid for target architecture", 0
 .m_ra_feat:   byte "unknown or invalid CPU feature in 'requires='", 0
 .m_ra_align:  byte "'region' align must be a positive power of two", 0
