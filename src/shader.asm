@@ -3942,7 +3942,7 @@ parse_decl:
 			mem64[stack + frame.tmp1] = t0
 			mem64[stack + frame.tmp2] = t1
 			match t0
-				when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_SHUFFLE then
+				when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_SHUFFLE, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT then
 					t1 = mem64[stack + frame.stage]
 					if t1 ~= shir.SH_STAGE_COMPUTE then
 						goto .pd_line_err
@@ -6794,6 +6794,8 @@ sh_s_fmin:       byte "fmin", 0
 sh_s_fmax:       byte "fmax", 0
 sh_s_ballot: byte "subgroup_ballot", 0
 sh_s_broadcast_first: byte "subgroup_broadcast_first", 0
+sh_s_count: byte "subgroup_count", 0
+sh_s_exclusive_count: byte "subgroup_exclusive_count", 0
 sh_s_shuffle: byte "subgroup_shuffle", 0
 sh_s_dot4_i8:    byte "dot4_i8", 0
 sh_s_dot4_u8:    byte "dot4_u8", 0
@@ -6883,6 +6885,7 @@ sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8
 sh_res_tbl:
+	qword sh_s_count - sh_res_tbl, sh_s_exclusive_count - sh_res_tbl
 	qword sh_s_ballot - sh_res_tbl, sh_s_broadcast_first - sh_res_tbl, sh_s_shuffle - sh_res_tbl
 	qword sh_s_dot4_i8 - sh_res_tbl, sh_s_dot4_u8 - sh_res_tbl
 	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_prim_id - sh_res_tbl
@@ -6904,6 +6907,8 @@ sh_res_tbl:
 
 align 8
 sh_builtin_tbl:
+	qword sh_s_count - sh_builtin_tbl, shir.SH_OP_SUBGROUP_COUNT, 1
+	qword sh_s_exclusive_count - sh_builtin_tbl, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, 1
 	qword sh_s_ballot - sh_builtin_tbl, shir.SH_OP_SUBGROUP_BALLOT, 1
 	qword sh_s_broadcast_first - sh_builtin_tbl, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, 1
 	qword sh_s_shuffle - sh_builtin_tbl, shir.SH_OP_SUBGROUP_SHUFFLE, 2

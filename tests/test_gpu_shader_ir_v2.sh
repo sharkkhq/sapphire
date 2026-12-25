@@ -177,6 +177,19 @@ shader compute waves_bda, local=(17,1,1)
 	v0 = subgroup_ballot(v3)
 	end_shader
 end
+shader compute counts, local=(17,1,1)
+	buffer input @ 0
+	v39 = load32 input[v0]
+	v38 = subgroup_count(v39)
+	v39 = subgroup_exclusive_count(v39)
+	end_shader
+end
+shader compute counts_bda, local=(17,1,1)
+	v3 = load32_bda v6, v7, 0
+	v0 = subgroup_exclusive_count(v3)
+	v3 = subgroup_count(v3)
+	end_shader
+end
 shader compute shuffle, local=(17,1,1)
 	buffer input @ 0
 	v39 = load32 input[v0]
@@ -191,7 +204,7 @@ shader compute shuffle_bda, local=(17,1,1)
 	end_shader
 end
 EOF
-for op in subgroup_ballot subgroup_broadcast_first subgroup_shuffle; do
+for op in subgroup_ballot subgroup_broadcast_first subgroup_shuffle subgroup_count subgroup_exclusive_count; do
     args=v1
     if [[ $op == subgroup_shuffle ]]; then args='v1, v2'; fi
     for stage in vertex fragment 'compute bad, local=(1,1,1)'; do
@@ -210,7 +223,7 @@ for op in subgroup_ballot subgroup_broadcast_first subgroup_shuffle; do
         grep -q "$diagnostic" "$TMP/wave.err"
     done
 done
-for sh in dots dots_bda waves waves_bda shuffle shuffle_bda; do
+for sh in dots dots_bda waves waves_bda shuffle shuffle_bda counts counts_bda; do
     for tgt in shader_ir amd_rdna2 amd_rdna3 spirv10 cpu_x64_avx2; do
         printf 'import "%s/dots.asm" as m\nemit m.%s as %s\n' "$TMP" "$sh" "$tgt" > "$TMP/dots_emit.asm"
         if [[ $tgt != shader_ir && $tgt != amd_rdna2 ]]; then
@@ -235,6 +248,15 @@ ir = (root / 'waves_shader_ir_sysv_x64.bin').read_bytes()
 assert list(struct.iter_unpack('<4BI', ir))[1:3] == [(94, 38, 39, 0, 0), (95, 38, 38, 0, 0)]
 ir = (root / 'shuffle_shader_ir_sysv_x64.bin').read_bytes()
 assert struct.unpack_from('<4BI', ir, 8) == (96, 39, 39, 0, 0)
+for name, ops, compare, first, second in (
+    ('counts', [(97, 38, 39, 0, 0), (98, 39, 39, 0, 0)], 0x7d8a5680, 0xd764002a, 0xd765002b),
+    ('counts_bda', [(98, 0, 3, 0, 0), (97, 3, 3, 0, 0)], 0x7d8a0880, 0xd7650005, 0xd7640004),
+):
+    ir = (root / f'{name}_shader_ir_sysv_x64.bin').read_bytes()
+    assert list(struct.iter_unpack('<4BI', ir))[1:3] == ops, name
+    code = (root / f'{name}_amd_rdna2_sysv_x64.bin').read_bytes()
+    # gfx1030: cmp_ne_u32(0, predicate) then bcnt/mbcnt_lo(VCC_LO, 0).
+    assert struct.pack('<6I', compare, first, 0x0201006a, compare, second, 0x0201006a) in code, name
 ir = (root / 'dots_shader_ir_sysv_x64.bin').read_bytes()
 assert list(struct.iter_unpack('<4BI', ir))[1:3] == [(92, 0, 1, 2, 39), (93, 39, 1, 2, 39)]
 code = (root / 'dots_amd_rdna2_sysv_x64.bin').read_bytes()
@@ -318,6 +340,17 @@ for name in ('waves', 'waves_bda'):
         assert 'v_mov_b32_e32 v42, vcc_lo' in wave and 'v_readfirstlane_b32 vcc_lo, v42' in wave, wave
     else:
         assert 'v_cmp_ne_u32_e32 vcc_lo, 0, v4' in wave and 'v_mov_b32_e32 v5, vcc_lo' in wave, wave
+for name, src, counts in (
+    ('counts', 'v43', ('v_bcnt_u32_b32 v42', 'v_mbcnt_lo_u32_b32 v43')),
+    ('counts_bda', 'v4', ('v_mbcnt_lo_u32_b32 v5', 'v_bcnt_u32_b32 v4')),
+):
+    wave = disasm('gfx1030', os.path.join(tmp, name + '_amd_rdna2_sysv_x64.bin'))
+    # Compare under EXEC before each count, including when dst aliases the predicate.
+    pos = wave.index('vmcnt(0)')
+    for count in counts:
+        pos = wave.index(f'v_cmp_ne_u32_e32 vcc_lo, 0, {src}', pos)
+        pos = wave.index(f'{count}, vcc_lo, 0', pos)
+    assert 'exec_lo' not in wave, wave
 for name in ('shuffle', 'shuffle_bda'):
     wave = disasm('gfx1030', os.path.join(tmp, name + '_amd_rdna2_sysv_x64.bin'))
     shift = wave.index('v_lshlrev_b32')
@@ -840,6 +873,35 @@ _start:
 			movi @a1, 0x7f7e7f60
 			if t0 ~= a1 then
 				code = 45
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 126
+			a2 = 127
+			invoke shir.subgroup_count
+			if r0 ~= 1 then
+				code = 46
+				goto .fail
+			end
+			t0 = mem64[ops_p + 4 * shir.ShaderIrOp.SIZE]
+			movi @a1, 0x007f7e61
+			if t0 ~= a1 then
+				code = 47
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 127
+			a2 = 127
+			invoke shir.subgroup_exclusive_count
+			if r0 ~= 1 then
+				code = 48
+				goto .fail
+			end
+			t0 = mem64[ops_p + 5 * shir.ShaderIrOp.SIZE]
+			movi @a1, 0x007f7f62
+			if t0 ~= a1 then
+				code = 49
 				goto .fail
 			end
 
