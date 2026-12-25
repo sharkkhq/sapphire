@@ -38,12 +38,18 @@ same image name append roots in declaration order. Root names have the form
   - nested `emit` directives stored in region statements (`STMT_EMIT_REG`).
 - Planning is target-aware: only statements active under the selected
   `if_arch` / `if_abi` / `if_gpu` / `if_const` branches are scanned.
+- Manual placement is separated from traversal: a reachable region placed
+  before the plan (`emit <module>.<region>`) is not placed again, but its
+  pre-emit statements remain part of link traversal, including nested `emit`
+  chains. Its private dependencies are still discovered and classified exactly
+  as if the region had been planned; ambiguous dependencies remain diagnostics.
 - Diamond dependencies are deduplicated by region: a shared region is emitted
   once, and the repeated reference count is reported as `dedup=<n>`.
 - `emit <image>.<section>` emits each planned region of that class in
   deterministic first-discovery order. Re-emitting the same section is
-  idempotent; regions already emitted manually are skipped and marked
-  `explicit` in the report.
+  idempotent; regions already emitted manually are skipped, marked `explicit`
+  in the report with their owner and inclusion path, and still traversed for
+  their outgoing dependencies.
 - `--prune` keeps its existing semantics: link roots are seeded as GC roots
   alongside root/startup chunks, exported symbols, parameterized startup
   regions (#252), and address-region bases.
@@ -106,4 +112,6 @@ path where applicable:
 - Startup regions (`std/host_exe.asm`, `header_wx`, `start_main`) may be emitted
   manually alongside a linked image; they remain live with `--prune` (#252).
 - Manual placement before the first `emit image.<section>` takes precedence and
-  is skipped by the planner.
+  is skipped by the planner, while its dependencies still join the plan (for
+  example `emit crc.text` before `link crc.hash as image` still plans and emits
+  `crc.rodata`). Unrelated manual layout and zero-byte imports remain untouched.

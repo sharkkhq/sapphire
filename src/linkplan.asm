@@ -28,6 +28,12 @@ contract finish_image
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
+contract capture_emitted
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract find_plan
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -208,6 +214,111 @@ contract write_link_report
 	stack_max 384
 	stack_net 0
 end
+
+align 4
+// capture_emitted(arg0=rid) -> 1 ok / 0 invalid
+// Snapshot a region's statements before manual/plan emission consumes them so link
+// traversal still discovers dependencies of reachable already-placed explicit regions
+// (including nested emit chains).
+capture_emitted:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let rid @ abi.s0, reg @ abi.s1, idx @ abi.s2, len @ abi.s3, copy @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, dst: u64, bytes: u64, stmtp: u64, child: u64), align 16
+			rid = a0
+			if rid <s 0 then
+				r0 = 0
+				goto .ce_ret
+			end
+			t0 = mem64[state + sapphire.ST_REG_LEN]
+			if rid >=s t0 then
+				r0 = 0
+				goto .ce_ret
+			end
+			a0 = rid
+			invoke core.reg_ptr
+			reg = r0
+			len = mem64[reg + sapphire.RG_STMT_LEN]
+			if len == 0 then
+				r0 = 1
+				goto .ce_ret
+			end
+			t0 = mem64[reg + sapphire.RG_LINK_STMTS]
+			if t0 ~= 0 then
+				r0 = 1
+				goto .ce_ret
+			end
+			a0 = len
+			t0 = sapphire.SN_SIZE
+			a0 *= t0
+			invoke sys.alloc
+			copy = r0
+			t0 = mem64[reg + sapphire.RG_STMTS]
+			mem64[stack + frame.src] = t0
+			mem64[stack + frame.dst] = copy
+			t0 = len
+			t1 = sapphire.SN_SIZE
+			t0 *= t1
+			mem64[stack + frame.bytes] = t0
+			.ce_copy:
+			t0 = mem64[stack + frame.bytes]
+			if t0 == 0 then
+				goto .ce_copied
+			end
+			t1 = mem64[stack + frame.src]
+			a0 = mem64[t1]
+			t1 = mem64[stack + frame.dst]
+			mem64[t1] = a0
+			t0 = mem64[stack + frame.src]
+			t0 += 8
+			mem64[stack + frame.src] = t0
+			t0 = mem64[stack + frame.dst]
+			t0 += 8
+			mem64[stack + frame.dst] = t0
+			t0 = mem64[stack + frame.bytes]
+			t0 -= 8
+			mem64[stack + frame.bytes] = t0
+			goto .ce_copy
+			.ce_copied:
+			mem64[reg + sapphire.RG_LINK_STMTS] = copy
+			mem64[reg + sapphire.RG_LINK_STMT_LEN] = len
+			idx = 0
+			.ce_scan:
+			if idx >=s len then
+				goto .ce_done
+			end
+			t0 = sapphire.SN_SIZE
+			t1 = idx
+			t1 *= t0
+			t0 = copy
+			t0 += t1
+			mem64[stack + frame.stmtp] = t0
+			t1:32 = mem32[t0 + sapphire.SN_KIND]
+			if t1 == sapphire.STMT_EMIT_REG then
+				t1 = mem64[t0 + sapphire.SN_ARG1]
+				mem64[stack + frame.child] = t1
+				if t1 >=s 0 then
+					t0 = mem64[state + sapphire.ST_REG_LEN]
+					if t1 <s t0 then
+						a0 = t1
+						invoke core.reg_ptr
+						t0 = mem64[r0 + sapphire.RG_EMITTED]
+						if t0 == 0 then
+							a0 = mem64[stack + frame.child]
+							invoke capture_emitted
+						end
+					end
+				end
+			end
+			idx += 1
+			goto .ce_scan
+			.ce_done:
+			r0 = 1
+			.ce_ret:
+		end
+		ret
+	end
 
 align 4
 begin_image:
@@ -1642,6 +1753,17 @@ process_region:
 			mem64[stack + frame.i] = t0
 			t0 = mem64[reg + sapphire.RG_STMTS]
 			arr = t0
+			// Manually/plan-emitted regions consume RG_STMTS; traverse the pre-emit
+			// snapshot instead so placement never hides reachable dependencies.
+			t0 = mem64[stack + frame.i]
+			if t0 == 0 then
+				t1 = mem64[reg + sapphire.RG_LINK_STMTS]
+				if t1 ~= 0 then
+					arr = t1
+					t1 = mem64[reg + sapphire.RG_LINK_STMT_LEN]
+					mem64[stack + frame.i] = t1
+				end
+			end
 			cnt = 0
 			.pr_loop:
 			t0 = mem64[stack + frame.i]
@@ -2203,6 +2325,8 @@ emit_plan_section:
 				mem64[t0 + sapphire.LI_EXPLICIT] = t1
 				goto .eps_next
 			end
+			a0 = mem64[stack + frame.ridv]
+			invoke capture_emitted
 			a0 = mem64[stack + frame.ridv]
 			invoke core_decl.emit_region_into_current
 			t0 = mem64[stack + frame.itemp]

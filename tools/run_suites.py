@@ -185,6 +185,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-resolve", "bash tests/test_resolve.sh", 1.5),
         Suite("test-local-packages", "bash tests/test_packages_331.sh && bash tests/hydro/test_packages.sh", 1.5),
         Suite("test-link-plan", "bash tests/test_link_329.sh", 1.5),
+        Suite("test-link-manual", "bash tests/test_link_343.sh", 2.0),
         Suite("test-std-archive", "bash tests/test_std_archive.sh", 2.0),
         Suite("test-std-sha512", "bash tests/test_std_sha512.sh", 1.5),
         Suite("test-std-x25519", "bash tests/test_std_x25519.sh", 2.0),

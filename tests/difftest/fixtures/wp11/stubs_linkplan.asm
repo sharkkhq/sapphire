@@ -12,6 +12,13 @@ finish_image:
 	do
 		ret
 	end
+contract capture_emitted
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
 contract find_plan
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -40,6 +47,13 @@ contract emit_plan_section
 	stack_max 0
 	stack_net 0
 end
+capture_emitted:
+	do
+		let r0 @ abi.ret0, t0 @ abi.t0
+		t0 = 1
+		r0 = t0
+		ret
+	end
 find_plan:
 	do
 		let r0 @ abi.ret0
