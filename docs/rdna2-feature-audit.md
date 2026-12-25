@@ -37,7 +37,7 @@ The middle column is the baseline on **both** devices. The last column describes
 
 | Area | Hardware or RADV baseline | Sapphire today and missing work |
 | --- | --- | --- |
-| Dispatch | 1,024 invocations/group, 64 KiB shared memory, subgroup sizes 32 and 64 | Direct and indirect dispatch, shared memory and barriers; caps match 1,024. Wave32 compute supports `subgroup_ballot`, `subgroup_broadcast_first` and indexed `subgroup_shuffle`, plus predicate reduction (`subgroup_count`) and exclusive scan (`subgroup_exclusive_count`). Wrapping `u32` addition supports reduction (`subgroup_add`) and both prefix scans (`subgroup_inclusive_add`, `subgroup_exclusive_add`). `f32` has the corresponding `subgroup_fadd`, `subgroup_inclusive_fadd` and `subgroup_exclusive_fadd`. Unsigned `subgroup_umin` / `subgroup_umax` and signed `subgroup_smin` / `subgroup_smax` support reductions and both prefix scans. No Wave64 selection, floating-point extrema, or clustered operations. |
+| Dispatch | 1,024 invocations/group, 64 KiB shared memory, subgroup sizes 32 and 64 | Direct and indirect dispatch, shared memory and barriers; caps match 1,024. Wave32 compute supports `subgroup_ballot`, `subgroup_broadcast_first` and indexed `subgroup_shuffle`, plus predicate reduction (`subgroup_count`) and exclusive scan (`subgroup_exclusive_count`). Wrapping `u32` addition supports reduction (`subgroup_add`) and both prefix scans (`subgroup_inclusive_add`, `subgroup_exclusive_add`). `f32` has the corresponding `subgroup_fadd`, `subgroup_inclusive_fadd` and `subgroup_exclusive_fadd`. Unsigned `subgroup_umin` / `subgroup_umax` and signed `subgroup_smin` / `subgroup_smax` support reductions and both prefix scans, as do `subgroup_fmin` / `subgroup_fmax` for `f32`. No Wave64 selection or clustered operations. |
 | Arithmetic | FP16/32/64, INT8/16/32/64, accelerated signed and unsigned 8-bit dot products | Native `dot4_i8` and `dot4_u8` packed byte multiply-accumulate in Sapphire shaders and ShaderIR, half packing/conversion and math intrinsics. Missing general typed narrow/wide arithmetic and packed half arithmetic. Do not infer matrix cores from dot support. |
 | Atomics | 64-bit buffer and image atomics, storage image reads/writes | Buffer atomics including u32 add/CAS. No general 64-bit atomic or storage-image binding, layout, load/store and atomic contract. RADV reports **false** for `shaderBufferFloat32AtomicAdd`; an IR operation is not proof of native support. |
 | Draw submission | Indexed, indirect count, conditional rendering, device-generated commands | Indexed u8/u16/u32, instancing, indirect lists and GPU-generated counts. Check `CAP_INDEX_U8` for byte indices. Missing query-driven predication and general GPU-generated state/command sequences. |
@@ -171,6 +171,31 @@ The isolated timing experiment used the unsigned experiment's inputs, 8x8 groups
 Native won every isolated paired median. A separate 8x2 test (16 active lanes per workgroup) also matched the scalar model for every operation and chain length on both GPUs.
 
 When all six results are needed **from the same input**, avoid six redundant scans: with a known active pattern, shuffle the last and preceding active lanes of each native inclusive scan, substituting the identity at the first lane. A separate mixed VAPOR shader repeated full and stride-four sparse operations nine times. Across all six orderings (same warmup/sample counts), median times for six independent native operations / shared shuffle scans / native inclusive scans with shared shuffles were 82.56 / 75.28 / 72.40 us on the 6700 XT and 658.64 / 444.00 / 435.00 us on the 610M. All three produced identical pixels. The hybrid is an explicit shader pattern, not automatic compiler fusion; it requires known active source lanes. The 6700 XT had noisy tails (158.00 us hybrid p95).
+
+### Wave32 floating-point minimum and maximum
+
+`subgroup_fmin` / `subgroup_fmax` and their `inclusive_` / `exclusive_` variants use one scratch VGPR and no LDS. Each active input is combined with positive / negative infinity before widening EXEC. Inactive lanes receive that identity. The four DPP row steps preserve out-of-bounds destinations rather than injecting zero. Exclusive scans explicitly seed lanes 0 and 16 before applying the row carry. Total / inclusive / exclusive use 12 / 13 / 16 instructions (21 / 21 / 27 dwords). Both lowerers use the same encoder.
+
+Temporary instrumentation of `tests/test_vapor_bifrost_amd.sh` compared a 256x256 dispatch (8x8 groups) against five XOR shuffles for totals or five guarded shifts for inclusive scans, plus a previous-lane shuffle and identity selection for exclusive scans. Inputs were `s32_to_f32(byte_offset * 0x9e3779b9)` with wrapping multiplication. The four-operation chain added `1.0` between results. All 65,536 outputs matched across variants and GPUs. A separate scalar comparison covered sparse masks, a 16-lane workgroup, a lone active lane 31, both zero signs, infinities, quiet and signaling NaNs, and all-NaN waves.
+
+Whole-dispatch GPU timestamps in microseconds, median / p95 (six rounds, rotating workloads and alternating variant order, 32 warmups then 256 samples each). Native medians won every pair. These are not isolated instruction latencies; for a single operation the 6700 XT saved only 0.60–1.40 us.
+
+| GPU | Operation | 1x shuffle | 1x native | 4x shuffle | 4x native |
+|---|---|---:|---:|---:|---:|
+| 6700 XT | Min | 19.28 / 19.40 | 18.68 / 18.80 | 24.20 / 24.32 | 20.28 / 20.40 |
+| | Inclusive min | 19.60 / 19.72 | 18.68 / 18.80 | 27.08 / 27.20 | 20.32 / 20.44 |
+| | Exclusive min | 20.04 / 20.16 | 18.64 / 18.80 | 29.00 / 29.12 | 21.00 / 21.12 |
+| | Max | 19.28 / 19.40 | 18.64 / 18.80 | 24.20 / 24.32 | 20.28 / 20.40 |
+| | Inclusive max | 19.56 / 19.72 | 18.72 / 18.84 | 27.08 / 27.20 | 20.36 / 20.48 |
+| | Exclusive max | 20.04 / 20.16 | 18.68 / 18.80 | 29.04 / 29.16 | 21.00 / 21.08 |
+| 610M | Min | 14.00 / 14.56 | 11.32 / 11.92 | 32.20 / 32.76 | 21.76 / 22.32 |
+| | Inclusive min | 17.12 / 17.72 | 11.28 / 11.84 | 45.92 / 46.48 | 21.80 / 22.36 |
+| | Exclusive min | 18.96 / 19.56 | 11.80 / 12.40 | 53.36 / 53.88 | 24.60 / 25.16 |
+| | Max | 14.00 / 14.56 | 11.32 / 11.92 | 32.20 / 32.76 | 21.76 / 22.32 |
+| | Inclusive max | 17.12 / 17.72 | 11.28 / 11.84 | 45.92 / 46.48 | 21.80 / 22.40 |
+| | Exclusive max | 18.92 / 19.56 | 11.80 / 12.40 | 53.36 / 53.88 | 24.60 / 25.16 |
+
+A second run used four and eight dependent operations, adding the original lane-dependent value between steps instead of `1.0` (which can round away). The shuffle scan selected the unmodified value after the exchange rather than clamping the source lane first. With eight steps, median shuffle versus native times for total / inclusive / exclusive were 31.76 / 39.72–39.76 / 43.44 versus 25.96 / 26.04 / 27.36–27.40 us on the 6700 XT and 60.80 / 94.20 / 109.04 versus 45.84–45.88 / 45.84 / 51.44–51.48 us on the 610M. Ranges span min and max. Both runs together measured 147,456 dispatches; every native paired median was lower.
 
 ## Reproducing the evidence
 
