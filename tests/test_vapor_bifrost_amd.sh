@@ -849,6 +849,23 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	bgd.color_fmt[1] = bt.FMT_R32U
 	bgd.flags = bt.GFX_FLAG_CUSTOM_BLEND | (2 << bt.GFX_EQUATION_SHIFT)
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 170 end
+	// A short descriptor must fail before reading any extended fields.
+	bgd.flags = bt.GFX_FLAG_SLOT_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
+	bgd.blend = sizeof(bt.GfxDesc) as u32
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 178 end
+	local slots: bt.GfxBlendDesc = { base = bgd, ..0 }
+	slots.base.blend = sizeof(bt.GfxBlendDesc) as u32
+	slots.base.color_fmt[1] = bt.FMT_RGBA8
+	slots.base.flags = bt.GFX_FLAG_SLOT_BLEND | (3 << bt.GFX_EQUATION_SHIFT)
+	slots.blends[0] = bt.FACTOR_CONSTANT_COLOR
+	slots.blends[1] = 15 << (bt.ALPHA_SHIFT + bt.DEST_FACTOR_SHIFT)
+	if bf.new_gfx(&c.dev, &slots.base, &dh) ~= bt.ERR_INVALID then return 179 end
+	slots.blends[1] = 21
+	if bf.new_gfx(&c.dev, &slots.base, &dh) ~= bt.ERR_INVALID then return 180 end
+	slots.base.flags = bt.GFX_FLAG_SLOT_BLEND | (4 << bt.GFX_EQUATION_SHIFT)
+	if bf.new_gfx(&c.dev, &slots.base, &dh) ~= bt.ERR_INVALID then return 181 end
+	slots.base.flags = bt.GFX_FLAG_SLOT_BLEND
+	if bf.new_gfx(&c.dev, &slots.base, &dh) ~= bt.ERR_INVALID then return 182 end
 	// Logic ops require blend 0..15, nonzero color count (including implicit), no custom/secondary/equation bits,
 	// and RGBA8/BGRA8/R8 color formats only.
 	bgd.color_count = 1

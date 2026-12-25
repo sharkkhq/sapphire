@@ -267,6 +267,21 @@ GFX_EQUATION_REVERSE_SUBTRACT = 3
 // drivers return ERR_UNSUPPORTED.
 GFX_FLAG_CUSTOM_BLEND = 1 << 30
 GFX_FLAG_LOGIC = 1 << 31
+
+// GFX_FLAG_SLOT_BLEND switches from the shared custom blend to the extended
+// GfxBlendDesc layout: GFX_FLAG_CUSTOM_BLEND plus every GFX_BLEND_BITS bit, which
+// the shared custom blend rejects. GfxDesc sits at GfxBlendDesc offset 0 and
+// GfxDesc.blend must equal GfxBlendDesc.SIZE, so one pointer serves both. As
+// before, GFX_EQUATION_BITS selects the nonempty set of attachments that blend and
+// the others stay opaque; the selected ones no longer share a word. Attachment i
+// reads GfxBlendDesc.blends[i] with the same two 16-bit halves, but each half may
+// also name FACTOR_CONSTANT_COLOR, FACTOR_ONE_MINUS_CONSTANT_COLOR,
+// FACTOR_CONSTANT_ALPHA or FACTOR_ONE_MINUS_CONSTANT_ALPHA against
+// GfxBlendDesc.constants (r, g, b, a), shared by all selected attachments.
+// Unselected blend words are ignored; all attachment formats must still match.
+// GFX_FLAG_LOGIC stays excluded. Check CAP_SLOT_BLEND before setting the flag;
+// drivers without it reject the request.
+GFX_FLAG_SLOT_BLEND = GFX_FLAG_CUSTOM_BLEND | GFX_BLEND_BITS
 FACTOR_ZERO = 0 // advise:ignore enum-opportunity
 FACTOR_ONE = 1
 FACTOR_SRC_COLOR = 2
@@ -278,6 +293,13 @@ FACTOR_ONE_MINUS_DST_ALPHA = 7
 FACTOR_DST_COLOR = 8
 FACTOR_ONE_MINUS_DST_COLOR = 9
 FACTOR_SRC_ALPHA_SATURATE = 10
+// Extended factors, valid only in a GfxBlendDesc.blends half (GFX_FLAG_SLOT_BLEND);
+// the shared GfxDesc.blend half stops at FACTOR_SRC_ALPHA_SATURATE. Color factors
+// read GfxBlendDesc.constants r/g/b, alpha factors read its a.
+FACTOR_CONSTANT_COLOR = 13
+FACTOR_ONE_MINUS_CONSTANT_COLOR = 14
+FACTOR_CONSTANT_ALPHA = 19
+FACTOR_ONE_MINUS_CONSTANT_ALPHA = 20
 COMBINE_ADD = 0 // advise:ignore enum-opportunity
 COMBINE_SUBTRACT = 1
 COMBINE_MIN = 2
@@ -529,6 +551,7 @@ enum CapFlags
 	BLEND_EQUATIONS = 1048576
 	CUSTOM_BLEND = 2097152
 	LOGIC = 4194304
+	SLOT_BLEND = 8388608
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -549,6 +572,7 @@ CAP_INDEPENDENT_BLEND = 524288
 CAP_BLEND_EQUATIONS = 1048576
 CAP_CUSTOM_BLEND = 2097152
 CAP_LOGIC = 4194304
+CAP_SLOT_BLEND = 8388608
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1
@@ -853,6 +877,17 @@ assert GfxDesc.color_count == 144
 assert GfxDesc.depth_fmt == 148
 assert GfxDesc.depth_bias_const == 184
 assert GfxDesc.depth_bias_slope == 188
+
+// Pass &base to new_gfx with GFX_FLAG_SLOT_BLEND and base.blend = GfxBlendDesc.SIZE.
+struct GfxBlendDesc, layout=c
+	base: GfxDesc
+	blends: u32[4]
+	constants: f32[4]
+end
+assert GfxBlendDesc.SIZE == 224
+assert GfxBlendDesc.base == 0
+assert GfxBlendDesc.blends == 192
+assert GfxBlendDesc.constants == 208
 
 // Render pass color attachment (32 bytes)
 struct Attach, layout=c

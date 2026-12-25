@@ -21,7 +21,7 @@ elseif_abi win64_a64
 end
 
 GFX10_3 = (10 << 8) | 3
-AMD_FLAGS = bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC | bt.CAP_COLOR_MASK | bt.CAP_INDEPENDENT_BLEND | bt.CAP_BLEND_EQUATIONS | bt.CAP_INDEXED | bt.CAP_INDEX_U8 | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
+AMD_FLAGS = bt.CAP_SLOT_BLEND | bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC | bt.CAP_COLOR_MASK | bt.CAP_INDEPENDENT_BLEND | bt.CAP_BLEND_EQUATIONS | bt.CAP_INDEXED | bt.CAP_INDEX_U8 | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
 

@@ -100,7 +100,7 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	local c: bt.Caps
 	rc = bf.caps(&dev, &c)
 	if rc ~= bt.OK then return 2, 0 end
-	if (c.flags & (bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC)) ~= 0 then return 2, 0 end
+	if (c.flags & (bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC | bt.CAP_SLOT_BLEND)) ~= 0 then return 2, 0 end
 	if c.max_mrts ~= 4 then return 3, 0 end
 	if c.tex_pitch_align ~= 256 then return 4, 0 end
 
@@ -175,6 +175,8 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	gdesc.flags = 1 << bt.GFX_EQUATION_SHIFT
 	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
 	gdesc.flags = bt.GFX_FLAG_CUSTOM_BLEND
+	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
+	gdesc.flags = bt.GFX_FLAG_SLOT_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
 	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
 	gdesc.flags = bt.GFX_FLAG_LOGIC
 	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end

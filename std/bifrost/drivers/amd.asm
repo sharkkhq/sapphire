@@ -71,6 +71,8 @@ if_abi linux
 	assert bt.COMBINE_SHIFT == ag3d.CB_BLEND0_CONTROL_COLOR_COMB_FCN_SHIFT
 	assert bt.DEST_FACTOR_SHIFT == ag3d.CB_BLEND0_CONTROL_COLOR_DESTBLEND_SHIFT
 	assert bt.ALPHA_SHIFT == ag3d.CB_BLEND0_CONTROL_ALPHA_SRCBLEND_SHIFT
+	assert bt.FACTOR_ONE_MINUS_CONSTANT_COLOR == bt.FACTOR_CONSTANT_COLOR + 1
+	assert bt.FACTOR_ONE_MINUS_CONSTANT_ALPHA == bt.FACTOR_CONSTANT_ALPHA + 1
 	assert bt.LOGIC_COPY * 17 == ag3d.ROP3_COPY
 	assert bt.LOGIC_XOR * 17 == ag3d.ROP3_XOR
 	assert bt.Format.BGRA8 == bt.Format.RGBA8 + 1
@@ -86,6 +88,7 @@ if_abi linux
 	_CUSTOM = 8
 	_LOGIC = 9
 	_KEEP_DESTINATION = 10
+	CB_BLEND_RED = 0x28414 // GFX10.3: four consecutive RGBA float registers
 
 	// Resident AMD compute or 3D graphics pipeline record
 	struct AmdPipe, layout=c
@@ -103,10 +106,12 @@ if_abi linux
 		blends: u16           // +126   one mode nibble per MRT starting at MRT0
 		depth_bias_const: u32 // +128   f32 polygon offset constant
 		depth_bias_slope: u32 // +132   f32 polygon offset slope factor
-		color_control: u32    // +136   custom CB_BLENDn_CONTROL or logic CB_COLOR_CONTROL
-		blend_opt: u32        // +140   custom SX_MRTn_BLEND_OPT
+		color_control: u32[4] // +136   CB_BLENDn_CONTROL or logic CB_COLOR_CONTROL in slot 0
+		blend_opt: u32[4]     // +152   SX_MRTn_BLEND_OPT
+		constants: f32[4]
+		uses_constants: u32
 	end
-	assert AmdPipe.SIZE == 144
+	assert AmdPipe.SIZE == 192
 	assert AmdPipe.fs_va == 88
 	assert AmdPipe.kind == 120
 	assert AmdPipe.depth_cmp == 124
@@ -508,9 +513,9 @@ if_abi linux
 	end
 
 	contract _custom_blend
-		inputs abi.arg0, abi.arg1
+		inputs abi.arg0, abi.arg1, abi.arg2
 		outputs abi.ret0
-		clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+		clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -666,31 +671,46 @@ if_abi linux
 		dword 0x3f62c58c, 0x3f64c994, 0x3f66cd9c, 0x3f68d1a4, 0x3f6ad5ac, 0x3f6cd9b4, 0x3f6eddbc, 0x3f70e1c4
 		dword 0x3f72e5cc, 0x3f74e9d4, 0x3f76eddc, 0x3f78f1e4, 0x3f7af5ec, 0x3f7cf9f4, 0x3f7efdfc
 
-		// Validate both halves before enabling blending. MIN/MAX ignore factors;
-		// RB+ uses the CB combine code plus one, without source/destination shortcuts.
+		// (pipeline + 4 * slot, word, extended) -> uses constants (0/1) or INVALID.
+		// MIN/MAX ignore factors; RB+ uses the CB combine code plus one.
 	_custom_blend:
 		do
 			let ap @ abi.arg5, word_in @ abi.arg1, control @ abi.arg2, opt @ abi.arg3, remaining @ abi.arg4
 			let half_in @ abi.t0, result @ abi.ret0, input_pipe @ abi.arg0
+			let extended @ abi.t1
 			ap := input_pipe
-			control = 0
+			extended := control
+			// Each byte starts with a factor. Only source bytes may carry operation bits.
+			movi @result:32, 0xe000e000
+			result:32 &= word_in:32
+			if result:32 ~= 0 then
+				goto .invalid
+			end
+			control:32 = word_in:32
+			while control:32 ~= 0 do
+				result:32 = control:32
+				result:32 &= 31
+				if result:32 >u bt.FACTOR_SRC_ALPHA_SATURATE then
+					if extended == 0 then
+						goto .invalid
+					end
+					result:32 -= bt.FACTOR_CONSTANT_COLOR
+					if result:32 >u 1 then
+						result:32 -= (bt.FACTOR_CONSTANT_ALPHA - bt.FACTOR_CONSTANT_COLOR)
+						if result:32 >u 1 then
+							goto .invalid
+						end
+					end
+					extended = 2
+				end
+				control:32 >>= 8
+			end
 			opt = 0
 			remaining = 2
 			while remaining ~= 0 do
 				half_in:32 = word_in:32
 				half_in:32 >>= bt.ALPHA_SHIFT
 				word_in:32 <<= bt.ALPHA_SHIFT
-				result:32 = half_in:32
-				result:32 &= 31
-				if result:32 >u bt.FACTOR_SRC_ALPHA_SATURATE then
-					goto .invalid
-				end
-				// Keep the reserved upper bits in the comparison.
-				result:32 = half_in:32
-				result:32 >>= bt.DEST_FACTOR_SHIFT
-				if result:32 >u bt.FACTOR_SRC_ALPHA_SATURATE then
-					goto .invalid
-				end
 				result:32 = half_in:32
 				result:32 >>= bt.COMBINE_SHIFT
 				result:32 &= 7
@@ -715,7 +735,8 @@ if_abi linux
 			control:32 |= result:32
 			mem32[ap + AmdPipe.color_control] = control:32
 			mem32[ap + AmdPipe.blend_opt] = opt:32
-			result = bt.Status.OK
+			result = extended
+			result >>= 1
 			ret
 			.invalid:
 			result = bt.Status.INVALID
@@ -1327,6 +1348,31 @@ if_abi linux
 					end
 				end
 
+				t0:32 = mem32[ap + AmdPipe.uses_constants]
+				if t0:32 ~= 0 then
+					// One SET_CONTEXT_REG packet for all four channels.
+					t0 = mem64[stack + frame.s + apm4.AmdPm4Stream.dwords]
+					t1 = mem64[stack + frame.s + apm4.AmdPm4Stream.cap]
+					a0 = t0
+					a0 += 6
+					if a0 >u t1 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+					mem64[stack + frame.s + apm4.AmdPm4Stream.dwords] = a0
+					t1 = mem64[stack + frame.s + apm4.AmdPm4Stream.base]
+					t0 <<= 2
+					t1 += t0
+					movi @a0:32, (3 << apm4r.PM4_TYPE3_SHIFT) | (4 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_CONTEXT_REG << apm4r.PM4_OPCODE_SHIFT)
+					mem32[t1] = a0:32
+					a0 = (CB_BLEND_RED - apm4r.SI_CONTEXT_REG_OFFSET) >> 2
+					mem32[t1 + 4] = a0:32
+					a0 = mem64[ap + AmdPipe.constants]
+					a1 = mem64[ap + AmdPipe.constants + 8]
+					mem64[t1 + 8] = a0
+					mem64[t1 + 16] = a1
+				end
+
 				// The base pass writes opaque MRT0 and ROP3_COPY on extended-mode binds.
 				t0:32 = mem16[ap + AmdPipe.blends]
 				t0:32 &= 15
@@ -1517,7 +1563,9 @@ if_abi linux
 						t0:32 = mem32[stack + frame.blends]
 						t0:32 &= 15
 						if t0:32 == _CUSTOM then
-							a2:32 = mem32[ap + AmdPipe.color_control]
+							t1 = ap
+							t1 += AmdPipe.color_control
+							a2:32 = mem32[t1 + idx * 4]
 						else
 							addr.near @t1, agfx.blend_control
 							a2:32 = mem32[t1 + t0 * 4]
@@ -1540,7 +1588,9 @@ if_abi linux
 						mem32[stack + frame.blends] = t1:32
 						t0:32 &= 15
 						if t0:32 == _CUSTOM then
-							a2:32 = mem32[ap + AmdPipe.blend_opt]
+							t1 = ap
+							t1 += AmdPipe.blend_opt
+							a2:32 = mem32[t1 + idx * 4]
 						else
 							addr.near @t1, agfx.blend_opt
 							a2:32 = mem32[t1 + t0 * 4]
@@ -3514,7 +3564,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, mode @ abi.arg5
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vs_buf: gt.GpuBuffer, fs_buf: gt.GpuBuffer, vs_p: u64, fs_p: u64, vs_low: bt.Program, fs_low: bt.Program, vs_scr: u64, fs_scr: u64, ret_v: i64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vs_buf: gt.GpuBuffer, fs_buf: gt.GpuBuffer, vs_p: u64, fs_p: u64, vs_low: bt.Program, fs_low: bt.Program, vs_scr: u64, fs_scr: u64, ret_v: i64, slot_offset: u32, target_count: u32), align 16
 				t0 = 0
 				mem64[stack + frame.vs_scr] = t0
 				mem64[stack + frame.fs_scr] = t0
@@ -3598,6 +3648,8 @@ if_abi linux
 				a3:32 = mem32[desc + bt.GfxDesc.flags]
 				a3:32 &= bt.GFX_EQUATION_BITS
 				a2:32 = mem32[desc + bt.GfxDesc.blend]
+				a4 = 0
+				mem32[ap + AmdPipe.uses_constants] = a4:32
 				if t0:32 == (bt.GFX_FLAG_LOGIC >> bt.GFX_BLEND1_SHIFT) then
 					r0 = bt.Status.INVALID
 					if a3:32 ~= 0 then
@@ -3640,19 +3692,18 @@ if_abi linux
 					mem32[ap + AmdPipe.color_control] = t0:32
 					a4 = _LOGIC
 					goto .store_blends
+				elseif t0:32 == (bt.GFX_FLAG_SLOT_BLEND >> bt.GFX_BLEND1_SHIFT) then
+					if a2:32 ~= bt.GfxBlendDesc.SIZE then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					goto .custom_slots
 				elseif t0:32 == (bt.GFX_FLAG_CUSTOM_BLEND >> bt.GFX_BLEND1_SHIFT) then
+					.custom_slots:
 					if a3:32 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					a0 := ap
-					a1 := a2
-					invoke _custom_blend
-					if r0 ~= bt.Status.OK then
-						goto .done
-					end
-					a3:32 = mem32[desc + bt.GfxDesc.flags]
-					a3:32 &= bt.GFX_EQUATION_BITS
 					mode = _CUSTOM
 					t0 = 0
 				else
@@ -3703,6 +3754,51 @@ if_abi linux
 				end
 				.store_blends:
 				mem16[ap + AmdPipe.blends] = a4
+				t0:32 = mem32[desc + bt.GfxDesc.flags]
+				t0:32 &= bt.GFX_FLAG_CUSTOM_BLEND
+				if t0:32 ~= 0 then
+					mem32[stack + frame.target_count] = t1:32
+					a4 = 0
+					// A slot's byte offset is also its mode nibble's bit offset.
+					while a4 <u 16 do
+						t0:32 = mem16[ap + AmdPipe.blends]
+						t0:32 >>= a4:32
+						t0:32 &= 15
+						if t0:32 == _CUSTOM then
+							mem32[stack + frame.slot_offset] = a4:32
+							a0 = ap
+							a0 += a4
+							a2:32 = mem32[desc + bt.GfxDesc.flags]
+							a2:32 >>= bt.GFX_BLEND1_SHIFT
+							if a2:32 == (bt.GFX_FLAG_SLOT_BLEND >> bt.GFX_BLEND1_SHIFT) then
+								a1 = desc
+								a1 += bt.GfxBlendDesc.blends
+								a1:32 = mem32[a1 + a4]
+								a2 = 1
+							else
+								a1:32 = mem32[desc + bt.GfxDesc.blend]
+								a2 = 0
+							end
+							invoke _custom_blend
+							if r0 <s 0 then
+								goto .done
+							end
+							if r0 ~= 0 then
+								mem32[ap + AmdPipe.uses_constants] = r0:32
+							end
+							a4:32 = mem32[stack + frame.slot_offset]
+						end
+						a4 += 4
+					end
+					t0:32 = mem32[ap + AmdPipe.uses_constants]
+					if t0:32 ~= 0 then
+						a0 = mem64[desc + bt.GfxBlendDesc.constants]
+						a1 = mem64[desc + bt.GfxBlendDesc.constants + 8]
+						mem64[ap + AmdPipe.constants] = a0
+						mem64[ap + AmdPipe.constants + 8] = a1
+					end
+					t1:32 = mem32[stack + frame.target_count]
+				end
 				a2 = 0
 				t1 <<= 2
 				while t1 >u 0 do
