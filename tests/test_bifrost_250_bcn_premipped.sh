@@ -359,6 +359,48 @@ function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtT
 	return 0
 end
 
+// Check complete S# words on both host architectures without submitting a draw.
+function check_sampler_state(tbl: *const bt.Buffer): i32
+	local amd: bt.Device = { kind = bt.BACKEND_AMD, flags = bt.CAP_SAMPLER_STATE, ..0 }
+	local tex: bt.Texture = { gpu_va = 0x100000, width = 64, height = 64, pitch = 256, format = bt.FMT_RGBA8, mip_levels = 4, ..0 }
+	local pair: [2]bt.TexBinding
+	pair[0] = {
+		tex = (&tex) as u64,
+		filter = bt.FILTER_LINEAR_MIPMAP_LINEAR | bt.FILTER_ANISO_16X | (0x2000 << bt.FILTER_LOD_BIAS_SHIFT),
+		wrap = bt.WRAP_CLAMP | ((bt.WRAP_MIRROR + 1) << bt.WRAP_V_SHIFT) | (bt.BORDER_OPAQUE_WHITE << bt.WRAP_BORDER_SHIFT) | bt.WRAP_LOD_RANGE | (0x180 << bt.WRAP_MIN_LOD_SHIFT) | (0xFFF << bt.WRAP_MAX_LOD_SHIFT)
+	}
+	pair[1] = { tex = (&tex) as u64, ..0 }
+	if bf.write_tex_table(&amd, tbl, &pair[0], 2) ~= bt.OK then return 120 end
+	local w = tbl.cpu_va as *u32
+	if w[8] ~= 0x1082088A or w[9] ~= 0x0A300180 or w[10] ~= 0x08F02000 or w[11] ~= 0x80000000 then return 121 end
+	if w[20] ~= 0x10000000 or w[21] ~= 0x00300000 or w[22] ~= 0 or w[23] ~= 0 then return 122 end
+
+	// Both limits saturate at LAST_LEVEL, including the single-level case.
+	pair[0].wrap = bt.WRAP_LOD_RANGE | (0xE00 << bt.WRAP_MIN_LOD_SHIFT) | (0xFFF << bt.WRAP_MAX_LOD_SHIFT)
+	pair[0].filter = bt.FILTER_LINEAR_MIPMAP_LINEAR | (0x1FFF << bt.FILTER_LOD_BIAS_SHIFT)
+	if bf.write_tex_table(&amd, tbl, &pair[0], 1) ~= bt.OK then return 123 end
+	if w[9] ~= 0x00300300 or w[10] ~= 0x08501FFF then return 124 end
+	tex.mip_levels = 1
+	if bf.write_tex_table(&amd, tbl, &pair[0], 1) ~= bt.OK then return 125 end
+	if w[9] ~= 0 or w[10] ~= 0x00501FFF then return 126 end
+
+	for i in 0 ..< 24 do w[i] = 0xDEADBEEF end
+	pair[1].wrap = 5 << bt.WRAP_V_SHIFT
+	if bf.write_tex_table(&amd, tbl, &pair[0], 2) ~= bt.ERR_INVALID then return 127 end
+	pair[1].wrap = 3 << bt.WRAP_BORDER_SHIFT
+	if bf.write_tex_table(&amd, tbl, &pair[0], 2) ~= bt.ERR_INVALID then return 128 end
+	pair[1].wrap = 0
+	pair[1].filter = 1 << 9
+	if bf.write_tex_table(&amd, tbl, &pair[0], 2) ~= bt.ERR_INVALID then return 129 end
+	local fallback: bt.Device = { kind = bt.BACKEND_CPU, ..0 }
+	if bf.write_tex_table(&fallback, tbl, &pair[0], 1) ~= bt.ERR_UNSUPPORTED then return 130 end
+	fallback.kind = bt.BACKEND_NVIDIA
+	pair[0].wrap = 0
+	if bf.write_tex_table(&fallback, tbl, &pair[0], 1) ~= bt.ERR_UNSUPPORTED then return 131 end
+	for i in 0 ..< 24 do if w[i] ~= 0xDEADBEEF then return 132 end end
+	return 0
+end
+
 export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const Progs250, is_amd: u32): i32
 	local ddesc: bt.DeviceDesc = {
 		mem       = (&st.mem[0]) as u64,
@@ -381,6 +423,9 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	if (caps.flags & bt.CAP_BCN) == 0 then bf.close(&st.dev); return 3 end
 	if is_amd == 0 then
 		if (caps.flags & bt.CAP_ASTC) == 0 then bf.close(&st.dev); return 4 end
+		if (caps.flags & bt.CAP_SAMPLER_STATE) ~= 0 then bf.close(&st.dev); return 112 end
+	else
+		if (caps.flags & bt.CAP_SAMPLER_STATE) == 0 then bf.close(&st.dev); return 113 end
 	end
 
 	// Negative test 1: truncated mip_data_len -> bt.ERR_INVALID
@@ -470,6 +515,38 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 		if bf.new_texture(&st.dev, &extent, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 96 end
 	end
 
+	// TextureDesc sampler state follows the same encoding as TexBinding: extended
+	// fields (V/border/LOD range/bias) are AMD-only and must be rejected elsewhere
+	// whatever the mip count selects.
+	local sampler_td: bt.TextureDesc = {
+		width = 64, height = 64, depth = 1, mip_levels = 1,
+		format = bt.FMT_RGBA8, mem = bt.MEM_UPLOAD | bt.MEM_GPU, ..0
+	}
+	sampler_td.wrap = bt.WRAP_CLAMP | ((bt.WRAP_REPEAT + 1) << bt.WRAP_V_SHIFT)
+	if is_amd == 0 then
+		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 114 end
+		sampler_td.mip_levels = bt.MIP_LEVELS_AUTO
+		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 115 end
+		sampler_td.mip_levels = 1
+		sampler_td.wrap = bt.WRAP_CLAMP
+		sampler_td.filter = bt.FILTER_LINEAR | (0x100 << bt.FILTER_LOD_BIAS_SHIFT)
+		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 116 end
+	else
+		// AMD: extended sampler state is accepted for both single-mip and auto chains.
+		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.OK then return 114 end
+		if bf.free_texture(&st.dev, &neg_tex) ~= bt.OK then return 115 end
+		sampler_td.wrap = bt.WRAP_BORDER | (bt.BORDER_OPAQUE_WHITE << bt.WRAP_BORDER_SHIFT)
+		sampler_td.mip_levels = bt.MIP_LEVELS_AUTO
+		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.OK then return 116 end
+		if bf.free_texture(&st.dev, &neg_tex) ~= bt.OK then return 117 end
+		sampler_td.mip_levels = 1
+		sampler_td.wrap = bt.WRAP_CLAMP | (3 << bt.WRAP_BORDER_SHIFT)
+		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.ERR_INVALID then return 118 end
+		sampler_td.wrap = bt.WRAP_CLAMP
+		sampler_td.filter = 256
+		if bf.new_texture(&st.dev, &sampler_td, &neg_tex) ~= bt.ERR_INVALID then return 119 end
+	end
+
 	// Allocate slabs: VB + tex_table + IB
 	local slab: bt.Slab
 	rc = bf.alloc_slab(&st.dev, 65536, bt.MEM_UPLOAD, &slab)
@@ -497,6 +574,10 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	wide.pitch = 33024
 	if bf.write_tex_table(&device, &tbl_buf, &binding, 1) ~= bt.ERR_INVALID then return 100 end
 	if words[4] ~= 16383 or words[8] ~= 0x10000049 then return 101 end
+
+	// Offline exact AMD sampler descriptors + invalid input matrix (runs on every backend).
+	rc = check_sampler_state(&tbl_buf)
+	if rc ~= 0 then return rc end
 
 	// 4 quads spanning x = [-1, -0.5], [-0.5, 0], [0, 0.5], [0.5, 1] (each 16px wide on 64px RT):
 	//   Quad 0: u_max = 1.0  -> du/dx * 8 = 0.5 -> LOD = -1 -> mip 0 (8x8)
