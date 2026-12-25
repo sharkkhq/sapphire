@@ -16,15 +16,16 @@ test -x "$SAP" || { echo "error: $SAP not found or not executable (run 'make' fi
 STAGE="$(mktemp -d "${TMPDIR:-${RUNNER_TEMP:-/tmp}}/update_bootstrap.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
-echo "=== 1. Cross-building all 4 host golden seeds from src/sapphire.asm ==="
+echo "=== 1. Cross-building all 5 host golden seeds from src/sapphire.asm ==="
 "$SAP" build --target sysv_x64 src/sapphire.asm -o "$STAGE/sapphire-sysv_x64"
 "$SAP" build --target aapcs64 src/sapphire.asm -o "$STAGE/sapphire-aapcs64"
 "$SAP" build --target darwin_a64 --sign-macho src/sapphire.asm -o "$STAGE/sapphire-darwin_a64"
 "$SAP" build --target win64_a64 src/sapphire.asm -o "$STAGE/sapphire-win64_a64.exe"
+"$SAP" build --target sysv_x64 -D SAP_WINDOWS_X64 src/sapphire.asm -o "$STAGE/sapphire-win64_x64.exe"
 chmod +x "$STAGE"/sapphire-*
 
-echo "=== 2. Verifying binary headers & signatures on all 4 goldens ==="
-python3 - "$STAGE/sapphire-sysv_x64" "$STAGE/sapphire-aapcs64" "$STAGE/sapphire-darwin_a64" "$STAGE/sapphire-win64_a64.exe" <<'PY'
+echo "=== 2. Verifying binary headers & signatures on all 5 goldens ==="
+python3 - "$STAGE/sapphire-sysv_x64" "$STAGE/sapphire-aapcs64" "$STAGE/sapphire-darwin_a64" "$STAGE/sapphire-win64_a64.exe" "$STAGE/sapphire-win64_x64.exe" <<'PY'
 import struct, sys
 
 p_x64, p_a64, p_dar = sys.argv[1:4]
@@ -43,10 +44,12 @@ for _ in range(ncmds):
         has_sig = True
     off += cmdsize
 assert has_sig, "darwin_a64 golden missing LC_CODE_SIGNATURE"
-b = open(sys.argv[4], 'rb').read()
-pe = struct.unpack_from('<I', b, 60)[0]
-assert b[:2] == b'MZ' and b[pe:pe+6] == b'PE\0\0\x64\xaa' and struct.unpack_from('<H', b, pe+24)[0] == 0x20b, 'bad ARM64 PE32+'
-print('  PASS: ELF64, signed Mach-O arm64 and PE32+ arm64 headers valid')
+for path, machine in zip(sys.argv[4:], (0xaa64, 0x8664), strict=True):
+    b = open(path, 'rb').read()
+    pe = struct.unpack_from('<I', b, 60)[0]
+    assert b[:2] == b'MZ' and b[pe:pe+4] == b'PE\0\0', f'bad PE signature: {path}'
+    assert struct.unpack_from('<H', b, pe+4)[0] == machine and struct.unpack_from('<H', b, pe+24)[0] == 0x20b, f'bad PE32+: {path}'
+print('  PASS: ELF64, signed Mach-O arm64 and both PE32+ headers valid')
 PY
 
 echo "=== 3. Verifying Stage-0 -> Stage-1 == Stage-2 fixed point with new goldens ==="
@@ -65,11 +68,13 @@ mkdir -p "$STAGE/chk"
 "$STAGE/sapphire-${HOST_ABI}" build --target aapcs64 src/sapphire.asm -o "$STAGE/chk/sapphire-aapcs64"
 "$STAGE/sapphire-${HOST_ABI}" build --target darwin_a64 --sign-macho src/sapphire.asm -o "$STAGE/chk/sapphire-darwin_a64"
 "$STAGE/sapphire-${HOST_ABI}" build --target win64_a64 src/sapphire.asm -o "$STAGE/chk/sapphire-win64_a64.exe"
+"$STAGE/sapphire-${HOST_ABI}" build --target sysv_x64 -D SAP_WINDOWS_X64 src/sapphire.asm -o "$STAGE/chk/sapphire-win64_x64.exe"
+cmp "$STAGE/sapphire-win64_x64.exe" "$STAGE/chk/sapphire-win64_x64.exe"
 cmp "$STAGE/sapphire-win64_a64.exe" "$STAGE/chk/sapphire-win64_a64.exe"
 cmp "$STAGE/sapphire-sysv_x64"   "$STAGE/chk/sapphire-sysv_x64"
 cmp "$STAGE/sapphire-aapcs64"    "$STAGE/chk/sapphire-aapcs64"
 cmp "$STAGE/sapphire-darwin_a64" "$STAGE/chk/sapphire-darwin_a64"
-echo "  PASS: new ${HOST_ABI} golden reproduces all 4 goldens byte-for-byte!"
+echo "  PASS: new ${HOST_ABI} golden reproduces all 5 goldens byte-for-byte!"
 
 if [ "$HOST_ABI" = "sysv_x64" ] && command -v qemu-aarch64 >/dev/null 2>&1; then
 	mkdir -p "$STAGE/chk_a64"
@@ -80,6 +85,7 @@ fi
 
 echo "=== 4. Promoting verified goldens into bootstrap/ ==="
 mkdir -p "$ROOT/bootstrap"
+mv -f "$STAGE/sapphire-win64_x64.exe" "$ROOT/bootstrap/sapphire-win64_x64.exe"
 mv -f "$STAGE/sapphire-win64_a64.exe" "$ROOT/bootstrap/sapphire-win64_a64.exe"
 mv -f "$STAGE/sapphire-sysv_x64"   "$ROOT/bootstrap/sapphire-sysv_x64"
 mv -f "$STAGE/sapphire-aapcs64"    "$ROOT/bootstrap/sapphire-aapcs64"
@@ -87,9 +93,9 @@ mv -f "$STAGE/sapphire-darwin_a64" "$ROOT/bootstrap/sapphire-darwin_a64"
 (
 	cd "$ROOT/bootstrap"
 	if command -v sha256sum >/dev/null 2>&1; then
-		LC_ALL=C sha256sum sapphire-aapcs64 sapphire-darwin_a64 sapphire-sysv_x64 sapphire-win64_a64.exe > SHA256SUMS
+		LC_ALL=C sha256sum sapphire-aapcs64 sapphire-darwin_a64 sapphire-sysv_x64 sapphire-win64_a64.exe sapphire-win64_x64.exe > SHA256SUMS
 	else
-		LC_ALL=C shasum -a 256 sapphire-aapcs64 sapphire-darwin_a64 sapphire-sysv_x64 sapphire-win64_a64.exe > SHA256SUMS
+		LC_ALL=C shasum -a 256 sapphire-aapcs64 sapphire-darwin_a64 sapphire-sysv_x64 sapphire-win64_a64.exe sapphire-win64_x64.exe > SHA256SUMS
 	fi
 )
 cp -f "$ROOT/bootstrap/sapphire-${HOST_ABI}" "$ROOT/bootstrap/sapphire"

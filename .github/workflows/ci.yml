@@ -153,11 +153,24 @@ jobs:
         shell: pwsh
         run: .\run.ps1
 
-  windows-arm64:
-    name: Native Windows ARM64 self-host and cross-compilation
+  windows-compiler:
+    name: Native Windows ${{ matrix.host }} self-host and cross-compilation
     if: github.server_url == 'https://github.com'
     needs: linux
-    runs-on: windows-11-arm
+    strategy:
+      matrix:
+        include:
+          - host: ARM64
+            runner: windows-11-arm
+            compiler: sapphire.exe
+            abi: win64_a64
+            targets: win64_a64,win64_x64
+          - host: x64
+            runner: windows-latest
+            compiler: sapphire-x64.exe
+            abi: win64_x64
+            targets: win64_x64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -170,16 +183,32 @@ jobs:
         shell: pwsh
         run: |
           .\build.ps1
-          if ((Get-FileHash sapphire.exe).Hash -ne (Get-FileHash build/reference/sapphire.exe).Hash) { throw 'Compiler mismatch' }
-          .\sapphire.exe check -t win64_a64 --contracts --failures-only src\sapphire.asm
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-FileHash sapphire.exe).Hash -ne (Get-FileHash build/reference/${{ matrix.compiler }}).Hash) { throw 'Compiler mismatch' }
+          if ('${{ matrix.abi }}' -eq 'win64_a64') {
+            .\sapphire.exe check -t win64_a64 --contracts --failures-only src\sapphire.asm
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } else {
+            # Check each side of the x64 calling-convention boundary under its own profile.
+            .\sapphire.exe check -t sysv_x64 --contracts --failures-only src\sapphire.asm
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            foreach ($module in 'win32_fs','win32_proc') {
+              .\sapphire.exe check -t win64_x64 --check-unemitted --contracts --failures-only "std/os/$module.asm"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+          $source = "build/input $([char]0x96ea).asm"
+          Copy-Item tests\fixtures\portable\call_leaf.asm $source
           foreach ($abi in 'sysv_x64','aapcs64','darwin_x64','darwin_a64','win64_x64','win64_a64') {
-            $out = "build/native $abi.bin"
-            .\sapphire.exe build -t $abi tests\fixtures\portable\call_leaf.asm -o $out
+            $out = "build/native $([char]0x96ea) $abi.bin"
+            .\sapphire.exe build -t $abi $source -o $out
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             if ((Get-FileHash $out).Hash -ne (Get-FileHash "build/reference/$abi.bin").Hash) { throw "Mismatch for $abi" }
           }
-          .\sapphire.exe test --target win64_a64,win64_x64 tests/windows/lock.asm
+          .\sapphire.exe build -t ${{ matrix.abi }} tests/windows/solver.asm -o 'build/solver fixture.exe'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\sapphire.exe prove -t sysv_x64 --only solver_proc_init --solver '.\build\solver fixture.exe' src/sys_common.asm
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\sapphire.exe test --target ${{ matrix.targets }} tests/windows/lock.asm
 
   macos-native:
     name: Native macOS Apple Silicon (darwin_a64)
