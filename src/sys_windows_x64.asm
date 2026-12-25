@@ -4,6 +4,131 @@ import "std/os/win32_fs.asm" as files
 import "std/abi/win32.asm" as win
 import "std/os/win32_proc.asm" as child
 
+contract iat_GetTempFileNameA // advise:abi win64_x64
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_VirtualAlloc // advise:abi win64_x64
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_GetFullPathNameA // advise:abi win64_x64
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_GetModuleFileNameA // advise:abi win64_x64
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _list_dir
+	inputs abi.arg0, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract temp_file
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _temp_file
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract _command_line
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _spawn
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract _spawn_wait
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract _allocate
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract remap
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _write_fd
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract _write_file
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract read
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract _read
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract open_read
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract close
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract full_path
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers rax, rcx, rdx, rsi, rdi, r10, r11, flags
+	stack_net 0
+end
+contract _full_path
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+
 list_dir:
 	lea r11, [rel _list_dir]
 	jmp _bridge
@@ -59,7 +184,7 @@ _list_dir:
 		call files.find_next
 		test eax, eax
 		jnz .next
-		call [spine.iat_GetLastError]
+		call [spine.iat_GetLastError] // advise:contract files.iat_GetLastError
 		mov r14d, eax
 		mov rcx, rbx
 		call files.find_close
@@ -94,7 +219,7 @@ _temp_file:
 		lea rdx, [rel .prefix]
 		xor r8d, r8d
 		mov r9, rbx
-		call [spine.iat_GetTempFileNameA]
+		call [spine.iat_GetTempFileNameA] // advise:contract iat_GetTempFileNameA
 		test eax, eax
 		jnz .done
 	.failed:
@@ -191,7 +316,7 @@ _spawn:
 		mov [rsp + frame.startup + win.StartupInfoA.h_std_input], rbp
 		mov [rsp + frame.startup + win.StartupInfoA.h_std_output], r12
 		mov ecx, win.STD_ERROR_HANDLE
-		call [spine.iat_GetStdHandle]
+		call [spine.iat_GetStdHandle] // advise:contract child.iat_GetStdHandle
 		mov [rsp + frame.startup + win.StartupInfoA.h_std_error], rax
 	.start:
 		mov rcx, rbx
@@ -205,7 +330,7 @@ _spawn:
 		lea rax, [rsp + frame.startup]
 		mov [rsp + 64], rax
 		mov [rsp + 72], r13
-		call [spine.iat_CreateProcessA]
+		call [spine.iat_CreateProcessA] // advise:contract child.iat_CreateProcessA
 	end
 	ret
 
@@ -245,21 +370,61 @@ alias spawn_pipe = solver_x64.spawn_pipe
 alias solver_proc_query = solver_x64.solver_proc_query
 alias solver_proc_close = solver_x64.solver_proc_close
 
+contract iat_ExitProcess // advise:abi win64_x64
+	callback
+	inputs abi.arg0
+	clobbers abi.volatile, flags
+	noreturn
+end
 exit:
 	mov ecx, edi
 	and rsp, -16
 	sub rsp, 32
-	call [spine.iat_ExitProcess]
+	call [spine.iat_ExitProcess] // advise:contract iat_ExitProcess
 
+contract iat_GetACP // advise:abi win64_x64
+	callback
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_GetCommandLineW // advise:abi win64_x64
+	callback
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_CommandLineToArgvW // advise:abi win64_x64
+	callback
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_WideCharToMultiByte // advise:abi win64_x64
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract arguments
+	inputs state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
 arguments:
 	frame save rbx, rbp, r12, r13, r14, outargs 64, locals(count: u32), align 16
-		call [spine.iat_GetACP]
+		call [spine.iat_GetACP] // advise:contract iat_GetACP
 		cmp eax, 65001
 		jne .error
-		call [spine.iat_GetCommandLineW]
+		call [spine.iat_GetCommandLineW] // advise:contract iat_GetCommandLineW
 		mov rcx, rax
 		lea rdx, [rsp + frame.count]
-		call [spine.iat_CommandLineToArgvW]
+		call [spine.iat_CommandLineToArgvW] // advise:contract iat_CommandLineToArgvW
 		test rax, rax
 		jz .error
 		mov rbx, rax
@@ -280,7 +445,7 @@ arguments:
 		mov [rsp + 40], r14
 		mov qword [rsp + 48], 0
 		mov qword [rsp + 56], 0
-		call [spine.iat_WideCharToMultiByte]
+		call [spine.iat_WideCharToMultiByte] // advise:contract iat_WideCharToMultiByte
 		test eax, eax
 		jz .error
 		test r14, r14
@@ -309,20 +474,8 @@ arguments:
 
 // Preserve the narrower compiler syscall clobber set across OS calls.
 _bridge:
-	frame save r8, r9, r10, outargs 128, align 16
-		movdqu [rsp + 32], xmm0
-		movdqu [rsp + 48], xmm1
-		movdqu [rsp + 64], xmm2
-		movdqu [rsp + 80], xmm3
-		movdqu [rsp + 96], xmm4
-		movdqu [rsp + 112], xmm5
+	frame save r8, r9, r10, xmm0..xmm5, outargs 32, align 16
 		call r11
-		movdqu xmm0, [rsp + 32]
-		movdqu xmm1, [rsp + 48]
-		movdqu xmm2, [rsp + 64]
-		movdqu xmm3, [rsp + 80]
-		movdqu xmm4, [rsp + 96]
-		movdqu xmm5, [rsp + 112]
 	end
 	ret
 
@@ -338,7 +491,7 @@ _allocate:
 		xor ecx, ecx
 		mov r8d, 0x3000
 		mov r9d, 4
-		call [spine.iat_VirtualAlloc]
+		call [spine.iat_VirtualAlloc] // advise:contract iat_VirtualAlloc
 		test rax, rax
 		jnz .done
 	.failed:
@@ -346,19 +499,26 @@ _allocate:
 		lea rsi, [rel .message]
 		call sys.write_cstr
 		mov edi, 2
-		jmp exit
+		call exit
 	.done:
 	end
 	ret
 .message: byte "fatal: VirtualAlloc failed\n", 0
+contract iat_VirtualFree // advise:abi win64_x64
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
 munmap_anon:
-	lea r11, [rel _free]
-	jmp _bridge
-_free:
-	mov rcx, rdi
-	xor edx, edx
-	mov r8d, 0x8000
-	jmp [spine.iat_VirtualFree]
+	frame save r8, r9, r10, xmm0..xmm5, outargs 32, align 16
+		mov rcx, rdi
+		xor edx, edx
+		mov r8d, 0x8000
+		call [spine.iat_VirtualFree] // advise:contract iat_VirtualFree
+	end
+	ret
 remap:
 	frame save rbx, rbp, r12, align 16
 		mov rbx, rdi
@@ -384,7 +544,7 @@ _write_fd:
 		mov rbx, rdx
 		mov ecx, -10
 		sub ecx, edi
-		call [spine.iat_GetStdHandle]
+		call [spine.iat_GetStdHandle] // advise:contract child.iat_GetStdHandle
 		mov rcx, rax
 		mov rdx, rsi
 		mov r8, rbx
@@ -430,7 +590,7 @@ _read:
 		test rdi, rdi
 		jnz .file
 		mov ecx, -10
-		call [spine.iat_GetStdHandle]
+		call [spine.iat_GetStdHandle] // advise:contract child.iat_GetStdHandle
 		mov rcx, rax
 	.file:
 		mov rdx, rsi
@@ -440,7 +600,7 @@ _read:
 		call files.read
 		test rax, rax
 		jns .done
-		call [spine.iat_GetLastError]
+		call [spine.iat_GetLastError] // advise:contract files.iat_GetLastError
 		cmp eax, win.ERROR_BROKEN_PIPE
 		setne al
 		movzx eax, al
@@ -475,18 +635,25 @@ unlink_file:
 rmdir_one:
 	lea r11, [rel files.rmdir]
 _status:
-	frame align 16
-		call _one
+	mov rcx, rdi
+	frame save r8, r9, r10, xmm0..xmm5, outargs 32, align 16
+		call r11
 		dec rax
 	end
 	ret
 chmod_exec:
 	xor eax, eax
 	ret
+contract iat_GetCurrentProcessId // advise:abi win64_x64
+	callback
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
 getpid:
-	mov r11, [spine.iat_GetCurrentProcessId]
-	frame save rdx, align 16
-		call _bridge
+	frame save rdx, r8, r9, r10, xmm0..xmm5, outargs 32, align 16
+		call [spine.iat_GetCurrentProcessId] // advise:contract iat_GetCurrentProcessId
 	end
 	ret
 getcwd:
@@ -512,12 +679,12 @@ _full_path:
 		mov edx, ebp
 		mov r8, r12
 		xor r9d, r9d
-		call [spine.iat_GetFullPathNameA]
+		call [spine.iat_GetFullPathNameA] // advise:contract iat_GetFullPathNameA
 		jmp .length
 	.module:
 		mov rdx, r12
 		mov r8d, ebp
-		call [spine.iat_GetModuleFileNameA]
+		call [spine.iat_GetModuleFileNameA] // advise:contract iat_GetModuleFileNameA
 	.length:
 		test eax, eax
 		jz .done

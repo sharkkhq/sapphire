@@ -12,6 +12,39 @@ struct Feed
 	failed: u64
 end
 
+contract iat_GetTickCount64 // advise:abi win64_x64
+	callback
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_CancelSynchronousIo // advise:abi win64_x64
+	callback
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _feed // advise:abi win64_x64
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _close
+	inputs abi.arg0
+	outputs none
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+contract _query
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, xmm0..xmm5, flags
+	stack_net 0
+end
+
 _feed:
 	frame save rbx, rbp, outargs 32, align 16
 		mov rbx, rcx
@@ -62,7 +95,7 @@ _close:
 		test rcx, rcx
 		jle .done
 		mov edx, 1
-		call [spine.iat_TerminateProcess]
+		call [spine.iat_TerminateProcess] // advise:contract child.iat_TerminateProcess
 		mov rcx, [rbx + sys.SP_PID]
 		call files.close
 	.done:
@@ -146,7 +179,7 @@ _query:
 		cmp qword [rbx + sys.SP_PID], 0
 		jle .fail
 	.send:
-		call [spine.iat_GetTickCount64]
+		call [spine.iat_GetTickCount64] // advise:contract iat_GetTickCount64
 		mov [rsp + frame.start], rax
 		mov rax, [rbx + sys.SP_IN_WR]
 		mov [rsp + frame.feed + Feed.handle], rax
@@ -166,7 +199,7 @@ _query:
 		xor r13d, r13d
 		mov r14, [rbx + sys.SP_OCAP]
 	.poll:
-		call [spine.iat_GetTickCount64]
+		call [spine.iat_GetTickCount64] // advise:contract iat_GetTickCount64
 		sub rax, [rsp + frame.start]
 		mov rcx, [rbp + sys.SPA_TIMEOUT]
 		test rcx, rcx
@@ -186,7 +219,7 @@ _query:
 		lea rax, [rsp + frame.available]
 		mov [rsp + 32], rax
 		mov qword [rsp + 40], 0
-		call [spine.iat_PeekNamedPipe]
+		call [spine.iat_PeekNamedPipe] // advise:contract child.iat_PeekNamedPipe
 		test eax, eax
 		jz .eof
 		mov eax, [rsp + frame.available]
@@ -194,7 +227,7 @@ _query:
 		jnz .read
 		mov rcx, [rbx + sys.SP_PID]
 		mov edx, 1
-		call [spine.iat_WaitForSingleObject]
+		call [spine.iat_WaitForSingleObject] // advise:contract child.iat_WaitForSingleObject
 		cmp eax, win.WAIT_TIMEOUT
 		je .poll
 		test eax, eax
@@ -232,7 +265,7 @@ _query:
 		test rax, rax
 		js .poll
 		mov r13, rax
-		call [spine.iat_GetTickCount64]
+		call [spine.iat_GetTickCount64] // advise:contract iat_GetTickCount64
 		sub rax, [rsp + frame.start]
 		mov rdx, [rbp + sys.SPA_TIMEOUT]
 		test rdx, rdx
@@ -256,19 +289,19 @@ _query:
 	.eof:
 		cmp qword [rsp + frame.feed + Feed.persistent], 0
 		jne .fail
-		call [spine.iat_GetLastError]
+		call [spine.iat_GetLastError] // advise:contract files.iat_GetLastError
 		cmp eax, win.ERROR_BROKEN_PIPE
 		jne .fail
 		mov rcx, [rbx + sys.SP_PID]
 		mov edx, 1
-		call [spine.iat_WaitForSingleObject]
+		call [spine.iat_WaitForSingleObject] // advise:contract child.iat_WaitForSingleObject
 		cmp eax, win.WAIT_TIMEOUT
 		je .poll
 		test eax, eax
 		jnz .fail
 		mov rcx, [rbx + sys.SP_PID]
 		lea rdx, [rsp + frame.available]
-		call [spine.iat_GetExitCodeProcess]
+		call [spine.iat_GetExitCodeProcess] // advise:contract child.iat_GetExitCodeProcess
 		test eax, eax
 		jz .fail
 		mov eax, [rsp + frame.available]
@@ -292,7 +325,7 @@ _query:
 		mov rcx, [rsp + frame.writer]
 		test rcx, rcx
 		jz .cleanup
-		call [spine.iat_CancelSynchronousIo]
+		call [spine.iat_CancelSynchronousIo] // advise:contract iat_CancelSynchronousIo
 		mov rcx, [rsp + frame.writer]
 		mov edx, 1
 		call child.thread_join

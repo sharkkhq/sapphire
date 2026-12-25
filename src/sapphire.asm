@@ -3,9 +3,9 @@
 
 // The x64 Windows host uses SysV registers internally, not at the PE boundary.
 if_const cli_defined(SAP_WINDOWS_X64)
-	org 0
-	import "std/os/win32_fs.asm" as hostfs
-	import "std/os/win32_proc.asm" as child
+	org 0 // advise:abi win64_x64
+	import "std/os/win32_fs.asm" as hostfs // advise:abi win64_x64
+	import "std/os/win32_proc.asm" as child // advise:abi win64_x64
 elseif_abi win64_a64
 	import "std/host_exe.asm" as host
 	org host.ORG_BASE
@@ -502,6 +502,7 @@ CT_FLAGS = st.CT_FLAGS
 CT_STACK_MAX = st.CT_STACK_MAX
 CT_STACK_NET = st.CT_STACK_NET
 CT_SIZE = st.CT_SIZE
+CT_ABI = st.CT_ABI
 PC_REQUIRES = st.PC_REQUIRES
 PC_ENSURES = st.PC_ENSURES
 PC_READS = st.PC_READS

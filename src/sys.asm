@@ -590,11 +590,20 @@ contract getpid
 	stack_net 0
 end
 end
+if_const cli_defined(SAP_WINDOWS_X64)
+contract spawn_wait
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+else
 contract spawn_wait
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
+end
 end
 if_const WINDOWS_HOST
 else
