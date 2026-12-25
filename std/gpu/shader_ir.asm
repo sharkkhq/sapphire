@@ -218,7 +218,10 @@ SH_OP_SAMPLE_C_TEX2D = 126
 SH_OP_SAMPLE_C_TEX2D_LZ = 127
 SH_OP_GATHER_C_TEX2D = 128
 SH_OP_GATHER_C_TEX2D_LZ = 129
-SH_OP_COUNT = 130
+SH_OP_GATHER_BINDLESS_2D = 130 // (dst..dst+3) = gather4_lz(tex=imm32&0xffff, samp=imm32>>16, comp=(flags>>1)&3, u=src0, v=src1); flags: bit0=SH_FLG_NONUNIFORM, bits1..2=comp(0..3)
+SH_OP_SAMPLE_C_BINDLESS_2D = 131 // (dst..dst+3) = sample_c_lz(tex=imm32&0xffff, samp=imm32>>16, ref=flags>>4, u=src0, v=src1); flags: bit0=SH_FLG_NONUNIFORM, bits1..3=0, bits4..15=ref_vreg
+SH_OP_GATHER_C_BINDLESS_2D = 132 // (dst..dst+3) = gather4_c_lz(tex=imm32&0xffff, samp=imm32>>16, ref=flags>>4, u=src0, v=src1); flags: bit0=SH_FLG_NONUNIFORM, bits1..3=0, bits4..15=ref_vreg
+SH_OP_COUNT = 133
 assert SH_OP_SUBGROUP_FADD == SH_OP_SUBGROUP_ADD + 3
 assert SH_OP_SUBGROUP_INCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 4
 assert SH_OP_SUBGROUP_EXCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 5
@@ -244,7 +247,10 @@ assert SH_OP_GATHER_TEX2D == SH_OP_SUBGROUP_EXCLUSIVE_FMAX + 1
 assert SH_OP_GATHER_TEX2D_LZ == SH_OP_GATHER_TEX2D + 1
 assert SH_OP_SAMPLE_TEX2D_LZ == SH_OP_GATHER_TEX2D_LZ + 1
 assert SH_OP_SAMPLE_C_TEX2D == SH_OP_SAMPLE_TEX2D_LZ + 1
-assert SH_OP_COUNT == SH_OP_GATHER_C_TEX2D_LZ + 1
+assert SH_OP_GATHER_BINDLESS_2D == SH_OP_GATHER_C_TEX2D_LZ + 1
+assert SH_OP_SAMPLE_C_BINDLESS_2D == SH_OP_GATHER_BINDLESS_2D + 1
+assert SH_OP_GATHER_C_BINDLESS_2D == SH_OP_SAMPLE_C_BINDLESS_2D + 1
+assert SH_OP_COUNT == SH_OP_GATHER_C_BINDLESS_2D + 1
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -2458,6 +2464,41 @@ else
 					res = 0
 					ret
 				end
+			elseif op_v:32 >=u SH_OP_GATHER_BINDLESS_2D then
+				if op_v:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+					cur:32 = mem32[op_p + ShaderIrOp2.dst]
+					cur:32 += 4
+					if cur:32 <u 4 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.src0]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.src1]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
+					cur:32 = mem16[op_p + ShaderIrOp2.flags]
+					if op_v:32 == SH_OP_GATHER_BINDLESS_2D then
+						cur:32 >>= 3
+						if cur:32 ~= 0 then
+							res = 0
+							ret
+						end
+					else
+						cur:32 &= 0xe
+						if cur:32 ~= 0 then
+							res = 0
+							ret
+						end
+					end
+				end
 			end
 			// dst_ptr = ops + count * 20 = ops + (count << 4) + (count << 2)
 			cur = val
@@ -2605,6 +2646,13 @@ else
 					mem16[ir2 + ShaderIr2.flags] = val:32
 				end
 			end
+			if op_v:32 >=u SH_OP_GATHER_BINDLESS_2D then
+				if op_v:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+					val:32 = mem16[ir2 + ShaderIr2.flags]
+					val:32 |= SHIR_FLG_BINDLESS
+					mem16[ir2 + ShaderIr2.flags] = val:32
+				end
+			end
 
 			// ---- max_vreg tracking (zero fixed caps) ----
 			cur:32 = mem32[ir2 + ShaderIr2.max_vreg]
@@ -2639,6 +2687,10 @@ else
 						val:32 += 3
 					elseif op_v:32 == SH_OP_SAMPLE_BINDLESS_2D then
 						val:32 += 3
+					elseif op_v:32 >=u SH_OP_GATHER_BINDLESS_2D then
+						if op_v:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+							val:32 += 3
+						end
 					end
 					if val:32 >u cur:32 then
 						cur:32 = val:32
@@ -2693,6 +2745,10 @@ else
 				tmp:32 = 1
 			elseif op_v:32 == SH_OP_SUBGROUP_SHUFFLE then
 				tmp:32 = 1
+			elseif op_v:32 >=u SH_OP_GATHER_BINDLESS_2D then
+				if op_v:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+					tmp:32 = 1
+				end
 			elseif op_v:32 >=u SH_OP_ADD_U32 then
 				if op_v:32 <=u SH_OP_XOR_U32 then
 					tmp:32 = 1
@@ -2793,16 +2849,28 @@ else
 					cur:32 = val:32
 				end
 			elseif op_v:32 == SH_OP_SAMPLE_BINDLESS_2D then
-				tmp:32 = mem32[op_p + ShaderIrOp2.imm32]
-				val:32 = tmp:32
-				val:32 &= 0xffff
-				if val:32 >u cur:32 then
-					cur:32 = val:32
-				end
-				val:32 = tmp:32
-				val:32 >>= 16
-				if val:32 >u cur:32 then
-					cur:32 = val:32
+				goto .op_v_bindless_tex
+			elseif op_v:32 >=u SH_OP_GATHER_BINDLESS_2D then
+				if op_v:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+					.op_v_bindless_tex:
+					tmp:32 = mem32[op_p + ShaderIrOp2.imm32]
+					val:32 = tmp:32
+					val:32 &= 0xffff
+					if val:32 >u cur:32 then
+						cur:32 = val:32
+					end
+					val:32 = tmp:32
+					val:32 >>= 16
+					if val:32 >u cur:32 then
+						cur:32 = val:32
+					end
+					if op_v:32 >=u SH_OP_SAMPLE_C_BINDLESS_2D then
+						val:32 = mem16[op_p + ShaderIrOp2.flags]
+						val:32 >>= 4
+						if val:32 >u cur:32 then
+							cur:32 = val:32
+						end
+					end
 				end
 			end
 
@@ -3078,57 +3146,38 @@ else
 						a1 = mem64[tmp + 40]
 						a2:32 = mem16[a1 + ShaderIrOp2.op]
 						if a2:32 == SH_OP_SAMPLE_TEX2D then
-							val = mem64[tmp + 8]
-							a3:32 = val:32
-							a2:32 = mem32[a1 + ShaderIrOp2.dst]
-							a2:32 += 1
-							a0 := iv_s
-							a1 := nv_s
-							invoke _ra_touch
-							addr_stack @tmp, frame.loc
-							a1 = mem64[tmp + 40]
-							val = mem64[tmp + 8]
-							a3:32 = val:32
-							a2:32 = mem32[a1 + ShaderIrOp2.dst]
-							a2:32 += 2
-							a0 := iv_s
-							a1 := nv_s
-							invoke _ra_touch
-							addr_stack @tmp, frame.loc
-							a1 = mem64[tmp + 40]
-							val = mem64[tmp + 8]
-							a3:32 = val:32
-							a2:32 = mem32[a1 + ShaderIrOp2.dst]
-							a2:32 += 3
-							a0 := iv_s
-							a1 := nv_s
-							invoke _ra_touch
+							goto .ra_dst4
 						elseif a2:32 == SH_OP_SAMPLE_BINDLESS_2D then
-							val = mem64[tmp + 8]
-							a3:32 = val:32
-							a2:32 = mem32[a1 + ShaderIrOp2.dst]
-							a2:32 += 1
-							a0 := iv_s
-							a1 := nv_s
-							invoke _ra_touch
-							addr_stack @tmp, frame.loc
-							a1 = mem64[tmp + 40]
-							val = mem64[tmp + 8]
-							a3:32 = val:32
-							a2:32 = mem32[a1 + ShaderIrOp2.dst]
-							a2:32 += 2
-							a0 := iv_s
-							a1 := nv_s
-							invoke _ra_touch
-							addr_stack @tmp, frame.loc
-							a1 = mem64[tmp + 40]
-							val = mem64[tmp + 8]
-							a3:32 = val:32
-							a2:32 = mem32[a1 + ShaderIrOp2.dst]
-							a2:32 += 3
-							a0 := iv_s
-							a1 := nv_s
-							invoke _ra_touch
+							goto .ra_dst4
+						elseif a2:32 >=u SH_OP_GATHER_BINDLESS_2D then
+							if a2:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+								.ra_dst4:
+								val = mem64[tmp + 8]
+								a3:32 = val:32
+								a2:32 = mem32[a1 + ShaderIrOp2.dst]
+								a2:32 += 1
+								a0 := iv_s
+								a1 := nv_s
+								invoke _ra_touch
+								addr_stack @tmp, frame.loc
+								a1 = mem64[tmp + 40]
+								val = mem64[tmp + 8]
+								a3:32 = val:32
+								a2:32 = mem32[a1 + ShaderIrOp2.dst]
+								a2:32 += 2
+								a0 := iv_s
+								a1 := nv_s
+								invoke _ra_touch
+								addr_stack @tmp, frame.loc
+								a1 = mem64[tmp + 40]
+								val = mem64[tmp + 8]
+								a3:32 = val:32
+								a2:32 = mem32[a1 + ShaderIrOp2.dst]
+								a2:32 += 3
+								a0 := iv_s
+								a1 := nv_s
+								invoke _ra_touch
+							end
 						end
 					end
 
@@ -3211,6 +3260,10 @@ else
 						tmp:32 = 1
 					elseif a2:32 == SH_OP_SUBGROUP_SHUFFLE then
 						tmp:32 = 1
+					elseif a2:32 >=u SH_OP_GATHER_BINDLESS_2D then
+						if a2:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+							tmp:32 = 1
+						end
 					elseif a2:32 >=u SH_OP_ADD_U32 then
 						if a2:32 <=u SH_OP_XOR_U32 then
 							tmp:32 = 1
@@ -3315,21 +3368,38 @@ else
 						a1 := nv_s
 						invoke _ra_touch
 					elseif a2:32 == SH_OP_SAMPLE_BINDLESS_2D then
-						a3:32 = val:32
-						a2:32 = mem32[a1 + ShaderIrOp2.imm32]
-						a2:32 &= 0xffff
-						a0 := iv_s
-						a1 := nv_s
-						invoke _ra_touch
-						addr_stack @tmp, frame.loc
-						a1 = mem64[tmp + 40]
-						val = mem64[tmp + 8]
-						a3:32 = val:32
-						a2:32 = mem32[a1 + ShaderIrOp2.imm32]
-						a2:32 >>= 16
-						a0 := iv_s
-						a1 := nv_s
-						invoke _ra_touch
+						goto .ra_bindless_tex
+					elseif a2:32 >=u SH_OP_GATHER_BINDLESS_2D then
+						if a2:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+							.ra_bindless_tex:
+							a3:32 = val:32
+							a2:32 = mem32[a1 + ShaderIrOp2.imm32]
+							a2:32 &= 0xffff
+							a0 := iv_s
+							a1 := nv_s
+							invoke _ra_touch
+							addr_stack @tmp, frame.loc
+							a1 = mem64[tmp + 40]
+							val = mem64[tmp + 8]
+							a3:32 = val:32
+							a2:32 = mem32[a1 + ShaderIrOp2.imm32]
+							a2:32 >>= 16
+							a0 := iv_s
+							a1 := nv_s
+							invoke _ra_touch
+							addr_stack @tmp, frame.loc
+							a1 = mem64[tmp + 40]
+							a2:32 = mem16[a1 + ShaderIrOp2.op]
+							if a2:32 >=u SH_OP_SAMPLE_C_BINDLESS_2D then
+								val = mem64[tmp + 8]
+								a3:32 = val:32
+								a2:32 = mem16[a1 + ShaderIrOp2.flags]
+								a2:32 >>= 4
+								a0 := iv_s
+								a1 := nv_s
+								invoke _ra_touch
+							end
+						end
 					end
 
 					addr_stack @tmp, frame.loc
@@ -3435,6 +3505,10 @@ else
 						a0:32 = mem32[a1 + ShaderIrOp2.dst]
 					elseif a2:32 == SH_OP_PACK_UNORM4X8_F32 then
 						a0:32 = mem32[a1 + ShaderIrOp2.src0]
+					elseif a2:32 >=u SH_OP_GATHER_BINDLESS_2D then
+						if a2:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+							a0:32 = mem32[a1 + ShaderIrOp2.dst]
+						end
 					end
 					tmp:32 = a0:32
 					tmp:32 += 1

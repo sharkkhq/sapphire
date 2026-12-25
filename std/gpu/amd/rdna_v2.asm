@@ -128,7 +128,7 @@ _VOP3_SRC_VCC_ZERO = 0x0201006a // VOP3 hi: src0=vcc_lo, src1=0, src2=0
 
 // ---- ShaderIr v2 Unbounded Lowering Context (64 bytes, caller-stack owned) ----
 HW_AVAIL = 240          // v4..v243 (240 coalesced physical VGPRs)
-SCR0     = 244          // v244..v251 (8 internal scratch/spill VGPRs)
+SCR0     = 244          // v244..v252 (9 internal scratch/spill VGPRs)
 
 struct RdnaV2Ctx, layout=c
 	out_base: u64               // +0: u32* output machine-code buffer
@@ -418,15 +418,15 @@ else
 					a0 := ctx_s
 					invoke _v2_push2
 				else
-					// GFX10.3 scratch_load_dword vTmp, v250, off (saddr=0x7d, vaddr=v250)
+					// GFX10.3 scratch_load_dword vTmp, v253, off (saddr=0x7d, vaddr=v253, disjoint from SCR0..SCR0+8)
 					a0 := ctx_s
-					a1:32 = SCR0 + 6
+					a1:32 = SCR0 + 9
 					a2:32 = off_s:32
 					invoke _v2_mov_imm
 					movi @a1:32, 0xdc304000
 					a2:32 = tmp_s:32
 					a2:32 <<= 24
-					movi @t0:32, 0x007d0000 | (SCR0 + 6)
+					movi @t0:32, 0x007d0000 | (SCR0 + 9)
 					a2:32 |= t0:32
 					a0 := ctx_s
 					invoke _v2_push2
@@ -480,15 +480,15 @@ else
 					a0 := ctx_s
 					invoke _v2_push2
 				else
-					// GFX10.3 scratch_store_dword v250, vTmp, off (saddr=0x7d, vaddr=v250)
+					// GFX10.3 scratch_store_dword v253, vTmp, off (saddr=0x7d, vaddr=v253, disjoint from SCR0..SCR0+8)
 					a0 := ctx_s
-					a1:32 = SCR0 + 6
+					a1:32 = SCR0 + 9
 					a2:32 = off_s:32
 					invoke _v2_mov_imm
 					movi @a1:32, 0xdc704000
 					a2:32 = tmp_s:32
 					a2:32 <<= 8
-					movi @t0:32, 0x007d0000 | (SCR0 + 6)
+					movi @t0:32, 0x007d0000 | (SCR0 + 9)
 					a2:32 |= t0:32
 					a0 := ctx_s
 					invoke _v2_push2
@@ -497,7 +497,7 @@ else
 			ret
 		end
 
-	// _v2_emit_bindless(arg0=ctx, arg1=op_ptr) — lowers ShaderIrOp2 opcodes 83..90
+	// _v2_emit_bindless(arg0=ctx, arg1=op_ptr) — lowers ShaderIrOp2 opcodes 83..90 and 130..132
 	// Root ABI: s[0:1] = desc_heap_va, s[2:3] = push_const_va
 	_v2_emit_bindless:
 		do
@@ -697,49 +697,114 @@ else
 					goto .bl_done
 				end
 
+				t1:32 = 0
 				if t0:32 == shir.SH_OP_SAMPLE_BINDLESS_2D then
-					// (dst..dst+3) = sample2d(tex=imm32&0xffff, samp=imm32>>16, u=src0, v=src1)
-					a0 := ctx
-					a1:32 = mem32[op_p + shir.ShaderIrOp2.src0]
-					a2:32 = SCR0
-					invoke _v2_load_src
-					if res:32 ~= SCR0 then
-						a3:32 = res:32
-						a3:32 |= 0x100
+					t1:32 = 1
+				elseif t0:32 >=u shir.SH_OP_GATHER_BINDLESS_2D then
+					if t0:32 <=u shir.SH_OP_GATHER_C_BINDLESS_2D then
+						t1:32 = 1
+					end
+				end
+				if t1:32 ~= 0 then
+					// (dst..dst+3) = sample_lz/gather4_lz/sample_c_lz/gather4_c_lz(tex=imm32&0xffff, samp=imm32>>16, [ref=flags>>4], u=src0, v=src1)
+					if t0:32 <u shir.SH_OP_SAMPLE_C_BINDLESS_2D then
 						a0 := ctx
-						a1:32 = RDNA_VOP1_MOV_B32
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.src0]
 						a2:32 = SCR0
-						invoke _v2_vop1
-					end
-					a0 := ctx
-					a1:32 = mem32[op_p + shir.ShaderIrOp2.src1]
-					a2:32 = SCR0 + 1
-					invoke _v2_load_src
-					if res:32 ~= SCR0 + 1 then
-						a3:32 = res:32
-						a3:32 |= 0x100
+						invoke _v2_load_src
+						if res:32 ~= SCR0 then
+							a3:32 = res:32
+							a3:32 |= 0x100
+							a0 := ctx
+							a1:32 = RDNA_VOP1_MOV_B32
+							a2:32 = SCR0
+							invoke _v2_vop1
+						end
 						a0 := ctx
-						a1:32 = RDNA_VOP1_MOV_B32
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.src1]
 						a2:32 = SCR0 + 1
-						invoke _v2_vop1
+						invoke _v2_load_src
+						if res:32 ~= SCR0 + 1 then
+							a3:32 = res:32
+							a3:32 |= 0x100
+							a0 := ctx
+							a1:32 = RDNA_VOP1_MOV_B32
+							a2:32 = SCR0 + 1
+							invoke _v2_vop1
+						end
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 &= 0xffff
+						a2:32 = SCR0 + 2
+						invoke _v2_load_src
+						v_idx:32 = res:32
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 >>= 16
+						a2:32 = SCR0 + 3
+						invoke _v2_load_src
+						v_off:32 = res:32
+						a0 := ctx
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
+						a2:32 = SCR0 + 4
+						invoke _v2_dst_reg
+						v_dst:32 = res:32
+					else
+						a0 := ctx
+						a1:32 = mem16[op_p + shir.ShaderIrOp2.flags]
+						a1:32 >>= 4
+						a2:32 = SCR0
+						invoke _v2_load_src
+						if res:32 ~= SCR0 then
+							a3:32 = res:32
+							a3:32 |= 0x100
+							a0 := ctx
+							a1:32 = RDNA_VOP1_MOV_B32
+							a2:32 = SCR0
+							invoke _v2_vop1
+						end
+						a0 := ctx
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.src0]
+						a2:32 = SCR0 + 1
+						invoke _v2_load_src
+						if res:32 ~= SCR0 + 1 then
+							a3:32 = res:32
+							a3:32 |= 0x100
+							a0 := ctx
+							a1:32 = RDNA_VOP1_MOV_B32
+							a2:32 = SCR0 + 1
+							invoke _v2_vop1
+						end
+						a0 := ctx
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.src1]
+						a2:32 = SCR0 + 2
+						invoke _v2_load_src
+						if res:32 ~= SCR0 + 2 then
+							a3:32 = res:32
+							a3:32 |= 0x100
+							a0 := ctx
+							a1:32 = RDNA_VOP1_MOV_B32
+							a2:32 = SCR0 + 2
+							invoke _v2_vop1
+						end
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 &= 0xffff
+						a2:32 = SCR0 + 3
+						invoke _v2_load_src
+						v_idx:32 = res:32
+						a0 := ctx
+						a1:32 = mem32[stack + frame.imm_v]
+						a1:32 >>= 16
+						a2:32 = SCR0 + 4
+						invoke _v2_load_src
+						v_off:32 = res:32
+						a0 := ctx
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
+						a2:32 = SCR0 + 5
+						invoke _v2_dst_reg
+						v_dst:32 = res:32
 					end
-					a0 := ctx
-					a1:32 = mem32[stack + frame.imm_v]
-					a1:32 &= 0xffff
-					a2:32 = SCR0 + 2
-					invoke _v2_load_src
-					v_idx:32 = res:32
-					a0 := ctx
-					a1:32 = mem32[stack + frame.imm_v]
-					a1:32 >>= 16
-					a2:32 = SCR0 + 3
-					invoke _v2_load_src
-					v_off:32 = res:32
-					a0 := ctx
-					a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
-					a2:32 = SCR0 + 4
-					invoke _v2_dst_reg
-					v_dst:32 = res:32
 					// Optional NONUNIFORM waterfall preamble on BOTH (tex_idx, samp_idx)
 					t0:32 = mem32[stack + frame.is_nu]
 					if t0:32 ~= 0 then
@@ -806,8 +871,28 @@ else
 					a0 := ctx
 					movi @a1:32, RDNA_S_WAITCNT_LGKM0
 					invoke _v2_push
-					// image_sample_lz v[dst..dst+3], v[SCR0:SCR0+1], s[56:63], s[64:67] dmask:0xf dim:2D
-					movi @a1:32, 0xf09c0f08
+					// MIMG word0: sample_lz / gather4_lz / sample_c_lz / gather4_c_lz dim:2D
+					t0:32 = mem32[stack + frame.op_c]
+					if t0:32 == shir.SH_OP_SAMPLE_BINDLESS_2D then
+						movi @a1:32, 0xf09c0f08
+					elseif t0:32 == shir.SH_OP_GATHER_BINDLESS_2D then
+						t1:32 = mem16[op_p + shir.ShaderIrOp2.flags]
+						t1:32 >>= 1
+						t1:32 &= 3
+						if t1:32 == 0 then
+							movi @a1:32, 0xf11c0108
+						elseif t1:32 == 1 then
+							movi @a1:32, 0xf11c0208
+						elseif t1:32 == 2 then
+							movi @a1:32, 0xf11c0408
+						else
+							movi @a1:32, 0xf11c0808
+						end
+					elseif t0:32 == shir.SH_OP_SAMPLE_C_BINDLESS_2D then
+						movi @a1:32, 0xf0bc0f08
+					else
+						movi @a1:32, 0xf13c0108
+					end
 					a2:32 = v_dst:32
 					a2:32 &= 0xff
 					a2:32 <<= 8
@@ -1218,6 +1303,14 @@ else
 					t0:32 = mem16[op_p + shir.ShaderIrOp2.op]
 					if t0:32 >=u shir.SH_OP_LOAD_PC_U32 then
 						if t0:32 <=u shir.SH_OP_STORE_BDA_U32 then
+							a0 := ctx_p
+							a1 := op_p
+							invoke _v2_emit_bindless
+							goto .v2_next
+						end
+					end
+					if t0:32 >=u shir.SH_OP_GATHER_BINDLESS_2D then
+						if t0:32 <=u shir.SH_OP_GATHER_C_BINDLESS_2D then
 							a0 := ctx_p
 							a1 := op_p
 							invoke _v2_emit_bindless
@@ -2513,11 +2606,7 @@ else
 				t1 <<= 2                        // code_bytes
 				mem64[a0 + shir.ShaderArtifact.code_bytes] = t1
 				mem32[a0 + shir.ShaderArtifact.instr_units] = t0:32
-				a1:32 = mem32[stack + frame.used_hw]
-				a1:32 += RDNA_V0_BASE + 8       // v0..v3 + coalesced VGPRs + 8 scratch VGPRs
-				if a1:32 >u 256 then
-					a1:32 = 256
-				end
+				a1:32 = 256                     // SCR0 uses hardcoded v244..v252
 				mem32[a0 + shir.ShaderArtifact.full_regs] = a1:32
 				a2 = mem64[stack + frame.ir2_p]
 				a1:32 = mem32[a2 + shir.ShaderIr2.shared_bytes]

@@ -375,6 +375,17 @@ Classic `sample2d_c`, `gather2d_c` and their `_lz` forms each issue one MIMG wit
 
 Times are medians except p95. Hardware PCF and gather plus averaging differed by less than 0.2% in median frame time. The fixed weights here favor a simple gather average; a general bilinear implementation must also compute fractional weights.
 
+## Bindless gather and comparison on GFX10.3
+
+`SH_OP_GATHER_BINDLESS_2D` (130), `SH_OP_SAMPLE_C_BINDLESS_2D` (131) and `SH_OP_GATHER_C_BINDLESS_2D` (132) lower in `std/gpu/amd/rdna_v2.asm` to single `image_gather4_lz`, `image_sample_c_lz` and `image_gather4_c_lz` MIMG instructions with full `SH_FLG_NONUNIFORM` dual-descriptor waterfall support and non-overlapping spill scratch (`v244..v253`).
+
+`bash tests/test_amd_bindless_gather_cmp.sh --run --all-gpus` verified bit-exact readback across 32,768 lanes (uniform and NONUNIFORM waterfall across all 4 RGBA channels, hardware PCF and shadow gather) on both RDNA 2 GPUs with 31 paired dispatches (median submit-to-fence):
+
+| GPU | Gather | 4x sample | PCF | 4x point shadow |
+|---|---:|---:|---:|---:|
+| RX 6700 XT | 92.25 us | 94.57 us | 133.41 us | 135.23 us |
+| Radeon 610M | 46.00 us | 67.13 us | 45.20 us | 67.03 us |
+
 ## Reproducing the evidence
 
 - `lspci -nnk`, `ls -l /dev/dri/by-path`, `rocminfo`; read `mem_info_{vram,vis_vram,gtt}_total` and `ip_discovery/die/0/{GC,SDMA*,UVD,DMU}/*/{major,minor,revision}` under each `/sys/class/drm/cardN/device`. Check connector `status` separately.
