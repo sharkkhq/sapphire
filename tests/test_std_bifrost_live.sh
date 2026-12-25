@@ -333,6 +333,7 @@ struct FmtTargetCase, layout=c
 	vb_off:   u32
 	err_base: u32
 	blend: u32
+	flags: u32
 	clear_r:  u32
 	clear_g:  u32
 	clear_b:  u32
@@ -346,8 +347,8 @@ struct FmtTargetCase, layout=c
 	exp_fg2:  u32
 	exp_fg3:  u32
 end
-assert FmtTargetCase.SIZE == 76
-TARGET_CASES = 9
+assert FmtTargetCase.SIZE == 80
+TARGET_CASES = 11
 
 // Helper: print cstr(arg0=ptr, arg1=len)
 print_str:
@@ -424,7 +425,7 @@ run_compute_on_power:
 
 			t0:32 = mem32[stack + frame.c + bt.Caps.flags]
 			t0:32 ^= y:32
-			movi @t1:32, bt.CAP_VRS | bt.CAP_BLEND_EQUATIONS
+			movi @t1:32, bt.CAP_VRS | bt.CAP_BLEND_EQUATIONS | bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC
 			t0:32 &= t1:32
 			if t0:32 ~= 0 then
 				r0 = 12
@@ -1005,6 +1006,8 @@ run_3d_format_targets:
 				end
 				t0:32 = mem32[case_p + FmtTargetCase.blend]
 				mem32[stack + frame.gdesc + bt.GfxDesc.blend] = t0:32
+				t0:32 = mem32[case_p + FmtTargetCase.flags]
+				mem32[stack + frame.gdesc + bt.GfxDesc.flags] = t0:32
 				// Leave color_count zero to exercise implicit single-target pipelines.
 				t0:32 = mem32[case_p + FmtTargetCase.fmt]
 				mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt] = t0:32
@@ -1473,50 +1476,62 @@ fmt_tri_verts:
 align 4
 fmt_target_cases:
 	// Case 0: RGBA32F (16 Bpp, pitch 4096, mrt rgba32f, distinct clear channels)
-	dword bt.Format.RGBA32F, 16, IMG_W * 16, 1, 0, 70, bt.Blend.OPAQUE
+	dword bt.Format.RGBA32F, 16, IMG_W * 16, 1, 0, 70, bt.Blend.OPAQUE, 0
 	dword 0x3e800000, 0xbf800000, 0x40000000, 0x3f800000
 	dword 0x3e800000, 0xbf800000, 0x40000000, 0x3f800000
 	dword 0x40200000, 0xbfa00000, 0x3f800800, 0x3f000000
 	// Case 1: RG16F (4 Bpp, pitch 1024, clear (0.5, -0.25) -> 0xb4003800)
-	dword bt.Format.RG16F, 4, IMG_W * 4, 0, 96, 80, bt.Blend.OPAQUE
+	dword bt.Format.RG16F, 4, IMG_W * 4, 0, 96, 80, bt.Blend.OPAQUE, 0
 	dword 0x3f000000, 0xbe800000, 0x00000000, 0x00000000
 	dword 0xb4003800, 0, 0, 0
 	dword 0xbd004100, 0, 0, 0
 	// Case 2: R8 UNORM (1 Bpp, pitch 256, clear 0.2 -> 0x33)
-	dword bt.Format.R8, 1, IMG_W, 0, 192, 90, bt.Blend.OPAQUE
+	dword bt.Format.R8, 1, IMG_W, 0, 192, 90, bt.Blend.OPAQUE, 0
 	dword 0x3e4ccccd, 0x00000000, 0x00000000, 0x00000000
 	dword 0x33, 0, 0, 0
 	dword 0xcc, 0, 0, 0
 	// Case 3: RGBA8_SRGB (4 Bpp, pitch 1024, clear (0.25, 0, 0.125, 0.2) -> 0x33630089)
-	dword bt.Format.RGBA8_SRGB, 4, IMG_W * 4, 0, 288, 100, bt.Blend.OPAQUE
+	dword bt.Format.RGBA8_SRGB, 4, IMG_W * 4, 0, 288, 100, bt.Blend.OPAQUE, 0
 	dword 0x3e800000, 0x00000000, 0x3e000000, 0x3e4ccccd
 	dword 0x33630089, 0, 0, 0
 	dword 0xcc89cf63, 0, 0, 0
 	// Case 4: RGBA8_SNORM (4 Bpp, pitch 1024, clear (-0.25, 0.25, -0.75, 0.75) -> 0x5fa120e0)
-	dword bt.Format.RGBA8_SNORM, 4, IMG_W * 4, 0, 384, 110, bt.Blend.OPAQUE
+	dword bt.Format.RGBA8_SNORM, 4, IMG_W * 4, 0, 384, 110, bt.Blend.OPAQUE, 0
 	dword 0xbe800000, 0x3e800000, 0xbf400000, 0x3f400000
 	dword 0x5fa120e0, 0, 0, 0
 	dword 0x8120a15f, 0, 0, 0
 	// Case 5: RGB10A2 UNORM (4 Bpp, pitch 1024, clear (0.125, 0.75, 0.875, 0.25) -> 0x77fbfc80)
-	dword bt.Format.RGB10A2, 4, IMG_W * 4, 0, 480, 120, bt.Blend.OPAQUE
+	dword bt.Format.RGB10A2, 4, IMG_W * 4, 0, 480, 120, bt.Blend.OPAQUE, 0
 	dword 0x3e000000, 0x3f400000, 0x3f600000, 0x3e800000
 	dword 0x77fbfc80, 0, 0, 0
 	dword 0x840403bf, 0, 0, 0
 	// Case 6: R11G11B10F FLOAT (4 Bpp, pitch 1024, clear (1.015625, 2.5, 0.375, 0) -> 0x6c2083c1)
-	dword bt.Format.R11G11B10F, 4, IMG_W * 4, 0, 576, 130, bt.Blend.OPAQUE
+	dword bt.Format.R11G11B10F, 4, IMG_W * 4, 0, 576, 130, bt.Blend.OPAQUE, 0
 	dword 0x3f820000, 0x40200000, 0x3ec00000, 0x00000000
 	dword 0x6c2083c1, 0, 0, 0
 	dword 0x785c0c28, 0, 0, 0
 	// Additive blending reuses the two packed triangles. UNORM saturates R and A.
-	dword bt.Format.RGB10A2, 4, IMG_W * 4, 0, 480, 140, bt.Blend.ADDITIVE
+	dword bt.Format.RGB10A2, 4, IMG_W * 4, 0, 480, 140, bt.Blend.ADDITIVE, 0
 	dword 0x3e000000, 0x3e800000, 0x3e000000, 0x3f400000
 	dword 0x88040080, 0, 0, 0
 	dword 0xcc0803ff, 0, 0, 0
 	// (3.25, 0.5078125, 1.03125) + (0.75, 0.0078125, 0.96875)
-	dword bt.Format.R11G11B10F, 4, IMG_W * 4, 0, 576, 150, bt.Blend.ADDITIVE
+	dword bt.Format.R11G11B10F, 4, IMG_W * 4, 0, 576, 150, bt.Blend.ADDITIVE, 0
 	dword 0x3f400000, 0x3c000000, 0x3f780000, 0
 	dword 0x779003a0, 0, 0, 0
 	dword 0x801c1440, 0, 0, 0
+	// R8: source AND NOT destination, 0xcc & ~0x66 = 0x88.
+	dword bt.Format.R8, 1, IMG_W, 0, 192, 160, bt.LOGIC_AND_REVERSE, bt.GFX_FLAG_LOGIC
+	dword 0x3ecccccd, 0, 0, 0
+	dword 0x66, 0, 0, 0
+	dword 0x88, 0, 0, 0
+	// RGBA32F: subtract RGB without UNORM clamping, MAX alpha ignores zero factors.
+	dword bt.Format.RGBA32F, 16, IMG_W * 16, 1, 0, 170
+	dword bt.FACTOR_ONE | (bt.COMBINE_SUBTRACT << bt.COMBINE_SHIFT) | (bt.FACTOR_ONE << bt.DEST_FACTOR_SHIFT) | (bt.COMBINE_MAX << (bt.ALPHA_SHIFT + bt.COMBINE_SHIFT))
+	dword bt.GFX_FLAG_CUSTOM_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
+	dword 0x3e800000, 0xbf800000, 0x40000000, 0x3f800000
+	dword 0x3e800000, 0xbf800000, 0x40000000, 0x3f800000
+	dword 0x40100000, 0xbe800000, 0xbf7ff000, 0x3f800000
 fmt_target_cases_end:
 	assert fmt_target_cases_end - fmt_target_cases == TARGET_CASES * FmtTargetCase.SIZE
 

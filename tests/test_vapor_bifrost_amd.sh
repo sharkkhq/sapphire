@@ -812,6 +812,78 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	bgd.color_fmt[0] = bt.FMT_R32U
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 154 end
 	bgd.color_fmt[0] = bt.FMT_RGBA8
+	bgd.blend = 0
+	// Custom blend requires nonempty GFX_EQUATION_BITS slot selection, no GFX_BLEND_BITS,
+	// valid RGB/alpha halves (factors 0..10, ops 0..4, reserved bits 0), and blendable targets.
+	bgd.flags = bt.GFX_FLAG_CUSTOM_BLEND
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 158 end
+	bgd.flags = bt.GFX_FLAG_CUSTOM_BLEND | (2 << bt.GFX_EQUATION_SHIFT)
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 159 end
+	bgd.color_count = 2
+	bgd.color_fmt[1] = bt.FMT_RGBA8
+	bgd.flags = bt.GFX_FLAG_CUSTOM_BLEND | (1 << bt.GFX_EQUATION_SHIFT) | (bt.BLEND_ALPHA << bt.GFX_BLEND1_SHIFT)
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 160 end
+	bgd.color_count = 1
+	bgd.flags = bt.GFX_FLAG_CUSTOM_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
+	bgd.blend = 11
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 161 end
+	bgd.blend = 5 << bt.COMBINE_SHIFT
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 162 end
+	bgd.blend = 11 << bt.DEST_FACTOR_SHIFT
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 163 end
+	bgd.blend = 1 << 13
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 164 end
+	bgd.blend = 11 << bt.ALPHA_SHIFT
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 165 end
+	bgd.blend = 5 << (bt.ALPHA_SHIFT + bt.COMBINE_SHIFT)
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 166 end
+	bgd.blend = 11 << (bt.ALPHA_SHIFT + bt.DEST_FACTOR_SHIFT)
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 167 end
+	bgd.blend = 1 << 29
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 168 end
+	bgd.blend = 0
+	bgd.color_fmt[0] = bt.FMT_R32U
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 169 end
+	bgd.color_count = 2
+	bgd.color_fmt[0] = bt.FMT_RGBA8
+	bgd.color_fmt[1] = bt.FMT_R32U
+	bgd.flags = bt.GFX_FLAG_CUSTOM_BLEND | (2 << bt.GFX_EQUATION_SHIFT)
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 170 end
+	// Logic ops require blend 0..15, nonzero color count (including implicit), no custom/secondary/equation bits,
+	// and RGBA8/BGRA8/R8 color formats only.
+	bgd.color_count = 1
+	bgd.color_fmt[1] = bt.FMT_NONE
+	bgd.flags = bt.GFX_FLAG_LOGIC
+	bgd.blend = 16
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 171 end
+	bgd.blend = bt.LOGIC_XOR
+	bgd.color_count = 0
+	bgd.color_fmt[0] = bt.FMT_NONE
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 172 end
+	bgd.color_fmt[0] = bt.FMT_RGBA16F
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 173 end
+	bgd.color_count = 1
+	bgd.color_fmt[0] = bt.FMT_RGBA8
+	bgd.flags = bt.GFX_FLAG_LOGIC | bt.GFX_FLAG_CUSTOM_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 174 end
+	bgd.flags = bt.GFX_FLAG_LOGIC | bt.GFX_FLAG_CUSTOM_BLEND
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 175 end
+	bgd.flags = bt.GFX_FLAG_LOGIC | (bt.BLEND_ALPHA << bt.GFX_BLEND1_SHIFT)
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 176 end
+	bgd.flags = bt.GFX_FLAG_LOGIC | (1 << bt.GFX_EQUATION_SHIFT)
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 177 end
+	bgd.flags = bt.GFX_FLAG_LOGIC
+	bgd.color_fmt[0] = bt.FMT_RGBA8_SRGB
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 178 end
+	bgd.color_fmt[0] = bt.FMT_R32U
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 179 end
+	bgd.color_count = 2
+	bgd.color_fmt[0] = bt.FMT_RGBA8
+	bgd.color_fmt[1] = bt.FMT_RGBA16F
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 180 end
+	bgd.color_count = 1
+	bgd.color_fmt[1] = bt.FMT_NONE
+	bgd.flags = 0
 	bgd.blend = bt.BLEND_OPAQUE
 	bgd.vs.code_ptr = 0
 	bgd.vs.code_bytes = 0
@@ -1689,6 +1761,10 @@ assert bt.GfxFlags.VRS_2X1 == bt.GFX_FLAG_VRS_2X1
 assert bt.GfxFlags.VRS_1X2 == bt.GFX_FLAG_VRS_1X2
 assert bt.GfxFlags.VRS_2X2 == bt.GFX_FLAG_VRS_2X2
 assert bt.CapFlags.COLOR_MASK == bt.CAP_COLOR_MASK
+assert bt.CapFlags.CUSTOM_BLEND == bt.CAP_CUSTOM_BLEND
+assert bt.CapFlags.LOGIC == bt.CAP_LOGIC
+assert bt.GFX_FLAG_CUSTOM_BLEND == (1 << 30)
+assert bt.GFX_FLAG_LOGIC == (1 << 31)
 assert bt.GfxFlags.NO_RED == bt.GFX_FLAG_NO_RED
 assert bt.GfxFlags.NO_GREEN == bt.GFX_FLAG_NO_GREEN
 assert bt.GfxFlags.NO_BLUE == bt.GFX_FLAG_NO_BLUE
