@@ -949,10 +949,11 @@ struct RegRec
 	marms:       u64
 	marm_len:    u64
 	reloc_cap:   u64
-	link_stmts:  u64
-	link_stmt_len: u64
+	link_start:  u64
+	link_end:    u64
+	link_emits:  u64
 end
-assert RegRec.SIZE == 248
+assert RegRec.SIZE == 256
 
 RG_MOD       = RegRec.mod_idx
 RG_NAME      = RegRec.name
@@ -983,8 +984,9 @@ RG_PARAM_LEN = RegRec.param_len
 RG_MARMS     = RegRec.marms
 RG_MARM_LEN  = RegRec.marm_len
 RG_RELOC_CAP = RegRec.reloc_cap
-RG_LINK_STMTS = RegRec.link_stmts
-RG_LINK_STMT_LEN = RegRec.link_stmt_len
+RG_LINK_START = RegRec.link_start
+RG_LINK_END = RegRec.link_end
+RG_LINK_EMITS = RegRec.link_emits
 RG_SIZE      = RegRec.SIZE
 
 struct RegionParam

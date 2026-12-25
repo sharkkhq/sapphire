@@ -212,6 +212,17 @@ contract add_const_int
 	stack_net 0
 end
 
+// Flat emission replaces each nested emit with a (possibly empty) span.
+// Keep its edge so later link plans can visit the child under its own owner.
+struct LinkEmit
+	start: u64
+	resume: u64
+	child: u64
+	file: u64
+	line: u64
+	next: u64
+end
+
 contract emit_region_into_current
 	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
@@ -3851,7 +3862,7 @@ emit_region_into_current:
 		let idx @ abi.s3
 		let src @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rid: u64, al_val: u64, cnt_len: u64, dst_st: u64, new_idx: u64, sym_idx: u64, raa: u64[8]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rid: u64, al_val: u64, cnt_len: u64, dst_st: u64, new_idx: u64, sym_idx: u64, raa: u64[8], edge: ptr), align 16
 			mem64[stack + frame.rid] = a0
 			invoke core.reg_ptr
 			reg = r0
@@ -3903,6 +3914,9 @@ emit_region_into_current:
 
 			invoke core.cur_stmt_count
 			base_cnt = r0
+			mem64[reg + sapphire.RG_LINK_START] = base_cnt
+			t0 = 0
+			mem64[stack + frame.edge] = t0
 
 			// Splice r->stmts[0..stmt_len)
 			arr = mem64[reg + sapphire.RG_STMTS]
@@ -3920,7 +3934,26 @@ emit_region_into_current:
 			src += arr
 			a0:32 = mem32[src + sapphire.SN_KIND]
 			if a0 == sapphire.STMT_EMIT_REG then
+				a0 = LinkEmit.SIZE
+				invoke sys.alloc
+				t0 = mem64[stack + frame.edge]
+				if t0 == 0 then
+					mem64[reg + sapphire.RG_LINK_EMITS] = r0
+				else
+					mem64[t0 + LinkEmit.next] = r0
+				end
+				mem64[stack + frame.edge] = r0
+				t0 = 0
+				mem64[r0 + LinkEmit.next] = t0
+				t0 = mem64[src + sapphire.SN_FILE]
+				mem64[r0 + LinkEmit.file] = t0
+				t0 = mem64[src + sapphire.SN_LINE]
+				mem64[r0 + LinkEmit.line] = t0
+				invoke core.cur_stmt_count
+				t0 = mem64[stack + frame.edge]
+				mem64[t0 + LinkEmit.start] = r0
 				a0 = mem64[src + sapphire.SN_ARG1]
+				mem64[t0 + LinkEmit.child] = a0
 				mem64[stack + frame.sym_idx] = a0
 				invoke core.reg_ptr
 				t0 = mem64[r0 + sapphire.RG_EMITTED]
@@ -3977,6 +4010,9 @@ emit_region_into_current:
 						end
 					end
 				end
+				invoke core.cur_stmt_count
+				t0 = mem64[stack + frame.edge]
+				mem64[t0 + LinkEmit.resume] = r0
 				goto .es_nx
 			end
 			a1 = mem64[src + sapphire.SN_FILE]
@@ -4041,6 +4077,8 @@ emit_region_into_current:
 			idx += 1
 			goto .es_lp
 			.es_done:
+			invoke core.cur_stmt_count
+			mem64[reg + sapphire.RG_LINK_END] = r0
 			a0 = arr
 			a1 = mem64[reg + sapphire.RG_STMT_CAP]
 			a2 = sapphire.SN_SIZE

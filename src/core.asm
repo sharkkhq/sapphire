@@ -6345,8 +6345,6 @@ dir_emit:
 			invoke debug_info.push_exp
 			s_sv = r0
 			a0 = s_rid
-			invoke linkplan.capture_emitted
-			a0 = s_rid
 			invoke core_decl.emit_region_into_current
 			a0 = s_sv
 			invoke debug_info.pop_exp
