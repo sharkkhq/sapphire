@@ -1334,9 +1334,9 @@ if_abi linux
 		dword 0x28028, ag3d.DB_STENCIL_INFO // DB_STENCIL_CLEAR, INFO
 		dword 0x2842c, 0x28430, 0x28434 // CONTROL, REFMASK, REFMASK_BF
 
-	// _emit_pass_overrides(cb: arg0, st: arg1, ap: arg2) -> Status.OK or Status.OVERFLOW
-	// Emits non-default DB_DEPTH_CONTROL, VGT_PRIMITIVE_TYPE, MRT1..7 state, and custom scissor.
-	// The default single-target pipeline needs no overrides.
+		// _emit_pass_overrides(cb: arg0, st: arg1, ap: arg2) -> Status.OK or Status.OVERFLOW
+		// Emits non-default DB_DEPTH_CONTROL, VGT_PRIMITIVE_TYPE, MRT1..7 state, and custom scissor.
+		// The default single-target pipeline needs no overrides.
 	_emit_pass_overrides:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3

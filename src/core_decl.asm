@@ -3862,7 +3862,7 @@ emit_region_into_current:
 		let idx @ abi.s3
 		let src @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rid: u64, al_val: u64, cnt_len: u64, dst_st: u64, new_idx: u64, sym_idx: u64, raa: u64[8], edge: ptr), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rid: u64, al_val: u64, cnt_len: u64, dst_st: u64, new_idx: u64, sym_idx: u64, raa: u64[8], edge: ptr, stmt_map: ptr, stmt_len: u64), align 16
 			mem64[stack + frame.rid] = a0
 			invoke core.reg_ptr
 			reg = r0
@@ -3921,6 +3921,23 @@ emit_region_into_current:
 			arr = mem64[reg + sapphire.RG_STMTS]
 			t0 = mem64[reg + sapphire.RG_STMT_LEN]
 			mem64[stack + frame.cnt_len] = t0
+			mem64[stack + frame.stmt_len] = t0
+			t1 = mem64[reg + sapphire.RG_ASRT_LEN]
+			a0 = mem64[reg + sapphire.RG_MCASE_LEN]
+			t1 |= a0
+			a0 = mem64[reg + sapphire.RG_MARM_LEN]
+			t1 |= a0
+			a0 = 0
+			if t1 ~= 0 then
+				if t0 >s 0 then
+					a0 = t0
+					a0 += 1
+					a0 <<= 3
+					invoke sys.alloc
+					a0 := r0
+				end
+			end
+			mem64[stack + frame.stmt_map] = a0
 			idx = 0
 			.es_lp:
 			t0 = mem64[stack + frame.cnt_len]
@@ -3933,6 +3950,12 @@ emit_region_into_current:
 			src += arr
 			a0:32 = mem32[src + sapphire.SN_KIND]
 			if a0 == sapphire.STMT_EMIT_REG then
+				t0 = mem64[stack + frame.stmt_map]
+				if t0 ~= 0 then
+					invoke core.cur_stmt_count
+					t0 = mem64[stack + frame.stmt_map]
+					mem64[t0 + idx * 8] = r0
+				end
 				t0 = mem64[state + sapphire.ST_ACT_REG]
 				if t0 >=s 0 then
 					a0 = mem64[src + sapphire.SN_ARG1]
@@ -4002,6 +4025,10 @@ emit_region_into_current:
 			invoke core.add_stmt
 			mem64[stack + frame.dst_st] = r0
 			mem64[stack + frame.new_idx] = r1
+			t0 = mem64[stack + frame.stmt_map]
+			if t0 ~= 0 then
+				mem64[t0 + idx * 8] = r1
+			end
 			t0 = mem64[src + sapphire.SN_OFFSET]
 			mem64[r0 + sapphire.SN_OFFSET] = t0
 			t0 = mem64[src + sapphire.SN_SIZE_B]
@@ -4056,6 +4083,13 @@ emit_region_into_current:
 			idx += 1
 			goto .es_lp
 			.es_done:
+			t0 = mem64[stack + frame.stmt_map]
+			if t0 ~= 0 then
+				invoke core.cur_stmt_count
+				t0 = mem64[stack + frame.stmt_map]
+				t1 = mem64[stack + frame.stmt_len]
+				mem64[t0 + t1 * 8] = r0
+			end
 			t0 = mem64[state + sapphire.ST_ACT_REG]
 			if t0 <s 0 then
 				mem64[reg + sapphire.RG_LINK_START] = base_cnt
@@ -4105,7 +4139,17 @@ emit_region_into_current:
 
 			t0 = mem64[src + sapphire.AS_STMT]
 			if t0 >=s 0 then
-				t0 += base_cnt
+				a1 = mem64[stack + frame.stmt_map]
+				t1 = mem64[stack + frame.stmt_len]
+				if a1 ~= 0 then
+					if t0 <=s t1 then
+						t0 = mem64[a1 + t0 * 8]
+					else
+						t0 += base_cnt
+					end
+				else
+					t0 += base_cnt
+				end
 			end
 			mem64[stack + frame.al_val] = t0
 			a0 = mem64[state + sapphire.ST_ACT_REG]
@@ -4150,7 +4194,21 @@ emit_region_into_current:
 			invoke core_emit.record_match_case
 
 			t0 = mem64[src + sapphire.MC_STMT_IDX]
-			t0 += base_cnt
+			a1 = mem64[stack + frame.stmt_map]
+			t1 = mem64[stack + frame.stmt_len]
+			if a1 ~= 0 then
+				if t0 >=s 0 then
+					if t0 <=s t1 then
+						t0 = mem64[a1 + t0 * 8]
+					else
+						t0 += base_cnt
+					end
+				else
+					t0 += base_cnt
+				end
+			else
+				t0 += base_cnt
+			end
 			mem64[stack + frame.al_val] = t0
 			a0 = mem64[state + sapphire.ST_ACT_REG]
 			if a0 >=s 0 then
@@ -4238,20 +4296,70 @@ emit_region_into_current:
 			mem64[t0 + sapphire.MAM_FILE] = t1
 			t1 = mem64[src + sapphire.MAM_LINE]
 			mem64[t0 + sapphire.MAM_LINE] = t1
+			a0 = mem64[stack + frame.stmt_map]
+			a1 = mem64[stack + frame.stmt_len]
 			t1 = mem64[src + sapphire.MAM_CMP_START]
-			t1 += base_cnt
+			if a0 ~= 0 then
+				if t1 >=s 0 then
+					if t1 <=s a1 then
+						t1 = mem64[a0 + t1 * 8]
+					else
+						t1 += base_cnt
+					end
+				else
+					t1 += base_cnt
+				end
+			else
+				t1 += base_cnt
+			end
 			mem64[t0 + sapphire.MAM_CMP_START] = t1
 			t1 = mem64[src + sapphire.MAM_BODY_START]
-			t1 += base_cnt
+			if a0 ~= 0 then
+				if t1 >=s 0 then
+					if t1 <=s a1 then
+						t1 = mem64[a0 + t1 * 8]
+					else
+						t1 += base_cnt
+					end
+				else
+					t1 += base_cnt
+				end
+			else
+				t1 += base_cnt
+			end
 			mem64[t0 + sapphire.MAM_BODY_START] = t1
 			t1 = mem64[src + sapphire.MAM_BODY_END]
-			t1 += base_cnt
+			if a0 ~= 0 then
+				if t1 >=s 0 then
+					if t1 <=s a1 then
+						t1 = mem64[a0 + t1 * 8]
+					else
+						t1 += base_cnt
+					end
+				else
+					t1 += base_cnt
+				end
+			else
+				t1 += base_cnt
+			end
 			mem64[t0 + sapphire.MAM_BODY_END] = t1
 			t1 = mem64[src + sapphire.MAM_HAS_EXIT]
 			mem64[t0 + sapphire.MAM_HAS_EXIT] = t1
 			a2 = mem64[src + sapphire.MAM_EXIT_IDX]
 			if t1 ~= 0 then
-				a2 += base_cnt
+				if a0 ~= 0 then
+					if a2 >=s 0 then
+						if a2 <=s a1 then
+							a2 = mem64[a0 + a2 * 8]
+						else
+							a2 += base_cnt
+						end
+					else
+						a2 += base_cnt
+					end
+				else
+					a2 += base_cnt
+				end
 			end
 			mem64[t0 + sapphire.MAM_EXIT_IDX] = a2
 			t1 = mem64[src + sapphire.MAM_MOD]

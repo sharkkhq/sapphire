@@ -179,7 +179,7 @@ export function run_game_scene(dev: *bt.Device, bundles: *const GameBundles, scr
 	local gd_sky: bt.GfxDesc = {
 		vs          = bundles.sky_vs,
 		fs          = bundles.sky_fs,
-		color_count = 1,
+		color_count = 2,
 		depth_fmt   = bt.FMT_D32F,
 		cull        = bt.CULL_NONE,
 		depth_cmp   = 1,
@@ -188,6 +188,7 @@ export function run_game_scene(dev: *bt.Device, bundles: *const GameBundles, scr
 		..0
 	}
 	gd_sky.color_fmt[0] = bt.FMT_BGRA8
+	gd_sky.color_fmt[1] = bt.FMT_R32U
 	if bf.new_gfx(dev, &gd_sky, &sky_pipe) ~= bt.OK then return 7 end
 
 	local pick_pipe: bt.Handle

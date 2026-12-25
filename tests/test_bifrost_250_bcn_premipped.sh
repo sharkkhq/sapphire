@@ -496,8 +496,10 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	if bf.format_usage(&caps, td_unsup.format) ~= 0 then bf.close(&st.dev); return 71 end
 	if bf.format_usage(&caps, bt.FMT_BC1) ~= filtered then bf.close(&st.dev); return 72 end
 	if bf.format_usage(&caps, 0xFFFFFFFF) ~= 0 then bf.close(&st.dev); return 73 end
-	if bf.format_usage(&caps, bt.FMT_BGRA8) ~= (filtered | bt.USAGE_COLOR) then bf.close(&st.dev); return 74 end
-	if bf.format_usage(&caps, bt.FMT_R32U) ~= (bt.USAGE_SAMPLE | bt.USAGE_COLOR) then bf.close(&st.dev); return 75 end
+	local storage_bit: u32 = 0
+	if (caps.flags & bt.CAP_STORAGE_IMAGE) ~= 0 then storage_bit = bt.USAGE_STORAGE end
+	if bf.format_usage(&caps, bt.FMT_BGRA8) ~= (filtered | bt.USAGE_COLOR | storage_bit) then bf.close(&st.dev); return 74 end
+	if bf.format_usage(&caps, bt.FMT_R32U) ~= (bt.USAGE_SAMPLE | bt.USAGE_COLOR | storage_bit) then bf.close(&st.dev); return 75 end
 	if (bf.format_usage(&caps, bt.FMT_D32F) & (bt.USAGE_DEPTH | bt.USAGE_COLOR)) ~= bt.USAGE_DEPTH then bf.close(&st.dev); return 76 end
 	if bf.format_usage(nil, bt.FMT_RGBA8) ~= 0 then bf.close(&st.dev); return 77 end
 	local limited = caps
@@ -728,7 +730,7 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 			td_unsup.format = fmt as u32
 			if bf.new_texture(&st.dev, &td_unsup, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 104 end
 		else
-			if bf.format_usage(&caps, fmt as u32) ~= (filtered | bt.USAGE_COLOR) then return 105 end
+			if bf.format_usage(&caps, fmt as u32) ~= (filtered | bt.USAGE_COLOR | storage_bit) then return 105 end
 			tc = { bf_fmt = fmt as u32, e0 = 0xFF0040BF, e1 = c_green, e2 = c_blue, e3 = c_yellow, wrap = bt.WRAP_CLAMP, err_base = 140, ..0 }
 			if fmt == bt.FMT_RGB10A2 then
 				tc.c0 = 0xC00003FF; tc.c1 = 0xC00FFC00; tc.c2 = 0xFFF00000; tc.c3 = 0x800FFFFF

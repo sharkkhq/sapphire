@@ -202,7 +202,7 @@ color_fmt_eps:
 	dword 7, 7, 0, 0, 0, 0, 0, 0, 7, 7, 0, 0
 	assert $ - color_fmt_eps == AMD_GFX_COLOR_COUNT * 4
 
-// Matching CB and RB+ functions for RGB and alpha. Extended modes use ONE/ONE.
+	// Matching CB and RB+ functions for RGB and alpha. Extended modes use ONE/ONE.
 blend_control:
 	dword 0, AMD_BLEND_ALPHA, AMD_BLEND_PREMUL, AMD_BLEND_ADDITIVE
 	dword AMD_BLEND_ADDITIVE | (2 * 0x00200020), AMD_BLEND_ADDITIVE | (3 * 0x00200020)
