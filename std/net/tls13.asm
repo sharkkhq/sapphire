@@ -4226,6 +4226,9 @@ feed_record:
 			rec_s = a1
 			mem64[stack + frame.rlen_v] = a2
 			io_s = a3
+			// Default to an empty payload; only validated framing/decryption supplies it.
+			pt_s = rec_s
+			plen_s = 0
 			t0 = TLS_ERR
 			mem64[stack + frame.res] = t0
 
