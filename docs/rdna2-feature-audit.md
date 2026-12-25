@@ -46,7 +46,7 @@ The middle column is the baseline on **both** devices. The last column describes
 | Rasterization | 16 viewports, 8 multiview views, non-solid fill, wide lines, depth clamp, clip/cull distances, conservative rasterization | Triangles, strips, lines, points, culling, winding, scissor and one viewport. Missing those extended states, viewport arrays, layered/multiview output and conservative mode. |
 | Variable rate shading | Pipeline, primitive and attachment rates; maximum fragment 2x2, attachment texel 8x8 | [Fixed pipeline rates](../std/gpu/amd/gfx.asm) at 1x1, 2x1, 1x2 and 2x2 on GFX10.3 (`CAP_VRS`). No rate image, per-primitive output or configurable combiners. |
 | Multisampling | Color/depth sample counts 1/2/4/8, sample shading and programmable sample locations | Single-sample attachments. No multisample layout, coverage masks, sample-frequency shading, alpha-to-coverage or native resolves. FXAA and a four-tap shader are not MSAA. Check formats individually. |
-| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). All four independently select opaque, alpha, premultiplied or additive blending (`CAP_INDEPENDENT_BLEND`) on blendable formats. `CAP_BLEND_EQUATIONS` adds per-target min, max, subtract and reverse subtract with unit factors. `CAP_CUSTOM_BLEND` supports separate RGB/alpha operations and factors on selected slots. `CAP_LOGIC` supports 16 logic operations on R8/RGBA8/BGRA8 UNORM. Missing slots 4-7, independent custom words per slot, constant factors and dual source. Raising `max_mrts` alone would break the contract. |
+| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). All four independently select opaque, alpha, premultiplied or additive blending (`CAP_INDEPENDENT_BLEND`) on blendable formats. `CAP_BLEND_EQUATIONS` adds per-target min, max, subtract and reverse subtract with unit factors. `CAP_CUSTOM_BLEND` supports separate RGB/alpha operations and factors on selected slots. `CAP_LOGIC` supports 16 logic operations on R8/RGBA8/BGRA8 UNORM. `CAP_SLOT_BLEND` adds independent custom words per slot and constant RGBA factors. Missing slots 4-7 and dual source. Raising `max_mrts` alone would break the contract. |
 | Depth/stencil | D16, D32F, combined depth/stencil, depth bounds | D32F, comparison, write control and bias. Missing stencil planes, front/back stencil ops/masks, depth bounds, additional formats and depth mip chains. |
 | Image views | 16,384 maximum 2D dimension, 8,192 array layers, cubes/cube arrays and volumes | AMD validates 2D dimensions and rejects `TextureDesc.depth > 1` before allocation. CPU supports volumes. No complete native volume, cube, array, layer or mip-view path. Multi-mip color attachments are [rejected](../std/bifrost/drivers/amd.asm#L3664). |
 | Sampling | 16x anisotropy, gather, comparison, border and mirror addressing, LOD controls | 2D sampling, bindless tables, min/mag/mip selection, repeat, clamp, mirrored repeat, transparent-black border and up to 16x anisotropy. Missing general comparison samplers, gather and explicit sampler LOD range/bias. Manual shadow taps are not hardware comparison filtering. |
@@ -283,6 +283,23 @@ On both boards a generated sweep of `tests/test_bifrost_amd_arb_width.sh` checke
 Follow-up verification: exercise translucent MRT picking without a pipeline cache in `std/bifrost/scene.hydro` and clarify whether depth attachment compatibility is pass- or pipeline-owned in `std/bifrost/drivers/amd.asm`. Use VAPOR to compare cached and uncached draws, and inspect `DB_DEPTH_CONTROL` in Defogger; static layout checks cannot resolve dynamic attachment choices.
 
 Separate lifecycle follow-up in `std/bifrost/drivers/amd.asm`: pipeline slots and shader storage use monotonic allocation. Exercise repeated create/free and late allocation failures with VAPOR before introducing reuse; Sapphire's layout checks cannot prove runtime reclamation, and Defogger would need host allocation traces rather than PM4 alone.
+
+### Independent custom blends and constant factors
+
+`CAP_SLOT_BLEND` keeps the 192-byte `GfxDesc` ABI and adds an opt-in 224-byte `GfxBlendDesc`. AMD pipeline storage rises from 144 to 192 bytes per reserved slot. Only binds using constant factors after MIN/MAX normalization need a six-dword `SET_CONTEXT_REG` packet. The live switch fixture checks that byte delta, ignored words, and exact colors after changing and restoring constants. VAPOR checks invalid descriptors and single-target direct and indirect draws. A generated ADD sweep on each GPU compared all 225 factor pairs against scalar RGBA8 results; the largest discrepancy was one channel unit.
+
+`tests/bench_bifrost_amd_mrt.sh --slot-blend --run --warmup 8 --iterations 48 --rounds 20`, with both power and memory choices, measured 15,360 frames per series. Each batch checked three pixels on each of four targets. Median / p95 batch means (ms/frame, 850x1050 plus D32F, recording through fence wait), second series:
+
+| GPU | Memory | Shared add | Per-slot add | Mixed | Constant factors |
+|---|---|---:|---:|---:|---:|
+| 6700 XT | Readback | 1.666 / 1.690 | 1.666 / 1.691 | 1.663 / 1.689 | 1.632 / 1.658 |
+| 6700 XT | Mapped GPU | 0.476 / 0.501 | 0.474 / 0.503 | 0.477 / 0.500 | 0.483 / 0.498 |
+| 610M | Readback | 3.307 / 3.318 | 3.304 / 3.315 | 3.307 / 3.317 | 3.140 / 3.154 |
+| 610M | Mapped GPU | 3.459 / 3.503 | 3.458 / 3.491 | 3.457 / 3.518 | 3.231 / 3.252 |
+
+Across both series, median paired per-slot/shared additive ratios ranged from 0.999 to 1.005. The constant workload uses different equations, including source-only and destination-only results; it does not isolate the cost of writing constants. The two series reversed device and memory order and used equivalent MIN/MAX factors.
+
+Verification follow-up: `std/gpu/amd/pm4_verify.asm` bounds-checks context writes but does not shadow blend state. Generate the four `CB_BLEND_*` addresses and assert their spacing in Sapphire, then use mutated VAPOR packets and Defogger register traces to check missing constants and mismatched CB/SX state. Static layout alone cannot prove a dynamic bind sequence.
 
 ## Reproducing the evidence
 

@@ -25,15 +25,17 @@ suite.add_argument('--color-ops', action='store_true',
     help='compare all 16 logic operations, opaque, preset and custom blends across all four targets')
 suite.add_argument('--equations', action='store_true',
     help='compare additive with MIN/MAX/SUBTRACT/REVERSE_SUBTRACT on MRT1-3 (exact RGBA8)')
+suite.add_argument('--slot-blend', action='store_true',
+    help='compare shared custom additive, independent additive, mixed per-slot custom and constant factors')
 parser.add_argument('--memory', choices=('readback', 'mapped-gpu'), default='readback')
 parser.add_argument('--power', choices=('low', 'high'), default='high')
 parser.add_argument('--warmup', type=int, default=10, help='untimed frames per batch (default 10)')
 parser.add_argument('--iterations', type=int, default=100, help='timed frames per batch (default 100)')
-parser.add_argument('--rounds', type=int, help='batches per variant (default 3; 10 for --equations, 20 for --color-ops)')
+parser.add_argument('--rounds', type=int, help='batches per variant (default 3; 10 for --equations, 20 for --color-ops and --slot-blend)')
 args = parser.parse_args()
 if args.rounds is None:
-    args.rounds = 20 if args.color_ops else 10 if args.equations else 3
-exact = args.equations or args.color_ops
+    args.rounds = 20 if (args.color_ops or args.slot_blend) else 10 if args.equations else 3
+exact = args.equations or args.color_ops or args.slot_blend
 if args.warmup < 0 or args.iterations < 1 or args.rounds < 1:
     parser.error('warmup must be nonnegative; iterations and rounds must be positive')
 if args.warmup + args.iterations >= 1 << 64:
@@ -80,8 +82,9 @@ splice('\tv4 = pick_id', '\tend_shader\nend\n\norg', ''.join(
 replace('bt.Format.R32U', 'bt.Format.RGBA8', 2)
 splice('verts_far_red:', 'align 4\n_start:')
 replace('a2 = 192', 'a2 = 96')
-if args.color_ops:
-    replace('t0:32 &= bt.CAP_BLEND_EQUATIONS\n\t\t\tif t0:32 == 0 then', '''movi @t1:32, bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC
+if args.color_ops or args.slot_blend:
+    caps = 'bt.CAP_CUSTOM_BLEND | bt.CAP_SLOT_BLEND' if args.slot_blend else 'bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC'
+    replace('t0:32 &= bt.CAP_BLEND_EQUATIONS\n\t\t\tif t0:32 == 0 then', f'''movi @t1:32, {caps}
 			t0:32 &= t1:32
 			if t0:32 ~= t1:32 then''')
 elif not args.equations:
@@ -90,11 +93,17 @@ splice('rt_sm: bt.Texture,', 'tdesc: bt.TextureDesc')
 splice('pipe_masked: bt.Handle,', 'cmd: bt.Cmd')
 replace('push_val: u32[4]', 'result: u64[4]')
 splice('movi @t0, bt.GfxFlags.NO_BLUE', 'addr_stack @a0, frame.tdesc')
-replace('addr_stack @a2, frame.pipe_mrt', '''addr_stack @a2, frame.pipe_mrt
+if args.slot_blend:
+    replace('import "std/bifrost/types.asm" as bt',
+            'import "std/bifrost/types.asm" as bt\nSLOT_UNIT = bt.FACTOR_ONE | (bt.FACTOR_ONE << bt.DEST_FACTOR_SHIFT)')
+    replace('gdesc: bt.GfxDesc', 'gdesc: bt.GfxBlendDesc')
+    replace('movi @a1, bt.GfxDesc.SIZE', 'movi @a1, bt.GfxBlendDesc.SIZE')
+slot_setup = '\nSLOT_SETUP' if args.slot_blend else ''
+replace('addr_stack @a2, frame.pipe_mrt', f'''addr_stack @a2, frame.pipe_mrt
 			movi @t0:32, BLEND_WORD
 			mem32[stack + frame.gdesc + bt.GfxDesc.blend] = t0:32
 			movi @t0:32, COLOR_FLAGS
-			mem32[stack + frame.gdesc + bt.GfxDesc.flags] = t0:32''')
+			mem32[stack + frame.gdesc + bt.GfxDesc.flags] = t0:32{slot_setup}''')
 splice('\t\t\t// ---- CASE B:', '\t\t\taddr_stack @a0, frame.dev\n\t\t\taddr_stack @a1, frame.cmd', f'''			t0:32 = mem32[stack + frame.caps + bt.Caps.device_id]
 			mem32[stack + frame.result + 24] = t0:32
 			movi @p0, {args.warmup + args.iterations}
@@ -194,12 +203,43 @@ def blend_flags(modes):
 # Each case supplies flags, blend word, packed BGRA8 and three RGBA8 expectations.
 cases = {name: (blend_flags(modes), '0', 0xff00ff00, [expected[m] for m in modes])
          for name, modes in variants.items()}
-if args.color_ops:
+slot_extras = {}
+if args.color_ops or args.slot_blend:
     custom = 'bt.GFX_FLAG_CUSTOM_BLEND | bt.GFX_EQUATION_BITS'
     unit = '(bt.FACTOR_ONE | (bt.FACTOR_ONE << bt.DEST_FACTOR_SHIFT))'
     add = f'{unit} | ({unit} << bt.ALPHA_SHIFT)'
     split = f'bt.FACTOR_DST_ALPHA | (({unit} | (bt.COMBINE_REVERSE_SUBTRACT << bt.COMBINE_SHIFT)) << bt.ALPHA_SHIFT)'
     summed = [(255, 255, 0, 255)] * 3
+if args.slot_blend:
+    slot_flags = 'bt.GFX_FLAG_SLOT_BLEND | bt.GFX_EQUATION_BITS'
+    sub_max = ('SLOT_UNIT | (bt.COMBINE_SUBTRACT << bt.COMBINE_SHIFT) | '
+               '((SLOT_UNIT | (bt.COMBINE_MAX << bt.COMBINE_SHIFT)) << bt.ALPHA_SHIFT)')
+    rsub_min = ('SLOT_UNIT | (bt.COMBINE_REVERSE_SUBTRACT << bt.COMBINE_SHIFT) | '
+                '((SLOT_UNIT | (bt.COMBINE_MIN << bt.COMBINE_SHIFT)) << bt.ALPHA_SHIFT)')
+    # C = (0.2, 0.8, 0.6, 0.8): exact integers on MRT0 and well clear of .5 on MRT1-3.
+    const_rgba = (0.2, 0.8, 0.6, 0.8)
+    const_lerp = ('bt.FACTOR_CONSTANT_COLOR | (bt.FACTOR_ONE_MINUS_CONSTANT_COLOR << bt.DEST_FACTOR_SHIFT) | '
+                  '(bt.FACTOR_CONSTANT_ALPHA << bt.ALPHA_SHIFT)')
+    const_mul = 'bt.FACTOR_CONSTANT_COLOR | (bt.FACTOR_CONSTANT_ALPHA << bt.ALPHA_SHIFT)'
+    const_inv_dst = ('(bt.FACTOR_ONE_MINUS_CONSTANT_COLOR << bt.DEST_FACTOR_SHIFT) | '
+                     '(bt.FACTOR_ONE_MINUS_CONSTANT_ALPHA << (bt.ALPHA_SHIFT + bt.DEST_FACTOR_SHIFT))')
+    const_alpha_lerp = ('bt.FACTOR_CONSTANT_ALPHA | (bt.FACTOR_ONE_MINUS_CONSTANT_ALPHA << bt.DEST_FACTOR_SHIFT) | '
+                        '(bt.FACTOR_ONE_MINUS_CONSTANT_ALPHA << bt.ALPHA_SHIFT)')
+    cases = {
+        'shared_add': (custom, add, 0xff00ffff, summed),
+        'slot_add': (slot_flags, 'bt.GfxBlendDesc.SIZE', 0xff00ffff, summed),
+        'slot_mixed': (slot_flags, 'bt.GfxBlendDesc.SIZE', 0xff00ffff,
+                       [(48, 16, 0, 0), (127, 0, 0, 191), (0, 191, 0, 64)]),
+        'slot_const': (slot_flags, 'bt.GfxBlendDesc.SIZE', 0xcc00cc66,
+                       [(38, 51, 0, 153), (51, 51, 0, 13), (166, 102, 0, 38)]),
+    }
+    slot_extras = {
+        'shared_add': ((), ()),
+        'slot_add': ([add] * 4, ()),
+        'slot_mixed': ([add, split, sub_max, rsub_min], ()),
+        'slot_const': ([const_lerp, const_mul, const_inv_dst, const_alpha_lerp], const_rgba),
+    }
+elif args.color_ops:
     cases = {
         'opaque': ('0', '0', 0xff00ff00, [(191, 64, 0, 191)] * 3),
         'additive': (blend_flags(['ADDITIVE'] * 3), 'bt.Blend.ADDITIVE', 0xff00ffff, summed),
@@ -222,7 +262,19 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
     for name, (flags, word, _, _) in cases.items():
         binary = Path(directory) / name
         asm = binary.with_suffix('.asm')
-        asm.write_text('import "std/os/time.asm" as ostime\n' + source.replace('COLOR_FLAGS', flags).replace('BLEND_WORD', word))
+        text = 'import "std/os/time.asm" as ostime\n' + source.replace('COLOR_FLAGS', flags).replace('BLEND_WORD', word)
+        if args.slot_blend:
+            blends, constants = slot_extras[name]
+            lines = []
+            for slot, expr in enumerate(blends):
+                lines.append(f'\t\t\tmovi @t0:32, {expr}')
+                lines.append(f'\t\t\tmem32[stack + frame.gdesc + bt.GfxBlendDesc.blends + {slot * 4}] = t0:32')
+            for channel, value in enumerate(constants):
+                bits, = struct.unpack('<I', struct.pack('<f', value))
+                lines.append(f'\t\t\tmovi @t0:32, {bits:#x}')
+                lines.append(f'\t\t\tmem32[stack + frame.gdesc + bt.GfxBlendDesc.constants + {channel * 4}] = t0:32')
+            text = text.replace('\nSLOT_SETUP', ('\n' + '\n'.join(lines)) if lines else '')
+        asm.write_text(text)
         compiler = os.environ.get('SAP') or os.environ.get('SAPPHIRE') or root / 'sapphire'
         build = subprocess.run([compiler, 'build', '--target', 'sysv_x64', asm, '-o', binary])
         if build.returncode:
@@ -268,7 +320,7 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
 
     print(f'AMD {device:#06x}, {args.memory}, 850x1050 BGRA8 + 3 RGBA8 + D32F, PM4 validation, wall us/frame (record through wait); '
           f'{args.warmup} warmup + {args.iterations} timed per round')
-    reference = 'additive' if args.equations else 'opaque'
+    reference = 'shared_add' if args.slot_blend else 'additive' if args.equations else 'opaque'
     baseline = samples[reference]
     for name, values in samples.items():
         median = statistics.median(values)
