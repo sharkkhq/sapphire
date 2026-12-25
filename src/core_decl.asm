@@ -3914,7 +3914,6 @@ emit_region_into_current:
 
 			invoke core.cur_stmt_count
 			base_cnt = r0
-			mem64[reg + sapphire.RG_LINK_START] = base_cnt
 			t0 = 0
 			mem64[stack + frame.edge] = t0
 
@@ -3934,6 +3933,11 @@ emit_region_into_current:
 			src += arr
 			a0:32 = mem32[src + sapphire.SN_KIND]
 			if a0 == sapphire.STMT_EMIT_REG then
+				t0 = mem64[state + sapphire.ST_ACT_REG]
+				if t0 >=s 0 then
+					a0 = mem64[src + sapphire.SN_ARG1]
+					goto .es_child
+				end
 				a0 = LinkEmit.SIZE
 				invoke sys.alloc
 				t0 = mem64[stack + frame.edge]
@@ -3954,6 +3958,7 @@ emit_region_into_current:
 				mem64[t0 + LinkEmit.start] = r0
 				a0 = mem64[src + sapphire.SN_ARG1]
 				mem64[t0 + LinkEmit.child] = a0
+			.es_child:
 				mem64[stack + frame.sym_idx] = a0
 				invoke core.reg_ptr
 				t0 = mem64[r0 + sapphire.RG_EMITTED]
@@ -3981,9 +3986,12 @@ emit_region_into_current:
 					a0 = mem64[stack + frame.dst_st]
 					invoke debug_info.pop_exp
 				end
-				invoke core.cur_stmt_count
 				t0 = mem64[stack + frame.edge]
-				mem64[t0 + LinkEmit.resume] = r0
+				if t0 ~= 0 then
+					invoke core.cur_stmt_count
+					t0 = mem64[stack + frame.edge]
+					mem64[t0 + LinkEmit.resume] = r0
+				end
 				goto .es_nx
 			end
 			a1 = mem64[src + sapphire.SN_FILE]
@@ -4048,8 +4056,12 @@ emit_region_into_current:
 			idx += 1
 			goto .es_lp
 			.es_done:
-			invoke core.cur_stmt_count
-			mem64[reg + sapphire.RG_LINK_END] = r0
+			t0 = mem64[state + sapphire.ST_ACT_REG]
+			if t0 <s 0 then
+				mem64[reg + sapphire.RG_LINK_START] = base_cnt
+				t0 = mem64[state + sapphire.ST_STMT_LEN]
+				mem64[reg + sapphire.RG_LINK_END] = t0
+			end
 			a0 = arr
 			a1 = mem64[reg + sapphire.RG_STMT_CAP]
 			a2 = sapphire.SN_SIZE
