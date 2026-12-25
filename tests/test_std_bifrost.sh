@@ -167,6 +167,9 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	local gdesc: bt.GfxDesc = { color_count = 1, ..0 }
 	gdesc.color_fmt[0] = bt.FMT_RGBA16F
 	gdesc.depth_fmt = bt.FMT_D32F
+	gdesc.flags = bt.GFX_FLAG_VRS_2X2
+	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
+	gdesc.flags = 0
 	rc = bf.new_gfx(&dev, &gdesc, &gfx_pipe)
 	if rc ~= bt.OK then return 14, 0 end
 

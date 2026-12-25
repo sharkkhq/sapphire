@@ -1685,6 +1685,12 @@ new_gfx:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
+			t0:32 = mem32[a1 + bt.GfxDesc.flags]
+			t0:32 &= bt.GfxFlags.VRS_2X2
+			if t0:32 ~= 0 then
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
 			dev := a0
 			desc := a1
 			out := a2

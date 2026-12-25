@@ -98,6 +98,17 @@ AMD_GFX_DRAW_REVZ           = 512 // Reversed-Z depth compare (FRAG_GREATER inst
 AMD_GFX_DRAW_KILL_ENABLE    = 1024 // Enable PS lane kill / discard (DB_SHADER_CONTROL.KILL_ENABLE)
 AMD_GFX_DRAW_BLEND_ALPHA    = 2048 // CB_BLEND0_CONTROL = SRC_ALPHA / ONE_MINUS_SRC_ALPHA (0x65010504)
 
+AMD_GFX_DRAW_VRS_2X1 = 4096
+AMD_GFX_DRAW_VRS_1X2 = 8192
+AMD_GFX_DRAW_VRS_2X2 = AMD_GFX_DRAW_VRS_2X1 | AMD_GFX_DRAW_VRS_1X2
+AMD_GFX_DRAW_NO_VRS_REG = 16384 // Other generations lack the GFX10.3 override register.
+
+// GFX10.3 final combiner (not in the generated register subset).
+_DB_VRS_OVERRIDE_CNTL = 0x28064
+_VRS_OVERRIDE = 1
+_VRS_RATE_X = 1 << 4
+_VRS_RATE_Y = 1 << 6
+
 // GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
 struct AmdGfxTexSlot
 	rsrc: u32[8]                // +0   SQ_IMG_RSRC_WORD0..7 (T#)
@@ -888,6 +899,29 @@ if_abi linux
 				invoke apm4.emit_set_context_reg1
 				if res == 0 then
 					goto .fail_rb
+				end
+				// Override after primitive and HTILE combiners. Reset on fine-rate rebinds.
+				t0:32 = mem32[desc + AmdGfxDrawDesc.draw_flags]
+				t0:32 >>= 12
+				t0:32 &= 7
+				if t0:32 >u 4 then
+					goto .fail_rb
+				elseif t0:32 ~= 4 then
+					a2 = 0
+					match t0
+						when 1 then
+							a2 = _VRS_OVERRIDE | _VRS_RATE_X
+						when 2 then
+							a2 = _VRS_OVERRIDE | _VRS_RATE_Y
+						when 3 then
+							a2 = _VRS_OVERRIDE | _VRS_RATE_X | _VRS_RATE_Y
+					end
+					a0 := st
+					movi @a1:32, _DB_VRS_OVERRIDE_CNTL
+					invoke apm4.emit_set_context_reg1
+					if res == 0 then
+						goto .fail_rb
+					end
 				end
 				a0 := st
 				movi @a1:32, ag3d.PA_SC_BINNER_CNTL_1

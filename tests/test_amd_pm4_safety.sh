@@ -68,7 +68,7 @@ compute_bo_sizes:
 	ret
 
 // validate_pm4_stream(base: rdi, dwords: rsi, col_va: rdx, col_sz: rcx, dep_va: r8, dep_sz: r9) -> rax=0 ok / non-zero err
-// Walks every Type-3 PM4 packet in [0, dwords), checks exact framing and validates every PKT3_DMA_DATA target range!
+// Return the last DB_VRS_OVERRIDE_CNTL in edx (-1 if missing) and flags forbidden by the stream in esi.
 validate_pm4_stream:
 	push rbx
 	push r12
@@ -77,9 +77,10 @@ validate_pm4_stream:
 	push r15
 	mov rbx, rdi        // base
 	mov r12, rsi        // total dwords
+	xor esi, esi        // saw CLEAR_STATE
 	xor r13, r13        // cursor dw
 	xor r14, r14        // dma packet count
-	xor r15, r15        // context-reg count after first draw
+	mov r15d, -1
 .walk:
 	cmp r13, r12
 	je .ok
@@ -102,6 +103,26 @@ validate_pm4_stream:
 	mov r11d, eax
 	shr r11d, 8
 	and r11d, 0xff
+	cmp r11d, apm4r.PKT3_CLEAR_STATE
+	jne .check_context
+	mov esi, agfx.AMD_GFX_DRAW_NO_CLEAR_STATE
+	mov r15d, -1
+	jmp .next_pkt
+.check_context:
+	cmp r11d, apm4r.PKT3_SET_CONTEXT_REG
+	jne .check_dma
+	// Mesa src/amd/registers/gfx103.json: DB_VRS_OVERRIDE_CNTL at 0x28064.
+	// Locate it even inside a consecutive register write. PA_SC at 0x283d0 is GFX11.
+	mov eax, (0x28064 - 0x28000) >> 2
+	sub eax, [rbx + r13 * 4 + 4]
+	jb .next_pkt
+	add eax, 2
+	cmp rax, r10
+	jae .next_pkt
+	add rax, r13
+	mov r15d, [rbx + rax * 4]
+	jmp .next_pkt
+.check_dma:
 	// Check PKT3_DMA_DATA (0x50) destination range!
 	cmp r11d, apm4r.PKT3_DMA_DATA
 	jne .next_pkt
@@ -139,6 +160,7 @@ validate_pm4_stream:
 .ok:
 	test r14, r14
 	jz .err_nodma
+	mov edx, r15d
 	xor eax, eax
 	jmp .ret
 .err_frame:
@@ -220,7 +242,6 @@ _start:
 	// Build AmdPm4Stream in g_ib_buf
 	lea rax, [rel g_ib_buf]
 	mov [rsp + 0 + apm4.AmdPm4Stream.base], rax
-	mov qword [rsp + 0 + apm4.AmdPm4Stream.dwords], 0
 	mov qword [rsp + 0 + apm4.AmdPm4Stream.cap], 65536
 
 	// Zero AmdGfxDrawDesc at rsp+32 (128 bytes)
@@ -255,9 +276,20 @@ _start:
 	mov dword [rsp + 32 + agfx.AmdGfxDrawDesc.idx_type], 2
 	mov rax, 0x300010000
 	mov [rsp + 32 + agfx.AmdGfxDrawDesc.idx_gpu_va], rax
-	mov dword [rsp + 32 + agfx.AmdGfxDrawDesc.draw_flags], agfx.AMD_GFX_DRAW_CLEAR_COLOR | agfx.AMD_GFX_DRAW_CLEAR_DEPTH | agfx.AMD_GFX_DRAW_STATE_ONLY | agfx.AMD_GFX_DRAW_NO_FLUSH
 	mov dword [rsp + 32 + agfx.AmdGfxDrawDesc.clear_color], 0xff0e121b
 	mov dword [rsp + 32 + agfx.AmdGfxDrawDesc.clear_depth], 0x3f800000
+
+	lea r15, [rel k_vrs]
+.rate_lp:
+	test dword [r15], agfx.AMD_GFX_DRAW_NO_CLEAR_STATE
+	jnz .append
+	mov qword [rsp + apm4.AmdPm4Stream.dwords], 0
+.append:
+	mov rax, [rsp + apm4.AmdPm4Stream.dwords]
+	mov [rsp + 160], rax
+	mov eax, [r15]
+	or eax, agfx.AMD_GFX_DRAW_CLEAR_COLOR | agfx.AMD_GFX_DRAW_CLEAR_DEPTH | agfx.AMD_GFX_DRAW_STATE_ONLY | agfx.AMD_GFX_DRAW_NO_FLUSH
+	mov [rsp + 32 + agfx.AmdGfxDrawDesc.draw_flags], eax
 
 	lea rdi, [rsp + 0]
 	lea rsi, [rsp + 32]
@@ -267,6 +299,9 @@ _start:
 
 	lea rdi, [rel g_ib_buf]
 	mov rsi, [rsp + 0 + apm4.AmdPm4Stream.dwords]
+	mov rax, [rsp + 160]
+	lea rdi, [rdi + rax * 4]
+	sub rsi, rax
 	mov rdx, [rsp + 208]
 	mov rcx, r13
 	mov r8, [rsp + 216]
@@ -274,6 +309,14 @@ _start:
 	call validate_pm4_stream
 	test rax, rax
 	jnz .fail_val
+	cmp edx, [r15 + 4]
+	jne .fail_vrs
+	and esi, [r15]
+	jnz .fail_vrs
+	add r15, 8
+	lea rax, [rel k_vrs_end]
+	cmp r15, rax
+	jb .rate_lp
 
 	inc r12
 	jmp .res_lp
@@ -360,6 +403,9 @@ _start:
 .fail_size:
 	mov edi, 24
 	call osproc.exit
+.fail_vrs:
+	mov edi, 25
+	call osproc.exit
 
 emit osproc.text
 emit osio.text
@@ -367,6 +413,20 @@ emit fmt.text
 emit apm4.text
 emit agfx.text
 
+// Draw flags, expected GFX10.3 override: mode=1, log2(X) at bit 4, log2(Y) at bit 6.
+// A rebind without CLEAR_STATE must explicitly restore passthrough (0).
+assert agfx.AMD_GFX_DRAW_VRS_2X1 == 4096
+assert agfx.AMD_GFX_DRAW_VRS_1X2 == 8192
+assert agfx.AMD_GFX_DRAW_VRS_2X2 == (4096 | 8192)
+k_vrs:
+	dword agfx.AMD_GFX_DRAW_VRS_2X1, 0x11
+	dword agfx.AMD_GFX_DRAW_VRS_1X2, 0x41
+	dword agfx.AMD_GFX_DRAW_VRS_2X2, 0x51
+	dword agfx.AMD_GFX_DRAW_NO_CLEAR_STATE, 0
+	dword agfx.AMD_GFX_DRAW_NO_CLEAR_STATE | agfx.AMD_GFX_DRAW_VRS_1X2, 0x41
+	dword agfx.AMD_GFX_DRAW_NO_VRS_REG, -1
+	dword 0, 0
+k_vrs_end:
 k_res:
 	dword 64, 64
 	dword 128, 100
@@ -388,4 +448,4 @@ EOF
 "$KY" build --target sysv_x64 "$TMP/pm4_audit.asm" -o "$TMP/pm4_audit"
 chmod +x "$TMP/pm4_audit"
 run_x64 "$TMP/pm4_audit"
-echo "PASS: All 8 adversarial resolutions + 1,000-draw PM4 IB mathematically validated with 0 GPU syscalls!"
+echo "PASS: All 8 adversarial resolutions, fixed VRS rates and reset + 1,000-draw PM4 IB mathematically validated with 0 GPU syscalls!"

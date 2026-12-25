@@ -327,10 +327,19 @@ if_abi linux
 				if res >=s 0 then
 					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.available_rings]
 					mem32[dev + AmdgpuDevice.gfx_rings] = t0:32
-					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.hw_ip_version_major]
+					// Legacy HW_IP reports 10.0 even on 10.3. Prefer discovery's major.minor.revision.
+					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.ip_discovery_version]
+					if t0:32 ~= 0 then
+						t0:32 >>= 8
+						t1 = t0
+						t0:32 >>= 8
+						t1:32 &= 255
+					else
+						t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.hw_ip_version_major]
+						t1:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.hw_ip_version_minor]
+					end
 					mem32[dev + AmdgpuDevice.gfx_major] = t0:32
-					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.hw_ip_version_minor]
-					mem32[dev + AmdgpuDevice.gfx_minor] = t0:32
+					mem32[dev + AmdgpuDevice.gfx_minor] = t1:32
 					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.ib_start_alignment]
 					mem32[dev + AmdgpuDevice.ib_align] = t0:32
 				end

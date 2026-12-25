@@ -349,6 +349,138 @@ function run_live_frame(c: *AmdVaporCap, out_h: *u64): i32
 	return bt.OK
 end
 
+// Verifies bit-exact live VRS on GFX10.3 across VRS_2X1, VRS_1X2, VRS_2X2, and default (1x1),
+// including mid-pass VRS_2X2 -> default (1x1) reset without CLEAR_STATE.
+function verify_vrs_rates(c: *AmdVaporCap): i32
+	local caps: bt.Caps
+	if bf.caps(&c.dev, &caps) ~= bt.OK then return 100 end
+
+	local gd: bt.GfxDesc = {
+		vs          = c.sh.vs_prog,
+		fs          = c.sh.fs_prog_a,
+		color_count = 1,
+		depth_fmt   = bt.FMT_NONE,
+		vb_stride   = 32,
+		..0
+	}
+	gd.color_fmt[0] = bt.FMT_RGBA8
+
+	// On non-GFX10.3 AMD adapters (CAP_VRS absent), all coarse VRS flags MUST return ERR_UNSUPPORTED.
+	if (caps.flags & bt.CAP_VRS) == 0 then
+		local dummy: bt.Handle
+		gd.flags = bt.GFX_FLAG_VRS_2X1
+		if bf.new_gfx(&c.dev, &gd, &dummy) ~= bt.ERR_UNSUPPORTED then return 101 end
+		gd.flags = bt.GFX_FLAG_VRS_1X2
+		if bf.new_gfx(&c.dev, &gd, &dummy) ~= bt.ERR_UNSUPPORTED then return 102 end
+		gd.flags = bt.GFX_FLAG_VRS_2X2
+		if bf.new_gfx(&c.dev, &gd, &dummy) ~= bt.ERR_UNSUPPORTED then return 103 end
+		return 0
+	end
+
+	// Upload 3-vertex full-screen interpolated gradient triangle at vb_buf + 128:
+	//   R(sx) = (sx - 0.5) / 255.0 => pixel center (x + 0.5) quantizes to exact R == x
+	//   G(sy) = (sy - 0.5) / 255.0 => pixel center (y + 0.5) quantizes to exact G == y
+	//   B = 64 / 255.0 (0x40), A = 1.0 (0xff) => non-zero sentinel distinct from clear color 0
+	local verts = (c.vb_buf.cpu_va + 128) as *f32
+	local c0: f32 = ((0.0 as f32) - (0.5 as f32)) / (255.0 as f32)
+	local c1: f32 = (511.5 as f32) / (255.0 as f32)
+	local cblue: f32 = (64.0 as f32) / (255.0 as f32)
+	verts[0] = (0.0 as f32) - (1.0 as f32); verts[1] = 1.0;  verts[2] = 0.5; verts[3] = 1.0
+	verts[4] = c0;                          verts[5] = c0;   verts[6] = cblue; verts[7] = 1.0
+	verts[8] = 3.0;                         verts[9] = 1.0;  verts[10] = 0.5; verts[11] = 1.0
+	verts[12] = c1;                         verts[13] = c0;  verts[14] = cblue; verts[15] = 1.0
+	verts[16] = (0.0 as f32) - (1.0 as f32); verts[17] = (0.0 as f32) - (3.0 as f32); verts[18] = 0.5; verts[19] = 1.0
+	verts[20] = c0;                         verts[21] = c1;  verts[22] = cblue; verts[23] = 1.0
+
+	// Create 4 pipelines: default (0), VRS_2X1, VRS_1X2, VRS_2X2
+	local pipes: [4]bt.Handle
+	local vrs_flags: [4]u32
+	vrs_flags[0] = 0
+	vrs_flags[1] = bt.GFX_FLAG_VRS_2X1
+	vrs_flags[2] = bt.GFX_FLAG_VRS_1X2
+	vrs_flags[3] = bt.GFX_FLAG_VRS_2X2
+
+	local created: u32 = 0
+	local rc: i32 = 0
+	while created < 4 do
+		gd.flags = vrs_flags[created as usize]
+		if bf.new_gfx(&c.dev, &gd, &pipes[created as usize]) ~= bt.OK then
+			rc = 104 + (created as i32)
+			break
+		end
+		created += 1
+	end
+
+	local indices = (c.vb_buf.cpu_va + 256) as *u32
+	for i in 0 ..< 3 do indices[i] = i as u32 end
+	local args = (c.vb_buf.cpu_va + 512) as *bt.IndirectDrawCmd
+	args[0] = { index_count = 3, instance_count = 1, ..0 }
+	local indirect: bt.IndirectDraw = {
+		vb_va = c.vb_buf.gpu_va + 128, vb_stride = 32,
+		args_va = c.vb_buf.gpu_va + 512, max_draws = 1,
+		ib_va = c.vb_buf.gpu_va + 256, idx_type = bt.IDX_U32, ..0
+	}
+	local dr: bt.Draw = { vb_va = indirect.vb_va, count = 3, vb_stride = 32, ..0 }
+	local pass: bt.Pass = { color_count = 1, ..0 }
+	pass.color[0].tex = c.rt_tex.handle
+	pass.color[0].load = bt.LOAD_CLEAR
+	local px = c.rt_tex.cpu_va as *const u32
+	local cmd: bt.Cmd
+	local fence: bt.Fence
+
+	// Switch from the opposite rate without CLEAR_STATE, in both draw paths.
+	local mode: u32 = 0
+	while mode < 8 and rc == 0 do
+		local rate = mode & 3
+		if bf.begin(&c.dev, &cmd, &c.ibs[0]) ~= bt.OK then rc = 108; break end
+		if bf.begin_pass(&cmd, &pass) ~= bt.OK then rc = 109; break end
+		for step in 0 ..< 2 do
+			local slot = rate
+			if step == 0 then slot = rate ^ 3 end
+			if mode < 4 then
+				dr.pipeline = pipes[slot as usize]
+				rc = bf.draw(&cmd, &dr)
+			else
+				indirect.pipeline = pipes[slot as usize]
+				rc = bf.draw_indirect(&cmd, &indirect)
+			end
+			if rc ~= bt.OK then rc = 110; break end
+		end
+		if bf.end_pass(&cmd) ~= bt.OK then rc = 111; break end
+		if rc ~= 0 then break end
+		if bf.finish(&cmd) ~= bt.OK then rc = 112; break end
+		if bf.submit(&c.dev, bt.QUEUE_GFX, &cmd, &fence) ~= bt.OK then rc = 113; break end
+		if bf.wait(&c.dev, &fence, 0xFFFFFFFFFFFFFFFF) ~= bt.OK then rc = 114; break end
+
+		// Coarse centers round to either neighbor. Every pixel in a block must agree.
+		local dx = rate & 1
+		local dy = rate >> 1
+		local y: u32 = 0
+		while y < 256 and rc == 0 do
+			local x: u32 = 0
+			while x < 256 do
+				local p = px[(y * 256 + x) as usize]
+				local origin = ((y & ~dy) * 256) + (x & ~dx)
+				local expected = 0xff400000 | (y << 8) | x
+				if p ~= px[origin as usize] or ((p ^ expected) & ~(dx | (dy << 8))) ~= 0 then
+					rc = 115 + (mode as i32)
+					break
+				end
+				x += 1
+			end
+			y += 1
+		end
+		mode += 1
+	end
+
+	local fi: u32 = 0
+	while fi < created do
+		bf.free_pipeline(&c.dev, h_u64(&pipes[fi as usize]))
+		fi += 1
+	end
+	return rc
+end
+
 // ---- Storms 1 & 2: Hostile API + PM4 Verifier Rejection (0 bad DRM CS ioctls!) + 4-In-Flight Compute & 3D Churn ----
 function run_hostile_and_churn(c: *AmdVaporCap): i32
 	if init_amd_world(c) ~= bt.OK then return 1 end
@@ -501,6 +633,9 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	c.golden_hash = gh
 	if c.last_gfx_ib > 8192 then return 4 end
 	if c.last_gpu_ticks >= (c.clock_hz >> 1) then return 5 end
+
+	local vrs_rc = verify_vrs_rates(c)
+	if vrs_rc ~= 0 then return vrs_rc end
 
 	// ---- Storm 1a: Hostile slab & texture dimension / format rejection (MUST fail pre-ioctl!) ----
 	local dsl: bt.Slab
@@ -1394,6 +1529,10 @@ end
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+
+assert bt.GfxFlags.VRS_2X1 == bt.GFX_FLAG_VRS_2X1
+assert bt.GfxFlags.VRS_1X2 == bt.GFX_FLAG_VRS_1X2
+assert bt.GfxFlags.VRS_2X2 == bt.GFX_FLAG_VRS_2X2
 
 print_hex_kv:
 	do

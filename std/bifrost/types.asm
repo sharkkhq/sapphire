@@ -194,13 +194,21 @@ DEPTH_WRITE_AUTO = 0 // advise:ignore enum-opportunity
 DEPTH_WRITE_ON   = 1
 DEPTH_WRITE_OFF  = 2
 
+// Fixed-rate variable-rate shading. VRS_2X1 coarsens along x, VRS_1X2 along y, and
+// VRS_2X2 is both bits, so any coarse request tests against VRS_2X2.
 enum GfxFlags
 	DEPTH_NO_WRITE = 1
 	ALPHA_KILL = 2
+	VRS_2X1 = 4
+	VRS_1X2 = 8
+	VRS_2X2 = 12
 end
 
 GFX_FLAG_DEPTH_NO_WRITE = 1
 GFX_FLAG_ALPHA_KILL     = 2
+GFX_FLAG_VRS_2X1        = 4
+GFX_FLAG_VRS_1X2        = 8
+GFX_FLAG_VRS_2X2        = 12
 
 enum Topology
 	TRIANGLES = 0
@@ -422,6 +430,7 @@ enum CapFlags
 	DEVICE_DRAW_COUNT = 16384
 	INDEXED = 32768
 	INDEX_U8 = 65536
+	VRS = 131072
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -436,6 +445,7 @@ CAP_GFX     = 512
 CAP_BCN     = 1024
 CAP_ASTC    = 2048
 CAP_HOST_WC = 4096
+CAP_VRS     = 131072
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

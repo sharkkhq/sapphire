@@ -379,7 +379,7 @@ print_u64:
 		ret
 	end
 
-// run_compute_on_power(arg0=power, arg1=arena_ptr) -> ret0 = 0 ok / nonzero err code
+// run_compute_on_power(arg0=power, arg1=arena_ptr, arg2=adapter_flags) -> ret0 = 0 ok / nonzero err code
 run_compute_on_power:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -388,6 +388,7 @@ run_compute_on_power:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev: bt.Device, ddesc: bt.DeviceDesc, c: bt.Caps, slab: bt.Slab, ib: bt.Buffer, fb: bt.Buffer, ts: bt.Buffer, cdesc: bt.ComputeDesc, pipe: bt.Handle, cmd: bt.Cmd, disp: bt.Dispatch, fence: bt.Fence, unif: u32[4]), align 16
 			pwr:32 = a0:32
 			arena := a1
+			y:32 = a2:32
 
 			// Zero ddesc and open best hardware GPU for requested power preference
 			addr_stack @a0, frame.ddesc
@@ -417,6 +418,14 @@ run_compute_on_power:
 			end
 			t0:32 = mem32[stack + frame.c + bt.Caps.kind]
 			if t0:32 ~= bt.BackendKind.AMD then
+				r0 = 12
+				goto .done
+			end
+
+			t0:32 = mem32[stack + frame.c + bt.Caps.flags]
+			t0:32 ^= y:32
+			t0:32 &= bt.CAP_VRS
+			if t0:32 ~= 0 then
 				r0 = 12
 				goto .done
 			end
@@ -1312,6 +1321,7 @@ _start:
 			// 2. Run 65,536-thread compute + HW timestamps on Power.HIGH GPU (RX 6700 XT)
 			a0 = bt.Power.HIGH
 			addr.near @a1, g_arena_hi
+			a2:32 = mem32[stack + frame.adps_hi + bt.Adapter.flags]
 			invoke run_compute_on_power
 			if r0 ~= 0 then
 				a0 := r0
@@ -1354,6 +1364,7 @@ _start:
 			if t0:32 ~= t1:32 then
 				a0 = bt.Power.LOW
 				addr.near @a1, g_arena_lo
+				a2:32 = mem32[stack + frame.adps_lo + bt.Adapter.flags]
 				invoke run_compute_on_power
 				if r0 ~= 0 then
 					a0 := r0

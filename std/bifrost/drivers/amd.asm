@@ -57,6 +57,9 @@ if_abi linux
 	import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 	import "std/gpu/backend/amd_drm.asm" as amd
 
+	assert (bt.GfxFlags.VRS_2X1 << 10) == agfx.AMD_GFX_DRAW_VRS_2X1
+	assert (bt.GfxFlags.VRS_1X2 << 10) == agfx.AMD_GFX_DRAW_VRS_1X2
+	_PIPELINE_FLAGS = gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_BLEND_ADDITIVE | gt.GPU_PASS_DEPTH_NO_WRITE | gt.GPU_PASS_PS_MULTI_BUF | gt.GPU_PASS_REVZ | gt.GPU_PASS_KILL_ENABLE | agfx.AMD_GFX_DRAW_BLEND_ALPHA | agfx.AMD_GFX_DRAW_VRS_2X2
 	SHADER_SLAB_BYTES = 2 * 1024 * 1024
 	SHADER_CODE_CEIL  = 1536 * 1024 // Lower 1.5 MiB for shader binaries; top 512 KiB is push-constant ring
 	PUSH_RING_OFF     = 1536 * 1024
@@ -71,7 +74,7 @@ if_abi linux
 		fs_vgprs: u32         // +96    FS FULLREGS
 		vs_params: u32        // +100   VS CONSTVEC4S (1..4 param exports = up to 16 scalar varyings)
 		cull: u32             // +104   GPU_CULL_*
-		pass_flags: u32       // +108   blend & depth-write GPU_PASS_* / AMD_GFX_DRAW_* bits
+		pass_flags: u32       // +108   blend, depth-write & VRS rate GPU_PASS_* / AMD_GFX_DRAW_* bits
 		vb_stride: u32        // +112   bytes per vertex
 		color_formats: u32    // +116   One byte per MRT: selector + 1, zero for unused
 		kind: u32             // +120   PIPE_COMPUTE or PIPE_GFX
@@ -126,7 +129,7 @@ if_abi linux
 		vs_unif_va: u64             // +496
 		fs_unif_va: u64             // +504
 		node_index: u32             // +512
-		is_discrete: u32            // +516
+		adapter_flags: u32          // +516 device-specific capabilities
 		bound_ap: u64               // +520      pass-scoped cached AmdPipe*
 		bound_vb_va: u64            // +528      pass-scoped cached VB GPU VA
 		bound_tex_va: u64           // +536      pass-scoped cached FS tex table VA
@@ -1964,7 +1967,7 @@ if_abi linux
 					movi @t1, 1073741824
 					if t0 >u t1 then
 						t0 = bt.CapFlags.DISCRETE
-						mem32[st + AmdState.is_discrete] = t0:32
+						mem32[st + AmdState.adapter_flags] = t0:32
 					end
 					goto .opened
 				end
@@ -2000,7 +2003,7 @@ if_abi linux
 						mem32[st + AmdState.node_index] = cur:32
 						t1:32 = mem32[r0 + bt.Adapter.flags]
 						t1:32 &= bt.CapFlags.DISCRETE
-						mem32[st + AmdState.is_discrete] = t1:32
+						mem32[st + AmdState.adapter_flags] = t1:32
 						a0:32 = cur:32
 						addr_stack @a1, frame.pbuf
 						a2 = 24
@@ -2021,6 +2024,15 @@ if_abi linux
 				goto .find_amd
 
 				.opened:
+				t0:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
+				t1:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_minor]
+				t0:32 <<= 8
+				t0:32 |= t1:32
+				if t0:32 == xport.GFX10_3 then
+					t0:32 = mem32[st + AmdState.adapter_flags]
+					t0:32 |= bt.CAP_VRS
+					mem32[st + AmdState.adapter_flags] = t0:32
+				end
 				// Allocate 2 MiB GPU shader code slab + linear arena
 				a0 = st
 				a0 += AmdState.amd_dev
@@ -2136,10 +2148,8 @@ if_abi linux
 			t0:32 = mem32[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.device_id]
 			mem32[out + bt.Caps.device_id] = t0:32
 			movi @t0, xport.AMD_FLAGS
-			r0:32 = mem32[t1 + AmdState.is_discrete]
-			if r0:32 ~= 0 then
-				t0 |= bt.CapFlags.DISCRETE
-			end
+			r0:32 = mem32[t1 + AmdState.adapter_flags]
+			t0:32 |= r0:32
 			mem32[out + bt.Caps.flags] = t0:32
 			t0 = mem64[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.vram_bytes]
 			mem64[out + bt.Caps.vram_bytes] = t0
@@ -3399,6 +3409,16 @@ if_abi linux
 					r0 = bt.Status.LOST
 					goto .done
 				end
+				t0:32 = mem32[desc + bt.GfxDesc.flags]
+				t0:32 &= bt.GfxFlags.VRS_2X2
+				if t0:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.adapter_flags]
+					t0:32 &= bt.CAP_VRS
+					if t0:32 == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
 				t0:32 = mem32[st + AmdState.faults + AmdFaults.inject_mask]
 				t0:32 &= FAULT_GFX
 				if t0:32 ~= 0 then
@@ -3636,6 +3656,10 @@ if_abi linux
 				if t1:32 ~= 0 then
 					t0 |= gt.GPU_PASS_KILL_ENABLE
 				end
+				t1:32 = mem32[desc + bt.GfxDesc.flags]
+				t1:32 &= bt.GfxFlags.VRS_2X2
+				t1:32 <<= 10
+				t0:32 |= t1:32
 				mem32[ap + AmdPipe.pass_flags] = t0:32
 
 				// Map GfxDesc.depth_cmp -> GFX10 DB_DEPTH_CONTROL.ZFUNC (FRAG_*)
@@ -4193,6 +4217,14 @@ if_abi linux
 					end
 				end
 
+				t0:32 = mem32[st + AmdState.adapter_flags]
+				t0:32 &= bt.CAP_VRS
+				if t0:32 == 0 then
+					t1:32 = mem32[rp + gt.GpuRenderPass.pass_flags]
+					t1:32 |= agfx.AMD_GFX_DRAW_NO_VRS_REG
+					mem32[rp + gt.GpuRenderPass.pass_flags] = t1:32
+				end
+
 				t0 = mem64[stack + frame.cb + gt.GpuCmdBuf.cursor_bytes]
 				t1 = mem64[cmd + bt.Cmd.cursor]
 				if t0 ~= t1 then
@@ -4654,7 +4686,7 @@ if_abi linux
 
 				// Replace pipeline-owned flags cleanly; keep CB/DB hot until end_pass
 				t0:32 = mem32[rp + gt.GpuRenderPass.pass_flags]
-				movi @t1, 0xFFFFFFFF ^ (gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_BLEND_ADDITIVE | gt.GPU_PASS_DEPTH_NO_WRITE | gt.GPU_PASS_PS_MULTI_BUF | gt.GPU_PASS_REVZ | gt.GPU_PASS_KILL_ENABLE | agfx.AMD_GFX_DRAW_BLEND_ALPHA)
+				movi @t1, 0xFFFFFFFF ^ _PIPELINE_FLAGS
 				t0:32 &= t1:32
 				t1:32 = mem32[ap + AmdPipe.pass_flags]
 				t0:32 |= t1:32
@@ -5002,7 +5034,7 @@ if_abi linux
 				t0:32 = mem32[desc + bt.IndirectDraw.idx_type]
 				mem32[rp + gt.GpuRenderPass.idx_type] = t0:32
 				t0:32 = mem32[rp + gt.GpuRenderPass.pass_flags]
-				movi @t1, 0xFFFFFFFF ^ (gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_BLEND_ADDITIVE | gt.GPU_PASS_DEPTH_NO_WRITE | gt.GPU_PASS_PS_MULTI_BUF | gt.GPU_PASS_REVZ | gt.GPU_PASS_KILL_ENABLE | agfx.AMD_GFX_DRAW_BLEND_ALPHA)
+				movi @t1, 0xFFFFFFFF ^ _PIPELINE_FLAGS
 				t0:32 &= t1:32
 				t1:32 = mem32[ap + AmdPipe.pass_flags]
 				t0:32 |= t1:32

@@ -20,6 +20,7 @@ elseif_abi win64_a64
 	import "std/gpu/dxg/win32.asm" as dxgw
 end
 
+GFX10_3 = (10 << 8) | 3
 AMD_FLAGS = bt.CAP_INDEXED | bt.CAP_INDEX_U8 | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
@@ -359,6 +360,37 @@ elseif_abi win64_a64
 									end
 									t1 += t0
 									mem32[out + bt.Adapter.score] = t1:32
+								else
+									goto .close_miss
+								end
+								// Reuse the device-info output storage; fixed VRS uses a GFX10.3-only register.
+								addr_stack @a0, frame.devi
+								a1 = drm.DrmAmdgpuInfoHwIp.SIZE
+								invoke core._zero
+								addr_stack @a2, frame.info
+								t0 = drm.DrmAmdgpuInfoHwIp.SIZE
+								mem32[a2 + drm.DrmAmdgpuInfo.return_size] = t0:32
+								t0 = drm.AMDGPU_INFO_HW_IP_INFO
+								mem32[a2 + drm.DrmAmdgpuInfo.query] = t0:32
+								t0 = drm.AMDGPU_HW_IP_GFX
+								mem32[a2 + drm.DrmAmdgpuInfo.param0] = t0:32
+								a0 := fd
+								movi @a1, drm.DRM_IOCTL_AMDGPU_INFO
+								sys_trap lsys.SYS_IOCTL
+								if r0 >=s 0 then
+									t0:32 = mem32[stack + frame.devi + drm.DrmAmdgpuInfoHwIp.ip_discovery_version]
+									t0:32 >>= 8
+									if t0:32 == 0 then
+										t0:32 = mem32[stack + frame.devi + drm.DrmAmdgpuInfoHwIp.hw_ip_version_major]
+										t0:32 <<= 8
+										t1:32 = mem32[stack + frame.devi + drm.DrmAmdgpuInfoHwIp.hw_ip_version_minor]
+										t0:32 |= t1:32
+									end
+									if t0:32 == GFX10_3 then
+										t0:32 = mem32[out + bt.Adapter.flags]
+										t0:32 |= bt.CAP_VRS
+										mem32[out + bt.Adapter.flags] = t0:32
+									end
 								end
 							elseif kind == bt.BackendKind.INTEL then
 								t0 = 0x8086
