@@ -2854,9 +2854,6 @@ parse_region_attrs:
     str x4, [sp, 88]
     b .pra_loop
 .pra_elf_bit:
-    ldr x4, [x28, sapphire.ST_OUT_FMT]
-    cmp x4, sapphire.FMT_ELF64_OBJ
-    b.ne .pra_err_elf
     add sp, sp, 16
     ldr x4, [sp, 88]
     orr x4, x4, x11
@@ -3046,13 +3043,6 @@ parse_region_attrs:
     ldr x4, [sp, 88]
     ldr x5, [sp, 96]
     b .pra_ret
-.pra_err_elf:
-    ldr x1, [sp, 8]
-    add sp, sp, 16
-    mov x0, x22
-    adr x2, .m_ra_elf
-    bl sys.diag_err
-    b .pra_fail
 .pra_err_arch_pop:
     ldr x1, [sp, 8]
     add sp, sp, 16
@@ -3113,7 +3103,6 @@ parse_region_attrs:
 .ka_write:    byte "write", 0
 .ka_exec:     byte "exec", 0
 .ka_nobits:   byte "nobits", 0
-.m_ra_elf:    byte "region attributes (alloc/write/exec) cannot be represented in flat-binary output", 0
 .m_ra_arch:   byte "CPU feature in 'requires=' is not valid for target architecture", 0
 .m_ra_feat:   byte "unknown or invalid CPU feature in 'requires='", 0
 .m_ra_align:  byte "'region' align must be a positive power of two", 0

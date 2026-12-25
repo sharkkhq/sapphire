@@ -370,12 +370,9 @@ align 4
 reg_ptr:
     do
         let idx @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
-        t0 = mem64[state + sapphire.ST_REG_ARR]
-        if_abi sysv_x64
-            mov @r0, @idx
-        elseif_abi aapcs64
-        end
-        r0 <<= 7
+        t0 = sapphire.RG_SIZE
+        t0 *= idx
+        r0 = mem64[state + sapphire.ST_REG_ARR]
         r0 += t0
         ret
     end

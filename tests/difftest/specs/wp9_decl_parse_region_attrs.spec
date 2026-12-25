@@ -15,6 +15,6 @@ compare mem out[0:56]
 case a64_req  src=", align=16, requires=asimd, nobits"       out=zero(56) arena=zero(8192) st=u64(@ptr:arena),u64(@ptr:arena+8192),zero(64),u64(1),zero(96),u64(1),zero(32),u64(0),zero(280) expect ret0=1
 case x86_elf  src=", alloc, write, exec, requires=sse2+avx2" out=zero(56) arena=zero(8192) st=u64(@ptr:arena),u64(@ptr:arena+8192),zero(64),u64(1),zero(96),u64(0),zero(32),u64(1),zero(280) expect ret0=1
 case flat_adr src=", address=0x1000"                         out=zero(56) arena=zero(8192) st=u64(@ptr:arena),u64(@ptr:arena+8192),zero(64),u64(1),zero(96),u64(1),zero(32),u64(0),zero(280) expect ret0=1
-case bad_elf  src=", alloc"                                  out=zero(56) arena=zero(8192) st=u64(@ptr:arena),u64(@ptr:arena+8192),zero(64),u64(1),zero(96),u64(1),zero(32),u64(0),zero(280) expect ret0=0
+case flat_meta src=", alloc"                                 out=zero(56) arena=zero(8192) st=u64(@ptr:arena),u64(@ptr:arena+8192),zero(64),u64(1),zero(96),u64(1),zero(32),u64(0),zero(280) expect ret0=1
 case bad_al   src=", align=3"                                out=zero(56) arena=zero(8192) st=u64(@ptr:arena),u64(@ptr:arena+8192),zero(64),u64(1),zero(96),u64(1),zero(32),u64(0),zero(280) expect ret0=0
 case bad_arch src=", requires=avx2"                          out=zero(56) arena=zero(8192) st=u64(@ptr:arena),u64(@ptr:arena+8192),zero(64),u64(1),zero(96),u64(1),zero(32),u64(0),zero(280) expect ret0=0

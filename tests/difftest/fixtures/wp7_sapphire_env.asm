@@ -43,7 +43,8 @@ RG_PARAMS     = 144
 RG_PARAM_LEN  = 152
 RG_MARMS      = 160
 RG_MARM_LEN   = 168
-RG_SIZE       = 176
+RG_GC_OWNER   = 176
+RG_SIZE       = 184
 
 // Compact RegionParam / ExportDecl / MatchCase / AssertCheck / Expr
 RP_SIZE     = 48

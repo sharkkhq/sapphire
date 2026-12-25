@@ -32,4 +32,4 @@ compare mem chunks[8:64]
 compare mem chunks[72:128]
 compare mem sym_ck
 
-case root_and_imp ctx=u64(@ptr:chunks),u64(0),u64(8),u64(@ptr:sym_ck),u64(0),u64(0),u64(0),u64(0) stmts=u64(2),u64(0),u64(-1),u64(0),zero(88),u64(3),u64(1),u64(-1),u64(4),zero(88),u64(0),u64(1),u64(-1),u64(0),zero(88) slen=3 ridx=-1 st=zero(88),u64(1),zero(8),u64(@ptr:regs),u64(0),u64(@ptr:syms),u64(2),zero(112) regs=zero(176) syms=u64(0),zero(88),u64(0),zero(88) chunks=zero(512) sym_ck=fill(16,0xff) expect mem:ctx[8:16]=hex(0200000000000000)
+case root_and_imp ctx=u64(@ptr:chunks),u64(0),u64(8),u64(@ptr:sym_ck),u64(0),u64(0),u64(0),u64(0) stmts=u64(2),u64(0),u64(-1),u64(0),zero(88),u64(3),u64(1),u64(-1),u64(4),zero(88),u64(0),u64(1),u64(-1),u64(0),zero(88) slen=3 ridx=-1 st=zero(88),u64(1),zero(8),u64(@ptr:regs),u64(0),u64(@ptr:syms),u64(2),zero(112) regs=zero(184) syms=u64(0),zero(88),u64(0),zero(88) chunks=zero(512) sym_ck=fill(16,0xff) expect mem:ctx[8:16]=hex(0200000000000000)
