@@ -2905,6 +2905,19 @@ path_join:
 			dir = a0
 			rel = a1
 			c = mem8[rel]
+			if_abi win64_a64
+				cbz w3, .relative
+				cmp w3, 92
+				b.eq .rooted
+				ldrb w0, [@rel, 1]
+				cmp w0, ':'
+				b.ne .relative
+			.rooted:
+				mov w3, '/'
+			.relative:
+			elseif_arch aarch64
+			elseif_arch x86
+			end
 			a0 = 0
 			if c:32 == '/' then
 				a0 = 1

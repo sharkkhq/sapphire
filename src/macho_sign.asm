@@ -111,6 +111,14 @@ sign_out_buf:
 				idx = cur
 				t0:32 = mem8[cur]
 				while t0:32 ~= 0 do
+					if_abi win64_a64
+						cmp w9, 92
+						b.ne .check_slash
+						mov w9, '/'
+					.check_slash:
+					elseif_arch aarch64
+					elseif_arch x86
+					end
 					if t0:32 == '/' then
 						idx = cur
 						idx += 1
