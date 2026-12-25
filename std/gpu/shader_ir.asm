@@ -222,7 +222,10 @@ SH_OP_GATHER_C_TEX2D_LZ = 129
 SH_OP_GATHER_BINDLESS_2D = 130 // (dst..dst+3) = gather4_lz(tex=imm32&0xffff, samp=imm32>>16, comp=(flags>>1)&3, u=src0, v=src1); flags: bit0=SH_FLG_NONUNIFORM, bits1..2=comp(0..3)
 SH_OP_SAMPLE_C_BINDLESS_2D = 131 // (dst..dst+3) = sample_c_lz(tex=imm32&0xffff, samp=imm32>>16, ref=flags>>4, u=src0, v=src1); flags: bit0=SH_FLG_NONUNIFORM, bits1..3=0, bits4..15=ref_vreg
 SH_OP_GATHER_C_BINDLESS_2D = 132 // (dst..dst+3) = gather4_c_lz(tex=imm32&0xffff, samp=imm32>>16, ref=flags>>4, u=src0, v=src1); flags: bit0=SH_FLG_NONUNIFORM, bits1..3=0, bits4..15=ref_vreg
-SH_OP_COUNT = 133
+SH_OP_IMAGE2D_LOAD       = 133 // (dst..dst+3) = image2d_load(tex=imm32, x=src0, y=src1); imm32 = tex, 0..15
+SH_OP_IMAGE2D_STORE      = 134 // image2d_store(tex=imm32, x=src0, y=src1, val=dst..dst+3); imm32 = tex, 0..15
+SH_OP_IMAGE2D_ATOMIC_ADD = 135 // dst = image2d_atomic_add(tex=imm32&0xff, x=src0, y=src1, val=imm32>>8); returns old u32 in dst
+SH_OP_COUNT = 136
 assert SH_OP_SUBGROUP_FADD == SH_OP_SUBGROUP_ADD + 3
 assert SH_OP_SUBGROUP_INCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 4
 assert SH_OP_SUBGROUP_EXCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 5
@@ -251,7 +254,10 @@ assert SH_OP_SAMPLE_C_TEX2D == SH_OP_SAMPLE_TEX2D_LZ + 1
 assert SH_OP_GATHER_BINDLESS_2D == SH_OP_GATHER_C_TEX2D_LZ + 1
 assert SH_OP_SAMPLE_C_BINDLESS_2D == SH_OP_GATHER_BINDLESS_2D + 1
 assert SH_OP_GATHER_C_BINDLESS_2D == SH_OP_SAMPLE_C_BINDLESS_2D + 1
-assert SH_OP_COUNT == SH_OP_GATHER_C_BINDLESS_2D + 1
+assert SH_OP_IMAGE2D_LOAD == SH_OP_GATHER_C_BINDLESS_2D + 1
+assert SH_OP_IMAGE2D_STORE == SH_OP_IMAGE2D_LOAD + 1
+assert SH_OP_IMAGE2D_ATOMIC_ADD == SH_OP_IMAGE2D_STORE + 1
+assert SH_OP_COUNT == SH_OP_IMAGE2D_ATOMIC_ADD + 1
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -1039,6 +1045,33 @@ else
 			stack_net 0
 		end
 
+		// hydro: function image2d_load(ir: *ShaderIr, dst_base: u32, x_vreg: u32, y_vreg: u32, tex_idx: u32): bool
+		contract image2d_load
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function image2d_store(ir: *ShaderIr, val_base: u32, x_vreg: u32, y_vreg: u32, tex_idx: u32): bool
+		contract image2d_store
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function image2d_atomic_add(ir: *ShaderIr, dst_vreg: u32, x_vreg: u32, y_vreg: u32, tex_idx: u32, val_vreg: u32): bool
+		contract image2d_atomic_add
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0
+			clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
 		// hydro: function fs_out(ir: *ShaderIr, mrt_idx: u32, fmt: u32): bool
 		contract fs_out
 			inputs    abi.arg0, abi.arg1, abi.arg2
@@ -1245,7 +1278,7 @@ else
 					end
 				end
 				match op_v
-					when SH_OP_SAMPLE_TEX2D_LZ, SH_OP_GATHER_TEX2D, SH_OP_GATHER_TEX2D_LZ, SH_OP_SAMPLE_C_TEX2D, SH_OP_SAMPLE_C_TEX2D_LZ, SH_OP_GATHER_C_TEX2D, SH_OP_GATHER_C_TEX2D_LZ then
+					when SH_OP_SAMPLE_TEX2D_LZ, SH_OP_GATHER_TEX2D, SH_OP_GATHER_TEX2D_LZ, SH_OP_SAMPLE_C_TEX2D, SH_OP_SAMPLE_C_TEX2D_LZ, SH_OP_GATHER_C_TEX2D, SH_OP_GATHER_C_TEX2D_LZ, SH_OP_IMAGE2D_LOAD, SH_OP_IMAGE2D_STORE then
 						if ir == 0 then
 							res = 0
 							ret
@@ -1263,7 +1296,11 @@ else
 							ret
 						end
 						tmp:32 = TEX_MAX * 4
-						if op_v:32 >=u SH_OP_SAMPLE_C_TEX2D then
+						if op_v:32 == SH_OP_IMAGE2D_LOAD then
+							tmp:32 = TEX_MAX
+						elseif op_v:32 == SH_OP_IMAGE2D_STORE then
+							tmp:32 = TEX_MAX
+						elseif op_v:32 >=u SH_OP_SAMPLE_C_TEX2D then
 							tmp:32 = imm_v:32
 							tmp:32 &= 255
 							if tmp:32 >=u TEX_MAX then
@@ -1274,6 +1311,34 @@ else
 						elseif op_v:32 == SH_OP_SAMPLE_TEX2D_LZ then
 							tmp:32 = TEX_MAX
 						end
+						if imm_v:32 >=u tmp:32 then
+							res = 0
+							ret
+						end
+					when SH_OP_IMAGE2D_ATOMIC_ADD then
+						if ir == 0 then
+							res = 0
+							ret
+						end
+						if dst_v:32 >=u VREG_MAX then
+							res = 0
+							ret
+						end
+						if src0_v:32 >=u VREG_MAX then
+							res = 0
+							ret
+						end
+						if src1_v:32 >=u VREG_MAX then
+							res = 0
+							ret
+						end
+						tmp:32 = imm_v:32
+						tmp:32 &= 255
+						if tmp:32 >=u TEX_MAX then
+							res = 0
+							ret
+						end
+						tmp:32 = VREG_MAX << 8
 						if imm_v:32 >=u tmp:32 then
 							res = 0
 							ret
@@ -2149,6 +2214,52 @@ else
 				tail_invoke emit_op
 			end
 
+		// image2d_load(arg0=ir, arg1=dst_base(0..124), arg2=x_vreg, arg3=y_vreg, arg4=tex_idx(0..15)) -> ret0=1 ok / 0 fail
+		image2d_load:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				imm_v:32 = src1_v:32
+				src1_v:32 = src0_v:32
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_IMAGE2D_LOAD
+				tail_invoke emit_op
+			end
+
+		// image2d_store(arg0=ir, arg1=val_base(0..124), arg2=x_vreg, arg3=y_vreg, arg4=tex_idx(0..15)) -> ret0=1 ok / 0 fail
+		image2d_store:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				imm_v:32 = src1_v:32
+				src1_v:32 = src0_v:32
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_IMAGE2D_STORE
+				tail_invoke emit_op
+			end
+
+		// image2d_atomic_add(arg0=ir, arg1=dst_vreg, arg2=x_vreg, arg3=y_vreg, arg4=tex_idx(0..15), arg5=val_vreg) -> ret0=1 ok / 0 fail
+		image2d_atomic_add:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				let res @ abi.ret0
+				if src1_v:32 >=u TEX_MAX then
+					res = 0
+					ret
+				end
+				if imm_v:32 >=u VREG_MAX then
+					res = 0
+					ret
+				end
+				imm_v:32 <<= 8
+				imm_v:32 |= src1_v:32
+				src1_v:32 = src0_v:32
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_IMAGE2D_ATOMIC_ADD
+				tail_invoke emit_op
+			end
+
 		// fs_out(arg0=ir, arg1=mrt_idx(0..7), arg2=fmt(0..2)) -> ret0=1 ok / 0 fail
 		fs_out:
 			do
@@ -2499,6 +2610,55 @@ else
 							ret
 						end
 					end
+				elseif op_v:32 <=u SH_OP_IMAGE2D_STORE then
+					cur:32 = mem32[op_p + ShaderIrOp2.dst]
+					cur:32 += 4
+					if cur:32 <u 4 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.src0]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.src1]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.imm32]
+					if cur:32 >=u TEX_MAX then
+						res = 0
+						ret
+					end
+				elseif op_v:32 == SH_OP_IMAGE2D_ATOMIC_ADD then
+					cur:32 = mem32[op_p + ShaderIrOp2.dst]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.src0]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.src1]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.imm32]
+					cur:32 &= 0xff
+					if cur:32 >=u TEX_MAX then
+						res = 0
+						ret
+					end
 				end
 			end
 			// dst_ptr = ops + count * 20 = ops + (count << 4) + (count << 2)
@@ -2569,6 +2729,28 @@ else
 				end
 			elseif op_v:32 == SH_OP_SAMPLE_TEX2D then
 				val:32 = mem32[op_p + ShaderIrOp2.imm32]
+				val:32 += 1
+				cur:32 = mem32[ir2 + ShaderIr2.num_texs]
+				if val:32 >u cur:32 then
+					mem32[ir2 + ShaderIr2.num_texs] = val:32
+				end
+			elseif op_v:32 == SH_OP_IMAGE2D_LOAD then
+				val:32 = mem32[op_p + ShaderIrOp2.imm32]
+				val:32 += 1
+				cur:32 = mem32[ir2 + ShaderIr2.num_texs]
+				if val:32 >u cur:32 then
+					mem32[ir2 + ShaderIr2.num_texs] = val:32
+				end
+			elseif op_v:32 == SH_OP_IMAGE2D_STORE then
+				val:32 = mem32[op_p + ShaderIrOp2.imm32]
+				val:32 += 1
+				cur:32 = mem32[ir2 + ShaderIr2.num_texs]
+				if val:32 >u cur:32 then
+					mem32[ir2 + ShaderIr2.num_texs] = val:32
+				end
+			elseif op_v:32 == SH_OP_IMAGE2D_ATOMIC_ADD then
+				val:32 = mem32[op_p + ShaderIrOp2.imm32]
+				val:32 &= 0xff
 				val:32 += 1
 				cur:32 = mem32[ir2 + ShaderIr2.num_texs]
 				if val:32 >u cur:32 then
@@ -2689,7 +2871,7 @@ else
 					elseif op_v:32 == SH_OP_SAMPLE_BINDLESS_2D then
 						val:32 += 3
 					elseif op_v:32 >=u SH_OP_GATHER_BINDLESS_2D then
-						if op_v:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+						if op_v:32 <=u SH_OP_IMAGE2D_STORE then
 							val:32 += 3
 						end
 					end
@@ -2747,7 +2929,7 @@ else
 			elseif op_v:32 == SH_OP_SUBGROUP_SHUFFLE then
 				tmp:32 = 1
 			elseif op_v:32 >=u SH_OP_GATHER_BINDLESS_2D then
-				if op_v:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+				if op_v:32 <=u SH_OP_IMAGE2D_ATOMIC_ADD then
 					tmp:32 = 1
 				end
 			elseif op_v:32 >=u SH_OP_ADD_U32 then
@@ -2871,6 +3053,12 @@ else
 						if val:32 >u cur:32 then
 							cur:32 = val:32
 						end
+					end
+				elseif op_v:32 == SH_OP_IMAGE2D_ATOMIC_ADD then
+					val:32 = mem32[op_p + ShaderIrOp2.imm32]
+					val:32 >>= 8
+					if val:32 >u cur:32 then
+						cur:32 = val:32
 					end
 				end
 			end
@@ -3151,7 +3339,7 @@ else
 						elseif a2:32 == SH_OP_SAMPLE_BINDLESS_2D then
 							goto .ra_dst4
 						elseif a2:32 >=u SH_OP_GATHER_BINDLESS_2D then
-							if a2:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+							if a2:32 <=u SH_OP_IMAGE2D_STORE then
 								.ra_dst4:
 								val = mem64[tmp + 8]
 								a3:32 = val:32
@@ -3262,7 +3450,7 @@ else
 					elseif a2:32 == SH_OP_SUBGROUP_SHUFFLE then
 						tmp:32 = 1
 					elseif a2:32 >=u SH_OP_GATHER_BINDLESS_2D then
-						if a2:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+						if a2:32 <=u SH_OP_IMAGE2D_ATOMIC_ADD then
 							tmp:32 = 1
 						end
 					elseif a2:32 >=u SH_OP_ADD_U32 then
@@ -3400,6 +3588,13 @@ else
 								a1 := nv_s
 								invoke _ra_touch
 							end
+						elseif a2:32 == SH_OP_IMAGE2D_ATOMIC_ADD then
+							a3:32 = val:32
+							a2:32 = mem32[a1 + ShaderIrOp2.imm32]
+							a2:32 >>= 8
+							a0 := iv_s
+							a1 := nv_s
+							invoke _ra_touch
 						end
 					end
 
@@ -3507,7 +3702,7 @@ else
 					elseif a2:32 == SH_OP_PACK_UNORM4X8_F32 then
 						a0:32 = mem32[a1 + ShaderIrOp2.src0]
 					elseif a2:32 >=u SH_OP_GATHER_BINDLESS_2D then
-						if a2:32 <=u SH_OP_GATHER_C_BINDLESS_2D then
+						if a2:32 <=u SH_OP_IMAGE2D_STORE then
 							a0:32 = mem32[a1 + ShaderIrOp2.dst]
 						end
 					end

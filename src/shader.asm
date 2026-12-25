@@ -2283,6 +2283,181 @@ parse_decl:
 				goto .pd_body
 			end
 
+			// Check `image2d_store(<tex>, <vx>, <vy>, <val_base>)`
+			a0 = sv3
+			addr.near @a1, sh_s_image2d_store
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LPAREN then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				a3 = SH_ALIAS_TEX
+				invoke find_alias
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp1] = r0      // tex_idx
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp2] = r0      // vx
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp3] = r0      // vy
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				if r0 >=u SH_VREG_MAX - 3 then
+					goto .pd_line_err
+				end
+				sv4 = r0                             // val_base
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RPAREN then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				t0 = shir.SH_OP_IMAGE2D_STORE
+				mem64[stack + frame.rdna2_only] = t0
+				addr_stack @a0, frame.sob
+				a1 = shir.SH_OP_IMAGE2D_STORE
+				a2 = sv4
+				a3 = mem64[stack + frame.tmp2]
+				a4 = mem64[stack + frame.tmp3]
+				a5 = mem64[stack + frame.tmp1]
+				invoke push_op
+				goto .pd_body
+			end
+
 			// Check `store32_bda <lo_vreg>, <hi_vreg>, <imm_byte_off>, <val_vreg>`
 			a0 = sv3
 			addr.near @a1, sh_s_store32_bda
@@ -3535,6 +3710,181 @@ parse_decl:
 				a3 = mem64[stack + frame.tmp2]
 				a4 = sv4
 				a5 = mem64[stack + frame.tmp1]
+				invoke push_op
+				goto .pd_body
+			end
+
+			// RHS Form 1a2b: image2d_atomic_add(<tex>, <vx>, <vy>, <val_vreg>)
+			a0 = sv3
+			addr.near @a1, sh_s_image2d_atomic_add
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LPAREN then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				a3 = SH_ALIAS_TEX
+				invoke find_alias
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp1] = r0      // tex_idx
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp2] = r0      // vx
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				mem64[stack + frame.tmp3] = r0      // vy
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_COMMA then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .pd_line_err
+				end
+				a2 = mem64[r0 + sapphire.TK_TEXT]
+				a0 = mem64[stack + frame.sab + SAB_BUF]
+				a1 = mem64[stack + frame.sab + SAB_LEN]
+				invoke resolve_vreg
+				if r0 <s 0 then
+					goto .pd_line_err
+				end
+				sv4 = r0                             // val_vreg
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				if a1 >=s ntoks then
+					goto .pd_line_err
+				end
+				a0 = toks
+				invoke lexer.tok_ptr
+				t0 = mem64[r0 + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RPAREN then
+					goto .pd_line_err
+				end
+				a1 = mem64[pos_p]
+				a1 += 1
+				mem64[pos_p] = a1
+				a0 = toks
+				a1 = ntoks
+				a2 = mem64[pos_p]
+				invoke at_eol
+				if r0 == 0 then
+					goto .pd_line_err
+				end
+				a0 = toks
+				a1 = ntoks
+				a2 = pos_p
+				invoke skip_line
+				t0 = shir.SH_OP_IMAGE2D_ATOMIC_ADD
+				mem64[stack + frame.rdna2_only] = t0
+				sv4 <<= 8
+				t0 = mem64[stack + frame.tmp1]
+				sv4 |= t0
+				addr_stack @a0, frame.sob
+				a1 = shir.SH_OP_IMAGE2D_ATOMIC_ADD
+				a2 = mem64[stack + frame.tmp0]
+				a3 = mem64[stack + frame.tmp2]
+				a4 = mem64[stack + frame.tmp3]
+				a5 = sv4
 				invoke push_op
 				goto .pd_body
 			end
@@ -5380,7 +5730,7 @@ _resolve_scratch_vregs:
 					if opv:32 ~= SH_OP_SHARED_BYTES then
 						if opv:32 ~= SH_OP_FS_OUT then
 							match opv
-								when SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+								when SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_BINDLESS_2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_LOAD, shir.SH_OP_IMAGE2D_STORE then
 									vv:32 += 3
 							end
 							if vv:32 >u maxv:32 then
@@ -5418,7 +5768,7 @@ _resolve_scratch_vregs:
 				end
 			end
 			match opv
-				when shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+				when shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_ATOMIC_ADD then
 					vv:32 = mem8[t1 + 5]
 					if vv:32 >u maxv:32 then
 						maxv:32 = vv:32
@@ -6789,6 +7139,9 @@ sh_s_gather2d_c_lz: byte "gather2d_c_lz", 0
 sh_s_sample2d_lz: byte "sample2d_lz", 0
 sh_s_gather2d: byte "gather2d", 0
 sh_s_gather2d_lz: byte "gather2d_lz", 0
+sh_s_image2d_load: byte "image2d_load", 0
+sh_s_image2d_store: byte "image2d_store", 0
+sh_s_image2d_atomic_add: byte "image2d_atomic_add", 0
 sh_s_let:        byte "let", 0
 sh_s_load32:     byte "load32", 0
 sh_s_store32:    byte "store32", 0
@@ -6966,10 +7319,12 @@ sh_tuple_tbl:
 	qword sh_s_sample2d_lz - sh_tuple_tbl, shir.SH_OP_SAMPLE_TEX2D_LZ
 	qword sh_s_gather2d - sh_tuple_tbl, shir.SH_OP_GATHER_TEX2D
 	qword sh_s_gather2d_lz - sh_tuple_tbl, shir.SH_OP_GATHER_TEX2D_LZ
+	qword sh_s_image2d_load - sh_tuple_tbl, shir.SH_OP_IMAGE2D_LOAD
 	qword 0
 sh_res_tbl:
 	qword sh_s_sample2d_c - sh_res_tbl, sh_s_sample2d_c_lz - sh_res_tbl, sh_s_gather2d_c - sh_res_tbl, sh_s_gather2d_c_lz - sh_res_tbl
 	qword sh_s_sample2d_lz - sh_res_tbl, sh_s_gather2d - sh_res_tbl, sh_s_gather2d_lz - sh_res_tbl
+	qword sh_s_image2d_load - sh_res_tbl, sh_s_image2d_store - sh_res_tbl, sh_s_image2d_atomic_add - sh_res_tbl
 	qword sh_s_count - sh_res_tbl, sh_s_exclusive_count - sh_res_tbl
 	qword sh_s_add - sh_res_tbl, sh_s_inclusive_add - sh_res_tbl, sh_s_exclusive_add - sh_res_tbl
 	qword sh_s_subgroup_fadd - sh_res_tbl, sh_s_subgroup_inclusive_fadd - sh_res_tbl, sh_s_subgroup_exclusive_fadd - sh_res_tbl

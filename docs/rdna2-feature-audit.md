@@ -410,6 +410,18 @@ Times are medians except p95. Hardware PCF and gather plus averaging differed by
 | RX 6700 XT | 64.54 us | 64.66 us | 1.00x |
 | Radeon 610M | 32.80 us | 24.31 us | 1.25x |
 
+## Storage images on GFX10.3
+
+- `SH_OP_IMAGE2D_LOAD` (133), `SH_OP_IMAGE2D_STORE` (134) and `SH_OP_IMAGE2D_ATOMIC_ADD` (135) lower in `std/gpu/amd/rdna.asm` to single `image_load`, `image_store`, and `image_atomic_add` (`unorm`, `glc`) MIMG instructions using T#-only descriptor loads (no S# sampler), with full Sapphire shader syntax (`image2d_load`, `image2d_store`, `image2d_atomic_add`) in `src/shader.asm`.
+- `USAGE_STORAGE` (`16`) and `CAP_STORAGE_IMAGE` (`1 << 29`) are advertised on AMD RDNA 2 across linear non-sRGB formats (`RGBA8`, `BGRA8`, `RGBA16F`, `RGBA32F`, `R32F`, `R32U`, `RG16F`, `R8`, `RGBA8_SNORM`, `RGB10A2`, `R11G11B10F`).
+
+`bash tests/test_amd_storage_image.sh --run --all-gpus` passed bit-exact readback across 4,096 pixels per format (RGBA8, RGBA32F, R32U) and 65,536 concurrent atomic returns on both GPUs (256x256 RGBA8, 31 paired rounds, median submit-to-fence):
+
+| GPU | Image load+store | Raw buffer copy |
+|---|---:|---:|
+| RX 6700 XT | 79.21 us | 76.36 us |
+| Radeon 610M | 40.04 us | 34.47 us |
+
 ## Reproducing the evidence
 
 - `lspci -nnk`, `ls -l /dev/dri/by-path`, `rocminfo`; read `mem_info_{vram,vis_vram,gtt}_total` and `ip_discovery/die/0/{GC,SDMA*,UVD,DMU}/*/{major,minor,revision}` under each `/sys/class/drm/cardN/device`. Check connector `status` separately.

@@ -1053,7 +1053,7 @@ else
 							end
 							need = 3
 							goto .do_flush
-						when shir.SH_OP_STORE_U32, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_CAS_U32, shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END then
+						when shir.SH_OP_STORE_U32, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_CAS_U32, shir.SH_OP_IMAGE2D_STORE, shir.SH_OP_IMAGE2D_ATOMIC_ADD, shir.SH_OP_IF, shir.SH_OP_ELSE, shir.SH_OP_ENDIF, shir.SH_OP_WHILE_BEGIN, shir.SH_OP_WHILE_COND, shir.SH_OP_WHILE_END then
 							need = 3
 							goto .do_flush
 						when shir.SH_OP_MOV_IMM, shir.SH_OP_MOV_UNIFORM, shir.SH_OP_MOV_SYS, shir.SH_OP_BARY_F goto .chk_dst
@@ -1063,13 +1063,15 @@ else
 							invoke _sb_hit_vreg
 							need:32 |= res0:32
 							goto .chk_dst
-						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_LOAD then
 							if t0:32 >=u shir.SH_OP_SAMPLE_C_TEX2D then
-								a0 = sb_p
-								a1:32 = mem32[op_p + shir.ShaderIrOp.imm32]
-								a1:32 >>= 8
-								invoke _sb_hit_vreg
-								need:32 |= res0:32
+								if t0:32 <=u shir.SH_OP_GATHER_C_TEX2D_LZ then
+									a0 = sb_p
+									a1:32 = mem32[op_p + shir.ShaderIrOp.imm32]
+									a1:32 >>= 8
+									invoke _sb_hit_vreg
+									need:32 |= res0:32
+								end
 							end
 							a0 = sb_p
 							a1:32 = mem8[op_p + shir.ShaderIrOp.src0]
@@ -1410,7 +1412,7 @@ else
 					end
 					t0:32 = a3:32
 					match a2
-						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_LOAD, shir.SH_OP_IMAGE2D_STORE then
 							t0:32 += 3
 					end
 					if t0:32 >u scr0:32 then
@@ -1452,7 +1454,7 @@ else
 							end
 							goto .ps_nx
 						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SELECT goto .ps_chk_fma
-						when shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+						when shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ, shir.SH_OP_IMAGE2D_ATOMIC_ADD then
 							if a5:32 >u scr0:32 then
 								scr0:32 = a5:32
 							end
@@ -1465,7 +1467,7 @@ else
 								scr0:32 = t0:32
 							end
 							goto .ps_nx
-						when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_STORE_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_IF, shir.SH_OP_WHILE_COND, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 goto .ps_chk_s1
+						when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_STORE_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_IF, shir.SH_OP_WHILE_COND, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_IMAGE2D_LOAD, shir.SH_OP_IMAGE2D_STORE, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 goto .ps_chk_s1
 						when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_SHUFFLE, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD, shir.SH_OP_SUBGROUP_FADD, shir.SH_OP_SUBGROUP_INCLUSIVE_FADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD, shir.SH_OP_SUBGROUP_UMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_UMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_SMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_SMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_FMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_FMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_FMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
 							t0:32 = mem32[out_p + RdnaOut.gen]
 							if t0:32 ~= RDNA_GEN_2 then
@@ -2059,6 +2061,7 @@ else
 						when shir.SH_OP_WHILE_END goto .op_while_end
 						when shir.SH_OP_BARY_F goto .op_bary_f
 						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ goto .op_sample_tex2d
+						when shir.SH_OP_IMAGE2D_LOAD, shir.SH_OP_IMAGE2D_STORE, shir.SH_OP_IMAGE2D_ATOMIC_ADD goto .op_image2d
 						when shir.SH_OP_DDX, shir.SH_OP_DDY goto .ddxy_stage
 						when shir.SH_OP_CMP goto .op_cmp
 						when shir.SH_OP_DISCARD goto .op_discard
@@ -4706,6 +4709,244 @@ else
 					a2:32 = sv0:32
 					a2:32 += 3
 					invoke _sb_set_bit
+					goto .op_nx
+
+					// ---- Storage Image 2D: IMAGE2D_LOAD (133), IMAGE2D_STORE (134), IMAGE2D_ATOMIC_ADD (135) ----
+					// RDNA2 only; Compute (Wave32 & Wave64) and Fragment stages (reject Vertex).
+					.op_image2d:
+					t0:32 = mem32[out_p + RdnaOut.gen]
+					if t0:32 ~= RDNA_GEN_2 then
+						goto .fail
+					end
+					t1:32 = mem32[stack + frame.stage]
+					if t1:32 == shir.SH_STAGE_VERTEX then
+						goto .fail
+					end
+					if t1:32 == shir.SH_STAGE_COMPUTE then
+						// Compute stage uses buf3 slot (s[6:7]) for texture descriptor table -> max 3 storage bufs
+						t0:32 = mem32[stack + frame.num_bufs]
+						if t0:32 >u 3 then
+							goto .fail
+						end
+					end
+					if a2:32 >=u shir.VREG_MAX then
+						goto .fail
+					end
+					if a3:32 >=u shir.VREG_MAX then
+						goto .fail
+					end
+					mem32[stack + frame.tmp2] = a0:32
+					if a0:32 == shir.SH_OP_IMAGE2D_ATOMIC_ADD then
+						if a1:32 >=u shir.VREG_MAX then
+							goto .fail
+						end
+						t0:32 = a4:32
+						t0:32 >>= 8
+						if t0:32 >=u shir.VREG_MAX then
+							goto .fail
+						end
+						mem32[stack + frame.tmp3] = t0:32
+						a4:32 &= 255
+					else
+						if a1:32 >=u shir.VREG_MAX - 3 then
+							goto .fail
+						end
+					end
+					if a4:32 >=u 16 then
+						goto .fail
+					end
+					// Byte offset = tex * 48
+					sv0:32 = a4:32
+					sv0:32 <<= 5
+					t0:32 = a4:32
+					t0:32 <<= 4
+					sv0:32 += t0:32
+					// Load T# only (no S# needed): CS uses s[6:7] -> s[56:63]; FS uses s[0:1] -> s[56:63] (num_bufs>1) or s[8:15] (num_bufs<=1)
+					t0:32 = 3
+					a5:32 = 1
+					if t1:32 == shir.SH_STAGE_FRAGMENT then
+						t0:32 = 0
+						a3:32 = mem32[stack + frame.num_bufs]
+						if a3:32 <=u 1 then
+							a5:32 = 0
+						end
+					end
+					mem32[stack + frame.tmp1] = a5:32
+					if a5:32 ~= 0 then
+						movi @a1:32, 0xf40c0e00
+					else
+						movi @a1:32, 0xf40c0200
+					end
+					a1:32 |= t0:32
+					movi @a2:32, 0xfa000000
+					a2:32 |= sv0:32
+					a0 = out_p
+					invoke push2
+					if res0 == 0 then
+						goto .fail
+					end
+					movi @a1:32, RDNA_S_WAITCNT_LGKM0
+					a0 = out_p
+					invoke push_word
+					if res0 == 0 then
+						goto .fail
+					end
+					t0 = 0
+					mem64[stack + frame.sb + RdnaSb.lgkm_lo] = t0
+					mem64[stack + frame.sb + RdnaSb.lgkm_hi] = t0
+					// Pack integer coordinates: v[scr0] = x (src0), v[scr0+1] = y (src1)
+					a5 = op_idx
+					a5 <<= 3
+					a5 += ops_p
+					t0:32 = mem8[a5 + shir.ShaderIrOp.src0]
+					t0:32 += RDNA_V0_BASE
+					t1:32 = scr0:32
+					t1:32 <<= 17
+					movi @a1:32, 0x7e000300
+					a1:32 |= t1:32
+					a1:32 |= t0:32
+					t0:32 = mem8[a5 + shir.ShaderIrOp.src1]
+					t0:32 += RDNA_V0_BASE
+					t1:32 = scr0:32
+					t1:32 += 1
+					t1:32 <<= 17
+					movi @a2:32, 0x7e000300
+					a2:32 |= t1:32
+					a2:32 |= t0:32
+					a0 = out_p
+					invoke push_pair
+					if res0 == 0 then
+						goto .fail
+					end
+					a5 = op_idx
+					a5 <<= 3
+					a5 += ops_p
+					sv0:32 = mem8[a5 + shir.ShaderIrOp.dst]
+					sv0:32 += RDNA_V0_BASE
+					t0:32 = mem32[stack + frame.tmp2]
+					if t0:32 == shir.SH_OP_IMAGE2D_LOAD then
+						movi @a1:32, 0xf0001f08
+						a5:32 = mem32[stack + frame.tmp1]
+						if a5:32 ~= 0 then
+							movi @a2:32, 0x000e0000
+						else
+							movi @a2:32, 0x00020000
+						end
+						t1:32 = sv0:32
+						t1:32 <<= 8
+						a2:32 |= t1:32
+						a2:32 |= scr0:32
+						a0 = out_p
+						invoke push2
+						if res0 == 0 then
+							goto .fail
+						end
+						movi @a1:32, RDNA_S_WAITCNT_VM0
+						a0 = out_p
+						invoke push_word
+						if res0 == 0 then
+							goto .fail
+						end
+						t0 = 0
+						mem64[stack + frame.sb + RdnaSb.vm_lo] = t0
+						mem64[stack + frame.sb + RdnaSb.vm_hi] = t0
+					elseif t0:32 == shir.SH_OP_IMAGE2D_STORE then
+						t0:32 = 1
+						mem32[stack + frame.saw_vstore] = t0:32
+						t0:32 = mem32[stack + frame.stage]
+						if t0:32 == shir.SH_STAGE_FRAGMENT then
+							a0 = out_p
+							a1:32 = mem32[stack + frame.num_bufs]
+							invoke _emit_fs_wqm_mask
+							if res0 == 0 then
+								goto .fail
+							end
+						end
+						movi @a1:32, 0xf0201f08
+						a5:32 = mem32[stack + frame.tmp1]
+						if a5:32 ~= 0 then
+							movi @a2:32, 0x000e0000
+						else
+							movi @a2:32, 0x00020000
+						end
+						t1:32 = sv0:32
+						t1:32 <<= 8
+						a2:32 |= t1:32
+						a2:32 |= scr0:32
+						a0 = out_p
+						invoke push2
+						if res0 == 0 then
+							goto .fail
+						end
+						t0:32 = mem32[stack + frame.stage]
+						if t0:32 == shir.SH_STAGE_FRAGMENT then
+							a0 = out_p
+							invoke _emit_fs_wqm_restore
+							if res0 == 0 then
+								goto .fail
+							end
+						end
+					else
+						// SH_OP_IMAGE2D_ATOMIC_ADD
+						t0:32 = 1
+						mem32[stack + frame.saw_vstore] = t0:32
+						t0:32 = mem32[stack + frame.tmp3]
+						t0:32 += RDNA_V0_BASE
+						if t0:32 ~= sv0:32 then
+							t1:32 = sv0:32
+							t1:32 <<= 17
+							movi @a1:32, 0x7e000300
+							a1:32 |= t1:32
+							a1:32 |= t0:32
+							a0 = out_p
+							invoke push_word
+							if res0 == 0 then
+								goto .fail
+							end
+						end
+						t0:32 = mem32[stack + frame.stage]
+						if t0:32 == shir.SH_STAGE_FRAGMENT then
+							a0 = out_p
+							a1:32 = mem32[stack + frame.num_bufs]
+							invoke _emit_fs_wqm_mask
+							if res0 == 0 then
+								goto .fail
+							end
+						end
+						movi @a1:32, 0xf0443108
+						a5:32 = mem32[stack + frame.tmp1]
+						if a5:32 ~= 0 then
+							movi @a2:32, 0x000e0000
+						else
+							movi @a2:32, 0x00020000
+						end
+						t1:32 = sv0:32
+						t1:32 <<= 8
+						a2:32 |= t1:32
+						a2:32 |= scr0:32
+						a0 = out_p
+						invoke push2
+						if res0 == 0 then
+							goto .fail
+						end
+						t0:32 = mem32[stack + frame.stage]
+						if t0:32 == shir.SH_STAGE_FRAGMENT then
+							a0 = out_p
+							invoke _emit_fs_wqm_restore
+							if res0 == 0 then
+								goto .fail
+							end
+						end
+						movi @a1:32, RDNA_S_WAITCNT_VM0
+						a0 = out_p
+						invoke push_word
+						if res0 == 0 then
+							goto .fail
+						end
+						t0 = 0
+						mem64[stack + frame.sb + RdnaSb.vm_lo] = t0
+						mem64[stack + frame.sb + RdnaSb.vm_hi] = t0
+					end
 					goto .op_nx
 
 					// ---- SH_OP_DDX (56) / SH_OP_DDY (57) ----

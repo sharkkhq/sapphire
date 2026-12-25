@@ -2432,7 +2432,7 @@ if_abi linux
 			mem32[out + bt.Caps.vendor_id] = t0:32
 			t0:32 = mem32[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.device_id]
 			mem32[out + bt.Caps.device_id] = t0:32
-			movi @t0, xport.AMD_FLAGS | bt.CAP_DUAL_SOURCE_BLEND | bt.CAP_MRT8 | bt.CAP_WAVE64
+			movi @t0, xport.AMD_FLAGS | bt.CAP_DUAL_SOURCE_BLEND | bt.CAP_MRT8 | bt.CAP_WAVE64 | bt.CAP_STORAGE_IMAGE
 			r0:32 = mem32[t1 + AmdState.adapter_flags]
 			t0:32 |= r0:32
 			mem32[out + bt.Caps.flags] = t0:32

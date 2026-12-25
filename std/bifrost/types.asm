@@ -131,6 +131,7 @@ USAGE_SAMPLE = 1
 USAGE_LINEAR = 2
 USAGE_COLOR = 4
 USAGE_DEPTH = 8
+USAGE_STORAGE = 16
 
 // Uncompressed formats occupy one texel per block. Sample requirements are capability bits.
 struct FormatInfo, layout=c
@@ -597,6 +598,7 @@ enum CapFlags
 	DUAL_SOURCE_BLEND = 67108864
 	MRT8 = 134217728
 	WAVE64 = 268435456
+	STORAGE_IMAGE = 536870912
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -623,6 +625,7 @@ CAP_SAMPLER_STATE = 33554432
 CAP_DUAL_SOURCE_BLEND = 67108864
 CAP_MRT8 = 134217728
 CAP_WAVE64 = 268435456
+CAP_STORAGE_IMAGE = 536870912
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

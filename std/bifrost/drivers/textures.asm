@@ -865,6 +865,14 @@ format_usage:
 			if flags_in ~= 0 then
 				r0 |= bt.USAGE_COLOR
 			end
+			// Only uncompressed color formats reach here. Storage writes bypass sRGB conversion.
+			if fmt ~= bt.Format.RGBA8_SRGB then
+				flags_in:32 = mem32[caps + bt.Caps.flags]
+				flags_in:32 &= bt.CAP_STORAGE_IMAGE
+				if flags_in:32 ~= 0 then
+					r0 |= bt.USAGE_STORAGE
+				end
+			end
 			goto .done
 			.unsupported:
 			r0 = 0
