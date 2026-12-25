@@ -620,7 +620,7 @@ _start:
 		let err @ abi.s0, p0 @ abi.s1, p1 @ abi.s2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dev: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, ib: bt.Buffer, vb: bt.Buffer, rt_col: bt.Texture, rt_mrt1: bt.Texture, rt_mrt2: bt.Texture, rt_mrt3: bt.Texture, rt_dep: bt.Texture, rt_sm: bt.Texture, rt_hdr: bt.Texture, rt_b0: bt.Texture, rt_b1: bt.Texture, rt_b2: bt.Texture, rt_b3: bt.Texture, rt_e0: bt.Texture, rt_e1: bt.Texture, rt_e2: bt.Texture, rt_e3: bt.Texture, tdesc: bt.TextureDesc, gdesc: bt.GfxDesc, pipe_mrt: bt.Handle, pipe_masked: bt.Handle, rect: bt.Rect, pipe_one: bt.Handle, pipe_hdr: bt.Handle, pipe_blend: bt.Handle, pipe_blend_opaque: bt.Handle, pipe_eq: bt.Handle, pipe_eq_opaque: bt.Handle, pipe_custom: bt.Handle, pipe_logic: bt.Handle, slots: bt.GfxBlendDesc, pipe_a: bt.Handle, pipe_b: bt.Handle, pipe_sparse: bt.Handle, shared_bytes: u64, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, fence: bt.Fence, push_val: u32[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dev: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, ib: bt.Buffer, vb: bt.Buffer, rt_col: bt.Texture, rt_mrt1: bt.Texture, rt_mrt2: bt.Texture, rt_mrt3: bt.Texture, rt_dep: bt.Texture, rt_sm: bt.Texture, rt_hdr: bt.Texture, rt_b0: bt.Texture, rt_b1: bt.Texture, rt_b2: bt.Texture, rt_b3: bt.Texture, rt_e0: bt.Texture, rt_e1: bt.Texture, rt_e2: bt.Texture, rt_e3: bt.Texture, tdesc: bt.TextureDesc, gdesc: bt.GfxDesc, pipe_mrt: bt.Handle, pipe_masked: bt.Handle, rect: bt.Rect, pipe_one: bt.Handle, pipe_hdr: bt.Handle, pipe_blend: bt.Handle, pipe_blend_opaque: bt.Handle, pipe_eq: bt.Handle, pipe_eq_opaque: bt.Handle, pipe_custom: bt.Handle, pipe_logic: bt.Handle, slots: bt.GfxBlendDesc, pipe_a: bt.Handle, pipe_b: bt.Handle, pipe_sparse: bt.Handle, pipe_min: bt.Handle, shared_bytes: u64, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, fence: bt.Fence, push_val: u32[4]), align 16
 			err = 0
 
 			// Open live AMD device with VALIDATE_PM4 | REQUIRE_GFX | REQUIRE_MRT
@@ -980,6 +980,23 @@ _start:
 			invoke bf.new_gfx
 			if r0 ~= bt.Status.OK then
 				err = 149
+				goto .fail
+			end
+
+			// MIN ignores both constant factors, so the bind should omit the constant packet.
+			movi @t0, bt.GFX_FLAG_SLOT_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
+			mem32[stack + frame.slots + bt.GfxDesc.flags] = t0:32
+			movi @t0, bt.FACTOR_CONSTANT_COLOR | (bt.COMBINE_MIN << bt.COMBINE_SHIFT)
+			t1 = t0
+			t1 <<= bt.ALPHA_SHIFT
+			t0 |= t1
+			mem32[stack + frame.slots + bt.GfxBlendDesc.blends] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.slots
+			addr_stack @a2, frame.pipe_min
+			invoke bf.new_gfx
+			if r0 ~= bt.Status.OK then
+				err = 167
 				goto .fail
 			end
 
@@ -1655,9 +1672,9 @@ _start:
 				err = 124
 				goto .fail
 			end
-			// Fresh 1x1 pixels: custom -> XOR -> custom -> A -> B -> sparse B -> A.
+			// Fresh 1x1 pixels: custom -> XOR -> custom -> A -> B -> sparse B -> A -> MIN.
 			p0 = 4
-			while p0 <u 11 do
+			while p0 <u 12 do
 				mem32[stack + frame.rect + bt.Rect.x] = p0:32
 				addr_stack @a0, frame.cmd
 				addr_stack @a1, frame.rect
@@ -1673,6 +1690,8 @@ _start:
 					t0 = mem64[stack + frame.pipe_b]
 				elseif p0 == 9 then
 					t0 = mem64[stack + frame.pipe_sparse]
+				elseif p0 == 11 then
+					t0 = mem64[stack + frame.pipe_min]
 				elseif p0 >=u 7 then
 					t0 = mem64[stack + frame.pipe_a]
 				end
@@ -1693,7 +1712,9 @@ _start:
 				elseif p0 >=u 7 then
 					if p0 ~= 9 then
 						t1 = mem64[stack + frame.shared_bytes]
-						t1 += 24
+						if p0 ~= 11 then
+							t1 += 24
+						end
 						if t0 ~= t1 then
 							err = 166
 							goto .fail
@@ -2079,6 +2100,15 @@ _start:
 				t0:32 = mem32[p0 + 20]
 				if t0:32 ~= t1:32 then
 					err = 145
+					goto .fail
+				end
+				t0:32 = mem32[p0 + 44]
+				movi @t1:32, 0x669933CC
+				if p1 == 0 then
+					movi @t1:32, 0x66333366
+				end
+				if t0:32 ~= t1:32 then
+					err = 168
 					goto .fail
 				end
 				addr.near @a0, _slot_pixels

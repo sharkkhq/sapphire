@@ -404,7 +404,16 @@ function verify_vrs_rates(c: *AmdVaporCap): i32
 	local rc: i32 = 0
 	while created < 4 do
 		gd.flags = vrs_flags[created as usize]
-		if bf.new_gfx(&c.dev, &gd, &pipes[created as usize]) ~= bt.OK then
+		// A single implicit target with constant alpha must survive direct and indirect binds.
+		local state: bt.GfxBlendDesc = { base = gd, ..0 }
+		if created == 2 then
+			state.base.color_count = 0
+			state.base.flags = gd.flags | bt.GFX_FLAG_SLOT_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
+			state.base.blend = sizeof(bt.GfxBlendDesc) as u32
+			state.blends[0] = bt.FACTOR_ONE | (bt.FACTOR_CONSTANT_ALPHA << bt.ALPHA_SHIFT)
+			state.constants[3] = 0.8
+		end
+		if bf.new_gfx(&c.dev, &state.base, &pipes[created as usize]) ~= bt.OK then
 			rc = 104 + (created as i32)
 			break
 		end
@@ -480,6 +489,7 @@ function verify_vrs_rates(c: *AmdVaporCap): i32
 				local p = px[(y * 256 + x) as usize]
 				local origin = ((y & ~dy) * 256) + (x & ~dx)
 				local expected = 0xff400000 | (y << 8) | x
+				if rate == 2 then expected = 0xcc400000 | (y << 8) | x end
 				if p ~= px[origin as usize] or ((p ^ expected) & ~(dx | (dy << 8))) ~= 0 then
 					rc = 115 + (mode as i32)
 					break
@@ -849,14 +859,18 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	bgd.color_fmt[1] = bt.FMT_R32U
 	bgd.flags = bt.GFX_FLAG_CUSTOM_BLEND | (2 << bt.GFX_EQUATION_SHIFT)
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 170 end
+	bgd.flags = bt.GFX_FLAG_CUSTOM_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
+	bgd.blend = bt.FACTOR_CONSTANT_COLOR
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 183 end
 	// A short descriptor must fail before reading any extended fields.
 	bgd.flags = bt.GFX_FLAG_SLOT_BLEND | (1 << bt.GFX_EQUATION_SHIFT)
 	bgd.blend = sizeof(bt.GfxDesc) as u32
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 178 end
 	local slots: bt.GfxBlendDesc = { base = bgd, ..0 }
 	slots.base.blend = sizeof(bt.GfxBlendDesc) as u32
-	slots.base.color_fmt[1] = bt.FMT_RGBA8
 	slots.base.flags = bt.GFX_FLAG_SLOT_BLEND | (3 << bt.GFX_EQUATION_SHIFT)
+	if bf.new_gfx(&c.dev, &slots.base, &dh) ~= bt.ERR_UNSUPPORTED then return 184 end
+	slots.base.color_fmt[1] = bt.FMT_RGBA8
 	slots.blends[0] = bt.FACTOR_CONSTANT_COLOR
 	slots.blends[1] = 15 << (bt.ALPHA_SHIFT + bt.DEST_FACTOR_SHIFT)
 	if bf.new_gfx(&c.dev, &slots.base, &dh) ~= bt.ERR_INVALID then return 179 end

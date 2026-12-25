@@ -113,7 +113,7 @@ The last row is a single instrumented frame per launch, not sustained throughput
 
 ## Driver contracts
 
-AMD linear, single-mip color targets support RGBA8, BGRA8, R8 UNORM, RGBA8 sRGB/SNORM, RGB10A2 UNORM, R11G11B10F, RG16F, RGBA16F, RGBA32F, R32F and R32U. Match the pipeline's ordered formats to the pass. Use `mrt 0, rgba32f` for RGBA32F and R32F, a single integer export for R32U, and packed half exports otherwise. The hardware writes only the target channels. Color clears run even without a draw; supply linear floats for sRGB (alpha stays linear) and signed floats for SNORM. Blending applies to slot 0 only.
+AMD linear, single-mip color targets support RGBA8, BGRA8, R8 UNORM, RGBA8 sRGB/SNORM, RGB10A2 UNORM, R11G11B10F, RG16F, RGBA16F, RGBA32F, R32F and R32U. Match the pipeline's ordered formats to the pass. Use `mrt 0, rgba32f` for RGBA32F and R32F, a single integer export for R32U, and packed half exports otherwise. The hardware writes only the target channels. Color clears run even without a draw; supply linear floats for sRGB (alpha stays linear) and signed floats for SNORM. Each of the four slots can blend independently except on R32U.
 
 `FMT_RGB10A2` and `FMT_R11G11B10F` are four bytes per texel, red in the low bits. RGB10A2 stores normalized RGB and two bits of alpha. R11G11B10F stores unsigned floats and samples with alpha 1. Its clears clamp negatives to zero, round to nearest even, saturate finite overflow, preserve positive infinity and canonicalize NaNs. Both support filtered sampling and mip chains on AMD; query `format_usage` before allocation on other backends.
 

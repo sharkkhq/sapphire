@@ -701,7 +701,6 @@ if_abi linux
 							goto .invalid
 						end
 					end
-					extended = 2
 				end
 				control:32 >>= 8
 			end
@@ -735,8 +734,17 @@ if_abi linux
 			control:32 |= result:32
 			mem32[ap + AmdPipe.color_control] = control:32
 			mem32[ap + AmdPipe.blend_opt] = opt:32
-			result = extended
-			result >>= 1
+			// Inspect the normalized word: MIN/MAX never consume constants.
+			while control:32 ~= 0 do
+				result:32 = control:32
+				result:32 &= 31
+				if result:32 >u bt.FACTOR_SRC_ALPHA_SATURATE then
+					result = 1
+					ret
+				end
+				control:32 >>= 8
+			end
+			result = 0
 			ret
 			.invalid:
 			result = bt.Status.INVALID
