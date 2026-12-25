@@ -369,8 +369,76 @@ def hydro_block(text: str, guard: str) -> list[str]:
     raise ValueError(f"caps.hydro: unterminated block {guard!r}")
 
 
+def parse_silicon_profiles(types_text: str, profiles_text: str) -> dict[str, dict[str, int]]:
+    """Parse per-backend SiliconProfile scalar fields from std/bifrost/drivers/profiles.asm."""
+    gcap = parse_named_bits(types_text, "GCAP_")
+    bcap = parse_named_bits(types_text, "BCAP_")
+    execs = parse_enums(types_text).get("ExecMode", {})
+    sil_text = (ROOT / "std/bifrost/drivers/silicon.asm").read_text()
+    sil_bits: dict[str, int] = {}
+    for m in re.finditer(r"^(SIL_[A-Z0-9_]+)\s*=\s*1\s*<<\s*(\d+)", sil_text, re.M):
+        sil_bits[m.group(1)] = 1 << int(m.group(2))
+    consts: dict[str, int] = {**gcap, **bcap}
+    for m in re.finditer(r"^(_[A-Z0-9_]+)\s*=\s*(.+)$", profiles_text, re.M):
+        expr = m.group(2).split("//")[0].strip()
+        val = 0
+        for part in expr.split("|"):
+            tok = part.strip()
+            if tok.startswith("bt."):
+                tok = tok[3:]
+            val |= consts.get(tok, 0)
+        consts[m.group(1)] = val
+
+    def eval_scalar(expr: str) -> int:
+        expr = expr.split("//")[0].strip()
+        val = 0
+        for part in expr.split("|"):
+            tok = part.strip()
+            if tok.isdigit():
+                val |= int(tok)
+            elif tok.startswith("bt.EXEC_"):
+                val |= execs.get(tok[len("bt.EXEC_"):], 0)
+            elif tok.startswith("bt."):
+                val |= consts.get(tok[3:], 0)
+            elif tok.startswith("hw."):
+                val |= sil_bits.get(tok[3:], 0)
+            else:
+                val |= consts.get(tok, 0)
+        return val
+
+    profiles: dict[str, dict[str, int]] = {}
+    cur_backend: str | None = None
+    last_t0 = 0
+    for raw in profiles_text.splitlines():
+        line = raw.split("//")[0].strip()
+        m_be = re.match(r"^(?:if|elseif)\s+kind:32\s*==\s*bt\.BackendKind\.([A-Z0-9_]+)\s+then$", line)
+        if m_be:
+            cur_backend = m_be.group(1)
+            profiles.setdefault(cur_backend, {
+                "exec_mode": 0, "gfx_state_caps": 0, "max_vertex_attribs": 0,
+                "max_viewports": 0, "color_sample_counts": 0, "depth_sample_counts": 0,
+                "wired_exec": 0, "wired_tex": 0,
+            })
+            last_t0 = 0
+            continue
+        if line.startswith("elseif kind:32 >=") or line == "else":
+            if cur_backend is not None and not line.startswith("else"):
+                cur_backend = None
+            continue
+        if cur_backend is None:
+            continue
+        m_t0 = re.match(r"^(?:t0\s*=\s*|movi\s+@t0,\s*)(.+)$", line)
+        if m_t0:
+            last_t0 = eval_scalar(m_t0.group(1))
+            continue
+        m_st = re.match(r"^mem(?:32|64)\[out\s*\+\s*hw\.SiliconProfile\.([a-z0-9_]+)\]\s*=\s*t0(?::32)?$", line)
+        if m_st:
+            profiles[cur_backend][m_st.group(1)] = last_t0
+    return profiles
+
+
 def _hydro_resolver(env: dict[str, int], gcap: dict[str, int], cap_flags: dict[str, int],
-                    backends: dict[str, int], execs: dict[str, int]):
+                    backends: dict[str, int], execs: dict[str, int], sil_bits: dict[str, int]):
     def resolve(name: str) -> int:
         if name in env:
             return env[name]
@@ -378,6 +446,8 @@ def _hydro_resolver(env: dict[str, int], gcap: dict[str, int], cap_flags: dict[s
             return 1
         if name == "false":
             return 0
+        if name.startswith("hw.") and name[3:] in sil_bits:
+            return sil_bits[name[3:]]
         if name.startswith("bt.") and name[3:].startswith("CAP_"):
             key = name[3:][len("CAP_"):]
             if key in cap_flags:
@@ -463,20 +533,21 @@ def hydro_gfx_limits(types_text: str, hydro_text: str, cap_flags: dict[str, int]
     execs = enums.get("ExecMode", {})
     gcap = parse_named_bits(types_text, "GCAP_")
     limit_fields = parse_struct_fields(types_text, "Limits")
+    sil_text = (ROOT / "std/bifrost/drivers/silicon.asm").read_text()
+    sil_bits = {m.group(1): 1 << int(m.group(2)) for m in re.finditer(r"^(SIL_[A-Z0-9_]+)\s*=\s*1\s*<<\s*(\d+)", sil_text, re.M)}
+    profiles = parse_silicon_profiles(types_text, (ROOT / "std/bifrost/drivers/profiles.asm").read_text())
     body = hydro_block(hydro_text, GFX_GUARD)
     result: dict[str, dict[str, int]] = {}
     for name in GFX_DRIVERS:
         if name not in backends:
             raise ValueError(f"std/bifrost/types.asm: BackendKind.{name} not found")
-        if name == "CPU":
-            exec_mode = execs["HOST_EMULATION"]
-        elif name == "SIM":
-            exec_mode = execs["MODEL"]
-        else:
-            exec_mode = execs["NATIVE"]
+        prof = profiles.get(name, {})
+        exec_mode = prof.get("exec_mode", execs["NATIVE"])
         env = {"kind": backends[name], "flags": cap_flags["GFX"], "out.exec_mode": exec_mode}
+        for k, v in prof.items():
+            env[f"prof.{k}"] = v
         result[name] = eval_gfx_block(
-            body, env, _hydro_resolver(env, gcap, cap_flags, backends, execs), limit_fields, GFX_LIMIT_FIELDS,
+            body, env, _hydro_resolver(env, gcap, cap_flags, backends, execs, sil_bits), limit_fields, GFX_LIMIT_FIELDS,
         )
     return result
 
@@ -772,6 +843,12 @@ def verify(matrix_path: Path, quiet: bool = False) -> int:
                     )
 
     verify_milestone4(checker, matrix, types_text, cap_flags)
+    # Architectural gate: Core Hydro modules must query SiliconProfile, never switch on vendor BackendKind.
+    vendor_re = re.compile(r"\bBACKEND_(?:AMD|CPU|SIM|ADRENO|INTEL|NVIDIA|METAL|MALI|VIDEOCORE)\b")
+    for rel in ("std/bifrost/caps.hydro", "std/bifrost/views.hydro", "std/bifrost/program_bindings.hydro"):
+        text = (ROOT / rel).read_text()
+        hits = vendor_re.findall(text)
+        checker.check(not hits, f"silicon_bridge.{rel}: forbidden vendor BackendKind switch(es): {sorted(set(hits))}")
 
     # --- Ergo work-arounds
     workarounds = matrix["ergo_workarounds"]

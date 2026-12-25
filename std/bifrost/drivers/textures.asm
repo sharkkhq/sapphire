@@ -2,6 +2,8 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/resources.asm" as res
+import "std/bifrost/drivers/silicon.asm" as hw
+import "std/bifrost/drivers/profiles.asm" as prof
 import "amd_layout.asm" as tiled
 
 // hydro: function tex_mip_layout(dev: *const bt.Device, tex: *const bt.Texture, mip: u32, out: *bt.MipLayout): i32
@@ -9,7 +11,7 @@ contract tex_mip_layout
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 320
+	stack_max 768
 	stack_net 0
 end
 
@@ -18,7 +20,7 @@ contract upload_tex_mip
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 512
+	stack_max 1408
 	stack_net 0
 end
 
@@ -56,8 +58,17 @@ end
 contract binding_stride
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  abi.t0, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_max 512
+	stack_net 0
+end
+
+contract cb_encode_tex_desc
+	callback
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 256
 	stack_net 0
 end
 
@@ -66,7 +77,7 @@ contract write_tex_table
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
-	stack_max 512
+	stack_max 1536
 	stack_net 0
 end
 
@@ -99,11 +110,12 @@ end
 region text, align=16
 
 	emit_once tiled.text
+	emit_once prof.text
 
 // Portable single-mip layout query across ALL Bifrost backends (zero caps!)
 tex_mip_layout:
 	do
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev_p: u64, tex_p: u64, out_p: u64, mip: u32, mips: u32, bpp: u32, is_b4: u32, aln: u32, lay_fl: u32), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev_p: u64, tex_p: u64, out_p: u64, mip: u32, mips: u32, bpp: u32, is_b4: u32, aln: u32, lay_fl: u32, sprof: hw.SiliconProfile), align 16
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
@@ -132,34 +144,33 @@ tex_mip_layout:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
-			// AMD multi-mip uses GFX10.3 SW_4KB_S tiled mip-tree + mip-tail!
-			t0:32 = mem32[a0 + bt.Device.kind]
-			if t0:32 == bt.BackendKind.AMD then
+			// Query SiliconProfile for tiling policy, pitch alignment, and linear mip layout.
+			addr_stack @a1, frame.sprof
+			invoke prof.fill_profile_device
+			if r0 ~= 0 then
+				goto .done
+			end
+			addr_stack @t0, frame.sprof
+			t1:32 = mem32[t0 + hw.SiliconProfile.profile_flags]
+			t1:32 &= hw.PROF_FLG_TILED_MULTI_MIP
+			if t1:32 ~= 0 then
 				if sv0:32 >u 1 then
-					a0 := a1
-					a1:32 = a2:32
-					a2 := a3
+					a0 = mem64[stack + frame.tex_p]
+					a1:32 = mem32[stack + frame.mip]
+					a2 = mem64[stack + frame.out_p]
 					a3 = 0
 					invoke tiled.mip_info
 					goto .done
 				end
-				t1:32 = 256
-				t0:32 = bt.MIP_LAYOUT_LINEAR
-				mem32[stack + frame.lay_fl] = t0:32
-			elseif t0:32 == bt.BackendKind.ADRENO then
-				t1:32 = 64
-				t0:32 = bt.MIP_LAYOUT_ADRENO_LIN
-				mem32[stack + frame.lay_fl] = t0:32
-			elseif t0:32 == bt.BackendKind.INTEL then
-				t1:32 = 256
-				t0:32 = bt.MIP_LAYOUT_LINEAR
-				mem32[stack + frame.lay_fl] = t0:32
-			else
+			end
+			t1:32 = mem32[t0 + hw.SiliconProfile.pitch_align]
+			if t1:32 == 0 then
 				t1:32 = 16
-				t0:32 = bt.MIP_LAYOUT_LINEAR
-				mem32[stack + frame.lay_fl] = t0:32
 			end
 			mem32[stack + frame.aln] = t1:32
+			t1:32 = mem32[t0 + hw.SiliconProfile.mip_layout]
+			mem32[stack + frame.lay_fl] = t1:32
+			a1 = mem64[stack + frame.tex_p]
 
 			sv1:32 = mem32[a1 + bt.Texture.format]
 			a0:32 = sv1:32
@@ -271,7 +282,7 @@ tex_mip_layout:
 // Portable 3-arg multi-mip upload across ALL backends (swizzles SW_4KB_S on AMD multi-mip, linear copy on others!)
 upload_tex_mip:
 	do
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lay: bt.MipLayout, aux: u64, dev_p: u64, tex_p: u64, dst_base: u64, src_ptr: u64, src_pitch: u32, mip: u32, bpe: u32, is_b4: u32, el_w: u32, el_h: u32, bw: u32, bh: u32, in_tail: u32, pitch_blks: u32), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lay: bt.MipLayout, aux: u64, dev_p: u64, tex_p: u64, dst_base: u64, src_ptr: u64, src_pitch: u32, mip: u32, bpe: u32, is_b4: u32, el_w: u32, el_h: u32, bw: u32, bh: u32, in_tail: u32, pitch_blks: u32, sprof: hw.SiliconProfile), align 16
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 			let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
@@ -322,12 +333,20 @@ upload_tex_mip:
 			r0:32 -= 1
 			mem32[stack + frame.is_b4] = r0:32
 
-			// Dispatch AMD SW_4KB_S multi-mip swizzle vs linear row copy
+			// Dispatch native tiled multi-mip swizzle vs linear row copy via SiliconProfile
 			sv0 = mem64[stack + frame.dev_p]
 			sv1 = mem64[stack + frame.tex_p]
-			t0:32 = mem32[sv0 + bt.Device.kind]
+			a0 := sv0
+			addr_stack @a1, frame.sprof
+			invoke prof.fill_profile_device
+			if r0 ~= 0 then
+				goto .done
+			end
+			addr_stack @t0, frame.sprof
+			t0:32 = mem32[t0 + hw.SiliconProfile.profile_flags]
+			t0:32 &= hw.PROF_FLG_TILED_MULTI_MIP
 			t1:32 = mem32[sv1 + bt.Texture.mip_levels]
-			if t0:32 == bt.BackendKind.AMD then
+			if t0:32 ~= 0 then
 				if t1:32 >u 1 then
 					a0 := sv1
 					a1:32 = mem32[stack + frame.mip]
@@ -679,15 +698,24 @@ format_usage:
 
 binding_stride:
 	do
-		let dev @ abi.arg0, kind @ abi.t0, result @ abi.ret0
-		if dev == 0 then
-			result = 0
-			ret
-		end
-		kind:32 = mem32[dev + bt.Device.kind]
-		result = 48
-		if kind:32 == bt.BackendKind.ADRENO then
-			result = 32
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, result @ abi.ret0
+		frame save abi.lr, locals(sprof: hw.SiliconProfile), align 16
+			if a0 == 0 then
+				result = 0
+				goto .done
+			end
+			addr_stack @a1, frame.sprof
+			invoke prof.fill_profile_device
+			if result ~= 0 then
+				result = 48
+				goto .done
+			end
+			addr_stack @t0, frame.sprof
+			result:32 = mem32[t0 + hw.SiliconProfile.tex_table_stride]
+			if result:32 == 0 then
+				result = 48
+			end
+			.done:
 		end
 		ret
 	end
@@ -699,7 +727,7 @@ write_tex_table:
 		let kind @ abi.s0, dst @ abi.s1, binds @ abi.s2, cnt @ abi.s3, idx @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32, first: u32, levels: u32, device: u64, layout_info: bt.MipLayout), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.lr, locals(stride: u64, tex_p: u64, flt: u32, wrp: u32, mips: u32, last_mip: u32, first: u32, levels: u32, device: u64, dst_size: u64, sops: hw.SiliconOps, layout_info: bt.MipLayout), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
@@ -723,15 +751,59 @@ write_tex_table:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
+			t0 = mem64[a1 + bt.Buffer.size]
+			mem64[stack + frame.dst_size] = t0
 			binds := a2
 			cnt:32 = a3:32
 			invoke binding_stride
 			mem64[stack + frame.stride] = r0
 			t1:32 = cnt:32
 			t1 *= r0
-			t0 = mem64[a1 + bt.Buffer.size]
+			t0 = mem64[stack + frame.dst_size]
 			if t0 <u t1 then
 				r0 = bt.Status.OVERFLOW
+				goto .done
+			end
+			// Probe driver-provided SiliconOps.encode_tex_desc hook (pluggable / custom drivers)
+			a0 = mem64[stack + frame.device]
+			addr_stack @a1, frame.sops
+			invoke prof.fill_silicon_ops
+			if r0 ~= 0 then
+				goto .done
+			end
+			addr_stack @t0, frame.sops
+			t0 = mem64[t0 + hw.SiliconOps.encode_tex_desc]
+			if t0 ~= 0 then
+				idx = 0
+				while idx <u cnt do
+					movi @t0, bt.TexBinding.SIZE
+					t0 *= idx
+					t0 += binds
+					a0 = mem64[t0 + bt.TexBinding.tex]
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					a1 = mem64[stack + frame.stride]
+					a1 *= idx
+					a1 += dst
+					a2 = 0
+					a3 = mem64[stack + frame.stride]
+					while a2 <u a3 do
+						t1 = 0
+						mem64[a1 + a2] = t1
+						a2 += 8
+					end
+					a0 := t0
+					addr_stack @t1, frame.sops
+					t1 = mem64[t1 + hw.SiliconOps.encode_tex_desc]
+					invoke_ind @t1 // advise:contract cb_encode_tex_desc
+					if r0 ~= 0 then
+						goto .done
+					end
+					idx += 1
+				end
+				r0 = bt.Status.OK
 				goto .done
 			end
 

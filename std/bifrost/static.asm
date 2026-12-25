@@ -6,7 +6,10 @@ module_version 1, 0, 0
 
 import "core.asm" as core
 
-alias bind_programs      = core.bind_programs
+alias bind_programs       = core.bind_programs
+alias silicon_profile     = core.silicon_profile
+alias silicon_profile_caps = core.silicon_profile_caps
+alias silicon_ops         = core.silicon_ops
 alias format_info         = core.format_info
 alias format_usage        = core.format_usage
 alias limits              = core.limits

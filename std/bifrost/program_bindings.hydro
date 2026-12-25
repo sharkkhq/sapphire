@@ -1,6 +1,8 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
+import "std/bifrost/drivers/silicon.asm" as hw
+import "std/bifrost/drivers/profiles.asm" as profiles
 import "std/bifrost/caps.asm" as caps
 import "std/bifrost/views.asm" as views
 import "std/bifrost/drivers/textures.asm" as textures
@@ -281,11 +283,13 @@ function _unsupported(diag: *bt.ValidationDiag, field: u32, requested: u32, limi
 end
 
 // Slot maxima are exclusive. Counts exclude holes; physical sizes include them.
-function _layout(dev: *const bt.Device, lim: *const bt.Limits, sig: *const bt.ProgramSignature, result: *bt.BindingLayout, diag: *bt.ValidationDiag): i32
+function _layout(dev: *const bt.Device, prof: *hw.SiliconProfile, lim: *const bt.Limits, sig: *const bt.ProgramSignature, result: *bt.BindingLayout, diag: *bt.ValidationDiag): i32
 	local status = validate_signature(sig, diag)
 	if status ~= bt.OK then return status end
-	local stride = textures.binding_stride(dev)
-	if stride == 0 or stride > MAX_COUNT then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_LAYOUT, stride, MAX_COUNT) end
+	status = profiles.fill_profile_device(dev, prof)
+	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_CAPS, dev.kind as u64, 0) end
+	local stride = prof.tex_table_stride as u64
+	if stride == 0 then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_LAYOUT, stride, MAX_COUNT) end
 	result.* = {
 		magic = bt.SIG_MAGIC, version = bt.SIG_VERSION, dev_kind = dev.kind,
 		mode = bt.LAYOUT_FAST_INLINE, stages = sig.stages, push_bytes = sig.push_bytes,
@@ -361,7 +365,8 @@ export function compile_layout(dev: *const bt.Device, dev_caps: *const bt.Caps, 
 	local status = caps.limits(dev_caps, &lim)
 	if status ~= bt.OK then return _fail(diag, status, bt.DIAG_CAPS, dev.kind as u64, 0) end
 	local result: bt.BindingLayout
-	status = _layout(dev, &lim, sig, &result, diag)
+	local prof: hw.SiliconProfile
+	status = _layout(dev, &prof, &lim, sig, &result, diag)
 	if status ~= bt.OK then return status end
 	out_layout.* = result
 	return bt.OK
@@ -408,7 +413,7 @@ function _owner(dev: *const bt.Device, handle: *const bt.Handle, kind: u32, diag
 	return bt.OK
 end
 
-function _check_buffer(dev: *const bt.Device, item: *const bt.BindingItem, d: *const bt.BindingDecl, diag: *bt.ValidationDiag): i32
+function _check_buffer(dev: *const bt.Device, profile_flags: u32, item: *const bt.BindingItem, d: *const bt.BindingDecl, diag: *bt.ValidationDiag): i32
 	local view = item.resource_ptr as *const bt.BufferView
 	local status = _owner(dev, &view.owner, bt.RES_BUFFER, diag)
 	if status ~= bt.OK then return status end
@@ -416,8 +421,8 @@ function _check_buffer(dev: *const bt.Device, item: *const bt.BindingItem, d: *c
 	if d.kind == bt.BIND_UNIFORM_BUF then usage = bt.BUF_USAGE_UNIFORM end
 	if (view.usage & usage) == 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_USAGE, view.usage as u64, usage as u64) end
 	if view.gpu_va == 0 and view.cpu_va == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
-	if dev.kind == bt.BACKEND_CPU and view.cpu_va == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
-	if dev.kind == bt.BACKEND_AMD and view.gpu_va == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
+	if (profile_flags & hw.PROF_FLG_NEEDS_CPU_VA) ~= 0 and view.cpu_va == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
+	if (profile_flags & hw.PROF_FLG_NEEDS_GPU_VA) ~= 0 and view.gpu_va == 0 then return _invalid(diag, bt.DIAG_BINDING, item.slot) end
 	local offset = item.aux_ptr
 	if offset ~= 0 and (d.flags & bt.BIND_FLG_DYNAMIC_OFFSET) == 0 then return _invalid(diag, bt.DIAG_RANGE, item.slot) end
 	if offset >= view.byte_size or view.byte_size - offset < (d.min_bytes as u64) then return _fail(diag, bt.ERR_INVALID, bt.DIAG_SIZE, view.byte_size, d.min_bytes as u64) end
@@ -444,7 +449,7 @@ end
 
 // Use the same encoder for the scratch preflight and publication. No driver
 // descriptor bytes are interpreted here, including CPU remaining-slot metadata.
-function _descriptor(dev: *const bt.Device, item: *const bt.BindingItem, dst: *bt.Buffer, remaining: u32, diag: *bt.ValidationDiag): i32
+function _descriptor(dev: *const bt.Device, profile_flags: u32, item: *const bt.BindingItem, dst: *bt.Buffer, remaining: u32, diag: *bt.ValidationDiag): i32
 	local status: i32 = bt.OK
 	if item.kind == bt.BIND_SAMPLER then
 		local words = dst.cpu_va as *u32
@@ -452,7 +457,7 @@ function _descriptor(dev: *const bt.Device, item: *const bt.BindingItem, dst: *b
 	else
 		local view = item.resource_ptr as *const bt.TextureView
 		local raw: bt.TextureView = view.*
-		if dev.kind == bt.BACKEND_AMD and item.kind == bt.BIND_STORAGE_IMG then
+		if (profile_flags & hw.PROF_FLG_STORAGE_4_16) ~= 0 and item.kind == bt.BIND_STORAGE_IMG then
 			if raw.format == bt.FMT_RGBA8 or raw.format == bt.FMT_R32F then raw.format = bt.FMT_R32U end
 		end
 		local entry: bt.ViewBinding = { view = (&raw) as u64, sampler = item.aux_ptr, ..0 }
@@ -463,7 +468,7 @@ function _descriptor(dev: *const bt.Device, item: *const bt.BindingItem, dst: *b
 	return bt.OK
 end
 
-function _check_texture(dev: *const bt.Device, device_caps: *const bt.Caps, item: *const bt.BindingItem, decl: *const bt.BindingDecl, diag: *bt.ValidationDiag): i32
+function _check_texture(dev: *const bt.Device, profile_flags: u32, device_caps: *const bt.Caps, item: *const bt.BindingItem, decl: *const bt.BindingDecl, diag: *bt.ValidationDiag): i32
 	if item.kind == bt.BIND_SAMPLER then return views.validate_sampler(device_caps, item.resource_ptr as *const bt.SamplerDesc, diag) end
 	local view = item.resource_ptr as *const bt.TextureView
 	local status = _owner(dev, &view.owner, bt.RES_TEXTURE, diag)
@@ -473,7 +478,7 @@ function _check_texture(dev: *const bt.Device, device_caps: *const bt.Caps, item
 	local required: u32 = bt.USAGE_SAMPLE
 	if item.kind == bt.BIND_STORAGE_IMG then
 		required = bt.USAGE_STORAGE | bt.USAGE_MIP_WRITE
-		if dev.kind == bt.BACKEND_AMD and view.format ~= bt.FMT_R32U and view.format ~= bt.FMT_R32F and view.format ~= bt.FMT_RGBA8 and view.format ~= bt.FMT_RGBA32F then return _unsupported(diag, bt.DIAG_FORMAT, view.format, 0) end
+		if (profile_flags & hw.PROF_FLG_STORAGE_4_16) ~= 0 and view.format ~= bt.FMT_R32U and view.format ~= bt.FMT_R32F and view.format ~= bt.FMT_RGBA8 and view.format ~= bt.FMT_RGBA32F then return _unsupported(diag, bt.DIAG_FORMAT, view.format, 0) end
 	end
 	if (usage & required) == 0 then return _unsupported(diag, bt.DIAG_USAGE, usage, required) end
 	if item.aux_ptr ~= 0 then
@@ -483,7 +488,7 @@ function _check_texture(dev: *const bt.Device, device_caps: *const bt.Caps, item
 	return bt.OK
 end
 
-function _preflight(dev: *const bt.Device, layout: *const bt.BindingLayout, storage_handle: *const bt.Handle, items: *const bt.BindingItem, count: u32, diag: *bt.ValidationDiag): i32
+function _preflight(dev: *const bt.Device, profile_flags: u32, layout: *const bt.BindingLayout, storage_handle: *const bt.Handle, items: *const bt.BindingItem, count: u32, diag: *bt.ValidationDiag): i32
 	local sig = layout.sig_ptr as *const bt.ProgramSignature
 	local device_caps: bt.Caps = { ..0 }
 	local scratch: [6]u64
@@ -502,15 +507,15 @@ function _preflight(dev: *const bt.Device, layout: *const bt.BindingLayout, stor
 		end
 		local status: i32 = bt.OK
 		if _buffer(item.kind) then
-			status = _check_buffer(dev, item, d, diag)
+			status = _check_buffer(dev, profile_flags, item, d, diag)
 		else
-			if device_caps.kind == 0 then
+			if device_caps.kind == bt.BACKEND_AUTO then
 				status = _device_caps(dev, &device_caps, diag)
 				if status ~= bt.OK then return status end
 			end
-			status = _check_texture(dev, &device_caps, item, d, diag)
+			status = _check_texture(dev, profile_flags, &device_caps, item, d, diag)
 			if status ~= bt.OK then return status end
-			status = _descriptor(dev, item, &dst, layout.max_tex_slot - item.slot - item.array_index, diag)
+			status = _descriptor(dev, profile_flags, item, &dst, layout.max_tex_slot - item.slot - item.array_index, diag)
 		end
 		if status ~= bt.OK then return status end
 		i = i + 1
@@ -548,7 +553,8 @@ export function write_bindings(dev: *const bt.Device, layout: *const bt.BindingL
 	local status = _owner(dev, &storage.handle, bt.RES_BUFFER, diag)
 	if status ~= bt.OK then return status end
 	local check: bt.BindingLayout
-	status = _layout(dev, nil, layout.sig_ptr as *const bt.ProgramSignature, &check, diag)
+	local prof: hw.SiliconProfile
+	status = _layout(dev, &prof, nil, layout.sig_ptr as *const bt.ProgramSignature, &check, diag)
 	if status ~= bt.OK then return status end
 	if layouts_compatible(layout, &check) == 0 then return _invalid(diag, bt.DIAG_LAYOUT, 0) end
 	local size = layout.table_bytes
@@ -556,7 +562,7 @@ export function write_bindings(dev: *const bt.Device, layout: *const bt.BindingL
 	if storage.cpu_va == 0 or ((storage.cpu_va | storage.gpu_va) & ((layout.table_align as u64) - 1)) ~= 0 then return _fail(diag, bt.ERR_INVALID, bt.DIAG_ALIGN, storage.cpu_va, layout.table_align as u64) end
 	local last = MAX_BYTES - size
 	if storage.cpu_va > last or storage.gpu_va > last or storage.offset > last then return _fail(diag, bt.ERR_OVERFLOW, bt.DIAG_RANGE, size, last) end
-	status = _preflight(dev, layout, &storage.handle, items, item_count, diag)
+	status = _preflight(dev, prof.profile_flags, layout, &storage.handle, items, item_count, diag)
 	if status ~= bt.OK then return status end
 	local words = storage.cpu_va as *u64
 	local pos: u64 = 0
@@ -579,7 +585,7 @@ export function write_bindings(dev: *const bt.Device, layout: *const bt.BindingL
 			local stride = layout._priv_tex_stride as u64
 			local offset = (layout.tex_region_off as u64) + (slot as u64) * stride
 			local dst: bt.Buffer = { gpu_va = _adjust(storage.gpu_va, offset), cpu_va = storage.cpu_va + offset, size = stride, offset = storage.offset + offset, handle = storage.handle, mem = storage.mem, ..0 }
-			status = _descriptor(dev, item, &dst, layout.max_tex_slot - slot, diag)
+			status = _descriptor(dev, prof.profile_flags, item, &dst, layout.max_tex_slot - slot, diag)
 			if status ~= bt.OK then return status end
 		end
 		i = i + 1

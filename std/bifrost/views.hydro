@@ -1,6 +1,8 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
+import "std/bifrost/drivers/silicon.asm" as hw
+import "std/bifrost/drivers/profiles.asm" as profiles
 import "std/bifrost/resources.asm" as resources
 import "std/bifrost/drivers/textures.asm" as textures
 import "std/bifrost/drivers/amd_layout.asm" as amd_layout
@@ -12,12 +14,6 @@ region text
 function _default(value: u32, fallback: u32): u32
 	if value == 0 then return fallback end
 	return value
-end
-
-function _pitch_align(kind: u32): u64
-	if kind == bt.BACKEND_ADRENO then return 64 end
-	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_INTEL then return 256 end
-	return 16
 end
 
 function _shape(dim: u32, width: u32, height: u32, layers: u32): bool
@@ -86,12 +82,15 @@ export function subresource_footprint(caps: *const bt.Caps, req: *const bt.TexRe
 	local bw = info.block_width as u32
 	local bh = info.block_height as u32
 	local result: bt.SubresourceFootprint = { width = width, height = height, depth = _default(depth >> mip, 1), blocks_x = _blocks(width, bw), blocks_y = _blocks(height, bh), ..0 }
-	if caps.kind == bt.BACKEND_AMD and mips > 1 and req.tiling ~= bt.TEX_TILING_LINEAR and (dim == bt.TEX_DIM_2D or dim == bt.TEX_DIM_2D_ARRAY or dim == bt.TEX_DIM_CUBE or dim == bt.TEX_DIM_CUBE_ARRAY) then
-		local status = _tiled(req, mips, mip, &result)
+	local prof: hw.SiliconProfile
+	local status = profiles.fill_profile_caps(caps, &prof)
+	if status ~= bt.OK then return status end
+	if (prof.profile_flags & hw.PROF_FLG_TILED_MULTI_MIP) ~= 0 and mips > 1 and req.tiling ~= bt.TEX_TILING_LINEAR and (dim == bt.TEX_DIM_2D or dim == bt.TEX_DIM_2D_ARRAY or dim == bt.TEX_DIM_CUBE or dim == bt.TEX_DIM_CUBE_ARRAY) then
+		status = _tiled(req, mips, mip, &result)
 		if status ~= bt.OK then return status end
 	else
-		local alignment = _pitch_align(caps.kind)
-		if caps.kind == bt.BACKEND_ADRENO then result.flags = bt.MIP_LAYOUT_ADRENO_LIN end
+		local alignment = prof.pitch_align as u64
+		result.flags = prof.mip_layout
 		local level: u32 = 0
 		while level < mips do
 			local columns = _blocks(_default(req.width >> level, 1), bw)
@@ -375,7 +374,10 @@ export function write_view_table(dev: *const bt.Device, dst_buf: *const bt.Buffe
 	if dev == nil or dst_buf == nil then return bt.ERR_INVALID end
 	if count == 0 then return bt.OK end
 	if bindings == nil or dst_buf.cpu_va == 0 then return bt.ERR_INVALID end
-	local stride = textures.binding_stride(dev)
+	local prof: hw.SiliconProfile
+	local profile_status = profiles.fill_profile_device(dev, &prof)
+	if profile_status ~= bt.OK then return profile_status end
+	local stride = prof.tex_table_stride as u64
 	if stride == 0 or (count as u64) > MAX_BYTES / stride then return bt.ERR_OVERFLOW end
 	local total = (count as u64) * stride
 	if total > dst_buf.size then return bt.ERR_OVERFLOW end
@@ -395,8 +397,8 @@ export function write_view_table(dev: *const bt.Device, dst_buf: *const bt.Buffe
 		if view.width == 0 or view.height == 0 or view.mip_count == 0 then return bt.ERR_INVALID end
 		if resources.format_info(view.format) == nil then return bt.ERR_INVALID end
 		if view.gpu_va == 0 and view.cpu_va == 0 then return bt.ERR_INVALID end
-		if dev.kind == bt.BACKEND_AMD and view.gpu_va == 0 then return bt.ERR_INVALID end
-		if dev.kind == bt.BACKEND_CPU and textures.cpu_format(view.format) < 0 then return bt.ERR_UNSUPPORTED end
+		if (prof.profile_flags & hw.PROF_FLG_NEEDS_GPU_VA) ~= 0 and view.gpu_va == 0 then return bt.ERR_INVALID end
+		if (prof.profile_flags & hw.PROF_FLG_CPU_FMT_TABLE) ~= 0 and textures.cpu_format(view.format) < 0 then return bt.ERR_UNSUPPORTED end
 		if entry.sampler ~= 0 then
 			status = _sampler(entry.sampler as *const bt.SamplerDesc, nil)
 			if status ~= bt.OK then return status end

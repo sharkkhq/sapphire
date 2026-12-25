@@ -2,6 +2,7 @@
 
 module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
+import "std/bifrost/drivers/profiles.asm" as profiles
 import "std/bifrost/resources.asm" as resources
 import "std/bifrost/drivers/textures.asm" as textures
 import "std/bifrost/drivers/amd_layout.asm" as amd_layout
@@ -16,21 +17,6 @@ if_arch x86
 else
 	contract _default
 		inputs    abi.arg0, abi.arg1
-		outputs   abi.ret0
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-if_arch x86
-	contract _pitch_align
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _pitch_align
-		inputs    abi.arg0
 		outputs   abi.ret0
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
@@ -310,9 +296,9 @@ contract write_view_table
 	stack_net 0
 end
 region text
-// @hydro-local _default value u32 views.hydro 12 2 0 0 4 7
-// @hydro-local _default fallback u32 views.hydro 12 2 1 0 4 7
-// @loc views.hydro:12
+// @hydro-local _default value u32 views.hydro 14 2 0 0 4 7
+// @hydro-local _default fallback u32 views.hydro 14 2 1 0 4 7
+// @loc views.hydro:14
 align 4
 _default:
 	do
@@ -322,54 +308,22 @@ _default:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		r_s5:32 := a0:32
 		r_s6:32 := a1:32
-		// @loc views.hydro:13
+		// @loc views.hydro:15
 		if r_s5 == 0 then
 			r0 := r_s6
 			goto .L0
 		end
-		// @loc views.hydro:14
+		// @loc views.hydro:16
 		r0 := r_s5
 		.L0:
 		ret
 	end
 
-// @hydro-local _pitch_align kind u32 views.hydro 17 2 0 0 4 7
-// @loc views.hydro:17
-align 4
-_pitch_align:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		r_s5:32 := a0:32
-		// @loc views.hydro:18
-		if r_s5 == 5 then
-			r0 = 64
-			goto .L1
-		end
-		// @loc views.hydro:19
-		if r_s5 == 2 then
-			goto .L3
-		end
-		if r_s5 ~= 3 then
-			goto .L2
-		end
-		.L3:
-		r0 = 256
-		goto .L1
-		.L2:
-		// @loc views.hydro:20
-		r0 = 16
-		.L1:
-		ret
-	end
-
-// @hydro-local _shape dim u32 views.hydro 23 1 0 0 4 7
-// @hydro-local _shape width u32 views.hydro 23 1 2 0 4 7
-// @hydro-local _shape height u32 views.hydro 23 1 1 0 4 7
-// @hydro-local _shape layers u32 views.hydro 23 2 3 0 4 7
-// @loc views.hydro:23
+// @hydro-local _shape dim u32 views.hydro 19 1 0 0 4 7
+// @hydro-local _shape width u32 views.hydro 19 1 2 0 4 7
+// @hydro-local _shape height u32 views.hydro 19 1 1 0 4 7
+// @hydro-local _shape layers u32 views.hydro 19 2 3 0 4 7
+// @loc views.hydro:19
 align 4
 _shape:
 	do
@@ -382,7 +336,7 @@ _shape:
 			r_s2:32 := a1:32
 			r_s1:32 := a2:32
 			r_s8:32 := a3:32
-			// @loc views.hydro:24
+			// @loc views.hydro:20
 			if r_s0 == 1 then
 				t0 := r_s1
 				t1 = 1
@@ -395,7 +349,7 @@ _shape:
 					movzx @t0:32, r10b
 				end
 				if t0 == 0 then
-					goto .L5
+					goto .L2
 				end
 				t0 := r_s8
 				t1 = 1
@@ -407,18 +361,18 @@ _shape:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L5:
+				.L2:
 				r0 := t0
+				goto .L1
+			end
+			// @loc views.hydro:21
+			if r_s0 == 2 then
 				goto .L4
 			end
-			// @loc views.hydro:25
-			if r_s0 == 2 then
-				goto .L7
-			end
 			if r_s0 ~= 3 then
-				goto .L6
+				goto .L3
 			end
-			.L7:
+			.L4:
 			t0 := r_s8
 			t1 = 1
 			if_arch aarch64
@@ -430,9 +384,9 @@ _shape:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
-			goto .L4
-			.L6:
-			// @loc views.hydro:26
+			goto .L1
+			.L3:
+			// @loc views.hydro:22
 			if r_s0 == 5 then
 				t0 := r_s8
 				t1 = 0
@@ -445,9 +399,9 @@ _shape:
 					movzx @t0:32, r10b
 				end
 				r0 := t0
-				goto .L4
+				goto .L1
 			end
-			// @loc views.hydro:27
+			// @loc views.hydro:23
 			if r_s0 == 4 then
 				t0 := r_s2
 				t1 := r_s1
@@ -460,7 +414,7 @@ _shape:
 					movzx @t0:32, r10b
 				end
 				if t0 == 0 then
-					goto .L8
+					goto .L5
 				end
 				t0 := r_s8
 				t1 = 6
@@ -472,11 +426,11 @@ _shape:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L8:
+				.L5:
 				r0 := t0
-				goto .L4
+				goto .L1
 			end
-			// @loc views.hydro:28
+			// @loc views.hydro:24
 			t0 := r_s0
 			t1 = 6
 			if_arch aarch64
@@ -488,7 +442,7 @@ _shape:
 				movzx @t0:32, r10b
 			end
 			if t0 == 0 then
-				goto .L11
+				goto .L8
 			end
 			t0 := r_s2
 			t1 := r_s1
@@ -500,9 +454,9 @@ _shape:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L11:
+			.L8:
 			if t0 == 0 then
-				goto .L10
+				goto .L7
 			end
 			t0 := r_s8
 			t1 = 6
@@ -514,9 +468,9 @@ _shape:
 				setae r10b
 				movzx @t0:32, r10b
 			end
-			.L10:
+			.L7:
 			if t0 == 0 then
-				goto .L9
+				goto .L6
 			end
 			t0 := r_s8
 			movi @t1, 1431655766
@@ -539,16 +493,16 @@ _shape:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L9:
+			.L6:
 			r0 := t0
-			.L4:
+			.L1:
 		end
 		ret
 	end
 
-// @hydro-local _blocks extent u32 views.hydro 31 2 3 0 4 7
-// @hydro-local _blocks block u32 views.hydro 31 1 0 0 4 7
-// @loc views.hydro:31
+// @hydro-local _blocks extent u32 views.hydro 27 2 3 0 4 7
+// @hydro-local _blocks block u32 views.hydro 27 1 0 0 4 7
+// @loc views.hydro:27
 align 4
 _blocks:
 	do
@@ -559,7 +513,7 @@ _blocks:
 		frame save abi.s0, align 16
 			r_s8:32 := a0:32
 			r_s0:32 := a1:32
-			// @loc views.hydro:32
+			// @loc views.hydro:28
 			t0 := r_s8
 			t0:32 -= 1
 			t1 := r_s0
@@ -578,29 +532,29 @@ _blocks:
 			t0:32 := t0:32
 			t0:32 += 1
 			r0 := t0
-			.L12:
+			.L9:
 		end
 		ret
 	end
 
-// @hydro-local _tiled req const*bt.TexReq views.hydro 35 1 0 0 8 7
-// @hydro-local _tiled mips u32 views.hydro 35 0 0 16 4 3
-// @hydro-local _tiled mip u32 views.hydro 35 0 0 24 4 3
-// @hydro-local _tiled result *bt.SubresourceFootprint views.hydro 35 1 1 0 8 7
-// @hydro-local _tiled info const*bt.FormatInfo views.hydro 37 1 2 0 8 6
-// @hydro-local _tiled bytes u64 views.hydro 38 1 3 0 8 6
-// @hydro-local _tiled columns u64 views.hydro 39 1 4 0 8 6
-// @hydro-local _tiled rows u64 views.hydro 40 0 0 32 8 2
-// @hydro-local _tiled tile_width u64 views.hydro 42 1 2 0 8 6
-// @hydro-local _tiled tile_height u64 views.hydro 45 0 0 40 8 2
-// @hydro-local _tiled base_pitch u64 views.hydro 47 1 2 0 8 6
-// @hydro-local _tiled tile_rows u64 views.hydro 48 1 3 0 8 6
-// @hydro-local _tiled stride u64 views.hydro 50 1 4 0 8 6
-// @hydro-local _tiled tex bt.Texture views.hydro 52 0 0 56 48 2
-// @hydro-local _tiled layout bt.MipLayout views.hydro 53 0 0 104 32 2
-// @hydro-local _tiled aux u64 views.hydro 54 0 0 48 8 2
-// @hydro-local _tiled status i32 views.hydro 55 1 0 0 4 6
-// @loc views.hydro:35
+// @hydro-local _tiled req const*bt.TexReq views.hydro 31 1 0 0 8 7
+// @hydro-local _tiled mips u32 views.hydro 31 0 0 16 4 3
+// @hydro-local _tiled mip u32 views.hydro 31 0 0 24 4 3
+// @hydro-local _tiled result *bt.SubresourceFootprint views.hydro 31 1 1 0 8 7
+// @hydro-local _tiled info const*bt.FormatInfo views.hydro 33 1 2 0 8 6
+// @hydro-local _tiled bytes u64 views.hydro 34 1 3 0 8 6
+// @hydro-local _tiled columns u64 views.hydro 35 1 4 0 8 6
+// @hydro-local _tiled rows u64 views.hydro 36 0 0 32 8 2
+// @hydro-local _tiled tile_width u64 views.hydro 38 1 2 0 8 6
+// @hydro-local _tiled tile_height u64 views.hydro 41 0 0 40 8 2
+// @hydro-local _tiled base_pitch u64 views.hydro 43 1 2 0 8 6
+// @hydro-local _tiled tile_rows u64 views.hydro 44 1 3 0 8 6
+// @hydro-local _tiled stride u64 views.hydro 46 1 4 0 8 6
+// @hydro-local _tiled tex bt.Texture views.hydro 48 0 0 56 48 2
+// @hydro-local _tiled layout bt.MipLayout views.hydro 49 0 0 104 32 2
+// @hydro-local _tiled aux u64 views.hydro 50 0 0 48 8 2
+// @hydro-local _tiled status i32 views.hydro 51 1 0 0 4 6
+// @loc views.hydro:31
 align 4
 _tiled:
 	do
@@ -615,16 +569,16 @@ _tiled:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s1 := a3
-			// @loc views.hydro:37
+			// @loc views.hydro:33
 			t0 = mem32[r_s0]
 			a0 := t0
 			invoke resources.format_info
 			t0 := r0
 			r_s2 := t0
-			// @loc views.hydro:38
+			// @loc views.hydro:34
 			t0 = mem8[r_s2 + 2]
 			r_s3 := t0
-			// @loc views.hydro:39
+			// @loc views.hydro:35
 			t0 = mem32[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s2]
@@ -647,7 +601,7 @@ _tiled:
 			t0:32 := t0:32
 			t0:32 += 1
 			r_s4 := t0
-			// @loc views.hydro:40
+			// @loc views.hydro:36
 			t0 = mem32[r_s0 + 12]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s2 + 1]
@@ -670,37 +624,37 @@ _tiled:
 			t0:32 := t0:32
 			t0:32 += 1
 			mem64[stack + frame.l7] = t0
-			// @loc views.hydro:41
+			// @loc views.hydro:37
 			t0 = mem8[r_s2]
 			if t0 <=u 1 then
-				goto .L14
+				goto .L11
 			end
 			t0 = mem32[r_s0 + 8]
 			movi @t1, 4294967292
 			if t0 >u t1 then
-				goto .L15
+				goto .L12
 			end
 			t0 = mem32[r_s0 + 12]
 			movi @t1, 4294967292
 			if t0 <=u t1 then
-				goto .L14
+				goto .L11
 			end
-			.L15:
+			.L12:
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L13
-			.L14:
-			// @loc views.hydro:42
+			goto .L10
+			.L11:
+			// @loc views.hydro:38
 			r_s2 = 64
-			// @loc views.hydro:43
+			// @loc views.hydro:39
 			if r_s3 >=u 4 then
 				r_s2 = 32
 			end
-			// @loc views.hydro:44
+			// @loc views.hydro:40
 			if r_s3 == 16 then
 				r_s2 = 16
 			end
-			// @loc views.hydro:45
+			// @loc views.hydro:41
 			t0 := r_s2
 			t0 *= r_s3
 			t1 := t0
@@ -718,19 +672,19 @@ _tiled:
 				end
 			end
 			mem64[stack + frame.l9] = t0
-			// @loc views.hydro:46
+			// @loc views.hydro:42
 			t0 := r_s4
 			t0 *= r_s3
 			movi @t1, 4294967295
 			if t0 >u t1 then
-				goto .L17
+				goto .L14
 			end
 			t0 := r_s4
 			t0 += r_s2
 			t0 -= 1
 			movi @t1, 4294967295
 			if t0 >u t1 then
-				goto .L17
+				goto .L14
 			end
 			t0 = mem64[stack + frame.l7]
 			t1 = mem64[stack + frame.l9]
@@ -738,14 +692,14 @@ _tiled:
 			t0 -= 1
 			movi @t1, 4294967295
 			if t0 <=u t1 then
-				goto .L16
+				goto .L13
 			end
-			.L17:
+			.L14:
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L13
-			.L16:
-			// @loc views.hydro:47
+			goto .L10
+			.L13:
+			// @loc views.hydro:43
 			t0 := r_s4
 			t0 += r_s2
 			t0 -= 1
@@ -764,7 +718,7 @@ _tiled:
 			end
 			t0 <<= 12
 			r_s2 := t0
-			// @loc views.hydro:48
+			// @loc views.hydro:44
 			t0 = mem64[stack + frame.l7]
 			t1 = mem64[stack + frame.l9]
 			t0 += t1
@@ -783,7 +737,7 @@ _tiled:
 				end
 			end
 			r_s3 := t0
-			// @loc views.hydro:49
+			// @loc views.hydro:45
 			movi @t0, 18446744073709551615
 			t1 := r_s2
 			if t1 == 0 then
@@ -801,9 +755,9 @@ _tiled:
 			if r_s3 >u t0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L13
+				goto .L10
 			end
-			// @loc views.hydro:50
+			// @loc views.hydro:46
 			t0 = mem32[r_s0]
 			a0 := t0
 			t0 = mem32[r_s0 + 8]
@@ -814,15 +768,15 @@ _tiled:
 			invoke amd_layout.total_bytes
 			t0 := r0
 			r_s4 := t0
-			// @loc views.hydro:51
+			// @loc views.hydro:47
 			t0 := r_s2
 			t0 *= r_s3
 			if r_s4 <u t0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L13
+				goto .L10
 			end
-			// @loc views.hydro:52
+			// @loc views.hydro:48
 			addr_stack @t0, frame.l13
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -849,11 +803,11 @@ _tiled:
 			t1 = mem64[stack + frame.e0]
 			t1 += 44
 			mem32[t1] = t0
-			// @loc views.hydro:53
-			// @loc views.hydro:54
+			// @loc views.hydro:49
+			// @loc views.hydro:50
 			t0 = 0
 			mem64[stack + frame.l15] = t0
-			// @loc views.hydro:55
+			// @loc views.hydro:51
 			addr_stack @t0, frame.l13
 			a0 := t0
 			a1 = mem64[stack + frame.l2]
@@ -865,31 +819,31 @@ _tiled:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc views.hydro:56
+			// @loc views.hydro:52
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L13
+				goto .L10
 			end
-			// @loc views.hydro:57
+			// @loc views.hydro:53
 			t0 := r_s4
 			mem64[r_s1 + 16] = t0
-			// @loc views.hydro:58
+			// @loc views.hydro:54
 			addr_stack @t0, frame.l14
 			t0 = mem64[t0]
 			mem64[r_s1] = t0
-			// @loc views.hydro:59
+			// @loc views.hydro:55
 			addr_stack @t0, frame.l14
 			t0 = mem64[t0 + 8]
 			mem64[r_s1 + 8] = t0
-			// @loc views.hydro:60
+			// @loc views.hydro:56
 			addr_stack @t0, frame.l14
 			t0 = mem32[t0 + 24]
 			mem32[r_s1 + 44] = t0
-			// @loc views.hydro:61
+			// @loc views.hydro:57
 			addr_stack @t0, frame.l14
 			t0 = mem32[t0 + 28]
 			mem32[r_s1 + 52] = t0
-			// @loc views.hydro:62
+			// @loc views.hydro:58
 			t0 = mem64[stack + frame.l15]
 			t0 &= 1
 			if t0 ~= 0 then
@@ -898,39 +852,40 @@ _tiled:
 				t0:32 |= t1:32
 				mem32[r_s1 + 52] = t0
 			end
-			// @loc views.hydro:63
+			// @loc views.hydro:59
 			r0 = 0
-			.L13:
+			.L10:
 		end
 		ret
 	end
 
-// @hydro-local subresource_footprint caps const*bt.Caps views.hydro 66 1 2 0 8 7
-// @hydro-local subresource_footprint req const*bt.TexReq views.hydro 66 1 1 0 8 7
-// @hydro-local subresource_footprint mip u32 views.hydro 66 0 0 24 4 3
-// @hydro-local subresource_footprint layer u32 views.hydro 66 0 0 32 4 3
-// @hydro-local subresource_footprint out *bt.SubresourceFootprint views.hydro 66 0 0 40 8 3
-// @hydro-local subresource_footprint info const*bt.FormatInfo views.hydro 70 0 0 48 8 2
-// @hydro-local subresource_footprint dim u32 views.hydro 72 1 0 0 4 6
-// @hydro-local subresource_footprint layers u32 views.hydro 73 1 3 0 4 6
-// @hydro-local subresource_footprint depth u32 views.hydro 74 0 0 56 4 2
-// @hydro-local subresource_footprint possible u32 views.hydro 80 1 3 0 4 6
-// @hydro-local subresource_footprint mips u32 views.hydro 81 0 0 64 4 2
-// @hydro-local subresource_footprint width u32 views.hydro 84 1 3 0 4 6
-// @hydro-local subresource_footprint height u32 views.hydro 85 1 4 0 4 6
-// @hydro-local subresource_footprint bw u32 views.hydro 86 0 0 72 4 2
-// @hydro-local subresource_footprint bh u32 views.hydro 87 0 0 80 4 2
-// @hydro-local subresource_footprint result bt.SubresourceFootprint views.hydro 88 0 0 96 56 2
-// @hydro-local subresource_footprint status i32 views.hydro 90 1 0 0 4 6
-// @hydro-local subresource_footprint alignment u64 views.hydro 93 0 0 88 8 2
-// @hydro-local subresource_footprint level u32 views.hydro 95 1 0 0 4 6
-// @hydro-local subresource_footprint columns u32 views.hydro 97 1 2 0 4 6
-// @hydro-local subresource_footprint rows u32 views.hydro 98 1 3 0 4 6
-// @hydro-local subresource_footprint pitch u64 views.hydro 99 1 2 0 8 6
-// @hydro-local subresource_footprint slice u64 views.hydro 101 1 3 0 8 6
-// @hydro-local subresource_footprint slices u64 views.hydro 102 1 4 0 8 6
-// @hydro-local subresource_footprint size u64 views.hydro 104 1 3 0 8 6
-// @loc views.hydro:66
+// @hydro-local subresource_footprint caps const*bt.Caps views.hydro 62 1 3 0 8 7
+// @hydro-local subresource_footprint req const*bt.TexReq views.hydro 62 1 1 0 8 7
+// @hydro-local subresource_footprint mip u32 views.hydro 62 0 0 24 4 3
+// @hydro-local subresource_footprint layer u32 views.hydro 62 0 0 32 4 3
+// @hydro-local subresource_footprint out *bt.SubresourceFootprint views.hydro 62 0 0 40 8 3
+// @hydro-local subresource_footprint info const*bt.FormatInfo views.hydro 66 0 0 48 8 2
+// @hydro-local subresource_footprint dim u32 views.hydro 68 1 0 0 4 6
+// @hydro-local subresource_footprint layers u32 views.hydro 69 1 2 0 4 6
+// @hydro-local subresource_footprint depth u32 views.hydro 70 0 0 56 4 2
+// @hydro-local subresource_footprint possible u32 views.hydro 76 1 2 0 4 6
+// @hydro-local subresource_footprint mips u32 views.hydro 77 0 0 64 4 2
+// @hydro-local subresource_footprint width u32 views.hydro 80 1 2 0 4 6
+// @hydro-local subresource_footprint height u32 views.hydro 81 1 4 0 4 6
+// @hydro-local subresource_footprint bw u32 views.hydro 82 0 0 72 4 2
+// @hydro-local subresource_footprint bh u32 views.hydro 83 0 0 80 4 2
+// @hydro-local subresource_footprint result bt.SubresourceFootprint views.hydro 84 0 0 96 56 2
+// @hydro-local subresource_footprint prof hw.SiliconProfile views.hydro 85 0 0 152 176 2
+// @hydro-local subresource_footprint status i32 views.hydro 86 1 2 0 4 6
+// @hydro-local subresource_footprint alignment u64 views.hydro 92 0 0 88 8 2
+// @hydro-local subresource_footprint level u32 views.hydro 94 1 0 0 4 6
+// @hydro-local subresource_footprint columns u32 views.hydro 96 1 2 0 4 6
+// @hydro-local subresource_footprint rows u32 views.hydro 97 1 3 0 4 6
+// @hydro-local subresource_footprint pitch u64 views.hydro 98 1 2 0 8 6
+// @hydro-local subresource_footprint slice u64 views.hydro 100 1 3 0 8 6
+// @hydro-local subresource_footprint slices u64 views.hydro 101 1 4 0 8 6
+// @hydro-local subresource_footprint size u64 views.hydro 103 1 3 0 8 6
+// @loc views.hydro:62
 align 4
 subresource_footprint:
 	do
@@ -945,22 +900,22 @@ subresource_footprint:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l8: u64, l10: u64, l13: u64, l14: u64, l17: u64, l15: u8[56]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l8: u64, l10: u64, l13: u64, l14: u64, l18: u64, l15: u8[56], l16: u8[176]), align 16
 			mem64[stack + frame.l4] = t0
-			r_s2 := a0
+			r_s3 := a0
 			r_s1 := a1
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc views.hydro:67
+			// @loc views.hydro:63
 			t0 = mem64[stack + frame.l4]
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L18
+				goto .L15
 			end
-			// @loc views.hydro:68
+			// @loc views.hydro:64
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -972,146 +927,146 @@ subresource_footprint:
 			mem64[t1 + 32] = t0
 			mem64[t1 + 40] = t0
 			mem64[t1 + 48] = t0
-			// @loc views.hydro:69
-			if r_s2 == 0 then
-				goto .L20
+			// @loc views.hydro:65
+			if r_s3 == 0 then
+				goto .L17
 			end
 			if r_s1 ~= 0 then
-				goto .L19
+				goto .L16
 			end
-			.L20:
+			.L17:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L18
-			.L19:
-			// @loc views.hydro:70
+			goto .L15
+			.L16:
+			// @loc views.hydro:66
 			t0 = mem32[r_s1]
 			a0 := t0
 			invoke resources.format_info
 			t0 := r0
 			mem64[stack + frame.l5] = t0
-			// @loc views.hydro:71
+			// @loc views.hydro:67
 			if t0 == 0 then
-				goto .L22
+				goto .L19
 			end
 			t0 = mem32[r_s1 + 8]
 			if t0 == 0 then
-				goto .L22
+				goto .L19
 			end
 			t0 = mem32[r_s1 + 12]
 			if t0 == 0 then
-				goto .L22
+				goto .L19
 			end
 			t0 = mem32[r_s1 + 32]
 			if t0 <=u 2 then
-				goto .L21
+				goto .L18
 			end
-			.L22:
+			.L19:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L18
-			.L21:
-			// @loc views.hydro:72
+			goto .L15
+			.L18:
+			// @loc views.hydro:68
 			t0 = mem32[r_s1 + 4]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 2
-				goto .L23
+				goto .L20
 			end
 			t0 = mem64[stack + frame.e0]
-			.L23:
+			.L20:
 			r_s0 := t0
-			// @loc views.hydro:73
+			// @loc views.hydro:69
 			t0 = mem32[r_s1 + 20]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L24
+				goto .L21
 			end
 			t0 = mem64[stack + frame.e0]
-			.L24:
-			r_s3 := t0
-			// @loc views.hydro:74
+			.L21:
+			r_s2 := t0
+			// @loc views.hydro:70
 			t0 = mem32[r_s1 + 16]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L25
+				goto .L22
 			end
 			t0 = mem64[stack + frame.e0]
-			.L25:
+			.L22:
 			mem64[stack + frame.l8] = t0
-			// @loc views.hydro:75
+			// @loc views.hydro:71
 			if r_s0 == 3 then
-				goto .L26
+				goto .L23
 			end
 			t0 = mem64[stack + frame.l8]
 			if t0 <=u 1 then
+				goto .L23
+			end
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L15
+			.L23:
+			// @loc views.hydro:72
+			if r_s0 <u 1 then
+				goto .L25
+			end
+			if r_s0 >u 6 then
+				goto .L25
+			end
+			t0 = mem64[stack + frame.l3]
+			if t0 <u r_s2 then
+				goto .L24
+			end
+			.L25:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L15
+			.L24:
+			// @loc views.hydro:73
+			if r_s0 ~= 1 then
+				goto .L26
+			end
+			t0 = mem32[r_s1 + 12]
+			if t0 <=u 1 then
 				goto .L26
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L18
+			goto .L15
 			.L26:
-			// @loc views.hydro:76
-			if r_s0 <u 1 then
-				goto .L28
-			end
-			if r_s0 >u 6 then
-				goto .L28
-			end
-			t0 = mem64[stack + frame.l3]
-			if t0 <u r_s3 then
+			// @loc views.hydro:74
+			if r_s0 ~= 3 then
 				goto .L27
 			end
-			.L28:
+			if r_s2 <=u 1 then
+				goto .L27
+			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L18
+			goto .L15
 			.L27:
-			// @loc views.hydro:77
-			if r_s0 ~= 1 then
-				goto .L29
-			end
-			t0 = mem32[r_s1 + 12]
-			if t0 <=u 1 then
-				goto .L29
-			end
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L18
-			.L29:
-			// @loc views.hydro:78
-			if r_s0 ~= 3 then
-				goto .L30
-			end
-			if r_s3 <=u 1 then
-				goto .L30
-			end
-			movi @t0, 18446744073709551615
-			r0 := t0
-			goto .L18
-			.L30:
-			// @loc views.hydro:79
+			// @loc views.hydro:75
 			if r_s0 <u 4 then
-				goto .L31
+				goto .L28
 			end
 			a0 := r_s0
 			t0 = mem32[r_s1 + 8]
 			a1 := t0
 			t0 = mem32[r_s1 + 12]
 			a2 := t0
-			a3 := r_s3
+			a3 := r_s2
 			invoke _shape
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L31
+				goto .L28
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L18
-			.L31:
-			// @loc views.hydro:80
+			goto .L15
+			.L28:
+			// @loc views.hydro:76
 			t0 = mem32[r_s1 + 8]
 			t1 = mem32[r_s1 + 12]
 			t0:32 |= t1:32
@@ -1121,39 +1076,39 @@ subresource_footprint:
 			t1 := t0
 			t0 = 32
 			t0:32 -= t1:32
-			r_s3 := t0
-			// @loc views.hydro:81
+			r_s2 := t0
+			// @loc views.hydro:77
 			t0 = mem32[r_s1 + 24]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L32
+				goto .L29
 			end
 			t0 = mem64[stack + frame.e0]
-			.L32:
+			.L29:
 			mem64[stack + frame.l10] = t0
-			// @loc views.hydro:82
+			// @loc views.hydro:78
 			movi @t1, 4294967295
 			if t0 == t1 then
-				t0 := r_s3
+				t0 := r_s2
 				mem64[stack + frame.l10] = t0
 			end
-			// @loc views.hydro:83
+			// @loc views.hydro:79
 			t0 = mem64[stack + frame.l10]
-			if t0 >u r_s3 then
-				goto .L34
+			if t0 >u r_s2 then
+				goto .L31
 			end
 			t0 = mem64[stack + frame.l2]
 			t1 = mem64[stack + frame.l10]
 			if t0 <u t1 then
-				goto .L33
+				goto .L30
 			end
-			.L34:
+			.L31:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L18
-			.L33:
-			// @loc views.hydro:84
+			goto .L15
+			.L30:
+			// @loc views.hydro:80
 			t0 = mem32[r_s1 + 8]
 			t1 = mem64[stack + frame.l2]
 			if_arch x86
@@ -1165,12 +1120,12 @@ subresource_footprint:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L35
+				goto .L32
 			end
 			t0 = mem64[stack + frame.e0]
-			.L35:
-			r_s3 := t0
-			// @loc views.hydro:85
+			.L32:
+			r_s2 := t0
+			// @loc views.hydro:81
 			t0 = mem32[r_s1 + 12]
 			t1 = mem64[stack + frame.l2]
 			if_arch x86
@@ -1182,20 +1137,20 @@ subresource_footprint:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L36
+				goto .L33
 			end
 			t0 = mem64[stack + frame.e0]
-			.L36:
+			.L33:
 			r_s4 := t0
-			// @loc views.hydro:86
+			// @loc views.hydro:82
 			t0 = mem64[stack + frame.l5]
 			t0 = mem8[t0]
 			mem64[stack + frame.l13] = t0
-			// @loc views.hydro:87
+			// @loc views.hydro:83
 			t0 = mem64[stack + frame.l5]
 			t0 = mem8[t0 + 1]
 			mem64[stack + frame.l14] = t0
-			// @loc views.hydro:88
+			// @loc views.hydro:84
 			addr_stack @t0, frame.l15
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1207,7 +1162,7 @@ subresource_footprint:
 			mem64[t1 + 32] = t0
 			mem64[t1 + 40] = t0
 			mem64[t1 + 48] = t0
-			t0 := r_s3
+			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			t1 += 24
 			mem32[t1] = t0
@@ -1226,14 +1181,14 @@ subresource_footprint:
 			mem64[stack + frame.e1] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L37
+				goto .L34
 			end
 			t0 = mem64[stack + frame.e1]
-			.L37:
+			.L34:
 			t1 = mem64[stack + frame.e0]
 			t1 += 32
 			mem32[t1] = t0
-			t0 := r_s3
+			t0 := r_s2
 			t0:32 -= 1
 			t1 = mem64[stack + frame.l13]
 			if t1 == 0 then
@@ -1273,33 +1228,50 @@ subresource_footprint:
 			t1 = mem64[stack + frame.e0]
 			t1 += 40
 			mem32[t1] = t0
-			// @loc views.hydro:89
-			t0 = mem32[r_s2]
-			if t0 ~= 2 then
-				goto .L38
+			// @loc views.hydro:85
+			// @loc views.hydro:86
+			a0 := r_s3
+			addr_stack @t0, frame.l16
+			a1 := t0
+			invoke profiles.fill_profile_caps
+			t0 := r0
+			t0 = sext32(t0)
+			r_s2 := t0
+			// @loc views.hydro:87
+			if r_s2 ~= 0 then
+				r0 := r_s2
+				goto .L15
+			end
+			// @loc views.hydro:88
+			addr_stack @t0, frame.l16
+			t0 = mem32[t0 + 108]
+			t1 = 4
+			t0:32 &= t1:32
+			if t0 == 0 then
+				goto .L35
 			end
 			t0 = mem64[stack + frame.l10]
 			if t0 <=u 1 then
-				goto .L38
+				goto .L35
 			end
 			t0 = mem32[r_s1 + 32]
 			if t0 == 1 then
-				goto .L38
+				goto .L35
 			end
 			if r_s0 == 2 then
-				goto .L39
+				goto .L36
 			end
 			if r_s0 == 5 then
-				goto .L39
+				goto .L36
 			end
 			if r_s0 == 4 then
-				goto .L39
+				goto .L36
 			end
 			if r_s0 ~= 6 then
-				goto .L38
+				goto .L35
 			end
-			.L39:
-			// @loc views.hydro:90
+			.L36:
+			// @loc views.hydro:89
 			a0 := r_s1
 			a1 = mem64[stack + frame.l10]
 			a2 = mem64[stack + frame.l2]
@@ -1308,54 +1280,35 @@ subresource_footprint:
 			invoke _tiled
 			t0 := r0
 			t0 = sext32(t0)
-			r_s0 := t0
-			// @loc views.hydro:91
-			if r_s0 ~= 0 then
-				r0 := r_s0
-				goto .L18
+			r_s2 := t0
+			// @loc views.hydro:90
+			if r_s2 ~= 0 then
+				r0 := r_s2
+				goto .L15
 			end
-			goto .L40
-			.L38:
+			goto .L37
+			.L35:
+			// @loc views.hydro:92
+			addr_stack @t0, frame.l16
+			t0 = mem32[t0 + 56]
+			mem64[stack + frame.l18] = t0
 			// @loc views.hydro:93
-			t0 = mem32[r_s2]
+			addr_stack @t0, frame.l15
+			t0 += 52
 			mem64[stack + frame.e0] = t0
-			if t0 == 5 then
-				t0 = 64
-				goto .L41
-			end
-			t0 = mem64[stack + frame.e0]
-			if t0 == 2 then
-				goto .L43
-			end
-			t0 = mem64[stack + frame.e0]
-			if t0 ~= 3 then
-				goto .L42
-			end
-			.L43:
-			t0 = 256
-			goto .L41
-			.L42:
-			t0 = 16
-			.L41:
-			mem64[stack + frame.l17] = t0
+			addr_stack @t0, frame.l16
+			t0 = mem32[t0 + 68]
+			t1 = mem64[stack + frame.e0]
+			mem32[t1] = t0
 			// @loc views.hydro:94
-			t0 = mem32[r_s2]
-			if t0 == 5 then
-				addr_stack @t0, frame.l15
-				t0 += 52
-				t1 := t0
-				t0 = 2
-				mem32[t1] = t0
-			end
-			// @loc views.hydro:95
 			r_s0 = 0
-			// @loc views.hydro:96
-			.L44:
+			// @loc views.hydro:95
+			.L38:
 			t0 = mem64[stack + frame.l10]
 			if r_s0 >=u t0 then
-				goto .L45
+				goto .L39
 			end
-			// @loc views.hydro:97
+			// @loc views.hydro:96
 			t0 = mem32[r_s1 + 8]
 			t1 := r_s0
 			if_arch x86
@@ -1367,10 +1320,10 @@ subresource_footprint:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L46
+				goto .L40
 			end
 			t0 = mem64[stack + frame.e0]
-			.L46:
+			.L40:
 			mem64[stack + frame.e0] = t0
 			t0:32 -= 1
 			t1 = mem64[stack + frame.l13]
@@ -1389,7 +1342,7 @@ subresource_footprint:
 			t0:32 := t0:32
 			t0:32 += 1
 			r_s2 := t0
-			// @loc views.hydro:98
+			// @loc views.hydro:97
 			t0 = mem32[r_s1 + 12]
 			t1 := r_s0
 			if_arch x86
@@ -1401,10 +1354,10 @@ subresource_footprint:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L47
+				goto .L41
 			end
 			t0 = mem64[stack + frame.e0]
-			.L47:
+			.L41:
 			mem64[stack + frame.e0] = t0
 			t0:32 -= 1
 			t1 = mem64[stack + frame.l14]
@@ -1423,7 +1376,7 @@ subresource_footprint:
 			t0:32 := t0:32
 			t0:32 += 1
 			r_s3 := t0
-			// @loc views.hydro:99
+			// @loc views.hydro:98
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
@@ -1431,31 +1384,31 @@ subresource_footprint:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
-			t1 = mem64[stack + frame.l17]
+			t1 = mem64[stack + frame.l18]
 			t0 += t1
 			t0 -= 1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			t1 = mem64[stack + frame.l17]
+			t1 = mem64[stack + frame.l18]
 			t0 -= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 &= t1
 			r_s2 := t0
-			// @loc views.hydro:100
+			// @loc views.hydro:99
 			movi @t0, 4294967295
 			if r_s2 >u t0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L18
+				goto .L15
 			end
-			// @loc views.hydro:101
+			// @loc views.hydro:100
 			t0 := r_s3
 			t1 := t0
 			t0 := r_s2
 			t0 *= t1
 			r_s3 := t0
-			// @loc views.hydro:102
+			// @loc views.hydro:101
 			t0 = mem64[stack + frame.l8]
 			t1 := r_s0
 			if_arch x86
@@ -1467,12 +1420,12 @@ subresource_footprint:
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L48
+				goto .L42
 			end
 			t0 = mem64[stack + frame.e0]
-			.L48:
+			.L42:
 			r_s4 := t0
-			// @loc views.hydro:103
+			// @loc views.hydro:102
 			addr_stack @t0, frame.l15
 			t0 = mem64[t0 + 16]
 			t1 := t0
@@ -1494,36 +1447,36 @@ subresource_footprint:
 			if r_s3 >u t0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L18
+				goto .L15
 			end
-			// @loc views.hydro:104
+			// @loc views.hydro:103
 			t0 := r_s3
 			t0 *= r_s4
 			r_s3 := t0
-			// @loc views.hydro:105
+			// @loc views.hydro:104
 			t0 = mem64[stack + frame.l2]
 			if r_s0 == t0 then
-				// @loc views.hydro:106
+				// @loc views.hydro:105
 				addr_stack @t0, frame.l15
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l15
 				t0 = mem64[t0 + 16]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc views.hydro:107
+				// @loc views.hydro:106
 				addr_stack @t0, frame.l15
 				t0 += 44
 				t1 := t0
 				t0 := r_s2
 				mem32[t1] = t0
-				// @loc views.hydro:108
+				// @loc views.hydro:107
 				addr_stack @t0, frame.l15
 				t0 += 8
 				t1 := t0
 				t0 := r_s3
 				mem64[t1] = t0
 			end
-			// @loc views.hydro:110
+			// @loc views.hydro:109
 			addr_stack @t0, frame.l15
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -1532,14 +1485,14 @@ subresource_footprint:
 			t0 += r_s3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc views.hydro:111
+			// @loc views.hydro:110
 			t0 := r_s0
 			t0:32 += 1
 			r_s0 := t0
-			goto .L44
-			.L45:
-			.L40:
-			// @loc views.hydro:114
+			goto .L38
+			.L39:
+			.L37:
+			// @loc views.hydro:113
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l15
@@ -1575,9 +1528,9 @@ subresource_footprint:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L18
+				goto .L15
 			end
-			// @loc views.hydro:115
+			// @loc views.hydro:114
 			addr_stack @t0, frame.l15
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l15
@@ -1595,7 +1548,7 @@ subresource_footprint:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc views.hydro:116
+			// @loc views.hydro:115
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l15
@@ -1614,16 +1567,16 @@ subresource_footprint:
 			mem64[t1 + 40] = a0
 			a0 = mem64[t0 + 48]
 			mem64[t1 + 48] = a0
-			// @loc views.hydro:117
+			// @loc views.hydro:116
 			r0 = 0
-			.L18:
+			.L15:
 		end
 		ret
 	end
 
-// @hydro-local _adjust base u64 views.hydro 120 2 0 0 8 7
-// @hydro-local _adjust offset u64 views.hydro 120 2 1 0 8 7
-// @loc views.hydro:120
+// @hydro-local _adjust base u64 views.hydro 119 2 0 0 8 7
+// @hydro-local _adjust offset u64 views.hydro 119 2 1 0 8 7
+// @loc views.hydro:119
 align 4
 _adjust:
 	do
@@ -1631,26 +1584,26 @@ _adjust:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc views.hydro:121
+		// @loc views.hydro:120
 		if r_s5 == 0 then
 			r0 = 0
-			goto .L49
+			goto .L43
 		end
-		// @loc views.hydro:122
+		// @loc views.hydro:121
 		t0 := r_s5
 		t0 += r_s6
 		r0 := t0
-		.L49:
+		.L43:
 		ret
 	end
 
-// @hydro-local _range gpu u64 views.hydro 125 2 0 0 8 7
-// @hydro-local _range cpu u64 views.hydro 125 2 1 0 8 7
-// @hydro-local _range size u64 views.hydro 125 2 2 0 8 7
-// @hydro-local _range offset u64 views.hydro 125 2 3 0 8 7
-// @hydro-local _range length u64 views.hydro 125 1 0 0 8 7
-// @hydro-local _range finish u64 views.hydro 128 2 3 0 8 6
-// @loc views.hydro:125
+// @hydro-local _range gpu u64 views.hydro 124 2 0 0 8 7
+// @hydro-local _range cpu u64 views.hydro 124 2 1 0 8 7
+// @hydro-local _range size u64 views.hydro 124 2 2 0 8 7
+// @hydro-local _range offset u64 views.hydro 124 2 3 0 8 7
+// @hydro-local _range length u64 views.hydro 124 1 0 0 8 7
+// @hydro-local _range finish u64 views.hydro 127 2 3 0 8 6
+// @loc views.hydro:124
 align 4
 _range:
 	do
@@ -1667,60 +1620,60 @@ _range:
 		end
 		frame save abi.s0, align 16
 			r_s0 := t0
-			// @loc views.hydro:126
+			// @loc views.hydro:125
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L50
+				goto .L44
 			end
-			// @loc views.hydro:127
+			// @loc views.hydro:126
 			movi @t0, 18446744073709551615
 			t0 -= r_s0
 			if r_s8 >u t0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L50
+				goto .L44
 			end
-			// @loc views.hydro:128
+			// @loc views.hydro:127
 			t0 := r_s8
 			t0 += r_s0
 			r_s8 := t0
-			// @loc views.hydro:129
+			// @loc views.hydro:128
 			if r_s8 >u r_s7 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L50
+				goto .L44
 			end
-			// @loc views.hydro:130
+			// @loc views.hydro:129
 			movi @t0, 18446744073709551615
 			t0 -= r_s8
 			if r_s5 >u t0 then
-				goto .L52
+				goto .L46
 			end
 			movi @t0, 18446744073709551615
 			t0 -= r_s8
 			if r_s6 <=u t0 then
-				goto .L51
+				goto .L45
 			end
-			.L52:
+			.L46:
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L50
-			.L51:
-			// @loc views.hydro:131
+			goto .L44
+			.L45:
+			// @loc views.hydro:130
 			r0 = 0
-			.L50:
+			.L44:
 		end
 		ret
 	end
 
-// @hydro-local slice_slab slab const*bt.Slab views.hydro 134 1 0 0 8 7
-// @hydro-local slice_slab byte_offset u64 views.hydro 134 1 2 0 8 7
-// @hydro-local slice_slab byte_size u64 views.hydro 134 1 4 0 8 7
-// @hydro-local slice_slab align u64 views.hydro 134 1 3 0 8 7
-// @hydro-local slice_slab out *bt.Slab views.hydro 134 1 1 0 8 7
-// @hydro-local slice_slab status i32 views.hydro 139 1 3 0 4 6
-// @loc views.hydro:134
+// @hydro-local slice_slab slab const*bt.Slab views.hydro 133 1 0 0 8 7
+// @hydro-local slice_slab byte_offset u64 views.hydro 133 1 2 0 8 7
+// @hydro-local slice_slab byte_size u64 views.hydro 133 1 4 0 8 7
+// @hydro-local slice_slab align u64 views.hydro 133 1 3 0 8 7
+// @hydro-local slice_slab out *bt.Slab views.hydro 133 1 1 0 8 7
+// @hydro-local slice_slab status i32 views.hydro 138 1 3 0 4 6
+// @loc views.hydro:133
 align 4
 slice_slab:
 	do
@@ -1741,13 +1694,13 @@ slice_slab:
 			r_s2 := a1
 			r_s4 := a2
 			r_s3 := a3
-			// @loc views.hydro:135
+			// @loc views.hydro:134
 			if r_s1 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L53
+				goto .L47
 			end
-			// @loc views.hydro:136
+			// @loc views.hydro:135
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1758,15 +1711,15 @@ slice_slab:
 			mem64[t1 + 24] = t0
 			mem64[t1 + 32] = t0
 			mem64[t1 + 40] = t0
-			// @loc views.hydro:137
+			// @loc views.hydro:136
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L53
+				goto .L47
 			end
-			// @loc views.hydro:138
+			// @loc views.hydro:137
 			if r_s3 <=u 1 then
-				goto .L54
+				goto .L48
 			end
 			t0 := r_s3
 			t0 |= r_s2
@@ -1779,13 +1732,13 @@ slice_slab:
 			t0 = mem64[stack + frame.e0]
 			t0 &= t1
 			if t0 == 0 then
-				goto .L54
+				goto .L48
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L53
-			.L54:
-			// @loc views.hydro:139
+			goto .L47
+			.L48:
+			// @loc views.hydro:138
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 8]
@@ -1794,13 +1747,13 @@ slice_slab:
 			mem64[stack + frame.e2] = t0
 			if r_s4 == 0 then
 				movi @t0, 18446744073709551615
-				goto .L55
+				goto .L49
 			end
 			movi @t0, 18446744073709551615
 			t0 -= r_s4
 			if r_s2 >u t0 then
 				movi @t0, 18446744073709551611
-				goto .L55
+				goto .L49
 			end
 			t0 := r_s2
 			t0 += r_s4
@@ -1808,7 +1761,7 @@ slice_slab:
 			t1 = mem64[stack + frame.e2]
 			if t0 >u t1 then
 				movi @t0, 18446744073709551615
-				goto .L55
+				goto .L49
 			end
 			movi @t0, 18446744073709551615
 			t1 = mem64[stack + frame.e3]
@@ -1816,7 +1769,7 @@ slice_slab:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				goto .L57
+				goto .L51
 			end
 			movi @t0, 18446744073709551615
 			t1 = mem64[stack + frame.e3]
@@ -1824,53 +1777,53 @@ slice_slab:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			if t0 <=u t1 then
-				goto .L56
+				goto .L50
 			end
-			.L57:
+			.L51:
 			movi @t0, 18446744073709551611
-			goto .L55
-			.L56:
+			goto .L49
+			.L50:
 			t0 = 0
-			.L55:
+			.L49:
 			r_s3 := t0
-			// @loc views.hydro:140
+			// @loc views.hydro:139
 			if r_s3 ~= 0 then
 				r0 := r_s3
-				goto .L53
+				goto .L47
 			end
-			// @loc views.hydro:141
+			// @loc views.hydro:140
 			t0 = mem64[r_s0]
 			t0 += r_s2
 			mem64[r_s1] = t0
-			// @loc views.hydro:142
+			// @loc views.hydro:141
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 0
-				goto .L58
+				goto .L52
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += r_s2
-			.L58:
+			.L52:
 			mem64[r_s1 + 8] = t0
-			// @loc views.hydro:143
+			// @loc views.hydro:142
 			t0 := r_s4
 			mem64[r_s1 + 16] = t0
-			// @loc views.hydro:144
+			// @loc views.hydro:143
 			t0 = mem32[r_s0 + 32]
 			mem32[r_s1 + 32] = t0
-			// @loc views.hydro:145
+			// @loc views.hydro:144
 			t0 = mem32[r_s0 + 24]
 			mem32[r_s1 + 24] = t0
-			// @loc views.hydro:146
+			// @loc views.hydro:145
 			r0 = 0
-			.L53:
+			.L47:
 		end
 		ret
 	end
 
-// @hydro-local _pack handle const*bt.Handle views.hydro 149 2 0 0 8 7
-// @loc views.hydro:149
+// @hydro-local _pack handle const*bt.Handle views.hydro 148 2 0 0 8 7
+// @loc views.hydro:148
 align 4
 _pack:
 	do
@@ -1879,7 +1832,7 @@ _pack:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		frame locals(e0: u64), align 16
-			// @loc views.hydro:150
+			// @loc views.hydro:149
 			t0 = mem32[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s5 + 4]
@@ -1888,23 +1841,23 @@ _pack:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r0 := t0
-			.L59:
+			.L53:
 		end
 		ret
 	end
 
-// @hydro-local buffer_view dev const*bt.Device views.hydro 153 1 4 0 8 7
-// @hydro-local buffer_view buf const*bt.Buffer views.hydro 153 1 0 0 8 7
-// @hydro-local buffer_view byte_offset u64 views.hydro 153 1 2 0 8 7
-// @hydro-local buffer_view byte_size u64 views.hydro 153 0 0 24 8 3
-// @hydro-local buffer_view format u32 views.hydro 153 0 0 32 4 3
-// @hydro-local buffer_view stride u32 views.hydro 153 1 3 0 4 7
-// @hydro-local buffer_view usage u32 views.hydro 153 0 0 40 4 3
-// @hydro-local buffer_view out *bt.BufferView views.hydro 153 1 1 0 8 7
-// @hydro-local buffer_view status i32 views.hydro 157 1 4 0 4 6
-// @hydro-local buffer_view alignment u32 views.hydro 163 1 4 0 4 6
-// @hydro-local buffer_view info const*bt.FormatInfo views.hydro 165 0 0 48 8 2
-// @loc views.hydro:153
+// @hydro-local buffer_view dev const*bt.Device views.hydro 152 1 4 0 8 7
+// @hydro-local buffer_view buf const*bt.Buffer views.hydro 152 1 0 0 8 7
+// @hydro-local buffer_view byte_offset u64 views.hydro 152 1 2 0 8 7
+// @hydro-local buffer_view byte_size u64 views.hydro 152 0 0 24 8 3
+// @hydro-local buffer_view format u32 views.hydro 152 0 0 32 4 3
+// @hydro-local buffer_view stride u32 views.hydro 152 1 3 0 4 7
+// @hydro-local buffer_view usage u32 views.hydro 152 0 0 40 4 3
+// @hydro-local buffer_view out *bt.BufferView views.hydro 152 1 1 0 8 7
+// @hydro-local buffer_view status i32 views.hydro 156 1 4 0 4 6
+// @hydro-local buffer_view alignment u32 views.hydro 162 1 4 0 4 6
+// @hydro-local buffer_view info const*bt.FormatInfo views.hydro 164 0 0 48 8 2
+// @loc views.hydro:152
 align 4
 buffer_view:
 	do
@@ -1937,13 +1890,13 @@ buffer_view:
 			r_s0 := a1
 			r_s2 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc views.hydro:154
+			// @loc views.hydro:153
 			if r_s1 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L60
+				goto .L54
 			end
-			// @loc views.hydro:155
+			// @loc views.hydro:154
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -1955,19 +1908,19 @@ buffer_view:
 			mem64[t1 + 32] = t0
 			mem64[t1 + 40] = t0
 			mem64[t1 + 48] = t0
-			// @loc views.hydro:156
+			// @loc views.hydro:155
 			if r_s4 == 0 then
-				goto .L62
+				goto .L56
 			end
 			if r_s0 ~= 0 then
-				goto .L61
+				goto .L55
 			end
-			.L62:
+			.L56:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L60
-			.L61:
-			// @loc views.hydro:157
+			goto .L54
+			.L55:
+			// @loc views.hydro:156
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -1989,12 +1942,12 @@ buffer_view:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s4 := t0
-			// @loc views.hydro:158
+			// @loc views.hydro:157
 			if r_s4 ~= 0 then
 				r0 := r_s4
-				goto .L60
+				goto .L54
 			end
-			// @loc views.hydro:159
+			// @loc views.hydro:158
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 8]
@@ -2014,12 +1967,12 @@ buffer_view:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s4 := t0
-			// @loc views.hydro:160
+			// @loc views.hydro:159
 			if r_s4 ~= 0 then
 				r0 := r_s4
-				goto .L60
+				goto .L54
 			end
-			// @loc views.hydro:161
+			// @loc views.hydro:160
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
@@ -2031,69 +1984,69 @@ buffer_view:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L60
+				goto .L54
 			end
-			// @loc views.hydro:162
+			// @loc views.hydro:161
 			t0 = mem64[stack + frame.l6]
 			t1 = 128
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L63
+				goto .L57
 			end
 			t0 = mem64[r_s0]
 			if t0 ~= 0 then
-				goto .L63
+				goto .L57
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L60
-			.L63:
-			// @loc views.hydro:163
+			goto .L54
+			.L57:
+			// @loc views.hydro:162
 			if r_s3 == 0 then
 				t0 = 1
-				goto .L64
+				goto .L58
 			end
 			t0 := r_s3
-			.L64:
+			.L58:
 			r_s4 := t0
-			// @loc views.hydro:164
+			// @loc views.hydro:163
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
-				// @loc views.hydro:165
+				// @loc views.hydro:164
 				a0 = mem64[stack + frame.l4]
 				invoke resources.format_info
 				t0 := r0
 				mem64[stack + frame.l10] = t0
-				// @loc views.hydro:166
+				// @loc views.hydro:165
 				if t0 == 0 then
-					goto .L66
+					goto .L60
 				end
 				t0 = mem64[stack + frame.l10]
 				t0 = mem8[t0]
 				if t0 == 1 then
-					goto .L65
+					goto .L59
 				end
-				.L66:
+				.L60:
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L60
-				.L65:
-				// @loc views.hydro:167
+				goto .L54
+				.L59:
+				// @loc views.hydro:166
 				t0 = mem64[stack + frame.l10]
 				t0 = mem8[t0 + 2]
 				r_s4 := t0
-				// @loc views.hydro:168
+				// @loc views.hydro:167
 				if r_s3 == 0 then
-					goto .L67
+					goto .L61
 				end
 				if r_s3 == r_s4 then
-					goto .L67
+					goto .L61
 				end
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L60
-				.L67:
-				// @loc views.hydro:169
+				goto .L54
+				.L61:
+				// @loc views.hydro:168
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s2
@@ -2113,12 +2066,12 @@ buffer_view:
 				if t0 ~= 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L60
+					goto .L54
 				end
 			else
-				// @loc views.hydro:170
+				// @loc views.hydro:169
 				if r_s3 == 0 then
-					goto .L68
+					goto .L62
 				end
 				t0 := r_s3
 				t1 := t0
@@ -2137,15 +2090,15 @@ buffer_view:
 					end
 				end
 				if t0 == 0 then
-					goto .L68
+					goto .L62
 				end
-				// @loc views.hydro:171
+				// @loc views.hydro:170
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L60
-				.L68:
+				goto .L54
+				.L62:
 			end
-			// @loc views.hydro:173
+			// @loc views.hydro:172
 			t0 := r_s4
 			t1 := t0
 			t0 = mem64[stack + frame.l3]
@@ -2165,38 +2118,38 @@ buffer_view:
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L60
+				goto .L54
 			end
-			// @loc views.hydro:174
+			// @loc views.hydro:173
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 0
-				goto .L69
+				goto .L63
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += r_s2
-			.L69:
+			.L63:
 			mem64[r_s1] = t0
-			// @loc views.hydro:175
+			// @loc views.hydro:174
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 0
-				goto .L70
+				goto .L64
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += r_s2
-			.L70:
+			.L64:
 			mem64[r_s1 + 8] = t0
-			// @loc views.hydro:176
+			// @loc views.hydro:175
 			t0 = mem64[r_s0 + 24]
 			t0 += r_s2
 			mem64[r_s1 + 16] = t0
-			// @loc views.hydro:177
+			// @loc views.hydro:176
 			t0 = mem64[stack + frame.l3]
 			mem64[r_s1 + 24] = t0
-			// @loc views.hydro:178
+			// @loc views.hydro:177
 			t0 := r_s1
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -2205,31 +2158,31 @@ buffer_view:
 			t1 = mem64[stack + frame.e0]
 			a0 = mem64[t0]
 			mem64[t1] = a0
-			// @loc views.hydro:179
+			// @loc views.hydro:178
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s1 + 40] = t0
-			// @loc views.hydro:180
+			// @loc views.hydro:179
 			t0 := r_s3
 			mem32[r_s1 + 44] = t0
-			// @loc views.hydro:181
+			// @loc views.hydro:180
 			t0 = mem64[stack + frame.l6]
 			mem32[r_s1 + 48] = t0
-			// @loc views.hydro:182
+			// @loc views.hydro:181
 			t0 := r_s4
 			mem32[r_s1 + 52] = t0
-			// @loc views.hydro:183
+			// @loc views.hydro:182
 			r0 = 0
-			.L60:
+			.L54:
 		end
 		ret
 	end
 
-// @hydro-local _fail diag *bt.ValidationDiag views.hydro 186 1 0 0 8 7
-// @hydro-local _fail status i32 views.hydro 186 1 1 0 4 7
-// @hydro-local _fail field u32 views.hydro 186 2 2 0 4 7
-// @hydro-local _fail requested u64 views.hydro 186 2 3 0 8 7
-// @hydro-local _fail limit u64 views.hydro 186 1 2 0 8 7
-// @loc views.hydro:186
+// @hydro-local _fail diag *bt.ValidationDiag views.hydro 185 1 0 0 8 7
+// @hydro-local _fail status i32 views.hydro 185 1 1 0 4 7
+// @hydro-local _fail field u32 views.hydro 185 2 2 0 4 7
+// @hydro-local _fail requested u64 views.hydro 185 2 3 0 8 7
+// @hydro-local _fail limit u64 views.hydro 185 1 2 0 8 7
+// @loc views.hydro:185
 align 4
 _fail:
 	do
@@ -2250,7 +2203,7 @@ _fail:
 			r_s1 := a1
 			r_s1 = sext32(r_s1)
 			r_s7:32 := a2:32
-			// @loc views.hydro:187
+			// @loc views.hydro:186
 			if r_s0 ~= 0 then
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
@@ -2270,15 +2223,15 @@ _fail:
 				t1 += 16
 				mem64[t1] = t0
 			end
-			// @loc views.hydro:188
+			// @loc views.hydro:187
 			r0 := r_s1
-			.L71:
+			.L65:
 		end
 		ret
 	end
 
-// @hydro-local _linear_format fmt u32 views.hydro 191 2 0 0 4 7
-// @loc views.hydro:191
+// @hydro-local _linear_format fmt u32 views.hydro 190 2 0 0 4 7
+// @loc views.hydro:190
 align 4
 _linear_format:
 	do
@@ -2287,42 +2240,42 @@ _linear_format:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc views.hydro:192
+		// @loc views.hydro:191
 		if r_s5 == 10 then
 			r0 = 1
-			goto .L72
+			goto .L66
 		end
-		// @loc views.hydro:193
+		// @loc views.hydro:192
 		if r_s5 == 13 then
 			r0 = 12
-			goto .L72
+			goto .L66
 		end
-		// @loc views.hydro:194
+		// @loc views.hydro:193
 		if r_s5 == 15 then
 			r0 = 14
-			goto .L72
+			goto .L66
 		end
-		// @loc views.hydro:195
+		// @loc views.hydro:194
 		if r_s5 == 20 then
 			r0 = 19
-			goto .L72
+			goto .L66
 		end
-		// @loc views.hydro:196
+		// @loc views.hydro:195
 		if r_s5 == 22 then
 			r0 = 21
-			goto .L72
+			goto .L66
 		end
-		// @loc views.hydro:197
+		// @loc views.hydro:196
 		r0 := r_s5
-		.L72:
+		.L66:
 		ret
 	end
 
-// @hydro-local _count base u32 views.hydro 200 2 0 0 4 7
-// @hydro-local _count count u32 views.hydro 200 2 1 0 4 7
-// @hydro-local _count total u32 views.hydro 200 2 2 0 4 7
-// @hydro-local _count whole bool views.hydro 200 2 3 0 1 7
-// @loc views.hydro:200
+// @hydro-local _count base u32 views.hydro 199 2 0 0 4 7
+// @hydro-local _count count u32 views.hydro 199 2 1 0 4 7
+// @hydro-local _count total u32 views.hydro 199 2 2 0 4 7
+// @hydro-local _count whole bool views.hydro 199 2 3 0 1 7
+// @loc views.hydro:199
 align 4
 _count:
 	do
@@ -2333,62 +2286,62 @@ _count:
 		r_s5:32 := a0:32
 		r_s6:32 := a1:32
 		r_s7:32 := a2:32
-		// @loc views.hydro:201
+		// @loc views.hydro:200
 		if r_s5 >=u r_s7 then
-			goto .L75
+			goto .L69
 		end
 		t0 := r_s7
 		t0:32 -= r_s5:32
 		if r_s6 <=u t0 then
-			goto .L74
+			goto .L68
 		end
-		.L75:
+		.L69:
 		r0 = 0
-		goto .L73
-		.L74:
-		// @loc views.hydro:202
+		goto .L67
+		.L68:
+		// @loc views.hydro:201
 		if r_s8 ~= 0 then
-			// @loc views.hydro:203
+			// @loc views.hydro:202
 			if r_s6 == 0 then
-				goto .L76
+				goto .L70
 			end
 			t0 := r_s7
 			t0:32 -= r_s5:32
 			if r_s6 == t0 then
-				goto .L76
+				goto .L70
 			end
 			r0 = 0
-			goto .L73
-			.L76:
-			// @loc views.hydro:204
+			goto .L67
+			.L70:
+			// @loc views.hydro:203
 			t0 := r_s7
 			t0:32 -= r_s5:32
 			r0 := t0
-			goto .L73
+			goto .L67
 		end
-		// @loc views.hydro:206
+		// @loc views.hydro:205
 		r0 := r_s6
-		.L73:
+		.L67:
 		ret
 	end
 
-// @hydro-local texture_view dev const*bt.Device views.hydro 209 0 0 40 8 3
-// @hydro-local texture_view tex const*bt.Texture views.hydro 209 1 0 0 8 7
-// @hydro-local texture_view req const*bt.TexReq views.hydro 209 1 4 0 8 7
-// @hydro-local texture_view desc const*bt.TextureViewDesc views.hydro 209 1 1 0 8 7
-// @hydro-local texture_view out *bt.TextureView views.hydro 209 1 2 0 8 7
-// @hydro-local texture_view diag *bt.ValidationDiag views.hydro 209 1 3 0 8 7
-// @hydro-local texture_view status i32 views.hydro 213 0 0 48 4 2
-// @hydro-local texture_view source bt.TexReq views.hydro 215 0 0 96 48 2
-// @hydro-local texture_view mips u32 views.hydro 232 0 0 56 4 2
-// @hydro-local texture_view layers u32 views.hydro 233 0 0 64 4 2
-// @hydro-local texture_view fmt u32 views.hydro 236 0 0 72 4 2
-// @hydro-local texture_view aspect u32 views.hydro 238 0 0 80 4 2
-// @hydro-local texture_view dim u32 views.hydro 241 0 0 88 4 2
-// @hydro-local texture_view caps bt.Caps views.hydro 243 0 0 144 64 2
-// @hydro-local texture_view footprint bt.SubresourceFootprint views.hydro 244 0 0 208 56 2
-// @hydro-local texture_view offset u64 views.hydro 247 1 4 0 8 6
-// @loc views.hydro:209
+// @hydro-local texture_view dev const*bt.Device views.hydro 208 0 0 40 8 3
+// @hydro-local texture_view tex const*bt.Texture views.hydro 208 1 0 0 8 7
+// @hydro-local texture_view req const*bt.TexReq views.hydro 208 1 4 0 8 7
+// @hydro-local texture_view desc const*bt.TextureViewDesc views.hydro 208 1 1 0 8 7
+// @hydro-local texture_view out *bt.TextureView views.hydro 208 1 2 0 8 7
+// @hydro-local texture_view diag *bt.ValidationDiag views.hydro 208 1 3 0 8 7
+// @hydro-local texture_view status i32 views.hydro 212 0 0 48 4 2
+// @hydro-local texture_view source bt.TexReq views.hydro 214 0 0 96 48 2
+// @hydro-local texture_view mips u32 views.hydro 231 0 0 56 4 2
+// @hydro-local texture_view layers u32 views.hydro 232 0 0 64 4 2
+// @hydro-local texture_view fmt u32 views.hydro 235 0 0 72 4 2
+// @hydro-local texture_view aspect u32 views.hydro 237 0 0 80 4 2
+// @hydro-local texture_view dim u32 views.hydro 240 0 0 88 4 2
+// @hydro-local texture_view caps bt.Caps views.hydro 242 0 0 144 64 2
+// @hydro-local texture_view footprint bt.SubresourceFootprint views.hydro 243 0 0 208 56 2
+// @hydro-local texture_view offset u64 views.hydro 246 1 4 0 8 6
+// @loc views.hydro:208
 align 4
 texture_view:
 	do
@@ -2414,22 +2367,22 @@ texture_view:
 			r_s0 := a1
 			r_s4 := a2
 			r_s1 := a3
-			// @loc views.hydro:210
+			// @loc views.hydro:209
 			if r_s2 ~= 0 then
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				a0 = 0
 				t0 = mem64[stack + frame.e0]
 				t1 = 80
-				.L78:
+				.L72:
 				mem64[t0] = a0
 				t0 += 8
 				t1 -= 8
 				if t1 >=u 8 then
-					goto .L78
+					goto .L72
 				end
 			end
-			// @loc views.hydro:211
+			// @loc views.hydro:210
 			if r_s3 ~= 0 then
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
@@ -2439,21 +2392,21 @@ texture_view:
 				mem64[t1 + 8] = t0
 				mem64[t1 + 16] = t0
 			end
-			// @loc views.hydro:212
+			// @loc views.hydro:211
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
-				goto .L80
+				goto .L74
 			end
 			if r_s0 == 0 then
-				goto .L80
+				goto .L74
 			end
 			if r_s1 == 0 then
-				goto .L80
+				goto .L74
 			end
 			if r_s2 ~= 0 then
-				goto .L79
+				goto .L73
 			end
-			.L80:
+			.L74:
 			a0 := r_s3
 			movi @a1, 18446744073709551615
 			a2 = 18
@@ -2467,9 +2420,9 @@ texture_view:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L77
-			.L79:
-			// @loc views.hydro:213
+			goto .L71
+			.L73:
+			// @loc views.hydro:212
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -2491,7 +2444,7 @@ texture_view:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc views.hydro:214
+			// @loc views.hydro:213
 			if t0 ~= 0 then
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
@@ -2524,9 +2477,9 @@ texture_view:
 				a2 = mem64[stack + frame.e2]
 				a3 = mem64[stack + frame.e3]
 				invoke _fail
-				goto .L77
+				goto .L71
 			end
-			// @loc views.hydro:215
+			// @loc views.hydro:214
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2541,17 +2494,17 @@ texture_view:
 			t1 = mem64[stack + frame.e0]
 			t1 += 20
 			mem32[t1] = t0
-			// @loc views.hydro:216
+			// @loc views.hydro:215
 			if r_s4 ~= 0 then
-				// @loc views.hydro:217
+				// @loc views.hydro:216
 				t0 = mem32[r_s4]
 				if t0 == 0 then
-					goto .L81
+					goto .L75
 				end
 				t0 = mem32[r_s4]
 				t1 = mem32[r_s0 + 36]
 				if t0 == t1 then
-					goto .L81
+					goto .L75
 				end
 				a0 := r_s3
 				movi @a1, 18446744073709551615
@@ -2567,17 +2520,17 @@ texture_view:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L77
-				.L81:
-				// @loc views.hydro:218
+				goto .L71
+				.L75:
+				// @loc views.hydro:217
 				t0 = mem32[r_s4 + 8]
 				if t0 == 0 then
-					goto .L82
+					goto .L76
 				end
 				t0 = mem32[r_s4 + 8]
 				t1 = mem32[r_s0 + 24]
 				if t0 == t1 then
-					goto .L82
+					goto .L76
 				end
 				a0 := r_s3
 				movi @a1, 18446744073709551615
@@ -2593,17 +2546,17 @@ texture_view:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L77
-				.L82:
-				// @loc views.hydro:219
+				goto .L71
+				.L76:
+				// @loc views.hydro:218
 				t0 = mem32[r_s4 + 12]
 				if t0 == 0 then
-					goto .L83
+					goto .L77
 				end
 				t0 = mem32[r_s4 + 12]
 				t1 = mem32[r_s0 + 28]
 				if t0 == t1 then
-					goto .L83
+					goto .L77
 				end
 				a0 := r_s3
 				movi @a1, 18446744073709551615
@@ -2619,9 +2572,9 @@ texture_view:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L77
-				.L83:
-				// @loc views.hydro:220
+				goto .L71
+				.L77:
+				// @loc views.hydro:219
 				t0 := r_s4
 				addr_stack @t1, frame.l7
 				a0 = mem64[t0]
@@ -2637,11 +2590,11 @@ texture_view:
 				a0 = mem64[t0 + 40]
 				mem64[t1 + 40] = a0
 			else
-				// @loc views.hydro:221
+				// @loc views.hydro:220
 				addr_stack @t0, frame.l7
 				t0 = mem32[t0 + 20]
 				if t0 >u 1 then
-					// @loc views.hydro:222
+					// @loc views.hydro:221
 					addr_stack @t0, frame.l7
 					t0 += 4
 					t1 := t0
@@ -2649,24 +2602,24 @@ texture_view:
 					mem32[t1] = t0
 				end
 			end
-			// @loc views.hydro:224
+			// @loc views.hydro:223
 			addr_stack @t0, frame.l7
 			t1 := t0
 			t0 = mem32[r_s0 + 36]
 			mem32[t1] = t0
-			// @loc views.hydro:225
+			// @loc views.hydro:224
 			addr_stack @t0, frame.l7
 			t0 += 8
 			t1 := t0
 			t0 = mem32[r_s0 + 24]
 			mem32[t1] = t0
-			// @loc views.hydro:226
+			// @loc views.hydro:225
 			addr_stack @t0, frame.l7
 			t0 += 12
 			t1 := t0
 			t0 = mem32[r_s0 + 28]
 			mem32[t1] = t0
-			// @loc views.hydro:227
+			// @loc views.hydro:226
 			addr_stack @t0, frame.l7
 			t0 += 4
 			mem64[stack + frame.e0] = t0
@@ -2675,13 +2628,13 @@ texture_view:
 			mem64[stack + frame.e1] = t0
 			if t0 == 0 then
 				t0 = 2
-				goto .L84
+				goto .L78
 			end
 			t0 = mem64[stack + frame.e1]
-			.L84:
+			.L78:
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc views.hydro:228
+			// @loc views.hydro:227
 			addr_stack @t0, frame.l7
 			t0 += 20
 			mem64[stack + frame.e0] = t0
@@ -2690,13 +2643,13 @@ texture_view:
 			mem64[stack + frame.e1] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L85
+				goto .L79
 			end
 			t0 = mem64[stack + frame.e1]
-			.L85:
+			.L79:
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc views.hydro:229
+			// @loc views.hydro:228
 			addr_stack @t0, frame.l7
 			t0 += 24
 			mem64[stack + frame.e0] = t0
@@ -2707,21 +2660,21 @@ texture_view:
 			mem64[stack + frame.e2] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L86
+				goto .L80
 			end
 			t0 = mem64[stack + frame.e2]
-			.L86:
+			.L80:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.e2]
-				goto .L87
+				goto .L81
 			end
 			t0 = mem64[stack + frame.e1]
-			.L87:
+			.L81:
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc views.hydro:230
+			// @loc views.hydro:229
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 24]
 			movi @t1, 4294967295
@@ -2750,16 +2703,16 @@ texture_view:
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
-			// @loc views.hydro:231
+			// @loc views.hydro:230
 			t0 = mem32[r_s0 + 44]
 			if t0 == 0 then
-				goto .L88
+				goto .L82
 			end
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 24]
 			t1 = mem32[r_s0 + 44]
 			if t0 == t1 then
-				goto .L88
+				goto .L82
 			end
 			a0 := r_s3
 			movi @a1, 18446744073709551615
@@ -2776,9 +2729,9 @@ texture_view:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L77
-			.L88:
-			// @loc views.hydro:232
+			goto .L71
+			.L82:
+			// @loc views.hydro:231
 			t0 = mem32[r_s1 + 12]
 			a0 := t0
 			t0 = mem32[r_s1 + 16]
@@ -2801,7 +2754,7 @@ texture_view:
 			invoke _count
 			t0:32 := r0:32
 			mem64[stack + frame.l8] = t0
-			// @loc views.hydro:233
+			// @loc views.hydro:232
 			t0 = mem32[r_s1 + 20]
 			a0 := t0
 			t0 = mem32[r_s1 + 24]
@@ -2825,7 +2778,7 @@ texture_view:
 			invoke _count
 			t0:32 := r0:32
 			mem64[stack + frame.l9] = t0
-			// @loc views.hydro:234
+			// @loc views.hydro:233
 			t0 = mem64[stack + frame.l8]
 			if t0 == 0 then
 				a0 := r_s3
@@ -2848,9 +2801,9 @@ texture_view:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L77
+				goto .L71
 			end
-			// @loc views.hydro:235
+			// @loc views.hydro:234
 			t0 = mem64[stack + frame.l9]
 			if t0 == 0 then
 				a0 := r_s3
@@ -2873,9 +2826,9 @@ texture_view:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L77
+				goto .L71
 			end
-			// @loc views.hydro:236
+			// @loc views.hydro:235
 			t0 = mem32[r_s1 + 4]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 36]
@@ -2883,17 +2836,17 @@ texture_view:
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.e1]
-				goto .L89
+				goto .L83
 			end
 			t0 = mem64[stack + frame.e0]
-			.L89:
+			.L83:
 			mem64[stack + frame.l10] = t0
-			// @loc views.hydro:237
+			// @loc views.hydro:236
 			a0 := t0
 			invoke resources.format_info
 			t0 := r0
 			if t0 == 0 then
-				goto .L91
+				goto .L85
 			end
 			a0 = mem64[stack + frame.l10]
 			invoke _linear_format
@@ -2906,9 +2859,9 @@ texture_view:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == t1 then
-				goto .L90
+				goto .L84
 			end
-			.L91:
+			.L85:
 			a0 := r_s3
 			movi @a1, 18446744073709551615
 			a2 = 13
@@ -2923,26 +2876,26 @@ texture_view:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L77
-			.L90:
-			// @loc views.hydro:238
+			goto .L71
+			.L84:
+			// @loc views.hydro:237
 			t0 = 1
 			mem64[stack + frame.l11] = t0
-			// @loc views.hydro:239
+			// @loc views.hydro:238
 			t0 = mem64[stack + frame.l10]
 			if t0 == 6 then
 				t0 = 2
 				mem64[stack + frame.l11] = t0
 			end
-			// @loc views.hydro:240
+			// @loc views.hydro:239
 			t0 = mem32[r_s1 + 8]
 			if t0 == 0 then
-				goto .L92
+				goto .L86
 			end
 			t0 = mem32[r_s1 + 8]
 			t1 = mem64[stack + frame.l11]
 			if t0 == t1 then
-				goto .L92
+				goto .L86
 			end
 			a0 := r_s3
 			movi @a1, 18446744073709551615
@@ -2958,9 +2911,9 @@ texture_view:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L77
-			.L92:
-			// @loc views.hydro:241
+			goto .L71
+			.L86:
+			// @loc views.hydro:240
 			t0 = mem32[r_s1]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -2969,12 +2922,12 @@ texture_view:
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.e1]
-				goto .L93
+				goto .L87
 			end
 			t0 = mem64[stack + frame.e0]
-			.L93:
+			.L87:
 			mem64[stack + frame.l12] = t0
-			// @loc views.hydro:242
+			// @loc views.hydro:241
 			a0 := t0
 			t0 = mem32[r_s0 + 24]
 			a1 := t0
@@ -2984,18 +2937,18 @@ texture_view:
 			invoke _shape
 			t0 := r0
 			if t0 == 0 then
-				goto .L95
+				goto .L89
 			end
 			t0 = mem64[stack + frame.l12]
 			if t0 ~= 3 then
-				goto .L94
+				goto .L88
 			end
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 4]
 			if t0 == 3 then
-				goto .L94
+				goto .L88
 			end
-			.L95:
+			.L89:
 			a0 := r_s3
 			movi @a1, 18446744073709551615
 			a2 = 3
@@ -3011,9 +2964,9 @@ texture_view:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L77
-			.L94:
-			// @loc views.hydro:243
+			goto .L71
+			.L88:
+			// @loc views.hydro:242
 			addr_stack @t0, frame.l13
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3030,8 +2983,8 @@ texture_view:
 			t0 = mem32[t0 + 40]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
+			// @loc views.hydro:243
 			// @loc views.hydro:244
-			// @loc views.hydro:245
 			addr_stack @t0, frame.l13
 			a0 := t0
 			addr_stack @t0, frame.l7
@@ -3052,7 +3005,7 @@ texture_view:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l6] = t0
-			// @loc views.hydro:246
+			// @loc views.hydro:245
 			if t0 ~= 0 then
 				a0 := r_s3
 				a1 = mem64[stack + frame.l6]
@@ -3069,38 +3022,38 @@ texture_view:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L77
+				goto .L71
 			end
-			// @loc views.hydro:247
+			// @loc views.hydro:246
 			addr_stack @t0, frame.l14
 			t0 = mem64[t0]
 			r_s4 := t0
-			// @loc views.hydro:248
+			// @loc views.hydro:247
 			addr_stack @t0, frame.l14
 			t0 = mem32[t0 + 52]
 			t0:32 &= 1
 			if t0 ~= 0 then
-				// @loc views.hydro:250
+				// @loc views.hydro:249
 				r_s4 = 0
-				// @loc views.hydro:251
+				// @loc views.hydro:250
 				addr_stack @t0, frame.l14
 				t0 += 44
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
 			else
-				// @loc views.hydro:252
+				// @loc views.hydro:251
 				t0 = mem32[r_s1 + 12]
 				if t0 ~= 0 then
-					goto .L96
+					goto .L90
 				end
 				t0 = mem32[r_s1 + 20]
 				if t0 ~= 0 then
-					goto .L96
+					goto .L90
 				end
-				// @loc views.hydro:253
+				// @loc views.hydro:252
 				r_s4 = 0
-				// @loc views.hydro:254
+				// @loc views.hydro:253
 				t0 = mem32[r_s0 + 32]
 				if t0 ~= 0 then
 					addr_stack @t0, frame.l14
@@ -3109,9 +3062,9 @@ texture_view:
 					t0 = mem32[r_s0 + 32]
 					mem32[t1] = t0
 				end
-				.L96:
+				.L90:
 			end
-			// @loc views.hydro:256
+			// @loc views.hydro:255
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
@@ -3119,7 +3072,7 @@ texture_view:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				goto .L98
+				goto .L92
 			end
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
@@ -3128,9 +3081,9 @@ texture_view:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u t1 then
-				goto .L97
+				goto .L91
 			end
-			.L98:
+			.L92:
 			a0 := r_s3
 			movi @a1, 18446744073709551611
 			a2 = 21
@@ -3146,31 +3099,31 @@ texture_view:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L77
-			.L97:
-			// @loc views.hydro:257
+			goto .L71
+			.L91:
+			// @loc views.hydro:256
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 0
-				goto .L99
+				goto .L93
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += r_s4
-			.L99:
+			.L93:
 			mem64[r_s2] = t0
-			// @loc views.hydro:258
+			// @loc views.hydro:257
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 0
-				goto .L100
+				goto .L94
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 += r_s4
-			.L100:
+			.L94:
 			mem64[r_s2 + 8] = t0
-			// @loc views.hydro:259
+			// @loc views.hydro:258
 			t0 := r_s2
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -3179,44 +3132,44 @@ texture_view:
 			t1 = mem64[stack + frame.e0]
 			a0 = mem64[t0]
 			mem64[t1] = a0
-			// @loc views.hydro:260
+			// @loc views.hydro:259
 			addr_stack @t0, frame.l14
 			t0 = mem32[t0 + 24]
 			mem32[r_s2 + 24] = t0
-			// @loc views.hydro:261
+			// @loc views.hydro:260
 			addr_stack @t0, frame.l14
 			t0 = mem32[t0 + 28]
 			mem32[r_s2 + 28] = t0
-			// @loc views.hydro:262
+			// @loc views.hydro:261
 			addr_stack @t0, frame.l14
 			t0 = mem32[t0 + 32]
 			mem32[r_s2 + 32] = t0
-			// @loc views.hydro:263
+			// @loc views.hydro:262
 			addr_stack @t0, frame.l14
 			t0 = mem32[t0 + 44]
 			mem32[r_s2 + 36] = t0
-			// @loc views.hydro:264
+			// @loc views.hydro:263
 			t0 = mem64[stack + frame.l10]
 			mem32[r_s2 + 40] = t0
-			// @loc views.hydro:265
+			// @loc views.hydro:264
 			t0 = mem64[stack + frame.l12]
 			mem32[r_s2 + 44] = t0
-			// @loc views.hydro:266
+			// @loc views.hydro:265
 			t0 = mem64[stack + frame.l11]
 			mem32[r_s2 + 48] = t0
-			// @loc views.hydro:267
+			// @loc views.hydro:266
 			t0 = mem32[r_s1 + 12]
 			mem32[r_s2 + 52] = t0
-			// @loc views.hydro:268
+			// @loc views.hydro:267
 			t0 = mem64[stack + frame.l8]
 			mem32[r_s2 + 56] = t0
-			// @loc views.hydro:269
+			// @loc views.hydro:268
 			t0 = mem32[r_s1 + 20]
 			mem32[r_s2 + 60] = t0
-			// @loc views.hydro:270
+			// @loc views.hydro:269
 			t0 = mem64[stack + frame.l9]
 			mem32[r_s2 + 64] = t0
-			// @loc views.hydro:271
+			// @loc views.hydro:270
 			t0 = mem32[r_s1 + 32]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l7
@@ -3224,35 +3177,35 @@ texture_view:
 			mem64[stack + frame.e1] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L101
+				goto .L95
 			end
 			t0 = mem64[stack + frame.e1]
-			.L101:
+			.L95:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.e1]
-				goto .L102
+				goto .L96
 			end
 			t0 = mem64[stack + frame.e0]
-			.L102:
+			.L96:
 			mem32[r_s2 + 68] = t0
-			// @loc views.hydro:272
+			// @loc views.hydro:271
 			t0 = mem32[r_s0 + 40]
 			mem32[r_s2 + 72] = t0
-			// @loc views.hydro:273
+			// @loc views.hydro:272
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 24]
 			mem32[r_s2 + 76] = t0
-			// @loc views.hydro:274
+			// @loc views.hydro:273
 			r0 = 0
-			.L77:
+			.L71:
 		end
 		ret
 	end
 
-// @hydro-local _mip_filter value u32 views.hydro 277 2 0 0 4 7
-// @loc views.hydro:277
+// @hydro-local _mip_filter value u32 views.hydro 276 2 0 0 4 7
+// @loc views.hydro:276
 align 4
 _mip_filter:
 	do
@@ -3261,29 +3214,29 @@ _mip_filter:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc views.hydro:278
+		// @loc views.hydro:277
 		if r_s5 == 1 then
 			r0 = 4
-			goto .L103
+			goto .L97
 		end
-		// @loc views.hydro:279
+		// @loc views.hydro:278
 		if r_s5 == 2 then
 			r0 = 8
-			goto .L103
+			goto .L97
 		end
-		// @loc views.hydro:280
+		// @loc views.hydro:279
 		r0 := r_s5
-		.L103:
+		.L97:
 		ret
 	end
 
-// @hydro-local _sampler desc const*bt.SamplerDesc views.hydro 283 1 0 0 8 7
-// @hydro-local _sampler diag *bt.ValidationDiag views.hydro 283 1 1 0 8 7
-// @hydro-local _sampler filters u32 views.hydro 285 1 2 0 4 6
-// @hydro-local _sampler mip u32 views.hydro 287 1 2 0 4 6
-// @hydro-local _sampler address u32 views.hydro 289 1 2 0 4 6
-// @hydro-local _sampler aniso u32 views.hydro 294 1 2 0 4 6
-// @loc views.hydro:283
+// @hydro-local _sampler desc const*bt.SamplerDesc views.hydro 282 1 0 0 8 7
+// @hydro-local _sampler diag *bt.ValidationDiag views.hydro 282 1 1 0 8 7
+// @hydro-local _sampler filters u32 views.hydro 284 1 2 0 4 6
+// @hydro-local _sampler mip u32 views.hydro 286 1 2 0 4 6
+// @hydro-local _sampler address u32 views.hydro 288 1 2 0 4 6
+// @hydro-local _sampler aniso u32 views.hydro 293 1 2 0 4 6
+// @loc views.hydro:282
 align 4
 _sampler:
 	do
@@ -3294,7 +3247,7 @@ _sampler:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc views.hydro:284
+			// @loc views.hydro:283
 			if r_s0 == 0 then
 				a0 := r_s1
 				movi @a1, 18446744073709551615
@@ -3309,14 +3262,14 @@ _sampler:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L104
+				goto .L98
 			end
-			// @loc views.hydro:285
+			// @loc views.hydro:284
 			t0 = mem32[r_s0]
 			t1 = mem32[r_s0 + 4]
 			t0:32 |= t1:32
 			r_s2 := t0
-			// @loc views.hydro:286
+			// @loc views.hydro:285
 			if r_s2 >u 1 then
 				a0 := r_s1
 				movi @a1, 18446744073709551615
@@ -3332,32 +3285,32 @@ _sampler:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L104
+				goto .L98
 			end
-			// @loc views.hydro:287
+			// @loc views.hydro:286
 			t0 = mem32[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
 			if t0 == 1 then
 				t0 = 4
-				goto .L105
+				goto .L99
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 == 2 then
 				t0 = 8
-				goto .L105
+				goto .L99
 			end
 			t0 = mem64[stack + frame.e0]
-			.L105:
+			.L99:
 			r_s2 := t0
-			// @loc views.hydro:288
+			// @loc views.hydro:287
 			if r_s2 == 0 then
-				goto .L106
+				goto .L100
 			end
 			if r_s2 == 4 then
-				goto .L106
+				goto .L100
 			end
 			if r_s2 == 8 then
-				goto .L106
+				goto .L100
 			end
 			a0 := r_s1
 			movi @a1, 18446744073709551615
@@ -3373,24 +3326,24 @@ _sampler:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L104
-			.L106:
-			// @loc views.hydro:289
+			goto .L98
+			.L100:
+			// @loc views.hydro:288
 			t0 = mem32[r_s0 + 12]
 			r_s2 := t0
-			// @loc views.hydro:290
+			// @loc views.hydro:289
 			t0 = mem32[r_s0 + 16]
 			if t0 >u r_s2 then
 				t0 = mem32[r_s0 + 16]
 				r_s2 := t0
 			end
-			// @loc views.hydro:291
+			// @loc views.hydro:290
 			t0 = mem32[r_s0 + 20]
 			if t0 >u r_s2 then
 				t0 = mem32[r_s0 + 20]
 				r_s2 := t0
 			end
-			// @loc views.hydro:292
+			// @loc views.hydro:291
 			if r_s2 >u 4 then
 				a0 := r_s1
 				movi @a1, 18446744073709551615
@@ -3406,9 +3359,9 @@ _sampler:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L104
+				goto .L98
 			end
-			// @loc views.hydro:293
+			// @loc views.hydro:292
 			t0 = mem32[r_s0 + 24]
 			if t0 >u 2 then
 				a0 := r_s1
@@ -3425,14 +3378,14 @@ _sampler:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L104
+				goto .L98
 			end
-			// @loc views.hydro:294
+			// @loc views.hydro:293
 			t0 = mem32[r_s0 + 28]
 			r_s2 := t0
-			// @loc views.hydro:295
+			// @loc views.hydro:294
 			if r_s2 >u 16 then
-				goto .L108
+				goto .L102
 			end
 			t0 := r_s2
 			t0:32 -= 1
@@ -3440,9 +3393,9 @@ _sampler:
 			t0 := r_s2
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L107
+				goto .L101
 			end
-			.L108:
+			.L102:
 			a0 := r_s1
 			movi @a1, 18446744073709551615
 			a2 = 22
@@ -3457,9 +3410,9 @@ _sampler:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L104
-			.L107:
-			// @loc views.hydro:296
+			goto .L98
+			.L101:
+			// @loc views.hydro:295
 			t0 = mem32[r_s0 + 32]
 			if t0 >u 7 then
 				a0 := r_s1
@@ -3476,9 +3429,9 @@ _sampler:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L104
+				goto .L98
 			end
-			// @loc views.hydro:297
+			// @loc views.hydro:296
 			t0 = mem32[r_s0 + 36]
 			if t0 >u 2 then
 				a0 := r_s1
@@ -3495,9 +3448,9 @@ _sampler:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L104
+				goto .L98
 			end
-			// @loc views.hydro:298
+			// @loc views.hydro:297
 			t0 = mem32[r_s0 + 52]
 			if t0 >u 1 then
 				a0 := r_s1
@@ -3514,9 +3467,9 @@ _sampler:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L104
+				goto .L98
 			end
-			// @loc views.hydro:299
+			// @loc views.hydro:298
 			t0 = mem32[r_s0 + 44]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -3531,10 +3484,10 @@ _sampler:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.hi .L110
+				b.hi .L104
 			elseif_arch x86
 				ucomiss xmm1, xmm0
-				jb .L110
+				jb .L104
 			end
 			t0 = mem32[r_s0 + 40]
 			if_arch aarch64
@@ -3550,14 +3503,14 @@ _sampler:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.eq .L109
+				b.eq .L103
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jp .L111
-				je .L109
-				.L111:
+				jp .L105
+				je .L103
+				.L105:
 			end
-			.L110:
+			.L104:
 			a0 := r_s1
 			movi @a1, 18446744073709551615
 			a2 = 22
@@ -3571,19 +3524,19 @@ _sampler:
 				mov x4, @t0
 			end
 			invoke _fail
-			goto .L104
-			.L109:
-			// @loc views.hydro:300
+			goto .L98
+			.L103:
+			// @loc views.hydro:299
 			r0 = 0
-			.L104:
+			.L98:
 		end
 		ret
 	end
 
-// @hydro-local validate_sampler caps const*bt.Caps views.hydro 303 1 1 0 8 7
-// @hydro-local validate_sampler desc const*bt.SamplerDesc views.hydro 303 1 2 0 8 7
-// @hydro-local validate_sampler diag *bt.ValidationDiag views.hydro 303 1 0 0 8 7
-// @loc views.hydro:303
+// @hydro-local validate_sampler caps const*bt.Caps views.hydro 302 1 1 0 8 7
+// @hydro-local validate_sampler desc const*bt.SamplerDesc views.hydro 302 1 2 0 8 7
+// @hydro-local validate_sampler diag *bt.ValidationDiag views.hydro 302 1 0 0 8 7
+// @loc views.hydro:302
 align 4
 validate_sampler:
 	do
@@ -3595,7 +3548,7 @@ validate_sampler:
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc views.hydro:304
+			// @loc views.hydro:303
 			if r_s0 ~= 0 then
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
@@ -3605,7 +3558,7 @@ validate_sampler:
 				mem64[t1 + 8] = t0
 				mem64[t1 + 16] = t0
 			end
-			// @loc views.hydro:305
+			// @loc views.hydro:304
 			if r_s1 == 0 then
 				a0 := r_s0
 				movi @a1, 18446744073709551615
@@ -3620,23 +3573,23 @@ validate_sampler:
 					mov x4, @t0
 				end
 				invoke _fail
-				goto .L112
+				goto .L106
 			end
-			// @loc views.hydro:306
+			// @loc views.hydro:305
 			a0 := r_s2
 			a1 := r_s0
 			invoke _sampler
-			.L112:
+			.L106:
 		end
 		ret
 	end
 
-// @hydro-local encode_sampler desc const*bt.SamplerDesc views.hydro 309 1 0 0 8 7
-// @hydro-local encode_sampler out_filter *u32 views.hydro 309 1 2 0 8 7
-// @hydro-local encode_sampler out_wrap *u32 views.hydro 309 1 3 0 8 7
-// @hydro-local encode_sampler status i32 views.hydro 311 1 1 0 4 6
-// @hydro-local encode_sampler filter u32 views.hydro 313 1 1 0 4 6
-// @loc views.hydro:309
+// @hydro-local encode_sampler desc const*bt.SamplerDesc views.hydro 308 1 0 0 8 7
+// @hydro-local encode_sampler out_filter *u32 views.hydro 308 1 2 0 8 7
+// @hydro-local encode_sampler out_wrap *u32 views.hydro 308 1 3 0 8 7
+// @hydro-local encode_sampler status i32 views.hydro 310 1 1 0 4 6
+// @hydro-local encode_sampler filter u32 views.hydro 312 1 1 0 4 6
+// @loc views.hydro:308
 align 4
 encode_sampler:
 	do
@@ -3648,53 +3601,53 @@ encode_sampler:
 			r_s0 := a0
 			r_s2 := a1
 			r_s3 := a2
-			// @loc views.hydro:310
+			// @loc views.hydro:309
 			if r_s2 == 0 then
-				goto .L115
+				goto .L109
 			end
 			if r_s3 ~= 0 then
-				goto .L114
+				goto .L108
 			end
-			.L115:
+			.L109:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L113
-			.L114:
-			// @loc views.hydro:311
+			goto .L107
+			.L108:
+			// @loc views.hydro:310
 			a0 := r_s0
 			a1 = 0
 			invoke _sampler
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc views.hydro:312
+			// @loc views.hydro:311
 			if r_s1 ~= 0 then
 				r0 := r_s1
-				goto .L113
+				goto .L107
 			end
-			// @loc views.hydro:313
+			// @loc views.hydro:312
 			t0 = mem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 8]
 			mem64[stack + frame.e1] = t0
 			if t0 == 1 then
 				t0 = 4
-				goto .L116
+				goto .L110
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 == 2 then
 				t0 = 8
-				goto .L116
+				goto .L110
 			end
 			t0 = mem64[stack + frame.e1]
-			.L116:
+			.L110:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			t1 = 128
 			t0:32 |= t1:32
 			r_s1 := t0
-			// @loc views.hydro:314
+			// @loc views.hydro:313
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 0 then
 				t0 := r_s1
@@ -3702,7 +3655,7 @@ encode_sampler:
 				t0:32 |= t1:32
 				r_s1 := t0
 			end
-			// @loc views.hydro:315
+			// @loc views.hydro:314
 			t0 = mem32[r_s0 + 28]
 			if t0 >u 1 then
 				t0 = mem32[r_s0 + 28]
@@ -3713,10 +3666,10 @@ encode_sampler:
 				t0:32 |= t1:32
 				r_s1 := t0
 			end
-			// @loc views.hydro:316
+			// @loc views.hydro:315
 			t0 := r_s1
 			mem32[r_s2] = t0
-			// @loc views.hydro:317
+			// @loc views.hydro:316
 			movi @t0, 2147483648
 			t1 = mem32[r_s0 + 12]
 			t0:32 |= t1:32
@@ -3751,20 +3704,20 @@ encode_sampler:
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
 			mem32[r_s3] = t0
-			// @loc views.hydro:318
+			// @loc views.hydro:317
 			r0 = 0
-			.L113:
+			.L107:
 		end
 		ret
 	end
 
-// @hydro-local cube_face_uv face u32 views.hydro 321 2 0 0 4 7
-// @hydro-local cube_face_uv u f32 views.hydro 321 3 4 0 4 7
-// @hydro-local cube_face_uv v f32 views.hydro 321 3 5 0 4 7
-// @hydro-local cube_face_uv out_xyz *f32 views.hydro 321 2 3 0 8 7
-// @hydro-local cube_face_uv sc f32 views.hydro 323 3 2 0 4 6
-// @hydro-local cube_face_uv tc f32 views.hydro 324 3 3 0 4 6
-// @loc views.hydro:321
+// @hydro-local cube_face_uv face u32 views.hydro 320 2 0 0 4 7
+// @hydro-local cube_face_uv u f32 views.hydro 320 3 4 0 4 7
+// @hydro-local cube_face_uv v f32 views.hydro 320 3 5 0 4 7
+// @hydro-local cube_face_uv out_xyz *f32 views.hydro 320 2 3 0 8 7
+// @hydro-local cube_face_uv sc f32 views.hydro 322 3 2 0 4 6
+// @hydro-local cube_face_uv tc f32 views.hydro 323 3 3 0 4 6
+// @loc views.hydro:320
 align 4
 cube_face_uv:
 	do
@@ -3783,19 +3736,19 @@ cube_face_uv:
 		elseif_arch x86
 			movd xmm5, @a2:32
 		end
-		// @loc views.hydro:322
+		// @loc views.hydro:321
 		if r_s5 >=u 6 then
-			goto .L119
+			goto .L113
 		end
 		if r_s8 ~= 0 then
-			goto .L118
+			goto .L112
 		end
-		.L119:
+		.L113:
 		movi @t0, 18446744073709551615
 		r0 := t0
-		goto .L117
-		.L118:
-		// @loc views.hydro:323
+		goto .L111
+		.L112:
+		// @loc views.hydro:322
 		movi @t0, 1073741824
 		if_arch aarch64
 			fmov s0, @t0:32
@@ -3823,7 +3776,7 @@ cube_face_uv:
 		elseif_arch x86
 			movss xmm2, xmm0
 		end
-		// @loc views.hydro:324
+		// @loc views.hydro:323
 		movi @t0, 1073741824
 		if_arch aarch64
 			fmov s0, @t0:32
@@ -3851,12 +3804,12 @@ cube_face_uv:
 		elseif_arch x86
 			movss xmm3, xmm0
 		end
-		// @loc views.hydro:325
+		// @loc views.hydro:324
 		if r_s5 == 0 then
-			// @loc views.hydro:326
+			// @loc views.hydro:325
 			movi @t0, 1065353216
 			mem32[r_s8] = t0
-			// @loc views.hydro:327
+			// @loc views.hydro:326
 			if_arch aarch64
 				fmov @t0:32, s3
 			elseif_arch x86
@@ -3867,7 +3820,7 @@ cube_face_uv:
 			t0 ~= t1
 			t0:32 := t0:32
 			mem32[r_s8 + 4] = t0
-			// @loc views.hydro:328
+			// @loc views.hydro:327
 			if_arch aarch64
 				fmov @t0:32, s2
 			elseif_arch x86
@@ -3879,16 +3832,16 @@ cube_face_uv:
 			t0:32 := t0:32
 			mem32[r_s8 + 8] = t0
 		else
-			// @loc views.hydro:329
+			// @loc views.hydro:328
 			if r_s5 == 1 then
-				// @loc views.hydro:330
+				// @loc views.hydro:329
 				movi @t0, 1065353216
 				t1 = 1
 				t1 <<= 31
 				t0 ~= t1
 				t0:32 := t0:32
 				mem32[r_s8] = t0
-				// @loc views.hydro:331
+				// @loc views.hydro:330
 				if_arch aarch64
 					fmov @t0:32, s3
 				elseif_arch x86
@@ -3899,7 +3852,7 @@ cube_face_uv:
 				t0 ~= t1
 				t0:32 := t0:32
 				mem32[r_s8 + 4] = t0
-				// @loc views.hydro:332
+				// @loc views.hydro:331
 				if_arch aarch64
 					fmov @t0:32, s2
 				elseif_arch x86
@@ -3907,19 +3860,19 @@ cube_face_uv:
 				end
 				mem32[r_s8 + 8] = t0
 			else
-				// @loc views.hydro:333
+				// @loc views.hydro:332
 				if r_s5 == 2 then
-					// @loc views.hydro:334
+					// @loc views.hydro:333
 					if_arch aarch64
 						fmov @t0:32, s2
 					elseif_arch x86
 						movd @t0:32, xmm2
 					end
 					mem32[r_s8] = t0
-					// @loc views.hydro:335
+					// @loc views.hydro:334
 					movi @t0, 1065353216
 					mem32[r_s8 + 4] = t0
-					// @loc views.hydro:336
+					// @loc views.hydro:335
 					if_arch aarch64
 						fmov @t0:32, s3
 					elseif_arch x86
@@ -3927,23 +3880,23 @@ cube_face_uv:
 					end
 					mem32[r_s8 + 8] = t0
 				else
-					// @loc views.hydro:337
+					// @loc views.hydro:336
 					if r_s5 == 3 then
-						// @loc views.hydro:338
+						// @loc views.hydro:337
 						if_arch aarch64
 							fmov @t0:32, s2
 						elseif_arch x86
 							movd @t0:32, xmm2
 						end
 						mem32[r_s8] = t0
-						// @loc views.hydro:339
+						// @loc views.hydro:338
 						movi @t0, 1065353216
 						t1 = 1
 						t1 <<= 31
 						t0 ~= t1
 						t0:32 := t0:32
 						mem32[r_s8 + 4] = t0
-						// @loc views.hydro:340
+						// @loc views.hydro:339
 						if_arch aarch64
 							fmov @t0:32, s3
 						elseif_arch x86
@@ -3955,16 +3908,16 @@ cube_face_uv:
 						t0:32 := t0:32
 						mem32[r_s8 + 8] = t0
 					else
-						// @loc views.hydro:341
+						// @loc views.hydro:340
 						if r_s5 == 4 then
-							// @loc views.hydro:342
+							// @loc views.hydro:341
 							if_arch aarch64
 								fmov @t0:32, s2
 							elseif_arch x86
 								movd @t0:32, xmm2
 							end
 							mem32[r_s8] = t0
-							// @loc views.hydro:343
+							// @loc views.hydro:342
 							if_arch aarch64
 								fmov @t0:32, s3
 							elseif_arch x86
@@ -3975,11 +3928,11 @@ cube_face_uv:
 							t0 ~= t1
 							t0:32 := t0:32
 							mem32[r_s8 + 4] = t0
-							// @loc views.hydro:344
+							// @loc views.hydro:343
 							movi @t0, 1065353216
 							mem32[r_s8 + 8] = t0
 						else
-							// @loc views.hydro:346
+							// @loc views.hydro:345
 							if_arch aarch64
 								fmov @t0:32, s2
 							elseif_arch x86
@@ -3990,7 +3943,7 @@ cube_face_uv:
 							t0 ~= t1
 							t0:32 := t0:32
 							mem32[r_s8] = t0
-							// @loc views.hydro:347
+							// @loc views.hydro:346
 							if_arch aarch64
 								fmov @t0:32, s3
 							elseif_arch x86
@@ -4001,7 +3954,7 @@ cube_face_uv:
 							t0 ~= t1
 							t0:32 := t0:32
 							mem32[r_s8 + 4] = t0
-							// @loc views.hydro:348
+							// @loc views.hydro:347
 							movi @t0, 1065353216
 							t1 = 1
 							t1 <<= 31
@@ -4013,19 +3966,19 @@ cube_face_uv:
 				end
 			end
 		end
-		// @loc views.hydro:350
+		// @loc views.hydro:349
 		r0 = 0
-		.L117:
+		.L111:
 		ret
 	end
 
-// @hydro-local cube_dir_face dx f32 views.hydro 353 3 2 0 4 7
-// @hydro-local cube_dir_face dy f32 views.hydro 353 3 3 0 4 7
-// @hydro-local cube_dir_face dz f32 views.hydro 353 3 4 0 4 7
-// @hydro-local cube_dir_face abs_x f32 views.hydro 356 3 5 0 4 6
-// @hydro-local cube_dir_face abs_y f32 views.hydro 357 0 0 0 4 2
-// @hydro-local cube_dir_face abs_z f32 views.hydro 358 0 0 8 4 2
-// @loc views.hydro:353
+// @hydro-local cube_dir_face dx f32 views.hydro 352 3 2 0 4 7
+// @hydro-local cube_dir_face dy f32 views.hydro 352 3 3 0 4 7
+// @hydro-local cube_dir_face dz f32 views.hydro 352 3 4 0 4 7
+// @hydro-local cube_dir_face abs_x f32 views.hydro 355 3 5 0 4 6
+// @hydro-local cube_dir_face abs_y f32 views.hydro 356 0 0 0 4 2
+// @hydro-local cube_dir_face abs_z f32 views.hydro 357 0 0 8 4 2
+// @loc views.hydro:352
 align 4
 cube_dir_face:
 	do
@@ -4048,38 +4001,38 @@ cube_dir_face:
 			elseif_arch x86
 				movd xmm4, @a2:32
 			end
-			// @loc views.hydro:354
+			// @loc views.hydro:353
 			if_arch aarch64
 				fcmp s2, s2
-				b.ne .L122
+				b.ne .L116
 			elseif_arch x86
 				ucomiss xmm2, xmm2
-				jp .L122
-				jne .L122
+				jp .L116
+				jne .L116
 			end
 			if_arch aarch64
 				fcmp s3, s3
-				b.ne .L122
+				b.ne .L116
 			elseif_arch x86
 				ucomiss xmm3, xmm3
-				jp .L122
-				jne .L122
+				jp .L116
+				jne .L116
 			end
 			if_arch aarch64
 				fcmp s4, s4
-				b.eq .L121
+				b.eq .L115
 			elseif_arch x86
 				ucomiss xmm4, xmm4
-				jp .L123
-				je .L121
-				.L123:
+				jp .L117
+				je .L115
+				.L117:
 			end
-			.L122:
+			.L116:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L120
-			.L121:
-			// @loc views.hydro:355
+			goto .L114
+			.L115:
+			// @loc views.hydro:354
 			if_arch aarch64
 				fmov s1, wzr
 			elseif_arch x86
@@ -4087,11 +4040,11 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s2, s1
-				b.ne .L124
+				b.ne .L118
 			elseif_arch x86
 				ucomiss xmm2, xmm1
-				jp .L124
-				jne .L124
+				jp .L118
+				jne .L118
 			end
 			if_arch aarch64
 				fmov s1, wzr
@@ -4100,11 +4053,11 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s3, s1
-				b.ne .L124
+				b.ne .L118
 			elseif_arch x86
 				ucomiss xmm3, xmm1
-				jp .L124
-				jne .L124
+				jp .L118
+				jne .L118
 			end
 			if_arch aarch64
 				fmov s1, wzr
@@ -4113,17 +4066,17 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s4, s1
-				b.ne .L124
+				b.ne .L118
 			elseif_arch x86
 				ucomiss xmm4, xmm1
-				jp .L124
-				jne .L124
+				jp .L118
+				jne .L118
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L120
-			.L124:
-			// @loc views.hydro:356
+			goto .L114
+			.L118:
+			// @loc views.hydro:355
 			if_arch aarch64
 				fmov s0, s2
 			elseif_arch x86
@@ -4134,13 +4087,25 @@ cube_dir_face:
 			elseif_arch x86
 				movss xmm5, xmm0
 			end
-			// @loc views.hydro:357
+			// @loc views.hydro:356
 			if_arch aarch64
 				fmov s0, s3
 			elseif_arch x86
 				movss xmm0, xmm3
 			end
 			addr_stack @t1, frame.l4
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			// @loc views.hydro:357
+			if_arch aarch64
+				fmov s0, s4
+			elseif_arch x86
+				movss xmm0, xmm4
+			end
+			addr_stack @t1, frame.l5
 			if_arch aarch64
 				str s0, [@t1]
 			elseif_arch x86
@@ -4148,28 +4113,16 @@ cube_dir_face:
 			end
 			// @loc views.hydro:358
 			if_arch aarch64
-				fmov s0, s4
-			elseif_arch x86
-				movss xmm0, xmm4
-			end
-			addr_stack @t1, frame.l5
-			if_arch aarch64
-				str s0, [@t1]
-			elseif_arch x86
-				movss [@t1], xmm0
-			end
-			// @loc views.hydro:359
-			if_arch aarch64
 				fmov s1, wzr
 			elseif_arch x86
 				xorps xmm1, xmm1
 			end
 			if_arch aarch64
 				fcmp s2, s1
-				b.pl .L125
+				b.pl .L119
 			elseif_arch x86
 				ucomiss xmm1, xmm2
-				jbe .L125
+				jbe .L119
 			end
 			if_arch aarch64
 				fmov s0, s2
@@ -4188,8 +4141,8 @@ cube_dir_face:
 			elseif_arch x86
 				movss xmm5, xmm0
 			end
-			.L125:
-			// @loc views.hydro:360
+			.L119:
+			// @loc views.hydro:359
 			if_arch aarch64
 				fmov s1, wzr
 			elseif_arch x86
@@ -4197,10 +4150,10 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s3, s1
-				b.pl .L126
+				b.pl .L120
 			elseif_arch x86
 				ucomiss xmm1, xmm3
-				jbe .L126
+				jbe .L120
 			end
 			if_arch aarch64
 				fmov s0, s3
@@ -4220,8 +4173,8 @@ cube_dir_face:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L126:
-			// @loc views.hydro:361
+			.L120:
+			// @loc views.hydro:360
 			if_arch aarch64
 				fmov s1, wzr
 			elseif_arch x86
@@ -4229,10 +4182,10 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s4, s1
-				b.pl .L127
+				b.pl .L121
 			elseif_arch x86
 				ucomiss xmm1, xmm4
-				jbe .L127
+				jbe .L121
 			end
 			if_arch aarch64
 				fmov s0, s4
@@ -4252,8 +4205,8 @@ cube_dir_face:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			.L127:
-			// @loc views.hydro:362
+			.L121:
+			// @loc views.hydro:361
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s1, [@t1]
@@ -4262,10 +4215,10 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s5, s1
-				b.lt .L128
+				b.lt .L122
 			elseif_arch x86
 				ucomiss xmm5, xmm1
-				jb .L128
+				jb .L122
 			end
 			addr_stack @t1, frame.l5
 			if_arch aarch64
@@ -4275,12 +4228,12 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s5, s1
-				b.lt .L128
+				b.lt .L122
 			elseif_arch x86
 				ucomiss xmm5, xmm1
-				jb .L128
+				jb .L122
 			end
-			// @loc views.hydro:363
+			// @loc views.hydro:362
 			if_arch aarch64
 				fmov s1, wzr
 			elseif_arch x86
@@ -4288,19 +4241,19 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s2, s1
-				b.pl .L129
+				b.pl .L123
 			elseif_arch x86
 				ucomiss xmm1, xmm2
-				jbe .L129
+				jbe .L123
 			end
 			r0 = 1
-			goto .L120
-			.L129:
-			// @loc views.hydro:364
+			goto .L114
+			.L123:
+			// @loc views.hydro:363
 			r0 = 0
-			goto .L120
-			.L128:
-			// @loc views.hydro:366
+			goto .L114
+			.L122:
+			// @loc views.hydro:365
 			addr_stack @t1, frame.l4
 			if_arch aarch64
 				ldr s0, [@t1]
@@ -4315,12 +4268,12 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s0, s1
-				b.lt .L130
+				b.lt .L124
 			elseif_arch x86
 				ucomiss xmm0, xmm1
-				jb .L130
+				jb .L124
 			end
-			// @loc views.hydro:367
+			// @loc views.hydro:366
 			if_arch aarch64
 				fmov s1, wzr
 			elseif_arch x86
@@ -4328,19 +4281,19 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s3, s1
-				b.pl .L131
+				b.pl .L125
 			elseif_arch x86
 				ucomiss xmm1, xmm3
-				jbe .L131
+				jbe .L125
 			end
 			r0 = 3
-			goto .L120
-			.L131:
-			// @loc views.hydro:368
+			goto .L114
+			.L125:
+			// @loc views.hydro:367
 			r0 = 2
-			goto .L120
-			.L130:
-			// @loc views.hydro:370
+			goto .L114
+			.L124:
+			// @loc views.hydro:369
 			if_arch aarch64
 				fmov s1, wzr
 			elseif_arch x86
@@ -4348,47 +4301,49 @@ cube_dir_face:
 			end
 			if_arch aarch64
 				fcmp s4, s1
-				b.pl .L132
+				b.pl .L126
 			elseif_arch x86
 				ucomiss xmm1, xmm4
-				jbe .L132
+				jbe .L126
 			end
 			r0 = 5
-			goto .L120
-			.L132:
-			// @loc views.hydro:371
+			goto .L114
+			.L126:
+			// @loc views.hydro:370
 			r0 = 4
-			.L120:
+			.L114:
 		end
 		ret
 	end
 
-// @hydro-local write_view_table dev const*bt.Device views.hydro 374 1 3 0 8 7
-// @hydro-local write_view_table dst_buf const*bt.Buffer views.hydro 374 1 2 0 8 7
-// @hydro-local write_view_table bindings const*bt.ViewBinding views.hydro 374 0 0 24 8 3
-// @hydro-local write_view_table count u32 views.hydro 374 0 0 32 4 3
-// @hydro-local write_view_table stride u64 views.hydro 378 0 0 40 8 2
-// @hydro-local write_view_table total u64 views.hydro 380 1 0 0 8 6
-// @hydro-local write_view_table dst_st i32 views.hydro 384 1 0 0 4 6
-// @hydro-local write_view_table i u32 views.hydro 388 1 1 0 4 6
-// @hydro-local write_view_table entry const*bt.ViewBinding views.hydro 390 0 0 48 8 2
-// @hydro-local write_view_table view const*bt.TextureView views.hydro 392 1 0 0 8 6
-// @hydro-local write_view_table status i32 views.hydro 393 1 4 0 4 6
-// @hydro-local write_view_table entry const*bt.ViewBinding views.hydro 408 1 4 0 8 6
-// @hydro-local write_view_table view const*bt.TextureView views.hydro 409 1 0 0 8 6
-// @hydro-local write_view_table filter u32 views.hydro 410 0 0 56 4 2
-// @hydro-local write_view_table wrap u32 views.hydro 411 0 0 64 4 2
-// @hydro-local write_view_table status i32 views.hydro 413 1 4 0 4 6
-// @hydro-local write_view_table tex_mips u32 views.hydro 416 1 4 0 4 6
-// @hydro-local write_view_table first_mip u32 views.hydro 417 0 0 72 4 2
-// @hydro-local write_view_table tex_w u32 views.hydro 418 0 0 80 4 2
-// @hydro-local write_view_table tex_h u32 views.hydro 419 0 0 88 4 2
-// @hydro-local write_view_table tmp_tex bt.Texture views.hydro 427 0 0 96 48 2
-// @hydro-local write_view_table tb bt.TexBinding views.hydro 438 0 0 144 24 2
-// @hydro-local write_view_table off u64 views.hydro 445 1 0 0 8 6
-// @hydro-local write_view_table slot_buf bt.Buffer views.hydro 446 0 0 168 48 2
-// @hydro-local write_view_table status i32 views.hydro 455 1 0 0 4 6
-// @loc views.hydro:374
+// @hydro-local write_view_table dev const*bt.Device views.hydro 373 0 0 24 8 3
+// @hydro-local write_view_table dst_buf const*bt.Buffer views.hydro 373 1 2 0 8 7
+// @hydro-local write_view_table bindings const*bt.ViewBinding views.hydro 373 0 0 32 8 3
+// @hydro-local write_view_table count u32 views.hydro 373 0 0 40 4 3
+// @hydro-local write_view_table prof hw.SiliconProfile views.hydro 377 0 0 88 176 2
+// @hydro-local write_view_table profile_status i32 views.hydro 378 1 0 0 4 6
+// @hydro-local write_view_table stride u64 views.hydro 380 0 0 48 8 2
+// @hydro-local write_view_table total u64 views.hydro 382 1 0 0 8 6
+// @hydro-local write_view_table dst_st i32 views.hydro 386 1 0 0 4 6
+// @hydro-local write_view_table i u32 views.hydro 390 1 1 0 4 6
+// @hydro-local write_view_table entry const*bt.ViewBinding views.hydro 392 1 4 0 8 6
+// @hydro-local write_view_table view const*bt.TextureView views.hydro 394 1 0 0 8 6
+// @hydro-local write_view_table status i32 views.hydro 395 1 3 0 4 6
+// @hydro-local write_view_table entry const*bt.ViewBinding views.hydro 410 1 3 0 8 6
+// @hydro-local write_view_table view const*bt.TextureView views.hydro 411 1 0 0 8 6
+// @hydro-local write_view_table filter u32 views.hydro 412 0 0 56 4 2
+// @hydro-local write_view_table wrap u32 views.hydro 413 0 0 64 4 2
+// @hydro-local write_view_table status i32 views.hydro 415 1 3 0 4 6
+// @hydro-local write_view_table tex_mips u32 views.hydro 418 1 3 0 4 6
+// @hydro-local write_view_table first_mip u32 views.hydro 419 1 4 0 4 6
+// @hydro-local write_view_table tex_w u32 views.hydro 420 0 0 72 4 2
+// @hydro-local write_view_table tex_h u32 views.hydro 421 0 0 80 4 2
+// @hydro-local write_view_table tmp_tex bt.Texture views.hydro 429 0 0 264 48 2
+// @hydro-local write_view_table tb bt.TexBinding views.hydro 440 0 0 312 24 2
+// @hydro-local write_view_table off u64 views.hydro 447 1 0 0 8 6
+// @hydro-local write_view_table slot_buf bt.Buffer views.hydro 448 0 0 336 48 2
+// @hydro-local write_view_table status i32 views.hydro 457 1 0 0 4 6
+// @loc views.hydro:373
 align 4
 write_view_table:
 	do
@@ -4396,57 +4351,71 @@ write_view_table:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l8: u64, l13: u64, l14: u64, l17: u64, l18: u64, l19: u64, l20: u8[48], l21: u8[24], l23: u8[48]), align 16
-			r_s3 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l2: u64, l3: u64, l6: u64, l15: u64, l16: u64, l20: u64, l21: u64, l4: u8[176], l22: u8[48], l23: u8[24], l25: u8[48]), align 16
+			mem64[stack + frame.l0] = a0
 			r_s2 := a1
 			mem64[stack + frame.l2] = a2
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc views.hydro:375
-			if r_s3 == 0 then
-				goto .L135
+			// @loc views.hydro:374
+			t0 = mem64[stack + frame.l0]
+			if t0 == 0 then
+				goto .L129
 			end
 			if r_s2 ~= 0 then
-				goto .L134
+				goto .L128
 			end
-			.L135:
+			.L129:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L133
-			.L134:
-			// @loc views.hydro:376
+			goto .L127
+			.L128:
+			// @loc views.hydro:375
 			t0 = mem64[stack + frame.l3]
 			if t0 == 0 then
 				r0 = 0
-				goto .L133
+				goto .L127
 			end
-			// @loc views.hydro:377
+			// @loc views.hydro:376
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L137
+				goto .L131
 			end
 			t0 = mem64[r_s2 + 8]
 			if t0 ~= 0 then
-				goto .L136
+				goto .L130
 			end
-			.L137:
+			.L131:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L133
-			.L136:
+			goto .L127
+			.L130:
+			// @loc views.hydro:377
 			// @loc views.hydro:378
-			a0 := r_s3
-			invoke textures.binding_stride
+			a0 = mem64[stack + frame.l0]
+			addr_stack @t0, frame.l4
+			a1 := t0
+			invoke profiles.fill_profile_device
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			t0 = sext32(t0)
+			r_s0 := t0
 			// @loc views.hydro:379
+			if r_s0 ~= 0 then
+				r0 := r_s0
+				goto .L127
+			end
+			// @loc views.hydro:380
+			addr_stack @t0, frame.l4
+			t0 = mem32[t0 + 48]
+			mem64[stack + frame.l6] = t0
+			// @loc views.hydro:381
 			if t0 == 0 then
-				goto .L139
+				goto .L133
 			end
 			t0 = mem64[stack + frame.l3]
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			t1 = mem64[stack + frame.l4]
+			t1 = mem64[stack + frame.l6]
 			if t1 == 0 then
 				t0 = 0
 			else
@@ -4462,26 +4431,26 @@ write_view_table:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u t1 then
-				goto .L138
+				goto .L132
 			end
-			.L139:
+			.L133:
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L133
-			.L138:
-			// @loc views.hydro:380
+			goto .L127
+			.L132:
+			// @loc views.hydro:382
 			t0 = mem64[stack + frame.l3]
-			t1 = mem64[stack + frame.l4]
+			t1 = mem64[stack + frame.l6]
 			t0 *= t1
 			r_s0 := t0
-			// @loc views.hydro:381
+			// @loc views.hydro:383
 			t0 = mem64[r_s2 + 16]
 			if r_s0 >u t0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L133
+				goto .L127
 			end
-			// @loc views.hydro:382
+			// @loc views.hydro:384
 			t0 = mem64[r_s2 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4494,15 +4463,15 @@ write_view_table:
 			if t0 >u t1 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L133
+				goto .L127
 			end
-			// @loc views.hydro:383
+			// @loc views.hydro:385
 			t0 := r_s2
 			t0 += 32
 			t0 = mem32[t0 + 4]
 			if t0 ~= 0 then
-				// @loc views.hydro:384
-				t0 := r_s3
+				// @loc views.hydro:386
+				t0 = mem64[stack + frame.l0]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
 				t0 += 32
@@ -4523,40 +4492,39 @@ write_view_table:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc views.hydro:385
+				// @loc views.hydro:387
 				if r_s0 ~= 0 then
 					r0 := r_s0
-					goto .L133
+					goto .L127
 				end
 			end
-			// @loc views.hydro:388
+			// @loc views.hydro:390
 			r_s1 = 0
-			// @loc views.hydro:389
-			.L140:
+			// @loc views.hydro:391
+			.L134:
 			t0 = mem64[stack + frame.l3]
 			if r_s1 >=u t0 then
-				goto .L141
+				goto .L135
 			end
-			// @loc views.hydro:390
+			// @loc views.hydro:392
 			t0 := r_s1
 			t1 = 24
 			t0 *= t1
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
-			mem64[stack + frame.l8] = t0
-			// @loc views.hydro:391
-			t0 = mem64[t0]
+			r_s4 := t0
+			// @loc views.hydro:393
+			t0 = mem64[r_s4]
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L133
+				goto .L127
 			end
-			// @loc views.hydro:392
-			t0 = mem64[stack + frame.l8]
-			t0 = mem64[t0]
+			// @loc views.hydro:394
+			t0 = mem64[r_s4]
 			r_s0 := t0
-			// @loc views.hydro:393
-			t0 := r_s3
+			// @loc views.hydro:395
+			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 += 16
@@ -4576,31 +4544,31 @@ write_view_table:
 			invoke textures.check_owner_handle
 			t0 := r0
 			t0 = sext32(t0)
-			r_s4 := t0
-			// @loc views.hydro:394
-			if r_s4 ~= 0 then
-				r0 := r_s4
-				goto .L133
+			r_s3 := t0
+			// @loc views.hydro:396
+			if r_s3 ~= 0 then
+				r0 := r_s3
+				goto .L127
 			end
-			// @loc views.hydro:395
+			// @loc views.hydro:397
 			t0 = mem32[r_s0 + 24]
 			if t0 == 0 then
-				goto .L143
+				goto .L137
 			end
 			t0 = mem32[r_s0 + 28]
 			if t0 == 0 then
-				goto .L143
+				goto .L137
 			end
 			t0 = mem32[r_s0 + 56]
 			if t0 ~= 0 then
-				goto .L142
+				goto .L136
 			end
-			.L143:
+			.L137:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L133
-			.L142:
-			// @loc views.hydro:396
+			goto .L127
+			.L136:
+			// @loc views.hydro:398
 			t0 = mem32[r_s0 + 40]
 			a0 := t0
 			invoke resources.format_info
@@ -4608,38 +4576,43 @@ write_view_table:
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L133
+				goto .L127
 			end
-			// @loc views.hydro:397
+			// @loc views.hydro:399
 			t0 = mem64[r_s0]
 			if t0 ~= 0 then
-				goto .L144
+				goto .L138
 			end
 			t0 = mem64[r_s0 + 8]
 			if t0 ~= 0 then
-				goto .L144
+				goto .L138
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L133
-			.L144:
-			// @loc views.hydro:398
-			t0 = mem32[r_s3 + 40]
-			if t0 ~= 2 then
-				goto .L145
+			goto .L127
+			.L138:
+			// @loc views.hydro:400
+			addr_stack @t0, frame.l4
+			t0 = mem32[t0 + 108]
+			t0:32 &= 1
+			if t0 == 0 then
+				goto .L139
 			end
 			t0 = mem64[r_s0]
 			if t0 ~= 0 then
-				goto .L145
+				goto .L139
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L133
-			.L145:
-			// @loc views.hydro:399
-			t0 = mem32[r_s3 + 40]
-			if t0 ~= 7 then
-				goto .L146
+			goto .L127
+			.L139:
+			// @loc views.hydro:401
+			addr_stack @t0, frame.l4
+			t0 = mem32[t0 + 108]
+			t1 = 16
+			t0:32 &= t1:32
+			if t0 == 0 then
+				goto .L140
 			end
 			t0 = mem32[r_s0 + 40]
 			a0 := t0
@@ -4647,109 +4620,106 @@ write_view_table:
 			t0 := r0
 			t0 = sext32(t0)
 			if t0 >=s 0 then
-				goto .L146
+				goto .L140
 			end
 			movi @t0, 18446744073709551607
 			r0 := t0
-			goto .L133
-			.L146:
-			// @loc views.hydro:400
-			t0 = mem64[stack + frame.l8]
-			t0 = mem64[t0 + 8]
+			goto .L127
+			.L140:
+			// @loc views.hydro:402
+			t0 = mem64[r_s4 + 8]
 			if t0 ~= 0 then
-				// @loc views.hydro:401
-				t0 = mem64[stack + frame.l8]
-				t0 = mem64[t0 + 8]
+				// @loc views.hydro:403
+				t0 = mem64[r_s4 + 8]
 				a0 := t0
 				a1 = 0
 				invoke _sampler
 				t0 := r0
 				t0 = sext32(t0)
-				r_s4 := t0
-				// @loc views.hydro:402
-				if r_s4 ~= 0 then
-					r0 := r_s4
-					goto .L133
+				r_s3 := t0
+				// @loc views.hydro:404
+				if r_s3 ~= 0 then
+					r0 := r_s3
+					goto .L127
 				end
 			end
-			// @loc views.hydro:404
+			// @loc views.hydro:406
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			goto .L140
-			.L141:
-			// @loc views.hydro:406
+			goto .L134
+			.L135:
+			// @loc views.hydro:408
 			r_s1 = 0
-			// @loc views.hydro:407
-			.L147:
+			// @loc views.hydro:409
+			.L141:
 			t0 = mem64[stack + frame.l3]
 			if r_s1 >=u t0 then
-				goto .L148
+				goto .L142
 			end
-			// @loc views.hydro:408
+			// @loc views.hydro:410
 			t0 := r_s1
 			t1 = 24
 			t0 *= t1
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
-			r_s4 := t0
-			// @loc views.hydro:409
-			t0 = mem64[r_s4]
-			r_s0 := t0
-			// @loc views.hydro:410
-			t0 = 1
-			mem32[stack + frame.l13] = t0
+			r_s3 := t0
 			// @loc views.hydro:411
-			t0 = 1
-			mem32[stack + frame.l14] = t0
+			t0 = mem64[r_s3]
+			r_s0 := t0
 			// @loc views.hydro:412
-			t0 = mem64[r_s4 + 8]
+			t0 = 1
+			mem32[stack + frame.l15] = t0
+			// @loc views.hydro:413
+			t0 = 1
+			mem32[stack + frame.l16] = t0
+			// @loc views.hydro:414
+			t0 = mem64[r_s3 + 8]
 			if t0 ~= 0 then
-				// @loc views.hydro:413
-				t0 = mem64[r_s4 + 8]
+				// @loc views.hydro:415
+				t0 = mem64[r_s3 + 8]
 				a0 := t0
-				addr_stack @t0, frame.l13
+				addr_stack @t0, frame.l15
 				a1 := t0
-				addr_stack @t0, frame.l14
+				addr_stack @t0, frame.l16
 				a2 := t0
 				invoke encode_sampler
 				t0 := r0
 				t0 = sext32(t0)
-				r_s4 := t0
-				// @loc views.hydro:414
-				if r_s4 ~= 0 then
-					r0 := r_s4
-					goto .L133
+				r_s3 := t0
+				// @loc views.hydro:416
+				if r_s3 ~= 0 then
+					r0 := r_s3
+					goto .L127
 				end
 			end
-			// @loc views.hydro:416
-			t0 = mem32[r_s0 + 56]
-			r_s4 := t0
-			// @loc views.hydro:417
-			t0 = 0
-			mem64[stack + frame.l17] = t0
 			// @loc views.hydro:418
-			t0 = mem32[r_s0 + 24]
-			mem64[stack + frame.l18] = t0
+			t0 = mem32[r_s0 + 56]
+			r_s3 := t0
 			// @loc views.hydro:419
-			t0 = mem32[r_s0 + 28]
-			mem64[stack + frame.l19] = t0
+			r_s4 = 0
 			// @loc views.hydro:420
+			t0 = mem32[r_s0 + 24]
+			mem64[stack + frame.l20] = t0
+			// @loc views.hydro:421
+			t0 = mem32[r_s0 + 28]
+			mem64[stack + frame.l21] = t0
+			// @loc views.hydro:422
 			t0 = mem32[r_s0 + 36]
 			if t0 ~= 0 then
-				goto .L149
+				goto .L143
 			end
 			t0 = mem32[r_s0 + 76]
 			if t0 <=u 1 then
-				goto .L149
+				goto .L143
 			end
-			// @loc views.hydro:422
-			t0 = mem32[r_s0 + 76]
-			r_s4 := t0
-			// @loc views.hydro:423
-			t0 = mem32[r_s0 + 52]
-			mem64[stack + frame.l17] = t0
 			// @loc views.hydro:424
+			t0 = mem32[r_s0 + 76]
+			r_s3 := t0
+			// @loc views.hydro:425
+			t0 = mem32[r_s0 + 52]
+			r_s4 := t0
+			// @loc views.hydro:426
 			t0 = mem32[r_s0 + 24]
 			t1 = mem32[r_s0 + 52]
 			if_arch x86
@@ -4758,8 +4728,8 @@ write_view_table:
 			elseif_arch aarch64
 				lslv @t0:32, @t0:32, @t1:32
 			end
-			mem64[stack + frame.l18] = t0
-			// @loc views.hydro:425
+			mem64[stack + frame.l20] = t0
+			// @loc views.hydro:427
 			t0 = mem32[r_s0 + 28]
 			t1 = mem32[r_s0 + 52]
 			if_arch x86
@@ -4768,10 +4738,10 @@ write_view_table:
 			elseif_arch aarch64
 				lslv @t0:32, @t0:32, @t1:32
 			end
-			mem64[stack + frame.l19] = t0
-			.L149:
-			// @loc views.hydro:427
-			addr_stack @t0, frame.l20
+			mem64[stack + frame.l21] = t0
+			.L143:
+			// @loc views.hydro:429
+			addr_stack @t0, frame.l22
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0]
 			t1 = mem64[stack + frame.e0]
@@ -4786,11 +4756,11 @@ write_view_table:
 			t1 += 16
 			a0 = mem64[t0]
 			mem64[t1] = a0
-			t0 = mem64[stack + frame.l18]
+			t0 = mem64[stack + frame.l20]
 			t1 = mem64[stack + frame.e0]
 			t1 += 24
 			mem32[t1] = t0
-			t0 = mem64[stack + frame.l19]
+			t0 = mem64[stack + frame.l21]
 			t1 = mem64[stack + frame.e0]
 			t1 += 28
 			mem32[t1] = t0
@@ -4806,25 +4776,25 @@ write_view_table:
 			t1 = mem64[stack + frame.e0]
 			t1 += 40
 			mem32[t1] = t0
-			t0 := r_s4
+			t0 := r_s3
 			t1 = mem64[stack + frame.e0]
 			t1 += 44
 			mem32[t1] = t0
-			// @loc views.hydro:438
-			addr_stack @t0, frame.l21
+			// @loc views.hydro:440
+			addr_stack @t0, frame.l23
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l20
+			addr_stack @t0, frame.l22
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			t0 = mem32[stack + frame.l13]
+			t0 = mem32[stack + frame.l15]
 			t1 = mem64[stack + frame.e0]
 			t1 += 8
 			mem32[t1] = t0
-			t0 = mem32[stack + frame.l14]
+			t0 = mem32[stack + frame.l16]
 			t1 = mem64[stack + frame.e0]
 			t1 += 12
 			mem32[t1] = t0
-			t0 = mem64[stack + frame.l17]
+			t0 := r_s4
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem32[t1] = t0
@@ -4832,13 +4802,13 @@ write_view_table:
 			t1 = mem64[stack + frame.e0]
 			t1 += 20
 			mem32[t1] = t0
-			// @loc views.hydro:445
+			// @loc views.hydro:447
 			t0 := r_s1
-			t1 = mem64[stack + frame.l4]
+			t1 = mem64[stack + frame.l6]
 			t0 *= t1
 			r_s0 := t0
-			// @loc views.hydro:446
-			addr_stack @t0, frame.l23
+			// @loc views.hydro:448
+			addr_stack @t0, frame.l25
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -4852,11 +4822,11 @@ write_view_table:
 			mem64[stack + frame.e1] = t0
 			if t0 == 0 then
 				t0 = 0
-				goto .L150
+				goto .L144
 			end
 			t0 = mem64[stack + frame.e1]
 			t0 += r_s0
-			.L150:
+			.L144:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			t0 = mem64[r_s2 + 8]
@@ -4884,25 +4854,25 @@ write_view_table:
 			t1 = mem64[stack + frame.e0]
 			t1 += 40
 			mem32[t1] = t0
-			// @loc views.hydro:455
-			a0 := r_s3
-			addr_stack @t0, frame.l23
+			// @loc views.hydro:457
+			a0 = mem64[stack + frame.l0]
+			addr_stack @t0, frame.l25
 			a1 := t0
-			addr_stack @t0, frame.l21
+			addr_stack @t0, frame.l23
 			a2 := t0
 			a3 = 1
 			invoke textures.write_tex_table
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc views.hydro:456
+			// @loc views.hydro:458
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L133
+				goto .L127
 			end
-			// @loc views.hydro:457
-			a0 := r_s3
-			addr_stack @t0, frame.l23
+			// @loc views.hydro:459
+			a0 = mem64[stack + frame.l0]
+			addr_stack @t0, frame.l25
 			a1 := t0
 			t0 = mem64[stack + frame.l3]
 			t0:32 -= r_s1:32
@@ -4911,20 +4881,20 @@ write_view_table:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc views.hydro:458
+			// @loc views.hydro:460
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L133
+				goto .L127
 			end
-			// @loc views.hydro:459
+			// @loc views.hydro:461
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			goto .L147
-			.L148:
-			// @loc views.hydro:461
+			goto .L141
+			.L142:
+			// @loc views.hydro:463
 			r0 = 0
-			.L133:
+			.L127:
 		end
 		ret
 	end
@@ -4933,9 +4903,21 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
+// @hydro-input kind=asm path=std/bifrost/drivers/adreno/a7xx.asm ver=1.0.0 blake3=49293a628b74234f28ad241bcb5687f1872b20342d1330c5f87024343347a0a1
+// @hydro-input kind=asm path=std/bifrost/drivers/amd/rdna2.asm ver=1.0.0 blake3=2307a40307de2c095e413a49591fc81bcc891abb8238d360bbc02f1c50efd016
+// @hydro-input kind=asm path=std/bifrost/drivers/amd/rdna3.asm ver=1.0.0 blake3=d98dbc786cbb3f2485f9605b4f1b62fa662c2ed38fe7f3fdee9e2bb0fe0095e7
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=e5c3fb9e7c656c8bea5cb9892d8ab2ef7511a49028a58fb090d2295d98f06506
-// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=db70746bf560c3f2c0854e3d93c8b9dc365b6d6239d91e8cac478afde94da4d7
+// @hydro-input kind=asm path=std/bifrost/drivers/apple/agx.asm ver=1.0.0 blake3=97ec55d88db371f22556e0cf3a8423f6fb35e98641c08ff8d33afe02378e5e84
+// @hydro-input kind=asm path=std/bifrost/drivers/cpu/x64.asm ver=1.0.0 blake3=18b4d7c65f0a5c310f4f94ed5a6a64a1132c2841a2022e76eddeadb356c4a955
+// @hydro-input kind=asm path=std/bifrost/drivers/intel/xe.asm ver=1.0.0 blake3=775dbb635303019e270396c231debea5c7043f119a4967c4c869e86a6f383ca0
+// @hydro-input kind=asm path=std/bifrost/drivers/mali/valhall.asm ver=1.0.0 blake3=53ddfb940cdc8eabfc5c95c0ccfc9df3a7026dac79b64ed27ad5951bd48f264f
+// @hydro-input kind=asm path=std/bifrost/drivers/nvidia/ampere.asm ver=1.0.0 blake3=02412ce098611a08e66fc30bec0fd4da0141874933297ca3c5f16f6145ef9a49
+// @hydro-input kind=asm path=std/bifrost/drivers/profiles.asm ver=1.0.0 blake3=bfca80fabcc8d83ec117eb2226f76660827353c4796f5531c067751c388afb8f
+// @hydro-input kind=asm path=std/bifrost/drivers/silicon.asm ver=1.0.0 blake3=b80ad3cfa863909be0f9cfb208f20edd9c33688817d846d0634e84206e6747dd
+// @hydro-input kind=asm path=std/bifrost/drivers/sim/model.asm ver=1.0.0 blake3=a74c72037dd753d46cb9ea6f48a8e5639cd3e3a291f3d926dab7b94363c063e9
+// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=34f9583eeaff7ed6f7ff93fee5f46150d2095dc06d31891cce561ef80a096340
+// @hydro-input kind=asm path=std/bifrost/drivers/videocore/v3d.asm ver=1.0.0 blake3=38ac29bf020681e1f8e7a3266a5c8e32ea2b7872452ff13e3f055d0a39d86368
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=00ef5c2b2a0ea5ac675bccc706d8bee27653eef39b2e64322aff6d877baeb8a1
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=a1193b18ebedbd2411d1a7903f943f0e4c0a5030e5636724edbad3d931828df8
-// @hydro-input kind=hydro path=std/bifrost/views.hydro ver=1.0.0 blake3=86c713c288a42c72d3f8170fb782d4cdc9fc1cce7e31d3f1d1d7fee6526e691e
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9fec10868aae6020c6b3a6718b555c5b653faf401a9e9a28058103f05d64a18e
+// @hydro-input kind=hydro path=std/bifrost/views.hydro ver=1.0.0 blake3=8c40fd7fb166a949e0f08caf514832fd0dff8a90bc001a49f48cba7b4b4426ed
 // @hydro-provenance-end

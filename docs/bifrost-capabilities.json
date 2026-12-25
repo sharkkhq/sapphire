@@ -344,8 +344,8 @@
     "driver_ops": {
       "struct": "bt.DriverOps",
       "source": "std/bifrost/types.asm",
-      "slots": 34,
-      "bytes": 272,
+      "slots": 36,
+      "bytes": 288,
       "added": [
         {"slot": 32, "offset": 256, "name": "set_dynamic_state", "signature": "set_dynamic_state(cmd: *bt.Cmd, state: *const bt.DynamicState): i32", "core": "std/bifrost/core.asm:set_dynamic_state", "implemented_by": ["AMD", "CPU", "SIM"], "note": "Snapshots the caller's DynamicState into the command or device state and invalidates only the cached binding, so clears are never replayed. ADRENO, INTEL, NVIDIA and METAL leave the slot zero and Core returns ERR_UNSUPPORTED."},
         {"slot": 33, "offset": 264, "name": "resolve_msaa", "signature": "resolve_msaa(cmd: *bt.Cmd, desc: *const bt.ResolveDesc): i32", "core": "std/bifrost/core.asm:resolve_msaa", "implemented_by": ["AMD", "CPU", "SIM"], "note": "CPU resolves sample-major samples natively, SIM models the transfer, and AMD validates the request then returns ERR_UNSUPPORTED because it advertises no MSAA. The other four families leave the slot zero."}
@@ -460,7 +460,7 @@
         "summary": "GCAP_MULTIVIEW is clear and max_viewports is 1 for every backend, so multiview and multiple viewports/scissors are unadvertised; PassEx.viewport_count and PassEx.scissor_count are accepted by CPU and SIM, yet no validator reads Limits.max_viewports.",
         "evidence": ["std/bifrost/caps.hydro", "std/bifrost/gfx_state.hydro", "std/bifrost/drivers/cpu.asm"],
         "retires_when": "backend limits advertise counted viewports and a validator enforces max_viewports and view_mask",
-        "still_present": {"file": "std/bifrost/caps.hydro", "scope": "if kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then", "tokens": ["out.max_viewports = 1"]}
+        "still_present": {"file": "std/bifrost/caps.hydro", "scope": "if (flags & bt.CAP_GFX) ~= 0 then", "tokens": ["out.max_viewports = prof.max_viewports"]}
       }
     ]
   },

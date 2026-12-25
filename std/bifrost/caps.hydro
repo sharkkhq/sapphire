@@ -1,6 +1,8 @@
 module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
+import "std/bifrost/drivers/silicon.asm" as hw
+import "std/bifrost/drivers/profiles.asm" as profiles
 import "std/bifrost/resources.asm" as resources
 import "std/bifrost/drivers/textures.asm" as textures
 import "std/bifrost/drivers/amd_layout.asm" as amd_layout
@@ -18,22 +20,9 @@ function _default(value: u32, fallback: u32): u32
 	return value
 end
 
-function _mode(kind: u32): u32
-	if kind == bt.BACKEND_CPU then return bt.EXEC_HOST_EMULATION end
-	if kind == bt.BACKEND_SIM then return bt.EXEC_MODEL end
-	if kind >= bt.BACKEND_AMD and kind <= bt.BACKEND_METAL then return bt.EXEC_NATIVE end
-	return bt.EXEC_UNKNOWN
-end
-
 function _queue_count(flags: u32): u32
 	if (flags & bt.CAP_GFX) ~= 0 and (flags & ASYNC_COMPUTE) ~= 0 then return 2 end
 	return 1
-end
-
-function _canonical_pitch(kind: u32): u32
-	if kind == bt.BACKEND_ADRENO then return 64 end
-	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_INTEL then return 256 end
-	return 16
 end
 
 function _mip_count(width: u32, height: u32): u32
@@ -41,13 +30,19 @@ function _mip_count(width: u32, height: u32): u32
 end
 
 export function limits(caps: *const bt.Caps, out: *bt.Limits): i32
+	local prof: hw.SiliconProfile
+	return _limits(caps, out, &prof)
+end
+
+function _limits(caps: *const bt.Caps, out: *bt.Limits, prof: *hw.SiliconProfile): i32
 	if out == nil then return bt.ERR_INVALID end
 	out.* = { ..0 }
 	if caps == nil then return bt.ERR_INVALID end
-	local kind = caps.kind
-	if kind == bt.BACKEND_AUTO then return bt.ERR_UNSUPPORTED end
+	if caps.kind == bt.BACKEND_AUTO then return bt.ERR_UNSUPPORTED end
+	local status = profiles.fill_profile_caps(caps, prof)
+	if status ~= bt.OK then return status end
 	local flags = caps.flags
-	out.exec_mode = _mode(kind)
+	out.exec_mode = prof.exec_mode
 	out.queue_family_count = _queue_count(flags)
 	out.mem_classes = bt.MEM_GPU | bt.MEM_UPLOAD | bt.MEM_READBACK | bt.MEM_SHADER | bt.MEM_CMD | bt.MEM_COHERENT
 	if (flags & DMABUF) ~= 0 then out.mem_classes = out.mem_classes | bt.MEM_EXPORT end
@@ -57,43 +52,34 @@ export function limits(caps: *const bt.Caps, out: *bt.Limits): i32
 		out.shader_stages = bt.STAGE_ALL
 		out.max_color_attachments = _default(caps.max_mrts, 4)
 		out.max_vertex_streams = 1
-		out.max_vertex_attribs = 16
+		if (prof.gfx_state_caps & bt.GCAP_MULTI_STREAM) ~= 0 then out.max_vertex_streams = 8 end
+		out.max_vertex_attribs = prof.max_vertex_attribs
 		out.max_vertex_stride = 2048
-		out.max_viewports = 1
-		out.color_sample_counts = 1
-		out.depth_sample_counts = 1
-		if kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then
-			out.max_vertex_streams = 8
-			out.max_viewports = 1
-			out.color_sample_counts = 1 | 2 | 4
-			out.depth_sample_counts = 1 | 2 | 4
-			out.gfx_caps = bt.GCAP_MULTI_STREAM | bt.GCAP_INST_DIVISOR | bt.GCAP_PRIM_RESTART | bt.GCAP_STENCIL | bt.GCAP_INDEP_BLEND | bt.GCAP_DEPTH_BOUNDS | bt.GCAP_DEPTH_CLAMP | bt.GCAP_MSAA_2X | bt.GCAP_MSAA_4X | bt.GCAP_MSAA_RESOLVE | bt.GCAP_ALPHA_TO_COV
-		elseif kind == bt.BACKEND_AMD then
-			out.max_vertex_streams = 1
-			out.max_viewports = 1
-			out.color_sample_counts = 1
-			out.depth_sample_counts = 1
-			out.gfx_caps = bt.GCAP_STENCIL | bt.GCAP_INDEP_BLEND
-		end
+		out.max_viewports = prof.max_viewports
+		out.color_sample_counts = prof.color_sample_counts
+		out.depth_sample_counts = prof.depth_sample_counts
+		out.gfx_caps = prof.gfx_state_caps
 		out.present_modes = (1 << bt.PRESENT_FIFO) | (1 << bt.PRESENT_MAILBOX) | (1 << bt.PRESENT_IMMEDIATE)
 		out.surface_mode_count = 3
-		if out.exec_mode == bt.EXEC_NATIVE or kind == bt.BACKEND_CPU then out.shader_ops = bt.SHADER_OP_DERIVATIVES end
+		if prof.exec_mode == bt.EXEC_NATIVE or (prof.wired_exec & hw.SIL_EXEC_DERIVATIVES) ~= 0 then out.shader_ops = bt.SHADER_OP_DERIVATIVES end
 	end
-	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then
+	local storage = (prof.wired_tex & hw.SIL_TEX_STORAGE_IMAGE) ~= 0
+	if storage or prof.exec_mode == bt.EXEC_MODEL then
 		out.storage_sample_counts = 1
 		out.max_storage_images = 16
 	end
-	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU then
+	if storage and prof.exec_mode ~= bt.EXEC_MODEL then
 		out.shader_ops = out.shader_ops | bt.SHADER_OP_IMAGE_STORE | bt.SHADER_OP_IMAGE_STORE_VEC4
 	end
-	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_METAL then
+	if (prof.wired_exec & hw.SIL_EXEC_ATOMICS_I32) ~= 0 then
 		out.shader_ops = out.shader_ops | bt.SHADER_OP_ATOMICS
 	end
-	if (flags & bt.CAP_WORKGROUP_SHARED) ~= 0 and kind == bt.BACKEND_AMD then
+	if (flags & bt.CAP_WORKGROUP_SHARED) ~= 0 and (prof.wired_exec & hw.SIL_EXEC_WORKGROUP_SHARED) ~= 0 then
 		out.shader_ops = out.shader_ops | bt.SHADER_OP_WORKGROUP_SHARED
-		out.max_wg_shared_bytes = 32768
+		out.max_wg_shared_bytes = prof.lds_bytes
+		if out.max_wg_shared_bytes > 32768 then out.max_wg_shared_bytes = 32768 end
 	end
-	if (flags & HDR16F) ~= 0 and (out.exec_mode == bt.EXEC_NATIVE or kind == bt.BACKEND_CPU) then
+	if (flags & HDR16F) ~= 0 and (prof.exec_mode == bt.EXEC_NATIVE or prof.exec_mode == bt.EXEC_HOST_EMULATION) then
 		out.shader_ops = out.shader_ops | bt.SHADER_OP_FP16
 	end
 	out.subgroup_min_width = _default(caps.wave_size, 1)
@@ -109,23 +95,15 @@ export function limits(caps: *const bt.Caps, out: *bt.Limits): i32
 	out.max_wg_y = out.max_wg_invocations
 	out.max_wg_z = out.max_wg_invocations
 	out.max_compute_bufs = 4
-	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then
-		out.max_compute_bufs = 8
-	end
+	if (prof.binding_caps & bt.BCAP_COMPUTE_TABLE) ~= 0 then out.max_compute_bufs = 8 end
 	out.max_sampled_textures = 16
 	out.max_push_bytes = _default(caps.max_push_bytes, 128)
-	out.tex_descriptor_bytes = 48
-	if kind == bt.BACKEND_ADRENO then out.tex_descriptor_bytes = 32 end
-	out.max_samplers = 16
+	out.tex_descriptor_bytes = prof.tex_table_stride
+	out.max_samplers = prof.max_samplers
 	out.max_bindings = out.max_compute_bufs + out.max_sampled_textures
-	if kind == bt.BACKEND_AMD or kind == bt.BACKEND_CPU or kind == bt.BACKEND_SIM then
-		out.binding_caps = bt.BCAP_FIXED_ARRAY | bt.BCAP_DYN_UNIFORM_IDX | bt.BCAP_PARTIAL_BIND | bt.BCAP_COMPUTE_TABLE
-	elseif kind == bt.BACKEND_METAL or kind == bt.BACKEND_ADRENO or kind == bt.BACKEND_INTEL or kind == bt.BACKEND_NVIDIA then
-		out.binding_caps = bt.BCAP_FIXED_ARRAY
-	end
-	local pitch = _canonical_pitch(kind)
+	out.binding_caps = prof.binding_caps
 	out.min_buf_align = _default(caps.min_buf_align, 16)
-	out.tex_pitch_align = _default(caps.tex_pitch_align, pitch)
+	out.tex_pitch_align = _default(caps.tex_pitch_align, prof.pitch_align)
 	out.shader_align = _default(caps.shader_align, 256)
 	if (flags & TIMESTAMPS) ~= 0 then
 		out.timestamp_bits = 64
@@ -154,7 +132,10 @@ export function query_queues(caps: *const bt.Caps, dst: *bt.QueueFamily, cap: u3
 	if (flags & bt.CAP_DEVICE_GRID) ~= 0 then base_flags = base_flags | bt.QFLAG_DEVICE_GRID end
 	local compute_flags = base_flags
 	if (flags & bt.CAP_DISPATCH_INDIRECT) ~= 0 then compute_flags = compute_flags | bt.QFLAG_INDIRECT end
-	local family: bt.QueueFamily = { kind = bt.QUEUE_COMPUTE, count = 1, flags = compute_flags, exec_mode = _mode(caps.kind), timestamp_bits = ts_bits, ..0 }
+	local prof: hw.SiliconProfile
+	local status = profiles.fill_profile_caps(caps, &prof)
+	if status ~= bt.OK then return status end
+	local family: bt.QueueFamily = { kind = bt.QUEUE_COMPUTE, count = 1, flags = compute_flags, exec_mode = prof.exec_mode, timestamp_bits = ts_bits, ..0 }
 	if needed == 2 then dst[1] = family end
 	if (flags & bt.CAP_GFX) ~= 0 then
 		local gfx_flags = base_flags | bt.QFLAG_GFX | bt.QFLAG_PRESENT
@@ -201,9 +182,9 @@ function _overflow(diag: *bt.ValidationDiag, requested: u64, limit: u64): i32
 	return bt.ERR_OVERFLOW
 end
 
-function _check_limits(caps: *const bt.Caps, lim: *bt.Limits, diag: *bt.ValidationDiag): i32
+function _check_limits(caps: *const bt.Caps, lim: *bt.Limits, prof: *hw.SiliconProfile, diag: *bt.ValidationDiag): i32
 	if caps == nil then return _invalid(diag, bt.DIAG_CAPS, 0, 1) end
-	if limits(caps, lim) ~= bt.OK then return _unsupported(diag, bt.DIAG_CAPS, caps.kind as u64, bt.BACKEND_CUSTOM) end
+	if _limits(caps, lim, prof) ~= bt.OK then return _unsupported(diag, bt.DIAG_CAPS, caps.kind as u64, bt.BACKEND_CUSTOM) end
 	return bt.OK
 end
 
@@ -229,7 +210,8 @@ end
 export function validate_texture(caps: *const bt.Caps, req: *const bt.TexReq, out_req: *bt.MemReq, out_diag: *bt.ValidationDiag): i32
 	if out_req ~= nil then out_req.* = { ..0 } end
 	local lim: bt.Limits
-	local status = _check_limits(caps, &lim, out_diag)
+	local prof: hw.SiliconProfile
+	local status = _check_limits(caps, &lim, &prof, out_diag)
 	if status ~= bt.OK then return status end
 	if req == nil then return _invalid(out_diag, bt.DIAG_FORMAT, 0, 1) end
 	local fmt = req.format
@@ -263,7 +245,7 @@ export function validate_texture(caps: *const bt.Caps, req: *const bt.TexReq, ou
 		if mips > 1 or info.srgb ~= 0 or (usage & bt.USAGE_MIP_WRITE) ~= 0 then return _unsupported(out_diag, bt.DIAG_USAGE, usage as u64, (supported ^ bt.USAGE_STORAGE) as u64) end
 		if req.tiling == bt.TEX_TILING_OPTIMAL then return _unsupported(out_diag, bt.DIAG_TILING, req.tiling as u64, bt.TEX_TILING_LINEAR) end
 	end
-	if (usage & bt.USAGE_MIP_WRITE) ~= 0 and req.tiling == bt.TEX_TILING_LINEAR and mips > 1 and caps.kind == bt.BACKEND_AMD then
+	if (usage & bt.USAGE_MIP_WRITE) ~= 0 and req.tiling == bt.TEX_TILING_LINEAR and mips > 1 and (prof.profile_flags & hw.PROF_FLG_TILED_MULTI_MIP) ~= 0 then
 		return _unsupported(out_diag, bt.DIAG_TILING, req.tiling as u64, bt.TEX_TILING_OPTIMAL)
 	end
 	local view = req.view_format
@@ -282,20 +264,19 @@ export function validate_texture(caps: *const bt.Caps, req: *const bt.TexReq, ou
 	local bh = info.block_height as u64
 	local pitch = (((w as u64) + bw - 1) / bw) * (info.bytes_per_block as u64)
 	local rows = ((h as u64) + bh - 1) / bh
-	local tiled = caps.kind == bt.BACKEND_AMD and mips > 1 and req.tiling ~= bt.TEX_TILING_LINEAR
+	local tiled = (prof.profile_flags & hw.PROF_FLG_TILED_MULTI_MIP) ~= 0 and mips > 1 and req.tiling ~= bt.TEX_TILING_LINEAR
 	if tiled then
 		// Like amd_layout.mip_info, expose tight source rows for swizzled uploads.
 		result.align_bytes = 4096
 		result.tiling = bt.MIP_LAYOUT_AMD_SW4KB_S
 	else
-		local canonical = _canonical_pitch(caps.kind)
+		local canonical = prof.pitch_align
 		if lim.tex_pitch_align ~= canonical or not _power_of_two(lim.tex_pitch_align) then
 			return _invalid(out_diag, bt.DIAG_ALIGN, lim.tex_pitch_align as u64, canonical as u64)
 		end
 		result.align_bytes = lim.tex_pitch_align as u64
 		pitch = (pitch + result.align_bytes - 1) & (0 - result.align_bytes)
-		result.tiling = bt.MIP_LAYOUT_LINEAR
-		if caps.kind == bt.BACKEND_ADRENO then result.tiling = bt.MIP_LAYOUT_ADRENO_LIN end
+		result.tiling = prof.mip_layout
 	end
 	// Dimensions are at most 16384 and alignment is u32, so this product fits u64.
 	local slice = pitch * rows
@@ -318,7 +299,8 @@ end
 export function validate_buffer(caps: *const bt.Caps, desc: *const bt.BufferDesc, out_req: *bt.MemReq, out_diag: *bt.ValidationDiag): i32
 	if out_req ~= nil then out_req.* = { ..0 } end
 	local lim: bt.Limits
-	local status = _check_limits(caps, &lim, out_diag)
+	local prof: hw.SiliconProfile
+	local status = _check_limits(caps, &lim, &prof, out_diag)
 	if status ~= bt.OK then return status end
 	if desc == nil or desc.size == 0 then return _invalid(out_diag, bt.DIAG_SIZE, 0, 1) end
 	if desc.size > lim.max_buffer_bytes then return _unsupported(out_diag, bt.DIAG_SIZE, desc.size, lim.max_buffer_bytes) end

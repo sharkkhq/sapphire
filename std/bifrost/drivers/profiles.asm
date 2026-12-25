@@ -31,7 +31,7 @@ contract cb_silicon_profile
 	callback
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -40,7 +40,7 @@ contract cb_silicon_ops
 	callback
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -49,7 +49,7 @@ end
 contract fill_profile_kind
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 96
 	stack_net 0
 end
@@ -58,7 +58,7 @@ end
 contract fill_profile_caps
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -67,7 +67,7 @@ end
 contract fill_profile_device
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 256
 	stack_net 0
 end
@@ -76,7 +76,7 @@ end
 contract fill_silicon_ops
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -86,7 +86,7 @@ end
 contract probe_amd
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -94,7 +94,7 @@ end
 contract probe_cpu
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -102,7 +102,7 @@ end
 contract probe_sim
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -110,7 +110,7 @@ end
 contract probe_intel
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -118,7 +118,7 @@ end
 contract probe_nvidia
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -126,7 +126,7 @@ end
 contract probe_adreno
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -134,7 +134,7 @@ end
 contract probe_metal
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -142,7 +142,7 @@ end
 contract probe_mali
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end
@@ -150,7 +150,7 @@ end
 contract probe_videocore
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.volatile, abi.lr, flags
+	clobbers  abi.volatile_gp, abi.lr, flags
 	stack_max 192
 	stack_net 0
 end

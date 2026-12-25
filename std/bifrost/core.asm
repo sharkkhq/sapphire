@@ -7,6 +7,7 @@ module_version 1, 0, 0
 
 import "types.asm" as bt
 import "resources.asm" as res
+import "drivers/profiles.asm" as prof
 import "drivers/textures.asm" as textures
 import "bindings.asm" as bindings
 import "caps.asm" as caps_q
@@ -16,6 +17,9 @@ import "program_bindings.asm" as pbind
 import "gfx_state.asm" as gfx_st
 
 alias bind_programs = res.bind_programs
+alias silicon_profile = prof.fill_profile_device
+alias silicon_profile_caps = prof.fill_profile_caps
+alias silicon_ops = prof.fill_silicon_ops
 alias format_info = res.format_info
 alias format_usage = textures.format_usage
 alias limits = caps_q.limits
@@ -519,6 +523,7 @@ contract cb_ops_1
 
 				region text, align=16
 					emit_once res.text
+					emit_once prof.text
 					emit_once textures.text
 					emit_once bindings.text
 					emit_once caps_q.text

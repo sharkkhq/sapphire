@@ -2,6 +2,7 @@
 
 module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
+import "std/bifrost/drivers/profiles.asm" as profiles
 import "std/bifrost/resources.asm" as resources
 import "std/bifrost/drivers/textures.asm" as textures
 import "std/bifrost/drivers/amd_layout.asm" as amd_layout
@@ -25,21 +26,6 @@ else
 	end
 end
 if_arch x86
-	contract _mode
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _mode
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-if_arch x86
 	contract _queue_count
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -48,21 +34,6 @@ if_arch x86
 	end
 else
 	contract _queue_count
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
-if_arch x86
-	contract _canonical_pitch
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _canonical_pitch
 		inputs    abi.arg0
 		outputs   abi.ret0
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
@@ -85,36 +56,24 @@ else
 	end
 end
 // hydro: function limits(caps: *const bt.Caps, out: *bt.Limits): i32
-if_arch x86
-	contract limits
-		inputs    abi.arg0, abi.arg1
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract limits
-		inputs    abi.arg0, abi.arg1
-		outputs   abi.ret0
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
+contract limits
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract _limits
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 // hydro: function query_queues(caps: *const bt.Caps, dst: *bt.QueueFamily, cap: u32, out_count: *u32): i32
-if_arch x86
-	contract query_queues
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract query_queues
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
+contract query_queues
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 // hydro: function query_surface_modes(caps: *const bt.Caps, dst: *u32, cap: u32, out_count: *u32): i32
 if_arch x86
@@ -177,20 +136,11 @@ else
 		stack_net 0
 	end
 end
-if_arch x86
-	contract _check_limits
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _check_limits
-		inputs    abi.arg0, abi.arg1, abi.arg2
-		outputs   abi.ret0
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
+contract _check_limits
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 if_arch x86
 	contract _check_mem
@@ -245,25 +195,16 @@ contract validate_texture
 	stack_net 0
 end
 // hydro: function validate_buffer(caps: *const bt.Caps, desc: *const bt.BufferDesc, out_req: *bt.MemReq, out_diag: *bt.ValidationDiag): i32
-if_arch x86
-	contract validate_buffer
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract validate_buffer
-		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-		outputs   abi.ret0
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
+contract validate_buffer
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
 end
 region text
-// @hydro-local _default value u32 caps.hydro 16 2 0 0 4 7
-// @hydro-local _default fallback u32 caps.hydro 16 2 1 0 4 7
-// @loc caps.hydro:16
+// @hydro-local _default value u32 caps.hydro 18 2 0 0 4 7
+// @hydro-local _default fallback u32 caps.hydro 18 2 1 0 4 7
+// @loc caps.hydro:18
 align 4
 _default:
 	do
@@ -273,55 +214,19 @@ _default:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		r_s5:32 := a0:32
 		r_s6:32 := a1:32
-		// @loc caps.hydro:17
+		// @loc caps.hydro:19
 		if r_s5 == 0 then
 			r0 := r_s6
 			goto .L0
 		end
-		// @loc caps.hydro:18
+		// @loc caps.hydro:20
 		r0 := r_s5
 		.L0:
 		ret
 	end
 
-// @hydro-local _mode kind u32 caps.hydro 21 2 0 0 4 7
-// @loc caps.hydro:21
-align 4
-_mode:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		r_s5:32 := a0:32
-		// @loc caps.hydro:22
-		if r_s5 == 7 then
-			r0 = 2
-			goto .L1
-		end
-		// @loc caps.hydro:23
-		if r_s5 == 1 then
-			r0 = 3
-			goto .L1
-		end
-		// @loc caps.hydro:24
-		if r_s5 <u 2 then
-			goto .L2
-		end
-		if r_s5 >u 6 then
-			goto .L2
-		end
-		r0 = 1
-		goto .L1
-		.L2:
-		// @loc caps.hydro:25
-		r0 = 0
-		.L1:
-		ret
-	end
-
-// @hydro-local _queue_count flags u32 caps.hydro 28 2 0 0 4 7
-// @loc caps.hydro:28
+// @hydro-local _queue_count flags u32 caps.hydro 23 2 0 0 4 7
+// @loc caps.hydro:23
 align 4
 _queue_count:
 	do
@@ -330,63 +235,31 @@ _queue_count:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc caps.hydro:29
+		// @loc caps.hydro:24
 		t0 := r_s5
 		t1 = 512
 		t0:32 &= t1:32
 		if t0 == 0 then
-			goto .L4
+			goto .L2
 		end
 		t0 := r_s5
 		t1 = 8
 		t0:32 &= t1:32
 		if t0 == 0 then
-			goto .L4
+			goto .L2
 		end
 		r0 = 2
-		goto .L3
-		.L4:
-		// @loc caps.hydro:30
+		goto .L1
+		.L2:
+		// @loc caps.hydro:25
 		r0 = 1
-		.L3:
+		.L1:
 		ret
 	end
 
-// @hydro-local _canonical_pitch kind u32 caps.hydro 33 2 0 0 4 7
-// @loc caps.hydro:33
-align 4
-_canonical_pitch:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		r_s5:32 := a0:32
-		// @loc caps.hydro:34
-		if r_s5 == 5 then
-			r0 = 64
-			goto .L5
-		end
-		// @loc caps.hydro:35
-		if r_s5 == 2 then
-			goto .L7
-		end
-		if r_s5 ~= 3 then
-			goto .L6
-		end
-		.L7:
-		r0 = 256
-		goto .L5
-		.L6:
-		// @loc caps.hydro:36
-		r0 = 16
-		.L5:
-		ret
-	end
-
-// @hydro-local _mip_count width u32 caps.hydro 39 2 0 0 4 7
-// @hydro-local _mip_count height u32 caps.hydro 39 2 1 0 4 7
-// @loc caps.hydro:39
+// @hydro-local _mip_count width u32 caps.hydro 28 2 0 0 4 7
+// @hydro-local _mip_count height u32 caps.hydro 28 2 1 0 4 7
+// @loc caps.hydro:28
 align 4
 _mip_count:
 	do
@@ -396,7 +269,7 @@ _mip_count:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		r_s5:32 := a0:32
 		r_s6:32 := a1:32
-		// @loc caps.hydro:40
+		// @loc caps.hydro:29
 		t0 := r_s5
 		t0:32 |= r_s6:32
 		t0 = clz32(t0)
@@ -404,104 +277,124 @@ _mip_count:
 		t0 = 32
 		t0:32 -= t1:32
 		r0 := t0
-		.L8:
+		.L3:
 		ret
 	end
 
-// @hydro-local limits caps const*bt.Caps caps.hydro 43 1 2 0 8 7
-// @hydro-local limits out *bt.Limits caps.hydro 43 1 0 0 8 7
-// @hydro-local limits kind u32 caps.hydro 47 1 1 0 4 6
-// @hydro-local limits flags u32 caps.hydro 49 1 3 0 4 6
-// @hydro-local limits pitch u32 caps.hydro 126 1 1 0 4 6
-// @loc caps.hydro:43
+// @hydro-local limits caps const*bt.Caps caps.hydro 32 1 0 0 8 7
+// @hydro-local limits out *bt.Limits caps.hydro 32 1 1 0 8 7
+// @hydro-local limits prof hw.SiliconProfile caps.hydro 33 0 0 0 176 2
+// @loc caps.hydro:32
 align 4
 limits:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(l2: u8[176]), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc caps.hydro:33
+			// @loc caps.hydro:34
+			a0 := r_s0
+			a1 := r_s1
+			addr_stack @t0, frame.l2
+			a2 := t0
+			invoke _limits
+			.L4:
+		end
+		ret
+	end
+
+// @hydro-local _limits caps const*bt.Caps caps.hydro 37 1 2 0 8 7
+// @hydro-local _limits out *bt.Limits caps.hydro 37 1 0 0 8 7
+// @hydro-local _limits prof *hw.SiliconProfile caps.hydro 37 1 1 0 8 7
+// @hydro-local _limits status i32 caps.hydro 42 1 3 0 4 6
+// @hydro-local _limits flags u32 caps.hydro 44 1 3 0 4 6
+// @hydro-local _limits storage bool caps.hydro 66 1 4 0 1 6
+// @loc caps.hydro:37
+align 4
+_limits:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64), align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc caps.hydro:44
+			r_s1 := a2
+			// @loc caps.hydro:38
 			if r_s0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L9
+				goto .L5
 			end
-			// @loc caps.hydro:45
+			// @loc caps.hydro:39
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			a0 = 0
 			t0 = mem64[stack + frame.e0]
 			t1 = 176
-			.L10:
+			.L6:
 			mem64[t0] = a0
 			t0 += 8
 			t1 -= 8
 			if t1 >=u 8 then
-				goto .L10
+				goto .L6
 			end
-			// @loc caps.hydro:46
+			// @loc caps.hydro:40
 			if r_s2 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L9
+				goto .L5
 			end
-			// @loc caps.hydro:47
+			// @loc caps.hydro:41
 			t0 = mem32[r_s2]
-			r_s1 := t0
-			// @loc caps.hydro:48
-			if r_s1 == 0 then
+			if t0 == 0 then
 				movi @t0, 18446744073709551607
 				r0 := t0
-				goto .L9
+				goto .L5
 			end
-			// @loc caps.hydro:49
+			// @loc caps.hydro:42
+			a0 := r_s2
+			a1 := r_s1
+			invoke profiles.fill_profile_caps
+			t0 := r0
+			t0 = sext32(t0)
+			r_s3 := t0
+			// @loc caps.hydro:43
+			if r_s3 ~= 0 then
+				r0 := r_s3
+				goto .L5
+			end
+			// @loc caps.hydro:44
 			t0 = mem32[r_s2 + 12]
 			r_s3 := t0
-			// @loc caps.hydro:50
-			if r_s1 == 7 then
-				t0 = 2
-				goto .L11
-			end
-			if r_s1 == 1 then
-				t0 = 3
-				goto .L11
-			end
-			if r_s1 <u 2 then
-				goto .L12
-			end
-			if r_s1 >u 6 then
-				goto .L12
-			end
-			t0 = 1
-			goto .L11
-			.L12:
-			t0 = 0
-			.L11:
+			// @loc caps.hydro:45
+			t0 = mem32[r_s1 + 8]
 			mem32[r_s0] = t0
-			// @loc caps.hydro:51
+			// @loc caps.hydro:46
 			t0 := r_s3
 			t1 = 512
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L14
+				goto .L8
 			end
 			t0 := r_s3
 			t1 = 8
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L14
+				goto .L8
 			end
 			t0 = 2
-			goto .L13
-			.L14:
+			goto .L7
+			.L8:
 			t0 = 1
-			.L13:
+			.L7:
 			mem32[r_s0 + 4] = t0
-			// @loc caps.hydro:52
+			// @loc caps.hydro:47
 			t0 = 2
 			t0 |= 1
 			t1 = 4
@@ -513,7 +406,7 @@ limits:
 			t1 = 64
 			t0 |= t1
 			mem32[r_s0 + 8] = t0
-			// @loc caps.hydro:53
+			// @loc caps.hydro:48
 			t0 := r_s3
 			t1 = 32
 			t0:32 &= t1:32
@@ -523,257 +416,222 @@ limits:
 				t0:32 |= t1:32
 				mem32[r_s0 + 8] = t0
 			end
-			// @loc caps.hydro:54
+			// @loc caps.hydro:49
 			t0 = 4
 			mem32[r_s0 + 12] = t0
-			// @loc caps.hydro:55
+			// @loc caps.hydro:50
 			t0 = mem32[r_s2 + 40]
 			mem32[r_s0 + 60] = t0
-			// @loc caps.hydro:56
+			// @loc caps.hydro:51
 			t0 := r_s3
 			t1 = 512
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				// @loc caps.hydro:57
+				// @loc caps.hydro:52
 				t0 = 7
 				mem32[r_s0 + 12] = t0
-				// @loc caps.hydro:58
+				// @loc caps.hydro:53
 				t0 = mem32[r_s2 + 40]
 				mem64[stack + frame.e0] = t0
 				if t0 == 0 then
 					t0 = 4
-					goto .L15
+					goto .L9
 				end
 				t0 = mem64[stack + frame.e0]
-				.L15:
+				.L9:
 				mem32[r_s0 + 60] = t0
-				// @loc caps.hydro:59
+				// @loc caps.hydro:54
 				t0 = 1
 				mem32[r_s0 + 64] = t0
-				// @loc caps.hydro:60
-				t0 = 16
+				// @loc caps.hydro:55
+				t0 = mem32[r_s1 + 104]
+				t0:32 &= 1
+				if t0 ~= 0 then
+					t0 = 8
+					mem32[r_s0 + 64] = t0
+				end
+				// @loc caps.hydro:56
+				t0 = mem32[r_s1 + 96]
 				mem32[r_s0 + 172] = t0
-				// @loc caps.hydro:61
+				// @loc caps.hydro:57
 				t0 = 2048
 				mem32[r_s0 + 68] = t0
-				// @loc caps.hydro:62
-				t0 = 1
+				// @loc caps.hydro:58
+				t0 = mem32[r_s1 + 92]
 				mem32[r_s0 + 168] = t0
-				// @loc caps.hydro:63
-				t0 = 1
+				// @loc caps.hydro:59
+				t0 = mem32[r_s1 + 84]
 				mem32[r_s0 + 72] = t0
-				// @loc caps.hydro:64
-				t0 = 1
+				// @loc caps.hydro:60
+				t0 = mem32[r_s1 + 88]
 				mem32[r_s0 + 76] = t0
-				// @loc caps.hydro:65
-				if r_s1 == 7 then
-					goto .L17
-				end
-				if r_s1 ~= 1 then
-					goto .L16
-				end
-				.L17:
-				// @loc caps.hydro:66
-				t0 = 8
-				mem32[r_s0 + 64] = t0
-				// @loc caps.hydro:67
-				t0 = 1
-				mem32[r_s0 + 168] = t0
-				// @loc caps.hydro:68
-				t0 = 7
-				mem32[r_s0 + 72] = t0
-				// @loc caps.hydro:69
-				t0 = 7
-				mem32[r_s0 + 76] = t0
-				// @loc caps.hydro:70
-				t0 = 2
-				t0 |= 1
-				t1 = 4
-				t0 |= t1
-				t1 = 8
-				t0 |= t1
-				t1 = 16
-				t0 |= t1
-				t1 = 32
-				t0 |= t1
-				t1 = 64
-				t0 |= t1
-				t1 = 128
-				t0 |= t1
-				t1 = 256
-				t0 |= t1
-				t1 = 512
-				t0 |= t1
-				t1 = 2048
-				t0 |= t1
+				// @loc caps.hydro:61
+				t0 = mem32[r_s1 + 104]
 				mem32[r_s0 + 164] = t0
-				goto .L18
-				.L16:
-				// @loc caps.hydro:71
-				if r_s1 == 2 then
-					// @loc caps.hydro:72
-					t0 = 1
-					mem32[r_s0 + 64] = t0
-					// @loc caps.hydro:73
-					t0 = 1
-					mem32[r_s0 + 168] = t0
-					// @loc caps.hydro:74
-					t0 = 1
-					mem32[r_s0 + 72] = t0
-					// @loc caps.hydro:75
-					t0 = 1
-					mem32[r_s0 + 76] = t0
-					// @loc caps.hydro:76
-					t0 = 8
-					t1 = 16
-					t0 |= t1
-					mem32[r_s0 + 164] = t0
-				end
-				.L18:
-				// @loc caps.hydro:78
+				// @loc caps.hydro:62
 				t0 = 7
 				mem32[r_s0 + 144] = t0
-				// @loc caps.hydro:79
+				// @loc caps.hydro:63
 				t0 = 3
 				mem32[r_s0 + 148] = t0
-				// @loc caps.hydro:80
-				t0 = mem32[r_s0]
+				// @loc caps.hydro:64
+				t0 = mem32[r_s1 + 8]
 				if t0 == 1 then
-					goto .L20
+					goto .L11
 				end
-				if r_s1 ~= 7 then
-					goto .L19
+				t0 = mem64[r_s1 + 144]
+				movi @t1, 2097152
+				t0 &= t1
+				if t0 == 0 then
+					goto .L10
 				end
-				.L20:
+				.L11:
 				t0 = 8
 				mem32[r_s0 + 16] = t0
-				.L19:
+				.L10:
 			end
-			// @loc caps.hydro:82
-			if r_s1 == 2 then
-				goto .L22
+			// @loc caps.hydro:66
+			t0 = mem64[r_s1 + 160]
+			t1 = 4
+			t0 &= t1
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ne
+			elseif_arch x86
+				cmp @t0, @t1
+				setne r10b
+				movzx @t0:32, r10b
 			end
-			if r_s1 == 7 then
-				goto .L22
+			r_s4 := t0
+			// @loc caps.hydro:67
+			if r_s4 ~= 0 then
+				goto .L13
 			end
-			if r_s1 ~= 1 then
-				goto .L21
+			t0 = mem32[r_s1 + 8]
+			if t0 ~= 3 then
+				goto .L12
 			end
-			.L22:
-			// @loc caps.hydro:83
+			.L13:
+			// @loc caps.hydro:68
 			t0 = 1
 			mem32[r_s0 + 80] = t0
-			// @loc caps.hydro:84
+			// @loc caps.hydro:69
 			t0 = 16
 			mem32[r_s0 + 112] = t0
-			.L21:
-			// @loc caps.hydro:86
-			if r_s1 == 2 then
-				goto .L24
+			.L12:
+			// @loc caps.hydro:71
+			if r_s4 == 0 then
+				goto .L14
 			end
-			if r_s1 ~= 7 then
-				goto .L23
+			t0 = mem32[r_s1 + 8]
+			if t0 == 3 then
+				goto .L14
 			end
-			.L24:
-			// @loc caps.hydro:87
+			// @loc caps.hydro:72
 			t0 = mem32[r_s0 + 16]
 			t1 = 2
 			t0:32 |= t1:32
 			t1 = 4
 			t0:32 |= t1:32
 			mem32[r_s0 + 16] = t0
-			.L23:
-			// @loc caps.hydro:89
-			if r_s1 == 2 then
-				goto .L26
+			.L14:
+			// @loc caps.hydro:74
+			t0 = mem64[r_s1 + 144]
+			t1 = 4096
+			t0 &= t1
+			if t0 ~= 0 then
+				// @loc caps.hydro:75
+				t0 = mem32[r_s0 + 16]
+				t1 = 16
+				t0:32 |= t1:32
+				mem32[r_s0 + 16] = t0
 			end
-			if r_s1 == 7 then
-				goto .L26
-			end
-			if r_s1 ~= 6 then
-				goto .L25
-			end
-			.L26:
-			// @loc caps.hydro:90
-			t0 = mem32[r_s0 + 16]
-			t1 = 16
-			t0:32 |= t1:32
-			mem32[r_s0 + 16] = t0
-			.L25:
-			// @loc caps.hydro:92
+			// @loc caps.hydro:77
 			t0 := r_s3
 			movi @t1, 262144
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L27
+				goto .L15
 			end
-			if r_s1 ~= 2 then
-				goto .L27
+			t0 = mem64[r_s1 + 144]
+			t1 = 128
+			t0 &= t1
+			if t0 == 0 then
+				goto .L15
 			end
-			// @loc caps.hydro:93
+			// @loc caps.hydro:78
 			t0 = mem32[r_s0 + 16]
 			t0:32 |= 1
 			mem32[r_s0 + 16] = t0
-			// @loc caps.hydro:94
-			t0 = 32768
+			// @loc caps.hydro:79
+			t0 = mem32[r_s1 + 24]
 			mem32[r_s0 + 100] = t0
-			.L27:
-			// @loc caps.hydro:96
+			// @loc caps.hydro:80
+			t0 = mem32[r_s0 + 100]
+			t1 = 32768
+			if t0 >u t1 then
+				t0 = 32768
+				mem32[r_s0 + 100] = t0
+			end
+			.L15:
+			// @loc caps.hydro:82
 			t0 := r_s3
 			t1 = 16
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L28
+				goto .L16
 			end
-			t0 = mem32[r_s0]
+			t0 = mem32[r_s1 + 8]
 			if t0 == 1 then
-				goto .L29
+				goto .L17
 			end
-			if r_s1 ~= 7 then
-				goto .L28
+			t0 = mem32[r_s1 + 8]
+			if t0 ~= 2 then
+				goto .L16
 			end
-			.L29:
-			// @loc caps.hydro:97
+			.L17:
+			// @loc caps.hydro:83
 			t0 = mem32[r_s0 + 16]
 			t1 = 64
 			t0:32 |= t1:32
 			mem32[r_s0 + 16] = t0
-			.L28:
-			// @loc caps.hydro:99
+			.L16:
+			// @loc caps.hydro:85
 			t0 = mem32[r_s2 + 32]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L30
+				goto .L18
 			end
 			t0 = mem64[stack + frame.e0]
-			.L30:
+			.L18:
 			mem32[r_s0 + 20] = t0
-			// @loc caps.hydro:100
+			// @loc caps.hydro:86
 			t0 = mem32[r_s0 + 20]
 			mem32[r_s0 + 24] = t0
-			// @loc caps.hydro:101
+			// @loc caps.hydro:87
 			t0 = mem64[r_s2 + 16]
 			mem64[r_s0 + 32] = t0
-			// @loc caps.hydro:102
+			// @loc caps.hydro:88
 			t0 = mem64[r_s0 + 32]
 			if t0 == 0 then
 				movi @t0, 268435456
 				mem64[r_s0 + 32] = t0
 			end
-			// @loc caps.hydro:103
+			// @loc caps.hydro:89
 			t0 = 8192
 			mem32[r_s0 + 44] = t0
-			// @loc caps.hydro:104
+			// @loc caps.hydro:90
 			t0 = mem32[r_s0]
 			if t0 == 1 then
 				t0 = 16384
 				mem32[r_s0 + 44] = t0
 			end
-			// @loc caps.hydro:105
+			// @loc caps.hydro:91
 			t0 = 1
 			mem32[r_s0 + 52] = t0
-			// @loc caps.hydro:106
+			// @loc caps.hydro:92
 			t0 = mem32[r_s0 + 44]
 			mem64[stack + frame.e0] = t0
 			t0:32 |= 1
@@ -782,169 +640,105 @@ limits:
 			t0 = 32
 			t0:32 -= t1:32
 			mem32[r_s0 + 56] = t0
-			// @loc caps.hydro:107
+			// @loc caps.hydro:93
 			t0 = mem32[r_s2 + 36]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 64
-				goto .L31
+				goto .L19
 			end
 			t0 = mem64[stack + frame.e0]
-			.L31:
+			.L19:
 			mem32[r_s0 + 96] = t0
-			// @loc caps.hydro:108
+			// @loc caps.hydro:94
 			t0 = mem32[r_s0 + 96]
 			mem32[r_s0 + 84] = t0
-			// @loc caps.hydro:109
+			// @loc caps.hydro:95
 			t0 = mem32[r_s0 + 96]
 			mem32[r_s0 + 88] = t0
-			// @loc caps.hydro:110
+			// @loc caps.hydro:96
 			t0 = mem32[r_s0 + 96]
 			mem32[r_s0 + 92] = t0
-			// @loc caps.hydro:111
+			// @loc caps.hydro:97
 			t0 = 4
 			mem32[r_s0 + 104] = t0
-			// @loc caps.hydro:112
-			if r_s1 == 2 then
-				goto .L33
+			// @loc caps.hydro:98
+			t0 = mem32[r_s1 + 100]
+			t1 = 64
+			t0:32 &= t1:32
+			if t0 ~= 0 then
+				t0 = 8
+				mem32[r_s0 + 104] = t0
 			end
-			if r_s1 == 7 then
-				goto .L33
-			end
-			if r_s1 ~= 1 then
-				goto .L32
-			end
-			.L33:
-			// @loc caps.hydro:113
-			t0 = 8
-			mem32[r_s0 + 104] = t0
-			.L32:
-			// @loc caps.hydro:115
+			// @loc caps.hydro:99
 			t0 = 16
 			mem32[r_s0 + 108] = t0
-			// @loc caps.hydro:116
+			// @loc caps.hydro:100
 			t0 = mem32[r_s2 + 44]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 128
-				goto .L34
+				goto .L20
 			end
 			t0 = mem64[stack + frame.e0]
-			.L34:
+			.L20:
 			mem32[r_s0 + 116] = t0
-			// @loc caps.hydro:117
-			t0 = 48
+			// @loc caps.hydro:101
+			t0 = mem32[r_s1 + 48]
 			mem32[r_s0 + 120] = t0
-			// @loc caps.hydro:118
-			if r_s1 == 5 then
-				t0 = 32
-				mem32[r_s0 + 120] = t0
-			end
-			// @loc caps.hydro:119
-			t0 = 16
+			// @loc caps.hydro:102
+			t0 = mem32[r_s1 + 80]
 			mem32[r_s0 + 160] = t0
-			// @loc caps.hydro:120
+			// @loc caps.hydro:103
 			t0 = mem32[r_s0 + 104]
 			t1 = mem32[r_s0 + 108]
 			t0:32 += t1:32
 			mem32[r_s0 + 156] = t0
-			// @loc caps.hydro:121
-			if r_s1 == 2 then
-				goto .L36
-			end
-			if r_s1 == 7 then
-				goto .L36
-			end
-			if r_s1 ~= 1 then
-				goto .L35
-			end
-			.L36:
-			// @loc caps.hydro:122
-			t0 = 4
-			t0 |= 1
-			t1 = 16
-			t0 |= t1
-			t1 = 64
-			t0 |= t1
+			// @loc caps.hydro:104
+			t0 = mem32[r_s1 + 100]
 			mem32[r_s0 + 152] = t0
-			goto .L37
-			.L35:
-			// @loc caps.hydro:123
-			if r_s1 == 6 then
-				goto .L39
-			end
-			if r_s1 == 5 then
-				goto .L39
-			end
-			if r_s1 == 3 then
-				goto .L39
-			end
-			if r_s1 ~= 4 then
-				goto .L38
-			end
-			.L39:
-			// @loc caps.hydro:124
-			t0 = 1
-			mem32[r_s0 + 152] = t0
-			.L38:
-			.L37:
-			// @loc caps.hydro:126
-			if r_s1 == 5 then
-				t0 = 64
-				goto .L40
-			end
-			if r_s1 == 2 then
-				goto .L42
-			end
-			if r_s1 ~= 3 then
-				goto .L41
-			end
-			.L42:
-			t0 = 256
-			goto .L40
-			.L41:
-			t0 = 16
-			.L40:
-			r_s1 := t0
-			// @loc caps.hydro:127
+			// @loc caps.hydro:105
 			t0 = mem32[r_s2 + 48]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 16
-				goto .L43
+				goto .L21
 			end
 			t0 = mem64[stack + frame.e0]
-			.L43:
+			.L21:
 			mem32[r_s0 + 124] = t0
-			// @loc caps.hydro:128
+			// @loc caps.hydro:106
 			t0 = mem32[r_s2 + 52]
 			mem64[stack + frame.e0] = t0
+			t0 = mem32[r_s1 + 56]
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
-				t0 := r_s1
-				goto .L44
+				t0 = mem64[stack + frame.e1]
+				goto .L22
 			end
 			t0 = mem64[stack + frame.e0]
-			.L44:
+			.L22:
 			mem32[r_s0 + 128] = t0
-			// @loc caps.hydro:129
+			// @loc caps.hydro:107
 			t0 = mem32[r_s2 + 56]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 256
-				goto .L45
+				goto .L23
 			end
 			t0 = mem64[stack + frame.e0]
-			.L45:
+			.L23:
 			mem32[r_s0 + 132] = t0
-			// @loc caps.hydro:130
+			// @loc caps.hydro:108
 			t0 := r_s3
 			t1 = 64
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				// @loc caps.hydro:131
+				// @loc caps.hydro:109
 				t0 = 64
 				mem32[r_s0 + 136] = t0
-				// @loc caps.hydro:132
+				// @loc caps.hydro:110
 				t0 = mem64[r_s2 + 24]
 				if t0 ~= 0 then
 					movi @t0, 1000000000
@@ -965,32 +759,34 @@ limits:
 					mem64[stack + frame.e0] = t0
 					if t0 == 0 then
 						t0 = 1
-						goto .L46
+						goto .L24
 					end
 					t0 = mem64[stack + frame.e0]
-					.L46:
+					.L24:
 					mem32[r_s0 + 140] = t0
 				end
 			end
-			// @loc caps.hydro:134
+			// @loc caps.hydro:112
 			r0 = 0
-			.L9:
+			.L5:
 		end
 		ret
 	end
 
-// @hydro-local query_queues caps const*bt.Caps caps.hydro 137 1 2 0 8 7
-// @hydro-local query_queues dst *bt.QueueFamily caps.hydro 137 1 4 0 8 7
-// @hydro-local query_queues cap u32 caps.hydro 137 0 0 16 4 3
-// @hydro-local query_queues out_count *u32 caps.hydro 137 1 1 0 8 7
-// @hydro-local query_queues flags u32 caps.hydro 143 1 0 0 4 6
-// @hydro-local query_queues needed u32 caps.hydro 144 1 3 0 4 6
-// @hydro-local query_queues base_flags u32 caps.hydro 148 1 1 0 4 6
-// @hydro-local query_queues ts_bits u32 caps.hydro 149 0 0 24 4 2
-// @hydro-local query_queues compute_flags u32 caps.hydro 155 0 0 32 4 2
-// @hydro-local query_queues family bt.QueueFamily caps.hydro 157 0 0 40 24 2
-// @hydro-local query_queues gfx_flags u32 caps.hydro 160 1 1 0 4 6
-// @loc caps.hydro:137
+// @hydro-local query_queues caps const*bt.Caps caps.hydro 115 1 2 0 8 7
+// @hydro-local query_queues dst *bt.QueueFamily caps.hydro 115 1 4 0 8 7
+// @hydro-local query_queues cap u32 caps.hydro 115 0 0 8 4 3
+// @hydro-local query_queues out_count *u32 caps.hydro 115 1 1 0 8 7
+// @hydro-local query_queues flags u32 caps.hydro 121 1 0 0 4 6
+// @hydro-local query_queues needed u32 caps.hydro 122 1 3 0 4 6
+// @hydro-local query_queues base_flags u32 caps.hydro 126 1 1 0 4 6
+// @hydro-local query_queues ts_bits u32 caps.hydro 127 0 0 16 4 2
+// @hydro-local query_queues compute_flags u32 caps.hydro 133 0 0 24 4 2
+// @hydro-local query_queues prof hw.SiliconProfile caps.hydro 135 0 0 32 176 2
+// @hydro-local query_queues status i32 caps.hydro 136 1 2 0 4 6
+// @hydro-local query_queues family bt.QueueFamily caps.hydro 138 0 0 208 24 2
+// @hydro-local query_queues gfx_flags u32 caps.hydro 141 1 1 0 4 6
+// @loc caps.hydro:115
 align 4
 query_queues:
 	do
@@ -998,92 +794,92 @@ query_queues:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l7: u64, l8: u64, l9: u8[24]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l7: u64, l8: u64, l9: u8[176], l11: u8[24]), align 16
 			r_s2 := a0
 			r_s4 := a1
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s1 := a3
-			// @loc caps.hydro:138
+			// @loc caps.hydro:116
 			if r_s2 == 0 then
-				goto .L49
+				goto .L27
 			end
 			if r_s1 ~= 0 then
-				goto .L48
+				goto .L26
 			end
-			.L49:
+			.L27:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L47
-			.L48:
-			// @loc caps.hydro:139
+			goto .L25
+			.L26:
+			// @loc caps.hydro:117
 			t0 = mem32[r_s2]
 			if t0 == 0 then
-				// @loc caps.hydro:140
+				// @loc caps.hydro:118
 				t0 = 0
 				mem32[r_s1] = t0
-				// @loc caps.hydro:141
+				// @loc caps.hydro:119
 				movi @t0, 18446744073709551607
 				r0 := t0
-				goto .L47
+				goto .L25
 			end
-			// @loc caps.hydro:143
+			// @loc caps.hydro:121
 			t0 = mem32[r_s2 + 12]
 			r_s0 := t0
-			// @loc caps.hydro:144
+			// @loc caps.hydro:122
 			t0 := r_s0
 			t1 = 512
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L51
+				goto .L29
 			end
 			t0 := r_s0
 			t1 = 8
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L51
+				goto .L29
 			end
 			t0 = 2
-			goto .L50
-			.L51:
+			goto .L28
+			.L29:
 			t0 = 1
-			.L50:
+			.L28:
 			r_s3 := t0
-			// @loc caps.hydro:145
+			// @loc caps.hydro:123
 			t0 := r_s3
 			mem32[r_s1] = t0
-			// @loc caps.hydro:146
+			// @loc caps.hydro:124
 			if r_s4 == 0 then
 				r0 = 0
-				goto .L47
+				goto .L25
 			end
-			// @loc caps.hydro:147
+			// @loc caps.hydro:125
 			t0 = mem64[stack + frame.l2]
 			if t0 <u r_s3 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L47
+				goto .L25
 			end
-			// @loc caps.hydro:148
+			// @loc caps.hydro:126
 			r_s1 = 6
-			// @loc caps.hydro:149
+			// @loc caps.hydro:127
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc caps.hydro:150
+			// @loc caps.hydro:128
 			t0 := r_s0
 			t1 = 64
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				// @loc caps.hydro:151
+				// @loc caps.hydro:129
 				t0 := r_s1
 				t1 = 16
 				t0:32 |= t1:32
 				r_s1 := t0
-				// @loc caps.hydro:152
+				// @loc caps.hydro:130
 				t0 = 64
 				mem64[stack + frame.l7] = t0
 			end
-			// @loc caps.hydro:154
+			// @loc caps.hydro:132
 			t0 := r_s0
 			movi @t1, 524288
 			t0:32 &= t1:32
@@ -1093,10 +889,10 @@ query_queues:
 				t0:32 |= t1:32
 				r_s1 := t0
 			end
-			// @loc caps.hydro:155
+			// @loc caps.hydro:133
 			t0 := r_s1
 			mem64[stack + frame.l8] = t0
-			// @loc caps.hydro:156
+			// @loc caps.hydro:134
 			t0 := r_s0
 			t1 = 8192
 			t0:32 &= t1:32
@@ -1106,8 +902,22 @@ query_queues:
 				t0:32 |= t1:32
 				mem64[stack + frame.l8] = t0
 			end
-			// @loc caps.hydro:157
+			// @loc caps.hydro:135
+			// @loc caps.hydro:136
+			a0 := r_s2
 			addr_stack @t0, frame.l9
+			a1 := t0
+			invoke profiles.fill_profile_caps
+			t0 := r0
+			t0 = sext32(t0)
+			r_s2 := t0
+			// @loc caps.hydro:137
+			if r_s2 ~= 0 then
+				r0 := r_s2
+				goto .L25
+			end
+			// @loc caps.hydro:138
+			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -1125,30 +935,8 @@ query_queues:
 			t1 = mem64[stack + frame.e0]
 			t1 += 8
 			mem32[t1] = t0
-			t0 = mem32[r_s2]
-			mem64[stack + frame.e1] = t0
-			if t0 == 7 then
-				t0 = 2
-				goto .L52
-			end
-			t0 = mem64[stack + frame.e1]
-			if t0 == 1 then
-				t0 = 3
-				goto .L52
-			end
-			t0 = mem64[stack + frame.e1]
-			if t0 <u 2 then
-				goto .L53
-			end
-			t0 = mem64[stack + frame.e1]
-			if t0 >u 6 then
-				goto .L53
-			end
-			t0 = 1
-			goto .L52
-			.L53:
-			t0 = 0
-			.L52:
+			addr_stack @t0, frame.l9
+			t0 = mem32[t0 + 8]
 			t1 = mem64[stack + frame.e0]
 			t1 += 12
 			mem32[t1] = t0
@@ -1156,7 +944,7 @@ query_queues:
 			t1 = mem64[stack + frame.e0]
 			t1 += 16
 			mem32[t1] = t0
-			// @loc caps.hydro:158
+			// @loc caps.hydro:139
 			if r_s3 == 2 then
 				t0 = 1
 				t1 = 24
@@ -1164,7 +952,7 @@ query_queues:
 				t1 := r_s4
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l9
+				addr_stack @t0, frame.l11
 				t1 = mem64[stack + frame.e0]
 				a0 = mem64[t0]
 				mem64[t1] = a0
@@ -1173,18 +961,18 @@ query_queues:
 				a0 = mem64[t0 + 16]
 				mem64[t1 + 16] = a0
 			end
-			// @loc caps.hydro:159
+			// @loc caps.hydro:140
 			t0 := r_s0
 			t1 = 512
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				// @loc caps.hydro:160
+				// @loc caps.hydro:141
 				t0 := r_s1
 				t0:32 |= 1
 				t1 = 8
 				t0:32 |= t1:32
 				r_s1 := t0
-				// @loc caps.hydro:161
+				// @loc caps.hydro:142
 				t0 := r_s0
 				t1 = 4
 				t0:32 &= t1:32
@@ -1194,41 +982,41 @@ query_queues:
 					t0:32 |= t1:32
 					r_s1 := t0
 				end
-				// @loc caps.hydro:162
+				// @loc caps.hydro:143
 				if r_s3 ~= 1 then
-					goto .L54
+					goto .L30
 				end
 				t0 := r_s0
 				t1 = 8192
 				t0:32 &= t1:32
 				if t0 == 0 then
-					goto .L54
+					goto .L30
 				end
 				t0 := r_s1
 				t1 = 32
 				t0:32 |= t1:32
 				r_s1 := t0
-				.L54:
-				// @loc caps.hydro:163
-				addr_stack @t0, frame.l9
+				.L30:
+				// @loc caps.hydro:144
+				addr_stack @t0, frame.l11
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc caps.hydro:164
-				addr_stack @t0, frame.l9
+				// @loc caps.hydro:145
+				addr_stack @t0, frame.l11
 				t0 += 8
 				t1 := t0
 				t0 := r_s1
 				mem32[t1] = t0
 			end
-			// @loc caps.hydro:166
+			// @loc caps.hydro:147
 			t0 = 0
 			t1 = 24
 			t0 *= t1
 			t1 := r_s4
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l9
+			addr_stack @t0, frame.l11
 			t1 = mem64[stack + frame.e0]
 			a0 = mem64[t0]
 			mem64[t1] = a0
@@ -1236,18 +1024,18 @@ query_queues:
 			mem64[t1 + 8] = a0
 			a0 = mem64[t0 + 16]
 			mem64[t1 + 16] = a0
-			// @loc caps.hydro:167
+			// @loc caps.hydro:148
 			r0 = 0
-			.L47:
+			.L25:
 		end
 		ret
 	end
 
-// @hydro-local query_surface_modes caps const*bt.Caps caps.hydro 170 2 0 0 8 7
-// @hydro-local query_surface_modes dst *u32 caps.hydro 170 2 1 0 8 7
-// @hydro-local query_surface_modes cap u32 caps.hydro 170 2 2 0 4 7
-// @hydro-local query_surface_modes out_count *u32 caps.hydro 170 2 3 0 8 7
-// @loc caps.hydro:170
+// @hydro-local query_surface_modes caps const*bt.Caps caps.hydro 151 2 0 0 8 7
+// @hydro-local query_surface_modes dst *u32 caps.hydro 151 2 1 0 8 7
+// @hydro-local query_surface_modes cap u32 caps.hydro 151 2 2 0 4 7
+// @hydro-local query_surface_modes out_count *u32 caps.hydro 151 2 3 0 8 7
+// @loc caps.hydro:151
 align 4
 query_surface_modes:
 	do
@@ -1256,75 +1044,75 @@ query_surface_modes:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		r_s7:32 := a2:32
-		// @loc caps.hydro:171
+		// @loc caps.hydro:152
 		if r_s5 == 0 then
-			goto .L57
+			goto .L33
 		end
 		if r_s8 ~= 0 then
-			goto .L56
+			goto .L32
 		end
-		.L57:
+		.L33:
 		movi @t0, 18446744073709551615
 		r0 := t0
-		goto .L55
-		.L56:
-		// @loc caps.hydro:172
+		goto .L31
+		.L32:
+		// @loc caps.hydro:153
 		t0 = mem32[r_s5]
 		if t0 == 0 then
-			// @loc caps.hydro:173
+			// @loc caps.hydro:154
 			t0 = 0
 			mem32[r_s8] = t0
-			// @loc caps.hydro:174
+			// @loc caps.hydro:155
 			movi @t0, 18446744073709551607
 			r0 := t0
-			goto .L55
+			goto .L31
 		end
-		// @loc caps.hydro:176
+		// @loc caps.hydro:157
 		t0 = mem32[r_s5 + 12]
 		t1 = 512
 		t0:32 &= t1:32
 		if t0 == 0 then
-			// @loc caps.hydro:177
+			// @loc caps.hydro:158
 			t0 = 0
 			mem32[r_s8] = t0
-			// @loc caps.hydro:178
+			// @loc caps.hydro:159
 			r0 = 0
-			goto .L55
+			goto .L31
 		end
-		// @loc caps.hydro:180
+		// @loc caps.hydro:161
 		t0 = 3
 		mem32[r_s8] = t0
-		// @loc caps.hydro:181
+		// @loc caps.hydro:162
 		if r_s6 == 0 then
 			r0 = 0
-			goto .L55
+			goto .L31
 		end
-		// @loc caps.hydro:182
+		// @loc caps.hydro:163
 		if r_s7 <u 3 then
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L55
+			goto .L31
 		end
-		// @loc caps.hydro:183
+		// @loc caps.hydro:164
 		t0 = 1
 		mem32[r_s6] = t0
-		// @loc caps.hydro:184
+		// @loc caps.hydro:165
 		t0 = 0
 		mem32[r_s6 + 4] = t0
-		// @loc caps.hydro:185
+		// @loc caps.hydro:166
 		t0 = 2
 		mem32[r_s6 + 8] = t0
-		// @loc caps.hydro:186
+		// @loc caps.hydro:167
 		r0 = 0
-		.L55:
+		.L31:
 		ret
 	end
 
-// @hydro-local _invalid diag *bt.ValidationDiag caps.hydro 189 1 0 0 8 7
-// @hydro-local _invalid field u32 caps.hydro 189 1 1 0 4 7
-// @hydro-local _invalid requested u64 caps.hydro 189 2 2 0 8 7
-// @hydro-local _invalid limit u64 caps.hydro 189 2 3 0 8 7
-// @loc caps.hydro:189
+// @hydro-local _invalid diag *bt.ValidationDiag caps.hydro 170 1 0 0 8 7
+// @hydro-local _invalid field u32 caps.hydro 170 1 1 0 4 7
+// @hydro-local _invalid requested u64 caps.hydro 170 2 2 0 8 7
+// @hydro-local _invalid limit u64 caps.hydro 170 2 3 0 8 7
+// @loc caps.hydro:170
 align 4
 _invalid:
 	do
@@ -1335,7 +1123,7 @@ _invalid:
 		frame save abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1:32 := a1:32
-			// @loc caps.hydro:190
+			// @loc caps.hydro:171
 			if r_s0 ~= 0 then
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
@@ -1355,19 +1143,19 @@ _invalid:
 				t1 += 16
 				mem64[t1] = t0
 			end
-			// @loc caps.hydro:191
+			// @loc caps.hydro:172
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L58:
+			.L34:
 		end
 		ret
 	end
 
-// @hydro-local _unsupported diag *bt.ValidationDiag caps.hydro 194 1 0 0 8 7
-// @hydro-local _unsupported field u32 caps.hydro 194 1 1 0 4 7
-// @hydro-local _unsupported requested u64 caps.hydro 194 2 2 0 8 7
-// @hydro-local _unsupported limit u64 caps.hydro 194 2 3 0 8 7
-// @loc caps.hydro:194
+// @hydro-local _unsupported diag *bt.ValidationDiag caps.hydro 175 1 0 0 8 7
+// @hydro-local _unsupported field u32 caps.hydro 175 1 1 0 4 7
+// @hydro-local _unsupported requested u64 caps.hydro 175 2 2 0 8 7
+// @hydro-local _unsupported limit u64 caps.hydro 175 2 3 0 8 7
+// @loc caps.hydro:175
 align 4
 _unsupported:
 	do
@@ -1378,7 +1166,7 @@ _unsupported:
 		frame save abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1:32 := a1:32
-			// @loc caps.hydro:195
+			// @loc caps.hydro:176
 			if r_s0 ~= 0 then
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
@@ -1398,18 +1186,18 @@ _unsupported:
 				t1 += 16
 				mem64[t1] = t0
 			end
-			// @loc caps.hydro:196
+			// @loc caps.hydro:177
 			movi @t0, 18446744073709551607
 			r0 := t0
-			.L59:
+			.L35:
 		end
 		ret
 	end
 
-// @hydro-local _overflow diag *bt.ValidationDiag caps.hydro 199 2 3 0 8 7
-// @hydro-local _overflow requested u64 caps.hydro 199 1 0 0 8 7
-// @hydro-local _overflow limit u64 caps.hydro 199 2 2 0 8 7
-// @loc caps.hydro:199
+// @hydro-local _overflow diag *bt.ValidationDiag caps.hydro 180 2 3 0 8 7
+// @hydro-local _overflow requested u64 caps.hydro 180 1 0 0 8 7
+// @hydro-local _overflow limit u64 caps.hydro 180 2 2 0 8 7
+// @loc caps.hydro:180
 align 4
 _overflow:
 	do
@@ -1420,7 +1208,7 @@ _overflow:
 		frame save abi.s0, locals(e0: u64), align 16
 			r_s8 := a0
 			r_s0 := a1
-			// @loc caps.hydro:200
+			// @loc caps.hydro:181
 			if r_s8 ~= 0 then
 				t0 := r_s8
 				mem64[stack + frame.e0] = t0
@@ -1440,42 +1228,45 @@ _overflow:
 				t1 += 16
 				mem64[t1] = t0
 			end
-			// @loc caps.hydro:201
+			// @loc caps.hydro:182
 			movi @t0, 18446744073709551611
 			r0 := t0
-			.L60:
+			.L36:
 		end
 		ret
 	end
 
-// @hydro-local _check_limits caps const*bt.Caps caps.hydro 204 1 0 0 8 7
-// @hydro-local _check_limits lim *bt.Limits caps.hydro 204 1 2 0 8 7
-// @hydro-local _check_limits diag *bt.ValidationDiag caps.hydro 204 1 1 0 8 7
-// @loc caps.hydro:204
+// @hydro-local _check_limits caps const*bt.Caps caps.hydro 185 1 0 0 8 7
+// @hydro-local _check_limits lim *bt.Limits caps.hydro 185 1 2 0 8 7
+// @hydro-local _check_limits prof *hw.SiliconProfile caps.hydro 185 1 3 0 8 7
+// @hydro-local _check_limits diag *bt.ValidationDiag caps.hydro 185 1 1 0 8 7
+// @loc caps.hydro:185
 align 4
 _check_limits:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			r_s0 := a0
 			r_s2 := a1
-			r_s1 := a2
-			// @loc caps.hydro:205
+			r_s3 := a2
+			r_s1 := a3
+			// @loc caps.hydro:186
 			if r_s0 == 0 then
 				a0 := r_s1
 				a1 = 1
 				a2 = 0
 				a3 = 1
 				invoke _invalid
-				goto .L61
+				goto .L37
 			end
-			// @loc caps.hydro:206
+			// @loc caps.hydro:187
 			a0 := r_s0
 			a1 := r_s2
-			invoke limits
+			a2 := r_s3
+			invoke _limits
 			t0 := r0
 			t0 = sext32(t0)
 			if t0 ~= 0 then
@@ -1483,21 +1274,21 @@ _check_limits:
 				a1 = 1
 				t0 = mem32[r_s0]
 				a2 := t0
-				a3 = 8
+				a3 = 16
 				invoke _unsupported
-				goto .L61
+				goto .L37
 			end
-			// @loc caps.hydro:207
+			// @loc caps.hydro:188
 			r0 = 0
-			.L61:
+			.L37:
 		end
 		ret
 	end
 
-// @hydro-local _check_mem mem u32 caps.hydro 210 1 0 0 4 7
-// @hydro-local _check_mem classes u32 caps.hydro 210 1 1 0 4 7
-// @hydro-local _check_mem diag *bt.ValidationDiag caps.hydro 210 1 2 0 8 7
-// @loc caps.hydro:210
+// @hydro-local _check_mem mem u32 caps.hydro 191 1 0 0 4 7
+// @hydro-local _check_mem classes u32 caps.hydro 191 1 1 0 4 7
+// @hydro-local _check_mem diag *bt.ValidationDiag caps.hydro 191 1 2 0 8 7
+// @loc caps.hydro:191
 align 4
 _check_mem:
 	do
@@ -1509,7 +1300,7 @@ _check_mem:
 			r_s0:32 := a0:32
 			r_s1:32 := a1:32
 			r_s2 := a2
-			// @loc caps.hydro:211
+			// @loc caps.hydro:192
 			if r_s0 >u 127 then
 				a0 := r_s2
 				a1 = 12
@@ -1517,9 +1308,9 @@ _check_mem:
 				a2 := t0
 				a3 = 127
 				invoke _invalid
-				goto .L62
+				goto .L38
 			end
-			// @loc caps.hydro:212
+			// @loc caps.hydro:193
 			t0 := r_s0
 			t0:32 &= r_s1:32
 			if t0 ~= r_s0 then
@@ -1530,17 +1321,17 @@ _check_mem:
 				t0 := r_s1
 				a3 := t0
 				invoke _unsupported
-				goto .L62
+				goto .L38
 			end
-			// @loc caps.hydro:213
+			// @loc caps.hydro:194
 			r0 = 0
-			.L62:
+			.L38:
 		end
 		ret
 	end
 
-// @hydro-local _linear_format fmt u32 caps.hydro 216 2 0 0 4 7
-// @loc caps.hydro:216
+// @hydro-local _linear_format fmt u32 caps.hydro 197 2 0 0 4 7
+// @loc caps.hydro:197
 align 4
 _linear_format:
 	do
@@ -1549,39 +1340,39 @@ _linear_format:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc caps.hydro:217
+		// @loc caps.hydro:198
 		if r_s5 == 10 then
 			r0 = 1
-			goto .L63
+			goto .L39
 		end
-		// @loc caps.hydro:218
+		// @loc caps.hydro:199
 		if r_s5 == 13 then
 			r0 = 12
-			goto .L63
+			goto .L39
 		end
-		// @loc caps.hydro:219
+		// @loc caps.hydro:200
 		if r_s5 == 15 then
 			r0 = 14
-			goto .L63
+			goto .L39
 		end
-		// @loc caps.hydro:220
+		// @loc caps.hydro:201
 		if r_s5 == 20 then
 			r0 = 19
-			goto .L63
+			goto .L39
 		end
-		// @loc caps.hydro:221
+		// @loc caps.hydro:202
 		if r_s5 == 22 then
 			r0 = 21
-			goto .L63
+			goto .L39
 		end
-		// @loc caps.hydro:222
+		// @loc caps.hydro:203
 		r0 := r_s5
-		.L63:
+		.L39:
 		ret
 	end
 
-// @hydro-local _power_of_two value u32 caps.hydro 225 2 0 0 4 7
-// @loc caps.hydro:225
+// @hydro-local _power_of_two value u32 caps.hydro 206 2 0 0 4 7
+// @loc caps.hydro:206
 align 4
 _power_of_two:
 	do
@@ -1590,7 +1381,7 @@ _power_of_two:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc caps.hydro:226
+		// @loc caps.hydro:207
 		t0 := r_s5
 		t1 = 0
 		if_arch aarch64
@@ -1602,7 +1393,7 @@ _power_of_two:
 			movzx @t0:32, r10b
 		end
 		if t0 == 0 then
-			goto .L65
+			goto .L41
 		end
 		t0 := r_s5
 		t0:32 -= 1
@@ -1618,39 +1409,40 @@ _power_of_two:
 			sete r10b
 			movzx @t0:32, r10b
 		end
-		.L65:
+		.L41:
 		r0 := t0
-		.L64:
+		.L40:
 		ret
 	end
 
-// @hydro-local validate_texture caps const*bt.Caps caps.hydro 229 0 0 40 8 3
-// @hydro-local validate_texture req const*bt.TexReq caps.hydro 229 1 1 0 8 7
-// @hydro-local validate_texture out_req *bt.MemReq caps.hydro 229 0 0 48 8 3
-// @hydro-local validate_texture out_diag *bt.ValidationDiag caps.hydro 229 1 0 0 8 7
-// @hydro-local validate_texture lim bt.Limits caps.hydro 231 0 0 136 176 2
-// @hydro-local validate_texture status i32 caps.hydro 232 0 0 56 4 2
-// @hydro-local validate_texture fmt u32 caps.hydro 235 0 0 64 4 2
-// @hydro-local validate_texture info const*bt.FormatInfo caps.hydro 236 1 4 0 8 6
-// @hydro-local validate_texture w u32 caps.hydro 240 0 0 72 4 2
-// @hydro-local validate_texture h u32 caps.hydro 241 0 0 80 4 2
-// @hydro-local validate_texture samples u32 caps.hydro 248 1 2 0 4 6
-// @hydro-local validate_texture usage u32 caps.hydro 252 1 2 0 4 6
-// @hydro-local validate_texture supported u32 caps.hydro 254 0 0 88 4 2
-// @hydro-local validate_texture possible u32 caps.hydro 258 0 0 96 4 2
-// @hydro-local validate_texture mips u32 caps.hydro 259 1 3 0 4 6
-// @hydro-local validate_texture view u32 caps.hydro 269 0 0 104 4 2
-// @hydro-local validate_texture other const*bt.FormatInfo caps.hydro 271 0 0 112 8 2
-// @hydro-local validate_texture mem u32 caps.hydro 277 1 2 0 4 6
-// @hydro-local validate_texture result bt.MemReq caps.hydro 280 0 0 312 48 2
-// @hydro-local validate_texture bw u64 caps.hydro 281 1 2 0 8 6
-// @hydro-local validate_texture bh u64 caps.hydro 282 0 0 120 8 2
-// @hydro-local validate_texture pitch u64 caps.hydro 283 1 2 0 8 6
-// @hydro-local validate_texture rows u64 caps.hydro 284 0 0 128 8 2
-// @hydro-local validate_texture tiled bool caps.hydro 285 1 4 0 1 6
-// @hydro-local validate_texture canonical u32 caps.hydro 291 1 1 0 4 6
-// @hydro-local validate_texture slice u64 caps.hydro 301 1 1 0 8 6
-// @loc caps.hydro:229
+// @hydro-local validate_texture caps const*bt.Caps caps.hydro 210 0 0 40 8 3
+// @hydro-local validate_texture req const*bt.TexReq caps.hydro 210 1 1 0 8 7
+// @hydro-local validate_texture out_req *bt.MemReq caps.hydro 210 0 0 48 8 3
+// @hydro-local validate_texture out_diag *bt.ValidationDiag caps.hydro 210 1 0 0 8 7
+// @hydro-local validate_texture lim bt.Limits caps.hydro 212 0 0 136 176 2
+// @hydro-local validate_texture prof hw.SiliconProfile caps.hydro 213 0 0 312 176 2
+// @hydro-local validate_texture status i32 caps.hydro 214 0 0 56 4 2
+// @hydro-local validate_texture fmt u32 caps.hydro 217 0 0 64 4 2
+// @hydro-local validate_texture info const*bt.FormatInfo caps.hydro 218 1 4 0 8 6
+// @hydro-local validate_texture w u32 caps.hydro 222 0 0 72 4 2
+// @hydro-local validate_texture h u32 caps.hydro 223 0 0 80 4 2
+// @hydro-local validate_texture samples u32 caps.hydro 230 1 2 0 4 6
+// @hydro-local validate_texture usage u32 caps.hydro 234 1 2 0 4 6
+// @hydro-local validate_texture supported u32 caps.hydro 236 0 0 88 4 2
+// @hydro-local validate_texture possible u32 caps.hydro 240 0 0 96 4 2
+// @hydro-local validate_texture mips u32 caps.hydro 241 1 3 0 4 6
+// @hydro-local validate_texture view u32 caps.hydro 251 0 0 104 4 2
+// @hydro-local validate_texture other const*bt.FormatInfo caps.hydro 253 0 0 112 8 2
+// @hydro-local validate_texture mem u32 caps.hydro 259 1 2 0 4 6
+// @hydro-local validate_texture result bt.MemReq caps.hydro 262 0 0 488 48 2
+// @hydro-local validate_texture bw u64 caps.hydro 263 1 2 0 8 6
+// @hydro-local validate_texture bh u64 caps.hydro 264 0 0 120 8 2
+// @hydro-local validate_texture pitch u64 caps.hydro 265 1 2 0 8 6
+// @hydro-local validate_texture rows u64 caps.hydro 266 0 0 128 8 2
+// @hydro-local validate_texture tiled bool caps.hydro 267 1 4 0 1 6
+// @hydro-local validate_texture canonical u32 caps.hydro 273 1 1 0 4 6
+// @hydro-local validate_texture slice u64 caps.hydro 282 1 1 0 8 6
+// @loc caps.hydro:210
 align 4
 validate_texture:
 	do
@@ -1658,12 +1450,12 @@ validate_texture:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l2: u64, l5: u64, l6: u64, l8: u64, l9: u64, l12: u64, l13: u64, l15: u64, l16: u64, l20: u64, l22: u64, l4: u8[176], l18: u8[48]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l2: u64, l6: u64, l7: u64, l9: u64, l10: u64, l13: u64, l14: u64, l16: u64, l17: u64, l21: u64, l23: u64, l4: u8[176], l5: u8[176], l19: u8[48]), align 16
 			mem64[stack + frame.l0] = a0
 			r_s1 := a1
 			mem64[stack + frame.l2] = a2
 			r_s0 := a3
-			// @loc caps.hydro:230
+			// @loc caps.hydro:211
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l2]
@@ -1677,50 +1469,53 @@ validate_texture:
 				mem64[t1 + 32] = t0
 				mem64[t1 + 40] = t0
 			end
-			// @loc caps.hydro:231
-			// @loc caps.hydro:232
+			// @loc caps.hydro:212
+			// @loc caps.hydro:213
+			// @loc caps.hydro:214
 			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l4
 			a1 := t0
-			a2 := r_s0
+			addr_stack @t0, frame.l5
+			a2 := t0
+			a3 := r_s0
 			invoke _check_limits
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l5] = t0
-			// @loc caps.hydro:233
+			mem64[stack + frame.l6] = t0
+			// @loc caps.hydro:215
 			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l5]
+				t0 = mem64[stack + frame.l6]
 				r0 := t0
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:234
+			// @loc caps.hydro:216
 			if r_s1 == 0 then
 				a0 := r_s0
 				a1 = 2
 				a2 = 0
 				a3 = 1
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:235
+			// @loc caps.hydro:217
 			t0 = mem32[r_s1]
-			mem64[stack + frame.l6] = t0
-			// @loc caps.hydro:236
+			mem64[stack + frame.l7] = t0
+			// @loc caps.hydro:218
 			a0 := t0
 			invoke resources.format_info
 			t0 := r0
 			r_s4 := t0
-			// @loc caps.hydro:237
+			// @loc caps.hydro:219
 			if r_s4 == 0 then
 				a0 := r_s0
 				a1 = 2
-				t0 = mem64[stack + frame.l6]
+				t0 = mem64[stack + frame.l7]
 				a2 := t0
 				a3 = 23
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:238
+			// @loc caps.hydro:220
 			t0 = mem32[r_s1 + 4]
 			if t0 >u 4 then
 				a0 := r_s0
@@ -1729,16 +1524,16 @@ validate_texture:
 				a2 := t0
 				a3 = 4
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:239
+			// @loc caps.hydro:221
 			t0 = mem32[r_s1 + 4]
 			if t0 == 0 then
-				goto .L67
+				goto .L43
 			end
 			t0 = mem32[r_s1 + 4]
 			if t0 == 2 then
-				goto .L67
+				goto .L43
 			end
 			a0 := r_s0
 			a1 = 3
@@ -1746,67 +1541,67 @@ validate_texture:
 			a2 := t0
 			a3 = 2
 			invoke _unsupported
-			goto .L66
-			.L67:
-			// @loc caps.hydro:240
+			goto .L42
+			.L43:
+			// @loc caps.hydro:222
 			t0 = mem32[r_s1 + 8]
-			mem64[stack + frame.l8] = t0
-			// @loc caps.hydro:241
-			t0 = mem32[r_s1 + 12]
 			mem64[stack + frame.l9] = t0
-			// @loc caps.hydro:242
-			t0 = mem64[stack + frame.l8]
+			// @loc caps.hydro:223
+			t0 = mem32[r_s1 + 12]
+			mem64[stack + frame.l10] = t0
+			// @loc caps.hydro:224
+			t0 = mem64[stack + frame.l9]
 			if t0 == 0 then
 				a0 := r_s0
 				a1 = 4
 				a2 = 0
 				a3 = 1
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:243
-			t0 = mem64[stack + frame.l9]
+			// @loc caps.hydro:225
+			t0 = mem64[stack + frame.l10]
 			if t0 == 0 then
 				a0 := r_s0
 				a1 = 5
 				a2 = 0
 				a3 = 1
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:244
-			addr_stack @t0, frame.l4
-			t0 = mem32[t0 + 44]
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			if t0 >u t1 then
-				a0 := r_s0
-				a1 = 4
-				t0 = mem64[stack + frame.l8]
-				a2 := t0
-				addr_stack @t0, frame.l4
-				t0 = mem32[t0 + 44]
-				a3 := t0
-				invoke _unsupported
-				goto .L66
-			end
-			// @loc caps.hydro:245
+			// @loc caps.hydro:226
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 44]
 			t1 := t0
 			t0 = mem64[stack + frame.l9]
 			if t0 >u t1 then
 				a0 := r_s0
-				a1 = 5
+				a1 = 4
 				t0 = mem64[stack + frame.l9]
 				a2 := t0
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 44]
 				a3 := t0
 				invoke _unsupported
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:246
+			// @loc caps.hydro:227
+			addr_stack @t0, frame.l4
+			t0 = mem32[t0 + 44]
+			t1 := t0
+			t0 = mem64[stack + frame.l10]
+			if t0 >u t1 then
+				a0 := r_s0
+				a1 = 5
+				t0 = mem64[stack + frame.l10]
+				a2 := t0
+				addr_stack @t0, frame.l4
+				t0 = mem32[t0 + 44]
+				a3 := t0
+				invoke _unsupported
+				goto .L42
+			end
+			// @loc caps.hydro:228
 			t0 = mem32[r_s1 + 16]
 			if t0 >u 1 then
 				a0 := r_s0
@@ -1815,9 +1610,9 @@ validate_texture:
 				a2 := t0
 				a3 = 1
 				invoke _unsupported
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:247
+			// @loc caps.hydro:229
 			t0 = mem32[r_s1 + 20]
 			if t0 >u 1 then
 				a0 := r_s0
@@ -1826,24 +1621,24 @@ validate_texture:
 				a2 := t0
 				a3 = 1
 				invoke _unsupported
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:248
+			// @loc caps.hydro:230
 			t0 = mem32[r_s1 + 28]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L68
+				goto .L44
 			end
 			t0 = mem64[stack + frame.e0]
-			.L68:
+			.L44:
 			r_s2 := t0
-			// @loc caps.hydro:249
+			// @loc caps.hydro:231
 			if r_s2 >u 64 then
-				goto .L70
+				goto .L46
 			end
 			if r_s2 == 0 then
-				goto .L71
+				goto .L47
 			end
 			t0 := r_s2
 			t0:32 -= 1
@@ -1851,19 +1646,19 @@ validate_texture:
 			t0 := r_s2
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L69
+				goto .L45
 			end
-			.L71:
-			.L70:
+			.L47:
+			.L46:
 			a0 := r_s0
 			a1 = 9
 			t0 := r_s2
 			a2 := t0
 			a3 = 64
 			invoke _invalid
-			goto .L66
-			.L69:
-			// @loc caps.hydro:250
+			goto .L42
+			.L45:
+			// @loc caps.hydro:232
 			if r_s2 >u 1 then
 				a0 := r_s0
 				a1 = 9
@@ -1871,9 +1666,9 @@ validate_texture:
 				a2 := t0
 				a3 = 1
 				invoke _unsupported
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:251
+			// @loc caps.hydro:233
 			t0 = mem32[r_s1 + 32]
 			if t0 >u 2 then
 				a0 := r_s0
@@ -1882,19 +1677,19 @@ validate_texture:
 				a2 := t0
 				a3 = 2
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:252
+			// @loc caps.hydro:234
 			t0 = mem32[r_s1 + 36]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L72
+				goto .L48
 			end
 			t0 = mem64[stack + frame.e0]
-			.L72:
+			.L48:
 			r_s2 := t0
-			// @loc caps.hydro:253
+			// @loc caps.hydro:235
 			if r_s2 >u 63 then
 				a0 := r_s0
 				a1 = 11
@@ -1902,137 +1697,137 @@ validate_texture:
 				a2 := t0
 				a3 = 63
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:254
+			// @loc caps.hydro:236
 			a0 = mem64[stack + frame.l0]
-			a1 = mem64[stack + frame.l6]
+			a1 = mem64[stack + frame.l7]
 			invoke textures.format_usage
 			t0:32 := r0:32
-			mem64[stack + frame.l12] = t0
-			// @loc caps.hydro:255
+			mem64[stack + frame.l13] = t0
+			// @loc caps.hydro:237
 			t0:32 &= r_s2:32
 			if t0 ~= r_s2 then
 				a0 := r_s0
 				a1 = 11
 				t0 := r_s2
 				a2 := t0
-				t0 = mem64[stack + frame.l12]
+				t0 = mem64[stack + frame.l13]
 				a3 := t0
 				invoke _unsupported
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:256
+			// @loc caps.hydro:238
 			t0 := r_s2
 			t1 = 4
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L73
+				goto .L49
 			end
 			t0 := r_s2
 			t1 = 8
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L73
+				goto .L49
 			end
 			a0 := r_s0
 			a1 = 11
 			t0 := r_s2
 			a2 := t0
-			t0 = mem64[stack + frame.l12]
+			t0 = mem64[stack + frame.l13]
 			a3 := t0
 			invoke _unsupported
-			goto .L66
-			.L73:
-			// @loc caps.hydro:257
+			goto .L42
+			.L49:
+			// @loc caps.hydro:239
 			t0 := r_s2
 			t1 = 2
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L74
+				goto .L50
 			end
 			t0 := r_s2
 			t0:32 &= 1
 			if t0 ~= 0 then
-				goto .L74
+				goto .L50
 			end
 			a0 := r_s0
 			a1 = 11
 			t0 := r_s2
 			a2 := t0
-			t0 = mem64[stack + frame.l12]
+			t0 = mem64[stack + frame.l13]
 			a3 := t0
 			invoke _unsupported
-			goto .L66
-			.L74:
-			// @loc caps.hydro:258
-			t0 = mem64[stack + frame.l8]
-			t1 = mem64[stack + frame.l9]
+			goto .L42
+			.L50:
+			// @loc caps.hydro:240
+			t0 = mem64[stack + frame.l9]
+			t1 = mem64[stack + frame.l10]
 			t0:32 |= t1:32
 			t0 = clz32(t0)
 			t1 := t0
 			t0 = 32
 			t0:32 -= t1:32
-			mem64[stack + frame.l13] = t0
-			// @loc caps.hydro:259
+			mem64[stack + frame.l14] = t0
+			// @loc caps.hydro:241
 			t0 = mem32[r_s1 + 24]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L75
+				goto .L51
 			end
 			t0 = mem64[stack + frame.e0]
-			.L75:
+			.L51:
 			r_s3 := t0
-			// @loc caps.hydro:260
+			// @loc caps.hydro:242
 			movi @t0, 4294967295
 			if r_s3 == t0 then
-				r_s3 = mem64[stack + frame.l13]
+				r_s3 = mem64[stack + frame.l14]
 			end
-			// @loc caps.hydro:261
-			t0 = mem64[stack + frame.l13]
+			// @loc caps.hydro:243
+			t0 = mem64[stack + frame.l14]
 			if r_s3 >u t0 then
 				a0 := r_s0
 				a1 = 8
 				t0 := r_s3
 				a2 := t0
-				t0 = mem64[stack + frame.l13]
+				t0 = mem64[stack + frame.l14]
 				a3 := t0
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:262
+			// @loc caps.hydro:244
 			t0 := r_s2
 			t1 = 16
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				// @loc caps.hydro:263
+				// @loc caps.hydro:245
 				if r_s3 >u 1 then
-					goto .L77
+					goto .L53
 				end
 				t0 = mem8[r_s4 + 3]
 				if t0 ~= 0 then
-					goto .L77
+					goto .L53
 				end
 				t0 := r_s2
 				t1 = 32
 				t0:32 &= t1:32
 				if t0 == 0 then
-					goto .L76
+					goto .L52
 				end
-				.L77:
+				.L53:
 				a0 := r_s0
 				a1 = 11
 				t0 := r_s2
 				a2 := t0
-				t0 = mem64[stack + frame.l12]
+				t0 = mem64[stack + frame.l13]
 				t1 = 16
 				t0:32 ~= t1:32
 				a3 := t0
 				invoke _unsupported
-				goto .L66
-				.L76:
-				// @loc caps.hydro:264
+				goto .L42
+				.L52:
+				// @loc caps.hydro:246
 				t0 = mem32[r_s1 + 32]
 				if t0 == 2 then
 					a0 := r_s0
@@ -2041,132 +1836,134 @@ validate_texture:
 					a2 := t0
 					a3 = 1
 					invoke _unsupported
-					goto .L66
+					goto .L42
 				end
 			end
-			// @loc caps.hydro:266
+			// @loc caps.hydro:248
 			t0 := r_s2
 			t1 = 32
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L78
+				goto .L54
 			end
 			t0 = mem32[r_s1 + 32]
 			if t0 ~= 1 then
-				goto .L78
+				goto .L54
 			end
 			if r_s3 <=u 1 then
-				goto .L78
+				goto .L54
 			end
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0]
-			if t0 ~= 2 then
-				goto .L78
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0 + 108]
+			t1 = 4
+			t0:32 &= t1:32
+			if t0 == 0 then
+				goto .L54
 			end
-			// @loc caps.hydro:267
+			// @loc caps.hydro:249
 			a0 := r_s0
 			a1 = 10
 			t0 = mem32[r_s1 + 32]
 			a2 := t0
 			a3 = 2
 			invoke _unsupported
-			goto .L66
-			.L78:
-			// @loc caps.hydro:269
+			goto .L42
+			.L54:
+			// @loc caps.hydro:251
 			t0 = mem32[r_s1 + 44]
-			mem64[stack + frame.l15] = t0
-			// @loc caps.hydro:270
+			mem64[stack + frame.l16] = t0
+			// @loc caps.hydro:252
 			if t0 == 0 then
-				goto .L79
+				goto .L55
 			end
-			t0 = mem64[stack + frame.l15]
-			t1 = mem64[stack + frame.l6]
+			t0 = mem64[stack + frame.l16]
+			t1 = mem64[stack + frame.l7]
 			if t0 == t1 then
-				goto .L79
+				goto .L55
 			end
-			// @loc caps.hydro:271
-			a0 = mem64[stack + frame.l15]
+			// @loc caps.hydro:253
+			a0 = mem64[stack + frame.l16]
 			invoke resources.format_info
 			t0 := r0
-			mem64[stack + frame.l16] = t0
-			// @loc caps.hydro:272
+			mem64[stack + frame.l17] = t0
+			// @loc caps.hydro:254
 			if t0 == 0 then
 				a0 := r_s0
 				a1 = 13
-				t0 = mem64[stack + frame.l15]
+				t0 = mem64[stack + frame.l16]
 				a2 := t0
 				a3 = 23
 				invoke _invalid
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:273
-			a0 = mem64[stack + frame.l15]
+			// @loc caps.hydro:255
+			a0 = mem64[stack + frame.l16]
 			invoke _linear_format
 			t0:32 := r0:32
 			mem64[stack + frame.e0] = t0
-			a0 = mem64[stack + frame.l6]
+			a0 = mem64[stack + frame.l7]
 			invoke _linear_format
 			t0:32 := r0:32
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L81
+				goto .L57
 			end
-			t0 = mem64[stack + frame.l16]
+			t0 = mem64[stack + frame.l17]
 			t0 = mem8[t0]
 			t1 = mem8[r_s4]
 			if t0 ~= t1 then
-				goto .L81
+				goto .L57
 			end
-			t0 = mem64[stack + frame.l16]
+			t0 = mem64[stack + frame.l17]
 			t0 = mem8[t0 + 1]
 			t1 = mem8[r_s4 + 1]
 			if t0 ~= t1 then
-				goto .L81
+				goto .L57
 			end
-			t0 = mem64[stack + frame.l16]
+			t0 = mem64[stack + frame.l17]
 			t0 = mem8[t0 + 2]
 			t1 = mem8[r_s4 + 2]
 			if t0 ~= t1 then
-				goto .L81
+				goto .L57
 			end
-			t0 = mem64[stack + frame.l16]
+			t0 = mem64[stack + frame.l17]
 			t0 = mem8[t0 + 3]
 			t1 = mem8[r_s4 + 3]
 			if t0 == t1 then
-				goto .L81
+				goto .L57
 			end
 			a0 = mem64[stack + frame.l0]
-			a1 = mem64[stack + frame.l15]
+			a1 = mem64[stack + frame.l16]
 			invoke textures.format_usage
 			t0:32 := r0:32
 			t0:32 &= r_s2:32
 			if t0 == r_s2 then
-				goto .L80
+				goto .L56
 			end
-			.L81:
-			// @loc caps.hydro:274
+			.L57:
+			// @loc caps.hydro:256
 			a0 := r_s0
 			a1 = 13
-			t0 = mem64[stack + frame.l15]
+			t0 = mem64[stack + frame.l16]
 			a2 := t0
-			t0 = mem64[stack + frame.l6]
+			t0 = mem64[stack + frame.l7]
 			a3 := t0
 			invoke _unsupported
-			goto .L66
-			.L80:
-			.L79:
-			// @loc caps.hydro:277
+			goto .L42
+			.L56:
+			.L55:
+			// @loc caps.hydro:259
 			t0 = mem32[r_s1 + 40]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L82
+				goto .L58
 			end
 			t0 = mem64[stack + frame.e0]
-			.L82:
+			.L58:
 			r_s2 := t0
-			// @loc caps.hydro:278
+			// @loc caps.hydro:260
 			a0 := r_s2
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 8]
@@ -2175,15 +1972,15 @@ validate_texture:
 			invoke _check_mem
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l5] = t0
-			// @loc caps.hydro:279
+			mem64[stack + frame.l6] = t0
+			// @loc caps.hydro:261
 			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l5]
+				t0 = mem64[stack + frame.l6]
 				r0 := t0
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:280
-			addr_stack @t0, frame.l18
+			// @loc caps.hydro:262
+			addr_stack @t0, frame.l19
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -2206,14 +2003,14 @@ validate_texture:
 			t1 = mem64[stack + frame.e0]
 			t1 += 40
 			mem32[t1] = t0
-			// @loc caps.hydro:281
+			// @loc caps.hydro:263
 			t0 = mem8[r_s4]
 			r_s2 := t0
-			// @loc caps.hydro:282
+			// @loc caps.hydro:264
 			t0 = mem8[r_s4 + 1]
-			mem64[stack + frame.l20] = t0
-			// @loc caps.hydro:283
-			t0 = mem64[stack + frame.l8]
+			mem64[stack + frame.l21] = t0
+			// @loc caps.hydro:265
+			t0 = mem64[stack + frame.l9]
 			t0 += r_s2
 			t0 -= 1
 			t1 := r_s2
@@ -2235,12 +2032,12 @@ validate_texture:
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			r_s2 := t0
-			// @loc caps.hydro:284
-			t0 = mem64[stack + frame.l9]
-			t1 = mem64[stack + frame.l20]
+			// @loc caps.hydro:266
+			t0 = mem64[stack + frame.l10]
+			t1 = mem64[stack + frame.l21]
 			t0 += t1
 			t0 -= 1
-			t1 = mem64[stack + frame.l20]
+			t1 = mem64[stack + frame.l21]
 			if t1 == 0 then
 				t0 = 0
 			else
@@ -2253,21 +2050,23 @@ validate_texture:
 					udiv @t0, @t0, @t1
 				end
 			end
-			mem64[stack + frame.l22] = t0
-			// @loc caps.hydro:285
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0]
-			t1 = 2
+			mem64[stack + frame.l23] = t0
+			// @loc caps.hydro:267
+			addr_stack @t0, frame.l5
+			t0 = mem32[t0 + 108]
+			t1 = 4
+			t0:32 &= t1:32
+			t1 = 0
 			if_arch aarch64
 				cmp @t0, @t1
-				cset @t0:32, eq
+				cset @t0:32, ne
 			elseif_arch x86
 				cmp @t0, @t1
-				sete r10b
+				setne r10b
 				movzx @t0:32, r10b
 			end
 			if t0 == 0 then
-				goto .L84
+				goto .L60
 			end
 			t0 := r_s3
 			t1 = 1
@@ -2279,9 +2078,9 @@ validate_texture:
 				seta r10b
 				movzx @t0:32, r10b
 			end
-			.L84:
+			.L60:
 			if t0 == 0 then
-				goto .L83
+				goto .L59
 			end
 			t0 = mem32[r_s1 + 32]
 			t1 = 1
@@ -2293,57 +2092,38 @@ validate_texture:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L83:
+			.L59:
 			r_s4 := t0
-			// @loc caps.hydro:286
+			// @loc caps.hydro:268
 			if r_s4 ~= 0 then
-				// @loc caps.hydro:288
-				addr_stack @t0, frame.l18
+				// @loc caps.hydro:270
+				addr_stack @t0, frame.l19
 				t0 += 8
 				t1 := t0
 				t0 = 4096
 				mem64[t1] = t0
-				// @loc caps.hydro:289
-				addr_stack @t0, frame.l18
+				// @loc caps.hydro:271
+				addr_stack @t0, frame.l19
 				t0 += 44
 				t1 := t0
 				t0 = 1
 				mem32[t1] = t0
 			else
-				// @loc caps.hydro:291
-				t0 = mem64[stack + frame.l0]
-				t0 = mem32[t0]
-				mem64[stack + frame.e0] = t0
-				if t0 == 5 then
-					t0 = 64
-					goto .L85
-				end
-				t0 = mem64[stack + frame.e0]
-				if t0 == 2 then
-					goto .L87
-				end
-				t0 = mem64[stack + frame.e0]
-				if t0 ~= 3 then
-					goto .L86
-				end
-				.L87:
-				t0 = 256
-				goto .L85
-				.L86:
-				t0 = 16
-				.L85:
+				// @loc caps.hydro:273
+				addr_stack @t0, frame.l5
+				t0 = mem32[t0 + 56]
 				r_s1 := t0
-				// @loc caps.hydro:292
+				// @loc caps.hydro:274
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 128]
 				if t0 ~= r_s1 then
-					goto .L89
+					goto .L62
 				end
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 128]
 				mem64[stack + frame.e0] = t0
 				if t0 == 0 then
-					goto .L90
+					goto .L63
 				end
 				t0 = mem64[stack + frame.e0]
 				t0:32 -= 1
@@ -2351,11 +2131,11 @@ validate_texture:
 				t0 = mem64[stack + frame.e0]
 				t0:32 &= t1:32
 				if t0 == 0 then
-					goto .L88
+					goto .L61
 				end
-				.L90:
-				.L89:
-				// @loc caps.hydro:293
+				.L63:
+				.L62:
+				// @loc caps.hydro:275
 				a0 := r_s0
 				a1 = 15
 				addr_stack @t0, frame.l4
@@ -2364,25 +2144,25 @@ validate_texture:
 				t0 := r_s1
 				a3 := t0
 				invoke _invalid
-				goto .L66
-				.L88:
-				// @loc caps.hydro:295
-				addr_stack @t0, frame.l18
+				goto .L42
+				.L61:
+				// @loc caps.hydro:277
+				addr_stack @t0, frame.l19
 				t0 += 8
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 128]
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc caps.hydro:296
-				addr_stack @t0, frame.l18
+				// @loc caps.hydro:278
+				addr_stack @t0, frame.l19
 				t0 = mem64[t0 + 8]
 				t1 := t0
 				t0 := r_s2
 				t0 += t1
 				t0 -= 1
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l18
+				addr_stack @t0, frame.l19
 				t0 = mem64[t0 + 8]
 				t1 := t0
 				t0 = 0
@@ -2391,76 +2171,68 @@ validate_texture:
 				t0 = mem64[stack + frame.e0]
 				t0 &= t1
 				r_s2 := t0
-				// @loc caps.hydro:297
-				addr_stack @t0, frame.l18
+				// @loc caps.hydro:279
+				addr_stack @t0, frame.l19
 				t0 += 44
-				t1 := t0
-				t0 = 0
+				mem64[stack + frame.e0] = t0
+				addr_stack @t0, frame.l5
+				t0 = mem32[t0 + 68]
+				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc caps.hydro:298
-				t0 = mem64[stack + frame.l0]
-				t0 = mem32[t0]
-				if t0 == 5 then
-					addr_stack @t0, frame.l18
-					t0 += 44
-					t1 := t0
-					t0 = 2
-					mem32[t1] = t0
-				end
 			end
-			// @loc caps.hydro:301
+			// @loc caps.hydro:282
 			t0 := r_s2
-			t1 = mem64[stack + frame.l22]
+			t1 = mem64[stack + frame.l23]
 			t0 *= t1
 			r_s1 := t0
-			// @loc caps.hydro:302
+			// @loc caps.hydro:283
 			movi @t0, 4294967295
 			if r_s1 >u t0 then
 				a0 := r_s0
 				a1 := r_s1
 				movi @a2, 4294967295
 				invoke _overflow
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:303
-			addr_stack @t0, frame.l18
+			// @loc caps.hydro:284
+			addr_stack @t0, frame.l19
 			t0 += 24
 			t1 := t0
 			t0 := r_s2
 			mem32[t1] = t0
-			// @loc caps.hydro:304
-			addr_stack @t0, frame.l18
+			// @loc caps.hydro:285
+			addr_stack @t0, frame.l19
 			t0 += 28
 			t1 := t0
 			t0 := r_s1
 			mem32[t1] = t0
-			// @loc caps.hydro:305
+			// @loc caps.hydro:286
 			if r_s4 ~= 0 then
-				// @loc caps.hydro:306
-				addr_stack @t0, frame.l18
+				// @loc caps.hydro:287
+				addr_stack @t0, frame.l19
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l6]
-				a1 = mem64[stack + frame.l8]
-				a2 = mem64[stack + frame.l9]
+				a0 = mem64[stack + frame.l7]
+				a1 = mem64[stack + frame.l9]
+				a2 = mem64[stack + frame.l10]
 				a3 := r_s3
 				invoke amd_layout.total_bytes
 				t0 := r0
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			else
-				// @loc caps.hydro:309
-				addr_stack @t0, frame.l18
+				// @loc caps.hydro:290
+				addr_stack @t0, frame.l19
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l6]
+				t0 = mem64[stack + frame.l7]
 				mem64[stack + frame.e1] = t0
-				t0 = mem64[stack + frame.l8]
-				mem64[stack + frame.e2] = t0
 				t0 = mem64[stack + frame.l9]
+				mem64[stack + frame.e2] = t0
+				t0 = mem64[stack + frame.l10]
 				mem64[stack + frame.e3] = t0
 				t0 := r_s3
 				t0 <<= 32
 				mem64[stack + frame.e4] = t0
-				addr_stack @t0, frame.l18
+				addr_stack @t0, frame.l19
 				t0 = mem64[t0 + 8]
 				t1 := t0
 				t0 = mem64[stack + frame.e4]
@@ -2474,8 +2246,8 @@ validate_texture:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			end
-			// @loc caps.hydro:311
-			addr_stack @t0, frame.l18
+			// @loc caps.hydro:292
+			addr_stack @t0, frame.l19
 			t0 = mem64[t0]
 			if t0 == 0 then
 				a0 := r_s0
@@ -2484,10 +2256,10 @@ validate_texture:
 				t0 = mem64[t0 + 32]
 				a2 := t0
 				invoke _overflow
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:312
-			addr_stack @t0, frame.l18
+			// @loc caps.hydro:293
+			addr_stack @t0, frame.l19
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -2497,21 +2269,21 @@ validate_texture:
 			if t0 >u t1 then
 				a0 := r_s0
 				a1 = 14
-				addr_stack @t0, frame.l18
+				addr_stack @t0, frame.l19
 				t0 = mem64[t0]
 				a2 := t0
 				addr_stack @t0, frame.l4
 				t0 = mem64[t0 + 32]
 				a3 := t0
 				invoke _unsupported
-				goto .L66
+				goto .L42
 			end
-			// @loc caps.hydro:313
+			// @loc caps.hydro:294
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l2]
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l18
+				addr_stack @t0, frame.l19
 				t1 = mem64[stack + frame.e0]
 				a0 = mem64[t0]
 				mem64[t1] = a0
@@ -2526,7 +2298,7 @@ validate_texture:
 				a0 = mem64[t0 + 40]
 				mem64[t1 + 40] = a0
 			end
-			// @loc caps.hydro:314
+			// @loc caps.hydro:295
 			if r_s0 ~= 0 then
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
@@ -2539,25 +2311,26 @@ validate_texture:
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
-			// @loc caps.hydro:315
+			// @loc caps.hydro:296
 			r0 = 0
-			.L66:
+			.L42:
 		end
 		ret
 	end
 
-// @hydro-local validate_buffer caps const*bt.Caps caps.hydro 318 1 2 0 8 7
-// @hydro-local validate_buffer desc const*bt.BufferDesc caps.hydro 318 1 0 0 8 7
-// @hydro-local validate_buffer out_req *bt.MemReq caps.hydro 318 1 4 0 8 7
-// @hydro-local validate_buffer out_diag *bt.ValidationDiag caps.hydro 318 1 1 0 8 7
-// @hydro-local validate_buffer lim bt.Limits caps.hydro 320 0 0 32 176 2
-// @hydro-local validate_buffer status i32 caps.hydro 321 1 3 0 4 6
-// @hydro-local validate_buffer alignment u32 caps.hydro 325 1 2 0 4 6
-// @hydro-local validate_buffer mem u32 caps.hydro 329 0 0 16 4 2
-// @hydro-local validate_buffer padding u64 caps.hydro 334 0 0 24 8 2
-// @hydro-local validate_buffer largest u64 caps.hydro 335 1 3 0 8 6
-// @hydro-local validate_buffer size u64 caps.hydro 337 1 0 0 8 6
-// @loc caps.hydro:318
+// @hydro-local validate_buffer caps const*bt.Caps caps.hydro 299 1 2 0 8 7
+// @hydro-local validate_buffer desc const*bt.BufferDesc caps.hydro 299 1 0 0 8 7
+// @hydro-local validate_buffer out_req *bt.MemReq caps.hydro 299 1 4 0 8 7
+// @hydro-local validate_buffer out_diag *bt.ValidationDiag caps.hydro 299 1 1 0 8 7
+// @hydro-local validate_buffer lim bt.Limits caps.hydro 301 0 0 32 176 2
+// @hydro-local validate_buffer prof hw.SiliconProfile caps.hydro 302 0 0 208 176 2
+// @hydro-local validate_buffer status i32 caps.hydro 303 1 3 0 4 6
+// @hydro-local validate_buffer alignment u32 caps.hydro 307 1 2 0 4 6
+// @hydro-local validate_buffer mem u32 caps.hydro 311 0 0 16 4 2
+// @hydro-local validate_buffer padding u64 caps.hydro 316 0 0 24 8 2
+// @hydro-local validate_buffer largest u64 caps.hydro 317 1 3 0 8 6
+// @hydro-local validate_buffer size u64 caps.hydro 319 1 0 0 8 6
+// @loc caps.hydro:299
 align 4
 validate_buffer:
 	do
@@ -2565,12 +2338,12 @@ validate_buffer:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l7: u64, l8: u64, l4: u8[176]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l8: u64, l9: u64, l4: u8[176], l5: u8[176]), align 16
 			r_s2 := a0
 			r_s0 := a1
 			r_s4 := a2
 			r_s1 := a3
-			// @loc caps.hydro:319
+			// @loc caps.hydro:300
 			if r_s4 ~= 0 then
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
@@ -2583,38 +2356,41 @@ validate_buffer:
 				mem64[t1 + 32] = t0
 				mem64[t1 + 40] = t0
 			end
-			// @loc caps.hydro:320
-			// @loc caps.hydro:321
+			// @loc caps.hydro:301
+			// @loc caps.hydro:302
+			// @loc caps.hydro:303
 			a0 := r_s2
 			addr_stack @t0, frame.l4
 			a1 := t0
-			a2 := r_s1
+			addr_stack @t0, frame.l5
+			a2 := t0
+			a3 := r_s1
 			invoke _check_limits
 			t0 := r0
 			t0 = sext32(t0)
 			r_s3 := t0
-			// @loc caps.hydro:322
+			// @loc caps.hydro:304
 			if r_s3 ~= 0 then
 				r0 := r_s3
-				goto .L91
+				goto .L64
 			end
-			// @loc caps.hydro:323
+			// @loc caps.hydro:305
 			if r_s0 == 0 then
-				goto .L93
+				goto .L66
 			end
 			t0 = mem64[r_s0]
 			if t0 ~= 0 then
-				goto .L92
+				goto .L65
 			end
-			.L93:
+			.L66:
 			a0 := r_s1
 			a1 = 14
 			a2 = 0
 			a3 = 1
 			invoke _invalid
-			goto .L91
-			.L92:
-			// @loc caps.hydro:324
+			goto .L64
+			.L65:
+			// @loc caps.hydro:306
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -2630,9 +2406,9 @@ validate_buffer:
 				t0 = mem64[t0 + 32]
 				a3 := t0
 				invoke _unsupported
-				goto .L91
+				goto .L64
 			end
-			// @loc caps.hydro:325
+			// @loc caps.hydro:307
 			t0 = mem32[r_s0 + 12]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
@@ -2641,14 +2417,14 @@ validate_buffer:
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
 				t0 = mem64[stack + frame.e1]
-				goto .L94
+				goto .L67
 			end
 			t0 = mem64[stack + frame.e0]
-			.L94:
+			.L67:
 			r_s2 := t0
-			// @loc caps.hydro:326
+			// @loc caps.hydro:308
 			if r_s2 == 0 then
-				goto .L96
+				goto .L69
 			end
 			t0 := r_s2
 			t0:32 -= 1
@@ -2656,9 +2432,9 @@ validate_buffer:
 			t0 := r_s2
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L95
+				goto .L68
 			end
-			.L96:
+			.L69:
 			a0 := r_s1
 			a1 = 15
 			t0 := r_s2
@@ -2667,14 +2443,14 @@ validate_buffer:
 			t0 = mem32[t0 + 124]
 			a3 := t0
 			invoke _invalid
-			goto .L91
-			.L95:
-			// @loc caps.hydro:327
+			goto .L64
+			.L68:
+			// @loc caps.hydro:309
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 124]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
-				goto .L98
+				goto .L71
 			end
 			t0 = mem64[stack + frame.e0]
 			t0:32 -= 1
@@ -2682,9 +2458,9 @@ validate_buffer:
 			t0 = mem64[stack + frame.e0]
 			t0:32 &= t1:32
 			if t0 == 0 then
-				goto .L97
+				goto .L70
 			end
-			.L98:
+			.L71:
 			a0 := r_s1
 			a1 = 15
 			addr_stack @t0, frame.l4
@@ -2692,9 +2468,9 @@ validate_buffer:
 			a2 := t0
 			a3 = 0
 			invoke _invalid
-			goto .L91
-			.L97:
-			// @loc caps.hydro:328
+			goto .L64
+			.L70:
+			// @loc caps.hydro:310
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 124]
 			if r_s2 <u t0 then
@@ -2702,17 +2478,17 @@ validate_buffer:
 				t0 = mem32[t0 + 124]
 				r_s2 := t0
 			end
-			// @loc caps.hydro:329
+			// @loc caps.hydro:311
 			t0 = mem32[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
 			if t0 == 0 then
 				t0 = 1
-				goto .L99
+				goto .L72
 			end
 			t0 = mem64[stack + frame.e0]
-			.L99:
-			mem64[stack + frame.l7] = t0
-			// @loc caps.hydro:330
+			.L72:
+			mem64[stack + frame.l8] = t0
+			// @loc caps.hydro:312
 			a0 := t0
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 8]
@@ -2722,12 +2498,12 @@ validate_buffer:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s3 := t0
-			// @loc caps.hydro:331
+			// @loc caps.hydro:313
 			if r_s3 ~= 0 then
 				r0 := r_s3
-				goto .L91
+				goto .L64
 			end
-			// @loc caps.hydro:332
+			// @loc caps.hydro:314
 			t0 = mem64[r_s0 + 40]
 			t1 = mem64[r_s0]
 			if t0 >u t1 then
@@ -2738,16 +2514,16 @@ validate_buffer:
 				t0 = mem64[r_s0]
 				a3 := t0
 				invoke _invalid
-				goto .L91
+				goto .L64
 			end
-			// @loc caps.hydro:333
+			// @loc caps.hydro:315
 			t0 = mem64[r_s0 + 40]
 			if t0 == 0 then
-				goto .L100
+				goto .L73
 			end
 			t0 = mem64[r_s0 + 32]
 			if t0 ~= 0 then
-				goto .L100
+				goto .L73
 			end
 			a0 := r_s1
 			a1 = 14
@@ -2755,18 +2531,18 @@ validate_buffer:
 			a2 := t0
 			a3 = 0
 			invoke _invalid
-			goto .L91
-			.L100:
-			// @loc caps.hydro:334
+			goto .L64
+			.L73:
+			// @loc caps.hydro:316
 			t0 := r_s2
 			t0 -= 1
-			mem64[stack + frame.l8] = t0
-			// @loc caps.hydro:335
+			mem64[stack + frame.l9] = t0
+			// @loc caps.hydro:317
 			movi @t0, 18446744073709551615
-			t1 = mem64[stack + frame.l8]
+			t1 = mem64[stack + frame.l9]
 			t0 -= t1
 			r_s3 := t0
-			// @loc caps.hydro:336
+			// @loc caps.hydro:318
 			t0 = mem64[r_s0]
 			if t0 >u r_s3 then
 				a0 := r_s1
@@ -2774,15 +2550,15 @@ validate_buffer:
 				a1 := t0
 				a2 := r_s3
 				invoke _overflow
-				goto .L91
+				goto .L64
 			end
-			// @loc caps.hydro:337
+			// @loc caps.hydro:319
 			t0 = mem64[r_s0]
-			t1 = mem64[stack + frame.l8]
+			t1 = mem64[stack + frame.l9]
 			t0 += t1
 			t0 &= r_s3
 			r_s0 := t0
-			// @loc caps.hydro:338
+			// @loc caps.hydro:320
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 32]
 			if r_s0 >u t0 then
@@ -2793,9 +2569,9 @@ validate_buffer:
 				t0 = mem64[t0 + 32]
 				a3 := t0
 				invoke _unsupported
-				goto .L91
+				goto .L64
 			end
-			// @loc caps.hydro:339
+			// @loc caps.hydro:321
 			if r_s4 ~= 0 then
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
@@ -2814,12 +2590,12 @@ validate_buffer:
 				t1 = mem64[stack + frame.e0]
 				t1 += 8
 				mem64[t1] = t0
-				t0 = mem64[stack + frame.l7]
+				t0 = mem64[stack + frame.l8]
 				t1 = mem64[stack + frame.e0]
 				t1 += 36
 				mem32[t1] = t0
 			end
-			// @loc caps.hydro:340
+			// @loc caps.hydro:322
 			if r_s1 ~= 0 then
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
@@ -2832,9 +2608,9 @@ validate_buffer:
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
-			// @loc caps.hydro:341
+			// @loc caps.hydro:323
 			r0 = 0
-			.L91:
+			.L64:
 		end
 		ret
 	end
@@ -2843,9 +2619,21 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
-// @hydro-input kind=hydro path=std/bifrost/caps.hydro ver=1.0.0 blake3=c85fed57b35a7db0b24c87626932fe630da57ad61e6151f4c031c163d274762a
+// @hydro-input kind=hydro path=std/bifrost/caps.hydro ver=1.0.0 blake3=4f25be01a24f579a3996ed7a7e9c511aa6dabbbc349e99bf5ccd04bd6ecba841
+// @hydro-input kind=asm path=std/bifrost/drivers/adreno/a7xx.asm ver=1.0.0 blake3=49293a628b74234f28ad241bcb5687f1872b20342d1330c5f87024343347a0a1
+// @hydro-input kind=asm path=std/bifrost/drivers/amd/rdna2.asm ver=1.0.0 blake3=2307a40307de2c095e413a49591fc81bcc891abb8238d360bbc02f1c50efd016
+// @hydro-input kind=asm path=std/bifrost/drivers/amd/rdna3.asm ver=1.0.0 blake3=d98dbc786cbb3f2485f9605b4f1b62fa662c2ed38fe7f3fdee9e2bb0fe0095e7
 // @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=e5c3fb9e7c656c8bea5cb9892d8ab2ef7511a49028a58fb090d2295d98f06506
-// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=db70746bf560c3f2c0854e3d93c8b9dc365b6d6239d91e8cac478afde94da4d7
+// @hydro-input kind=asm path=std/bifrost/drivers/apple/agx.asm ver=1.0.0 blake3=97ec55d88db371f22556e0cf3a8423f6fb35e98641c08ff8d33afe02378e5e84
+// @hydro-input kind=asm path=std/bifrost/drivers/cpu/x64.asm ver=1.0.0 blake3=18b4d7c65f0a5c310f4f94ed5a6a64a1132c2841a2022e76eddeadb356c4a955
+// @hydro-input kind=asm path=std/bifrost/drivers/intel/xe.asm ver=1.0.0 blake3=775dbb635303019e270396c231debea5c7043f119a4967c4c869e86a6f383ca0
+// @hydro-input kind=asm path=std/bifrost/drivers/mali/valhall.asm ver=1.0.0 blake3=53ddfb940cdc8eabfc5c95c0ccfc9df3a7026dac79b64ed27ad5951bd48f264f
+// @hydro-input kind=asm path=std/bifrost/drivers/nvidia/ampere.asm ver=1.0.0 blake3=02412ce098611a08e66fc30bec0fd4da0141874933297ca3c5f16f6145ef9a49
+// @hydro-input kind=asm path=std/bifrost/drivers/profiles.asm ver=1.0.0 blake3=bfca80fabcc8d83ec117eb2226f76660827353c4796f5531c067751c388afb8f
+// @hydro-input kind=asm path=std/bifrost/drivers/silicon.asm ver=1.0.0 blake3=b80ad3cfa863909be0f9cfb208f20edd9c33688817d846d0634e84206e6747dd
+// @hydro-input kind=asm path=std/bifrost/drivers/sim/model.asm ver=1.0.0 blake3=a74c72037dd753d46cb9ea6f48a8e5639cd3e3a291f3d926dab7b94363c063e9
+// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=34f9583eeaff7ed6f7ff93fee5f46150d2095dc06d31891cce561ef80a096340
+// @hydro-input kind=asm path=std/bifrost/drivers/videocore/v3d.asm ver=1.0.0 blake3=38ac29bf020681e1f8e7a3266a5c8e32ea2b7872452ff13e3f055d0a39d86368
 // @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=00ef5c2b2a0ea5ac675bccc706d8bee27653eef39b2e64322aff6d877baeb8a1
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=a1193b18ebedbd2411d1a7903f943f0e4c0a5030e5636724edbad3d931828df8
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9fec10868aae6020c6b3a6718b555c5b653faf401a9e9a28058103f05d64a18e
 // @hydro-provenance-end

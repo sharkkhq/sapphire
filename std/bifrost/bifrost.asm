@@ -12,6 +12,7 @@
 module_version 1, 0, 0
 
 import "types.asm" as bt
+import "drivers/silicon.asm" as hw
 import "core.asm" as core
 import "drivers/sim.asm" as sim
 import "swapchain.asm" as sw
@@ -128,7 +129,16 @@ alias BACKEND_ADRENO = bt.BACKEND_ADRENO
 alias BACKEND_METAL = bt.BACKEND_METAL
 alias BACKEND_FALLBACK = bt.BACKEND_FALLBACK
 alias BACKEND_CPU = bt.BACKEND_CPU
+alias BACKEND_MALI = bt.BACKEND_MALI
+alias BACKEND_VIDEOCORE = bt.BACKEND_VIDEOCORE
 alias BACKEND_CUSTOM = bt.BACKEND_CUSTOM
+alias SiliconProfile = hw.SiliconProfile
+alias SiliconOps = hw.SiliconOps
+alias PROF_FLG_NEEDS_GPU_VA = hw.PROF_FLG_NEEDS_GPU_VA
+alias PROF_FLG_NEEDS_CPU_VA = hw.PROF_FLG_NEEDS_CPU_VA
+alias PROF_FLG_TILED_MULTI_MIP = hw.PROF_FLG_TILED_MULTI_MIP
+alias PROF_FLG_STORAGE_4_16 = hw.PROF_FLG_STORAGE_4_16
+alias PROF_FLG_CPU_FMT_TABLE = hw.PROF_FLG_CPU_FMT_TABLE
 alias PROG_NATIVE = bt.PROG_NATIVE
 alias PROG_SHADER_IR = bt.PROG_SHADER_IR
 alias PROG_SHADER_IR2 = bt.PROG_SHADER_IR2
@@ -332,6 +342,9 @@ alias wait              = core.wait
 alias poll              = core.poll
 alias set_dynamic_state = core.set_dynamic_state
 alias resolve_msaa      = core.resolve_msaa
+alias silicon_profile   = core.silicon_profile
+alias silicon_profile_caps = core.silicon_profile_caps
+alias silicon_ops       = core.silicon_ops
 
 alias new_swapchain     = sw.new_swapchain
 alias set_presenter     = sw.set_presenter
