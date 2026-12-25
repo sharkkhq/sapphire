@@ -370,19 +370,23 @@ enum BackendKind
 	METAL = 6
 	FALLBACK = 7
 	CPU = 7
-	CUSTOM = 8
+	MALI = 8
+	VIDEOCORE = 9
+	CUSTOM = 16
 end
 
-BACKEND_AUTO     = 0 // advise:ignore enum-opportunity
-BACKEND_SIM      = 1
-BACKEND_AMD      = 2
-BACKEND_INTEL    = 3
-BACKEND_NVIDIA   = 4
-BACKEND_ADRENO   = 5
-BACKEND_METAL    = 6
-BACKEND_FALLBACK = 7
-BACKEND_CPU      = 7
-BACKEND_CUSTOM   = 8
+BACKEND_AUTO      = 0 // advise:ignore enum-opportunity
+BACKEND_SIM       = 1
+BACKEND_AMD       = 2
+BACKEND_INTEL     = 3
+BACKEND_NVIDIA    = 4
+BACKEND_ADRENO    = 5
+BACKEND_METAL     = 6
+BACKEND_FALLBACK  = 7
+BACKEND_CPU       = 7
+BACKEND_MALI      = 8
+BACKEND_VIDEOCORE = 9
+BACKEND_CUSTOM    = 16
 
 enum ProgramKind
 	NATIVE = 0
@@ -1094,8 +1098,10 @@ struct DriverOps, layout=c
 	poll: u64
 	set_dynamic_state: u64
 	resolve_msaa: u64
+	silicon_profile: u64
+	silicon_ops: u64
 end
-assert DriverOps.SIZE == 272
+assert DriverOps.SIZE == 288
 assert DriverOps.open == 0
 assert DriverOps.begin == 104
 assert DriverOps.draw == 160
@@ -1103,6 +1109,8 @@ assert DriverOps.submit == 224
 assert DriverOps.poll == 248
 assert DriverOps.set_dynamic_state == 256
 assert DriverOps.resolve_msaa == 264
+assert DriverOps.silicon_profile == 272
+assert DriverOps.silicon_ops == 280
 
 // Caller-owned GPU device (96 bytes; zero hidden globals, zero hidden malloc)
 struct Device, layout=c

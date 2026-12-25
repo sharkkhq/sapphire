@@ -165,7 +165,16 @@ SIL_SYNC_HDR_PRESENT = 1 << 8      // Wide-gamut / PQ / scRGB HDR presentation
 SIL_SYNC_VRR_PRESENT = 1 << 9      // Variable refresh rate (FreeSync / G-Sync / ProMotion)
 
 // ============================================================================
-// SiliconProfile — Self-Describing Read-Only Architecture Contract (128 bytes)
+// Profile Behavioral Flags (u32 bitmask — eliminates backend-kind switches)
+// ============================================================================
+PROF_FLG_NEEDS_GPU_VA = 1 << 0    // Device addresses resources via gpu_va (native GPU)
+PROF_FLG_NEEDS_CPU_VA = 1 << 1    // Device addresses resources via cpu_va (host CPU)
+PROF_FLG_TILED_MULTI_MIP = 1 << 2 // Multi-mip 2D/array/cube textures use native tiled layout
+PROF_FLG_STORAGE_4_16 = 1 << 3    // Native storage image / mip-write supports 4B & 16B texels
+PROF_FLG_CPU_FMT_TABLE = 1 << 4   // Format validity gated by CPU software format table
+
+// ============================================================================
+// SiliconProfile — Self-Describing Read-Only Architecture Contract (176 bytes)
 //
 // Core reads this flat struct (or the matching compile-time constants in each
 // architecture file) without vendor switches or extension chains.
@@ -173,6 +182,7 @@ SIL_SYNC_VRR_PRESENT = 1 << 9      // Variable refresh rate (FreeSync / G-Sync /
 struct SiliconProfile, layout=c
 	family: u32
 	gen_id: u32
+	exec_mode: u32
 	transports: u32
 	wave_min: u32
 	wave_max: u32
@@ -182,11 +192,22 @@ struct SiliconProfile, layout=c
 	tex_desc_bytes: u32
 	buf_desc_bytes: u32
 	samp_desc_bytes: u32
+	tex_table_stride: u32
 	va_bits: u32
 	pitch_align: u32
 	ubo_align: u32
 	ssbo_align: u32
-	_pad0: u32
+	mip_layout: u32
+	max_color_attachments: u32
+	max_bindings: u32
+	max_samplers: u32
+	color_sample_counts: u32
+	depth_sample_counts: u32
+	max_viewports: u32
+	max_vertex_attribs: u32
+	binding_caps: u32
+	gfx_state_caps: u32
+	profile_flags: u32
 	// What the silicon physically supports:
 	exec_caps: u64
 	gfx_caps: u64
@@ -198,7 +219,9 @@ struct SiliconProfile, layout=c
 	wired_tex: u64
 	wired_sync: u64
 end
-assert SiliconProfile.SIZE == 128
+assert SiliconProfile.SIZE == 176
+assert SiliconProfile.exec_caps == 112
+assert SiliconProfile.wired_exec == 144
 
 // ============================================================================
 // SiliconOps — Optional Minimal Low-Level Hardware Contract Table (64 bytes)
