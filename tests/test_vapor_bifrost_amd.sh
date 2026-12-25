@@ -350,7 +350,7 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	// Golden reference hash on real AMD silicon (under DEV_FLAG_VALIDATE_PM4)
 	local gh: u64 = 0
 	if run_live_frame(c, &gh) ~= bt.OK then return 3 end
-	// Check the native dot products against scalar math before trusting the replay hash.
+	// Each Wave32 covers four 8-pixel rows. Only odd columns enter the branch.
 	local pixels = c.fb_buf.cpu_va as *const u32
 	for i in 0 ..< 65536 do
 		local red = (i as u32) & 255
@@ -359,7 +359,12 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		local packed = (i as u32) | (blue << 16) | 0xff000000
 		local signed_sum = (red as i8) as i32 + (green as i8) as i32 + (blue as i8) as i32 - 1
 		local weighted = red + 2 * green + 3 * blue + 4 * 255
-		if pixels[i] ~= packed + (signed_sum as u32) + weighted then return 6 end
+		local expected = packed + (signed_sum as u32) + weighted
+		if (red & 1) ~= 0 then
+			local first = ((red & 248) + 1) | ((green & 252) << 8)
+			expected = expected ^ 0x88888888 ^ (first << 2)
+		end
+		if pixels[i] ~= expected then return 6 end
 	end
 	c.golden_hash = gh
 	if c.last_gfx_ib > 8192 then return 4 end
@@ -977,6 +982,15 @@ shader compute xor_cs, local=(8, 8, 1)
 	v9 = 0x04030201
 	v10 = dot4_i8(px, v8, px)
 	px = dot4_u8(px, v9, v10)
+	v8 = gx & 1
+	v9 = 0
+	if u32 v8 ~= v9 then
+		v10 = gx & 2
+		v10 = subgroup_ballot(v10)
+		v11 = subgroup_broadcast_first(off)
+		px = px ^ v10
+		px = px ^ v11
+	end
 	store32 fb[off], px
 	end_shader
 end
