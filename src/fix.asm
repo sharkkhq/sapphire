@@ -3759,7 +3759,9 @@ fix_rsn_gate:    byte "rolled back by multi-ABI proof gate", 0
 fix_rsn_std:     byte "refused automatic contract weakening on std/ module", 0
 fix_rsn_caller:  byte "rolled back contract weakening: dependent caller failed revalidation", 0
 
-if_abi darwin_a64
+if_abi win64_a64
+fix_tgt_host:    byte "win64_a64", 0
+elseif_abi darwin_a64
 fix_tgt_host:    byte "darwin_a64", 0
 elseif_arch aarch64
 fix_tgt_host:    byte "aapcs64", 0

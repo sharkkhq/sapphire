@@ -1,7 +1,10 @@
-// Sapphire Assembly Toolchain (Self-Hosting Linux ELF64 / macOS Mach-O ARM64)
+// Sapphire Assembly Toolchain (Linux ELF64 / macOS Mach-O ARM64 / Windows PE32+ ARM64)
 // Supports x86 (16/32/64-bit) and AArch64 following bare-metal-assembly.md
 
-if_abi darwin_a64
+if_abi win64_a64
+	import "std/host_exe.asm" as host
+	org host.ORG_BASE
+elseif_abi darwin_a64
 	org 0x100000000
 else
 	org 0x400000
@@ -10,7 +13,7 @@ include once "spine.asm"
 
 if_abi darwin_a64
 	import "std/abi/darwin.asm" as dsys
-else
+elseif_abi linux
 	import "std/abi/linux.asm" as lsys
 end
 import "std/gpu/shader_ir.asm" as shir
@@ -783,7 +786,7 @@ if_abi darwin_a64
 	F_GETPATH      = dsys.F_GETPATH
 	PROC_INFO_CALL_PIDINFO = dsys.PROC_INFO_CALL_PIDINFO
 	PROC_PIDPATHINFO       = dsys.PROC_PIDPATHINFO
-else
+elseif_abi linux
 	SYS_OPENAT     = lsys.SYS_OPENAT
 	SYS_CLOSE      = lsys.SYS_CLOSE
 	SYS_READ       = lsys.SYS_READ
@@ -4310,6 +4313,12 @@ include once "sys.asm"
 import "std/os/vm.asm" as vm
 import "std/alloc/growth.asm" as growth
 emit vm.text
+if_abi win64_a64
+	import "std/os/fs.asm" as hostfs
+	import "std/os/io.asm" as hostio
+	emit hostfs.text
+	emit hostio.text
+end
 emit growth.text
 include once "storage.asm"
 align 4
@@ -4438,5 +4447,31 @@ include once "export.asm" as export_lib
 align 8
 if_abi darwin_a64
 	align 0x4000
+elseif_abi win64_a64
+	align host.PAGE_SIZE
+iat_start:
+	emit vm.iat
+	emit hostfs.iat
+	emit hostio.iat
+	emit spine.kernel_iat
+	emit spine.shell_iat
+iat_end:
+idt_start:
+	emit vm.idt
+	emit hostfs.idt
+	emit hostio.idt
+	emit spine.kernel_idt
+	emit spine.shell_idt
+	fill 20, 0
+idt_end:
+	emit vm.rdata
+	emit hostfs.rdata
+	emit hostio.rdata
+	emit spine.kernel_rdata
+	emit spine.shell_rdata
+	align host.PAGE_SIZE
+data_start:
+	qword 0
+	align host.PAGE_SIZE
 end
 file_end:

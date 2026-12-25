@@ -1,5 +1,5 @@
 // src/test_runner.asm — Portable `sapphire test` subcommand
-// Pure portable Sapphire assembly (sysv_x64 + aapcs64 + darwin_a64), 100% contract-verified.
+// Linux, macOS and Windows hosts.
 // Discovers `test_*.asm` / `*_test.asm` recursively (or runs a single .asm file),
 // builds each with `<self> build --target <abi> <file> -o <tmp>`, and executes
 // natively or via auto-detected / user-specified QEMU runner.
@@ -64,6 +64,9 @@ if_abi sysv_x64
 elseif_abi aapcs64
 	TR_HOST_ABI   = sapphire.ABI_AAPCS64
 	TR_HOST_LINUX = 1
+elseif_abi win64_a64
+	TR_HOST_ABI = sapphire.ABI_WIN64_A64
+	TR_HOST_LINUX = 0
 elseif_abi darwin_a64
 	TR_HOST_ABI   = sapphire.ABI_DARWIN_A64
 	TR_HOST_LINUX = 0
@@ -418,6 +421,17 @@ detect_qemu:
 				goto .dq_ret
 			end
 
+			// Windows on ARM also runs x64 PE images under OS emulation.
+			if_abi win64_a64
+				cmp @tgt, sapphire.ABI_WIN64_X64
+				b.ne .not_x64
+				mov x0, 0
+				b .dq_ret
+			.not_x64:
+			elseif_arch aarch64
+			elseif_arch x86
+			end
+
 			// Explicit --qemu override
 			if uq ~= 0 then
 				r0 = uq
@@ -506,7 +520,7 @@ run_test_cmd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let cfg @ abi.s0, fi @ abi.s1, ti @ abi.s2, self_exe @ abi.s3, pid @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(files: u64, nfiles: u64, fcap: u64, ntgts: u64, tgts: u64[sapphire.ABI_COUNT], n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_tname: u64, runner: u64, is_json: u64, j_cnt: u64, argv_b: u64[10], tmp_path: u8[256]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(files: u64, nfiles: u64, fcap: u64, ntgts: u64, tgts: u64[sapphire.ABI_COUNT], n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_tname: u64, runner: u64, is_json: u64, j_cnt: u64, argv_b: u64[10], tmp_path: u8[260]), align 16
 			cfg = a0
 			t0 = 0
 			mem64[stack + frame.files] = t0
@@ -696,6 +710,15 @@ run_test_cmd:
 						continue
 					end
 
+					if_abi win64_a64
+						add x0, sp, frame.tmp_path
+						bl sys.temp_file
+						cbnz w0, .have_path
+						mov x0, -1
+						b .temp_failed
+					elseif_arch aarch64
+					elseif_arch x86
+					end
 					// Format unique tmp binary path: /tmp/sapphire_test_<pid>_<fi>_<ti>
 					addr_stack @a0, frame.tmp_path
 					a1 = 0
@@ -728,6 +751,7 @@ run_test_cmd:
 					a3 = ti
 					invoke tr_append_u64
 
+				.have_path:
 					// 1. Build: <self_exe> build --target <tname> [--sign-macho] <cur_file> -o <tmp_path>
 					addr_stack @a1, frame.argv_b
 					mem64[a1 + 0] = self_exe
@@ -761,6 +785,7 @@ run_test_cmd:
 					end
 					a0 = self_exe
 					invoke sys.spawn_wait
+				.temp_failed:
 					if r0 ~= 0 then
 						mem64[stack + frame.runner] = r0
 						t0 = mem64[stack + frame.n_fail]

@@ -2,6 +2,20 @@
 // outstanding mappings (including parse failures) share normal teardown.
 POOLED_BYTES = 16384
 
+if_abi win64_a64
+	contract _remap
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
+	_remap:
+		adr x8, vm.remap
+		b sys._host_call
+else
+	alias _remap = vm.remap
+end
+
 contract release_array
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	clobbers  abi.volatile_gp, flags
@@ -81,7 +95,7 @@ grow_array:
 				a0 -= sapphire.SLAB_HDR_SIZE
 				a1 = mem64[a0 + 8]
 				a2 = bytes
-				invoke vm.remap
+				invoke _remap
 				if result ~= 0 then
 					t0 = mem64[result + 16]
 					if t0 == 0 then

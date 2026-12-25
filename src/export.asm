@@ -30,7 +30,10 @@ BLK_STRUCT   = 4
 BLK_DO       = 5
 BLK_OTHER    = 6
 
-if_abi darwin_a64
+if_abi win64_a64
+	EXP_HOST_ARCH = sapphire.ARCH_AARCH64
+	EXP_HOST_ABI  = sapphire.ABI_WIN64_A64
+elseif_abi darwin_a64
 	EXP_HOST_ARCH = sapphire.ARCH_AARCH64
 	EXP_HOST_ABI  = sapphire.ABI_DARWIN_A64
 elseif_abi aapcs64

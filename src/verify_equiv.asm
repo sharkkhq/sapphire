@@ -5047,6 +5047,8 @@ run_opt_equiv_cmd:
 align 4
 if_abi sysv_x64
 ve_host_target: byte "sysv_x64", 0
+elseif_abi win64_a64
+ve_host_target: byte "win64_a64", 0
 elseif_abi aapcs64
 ve_host_target: byte "aapcs64", 0
 else
