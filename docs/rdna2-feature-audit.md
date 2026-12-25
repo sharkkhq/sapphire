@@ -37,7 +37,7 @@ The middle column is the baseline on **both** devices. The last column describes
 
 | Area | Hardware or RADV baseline | Sapphire today and missing work |
 | --- | --- | --- |
-| Dispatch | 1,024 invocations/group, 64 KiB shared memory, subgroup sizes 32 and 64 | Direct and indirect dispatch, shared memory and barriers; caps match 1,024. Wave32 compute supports `subgroup_ballot`, `subgroup_broadcast_first` and indexed `subgroup_shuffle`, plus predicate reduction (`subgroup_count`) and exclusive scan (`subgroup_exclusive_count`). Wrapping `u32` addition supports reduction (`subgroup_add`) and both prefix scans (`subgroup_inclusive_add`, `subgroup_exclusive_add`). `f32` has the corresponding `subgroup_fadd`, `subgroup_inclusive_fadd` and `subgroup_exclusive_fadd`. Unsigned `subgroup_umin` and `subgroup_umax` support reductions and both prefix scans. No Wave64 selection, signed or floating-point extrema, or clustered operations. |
+| Dispatch | 1,024 invocations/group, 64 KiB shared memory, subgroup sizes 32 and 64 | Direct and indirect dispatch, shared memory and barriers; caps match 1,024. Wave32 compute supports `subgroup_ballot`, `subgroup_broadcast_first` and indexed `subgroup_shuffle`, plus predicate reduction (`subgroup_count`) and exclusive scan (`subgroup_exclusive_count`). Wrapping `u32` addition supports reduction (`subgroup_add`) and both prefix scans (`subgroup_inclusive_add`, `subgroup_exclusive_add`). `f32` has the corresponding `subgroup_fadd`, `subgroup_inclusive_fadd` and `subgroup_exclusive_fadd`. Unsigned `subgroup_umin` / `subgroup_umax` and signed `subgroup_smin` / `subgroup_smax` support reductions and both prefix scans. No Wave64 selection, floating-point extrema, or clustered operations. |
 | Arithmetic | FP16/32/64, INT8/16/32/64, accelerated signed and unsigned 8-bit dot products | Native `dot4_i8` and `dot4_u8` packed byte multiply-accumulate in Sapphire shaders and ShaderIR, half packing/conversion and math intrinsics. Missing general typed narrow/wide arithmetic and packed half arithmetic. Do not infer matrix cores from dot support. |
 | Atomics | 64-bit buffer and image atomics, storage image reads/writes | Buffer atomics including u32 add/CAS. No general 64-bit atomic or storage-image binding, layout, load/store and atomic contract. RADV reports **false** for `shaderBufferFloat32AtomicAdd`; an IR operation is not proof of native support. |
 | Draw submission | Indexed, indirect count, conditional rendering, device-generated commands | Indexed u8/u16/u32, instancing, indirect lists and GPU-generated counts. Check `CAP_INDEX_U8` for byte indices. Missing query-driven predication and general GPU-generated state/command sequences. |
@@ -144,6 +144,33 @@ Temporary timing variants of the VAPOR fixture used a dedicated 256x256 shader w
 Native medians were lower in every paired round. An earlier run used guarded shuffles instead of clamped indices, increasing the four-step exclusive maximum control to 28.36 us (6700 XT) and 48.76 us (610M). The table uses the faster control. These isolated workloads are not directly comparable with the mixed shaders above.
 
 `tests/bench_bifrost.sh` measured the existing 1,000-draw lit PBR workload at 1080p with three frames in flight at 0.278 ms/frame (6700 XT) and 1.002 ms/frame (610M) in one run. This offscreen workload is a reference for the shared driver path, not a before/after comparison or a benchmark of the new instructions.
+
+### Wave32 signed minimum and maximum
+
+Both RDNA2 paths map signed comparisons to unsigned maximum with a literal XOR before masking inactive lanes and another after restoring EXEC. The mask is `0x80000000` for maximum and `0x7fffffff` for minimum. The empty exclusive prefix decodes to that same mask. Reduction / inclusive / exclusive take 12 / 12 / 13 instructions (22 / 21 / 23 dwords), one scratch VGPR and no LDS.
+
+`tests/test_vapor_bifrost_amd.sh` alternates full and sparse waves with signed limits on either side of the row boundary. Each wave contributes one selected signed result so two sign-bit errors cannot cancel. Both GPUs returned `8ffc43444bbcdfac` twice. Static contracts do not prove pixel comparisons; the scalar VAPOR oracle checks results, while Defogger provenance can localize a mismatched instruction or literal.
+
+The isolated timing experiment used the unsigned experiment's inputs, 8x8 groups and shuffle topology, with signed comparisons. Six rounds rotated the starting workload and alternated native/shuffle order. Each variant ran 32 warmups and 256 measured dispatches per GPU per round, checking all 65,536 final outputs against a signed scalar model. Whole-dispatch GPU timestamps, median / p95 in microseconds:
+
+| GPU | Operation | 1x shuffle | 1x native | 4x shuffle | 4x native |
+|---|---|---:|---:|---:|---:|
+| 6700 XT | Min | 19.16 / 19.32 | 18.56 / 18.72 | 23.92 / 24.04 | 20.52 / 20.68 |
+| | Inclusive min | 19.28 / 19.40 | 18.52 / 18.68 | 24.32 / 24.48 | 20.24 / 20.44 |
+| | Exclusive min | 19.64 / 19.84 | 18.56 / 18.68 | 26.12 / 26.32 | 20.64 / 20.76 |
+| | Max | 19.12 / 19.28 | 18.52 / 18.72 | 23.96 / 24.08 | 20.56 / 20.68 |
+| | Inclusive max | 19.24 / 19.44 | 18.52 / 18.68 | 24.32 / 24.44 | 20.28 / 20.44 |
+| | Exclusive max | 19.64 / 19.76 | 18.52 / 18.68 | 26.16 / 26.32 | 20.64 / 20.76 |
+| 610M | Min | 13.92 / 14.52 | 12.04 / 12.60 | 31.88 / 32.44 | 23.68 / 24.28 |
+| | Inclusive min | 14.56 / 15.08 | 11.68 / 12.24 | 33.24 / 33.80 | 22.08 / 22.64 |
+| | Exclusive min | 16.16 / 16.72 | 12.16 / 12.76 | 40.12 / 40.68 | 23.92 / 24.52 |
+| | Max | 13.92 / 14.48 | 12.04 / 12.60 | 31.84 / 32.40 | 23.68 / 24.28 |
+| | Inclusive max | 14.56 / 15.12 | 11.68 / 12.24 | 33.24 / 33.80 | 22.08 / 22.64 |
+| | Exclusive max | 16.16 / 16.72 | 12.16 / 12.76 | 40.16 / 40.68 | 23.92 / 24.52 |
+
+Native won every isolated paired median. A separate 8x2 test (16 active lanes per workgroup) also matched the scalar model for every operation and chain length on both GPUs.
+
+When all six results are needed **from the same input**, avoid six redundant scans: with a known active pattern, shuffle the last and preceding active lanes of each native inclusive scan, substituting the identity at the first lane. A separate mixed VAPOR shader repeated full and stride-four sparse operations nine times. Across all six orderings (same warmup/sample counts), median times for six independent native operations / shared shuffle scans / native inclusive scans with shared shuffles were 82.56 / 75.28 / 72.40 us on the 6700 XT and 658.64 / 444.00 / 435.00 us on the 610M. All three produced identical pixels. The hybrid is an explicit shader pattern, not automatic compiler fusion; it requires known active source lanes. The 6700 XT had noisy tails (158.00 us hybrid p95).
 
 ## Reproducing the evidence
 

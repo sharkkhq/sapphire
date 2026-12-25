@@ -395,6 +395,14 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		local div_umax: u32 = 0
 		local div_umax_inc: u32 = 0
 		local div_umax_exc: u32 = 0
+		// One signed output per wave: sign-bit errors cannot cancel in the pixel hash.
+		local selection = (red >> 3) & 7
+		local sparse = (green & 4) ~= 0
+		local stop: u32 = 32
+		if (selection & 3) == 1 then stop = lane + 1 end
+		if (selection & 3) == 2 then stop = lane end
+		local smallest: i32 = 0x7fffffff
+		local largest: i32 = 0x80000000 as i32
 		local lu: u32 = 0
 		while lu < 32 do
 			local lx = wx | (lu & 7)
@@ -402,6 +410,18 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 			local loff: u32 = ((ly << 8) | lx) << 2
 			local lv: u32 = 0x7fffffff + loff
 			local uv: u32 = (((lu & 3) * 0x38000000) + ((lu & 4) * 0x14000000) + ((lu ^ 9) << 20)) | (loff | 1)
+			// Full-wave extrema straddle the row split; the sparse scan must ignore both.
+			local sv = uv as i32
+			if lu == 9 then sv = -1 end
+			if lu == 13 then sv = 0 end
+			if lu == 15 then sv = 0x80000000 as i32 end
+			if lu == 16 then sv = 0x7fffffff end
+			if lu == 17 then sv = 0x80000001 as i32 end
+			if lu == 25 then sv = 0x7ffffffe end
+			if lu < stop and (not sparse or (lu & 3) == 1) then
+				if sv < smallest then smallest = sv end
+				if sv > largest then largest = sv end
+			end
 			local fv_u: u32 = (lu << 1) + ((((lx ^ ly) >> 3) & 3) << 1)
 			local fv: f32 = ((fv_u as f32) - (31.0 as f32)) * (0.125 as f32)
 			full_add += lv
@@ -456,6 +476,9 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 			expected = ((expected + f32_bits(div_fadd)) ^ (f32_bits(div_finc) * 15)) + (f32_bits(div_fexc) * 17)
 			expected = ((expected ^ div_umin) + (div_umin_inc * 37)) ^ (div_umin_exc * 41)
 			expected = ((expected + div_umax) ^ (div_umax_inc * 43)) + (div_umax_exc * 47)
+		end
+		if not sparse or (red & 3) == 1 then
+			if selection < 4 then expected = expected ^ (smallest as u32) else expected = expected ^ (largest as u32) end
 		end
 		if pixels[i] ~= expected then return 6 end
 	end
@@ -1142,6 +1165,7 @@ shader compute xor_cs, local=(8, 8, 1)
 	v15 = v15 + v8
 	v8 = off | 1
 	v15 = v15 | v8
+	v16 = v15
 	v8 = subgroup_umin(v15)
 	v9 = v15
 	v9 = subgroup_inclusive_umin(v9)
@@ -1233,6 +1257,70 @@ shader compute xor_cs, local=(8, 8, 1)
 		px = px + v8
 		px = px ^ v9
 		px = px + v15
+	end
+	// Reuse the unsigned inputs, but give the sparse wave distinct extrema.
+	v8 = 9
+	if u32 v14 == v8 then
+		v16 = 0xffffffff
+	end
+	v8 = 13
+	if u32 v14 == v8 then
+		v16 = 0
+	end
+	v8 = 15
+	if u32 v14 == v8 then
+		v16 = 0x80000000
+	end
+	v8 = 16
+	if u32 v14 == v8 then
+		v16 = 0x7fffffff
+	end
+	v8 = 17
+	if u32 v14 == v8 then
+		v16 = 0x80000001
+	end
+	v8 = 25
+	if u32 v14 == v8 then
+		v16 = 0x7ffffffe
+	end
+	// Alternate full and sparse waves. Select one result per wave for exact comparison.
+	v8 = gy & 4
+	v9 = 0
+	v10 = 1
+	if u32 v8 ~= v9 then
+		v10 = gx & 3
+	end
+	v9 = 1
+	if u32 v10 == v9 then
+		v8 = subgroup_smin(v16)
+		v9 = subgroup_inclusive_smin(v16)
+		v10 = subgroup_exclusive_smin(v16)
+		v11 = subgroup_smax(v16)
+		v12 = subgroup_inclusive_smax(v16)
+		v16 = subgroup_exclusive_smax(v16)
+		v13 = gx >> 3
+		v13 = v13 & 7
+		v14 = 1
+		if u32 v13 == v14 then
+			v8 = v9
+		end
+		v14 = 2
+		if u32 v13 == v14 then
+			v8 = v10
+		end
+		v14 = 3
+		if u32 v13 > v14 then
+			v8 = v11
+		end
+		v14 = 5
+		if u32 v13 == v14 then
+			v8 = v12
+		end
+		v14 = 6
+		if u32 v13 == v14 then
+			v8 = v16
+		end
+		px = px ^ v8
 	end
 	store32 fb[off], px
 	end_shader
