@@ -5,8 +5,23 @@
 //   Legacy Wave32 VS (vertex_id * stride + attr_off global_load, exp param0..2 + exp pos0 done)
 //   -> PA/SC (hardware clipping, perspective divide, viewport transform, triangle setup, culling)
 //   -> Wave32 PS (hardware v_interp_p1/p2_f32 perspective barycentrics, exp mrt0 32_ABGR done vm)
-//   -> CB MRT0 (256B-aligned linear RGBA8/BGRA8) + optional DB Z32_FLOAT (64KB_Z) depth test!
+//   -> CB MRT0 (256B-aligned linear color target, see contract below) + optional DB Z32_FLOAT (64KB_Z) depth test!
 // All routines are contract-verified by sapphire check --target sysv_x64,aapcs64.
+//
+// Color attachment MRT0 contract (AmdGfxDrawDesc.color_swap selects a row of the color_formats table):
+//   Inputs     : color_gpu_va (256B-aligned), width/height (1..16384), optional color_pitch (explicit
+//                256B-aligned row stride in bytes; 0 = align256(width << log2(bpp))).
+//   Encodings  : CB_COLOR0_BASE = color_gpu_va >> 8 (BASE_EXT = >> 40), CB_COLOR0_VIEW/ATTRIB/ATTRIB3 =
+//                0 / 0 / MIP0_DEPTH(1) | RESOURCE_2D | RESOURCE_LEVEL, CB_COLOR0_DCC_CONTROL = 0,
+//                CB_COLOR0_ATTRIB2 = ((pitch_bytes >> log2(bpp)) - 1) << 14 | (height - 1), and
+//                CB_COLOR0_INFO / SPI_SHADER_COL_FORMAT / CB_TARGET_MASK / CB_SHADER_MASK /
+//                SX_PS_DOWNCONVERT / SX_BLEND_OPT_EPSILON / blend gating straight from color_formats.
+//   PS export  : 32_R for R32_UINT, 32_ABGR for R32F/RGBA32F, FP16_ABGR otherwise.
+//                CB_TARGET_MASK selects the channels stored by the attachment.
+//   Constraints: linear 2D, single-sample, one mip level, no DCC/CMASK/FMASK metadata (pm4_verify
+//                rejects those bits); (pitch_bytes >> log2(bpp)) <= 16384 bounds the row (R8 rows are
+//                byte-granular, so widths round up to 256 pixels); AMD_GFX_DRAW_CLEAR_COLOR is a CP-DMA
+//                dword fill. Bifrost encodes sRGB/SNORM and handles wider clear patterns separately.
 
 module_version 1, 0, 0
 
@@ -32,7 +47,7 @@ struct AmdGfxDrawDesc
 	vb_gpu_va:           u64    // +72  4B-aligned vertex buffer GPU VA (s[0:1])
 	vb_stride:           u32    // +80  bytes per vertex (s2, e.g. 32 for pos+col, 48 for pos+col+uv)
 	vertex_count:        u32    // +84  vertex count for DRAW_INDEX_AUTO (>= 3)
-	color_swap:          u32    // +88  0=SWAP_STD (RGBA8), 1=SWAP_ALT (BGRA8)
+	color_swap:          u32    // +88  AMD_GFX_COLOR_* selector (0 RGBA8 .. 9 RGBA8 SNORM, 0xffffffff = none)
 	color_pitch:         u32    // +92  optional explicit 256B-aligned row stride in bytes (0 = align256(width * bpp))
 	fs_tex_table_gpu_va: u64    // +96  optional 16B-aligned FS T#/S# descriptor table GPU VA (s[0:1], 48B/slot)
 	idx_gpu_va:          u64    // +104 optional 1B/2B/4B-aligned index buffer GPU VA (used when idx_type != 0)
@@ -55,7 +70,19 @@ AMD_GFX_IDX_U16             = 1
 AMD_GFX_IDX_U32             = 2
 AMD_GFX_IDX_U8              = 3
 
-AMD_GFX_COLOR_R32F          = 4     // Linear 32-bit IEEE-754 float single-channel color target (4 bytes/pixel)
+// AmdGfxDrawDesc.color_swap selectors (linear 2D targets, 256B-aligned base, 256B-aligned row
+// pitch, no DCC/CMASK/FMASK metadata): 0 RGBA8, 1 BGRA8, 2 RGBA16F, 3 R32_UINT,
+// 4 R32F (32-bit IEEE-754 float, single channel, 4 bytes/pixel),
+// 5 RGBA32F, 6 RG16F, 7 R8 UNORM, 8 RGBA8 sRGB, 9 RGBA8 SNORM,
+// AMD_GFX_COLOR_NONE (GPU_COLOR_NONE) = depth-only pass with no color attachment.
+AMD_GFX_COLOR_R32F          = 4 // advise:ignore enum-opportunity
+AMD_GFX_COLOR_RGBA32F       = 5     // Linear 4x IEEE-754 binary32 color target (16 bytes/pixel)
+AMD_GFX_COLOR_RG16F         = 6     // Linear 2x IEEE-754 binary16 color target (4 bytes/pixel)
+AMD_GFX_COLOR_R8            = 7     // Linear 8-bit UNORM single-channel target (1 byte/pixel; needs 256B row pitch)
+AMD_GFX_COLOR_RGBA8_SRGB    = 8     // COLOR_8_8_8_8 with hardware sRGB encode on write (4 bytes/pixel)
+AMD_GFX_COLOR_RGBA8_SNORM   = 9     // COLOR_8_8_8_8 signed normalized, hardware clamp to [-1,1] (4 bytes/pixel)
+AMD_GFX_COLOR_COUNT         = AMD_GFX_COLOR_RGBA8_SNORM + 1
+AMD_GFX_COLOR_NONE          = 0xffffffff // Depth-only pass, no color attachment (GPU_COLOR_NONE)
 AMD_GFX_DRAW_NO_CLEAR_STATE = 1
 AMD_GFX_DRAW_NO_FLUSH       = 2
 AMD_GFX_DRAW_CLEAR_COLOR    = 4
@@ -92,6 +119,60 @@ AMD_TEX_CLAMP_REPEAT    = 0 // advise:ignore enum-opportunity
 AMD_TEX_CLAMP_EDGE      = 1
 AMD_TEX_CLAMP_MIRROR    = 2
 AMD_TEX_CLAMP_BORDER    = 3
+
+// CB_COLOR0_INFO.NUMBER_TYPE (V_028C70_NUMBER_TYPE) field values. UNORM/UINT/FLOAT are already
+// exercised by the RGBA8/R32_UINT/R32F targets; SNORM/SRGB complete the 8-bit normalized set.
+AMD_COLOR_NUMBER_UNORM = 0 // advise:ignore enum-opportunity
+AMD_COLOR_NUMBER_SNORM = 1
+AMD_COLOR_NUMBER_UINT  = 4
+AMD_COLOR_NUMBER_SRGB  = 6
+AMD_COLOR_NUMBER_FLOAT = 7
+
+// ============================================================================
+// GFX10.3 Color Attachment Format Table (structure-of-arrays, one dword per
+// AmdGfxDrawDesc.color_swap selector). Selector rows, in AMD_GFX_COLOR_* order:
+//   0 RGBA8, 1 BGRA8, 2 RGBA16F, 3 R32_UINT, 4 R32F,
+//   5 RGBA32F, 6 RG16F, 7 R8, 8 RGBA8 sRGB, 9 RGBA8 SNORM.
+// Every row describes a 2D linear, single-sample target with CB_COLOR0_ATTRIB = 0
+// (SWIZZLE_NONE, 1 sample), CB_COLOR0_VIEW = 0, CB_COLOR0_DCC_CONTROL = 0 and
+// CB_COLOR0_INFO DCC_ENABLE/FAST_CLEAR clear (no DCC/CMASK/FMASK metadata).
+// ============================================================================
+region color_formats, align=4
+// CB_COLOR0_INFO: FORMAT | NUMBER_TYPE | COMP_SWAP | BLEND_CLAMP/BYPASS | SIMPLE_FLOAT | ROUND_MODE
+color_fmt_info:
+	dword (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
+	dword (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | (1 << ag3d.CB_COLOR0_INFO_COMP_SWAP_SHIFT)
+	dword (ag3d.COLOR_16_16_16_16 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (AMD_COLOR_NUMBER_FLOAT << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
+	dword (ag3d.COLOR_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (AMD_COLOR_NUMBER_UINT << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_BYPASS_MASK
+	dword (ag3d.COLOR_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (AMD_COLOR_NUMBER_FLOAT << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
+	dword (ag3d.COLOR_32_32_32_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (AMD_COLOR_NUMBER_FLOAT << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
+	dword (ag3d.COLOR_16_16 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (AMD_COLOR_NUMBER_FLOAT << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
+	dword (ag3d.COLOR_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
+	dword (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (AMD_COLOR_NUMBER_SRGB << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
+	dword (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (AMD_COLOR_NUMBER_SNORM << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
+	assert $ - color_fmt_info == AMD_GFX_COLOR_COUNT * 4
+	// log2(bytes per pixel): 0 = 1 Bpp (R8), 2 = 4 Bpp, 3 = 8 Bpp, 4 = 16 Bpp (RGBA32F)
+color_fmt_log2:
+	dword 2, 2, 3, 2, 2, 4, 2, 0, 2, 2
+	assert $ - color_fmt_log2 == AMD_GFX_COLOR_COUNT * 4
+	// SPI_SHADER_COL_FORMAT.COL0: PS color export format (FP16_ABGR / 32_R / 32_ABGR)
+color_fmt_spi:
+	dword ag3d.SPI_SHADER_FP16_ABGR, ag3d.SPI_SHADER_FP16_ABGR, ag3d.SPI_SHADER_FP16_ABGR, ag3d.SPI_SHADER_32_R, ag3d.SPI_SHADER_32_ABGR
+	dword ag3d.SPI_SHADER_32_ABGR, ag3d.SPI_SHADER_FP16_ABGR, ag3d.SPI_SHADER_FP16_ABGR, ag3d.SPI_SHADER_FP16_ABGR, ag3d.SPI_SHADER_FP16_ABGR
+	assert $ - color_fmt_spi == AMD_GFX_COLOR_COUNT * 4
+	// CB_TARGET_MASK / CB_SHADER_MASK channel enables: 0x1 = R, 0x3 = RG, 0xf = RGBA
+color_fmt_chan:
+	dword 0xf, 0xf, 0xf, 0x1, 0x1, 0xf, 0x3, 0x1, 0xf, 0xf
+	assert $ - color_fmt_chan == AMD_GFX_COLOR_COUNT * 4
+	// SX_PS_DOWNCONVERT.MRT0: RT_EXPORT_8_8_8_8 (5) for 8-bit 4-channel targets, else NO_OPT (0)
+color_fmt_down:
+	dword 5, 5, 0, 0, 0, 0, 0, 0, 5, 5
+	assert $ - color_fmt_down == AMD_GFX_COLOR_COUNT * 4
+	// SX_BLEND_OPT_EPSILON.MRT0: 8BIT_FORMAT (7) for 8-bit 4-channel targets, else 0
+color_fmt_eps:
+	dword 7, 7, 0, 0, 0, 0, 0, 0, 7, 7
+	assert $ - color_fmt_eps == AMD_GFX_COLOR_COUNT * 4
+end
 
 // SQ_IMG_SAMP_WORD0: DISABLE_CUBE_WRAP and identical SQ_TEX_CLAMP for X/Y/Z.
 _axes = 1 | (1 << 3) | (1 << 6)
@@ -212,6 +293,7 @@ if_abi linux
 
 	region text, align=16
 		emit_once sampler_modes
+		emit_once color_formats
 
 	// _u32_half_f32(arg0=n in 0..8388607) -> ret0=IEEE-754 binary32 bits of (float)n * 0.5f
 	// Exact integer-to-f32 conversion with zero FP/SIMD register clobbers across all ABIs.
@@ -383,14 +465,14 @@ if_abi linux
 
 				// Validate render target, shaders, vertex buffer, and counts
 				t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-				movi @t1:32, 0xffffffff
+				movi @t1:32, AMD_GFX_COLOR_NONE
 				if t0:32 == t1:32 then
 					t0 = mem64[desc + AmdGfxDrawDesc.depth_gpu_va]
 					if t0 == 0 then
 						goto .fail_rb
 					end
 				else
-					if t0:32 >u AMD_GFX_COLOR_R32F then
+					if t0:32 >=u AMD_GFX_COLOR_COUNT then
 						goto .fail_rb
 					end
 					t0 = mem64[desc + AmdGfxDrawDesc.color_gpu_va]
@@ -418,16 +500,18 @@ if_abi linux
 				if t0:32 >u t1:32 then
 					goto .fail_rb
 				end
-				// Resolve & validate linear color row stride (256B-aligned pitch_bytes & MIP0_WIDTH pitch_px <= 16384)
+				// Resolve & validate linear color row stride from the format table:
+				//   row_bytes = width << log2(bpp); an explicit color_pitch must be 256B-aligned and
+				//   >= row_bytes; CB_COLOR0_ATTRIB2.MIP0_WIDTH stores (pitch_bytes >> log2(bpp)) - 1 in
+				//   pixels, which must stay <= 16384 (so R8 needs 256-byte-granular rows).
 				a2:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-				movi @t1:32, 0xffffffff
+				movi @t1:32, AMD_GFX_COLOR_NONE
 				if a2:32 ~= t1:32 then
-					a3:32 = mem32[desc + AmdGfxDrawDesc.width]
-					if a2:32 == 2 then
-						a3:32 <<= 3         // RGBA16F: 8 Bpp
-					else
-						a3:32 <<= 2         // RGBA8/BGRA8/R32U/R32F: 4 Bpp
-					end
+					t0:32 = mem32[desc + AmdGfxDrawDesc.width]
+					addr.near @a3, color_fmt_log2
+					a3:32 = mem32[a3 + a2 * 4]
+					t0:32 <<= a3:32
+					a3:32 = t0:32               // row_bytes = width * bytes per pixel
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_pitch]
 					if t0:32 == 0 then
 						t0:32 = a3:32
@@ -444,11 +528,9 @@ if_abi linux
 						end
 					end
 					mem32[stack + frame.color_pitch] = t0:32
-					if a2:32 == 2 then
-						t0:32 >>= 3
-					else
-						t0:32 >>= 2
-					end
+					addr.near @a3, color_fmt_log2
+					a3:32 = mem32[a3 + a2 * 4]
+					t0:32 >>= a3:32
 					movi @t1:32, 16384
 					if t0:32 >u t1:32 then
 						goto .fail_rb
@@ -1439,20 +1521,17 @@ if_abi linux
 					goto .fail_rb
 				end
 
-				// PS color export format:
-				//   RGBA8/BGRA8/RGBA16F: SPI_SHADER_FP16_ABGR (4)
-				//   R32_UINT (3):        SPI_SHADER_32_R (1)
-				//   R32F (4):            SPI_SHADER_32_ABGR (9, matches mrt rgba32f en=0xf with CB_TARGET_MASK=0x1)
-				//   COLOR_NONE (depth):  0 (disabled)
-				a2 = ag3d.SPI_SHADER_FP16_ABGR
+				// PS color export format (SPI_SHADER_COL_FORMAT.COL0) from the format table:
+				//   FP16_ABGR (4) for RGBA8/BGRA8/RGBA16F/RG16F/R8/sRGB/SNORM, 32_R (1) for R32_UINT,
+				//   32_ABGR (9) for R32F/RGBA32F, 0 (disabled) for a depth-only pass.
+				//   The fragment shader must export the matching component count; CB_SHADER_MASK
+				//   carries it (color_fmt_chan: 0x1 R, 0x3 RG, 0xf RGBA).
+				a2:32 = 0
 				t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-				movi @t1:32, 0xffffffff
-				if t0:32 == 3 then
-					a2 = ag3d.SPI_SHADER_32_R
-				elseif t0:32 == AMD_GFX_COLOR_R32F then
-					a2 = ag3d.SPI_SHADER_32_ABGR
-				elseif t0:32 == t1:32 then
-					a2 = 0
+				movi @t1:32, AMD_GFX_COLOR_NONE
+				if t0:32 ~= t1:32 then
+					addr.near @t1, color_fmt_spi
+					a2:32 = mem32[t1 + t0 * 4]
 				end
 				a0 := st
 				movi @a1:32, ag3d.SPI_SHADER_COL_FORMAT
@@ -1468,9 +1547,9 @@ if_abi linux
 					goto .fail_rb
 				end
 
-				// 7. Color Target MRT0 (linear RGBA8/BGRA8/RGBA16F/R32_UINT/R32F, or disabled for depth-only)
+				// 7. Color Target MRT0 (linear RGBA8/BGRA8/RGBA16F/R32_UINT/R32F/RGBA32F/RG16F/R8/sRGB/SNORM, or disabled for depth-only)
 				t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-				movi @t1:32, 0xffffffff
+				movi @t1:32, AMD_GFX_COLOR_NONE
 				if t0:32 == t1:32 then
 					a0 := st
 					movi @a1:32, ag3d.CB_TARGET_MASK
@@ -1529,25 +1608,19 @@ if_abi linux
 						goto .fail_rb
 					end
 				else
-					a2 = 0xf
-					if t0:32 == 3 then
-						a2 = 0x1
-					elseif t0:32 == AMD_GFX_COLOR_R32F then
-						a2 = 0x1
-					end
+					// CB_TARGET_MASK / CB_SHADER_MASK channel enables from the format table
+					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
+					addr.near @t1, color_fmt_chan
+					a2:32 = mem32[t1 + t0 * 4]
 					a0 := st
 					movi @a1:32, ag3d.CB_TARGET_MASK
 					invoke apm4.emit_set_context_reg1
 					if res == 0 then
 						goto .fail_rb
 					end
-					a2 = 0xf
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-					if t0:32 == 3 then
-						a2 = 0x1
-					elseif t0:32 == AMD_GFX_COLOR_R32F then
-						a2 = 0x1
-					end
+					addr.near @t1, color_fmt_chan
+					a2:32 = mem32[t1 + t0 * 4]
 					a0 := st
 					movi @a1:32, ag3d.CB_SHADER_MASK
 					invoke apm4.emit_set_context_reg1
@@ -1562,9 +1635,12 @@ if_abi linux
 						goto .fail_rb
 					end
 
-					a2 = 0
+					a2:32 = 0
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-					if t0:32 ~= 3 then
+					addr.near @t1, color_fmt_info
+					t0:32 = mem32[t1 + t0 * 4]
+					t0:32 &= ag3d.CB_COLOR0_INFO_BLEND_BYPASS_MASK
+					if t0:32 == 0 then
 						t0:32 = mem32[desc + AmdGfxDrawDesc.draw_flags]
 						t1:32 = t0:32
 						t1:32 &= AMD_GFX_DRAW_BLEND_ALPHA
@@ -1591,25 +1667,22 @@ if_abi linux
 						goto .fail_rb
 					end
 
-					// RB+ downconvert + blend-opt state:
-					//   RGBA8/BGRA8 (color_swap 0..1): SX_RT_EXPORT_8_8_8_8 (5), epsilon 8BIT (7)
-					//   RGBA16F/R32_UINT (2..3):       SX_RT_EXPORT_NO_OPT  (0), epsilon 0
-					a2 = 5                  // V_028754_SX_RT_EXPORT_8_8_8_8
+					// RB+ downconvert + blend-opt state from the format table (optimization hints only):
+					//   SX_PS_DOWNCONVERT.MRT0 = V_028754_SX_RT_EXPORT_8_8_8_8 (5) for the 8-bit 4-channel
+					//   targets (RGBA8/BGRA8/sRGB/SNORM), NO_OPT (0) for R8/RG16F/floats/integer targets.
+					//   SX_BLEND_OPT_EPSILON.MRT0 = 8BIT_FORMAT (7) for those same 8-bit targets, else 0.
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-					if t0:32 >=u 2 then
-						a2 = 0
-					end
+					addr.near @t1, color_fmt_down
+					a2:32 = mem32[t1 + t0 * 4]
 					a0 := st
 					movi @a1:32, ag3d.SX_PS_DOWNCONVERT
 					invoke apm4.emit_set_context_reg1
 					if res == 0 then
 						goto .fail_rb
 					end
-					a2 = 7                  // V_028758_8BIT_FORMAT
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-					if t0:32 >=u 2 then
-						a2 = 0
-					end
+					addr.near @t1, color_fmt_eps
+					a2:32 = mem32[t1 + t0 * 4]
 					a0 := st
 					movi @a1:32, ag3d.SX_BLEND_OPT_EPSILON
 					invoke apm4.emit_set_context_reg1
@@ -1625,7 +1698,10 @@ if_abi linux
 					end
 					movi @a2:32, 0x06000600 // OPT_COMB_BLEND_DISABLED (color & alpha)
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-					if t0:32 ~= 3 then
+					addr.near @t1, color_fmt_info
+					t0:32 = mem32[t1 + t0 * 4]
+					t0:32 &= ag3d.CB_COLOR0_INFO_BLEND_BYPASS_MASK
+					if t0:32 == 0 then
 						t0:32 = mem32[desc + AmdGfxDrawDesc.draw_flags]
 						movi @t1:32, AMD_GFX_DRAW_BLEND_ALPHA | AMD_GFX_DRAW_BLEND_PREMUL | AMD_GFX_DRAW_BLEND_ADDITIVE
 						t0:32 &= t1:32
@@ -1674,23 +1750,11 @@ if_abi linux
 						goto .fail_rb
 					end
 
-					// CB_COLOR0_INFO:
-					//   color_swap 0..1: COLOR_8_8_8_8 | NUMBER_UNORM | BLEND_CLAMP | SIMPLE_FLOAT | COMP_SWAP
-					//   color_swap 2:    COLOR_16_16_16_16 | NUMBER_FLOAT(7) | SIMPLE_FLOAT | ROUND_MODE (unclamped HDR!)
-					//   color_swap 3:    COLOR_32 | NUMBER_UINT(4) | BLEND_BYPASS (R32_UINT ID/picking buffer!)
-					//   color_swap 4:    COLOR_32 | NUMBER_FLOAT(7) | SIMPLE_FLOAT | ROUND_MODE (R32F linear shadow/depth!)
+					// CB_COLOR0_INFO straight from the format table (FORMAT | NUMBER_TYPE | COMP_SWAP |
+					// BLEND_CLAMP/BYPASS | SIMPLE_FLOAT | ROUND_MODE) — see the color_formats region.
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-					if t0:32 == 2 then
-						movi @a2:32, (ag3d.COLOR_16_16_16_16 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (7 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
-					elseif t0:32 == 3 then
-						movi @a2:32, (ag3d.COLOR_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (4 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_BYPASS_MASK
-					elseif t0:32 == AMD_GFX_COLOR_R32F then
-						movi @a2:32, (ag3d.COLOR_32 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (7 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
-					else
-						movi @a2:32, (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
-						t0:32 <<= ag3d.CB_COLOR0_INFO_COMP_SWAP_SHIFT
-						a2:32 |= t0:32
-					end
+					addr.near @t1, color_fmt_info
+					a2:32 = mem32[t1 + t0 * 4]
 					a0 := st
 					movi @a1:32, ag3d.CB_COLOR0_INFO
 					invoke apm4.emit_set_context_reg1

@@ -666,6 +666,17 @@ else
 	TEST_CPU_ISA = bt.ISA_CPU_NEON
 end
 
+align 8
+clear_channels:
+	qword 0, 0
+	dword 0x3f000000, 0xbf800000, 0x3e800000, 0x3f800000
+clear_negative:
+	qword 0, 0
+	dword 0xbf800000, 0, 0, 0
+clear_uniform:
+	qword 0, 0
+	dword 0xbf800000, 0xbf800000, 0xbf800000, 0xbf800000
+
 align 4
 _fill_prog:
 	do
@@ -703,6 +714,58 @@ _start:
 		if a0 >=u 2 then
 			is_amd = a0
 			is_amd -= 1
+		end
+
+		// Native clear words for (0.5, -1, 0.25, 1), independent of GPU availability.
+		a0 = bt.Format.R8
+		addr.near @a1, clear_negative
+		invoke damd._clear_word
+		if r0 ~= 0 then
+			goto .bad_clear
+		end
+		a0 = bt.Format.R8
+		addr.near @a1, clear_channels
+		invoke damd._clear_word
+		movi @a2:32, 0x80808080
+		if r0 ~= a2 then
+			goto .bad_clear
+		end
+		a0 = bt.Format.RG16F
+		addr.near @a1, clear_channels
+		invoke damd._clear_word
+		movi @a2:32, 0xbc003800
+		if r0 ~= a2 then
+			goto .bad_clear
+		end
+		a0 = bt.Format.RGBA8_SRGB
+		addr.near @a1, clear_channels
+		invoke damd._clear_word
+		movi @a2:32, 0xff8900bc
+		if r0 ~= a2 then
+			goto .bad_clear
+		end
+		a0 = bt.Format.RGBA8_SNORM
+		addr.near @a1, clear_channels
+		invoke damd._clear_word
+		movi @a2:32, 0x7f208140
+		if r0 ~= a2 then
+			goto .bad_clear
+		end
+		a0 = bt.Format.RGBA32F
+		addr.near @a1, clear_uniform
+		invoke damd._clear_word
+		movi @a2:32, 0xbf800000
+		if r0 ~= a2 then
+			goto .bad_clear
+		end
+		a0 = bt.Format.RGBA32F
+		addr.near @a1, clear_channels
+		invoke damd._clear_word
+		a2 = bt.Status.UNSUPPORTED
+		if r0 ~= a2 then
+			.bad_clear:
+			a0 = 117
+			invoke osproc.exit
 		end
 
 		if is_amd ~= 0 then

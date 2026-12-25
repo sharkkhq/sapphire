@@ -316,6 +316,37 @@ shader fragment tri_fs
 	end_shader
 end
 
+shader fragment tri_fs_f32
+	v0 = bary(0)
+	v1 = bary(1)
+	v2 = bary(2)
+	v3 = bary_last(3)
+	mrt 0, rgba32f
+	end_shader
+end
+
+struct FmtTargetCase, layout=c
+	fmt:      u32
+	bpp:      u32
+	pitch:    u32
+	use_f32:  u32
+	vb_off:   u32
+	err_base: u32
+	clear_r:  u32
+	clear_g:  u32
+	clear_b:  u32
+	clear_a:  u32
+	exp_bg0:  u32
+	exp_bg1:  u32
+	exp_bg2:  u32
+	exp_bg3:  u32
+	exp_fg0:  u32
+	exp_fg1:  u32
+	exp_fg2:  u32
+	exp_fg3:  u32
+end
+assert FmtTargetCase.SIZE == 72
+
 // Helper: print cstr(arg0=ptr, arg1=len)
 print_str:
 	do
@@ -811,6 +842,344 @@ run_3d_raster:
 		ret
 	end
 
+// run_3d_format_targets(arg0=power, arg1=arena_ptr) -> ret0 = 0 ok / nonzero err
+// Verifies exact clear + drawn pixel readbacks for AMD RGBA32F, RG16F, R8 UNORM,
+// RGBA8_SRGB, and RGBA8_SNORM color targets under DEV_FLAG_VALIDATE_PM4.
+run_3d_format_targets:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let case_p @ abi.s0, idx @ abi.s1, fb_cpu @ abi.s2, pitch @ abi.s3, err_b @ abi.s4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pwr: u32, has_rt: u32, has_pipe: u32, _pad0: u32, arena: u64, res: u64, pipe: bt.Handle, dev: bt.Device, ddesc: bt.DeviceDesc, slab: bt.Slab, ib: bt.Buffer, vb: bt.Buffer, rt: bt.Texture, tdesc: bt.TextureDesc, gdesc: bt.GfxDesc, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, fence: bt.Fence, c: bt.Caps), align 16
+			mem32[stack + frame.pwr] = a0:32
+			mem64[stack + frame.arena] = a1
+			t0 = 0
+			mem32[stack + frame.has_rt] = t0:32
+			mem32[stack + frame.has_pipe] = t0:32
+
+			addr_stack @a0, frame.ddesc
+			a1 = bt.DeviceDesc.SIZE
+			invoke core._zero
+			t0 = bt.BackendKind.AUTO
+			mem32[stack + frame.ddesc + bt.DeviceDesc.kind] = t0:32
+			t0:32 = mem32[stack + frame.pwr]
+			mem32[stack + frame.ddesc + bt.DeviceDesc.power] = t0:32
+			t0 = bt.DEV_FLAG_VALIDATE_PM4
+			mem32[stack + frame.ddesc + bt.DeviceDesc.flags] = t0:32
+			t0 = mem64[stack + frame.arena]
+			mem64[stack + frame.ddesc + bt.DeviceDesc.mem] = t0
+			movi @t0, 65536
+			mem64[stack + frame.ddesc + bt.DeviceDesc.mem_bytes] = t0
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.ddesc
+			invoke bfa.open
+			if r0 ~= bt.Status.OK then
+				r0 = 68
+				goto .done
+			end
+
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.c
+			invoke bf.caps
+			if r0 ~= bt.Status.OK then
+				r0 = 69
+				goto .cleanup_dev
+			end
+
+			// Allocate slab for IB (64 KiB) + VB (5 * 96B = 480B)
+			addr_stack @a0, frame.dev
+			movi @a1, 131072
+			a2 = bt.Mem.UPLOAD | bt.Mem.CMD
+			addr_stack @a3, frame.slab
+			invoke bf.alloc_slab
+			if r0 ~= bt.Status.OK then
+				r0 = 69
+				goto .cleanup_dev
+			end
+			addr_stack @a0, frame.slab
+			a1 = 0
+			movi @a2, 65536
+			addr_stack @a3, frame.ib
+			invoke bf.slice_buffer
+			addr_stack @a0, frame.slab
+			movi @a1, 65536
+			movi @a2, 4096
+			addr_stack @a3, frame.vb
+			invoke bf.slice_buffer
+
+			// Upload all 5 per-format test triangles into VB
+			a0 = mem64[stack + frame.vb + bt.Buffer.cpu_va]
+			addr.near @a1, fmt_tri_verts
+			movi @a2, 480
+			invoke core._copy
+
+			idx = 0
+			addr.near @case_p, fmt_target_cases
+			while idx <u 5 do
+				err_b:32 = mem32[case_p + FmtTargetCase.err_base]
+				t0 = 0
+				mem32[stack + frame.has_rt] = t0:32
+				mem32[stack + frame.has_pipe] = t0:32
+
+				// 1. Verify advertised USAGE_COLOR capability
+				addr_stack @a0, frame.c
+				a1:32 = mem32[case_p + FmtTargetCase.fmt]
+				invoke bf.format_usage
+				t0:32 = r0:32
+				t0:32 &= bt.USAGE_COLOR
+				if t0:32 == 0 then
+					r0 := err_b
+					goto .cleanup_case
+				end
+
+				// 2. Create 256x256 readback render target & verify pitch
+				addr_stack @a0, frame.tdesc
+				a1 = bt.TextureDesc.SIZE
+				invoke core._zero
+				t0 = IMG_W
+				mem32[stack + frame.tdesc + bt.TextureDesc.width] = t0:32
+				t0 = IMG_H
+				mem32[stack + frame.tdesc + bt.TextureDesc.height] = t0:32
+				t0:32 = mem32[case_p + FmtTargetCase.fmt]
+				mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
+				t0 = bt.Mem.GPU | bt.Mem.READBACK
+				mem32[stack + frame.tdesc + bt.TextureDesc.mem] = t0:32
+				addr_stack @a0, frame.dev
+				addr_stack @a1, frame.tdesc
+				addr_stack @a2, frame.rt
+				invoke bf.new_texture
+				if r0 ~= bt.Status.OK then
+					r0 := err_b
+					r0 += 1
+					goto .cleanup_case
+				end
+				t0 = 1
+				mem32[stack + frame.has_rt] = t0:32
+				pitch:32 = mem32[stack + frame.rt + bt.Texture.pitch]
+				t1:32 = mem32[case_p + FmtTargetCase.pitch]
+				if pitch:32 ~= t1:32 then
+					r0 := err_b
+					r0 += 2
+					goto .cleanup_case
+				end
+
+				// 3. Create GFX pipeline (k_fs_f32 for RGBA32F, k_fs for FP16-export targets)
+				addr_stack @a0, frame.gdesc
+				a1 = bt.GfxDesc.SIZE
+				invoke core._zero
+				addr.near @t0, k_vs
+				mem64[stack + frame.gdesc + bt.GfxDesc.vs + bt.Program.code_ptr] = t0
+				movi @t0, k_vs.SIZE
+				mem64[stack + frame.gdesc + bt.GfxDesc.vs + bt.Program.code_bytes] = t0
+				movi @t0, k_vs.FULLREGS
+				mem32[stack + frame.gdesc + bt.GfxDesc.vs + bt.Program.full_regs] = t0:32
+				movi @t0, k_vs.CONSTVEC4S
+				mem32[stack + frame.gdesc + bt.GfxDesc.vs + bt.Program.const_vec4s] = t0:32
+				t1:32 = mem32[case_p + FmtTargetCase.use_f32]
+				if t1:32 ~= 0 then
+					addr.near @t0, k_fs_f32
+					mem64[stack + frame.gdesc + bt.GfxDesc.fs + bt.Program.code_ptr] = t0
+					movi @t0, k_fs_f32.SIZE
+					mem64[stack + frame.gdesc + bt.GfxDesc.fs + bt.Program.code_bytes] = t0
+					movi @t0, k_fs_f32.FULLREGS
+					mem32[stack + frame.gdesc + bt.GfxDesc.fs + bt.Program.full_regs] = t0:32
+				else
+					addr.near @t0, k_fs
+					mem64[stack + frame.gdesc + bt.GfxDesc.fs + bt.Program.code_ptr] = t0
+					movi @t0, k_fs.SIZE
+					mem64[stack + frame.gdesc + bt.GfxDesc.fs + bt.Program.code_bytes] = t0
+					movi @t0, k_fs.FULLREGS
+					mem32[stack + frame.gdesc + bt.GfxDesc.fs + bt.Program.full_regs] = t0:32
+				end
+				// Leave color_count zero to exercise implicit single-target pipelines.
+				t0:32 = mem32[case_p + FmtTargetCase.fmt]
+				mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt] = t0:32
+				t0 = 32
+				mem32[stack + frame.gdesc + bt.GfxDesc.vb_stride] = t0:32
+				addr_stack @a0, frame.dev
+				addr_stack @a1, frame.gdesc
+				addr_stack @a2, frame.pipe
+				invoke bf.new_gfx
+				if r0 ~= bt.Status.OK then
+					r0 := err_b
+					r0 += 3
+					goto .cleanup_case
+				end
+				t0 = 1
+				mem32[stack + frame.has_pipe] = t0:32
+
+				// 4. Record render pass: clear + draw triangle + submit + wait
+				addr_stack @a0, frame.dev
+				addr_stack @a1, frame.cmd
+				addr_stack @a2, frame.ib
+				invoke bf.begin
+				if r0 ~= bt.Status.OK then
+					goto .cleanup_case
+				end
+				addr_stack @a0, frame.pass
+				a1 = bt.Pass.SIZE
+				invoke core._zero
+				t0 = 1
+				mem32[stack + frame.pass + bt.Pass.color_count] = t0:32
+				t0 = mem64[stack + frame.rt + bt.Texture.handle]
+				mem64[stack + frame.pass + bt.Pass.color + bt.Attach.tex] = t0
+				t0 = bt.Load.CLEAR
+				mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+				t0:32 = mem32[case_p + FmtTargetCase.clear_r]
+				mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_r] = t0:32
+				t0:32 = mem32[case_p + FmtTargetCase.clear_g]
+				mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_g] = t0:32
+				t0:32 = mem32[case_p + FmtTargetCase.clear_b]
+				mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_b] = t0:32
+				t0:32 = mem32[case_p + FmtTargetCase.clear_a]
+				mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_a] = t0:32
+
+				addr_stack @a0, frame.cmd
+				addr_stack @a1, frame.pass
+				invoke bf.begin_pass
+				if r0 ~= bt.Status.OK then
+					r0 := err_b
+					r0 += 4
+					goto .cleanup_case
+				end
+
+				addr_stack @a0, frame.dr
+				a1 = bt.Draw.SIZE
+				invoke core._zero
+				t0 = mem64[stack + frame.pipe]
+				mem64[stack + frame.dr + bt.Draw.pipeline] = t0
+				t0 = mem64[stack + frame.vb + bt.Buffer.gpu_va]
+				t1:32 = mem32[case_p + FmtTargetCase.vb_off]
+				t0 += t1
+				mem64[stack + frame.dr + bt.Draw.vb_va] = t0
+				t0 = 32
+				mem32[stack + frame.dr + bt.Draw.vb_stride] = t0:32
+				t0 = 3
+				mem32[stack + frame.dr + bt.Draw.count] = t0:32
+				addr_stack @a0, frame.cmd
+				addr_stack @a1, frame.dr
+				invoke bf.draw
+				if r0 ~= bt.Status.OK then
+					r0 := err_b
+					r0 += 5
+					goto .cleanup_case
+				end
+				addr_stack @a0, frame.cmd
+				invoke bf.end_pass
+				if r0 ~= bt.Status.OK then
+					goto .cleanup_case
+				end
+				addr_stack @a0, frame.cmd
+				invoke bf.finish
+				if r0 ~= bt.Status.OK then
+					goto .cleanup_case
+				end
+
+				addr_stack @a0, frame.dev
+				a1 = bt.Queue.GFX
+				addr_stack @a2, frame.cmd
+				addr_stack @a3, frame.fence
+				invoke bf.submit
+				if r0 ~= bt.Status.OK then
+					r0 := err_b
+					r0 += 6
+					goto .cleanup_case
+				end
+				addr_stack @a0, frame.dev
+				addr_stack @a1, frame.fence
+				movi @a2, -1
+				invoke bf.wait
+				if r0 ~= bt.Status.OK then
+					r0 := err_b
+					r0 += 7
+					goto .cleanup_case
+				end
+
+				// 5. Verify exact pixel readbacks at (0,0) clear and (128,128) triangle interior
+				fb_cpu = mem64[stack + frame.rt + bt.Texture.cpu_va]
+				a0 := fb_cpu
+				a1 := case_p
+				a1 += FmtTargetCase.exp_bg0
+				a2:32 = mem32[case_p + FmtTargetCase.bpp]
+				invoke smem.eq
+				if r0 == 0 then
+					r0 := err_b
+					r0 += 8
+					goto .cleanup_case
+				end
+				a2:32 = mem32[case_p + FmtTargetCase.bpp]
+				a0 := pitch
+				a0 += a2
+				a0 <<= 7
+				a0 += fb_cpu
+				a1 := case_p
+				a1 += FmtTargetCase.exp_fg0
+				invoke smem.eq
+				if r0 == 0 then
+					r0 := err_b
+					r0 += 9
+					goto .cleanup_case
+				end
+
+				addr_stack @a0, frame.dev
+				a1 = mem64[stack + frame.pipe]
+				invoke bf.free_pipeline
+				t0 = 0
+				mem32[stack + frame.has_pipe] = t0:32
+				addr_stack @a0, frame.dev
+				addr_stack @a1, frame.rt
+				invoke bf.free_texture
+				t0 = 0
+				mem32[stack + frame.has_rt] = t0:32
+
+				case_p += FmtTargetCase.SIZE
+				idx += 1
+			end
+
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.slab
+			invoke bf.free_slab
+			t0:32 = mem32[stack + frame.dev + bt.Device.res_alive]
+			if t0:32 ~= 0 then
+				r0 = 120
+				goto .cleanup_dev
+			end
+			addr_stack @a0, frame.dev
+			invoke bf.close
+			addr.near @a0, s_fmts_ok
+			a1 = 64
+			invoke print_str
+			r0 = 0
+			goto .done
+
+			.cleanup_case:
+			mem64[stack + frame.res] = r0
+			t0:32 = mem32[stack + frame.has_pipe]
+			if t0:32 ~= 0 then
+				addr_stack @a0, frame.dev
+				a1 = mem64[stack + frame.pipe]
+				invoke bf.free_pipeline
+			end
+			t0:32 = mem32[stack + frame.has_rt]
+			if t0:32 ~= 0 then
+				addr_stack @a0, frame.dev
+				addr_stack @a1, frame.rt
+				invoke bf.free_texture
+			end
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.slab
+			invoke bf.free_slab
+			r0 = mem64[stack + frame.res]
+			.cleanup_dev:
+			mem64[stack + frame.res] = r0
+			addr_stack @a0, frame.dev
+			invoke bf.close
+			r0 = mem64[stack + frame.res]
+			.done:
+		end
+		ret
+	end
+
 // test_on_device_lowering(arg0=scratch_ptr) -> ret0 = 0 ok / err
 // Lowers portable `k_xor_ir` (`emit xor_rgba as shader_ir`) at runtime to AMD, Intel, NVIDIA, and Adreno!
 test_on_device_lowering:
@@ -961,7 +1330,16 @@ _start:
 				invoke osproc.exit
 			end
 
-			// 4. If a second AMD GPU exists (Radeon 610M), verify Power.LOW picks it & runs compute!
+			// 3b. Run exact 3D color target format readbacks (RGBA32F, RG16F, R8, RGBA8_SRGB, RGBA8_SNORM)
+			a0 = bt.Power.HIGH
+			addr.near @a1, g_arena_hi
+			invoke run_3d_format_targets
+			if r0 ~= 0 then
+				a0 := r0
+				invoke osproc.exit
+			end
+
+			// 4. If a second AMD GPU exists (Radeon 610M), verify Power.LOW picks it & runs compute + format targets!
 			addr_stack @a0, frame.adps_lo
 			a1 = 8
 			a2 = bt.Power.LOW
@@ -973,6 +1351,13 @@ _start:
 				a0 = bt.Power.LOW
 				addr.near @a1, g_arena_lo
 				invoke run_compute_on_power
+				if r0 ~= 0 then
+					a0 := r0
+					invoke osproc.exit
+				end
+				a0 = bt.Power.LOW
+				addr.near @a1, g_arena_lo
+				invoke run_3d_format_targets
 				if r0 ~= 0 then
 					a0 := r0
 					invoke osproc.exit
@@ -1000,6 +1385,8 @@ align 256
 k_vs:     emit tri_vs as amd_rdna2
 align 256
 k_fs:     emit tri_fs as amd_rdna2
+align 256
+k_fs_f32: emit tri_fs_f32 as amd_rdna2
 
 // 3 vertices (pos vec4 + col vec4 = 32B/vert): large centered green triangle in NDC
 align 16
@@ -1014,9 +1401,79 @@ tri_verts:
 	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
 	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
 
+// 5 per-format triangles (5 * 96B = 480B) with exact format-exercising colors
+align 16
+fmt_tri_verts:
+	// [0] RGBA32F (off=0): color=(2.5, -1.25, 1+2^-12, 0.5)
+	dword 0x00000000, 0x3f19999a, 0x3f000000, 0x3f800000
+	dword 0x40200000, 0xbfa00000, 0x3f800800, 0x3f000000
+	dword 0xbf19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x40200000, 0xbfa00000, 0x3f800800, 0x3f000000
+	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x40200000, 0xbfa00000, 0x3f800800, 0x3f000000
+	// [1] RG16F (off=96): color=(2.5, -1.25, 0.0, 1.0) -> f16x2 0xbd004100
+	dword 0x00000000, 0x3f19999a, 0x3f000000, 0x3f800000
+	dword 0x40200000, 0xbfa00000, 0x00000000, 0x3f800000
+	dword 0xbf19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x40200000, 0xbfa00000, 0x00000000, 0x3f800000
+	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x40200000, 0xbfa00000, 0x00000000, 0x3f800000
+	// [2] R8 UNORM (off=192): color=(0.8, 0.0, 0.0, 1.0) -> unorm8 0xcc
+	dword 0x00000000, 0x3f19999a, 0x3f000000, 0x3f800000
+	dword 0x3f4ccccd, 0x00000000, 0x00000000, 0x3f800000
+	dword 0xbf19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x3f4ccccd, 0x00000000, 0x00000000, 0x3f800000
+	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x3f4ccccd, 0x00000000, 0x00000000, 0x3f800000
+	// [3] RGBA8_SRGB (off=288): linear=(0.125, 0.625, 0.25, 0.8) -> 0xcc89cf63
+	dword 0x00000000, 0x3f19999a, 0x3f000000, 0x3f800000
+	dword 0x3e000000, 0x3f200000, 0x3e800000, 0x3f4ccccd
+	dword 0xbf19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x3e000000, 0x3f200000, 0x3e800000, 0x3f4ccccd
+	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x3e000000, 0x3f200000, 0x3e800000, 0x3f4ccccd
+	// [4] RGBA8_SNORM (off=384): signed=(0.75, -0.75, 0.25, -1.0) -> 0x8120a15f
+	dword 0x00000000, 0x3f19999a, 0x3f000000, 0x3f800000
+	dword 0x3f400000, 0xbf400000, 0x3e800000, 0xbf800000
+	dword 0xbf19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x3f400000, 0xbf400000, 0x3e800000, 0xbf800000
+	dword 0x3f19999a, 0xbf19999a, 0x3f000000, 0x3f800000
+	dword 0x3f400000, 0xbf400000, 0x3e800000, 0xbf800000
+
+align 4
+fmt_target_cases:
+	// Case 0: RGBA32F (16 Bpp, pitch 4096, mrt rgba32f, distinct clear channels)
+	dword bt.Format.RGBA32F, 16, IMG_W * 16, 1, 0, 70
+	dword 0x3e800000, 0xbf800000, 0x40000000, 0x3f800000
+	dword 0x3e800000, 0xbf800000, 0x40000000, 0x3f800000
+	dword 0x40200000, 0xbfa00000, 0x3f800800, 0x3f000000
+	// Case 1: RG16F (4 Bpp, pitch 1024, clear (0.5, -0.25) -> 0xb4003800)
+	dword bt.Format.RG16F, 4, IMG_W * 4, 0, 96, 80
+	dword 0x3f000000, 0xbe800000, 0x00000000, 0x00000000
+	dword 0xb4003800, 0, 0, 0
+	dword 0xbd004100, 0, 0, 0
+	// Case 2: R8 UNORM (1 Bpp, pitch 256, clear 0.2 -> 0x33)
+	dword bt.Format.R8, 1, IMG_W, 0, 192, 90
+	dword 0x3e4ccccd, 0x00000000, 0x00000000, 0x00000000
+	dword 0x33, 0, 0, 0
+	dword 0xcc, 0, 0, 0
+	// Case 3: RGBA8_SRGB (4 Bpp, pitch 1024, clear (0.25, 0, 0.125, 0.2) -> 0x33630089)
+	dword bt.Format.RGBA8_SRGB, 4, IMG_W * 4, 0, 288, 100
+	dword 0x3e800000, 0x00000000, 0x3e000000, 0x3e4ccccd
+	dword 0x33630089, 0, 0, 0
+	dword 0xcc89cf63, 0, 0, 0
+	// Case 4: RGBA8_SNORM (4 Bpp, pitch 1024, clear (-0.25, 0.25, -0.75, 0.75) -> 0x5fa120e0)
+	dword bt.Format.RGBA8_SNORM, 4, IMG_W * 4, 0, 384, 110
+	dword 0xbe800000, 0x3e800000, 0xbf400000, 0x3f400000
+	dword 0x5fa120e0, 0, 0, 0
+	dword 0x8120a15f, 0, 0, 0
+
 s_gpu_ok:   byte "  AMD COMPUTE: vram_mb="
 s_mb_ts:    byte " hw_ticks="
 s_3d_ok:    byte "  AMD 3D RASTER: PASS (bg+tri bit-exact!)\n"
+s_fmts_ok:  byte "  AMD 3D FORMATS: PASS (RGBA32F+RG16F+R8+SRGB+SNORM bit-exact!)\n"
+s_fmts_ok_end:
+assert s_fmts_ok_end - s_fmts_ok == 64
 s_lower_ok: byte "  ON-DEVICE SHADER_IR LOWER: PASS (AMD+Intel+NV+Adreno)\n"
 s_nl:       byte 10
 

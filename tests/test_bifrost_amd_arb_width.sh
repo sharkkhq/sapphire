@@ -733,6 +733,23 @@ _start:
 			mem32[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.load] = t0:32
 			movi @t0:32, 0xCAFE0001
 			mem32[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.clear_r] = t0:32
+			// Both colors must clear even without a draw. The next pass keeps the padding.
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			if r0 ~= bt.Status.OK then
+				err = 67
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			if r0 ~= bt.Status.OK then
+				err = 68
+				goto .fail
+			end
+			t0 = bt.Load.KEEP
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.load] = t0:32
 			// Depth D32F clear to 1.0f
 			t0 = mem64[stack + frame.rt_dep + bt.Texture.handle]
 			mem64[stack + frame.pass + bt.Pass.depth_tex] = t0
@@ -851,11 +868,24 @@ _start:
 			mem64[stack + frame.pass + bt.Pass.color + bt.Attach.tex] = t0
 			t0 = bt.Load.CLEAR
 			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+			movi @t0, 0xbf000000
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_r] = t0:32
+			movi @t0, 0x3f800000
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_a] = t0:32
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.pass
 			invoke bf.begin_pass
 			if r0 ~= bt.Status.OK then
 				err = 38
+				goto .fail
+			end
+			// The RGBA8 pipeline from pass B cannot bind this RGBA16F target.
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			t0 = bt.Status.INVALID
+			if r0 ~= t0 then
+				err = 69
 				goto .fail
 			end
 			t0 = mem64[stack + frame.pipe_hdr]
@@ -1023,7 +1053,8 @@ _start:
 			end
 			movi @t0, 1049 * P_HDR + 850 * 8
 			t0 = mem64[p0 + t0]
-			if t0 ~= 0 then
+			movi @t1, 0x3c0000000000b800
+			if t0 ~= t1 then
 				err = 66
 				goto .fail
 			end

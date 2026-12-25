@@ -743,15 +743,17 @@ format_usage:
 			elseif fmt == bt.Format.RGBA16F then
 				required = _hdr
 			elseif fmt == bt.Format.RGBA32F then
-				required = _nvidia | _metal | _cpu
+				required = _amd | _nvidia | _metal | _cpu
 			elseif fmt == bt.Format.R32F then
 				required = _amd | _metal | _cpu
+			elseif fmt == bt.Format.RG16F then
+				required = _amd
 			elseif fmt == bt.Format.R8 then
-				required = _metal
+				required = _amd | _metal
 			elseif fmt == bt.Format.RGBA8_SRGB then
-				required = _metal
+				required = _amd | _metal
 			elseif fmt == bt.Format.RGBA8_SNORM then
-				required = _metal
+				required = _amd | _metal
 			else
 				goto .done
 			end
