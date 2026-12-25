@@ -43,7 +43,7 @@ The middle column is the baseline on **both** devices. The last column describes
 | Draw submission | Indexed, indirect count, conditional rendering, device-generated commands | Indexed u8/u16/u32, instancing, indirect lists and GPU-generated counts. Check `CAP_INDEX_U8` for byte indices. Missing query-driven predication and general GPU-generated state/command sequences. |
 | Geometry | Geometry shaders, tessellation up to 32 control points, transform feedback, task/mesh stages (256 mesh output vertices and 256 primitives) | Legacy Wave32 VS/PS plus compute. No hull/domain, geometry, stream output, NGG mesh/task pipeline or matching stage ABI. Mesh support in RADV does not imply a separate mesh unit. |
 | Ray tracing | RDNA 2 ray intersection acceleration; RADV acceleration structures, ray queries and ray pipelines | No BVH build/update or traversal contract, intersection lowering, ray stages or shader binding tables. CPU ray/box picking is unrelated. Start with inline queries before a full pipeline. |
-| Rasterization | 16 viewports, 8 multiview views, non-solid fill, wide lines, depth clamp, clip/cull distances, conservative rasterization | Triangles, strips, lines, points, culling, winding, scissor and one viewport. Missing those extended states, viewport arrays, layered/multiview output and conservative mode. |
+| Rasterization | 16 viewports, 8 multiview views, non-solid fill, wide lines, depth clamp, clip/cull distances, conservative rasterization | Triangle lists, strips and fans, line lists and strips, points, wireframe, wide lines, depth clamp, culling, scissor and one viewport. Missing user clip/cull distances, viewport arrays, layered/multiview output and conservative mode. |
 | Variable rate shading | Pipeline, primitive and attachment rates; maximum fragment 2x2, attachment texel 8x8 | [Fixed pipeline rates](../std/gpu/amd/gfx.asm) at 1x1, 2x1, 1x2 and 2x2 on GFX10.3 (`CAP_VRS`). No rate image, per-primitive output or configurable combiners. |
 | Multisampling | Color/depth sample counts 1/2/4/8, sample shading and programmable sample locations | Single-sample attachments. No multisample layout, coverage masks, sample-frequency shading, alpha-to-coverage or native resolves. FXAA and a four-tap shader are not MSAA. Check formats individually. |
 | Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). All four independently select opaque, alpha, premultiplied or additive blending (`CAP_INDEPENDENT_BLEND`) on blendable formats. `CAP_BLEND_EQUATIONS` adds per-target min, max, subtract and reverse subtract with unit factors. `CAP_CUSTOM_BLEND` supports separate RGB/alpha operations and factors on selected slots. `CAP_LOGIC` supports 16 logic operations on R8/RGBA8/BGRA8 UNORM. `CAP_SLOT_BLEND` adds independent custom words per slot and constant RGBA factors. Missing slots 4-7 and dual source. Raising `max_mrts` alone would break the contract. |
@@ -300,6 +300,27 @@ Separate lifecycle follow-up in `std/bifrost/drivers/amd.asm`: pipeline slots an
 Across both series, median paired per-slot/shared additive ratios ranged from 0.999 to 1.005. The constant workload uses different equations, including source-only and destination-only results; it does not isolate the cost of writing constants. The two series reversed device and memory order and used equivalent MIN/MAX factors.
 
 Verification follow-up: `std/gpu/amd/pm4_verify.asm` bounds-checks context writes but does not shadow blend state. Generate the four `CB_BLEND_*` addresses and assert their spacing in Sapphire, then use mutated VAPOR packets and Defogger register traces to check missing constants and mismatched CB/SX state. Static layout alone cannot prove a dynamic bind sequence.
+
+## Raster modes on GFX10.3
+
+`CAP_RASTER_MODES` adds line strips, triangle fans, wireframe, programmable line width and depth clamp. Both the public descriptor and the AMD pipeline stay at 192 bytes. The driver precomputes the polygon setup word at pipeline creation. Lines and wireframes explicitly program `PA_SU_LINE_CNTL` (one three-dword packet); relying on reset state produced clear pixels instead of edges. Depth clamp adds one three-dword clip-control override. The base bind restores clipping, fill and triangle-list state.
+
+`tests/bench_bifrost_amd_mrt.sh --raster --run --rounds 20 --warmup 12 --iterations 64` ran with both `--power low|high` and `--memory readback|mapped-gpu`. The second series used mapped GPU targets and `--instances 8 --warmup 4 --iterations 16`, also for 20 rounds. Each series balanced order over ten variants. Total: 51,200 + 6,400 measured frames. Each frame records, clears four 850x1050 color targets and D32F, draws once, submits and waits. D32F EQUAL against the expected depth checks both clamp endpoints and lets overlapping instances shade the same pixels. The fills cover a quad; the outlines draw the same three edges. Do not compare fills to outlines as equivalent work.
+
+Median batch means in microseconds per frame:
+
+| GPU | Memory | Instances | Triangles | Fan | Strip | Clamp near / far | Line list | Line strip | Wireframe | 7px strip / wireframe |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 6700 XT | Readback | 1 | 1447 | 1446 | 1451 | 1455 / 1446 | 752 | 755 | 753 | 758 / 763 |
+| 6700 XT | Mapped GPU | 1 | 430 | 422 | 430 | 415 / 430 | 296 | 296 | 295 | 297 / 297 |
+| 610M | Readback | 1 | 1475 | 1475 | 1476 | 1475 / 1476 | 353 | 352 | 351 | 356 / 356 |
+| 610M | Mapped GPU | 1 | 1475 | 1474 | 1474 | 1474 / 1475 | 351 | 352 | 351 | 355 / 355 |
+| 6700 XT | Mapped GPU | 8 | 1221 | 1220 | 1220 | 1220 / 1221 | 281 | 281 | 281 | 294 / 294 |
+| 610M | Mapped GPU | 8 | 9440 | 9437 | 9433 | 9437 / 9437 | 428 | 428 | 428 | 472 / 472 |
+
+Median paired fan/list and clamp/list time ratios were 0.995 to 1.005. At eight instances seven-pixel edges cost 4.1-4.4% more on the 6700 XT and 10.3% more on the 610M than the corresponding one-pixel edges. Eight-instance wireframe batch p95 rose from 359 to 374 us and 432 to 479 us respectively. These are whole-frame measurements, not isolated raster throughput. Fixed clear and submission costs matter especially for a single outline; the discrete GPU's batch times also varied between series.
+
+`tests/test_bifrost_amd_arb_width.sh` checks three-pixel strip to fan to one-pixel clamped wireframe to solid switches. `tests/test_vapor_bifrost_amd.sh` checks clipping restoration on direct and indirect draws and rejects non-increasing timestamps. `tests/test_bifrost_ergo.sh` exercises previously colliding cache keys. Sapphire checks sizes and registers but cannot prove dynamic key uniqueness or reset-state coverage. VAPOR can vary state order and compare pixels; Defogger can check the line-width, primitive, clip and polygon writes at each draw. A cache hit with the wrong requested descriptor also needs a host-side trace.
 
 ## Reproducing the evidence
 

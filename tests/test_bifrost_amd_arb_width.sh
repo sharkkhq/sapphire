@@ -16,6 +16,7 @@
 #      - Verifies CAP_BLEND_EQUATIONS, exact independent MRT0..3 blend equations (MIN/MAX/SUBTRACT/REVERSE_SUBTRACT), and pipeline switches (equations -> opaque -> equations)
 #      - Switches custom RGB/alpha on alternating targets -> masked XOR -> custom over fresh clear pixels
 #      - Verifies CAP_SLOT_BLEND, four distinct constant-factor blends, constant switches and sparse opaque slots
+#      - Verifies CAP_RASTER_MODES, GfxDesc.topology LINE_STRIP, TRI_FAN, GFX_WIREFRAME, GFX_DEPTH_CLAMP, combined flags, wide lines & pipeline switches
 #      - Verifies 0 amdgpu kernel errors via journalctl -k
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
@@ -452,6 +453,10 @@ W_SM  = 37
 H_SM  = 29
 P_SM  = 256    // align256(37 * 4)
 
+W_RAST = 32
+H_RAST = 32
+P_RAST = 256   // align256(32 * 4)
+
 P_HDR = 6912   // align256(850 * 8)
 
 shader vertex arb_vs
@@ -606,6 +611,67 @@ verts_far_red:
 	// (-1, 3, 0.8, 1), (1, 0, 0, 1)
 	dword 0xbf800000, 0x40400000, 0x3f4ccccd, 0x3f800000
 	dword 0x3f800000, 0x00000000, 0x00000000, 0x3f800000
+// Exact pixel-center geometry in 32x32 (x_ndc=(2*i-31)/32, y_ndc=(31-2*j)/32):
+// L-shape LINE_STRIP: (2,2) -> (14,2) -> (14,14) at z=0.5
+verts_linestrip:
+	dword 0xbf580000, 0x3f580000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0xbdc00000, 0x3f580000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0xbdc00000, 0x3dc00000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+// Convex quad TRI_FAN: (18,2) -> (30,2) -> (30,14) -> (18,14) at z=0.5
+verts_trifan:
+	dword 0x3e200000, 0x3f580000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0x3f680000, 0x3f580000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0x3f680000, 0x3dc00000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0x3e200000, 0x3dc00000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+// Wireframe triangle: (2,18) -> (14,18) -> (2,30) at z=1.5
+verts_wire:
+	dword 0xbf580000, 0xbe200000, 0x3fc00000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0xbdc00000, 0xbe200000, 0x3fc00000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0xbf580000, 0xbf680000, 0x3fc00000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+// Solid triangle after wireframe->solid switch: (18,18) -> (30,18) -> (18,30) at z=0.5
+verts_solid_br:
+	dword 0x3e200000, 0xbe200000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0x3f680000, 0xbe200000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	dword 0x3e200000, 0xbf680000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+verts_end:
+
+// Topology, vertex offset and count. The fourth draw reuses the solid pipeline.
+raster_draws:
+	dword bt.Topology.LINE_STRIP | (24 << bt.GFX_LINE_WIDTH_SHIFT), verts_linestrip - verts_near_green, 3
+	dword bt.Topology.TRI_FAN, verts_trifan - verts_near_green, 4
+	dword bt.Topology.TRI_FAN | bt.GFX_WIREFRAME | bt.GFX_DEPTH_CLAMP, verts_wire - verts_near_green, 3
+raster_solid:
+	dword bt.Topology.TRIANGLES, verts_solid_br - verts_near_green, 3
+raster_pixels:
+	// Three-pixel L: both segments, inside and just outside the width.
+	dword 2 * P_RAST + 8 * 4, 0xff00ff00
+	dword 8 * P_RAST + 14 * 4, 0xff00ff00
+	dword 8 * P_RAST + 13 * 4, 0xff00ff00
+	dword 8 * P_RAST + 12 * 4, 0xff0000ff
+	dword 6 * P_RAST + 10 * 4, 0xff0000ff
+	// Both triangles of the fan, then the one-pixel wireframe at Z=1.5.
+	dword 5 * P_RAST + 26 * 4, 0xff00ff00
+	dword 11 * P_RAST + 21 * 4, 0xff00ff00
+	dword 18 * P_RAST + 8 * 4, 0xff00ff00
+	dword 24 * P_RAST + 2 * 4, 0xff00ff00
+	dword 24 * P_RAST + 3 * 4, 0xff0000ff
+	dword 21 * P_RAST + 5 * 4, 0xff0000ff
+	// Solid interior after wireframe.
+	dword 21 * P_RAST + 21 * 4, 0xff00ff00
+raster_pixels_end:
 
 // Expected RGBA8 by MRT, columns x=7..10: A, B, sparse B, restored A.
 _slot_pixels:
@@ -620,7 +686,7 @@ _start:
 		let err @ abi.s0, p0 @ abi.s1, p1 @ abi.s2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dev: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, ib: bt.Buffer, vb: bt.Buffer, rt_col: bt.Texture, rt_mrt1: bt.Texture, rt_mrt2: bt.Texture, rt_mrt3: bt.Texture, rt_dep: bt.Texture, rt_sm: bt.Texture, rt_hdr: bt.Texture, rt_b0: bt.Texture, rt_b1: bt.Texture, rt_b2: bt.Texture, rt_b3: bt.Texture, rt_e0: bt.Texture, rt_e1: bt.Texture, rt_e2: bt.Texture, rt_e3: bt.Texture, tdesc: bt.TextureDesc, gdesc: bt.GfxDesc, pipe_mrt: bt.Handle, pipe_masked: bt.Handle, rect: bt.Rect, pipe_one: bt.Handle, pipe_hdr: bt.Handle, pipe_blend: bt.Handle, pipe_blend_opaque: bt.Handle, pipe_eq: bt.Handle, pipe_eq_opaque: bt.Handle, pipe_custom: bt.Handle, pipe_logic: bt.Handle, slots: bt.GfxBlendDesc, pipe_a: bt.Handle, pipe_b: bt.Handle, pipe_sparse: bt.Handle, pipe_min: bt.Handle, shared_bytes: u64, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, fence: bt.Fence, push_val: u32[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dev: bt.Device, dd: bt.DeviceDesc, caps: bt.Caps, slab: bt.Slab, ib: bt.Buffer, vb: bt.Buffer, rt_col: bt.Texture, rt_mrt1: bt.Texture, rt_mrt2: bt.Texture, rt_mrt3: bt.Texture, rt_dep: bt.Texture, rt_sm: bt.Texture, rt_hdr: bt.Texture, rt_b0: bt.Texture, rt_b1: bt.Texture, rt_b2: bt.Texture, rt_b3: bt.Texture, rt_e0: bt.Texture, rt_e1: bt.Texture, rt_e2: bt.Texture, rt_e3: bt.Texture, rt_topo: bt.Texture, tdesc: bt.TextureDesc, gdesc: bt.GfxDesc, pipe_mrt: bt.Handle, pipe_masked: bt.Handle, rect: bt.Rect, pipe_one: bt.Handle, pipe_hdr: bt.Handle, pipe_blend: bt.Handle, pipe_blend_opaque: bt.Handle, pipe_eq: bt.Handle, pipe_eq_opaque: bt.Handle, pipe_custom: bt.Handle, pipe_logic: bt.Handle, slots: bt.GfxBlendDesc, pipe_a: bt.Handle, pipe_b: bt.Handle, pipe_sparse: bt.Handle, pipe_min: bt.Handle, raster_pipes: bt.Handle[4], shared_bytes: u64, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, fence: bt.Fence, push_val: u32[4]), align 16
 			err = 0
 
 			// Open live AMD device with VALIDATE_PM4 | REQUIRE_GFX | REQUIRE_MRT
@@ -687,7 +753,7 @@ _start:
 			invoke bf.slice_buffer
 			a0 = mem64[stack + frame.vb + bt.Buffer.cpu_va]
 			addr.near @a1, verts_near_green
-			a2 = 192
+			movi @a2, verts_end - verts_near_green
 			invoke smem.copy
 
 			// Build pipelines from pure SHADER_IR (tests #272 + #276 together!)
@@ -796,6 +862,37 @@ _start:
 				err = 14
 				goto .fail
 			end
+
+			t0:32 = mem32[stack + frame.caps + bt.Caps.flags]
+			movi @t1:32, bt.CAP_RASTER_MODES
+			t0:32 &= t1:32
+			if t0:32 == 0 then
+				err = 170
+				goto .fail
+			end
+			addr.near @p0, raster_draws
+			addr_stack @p1, frame.raster_pipes
+			.raster_pipeline:
+			t0:32 = mem32[p0]
+			mem32[stack + frame.gdesc + bt.GfxDesc.topology] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.gdesc
+			a2 := p1
+			invoke bf.new_gfx
+			if r0 ~= bt.Status.OK then
+				err = 175
+				goto .fail
+			end
+			p0 += 12
+			p1 += bt.Handle.SIZE
+			addr.near @t0, raster_solid
+			if p0 ~= t0 then
+				goto .raster_pipeline
+			end
+			t0 = mem64[stack + frame.pipe_one]
+			mem64[p1] = t0
+			t0 = 0
+			mem32[stack + frame.gdesc + bt.GfxDesc.topology] = t0:32
 
 			// 3) pipe_hdr: single RGBA16F, no depth
 			t0 = bt.Format.RGBA16F
@@ -1184,6 +1281,24 @@ _start:
 			invoke bf.new_texture
 			if r0 ~= bt.Status.OK then
 				err = 117
+				goto .fail
+			end
+
+			// ---- CASE F: 32x32 RGBA8 target for LINE_STRIP, TRI_FAN, GFX_WIREFRAME & GFX_DEPTH_CLAMP ----
+			t0 = W_RAST
+			mem32[stack + frame.tdesc + bt.TextureDesc.width] = t0:32
+			t0 = H_RAST
+			mem32[stack + frame.tdesc + bt.TextureDesc.height] = t0:32
+			t0 = bt.Format.RGBA8
+			mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
+			t0 = bt.Mem.READBACK
+			mem32[stack + frame.tdesc + bt.TextureDesc.mem] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_topo
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 180
 				goto .fail
 			end
 
@@ -1730,6 +1845,63 @@ _start:
 				goto .fail
 			end
 
+			// Pass F: 32x32 RGBA8 cleared to red (0xFF0000FF).
+			// Pipeline switches in one pass: LINE_STRIP -> TRI_FAN -> WIREFRAME TRIANGLES -> solid TRIANGLES.
+			addr_stack @a0, frame.pass
+			movi @a1, bt.Pass.SIZE
+			invoke core._zero
+			t0 = 1
+			mem32[stack + frame.pass + bt.Pass.color_count] = t0:32
+			t0 = mem64[stack + frame.rt_topo + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + bt.Attach.tex] = t0
+			t0 = bt.Load.CLEAR
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+			movi @t0:32, 0x3f800000
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_r] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_a] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			if r0 ~= bt.Status.OK then
+				err = 182
+				goto .fail
+			end
+			addr_stack @a0, frame.dr
+			movi @a1, bt.Draw.SIZE
+			invoke core._zero
+			t0 = 32
+			mem32[stack + frame.dr + bt.Draw.vb_stride] = t0:32
+			addr.near @p0, raster_draws
+			addr_stack @p1, frame.raster_pipes
+			.raster_draw:
+			t0 = mem64[p1]
+			mem64[stack + frame.dr + bt.Draw.pipeline] = t0
+			t0 = mem64[stack + frame.vb + bt.Buffer.gpu_va]
+			t1:32 = mem32[p0 + 4]
+			t0 += t1
+			mem64[stack + frame.dr + bt.Draw.vb_va] = t0
+			t0:32 = mem32[p0 + 8]
+			mem32[stack + frame.dr + bt.Draw.count] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			if r0 ~= bt.Status.OK then
+				err = 183
+				goto .fail
+			end
+			p0 += 12
+			p1 += bt.Handle.SIZE
+			addr.near @t0, raster_pixels
+			if p0 ~= t0 then
+				goto .raster_draw
+			end
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			if r0 ~= bt.Status.OK then
+				err = 187
+				goto .fail
+			end
+
 			addr_stack @a0, frame.cmd
 			invoke bf.finish
 			if r0 ~= bt.Status.OK then
@@ -2132,6 +2304,24 @@ _start:
 				p1 += 1
 			end
 
+			// Compare each quadrant after switching width, primitive, clipping and fill mode.
+			p0 = mem64[stack + frame.rt_topo + bt.Texture.cpu_va]
+			addr.near @p1, raster_pixels
+			err = 200
+			.raster_pixel:
+			t0:32 = mem32[p1]
+			t1:32 = mem32[p1 + 4]
+			t0:32 = mem32[p0 + t0]
+			if t0:32 ~= t1:32 then
+				goto .fail
+			end
+			err += 1
+			p1 += 8
+			addr.near @t0, raster_pixels_end
+			if p1 ~= t0 then
+				goto .raster_pixel
+			end
+
 			addr_stack @a0, frame.dev
 			invoke bf.close
 
@@ -2207,4 +2397,4 @@ if command -v journalctl >/dev/null 2>&1; then
 		exit 1
 	fi
 fi
-echo "PASS [2]: Live AMD RDNA 2/3 850x1050 (four masked MRTs + D32F), 37x29, 850x1050 RGBA16F, independent blends, separate RGB/alpha, masked XOR & per-slot constant blend exact pixels + 0 kernel errors!"
+echo "PASS [2]: Live AMD RDNA 2/3 850x1050 (four masked MRTs + D32F), 37x29, 850x1050 RGBA16F, independent blends, separate RGB/alpha, masked XOR, per-slot constant blend & raster modes (LINE_STRIP, TRI_FAN, WIREFRAME, DEPTH_CLAMP) exact pixels + 0 kernel errors!"

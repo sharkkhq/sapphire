@@ -27,15 +27,21 @@ suite.add_argument('--equations', action='store_true',
     help='compare additive with MIN/MAX/SUBTRACT/REVERSE_SUBTRACT on MRT1-3 (exact RGBA8)')
 suite.add_argument('--slot-blend', action='store_true',
     help='compare shared custom additive, independent additive, mixed per-slot custom and constant factors')
+suite.add_argument('--raster', action='store_true',
+    help='compare filled quads and one- and seven-pixel triangle outlines')
 parser.add_argument('--memory', choices=('readback', 'mapped-gpu'), default='readback')
 parser.add_argument('--power', choices=('low', 'high'), default='high')
+parser.add_argument('--instances', type=int, default=1, help='overlapping instances per --raster draw')
 parser.add_argument('--warmup', type=int, default=10, help='untimed frames per batch (default 10)')
 parser.add_argument('--iterations', type=int, default=100, help='timed frames per batch (default 100)')
-parser.add_argument('--rounds', type=int, help='batches per variant (default 3; 10 for --equations, 20 for --color-ops and --slot-blend)')
+parser.add_argument('--rounds', type=int, help='batches per variant (default 3; 10 for --raster, 10 for --equations, 20 for --color-ops and --slot-blend)')
 args = parser.parse_args()
 if args.rounds is None:
-    args.rounds = 20 if (args.color_ops or args.slot_blend) else 10 if args.equations else 3
-exact = args.equations or args.color_ops or args.slot_blend
+    args.rounds = (20 if args.color_ops or args.slot_blend else
+                   10 if args.equations else 10 if args.raster else 3)
+exact = args.equations or args.color_ops or args.slot_blend or args.raster
+if not 1 <= args.instances < 1 << 32 or (not args.raster and args.instances != 1):
+    parser.error('--instances requires --raster and a positive u32')
 if args.warmup < 0 or args.iterations < 1 or args.rounds < 1:
     parser.error('warmup must be nonnegative; iterations and rounds must be positive')
 if args.warmup + args.iterations >= 1 << 64:
@@ -81,12 +87,25 @@ splice('\tv4 = pick_id', '\tend_shader\nend\n\norg', ''.join(
     f'\tv{i} = {value}\n' for i, value in enumerate(secondary * 3, 4)))
 replace('bt.Format.R32U', 'bt.Format.RGBA8', 2)
 splice('verts_far_red:', 'align 4\n_start:')
-replace('a2 = 192', 'a2 = 96')
+if args.raster:
+    splice('verts_near_green:', 'align 4\n_start:', 'verts_near_green:\nRASTER_VERTICES\n')
+    replace('movi @a2, verts_end - verts_near_green', 'a2 = RASTER_BYTES')
+    # Equal against the exact expected depth distinguishes clamp from clip disable alone.
+    replace('t0 = bt.Compare.LESS', 't0 = bt.Compare.EQUAL')
+    replace('movi @t0:32, 0x3f800000\n\t\t\tmem32[stack + frame.pass + bt.Pass.clear_depth]',
+            'movi @t0:32, RASTER_DEPTH\n\t\t\tmem32[stack + frame.pass + bt.Pass.clear_depth]')
+    replace('addr_stack @a2, frame.pipe_mrt', '''movi @t0:32, RASTER_TOPOLOGY
+			mem32[stack + frame.gdesc + bt.GfxDesc.topology] = t0:32
+			addr_stack @a2, frame.pipe_mrt''')
+else:
+    replace('movi @a2, verts_end - verts_near_green', 'a2 = 96')
 if args.color_ops or args.slot_blend:
     caps = 'bt.CAP_CUSTOM_BLEND | bt.CAP_SLOT_BLEND' if args.slot_blend else 'bt.CAP_CUSTOM_BLEND | bt.CAP_LOGIC'
     replace('t0:32 &= bt.CAP_BLEND_EQUATIONS\n\t\t\tif t0:32 == 0 then', f'''movi @t1:32, {caps}
 			t0:32 &= t1:32
 			if t0:32 ~= t1:32 then''')
+elif args.raster:
+    replace('t0:32 &= bt.CAP_BLEND_EQUATIONS', 't0:32 &= bt.CAP_RASTER_MODES')
 elif not args.equations:
     splice('t0:32 &= bt.CAP_BLEND_EQUATIONS', '// Allocate slab for IB')
 splice('rt_sm: bt.Texture,', 'tdesc: bt.TextureDesc')
@@ -131,6 +150,50 @@ splice('// Draw 2:', 'addr_stack @a0, frame.cmd\n\t\t\tinvoke bf.end_pass\n\t\t\
 splice('// Draw 1:', 'addr_stack @a0, frame.dr')
 splice('t0 = mem64[stack + frame.pipe_masked]', 't0 = mem64[stack + frame.vb + bt.Buffer.gpu_va]')
 splice('addr_stack @t0, frame.push_val', 't0 = mem64[stack + frame.pipe_mrt]')
+if args.raster:
+    replace('t0 = 3\n\t\t\tmem32[stack + frame.dr + bt.Draw.count]',
+            f'''t0 = RASTER_COUNT
+			mem32[stack + frame.dr + bt.Draw.count] = t0:32
+			movi @t0:32, {args.instances}
+			mem32[stack + frame.dr + bt.Draw.instances]''')
+
+
+def readback(edges=False, wide=False):
+    covered = [(0, 0), (425, 525), (849, 1049)]
+    clear = []
+    if args.raster:
+        covered = [(700, 150), (150, 900), (425, 525)]
+    if edges:
+        # Check all three edges, including the diagonal skipped by a line-list fallback.
+        covered = [(416, 535), (212, 525), (425, 262)]
+        radius = 3 if wide else 0
+        if wide:
+            covered += [(209, 525), (215, 525), (425, 259), (425, 265)]
+        clear = [(320, 400), (211 - radius, 525), (213 + radius, 525)]
+    checks = []
+    for i, target in enumerate(('rt_col', 'rt_mrt1', 'rt_mrt2', 'rt_mrt3')):
+        checks.append(f'''			t0 = mem64[stack + frame.{target} + bt.Texture.cpu_va]
+			if t0 == 0 then
+				err = 81
+				goto .fail
+			end''')
+        for j, (x, y) in enumerate(covered + clear):
+            checks.append(f'\t\t\tmovi @a0, {y} * P_BIG + {x} * 4')
+            if not j:
+                checks.append('\t\t\tt1:32 = mem32[t0 + a0]')
+                continue
+            if j == len(covered):
+                checks.append('\t\t\tmovi @a2:32, ' + ('0x4000ff40' if i else '0xff0000ff'))
+            expected = 't1' if j < len(covered) else 'a2'
+            checks.append(f'''			a1:32 = mem32[t0 + a0]
+			if a1:32 ~= {expected}:32 then
+				err = {81 + j}
+				goto .fail
+			end''')
+        checks.append(f'\t\t\tmem32[stack + frame.result + {8 + 4*i}] = t1:32')
+    return '\n'.join(checks)
+
+
 splice('\t\t\t// ---- Verify Case A', '\t\t\t.fail:', '''			p0 -= 1
 			if p0 ~= 0 then
 				goto .next_frame
@@ -138,26 +201,7 @@ splice('\t\t\t// ---- Verify Case A', '\t\t\t.fail:', '''			p0 -= 1
 			invoke ostime.clock_monotonic_ns
 			r0 -= p1
 			mem64[stack + frame.result] = r0
-''' + ''.join(f'''			t0 = mem64[stack + frame.{target} + bt.Texture.cpu_va]
-			if t0 == 0 then
-				err = 81
-				goto .fail
-			end
-			t1:32 = mem32[t0]
-			movi @a0, 525 * P_BIG + 425 * 4
-			a1:32 = mem32[t0 + a0]
-			if a1:32 ~= t1:32 then
-				err = 82
-				goto .fail
-			end
-			movi @a0, 1049 * P_BIG + 849 * 4
-			a1:32 = mem32[t0 + a0]
-			if a1:32 ~= t1:32 then
-				err = 83
-				goto .fail
-			end
-			mem32[stack + frame.result + {8 + 4*i}] = t1:32
-''' for i, target in enumerate(('rt_col', 'rt_mrt1', 'rt_mrt2', 'rt_mrt3'))) + '''
+READBACK_CHECKS
 			addr_stack @a0, frame.dev
 			invoke bf.close
 			a0 = 1
@@ -174,7 +218,7 @@ splice('k_fs_blend:', 'emit smem.text')
 replace('emit osio.text', 'emit osio.text\nemit ostime.text')
 source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith('//')) + '\n'
 if source.count('invoke bf.draw') != 1 or source.count('invoke bf.wait') != 1:
-    sys.exit(f'{fixture}: expected one full-screen draw and one wait per frame')
+    sys.exit(f'{fixture}: expected one draw and one wait per frame')
 
 variants = {'opaque': ['OPAQUE'] * 3, 'mixed': ['ALPHA', 'PREMUL', 'ADDITIVE'],
             'additive': ['ADDITIVE'] * 3}
@@ -210,7 +254,27 @@ if args.color_ops or args.slot_blend:
     add = f'{unit} | ({unit} << bt.ALPHA_SHIFT)'
     split = f'bt.FACTOR_DST_ALPHA | (({unit} | (bt.COMBINE_REVERSE_SUBTRACT << bt.COMBINE_SHIFT)) << bt.ALPHA_SHIFT)'
     summed = [(255, 255, 0, 255)] * 3
-if args.slot_blend:
+if args.raster:
+    quad = [(-1, 1), (1, 1), (1, -1), (-1, -1)]
+    triangles = [quad[i] for i in (0, 1, 2, 0, 2, 3)]
+    # Axis-aligned edges through pixel centers (212.5,262.5) to (637.5,787.5).
+    outline = [(-0.5, 0.5), (0.5, 0.5), (-0.5, -0.5)]
+    lines = [outline[i] for i in (0, 1, 1, 2, 2, 0)]
+    # Same two triangles or same three edges. Test both Z limits with D32F equality.
+    raster = {
+        'triangles': ('bt.Topology.TRIANGLES', triangles, 0.5, 'triangles'),
+        'tri_fan': ('bt.Topology.TRI_FAN', quad, 0.5, 'triangles'),
+        'tri_strip': ('bt.Topology.TRI_STRIP', [quad[i] for i in (1, 2, 0, 3)], 0.5, 'triangles'),
+        'clamp_near': ('bt.Topology.TRIANGLES | bt.GFX_DEPTH_CLAMP', triangles, -0.5, 'triangles'),
+        'clamp_far': ('bt.Topology.TRIANGLES | bt.GFX_DEPTH_CLAMP', triangles, 1.5, 'triangles'),
+        'lines': ('bt.Topology.LINES', lines, 0.5, 'lines'),
+        'line_strip': ('bt.Topology.LINE_STRIP', outline + outline[:1], 0.5, 'lines'),
+        'wireframe': ('bt.Topology.TRIANGLES | bt.GFX_WIREFRAME', outline, 0.5, 'lines'),
+        'wide_strip': ('bt.Topology.LINE_STRIP | (56 << bt.GFX_LINE_WIDTH_SHIFT)', outline + outline[:1], 0.5, 'line_strip'),
+        'wide_wireframe': ('bt.GFX_WIREFRAME | (56 << bt.GFX_LINE_WIDTH_SHIFT)', outline, 0.5, 'wireframe'),
+    }
+    cases = {name: ('0', '0', 0xff00ff00, [(191, 64, 0, 191)] * 3) for name in raster}
+elif args.slot_blend:
     slot_flags = 'bt.GFX_FLAG_SLOT_BLEND | bt.GFX_EQUATION_BITS'
     sub_max = ('SLOT_UNIT | (bt.COMBINE_SUBTRACT << bt.COMBINE_SHIFT) | '
                '((SLOT_UNIT | (bt.COMBINE_MAX << bt.COMBINE_SHIFT)) << bt.ALPHA_SHIFT)')
@@ -263,6 +327,19 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
         binary = Path(directory) / name
         asm = binary.with_suffix('.asm')
         text = 'import "std/os/time.asm" as ostime\n' + source.replace('COLOR_FLAGS', flags).replace('BLEND_WORD', word)
+        edges = False
+        if args.raster:
+            topology, points, z, reference = raster[name]
+            edges = reference != 'triangles'
+            depth, = struct.unpack('<I', struct.pack('<f', max(0.0, min(z, 1.0))))
+            text = text.replace('RASTER_DEPTH', hex(depth))
+            vertices = []
+            for x, y in points:
+                words = struct.unpack('<8I', struct.pack('<8f', x, y, z, 1, 0, 1, 0, 1))
+                vertices.append('\tdword ' + ', '.join(hex(word) for word in words))
+            text = text.replace('RASTER_VERTICES', '\n'.join(vertices)).replace('RASTER_TOPOLOGY', topology)
+            text = text.replace('RASTER_COUNT', str(len(points))).replace('RASTER_BYTES', str(32 * len(points)))
+        text = text.replace('READBACK_CHECKS', readback(edges, name.startswith('wide_')))
         if args.slot_blend:
             blends, constants = slot_extras[name]
             lines = []
@@ -281,7 +358,10 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
             sys.exit(f'{name}: Sapphire build failed ({build.returncode})')
         binary.chmod(0o700)
         binaries[name] = binary
-        print(f'{name}: flags={flags}, blend={word}')
+        if args.raster:
+            print(f'{name}: topology={topology}, vertices={len(points)}, z={z}, reference={reference}')
+        else:
+            print(f'{name}: flags={flags}, blend={word}')
     if not args.run:
         sys.exit(0)
 
@@ -302,7 +382,8 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
         for name in next(orders):
             run = subprocess.run([binaries[name]], stdout=subprocess.PIPE)
             if exact and run.returncode == 110:
-                sys.exit(f'{name}: adapter lacks requested color capabilities')
+                capability = 'CAP_RASTER_MODES' if args.raster else 'requested color capabilities'
+                sys.exit(f'{name}: adapter lacks {capability}')
             if run.returncode or len(run.stdout) != 28:
                 sys.exit(f'{name}: fixture exit {run.returncode}, got {len(run.stdout)} of 28 bytes')
             elapsed, primary, *pixels, current = struct.unpack('<QI4s4s4sI', run.stdout)
@@ -319,10 +400,12 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_mrt.') as directory:
             samples[name].append(elapsed / args.iterations / 1000)
 
     print(f'AMD {device:#06x}, {args.memory}, 850x1050 BGRA8 + 3 RGBA8 + D32F, PM4 validation, wall us/frame (record through wait); '
-          f'{args.warmup} warmup + {args.iterations} timed per round')
+          f'{args.instances} instance(s), {args.warmup} warmup + {args.iterations} timed per round')
     reference = 'shared_add' if args.slot_blend else 'additive' if args.equations else 'opaque'
-    baseline = samples[reference]
     for name, values in samples.items():
+        if args.raster:
+            reference = raster[name][3]
+        baseline = samples[reference]
         median = statistics.median(values)
         p95 = sorted(values)[math.ceil(len(values) * .95) - 1]
         if exact:
