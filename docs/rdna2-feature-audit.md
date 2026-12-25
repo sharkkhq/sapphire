@@ -37,7 +37,7 @@ The middle column is the baseline on **both** devices. The last column describes
 
 | Area | Hardware or RADV baseline | Sapphire today and missing work |
 | --- | --- | --- |
-| Dispatch | 1,024 invocations/group, 64 KiB shared memory, subgroup sizes 32 and 64 | Direct and indirect dispatch, shared memory and barriers; caps match 1,024. Wave32 compute supports `subgroup_ballot`, `subgroup_broadcast_first` and indexed `subgroup_shuffle`, plus predicate reduction (`subgroup_count`) and exclusive scan (`subgroup_exclusive_count`). Wrapping `u32` addition supports reduction (`subgroup_add`) and both prefix scans (`subgroup_inclusive_add`, `subgroup_exclusive_add`). `f32` has the corresponding `subgroup_fadd`, `subgroup_inclusive_fadd` and `subgroup_exclusive_fadd`. No Wave64 selection, min/max scans or clustered operations. |
+| Dispatch | 1,024 invocations/group, 64 KiB shared memory, subgroup sizes 32 and 64 | Direct and indirect dispatch, shared memory and barriers; caps match 1,024. Wave32 compute supports `subgroup_ballot`, `subgroup_broadcast_first` and indexed `subgroup_shuffle`, plus predicate reduction (`subgroup_count`) and exclusive scan (`subgroup_exclusive_count`). Wrapping `u32` addition supports reduction (`subgroup_add`) and both prefix scans (`subgroup_inclusive_add`, `subgroup_exclusive_add`). `f32` has the corresponding `subgroup_fadd`, `subgroup_inclusive_fadd` and `subgroup_exclusive_fadd`. Unsigned `subgroup_umin` and `subgroup_umax` support reductions and both prefix scans. No Wave64 selection, signed or floating-point extrema, or clustered operations. |
 | Arithmetic | FP16/32/64, INT8/16/32/64, accelerated signed and unsigned 8-bit dot products | Native `dot4_i8` and `dot4_u8` packed byte multiply-accumulate in Sapphire shaders and ShaderIR, half packing/conversion and math intrinsics. Missing general typed narrow/wide arithmetic and packed half arithmetic. Do not infer matrix cores from dot support. |
 | Atomics | 64-bit buffer and image atomics, storage image reads/writes | Buffer atomics including u32 add/CAS. No general 64-bit atomic or storage-image binding, layout, load/store and atomic contract. RADV reports **false** for `shaderBufferFloat32AtomicAdd`; an IR operation is not proof of native support. |
 | Draw submission | Indexed, indirect count, conditional rendering, device-generated commands | Indexed u8/u16/u32, instancing, indirect lists and GPU-generated counts. Check `CAP_INDEX_U8` for byte indices. Missing query-driven predication and general GPU-generated state/command sequences. |
@@ -117,6 +117,31 @@ GPU timestamps below measure a **whole 256x256 dispatch**, not instruction laten
 | Radeon 610M | Exclusive | 53.76 / 54.32 | 50.00 / 50.56 | 75.32 / 75.80 | 60.80 / 61.32 |
 
 Native four-operation chains had lower median times than shuffle in every paired round. In the second set, the 6700 XT's four-operation native medians were 25.00 / 24.60 / 24.76 us versus 27.44 / 28.48 / 29.56 us for shuffle. Its single sum and inclusive scan each lost one round. On the 610M the chained medians changed by at most 0.04 us. Compare within a set: these shaders also run the earlier integer and vote workload.
+
+### Wave32 unsigned minimum and maximum
+
+Both lowerers use one scratch VGPR and no LDS. Inverting active inputs before zero-masking and complementing the final maximum gives unsigned minimum, including an all-ones empty prefix. The reduction / inclusive / exclusive paths take 12 / 12 / 13 instructions for minimum and 10 / 11 / 12 for maximum. A dense 64-scan regression in `tests/test_gpu_shader_ir_v2.sh` guards the output allocation in both paths: a single exclusive minimum takes 21 dwords, exceeding the former 16-dword budget. Contracts alone do not check this sizing relationship; it fails before Defogger can inspect a binary.
+
+`tests/test_vapor_bifrost_amd.sh` exercised in-place operations, high-bit inputs and sparse participation with inactive lanes 0, 15, 16 and 31. Both devices returned `a8af2e234d8f2bd6` twice. A temporary 8x2 variant with a 16-lane scalar oracle and adjusted dispatch returned `79a2de6bd7c1bbb8` twice on both, with no reported kernel faults in either test.
+
+Temporary timing variants of the VAPOR fixture used a dedicated 256x256 shader with 8x8 groups. Each step XORed the previous result (initially zero) with `pixel_index * 0x9e3779b9` modulo 2^32. All variants checked all 65,536 final values against a scalar model. The shuffle control used five XOR exchanges for reductions and five shifts with source lanes clamped to zero for inclusive scans (repeating lane zero cannot change an extremum). Exclusive scans shifted once more and set the first lane to the identity. Six rounds rotated the starting variant and reversed alternate rounds, with 32 warmups and 256 measured dispatches per variant per device per round. GPU timestamp median / p95 in microseconds, whole dispatch:
+
+| GPU | Operation | 1x shuffle | 1x native | 4x shuffle | 4x native |
+|---|---|---:|---:|---:|---:|
+| 6700 XT | Min | 19.16 / 19.32 | 18.60 / 18.72 | 24.08 / 24.20 | 20.32 / 20.48 |
+| | Inclusive min | 19.28 / 19.44 | 18.56 / 18.72 | 24.40 / 24.56 | 20.24 / 20.36 |
+| | Exclusive min | 19.72 / 19.88 | 18.56 / 18.76 | 26.12 / 26.28 | 20.72 / 20.88 |
+| | Max | 19.20 / 19.36 | 18.52 / 18.72 | 24.08 / 24.20 | 20.08 / 20.20 |
+| | Inclusive max | 19.32 / 19.48 | 18.56 / 18.72 | 24.44 / 24.60 | 20.04 / 20.20 |
+| | Exclusive max | 19.68 / 19.84 | 18.56 / 18.72 | 26.16 / 26.32 | 20.48 / 20.64 |
+| 610M | Min | 14.12 / 14.68 | 11.72 / 12.28 | 31.72 / 32.24 | 21.84 / 22.36 |
+| | Inclusive min | 14.72 / 15.28 | 11.80 / 12.32 | 33.36 / 33.84 | 21.80 / 22.32 |
+| | Exclusive min | 16.24 / 16.76 | 12.20 / 12.72 | 40.28 / 40.76 | 24.20 / 24.72 |
+| | Max | 14.16 / 14.68 | 11.60 / 12.16 | 32.16 / 32.72 | 21.48 / 22.04 |
+| | Inclusive max | 14.72 / 15.24 | 11.52 / 12.04 | 33.84 / 34.36 | 21.36 / 21.84 |
+| | Exclusive max | 16.24 / 16.80 | 12.04 / 12.56 | 40.28 / 40.76 | 23.36 / 23.88 |
+
+Native medians were lower in every paired round. An earlier run used guarded shuffles instead of clamped indices, increasing the four-step exclusive maximum control to 28.36 us (6700 XT) and 48.76 us (610M). The table uses the faster control. These isolated workloads are not directly comparable with the mixed shaders above.
 
 `tests/bench_bifrost.sh` measured the existing 1,000-draw lit PBR workload at 1080p with three frames in flight at 0.278 ms/frame (6700 XT) and 1.002 ms/frame (610M) in one run. This offscreen workload is a reference for the shared driver path, not a before/after comparison or a benchmark of the new instructions.
 

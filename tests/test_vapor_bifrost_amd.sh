@@ -357,7 +357,7 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	// Golden reference hash on real AMD silicon (under DEV_FLAG_VALIDATE_PM4)
 	local gh: u64 = 0
 	if run_live_frame(c, &gh) ~= bt.OK then return 3 end
-	// Each Wave32 covers four 8-pixel rows. Odd columns test vote/shuffle; (x & 3) == 1 tests partial wave sums with inactive boundary lanes 0, 15, 16, 31.
+	// Each Wave32 covers four 8-pixel rows. Odd columns test vote/shuffle; (x & 3) == 1 tests partial wave sums/min/max with inactive boundary lanes 0, 15, 16, 31.
 	local pixels = c.fb_buf.cpu_va as *const u32
 	for i in 0 ..< 65536 do
 		local red = (i as u32) & 255
@@ -383,33 +383,59 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		local div_fadd: f32 = 0.0
 		local div_finc: f32 = 0.0
 		local div_fexc: f32 = 0.0
+		local full_umin: u32 = 0xffffffff
+		local full_umin_inc: u32 = 0xffffffff
+		local full_umin_exc: u32 = 0xffffffff
+		local full_umax: u32 = 0
+		local full_umax_inc: u32 = 0
+		local full_umax_exc: u32 = 0
+		local div_umin: u32 = 0xffffffff
+		local div_umin_inc: u32 = 0xffffffff
+		local div_umin_exc: u32 = 0xffffffff
+		local div_umax: u32 = 0
+		local div_umax_inc: u32 = 0
+		local div_umax_exc: u32 = 0
 		local lu: u32 = 0
 		while lu < 32 do
 			local lx = wx | (lu & 7)
 			local ly = wy | (lu >> 3)
-			local lv: u32 = 0x7fffffff + (((ly << 8) | lx) << 2)
+			local loff: u32 = ((ly << 8) | lx) << 2
+			local lv: u32 = 0x7fffffff + loff
+			local uv: u32 = (((lu & 3) * 0x38000000) + ((lu & 4) * 0x14000000) + ((lu ^ 9) << 20)) | (loff | 1)
 			local fv_u: u32 = (lu << 1) + ((((lx ^ ly) >> 3) & 3) << 1)
 			local fv: f32 = ((fv_u as f32) - (31.0 as f32)) * (0.125 as f32)
 			full_add += lv
 			full_fadd += fv
+			if uv < full_umin then full_umin = uv end
+			if uv > full_umax then full_umax = uv end
 			if lu <= lane then
 				full_inc += lv
 				full_finc += fv
+				if uv < full_umin_inc then full_umin_inc = uv end
+				if uv > full_umax_inc then full_umax_inc = uv end
 			end
 			if lu < lane then
 				full_exc += lv
 				full_fexc += fv
+				if uv < full_umin_exc then full_umin_exc = uv end
+				if uv > full_umax_exc then full_umax_exc = uv end
 			end
 			if (lu & 3) == 1 then
 				div_add += lv
 				div_fadd += fv
+				if uv < div_umin then div_umin = uv end
+				if uv > div_umax then div_umax = uv end
 				if lu <= lane then
 					div_inc += lv
 					div_finc += fv
+					if uv < div_umin_inc then div_umin_inc = uv end
+					if uv > div_umax_inc then div_umax_inc = uv end
 				end
 				if lu < lane then
 					div_exc += lv
 					div_fexc += fv
+					if uv < div_umin_exc then div_umin_exc = uv end
+					if uv > div_umax_exc then div_umax_exc = uv end
 				end
 			end
 			lu += 1
@@ -417,6 +443,8 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		expected = ((expected + full_add) ^ (full_inc * 3)) + (full_exc * 5)
 		expected = ((expected ^ f32_bits(full_fadd)) + (f32_bits(full_finc) * 11)) ^ (f32_bits(full_fexc) * 13)
 		expected = expected ^ f32_bits(lane as f32)
+		expected = ((expected + full_umin) ^ (full_umin_inc * 19)) + (full_umin_exc * 23)
+		expected = ((expected ^ full_umax) + (full_umax_inc * 29)) ^ (full_umax_exc * 31)
 		if (red & 1) ~= 0 then
 			local first = ((red & 248) + 1) | ((green & 252) << 8)
 			local peer = (red ^ 6) | ((green ^ 3) << 8)
@@ -426,6 +454,8 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		if (red & 3) == 1 then
 			expected = ((expected ^ div_add) + (div_inc * 7)) ^ (div_exc * 9)
 			expected = ((expected + f32_bits(div_fadd)) ^ (f32_bits(div_finc) * 15)) + (f32_bits(div_fexc) * 17)
+			expected = ((expected ^ div_umin) + (div_umin_inc * 37)) ^ (div_umin_exc * 41)
+			expected = ((expected + div_umax) ^ (div_umax_inc * 43)) + (div_umax_exc * 47)
 		end
 		if pixels[i] ~= expected then return 6 end
 	end
@@ -1098,6 +1128,43 @@ shader compute xor_cs, local=(8, 8, 1)
 	end
 	v8 = subgroup_exclusive_fadd(v8)
 	px = px ^ v8
+	// High-bit unsigned min/max (v15 spans < 0x80000000 and >= 0x80000000; inactive lanes 0,16 < active min and 15,31 > active max).
+	v8 = v14 & 3
+	v9 = 0x38000000
+	v15 = v8 * v9
+	v8 = v14 & 4
+	v9 = 0x14000000
+	v8 = v8 * v9
+	v15 = v15 + v8
+	v8 = 9
+	v8 = v14 ^ v8
+	v8 = v8 << 20
+	v15 = v15 + v8
+	v8 = off | 1
+	v15 = v15 | v8
+	v8 = subgroup_umin(v15)
+	v9 = v15
+	v9 = subgroup_inclusive_umin(v9)
+	v10 = v15
+	v10 = subgroup_exclusive_umin(v10)
+	v11 = 19
+	v9 = v9 * v11
+	v11 = 23
+	v10 = v10 * v11
+	px = px + v8
+	px = px ^ v9
+	px = px + v10
+	v8 = v15
+	v8 = subgroup_umax(v8)
+	v9 = subgroup_inclusive_umax(v15)
+	v10 = subgroup_exclusive_umax(v15)
+	v11 = 29
+	v9 = v9 * v11
+	v11 = 31
+	v10 = v10 * v11
+	px = px ^ v8
+	px = px + v9
+	px = px ^ v10
 	v8 = gx & 1
 	v9 = 0
 	if u32 v8 ~= v9 then
@@ -1120,7 +1187,7 @@ shader compute xor_cs, local=(8, 8, 1)
 		v10 = subgroup_shuffle(off, v10)
 		px = px ^ v10
 	end
-	// Divergent partial wave (lanes 1,5,9,13,17,21,25,29 active; boundary lanes 0,15,16,31 inactive with non-zero v12, v13).
+	// Divergent partial wave (lanes 1,5,9,13,17,21,25,29 active; boundary lanes 0,15,16,31 inactive with non-zero v12, v13, v15).
 	v8 = gx & 3
 	v9 = 1
 	if u32 v8 == v9 then
@@ -1144,6 +1211,28 @@ shader compute xor_cs, local=(8, 8, 1)
 		px = px + v8
 		px = px ^ v9
 		px = px + v13
+		v8 = v15
+		v8 = subgroup_umin(v8)
+		v9 = subgroup_inclusive_umin(v15)
+		v10 = subgroup_exclusive_umin(v15)
+		v11 = 37
+		v9 = v9 * v11
+		v11 = 41
+		v10 = v10 * v11
+		px = px ^ v8
+		px = px + v9
+		px = px ^ v10
+		v8 = subgroup_umax(v15)
+		v9 = v15
+		v9 = subgroup_inclusive_umax(v9)
+		v15 = subgroup_exclusive_umax(v15)
+		v11 = 43
+		v9 = v9 * v11
+		v11 = 47
+		v15 = v15 * v11
+		px = px + v8
+		px = px ^ v9
+		px = px + v15
 	end
 	store32 fb[off], px
 	end_shader
