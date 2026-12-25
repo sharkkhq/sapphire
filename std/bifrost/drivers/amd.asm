@@ -64,7 +64,11 @@ if_abi linux
 	assert bt.Blend.PREMUL == 2
 	assert bt.Blend.ADDITIVE == 3
 	assert (bt.GFX_COLOR_MASK_BITS << 8) == agfx.AMD_GFX_DRAW_COLOR_BITS
-	_PIPELINE_FLAGS = agfx.AMD_GFX_DRAW_COLOR_BITS | gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_BLEND_ADDITIVE | gt.GPU_PASS_DEPTH_NO_WRITE | gt.GPU_PASS_PS_MULTI_BUF | gt.GPU_PASS_REVZ | gt.GPU_PASS_KILL_ENABLE | agfx.AMD_GFX_DRAW_BLEND_ALPHA | agfx.AMD_GFX_DRAW_VRS_2X2
+	assert bt.GFX_EQUATION_MIN == 0
+	assert bt.GFX_EQUATION_MAX == 1
+	assert bt.GFX_EQUATION_SUBTRACT == 2
+	assert bt.GFX_EQUATION_REVERSE_SUBTRACT == 3
+	_PIPELINE_FLAGS = agfx.AMD_GFX_DRAW_EQUATION | agfx.AMD_GFX_DRAW_COLOR_BITS | gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_BLEND_ADDITIVE | gt.GPU_PASS_DEPTH_NO_WRITE | gt.GPU_PASS_PS_MULTI_BUF | gt.GPU_PASS_REVZ | gt.GPU_PASS_KILL_ENABLE | agfx.AMD_GFX_DRAW_BLEND_ALPHA | agfx.AMD_GFX_DRAW_VRS_2X2
 	SHADER_SLAB_BYTES = 2 * 1024 * 1024
 	SHADER_CODE_CEIL  = 1536 * 1024 // Lower 1.5 MiB for shader binaries; top 512 KiB is push-constant ring
 	PUSH_RING_OFF     = 1536 * 1024
@@ -85,7 +89,7 @@ if_abi linux
 		kind: u32             // +120   PIPE_COMPUTE or PIPE_GFX
 		depth_cmp: u8         // +124   GFX10 FRAG_* (0..7; default FRAG_LESS=1)
 		topology: u8          // +125   GFX10 DI_PT_* (default DI_PT_TRILIST=4)
-		secondary_blends: u16 // +126   two bits per MRT starting at MRT1
+		secondary_blends: u16 // +126   one nibble per MRT starting at MRT1
 		depth_bias_const: u32 // +128   f32 polygon offset constant
 		depth_bias_slope: u32 // +132   f32 polygon offset slope factor
 	end
@@ -640,9 +644,6 @@ if_abi linux
 		dword 0x3f52a54b, 0x3f54a953, 0x3f56ad5b, 0x3f58b163, 0x3f5ab56b, 0x3f5cb973, 0x3f5ebd7b, 0x3f60c184
 		dword 0x3f62c58c, 0x3f64c994, 0x3f66cd9c, 0x3f68d1a4, 0x3f6ad5ac, 0x3f6cd9b4, 0x3f6eddbc, 0x3f70e1c4
 		dword 0x3f72e5cc, 0x3f74e9d4, 0x3f76eddc, 0x3f78f1e4, 0x3f7af5ec, 0x3f7cf9f4, 0x3f7efdfc
-
-	_secondary_blend_control:
-		dword 0, agfx.AMD_BLEND_ALPHA, agfx.AMD_BLEND_PREMUL, agfx.AMD_BLEND_ADDITIVE
 
 	_fmt_to_swap:
 		do
@@ -1405,8 +1406,8 @@ if_abi linux
 						movi @a1, ag3d.CB_BLEND0_CONTROL
 						a1:32 += t0:32
 						t0:32 = mem32[stack + frame.blends]
-						t0:32 &= 3
-						addr.near @t1, _secondary_blend_control
+						t0:32 &= 7
+						addr.near @t1, agfx.blend_control
 						a2:32 = mem32[t1 + t0 * 4]
 						addr_stack @a0, frame.s
 						invoke apm4.emit_set_context_reg1
@@ -1422,13 +1423,11 @@ if_abi linux
 						a1:32 += t0:32
 						t0:32 = mem32[stack + frame.blends]
 						t1:32 = t0:32
-						t1:32 >>= 2
+						t1:32 >>= 4
 						mem32[stack + frame.blends] = t1:32
-						t0:32 &= 3
-						movi @a2, agfx.AMD_BLEND_OPT_DISABLED
-						if t0:32 ~= 0 then
-							movi @a2, agfx.AMD_BLEND_OPT_ADD
-						end
+						t0:32 &= 7
+						addr.near @t1, agfx.blend_opt
+						a2:32 = mem32[t1 + t0 * 4]
 						addr_stack @a0, frame.s
 						invoke apm4.emit_set_context_reg1
 						if r0 == 0 then
@@ -3489,7 +3488,8 @@ if_abi linux
 				t0:32 = mem32[desc + bt.GfxDesc.flags]
 				t0:32 >>= bt.GFX_BLEND1_SHIFT
 				t0:32 &= (bt.GFX_BLEND_BITS >> bt.GFX_BLEND1_SHIFT)
-				mem16[ap + AmdPipe.secondary_blends] = t0
+				a3:32 = mem32[desc + bt.GfxDesc.flags]
+				a3:32 >>= bt.GFX_EQUATION_SHIFT
 				a2:32 = mem32[desc + bt.GfxDesc.blend]
 				if a2:32 >u bt.Blend.ADDITIVE then
 					r0 = bt.Status.INVALID
@@ -3497,15 +3497,25 @@ if_abi linux
 				end
 				t0:32 <<= 2
 				t0:32 |= a2:32
-				a1 = 0
-				while t0:32 ~= 0 do
-					if a1:32 >=u t1:32 then
-						r0 = bt.Status.INVALID
-						goto .done
-					end
+				// Merge the equation bit with each preset once, not on every bind.
+				a1 = 4
+				a4 = 0
+				while a1:32 ~= 0 do
+					a1 -= 1
 					a2:32 = t0:32
+					a2:32 >>= 6
 					a2:32 &= 3
+					a0:32 = a3:32
+					a0:32 &= 8
+					a0:32 >>= 1
+					a2:32 |= a0:32
+					a4:32 <<= 4
+					a4:32 |= a2:32
 					if a2:32 ~= 0 then
+						if a1:32 >=u t1:32 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
 						a0 = desc
 						a0 += bt.GfxDesc.color_fmt
 						a2:32 = mem32[a0 + a1 * 4]
@@ -3514,9 +3524,11 @@ if_abi linux
 							goto .done
 						end
 					end
-					t0:32 >>= 2
-					a1 += 1
+					t0:32 <<= 2
+					a3:32 <<= 1
 				end
+				a4:32 >>= 4
+				mem16[ap + AmdPipe.secondary_blends] = a4
 				a2 = 0
 				t1 <<= 2
 				while t1 >u 0 do
@@ -3684,9 +3696,14 @@ if_abi linux
 				mem32[ap + AmdPipe.vb_stride] = t0:32
 
 				// Translate blend & depth_write to GPU_PASS_* / AMD_GFX_DRAW_* flags
-				t0 = 0
+				t0:32 = mem32[desc + bt.GfxDesc.flags]
+				t0:32 &= (1 << bt.GFX_EQUATION_SHIFT)
 				t1:32 = mem32[desc + bt.GfxDesc.blend]
-				if t1:32 == bt.Blend.PREMUL then
+				if t0:32 ~= 0 then
+					t0:32 = t1:32
+					t0:32 <<= 5
+					t0:32 |= agfx.AMD_GFX_DRAW_EQUATION
+				elseif t1:32 == bt.Blend.PREMUL then
 					t0 |= gt.GPU_PASS_BLEND_PREMUL
 				elseif t1:32 == bt.Blend.ADDITIVE then
 					t0 |= gt.GPU_PASS_BLEND_ADDITIVE

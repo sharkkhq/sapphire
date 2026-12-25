@@ -198,8 +198,9 @@ DEPTH_WRITE_OFF  = 2
 // VRS_2X2 is both bits, so any coarse request tests against VRS_2X2.
 // Per-attachment write suppression occupies one 4-bit slot per color attachment:
 // NO_RED/NO_GREEN/NO_BLUE/NO_ALPHA (and their union NO_COLOR) describe attachment 0,
-// and MRT i uses the same mask shifted left by 4*i (bits 8+4i .. 11+4i). Bits 4..7 stay
-// reserved and are never part of any mask.
+// and MRT i uses the same mask shifted left by 4*i (bits 8+4i .. 11+4i).
+// Bits 4..7 (GFX_EQUATION_BITS) each switch one attachment from blend factors to
+// a blend equation; see GFX_EQUATION_SHIFT below.
 enum GfxFlags
 	DEPTH_NO_WRITE = 1
 	ALPHA_KILL = 2
@@ -231,6 +232,25 @@ GFX_BLEND1_SHIFT = 24
 GFX_BLEND2_SHIFT = 26
 GFX_BLEND3_SHIFT = 28
 GFX_BLEND_BITS = 0x3f000000
+
+// Per-attachment blend equations. Set flag bit (GFX_EQUATION_SHIFT + i) for color
+// attachment i (0..3): MRT0 reads its preset from GfxDesc.blend, MRT1..3 read theirs
+// from the two-bit fields at GFX_BLEND1_SHIFT..GFX_BLEND3_SHIFT in GfxDesc.flags.
+// With the bit clear those codes select BLEND_OPAQUE/ALPHA/PREMUL/ADDITIVE. With it
+// set the same 0/1/2/3 codes select a ONE/ONE RGBA equation instead:
+//   0 = GFX_EQUATION_MIN              min(src, dst)
+//   1 = GFX_EQUATION_MAX              max(src, dst)
+//   2 = GFX_EQUATION_SUBTRACT         src - dst
+//   3 = GFX_EQUATION_REVERSE_SUBTRACT dst - src
+// Example: SUBTRACT on MRT1 sets flags = (1 << (GFX_EQUATION_SHIFT + 1)) |
+// (GFX_EQUATION_SUBTRACT << GFX_BLEND1_SHIFT). Check CAP_BLEND_EQUATIONS before
+// setting any equation bit; other drivers return ERR_UNSUPPORTED.
+GFX_EQUATION_SHIFT = 4
+GFX_EQUATION_BITS = 0xf0
+GFX_EQUATION_MIN = 0 // advise:ignore enum-opportunity
+GFX_EQUATION_MAX = 1
+GFX_EQUATION_SUBTRACT = 2
+GFX_EQUATION_REVERSE_SUBTRACT = 3
 
 enum Topology
 	TRIANGLES = 0
@@ -455,6 +475,7 @@ enum CapFlags
 	VRS = 131072
 	COLOR_MASK = 262144
 	INDEPENDENT_BLEND = 524288
+	BLEND_EQUATIONS = 1048576
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -472,6 +493,7 @@ CAP_HOST_WC = 4096
 CAP_VRS     = 131072
 CAP_COLOR_MASK = 262144
 CAP_INDEPENDENT_BLEND = 524288
+CAP_BLEND_EQUATIONS = 1048576
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

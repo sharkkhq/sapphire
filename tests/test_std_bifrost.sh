@@ -171,6 +171,8 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
 	gdesc.flags = bt.BLEND_ADDITIVE << bt.GFX_BLEND3_SHIFT
 	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
+	gdesc.flags = 1 << bt.GFX_EQUATION_SHIFT
+	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
 	gdesc.flags = bt.GFX_FLAG_NO_ALPHA
 	if bf.new_gfx(&dev, &gdesc, &gfx_pipe) ~= bt.ERR_UNSUPPORTED then return 14, 0 end
 	gdesc.flags = 0

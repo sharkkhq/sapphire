@@ -796,7 +796,15 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	bgd.color_count = 2
 	bgd.color_fmt[1] = bt.FMT_R32U
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 152 end
+	// MIN has zero preset bits but still requires a present, blendable target.
+	bgd.flags = 2 << bt.GFX_EQUATION_SHIFT
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 155 end
 	bgd.color_count = 1
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 156 end
+	bgd.flags = 1 << bt.GFX_EQUATION_SHIFT
+	bgd.color_fmt[0] = bt.FMT_R32U
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 157 end
+	bgd.color_fmt[0] = bt.FMT_RGBA8
 	bgd.flags = 0
 	bgd.blend = 4
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 153 end

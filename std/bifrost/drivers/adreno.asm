@@ -1546,7 +1546,7 @@ if_arch aarch64
 						goto .done
 					end
 					t0:32 = mem32[a1 + bt.GfxDesc.flags]
-					movi @t1:32, bt.GfxFlags.VRS_2X2 | bt.GFX_COLOR_MASK_BITS | bt.GFX_BLEND_BITS
+					movi @t1:32, bt.GfxFlags.VRS_2X2 | bt.GFX_COLOR_MASK_BITS | bt.GFX_BLEND_BITS | bt.GFX_EQUATION_BITS
 					t0:32 &= t1:32
 					if t0:32 ~= 0 then
 						r0 = bt.Status.UNSUPPORTED

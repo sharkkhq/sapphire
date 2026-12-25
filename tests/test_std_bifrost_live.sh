@@ -424,7 +424,8 @@ run_compute_on_power:
 
 			t0:32 = mem32[stack + frame.c + bt.Caps.flags]
 			t0:32 ^= y:32
-			t0:32 &= bt.CAP_VRS
+			movi @t1:32, bt.CAP_VRS | bt.CAP_BLEND_EQUATIONS
+			t0:32 &= t1:32
 			if t0:32 ~= 0 then
 				r0 = 12
 				goto .done

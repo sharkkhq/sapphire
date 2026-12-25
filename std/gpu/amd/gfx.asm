@@ -103,6 +103,8 @@ AMD_GFX_DRAW_VRS_1X2 = 8192
 AMD_GFX_DRAW_VRS_2X2 = AMD_GFX_DRAW_VRS_2X1 | AMD_GFX_DRAW_VRS_1X2
 AMD_GFX_DRAW_NO_VRS_REG = 16384 // Other generations lack the GFX10.3 override register.
 
+AMD_GFX_DRAW_EQUATION = 32768 // Bits 5..6 select min, max, subtract or reverse subtract.
+
 // One RGBA suppression nibble per attachment. Zero preserves all format channels.
 AMD_GFX_DRAW_COLOR_SHIFT = 16
 AMD_GFX_DRAW_COLOR_BITS = 0xffff << AMD_GFX_DRAW_COLOR_SHIFT
@@ -199,6 +201,17 @@ color_fmt_down:
 color_fmt_eps:
 	dword 7, 7, 0, 0, 0, 0, 0, 0, 7, 7, 0, 0
 	assert $ - color_fmt_eps == AMD_GFX_COLOR_COUNT * 4
+
+// Matching CB and RB+ functions for RGB and alpha. Extended modes use ONE/ONE.
+blend_control:
+	dword 0, AMD_BLEND_ALPHA, AMD_BLEND_PREMUL, AMD_BLEND_ADDITIVE
+	dword AMD_BLEND_ADDITIVE | (2 * 0x00200020), AMD_BLEND_ADDITIVE | (3 * 0x00200020)
+	dword AMD_BLEND_ADDITIVE | 0x00200020, AMD_BLEND_ADDITIVE | (4 * 0x00200020)
+	assert $ - blend_control == 8 * 4
+blend_opt:
+	dword AMD_BLEND_OPT_DISABLED, AMD_BLEND_OPT_ADD, AMD_BLEND_OPT_ADD, AMD_BLEND_OPT_ADD
+	dword 0x03770377, 0x04770477, 0x02770277, 0x05770577
+	assert $ - blend_opt == 8 * 4
 end
 
 // SQ_IMG_SAMP_WORD0: DISABLE_CUBE_WRAP and identical SQ_TEX_CLAMP for X/Y/Z.
@@ -477,7 +490,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let st @ abi.s0, desc @ abi.s1, saved_dw @ abi.s2
 			let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ud: u32[16], color_pitch: u32, pitch_px: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ud: u32[16], color_pitch: u32, pitch_px: u32, blend: u32), align 16
 				if a0 == 0 then
 					res = 0
 					goto .done
@@ -1697,23 +1710,28 @@ if_abi linux
 					if t0:32 == 0 then
 						t0:32 = mem32[desc + AmdGfxDrawDesc.draw_flags]
 						t1:32 = t0:32
-						t1:32 &= AMD_GFX_DRAW_BLEND_ALPHA
+						t1:32 &= AMD_GFX_DRAW_EQUATION
 						if t1:32 ~= 0 then
-							movi @a2:32, AMD_BLEND_ALPHA     // ENABLE | SEP_ALPHA | SRC=SRC_ALPHA(4) | DST=1-SA(5) | ADD
+							a2:32 = t0:32
+							a2:32 >>= 5
+							a2:32 &= 3
+							a2:32 |= 4
 						else
 							t1:32 = t0:32
-							t1:32 &= AMD_GFX_DRAW_BLEND_PREMUL
+							t1:32 &= AMD_GFX_DRAW_BLEND_ALPHA
+							t0:32 &= AMD_GFX_DRAW_BLEND_PREMUL | AMD_GFX_DRAW_BLEND_ADDITIVE
 							if t1:32 ~= 0 then
-								movi @a2:32, AMD_BLEND_PREMUL // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=1-SA(5) | ADD
-							else
-								t1:32 = t0:32
-								t1:32 &= AMD_GFX_DRAW_BLEND_ADDITIVE
-								if t1:32 ~= 0 then
-									movi @a2:32, AMD_BLEND_ADDITIVE // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=ONE(1) | ADD
-								end
+								a2 = 1
+							elseif t0:32 == AMD_GFX_DRAW_BLEND_ADDITIVE then
+								a2 = 3
+							elseif t0:32 ~= 0 then
+								a2 = 2
 							end
 						end
 					end
+					mem32[stack + frame.blend] = a2:32
+					addr.near @t1, blend_control
+					a2:32 = mem32[t1 + a2 * 4]
 					a0 := st
 					movi @a1:32, ag3d.CB_BLEND0_CONTROL
 					invoke apm4.emit_set_context_reg1
@@ -1750,19 +1768,9 @@ if_abi linux
 					if res == 0 then
 						goto .fail_rb
 					end
-					movi @a2:32, AMD_BLEND_OPT_DISABLED // OPT_COMB_BLEND_DISABLED (color & alpha)
-					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-					addr.near @t1, color_fmt_info
-					t0:32 = mem32[t1 + t0 * 4]
-					t0:32 &= ag3d.CB_COLOR0_INFO_BLEND_BYPASS_MASK
-					if t0:32 == 0 then
-						t0:32 = mem32[desc + AmdGfxDrawDesc.draw_flags]
-						movi @t1:32, AMD_GFX_DRAW_BLEND_ALPHA | AMD_GFX_DRAW_BLEND_PREMUL | AMD_GFX_DRAW_BLEND_ADDITIVE
-						t0:32 &= t1:32
-						if t0:32 ~= 0 then
-							movi @a2:32, AMD_BLEND_OPT_ADD // PRESERVE_NONE_IGNORE_NONE + OPT_COMB_ADD
-						end
-					end
+					t0:32 = mem32[stack + frame.blend]
+					addr.near @t1, blend_opt
+					a2:32 = mem32[t1 + t0 * 4]
 					a0 := st
 					movi @a1:32, ag3d.SX_MRT0_BLEND_OPT
 					invoke apm4.emit_set_context_reg1
