@@ -61,9 +61,10 @@ GPU_CULL_NONE          = 0
 GPU_CULL_BACK          = 1
 GPU_CULL_FRONT         = 2
 
-GPU_IDX_NONE           = 0
+GPU_IDX_NONE           = 0 // advise:ignore enum-opportunity
 GPU_IDX_U16            = 1
 GPU_IDX_U32            = 2
+GPU_IDX_U8             = 3
 
 GPU_COLOR_RGBA8        = 0
 GPU_COLOR_BGRA8        = 1
@@ -73,8 +74,10 @@ GPU_COLOR_NONE         = 0xffffffff // Depth-only Z32_FLOAT pass (no color attac
 
 GPU_TEX_FILTER_NEAREST = 0
 GPU_TEX_FILTER_LINEAR  = 1
-GPU_TEX_WRAP_REPEAT    = 0
+GPU_TEX_WRAP_REPEAT    = 0 // advise:ignore enum-opportunity
 GPU_TEX_WRAP_CLAMP     = 1
+GPU_TEX_WRAP_MIRROR    = 2   // Mirrored repeat
+GPU_TEX_WRAP_BORDER    = 3   // Clamp to the border color (transparent black)
 
 GPU_PASS_NO_CLEAR_STATE = 1 << 0
 GPU_PASS_NO_FLUSH       = 1 << 1
@@ -362,7 +365,7 @@ struct GpuRenderPass
 	color_pitch:         u32    // +92  optional explicit row stride in bytes (0 = width * 4)
 	fs_tex_table_gpu_va: u64    // +96  optional bound FS texture/sampler table GPU VA
 	idx_gpu_va:          u64    // +104 optional index buffer GPU VA
-	idx_type:            u32    // +112 GPU_IDX_NONE / GPU_IDX_U16 / GPU_IDX_U32
+	idx_type:            u32    // +112 GPU_IDX_NONE / GPU_IDX_U16 / GPU_IDX_U32 / GPU_IDX_U8
 	pass_flags:          u32    // +116 GPU_PASS_* bitmask
 	clear_color:         u32    // +120 GPU clear color (used with GPU_PASS_CLEAR_COLOR)
 	clear_depth:         u32    // +124 GPU clear depth bits (used with GPU_PASS_CLEAR_DEPTH)

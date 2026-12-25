@@ -20,6 +20,8 @@ elseif_abi win64_a64
 	import "std/gpu/dxg/win32.asm" as dxgw
 end
 
+AMD_FLAGS = bt.CAP_INDEXED | bt.CAP_INDEX_U8 | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
+
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
 
 // hydro: function drm_render_path(node_index: u32, out_buf: *u8, cap: u32): i32
@@ -335,7 +337,7 @@ elseif_abi win64_a64
 									mem32[out + bt.Adapter.device_id] = t0:32
 									t0 = mem64[stack + frame.devi + drm.DrmAmdgpuInfoDevice.ids_flags]
 									t0 &= 1
-									movi @t1, bt.CAP_INDEXED | bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX
+									movi @t1, AMD_FLAGS
 									if t0 == 0 then
 										t1 |= bt.CapFlags.DISCRETE
 									end

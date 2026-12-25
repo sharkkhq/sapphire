@@ -139,6 +139,7 @@ S_2C3_COUNT_INDIRECT_ENABLE = 1 << 30
 S_2C3_DRAW_INDEX_ENABLE = 1 << 31
 VGT_INDEX_16            = 0
 VGT_INDEX_32            = 1
+VGT_INDEX_8             = 2
 ADDR_SW_LINEAR          = 0
 ADDR_SW_4KB_Z           = 4
 ADDR_SW_64KB_Z          = 8

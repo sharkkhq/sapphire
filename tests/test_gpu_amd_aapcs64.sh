@@ -85,7 +85,7 @@ _start:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
-		let cs_bytes @ abi.s0, gfx_bytes @ abi.s1, mmu_p @ abi.s2, cb_p @ abi.s3
+		let cs_bytes @ abi.s0, gfx_bytes @ abi.s1, mmu_p @ abi.s2, cb_p @ abi.s3, mode @ abi.s4
 
 		// 1. Negative-path & vtable tests on backend/amd_drm + drm/amdgpu_rt
 		a0 = 0
@@ -302,21 +302,53 @@ _start:
 		addr.near @t1, g_tex_desc
 		movi @t0, 0x12104000
 		mem64[t1 + gt.GpuTexDesc.gpu_va] = t0
-		t0:32 = 256
+		movi @t0:32, 16384
 		mem32[t1 + gt.GpuTexDesc.width] = t0:32
 		t0:32 = 128
 		mem32[t1 + gt.GpuTexDesc.height] = t0:32
 		t0:32 = gt.GPU_TEX_FILTER_LINEAR
 		mem32[t1 + gt.GpuTexDesc.filter] = t0:32
-		t0:32 = gt.GPU_TEX_WRAP_CLAMP
-		mem32[t1 + gt.GpuTexDesc.wrap] = t0:32
-		addr.near @a0, g_tex_slot
+		mode = 0
+		while mode <=u gt.GPU_TEX_WRAP_BORDER do
+			addr.near @a0, g_tex_slot
+			addr.near @a1, g_tex_desc
+			mem32[a1 + gt.GpuTexDesc.wrap] = mode:32
+			invoke gpu.tex_write_desc
+			if res ~= 0 then
+				a0 = 40
+				invoke exit_err
+			end
+			addr.near @a0, g_tex_slot
+			addr.near @a1, sampler_words
+			t0:32 = mem32[a0 + 32]
+			t1:32 = mem32[a1 + mode * 4]
+			if t0:32 ~= t1:32 then
+				a0 = 58
+				invoke exit_err
+			end
+			t0:32 = mem32[a0 + 16]
+			movi @t1:32, 16383
+			if t0:32 ~= t1:32 then
+				a0 = 61
+				invoke exit_err
+			end
+			t0:32 = mem32[a0 + 44]
+			if t0:32 ~= 0 then
+				a0 = 59
+				invoke exit_err
+			end
+			mode += 1
+		end
 		addr.near @a1, g_tex_desc
+		mem32[a1 + gt.GpuTexDesc.wrap] = mode:32
 		invoke gpu.tex_write_desc
-		if res ~= 0 then
-			a0 = 40
+		if res == 0 then
+			a0 = 60
 			invoke exit_err
 		end
+
+		mode = gt.GPU_IDX_U32
+		.record_gfx:
 
 		addr.near @t1, g_ib_buf
 		movi @t0, 0x10020000
@@ -370,8 +402,7 @@ _start:
 		mem64[t1 + agfx.AmdGfxDrawDesc.fs_tex_table_gpu_va] = t0
 		movi @t0, 0x1210a000
 		mem64[t1 + agfx.AmdGfxDrawDesc.idx_gpu_va] = t0
-		t0:32 = gt.GPU_IDX_U32
-		mem32[t1 + agfx.AmdGfxDrawDesc.idx_type] = t0:32
+		mem32[t1 + agfx.AmdGfxDrawDesc.idx_type] = mode:32
 		movi @t0:32, agfx.AMD_GFX_DRAW_CLEAR_COLOR | agfx.AMD_GFX_DRAW_CLEAR_DEPTH | agfx.AMD_GFX_DRAW_STATE_ONLY | agfx.AMD_GFX_DRAW_BLEND_ALPHA | agfx.AMD_GFX_DRAW_REVZ | agfx.AMD_GFX_DRAW_PS_MULTI_BUF
 		mem32[t1 + agfx.AmdGfxDrawDesc.draw_flags] = t0:32
 		movi @t0:32, 0xff112233
@@ -407,6 +438,9 @@ _start:
 
 		a0 := cb_p
 		movi @a1, 0x1210a000
+		if mode == gt.GPU_IDX_U8 then
+			a1 += 1
+		end
 		a2 = 1024
 		invoke gpu.cmd_bind_index_buf
 		if res ~= 0 then
@@ -455,6 +489,11 @@ _start:
 		movi @a2, 0x12107040
 		a3 = 36
 		movi @a4, 0x1210a000
+		if mode == gt.GPU_IDX_U8 then
+			// Odd address with exactly 33 bytes left in the mapping.
+			movi @a4, 0x121fffdf
+			a3 = 33
+		end
 		invoke gpu.cmd_draw_fast
 		if res ~= 0 then
 			a0 = 49
@@ -551,6 +590,10 @@ _start:
 		addr.near @a1, g_gfx_ib
 		a2 := gfx_bytes
 		invoke linux.write_all
+		if mode == gt.GPU_IDX_U32 then
+			mode = gt.GPU_IDX_U8
+			goto .record_gfx
+		end
 
 		a0 = 0
 		invoke linux.exit
@@ -565,6 +608,9 @@ emit gpu.compute
 emit gpu.text
 emit gpu.gfx
 
+align 4
+sampler_words:
+	dword 0x10000000, 0x10000092, 0x10000049, 0x100001b6
 bad_path:
 	byte "/nonexistent/dri/renderD999", 0
 

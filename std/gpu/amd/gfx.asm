@@ -35,8 +35,8 @@ struct AmdGfxDrawDesc
 	color_swap:          u32    // +88  0=SWAP_STD (RGBA8), 1=SWAP_ALT (BGRA8)
 	color_pitch:         u32    // +92  optional explicit 256B-aligned row stride in bytes (0 = align256(width * bpp))
 	fs_tex_table_gpu_va: u64    // +96  optional 16B-aligned FS T#/S# descriptor table GPU VA (s[0:1], 48B/slot)
-	idx_gpu_va:          u64    // +104 optional 2B/4B-aligned index buffer GPU VA (used when idx_type != 0)
-	idx_type:            u32    // +112 0=auto/non-indexed, 1=u16 (DRAW_INDEX_2), 2=u32 (DRAW_INDEX_2)
+	idx_gpu_va:          u64    // +104 optional 1B/2B/4B-aligned index buffer GPU VA (used when idx_type != 0)
+	idx_type:            u32    // +112 0=auto/non-indexed, 1=u16 (DRAW_INDEX_2), 2=u32 (DRAW_INDEX_2), 3=u8 (DRAW_INDEX_2)
 	draw_flags:          u32    // +116 bit0=NO_CLEAR_STATE, bit1=NO_FLUSH, bit2=CLEAR_COLOR, bit3=CLEAR_DEPTH
 	clear_color:         u32    // +120 GPU CP-DMA clear color (used when draw_flags & CLEAR_COLOR)
 	clear_depth:         u32    // +124 GPU CP-DMA clear depth u32 bits (used when draw_flags & CLEAR_DEPTH)
@@ -50,9 +50,11 @@ assert AmdGfxDrawDesc.fs_tex_table_gpu_va == 96
 assert AmdGfxDrawDesc.idx_gpu_va == 104
 assert AmdGfxDrawDesc.clear_color == 120
 
-AMD_GFX_IDX_NONE            = 0
+AMD_GFX_IDX_NONE            = 0 // advise:ignore enum-opportunity
 AMD_GFX_IDX_U16             = 1
 AMD_GFX_IDX_U32             = 2
+AMD_GFX_IDX_U8              = 3
+
 AMD_GFX_COLOR_R32F          = 4     // Linear 32-bit IEEE-754 float single-channel color target (4 bytes/pixel)
 AMD_GFX_DRAW_NO_CLEAR_STATE = 1
 AMD_GFX_DRAW_NO_FLUSH       = 2
@@ -85,8 +87,22 @@ assert AmdGfxViewport.SIZE == 16
 
 AMD_TEX_FILTER_NEAREST  = 0
 AMD_TEX_FILTER_BILINEAR = 1
-AMD_TEX_CLAMP_REPEAT    = 0
+// Portable wrap modes accepted by write_tex_desc (std/gpu GPU_TEX_WRAP_*).
+AMD_TEX_CLAMP_REPEAT    = 0 // advise:ignore enum-opportunity
 AMD_TEX_CLAMP_EDGE      = 1
+AMD_TEX_CLAMP_MIRROR    = 2
+AMD_TEX_CLAMP_BORDER    = 3
+
+// SQ_IMG_SAMP_WORD0: DISABLE_CUBE_WRAP and identical SQ_TEX_CLAMP for X/Y/Z.
+_axes = 1 | (1 << 3) | (1 << 6)
+region sampler_modes, align=4
+sampler_word:
+	dword 1 << 28 // repeat
+	dword (1 << 28) | (2 * _axes) // last texel
+	dword (1 << 28) | _axes // mirrored repeat
+	dword (1 << 28) | (6 * _axes) // border
+	assert $ - sampler_word == (AMD_TEX_CLAMP_BORDER + 1) * 4
+end
 
 if_abi linux
 
@@ -195,6 +211,7 @@ if_abi linux
 	// ============================================================================
 
 	region text, align=16
+		emit_once sampler_modes
 
 	// _u32_half_f32(arg0=n in 0..8388607) -> ret0=IEEE-754 binary32 bits of (float)n * 0.5f
 	// Exact integer-to-f32 conversion with zero FP/SIMD register clobbers across all ABIs.
@@ -219,12 +236,13 @@ if_abi linux
 			ret
 		end
 
-	// write_tex_desc(arg0=AmdGfxTexSlot*, arg1=tex_gpu_va, arg2=width, arg3=height, arg4=filter, arg5=clamp) -> ret0=1/0
+	// write_tex_desc(arg0=AmdGfxTexSlot*, arg1=tex_gpu_va, arg2=width, arg3=height, arg4=filter, arg5=wrap) -> ret0=1/0
 	// Writes a GFX10.3 linear RGBA8 UNORM 2D T# (32B) + S# (16B) descriptor slot.
-	// width must be 64..8192 and a multiple of 64 (256B linear pitch); tex_gpu_va must be 256B-aligned.
+	// width must be 64..16384 and a multiple of 64 (256B linear pitch); tex_gpu_va must be 256B-aligned.
+	// wrap is a portable mode: AMD_TEX_CLAMP_REPEAT/EDGE/MIRROR/BORDER (0..3).
 	write_tex_desc:
 		do
-			let slot @ abi.arg0, va @ abi.arg1, w @ abi.arg2, h @ abi.arg3, filt @ abi.arg4, clmp @ abi.arg5
+			let slot @ abi.arg0, va @ abi.arg1, w @ abi.arg2, h @ abi.arg3, filt @ abi.arg4, wrp @ abi.arg5
 			let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
 			if slot == 0 then
 				res = 0
@@ -244,7 +262,7 @@ if_abi linux
 				res = 0
 				ret
 			end
-			movi @t0:32, 8192
+			movi @t0:32, 16384
 			if w:32 >u t0:32 then
 				res = 0
 				ret
@@ -268,12 +286,12 @@ if_abi linux
 				res = 0
 				ret
 			end
-			if clmp:32 >u 1 then
+			if wrp:32 >u AMD_TEX_CLAMP_BORDER then
 				res = 0
 				ret
 			end
 
-			w:32 -= 1                   // w - 1 (63..8191)
+			w:32 -= 1                   // w - 1 (63..16383)
 			h:32 -= 1                   // h - 1 (0..16383)
 
 			// rsrc[0] = va >> 8
@@ -307,7 +325,7 @@ if_abi linux
 			movi @t0:32, 0x90000fac
 			mem32[slot + 12] = t0:32
 
-			// rsrc[4] = DEPTH = pitch_texels - 1 = w - 1 (GFX10.3 linear 2D custom pitch in texels)
+			// rsrc[4] = PITCH_MSB:DEPTH = pitch_texels - 1 = w - 1 (GFX10.3 linear 2D custom pitch in texels)
 			mem32[slot + 16] = w:32
 
 			// rsrc[5] = PERF_MOD(4 << 20), rsrc[6..7] = 0
@@ -317,13 +335,9 @@ if_abi linux
 			mem32[slot + 24] = t0:32
 			mem32[slot + 28] = t0:32
 
-			// samp[0]: CLAMP_X/Y/Z (0=WRAP, 2=CLAMP_LAST_TEXEL) | DISABLE_CUBE_WRAP(1<<28)
-			t0:32 = 0
-			if clmp:32 ~= 0 then
-				t0:32 = 2 | (2 << 3) | (2 << 6)
-			end
-			movi @t1:32, 1 << 28
-			t0:32 |= t1:32
+			t1:32 = wrp:32
+			addr.near @t0, sampler_word
+			t0:32 = mem32[t0 + t1 * 4]
 			mem32[slot + 32] = t0:32
 
 			// samp[1] = 0 (single mip: MIN_LOD=0, MAX_LOD=0)
@@ -338,7 +352,7 @@ if_abi linux
 			t0:32 |= t1:32
 			mem32[slot + 40] = t0:32
 
-			// samp[3] = 0 (BORDER_COLOR_TRANS_BLACK)
+			// samp[3] = 0 (BORDER_COLOR_TYPE[31:30] = 0, transparent black)
 			t0:32 = 0
 			mem32[slot + 44] = t0:32
 
@@ -511,7 +525,7 @@ if_abi linux
 					goto .fail_rb
 				end
 				t1:32 = mem32[desc + AmdGfxDrawDesc.idx_type]
-				if t1:32 >u 2 then
+				if t1:32 >u AMD_GFX_IDX_U8 then
 					goto .fail_rb
 				end
 				if t0:32 == 0 then
@@ -1940,7 +1954,7 @@ if_abi linux
 						goto .fail_rb
 					end
 				else
-					a3:32 -= 1              // 1->VGT_INDEX_16(0), 2->VGT_INDEX_32(1)
+					a3:32 -= 1              // 1->VGT_INDEX_16(0), 2->VGT_INDEX_32(1), 3->VGT_INDEX_8(2)
 					a0 := st
 					a1 = mem64[desc + AmdGfxDrawDesc.idx_gpu_va]
 					a2:32 = mem32[desc + AmdGfxDrawDesc.vertex_count]

@@ -185,6 +185,21 @@ _formats:
 	assert $ - _formats == bt.Format.ASTC_4X4_SRGB * bt.FormatInfo.SIZE
 	byte 4, 4, 16, 1
 	dword bt.CapFlags.ASTC
+	assert $ - _formats == bt.Format.BC2 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC2_SRGB * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 1
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC4_SNORM * bt.FormatInfo.SIZE
+	byte 4, 4, 8, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC5_SNORM * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
+	assert $ - _formats == bt.Format.BC6H_SF16 * bt.FormatInfo.SIZE
+	byte 4, 4, 16, 0
+	dword bt.CapFlags.BCN
 
 	assert $ - _formats == bt.FORMAT_COUNT * bt.FormatInfo.SIZE
 

@@ -2,7 +2,7 @@
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
 // Zero hidden globals, zero libc, zero Mesa/Vulkan/W^X, 0 bytes emitted on import, pin-safe.
 // Implements ALL 32 bt.DriverOps slots with:
-//   - Direct AOT CPU SIMD shader execution (NEON / SSE2 / AVX2+FMA3) + 92-opcode ShaderIr fallback
+//   - Direct AOT CPU SIMD shader execution (NEON / SSE2 / AVX2+FMA3) + 94-opcode ShaderIr fallback
 //   - Multi-core work-stealing tiled 2x2-quad rasterizer & compute dispatch via std/os/pool.asm
 //   - Sutherland-Hodgman near-plane clipping (z >= 0), early-Z, perspective-correct varyings,
 //     true 2x2 quad ddx/ddy, discard, blending, multi-MRT (RGBA8/BGRA8/RGBA16F/RGBA32F/R32U + D32F)
@@ -2237,7 +2237,12 @@ contract cpu_aot_cb
 				invoke core.resolve_mip_levels
 				mem32[stack + frame.mips] = r0:32
 
-				// Reject unsupported block formats (BC6H_UF16 is not decoded on CPU)
+				a0 := desc
+				a1 = bt.BackendKind.CPU
+				invoke core.validate_texture
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
 				a0:32 = mem32[desc + bt.TextureDesc.format]
 				if a0:32 == bt.Format.BC6H_UF16 then
 					r0 = bt.Status.UNSUPPORTED
@@ -9133,6 +9138,15 @@ contract cpu_aot_cb
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[desc + bt.Draw.idx_type]
+				if t0:32 == bt.IndexType.U8 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				if t0:32 >u bt.IndexType.U8 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				// Check VAPOR injected draw fault
 				t0:32 = mem32[cdev + CpuDev.faults + CpuFaults.inject_mask]
 				t0:32 &= FAULT_DRAW
@@ -9951,6 +9965,15 @@ contract cpu_aot_cb
 					goto .done
 				end
 				desc := a1
+				t0:32 = mem32[desc + bt.IndirectDraw.idx_type]
+				if t0:32 == bt.IndexType.U8 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				if t0:32 >u bt.IndexType.U8 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				// Indirect arguments must live in a mapped slab: no host-pointer fallback.
 				a0 := cdev
 				a1 = mem64[desc + bt.IndirectDraw.args_va]

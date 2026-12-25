@@ -41,6 +41,7 @@ import "std/scene/mex_mat.asm" as mmat
 import "std/scene/mex_filter.asm" as mflt
 import "../parse.asm" as prs
 import "../json.asm" as json
+import "types.asm" as bt
 import "scene.asm" as sc
 import "ui2d.asm" as ui
 import "ergo_post.asm" as post
@@ -91,6 +92,8 @@ alias NEAREST_MIPMAP_LINEAR_FILTER  = sc.NEAREST_MIPMAP_LINEAR_FILTER
 alias LINEAR_MIPMAP_LINEAR_FILTER   = sc.LINEAR_MIPMAP_LINEAR_FILTER
 alias REPEAT_WRAPPING               = sc.REPEAT_WRAPPING
 alias CLAMP_TO_EDGE_WRAPPING        = sc.CLAMP_TO_EDGE_WRAPPING
+alias MIRRORED_REPEAT_WRAPPING = bt.WRAP_MIRROR
+alias CLAMP_TO_BORDER_WRAPPING = bt.WRAP_BORDER
 
 // ---- Zero-Byte Re-Exports: Scene Structs ----
 alias Vec3                          = sc.Vec3

@@ -84,6 +84,11 @@ enum Format
 	BC7_SRGB = 20
 	ASTC_4X4 = 21
 	ASTC_4X4_SRGB = 22
+	BC2 = 23
+	BC2_SRGB = 24
+	BC4_SNORM = 25
+	BC5_SNORM = 26
+	BC6H_SF16 = 27
 end
 
 FMT_NONE          = 0 // advise:ignore enum-opportunity
@@ -109,7 +114,13 @@ FMT_BC7           = 19
 FMT_BC7_SRGB      = 20
 FMT_ASTC_4X4      = 21
 FMT_ASTC_4X4_SRGB = 22
-FORMAT_COUNT = 23
+FMT_BC2           = 23
+FMT_BC2_SRGB      = 24
+FMT_BC4_SNORM     = 25
+FMT_BC5_SNORM     = 26
+FMT_BC6H_SF16     = 27
+FORMAT_COUNT = 28
+EXTENDED_BC_COUNT = FMT_BC6H_SF16 - FMT_BC2 + 1
 
 // Independent single-level texture uses. LINEAR means spatial filtering.
 USAGE_SAMPLE = 1
@@ -198,11 +209,13 @@ enum IndexType
 	NONE = 0
 	U16 = 1
 	U32 = 2
+	U8 = 3
 end
 
-IDX_NONE = 0
+IDX_NONE = 0 // advise:ignore enum-opportunity
 IDX_U16  = 1
 IDX_U32  = 2
+IDX_U8   = 3
 
 enum Filter
 	NEAREST = 0
@@ -250,10 +263,19 @@ MIP_LAYOUT_LINEAR      = 0
 MIP_LAYOUT_AMD_SW4KB_S = 1
 MIP_LAYOUT_ADRENO_LIN  = 2
 
+// Texture addressing modes (TexBinding.wrap). BORDER samples the backend's default
+// border color, transparent black (0, 0, 0, 0).
 enum Wrap
 	REPEAT = 0
 	CLAMP = 1
+	MIRROR = 2
+	BORDER = 3
 end
+
+WRAP_REPEAT = 0 // advise:ignore enum-opportunity
+WRAP_CLAMP  = 1
+WRAP_MIRROR = 2
+WRAP_BORDER = 3
 
 enum Load
 	KEEP = 0
@@ -395,6 +417,7 @@ enum CapFlags
 	DISPATCH_INDIRECT = 8192
 	DEVICE_DRAW_COUNT = 16384
 	INDEXED = 32768
+	INDEX_U8 = 65536
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -403,6 +426,7 @@ CAP_DRAW_INDIRECT = 4
 CAP_DISPATCH_INDIRECT = 8192
 CAP_DEVICE_DRAW_COUNT = 16384
 CAP_INDEXED = 32768
+CAP_INDEX_U8 = 65536
 CAP_SW_EXEC = 256
 CAP_GFX     = 512
 CAP_BCN     = 1024

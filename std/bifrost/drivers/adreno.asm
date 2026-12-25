@@ -1032,6 +1032,12 @@ if_arch aarch64
 					invoke core.resolve_mip_levels
 					mem32[stack + frame.mips] = r0:32
 
+					a0 := desc
+					a1 = bt.BackendKind.ADRENO
+					invoke core.validate_texture
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
 					a0:32 = mem32[desc + bt.TextureDesc.format]
 					mem32[stack + frame.fmt] = a0:32
 					invoke core.format_info
@@ -2629,6 +2635,15 @@ if_arch aarch64
 						r0 = bt.Status.INVALID
 						goto .done
 					end
+					t0:32 = mem32[dr + bt.Draw.idx_type]
+					if t0:32 == bt.IndexType.U8 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+					if t0:32 >u bt.IndexType.U8 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
 					t0:32 = mem32[dr + bt.Draw.count]
 					if t0:32 == 0 then
 						r0 = bt.Status.INVALID
@@ -3226,6 +3241,15 @@ if_arch aarch64
 					desc := a1
 					t0 = mem64[desc + bt.IndirectDraw.args_va]
 					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[desc + bt.IndirectDraw.idx_type]
+					if t0:32 == bt.IndexType.U8 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+					if t0:32 >u bt.IndexType.U8 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end

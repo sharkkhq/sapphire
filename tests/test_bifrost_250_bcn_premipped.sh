@@ -46,6 +46,7 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/ergo_assets.asm" as ast
+import "std/bifrost/scene.asm" as scene
 import "std/image/tex_codec.asm" as tcodec
 
 const TEX_FMT_BC1:      u16 = 1
@@ -204,11 +205,35 @@ struct FmtTestCase
 	e2:        u32
 	e3:        u32
 	err_base:  i32
-	_pad1:     u32
+	wrap:      u32
 end
 
 function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtTestCase): i32
-	local total_len = encode_4mip_chain(st, tc.codec_fmt, tc.c0, tc.c1, tc.c2, tc.c3)
+	local total_len: u64 = 0
+	if tc.codec_fmt == 0 then
+		// Four 8x8 blocks, then one per tail level. Index zero selects endpoint zero.
+		local words = (&st.mip_buf[0]) as *u64
+		local stride: usize = 2
+		if tc.bf_fmt == bt.FMT_BC4_SNORM then stride = 1 end
+		for block in 0 ..< 7 do
+			local pos = (block as usize) * stride
+			words[pos] = 0x40
+			if tc.bf_fmt == bt.FMT_BC2 or tc.bf_fmt == bt.FMT_BC2_SRGB then
+				words[pos] = 0xAAAAAAAAAAAAAAAA
+				words[pos + 1] = 0x8000 // RGB565 red 16/31
+				if tc.wrap == bt.WRAP_MIRROR and (block == 1 or block == 3) then words[pos + 1] = 0x07E0 end
+			elseif tc.bf_fmt == bt.FMT_BC5_SNORM then
+				words[pos + 1] = 0x81 // -1 clamps to zero on BGRA8 export
+			elseif tc.bf_fmt == bt.FMT_BC6H_SF16 then
+				// Mode 11: explicit 10-bit endpoints, signed red ~1.0.
+				words[pos] = 3 | (248 << 5)
+				words[pos + 1] = 0
+			end
+		end
+		total_len = (stride * 56) as u64
+	else
+		total_len = encode_4mip_chain(st, tc.codec_fmt, tc.c0, tc.c1, tc.c2, tc.c3)
+	end
 	if total_len == 0 then return tc.err_base + 1 end
 
 	local tex: bt.Texture
@@ -222,7 +247,7 @@ function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtT
 		mip_levels   = bt.MIP_LEVELS_AUTO,
 		mem_flags    = bt.MEM_UPLOAD | bt.MEM_GPU,
 		filter       = bt.FILTER_NEAREST_MIPMAP_NEAREST,
-		wrap         = 1,
+		wrap         = tc.wrap,
 		_pad0        = 0,
 		out_tex      = &tex
 	}
@@ -233,12 +258,11 @@ function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtT
 		return tc.err_base + 3
 	end
 
-	local bind: bt.TexBinding = {
-		tex    = (&tex) as u64,
-		filter = bt.FILTER_NEAREST_MIPMAP_NEAREST,
-		wrap   = 1
+	local sampled: scene.Texture2D = {
+		tex = &tex, min_filter = scene.NEAREST_MIPMAP_NEAREST_FILTER,
+		mag_filter = scene.NEAREST_FILTER, wrap = tc.wrap, generate_mipmaps = 1, ..0
 	}
-	rc = bf.write_tex_table(&st.dev, rctx.tbl_buf, &bind, 1)
+	rc = scene.texture2d_bind_table(&st.dev, rctx.tbl_buf, &sampled, 1)
 	if rc ~= bt.OK then
 		bf.free_texture(&st.dev, &tex)
 		return tc.err_base + 4
@@ -252,6 +276,10 @@ function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtT
 		vp = { x = 0, y = 0, w = 64, h = 64 },
 		..0
 	}
+	if tc.bf_fmt == bt.FMT_BC2 then
+		pass.color[0].tex = tex.handle
+		if bf.begin_pass(&st.cmd, &pass) ~= bt.ERR_UNSUPPORTED then return 94 end
+	end
 	pass.color[0] = { tex = rctx.rt_col.handle, load = bt.LOAD_CLEAR, store = bt.STORE_KEEP, clear_r = 0.0, clear_g = 0.0, clear_b = 0.0, clear_a = 1.0 }
 	rc = bf.begin_pass(&st.cmd, &pass)
 	if rc ~= bt.OK then bf.free_texture(&st.dev, &tex); return tc.err_base + 6 end
@@ -265,7 +293,28 @@ function test_format_4mip(st: *State250, rctx: *const FmtRunCtx, tc: *const FmtT
 		tex_table_va = rctx.tbl_buf.gpu_va,
 		..0
 	}
-	rc = bf.draw(&st.cmd, &dr)
+	if st.dev.kind == bt.BACKEND_CPU and tc.bf_fmt == bt.FMT_BC1 then
+		dr.idx_type = bt.IDX_U8
+		dr.ib_va = rctx.vb_va + 2048
+		if bf.draw(&st.cmd, &dr) ~= bt.ERR_UNSUPPORTED then return 102 end
+		dr.idx_type = bt.IDX_NONE
+		dr.ib_va = 0
+	end
+	if tc.wrap == bt.WRAP_MIRROR then
+		dr.ib_va = rctx.vb_va + 2048
+		dr.idx_type = bt.IDX_U8
+		dr.first_index = 25
+	end
+	if tc.wrap == bt.WRAP_BORDER then
+		local indirect: bt.IndirectDraw = {
+			pipeline = dr.pipeline, vb_va = dr.vb_va, vb_stride = dr.vb_stride,
+			tex_table_va = dr.tex_table_va, args_va = rctx.vb_va + 2304,
+			ib_va = rctx.vb_va + 2048, idx_type = bt.IDX_U8, max_draws = 1, ..0
+		}
+		rc = bf.draw_indirect(&st.cmd, &indirect)
+	else
+		rc = bf.draw(&st.cmd, &dr)
+	end
 	if rc ~= bt.OK then bf.free_texture(&st.dev, &tex); return tc.err_base + 7 end
 
 	bf.end_pass(&st.cmd)
@@ -303,6 +352,7 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	}
 	if is_amd ~= 0 then
 		ddesc.flags = ddesc.flags | bt.DEV_FLAG_VALIDATE_PM4
+		if is_amd == 2 then ddesc.power = bt.POWER_HIGH end
 	end
 	local rc = bf.open_ops(&st.dev, &ddesc, ops)
 	if rc ~= bt.OK then return 1 end
@@ -376,6 +426,33 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 	rc = bf.new_texture(&st.dev, &td_unsup, &neg_tex)
 	if rc ~= bt.ERR_UNSUPPORTED then bf.close(&st.dev); return 7 end
 
+	local extent = td_unsup
+	extent.format = bt.FMT_RGBA8
+	extent.depth = 2
+	rc = bf.new_texture(&st.dev, &extent, &neg_tex)
+	if is_amd ~= 0 then
+		if rc ~= bt.ERR_UNSUPPORTED then return 85 end
+		extent.depth = 1
+		extent.width = 16385
+		if bf.new_texture(&st.dev, &extent, &neg_tex) ~= bt.ERR_INVALID then return 86 end
+		extent.width = 1
+		extent.height = 16385
+		if bf.new_texture(&st.dev, &extent, &neg_tex) ~= bt.ERR_INVALID then return 87 end
+	else
+		if rc ~= bt.OK or neg_tex.cpu_va == 0 then return 88 end
+		local slices = neg_tex.cpu_va as *u8
+		slices[0] = 17
+		slices[(neg_tex.pitch * extent.height) as usize] = 42
+		if slices[0] ~= 17 then return 89 end
+		if bf.free_texture(&st.dev, &neg_tex) ~= bt.OK then return 90 end
+	end
+
+	if is_amd == 0 then
+		extent.depth = 1
+		extent.wrap = bt.WRAP_MIRROR
+		if bf.new_texture(&st.dev, &extent, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 96 end
+	end
+
 	// Allocate slabs: VB + tex_table + IB
 	local slab: bt.Slab
 	rc = bf.alloc_slab(&st.dev, 65536, bt.MEM_UPLOAD, &slab)
@@ -389,6 +466,20 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 
 	local tbl_buf: bt.Buffer
 	bf.slice_buffer(&slab, 4096, 4096, &tbl_buf)
+
+	// Descriptor-only checks also run without AMD hardware. Bit 13 is PITCH_MSB on GFX10.3.
+	local device: bt.Device = { kind = bt.BACKEND_AMD, ..0 }
+	local wide: bt.Texture = { gpu_va = 0x100000, width = 16384, height = 1, pitch = 32768, format = bt.FMT_BC4_SNORM, ..0 }
+	local binding: bt.TexBinding = { tex = (&wide) as u64, wrap = bt.WRAP_MIRROR, ..0 }
+	local words = tbl_buf.cpu_va as *u32
+	if bf.write_tex_table(&device, &tbl_buf, &binding, 1) ~= bt.OK then return 97 end
+	if words[4] ~= 16383 or words[8] ~= 0x10000049 then return 98 end
+	wide.width = 16385
+	if bf.write_tex_table(&device, &tbl_buf, &binding, 1) ~= bt.ERR_INVALID then return 99 end
+	wide.width = 16384
+	wide.pitch = 33024
+	if bf.write_tex_table(&device, &tbl_buf, &binding, 1) ~= bt.ERR_INVALID then return 100 end
+	if words[4] ~= 16383 or words[8] ~= 0x10000049 then return 101 end
 
 	// 4 quads spanning x = [-1, -0.5], [-0.5, 0], [0, 0.5], [0.5, 1] (each 16px wide on 64px RT):
 	//   Quad 0: u_max = 1.0  -> du/dx * 8 = 0.5 -> LOD = -1 -> mip 0 (8x8)
@@ -434,7 +525,7 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 		bf_fmt = bt.FMT_BC1, codec_fmt = TEX_FMT_BC1, _pad0 = 0,
 		c0 = c_red, c1 = c_green, c2 = c_blue, c3 = c_yellow,
 		e0 = c_red, e1 = c_green, e2 = c_blue, e3 = c_yellow,
-		err_base = 100, _pad1 = 0
+		err_base = 100, wrap = bt.WRAP_CLAMP
 	}
 	rc = test_format_4mip(st, &rctx, &tc)
 	if rc ~= 0 then return rc end
@@ -448,7 +539,7 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 		bf_fmt = bt.FMT_BC3, codec_fmt = TEX_FMT_BC3, _pad0 = 0,
 		c0 = a0, c1 = a1, c2 = a2, c3 = a3,
 		e0 = a0, e1 = a1, e2 = a2, e3 = a3,
-		err_base = 200, _pad1 = 0
+		err_base = 200, wrap = bt.WRAP_CLAMP
 	}
 	rc = test_format_4mip(st, &rctx, &tc)
 	if rc ~= 0 then return rc end
@@ -462,7 +553,7 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 		bf_fmt = bt.FMT_BC4, codec_fmt = TEX_FMT_BC4, _pad0 = 0,
 		c0 = r0_c, c1 = r1_c, c2 = r2_c, c3 = r3_c,
 		e0 = r0_c, e1 = r1_c, e2 = r2_c, e3 = r3_c,
-		err_base = 300, _pad1 = 0
+		err_base = 300, wrap = bt.WRAP_CLAMP
 	}
 	rc = test_format_4mip(st, &rctx, &tc)
 	if rc ~= 0 then return rc end
@@ -476,7 +567,7 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 		bf_fmt = bt.FMT_BC5, codec_fmt = TEX_FMT_BC5, _pad0 = 0,
 		c0 = rg0, c1 = rg1, c2 = rg2, c3 = rg3,
 		e0 = rg0, e1 = rg1, e2 = rg2, e3 = rg3,
-		err_base = 400, _pad1 = 0
+		err_base = 400, wrap = bt.WRAP_CLAMP
 	}
 	rc = test_format_4mip(st, &rctx, &tc)
 	if rc ~= 0 then return rc end
@@ -486,7 +577,7 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 		bf_fmt = bt.FMT_BC7, codec_fmt = TEX_FMT_BC7, _pad0 = 0,
 		c0 = c_red, c1 = c_green, c2 = c_blue, c3 = c_yellow,
 		e0 = c_red, e1 = c_green, e2 = c_blue, e3 = c_yellow,
-		err_base = 500, _pad1 = 0
+		err_base = 500, wrap = bt.WRAP_CLAMP
 	}
 	rc = test_format_4mip(st, &rctx, &tc)
 	if rc ~= 0 then return rc end
@@ -497,8 +588,45 @@ export function run_250(st: *State250, ops: *const bt.DriverOps, progs: *const P
 			bf_fmt = bt.FMT_ASTC_4X4, codec_fmt = TEX_FMT_ASTC_4X4, _pad0 = 0,
 			c0 = c_red, c1 = c_green, c2 = c_blue, c3 = c_yellow,
 			e0 = c_red, e1 = c_green, e2 = c_blue, e3 = c_yellow,
-			err_base = 600, _pad1 = 0
+			err_base = 600, wrap = bt.WRAP_CLAMP
 		}
+		rc = test_format_4mip(st, &rctx, &tc)
+		if rc ~= 0 then return rc end
+	end
+
+	for fmt in bt.FMT_BC2 ..< (bt.FMT_BC6H_SF16 + 1) do
+		if is_amd == 0 then
+			if bf.format_usage(&caps, fmt as u32) ~= 0 then return 91 end
+			td_unsup.format = fmt as u32
+			if bf.new_texture(&st.dev, &td_unsup, &neg_tex) ~= bt.ERR_UNSUPPORTED then return 92 end
+		else
+			if bf.format_usage(&caps, fmt as u32) ~= filtered then return 93 end
+			local expected: u32 = 0xFF000081
+			if fmt == bt.FMT_BC2 then expected = 0xAA000084 end
+			if fmt == bt.FMT_BC2_SRGB then expected = 0xAA00003B end
+			if fmt == bt.FMT_BC6H_SF16 then expected = c_red end
+			tc = { bf_fmt = fmt as u32, e0 = expected, e1 = expected, e2 = expected, e3 = expected, wrap = bt.WRAP_CLAMP, err_base = 100 + ((fmt as i32) - bt.FMT_BC2) * 20, ..0 }
+			rc = test_format_4mip(st, &rctx, &tc)
+			if rc ~= 0 then return rc end
+		end
+	end
+
+	if is_amd ~= 0 then
+		if (caps.flags & bt.CAP_INDEX_U8) == 0 then return 95 end
+		local indices = (slab.cpu_va + 2048) as *u8
+		for n in 0 ..< 96 do indices[n] = 0 end
+		for n in 0 ..< 24 do indices[n + 25] = n as u8 end
+		local args = (slab.cpu_va + 2304) as *bt.IndirectDrawCmd
+		args[0] = { index_count = 24, instance_count = 1, first_index = 25, ..0 }
+		// Center U=1.78 mirrors into the red half; repeat and clamp select green.
+		for vertex in 0 ..< 6 do
+			local u = vertex * 12 + 8
+			vp[u] = vp[u] + 1.25
+		end
+		tc = { bf_fmt = bt.FMT_BC2, wrap = bt.WRAP_MIRROR, e0 = 0xAA000084, e1 = 0xAA000084, e2 = 0xAA000084, e3 = 0xAA000084, err_base = 200, ..0 }
+		rc = test_format_4mip(st, &rctx, &tc)
+		if rc ~= 0 then return rc end
+		tc = { bf_fmt = bt.FMT_BC2, wrap = bt.WRAP_BORDER, err_base = 220, ..0 }
 		rc = test_format_4mip(st, &rctx, &tc)
 		if rc ~= 0 then return rc end
 	end
@@ -573,7 +701,8 @@ _start:
 
 		is_amd = 0
 		if a0 >=u 2 then
-			is_amd = 1
+			is_amd = a0
+			is_amd -= 1
 		end
 
 		if is_amd ~= 0 then
@@ -673,7 +802,10 @@ echo "PASS 3c: aapcs64 (QEMU) CPU passed BC1/BC3/BC4/BC5/BC7/ASTC_4X4 4-mip chai
 
 if [ -e /dev/dri/renderD128 ]; then
 	run_x64 "$TMP/test_x64" amd
-	echo "PASS 3d: Live AMD Radeon GPU (driver_amd) passed BC1/BC3/BC4/BC5/BC7 4-mip chains + negative checks!"
+	if [ -e /dev/dri/renderD129 ]; then
+		run_x64 "$TMP/test_x64" amd high
+	fi
+	echo "PASS 3d: AMD BC1-7 sampling, mirror/border addressing and direct/indirect u8 indices."
 else
 	echo "SKIP 3d: No /dev/dri/renderD128 present"
 fi

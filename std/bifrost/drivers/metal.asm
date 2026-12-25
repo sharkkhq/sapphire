@@ -1568,6 +1568,12 @@ if_abi darwin
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				a0 := desc
+				a1 = bt.BackendKind.METAL
+				invoke core.validate_texture
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
 				a0:32 = mem32[desc + bt.TextureDesc.format]
 				mem32[stack + frame.fmt] = a0:32
 				invoke _fmt_to_mtl_pf

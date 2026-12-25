@@ -45,7 +45,7 @@ export struct MipTextureDesc
 	mip_levels:  u32         // +28 0 or bt.MIP_LEVELS_AUTO -> full chain; else explicit 1..full
 	mem_flags:   u32         // +32 0 -> bt.MEM_UPLOAD | bt.MEM_GPU
 	filter:      u32         // +36 0 -> linear, with mip filtering for chains
-	wrap:        u32         // +40 0=REPEAT, 1=CLAMP
+	wrap:        u32         // +40 bt.WRAP_*
 	_pad0:       u32         // +44
 	scratch:     *u8         // +48 ping-pong scratch >= 2 * ((w>>1)*(h>>1)*4) bytes (nullable if 1 mip)
 	scratch_cap: u64         // +56 scratch byte capacity
@@ -62,7 +62,7 @@ export struct PremippedTextureDesc
 	mip_levels:   u32         // +36 0 -> 1 mip, bt.MIP_LEVELS_AUTO -> full chain, else explicit 1..full
 	mem_flags:    u32         // +40 0 -> bt.MEM_UPLOAD | bt.MEM_GPU
 	filter:       u32         // +44 0 -> auto, nearest for point-only formats
-	wrap:         u32         // +48 0=REPEAT, 1=CLAMP
+	wrap:         u32         // +48 bt.WRAP_*
 	_pad0:        u32         // +52
 	out_tex:      *bt.Texture // +56 output Bifrost Texture
 end
@@ -77,7 +77,7 @@ export struct TexCreateBindDesc
 	mip_levels:  u32               // +28 0 or bt.MIP_LEVELS_AUTO -> full chain; else 1..full
 	mem_flags:   u32               // +32 0 -> bt.MEM_UPLOAD | bt.MEM_GPU
 	filter:      u32               // +36 0 -> auto (LINEAR_MIPMAP_LINEAR if mips>1 else LINEAR); or bt.FILTER_*/three.*_FILTER
-	wrap:        u32               // +40 0=REPEAT, 1=CLAMP
+	wrap:        u32               // +40 bt.WRAP_*
 	anisotropy:  u32               // +44 0 or 1 -> 1x; else 2/4/8/16 (auto-clamped to caps.max_anisotropy on bind!)
 	scratch:     *u8               // +48 ping-pong scratch >= tex_mip_scratch_bytes(w, h, mip_levels) (nullable if 1 mip)
 	scratch_cap: u64               // +56 scratch byte capacity
@@ -1866,7 +1866,7 @@ export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 		format     = fmt,
 		mem        = mem_fl,
 		filter     = flt,
-		wrap       = desc.wrap & 1,
+		wrap       = desc.wrap,
 		slab       = 0,
 		arena      = 0
 	}
@@ -1973,7 +1973,7 @@ export function tex_create_premipped(desc: *const PremippedTextureDesc): i32
 		format     = fmt,
 		mem        = mem_fl,
 		filter     = flt,
-		wrap       = desc.wrap & 1,
+		wrap       = desc.wrap,
 		slab       = 0,
 		arena      = 0
 	}
@@ -2027,7 +2027,7 @@ export function tex_create_and_bind(desc: *const TexCreateBindDesc): i32
 		mip_levels  = desc.mip_levels,
 		mem_flags   = desc.mem_flags,
 		filter      = desc.filter,
-		wrap        = desc.wrap & 1,
+		wrap        = desc.wrap,
 		_pad0       = 0,
 		scratch     = desc.scratch,
 		scratch_cap = desc.scratch_cap,
@@ -2053,7 +2053,7 @@ export function tex_create_and_bind(desc: *const TexCreateBindDesc): i32
 		t2d.mag_filter = mag_f
 	end
 
-	t2d.wrap = desc.wrap & 1
+	t2d.wrap = desc.wrap
 	local aniso: u32 = desc.anisotropy
 	if aniso <= 1 then aniso = 1 end
 	t2d.anisotropy = aniso

@@ -113,6 +113,10 @@ The last row is a single instrumented frame per launch, not sustained throughput
 
 ## Driver contracts
 
+AMD samples pre-encoded BC1 through BC7, including `FMT_BC2`, `FMT_BC2_SRGB`, `FMT_BC4_SNORM`, `FMT_BC5_SNORM` and `FMT_BC6H_SF16`. These are sampled textures, not attachments. `TexBinding.wrap` and Ergo `Texture2D.wrap` support `WRAP_MIRROR` (mirrored repeat) and `WRAP_BORDER` (transparent black) on AMD. Other built-in backends reject these modes rather than substituting repeat or clamp. `TextureDesc.depth` 0 and 1 both mean 2D; only CPU accepts volumes.
+
+For direct and indirect byte indices check `CAP_INDEX_U8` and set `idx_type = IDX_U8`. `first_index` counts elements, not bytes; the index buffer needs only byte alignment. No widening copy is required. Indexed indirect draws use the remaining mapped slab range for the hardware index count; untracked index addresses are rejected.
+
 Use `format_usage` for each required operation, not just the compression family. Check `CAP_INDEXED` before indexed geometry, `CAP_DRAW_INDIRECT` for lists and `CAP_DISPATCH_INDIRECT` for compute grids. Only `CAP_DEVICE_DRAW_COUNT` permits a preceding GPU pass to generate the count and records in the same stream. Use the compute-to-indirect barrier. Host replay requires readable, synchronized arguments. CPU indirect arguments and counts must be in live mapped slabs.
 
 | Driver | Indexed | Indirect draw | Indirect dispatch | Evidence |

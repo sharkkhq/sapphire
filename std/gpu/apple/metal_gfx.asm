@@ -1606,6 +1606,16 @@ if_abi darwin
 								res = gt.GPU_OK
 								ret
 							end
+							if itype == gt.GPU_IDX_U8 then
+								res = gt.GPU_ERR_UNSUPPORTED
+								ret
+							end
+							if itype ~= gt.GPU_IDX_U16 then
+								if itype ~= gt.GPU_IDX_U32 then
+									res = gt.GPU_ERR_INVALID
+									ret
+								end
+							end
 							t0 = mem64[ib + mtl.MetalBuf.mtl_buf]
 							mem64[pass + MetalRenderPass.idx_buf] = t0
 							t0 = 0
@@ -3177,6 +3187,16 @@ if_abi darwin
 								mem32[pass + MetalRenderPass.idx_type] = t0
 								res = gt.GPU_OK
 								ret
+							end
+							if itype == gt.GPU_IDX_U8 then
+								res = gt.GPU_ERR_UNSUPPORTED
+								ret
+							end
+							if itype ~= gt.GPU_IDX_U16 then
+								if itype ~= gt.GPU_IDX_U32 then
+									res = gt.GPU_ERR_INVALID
+									ret
+								end
 							end
 							t0 = mem64[ib + mtl.MetalBuf.mtl_buf]
 							mem64[pass + MetalRenderPass.idx_buf] = t0

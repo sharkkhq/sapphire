@@ -274,6 +274,16 @@ emit_index_buffer:
 		movi @cap, 0xffffffff
 		sz = sz & cap
 		itype = itype & cap
+		if itype == gt.GPU_IDX_U8 then
+			res = gt.GPU_ERR_UNSUPPORTED
+			ret
+		end
+		if itype ~= gt.GPU_IDX_U16 then
+			if itype ~= gt.GPU_IDX_U32 then
+				res = gt.GPU_ERR_INVALID
+				ret
+			end
+		end
 		cur = mem64[st + icmd.BatchStream.dwords]
 		cap = mem64[st + icmd.BatchStream.cap]
 		base := cap
@@ -949,6 +959,9 @@ emit_render_pass_gen:
 					a2 = a2 << 1
 				elseif t0 == gt.GPU_IDX_U32 then
 					a2 = a2 << 2
+				elseif t0 == gt.GPU_IDX_U8 then
+					res = gt.GPU_ERR_UNSUPPORTED
+					goto .rollback
 				else
 					res = gt.GPU_ERR_INVALID
 					goto .rollback
@@ -1111,6 +1124,9 @@ emit_render_pass:
 					a2 = a2 << 1
 				elseif t0 == gt.GPU_IDX_U32 then
 					a2 = a2 << 2
+				elseif t0 == gt.GPU_IDX_U8 then
+					res = gt.GPU_ERR_UNSUPPORTED
+					goto .rollback
 				else
 					res = gt.GPU_ERR_INVALID
 					goto .rollback

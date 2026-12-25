@@ -1403,6 +1403,12 @@ new_texture:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
+			a0 := desc
+			a1 = bt.BackendKind.SIM
+			invoke core.validate_texture
+			if r0 ~= bt.Status.OK then
+				goto .done
+			end
 			a0:32 = mem32[desc + bt.TextureDesc.format]
 			invoke core.format_info
 			if r0 ~= 0 then
@@ -2126,6 +2132,15 @@ draw:
 				r0 = bt.Status.INVALID
 				goto .done
 			end
+			t0:32 = mem32[desc + bt.Draw.idx_type]
+			if t0:32 == bt.IndexType.U8 then
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
+			if t0:32 >u bt.IndexType.U8 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
 			t0 = mem64[cmd + bt.Cmd.dev]
 			st = mem64[t0 + bt.Device.state]
 
@@ -2209,6 +2224,15 @@ draw_indirect:
 			end
 			t0 = mem64[desc + bt.IndirectDraw.args_va]
 			if t0 == 0 then
+				r0 = bt.Status.INVALID
+				goto .done
+			end
+			t0:32 = mem32[desc + bt.IndirectDraw.idx_type]
+			if t0:32 == bt.IndexType.U8 then
+				r0 = bt.Status.UNSUPPORTED
+				goto .done
+			end
+			if t0:32 >u bt.IndexType.U8 then
 				r0 = bt.Status.INVALID
 				goto .done
 			end

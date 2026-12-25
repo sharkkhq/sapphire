@@ -1114,7 +1114,7 @@ if_abi linux
 			ret
 		end
 
-	// emit_draw_index2(arg0=stream, arg1=idx_gpu_va, arg2=index_count, arg3=vgt_index_type(0=u16,1=u32), arg4=num_instances) -> ret0=1/0
+	// emit_draw_index2(arg0=stream, arg1=idx_gpu_va, arg2=index_count, arg3=vgt_index_type(0=u16,1=u32,2=u8), arg4=num_instances) -> ret0=1/0
 	// Emits PKT3_NUM_INSTANCES (2 dw) + PKT3_INDEX_TYPE (2 dw) + PKT3_DRAW_INDEX_2 (6 dw) = 10 dwords.
 	emit_draw_index2:
 		do
@@ -1136,19 +1136,19 @@ if_abi linux
 				res = 0
 				ret
 			end
-			if itype:32 >u 1 then
+			if itype:32 >u apm4r.VGT_INDEX_8 then
 				res = 0
 				ret
 			end
-			// Alignment check: 2B for u16, 4B for u32
-			if itype:32 == 0 then
+			// Alignment check: 2B for u16, 4B for u32, 1B for u8
+			if itype:32 == apm4r.VGT_INDEX_16 then
 				dw := va
 				dw &= 1
 				if dw ~= 0 then
 					res = 0
 					ret
 				end
-			else
+			elseif itype:32 == apm4r.VGT_INDEX_32 then
 				dw := va
 				dw &= 3
 				if dw ~= 0 then
@@ -1367,12 +1367,6 @@ if_abi linux
 				ret
 			end
 			if va == 0 then
-				res = 0
-				ret
-			end
-			scr := va
-			scr &= 1
-			if scr ~= 0 then
 				res = 0
 				ret
 			end

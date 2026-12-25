@@ -107,6 +107,9 @@ if_abi linux
 		load: u32             // +28
 	end
 	assert AmdMrtSlot.SIZE == 32
+	assert AmdMrtSlot.height == AmdMrtSlot.width + 4
+	assert bt.ResSlot.h == bt.ResSlot.w + 4
+	assert gt.GpuRenderPass.height == gt.GpuRenderPass.width + 4
 
 	// Caller-owned AMD driver state carved from DeviceDesc.mem (784 bytes)
 	struct AmdState, layout=c
@@ -130,7 +133,7 @@ if_abi linux
 		bound_vs_unif_va: u64       // +544      pass-scoped cached VS uniform VA
 		bound_fs_unif_va: u64       // +552      pass-scoped cached FS uniform VA
 		bound_vb_stride: u32        // +560      pass-scoped cached VB stride
-		bound_idx_type: u32         // +564      pass-scoped cached index type (0/1/2)
+		bound_idx_type: u32         // +564      pass-scoped cached index type (0/1/2/3)
 		has_custom_vp: u32          // +568      1 if bf.viewport() set a custom viewport in pass
 		pass_export_bo: u32         // +572      GEM BO handle of exportable color[0] for implicit sync
 		cur_vp: gt.GpuViewport      // +576..591 (16B) active pass viewport
@@ -564,8 +567,10 @@ if_abi linux
 		do
 			let fmt @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
 			t0:32 = fmt:32
-			r0 = gt.GPU_COLOR_RGBA8
+			r0 = bt.Status.UNSUPPORTED
 			match t0
+				when bt.Format.RGBA8 then
+					r0 = gt.GPU_COLOR_RGBA8
 				when bt.Format.BGRA8 then
 					r0 = gt.GPU_COLOR_BGRA8
 				when bt.Format.RGBA16F then
@@ -1804,8 +1809,7 @@ if_abi linux
 			mem32[out + bt.Caps.vendor_id] = t0:32
 			t0:32 = mem32[t1 + AmdState.amd_dev + amd.GpuDevice.info + gt.GpuDeviceInfo.device_id]
 			mem32[out + bt.Caps.device_id] = t0:32
-			movi @t0, bt.CapFlags.BDA | bt.CapFlags.BINDLESS | bt.CAP_DRAW_INDIRECT | bt.CAP_DISPATCH_INDIRECT | bt.CAP_DEVICE_DRAW_COUNT | bt.CapFlags.ASYNC_COMPUTE | bt.CapFlags.HDR16F | bt.CapFlags.DMABUF | bt.CapFlags.TIMESTAMPS | bt.CapFlags.GFX | bt.CapFlags.BCN
-			t0 |= bt.CAP_INDEXED
+			movi @t0, xport.AMD_FLAGS
 			r0:32 = mem32[t1 + AmdState.is_discrete]
 			if r0:32 ~= 0 then
 				t0 |= bt.CapFlags.DISCRETE
@@ -2481,6 +2485,21 @@ if_abi linux
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				movi @a0:32, 16384
+				if t0:32 >u a0:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t1:32 >u a0:32 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				a0 := desc
+				a1 = bt.BackendKind.AMD
+				invoke core.validate_texture
+				if r0 ~= bt.Status.OK then
+					goto .done
+				end
 				t0:32 = mem32[desc + bt.TextureDesc.format]
 				if t0:32 == bt.Format.ASTC_4X4 then
 					r0 = bt.Status.UNSUPPORTED
@@ -3080,6 +3099,30 @@ if_abi linux
 				t1 = mem64[st + AmdState.pipes_ptr]
 				ap += t1
 
+				t0:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+				if t0:32 ~= bt.Format.NONE then
+					if t0:32 ~= bt.Format.D32F then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
+				t1:32 = mem32[desc + bt.GfxDesc.color_count]
+				if t1:32 >u 4 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t1 <<= 2
+				while t1 >u 0 do
+					t1 -= 4
+					a0 = desc
+					a0 += bt.GfxDesc.color_fmt
+					a0:32 = mem32[a0 + t1]
+					invoke _fmt_to_swap
+					if r0 <s 0 then
+						goto .done
+					end
+				end
+
 				// Resolve ProgramKind.BUNDLE for VS and FS (prefer RDNA3 on GFX11+, else RDNA2; fallback to SHADER_IR)
 				a0 := desc
 				a0 += bt.GfxDesc.vs
@@ -3670,16 +3713,17 @@ if_abi linux
 					mem32[st + AmdState.pass_export_bo] = t0:32
 					t0 = mem64[r0 + bt.ResSlot.va]
 					mem64[rp + gt.GpuRenderPass.color_gpu_va] = t0
-					t0:32 = mem32[r0 + bt.ResSlot.w]
-					mem32[rp + gt.GpuRenderPass.width] = t0:32
-					t0:32 = mem32[r0 + bt.ResSlot.h]
-					mem32[rp + gt.GpuRenderPass.height] = t0:32
+					t0 = mem64[r0 + bt.ResSlot.w]
+					mem64[rp + gt.GpuRenderPass.width] = t0
 					t0 = mem64[r0 + bt.ResSlot.aux1]
 					mem32[rp + gt.GpuRenderPass.color_pitch] = t0:32
 					t0 >>= 32
 					mem32[st + AmdState.mrt0_format] = t0:32
 					a0:32 = t0:32
 					invoke _fmt_to_swap
+					if r0 <s 0 then
+						goto .done
+					end
 					mem32[rp + gt.GpuRenderPass.color_swap] = r0:32
 					t0:32 = mem32[pass + bt.Pass.color + bt.Attach.load]
 					if t0:32 == bt.Load.CLEAR then
@@ -3728,14 +3772,22 @@ if_abi linux
 						mem64[stack + frame.mrt_p] = t1
 						t0 = mem64[r0 + bt.ResSlot.va]
 						mem64[t1 + AmdMrtSlot.gpu_va] = t0
-						t0:32 = mem32[r0 + bt.ResSlot.w]
-						mem32[t1 + AmdMrtSlot.width] = t0:32
-						t0:32 = mem32[r0 + bt.ResSlot.h]
-						mem32[t1 + AmdMrtSlot.height] = t0:32
+						t0 = mem64[r0 + bt.ResSlot.w]
+						a2 = mem64[rp + gt.GpuRenderPass.width]
+						if t0 ~= a2 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						mem64[t1 + AmdMrtSlot.width] = t0
 						t0 = mem64[r0 + bt.ResSlot.aux1]
 						mem32[t1 + AmdMrtSlot.pitch] = t0:32
 						t0 >>= 32
 						mem32[t1 + AmdMrtSlot.format] = t0:32
+						a0:32 = t0:32
+						invoke _fmt_to_swap
+						if r0 <s 0 then
+							goto .done
+						end
 						a1 = mem64[stack + frame.att_p]
 						t0:32 = mem32[a1 + bt.Attach.load]
 						mem32[t1 + AmdMrtSlot.load] = t0:32
@@ -3772,14 +3824,21 @@ if_abi linux
 						goto .done
 					end
 					t0 = mem64[r0 + bt.ResSlot.va]
+					t1 = mem64[r0 + bt.ResSlot.aux1]
+					t1 >>= 32
+					if t1:32 ~= bt.Format.D32F then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
 					mem64[rp + gt.GpuRenderPass.depth_gpu_va] = t0
 					// If depth-only pass, inherit dimensions from depth texture
-					t1:32 = mem32[rp + gt.GpuRenderPass.width]
-					if t1:32 == 0 then
-						t0:32 = mem32[r0 + bt.ResSlot.w]
-						mem32[rp + gt.GpuRenderPass.width] = t0:32
-						t0:32 = mem32[r0 + bt.ResSlot.h]
-						mem32[rp + gt.GpuRenderPass.height] = t0:32
+					t0 = mem64[r0 + bt.ResSlot.w]
+					t1 = mem64[rp + gt.GpuRenderPass.width]
+					if t1 == 0 then
+						mem64[rp + gt.GpuRenderPass.width] = t0
+					elseif t0 ~= t1 then
+						r0 = bt.Status.INVALID
+						goto .done
 					end
 					t0:32 = mem32[pass + bt.Pass.depth_load]
 					if t0:32 == bt.Load.CLEAR then
@@ -3989,6 +4048,31 @@ if_abi linux
 				if t0:32 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
+				end
+				t0:32 = mem32[desc + bt.Draw.idx_type]
+				if t0:32 >u bt.IndexType.U8 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t0:32 ~= bt.IndexType.NONE then
+					t1 = mem64[desc + bt.Draw.ib_va]
+					if t1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					if t0:32 == bt.IndexType.U16 then
+						t1 &= 1
+						if t1 ~= 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+					elseif t0:32 == bt.IndexType.U32 then
+						t1 &= 3
+						if t1 ~= 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+					end
 				end
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
@@ -4350,7 +4434,7 @@ if_abi linux
 					if t1:32 ~= 0 then
 						if t0:32 == bt.IndexType.U32 then
 							t1 <<= 2
-						else
+						elseif t0:32 == bt.IndexType.U16 then
 							t1 <<= 1
 						end
 						a4 += t1
@@ -4375,7 +4459,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let cmd @ abi.s0, desc @ abi.s1, st @ abi.s2, rp @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, cur_i: u32, stride: u32, max_d: u32, off_b: u32, eff_stride: u32, was_first: u32, eff_vb: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cb: gt.GpuCmdBuf, cur_i: u32, stride: u32, max_d: u32, off_b: u32, eff_stride: u32, was_first: u32, eff_vb: u64, index_count: u32), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -4388,6 +4472,41 @@ if_abi linux
 				desc := a1
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
+				t0:32 = mem32[desc + bt.IndirectDraw.idx_type]
+				if t0:32 >u bt.IndexType.U8 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t0:32 ~= bt.IndexType.NONE then
+					// Derive INDEX_BUFFER_SIZE from the mapped range before recording any state.
+					a0 = st
+					a0 += AmdState.mmu
+					a1 = mem64[desc + bt.IndirectDraw.ib_va]
+					a2 = 1
+					if t0:32 == bt.IndexType.U16 then
+						a2 = 2
+					elseif t0:32 == bt.IndexType.U32 then
+						a2 = 4
+					end
+					a3 := a2
+					a3 -= 1
+					invoke pm4v.mmu_lookup
+					if r0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t1:32 = mem32[desc + bt.IndirectDraw.idx_type]
+					if t1:32 == bt.IndexType.U32 then
+						r0 >>= 2
+					elseif t1:32 == bt.IndexType.U16 then
+						r0 >>= 1
+					end
+					movi @t0, 0xffffffff
+					if r0 >u t0 then
+						r0 = t0
+					end
+					mem32[stack + frame.index_count] = r0:32
+				end
 				rp = st
 				rp += AmdState.cur_pass
 
@@ -4589,32 +4708,16 @@ if_abi linux
 				mem32[st + AmdState.bound_instances] = t0:32
 
 				.ind_ready:
-				t0 = mem64[desc + bt.IndirectDraw.ib_va]
-				if t0 ~= 0 then
-					movi @a2, 0x100000
-					t1:32 = mem32[st + AmdState.mmu + pm4v.Pm4MmuTable.count]
-					if t1:32 >u 0 then
-						a0 = st
-						a0 += AmdState.mmu
-						a1 := t0
-						a2 = 2
-						a3 = 1
-						invoke pm4v.mmu_lookup
-						if r0 ~= 0 then
-							t1:32 = mem32[desc + bt.IndirectDraw.idx_type]
-							if t1:32 == bt.IndexType.U32 then
-								r0 >>= 2
-							else
-								r0 >>= 1
-							end
-							a2 := r0
-						else
-							movi @a2, 0x100000
-						end
-					end
+				t0:32 = mem32[desc + bt.IndirectDraw.idx_type]
+				if t0:32 ~= 0 then
+					a2:32 = mem32[stack + frame.index_count]
 					addr_stack @a0, frame.cb
 					a1 = mem64[desc + bt.IndirectDraw.ib_va]
 					invoke amd.cmd_bind_index_buf
+					if r0 ~= 0 then
+						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
 				end
 
 				t0:32 = mem32[desc + bt.IndirectDraw.stride]

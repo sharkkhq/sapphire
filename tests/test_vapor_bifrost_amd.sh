@@ -350,6 +350,17 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	// Golden reference hash on real AMD silicon (under DEV_FLAG_VALIDATE_PM4)
 	local gh: u64 = 0
 	if run_live_frame(c, &gh) ~= bt.OK then return 3 end
+	// Check the native dot products against scalar math before trusting the replay hash.
+	local pixels = c.fb_buf.cpu_va as *const u32
+	for i in 0 ..< 65536 do
+		local red = (i as u32) & 255
+		local green = (i as u32) >> 8
+		local blue = red ^ green
+		local packed = (i as u32) | (blue << 16) | 0xff000000
+		local signed_sum = (red as i8) as i32 + (green as i8) as i32 + (blue as i8) as i32 - 1
+		local weighted = red + 2 * green + 3 * blue + 4 * 255
+		if pixels[i] ~= packed + (signed_sum as u32) + weighted then return 6 end
+	end
 	c.golden_hash = gh
 	if c.last_gfx_ib > 8192 then return 4 end
 	if c.last_gpu_ticks >= (c.clock_hz >> 1) then return 5 end
@@ -363,12 +374,18 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	btd.width = 16385
 	if bf.new_texture(&c.dev, &btd, &dt) == bt.OK then return 12 end
 	btd.width = 64
+	btd.depth = 2
+	if bf.new_texture(&c.dev, &btd, &dt) ~= bt.ERR_UNSUPPORTED then return 7 end
+	btd.depth = 1
 	btd.format = 99
 	if bf.new_texture(&c.dev, &btd, &dt) == bt.OK then return 13 end
 
 	// ---- Storm 1b: Hostile GfxDesc rejection (NULL code_ptr / zero code_bytes) ----
 	local bgd: bt.GfxDesc = { vs = c.sh.vs_prog, fs = c.sh.fs_prog_a, color_count = 1, ..0 }
 	local dh: bt.Handle
+	bgd.color_fmt[0] = bt.FMT_BC2
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 8 end
+	bgd.color_fmt[0] = bt.FMT_RGBA8
 	bgd.vs.code_ptr = 0
 	bgd.vs.code_bytes = 0
 	if bf.new_gfx(&c.dev, &bgd, &dh) == bt.OK then return 14 end
@@ -387,6 +404,10 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	if bf.begin_pass(&cmd, &bad_pass) == bt.OK then return 19 end // 0 color + 0 depth!
 	bad_pass.color_count = 5
 	if bf.begin_pass(&cmd, &bad_pass) == bt.OK then return 20 end // >4 MRTs!
+
+	bad_pass.color_count = 0
+	bad_pass.depth_tex = c.rt_tex.handle
+	if bf.begin_pass(&cmd, &bad_pass) ~= bt.ERR_UNSUPPORTED then return 9 end
 
 	local ok_pass: bt.Pass = { color_count = 1, ..0 }
 	ok_pass.color[0].tex = c.rt_tex.handle
@@ -421,6 +442,14 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	if bf.begin_pass(&cmd, &ok_pass) == bt.OK then return 31 end // stale handle rejected!
 	local fake_t: bt.Texture = { handle = stale_h, ..0 }
 	bf.free_texture(&c.dev, &fake_t) // must NOT free live tB!
+	bad_pass.color_count = 1
+	bad_pass.color[0].tex = tB.handle
+	bad_pass.depth_tex = c.d_tex.handle
+	if bf.begin_pass(&cmd, &bad_pass) ~= bt.ERR_INVALID then return 33 end
+	bad_pass.depth_tex = { ..0 }
+	bad_pass.color_count = 2
+	bad_pass.color[1].tex = c.rt_tex.handle
+	if bf.begin_pass(&cmd, &bad_pass) ~= bt.ERR_INVALID then return 34 end
 	ok_pass.color[0].tex = tB.handle
 	if bf.begin_pass(&cmd, &ok_pass) ~= bt.OK then return 32 end
 	bf.end_pass(&cmd)
@@ -944,6 +973,10 @@ shader compute xor_cs, local=(8, 8, 1)
 	b16 = x << 16
 	px  = px | b16
 	px  = px | 0xff000000
+	v8 = 0x01010101
+	v9 = 0x04030201
+	v10 = dot4_i8(px, v8, px)
+	px = dot4_u8(px, v9, v10)
 	store32 fb[off], px
 	end_shader
 end

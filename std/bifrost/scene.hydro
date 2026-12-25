@@ -307,7 +307,7 @@ export struct Texture2D
 	tex:              *const bt.Texture // +0  underlying Bifrost Texture
 	min_filter:       u32               // +8  NEAREST/LINEAR[_MIPMAP_NEAREST|_MIPMAP_LINEAR]_FILTER
 	mag_filter:       u32               // +12 NEAREST_FILTER or LINEAR_FILTER
-	wrap:             u32               // +16 REPEAT_WRAPPING or CLAMP_TO_EDGE_WRAPPING
+	wrap:             u32               // +16 bt.WRAP_*
 	anisotropy:       u32               // +20 1, 2, 4, 8, or 16 (clamped to 1..16)
 	generate_mipmaps: u32               // +24 1 = mipmapped (Three.js default), 0 = base level only
 	_pad0:            u32               // +28
@@ -4336,7 +4336,7 @@ export function texture2d_to_binding(t: *const Texture2D, out: *bt.TexBinding)
 	out.* = {
 		tex    = (t.tex as u64),
 		filter = flt,
-		wrap   = t.wrap & 1
+		wrap   = t.wrap
 	}
 end
 

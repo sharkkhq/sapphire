@@ -108,8 +108,8 @@ struct _Pm4Shadow, layout=c
 	db_depth_size: u32      // +156
 	// Draw state machine latches
 	num_instances: u32      // +160
-	idx_type_set: u32       // +164
-	idx_type_val: u32       // +168 (0=u16, 1=u32, 2=u8)
+	index_bytes: u32        // +164 zero until INDEX_TYPE
+	index_mask: u32         // +168 index_bytes - 1
 	dirty_cs_pfp: u32       // +172 1 after DISPATCH_DIRECT on GFX until PFP_SYNC_ME
 	indirect_base_va: u64   // +176 PKT3_SET_BASE(1)
 	index_base_va: u64      // +184 PKT3_INDEX_BASE
@@ -1746,7 +1746,7 @@ verify_ib:
 				mem32[stack + frame.sh + _Pm4Shadow.cb_color_ctrl] = t0:32
 				mem32[stack + frame.sh + _Pm4Shadow.db_depth_ctrl] = t0:32
 				mem32[stack + frame.sh + _Pm4Shadow.db_z_info] = t0:32
-				mem32[stack + frame.sh + _Pm4Shadow.idx_type_set] = t0:32
+				mem32[stack + frame.sh + _Pm4Shadow.index_bytes] = t0:32
 				goto .next_pkt
 			end
 
@@ -1795,13 +1795,19 @@ verify_ib:
 					goto .fail
 				end
 				a0:32 = mem32[a3 + 4]
-				if a0:32 >u 2 then
+				if a0:32 >u apm4r.VGT_INDEX_8 then
 					r0 = PM4_ERR_STATE
 					goto .fail
 				end
-				mem32[stack + frame.sh + _Pm4Shadow.idx_type_val] = a0:32
 				t0 = 1
-				mem32[stack + frame.sh + _Pm4Shadow.idx_type_set] = t0:32
+				if a0:32 == apm4r.VGT_INDEX_16 then
+					t0 = 2
+				elseif a0:32 == apm4r.VGT_INDEX_32 then
+					t0 = 4
+				end
+				mem32[stack + frame.sh + _Pm4Shadow.index_bytes] = t0:32
+				t0 -= 1
+				mem32[stack + frame.sh + _Pm4Shadow.index_mask] = t0:32
 				goto .next_pkt
 			end
 
@@ -1851,8 +1857,12 @@ verify_ib:
 				mem64[stack + frame.sh + _Pm4Shadow.index_base_va] = t0
 				a0 := mmu
 				a1 := t0
-				a2 = 2
-				a3 = 1
+				a2:32 = mem32[stack + frame.sh + _Pm4Shadow.index_bytes]
+				if a2 == 0 then
+					a2 = 1
+				end
+				a3 := a2
+				a3 -= 1
 				mem64[stack + frame.bad_va] = t0
 				invoke mmu_lookup
 				if r0 == 0 then
@@ -1919,7 +1929,7 @@ verify_ib:
 					goto .fail
 				end
 				// Require PKT3_INDEX_TYPE prior to DRAW_INDEX_2
-				t0:32 = mem32[stack + frame.sh + _Pm4Shadow.idx_type_set]
+				t0:32 = mem32[stack + frame.sh + _Pm4Shadow.index_bytes]
 				if t0:32 == 0 then
 					r0 = PM4_ERR_STATE
 					goto .fail
@@ -1940,16 +1950,9 @@ verify_ib:
 				a2 <<= 32
 				a1 |= a2
 				mem64[stack + frame.bad_va] = a1
-				t1:32 = mem32[stack + frame.sh + _Pm4Shadow.idx_type_val]
-				a2:32 = t0:32
-				a3 = 0
-				if t1:32 == 0 then
-					a2 <<= 1                // u16
-					a3 = 1
-				elseif t1:32 == 1 then
-					a2 <<= 2                // u32
-					a3 = 3
-				end
+				a2:32 = mem32[stack + frame.sh + _Pm4Shadow.index_bytes]
+				a2 *= t0
+				a3:32 = mem32[stack + frame.sh + _Pm4Shadow.index_mask]
 				a0 := mmu
 				invoke mmu_lookup
 				if r0 == 0 then
@@ -1985,7 +1988,7 @@ verify_ib:
 					r0 = PM4_ERR_HAZARD
 					goto .fail
 				end
-				t0:32 = mem32[stack + frame.sh + _Pm4Shadow.idx_type_set]
+				t0:32 = mem32[stack + frame.sh + _Pm4Shadow.index_bytes]
 				if t0:32 == 0 then
 					r0 = PM4_ERR_STATE
 					goto .fail
@@ -1993,6 +1996,12 @@ verify_ib:
 				t0 = mem64[stack + frame.sh + _Pm4Shadow.index_base_va]
 				if t0 == 0 then
 					r0 = PM4_ERR_STATE
+					goto .fail
+				end
+				t1:32 = mem32[stack + frame.sh + _Pm4Shadow.index_mask]
+				t0 &= t1
+				if t0 ~= 0 then
+					r0 = PM4_ERR_ALIGN
 					goto .fail
 				end
 				t1 = mem64[stack + frame.sh + _Pm4Shadow.indirect_base_va]
@@ -2052,7 +2061,7 @@ verify_ib:
 				end
 				t0:32 = mem32[stack + frame.pkt_op]
 				if t0:32 == apm4r.PKT3_DRAW_INDEX_INDIRECT_MULTI then
-					t0:32 = mem32[stack + frame.sh + _Pm4Shadow.idx_type_set]
+					t0:32 = mem32[stack + frame.sh + _Pm4Shadow.index_bytes]
 					if t0:32 == 0 then
 						r0 = PM4_ERR_STATE
 						goto .fail
@@ -2060,6 +2069,12 @@ verify_ib:
 					t0 = mem64[stack + frame.sh + _Pm4Shadow.index_base_va]
 					if t0 == 0 then
 						r0 = PM4_ERR_STATE
+						goto .fail
+					end
+					t1:32 = mem32[stack + frame.sh + _Pm4Shadow.index_mask]
+					t0 &= t1
+					if t0 ~= 0 then
+						r0 = PM4_ERR_ALIGN
 						goto .fail
 					end
 				end

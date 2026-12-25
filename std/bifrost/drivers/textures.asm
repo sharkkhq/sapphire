@@ -3,6 +3,12 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/resources.asm" as res
 import "amd_layout.asm" as tiled
+import "std/gpu/amd/gfx.asm" as agfx
+
+assert bt.Wrap.REPEAT == agfx.AMD_TEX_CLAMP_REPEAT
+assert bt.Wrap.CLAMP == agfx.AMD_TEX_CLAMP_EDGE
+assert bt.Wrap.MIRROR == agfx.AMD_TEX_CLAMP_MIRROR
+assert bt.Wrap.BORDER == agfx.AMD_TEX_CLAMP_BORDER
 
 // hydro: function tex_mip_layout(dev: *const bt.Device, tex: *const bt.Texture, mip: u32, out: *bt.MipLayout): i32
 contract tex_mip_layout
@@ -19,6 +25,14 @@ contract upload_tex_mip
 	outputs   abi.ret0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 512
+	stack_net 0
+end
+
+contract validate_texture
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.t0, flags
+	stack_max 0
 	stack_net 0
 end
 
@@ -71,9 +85,100 @@ end
 
 region text, align=16
 
+// GFX10 FORMAT, byte-pitch shift, DST_SEL. BC pitch is in texels (four per block).
+align 4
+_amd_formats:
+	assert $ - _amd_formats == bt.Format.NONE * 4
+	byte 0, 0
+	word 0x0000
+	assert $ - _amd_formats == bt.Format.RGBA8 * 4
+	byte 56, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BGRA8 * 4
+	byte 56, 2
+	word 0x0f2e
+	assert $ - _amd_formats == bt.Format.RGBA16F * 4
+	byte 71, 3
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.RGBA32F * 4
+	byte 77, 4
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.R32U * 4
+	byte 20, 2
+	word 0x0204
+	assert $ - _amd_formats == bt.Format.D32F * 4
+	byte 22, 2
+	word 0x0204
+	assert $ - _amd_formats == bt.Format.R8 * 4
+	byte 1, 0
+	word 0x0204
+	assert $ - _amd_formats == bt.Format.R32F * 4
+	byte 22, 2
+	word 0x0204
+	assert $ - _amd_formats == bt.Format.RG16F * 4
+	byte 29, 2
+	word 0x022c
+	assert $ - _amd_formats == bt.Format.RGBA8_SRGB * 4
+	byte 130, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.RGBA8_SNORM * 4
+	byte 57, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BC1 * 4
+	byte 169, 1
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BC1_SRGB * 4
+	byte 170, 1
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BC3 * 4
+	byte 173, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BC3_SRGB * 4
+	byte 174, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BC4 * 4
+	byte 175, 1
+	word 0x0204
+	assert $ - _amd_formats == bt.Format.BC5 * 4
+	byte 177, 2
+	word 0x022c
+	assert $ - _amd_formats == bt.Format.BC6H_UF16 * 4
+	byte 179, 2
+	word 0x03ac
+	assert $ - _amd_formats == bt.Format.BC7 * 4
+	byte 181, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BC7_SRGB * 4
+	byte 182, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.ASTC_4X4 * 4
+	byte 0, 0
+	word 0x0000
+	assert $ - _amd_formats == bt.Format.ASTC_4X4_SRGB * 4
+	byte 0, 0
+	word 0x0000
+	assert $ - _amd_formats == bt.Format.BC2 * 4
+	byte 171, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BC2_SRGB * 4
+	byte 172, 2
+	word 0x0fac
+	assert $ - _amd_formats == bt.Format.BC4_SNORM * 4
+	byte 176, 1
+	word 0x0204
+	assert $ - _amd_formats == bt.Format.BC5_SNORM * 4
+	byte 178, 2
+	word 0x022c
+	assert $ - _amd_formats == bt.Format.BC6H_SF16 * 4
+	byte 180, 2
+	word 0x03ac
+	assert $ - _amd_formats == bt.FORMAT_COUNT * 4
+
+	emit_once agfx.sampler_modes
+
 	emit_once tiled.text
 
-// Portable single-mip layout query across ALL Bifrost backends (zero caps!)
+	// Portable single-mip layout query across ALL Bifrost backends (zero caps!)
 tex_mip_layout:
 	do
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev_p: u64, tex_p: u64, out_p: u64, mip: u32, mips: u32, bpp: u32, is_b4: u32, aln: u32, lay_fl: u32), align 16
@@ -491,6 +596,37 @@ upload_tex_mip:
 		ret
 	end
 
+validate_texture:
+	do
+		let desc @ abi.arg0, kind @ abi.arg1, value @ abi.t0, result @ abi.ret0
+		if kind:32 ~= bt.BackendKind.CPU then
+			value:32 = mem32[desc + bt.TextureDesc.depth]
+			if value:32 >u 1 then
+				goto .unsupported
+			end
+		end
+		value:32 = mem32[desc + bt.TextureDesc.wrap]
+		if kind:32 == bt.BackendKind.AMD then
+			if value:32 >u bt.Wrap.BORDER then
+				goto .unsupported
+			end
+		else
+			if value:32 >u bt.Wrap.CLAMP then
+				goto .unsupported
+			end
+			value:32 = mem32[desc + bt.TextureDesc.format]
+			value:32 -= bt.Format.BC2
+			if value:32 <u bt.EXTENDED_BC_COUNT then
+				goto .unsupported
+			end
+		end
+		result = bt.Status.OK
+		ret
+		.unsupported:
+		result = bt.Status.UNSUPPORTED
+		ret
+	end
+
 // Both direct bindings and descriptor tables use the CpuTexDesc encoding.
 cpu_format:
 	do
@@ -563,6 +699,13 @@ format_usage:
 				goto .unsupported
 			end
 			kind:32 = mem32[caps + bt.Caps.kind]
+			required:32 = fmt:32
+			required:32 -= bt.Format.BC2
+			if required:32 <u bt.EXTENDED_BC_COUNT then
+				if kind:32 ~= bt.BackendKind.AMD then
+					goto .unsupported
+				end
+			end
 			if kind:32 == bt.BackendKind.CPU then
 				a0:32 = fmt:32
 				invoke cpu_format
@@ -692,26 +835,34 @@ write_tex_table:
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				if kind:32 ~= bt.BackendKind.AMD then
+					t1:32 = mem32[a0 + bt.Texture.format]
+					t1:32 -= bt.Format.BC2
+					if t1:32 <u bt.EXTENDED_BC_COUNT then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
 				mem64[stack + frame.tex_p] = a0
 				t1:32 = mem32[t0 + bt.TexBinding.filter]
 				mem32[stack + frame.flt] = t1:32
 				t1:32 = mem32[t0 + bt.TexBinding.wrap]
 				mem32[stack + frame.wrp] = t1:32
+				if t1:32 >u bt.Wrap.BORDER then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				if t1:32 >u bt.Wrap.CLAMP then
+					if kind:32 ~= bt.BackendKind.AMD then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
 
 				// Compute slot pointer = dst + idx * stride
 				a1 = mem64[stack + frame.stride]
 				a1 *= idx
 				a1 += dst
-				// Zero slot
-				a2 = 0
-				a3 = mem64[stack + frame.stride]
-				while a2 <u a3 do
-					t0 = 0
-					mem64[a1 + a2] = t0
-					a2 += 8
-				end
-
-				a0 = mem64[stack + frame.tex_p]
 				t0:32 = mem32[a0 + bt.Texture.mip_levels]
 				if t0:32 == 0 then
 					t0:32 = 1
@@ -731,121 +882,78 @@ write_tex_table:
 					end
 					t0:32 = mem32[a0 + bt.Texture.width]
 					t1:32 = mem32[a0 + bt.Texture.height]
-					if t0:32 == 0 then
+					t0:32 -= 1
+					t1:32 -= 1
+					t0:32 |= t1:32
+					t0:32 >>= 14
+					if t0:32 ~= 0 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
+					t0 = a2
+					t1:32 = mem32[stack + frame.last_mip]
 					if t1:32 == 0 then
+						t0 &= 255
+					else
+						t0 &= 4095
+					end
+					if t0 ~= 0 then
 						r0 = bt.Status.INVALID
 						goto .done
 					end
-					// Map bt.Format -> (gfx10_fmt in a3:32, rsrc3 stored directly to [a1+12], bpp in t0:32)
 					t0:32 = mem32[a0 + bt.Texture.format]
-					movi @t1:32, 0x90000fac
-					a3:32 = 56
-					if t0:32 == bt.Format.BGRA8 then
-						movi @t1:32, 0x90000f2e
-						t0:32 = 4
-					elseif t0:32 == bt.Format.R8 then
-						a3:32 = 1
-						movi @t1:32, 0x90000204
-						t0:32 = 1
-					elseif t0:32 == bt.Format.R32U then
-						a3:32 = 20
-						movi @t1:32, 0x90000204
-						t0:32 = 4
-					elseif t0:32 == bt.Format.R32F then
-						a3:32 = 22
-						movi @t1:32, 0x90000204
-						t0:32 = 4
-					elseif t0:32 == bt.Format.D32F then
-						a3:32 = 22
-						movi @t1:32, 0x90000204
-						t0:32 = 4
-					elseif t0:32 == bt.Format.RG16F then
-						a3:32 = 29
-						movi @t1:32, 0x9000022c
-						t0:32 = 4
-					elseif t0:32 == bt.Format.RGBA16F then
-						a3:32 = 71
-						t0:32 = 8
-					elseif t0:32 == bt.Format.RGBA32F then
-						a3:32 = 77
-						t0:32 = 16
-					elseif t0:32 == bt.Format.RGBA8_SRGB then
-						a3:32 = 130
-						t0:32 = 4
-					elseif t0:32 == bt.Format.RGBA8_SNORM then
-						a3:32 = 57
-						t0:32 = 4
-					elseif t0:32 == bt.Format.BC1 then
-						a3:32 = 169
-						t0:32 = 2
-					elseif t0:32 == bt.Format.BC1_SRGB then
-						a3:32 = 170
-						t0:32 = 2
-					elseif t0:32 == bt.Format.BC3 then
-						a3:32 = 173
-						t0:32 = 4
-					elseif t0:32 == bt.Format.BC3_SRGB then
-						a3:32 = 174
-						t0:32 = 4
-					elseif t0:32 == bt.Format.BC4 then
-						a3:32 = 175
-						movi @t1:32, 0x90000204
-						t0:32 = 2
-					elseif t0:32 == bt.Format.BC5 then
-						a3:32 = 177
-						movi @t1:32, 0x9000022c
-						t0:32 = 4
-					elseif t0:32 == bt.Format.BC6H_UF16 then
-						a3:32 = 179
-						movi @t1:32, 0x900003ac
-						t0:32 = 4
-					elseif t0:32 == bt.Format.BC7 then
-						a3:32 = 181
-						t0:32 = 4
-					elseif t0:32 == bt.Format.BC7_SRGB then
-						a3:32 = 182
-						t0:32 = 4
-					else
-						t0:32 = 4
+					if t0:32 >=u bt.FORMAT_COUNT then
+						r0 = bt.Status.INVALID
+						goto .done
 					end
+					t0 <<= 2
+					addr.near @t1, _amd_formats
+					t1 += t0
+					a3:32 = mem8[t1]
+					if a3:32 == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+					t0:32 = mem8[t1 + 1]
+					t1:32 = mem16[t1 + 2]
+					t1:32 |= 1 << 31
+					t1:32 |= 1 << 28
 					// rsrc[3]: base DST_SEL/TYPE + if mips > 1: LAST_LEVEL[19:16] | SW_4KB_S(5)[24:20]
 					// rsrc[4]: 0 for tiled (mips > 1), else pitch_texels - 1
 					// rsrc[5]: MAX_MIP[7:4] | PERF_MOD(4 << 20)
-					mem32[a1 + 12] = t1:32
-					t1:32 = mem32[stack + frame.mips]
-					if t1:32 >u 1 then
-						t0:32 = mem32[a1 + 12]
-						t1:32 = mem32[stack + frame.last_mip]
-						t1:32 <<= 16
-						t0:32 |= t1:32
-						movi @t1:32, 5 << 20 // SW_4KB_S = 5
-						t0:32 |= t1:32
-						mem32[a1 + 12] = t0:32
+					a2:32 = mem32[stack + frame.last_mip]
+					if a2:32 ~= 0 then
+						t0:32 = a2:32
+						t0:32 <<= 16
+						t1:32 |= t0:32
+						movi @t0:32, 5 << 20
+						t1:32 |= t0:32
 						t0:32 = 0
-						mem32[a1 + 16] = t0:32 // DEPTH = 0 for tiled 2D!
 					else
-						t1:32 = mem32[a0 + bt.Texture.pitch]
-						if t1:32 ~= 0 then
-							if t0:32 == 16 then
-								t1:32 >>= 4
-							elseif t0:32 == 8 then
-								t1:32 >>= 3
-							elseif t0:32 == 4 then
-								t1:32 >>= 2
-							elseif t0:32 == 2 then
-								t1:32 >>= 1
-							end
+						// GFX10.3 linear pitch uses PITCH_MSB:DEPTH (14 bits).
+						let pitch @ abi.arg2
+						pitch:32 = mem32[a0 + bt.Texture.pitch]
+						if pitch:32 ~= 0 then
+							pitch >>= t0
 						else
-							t1:32 = mem32[a0 + bt.Texture.width]
+							pitch:32 = mem32[a0 + bt.Texture.width]
 						end
-						if t1:32 >u 0 then
-							t1:32 -= 1
+						t0:32 = mem32[a0 + bt.Texture.width]
+						if pitch:32 <u t0:32 then
+							r0 = bt.Status.INVALID
+							goto .done
 						end
-						mem32[a1 + 16] = t1:32
+						movi @t0:32, 16384
+						if pitch:32 >u t0:32 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						t0:32 = pitch:32
+						t0:32 -= 1
 					end
+					a2 = mem64[a0 + bt.Texture.gpu_va]
+					mem32[a1 + 12] = t1:32
+					mem32[a1 + 16] = t0:32
 					// rsrc[0] = gpu_va >> 8
 					t0 := a2
 					t0 >>= 8
@@ -883,6 +991,9 @@ write_tex_table:
 						t0:32 |= t1:32
 					end
 					mem32[a1 + 20] = t0:32
+					t0 = 0
+					mem64[a1 + 24] = t0
+					mem32[a1 + 44] = t0:32
 					// Extract extended filter bits: min(bit0), mip_f([3:2]), aniso([6:4]), mag_ovr(bit7), mag(bit8)
 					a2:32 = mem32[stack + frame.flt]
 					a3:32 = a2:32
@@ -891,14 +1002,11 @@ write_tex_table:
 					if a3:32 >u 4 then
 						a3:32 = 4
 					end
-					// samp[0]: CLAMP | DISABLE_CUBE_WRAP | MAX_ANISO_RATIO[11:9] | ANISO_THRESHOLD[18:16] | ANISO_BIAS[26:21]
-					t0:32 = mem32[stack + frame.wrp]
-					t0:32 &= 1
-					if t0:32 == bt.Wrap.CLAMP then
-						movi @t0:32, (1 << 28) | 2 | (2 << 3) | (2 << 6)
-					else
-						movi @t0:32, 1 << 28
-					end
+					// samp[0]: CLAMP_X[2:0] | CLAMP_Y[5:3] | CLAMP_Z[8:6] | MAX_ANISO_RATIO[11:9] |
+					//          ANISO_THRESHOLD[18:16] | ANISO_BIAS[26:21] | DISABLE_CUBE_WRAP[28]
+					t1:32 = mem32[stack + frame.wrp]
+					addr.near @t0, agfx.sampler_word
+					t0:32 = mem32[t0 + t1 * 4]
 					if a3:32 >u 0 then
 						t1:32 = a3:32
 						t1:32 <<= 9
@@ -958,6 +1066,16 @@ write_tex_table:
 					mem32[a1 + 40] = t0:32
 				elseif kind:32 == bt.BackendKind.CPU then
 					// CpuTexDesc (48B): data_ptr, w, h, stride, fmt, flags, mip_levels
+					a0:32 = mem32[a0 + bt.Texture.format]
+					invoke cpu_format
+					if r0 <s 0 then
+						goto .done
+					end
+					mem32[a1 + 20] = r0:32
+					a0 = mem64[stack + frame.tex_p]
+					t0 = 0
+					mem64[a1 + 32] = t0
+					mem64[a1 + 40] = t0
 					t0 = mem64[a0 + bt.Texture.cpu_va]
 					if t0 == 0 then
 						t0 = mem64[a0 + bt.Texture.gpu_va]
@@ -969,12 +1087,6 @@ write_tex_table:
 					mem32[a1 + 12] = t0:32
 					t0:32 = mem32[a0 + bt.Texture.pitch]
 					mem32[a1 + 16] = t0:32
-					a0:32 = mem32[a0 + bt.Texture.format]
-					invoke cpu_format
-					if r0 <s 0 then
-						goto .done
-					end
-					mem32[a1 + 20] = r0:32
 					// flags: bit0=WRAP_CLAMP, bit1=MIN_NEAREST, bits[3:2]=MIP_FILTER, bits[6:4]=ANISO, bits[8:7]=MAG
 					t0:32 = mem32[stack + frame.wrp]
 					t0:32 &= 1
