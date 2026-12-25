@@ -5140,11 +5140,16 @@ parse_region_attrs:
 			.pra_elf_bit:
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
 			if t0 == sapphire.FMT_RAW then
-				a0 = mem64[stack + frame.file]
-				a1 = mem64[stack + frame.attr_ln]
-				addr.near @a2, .m_ra_elf
-				invoke sys.diag_err
-				goto .pra_fail
+				// Imported regions carry section metadata for link plans, not
+				// permissions on the flat output itself.
+				t0 = mem64[stack + frame.mod_idx]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.file]
+					a1 = mem64[stack + frame.attr_ln]
+					addr.near @a2, .m_ra_elf
+					invoke sys.diag_err
+					goto .pra_fail
+				end
 			end
 			t0 = mem64[stack + frame.elf_attrs]
 			t0 |= t1
