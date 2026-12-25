@@ -209,7 +209,7 @@ Virtual-only storage (`reserve` statements, `SHT_NOBITS` regions, `address=` reg
 
 ### 3.8 `CONTRACTS` (kind `8`, 96 bytes/entry)
 
-Direct export of assembler `ContractDecl` records plus enclosing region CPU tier requirements (`RG_REQS`). Proof status is **not** fabricated here; static proof belongs to `advise` and runtime status belongs to `defogger`.
+Direct export of assembler `ContractDecl` records plus enclosing region CPU tier requirements (`RG_REQS`). Register masks are physical and already reflect each contract's `advise:abi` profile; do not reinterpret them using the image ABI. Proof status is **not** fabricated here; static proof belongs to `advise` and runtime status belongs to `defogger`.
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|

@@ -126,8 +126,7 @@ struct ContractCheckCtx
 	prior_mvecs:    u64         // prior modified vec mask
 	tail_callee:    u64         // callee ContractDecl* for tail call
 	cur:            u8[864]     // cur ContractState (advise.CS_SIZE = 864 B)
-	ct_ht:          u64         // open-addressed (mod_idx, name) hash table (u64* of 1 + ci)
-	ct_ht_mask:     u64         // hash table mask (cap - 1)
+	by_sym: u64
 	clob_states:    u64         // ClobOrigin* array (512 B per stmt: 32 * {st, callee})
 	cur_clob:       u64         // current ClobOrigin* (512 B, heap-allocated once)
 	read_viol_idx:  u64         // first violating read stmt_idx
@@ -149,8 +148,10 @@ struct ContractCheckCtx
 	unaligned_st:   u64         // first Stmt* calling with unaligned 16-byte stack depth
 	profile: u64
 	x86_gp: u64
+	platform: u64
 end
 assert ContractCheckCtx.SIZE == 1368
+CCC_PLATFORM = ContractCheckCtx.platform
 CCC_PROFILE = ContractCheckCtx.profile
 CCC_X86_GP = ContractCheckCtx.x86_gp
 CCC_CTX            = ContractCheckCtx.ctx
@@ -194,8 +195,7 @@ CCC_PRIOR_MREGS    = ContractCheckCtx.prior_mregs
 CCC_PRIOR_MVECS    = ContractCheckCtx.prior_mvecs
 CCC_TAIL_CALLEE    = ContractCheckCtx.tail_callee
 CCC_CUR            = ContractCheckCtx.cur
-CCC_CT_HT          = ContractCheckCtx.ct_ht
-CCC_CT_HT_MASK     = ContractCheckCtx.ct_ht_mask
+CCC_BY_SYM = ContractCheckCtx.by_sym
 CCC_CLOB_STATES    = ContractCheckCtx.clob_states
 CCC_CUR_CLOB       = ContractCheckCtx.cur_clob
 CCC_READ_VIOL_IDX  = ContractCheckCtx.read_viol_idx
@@ -238,14 +238,6 @@ contract find_contract_for_sym
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
 	stack_max 112
-	stack_net 0
-end
-
-contract cc_find_contract_for_sym
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 64
 	stack_net 0
 end
 
@@ -539,6 +531,13 @@ contract sym_matches_only
 	stack_net 0
 end
 
+contract lift_gp_mask_for
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract lift_gp_mask_portable
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
@@ -695,78 +694,6 @@ find_contract_for_sym:
 	end
 
 align 4
-// cc_find_contract_for_sym(arg0=ContractCheckCtx*, arg1=mod_idx, arg2=sym_name) -> ret0=ContractDecl* or 0
-// O(1) FNV-1a open-addressed lookup in ccc->ct_ht (preserves first-declared match, includes callbacks)
-cc_find_contract_for_sym:
-	do
-		let ccc @ abi.arg0, mod @ abi.arg1, name @ abi.arg2
-		let hash @ abi.arg3, ht @ abi.arg4, mask @ abi.arg5
-		let r0 @ abi.ret0
-		let t0 @ abi.t0, t1 @ abi.t1
-		let ct @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, ct_arr @ abi.s3
-		assert_distinct ccc, hash
-		assert_distinct mod, hash
-		assert_distinct name, hash
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			ht = mem64[ccc + CCC_CT_HT]
-			if ht == 0 then
-				r0 = 0
-				goto .cfcs_done
-			end
-			mask = mem64[ccc + CCC_CT_HT_MASK]
-			ct_arr = mem64[ccc + CCC_CONTRACTS]
-			movi @hash, 0x811c9dc5
-			movi @t1, 0x01000193
-			hash:32 ~= mod:32
-			hash:32 *= t1:32
-			p1 = name
-			t0:32 = mem8[p1]
-			while t0 ~= 0 do
-				hash:32 ~= t0:32
-				hash:32 *= t1:32
-				p1 += 1
-				t0:32 = mem8[p1]
-			end
-			hash &= mask
-			.cfcs_probe:
-			t0 = mem64[ht + hash * 8]
-			if t0 == 0 then
-				r0 = 0
-				goto .cfcs_done
-			end
-			t0 -= 1
-			t1 = sapphire.CT_SIZE
-			ct = t0
-			ct *= t1
-			ct += ct_arr
-			t0 = mem64[ct + sapphire.CT_MOD]
-			if t0 == mod then
-				p1 = mem64[ct + sapphire.CT_NAME]
-				p2 = name
-				.cfcs_eq:
-				t0:32 = mem8[p1]
-				t1:32 = mem8[p2]
-				if t0:32 ~= t1:32 then
-					goto .cfcs_nx
-				end
-				if t0:32 == 0 then
-					r0 = ct
-					goto .cfcs_done
-				end
-				p1 += 1
-				p2 += 1
-				goto .cfcs_eq
-			end
-			.cfcs_nx:
-			hash += 1
-			hash &= mask
-			goto .cfcs_probe
-			.cfcs_done:
-		end
-		ret
-	end
-
-align 4
 // find_adv_annot_at(arg0=file, arg1=line, arg2=kw_cstr, arg3=kw_len) -> ret0=arg_cstr or 0
 // Searches ST_ADV_IGNORES for `// <kw> <arg>` on (file, line) and returns pointer to <arg>.
 find_adv_annot_at:
@@ -830,6 +757,13 @@ find_adv_annot_at:
 						end
 						txt += a5
 						t0 = mem8[txt]
+						if t0 == 0 then
+							r0 = txt
+							goto .faa_done
+						elseif t0 == 13 then
+							r0 = txt
+							goto .faa_done
+						end
 						if t0 ~= ' ' then
 							if t0 ~= 9 then
 								goto .faa_nx
@@ -1276,6 +1210,11 @@ contract_satisfies_callback:
 		let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		assert_distinct fn_ct, cb_ct
+		t0 = mem64[fn_ct + sapphire.CT_ABI]
+		t1 = mem64[cb_ct + sapphire.CT_ABI]
+		if t0 ~= t1 then
+			goto .csc_no
+		end
 		// 1. Inputs: (fn.in & ~cb.in) == 0
 		a2 = mem64[fn_ct + sapphire.CT_IN_MASK]
 		a3 = mem64[cb_ct + sapphire.CT_IN_MASK]
@@ -3572,10 +3511,19 @@ cc_apply_call_effects:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, ct @ abi.s1, mode @ abi.s2, flg @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(caller_args: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(caller_args: u64, callee: u64), align 16
 			ccc = a0
 			ct = a1
 			mode = a2
+			t0 = mem64[ccc + CCC_CD]
+			t1 = mem64[t0 + sapphire.CT_ABI]
+			a0 = mem64[ct + sapphire.CT_ABI]
+			if a0 == t1 then
+				r0 = mem64[ccc + CCC_PROFILE]
+			else
+				invoke sapphire.abi_profile
+			end
+			mem64[stack + frame.callee] = r0
 			// Direct (mode 4) and mechanical (mode 5) tail calls reuse the
 			// caller's incoming stack frame. Reject nonempty frames and
 			// callee args/cleanup that exceed the caller's declared stack_args.
@@ -3597,6 +3545,14 @@ cc_apply_call_effects:
 						t1 = 11
 						mem64[ccc + CCC_VAL_ERR] = t1
 					end
+				end
+				t0 = mem64[stack + frame.callee]
+				t0 = mem64[t0 + sapphire.AP_SHADOW]
+				t1 = mem64[ccc + CCC_PROFILE]
+				t1 = mem64[t1 + sapphire.AP_SHADOW]
+				if t0 >u t1 then
+					t0 = 13
+					mem64[ccc + CCC_VAL_ERR] = t0
 				end
 				t0 = 0
 				mem64[stack + frame.caller_args] = t0
@@ -3785,11 +3741,15 @@ cc_apply_call_effects:
 				t0 &= sapphire.CT_FLG_RAW_ENTRY
 				if t0 == 0 then
 					// 1. Win64 external/callback 32-byte shadow space check & slot invalidation
-					a2 = mem64[ccc + CCC_PROFILE]
-					a2 = mem64[a2 + sapphire.AP_SHADOW]
+					t1 = mem64[stack + frame.callee]
+					a2 = mem64[t1 + sapphire.AP_SHADOW]
 					if a2 ~= 0 then
 						t0 = flg
 						t0 &= sapphire.CT_FLG_CALLBACK
+						a0 = mem64[ccc + CCC_PROFILE]
+						if t1 ~= a0 then
+							t0 = 1
+						end
 						if t0 ~= 0 then
 							a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 							if a1 <s a2 then
@@ -3804,13 +3764,17 @@ cc_apply_call_effects:
 							invoke cstate_invalidate_range
 						end
 					end
-					// 2. ABI-specific call-site stack alignment check (under --intent; exempt __chkstk)
+					// Always check transitions; same-ABI alignment remains an intent rule.
 					t0 = mem64[ccc + CCC_UNALIGNED_ST]
 					if t0 == 0 then
 						t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 						t0 &= sapphire.ADVF_INTENT
+						a0 = mem64[stack + frame.callee]
+						t1 = mem64[ccc + CCC_PROFILE]
+						if t1 ~= a0 then
+							t0 = 1
+						end
 						if t0 ~= 0 then
-							a0 = mem64[ccc + CCC_PROFILE]
 							a2 = mem64[a0 + sapphire.AP_STACK_ALIGN]
 							a5 = mem64[a0 + sapphire.AP_WORD]
 							a0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
@@ -4322,7 +4286,7 @@ cc_step_a64_ctrl:
 				t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 				t0 |= a1
 				mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
-				t0 = mem64[state + sapphire.ST_ABI]
+				t0 = mem64[ccc + CCC_PLATFORM]
 				if t0 == sapphire.ABI_DARWIN_A64 then
 					t0 = 1
 					mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
@@ -4399,12 +4363,8 @@ cc_step_a64_ctrl:
 				if r0 <s 0 then
 					goto .cac_uncon
 				end
-				a0 := r0
-				invoke core.sym_ptr
-				a2 = mem64[r0 + sapphire.SM_NAME]
-				a1 = mem64[r0 + sapphire.SM_MOD]
-				a0 = ccc
-				invoke cc_find_contract_for_sym
+				t0 = mem64[ccc + CCC_BY_SYM]
+				r0 = mem64[t0 + r0 * 8]
 				if r0 == 0 then
 					goto .cac_uncon
 				end
@@ -4453,10 +4413,8 @@ cc_step_a64_ctrl:
 					invoke core.sym_ptr
 					t0 = mem64[r0 + sapphire.SM_KIND]
 					if t0 == 0 then
-						a2 = mem64[r0 + sapphire.SM_NAME]
-						a1 = mem64[r0 + sapphire.SM_MOD]
-						a0 = ccc
-						invoke cc_find_contract_for_sym
+						t0 = mem64[ccc + CCC_BY_SYM]
+						r0 = mem64[t0 + mc * 8]
 						if r0 ~= 0 then
 							mem64[ccc + CCC_TAIL_CALLEE] = r0
 							r0 = CC_ACT_TAIL
@@ -4537,12 +4495,8 @@ cc_step_a64_ctrl:
 			if r0 <s 0 then
 				goto .cac_uncon
 			end
-			a0 := r0
-			invoke core.sym_ptr
-			a2 = mem64[r0 + sapphire.SM_NAME]
-			a1 = mem64[r0 + sapphire.SM_MOD]
-			a0 = ccc
-			invoke cc_find_contract_for_sym
+			t0 = mem64[ccc + CCC_BY_SYM]
+			r0 = mem64[t0 + r0 * 8]
 			if r0 == 0 then
 				goto .cac_uncon
 			end
@@ -6646,20 +6600,19 @@ cc_step_x86_ctrl:
 					if r0 <s 0 then
 						goto .cxc_uncon
 					end
-					mc = 1
-				end
-				a0 := r0
-				invoke core.sym_ptr
-				if mc ~= 0 then
+					mc = r0
+					a0 := r0
+					invoke core.sym_ptr
 					t0 = mem64[r0 + sapphire.SM_KIND]
 					if t0 ~= sapphire.SYM_EXTERN then
 						goto .cxc_uncon
 					end
+					r0 = mc
+					mc = 1
 				end
-				a2 = mem64[r0 + sapphire.SM_NAME]
-				a1 = mem64[r0 + sapphire.SM_MOD]
-				a0 = ccc
-				invoke cc_find_contract_for_sym
+				.cxc_call_target:
+				t0 = mem64[ccc + CCC_BY_SYM]
+				r0 = mem64[t0 + r0 * 8]
 				if r0 == 0 then
 					goto .cxc_uncon
 				end
@@ -6673,6 +6626,40 @@ cc_step_x86_ctrl:
 				end
 				goto .cxc_call_have_ct
 				.cxc_call_indir:
+				// A 64-bit register can carry an exact label from lea or mov.
+				// Resolve it like a direct call; an unknown register still permits an annotation.
+				t0 = mem64[ccc + CCC_NOPS]
+				if t0 == 1 then
+					t1 = mem64[ccc + CCC_OPS]
+					t0:32 = mem8[t1 + x86_enc.XO_KIND]
+					if t0 == x86_enc.XOP_REG then
+						t0 = smem8[t1 + x86_enc.XO_RCLS]
+						if t0 == x86_enc.XR_GP64 then
+							t0:32 = mem8[t1 + x86_enc.XO_RNUM]
+							if t0 <u 16 then
+								t1 = ccc
+								t1 += CCC_CUR + advise.CS_REG_SYM
+								r0 = mem64[t1 + t0 * 8]
+								if r0 == 1 then
+									goto .cxc_indir
+								end
+								if r0 >=s 2 then
+									r0 -= 2
+									mc = r0
+									a0 := r0
+									invoke core.sym_ptr
+									t0 = mem64[r0 + sapphire.SM_KIND]
+									if t0 ~= 0 then
+										goto .cxc_uncon
+									end
+									r0 = mc
+									mc = 0
+									goto .cxc_call_target
+								end
+							end
+						end
+					end
+				end
 				// Only a proven IAT reference carries implicit call effects. A
 				// writable pointer with a coincidentally matching name does not.
 				t0 = mem64[state + sapphire.ST_ABI]
@@ -6706,16 +6693,15 @@ cc_step_x86_ctrl:
 				if r0 <s 0 then
 					goto .annotated
 				end
+				mc = r0
 				a0 := r0
 				invoke core.sym_ptr
 				t0 = mem64[r0 + sapphire.SM_KIND]
 				if t0 ~= sapphire.SYM_EXTERN then
 					goto .annotated
 				end
-				a2 = mem64[r0 + sapphire.SM_NAME]
-				a1 = mem64[r0 + sapphire.SM_MOD]
-				a0 = ccc
-				invoke cc_find_contract_for_sym
+				t0 = mem64[ccc + CCC_BY_SYM]
+				r0 = mem64[t0 + mc * 8]
 				if r0 ~= 0 then
 					t0 = mem64[r0 + sapphire.CT_FLAGS]
 					t0 &= sapphire.CT_FLG_IAT
@@ -6766,6 +6752,24 @@ cc_step_x86_ctrl:
 				t1 = mem64[ccc + CCC_OPS]
 				t0:32 = mem8[t1 + x86_enc.XO_KIND]
 				if t0 ~= x86_enc.XOP_IMM then
+					if t0 == x86_enc.XOP_REG then
+						t0 = smem8[t1 + x86_enc.XO_RCLS]
+						if t0 == x86_enc.XR_GP64 then
+							t0:32 = mem8[t1 + x86_enc.XO_RNUM]
+							if t0 <u 16 then
+								t1 = ccc
+								t1 += CCC_CUR + advise.CS_REG_SYM
+								r0 = mem64[t1 + t0 * 8]
+								if r0 == 1 then
+									goto .cxc_indir
+								end
+								if r0 >=s 2 then
+									r0 -= 2
+									goto .cxc_jmp_target
+								end
+							end
+						end
+					end
 					r0 = CC_ACT_JT
 					goto .cxc_done
 				end
@@ -6775,6 +6779,7 @@ cc_step_x86_ctrl:
 				if r0 <s 0 then
 					goto .cxc_unres
 				end
+				.cxc_jmp_target:
 				mc = r0         // tsid
 				t0 = mem64[ccc + CCC_SYM_IDX]
 				if mc ~= t0 then
@@ -6782,10 +6787,8 @@ cc_step_x86_ctrl:
 					invoke core.sym_ptr
 					t0 = mem64[r0 + sapphire.SM_KIND]
 					if t0 == 0 then
-						a2 = mem64[r0 + sapphire.SM_NAME]
-						a1 = mem64[r0 + sapphire.SM_MOD]
-						a0 = ccc
-						invoke cc_find_contract_for_sym
+						t0 = mem64[ccc + CCC_BY_SYM]
+						r0 = mem64[t0 + mc * 8]
 						if r0 ~= 0 then
 							mem64[ccc + CCC_TAIL_CALLEE] = r0
 							r0 = CC_ACT_TAIL
@@ -6892,12 +6895,8 @@ cc_step_x86_ctrl:
 			if r0 <s 0 then
 				goto .cxc_uncon
 			end
-			a0 := r0
-			invoke core.sym_ptr
-			a2 = mem64[r0 + sapphire.SM_NAME]
-			a1 = mem64[r0 + sapphire.SM_MOD]
-			a0 = ccc
-			invoke cc_find_contract_for_sym
+			t0 = mem64[ccc + CCC_BY_SYM]
+			r0 = mem64[t0 + r0 * 8]
 			if r0 == 0 then
 				goto .cxc_uncon
 			end
@@ -7008,7 +7007,16 @@ cc_step_x86_mem:
 				end
 			else
 				match t0
-					when 'p', 'c', 'l', 's', 'a', 'x', 'r', 'd', 'i', 'v' then
+					when 'e' then
+						a0 = mnem
+						addr.near @a1, d_xm_enter
+						invoke sys.streq
+						if r0 ~= 0 then
+							goto .cxm_frame_pointer
+						end
+						r0 = CC_ACT_NEXT
+						goto .cxm_done
+					when 'p', 'c', 'l', 's', 'a', 'x', 'r', 'd', 'i', 'v', 'o' then
 					else
 						r0 = CC_ACT_NEXT
 						goto .cxm_done
@@ -7240,6 +7248,28 @@ cc_step_x86_mem:
 			// 2b. 0-operand special ops: pushf*/popf*, cqo/cdq/cwd, cbw/cwde/cdqe, leave, string ops
 			t0 = mem64[ccc + CCC_NOPS]
 			if t0 == 0 then
+				// Implicit writes must also kill register-held call targets.
+				addr.near @op1, d_implicit_gp
+				.cxm_implicit:
+				a1 = mem64[op1]
+				if a1 ~= 0 then
+					addr.near @a0, d_implicit_gp
+					a1 += a0
+					a0 = mnem
+					invoke sys.streq
+					if r0 == 0 then
+						op1 += 16
+						goto .cxm_implicit
+					end
+					op1 = mem64[op1 + 8]
+					t0 = mem64[ccc + CCC_INS]
+					t0:32 = mem8[t0 + x86_enc.XI_REP]
+					if t0 ~= 0 then
+						op1 |= 1 << 1
+					end
+					cnt = 0
+					goto .cxm_implicit_write
+				end
 				op1 = 0                     // 0 = pushf*, 1 = popf* (callee-saved across sys.streq)
 				a0 = mnem
 				addr.near @a1, d_xm_pushfq
@@ -7353,73 +7383,12 @@ cc_step_x86_mem:
 					goto .cxm_done
 				end
 
-				// cqo / cdq / cwd -> modifies rdx (1 << 2), no flags
-				a0 = mnem
-				addr.near @a1, d_xm_cqo
-				invoke sys.streq
-				if r0 == 0 then
-					a0 = mnem
-					addr.near @a1, d_xm_cdq
-					invoke sys.streq
-				end
-				if r0 == 0 then
-					a0 = mnem
-					addr.near @a1, d_xm_cwd
-					invoke sys.streq
-				end
-				if r0 ~= 0 then
-					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-					t0 |= 1 << 2
-					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
-					t1 = ccc
-					t1 += CCC_CUR + advise.CS_REG_SYM
-					a0 = 0
-					mem64[t1 + 16] = a0
-					a0 = ccc
-					a0 += CCC_CUR
-					a1 = 1 << 2
-					a2 = 0
-					invoke cstate_define
-					r0 = CC_ACT_PROP
-					goto .cxm_done
-				end
-
-				// cbw / cwde / cdqe -> modifies rax (1 << 0), no flags
-				a0 = mnem
-				addr.near @a1, d_xm_cbw
-				invoke sys.streq
-				if r0 == 0 then
-					a0 = mnem
-					addr.near @a1, d_xm_cwde
-					invoke sys.streq
-				end
-				if r0 == 0 then
-					a0 = mnem
-					addr.near @a1, d_xm_cdqe
-					invoke sys.streq
-				end
-				if r0 ~= 0 then
-					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
-					t0 |= 1
-					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
-					t1 = ccc
-					t1 += CCC_CUR + advise.CS_REG_SYM
-					a0 = 0
-					mem64[t1] = a0
-					a0 = ccc
-					a0 += CCC_CUR
-					a1 = 1
-					a2 = 0
-					invoke cstate_define
-					r0 = CC_ACT_PROP
-					goto .cxm_done
-				end
-
-				// leave -> modifies rbp (1 << 5) and dynamically sets rsp = rbp; pop rbp
+				// Both enter and leave replace rbp and change the stack frame.
 				a0 = mnem
 				addr.near @a1, d_xm_leave
 				invoke sys.streq
 				if r0 ~= 0 then
+					.cxm_frame_pointer:
 					t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 					t0 |= 1 << 5
 					mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
@@ -7518,6 +7487,7 @@ cc_step_x86_mem:
 											end
 										end
 										if op1 ~= 0 then
+											.cxm_implicit_write:
 											t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
 											t0 |= op1
 											mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
@@ -7876,6 +7846,15 @@ cc_step_x86_mem:
 			end
 			t0 = 0
 			mem64[stack + frame.tmp] = t0
+			t0 = mem64[ccc + CCC_NOPS]
+			if t0 == 3 then
+				a0 = mnem
+				addr.near @a1, d_xm_mulx
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .cxm_two_writes
+				end
+			end
 			a0 = mnem
 			addr.near @a1, d_xm_xchg
 			invoke sys.streq
@@ -7894,6 +7873,7 @@ cc_step_x86_mem:
 					r0 = CC_ACT_NEXT
 					goto .cxm_done
 				end
+				.cxm_two_writes:
 				op1 = 0
 				t0:32 = mem8[ops + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
@@ -8364,7 +8344,7 @@ cc_step_x86_gen:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, ptr @ abi.s4
 		assert_distinct cnt, t0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_sym: u64, valid_gp: u64), align 16
 			ccc = a0
 			st = mem64[ccc + CCC_ST]
 			mnem = mem64[ccc + CCC_MNEM]
@@ -8858,6 +8838,49 @@ cc_step_x86_gen:
 			a1:32 = mem8[ops + x86_enc.XO_RNUM]
 			invoke advise.x86_reg_bit
 			if r0 == 1 << 4 then
+				// A normal x64 call enters with rsp == 8 (mod 16).
+				t0 = mem64[ccc + CCC_NOPS]
+				if t0 ~= 2 then
+					goto .cxg_dynamic
+				end
+				t0 = smem8[ops + x86_enc.XO_RCLS]
+				if t0 ~= x86_enc.XR_GP64 then
+					goto .cxg_dynamic
+				end
+				t0:32 = mem8[ops + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+				if t0 ~= x86_enc.XOP_IMM then
+					goto .cxg_dynamic
+				end
+				a0 = mnem
+				addr.near @a1, advise.m_and
+				invoke sys.streq
+				if r0 == 0 then
+					goto .cxg_dynamic
+				end
+				t0 = mem64[ccc + CCC_CD]
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_RAW_ENTRY
+				if t0 ~= 0 then
+					goto .cxg_dynamic
+				end
+				a0 = st
+				a1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+				invoke advise.eval_pure_i64
+				if r1 == 0 then
+					goto .cxg_dynamic
+				end
+				t0 = -16
+				if r0 ~= t0 then
+					goto .cxg_dynamic
+				end
+				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+				t1 = 8
+				t1 -= t0
+				t1 &= 15
+				t0 += t1
+				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+				goto .cxg_done
+				.cxg_dynamic:
 				// Allow `mov rsp, r64(!=rsp)/m64` and `lea rsp, [non-rsp]` with `// advise:stack-reset [N]`
 				t0 = mem64[ccc + CCC_NOPS]
 				if t0 == 2 then
@@ -8943,17 +8966,24 @@ cc_step_x86_gen:
 			a2 = 0
 			a0 = ccc
 			a0 += CCC_CUR
+			t0 = mem64[ccc + CCC_CUR + advise.CS_VAL_GP]
+			mem64[stack + frame.valid_gp] = t0
 			invoke cstate_define
 
-			// Update CS_REG_SYM[dst] for lea r,[sym], mov r,sym/0/r2, xor r,r; else clear
+			// Save the old value for mov r64,r64 before clearing the destination.
+			// Other writes invalidate the register, including partial-width writes.
 			t0:32 = mem8[ops + x86_enc.XO_RNUM]
 			t1 = smem8[ops + x86_enc.XO_RCLS]
 			if t1 == x86_enc.XR_GP8H then
 				t0 -= 4
 			end
+			a0 = 0
+			mem64[stack + frame.old_sym] = a0
 			if t0 <u 16 then
 				t1 = ccc
 				t1 += CCC_CUR + advise.CS_REG_SYM
+				a0 = mem64[t1 + t0 * 8]
+				mem64[stack + frame.old_sym] = a0
 				a0 = 0
 				mem64[t1 + t0 * 8] = a0
 			end
@@ -8968,6 +8998,16 @@ cc_step_x86_gen:
 			addr.near @a1, advise.xm_lea
 			invoke sys.streq
 			if r0 ~= 0 then
+				t0 = smem8[ops + x86_enc.XO_RCLS]
+				if t0 ~= x86_enc.XR_GP64 then
+					if t0 ~= x86_enc.XR_GP32 then
+						goto .cxg_done
+					end
+					t0 = mem64[ccc + CCC_X86_GP]
+					if t0 ~= x86_enc.XR_GP32 then
+						goto .cxg_done
+					end
+				end
 				t0:32 = mem8[ptr + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_MEM then
 					t0 = mem64[ptr + x86_enc.XO_BASE_CLS]
@@ -8997,13 +9037,46 @@ cc_step_x86_gen:
 				t0:32 = mem8[ptr + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t0 = smem8[ptr + x86_enc.XO_RCLS]
+					if t0 == x86_enc.XR_GP32 then
+						goto .cxg_copy_gp
+					end
 					if t0 == x86_enc.XR_GP64 then
+						.cxg_copy_gp:
+						// A copy cannot manufacture a missing call argument.
 						t0:32 = mem8[ptr + x86_enc.XO_RNUM]
-						t1 = ccc
-						t1 += CCC_CUR + advise.CS_REG_SYM
-						a0 = mem64[t1 + t0 * 8]
-						t0:32 = mem8[ops + x86_enc.XO_RNUM]
-						mem64[t1 + t0 * 8] = a0
+						addr.near @a0, advise.d_bit32_tbl
+						t0:32 = mem32[a0 + t0 * 4]
+						t1 = mem64[stack + frame.valid_gp]
+						t1 |= 1 << 4
+						t0 &= t1
+						if t0 == 0 then
+							t0:32 = mem8[ops + x86_enc.XO_RNUM]
+							t0:32 = mem32[a0 + t0 * 4]
+							// Exclude this write from propagation's implicit definitions.
+							t1 = mem64[ccc + CCC_PRIOR_MREGS]
+							t1 |= t0
+							mem64[ccc + CCC_PRIOR_MREGS] = t1
+							t0 = ~t0
+							t1 = mem64[ccc + CCC_CUR + advise.CS_VAL_GP]
+							t1 &= t0
+							mem64[ccc + CCC_CUR + advise.CS_VAL_GP] = t1
+						end
+						t0 = smem8[ops + x86_enc.XO_RCLS]
+						if t0 == x86_enc.XR_GP64 then
+							t0:32 = mem8[ptr + x86_enc.XO_RNUM]
+							t1:32 = mem8[ops + x86_enc.XO_RNUM]
+							if t0 == t1 then
+								a0 = mem64[stack + frame.old_sym]
+							else
+								a0 = ccc
+								a0 += CCC_CUR + advise.CS_REG_SYM
+								a0 = mem64[a0 + t0 * 8]
+							end
+							t1 = ccc
+							t1 += CCC_CUR + advise.CS_REG_SYM
+							t0:32 = mem8[ops + x86_enc.XO_RNUM]
+							mem64[t1 + t0 * 8] = a0
+						end
 					end
 				elseif t0 == x86_enc.XOP_IMM then
 					t0 = smem8[ops + x86_enc.XO_RCLS]
@@ -9016,11 +9089,19 @@ cc_step_x86_gen:
 						a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
 						invoke advise.resolve_expr_to_label_sym
 						if r0 >=s 0 then
-							r0 += 2
-							t0:32 = mem8[ops + x86_enc.XO_RNUM]
-							t1 = ccc
-							t1 += CCC_CUR + advise.CS_REG_SYM
-							mem64[t1 + t0 * 8] = r0
+							t0 = smem8[ops + x86_enc.XO_RCLS]
+							if t0 == x86_enc.XR_GP64 then
+								goto .cxg_mov_sym
+							end
+							t0 = mem64[ccc + CCC_X86_GP]
+							if t0 == x86_enc.XR_GP32 then
+								.cxg_mov_sym:
+								r0 += 2
+								t0:32 = mem8[ops + x86_enc.XO_RNUM]
+								t1 = ccc
+								t1 += CCC_CUR + advise.CS_REG_SYM
+								mem64[t1 + t0 * 8] = r0
+							end
 						else
 							a0 = st
 							a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
@@ -9563,7 +9644,7 @@ cc_eval_and_report:
 			invoke print_contract_line
 
 			// Win64 guard-page probe check for own-frame stack allocation >= 4096
-			t0 = mem64[state + sapphire.ST_ABI]
+			t0 = mem64[ccc + CCC_PLATFORM]
 			if t0 == sapphire.ABI_WIN64_X64 then
 				goto .cer_w64_chk
 			end
@@ -9894,6 +9975,9 @@ cc_eval_and_report:
 					when 11 then
 						addr.near @a0, d_s_ct_tail_frame
 						invoke advise.sb_cstr
+					when 13 then
+						addr.near @a0, d_s_ns_msg
+						invoke advise.sb_cstr
 					when 12 then
 						addr.near @a0, d_s_ct_tail_footprint
 						invoke advise.sb_cstr
@@ -10135,7 +10219,7 @@ cc_eval_and_report:
 			end
 
 			// 1. Platform register x18 write / clobber declaration on darwin_a64 & win64_a64
-			t0 = mem64[state + sapphire.ST_ABI]
+			t0 = mem64[ccc + CCC_PLATFORM]
 			if t0 == sapphire.ABI_DARWIN_A64 then
 				goto .cer_x18_chk
 			end
@@ -10246,6 +10330,12 @@ cc_check_redzone:
 			t0 = mem64[ccc + CCC_PROFILE]
 			rz_lim = mem64[t0 + sapphire.AP_RED_ZONE]
 			rz_lim = -rz_lim
+			t0 = mem64[ccc + CCC_PLATFORM]
+			if t0 == sapphire.ABI_WIN64_A64 then
+				rz_lim = 0
+			elseif t0 == sapphire.ABI_WIN64_X64 then
+				rz_lim = 0
+			end
 			st = mem64[ccc + CCC_ST]
 			ops = mem64[ccc + CCC_OPS]
 			t0 = mem64[ccc + CCC_ARCH]
@@ -10397,7 +10487,14 @@ align 4
 // lift_gp_mask_portable(arg0=gp_mask, arg1=flags_bit) -> ret0=cstr (or 0 if non-volatile/non-portable reg present)
 lift_gp_mask_portable:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let target @ abi.arg2
+		target = mem64[state + sapphire.ST_ABI]
+		tail_invoke lift_gp_mask_for
+	end
+
+lift_gp_mask_for:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, target @ abi.arg2, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let mask @ abi.s0, flg @ abi.s1, sb @ abi.s2, tbl @ abi.s3, any @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vol_m: u64, roles: u64, extra_m: u64), align 16
@@ -10405,7 +10502,7 @@ lift_gp_mask_portable:
 			flg = a1
 			any = 0
 
-			t0 = mem64[state + sapphire.ST_ABI]
+			t0 = target
 			if t0 == 0 then
 				t1 = mem64[state + sapphire.ST_ARCH]
 				if t1 == sapphire.ARCH_AARCH64 then
@@ -10605,7 +10702,8 @@ try_build_contract_repair:
 				a1 &= sapphire.CT_FLG_CLOB_FLAGS
 				t1 = mem64[stack + frame.bad_f]
 				a1 |= t1
-				invoke lift_gp_mask_portable
+				a2 = mem64[cd + sapphire.CT_ABI]
+				invoke lift_gp_mask_for
 				if r0 == 0 then
 					goto .tbcr_ret
 				end
@@ -11108,9 +11206,14 @@ check_contracts:
 			mem64[ccc + CCC_STMT_LEN] = t0
 			t0 = mem64[state + sapphire.ST_ARCH]
 			mem64[ccc + CCC_ARCH] = t0
-			a0 = mem64[state + sapphire.ST_ABI]
-			invoke sapphire.abi_profile
-			mem64[ccc + CCC_PROFILE] = r0
+			a0 = 0
+			invoke core.mod_ptr
+			t0 = mem8[r0 + sapphire.MOD_FLAGS]
+			t0 >>= 4
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_ABI]
+			end
+			mem64[ccc + CCC_PLATFORM] = t0
 			t0 = mem64[state + sapphire.ST_CONTRACT_STEPS]
 			if t0 == 0 then
 				movi @t0, 32768
@@ -11159,87 +11262,32 @@ check_contracts:
 			invoke sys.alloc
 			mem64[ccc + CCC_WL] = r0
 
-			// Build open-addressed (mod_idx, name) hash table for O(1) contract lookup
-			a0 = 256
-			t1 = mem64[ccc + CCC_CONTRACT_LEN]
-			t1 <<= 1
-			while a0 <u t1 do
-				a0 <<= 1
-			end
-			t0 = a0
-			t0 -= 1
-			mem64[ccc + CCC_CT_HT_MASK] = t0
+			// Calls and jumps already carry canonical symbol indices. Index the
+			// full declaration set before --only filtering, including aliases.
+			a0 = mem64[state + sapphire.ST_SYM_LEN]
 			a0 <<= 3
 			invoke sys.alloc
-			mem64[ccc + CCC_CT_HT] = r0
-			st = r0                     // ht base
-			sb = mem64[ccc + CCC_CT_HT_MASK]
-			cur_idx = 0
-			.cc_ht_ins:
-			t0 = mem64[ccc + CCC_CONTRACT_LEN]
-			if cur_idx >=s t0 then
-				goto .cc_ht_done
-			end
-			t1 = sapphire.CT_SIZE
-			cd = cur_idx
-			cd *= t1
-			t1 = mem64[ccc + CCC_CONTRACTS]
-			cd += t1
-			// FNV-1a 32-bit hash of (CT_MOD, CT_NAME)
-			movi @a0, 0x811c9dc5
-			movi @t1, 0x01000193
-			t0 = mem64[cd + sapphire.CT_MOD]
-			a0:32 ~= t0:32
-			a0:32 *= t1:32
-			a1 = mem64[cd + sapphire.CT_NAME]
-			t0:32 = mem8[a1]
-			while t0 ~= 0 do
-				a0:32 ~= t0:32
-				a0:32 *= t1:32
-				a1 += 1
-				t0:32 = mem8[a1]
-			end
-			a0 &= sb                // slot = hash & mask
-			.cc_ht_probe:
-			t0 = mem64[st + a0 * 8]
-			if t0 == 0 then
-				t0 = cur_idx
-				t0 += 1
-				mem64[st + a0 * 8] = t0
-				goto .cc_ht_next
-			end
-			// Preserve first-declared match for duplicate (CT_MOD, CT_NAME)
-			t0 -= 1
-			t1 = sapphire.CT_SIZE
-			t0 *= t1
-			t1 = mem64[ccc + CCC_CONTRACTS]
-			t0 += t1
-			t1 = mem64[t0 + sapphire.CT_MOD]
-			a1 = mem64[cd + sapphire.CT_MOD]
-			if t1 == a1 then
-				a1 = mem64[t0 + sapphire.CT_NAME]
-				a2 = mem64[cd + sapphire.CT_NAME]
-				.cc_ht_eq:
-				t0:32 = mem8[a1]
-				t1:32 = mem8[a2]
-				if t0:32 ~= t1:32 then
-					goto .cc_ht_step
+			mem64[ccc + CCC_BY_SYM] = r0
+			sb = r0
+			cd = mem64[ccc + CCC_CONTRACTS]
+			cur_idx = mem64[ccc + CCC_CONTRACT_LEN]
+			while cur_idx ~= 0 do
+				a0 = mem64[cd + sapphire.CT_MOD]
+				a1 = mem64[cd + sapphire.CT_NAME]
+				invoke core.find_ordinary_sym
+				if r0 >=s 0 then
+					a0 := r0
+					invoke core.resolve_alias_sym
+					if r0 >=s 0 then
+						t0 = mem64[sb + r0 * 8]
+						if t0 == 0 then
+							mem64[sb + r0 * 8] = cd
+						end
+					end
 				end
-				if t0:32 == 0 then
-					goto .cc_ht_next
-				end
-				a1 += 1
-				a2 += 1
-				goto .cc_ht_eq
+				cd += sapphire.CT_SIZE
+				cur_idx -= 1
 			end
-			.cc_ht_step:
-			a0 += 1
-			a0 &= sb
-			goto .cc_ht_probe
-			.cc_ht_next:
-			cur_idx += 1
-			goto .cc_ht_ins
-			.cc_ht_done:
 
 			t0 = 0
 			mem64[ccc + CCC_CI] = t0
@@ -11255,6 +11303,9 @@ check_contracts:
 			t1 = mem64[ccc + CCC_CONTRACTS]
 			cd += t1
 			mem64[ccc + CCC_CD] = cd
+			a0 = mem64[cd + sapphire.CT_ABI]
+			invoke sapphire.abi_profile
+			mem64[ccc + CCC_PROFILE] = r0
 
 			// Abstract callback signature contracts have no body to verify
 			t0 = mem64[cd + sapphire.CT_FLAGS]
@@ -11263,7 +11314,7 @@ check_contracts:
 				goto .cc_next
 			end
 
-			// Optional --only <sym[,sym...]> scope filter (ct_ht remains full for sound interprocedural calls)
+			// Optional --only <sym[,sym...]> scope filter
 			t0 = mem64[state + sapphire.ST_ONLY_LEN]
 			if t0 ~= 0 then
 				a0 = mem64[cd + sapphire.CT_MOD]
@@ -11604,7 +11655,7 @@ check_contracts:
 				mem64[ccc + CCC_OPS] = t1
 
 				// Win64 ARM64 4 KiB page-probe / chkstk detector
-				t0 = mem64[state + sapphire.ST_ABI]
+				t0 = mem64[ccc + CCC_PLATFORM]
 				if t0 == sapphire.ABI_WIN64_A64 then
 					t0 = mem64[ccc + CCC_SAW_PROBE]
 					if t0 == 0 then
@@ -11771,7 +11822,7 @@ check_contracts:
 				// Platform register x18 write detector on darwin_a64 / win64_a64 (even if later restored!)
 				t0 = mem64[ccc + CCC_WROTE_X18_ST]
 				if t0 == 0 then
-					t0 = mem64[state + sapphire.ST_ABI]
+					t0 = mem64[ccc + CCC_PLATFORM]
 					if t0 == sapphire.ABI_DARWIN_A64 then
 						goto .cc_chk_x18
 					elseif t0 == sapphire.ABI_WIN64_A64 then
@@ -11816,7 +11867,7 @@ check_contracts:
 				end
 
 				// Win64 x86-64 4 KiB page-probe / chkstk detector
-				t0 = mem64[state + sapphire.ST_ABI]
+				t0 = mem64[ccc + CCC_PLATFORM]
 				if t0 == sapphire.ABI_WIN64_X64 then
 					t0 = mem64[ccc + CCC_SAW_PROBE]
 					if t0 == 0 then
@@ -12454,6 +12505,26 @@ d_xm_andn:        byte "andn",0
 d_xm_bextr:       byte "bextr",0
 d_xm_bzhi:        byte "bzhi",0
 d_xm_mulx:        byte "mulx",0
+d_xm_enter: byte "enter", 0
+align 8
+d_implicit_gp:
+	qword d_xm_cqo - d_implicit_gp, 4, d_xm_cdq - d_implicit_gp, 4, d_xm_cwd - d_implicit_gp, 4
+	qword d_xm_cbw - d_implicit_gp, 1, d_xm_cwde - d_implicit_gp, 1, d_xm_cdqe - d_implicit_gp, 1
+	qword .lahf - d_implicit_gp, 1, .xlat - d_implicit_gp, 1, .xlatb - d_implicit_gp, 1
+	qword .rdpkru - d_implicit_gp, 5, .rdpru - d_implicit_gp, 5
+	qword .insb - d_implicit_gp, 128, .insw - d_implicit_gp, 128, .insd - d_implicit_gp, 128
+	qword .outsb - d_implicit_gp, 64, .outsw - d_implicit_gp, 64, .outsd - d_implicit_gp, 64, 0
+.lahf: byte "lahf", 0
+.xlat: byte "xlat", 0
+.xlatb: byte "xlatb", 0
+.rdpkru: byte "rdpkru", 0
+.rdpru: byte "rdpru", 0
+.insb: byte "insb", 0
+.insw: byte "insw", 0
+.insd: byte "insd", 0
+.outsb: byte "outsb", 0
+.outsw: byte "outsw", 0
+.outsd: byte "outsd", 0
 d_xm_pdep:        byte "pdep",0
 d_xm_pext:        byte "pext",0
 d_xm_rorx:        byte "rorx",0
@@ -12497,7 +12568,7 @@ d_s_rz_can:    byte "allocate stack space (sub rsp/sp or frame locals) before ac
 d_s_rz_evs:    byte "async signals, interrupts, or SEH overwrite memory below the ABI red zone", 0
 d_s_rz_cs:     byte "ABI safety (prevents async stack corruption)", 0
 d_r_w64_noshadow: byte "win64-missing-shadow-space", 0
-d_s_ns_msg:    byte "External/callback call on `win64_x64` without 32 bytes of caller-allocated shadow space (stack depth < 32).", 0
+d_s_ns_msg:    byte "Win64 call requires 32 bytes of caller-allocated shadow space.", 0
 d_s_ns_act:    byte "Win64 external/callback call with < 32 bytes allocated", 0
 d_s_ns_can:    byte "allocate >= 32 bytes of shadow space (e.g. `frame ... align 16` with `invoke` or `sub rsp, 40`)", 0
 d_s_ns_evs:    byte "Win64 ABI permits callees to spill rcx/rdx/r8/r9 into [rsp+8..32] above return address", 0

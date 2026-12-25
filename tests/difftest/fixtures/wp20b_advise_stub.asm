@@ -346,6 +346,7 @@ x86_reg_bit:
 // Shared mnemonic strings referenced by src/advise_contracts.asm
 m_add:      byte "add", 0
 m_adds:     byte "adds", 0
+m_and: byte "and", 0
 m_ands:     byte "ands", 0
 m_b:        byte "b", 0
 m_bl:       byte "bl", 0

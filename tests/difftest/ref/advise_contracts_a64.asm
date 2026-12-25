@@ -320,6 +320,10 @@ maybe_record_cb_field:
 //      cb.stack_net => fn.has_snet && fn.stack_net == cb.stack_net
 //   5. cb.noreturn => fn.noreturn
 contract_satisfies_callback:
+	ldr x2, [x0, sapphire.CT_ABI]
+	ldr x3, [x1, sapphire.CT_ABI]
+	cmp x2, x3
+	b.ne .csc_no
     // 1. Inputs: (fn.in & ~cb.in) == 0
     ldr x2, [x0, sapphire.CT_IN_MASK]
     ldr x3, [x1, sapphire.CT_IN_MASK]

@@ -57,6 +57,12 @@ gpu_lookup_const:
 _ca_wv: byte "wave", 0
 align 4
 
+contract_abi_at:
+	do
+		let result @ abi.ret0
+		result = 0
+		ret
+	end
 parse_contract_decl:
 parse_pin_decl:
 parse_dll_import:

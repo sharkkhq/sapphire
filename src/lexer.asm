@@ -887,10 +887,8 @@ _lex_core:
 				end
 				pos += 1
 			end
+			// Contract masks must agree between check, optimization and Defogger.
 			a0 = mem64[state + sapphire.ST_COLLECT_ADV]
-			if a0 == 0 then
-				goto .loop
-			end
 			// Skip leading spaces/tabs/cr after //
 			t1 = t0
 			addr.near @a3, _lex_ctype
@@ -917,8 +915,16 @@ _lex_core:
 				goto .try_prove_cmt
 			end
 			addr.near @a3, .s_adv_pfx
+			if a0 == 0 then
+				if a4 <s 10 then
+					goto .loop
+				end
+				a4 = 10
+			else
+				a4 = 7
+			end
 			a5 = 0
-			while a5 <s 7 do
+			while a5 <s a4 do
 				a1 = mem8[src + t1]
 				a2 = mem8[a3 + a5]
 				if a1:32 ~= a2:32 then
@@ -926,6 +932,9 @@ _lex_core:
 				end
 				t1 += 1
 				a5 += 1
+			end
+			if a0 == 0 then
+				goto .capture_adv
 			end
 			a5 = 0
 			while t1 <s pos do
@@ -945,23 +954,42 @@ _lex_core:
 			if a5 == 0 then
 				goto .loop
 			end
+			.capture_adv:
 			a0 = src
 			a0 += t0
 			a1 = pos
 			a1 -= t0
 			invoke sys.strndup
 			mem64[stack + frame.sp_t0] = r0
+			// Append-only: grow on power-of-two boundaries, never drop ABI metadata.
 			a1 = mem64[state + sapphire.ST_ADV_IGNORES]
+			a2 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
 			if a1 == 0 then
-				movi @a0, 4096 * sapphire.AI_IGN_SIZE
+				a0 = 64 * sapphire.AI_IGN_SIZE
 				invoke sys.alloc
 				a1 = r0
 				mem64[state + sapphire.ST_ADV_IGNORES] = a1
-			end
-			a2 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
-			a3 = 4096
-			if a2 >=s a3 then
-				goto .loop
+				a2 = 0
+			elseif a2 >=u 64 then
+				t0 = a2
+				t0 -= 1
+				t0 &= a2
+				if t0 == 0 then
+					a0 = 2 * sapphire.AI_IGN_SIZE
+					a0 *= a2
+					invoke sys.alloc
+					a1 = mem64[state + sapphire.ST_ADV_IGNORES]
+					a2 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
+					a3 = sapphire.AI_IGN_SIZE
+					a3 *= a2
+					while a3 ~= 0 do
+						a3 -= 8
+						t0 = mem64[a1 + a3]
+						mem64[r0 + a3] = t0
+					end
+					a1 = r0
+					mem64[state + sapphire.ST_ADV_IGNORES] = a1
+				end
 			end
 			a4 = sapphire.AI_IGN_SIZE
 			a4 *= a2
@@ -977,6 +1005,9 @@ _lex_core:
 			goto .loop
 
 			.try_prove_cmt:
+			if a0 == 0 then
+				goto .loop
+			end
 			t1 = mem64[stack + frame.sp_t0]
 			addr.near @a3, .s_prv_pfx
 			a5 = 0
@@ -2694,7 +2725,7 @@ _lex_core:
 		end
 		ret
 	end
-.s_adv_pfx:    byte "advise:", 0
+.s_adv_pfx:    byte "advise:abi", 0
 .s_prv_pfx:    byte "prove:", 0
 .m_unterm_bc:  byte "unterminated block comment", 0
 .m_semi:       byte "unexpected ';' (use '//' or '/* ... */' for comments)", 0

@@ -24,6 +24,7 @@ ABI_DARWIN_X64 = 6
 ABI_WIN32_X86  = 7
 ABI_SYSV_X86   = 8
 ABI_COUNT = ABI_SYSV_X86
+assert ABI_COUNT < 16 // Image platform in Module.flags
 
 OBJ_ELF = 1
 OBJ_COFF = 2
@@ -818,8 +819,10 @@ struct ContractDecl
 	stack_max: u64
 	stack_net: u64
 	stack_args: u64
+	call_abi: u64
 end
-assert ContractDecl.SIZE == 112
+assert ContractDecl.SIZE == 120
+CT_ABI = ContractDecl.call_abi
 CT_MOD       = ContractDecl.mod_idx
 CT_NAME      = ContractDecl.sym_name
 CT_FILE      = ContractDecl.file
@@ -1248,6 +1251,7 @@ EVF_UNRES     = 4
 
 // ---- Module Struct ----
 // Module.flags packs MODF_UNIT (bit 0), MODF_HAS_VER (bit 1), and SemVer u16s:
+// bits 4..7 = root image platform, bits 8..15 = module contract ABI (0 inherits target),
 // bits 16..31 = ver_major, bits 32..47 = ver_minor, bits 48..63 = ver_patch.
 struct Module
 	path:     u64

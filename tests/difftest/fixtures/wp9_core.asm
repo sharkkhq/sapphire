@@ -3,6 +3,21 @@
 REG_MAX = 64
 s_lim_reg_max: byte "region limit", 0
 
+contract mod_ptr
+	inputs abi.arg0, state
+	outputs abi.ret0
+	stack_max 0
+	stack_net 0
+end
+align 4
+mod_ptr:
+	do
+		let result @ abi.ret0
+		addr.near @result, .module
+		ret
+	end
+.module: fill sapphire.MOD_SIZE, 0
+
 contract expect_eol
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, flags
