@@ -1,4 +1,4 @@
-// kind = opcode - SH_OP_SUBGROUP_ADD: total, inclusive, exclusive for u32 then f32.
+// kind = opcode - SH_OP_SUBGROUP_ADD: total, inclusive, exclusive for add, fadd, umin, umax.
 // pair = (destination << 8) | source. Return zero on overflow, otherwise one
 // width bit per instruction (LSB first, 1 = two dwords) followed by a stop bit.
 contract encode
@@ -16,10 +16,18 @@ encode:
 		// Both output headers start with base, count and capacity in dwords.
 		lo = mem64[words + 8]
 		hi = mem64[words + 16]
+		lo += 18
+		if kind:32 >=u 6 then
+			if kind:32 <u 9 then
+				lo += 1 // complement input; output complement replaces the final move
+			end
+		end
 		if kind:32 == 5 then
-			lo += 20
-		else
-			lo += 18
+			lo += 2
+		elseif kind:32 == 8 then
+			lo += 2
+		elseif kind:32 == 11 then
+			lo += 2
 		end
 		if lo >u hi then
 			widths = 0
@@ -30,6 +38,24 @@ encode:
 		words = mem64[words]
 		hi <<= 2
 		words += hi
+		// ~max(~x) gives unsigned min with the same zero-filled DPP boundaries.
+		// Invert only active inputs; cndmask discards inactive scratch lanes.
+		if kind:32 >=u 6 then
+			if kind:32 <u 9 then
+				lo:32 = temp:32
+				lo:32 <<= 17
+				movi @hi:32, 0x7e006f00
+				lo:32 |= hi:32
+				hi:32 = pair:32
+				hi:32 &= 255
+				lo:32 |= hi:32
+				mem32[words] = lo:32
+				words += 4
+				pair:32 >>= 8
+				pair:32 <<= 8
+				pair:32 |= temp:32
+			end
+		end
 		// s_or_saveexec_b32 s19, -1; v_cndmask_b32 temp, 0, src, s19.
 		// Only scratch is written with EXEC widened, even for in-place scans.
 		movi @lo:32, 0xbe933dc1
@@ -48,7 +74,9 @@ encode:
 		lo:32 <<= 8
 		lo:32 |= temp:32
 		lo:32 <<= 9
-		if kind:32 >=u 3 then
+		if kind:32 >=u 6 then
+			movi @hi:32, 0x280000fa // v_max_u32_dpp
+		elseif kind:32 >=u 3 then
 			movi @hi:32, 0x060000fa // v_add_f32_dpp
 		else
 			movi @hi:32, 0x4a0000fa // v_add_nc_u32_dpp
@@ -75,6 +103,10 @@ encode:
 		mem32[words + 48] = hi:32
 		if kind:32 == 3 then
 			goto .total
+		elseif kind:32 == 6 then
+			goto .total
+		elseif kind:32 == 9 then
+			goto .total
 		end
 		if kind:32 == 0 then
 			.total:
@@ -85,10 +117,21 @@ encode:
 			mem32[words + 56] = lo:32
 			hi:32 |= 0x2000
 			mem32[words + 60] = hi:32
-			if kind:32 == 3 then
-				// v_add_f32_e64 dst, vcc_lo, s19
+			if kind:32 == 6 then
+				// s_max_u32 vcc_lo, vcc_lo, s19; v_not_b32 dst, vcc_lo
+				movi @lo:32, 0x84ea136a
+				mem32[words + 64] = lo:32
+				movi @lo:32, 0x7e006e6a
+				movi @kind:32, 0x12fc
+				goto .write_dst
+			end
+			if kind:32 ~= 0 then
 				pair:32 >>= 8
-				movi @lo:32, 0xd5030000
+				if kind:32 == 3 then
+					movi @lo:32, 0xd5030000 // v_add_f32_e64
+				else
+					movi @lo:32, 0xd5140000 // v_max_u32_e64
+				end
 				lo:32 |= pair:32
 				mem32[words + 64] = lo:32
 				movi @hi:32, 0x0200266a
@@ -101,9 +144,14 @@ encode:
 			movi @lo:32, 0x7e00026a
 			kind:32 = 0x97e
 		else
+			if kind:32 == 8 then
+				goto .shift
+			elseif kind:32 == 11 then
+				goto .shift
+			end
 			if kind:32 == 5 then
-				// Shift the rounded row prefixes before adding the carry. Subtracting
-				// the current input would lose small prefixes and propagate its NaNs.
+				.shift:
+				// Shift before combining the carry: extrema and rounded sums aren't invertible.
 				lo:32 = temp:32
 				lo:32 <<= 17
 				movi @hi:32, 0x7e0002fa
@@ -114,7 +162,7 @@ encode:
 				lo:32 = mem32[words + 12]
 				words += 8
 			end
-			// Restrict EXEC to the upper row, add the carry, then restore EXEC.
+			// Restrict EXEC to the upper row, combine the carry, then restore EXEC.
 			movi @hi:32, 0x877eff13
 			mem32[words + 52] = hi:32
 			movi @hi:32, 0xffff0000
@@ -133,12 +181,23 @@ encode:
 				movi @lo:32, 0x7e000300
 			end
 			lo:32 |= temp:32
-			if kind:32 == 5 then
+			if kind:32 == 7 then
+				movi @lo:32, 0x7e006f00
+				lo:32 |= temp:32
+				movi @kind:32, 0x11fc
+			elseif kind:32 == 8 then
+				movi @lo:32, 0x7e006f00
+				lo:32 |= temp:32
+				movi @kind:32, 0x23fc
+			elseif kind:32 == 11 then
+				movi @kind:32, 0x11fe
+			elseif kind:32 == 5 then
 				movi @kind:32, 0x11fe
 			else
 				kind:32 = 0x8fe
 			end
 		end
+		.write_dst:
 		pair:32 >>= 8
 		pair:32 <<= 17
 		lo:32 |= pair:32

@@ -191,11 +191,23 @@ SH_OP_SUBGROUP_EXCLUSIVE_ADD = 101 // dst = wrapping u32 sum of src0 over active
 SH_OP_SUBGROUP_FADD = 102 // dst = f32 sum of f32(src0) over all active lanes
 SH_OP_SUBGROUP_INCLUSIVE_FADD = 103 // dst = f32 sum over active lanes with lane_id <= own lane
 SH_OP_SUBGROUP_EXCLUSIVE_FADD = 104 // dst = f32 sum over active lanes with lane_id < own lane (0.0 when empty)
-SH_OP_COUNT = 105
+SH_OP_SUBGROUP_UMIN = 105 // dst = unsigned min of src0 over all active lanes
+SH_OP_SUBGROUP_INCLUSIVE_UMIN = 106 // dst = unsigned min over active lanes with lane_id <= own lane
+SH_OP_SUBGROUP_EXCLUSIVE_UMIN = 107 // dst = unsigned min over active lanes with lane_id < own lane (0xFFFFFFFF when empty)
+SH_OP_SUBGROUP_UMAX = 108 // dst = unsigned max of src0 over all active lanes
+SH_OP_SUBGROUP_INCLUSIVE_UMAX = 109 // dst = unsigned max over active lanes with lane_id <= own lane
+SH_OP_SUBGROUP_EXCLUSIVE_UMAX = 110 // dst = unsigned max over active lanes with lane_id < own lane (0 when empty)
+SH_OP_COUNT = 111
 assert SH_OP_SUBGROUP_FADD == SH_OP_SUBGROUP_ADD + 3
 assert SH_OP_SUBGROUP_INCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 4
 assert SH_OP_SUBGROUP_EXCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 5
-assert SH_OP_COUNT == SH_OP_SUBGROUP_EXCLUSIVE_FADD + 1
+assert SH_OP_SUBGROUP_UMIN == SH_OP_SUBGROUP_ADD + 6
+assert SH_OP_SUBGROUP_INCLUSIVE_UMIN == SH_OP_SUBGROUP_ADD + 7
+assert SH_OP_SUBGROUP_EXCLUSIVE_UMIN == SH_OP_SUBGROUP_ADD + 8
+assert SH_OP_SUBGROUP_UMAX == SH_OP_SUBGROUP_ADD + 9
+assert SH_OP_SUBGROUP_INCLUSIVE_UMAX == SH_OP_SUBGROUP_ADD + 10
+assert SH_OP_SUBGROUP_EXCLUSIVE_UMAX == SH_OP_SUBGROUP_ADD + 11
+assert SH_OP_COUNT == SH_OP_SUBGROUP_EXCLUSIVE_UMAX + 1
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -572,6 +584,60 @@ else
 
 		// hydro: function subgroup_exclusive_fadd(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
 		contract subgroup_exclusive_fadd
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_umin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_umin
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_inclusive_umin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_inclusive_umin
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_exclusive_umin(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_exclusive_umin
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_umax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_umax
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_inclusive_umax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_inclusive_umax
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_exclusive_umax(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_exclusive_umax
 			inputs abi.arg0, abi.arg1, abi.arg2
 			outputs abi.ret0
 			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -957,7 +1023,7 @@ else
 					ret
 				end
 				if op_v:32 >=u SH_OP_SUBGROUP_BALLOT then
-					if op_v:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_FADD then
+					if op_v:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_UMAX then
 						if ir == 0 then
 							res = 0
 							ret
@@ -1143,6 +1209,72 @@ else
 				src0_v:32 = dst_v:32
 				dst_v:32 = opcode:32
 				opcode:32 = SH_OP_SUBGROUP_EXCLUSIVE_FADD
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_umin:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_UMIN
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_inclusive_umin:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_INCLUSIVE_UMIN
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_exclusive_umin:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_EXCLUSIVE_UMIN
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_umax:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_UMAX
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_inclusive_umax:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_INCLUSIVE_UMAX
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_exclusive_umax:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_EXCLUSIVE_UMAX
 				src1_v:32 = 0
 				imm_v:32 = 0
 				tail_invoke emit_op
@@ -1569,7 +1701,7 @@ else
 					while remaining ~= 0 do
 						nb:32 = mem8[tmp + ShaderIrOp.op]
 						if nb:32 >=u SH_OP_SUBGROUP_BALLOT then
-							if nb:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_FADD then
+							if nb:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_UMAX then
 								res = 0
 								ret
 							end
@@ -1871,7 +2003,7 @@ else
 				ret
 			end
 			if op_v:32 >=u SH_OP_SUBGROUP_BALLOT then
-				if op_v:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_FADD then
+				if op_v:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_UMAX then
 					cur:32 = mem16[ir2 + ShaderIr2.stage]
 					if cur:32 ~= SH_STAGE_COMPUTE then
 						res = 0
@@ -2344,7 +2476,7 @@ else
 					addr_stack @a1, frame.tmp_op
 					val:32 = mem8[tmp + ShaderIrOp.op]
 					if val:32 >=u SH_OP_SUBGROUP_BALLOT then
-						if val:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_FADD then
+						if val:32 <=u SH_OP_SUBGROUP_EXCLUSIVE_UMAX then
 							res:32 = mem8[tmp + ShaderIrOp.dst]
 							if res:32 >=u VREG_MAX then
 								res = 0
