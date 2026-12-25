@@ -6,6 +6,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KY="${SAPPHIRE:-$ROOT/sapphire}"
 HYDRO="${HYDRO:-$ROOT/hydro}"
 JSON_OUT="${1:-/tmp/opencode/bifrost_bench.json}"
+export BIFROST_VRS="${BIFROST_VRS:-1x1}"
+case "$BIFROST_VRS" in
+	1x1) rate=0 ;;
+	2x1|1x2|2x2) rate="bt.GfxFlags.VRS_${BIFROST_VRS^^}" ;;
+	*) echo 'BIFROST_VRS must be 1x1, 2x1, 1x2 or 2x2' >&2; exit 2 ;;
+esac
 mkdir -p "$(dirname "$JSON_OUT")"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/bench_bifrost.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -28,6 +34,7 @@ export struct BenchShaders
 	std_fs:   bt.Program
 	bas_vs:   bt.Program
 	bas_fs:   bt.Program
+	gfx_flags: u32
 end
 
 export struct BenchResults
@@ -309,6 +316,7 @@ function bench_scene_and_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u
 	local gdesc: bt.GfxDesc = {
 		vs          = sh.std_vs,
 		fs          = sh.std_fs,
+		flags       = sh.gfx_flags,
 		color_count = 1,
 		depth_fmt   = bt.FMT_D32F,
 		cull        = bt.CULL_BACK,
@@ -612,6 +620,7 @@ function bench_igpu_gfx(dev: *bt.Device, sh: *const BenchShaders, arena: *u8, ou
 	local gdesc: bt.GfxDesc = {
 		vs          = sh.std_vs,
 		fs          = sh.std_fs,
+		flags       = sh.gfx_flags,
 		color_count = 1,
 		depth_fmt   = bt.FMT_D32F,
 		cull        = bt.CULL_BACK,
@@ -808,7 +817,8 @@ function bench_igpu(sh: *const BenchShaders, arena: *u8, out: *BenchResults): i3
 	}
 	if bfa.open(&dev2, &dd2) ~= bt.OK then return 42 end
 	local cap2: bt.Caps
-	bf.caps(&dev2, &cap2)
+	if bf.caps(&dev2, &cap2) ~= bt.OK then bf.close(&dev2); return 42 end
+	if sh.gfx_flags ~= 0 and (cap2.flags & bt.CAP_VRS) == 0 then bf.close(&dev2); return 72 end
 	out.igpu_clock_hz = cap2.clock_hz
 	out.igpu_vram_mb  = cap2.vram_bytes >> 20
 
@@ -925,7 +935,8 @@ export function run_e2e_bench(sh: *const BenchShaders, arena: *u8, out: *BenchRe
 	}
 	if bfa.open(&dev, &dd) ~= bt.OK then out.err_code = 1; return 1 end
 	local cap: bt.Caps
-	bf.caps(&dev, &cap)
+	if bf.caps(&dev, &cap) ~= bt.OK then bf.close(&dev); return 1 end
+	if sh.gfx_flags ~= 0 and (cap.flags & bt.CAP_VRS) == 0 then bf.close(&dev); return 72 end
 	out.dgpu_clock_hz = cap.clock_hz
 	out.dgpu_vram_mb  = cap.vram_bytes >> 20
 
@@ -1112,6 +1123,8 @@ _start:
 			mem32[stack + frame.bsh + bc.BenchShaders.xor_ir + bt.Program.local_z] = t0:32
 			mem32[stack + frame.bsh + bc.BenchShaders.xor_ir + bt.Program.num_bufs] = t0:32
 
+			t0 = $rate
+			mem32[stack + frame.bsh + bc.BenchShaders.gfx_flags] = t0:32
 			// std_vs & std_fs (24 VGPRs!)
 			addr.near @t0, k_std_vs
 			mem64[stack + frame.bsh + bc.BenchShaders.std_vs + bt.Program.code_ptr] = t0
@@ -1412,7 +1425,11 @@ EOF
 chmod +x "$TMP/bf_bench"
 
 T_BEFORE="$(date '+%Y-%m-%d %H:%M:%S')"
-"$TMP/bf_bench" > "$TMP/raw.txt"
+"$TMP/bf_bench" > "$TMP/raw.txt" || {
+	rc=$?
+	if [ "$rc" = 72 ]; then echo "PBR rate $BIFROST_VRS requires CAP_VRS on each measured device" >&2; fi
+	exit "$rc"
+}
 
 KM=""
 if command -v journalctl >/dev/null 2>&1; then
@@ -1527,6 +1544,7 @@ if has_igpu:
 report = {
     "meta": {
         "git_sha": os.environ.get("GIT_SHA", "unknown"),
+        "pbr_shading_rate": os.environ["BIFROST_VRS"],
         "kernel_clean": os.environ.get("KERNEL_CLEAN", "1") == "1",
         "dgpu": {"vram_mb": kv.get("dgpu_vram_mb", 0), "clock_hz": dclk, "hw_exec_state": kv.get("dgpu_hw_exec", 0)},
         "igpu": {"vram_mb": kv.get("igpu_vram_mb", 0), "clock_hz": iclk, "hw_exec_state": kv.get("igpu_hw_exec", 0)},

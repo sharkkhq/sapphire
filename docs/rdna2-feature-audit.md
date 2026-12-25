@@ -44,7 +44,7 @@ The middle column is the baseline on **both** devices. The last column describes
 | Geometry | Geometry shaders, tessellation up to 32 control points, transform feedback, task/mesh stages (256 mesh output vertices and 256 primitives) | Legacy Wave32 VS/PS plus compute. No hull/domain, geometry, stream output, NGG mesh/task pipeline or matching stage ABI. Mesh support in RADV does not imply a separate mesh unit. |
 | Ray tracing | RDNA 2 ray intersection acceleration; RADV acceleration structures, ray queries and ray pipelines | No BVH build/update or traversal contract, intersection lowering, ray stages or shader binding tables. CPU ray/box picking is unrelated. Start with inline queries before a full pipeline. |
 | Rasterization | 16 viewports, 8 multiview views, non-solid fill, wide lines, depth clamp, clip/cull distances, conservative rasterization | Triangles, strips, lines, points, culling, winding, scissor and one viewport. Missing those extended states, viewport arrays, layered/multiview output and conservative mode. |
-| Variable rate shading | Pipeline, primitive and attachment rates; maximum fragment 2x2, attachment texel 8x8 | [VRS control is zeroed](../std/gpu/amd/gfx.asm#L784). No rate, combiner, rate image or per-primitive output. Start with a fixed pipeline rate; respect the per-device restrictions above. |
+| Variable rate shading | Pipeline, primitive and attachment rates; maximum fragment 2x2, attachment texel 8x8 | [Fixed pipeline rates](../std/gpu/amd/gfx.asm) at 1x1, 2x1, 1x2 and 2x2 on GFX10.3 (`CAP_VRS`). No rate image, per-primitive output or configurable combiners. |
 | Multisampling | Color/depth sample counts 1/2/4/8, sample shading and programmable sample locations | Single-sample attachments. No multisample layout, coverage masks, sample-frequency shading, alpha-to-coverage or native resolves. FXAA and a four-tap shader are not MSAA. Check formats individually. |
 | Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots in both `GfxDesc` and `Pass`, one blend preset (opaque, alpha, premultiplied or additive). Missing slots 4-7, per-target write masks/equations, separate factors, dual source and logic ops. Raising `max_mrts` alone would break the contract. |
 | Depth/stencil | D16, D32F, combined depth/stencil, depth bounds | D32F, comparison, write control and bias. Missing stencil planes, front/back stencil ops/masks, depth bounds, additional formats and depth mip chains. |
@@ -65,7 +65,7 @@ The middle column is the baseline on **both** devices. The last column describes
 1. **Extend validated image usage.** The 2D and attachment guards are in place. The audited color formats are implemented. Add stencil planes and operations next.
 2. **Unlock compute and rendering together.** Add typed storage images, mip/layer views and subgroup operations. These enable GPU mip generation, depth pyramids, compaction and image processing without introducing new shader stages. Check format-specific usage, barriers and readback before advertising each path.
 3. **Measure bandwidth and overlap separately on each GPU.** Compare local versus mapped allocations, then prototype SDMA with explicit dependencies against existing PM4 copies. Measure end-to-end latency and overlap, not just submission time. On shared memory a copy may be avoidable. Evaluate DCC/HTILE only with metadata-aware clears, copies, sampling and export tests.
-4. **Choose larger features by workload.** Fixed-rate VRS, visibility queries and MSAA are independent raster projects. Mesh/NGG, ray tracing and media each require a new execution contract; do not bundle them into a single capability flag.
+4. **Choose larger features by workload.** Attachment VRS, visibility queries and MSAA are independent raster projects. Mesh/NGG, ray tracing and media each require a new execution contract; do not bundle them into a single capability flag.
 
 For the volume-descriptor mismatch, **Sapphire** can reject a constant unsupported dimension with a backend-specific precondition, but dynamic descriptors still need a runtime guard. **VAPOR** can vary depth 0/1/2, mip count and backend, checking rejection or distinct slice readbacks and allocation size. **Defogger** can compare requested extent with the emitted image descriptor and mapped range; bytes alone cannot recover a discarded source dimension. Apply the same three checks to new usages. Keep [PM4 verification](../std/gpu/amd/pm4_verify.asm) in step with new packets; SDMA and VCN need their own validators.
 
@@ -196,6 +196,25 @@ Whole-dispatch GPU timestamps in microseconds, median / p95 (six rounds, rotatin
 | | Exclusive max | 18.92 / 19.56 | 11.80 / 12.40 | 53.36 / 53.88 | 24.60 / 25.16 |
 
 A second run used four and eight dependent operations, adding the original lane-dependent value between steps instead of `1.0` (which can round away). The shuffle scan selected the unmodified value after the exchange rather than clamping the source lane first. With eight steps, median shuffle versus native times for total / inclusive / exclusive were 31.76 / 39.72–39.76 / 43.44 versus 25.96 / 26.04 / 27.36–27.40 us on the 6700 XT and 60.80 / 94.20 / 109.04 versus 45.84–45.88 / 45.84 / 51.44–51.48 us on the 610M. Ranges span min and max. Both runs together measured 147,456 dispatches; every native paired median was lower.
+
+### Fixed-rate shading on GFX10.3
+
+Both render nodes reported legacy GFX 10.0, but DRM `ip_discovery_version` identified 10.3.2 and 10.3.6. The driver prefers discovery, falling back to the legacy version when absent. It programs `DB_VRS_OVERRIDE_CNTL` (`0x28064`) on pipeline binds, not fast draws. Only GFX10.3 advertises this path. Primitive and attachment rates remain open.
+
+Sapphire assertions pin the two rate bits to their PM4 flags. They cannot prove dynamic state transitions. `tests/test_amd_pm4_safety.sh` walks emitted packets, including a coarse-to-fine rebind without `CLEAR_STATE`; a Defogger trace can check the same register for `0x11`, `0x41`, `0x51` and `0`. `tests/test_vapor_bifrost_amd.sh` verified all 65,536 pixels of an interpolated gradient per rate on each device, switching rates inside a pass for both direct and indirect draws. Coarse blocks must agree exactly, allowing either neighbor at half-integer centers. No GPU faults were detected.
+
+Run `BIFROST_VRS=2x2 bash tests/bench_bifrost.sh /tmp/bifrost-2x2.json` (default `1x1`). The 1,000-draw lit PBR benchmark measured 24 paired rounds using all permutations of the four rates in shuffled order. Values are median / nearest-rank p95 of **run means**, milliseconds per frame, not per-frame percentiles. Each run timed 50/60/60 frames on the 6700 XT and 20/30/30 on the 610M across the three workloads (24,000 frames total). Raw command size was 57,920 bytes at every rate.
+
+| GPU | Workload | 1x1 | 2x1 | 1x2 | 2x2 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 6700 XT | 720p sync | 0.4095 / 0.493 | 0.393 / 0.425 | 0.402 / 0.479 | 0.4065 / 0.512 |
+| 6700 XT | 720p mailbox | 0.410 / 0.424 | 0.416 / 0.423 | 0.4115 / 0.422 | 0.4175 / 0.428 |
+| 6700 XT | 1080p offscreen | 0.326 / 0.368 | 0.314 / 0.317 | 0.3145 / 0.357 | 0.310 / 0.352 |
+| 610M | 720p sync | 0.716 / 0.778 | 0.5765 / 0.599 | 0.583 / 0.633 | 0.5045 / 0.528 |
+| 610M | 720p mailbox | 0.536 / 0.541 | 0.400 / 0.402 | 0.402 / 0.405 | 0.314 / 0.315 |
+| 610M | 1080p offscreen | 1.004 / 1.007 | 0.769 / 0.774 | 0.770 / 0.775 | 0.603 / 0.604 |
+
+At 1080p with three frames in flight, 2x2 beat 1x1 in 22/24 rounds on the 6700 XT and 24/24 on the 610M. A separate 20-round series measured 0.329 vs 0.312 ms and 1.004 vs 0.603 ms respectively. At 720p mailbox on the 6700 XT, 2x2 won only 5/24 rounds. Coarser shading trades detail for fewer fragment invocations; it does not reduce draw count or guarantee faster frames.
 
 ## Reproducing the evidence
 
