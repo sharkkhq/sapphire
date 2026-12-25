@@ -1755,7 +1755,7 @@ end
 
 end
 
-region core, align=16
+region core, exec, align=16
 if_abi linux
 	emit_once br.core
 	emit_once vm.text

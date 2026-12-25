@@ -1058,7 +1058,7 @@ end
 
 // Separate optional region `ipc` for socket, SCM_RIGHTS, poll, memfd, and clock syscalls.
 // Keeping `ipc` separate preserves zero-byte overhead for callers emitting only `linux.text`.
-region ipc
+region ipc, exec
 if_arch aarch64
 	socket:
 		mov x8, sys.SYS_SOCKET
@@ -1176,7 +1176,7 @@ end
 end
 
 // Separate optional region `net` for TCP/UDP, epoll, and getrandom syscalls.
-region net
+region net, exec
 if_arch aarch64
 	bind:
 		mov x8, sys.SYS_BIND

@@ -3622,7 +3622,7 @@ end
 end
 
 // Composable region emitting Metal driver text (shared vm.text is emitted once by the umbrella/consumer)
-region core, align=16
+region core, exec, align=16
 if_abi darwin
 	emit_once vm.text
 	emit_once msl.text

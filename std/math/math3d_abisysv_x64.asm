@@ -2420,7 +2420,7 @@ else
 		stack_net 0
 	end
 
-	region text_ext, align=16
+	region text_ext, exec, align=16
 
 	_f32_add:
 		do

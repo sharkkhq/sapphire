@@ -232,7 +232,7 @@ const assert(sizeof(TexDecodeMipReq) == 56)
 // region decode — validation, layout, header parsing & mip decoding
 // =========================================================================
 
-region decode
+region decode, exec
 
     function _ptr_const_add(p: *const u8, off: u64): *const u8
         return ((p as u64) + off) as *const u8
@@ -836,7 +836,7 @@ end
 // region encode — TEX1 container encoder (pulls shared decode helpers on demand)
 // =========================================================================
 
-region encode
+region encode, exec
 
 	asm [=[	emit_once decode]=]
 

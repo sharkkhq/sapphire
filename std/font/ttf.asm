@@ -2563,7 +2563,7 @@ end
 // Requires `emit ttf.text` for `cmap_lookup`, `_ttf_be16`, `_ttf_be16s`, `_ttf_be32`, `_ttf_sdiv64`.
 // ============================================================================
 
-region text_metrics, align=16
+region text_metrics, exec, align=16
 
 // _ttf_scale_fu(arg0=val_fu:i64, arg1=pixel_height:u64, arg2=upem:u64) -> ret0=scaled_px:i64
 // Rounds half away from zero: sign(v) * ((|v| * pixel_height + upem / 2) / upem)

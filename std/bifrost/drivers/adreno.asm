@@ -3691,7 +3691,7 @@ end
 
 end
 
-region core, align=16
+region core, exec, align=16
 if_abi aapcs64
 	emit_once linux.text
 	emit_once br.core

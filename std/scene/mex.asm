@@ -854,7 +854,7 @@ contract mex_validate_mexb
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-region decode
+region decode, exec
 // @hydro-local mex_f32_to_bits x f32 mex.hydro 460 3 2 0 4 7
 // @hydro-local mex_f32_to_bits v f32 mex.hydro 461 0 0 0 4 2
 // @hydro-local mex_f32_to_bits p const*u32 mex.hydro 462 2 3 0 8 6
@@ -7195,7 +7195,7 @@ else
 		stack_net 0
 	end
 end
-region encode
+region encode, exec
 	emit_once decode
 // @hydro-local mex_lattice_encode_vpos gx i32 mex.hydro 1502 2 0 0 4 7
 // @hydro-local mex_lattice_encode_vpos gy i32 mex.hydro 1502 2 1 0 4 7
@@ -11075,6 +11075,6 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=5b3a127ee789c7424268bafe70c9ffbad9437cbf3587f31ee547329a9586d7bf
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=hydro path=std/scene/mex.hydro ver=1.0.0 blake3=be7da90fa0207374cae1dca4ddafb3aacf87465f206a139c4823a4e9c78be109
+// @hydro-input kind=hydro path=std/scene/mex.hydro ver=1.0.0 blake3=c9471fe9935d1f28ef5bddfebd95058ad13e790216e117658eb4123d5d8fafdf
 // @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=cff21f23b67a9f1f63496f8c1f3be3ffad29ab7a481b7b463e25b92b47aae06c
 // @hydro-provenance-end

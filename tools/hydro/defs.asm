@@ -393,6 +393,14 @@ NFLG_INLINE         = 2097152 // explicit `inline function` modifier
 NFLG_NOINLINE       = 4194304 // explicit `noinline function` modifier (never inlined)
 NFLG_PAREN          = 8388608 // expression root was explicitly parenthesized
 
+// ---- Region Attribute Flags (stored in NK_REGION_DECL.op) ----
+REG_ATTR_ALLOC      = 1
+REG_ATTR_WRITE      = 2
+REG_ATTR_EXEC       = 4
+REG_ATTR_NOBITS     = 8
+REG_ATTR_ALLOW_SIMD = 16
+REG_ATTR_RELRO      = 32
+
 // ---- AST Node Kinds ----
 NK_NONE         = 0
 NK_MODULE       = 1     // a = first top-level decl (linked via .next)

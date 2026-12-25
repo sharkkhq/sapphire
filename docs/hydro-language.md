@@ -524,6 +524,17 @@ region text
     // Hydro functions emitted here in deterministic source order
 end
 
+region decode, exec, align=16
+    // Split code region: attributes are preserved in generated .asm for link plans
+end
+```
+
+Regions accept optional comma-separated Sapphire attributes (`exec`, `alloc`,
+`write`, `nobits`, `relro`, `allow_simd`, `align=N` with power-of-two `N`, and
+`requires=feat1+feat2`), which Hydro validates and preserves verbatim in the
+generated `region` header.
+
+```lua
 const if target.arch == .x86 then
     // x86-specific declarations or helpers
 elseif target.arch == .aarch64 then

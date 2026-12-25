@@ -521,7 +521,7 @@ end
 
 if_arch x86_64
 
-	region text_avx2, align=16, requires=avx2, allow_simd
+	region text_avx2, exec, align=16, requires=avx2, allow_simd
 
 	encode_avx2:
 		do
@@ -1187,7 +1187,7 @@ elseif_arch aarch64
 	// Uses ONLY caller-saved v0..v3 (never touches callee-saved v8..v15).
 	// ============================================================================
 
-	region text_asimd, align=16, requires=asimd, allow_simd
+	region text_asimd, exec, align=16, requires=asimd, allow_simd
 
 	encode_asimd:
 		do
@@ -1917,7 +1917,7 @@ if_arch x86_64
 			end
 		end
 
-		region text_dispatch, align=16
+		region text_dispatch, exec, align=16
 
 		align 8
 		_encode_dispatch_tbl:

@@ -261,7 +261,7 @@ alias poll_fence    = poll
 //   region gfx     : 3D render pass & multi-queue submission
 // ============================================================================
 
-region core, align=16
+region core, exec, align=16
 
 _default_render_path:
 	byte "/dev/dri/renderD128", 0
@@ -897,7 +897,7 @@ cmd_end:
 
 end
 
-region compute, align=16
+region compute, exec, align=16
 
 pipeline_create:
 	do
@@ -1562,7 +1562,7 @@ end
 region text, align=16
 end
 
-region gfx, align=16
+region gfx, exec, align=16
 
 cmd_begin_pass:
 	do

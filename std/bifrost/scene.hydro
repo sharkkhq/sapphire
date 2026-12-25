@@ -576,7 +576,7 @@ union FloatBits
 	u: u32
 end
 
-region math
+region math, exec
 
 // ============================================================================
 // Portable IEEE-754 f32 Math Helpers (6-ABI Freestanding, Zero External SIMD)
@@ -1423,7 +1423,7 @@ end
 
 end
 
-region geometry
+region geometry, exec
 
 function _reserve_geometry(r: *Renderer, bytes: u64): (u64, u64)
 	local off = r.geo_cursor
@@ -1470,7 +1470,7 @@ end
 
 end
 
-region scene
+region scene, exec
 	asm [=[	emit_once geometry]=]
 
 function hash_mix(h: u64, v: u64): u64
@@ -4283,7 +4283,7 @@ end
 
 end
 
-region tex2d
+region tex2d, exec
 
 export function aniso_to_filter_bits(anisotropy: u32): u32
 	if anisotropy >= 16 then

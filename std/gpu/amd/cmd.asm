@@ -104,7 +104,7 @@ if_abi linux
 	//   region compute : compute pipeline, dispatch, barrier, write32/64, timestamp, marker32
 	// ============================================================================
 
-	region core, align=16
+	region core, exec, align=16
 
 	// begin(arg0=GpuCmdBuf* cb, arg1=GpuBuffer* ib_buf) -> ret0=GPU_OK/-err
 	begin:
@@ -210,7 +210,7 @@ if_abi linux
 
 	end
 
-	region compute, align=16
+	region compute, exec, align=16
 
 	// pipeline_init(arg0=GpuPipeline* out, arg1=GpuShaderDesc* desc, arg2=GpuBuffer* code_buf) -> ret0=GPU_OK/-err
 	pipeline_init:

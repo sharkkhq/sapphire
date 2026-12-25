@@ -3746,7 +3746,7 @@ writer_kv_str:
 
 end
 
-region text_simd_impl, align=16
+region text_simd_impl, exec, align=16
 
 // _tw_copy_vec16(dst, src, len): 16B vector copy + scalar tail
 align 4
@@ -4394,7 +4394,7 @@ if_arch aarch64
 		stack_max 288
 		stack_net 0
 	end
-	region text_simd, requires=asimd, align=16
+	region text_simd, exec, requires=asimd, align=16
 		emit text_simd_impl
 	end
 elseif_arch x86_64
@@ -4444,7 +4444,7 @@ elseif_arch x86_64
 		stack_max 288
 		stack_net 0
 	end
-	region text_simd, requires=sse2, align=16
+	region text_simd, exec, requires=sse2, align=16
 		emit text_simd_impl
 	end
 
@@ -4527,7 +4527,7 @@ elseif_arch x86_64
 		end
 	end
 
-	region text_avx2, requires=avx2, align=16
+	region text_avx2, exec, requires=avx2, align=16
 
 
 	align 32

@@ -521,20 +521,20 @@ alias mex_load_skin_weights         = pack.mex_load_skin_weights
 
 // ---- Pay-Only-For-What-You-Emit Composable Fine-Grained Regions ----
 
-region math, align=16
+region math, exec, align=16
 	emit_once sc.math
 end
 
-region tex2d, align=16
+region tex2d, exec, align=16
 	emit_once sc.tex2d
 end
 
-region tex, align=16
+region tex, exec, align=16
 	emit_once sc.tex2d
 	emit_once ast.tex
 end
 
-region geo, align=16
+region geo, exec, align=16
 	emit_once sc.math
 	emit_once ast.geo
 end
@@ -552,26 +552,26 @@ region gltf, align=16
 	emit_once ast.gltf
 end
 
-region core, align=16
+region core, exec, align=16
 	emit_once sc.math
 	emit_once sc.tex2d
 	emit_once sc.scene
 end
 
-region ui2d, align=16
+region ui2d, exec, align=16
 	emit_once ui.text
 end
 
-region post, align=16
+region post, exec, align=16
 	emit_once post.text
 end
 
-region anim, align=16
+region anim, exec, align=16
 	emit_once sc.math
 	emit_once anim.text
 end
 
-region debug, align=16
+region debug, exec, align=16
 	emit_once dbg.text
 end
 
@@ -607,7 +607,7 @@ region pack_tex_deps, align=16
 	emit_once tcodec.decode
 end
 
-region pack_mex_deps, align=16
+region pack_mex_deps, exec, align=16
 	emit_once mex.decode
 	emit_once mmat.text
 	emit_once mflt.decode
@@ -629,16 +629,16 @@ region pack_encode_deps, align=16
 	emit_once mflt.encode
 end
 
-region pack_tex, align=16
+region pack_tex, exec, align=16
 	emit_once ptex.text
 end
 
-region pack_scene, align=16
+region pack_scene, exec, align=16
 	emit_once ptex.text
 	emit_once pack.text
 end
 
-region pack, align=16
+region pack, exec, align=16
 	emit_once pack_tex
 	emit_once pack_scene
 end

@@ -167,7 +167,7 @@ union FloatBits
 	u: u32
 end
 
-region geo
+region geo, exec
 	asm [=[	emit_once three.geometry]=]
 
 // ============================================================================
@@ -589,7 +589,7 @@ end
 
 end
 
-region gltf
+region gltf, exec
 
 // ============================================================================
 // Internal Bit-Cast, Little-Endian & Clamp Helpers (OBJ / GLB)
@@ -1701,7 +1701,7 @@ end
 
 end
 
-region tex
+region tex, exec
 
 // ============================================================================
 // 4. Procedural Texture & Mipmap Helpers (Layer-1 Pure Memory, Standalone)

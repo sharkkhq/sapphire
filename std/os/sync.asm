@@ -253,7 +253,7 @@ elseif_abi win64
 		emit impl.text
 	end
 
-	region futex_text, align=16
+	region futex_text, exec, align=16
 		emit impl.futex_text
 	end
 

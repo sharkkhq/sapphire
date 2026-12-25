@@ -276,7 +276,7 @@ open:
 end
 
 // Composable Layer 2 regions
-region core, align=16
+region core, exec, align=16
 	emit_once bf.core
 	emit_once xport.text
 	emit_once amd_drv.core

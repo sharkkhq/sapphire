@@ -260,7 +260,7 @@ const assert(sizeof(SpkBuilder) == 136)
 
 // ---- Internal Helpers ----
 
-region decode
+region decode, exec
 
 export function spk_corphish_qlog_for_chunk(chunk_bytes: u32): u32
     if chunk_bytes <= 32768 then
@@ -1258,7 +1258,7 @@ end
 
 // ---- Deterministic SPK1 Builder ----
 
-region encode
+region encode, exec
 	asm [=[	emit_once decode]=]
 
 export function spk_corphish_enc_scratch(tier: u32, chunk_bytes: u32): usize

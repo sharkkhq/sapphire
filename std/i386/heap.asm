@@ -224,7 +224,7 @@ end
 // ----------------------------------------------------------------------------
 // Code Region: stable
 // ----------------------------------------------------------------------------
-region stable, align=16
+region stable, exec, align=16
 
 // _less(ep_a, ep_b, order, idx_a, idx_b) -> eax
 // Ordering: (key: u64, order: u64, id: u32), all unsigned.

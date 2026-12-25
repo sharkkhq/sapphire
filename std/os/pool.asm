@@ -573,7 +573,7 @@ contract pool_task_cb
 	end
 
 	// Composable region emitting atomic + thread + sync + pool (including Win64 futex_text)
-	region all_text, align=16
+	region all_text, exec, align=16
 		emit_once atom.text
 		emit_once thr.text
 		emit_once sync.text

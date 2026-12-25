@@ -1133,7 +1133,7 @@ contract iat_InitializeSRWLock
 																							// ============================================================================
 																							// Optional Address-Wait / Futex Region (api-ms-win-core-synch-l1-2-0.dll)
 																							// ============================================================================
-																							region futex_text, align=16
+																							region futex_text, exec, align=16
 
 																							if_arch aarch64
 

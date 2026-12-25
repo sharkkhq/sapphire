@@ -3477,6 +3477,6 @@ check_invariants:
 
 end
 
-region core, align=16
+region core, exec, align=16
 	emit_once text
 end

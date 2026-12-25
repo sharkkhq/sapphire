@@ -1997,7 +1997,7 @@ end
 // ============================================================================
 
 if_arch aarch64
-	region text_simd, requires=asimd, align=16
+	region text_simd, exec, requires=asimd, align=16
 
 	align 4
 	find_byte:
@@ -3200,7 +3200,7 @@ end
 // ============================================================================
 
 if_arch x86_64
-	region text_simd, requires=sse2, align=16
+	region text_simd, exec, requires=sse2, align=16
 
 	if_abi win64_x64
 		find_byte:
@@ -4403,7 +4403,7 @@ if_arch x86_64
 		ret
 	end
 
-	region text_sse41, requires=sse41, align=16
+	region text_sse41, exec, requires=sse41, align=16
 
 	if_abi win64_x64
 		teddy_1mask_sse41:
@@ -4619,7 +4619,7 @@ if_arch x86_64
 		ret
 	end
 
-	region text_avx2, requires=avx2, align=16
+	region text_avx2, exec, requires=avx2, align=16
 
 	if_abi win64_x64
 		find_byte_avx2:

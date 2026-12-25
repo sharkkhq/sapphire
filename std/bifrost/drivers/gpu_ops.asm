@@ -1548,7 +1548,7 @@ contract cb_gpu_1
 
 				end
 
-				region core, align=16
+				region core, exec, align=16
 					emit_once smem.text
 					emit_once text
 				end

@@ -441,7 +441,7 @@ _operate:
 	end
 end
 
-region all_text, align=16
+region all_text, exec, align=16
 	emit_once fmt.text
 	emit_once files.text
 	emit_once vm.text

@@ -28,17 +28,17 @@ alias wait               = nv.wait
 alias poll               = nv.poll
 alias fill_ops           = nv.fill_ops
 
-region core, align=16
+region core, exec, align=16
 	emit nv.core
 end
 
-region compute, align=16
+region compute, exec, align=16
 	emit nv.compute
 end
 
 region text, align=16
 end
 
-region gfx, align=16
+region gfx, exec, align=16
 	emit nv.gfx
 end

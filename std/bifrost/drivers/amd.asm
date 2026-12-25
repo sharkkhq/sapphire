@@ -6051,7 +6051,7 @@ end
 end
 
 // Composable backend regions (emits internal AMD PM4/DRM/gmem dependencies cleanly)
-region core, align=16
+region core, exec, align=16
 if_abi linux
 	emit_once smem.text
 	emit_once linux.text

@@ -34,10 +34,10 @@ alias fill_ops        = be.fill_ops
 // Standard unified backend regions: core, compute, text, gfx.
 // Portable callers emit gpu.core + gpu.compute + gpu.text (zero overhead;
 // AMD populates core+compute, Adreno/Apple populate text for legacy callers).
-region core, align=4
+region core, exec, align=4
 end
 
-region compute, align=4
+region compute, exec, align=4
 end
 
 region text, align=4
@@ -46,6 +46,6 @@ region text, align=4
 	emit be.text
 end
 
-region gfx, align=4
+region gfx, exec, align=4
 	emit mgfx.text
 end

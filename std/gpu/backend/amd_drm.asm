@@ -207,7 +207,7 @@ if_abi linux
 	//   region gfx     : path-selected open, multi-queue submit_queue, wait_fence, poll_fence
 	// ============================================================================
 
-	region core, align=16
+	region core, exec, align=16
 
 	// dev_open(arg0=GpuDevice* dev) -> ret0=GPU_OK / -err
 	dev_open:
@@ -315,7 +315,7 @@ if_abi linux
 	alias cmd_timestamp   = acmd.timestamp
 	alias cmd_end         = acmd.finish
 
-	region compute, align=16
+	region compute, exec, align=16
 
 	// submit(arg0=GpuDevice* dev, arg1=GpuCmdBuf* cb, arg2=GpuFence* out_fence) -> ret0=GPU_OK/-err
 	// Submits recorded compute PM4 command buffer to AMDGPU_HW_IP_COMPUTE ring 0.
@@ -482,7 +482,7 @@ if_abi linux
 
 	// Optional `gfx` region: multi-queue submission (GFX + COMPUTE), path-selected device open,
 	// and queue-aware fence wait/poll. Compute-only callers emitting only `gpu.text` pay 0 bytes!
-	region gfx, align=16
+	region gfx, exec, align=16
 
 	// dev_open_path(arg0=GpuDevice* dev, arg1=path_cstr_or_null) -> ret0=GPU_OK / -err
 	dev_open_path:

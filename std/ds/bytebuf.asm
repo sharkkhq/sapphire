@@ -1044,7 +1044,7 @@ end
 // ============================================================================
 // Optional Shortest-Roundtrip Float Formatting (`region text_fmt`, Layer 1)
 // ============================================================================
-region text_fmt, align=16
+region text_fmt, exec, align=16
 if_abi win64_x64
 else
 
@@ -1130,7 +1130,7 @@ end
 // ============================================================================
 // Optional Linux `mremap`-Growable Helpers (`region linux`)
 // ============================================================================
-region linux, align=16
+region linux, exec, align=16
 if_abi linux
 
 	init_mmap:
@@ -1375,7 +1375,7 @@ end
 // ============================================================================
 // Cross-OS Virtual Memory Growable Helpers (`region vm`, backed by std/os/vm.asm)
 // ============================================================================
-region vm, align=16
+region vm, exec, align=16
 
 init_vm:
 	do

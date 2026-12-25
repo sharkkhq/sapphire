@@ -221,6 +221,12 @@ contract parse_require_ver
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract parse_region_attrs
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract derive_path_alias
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
@@ -345,6 +351,16 @@ m_exp_packed: byte "expected 'packed' after ',' in struct declaration", 0
 m_bad_asm_role:   byte "expected ABI register role (abi.arg0..arg5, abi.ret0..ret1, abi.t0..t1)", 0
 m_bad_asm_clause: byte "expected 'in', 'out', or 'clobber' in asm portable clause", 0
 m_int_ovf:        byte "integer literal overflows u64", 0
+m_bad_reg_attr:   byte "expected region attribute (exec, alloc, write, nobits, relro, allow_simd, align=N, requires=...)", 0
+m_bad_reg_align:  byte "region align= must be a positive power-of-two integer", 0
+s_ra_exec:        byte "exec", 0
+s_ra_alloc:       byte "alloc", 0
+s_ra_write:       byte "write", 0
+s_ra_nobits:      byte "nobits", 0
+s_ra_relro:       byte "relro", 0
+s_ra_allow_simd:  byte "allow_simd", 0
+s_ra_align:       byte "align", 0
+s_ra_requires:    byte "requires", 0
 
 k_none:       byte "NONE", 0
 k_module:     byte "MODULE", 0
@@ -4435,7 +4451,7 @@ top_decl:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_line @ abi.s0, s_a @ abi.s1, s_b @ abi.s2, s_c @ abi.s3, s_nid @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptr: u64, len: u64, fptr: u64, flen: u64, fline: u64, fty: u64, sflg: u64, pos: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptr: u64, len: u64, fptr: u64, flen: u64, fline: u64, fty: u64, sflg: u64, pos: u64, rattrs: u8[24]), align 16
             invoke peek_line
             s_line := r0
             invoke peek_kw
@@ -5356,6 +5372,8 @@ top_decl:
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
                 end
+                addr_stack @a0, frame.rattrs
+                invoke parse_region_attrs
                 s_a = 0
                 s_b = 0
             .reg_loop:
@@ -5414,6 +5432,13 @@ top_decl:
                     mem64[r0 + defs.AstNode.ptr] = t0
                     t0 = mem64[stack + frame.len]
                     mem64[r0 + defs.AstNode.len] = t0
+                    addr_stack @t1, frame.rattrs
+                    t0 = mem64[t1]
+                    mem32[r0 + defs.AstNode.op] = t0:32
+                    t0 = mem64[t1 + 8]
+                    mem64[r0 + defs.AstNode.val] = t0
+                    t0 = mem64[t1 + 16]
+                    mem32[r0 + defs.AstNode.b] = t0:32
                 end
                 invoke leave_depth
                 r0 := s_nid
@@ -6191,6 +6216,184 @@ derive_path_alias:
         end
         r0 := p
         r1 := n
+        ret
+    end
+
+align 4
+// parse_region_attrs(node_id: arg0) -> populates NK_REGION_DECL.op/val/b
+parse_region_attrs:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_nid @ abi.s0, s_flags @ abi.s1, s_align @ abi.s2, s_rhead @ abi.s3, s_rtail @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ap: u64, alen: u64, aline: u64, fid: u64), align 16
+            s_nid := a0
+            s_flags = 0
+            s_align = 0
+            s_rhead = 0
+            s_rtail = 0
+        .loop:
+            invoke peek_kind
+            if r0 ~= defs.TK_COMMA then
+                goto .done
+            end
+            invoke advance
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.line]
+            mem64[stack + frame.aline] = t1
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 ~= defs.TK_IDENT then
+                a0 = mem64[stack + frame.aline]
+                addr.near @a1, m_bad_reg_attr
+                invoke sys.diag_err
+                goto .done
+            end
+            t1 = mem64[t0 + defs.Token.ptr]
+            mem64[stack + frame.ap] = t1
+            t1:32 = mem32[t0 + defs.Token.len]
+            mem64[stack + frame.alen] = t1
+            invoke advance
+
+            a0 = mem64[stack + frame.ap]
+            a1 = mem64[stack + frame.alen]
+            addr.near @a2, s_ra_exec
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                s_flags |= defs.REG_ATTR_EXEC
+                goto .loop
+            end
+            a0 = mem64[stack + frame.ap]
+            a1 = mem64[stack + frame.alen]
+            addr.near @a2, s_ra_alloc
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                s_flags |= defs.REG_ATTR_ALLOC
+                goto .loop
+            end
+            a0 = mem64[stack + frame.ap]
+            a1 = mem64[stack + frame.alen]
+            addr.near @a2, s_ra_write
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                s_flags |= defs.REG_ATTR_WRITE
+                goto .loop
+            end
+            a0 = mem64[stack + frame.ap]
+            a1 = mem64[stack + frame.alen]
+            addr.near @a2, s_ra_nobits
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                s_flags |= defs.REG_ATTR_NOBITS
+                goto .loop
+            end
+            a0 = mem64[stack + frame.ap]
+            a1 = mem64[stack + frame.alen]
+            addr.near @a2, s_ra_relro
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                s_flags |= defs.REG_ATTR_RELRO
+                goto .loop
+            end
+            a0 = mem64[stack + frame.ap]
+            a1 = mem64[stack + frame.alen]
+            addr.near @a2, s_ra_allow_simd
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                s_flags |= defs.REG_ATTR_ALLOW_SIMD
+                goto .loop
+            end
+            a0 = mem64[stack + frame.ap]
+            a1 = mem64[stack + frame.alen]
+            addr.near @a2, s_ra_align
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                a0 = defs.TK_EQ
+                addr.near @a1, m_exp_eq
+                invoke expect
+                invoke cur_tok
+                t0 := r0
+                t1:32 = mem32[t0 + defs.Token.kind]
+                if t1 == defs.TK_INT then
+                    t1 = mem64[t0 + defs.Token.val]
+                    if t1 ~= 0 then
+                        t0 := t1
+                        t0 -= 1
+                        t0 &= t1
+                        if t0 == 0 then
+                            s_align := t1
+                            invoke advance
+                            goto .loop
+                        end
+                    end
+                end
+                a0 = mem64[stack + frame.aline]
+                addr.near @a1, m_bad_reg_align
+                invoke sys.diag_err
+                goto .loop
+            end
+            a0 = mem64[stack + frame.ap]
+            a1 = mem64[stack + frame.alen]
+            addr.near @a2, s_ra_requires
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                a0 = defs.TK_EQ
+                addr.near @a1, m_exp_eq
+                invoke expect
+            .req_feat:
+                invoke cur_tok
+                t0 := r0
+                t1:32 = mem32[t0 + defs.Token.kind]
+                if t1 ~= defs.TK_IDENT then
+                    a0 = mem64[stack + frame.aline]
+                    addr.near @a1, m_exp_ident
+                    invoke sys.diag_err
+                    goto .loop
+                end
+                t1 = mem64[t0 + defs.Token.ptr]
+                mem64[stack + frame.ap] = t1
+                t1:32 = mem32[t0 + defs.Token.len]
+                mem64[stack + frame.alen] = t1
+                invoke advance
+                a0 = defs.NK_IDENT
+                a1 = mem64[stack + frame.aline]
+                invoke alloc_node
+                mem64[stack + frame.fid] = r0
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke node_ptr
+                    t0 = mem64[stack + frame.ap]
+                    mem64[r0 + defs.AstNode.ptr] = t0
+                    t0 = mem64[stack + frame.alen]
+                    mem64[r0 + defs.AstNode.len] = t0
+                    t1 = mem64[stack + frame.fid]
+                    if s_rhead == 0 then
+                        s_rhead := t1
+                        s_rtail := t1
+                    else
+                        a0 := s_rtail
+                        invoke node_ptr
+                        t1 = mem64[stack + frame.fid]
+                        mem32[r0 + defs.AstNode.next] = t1:32
+                        s_rtail := t1
+                    end
+                end
+                invoke peek_kind
+                if r0 == defs.TK_PLUS then
+                    invoke advance
+                    goto .req_feat
+                end
+                goto .loop
+            end
+            a0 = mem64[stack + frame.aline]
+            addr.near @a1, m_bad_reg_attr
+            invoke sys.diag_err
+            goto .loop
+        .done:
+            mem64[s_nid] = s_flags
+            mem64[s_nid + 8] = s_align
+            mem64[s_nid + 16] = s_rhead
+        end
         ret
     end
 

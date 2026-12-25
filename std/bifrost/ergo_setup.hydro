@@ -169,7 +169,7 @@ end
 
 end
 
-region runtime
+region runtime, exec
 	asm [=[	emit_once bfa.core
 	emit_once bf.swapchain
 	emit_once three.text

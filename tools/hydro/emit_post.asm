@@ -2839,8 +2839,9 @@ align 4
 region_decl:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let s_reg @ abi.s0
-        frame save abi.lr, abi.s0, align 16
+        let t0 @ abi.t0
+        let s_reg @ abi.s0, s_attrs @ abi.s1, s_req @ abi.s2, s_first @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             invoke parser.node_ptr
             s_reg := r0
 
@@ -2848,12 +2849,77 @@ region_decl:
             a0 = mem32[s_reg + defs.AstNode.a]
             invoke region_p1
 
-            // region <name>
+            // region <name>[, exec|alloc|write|nobits|relro|allow_simd][, align=N][, requires=f1+f2]
             addr.near @a0, codegen.s_region_pfx
             invoke sys.out_cstr
             a0 = mem64[s_reg + defs.AstNode.ptr]
             a1 = mem64[s_reg + defs.AstNode.len]
             invoke sys.out_bytes
+
+            s_attrs:32 = mem32[s_reg + defs.AstNode.op]
+            t0 := s_attrs
+            t0 &= defs.REG_ATTR_EXEC
+            if t0 ~= 0 then
+                addr.near @a0, codegen.s_ra_exec
+                invoke sys.out_cstr
+            end
+            t0 := s_attrs
+            t0 &= defs.REG_ATTR_ALLOC
+            if t0 ~= 0 then
+                addr.near @a0, codegen.s_ra_alloc
+                invoke sys.out_cstr
+            end
+            t0 := s_attrs
+            t0 &= defs.REG_ATTR_WRITE
+            if t0 ~= 0 then
+                addr.near @a0, codegen.s_ra_write
+                invoke sys.out_cstr
+            end
+            t0 := s_attrs
+            t0 &= defs.REG_ATTR_NOBITS
+            if t0 ~= 0 then
+                addr.near @a0, codegen.s_ra_nobits
+                invoke sys.out_cstr
+            end
+            t0 := s_attrs
+            t0 &= defs.REG_ATTR_RELRO
+            if t0 ~= 0 then
+                addr.near @a0, codegen.s_ra_relro
+                invoke sys.out_cstr
+            end
+            t0 := s_attrs
+            t0 &= defs.REG_ATTR_ALLOW_SIMD
+            if t0 ~= 0 then
+                addr.near @a0, codegen.s_ra_allow_simd
+                invoke sys.out_cstr
+            end
+            t0 = mem64[s_reg + defs.AstNode.val]
+            if t0 ~= 0 then
+                addr.near @a0, codegen.s_ra_align
+                invoke sys.out_cstr
+                a0 = mem64[s_reg + defs.AstNode.val]
+                invoke sys.out_u64
+            end
+            s_req:32 = mem32[s_reg + defs.AstNode.b]
+            if s_req ~= 0 then
+                addr.near @a0, codegen.s_ra_req
+                invoke sys.out_cstr
+                s_first = 1
+                while s_req ~= 0 do
+                    if s_first == 0 then
+                        a0 = '+'
+                        invoke sys.out_ch
+                    end
+                    s_first = 0
+                    a0 := s_req
+                    invoke parser.node_ptr
+                    t0 := r0
+                    s_req:32 = mem32[t0 + defs.AstNode.next]
+                    a1 = mem64[t0 + defs.AstNode.len]
+                    a0 = mem64[t0 + defs.AstNode.ptr]
+                    invoke sys.out_bytes
+                end
+            end
             invoke sys.out_nl
 
             // Pass 2: emit function bodies, raw asm, and emit directives inside region

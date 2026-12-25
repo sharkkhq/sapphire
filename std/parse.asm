@@ -381,7 +381,7 @@ if_arch aarch64
 	// Region `text_fp` — IEEE-754 f64 & f32 Scanners (requires=asimd)
 	// ============================================================================
 
-	region text_fp, requires=asimd, align=16
+	region text_fp, exec, requires=asimd, align=16
 
 	// Binary power-of-10 table for O(log exp) scaling: 10^(2^k) for k = 0..8 (10^1 .. 10^256)
 	align 8
@@ -1362,7 +1362,7 @@ if_arch x86_64
 	// Region `text_fp` — IEEE-754 f64 & f32 Scanners (SSE2)
 	// ============================================================================
 
-	region text_fp, align=16
+	region text_fp, exec, align=16
 
 	align 16
 	_pow10_tbl:

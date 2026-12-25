@@ -55,14 +55,14 @@ alias poll                 = be.poll
 alias poll_fence           = be.poll_fence
 alias fill_ops             = be.fill_ops
 
-region core, align=16
+region core, exec, align=16
 	emit amdgpu.text
 	emit apm4.text
 	emit acmd.core
 	emit be.core
 end
 
-region compute, align=16
+region compute, exec, align=16
 	emit acs.text
 	emit acmd.compute
 	emit be.compute
@@ -73,7 +73,7 @@ end
 region text, align=16
 end
 
-region gfx, align=16
+region gfx, exec, align=16
 	emit agfx.text
 	emit agcmd.text
 	emit be.gfx

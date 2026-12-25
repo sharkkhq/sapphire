@@ -96,7 +96,7 @@ else
 	alias open = driver.open
 end
 
-region core, align=16
+region core, exec, align=16
 	emit_once core.text
 	emit_once driver.core
 end

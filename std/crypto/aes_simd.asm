@@ -78,7 +78,7 @@ if_arch x86_64
 		end
 	end
 
-	region text_avx2, align=32, requires=avx2, allow_simd
+	region text_avx2, exec, align=32, requires=avx2, allow_simd
 
 	// ---- Internal leaf: _aes_ctr_loop_avx2(batch: *_AesSimdBatch) ----
 	// Processes all full 256-byte (16-block) chunks in parallel using AVX2 bitslicing.
@@ -1268,7 +1268,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
-	region text_asimd, align=16, requires=asimd, allow_simd
+	region text_asimd, exec, align=16, requires=asimd, allow_simd
 
 	// ---- Internal leaf: _aes_ctr_loop_asimd(batch: *_AesSimdBatch) ----
 	// Processes all full 128-byte (8-block) chunks in parallel using NEON bitslicing.
@@ -2467,7 +2467,7 @@ if_arch x86_64
 				end
 			end
 
-			region text_dispatch, align=16
+			region text_dispatch, exec, align=16
 
 			// ---- Public: ctr_xor_auto(p: *const aes.AesModeParams): bool ----
 			// Selects AVX2 (x86-64 with AVX2) / ASIMD (AArch64) / scalar aes.ctr_xor at runtime.

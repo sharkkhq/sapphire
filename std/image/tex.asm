@@ -490,7 +490,7 @@ else
 		stack_net 0
 	end
 end
-region decode
+region decode, exec
 // @hydro-local _ptr_const_add p const*u8 tex.hydro 237 2 0 0 8 7
 // @hydro-local _ptr_const_add off u64 tex.hydro 237 2 1 0 8 7
 // @loc tex.hydro:237
@@ -3216,7 +3216,7 @@ contract encode
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-region encode
+region encode, exec
 	emit_once decode
 // @hydro-local _corphish_qlog_for_mip mip_bytes u64 tex.hydro 845 2 0 0 8 7
 // @loc tex.hydro:845
@@ -4739,7 +4739,7 @@ end
 // @hydro-input kind=asm path=std/compress/corphish/crabhammer.asm ver=1.0.0 blake3=990c8d3215637c0d4d25b1ffa7a61192eb5a94d2e4c8e0b42d6f27839ed3df63
 // @hydro-input kind=asm path=std/compress/corphish/endeavor.asm ver=1.0.0 blake3=a41ca56e56b94c03af6caf892b60253248100aeb9c3b52daa51b4582bacd8e2f
 // @hydro-input kind=asm path=std/compress/corphish/entropy.asm ver=1.0.0 blake3=2ce9d5b3aaaf6dfc401126563488c0f33177f69f06fabdbf37af5140a76a6693
-// @hydro-input kind=asm path=std/compress/corphish/facade.asm ver=1.0.0 blake3=17932e90467d970a3384097f52abd7adad4ba46f719c29037808819c626c1c71
+// @hydro-input kind=asm path=std/compress/corphish/facade.asm ver=1.0.0 blake3=2bea9b8da592df8bd55781e2aa78b7f9cd72ccd0b9f0d74dd998f8fdae32b8a5
 // @hydro-input kind=asm path=std/compress/corphish/format.asm ver=1.0.0 blake3=fa6d11442e50627fc385032926ec37a8bffb46c7ce7f88d7ed14c707443379eb
 // @hydro-input kind=asm path=std/compress/corphish/vicegrip.asm ver=1.0.0 blake3=93e0eb3f020ac658f7018e2c7f4892679bfd568be3f11e2304cd147200b49e8d
 // @hydro-input kind=asm path=std/compress/corphish/watergun.asm ver=1.0.0 blake3=642bfe29b31708c0a4c01e25599842b07d4953a250015dc68b0c5bcdaf7113c0
@@ -4749,7 +4749,7 @@ end
 // @hydro-input kind=asm path=std/enc/rans.asm ver=1.0.0 blake3=6571bb077cc5c03c8e3c54749d3c0f9b0638146145ab27c4302ce2b1e3919242
 // @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
-// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-// @hydro-input kind=hydro path=std/image/tex.hydro ver=1.0.0 blake3=73aa168b2950a08602eff2e90128a9acc5fe10556cf43b734eb5a03b66f7f9b3
+// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=522da9a1cc4f9629bbb766a3ebfe6f5443d638a52a5c61465e0577a587a6c051
+// @hydro-input kind=hydro path=std/image/tex.hydro ver=1.0.0 blake3=a80d483bf6d40bba1f01ce37861892fba5fd289de11fc08b325b207aac4c43a9
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-provenance-end

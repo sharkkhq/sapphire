@@ -1398,6 +1398,14 @@ s_asm_ext:        byte ".asm", 0
 s_emit_pfx:       byte "emit ", 0
 s_region_pfx:     byte "region ", 0
 s_region_rodata:  byte "region rodata", 10, 0
+s_ra_exec:        byte ", exec", 0
+s_ra_alloc:       byte ", alloc", 0
+s_ra_write:       byte ", write", 0
+s_ra_nobits:      byte ", nobits", 0
+s_ra_relro:       byte ", relro", 0
+s_ra_allow_simd:  byte ", allow_simd", 0
+s_ra_align:       byte ", align=", 0
+s_ra_req:         byte ", requires=", 0
 s_layout_c:       byte ", layout=c", 10, 0
 s_ind4:           byte "\t", 0
 s_colon_sp:       byte ": ", 0

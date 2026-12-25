@@ -409,7 +409,7 @@ resolve_program:
 end
 
 // Composable freestanding lowerer region
-region all_lowerers, align=16
+region all_lowerers, exec, align=16
 if_abi win64
 	emit dxil.text
 else

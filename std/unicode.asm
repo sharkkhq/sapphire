@@ -1413,7 +1413,7 @@ contract unicode_is_emoji
 	stack_net 0
 end
 
-region rodata_props, align=4
+region rodata_props, alloc, align=4
 
 _gc_ascii_tbl:
 	byte 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25
@@ -2310,7 +2310,7 @@ _emoji_tbl:
 
 end
 
-region text_props, align=16
+region text_props, exec, align=16
 
 // Return canonical Unicode General Category (GC_LU=0 .. GC_CN=29) for cp.
 unicode_general_category: // advise:ignore prefix-stutter
@@ -2676,7 +2676,7 @@ end
 // ============================================================================
 
 if_arch aarch64
-	region text_simd, requires=asimd, align=16
+	region text_simd, exec, requires=asimd, align=16
 
 	align 4
 	// validate_utf8_simd(x0=ptr, x1=len) -> x0=1 if valid RFC 3629 UTF-8 else 0
@@ -2804,7 +2804,7 @@ if_arch aarch64
 
 	end
 elseif_arch x86_64
-	region text_simd, requires=sse2, align=16
+	region text_simd, exec, requires=sse2, align=16
 
 	if_abi win64_x64
 		validate_utf8_simd:
@@ -2962,7 +2962,7 @@ elseif_arch x86_64
 
 	end
 
-	region text_avx2, requires=avx2, align=16
+	region text_avx2, exec, requires=avx2, align=16
 
 	if_abi win64_x64
 		validate_utf8_avx2:

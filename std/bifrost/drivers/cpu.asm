@@ -10437,7 +10437,7 @@ contract cpu_aot_cb
 	end
 
 	// Composable region emitting CPU driver dependencies (umbrella/consumer emits shared vm.text once)
-	region core, align=16
+	region core, exec, align=16
 		emit_once vm.text
 		emit pool.all_text
 		emit cabi.helpers

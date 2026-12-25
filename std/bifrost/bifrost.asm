@@ -460,22 +460,22 @@ end
 
 // ---- Composable Zero-Overhead Regions ----
 
-region core_only, align=16
+region core_only, exec, align=16
 	emit_once core.text
 end
 
-region core, align=16
+region core, exec, align=16
 	emit_once core.text
 	emit_once sim.text
 	emit_once text
 end
 
-region compute, align=16
+region compute, exec, align=16
 end
 
-region gfx, align=16
+region gfx, exec, align=16
 end
 
-region swapchain, align=16
+region swapchain, exec, align=16
 	emit_once sw.text
 end
