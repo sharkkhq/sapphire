@@ -2971,6 +2971,14 @@ path_module_name:
 			p = a0
 			c = mem8[p]
 			while c:32 ~= 0 do
+				if_abi win64_a64
+					cmp w2, 92
+					b.ne .check_slash
+					mov w2, '/'
+				.check_slash:
+				elseif_arch aarch64
+				elseif_arch x86
+				end
 				if c:32 == '/' then
 					base = p
 					base += 1
