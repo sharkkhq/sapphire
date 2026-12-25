@@ -119,6 +119,9 @@ RDNA_CF_IF_ELSE    = 2
 RDNA_CF_WHILE_HDR  = 3
 RDNA_CF_WHILE_COND = 4
 
+_VOPC_NE_U32_ZERO = 0x7d8a0080 // v_cmp_ne_u32_e32 vcc_lo, 0, vN (N << 9)
+_READFIRSTLANE_VCC = 0x7ed40500 // v_readfirstlane_b32 vcc_lo, vN
+
 // ---- ShaderIr v2 Unbounded Lowering Context (64 bytes, caller-stack owned) ----
 HW_AVAIL = 240          // v4..v243 (240 coalesced physical VGPRs)
 SCR0     = 244          // v244..v251 (8 internal scratch/spill VGPRs)
@@ -2335,6 +2338,54 @@ else
 						a1:32 = RDNA_VOP2_ADD_NC_U32
 						a2:32 = vd:32
 						invoke _v2_vop2
+						a0 := ctx_p
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
+						a2:32 = vd:32
+						invoke _v2_store_dst
+					elseif t0:32 == shir.SH_OP_SUBGROUP_BALLOT then
+						goto .v2_subgroup
+					elseif t0:32 == shir.SH_OP_SUBGROUP_BROADCAST_FIRST then
+						.v2_subgroup:
+						t1:32 = mem32[ctx_p + RdnaV2Ctx.stage]
+						if t1:32 ~= shir.SH_STAGE_COMPUTE then
+							res = -3
+							goto .v2_done
+						end
+						t1:32 = mem32[ctx_p + RdnaV2Ctx.max_vreg]
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.src0]
+						a2:32 = mem32[op_p + shir.ShaderIrOp2.dst]
+						if a1:32 >u t1:32 then
+							res = -1
+							goto .v2_done
+						end
+						if a2:32 >u t1:32 then
+							res = -1
+							goto .v2_done
+						end
+						a0 := ctx_p
+						a2:32 = SCR0
+						invoke _v2_load_src
+						vs0:32 = res:32
+						a0 := ctx_p
+						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
+						a2:32 = SCR0 + 1
+						invoke _v2_dst_reg
+						vd:32 = res:32
+						t0:32 = mem16[op_p + shir.ShaderIrOp2.op]
+						if t0:32 == shir.SH_OP_SUBGROUP_BALLOT then
+							vs0:32 <<= 9
+							movi @a1:32, _VOPC_NE_U32_ZERO
+						else
+							movi @a1:32, _READFIRSTLANE_VCC
+						end
+						a1:32 |= vs0:32
+						a0 := ctx_p
+						invoke _v2_push
+						a0 := ctx_p
+						a1:32 = RDNA_VOP1_MOV_B32
+						a2:32 = vd:32
+						a3:32 = RDNA_SGPR_VCC_LO
+						invoke _v2_vop1
 						a0 := ctx_p
 						a1:32 = mem32[op_p + shir.ShaderIrOp2.dst]
 						a2:32 = vd:32

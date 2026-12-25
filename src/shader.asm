@@ -151,7 +151,7 @@ SD_EXP_ID    = 80               // expansion_id at shader decl site
 SD_OP_LINES  = 88               // u32* parallel array of 1-based line numbers per IR op
 SD_ALIASES   = 96               // ShAlias* array (for let alias @ vN names)
 SD_ALIAS_LEN = 104              // u64 count of aliases
-SD_HAS_DOT4  = 112
+SD_RDNA2_ONLY = 112
 SD_SIZE      = 128
 
 // GPU target IDs for Defogger SHADERS table
@@ -917,7 +917,7 @@ parse_decl:
 		let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64, local_dim: u64[3], cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8], has_dot4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64, local_dim: u64[3], cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8], rdna2_only: u64), align 16
 			mem64[stack + frame.mid] = a0
 			mem64[stack + frame.scope] = a1
 			toks = a2
@@ -1220,7 +1220,7 @@ parse_decl:
 			mem64[stack + frame.sob + SOB_OPS] = r0
 			t0 = 0
 			mem64[stack + frame.sob + SOB_LEN] = t0
-			mem64[stack + frame.has_dot4] = t0
+			mem64[stack + frame.rdna2_only] = t0
 			t0 = SH_OPS_INIT
 			mem64[stack + frame.sob + SOB_CAP] = t0
 			a0 = SH_OPS_INIT * 4
@@ -3942,8 +3942,14 @@ parse_decl:
 			mem64[stack + frame.tmp1] = t0
 			mem64[stack + frame.tmp2] = t1
 			match t0
+				when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST then
+					t1 = mem64[stack + frame.stage]
+					if t1 ~= shir.SH_STAGE_COMPUTE then
+						goto .pd_line_err
+					end
+					mem64[stack + frame.rdna2_only] = t0
 				when shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8 then
-					mem64[stack + frame.has_dot4] = t0
+					mem64[stack + frame.rdna2_only] = t0
 			end
 			// Consume fn and '('
 			a1 = mem64[pos_p]
@@ -5286,8 +5292,8 @@ parse_decl:
 			mem64[r0 + SD_ALIASES] = t0
 			t0 = mem64[stack + frame.sab + SAB_LEN]
 			mem64[r0 + SD_ALIAS_LEN] = t0
-			t0 = mem64[stack + frame.has_dot4]
-			mem64[r0 + SD_HAS_DOT4] = t0
+			t0 = mem64[stack + frame.rdna2_only]
+			mem64[r0 + SD_RDNA2_ONLY] = t0
 			.pd_ret:
 		end
 		ret
@@ -5612,8 +5618,8 @@ lower_target:
 				goto .lt_ret
 			end
 
-			// Reject unsupported dot products before dispatch, including mixed V2 shaders.
-			t0 = mem64[sd + SD_HAS_DOT4]
+			// Reject RDNA2-only operations before dispatch, including mixed V2 shaders.
+			t0 = mem64[sd + SD_RDNA2_ONLY]
 			if t0 ~= 0 then
 				a0 = tgt
 				addr.near @a1, sh_s_tgt_r2
@@ -6570,7 +6576,7 @@ emit_as:
 				if a2 == 2 then
 					a0 = mem64[eaa + EAA_FILE]
 					a1 = mem64[eaa + EAA_LINE]
-					addr.near @a2, sh_m_dot_target
+					addr.near @a2, sh_m_rdna2_target
 					invoke sys.diag_err
 					goto .ea_ret
 				elseif a2 ~= 0 then
@@ -6786,6 +6792,8 @@ sh_s_fsub:       byte "fsub", 0
 sh_s_fmul:       byte "fmul", 0
 sh_s_fmin:       byte "fmin", 0
 sh_s_fmax:       byte "fmax", 0
+sh_s_ballot: byte "subgroup_ballot", 0
+sh_s_broadcast_first: byte "subgroup_broadcast_first", 0
 sh_s_dot4_i8:    byte "dot4_i8", 0
 sh_s_dot4_u8:    byte "dot4_u8", 0
 sh_s_fma:        byte "fma", 0
@@ -6869,11 +6877,12 @@ sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module al
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
 sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, cpu_a64_neon)", 0
-sh_m_dot_target: byte "dot4_i8 and dot4_u8 require amd_rdna2 or shader_ir", 0
+sh_m_rdna2_target: byte "Packed dot products and Wave32 subgroup operations require amd_rdna2 or shader_ir", 0
 sh_m_ea_low:     byte "shader lowering failed for target", 0
 
 align 8
 sh_res_tbl:
+	qword sh_s_ballot - sh_res_tbl, sh_s_broadcast_first - sh_res_tbl
 	qword sh_s_dot4_i8 - sh_res_tbl, sh_s_dot4_u8 - sh_res_tbl
 	qword sh_s_local_id - sh_res_tbl, sh_s_wg_id - sh_res_tbl, sh_s_global_id - sh_res_tbl, sh_s_in_pos - sh_res_tbl, sh_s_in_col - sh_res_tbl, sh_s_in_uv - sh_res_tbl, sh_s_instance_id - sh_res_tbl, sh_s_prim_id - sh_res_tbl
 	qword sh_s_buffer - sh_res_tbl, sh_s_uniform - sh_res_tbl, sh_s_texture - sh_res_tbl, sh_s_sample2d - sh_res_tbl, sh_s_let - sh_res_tbl, sh_s_mrt - sh_res_tbl, sh_s_exp_pid - sh_res_tbl
@@ -6894,6 +6903,8 @@ sh_res_tbl:
 
 align 8
 sh_builtin_tbl:
+	qword sh_s_ballot - sh_builtin_tbl, shir.SH_OP_SUBGROUP_BALLOT, 1
+	qword sh_s_broadcast_first - sh_builtin_tbl, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, 1
 	qword sh_s_dot4_i8 - sh_builtin_tbl, shir.SH_OP_DOT4_I8, 3
 	qword sh_s_dot4_u8 - sh_builtin_tbl, shir.SH_OP_DOT4_U8, 3
 	qword sh_s_fadd - sh_builtin_tbl,   SH_OP_FADD,       2

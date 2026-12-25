@@ -73,6 +73,7 @@ RDNA3_S_RESTORE_EXEC_WQM    = 0xbefe0034  // s_mov_b32 exec_lo, s52      (GFX11)
 
 // ---- VOP1 Opcodes (bits 16:9, identical on GFX10.3 & GFX11) ----
 RDNA_VOP1_MOV_B32     = 0x01
+_VOP1_READFIRSTLANE_B32 = 0x02
 RDNA_VOP1_CVT_F32_I32 = 0x05
 RDNA_VOP1_CVT_F32_U32 = 0x06
 RDNA_VOP1_CVT_U32_F32 = 0x07
@@ -129,6 +130,8 @@ RDNA_VOP3_MUL_LO_U32    = 0x169       // v_mul_lo_u32
 RDNA3_VOP3_MUL_LO_U32   = 0x32c
 RDNA_VOP3_LSHL_ADD_U32  = 0x346       // v_lshl_add_u32 (full-rate shift-add for pow2 local_dim)
 RDNA3_VOP3_LSHL_ADD_U32 = 0x246
+
+_VOPC_NE_U32_ZERO = 0x7d8a0080 // v_cmp_ne_u32_e32 vcc_lo, 0, vN (N << 9)
 
 // ---- Structured Control-Flow Frame Kinds ----
 RDNA_CF_IF         = 1
@@ -1092,7 +1095,7 @@ else
 							need:32 |= res0:32
 							goto .chk_dst
 						when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 goto .chk_s0_s1_dst
-						when shir.SH_OP_MOV_REG, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSAT, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_LOAD_SHARED_U32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_DDX, shir.SH_OP_DDY, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32 goto .chk_s0_dst
+						when shir.SH_OP_MOV_REG, shir.SH_OP_SHL_U32_IMM, shir.SH_OP_SHR_U32_IMM, shir.SH_OP_SHR_S32_IMM, shir.SH_OP_ADD_U32_IMM, shir.SH_OP_AND_U32_IMM, shir.SH_OP_OR_U32_IMM, shir.SH_OP_FNEG, shir.SH_OP_FABS, shir.SH_OP_FSAT, shir.SH_OP_FRCP, shir.SH_OP_FRSQ, shir.SH_OP_FSQRT, shir.SH_OP_FFLOOR, shir.SH_OP_U32_TO_F32, shir.SH_OP_F32_TO_U32, shir.SH_OP_S32_TO_F32, shir.SH_OP_F32_TO_S32, shir.SH_OP_LOAD_SHARED_U32, shir.SH_OP_FSIN, shir.SH_OP_FCOS, shir.SH_OP_FEXP2, shir.SH_OP_FLOG2, shir.SH_OP_FFRACT, shir.SH_OP_F16_LO_TO_F32, shir.SH_OP_F16_HI_TO_F32, shir.SH_OP_DDX, shir.SH_OP_DDY, shir.SH_OP_FADD_IMM, shir.SH_OP_FSUB_IMM, shir.SH_OP_FMUL_IMM, shir.SH_OP_FMIN_IMM, shir.SH_OP_FMAX_IMM, shir.SH_OP_FRSUB_IMM, shir.SH_OP_FSIN_TURN, shir.SH_OP_FCOS_TURN, shir.SH_OP_BFE_U32, shir.SH_OP_UNPACK_UNORM4X8_F32, shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST goto .chk_s0_dst
 						else
 							res0 = 1
 							goto .done
@@ -1370,6 +1373,22 @@ else
 							goto .ps_nx
 						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SELECT goto .ps_chk_fma
 						when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_STORE_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_IF, shir.SH_OP_WHILE_COND, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 goto .ps_chk_s1
+						when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST then
+							t0 = mem64[out_p + RdnaOut.gen]
+							if t0:32 ~= RDNA_GEN_2 then
+								goto .fail
+							end
+							if a3:32 >=u shir.VREG_MAX then
+								goto .fail
+							end
+							if a4:32 >=u shir.VREG_MAX then
+								goto .fail
+							end
+							t0:32 = mem32[stack + frame.stage]
+							if t0:32 ~= shir.SH_STAGE_COMPUTE then
+								goto .fail
+							end
+							goto .ps_nx
 						when shir.SH_OP_ATOMIC_CAS_U32 then
 							if a5:32 >u scr0:32 then
 								scr0:32 = a5:32
@@ -1944,6 +1963,7 @@ else
 						when shir.SH_OP_DDX, shir.SH_OP_DDY goto .ddxy_stage
 						when shir.SH_OP_CMP goto .op_cmp
 						when shir.SH_OP_DISCARD goto .op_discard
+						when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST goto .op_subgroup
 						else
 							goto .fail
 					end
@@ -4529,6 +4549,39 @@ else
 					movi @a2:32, 0x01a90280
 					a0 = out_p
 					invoke push2
+					if res0 == 0 then
+						goto .fail
+					end
+					goto .op_nx
+
+					// Both operations produce a scalar in VCC_LO without modifying EXEC.
+					.op_subgroup:
+					sv0:32 = a1:32
+					a2:32 += RDNA_V0_BASE
+					if a0:32 == shir.SH_OP_SUBGROUP_BALLOT then
+						a2:32 <<= 9
+						movi @a1:32, _VOPC_NE_U32_ZERO
+						a1:32 |= a2:32
+					else
+						a0:32 = _VOP1_READFIRSTLANE_B32
+						a1:32 = RDNA_SGPR_VCC_LO
+						a2:32 |= 0x100
+						invoke enc_vop1
+						a1:32 = res0:32
+					end
+					a0 = out_p
+					invoke push_word
+					if res0 == 0 then
+						goto .fail
+					end
+					a0:32 = RDNA_VOP1_MOV_B32
+					a1:32 = sv0:32
+					a1:32 += RDNA_V0_BASE
+					a2:32 = RDNA_SGPR_VCC_LO
+					invoke enc_vop1
+					a1:32 = res0:32
+					a0 = out_p
+					invoke push_word
 					if res0 == 0 then
 						goto .fail
 					end

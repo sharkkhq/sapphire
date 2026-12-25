@@ -149,7 +149,7 @@ EOF
 done
 echo "PASS: All 5 shaders lowered cleanly across all 5 targets (x64 == a64 byte-identical)."
 
-# Native RDNA2 packed dot products: load-to-accumulator dependency and in-place update.
+# RDNA2-only operations: classic and V2 load dependencies and in-place updates.
 cat > "$TMP/dots.asm" <<'EOF'
 shader compute dots, local=(1,1,1)
 	buffer input @ 0
@@ -164,13 +164,43 @@ shader compute dots_bda, local=(1,1,1)
 	v3 = dot4_u8(v1, v2, v3)
 	end_shader
 end
+shader compute waves, local=(17,1,1)
+	buffer input @ 0
+	v39 = load32 input[v0]
+	v38 = subgroup_ballot(v39)
+	v38 = subgroup_broadcast_first(v38)
+	end_shader
+end
+shader compute waves_bda, local=(17,1,1)
+	v3 = load32_bda v6, v7, 0
+	v3 = subgroup_broadcast_first(v3)
+	v0 = subgroup_ballot(v3)
+	end_shader
+end
 EOF
-for sh in dots dots_bda; do
+for op in subgroup_ballot subgroup_broadcast_first; do
+    for stage in vertex fragment 'compute bad, local=(1,1,1)'; do
+        target=shader_ir
+        diagnostic='invalid statement inside'
+        if [[ $stage == compute* ]]; then
+            target=amd_rdna3
+            diagnostic='require amd_rdna2'
+        else
+            stage="$stage bad"
+        fi
+        if printf 'shader %s\n v0 = %s(v1)\n end_shader\nend\nemit bad as %s\n' "$stage" "$op" "$target" | "$KY" build - -o "$TMP/bad.bin" 2>"$TMP/wave.err"; then
+            echo "FAIL: $stage accepted $op for $target"
+            exit 1
+        fi
+        grep -q "$diagnostic" "$TMP/wave.err"
+    done
+done
+for sh in dots dots_bda waves waves_bda; do
     for tgt in shader_ir amd_rdna2 amd_rdna3 spirv10 cpu_x64_avx2; do
         printf 'import "%s/dots.asm" as m\nemit m.%s as %s\n' "$TMP" "$sh" "$tgt" > "$TMP/dots_emit.asm"
         if [[ $tgt != shader_ir && $tgt != amd_rdna2 ]]; then
             if "$KY" build "$TMP/dots_emit.asm" -o "$TMP/bad.bin" > "$TMP/dot.err" 2>&1; then
-                echo "FAIL: $tgt accepted dot products"
+                echo "FAIL: $tgt accepted $sh"
                 exit 1
             fi
             grep -q 'require amd_rdna2' "$TMP/dot.err"
@@ -186,6 +216,8 @@ python3 - "$TMP" <<'PYEOF'
 from pathlib import Path
 import struct, sys
 root = Path(sys.argv[1])
+ir = (root / 'waves_shader_ir_sysv_x64.bin').read_bytes()
+assert list(struct.iter_unpack('<4BI', ir))[1:3] == [(94, 38, 39, 0, 0), (95, 38, 38, 0, 0)]
 ir = (root / 'dots_shader_ir_sysv_x64.bin').read_bytes()
 assert list(struct.iter_unpack('<4BI', ir))[1:3] == [(92, 0, 1, 2, 39), (93, 39, 1, 2, 39)]
 code = (root / 'dots_amd_rdna2_sysv_x64.bin').read_bytes()
@@ -257,6 +289,18 @@ def disasm(cpu, path):
     return p.stdout
 
 # RDNA2 (gfx1030) checks
+for name in ('waves', 'waves_bda'):
+    wave = disasm('gfx1030', os.path.join(tmp, name + '_amd_rdna2_sysv_x64.bin'))
+    ballot = wave.index('v_cmp_ne_u32')
+    first = wave.index('v_readfirstlane_b32')
+    assert wave.index('vmcnt(0)') < min(ballot, first), wave
+    assert (ballot < first) == (name == 'waves'), wave
+    assert 'exec_lo' not in wave, wave
+    if name == 'waves':
+        assert 'v_cmp_ne_u32_e32 vcc_lo, 0, v43' in wave, wave
+        assert 'v_mov_b32_e32 v42, vcc_lo' in wave and 'v_readfirstlane_b32 vcc_lo, v42' in wave, wave
+    else:
+        assert 'v_cmp_ne_u32_e32 vcc_lo, 0, v4' in wave and 'v_mov_b32_e32 v5, vcc_lo' in wave, wave
 dots = disasm("gfx1030", os.path.join(tmp, "dots_amd_rdna2_sysv_x64.bin"))
 assert "v_dot4_i32_i8 v4, v5, v6, v43" in dots, dots
 assert "v_dot4_u32_u8 v43, v5, v6, v43" in dots, dots
@@ -537,6 +581,14 @@ _start:
 				code = 18
 				goto .fail
 			end
+			a0 = ir_p
+			a1 = 0
+			a2 = 1
+			invoke shir.subgroup_ballot
+			if r0 ~= 0 then
+				code = 43
+				goto .fail
+			end
 
 			a0 = ir_p
 			a1 = 1
@@ -703,6 +755,37 @@ _start:
 			movi @a1, 0x0000007f0201005c
 			if t0 ~= a1 then
 				code = 38
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = 0
+			a2 = shir.VREG_MAX
+			invoke shir.subgroup_ballot
+			if r0 ~= 0 then
+				code = 39
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = 127
+			a2 = 127
+			invoke shir.subgroup_broadcast_first
+			if r0 ~= 1 then
+				code = 40
+				goto .fail
+			end
+			t0 = mem64[ops_p + 2 * shir.ShaderIrOp.SIZE]
+			movi @a1, 0x007f7f5f
+			if t0 ~= a1 then
+				code = 41
+				goto .fail
+			end
+
+			a0 = ir_p
+			a1 = shir.SH_STAGE_VERTEX
+			invoke shir.set_stage
+			if r0 ~= 0 then
+				code = 42
 				goto .fail
 			end
 

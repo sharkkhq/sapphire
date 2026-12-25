@@ -178,7 +178,10 @@ SH_OP_DISCARD               = 91 // Fragment stage: kill active lanes (prevents 
 // Four corresponding byte products plus the accumulator vreg in imm32, modulo 2^32.
 SH_OP_DOT4_I8               = 92 // sign-extend both inputs per byte
 SH_OP_DOT4_U8               = 93 // zero-extend both inputs per byte
-SH_OP_COUNT                 = 94
+// Compute-only wave32 collectives, evaluated over the active lanes at this instruction.
+SH_OP_SUBGROUP_BALLOT = 94 // dst bit i is set iff lane i is active and its src0 != 0
+SH_OP_SUBGROUP_BROADCAST_FIRST = 95 // dst = raw src0 bits of the lowest active lane
+SH_OP_COUNT = 96
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -490,6 +493,24 @@ else
 			stack_net 0
 		end
 
+		// hydro: function subgroup_ballot(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_ballot
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
+		// hydro: function subgroup_broadcast_first(ir: *ShaderIr, dst_vreg: u32, src_vreg: u32): bool
+		contract subgroup_broadcast_first
+			inputs abi.arg0, abi.arg1, abi.arg2
+			outputs abi.ret0
+			clobbers abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			stack_max 0
+			stack_net 0
+		end
+
 		// hydro: function mov_uniform(ir: *ShaderIr, dst_vreg: u32, uniform_slot: u32): bool
 		contract mov_uniform
 			inputs    abi.arg0, abi.arg1, abi.arg2
@@ -664,7 +685,7 @@ else
 		contract set_stage
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
-			clobbers  abi.arg2, abi.t0, flags
+			clobbers  abi.arg2, abi.t0, abi.t1, flags
 			stack_max 0
 			stack_net 0
 		end
@@ -836,6 +857,31 @@ else
 				let ir @ abi.arg0, op_v @ abi.arg1, dst_v @ abi.arg2
 				let src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
 				let cnt @ abi.t0, tmp @ abi.t1, res @ abi.ret0
+				if op_v:32 >=u SH_OP_COUNT then
+					res = 0
+					ret
+				end
+				tmp:32 = op_v:32
+				match tmp
+					when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST then
+						if ir == 0 then
+							res = 0
+							ret
+						end
+						tmp:32 = mem8[ir + ShaderIr.num_bufs + 1]
+						if tmp:32 ~= SH_STAGE_COMPUTE then
+							res = 0
+							ret
+						end
+						if dst_v:32 >=u VREG_MAX then
+							res = 0
+							ret
+						end
+						if src0_v:32 >=u VREG_MAX then
+							res = 0
+							ret
+						end
+				end
 				if op_v:32 == SH_OP_PACK_UNORM4X8_F32 then
 					if dst_v:32 >=u VREG_MAX then
 						res = 0
@@ -909,6 +955,28 @@ else
 				op_arg:32 = SH_OP_MOV_REG
 				src1_arg:32 = 0
 				imm_arg:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_ballot:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_BALLOT
+				src1_v:32 = 0
+				imm_v:32 = 0
+				tail_invoke emit_op
+			end
+
+		subgroup_broadcast_first:
+			do
+				let opcode @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+				src0_v:32 = dst_v:32
+				dst_v:32 = opcode:32
+				opcode:32 = SH_OP_SUBGROUP_BROADCAST_FIRST
+				src1_v:32 = 0
+				imm_v:32 = 0
 				tail_invoke emit_op
 			end
 
@@ -1292,6 +1360,21 @@ else
 					res = 0
 					ret
 				end
+				if stage_v:32 ~= SH_STAGE_COMPUTE then
+					let remaining @ abi.t1
+					remaining = mem64[ir + ShaderIr.count]
+					tmp = mem64[ir + ShaderIr.ops]
+					while remaining ~= 0 do
+						nb:32 = mem8[tmp + ShaderIrOp.op]
+						match nb
+							when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST then
+								res = 0
+								ret
+						end
+						tmp += ShaderIrOp.SIZE
+						remaining -= 1
+					end
+				end
 				nb:32 = mem32[ir + ShaderIr.num_bufs]
 				nb:32 &= 0xff
 				tmp:32 = stage_v:32
@@ -1583,6 +1666,27 @@ else
 			if op_v:32 >=u SH_OP_COUNT then
 				res = 0
 				ret
+			end
+			match op_v
+				when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST then
+					cur:32 = mem16[ir2 + ShaderIr2.stage]
+					if cur:32 ~= SH_STAGE_COMPUTE then
+						res = 0
+						ret
+					end
+					// Both vregs are required; src1 and imm32 do not participate in liveness.
+					cur:32 = mem32[op_p + ShaderIrOp2.dst]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
+					cur:32 = mem32[op_p + ShaderIrOp2.src0]
+					cur:32 += 1
+					if cur:32 == 0 then
+						res = 0
+						ret
+					end
 			end
 			if op_v:32 == SH_OP_SAMPLE_TEX2D then
 				cur:32 = mem32[op_p + ShaderIrOp2.dst]
@@ -2025,6 +2129,19 @@ else
 					tmp += v1ops_s
 					addr_stack @a1, frame.tmp_op
 					val:32 = mem8[tmp + ShaderIrOp.op]
+					match val
+						when SH_OP_SUBGROUP_BALLOT, SH_OP_SUBGROUP_BROADCAST_FIRST then
+							res:32 = mem8[tmp + ShaderIrOp.dst]
+							if res:32 >=u VREG_MAX then
+								res = 0
+								goto .upgrade_done
+							end
+							res:32 = mem8[tmp + ShaderIrOp.src0]
+							if res:32 >=u VREG_MAX then
+								res = 0
+								goto .upgrade_done
+							end
+					end
 					mem16[a1 + ShaderIrOp2.op] = val:32
 					val:32 = 0
 					mem16[a1 + ShaderIrOp2.flags] = val:32
