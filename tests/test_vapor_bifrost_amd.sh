@@ -113,6 +113,13 @@ function h_u64(h: *const bt.Handle): u64
 	return (h.id as u64) | ((h.gen as u64) << 32)
 end
 
+function f32_bits(x: f32): u32
+	local tmp: [1]f32
+	tmp[0] = x
+	local p: *const u32 = &tmp[0] as *const u32
+	return p[0]
+end
+
 function fnv64_stride4(ptr: *const u8, bytes: u64): u64
 	local p64 = ptr as *const u64
 	local n = bytes >> 3
@@ -370,22 +377,46 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		local div_add: u32 = 0
 		local div_inc: u32 = 0
 		local div_exc: u32 = 0
+		local full_fadd: f32 = 0.0
+		local full_finc: f32 = 0.0
+		local full_fexc: f32 = 0.0
+		local div_fadd: f32 = 0.0
+		local div_finc: f32 = 0.0
+		local div_fexc: f32 = 0.0
 		local lu: u32 = 0
 		while lu < 32 do
 			local lx = wx | (lu & 7)
 			local ly = wy | (lu >> 3)
 			local lv: u32 = 0x7fffffff + (((ly << 8) | lx) << 2)
+			local fv_u: u32 = (lu << 1) + ((((lx ^ ly) >> 3) & 3) << 1)
+			local fv: f32 = ((fv_u as f32) - (31.0 as f32)) * (0.125 as f32)
 			full_add += lv
-			if lu <= lane then full_inc += lv end
-			if lu < lane then full_exc += lv end
+			full_fadd += fv
+			if lu <= lane then
+				full_inc += lv
+				full_finc += fv
+			end
+			if lu < lane then
+				full_exc += lv
+				full_fexc += fv
+			end
 			if (lu & 3) == 1 then
 				div_add += lv
-				if lu <= lane then div_inc += lv end
-				if lu < lane then div_exc += lv end
+				div_fadd += fv
+				if lu <= lane then
+					div_inc += lv
+					div_finc += fv
+				end
+				if lu < lane then
+					div_exc += lv
+					div_fexc += fv
+				end
 			end
 			lu += 1
 		end
 		expected = ((expected + full_add) ^ (full_inc * 3)) + (full_exc * 5)
+		expected = ((expected ^ f32_bits(full_fadd)) + (f32_bits(full_finc) * 11)) ^ (f32_bits(full_fexc) * 13)
+		expected = expected ^ f32_bits(lane as f32)
 		if (red & 1) ~= 0 then
 			local first = ((red & 248) + 1) | ((green & 252) << 8)
 			local peer = (red ^ 6) | ((green ^ 3) << 8)
@@ -394,6 +425,7 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 		end
 		if (red & 3) == 1 then
 			expected = ((expected ^ div_add) + (div_inc * 7)) ^ (div_exc * 9)
+			expected = ((expected + f32_bits(div_fadd)) ^ (f32_bits(div_finc) * 15)) + (f32_bits(div_fexc) * 17)
 		end
 		if pixels[i] ~= expected then return 6 end
 	end
@@ -1033,6 +1065,39 @@ shader compute xor_cs, local=(8, 8, 1)
 	px = px + v8
 	px = px ^ v9
 	px = px + v10
+	// Signed odd eighths keep all sums exact and inactive inputs nonzero.
+	v14 = gy & 3
+	v14 = v14 << 3
+	v8 = gx & 7
+	v14 = v14 | v8
+	v8 = v14 << 1
+	v9 = x >> 3
+	v9 = v9 & 3
+	v9 = v9 << 1
+	v8 = v8 + v9
+	v13 = u32_to_f32(v8)
+	v9 = 0x41f80000
+	v13 = fsub(v13, v9)
+	v8 = 0x3e000000
+	v13 = fmul(v13, v8)
+	v8 = subgroup_fadd(v13)
+	v9 = subgroup_inclusive_fadd(v13)
+	v10 = subgroup_exclusive_fadd(v13)
+	v11 = 11
+	v9 = v9 * v11
+	v11 = 13
+	v10 = v10 * v11
+	px = px ^ v8
+	px = px + v9
+	px = px ^ v10
+	// At lane 31, (2^30 + 31) - 2^30 rounds to zero instead of the exclusive prefix 31.
+	v8 = 0x3f800000
+	v9 = 31
+	if u32 v14 == v9 then
+		v8 = 0x4e800000
+	end
+	v8 = subgroup_exclusive_fadd(v8)
+	px = px ^ v8
 	v8 = gx & 1
 	v9 = 0
 	if u32 v8 ~= v9 then
@@ -1055,7 +1120,7 @@ shader compute xor_cs, local=(8, 8, 1)
 		v10 = subgroup_shuffle(off, v10)
 		px = px ^ v10
 	end
-	// Divergent partial wave (lanes 1,5,9,13,17,21,25,29 active; boundary lanes 0,15,16,31 inactive with non-zero v12).
+	// Divergent partial wave (lanes 1,5,9,13,17,21,25,29 active; boundary lanes 0,15,16,31 inactive with non-zero v12, v13).
 	v8 = gx & 3
 	v9 = 1
 	if u32 v8 == v9 then
@@ -1069,6 +1134,16 @@ shader compute xor_cs, local=(8, 8, 1)
 		px = px ^ v8
 		px = px + v9
 		px = px ^ v12
+		v8 = subgroup_fadd(v13)
+		v9 = subgroup_inclusive_fadd(v13)
+		v13 = subgroup_exclusive_fadd(v13)
+		v11 = 15
+		v9 = v9 * v11
+		v11 = 17
+		v13 = v13 * v11
+		px = px + v8
+		px = px ^ v9
+		px = px + v13
 	end
 	store32 fb[off], px
 	end_shader
