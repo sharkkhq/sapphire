@@ -646,7 +646,7 @@ _validate_sampler:
 	do
 		let wrap @ abi.arg0, filtering @ abi.arg1, kind @ abi.arg2
 		let low @ abi.t0, high @ abi.t1, result @ abi.ret0
-		movi @low:32, 0xc000fe02
+		movi @low:32, 0xc000f002
 		low:32 &= filtering:32
 		if low:32 ~= 0 then
 			goto .invalid
@@ -669,6 +669,12 @@ _validate_sampler:
 		high:32 = kind:32
 		high:32 &= bt.CAP_SAMPLER_STATE
 		if high:32 == 0 then
+			low:32 = filtering:32
+			low:32 >>= bt.FILTER_COMPARE_SHIFT
+			low:32 &= 7
+			if low:32 ~= 0 then
+				goto .unsupported
+			end
 			if kind:32 ~= bt.BackendKind.AMD then
 				if wrap:32 >u bt.Wrap.CLAMP then
 					goto .unsupported
@@ -1149,7 +1155,8 @@ write_tex_table:
 					a3:32 >>= 4
 					a3:32 &= 7 // aniso_ratio (0..4)
 					// samp[0]: CLAMP_X[2:0] | CLAMP_Y[5:3] | CLAMP_Z[8:6] | MAX_ANISO_RATIO[11:9] |
-					//          ANISO_THRESHOLD[18:16] | ANISO_BIAS[26:21] | DISABLE_CUBE_WRAP[28]
+					//          DEPTH_COMPARE_FUNC[14:12] | ANISO_THRESHOLD[18:16] |
+					//          ANISO_BIAS[26:21] | DISABLE_CUBE_WRAP[28]
 					t1:32 = mem32[stack + frame.wrp]
 					addr.near @a0, agfx.sampler_word
 					t0:32 = t1:32
@@ -1177,6 +1184,12 @@ write_tex_table:
 						t1:32 <<= 21
 						t0:32 |= t1:32
 					end
+					// Raw GFX10 compare function from filter[11:9]; 0 preserves the default word.
+					t1:32 = a2:32
+					t1:32 >>= bt.FILTER_COMPARE_SHIFT
+					t1:32 &= 7
+					t1:32 <<= 12
+					t0:32 |= t1:32
 					mem32[a1 + 32] = t0:32
 					// samp[1]: MIN_LOD[11:0] | MAX_LOD[23:12] | PERF_MIP[27:24]
 					t0:32 = mem32[stack + frame.lod]

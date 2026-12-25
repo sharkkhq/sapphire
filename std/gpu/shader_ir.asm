@@ -213,7 +213,12 @@ SH_OP_SUBGROUP_EXCLUSIVE_FMAX = 122 // dst = f32 max over active lanes with lane
 SH_OP_GATHER_TEX2D    = 123 // (dst..dst+3) = gather2d(tex=imm32&0x0f, component=(imm32>>4)&3, u=src0, v=src1); imm32 = tex | (component<<4), 0..63
 SH_OP_GATHER_TEX2D_LZ = 124 // (dst..dst+3) = gather2d_lz(lod=0, tex=imm32&0x0f, component=(imm32>>4)&3, u=src0, v=src1); imm32 = tex | (component<<4), 0..63
 SH_OP_SAMPLE_TEX2D_LZ = 125 // (dst..dst+3) = sample2d_lz(lod=0, tex=imm32, u=src0, v=src1); imm32 = tex, 0..15
-SH_OP_COUNT = 126
+// Comparison tuples: src0=u, src1=v, imm32=texture | (reference_vreg << 8).
+SH_OP_SAMPLE_C_TEX2D = 126
+SH_OP_SAMPLE_C_TEX2D_LZ = 127
+SH_OP_GATHER_C_TEX2D = 128
+SH_OP_GATHER_C_TEX2D_LZ = 129
+SH_OP_COUNT = 130
 assert SH_OP_SUBGROUP_FADD == SH_OP_SUBGROUP_ADD + 3
 assert SH_OP_SUBGROUP_INCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 4
 assert SH_OP_SUBGROUP_EXCLUSIVE_FADD == SH_OP_SUBGROUP_ADD + 5
@@ -238,7 +243,8 @@ assert SH_OP_SUBGROUP_EXCLUSIVE_FMAX == SH_OP_SUBGROUP_ADD + 23
 assert SH_OP_GATHER_TEX2D == SH_OP_SUBGROUP_EXCLUSIVE_FMAX + 1
 assert SH_OP_GATHER_TEX2D_LZ == SH_OP_GATHER_TEX2D + 1
 assert SH_OP_SAMPLE_TEX2D_LZ == SH_OP_GATHER_TEX2D_LZ + 1
-assert SH_OP_COUNT == SH_OP_SAMPLE_TEX2D_LZ + 1
+assert SH_OP_SAMPLE_C_TEX2D == SH_OP_SAMPLE_TEX2D_LZ + 1
+assert SH_OP_COUNT == SH_OP_GATHER_C_TEX2D_LZ + 1
 
 SH_VREG_NONE            = 0xFFFFFFFF
 SH_REG_SPILL_BIT        = 0x80000000
@@ -1232,7 +1238,7 @@ else
 					end
 				end
 				match op_v
-					when SH_OP_SAMPLE_TEX2D_LZ, SH_OP_GATHER_TEX2D, SH_OP_GATHER_TEX2D_LZ then
+					when SH_OP_SAMPLE_TEX2D_LZ, SH_OP_GATHER_TEX2D, SH_OP_GATHER_TEX2D_LZ, SH_OP_SAMPLE_C_TEX2D, SH_OP_SAMPLE_C_TEX2D_LZ, SH_OP_GATHER_C_TEX2D, SH_OP_GATHER_C_TEX2D_LZ then
 						if ir == 0 then
 							res = 0
 							ret
@@ -1250,7 +1256,15 @@ else
 							ret
 						end
 						tmp:32 = TEX_MAX * 4
-						if op_v:32 == SH_OP_SAMPLE_TEX2D_LZ then
+						if op_v:32 >=u SH_OP_SAMPLE_C_TEX2D then
+							tmp:32 = imm_v:32
+							tmp:32 &= 255
+							if tmp:32 >=u TEX_MAX then
+								res = 0
+								ret
+							end
+							tmp:32 = VREG_MAX << 8
+						elseif op_v:32 == SH_OP_SAMPLE_TEX2D_LZ then
 							tmp:32 = TEX_MAX
 						end
 						if imm_v:32 >=u tmp:32 then
@@ -2382,7 +2396,7 @@ else
 			end
 			// These operations require the classic RDNA2 texture table, not bindless V2.
 			match op_v
-				when SH_OP_GATHER_TEX2D, SH_OP_GATHER_TEX2D_LZ, SH_OP_SAMPLE_TEX2D_LZ then
+				when SH_OP_GATHER_TEX2D, SH_OP_GATHER_TEX2D_LZ, SH_OP_SAMPLE_TEX2D_LZ, SH_OP_SAMPLE_C_TEX2D, SH_OP_SAMPLE_C_TEX2D_LZ, SH_OP_GATHER_C_TEX2D, SH_OP_GATHER_C_TEX2D_LZ then
 					res = 0
 					ret
 			end

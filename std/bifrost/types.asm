@@ -404,9 +404,19 @@ MIP_LAYOUT_AMD_SW4KB_S = 1
 MIP_LAYOUT_ADRENO_LIN  = 2
 
 // CAP_SAMPLER_STATE extends TexBinding and TextureDesc. Bias is signed Q6.8 (mask to 14 bits
-// before shifting). V inherits U unless set to (mode + 1) << WRAP_V_SHIFT.
+// before shifting). Compare is the raw GFX10 depth compare function 0..7 in filter bits [11:9];
+// zero keeps the default descriptor. V inherits U unless set to (mode + 1) << WRAP_V_SHIFT.
 // WRAP_LOD_RANGE enables both unsigned Q4.8 limits, clamped to the last mip.
 FILTER_LOD_BIAS_SHIFT = 16
+FILTER_COMPARE_SHIFT = 9
+FILTER_COMPARE_NEVER = 0
+FILTER_COMPARE_LESS = 1 << FILTER_COMPARE_SHIFT
+FILTER_COMPARE_EQUAL = 2 << FILTER_COMPARE_SHIFT
+FILTER_COMPARE_LEQUAL = 3 << FILTER_COMPARE_SHIFT
+FILTER_COMPARE_GREATER = 4 << FILTER_COMPARE_SHIFT
+FILTER_COMPARE_NOT_EQUAL = 5 << FILTER_COMPARE_SHIFT
+FILTER_COMPARE_GEQUAL = 6 << FILTER_COMPARE_SHIFT
+FILTER_COMPARE_ALWAYS = 7 << FILTER_COMPARE_SHIFT
 WRAP_V_SHIFT = 2
 WRAP_BORDER_SHIFT = 5
 WRAP_LOD_RANGE = 128

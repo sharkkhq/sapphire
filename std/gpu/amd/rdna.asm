@@ -1047,7 +1047,14 @@ else
 							invoke _sb_hit_vreg
 							need:32 |= res0:32
 							goto .chk_dst
-						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ then
+						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+							if t0:32 >=u shir.SH_OP_SAMPLE_C_TEX2D then
+								a0 = sb_p
+								a1:32 = mem32[op_p + shir.ShaderIrOp.imm32]
+								a1:32 >>= 8
+								invoke _sb_hit_vreg
+								need:32 |= res0:32
+							end
 							a0 = sb_p
 							a1:32 = mem8[op_p + shir.ShaderIrOp.src0]
 							invoke _sb_hit_vreg
@@ -1343,7 +1350,7 @@ else
 					end
 					t0:32 = a3:32
 					match a2
-						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ then
+						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
 							t0:32 += 3
 					end
 					if t0:32 >u scr0:32 then
@@ -1385,6 +1392,19 @@ else
 							end
 							goto .ps_nx
 						when shir.SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, shir.SH_OP_SELECT goto .ps_chk_fma
+						when shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+							if a5:32 >u scr0:32 then
+								scr0:32 = a5:32
+							end
+							t0:32 = mem32[a1 + shir.ShaderIrOp.imm32]
+							t0:32 >>= 8
+							if t0:32 >=u shir.VREG_MAX then
+								goto .fail
+							end
+							if t0:32 >u scr0:32 then
+								scr0:32 = t0:32
+							end
+							goto .ps_nx
 						when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_STORE_U32, shir.SH_OP_FADD, shir.SH_OP_FSUB, shir.SH_OP_FMUL, shir.SH_OP_FMIN, shir.SH_OP_FMAX, shir.SH_OP_IF, shir.SH_OP_WHILE_COND, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_PACK_F16, shir.SH_OP_CMP, shir.SH_OP_FMAMK, shir.SH_OP_FMAAK, shir.SH_OP_ATOMIC_ADD_F32, shir.SH_OP_ATOMIC_ADD_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 goto .ps_chk_s1
 						when shir.SH_OP_SUBGROUP_BALLOT, shir.SH_OP_SUBGROUP_BROADCAST_FIRST, shir.SH_OP_SUBGROUP_SHUFFLE, shir.SH_OP_SUBGROUP_COUNT, shir.SH_OP_SUBGROUP_EXCLUSIVE_COUNT, shir.SH_OP_SUBGROUP_ADD, shir.SH_OP_SUBGROUP_INCLUSIVE_ADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_ADD, shir.SH_OP_SUBGROUP_FADD, shir.SH_OP_SUBGROUP_INCLUSIVE_FADD, shir.SH_OP_SUBGROUP_EXCLUSIVE_FADD, shir.SH_OP_SUBGROUP_UMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMIN, shir.SH_OP_SUBGROUP_UMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_UMAX, shir.SH_OP_SUBGROUP_SMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMIN, shir.SH_OP_SUBGROUP_SMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_SMAX, shir.SH_OP_SUBGROUP_FMIN, shir.SH_OP_SUBGROUP_INCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMIN, shir.SH_OP_SUBGROUP_FMAX, shir.SH_OP_SUBGROUP_INCLUSIVE_FMAX, shir.SH_OP_SUBGROUP_EXCLUSIVE_FMAX then
 							t0 = mem64[out_p + RdnaOut.gen]
@@ -1978,7 +1998,7 @@ else
 						when shir.SH_OP_WHILE_COND goto .op_while_cond
 						when shir.SH_OP_WHILE_END goto .op_while_end
 						when shir.SH_OP_BARY_F goto .op_bary_f
-						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ goto .op_sample_tex2d
+						when shir.SH_OP_SAMPLE_TEX2D, shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ goto .op_sample_tex2d
 						when shir.SH_OP_DDX, shir.SH_OP_DDY goto .ddxy_stage
 						when shir.SH_OP_CMP goto .op_cmp
 						when shir.SH_OP_DISCARD goto .op_discard
@@ -4297,13 +4317,25 @@ else
 							movi @a3:32, 0xf1000008
 							t0:32 |= a3:32
 							a4:32 &= 15
+						when shir.SH_OP_SAMPLE_C_TEX2D, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D, shir.SH_OP_GATHER_C_TEX2D_LZ then
+							a3:32 = a4:32
+							a3:32 >>= 8
+							if a3:32 >=u shir.VREG_MAX then
+								goto .fail
+							end
+							a4:32 &= 255
+							if a0:32 >=u shir.SH_OP_GATHER_C_TEX2D then
+								movi @t0:32, 0xf1200108 // image_gather4_c (dmask=0x1, red)
+							else
+								movi @t0:32, 0xf0a00f08 // image_sample_c (dmask=0xf)
+							end
 					end
 					// Both MIMG families use opcode +7 for LZ. Only fragments have derivatives.
 					if t1:32 ~= shir.SH_STAGE_FRAGMENT then
 						t0:32 |= 0x001c0000
 					else
 						match a0
-							when shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D_LZ then
+							when shir.SH_OP_SAMPLE_TEX2D_LZ, shir.SH_OP_GATHER_TEX2D_LZ, shir.SH_OP_SAMPLE_C_TEX2D_LZ, shir.SH_OP_GATHER_C_TEX2D_LZ then
 								t0:32 |= 0x001c0000
 						end
 					end
@@ -4399,9 +4431,31 @@ else
 					a5 = op_idx
 					a5 <<= 3
 					a5 += ops_p
+					t0:32 = mem8[a5 + shir.ShaderIrOp.op]
+					sv0:32 = 0
+					if t0:32 >=u shir.SH_OP_SAMPLE_C_TEX2D then
+						t0:32 = mem32[a5 + shir.ShaderIrOp.imm32]
+						t0:32 >>= 8
+						t0:32 += RDNA_V0_BASE
+						t1:32 = scr0:32
+						t1:32 <<= 17
+						movi @a1:32, 0x7e000300
+						a1:32 |= t1:32
+						a1:32 |= t0:32
+						a0 = out_p
+						invoke push_word
+						if res0 == 0 then
+							goto .fail
+						end
+						a5 = op_idx
+						a5 <<= 3
+						a5 += ops_p
+						sv0:32 = 1
+					end
 					t0:32 = mem8[a5 + shir.ShaderIrOp.src0]
 					t0:32 += RDNA_V0_BASE
 					t1:32 = scr0:32
+					t1:32 += sv0:32
 					t1:32 <<= 17
 					movi @a1:32, 0x7e000300
 					a1:32 |= t1:32
@@ -4409,6 +4463,7 @@ else
 					t0:32 = mem8[a5 + shir.ShaderIrOp.src1]
 					t0:32 += RDNA_V0_BASE
 					t1:32 = scr0:32
+					t1:32 += sv0:32
 					t1:32 += 1
 					t1:32 <<= 17
 					movi @a2:32, 0x7e000300

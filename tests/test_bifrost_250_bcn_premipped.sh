@@ -390,7 +390,7 @@ function check_sampler_state(tbl: *const bt.Buffer): i32
 	pair[1].wrap = 3 << bt.WRAP_BORDER_SHIFT
 	if bf.write_tex_table(&amd, tbl, &pair[0], 2) ~= bt.ERR_INVALID then return 128 end
 	pair[1].wrap = 0
-	pair[1].filter = 1 << 9
+	pair[1].filter = 1 << 12
 	if bf.write_tex_table(&amd, tbl, &pair[0], 2) ~= bt.ERR_INVALID then return 129 end
 	local fallback: bt.Device = { kind = bt.BACKEND_CPU, ..0 }
 	if bf.write_tex_table(&fallback, tbl, &pair[0], 1) ~= bt.ERR_UNSUPPORTED then return 130 end
@@ -398,6 +398,36 @@ function check_sampler_state(tbl: *const bt.Buffer): i32
 	pair[0].wrap = 0
 	if bf.write_tex_table(&fallback, tbl, &pair[0], 1) ~= bt.ERR_UNSUPPORTED then return 131 end
 	for i in 0 ..< 24 do if w[i] ~= 0xDEADBEEF then return 132 end end
+
+	// Raw GFX10 depth compare occupies filter bits [11:9] and S# WORD0 bits [14:12].
+	local flags: [8]u32
+	flags[0] = bt.FILTER_COMPARE_NEVER
+	flags[1] = bt.FILTER_COMPARE_LESS
+	flags[2] = bt.FILTER_COMPARE_EQUAL
+	flags[3] = bt.FILTER_COMPARE_LEQUAL
+	flags[4] = bt.FILTER_COMPARE_GREATER
+	flags[5] = bt.FILTER_COMPARE_NOT_EQUAL
+	flags[6] = bt.FILTER_COMPARE_GEQUAL
+	flags[7] = bt.FILTER_COMPARE_ALWAYS
+	tex.mip_levels = 4
+	pair[0].wrap = 0
+	for code in 0 ..< 8 do
+		local compare: u32 = (code as u32) << bt.FILTER_COMPARE_SHIFT
+		if flags[code] ~= compare then return 133 end
+		pair[0].filter = bt.FILTER_LINEAR_MIPMAP_LINEAR | compare
+		if bf.write_tex_table(&amd, tbl, &pair[0], 1) ~= bt.OK then return 134 end
+		if w[8] ~= (0x10000000 | (compare << 3)) or w[9] ~= 0x00300000 or w[10] ~= 0x08500000 then return 139 end
+	end
+	// Default compare zero leaves the word without compare bits, and without CAP_SAMPLER_STATE
+	// a nonzero compare field is unsupported and nothing is published.
+	pair[0].filter = bt.FILTER_LINEAR_MIPMAP_LINEAR
+	if bf.write_tex_table(&amd, tbl, &pair[0], 1) ~= bt.OK then return 135 end
+	if w[8] ~= 0x10000000 then return 136 end
+	local legacy: bt.Device = { kind = bt.BACKEND_AMD, ..0 }
+	for i in 0 ..< 12 do w[i] = 0xDEADBEEF end
+	pair[0].filter = bt.FILTER_LINEAR_MIPMAP_LINEAR | (6 << bt.FILTER_COMPARE_SHIFT)
+	if bf.write_tex_table(&legacy, tbl, &pair[0], 1) ~= bt.ERR_UNSUPPORTED then return 137 end
+	for i in 0 ..< 12 do if w[i] ~= 0xDEADBEEF then return 138 end end
 	return 0
 end
 

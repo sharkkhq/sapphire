@@ -413,20 +413,35 @@ emit tex_test as {target}
     assert result.returncode == 0, (source, result.stderr)
     return output.read_bytes()
 
-# gfx1030: slot 15 uses descriptor offsets 15*48 and 15*48+32. The two
-# coordinate moves copy v10/v8 into v60:v61. The last tuple register v48
-# crosses a scratch allocation boundary; the MIMG writes hardware v49:v52.
-for op, opcode in [('sample2d', 46), ('sample2d_lz', 125), ('gather2d', 123), ('gather2d_lz', 124)]:
+# gfx1030: slot 15 uses descriptor offsets 15*48 and 15*48+32. The last
+# tuple register v48 crosses a scratch boundary; MIMG writes v49:v52.
+comparisons = {'sample2d_c': 126, 'sample2d_c_lz': 127, 'gather2d_c': 128, 'gather2d_c_lz': 129}
+operations = {'sample2d': 46, 'sample2d_lz': 125, 'gather2d': 123, 'gather2d_lz': 124}
+for op, opcode in {**operations, **comparisons}.items():
     gather = op.startswith('gather')
-    for component in range(4 if gather else 1):
-        args = f'env,v6,v4,{component}' if gather else 'env,v6,v4'
+    compare = op in comparisons
+    for component in range(4 if gather and not compare else 1):
+        args = 'env,v6,v4'
+        if compare:
+            args += ',v37'
+        elif gather:
+            args += f',{component}'
         call = f'{op}({args})'
         ir = build(call, 'shader_ir')
-        assert struct.unpack_from('<4BI', ir) == (opcode, 45, 6, 4, 15 | (component << 4)), call
+        imm = 15 | ((37 << 8) if compare else (component << 4))
+        assert struct.unpack_from('<4BI', ir) == (opcode, 45, 6, 4, imm), call
         for stage in (fragment, compute):
             code = build(call, 'amd_rdna2', stage)
             lz = stage == compute or op.endswith('_lz')
-            if gather:
+            address = (0x7e78030a, 0x7e7a0308)
+            if compare:
+                # v37,v6,v4 map to hardware v41,v10,v8, copied to v60:v62.
+                address = (0x7e780329, 0x7e7a030a, 0x7e7c0308)
+                if gather:
+                    image = 0xf13c0108 if lz else 0xf1200108
+                else:
+                    image = 0xf0bc0f08 if lz else 0xf0a00f08
+            elif gather:
                 image = (0xf11c0008 if lz else 0xf1000008) | (0x100 << component)
             else:
                 image = 0xf09c0f08 if lz else 0xf0800f08
@@ -434,19 +449,34 @@ for op, opcode in [('sample2d', 46), ('sample2d_lz', 125), ('gather2d', 123), ('
                 resource, sampler, operands = 0xf40c0200, 0xf4080400, 0x0082313c
             else:
                 resource, sampler, operands = 0xf40c0e03, 0xf4081003, 0x020e313c
-            expected = struct.pack('<9I', resource, 0xfa0002d0, sampler, 0xfa0002f0,
-                                   0xbf8cc07f, 0x7e78030a, 0x7e7a0308, image, operands)
+            expected = struct.pack(f'<{7 + len(address)}I', resource, 0xfa0002d0, sampler,
+                                   0xfa0002f0, 0xbf8cc07f, *address, image, operands)
             assert expected in code, (stage, call, code.hex())
     if op != 'sample2d':
         for target in ('amd_rdna3', 'spirv10', 'adreno_a7xx', 'cpu_x64_avx2'):
             build(call, target, diagnostic='amd_rdna2')
 
+# The reference alone selects the scratch tier and must wait for a pending load.
+code = build('sample2d_c(env,v6,v4,v127)', 'amd_rdna2')
+assert struct.pack('<3I', 0x7f080383, 0x7f0a030a, 0x7f0c0308) in code
+for ref in (48, 49):
+    code = build(f'sample2d(env,v6,v4)\n    (v0,v1,v2,v3) = gather2d_c(env,v6,v4,v{ref})', 'amd_rdna2')
+    first = code.index(struct.pack('<I', 0xf0800f08))
+    second = code.index(struct.pack('<I', 0xf1200108))
+    assert (struct.pack('<I', 0xbf8c3f70) in code[first:second]) == (ref == 48)
+
 # A tuple starting at v10 writes v12/v13, so the VS must also export PARAM1.
-for call in ('sample2d(env,v6,v4)', 'gather2d(env,v6,v4,3)', 'sample2d_lz(env,v6,v4)'):
+for call in ('sample2d(env,v6,v4)', 'gather2d(env,v6,v4,3)', 'sample2d_lz(env,v6,v4)',
+             *(f'{op}(env,v6,v4,v37)' for op in comparisons)):
     code = build(call, 'amd_rdna2', 'vertex tex_test', dst='v10,v11,v12,v13')
     assert struct.pack('<2I', 0xf800021f, 0x13121110) in code, call
 
 invalid = 'invalid statement inside'
+for op in comparisons:
+    for suffix in ('', ',0', ',env', ',v37,1'):
+        build(f'{op}(env,v6,v4{suffix})', 'shader_ir', diagnostic=invalid)
+    build(f'{op}(missing,v6,v4,v37)', 'shader_ir', diagnostic=invalid)
+    build(f'{op}(env,v6,v4,v37)', 'shader_ir', diagnostic=invalid, dst='v8,v9,v11,v12')
 for op in ('gather2d', 'gather2d_lz'):
     for suffix in ('', ',-1', ',4', ',v2', ',env', ',1,2'):
         build(f'{op}(env,v6,v4{suffix})', 'shader_ir', diagnostic=invalid)
@@ -1546,6 +1576,28 @@ _start:
 			// Invalid tuples must not consume an op or alias a different texture.
 			t0 = 0
 			mem64[ir_p + shir.ShaderIr.count] = t0
+			a0 = ir_p
+			a1 = shir.SH_OP_SAMPLE_C_TEX2D
+			a2 = 124
+			a3 = 0
+			a4 = 1
+			a5 = 128 << 8
+			invoke shir.emit_op
+			if r0 ~= 0 then
+				code = 113
+				goto .fail
+			end
+			a0 = ir_p
+			a1 = shir.SH_OP_GATHER_C_TEX2D_LZ
+			a2 = 124
+			a3 = 0
+			a4 = 1
+			a5 = (127 << 8) | 16
+			invoke shir.emit_op
+			if r0 ~= 0 then
+				code = 114
+				goto .fail
+			end
 			a0 = ir_p
 			a1 = 124
 			a2 = 127
