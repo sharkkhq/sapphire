@@ -187,7 +187,11 @@ def check_entries(root, out, target, runner):
 	end
 end
 ''')
-    write(main, f'''export from "tools" {{ tool_main, wrong }}
+    write(main, f'''const if true then
+	region text
+		export from "tools" {{ tool_main, wrong }}
+	end
+end
 region text
 	export function other_main{signature}
 		return 41

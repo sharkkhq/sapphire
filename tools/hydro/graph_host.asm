@@ -4,7 +4,7 @@ import "std/os/fs.asm" as osfs
 // Only explicit export lists expose imported symbols under bare root names.
 // Sema records the resolved symbol on each list item, not in lexical scope.
 contract _reexport
-	inputs state, abi.arg0, abi.arg1
+	inputs state, abi.arg0, abi.arg1, abi.arg2
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
 	stack_net 0
@@ -17,17 +17,36 @@ _reexport:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			name := a0
 			length := a1
-			a0 = mem64[state + defs.State.root_node]
-			invoke parser.node_ptr
-			decl = mem32[result + defs.AstNode.a]
+			decl := a2
 			while decl ~= 0 do
 				a0 := decl
 				invoke parser.node_ptr
 				decl = mem32[result + defs.AstNode.next]
 				t0 = mem32[result + defs.AstNode.kind]
-				if t0 ~= defs.NK_IMPORT_DECL then
+				if t0 == defs.NK_REGION_DECL then
+					a2 = mem32[result + defs.AstNode.a]
+				elseif t0 == defs.NK_CONST_IF then
+					t0 = mem64[result + defs.AstNode.val]
+					if t0 == 1 then
+						a2 = mem32[result + defs.AstNode.b]
+					elseif t0 == 2 then
+						a2 = mem32[result + defs.AstNode.c]
+					else
+						continue
+					end
+				elseif t0 == defs.NK_IMPORT_DECL then
+					goto .import
+				else
 					continue
 				end
+				a0 := name
+				a1 := length
+				invoke _reexport
+				if result ~= 0 then
+					goto .done
+				end
+				continue
+			.import:
 				t0 = mem32[result + defs.AstNode.op]
 				if t0 ~= 1 then
 					continue
@@ -64,7 +83,7 @@ end
 align 4
 validate:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let line @ abi.s0, param @ abi.s1, index @ abi.s2, name @ abi.s3, owner @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			line = 1
@@ -87,6 +106,9 @@ validate:
 				a1 := index
 				invoke sema.lookup_sym
 				if result == 0 then
+					a0 = mem64[state + defs.State.root_node]
+					invoke parser.node_ptr
+					a2 = mem32[result + defs.AstNode.a]
 					a0 := name
 					a1 := index
 					invoke _reexport
