@@ -73,7 +73,15 @@ if_abi linux
 	_CS_GRID = _CS_HEADER | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DISPATCH_INDIRECT << apm4r.PM4_OPCODE_SHIFT)
 	_MEC_GRID = _CS_HEADER | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DISPATCH_INDIRECT << apm4r.PM4_OPCODE_SHIFT)
 
-	// Resident AMD compute or 3D graphics pipeline record (128 bytes)
+	// GFX10.3 context registers missing from gfx10_3d_regs.asm.
+	_CB_BLEND_RED = 0x28414
+	_DB_STENCIL_CONTROL = 0x2842c
+	_DB_STENCILREFMASK = 0x28430
+	_DB_STENCILREFMASK_BF = 0x28434
+	_DB_STENCIL_READ_BASE = 0x2804c
+	_DB_STENCIL_WRITE_BASE = 0x28054
+	_DB_STENCIL_READ_BASE_HI = 0x2806c
+	_DB_STENCIL_WRITE_BASE_HI = 0x28074
 	struct AmdPipe, layout=c
 		gpipe: gt.GpuPipeline // +0..87 (88B; compute GpuPipeline or VS code_buf/meta)
 		fs_va: u64            // +88    FS machine code GPU VA
@@ -90,8 +98,18 @@ if_abi linux
 		_pad0: u8             // +127
 		depth_bias_const: u32 // +128   f32 polygon offset constant
 		depth_bias_slope: u32 // +132   f32 polygon offset slope factor
+		sig: bt.TargetSignature
+		formats: u32[4]
+		stencil: bt.StencilState
+		blend: bt.BlendTarget[4]
+		blend_const: u32[4]
+		blend_control: u32[4]
+		color_mask: u32
+		blend_count: u32
+		dynamic_mask: u32
+		extended: u32
 	end
-	assert AmdPipe.SIZE == 136
+	assert AmdPipe.SIZE == 432
 	assert AmdPipe.fs_va == 88
 	assert AmdPipe.kind == 120
 	assert AmdPipe.depth_cmp == 124
@@ -159,8 +177,18 @@ if_abi linux
 		cs_push: u32[32]            // +824..951 (128B) compute push constants (s[8:15] inline + extended ring)
 		vs_buf_va: u64              // +952      VS storage buffer 0 GPU VA (Stage.VS_BUF -> SPI_SHADER_USER_DATA_VS_8..9)
 		bound_vs_buf_va: u64        // +960      pass-scoped cached VS storage buffer 0 GPU VA
+		sig: bt.TargetSignature
+		formats: u32[4]
+		dyn: bt.DynamicState
+		pass_flags: u32
+		extended: u32
+		stencil_va: u64
+		stencil_bytes: u64
+		stencil_load: u32
+		clear_stencil: u32
+		area: bt.Rect
 	end
-	assert AmdState.SIZE == 968
+	assert AmdState.SIZE == 1120
 	assert apm4.AmdPm4Stream.SIZE <= gt.GpuCmdBuf.SIZE
 	assert AmdState.amd_dev == 32
 	assert AmdState.shader_slab == 248
@@ -178,6 +206,24 @@ if_abi linux
 end
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
+
+// hydro: function set_dynamic_state(cmd: *bt.Cmd, state: *const bt.DynamicState): i32
+contract set_dynamic_state
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 512
+	stack_net 0
+end
+
+// hydro: function resolve_msaa(cmd: *bt.Cmd, desc: *const bt.ResolveDesc): i32
+contract resolve_msaa
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.lr, flags
+	stack_max 512
+	stack_net 0
+end
 
 // hydro: function get_ops(out_ops: *bt.DriverOps)
 contract get_ops
@@ -375,7 +421,7 @@ if_abi linux
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 384
+		stack_max 512
 		stack_net 0
 	end
 
@@ -536,6 +582,46 @@ if_abi linux
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
 		stack_max 128
+		stack_net 0
+	end
+
+	contract _gfx_state
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 512
+		stack_net 0
+	end
+
+	contract _emit_extended
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	contract _pass_ex
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	contract _check_targets
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _resolve_info
+		inputs abi.arg0, abi.arg1, abi.arg2
+		outputs abi.ret0
+		clobbers abi.volatile, abi.lr, flags
+		stack_max 64
 		stack_net 0
 	end
 
@@ -799,6 +885,234 @@ if_abi linux
 			ret
 		end
 
+	_emit_extended:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let stream @ abi.s0, st @ abi.s1, ap @ abi.s2, idx @ abi.s3, base @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ops: u32), align 16
+				stream := a0
+				st := a1
+				ap := a2
+				base = mem64[st + AmdState.stencil_va]
+				if base == 0 then
+					goto .blend
+				end
+				if a3:32 ~= 0 then
+					t0:32 = mem32[st + AmdState.stencil_load]
+					if t0:32 == bt.Load.CLEAR then
+						a0 := stream
+						a1 := base
+						a2 = mem64[st + AmdState.stencil_bytes]
+						a3:32 = mem8[st + AmdState.clear_stencil]
+						movi @t0, 0x01010101
+						a3:32 *= t0:32
+						a4 = apm4r.PM4_SHADER_TYPE_GFX
+						invoke apm4.emit_dma_fill32
+						if r0 == 0 then
+							goto .overflow
+						end
+						a0 := stream
+						movi @a1, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
+						a2 = 0
+						invoke apm4.emit_acquire_mem
+						if r0 == 0 then
+							goto .overflow
+						end
+					end
+				end
+				t0:32 = mem32[ap + AmdPipe.stencil + bt.StencilState.enable]
+				if t0:32 == 0 then
+					goto .blend
+				end
+				a0 := stream
+				movi @a1, _DB_STENCIL_READ_BASE
+				a2 := base
+				a2 >>= 8
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					goto .overflow
+				end
+				a0 := stream
+				movi @a1, _DB_STENCIL_READ_BASE_HI
+				a2 := base
+				a2 >>= 40
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					goto .overflow
+				end
+				a0 := stream
+				movi @a1, _DB_STENCIL_WRITE_BASE
+				a2 := base
+				a2 >>= 8
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					goto .overflow
+				end
+				a0 := stream
+				movi @a1, _DB_STENCIL_WRITE_BASE_HI
+				a2 := base
+				a2 >>= 40
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					goto .overflow
+				end
+				a0 := stream
+				movi @a1, ag3d.DB_STENCIL_INFO
+				movi @a2, 1 | (apm4r.ADDR_SW_64KB_Z_X << ag3d.DB_STENCIL_INFO_SW_MODE_SHIFT) | ag3d.DB_STENCIL_INFO_TILE_STENCIL_DISABLE_MASK
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					goto .overflow
+				end
+				// Back then front: each face contributes ZFAIL, ZPASS, FAIL nibbles.
+				idx = 1
+				t0 = 0
+				mem32[stack + frame.ops] = t0:32
+				.face:
+				base := ap
+				base += AmdPipe.stencil
+				if idx ~= 0 then
+					base += bt.StencilState.back
+				end
+				addr.near @a0, _stencil_ops
+				t1:32 = mem32[stack + frame.ops]
+				t1:32 <<= 4
+				t0:32 = mem32[base + bt.StencilFace.depth_fail_op]
+				t0 += a0
+				t0:32 = mem8[t0]
+				t1:32 |= t0:32
+				t1:32 <<= 4
+				t0:32 = mem32[base + bt.StencilFace.pass_op]
+				t0 += a0
+				t0:32 = mem8[t0]
+				t1:32 |= t0:32
+				t1:32 <<= 4
+				t0:32 = mem32[base + bt.StencilFace.fail_op]
+				t0 += a0
+				t0:32 = mem8[t0]
+				t1:32 |= t0:32
+				mem32[stack + frame.ops] = t1:32
+				t0:32 = mem32[ap + AmdPipe.dynamic_mask]
+				t0 &= bt.DYN_STENCIL_REF
+				if t0 ~= 0 then
+					a0 := st
+					a0 += AmdState.dyn + bt.DynamicState.stencil_ref_front
+				else
+					a0 := ap
+					a0 += AmdPipe.stencil + bt.StencilState.ref_front
+				end
+				movi @a1, _DB_STENCILREFMASK
+				if idx ~= 0 then
+					a0 += 4
+					movi @a1, _DB_STENCILREFMASK_BF
+				end
+				a2:32 = mem8[a0]
+				t0:32 = mem8[base + bt.StencilFace.compare_mask]
+				t1:32 = mem8[base + bt.StencilFace.write_mask]
+				a0:32 = mem32[ap + AmdPipe.stencil + bt.StencilState.flags]
+				a0 &= 1
+				if a0 == 0 then
+					if t0 == 0 then
+						t0 = 255
+					end
+					if t1 == 0 then
+						t1 = 255
+					end
+				end
+				t0:32 <<= 8
+				a2:32 |= t0:32
+				t0:32 = mem32[st + AmdState.pass_flags]
+				t0 &= bt.PASS_FLG_STENCIL_READ_ONLY
+				if t0 == 0 then
+					t1:32 <<= 16
+					a2:32 |= t1:32
+				end
+				a0 := stream
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					goto .overflow
+				end
+				if idx ~= 0 then
+					idx = 0
+					goto .face
+				end
+				a0 := stream
+				movi @a1, _DB_STENCIL_CONTROL
+				a2:32 = mem32[stack + frame.ops]
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					goto .overflow
+				end
+				.blend:
+				t0:32 = mem32[ap + AmdPipe.blend_count]
+				if t0:32 == 0 then
+					goto .ok
+				end
+				t0:32 = mem32[ap + AmdPipe.dynamic_mask]
+				t0 &= bt.DYN_BLEND_CONST
+				if t0 ~= 0 then
+					base := st
+					base += AmdState.dyn + bt.DynamicState.blend_const
+				else
+					base := ap
+					base += AmdPipe.blend_const
+				end
+				idx = 0
+				while idx <u 16 do
+					a0 := stream
+					movi @a1, _CB_BLEND_RED
+					a1 += idx
+					t0 := base
+					t0 += idx
+					a2:32 = mem32[t0]
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						goto .overflow
+					end
+					idx += 4
+				end
+				base:32 = mem32[ap + AmdPipe.blend_count]
+				base <<= 2
+				idx = 0
+				while idx <u base do
+					a0 := stream
+					movi @a1, ag3d.CB_BLEND0_CONTROL
+					a1 += idx
+					t0 := ap
+					t0 += idx
+					a2:32 = mem32[t0 + AmdPipe.blend_control]
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						goto .overflow
+					end
+					// Do not inherit the compact path's disabled/ADD-only RB+ hints.
+					a0 := stream
+					movi @a1, ag3d.SX_MRT0_BLEND_OPT
+					a1 += idx
+					a2 = 0
+					invoke apm4.emit_set_context_reg1
+					if r0 == 0 then
+						goto .overflow
+					end
+					idx += 4
+				end
+				a0 := stream
+				movi @a1, ag3d.CB_TARGET_MASK
+				a2:32 = mem32[ap + AmdPipe.color_mask]
+				invoke apm4.emit_set_context_reg1
+				if r0 == 0 then
+					goto .overflow
+				end
+				.ok:
+				r0 = bt.Status.OK
+				goto .done
+				.overflow:
+				r0 = bt.Status.OVERFLOW
+				.done:
+			end
+			ret
+		end
+
 	// _emit_pass_overrides(cb: arg0, st: arg1, ap: arg2, is_first: arg3) -> Status.OK or Status.OVERFLOW
 	// Emits non-default DB_DEPTH_CONTROL, VGT_PRIMITIVE_TYPE, MRT1..3 clears/state, and custom scissor.
 	// Emits 0 bytes when using default LESS + TRILIST + single RT + no scissor!
@@ -822,17 +1136,41 @@ if_abi linux
 				t0 >>= 2
 				mem64[stack + frame.s + apm4.AmdPm4Stream.cap] = t0
 
-				// 1. Depth compare override when depth buffer active and depth_cmp != FRAG_LESS
+				// 1. Override the default LESS test only when needed.
 				t0 = mem64[st + AmdState.cur_pass + gt.GpuRenderPass.depth_gpu_va]
 				if t0 ~= 0 then
 					t1:32 = mem8[ap + AmdPipe.depth_cmp]
+					t0:32 = mem32[st + AmdState.pass_flags]
+					t0 &= bt.PASS_FLG_DEPTH_READ_ONLY
+					a0:32 = mem32[ap + AmdPipe.stencil + bt.StencilState.enable]
+					a0:32 |= t0:32
 					if t1:32 ~= ag3d.FRAG_LESS then
+						a0 = 1
+					end
+					if a0 ~= 0 then
 						t1:32 <<= ag3d.DB_DEPTH_CONTROL_ZFUNC_SHIFT
 						t1:32 |= ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK
-						t0:32 = mem32[ap + AmdPipe.pass_flags]
-						t0:32 &= gt.GPU_PASS_DEPTH_NO_WRITE
-						if t0:32 == 0 then
+						a0:32 = mem32[ap + AmdPipe.pass_flags]
+						a0:32 &= gt.GPU_PASS_DEPTH_NO_WRITE
+						a0:32 |= t0:32
+						if a0:32 == 0 then
 							t1:32 |= ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK
+						end
+						t0:32 = mem32[ap + AmdPipe.stencil + bt.StencilState.enable]
+						if t0:32 ~= 0 then
+							t1:32 |= ag3d.DB_DEPTH_CONTROL_STENCIL_ENABLE_MASK
+							t1:32 |= ag3d.DB_DEPTH_CONTROL_BACKFACE_ENABLE_MASK
+							addr.near @a0, _stencil_compare
+							t0:32 = mem32[ap + AmdPipe.stencil + bt.StencilState.front + bt.StencilFace.compare_op]
+							t0 += a0
+							t0:32 = mem8[t0]
+							t0:32 <<= ag3d.DB_DEPTH_CONTROL_STENCILFUNC_SHIFT
+							t1:32 |= t0:32
+							t0:32 = mem32[ap + AmdPipe.stencil + bt.StencilState.back + bt.StencilFace.compare_op]
+							t0 += a0
+							t0:32 = mem8[t0]
+							t0:32 <<= ag3d.DB_DEPTH_CONTROL_STENCILFUNC_BF_SHIFT
+							t1:32 |= t0:32
 						end
 						addr_stack @a0, frame.s
 						movi @a1, ag3d.DB_DEPTH_CONTROL
@@ -1154,6 +1492,20 @@ if_abi linux
 					invoke apm4.emit_set_context_reg1
 					if r0 == 0 then
 						r0 = bt.Status.OVERFLOW
+						goto .done
+					end
+				end
+
+				t0:32 = mem32[ap + AmdPipe.blend_count]
+				t1:32 = mem32[st + AmdState.sig + bt.TargetSignature.stencil_fmt]
+				t0:32 |= t1:32
+				if t0:32 ~= 0 then
+					addr_stack @a0, frame.s
+					a1 := st
+					a2 := ap
+					a3:32 = mem32[stack + frame.is_first]
+					invoke _emit_extended
+					if r0 ~= 0 then
 						goto .done
 					end
 				end
@@ -1539,6 +1891,10 @@ if_abi linux
 			mem64[out + bt.DriverOps.close] = fn_p
 			addr.near @fn_p, caps
 			mem64[out + bt.DriverOps.caps] = fn_p
+			addr.near @fn_p, resolve_msaa
+			mem64[out + bt.DriverOps.resolve_msaa] = fn_p
+			addr.near @fn_p, set_dynamic_state
+			mem64[out + bt.DriverOps.set_dynamic_state] = fn_p
 			addr.near @fn_p, alloc_slab
 			mem64[out + bt.DriverOps.alloc_slab] = fn_p
 			addr.near @fn_p, free_slab
@@ -1681,11 +2037,8 @@ if_abi linux
 
 				// Carve AmdPipe[pcap]
 				t0:32 = mem32[stack + frame.pcap]
-				t1 = t0
-				t1 <<= 7
-				r0 = t0
-				r0 <<= 3
-				t1 += r0
+				t1 = AmdPipe.SIZE
+				t1 *= t0
 				r0 = cur
 				r0 += t1
 				t1 = mem64[desc + bt.DeviceDesc.mem_bytes]
@@ -2595,6 +2948,16 @@ if_abi linux
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0:32 = mem32[desc + bt.TextureDesc.samples]
+				t1:32 = mem32[desc + bt.TextureDesc.layers]
+				if t0:32 >u 1 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				if t1:32 >u 1 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
 				t0:32 = mem32[desc + bt.TextureDesc.format]
 				if t0:32 == bt.Format.ASTC_4X4 then
 					r0 = bt.Status.UNSUPPORTED
@@ -2621,6 +2984,10 @@ if_abi linux
 				if t0:32 >u 1 then
 					t1:32 = mem32[desc + bt.TextureDesc.format]
 					if t1:32 == bt.Format.D32F then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+					if t1:32 == bt.Format.D32F_S8 then
 						r0 = bt.Status.UNSUPPORTED
 						goto .done
 					end
@@ -2660,6 +3027,9 @@ if_abi linux
 						t0:32 = mem32[desc + bt.TextureDesc.format]
 						if t0:32 == bt.Format.D32F then
 							a1 = pm4v.SW_64KB_Z
+						elseif t0:32 == bt.Format.D32F_S8 then
+							a0 = 4
+							a1 = pm4v.SW_64KB_Z
 						end
 						a2:32 = mem32[desc + bt.TextureDesc.width]
 						a3:32 = mem32[desc + bt.TextureDesc.height]
@@ -2669,6 +3039,18 @@ if_abi linux
 							goto .done
 						end
 						pitch := r0
+						t0:32 = mem32[desc + bt.TextureDesc.format]
+						if t0:32 == bt.Format.D32F_S8 then
+							// Separate S8 plane, 256x256 pixels per 64 KiB Z tile.
+							t0:32 = mem32[desc + bt.TextureDesc.width]
+							t1:32 = mem32[desc + bt.TextureDesc.height]
+							t0 += 255
+							t0 &= -256
+							t1 += 255
+							t1 &= -256
+							t0 *= t1
+							r1 += t0
+						end
 						mem64[stack + frame.total] = r1
 					end
 				end
@@ -2694,6 +3076,8 @@ if_abi linux
 					t0 = mem64[t1 + bt.Slab.gpu_va]
 					r0:32 = mem32[desc + bt.TextureDesc.format]
 					if r0:32 == bt.Format.D32F then
+						t0 &= 0xffff
+					elseif r0:32 == bt.Format.D32F_S8 then
 						t0 &= 0xffff
 					else
 						r0:32 = mem32[stack + frame.mips]
@@ -2751,7 +3135,9 @@ if_abi linux
 				if r0 ~= 0 then
 					t0:32 = mem32[stack + frame.mips]
 					t0:32 <<= 8
-					t0:32 |= 1
+					// Live bit, samples in bits 1..3, layers in bits 4..7, then mip count.
+					t1 = 0x13
+					t0:32 |= t1:32
 					mem32[r0 + bt.ResSlot.flags] = t0:32
 					t0 = mem64[out + bt.Texture.gpu_va]
 					mem64[r0 + bt.ResSlot.va] = t0
@@ -3013,11 +3399,8 @@ if_abi linux
 					r0 = bt.Status.OOM
 					goto .done
 				end
-				ap = t0
-				t0 = ap
-				t0 <<= 7
-				ap <<= 3
-				ap += t0
+				ap = AmdPipe.SIZE
+				ap *= t0
 				t1 = mem64[st + AmdState.pipes_ptr]
 				ap += t1
 
@@ -3152,6 +3535,230 @@ if_abi linux
 			ret
 		end
 
+	// Immutable GFX10 encodings indexed only after portable enum validation.
+	_blend_factors:
+		byte 0, 1, 2, 3, 8, 9, 4, 5, 6, 7, 13, 14, 19, 20
+	_blend_ops:
+		byte 0, 1, 4, 2, 3
+	_stencil_ops:
+		byte 0, 1, 3, 5, 6, 7, 8, 9
+	_stencil_compare:
+		byte 7, 1, 3, 4, 6, 2, 7, 0
+		align 4
+	_gfx_state:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let desc @ abi.s0, ap @ abi.s1, ex @ abi.s2, blend @ abi.s3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(info: bt.Caps), align 16
+				desc := a1
+				ap := a2
+				addr_stack @a1, frame.info
+				invoke caps
+				if r0 ~= 0 then
+					goto .done
+				end
+				addr_stack @a0, frame.info
+				a1 := desc
+				a2 = 0
+				invoke core.validate_gfx_desc
+				if r0:32 ~= 0 then
+					goto .done
+				end
+				a0 := ap
+				a0 += AmdPipe.sig
+				a1 = AmdPipe.SIZE - AmdPipe.sig
+				invoke core._zero
+				a0 := desc
+				a1 := ap
+				a1 += AmdPipe.sig
+				a2 := ap
+				a2 += AmdPipe.formats
+				a3 = 4
+				invoke core.extract_target_signature
+				if r0:32 ~= 0 then
+					goto .done
+				end
+				// The shared validator checks explicit signatures. Check inline formats too.
+				ex = mem64[desc + bt.GfxDesc.state_ex]
+				if ex ~= 0 then
+					t0 = mem64[ex + bt.GfxStateEx.target_sig_ptr]
+					if t0 ~= 0 then
+						goto .extended
+					end
+				end
+				blend:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.color_count]
+				while blend ~= 0 do
+					blend -= 1
+					t0 := blend
+					t0 <<= 2
+					t0 += ap
+					a1:32 = mem32[t0 + AmdPipe.formats]
+					addr_stack @a0, frame.info
+					invoke core.format_usage
+					r0:32 &= bt.USAGE_COLOR
+					if r0 == 0 then
+						goto .unsupported
+					end
+				end
+				t0:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.depth_fmt]
+				if t0:32 ~= bt.Format.NONE then
+					if t0:32 ~= bt.Format.D32F then
+						if t0:32 ~= bt.Format.D32F_S8 then
+							goto .unsupported
+						end
+					end
+				end
+				.extended:
+				if ex == 0 then
+					r0 = bt.Status.OK
+					goto .done
+				end
+				t0 = 1
+				mem32[ap + AmdPipe.extended] = t0:32
+				t0:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.stencil_fmt]
+				if t0:32 ~= 0 then
+					t1:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.depth_fmt]
+					if t1:32 ~= bt.Format.D32F_S8 then
+						goto .unsupported
+					end
+				end
+				t0:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.samples]
+				if t0:32 ~= 1 then
+					goto .unsupported
+				end
+				t0:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.view_mask]
+				if t0:32 ~= 0 then
+					goto .unsupported
+				end
+				t1 = mem64[ex + bt.GfxStateEx.msaa_ptr]
+				if t1 ~= 0 then
+					t0:32 = mem32[t1 + bt.MultisampleState.samples]
+					if t0:32 >u 1 then
+						goto .unsupported
+					end
+					t0:32 = mem32[t1 + bt.MultisampleState.alpha_to_coverage]
+					if t0:32 ~= 0 then
+						goto .unsupported
+					end
+				end
+				t0:32 = mem32[ex + bt.GfxStateEx.dynamic_mask]
+				mem32[ap + AmdPipe.dynamic_mask] = t0:32
+				a1 = mem64[ex + bt.GfxStateEx.stencil_ptr]
+				if a1 ~= 0 then
+					t0:32 = mem32[a1 + bt.StencilState.enable]
+					if t0:32 ~= 0 then
+						t0:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.stencil_fmt]
+						if t0:32 ~= bt.Format.D32F_S8 then
+							goto .invalid
+						end
+					end
+					a0 := ap
+					a0 += AmdPipe.stencil
+					a2 = bt.StencilState.SIZE
+					invoke core._copy
+				end
+				blend = mem64[ex + bt.GfxStateEx.blend_ptr]
+				if blend == 0 then
+					goto .ok
+				end
+				a2:32 = mem32[blend + bt.BlendState.target_count]
+				if a2:32 == 0 then
+					goto .ok
+				end
+				t0:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.color_count]
+				if a2:32 >u t0:32 then
+					goto .invalid
+				end
+				mem32[ap + AmdPipe.blend_count] = a2:32
+				t0 = mem64[blend + bt.BlendState.const_r]
+				mem64[ap + AmdPipe.blend_const] = t0
+				t0 = mem64[blend + bt.BlendState.const_b]
+				mem64[ap + AmdPipe.blend_const + 8] = t0
+				a2 <<= 5
+				a1 = mem64[blend + bt.BlendState.targets_ptr]
+				a0 := ap
+				a0 += AmdPipe.blend
+				invoke core._copy
+				// Pack in reverse order, retaining default writes for unlisted MRTs.
+				a3:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.color_count]
+				blend = 0
+				while a3 ~= 0 do
+					a3 -= 1
+					a0 := a3
+					a0 <<= 5
+					a0 += ap
+					a0 += AmdPipe.blend
+					blend <<= 4
+					t0:32 = mem32[a0 + bt.BlendTarget.write_mask]
+					if t0:32 == 0 then
+						t0 = bt.COLOR_MASK_ALL
+					end
+					t0 &= 15
+					t1 := a3
+					t1 <<= 2
+					t1 += ap
+					t1:32 = mem32[t1 + AmdPipe.formats]
+					if t1:32 == bt.Format.R32U then
+						t0 &= 1
+					elseif t1:32 == bt.Format.R32F then
+						t0 &= 1
+					end
+					blend |= t0
+					t0:32 = mem32[a0 + bt.BlendTarget.enable]
+					if t0:32 ~= 0 then
+						movi @a2, ag3d.CB_BLEND0_CONTROL_ENABLE_MASK | ag3d.CB_BLEND0_CONTROL_SEPARATE_ALPHA_BLEND_MASK
+						addr.near @a1, _blend_factors
+						t0:32 = mem32[a0 + bt.BlendTarget.src_color]
+						t0 += a1
+						t0:32 = mem8[t0]
+						a2:32 |= t0:32
+						t0:32 = mem32[a0 + bt.BlendTarget.dst_color]
+						t0 += a1
+						t0:32 = mem8[t0]
+						t0:32 <<= ag3d.CB_BLEND0_CONTROL_COLOR_DESTBLEND_SHIFT
+						a2:32 |= t0:32
+						t0:32 = mem32[a0 + bt.BlendTarget.src_alpha]
+						t0 += a1
+						t0:32 = mem8[t0]
+						t0:32 <<= ag3d.CB_BLEND0_CONTROL_ALPHA_SRCBLEND_SHIFT
+						a2:32 |= t0:32
+						t0:32 = mem32[a0 + bt.BlendTarget.dst_alpha]
+						t0 += a1
+						t0:32 = mem8[t0]
+						t0:32 <<= ag3d.CB_BLEND0_CONTROL_ALPHA_DESTBLEND_SHIFT
+						a2:32 |= t0:32
+						addr.near @a1, _blend_ops
+						t0:32 = mem32[a0 + bt.BlendTarget.color_op]
+						t0 += a1
+						t0:32 = mem8[t0]
+						t0:32 <<= ag3d.CB_BLEND0_CONTROL_COLOR_COMB_FCN_SHIFT
+						a2:32 |= t0:32
+						t0:32 = mem32[a0 + bt.BlendTarget.alpha_op]
+						t0 += a1
+						t0:32 = mem8[t0]
+						t0:32 <<= ag3d.CB_BLEND0_CONTROL_ALPHA_COMB_FCN_SHIFT
+						a2:32 |= t0:32
+						t0 := a3
+						t0 <<= 2
+						t0 += ap
+						mem32[t0 + AmdPipe.blend_control] = a2:32
+					end
+				end
+				mem32[ap + AmdPipe.color_mask] = blend:32
+				.ok:
+				r0 = bt.Status.OK
+				goto .done
+				.invalid:
+				r0 = bt.Status.INVALID
+				goto .done
+				.unsupported:
+				r0 = bt.Status.UNSUPPORTED
+				.done:
+			end
+			ret
+		end
+
 	new_gfx:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -3204,13 +3811,18 @@ if_abi linux
 					r0 = bt.Status.OOM
 					goto .done
 				end
-				ap = t0
-				t0 = ap
-				t0 <<= 7
-				ap <<= 3
-				ap += t0
+				ap = AmdPipe.SIZE
+				ap *= t0
 				t1 = mem64[st + AmdState.pipes_ptr]
 				ap += t1
+
+				a0 := dev
+				a1 := desc
+				a2 := ap
+				invoke _gfx_state
+				if r0:32 ~= 0 then
+					goto .done
+				end
 
 				// Resolve ProgramKind.BUNDLE for VS and FS (prefer RDNA3 on GFX11+, else RDNA2; fallback to SHADER_IR)
 				a0 := desc
@@ -3371,7 +3983,7 @@ if_abi linux
 				elseif t1:32 == bt.Blend.ALPHA then
 					t0 |= agfx.AMD_GFX_DRAW_BLEND_ALPHA
 				end
-				t1:32 = mem32[desc + bt.GfxDesc.depth_fmt]
+				t1:32 = mem32[ap + AmdPipe.sig + bt.TargetSignature.depth_fmt]
 				if t1:32 ~= bt.Format.NONE then
 					t1:32 = mem32[desc + bt.GfxDesc.depth_write]
 					if t1:32 == bt.DepthWrite.OFF then
@@ -3425,7 +4037,7 @@ if_abi linux
 				end
 				mem8[ap + AmdPipe.topology] = t0
 
-				a0:32 = mem32[desc + bt.GfxDesc.color_fmt]
+				a0:32 = mem32[ap + AmdPipe.formats]
 				invoke _fmt_to_swap
 				mem32[ap + AmdPipe.color_swap] = r0:32
 				t0:32 = mem32[desc + bt.GfxDesc.depth_bias_const]
@@ -3732,12 +4344,275 @@ if_abi linux
 			ret
 		end
 
+	set_dynamic_state:
+		do
+			let cmd @ abi.arg0, state_p @ abi.arg1, bytes @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, align 16
+				if cmd == 0 then
+					goto .invalid
+				end
+				if state_p == 0 then
+					goto .invalid
+				end
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.IN_PASS then
+					if t0:32 ~= bt.CmdState.RECORDING then
+						goto .invalid
+					end
+				end
+				t0 = mem64[cmd + bt.Cmd.dev]
+				if t0 == 0 then
+					goto .invalid
+				end
+				t0 = mem64[t0 + bt.Device.state]
+				if t0 == 0 then
+					goto .invalid
+				end
+				// Invalidate only the binding, not pass_started: never replay clears.
+				t1 = 0
+				mem64[t0 + AmdState.bound_ap] = t1
+				cmd := t0
+				cmd += AmdState.dyn
+				bytes = bt.DynamicState.SIZE
+				invoke core._copy
+				r0 = bt.Status.OK
+				goto .done
+				.invalid:
+				r0 = bt.Status.INVALID
+				.done:
+			end
+			ret
+		end
+
+	_resolve_info:
+		do
+			let a2 @ abi.arg2, info @ abi.s0, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, align 16
+				info := a2
+				a2 = bt.ResKind.TEXTURE
+				invoke core.table_get
+				if r0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[r0 + bt.ResSlot.w]
+				mem64[info + bt.TextureDesc.width] = t0
+				t0 = 1
+				mem32[info + bt.TextureDesc.depth] = t0:32
+				t0 = 0
+				mem32[info + bt.TextureDesc.mem] = t0:32
+				mem64[info + bt.TextureDesc.filter] = t0
+				mem64[info + bt.TextureDesc.slab] = t0
+				mem64[info + bt.TextureDesc.arena] = t0
+				t0:32 = mem32[r0 + bt.ResSlot.aux1 + 4]
+				mem32[info + bt.TextureDesc.format] = t0:32
+				t0:32 = mem32[r0 + bt.ResSlot.flags]
+				t0 >>= 1
+				t1 := t0
+				t1 &= 7
+				mem32[info + bt.TextureDesc.samples] = t1:32
+				t0 >>= 3
+				t1 := t0
+				t1 &= 15
+				mem32[info + bt.TextureDesc.layers] = t1:32
+				t0 >>= 4
+				mem32[info + bt.TextureDesc.mip_levels] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
+	resolve_msaa:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let st @ abi.s0, desc @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, locals(info: bt.Caps, src: bt.TextureDesc, dst: bt.TextureDesc), align 16
+				if a0 == 0 then
+					goto .invalid
+				end
+				if a1 == 0 then
+					goto .invalid
+				end
+				desc := a1
+				t0:32 = mem32[a0 + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.RECORDING then
+					goto .invalid
+				end
+				a0 = mem64[a0 + bt.Cmd.dev]
+				if a0 == 0 then
+					goto .invalid
+				end
+				st = mem64[a0 + bt.Device.state]
+				addr_stack @a1, frame.info
+				invoke caps
+				if r0 ~= 0 then
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[desc + bt.ResolveDesc.src_tex]
+				addr_stack @a2, frame.src
+				invoke _resolve_info
+				if r0 ~= 0 then
+					goto .done
+				end
+				a0 := st
+				a1 = mem64[desc + bt.ResolveDesc.dst_tex]
+				addr_stack @a2, frame.dst
+				invoke _resolve_info
+				if r0 ~= 0 then
+					goto .done
+				end
+				addr_stack @a0, frame.info
+				a1 := desc
+				addr_stack @a2, frame.src
+				addr_stack @a3, frame.dst
+				a4 = 0
+				invoke core.validate_resolve
+				if r0:32 == 0 then
+					r0 = bt.Status.UNSUPPORTED
+				end
+				goto .done
+				.invalid:
+				r0 = bt.Status.INVALID
+				.done:
+			end
+			ret
+		end
+
+	// Lower base-level, single-view attachments into the existing compact pass path.
+	_pass_ex:
+		do
+			let ex @ abi.arg0, out @ abi.arg1, st @ abi.arg2, att @ abi.arg3, dst @ abi.arg4, left @ abi.arg5
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			left:32 = mem32[ex + bt.PassEx.color_count]
+			if left:32 >u 4 then
+				goto .invalid
+			end
+			mem32[out + bt.Pass.color_count] = left:32
+			t0:32 = mem32[ex + bt.PassEx.flags]
+			mem32[out + bt.Pass.flags] = t0:32
+			t0:32 = mem32[ex + bt.PassEx.view_mask]
+			if t0:32 ~= 0 then
+				goto .unsupported
+			end
+			t0:32 = mem32[ex + bt.PassEx.layer_count]
+			if t0:32 >u 1 then
+				goto .unsupported
+			end
+			att = mem64[ex + bt.PassEx.colors_ptr]
+			dst := out
+			while left ~= 0 do
+				if att == 0 then
+					goto .invalid
+				end
+				t0 = mem64[att + bt.ColorAttachEx.resolve_tex]
+				t1 = mem64[att + bt.ColorAttachEx.resolve_mode]
+				t0 |= t1
+				t1:32 = mem32[att + bt.ColorAttachEx.base_layer]
+				t0 |= t1
+				if t0 ~= 0 then
+					goto .unsupported
+				end
+				t0:32 = mem32[att + bt.ColorAttachEx.layer_count]
+				if t0:32 >u 1 then
+					goto .unsupported
+				end
+				t0 = mem64[att + bt.ColorAttachEx.tex]
+				mem64[dst + bt.Attach.tex] = t0
+				t0 = mem64[att + bt.ColorAttachEx.load]
+				mem64[dst + bt.Attach.load] = t0
+				t0 = mem64[att + bt.ColorAttachEx.clear_r]
+				mem64[dst + bt.Attach.clear_r] = t0
+				t0 = mem64[att + bt.ColorAttachEx.clear_b]
+				mem64[dst + bt.Attach.clear_b] = t0
+				att += bt.ColorAttachEx.SIZE
+				dst += bt.Attach.SIZE
+				left -= 1
+			end
+			att = mem64[ex + bt.PassEx.depth_stencil_ptr]
+			mem64[out + bt.Pass.depth_tex] = left
+			if att ~= 0 then
+				t0 = mem64[att + bt.DepthStencilAttachEx.resolve_tex]
+				t1 = mem64[att + bt.DepthStencilAttachEx.depth_resolve_mode]
+				t0 |= t1
+				t1 = mem64[att + bt.DepthStencilAttachEx.mip_level]
+				t0 |= t1
+				if t0 ~= 0 then
+					goto .unsupported
+				end
+				t0:32 = mem32[att + bt.DepthStencilAttachEx.layer_count]
+				if t0:32 >u 1 then
+					goto .unsupported
+				end
+				t0 = mem64[att + bt.DepthStencilAttachEx.tex]
+				if t0 == 0 then
+					goto .invalid
+				end
+				mem64[out + bt.Pass.depth_tex] = t0
+				t0 = mem64[att + bt.DepthStencilAttachEx.depth_load]
+				mem64[out + bt.Pass.depth_load] = t0
+				t0:32 = mem32[att + bt.DepthStencilAttachEx.clear_depth]
+				mem32[out + bt.Pass.clear_depth] = t0:32
+				t0:32 = mem32[att + bt.DepthStencilAttachEx.clear_stencil]
+				mem32[st + AmdState.clear_stencil] = t0:32
+				t0:32 = mem32[att + bt.DepthStencilAttachEx.stencil_load]
+				mem32[st + AmdState.stencil_load] = t0:32
+				t0:32 = mem32[att + bt.DepthStencilAttachEx.flags]
+				t1:32 = mem32[out + bt.Pass.flags]
+				t0:32 |= t1:32
+				mem32[out + bt.Pass.flags] = t0:32
+			end
+			t0:32 = mem32[ex + bt.PassEx.viewport_count]
+			if t0:32 >u 1 then
+				goto .unsupported
+			end
+			mem32[st + AmdState.has_custom_vp] = t0:32
+			if t0:32 ~= 0 then
+				att = mem64[ex + bt.PassEx.viewports_ptr]
+				if att == 0 then
+					goto .invalid
+				end
+				t0 = mem64[att]
+				mem64[st + AmdState.cur_vp] = t0
+				t0 = mem64[att + 8]
+				mem64[st + AmdState.cur_vp + 8] = t0
+			end
+			t0:32 = mem32[ex + bt.PassEx.scissor_count]
+			if t0:32 >u 1 then
+				goto .unsupported
+			end
+			mem32[st + AmdState.has_custom_sc] = t0:32
+			if t0:32 ~= 0 then
+				att = mem64[ex + bt.PassEx.scissors_ptr]
+				if att == 0 then
+					goto .invalid
+				end
+				t0 = mem64[att]
+				mem64[st + AmdState.cur_sc] = t0
+				t0 = mem64[att + 8]
+				mem64[st + AmdState.cur_sc + 8] = t0
+			end
+			t0 = mem64[ex + bt.PassEx.render_area]
+			mem64[st + AmdState.area] = t0
+			t0 = mem64[ex + bt.PassEx.render_area + 8]
+			mem64[st + AmdState.area + 8] = t0
+			r0 = bt.Status.OK
+			ret
+			.invalid:
+			r0 = bt.Status.INVALID
+			ret
+			.unsupported:
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
 	begin_pass:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let cmd @ abi.s0, pass @ abi.s1, st @ abi.s2, rp @ abi.s3, idx @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mrt_p: u64, att_p: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mrt_p: u64, att_p: u64, compact: bt.Pass), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -3753,6 +4628,38 @@ if_abi linux
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t0 = mem64[cmd + bt.Cmd.dev]
+				if t0 == 0 then
+					goto .invalid
+				end
+				st = mem64[t0 + bt.Device.state]
+				if st == 0 then
+					goto .invalid
+				end
+				a0 := st
+				a0 += AmdState.sig
+				a1 = AmdState.SIZE - AmdState.sig
+				invoke core._zero
+				a0 := st
+				a0 += AmdState.dyn
+				invoke core.dynamic_state_reset
+				t0 = 0
+				mem32[st + AmdState.has_custom_vp] = t0:32
+				mem32[st + AmdState.has_custom_sc] = t0:32
+				a0 = mem64[pass + bt.Pass.pass_ex]
+				if a0 ~= 0 then
+					t0 = 1
+					mem32[st + AmdState.extended] = t0:32
+					addr_stack @pass, frame.compact
+					a1 := pass
+					a2 := st
+					invoke _pass_ex
+					if r0 ~= 0 then
+						goto .done
+					end
+				end
+				t0:32 = mem32[pass + bt.Pass.flags]
+				mem32[st + AmdState.pass_flags] = t0:32
 				t0:32 = mem32[pass + bt.Pass.color_count]
 				if t0:32 >u 4 then
 					r0 = bt.Status.INVALID
@@ -3765,16 +4672,15 @@ if_abi linux
 						goto .done
 					end
 				end
-				t0 = mem64[cmd + bt.Cmd.dev]
-				st = mem64[t0 + bt.Device.state]
-				if st == 0 then
-					r0 = bt.Status.INVALID
-					goto .done
-				end
+				mem32[st + AmdState.pass_color_count] = t0:32
+				mem32[st + AmdState.sig + bt.TargetSignature.color_count] = t0:32
+				t0 := st
+				t0 += AmdState.formats
+				mem64[st + AmdState.sig + bt.TargetSignature.color_fmts_ptr] = t0
+				t0 = 1
+				mem32[st + AmdState.sig + bt.TargetSignature.samples] = t0:32
 				t0 = 0
 				mem32[st + AmdState.pass_export_bo] = t0:32
-				t0:32 = mem32[pass + bt.Pass.color_count]
-				mem32[st + AmdState.pass_color_count] = t0:32
 				rp = st
 				rp += AmdState.cur_pass
 				a0 := rp
@@ -3811,6 +4717,7 @@ if_abi linux
 					mem32[rp + gt.GpuRenderPass.color_pitch] = t0:32
 					t0 >>= 32
 					mem32[st + AmdState.mrt0_format] = t0:32
+					mem32[st + AmdState.formats] = t0:32
 					a0:32 = t0:32
 					invoke _fmt_to_swap
 					mem32[rp + gt.GpuRenderPass.color_swap] = r0:32
@@ -3869,6 +4776,15 @@ if_abi linux
 						mem32[t1 + AmdMrtSlot.pitch] = t0:32
 						t0 >>= 32
 						mem32[t1 + AmdMrtSlot.format] = t0:32
+						a0 := idx
+						a0 <<= 2
+						a0 += st
+						mem32[a0 + AmdState.formats] = t0:32
+						t0 = mem64[t1 + AmdMrtSlot.width]
+						a0 = mem64[rp + gt.GpuRenderPass.width]
+						if t0 ~= a0 then
+							goto .invalid
+						end
 						a1 = mem64[stack + frame.att_p]
 						t0:32 = mem32[a1 + bt.Attach.load]
 						mem32[t1 + AmdMrtSlot.load] = t0:32
@@ -3906,6 +4822,23 @@ if_abi linux
 					end
 					t0 = mem64[r0 + bt.ResSlot.va]
 					mem64[rp + gt.GpuRenderPass.depth_gpu_va] = t0
+					t1:32 = mem32[r0 + bt.ResSlot.aux1 + 4]
+					mem32[st + AmdState.sig + bt.TargetSignature.depth_fmt] = t1:32
+					if t1:32 == bt.Format.D32F_S8 then
+						mem32[st + AmdState.sig + bt.TargetSignature.stencil_fmt] = t1:32
+						a1:32 = mem32[r0 + bt.ResSlot.h]
+						a1 += 127
+						a1 &= -128
+						t1:32 = mem32[r0 + bt.ResSlot.aux1]
+						a1 *= t1
+						t0 += a1
+						mem64[st + AmdState.stencil_va] = t0
+						t0 = mem64[r0 + bt.ResSlot.size]
+						t0 -= a1
+						mem64[st + AmdState.stencil_bytes] = t0
+					elseif t1:32 ~= bt.Format.D32F then
+						goto .invalid
+					end
 					// If depth-only pass, inherit dimensions from depth texture
 					t1:32 = mem32[rp + gt.GpuRenderPass.width]
 					if t1:32 == 0 then
@@ -3913,9 +4846,20 @@ if_abi linux
 						mem32[rp + gt.GpuRenderPass.width] = t0:32
 						t0:32 = mem32[r0 + bt.ResSlot.h]
 						mem32[rp + gt.GpuRenderPass.height] = t0:32
+					else
+						t0 = mem64[r0 + bt.ResSlot.w]
+						t1 = mem64[rp + gt.GpuRenderPass.width]
+						if t0 ~= t1 then
+							goto .invalid
+						end
 					end
 					t0:32 = mem32[pass + bt.Pass.depth_load]
 					if t0:32 == bt.Load.CLEAR then
+						t1:32 = mem32[st + AmdState.pass_flags]
+						t1:32 &= bt.PASS_FLG_DEPTH_READ_ONLY
+						if t1:32 ~= 0 then
+							goto .invalid
+						end
 						t1:32 = mem32[rp + gt.GpuRenderPass.pass_flags]
 						t1:32 |= gt.GPU_PASS_CLEAR_DEPTH
 						mem32[rp + gt.GpuRenderPass.pass_flags] = t1:32
@@ -3935,14 +4879,76 @@ if_abi linux
 				mem32[st + AmdState.bound_vb_stride] = t0:32
 				mem32[st + AmdState.bound_idx_type] = t0:32
 				mem32[st + AmdState.bound_instances] = t0:32
-				mem32[st + AmdState.has_custom_vp] = t0:32
-				mem32[st + AmdState.has_custom_sc] = t0:32
+				t0:32 = mem32[st + AmdState.stencil_load]
+				if t0:32 == bt.Load.CLEAR then
+					t0:32 = mem32[st + AmdState.pass_flags]
+					t0 &= bt.PASS_FLG_STENCIL_READ_ONLY
+					if t0 ~= 0 then
+						goto .invalid
+					end
+					t0 = mem64[st + AmdState.stencil_va]
+					if t0 == 0 then
+						goto .invalid
+					end
+				end
+				t0 = mem64[st + AmdState.area + bt.Rect.w]
+				t1:32 = mem32[st + AmdState.pass_flags]
+				t1 &= bt.PASS_FLG_RENDER_AREA
+				t0 |= t1
+				if t0 ~= 0 then
+					t0:32 = mem32[st + AmdState.area + bt.Rect.w]
+					t1:32 = mem32[st + AmdState.area + bt.Rect.h]
+					if t0 == 0 then
+						goto .invalid
+					end
+					if t1 == 0 then
+						goto .invalid
+					end
+					// The render area remains a hard bound across later scissor changes.
+					idx = 0
+					while idx <u 8 do
+						a0 := st
+						a0 += idx
+						t0:32 = mem32[a0 + AmdState.area]
+						t1:32 = mem32[a0 + AmdState.area + 8]
+						t0 += t1
+						a1 := rp
+						a1 += idx
+						t1:32 = mem32[a1 + gt.GpuRenderPass.width]
+						if t0 >u t1 then
+							goto .invalid
+						end
+						idx += 4
+					end
+					t0:32 = mem32[st + AmdState.has_custom_sc]
+					if t0 == 0 then
+						t0 = mem64[st + AmdState.area]
+						mem64[st + AmdState.cur_sc] = t0
+						t0 = mem64[st + AmdState.area + 8]
+						mem64[st + AmdState.cur_sc + 8] = t0
+					end
+					t0 = 1
+					mem32[st + AmdState.has_custom_sc] = t0:32
+				end
+				t0:32 = mem32[st + AmdState.has_custom_sc]
+				if t0 ~= 0 then
+					a0 := cmd
+					a1 := st
+					a1 += AmdState.cur_sc
+					invoke scissor
+					if r0 ~= 0 then
+						goto .done
+					end
+				end
 				t0 = bt.CmdState.IN_PASS
 				mem32[cmd + bt.Cmd.state] = t0:32
 				t0:32 = mem32[cmd + bt.Cmd.flags]
 				t0:32 |= bt.CMD_FLAG_HAS_GFX
 				mem32[cmd + bt.Cmd.flags] = t0:32
 				r0 = bt.Status.OK
+				goto .done
+				.invalid:
+				r0 = bt.Status.INVALID
 				.done:
 			end
 			ret
@@ -4068,6 +5074,33 @@ if_abi linux
 				a1:32 -= t0:32
 				mem32[st + AmdState.cur_sc + bt.Rect.h] = a1:32
 
+				t0:32 = mem32[st + AmdState.area + bt.Rect.w]
+				if t0 ~= 0 then
+					rect := st
+					.loop_axis:
+					t0:32 = mem32[rect + AmdState.cur_sc]
+					t1:32 = mem32[rect + AmdState.cur_sc + 8]
+					t1 += t0
+					a0:32 = mem32[rect + AmdState.area]
+					a1:32 = mem32[rect + AmdState.area + 8]
+					a1 += a0
+					if t0 <u a0 then
+						t0 := a0
+					end
+					if t1 >u a1 then
+						t1 := a1
+					end
+					if t1 <u t0 then
+						t1 := t0
+					end
+					t1 -= t0
+					mem32[rect + AmdState.cur_sc] = t0:32
+					mem32[rect + AmdState.cur_sc + 8] = t1:32
+					if rect == st then
+						rect += 4
+						goto .loop_axis
+					end
+				end
 				t0 = 1
 				mem32[st + AmdState.has_custom_sc] = t0:32
 				t0:32 = mem32[st + AmdState.pass_started]
@@ -4092,6 +5125,26 @@ if_abi linux
 			ret
 		end
 
+	_check_targets:
+		do
+			let ap @ abi.arg0, st @ abi.arg1, diag @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0
+			t0:32 = mem32[ap + AmdPipe.kind]
+			if t0:32 ~= PIPE_GFX then
+				r0 = bt.Status.INVALID
+				ret
+			end
+			// A binding is cached only after a successful check in this pass.
+			t0 = mem64[st + AmdState.bound_ap]
+			if t0 == ap then
+				r0 = bt.Status.OK
+				ret
+			end
+			ap += AmdPipe.sig
+			st += AmdState.sig
+			diag = 0
+			tail_invoke core.target_signatures_compatible
+		end
+
 	draw:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -4110,16 +5163,6 @@ if_abi linux
 				desc := a1
 				t0:32 = mem32[cmd + bt.Cmd.state]
 				if t0:32 ~= bt.CmdState.IN_PASS then
-					r0 = bt.Status.INVALID
-					goto .done
-				end
-				t0 = mem64[desc + bt.Draw.vb_va]
-				if t0 == 0 then
-					r0 = bt.Status.INVALID
-					goto .done
-				end
-				t0:32 = mem32[desc + bt.Draw.count]
-				if t0:32 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
@@ -4144,12 +5187,11 @@ if_abi linux
 				rp = st
 				rp += AmdState.cur_pass
 
-				t0 = mem64[desc + bt.Draw.pipeline]
-				if t0 ~= 0 then
-					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				a1 = mem64[desc + bt.Draw.pipeline]
+				if a1 == 0 then
+					a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				end
 				a0 := st
-				a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				a2 = bt.ResKind.PIPELINE
 				invoke core.table_get
 				if r0 == 0 then
@@ -4193,12 +5235,36 @@ if_abi linux
 					t0 = mem64[desc + bt.Draw.tex_table_va]
 					mem64[stack + frame.eff_tex_va] = t0
 				end
-				t0:32 = mem32[ap + AmdPipe.kind]
-				if t0:32 ~= PIPE_GFX then
+				a0 := ap
+				a1 := st
+				invoke _check_targets
+				if r0:32 ~= 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-
+				t0:32 = mem32[desc + bt.Draw.count]
+				if t0:32 == 0 then
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.Draw.instances]
+				if t0:32 == 0 then
+					// Compact descriptors historically defaulted omitted instances to one.
+					t0:32 = mem32[ap + AmdPipe.extended]
+					t1:32 = mem32[st + AmdState.extended]
+					t0:32 |= t1:32
+					if t0:32 ~= 0 then
+						goto .done
+					end
+				end
+				t0 = mem64[desc + bt.Draw.vb_va]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = mem64[desc + bt.Draw.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
 				t0:32 = mem32[desc + bt.Draw.vb_stride]
 				if t0:32 == 0 then
 					t0:32 = mem32[ap + AmdPipe.vb_stride]
@@ -4555,17 +5621,25 @@ if_abi linux
 				end
 				cmd := a0
 				desc := a1
+				t0:32 = mem32[cmd + bt.Cmd.state]
+				if t0:32 ~= bt.CmdState.IN_PASS then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
 				rp = st
 				rp += AmdState.cur_pass
 
-				t0 = mem64[desc + bt.IndirectDraw.pipeline]
-				if t0 ~= 0 then
-					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				a1 = mem64[desc + bt.IndirectDraw.pipeline]
+				if a1 == 0 then
+					a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				end
 				a0 := st
-				a1 = mem64[cmd + bt.Cmd.cur_pipe]
 				a2 = bt.ResKind.PIPELINE
 				invoke core.table_get
 				if r0 == 0 then
@@ -4610,6 +5684,21 @@ if_abi linux
 					mem64[stack + frame.eff_tex_va] = t0
 				end
 
+				a0 := ap
+				a1 := st
+				invoke _check_targets
+				if r0:32 ~= 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 = mem32[desc + bt.IndirectDraw.max_draws]
+				if t0:32 == 0 then
+					goto .done
+				end
+				t0 = mem64[desc + bt.IndirectDraw.pipeline]
+				if t0 ~= 0 then
+					mem64[cmd + bt.Cmd.cur_pipe] = t0
+				end
 				// Resolve effective vb_va / vb_stride from IndirectDraw
 				t0 = mem64[desc + bt.IndirectDraw.vb_va]
 				if t0 == 0 then
@@ -4831,9 +5920,6 @@ if_abi linux
 				end
 				mem32[stack + frame.stride] = t0:32
 				t0:32 = mem32[desc + bt.IndirectDraw.max_draws]
-				if t0:32 == 0 then
-					t0 = 1
-				end
 				mem32[stack + frame.max_d] = t0:32
 
 				// When count_va != 0, emit single 10-dw PKT3_DRAW_{INDEX_,}INDIRECT_MULTI with COUNT_INDIRECT_ENABLE
@@ -6320,6 +7406,20 @@ if_abi linux
 
 else
 
+	set_dynamic_state:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
+	resolve_msaa:
+		do
+			let r0 @ abi.ret0
+			r0 = bt.Status.UNSUPPORTED
+			ret
+		end
+
 	// Clean 6-ABI stub on non-sysv_x64 targets
 	get_ops:
 		do
@@ -6333,6 +7433,10 @@ else
 			mem64[out + bt.DriverOps.close] = fn_p
 			addr.near @fn_p, caps
 			mem64[out + bt.DriverOps.caps] = fn_p
+			addr.near @fn_p, resolve_msaa
+			mem64[out + bt.DriverOps.resolve_msaa] = fn_p
+			addr.near @fn_p, set_dynamic_state
+			mem64[out + bt.DriverOps.set_dynamic_state] = fn_p
 			ret
 		end
 
