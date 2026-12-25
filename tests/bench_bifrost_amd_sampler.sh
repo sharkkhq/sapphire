@@ -22,7 +22,9 @@ parser = argparse.ArgumentParser(
     allow_abbrev=False,
     description='Build matched AMD live sampling variants offline; only --run executes GPU work.',
 )
-parser.add_argument('--gather', action='store_true', help='compare gather, four point samples and explicit LOD zero')
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument('--compare', action='store_true', help='verify comparison functions and compare filtered shadows against four taps')
+mode.add_argument('--gather', action='store_true', help='compare gather, four point samples and explicit LOD zero')
 parser.add_argument('--run', action='store_true', help='time record + clear + draw + submit + fence wait')
 parser.add_argument('--memory', choices=('readback', 'mapped-gpu'), default='readback')
 parser.add_argument('--power', choices=('low', 'high'), default='high')
@@ -130,7 +132,7 @@ CASES = {
 
 sample = '(v0, v1, v2, v3) = sample2d(tex0, v4, v5)'
 shaders = {}
-if args.gather:
+if args.gather or args.compare:
     # XOR the low bits of every channel with x/y parity so permutations cannot pass.
     # At mip 0 all probes are at even integer texel boundaries. At mip 2
     # they are at the centers of even texels. Gather order is BL, BR, TR, TL.
@@ -164,18 +166,54 @@ if args.gather:
 	v3 = v6'''
     CASES['four_points'] = CASES['gather2d_lz_r']
     # +/- half a base-level texel (1/1024) lands on the four texel centers.
-    shaders['four_points'] = '''v6 = 981467136
+    four_points = '''v6 = 981467136
 	v7 = fsub(v4, v6)
 	v8 = fadd(v4, v6)
 	v9 = fsub(v5, v6)
 	v10 = fadd(v5, v6)
-	(v0, v1, v2, v3) = sample2d_lz(tex0, v7, v10)
-	(v12, v13, v14, v15) = sample2d_lz(tex0, v8, v10)
-	(v16, v17, v18, v19) = sample2d_lz(tex0, v8, v9)
-	(v20, v21, v22, v23) = sample2d_lz(tex0, v7, v9)
+	(v0, v1, v2, v3) = {op}(tex0, v7, v10{ref})
+	(v12, v13, v14, v15) = {op}(tex0, v8, v10{ref})
+	(v16, v17, v18, v19) = {op}(tex0, v8, v9{ref})
+	(v20, v21, v22, v23) = {op}(tex0, v7, v9{ref})
 	v1 = v12
 	v2 = v16
 	v3 = v20'''
+    shaders['four_points'] = four_points.format(op='sample2d_lz', ref='')
+
+if args.compare:
+    # Mip zero stores parity / 4 as R32F, higher mips store 1.0. In gather
+    # order a reference of 0.25 encounters equal, smaller and larger depths.
+    taps = four_points.format(op='sample2d_c_lz', ref=', v24')
+    CASES, shaders = {}, {}
+    def shadow(name, comparison, body, expected, filtering=point, reference=0):
+        CASES[name] = (f'{filtering} | bt.FILTER_COMPARE_{comparison.upper()}',
+                       'bt.WRAP_REPEAT', [expected] * 4)
+        shaders[name] = f'v24 = {reference}\n\t' + body
+
+    gather = '(v0, v1, v2, v3) = gather2d_c_lz(tex0, v4, v5, v24)'
+    hits = (255, 0, 255, 255)
+    shadow('default', 'less', taps, hits)
+    for name, equal, greater, less in (('never', 0, 0, 0), ('less', 0, 0, 1), ('equal', 1, 0, 0),
+            ('lequal', 1, 0, 1), ('greater', 0, 1, 0), ('not_equal', 0, 1, 1), ('gequal', 1, 1, 0), ('always', 1, 1, 1)):
+        shadow(name, name, gather, tuple(255 * value for value in (equal, greater, less, less)), reference=1048576000)
+    shadow('implicit_gather', 'less', gather.replace('_lz', ''), (255,) * 4)
+    shadow('gather_four', 'less', gather, hits)
+    # The reference alone must trigger a VM wait. Separately alias it with the result.
+    shaders['less'] = shaders['less'].replace('v24', 'v0')
+    CASES['dependent'] = CASES['gather_four']
+    shaders['dependent'] = '(v8, v9, v10, v11) = sample2d_lz(tex0, v4, v5)\n\t' + gather.replace('v24', 'v8')
+    splat = '\n\tv1 = v0\n\tv2 = v0\n\tv3 = v0'
+    average = '''
+	v0 = fadd(v0, v1)
+	v2 = fadd(v2, v3)
+	v0 = fadd(v0, v2)
+	v6 = 1048576000
+	v0 = fmul(v0, v6)''' + splat
+    shadow('four_tap_pcf', 'less', taps + average, (191,) * 4)
+    shadow('gather_pcf', 'less', gather + average, (191,) * 4)
+    filtered = gather.replace('gather2d', 'sample2d') + splat
+    shadow('hardware_pcf', 'less', filtered, (191,) * 4, 'bt.FILTER_LINEAR_MIPMAP_NEAREST')
+    shadow('implicit_pcf', 'less', filtered.replace('_lz', ''), (255,) * 4, 'bt.FILTER_LINEAR_MIPMAP_NEAREST')
 
 RT_MEM_EXPR = 'bt.Mem.GPU | bt.Mem.UPLOAD' if args.memory == 'mapped-gpu' else 'bt.Mem.GPU | bt.Mem.READBACK'
 POWER_EXPR = 'bt.Power.' + args.power.upper()
@@ -213,6 +251,7 @@ end
 align 4
 quad_verts:
 QUAD_ASM
+DEPTH_VALUES
 
 // Fill w*h RGBA8 pixels encoding mip level in R and 2x2 UV quadrants in G (U) and B (V).
 // a0 = dst, a1 = w, a2 = h, a3 = mip
@@ -384,7 +423,7 @@ _start:
 				goto .fail
 			end
 
-			// Create 512x512 RGBA8 10-mip texture
+			// Create 512x512 SOURCE_FORMAT 10-mip texture
 			addr_stack @a0, frame.tdesc
 			a1 = 0
 			movi @a2, bt.TextureDesc.SIZE
@@ -393,7 +432,7 @@ _start:
 			mem32[stack + frame.tdesc + bt.TextureDesc.width] = t0:32
 			movi @t0:32, TEX_H
 			mem32[stack + frame.tdesc + bt.TextureDesc.height] = t0:32
-			t0 = bt.Format.RGBA8
+			t0 = bt.Format.SOURCE_FORMAT
 			mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
 			t0 = bt.Mem.UPLOAD | bt.Mem.GPU
 			mem32[stack + frame.tdesc + bt.TextureDesc.mem] = t0:32
@@ -742,6 +781,27 @@ g_scratch = g_arena + 0x10000
 bss_end = g_scratch + 0x100000
 '''
 
+source_format = 'R32F' if args.compare else 'RGBA8'
+parity = '''t1:32 = y:32
+			t1:32 &= 1
+			t1:32 <<= 1
+			a0:32 = x:32
+			a0:32 &= 1
+			t1:32 |= a0:32'''
+if args.compare:
+    parity += '''
+			addr.near @a0, depth_values
+			t0:32 = mem32[a0 + t1 * 4]
+			if a3:32 ~= 0 then
+				movi @t0:32, 0x3f800000
+			end'''
+elif args.gather:
+    parity += '''
+			movi @a0:32, 0x01010101
+			t1:32 *= a0:32
+			t1:32 |= 0x00200000
+			t0:32 ^= t1:32'''
+
 with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_sampler.') as directory:
     binaries = {}
     compiler = os.environ.get('SAP') or os.environ.get('SAPPHIRE') or str(root / 'sapphire')
@@ -751,16 +811,9 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_sampler.') as directo
         text = (
             ASM_TEMPLATE
             .replace(sample, shaders.get(name, sample))
-            .replace('TEXEL_PARITY', '''t1:32 = y:32
-			t1:32 &= 1
-			t1:32 <<= 1
-			a0:32 = x:32
-			a0:32 &= 1
-			t1:32 |= a0:32
-			movi @a0:32, 0x01010101
-			t1:32 *= a0:32
-			t1:32 |= 0x00200000
-			t0:32 ^= t1:32''' if args.gather else '')
+            .replace('TEXEL_PARITY', parity if args.gather or args.compare else '')
+            .replace('SOURCE_FORMAT', source_format)
+            .replace('DEPTH_VALUES', 'depth_values: dword 0, 0x3e800000, 0x3f000000, 0x3f400000' if args.compare else '')
             .replace('QUAD_ASM', QUAD_ASM)
             .replace('RT_W', str(RT_W))
             .replace('RT_H', str(RT_H))
@@ -819,12 +872,14 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_sampler.') as directo
             samples[name].append(elapsed / args.iterations / 1000.0)
 
     print(
-        f'AMD {device:#06x}, {args.memory}, {RT_W}x{RT_H} BGRA8 sampling {TEX_W}x{TEX_H} 10-mip RGBA8, '
+        f'AMD {device:#06x}, {args.memory}, {RT_W}x{RT_H} BGRA8 sampling {TEX_W}x{TEX_H} 10-mip {source_format}, '
         f'PM4 validation, wall us/frame (record through wait); '
         f'{args.instances} instance(s), {args.warmup} warmup + {args.iterations} timed per round'
     )
     for name, values in samples.items():
         reference = 'default'
+        if args.compare and name in ('hardware_pcf', 'gather_pcf'):
+            reference = 'four_tap_pcf'
         if args.gather:
             if name == 'gather2d_lz_r':
                 reference = 'four_points'
