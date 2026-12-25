@@ -59,6 +59,10 @@ if_abi linux
 
 	assert (bt.GfxFlags.VRS_2X1 << 10) == agfx.AMD_GFX_DRAW_VRS_2X1
 	assert (bt.GfxFlags.VRS_1X2 << 10) == agfx.AMD_GFX_DRAW_VRS_1X2
+	assert bt.Blend.OPAQUE == 0
+	assert bt.Blend.ALPHA == 1
+	assert bt.Blend.PREMUL == 2
+	assert bt.Blend.ADDITIVE == 3
 	assert (bt.GFX_COLOR_MASK_BITS << 8) == agfx.AMD_GFX_DRAW_COLOR_BITS
 	_PIPELINE_FLAGS = agfx.AMD_GFX_DRAW_COLOR_BITS | gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_BLEND_ADDITIVE | gt.GPU_PASS_DEPTH_NO_WRITE | gt.GPU_PASS_PS_MULTI_BUF | gt.GPU_PASS_REVZ | gt.GPU_PASS_KILL_ENABLE | agfx.AMD_GFX_DRAW_BLEND_ALPHA | agfx.AMD_GFX_DRAW_VRS_2X2
 	SHADER_SLAB_BYTES = 2 * 1024 * 1024
@@ -68,7 +72,7 @@ if_abi linux
 	PIPE_COMPUTE = 1
 	PIPE_GFX = 2
 
-	// Resident AMD compute or 3D graphics pipeline record (128 bytes)
+	// Resident AMD compute or 3D graphics pipeline record (136 bytes)
 	struct AmdPipe, layout=c
 		gpipe: gt.GpuPipeline // +0..87 (88B; compute GpuPipeline or VS code_buf/meta)
 		fs_va: u64            // +88    FS machine code GPU VA
@@ -81,7 +85,7 @@ if_abi linux
 		kind: u32             // +120   PIPE_COMPUTE or PIPE_GFX
 		depth_cmp: u8         // +124   GFX10 FRAG_* (0..7; default FRAG_LESS=1)
 		topology: u8          // +125   GFX10 DI_PT_* (default DI_PT_TRILIST=4)
-		_pad0: u16            // +126
+		secondary_blends: u16 // +126   two bits per MRT starting at MRT1
 		depth_bias_const: u32 // +128   f32 polygon offset constant
 		depth_bias_slope: u32 // +132   f32 polygon offset slope factor
 	end
@@ -637,6 +641,9 @@ if_abi linux
 		dword 0x3f62c58c, 0x3f64c994, 0x3f66cd9c, 0x3f68d1a4, 0x3f6ad5ac, 0x3f6cd9b4, 0x3f6eddbc, 0x3f70e1c4
 		dword 0x3f72e5cc, 0x3f74e9d4, 0x3f76eddc, 0x3f78f1e4, 0x3f7af5ec, 0x3f7cf9f4, 0x3f7efdfc
 
+	_secondary_blend_control:
+		dword 0, agfx.AMD_BLEND_ALPHA, agfx.AMD_BLEND_PREMUL, agfx.AMD_BLEND_ADDITIVE
+
 	_fmt_to_swap:
 		do
 			let fmt @ abi.arg0, t0 @ abi.t0, r0 @ abi.ret0
@@ -1191,7 +1198,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let cb @ abi.s0, st @ abi.s1, ap @ abi.s2, idx @ abi.s3, mrt @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: apm4.AmdPm4Stream, col_fmt: u32, cb_mask: u32, shift: u32, has_bias: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s: apm4.AmdPm4Stream, col_fmt: u32, cb_mask: u32, shift: u32, has_bias: u32, blends: u32), align 16
 				cb := a0
 				st := a1
 				ap := a2
@@ -1245,6 +1252,8 @@ if_abi linux
 				// 3. Multi-MRT (color_count >= 2): MRT 1..3 CB regs + SPI/CB masks
 				t0:32 = mem32[st + AmdState.pass_color_count]
 				if t0:32 >=u 2 then
+					t0:32 = mem16[ap + AmdPipe.secondary_blends]
+					mem32[stack + frame.blends] = t0:32
 					// Program CB_COLOR{i}_* and CB_BLEND{i}_CONTROL for i = 1 ..< pass_color_count
 					idx = 1
 					.mrt_reg_lp:
@@ -1391,12 +1400,14 @@ if_abi linux
 							goto .done
 						end
 
-						// CB_BLEND{i}_CONTROL (0x28780 + i * 4) = 0 (blend disabled on MRT 1..3)
 						t0 = idx
 						t0 <<= 2
 						movi @a1, ag3d.CB_BLEND0_CONTROL
 						a1:32 += t0:32
-						a2 = 0
+						t0:32 = mem32[stack + frame.blends]
+						t0:32 &= 3
+						addr.near @t1, _secondary_blend_control
+						a2:32 = mem32[t1 + t0 * 4]
 						addr_stack @a0, frame.s
 						invoke apm4.emit_set_context_reg1
 						if r0 == 0 then
@@ -1404,12 +1415,20 @@ if_abi linux
 							goto .done
 						end
 
-						// SX_MRT{i}_BLEND_OPT (0x28760 + i * 4) = OPT_COMB_BLEND_DISABLED
+						// Reset both registers on switches back to opaque.
 						t0 = idx
 						t0 <<= 2
 						movi @a1, ag3d.SX_MRT0_BLEND_OPT
 						a1:32 += t0:32
-						movi @a2, 0x06000600
+						t0:32 = mem32[stack + frame.blends]
+						t1:32 = t0:32
+						t1:32 >>= 2
+						mem32[stack + frame.blends] = t1:32
+						t0:32 &= 3
+						movi @a2, agfx.AMD_BLEND_OPT_DISABLED
+						if t0:32 ~= 0 then
+							movi @a2, agfx.AMD_BLEND_OPT_ADD
+						end
 						addr_stack @a0, frame.s
 						invoke apm4.emit_set_context_reg1
 						if r0 == 0 then
@@ -3466,6 +3485,37 @@ if_abi linux
 				elseif t1:32 >u 4 then
 					r0 = bt.Status.INVALID
 					goto .done
+				end
+				t0:32 = mem32[desc + bt.GfxDesc.flags]
+				t0:32 >>= bt.GFX_BLEND1_SHIFT
+				t0:32 &= (bt.GFX_BLEND_BITS >> bt.GFX_BLEND1_SHIFT)
+				mem16[ap + AmdPipe.secondary_blends] = t0
+				a2:32 = mem32[desc + bt.GfxDesc.blend]
+				if a2:32 >u bt.Blend.ADDITIVE then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0:32 <<= 2
+				t0:32 |= a2:32
+				a1 = 0
+				while t0:32 ~= 0 do
+					if a1:32 >=u t1:32 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					a2:32 = t0:32
+					a2:32 &= 3
+					if a2:32 ~= 0 then
+						a0 = desc
+						a0 += bt.GfxDesc.color_fmt
+						a2:32 = mem32[a0 + a1 * 4]
+						if a2:32 == bt.Format.R32U then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+					end
+					t0:32 >>= 2
+					a1 += 1
 				end
 				a2 = 0
 				t1 <<= 2

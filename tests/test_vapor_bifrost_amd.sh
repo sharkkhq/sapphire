@@ -791,6 +791,20 @@ function run_hostile_and_churn(c: *AmdVaporCap): i32
 	bgd.color_fmt[0] = bt.FMT_BC2
 	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 8 end
 	bgd.color_fmt[0] = bt.FMT_RGBA8
+	bgd.flags = bt.BLEND_ALPHA << bt.GFX_BLEND1_SHIFT
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 151 end
+	bgd.color_count = 2
+	bgd.color_fmt[1] = bt.FMT_R32U
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 152 end
+	bgd.color_count = 1
+	bgd.flags = 0
+	bgd.blend = 4
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_INVALID then return 153 end
+	bgd.blend = bt.BLEND_PREMUL
+	bgd.color_fmt[0] = bt.FMT_R32U
+	if bf.new_gfx(&c.dev, &bgd, &dh) ~= bt.ERR_UNSUPPORTED then return 154 end
+	bgd.color_fmt[0] = bt.FMT_RGBA8
+	bgd.blend = bt.BLEND_OPAQUE
 	bgd.vs.code_ptr = 0
 	bgd.vs.code_bytes = 0
 	if bf.new_gfx(&c.dev, &bgd, &dh) == bt.OK then return 14 end

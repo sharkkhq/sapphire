@@ -225,6 +225,13 @@ GFX_FLAG_NO_ALPHA       = 2048
 GFX_FLAG_NO_COLOR       = 3840
 GFX_COLOR_MASK_BITS = GFX_FLAG_NO_COLOR * 0x1111
 
+// Independent blend presets for color attachments 1..3 pack two bits each into
+// GfxDesc.flags; attachment 0 uses GfxDesc.blend with the same Blend values.
+GFX_BLEND1_SHIFT = 24
+GFX_BLEND2_SHIFT = 26
+GFX_BLEND3_SHIFT = 28
+GFX_BLEND_BITS = 0x3f000000
+
 enum Topology
 	TRIANGLES = 0
 	TRI_STRIP = 1
@@ -447,6 +454,7 @@ enum CapFlags
 	INDEX_U8 = 65536
 	VRS = 131072
 	COLOR_MASK = 262144
+	INDEPENDENT_BLEND = 524288
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -463,6 +471,7 @@ CAP_ASTC    = 2048
 CAP_HOST_WC = 4096
 CAP_VRS     = 131072
 CAP_COLOR_MASK = 262144
+CAP_INDEPENDENT_BLEND = 524288
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1

@@ -145,6 +145,12 @@ AMD_COLOR_NUMBER_UINT  = 4
 AMD_COLOR_NUMBER_SRGB  = 6
 AMD_COLOR_NUMBER_FLOAT = 7
 
+AMD_BLEND_ALPHA = 0x65010504
+AMD_BLEND_PREMUL = 0x65010501
+AMD_BLEND_ADDITIVE = 0x61010101
+AMD_BLEND_OPT_DISABLED = 0x06000600
+AMD_BLEND_OPT_ADD = 0x01770177
+
 // ============================================================================
 // GFX10.3 Color Attachment Format Table (structure-of-arrays, one dword per
 // AmdGfxDrawDesc.color_swap selector). Selector rows, in AMD_GFX_COLOR_* order:
@@ -1693,17 +1699,17 @@ if_abi linux
 						t1:32 = t0:32
 						t1:32 &= AMD_GFX_DRAW_BLEND_ALPHA
 						if t1:32 ~= 0 then
-							movi @a2:32, 0x65010504     // ENABLE | SEP_ALPHA | SRC=SRC_ALPHA(4) | DST=1-SA(5) | ADD
+							movi @a2:32, AMD_BLEND_ALPHA     // ENABLE | SEP_ALPHA | SRC=SRC_ALPHA(4) | DST=1-SA(5) | ADD
 						else
 							t1:32 = t0:32
 							t1:32 &= AMD_GFX_DRAW_BLEND_PREMUL
 							if t1:32 ~= 0 then
-								movi @a2:32, 0x65010501 // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=1-SA(5) | ADD
+								movi @a2:32, AMD_BLEND_PREMUL // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=1-SA(5) | ADD
 							else
 								t1:32 = t0:32
 								t1:32 &= AMD_GFX_DRAW_BLEND_ADDITIVE
 								if t1:32 ~= 0 then
-									movi @a2:32, 0x61010101 // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=ONE(1) | ADD
+									movi @a2:32, AMD_BLEND_ADDITIVE // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=ONE(1) | ADD
 								end
 							end
 						end
@@ -1744,7 +1750,7 @@ if_abi linux
 					if res == 0 then
 						goto .fail_rb
 					end
-					movi @a2:32, 0x06000600 // OPT_COMB_BLEND_DISABLED (color & alpha)
+					movi @a2:32, AMD_BLEND_OPT_DISABLED // OPT_COMB_BLEND_DISABLED (color & alpha)
 					t0:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
 					addr.near @t1, color_fmt_info
 					t0:32 = mem32[t1 + t0 * 4]
@@ -1754,7 +1760,7 @@ if_abi linux
 						movi @t1:32, AMD_GFX_DRAW_BLEND_ALPHA | AMD_GFX_DRAW_BLEND_PREMUL | AMD_GFX_DRAW_BLEND_ADDITIVE
 						t0:32 &= t1:32
 						if t0:32 ~= 0 then
-							movi @a2:32, 0x01770177 // PRESERVE_NONE_IGNORE_NONE + OPT_COMB_ADD
+							movi @a2:32, AMD_BLEND_OPT_ADD // PRESERVE_NONE_IGNORE_NONE + OPT_COMB_ADD
 						end
 					end
 					a0 := st
