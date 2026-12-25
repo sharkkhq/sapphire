@@ -3025,6 +3025,13 @@ path_normalize:
 			c = mem8[orig]
 			if c:32 == '/' then
 				a0 = 1
+				if_abi win64_a64
+					ldrb w2, [@orig, 1]
+					cmp w2, '/'
+					cinc x0, x0, eq
+				elseif_arch aarch64
+				elseif_arch x86
+				end
 			else
 				a0 = 0
 			end
@@ -3134,6 +3141,14 @@ path_normalize:
 				c:32 = '/'
 				mem8[p] = c
 				p += 1
+				if_abi win64_a64
+					cmp x1, 2
+					b.ne .single_root
+					strb w2, [@p], 1
+				.single_root:
+				elseif_arch aarch64
+				elseif_arch x86
+				end
 			end
 			tok = 0                     // part index
 			while tok <s nparts do
