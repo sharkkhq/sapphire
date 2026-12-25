@@ -37,6 +37,7 @@ All **55** documents under `docs/`, grouped by topic. For library APIs, see [`..
 
 - [portable-gpu-shaders.md](portable-gpu-shaders.md) — `shader ... end`, ShaderIR, and multi-GPU lowering backends
 - [hydro-shaders.md](hydro-shaders.md) — Hydro shader language specification (vertex/fragment/compute)
+- [rdna2-feature-audit.md](rdna2-feature-audit.md) — RX 6700 XT and Radeon 610M hardware, RADV capabilities and native Bifrost gaps
 - [intel-gpu-architecture.md](intel-gpu-architecture.md) — Intel GPU architecture research blueprint (Gen4 → Xe3)
 
 ## Defogger Debugger

@@ -1,0 +1,77 @@
+# RDNA 2 feature audit: RX 6700 XT and Radeon 610M
+
+Snapshot: Sapphire `844dd783`, Linux `7.3.8-4-omarchy`, Mesa RADV `26.3.1-arch1.3`, Vulkan 1.4.363. Both adapters use Linux `amdgpu` and the **same** [native AMD Bifrost driver](../std/bifrost/drivers/amd.asm) and [RDNA 2 backend](../std/gpu/backend_gpuamd_rdna2.asm). Sapphire submits directly through DRM, not RADV. Implement common features once; select limits and exceptions per opened device.
+
+This compares application-visible feature families, not every ISA encoding or Vulkan extension. **Hardware** below means PCI, kernel IP discovery, DRM ring masks or ROCm topology. **RADV** means a working driver advertises the operation on this adapter; it may involve shaders, firmware or emulation, not a dedicated unit. **Sapphire** means an end-to-end native Core path, not a register name, raw shader blob, CPU implementation or offline decoder. Only the explicitly named live workload was run.
+
+## Installed devices
+
+| Observation | RX 6700 XT | Radeon 610M (Ryzen 9 7950X) |
+| --- | --- | --- |
+| PCI, revision | `03:00.0` `1002:73df` c1, XFX QICK 319 | `12:00.0` `1002:164e` c1, Raphael |
+| DRM at audit time | `card1`, `renderD128`, DP-3 connected | `card0`, `renderD129`, no connected display |
+| ROCm target / kernel GC IP | `gfx1031` / 10.3.2 | `gfx1036` / 10.3.6 |
+| Compute units / shader engines | 40 / 2 | 2 / 1 |
+| L2 / GPU L3 reported by ROCm | 3 MiB / 96 MiB Infinity Cache | 256 KiB / none reported |
+| Memory | 12 GiB board VRAM; 11.98 GiB reported, all CPU visible | 512 MiB reported carve-out plus shared system memory |
+| GFX / compute ring masks | `0x1` / `0xf` | `0x1` / `0xf` |
+| SDMA IP / available ring mask | 5.2.2 / `0x3` | 5.2.6 / `0x1` |
+| Video IP (sysfs `UVD`) | 3.0.0 and 3.0.1 | 3.1.2 |
+| VCN decode / encode / JPEG masks, DRM instance 0 | `0x1` / `0x1` / `0x1` | `0x1` / `0x1` / `0x1` |
+| Display IP (sysfs `DMU`) | 3.0.0 | 3.1.5 |
+
+GC IP revisions and LLVM/ROCm target suffixes are different namespaces. Do not derive one from the other. Ring masks are submission options, not guaranteed simultaneous throughput. In particular, two video IP entries do not prove two usable decode queues. Render node numbering can change; match PCI identity.
+
+Both RADV devices listed the same 247 device extension names. Two important Boolean properties differed despite that identical list:
+
+| RADV property | 6700 XT | 610M | Consequence |
+| --- | --- | --- | --- |
+| `fragmentShadingRateWithShaderDepthStencilWrites` | No | Yes | Do not combine coarse shading with shader depth/stencil output on the discrete path by default. |
+| `conservativeRasterizationPostDepthCoverage` | No | Yes | Do not assume post-depth coverage is available with conservative rasterization on both. |
+
+Neither combination is exposed by Bifrost today. Treat these as driver-reported restrictions, not proof of a physical difference. The 6700 XT has much more compute and cache, not a strict superset of the integrated device's API capabilities.
+
+## Shared feature matrix
+
+The middle column is the baseline on **both** devices. The last column describes the gap relative to Sapphire, not a request to reproduce Vulkan. See [Core types and DriverOps](../std/bifrost/types.asm), [AMD caps](../std/bifrost/drivers/amd.asm#L1807), [graphics state](../std/gpu/amd/gfx.asm), [compute packets](../std/gpu/amd/compute.asm), [ShaderIR](../std/gpu/shader_ir.asm) and [RDNA lowering](../std/gpu/amd/rdna.asm).
+
+| Area | Hardware or RADV baseline | Sapphire today and missing work |
+| --- | --- | --- |
+| Dispatch | 1,024 invocations/group, 64 KiB shared memory, subgroup sizes 32 and 64 | Direct and indirect dispatch, shared memory and barriers; caps match 1,024. Wave32 fixed; no Wave64 pipeline selection or general subgroup vote, ballot, shuffle, reduction, scan and clustered operations. |
+| Arithmetic | FP16/32/64, INT8/16/32/64, accelerated signed and unsigned 8-bit dot products | Primarily 32-bit IR, half packing/conversion and math intrinsics. Missing general typed narrow/wide arithmetic, packed half arithmetic and integer dot products. Do not infer matrix cores from dot support. |
+| Atomics | 64-bit buffer and image atomics, storage image reads/writes | Buffer atomics including u32 add/CAS. No general 64-bit atomic or storage-image binding, layout, load/store and atomic contract. RADV reports **false** for `shaderBufferFloat32AtomicAdd`; an IR operation is not proof of native support. |
+| Draw submission | Indexed, indirect count, conditional rendering, device-generated commands | Indexed u16/u32, instancing, indirect lists and GPU-generated counts already exist. Missing u8 indices, query-driven predication and general GPU-generated state/command sequences. |
+| Geometry | Geometry shaders, tessellation up to 32 control points, transform feedback, task/mesh stages (256 mesh output vertices and 256 primitives) | Legacy Wave32 VS/PS plus compute. No hull/domain, geometry, stream output, NGG mesh/task pipeline or matching stage ABI. Mesh support in RADV does not imply a separate mesh unit. |
+| Ray tracing | RDNA 2 ray intersection acceleration; RADV acceleration structures, ray queries and ray pipelines | No BVH build/update or traversal contract, intersection lowering, ray stages or shader binding tables. CPU ray/box picking is unrelated. Start with inline queries before a full pipeline. |
+| Rasterization | 16 viewports, 8 multiview views, non-solid fill, wide lines, depth clamp, clip/cull distances, conservative rasterization | Triangles, strips, lines, points, culling, winding, scissor and one viewport. Missing those extended states, viewport arrays, layered/multiview output and conservative mode. |
+| Variable rate shading | Pipeline, primitive and attachment rates; maximum fragment 2x2, attachment texel 8x8 | [VRS control is zeroed](../std/gpu/amd/gfx.asm#L784). No rate, combiner, rate image or per-primitive output. Start with a fixed pipeline rate; respect the per-device restrictions above. |
+| Multisampling | Color/depth sample counts 1/2/4/8, sample shading and programmable sample locations | Single-sample attachments. No multisample layout, coverage masks, sample-frequency shading, alpha-to-coverage or native resolves. FXAA and a four-tap shader are not MSAA. Check formats individually. |
+| Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots in both `GfxDesc` and `Pass`, one blend preset (opaque, alpha, premultiplied or additive). Missing slots 4-7, per-target write masks/equations, separate factors, dual source and logic ops. Raising `max_mrts` alone would break the contract. |
+| Depth/stencil | D16, D32F, combined depth/stencil, depth bounds | D32F, comparison, write control and bias. Missing stencil planes, front/back stencil ops/masks, depth bounds, additional formats and depth mip chains. |
+| Image views | 16,384 maximum 2D dimension, 8,192 array layers, cubes/cube arrays and volumes | AMD allocates from width/height; unlike CPU it does not consume `TextureDesc.depth` for volume layout. No complete native volume, cube, array, layer or mip-view path. Multi-mip color attachments are [rejected](../std/bifrost/drivers/amd.asm#L3664). |
+| Sampling | 16x anisotropy, gather, comparison, border and mirror addressing, LOD controls | 2D sampling, bindless tables, min/mag/mip selection, repeat/clamp and up to 16x anisotropy. Missing general comparison samplers, gather, mirror/border and explicit sampler LOD range/bias. Manual shadow taps are not hardware comparison filtering. |
+| Render target formats | Optimal tiling supports R8 UNORM, RG16F, RGBA32F, RGBA8 sRGB/SNORM, RGB10A2 and R11G11B10 float as color attachments | AMD [format_usage](../std/bifrost/drivers/textures.asm#L590) exposes RGBA8, BGRA8, R32U, RGBA16F and R32F color targets. The first five additional formats exist as enums but lack AMD color usage; the packed formats need new enums. Verify export, blend, clear and readback separately. |
+| Block compression | BC family including BC2, signed BC4/5 and signed BC6H | BC1/3/4/5, unsigned BC6H and BC7 with selected sRGB variants. Missing BC2 and signed variants. Neither GPU advertises ASTC LDR or ETC2; ASTC conversion is not a missed native feature. |
+| Surface bandwidth | RDNA 2 color/depth metadata and fast clears | Linear color, tiled `SW_4KB_S` mip trees and `SW_64KB_Z` depth exist. [DCC](../std/bifrost/drivers/amd.asm#L1034) and [HTILE](../std/gpu/amd/gfx.asm#L1867) disabled. Missing metadata allocation, metadata clears, transition/decompression rules and compatible export. BC texture compression is separate. |
+| Memory and binding | Device addresses, descriptor indexing, sparse buffers and sparse 2D/3D residency, aliasing | Slabs, mapped/local memory, device addresses, bindless access and DMA-BUF export. No general sparse page bind/unbind, residency feedback, typed image views or external modifier negotiation. Hardware cache use is automatic, not a missing Infinity Cache switch. |
+| Queues and transfers | Four compute ring choices plus dedicated SDMA ring(s) | Async compute and GFX exist, but [submission selects ring 0](../std/gpu/backend/amd_drm.asm#L567). Copies use [PM4 DMA_DATA](../std/bifrost/drivers/amd.asm#L1261), not SDMA. No independent transfer queue, tiled transfer engine, general image blit or multi-compute-ring scheduling. |
+| Synchronization | Timeline semaphores and external semaphore FDs via the Linux stack | Barriers, batch submit, fences, polling and waits exist. No Core submission dependency graph with GPU-side timeline waits/signals or explicit external semaphore import/export. Required for predictable cross-engine overlap. |
+| Visibility and profiling | Precise occlusion, pipeline statistics, timestamps, conditional rendering | Timestamps and profiling exist. Missing application query pools, visibility/statistics results and conditional draws. Defogger has separate SQTT/SPM tooling; its [display guard](../tools/defogger/capture/gpuperf/guard.asm) excludes the currently connected 6700 XT. No live counter capture attempted. |
+| Media | VCN rings; RADV decode H.264, H.265, VP9, AV1; encode H.264 and H.265; DRM JPEG ring | No native VCN/JPEG session, bitstream, reference-surface or queue integration. Not AV1 encode. Codec profiles, bit depth, resolution and concurrency need separate queries/tests. A media backend is distinct from graphics PM4. |
+| Presentation | Display engines on both; only the discrete GPU drives a connected output here | [Wayland DMA-BUF and SHM presentation](../std/bifrost/window_present.asm) exist. No Core HDR metadata/color-space or adaptive-sync control. HDR16F rendering is not HDR scanout. VRR, HDR, DSC, link modes and planes depend on connector, sink, KMS and compositor; not established as usable by this audit. |
+
+## Implementation order and verification
+
+1. **Make the advertised boundary precise.** Add explicit image dimension and usage validation before allocation. In particular, reject unsupported `depth > 1` on AMD rather than treating the descriptor as 2D. Cover the existing CPU volume behavior and AMD rejection in the same fixture. Then add color formats and stencil where the current pass model suffices.
+2. **Unlock compute and rendering together.** Add typed storage images, mip/layer views and subgroup operations. These enable GPU mip generation, depth pyramids, compaction and image processing without introducing new shader stages. Check format-specific usage, barriers and readback before advertising each path.
+3. **Measure bandwidth and overlap separately on each GPU.** Compare local versus mapped allocations, then prototype SDMA with explicit dependencies against existing PM4 copies. Measure end-to-end latency and overlap, not just submission time. On shared memory a copy may be avoidable. Evaluate DCC/HTILE only with metadata-aware clears, copies, sampling and export tests.
+4. **Choose larger features by workload.** Fixed-rate VRS, visibility queries and MSAA are independent raster projects. Mesh/NGG, ray tracing and media each require a new execution contract; do not bundle them into a single capability flag.
+
+For the volume-descriptor mismatch, **Sapphire** can reject a constant unsupported dimension with a backend-specific precondition, but dynamic descriptors still need a runtime guard. **VAPOR** can vary depth 0/1/2, mip count and backend, checking rejection or distinct slice readbacks and allocation size. **Defogger** can compare requested extent with the emitted image descriptor and mapped range; bytes alone cannot recover a discarded source dimension. Apply the same three checks to new usages. Keep [PM4 verification](../std/gpu/amd/pm4_verify.asm) in step with new packets; SDMA and VCN need their own validators.
+
+## Reproducing the evidence
+
+- `lspci -nnk`, `ls -l /dev/dri/by-path`, `rocminfo`; read `mem_info_{vram,vis_vram,gtt}_total` and `ip_discovery/die/0/{GC,SDMA*,UVD,DMU}/*/{major,minor,revision}` under each `/sys/class/drm/cardN/device`. Check connector `status` separately.
+- Query `amdgpu_query_hw_ip_info` on each render node for GFX, COMPUTE, DMA, VCN_DEC, VCN_ENC and VCN_JPEG, instance 0; compare `available_rings`, not IP names alone. See the [Linux AMDGPU UAPI](https://docs.kernel.org/gpu/amdgpu/driver-core.html) and [AMD ISA documentation](https://gpuopen.com/amd-isa-documentation/).
+- `vulkaninfo --show-formats`: match `deviceID`, compare device features, properties, queue codec operations and **optimal** tiling feature bits. Optimal tiling support is not proof that a linear Sapphire attachment works. Recheck with driver updates.
+- `TMPDIR=/tmp bash tests/test_bifrost_formats_live.sh` ran the [dual-device fixture](../tests/test_bifrost_formats_live.sh) on the 610M first, then the 6700 XT with PM4 validation. Both returned `FORMATS_AMD_HASH=405816ff18fee6b`, `LIT_PX=3335`, `RES_ALIVE=0`; the fixture reported no AMDGPU errors. This exercises native BC1/4/7, mip selection, ASTC fallback and rendering, not the unimplemented features or performance parity.
