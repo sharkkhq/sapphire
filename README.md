@@ -220,6 +220,8 @@ make defogger DEFOGGER_ABI=win64_x64  # Same root -> build/defogger/win64_x64/de
 make rebuild        # Self-compile ./sapphire using ./sapphire (no C compiler needed)
 ```
 
+On **Windows ARM64**, run `.\build.ps1` in PowerShell to verify the bundled seed and build `sapphire.exe` twice. No WSL or C toolchain is needed. The host uses Win32 ANSI paths and batch-mode solvers. Use `-t` to select the output ABI, for example `.\sapphire.exe build -t win64_x64 tests/windows/lock.asm -o lock.exe`. Windows x64 is supported as an output target, not yet as a compiler host.
+
 ### Testing
 
 The Linux CI job installs the [test dependencies](.github/workflows/ci.yml) in an Arch Linux container and builds a pinned [Unown](https://github.com/sharkkhq/unown) solver for the proof suites. For local proofs, place the solver next to `./sapphire` or at `../unown/build/unown`. Bootstrap and release packaging work without Unown.
@@ -311,7 +313,7 @@ defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
 | Path | What lives here |
 | --- | --- |
 | [`src/`](src/) | Self-hosted portable-assembly toolchain (`./sapphire`) — assembler, disassembler, ELF32/ELF64, COFF and Mach-O object writers, GPU shader compiler, and `advise` engine |
-| [`bootstrap/`](bootstrap/) | Checked-in Stage-0 Sapphire binaries for Linux x86-64, Linux AArch64 and macOS Apple Silicon, with SHA-256 checksums |
+| [`bootstrap/`](bootstrap/) | Checked-in Stage-0 Sapphire binaries for Linux x86-64, Linux AArch64, macOS Apple Silicon and Windows ARM64, with SHA-256 checksums |
 | [`tools/hydro/`](tools/hydro/) | Pure-assembly Hydro compiler (`./hydro`, [`tools/hydro/README.md`](tools/hydro/README.md)) |
 | [`tools/defogger/`](tools/defogger/) | Pure-assembly CPU/GPU debugger, tracer & time-travel replay tool (`./defogger`, [`tools/defogger/README.md`](tools/defogger/README.md)) |
 | [`std/`](std/) | Optional zero-byte-on-import standard library: OS, ABI, SIMD, crypto, JSON, net, GFX & GPU runtimes ([`std/README.md`](std/README.md)) |

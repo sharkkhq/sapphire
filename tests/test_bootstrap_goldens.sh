@@ -8,7 +8,7 @@ cd "$ROOT"
 TMP="$(mktemp -d "${TMPDIR:-${RUNNER_TEMP:-/tmp}}/test_bootstrap_goldens.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Verify bootstrap/SHA256SUMS across all 3 host goldens ==="
+echo "=== 1. Verify bootstrap/SHA256SUMS across all 4 host goldens ==="
 (
 	cd "$ROOT/bootstrap"
 	if command -v sha256sum >/dev/null 2>&1; then
@@ -18,7 +18,7 @@ echo "=== 1. Verify bootstrap/SHA256SUMS across all 3 host goldens ==="
 	fi
 )
 
-echo "=== 2. Verify ELF64 (x86-64, AArch64) & Signed Mach-O (darwin_a64) headers ==="
+echo "=== 2. Verify ELF64 (x86-64, AArch64), signed Mach-O (darwin_a64) and PE32+ (win64_a64) headers ==="
 python3 - bootstrap/sapphire-sysv_x64 bootstrap/sapphire-aapcs64 bootstrap/sapphire-darwin_a64 <<'PY'
 import struct, sys
 
@@ -42,7 +42,10 @@ for _ in range(ncmds):
     off += cmdsize
 assert has_sig, "darwin_a64 golden missing LC_CODE_SIGNATURE"
 assert has_dyld_info, "darwin_a64 golden must declare empty dyld fixups"
-print("PASS: all 3 golden binaries have valid executable headers & signatures")
+b = open('bootstrap/sapphire-win64_a64.exe', 'rb').read()
+pe = struct.unpack_from('<I', b, 60)[0]
+assert b[:2] == b'MZ' and b[pe:pe+6] == b'PE\0\0\x64\xaa' and struct.unpack_from('<H', b, pe+24)[0] == 0x20b, 'bad ARM64 PE32+'
+print('PASS: all 4 golden binaries have valid executable headers & signatures')
 PY
 
 HOST_ABI="${HOST_ABI:-}"
