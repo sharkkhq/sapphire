@@ -10,6 +10,7 @@ import "std/bifrost/types.asm" as bt
 import "features.asm" as features
 import "std/bifrost/core.asm" as core
 import "gpu_ops.asm" as br
+import "std/bifrost/drivers/profiles.asm" as prof
 
 if_abi linux
 	import "std/gpu/intel/mi_regs.asm" as mi
@@ -41,7 +42,7 @@ struct IntelGfxPipe, layout=c
 end
 assert IntelGfxPipe.SIZE == 80
 
-// Active Render Pass State (128 bytes; carved at ops_p + 256 per device — 100% reentrant)
+// Active Render Pass State (128 bytes; carved at ops_p + bt.DriverOps.SIZE per device — 100% reentrant)
 struct IntelPassState, layout=c
 	color_gpu_va:  u64 // +0
 	color_cpu_va:  u64 // +8
@@ -70,6 +71,14 @@ assert IntelPassState.SIZE == 128
 contract fill_cfg
 	inputs    abi.arg0
 	outputs   abi.ret0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 128
+	stack_net 0
+end
+
+// hydro: function get_ops(out_ops: *bt.DriverOps)
+contract get_ops
+	inputs    abi.arg0
 	clobbers  abi.volatile, abi.lr, flags
 	stack_max 128
 	stack_net 0
@@ -194,6 +203,46 @@ region text, align=16
 
 if_abi linux
 
+	// get_ops(out_ops: arg0) — bridge DriverOps + Intel Gen8..Xe3 3D gfx verbs + silicon profile
+	get_ops:
+		do
+			let a0 @ abi.arg0, ops_p @ abi.s0, t0 @ abi.t0
+			frame save abi.lr, abi.s0, align 16
+				if a0 == 0 then
+					goto .done
+				end
+				ops_p := a0
+				invoke br.get_ops
+				// Wire Intel Gen8..Xe3 3D Graphics DriverOps overrides
+				addr.near @t0, new_texture
+				mem64[ops_p + bt.DriverOps.new_texture] = t0
+				addr.near @t0, free_texture
+				mem64[ops_p + bt.DriverOps.free_texture] = t0
+				addr.near @t0, new_compute
+				mem64[ops_p + bt.DriverOps.new_compute] = t0
+				addr.near @t0, new_gfx
+				mem64[ops_p + bt.DriverOps.new_gfx] = t0
+				addr.near @t0, constants
+				mem64[ops_p + bt.DriverOps.constants] = t0
+				addr.near @t0, begin_pass
+				mem64[ops_p + bt.DriverOps.begin_pass] = t0
+				addr.near @t0, viewport
+				mem64[ops_p + bt.DriverOps.viewport] = t0
+				addr.near @t0, scissor
+				mem64[ops_p + bt.DriverOps.scissor] = t0
+				addr.near @t0, draw
+				mem64[ops_p + bt.DriverOps.draw] = t0
+				addr.near @t0, end_pass
+				mem64[ops_p + bt.DriverOps.end_pass] = t0
+				addr.near @t0, copy
+				mem64[ops_p + bt.DriverOps.copy] = t0
+				addr.near @t0, prof.probe_intel
+				mem64[ops_p + bt.DriverOps.silicon_profile] = t0
+				.done:
+			end
+			ret
+		end
+
 	fill_cfg:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1
@@ -252,7 +301,7 @@ if_abi linux
 					goto .done
 				end
 				r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				if r0 <u 384 then
+				if r0 <u bt.DriverOps.SIZE + IntelPassState.SIZE then
 					r0 = bt.Status.OOM
 					goto .done
 				end
@@ -261,33 +310,10 @@ if_abi linux
 				a1 = bt.DriverOps.SIZE
 				invoke core._zero
 				a0 := ops_p
-				invoke br.get_ops
-				// Wire Intel Gen8..Xe3 3D Graphics DriverOps overrides
-				addr.near @t0, new_texture
-				mem64[ops_p + bt.DriverOps.new_texture] = t0
-				addr.near @t0, free_texture
-				mem64[ops_p + bt.DriverOps.free_texture] = t0
-				addr.near @t0, new_compute
-				mem64[ops_p + bt.DriverOps.new_compute] = t0
-				addr.near @t0, new_gfx
-				mem64[ops_p + bt.DriverOps.new_gfx] = t0
-				addr.near @t0, constants
-				mem64[ops_p + bt.DriverOps.constants] = t0
-				addr.near @t0, begin_pass
-				mem64[ops_p + bt.DriverOps.begin_pass] = t0
-				addr.near @t0, viewport
-				mem64[ops_p + bt.DriverOps.viewport] = t0
-				addr.near @t0, scissor
-				mem64[ops_p + bt.DriverOps.scissor] = t0
-				addr.near @t0, draw
-				mem64[ops_p + bt.DriverOps.draw] = t0
-				addr.near @t0, end_pass
-				mem64[ops_p + bt.DriverOps.end_pass] = t0
-				addr.near @t0, copy
-				mem64[ops_p + bt.DriverOps.copy] = t0
-				// Zero 128B IntelPassState at ops_p + 256
+				invoke get_ops
+				// Zero 128B IntelPassState at ops_p + bt.DriverOps.SIZE
 				a0 = ops_p
-				a0 += 256
+				a0 += bt.DriverOps.SIZE
 				a1 = IntelPassState.SIZE
 				invoke core._zero
 				addr_stack @a0, frame.cfg
@@ -297,11 +323,13 @@ if_abi linux
 				a2 = bt.DeviceDesc.SIZE
 				invoke core._copy
 				t0 = mem64[desc + bt.DeviceDesc.mem]
-				t0 += 384
+				t0 += bt.DriverOps.SIZE
+				t0 += IntelPassState.SIZE
 				addr_stack @a1, frame.dcopy
 				mem64[a1 + bt.DeviceDesc.mem] = t0
 				r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				r0 -= 384
+				r0 -= bt.DriverOps.SIZE
+				r0 -= IntelPassState.SIZE
 				mem64[a1 + bt.DeviceDesc.mem_bytes] = r0
 				addr_stack @t0, frame.cfg
 				mem64[a1 + bt.DeviceDesc.user_ctx] = t0
@@ -1206,7 +1234,7 @@ if_abi linux
 				r0 = bt.Status.INVALID
 				ret
 			end
-			t0 += 256
+			t0 += bt.DriverOps.SIZE
 			mem64[t0 + IntelPassState.consts_ptr] = data
 			mem32[t0 + IntelPassState.consts_bytes] = bytes:32
 			mem32[t0 + IntelPassState.consts_stages] = stages:32
@@ -1230,7 +1258,7 @@ if_abi linux
 				r0 = bt.Status.INVALID
 				ret
 			end
-			t0 += 256
+			t0 += bt.DriverOps.SIZE
 			t1 = mem64[vp + 0]
 			mem64[t0 + IntelPassState.vp + 0] = t1
 			t1 = mem64[vp + 8]
@@ -1255,7 +1283,7 @@ if_abi linux
 				r0 = bt.Status.INVALID
 				ret
 			end
-			t0 += 256
+			t0 += bt.DriverOps.SIZE
 			t1 = mem64[sc + 0]
 			mem64[t0 + IntelPassState.sc + 0] = t1
 			t1 = mem64[sc + 8]
@@ -1283,7 +1311,7 @@ if_abi linux
 				t0 = mem64[cmd + bt.Cmd.dev]
 				st = mem64[t0 + bt.Device.state]
 				ps = mem64[cmd + bt.Cmd.ops]
-				ps += 256
+				ps += bt.DriverOps.SIZE
 				t0:32 = mem32[ps + IntelPassState.in_pass]
 				if t0:32 ~= 0 then
 					r0 = bt.Status.INVALID
@@ -1459,7 +1487,7 @@ if_abi linux
 				cmd := a0
 				dr := a1
 				ps = mem64[cmd + bt.Cmd.ops]
-				ps += 256
+				ps += bt.DriverOps.SIZE
 				t0:32 = mem32[ps + IntelPassState.in_pass]
 				if t0:32 == 0 then
 					r0 = bt.Status.INVALID
@@ -1650,7 +1678,7 @@ if_abi linux
 				end
 				cmd := a0
 				ps = mem64[cmd + bt.Cmd.ops]
-				ps += 256
+				ps += bt.DriverOps.SIZE
 				t0:32 = mem32[ps + IntelPassState.in_pass]
 				if t0:32 == 0 then
 					r0 = bt.Status.OK
@@ -1738,6 +1766,19 @@ if_abi linux
 
 else
 
+	get_ops:
+		do
+			let out @ abi.arg0, fn_p @ abi.t0
+			if out == 0 then
+				ret
+			end
+			addr.near @fn_p, open_device
+			mem64[out + bt.DriverOps.open] = fn_p
+			addr.near @fn_p, prof.probe_intel
+			mem64[out + bt.DriverOps.silicon_profile] = fn_p
+			ret
+		end
+
 	fill_cfg:
 		do
 			let r0 @ abi.ret0
@@ -1768,5 +1809,6 @@ if_abi linux
 	emit be.compute
 	emit be.gfx
 end
+	emit_once prof.text
 	emit text
 end

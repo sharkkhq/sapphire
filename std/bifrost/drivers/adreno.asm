@@ -9,6 +9,7 @@ import "std/bifrost/types.asm" as bt
 import "features.asm" as features
 import "std/bifrost/core.asm" as core
 import "gpu_ops.asm" as br
+import "std/bifrost/drivers/profiles.asm" as prof
 
 if_abi aapcs64
 	import "std/os/linux.asm" as linux
@@ -60,7 +61,7 @@ end
 assert AdrenoGfxPipe.SIZE == 64
 assert AdrenoGfxPipe.SIZE <= gt.GpuPipeline.SIZE
 
-// Active Render Pass State (128 bytes; carved at ops_p + 256 per device — 100% reentrant!)
+// Active Render Pass State (128 bytes; carved at ops_p + bt.DriverOps.SIZE per device — 100% reentrant!)
 struct AdrenoPassState, layout=c
 	color_gpu_va:     u64 // +0
 	color_cpu_va:     u64 // +8
@@ -91,7 +92,7 @@ struct AdrenoPassState, layout=c
 end
 assert AdrenoPassState.SIZE == 128
 
-// Safe VAPOR fault-injection & recovery state (48 bytes; carved at ops_p + 384 per device)
+// Safe VAPOR fault-injection & recovery state (48 bytes; carved at ops_p + FAULTS_OFF per device)
 // Never submits corrupt PM4 or invalid GPU VAs to hardware — zero desktop/WDDM TDR risk!
 GFX_TAG   = 0x47465831
 FAULT_ALLOC      = 1 << 0
@@ -99,10 +100,7 @@ FAULT_TEXTURE    = 1 << 1
 FAULT_GFX        = 1 << 2
 FAULT_DRAW       = 1 << 3
 FAULT_SUBMIT     = 1 << 4
-EXT_OFF   = 448
-SLABS_OFF = 576
-SLAB_CAP  = 64
-HDR_BYTES = 2112
+FAULTS_OFF = bt.DriverOps.SIZE + AdrenoPassState.SIZE
 TEX_DESC_SCRATCH_BYTES = 1280 // 16 textures * (16B sampler + 64B memobj)
 
 struct AdrenoFaults, layout=c
@@ -118,7 +116,7 @@ struct AdrenoFaults, layout=c
 end
 assert AdrenoFaults.SIZE == 48
 
-// Extended Render Pass & TPL1 Scratch State (128 bytes; carved at ops_p + 448 per device)
+// Extended Render Pass & TPL1 Scratch State (128 bytes; carved at ops_p + EXT_OFF per device)
 struct AdrenoExtState, layout=c
 	mrt1_gpu_va:     u64 // +0
 	mrt1_cpu_va:     u64 // +8
@@ -140,13 +138,28 @@ struct AdrenoExtState, layout=c
 end
 assert AdrenoExtState.SIZE == 128
 
-// GPU VA -> CPU VA Slab Lookup Entry (24 bytes; 64 entries = 1536 bytes at ops_p + 576)
+// GPU VA -> CPU VA Slab Lookup Entry (24 bytes; 64 entries at ops_p + SLABS_OFF)
 struct AdrenoSlabEntry, layout=c
 	gpu_va: u64 // +0
 	cpu_va: u64 // +8
 	size:   u64 // +16
 end
 assert AdrenoSlabEntry.SIZE == 24
+
+// Per-device header offsets, all relative to the carved DriverOps vtable.
+// DriverOps | AdrenoPassState | AdrenoFaults (+pad to 64B) | AdrenoExtState | AdrenoSlabEntry[64]
+EXT_OFF   = FAULTS_OFF + 64
+SLAB_CAP  = 64
+SLABS_OFF = EXT_OFF + AdrenoExtState.SIZE
+HDR_BYTES = SLABS_OFF + SLAB_CAP * AdrenoSlabEntry.SIZE
+
+// hydro: function get_ops(out_ops: *bt.DriverOps)
+contract get_ops
+	inputs    abi.arg0
+	clobbers  abi.volatile, abi.lr, flags
+	stack_max 128
+	stack_net 0
+end
 
 // hydro: function fill_cfg(out_cfg: *br.BridgeCfg): i32
 contract fill_cfg
@@ -410,6 +423,19 @@ region text, align=16
 
 if_arch aarch64
 	if_abi darwin_a64
+		get_ops:
+			do
+				let out @ abi.arg0, fn_p @ abi.t0
+				if out == 0 then
+					ret
+				end
+				addr.near @fn_p, open_device
+				mem64[out + bt.DriverOps.open] = fn_p
+				addr.near @fn_p, prof.probe_adreno
+				mem64[out + bt.DriverOps.silicon_profile] = fn_p
+				ret
+			end
+
 		fill_cfg:
 			do
 				let r0 @ abi.ret0
@@ -445,6 +471,56 @@ if_arch aarch64
 				ret
 			end
 	else
+
+		// get_ops(out_ops: arg0) — bridge DriverOps + Adreno A7xx overrides + silicon profile
+		get_ops:
+			do
+				let a0 @ abi.arg0, ops_p @ abi.s0, t0 @ abi.t0
+				frame save abi.lr, abi.s0, align 16
+					if a0 == 0 then
+						goto .done
+					end
+					ops_p := a0
+					invoke br.get_ops
+					// Wire hardened Adreno A7xx alloc/submit + native 3D Graphics verbs onto DriverOps!
+					addr.near @t0, alloc_slab
+					mem64[ops_p + bt.DriverOps.alloc_slab] = t0
+					addr.near @t0, free_slab
+					mem64[ops_p + bt.DriverOps.free_slab] = t0
+					addr.near @t0, new_buffer
+					mem64[ops_p + bt.DriverOps.new_buffer] = t0
+					addr.near @t0, submit
+					mem64[ops_p + bt.DriverOps.submit] = t0
+					addr.near @t0, new_texture
+					mem64[ops_p + bt.DriverOps.new_texture] = t0
+					addr.near @t0, free_texture
+					mem64[ops_p + bt.DriverOps.free_texture] = t0
+					addr.near @t0, new_compute
+					mem64[ops_p + bt.DriverOps.new_compute] = t0
+					addr.near @t0, new_gfx
+					mem64[ops_p + bt.DriverOps.new_gfx] = t0
+					addr.near @t0, constants
+					mem64[ops_p + bt.DriverOps.constants] = t0
+					addr.near @t0, begin_pass
+					mem64[ops_p + bt.DriverOps.begin_pass] = t0
+					addr.near @t0, viewport
+					mem64[ops_p + bt.DriverOps.viewport] = t0
+					addr.near @t0, scissor
+					mem64[ops_p + bt.DriverOps.scissor] = t0
+					addr.near @t0, draw
+					mem64[ops_p + bt.DriverOps.draw] = t0
+					addr.near @t0, draw_indirect
+					mem64[ops_p + bt.DriverOps.draw_indirect] = t0
+					addr.near @t0, end_pass
+					mem64[ops_p + bt.DriverOps.end_pass] = t0
+					addr.near @t0, copy
+					mem64[ops_p + bt.DriverOps.copy] = t0
+					addr.near @t0, prof.probe_adreno
+					mem64[ops_p + bt.DriverOps.silicon_profile] = t0
+					.done:
+				end
+				ret
+			end
 
 		fill_cfg:
 			do
@@ -511,44 +587,11 @@ if_arch aarch64
 					end
 					ops_p = mem64[desc + bt.DeviceDesc.mem]
 					a0 := ops_p
-					invoke br.get_ops
-					// Wire hardened Adreno A7xx alloc/submit + native 3D Graphics verbs onto DriverOps!
-					addr.near @t0, alloc_slab
-					mem64[ops_p + bt.DriverOps.alloc_slab] = t0
-					addr.near @t0, free_slab
-					mem64[ops_p + bt.DriverOps.free_slab] = t0
-					addr.near @t0, new_buffer
-					mem64[ops_p + bt.DriverOps.new_buffer] = t0
-					addr.near @t0, submit
-					mem64[ops_p + bt.DriverOps.submit] = t0
-					addr.near @t0, new_texture
-					mem64[ops_p + bt.DriverOps.new_texture] = t0
-					addr.near @t0, free_texture
-					mem64[ops_p + bt.DriverOps.free_texture] = t0
-					addr.near @t0, new_compute
-					mem64[ops_p + bt.DriverOps.new_compute] = t0
-					addr.near @t0, new_gfx
-					mem64[ops_p + bt.DriverOps.new_gfx] = t0
-					addr.near @t0, constants
-					mem64[ops_p + bt.DriverOps.constants] = t0
-					addr.near @t0, begin_pass
-					mem64[ops_p + bt.DriverOps.begin_pass] = t0
-					addr.near @t0, viewport
-					mem64[ops_p + bt.DriverOps.viewport] = t0
-					addr.near @t0, scissor
-					mem64[ops_p + bt.DriverOps.scissor] = t0
-					addr.near @t0, draw
-					mem64[ops_p + bt.DriverOps.draw] = t0
-					addr.near @t0, draw_indirect
-					mem64[ops_p + bt.DriverOps.draw_indirect] = t0
-					addr.near @t0, end_pass
-					mem64[ops_p + bt.DriverOps.end_pass] = t0
-					addr.near @t0, copy
-					mem64[ops_p + bt.DriverOps.copy] = t0
+					invoke get_ops
 					// Zero AdrenoPassState + AdrenoFaults + AdrenoExtState + AdrenoSlabEntry[64]
 					a0 = ops_p
-					a0 += 256
-					movi @a1, HDR_BYTES - 256
+					a0 += bt.DriverOps.SIZE
+					movi @a1, HDR_BYTES - bt.DriverOps.SIZE
 					invoke core._zero
 					addr_stack @a0, frame.cfg
 					invoke fill_cfg
@@ -591,7 +634,7 @@ if_arch aarch64
 				if r0 == 0 then
 					ret
 				end
-				r0 += 384
+				r0 += FAULTS_OFF
 				ret
 			end
 
@@ -646,20 +689,20 @@ if_arch aarch64
 					t0 = 0
 					mem32[dev + bt.Device.lost] = t0:32
 					// Reset active pass state & clear fault injection latches
-					mem32[ops_p + 256 + AdrenoPassState.in_pass] = t0:32
-					mem32[ops_p + 256 + AdrenoPassState.draw_count] = t0:32
-					mem64[ops_p + 256 + AdrenoPassState.last_pipe] = t0
-					mem64[ops_p + 256 + AdrenoPassState.last_consts_pipe] = t0
-					mem32[ops_p + 384 + AdrenoFaults.inject_mask] = t0:32
-					mem32[ops_p + 384 + AdrenoFaults.inject_err] = t0:32
-					mem32[ops_p + 384 + AdrenoFaults.crash_at_submit] = t0:32
+					mem32[ops_p + bt.DriverOps.SIZE + AdrenoPassState.in_pass] = t0:32
+					mem32[ops_p + bt.DriverOps.SIZE + AdrenoPassState.draw_count] = t0:32
+					mem64[ops_p + bt.DriverOps.SIZE + AdrenoPassState.last_pipe] = t0
+					mem64[ops_p + bt.DriverOps.SIZE + AdrenoPassState.last_consts_pipe] = t0
+					mem32[ops_p + FAULTS_OFF + AdrenoFaults.inject_mask] = t0:32
+					mem32[ops_p + FAULTS_OFF + AdrenoFaults.inject_err] = t0:32
+					mem32[ops_p + FAULTS_OFF + AdrenoFaults.crash_at_submit] = t0:32
 					t0 = 1
-					mem8[ops_p + 256 + AdrenoPassState.vs_consts_dirty] = t0:32
-					mem8[ops_p + 256 + AdrenoPassState.fs_consts_dirty] = t0:32
-					mem8[ops_p + 256 + AdrenoPassState.vs_buf_dirty] = t0:32
-					t0:32 = mem32[ops_p + 384 + AdrenoFaults.recover_count]
+					mem8[ops_p + bt.DriverOps.SIZE + AdrenoPassState.vs_consts_dirty] = t0:32
+					mem8[ops_p + bt.DriverOps.SIZE + AdrenoPassState.fs_consts_dirty] = t0:32
+					mem8[ops_p + bt.DriverOps.SIZE + AdrenoPassState.vs_buf_dirty] = t0:32
+					t0:32 = mem32[ops_p + FAULTS_OFF + AdrenoFaults.recover_count]
 					t0:32 += 1
-					mem32[ops_p + 384 + AdrenoFaults.recover_count] = t0:32
+					mem32[ops_p + FAULTS_OFF + AdrenoFaults.recover_count] = t0:32
 					r0 = bt.Status.OK
 					.done:
 				end
@@ -811,13 +854,13 @@ if_arch aarch64
 					end
 					t0 = mem64[dev + bt.Device.ops]
 					if t0 ~= 0 then
-						t1:32 = mem32[t0 + 384 + AdrenoFaults.inject_mask]
+						t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.inject_mask]
 						t1:32 &= FAULT_ALLOC
 						if t1:32 ~= 0 then
-							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit]
 							t1:32 += 1
-							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
-							r0 = smem32[t0 + 384 + AdrenoFaults.inject_err]
+							mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit] = t1:32
+							r0 = smem32[t0 + FAULTS_OFF + AdrenoFaults.inject_err]
 							if r0 == 0 then
 								r0 = bt.Status.OOM
 							end
@@ -918,30 +961,30 @@ if_arch aarch64
 					t0 = mem64[a0 + bt.Device.ops]
 					if t0 ~= 0 then
 						// Reject submitting an unclosed render pass (prevents partial PM4 reaching hardware!)
-						t1:32 = mem32[t0 + 256 + AdrenoPassState.in_pass]
+						t1:32 = mem32[t0 + bt.DriverOps.SIZE + AdrenoPassState.in_pass]
 						if t1:32 ~= 0 then
 							r0 = bt.Status.INVALID
 							goto .done
 						end
-						t1:32 = mem32[t0 + 384 + AdrenoFaults.crash_at_submit]
+						t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.crash_at_submit]
 						if t1:32 ~= 0 then
 							t1:32 = 0
-							mem32[t0 + 384 + AdrenoFaults.crash_at_submit] = t1:32
+							mem32[t0 + FAULTS_OFF + AdrenoFaults.crash_at_submit] = t1:32
 							t1:32 = 1
 							mem32[a0 + bt.Device.lost] = t1:32
-							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit]
 							t1:32 += 1
-							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
+							mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit] = t1:32
 							r0 = bt.Status.LOST
 							goto .done
 						end
-						t1:32 = mem32[t0 + 384 + AdrenoFaults.inject_mask]
+						t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.inject_mask]
 						t1:32 &= FAULT_SUBMIT
 						if t1:32 ~= 0 then
-							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit]
 							t1:32 += 1
-							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
-							r0 = smem32[t0 + 384 + AdrenoFaults.inject_err]
+							mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit] = t1:32
+							r0 = smem32[t0 + FAULTS_OFF + AdrenoFaults.inject_err]
 							if r0 == 0 then
 								r0 = bt.Status.TIMEOUT
 							end
@@ -984,13 +1027,13 @@ if_arch aarch64
 					end
 					t0 = mem64[dev + bt.Device.ops]
 					if t0 ~= 0 then
-						t1:32 = mem32[t0 + 384 + AdrenoFaults.inject_mask]
+						t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.inject_mask]
 						t1:32 &= FAULT_TEXTURE
 						if t1:32 ~= 0 then
-							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit]
 							t1:32 += 1
-							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
-							r0 = smem32[t0 + 384 + AdrenoFaults.inject_err]
+							mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit] = t1:32
+							r0 = smem32[t0 + FAULTS_OFF + AdrenoFaults.inject_err]
 							if r0 == 0 then
 								r0 = bt.Status.OOM
 							end
@@ -1562,13 +1605,13 @@ if_arch aarch64
 					end
 					t0 = mem64[dev + bt.Device.ops]
 					if t0 ~= 0 then
-						t1:32 = mem32[t0 + 384 + AdrenoFaults.inject_mask]
+						t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.inject_mask]
 						t1:32 &= FAULT_GFX
 						if t1:32 ~= 0 then
-							t1:32 = mem32[t0 + 384 + AdrenoFaults.faults_hit]
+							t1:32 = mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit]
 							t1:32 += 1
-							mem32[t0 + 384 + AdrenoFaults.faults_hit] = t1:32
-							r0 = smem32[t0 + 384 + AdrenoFaults.inject_err]
+							mem32[t0 + FAULTS_OFF + AdrenoFaults.faults_hit] = t1:32
+							r0 = smem32[t0 + FAULTS_OFF + AdrenoFaults.inject_err]
 							if r0 == 0 then
 								r0 = bt.Status.OOM
 							end
@@ -1895,7 +1938,7 @@ if_arch aarch64
 					r0 = bt.Status.INVALID
 					ret
 				end
-				t0 += 256
+				t0 += bt.DriverOps.SIZE
 				t1:32 = stages:32
 				t1:32 &= bt.Stage.VS_BUF
 				if t1:32 ~= 0 then
@@ -1947,7 +1990,7 @@ if_arch aarch64
 					ret
 				end
 				t1 = 0
-				mem64[t0 + 256 + AdrenoPassState.last_pipe] = t1
+				mem64[t0 + bt.DriverOps.SIZE + AdrenoPassState.last_pipe] = t1
 				t0 += EXT_OFF
 				t1:32 = mem32[vp + bt.Viewport.x]
 				mem32[t0 + AdrenoExtState.vp_x] = t1:32
@@ -1978,7 +2021,7 @@ if_arch aarch64
 					ret
 				end
 				t1 = 0
-				mem64[t0 + 256 + AdrenoPassState.last_pipe] = t1
+				mem64[t0 + bt.DriverOps.SIZE + AdrenoPassState.last_pipe] = t1
 				t0 += EXT_OFF
 				t1:32 = mem32[rect + bt.Rect.x]
 				mem32[t0 + AdrenoExtState.sc_x] = t1:32
@@ -2172,7 +2215,7 @@ if_arch aarch64
 					t0 := ps
 					t0 += EXT_OFF
 					mem64[stack + frame.ex] = t0
-					ps += 256
+					ps += bt.DriverOps.SIZE
 					// Reject nested begin_pass & empty/invalid attachment counts
 					t0:32 = mem32[ps + AdrenoPassState.in_pass]
 					if t0:32 ~= 0 then
@@ -2601,19 +2644,19 @@ if_arch aarch64
 						r0 = bt.Status.LOST
 						goto .done
 					end
-					t1:32 = mem32[ps + 384 + AdrenoFaults.inject_mask]
+					t1:32 = mem32[ps + FAULTS_OFF + AdrenoFaults.inject_mask]
 					t1:32 &= FAULT_DRAW
 					if t1:32 ~= 0 then
-						t1:32 = mem32[ps + 384 + AdrenoFaults.faults_hit]
+						t1:32 = mem32[ps + FAULTS_OFF + AdrenoFaults.faults_hit]
 						t1:32 += 1
-						mem32[ps + 384 + AdrenoFaults.faults_hit] = t1:32
-						r0 = smem32[ps + 384 + AdrenoFaults.inject_err]
+						mem32[ps + FAULTS_OFF + AdrenoFaults.faults_hit] = t1:32
+						r0 = smem32[ps + FAULTS_OFF + AdrenoFaults.inject_err]
 						if r0 == 0 then
 							r0 = bt.Status.TIMEOUT
 						end
 						goto .done
 					end
-					ps += 256
+					ps += bt.DriverOps.SIZE
 					t0:32 = mem32[ps + AdrenoPassState.in_pass]
 					if t0:32 == 0 then
 						r0 = bt.Status.INVALID
@@ -3606,7 +3649,7 @@ if_arch aarch64
 					end
 					cmd := a0
 					ps = mem64[cmd + bt.Cmd.ops]
-					ps += 256
+					ps += bt.DriverOps.SIZE
 					t0:32 = mem32[ps + AdrenoPassState.in_pass]
 					if t0:32 == 0 then
 						r0 = bt.Status.OK
@@ -3646,6 +3689,19 @@ if_arch aarch64
 
 	end
 else
+
+	get_ops:
+		do
+			let out @ abi.arg0, fn_p @ abi.t0
+			if out == 0 then
+				ret
+			end
+			addr.near @fn_p, open_device
+			mem64[out + bt.DriverOps.open] = fn_p
+			addr.near @fn_p, prof.probe_adreno
+			mem64[out + bt.DriverOps.silicon_profile] = fn_p
+			ret
+		end
 
 	fill_cfg:
 		do
@@ -3708,6 +3764,7 @@ elseif_abi win64_a64
 	emit agfx.text
 	emit be.text
 end
+	emit_once prof.text
 	emit text
 end
 

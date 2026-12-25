@@ -17,6 +17,8 @@ import "drivers/nvidia.asm" as nv_drv
 import "drivers/adreno.asm" as adreno_drv
 import "drivers/metal.asm" as metal_drv
 import "drivers/cpu.asm" as cpu_drv
+import "drivers/mali.asm" as mali_drv
+import "drivers/videocore.asm" as vc_drv
 
 alias adapters        = xport.adapters
 alias drm_render_path = xport.drm_render_path
@@ -108,6 +110,12 @@ _try_open_kind:
 			elseif kind:32 == bt.BackendKind.SIM then
 				a0 := ops_p
 				invoke sim.get_ops
+			elseif kind:32 == bt.BackendKind.MALI then
+				a0 := ops_p
+				invoke mali_drv.get_ops
+			elseif kind:32 == bt.BackendKind.VIDEOCORE then
+				a0 := ops_p
+				invoke vc_drv.get_ops
 			else
 				r0 = bt.Status.UNSUPPORTED
 				goto .done
@@ -285,6 +293,8 @@ region core, align=16
 	emit_once adreno_drv.core
 	emit_once metal_drv.core
 	emit_once cpu_drv.core
+	emit_once mali_drv.core
+	emit_once vc_drv.core
 	emit_once text
 end
 

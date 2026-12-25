@@ -11906,5 +11906,5 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 // @hydro-input kind=hydro path=std/bifrost/drivers/cpu_gfx_ex.hydro ver=1.0.0 blake3=31b35bad8552d37c9aa8f9cdd4d5f565a6f792b55101d03c11a46ecafdfe3ebd
-// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=a1193b18ebedbd2411d1a7903f943f0e4c0a5030e5636724edbad3d931828df8
+// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=9fec10868aae6020c6b3a6718b555c5b653faf401a9e9a28058103f05d64a18e
 // @hydro-provenance-end

@@ -9,6 +9,7 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "features.asm" as features
 import "std/bifrost/core.asm" as core
+import "std/bifrost/drivers/profiles.asm" as prof
 
 // Canonical ASLR-independent virtual GPU VA base (never hashes raw host pointers)
 VA_BASE = 0x100000000
@@ -993,6 +994,8 @@ get_ops:
 		mem64[out + bt.DriverOps.set_dynamic_state] = fn_p
 		addr.near @fn_p, resolve_msaa
 		mem64[out + bt.DriverOps.resolve_msaa] = fn_p
+		addr.near @fn_p, prof.probe_sim
+		mem64[out + bt.DriverOps.silicon_profile] = fn_p
 		ret
 	end
 
@@ -4617,4 +4620,5 @@ end
 
 region core, align=16
 	emit_once text
+	emit_once prof.text
 end

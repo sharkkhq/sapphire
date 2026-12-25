@@ -9,6 +9,7 @@ import "std/bifrost/types.asm" as bt
 import "features.asm" as features
 import "std/bifrost/core.asm" as core
 import "std/gpu/shader_ir.asm" as shir
+import "std/bifrost/drivers/profiles.asm" as prof
 
 // Unimplemented slots use the standard Core status path.
 alias dispatch_indirect = core.dispatch_indirect
@@ -941,6 +942,8 @@ if_abi darwin
 			mem64[out + bt.DriverOps.wait] = fn_p
 			addr.near @fn_p, poll
 			mem64[out + bt.DriverOps.poll] = fn_p
+			addr.near @fn_p, prof.probe_metal
+			mem64[out + bt.DriverOps.silicon_profile] = fn_p
 			ret
 		end
 
@@ -965,7 +968,7 @@ if_abi darwin
 					goto .done
 				end
 				r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				if r0 <u 256 then
+				if r0 <u bt.DriverOps.SIZE then
 					r0 = bt.Status.OOM
 					goto .done
 				end
@@ -980,11 +983,11 @@ if_abi darwin
 				a2 = bt.DeviceDesc.SIZE
 				invoke core._copy
 				t0 = mem64[desc + bt.DeviceDesc.mem]
-				t0 += 256
+				t0 += bt.DriverOps.SIZE
 				addr_stack @a1, frame.dcopy
 				mem64[a1 + bt.DeviceDesc.mem] = t0
 				r0 = mem64[desc + bt.DeviceDesc.mem_bytes]
-				r0 -= 256
+				r0 -= bt.DriverOps.SIZE
 				mem64[a1 + bt.DeviceDesc.mem_bytes] = r0
 				a0 := dev
 				a2 := ops_p
@@ -3863,6 +3866,14 @@ else
 
 	get_ops:
 		do
+			let out @ abi.arg0, fn_p @ abi.t0
+			if out == 0 then
+				ret
+			end
+			addr.near @fn_p, open_device
+			mem64[out + bt.DriverOps.open] = fn_p
+			addr.near @fn_p, prof.probe_metal
+			mem64[out + bt.DriverOps.silicon_profile] = fn_p
 			ret
 		end
 
@@ -3885,5 +3896,6 @@ if_abi darwin
 	emit mtl.text
 	emit mgfx.text
 end
+	emit_once prof.text
 	emit text
 end

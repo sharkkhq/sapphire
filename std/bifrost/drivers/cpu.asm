@@ -19,6 +19,7 @@ import "cpu_gfx_ex.asm" as cgfx
 import "textures.asm" as textures
 import "std/os/vm.asm" as vm
 import "std/os/pool.asm" as pool
+import "std/bifrost/drivers/profiles.asm" as prof
 
 VA_BASE      = 0x200000000
 INITIAL_SLABS    = 64
@@ -967,6 +968,8 @@ contract cpu_aot_cb
 			mem64[ops + bt.DriverOps.set_dynamic_state] = t0
 			addr.near @t0, resolve_msaa
 			mem64[ops + bt.DriverOps.resolve_msaa] = t0
+			addr.near @t0, prof.probe_cpu
+			mem64[ops + bt.DriverOps.silicon_profile] = t0
 			ret
 		end
 
@@ -12536,6 +12539,7 @@ contract cpu_aot_cb
 		emit cabi.helpers
 		emit interp.text
 		emit_once cgfx.text
+		emit_once prof.text
 		emit text
 	end
 

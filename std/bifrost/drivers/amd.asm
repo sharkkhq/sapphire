@@ -11,6 +11,7 @@ import "features.asm" as features
 import "std/bifrost/core.asm" as core
 import "amd_layout.asm" as tiled
 import "transport.asm" as xport
+import "std/bifrost/drivers/profiles.asm" as prof
 if_abi linux
 	import "std/mem.asm" as smem
 	import "std/os/linux.asm" as linux
@@ -1953,6 +1954,8 @@ if_abi linux
 			mem64[out + bt.DriverOps.wait] = fn_p
 			addr.near @fn_p, poll
 			mem64[out + bt.DriverOps.poll] = fn_p
+			addr.near @fn_p, prof.probe_amd
+			mem64[out + bt.DriverOps.silicon_profile] = fn_p
 			ret
 		end
 
@@ -7439,6 +7442,8 @@ else
 			mem64[out + bt.DriverOps.resolve_msaa] = fn_p
 			addr.near @fn_p, set_dynamic_state
 			mem64[out + bt.DriverOps.set_dynamic_state] = fn_p
+			addr.near @fn_p, prof.probe_amd
+			mem64[out + bt.DriverOps.silicon_profile] = fn_p
 			ret
 		end
 
@@ -7516,5 +7521,6 @@ if_abi linux
 	emit amd.gfx
 	emit pm4v.text
 end
+	emit_once prof.text
 	emit text
 end
