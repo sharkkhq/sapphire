@@ -252,6 +252,57 @@ GFX_EQUATION_MAX = 1
 GFX_EQUATION_SUBTRACT = 2
 GFX_EQUATION_REVERSE_SUBTRACT = 3
 
+// Custom blend and logic operations occupy the top two GfxDesc.flags bits.
+// With GFX_FLAG_CUSTOM_BLEND, GFX_EQUATION_BITS selects the nonempty set of
+// attachments sharing the custom blend; all others are opaque. GFX_BLEND_BITS
+// must be clear. GfxDesc.blend contains two 16-bit halves: RGB in bits
+// 0..15 and alpha in bits ALPHA_SHIFT..ALPHA_SHIFT+15. Each half packs the
+// source factor in bits 0..4, the combine operation in bits
+// COMBINE_SHIFT..COMBINE_SHIFT+2 and the destination factor in bits
+// DEST_FACTOR_SHIFT..DEST_FACTOR_SHIFT+4 using FACTOR_* and COMBINE_*.
+// GFX_FLAG_LOGIC reads GfxDesc.blend bits 0..3 as a truth nibble indexed by
+// (source << 1) | destination. It applies to all color slots (RGBA8/BGRA8/R8)
+// and excludes custom blend, equation and secondary preset flags.
+// Check CAP_CUSTOM_BLEND / CAP_LOGIC before setting either flag; other
+// drivers return ERR_UNSUPPORTED.
+GFX_FLAG_CUSTOM_BLEND = 1 << 30
+GFX_FLAG_LOGIC = 1 << 31
+FACTOR_ZERO = 0 // advise:ignore enum-opportunity
+FACTOR_ONE = 1
+FACTOR_SRC_COLOR = 2
+FACTOR_ONE_MINUS_SRC_COLOR = 3
+FACTOR_SRC_ALPHA = 4
+FACTOR_ONE_MINUS_SRC_ALPHA = 5
+FACTOR_DST_ALPHA = 6
+FACTOR_ONE_MINUS_DST_ALPHA = 7
+FACTOR_DST_COLOR = 8
+FACTOR_ONE_MINUS_DST_COLOR = 9
+FACTOR_SRC_ALPHA_SATURATE = 10
+COMBINE_ADD = 0 // advise:ignore enum-opportunity
+COMBINE_SUBTRACT = 1
+COMBINE_MIN = 2
+COMBINE_MAX = 3
+COMBINE_REVERSE_SUBTRACT = 4
+COMBINE_SHIFT = 5
+DEST_FACTOR_SHIFT = 8
+ALPHA_SHIFT = 16
+LOGIC_CLEAR = 0 // advise:ignore enum-opportunity
+LOGIC_NOR = 1
+LOGIC_AND_INVERTED = 2
+LOGIC_COPY_INVERTED = 3
+LOGIC_AND_REVERSE = 4
+LOGIC_INVERT = 5
+LOGIC_XOR = 6
+LOGIC_NAND = 7
+LOGIC_AND = 8
+LOGIC_EQUIVALENT = 9
+LOGIC_NO_OP = 10
+LOGIC_OR_INVERTED = 11
+LOGIC_COPY = 12
+LOGIC_OR_REVERSE = 13
+LOGIC_OR = 14
+LOGIC_SET = 15
+
 enum Topology
 	TRIANGLES = 0
 	TRI_STRIP = 1
@@ -476,6 +527,8 @@ enum CapFlags
 	COLOR_MASK = 262144
 	INDEPENDENT_BLEND = 524288
 	BLEND_EQUATIONS = 1048576
+	CUSTOM_BLEND = 2097152
+	LOGIC = 4194304
 end
 
 // DRAW_INDIRECT alone can require host-visible arguments at recording time.
@@ -494,6 +547,8 @@ CAP_VRS     = 131072
 CAP_COLOR_MASK = 262144
 CAP_INDEPENDENT_BLEND = 524288
 CAP_BLEND_EQUATIONS = 1048576
+CAP_CUSTOM_BLEND = 2097152
+CAP_LOGIC = 4194304
 
 enum DeviceFlags
 	VALIDATE_PM4 = 1
