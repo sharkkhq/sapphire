@@ -422,6 +422,26 @@ Times are medians except p95. Hardware PCF and gather plus averaging differed by
 | RX 6700 XT | 79.21 us | 76.36 us |
 | Radeon 610M | 40.04 us | 34.47 us |
 
+## Hardware stencil operations on GFX10.3
+
+- `Format.D32F_S8`, `USAGE_STENCIL` (`32`), `CAP_STENCIL` (`1 << 30`), `StencilFace`, `GfxStencilDesc` (opt-in, preserving `GfxDesc` = 192 B and `Pass` = 176 B), and `PASS_FLAG_CLEAR_STENCIL` implement full RDNA 2 dual-plane Z32F + S8 depth/stencil attachments (`DB_STENCIL_INFO`, `DB_STENCIL_READ/WRITE_BASE`, `DB_STENCIL_CONTROL`, `DB_STENCILREFMASK`, `DB_STENCILREFMASK_BF`, `DB_DEPTH_CONTROL`, and PM4 verification in `std/gpu/amd/pm4_verify.asm`).
+- `bash tests/test_amd_stencil.sh --run --all-gpus` passed bit-exact replace, equal/not-equal, increment-clamp, two-sided front/back stencil, nonzero clear, and mid-pass stencil-disable checks with PM4 validation enabled on both GPUs (256x256, 31 paired rounds):
+
+| GPU | Stencil-masked | Unmasked | Paired ratio |
+|---|---:|---:|---:|
+| RX 6700 XT | 92.39 us | 99.87 us | 0.93x |
+| Radeon 610M | 44.44 us | 45.87 us | 0.95x |
+
+## Dedicated SDMA v5.2 ring transfers on GFX10.3
+
+- `std/gpu/amd/sdma.asm` (Layer-1 freestanding, 6-ABI contract-proven) emits SDMA v5.2 packets (`SDMA_OP_NOP`, chunked `COPY_LINEAR`, chunked `CONST_FILL`, 2D pitched `COPY_LINEAR_SUB_WINDOW`, `GET_GLOBAL_TIMESTAMP`, 8-dword `pad_end`), submitted natively via `drm.AMDGPU_HW_IP_DMA` in `std/gpu/drm/amdgpu_rt.asm` and `std/gpu/backend/amd_drm.asm` across all available rings (rings 0 and 1 on RX 6700 XT, ring 0 on Radeon 610M).
+- `bash tests/test_amd_sdma.sh --run --all-gpus` passed bit-exact fills (4 KiB, 4 MiB), linear copies (64 B..8 MiB), 2D pitched sub-window copies, ring 1 submission on 6700 XT, hardware timestamps, and zero kernel GPU faults (8 MiB, 21 paired rounds):
+
+| GPU | SDMA copy | CP-DMA copy | SDMA fill | CP-DMA fill |
+|---|---:|---:|---:|---:|
+| RX 6700 XT | 185.86 us (45.1 GB/s) | 176.27 us (47.6 GB/s) | 182.60 us (45.9 GB/s) | 178.90 us (46.9 GB/s) |
+| Radeon 610M | 226.06 us (37.1 GB/s) | 227.30 us (36.9 GB/s) | 159.13 us (52.7 GB/s) | 158.62 us (52.9 GB/s) |
+
 ## Reproducing the evidence
 
 - `lspci -nnk`, `ls -l /dev/dri/by-path`, `rocminfo`; read `mem_info_{vram,vis_vram,gtt}_total` and `ip_discovery/die/0/{GC,SDMA*,UVD,DMU}/*/{major,minor,revision}` under each `/sys/class/drm/cardN/device`. Check connector `status` separately.

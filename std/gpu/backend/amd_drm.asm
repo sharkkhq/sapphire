@@ -40,6 +40,7 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function dev_close(dev: *GpuDevice): i32
 	contract dev_close
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -48,6 +49,7 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function slab_alloc(dev: *GpuDevice, bytes: u64, flags: u32, out: *gt.GpuSlab): i32
 	contract slab_alloc
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -56,6 +58,7 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function slab_free(dev: *GpuDevice, slab: *gt.GpuSlab): i32
 	contract slab_free
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -168,6 +171,7 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function dev_open_path(dev: *GpuDevice, path_cstr: u64): i32
 	contract dev_open_path
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -176,6 +180,7 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function submit_queue(dev: *GpuDevice, cb: *const gt.GpuCmdBuf, queue_id: u32, shared_bo: u32, out_fence: *gt.GpuFence): i32
 	contract submit_queue
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -184,6 +189,7 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function wait_fence(dev: *GpuDevice, fence: *const gt.GpuFence, timeout_ns: u64): i32
 	contract wait_fence
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -192,11 +198,30 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function poll_fence(dev: *GpuDevice, fence: *const gt.GpuFence): i32
 	contract poll_fence
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_max 80
+		stack_net 0
+	end
+
+	// hydro: function dma_rings(dev: *const GpuDevice): u32
+	contract dma_rings
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function submit_dma(dev: *GpuDevice, cb: *const gt.GpuCmdBuf, ring: u32, out_fence: *gt.GpuFence): i32
+	contract submit_dma
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 224
 		stack_net 0
 	end
 
@@ -601,6 +626,7 @@ if_abi linux
 		end
 
 	// wait_fence(arg0=GpuDevice*, arg1=GpuFence*, arg2=timeout_ns) -> ret0=GPU_OK / GPU_ERR_TIMEOUT / -err
+	// Unpacks sync_obj = (ring << 16) | ip_type (ring=0 for GFX/COMPUTE, ring=0..N for SDMA).
 	wait_fence:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -613,10 +639,12 @@ if_abi linux
 				res = gt.GPU_ERR_INVALID
 				ret
 			end
+			a4 := a2
 			a3 = mem64[a1 + gt.GpuFence.value]
 			a1:32 = mem32[a1 + gt.GpuFence.sync_obj]
-			a4 := a2
-			a2 = 0
+			a2:32 = a1:32
+			a2:32 >>= 16
+			a1:32 &= 0xffff
 			tail_invoke amdgpu.wait_cs
 		end
 
@@ -635,8 +663,81 @@ if_abi linux
 			end
 			a3 = mem64[a1 + gt.GpuFence.value]
 			a1:32 = mem32[a1 + gt.GpuFence.sync_obj]
-			a2 = 0
+			a2:32 = a1:32
+			a2:32 >>= 16
+			a1:32 &= 0xffff
 			tail_invoke amdgpu.poll_cs
+		end
+
+	// dma_rings(arg0=const GpuDevice* dev) -> ret0=available SDMA ring bitmask (0 if null)
+	dma_rings:
+		do
+			let dev @ abi.arg0, res @ abi.ret0
+			if dev == 0 then
+				res = 0
+				ret
+			end
+			res:32 = mem32[dev + GpuDevice.rt + amdgpu.AmdgpuDevice.dma_rings]
+			ret
+		end
+
+	// submit_dma(arg0=GpuDevice* dev, arg1=const GpuCmdBuf* cb, arg2=ring_index, arg3=GpuFence* out_fence) -> ret0=GPU_OK / -err
+	// Submits a recorded SDMA v5.2 indirect buffer to AMDGPU_HW_IP_DMA on the specified ring (0, 1, ...).
+	submit_dma:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let out_f @ abi.s0, cb @ abi.s1, ring @ abi.s2
+			let t0 @ abi.t0, res @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(seq: u64), align 16
+				if a0 == 0 then
+					res = gt.GPU_ERR_INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					res = gt.GPU_ERR_INVALID
+					goto .done
+				end
+				if a3 == 0 then
+					res = gt.GPU_ERR_INVALID
+					goto .done
+				end
+				t0:32 = mem32[a1 + gt.GpuCmdBuf.err]
+				if t0:32 ~= 0 then
+					res = sext32(t0)
+					goto .done
+				end
+				a4 = mem64[a1 + gt.GpuCmdBuf.cursor_bytes]
+				if a4 == 0 then
+					res = gt.GPU_ERR_INVALID
+					goto .done
+				end
+
+				cb := a1
+				ring:32 = a2:32
+				out_f := a3
+				a1 = drm.AMDGPU_HW_IP_DMA
+				a2:32 = ring:32
+				a3 = mem64[cb + gt.GpuCmdBuf.ib_gpu_va]
+				addr_stack @a5, frame.seq
+				invoke amdgpu.submit_ib
+				if res ~= 0 then
+					goto .done
+				end
+
+				t0 = mem64[stack + frame.seq]
+				mem64[out_f + gt.GpuFence.value] = t0
+				t0 = 0
+				mem64[out_f + gt.GpuFence.fence_cpu_va] = t0
+				t0:32 = ring:32
+				t0:32 <<= 16
+				t0:32 |= drm.AMDGPU_HW_IP_DMA
+				mem32[out_f + gt.GpuFence.sync_obj] = t0:32
+				t0:32 = gt.GPU_BACKEND_AMD_DRM
+				mem32[out_f + gt.GpuFence.backend_tag] = t0:32
+				res = gt.GPU_OK
+				.done:
+			end
+			ret
 		end
 
 	end

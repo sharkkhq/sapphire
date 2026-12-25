@@ -34,11 +34,13 @@ struct AmdgpuDevice
 	ib_align:      u32              // +92  compute/gfx IB start alignment
 	last_seq:      u64              // +96  latest submitted CS sequence handle
 	info:          gt.GpuDeviceInfo // +104..151 (48 B)
-	_pad0:         u64              // +152..159
+	dma_rings:     u32              // +152 available SDMA ring bitmask (AMDGPU_HW_IP_DMA)
+	_pad0:         u32              // +156
 end
 assert AmdgpuDevice.SIZE == 160
 assert AmdgpuDevice.va_base == 48
 assert AmdgpuDevice.info == 104
+assert AmdgpuDevice.dma_rings == 152
 
 if_abi linux
 
@@ -366,6 +368,30 @@ if_abi linux
 				if res >=s 0 then
 					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.available_rings]
 					mem32[dev + AmdgpuDevice.compute_rings] = t0:32
+				end
+
+				// Query AMDGPU_INFO_HW_IP_INFO (DMA / SDMA)
+				addr_stack @a0, frame.ip_info
+				a1 = drm.DrmAmdgpuInfoHwIp.SIZE
+				invoke mem.zero
+				addr_stack @a0, frame.info_req
+				a1 = drm.DrmAmdgpuInfo.SIZE
+				invoke mem.zero
+				addr_stack @t0, frame.ip_info
+				mem64[stack + frame.info_req + drm.DrmAmdgpuInfo.return_pointer] = t0
+				t0:32 = drm.DrmAmdgpuInfoHwIp.SIZE
+				mem32[stack + frame.info_req + drm.DrmAmdgpuInfo.return_size] = t0:32
+				t0:32 = drm.AMDGPU_INFO_HW_IP_INFO
+				mem32[stack + frame.info_req + drm.DrmAmdgpuInfo.query] = t0:32
+				t0:32 = drm.AMDGPU_HW_IP_DMA
+				mem32[stack + frame.info_req + drm.DrmAmdgpuInfo.param0] = t0:32
+				a0 := fd
+				movi @a1:32, drm.DRM_IOCTL_AMDGPU_INFO
+				addr_stack @a2, frame.info_req
+				invoke linux.ioctl
+				if res >=s 0 then
+					t0:32 = mem32[stack + frame.ip_info + drm.DrmAmdgpuInfoHwIp.available_rings]
+					mem32[dev + AmdgpuDevice.dma_rings] = t0:32
 				end
 
 				// Allocate AMDGPU context with LOW priority (-512) so heavy bare-metal compute/3D workloads
