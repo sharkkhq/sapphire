@@ -1418,7 +1418,7 @@ rwlock_wunlock:
 end
 
 // ---- Extended Unified Cross-OS Helpers (emitted automatically by std/os/sync.asm) ----
-region ext_text, exec, align=16
+region ext_text, align=16
 
 // futex_wake_one(arg0=uaddr) -> ret0=woken count or -errno
 futex_wake_one:

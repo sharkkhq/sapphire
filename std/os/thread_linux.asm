@@ -547,7 +547,7 @@ if_abi linux
 		// Region: ext_text (Unified Cross-OS Threading Entrypoints)
 		// ============================================================================
 
-		region ext_text, exec, align=16
+		region ext_text, align=16
 
 		// spawn_thread(arg0=Thread*, arg1=entry, arg2=arg, arg3=const ThreadStack*) -> ret0=0 or -errno
 		spawn_thread:

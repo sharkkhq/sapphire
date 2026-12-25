@@ -1583,7 +1583,7 @@ else
 end
 
 if_arch x86_64
-	region text_avx2, exec, requires=avx2
+	region text_avx2, requires=avx2
 	if_abi win64_x64
 		copy_avx2:
 			push rdi

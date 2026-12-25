@@ -4707,7 +4707,7 @@ end
 // Region: text_op (Opt-in <= 4-arg cross-ABI descriptor wrappers)
 // ============================================================================
 
-region text_op, exec, align=16
+region text_op, align=16
 
 // fill_rect_op(arg0=surf, arg1=rect:*const BlitRect, arg2=argb:u32)
 fill_rect_op:
@@ -4792,7 +4792,7 @@ end
 // Requires `emit blit.text` for `blend_over`.
 // ============================================================================
 
-region text_ui, exec, align=16
+region text_ui, align=16
 
 // _blit_scale_subrect_premul(arg0=dst, arg1=src, arg2=op:*const BlitScaleOp, arg3=tint_argb:u32)
 _blit_scale_subrect_premul:
@@ -5502,7 +5502,7 @@ end
 // Self-contained (zero cross-region dependencies).
 // ============================================================================
 
-region text_aspect, exec, align=16
+region text_aspect, align=16
 
 // aspect_viewport_compute(arg0=vp:*AspectViewport)
 aspect_viewport_compute:

@@ -1125,7 +1125,7 @@ elseif_arch x86_64
 	// x86-64 AVX2 + FMA3 Implementation (requires=avx2+fma3)
 	// ============================================================================
 
-	region text_avx2, exec, requires=avx2+fma3
+	region text_avx2, requires=avx2+fma3
 	// 1. mix_add_f32_avx2(dst, src, samples, gain_bits)
 	mix_add_f32_avx2:
 		do

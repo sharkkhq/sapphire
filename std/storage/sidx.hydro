@@ -130,7 +130,7 @@ const assert(sizeof(MergeItem) == 32)
 
 // ---- Internal Helpers ----
 
-region decode, exec
+region decode
 
 function align_up(v: u64, align: u64): u64
     local mask: u64 = align - 1
@@ -393,7 +393,7 @@ end
 
 end
 
-region encode, exec
+region encode
 	asm [=[	emit_once decode]=]
 
 function pack_input_less(a: *const SidxPackInput, b: *const SidxPackInput): bool

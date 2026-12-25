@@ -54,21 +54,21 @@ alias tex_write_desc     = be.tex_write_desc
 alias classify_pci_id    = be.classify_pci_id
 alias va_bump            = be.va_bump
 
-region core, exec, align=16
+region core, align=16
 	emit_once mem.text
 	emit_once icmd.text
 	emit_once ics.text
 	emit_once be.core
 end
 
-region compute, exec, align=16
+region compute, align=16
 	emit_once be.compute
 end
 
 region text, align=16
 end
 
-region gfx, exec, align=16
+region gfx, align=16
 	emit_once igfx.text
 	emit_once be.gfx
 end

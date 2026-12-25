@@ -151,7 +151,7 @@ elseif_abi darwin
 	end
 
 	// 0-byte compatibility stub for legacy callers writing `emit net.dns_text`
-	region dns_text, exec
+	region dns_text
 		emit impl.dns_text
 	end
 elseif_abi win64

@@ -767,7 +767,7 @@ end
 // ============================================================================
 // Code Region: indexed (IndexedHeap with optional pos_map & O(log N) decrease_key)
 // ============================================================================
-region indexed, exec, align=16
+region indexed, align=16
 
 // Shared engine: sift up/down for both IndexedHeap (order == 0, key-only fast path)
 // and StableIndexedHeap (order != 0, (key, order, id) ordering). Preserves arg0 (h).
@@ -1544,7 +1544,7 @@ end
 // ============================================================================
 // Code Region: stable (StableIndexedHeap with caller-owned order memory)
 // ============================================================================
-region stable, exec, align=16
+region stable, align=16
 
 // stable_init(arg0=h, arg1=cfg) -> ret0=bool
 stable_init:

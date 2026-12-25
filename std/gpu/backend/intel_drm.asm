@@ -351,7 +351,7 @@ alias poll_fence    = poll
 // Core Region: PCI ID Table, VA Allocator, Dual i915/Xe DRM Lifecycle & BOs
 // ============================================================================
 
-region core, exec, align=16
+region core, align=16
 
 // Pure table-driven PCI ID classifier (exact Mesa iris_pci_ids.h ranges).
 // Table entry (8B): hword lo, hi, gen, flags (bit0 = has_vram, bit1 = has_llc).
@@ -1865,7 +1865,7 @@ end
 // Compute Region: Pipelines, Dual-Path Compute Dispatch, Sync & Unified Ops
 // ============================================================================
 
-region compute, exec, align=16
+region compute, align=16
 
 // pipeline_create(out_pipe: *GpuPipeline, desc: *GpuShaderDesc, arena: *GpuArena) -> i64
 pipeline_create:
@@ -3008,7 +3008,7 @@ end
 // Graphics Region: 2D RENDER_SURFACE_STATE Descriptor & 3D Render Pass Helpers
 // ============================================================================
 
-region gfx, exec, align=16
+region gfx, align=16
 
 // Writes a 64-byte Gen9..Xe3 2D RENDER_SURFACE_STATE for a GpuTexDesc.
 tex_write_desc:

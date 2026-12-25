@@ -2704,7 +2704,7 @@ if_arch aarch64
 	// Region `text_fp` — IEEE-754 Float Readers & DOM Extractors (requires=asimd)
 	// ============================================================================
 
-	region text_fp, exec, requires=asimd, align=16
+	region text_fp, requires=asimd, align=16
 
 	// read_f32(x0=cur, x1=end) -> x0=next (0 on fail), s0=f32
 	read_f32:
@@ -6719,7 +6719,7 @@ if_arch x86_64
 	// Region `text_fp` — IEEE-754 Float Readers & DOM Extractors (x86-64 SSE2)
 	// ============================================================================
 
-	region text_fp, exec, align=16
+	region text_fp, align=16
 
 	if_abi win64_x64
 		_prs_scan_f32:
@@ -7204,7 +7204,7 @@ else
 		stack_net 0
 	end
 
-	region text_fmt, exec, align=16
+	region text_fmt, align=16
 
 	// _json_w_commit_scratch(arg0=w, arg1=src, arg2=n) -> ret0=1 ok / 0 fail
 	// Atomic overflow-safe append directly into JsonWriter (handles structural comma/indent state).
@@ -7608,7 +7608,7 @@ else
 		stack_net 0
 	end
 
-	region text_writer, exec, align=16
+	region text_writer, align=16
 
 	// writer_set_indent(arg0=JsonWriter*, arg1=spaces_u32)
 	// Sets spaces per nesting level (0 = compact, 1..15 = pretty, clamped to 15).
@@ -8239,7 +8239,7 @@ else
 		end
 	end
 
-	region text_simd, exec, align=16
+	region text_simd, align=16
 
 	align 16
 	_jsimd_hex_lc: byte "0123456789abcdef"
@@ -9855,7 +9855,7 @@ else
 	end
 
 	if_arch x86_64
-		region text_avx2, exec, requires=avx2, align=16
+		region text_avx2, requires=avx2, align=16
 
 		if_abi win64_x64
 			align 4

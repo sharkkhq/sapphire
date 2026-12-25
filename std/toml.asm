@@ -3741,7 +3741,7 @@ end
 // Region text_doc — Flat Token-Tape Batch Reader, Validator & On-Demand API
 // ============================================================================
 
-region text_doc, exec, align=16
+region text_doc, align=16
 
 // 256-byte LUT for post-UTF8-validated scanning (0x80..0xFF are NOT stop bytes!)
 align 16
@@ -7248,7 +7248,7 @@ end
 // Region text_simd — Baseline SIMD (AArch64 ASIMD / x86-64 SSE2)
 // ============================================================================
 
-region text_simd, exec, align=16
+region text_simd, align=16
 
 if_arch aarch64
 
@@ -9935,7 +9935,7 @@ end
 // ============================================================================
 
 if_arch x86_64
-	region text_avx2, exec, requires=avx2, align=32
+	region text_avx2, requires=avx2, align=32
 
 	align 32
 	_ta_0f_16:
@@ -12586,12 +12586,12 @@ alias writer_str_simd           = tw.writer_str_simd
 alias writer_kv_str_simd        = tw.writer_kv_str_simd
 alias writer_kv_str_batch_simd  = tw.writer_kv_str_batch_simd
 
-region text_writer, exec, align=16
+region text_writer, align=16
 	emit tw.text
 end
 
 if_arch aarch64
-	region text_writer_simd, exec, requires=asimd, align=16
+	region text_writer_simd, requires=asimd, align=16
 		emit tw.text_simd
 	end
 elseif_arch x86_64
@@ -12600,11 +12600,11 @@ elseif_arch x86_64
 	alias writer_kv_str_avx2       = tw.writer_kv_str_avx2
 	alias writer_kv_str_batch_avx2 = tw.writer_kv_str_batch_avx2
 
-	region text_writer_simd, exec, requires=sse2, align=16
+	region text_writer_simd, requires=sse2, align=16
 		emit tw.text_simd
 	end
 
-	region text_writer_avx2, exec, requires=avx2, align=16
+	region text_writer_avx2, requires=avx2, align=16
 		emit tw.text_avx2
 	end
 end

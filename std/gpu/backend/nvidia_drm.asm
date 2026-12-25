@@ -268,7 +268,7 @@ end
 // Core Region: Chipset Table, VA Allocator, Nouveau DRM Device & Slab Lifecycle
 // ============================================================================
 
-region core, exec, align=16
+region core, align=16
 
 // Reserve kernel_managed region at [512 GiB .. 516 GiB) so both 40-bit Kepler/Maxwell (1 TiB)
 // and 49-bit Pascal..Ada MMUs keep [256 MiB .. 512 GiB) completely UMD-owned.
@@ -961,7 +961,7 @@ end
 // Compute Region: Pipelines, Dual-Ended Pushbuffer/QMD/CB0 Recording & Sync
 // ============================================================================
 
-region compute, exec, align=16
+region compute, align=16
 
 // pipeline_create(out_pipe: *GpuPipeline, desc: *GpuShaderDesc, arena: *GpuArena) -> i64
 pipeline_create:
@@ -1780,7 +1780,7 @@ end
 // Graphics Region: TIC + TSC Descriptor Helper (64B slot = 32B TIC + 32B TSC)
 // ============================================================================
 
-region gfx, exec, align=16
+region gfx, align=16
 
 // tex_write_desc(out_slot64, tex: *GpuTexDesc) -> i64
 tex_write_desc:

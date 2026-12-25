@@ -38,13 +38,13 @@ alias wait               = be.wait
 alias poll               = be.poll
 alias fill_ops           = be.fill_ops
 
-region core, exec, align=16
+region core, align=16
 	emit mem.text
 	emit nvcmd.text
 	emit be.core
 end
 
-region compute, exec, align=16
+region compute, align=16
 	emit nvcs.text
 	emit be.compute
 end
@@ -54,7 +54,7 @@ end
 region text, align=16
 end
 
-region gfx, exec, align=16
+region gfx, align=16
 	emit nvgfx.text
 	emit be.gfx
 end

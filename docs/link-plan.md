@@ -76,7 +76,9 @@ Standard-library modules annotate ordinary split code and read-only data
 regions at their source (`exec` for code regions such as `std/unicode.asm`
 `text_props`, `std/storage/spk.hydro` `decode`/`encode`, `std/os/linux.asm`
 `ipc`, and Bifrost/Ergo code regions; `alloc` for read-only data regions such
-as `std/unicode.asm` `rodata_props` and `std/font/glyf.asm` `default_pack`).
+as `std/unicode.asm` `rodata_props`). These attributes classify imported
+regions without setting permissions on a flat file. Directly emitting a local
+region with ELF permission flags in flat output remains an error.
 Mixed layout bundles (for example `std/bifrost/ergo.asm` `gltf`, `assets`, and
 `pack_*_deps`), executable header/import tables, and parameterized regions stay
 unclassified so link plans never infer permissions from arbitrary names.

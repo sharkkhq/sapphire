@@ -697,7 +697,7 @@ end
 // Region: linux (Optional Linux VM helpers: mmap / mprotect / munmap)
 // ============================================================================
 
-region linux, exec
+region linux
 if_abi linux
 
 	align 4
@@ -934,7 +934,7 @@ end
 // Region: vm (Cross-OS Virtual Memory helpers backed by std/os/vm.asm)
 // ============================================================================
 
-region vm, exec
+region vm
 
 align 4
 

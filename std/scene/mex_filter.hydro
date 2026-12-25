@@ -13,7 +13,7 @@ import "std/scene/mex.asm" as mex
 //   text   — backward-compatible union of decode + encode via emit_once
 // ============================================================================
 
-region decode, exec
+region decode
 
 function ranges_overlap(src: *const u8, dst: *u8, len: usize): bool
     local sa: usize = src as usize
@@ -123,7 +123,7 @@ end
 
 end // region decode
 
-region encode, exec
+region encode
 	asm [=[	emit_once decode]=]
 
 // Generic K-lane byte-plane transpose:

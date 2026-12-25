@@ -48,7 +48,7 @@ import "std/math/fixed.asm" as math
 import "std/draw2d/color.asm" as color
 import "std/hash/crc32c.asm" as crc32c
 
-region default_pack, alloc, align=8
+region default_pack, align=8
 pack_start:
 	incbin "./fonts.glyf"
 pack_end:

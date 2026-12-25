@@ -1837,7 +1837,7 @@ elseif_arch x86_64
 		ret
 	end
 
-	region text_avx2, exec, requires=avx2
+	region text_avx2, requires=avx2
 	if_abi win64_x64
 		add_avx2:
 			push rdi
@@ -2251,7 +2251,7 @@ elseif_arch x86_64
 		ret
 	end
 
-	region text_avx2_fma, exec, requires=avx2+fma3
+	region text_avx2_fma, requires=avx2+fma3
 	if_abi win64_x64
 		axpy_fma:
 			push rdi

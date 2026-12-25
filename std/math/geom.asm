@@ -1801,7 +1801,7 @@ elseif_arch x86_64
 		ret
 	end
 
-	region text_avx2, exec, requires=avx2
+	region text_avx2, requires=avx2
 	if_abi win64_x64
 		ray_aabb8_f32_avx2:
 			push rdi

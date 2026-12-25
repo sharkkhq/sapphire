@@ -453,7 +453,7 @@ const assert(sizeof(SeamCtx) == 40)
 //   text   — backward-compatible union of decode + encode via emit_once
 // ============================================================================
 
-region decode, exec
+region decode
 
 // Scalar bitcast / sqrt helpers
 
@@ -1494,7 +1494,7 @@ end
 
 end // region decode
 
-region encode, exec
+region encode
 	asm [=[	emit_once decode]=]
 
 // Exact Integer-Lattice Position Encoder

@@ -2637,7 +2637,7 @@ if_arch x86_64
 		stack_net 0
 	end
 
-	region text_avx2, exec, align=32, requires=avx2, allow_simd
+	region text_avx2, align=32, requires=avx2, allow_simd
 
 	// _xxh3_hash_long_loop_avx2(arg0=acc_ptr, arg1=src, arg2=len, arg3=sec192)
 	// Uses only ymm0..ymm5 (caller-saved on both sysv_x64 and win64_x64).
@@ -2910,7 +2910,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
-	region text_asimd, exec, align=16, requires=asimd, allow_simd
+	region text_asimd, align=16, requires=asimd, allow_simd
 
 	// _xxh3_hash_long_loop_asimd(x0=acc_ptr, x1=src, x2=len, x3=sec192)
 	// Uses only caller-saved v0..v7 and v16..v21 (never touches d8..d15).
@@ -3295,7 +3295,7 @@ if_arch x86_64
 					end
 				end
 
-				region text_dispatch, exec, align=16
+				region text_dispatch, align=16
 				align 8
 				_xxh3_64_dispatch_tbl:
 					if_arch aarch64

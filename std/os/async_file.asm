@@ -2444,7 +2444,7 @@ contract _darwin_detach_cb
 		// Composable Regions (optional convenience for executables/PE fixtures)
 		// ============================================================================
 
-		region all_text, exec, align=16
+		region all_text, align=16
 			emit_once atom.text
 			emit_once osfs.text
 			emit_once thr.text

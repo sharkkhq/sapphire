@@ -426,7 +426,7 @@ else
 			stack_net 0
 		end
 
-		region _ruby_text, exec, align=16
+		region _ruby_text, align=16
 
 		_ruby_load_u32:
 			do

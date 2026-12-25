@@ -204,7 +204,7 @@ if_abi darwin_x64
 		stack_net 0
 	end
 
-	region _be_text, exec, align=16
+	region _be_text, align=16
 
 	dev_open_procs:
 		test rdi, rdi
@@ -858,10 +858,10 @@ if_abi darwin_x64
 end
 
 // Standard unified backend regions: core, compute, text, gfx.
-region core, exec, align=16
+region core, align=16
 end
 
-region compute, exec, align=16
+region compute, align=16
 end
 
 region text, align=16
@@ -872,6 +872,6 @@ if_abi darwin_x64
 end
 end
 
-region gfx, exec, align=16
+region gfx, align=16
 	emit mgfx.text
 end

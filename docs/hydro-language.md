@@ -531,7 +531,7 @@ end
 
 Regions accept optional comma-separated Sapphire attributes (`exec`, `alloc`,
 `write`, `nobits`, `relro`, `allow_simd`, `align=N` with power-of-two `N`, and
-`requires=feat1+feat2`), which Hydro validates and preserves verbatim in the
+`requires=feat1+feat2`), which Hydro emits in canonical order in the
 generated `region` header.
 
 ```lua

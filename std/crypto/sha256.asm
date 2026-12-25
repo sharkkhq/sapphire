@@ -806,7 +806,7 @@ if_arch x86_64
 
 	// Hardware-accelerated x86-64 SHA-NI region (explicitly gate via std/arch/cpu.asm::has_sha_ni).
 	// Processes arbitrary block counts keeping state in XMM5/XMM6 across the entire loop (~2.5+ GiB/s on Zen 4).
-	region text_shani, exec, align=16, requires=sse41+shani
+	region text_shani, align=16, requires=sse41+shani
 
 	align 16
 	_bswap_mask:

@@ -691,7 +691,7 @@ if_abi darwin
 							_s_wait:          byte "waitUntilCompleted", 0
 							end
 
-							region lower_text, exec, align=16
+							region lower_text, align=16
 							// lower_and_compile(x0=MetalCtx*, x1=MetalKernel*, x2=ShaderIr*, x3=scratch_buf, x4=scratch_cap) -> x0=0 / neg err
 							lower_and_compile:
 								frame save x19..x22, x29, x30, locals(art: u8[32]), align 16
@@ -1214,7 +1214,7 @@ if_abi darwin
 							_s_wait:          byte "waitUntilCompleted", 0
 							end
 
-							region lower_text, exec, align=16
+							region lower_text, align=16
 							// lower_and_compile(rdi=MetalCtx*, rsi=MetalKernel*, rdx=ShaderIr*, rcx=scratch_buf, r8=scratch_cap) -> rax=0 / neg err
 							lower_and_compile:
 								frame save rbx, r12, r13, locals(art: u8[32]), align 16

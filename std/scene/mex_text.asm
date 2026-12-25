@@ -9202,7 +9202,7 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=5b3a127ee789c7424268bafe70c9ffbad9437cbf3587f31ee547329a9586d7bf
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=f6a20fcef355577c6fa2e8926362a34235a84746d125558c84f110bcc2f1a2b1
+// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=78ce5bb9f0195af054c8bafb3c04aa1bd10693fdb572505926281afe67ad6079
 // @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=cff21f23b67a9f1f63496f8c1f3be3ffad29ab7a481b7b463e25b92b47aae06c
 // @hydro-input kind=hydro path=std/scene/mex_text.hydro ver=1.0.0 blake3=4538a7b206bbfa3f74b74f5f68aa0ab7a8b9659d83c9ddfc80038ba8755eac62
 // @hydro-provenance-end

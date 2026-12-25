@@ -1220,7 +1220,7 @@ if_arch x86_64
 		end
 	end
 
-	region text_avx2, exec, align=32, requires=avx2, allow_simd
+	region text_avx2, align=32, requires=avx2, allow_simd
 
 	align 32
 	_cc_avx2_rot16:
@@ -1776,7 +1776,7 @@ elseif_arch aarch64
 		stack_net 0
 	end
 
-	region text_asimd, exec, align=16, requires=asimd, allow_simd
+	region text_asimd, align=16, requires=asimd, allow_simd
 
 	align 16
 	_cc_asimd_const:
@@ -2253,7 +2253,7 @@ if_abi win64_x64
 				end
 			end
 
-			region text_dispatch, exec, align=16
+			region text_dispatch, align=16
 
 			align 8
 			_stream_xor_dispatch_tbl:
