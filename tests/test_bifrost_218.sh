@@ -51,6 +51,11 @@ shader compute cs_fma, local=(4, 1, 1)
 	let gid @ v0, a @ v1, b @ v2, c @ v3, r @ v4, t @ v5, off @ v6
 	gid = global_id.x
 	off = gid << 2
+	// Signed -4 then unsigned +4, including wrapping accumulators at gid < 4.
+	v7 = 0xffffffff
+	v8 = 0x01010101
+	v9 = dot4_i8(v7, v8, gid)
+	gid = dot4_u8(v8, v8, v9)
 	t = u32_to_f32(gid)
 	a = 1.0000001
 	b = 3.1415927

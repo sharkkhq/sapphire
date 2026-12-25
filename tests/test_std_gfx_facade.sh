@@ -71,13 +71,13 @@ emit gfx.text
 EOF
 
 OUT_6ABI=$("$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --contracts "$TMP/chk_6abi.asm" 2>&1)
-CNT_6ABI=$(printf '%s\n' "$OUT_6ABI" | grep -c '65 proven, 0 violated, 0 unproven, 0 findings' || true)
+CNT_6ABI=$(printf '%s\n' "$OUT_6ABI" | grep -c '66 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$CNT_6ABI" -ne 6 ]; then
 	printf '%s\n' "$OUT_6ABI"
-	echo "FAIL: expected 65 proven, 0 violated, 0 unproven across all 6 ABIs (got $CNT_6ABI/6)"
+	echo "FAIL: expected 66 proven, 0 violated, 0 unproven across all 6 ABIs (got $CNT_6ABI/6)"
 	exit 1
 fi
-echo "PASS: 65/65 contracts PROVEN across all 6 ABIs (pin-safe)."
+echo "PASS: 66/66 contracts PROVEN across all 6 ABIs (pin-safe)."
 
 echo "=== 4. Hardware Backend Contract Proofs (vk13, metal, d3d12, ruby) ==="
 cat > "$TMP/chk_vk13.asm" <<'EOF'
@@ -211,7 +211,7 @@ main:
 				goto .exit
 			end
 
-			// 2. Test A: Compute Dispatch — out[gid] = in[gid] * 3 + 7 (16 elements)
+			// 2. Test A: Compute Dispatch — out[gid] = in[gid] * 3 + 1016 (16 elements)
 			idx = 0
 			addr_stack @a1, frame.in_data
 			while idx <u 16 do
@@ -259,7 +259,7 @@ main:
 			// Setup compute ShaderIr
 			addr.near @t0, g_cs_ops
 			mem64[stack + frame.cs_ir + shir.ShaderIr.ops] = t0
-			t0 = 8
+			t0 = 11
 			mem64[stack + frame.cs_ir + shir.ShaderIr.count] = t0
 			mem64[stack + frame.cs_ir + shir.ShaderIr.cap] = t0
 			t0 = 4
@@ -335,7 +335,7 @@ main:
 			a1 := cmd_p
 			invoke gfx.cmd_wait
 
-			// Readback & verify out[i] == i * 3 + 7
+			// Readback & verify out[i] == i * 3 + 1016
 			a0 := dev_p
 			a1 = mem64[stack + frame.h_out]
 			addr_stack @a2, frame.out_data
@@ -353,7 +353,7 @@ main:
 				t1 := idx
 				a2 = 3
 				t1 *= a2
-				t1 += 7
+				t1 += 1016
 				if t0:32 ~= t1:32 then
 					r0 = 18
 					goto .exit
@@ -761,7 +761,7 @@ main:
 	end
 
 align 16
-// Compute shader: v0=gid_x, v1=v0<<2, v2=buf0[v1], v3=3, v4=v2*v3, v5=v4+7, buf1[v1]=v5, END
+// Compute shader: v0=gid_x, v1=v0<<2, v2=buf0[v1], v3=3, v4=v2*v3, v5=v4+1016, buf1[v1]=v5, END
 g_cs_ops:
 	byte shir.SH_OP_MOV_SYS, 0, shir.SH_SYS_GLOBAL_ID_X, 0
 	dword 0
@@ -773,8 +773,15 @@ g_cs_ops:
 	dword 3
 	byte shir.SH_OP_MUL_U32, 4, 2, 3
 	dword 0
-	byte shir.SH_OP_ADD_U32_IMM, 5, 4, 0
-	dword 7
+	// Four signed (-1 * 1) products, then four unsigned (1 * 255) products.
+	byte shir.SH_OP_MOV_IMM, 6, 0, 0
+	dword 0xffffffff
+	byte shir.SH_OP_MOV_IMM, 7, 0, 0
+	dword 0x01010101
+	byte shir.SH_OP_DOT4_I8, 5, 6, 7
+	dword 4
+	byte shir.SH_OP_DOT4_U8, 5, 7, 6
+	dword 5
 	byte shir.SH_OP_STORE_U32, 1, 1, 5
 	dword 0
 	byte shir.SH_OP_END, 0, 0, 0

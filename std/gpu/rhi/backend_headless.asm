@@ -450,6 +450,7 @@ struct HlExecCtx, layout=c
 	// ============================================================================
 
 	region text, align=16
+		emit_once shir.packed_math
 
 	// ---- Portable Memory & Arena Helpers ----
 
@@ -1473,6 +1474,21 @@ struct HlExecCtx, layout=c
 						invoke _f32_binop
 						t0 = mem64[stack + frame.cur_dst]
 						mem32[vregs + t0 * 4] = r0
+					when shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8 then
+						a3 = mem64[stack + frame.cur_imm]
+						if a3 >=u HL_MAX_VREGS then
+							r0 = gd.GFX_ERR_OUT_OF_RANGE
+							goto .done
+						end
+						a0 := t_op
+						a1 = mem64[stack + frame.cur_s0]
+						a2 = mem64[stack + frame.cur_s1]
+						a1:32 = mem32[vregs + a1 * 4]
+						a2:32 = mem32[vregs + a2 * 4]
+						a3:32 = mem32[vregs + a3 * 4]
+						invoke shir.eval_dot4
+						t0 = mem64[stack + frame.cur_dst]
+						mem32[vregs + t0 * 4] = r0:32
 					when shir.SH_OP_FMA then
 						a1 = mem64[stack + frame.cur_imm]
 						if a1 >=u HL_MAX_VREGS then

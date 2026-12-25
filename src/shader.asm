@@ -5377,26 +5377,16 @@ _resolve_scratch_vregs:
 				end
 			end
 			// Track 4th vreg operand packed in imm32 low byte (FMA/FNMA/DOT4/SELECT/ATOMIC_CAS)
-			if opv:32 == shir.SH_OP_DOT4_I8 then
-				goto .chk_imm_vreg
-			elseif opv:32 == shir.SH_OP_DOT4_U8 then
-				goto .chk_imm_vreg
-			elseif opv:32 == SH_OP_FMA then
-				goto .chk_imm_vreg
-			elseif opv:32 == shir.SH_OP_FNMA then
-				goto .chk_imm_vreg
-			elseif opv:32 == SH_OP_SELECT then
-				goto .chk_imm_vreg
-			elseif opv:32 == SH_OP_ATOMIC_CAS_U32 then
-			.chk_imm_vreg:
-				vv:32 = mem8[t1 + 4]
-				if vv:32 >=u SH_SCRATCH_BASE then
-					has_sc = 1
-				elseif vv:32 <u 128 then
-					if vv:32 >u maxv:32 then
-						maxv:32 = vv:32
+			match opv
+				when SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, SH_OP_SELECT, SH_OP_ATOMIC_CAS_U32 then
+					vv:32 = mem8[t1 + 4]
+					if vv:32 >=u SH_SCRATCH_BASE then
+						has_sc = 1
+					elseif vv:32 <u 128 then
+						if vv:32 >u maxv:32 then
+							maxv:32 = vv:32
+						end
 					end
-				end
 			end
 			t0 += 1
 		end
@@ -5428,22 +5418,14 @@ _resolve_scratch_vregs:
 				vv:32 += maxv:32
 				mem8[t1 + 3] = vv:32
 			end
-			if opv:32 == SH_OP_SELECT then
-				vv:32 = mem32[t1 + 4]
-				if vv:32 >=u SH_SCRATCH_BASE then
-					if vv:32 <u 256 then
+			match opv
+				when SH_OP_FMA, shir.SH_OP_FNMA, shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8, SH_OP_SELECT, SH_OP_ATOMIC_CAS_U32 then
+					vv:32 = mem8[t1 + 4]
+					if vv:32 >=u SH_SCRATCH_BASE then
 						vv:32 -= SH_SCRATCH_BASE
 						vv:32 += maxv:32
-						mem32[t1 + 4] = vv:32
+						mem8[t1 + 4] = vv:32
 					end
-				end
-			elseif opv:32 == SH_OP_ATOMIC_CAS_U32 then
-				vv:32 = mem8[t1 + 4]
-				if vv:32 >=u SH_SCRATCH_BASE then
-					vv:32 -= SH_SCRATCH_BASE
-					vv:32 += maxv:32
-					mem8[t1 + 4] = vv:32
-				end
 			end
 			t0 += 1
 		end

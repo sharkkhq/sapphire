@@ -1,7 +1,7 @@
-// std/bifrost/drivers/cpu_interp.asm — Layer 1: Complete 92-Opcode 2x2-Quad ShaderIr Fallback Interpreter
+// std/bifrost/drivers/cpu_interp.asm — Layer 1: Complete 94-Opcode 2x2-Quad ShaderIr Fallback Interpreter
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
 // Zero OS imports, zero syscalls, zero hidden globals, 0 bytes emitted on import, pin-safe.
-// Executes any portable ProgramKind.SHADER_IR (all 92 opcodes 0..91: CS/VS/FS, structured CF,
+// Executes any portable ProgramKind.SHADER_IR (all 94 opcodes 0..93: CS/VS/FS, structured CF,
 // 2x2 quad ddx/ddy, bilinear sample2d, LDS, atomics, FP16, UNORM4x8, BDA, discard) on CpuWaveCtx.
 
 module_version 1, 0, 0
@@ -60,6 +60,7 @@ contract _barrier_cb
 	// ============================================================================
 
 	region text, align=16
+		emit_once shir.packed_math
 
 	// _cmp_lane(cond_type: arg0, a: arg1, b: arg2) -> 1 or 0
 	align 4
@@ -1069,6 +1070,29 @@ contract _barrier_cb
 								r0:32 = 0
 							end
 						end
+						goto .store_dst
+					when shir.SH_OP_DOT4_I8, shir.SH_OP_DOT4_U8 then
+						a1:32 = mem32[stack + frame.s0_v]
+						a2:32 = mem32[stack + frame.s1_v]
+						t1:32 = mem32[stack + frame.imm_v]
+						a0:32 = mem32[stack + frame.dst_v]
+						a0:32 |= a1:32
+						a0:32 |= a2:32
+						a0:32 |= t1:32
+						if a0:32 >=u shir.VREG_MAX then
+							r0 = -1
+							goto .done
+						end
+						a1 <<= 4
+						a2 <<= 4
+						t1 <<= 4
+						a3 <<= 2
+						a3 += vregs
+						a0:32 = t0:32
+						a1:32 = mem32[a3 + a1]
+						a2:32 = mem32[a3 + a2]
+						a3:32 = mem32[a3 + t1]
+						invoke shir.eval_dot4
 						goto .store_dst
 					when shir.SH_OP_ADD_U32, shir.SH_OP_SUB_U32, shir.SH_OP_MUL_U32, shir.SH_OP_AND_U32, shir.SH_OP_OR_U32, shir.SH_OP_XOR_U32, shir.SH_OP_MIN_U32, shir.SH_OP_MAX_U32, shir.SH_OP_MIN_S32, shir.SH_OP_MAX_S32 then
 						a0:32 = mem32[stack + frame.s0_v]

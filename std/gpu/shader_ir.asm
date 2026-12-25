@@ -338,6 +338,37 @@ assert ShaderProvSink.SIZE == 48
 if_abi none
 else
 
+	contract eval_dot4
+		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs abi.ret0
+		clobbers abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	region packed_math, align=4
+	eval_dot4:
+		do
+			let op @ abi.arg0, left @ abi.arg1, right @ abi.arg2, sum @ abi.arg3
+			let x @ abi.t0, y @ abi.t1, result @ abi.ret0
+			while left:32 ~= 0 do
+				if op:32 == SH_OP_DOT4_I8 then
+					x = sext8(left)
+					y = sext8(right)
+				else
+					x = zext8(left)
+					y = zext8(right)
+				end
+				x:32 *= y:32
+				sum:32 += x:32
+				left:32 >>= 8
+				right:32 >>= 8
+			end
+			result:32 = sum:32
+			ret
+		end
+	end
+
 	// ---- ShaderIr v2 Contracts (<= 4 args, full 6-ABI parity) ----
 
 	// hydro: function init_v2(ir2: *ShaderIr2, ops_buf: *ShaderIrOp2, cap: u64, stage: u32)
