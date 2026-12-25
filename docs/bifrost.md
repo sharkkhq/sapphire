@@ -127,6 +127,8 @@ With `CAP_SAMPLER_STATE` (AMD GFX10.3), `TexBinding` and `TexCreateBindDesc` acc
 - For a mip range, OR `WRAP_LOD_RANGE | (min_q8 << WRAP_MIN_LOD_SHIFT) | (max_q8 << WRAP_MAX_LOD_SHIFT)` into `wrap`. Use 0..4095 in units of 1/256 level, minimum first. Both limits clamp to the last available mip. `WRAP_LOD_RANGE` alone selects level zero; omit the entire field to use the full chain.
 - `filter`: choose a mip filter and OR in `(bias_q8 & 0x3fff) << FILTER_LOD_BIAS_SHIFT`, with signed bias -8192..8191 in the same units. For example, `0x3f80 << FILTER_LOD_BIAS_SHIFT` biases by -0.5 level.
 
+Classic `amd_rdna2` [shader tuples](portable-gpu-shaders.md) can use `gather2d`, `gather2d_lz` and `sample2d_lz` with the same texture table as `sample2d`. These are shader operations, not sampler flags; a single binding can serve both implicit and zero-LOD calls.
+
 `write_tex_table` checks sampler encodings for the whole call before writing. This is not a transaction for texture errors or across separate calls (including Ergo's 16-slot batches).
 
 Check `CAP_INDEPENDENT_BLEND` for independent AMD blend presets. `GfxDesc.blend` selects MRT0 as before. For MRT1–3, OR `BLEND_OPAQUE`, `BLEND_ALPHA`, `BLEND_PREMUL` or `BLEND_ADDITIVE` into `GfxDesc.flags` at `GFX_BLEND1_SHIFT`, `GFX_BLEND2_SHIFT` or `GFX_BLEND3_SHIFT`. For example, `BLEND_ALPHA << GFX_BLEND2_SHIFT` blends only MRT2 when the other fields are zero. Secondary targets default to opaque. AMD rejects invalid presets and nonzero presets on absent targets with `ERR_INVALID`, and R32U blending with `ERR_UNSUPPORTED`. Other drivers return `ERR_UNSUPPORTED` for nonzero secondary presets.

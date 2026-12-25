@@ -49,7 +49,7 @@ The middle column is the baseline on **both** devices. The last column describes
 | Color and blending | 8 color targets, independent blend, dual source, logic operations | Four MRT slots with independent RGBA write masks (`CAP_COLOR_MASK`). All four independently select opaque, alpha, premultiplied or additive blending (`CAP_INDEPENDENT_BLEND`) on blendable formats. `CAP_BLEND_EQUATIONS` adds per-target min, max, subtract and reverse subtract with unit factors. `CAP_CUSTOM_BLEND` supports separate RGB/alpha operations and factors on selected slots. `CAP_LOGIC` supports 16 logic operations on R8/RGBA8/BGRA8 UNORM. `CAP_SLOT_BLEND` adds independent custom words per slot and constant RGBA factors. Missing slots 4-7 and dual source. Raising `max_mrts` alone would break the contract. |
 | Depth/stencil | D16, D32F, combined depth/stencil, depth bounds | D32F, comparison, write control and bias. Missing stencil planes, front/back stencil ops/masks, depth bounds, additional formats and depth mip chains. |
 | Image views | 16,384 maximum 2D dimension, 8,192 array layers, cubes/cube arrays and volumes | AMD validates 2D dimensions and rejects `TextureDesc.depth > 1` before allocation. CPU supports volumes. No complete native volume, cube, array, layer or mip-view path. Multi-mip color attachments are [rejected](../std/bifrost/drivers/amd.asm#L3664). |
-| Sampling | 16x anisotropy, gather, comparison, border and mirror addressing, LOD controls | 2D sampling, bindless tables, min/mag/mip selection and up to 16x anisotropy. `CAP_SAMPLER_STATE` adds independent U/V addressing (repeat, clamp, mirrored repeat, border), transparent black, opaque black or opaque white borders, fractional LOD range and signed bias. Missing general comparison samplers and gather. Manual shadow taps are not hardware comparison filtering. |
+| Sampling | 16x anisotropy, gather, comparison, border and mirror addressing, LOD controls | 2D sampling, bindless tables, min/mag/mip selection and up to 16x anisotropy. `CAP_SAMPLER_STATE` adds independent U/V addressing (repeat, clamp, mirrored repeat, border), transparent black, opaque black or opaque white borders, fractional LOD range and signed bias. Classic RDNA2 shaders support per-channel 2D gather and explicit LOD-zero sampling and gather. General comparison samplers are missing. Manual shadow taps are not hardware comparison filtering. |
 | Render target formats | Optimal tiling supports R8 UNORM, RG16F, RGBA32F, RGBA8 sRGB/SNORM, RGB10A2 and R11G11B10 float as color attachments | AMD [format_usage](../std/bifrost/drivers/textures.asm) exposes all seven as linear, single-mip color targets alongside RGBA8, BGRA8, R32U, RGBA16F and R32F. RGB10A2 and R11G11B10F use packed half shader exports and native color conversion. Blending is limited to MRT0. |
 | Block compression | BC family including BC2, signed BC4/5 and signed BC6H | Native BC1-7 sampling, including sRGB BC1/2/3/7, signed BC4/5 and signed BC6H. Supply pre-encoded blocks; sampling does not imply a host encoder. Neither GPU advertises ASTC LDR or ETC2; ASTC conversion is not a missed native feature. |
 | Surface bandwidth | RDNA 2 color/depth metadata and fast clears | Linear color, tiled `SW_4KB_S` mip trees and `SW_64KB_Z` depth exist. [DCC](../std/bifrost/drivers/amd.asm#L1034) and [HTILE](../std/gpu/amd/gfx.asm#L1867) disabled. Missing metadata allocation, metadata clears, transition/decompression rules and compatible export. BC texture compression is separate. |
@@ -340,6 +340,25 @@ Sapphire checks register and stack contracts, not runtime sampler words. `tests/
 | 610M | 4 | 1087 | 1089 | 1089 | 1087 | 1089 | 2488 | 2491 |
 
 The 610M slowdown follows **which mip is fetched**: bias -2 and zero bias clamped to level zero both cost 1.93-1.94x at one instance and 2.29x at four versus repeat at mip 2. Level zero spans 1 MiB instead of 64 KiB; no cache counters were collected. Other 610M variants stayed within 0.5% by median paired ratio. All 6700 XT variants stayed within 1.1% by that measure, but the one-instance series was slower than the four-instance series. Compare only against the matched baseline within each series, not across loads or devices.
+
+## Texture gather and explicit LOD zero on GFX10.3
+
+Classic `amd_rdna2` lowers `gather2d`, `gather2d_lz` and `sample2d_lz` to one MIMG instruction each after the same descriptor loads and coordinate moves as `sample2d`. A single dmask bit selects the gather channel. No descriptor changes. The V2 bindless path rejects these classic table operations before allocation; it does not support overlapping texture tuples.
+
+`tests/test_gpu_shader_ir_v2.sh` checks slot 15, all channels, operand rejection, register bounds and instruction words. Review found a missed PARAM export when a vertex tuple crossed a varying boundary. Contracts check register use, not the dynamic export count; the offline test now checks PARAM1 for v10..v13. Defogger can inspect MIMG dmask, VM waits and PARAM exports. A VAPOR differential oracle can vary UVs and compare each gather against four point samples; the live benchmark checks exact channel and corner order with texel parity, border reads, aliased coordinates and both mip levels on both devices.
+
+`bash tests/bench_bifrost_amd_sampler.sh --gather --run --memory mapped-gpu --power low --instances 4 --warmup 10 --iterations 32 --rounds 14` (also high, one instance, and a repeat at four instances). 14 variants in balanced order, 37,632 timed frames. Median microseconds per 1024x1024 frame, including recording, clear, validation, draw, submission and fence wait. Speedup is the median paired ratio, not the ratio of medians. The baseline uses four LOD-zero point samples at half-texel offsets and assembles the red components in gather order.
+
+| GPU | Instances | Four points | Gather LZ | Speedup | Faster rounds |
+|---|---:|---:|---:|---:|---:|
+| RX 6700 XT | 1 | 1383.9 | 1366.6 | 1.03x | 10/14 |
+| RX 6700 XT | 4 | 1355.5 | 1236.3 | 1.11x | 14/14 |
+| RX 6700 XT | 4 repeat | 1244.1 | 1100.3 | 1.14x | 13/14 |
+| Radeon 610M | 1 | 1249.4 | 719.9 | 1.74x | 14/14 |
+| Radeon 610M | 4 | 4603.4 | 2488.3 | 1.85x | 14/14 |
+| Radeon 610M | 4 repeat | 4605.2 | 2486.8 | 1.85x | 14/14 |
+
+The discrete GPU's single-instance results were noisy. On the 610M, four-instance batch p95 was 2505 versus 4618 us in the first series. Explicit `sample2d_lz` stayed within 0.5% of implicit sampling clamped to mip zero by paired median in all six series. These are whole-frame comparisons, not isolated sampler throughput.
 
 ## Reproducing the evidence
 

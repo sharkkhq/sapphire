@@ -22,6 +22,7 @@ parser = argparse.ArgumentParser(
     allow_abbrev=False,
     description='Build matched AMD live sampling variants offline; only --run executes GPU work.',
 )
+parser.add_argument('--gather', action='store_true', help='compare gather, four point samples and explicit LOD zero')
 parser.add_argument('--run', action='store_true', help='time record + clear + draw + submit + fence wait')
 parser.add_argument('--memory', choices=('readback', 'mapped-gpu'), default='readback')
 parser.add_argument('--power', choices=('low', 'high'), default='high')
@@ -127,6 +128,55 @@ CASES = {
     ),
 }
 
+sample = '(v0, v1, v2, v3) = sample2d(tex0, v4, v5)'
+shaders = {}
+if args.gather:
+    # XOR the low bits of every channel with x/y parity so permutations cannot pass.
+    # At mip 0 all probes are at even integer texel boundaries. At mip 2
+    # they are at the centers of even texels. Gather order is BL, BR, TR, TL.
+    def probes(level, channel=None):
+        pixels = [mip_px(level, q, q + 32) for q in (64, 64, 64, 192)]
+        if channel is None:
+            return pixels
+        parity = (1, 0, 2, 3) if level == 0 else (2, 3, 1, 0)
+        return [tuple(pixel[channel] ^ p for p in parity) for pixel in pixels]
+
+    point = 'bt.FILTER_NEAREST_MIPMAP_NEAREST'
+    CASES = {'default': (point, 'bt.WRAP_REPEAT', probes(2)),
+             'sample_lz': (point, 'bt.WRAP_REPEAT', probes(0)),
+             'sample_clamp': (point, 'bt.WRAP_LOD_RANGE', probes(0))}
+    shaders['sample_lz'] = sample.replace('sample2d', 'sample2d_lz')
+    for level, op in ((0, 'gather2d_lz'), (2, 'gather2d')):
+        for component, channel in enumerate('rgba'):
+            name = f'{op}_{channel}'
+            CASES[name] = (point, 'bt.WRAP_REPEAT', probes(level, component))
+            shaders[name] = f'(v0, v1, v2, v3) = {op}(tex0, v4, v5, {component})'
+    CASES['border'] = (point, 'bt.WRAP_BORDER | (bt.BORDER_OPAQUE_WHITE << bt.WRAP_BORDER_SHIFT)',
+                       [probes(0, 0)[0]] + [(255,) * 4] * 3)
+    shaders['border'] = shaders['gather2d_lz_r']
+    # Consume the fourth gathered component before overwriting both coordinates.
+    CASES['mixed'] = (point, 'bt.WRAP_REPEAT', [(35, 80, 34, 81)] * 4)
+    shaders['mixed'] = '''(v8, v9, v10, v11) = gather2d_lz(tex0, v4, v5, 0)
+	v0 = v11
+	(v4, v5, v6, v7) = gather2d(tex0, v4, v5, 0)
+	v1 = v7
+	v2 = v10
+	v3 = v6'''
+    CASES['four_points'] = CASES['gather2d_lz_r']
+    # +/- half a base-level texel (1/1024) lands on the four texel centers.
+    shaders['four_points'] = '''v6 = 981467136
+	v7 = fsub(v4, v6)
+	v8 = fadd(v4, v6)
+	v9 = fsub(v5, v6)
+	v10 = fadd(v5, v6)
+	(v0, v1, v2, v3) = sample2d_lz(tex0, v7, v10)
+	(v12, v13, v14, v15) = sample2d_lz(tex0, v8, v10)
+	(v16, v17, v18, v19) = sample2d_lz(tex0, v8, v9)
+	(v20, v21, v22, v23) = sample2d_lz(tex0, v7, v9)
+	v1 = v12
+	v2 = v16
+	v3 = v20'''
+
 RT_MEM_EXPR = 'bt.Mem.GPU | bt.Mem.UPLOAD' if args.memory == 'mapped-gpu' else 'bt.Mem.GPU | bt.Mem.READBACK'
 POWER_EXPR = 'bt.Power.' + args.power.upper()
 
@@ -219,6 +269,7 @@ _fill_mip:
 				movi @t1:32, 192 << 8
 			end
 			t0:32 |= t1:32
+			TEXEL_PARITY
 			mem32[dst] = t0:32
 			dst += 4
 			x += 1
@@ -699,6 +750,17 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_sampler.') as directo
         asm = binary.with_suffix('.asm')
         text = (
             ASM_TEMPLATE
+            .replace(sample, shaders.get(name, sample))
+            .replace('TEXEL_PARITY', '''t1:32 = y:32
+			t1:32 &= 1
+			t1:32 <<= 1
+			a0:32 = x:32
+			a0:32 &= 1
+			t1:32 |= a0:32
+			movi @a0:32, 0x01010101
+			t1:32 *= a0:32
+			t1:32 |= 0x00200000
+			t0:32 ^= t1:32''' if args.gather else '')
             .replace('QUAD_ASM', QUAD_ASM)
             .replace('RT_W', str(RT_W))
             .replace('RT_H', str(RT_H))
@@ -761,14 +823,24 @@ with tempfile.TemporaryDirectory(prefix='bench_bifrost_amd_sampler.') as directo
         f'PM4 validation, wall us/frame (record through wait); '
         f'{args.instances} instance(s), {args.warmup} warmup + {args.iterations} timed per round'
     )
-    baseline = samples['default']
     for name, values in samples.items():
+        reference = 'default'
+        if args.gather:
+            if name == 'gather2d_lz_r':
+                reference = 'four_points'
+            elif name.startswith('gather2d_lz_') or name in ('border', 'four_points'):
+                reference = 'gather2d_lz_r'
+            elif name in ('sample_lz', 'sample_clamp'):
+                reference = 'sample_clamp'
+            elif name == 'mixed':
+                reference = 'gather2d_r'
+        baseline = samples[reference]
         median = statistics.median(values)
         p95 = sorted(values)[math.ceil(len(values) * 0.95) - 1]
         ratio = statistics.median(v / b for v, b in zip(values, baseline))
         print(
             f'{name}: median={median:.3f} batch-p95={p95:.3f} us/frame '
-            f'({ratio:.3f}x default, median paired ratio) rounds:',
+            f'({ratio:.3f}x {reference}, median paired ratio) rounds:',
             *(f'{v:.3f}' for v in values),
         )
 PY
