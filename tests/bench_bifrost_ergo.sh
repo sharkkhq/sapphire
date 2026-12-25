@@ -86,7 +86,7 @@ import "std/bifrost/ui2d.asm" as ui2d
 import "std/bifrost/ergo_anim.asm" as anim
 import "std/bifrost/ergo_assets.asm" as ast
 
-export const NUM_BENCHES: usize = 17
+export const NUM_BENCHES: usize = 19
 export const NUM_SAMPLES: usize = 32
 const WARMUP_ITERS: usize = 5
 
@@ -122,7 +122,7 @@ end
 const assert(sizeof(BenchEntry) == 56)
 
 export struct ErgoBenchReport
-	entries:             [17]BenchEntry
+	entries:             [NUM_BENCHES]BenchEntry
 	error_checks_passed: u64
 	error_checks_total:  u64
 	sim_invariants_ok:   u64
@@ -1183,6 +1183,50 @@ function bench_geometry_suite(dev: *bt.Device, samples_base: *u64, out: *ErgoBen
 	return 0
 end
 
+// Host packing only: no device allocation or sampling in this timed loop.
+function bench_samplers(scratch: u64, samples: *u64, out: *ErgoBenchReport): i32
+	local device: bt.Device = { kind = bt.BACKEND_AMD, flags = bt.CAP_SAMPLER_STATE, ..0 }
+	local tex: bt.Texture = { width = 256, height = 256, mip_levels = 9, format = bt.FMT_RGBA8, gpu_va = 0x100000, ..0 }
+	local bindings = scratch as *bt.TexBinding
+	local table: bt.Buffer = { cpu_va = scratch + 4096, size = 256 * 48, ..0 }
+	local words = table.cpu_va as *u32
+	for mode in 0 ..< 2 do
+		local idx: usize = 17 + (mode as usize)
+		local state: three.Texture2D = { tex = &tex, min_filter = three.LINEAR_MIPMAP_LINEAR_FILTER, mag_filter = three.LINEAR_FILTER, generate_mipmaps = 1, anisotropy = 4, ..0 }
+		if mode ~= 0 then
+			state.wrap = bt.WRAP_BORDER | ((bt.WRAP_MIRROR + 1) << bt.WRAP_V_SHIFT) | (bt.BORDER_OPAQUE_WHITE << bt.WRAP_BORDER_SHIFT)
+			state.wrap = state.wrap | bt.WRAP_LOD_RANGE | (128 << bt.WRAP_MIN_LOD_SHIFT) | (1536 << bt.WRAP_MAX_LOD_SHIFT)
+			state.min_filter = state.min_filter | (0x3F80 << bt.FILTER_LOD_BIAS_SHIFT)
+		end
+		local times = &samples[idx * NUM_SAMPLES]
+		local total: u64 = 0
+		local checksum: u64 = 0
+		for iter in 0 ..< (WARMUP_ITERS + NUM_SAMPLES) do
+			local start = ostime.clock_monotonic_ns()
+			for _ in 0 ..< 64 do
+				for i in 0 ..< 256 do three.texture2d_to_binding(&state, &bindings[i]) end
+				if bf.write_tex_table(&device, &table, bindings, 256) ~= bt.OK then return 430 end
+			end
+			local elapsed = ostime.clock_monotonic_ns() - start
+			if iter >= WARMUP_ITERS then
+				times[iter - WARMUP_ITERS] = elapsed
+				total = total + elapsed
+			end
+			for i in 0 ..< 256 do
+				local offset = i * 12 + 8
+				if mode == 0 then
+					if words[offset + 1] ~= 0x08800000 or words[offset + 2] ~= 0x08F00000 then return 431 end
+				else
+					if words[offset + 1] ~= 0x08600080 or words[offset + 2] ~= 0x08F03F80 then return 432 end
+				end
+				checksum = hash_mix(checksum, (words[offset] ^ words[offset + 3]) as u64)
+			end
+		end
+		record_entry(out, idx, times, total, 64 * 256, 256, checksum)
+	end
+	return 0
+end
+
 // ============================================================================
 // Entry Point
 // ============================================================================
@@ -1193,7 +1237,7 @@ export function run_ergo_bench(arena: *u8, out: *ErgoBenchReport): i32
 	// Arena layout (32 MiB BSS):
 	//   [0x0000000 .. 0x0000100)  256 B   SIM DriverOps
 	//   [0x0000100 .. 0x1000000)  ~16 MiB SIM DeviceDesc.mem (virtual VRAM)
-	//   [0x1000000 .. 0x1010000)   64 KiB Per-sample timing arrays (17 * 32 * 8B = 4,352 B)
+	//   [0x1000000 .. 0x1010000)   64 KiB Per-sample timing arrays (19 * 32 * 8B = 4,864 B)
 	//   [0x1010000 .. 0x2000000)  ~16 MiB Caller scratch for UI2D / Particles / Anim
 	local base = arena as u64
 	local ops_p = base as *bt.DriverOps
@@ -1230,6 +1274,9 @@ export function run_ergo_bench(arena: *u8, out: *ErgoBenchReport): i32
 	if rc ~= 0 then out.err_code = rc; bf.close(&dev); return rc end
 
 	rc = bench_geometry_suite(&dev, samples_base, out)
+	if rc ~= 0 then out.err_code = rc; bf.close(&dev); return rc end
+
+	rc = bench_samplers(scratch, samples_base, out)
 	if rc ~= 0 then out.err_code = rc; bf.close(&dev); return rc end
 
 	// Final error/leak/invariant check (#17)
@@ -1540,6 +1587,8 @@ SPECS = [
     (14, "geometry",  "geo_procedural_suite",   "vertex",   "indices"),
     (15, "geometry",  "geo_static_batch_merge", "vertex",   "indices"),
     (16, "geometry",  "geo_dyn_stream_ring",    "alloc",    "ring_slots"),
+    (17, "sampler",   "amd_pack_default",       "binding",  "slots"),
+    (18, "sampler",   "amd_pack_extended",      "binding",  "slots"),
 ]
 
 kv = {}
