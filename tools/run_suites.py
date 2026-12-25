@@ -111,6 +111,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-isa-a64-fpsimd", "bash tests/test_isa_a64_fpsimd.sh", 2.6),
         Suite("test-abi", "bash tests/test_abi.sh", 2.4),
         Suite("test-abi-registry", "python3 tests/test_abi_registry.py", 1.0),
+        Suite("test-contract-targets", "bash tests/test_contract_targets.sh", 1.0),
         Suite("test-i386-contracts", "bash tests/test_i386_contracts.sh", 0.3),
         Suite("test-i386-elf", "bash tests/test_elf32_obj.sh && bash tests/test_i386_reloc.sh", 0.7),
         Suite("test-i386-coff", "bash tests/test_coff32_obj.sh && bash tests/test_stdcall_i386.sh", 1.0),

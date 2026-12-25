@@ -188,8 +188,7 @@ jobs:
             .\sapphire.exe check -t win64_a64 --contracts --failures-only src\sapphire.asm
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } else {
-            # Check each side of the x64 calling-convention boundary under its own profile.
-            .\sapphire.exe check -t sysv_x64 --contracts --failures-only src\sapphire.asm
+            .\sapphire.exe check -t sysv_x64 -D SAP_WINDOWS_X64 --contracts --failures-only src\sapphire.asm
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             foreach ($module in 'win32_fs','win32_proc') {
               .\sapphire.exe check -t win64_x64 --check-unemitted --contracts --failures-only "std/os/$module.asm"
