@@ -410,6 +410,41 @@ contract getpid
 	stack_max 0
 	stack_net 0
 end
+contract fork_worker
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract wait_worker
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 128
+	stack_net 0
+end
+contract pipe_open
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract fd_close
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+contract fd_read
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
 contract spawn_wait
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -3345,6 +3380,164 @@ getpid:
 			svc 0
 		elseif_arch x86
 			mov eax, lsys.SYS_GETPID
+			syscall
+		end
+		ret
+	end
+
+// fork_worker() -> ret0=pid (0=child, >0=parent, <0=error)
+align 4
+fork_worker:
+	do
+		if_abi darwin_a64
+			mov x16, dsys.SYS_FORK
+			svc 0x80
+			b.cc .fw_ok
+			mov x0, -1
+			ret
+			.fw_ok:
+			cbz x1, .fw_done
+			mov x0, 0
+			.fw_done:
+		elseif_arch aarch64
+			mov x0, lsys.SIGCHLD
+			mov x1, 0
+			mov x2, 0
+			mov x3, 0
+			mov x4, 0
+			mov x8, lsys.SYS_CLONE
+			svc 0
+		elseif_arch x86
+			mov edi, lsys.SIGCHLD
+			xor esi, esi
+			xor edx, edx
+			xor r10d, r10d
+			xor r8d, r8d
+			mov eax, lsys.SYS_CLONE
+			syscall
+		end
+		ret
+	end
+
+// wait_worker(arg0=pid) -> ret0=exit_code (or -1 on error)
+align 4
+wait_worker:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_pid @ abi.s0
+		frame save abi.lr, abi.s0, locals(wstat: i32), align 16
+			s_pid = a0
+			t0 = 0
+			mem32[stack + frame.wstat] = t0:32
+			.ww_wait:
+			a0 = s_pid
+			addr_stack @a1, frame.wstat
+			if_abi darwin_a64
+				mov x2, 0
+				mov x3, 0
+				mov x16, dsys.SYS_WAIT4
+				svc 0x80
+				b.cc .ww_ok
+				neg x0, x0
+				.ww_ok:
+			elseif_arch aarch64
+				mov x2, 0
+				mov x3, 0
+				mov x8, lsys.SYS_WAIT4
+				svc 0
+			elseif_arch x86
+				xor edx, edx
+				xor r10d, r10d
+				mov eax, lsys.SYS_WAIT4
+				syscall
+			end
+			if r0 <s 0 then
+				t0 = -4
+				if r0 == t0 then
+					goto .ww_wait
+				end
+				r0 = -1
+				goto .ww_ret
+			end
+			t0:32 = mem32[stack + frame.wstat]
+			t1:32 = t0:32
+			t1:32 &= 0x7f
+			if t1:32 == 0 then
+				r0:32 = t0:32
+				r0:32 >>= 8
+				r0:32 &= 0xff
+			else
+				r0:32 = t1:32
+				r0:32 += 128
+			end
+			.ww_ret:
+		end
+		ret
+	end
+
+// pipe_open(arg0=fds_i32_ptr) -> ret0=0 on success, -1 on error
+align 4
+pipe_open:
+	do
+		let fds @ abi.arg0
+		if_abi darwin_a64
+			mov x9, @fds
+			mov x16, dsys.SYS_PIPE
+			svc 0x80
+			b.cc .po_ok
+			mov x0, -1
+			ret
+			.po_ok:
+			str w0, [x9]
+			str w1, [x9, 4]
+			mov x0, 0
+		elseif_arch aarch64
+			mov x1, 0
+			mov x8, lsys.SYS_PIPE2
+			svc 0
+		elseif_arch x86
+			xor esi, esi
+			mov eax, lsys.SYS_PIPE2
+			syscall
+		end
+		ret
+	end
+
+// fd_close(arg0=fd) -> ret0=0 or -errno
+align 4
+fd_close:
+	do
+		if_abi darwin_a64
+			mov x16, dsys.SYS_CLOSE
+			svc 0x80
+			b.cc .fc_ok
+			neg x0, x0
+			.fc_ok:
+		elseif_arch aarch64
+			mov x8, lsys.SYS_CLOSE
+			svc 0
+		elseif_arch x86
+			mov eax, lsys.SYS_CLOSE
+			syscall
+		end
+		ret
+	end
+
+// fd_read(arg0=fd, arg1=buf, arg2=len) -> ret0=bytes_read or -errno
+align 4
+fd_read:
+	do
+		if_abi darwin_a64
+			mov x16, dsys.SYS_READ
+			svc 0x80
+			b.cc .fr_ok
+			neg x0, x0
+			.fr_ok:
+		elseif_arch aarch64
+			mov x8, lsys.SYS_READ
+			svc 0
+		elseif_arch x86
+			mov eax, lsys.SYS_READ
 			syscall
 		end
 		ret

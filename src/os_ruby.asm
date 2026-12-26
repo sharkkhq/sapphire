@@ -470,6 +470,39 @@ ST_PROJ_DEFAULT = st.ST_PROJ_DEFAULT
 ST_TOOLS_HYDRO = st.ST_TOOLS_HYDRO
 ST_TOOLS_UNOWN = st.ST_TOOLS_UNOWN
 ST_PROJ_MANIFEST = st.ST_PROJ_MANIFEST
+ST_CACHE_DIR = st.ST_CACHE_DIR
+ST_CACHE_FLAGS = st.ST_CACHE_FLAGS
+ST_JOBS = st.ST_JOBS
+ST_OPT_FACTS = st.ST_OPT_FACTS
+ST_OPT_SKIPPED = st.ST_OPT_SKIPPED
+ST_CACHE_STATUS = st.ST_CACHE_STATUS
+ST_CACHE_REBUILT_FNS = st.ST_CACHE_REBUILT_FNS
+ST_CACHE_REUSED_FNS = st.ST_CACHE_REUSED_FNS
+ST_CACHE_REPROVED = st.ST_CACHE_REPROVED
+ST_CACHE_PROOF_HITS = st.ST_CACHE_PROOF_HITS
+ST_CACHE_MISS_REASON = st.ST_CACHE_MISS_REASON
+CACHEF_DISABLED = st.CACHEF_DISABLED
+CACHEF_FORCE_ALL_PASSES = st.CACHEF_FORCE_ALL_PASSES
+CACHEF_EXPLAIN = st.CACHEF_EXPLAIN
+CACHEF_SCHED_REVERSE = st.CACHEF_SCHED_REVERSE
+OPTF_HAS_SUGAR = st.OPTF_HAS_SUGAR
+OPTF_HAS_CALLS = st.OPTF_HAS_CALLS
+OPTF_HAS_BRANCHES = st.OPTF_HAS_BRANCHES
+OPTF_HAS_HIGH_REGS = st.OPTF_HAS_HIGH_REGS
+OPTF_HAS_LOOPS = st.OPTF_HAS_LOOPS
+OPTSKIP_INLINE = st.OPTSKIP_INLINE
+OPTSKIP_PEEPHOLE = st.OPTSKIP_PEEPHOLE
+OPTSKIP_BRANCH_INV = st.OPTSKIP_BRANCH_INV
+OPTSKIP_JUMP_THREAD = st.OPTSKIP_JUMP_THREAD
+OPTSKIP_LOWREG = st.OPTSKIP_LOWREG
+OPTSKIP_CFG = st.OPTSKIP_CFG
+CSTAT_NONE = st.CSTAT_NONE
+CSTAT_HIT = st.CSTAT_HIT
+CSTAT_MISS_ABSENT = st.CSTAT_MISS_ABSENT
+CSTAT_MISS_TARGET = st.CSTAT_MISS_TARGET
+CSTAT_MISS_CORRUPT = st.CSTAT_MISS_CORRUPT
+CSTAT_DISABLED = st.CSTAT_DISABLED
+CSTAT_PARTIAL_RELOC = st.CSTAT_PARTIAL_RELOC
 ST_SIZE = st.ST_SIZE
 MAM_FILE = st.MAM_FILE
 MAM_LINE = st.MAM_LINE
@@ -1762,6 +1795,67 @@ contract _resolve_cap_path
 end
 contract mkdir_one
 	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract mkdir_p
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract rename_file
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract unlink_file
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract getpid
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract fork_worker
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract wait_worker
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract pipe_open
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract fd_close
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract fd_read
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
@@ -3469,6 +3563,78 @@ out_shex:
 align 4
 // mkdir_one(arg0=path) -> ret0=-1 (unsupported in Ruby EXE1 sandbox)
 mkdir_one:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+mkdir_p:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+rename_file:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+unlink_file:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+getpid:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+
+align 4
+fork_worker:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+wait_worker:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+pipe_open:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+fd_close:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
+		ret
+	end
+
+align 4
+fd_read:
 	do
 		let r0 @ abi.ret0
 		r0 = -1

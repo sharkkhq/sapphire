@@ -560,8 +560,19 @@ struct State
 	tools_hydro:     u64
 	tools_unown:     u64
 	proj_manifest:   u64
+	cache_dir:       u64
+	cache_flags:     u64
+	jobs:            u64
+	opt_facts:       u64
+	opt_skipped:     u64
+	cache_status:    u64
+	cache_rebuilt_fns: u64
+	cache_reused_fns:  u64
+	cache_reproved:    u64
+	cache_proof_hits:  u64
+	cache_miss_reason: u64
 end
-assert State.SIZE == 1848
+assert State.SIZE == 1936
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -805,7 +816,49 @@ ST_PROJ_DEFAULT    = State.proj_default
 ST_TOOLS_HYDRO     = State.tools_hydro
 ST_TOOLS_UNOWN     = State.tools_unown
 ST_PROJ_MANIFEST   = State.proj_manifest
+ST_CACHE_DIR       = State.cache_dir
+ST_CACHE_FLAGS     = State.cache_flags
+ST_JOBS            = State.jobs
+ST_OPT_FACTS       = State.opt_facts
+ST_OPT_SKIPPED     = State.opt_skipped
+ST_CACHE_STATUS    = State.cache_status
+ST_CACHE_REBUILT_FNS = State.cache_rebuilt_fns
+ST_CACHE_REUSED_FNS  = State.cache_reused_fns
+ST_CACHE_REPROVED    = State.cache_reproved
+ST_CACHE_PROOF_HITS  = State.cache_proof_hits
+ST_CACHE_MISS_REASON = State.cache_miss_reason
 ST_SIZE            = State.SIZE
+
+// Cache flags (ST_CACHE_FLAGS)
+CACHEF_DISABLED         = 1
+CACHEF_FORCE_ALL_PASSES = 2
+CACHEF_EXPLAIN          = 4
+CACHEF_SCHED_REVERSE    = 8
+
+// Optimizer stream facts (ST_OPT_FACTS)
+OPTF_HAS_SUGAR     = 1
+OPTF_HAS_CALLS     = 2
+OPTF_HAS_BRANCHES  = 4
+OPTF_HAS_HIGH_REGS = 8
+OPTF_HAS_LOOPS     = 16
+
+// Optimizer skipped passes (ST_OPT_SKIPPED)
+OPTSKIP_INLINE      = 1
+OPTSKIP_PEEPHOLE    = 2
+OPTSKIP_BRANCH_INV  = 4
+OPTSKIP_JUMP_THREAD = 8
+OPTSKIP_LOWREG      = 16
+OPTSKIP_CFG         = 32
+
+// Cache status codes (ST_CACHE_STATUS)
+CSTAT_NONE          = 0
+CSTAT_HIT           = 1
+CSTAT_MISS_ABSENT   = 2
+CSTAT_MISS_INPUT    = 3
+CSTAT_MISS_TARGET   = 4
+CSTAT_MISS_CORRUPT  = 5
+CSTAT_DISABLED      = 6
+CSTAT_PARTIAL_RELOC = 7
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
 MAM_FILE       = 0
