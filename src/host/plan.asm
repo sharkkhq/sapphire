@@ -1,50 +1,70 @@
 // Unified build plan resolver and serializer (CLI `inspect plan` & `serve` `plan`)
 // Pure portable Sapphire assembly (sysv_x64, aapcs64, darwin_a64), 100% contract-verified.
 
-// BuildPlan (152 bytes): resolved build settings and their exact origins
+// BuildPlan (232 bytes): resolved build settings and their exact origins
 struct BuildPlan
-	entry:          u64
-	entry_origin:   u64
-	bin_name:       u64
-	out_path:       u64
-	out_origin:     u64
-	target:         u64
-	target_origin:  u64
-	opt:            u64
-	opt_origin:     u64
-	prune:          u64
-	prune_origin:   u64
-	sidecar:        u64
-	sidecar_origin: u64
-	emit:           u64
-	emit_origin:    u64
-	manifest_path:  u64
-	proj_root:      u64
-	is_hydro:       u64
-	profile:        u64
+	entry:            u64
+	entry_origin:     u64
+	bin_name:         u64
+	out_path:         u64
+	out_origin:       u64
+	target:           u64
+	target_origin:    u64
+	opt:              u64
+	opt_origin:       u64
+	prune:            u64
+	prune_origin:     u64
+	sidecar:          u64
+	sidecar_origin:   u64
+	emit:             u64
+	emit_origin:      u64
+	manifest_path:    u64
+	proj_root:        u64
+	is_hydro:         u64
+	profile:          u64
+	cache_enabled:    u64
+	cache_dir:        u64
+	cache_status:     u64
+	cache_reason:     u64
+	force_all_passes: u64
+	opt_facts:        u64
+	opt_skipped:      u64
+	jobs_requested:   u64
+	worker_mode:      u64
+	sched_reverse:    u64
 end
-assert BuildPlan.SIZE == 152
+assert BuildPlan.SIZE == 232
 
-BP_ENTRY          = BuildPlan.entry
-BP_ENTRY_ORIGIN   = BuildPlan.entry_origin
-BP_BIN_NAME       = BuildPlan.bin_name
-BP_OUT_PATH       = BuildPlan.out_path
-BP_OUT_ORIGIN     = BuildPlan.out_origin
-BP_TARGET         = BuildPlan.target
-BP_TARGET_ORIGIN  = BuildPlan.target_origin
-BP_OPT            = BuildPlan.opt
-BP_OPT_ORIGIN     = BuildPlan.opt_origin
-BP_PRUNE          = BuildPlan.prune
-BP_PRUNE_ORIGIN   = BuildPlan.prune_origin
-BP_SIDECAR        = BuildPlan.sidecar
-BP_SIDECAR_ORIGIN = BuildPlan.sidecar_origin
-BP_EMIT           = BuildPlan.emit
-BP_EMIT_ORIGIN    = BuildPlan.emit_origin
-BP_MANIFEST_PATH  = BuildPlan.manifest_path
-BP_PROJ_ROOT      = BuildPlan.proj_root
-BP_IS_HYDRO       = BuildPlan.is_hydro
-BP_PROFILE        = BuildPlan.profile
-BP_SIZE           = BuildPlan.SIZE
+BP_ENTRY            = BuildPlan.entry
+BP_ENTRY_ORIGIN     = BuildPlan.entry_origin
+BP_BIN_NAME         = BuildPlan.bin_name
+BP_OUT_PATH         = BuildPlan.out_path
+BP_OUT_ORIGIN       = BuildPlan.out_origin
+BP_TARGET           = BuildPlan.target
+BP_TARGET_ORIGIN    = BuildPlan.target_origin
+BP_OPT              = BuildPlan.opt
+BP_OPT_ORIGIN       = BuildPlan.opt_origin
+BP_PRUNE            = BuildPlan.prune
+BP_PRUNE_ORIGIN     = BuildPlan.prune_origin
+BP_SIDECAR          = BuildPlan.sidecar
+BP_SIDECAR_ORIGIN   = BuildPlan.sidecar_origin
+BP_EMIT             = BuildPlan.emit
+BP_EMIT_ORIGIN      = BuildPlan.emit_origin
+BP_MANIFEST_PATH    = BuildPlan.manifest_path
+BP_PROJ_ROOT        = BuildPlan.proj_root
+BP_IS_HYDRO         = BuildPlan.is_hydro
+BP_PROFILE          = BuildPlan.profile
+BP_CACHE_ENABLED    = BuildPlan.cache_enabled
+BP_CACHE_DIR        = BuildPlan.cache_dir
+BP_CACHE_STATUS     = BuildPlan.cache_status
+BP_CACHE_REASON     = BuildPlan.cache_reason
+BP_FORCE_ALL_PASSES = BuildPlan.force_all_passes
+BP_OPT_FACTS        = BuildPlan.opt_facts
+BP_OPT_SKIPPED      = BuildPlan.opt_skipped
+BP_JOBS_REQUESTED   = BuildPlan.jobs_requested
+BP_WORKER_MODE      = BuildPlan.worker_mode
+BP_SCHED_REVERSE    = BuildPlan.sched_reverse
+BP_SIZE             = BuildPlan.SIZE
 
 // ============================================================================
 // Contracts
@@ -119,6 +139,60 @@ contract _write_json_str
 	stack_net 0
 end
 
+contract _cache_status_str
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _cache_default_reason
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _write_facts_json_fd
+	inputs    abi.arg0, abi.arg1
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _write_skipped_fd
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _buf_append_u64
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _buf_append_facts_json
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _buf_append_skipped_json
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
 contract resolve_build_plan
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0
@@ -130,7 +204,7 @@ end
 contract print_plan_human
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 256
 	stack_net 0
 end
 
@@ -185,6 +259,54 @@ _emit_fmt_str:
 			addr.near @r0, _pl_emit_exe
 		else
 			addr.near @r0, _pl_emit_bin
+		end
+		ret
+	end
+
+align 4
+_cache_status_str:
+	do
+		let st @ abi.arg0, r0 @ abi.ret0
+		match st
+			when sapphire.CSTAT_HIT then
+				addr.near @r0, _pl_cs_hit
+			when sapphire.CSTAT_MISS_ABSENT then
+				addr.near @r0, _pl_cs_miss_absent
+			when sapphire.CSTAT_MISS_INPUT then
+				addr.near @r0, _pl_cs_miss_input
+			when sapphire.CSTAT_MISS_TARGET then
+				addr.near @r0, _pl_cs_miss_target
+			when sapphire.CSTAT_MISS_CORRUPT then
+				addr.near @r0, _pl_cs_miss_corrupt
+			when sapphire.CSTAT_DISABLED then
+				addr.near @r0, _pl_cs_disabled
+			when sapphire.CSTAT_PARTIAL_RELOC then
+				addr.near @r0, _pl_cs_partial
+			else
+				addr.near @r0, _pl_cs_none
+		end
+		ret
+	end
+
+align 4
+_cache_default_reason:
+	do
+		let st @ abi.arg0, r0 @ abi.ret0
+		match st
+			when sapphire.CSTAT_DISABLED then
+				addr.near @r0, _pl_cr_disabled
+			when sapphire.CSTAT_HIT then
+				addr.near @r0, _pl_cr_hit
+			when sapphire.CSTAT_PARTIAL_RELOC then
+				addr.near @r0, _pl_cr_partial
+			when sapphire.CSTAT_MISS_CORRUPT then
+				addr.near @r0, _pl_cr_corrupt
+			when sapphire.CSTAT_MISS_TARGET then
+				addr.near @r0, _pl_cr_target
+			when sapphire.CSTAT_MISS_INPUT then
+				addr.near @r0, _pl_cr_input
+			else
+				addr.near @r0, _pl_cr_cold
 		end
 		ret
 	end
@@ -766,6 +888,82 @@ resolve_build_plan:
 				t0 = 0
 			end
 			mem64[pl + BP_PROFILE] = t0
+
+			// 8. Cache, pass-skipping, and worker explainability
+			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			t1 = t0
+			t1 &= sapphire.CACHEF_DISABLED
+			if t1 == 0 then
+				t1 = 1
+			else
+				t1 = 0
+			end
+			mem64[pl + BP_CACHE_ENABLED] = t1
+
+			t1 = t0
+			t1 &= sapphire.CACHEF_FORCE_ALL_PASSES
+			if t1 ~= 0 then
+				t1 = 1
+			end
+			mem64[pl + BP_FORCE_ALL_PASSES] = t1
+
+			t1 = t0
+			t1 &= sapphire.CACHEF_SCHED_REVERSE
+			if t1 ~= 0 then
+				t1 = 1
+			end
+			mem64[pl + BP_SCHED_REVERSE] = t1
+
+			t0 = mem64[state + sapphire.ST_CACHE_DIR]
+			if t0 ~= 0 then
+				mem64[pl + BP_CACHE_DIR] = t0
+			else
+				a0 = mem64[pl + BP_PROJ_ROOT]
+				if a0 ~= 0 then
+					addr.near @a1, _pl_def_cache_dir
+					invoke sys.path_join
+					mem64[pl + BP_CACHE_DIR] = r0
+				else
+					addr.near @t0, _pl_def_cache_dir
+					mem64[pl + BP_CACHE_DIR] = t0
+				end
+			end
+
+			t0 = mem64[pl + BP_CACHE_ENABLED]
+			if t0 == 0 then
+				tmp = sapphire.CSTAT_DISABLED
+			else
+				tmp = mem64[state + sapphire.ST_CACHE_STATUS]
+			end
+			a0 = tmp
+			invoke _cache_status_str
+			mem64[pl + BP_CACHE_STATUS] = r0
+
+			t0 = mem64[state + sapphire.ST_CACHE_MISS_REASON]
+			if t0 ~= 0 then
+				mem64[pl + BP_CACHE_REASON] = t0
+			else
+				a0 = tmp
+				invoke _cache_default_reason
+				mem64[pl + BP_CACHE_REASON] = r0
+			end
+
+			t0 = mem64[state + sapphire.ST_OPT_FACTS]
+			mem64[pl + BP_OPT_FACTS] = t0
+			t0 = mem64[state + sapphire.ST_OPT_SKIPPED]
+			mem64[pl + BP_OPT_SKIPPED] = t0
+
+			t0 = mem64[state + sapphire.ST_JOBS]
+			mem64[pl + BP_JOBS_REQUESTED] = t0
+			if t0 == 0 then
+				addr.near @t1, _pl_wm_auto
+			elseif t0 == 1 then
+				addr.near @t1, _pl_wm_serial
+			else
+				addr.near @t1, _pl_wm_parallel
+			end
+			mem64[pl + BP_WORKER_MODE] = t1
+
 			r0 = 0
 			.rpl_ret:
 		end
@@ -842,10 +1040,203 @@ _write_json_str:
 	end
 
 align 4
+// _write_facts_json_fd(arg0=fd, arg1=facts_mask)
+_write_facts_json_fd:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		let fd @ abi.s0, mask @ abi.s1, emitted @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			fd = a0
+			mask = a1
+			emitted = 0
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_SUGAR
+			if t0 ~= 0 then
+				a0 = fd
+				addr.near @a1, _pl_jf_sugar
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_CALLS
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				addr.near @a1, _pl_jf_calls
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_BRANCHES
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				addr.near @a1, _pl_jf_branches
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_HIGH_REGS
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				addr.near @a1, _pl_jf_high_regs
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_LOOPS
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				addr.near @a1, _pl_jf_loops
+				invoke sys.write_cstr
+			end
+		end
+		ret
+	end
+
+align 4
+// _write_skipped_fd(arg0=fd, arg1=skipped_mask, arg2=quoted: 1=JSON, 0=human)
+_write_skipped_fd:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
+		let fd @ abi.s0, mask @ abi.s1, quoted @ abi.s2, emitted @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			fd = a0
+			mask = a1
+			quoted = a2
+			emitted = 0
+			if mask == 0 then
+				if quoted == 0 then
+					a0 = fd
+					addr.near @a1, _pl_opt_none
+					invoke sys.write_cstr
+				end
+				goto .wsf_ret
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_CFG
+			if t0 ~= 0 then
+				a0 = fd
+				if quoted ~= 0 then
+					addr.near @a1, _pl_js_cfg
+				else
+					addr.near @a1, _pl_hs_cfg
+				end
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_INLINE
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				if quoted ~= 0 then
+					addr.near @a1, _pl_js_inline
+				else
+					addr.near @a1, _pl_hs_inline
+				end
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_PEEPHOLE
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				if quoted ~= 0 then
+					addr.near @a1, _pl_js_peephole
+				else
+					addr.near @a1, _pl_hs_peephole
+				end
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_BRANCH_INV
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				if quoted ~= 0 then
+					addr.near @a1, _pl_js_branch_inv
+				else
+					addr.near @a1, _pl_hs_branch_inv
+				end
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_JUMP_THREAD
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				if quoted ~= 0 then
+					addr.near @a1, _pl_js_jump_thread
+				else
+					addr.near @a1, _pl_hs_jump_thread
+				end
+				invoke sys.write_cstr
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_LOWREG
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = fd
+					addr.near @a1, _pl_comma
+					invoke sys.write_cstr
+				end
+				a0 = fd
+				if quoted ~= 0 then
+					addr.near @a1, _pl_js_lowreg
+				else
+					addr.near @a1, _pl_hs_lowreg
+				end
+				invoke sys.write_cstr
+			end
+			.wsf_ret:
+		end
+		ret
+	end
+
+align 4
 // print_plan_human(arg0=fd, arg1=BuildPlan*)
 print_plan_human:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
 		let fd @ abi.s0, pl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			fd = a0
@@ -1010,6 +1401,86 @@ print_plan_human:
 			a0 = fd
 			addr.near @a1, _pl_h_close
 			invoke sys.write_cstr
+
+			// cache:         enabled (<dir>) [status: <status>, reason: <reason>] (or disabled)
+			a0 = fd
+			addr.near @a1, _pl_h_cache
+			invoke sys.write_cstr
+			t0 = mem64[pl + BP_CACHE_ENABLED]
+			if t0 ~= 0 then
+				a0 = fd
+				addr.near @a1, _pl_h_enabled_lp
+				invoke sys.write_cstr
+				a0 = fd
+				a1 = mem64[pl + BP_CACHE_DIR]
+				invoke sys.write_cstr
+				a0 = fd
+				addr.near @a1, _pl_h_rp_stat
+				invoke sys.write_cstr
+			else
+				a0 = fd
+				addr.near @a1, _pl_h_disabled_stat
+				invoke sys.write_cstr
+			end
+			a0 = fd
+			a1 = mem64[pl + BP_CACHE_STATUS]
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_h_reason
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_CACHE_REASON]
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_h_rbrack_nl
+			invoke sys.write_cstr
+
+			// passes:        <normal|force-all> (skipped: <list|none>)
+			a0 = fd
+			addr.near @a1, _pl_h_passes
+			invoke sys.write_cstr
+			t0 = mem64[pl + BP_FORCE_ALL_PASSES]
+			if t0 ~= 0 then
+				addr.near @a1, _pl_h_force_all
+			else
+				addr.near @a1, _pl_h_normal
+			end
+			a0 = fd
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_h_skipped
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OPT_SKIPPED]
+			a2 = 0
+			invoke _write_skipped_fd
+			a0 = fd
+			addr.near @a1, _pl_h_close
+			invoke sys.write_cstr
+
+			// workers:       <N|auto> (<serial|auto|parallel>)
+			a0 = fd
+			addr.near @a1, _pl_h_workers
+			invoke sys.write_cstr
+			t0 = mem64[pl + BP_JOBS_REQUESTED]
+			if t0 == 0 then
+				a0 = fd
+				addr.near @a1, _pl_wm_auto
+				invoke sys.write_cstr
+			else
+				a0 = fd
+				a1 = t0
+				invoke sys.write_dec
+			end
+			a0 = fd
+			addr.near @a1, _pl_h_sp_lp
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_WORKER_MODE]
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_h_close
+			invoke sys.write_cstr
 		end
 		ret
 	end
@@ -1018,7 +1489,7 @@ align 4
 // print_plan_json(arg0=fd, arg1=BuildPlan*)
 print_plan_json:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
 		let fd @ abi.s0, pl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			fd = a0
@@ -1174,8 +1645,90 @@ print_plan_json:
 			a1 = mem64[pl + BP_OUT_ORIGIN]
 			invoke _write_json_str
 
+			// ,"cache":{"enabled":...,"dir":...,"status":...,"reason":...}
 			a0 = fd
-			addr.near @a1, _pl_j_end
+			addr.near @a1, _pl_j_k_cache
+			invoke sys.write_cstr
+			t0 = mem64[pl + BP_CACHE_ENABLED]
+			if t0 ~= 0 then
+				addr.near @a1, _pl_true
+			else
+				addr.near @a1, _pl_false
+			end
+			a0 = fd
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_j_k_cdir
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_CACHE_DIR]
+			invoke _write_json_str
+			a0 = fd
+			addr.near @a1, _pl_j_k_cstat
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_CACHE_STATUS]
+			invoke _write_json_str
+			a0 = fd
+			addr.near @a1, _pl_j_k_crsn
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_CACHE_REASON]
+			invoke _write_json_str
+
+			// },"passes":{"force_all":...,"facts_mask":...,"facts":[...],"skipped_mask":...,"skipped":[...]}
+			a0 = fd
+			addr.near @a1, _pl_j_k_passes
+			invoke sys.write_cstr
+			t0 = mem64[pl + BP_FORCE_ALL_PASSES]
+			if t0 ~= 0 then
+				addr.near @a1, _pl_true
+			else
+				addr.near @a1, _pl_false
+			end
+			a0 = fd
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_j_k_fmask
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OPT_FACTS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_facts
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OPT_FACTS]
+			invoke _write_facts_json_fd
+			a0 = fd
+			addr.near @a1, _pl_j_k_smask
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OPT_SKIPPED]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_skip
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_OPT_SKIPPED]
+			a2 = 1
+			invoke _write_skipped_fd
+
+			// ]},"workers":{"requested":...,"mode":...}}
+			a0 = fd
+			addr.near @a1, _pl_j_k_workers
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_JOBS_REQUESTED]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_wmode
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_WORKER_MODE]
+			invoke _write_json_str
+			a0 = fd
+			addr.near @a1, _pl_j_end2
 			invoke sys.write_cstr
 		end
 		ret
@@ -1281,6 +1834,275 @@ contract _buf_append_json_str
 	stack_max 128
 	stack_net 0
 end
+
+align 4
+// _buf_append_u64(arg0=buf, arg1=pos, arg2=cap, arg3=val) -> ret0=new_pos
+_buf_append_u64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let q @ abi.ret0, ten @ abi.t0, ptr @ abi.t1
+		let buf @ abi.s0, pos @ abi.s1, cap @ abi.s2, val @ abi.s3, n @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(digs: u8[24]), align 16
+			buf = a0
+			pos = a1
+			cap = a2
+			val = a3
+			n = 0
+			addr_stack @ptr, frame.digs
+			ten = 10
+			repeat
+				if_arch aarch64
+					udiv @q, @val, @ten
+					msub @a2, @q, @ten, @val
+				elseif_arch x86
+					mov rax, @val
+					xor edx, edx
+					div @ten
+				end
+				a2:32 += '0'
+				mem8[ptr + n] = a2:32
+				n += 1
+				val = q
+			until val == 0
+			while n >u 0 do
+				n -= 1
+				a2:32 = mem8[ptr + n]
+				if pos <u cap then
+					mem8[buf + pos] = a2:32
+					pos += 1
+				end
+			end
+			q = pos
+		end
+		ret
+	end
+
+align 4
+// _buf_append_facts_json(arg0=buf, arg1=pos, arg2=cap, arg3=mask) -> ret0=new_pos
+_buf_append_facts_json:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let buf @ abi.s0, pos @ abi.s1, cap @ abi.s2, mask @ abi.s3, emitted @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			buf = a0
+			pos = a1
+			cap = a2
+			mask = a3
+			emitted = 0
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_SUGAR
+			if t0 ~= 0 then
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_jf_sugar
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_CALLS
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_jf_calls
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_BRANCHES
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_jf_branches
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_HIGH_REGS
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_jf_high_regs
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTF_HAS_LOOPS
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_jf_loops
+				invoke sys.buf_append_cstr
+				pos = r0
+			end
+			r0 = pos
+		end
+		ret
+	end
+
+align 4
+// _buf_append_skipped_json(arg0=buf, arg1=pos, arg2=cap, arg3=mask) -> ret0=new_pos
+_buf_append_skipped_json:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let buf @ abi.s0, pos @ abi.s1, cap @ abi.s2, mask @ abi.s3, emitted @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			buf = a0
+			pos = a1
+			cap = a2
+			mask = a3
+			emitted = 0
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_CFG
+			if t0 ~= 0 then
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_js_cfg
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_INLINE
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_js_inline
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_PEEPHOLE
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_js_peephole
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_BRANCH_INV
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_js_branch_inv
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_JUMP_THREAD
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_js_jump_thread
+				invoke sys.buf_append_cstr
+				pos = r0
+				emitted = 1
+			end
+			t0 = mask
+			t0 &= sapphire.OPTSKIP_LOWREG
+			if t0 ~= 0 then
+				if emitted ~= 0 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_comma
+					invoke sys.buf_append_cstr
+					pos = r0
+				end
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_js_lowreg
+				invoke sys.buf_append_cstr
+				pos = r0
+			end
+			r0 = pos
+		end
+		ret
+	end
 
 align 4
 append_plan_json:
@@ -1558,10 +2380,158 @@ append_plan_json:
 			invoke _buf_append_json_str
 			pos = r0
 
+			// ,"cache":{"enabled":...,"dir":...,"status":...,"reason":...}
 			a0 = buf
 			a1 = pos
 			a2 = cap
-			addr.near @a3, _pl_j_rbrace
+			addr.near @a3, _pl_j_k_cache
+			invoke sys.buf_append_cstr
+			pos = r0
+			t0 = mem64[pl + BP_CACHE_ENABLED]
+			if t0 ~= 0 then
+				addr.near @a3, _pl_true
+			else
+				addr.near @a3, _pl_false
+			end
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_cdir
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_CACHE_DIR]
+			invoke _buf_append_json_str
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_cstat
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_CACHE_STATUS]
+			invoke _buf_append_json_str
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_crsn
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_CACHE_REASON]
+			invoke _buf_append_json_str
+			pos = r0
+
+			// },"passes":{"force_all":...,"facts_mask":...,"facts":[...],"skipped_mask":...,"skipped":[...]}
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_passes
+			invoke sys.buf_append_cstr
+			pos = r0
+			t0 = mem64[pl + BP_FORCE_ALL_PASSES]
+			if t0 ~= 0 then
+				addr.near @a3, _pl_true
+			else
+				addr.near @a3, _pl_false
+			end
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_fmask
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OPT_FACTS]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_facts
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OPT_FACTS]
+			invoke _buf_append_facts_json
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_smask
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OPT_SKIPPED]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_skip
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_OPT_SKIPPED]
+			invoke _buf_append_skipped_json
+			pos = r0
+
+			// ]},"workers":{"requested":...,"mode":...}}
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_workers
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_JOBS_REQUESTED]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_wmode
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_WORKER_MODE]
+			invoke _buf_append_json_str
+			pos = r0
+
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_rbrace2
 			invoke sys.buf_append_cstr
 		end
 		ret
@@ -1657,4 +2627,74 @@ _pl_j_k_emto:       byte ",\"emit_origin\":", 0
 _pl_j_k_out:        byte ",\"out\":", 0
 _pl_j_k_outo:       byte ",\"out_origin\":", 0
 _pl_j_end:          byte "}\n", 0
+_pl_j_end2:         byte "}}\n", 0
 _pl_j_rbrace:       byte "}", 0
+_pl_j_rbrace2:      byte "}}", 0
+
+_pl_def_cache_dir:  byte ".sapphire/cache", 0
+_pl_cs_none:        byte "none", 0
+_pl_cs_hit:         byte "hit", 0
+_pl_cs_miss_absent: byte "miss_absent", 0
+_pl_cs_miss_input:  byte "miss_input", 0
+_pl_cs_miss_target: byte "miss_target", 0
+_pl_cs_miss_corrupt: byte "miss_corrupt", 0
+_pl_cs_disabled:    byte "disabled", 0
+_pl_cs_partial:     byte "partial_reloc", 0
+
+_pl_cr_disabled:    byte "disabled by --no-cache", 0
+_pl_cr_hit:         byte "all inputs matched", 0
+_pl_cr_partial:     byte "partial relocation reuse", 0
+_pl_cr_corrupt:     byte "corrupt cache entry", 0
+_pl_cr_target:      byte "target changed", 0
+_pl_cr_input:       byte "inputs changed", 0
+_pl_cr_cold:        byte "cold cache", 0
+
+_pl_wm_auto:        byte "auto", 0
+_pl_wm_serial:      byte "serial", 0
+_pl_wm_parallel:    byte "parallel", 0
+
+_pl_h_cache:        byte "cache:         ", 0
+_pl_h_enabled_lp:   byte "enabled (", 0
+_pl_h_rp_stat:      byte ") [status: ", 0
+_pl_h_disabled_stat: byte "disabled [status: ", 0
+_pl_h_reason:       byte ", reason: ", 0
+_pl_h_rbrack_nl:    byte "]\n", 0
+_pl_h_passes:       byte "passes:        ", 0
+_pl_h_normal:       byte "normal", 0
+_pl_h_force_all:    byte "force-all", 0
+_pl_h_skipped:      byte " (skipped: ", 0
+_pl_h_workers:      byte "workers:       ", 0
+_pl_h_sp_lp:        byte " (", 0
+_pl_comma:          byte ",", 0
+
+_pl_jf_sugar:       byte "\"sugar\"", 0
+_pl_jf_calls:       byte "\"calls\"", 0
+_pl_jf_branches:    byte "\"branches\"", 0
+_pl_jf_high_regs:   byte "\"high_regs\"", 0
+_pl_jf_loops:       byte "\"loops\"", 0
+
+_pl_js_cfg:         byte "\"cfg\"", 0
+_pl_js_inline:      byte "\"inline\"", 0
+_pl_js_peephole:    byte "\"peephole\"", 0
+_pl_js_branch_inv:  byte "\"branch_inv\"", 0
+_pl_js_jump_thread: byte "\"jump_thread\"", 0
+_pl_js_lowreg:      byte "\"lowreg\"", 0
+
+_pl_hs_cfg:         byte "cfg", 0
+_pl_hs_inline:      byte "inline", 0
+_pl_hs_peephole:    byte "peephole", 0
+_pl_hs_branch_inv:  byte "branch_inv", 0
+_pl_hs_jump_thread: byte "jump_thread", 0
+_pl_hs_lowreg:      byte "lowreg", 0
+
+_pl_j_k_cache:      byte ",\"cache\":{\"enabled\":", 0
+_pl_j_k_cdir:       byte ",\"dir\":", 0
+_pl_j_k_cstat:      byte ",\"status\":", 0
+_pl_j_k_crsn:       byte ",\"reason\":", 0
+_pl_j_k_passes:     byte "},\"passes\":{\"force_all\":", 0
+_pl_j_k_fmask:      byte ",\"facts_mask\":", 0
+_pl_j_k_facts:      byte ",\"facts\":[", 0
+_pl_j_k_smask:      byte "],\"skipped_mask\":", 0
+_pl_j_k_skip:       byte ",\"skipped\":[", 0
+_pl_j_k_workers:    byte "]},\"workers\":{\"requested\":", 0
+_pl_j_k_wmode:      byte ",\"mode\":", 0

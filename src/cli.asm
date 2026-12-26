@@ -30,6 +30,8 @@ VERB_FMT = 16777216
 VERB_PLAN = 33554432
 
 VB_BUILD = VERB_BUILD | VERB_RUN | VERB_PLAN
+VB_CACHE = VERB_BUILD | VERB_RUN | VERB_CHECK | VERB_PROVE | VERB_PLAN | VERB_SERVE
+VB_PASSES = VERB_BUILD | VERB_RUN | VERB_CHECK | VERB_PLAN
 
 VB_ALL      = VERB_RUN | VERB_FMT | VERB_PLAN | 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
 VB_HELP     = VERB_RUN | VERB_FMT | VERB_PLAN | 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
@@ -149,6 +151,10 @@ OPT_CHECK_CT         = 92
 OPT_ALLOW_CONTRACT_VIOLATIONS = 93
 OPT_LINK_REPORT      = 94
 OPT_TRANS_VAL        = 95
+OPT_NO_CACHE         = 96
+OPT_FORCE_ALL_PASSES = 97
+OPT_CACHE_DIR        = 98
+OPT_JOBS             = 99
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -681,7 +687,7 @@ capture_solver_env:
 		end
 		a1 = a2
 		addr.near @t0, solver_env_key
-		.cse_key:
+		.cse_k1:
 		t1:32 = mem8[t0]
 		if t1:32 == 0 then
 			a2:32 = mem8[a1]
@@ -691,7 +697,66 @@ capture_solver_env:
 				if a2:32 ~= 0 then
 					mem64[state + sapphire.ST_TOOLS_UNOWN] = a1
 				end
-				ret
+				a0 += 8
+				goto .cse_next
+			end
+			goto .cse_try2
+		end
+		a2:32 = mem8[a1]
+		if t1:32 ~= a2:32 then
+			goto .cse_try2
+		end
+		t0 += 1
+		a1 += 1
+		goto .cse_k1
+
+		.cse_try2:
+		a1 = mem64[a0]
+		addr.near @t0, cache_dir_env_key
+		.cse_k2:
+		t1:32 = mem8[t0]
+		if t1:32 == 0 then
+			a2:32 = mem8[a1]
+			if a2:32 == '=' then
+				a1 += 1
+				a2:32 = mem8[a1]
+				if a2:32 ~= 0 then
+					t1 = mem64[state + sapphire.ST_CACHE_DIR]
+					if t1 == 0 then
+						mem64[state + sapphire.ST_CACHE_DIR] = a1
+					end
+				end
+				a0 += 8
+				goto .cse_next
+			end
+			goto .cse_try3
+		end
+		a2:32 = mem8[a1]
+		if t1:32 ~= a2:32 then
+			goto .cse_try3
+		end
+		t0 += 1
+		a1 += 1
+		goto .cse_k2
+
+		.cse_try3:
+		a1 = mem64[a0]
+		addr.near @t0, sched_rev_env_key
+		.cse_k3:
+		t1:32 = mem8[t0]
+		if t1:32 == 0 then
+			a2:32 = mem8[a1]
+			if a2:32 == '=' then
+				a1 += 1
+				a2:32 = mem8[a1]
+				if a2:32 == '1' then
+					a2:32 = mem8[a1 + 1]
+					if a2:32 == 0 then
+						t1 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t1 |= sapphire.CACHEF_SCHED_REVERSE
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t1
+					end
+				end
 			end
 			a0 += 8
 			goto .cse_next
@@ -703,9 +768,11 @@ capture_solver_env:
 		end
 		t0 += 1
 		a1 += 1
-		goto .cse_key
+		goto .cse_k3
 	end
 solver_env_key: byte "SAPPHIRE_SOLVER", 0
+cache_dir_env_key: byte "SAPPHIRE_CACHE_DIR", 0
+sched_rev_env_key: byte "SAPPHIRE_SCHED_REVERSE", 0
 
 align 4
 // apply_profile(arg0=prof_id: 1=fast, 2=strict, 3=stdlib, 4=verified)
@@ -2453,6 +2520,26 @@ apply_extra_val_opt:
 				when OPT_LINK_REPORT then
 					mem64[state + sapphire.ST_LINK_REPORT_PATH] = val
 					r0 = PARSE_OK
+				when OPT_CACHE_DIR then
+					mem64[state + sapphire.ST_CACHE_DIR] = val
+					r0 = PARSE_OK
+				when OPT_JOBS then
+					a0 = val
+					invoke sys.parse_u64
+					if r1 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_jobs
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					elseif r0 == 0 then
+						a0 = 2
+						addr.near @a1, msg_bad_jobs
+						invoke sys.write_cstr
+						r0 = PARSE_ERR
+					else
+						mem64[state + sapphire.ST_JOBS] = r0
+						r0 = PARSE_OK
+					end
 				else
 					r0 = PARSE_ERR
 			end
@@ -2662,6 +2749,20 @@ parse_verb_args:
 						t0 = mem64[cfg + CFG_PROVE_FLAGS]
 						t0 |= sapphire.PROVEF_CHECK_CT
 						mem64[cfg + CFG_PROVE_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
+					if r0 == OPT_NO_CACHE then
+						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t0 |= sapphire.CACHEF_DISABLED
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
+					if r0 == OPT_FORCE_ALL_PASSES then
+						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t0 |= sapphire.CACHEF_FORCE_ALL_PASSES
+						mem64[state + sapphire.ST_CACHE_FLAGS] = t0
 						idx += 1
 						goto .pva_loop
 					end
@@ -3093,6 +3194,10 @@ str_prof_strict: byte "strict", 0
 str_prof_stdlib: byte "stdlib", 0
 str_prof_verified: byte "verified", 0
 str_o_trans_val: byte "--trans-val", 0
+str_o_no_cache:  byte "--no-cache", 0
+str_o_cache_dir: byte "--cache-dir", 0
+str_o_jobs:      byte "--jobs", 0
+str_o_force_all_passes: byte "--force-all-passes", 0
 str_def_bin:      byte "a.bin", 0
 str_conv_hydro:   byte "src/main.hydro", 0
 str_conv_main:    byte "main", 0
@@ -3256,19 +3361,19 @@ help_tbl:
 
 help_build:
 	byte "Examples:\n  sapphire build app --debug\n  sapphire build src/main.asm -t sysv_x64 -o app\n\n"
-	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max]\n"
+	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes]\n"
 	byte "Build a source file or a sapphire.toml target. --debug adds a .defogger sidecar.\n", 0
 help_run:
 	byte "Examples:\n  sapphire run\n  sapphire run app -- --verbose input.txt\n\n"
-	byte "Usage: sapphire run [bin|file] [--debug] [-- args...]\n"
+	byte "Usage: sapphire run [bin|file] [--debug] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [-- args...]\n"
 	byte "Build and run the program. Everything after -- goes to the program unchanged.\n", 0
 help_check:
 	byte "Examples:\n  sapphire check src/main.asm\n  sapphire check --profile strict --only add src/main.asm\n\n"
-	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--json] <file|->\n"
+	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [--json] <file|->\n"
 	byte "Check contracts, lint and formatting. --prove also requests formal verification.\n", 0
 help_prove:
 	byte "Examples:\n  sapphire prove writer.put_byte\n  sapphire prove src/main.asm add --json\n\n"
-	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--trans-val] [--json]\n"
+	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--trans-val] [--no-cache] [--cache-dir DIR] [-j N] [--json]\n"
 	byte "Select proofs by positional symbol or --only. No matching proofs is an error.\n", 0
 help_fmt:
 	byte "Examples:\n  sapphire fmt --diff src/main.asm\n  sapphire fmt --write src/main.asm\n\n"
@@ -3288,8 +3393,8 @@ help_inspect:
 	byte "Inspect build settings, APIs, ABI mappings, source, costs or instructions.\n", 0
 help_plan:
 	byte "Examples:\n  sapphire inspect plan\n  sapphire inspect plan app --json\n\n"
-	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--json]\n"
-	byte "Show resolved build settings, inputs and outputs without running the program.\n", 0
+	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [--json]\n"
+	byte "Show resolved build settings, cache, passes, workers, inputs and outputs.\n", 0
 help_new:
 	byte "Examples:\n  sapphire new project hello\n  sapphire new routine add --in 2 --out 1\n\n"
 	byte "Usage: sapphire new <project|routine|struct|module|contract> [args...] [--json]\n"
@@ -3388,6 +3493,10 @@ msg_usage_all:
 	byte "      --sign-macho            Append Apple ad-hoc SHA-256 LC_CODE_SIGNATURE to Mach-O output\n"
 	byte "      --dllexport             Emit COFF .drectve /EXPORT directives for exported symbols\n"
 	byte "      --fuzz-cov              Instrument portable do-block branches with 64 KiB edge bitmap\n"
+	byte "      --no-cache              Disable incremental build/proof/session caching\n"
+	byte "      --cache-dir <DIR>       Override incremental cache directory\n"
+	byte "  -j, --jobs <N>              Parallel worker count (integer >= 1; default: auto)\n"
+	byte "      --force-all-passes      Run all optimizer passes even when facts allow skipping\n"
 	byte "\nCheck / Advise options:\n"
 	byte "  -c, --contracts             Print full contract verification table\n"
 	byte "  -x, --explain               Print detailed finding explanations\n"
@@ -3429,6 +3538,7 @@ msg_bad_opt_lvl: byte "error: invalid --opt level (expected 'none', 'safe', or '
 msg_bad_profile: byte "error: invalid --profile (expected 'fast', 'strict', 'stdlib', or 'verified')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
+msg_bad_jobs:   byte "error: invalid --jobs value (expected integer >= 1)\n", 0
 msg_bits_a64:   byte "error: --bits is only valid for x86 targets\n", 0
 msg_man_both:   byte "error: --write and --check cannot be used together\n", 0
 
@@ -3583,6 +3693,10 @@ opt_tbl:
 	qword OPT_FREESTANDING,     0,   str_o_freestanding - opt_tbl, 0,             VERB_EXPORT
 	qword OPT_ALLOW_NON_C_ABI,  0,   str_o_allow_nonc - opt_tbl, 0,               VERB_EXPORT
 	qword OPT_ALLOW_CONTRACT_VIOLATIONS, 0, str_o_allow_contract_violations - opt_tbl, 0, VERB_EXPORT
+	qword OPT_NO_CACHE,         0,  str_o_no_cache - opt_tbl,         0,               VB_CACHE
+	qword OPT_CACHE_DIR,        0,  str_o_cache_dir - opt_tbl,        OF_VAL,          VB_CACHE
+	qword OPT_JOBS,            'j', str_o_jobs - opt_tbl,             OF_VAL|OF_GLUED, VB_CACHE
+	qword OPT_FORCE_ALL_PASSES, 0,  str_o_force_all_passes - opt_tbl, 0,               VB_PASSES
 	qword 0, 0, 0, 0, 0
 
 align 4

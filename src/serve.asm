@@ -12,8 +12,37 @@ struct ServeCtx, layout=c
 	kidx_cnt:   u64     // +16 verified record count in kidx_buf
 	running:    u64     // +24 1 while serving, 0 on shutdown
 	mcp_mode:   u64     // +32 1 if --mcp passed on CLI
+	diag_cache: u64     // +40 lazily mmapped 16-slot ServeDiagEntry array (or 0)
+	diag_seq:   u64     // +48 monotonic LRU access sequence
 end
-assert ServeCtx.SIZE == 40
+assert ServeCtx.SIZE == 56
+
+SERVE_DIAG_SLOTS    = 16
+SERVE_DIAG_RESP_MAX = 256
+SERVE_DIAG_MMAP_SZ  = 8192
+
+struct ServeDiagKey, layout=c
+	flags:     u64
+	path_hash: u8[32]
+	file_hash: u8[32]
+	tgt_hash:  u8[32]
+	only_hash: u8[32]
+end
+assert ServeDiagKey.SIZE == 136
+
+struct ServeDiagEntry, layout=c
+	valid:     u64
+	lru_seq:   u64
+	flags:     u64
+	resp_len:  u64
+	path_hash: u8[32]
+	file_hash: u8[32]
+	tgt_hash:  u8[32]
+	only_hash: u8[32]
+	resp_buf:  u8[256]
+end
+assert ServeDiagEntry.SIZE == 416
+assert SERVE_DIAG_SLOTS * ServeDiagEntry.SIZE <= SERVE_DIAG_MMAP_SZ
 
 struct ProjApplyReq, layout=c
 	file_path:     u64  // +0   canonical file path cstr
@@ -138,8 +167,27 @@ contract _op_query
 	stack_net 0
 end
 
+contract _serve_hash_cstr_arr
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _serve_diag_lookup
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _serve_diag_store
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _op_check
-	inputs    abi.arg0, abi.arg1, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -3005,7 +3053,225 @@ _op_query:
 	end
 
 align 4
-// _op_check(arg0=ps, arg1=pe) -> ret0=code, ret1=err_cstr
+// _serve_hash_cstr_arr(arg0=arr_ptr, arg1=cnt, arg2=out_32b)
+// Hashes NUL-separated strings into 32-byte BLAKE3 digest (or 32 zero bytes when cnt==0).
+_serve_hash_cstr_arr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let arr @ abi.s0, cnt @ abi.s1, out @ abi.s2, buf @ abi.s3, tot @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(idx: u64, pos: u64), align 16
+			arr = a0
+			cnt = a1
+			out = a2
+			if arr == 0 then
+				goto .shca_zero
+			end
+			if cnt == 0 then
+				goto .shca_zero
+			end
+			tot = 0
+			t0 = 0
+			mem64[stack + frame.idx] = t0
+			while t0 <u cnt do
+				a0 = mem64[arr + t0 * 8]
+				invoke sys.strlen
+				tot += r0
+				tot += 1
+				t0 = mem64[stack + frame.idx]
+				t0 += 1
+				mem64[stack + frame.idx] = t0
+			end
+			a0 = tot
+			invoke sys.alloc
+			buf = r0
+			t0 = 0
+			mem64[stack + frame.idx] = t0
+			mem64[stack + frame.pos] = t0
+			while t0 <u cnt do
+				a1 = mem64[arr + t0 * 8]
+				a2 = mem64[stack + frame.pos]
+				.shca_cp:
+				t1:32 = mem8[a1]
+				mem8[buf + a2] = t1:32
+				a2 += 1
+				a1 += 1
+				if t1:32 ~= 0 then
+					goto .shca_cp
+				end
+				mem64[stack + frame.pos] = a2
+				t0 = mem64[stack + frame.idx]
+				t0 += 1
+				mem64[stack + frame.idx] = t0
+			end
+			a0 = buf
+			a1 = tot
+			a2 = out
+			a3 = 32
+			invoke blake3.hash
+			goto .shca_ret
+
+			.shca_zero:
+			t0 = 0
+			t1 = 0
+			while t0 <u 32 do
+				mem64[out + t0] = t1
+				t0 += 8
+			end
+			.shca_ret:
+		end
+		ret
+	end
+
+align 4
+// _serve_diag_lookup(arg0=ServeCtx*, arg1=ServeDiagKey*) -> ret0=ServeDiagEntry* or 0
+_serve_diag_lookup:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let sctx @ abi.s0, key @ abi.s1, base @ abi.s2, idx @ abi.s3, ent @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			sctx = a0
+			key = a1
+			base = mem64[sctx + ServeCtx.diag_cache]
+			if base == 0 then
+				r0 = 0
+				goto .sdl_ret
+			end
+			idx = 0
+			while idx <u SERVE_DIAG_SLOTS do
+				ent = idx
+				t0 = ServeDiagEntry.SIZE
+				ent *= t0
+				ent += base
+				t0 = mem64[ent + ServeDiagEntry.valid]
+				if t0 ~= 0 then
+					t0 = mem64[ent + ServeDiagEntry.flags]
+					t1 = mem64[key + ServeDiagKey.flags]
+					if t0 == t1 then
+						a0 = ent
+						a0 += ServeDiagEntry.path_hash
+						a1 = key
+						a1 += ServeDiagKey.path_hash
+						a2 = 0
+						a3 = 1
+						while a2 <u 128 do
+							t0 = mem64[a0 + a2]
+							t1 = mem64[a1 + a2]
+							if t0 ~= t1 then
+								a3 = 0
+								break
+							end
+							a2 += 8
+						end
+						if a3 ~= 0 then
+							t0 = mem64[sctx + ServeCtx.diag_seq]
+							t0 += 1
+							mem64[sctx + ServeCtx.diag_seq] = t0
+							mem64[ent + ServeDiagEntry.lru_seq] = t0
+							r0 = ent
+							goto .sdl_ret
+						end
+					end
+				end
+				idx += 1
+			end
+			r0 = 0
+			.sdl_ret:
+		end
+		ret
+	end
+
+align 4
+// _serve_diag_store(arg0=ServeCtx*, arg1=ServeDiagKey*, arg2=resp_ptr, arg3=resp_len)
+_serve_diag_store:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let sctx @ abi.s0, key @ abi.s1, rptr @ abi.s2, rlen @ abi.s3, base @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(best_ent: u64, best_seq: u64), align 16
+			sctx = a0
+			key = a1
+			rptr = a2
+			rlen = a3
+			if rlen >u SERVE_DIAG_RESP_MAX then
+				goto .sds_ret
+			end
+			base = mem64[sctx + ServeCtx.diag_cache]
+			if base == 0 then
+				movi @a0, SERVE_DIAG_MMAP_SZ
+				invoke sys.mmap_anon
+				if r0 == 0 then
+					goto .sds_ret
+				end
+				base = r0
+				mem64[sctx + ServeCtx.diag_cache] = base
+			end
+
+			// Find empty slot or oldest LRU slot
+			mem64[stack + frame.best_ent] = base
+			t0 = -1
+			mem64[stack + frame.best_seq] = t0
+			a0 = 0
+			while a0 <u SERVE_DIAG_SLOTS do
+				a1 = a0
+				t0 = ServeDiagEntry.SIZE
+				a1 *= t0
+				a1 += base
+				t0 = mem64[a1 + ServeDiagEntry.valid]
+				if t0 == 0 then
+					mem64[stack + frame.best_ent] = a1
+					break
+				end
+				t0 = mem64[a1 + ServeDiagEntry.lru_seq]
+				t1 = mem64[stack + frame.best_seq]
+				if t0 <u t1 then
+					mem64[stack + frame.best_seq] = t0
+					mem64[stack + frame.best_ent] = a1
+				end
+				a0 += 1
+			end
+
+			a1 = mem64[stack + frame.best_ent]
+			t0 = mem64[key + ServeDiagKey.flags]
+			mem64[a1 + ServeDiagEntry.flags] = t0
+			mem64[a1 + ServeDiagEntry.resp_len] = rlen
+
+			// Copy 128 bytes of hashes
+			a2 = a1
+			a2 += ServeDiagEntry.path_hash
+			a3 = key
+			a3 += ServeDiagKey.path_hash
+			a0 = 0
+			while a0 <u 128 do
+				t0 = mem64[a3 + a0]
+				mem64[a2 + a0] = t0
+				a0 += 8
+			end
+
+			// Copy JSON response bytes
+			a2 = a1
+			a2 += ServeDiagEntry.resp_buf
+			a0 = 0
+			while a0 <u rlen do
+				t0:32 = mem8[rptr + a0]
+				mem8[a2 + a0] = t0:32
+				a0 += 1
+			end
+
+			t0 = mem64[sctx + ServeCtx.diag_seq]
+			t0 += 1
+			mem64[sctx + ServeCtx.diag_seq] = t0
+			mem64[a1 + ServeDiagEntry.lru_seq] = t0
+			t0 = 1
+			mem64[a1 + ServeDiagEntry.valid] = t0
+			.sds_ret:
+		end
+		ret
+	end
+
+align 4
+// _op_check(arg0=ServeCtx*, arg1=ps, arg2=pe) -> ret0=code, ret1=err_cstr
 // Supports single `file` (+ optional `source`) OR batch `files: string[]`, across 1..N `targets: string[]`.
 _op_check:
 	do
@@ -3013,9 +3279,10 @@ _op_check:
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ps @ abi.s0, pe @ abi.s1, idx @ abi.s2, fcnt @ abi.s3, flg @ abi.s4
 		assert_distinct r0, r1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fpath: u64, farr: u64, tmp_p: u64, tmp_l: u64, def_tgt: u64, sv_op: u64, sv_ol: u64, freq: u8[fix.FixReq.SIZE], vres: u8[fix.FixVerifyRes.SIZE], tot_e: u64, tot_v: u64, tot_u: u64, tot_f: u64, tot_p: u64, all_ok: u64, obuf: u64, olen: u64, ocap: u64), align 16
-			ps = a0
-			pe = a1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sctx: u64, fpath: u64, farr: u64, tmp_p: u64, tmp_l: u64, def_tgt: u64, sv_op: u64, sv_ol: u64, cache_ok: u64, dkey: u8[ServeDiagKey.SIZE], freq: u8[fix.FixReq.SIZE], vres: u8[fix.FixVerifyRes.SIZE], tot_e: u64, tot_v: u64, tot_u: u64, tot_f: u64, tot_p: u64, all_ok: u64, obuf: u64, olen: u64, ocap: u64), align 16
+			mem64[stack + frame.sctx] = a0
+			ps = a1
+			pe = a2
 
 			// Parse targets (validate every target!)
 			a0 = ps
@@ -3172,6 +3439,70 @@ _op_check:
 				mem64[stack + frame.tmp_p] = r0
 				mem64[stack + frame.tmp_l] = r1
 
+				// Warm-session diagnostic cache lookup (when CACHEF_DISABLED == 0)
+				t0 = 0
+				mem64[stack + frame.cache_ok] = t0
+				t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+				t0 &= sapphire.CACHEF_DISABLED
+				if t0 == 0 then
+					t1 = mem64[stack + frame.sctx]
+					if t1 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.cache_ok] = t0
+						addr_stack @a2, frame.dkey
+						mem64[a2 + ServeDiagKey.flags] = flg
+						// path_hash = blake3(fpath)
+						a0 = mem64[stack + frame.fpath]
+						invoke sys.strlen
+						a1 := r0
+						a0 = mem64[stack + frame.fpath]
+						addr_stack @a2, frame.dkey
+						a2 += ServeDiagKey.path_hash
+						a3 = 32
+						invoke blake3.hash
+						// file_hash = blake3(tmp_p, tmp_l)
+						a0 = mem64[stack + frame.tmp_p]
+						a1 = mem64[stack + frame.tmp_l]
+						addr_stack @a2, frame.dkey
+						a2 += ServeDiagKey.file_hash
+						a3 = 32
+						invoke blake3.hash
+						// tgt_hash = hash(targets)
+						addr_stack @a3, frame.freq
+						a0 = mem64[a3 + fix.FixReq.targets_ptr]
+						a1 = mem64[a3 + fix.FixReq.ntargets]
+						addr_stack @a2, frame.dkey
+						a2 += ServeDiagKey.tgt_hash
+						invoke _serve_hash_cstr_arr
+						// only_hash = hash(ST_ONLY_SYMS)
+						a0 = mem64[state + sapphire.ST_ONLY_SYMS]
+						a1 = mem64[state + sapphire.ST_ONLY_LEN]
+						addr_stack @a2, frame.dkey
+						a2 += ServeDiagKey.only_hash
+						invoke _serve_hash_cstr_arr
+
+						a0 = mem64[stack + frame.sctx]
+						addr_stack @a1, frame.dkey
+						invoke _serve_diag_lookup
+						if r0 ~= 0 then
+							a2 := r0
+							t0 = mem64[stack + frame.sv_op]
+							mem64[state + sapphire.ST_ONLY_SYMS] = t0
+							t0 = mem64[stack + frame.sv_ol]
+							mem64[state + sapphire.ST_ONLY_LEN] = t0
+							t0 = 0
+							mem64[state + sapphire.ST_OUT_LEN] = t0
+							a0 = a2
+							a0 += ServeDiagEntry.resp_buf
+							a1 = mem64[a2 + ServeDiagEntry.resp_len]
+							invoke sys.out_bytes
+							r0 = 0
+							r1 = 0
+							goto .oc_ret
+						end
+					end
+				end
+
 				addr_stack @a2, frame.freq
 				t0 = mem64[stack + frame.fpath]
 				mem64[a2 + fix.FixReq.in_path] = t0
@@ -3235,6 +3566,16 @@ _op_check:
 				invoke sys.out_dec
 				a0 = '}'
 				invoke sys.out_push_byte
+
+				t0 = mem64[stack + frame.cache_ok]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.sctx]
+					addr_stack @a1, frame.dkey
+					a2 = mem64[state + sapphire.ST_OUT_BUF]
+					a3 = mem64[state + sapphire.ST_OUT_LEN]
+					invoke _serve_diag_store
+				end
+
 				r0 = 0
 				r1 = 0
 				goto .oc_ret
@@ -4536,8 +4877,9 @@ _serve_exec_tool:
 			addr.near @a1, srv_t_check
 			invoke sys.streq
 			if r0 ~= 0 then
-				a0 = ps
-				a1 = pe
+				a0 = sctx
+				a1 = ps
+				a2 = pe
 				invoke _op_check
 				goto .set_ret
 			end
@@ -4545,8 +4887,9 @@ _serve_exec_tool:
 			addr.near @a1, srv_m_check
 			invoke sys.streq
 			if r0 ~= 0 then
-				a0 = ps
-				a1 = pe
+				a0 = sctx
+				a1 = ps
+				a2 = pe
 				invoke _op_check
 				goto .set_ret
 			end
@@ -5095,6 +5438,9 @@ run_serve_cmd:
 			end
 			addr_stack @a1, frame.sctx
 			mem64[a1 + ServeCtx.mcp_mode] = t0
+			t0 = 0
+			mem64[a1 + ServeCtx.diag_cache] = t0
+			mem64[a1 + ServeCtx.diag_seq] = t0
 
 			// Warm discovery ONCE for the entire server lifetime
 			invoke toml.discover_and_load
@@ -5265,6 +5611,12 @@ run_serve_cmd:
 			goto .srv_loop
 
 			.srv_exit:
+			addr_stack @a1, frame.sctx
+			a0 = mem64[a1 + ServeCtx.diag_cache]
+			if a0 ~= 0 then
+				movi @a1, SERVE_DIAG_MMAP_SZ
+				invoke sys.munmap_anon
+			end
 			a0 = rbuf
 			movi @a1, 65536
 			invoke sys.munmap_anon
