@@ -987,20 +987,58 @@ _artifact_hash:
 				invoke blake3.update
 				idx += 1
 				goto .ah_contract
-			elseif kind == 3 then
-				a0 = mem64[state + st.ST_MODS]
+			elseif kind == 1 then
+				idx = 0
+				.ah_dep:
+				t0 = mem64[state + st.ST_MOD_LEN]
+				if idx >=u t0 then
+					goto .ah_done
+				end
+				a0 = idx
+				movi @a1, st.MOD_SIZE
+				a0 *= a1
+				item = mem64[state + st.ST_MODS]
+				item += a0
+				a0 = mem64[item + st.MOD_NORM]
 				if a0 ~= 0 then
-					a0 = mem64[a0 + st.MOD_NORM]
-					invoke sys.read_file
-					if r0 ~= 0 then
-						t0 := r0
-						t1 := r1
-						addr_stack @a0, frame.hash
-						a1 = t0
-						a2 = t1
-						invoke blake3.update
+					invoke sys.strlen
+					t0 := r0
+					addr_stack @a0, frame.hash
+					a1 = mem64[item + st.MOD_NORM]
+					a2 = t0
+					invoke blake3.update
+				end
+				idx += 1
+				goto .ah_dep
+			elseif kind == 3 then
+				idx = 0
+				.ah_source:
+				t0 = mem64[state + st.ST_MOD_LEN]
+				if idx >=u t0 then
+					goto .ah_done
+				end
+				a0 = idx
+				movi @a1, st.MOD_SIZE
+				a0 *= a1
+				item = mem64[state + st.ST_MODS]
+				item += a0
+				a0 = mem64[item + st.MOD_NORM]
+				if a0 ~= 0 then
+					t0 = mem8[a0]
+					if t0 ~= '<' then
+						invoke sys.read_file
+						if r0 ~= 0 then
+							t0 := r0
+							t1 := r1
+							addr_stack @a0, frame.hash
+							a1 = t0
+							a2 = t1
+							invoke blake3.update
+						end
 					end
 				end
+				idx += 1
+				goto .ah_source
 			else
 				a0 = mem64[state + st.ST_OUT_BUF]
 				a1 = mem64[state + st.ST_OUT_LEN]
@@ -1151,8 +1189,8 @@ align 4
 proof_lookup:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
-		let status @ abi.s0, witness @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
+		let status @ abi.s0, witness @ abi.s1, path @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			status = a1
 			witness = a2
 			t0 = mem64[state + st.ST_CACHE_FLAGS]
@@ -1165,6 +1203,7 @@ proof_lookup:
 			a1 = a0
 			addr.near @a0, _dir_proof
 			invoke _path
+			path = r0
 			a0 := r0
 			movi @a1, 0x52504353
 			invoke _read
@@ -1172,6 +1211,12 @@ proof_lookup:
 				goto .pl_ret
 			end
 			if r1 <u 8 then
+				a0 = path
+				invoke sys.unlink_file
+				t0 = st.CSTAT_MISS_CORRUPT
+				mem64[state + st.ST_CACHE_STATUS] = t0
+				addr.near @t0, _s_corrupt
+				mem64[state + st.ST_CACHE_MISS_REASON] = t0
 				goto .pl_miss
 			end
 			t0 = mem64[r0]
