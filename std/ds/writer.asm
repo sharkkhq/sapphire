@@ -53,6 +53,8 @@ if_arch x86
 		clobbers  abi.volatile_gp, flags
 		stack_max 0
 		stack_net 0
+		calls none
+		spills 0
 	end
 else
 	contract put_byte
@@ -61,6 +63,8 @@ else
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_max 0
 		stack_net 0
+		calls none
+		spills 0
 	end
 end
 // hydro: function text(w: *Writer, value: *const u8)
