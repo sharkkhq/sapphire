@@ -1,5 +1,13 @@
 // Private Hydro compilation bridge for mixed .asm/.hydro builds
 // Pure portable Sapphire assembly (sysv_x64, aapcs64, darwin_a64).
+include once "src/host/cache.asm" as cache
+
+contract _bridge_key
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
 
 contract ends_with_hydro
 	inputs    abi.arg0
@@ -142,19 +150,124 @@ find_hydro_bin:
 	end
 
 align 4
+// _bridge_key(source, hydro executable, key32) -> 1 if safe to cache
+_bridge_key:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let source @ abi.s0, tool @ abi.s1, key @ abi.s2, data @ abi.s3, length @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(digest: u8[32]), align 16
+			source = a0
+			tool = a1
+			key = a2
+			invoke sys.read_file
+			if r0 == 0 then
+				goto .bk_ret
+			end
+			data = r0
+			length = r1
+			a0 = data
+			a1 = length
+			a2 = 0
+			while a2 <u a1 do
+				t0 = mem8[a0 + a2]
+				if t0 == '.' then
+					t1 = a1
+					t1 -= a2
+					if t1 >=u 6 then
+						a3 = a0
+						a3 += a2
+						t0 = mem8[a3 + 1]
+						if t0 == 'h' then
+							t0 = mem8[a3 + 2]
+							if t0 == 'y' then
+								t0 = mem8[a3 + 3]
+								if t0 == 'd' then
+									t0 = mem8[a3 + 4]
+									if t0 == 'r' then
+										t0 = mem8[a3 + 5]
+										if t0 == 'o' then
+											r0 = 0
+											goto .bk_ret
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+				a2 += 1
+			end
+			a0 = data
+			a1 = length
+			addr_stack @a2, frame.digest
+			invoke cache._hash
+			a0 = tool
+			invoke sys.strlen
+			a0 := r0
+			a0 += 41
+			invoke sys.alloc
+			data = r0
+			a0 = tool
+			invoke sys.strlen
+			length = r0
+			a0 = data
+			a1 = tool
+			a2 = length
+			invoke cache._copy
+			t0 = mem64[state + sapphire.ST_ABI]
+			mem64[data + length] = t0
+			a0 = data
+			a0 += length
+			a0 += 8
+			addr_stack @a1, frame.digest
+			a2 = 32
+			invoke cache._copy
+			a0 = data
+			a1 = length
+			a1 += 40
+			a2 = key
+			invoke cache._hash
+			r0 = 1
+			.bk_ret:
+		end
+		ret
+	end
+
+align 4
 // compile_hydro_source(arg0=canon_path, arg1=inc_file, arg2=inc_line) -> (ret0=buf_ptr, ret1=buf_len)
 compile_hydro_source:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_path @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_argv @ abi.s3, s_idx @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(spa: u8[sys.SPA_SIZE], out_buf: u64, out_len: u64, hydro_bin: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(spa: u8[sys.SPA_SIZE], out_buf: u64, out_len: u64, hydro_bin: u64, key: u8[32], cacheable: u64), align 16
 			s_path = a0
 			s_file = a1
 			s_line = a2
 
 			invoke find_hydro_bin
 			mem64[stack + frame.hydro_bin] = r0
+			t0 = 0
+			mem64[stack + frame.cacheable] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			t0 &= sapphire.CACHEF_DISABLED
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 ~= sapphire.FMT_EXE then
+					a0 = s_path
+					a1 = mem64[stack + frame.hydro_bin]
+					addr_stack @a2, frame.key
+					invoke _bridge_key
+					mem64[stack + frame.cacheable] = r0
+					if r0 ~= 0 then
+						addr_stack @a0, frame.key
+						invoke cache.hydro_lookup
+						if r0 ~= 0 then
+							goto .chs_ret
+						end
+					end
+				end
+			end
 
 			a0 = mem64[state + sapphire.ST_INC_LEN]
 			a0 <<= 1
@@ -229,6 +342,16 @@ compile_hydro_source:
 				invoke sys.diag_err
 				r0 = 0
 				r1 = 0
+			else
+				t0 = mem64[stack + frame.cacheable]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.key
+					a1 = mem64[stack + frame.out_buf]
+					a2 = mem64[stack + frame.out_len]
+					invoke cache.hydro_store
+					r0 = mem64[stack + frame.out_buf]
+					r1 = mem64[stack + frame.out_len]
+				end
 			end
 			.chs_ret:
 		end

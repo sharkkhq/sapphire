@@ -329,6 +329,12 @@ contract _pc_prove_target
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract _pc_cache_key
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
 contract run_prove_cmd
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -4814,13 +4820,157 @@ _pc_fast:
 	end
 
 align 4
+// _pc_cache_key(pctx, smt, len, key32) -> 1; stable semantic and contract identity.
+_pc_cache_key:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let pctx @ abi.s0, key @ abi.s1, idx @ abi.s2, item @ abi.s3, text @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hash: u8[blake3.Blake3Ctx.SIZE], config: u8[64]), align 16
+			pctx = a0
+			key = a3
+			mem64[stack + frame.config] = a1
+			mem64[stack + frame.config + 8] = a2
+			addr_stack @a0, frame.hash
+			invoke blake3.init
+			movi @t0, sapphire.SAPPHIRE_VER_MAJOR | (sapphire.SAPPHIRE_VER_MINOR << 16) | (sapphire.SAPPHIRE_VER_PATCH << 32)
+			mem64[stack + frame.config + 16] = t0
+			t0 = mem64[state + sapphire.ST_ABI]
+			mem64[stack + frame.config + 24] = t0
+			t0 = mem64[state + sapphire.ST_OPT_LEVEL]
+			mem64[stack + frame.config + 32] = t0
+			t0 = 1
+			mem64[stack + frame.config + 40] = t0
+			t0 = mem64[pctx + ProveCtx.cfg]
+			t0 = mem64[t0 + cli.CFG_PROVE_FLAGS]
+			mem64[stack + frame.config + 48] = t0
+			t0 = mem64[pctx + ProveCtx.cfg]
+			t0 = mem64[t0 + cli.CFG_BMC_K]
+			mem64[stack + frame.config + 56] = t0
+			addr_stack @a0, frame.hash
+			addr_stack @a1, frame.config
+			a1 += 16
+			a2 = 48
+			invoke blake3.update
+			text = mem64[pctx + ProveCtx.solver_path]
+			if text ~= 0 then
+				a0 = text
+				invoke sys.strlen
+				t0 := r0
+				addr_stack @a0, frame.hash
+				a1 = text
+				a2 = t0
+				invoke blake3.update
+			end
+			addr_stack @a0, frame.hash
+			a1 = mem64[stack + frame.config]
+			a2 = mem64[stack + frame.config + 8]
+			invoke blake3.update
+			idx = 0
+			.ck_contract:
+			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
+			if idx >=u t0 then
+				goto .ck_clauses
+			end
+			a0 = idx
+			movi @a1, sapphire.CT_SIZE
+			a0 *= a1
+			item = mem64[state + sapphire.ST_CONTRACTS]
+			item += a0
+			text = mem64[item + sapphire.CT_NAME]
+			if text ~= 0 then
+				a0 = text
+				invoke sys.strlen
+				t0 := r0
+				addr_stack @a0, frame.hash
+				a1 = text
+				a2 = t0
+				invoke blake3.update
+			end
+			addr_stack @a0, frame.hash
+			a1 = item
+			a1 += sapphire.CT_IN_MASK
+			a2 = 64
+			invoke blake3.update
+			idx += 1
+			goto .ck_contract
+			.ck_clauses:
+			idx = 0
+			.ck_clause:
+			t0 = mem64[state + sapphire.ST_PROVE_CLAUSE_LEN]
+			if idx >=u t0 then
+				goto .ck_annots
+			end
+			a0 = idx
+			movi @a1, sapphire.PCL_SIZE
+			a0 *= a1
+			item = mem64[state + sapphire.ST_PROVE_CLAUSES]
+			item += a0
+			t0 = mem64[item + sapphire.PCL_KIND]
+			mem64[stack + frame.config] = t0
+			addr_stack @a0, frame.hash
+			addr_stack @a1, frame.config
+			a2 = 8
+			invoke blake3.update
+			text = mem64[item + sapphire.PCL_TEXT]
+			if text ~= 0 then
+				a0 = text
+				invoke sys.strlen
+				t0 := r0
+				addr_stack @a0, frame.hash
+				a1 = text
+				a2 = t0
+				invoke blake3.update
+			end
+			idx += 1
+			goto .ck_clause
+			.ck_annots:
+			idx = 0
+			.ck_annot:
+			t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+			if idx >=u t0 then
+				goto .ck_done
+			end
+			a0 = idx
+			movi @a1, sapphire.PAN_SIZE
+			a0 *= a1
+			item = mem64[state + sapphire.ST_PROVE_ANNOTS]
+			item += a0
+			t0 = mem64[item + sapphire.PAN_KIND]
+			mem64[stack + frame.config] = t0
+			addr_stack @a0, frame.hash
+			addr_stack @a1, frame.config
+			a2 = 8
+			invoke blake3.update
+			text = mem64[item + sapphire.PAN_TEXT]
+			if text ~= 0 then
+				a0 = text
+				invoke sys.strlen
+				t0 := r0
+				addr_stack @a0, frame.hash
+				a1 = text
+				a2 = t0
+				invoke blake3.update
+			end
+			idx += 1
+			goto .ck_annot
+			.ck_done:
+			addr_stack @a0, frame.hash
+			a1 = key
+			a2 = 32
+			invoke blake3.finish
+			r0 = 1
+		end
+		ret
+	end
+
+align 4
 // _pc_prove_one(arg0=ProveCtx*, arg1=contract_idx) -> ret0=PST_*
 _pc_prove_one:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let pctx @ abi.s0, cd @ abi.s1, is @ abi.s2, sb @ abi.s3, ti @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_buf: u8[verify_isa.IsaState.SIZE], smt_sb: u8[verify_expr.StrBuf.SIZE], env: u8[verify_expr.EmitEnv.SIZE], old_regs: u64[32], entry_st: u64, base_len: u64, nd: u64, st: u64, ai: u64, err_p: u64, pcid: u64, vcid: u64, ei: u64, fail_idx: u64, loop_mode: u64, pass_i: u64, max_pass: u64, ri: u64, clause: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_buf: u8[verify_isa.IsaState.SIZE], smt_sb: u8[verify_expr.StrBuf.SIZE], env: u8[verify_expr.EmitEnv.SIZE], old_regs: u64[32], entry_st: u64, base_len: u64, nd: u64, st: u64, ai: u64, err_p: u64, pcid: u64, vcid: u64, ei: u64, fail_idx: u64, loop_mode: u64, pass_i: u64, max_pass: u64, ri: u64, clause: u64, key: u8[32], evidence: u64, witness: u64, cached: u64), align 16
 			pctx = a0
 			mem64[pctx + ProveCtx.ct_idx] = a1
 			t0 = sapphire.CT_SIZE
@@ -4840,6 +4990,7 @@ _pc_prove_one:
 			mem64[pctx + ProveCtx.obligation] = t0
 			mem64[pctx + ProveCtx.reference] = t0
 			mem64[pctx + ProveCtx.has_calls] = t0
+			mem64[stack + frame.cached] = t0
 			t0 = mem64[cd + sapphire.CT_FILE]
 			mem64[pctx + ProveCtx.fail_file] = t0
 			t0 = mem64[cd + sapphire.CT_FLAGS]
@@ -6011,6 +6162,41 @@ _pc_prove_one:
 				goto .po_ret
 			end
 
+			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			t0 &= sapphire.CACHEF_DISABLED
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 ~= sapphire.FMT_EXE then
+					a0 = pctx
+					a1 = mem64[sb + verify_expr.StrBuf.data]
+					a2 = mem64[sb + verify_expr.StrBuf.len]
+					addr_stack @a3, frame.key
+					invoke _pc_cache_key
+					addr_stack @a0, frame.key
+					addr_stack @a1, frame.evidence
+					addr_stack @a2, frame.witness
+					invoke cache.proof_lookup
+					if r0 ~= 0 then
+						t0 = mem64[state + sapphire.ST_CACHE_PROOF_HITS]
+						t0 += 1
+						mem64[state + sapphire.ST_CACHE_PROOF_HITS] = t0
+						r0 = mem64[stack + frame.evidence]
+						if r0 == PST_VIOLATED then
+							t0 = mem64[stack + frame.witness]
+							mem64[pctx + ProveCtx.cex] = t0
+							addr.near @t0, .m_vc_gen
+							mem64[pctx + ProveCtx.detail] = t0
+						end
+						goto .po_ret
+					end
+					t0 = 1
+					mem64[stack + frame.cached] = t0
+					t0 = mem64[state + sapphire.ST_CACHE_REPROVED]
+					t0 += 1
+					mem64[state + sapphire.ST_CACHE_REPROVED] = t0
+				end
+			end
+
 			// Pass 1: Fast combined solver check (persistent steady-state coprocess)
 			a0 := pctx
 			a0 += ProveCtx.solver_proc
@@ -6147,6 +6333,29 @@ _pc_prove_one:
 			r0 = PST_VIOLATED
 
 			.po_ret:
+			t0 = mem64[stack + frame.cached]
+			if t0 ~= 0 then
+				if r0 ~= PST_UNPROVEN then
+					if r0 <=u PST_TRUSTED then
+						mem64[stack + frame.evidence] = r0
+						t0 = mem64[pctx + ProveCtx.cex]
+						mem64[stack + frame.witness] = t0
+						if t0 ~= 0 then
+							a0 = t0
+							invoke sys.strlen
+							r0 += 1
+						else
+							r0 = 0
+						end
+						a3 = r0
+						addr_stack @a0, frame.key
+						a1 = mem64[stack + frame.evidence]
+						a2 = mem64[stack + frame.witness]
+						invoke cache.proof_store
+						r0 = mem64[stack + frame.evidence]
+					end
+				end
+			end
 		end
 		ret
 	end

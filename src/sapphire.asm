@@ -1407,6 +1407,21 @@ host_main:
 			end
 
 			.do_asm_single:
+			if verb == cli.VERB_BUILD then
+				t0 = mem64[stack + frame.cfg]
+				t0 = mem64[t0 + cli.CFG_FLAGS]
+				t0 &= cli.CFGF_SIGN_MACHO
+				if t0 == 0 then
+					t0 = mem64[state + ST_OUT_BUF]
+					if t0 ~= 0 then
+						a0 = in_path
+						invoke cache.try_load_image
+						if r0 ~= 0 then
+							goto .do_build_out
+						end
+					end
+				end
+			end
 			a0 = in_path
 			invoke core_emit.assemble_file
 			if r0 == 0 then
@@ -1432,6 +1447,18 @@ host_main:
 			end
 
 			if verb == cli.VERB_BUILD then
+				t0 = mem64[stack + frame.cfg]
+				t0 = mem64[t0 + cli.CFG_FLAGS]
+				t0 &= cli.CFGF_SIGN_MACHO
+				if t0 == 0 then
+					t0 = mem64[state + ST_OUT_BUF]
+					if t0 ~= 0 then
+						a0 = in_path
+						invoke cache.store_image
+						a0 = in_path
+						invoke cache.store_artifacts
+					end
+				end
 				goto .do_build_out
 			end
 			movi @t1, cli.VERB_RUN
@@ -2100,6 +2127,7 @@ align 4
 include once "host/plan.asm" as plan
 align 4
 include once "host/hydro_bridge.asm" as hydro_bridge
+include once "host/cache.asm" as cache
 align 4
 include once "lexer.asm"
 align 4
