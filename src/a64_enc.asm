@@ -234,6 +234,7 @@ contract is_r64
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == RCLS_X || old(abi.arg0) == RCLS_SP, 1, 0)
 end
 contract is_zr_gp
 	inputs    abi.arg0
@@ -241,6 +242,7 @@ contract is_zr_gp
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == RCLS_X || old(abi.arg0) == RCLS_W, 1, 0)
 end
 contract is_sp_gp
 	inputs    abi.arg0
@@ -248,6 +250,7 @@ contract is_sp_gp
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == RCLS_SP || old(abi.arg0) == RCLS_WSP, 1, 0)
 end
 contract mod_to_shift
 	inputs    abi.arg0
@@ -255,6 +258,7 @@ contract mod_to_shift
 	clobbers  abi.arg0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) >=s AMOD_LSL && old(abi.arg0) <=s AMOD_ROR, old(abi.arg0) - AMOD_LSL, -1)
 end
 contract mod_to_ext
 	inputs    abi.arg0
@@ -262,6 +266,7 @@ contract mod_to_ext
 	clobbers  abi.arg0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) >=s AMOD_UXTB && old(abi.arg0) <=s AMOD_SXTX, old(abi.arg0) - AMOD_UXTB, -1)
 end
 contract lookup_tbl
 	inputs    abi.arg0, abi.arg1
@@ -283,6 +288,7 @@ contract check_imm_width
 	clobbers  abi.arg1, abi.arg2, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == 0, if(old(abi.arg2) == 0, if((old(abi.arg1) >> 32) == 0, 1, 0), if(old(abi.arg2) == -1 && sext32(old(abi.arg1)) == old(abi.arg1) && old(abi.arg1) <s 0, 1, 0)), if(old(abi.arg2) == 0 || old(abi.arg2) == -1, 1, 0))
 end
 contract enc_mov_imm
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state

@@ -2,6 +2,32 @@
 // Pure portable Sapphire assembly (do portable, frame, contract; never uses abi.s5).
 
 SCOPE_CLOSED = defs.SCOPE_CLOSED
+STATE_TYPES = defs.State.types
+TYPE_PAGE_SHIFT = defs.TYPE_PAGE_SHIFT
+TYPE_PAGE_MASK = defs.TYPE_PAGE_MASK
+TYPEDESC_SIZE = defs.TypeDesc.SIZE
+TYPEDESC_KIND = defs.TypeDesc.kind
+TY_VEC = defs.TY_VEC
+TY_ID_F32 = defs.TY_ID_F32
+TY_ID_F32X2 = defs.TY_ID_F32X2
+TY_ID_I32 = defs.TY_ID_I32
+TY_ID_I32X2 = defs.TY_ID_I32X2
+TY_ID_U32 = defs.TY_ID_U32
+TY_ID_U32X2 = defs.TY_ID_U32X2
+TY_ID_U8 = defs.TY_ID_U8
+TY_ID_U8X16 = defs.TY_ID_U8X16
+TY_ID_U8X32 = defs.TY_ID_U8X32
+TY_UINT = defs.TY_UINT
+TY_INT = defs.TY_INT
+TY_FLOAT = defs.TY_FLOAT
+TY_PTR = defs.TY_PTR
+TY_CONST_PTR = defs.TY_CONST_PTR
+TY_STRUCT = defs.TY_STRUCT
+TY_ARRAY = defs.TY_ARRAY
+TY_VOID = defs.TY_VOID
+TY_ERROR = defs.TY_ERROR
+STATE_SYM_HT_CAP = defs.State.sym_ht_cap
+SYM_HT_BUCKETS = defs.SYM_HT_BUCKETS
 
 // ---- Contracts ----
 
@@ -41,6 +67,7 @@ contract is_vec_type
     clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) != 0 && old(mem32[mem64[mem64[state + STATE_TYPES] + ((abi.arg0 >> TYPE_PAGE_SHIFT) << 3)] + (abi.arg0 & TYPE_PAGE_MASK) * TYPEDESC_SIZE + TYPEDESC_KIND]) == TY_VEC, 1, 0)
 end
 
 contract vec_type_for
@@ -49,6 +76,8 @@ contract vec_type_for
     clobbers  abi.t0, flags
     stack_max 0
     stack_net 0
+	ensures   (old(abi.arg1) >=u 2 && old(abi.arg1) <=u 4) ==> (abi.ret0 == if(old(abi.arg0) == TY_ID_F32, TY_ID_F32X2 + old(abi.arg1) - 2, if(old(abi.arg0) == TY_ID_I32, TY_ID_I32X2 + old(abi.arg1) - 2, if(old(abi.arg0) == TY_ID_U32, TY_ID_U32X2 + old(abi.arg1) - 2, 0))))
+	ensures   (old(abi.arg1) <u 2 || old(abi.arg1) >u 4) ==> (abi.ret0 == if(old(abi.arg0) == TY_ID_U8 && old(abi.arg1) == 16, TY_ID_U8X16, if(old(abi.arg0) == TY_ID_U8 && old(abi.arg1) == 32, TY_ID_U8X32, 0)))
 end
 
 contract is_int_type
@@ -57,6 +86,8 @@ contract is_int_type
     clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
+	ensures   (old(abi.arg0) != 0) ==> (abi.t1 == old(mem32[mem64[mem64[state + STATE_TYPES] + ((abi.arg0 >> TYPE_PAGE_SHIFT) << 3)] + (abi.arg0 & TYPE_PAGE_MASK) * TYPEDESC_SIZE + TYPEDESC_KIND]))
+	ensures   abi.ret0 == if(old(abi.arg0) != 0 && (abi.t1 == TY_UINT || abi.t1 == TY_INT), 1, 0)
 end
 
 contract is_float_type
@@ -65,6 +96,7 @@ contract is_float_type
     clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) != 0 && old(mem32[mem64[mem64[state + STATE_TYPES] + ((abi.arg0 >> TYPE_PAGE_SHIFT) << 3)] + (abi.arg0 & TYPE_PAGE_MASK) * TYPEDESC_SIZE + TYPEDESC_KIND]) == TY_FLOAT, 1, 0)
 end
 
 contract mark_mod_uses_fp
@@ -93,6 +125,8 @@ contract is_ptr_type
     clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
+	ensures   (old(abi.arg0) != 0) ==> (abi.t1 == old(mem32[mem64[mem64[state + STATE_TYPES] + ((abi.arg0 >> TYPE_PAGE_SHIFT) << 3)] + (abi.arg0 & TYPE_PAGE_MASK) * TYPEDESC_SIZE + TYPEDESC_KIND]))
+	ensures   abi.ret0 == if(old(abi.arg0) != 0 && (abi.t1 == TY_PTR || abi.t1 == TY_CONST_PTR), 1, 0)
 end
 
 contract is_scalar_type
@@ -101,6 +135,8 @@ contract is_scalar_type
     clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
+	ensures   (old(abi.arg0) != 0) ==> (abi.t1 == old(mem32[mem64[mem64[state + STATE_TYPES] + ((abi.arg0 >> TYPE_PAGE_SHIFT) << 3)] + (abi.arg0 & TYPE_PAGE_MASK) * TYPEDESC_SIZE + TYPEDESC_KIND]))
+	ensures   abi.ret0 == if(old(abi.arg0) == 0 || abi.t1 == TY_STRUCT || abi.t1 == TY_ARRAY || abi.t1 == TY_VOID || abi.t1 == TY_VEC || abi.t1 == TY_ERROR, 0, 1)
 end
 
 contract concretize_untyped
@@ -132,6 +168,8 @@ contract sym_ht_mask
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   mem64[old(state) + STATE_SYM_HT_CAP] == if(old(mem64[state + STATE_SYM_HT_CAP]) == 0, SYM_HT_BUCKETS, old(mem64[state + STATE_SYM_HT_CAP]))
+	ensures   abi.ret0 == mem64[old(state) + STATE_SYM_HT_CAP] - 1
 end
 
 contract grow_sym_ht

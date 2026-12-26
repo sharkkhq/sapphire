@@ -47,10 +47,17 @@ start sys_prove "$KY" prove --check-unemitted --check-mem --target sysv_x64,aapc
 start sys_equiv "$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only "$SYS_COMMON_FNS" "$ROOT/src/sys_common.asm"
 start sys_opt "$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only "$SYS_COMMON_FNS" "$ROOT/src/sys_common.asm"
 
+# ---- Part 2b: Sapphire encoder & optimizer predicates (src/sapphire.asm) ----
+SAPPHIRE_FNS="is_r64,is_zr_gp,is_sp_gp,mod_to_shift,mod_to_ext,check_imm_width,reg_size,is_gp_sz,is_gp,imm_fits_s8_for_sz,imm_fits_store_sz"
+
+start sap_prove "$KY" prove --target sysv_x64,aapcs64 --only "$SAPPHIRE_FNS" "$ROOT/src/sapphire.asm"
+start sap_equiv "$KY" prove --equiv --target sysv_x64,aapcs64 --only "$SAPPHIRE_FNS" "$ROOT/src/sapphire.asm"
+start sap_opt "$KY" prove --opt-equiv safe --target sysv_x64,aapcs64 --only "$SAPPHIRE_FNS" "$ROOT/src/sapphire.asm"
+
 # ---- Part 3: tools/hydro/hydro.asm ----
-# Plain names cover both interop.is_ident_start and fmt.is_ident_start; pin0 state is
-# declared canonically in tools/hydro/spine.asm.
-HYDRO_FNS="is_ident_start,hex_val,slot_is_addr_taken,_di_word_start,_di_word_cont"
+# Plain names cover both interop.is_ident_start and fmt.is_ident_start (and is_ident_cont);
+# pin0 state is declared canonically in tools/hydro/spine.asm.
+HYDRO_FNS="is_ident_start,is_ident_cont,hex_val,slot_is_addr_taken,_di_word_start,_di_word_cont,is_vec_type,vec_type_for,is_int_type,is_float_type,is_ptr_type,is_scalar_type,sym_ht_mask,is_direct_rs_op,disp_ok,semver_caret_matches"
 
 start hydro_prove "$KY" prove --target sysv_x64,aapcs64 --only "$HYDRO_FNS" "$ROOT/tools/hydro/hydro.asm"
 start hydro_equiv "$KY" prove --equiv --target sysv_x64,aapcs64 --only "$HYDRO_FNS" "$ROOT/tools/hydro/hydro.asm"
@@ -98,9 +105,14 @@ expect_summary sys_equiv '# equiv summary: 9 proven, 0 violated, 0 unproven'
 expect_summary sys_opt   '# opt-equiv summary: 18 proven, 0 violated, 0 unproven'
 echo "PASS: src/sys_common.asm — 9/9 ensures/writes + --check-mem proven, 9 equiv, 18 opt-equiv safe"
 
-expect_summary hydro_prove '# prove summary: 6 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary hydro_equiv '# equiv summary: 6 proven, 0 violated, 0 unproven'
-expect_summary hydro_opt   '# opt-equiv summary: 12 proven, 0 violated, 0 unproven'
-echo "PASS: tools/hydro/hydro.asm — 6/6 ensures proven, 6 equiv, 12 opt-equiv safe"
+expect_summary sap_prove '# prove summary: 11 proven, 0 violated, 0 unproven, 0 bounded' 2
+expect_summary sap_equiv '# equiv summary: 11 proven, 0 violated, 0 unproven'
+expect_summary sap_opt   '# opt-equiv summary: 22 proven, 0 violated, 0 unproven'
+echo "PASS: src/sapphire.asm (a64_enc/x86_enc/core_opt) — 11/11 ensures proven, 11 equiv, 22 opt-equiv safe"
+
+expect_summary hydro_prove '# prove summary: 18 proven, 0 violated, 0 unproven, 0 bounded' 2
+expect_summary hydro_equiv '# equiv summary: 18 proven, 0 violated, 0 unproven'
+expect_summary hydro_opt   '# opt-equiv summary: 36 proven, 0 violated, 0 unproven'
+echo "PASS: tools/hydro/hydro.asm — 18/18 ensures proven, 18 equiv, 36 opt-equiv safe"
 
 echo "ALL PROVE TOOLCHAIN TESTS PASSED"

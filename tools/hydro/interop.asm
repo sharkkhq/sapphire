@@ -20,6 +20,7 @@ contract is_ident_cont
     clobbers  abi.t0, flags
     stack_max 0
     stack_net 0
+	ensures   abi.ret0 == if((old(abi.arg0) >=u 97 && old(abi.arg0) <=u 122) || (old(abi.arg0) >=u 65 && old(abi.arg0) <=u 90) || (old(abi.arg0) >=u 48 && old(abi.arg0) <=u 57) || old(abi.arg0) == 95, 1, 0)
 end
 
 contract skip_ws
@@ -385,9 +386,12 @@ end
 contract semver_caret_matches
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.arg2, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	ensures   (old(abi.arg1) & 0xffff00000000) != 0 ==> (abi.ret0 == if((old(abi.arg0) & 0xffff00000000) == (old(abi.arg1) & 0xffff00000000) && zext32(old(abi.arg0)) >=u zext32(old(abi.arg1)), 1, 0))
+	ensures   ((old(abi.arg1) & 0xffff00000000) == 0 && (old(abi.arg1) & 0xffff0000) != 0) ==> (abi.ret0 == if((old(abi.arg0) & 0xffffffff0000) == (old(abi.arg1) & 0xffffffff0000) && zext16(old(abi.arg0)) >=u zext16(old(abi.arg1)), 1, 0))
+	ensures   (old(abi.arg1) & 0xffffffff0000) == 0 ==> (abi.ret0 == if((old(abi.arg0) & 0xffffffffffff) == (old(abi.arg1) & 0xffffffffffff), 1, 0))
 end
 
 contract buf_app_cstr
@@ -10670,65 +10674,33 @@ load_asm_import:
 align 4
 semver_caret_matches:
 	do
-		let mv @ abi.arg0, rv @ abi.arg1
-		let mmaj @ abi.arg2, mmin @ abi.arg3, mpat @ abi.arg4
-		let rmaj @ abi.arg5, rmin @ abi.t0, rpat @ abi.t1
-		let r0 @ abi.ret0
-		mmaj := mv
-		mmaj >>= 32
-		mmaj &= 0xffff
-		mmin := mv
-		mmin >>= 16
-		mmin &= 0xffff
-		mpat := mv
-		mpat &= 0xffff
-		rmaj := rv
-		rmaj >>= 32
-		rmaj &= 0xffff
-		rmin := rv
-		rmin >>= 16
-		rmin &= 0xffff
-		rpat := rv
-		rpat &= 0xffff
-		if rmaj >u 0 then
-			if mmaj ~= rmaj then
-				r0 = 0
-				ret
-			end
-			if mmin >u rmin then
-				r0 = 1
-				ret
-			end
-			if mmin == rmin then
-				if mpat >=u rpat then
-					r0 = 1
-					ret
-				end
-			end
+		let mod_ver @ abi.arg0, req_ver @ abi.arg1, r0 @ abi.ret0
+		let mv @ abi.t0, rv @ abi.t1, diff @ abi.arg2
+		// Left-align the three u16 components, discarding non-version bits.
+		mv := mod_ver
+		rv := req_ver
+		mv <<= 16
+		rv <<= 16
+		if mv <u rv then
 			r0 = 0
 			ret
 		end
-		if rmin >u 0 then
-			if mmaj ~= 0 then
-				r0 = 0
-				ret
+		// Caret compatibility fixes the prefix through the first nonzero component.
+		diff := mv
+		diff ^= rv
+		mv := rv
+		mv >>= 48
+		if mv ~= 0 then
+			diff >>= 48
+		else
+			rv >>= 32
+			if rv ~= 0 then
+				diff >>= 32
 			end
-			if mmin == rmin then
-				if mpat >=u rpat then
-					r0 = 1
-					ret
-				end
-			end
-			r0 = 0
-			ret
 		end
-		if mmaj == 0 then
-			if mmin == 0 then
-				if mpat == rpat then
-					r0 = 1
-					ret
-				end
-			end
+		if diff == 0 then
+			r0 = 1
+			ret
 		end
 		r0 = 0
 		ret

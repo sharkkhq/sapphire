@@ -74,6 +74,7 @@ contract imm_fits_store_sz
 	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg1) == 8, if(sext32(old(abi.arg0)) == old(abi.arg0), 1, 0), if(old(abi.arg1) == 4, if((old(abi.arg0) >> 32) == 0 || sext32(old(abi.arg0)) == old(abi.arg0), 1, 0), if(old(abi.arg1) == 2, if((old(abi.arg0) >> 16) == 0 || sext16(old(abi.arg0)) == old(abi.arg0), 1, 0), if(old(abi.arg1) == 1, if((old(abi.arg0) >> 8) == 0 || sext8(old(abi.arg0)) == old(abi.arg0), 1, 0), 0))))
 end
 
 contract grow_a64_insn

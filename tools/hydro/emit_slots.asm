@@ -1266,12 +1266,20 @@ store_simple_rs:
 	end
 
 // is_direct_rs_op(op: arg0) -> ret0 = 1 if compound op can operate directly on r_sD (non-float), else 0
+TK_PLUS_EQ = defs.TK_PLUS_EQ
+TK_MINUS_EQ = defs.TK_MINUS_EQ
+TK_STAR_EQ = defs.TK_STAR_EQ
+TK_AMP_EQ = defs.TK_AMP_EQ
+TK_PIPE_EQ = defs.TK_PIPE_EQ
+TK_CARET_EQ = defs.TK_CARET_EQ
+
 contract is_direct_rs_op
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.ret0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == TK_PLUS_EQ || old(abi.arg0) == TK_MINUS_EQ || old(abi.arg0) == TK_STAR_EQ || old(abi.arg0) == TK_AMP_EQ || old(abi.arg0) == TK_PIPE_EQ || old(abi.arg0) == TK_CARET_EQ, 1, 0)
 end
 align 4
 is_direct_rs_op:
@@ -1900,6 +1908,7 @@ contract disp_ok
     clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) <=u 255 || ((old(abi.arg0) & (old(abi.arg1) - 1)) == 0 && old(abi.arg0) <=u ((old(abi.arg1) << 12) - old(abi.arg1))), 1, 0)
 end
 align 4
 disp_ok:
@@ -1918,8 +1927,9 @@ disp_ok:
             r0 = 0
             ret
         end
-        t1 = 4095
-        t1 *= ab
+		t1 := ab
+		t1 <<= 12
+		t1 -= ab
         if disp <=u t1 then
             r0 = 1
             ret

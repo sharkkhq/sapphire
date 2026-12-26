@@ -198,6 +198,7 @@ contract reg_size
 	clobbers  abi.arg0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == XR_GP8 || old(abi.arg0) == XR_GP8H, 1, if(old(abi.arg0) == XR_GP16, 2, if(old(abi.arg0) == XR_GP32, 4, if(old(abi.arg0) == XR_GP64, 8, 0))))
 end
 contract is_gp_sz
 	inputs    abi.arg0
@@ -205,6 +206,7 @@ contract is_gp_sz
 	clobbers  abi.arg0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == 1 || old(abi.arg0) == 2 || old(abi.arg0) == 4 || old(abi.arg0) == 8, 1, 0)
 end
 contract check_mem_sz
 	inputs    abi.arg0, abi.arg1
@@ -219,6 +221,7 @@ contract is_gp
 	clobbers  abi.arg0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) >=s XR_GP8 && old(abi.arg0) <=s XR_GP64, 1, 0)
 end
 contract parse_cc
 	inputs    abi.arg0
@@ -311,6 +314,7 @@ contract imm_fits_s8_for_sz
 	clobbers  abi.arg0, abi.t0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if((old(abi.arg1) & 6) != 0, 0, if(old(abi.arg2) == 2, if(sext16(old(abi.arg0)) >=s -128 && sext16(old(abi.arg0)) <=s 127, 1, 0), if(old(abi.arg2) == 4, if(sext32(old(abi.arg0)) >=s -128 && sext32(old(abi.arg0)) <=s 127, 1, 0), if(old(abi.arg0) >=s -128 && old(abi.arg0) <=s 127, 1, 0))))
 end
 contract imm_reloc_unsup
 	inputs    abi.arg0, abi.arg2, state
