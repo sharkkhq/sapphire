@@ -98,6 +98,11 @@ contract _artifact_key
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
+contract _routine_fragment
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
 contract store_artifacts
 	inputs abi.arg0, state
 	outputs abi.ret0
@@ -1097,12 +1102,168 @@ _artifact_key:
 	end
 
 align 4
+_routine_fragment:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ct @ abi.s0, sym @ abi.s1, data @ abi.s2, start @ abi.s3, finish @ abi.s4, idx @ abi.arg3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key: u8[32], body: u8[32], record: u8[64], line: u64, endline: u64, length: u64), align 16
+			movi @a1, st.CT_SIZE
+			a0 *= a1
+			ct = mem64[state + st.ST_CONTRACTS]
+			ct += a0
+			a0 = mem64[ct + st.CT_MOD]
+			a1 = mem64[ct + st.CT_NAME]
+			invoke core.find_ordinary_sym
+			if r0 <s 0 then
+				goto .rf_ret
+			end
+			a0 := r0
+			invoke core.sym_ptr
+			sym = r0
+			t0 = mem64[sym + st.SM_ADDR_DEF]
+			if t0 == 0 then
+				goto .rf_ret
+			end
+			a0 = mem64[ct + st.CT_FILE]
+			invoke sys.read_file
+			if r0 == 0 then
+				goto .rf_ret
+			end
+			data = r0
+			mem64[stack + frame.length] = r1
+			start = mem64[sym + st.SM_LINE]
+			finish = -1
+			idx = 0
+			.rf_next:
+			t0 = mem64[state + st.ST_SYM_LEN]
+			if idx >=u t0 then
+				goto .rf_ranges
+			end
+			a0 = idx
+			invoke core.sym_ptr
+			t0 = mem64[r0 + st.SM_KIND]
+			if t0 == st.SYM_LABEL then
+				t0 = mem64[r0 + st.SM_FILE]
+				t1 = mem64[ct + st.CT_FILE]
+				if t0 == t1 then
+					t0 = mem64[r0 + st.SM_LINE]
+					if t0 >u start then
+						if t0 <u finish then
+							finish = t0
+						end
+					end
+				end
+			end
+			idx += 1
+			goto .rf_next
+			.rf_ranges:
+			mem64[stack + frame.endline] = finish
+			finish = mem64[stack + frame.length]
+			t0 = 1
+			mem64[stack + frame.line] = t0
+			idx = 0
+			.rf_scan:
+			if idx >=u finish then
+				goto .rf_hash
+			end
+			t0 = mem64[stack + frame.line]
+			if t0 == start then
+				start = idx
+				goto .rf_end
+			end
+			t0 = mem8[data + idx]
+			if t0 == 10 then
+				t0 = mem64[stack + frame.line]
+				t0 += 1
+				mem64[stack + frame.line] = t0
+			end
+			idx += 1
+			goto .rf_scan
+			.rf_end:
+			while idx <u finish do
+				t0 = mem8[data + idx]
+				if t0 == 10 then
+					t0 = mem64[stack + frame.line]
+					t0 += 1
+					mem64[stack + frame.line] = t0
+					t1 = mem64[stack + frame.endline]
+					if t0 == t1 then
+						finish = idx
+						finish += 1
+						break
+					end
+				end
+				idx += 1
+			end
+			.rf_hash:
+			if start >=u finish then
+				goto .rf_ret
+			end
+			a0 = data
+			a0 += start
+			a1 = finish
+			a1 -= start
+			addr_stack @a2, frame.body
+			invoke _hash
+			a0 = mem64[ct + st.CT_NAME]
+			invoke sys.strlen
+			mem64[stack + frame.length] = r0
+			a0 := r0
+			a0 += 33
+			invoke sys.alloc
+			data = r0
+			a0 = data
+			a1 = mem64[ct + st.CT_NAME]
+			a2 = mem64[stack + frame.length]
+			invoke _copy
+			a0 = data
+			t0 = mem64[stack + frame.length]
+			a0 += t0
+			addr_stack @a1, frame.body
+			a2 = 32
+			invoke _copy
+			a0 = data
+			a1 = mem64[stack + frame.length]
+			a1 += 32
+			addr_stack @a2, frame.key
+			invoke _hash
+			addr_stack @a0, frame.record
+			a1 = ct
+			a1 += st.CT_IN_MASK
+			a2 = 64
+			invoke _copy
+			addr_stack @a0, frame.record
+			a1 = 64
+			addr_stack @a2, frame.record
+			invoke _hash
+			addr_stack @a0, frame.record
+			a0 += 32
+			addr_stack @a1, frame.body
+			a2 = 32
+			invoke _copy
+			addr.near @a0, _dir_frag
+			addr_stack @a1, frame.key
+			addr.near @a2, _ext_frag
+			invoke _path
+			a0 := r0
+			movi @a1, 0x47415246
+			addr_stack @a2, frame.record
+			a3 = 64
+			invoke _publish
+			.rf_ret:
+		end
+		ret
+	end
+
+align 4
 store_artifacts:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let idx @ abi.s0, pos @ abi.s1, data @ abi.s2, dir @ abi.s3, kind @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key: u8[32], digest: u8[32], path: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key: u8[32], digest: u8[32], path: u64, routine: u64), align 16
 			mem64[stack + frame.path] = a0
+			t0 = 0
+			mem64[stack + frame.routine] = t0
 			invoke _eligible
 			if r0 == 0 then
 				goto .art_ret
@@ -1114,8 +1275,7 @@ store_artifacts:
 			idx = 0
 			.art_loop:
 			if idx >=u 5 then
-				r0 = 0
-				goto .art_ret
+				goto .art_routines
 			end
 			if idx == 0 then
 				addr.near @dir, _dir_frag
@@ -1180,6 +1340,19 @@ store_artifacts:
 			invoke _publish
 			idx += 1
 			goto .art_loop
+			.art_routines:
+			t0 = mem64[state + st.ST_CONTRACT_LEN]
+			t1 = mem64[stack + frame.routine]
+			if t1 >=u t0 then
+				r0 = 0
+				goto .art_ret
+			end
+			a0 = t1
+			invoke _routine_fragment
+			t0 = mem64[stack + frame.routine]
+			t0 += 1
+			mem64[stack + frame.routine] = t0
+			goto .art_routines
 			.art_ret:
 		end
 		ret
