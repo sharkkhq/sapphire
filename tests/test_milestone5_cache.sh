@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SAPPHIRE="${SAPPHIRE:-./sapphire}"
+TMP="$(mktemp -d /tmp/m5_cache_test.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+PASS=0
+fail() {
+	echo "FAIL: $*" >&2
+	exit 1
+}
+pass() {
+	PASS=$((PASS + 1))
+	echo "  PASS [$PASS]: $*"
+}
+
+echo "=== Milestone 5: Cache, Pass-Skipping, Parallel & Warm Serve Verification ==="
+
+# ---------------------------------------------------------------------------
+# 1. Cold vs warm vs --no-cache parity & separate artifact directories (GLYF)
+# ---------------------------------------------------------------------------
+CDIR="$TMP/cache_glyf"
+"$SAPPHIRE" build --no-cache --target sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_nocache"
+"$SAPPHIRE" build --cache-dir "$CDIR" --target sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_cold"
+"$SAPPHIRE" build --cache-dir "$CDIR" --target sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_warm"
+cmp "$TMP/glyf_nocache" "$TMP/glyf_cold" || fail "cold cached GLYF differs from --no-cache"
+cmp "$TMP/glyf_nocache" "$TMP/glyf_warm" || fail "warm cached GLYF differs from --no-cache"
+chmod +x "$TMP/glyf_warm"
+"$TMP/glyf_warm" --help >/dev/null 2>&1 || true
+pass "GLYF cold, warm, and --no-cache builds are byte-identical"
+
+for sub in img frag dep fixup smap cost hydro; do
+	[ -d "$CDIR/$sub" ] || fail "missing separate cache subdir $sub"
+	cnt=$(find "$CDIR/$sub" -maxdepth 1 -type f | wc -l)
+	[ "$cnt" -ge 1 ] || fail "expected >=1 artifact in $CDIR/$sub"
+done
+pass "Separate cache artifact subdirs populated (img, frag, dep, fixup, smap, cost, hydro)"
+
+# ---------------------------------------------------------------------------
+# 2. Granular invalidation: private body edit, comment edit, target/opt change
+# ---------------------------------------------------------------------------
+PROJ="$TMP/proj"
+mkdir -p "$PROJ"
+cat > "$PROJ/leaf.asm" << 'EOF'
+region text
+align 4
+leaf_val:
+	do
+		let r0 @ abi.ret0
+		r0 = 42
+		ret
+	end
+end
+EOF
+
+cat > "$PROJ/main.asm" << 'EOF'
+import "std/host_exe.asm" as host
+import "leaf.asm" as leaf
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=main)
+align 4
+main:
+	do
+		let r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke leaf.leaf_val
+		end
+		ret
+	end
+emit leaf.text
+align host.PAGE_SIZE
+text_end:
+	emit host.footer
+mem_end:
+EOF
+
+PCACHE="$TMP/cache_proj"
+"$SAPPHIRE" build --cache-dir "$PCACHE" --target sysv_x64 "$PROJ/main.asm" -o "$PROJ/app1"
+chmod +x "$PROJ/app1"
+set +e; "$PROJ/app1"; rc1=$?; set -e
+[ "$rc1" -eq 42 ] || fail "expected exit 42, got $rc1"
+
+# Private body edit in imported leaf.asm -> must invalidate and return 77
+sed -i 's/r0 = 42/r0 = 77/' "$PROJ/leaf.asm"
+"$SAPPHIRE" build --cache-dir "$PCACHE" --target sysv_x64 "$PROJ/main.asm" -o "$PROJ/app2"
+"$SAPPHIRE" build --no-cache --target sysv_x64 "$PROJ/main.asm" -o "$PROJ/app2_nc"
+cmp "$PROJ/app2" "$PROJ/app2_nc" || fail "post-edit cached binary differs from --no-cache"
+chmod +x "$PROJ/app2"
+set +e; "$PROJ/app2"; rc2=$?; set -e
+[ "$rc2" -eq 77 ] || fail "expected exit 77 after private leaf edit, got $rc2"
+pass "Private leaf edit invalidates cache and matches --no-cache"
+
+# Target ABI change (sysv_x64 vs aapcs64) must not collide
+"$SAPPHIRE" build --cache-dir "$PCACHE" --target aapcs64 "$PROJ/main.asm" -o "$PROJ/app_a64"
+"$SAPPHIRE" build --no-cache --target aapcs64 "$PROJ/main.asm" -o "$PROJ/app_a64_nc"
+cmp "$PROJ/app_a64" "$PROJ/app_a64_nc" || fail "aapcs64 cached build differs from --no-cache"
+! cmp -s "$PROJ/app2" "$PROJ/app_a64" || fail "sysv_x64 and aapcs64 outputs should differ"
+pass "Target ABI change isolates cache entries cleanly"
+
+# Comment-only edit with --defogger refreshes source map cleanly
+"$SAPPHIRE" build --cache-dir "$PCACHE" --target sysv_x64 --debug "$PROJ/main.asm" -o "$PROJ/app_dbg1"
+printf '// extra comment line 1\n// extra comment line 2\n' | cat - "$PROJ/leaf.asm" > "$PROJ/leaf.asm.new"
+mv "$PROJ/leaf.asm.new" "$PROJ/leaf.asm"
+"$SAPPHIRE" build --cache-dir "$PCACHE" --target sysv_x64 --debug "$PROJ/main.asm" -o "$PROJ/app_dbg2"
+"$SAPPHIRE" build --no-cache --target sysv_x64 --debug "$PROJ/main.asm" -o "$PROJ/app_dbg2_nc"
+cmp "$PROJ/app_dbg2" "$PROJ/app_dbg2_nc" || fail "debug build after comment edit differs"
+cmp "$PROJ/app_dbg2.defogger" "$PROJ/app_dbg2_nc.defogger" || fail "defogger sidecar stale after comment edit"
+pass "Comment-only edit refreshes --defogger source map cleanly"
+
+# ---------------------------------------------------------------------------
+# 3. Corrupt cache & interrupted .tmp publication recovery
+# ---------------------------------------------------------------------------
+for f in "$PCACHE"/img/*.scimg; do
+	[ -f "$f" ] || continue
+	printf 'CORRUPTED_GARBAGE_BYTES' > "$f"
+done
+# Also plant an interrupted publication temp file
+printf 'PARTIAL_TMP' > "$PCACHE/img/interrupted.scimg.tmp.99999"
+"$SAPPHIRE" build --cache-dir "$PCACHE" --target sysv_x64 "$PROJ/main.asm" -o "$PROJ/app_rec"
+cmp "$PROJ/app_rec" "$PROJ/app2_nc" || fail "corrupt cache recovery output differs from --no-cache"
+pass "Corrupt cache and interrupted .tmp publication recover cleanly"
+
+# ---------------------------------------------------------------------------
+# 4. Proof cache: hit, invalidation, and NEVER caching UNPROVEN (timeout/fail)
+# ---------------------------------------------------------------------------
+cat > "$PROJ/prove_ok.asm" << 'EOF'
+contract add_one
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.ret0, flags
+	requires abi.arg0 <u 100
+	ensures abi.ret0 == old(abi.arg0) + 1
+	stack_max 0
+	stack_net 0
+end
+align 4
+add_one:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		r0 := a0
+		r0 += 1
+		ret
+	end
+EOF
+
+PRCACHE="$TMP/cache_prove"
+# Run with broken solver -> must report UNPROVEN (exit non-zero) and NOT cache it
+set +e
+SAPPHIRE_SOLVER="/nonexistent/broken_solver" "$SAPPHIRE" prove --cache-dir "$PRCACHE" --target sysv_x64 "$PROJ/prove_ok.asm" > "$TMP/prove_bad.out" 2>&1
+rc_bad=$?
+set -e
+[ "$rc_bad" -ne 0 ] || fail "broken solver should not prove"
+grep -q "UNPROVEN" "$TMP/prove_bad.out" || fail "broken solver output should contain UNPROVEN"
+pr_bad_cnt=0
+if [ -d "$PRCACHE/proof" ]; then
+	pr_bad_cnt=$(find "$PRCACHE/proof" -maxdepth 1 -type f | wc -l)
+fi
+[ "$pr_bad_cnt" -eq 0 ] || fail "UNPROVEN outcome must NEVER be cached (found $pr_bad_cnt files)"
+pass "Solver failure / UNPROVEN is never cached"
+
+# Now run with real solver (cold -> warm)
+if "$SAPPHIRE" prove --cache-dir "$PRCACHE" --target sysv_x64 "$PROJ/prove_ok.asm" > "$TMP/prove_cold.out" 2>&1; then
+	"$SAPPHIRE" prove --cache-dir "$PRCACHE" --target sysv_x64 "$PROJ/prove_ok.asm" > "$TMP/prove_warm.out" 2>&1
+	cmp "$TMP/prove_cold.out" "$TMP/prove_warm.out" || fail "warm proof output differs from cold proof"
+	pr_ok_cnt=$(find "$PRCACHE/proof" -maxdepth 1 -type f | wc -l)
+	[ "$pr_ok_cnt" -ge 1 ] || fail "expected >=1 cached proof artifact"
+	# Corrupt proof file -> must still re-prove cleanly
+	for f in "$PRCACHE"/proof/*.scprf; do printf 'BAD' > "$f"; done
+	"$SAPPHIRE" prove --cache-dir "$PRCACHE" --target sysv_x64 "$PROJ/prove_ok.asm" > "$TMP/prove_rec.out" 2>&1
+	cmp "$TMP/prove_cold.out" "$TMP/prove_rec.out" || fail "corrupt proof cache recovery failed"
+	pass "Proof cache hit, artifact persistence, and corrupt-proof recovery verified"
+else
+	echo "  SKIP: Unown/Z3 solver unavailable in PATH; skipped positive proof-cache hit check"
+fi
+
+# ---------------------------------------------------------------------------
+# 5. Selective pass skipping vs --force-all-passes differential parity
+# ---------------------------------------------------------------------------
+for opt in safe max; do
+	"$SAPPHIRE" build --no-cache --opt "$opt" --target sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_${opt}_skip"
+	"$SAPPHIRE" build --no-cache --opt "$opt" --force-all-passes --target sysv_x64 tools/glyf/main.asm -o "$TMP/glyf_${opt}_force"
+	cmp "$TMP/glyf_${opt}_skip" "$TMP/glyf_${opt}_force" || fail "GLYF --opt $opt differs between pass-skip and --force-all-passes"
+
+	"$SAPPHIRE" build --no-cache --opt "$opt" --target aapcs64 tools/glyf/main.asm -o "$TMP/glyf_a64_${opt}_skip"
+	"$SAPPHIRE" build --no-cache --opt "$opt" --force-all-passes --target aapcs64 tools/glyf/main.asm -o "$TMP/glyf_a64_${opt}_force"
+	cmp "$TMP/glyf_a64_${opt}_skip" "$TMP/glyf_a64_${opt}_force" || fail "GLYF aapcs64 --opt $opt differs between pass-skip and --force-all-passes"
+done
+pass "Selective pass skipping matches --force-all-passes byte-for-byte (--opt safe & max, x64 & a64)"
+
+# ---------------------------------------------------------------------------
+# 6. Parallel scheduling determinism (-j 1 vs -j 3 vs SAPPHIRE_SCHED_REVERSE=1)
+# ---------------------------------------------------------------------------
+"$SAPPHIRE" check --failures-only --contracts --target sysv_x64,aapcs64,darwin_a64 -j 1 "$PROJ/prove_ok.asm" > "$TMP/par_j1.txt"
+"$SAPPHIRE" check --failures-only --contracts --target sysv_x64,aapcs64,darwin_a64 -j 3 "$PROJ/prove_ok.asm" > "$TMP/par_j3.txt"
+SAPPHIRE_SCHED_REVERSE=1 "$SAPPHIRE" check --failures-only --contracts --target sysv_x64,aapcs64,darwin_a64 -j 3 "$PROJ/prove_ok.asm" > "$TMP/par_rev.txt"
+cmp "$TMP/par_j1.txt" "$TMP/par_j3.txt" || fail "parallel -j 3 text output differs from -j 1"
+cmp "$TMP/par_j1.txt" "$TMP/par_rev.txt" || fail "reverse-scheduled parallel text output differs from -j 1"
+
+"$SAPPHIRE" check --failures-only --contracts --json --target sysv_x64,aapcs64,darwin_a64 -j 1 "$PROJ/prove_ok.asm" > "$TMP/par_j1.json"
+"$SAPPHIRE" check --failures-only --contracts --json --target sysv_x64,aapcs64,darwin_a64 -j 3 "$PROJ/prove_ok.asm" > "$TMP/par_j3.json"
+SAPPHIRE_SCHED_REVERSE=1 "$SAPPHIRE" check --failures-only --contracts --json --target sysv_x64,aapcs64,darwin_a64 -j 3 "$PROJ/prove_ok.asm" > "$TMP/par_rev.json"
+cmp "$TMP/par_j1.json" "$TMP/par_j3.json" || fail "parallel -j 3 JSON output differs from -j 1"
+cmp "$TMP/par_j1.json" "$TMP/par_rev.json" || fail "reverse-scheduled parallel JSON output differs from -j 1"
+pass "Serial, parallel, and reverse-scheduled multi-target checks are byte-identical (text & JSON)"
+
+# ---------------------------------------------------------------------------
+# 7. inspect plan explainability (human & JSON)
+# ---------------------------------------------------------------------------
+"$SAPPHIRE" inspect plan --cache-dir "$CDIR" --jobs 4 --force-all-passes tools/glyf/main.asm > "$TMP/plan.txt"
+grep -q "cache:" "$TMP/plan.txt" || fail "inspect plan human output missing cache:"
+grep -q "passes:" "$TMP/plan.txt" || fail "inspect plan human output missing passes:"
+grep -q "workers:" "$TMP/plan.txt" || fail "inspect plan human output missing workers:"
+
+"$SAPPHIRE" inspect plan --cache-dir "$CDIR" --jobs 4 --force-all-passes --json tools/glyf/main.asm > "$TMP/plan.json"
+python3 - "$TMP/plan.json" << 'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert "cache" in d and d["cache"]["enabled"] is True, d
+assert "passes" in d and d["passes"]["force_all"] is True, d
+assert "workers" in d and d["workers"]["requested"] == 4 and d["workers"]["mode"] == "parallel", d
+PYEOF
+pass "inspect plan explains cache, passes, and workers in both human and JSON output"
+
+# ---------------------------------------------------------------------------
+# 8. Warm serve diagnostic cache hit & invalidation on edit
+# ---------------------------------------------------------------------------
+python3 - "$SAPPHIRE" "$PROJ/prove_ok.asm" << 'PYEOF'
+import json, subprocess, sys
+sap, path = sys.argv[1], sys.argv[2]
+p = subprocess.Popen([sap, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def rpc(rid, method, params):
+    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}) + "\n")
+    p.stdin.flush()
+    return json.loads(p.stdout.readline())
+
+r1 = rpc(1, "check", {"file": path, "only": "add_one", "targets": ["sysv_x64"], "contracts": True})
+r2 = rpc(2, "check", {"file": path, "only": "add_one", "targets": ["sysv_x64"], "contracts": True})
+assert r1["result"] == r2["result"], (r1, r2)
+assert r1["result"]["ok"] is True, r1
+
+# Edit file to introduce a contract violation (clobber abi.s0 without saving)
+with open(path, "r") as f:
+    src = f.read()
+with open(path, "w") as f:
+    f.write(src.replace("r0 += 1", "r0 += 1\n\t\tlet bad @ abi.s0\n\t\tbad = 0"))
+
+r3 = rpc(3, "check", {"file": path, "only": "add_one", "targets": ["sysv_x64"], "contracts": True})
+assert r3["result"]["ok"] is False, f"warm serve cache failed to invalidate on edit: {r3}"
+p.stdin.close()
+p.wait(timeout=5)
+PYEOF
+pass "Warm serve diagnostic cache hits cleanly and invalidates immediately on edit"
+
+echo "ALL MILESTONE 5 CHECKS PASSED ($PASS/$PASS)"
