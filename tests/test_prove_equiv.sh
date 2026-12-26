@@ -192,4 +192,86 @@ fi
 grep -q '\[UNPROVEN\] five_args' "$TMP/adv_in.out"
 echo "  PASS: Adversarial --equiv non-canonical output & arity mismatch blocked!"
 
+echo "=== 6. Source-to-Machine Translation Validation (--trans-val & --profile verified) ==="
+cat > "$TMP/trans_ok.asm" <<'EOF'
+org 0x400000
+contract inc_add
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+	calls     none
+	allocations none
+	syscalls  none
+	spills    0
+	requires  abi.arg0 <u 1000 && abi.arg1 <u 1000
+	ensures   abi.ret0 == old(abi.arg0) + old(abi.arg1)
+end
+inc_add:
+	do
+		let a @ abi.arg0, b @ abi.arg1, r @ abi.ret0
+		r := a
+		r += b
+		ret
+	end
+EOF
+"$KY" prove --trans-val --target sysv_x64,aapcs64 "$TMP/trans_ok.asm" > "$TMP/trans_ok.out"
+grep -q '\[PROVEN  \] inc_add' "$TMP/trans_ok.out"
+"$KY" check --profile verified --target sysv_x64 "$TMP/trans_ok.asm" > "$TMP/verified_ok.out"
+grep -q '\[PROVEN  \] inc_add' "$TMP/verified_ok.out"
+
+# Deliberately wrong lowering (x86 emits wrong subtraction/unguarded idiv) must be caught as VIOLATED
+cat > "$TMP/trans_bad_div.asm" <<'EOF'
+org 0x400000
+contract bad_sdiv
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg2, flags
+	stack_max 0
+	stack_net 0
+	requires  abi.arg1 ~= 0
+end
+bad_sdiv:
+	do
+		let a @ abi.arg0, b @ abi.arg1, r @ abi.ret0
+		if_arch x86
+			mov rax, @a
+			cqo
+			idiv @b
+		elseif_arch aarch64
+			sdiv @r, @a, @b
+		end
+		ret
+	end
+EOF
+if "$KY" prove --trans-val --target sysv_x64 "$TMP/trans_bad_div.asm" > "$TMP/trans_bad_div.out" 2>&1; then
+	echo "FAIL: unguarded x86 idiv (INT_MIN / -1 trap) must be caught by --trans-val"
+	cat "$TMP/trans_bad_div.out"
+	exit 1
+fi
+grep -qE '\[(VIOLATED|UNPROVEN)\] bad_sdiv' "$TMP/trans_bad_div.out"
+
+# Unsupported instruction must fail closed as UNPROVEN under --trans-val
+cat > "$TMP/trans_unsup.asm" <<'EOF'
+org 0x400000
+contract unsup_insn
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.arg2, flags
+	stack_max 0
+	stack_net 0
+end
+unsup_insn:
+	rdtsc
+	ret
+EOF
+if "$KY" prove --trans-val --target sysv_x64 "$TMP/trans_unsup.asm" > "$TMP/trans_unsup.out" 2>&1; then
+	echo "FAIL: unsupported instruction must fail closed as UNPROVEN under --trans-val"
+	cat "$TMP/trans_unsup.out"
+	exit 1
+fi
+grep -q '\[UNPROVEN\] unsup_insn' "$TMP/trans_unsup.out"
+echo "  PASS: Source-to-machine translation validation (--trans-val & --profile verified) verified!"
+
 echo "ALL EQUIVALENCE & TRANSLATION VALIDATION TESTS PASSED"

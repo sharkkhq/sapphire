@@ -231,8 +231,8 @@ python3 - "$TMP/pos.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 assert d["target"] == "sysv_x64" and d["ok"] is True, d
-assert d["summary"] == {"proven": 5, "violated": 0, "unproven": 0, "bounded": 0}, d
-assert len(d["routines"]) == 5 and all(r["status"] == "proven" for r in d["routines"]), d
+assert d["summary"] == {"proven": 5, "violated": 0, "unproven": 0, "bounded": 0, "trusted": 0}, d
+assert len(d["routines"]) == 5 and all(r["status"] == "proven" and r["boundary"] == "complete" for r in d["routines"]), d
 PY
 echo "  PASS: --json schema verified!"
 
@@ -267,5 +267,85 @@ if "$KY" prove --target sysv_x64 "$TMP/loop_unannot.asm" > "$TMP/loop.out" 2>&1;
 fi
 grep -q '\[UNPROVEN\] spin_n' "$TMP/loop.out"
 echo "  PASS: unannotated loop fails closed as UNPROVEN!"
+
+echo "=== 4. Bounded loops (--bmc), TRUSTED boundary, changed assumptions, cost & verified profile ==="
+"$KY" prove --target sysv_x64 --bmc 4 --json "$TMP/loop_unannot.asm" > "$TMP/bmc.json"
+python3 - "$TMP/bmc.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["summary"]["bounded"] == 1 and d["summary"]["proven"] == 0, d
+assert d["routines"][0]["status"] == "bounded_ok" and d["routines"][0]["boundary"] == "bounded", d
+PY
+echo "  PASS: --bmc reports BOUNDED (never rebranded as PROVEN)!"
+
+cat > "$TMP/trusted_and_assume.asm" <<'EOF'
+org 0x400000
+contract ext_trusted
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  none
+	stack_max 0
+	stack_net 0
+	calls     none
+	allocations none
+	syscalls  none
+	spills    0
+	trusted
+	ensures   abi.ret0 == old(abi.arg0)
+end
+ext_trusted:
+	do
+		let a @ abi.arg0, r @ abi.ret0
+		r := a
+		ret
+	end
+
+contract with_assume
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+	ensures   abi.ret0 == 42
+end
+with_assume:
+	do
+		let a @ abi.arg0, r @ abi.ret0
+		// prove: assume abi.arg0 == 42
+		r := a
+		ret
+	end
+EOF
+"$KY" prove --target sysv_x64 --json "$TMP/trusted_and_assume.asm" > "$TMP/ta.json"
+python3 - "$TMP/ta.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["summary"]["trusted"] == 1 and d["summary"]["proven"] == 1, d
+by_name = {r["symbol"]: r for r in d["routines"]}
+assert by_name["ext_trusted"]["status"] == "trusted" and by_name["ext_trusted"]["boundary"] == "trusted", d
+assert by_name["with_assume"]["assumes"] == 1 and by_name["with_assume"]["boundary"] == "assumed", d
+PY
+# Changing the assumption to abi.arg0 == 41 MUST immediately fail with VIOLATED + witness
+sed 's/abi.arg0 == 42/abi.arg0 == 41/' "$TMP/trusted_and_assume.asm" > "$TMP/ta_changed.asm"
+if "$KY" prove --target sysv_x64 --only with_assume "$TMP/ta_changed.asm" > "$TMP/ta_changed.out" 2>&1; then
+	echo "FAIL: weakened assumption must cause VIOLATED"
+	cat "$TMP/ta_changed.out"
+	exit 1
+fi
+grep -q '\[VIOLATED\] with_assume' "$TMP/ta_changed.out"
+echo "  PASS: TRUSTED boundary & changed assumption verified!"
+
+# sapphire inspect cost (human + JSON)
+"$KY" inspect cost "$TMP/trusted_and_assume.asm" > "$TMP/cost.txt"
+grep -q "ext_trusted" "$TMP/cost.txt"
+"$KY" inspect cost --json "$TMP/trusted_and_assume.asm" > "$TMP/cost.json"
+python3 - "$TMP/cost.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert len(d["routines"]) >= 2, d
+r = [x for x in d["routines"] if x["symbol"] == "ext_trusted"][0]
+assert r["target"] and r["calls"] == 0 and r["syscalls"] == 0 and r["allocations"] == 0 and r["spills"] == 0, r
+PY
+echo "  PASS: sapphire inspect cost (human + JSON) verified!"
 
 echo "ALL PROVE CORE TESTS PASSED"

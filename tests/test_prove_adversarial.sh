@@ -245,4 +245,98 @@ fi
 grep -q '\[VIOLATED\] lit_ovf_annot' "$TMP/adv7b.out"
 echo "  PASS: Adv 7 blocked (integer literal overflow rejected in both contract clauses & // prove: annotations!)!"
 
-echo "ALL 7 ADVERSARIAL SOUNDNESS REGRESSION TESTS PASSED"
+echo "=== Adv 8. Unsupported instruction MUST fail closed (UNPROVEN) ==="
+cat > "$TMP/adv8.asm" <<'EOF'
+org 0x400000
+contract unsup_rdtsc
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.arg2, flags
+	stack_max 0
+	stack_net 0
+	ensures   abi.ret0 == 0
+end
+unsup_rdtsc:
+	rdtsc
+	ret
+EOF
+if "$KY" prove --target sysv_x64 "$TMP/adv8.asm" > "$TMP/adv8.out" 2>&1; then
+	echo "FAIL: Adv 8 unsupported instruction must fail closed as UNPROVEN"
+	cat "$TMP/adv8.out"
+	exit 1
+fi
+grep -q '\[UNPROVEN\] unsup_rdtsc' "$TMP/adv8.out"
+echo "  PASS: Adv 8 blocked (unsupported instruction fails closed as UNPROVEN)!"
+
+echo "=== Adv 9. Unknown/indirect callee MUST fail closed in prove AND violate calls/syscalls/allocations none ==="
+cat > "$TMP/adv9.asm" <<'EOF'
+org 0x400000
+contract indirect_caller
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+	calls     none
+	allocations none
+	syscalls  none
+	ensures   abi.ret0 == 0
+end
+indirect_caller:
+	do
+		let fn_ptr @ abi.arg0
+		frame save abi.lr, align 16
+			invoke_ind @fn_ptr
+		end
+		ret
+	end
+EOF
+if "$KY" check --contracts --target sysv_x64 "$TMP/adv9.asm" > "$TMP/adv9_chk.out" 2>&1; then
+	echo "FAIL: Adv 9 indirect call must violate calls/allocations/syscalls none"
+	cat "$TMP/adv9_chk.out"
+	exit 1
+fi
+grep -q 'calls none' "$TMP/adv9_chk.out"
+grep -q 'allocations none' "$TMP/adv9_chk.out"
+grep -q 'syscalls none' "$TMP/adv9_chk.out"
+if "$KY" prove --target sysv_x64 "$TMP/adv9.asm" > "$TMP/adv9_prv.out" 2>&1; then
+	echo "FAIL: Adv 9 indirect call must fail closed in prove"
+	cat "$TMP/adv9_prv.out"
+	exit 1
+fi
+echo "  PASS: Adv 9 blocked (indirect/unknown callee violates effect budgets & fails closed)!"
+
+echo "=== Adv 10. Missing or failing solver MUST fail closed (UNPROVEN, nonzero exit) ==="
+cat > "$TMP/adv10.asm" <<'EOF'
+org 0x400000
+contract need_solver
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+	requires  abi.arg0 <u 100 && abi.arg1 <u 100
+	ensures   abi.ret0 <u 200
+end
+need_solver:
+	do
+		let a @ abi.arg0, b @ abi.arg1, r @ abi.ret0
+		r := a
+		r += b
+		ret
+	end
+EOF
+if "$KY" prove --target sysv_x64 --solver /nonexistent/unown "$TMP/adv10.asm" > "$TMP/adv10_miss.out" 2>&1; then
+	echo "FAIL: Adv 10 missing solver must fail closed!"
+	cat "$TMP/adv10_miss.out"
+	exit 1
+fi
+if "$KY" prove --target sysv_x64 --solver /bin/false "$TMP/adv10.asm" > "$TMP/adv10_fail.out" 2>&1; then
+	echo "FAIL: Adv 10 crashing solver must fail closed!"
+	cat "$TMP/adv10_fail.out"
+	exit 1
+fi
+grep -q '\[UNPROVEN\] need_solver' "$TMP/adv10_fail.out"
+echo "  PASS: Adv 10 blocked (missing/crashing solver fails closed as UNPROVEN)!"
+
+echo "ALL 10 ADVERSARIAL SOUNDNESS REGRESSION TESTS PASSED"
