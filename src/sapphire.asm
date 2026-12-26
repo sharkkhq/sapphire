@@ -358,6 +358,22 @@ ST_CACHE_REUSED_FNS = st.ST_CACHE_REUSED_FNS
 ST_CACHE_REPROVED = st.ST_CACHE_REPROVED
 ST_CACHE_PROOF_HITS = st.ST_CACHE_PROOF_HITS
 ST_CACHE_MISS_REASON = st.ST_CACHE_MISS_REASON
+ST_MOD_IFACES = st.ST_MOD_IFACES
+ST_MOD_IFACE_LEN = st.ST_MOD_IFACE_LEN
+ST_MOD_IFACE_CAP = st.ST_MOD_IFACE_CAP
+ST_HYDRO_LOWER_MODE = st.ST_HYDRO_LOWER_MODE
+ST_GEN_ASM_BYTES = st.ST_GEN_ASM_BYTES
+ST_GEN_PARSE_ENTRIES = st.ST_GEN_PARSE_ENTRIES
+ST_HANDWRITTEN_PARSE_ENTRIES = st.ST_HANDWRITTEN_PARSE_ENTRIES
+ST_DIRECT_HYDRO_MODS = st.ST_DIRECT_HYDRO_MODS
+ST_CUR_SRC_ORIGIN = st.ST_CUR_SRC_ORIGIN
+ST_LOWER_STATS_FLAGS = st.ST_LOWER_STATS_FLAGS
+SRC_ORIGIN_HANDWRITTEN = st.SRC_ORIGIN_HANDWRITTEN
+SRC_ORIGIN_GENERATED = st.SRC_ORIGIN_GENERATED
+SRC_ORIGIN_DIRECT_TYPED = st.SRC_ORIGIN_DIRECT_TYPED
+HYDRO_LOWER_DIRECT = st.HYDRO_LOWER_DIRECT
+HYDRO_LOWER_LEGACY_TEXT = st.HYDRO_LOWER_LEGACY_TEXT
+HYDRO_LOWER_DIRECT_STRICT = st.HYDRO_LOWER_DIRECT_STRICT
 CACHEF_DISABLED = st.CACHEF_DISABLED
 CACHEF_FORCE_ALL_PASSES = st.CACHEF_FORCE_ALL_PASSES
 CACHEF_EXPLAIN = st.CACHEF_EXPLAIN
@@ -2225,6 +2241,11 @@ include once "tools/hydro/shader.asm" as sh
 include once "tools/hydro/emit.asm" as codegen
 include once "tools/hydro/frontend.asm" as hydro_fe
 include once "host/hydro_bridge.asm" as hydro_bridge
+include once "compiler/ir/mod_iface.asm" as mod_iface
+include once "compiler/ir/direct_shader.asm" as direct_shader
+include once "compiler/ir/direct_expr.asm" as direct_expr
+include once "compiler/ir/direct_stmt.asm" as direct_stmt
+include once "compiler/ir/direct_lower.asm" as direct_lower
 include once "host/cache.asm" as cache
 include once "compiler/machine/parallel.asm" as parallel
 align 4

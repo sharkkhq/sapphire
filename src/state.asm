@@ -571,8 +571,18 @@ struct State
 	cache_reproved:    u64
 	cache_proof_hits:  u64
 	cache_miss_reason: u64
+	mod_ifaces:        u64
+	mod_iface_len:     u64
+	mod_iface_cap:     u64
+	hydro_lower_mode:  u64
+	gen_asm_bytes:     u64
+	gen_parse_entries: u64
+	handwritten_parse_entries: u64
+	direct_hydro_mods: u64
+	cur_src_origin:    u64
+	lower_stats_flags: u64
 end
-assert State.SIZE == 1936
+assert State.SIZE == 2016
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -827,7 +837,27 @@ ST_CACHE_REUSED_FNS  = State.cache_reused_fns
 ST_CACHE_REPROVED    = State.cache_reproved
 ST_CACHE_PROOF_HITS  = State.cache_proof_hits
 ST_CACHE_MISS_REASON = State.cache_miss_reason
+ST_MOD_IFACES        = State.mod_ifaces
+ST_MOD_IFACE_LEN     = State.mod_iface_len
+ST_MOD_IFACE_CAP     = State.mod_iface_cap
+ST_HYDRO_LOWER_MODE  = State.hydro_lower_mode
+ST_GEN_ASM_BYTES     = State.gen_asm_bytes
+ST_GEN_PARSE_ENTRIES = State.gen_parse_entries
+ST_HANDWRITTEN_PARSE_ENTRIES = State.handwritten_parse_entries
+ST_DIRECT_HYDRO_MODS = State.direct_hydro_mods
+ST_CUR_SRC_ORIGIN    = State.cur_src_origin
+ST_LOWER_STATS_FLAGS = State.lower_stats_flags
 ST_SIZE            = State.SIZE
+
+// Source origin kinds (ST_CUR_SRC_ORIGIN)
+SRC_ORIGIN_HANDWRITTEN  = 0
+SRC_ORIGIN_GENERATED    = 1
+SRC_ORIGIN_DIRECT_TYPED = 2
+
+// Hydro lowering modes (ST_HYDRO_LOWER_MODE)
+HYDRO_LOWER_DIRECT        = 0
+HYDRO_LOWER_LEGACY_TEXT   = 1
+HYDRO_LOWER_DIRECT_STRICT = 2
 
 // Cache flags (ST_CACHE_FLAGS)
 CACHEF_DISABLED         = 1

@@ -102,6 +102,11 @@ include once "tools/hydro/shader.asm" as sh
 include once "tools/hydro/emit.asm" as codegen
 include once "tools/hydro/frontend.asm" as hydro_fe
 include once "host/hydro_bridge.asm" as hydro_bridge
+include once "compiler/ir/mod_iface.asm" as mod_iface
+include once "compiler/ir/direct_shader.asm" as direct_shader
+include once "compiler/ir/direct_expr.asm" as direct_expr
+include once "compiler/ir/direct_stmt.asm" as direct_stmt
+include once "compiler/ir/direct_lower.asm" as direct_lower
 align 4
 include once "lexer.asm"
 align 4
