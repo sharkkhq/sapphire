@@ -43,11 +43,13 @@ Whenever a defect class is generalizable, close the tooling gap (or file a focus
 ```bash
 make                                                                  # Golden Stage-0 -> Stage-1 == Stage-2 fixed-point bootstrap (zero C compiler)
 make update-bootstrap                                                 # Cross-build, verify & promote bootstrap/sapphire-{sysv_x64,aapcs64,darwin_a64} + SHA256SUMS
-./sapphire build [bin_name|file.asm] [-t <abi>] [--debug] [-o <out>]  # Assemble binary or [bin.<name>] from sapphire.toml (--debug emits .defogger)
-./sapphire inspect api [file.asm] [--filter <q>] [--search <sym>] [--json] # Search std/ or inspect structs/regions/contracts/hydro FFI
-./sapphire inspect <abi|ident|symbol|state|scope|disasm> [args...]    # Query 6-ABI maps, reserved idents, line state, legal scope, or disasm
-./sapphire new <routine|struct|module|contract> [args...]             # Emit verified single-tab boilerplate or synthesize a portable contract
-./sapphire check [--profile fast|strict|stdlib] [--prove] [--only <sym>] [--json] <file.asm|-> # Contracts, lint, fmt & formal SMT proofs
+./sapphire build [bin_name|file.asm|file.hydro] [-t <abi>] [--no-cache] [-j N] [-o <out>] # Assemble/build binary or [bin.<name>] from sapphire.toml
+./sapphire run [bin_name|file.asm|file.hydro] [-- args...]            # Build and run host binary directly
+./sapphire fmt [file.asm|...]                                         # Format sources (routes through fix --fmt-only)
+./sapphire inspect api [file.asm|file.hydro] [--filter <q>] [--search <sym>] [--json] # Search std/ or inspect .asm/.hydro APIs directly
+./sapphire inspect <plan|cost|abi|ident|symbol|state|scope|disasm> [args...] # Query resolved build plan, post-layout costs, 6-ABI maps, or disasm
+./sapphire new <project|routine|struct|module|contract> [args...]     # Scaffold a new project, single-tab boilerplate, or portable contract
+./sapphire check [--profile fast|strict|stdlib|verified] [--prove] [--trans-val] [--only <sym>] [--json] <file.asm|-> # Contracts, lint, fmt, SMT proofs & translation validation
 ./sapphire fix [--write|--diff|--fmt-only] [--fix-contracts] [--json] <file.asm|-> # Proof-gated transactional repair & formatting
 ./sapphire exe <sign|verify|inspect|status|update> [args...]          # Verifiable EXE1 package lifecycle
 ./sapphire serve [--mcp]                                              # Warm stdio MCP / JSON-RPC 2.0 server (7 tools; batch arrays)
