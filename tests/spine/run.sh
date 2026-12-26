@@ -138,6 +138,7 @@ ST_DEP_LEN         = 96
 ST_DEP_CAP         = 104
 ST_DIAG_QUIET      = 112
 ST_SLAB_HEAD       = 120
+ST_TOOLS_UNOWN     = 128
 ST_OUT_MMAP        = 128
 ST_CWD_CACHE       = 136
 ST_LEX_SCRATCH     = 144
@@ -159,7 +160,7 @@ EOF
 for abi in aapcs64 sysv_x64; do
     out="$("$KY" check --target "$abi" --contracts "$TMP/check_sys.asm")"
     summary="$(printf '%s\n' "$out" | grep '^# check summary:' || true)"
-    if ! printf '%s\n' "$summary" | grep -q '82 proven, 0 violated, 0 unproven, 0 findings'; then
+    if ! printf '%s\n' "$summary" | grep -q '88 proven, 0 violated, 0 unproven, 0 findings'; then
         echo "FAIL [check $abi src/sys.asm]: unexpected summary: $summary"
         printf '%s\n' "$out" | tail -n 30
         exit 1

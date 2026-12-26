@@ -2653,8 +2653,8 @@ ntdll:
 				t0 = 0
 				mem64[stack + frame.e1] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e1]
+				r1 := t0
 				goto .L106
 			end
 			// @loc maps.hydro:397
@@ -2672,8 +2672,8 @@ ntdll:
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l3]
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L106:
 		end
 		ret
@@ -3003,8 +3003,8 @@ emit_label:
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L124
 			end
 			// @loc maps.hydro:438
@@ -3071,8 +3071,8 @@ emit_label:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L124
 					.L125:
 					// @loc maps.hydro:447
@@ -3088,24 +3088,24 @@ emit_label:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L124
 					.L126:
 					// @loc maps.hydro:448
 					t0 = 1
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L124
 				end
 				// @loc maps.hydro:450
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L124
 			end
 			// @loc maps.hydro:452
@@ -3145,16 +3145,16 @@ emit_label:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L124
 				.L128:
 				// @loc maps.hydro:457
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L124
 				.L127:
 				// @loc maps.hydro:459
@@ -3176,16 +3176,16 @@ emit_label:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L124
 				.L130:
 				// @loc maps.hydro:461
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L124
 				.L129:
 			end
@@ -3193,8 +3193,8 @@ emit_label:
 			t0 = 1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L124:
 		end
 		ret

@@ -91,38 +91,38 @@ expect_summary() {
 	fi
 }
 
-expect_summary ct_prove '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary ct_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven'
-expect_summary ct_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven'
+expect_summary ct_prove '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary ct_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary ct_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: std/crypto/ct.asm — 7/7 CT + mem + functional proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
 
-expect_summary fe_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary fe_mem   '# prove summary: 10 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary fe_equiv '# equiv summary: 3 proven, 0 violated, 0 unproven'
-expect_summary fe_opt   '# opt-equiv summary: 6 proven, 0 violated, 0 unproven'
+expect_summary fe_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary fe_mem   '# prove summary: 10 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary fe_equiv '# equiv summary: 3 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary fe_opt   '# opt-equiv summary: 6 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: std/crypto/fe25519.asm — 13/13 CT + 10/10 mem proven (x2 ISAs), 3 equiv, 6 opt-equiv safe"
 
-expect_summary chacha_ct '# prove summary: 4 proven, 0 violated, 0 unproven, 0 bounded' 2
+expect_summary chacha_ct '# prove summary: 4 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 echo "PASS: std/crypto/chacha20_poly1305.asm — 4/4 CT primitives proven (x2 ISAs)"
 
-expect_summary aes_ct    '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary aes_equiv '# equiv summary: 1 proven, 0 violated, 0 unproven'
-expect_summary aes_opt   '# opt-equiv summary: 1 proven, 0 violated, 0 unproven'
-expect_summary gcm_ct    '# prove summary: 2 proven, 0 violated, 0 unproven, 0 bounded' 2
+expect_summary aes_ct    '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary aes_equiv '# equiv summary: 1 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary aes_opt   '# opt-equiv summary: 1 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary gcm_ct    '# prove summary: 2 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 echo "PASS: std/crypto/{aes,aes_gcm}.asm — 9/9 CT (bitsliced S-box + GHASH + MixCol) proven (x2 ISAs), 1 equiv, 1 opt-equiv safe"
 
-expect_summary p256_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary p256_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven'
-expect_summary p256_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven'
+expect_summary p256_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary p256_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary p256_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: std/crypto/p256.asm — 13/13 CT field/cswap proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
 
-expect_summary p384_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary p384_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven'
-expect_summary p384_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven'
+expect_summary p384_ct    '# prove summary: 13 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary p384_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary p384_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: std/crypto/p384.asm — 13/13 CT field/cswap proven (x2 ISAs), 4 equiv, 8 opt-equiv safe"
 
-expect_summary sha256_ct '# prove summary: 2 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary sha512_ct '# prove summary: 3 proven, 0 violated, 0 unproven, 0 bounded' 2
+expect_summary sha256_ct '# prove summary: 2 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary sha512_ct '# prove summary: 3 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
 echo "PASS: std/crypto/{sha256,sha512}.asm — 5/5 CT init+compress proven (x2 ISAs)"
 
 # ---- Part 7: Existing dual-arch crypto regression suites (parallel) ----

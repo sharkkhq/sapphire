@@ -22,7 +22,7 @@ ALLOCATION = 4
 INTEGER = 65538
 RETURN_SITE = 6
 struct Context, layout=c
-	flags: u32
+	_h_flags: u32
 	dr: u32[4] // hydro: [4]u32
 	status: u32
 	control: u32
@@ -31,14 +31,14 @@ struct Context, layout=c
 	gp: u32[6] // hydro: [6]u32
 	base: u32
 	pc: u32
-	cs: u32
+	_h_cs: u32
 	ps: u32
 	stack_pointer: u32
-	ss: u32
+	_h_ss: u32
 	extended: u8[512] // hydro: [512]u8
 end
 assert Context.SIZE == 716
-assert Context.flags == 0
+assert Context._h_flags == 0
 assert Context.dr == 4
 assert Context.status == 20
 assert Context.control == 24
@@ -47,10 +47,10 @@ assert Context.segments == 140
 assert Context.gp == 156
 assert Context.base == 180
 assert Context.pc == 184
-assert Context.cs == 188
+assert Context._h_cs == 188
 assert Context.ps == 192
 assert Context.stack_pointer == 196
-assert Context.ss == 200
+assert Context._h_ss == 200
 assert Context.extended == 204
 
 struct Event, layout=c
@@ -89,13 +89,13 @@ assert Thread.control == 84
 
 struct Point, layout=c
 	address: u32
-	byte: u8
+	_h_byte: u8
 	armed: u8 // hydro: bool
 	dirty: u8 // hydro: bool
 end
 assert Point.SIZE == 8
 assert Point.address == 0
-assert Point.byte == 4
+assert Point._h_byte == 4
 assert Point.armed == 5
 assert Point.dirty == 6
 
@@ -5107,8 +5107,8 @@ after_call:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L238
 			.L239:
 			// @loc debug.hydro:590
@@ -5178,8 +5178,8 @@ after_call:
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L238
 			end
 			// @loc debug.hydro:600
@@ -5211,8 +5211,8 @@ after_call:
 						sete r10b
 						movzx @t0:32, r10b
 					end
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L238
 				end
 			end
@@ -5226,8 +5226,8 @@ after_call:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L238:
 		end
 		ret
@@ -8501,13 +8501,13 @@ _hstr_5892:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=win64_x64
-// @hydro-input kind=asm path=allocation.asm ver=1.0.0 blake3=ac5fd6d85883bb3779b3f3cdd08525122a9c243792375372fdc8b695b7286238
+// @hydro-input kind=asm path=allocation.asm ver=1.0.0 blake3=5bfe25dd2229668021e5cae10b898f17af88cc7720cd1ba388ec3faa42d631ad
 // @hydro-input kind=hydro path=debug.hydro ver=1.0.0 blake3=d470cb192b279dfacb93965ed9820f8019a85e199347cc65d20576dcf6e1248d
 // @hydro-input kind=asm path=debug_abi.asm ver=1.0.0 blake3=71690426268118372b340a43c0c871c9b23fc36061df3f034f9cf8ebd0283fb6
-// @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=3ce911d1e49caa05c79f14f2f321cca546e42ef78251b99ea7343f2285496cdc
+// @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=4621943dc9d33792d1c9c7dd6fff76f999c0caefa0ed090920e0a344d8c9c384
 // @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=4fa2f8635f192c6bd7354ac4115c50f0fc2f61eddb08123f3045375388b9778b
 // @hydro-input kind=asm path=service.asm ver=1.0.0 blake3=27445c77b5ac14ccb7e7def810de6ab24b38b1a2fb46dc61d7574c498ea0696d
-// @hydro-input kind=asm path=session.asm ver=1.0.0 blake3=a7078f086c734efef40186f62edf5957956249fe46dd75cea445cd5753c2e916
+// @hydro-input kind=asm path=session.asm ver=1.0.0 blake3=5741e0012d84f86aebb3f0ad6dbe543b34f6cd866107b83d8b336ac2e5810941
 // @hydro-input kind=asm path=std/abi/win32.asm ver=1.0.0 blake3=1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4
 // @hydro-input kind=asm path=std/ds/hashmap.asm ver=1.0.0 blake3=ed55c5e2ba3cd88b951a3a614273242571f9a71fb04e1452e420bf277faf70bc
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3

@@ -56,6 +56,7 @@ struct State
 	last_err_file:   u64
 	last_err_line:   u64
 	last_err_msg:    u64
+	tools_unown:     u64
 end
 
 ST_ARENA_CUR       = State.arena_cur
@@ -77,6 +78,7 @@ ST_CWD_CACHE       = State.cwd_cache
 ST_INTERN_TBL      = State.intern_tbl
 ST_LEX_SCRATCH     = State.lex_scratch
 ST_LEX_SCRATCH_CAP = State.lex_scratch_cap
+ST_TOOLS_UNOWN     = State.tools_unown
 ST_STDIN_BUF       = State.stdin_buf
 ST_STDIN_LEN       = State.stdin_len
 ST_LAST_ERR_FILE   = State.last_err_file

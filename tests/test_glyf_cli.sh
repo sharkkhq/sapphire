@@ -5,7 +5,7 @@ source tests/test_common.sh
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 "${HYDRO:-./hydro}" compile --reproducible tools/glyf/cli.hydro -o "$TMP/cli.asm"
-sed 's|build/glyf/cli.asm|./cli.asm|' tools/glyf/main.asm > "$TMP/main.asm"
+sed 's|cli\.hydro|./cli.asm|' tools/glyf/main.asm > "$TMP/main.asm"
 python3 -m tools.glyf build examples/glyf/signal.glyft -o "$TMP/signal.glyf"
 printf '<svg><path fill="url(#paint)" d="M0 0L5 5Z"/></svg>' > "$TMP/bad.svg"
 printf '<svg viewBox="0 0 20 20"><g transform="translate(1 2)"><polygon fill="#abcdef" opacity="0.5" points="0,0 2,4 6,0"/></g><rect width="1" height="2"/></svg>' > "$TMP/shapes.svg"

@@ -2363,16 +2363,16 @@ word_at:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L77
 			.L78:
 			// @loc allocation.hydro:278
 			t0 = 1
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[stack + frame.l2]
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L77:
 		end
 		ret
@@ -3441,7 +3441,7 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=win64_x64
 // @hydro-input kind=hydro path=allocation.hydro ver=1.0.0 blake3=46aae1d9be75637c0d557f487b93e1da830c9fa3fd6b3fc8761a8b3447cde3b4
-// @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=3ce911d1e49caa05c79f14f2f321cca546e42ef78251b99ea7343f2285496cdc
+// @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=4621943dc9d33792d1c9c7dd6fff76f999c0caefa0ed090920e0a344d8c9c384
 // @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=4fa2f8635f192c6bd7354ac4115c50f0fc2f61eddb08123f3045375388b9778b
 // @hydro-input kind=asm path=std/abi/pe64.asm ver=1.0.0 blake3=6578bf07305dd88fe3a280cb379abb746e2771584240ec3dd9d0357806bbcf9a
 // @hydro-input kind=asm path=std/abi/win32.asm ver=1.0.0 blake3=1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4

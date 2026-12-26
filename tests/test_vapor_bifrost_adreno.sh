@@ -207,7 +207,7 @@ function run_live_frame(c: *AdrenoVaporCap, out_h: *u64): i32
 	bf.finish(&cmd)
 	rc = bf.submit(&c.dev, bt.QUEUE_COMPUTE, &cmd, &fence)
 	if rc ~= bt.OK then return rc end
-	rc = bf.wait(&c.dev, &fence, -1)
+	rc = bf.wait(&c.dev, &fence, u64.max)
 	if rc ~= bt.OK then return rc end
 
 	// 2. Timed 32-Draw 2-Pipeline 3D Hardware Raster Pass (16x pipe_a + mid-pass switch + 16x pipe_b!)
@@ -260,7 +260,7 @@ function run_live_frame(c: *AdrenoVaporCap, out_h: *u64): i32
 
 	rc = bf.submit(&c.dev, bt.QUEUE_GFX, &cmd, &fence)
 	if rc ~= bt.OK then return rc end
-	rc = bf.wait(&c.dev, &fence, -1)
+	rc = bf.wait(&c.dev, &fence, u64.max)
 	if rc ~= bt.OK then return rc end
 
 	// Sync readbacks & measure real ALWAYSON GPU ticks
@@ -389,7 +389,7 @@ function run_hostile_and_churn(c: *AdrenoVaporCap): i32
 			local pr = bf.poll(&c.dev, &fences[slot])
 			if pr < 0 then return 33 end
 			if pr == 0 then
-				if bf.wait(&c.dev, &fences[slot], -1) ~= bt.OK then return 34 end
+				if bf.wait(&c.dev, &fences[slot], u64.max) ~= bt.OK then return 34 end
 			end
 		end
 		if bf.begin(&c.dev, &cmd, &c.ibs[slot]) ~= bt.OK then return 35 end
@@ -399,7 +399,7 @@ function run_hostile_and_churn(c: *AdrenoVaporCap): i32
 		pi += 1
 	end
 	for k in 0 ..< 4 do
-		if bf.wait(&c.dev, &fences[k as usize], -1) ~= bt.OK then return 38 end
+		if bf.wait(&c.dev, &fences[k as usize], u64.max) ~= bt.OK then return 38 end
 	end
 
 	// 8x live Compute+3D frame + texture churn proving bit-exact golden hash & 0 leaks

@@ -177,8 +177,8 @@ next_word:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L0
 				end
 				// @loc session.hydro:35
@@ -200,8 +200,8 @@ next_word:
 				a0 := r_s1
 				invoke wb.cstr_len
 				t0 := r0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L0
 			end
 			// @loc session.hydro:39
@@ -258,8 +258,8 @@ next_word:
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 24]
 			t0 -= r_s1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L0:
 		end
 		ret
@@ -295,8 +295,8 @@ number:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L5:
 		end
 		ret
@@ -1389,8 +1389,8 @@ parse_duration_ms:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L52
 			end
 			// @loc session.hydro:171
@@ -1438,8 +1438,8 @@ parse_duration_ms:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L52
 			end
 			// @loc session.hydro:177
@@ -1459,8 +1459,8 @@ parse_duration_ms:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L52
 			end
 			// @loc session.hydro:182
@@ -1501,8 +1501,8 @@ parse_duration_ms:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L52
 			end
 			.L55:
@@ -1589,8 +1589,8 @@ parse_duration_ms:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L52
 				.L65:
 				.L63:
@@ -1608,8 +1608,8 @@ parse_duration_ms:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L52
 			.L66:
 			// @loc session.hydro:211
@@ -1631,8 +1631,8 @@ parse_duration_ms:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L52
 			end
 			// @loc session.hydro:212
@@ -1679,8 +1679,8 @@ parse_duration_ms:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L52
 			end
 			// @loc session.hydro:221
@@ -1690,16 +1690,16 @@ parse_duration_ms:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L52
 			end
 			// @loc session.hydro:223
 			t0 = 1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L52:
 		end
 		ret
@@ -3734,7 +3734,7 @@ _hstr_2764:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=win64_x64
-// @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=3ce911d1e49caa05c79f14f2f321cca546e42ef78251b99ea7343f2285496cdc
+// @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=4621943dc9d33792d1c9c7dd6fff76f999c0caefa0ed090920e0a344d8c9c384
 // @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=4fa2f8635f192c6bd7354ac4115c50f0fc2f61eddb08123f3045375388b9778b
 // @hydro-input kind=asm path=service.asm ver=1.0.0 blake3=27445c77b5ac14ccb7e7def810de6ab24b38b1a2fb46dc61d7574c498ea0696d
 // @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=4e22651c1338b17b8f9fd3c40bfdb77b118a65365b7bf68b13976957e1170e48

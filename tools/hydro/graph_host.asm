@@ -303,7 +303,7 @@ assemble:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, t0 @ abi.t0
 		let build @ abi.s0, args @ abi.s1, dest @ abi.s2, temp @ abi.s3, root @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argv: u64[13], tool: u8[512], report: ptr), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argv: u64[14], tool: u8[512], report: ptr), align 16
 			build = mem64[state + defs.State.graph]
 			dest = mem64[build + defs.Graph.binary]
 			root = mem64[build + defs.Graph.host_path]
@@ -372,6 +372,9 @@ assemble:
 				mem64[a1] = t0
 				a1 += 16
 			end
+			addr.near @t0, .no_cache
+			mem64[a1] = t0
+			a1 += 8
 			t0 = mem64[build + defs.Graph.prune]
 			if t0 ~= 0 then
 				addr.near @t0, .prune
@@ -426,6 +429,7 @@ assemble:
 .target: byte "-t", 0
 .output: byte "-o", 0
 .prune: byte "--prune", 0
+.no_cache: byte "--no-cache", 0
 .report: byte "--link-report", 0
 .std: byte "-S", 0
 .failure: byte "hydro: could not assemble or publish host executable\n", 0

@@ -89,7 +89,7 @@ echo "  PASS: empty formal clause rejected cleanly"
 
 echo "=== 3. prove CLI alias --help & flag validation ==="
 "$KY" prove --help > "$TMP/help.out"
-grep -q 'check \[options\].*(--prove)' "$TMP/help.out"
+grep -q 'Usage: sapphire prove' "$TMP/help.out"
 if "$KY" prove --bmc 0 "$TMP/formal.asm" 2>"$TMP/bmc0.err"; then
 	echo "FAIL: --bmc 0 should be rejected"
 	exit 1

@@ -254,12 +254,15 @@ _classify:
 			if t0 ~= 0 then
 				mask |= 1
 			end
-			t0:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
-			if t0 == x86_enc.XOP_REG then
-				t0 = smem8[ins + x86_enc.XI_OPS + x86_enc.XO_RCLS]
-				if t0 == x86_enc.XR_GP32 then
-					t0 = mem64[rec + advise.CF_WREGS]
-					mask |= t0
+			t0:32 = mem8[ins + x86_enc.XI_NOPS]
+			if t0 ~= 0 then
+				t0:32 = mem8[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
+				if t0 == x86_enc.XOP_REG then
+					t0 = smem8[ins + x86_enc.XI_OPS + x86_enc.XO_RCLS]
+					if t0 == x86_enc.XR_GP32 then
+						t0 = mem64[rec + advise.CF_WREGS]
+						mask |= t0
+					end
 				end
 			end
 			t0 = mem64[stack + frame.first]

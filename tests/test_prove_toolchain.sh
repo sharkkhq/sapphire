@@ -84,35 +84,35 @@ expect_summary() {
 	fi
 }
 
-expect_summary math_prove '# prove summary: 9 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary math_equiv '# equiv summary: 9 proven, 0 violated, 0 unproven'
-expect_summary math_opt   '# opt-equiv summary: 18 proven, 0 violated, 0 unproven'
+expect_summary math_prove '# prove summary: 9 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary math_equiv '# equiv summary: 9 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary math_opt   '# opt-equiv summary: 18 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: std/math/math.asm — 9/9 requires/ensures proven, 9 equiv, 18 opt-equiv safe"
 
-expect_summary ops_prove '# prove summary: 12 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary ops_arith '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary ops_equiv '# equiv summary: 12 proven, 0 violated, 0 unproven'
-expect_summary ops_opt   '# opt-equiv summary: 38 proven, 0 violated, 0 unproven'
+expect_summary ops_prove '# prove summary: 12 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary ops_arith '# prove summary: 7 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary ops_equiv '# equiv summary: 12 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary ops_opt   '# opt-equiv summary: 38 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: std/math/ops.asm — 12/12 op ensures proven, 7/7 div/mod --check-arith zero #DE traps, 12 equiv, 38 opt-equiv safe"
 
-expect_summary f64_prove '# prove summary: 4 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary f64_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven'
-expect_summary f64_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven'
+expect_summary f64_prove '# prove summary: 4 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary f64_equiv '# equiv summary: 4 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary f64_opt   '# opt-equiv summary: 8 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: std/math/f64_bits.asm — 4/4 bit routines proven, 4 equiv, 8 opt-equiv safe"
 
-expect_summary sys_prove '# prove summary: 9 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary sys_equiv '# equiv summary: 9 proven, 0 violated, 0 unproven'
-expect_summary sys_opt   '# opt-equiv summary: 18 proven, 0 violated, 0 unproven'
+expect_summary sys_prove '# prove summary: 9 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary sys_equiv '# equiv summary: 9 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary sys_opt   '# opt-equiv summary: 18 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: src/sys_common.asm — 9/9 ensures/writes + --check-mem proven, 9 equiv, 18 opt-equiv safe"
 
-expect_summary sap_prove '# prove summary: 11 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary sap_equiv '# equiv summary: 11 proven, 0 violated, 0 unproven'
-expect_summary sap_opt   '# opt-equiv summary: 22 proven, 0 violated, 0 unproven'
+expect_summary sap_prove '# prove summary: 11 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary sap_equiv '# equiv summary: 11 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary sap_opt   '# opt-equiv summary: 22 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: src/sapphire.asm (a64_enc/x86_enc/core_opt) — 11/11 ensures proven, 11 equiv, 22 opt-equiv safe"
 
-expect_summary hydro_prove '# prove summary: 18 proven, 0 violated, 0 unproven, 0 bounded' 2
-expect_summary hydro_equiv '# equiv summary: 18 proven, 0 violated, 0 unproven'
-expect_summary hydro_opt   '# opt-equiv summary: 36 proven, 0 violated, 0 unproven'
+expect_summary hydro_prove '# prove summary: 18 proven, 0 violated, 0 unproven, 0 bounded, 0 trusted' 2
+expect_summary hydro_equiv '# equiv summary: 18 proven, 0 violated, 0 unproven, 0 trusted'
+expect_summary hydro_opt   '# opt-equiv summary: 36 proven, 0 violated, 0 unproven, 0 trusted'
 echo "PASS: tools/hydro/hydro.asm — 18/18 ensures proven, 18 equiv, 36 opt-equiv safe"
 
 echo "ALL PROVE TOOLCHAIN TESTS PASSED"

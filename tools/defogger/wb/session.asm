@@ -2656,8 +2656,8 @@ contract _hydro_cb_279
 									t0 = 1
 									mem64[stack + frame.e0] = t0
 									t0 = mem64[r_s0]
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L58
 								end
 								// @loc session.hydro:331
@@ -2666,8 +2666,8 @@ contract _hydro_cb_279
 								t0 := r_s4
 								t0 += 56
 								t0 = mem64[t0 + 32]
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L58
 							end
 							// @loc session.hydro:334
@@ -2742,8 +2742,8 @@ contract _hydro_cb_279
 									t0 = mem64[t0 + 40]
 									t1 = mem64[stack + frame.l7]
 									t0 += t1
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L58
 								end
 								goto .L65
@@ -2788,8 +2788,8 @@ contract _hydro_cb_279
 									t0 = 1
 									mem64[stack + frame.e0] = t0
 									t0 = mem64[r_s0]
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L58
 								end
 								.L66:
@@ -2801,8 +2801,8 @@ contract _hydro_cb_279
 								t0 := r_s4
 								t0 += 56
 								t0 = mem64[t0 + 40]
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L58
 							end
 							.L59:
@@ -2829,8 +2829,8 @@ contract _hydro_cb_279
 								t0 = 1
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[r_s0]
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L58
 							end
 							// @loc session.hydro:366
@@ -2924,8 +2924,8 @@ contract _hydro_cb_279
 								t0 = 1
 								mem64[stack + frame.e0] = t0
 								t0 := r_s3
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L58
 							end
 							.L67:
@@ -2940,16 +2940,16 @@ contract _hydro_cb_279
 								t0 = 1
 								mem64[stack + frame.e0] = t0
 								t0 := r_s1
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L58
 							end
 							// @loc session.hydro:383
 							t0 = 0
 							mem64[stack + frame.e0] = t0
 							t0 = 0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							.L58:
 						end
 						ret
@@ -5820,8 +5820,8 @@ contract _hydro_cb_279
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L121
 							end
 							// @loc session.hydro:856
@@ -5842,8 +5842,8 @@ contract _hydro_cb_279
 							a0 := r_s0
 							invoke dec.x86_immediate
 							t0 := r0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L121
 							.L122:
 							// @loc session.hydro:859
@@ -5901,8 +5901,8 @@ contract _hydro_cb_279
 							.L124:
 							mem64[stack + frame.e0] = t0
 							t0 = mem64[r_s0 + 16]
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							.L121:
 						end
 						ret
@@ -9644,8 +9644,8 @@ contract _hydro_cb_279
 							t0 = 0
 							mem64[stack + frame.e0] = t0
 							t0 = 0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L219
 							.L220:
 							// @loc session.hydro:1385
@@ -9681,8 +9681,8 @@ contract _hydro_cb_279
 							t0 = 0
 							mem64[stack + frame.e0] = t0
 							t0 = 0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L219
 							.L224:
 							// @loc session.hydro:1390
@@ -9691,8 +9691,8 @@ contract _hydro_cb_279
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L219
 							end
 							// @loc session.hydro:1391
@@ -9711,8 +9711,8 @@ contract _hydro_cb_279
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L219
 							end
 							// @loc session.hydro:1394
@@ -9739,8 +9739,8 @@ contract _hydro_cb_279
 							t0 = 0
 							mem64[stack + frame.e0] = t0
 							t0 = 0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L219
 							.L226:
 							// @loc session.hydro:1397
@@ -9774,8 +9774,8 @@ contract _hydro_cb_279
 								t0 := r_s4
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l10]
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L219
 							end
 							// @loc session.hydro:1402
@@ -9803,8 +9803,8 @@ contract _hydro_cb_279
 							t0 = 0
 							mem64[stack + frame.e0] = t0
 							t0 = 0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							.L219:
 						end
 						ret
@@ -33553,7 +33553,7 @@ contract _hydro_cb_279
 				// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 				// @hydro-input kind=asm path=std/storage/atomic_file.asm ver=1.0.0 blake3=261b2cc27edd8ac617faae23918719509a4c39ba21bce51ebf50834dca32ce88
 				// @hydro-input kind=asm path=stdio.asm ver=1.0.0 blake3=5cee1b28161a1b400ecc9c59f8c86e5416a030421530d0cde73c6b68163d4169
-				// @hydro-input kind=asm path=tools/defogger/memory.asm ver=1.0.0 blake3=a09bbcd765bf00d50c97b3812ef57a138ce86f960a8c15483eaa76c7d1db405e
+				// @hydro-input kind=asm path=tools/defogger/memory.asm ver=1.0.0 blake3=2d998ae9289584e4b2a9002efb82e028b38a8111046b6552e12c9619e3a6944b
 				// @hydro-input kind=asm path=types_dec.asm ver=1.0.0 blake3=224330221899db5bb7326204497f5cc96ac279afeb58aafa59b084526b38bf7c
 				// @hydro-input kind=asm path=view.asm ver=1.0.0 blake3=02e1e085074c37fb61e950b2807612e538e4b382984cd205bfab5cbf56dbaa08
 				// @hydro-provenance-end
