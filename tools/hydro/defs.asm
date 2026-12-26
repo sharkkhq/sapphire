@@ -248,6 +248,9 @@ struct State, layout=c
     cur_fn_has_spills_max: u64  // 1 if function declared `spills <N>`
     cur_fn_spills_max:    u64   // declared max spill count
     cur_fn_calls_none:    u64   // 1 if function declared `calls none`
+    cur_fn_allocs_none:   u64   // 1 if function declared `allocations none`
+    cur_fn_syscalls_none: u64   // 1 if function declared `syscalls none`
+    cur_fn_trusted:       u64   // 1 if function declared `trusted`
     cur_fn_live_mask:     u64   // bitmask of GP regs (0..10) occupied by promoted locals/params
     bounds_env_ptr:       u64   // dynamic array of proven span bounds facts in sema
     bounds_env_len:       u64   // active count of proven span bounds facts
@@ -451,9 +454,17 @@ NK_FN_CONTRACT  = 28    // op = FNC_*, a = expr node (requires/ensures/writes), 
 FNC_STACK_MAX   = 1
 FNC_SPILLS      = 2
 FNC_CALLS_NONE  = 3
-FNC_REQUIRES    = 4
-FNC_ENSURES     = 5
-FNC_WRITES      = 6
+FNC_REQUIRES      = 4
+FNC_ENSURES       = 5
+FNC_WRITES        = 6
+FNC_ALLOCS_NONE   = 7
+FNC_SYSCALLS_NONE = 8
+FNC_READS         = 9
+FNC_DISJOINT      = 10
+FNC_TRUSTED       = 11
+FNC_INVARIANT     = 12
+FNC_DECREASES     = 13
+FNC_ASSUME        = 14
 
 SH_STAGE_COMPUTE  = 0
 SH_STAGE_VERTEX   = 1

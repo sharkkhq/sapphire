@@ -180,6 +180,11 @@ CT_FLG_RAW_ENTRY  = 32
 CT_FLG_HAS_ARGS   = 64
 CT_FLG_IAT        = 128
 CT_FLG_INTERNAL   = 256
+CT_FLG_CALLS_NONE    = 512
+CT_FLG_ALLOCS_NONE   = 1024
+CT_FLG_SYSCALLS_NONE = 2048
+CT_FLG_HAS_SPILLS    = 4096
+CT_FLG_TRUSTED       = 8192
 
 SYM_BIND_LOCAL  = 0
 SYM_BIND_GLOBAL = 1
@@ -553,9 +558,10 @@ struct State
 	link_report_path: u64
 	proj_default:    u64
 	tools_hydro:     u64
+	tools_unown:     u64
 	proj_manifest:   u64
 end
-assert State.SIZE == 1840
+assert State.SIZE == 1848
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -797,6 +803,7 @@ ST_LINK_CAP        = State.link_cap
 ST_LINK_REPORT_PATH = State.link_report_path
 ST_PROJ_DEFAULT    = State.proj_default
 ST_TOOLS_HYDRO     = State.tools_hydro
+ST_TOOLS_UNOWN     = State.tools_unown
 ST_PROJ_MANIFEST   = State.proj_manifest
 ST_SIZE            = State.SIZE
 
@@ -826,8 +833,9 @@ struct ContractDecl
 	stack_max: u64
 	stack_net: u64
 	stack_args: u64
+	spills_max: u64
 end
-assert ContractDecl.SIZE == 112
+assert ContractDecl.SIZE == 120
 CT_MOD       = ContractDecl.mod_idx
 CT_NAME      = ContractDecl.sym_name
 CT_FILE      = ContractDecl.file
@@ -842,6 +850,7 @@ CT_FLAGS     = ContractDecl.flags
 CT_STACK_MAX = ContractDecl.stack_max
 CT_STACK_NET = ContractDecl.stack_net
 CT_STACK_ARGS = ContractDecl.stack_args
+CT_SPILLS_MAX = ContractDecl.spills_max
 CT_SIZE      = ContractDecl.SIZE
 
 // Formal verification clauses attached to contracts (side-table ST_PROVE_CLAUSES)
@@ -891,10 +900,12 @@ PAN_TEXT = ProveAnnot.text
 PAN_SIZE = ProveAnnot.SIZE
 
 // Prove mode flags (CliCfg.prove_flags)
-PROVEF_EQUIV       = 1
-PROVEF_CHECK_MEM   = 2
-PROVEF_CHECK_ARITH = 4
-PROVEF_CHECK_CT    = 8
+PROVEF_EQUIV            = 1
+PROVEF_CHECK_MEM        = 2
+PROVEF_CHECK_ARITH      = 4
+PROVEF_CHECK_CT         = 8
+PROVEF_TRANS_VAL        = 16
+PROVEF_PROFILE_VERIFIED = 32
 
 struct AdvIgnore
 	file: u64
