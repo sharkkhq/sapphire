@@ -3124,8 +3124,8 @@ align 4
 parse_include:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0
-		frame save abi.lr, locals(pia: u8[PIA_SIZE]), align 16
+		let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
+		frame save abi.lr, locals(pia: u8[PIA_SIZE], result: u64, module: u64), align 16
 			mem64[stack + frame.pia + PIA_PATH] = a0
 			mem64[stack + frame.pia + PIA_INC_FILE] = a1
 			mem64[stack + frame.pia + PIA_INC_LINE] = a2
@@ -3137,10 +3137,119 @@ parse_include:
 			mem64[stack + frame.pia + PIA_IS_IMP] = t0
 			addr_stack @a0, frame.pia
 			invoke parse_include_ex
+			mem64[stack + frame.result] = r0
+			mem64[stack + frame.module] = r1
+			t0 = mem64[state + sapphire.ST_LOWER_STATS_FLAGS]
+			t0 &= 1
+			if t0 ~= 0 then
+				invoke print_lower_stats
+			end
+			r0 = mem64[stack + frame.result]
+			r1 = mem64[stack + frame.module]
 		end
 		ret
 	end
 
+contract print_lower_stats
+	inputs state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+print_lower_stats:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let pos @ abi.s0
+		frame save abi.lr, abi.s0, locals(text: u8[256]), align 16
+			pos = 0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			addr.near @a3, _lower_prefix
+			invoke sys.buf_append_cstr
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
+			if t0 == sapphire.HYDRO_LOWER_LEGACY_TEXT then
+				addr.near @a3, _lower_legacy
+			elseif t0 == sapphire.HYDRO_LOWER_DIRECT_STRICT then
+				addr.near @a3, _lower_strict
+			else
+				addr.near @a3, _lower_direct
+			end
+			invoke sys.buf_append_cstr
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			addr.near @a3, _lower_gen
+			invoke sys.buf_append_cstr
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			a3 = mem64[state + sapphire.ST_GEN_ASM_BYTES]
+			invoke sys.buf_append_u64
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			addr.near @a3, _lower_entries
+			invoke sys.buf_append_cstr
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			a3 = mem64[state + sapphire.ST_GEN_PARSE_ENTRIES]
+			invoke sys.buf_append_u64
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			addr.near @a3, _lower_hand
+			invoke sys.buf_append_cstr
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			a3 = mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES]
+			invoke sys.buf_append_u64
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			addr.near @a3, _lower_modules
+			invoke sys.buf_append_cstr
+			pos = r0
+			addr_stack @a0, frame.text
+			a1 = pos
+			a2 = 255
+			a3 = mem64[state + sapphire.ST_DIRECT_HYDRO_MODS]
+			invoke sys.buf_append_u64
+			pos = r0
+			addr_stack @a0, frame.text
+			t0 = 10
+			mem8[a0 + pos] = t0
+			pos += 1
+			a1 = a0
+			a0 = 2
+			a2 = pos
+			invoke sys.write_fd
+		end
+		ret
+	end
+_lower_prefix: byte "[lower-stats] mode=", 0
+_lower_direct: byte "direct", 0
+_lower_strict: byte "direct-strict", 0
+_lower_legacy: byte "legacy-text", 0
+_lower_gen: byte " gen_asm_bytes=", 0
+_lower_entries: byte " gen_parse_entries=", 0
+_lower_hand: byte " handwritten_parse_entries=", 0
+_lower_modules: byte " direct_hydro_mods=", 0
+
+align 4
 // parse_include_ex(args: ParseIncludeArgs*) -> ok(1/0)
 parse_include_ex:
 	do
@@ -3148,10 +3257,12 @@ parse_include_ex:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_args @ abi.s0, s_norm @ abi.s1, s_bname @ abi.s2, s_mid @ abi.s3, s_tmp @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, src_ptr: u64, src_len: u64, src_cap: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64, tok_cap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, caller_alias: u64, src_ptr: u64, src_len: u64, src_cap: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64, tok_cap: u64, origin: u64), align 16
 			s_args = a0
 			t0 = mem64[state + sapphire.ST_CUR_MOD]
 			mem64[stack + frame.caller_mid] = t0
+			t0 = mem64[state + sapphire.ST_CUR_SRC_ORIGIN]
+			mem64[stack + frame.origin] = t0
 
 			a0 = mem64[s_args + PIA_PATH]
 			invoke sys.canon_path
@@ -3182,6 +3293,7 @@ parse_include_ex:
 				end
 			end
 
+			mem64[stack + frame.caller_alias] = s_bname
 			// Validate module alias / name; root files may derive a basename that
 			// collides with a target register/directive (e.g. fs.asm on sysv_x64,
 			// x11.asm on aapcs64), so fall back to a safe internal module name.
@@ -3283,12 +3395,36 @@ parse_include_ex:
 					a0 = s_norm
 					invoke sys.dep_record
 				end
+				t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
+				if t0 ~= sapphire.HYDRO_LOWER_LEGACY_TEXT then
+					t0 = sapphire.SRC_ORIGIN_DIRECT_TYPED
+					mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
+					t0 = mem64[s_args + PIA_IS_ROOT]
+					if t0 ~= 0 then
+						a0 = s_norm
+						invoke direct_lower.lower_hydro_root
+					else
+						a0 = s_norm
+						a1 = mem64[s_args + PIA_INC_FILE]
+						a2 = mem64[s_args + PIA_INC_LINE]
+						addr_stack @a3, frame.caller_mid
+						invoke direct_lower.lower_hydro_module
+					end
+					t0 = mem64[stack + frame.origin]
+					mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
+					goto .pi_ret
+				end
 				t0 = mem64[s_args + PIA_IS_ROOT]
 				if t0 ~= 0 then
 					a0 = s_norm
 					invoke hydro_bridge.synthesize_hydro_root
 					mem64[stack + frame.src_ptr] = r0
 					mem64[stack + frame.src_len] = r1
+					t0 = sapphire.SRC_ORIGIN_GENERATED
+					mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
+					t0 = mem64[state + sapphire.ST_GEN_ASM_BYTES]
+					t0 += r1
+					mem64[state + sapphire.ST_GEN_ASM_BYTES] = t0
 					t0 = 0
 					mem64[stack + frame.src_cap] = t0
 					addr.near @s_norm, _pi_m_hydro_root
@@ -3313,6 +3449,11 @@ parse_include_ex:
 					end
 					mem64[stack + frame.src_ptr] = r0
 					mem64[stack + frame.src_len] = r1
+					t0 = sapphire.SRC_ORIGIN_GENERATED
+					mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
+					t0 = mem64[state + sapphire.ST_GEN_ASM_BYTES]
+					t0 += r1
+					mem64[state + sapphire.ST_GEN_ASM_BYTES] = t0
 					t0 = 0
 					mem64[stack + frame.src_cap] = t0
 				end
@@ -3342,6 +3483,8 @@ parse_include_ex:
 					addr.near @a2, _pi_m_read
 					goto .pi_diag_fail
 				end
+				t0 = sapphire.SRC_ORIGIN_HANDWRITTEN
+				mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
 				mem64[stack + frame.src_ptr] = r0
 				mem64[stack + frame.src_len] = r1
 				mem64[stack + frame.src_cap] = a3
@@ -3549,6 +3692,8 @@ parse_include_ex:
 			r0 = 0
 			r1 = -1
 			.pi_ret:
+			t0 = mem64[stack + frame.origin]
+			mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
 		end
 		ret
 	end
@@ -7455,6 +7600,16 @@ parse_file_tokens:
 		let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_tmp @ abi.s3, s_tmp2 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[PC_SIZE], args: u8[96]), align 16
 			addr_stack @s_ctx, frame.ctx
+			t0 = mem64[state + sapphire.ST_CUR_SRC_ORIGIN]
+			if t0 == sapphire.SRC_ORIGIN_GENERATED then
+				t1 = mem64[state + sapphire.ST_GEN_PARSE_ENTRIES]
+				t1 += 1
+				mem64[state + sapphire.ST_GEN_PARSE_ENTRIES] = t1
+			else
+				t1 = mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES]
+				t1 += 1
+				mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES] = t1
+			end
 			mem64[s_ctx + PC_MID] = a0
 			mem64[s_ctx + PC_BITS] = a1
 			mem64[s_ctx + PC_TOKS] = a2
