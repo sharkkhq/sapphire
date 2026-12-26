@@ -430,12 +430,12 @@ append:
 			a0 = 0
 			addr_stack @a1, frame.hdr + WalRecHdr.flags
 			a2 = 8
-			invoke crc32c.update // advise:ignore alias-clobber
+			invoke crc32c.update
 			if plen ~= 0 then
 				a0 := res
 				a1 = payload
 				a2 = plen
-				invoke crc32c.update // advise:ignore alias-clobber
+				invoke crc32c.update
 			end
 			mem32[stack + frame.hdr + WalRecHdr.crc32c] = res:32
 
@@ -444,7 +444,7 @@ append:
 			addr_stack @a1, frame.hdr
 			a2 = WalRecHdr.SIZE
 			a3 = off
-			invoke pwrite_all // advise:ignore alias-clobber
+			invoke pwrite_all
 			if res <s 0 then
 				goto .wa_done
 			end
@@ -456,7 +456,7 @@ append:
 				a2 = plen
 				a3 = off
 				a3 += WalRecHdr.SIZE
-				invoke pwrite_all // advise:ignore alias-clobber
+				invoke pwrite_all
 				if res <s 0 then
 					goto .wa_done
 				end
@@ -537,7 +537,7 @@ read_into:
 			addr_stack @a1, frame.hdr
 			a2 = WalRecHdr.SIZE
 			a3 = off
-			invoke pread_all // advise:ignore alias-clobber
+			invoke pread_all
 			if res <s 0 then
 				goto .wri_done
 			end
@@ -576,7 +576,7 @@ read_into:
 				a1 = dst
 				a3 = off
 				a3 += WalRecHdr.SIZE
-				invoke pread_all // advise:ignore alias-clobber
+				invoke pread_all
 				if res <s 0 then
 					goto .wri_done
 				end
@@ -591,13 +591,13 @@ read_into:
 			a0 = 0
 			addr_stack @a1, frame.hdr + WalRecHdr.flags
 			a2 = 8
-			invoke crc32c.update // advise:ignore alias-clobber
+			invoke crc32c.update
 			t0 = mem32[stack + frame.hdr + WalRecHdr.payload_len]
 			if t0 ~= 0 then
 				a0 := res
 				a1 = dst
 				a2 = t0
-				invoke crc32c.update // advise:ignore alias-clobber
+				invoke crc32c.update
 			end
 			t0 = mem32[stack + frame.hdr + WalRecHdr.crc32c]
 			if res:32 ~= t0:32 then
@@ -632,7 +632,7 @@ read_record:
 			mem64[out_p + WalReadResult.dst] = a2
 			mem64[out_p + WalReadResult.dst_cap] = a3
 			a2 = out_p
-			invoke read_into // advise:ignore alias-clobber
+			invoke read_into
 			if r0 >=s 0 then
 				r1 = mem64[out_p + WalReadResult.next_off]
 			else
@@ -663,7 +663,7 @@ read_at:
 			mem64[out_p + WalReadResult.dst] = a3
 			mem64[out_p + WalReadResult.dst_cap] = t0
 			a2 = out_p
-			invoke read_into // advise:ignore alias-clobber
+			invoke read_into
 			if res >=s 0 then
 				if hdr_out ~= 0 then
 					t0 = mem64[out_p + WalReadResult.hdr]
@@ -730,7 +730,7 @@ recover:
 			addr_stack @a1, frame.hdr
 			a2 = WalRecHdr.SIZE
 			a3 = off
-			invoke pread_all // advise:ignore alias-clobber
+			invoke pread_all
 			if res <s 0 then
 				goto .wrec_done
 			end
@@ -767,7 +767,7 @@ recover:
 			a0 = 0
 			addr_stack @a1, frame.hdr + WalRecHdr.flags
 			a2 = 8
-			invoke crc32c.update // advise:ignore alias-clobber
+			invoke crc32c.update
 			mem64[stack + frame.crc] = res
 
 			.wrec_pay_loop:
@@ -784,7 +784,7 @@ recover:
 			a1 = scratch
 			a2 = t0
 			a3 = mem64[stack + frame.pay_off]
-			invoke pread_all // advise:ignore alias-clobber
+			invoke pread_all
 			if res <s 0 then
 				goto .wrec_done
 			end
@@ -796,7 +796,7 @@ recover:
 			a0 = mem64[stack + frame.crc]
 			a1 = scratch
 			a2 = t0
-			invoke crc32c.update // advise:ignore alias-clobber
+			invoke crc32c.update
 			mem64[stack + frame.crc] = res
 
 			t0 = mem64[stack + frame.chunk]

@@ -2556,21 +2556,21 @@ else
 				pb := a1
 				a0 = mem32[pa + 0]
 				a1 = mem32[pb + 0]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				acc := r0
 				a0 = mem32[pa + 4]
 				a1 = mem32[pb + 4]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				acc := r0
 				a0 = mem32[pa + 8]
 				a1 = mem32[pb + 8]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 			end
 			ret
 		end
@@ -2586,38 +2586,38 @@ else
 				// ox = ay*bz - az*by
 				a0 = mem32[pa + 4]
 				a1 = mem32[pb + 8]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				tmp := r0
 				a0 = mem32[pa + 8]
 				a1 = mem32[pb + 4]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := tmp
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				mem32[stack + frame.ox] = r0
 				// oy = az*bx - ax*bz
 				a0 = mem32[pa + 8]
 				a1 = mem32[pb + 0]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				tmp := r0
 				a0 = mem32[pa + 0]
 				a1 = mem32[pb + 8]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := tmp
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				mem32[stack + frame.oy] = r0
 				// oz = ax*by - ay*bx
 				a0 = mem32[pa + 0]
 				a1 = mem32[pb + 4]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				tmp := r0
 				a0 = mem32[pa + 4]
 				a1 = mem32[pb + 0]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := tmp
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				mem32[stack + frame.oz] = r0
 
 				a0 = mem32[stack + frame.ox]
@@ -2638,35 +2638,35 @@ else
 				pp := a0
 				a0 := pp
 				a1 := pp
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				a0 := r0
 				invoke _f32_sqrt
 				inv := r0
 				a0 := inv
 				a1 = _M3D_F32_EPS12_HI
 				a1 <<= 16
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 == 0 then
 					a0 = _M3D_F32_ONE_HI
 					a0 <<= 16
 					a1 := inv
-					invoke _f32_div // advise:ignore alias-clobber
+					invoke _f32_div
 					inv := r0
 					a0 = mem32[pp + 0]
 					a1 := inv
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					mem32[pp + 0] = r0
 					a0 = mem32[pp + 4]
 					a1 := inv
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					mem32[pp + 4] = r0
 					a0 = mem32[pp + 8]
 					a1 := inv
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					mem32[pp + 8] = r0
 					a0 = mem32[pp + 12]
 					a1 := inv
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					mem32[pp + 12] = r0
 				end
 			end
@@ -2697,7 +2697,7 @@ else
 				// Check rl = right - left, tb = top - bottom, fn = far_z - near_z
 				a0 = mem32[pp + OrthoParams.right]
 				a1 = mem32[pp + OrthoParams.left]
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				rl := r0
 				a0 := rl
 				a0 <<= 33
@@ -2708,7 +2708,7 @@ else
 
 				a0 = mem32[pp + OrthoParams.top]
 				a1 = mem32[pp + OrthoParams.bottom]
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				tb := r0
 				a0 := tb
 				a0 <<= 33
@@ -2719,7 +2719,7 @@ else
 
 				a0 = mem32[pp + OrthoParams.far_z]
 				a1 = mem32[pp + OrthoParams.near_z]
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				fn := r0
 				a0 := fn
 				a0 <<= 33
@@ -2732,48 +2732,48 @@ else
 				a0 = _M3D_F32_TWO_HI
 				a0 <<= 16
 				a1 := rl
-				invoke _f32_div // advise:ignore alias-clobber
+				invoke _f32_div
 				mem32[po + 0] = r0
 				a0 = mem32[pp + OrthoParams.right]
 				a1 = mem32[pp + OrthoParams.left]
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				a0 := r0
 				a1 = _M3D_F32_SIGN_HI
 				a1 <<= 16
 				a0 ^= a1
 				a1 := rl
-				invoke _f32_div // advise:ignore alias-clobber
+				invoke _f32_div
 				mem32[po + 48] = r0
 
 				// Y: 2/tb, -(top+bottom)/tb
 				a0 = _M3D_F32_TWO_HI
 				a0 <<= 16
 				a1 := tb
-				invoke _f32_div // advise:ignore alias-clobber
+				invoke _f32_div
 				mem32[po + 20] = r0
 				a0 = mem32[pp + OrthoParams.top]
 				a1 = mem32[pp + OrthoParams.bottom]
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				a0 := r0
 				a1 = _M3D_F32_SIGN_HI
 				a1 <<= 16
 				a0 ^= a1
 				a1 := tb
-				invoke _f32_div // advise:ignore alias-clobber
+				invoke _f32_div
 				mem32[po + 52] = r0
 
 				// Z: -1/fn, -near_z/fn
 				a0 = _M3D_F32_NEG1_HI
 				a0 <<= 16
 				a1 := fn
-				invoke _f32_div // advise:ignore alias-clobber
+				invoke _f32_div
 				mem32[po + 40] = r0
 				a0 = mem32[pp + OrthoParams.near_z]
 				a1 = _M3D_F32_SIGN_HI
 				a1 <<= 16
 				a0 ^= a1
 				a1 := fn
-				invoke _f32_div // advise:ignore alias-clobber
+				invoke _f32_div
 				mem32[po + 56] = r0
 				.done:
 			end
@@ -2799,22 +2799,22 @@ else
 					// Plane 0 (Left): row3 + row0
 					a0 = mem32[col + 12]
 					a1 = mem32[col + 0]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					mem32[dst + 0] = r0
 					// Plane 1 (Right): row3 - row0
 					a0 = mem32[col + 12]
 					a1 = mem32[col + 0]
-					invoke _f32_sub // advise:ignore alias-clobber
+					invoke _f32_sub
 					mem32[dst + 16] = r0
 					// Plane 2 (Bottom): row3 + row1
 					a0 = mem32[col + 12]
 					a1 = mem32[col + 4]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					mem32[dst + 32] = r0
 					// Plane 3 (Top): row3 - row1
 					a0 = mem32[col + 12]
 					a1 = mem32[col + 4]
-					invoke _f32_sub // advise:ignore alias-clobber
+					invoke _f32_sub
 					mem32[dst + 48] = r0
 					// Plane 4 (Near, [0,1] depth): row2
 					r0 = mem32[col + 8]
@@ -2822,7 +2822,7 @@ else
 					// Plane 5 (Far): row3 - row2
 					a0 = mem32[col + 12]
 					a1 = mem32[col + 8]
-					invoke _f32_sub // advise:ignore alias-clobber
+					invoke _f32_sub
 					mem32[dst + 80] = r0
 					c += 1
 				end
@@ -2853,52 +2853,52 @@ else
 					// X term: nx >= 0 ? max.x : min.x
 					a0 = mem32[cur + 0]
 					a1 = _M3D_F32_ZERO
-					invoke _f32_lt // advise:ignore alias-clobber
+					invoke _f32_lt
 					if r0 ~= 0 then
 						a1 = mem32[pmin + 0]
 					else
 						a1 = mem32[pmax + 0]
 					end
 					a0 = mem32[cur + 0]
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					acc := r0
 
 					// Y term
 					a0 = mem32[cur + 4]
 					a1 = _M3D_F32_ZERO
-					invoke _f32_lt // advise:ignore alias-clobber
+					invoke _f32_lt
 					if r0 ~= 0 then
 						a1 = mem32[pmin + 4]
 					else
 						a1 = mem32[pmax + 4]
 					end
 					a0 = mem32[cur + 4]
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					a1 := r0
 					a0 := acc
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					acc := r0
 
 					// Z term
 					a0 = mem32[cur + 8]
 					a1 = _M3D_F32_ZERO
-					invoke _f32_lt // advise:ignore alias-clobber
+					invoke _f32_lt
 					if r0 ~= 0 then
 						a1 = mem32[pmin + 8]
 					else
 						a1 = mem32[pmax + 8]
 					end
 					a0 = mem32[cur + 8]
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					a1 := r0
 					a0 := acc
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					a0 := r0
 					a1 = mem32[cur + 12]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					a0 := r0
 					a1 = _M3D_F32_ZERO
-					invoke _f32_lt // advise:ignore alias-clobber
+					invoke _f32_lt
 					if r0 ~= 0 then
 						r0 = 0
 						goto .done
@@ -2927,16 +2927,16 @@ else
 				while cur <u pend do
 					a0 := cur
 					a1 := pc
-					invoke _ext_dot3 // advise:ignore alias-clobber
+					invoke _ext_dot3
 					a0 := r0
 					a1 = mem32[cur + 12]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					a0 := r0
 					a1 := rad
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					a0 := r0
 					a1 = _M3D_F32_ZERO
-					invoke _f32_lt // advise:ignore alias-clobber
+					invoke _f32_lt
 					if r0 ~= 0 then
 						r0 = 0
 						goto .done
@@ -2965,21 +2965,21 @@ else
 					a2 += row
 					a0 = mem32[a2 + 0]
 					a1 := nx
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					mem32[stack + frame.acc] = r0
 					a2 := pm
 					a2 += row
 					a0 = mem32[a2 + 16]
 					a1 := ny
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					a1 := r0
 					a0 = mem32[stack + frame.acc]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					a0 := r0
 					a2 := pm
 					a2 += row
 					a1 = mem32[a2 + 48]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					addr_stack @a2, frame.p0
 					mem32[a2 + row] = r0
 					// p1[row] = p0[row] + m[2,row]
@@ -2987,7 +2987,7 @@ else
 					a2 := pm
 					a2 += row
 					a1 = mem32[a2 + 32]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					addr_stack @a2, frame.p1
 					mem32[a2 + row] = r0
 					row += 4
@@ -2998,7 +2998,7 @@ else
 					addr_stack @a2, frame.p0
 					a0 = mem32[a2 + row]
 					a1 = mem32[stack + frame.p0 + 12]
-					invoke _f32_div // advise:ignore alias-clobber
+					invoke _f32_div
 					a2 := po
 					a2 += Ray.origin
 					mem32[a2 + row] = r0
@@ -3008,11 +3008,11 @@ else
 					addr_stack @a2, frame.p1
 					a0 = mem32[a2 + row]
 					a1 = mem32[stack + frame.p1 + 12]
-					invoke _f32_div // advise:ignore alias-clobber
+					invoke _f32_div
 					a0 := r0
 					addr_stack @a2, frame.p0
 					a1 = mem32[a2 + row]
-					invoke _f32_sub // advise:ignore alias-clobber
+					invoke _f32_sub
 					a2 := po
 					a2 += Ray.dir
 					mem32[a2 + row] = r0
@@ -3025,19 +3025,19 @@ else
 				a0 := po
 				a0 += Ray.dir
 				a1 := a0
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				a0 := r0
 				invoke _f32_sqrt
 				nx := r0
 				a0 := nx
 				a1 = _M3D_F32_EPS12_HI
 				a1 <<= 16
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 == 0 then
 					a0 = _M3D_F32_ONE_HI
 					a0 <<= 16
 					a1 := nx
-					invoke _f32_div // advise:ignore alias-clobber
+					invoke _f32_div
 					nx := r0
 					row = 0
 					while row <u 12 do
@@ -3045,7 +3045,7 @@ else
 						a2 += Ray.dir
 						a0 = mem32[a2 + row]
 						a1 := nx
-						invoke _f32_mul // advise:ignore alias-clobber
+						invoke _f32_mul
 						a2 := po
 						a2 += Ray.dir
 						mem32[a2 + row] = r0
@@ -3079,14 +3079,14 @@ else
 					a0 >>= 33
 					a1 = _M3D_F32_EPS7_HI
 					a1 <<= 16
-					invoke _f32_lt // advise:ignore alias-clobber
+					invoke _f32_lt
 					if r0 ~= 0 then
 						// Parallel to slab: origin must lie within [min, max]
 						a2 := pray
 						a2 += Ray.origin
 						a0 = mem32[a2 + axis]
 						a1 = mem32[pmin + axis]
-						invoke _f32_lt // advise:ignore alias-clobber
+						invoke _f32_lt
 						if r0 ~= 0 then
 							r0 = 0
 							goto .done
@@ -3095,7 +3095,7 @@ else
 						a2 := pray
 						a2 += Ray.origin
 						a1 = mem32[a2 + axis]
-						invoke _f32_lt // advise:ignore alias-clobber
+						invoke _f32_lt
 						if r0 ~= 0 then
 							r0 = 0
 							goto .done
@@ -3106,33 +3106,33 @@ else
 						a2 := pray
 						a2 += Ray.dir
 						a1 = mem32[a2 + axis]
-						invoke _f32_div // advise:ignore alias-clobber
+						invoke _f32_div
 						mem32[stack + frame.invd] = r0
 
 						a0 = mem32[pmin + axis]
 						a2 := pray
 						a2 += Ray.origin
 						a1 = mem32[a2 + axis]
-						invoke _f32_sub // advise:ignore alias-clobber
+						invoke _f32_sub
 						a0 := r0
 						a1 = mem32[stack + frame.invd]
-						invoke _f32_mul // advise:ignore alias-clobber
+						invoke _f32_mul
 						mem32[stack + frame.t0] = r0
 
 						a0 = mem32[pmax + axis]
 						a2 := pray
 						a2 += Ray.origin
 						a1 = mem32[a2 + axis]
-						invoke _f32_sub // advise:ignore alias-clobber
+						invoke _f32_sub
 						a0 := r0
 						a1 = mem32[stack + frame.invd]
-						invoke _f32_mul // advise:ignore alias-clobber
+						invoke _f32_mul
 						mem32[stack + frame.t1] = r0
 
 						// Swap if t1 < t0
 						a0 = mem32[stack + frame.t1]
 						a1 = mem32[stack + frame.t0]
-						invoke _f32_lt // advise:ignore alias-clobber
+						invoke _f32_lt
 						if r0 ~= 0 then
 							a0 = mem32[stack + frame.t0]
 							a1 = mem32[stack + frame.t1]
@@ -3143,7 +3143,7 @@ else
 						// tmin = max(tmin, t0)
 						a0 = mem32[stack + frame.tmin]
 						a1 = mem32[stack + frame.t0]
-						invoke _f32_lt // advise:ignore alias-clobber
+						invoke _f32_lt
 						if r0 ~= 0 then
 							a0 = mem32[stack + frame.t0]
 							mem32[stack + frame.tmin] = a0
@@ -3152,7 +3152,7 @@ else
 						// tmax = min(tmax, t1)
 						a0 = mem32[stack + frame.t1]
 						a1 = mem32[stack + frame.tmax]
-						invoke _f32_lt // advise:ignore alias-clobber
+						invoke _f32_lt
 						if r0 ~= 0 then
 							a0 = mem32[stack + frame.t1]
 							mem32[stack + frame.tmax] = a0
@@ -3161,7 +3161,7 @@ else
 						// If tmax < tmin -> miss
 						a0 = mem32[stack + frame.tmax]
 						a1 = mem32[stack + frame.tmin]
-						invoke _f32_lt // advise:ignore alias-clobber
+						invoke _f32_lt
 						if r0 ~= 0 then
 							r0 = 0
 							goto .done
@@ -3195,7 +3195,7 @@ else
 					a2 += 12
 					a0 = mem32[a2 + uval]
 					a1 = mem32[pv + uval]
-					invoke _f32_sub // advise:ignore alias-clobber
+					invoke _f32_sub
 					addr_stack @a2, frame.e1
 					mem32[a2 + uval] = r0
 
@@ -3203,7 +3203,7 @@ else
 					a2 += 24
 					a0 = mem32[a2 + uval]
 					a1 = mem32[pv + uval]
-					invoke _f32_sub // advise:ignore alias-clobber
+					invoke _f32_sub
 					addr_stack @a2, frame.e2
 					mem32[a2 + uval] = r0
 
@@ -3211,7 +3211,7 @@ else
 					a2 += Ray.origin
 					a0 = mem32[a2 + uval]
 					a1 = mem32[pv + uval]
-					invoke _f32_sub // advise:ignore alias-clobber
+					invoke _f32_sub
 					addr_stack @a2, frame.s
 					mem32[a2 + uval] = r0
 					uval += 4
@@ -3222,19 +3222,19 @@ else
 				a1 := pray
 				a1 += Ray.dir
 				addr_stack @a2, frame.e2
-				invoke _ext_cross3 // advise:ignore alias-clobber
+				invoke _ext_cross3
 
 				// a = dot(e1, h)
 				addr_stack @a0, frame.e1
 				addr_stack @a1, frame.h
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				fval := r0
 				a0 := fval
 				a0 <<= 33
 				a0 >>= 33
 				a1 = _M3D_F32_EPS7_HI
 				a1 <<= 16
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 ~= 0 then
 					r0 = 0
 					goto .done
@@ -3244,20 +3244,20 @@ else
 				a0 = _M3D_F32_ONE_HI
 				a0 <<= 16
 				a1 := fval
-				invoke _f32_div // advise:ignore alias-clobber
+				invoke _f32_div
 				fval := r0
 
 				// u = f * dot(s, h)
 				addr_stack @a0, frame.s
 				addr_stack @a1, frame.h
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				a1 := r0
 				a0 := fval
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				uval := r0
 				a0 := uval
 				a1 = _M3D_F32_ZERO
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 ~= 0 then
 					r0 = 0
 					goto .done
@@ -3265,7 +3265,7 @@ else
 				a0 = _M3D_F32_ONE_HI
 				a0 <<= 16
 				a1 := uval
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 ~= 0 then
 					r0 = 0
 					goto .done
@@ -3275,31 +3275,31 @@ else
 				addr_stack @a0, frame.q
 				addr_stack @a1, frame.s
 				addr_stack @a2, frame.e1
-				invoke _ext_cross3 // advise:ignore alias-clobber
+				invoke _ext_cross3
 
 				// v = f * dot(dir, q)
 				a0 := pray
 				a0 += Ray.dir
 				addr_stack @a1, frame.q
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				a1 := r0
 				a0 := fval
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				pv := r0
 				a0 := pv
 				a1 = _M3D_F32_ZERO
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 ~= 0 then
 					r0 = 0
 					goto .done
 				end
 				a0 := uval
 				a1 := pv
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				a1 := r0
 				a0 = _M3D_F32_ONE_HI
 				a0 <<= 16
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 ~= 0 then
 					r0 = 0
 					goto .done
@@ -3308,15 +3308,15 @@ else
 				// t = f * dot(e2, q)
 				addr_stack @a0, frame.e2
 				addr_stack @a1, frame.q
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				a1 := r0
 				a0 := fval
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				uval := r0
 				a0 := uval
 				a1 = _M3D_F32_EPS7_HI
 				a1 <<= 16
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 ~= 0 then
 					r0 = 0
 					goto .done
@@ -3339,21 +3339,21 @@ else
 				pq := a1
 				a0 := pq
 				a1 := pq
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				acc := r0
 				a0 = mem32[pq + 12]
 				a1 := a0
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				a0 := r0
 				invoke _f32_sqrt
 				inv := r0
 				a0 := inv
 				a1 = _M3D_F32_EPS12_HI
 				a1 <<= 16
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 ~= 0 then
 					a0 = 0
 					mem32[po + 0] = a0
@@ -3366,13 +3366,13 @@ else
 					a0 = _M3D_F32_ONE_HI
 					a0 <<= 16
 					a1 := inv
-					invoke _f32_div // advise:ignore alias-clobber
+					invoke _f32_div
 					inv := r0
 					acc = 0
 					while acc <u 16 do
 						a0 = mem32[pq + acc]
 						a1 := inv
-						invoke _f32_mul // advise:ignore alias-clobber
+						invoke _f32_mul
 						mem32[po + acc] = r0
 						acc += 4
 					end
@@ -3401,14 +3401,14 @@ else
 				addr_stack @a0, frame.tv
 				a1 := pq
 				addr_stack @a2, frame.vv
-				invoke _ext_cross3 // advise:ignore alias-clobber
+				invoke _ext_cross3
 				i = 0
 				while i <u 12 do
 					addr_stack @a2, frame.tv
 					a0 = mem32[a2 + i]
 					a1 = _M3D_F32_TWO_HI
 					a1 <<= 16
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					addr_stack @a2, frame.tv
 					mem32[a2 + i] = r0
 					i += 4
@@ -3418,7 +3418,7 @@ else
 				addr_stack @a0, frame.cv
 				a1 := pq
 				addr_stack @a2, frame.tv
-				invoke _ext_cross3 // advise:ignore alias-clobber
+				invoke _ext_cross3
 
 				// out = vv + q.w * tv + cv
 				i = 0
@@ -3426,15 +3426,15 @@ else
 					a0 = mem32[pq + 12]
 					addr_stack @a2, frame.tv
 					a1 = mem32[a2 + i]
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					a1 := r0
 					addr_stack @a2, frame.vv
 					a0 = mem32[a2 + i]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					a0 := r0
 					addr_stack @a2, frame.cv
 					a1 = mem32[a2 + i]
-					invoke _f32_add // advise:ignore alias-clobber
+					invoke _f32_add
 					mem32[po + i] = r0
 					i += 4
 				end
@@ -3460,7 +3460,7 @@ else
 				// Normalize rot -> out.real
 				a0 := po
 				a1 := pr
-				invoke quat_normalize // advise:ignore alias-clobber
+				invoke quat_normalize
 				a0 = mem32[po + 0]
 				mem32[stack + frame.rx] = a0
 				a0 = mem32[po + 4]
@@ -3473,100 +3473,100 @@ else
 				// dx = 0.5 * (tx*rw + ty*rz - tz*ry)
 				a0 = mem32[stack + frame.tx]
 				a1 = mem32[stack + frame.rw]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				acc := r0
 				a0 = mem32[stack + frame.ty]
 				a1 = mem32[stack + frame.rz]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				acc := r0
 				a0 = mem32[stack + frame.tz]
 				a1 = mem32[stack + frame.ry]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				a0 := r0
 				a1 = _M3D_F32_HALF_HI
 				a1 <<= 16
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				mem32[po + 16] = r0
 
 				// dy = 0.5 * (-tx*rz + ty*rw + tz*rx)
 				a0 = mem32[stack + frame.ty]
 				a1 = mem32[stack + frame.rw]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				acc := r0
 				a0 = mem32[stack + frame.tz]
 				a1 = mem32[stack + frame.rx]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				acc := r0
 				a0 = mem32[stack + frame.tx]
 				a1 = mem32[stack + frame.rz]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				a0 := r0
 				a1 = _M3D_F32_HALF_HI
 				a1 <<= 16
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				mem32[po + 20] = r0
 
 				// dz = 0.5 * (tx*ry - ty*rx + tz*rw)
 				a0 = mem32[stack + frame.tx]
 				a1 = mem32[stack + frame.ry]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				acc := r0
 				a0 = mem32[stack + frame.ty]
 				a1 = mem32[stack + frame.rx]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_sub // advise:ignore alias-clobber
+				invoke _f32_sub
 				acc := r0
 				a0 = mem32[stack + frame.tz]
 				a1 = mem32[stack + frame.rw]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				a0 := r0
 				a1 = _M3D_F32_HALF_HI
 				a1 <<= 16
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				mem32[po + 24] = r0
 
 				// dw = -0.5 * (tx*rx + ty*ry + tz*rz)
 				a0 = mem32[stack + frame.tx]
 				a1 = mem32[stack + frame.rx]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				acc := r0
 				a0 = mem32[stack + frame.ty]
 				a1 = mem32[stack + frame.ry]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				acc := r0
 				a0 = mem32[stack + frame.tz]
 				a1 = mem32[stack + frame.rz]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 := acc
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				a0 := r0
 				a1 = _M3D_F32_SIGN_HI
 				a1 <<= 16
 				a0 ^= a1
 				a1 = _M3D_F32_HALF_HI
 				a1 <<= 16
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				mem32[po + 28] = r0
 			end
 			ret
@@ -3615,20 +3615,20 @@ else
 						a1 := idx
 						a1 <<= 5
 						a1 += pdq
-						invoke _ext_dot3 // advise:ignore alias-clobber
+						invoke _ext_dot3
 						mem32[stack + frame.inv] = r0
 						a0 = mem32[pdq + 12]
 						a1 := idx
 						a1 <<= 5
 						a1 += pdq
 						a1 = mem32[a1 + 12]
-						invoke _f32_mul // advise:ignore alias-clobber
+						invoke _f32_mul
 						a1 := r0
 						a0 = mem32[stack + frame.inv]
-						invoke _f32_add // advise:ignore alias-clobber
+						invoke _f32_add
 						a0 := r0
 						a1 = _M3D_F32_ZERO
-						invoke _f32_lt // advise:ignore alias-clobber
+						invoke _f32_lt
 						if r0 ~= 0 then
 							a0 = mem32[stack + frame.curw]
 							a1 = _M3D_F32_SIGN_HI
@@ -3647,12 +3647,12 @@ else
 						a0 += pdq
 						a0 = mem32[a0 + a2]
 						a1 = mem32[stack + frame.curw]
-						invoke _f32_mul // advise:ignore alias-clobber
+						invoke _f32_mul
 						a1 := r0
 						a2 = mem32[stack + frame.c]
 						addr_stack @a0, frame.acc
 						a0 = mem32[a0 + a2]
-						invoke _f32_add // advise:ignore alias-clobber
+						invoke _f32_add
 						a2 = mem32[stack + frame.c]
 						addr_stack @a1, frame.acc
 						mem32[a1 + a2] = r0
@@ -3664,21 +3664,21 @@ else
 				// Normalize real & dual: inv = 1 / |acc.real|
 				addr_stack @a0, frame.acc
 				addr_stack @a1, frame.acc
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				mem32[stack + frame.inv] = r0
 				a0 = mem32[stack + frame.acc + 12]
 				a1 := a0
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 = mem32[stack + frame.inv]
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				a0 := r0
 				invoke _f32_sqrt
 				mem32[stack + frame.inv] = r0
 				a0 = mem32[stack + frame.inv]
 				a1 = _M3D_F32_EPS12_HI
 				a1 <<= 16
-				invoke _f32_lt // advise:ignore alias-clobber
+				invoke _f32_lt
 				if r0 ~= 0 then
 					a0 = 0
 					mem64[po + 0] = a0
@@ -3693,7 +3693,7 @@ else
 				a0 = _M3D_F32_ONE_HI
 				a0 <<= 16
 				a1 = mem32[stack + frame.inv]
-				invoke _f32_div // advise:ignore alias-clobber
+				invoke _f32_div
 				mem32[stack + frame.inv] = r0
 
 				// Store real = acc.real * inv, dual = acc.dual * inv
@@ -3702,7 +3702,7 @@ else
 					addr_stack @a0, frame.acc
 					a0 = mem32[a0 + idx]
 					a1 = mem32[stack + frame.inv]
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					mem32[po + idx] = r0
 					idx += 4
 				end
@@ -3710,25 +3710,25 @@ else
 				a0 := po
 				a1 := po
 				a1 += 16
-				invoke _ext_dot3 // advise:ignore alias-clobber
+				invoke _ext_dot3
 				mem32[stack + frame.curw] = r0
 				a0 = mem32[po + 12]
 				a1 = mem32[po + 28]
-				invoke _f32_mul // advise:ignore alias-clobber
+				invoke _f32_mul
 				a1 := r0
 				a0 = mem32[stack + frame.curw]
-				invoke _f32_add // advise:ignore alias-clobber
+				invoke _f32_add
 				mem32[stack + frame.curw] = r0
 				idx = 0
 				while idx <u 16 do
 					a0 = mem32[po + idx]
 					a1 = mem32[stack + frame.curw]
-					invoke _f32_mul // advise:ignore alias-clobber
+					invoke _f32_mul
 					a1 := r0
 					a2 := po
 					a2 += 16
 					a0 = mem32[a2 + idx]
-					invoke _f32_sub // advise:ignore alias-clobber
+					invoke _f32_sub
 					a2 := po
 					a2 += 16
 					mem32[a2 + idx] = r0

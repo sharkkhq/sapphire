@@ -814,14 +814,14 @@ init_checked:
 				t0 = 6
 				a0 *= t0
 				a1 = 10
-				invoke _ttf_sdiv64 // advise:ignore alias-clobber
+				invoke _ttf_sdiv64
 				mem32[f_s + TtfFont.adv_width] = res:32
 
 				t0:32 = mem32[f_s + TtfFont.hmtx_off]
 				if t0 ~= 0 then
 					a0 = f_s
 					a1 = 'M'
-					invoke cmap_lookup // advise:ignore alias-clobber
+					invoke cmap_lookup
 					if res ~= 0 then
 						t0:32 = mem32[f_s + TtfFont.num_hmetrics]
 						if t0 ~= 0 then
@@ -1515,7 +1515,7 @@ extract_simple:
 					a0 *= t0
 					a0 <<= 8
 					a1 = mem64[stack + frame.adv_w]
-					invoke _ttf_sdiv64 // advise:ignore alias-clobber
+					invoke _ttf_sdiv64
 					movi @t0, TTF_OFF_PTS_X
 					t0 += ws_s
 					t1 = idx_s
@@ -1585,7 +1585,7 @@ extract_simple:
 					a0 *= t0
 					a0 <<= 2
 					a1 = mem64[stack + frame.em_h]
-					invoke _ttf_sdiv64 // advise:ignore alias-clobber
+					invoke _ttf_sdiv64
 					movi @t0, TTF_OFF_PTS_Y
 					t0 += ws_s
 					t1 = idx_s
@@ -1978,7 +1978,7 @@ scanline_fill:
 								a1 -= a0    // dy > 0
 								a0 = a3
 								a0 *= t1
-								invoke _ttf_sdiv64 // advise:ignore alias-clobber
+								invoke _ttf_sdiv64
 								t0 = mem64[stack + frame.x_top]
 								res += t0
 
@@ -2280,14 +2280,14 @@ get_glyph:
 				if a0 == 0 then
 					a0 = f_s
 					a1 = cp_s
-					invoke cmap_lookup // advise:ignore alias-clobber
+					invoke cmap_lookup
 					if res == 0 then
 						// Missing glyph -> tofu box
 						a0 = ent_s
 						a0 += TtfCacheEntry.alpha
 						a1 = gw_s
 						a2 = gh_s
-						invoke draw_tofu // advise:ignore alias-clobber
+						invoke draw_tofu
 					else
 						// Locate glyph [g_start, g_end) via loca table
 						t0 = mem64[f_s + TtfFont.data]
@@ -2533,14 +2533,14 @@ get_glyph:
 									a1 += TtfCacheEntry.alpha
 									a2 = gw_s
 									a3 = gh_s
-									invoke scanline_fill // advise:ignore alias-clobber
+									invoke scanline_fill
 								end
 							else
 								a0 = ent_s
 								a0 += TtfCacheEntry.alpha
 								a1 = gw_s
 								a2 = gh_s
-								invoke draw_tofu // advise:ignore alias-clobber
+								invoke draw_tofu
 							end
 						end
 					end
@@ -2589,7 +2589,7 @@ _ttf_scale_fu:
 			t1 >>= 1
 			a0 += t1
 			a1 := a2
-			invoke _ttf_sdiv64 // advise:ignore alias-clobber
+			invoke _ttf_sdiv64
 			t0 = mem64[stack + frame.neg_f]
 			if t0 ~= 0 then
 				res = -res
@@ -2638,7 +2638,7 @@ glyph_metrics:
 
 			// 1. Resolve codepoint -> glyph ID via cmap
 			a1:32 := a1:32
-			invoke cmap_lookup // advise:ignore alias-clobber
+			invoke cmap_lookup
 			gid_s = res
 
 			// 2. Read per-glyph advanceWidth & lsb from hmtx (fallback to font.adv_width / 0)
@@ -2782,37 +2782,37 @@ glyph_metrics:
 			a0 = mem64[stack + frame.adv_fu]
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.advance_px] = res:32
 
 			a0 = mem64[stack + frame.lsb_fu]
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.left_side_bearing] = res:32
 
 			a0 = mem64[stack + frame.x0_fu]
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.x0] = res:32
 
 			a0 = mem64[stack + frame.y0_fu]
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.y0] = res:32
 
 			a0 = mem64[stack + frame.x1_fu]
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.x1] = res:32
 
 			a0 = mem64[stack + frame.y1_fu]
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.y1] = res:32
 
 			a0:32 = mem32[f_s + TtfFont.ascent]
@@ -2820,7 +2820,7 @@ glyph_metrics:
 			a0 >>>= 32
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.ascender] = res:32
 
 			a0:32 = mem32[f_s + TtfFont.descent]
@@ -2828,7 +2828,7 @@ glyph_metrics:
 			a0 >>>= 32
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.descender] = res:32
 
 			a0:32 = mem32[f_s + TtfFont.line_gap]
@@ -2836,7 +2836,7 @@ glyph_metrics:
 			a0 >>>= 32
 			a1 = pxh_s
 			a2 = upem_s
-			invoke _ttf_scale_fu // advise:ignore alias-clobber
+			invoke _ttf_scale_fu
 			mem32[out_s + TtfGlyphMetrics.line_gap] = res:32
 
 			t0 = 0
@@ -3030,7 +3030,7 @@ measure_utf8:
 				a0 = f_s
 				a2 = pxh_s
 				addr_stack @a3, frame.gm
-				invoke glyph_metrics // advise:ignore alias-clobber
+				invoke glyph_metrics
 				if res == 0 then
 					t0:32 = mem32[stack + frame.gm + TtfGlyphMetrics.advance_px]
 					t0 <<= 32

@@ -1243,7 +1243,7 @@ blend_color_rect:
 							t0 <<= 2
 							a0:32 = mem32[row_p + t0]
 							a1 = col_s
-							invoke blend_over // advise:ignore alias-clobber
+							invoke blend_over
 							t0 = mem64[stack + frame.xi]
 							t1 = t0
 							t1 <<= 2
@@ -1395,12 +1395,12 @@ alpha_mask_strided:
 												if t0 ~= 0 then
 													a0 = col_s
 													a1 = t0
-													invoke _blit_scale_premul // advise:ignore alias-clobber
+													invoke _blit_scale_premul
 													a1 = res
 													t0 = mem64[stack + frame.xi]
 													t0 <<= 2
 													a0:32 = mem32[drow + t0]
-													invoke blend_over // advise:ignore alias-clobber
+													invoke blend_over
 													t0 = mem64[stack + frame.xi]
 													t0 <<= 2
 													mem32[drow + t0] = res:32
@@ -1795,7 +1795,7 @@ fill_round_rect_aa:
 										t0 >>= 4
 										a0 = mem64[stack + frame.col_s]
 										a1 = t0
-										invoke _blit_scale_premul // advise:ignore alias-clobber
+										invoke _blit_scale_premul
 										hits = res      // scaled premul color for all 4 mirrored corner pixels
 
 										// Corner 0: Top-Left (ox + px, oy + py)
@@ -1820,7 +1820,7 @@ fill_round_rect_aa:
 														a0:32 = mem32[t1]
 														a1 = hits
 														mem64[stack + frame.sx] = t1
-														invoke blend_over // advise:ignore alias-clobber
+														invoke blend_over
 														t1 = mem64[stack + frame.sx]
 														mem32[t1] = res:32
 													end
@@ -1853,7 +1853,7 @@ fill_round_rect_aa:
 														a0:32 = mem32[t1]
 														a1 = hits
 														mem64[stack + frame.sx] = t1
-														invoke blend_over // advise:ignore alias-clobber
+														invoke blend_over
 														t1 = mem64[stack + frame.sx]
 														mem32[t1] = res:32
 													end
@@ -1886,7 +1886,7 @@ fill_round_rect_aa:
 														a0:32 = mem32[t1]
 														a1 = hits
 														mem64[stack + frame.sx] = t1
-														invoke blend_over // advise:ignore alias-clobber
+														invoke blend_over
 														t1 = mem64[stack + frame.sx]
 														mem32[t1] = res:32
 													end
@@ -1922,7 +1922,7 @@ fill_round_rect_aa:
 														a0:32 = mem32[t1]
 														a1 = hits
 														mem64[stack + frame.sx] = t1
-														invoke blend_over // advise:ignore alias-clobber
+														invoke blend_over
 														t1 = mem64[stack + frame.sx]
 														mem32[t1] = res:32
 													end
@@ -2175,7 +2175,7 @@ blend_straight_rect:
 			a1 := t1
 			a1 >>= 24
 			a1 &= 0xff
-			invoke premul_rgb // advise:ignore alias-clobber
+			invoke premul_rgb
 			t1 := res
 			t0 := sv4
 			a0 = sv0
@@ -2319,12 +2319,12 @@ vgrad_rect:
 									t0 >>= 1
 									a0 += t0
 									a1 = t1
-									invoke _blit_udiv64 // advise:ignore alias-clobber
+									invoke _blit_udiv64
 									a2 = res
 								end
 								a0 = mem64[stack + frame.top_c]
 								a1 = mem64[stack + frame.bot_c]
-								invoke lerp_rgb // advise:ignore alias-clobber
+								invoke lerp_rgb
 								row_c = res
 
 								a0 = 0
@@ -2406,7 +2406,7 @@ relative_luminance_u16:
 			t0 += a1
 			a0 = t0
 			movi @a1, 10000
-			invoke _blit_udiv64 // advise:ignore alias-clobber
+			invoke _blit_udiv64
 		end
 		ret
 	end
@@ -2481,7 +2481,7 @@ contrast_adjust_rgb:
 					a2 >>= 1
 					a0 = fg_24
 					a1 = target
-					invoke lerp_rgb // advise:ignore alias-clobber
+					invoke lerp_rgb
 					t0 = res
 					a0 = t0
 					invoke _blit_rel_lum_10k
@@ -2516,7 +2516,7 @@ contrast_adjust_rgb:
 				a0 = fg_24
 				a1 = target
 				a2 = mem64[stack + frame.best]
-				invoke lerp_rgb // advise:ignore alias-clobber
+				invoke lerp_rgb
 				t1 = res
 				t0 = mem64[stack + frame.fg_alpha]
 				t1 |= t0
@@ -2651,7 +2651,7 @@ premul_px:
 			ret
 		end
 		a1 := t0
-		tail_invoke premul_rgb // advise:ignore alias-clobber
+		tail_invoke premul_rgb
 	end
 
 // unpremul_px(arg0=premul_argb:u32) -> ret0=straight_argb:u32
@@ -2692,7 +2692,7 @@ unpremul_px:
 			t0 += s_half
 			a0 := t0
 			a1 := s_a
-			invoke _blit_udiv64 // advise:ignore alias-clobber
+			invoke _blit_udiv64
 			if res >u 255 then
 				res = 255
 			end
@@ -2708,7 +2708,7 @@ unpremul_px:
 			t0 += s_half
 			a0 := t0
 			a1 := s_a
-			invoke _blit_udiv64 // advise:ignore alias-clobber
+			invoke _blit_udiv64
 			if res >u 255 then
 				res = 255
 			end
@@ -2723,7 +2723,7 @@ unpremul_px:
 			t0 += s_half
 			a0 := t0
 			a1 := s_a
-			invoke _blit_udiv64 // advise:ignore alias-clobber
+			invoke _blit_udiv64
 			if res >u 255 then
 				res = 255
 			end
@@ -2757,7 +2757,7 @@ premul_buffer:
 					mem32[s_p] = t0:32
 				elseif t0 ~= 255 then
 					a1 := t0
-					invoke premul_rgb // advise:ignore alias-clobber
+					invoke premul_rgb
 					mem32[s_p] = res:32
 				end
 				s_p += 4
@@ -3227,7 +3227,7 @@ copy_premul:
 								mem32[drow + t0] = a1:32
 							else
 								a0:32 = mem32[drow + t0]
-								invoke blend_over // advise:ignore alias-clobber
+								invoke blend_over
 								t0 = mem64[stack + frame.xi]
 								t0 <<= 2
 								mem32[drow + t0] = res:32
@@ -3263,7 +3263,7 @@ copy_premul:
 						mem32[drow + t0] = a1:32
 					else
 						a0:32 = mem32[drow + t0]
-						invoke blend_over // advise:ignore alias-clobber
+						invoke blend_over
 						t0 = mem64[stack + frame.xi]
 						t0 <<= 2
 						mem32[drow + t0] = res:32
@@ -4102,7 +4102,7 @@ scale_bilinear:
 					mem32[drow + t0] = a1:32
 				else
 					a0:32 = mem32[drow + t0]
-					invoke blend_over // advise:ignore alias-clobber
+					invoke blend_over
 					t0 = mem64[stack + frame.xi]
 					t0 <<= 2
 					mem32[drow + t0] = res:32
@@ -4409,7 +4409,7 @@ copy_rounded:
 									mem32[drow + t0] = a1:32
 								else
 									a0:32 = mem32[drow + t0]
-									invoke blend_over // advise:ignore alias-clobber
+									invoke blend_over
 									t0 := ox
 									t0 <<= 2
 									mem32[drow + t0] = res:32
@@ -4493,7 +4493,7 @@ copy_rounded:
 					a0 |= a3
 				end
 				a1 := t1
-				invoke _blit_scale_premul // advise:ignore alias-clobber
+				invoke _blit_scale_premul
 				a1 := res
 				t1 := a1
 				t1 >>= 24
@@ -4505,7 +4505,7 @@ copy_rounded:
 						mem32[drow + t0] = a1:32
 					else
 						a0:32 = mem32[drow + t0]
-						invoke blend_over // advise:ignore alias-clobber
+						invoke blend_over
 						t0 := ox
 						t0 <<= 2
 						mem32[drow + t0] = res:32
@@ -4550,7 +4550,7 @@ copy_rounded:
 							mem32[drow + t0] = a1:32
 						else
 							a0:32 = mem32[drow + t0]
-							invoke blend_over // advise:ignore alias-clobber
+							invoke blend_over
 							t0 := ox
 							t0 <<= 2
 							mem32[drow + t0] = res:32
@@ -4609,7 +4609,7 @@ copy_rounded:
 					a0 |= a3
 				end
 				a1 := t1
-				invoke _blit_scale_premul // advise:ignore alias-clobber
+				invoke _blit_scale_premul
 				a1 := res
 				t1 := a1
 				t1 >>= 24
@@ -4621,7 +4621,7 @@ copy_rounded:
 						mem32[drow + t0] = a1:32
 					else
 						a0:32 = mem32[drow + t0]
-						invoke blend_over // advise:ignore alias-clobber
+						invoke blend_over
 						t0 := ox
 						t0 <<= 2
 						mem32[drow + t0] = res:32
@@ -5158,7 +5158,7 @@ _blit_scale_subrect_premul:
 					mem32[drow + t1] = a1:32
 				else
 					a0:32 = mem32[drow + t1]
-					invoke blend_over // advise:ignore alias-clobber
+					invoke blend_over
 					t1 = mem64[stack + frame.col_off]
 					mem32[drow + t1] = res:32
 				end
@@ -5255,7 +5255,7 @@ scale_nearest_premul:
 			mem32[stack + frame.op + BlitScaleOp.dy] = t0:32
 
 			addr_stack @a2, frame.op
-			invoke _blit_scale_subrect_premul // advise:ignore alias-clobber
+			invoke _blit_scale_subrect_premul
 			.snp_ret:
 		end
 		ret
@@ -5480,7 +5480,7 @@ nine_slice:
 									a1 = src_s
 									addr_stack @a2, frame.op
 									movi @a3, 0xFFFFFFFF
-									invoke _blit_scale_subrect_premul // advise:ignore alias-clobber
+									invoke _blit_scale_subrect_premul
 								end
 							end
 							col_s += 1

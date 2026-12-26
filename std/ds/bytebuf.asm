@@ -974,7 +974,7 @@ push_u64_dec:
 			a2 += 24
 			a2 -= ptr
 			val = ptr
-			invoke push_bytes // advise:ignore alias-clobber
+			invoke push_bytes
 		end
 		ret
 	end
@@ -1035,7 +1035,7 @@ push_i64_dec:
 			a2 += 24
 			a2 -= ptr
 			val = ptr
-			invoke push_bytes // advise:ignore alias-clobber
+			invoke push_bytes
 		end
 		ret
 	end
@@ -1482,7 +1482,7 @@ ensure_capacity_vm:
 
 			a0 = mem64[bb + ByteBuf.data]
 			a2 = new_cap
-			invoke vm.remap // advise:ignore alias-clobber
+			invoke vm.remap
 			if out == 0 then
 				t1 = mem32[bb + ByteBuf.err]
 				t1 |= ERR_MMAP
@@ -1528,12 +1528,12 @@ push_bytes_vm:
 
 			a0 = bb
 			a1 = n
-			invoke ensure_capacity_vm // advise:ignore alias-clobber
+			invoke ensure_capacity_vm
 			if out ~= 0 then
 				a0 = bb
 				a1 = src
 				a2 = n
-				invoke push_bytes // advise:ignore alias-clobber
+				invoke push_bytes
 			end
 		end
 		ret
@@ -1572,7 +1572,7 @@ destroy_vm:
 			bb = bb_in
 			a0 = t0
 			a1 = t1
-			invoke vm.free // advise:ignore alias-clobber
+			invoke vm.free
 			if out <s 0 then
 				out = 0
 			else

@@ -647,7 +647,7 @@ rehash:
 							a0 = hm
 							a1 = mem64[old_cur + HmEntry.key]
 							a2 = mem64[old_cur + HmEntry.val]
-							invoke put // advise:ignore alias-clobber
+							invoke put
 						end
 						old_cur += HmEntry.SIZE
 						old_rem -= 1
@@ -663,7 +663,7 @@ rehash:
 						a0 = hm
 						a1 = mem64[old_cur + HmEntry.key]
 						a2 = mem64[old_cur + HmEntry.val]
-						invoke put // advise:ignore alias-clobber
+						invoke put
 					end
 					old_cur += HmEntry.SIZE
 					old_rem -= 1

@@ -350,7 +350,7 @@ init_buffer_cfg:
 						else
 							a0 = ssz_s
 							a1 = scnt_s
-							invoke buffer_size // advise:ignore alias-clobber
+							invoke buffer_size
 							if res1 ~= OK then
 								res = res1
 							elseif blen_s <u res then
@@ -409,7 +409,7 @@ init_buffer_cfg:
 									// Publish free_head = 0 (gen=0, head=0) with release semantics
 									a0 = pool_s
 									a1 = 0
-									invoke atom.store_release_u64 // advise:ignore alias-clobber
+									invoke atom.store_release_u64
 
 									res = OK
 								end
@@ -448,7 +448,7 @@ init_buffer:
 			mem64[cfg_p + SlabBufferConfig.slot_count] = t0
 			mem32[cfg_p + SlabBufferConfig.flags] = t1:32
 			a1 = cfg_p
-			invoke init_buffer_cfg // advise:ignore alias-clobber
+			invoke init_buffer_cfg
 		end
 		ret
 	end
@@ -504,7 +504,7 @@ alloc:
 				a0 = pool_s
 				a1 = old_s
 				a2 = t1
-				invoke atom.compare_exchange_u64 // advise:ignore alias-clobber
+				invoke atom.compare_exchange_u64
 				if res1 ~= 0 then
 					break
 				end
@@ -522,7 +522,7 @@ alloc:
 				a0 = pool_s
 				a0 += SlabPool.in_use
 				a1 = 1
-				invoke atom.fetch_add_u64 // advise:ignore alias-clobber
+				invoke atom.fetch_add_u64
 
 				// slot_ptr = base + idx * slot_stride
 				t0 = mem64[pool_s + SlabPool.slot_stride]
@@ -602,7 +602,7 @@ free:
 						a0 = pool_s
 						a0 += SlabPool.in_use
 						a1 = 1
-						invoke atom.fetch_sub_u64 // advise:ignore alias-clobber
+						invoke atom.fetch_sub_u64
 
 						// link_s = next_table + idx * 4
 						link_s = idx_s
@@ -620,7 +620,7 @@ free:
 							// next_table[idx] = old_idx (release)
 							a0 = link_s
 							a1:32 = old_s:32
-							invoke atom.store_release_u32 // advise:ignore alias-clobber
+							invoke atom.store_release_u32
 
 							// desired = (((old >> 32) + 1) & 0xFFFFFFFF) << 32 | idx
 							t0 = old_s
@@ -633,7 +633,7 @@ free:
 							a0 = pool_s
 							a1 = old_s
 							a2 = t0
-							invoke atom.compare_exchange_u64 // advise:ignore alias-clobber
+							invoke atom.compare_exchange_u64
 							if res1 ~= 0 then
 								break
 							end
@@ -972,7 +972,7 @@ init_vm:
 
 			a0 = ssz_s
 			a1 = scnt_s
-			invoke buffer_size // advise:ignore alias-clobber
+			invoke buffer_size
 			if res1 ~= OK then
 				res = res1
 			else
@@ -1015,11 +1015,11 @@ init_vm:
 								a0 := res
 								a1 = pgsz_s
 								a2 = vm.PROT_NONE
-								invoke vm.protect // advise:ignore alias-clobber
+								invoke vm.protect
 								if res <s 0 then
 									a0 = mem64[stack + frame.mbase]
 									a1 = mem64[stack + frame.mlen]
-									invoke vm.free // advise:ignore alias-clobber
+									invoke vm.free
 									res = ERR_MMAP
 								else
 									// Guard high page
@@ -1028,11 +1028,11 @@ init_vm:
 									a0 += t0
 									a1 = pgsz_s
 									a2 = vm.PROT_NONE
-									invoke vm.protect // advise:ignore alias-clobber
+									invoke vm.protect
 									if res <s 0 then
 										a0 = mem64[stack + frame.mbase]
 										a1 = mem64[stack + frame.mlen]
-										invoke vm.free // advise:ignore alias-clobber
+										invoke vm.free
 										res = ERR_MMAP
 									else
 										res = OK
@@ -1068,12 +1068,12 @@ init_vm:
 						t0 &= FLAG_ZERO_ALLOC
 						mem32[a1 + SlabBufferConfig.flags] = t0:32
 						a0 = pool_s
-						invoke init_buffer_cfg // advise:ignore alias-clobber
+						invoke init_buffer_cfg
 						if res ~= OK then
 							mem64[stack + frame.dlen] = res
 							a0 = mem64[stack + frame.mbase]
 							a1 = mem64[stack + frame.mlen]
-							invoke vm.free // advise:ignore alias-clobber
+							invoke vm.free
 							res = mem64[stack + frame.dlen]
 						else
 							mem32[pool_s + SlabPool.flags] = flg_s:32
@@ -1117,7 +1117,7 @@ destroy_vm:
 		frame save abi.lr, abi.s0, align 16
 			pool_s = a0
 			a0 = t0
-			invoke vm.free // advise:ignore alias-clobber
+			invoke vm.free
 			if res <s 0 then
 				res = ERR_MMAP
 			else

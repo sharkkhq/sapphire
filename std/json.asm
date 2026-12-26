@@ -7868,28 +7868,28 @@ else
 		do
 			let delim @ abi.arg1
 			delim = '{'
-			tail_invoke _json_tw_open // advise:ignore alias-clobber
+			tail_invoke _json_tw_open
 		end
 
 	writer_object_end:
 		do
 			let delim @ abi.arg1
 			delim = '}'
-			tail_invoke _json_tw_close // advise:ignore alias-clobber
+			tail_invoke _json_tw_close
 		end
 
 	writer_array_begin:
 		do
 			let delim @ abi.arg1
 			delim = '['
-			tail_invoke _json_tw_open // advise:ignore alias-clobber
+			tail_invoke _json_tw_open
 		end
 
 	writer_array_end:
 		do
 			let delim @ abi.arg1
 			delim = ']'
-			tail_invoke _json_tw_close // advise:ignore alias-clobber
+			tail_invoke _json_tw_close
 		end
 
 	// writer_key(arg0=JsonWriter*, arg1=key_ptr, arg2=key_len) -> ret0=1 ok / 0 fail
@@ -8015,7 +8015,7 @@ else
 				a0 = w_s
 				a1 = kp_s
 				a2 = kl_s
-				invoke writer_string // advise:ignore alias-clobber
+				invoke writer_string
 				if r0 == 0 then
 					mem64[w_s + JsonWriter.len] = orig_len
 					mem32[w_s + JsonWriter.pad0] = orig_pad:32

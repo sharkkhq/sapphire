@@ -755,7 +755,7 @@ disc_ring:
 			a2 = mem64[stack + frame.rim_c]
 			a3 = mem64[stack + frame.co]
 			a3 -= t1
-			invoke combine_coverage // advise:ignore alias-clobber
+			invoke combine_coverage
 
 			t0 := res
 			t0 >>= 24
@@ -768,7 +768,7 @@ disc_ring:
 				else
 					a1 := res
 					a0:32 = mem32[drow + t1]
-					invoke blit.blend_over // advise:ignore alias-clobber
+					invoke blit.blend_over
 					t1 := px
 					t1 <<= 2
 					mem32[drow + t1] = res:32
@@ -966,7 +966,7 @@ round_rect_gradient:
 				a0 := top_c
 				a1 = mem64[stack + frame.bot_c]
 				a2 := t0
-				invoke blit.lerp_rgb // advise:ignore alias-clobber
+				invoke blit.lerp_rgb
 				row_c := res
 			end
 
@@ -1004,7 +1004,7 @@ round_rect_gradient:
 						a2 <<= 2
 						a0:32 = mem32[drow + a2]
 						a1 := row_c
-						invoke blit.blend_over // advise:ignore alias-clobber
+						invoke blit.blend_over
 						a2 := px
 						a2 <<= 2
 						mem32[drow + a2] = res:32
@@ -1031,13 +1031,13 @@ round_rect_gradient:
 			a0 += 8
 			a1 = mem64[stack + frame.py16]
 			addr_stack @a2, frame.box
-			invoke _sdf_rrect_dist16 // advise:ignore alias-clobber
+			invoke _sdf_rrect_dist16
 			a0 := res
 			invoke coverage16
 			if res ~= 0 then
 				a1 := res
 				a0 := row_c
-				invoke _sdf_scale_premul // advise:ignore alias-clobber
+				invoke _sdf_scale_premul
 				t0 := res
 				t0 >>= 24
 				t0 &= 0xff
@@ -1049,7 +1049,7 @@ round_rect_gradient:
 					else
 						a1 := res
 						a0:32 = mem32[drow + t1]
-						invoke blit.blend_over // advise:ignore alias-clobber
+						invoke blit.blend_over
 						t1 := px
 						t1 <<= 2
 						mem32[drow + t1] = res:32
@@ -1384,7 +1384,7 @@ round_rect_bezel:
 						a0 = mem64[stack + frame.top_c]
 						a1 = mem64[stack + frame.bot_c]
 						a2 := t0
-						invoke blit.lerp_rgb // advise:ignore alias-clobber
+						invoke blit.lerp_rgb
 						row_c := res
 					end
 				end
@@ -1407,7 +1407,7 @@ round_rect_bezel:
 						mem64[stack + frame.is_spec_row] = t0
 						a0 := row_c
 						a1 = mem64[stack + frame.spec_c]
-						invoke blit.blend_over // advise:ignore alias-clobber
+						invoke blit.blend_over
 						spec_row_c := res
 					end
 				end
@@ -1451,7 +1451,7 @@ round_rect_bezel:
 									a2 <<= 2
 									a0:32 = mem32[drow + a2]
 									a1 := row_c
-									invoke blit.blend_over // advise:ignore alias-clobber
+									invoke blit.blend_over
 									a2 := px
 									a2 <<= 2
 									mem32[drow + a2] = res:32
@@ -1473,7 +1473,7 @@ round_rect_bezel:
 			a0 += 8
 			a1 = mem64[stack + frame.py16]
 			addr_stack @a2, frame.box
-			invoke _sdf_rrect_dist16 // advise:ignore alias-clobber
+			invoke _sdf_rrect_dist16
 			mem64[stack + frame.d16] = res
 
 			a0 := res
@@ -1502,7 +1502,7 @@ round_rect_bezel:
 				a2 = mem64[stack + frame.border_c]
 				a3 := t0
 				a3 -= t1
-				invoke combine_coverage // advise:ignore alias-clobber
+				invoke combine_coverage
 				mem64[stack + frame.p_shape] = res
 			else
 				t1 = 0
@@ -1519,7 +1519,7 @@ round_rect_bezel:
 					a0 += 8
 					a1 = mem64[stack + frame.py16]
 					addr_stack @a2, frame.sh_box
-					invoke _sdf_rrect_dist16 // advise:ignore alias-clobber
+					invoke _sdf_rrect_dist16
 					// Map shadow distance to falloff weight (0..255)
 					t1 = mem64[stack + frame.sh_blur]
 					if t1 == 0 then
@@ -1554,17 +1554,17 @@ round_rect_bezel:
 						t0 -= t1
 						a0 := a1
 						a1 := t0
-						invoke blit.mul255 // advise:ignore alias-clobber
+						invoke blit.mul255
 						if res ~= 0 then
 							a1 := res
 							a0 = mem64[stack + frame.sh_c]
-							invoke _sdf_scale_premul // advise:ignore alias-clobber
+							invoke _sdf_scale_premul
 							// P = p_shape over shadow = p_shape + shadow*(255 - p_shape.a)
 							// Note: shadow is already scaled by (255 - co) <= (255 - p_shape.a),
 							// and premul-over p_shape on S is exact!
 							a0 := res
 							a1 = mem64[stack + frame.p_shape]
-							invoke blit.blend_over // advise:ignore alias-clobber
+							invoke blit.blend_over
 							mem64[stack + frame.p_shape] = res
 						end
 					end
@@ -1583,7 +1583,7 @@ round_rect_bezel:
 					mem32[drow + t1] = a1:32
 				else
 					a0:32 = mem32[drow + t1]
-					invoke blit.blend_over // advise:ignore alias-clobber
+					invoke blit.blend_over
 					t1 := px
 					t1 <<= 2
 					mem32[drow + t1] = res:32
@@ -1894,7 +1894,7 @@ segment_aa:
 			if res ~= 0 then
 				a1 := res
 				a0 = mem64[stack + frame.col_c]
-				invoke _sdf_scale_premul // advise:ignore alias-clobber
+				invoke _sdf_scale_premul
 				t0 := res
 				t0 >>= 24
 				t0 &= 0xff
@@ -1906,7 +1906,7 @@ segment_aa:
 					else
 						a1 := res
 						a0:32 = mem32[drow + t1]
-						invoke blit.blend_over // advise:ignore alias-clobber
+						invoke blit.blend_over
 						t1 := px
 						t1 <<= 2
 						mem32[drow + t1] = res:32
@@ -2158,7 +2158,7 @@ round_rect_shadow:
 			a0 += 8
 			a1 = mem64[stack + frame.py16]
 			addr_stack @a2, frame.obj_box
-			invoke _sdf_rrect_dist16 // advise:ignore alias-clobber
+			invoke _sdf_rrect_dist16
 			a0 := res
 			invoke coverage16
 			if res == 255 then
@@ -2174,7 +2174,7 @@ round_rect_shadow:
 			a0 += 8
 			a1 = mem64[stack + frame.py16]
 			addr_stack @a2, frame.cast_box
-			invoke _sdf_rrect_dist16 // advise:ignore alias-clobber
+			invoke _sdf_rrect_dist16
 
 			if blur16 == 0 then
 				a0 := res
@@ -2206,11 +2206,11 @@ round_rect_shadow:
 
 			// Combined shadow alpha = mul255(falloff, ko_w)
 			a1 = mem64[stack + frame.ko_w]
-			invoke blit.mul255 // advise:ignore alias-clobber
+			invoke blit.mul255
 			if res ~= 0 then
 				a1 := res
 				a0 := sh_c
-				invoke _sdf_scale_premul // advise:ignore alias-clobber
+				invoke _sdf_scale_premul
 				t0 := res
 				t0 >>= 24
 				t0 &= 0xff
@@ -2222,7 +2222,7 @@ round_rect_shadow:
 					else
 						a1 := res
 						a0:32 = mem32[drow + t1]
-						invoke blit.blend_over // advise:ignore alias-clobber
+						invoke blit.blend_over
 						t1 := px
 						t1 <<= 2
 						mem32[drow + t1] = res:32

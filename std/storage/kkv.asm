@@ -341,7 +341,7 @@ open_cfg:
 			a0 += Kkv.index
 			a1 = entries
 			a2 = cap
-			invoke hm.init // advise:ignore alias-clobber
+			invoke hm.init
 			if r0 == 0 then
 				r0 = -_ERR_EINVAL
 				goto .ko_done
@@ -350,7 +350,7 @@ open_cfg:
 			// Open WAL
 			a0 = db
 			a1 = path
-			invoke wal.open // advise:ignore alias-clobber
+			invoke wal.open
 			if r0 <s 0 then
 				goto .ko_done
 			end
@@ -359,7 +359,7 @@ open_cfg:
 			a0 = db
 			a1 = scratch
 			a2 = mem64[db + Kkv.scratch_cap]
-			invoke wal.recover // advise:ignore alias-clobber
+			invoke wal.recover
 			if r0 <s 0 then
 				mem64[stack + frame.err] = r0
 				a0 = db
@@ -387,7 +387,7 @@ open_cfg:
 			addr_stack @a1, frame.hdr
 			a2 = wal.WalRecHdr.SIZE
 			// a3 is already off
-			invoke wal.pread_all // advise:ignore alias-clobber
+			invoke wal.pread_all
 			if r0 <s 0 then
 				mem64[stack + frame.err] = r0
 				goto .ko_fail_close
@@ -407,7 +407,7 @@ open_cfg:
 				a2 = KkvRecSubHdr.SIZE
 				a3 = mem64[stack + frame.off]
 				a3 += wal.WalRecHdr.SIZE
-				invoke wal.pread_all // advise:ignore alias-clobber
+				invoke wal.pread_all
 				if r0 <s 0 then
 					mem64[stack + frame.err] = r0
 					goto .ko_fail_close
@@ -424,7 +424,7 @@ open_cfg:
 					a0 += Kkv.index
 					a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
 					a2 = mem64[stack + frame.off]
-					invoke hm.put // advise:ignore alias-clobber
+					invoke hm.put
 					if r1 == 0 then
 						t0 = -_ERR_ENOSPC
 						mem64[stack + frame.err] = t0
@@ -435,7 +435,7 @@ open_cfg:
 					a0 += Kkv.index
 					a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
 					a2 = mem64[stack + frame.off]
-					invoke hm.put // advise:ignore alias-clobber
+					invoke hm.put
 					if r1 == 0 then
 						t0 = -_ERR_ENOSPC
 						mem64[stack + frame.err] = t0
@@ -445,7 +445,7 @@ open_cfg:
 					a0 = db
 					a0 += Kkv.index
 					a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
-					invoke hm.remove // advise:ignore alias-clobber
+					invoke hm.remove
 				end
 			end
 
@@ -497,7 +497,7 @@ open:
 			mem64[cfg_p + KkvOpenConfig.scratch] = t0
 			mem64[cfg_p + KkvOpenConfig.scratch_cap] = t1
 			a2 = cfg_p
-			invoke open_cfg // advise:ignore alias-clobber
+			invoke open_cfg
 		end
 		ret
 	end
@@ -553,7 +553,7 @@ put:
 				a0 = db
 				a0 += Kkv.index
 				a1 = key
-				invoke hm.get // advise:ignore alias-clobber
+				invoke hm.get
 				if r1 == 0 then
 					r0 = -_ERR_ENOSPC
 					goto .kp_done
@@ -626,7 +626,7 @@ put:
 			a2 = scratch
 			a3 = t0
 			a3 += KkvRecSubHdr.SIZE
-			invoke wal.append // advise:ignore alias-clobber
+			invoke wal.append
 			if r0 <s 0 then
 				goto .kp_done
 			end
@@ -636,7 +636,7 @@ put:
 			a0 = db
 			a0 += Kkv.index
 			a1 = key
-			invoke hm.put // advise:ignore alias-clobber
+			invoke hm.put
 			if r1 == 0 then
 				r0 = -_ERR_ENOSPC
 				goto .kp_done
@@ -669,7 +669,7 @@ get:
 			a0 = db
 			a0 += Kkv.index
 			a1 = key
-			invoke hm.get // advise:ignore alias-clobber
+			invoke hm.get
 			if r1 == 0 then
 				goto .kg_miss
 			end
@@ -682,7 +682,7 @@ get:
 			a1 = r0
 			a0 = db
 			addr_stack @a2, frame.rr
-			invoke wal.read_into // advise:ignore alias-clobber
+			invoke wal.read_into
 			if r0 <s KkvRecSubHdr.SIZE then
 				goto .kg_miss
 			end
@@ -743,7 +743,7 @@ get:
 				// a1 is already stored_len
 				a2 = dst
 				a3 = t1
-				invoke lz4.decompress // advise:ignore alias-clobber
+				invoke lz4.decompress
 				if r1 == 0 then
 					goto .kg_miss
 				end
@@ -788,7 +788,7 @@ remove:
 			a1 = REC_DELETE
 			addr_stack @a2, frame.sub
 			a3 = KkvRecSubHdr.SIZE
-			invoke wal.append // advise:ignore alias-clobber
+			invoke wal.append
 			if r0 <s 0 then
 				goto .kd_done
 			end
@@ -797,7 +797,7 @@ remove:
 			a0 = db
 			a0 += Kkv.index
 			a1 = key
-			invoke hm.remove // advise:ignore alias-clobber
+			invoke hm.remove
 			t0 = mem64[db + Kkv.index + hm.HashMap.len]
 			mem64[db + Kkv.live_count] = t0
 			r0 = 0
@@ -844,7 +844,7 @@ compact:
 			// Open fresh temporary WAL at tmp_path
 			addr_stack @a0, frame.tmp_wal
 			a1 = tmp_path
-			invoke wal.open // advise:ignore alias-clobber
+			invoke wal.open
 			if r0 <s 0 then
 				goto .kc_done
 			end
@@ -878,7 +878,7 @@ compact:
 				a1 = mem64[a0 + hm.HmEntry.val]
 				a0 = db
 				addr_stack @a2, frame.rr
-				invoke wal.read_into // advise:ignore alias-clobber
+				invoke wal.read_into
 				if r0 <s 0 then
 					mem64[stack + frame.err] = r0
 					goto .kc_fail_tmp
@@ -889,7 +889,7 @@ compact:
 				addr_stack @a0, frame.tmp_wal
 				a1 = mem32[stack + frame.rr + wal.WalReadResult.hdr + wal.WalRecHdr.flags]
 				a2 = mem64[db + Kkv.scratch]
-				invoke wal.append // advise:ignore alias-clobber
+				invoke wal.append
 				if r0 <s 0 then
 					mem64[stack + frame.err] = r0
 					goto .kc_fail_tmp
@@ -919,7 +919,7 @@ compact:
 			// Atomically replace db_path with tmp_path
 			a0 = tmp_path
 			a1 = db_path
-			invoke _rename_file // advise:ignore alias-clobber
+			invoke _rename_file
 			if r0 <s 0 then
 				mem64[stack + frame.err] = r0
 				goto .kc_unlink_tmp
@@ -941,7 +941,7 @@ compact:
 			a0 = db
 			a1 = db_path
 			addr_stack @a2, frame.cfg
-			invoke open_cfg // advise:ignore alias-clobber
+			invoke open_cfg
 			// Always restore caller's lz4_scratch setting
 			t0 = mem64[stack + frame.saved_lz4]
 			mem64[db + Kkv.lz4_scratch] = t0

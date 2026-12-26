@@ -161,12 +161,12 @@ init:
 			// Publish enq_pos = 0 and deq_pos = 0 with release semantics
 			a0 = ring_s
 			a1 = 0
-			invoke atom.store_release_u64 // advise:ignore alias-clobber
+			invoke atom.store_release_u64
 
 			a0 = ring_s
 			a0 += MpmcRing.deq_pos
 			a1 = 0
-			invoke atom.store_release_u64 // advise:ignore alias-clobber
+			invoke atom.store_release_u64
 
 			out = 1
 		end
@@ -216,13 +216,13 @@ try_push:
 					a1 = pos_s
 					a2 = pos_s
 					a2 += 1
-					invoke atom.compare_exchange_u64 // advise:ignore alias-clobber
+					invoke atom.compare_exchange_u64
 					if r1 ~= 0 then
 						mem64[slot_s + MpmcSlot.val] = val_s
 						a0 = slot_s
 						a1 = pos_s
 						a1 += 1
-						invoke atom.store_release_u64 // advise:ignore alias-clobber
+						invoke atom.store_release_u64
 						r0 = 1
 						break
 					end
@@ -291,14 +291,14 @@ try_pop:
 					a1 = pos_s
 					a2 = pos_s
 					a2 += 1
-					invoke atom.compare_exchange_u64 // advise:ignore alias-clobber
+					invoke atom.compare_exchange_u64
 					if r1 ~= 0 then
 						val_s = mem64[slot_s + MpmcSlot.val]
 						a0 = slot_s
 						a1 = pos_s
 						t0 = mem64[ring_s + MpmcRing.cap]
 						a1 += t0
-						invoke atom.store_release_u64 // advise:ignore alias-clobber
+						invoke atom.store_release_u64
 						r0 = val_s
 						r1 = 1
 						break

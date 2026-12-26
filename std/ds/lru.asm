@@ -492,10 +492,10 @@ get:
 					if found_idx ~= t0 then
 						a0 = cache
 						a1 = found_idx
-						invoke _dll_unlink // advise:ignore alias-clobber
+						invoke _dll_unlink
 						a0 = cache
 						a1 = found_idx
-						invoke _dll_push_front // advise:ignore alias-clobber
+						invoke _dll_push_front
 					end
 					found = 1
 					break
@@ -552,10 +552,10 @@ put:
 					if a2 ~= t0 then
 						a0 = cache
 						a1 = a2
-						invoke _dll_unlink // advise:ignore alias-clobber
+						invoke _dll_unlink
 						a0 = cache
 						a1 = mem64[stack + frame.idx]
-						invoke _dll_push_front // advise:ignore alias-clobber
+						invoke _dll_push_front
 					end
 					a1 = 1
 					break
@@ -584,7 +584,7 @@ put:
 					// Unlink evicted tail from DLL
 					a0 = cache
 					a1 = a2
-					invoke _dll_unlink // advise:ignore alias-clobber
+					invoke _dll_unlink
 
 					// Unlink evicted node from its old hash bucket chain
 					a2 = mem64[stack + frame.idx]
@@ -647,7 +647,7 @@ put:
 
 				a0 = cache
 				a1 = a2
-				invoke _dll_push_front // advise:ignore alias-clobber
+				invoke _dll_push_front
 			end
 
 			r0 = 1
@@ -714,7 +714,7 @@ remove:
 					// Unlink from DLL
 					a0 = cache
 					a1 = mem64[stack + frame.idx]
-					invoke _dll_unlink // advise:ignore alias-clobber
+					invoke _dll_unlink
 
 					// Push back onto freelist
 					a2 = mem64[stack + frame.idx]

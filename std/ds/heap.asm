@@ -1093,7 +1093,7 @@ indexed_push:
 		frame save abi.lr, align 16
 			key = idx
 			id = 0
-			invoke _heap_sift_up // advise:ignore alias-clobber
+			invoke _heap_sift_up
 			out = 1
 		end
 		ret
@@ -1250,7 +1250,7 @@ _heap_pop:
 
 			out_key = 0
 			out_id = order
-			invoke _heap_sift_down // advise:ignore alias-clobber
+			invoke _heap_sift_down
 			out = 1
 			.done:
 		end
@@ -1267,7 +1267,7 @@ _heap_remove:
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			order = nlen
-			invoke _heap_lookup // advise:ignore alias-clobber
+			invoke _heap_lookup
 			movi @t0, NONE
 			if idx == t0 then
 				out_key = 0
@@ -1311,12 +1311,12 @@ _heap_remove:
 
 				id = sidx
 				nlen = order
-				invoke _heap_sift_up // advise:ignore alias-clobber
+				invoke _heap_sift_up
 				t0 = entries
 				t0 <<= 2
 				id = mem32[pmap + t0]
 				nlen = order
-				invoke _heap_sift_down // advise:ignore alias-clobber
+				invoke _heap_sift_down
 			end
 			out_key = skey
 			out_ok = 1
@@ -1335,7 +1335,7 @@ _heap_decrease_key:
 
 		frame save abi.lr, abi.s0, align 16
 			order = idx
-			invoke _heap_lookup // advise:ignore alias-clobber
+			invoke _heap_lookup
 			movi @t0, NONE
 			if idx == t0 then
 				out = 0
@@ -1353,7 +1353,7 @@ _heap_decrease_key:
 			mem64[t0 + HeapEntry.key] = new_key
 			id = idx
 			new_key = order
-			invoke _heap_sift_up // advise:ignore alias-clobber
+			invoke _heap_sift_up
 			out = 1
 			.done:
 		end
@@ -1370,7 +1370,7 @@ _heap_increase_key:
 
 		frame save abi.lr, abi.s0, align 16
 			order = idx
-			invoke _heap_lookup // advise:ignore alias-clobber
+			invoke _heap_lookup
 			movi @t0, NONE
 			if idx == t0 then
 				out = 0
@@ -1388,7 +1388,7 @@ _heap_increase_key:
 			mem64[t0 + HeapEntry.key] = new_key
 			id = idx
 			new_key = order
-			invoke _heap_sift_down // advise:ignore alias-clobber
+			invoke _heap_sift_down
 			out = 1
 			.done:
 		end
@@ -1502,7 +1502,7 @@ _heap_heapify:
 				i -= 1
 				idx = i
 				j = entries
-				invoke _heap_sift_down // advise:ignore alias-clobber
+				invoke _heap_sift_down
 			end
 			out = 1
 			.done:
@@ -1663,7 +1663,7 @@ stable_push_tie:
 
 			key = idx
 			id = mem64[h + StableIndexedHeap.order]
-			invoke _heap_sift_up // advise:ignore alias-clobber
+			invoke _heap_sift_up
 			out = 1
 			.done:
 		end
@@ -1690,7 +1690,7 @@ stable_push:
 			end
 			hsave = h
 			tie = seq
-			invoke stable_push_tie // advise:ignore alias-clobber
+			invoke stable_push_tie
 			if out ~= 0 then
 				t0 = seq
 				t0 += 1

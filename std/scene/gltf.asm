@@ -7314,7 +7314,7 @@ else
 			let a2 @ abi.arg2
 			frame save abi.lr, abi.s0, align 16
 				psp := a2
-				invoke json.object_key // advise:ignore alias-clobber
+				invoke json.object_key
 				if_arch x86_64
 					mov qword [rbx + _GltfSpan.start], rdx
 					mov qword [rbx + _GltfSpan.stop], rcx
@@ -7335,11 +7335,11 @@ else
 			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 				endp := a1
 				psp := a2
-				invoke prs.skip_ws // advise:ignore alias-clobber
+				invoke prs.skip_ws
 				cur := r0
 				a0 := cur
 				a1 := endp
-				invoke json.scan_string // advise:ignore alias-clobber
+				invoke json.scan_string
 				if_arch x86_64
 					lea r9, [rbp + 1]
 					mov qword [rbx + _GltfSpan.start], r9
@@ -7365,7 +7365,7 @@ else
 				a1 = mem64[psp + _GltfSpan.stop]
 				a2 = mem64[psp + _GltfSpan.has_esc]
 				a3 := pcs
-				invoke json.string_equals_cstr // advise:ignore alias-clobber
+				invoke json.string_equals_cstr
 			end
 			ret
 		end
@@ -7381,7 +7381,7 @@ else
 				cnt := a3
 				a0 := cur
 				a1 := endp
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -7395,7 +7395,7 @@ else
 				while i <u cnt do
 					a0 := cur
 					a1 := endp
-					invoke json.read_f32_bits // advise:ignore alias-clobber
+					invoke json.read_f32_bits
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -7406,7 +7406,7 @@ else
 					mem32[dst + a0] = r1
 					a0 := cur
 					a1 := endp
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -7440,7 +7440,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -7469,7 +7469,7 @@ else
 
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -7480,7 +7480,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -7489,11 +7489,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_buffer
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7505,11 +7505,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_byteOffset
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7521,11 +7521,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_byteLength
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7537,11 +7537,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_byteStride
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7553,7 +7553,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -7563,7 +7563,7 @@ else
 							.v_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -7574,7 +7574,7 @@ else
 					cnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -7598,7 +7598,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -7631,7 +7631,7 @@ else
 
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -7642,7 +7642,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -7651,11 +7651,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_bufferView
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7667,11 +7667,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_byteOffset
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7683,11 +7683,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_componentType
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7699,11 +7699,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_count
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7715,11 +7715,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_normalized
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_bool // advise:ignore alias-clobber
+								invoke json.read_bool
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7731,12 +7731,12 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_type
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 								addr_stack @a2, frame.vs
-								invoke _ext_scan_str // advise:ignore alias-clobber
+								invoke _ext_scan_str
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7744,7 +7744,7 @@ else
 								cur := r0
 								addr_stack @a0, frame.vs
 								addr.near @a1, _gk_SCALAR
-								invoke _ext_span_eq // advise:ignore alias-clobber
+								invoke _ext_span_eq
 								if r0 ~= 0 then
 									a0 = GLTF_TYPE_SCALAR
 									mem32[dst + GltfAccessor.elem_comps] = a0
@@ -7752,7 +7752,7 @@ else
 								end
 								addr_stack @a0, frame.vs
 								addr.near @a1, _gk_VEC2
-								invoke _ext_span_eq // advise:ignore alias-clobber
+								invoke _ext_span_eq
 								if r0 ~= 0 then
 									a0 = GLTF_TYPE_VEC2
 									mem32[dst + GltfAccessor.elem_comps] = a0
@@ -7760,7 +7760,7 @@ else
 								end
 								addr_stack @a0, frame.vs
 								addr.near @a1, _gk_VEC3
-								invoke _ext_span_eq // advise:ignore alias-clobber
+								invoke _ext_span_eq
 								if r0 ~= 0 then
 									a0 = GLTF_TYPE_VEC3
 									mem32[dst + GltfAccessor.elem_comps] = a0
@@ -7768,7 +7768,7 @@ else
 								end
 								addr_stack @a0, frame.vs
 								addr.near @a1, _gk_VEC4
-								invoke _ext_span_eq // advise:ignore alias-clobber
+								invoke _ext_span_eq
 								if r0 ~= 0 then
 									a0 = GLTF_TYPE_VEC4
 									mem32[dst + GltfAccessor.elem_comps] = a0
@@ -7776,7 +7776,7 @@ else
 								end
 								addr_stack @a0, frame.vs
 								addr.near @a1, _gk_MAT4
-								invoke _ext_span_eq // advise:ignore alias-clobber
+								invoke _ext_span_eq
 								if r0 ~= 0 then
 									a0 = GLTF_TYPE_MAT4
 									mem32[dst + GltfAccessor.elem_comps] = a0
@@ -7788,7 +7788,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -7798,7 +7798,7 @@ else
 							.a_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -7809,7 +7809,7 @@ else
 					cnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -7833,7 +7833,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -7855,7 +7855,7 @@ else
 					mem32[stack + frame.mfirst] = pcnt
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -7866,7 +7866,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -7875,11 +7875,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_primitives
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.array_begin // advise:ignore alias-clobber
+								invoke json.array_begin
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -7917,7 +7917,7 @@ else
 
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.object_begin // advise:ignore alias-clobber
+										invoke json.object_begin
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -7928,7 +7928,7 @@ else
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 												addr_stack @a2, frame.sp
-												invoke _ext_obj_key // advise:ignore alias-clobber
+												invoke _ext_obj_key
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -7937,11 +7937,11 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_attributes
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-													invoke json.object_begin // advise:ignore alias-clobber
+													invoke json.object_begin
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -7952,7 +7952,7 @@ else
 															a0 := cur
 															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 															addr_stack @a2, frame.asp
-															invoke _ext_obj_key // advise:ignore alias-clobber
+															invoke _ext_obj_key
 															if r0 == 0 then
 																r0 = 0
 																goto .done
@@ -7961,7 +7961,7 @@ else
 
 															a0 := cur
 															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-															invoke json.read_u32 // advise:ignore alias-clobber
+															invoke json.read_u32
 															if r0 == 0 then
 																r0 = 0
 																goto .done
@@ -7972,7 +7972,7 @@ else
 
 															addr_stack @a0, frame.asp
 															addr.near @a1, _gk_POSITION
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 = mem32[prim + GltfExtPrim._pad]
 																mem32[prim + GltfExtPrim.attr_pos] = a0
@@ -7980,7 +7980,7 @@ else
 															end
 															addr_stack @a0, frame.asp
 															addr.near @a1, _gk_NORMAL
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 = mem32[prim + GltfExtPrim._pad]
 																mem32[prim + GltfExtPrim.attr_nrm] = a0
@@ -7988,7 +7988,7 @@ else
 															end
 															addr_stack @a0, frame.asp
 															addr.near @a1, _gk_TEXCOORD_0
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 = mem32[prim + GltfExtPrim._pad]
 																mem32[prim + GltfExtPrim.attr_uv0] = a0
@@ -7996,7 +7996,7 @@ else
 															end
 															addr_stack @a0, frame.asp
 															addr.near @a1, _gk_COLOR_0
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 = mem32[prim + GltfExtPrim._pad]
 																mem32[prim + GltfExtPrim.attr_col0] = a0
@@ -8004,7 +8004,7 @@ else
 															end
 															addr_stack @a0, frame.asp
 															addr.near @a1, _gk_TANGENT
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 = mem32[prim + GltfExtPrim._pad]
 																mem32[prim + GltfExtPrim.attr_tangent] = a0
@@ -8012,7 +8012,7 @@ else
 															end
 															addr_stack @a0, frame.asp
 															addr.near @a1, _gk_JOINTS_0
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 = mem32[prim + GltfExtPrim._pad]
 																mem32[prim + GltfExtPrim.attr_joints0] = a0
@@ -8020,7 +8020,7 @@ else
 															end
 															addr_stack @a0, frame.asp
 															addr.near @a1, _gk_WEIGHTS_0
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 = mem32[prim + GltfExtPrim._pad]
 																mem32[prim + GltfExtPrim.attr_weights0] = a0
@@ -8028,7 +8028,7 @@ else
 															.attr_step:
 															a0 := cur
 															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-															invoke json.object_step // advise:ignore alias-clobber
+															invoke json.object_step
 															if r0 == 0 then
 																r0 = 0
 																goto .done
@@ -8043,11 +8043,11 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_indices
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-													invoke json.read_u32 // advise:ignore alias-clobber
+													invoke json.read_u32
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -8059,11 +8059,11 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_material
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-													invoke json.read_u32 // advise:ignore alias-clobber
+													invoke json.read_u32
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -8075,11 +8075,11 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_mode
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-													invoke json.read_u32 // advise:ignore alias-clobber
+													invoke json.read_u32
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -8091,7 +8091,7 @@ else
 
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.skip_value // advise:ignore alias-clobber
+												invoke json.skip_value
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -8101,7 +8101,7 @@ else
 												.p_step:
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.object_step // advise:ignore alias-clobber
+												invoke json.object_step
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -8112,7 +8112,7 @@ else
 										pcnt += 1
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.array_step // advise:ignore alias-clobber
+										invoke json.array_step
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -8125,7 +8125,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8135,7 +8135,7 @@ else
 							.m_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8156,7 +8156,7 @@ else
 					mcnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -8181,7 +8181,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -8240,7 +8240,7 @@ else
 
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -8251,7 +8251,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8260,11 +8260,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_mesh
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8276,11 +8276,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_children
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.array_begin // advise:ignore alias-clobber
+								invoke json.array_begin
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8290,7 +8290,7 @@ else
 									repeat
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.read_u32 // advise:ignore alias-clobber
+										invoke json.read_u32
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -8306,7 +8306,7 @@ else
 										end
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.array_step // advise:ignore alias-clobber
+										invoke json.array_step
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -8319,14 +8319,14 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_translation
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 								a2 := dst
 								a2 += GltfNode.tx
 								a3 = 3
-								invoke _ext_read_f32_arr // advise:ignore alias-clobber
+								invoke _ext_read_f32_arr
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8337,14 +8337,14 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_rotation
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 								a2 := dst
 								a2 += GltfNode.rx
 								a3 = 4
-								invoke _ext_read_f32_arr // advise:ignore alias-clobber
+								invoke _ext_read_f32_arr
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8355,14 +8355,14 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_scale
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 								a2 := dst
 								a2 += GltfNode.sx
 								a3 = 3
-								invoke _ext_read_f32_arr // advise:ignore alias-clobber
+								invoke _ext_read_f32_arr
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8373,14 +8373,14 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_matrix
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 								a2 := dst
 								a2 += GltfNode.matrix
 								a3 = 16
-								invoke _ext_read_f32_arr // advise:ignore alias-clobber
+								invoke _ext_read_f32_arr
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8393,7 +8393,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8403,7 +8403,7 @@ else
 							.n_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8414,7 +8414,7 @@ else
 					cnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -8438,7 +8438,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -8471,7 +8471,7 @@ else
 
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -8482,7 +8482,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8491,11 +8491,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_inverseBindMatrices
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8507,11 +8507,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_skeleton
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8523,12 +8523,12 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_joints
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								mem32[dst + GltfSkin.first_joint] = jcnt
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.array_begin // advise:ignore alias-clobber
+								invoke json.array_begin
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8544,7 +8544,7 @@ else
 										end
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.read_u32 // advise:ignore alias-clobber
+										invoke json.read_u32
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -8558,7 +8558,7 @@ else
 										jcnt += 1
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.array_step // advise:ignore alias-clobber
+										invoke json.array_step
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -8575,7 +8575,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8585,7 +8585,7 @@ else
 							.s_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8596,7 +8596,7 @@ else
 					scnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -8621,7 +8621,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -8659,7 +8659,7 @@ else
 
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -8670,7 +8670,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -8679,14 +8679,14 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_channels
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 = mem64[stack + frame.anim_ptr]
 								a1 = mem32[stack + frame.ccnt]
 								mem32[a0 + GltfAnimation.first_channel] = a1
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.array_begin // advise:ignore alias-clobber
+								invoke json.array_begin
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8715,7 +8715,7 @@ else
 
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.object_begin // advise:ignore alias-clobber
+										invoke json.object_begin
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -8726,7 +8726,7 @@ else
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 												addr_stack @a2, frame.sp
-												invoke _ext_obj_key // advise:ignore alias-clobber
+												invoke _ext_obj_key
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -8735,11 +8735,11 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_sampler
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-													invoke json.read_u32 // advise:ignore alias-clobber
+													invoke json.read_u32
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -8751,11 +8751,11 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_target
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-													invoke json.object_begin // advise:ignore alias-clobber
+													invoke json.object_begin
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -8766,7 +8766,7 @@ else
 															a0 := cur
 															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 															addr_stack @a2, frame.vs
-															invoke _ext_obj_key // advise:ignore alias-clobber
+															invoke _ext_obj_key
 															if r0 == 0 then
 																r0 = 0
 																goto .done
@@ -8775,11 +8775,11 @@ else
 
 															addr_stack @a0, frame.vs
 															addr.near @a1, _gk_node
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 := cur
 																a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-																invoke json.read_u32 // advise:ignore alias-clobber
+																invoke json.read_u32
 																if r0 == 0 then
 																	r0 = 0
 																	goto .done
@@ -8791,12 +8791,12 @@ else
 
 															addr_stack @a0, frame.vs
 															addr.near @a1, _gk_path
-															invoke _ext_span_eq // advise:ignore alias-clobber
+															invoke _ext_span_eq
 															if r0 ~= 0 then
 																a0 := cur
 																a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 																addr_stack @a2, frame.vs
-																invoke _ext_scan_str // advise:ignore alias-clobber
+																invoke _ext_scan_str
 																if r0 == 0 then
 																	r0 = 0
 																	goto .done
@@ -8804,7 +8804,7 @@ else
 																cur := r0
 																addr_stack @a0, frame.vs
 																addr.near @a1, _gk_translation
-																invoke _ext_span_eq // advise:ignore alias-clobber
+																invoke _ext_span_eq
 																if r0 ~= 0 then
 																	a0 = GLTF_PATH_TRANSLATION
 																	mem32[cur_obj + GltfAnimChannel.target_path] = a0
@@ -8812,7 +8812,7 @@ else
 																end
 																addr_stack @a0, frame.vs
 																addr.near @a1, _gk_rotation
-																invoke _ext_span_eq // advise:ignore alias-clobber
+																invoke _ext_span_eq
 																if r0 ~= 0 then
 																	a0 = GLTF_PATH_ROTATION
 																	mem32[cur_obj + GltfAnimChannel.target_path] = a0
@@ -8820,7 +8820,7 @@ else
 																end
 																addr_stack @a0, frame.vs
 																addr.near @a1, _gk_scale
-																invoke _ext_span_eq // advise:ignore alias-clobber
+																invoke _ext_span_eq
 																if r0 ~= 0 then
 																	a0 = GLTF_PATH_SCALE
 																	mem32[cur_obj + GltfAnimChannel.target_path] = a0
@@ -8833,7 +8833,7 @@ else
 
 															a0 := cur
 															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-															invoke json.skip_value // advise:ignore alias-clobber
+															invoke json.skip_value
 															if r0 == 0 then
 																r0 = 0
 																goto .done
@@ -8843,7 +8843,7 @@ else
 															.t_step:
 															a0 := cur
 															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-															invoke json.object_step // advise:ignore alias-clobber
+															invoke json.object_step
 															if r0 == 0 then
 																r0 = 0
 																goto .done
@@ -8856,7 +8856,7 @@ else
 
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.skip_value // advise:ignore alias-clobber
+												invoke json.skip_value
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -8866,7 +8866,7 @@ else
 												.ch_step:
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.object_step // advise:ignore alias-clobber
+												invoke json.object_step
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -8878,7 +8878,7 @@ else
 										mem32[stack + frame.ccnt] = sub
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.array_step // advise:ignore alias-clobber
+										invoke json.array_step
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -8896,14 +8896,14 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_samplers
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 = mem64[stack + frame.anim_ptr]
 								a1 = mem32[stack + frame.scnt]
 								mem32[a0 + GltfAnimation.first_sampler] = a1
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.array_begin // advise:ignore alias-clobber
+								invoke json.array_begin
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -8933,7 +8933,7 @@ else
 
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.object_begin // advise:ignore alias-clobber
+										invoke json.object_begin
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -8944,7 +8944,7 @@ else
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 												addr_stack @a2, frame.sp
-												invoke _ext_obj_key // advise:ignore alias-clobber
+												invoke _ext_obj_key
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -8953,11 +8953,11 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_input
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-													invoke json.read_u32 // advise:ignore alias-clobber
+													invoke json.read_u32
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -8969,11 +8969,11 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_output
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-													invoke json.read_u32 // advise:ignore alias-clobber
+													invoke json.read_u32
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -8985,12 +8985,12 @@ else
 
 												addr_stack @a0, frame.sp
 												addr.near @a1, _gk_interpolation
-												invoke _ext_span_eq // advise:ignore alias-clobber
+												invoke _ext_span_eq
 												if r0 ~= 0 then
 													a0 := cur
 													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 													addr_stack @a2, frame.vs
-													invoke _ext_scan_str // advise:ignore alias-clobber
+													invoke _ext_scan_str
 													if r0 == 0 then
 														r0 = 0
 														goto .done
@@ -8998,7 +8998,7 @@ else
 													cur := r0
 													addr_stack @a0, frame.vs
 													addr.near @a1, _gk_STEP
-													invoke _ext_span_eq // advise:ignore alias-clobber
+													invoke _ext_span_eq
 													if r0 ~= 0 then
 														a0 = GLTF_INTERP_STEP
 														mem32[cur_obj + GltfAnimSampler.interpolation] = a0
@@ -9006,7 +9006,7 @@ else
 													end
 													addr_stack @a0, frame.vs
 													addr.near @a1, _gk_CUBICSPLINE
-													invoke _ext_span_eq // advise:ignore alias-clobber
+													invoke _ext_span_eq
 													if r0 ~= 0 then
 														a0 = GLTF_INTERP_CUBICSPLINE
 														mem32[cur_obj + GltfAnimSampler.interpolation] = a0
@@ -9019,7 +9019,7 @@ else
 
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.skip_value // advise:ignore alias-clobber
+												invoke json.skip_value
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -9029,7 +9029,7 @@ else
 												.as_step:
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.object_step // advise:ignore alias-clobber
+												invoke json.object_step
 												if r0 == 0 then
 													r0 = 0
 													goto .done
@@ -9041,7 +9041,7 @@ else
 										mem32[stack + frame.scnt] = sub
 										a0 := cur
 										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-										invoke json.array_step // advise:ignore alias-clobber
+										invoke json.array_step
 										if r0 == 0 then
 											r0 = 0
 											goto .done
@@ -9059,7 +9059,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9069,7 +9069,7 @@ else
 							.an_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9080,7 +9080,7 @@ else
 					acnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -9108,7 +9108,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -9137,7 +9137,7 @@ else
 
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -9148,7 +9148,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9157,11 +9157,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_sampler
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9173,11 +9173,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_source
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9189,7 +9189,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9199,7 +9199,7 @@ else
 							.tx_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9210,7 +9210,7 @@ else
 					cnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -9234,7 +9234,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -9267,7 +9267,7 @@ else
 
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -9278,7 +9278,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9287,11 +9287,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_bufferView
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9303,12 +9303,12 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_uri
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 								addr_stack @a2, frame.vs
-								invoke _ext_scan_str // advise:ignore alias-clobber
+								invoke _ext_scan_str
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9326,12 +9326,12 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_mimeType
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 								addr_stack @a2, frame.vs
-								invoke _ext_scan_str // advise:ignore alias-clobber
+								invoke _ext_scan_str
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9349,7 +9349,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9359,7 +9359,7 @@ else
 							.im_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9370,7 +9370,7 @@ else
 					cnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -9394,7 +9394,7 @@ else
 				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_begin // advise:ignore alias-clobber
+				invoke json.array_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -9426,7 +9426,7 @@ else
 
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.object_begin // advise:ignore alias-clobber
+					invoke json.object_begin
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -9437,7 +9437,7 @@ else
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 							addr_stack @a2, frame.sp
-							invoke _ext_obj_key // advise:ignore alias-clobber
+							invoke _ext_obj_key
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9446,11 +9446,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_magFilter
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9462,11 +9462,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_minFilter
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9478,11 +9478,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_wrapS
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9494,11 +9494,11 @@ else
 
 							addr_stack @a0, frame.sp
 							addr.near @a1, _gk_wrapT
-							invoke _ext_span_eq // advise:ignore alias-clobber
+							invoke _ext_span_eq
 							if r0 ~= 0 then
 								a0 := cur
 								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-								invoke json.read_u32 // advise:ignore alias-clobber
+								invoke json.read_u32
 								if r0 == 0 then
 									r0 = 0
 									goto .done
@@ -9510,7 +9510,7 @@ else
 
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.skip_value // advise:ignore alias-clobber
+							invoke json.skip_value
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9520,7 +9520,7 @@ else
 							.sm_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.object_step // advise:ignore alias-clobber
+							invoke json.object_step
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9531,7 +9531,7 @@ else
 					cnt += 1
 					a0 := cur
 					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-					invoke json.array_step // advise:ignore alias-clobber
+					invoke json.array_step
 					if r0 == 0 then
 						r0 = 0
 						goto .done
@@ -9609,7 +9609,7 @@ else
 
 				a0 := cur
 				a1 := endp
-				invoke json.object_begin // advise:ignore alias-clobber
+				invoke json.object_begin
 				if r0 == 0 then
 					r0 = 0
 					goto .done
@@ -9620,7 +9620,7 @@ else
 						a0 := cur
 						a1 := endp
 						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
+						invoke _ext_obj_key
 						if r0 == 0 then
 							r0 = 0
 							goto .done
@@ -9629,11 +9629,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_bufferViews
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_views // advise:ignore alias-clobber
+							invoke _ext_parse_views
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9644,11 +9644,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_accessors
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_accessors // advise:ignore alias-clobber
+							invoke _ext_parse_accessors
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9659,11 +9659,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_meshes
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_meshes // advise:ignore alias-clobber
+							invoke _ext_parse_meshes
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9674,11 +9674,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_nodes
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_nodes // advise:ignore alias-clobber
+							invoke _ext_parse_nodes
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9689,11 +9689,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_skins
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_skins // advise:ignore alias-clobber
+							invoke _ext_parse_skins
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9704,11 +9704,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_animations
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_anims // advise:ignore alias-clobber
+							invoke _ext_parse_anims
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9719,11 +9719,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_textures
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_textures // advise:ignore alias-clobber
+							invoke _ext_parse_textures
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9734,11 +9734,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_images
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_images // advise:ignore alias-clobber
+							invoke _ext_parse_images
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9749,11 +9749,11 @@ else
 
 						addr_stack @a0, frame.sp
 						addr.near @a1, _gk_samplers
-						invoke _ext_span_eq // advise:ignore alias-clobber
+						invoke _ext_span_eq
 						if r0 ~= 0 then
 							a0 := cur
 							addr_stack @a1, frame.ctx
-							invoke _ext_parse_samplers // advise:ignore alias-clobber
+							invoke _ext_parse_samplers
 							if r0 == 0 then
 								r0 = 0
 								goto .done
@@ -9764,7 +9764,7 @@ else
 
 						a0 := cur
 						a1 := endp
-						invoke json.skip_value // advise:ignore alias-clobber
+						invoke json.skip_value
 						if r0 == 0 then
 							r0 = 0
 							goto .done
@@ -9774,7 +9774,7 @@ else
 						.top_step:
 						a0 := cur
 						a1 := endp
-						invoke json.object_step // advise:ignore alias-clobber
+						invoke json.object_step
 						if r0 == 0 then
 							r0 = 0
 							goto .done
@@ -9985,7 +9985,7 @@ else
 					a1 = mem64[stack + frame.in_base]
 					a0 = mem32[a1 + 0]
 					a1 = mem32[peval + GltfAnimEval.time_bits]
-					invoke _gf32_lt // advise:ignore alias-clobber
+					invoke _gf32_lt
 					if r0 == 0 then
 						a0 = 0
 						goto .clamp_k
@@ -9998,7 +9998,7 @@ else
 					a1 = mem64[stack + frame.in_base]
 					a1 = mem32[a1 + a0]
 					a0 = mem32[peval + GltfAnimEval.time_bits]
-					invoke _gf32_lt // advise:ignore alias-clobber
+					invoke _gf32_lt
 					if r0 == 0 then
 						a0 = mem32[stack + frame.nkeys]
 						a0 -= 1
@@ -10017,7 +10017,7 @@ else
 						a1 = mem64[stack + frame.in_base]
 						a1 = mem32[a1 + a0]
 						a0 = mem32[peval + GltfAnimEval.time_bits]
-						invoke _gf32_lt // advise:ignore alias-clobber
+						invoke _gf32_lt
 						if r0 ~= 0 then
 							break
 						end
@@ -10044,7 +10044,7 @@ else
 					a1 = mem32[a2 + 0]
 					a3 = mem64[stack + frame.in_stride]
 					a0 = mem32[a2 + a3]
-					invoke _gf32_sub // advise:ignore alias-clobber
+					invoke _gf32_sub
 					mem32[stack + frame.dt] = r0
 
 					// Guard duplicate timestamps (dt == 0) -> u = 0.0 without div0
@@ -10061,10 +10061,10 @@ else
 						a3 = mem64[stack + frame.in_base]
 						a1 = mem32[a3 + a2]
 						a0 = mem32[peval + GltfAnimEval.time_bits]
-						invoke _gf32_sub // advise:ignore alias-clobber
+						invoke _gf32_sub
 						a0 := r0
 						a1 = mem32[stack + frame.dt]
-						invoke _gf32_div // advise:ignore alias-clobber
+						invoke _gf32_div
 						mem32[stack + frame.sval] = r0
 					end
 
@@ -10107,10 +10107,10 @@ else
 							a0 = mem32[a0 + a2]
 							addr_stack @a1, frame.q1
 							a1 = mem32[a1 + a2]
-							invoke _gf32_mul // advise:ignore alias-clobber
+							invoke _gf32_mul
 							a1 := r0
 							a0 = mem32[stack + frame.acc]
-							invoke _gf32_add // advise:ignore alias-clobber
+							invoke _gf32_add
 							mem32[stack + frame.acc] = r0
 							a2 = mem32[stack + frame.c]
 							a2 += 4
@@ -10118,7 +10118,7 @@ else
 						end
 						a0 = mem32[stack + frame.acc]
 						a1 = _GLTF_F32_ZERO
-						invoke _gf32_lt // advise:ignore alias-clobber
+						invoke _gf32_lt
 						if r0 ~= 0 then
 							a2 = 0
 							a1 = _GLTF_F32_SIGN_HI
@@ -10144,15 +10144,15 @@ else
 						a0 = mem32[a0 + a2]
 						addr_stack @a1, frame.q0
 						a1 = mem32[a1 + a2]
-						invoke _gf32_sub // advise:ignore alias-clobber
+						invoke _gf32_sub
 						a0 := r0
 						a1 = mem32[stack + frame.sval]
-						invoke _gf32_mul // advise:ignore alias-clobber
+						invoke _gf32_mul
 						a1 := r0
 						a2 = mem32[stack + frame.c]
 						addr_stack @a0, frame.q0
 						a0 = mem32[a0 + a2]
-						invoke _gf32_add // advise:ignore alias-clobber
+						invoke _gf32_add
 						a2 = mem32[stack + frame.c]
 						addr_stack @a1, frame.res
 						mem32[a1 + a2] = r0
@@ -10167,62 +10167,62 @@ else
 					// Hermite basis: s2 = s*s, s3 = s2*s
 					a0 = mem32[stack + frame.sval]
 					a1 := a0
-					invoke _gf32_mul // advise:ignore alias-clobber
+					invoke _gf32_mul
 					mem32[stack + frame.h01] = r0 // temp s2
 					a0 := r0
 					a1 = mem32[stack + frame.sval]
-					invoke _gf32_mul // advise:ignore alias-clobber
+					invoke _gf32_mul
 					mem32[stack + frame.h11] = r0 // temp s3
 
 					// h00 = 2*s3 - 3*s2 + 1
 					a0 = _GLTF_F32_TWO_HI
 					a0 <<= 16
 					a1 = mem32[stack + frame.h11]
-					invoke _gf32_mul // advise:ignore alias-clobber
+					invoke _gf32_mul
 					mem32[stack + frame.acc] = r0
 					a0 = _GLTF_F32_THREE_HI
 					a0 <<= 16
 					a1 = mem32[stack + frame.h01]
-					invoke _gf32_mul // advise:ignore alias-clobber
+					invoke _gf32_mul
 					a1 := r0
 					a0 = mem32[stack + frame.acc]
-					invoke _gf32_sub // advise:ignore alias-clobber
+					invoke _gf32_sub
 					a0 := r0
 					a1 = _GLTF_F32_ONE_HI
 					a1 <<= 16
-					invoke _gf32_add // advise:ignore alias-clobber
+					invoke _gf32_add
 					mem32[stack + frame.h00] = r0
 
 					// h10 = (s3 - 2*s2 + s) * dt
 					a0 = _GLTF_F32_TWO_HI
 					a0 <<= 16
 					a1 = mem32[stack + frame.h01]
-					invoke _gf32_mul // advise:ignore alias-clobber
+					invoke _gf32_mul
 					a1 := r0
 					a0 = mem32[stack + frame.h11]
-					invoke _gf32_sub // advise:ignore alias-clobber
+					invoke _gf32_sub
 					a0 := r0
 					a1 = mem32[stack + frame.sval]
-					invoke _gf32_add // advise:ignore alias-clobber
+					invoke _gf32_add
 					a0 := r0
 					a1 = mem32[stack + frame.dt]
-					invoke _gf32_mul // advise:ignore alias-clobber
+					invoke _gf32_mul
 					mem32[stack + frame.h10] = r0
 
 					// h01_final = -2*s3 + 3*s2 = 1 - h00
 					a0 = _GLTF_F32_ONE_HI
 					a0 <<= 16
 					a1 = mem32[stack + frame.h00]
-					invoke _gf32_sub // advise:ignore alias-clobber
+					invoke _gf32_sub
 					mem32[stack + frame.acc] = r0
 
 					// h11_final = (s3 - s2) * dt
 					a0 = mem32[stack + frame.h11]
 					a1 = mem32[stack + frame.h01]
-					invoke _gf32_sub // advise:ignore alias-clobber
+					invoke _gf32_sub
 					a0 := r0
 					a1 = mem32[stack + frame.dt]
-					invoke _gf32_mul // advise:ignore alias-clobber
+					invoke _gf32_mul
 					mem32[stack + frame.h11] = r0
 					a0 = mem32[stack + frame.acc]
 					mem32[stack + frame.h01] = a0
@@ -10245,7 +10245,7 @@ else
 						a0 += a3
 						a0 = mem32[a0 + a2]
 						a1 = mem32[stack + frame.h00]
-						invoke _gf32_mul // advise:ignore alias-clobber
+						invoke _gf32_mul
 						mem32[stack + frame.acc] = r0
 
 						// bk at 3*k + 2
@@ -10260,10 +10260,10 @@ else
 						a0 += a3
 						a0 = mem32[a0 + a2]
 						a1 = mem32[stack + frame.h10]
-						invoke _gf32_mul // advise:ignore alias-clobber
+						invoke _gf32_mul
 						a1 := r0
 						a0 = mem32[stack + frame.acc]
-						invoke _gf32_add // advise:ignore alias-clobber
+						invoke _gf32_add
 						mem32[stack + frame.acc] = r0
 
 						// a_{k+1} at 3*(k+1) + 0
@@ -10278,10 +10278,10 @@ else
 						a0 += a3
 						a0 = mem32[a0 + a2]
 						a1 = mem32[stack + frame.h11]
-						invoke _gf32_mul // advise:ignore alias-clobber
+						invoke _gf32_mul
 						a1 := r0
 						a0 = mem32[stack + frame.acc]
-						invoke _gf32_add // advise:ignore alias-clobber
+						invoke _gf32_add
 						mem32[stack + frame.acc] = r0
 
 						// v_{k+1} at 3*(k+1) + 1
@@ -10297,10 +10297,10 @@ else
 						a0 += a3
 						a0 = mem32[a0 + a2]
 						a1 = mem32[stack + frame.h01]
-						invoke _gf32_mul // advise:ignore alias-clobber
+						invoke _gf32_mul
 						a1 := r0
 						a0 = mem32[stack + frame.acc]
-						invoke _gf32_add // advise:ignore alias-clobber
+						invoke _gf32_add
 						a2 = mem32[stack + frame.c]
 						addr_stack @a1, frame.res
 						mem32[a1 + a2] = r0
@@ -10345,10 +10345,10 @@ else
 							addr_stack @a0, frame.res
 							a0 = mem32[a0 + a2]
 							a1 := a0
-							invoke _gf32_mul // advise:ignore alias-clobber
+							invoke _gf32_mul
 							a1 := r0
 							a0 = mem32[stack + frame.acc]
-							invoke _gf32_add // advise:ignore alias-clobber
+							invoke _gf32_add
 							mem32[stack + frame.acc] = r0
 							a2 = mem32[stack + frame.c]
 							a2 += 4
@@ -10360,12 +10360,12 @@ else
 						a0 := r0
 						a1 = _GLTF_F32_EPS12_HI
 						a1 <<= 16
-						invoke _gf32_lt // advise:ignore alias-clobber
+						invoke _gf32_lt
 						if r0 == 0 then
 							a0 = _GLTF_F32_ONE_HI
 							a0 <<= 16
 							a1 = mem32[stack + frame.acc]
-							invoke _gf32_div // advise:ignore alias-clobber
+							invoke _gf32_div
 							mem32[stack + frame.acc] = r0
 							a0 = 0
 							mem32[stack + frame.c] = a0
@@ -10374,7 +10374,7 @@ else
 								addr_stack @a0, frame.res
 								a0 = mem32[a0 + a2]
 								a1 = mem32[stack + frame.acc]
-								invoke _gf32_mul // advise:ignore alias-clobber
+								invoke _gf32_mul
 								a2 = mem32[stack + frame.c]
 								addr_stack @a1, frame.res
 								mem32[a1 + a2] = r0

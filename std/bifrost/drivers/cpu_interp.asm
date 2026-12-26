@@ -1198,9 +1198,9 @@ contract _barrier_cb
 							t0 = mem64[ctx + cabi.CpuWaveCtx.buf_sizes]
 							if t0 ~= 0 then
 								t1 = mem64[t0 + a1 * 8]
-								a0 := a2
-								a0 += 4
-								if a0 <=u t1 then
+								a3 := a2
+								a3 += 4
+								if a3 <=u t1 then
 									t0 = mem64[ctx + cabi.CpuWaveCtx.buf_ptrs]
 									t0 = mem64[t0 + a1 * 8]
 									if t0 ~= 0 then
@@ -1690,7 +1690,7 @@ contract _barrier_cb
 				t0:32 = mem32[stack + frame.dst_v]
 				t0 <<= 4
 				t0 += vregs
-				mem32[t0 + a3 * 4] = r0:32 // advise:ignore alias-clobber
+				mem32[t0 + a3 * 4] = r0:32
 
 				.next_lane:
 				a3 = mem64[stack + frame.lane]

@@ -707,7 +707,7 @@ if_abi win64
 									.tm_push:
 									a0 = evq
 									addr_stack @a1, frame.ev
-									invoke evq_push // advise:ignore alias-clobber
+									invoke evq_push
 									.tm_done:
 								end
 								ret

@@ -1765,7 +1765,7 @@ elseif_abi win64
 													a2 = s_out
 													a2 += WatchEvent.name
 													a3 = MAX_NAME_BYTES
-													invoke _utf16le_to_utf8 // advise:ignore alias-clobber
+													invoke _utf16le_to_utf8
 													mem32[s_out + WatchEvent.name_len] = res:32
 
 													// Re-arm ReadDirectoryChangesW if buffer was drained

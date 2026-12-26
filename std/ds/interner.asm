@@ -254,7 +254,7 @@ init:
 			mem64[t1 + InternerConfig.bucket_cap_pow2] = bcap
 			mem32[t1 + InternerConfig.max_strings] = t0:32
 			scratch = t1
-			invoke init_cfg // advise:ignore alias-clobber
+			invoke init_cfg
 		end
 		ret
 	end
