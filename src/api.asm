@@ -2917,6 +2917,121 @@ _run_std_search:
 
 align 4
 // run_api_cmd(arg0=CliCfg*) -> ret0=exit_code
+contract _try_fill_from_mod_iface
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+// _try_fill_from_mod_iface(arg0=res_path_cstr, arg1=ApiList*) -> ret0=1(filled)/0(not_found)
+_try_fill_from_mod_iface:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let rpath @ abi.s0, lst @ abi.s1, mif @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sym_p: u64, it: u64), align 16
+			rpath = a0
+			lst = a1
+			cnt = mem64[state + sapphire.ST_MOD_IFACE_LEN]
+			if cnt == 0 then
+				r0 = 0
+				goto .tfm_ret
+			end
+			mif = 0
+			idx = 0
+			while idx <u cnt do
+				t0 = mem64[state + sapphire.ST_MOD_IFACES]
+				t1 = idx
+				t1 <<= 6
+				t0 += t1
+				a0 = mem64[t0 + mod_iface.ModIface.src_path]
+				if a0 ~= 0 then
+					a1 = rpath
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = mem64[state + sapphire.ST_MOD_IFACES]
+						t1 = idx
+						t1 <<= 6
+						t0 += t1
+						a0 = mem64[t0 + mod_iface.ModIface.mod_idx]
+						invoke mod_iface.find_by_mod
+						mif = r0
+						break
+					end
+				end
+				idx += 1
+			end
+			if mif == 0 then
+				r0 = 0
+				goto .tfm_ret
+			end
+			cnt = mem64[mif + mod_iface.ModIface.sym_len]
+			if cnt == 0 then
+				r0 = 0
+				goto .tfm_ret
+			end
+			idx = 0
+			while idx <u cnt do
+				t0 = idx
+				t1 = mod_iface.ModIfaceSym.SIZE
+				t0 *= t1
+				t1 = mem64[mif + mod_iface.ModIface.syms_ptr]
+				t0 += t1
+				mem64[stack + frame.sym_p] = t0
+
+				a0 = lst
+				invoke _push_item
+				mem64[stack + frame.it] = r0
+				t0 = 0
+				t1 = 0
+				while t0 <u ApiItem.SIZE do
+					mem64[r0 + t0] = t1
+					t0 += 8
+				end
+
+				t0 = mem64[stack + frame.sym_p]
+				t1 = mem64[t0 + mod_iface.ModIfaceSym.kind]
+				a2 = ApiKind.FUNCTION
+				if t1 == mod_iface.MIF_SYM_CONST then
+					a2 = ApiKind.CONST
+				elseif t1 == mod_iface.MIF_SYM_TYPE then
+					a2 = ApiKind.TYPE
+				elseif t1 == mod_iface.MIF_SYM_STRUCT then
+					a2 = ApiKind.STRUCT
+				elseif t1 == mod_iface.MIF_SYM_ENUM then
+					a2 = ApiKind.ENUM
+				elseif t1 == mod_iface.MIF_SYM_SHADER then
+					a2 = ApiKind.SHADER
+				elseif t1 == mod_iface.MIF_SYM_PIN then
+					a2 = ApiKind.PIN
+				end
+				a1 = mem64[stack + frame.it]
+				mem64[a1 + ApiItem.kind] = a2
+				t1 = mem64[t0 + mod_iface.ModIfaceSym.src_line]
+				mem64[a1 + ApiItem.line] = t1
+				a0 = mem64[t0 + mod_iface.ModIfaceSym.name_ptr]
+				a1 = mem64[t0 + mod_iface.ModIfaceSym.name_len]
+				invoke _dup_slice
+				a1 = mem64[stack + frame.it]
+				mem64[a1 + ApiItem.name] = r0
+				t0 = mem64[stack + frame.sym_p]
+				t1 = mem64[t0 + mod_iface.ModIfaceSym.sig_ptr]
+				if t1 ~= 0 then
+					mem64[a1 + ApiItem.extra] = t1
+					t0 = AF_HYDRO_SIGNATURE
+					mem64[a1 + ApiItem.flags] = t0
+				end
+				idx += 1
+			end
+			r0 = 1
+			.tfm_ret:
+		end
+		ret
+	end
+
+align 4
 run_api_cmd:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -2952,6 +3067,20 @@ run_api_cmd:
 			invoke _resolve_api_path
 			res_p = r0
 
+			// Zero ApiList and consult in-memory ModIface first when available
+			addr_stack @a2, frame.lst
+			t0 = 0
+			mem64[a2 + ApiList.items] = t0
+			mem64[a2 + ApiList.len] = t0
+			mem64[a2 + ApiList.cap] = t0
+			mem64[a2 + ApiList.ver] = t0
+			a0 = res_p
+			a1 := a2
+			invoke _try_fill_from_mod_iface
+			if r0 ~= 0 then
+				goto .rac_emit
+			end
+
 			a0 = res_p
 			invoke sys.read_file
 			if r0 == 0 then
@@ -2968,22 +3097,17 @@ run_api_cmd:
 				goto .rac_ret
 			end
 
-			// Zero ApiList and scan source
 			mem64[stack + frame.src_p] = r0
 			mem64[stack + frame.src_l] = r1
 			a0 = res_p
 			invoke hydro_bridge.ends_with_hydro
 			a3 := r0
 			addr_stack @a2, frame.lst
-			t0 = 0
-			mem64[a2 + ApiList.items] = t0
-			mem64[a2 + ApiList.len] = t0
-			mem64[a2 + ApiList.cap] = t0
-			mem64[a2 + ApiList.ver] = t0
 			a0 = mem64[stack + frame.src_p]
 			a1 = mem64[stack + frame.src_l]
 			invoke _scan_lines
 
+			.rac_emit:
 			a0 = in_p
 			addr_stack @a1, frame.lst
 			a2 = flt

@@ -1,7 +1,7 @@
 // Unified build plan resolver and serializer (CLI `inspect plan` & `serve` `plan`)
 // Pure portable Sapphire assembly (sysv_x64, aapcs64, darwin_a64), 100% contract-verified.
 
-// BuildPlan (240 bytes): resolved build settings and their exact origins
+// BuildPlan (280 bytes): resolved build settings and their exact origins
 struct BuildPlan
 	entry:            u64
 	entry_origin:     u64
@@ -33,8 +33,13 @@ struct BuildPlan
 	worker_mode:      u64
 	sched_reverse:    u64
 	hydro_legacy_tool: u64
+	lowering_mode:    u64
+	gen_asm_bytes:    u64
+	gen_parse_entries: u64
+	handwritten_parse_entries: u64
+	direct_hydro_mods: u64
 end
-assert BuildPlan.SIZE == 240
+assert BuildPlan.SIZE == 280
 
 BP_ENTRY            = BuildPlan.entry
 BP_ENTRY_ORIGIN     = BuildPlan.entry_origin
@@ -66,6 +71,11 @@ BP_JOBS_REQUESTED   = BuildPlan.jobs_requested
 BP_WORKER_MODE      = BuildPlan.worker_mode
 BP_SCHED_REVERSE    = BuildPlan.sched_reverse
 BP_HYDRO_LEGACY_TOOL = BuildPlan.hydro_legacy_tool
+BP_LOWERING_MODE    = BuildPlan.lowering_mode
+BP_GEN_ASM_BYTES    = BuildPlan.gen_asm_bytes
+BP_GEN_PARSE_ENTRIES = BuildPlan.gen_parse_entries
+BP_HANDWRITTEN_PARSE_ENTRIES = BuildPlan.handwritten_parse_entries
+BP_DIRECT_HYDRO_MODS = BuildPlan.direct_hydro_mods
 BP_SIZE             = BuildPlan.SIZE
 
 // ============================================================================
@@ -918,6 +928,24 @@ resolve_build_plan:
 			end
 			mem64[pl + BP_SCHED_REVERSE] = t1
 
+			t0 = mem64[state + sapphire.ST_HYDRO_LOWER_MODE]
+			if t0 == sapphire.HYDRO_LOWER_DIRECT_STRICT then
+				addr.near @t1, _pl_lm_direct_strict
+			elseif t0 == sapphire.HYDRO_LOWER_LEGACY_TEXT then
+				addr.near @t1, _pl_lm_legacy_text
+			else
+				addr.near @t1, _pl_lm_direct
+			end
+			mem64[pl + BP_LOWERING_MODE] = t1
+			t0 = mem64[state + sapphire.ST_GEN_ASM_BYTES]
+			mem64[pl + BP_GEN_ASM_BYTES] = t0
+			t0 = mem64[state + sapphire.ST_GEN_PARSE_ENTRIES]
+			mem64[pl + BP_GEN_PARSE_ENTRIES] = t0
+			t0 = mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES]
+			mem64[pl + BP_HANDWRITTEN_PARSE_ENTRIES] = t0
+			t0 = mem64[state + sapphire.ST_DIRECT_HYDRO_MODS]
+			mem64[pl + BP_DIRECT_HYDRO_MODS] = t0
+
 			t0 = mem64[state + sapphire.ST_CACHE_DIR]
 			if t0 ~= 0 then
 				mem64[pl + BP_CACHE_DIR] = t0
@@ -1500,6 +1528,46 @@ print_plan_human:
 			a0 = fd
 			addr.near @a1, _pl_h_close
 			invoke sys.write_cstr
+
+			// lowering_mode: <direct|direct_strict|legacy_text>
+			a0 = fd
+			addr.near @a1, _pl_h_lmode
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_LOWERING_MODE]
+			invoke sys.write_cstr
+			a0 = fd
+			addr.near @a1, _pl_nl
+			invoke sys.write_cstr
+
+			// origin:        gen_asm_bytes=N, gen_parse_entries=N, handwritten_parse_entries=N, direct_hydro_mods=N
+			a0 = fd
+			addr.near @a1, _pl_h_origin
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_GEN_ASM_BYTES]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_gpe
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_GEN_PARSE_ENTRIES]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_hpe
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_HANDWRITTEN_PARSE_ENTRIES]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_h_dhm
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_DIRECT_HYDRO_MODS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_nl
+			invoke sys.write_cstr
 		end
 		ret
 	end
@@ -1760,7 +1828,37 @@ print_plan_json:
 			a1 = mem64[pl + BP_WORKER_MODE]
 			invoke _write_json_str
 			a0 = fd
-			addr.near @a1, _pl_j_end2
+			addr.near @a1, _pl_j_k_lmode
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_LOWERING_MODE]
+			invoke _write_json_str
+			a0 = fd
+			addr.near @a1, _pl_j_k_gab
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_GEN_ASM_BYTES]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_gpe
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_GEN_PARSE_ENTRIES]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_hpe
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_HANDWRITTEN_PARSE_ENTRIES]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_k_dhm
+			invoke sys.write_cstr
+			a0 = fd
+			a1 = mem64[pl + BP_DIRECT_HYDRO_MODS]
+			invoke sys.write_dec
+			a0 = fd
+			addr.near @a1, _pl_j_end
 			invoke sys.write_cstr
 		end
 		ret
@@ -2581,7 +2679,68 @@ append_plan_json:
 			a0 = buf
 			a1 = pos
 			a2 = cap
-			addr.near @a3, _pl_j_rbrace2
+			addr.near @a3, _pl_j_k_lmode
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_LOWERING_MODE]
+			invoke _buf_append_json_str
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_gab
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_GEN_ASM_BYTES]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_gpe
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_GEN_PARSE_ENTRIES]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_hpe
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_HANDWRITTEN_PARSE_ENTRIES]
+			invoke _buf_append_u64
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_k_dhm
+			invoke sys.buf_append_cstr
+			pos = r0
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			a3 = mem64[pl + BP_DIRECT_HYDRO_MODS]
+			invoke _buf_append_u64
+			pos = r0
+
+			a0 = buf
+			a1 = pos
+			a2 = cap
+			addr.near @a3, _pl_j_rbrace
 			invoke sys.buf_append_cstr
 		end
 		ret
@@ -2752,3 +2911,16 @@ _pl_j_k_smask:      byte "],\"skipped_mask\":", 0
 _pl_j_k_skip:       byte ",\"skipped\":[", 0
 _pl_j_k_workers:    byte "]},\"workers\":{\"requested\":", 0
 _pl_j_k_wmode:      byte ",\"mode\":", 0
+_pl_lm_direct:      byte "direct", 0
+_pl_lm_direct_strict: byte "direct_strict", 0
+_pl_lm_legacy_text: byte "legacy_text", 0
+_pl_h_lmode:        byte "lowering_mode: ", 0
+_pl_h_origin:       byte "origin:        gen_asm_bytes=", 0
+_pl_h_gpe:          byte ", gen_parse_entries=", 0
+_pl_h_hpe:          byte ", handwritten_parse_entries=", 0
+_pl_h_dhm:          byte ", direct_hydro_mods=", 0
+_pl_j_k_lmode:      byte "},\"lowering_mode\":", 0
+_pl_j_k_gab:        byte ",\"gen_asm_bytes\":", 0
+_pl_j_k_gpe:        byte ",\"gen_parse_entries\":", 0
+_pl_j_k_hpe:        byte ",\"handwritten_parse_entries\":", 0
+_pl_j_k_dhm:        byte ",\"direct_hydro_mods\":", 0

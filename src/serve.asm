@@ -4905,7 +4905,7 @@ align 4
 _serve_exec_tool:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let sctx @ abi.s0, nm @ abi.s1, ps @ abi.s2, pe @ abi.s3
 		assert_distinct r0, r1
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -4913,6 +4913,13 @@ _serve_exec_tool:
 			nm = a1
 			ps = a2
 			pe = a3
+
+			// Reset per-request lowering origin counters before each request
+			t0 = 0
+			mem64[state + sapphire.ST_GEN_ASM_BYTES] = t0
+			mem64[state + sapphire.ST_GEN_PARSE_ENTRIES] = t0
+			mem64[state + sapphire.ST_HANDWRITTEN_PARSE_ENTRIES] = t0
+			mem64[state + sapphire.ST_DIRECT_HYDRO_MODS] = t0
 
 			// 1. sapphire_api / api.search / api.outline
 			a0 = nm
