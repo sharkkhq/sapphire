@@ -368,6 +368,9 @@ ST_HANDWRITTEN_PARSE_ENTRIES = st.ST_HANDWRITTEN_PARSE_ENTRIES
 ST_DIRECT_HYDRO_MODS = st.ST_DIRECT_HYDRO_MODS
 ST_CUR_SRC_ORIGIN = st.ST_CUR_SRC_ORIGIN
 ST_LOWER_STATS_FLAGS = st.ST_LOWER_STATS_FLAGS
+ST_IR_PLANS = st.ST_IR_PLANS
+ST_IR_PLAN_LEN = st.ST_IR_PLAN_LEN
+ST_IR_PLAN_CAP = st.ST_IR_PLAN_CAP
 SRC_ORIGIN_HANDWRITTEN = st.SRC_ORIGIN_HANDWRITTEN
 SRC_ORIGIN_GENERATED = st.SRC_ORIGIN_GENERATED
 SRC_ORIGIN_DIRECT_TYPED = st.SRC_ORIGIN_DIRECT_TYPED
@@ -383,12 +386,14 @@ OPTF_HAS_CALLS = st.OPTF_HAS_CALLS
 OPTF_HAS_BRANCHES = st.OPTF_HAS_BRANCHES
 OPTF_HAS_HIGH_REGS = st.OPTF_HAS_HIGH_REGS
 OPTF_HAS_LOOPS = st.OPTF_HAS_LOOPS
+OPTF_HAS_STACK_MEM = st.OPTF_HAS_STACK_MEM
 OPTSKIP_INLINE = st.OPTSKIP_INLINE
 OPTSKIP_PEEPHOLE = st.OPTSKIP_PEEPHOLE
 OPTSKIP_BRANCH_INV = st.OPTSKIP_BRANCH_INV
 OPTSKIP_JUMP_THREAD = st.OPTSKIP_JUMP_THREAD
 OPTSKIP_LOWREG = st.OPTSKIP_LOWREG
 OPTSKIP_CFG = st.OPTSKIP_CFG
+OPTSKIP_MACHINE_REWRITE = st.OPTSKIP_MACHINE_REWRITE
 CSTAT_NONE = st.CSTAT_NONE
 CSTAT_HIT = st.CSTAT_HIT
 CSTAT_MISS_ABSENT = st.CSTAT_MISS_ABSENT
@@ -2242,6 +2247,9 @@ include once "tools/hydro/emit.asm" as codegen
 include once "tools/hydro/frontend.asm" as hydro_fe
 include once "host/hydro_bridge.asm" as hydro_bridge
 include once "compiler/ir/mod_iface.asm" as mod_iface
+include once "compiler/ir/verify.asm" as ir_verify
+include once "compiler/ir/regalloc.asm" as ir_regalloc
+include once "compiler/ir/machine_rewrite.asm" as ir_rewrite
 include once "compiler/ir/direct_shader.asm" as direct_shader
 include once "compiler/ir/direct_expr.asm" as direct_expr
 include once "compiler/ir/direct_stmt.asm" as direct_stmt

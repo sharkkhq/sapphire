@@ -581,8 +581,11 @@ struct State
 	direct_hydro_mods: u64
 	cur_src_origin:    u64
 	lower_stats_flags: u64
+	ir_plans:          u64
+	ir_plan_len:       u64
+	ir_plan_cap:       u64
 end
-assert State.SIZE == 2016
+assert State.SIZE == 2040
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -847,6 +850,9 @@ ST_HANDWRITTEN_PARSE_ENTRIES = State.handwritten_parse_entries
 ST_DIRECT_HYDRO_MODS = State.direct_hydro_mods
 ST_CUR_SRC_ORIGIN    = State.cur_src_origin
 ST_LOWER_STATS_FLAGS = State.lower_stats_flags
+ST_IR_PLANS          = State.ir_plans
+ST_IR_PLAN_LEN       = State.ir_plan_len
+ST_IR_PLAN_CAP       = State.ir_plan_cap
 ST_SIZE            = State.SIZE
 
 // Source origin kinds (ST_CUR_SRC_ORIGIN)
@@ -871,14 +877,16 @@ OPTF_HAS_CALLS     = 2
 OPTF_HAS_BRANCHES  = 4
 OPTF_HAS_HIGH_REGS = 8
 OPTF_HAS_LOOPS     = 16
+OPTF_HAS_STACK_MEM = 32
 
 // Optimizer skipped passes (ST_OPT_SKIPPED)
-OPTSKIP_INLINE      = 1
-OPTSKIP_PEEPHOLE    = 2
-OPTSKIP_BRANCH_INV  = 4
-OPTSKIP_JUMP_THREAD = 8
-OPTSKIP_LOWREG      = 16
-OPTSKIP_CFG         = 32
+OPTSKIP_INLINE          = 1
+OPTSKIP_PEEPHOLE        = 2
+OPTSKIP_BRANCH_INV      = 4
+OPTSKIP_JUMP_THREAD     = 8
+OPTSKIP_LOWREG          = 16
+OPTSKIP_CFG             = 32
+OPTSKIP_MACHINE_REWRITE = 64
 
 // Cache status codes (ST_CACHE_STATUS)
 CSTAT_NONE          = 0

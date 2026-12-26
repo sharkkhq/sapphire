@@ -38,18 +38,28 @@ IRIF_ALIAS_NO     = 16
 IRIF_READS_FLAGS  = 32
 IRIF_WRITES_FLAGS = 64
 IRIF_FIXED_REG    = 128
+IRIF_EXACT_BARR   = 256
+IRIF_PARALLEL_CPY = 512
+IRIF_MEM_ORDER_SH = 10 // 3 bits (10..12) encoding IrMemOrder
 
 // IrBlock.flags bitmask
 IRBF_ENTRY       = 1
 IRBF_EXIT        = 2
 IRBF_LOOP_HEADER = 4
 IRBF_COLD        = 8
+IRBF_EXACT_ASM   = 16
+IRBF_TRAP_EXIT   = 32
 
 // IrFunc.flags bitmask
-IRFF_LEAF      = 1
-IRFF_HAS_CALLS = 2
-IRFF_HAS_TRAPS = 4
-IRFF_HAS_FLAGS = 8
+IRFF_LEAF        = 1
+IRFF_HAS_CALLS   = 2
+IRFF_HAS_TRAPS   = 4
+IRFF_HAS_FLAGS   = 8
+IRFF_HAS_EXACT   = 16
+IRFF_HAS_PAIR    = 32
+IRFF_HAS_VECS    = 64
+IRFF_VERIFIED    = 128
+IRFF_ALLOCATED   = 256
 
 // IrCostFact.flags bitmask
 IRCF_HAS_CONTRACT = 1
@@ -57,12 +67,72 @@ IRCF_HAS_FRAME    = 2
 IRCF_LEAF         = 4
 IRCF_ZERO_SPILL   = 8
 
+// IrVal.flags bitmask
+IRVF_SIGNED        = 1
+IRVF_FLOAT         = 2
+IRVF_VEC           = 4
+IRVF_PARAM         = 8
+IRVF_RET           = 16
+IRVF_ADDR_TAKEN    = 32
+IRVF_PINNED        = 64
+IRVF_MUTABLE       = 128
+IRVF_CROSSES_CALL  = 256
+IRVF_CROSSES_EXACT = 512
+IRVF_STACK_ARG     = 1024
+IRVF_DEAD          = 2048
+
+// IrCallEffect bitmask (IrFunc.call_effects / IrRegPlan.call_effects)
+IRCE_NONE          = 0
+IRCE_READS         = 1
+IRCE_WRITES        = 2
+IRCE_ALLOC         = 4
+IRCE_SYSCALL       = 8
+IRCE_EXACT_BARRIER = 16
+IRCE_TRAPS         = 32
+
+enum IrMemOrder
+	NONE    = 0
+	RELAXED = 1
+	ACQUIRE = 2
+	RELEASE = 3
+	ACQ_REL = 4
+	SEQ_CST = 5
+end
+
+enum IrRegClass
+	NONE = 0
+	GP   = 1
+	FP   = 2
+	VEC  = 3
+end
+
+enum IrVerifyErrCode
+	OK            = 0
+	NO_ENTRY      = 1
+	BAD_SUCC      = 2
+	BAD_PRED      = 3
+	UNDEF_VAL     = 4
+	BAD_DEF       = 5
+	TYPE_MISMATCH = 6
+	BAD_WIDTH     = 7
+	NO_EXIT       = 8
+	BAD_ORIGIN    = 9
+	PIN_CLOBBER   = 10
+	BAD_BLOCK_ARG = 11
+	BAD_MEM_ORDER = 12
+	EMPTY_FUNC    = 13
+end
+
 enum IrSpillReason
-	NONE          = 0
-	FRAME_LOCALS  = 1
-	CALLEE_SAVES  = 2
-	LIVE_PRESSURE = 3
-	ADDRESS_TAKEN = 4
+	NONE               = 0
+	FRAME_LOCALS       = 1
+	CALLEE_SAVES       = 2
+	LIVE_PRESSURE      = 3
+	ADDRESS_TAKEN      = 4
+	EXACT_BARRIER      = 5
+	FIXED_REG_CONFLICT = 6
+	CALL_CLOBBER       = 7
+	ABI_STACK_ARG      = 8
 end
 
 // Mirror of debug_info.RecFrame layout stored in State.ST_FRAMES_BUF (88 bytes)
@@ -138,7 +208,103 @@ struct IrBlock, layout=c
 end
 assert IrBlock.SIZE == 48
 
-// Function-level typed CFG container (80 bytes)
+// Typed SSA / virtual value descriptor (64 bytes)
+struct IrVal, layout=c
+	id:         u32
+	reg_class:  u8  // IrRegClass
+	fixed_role: u8  // semir.RegRole (0 = unconstrained)
+	width:      u16 // bit width: 8, 16, 32, 64, 128, 256
+	flags:      u32 // IRVF_*
+	home_reg:   i32 // allocated physical register (-1 = none/spilled)
+	spill_slot: i32 // planned stack byte offset (-1 = none)
+	def_block:  i32 // defining block id (-1 = entry param)
+	def_inst:   i32 // defining inst index (-1 = entry param)
+	first_use:  i32 // first inst index (-1 = unused)
+	last_use:   i32 // last inst index (-1 = unused)
+	origin_idx: u32 // IrOrigin index
+	type_id:    u32 // source type id (0 = untyped/machine)
+	reserved:   u32
+	reserved2:  u32
+	name_ptr:   u64 // optional source identifier C-string (0 if temp)
+end
+assert IrVal.SIZE == 64
+
+// Explicit block-argument / edge-phi descriptor (32 bytes)
+struct IrBlockArg, layout=c
+	block_id:   u32 // target block receiving param_val
+	pred_block: u32 // predecessor block supplying arg_val
+	param_val:  i32 // destination IrVal id in block_id
+	arg_val:    i32 // source IrVal id from pred_block
+	origin_idx: u32
+	flags:      u32
+	reserved:   u64
+end
+assert IrBlockArg.SIZE == 32
+
+// Function-level deterministic register allocation & frame plan (112 bytes)
+struct IrRegPlan, layout=c
+	frame_bytes:       u32
+	locals_bytes:      u32
+	spill_bytes:       u32
+	spill_count:       u32
+	saved_gp_mask:     u64
+	saved_vec_mask:    u64
+	max_live_gp:       u32
+	max_live_fp:       u32
+	max_live_vec:      u32
+	spill_reason:      u32 // IrSpillReason
+	spill_val_id:      i32
+	spill_origin_idx:  u32
+	flags:             u32
+	call_effects:      u32 // IRCE_*
+	parallel_copies:   u32
+	cyclic_copies:     u32
+	pin_mask:          u64
+	live_summary_mask: u64
+	spill_name:        u64 // C-string of spilled value/local (0 if none)
+	spill_op:          u64 // C-string of source op/reason context (0 if none)
+	reserved:          u64
+end
+assert IrRegPlan.SIZE == 112
+
+// Structured IR verification failure diagnostic (48 bytes)
+struct IrVerifyError, layout=c
+	code:     u32 // IrVerifyErrCode
+	stage:    u32 // 1 = ir-verify, 2 = ir-regalloc
+	block_id: i32
+	inst_idx: i32
+	val_id:   i32
+	line:     u32
+	file:     u64
+	msg:      u64
+	extra:    u64
+end
+assert IrVerifyError.SIZE == 48
+
+// Planned cost record stored in State.ST_IR_PLANS for reconciliation with decoded artifacts (112 bytes)
+struct IrPlannedCost, layout=c
+	mod_idx:        u64
+	sym_name:       u64
+	planned_stack:  u64
+	planned_spills: u64
+	planned_saves:  u64
+	planned_calls:  u64
+	spill_reason:   u32 // IrSpillReason
+	max_live_gp:    u16
+	max_live_fp:    u16
+	max_live_vec:   u16
+	flags:          u16
+	spill_line:     u32
+	spill_file:     u64
+	spill_op:       u64
+	spill_val_name: u64
+	live_summary:   u64
+	reserved:       u64
+	reserved2:      u64
+end
+assert IrPlannedCost.SIZE == 112
+
+// Function-level typed CFG container (128 bytes)
 struct IrFunc, layout=c
 	sym_idx:         i64
 	mod_idx:         u64
@@ -155,8 +321,17 @@ struct IrFunc, layout=c
 	origin_cap:      u32
 	frame_req_bytes: u32
 	flags:           u32 // IRFF_*
+	vals:            u64 // *IrVal
+	val_len:         u32
+	val_cap:         u32
+	block_args:      u64 // *IrBlockArg
+	barg_len:        u32
+	barg_cap:        u32
+	call_effects:    u32 // IRCE_*
+	reserved:        u32
+	alloc_plan:      u64 // *IrRegPlan (0 until allocated)
 end
-assert IrFunc.SIZE == 80
+assert IrFunc.SIZE == 128
 
 // Per-routine codegen & frame cost summary (64 bytes)
 struct IrCostFact, layout=c

@@ -3306,6 +3306,9 @@ _serve_verify_hydro_file:
 			mem64[state + sapphire.ST_MOD_IFACES] = t0
 			mem64[state + sapphire.ST_MOD_IFACE_LEN] = t0
 			mem64[state + sapphire.ST_MOD_IFACE_CAP] = t0
+			mem64[state + sapphire.ST_IR_PLANS] = t0
+			mem64[state + sapphire.ST_IR_PLAN_LEN] = t0
+			mem64[state + sapphire.ST_IR_PLAN_CAP] = t0
 
 			t0 = mem64[req + fix.FixReq.base_dir]
 			if t0 ~= 0 then
