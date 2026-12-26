@@ -38,6 +38,7 @@ export function main(): i64
 end
 end
 EOF
+"$SAPPHIRE" build --legacy-hydro-text --cache-dir "$CDIR" --target sysv_x64 "$TMP/leaf_cache.hydro" -o "$TMP/leaf_cache_legacy_bin"
 "$SAPPHIRE" build --cache-dir "$CDIR" --target sysv_x64 "$TMP/leaf_cache.hydro" -o "$TMP/leaf_cache_bin"
 
 for sub in img frag dep fixup smap cost hydro; do

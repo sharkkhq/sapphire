@@ -3407,6 +3407,17 @@ parse_include_ex:
 						a0 = s_norm
 						a1 = mem64[s_args + PIA_INC_FILE]
 						a2 = mem64[s_args + PIA_INC_LINE]
+						invoke hydro_bridge.check_hydro_vs_asm_conflict
+						if r0 == 0 then
+							t0 = mem64[stack + frame.origin]
+							mem64[state + sapphire.ST_CUR_SRC_ORIGIN] = t0
+							r0 = 0
+							r1 = -1
+							goto .pi_ret
+						end
+						a0 = s_norm
+						a1 = mem64[s_args + PIA_INC_FILE]
+						a2 = mem64[s_args + PIA_INC_LINE]
 						addr_stack @a3, frame.caller_mid
 						invoke direct_lower.lower_hydro_module
 					end

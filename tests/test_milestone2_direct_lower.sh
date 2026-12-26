@@ -87,10 +87,20 @@ echo "[2/7] std/ds/writer.hydro (put_byte budget + x64/a64 parity)"
 
 cat > "$TMP/writer_drv.asm" <<'EOF'
 import "std/host_exe.asm" as host
+import "std/mem.asm" as mem
+import "std/str.asm" as strings
+import "std/fmt.asm" as fmt
 import "std/ds/writer.hydro" as writer
 
-region text
-_start:
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
+emit host.start_main(entry_fn=main)
+emit mem.text
+emit strings.text
+emit fmt.text
+emit writer.text
+
+main:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1
@@ -108,23 +118,23 @@ _start:
 			addr_stack @a0, frame.w
 			invoke writer.status
 			if r0 ~= 2 then
-				a0 = 1
-				invoke host.exit
+				r0 = 1
+				goto .done
 			end
 			if r1 ~= writer.OK then
-				a0 = 2
-				invoke host.exit
+				r0 = 2
+				goto .done
 			end
-			a0 = 0
-			invoke host.exit
+			r0 = 0
+		.done:
 		end
 		ret
 	end
-end
 
-emit host.header
-emit writer.text
-emit text
+text_end:
+align host.PAGE_SIZE
+data_start:
+data_end:
 emit host.footer
 EOF
 
@@ -159,54 +169,65 @@ echo "[3/7] std/alloc/arena.hydro (all 7 routines + x64/a64 parity)"
 
 cat > "$TMP/arena_drv.asm" <<'EOF'
 import "std/host_exe.asm" as host
+import "std/types.asm" as types
 import "std/alloc/arena.hydro" as arena
 
-region text
-_start:
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
+emit host.start_main(entry_fn=main)
+emit arena.text
+
+main:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, locals(ar: u8[arena.Arena.SIZE], mem: u8[256]), align 16
+		frame save abi.lr, locals(ar: u8[types.Arena.SIZE], mem: u8[256]), align 16
 			addr_stack @a0, frame.ar
 			addr_stack @a1, frame.mem
 			a2 = 256
 			invoke arena.init
 			addr_stack @a0, frame.ar
+			invoke arena.remaining
+			if r0 ~= 256 then
+				r0 = 1
+				goto .done
+			end
+			addr_stack @a0, frame.ar
 			a1 = 32
 			a2 = 16
 			invoke arena.alloc
 			if r0 == 0 then
-				a0 = 1
-				invoke host.exit
+				r0 = 2
+				goto .done
 			end
-			if r1 ~= arena.OK then
-				a0 = 2
-				invoke host.exit
+			if r1 ~= 1 then
+				r0 = 3
+				goto .done
 			end
 			addr_stack @a0, frame.ar
-			invoke arena.used
-			if r0 <u 32 then
-				a0 = 3
-				invoke host.exit
+			invoke arena.remaining
+			if r0 >=u 256 then
+				r0 = 4
+				goto .done
 			end
 			addr_stack @a0, frame.ar
 			invoke arena.reset
 			addr_stack @a0, frame.ar
-			invoke arena.used
-			if r0 ~= 0 then
-				a0 = 4
-				invoke host.exit
+			invoke arena.remaining
+			if r0 ~= 256 then
+				r0 = 5
+				goto .done
 			end
-			a0 = 0
-			invoke host.exit
+			r0 = 0
+		.done:
 		end
 		ret
 	end
-end
 
-emit host.header
-emit arena.text
-emit text
+text_end:
+align host.PAGE_SIZE
+data_start:
+data_end:
 emit host.footer
 EOF
 
@@ -261,7 +282,7 @@ struct Pair
 end
 
 shader compute add_one, local=(64, 1, 1)
-	buffer data: u32 @ 0
+	buffer data: [u32] @ 0
 	uniform bias: u32 @ 0
 	local idx: u32 = global_id.x
 	local v: u32 = data[idx]
@@ -299,11 +320,8 @@ region text
 
 	export function asm_add_one(x: u64): u64
 		local res: u64 = 0
-		asm portable
-			in v = x
-			out r = res
-		[=[
-			r = v
+		asm portable (in(v = x @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+			r := v
 			r += 1
 		]=]
 		return res
@@ -319,8 +337,13 @@ cat > "$TMP/comp_drv.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "comp_mod.hydro" as comp
 
-region text
-_start:
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
+emit host.start_main(entry_fn=main)
+emit comp.rodata
+emit comp.text
+
+main:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let r0 @ abi.ret0, r1 @ abi.ret1
@@ -329,50 +352,49 @@ _start:
 			a1 = 20
 			invoke comp.pair_swap
 			if r0 ~= 20 then
-				a0 = 1
-				invoke host.exit
+				r0 = 1
+				goto .done
 			end
 			if r1 ~= 10 then
-				a0 = 2
-				invoke host.exit
+				r0 = 2
+				goto .done
 			end
 			addr_stack @a0, frame.out_v
 			invoke comp.defer_test
 			if r0 ~= 42 then
-				a0 = 3
-				invoke host.exit
+				r0 = 3
+				goto .done
 			end
 			r0 = mem64[stack + frame.out_v]
 			if r0 ~= 99 then
-				a0 = 4
-				invoke host.exit
+				r0 = 4
+				goto .done
 			end
 			a0 = 41
 			invoke comp.asm_add_one
 			if r0 ~= 42 then
-				a0 = 5
-				invoke host.exit
+				r0 = 5
+				goto .done
 			end
 			invoke comp.shader_sizes
 			if r0 == 0 then
-				a0 = 6
-				invoke host.exit
+				r0 = 6
+				goto .done
 			end
 			if r1 == 0 then
-				a0 = 7
-				invoke host.exit
+				r0 = 7
+				goto .done
 			end
-			a0 = 0
-			invoke host.exit
+			r0 = 0
+		.done:
 		end
 		ret
 	end
-end
 
-emit host.header
-emit comp.rodata
-emit comp.text
-emit text
+text_end:
+align host.PAGE_SIZE
+data_start:
+data_end:
 emit host.footer
 EOF
 
@@ -411,19 +433,22 @@ cat > "$TMP/bad_drv.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "bad_mod.hydro" as bad
 
-region text
-_start:
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
+emit host.start_main(entry_fn=main)
+emit bad.text
+
+main:
 	do
-		let a0 @ abi.arg0
-		a0 = 0
-		invoke host.exit
+		let r0 @ abi.ret0
+		r0 = 0
 		ret
 	end
-end
 
-emit host.header
-emit bad.text
-emit text
+text_end:
+align host.PAGE_SIZE
+data_start:
+data_end:
 emit host.footer
 EOF
 

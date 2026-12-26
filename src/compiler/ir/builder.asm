@@ -508,9 +508,11 @@ ir_emit_label:
 			t0 = mem64[stp + st.ST_ACT_REG]
 			mem64[a0 + st.SM_REG_IDX] = t0
 
-			// Block org
-			t0 = 1
-			mem64[stp + st.ST_ORG_BLOCKED] = t0
+			// Block org only when emitting outside a region
+			if t0 <s 0 then
+				t0 = 1
+				mem64[stp + st.ST_ORG_BLOCKED] = t0
+			end
 
 			// Populate STMT_LABEL fields
 			r0 = mem64[stack + frame.stmt_p]
@@ -588,8 +590,11 @@ ir_emit_align:
 				r1 = -1
 				goto .iea_done
 			end
-			t0 = 1
-			mem64[stp + st.ST_ORG_BLOCKED] = t0
+			t0 = mem64[stp + st.ST_ACT_REG]
+			if t0 <s 0 then
+				t0 = 1
+				mem64[stp + st.ST_ORG_BLOCKED] = t0
+			end
 			t0 = st.STMT_ALIGN
 			mem32[r0 + st.SN_KIND] = t0:32
 			t0 = mem64[stp + st.ST_CUR_FILE]

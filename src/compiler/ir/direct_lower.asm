@@ -358,6 +358,10 @@ lower_hydro_module:
 			if r0 == 0 then
 				goto .rollback
 			end
+			a0 = mem64[stack + frame.mid]
+			invoke core.mod_ptr
+			t0 = 0
+			mem64[r0 + sapphire.MOD_IN_STACK] = t0
 			a0 = workspace
 			invoke hsys.workspace_destroy
 			t0 = mem64[state + sapphire.ST_DIRECT_HYDRO_MODS]
@@ -367,6 +371,15 @@ lower_hydro_module:
 			r1 = mem64[stack + frame.mid]
 			goto .done
 		.rollback:
+			a0 = mem64[stack + frame.mid]
+			if a0 >=s 0 then
+				t0 = mem64[state + sapphire.ST_MOD_LEN]
+				if a0 <u t0 then
+					invoke core.mod_ptr
+					t0 = 0
+					mem64[r0 + sapphire.MOD_IN_STACK] = t0
+				end
+			end
 			a0 = workspace
 			invoke hsys.workspace_destroy
 			addr_stack @a0, frame.snap
@@ -611,7 +624,9 @@ create_module:
 			t0 = 0
 			mem64[r0 + sapphire.MOD_SRC] = t0
 			mem64[r0 + sapphire.MOD_ALIASES] = t0
+			t0 = 1
 			mem64[r0 + sapphire.MOD_IN_STACK] = t0
+			t0 = 0
 			mem64[r0 + sapphire.MOD_FLAGS] = t0
 			if caller == 0 then
 				t0 = sapphire.MODF_UNIT
@@ -1862,9 +1877,9 @@ root_entry:
 			elseif t0 == sapphire.ABI_DARWIN_X64 then
 				movi @t0, 0x100000000
 			elseif t0 == sapphire.ABI_WIN64_X64 then
-				movi @t0, 0x140000000
+				t0 = 0
 			elseif t0 == sapphire.ABI_WIN64_A64 then
-				movi @t0, 0x140000000
+				t0 = 0
 			else
 				movi @t0, 0x400000
 			end

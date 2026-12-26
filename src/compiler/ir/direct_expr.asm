@@ -2163,6 +2163,59 @@ _call:
 				invoke _intrinsic
 				goto .done
 			end
+			// Direct zero-arg single-return inline expansion (e.g. cross-module export inline leaves)
+			tmp = mem32[item + defs.AstNode.kind]
+			if tmp == defs.NK_CALL then
+				if cur == 0 then
+					a1 = mem32[item + defs.AstNode.d]
+					if a1 ~= 0 then
+						a0 = f
+						invoke symbol
+						tmp = mem32[r0 + defs.Sym.flags]
+						tmp &= defs.SFLG_INLINE
+						if tmp ~= 0 then
+							a1 = mem32[r0 + defs.Sym.node_id]
+							if a1 ~= 0 then
+								a0 = f
+								invoke node
+								tmp = mem32[r0 + defs.AstNode.kind]
+								if tmp == defs.NK_FUNC_DECL then
+									other = mem32[r0 + defs.AstNode.a]
+									if other == 0 then
+										a1 = mem32[r0 + defs.AstNode.c]
+										if a1 ~= 0 then
+											a0 = f
+											invoke node
+											a1 = mem32[r0 + defs.AstNode.a]
+											if a1 ~= 0 then
+												a0 = f
+												invoke node
+												tmp = mem32[r0 + defs.AstNode.kind]
+												if tmp == defs.NK_RETURN then
+													other = mem32[r0 + defs.AstNode.next]
+													if other == 0 then
+														other = mem32[r0 + defs.AstNode.b]
+														if other == 0 then
+															a1 = mem32[r0 + defs.AstNode.a]
+															if a1 ~= 0 then
+																a0 = f
+																a2 = dst
+																a3 = mem64[f + Function.second]
+																invoke value
+																goto .done
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
 			tmp = mem64[f + Function.calls]
 			if tmp == 0 then
 				goto .bad
@@ -3382,6 +3435,51 @@ value:
 							goto .function_address
 						elseif tmp == defs.SYMK_IMPORT_FUNC then
 							goto .function_address
+						elseif tmp == defs.SYMK_SH_EMIT then
+							// Build "<base>.<field>\0" and look up in current Sapphire module
+							mem64[stack + frame.result_type] = r0
+							a0 = mem64[r0 + defs.Sym.name_len]
+							tmp = mem64[item + defs.AstNode.len]
+							a0 += tmp
+							a0 += 2
+							invoke sys.alloc
+							a2 = r0 // out_buf
+							a3 = mem64[stack + frame.result_type]
+							a0 = mem64[a3 + defs.Sym.name_ptr]
+							a1 = mem64[a3 + defs.Sym.name_len]
+							tmp = 0
+							while tmp <u a1 do
+								other:32 = mem8[a0 + tmp]
+								mem8[a2 + tmp] = other:32
+								tmp += 1
+							end
+							other = '.'
+							mem8[a2 + tmp] = other:32
+							tmp += 1
+							a0 = mem64[item + defs.AstNode.ptr]
+							a1 = mem64[item + defs.AstNode.len]
+							a3 = 0
+							while a3 <u a1 do
+								other:32 = mem8[a0 + a3]
+								mem8[a2 + tmp] = other:32
+								tmp += 1
+								a3 += 1
+							end
+							other = 0
+							mem8[a2 + tmp] = other:32
+							a1 := a2
+							a0 = mem64[f + Function.machine]
+							a0 = mem64[a0 + ext.EC_MOD]
+							invoke core.find_ordinary_sym
+							if r0 >=s 0 then
+								a0 := r0
+								invoke core.sym_ptr
+								a2 = mem64[r0 + sapphire.SM_ADDR]
+								if a2 ~= 0 then
+									a2 = mem64[a2 + sapphire.EX_LO]
+									goto .constant
+								end
+							end
 						end
 					end
 					goto .load
