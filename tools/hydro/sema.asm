@@ -328,6 +328,12 @@ contract asm_pin_check
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract asm_syscall_check
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract bounds_add
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
@@ -719,6 +725,17 @@ m_int_range: byte "integer literal out of range for target type", 0
 m_distinct: byte "distinct types require an explicit cast", 0
 m_contract: byte "invalid function contract", 0
 m_asm_pin: byte "asm payload clobbers a pinned register", 0
+m_syscalls_none: byte "syscalls none violated: function performs a syscall", 0
+s_old: byte "old", 0
+s_result: byte "result", 0
+s_syscall_ident: byte "syscall", 0
+s_svc_ident: byte "svc", 0
+s_sys_trap_ident: byte "sys_trap", 0
+s_no_uadd_ovf: byte "no_uadd_ovf", 0
+s_no_sadd_ovf: byte "no_sadd_ovf", 0
+s_no_umul_ovf: byte "no_umul_ovf", 0
+s_no_smul_ovf: byte "no_smul_ovf", 0
+s_in_range: byte "in_range", 0
 s_ptr: byte "ptr", 0
 s_len: byte "len", 0
 s_max: byte "max", 0
@@ -3448,6 +3465,120 @@ asm_pin_check:
             end
             goto .scan
         .found:
+        .yes:
+            r0 = 1
+            goto .ret
+        .none:
+            r0 = 0
+        .ret:
+        end
+        ret
+    end
+
+asm_syscall_check:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_p @ abi.s0, s_end @ abi.s1, s_start @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_p := a0
+            s_end := a0
+            s_end += a1
+        .scan:
+            if s_p >=u s_end then
+                goto .none
+            end
+            t0 = mem8[s_p]
+            // Skip // line comments
+            if t0 == '/' then
+                t1 := s_p
+                t1 += 1
+                if t1 <u s_end then
+                    t1 = mem8[t1]
+                    if t1 == '/' then
+                        s_p += 2
+                        while s_p <u s_end do
+                            t0 = mem8[s_p]
+                            s_p += 1
+                            if t0 == 10 then
+                                break
+                            end
+                        end
+                        goto .scan
+                    end
+                end
+            end
+            if t0 >=u 'a' then
+                if t0 <=u 'z' then
+                    goto .word
+                end
+            end
+            if t0 >=u 'A' then
+                if t0 <=u 'Z' then
+                    goto .word
+                end
+            end
+            if t0 == '_' then
+                goto .word
+            end
+            s_p += 1
+            goto .scan
+        .word:
+            s_start := s_p
+            s_p += 1
+        .word_loop:
+            if s_p >=u s_end then
+                goto .word_done
+            end
+            t0 = mem8[s_p]
+            if t0 >=u 'a' then
+                if t0 <=u 'z' then
+                    goto .word_more
+                end
+            end
+            if t0 >=u 'A' then
+                if t0 <=u 'Z' then
+                    goto .word_more
+                end
+            end
+            if t0 >=u '0' then
+                if t0 <=u '9' then
+                    goto .word_more
+                end
+            end
+            if t0 == '_' then
+                goto .word_more
+            end
+            goto .word_done
+        .word_more:
+            s_p += 1
+            goto .word_loop
+        .word_done:
+            a0 := s_start
+            a1 := s_p
+            a1 -= s_start
+            addr.near @a2, s_syscall_ident
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_start
+            a1 := s_p
+            a1 -= s_start
+            addr.near @a2, s_svc_ident
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 := s_start
+            a1 := s_p
+            a1 -= s_start
+            addr.near @a2, s_sys_trap_ident
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .yes
+            end
+            goto .scan
         .yes:
             r0 = 1
             goto .ret
@@ -7300,10 +7431,106 @@ check_expr:
                 mem64[stack + frame.tmp1] = r0
                 t0:32 = mem32[r0 + defs.AstNode.kind]
                 if t0 == defs.NK_IDENT then
-                    a1 = mem64[r0 + defs.AstNode.len]
-                    a0 = mem64[r0 + defs.AstNode.ptr]
+                    // Enforce `syscalls none` on direct `syscall(...)` calls
+                    t1 = mem64[state + defs.State.cur_fn_syscalls_none]
+                    if t1 ~= 0 then
+                        t1 = mem64[stack + frame.tmp1]
+                        a0 = mem64[t1 + defs.AstNode.ptr]
+                        a1 = mem64[t1 + defs.AstNode.len]
+                        addr.near @a2, s_syscall_ident
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_syscalls_none
+                            invoke sys.diag_err
+                        end
+                    end
+                    t1 = mem64[stack + frame.tmp1]
+                    a1 = mem64[t1 + defs.AstNode.len]
+                    a0 = mem64[t1 + defs.AstNode.ptr]
                     invoke lookup_sym
                     if r0 == 0 then
+                        // Contract specification builtins: old(x), no_*_ovf(a, b), in_range(x, lo, hi)
+                        t1 = mem64[stack + frame.tmp1]
+                        a0 = mem64[t1 + defs.AstNode.ptr]
+                        a1 = mem64[t1 + defs.AstNode.len]
+                        addr.near @a2, s_old
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            a0:32 = mem32[s_np + defs.AstNode.b]
+                            if a0 == 0 then
+                                a0 = mem64[stack + frame.line]
+                                addr.near @a1, m_contract
+                                invoke sys.diag_err
+                                s_res = defs.TY_ID_ERROR
+                                goto .store
+                            end
+                            invoke parser.node_ptr
+                            t0:32 = mem32[r0 + defs.AstNode.next]
+                            if t0 ~= 0 then
+                                a0 = mem64[stack + frame.line]
+                                addr.near @a1, m_contract
+                                invoke sys.diag_err
+                            end
+                            a0:32 = mem32[s_np + defs.AstNode.b]
+                            a1 := s_hint
+                            invoke check_expr
+                            s_res := r0
+                            goto .store
+                        end
+                        t1 = mem64[stack + frame.tmp1]
+                        a0 = mem64[t1 + defs.AstNode.ptr]
+                        a1 = mem64[t1 + defs.AstNode.len]
+                        addr.near @a2, s_no_uadd_ovf
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            goto .spec_bool_fn
+                        end
+                        t1 = mem64[stack + frame.tmp1]
+                        a0 = mem64[t1 + defs.AstNode.ptr]
+                        a1 = mem64[t1 + defs.AstNode.len]
+                        addr.near @a2, s_no_sadd_ovf
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            goto .spec_bool_fn
+                        end
+                        t1 = mem64[stack + frame.tmp1]
+                        a0 = mem64[t1 + defs.AstNode.ptr]
+                        a1 = mem64[t1 + defs.AstNode.len]
+                        addr.near @a2, s_no_umul_ovf
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            goto .spec_bool_fn
+                        end
+                        t1 = mem64[stack + frame.tmp1]
+                        a0 = mem64[t1 + defs.AstNode.ptr]
+                        a1 = mem64[t1 + defs.AstNode.len]
+                        addr.near @a2, s_no_smul_ovf
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            goto .spec_bool_fn
+                        end
+                        t1 = mem64[stack + frame.tmp1]
+                        a0 = mem64[t1 + defs.AstNode.ptr]
+                        a1 = mem64[t1 + defs.AstNode.len]
+                        addr.near @a2, s_in_range
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                        .spec_bool_fn:
+                            t0:32 = mem32[s_np + defs.AstNode.b]
+                            mem64[stack + frame.tmp2] = t0
+                            while t0 ~= 0 do
+                                a0 := t0
+                                a1 = 0
+                                invoke check_expr
+                                a0 = mem64[stack + frame.tmp2]
+                                invoke parser.node_ptr
+                                t0:32 = mem32[r0 + defs.AstNode.next]
+                                mem64[stack + frame.tmp2] = t0
+                            end
+                            s_res = defs.TY_ID_BOOL
+                            goto .store
+                        end
                         // Check fixed vector constructor (f32x2..4, i32x2..4, u32x2..4)
                         t1 = mem64[stack + frame.tmp1]
                         a0 = mem64[t1 + defs.AstNode.ptr]
@@ -9187,33 +9414,121 @@ check_stmt:
                 elseif t0 == defs.FNC_CALLS_NONE then
                     t1 = 1
                     mem64[state + defs.State.cur_fn_calls_none] = t1
-                else
+                elseif t0 == defs.FNC_ALLOCS_NONE then
+                    t1 = 1
+                    mem64[state + defs.State.cur_fn_allocs_none] = t1
+                elseif t0 == defs.FNC_SYSCALLS_NONE then
+                    t1 = 1
+                    mem64[state + defs.State.cur_fn_syscalls_none] = t1
+                elseif t0 == defs.FNC_TRUSTED then
+                    t1 = 1
+                    mem64[state + defs.State.cur_fn_trusted] = t1
+                elseif t0 == defs.FNC_DISJOINT then
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     a1 = 0
-                    if t0 == defs.FNC_REQUIRES then
-                        a1 = defs.TY_ID_BOOL
-                    elseif t0 == defs.FNC_ENSURES then
-                        a1 = defs.TY_ID_BOOL
+                    invoke check_expr
+                    a0:32 = mem32[s_np + defs.AstNode.b]
+                    a1 = 0
+                    invoke check_expr
+                    a0:32 = mem32[s_np + defs.AstNode.c]
+                    a1 = 0
+                    invoke check_expr
+                    a0:32 = mem32[s_np + defs.AstNode.d]
+                    a1 = 0
+                    invoke check_expr
+                elseif t0 == defs.FNC_READS then
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 = 0
+                    invoke check_expr
+                    a0:32 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        a1 = 0
+                        invoke check_expr
                     end
+                elseif t0 == defs.FNC_WRITES then
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 = 0
+                    invoke check_expr
+                    a0:32 = mem32[s_np + defs.AstNode.b]
+                    if a0 ~= 0 then
+                        a1 = 0
+                        invoke check_expr
+                    end
+                elseif t0 == defs.FNC_DECREASES then
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 = 0
                     invoke check_expr
                     if r0 ~= defs.TY_ID_ERROR then
-                        t0:32 = mem32[s_np + defs.AstNode.op]
-                        if t0 == defs.FNC_REQUIRES then
-                            if r0 ~= defs.TY_ID_BOOL then
-                                a0 := s_line
-                                addr.near @a1, m_contract
-                                invoke sys.diag_err
-                            end
-                        elseif t0 == defs.FNC_ENSURES then
-                            if r0 ~= defs.TY_ID_BOOL then
-                                a0 := s_line
-                                addr.near @a1, m_contract
-                                invoke sys.diag_err
+                        a0 := r0
+                        invoke is_int_type
+                        if r0 == 0 then
+                            a0 := s_line
+                            addr.near @a1, m_contract
+                            invoke sys.diag_err
+                        end
+                    end
+                else
+                    // FNC_REQUIRES, FNC_ENSURES, FNC_INVARIANT, FNC_ASSUME -> bool predicate
+                    t1 = 0
+                    mem64[stack + frame.tmp1] = t1
+                    if t0 == defs.FNC_ENSURES then
+                        // Bind implicit `result` in ensures when enclosing function returns non-void
+                        t0 = mem64[state + defs.State.cur_fn_node]
+                        if t0 ~= 0 then
+                            a0 := t0
+                            invoke parser.node_ptr
+                            t0:32 = mem32[r0 + defs.AstNode.type_id]
+                            if t0 ~= defs.TY_ID_VOID then
+                                if t0 ~= defs.TY_ID_ERROR then
+                                    mem64[stack + frame.tmp2] = t0
+                                    addr.near @a0, s_result
+                                    a1 = 6
+                                    invoke lookup_sym
+                                    if r0 == 0 then
+                                        invoke open_scope
+                                        t1 = 1
+                                        mem64[stack + frame.tmp1] = t1
+                                        a0 = defs.SYMK_PARAM
+                                        a1 = mem64[state + defs.State.cur_scope]
+                                        addr.near @a2, s_result
+                                        a3 = 6
+                                        a4 := s_line
+                                        invoke alloc_sym
+                                        if r0 ~= 0 then
+                                            a0 := r0
+                                            invoke sym_ptr
+                                            t0 = mem64[stack + frame.tmp2]
+                                            mem32[r0 + defs.Sym.type_id] = t0:32
+                                            t0 = 0
+                                            t0 -= 1
+                                            mem32[r0 + defs.Sym.slot] = t0:32
+                                            t0 = defs.SFLG_INIT
+                                            mem32[r0 + defs.Sym.flags] = t0:32
+                                        end
+                                    end
+                                end
                             end
                         end
                     end
+                    a0:32 = mem32[s_np + defs.AstNode.a]
+                    a1 = defs.TY_ID_BOOL
+                    invoke check_expr
+                    if r0 ~= defs.TY_ID_ERROR then
+                        if r0 ~= defs.TY_ID_BOOL then
+                            a0 := s_line
+                            addr.near @a1, m_contract
+                            invoke sys.diag_err
+                        end
+                    end
+                    t1 = mem64[stack + frame.tmp1]
+                    if t1 ~= 0 then
+                        invoke close_scope
+                    end
                     t0:32 = mem32[s_np + defs.AstNode.op]
                     if t0 == defs.FNC_REQUIRES then
+                        goto .contract_bounds
+                    elseif t0 == defs.FNC_ASSUME then
+                    .contract_bounds:
                         a0:32 = mem32[s_np + defs.AstNode.a]
                         a1 = 0
                         a2 := s_line
@@ -10080,6 +10395,17 @@ check_stmt:
                     addr.near @a1, m_asm_pin
                     invoke sys.diag_err
                 end
+                t0 = mem64[state + defs.State.cur_fn_syscalls_none]
+                if t0 ~= 0 then
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    invoke asm_syscall_check
+                    if r0 ~= 0 then
+                        a0 := s_line
+                        addr.near @a1, m_syscalls_none
+                        invoke sys.diag_err
+                    end
+                end
                 // Check input bindings
                 t0:32 = mem32[s_np + defs.AstNode.a]
                 mem64[stack + frame.tmp1] = t0
@@ -10281,6 +10607,17 @@ check_stmt:
 
             // NK_RAW_ASM: pass-through; raw assembly body handles its own return
             if s_kind == defs.NK_RAW_ASM then
+                t0 = mem64[state + defs.State.cur_fn_syscalls_none]
+                if t0 ~= 0 then
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    invoke asm_syscall_check
+                    if r0 ~= 0 then
+                        a0 := s_line
+                        addr.near @a1, m_syscalls_none
+                        invoke sys.diag_err
+                    end
+                end
                 t0 = 1
                 mem64[state + defs.State.flow_term] = t0
             end
@@ -12079,6 +12416,9 @@ check_bodies:
             mem64[state + defs.State.cur_fn_has_stack_max] = t0
             mem64[state + defs.State.cur_fn_has_spills_max] = t0
             mem64[state + defs.State.cur_fn_calls_none] = t0
+            mem64[state + defs.State.cur_fn_allocs_none] = t0
+            mem64[state + defs.State.cur_fn_syscalls_none] = t0
+            mem64[state + defs.State.cur_fn_trusted] = t0
             mem64[state + defs.State.loop_depth] = t0
             mem64[state + defs.State.flow_term] = t0
             a0 = 0

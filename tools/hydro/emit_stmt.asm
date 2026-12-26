@@ -269,6 +269,71 @@ record_init:
 
 // ---- Statement Emitter: stmt(node_id, depth, is_tail) ----
 
+// emit_loop_proves(body_blk_id: arg0): emit leading // prove: invariant & // prove: decreases before loop header
+contract emit_loop_proves
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_loop_proves:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_cur @ abi.s0, s_fn @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            if a0 == 0 then
+                goto .ret
+            end
+            invoke parser.node_ptr
+            s_cur = mem32[r0 + defs.AstNode.a]
+            s_fn = 0
+            a0 = mem64[state + defs.State.cur_fn_node]
+            if a0 ~= 0 then
+                invoke parser.node_ptr
+                s_fn := r0
+            end
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke parser.node_ptr
+                t0 = mem32[r0 + defs.AstNode.kind]
+                if t0 ~= defs.NK_FN_CONTRACT then
+                    break
+                end
+                t1 = mem32[r0 + defs.AstNode.op]
+                if t1 == defs.FNC_INVARIANT then
+                    addr.near @a0, codegen.s_prove_inv
+                    invoke sys.out_cstr
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.a]
+                    a1 := s_fn
+                    a2 = 1
+                    invoke codegen.emit_spec_expr
+                    invoke sys.out_nl
+                elseif t1 == defs.FNC_DECREASES then
+                    addr.near @a0, codegen.s_prove_dec
+                    invoke sys.out_cstr
+                    a0 := s_cur
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.a]
+                    a1 := s_fn
+                    a2 = 1
+                    invoke codegen.emit_spec_expr
+                    invoke sys.out_nl
+                else
+                    break
+                end
+                a0 := s_cur
+                invoke parser.node_ptr
+                s_cur = mem32[r0 + defs.AstNode.next]
+            end
+        .ret:
+        end
+        ret
+    end
+
 contract emit_defers_down_to
     inputs    abi.arg0, abi.arg1, state
     outputs   none
@@ -355,6 +420,22 @@ stmt:
             kind = mem32[s_np + defs.AstNode.kind]
 
             if kind == defs.NK_FN_CONTRACT then
+                op = mem32[s_np + defs.AstNode.op]
+                if op == defs.FNC_ASSUME then
+                    addr.near @a0, codegen.s_prove_assume
+                    invoke sys.out_cstr
+                    a0 = mem64[state + defs.State.cur_fn_node]
+                    if a0 ~= 0 then
+                        invoke parser.node_ptr
+                        a1 := r0
+                    else
+                        a1 = 0
+                    end
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    a2 = 1
+                    invoke codegen.emit_spec_expr
+                    invoke sys.out_nl
+                end
                 goto .done
             end
             if kind == defs.NK_BLOCK then
@@ -2700,6 +2781,10 @@ stmt:
                 op = mem64[stack + frame.lbl_h]
                 mem64[state + defs.State.cur_cnt_lbl] = op
 
+                // Emit leading loop invariant / decreases annotations before loop header label
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke emit_loop_proves
+
                 // .L<head>:
                 addr.near @a0, codegen.s_lbl_def
                 invoke sys.out_cstr
@@ -2804,6 +2889,10 @@ stmt:
                 mem64[state + defs.State.cur_brk_lbl] = op
                 op = mem64[stack + frame.lbl_c]
                 mem64[state + defs.State.cur_cnt_lbl] = op
+
+                // Emit leading loop invariant / decreases annotations before loop header label
+                a0 = mem32[s_np + defs.AstNode.c]
+                invoke emit_loop_proves
 
                 // .L<head>:
                 addr.near @a0, codegen.s_lbl_def

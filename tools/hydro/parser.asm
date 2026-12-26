@@ -311,6 +311,14 @@ s_none:       byte "none", 0
 s_requires:   byte "requires", 0
 s_ensures:    byte "ensures", 0
 s_writes:     byte "writes", 0
+s_reads:      byte "reads", 0
+s_disjoint:   byte "disjoint", 0
+s_allocations: byte "allocations", 0
+s_syscalls:   byte "syscalls", 0
+s_trusted:    byte "trusted", 0
+s_invariant:  byte "invariant", 0
+s_decreases:  byte "decreases", 0
+s_assume:     byte "assume", 0
 s_memory:     byte "memory", 0
 s_read:       byte "read", 0
 s_rw:         byte "rw", 0
@@ -2056,6 +2064,56 @@ parse_fn_contract:
                                 invoke sys.streq_cstr
                                 if r0 ~= 0 then
                                     s_op = defs.FNC_WRITES
+                                else
+                                    invoke cur_tok
+                                    t0 := r0
+                                    a0 = mem64[t0 + defs.Token.ptr]
+                                    a1:32 = mem32[t0 + defs.Token.len]
+                                    addr.near @a2, s_reads
+                                    invoke sys.streq_cstr
+                                    if r0 ~= 0 then
+                                        s_op = defs.FNC_READS
+                                    else
+                                        invoke cur_tok
+                                        t0 := r0
+                                        a0 = mem64[t0 + defs.Token.ptr]
+                                        a1:32 = mem32[t0 + defs.Token.len]
+                                        addr.near @a2, s_disjoint
+                                        invoke sys.streq_cstr
+                                        if r0 ~= 0 then
+                                            s_op = defs.FNC_DISJOINT
+                                        else
+                                            invoke cur_tok
+                                            t0 := r0
+                                            a0 = mem64[t0 + defs.Token.ptr]
+                                            a1:32 = mem32[t0 + defs.Token.len]
+                                            addr.near @a2, s_allocations
+                                            invoke sys.streq_cstr
+                                            if r0 ~= 0 then
+                                                s_op = defs.FNC_ALLOCS_NONE
+                                            else
+                                                invoke cur_tok
+                                                t0 := r0
+                                                a0 = mem64[t0 + defs.Token.ptr]
+                                                a1:32 = mem32[t0 + defs.Token.len]
+                                                addr.near @a2, s_syscalls
+                                                invoke sys.streq_cstr
+                                                if r0 ~= 0 then
+                                                    s_op = defs.FNC_SYSCALLS_NONE
+                                                else
+                                                    invoke cur_tok
+                                                    t0 := r0
+                                                    a0 = mem64[t0 + defs.Token.ptr]
+                                                    a1:32 = mem32[t0 + defs.Token.len]
+                                                    addr.near @a2, s_trusted
+                                                    invoke sys.streq_cstr
+                                                    if r0 ~= 0 then
+                                                        s_op = defs.FNC_TRUSTED
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
                                 end
                             end
                         end
@@ -2076,6 +2134,11 @@ parse_fn_contract:
                 end
             .budget_minus:
             elseif s_op == defs.FNC_CALLS_NONE then
+                goto .chk_none
+            elseif s_op == defs.FNC_ALLOCS_NONE then
+                goto .chk_none
+            elseif s_op == defs.FNC_SYSCALLS_NONE then
+            .chk_none:
                 if t0 ~= defs.TK_IDENT then
                     goto .none
                 end
@@ -2086,12 +2149,50 @@ parse_fn_contract:
                 if r0 == 0 then
                     goto .none
                 end
+            elseif s_op == defs.FNC_TRUSTED then
+                if t0 == defs.TK_EQ then
+                    goto .none
+                end
+                if t0 == defs.TK_LPAREN then
+                    goto .none
+                end
+                if t0 == defs.TK_DOT then
+                    goto .none
+                end
+                if t0 == defs.TK_DOT_STAR then
+                    goto .none
+                end
+                if t0 == defs.TK_LBRACK then
+                    goto .none
+                end
+                if t0 == defs.TK_COLON then
+                    goto .none
+                end
+                if t0 == defs.TK_SLASH_EQ then
+                    goto .none
+                end
+                if t0 >=u defs.TK_PLUS_EQ then
+                    if t0 <=u defs.TK_SHR_EQ then
+                        goto .none
+                    end
+                end
             else
                 if t0 == defs.TK_EQ then
                     goto .none
                 end
                 if t0 == defs.TK_EOF then
                     goto .none
+                end
+                if t0 == defs.TK_COLON then
+                    goto .none
+                end
+                if t0 == defs.TK_SLASH_EQ then
+                    goto .none
+                end
+                if t0 >=u defs.TK_PLUS_EQ then
+                    if t0 <=u defs.TK_SHR_EQ then
+                        goto .none
+                    end
                 end
             end
             invoke advance
@@ -2132,6 +2233,72 @@ parse_fn_contract:
                 invoke advance
             elseif s_op == defs.FNC_CALLS_NONE then
                 invoke advance
+            elseif s_op == defs.FNC_ALLOCS_NONE then
+                invoke advance
+            elseif s_op == defs.FNC_SYSCALLS_NONE then
+                invoke advance
+            elseif s_op == defs.FNC_TRUSTED then
+                // Standalone `trusted` clause; already advanced past keyword.
+            elseif s_op == defs.FNC_DISJOINT then
+                a0 = 1
+                invoke expr
+                mem64[stack + frame.next] = r0
+                a0 := s_n
+                invoke node_ptr
+                t0 = mem64[stack + frame.next]
+                mem32[r0 + defs.AstNode.a] = t0:32
+                a0 = defs.TK_COMMA
+                addr.near @a1, m_exp_comma
+                invoke expect
+                a0 = 1
+                invoke expr
+                mem64[stack + frame.next] = r0
+                a0 := s_n
+                invoke node_ptr
+                t0 = mem64[stack + frame.next]
+                mem32[r0 + defs.AstNode.b] = t0:32
+                a0 = defs.TK_COMMA
+                addr.near @a1, m_exp_comma
+                invoke expect
+                a0 = 1
+                invoke expr
+                mem64[stack + frame.next] = r0
+                a0 := s_n
+                invoke node_ptr
+                t0 = mem64[stack + frame.next]
+                mem32[r0 + defs.AstNode.c] = t0:32
+                a0 = defs.TK_COMMA
+                addr.near @a1, m_exp_comma
+                invoke expect
+                a0 = 1
+                invoke expr
+                mem64[stack + frame.next] = r0
+                a0 := s_n
+                invoke node_ptr
+                t0 = mem64[stack + frame.next]
+                mem32[r0 + defs.AstNode.d] = t0:32
+            elseif s_op == defs.FNC_READS then
+                goto .parse_rw
+            elseif s_op == defs.FNC_WRITES then
+            .parse_rw:
+                a0 = 1
+                invoke expr
+                mem64[stack + frame.next] = r0
+                a0 := s_n
+                invoke node_ptr
+                t0 = mem64[stack + frame.next]
+                mem32[r0 + defs.AstNode.a] = t0:32
+                invoke peek_kind
+                if r0 == defs.TK_COMMA then
+                    invoke advance
+                    a0 = 1
+                    invoke expr
+                    mem64[stack + frame.next] = r0
+                    a0 := s_n
+                    invoke node_ptr
+                    t0 = mem64[stack + frame.next]
+                    mem32[r0 + defs.AstNode.b] = t0:32
+                end
             else
                 a0 = 1
                 invoke expr
@@ -3187,6 +3354,99 @@ stmt:
                 end
             end
         .not_defer:
+            // Contextual loop/proof annotations: invariant <expr>, decreases <expr>, assume <expr>
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 == defs.TK_IDENT then
+                s_c = 0
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_invariant
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    s_c = defs.FNC_INVARIANT
+                else
+                    invoke cur_tok
+                    t0 := r0
+                    a0 = mem64[t0 + defs.Token.ptr]
+                    a1:32 = mem32[t0 + defs.Token.len]
+                    addr.near @a2, s_decreases
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        s_c = defs.FNC_DECREASES
+                    else
+                        invoke cur_tok
+                        t0 := r0
+                        a0 = mem64[t0 + defs.Token.ptr]
+                        a1:32 = mem32[t0 + defs.Token.len]
+                        addr.near @a2, s_assume
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            s_c = defs.FNC_ASSUME
+                        end
+                    end
+                end
+                if s_c ~= 0 then
+                    t0 = mem64[state + defs.State.tok_pos]
+                    t0 += 1
+                    t1 = mem64[state + defs.State.tok_cnt]
+                    if t0 <u t1 then
+                        t0 <<= 6
+                        t1 = mem64[state + defs.State.toks]
+                        t0 += t1
+                        t1:32 = mem32[t0 + defs.Token.kind]
+                        if t1 == defs.TK_EQ then
+                            goto .not_prove_stmt
+                        end
+                        if t1 == defs.TK_EOF then
+                            goto .not_prove_stmt
+                        end
+                        if t1 == defs.TK_SEMI then
+                            goto .not_prove_stmt
+                        end
+                        if t1 == defs.TK_DOT then
+                            goto .not_prove_stmt
+                        end
+                        if t1 == defs.TK_DOT_STAR then
+                            goto .not_prove_stmt
+                        end
+                        if t1 == defs.TK_LBRACK then
+                            goto .not_prove_stmt
+                        end
+                        if t1 == defs.TK_COLON then
+                            goto .not_prove_stmt
+                        end
+                        if t1 == defs.TK_SLASH_EQ then
+                            goto .not_prove_stmt
+                        end
+                        if t1 >=u defs.TK_PLUS_EQ then
+                            if t1 <=u defs.TK_SHR_EQ then
+                                goto .not_prove_stmt
+                            end
+                        end
+                    else
+                        goto .not_prove_stmt
+                    end
+                    invoke advance
+                    a0 = 1
+                    invoke expr
+                    s_a := r0
+                    a0 = defs.NK_FN_CONTRACT
+                    a1 := s_line
+                    invoke alloc_node
+                    s_nid := r0
+                    if s_nid ~= 0 then
+                        a0 := s_nid
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.op] = s_c:32
+                        mem32[r0 + defs.AstNode.a] = s_a:32
+                    end
+                    r0 := s_nid
+                    goto .ret
+                end
+            end
+        .not_prove_stmt:
 
             // Expression statement or assignment
             a0 = 1
