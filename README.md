@@ -321,6 +321,7 @@ defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
 
 ### Key Documentation
 
+- **Sapphire 2.0 proposal:** [Implementation roadmap and migration criteria](WISHLIST.md)
 - **Sapphire Language & ABI:** [`docs/bare-metal-assembly.md`](docs/bare-metal-assembly.md) · [`docs/scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md) · [`docs/abi-profiles.md`](docs/abi-profiles.md) · [`docs/portable-assembly.md`](docs/portable-assembly.md)
 - **Contracts & Static Analysis:** [`docs/assembly-guidance.md`](docs/assembly-guidance.md)
 - **Hydro Language:** [`docs/hydro-language.md`](docs/hydro-language.md) · [`docs/hydro-vs-assembly.md`](docs/hydro-vs-assembly.md) · [`docs/hydro-shaders.md`](docs/hydro-shaders.md)
