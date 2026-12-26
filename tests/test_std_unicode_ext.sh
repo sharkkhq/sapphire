@@ -33,8 +33,17 @@ EOF
 		fi
 	done
 	stripped="$(sed 's://.*::' "$ROOT/$mod")"
-	if printf '%s
-' "$stripped" | grep -qE '^\s*(import|include)\b'; then
+	if [ "$mod" = "std/unicode/props.asm" ]; then
+		if printf '%s\n' "$stripped" | grep -E '^\s*(import|include)\b' | grep -qvE '^\s*include\s+once\s+"props_data\.inc"\s*$'; then
+			echo "FAIL: $mod has forbidden import/include directives (Layer 1 must be freestanding)"
+			exit 1
+		fi
+		data_stripped="$(sed 's://.*::' "$ROOT/std/unicode/props_data.inc")"
+		if printf '%s\n' "$data_stripped" | grep -qE '^\s*(import|include)\b|\b(svc|syscall|sys_trap)\b'; then
+			echo "FAIL: std/unicode/props_data.inc violates Layer 1 purity"
+			exit 1
+		fi
+	elif printf '%s\n' "$stripped" | grep -qE '^\s*(import|include)\b'; then
 		echo "FAIL: $mod has forbidden import/include directives (Layer 1 must be freestanding)"
 		exit 1
 	fi
