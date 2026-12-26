@@ -103,6 +103,10 @@ count_e_spill:
 		ret
 	end
 
+// Only used when every e0 lifetime is a return pair with a literal RHS.
+PAIR_TEMP = 254
+_pair_reload: byte "\t\t\tr0 := t1", 10, 0
+
 contract emit_e_transfer
 	inputs abi.arg0, abi.arg1, abi.arg2, state
 	outputs none
@@ -124,7 +128,14 @@ emit_e_transfer:
 			if index <u 8 then
 				tmp = mem64[state + defs.State.cur_fn_e_reg_tbl]
 				tmp = mem8[tmp + index]
-				if tmp ~= 255 then
+				if tmp == PAIR_TEMP then
+					addr.near @a0, _pair_reload
+					if store ~= 0 then
+						addr.near @a0, codegen.s_t1_mov_t0
+					end
+					invoke hsys.out_cstr
+					goto .done
+				elseif tmp ~= 255 then
 					index := tmp
 					a0 := a1
 					invoke hsys.out_cstr

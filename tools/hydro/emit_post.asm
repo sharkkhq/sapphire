@@ -1077,6 +1077,83 @@ func_body:
 		ret
 	end
 
+// Prove e0 is only live across literal materialization, which writes t0 alone.
+contract _pair_temp_safe
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+_pair_temp_safe:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, kind @ abi.t0, item @ abi.s0, cur @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			cur = a0
+			while cur ~= 0 do
+				a0 = cur
+				invoke parser.node_ptr
+				item = r0
+				kind = mem32[item + defs.AstNode.kind]
+				match kind
+					when defs.NK_BLOCK then
+						a0 = mem32[item + defs.AstNode.a]
+						invoke _pair_temp_safe
+						if r0 == 0 then
+							goto .done
+						end
+					when defs.NK_IF then
+						a0 = mem32[item + defs.AstNode.b]
+						invoke _pair_temp_safe
+						if r0 == 0 then
+							goto .done
+						end
+						a0 = mem32[item + defs.AstNode.c]
+						invoke _pair_temp_safe
+						if r0 == 0 then
+							goto .done
+						end
+						goto .expr
+					when defs.NK_RETURN then
+						a0 = mem32[item + defs.AstNode.b]
+						if a0 == 0 then
+							goto .bad
+						end
+						invoke parser.node_ptr
+						kind = mem32[r0 + defs.AstNode.kind]
+						if kind <u defs.NK_INT_LIT then
+							goto .bad
+						elseif kind >u defs.NK_NIL_LIT then
+							goto .bad
+						end
+						.expr:
+						a0 = mem32[item + defs.AstNode.a]
+						a1 = 0
+						invoke emit_expr.calc_spill_expr
+						if r0 ~= 0 then
+							goto .bad
+						end
+					when defs.NK_LOCAL, defs.NK_ASSIGN, defs.NK_FN_CONTRACT then
+						a0 = cur
+						a1 = 0
+						invoke emit_expr.calc_spill_stmt
+						if r0 ~= 0 then
+							goto .bad
+						end
+					else
+						goto .bad
+				end
+				cur = mem32[item + defs.AstNode.next]
+			end
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
 contract emit_body
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
@@ -1780,6 +1857,28 @@ emit_body:
 					end
 					a3 += 1
 					a2 <<= 1
+				end
+			end
+			if s_n == 1 then
+				if s_i == 0 then
+					tmp = mem32[s_np + defs.AstNode.op]
+					if tmp ~= 0 then
+						tmp = mem64[stack + frame.has_vec]
+						tmp2 = mem64[stack + frame.has_calls]
+						tmp |= tmp2
+						tmp2 = mem32[s_sym + defs.Sym.flags]
+						tmp2 &= defs.SFLG_FP_CLOBBERS
+						tmp |= tmp2
+						if tmp == 0 then
+							a0 = mem32[s_np + defs.AstNode.c]
+							invoke _pair_temp_safe
+							if r0 ~= 0 then
+								tmp = emit_slots.PAIR_TEMP
+								mem8[stack + frame.e_regs] = tmp
+								s_i = 1
+							end
+						end
+					end
 				end
 			end
 			mem64[stack + frame.e_first] = s_i

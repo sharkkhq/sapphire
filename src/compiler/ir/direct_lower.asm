@@ -3,7 +3,7 @@
 // declarations, types, contracts, data, shaders, and functions directly into
 // Sapphire's ST_* tables with atomic rollback on error.
 
-// Atomic rollback snapshot of Sapphire compilation state (128 bytes)
+// Atomic rollback snapshot of Sapphire compilation state (136 bytes)
 struct DirectRollbackSnap, layout=c
 	mod_len:         u64
 	mod_iface_len:   u64
@@ -21,8 +21,9 @@ struct DirectRollbackSnap, layout=c
 	err_count:       u64
 	mod_aliases_saved: u64
 	reserved:        u64
+	plan_len:        u64
 end
-assert DirectRollbackSnap.SIZE == 128
+assert DirectRollbackSnap.SIZE == 136
 
 struct DirectString, layout=c
 	next: u64
@@ -143,6 +144,228 @@ _grow_arena_array:
 		ret
 	end
 
+// Sweep half-open definition/use intervals, independently per register class.
+contract _live_peaks
+	inputs abi.arg0, abi.arg1, state
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_live_peaks:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let graph @ abi.s0, plan @ abi.s1, events @ abi.s2, index @ abi.s3, value @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			graph = a0
+			plan = a1
+			a0 = mem32[graph + ir_builder.IrFunc.inst_len]
+			a0 += 1
+			tmp = 12
+			a0 *= tmp
+			invoke sys.alloc
+			events = r0
+			value = mem64[graph + ir_builder.IrFunc.vals]
+			index = mem32[graph + ir_builder.IrFunc.val_len]
+			while index ~= 0 do
+				a1 = mem32[value + ir_builder.IrVal.last_use]
+				a1 = sext32(a1)
+				if a1 >=s 0 then
+					a0 = mem32[value + ir_builder.IrVal.def_inst]
+					a0 = sext32(a0)
+					if a0 <s 0 then
+						a0 = 0
+					end
+					a1 += 1
+					tmp = 12
+					a0 *= tmp
+					a1 *= tmp
+					a2 = mem8[value + ir_builder.IrVal.reg_class]
+					a2 -= 1
+					a2 <<= 2
+					a2 += events
+					tmp = mem32[a2 + a0]
+					tmp += 1
+					mem32[a2 + a0] = tmp
+					tmp = mem32[a2 + a1]
+					tmp -= 1
+					mem32[a2 + a1] = tmp
+				end
+				value += ir_builder.IrVal.SIZE
+				index -= 1
+			end
+			plan += ir_builder.IrRegPlan.max_live_gp
+			value = 0
+			while value <u 12 do
+				index = mem32[graph + ir_builder.IrFunc.inst_len]
+				a0 = events
+				a0 += value
+				a1 = 0
+				other = 0
+				while index ~= 0 do
+					tmp = mem32[a0]
+					tmp = sext32(tmp)
+					a1 += tmp
+					if a1 >u other then
+						other = a1
+					end
+					a0 += 12
+					index -= 1
+				end
+				mem32[plan + value] = other
+				value += 4
+			end
+		end
+		ret
+	end
+
+_slot_op: byte "local", 0
+_temp_op: byte "expression", 0
+
+contract record_plan
+	inputs abi.arg0, abi.arg1, state
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+record_plan:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, graph @ abi.s1, plan @ abi.s2, cost @ abi.s3, name @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			f = a0
+			name = a1
+			graph = mem64[f + direct_expr.Function.ir]
+			plan = mem64[f + direct_expr.Function.plan]
+			tmp = mem32[graph + ir_builder.IrFunc.flags]
+			tmp &= ir_builder.IRFF_ALLOCATED
+			if tmp == 0 then
+				a0 = graph
+				a1 = plan
+				invoke _live_peaks
+				tmp = mem64[f + direct_expr.Function.spills]
+				mem32[plan + ir_builder.IrRegPlan.spill_count] = tmp
+			end
+			tmp = mem32[plan + ir_builder.IrRegPlan.spill_reason]
+			if tmp == ir_builder.IrSpillReason.NONE then
+				tmp = mem32[plan + ir_builder.IrRegPlan.spill_count]
+				a1 = mem64[f + direct_expr.Function.spill_index]
+				if a1 >=s 0 then
+					mem32[plan + ir_builder.IrRegPlan.spill_val_id] = a1
+					a1 <<= 6
+					other = mem64[graph + ir_builder.IrFunc.vals]
+					a1 += other
+					other = mem64[a1 + ir_builder.IrVal.name_ptr]
+					mem64[plan + ir_builder.IrRegPlan.spill_name] = other
+					other = mem32[a1 + ir_builder.IrVal.origin_idx]
+					mem32[plan + ir_builder.IrRegPlan.spill_origin_idx] = other
+					addr.near @other, _slot_op
+					mem64[plan + ir_builder.IrRegPlan.spill_op] = other
+					a2 = ir_builder.IrSpillReason.LIVE_PRESSURE
+					other = mem32[a1 + ir_builder.IrVal.flags]
+					other &= ir_builder.IRVF_ADDR_TAKEN
+					if other ~= 0 then
+						a2 = ir_builder.IrSpillReason.ADDRESS_TAKEN
+					elseif tmp == 0 then
+						a2 = ir_builder.IrSpillReason.FRAME_LOCALS
+					else
+						other = mem64[f + direct_expr.Function.calls]
+						if other ~= 0 then
+							a2 = ir_builder.IrSpillReason.CALL_CLOBBER
+						end
+						other = mem64[f + direct_expr.Function.assembly]
+						if other ~= 0 then
+							a2 = ir_builder.IrSpillReason.EXACT_BARRIER
+						end
+					end
+					mem32[plan + ir_builder.IrRegPlan.spill_reason] = a2
+				elseif tmp ~= 0 then
+					addr.near @other, _temp_op
+					mem64[plan + ir_builder.IrRegPlan.spill_op] = other
+					tmp = ir_builder.IrSpillReason.LIVE_PRESSURE
+					mem32[plan + ir_builder.IrRegPlan.spill_reason] = tmp
+				end
+			end
+			cost = mem64[state + sapphire.ST_IR_PLAN_LEN]
+			tmp = mem64[state + sapphire.ST_IR_PLAN_CAP]
+			if cost >=u tmp then
+				a0 = mem64[state + sapphire.ST_IR_PLANS]
+				a1 = cost
+				a2 = ir_builder.IrPlannedCost.SIZE
+				a3 = cost
+				a3 += 1
+				invoke _grow_arena_array
+				mem64[state + sapphire.ST_IR_PLANS] = r0
+				mem64[state + sapphire.ST_IR_PLAN_CAP] = r1
+			end
+			tmp = cost
+			tmp += 1
+			mem64[state + sapphire.ST_IR_PLAN_LEN] = tmp
+			tmp = ir_builder.IrPlannedCost.SIZE
+			cost *= tmp
+			tmp = mem64[state + sapphire.ST_IR_PLANS]
+			cost += tmp
+			// A rolled-back record may be reused by the next import.
+			tmp = 0
+			other = 0
+			while tmp <u ir_builder.IrPlannedCost.SIZE do
+				mem64[cost + tmp] = other
+				tmp += 8
+			end
+			mem64[cost + ir_builder.IrPlannedCost.sym_name] = name
+			tmp = mem64[graph + ir_builder.IrFunc.mod_idx]
+			mem64[cost + ir_builder.IrPlannedCost.mod_idx] = tmp
+			tmp = mem32[plan + ir_builder.IrRegPlan.frame_bytes]
+			mem64[cost + ir_builder.IrPlannedCost.planned_stack] = tmp
+			tmp = mem32[plan + ir_builder.IrRegPlan.spill_count]
+			mem64[cost + ir_builder.IrPlannedCost.planned_spills] = tmp
+			tmp = mem64[f + direct_expr.Function.emitted_call]
+			mem64[cost + ir_builder.IrPlannedCost.planned_calls] = tmp
+			a1 = ir_builder.IrRegPlan.saved_gp_mask
+			a2 = 0
+			while a1 <=u ir_builder.IrRegPlan.saved_vec_mask do
+				tmp = mem64[plan + a1]
+				while tmp ~= 0 do
+					other = tmp
+					other -= 1
+					tmp &= other
+					a2 += 1
+				end
+				a1 += 8
+			end
+			mem64[cost + ir_builder.IrPlannedCost.planned_saves] = a2
+			tmp = mem32[plan + ir_builder.IrRegPlan.max_live_gp]
+			mem16[cost + ir_builder.IrPlannedCost.max_live_gp] = tmp:32
+			tmp = mem32[plan + ir_builder.IrRegPlan.max_live_fp]
+			mem16[cost + ir_builder.IrPlannedCost.max_live_fp] = tmp:32
+			tmp = mem32[plan + ir_builder.IrRegPlan.max_live_vec]
+			mem16[cost + ir_builder.IrPlannedCost.max_live_vec] = tmp:32
+			tmp = mem64[plan + ir_builder.IrRegPlan.live_summary_mask]
+			mem64[cost + ir_builder.IrPlannedCost.live_summary] = tmp
+			tmp = mem32[plan + ir_builder.IrRegPlan.spill_reason]
+			mem32[cost + ir_builder.IrPlannedCost.spill_reason] = tmp
+			if tmp ~= 0 then
+				tmp = mem64[plan + ir_builder.IrRegPlan.spill_name]
+				mem64[cost + ir_builder.IrPlannedCost.spill_val_name] = tmp
+				tmp = mem64[plan + ir_builder.IrRegPlan.spill_op]
+				mem64[cost + ir_builder.IrPlannedCost.spill_op] = tmp
+				tmp = mem32[plan + ir_builder.IrRegPlan.spill_origin_idx]
+				other = mem32[graph + ir_builder.IrFunc.origin_len]
+				if tmp <u other then
+					tmp <<= 5
+					other = mem64[graph + ir_builder.IrFunc.origins]
+					tmp += other
+					other = mem64[tmp + ir_builder.IrOrigin.file]
+					mem64[cost + ir_builder.IrPlannedCost.spill_file] = other
+					other = mem64[tmp + ir_builder.IrOrigin.line]
+					mem32[cost + ir_builder.IrPlannedCost.spill_line] = other
+				end
+			end
+		end
+		ret
+	end
+
 align 4
 // take_snapshot(arg0=DirectRollbackSnap*)
 take_snapshot:
@@ -183,6 +406,8 @@ take_snapshot:
 		mem64[snap + DirectRollbackSnap.prove_annot_len] = t0
 		t0 = mem64[state + sapphire.ST_FRAMES_LEN]
 		mem64[snap + DirectRollbackSnap.frame_len] = t0
+		t0 = mem64[state + sapphire.ST_IR_PLAN_LEN]
+		mem64[snap + DirectRollbackSnap.plan_len] = t0
 		t0 = mem64[state + sapphire.ST_SHADER_LEN]
 		mem64[snap + DirectRollbackSnap.shader_len] = t0
 		t0 = mem64[state + sapphire.ST_ERR_COUNT]
@@ -232,6 +457,8 @@ rollback_snapshot:
 			mem64[state + sapphire.ST_PROVE_CLAUSE_LEN] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.prove_annot_len]
 			mem64[state + sapphire.ST_PROVE_ANNOT_LEN] = t0
+			t0 = mem64[a0 + DirectRollbackSnap.plan_len]
+			mem64[state + sapphire.ST_IR_PLAN_LEN] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.frame_len]
 			mem64[state + sapphire.ST_FRAMES_LEN] = t0
 			t0 = mem64[a0 + DirectRollbackSnap.shader_len]
@@ -448,7 +675,7 @@ lower_hydro_module:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let path @ abi.s0, file @ abi.s1, line @ abi.s2, caller @ abi.s3, workspace @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: u8[96], snap: u8[128], saved: u64, vectors: u8[256], err: u64, mid: u64, src_ptr: u64, src_cap: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[104], res: u8[88], ctx: u8[96], snap: DirectRollbackSnap, saved: u64, vectors: u8[256], err: u64, mid: u64, src_ptr: u64, src_cap: u64), align 16
 			path = a0
 			file = a1
 			line = a2

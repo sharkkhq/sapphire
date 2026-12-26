@@ -2,6 +2,1103 @@
 // Lowers typed Hydro functions directly into STMT_LABEL, STMT_INSN, ST_FRAMES_BUF,
 // and structured ST_PROVE_ANNOTS without generating assembly text.
 
+// SemIR wire IDs not re-exported by ir_builder. This unit is included
+// inside the EXE text region, where module imports are not legal.
+enum IrOp
+	CONST = 1
+	MOV = 2
+	ADD = 3
+	SUB = 4
+	MUL = 5
+	UDIV = 6
+	SDIV = 7
+	UREM = 8
+	SREM = 9
+	NEG = 10
+	AND = 11
+	OR = 12
+	XOR = 13
+	NOT = 14
+	SHL = 15
+	SHR = 16
+	SAR = 17
+	EQ = 23
+	NE = 24
+	ULT = 25
+	ULE = 26
+	SLT = 27
+	SLE = 28
+	LOAD = 30
+	STORE = 31
+	ADDR_STACK = 32
+	CALL = 34
+	CBR = 37
+	RET = 38
+	ARG = 42
+	BARRIER = 44
+	UNKNOWN = 47
+end
+enum CfKind
+	JCC = 2
+	RET = 6
+end
+enum RegRole
+	ARG0 = 1
+	RET0 = 7
+	RET1 = 8
+	T0 = 19
+end
+
+// IrFunc arrays share the pointer/u32 length/u32 capacity prefix. Keep IDs,
+// never element addresses, across appends to the same array.
+contract _append
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_append:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, tmp @ abi.t0
+		let array @ abi.s0, stride @ abi.s1, index @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			array = a0
+			stride = a1
+			index = mem32[array + 8]
+			tmp = mem32[array + 12]
+			if index == tmp then
+				a0 = mem64[array]
+				a1 = index
+				a2 = stride
+				a3 = index
+				a3 += 1
+				invoke direct_lower._grow_arena_array
+				mem64[array] = r0
+				mem32[array + 12] = r1
+			end
+			tmp = index
+			tmp += 1
+			mem32[array + 8] = tmp
+			index *= stride
+			r0 = mem64[array]
+			r0 += index
+		end
+		ret
+	end
+
+contract _block
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_block:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0, graph @ abi.s0, bits_set @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			graph = mem64[a0 + direct_expr.Function.ir]
+			bits_set = a1
+			a0 = graph
+			a0 += ir_builder.IrFunc.blocks
+			a1 = ir_builder.IrBlock.SIZE
+			invoke _append
+			mem32[r0 + ir_builder.IrBlock.flags] = bits_set
+			tmp = -1
+			mem64[r0 + ir_builder.IrBlock.succ0] = tmp
+			mem64[r0 + ir_builder.IrBlock.label_sym] = tmp
+			tmp = mem32[graph + ir_builder.IrFunc.block_len]
+			tmp -= 1
+			mem32[r0 + ir_builder.IrBlock.id] = tmp
+			r0 = tmp
+		end
+		ret
+	end
+
+contract _edge
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+_edge:
+	do
+		let f @ abi.arg0, target @ abi.arg1, offset @ abi.arg2, source @ abi.arg3, tmp @ abi.t0, stride @ abi.t1
+		source = mem64[f + direct_expr.Function.block]
+		if source >=s 0 then
+			f = mem64[f + direct_expr.Function.ir]
+			f = mem64[f + ir_builder.IrFunc.blocks]
+			stride = ir_builder.IrBlock.SIZE
+			source *= stride
+			source += f
+			mem32[source + offset] = target
+			target *= stride
+			target += f
+			tmp = mem32[target + ir_builder.IrBlock.pred_count]
+			tmp += 1
+			mem32[target + ir_builder.IrBlock.pred_count] = tmp
+		end
+		ret
+	end
+
+contract _origin
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_origin:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0, f @ abi.s0, line @ abi.s1, graph @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			f = a0
+			line = mem32[a1 + defs.AstNode.line]
+			if line == 0 then
+				line = mem64[f + direct_expr.Function.line]
+			end
+			graph = mem64[f + direct_expr.Function.ir]
+			a0 = graph
+			a0 += ir_builder.IrFunc.origins
+			a1 = ir_builder.IrOrigin.SIZE
+			invoke _append
+			mem64[r0 + ir_builder.IrOrigin.line] = line
+			tmp = mem64[f + direct_expr.Function.machine]
+			tmp = mem64[tmp + ext.EC_FILE]
+			mem64[r0 + ir_builder.IrOrigin.file] = tmp
+			tmp = mem64[graph + ir_builder.IrFunc.mod_idx]
+			mem32[r0 + ir_builder.IrOrigin.mod_idx] = tmp
+			r0 = mem32[graph + ir_builder.IrFunc.origin_len]
+			r0 -= 1
+		end
+		ret
+	end
+
+contract _typed_value
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_typed_value:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, graph @ abi.s1, tid @ abi.s2, result @ abi.s3, origin @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			f = a0
+			tid = a1
+			origin = a2
+			graph = mem64[f + direct_expr.Function.ir]
+			a0 = graph
+			a0 += ir_builder.IrFunc.vals
+			a1 = ir_builder.IrVal.SIZE
+			invoke _append
+			result = r0
+			tmp = mem32[graph + ir_builder.IrFunc.val_len]
+			tmp -= 1
+			mem32[result + ir_builder.IrVal.id] = tmp
+			mem32[result + ir_builder.IrVal.type_id] = tid
+			mem32[result + ir_builder.IrVal.origin_idx] = origin
+			tmp = -1
+			mem32[result + ir_builder.IrVal.home_reg] = tmp
+			mem64[result + ir_builder.IrVal.spill_slot] = tmp
+			mem64[result + ir_builder.IrVal.def_inst] = tmp
+			mem32[result + ir_builder.IrVal.last_use] = tmp
+			a0 = f
+			a1 = tid
+			invoke direct_expr.representation
+			tmp = mem32[r0 + defs.TypeDesc.size]
+			other = mem32[r0 + defs.TypeDesc.kind]
+			a1 = ir_builder.IrRegClass.GP
+			a2 = 0
+			match other
+				when defs.TY_INT then
+					a2 = ir_builder.IRVF_SIGNED
+				when defs.TY_FLOAT then
+					a1 = ir_builder.IrRegClass.FP
+					a2 = ir_builder.IRVF_FLOAT
+				when defs.TY_VEC then
+					a1 = ir_builder.IrRegClass.VEC
+					a2 = ir_builder.IRVF_VEC
+					other = mem32[graph + ir_builder.IrFunc.flags]
+					other |= ir_builder.IRFF_HAS_VECS
+					mem32[graph + ir_builder.IrFunc.flags] = other
+					if tmp == 12 then
+						tmp = 16
+					end
+				when defs.TY_STRUCT, defs.TY_ARRAY then
+					tmp = 8
+					a2 = ir_builder.IRVF_ADDR_TAKEN
+			end
+			if tmp == 0 then
+				tmp = 8
+			end
+			tmp <<= 3
+			mem16[result + ir_builder.IrVal.width] = tmp:32
+			mem8[result + ir_builder.IrVal.reg_class] = a1:32
+			mem32[result + ir_builder.IrVal.flags] = a2
+			r0 = result
+		end
+		ret
+	end
+
+// dst=-2 creates a typed expression result. Slots use stable virtual IDs;
+// assignments to a mutable slot update its live range rather than its declaration.
+contract _inst
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_inst:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, graph @ abi.s1, item @ abi.s2, dest @ abi.s3, origin @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(opcode: u64, left: u64, right: u64), align 16
+			f = a0
+			graph = mem64[f + direct_expr.Function.ir]
+			item = a1
+			dest = a3
+			mem64[stack + frame.opcode] = a2
+			mem64[stack + frame.left] = a4
+			mem64[stack + frame.right] = a5
+			invoke _origin
+			origin = r0
+			tmp = -2
+			if dest == tmp then
+				a0 = f
+				a1 = mem32[item + defs.AstNode.type_id]
+				a2 = origin
+				invoke _typed_value
+				dest = mem32[r0 + ir_builder.IrVal.id]
+			end
+			a0 = graph
+			a0 += ir_builder.IrFunc.insts
+			a1 = ir_builder.IrInst.SIZE
+			invoke _append
+			mem32[r0 + ir_builder.IrInst.origin_idx] = origin
+			tmp = mem64[stack + frame.opcode]
+			mem16[r0 + ir_builder.IrInst.op] = tmp:32
+			other = mem64[item + defs.AstNode.val]
+			mem64[r0 + ir_builder.IrInst.imm] = other
+			other = -1
+			mem32[r0 + ir_builder.IrInst.target_sym] = other
+			mem32[r0 + ir_builder.IrInst.src2] = other
+			mem32[r0 + ir_builder.IrInst.dst] = dest
+			other = mem64[stack + frame.left]
+			mem32[r0 + ir_builder.IrInst.src0] = other
+			other = mem64[stack + frame.right]
+			mem32[r0 + ir_builder.IrInst.src1] = other
+			a1 = mem64[f + direct_expr.Function.block]
+			mem32[r0 + ir_builder.IrInst.block_id] = a1
+			a2 = ir_builder.IrBlock.SIZE
+			a2 *= a1
+			other = mem64[graph + ir_builder.IrFunc.blocks]
+			a2 += other
+			a3 = mem32[graph + ir_builder.IrFunc.inst_len]
+			a3 -= 1
+			other = mem32[a2 + ir_builder.IrBlock.inst_count]
+			if other == 0 then
+				mem32[a2 + ir_builder.IrBlock.first_inst] = a3
+			end
+			other += 1
+			mem32[a2 + ir_builder.IrBlock.inst_count] = other
+			a4 = mem64[graph + ir_builder.IrFunc.vals]
+			other = 64
+			mem16[r0 + ir_builder.IrInst.width] = other:32
+			if dest >=s 0 then
+				dest <<= 6
+				dest += a4
+				other = mem16[dest + ir_builder.IrVal.width]
+				mem16[r0 + ir_builder.IrInst.width] = other:32
+				other = mem32[dest + ir_builder.IrVal.flags]
+				other &= ir_builder.IRVF_SIGNED
+				mem16[r0 + ir_builder.IrInst.flags] = other:32
+				other = mem32[dest + ir_builder.IrVal.flags]
+				other &= ir_builder.IRVF_PARAM
+				if other == 0 then
+					other = mem32[dest + ir_builder.IrVal.def_inst]
+					other = sext32(other)
+					if other <s 0 then
+						mem32[dest + ir_builder.IrVal.def_block] = a1
+						mem32[dest + ir_builder.IrVal.def_inst] = a3
+					end
+				end
+			end
+			a5 = ir_builder.IrInst.src0
+			while a5 <=u ir_builder.IrInst.src1 do
+				other = mem32[r0 + a5]
+				a5 += 4
+				other = sext32(other)
+				if other <s 0 then
+					continue
+				end
+				other <<= 6
+				other += a4
+				a1 = mem32[other + ir_builder.IrVal.first_use]
+				if a1 >u a3 then
+					mem32[other + ir_builder.IrVal.first_use] = a3
+				end
+				mem32[other + ir_builder.IrVal.last_use] = a3
+			end
+			match tmp
+				when IrOp.LOAD, IrOp.STORE then
+					other = ir_builder.IR_MEM_READ
+					if tmp == IrOp.STORE then
+						other = ir_builder.IR_MEM_WRITE
+					end
+					mem8[r0 + ir_builder.IrInst.mem_flags] = other:32
+					other = mem16[r0 + ir_builder.IrInst.flags]
+					other |= ir_builder.IRIF_ALIAS_MAY
+					mem16[r0 + ir_builder.IrInst.flags] = other:32
+				when IrOp.BARRIER then
+					other = ir_builder.IRIF_EXACT_BARR
+					mem16[r0 + ir_builder.IrInst.flags] = other:32
+					other = mem32[graph + ir_builder.IrFunc.flags]
+					other |= ir_builder.IRFF_HAS_EXACT
+					mem32[graph + ir_builder.IrFunc.flags] = other
+					other = mem32[graph + ir_builder.IrFunc.call_effects]
+					other |= ir_builder.IRCE_EXACT_BARRIER
+					mem32[graph + ir_builder.IrFunc.call_effects] = other
+				when IrOp.CALL then
+					other = ir_builder.IR_CF_CALL
+					mem8[r0 + ir_builder.IrInst.cf_kind] = other:32
+					other = mem32[item + defs.AstNode.c]
+					mem32[r0 + ir_builder.IrInst.aux] = other
+					other = mem32[item + defs.AstNode.d]
+					mem32[r0 + ir_builder.IrInst.target_sym] = other
+					other = mem32[graph + ir_builder.IrFunc.flags]
+					other &= ~ir_builder.IRFF_LEAF
+					other |= ir_builder.IRFF_HAS_CALLS
+					mem32[graph + ir_builder.IrFunc.flags] = other
+					other = mem32[graph + ir_builder.IrFunc.call_effects]
+					other |= ir_builder.IRCE_READS | ir_builder.IRCE_WRITES
+					mem32[graph + ir_builder.IrFunc.call_effects] = other
+				when IrOp.RET then
+					other = CfKind.RET
+					mem8[r0 + ir_builder.IrInst.cf_kind] = other:32
+					other = mem32[a2 + ir_builder.IrBlock.flags]
+					other |= ir_builder.IRBF_EXIT
+					mem32[a2 + ir_builder.IrBlock.flags] = other
+					other = -1
+					mem64[f + direct_expr.Function.block] = other
+				when IrOp.CBR then
+					other = CfKind.JCC
+					mem8[r0 + ir_builder.IrInst.cf_kind] = other:32
+					other = mem32[a2 + ir_builder.IrBlock.succ0]
+					mem32[r0 + ir_builder.IrInst.target_sym] = other
+					other = mem32[a2 + ir_builder.IrBlock.succ1]
+					mem32[r0 + ir_builder.IrInst.aux] = other
+			end
+		end
+		ret
+	end
+
+contract _slot_id
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_slot_id:
+	do
+		let a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0
+		frame save abi.lr, align 16
+			if a1 ~= 0 then
+				invoke direct_expr.symbol
+				tmp = mem32[r0 + defs.Sym.kind]
+				if tmp == defs.SYMK_PARAM then
+					goto .slot
+				elseif tmp == defs.SYMK_LOCAL then
+					.slot:
+					r0 = mem32[r0 + defs.Sym.slot]
+					goto .done
+				end
+			end
+			r0 = -1
+			.done:
+		end
+		ret
+	end
+
+_binary_ops: byte IrOp.ADD, IrOp.SUB, IrOp.MUL, IrOp.AND, IrOp.OR, IrOp.XOR, IrOp.SHL, IrOp.SHR, IrOp.EQ, IrOp.NE, IrOp.ULT, IrOp.ULE, IrOp.ULT, IrOp.ULE, IrOp.AND, IrOp.OR, IrOp.UDIV, IrOp.UREM
+
+contract _ir_expr
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_ir_expr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, item @ abi.s1, left @ abi.s2, right @ abi.s3, op @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u64, words: u64), align 16
+			f = a0
+			left = -1
+			right = -1
+			if a1 == 0 then
+				r0 = -1
+				goto .done
+			end
+			invoke direct_expr.node
+			item = r0
+			tmp = mem32[item + defs.AstNode.kind]
+			op = IrOp.CONST
+			match tmp
+				when defs.NK_IDENT then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.d]
+					invoke _slot_id
+					if r0 >=s 0 then
+						goto .done
+					end
+				when defs.NK_CALL, defs.NK_METHOD_CALL, defs.NK_RECORD_LIT then
+					op = IrOp.UNKNOWN
+					if tmp == defs.NK_RECORD_LIT then
+						a1 = mem32[item + defs.AstNode.a]
+						goto .args
+					elseif tmp == defs.NK_METHOD_CALL then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.a]
+						invoke _ir_expr
+						left = r0
+					end
+					tmp = mem32[item + defs.AstNode.op]
+					if tmp == defs.INTR_NONE then
+						op = IrOp.CALL
+						a0 = f
+						a1 = item
+						invoke direct_expr.inline_result
+						if r0 ~= 0 then
+							a1 = r0
+							a0 = f
+							invoke _ir_expr
+							goto .done
+						end
+					end
+					a1 = mem32[item + defs.AstNode.b]
+					.args:
+					tmp = 0
+					mem64[stack + frame.words] = tmp
+					while a1 ~= 0 do
+						mem64[stack + frame.cur] = a1
+						a0 = f
+						invoke direct_expr.is_span
+						tmp = mem64[stack + frame.words]
+						tmp += r0
+						tmp += 1
+						mem64[stack + frame.words] = tmp
+						a1 = mem64[stack + frame.cur]
+						a0 = f
+						invoke _ir_expr
+						a4 = r0
+						a0 = f
+						a1 = item
+						a2 = IrOp.ARG
+						a3 = -1
+						a5 = -1
+						invoke _inst
+						a0 = f
+						a1 = mem64[stack + frame.cur]
+						invoke direct_expr.node
+						a1 = mem32[r0 + defs.AstNode.next]
+					end
+					if op == IrOp.CALL then
+						tmp = mem64[f + direct_expr.Function.arguments]
+						if tmp == 4 then
+							tmp = mem64[stack + frame.words]
+							other = mem32[item + defs.AstNode.kind]
+							if other == defs.NK_METHOD_CALL then
+								tmp += 1
+							end
+							tmp <<= 3
+							other = mem64[f + direct_expr.Function.outgoing]
+							if tmp >u other then
+								mem64[f + direct_expr.Function.outgoing] = tmp
+							end
+						end
+					end
+				when defs.NK_BINARY, defs.NK_INDEX, defs.NK_SPAN_CTOR, defs.NK_SUBSPAN then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke _ir_expr
+					left = r0
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					invoke _ir_expr
+					right = r0
+					op = IrOp.UNKNOWN
+					tmp = mem32[item + defs.AstNode.kind]
+					if tmp == defs.NK_BINARY then
+						tmp = mem32[item + defs.AstNode.op]
+						tmp -= defs.OP_ADD
+						addr.near @other, _binary_ops
+						op = mem8[other + tmp]
+						if left >=s 0 then
+							tmp = mem64[f + direct_expr.Function.ir]
+							tmp = mem64[tmp + ir_builder.IrFunc.vals]
+							other = left
+							other <<= 6
+							tmp += other
+							tmp = mem32[tmp + ir_builder.IrVal.flags]
+							tmp &= ir_builder.IRVF_SIGNED
+							if tmp ~= 0 then
+								match op
+									when IrOp.UDIV, IrOp.UREM, IrOp.SHR then
+										op += 1
+									when IrOp.ULT, IrOp.ULE then
+										op += 2
+								end
+							end
+						end
+					elseif tmp == defs.NK_INDEX then
+						op = IrOp.LOAD
+					end
+				when defs.NK_FIELD then
+					op = IrOp.LOAD
+					goto .first
+				when defs.NK_UNARY then
+					tmp = mem32[item + defs.AstNode.op]
+					op = IrOp.NOT
+					match tmp
+						when defs.OP_NEG then
+							op = IrOp.NEG
+						when defs.OP_ADDR then
+							op = IrOp.ADDR_STACK
+						when defs.OP_DEREF then
+							op = IrOp.LOAD
+					end
+					goto .first
+				when defs.NK_CAST, defs.NK_RECORD_FIELD then
+					op = IrOp.MOV
+					.first:
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke _ir_expr
+					left = r0
+			end
+			a0 = f
+			a1 = item
+			a2 = op
+			a3 = -2
+			tmp = mem32[item + defs.AstNode.type_id]
+			if tmp == defs.TY_ID_VOID then
+				a3 = -1
+			end
+			a4 = left
+			a5 = right
+			invoke _inst
+			tmp = mem32[item + defs.AstNode.kind]
+			if tmp == defs.NK_BINARY then
+				tmp = mem32[item + defs.AstNode.op]
+				if tmp == defs.OP_GT then
+					goto .reverse
+				elseif tmp == defs.OP_GE then
+					.reverse:
+					mem32[r0 + ir_builder.IrInst.src0] = right
+					mem32[r0 + ir_builder.IrInst.src1] = left
+				end
+			end
+			r0 = mem32[r0 + ir_builder.IrInst.dst]
+			r0 = sext32(r0)
+			.done:
+		end
+		ret
+	end
+
+contract _ir_return
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_ir_return:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, id @ abi.s1, role @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			f = a0
+			id = a1
+			role = a2
+			if a3 <s 0 then
+				r0 = -1
+				goto .done
+			end
+			a4 = a3
+			a0 = f
+			a1 = id
+			invoke direct_expr.node
+			a1 = r0
+			a0 = f
+			a2 = IrOp.MOV
+			a3 = -2
+			a5 = -1
+			invoke _inst
+			mem8[r0 + ir_builder.IrInst.fixed_dst] = role:32
+			tmp = ir_builder.IRIF_PARALLEL_CPY | ir_builder.IRIF_FIXED_REG
+			mem16[r0 + ir_builder.IrInst.flags] = tmp:32
+			id = mem32[r0 + ir_builder.IrInst.dst]
+			tmp = mem64[f + direct_expr.Function.ir]
+			r0 = mem64[tmp + ir_builder.IrFunc.vals]
+			tmp = id
+			tmp <<= 6
+			r0 += tmp
+			// The copy has the constraint, not the source lifetime: arg0/arg1
+			// may still be needed when the other half of a pair is staged.
+			tmp = mem32[r0 + ir_builder.IrVal.flags]
+			tmp |= ir_builder.IRVF_RET
+			mem32[r0 + ir_builder.IrVal.flags] = tmp
+			r0 = id
+			.done:
+		end
+		ret
+	end
+
+contract _ir_binding
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_ir_binding:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, binding @ abi.s1, role @ abi.s2, direction @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			f = a0
+			invoke direct_expr.node
+			binding = r0
+			role = mem64[binding + defs.AstNode.val]
+			if role >=u defs.ASM_ROLE_T0 then
+				role += RegRole.T0 - defs.ASM_ROLE_T0
+			else
+				role += RegRole.ARG0
+			end
+			direction = mem32[binding + defs.AstNode.op]
+			a0 = f
+			a1 = mem32[binding + defs.AstNode.a]
+			if direction == 1 then
+				invoke _ir_expr
+				a4 = r0
+				a3 = -1
+			else
+				invoke direct_expr.node
+				a1 = mem32[r0 + defs.AstNode.d]
+				a0 = f
+				invoke _slot_id
+				a3 = r0
+				a4 = -1
+			end
+			a0 = f
+			a1 = binding
+			a2 = IrOp.MOV
+			a5 = -1
+			invoke _inst
+			tmp = ir_builder.IRIF_FIXED_REG | ir_builder.IRIF_PARALLEL_CPY
+			mem16[r0 + ir_builder.IrInst.flags] = tmp:32
+			if direction == 1 then
+				mem8[r0 + ir_builder.IrInst.fixed_dst] = role:32
+			else
+				mem8[r0 + ir_builder.IrInst.fixed_src0] = role:32
+			end
+			r0 = mem32[binding + defs.AstNode.next]
+		end
+		ret
+	end
+
+contract _ir_stmt
+	inputs abi.arg0, abi.arg1, state
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_ir_stmt:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, item @ abi.s1, cur @ abi.s2, target @ abi.s3, join @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(outer_break: u64, outer_continue: u64, header: u64, body_id: u64, arm_id: u64, source: u64), align 16
+			f = a0
+			if a1 == 0 then
+				goto .done
+			end
+			invoke direct_expr.node
+			item = r0
+			tmp = mem32[item + defs.AstNode.kind]
+			match tmp
+				when defs.NK_BLOCK, defs.NK_CONST_FOR then
+					cur = mem32[item + defs.AstNode.a]
+					if tmp == defs.NK_CONST_FOR then
+						cur = mem32[item + defs.AstNode.d]
+					end
+					while cur ~= 0 do
+						a0 = f
+						a1 = cur
+						invoke _ir_stmt
+						tmp = mem64[f + direct_expr.Function.block]
+						if tmp <s 0 then
+							goto .done
+						end
+						a0 = f
+						a1 = cur
+						invoke direct_expr.node
+						cur = mem32[r0 + defs.AstNode.next]
+					end
+				when defs.NK_CONST_IF, defs.NK_DEFER then
+					a1 = mem32[item + defs.AstNode.a]
+					if tmp == defs.NK_CONST_IF then
+						tmp = mem64[item + defs.AstNode.val]
+						if tmp == 0 then
+							goto .done
+						elseif tmp == 1 then
+							a1 = mem32[item + defs.AstNode.b]
+						else
+							a1 = mem32[item + defs.AstNode.c]
+						end
+					end
+					a0 = f
+					invoke _ir_stmt
+				when defs.NK_LOCAL, defs.NK_LOCAL2, defs.NK_ASSIGN then
+					target = item
+					if tmp == defs.NK_ASSIGN then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.a]
+						invoke direct_expr.node
+						target = r0
+						tmp = mem32[target + defs.AstNode.kind]
+						if tmp ~= defs.NK_IDENT then
+							a0 = f
+							a1 = mem32[target + defs.AstNode.a]
+							invoke _ir_expr
+							cur = r0
+							tmp = mem32[target + defs.AstNode.kind]
+							if tmp == defs.NK_INDEX then
+								a0 = f
+								a1 = mem32[target + defs.AstNode.b]
+								invoke _ir_expr
+								a5 = r0
+								a0 = f
+								a1 = target
+								a2 = IrOp.ADD
+								a3 = -2
+								a4 = cur
+								invoke _inst
+								cur = mem32[r0 + ir_builder.IrInst.dst]
+							end
+							a0 = f
+							a1 = mem32[item + defs.AstNode.b]
+							invoke _ir_expr
+							a5 = r0
+							a4 = cur
+							a1 = target
+							a2 = IrOp.STORE
+							a3 = -1
+							a0 = f
+							invoke _inst
+							cur = r0
+							a0 = f
+							a1 = mem32[target + defs.AstNode.type_id]
+							invoke direct_expr.representation
+							tmp = mem32[r0 + defs.TypeDesc.size]
+							match tmp
+								when 1, 2, 4, 8, 16, 32 then
+									tmp <<= 3
+									mem16[cur + ir_builder.IrInst.width] = tmp:32
+							end
+							goto .done
+						end
+					end
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					invoke _ir_expr
+					cur = r0
+					.bind:
+					a0 = f
+					a1 = mem32[target + defs.AstNode.d]
+					invoke _slot_id
+					if r0 >=s 0 then
+						a3 = r0
+						a4 = cur
+						a5 = -1
+						a2 = IrOp.MOV
+						if cur <s 0 then
+							a2 = IrOp.UNKNOWN
+						end
+						tmp = mem32[item + defs.AstNode.kind]
+						if tmp == defs.NK_ASSIGN then
+							tmp = mem32[item + defs.AstNode.op]
+							if tmp ~= defs.TK_EQ then
+								a4 = a3
+								a5 = cur
+								a2 = IrOp.UDIV
+								if tmp ~= defs.TK_SLASH_EQ then
+									tmp -= defs.TK_PLUS_EQ
+									addr.near @other, _binary_ops
+									a2 = mem8[other + tmp]
+								end
+							end
+						end
+						a0 = f
+						a1 = target
+						invoke _inst
+						tmp = mem32[item + defs.AstNode.kind]
+						if tmp == defs.NK_LOCAL2 then
+							tmp = RegRole.RET0
+							if target ~= item then
+								tmp = RegRole.RET1
+							end
+							mem8[r0 + ir_builder.IrInst.fixed_src0] = tmp:32
+							tmp = ir_builder.IRIF_FIXED_REG | ir_builder.IRIF_PARALLEL_CPY
+							mem16[r0 + ir_builder.IrInst.flags] = tmp:32
+						end
+					end
+					if target == item then
+						tmp = mem32[item + defs.AstNode.kind]
+						if tmp == defs.NK_LOCAL2 then
+							a0 = f
+							a1 = mem32[item + defs.AstNode.c]
+							invoke direct_expr.node
+							target = r0
+							cur = -1
+							goto .bind
+						end
+					end
+				when defs.NK_EXPR_STMT then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke _ir_expr
+				when defs.NK_RETURN then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					invoke _ir_expr
+					cur = r0
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					invoke _ir_expr
+					target = r0
+					// Both sources are evaluated before the fixed ABI destinations.
+					a0 = f
+					a1 = mem32[item + defs.AstNode.a]
+					a2 = RegRole.RET0
+					a3 = cur
+					invoke _ir_return
+					cur = r0
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					a2 = RegRole.RET1
+					a3 = target
+					invoke _ir_return
+					a5 = r0
+					a4 = cur
+					a3 = -1
+					a2 = IrOp.RET
+					a1 = item
+					goto .emit
+				when defs.NK_BREAK, defs.NK_CONTINUE then
+					a1 = mem64[f + direct_expr.Function.break_label]
+					if tmp == defs.NK_CONTINUE then
+						a1 = mem64[f + direct_expr.Function.continue_label]
+					end
+					a0 = f
+					a2 = ir_builder.IrBlock.succ0
+					invoke _edge
+					tmp = -1
+					mem64[f + direct_expr.Function.block] = tmp
+				when defs.NK_ASM_PORTABLE, defs.NK_ASM_TARGET, defs.NK_RAW_ASM then
+					a0 = item
+					invoke _active_assembly
+					if r0 == 0 then
+						goto .done
+					end
+					cur = mem32[item + defs.AstNode.a]
+					while cur ~= 0 do
+						a0 = f
+						a1 = cur
+						invoke _ir_binding
+						cur = r0
+					end
+					a0 = f
+					a1 = ir_builder.IRBF_EXACT_ASM
+					invoke _block
+					target = r0
+					a0 = f
+					a1 = target
+					a2 = ir_builder.IrBlock.succ0
+					invoke _edge
+					mem64[f + direct_expr.Function.block] = target
+					a0 = f
+					a1 = item
+					a2 = IrOp.BARRIER
+					a3 = -1
+					a4 = -1
+					a5 = -1
+					invoke _inst
+					cur = mem32[item + defs.AstNode.b]
+					while cur ~= 0 do
+						a0 = f
+						a1 = cur
+						invoke _ir_binding
+						cur = r0
+					end
+					a0 = f
+					a1 = 0
+					invoke _block
+					join = r0
+					goto .join
+				when defs.NK_IF, defs.NK_WHILE, defs.NK_FOR_RANGE, defs.NK_MATCH then
+					other = -1
+					mem64[stack + frame.header] = other
+					if tmp == defs.NK_FOR_RANGE then
+						a0 = f
+						a1 = mem32[item + defs.AstNode.a]
+						invoke _ir_expr
+						cur = r0
+						a0 = f
+						a1 = mem32[item + defs.AstNode.d]
+						invoke _slot_id
+						a3 = r0
+						a0 = f
+						a1 = item
+						a2 = IrOp.MOV
+						a4 = cur
+						a5 = -1
+						invoke _inst
+						goto .loop
+					elseif tmp == defs.NK_WHILE then
+						.loop:
+						tmp = mem64[f + direct_expr.Function.break_label]
+						mem64[stack + frame.outer_break] = tmp
+						tmp = mem64[f + direct_expr.Function.continue_label]
+						mem64[stack + frame.outer_continue] = tmp
+						a0 = f
+						a1 = ir_builder.IRBF_LOOP_HEADER
+						invoke _block
+						mem64[stack + frame.header] = r0
+						mem64[f + direct_expr.Function.continue_label] = r0
+						a1 = r0
+						a0 = f
+						a2 = ir_builder.IrBlock.succ0
+						invoke _edge
+						tmp = mem64[stack + frame.header]
+						mem64[f + direct_expr.Function.block] = tmp
+					end
+					a0 = f
+					a1 = 0
+					invoke _block
+					join = r0
+					a1 = mem32[item + defs.AstNode.a]
+					cur = mem32[item + defs.AstNode.b]
+					tmp = mem32[item + defs.AstNode.kind]
+					if tmp == defs.NK_FOR_RANGE then
+						a1 = cur
+						cur = mem32[item + defs.AstNode.c]
+					end
+					a0 = f
+					invoke _ir_expr
+					mem64[stack + frame.source] = r0
+					.arm:
+					target = join
+					tmp = mem64[stack + frame.header]
+					if tmp >=s 0 then
+						mem64[f + direct_expr.Function.break_label] = join
+					else
+						tmp = mem32[item + defs.AstNode.c]
+						other = mem32[item + defs.AstNode.kind]
+						if other == defs.NK_MATCH then
+							a0 = f
+							a1 = cur
+							invoke direct_expr.node
+							tmp = mem32[r0 + defs.AstNode.next]
+							mem64[stack + frame.arm_id] = tmp
+							cur = mem32[r0 + defs.AstNode.b]
+							tmp = 1
+						end
+						if tmp ~= 0 then
+							a0 = f
+							a1 = 0
+							invoke _block
+							target = r0
+						end
+					end
+					a0 = f
+					a1 = 0
+					invoke _block
+					mem64[stack + frame.body_id] = r0
+					a1 = r0
+					a0 = f
+					a2 = ir_builder.IrBlock.succ0
+					invoke _edge
+					a0 = f
+					a1 = target
+					a2 = ir_builder.IrBlock.succ1
+					invoke _edge
+					a0 = f
+					a1 = item
+					a2 = IrOp.CBR
+					a3 = -1
+					a4 = mem64[stack + frame.source]
+					a5 = -1
+					invoke _inst
+					tmp = mem64[stack + frame.body_id]
+					mem64[f + direct_expr.Function.block] = tmp
+					a0 = f
+					a1 = cur
+					invoke _ir_stmt
+					a1 = mem64[stack + frame.header]
+					if a1 >=s 0 then
+						a0 = f
+						a2 = ir_builder.IrBlock.succ0
+						invoke _edge
+						tmp = mem64[stack + frame.outer_break]
+						mem64[f + direct_expr.Function.break_label] = tmp
+						tmp = mem64[stack + frame.outer_continue]
+						mem64[f + direct_expr.Function.continue_label] = tmp
+						goto .resume
+					end
+					if target ~= join then
+						a0 = f
+						a1 = join
+						a2 = ir_builder.IrBlock.succ0
+						invoke _edge
+						mem64[f + direct_expr.Function.block] = target
+						tmp = mem32[item + defs.AstNode.kind]
+						if tmp == defs.NK_MATCH then
+							cur = mem64[stack + frame.arm_id]
+							if cur ~= 0 then
+								goto .arm
+							end
+						end
+						a0 = f
+						a1 = mem32[item + defs.AstNode.c]
+						invoke _ir_stmt
+					end
+					.join:
+					a0 = f
+					a1 = join
+					a2 = ir_builder.IrBlock.succ0
+					invoke _edge
+					.resume:
+					mem64[f + direct_expr.Function.block] = join
+			end
+			goto .done
+			.emit:
+			a0 = f
+			invoke _inst
+			.done:
+		end
+		ret
+	end
+
 // Only slot analysis runs with Hydro pinned. Register numbers in this table
 // are physical target registers, not the renderer's GP selector indices.
 contract _analyze
@@ -283,8 +1380,8 @@ _need:
 								if tmp == defs.NK_IDENT then
 									a1 = mem32[r0 + defs.AstNode.d]
 									a0 = f
-									invoke direct_expr.home
-									if r0 <u direct_expr.STACK_HOME then
+									invoke direct_expr.stable_slot
+									if r0 ~= 0 then
 										goto .pair
 									end
 								end
@@ -434,6 +1531,221 @@ _need:
 		ret
 	end
 
+_abis: byte 0, 1, 2, 4, 5, 6, 3, 7, 8
+_verify_stage: byte "ir-verify: ", 0
+_alloc_error: byte "ir-regalloc: could not allocate function", 0
+
+contract _prepare
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_prepare:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, graph @ abi.s1, slot @ abi.s2, index @ abi.s3, sym @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(err: ir_builder.IrVerifyError, arg_index: u64, result: u64), align 16
+			f = a0
+			a0 = ir_builder.IrFunc.SIZE + ir_builder.IrRegPlan.SIZE
+			invoke sys.alloc
+			graph = r0
+			mem64[f + direct_expr.Function.ir] = graph
+			tmp = graph
+			tmp += ir_builder.IrFunc.SIZE
+			mem64[f + direct_expr.Function.plan] = tmp
+			tmp = mem64[state + sapphire.ST_SYM_LEN]
+			mem64[graph + ir_builder.IrFunc.sym_idx] = tmp
+			tmp = mem64[f + direct_expr.Function.machine]
+			tmp = mem64[tmp + ext.EC_MOD]
+			mem64[graph + ir_builder.IrFunc.mod_idx] = tmp
+			tmp = mem64[state + sapphire.ST_ARCH]
+			tmp += 1
+			mem32[graph + ir_builder.IrFunc.arch] = tmp
+			tmp = mem64[state + sapphire.ST_ABI]
+			addr.near @other, _abis
+			tmp = mem8[other + tmp]
+			mem32[graph + ir_builder.IrFunc.abi_id] = tmp
+			tmp = ir_builder.IRFF_LEAF
+			other = mem64[f + direct_expr.Function.pair]
+			if other ~= 0 then
+				tmp |= ir_builder.IRFF_HAS_PAIR
+			end
+			mem32[graph + ir_builder.IrFunc.flags] = tmp
+			a0 = f
+			a1 = ir_builder.IRBF_ENTRY
+			invoke _block
+			mem64[f + direct_expr.Function.block] = r0
+			index = 0
+			mem64[stack + frame.arg_index] = index
+			slot = mem64[f + direct_expr.Function.slots]
+			.next:
+			tmp = mem64[f + direct_expr.Function.count]
+			if index >=u tmp then
+				goto .body
+			end
+			a1 = mem32[slot + codegen.SlotInfo.sym_id]
+			if a1 == 0 then
+				a0 = f
+				a1 = mem64[f + direct_expr.Function.fn]
+				invoke _origin
+				a2 = r0
+				a0 = f
+				a1 = defs.TY_ID_U64
+				invoke _typed_value
+				tmp = ir_builder.IRVF_DEAD
+				mem32[r0 + ir_builder.IrVal.flags] = tmp
+				goto .advance
+			end
+			a0 = f
+			invoke direct_expr.symbol
+			sym = r0
+			a0 = f
+			a1 = mem32[sym + defs.Sym.node_id]
+			invoke direct_expr.node
+			a1 = r0
+			a0 = f
+			invoke _origin
+			a2 = r0
+			a0 = f
+			a1 = mem32[sym + defs.Sym.type_id]
+			invoke _typed_value
+			mem64[stack + frame.result] = r0
+			a0 = mem64[sym + defs.Sym.name_ptr]
+			a1 = mem64[sym + defs.Sym.name_len]
+			invoke sys.strndup
+			a2 = mem64[stack + frame.result]
+			mem64[a2 + ir_builder.IrVal.name_ptr] = r0
+			tmp = mem32[a2 + ir_builder.IrVal.flags]
+			tmp |= ir_builder.IRVF_MUTABLE
+			other = mem32[slot + codegen.SlotInfo.flags]
+			other &= codegen.SLOT_FLG_ADDR
+			if other ~= 0 then
+				tmp |= ir_builder.IRVF_ADDR_TAKEN
+			end
+			other = mem32[sym + defs.Sym.kind]
+			if other == defs.SYMK_PARAM then
+				tmp |= ir_builder.IRVF_PARAM
+				other = mem64[stack + frame.arg_index]
+				a1 = mem64[f + direct_expr.Function.arguments]
+				if other >=u a1 then
+					tmp |= ir_builder.IRVF_STACK_ARG
+				end
+				if other <u 6 then
+					a1 = other
+					a1 += RegRole.ARG0
+					mem8[a2 + ir_builder.IrVal.fixed_role] = a1:32
+				end
+				other += 1
+				a1 = mem32[sym + defs.Sym.type_id]
+				a0 = f
+				mem32[a2 + ir_builder.IrVal.flags] = tmp
+				mem64[stack + frame.arg_index] = other
+				invoke direct_expr.representation
+				tmp = mem32[r0 + defs.TypeDesc.kind]
+				tmp -= defs.TY_SPAN
+				if tmp <=u 1 then
+					other = mem64[stack + frame.arg_index]
+					other += 1
+					mem64[stack + frame.arg_index] = other
+				end
+				a0 = f
+				a1 = mem64[f + direct_expr.Function.fn]
+				a2 = IrOp.ARG
+				a3 = -1
+				a4 = index
+				a5 = -1
+				invoke _inst
+				goto .advance
+			end
+			mem32[a2 + ir_builder.IrVal.flags] = tmp
+			.advance:
+			index += 1
+			slot += codegen.SlotInfo.SIZE
+			goto .next
+			.body:
+			a0 = f
+			a1 = mem64[f + direct_expr.Function.fn]
+			a1 = mem32[a1 + defs.AstNode.c]
+			invoke _ir_stmt
+			tmp = mem64[f + direct_expr.Function.block]
+			if tmp >=s 0 then
+				a0 = f
+				a1 = mem64[f + direct_expr.Function.fn]
+				a2 = IrOp.RET
+				a3 = -1
+				a4 = -1
+				a5 = -1
+				invoke _inst
+			end
+			a0 = graph
+			addr_stack @a1, frame.err
+			invoke ir_verify.verify_func
+			if r0 == 0 then
+				sym = mem64[stack + frame.err + ir_builder.IrVerifyError.msg]
+				a0 = sym
+				invoke sys.strlen
+				index = r0
+				a0 = index
+				a0 += 12
+				invoke sys.alloc
+				a2 = r0
+				addr.near @a1, _verify_stage
+				tmp = 0
+				while tmp <u 11 do
+					other = mem8[a1 + tmp]
+					mem8[a2 + tmp] = other:32
+					tmp += 1
+				end
+				a1 = a2
+				a1 += 11
+				tmp = 0
+				while tmp <=u index do
+					other = mem8[sym + tmp]
+					mem8[a1 + tmp] = other:32
+					tmp += 1
+				end
+				a0 = mem64[stack + frame.err + ir_builder.IrVerifyError.file]
+				a1 = mem32[stack + frame.err + ir_builder.IrVerifyError.line]
+				goto .error
+			end
+			// The emitter owns the outgoing area, nested evaluation scratch and
+			// deferred return pair. Both allocators place slot homes above them.
+			a0 = f
+			a1 = mem64[f + direct_expr.Function.fn]
+			a1 = mem32[a1 + defs.AstNode.c]
+			a2 = 0
+			invoke _need
+			tmp = mem64[f + direct_expr.Function.outgoing]
+			mem64[f + direct_expr.Function.scratch] = tmp
+			mem64[f + direct_expr.Function.top] = tmp
+			tmp += r0
+			mem64[f + direct_expr.Function.limit] = tmp
+			other = mem64[f + direct_expr.Function.deferred]
+			if other ~= 0 then
+				tmp += 16
+			end
+			mem32[graph + ir_builder.IrFunc.frame_req_bytes] = tmp
+			other = 0
+			mem64[f + direct_expr.Function.deferred] = other
+			mem64[f + direct_expr.Function.loop_base] = other
+			a0 = graph
+			a1 = mem64[f + direct_expr.Function.plan]
+			invoke ir_regalloc.allocate_func
+			if r0 == 0 then
+				a0 = mem64[f + direct_expr.Function.machine]
+				a0 = mem64[a0 + ext.EC_FILE]
+				a1 = mem64[f + direct_expr.Function.line]
+				addr.near @a2, _alloc_error
+				.error:
+				invoke sys.diag_err
+				r0 = 0
+			end
+		end
+		ret
+	end
+
 contract _assign_slots
 	inputs abi.arg0, abi.arg1, state
 	outputs abi.ret0
@@ -445,9 +1757,8 @@ _assign_slots:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
 		let f @ abi.s0, roles @ abi.s1, slot @ abi.s2, index @ abi.s3, candidate @ abi.s4, tmp @ abi.t0, other @ abi.t1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(args: u64, regno: u64, fn: u64, offset: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(args: u64, regno: u64, offset: u64, allocated: u64), align 16
 			f = a0
-			mem64[stack + frame.fn] = a1
 			tmp = mem32[a1 + defs.AstNode.flags]
 			movi @other, defs.NFLG_HAS_DEFER
 			other &= tmp
@@ -466,7 +1777,9 @@ _assign_slots:
 			end
 			other = mem64[f + direct_expr.Function.parameters]
 			if other >u tmp then
-				mem64[f + direct_expr.Function.stack_params] = other
+				if tmp ~= 4 then
+					mem64[f + direct_expr.Function.stack_params] = other
+				end
 			end
 			mem64[stack + frame.args] = tmp
 			mem64[f + direct_expr.Function.arguments] = tmp
@@ -474,7 +1787,7 @@ _assign_slots:
 			if tmp ~= 0 then
 				tmp = mem64[r0 + sapphire.AP_SHADOW]
 			end
-			mem64[stack + frame.offset] = tmp
+			mem64[f + direct_expr.Function.outgoing] = tmp
 			roles = mem64[r0 + sapphire.AP_ROLES]
 			roles += r0
 			mem64[f + direct_expr.Function.roles] = roles
@@ -482,12 +1795,105 @@ _assign_slots:
 			mem64[f + direct_expr.Function.first] = tmp
 			tmp = mem8[roles + sapphire.AR_TEMPORARIES + 1]
 			mem64[f + direct_expr.Function.second] = tmp
+			tmp = -1
+			mem64[f + direct_expr.Function.spill_index] = tmp
+			a0 = f
+			invoke _prepare
+			if r0 == 0 then
+				goto .bad
+			end
+			tmp = mem64[f + direct_expr.Function.ir]
+			other = mem32[tmp + ir_builder.IrFunc.flags]
+			other &= ir_builder.IRFF_ALLOCATED
+			mem64[stack + frame.allocated] = other
+			tmp = mem32[tmp + ir_builder.IrFunc.frame_req_bytes]
+			if other ~= 0 then
+				other = mem64[f + direct_expr.Function.plan]
+				tmp = mem32[other + ir_builder.IrRegPlan.locals_bytes]
+				a1 = mem32[other + ir_builder.IrRegPlan.spill_bytes]
+				tmp += a1
+				a1 = mem32[other + ir_builder.IrRegPlan.spill_count]
+				mem64[f + direct_expr.Function.spills] = a1
+			end
+			mem64[stack + frame.offset] = tmp
 			slot = mem64[f + direct_expr.Function.slots]
 			index = 0
 			.next:
 			tmp = mem64[f + direct_expr.Function.count]
 			if index >=u tmp then
 				goto .layout
+			end
+			other = mem64[stack + frame.allocated]
+			if other ~= 0 then
+				tmp = mem32[slot + codegen.SlotInfo.sym_id]
+				if tmp == 0 then
+					goto .advance
+				end
+				tmp = mem64[f + direct_expr.Function.ir]
+				other = mem64[tmp + ir_builder.IrFunc.vals]
+				tmp = index
+				tmp <<= 6
+				other += tmp
+				a1 = mem32[other + ir_builder.IrVal.flags]
+				tmp = mem32[other + ir_builder.IrVal.spill_slot]
+				tmp = sext32(tmp)
+				if tmp >=s 0 then
+					a2 = mem16[other + ir_builder.IrVal.width]
+					a2 >>= 3
+					a3 = mem32[slot + codegen.SlotInfo.size]
+					if a3 >u a2 then
+						goto .spill
+					end
+					mem32[slot + codegen.SlotInfo.frame_off] = tmp
+					tmp += direct_expr.STACK_HOME
+					goto .assign
+				end
+				// The direct emitter stages scalar operations in two dedicated GP
+				// temporaries; aggregates and packed lanes require addressable homes.
+				tmp = mem32[slot + codegen.SlotInfo.flags]
+				tmp &= codegen.SLOT_FLG_NONSCALAR | codegen.SLOT_FLG_ADDR | codegen.SLOT_FLG_FLOAT
+				if tmp ~= 0 then
+					goto .spill
+				end
+				tmp = a1
+				tmp &= ir_builder.IRVF_PARAM
+				if tmp ~= 0 then
+					tmp = mem64[f + direct_expr.Function.stack_params]
+					if tmp ~= 0 then
+						goto .spill
+					end
+					tmp = a1
+					tmp &= ir_builder.IRVF_STACK_ARG
+					if tmp ~= 0 then
+						movi @tmp, direct_expr.INCOMING_WORD
+						goto .assign
+					end
+					tmp = mem64[f + direct_expr.Function.calls]
+					a2 = mem64[f + direct_expr.Function.assembly]
+					tmp |= a2
+					if tmp ~= 0 then
+						goto .spill
+					end
+				end
+				tmp = mem32[other + ir_builder.IrVal.home_reg]
+				a1 = mem64[f + direct_expr.Function.first]
+				a2 = mem64[f + direct_expr.Function.second]
+				if tmp == a1 then
+					goto .spill
+				elseif tmp == a2 then
+					goto .spill
+				elseif tmp >=u direct_expr.STACK_HOME then
+					goto .bad
+				end
+				a1 = mem64[state + sapphire.ST_ABI]
+				if a1 == sapphire.ABI_WIN64_X64 then
+					if tmp == 6 then
+						goto .spill
+					elseif tmp == 7 then
+						goto .spill
+					end
+				end
+				goto .assign
 			end
 			tmp = mem32[slot + codegen.SlotInfo.flags]
 			tmp &= codegen.SLOT_FLG_NONSCALAR | codegen.SLOT_FLG_ADDR
@@ -514,7 +1920,8 @@ _assign_slots:
 				end
 				tmp = mem64[stack + frame.args]
 				if index >=u tmp then
-					goto .bad
+					movi @tmp, direct_expr.INCOMING_WORD
+					goto .assign
 				end
 				tmp = mem8[roles + index]
 				goto .assign
@@ -528,6 +1935,10 @@ _assign_slots:
 				a0 = mem8[roles + sapphire.AR_RETURNS]
 			else
 				.spill:
+				tmp = mem64[f + direct_expr.Function.spill_index]
+				if tmp <s 0 then
+					mem64[f + direct_expr.Function.spill_index] = index
+				end
 				tmp = mem32[slot + codegen.SlotInfo.flags]
 				tmp &= codegen.SLOT_FLG_NONSCALAR | codegen.SLOT_FLG_ADDR
 				if tmp == 0 then
@@ -563,37 +1974,84 @@ _assign_slots:
 			slot += codegen.SlotInfo.SIZE
 			goto .next
 			.layout:
-			a0 = f
-			a1 = mem64[stack + frame.fn]
-			a1 = mem32[a1 + defs.AstNode.c]
-			a2 = 0
-			invoke _need
 			tmp = mem64[stack + frame.offset]
-			mem64[f + direct_expr.Function.scratch] = tmp
-			mem64[f + direct_expr.Function.top] = tmp
-			tmp += r0
-			mem64[f + direct_expr.Function.limit] = tmp
-			other = mem64[f + direct_expr.Function.deferred]
-			if other ~= 0 then
-				tmp += 16
-			end
 			mem64[f + direct_expr.Function.locals_size] = tmp
+			candidate = mem64[f + direct_expr.Function.plan]
+			other = mem32[candidate + ir_builder.IrRegPlan.locals_bytes]
+			a1 = tmp
+			a1 -= other
+			mem32[candidate + ir_builder.IrRegPlan.spill_bytes] = a1
+			a1 = mem64[f + direct_expr.Function.spills]
+			mem32[candidate + ir_builder.IrRegPlan.spill_count] = a1
+			// Recompute saved_gp_mask from the actual physical registers assigned to slots[0..count-1]
+			// so unused expression temps never force phantom callee saves.
 			other = 0
-			mem64[f + direct_expr.Function.deferred] = other
-			mem64[f + direct_expr.Function.loop_base] = other
-			other = mem64[f + direct_expr.Function.calls]
-			if other ~= 0 then
-				tmp += 8
-				other = mem64[state + sapphire.ST_ARCH]
-				if other ~= sapphire.ARCH_AARCH64 then
-					tmp &= -16
-					tmp += 8
-					goto .sized
+			index = 0
+			slot = mem64[f + direct_expr.Function.slots]
+			a3 = mem64[state + sapphire.ST_ABI]
+			a4 = mem64[f + direct_expr.Function.count]
+			while index <u a4 do
+				a2 = mem32[slot + codegen.SlotInfo.reg]
+				a2 = sext32(a2)
+				if a2 >=s 0 then
+					if a2 <u direct_expr.STACK_HOME then
+						if a3 >=u sapphire.ABI_AAPCS64 then
+							if a2 >=u 19 then
+								if a2 <=u 27 then
+									a1 = 1
+									a1 <<= a2
+									other |= a1
+								end
+							end
+						else
+							if a2 == 3 then
+								other |= 8
+							elseif a2 >=u 12 then
+								if a2 <=u 14 then
+									a1 = 1
+									a1 <<= a2
+									other |= a1
+								end
+							elseif a3 == sapphire.ABI_WIN64_X64 then
+								if a2 == 6 then
+									other |= 64
+								elseif a2 == 7 then
+									other |= 128
+								end
+							end
+						end
+					end
+				end
+				index += 1
+				slot += codegen.SlotInfo.SIZE
+			end
+			a1 = mem64[f + direct_expr.Function.calls]
+			if a1 ~= 0 then
+				a2 = mem64[state + sapphire.ST_ARCH]
+				if a2 == sapphire.ARCH_AARCH64 then
+					a2 = 1
+					a2 <<= 30
+					other |= a2
+					a1 = 0
 				end
 			end
-			tmp += 15
-			tmp &= -16
-			.sized:
+			mem64[candidate + ir_builder.IrRegPlan.saved_gp_mask] = other
+			while other ~= 0 do
+				a2 = other
+				a2 -= 1
+				other &= a2
+				tmp += 8
+			end
+			if a1 ~= 0 then
+				// x64 enters with a return address already on the stack.
+				tmp += 8
+				tmp &= -16
+				tmp += 8
+			else
+				tmp += 15
+				tmp &= -16
+			end
+			mem32[candidate + ir_builder.IrRegPlan.frame_bytes] = tmp
 			mem64[f + direct_expr.Function.frame_size] = tmp
 			r0 = 1
 			goto .done
@@ -2105,6 +3563,37 @@ _scoped_slice:
 		ret
 	end
 
+contract _active_assembly
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+_active_assembly:
+	do
+		let item @ abi.arg0, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		tmp = mem32[item + defs.AstNode.kind]
+		if tmp == defs.NK_ASM_TARGET then
+			tmp = mem32[item + defs.AstNode.op]
+			if tmp <=u defs.ASM_TGT_AARCH64 then
+				other = mem64[state + sapphire.ST_ARCH]
+				other += defs.ASM_TGT_X86_64
+			else
+				addr.near @other, _targets
+				item = mem64[state + sapphire.ST_ABI]
+				other = mem8[other + item]
+			end
+			if tmp ~= other then
+				r0 = 0
+				ret
+			end
+		end
+		r0 = 1
+		ret
+	end
+
 contract _assembly
 	inputs abi.arg0, abi.arg1, state
 	outputs abi.ret0
@@ -2119,27 +3608,10 @@ _assembly:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(base: u64, offset: u64, regno: u64, result: u64), align 16
 			f = a0
 			item = a1
-			tmp = mem32[item + defs.AstNode.kind]
-			if tmp == defs.NK_ASM_TARGET then
-				tmp = mem32[item + defs.AstNode.op]
-				if tmp == defs.ASM_TGT_X86_64 then
-					other = mem64[state + sapphire.ST_ARCH]
-					if other ~= sapphire.ARCH_X86 then
-						goto .skip
-					end
-				elseif tmp == defs.ASM_TGT_AARCH64 then
-					other = mem64[state + sapphire.ST_ARCH]
-					if other ~= sapphire.ARCH_AARCH64 then
-						goto .skip
-					end
-				else
-					addr.near @other, _targets
-					a0 = mem64[state + sapphire.ST_ABI]
-					other = mem8[other + a0]
-					if tmp ~= other then
-						goto .skip
-					end
-				end
+			a0 = item
+			invoke _active_assembly
+			if r0 == 0 then
+				goto .skip
 			end
 			tmp = mem32[item + defs.AstNode.kind]
 			if tmp == defs.NK_RAW_ASM then
@@ -2771,18 +4243,34 @@ _frame:
 				invoke _adjust
 			end
 			current = 0
-			tmp = mem64[f + direct_expr.Function.calls]
-			if tmp ~= 0 then
-				tmp = mem64[state + sapphire.ST_ARCH]
-				if tmp == sapphire.ARCH_AARCH64 then
+			index = 0
+			tmp = mem64[f + direct_expr.Function.plan]
+			tmp = mem64[tmp + ir_builder.IrRegPlan.saved_gp_mask]
+			while tmp ~= 0 do
+				other = tmp
+				other &= 1
+				tmp >>= 1
+				if other ~= 0 then
+					mem64[stack + frame.slot] = tmp
+					addr_stack @other, frame.record
+					other += frames.FR_SAVED
+					mem8[other + current] = index:32
 					a0 = f
 					a1 = mem64[f + direct_expr.Function.locals_size]
 					a1 += direct_expr.STACK_HOME
-					a2 = 30
+					other = current
+					other <<= 3
+					a1 += other
+					a2 = index
 					a3 = entering
 					invoke direct_expr.transfer
-					current = 1
+					if r0 == 0 then
+						goto .done
+					end
+					current += 1
+					tmp = mem64[stack + frame.slot]
 				end
+				index += 1
 			end
 			if entering == 0 then
 				a0 = f
@@ -2803,8 +4291,6 @@ _frame:
 			mem64[a0 + frames.FR_NSAVED] = current
 			current <<= 3
 			mem64[a0 + frames.FR_SAVE_AREA] = current
-			tmp = 30
-			mem8[a0 + frames.FR_SAVED] = tmp:32
 			tmp = 0
 			mem64[a0 + frames.FR_NSAVED_D] = tmp
 			tmp = mem64[f + direct_expr.Function.machine]
@@ -2883,7 +4369,30 @@ _frame:
 				.param_word:
 				tmp = mem64[f + direct_expr.Function.arguments]
 				other = mem64[f + direct_expr.Function.parameters]
-				if other >u tmp then
+				if tmp == 4 then
+					if index >=u tmp then
+						mem64[stack + frame.slot] = a1
+						a1 = index
+						a1 <<= 3
+						a1 += direct_expr.STACK_HOME + 8
+						tmp = mem64[f + direct_expr.Function.frame_size]
+						a1 += tmp
+						other = mem64[stack + frame.slot]
+						if a1 == other then
+							goto .next_word
+						end
+						a0 = f
+						a2 = mem64[f + direct_expr.Function.first]
+						a3 = 0
+						invoke direct_expr.transfer
+						if r0 == 0 then
+							goto .done
+						end
+						a1 = mem64[stack + frame.slot]
+						a2 = mem64[f + direct_expr.Function.first]
+						goto .copy_param
+					end
+				elseif other >u tmp then
 					tmp -= 1
 					if index >=u tmp then
 						mem64[stack + frame.slot] = a1
@@ -2922,6 +4431,7 @@ _frame:
 				if r0 == 0 then
 					goto .done
 				end
+				.next_word:
 				index += 1
 				tmp = mem64[stack + frame.span_param]
 				if tmp ~= 0 then
@@ -3074,6 +4584,11 @@ lower_func:
 			a1 = fn
 			invoke _assign_slots
 			if r0 == 0 then
+				tmp = mem64[state + sapphire.ST_ERR_COUNT]
+				other = mem64[stack + frame.errors]
+				if tmp ~= other then
+					goto .bad
+				end
 				goto .unsupported
 			end
 			a0 = f
@@ -3130,12 +4645,30 @@ lower_func:
 			a1 = fn
 			a2 = 0
 			invoke _frame
+			if r0 == 0 then
+				goto .unsupported
+			end
 			a0 = machine
 			a1 = line
 			invoke ext_native.emit_ret
 			a0 = f
 			a1 = fn
 			invoke _signature
+			// Contract analysis and cost queries need the final instructions even
+			// on a budget miss. Plain builds still enforce budgets here.
+			tmp = mem64[state + sapphire.ST_COLLECT_ADV]
+			if tmp ~= 0 then
+				other = mem64[state + sapphire.ST_ADV_FLAGS]
+				movi @tmp, ~sapphire.ADVF_JSON
+				other &= tmp
+				if other == 0 then
+					goto .finish
+				end
+				other &= sapphire.ADVF_CONTRACTS
+				if other ~= 0 then
+					goto .finish
+				end
+			end
 			a0 = f
 			a1 = mem32[fn + defs.AstNode.c]
 			invoke direct_expr.node
@@ -3172,11 +4705,15 @@ lower_func:
 				.next_contract:
 				a1 = mem32[r0 + defs.AstNode.next]
 			end
+			.finish:
 			tmp = mem64[state + sapphire.ST_ERR_COUNT]
 			other = mem64[stack + frame.errors]
 			if tmp ~= other then
 				goto .bad
 			end
+			a0 = f
+			a1 = mem64[stack + frame.label_args + core.DULA_NAME]
+			invoke direct_lower.record_plan
 			r0 = 1
 			goto .done
 			.unsupported:

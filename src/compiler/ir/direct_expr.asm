@@ -34,10 +34,16 @@ struct Function, layout=c
 	fn: u64
 	proof_slots: u64
 	pin_mask: u64
+	ir: u64
+	plan: u64
+	block: u64
+	outgoing: u64
+	spill_index: u64
 end
 
 // Slot homes below 32 are physical GP numbers; larger homes encode SP offsets.
 STACK_HOME = 32
+INCOMING_WORD = 0xfffffffe
 
 // Read the pointer-stable Hydro pages without changing the Sapphire pin.
 contract node
@@ -196,10 +202,19 @@ home:
 			if tmp >=u other then
 				goto .bad
 			end
+			id = tmp
 			tmp <<= 5
 			other = mem64[f + Function.slots]
 			tmp += other
 			r0 = mem32[tmp + codegen.SlotInfo.reg]
+			movi @other, INCOMING_WORD
+			if r0 == other then
+				// Win64: entry SP + return PC + index * 8 (includes four shadow words).
+				id <<= 3
+				r0 = mem64[f + Function.frame_size]
+				r0 += id
+				r0 += STACK_HOME + 8
+			end
 			goto .done
 			.bad:
 			r0 = -1
@@ -250,16 +265,40 @@ transfer:
 				if a1 >=u tmp then
 					tmp = mem64[a0 + Function.limit]
 					if a1 <u tmp then
-						tmp = mem64[a0 + Function.spills]
-						tmp += 1
-						mem64[a0 + Function.spills] = tmp
+						tmp = mem64[a0 + Function.ir]
+						tmp = mem32[tmp + ir_builder.IrFunc.flags]
+						tmp &= ir_builder.IRFF_ALLOCATED
+						if tmp == 0 then
+							tmp = mem64[a0 + Function.spills]
+							tmp += 1
+							mem64[a0 + Function.spills] = tmp
+						end
 					end
 				end
 			end
 			tmp = mem64[a0 + Function.frame_size]
 			mem64[stack + frame.access + ext.EMA_WIDTH] = other
 			if a1 >=u tmp then
-				goto .bad
+				// Win64 caller-owned arguments start beyond the return PC and shadow space.
+				other = mem64[state + sapphire.ST_ABI]
+				if other ~= sapphire.ABI_WIN64_X64 then
+					goto .bad
+				end
+				tmp += 40
+				if a1 <u tmp then
+					goto .bad
+				end
+				other = mem64[a0 + Function.parameters]
+				if other <=u 4 then
+					goto .bad
+				end
+				other -= 4
+				other <<= 3
+				tmp += other
+				if a1 >=u tmp then
+					goto .bad
+				end
+				other = 8
 			end
 			tmp -= a1
 			if tmp <u other then
@@ -1160,6 +1199,46 @@ arithmetic:
 		ret
 	end
 
+// An unaliased local cannot be changed by evaluating a comparison's RHS.
+// Reload it afterwards if it lives on the stack, keeping both temporaries free.
+contract stable_slot
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+stable_slot:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0, f @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			f = a0
+			invoke symbol
+			tmp = mem32[r0 + defs.Sym.kind]
+			tmp -= defs.SYMK_PARAM
+			if tmp >u 1 then
+				goto .bad
+			end
+			tmp = mem32[r0 + defs.Sym.slot]
+			a1 = mem64[f + Function.count]
+			if tmp >=u a1 then
+				goto .bad
+			end
+			tmp <<= 5
+			a1 = mem64[f + Function.slots]
+			tmp += a1
+			tmp = mem32[tmp + codegen.SlotInfo.flags]
+			tmp &= codegen.SLOT_FLG_ADDR | codegen.SLOT_FLG_NONSCALAR
+			if tmp ~= 0 then
+				.bad:
+				r0 = 0
+			else
+				r0 = 1
+			end
+		end
+		ret
+	end
+
 // condition(Function*, expression id, destination label, branch if true).
 contract condition
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
@@ -1257,6 +1336,31 @@ condition:
 					a3 = mem64[f + Function.first]
 					goto .right
 				end
+				mem64[stack + frame.id] = r0
+				a0 = f
+				a1 = mem32[item + defs.AstNode.a]
+				invoke node
+				a1 = mem32[r0 + defs.AstNode.d]
+				a0 = f
+				invoke stable_slot
+				if r0 ~= 0 then
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					a2 = mem64[f + Function.second]
+					mem64[stack + frame.test + ext.EG_RHS_VAL] = a2
+					a3 = mem64[f + Function.first]
+					invoke value
+					if r0 == 0 then
+						goto .done
+					end
+					a0 = f
+					a1 = mem64[stack + frame.id]
+					a2 = mem64[f + Function.first]
+					mem64[stack + frame.test + ext.EG_REG] = a2
+					a3 = 0
+					invoke transfer
+					goto .compare
+				end
 			end
 			a0 = f
 			a1 = mem32[item + defs.AstNode.a]
@@ -1274,6 +1378,7 @@ condition:
 			a2 = mem64[f + Function.second]
 			mem64[stack + frame.test + ext.EG_RHS_VAL] = a2
 			invoke value
+			.compare:
 			if r0 == 0 then
 				goto .done
 			end
@@ -2496,6 +2601,31 @@ _call:
 			tmp = mem64[f + Function.top]
 			if a1 <u tmp then
 				tmp = mem64[f + Function.arguments]
+				if tmp == 4 then
+					if cur >=u tmp then
+						a0 = f
+						a1 += STACK_HOME
+						a2 = mem64[f + Function.second]
+						a3 = 0
+						invoke transfer
+						if r0 == 0 then
+							goto .bad
+						end
+						a0 = f
+						a1 = cur
+						a1 <<= 3
+						a1 += STACK_HOME
+						a2 = mem64[f + Function.second]
+						a3 = 1
+						invoke transfer
+						if r0 == 0 then
+							goto .bad
+						end
+						cur += 1
+						goto .words
+					end
+					goto .register
+				end
 				tmp -= 1
 				if cur == tmp then
 					other = mem64[f + Function.top]
@@ -2512,6 +2642,7 @@ _call:
 						goto .dispatch
 					end
 				end
+				.register:
 				a0 = f
 				a1 += STACK_HOME
 				tmp = mem64[f + Function.roles]
@@ -2522,7 +2653,8 @@ _call:
 				goto .words
 			end
 			.dispatch:
-			tmp = 1
+			tmp = mem64[f + Function.emitted_call]
+			tmp += 1
 			mem64[f + Function.emitted_call] = tmp
 			a0 = f
 			a1 = mem64[stack + frame.target]
