@@ -146,7 +146,7 @@ if_arch x86_64
         mov rsi, r10                    // buf
         mov rdx, r11                    // count
         mov rcx, r9                     // offset
-        call lfs.pread64
+        call lfs.pread
         pop r11
         pop r10
         pop r9
@@ -189,7 +189,7 @@ if_arch x86_64
         mov rsi, r10                    // buf
         mov rdx, r11                    // count
         mov rcx, r9                     // offset
-        call lfs.pwrite64
+        call lfs.pwrite
         pop r11
         pop r10
         pop r9

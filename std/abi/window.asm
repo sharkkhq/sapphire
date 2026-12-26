@@ -8,23 +8,23 @@
 module_version 1, 0, 0
 
 // ---- Return Status Codes (i64) ----
-WIN_OK           = 0            // advise:ignore prefix-stutter
-WIN_EINVAL       = -1           // advise:ignore prefix-stutter
-WIN_EUNSUPPORTED = -2           // advise:ignore prefix-stutter
-WIN_ECLOSED      = -3           // advise:ignore prefix-stutter
-WIN_EAGAIN       = -4           // advise:ignore prefix-stutter
-WIN_EIO          = -5           // advise:ignore prefix-stutter
-WIN_ENOMEM       = -6           // advise:ignore prefix-stutter
+WIN_OK           = 0
+WIN_EINVAL       = -1
+WIN_EUNSUPPORTED = -2
+WIN_ECLOSED      = -3
+WIN_EAGAIN       = -4
+WIN_EIO          = -5
+WIN_ENOMEM       = -6
 
 // ---- Backend Identifiers (Window.backend_id) ----
-WIN_BACKEND_NONE       = 0      // advise:ignore prefix-stutter enum-opportunity
-WIN_BACKEND_WAYLAND    = 1      // advise:ignore prefix-stutter
-WIN_BACKEND_X11        = 2      // advise:ignore prefix-stutter
-WIN_BACKEND_WIN32      = 3      // advise:ignore prefix-stutter
-WIN_BACKEND_MACOS      = 4      // advise:ignore prefix-stutter
+WIN_BACKEND_NONE       = 0
+WIN_BACKEND_WAYLAND    = 1
+WIN_BACKEND_X11        = 2
+WIN_BACKEND_WIN32      = 3
+WIN_BACKEND_MACOS      = 4
 
 // ---- InputEvent.kind (canonical, matches Rotom src/abi.asm) ----
-EV_NONE           = 0           // advise:ignore enum-opportunity
+EV_NONE           = 0
 EV_KEY            = 1           // a=evdev_key, b=mods, c=unicode_scalar_or_0, d=0; flags=EVF_*
 EV_POINTER_MOTION = 2           // a=x_px, b=y_px, c=0(or signed dx if EVF_RELATIVE), d=mods(or signed dy if EVF_RELATIVE)
 EV_POINTER_BUTTON = 3           // a=x_px, b=y_px, c=button(1=L,2=M,3=R,4=Back,5=Forward), d=mods; flags=EVF_PRESS|RELEASE
@@ -47,14 +47,14 @@ EVF_REPEAT        = 1 << 2
 EVF_RELATIVE      = 1 << 3      // EV_POINTER_MOTION carries signed relative dx, dy in c, d
 
 // ---- Pointer Buttons (EV_POINTER_BUTTON.c) ----
-BTN_LEFT          = 1           // advise:ignore enum-opportunity
+BTN_LEFT          = 1
 BTN_MIDDLE        = 2
 BTN_RIGHT         = 3
 BTN_BACK          = 4           // X1 / side back button
 BTN_FORWARD       = 5           // X2 / side forward button
 
 // ---- HiDPI Backing Scale Fixed-Point Unit (Q24.8: 256 = 1.0x, 384 = 1.5x, 512 = 2.0x) ----
-WIN_SCALE_1X      = 256         // advise:ignore prefix-stutter
+WIN_SCALE_1X      = 256
 
 // ---- Keyboard Modifiers (MOD_*) ----
 MOD_SHIFT         = 1 << 0
@@ -64,30 +64,30 @@ MOD_ALT           = 1 << 3
 MOD_SUPER         = 1 << 4
 
 // ---- Window State Bitmask (win_state() & EV_STATE) ----
-WIN_STATE_MAXIMIZED       = 1 << 0  // advise:ignore prefix-stutter
-WIN_STATE_FULLSCREEN      = 1 << 1  // advise:ignore prefix-stutter
-WIN_STATE_TILED           = 1 << 2  // advise:ignore prefix-stutter
-WIN_STATE_FOCUSED         = 1 << 3  // advise:ignore prefix-stutter
-WIN_STATE_CSD             = 1 << 4  // advise:ignore prefix-stutter
-WIN_STATE_MINIMIZED       = 1 << 5  // advise:ignore prefix-stutter
-WIN_STATE_CLOSE_REQUESTED = 1 << 6  // advise:ignore prefix-stutter
+WIN_STATE_MAXIMIZED       = 1 << 0
+WIN_STATE_FULLSCREEN      = 1 << 1
+WIN_STATE_TILED           = 1 << 2
+WIN_STATE_FOCUSED         = 1 << 3
+WIN_STATE_CSD             = 1 << 4
+WIN_STATE_MINIMIZED       = 1 << 5
+WIN_STATE_CLOSE_REQUESTED = 1 << 6
 
 // ---- Window Operations (win_op(win, op, arg)) ----
-WIN_OP_START_MOVE        = 1    // advise:ignore prefix-stutter enum-opportunity
-WIN_OP_START_RESIZE      = 2    // advise:ignore prefix-stutter
-WIN_OP_MINIMIZE          = 3    // advise:ignore prefix-stutter
-WIN_OP_TOGGLE_MAX        = 4    // advise:ignore prefix-stutter
-WIN_OP_SET_CURSOR        = 5    // advise:ignore prefix-stutter
-WIN_OP_TOGGLE_FULLSCREEN = 6    // advise:ignore prefix-stutter
-WIN_OP_SET_CURSOR_MODE   = 7    // advise:ignore prefix-stutter
-WIN_OP_WARP_POINTER      = 8    // advise:ignore prefix-stutter
-WIN_OP_SET_CURSOR_IMAGE  = 9    // advise:ignore prefix-stutter (arg = *const WinCursorImage or 0 to revert)
-WIN_OP_SET_SIZE          = 10   // advise:ignore prefix-stutter (arg = (h << 32) | w; client size in px)
-WIN_OP_SET_CAPTURE       = 11   // advise:ignore prefix-stutter (arg = 1 capture, 0 release)
-WIN_OP_SET_IME_RECT      = 12   // advise:ignore prefix-stutter (arg = *const DamageRect caret anchor)
+WIN_OP_START_MOVE        = 1
+WIN_OP_START_RESIZE      = 2
+WIN_OP_MINIMIZE          = 3
+WIN_OP_TOGGLE_MAX        = 4
+WIN_OP_SET_CURSOR        = 5
+WIN_OP_TOGGLE_FULLSCREEN = 6
+WIN_OP_SET_CURSOR_MODE   = 7
+WIN_OP_WARP_POINTER      = 8
+WIN_OP_SET_CURSOR_IMAGE  = 9    // (arg = *const WinCursorImage or 0 to revert)
+WIN_OP_SET_SIZE          = 10   // (arg = (h << 32) | w; client size in px)
+WIN_OP_SET_CAPTURE       = 11   // (arg = 1 capture, 0 release)
+WIN_OP_SET_IME_RECT      = 12   // (arg = *const DamageRect caret anchor)
 
 // ---- Pointer Cursor Modes (WIN_OP_SET_CURSOR_MODE arg) ----
-CURSOR_MODE_NORMAL = 0          // advise:ignore enum-opportunity
+CURSOR_MODE_NORMAL = 0
 CURSOR_MODE_HIDDEN = 1          // hidden while over client area
 CURSOR_MODE_LOCKED = 2          // hidden & confined/locked; delivers EVF_RELATIVE motion deltas
 CURSOR_MODE_COUNT  = 3
@@ -105,12 +105,12 @@ EDGE_BOTTOM_RIGHT = 10
 
 // ---- CSD Hit-Test Regions (returned by win_csd_hit_test) ----
 // Values 1..10 directly equal EDGE_* so callers can pass resize hits straight to WIN_OP_START_RESIZE!
-WIN_HIT_NONE      = 0           // advise:ignore prefix-stutter
-WIN_HIT_CLIENT    = 16          // advise:ignore prefix-stutter
-WIN_HIT_CAPTION   = 17          // advise:ignore prefix-stutter
+WIN_HIT_NONE      = 0
+WIN_HIT_CLIENT    = 16
+WIN_HIT_CAPTION   = 17
 
 // ---- Portable Cursor Shapes (WIN_OP_SET_CURSOR arg; all 24 standard CSS cursor keywords) ----
-CURSOR_SHAPE_DEFAULT       = 0        // advise:ignore enum-opportunity
+CURSOR_SHAPE_DEFAULT       = 0
 CURSOR_SHAPE_TEXT          = 1
 CURSOR_SHAPE_POINTER       = 2
 CURSOR_SHAPE_EW            = 3
@@ -139,9 +139,9 @@ CURSOR_SHAPE_COL_RESIZE    = CURSOR_SHAPE_EW
 CURSOR_SHAPE_ROW_RESIZE    = CURSOR_SHAPE_NS
 
 // ---- System Appearance / Theme Preference (system_appearance + EV_APPEARANCE) ----
-WIN_SCHEME_UNKNOWN = 0          // advise:ignore prefix-stutter enum-opportunity
-WIN_SCHEME_DARK    = 1          // advise:ignore prefix-stutter
-WIN_SCHEME_LIGHT   = 2          // advise:ignore prefix-stutter
+WIN_SCHEME_UNKNOWN = 0
+WIN_SCHEME_DARK    = 1
+WIN_SCHEME_LIGHT   = 2
 
 struct WinAppearance, layout=c
 	scheme:         u32         // +0  WIN_SCHEME_*
@@ -168,22 +168,22 @@ end
 assert WinCursorImage.SIZE == 32
 
 // ---- Requested Backdrop Blur Mode (WinConfig.backdrop) ----
-WIN_BLUR_NONE     = 0           // advise:ignore prefix-stutter enum-opportunity
-WIN_BLUR_ACRYLIC  = 1           // advise:ignore prefix-stutter
-WIN_BLUR_MICA     = 2           // advise:ignore prefix-stutter
-WIN_BLUR_TABBED   = 3           // advise:ignore prefix-stutter
+WIN_BLUR_NONE     = 0
+WIN_BLUR_ACRYLIC  = 1
+WIN_BLUR_MICA     = 2
+WIN_BLUR_TABBED   = 3
 
 // ---- Window Creation Config Flags (WinConfig.flags) ----
-WIN_CFG_SSD          = 1 << 0   // advise:ignore prefix-stutter
-WIN_CFG_HIDDEN       = 1 << 1   // advise:ignore prefix-stutter
-WIN_CFG_DARK_MODE    = 1 << 2   // advise:ignore prefix-stutter
-WIN_CFG_ALLOW_LEGACY = 1 << 3   // advise:ignore prefix-stutter
-WIN_CFG_NO_ESC_QUIT  = 1 << 4   // advise:ignore prefix-stutter
-WIN_CFG_POPUP        = 1 << 5   // advise:ignore prefix-stutter (borderless floating popup window)
+WIN_CFG_SSD          = 1 << 0
+WIN_CFG_HIDDEN       = 1 << 1
+WIN_CFG_DARK_MODE    = 1 << 2
+WIN_CFG_ALLOW_LEGACY = 1 << 3
+WIN_CFG_NO_ESC_QUIT  = 1 << 4
+WIN_CFG_POPUP        = 1 << 5   // (borderless floating popup window)
 
 // ---- Present Flags (win_present flags arg) ----
-WIN_PRESENT_DEFAULT  = 0        // advise:ignore prefix-stutter
-WIN_PRESENT_OPAQUE   = 1 << 0   // advise:ignore prefix-stutter
+WIN_PRESENT_DEFAULT  = 0
+WIN_PRESENT_OPAQUE   = 1 << 0
 
 // ---- Canonical 32-Byte Ordered Input Event ----
 struct InputEvent, layout=c
@@ -205,8 +205,8 @@ assert InputEvent.d == 20
 assert InputEvent.time_ms == 24
 
 // ---- Fixed-Capacity Power-of-2 Ordered Event FIFO (2064 bytes, 64 usable slots) ----
-WIN_EVQ_CAP  = 64               // advise:ignore prefix-stutter
-WIN_EVQ_MASK = 63               // advise:ignore prefix-stutter
+WIN_EVQ_CAP  = 64
+WIN_EVQ_MASK = 63
 
 struct WinEventQueue, layout=c
 	head:       u32             // +0  wrapping u32 write counter (producer)

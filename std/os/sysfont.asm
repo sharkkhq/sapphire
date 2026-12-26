@@ -3733,7 +3733,7 @@ else
 						ok = 0
 						if a0 ~= 0 then
 							addr_stack @a1, frame.st
-							invoke lfs.stat64
+							invoke lfs.stat
 							if res == 0 then
 								a0 = mem16[stack + frame.st + dar.STAT64_OFF_MODE]
 								movi @a1, dar.S_IFMT
@@ -6526,7 +6526,7 @@ else
 				end
 		elseif_abi linux
 			// _sysfont_read_file_meta(arg0=path, arg1=out_meta) -> ret0=1 on valid SFNT/TTC, 0 on failure
-			// Uses pread64 on header + exact post/OS2/name table ranges so arbitrarily large CJK fonts work with tiny stack.
+			// Uses pread on header + exact post/OS2/name table ranges so arbitrarily large CJK fonts work with tiny stack.
 			_sysfont_read_file_meta:
 				do
 					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -6582,7 +6582,7 @@ else
 												a0 = fd
 												addr_stack @a1, frame.hdr
 												a3 = 0
-												invoke lfs.pread64
+												invoke lfs.pread
 												if res >=s 12 then
 													nread = res
 													addr_stack @a0, frame.hdr
@@ -6626,7 +6626,7 @@ else
 																		addr_stack @a1, frame.hdr
 																		a3 = a2
 																		movi @a2, 2048
-																		invoke lfs.pread64
+																		invoke lfs.pread
 																		if res >=s 12 then
 																			nread = res
 																			sfnt_rel = 0
@@ -6739,7 +6739,7 @@ else
 																addr_stack @a1, frame.hdr
 																a2 = 16
 																a3 = mem64[stack + frame.post_off]
-																invoke lfs.pread64
+																invoke lfs.pread
 																if res >=s 16 then
 																	a1 = res
 																	addr_stack @a0, frame.hdr
@@ -6755,7 +6755,7 @@ else
 																addr_stack @a1, frame.hdr
 																a2 = 64
 																a3 = mem64[stack + frame.os2_off]
-																invoke lfs.pread64
+																invoke lfs.pread
 																if res >=s 64 then
 																	a1 = res
 																	addr_stack @a0, frame.hdr
@@ -6774,7 +6774,7 @@ else
 																a0 = fd
 																addr_stack @a1, frame.hdr
 																a3 = mem64[stack + frame.name_off]
-																invoke lfs.pread64
+																invoke lfs.pread
 																if res >=s 6 then
 																	a1 = res
 																	addr_stack @a0, frame.hdr
@@ -6909,7 +6909,7 @@ else
 											end
 											mem64[stack + frame.cur_base] = a1
 
-											// Read SFNT metadata via pread64
+											// Read SFNT metadata via pread
 											a0 = cur_path
 											addr_stack @a1, frame.meta
 											invoke _sysfont_read_file_meta

@@ -62,6 +62,14 @@ contract cstr_ends_with
 	stack_net 0
 end
 
+contract is_abi_path
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
 contract span_eq
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -514,6 +522,67 @@ cstr_ends_with:
 					invoke sys.streq
 				end
 			end
+		end
+		ret
+	end
+
+align 4
+// is_abi_path(arg0=file) -> ret0=1/0
+// Returns 1 for OS/hardware ABI definition files (abi/*, */abi/*, *_regs.asm, *_regs_gen.asm).
+is_abi_path:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let s @ abi.s0, p @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			s = a0
+			if s == 0 then
+				r0 = 0
+				goto .iap_ret
+			end
+			p = s
+			t0 = mem8[p]
+			while t0 ~= 0 do
+				a0 = 0
+				if t0 == '/' then
+					a0 = p
+					a0 += 1
+				elseif t0 == '\\' then
+					a0 = p
+					a0 += 1
+				elseif p == s then
+					a0 = p
+				end
+				if a0 ~= 0 then
+					t0 = mem8[a0]
+					if t0 == 'a' then
+						t0 = mem8[a0 + 1]
+						if t0 == 'b' then
+							t0 = mem8[a0 + 2]
+							if t0 == 'i' then
+								t0 = mem8[a0 + 3]
+								if t0 == '/' then
+									r0 = 1
+									goto .iap_ret
+								elseif t0 == '\\' then
+									r0 = 1
+									goto .iap_ret
+								end
+							end
+						end
+					end
+				end
+				p += 1
+				t0 = mem8[p]
+			end
+			a0 = s
+			addr.near @a1, s_suf_regs
+			invoke cstr_ends_with
+			if r0 == 0 then
+				a0 = s
+				addr.near @a1, s_suf_regs_gen
+				invoke cstr_ends_with
+			end
+			.iap_ret:
 		end
 		ret
 	end
@@ -3573,24 +3642,10 @@ check_symbol_rules:
 				goto .csr_ret
 			end
 
-			// Skip prefix-stutter on *_regs.asm and *_regs_gen.asm
-			t0 = 0
-			mem64[stack + frame.skip_stutter] = t0
+			// Skip prefix-stutter on ABI definition files (abi/*, */abi/*, *_regs.asm, *_regs_gen.asm)
 			a0 = file
-			addr.near @a1, s_suf_regs
-			invoke cstr_ends_with
-			if r0 ~= 0 then
-				t0 = 1
-				mem64[stack + frame.skip_stutter] = t0
-			else
-				a0 = file
-				addr.near @a1, s_suf_regs_gen
-				invoke cstr_ends_with
-				if r0 ~= 0 then
-					t0 = 1
-					mem64[stack + frame.skip_stutter] = t0
-				end
-			end
+			invoke is_abi_path
+			mem64[stack + frame.skip_stutter] = r0
 
 			// Build candidate stutter prefixes from mod_name (up to 6)
 			t0 = 0
@@ -4525,6 +4580,13 @@ check_enum_opportunity:
 			lines = a2
 			nlines = a3
 
+			// Skip enum-opportunity on ABI definition files (abi/*, */abi/*, *_regs.asm, *_regs_gen.asm)
+			a0 = file
+			invoke is_abi_path
+			if r0 ~= 0 then
+				goto .ceo_ret
+			end
+
 			t0 = 0
 			mem64[stack + frame.run_cnt] = t0
 			i = 0
@@ -4684,6 +4746,7 @@ check_enum_opportunity:
 				end
 				i += 1
 			end
+			.ceo_ret:
 		end
 		ret
 	end

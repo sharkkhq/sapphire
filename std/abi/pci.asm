@@ -8,7 +8,7 @@ CFG_VENDOR_ID       = 0x00
 CFG_DEVICE_ID       = 0x02
 CFG_COMMAND         = 0x04
 CFG_STATUS          = 0x06
-CFG_REVISION_ID     = 0x08 // advise:ignore enum-opportunity
+CFG_REVISION_ID     = 0x08
 CFG_PROG_IF         = 0x09
 CFG_SUBCLASS        = 0x0a
 CFG_CLASS           = 0x0b
@@ -29,13 +29,13 @@ CFG_SUBSYS_VENDOR_ID = 0x2c
 CFG_SUBSYS_ID        = 0x2e
 CFG_EXP_ROM_BASE     = 0x30
 CFG_CAP_PTR          = 0x34
-CFG_INT_LINE         = 0x3c // advise:ignore enum-opportunity
+CFG_INT_LINE         = 0x3c
 CFG_INT_PIN          = 0x3d
 CFG_MIN_GNT          = 0x3e
 CFG_MAX_LAT          = 0x3f
 
 // ---- Type 1 (PCI-to-PCI Bridge) Configuration Offsets ----
-CFG_PRIMARY_BUS      = 0x18 // advise:ignore enum-opportunity
+CFG_PRIMARY_BUS      = 0x18
 CFG_SECONDARY_BUS    = 0x19
 CFG_SUBORDINATE_BUS  = 0x1a
 CFG_SEC_LATENCY      = 0x1b
@@ -56,7 +56,7 @@ VENDOR_INVALID = 0xffff
 
 // ---- Header Type Field ----
 HEADER_TYPE_MASK     = 0x7f
-HEADER_TYPE_ENDPOINT = 0x00 // advise:ignore enum-opportunity
+HEADER_TYPE_ENDPOINT = 0x00
 HEADER_TYPE_BRIDGE   = 0x01
 HEADER_TYPE_CARDBUS  = 0x02
 HEADER_MULTIFUNC     = 0x80
@@ -95,7 +95,7 @@ BAR_MEM_ADDR_MASK = 0xfffffff0
 BAR_IO_ADDR_MASK  = 0xfffffffc
 
 // ---- PCI Base Class Codes ----
-CLASS_UNCLASSIFIED = 0x00 // advise:ignore enum-opportunity
+CLASS_UNCLASSIFIED = 0x00
 CLASS_MASS_STORAGE = 0x01
 CLASS_NETWORK      = 0x02
 CLASS_DISPLAY      = 0x03
@@ -126,7 +126,7 @@ PROG_IF_NVME = 0x02
 PROG_IF_XHCI = 0x30
 
 // ---- Standard Capability IDs (0x40..0xFF) ----
-CAP_PM         = 0x01 // advise:ignore enum-opportunity
+CAP_PM         = 0x01
 CAP_AGP        = 0x02
 CAP_VPD        = 0x03
 CAP_SLOTID     = 0x04
@@ -138,7 +138,7 @@ CAP_VENDOR     = 0x09
 CAP_DEBUG      = 0x0a
 CAP_SHPC       = 0x0c
 CAP_SSVID      = 0x0d
-CAP_PCIE       = 0x10 // advise:ignore enum-opportunity
+CAP_PCIE       = 0x10
 CAP_MSIX       = 0x11
 CAP_SATA       = 0x12
 CAP_AF         = 0x13
@@ -147,19 +147,19 @@ CAP_EA         = 0x14
 // ---- PCIe Extended Capability IDs (0x100..0xFFF) ----
 EXT_CAP_START    = 0x100
 EXT_CAP_LIMIT    = 0x1000
-EXT_CAP_AER      = 0x0001 // advise:ignore enum-opportunity
+EXT_CAP_AER      = 0x0001
 EXT_CAP_VC       = 0x0002
 EXT_CAP_DSN      = 0x0003
 EXT_CAP_PWR      = 0x0004
 EXT_CAP_RCLD     = 0x0005
-EXT_CAP_ACS      = 0x000d // advise:ignore enum-opportunity
+EXT_CAP_ACS      = 0x000d
 EXT_CAP_ARI      = 0x000e
 EXT_CAP_ATS      = 0x000f
 EXT_CAP_SRIOV    = 0x0010
 EXT_CAP_MRIOV    = 0x0011
 EXT_CAP_MCAST    = 0x0012
 EXT_CAP_PRI      = 0x0013
-EXT_CAP_REBAR    = 0x0015 // advise:ignore enum-opportunity
+EXT_CAP_REBAR    = 0x0015
 EXT_CAP_DPA      = 0x0016
 EXT_CAP_TPH      = 0x0017
 EXT_CAP_LTR      = 0x0018

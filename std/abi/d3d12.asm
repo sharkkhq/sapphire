@@ -10,82 +10,82 @@ D3D_FEATURE_LEVEL_12_0 = 0xC000
 D3D_FEATURE_LEVEL_12_1 = 0xC100
 
 // ---- Command List Types ----
-D3D12_COMMAND_LIST_TYPE_DIRECT  = 0 // advise:ignore prefix-stutter
-D3D12_COMMAND_LIST_TYPE_COMPUTE = 2 // advise:ignore prefix-stutter
-D3D12_COMMAND_LIST_TYPE_COPY    = 3 // advise:ignore prefix-stutter
+D3D12_COMMAND_LIST_TYPE_DIRECT  = 0
+D3D12_COMMAND_LIST_TYPE_COMPUTE = 2
+D3D12_COMMAND_LIST_TYPE_COPY    = 3
 
 // ---- Descriptor Heap Types & Flags ----
-D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV = 0 // advise:ignore prefix-stutter, enum-opportunity
-D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER     = 1 // advise:ignore prefix-stutter
-D3D12_DESCRIPTOR_HEAP_TYPE_RTV         = 2 // advise:ignore prefix-stutter
-D3D12_DESCRIPTOR_HEAP_TYPE_DSV         = 3 // advise:ignore prefix-stutter
-D3D12_DESCRIPTOR_HEAP_FLAG_NONE        = 0 // advise:ignore prefix-stutter
-D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VIS  = 1 // advise:ignore prefix-stutter
+D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV = 0
+D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER     = 1
+D3D12_DESCRIPTOR_HEAP_TYPE_RTV         = 2
+D3D12_DESCRIPTOR_HEAP_TYPE_DSV         = 3
+D3D12_DESCRIPTOR_HEAP_FLAG_NONE        = 0
+D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VIS  = 1
 
 // ---- Root Signature ----
 D3D_ROOT_SIGNATURE_VERSION_1_0                               = 1
 D3D_ROOT_SIGNATURE_VERSION_1_1                               = 2
-D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS                    = 1     // advise:ignore prefix-stutter
-D3D12_ROOT_PARAMETER_TYPE_CBV                                = 2     // advise:ignore prefix-stutter
-D3D12_SHADER_VISIBILITY_ALL                                  = 0     // advise:ignore prefix-stutter
-D3D12_SHADER_VISIBILITY_VERTEX                               = 1     // advise:ignore prefix-stutter
-D3D12_SHADER_VISIBILITY_PIXEL                                = 5     // advise:ignore prefix-stutter
-D3D12_ROOT_SIGNATURE_FLAG_NONE                               = 0     // advise:ignore prefix-stutter
-D3D12_ROOT_SIGNATURE_FLAG_ALLOW_IA                           = 1     // advise:ignore prefix-stutter
-D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED  = 0x400 // advise:ignore prefix-stutter
-D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED      = 0x800 // advise:ignore prefix-stutter
+D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS                    = 1
+D3D12_ROOT_PARAMETER_TYPE_CBV                                = 2
+D3D12_SHADER_VISIBILITY_ALL                                  = 0
+D3D12_SHADER_VISIBILITY_VERTEX                               = 1
+D3D12_SHADER_VISIBILITY_PIXEL                                = 5
+D3D12_ROOT_SIGNATURE_FLAG_NONE                               = 0
+D3D12_ROOT_SIGNATURE_FLAG_ALLOW_IA                           = 1
+D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED  = 0x400
+D3D12_ROOT_SIGNATURE_FLAG_SAMPLER_HEAP_DIRECTLY_INDEXED      = 0x800
 
 // ---- Pipeline State Enums ----
-D3D12_COLOR_WRITE_ENABLE_ALL = 0x0F // advise:ignore prefix-stutter
-D3D12_FILL_MODE_WIREFRAME    = 2    // advise:ignore prefix-stutter
-D3D12_FILL_MODE_SOLID        = 3    // advise:ignore prefix-stutter
-D3D12_CULL_MODE_NONE         = 1    // advise:ignore prefix-stutter
-D3D12_CULL_MODE_FRONT        = 2    // advise:ignore prefix-stutter
-D3D12_CULL_MODE_BACK         = 3    // advise:ignore prefix-stutter
-D3D12_DEPTH_WRITE_MASK_ZERO  = 0    // advise:ignore prefix-stutter
-D3D12_DEPTH_WRITE_MASK_ALL   = 1    // advise:ignore prefix-stutter
-D3D12_COMPARISON_FUNC_LESS   = 2    // advise:ignore prefix-stutter
-D3D12_COMPARISON_FUNC_LEQUAL = 4    // advise:ignore prefix-stutter
+D3D12_COLOR_WRITE_ENABLE_ALL = 0x0F
+D3D12_FILL_MODE_WIREFRAME    = 2
+D3D12_FILL_MODE_SOLID        = 3
+D3D12_CULL_MODE_NONE         = 1
+D3D12_CULL_MODE_FRONT        = 2
+D3D12_CULL_MODE_BACK         = 3
+D3D12_DEPTH_WRITE_MASK_ZERO  = 0
+D3D12_DEPTH_WRITE_MASK_ALL   = 1
+D3D12_COMPARISON_FUNC_LESS   = 2
+D3D12_COMPARISON_FUNC_LEQUAL = 4
 
-D3D12_INPUT_CLASSIFICATION_PER_VERTEX  = 0 // advise:ignore prefix-stutter
-D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE = 3 // advise:ignore prefix-stutter
+D3D12_INPUT_CLASSIFICATION_PER_VERTEX  = 0
+D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE = 3
 D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST    = 4
 
 // ---- Heap, Resource & Barrier Enums ----
-D3D12_HEAP_TYPE_DEFAULT  = 1 // advise:ignore prefix-stutter
-D3D12_HEAP_TYPE_UPLOAD   = 2 // advise:ignore prefix-stutter
-D3D12_HEAP_TYPE_READBACK = 3 // advise:ignore prefix-stutter
+D3D12_HEAP_TYPE_DEFAULT  = 1
+D3D12_HEAP_TYPE_UPLOAD   = 2
+D3D12_HEAP_TYPE_READBACK = 3
 
-D3D12_RESOURCE_DIMENSION_BUFFER    = 1 // advise:ignore prefix-stutter
-D3D12_RESOURCE_DIMENSION_TEXTURE2D = 3 // advise:ignore prefix-stutter
-D3D12_TEXTURE_LAYOUT_UNKNOWN       = 0 // advise:ignore prefix-stutter
-D3D12_TEXTURE_LAYOUT_ROW_MAJOR     = 1 // advise:ignore prefix-stutter
+D3D12_RESOURCE_DIMENSION_BUFFER    = 1
+D3D12_RESOURCE_DIMENSION_TEXTURE2D = 3
+D3D12_TEXTURE_LAYOUT_UNKNOWN       = 0
+D3D12_TEXTURE_LAYOUT_ROW_MAJOR     = 1
 
-D3D12_RESOURCE_FLAG_NONE                    = 0 // advise:ignore prefix-stutter
-D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET     = 1 // advise:ignore prefix-stutter
-D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL     = 2 // advise:ignore prefix-stutter
-D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS  = 4 // advise:ignore prefix-stutter
+D3D12_RESOURCE_FLAG_NONE                    = 0
+D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET     = 1
+D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL     = 2
+D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS  = 4
 
-D3D12_RESOURCE_STATE_COMMON              = 0     // advise:ignore prefix-stutter
-D3D12_RESOURCE_STATE_RENDER_TARGET       = 0x4   // advise:ignore prefix-stutter
-D3D12_RESOURCE_STATE_UNORDERED_ACCESS    = 0x8   // advise:ignore prefix-stutter
-D3D12_RESOURCE_STATE_DEPTH_WRITE         = 0x10  // advise:ignore prefix-stutter
-D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE = 0xC0  // advise:ignore prefix-stutter
-D3D12_RESOURCE_STATE_COPY_DEST           = 0x400 // advise:ignore prefix-stutter
-D3D12_RESOURCE_STATE_COPY_SOURCE         = 0x800 // advise:ignore prefix-stutter
-D3D12_RESOURCE_STATE_GENERIC_READ        = 0xAC3 // advise:ignore prefix-stutter
-D3D12_RESOURCE_STATE_PRESENT             = 0     // advise:ignore prefix-stutter
+D3D12_RESOURCE_STATE_COMMON              = 0
+D3D12_RESOURCE_STATE_RENDER_TARGET       = 0x4
+D3D12_RESOURCE_STATE_UNORDERED_ACCESS    = 0x8
+D3D12_RESOURCE_STATE_DEPTH_WRITE         = 0x10
+D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE = 0xC0
+D3D12_RESOURCE_STATE_COPY_DEST           = 0x400
+D3D12_RESOURCE_STATE_COPY_SOURCE         = 0x800
+D3D12_RESOURCE_STATE_GENERIC_READ        = 0xAC3
+D3D12_RESOURCE_STATE_PRESENT             = 0
 
-D3D12_RESOURCE_BARRIER_TYPE_TRANSITION  = 0          // advise:ignore prefix-stutter
-D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES = 0xFFFFFFFF // advise:ignore prefix-stutter
+D3D12_RESOURCE_BARRIER_TYPE_TRANSITION  = 0
+D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES = 0xFFFFFFFF
 
-D3D12_CLEAR_FLAG_DEPTH        = 1 // advise:ignore prefix-stutter
-D3D12_DSV_DIMENSION_TEXTURE2D = 3 // advise:ignore prefix-stutter
+D3D12_CLEAR_FLAG_DEPTH        = 1
+D3D12_DSV_DIMENSION_TEXTURE2D = 3
 
-D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX = 0 // advise:ignore prefix-stutter
-D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT  = 1 // advise:ignore prefix-stutter
+D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX = 0
+D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT  = 1
 
-D3D12_TEXTURE_DATA_PITCH_ALIGNMENT = 256 // advise:ignore prefix-stutter
+D3D12_TEXTURE_DATA_PITCH_ALIGNMENT = 256
 
 // ---- Struct Layouts (byte-verified against Windows 11 SDK 10.0.26100.0) ----
 

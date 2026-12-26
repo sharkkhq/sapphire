@@ -5,7 +5,7 @@
 module_version 1, 0, 0
 
 // ---- Return Codes (hv_return_t, i32) ----
-HV_SUCCESS      = 0 // advise:ignore enum-opportunity
+HV_SUCCESS      = 0
 HV_ERROR        = 0xFAE94001
 HV_BUSY         = 0xFAE94002
 HV_BAD_ARGUMENT = 0xFAE94003
@@ -15,7 +15,7 @@ HV_DENIED       = 0xFAE94007
 HV_UNSUPPORTED  = 0xFAE9400F
 
 // ---- Guest Physical Memory Permissions ----
-HV_MEMORY_READ  = 1 // advise:ignore enum-opportunity
+HV_MEMORY_READ  = 1
 HV_MEMORY_WRITE = 2
 HV_MEMORY_EXEC  = 4
 
@@ -28,15 +28,15 @@ enum HvExitReason
 end
 
 // ---- ARM64 Core Registers (hv_reg_t) ----
-HV_REG_X0   = 0 // advise:ignore enum-opportunity
-HV_REG_X30  = 30 // advise:ignore enum-opportunity
+HV_REG_X0   = 0
+HV_REG_X30  = 30
 HV_REG_PC   = 31
 HV_REG_FPCR = 32
 HV_REG_FPSR = 33
 HV_REG_CPSR = 34
 
 // ---- ARM64 System Registers (hv_sys_reg_t) ----
-HV_SYS_REG_SCTLR_EL1 = 0xC080 // advise:ignore enum-opportunity
+HV_SYS_REG_SCTLR_EL1 = 0xC080
 HV_SYS_REG_TTBR0_EL1 = 0xC100
 HV_SYS_REG_TTBR1_EL1 = 0xC101
 HV_SYS_REG_TCR_EL1   = 0xC102
@@ -54,11 +54,11 @@ HV_SYS_REG_CNTV_CTL  = 0xDF19
 HV_SYS_REG_CNTV_CVAL = 0xDF1A
 
 // ---- ARM64 Interrupt Types ----
-HV_INTERRUPT_IRQ = 0 // advise:ignore enum-opportunity
+HV_INTERRUPT_IRQ = 0
 HV_INTERRUPT_FIQ = 1
 
 // ---- Intel Mac VMX Exit Reasons (subset) ----
-HV_VMX_EXIT_TRIPLE   = 2 // advise:ignore enum-opportunity
+HV_VMX_EXIT_TRIPLE   = 2
 HV_VMX_EXIT_HLT      = 12
 HV_VMX_EXIT_IO       = 30
 HV_VMX_EXIT_EPT_VIOL = 48

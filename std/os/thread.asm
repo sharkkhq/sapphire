@@ -45,11 +45,11 @@ if_abi linux
 	// hydro: function spawn(t: *Thread, entry: *const u8, arg: *u8, stack_desc: *const ThreadStack): i64
 	alias spawn        = impl.spawn_thread
 	// hydro: function spawn_thread(t: *Thread, entry: *const u8, arg: *u8, stack_desc: *const ThreadStack): i64
-	alias spawn_thread = impl.spawn_thread // advise:ignore prefix-stutter
+	alias spawn_thread = impl.spawn_thread
 	// hydro: function join(t: *Thread): i64
 	alias join         = impl.join_thread
 	// hydro: function join_thread(t: *Thread): i64
-	alias join_thread  = impl.join_thread // advise:ignore prefix-stutter
+	alias join_thread  = impl.join_thread
 	// hydro: function current_id(): u64
 	alias current_id   = impl.current_id
 	// hydro: function cpu_count(): u32
@@ -92,11 +92,11 @@ elseif_abi darwin
 	// hydro: function spawn(t: *Thread, entry: *const u8, arg: *u8, stack_desc: *const ThreadStack): i64
 	alias spawn        = impl.spawn_thread
 	// hydro: function spawn_thread(t: *Thread, entry: *const u8, arg: *u8, stack_desc: *const ThreadStack): i64
-	alias spawn_thread = impl.spawn_thread // advise:ignore prefix-stutter
+	alias spawn_thread = impl.spawn_thread
 	// hydro: function join(t: *Thread): i64
 	alias join         = impl.join_thread
 	// hydro: function join_thread(t: *Thread): i64
-	alias join_thread  = impl.join_thread // advise:ignore prefix-stutter
+	alias join_thread  = impl.join_thread
 	// hydro: function current_id(): u64
 	alias current_id   = impl.current_id
 	// hydro: function cpu_count(): u32
@@ -212,7 +212,7 @@ elseif_abi win64
 						end
 
 						// hydro: function spawn_thread(t: *Thread, entry: *const u8, arg: *u8, stack_desc: *const ThreadStack): i64
-						contract spawn_thread // advise:ignore prefix-stutter
+						contract spawn_thread
 							inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 							outputs   abi.ret0
 							clobbers  abi.volatile, flags
@@ -221,7 +221,7 @@ elseif_abi win64
 						end
 
 						// hydro: function join_thread(t: *Thread): i64
-						contract join_thread // advise:ignore prefix-stutter
+						contract join_thread
 							inputs    abi.arg0
 							outputs   abi.ret0
 							clobbers  abi.volatile, flags

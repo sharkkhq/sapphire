@@ -413,8 +413,8 @@ _start:
                 invoke fail_code
             end
 
-            // 8. Open "tdir/a.txt" O_RDWR, lseek to 2, pwrite64 at offset 6 ("SAPPHIRE", 6),
-            //    verify lseek(fd, 0, SEEK_CUR) is STILL 2, pread64 at offset 0 (12 bytes) == "hello SAPPHIRE",
+            // 8. Open "tdir/a.txt" O_RDWR, lseek to 2, pwrite at offset 6 ("SAPPHIRE", 6),
+            //    verify lseek(fd, 0, SEEK_CUR) is STILL 2, pread at offset 0 (12 bytes) == "hello SAPPHIRE",
             //    verify lseek(fd, 0, SEEK_CUR) is STILL 2, fsync & fdatasync == 0, close fd.
             a0 = sys.AT_FDCWD
             addr.near @a1, s_file_a
@@ -445,13 +445,13 @@ _start:
             addr.near @a1, s_patch
             a2 = 6
             a3 = 6
-            invoke lfs.pwrite64
+            invoke lfs.pwrite
             if res ~= 6 then
                 a0 = 11
                 invoke fail_code
             end
 
-            // Verify cursor unchanged after pwrite64
+            // Verify cursor unchanged after pwrite
             a0 = fd
             a1 = 0
             a2 = sys.SEEK_CUR
@@ -461,12 +461,12 @@ _start:
                 invoke fail_code
             end
 
-            // pread64 at offset 0
+            // pread at offset 0
             a0 = fd
             addr.near @a1, rw_buf
             a2 = 12
             a3 = 0
-            invoke lfs.pread64
+            invoke lfs.pread
             if res ~= 12 then
                 a0 = 13
                 invoke fail_code
@@ -480,7 +480,7 @@ _start:
                 invoke fail_code
             end
 
-            // Verify cursor unchanged after pread64
+            // Verify cursor unchanged after pread
             a0 = fd
             a1 = 0
             a2 = sys.SEEK_CUR
@@ -721,7 +721,7 @@ _start:
             addr.near @a1, rw_buf
             a2 = 4
             a3 = 0
-            invoke lfs.pread64
+            invoke lfs.pread
             a1 = -sys.EBADF
             if res ~= a1 then
                 a0 = 36

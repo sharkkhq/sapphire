@@ -4,8 +4,8 @@
 // Zero libc, zero hidden globals, 0 bytes emitted on import, 100% contract-verified & pin-safe.
 //
 // Mirrors std/os/linux_fs.asm surface with normalized `-errno` returns:
-//   pread64 / pwrite64 / lseek / ftruncate / fsync / fdatasync / flock /
-//   stat64 / fstat64 / file_size / mkdir / rmdir / unlink / rename /
+//   pread / pwrite / lseek / ftruncate / fsync / fdatasync / flock /
+//   stat / fstat / file_size / mkdir / rmdir / unlink / rename /
 //   openat / mkdirat / unlinkat / renameat / readlinkat / symlinkat / mkfifo /
 //   chdir / getcwd / file_exists (alias exists) / read_file_buf / write_file_all /
 //   mmap_file_ro / getdirentries64 / dir_walk_init / dir_walk_next / dir_walk_close
@@ -131,8 +131,8 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function pread64(handle: i64, dst: *u8, len: usize, offset: u64): isize
-	contract pread64
+	// hydro: function pread(handle: i64, dst: *u8, len: usize, offset: u64): isize
+	contract pread
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.ret1, abi.t0, abi.syscall_clobbers, flags
@@ -140,8 +140,8 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function pwrite64(handle: i64, src: *const u8, len: usize, offset: u64): isize
-	contract pwrite64
+	// hydro: function pwrite(handle: i64, src: *const u8, len: usize, offset: u64): isize
+	contract pwrite
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
 		clobbers  abi.ret1, abi.t0, abi.syscall_clobbers, flags
@@ -212,8 +212,8 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function stat64(path: *const u8, buf: *u8): i32
-	contract stat64
+	// hydro: function stat(path: *const u8, buf: *u8): i32
+	contract stat
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.ret1, abi.syscall_clobbers, flags
@@ -221,8 +221,8 @@ if_abi darwin
 		stack_net 0
 	end
 
-	// hydro: function fstat64(fd: i32, buf: *u8): i32
-	contract fstat64
+	// hydro: function fstat(fd: i32, buf: *u8): i32
+	contract fstat
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.ret1, abi.syscall_clobbers, flags
@@ -537,9 +537,9 @@ if_abi darwin
 			neg x0, x0
 			ret
 
-			// pread64(x0=fd, x1=dst, x2=len, x3=offset) -> x0=bytes or -errno
+			// pread(x0=fd, x1=dst, x2=len, x3=offset) -> x0=bytes or -errno
 			align 4
-		pread64: // advise:ignore posix-cruft
+		pread:
 			mov x16, dar.SYS_PREAD
 			svc 0x80
 			b.cs .err
@@ -548,9 +548,9 @@ if_abi darwin
 			neg x0, x0
 			ret
 
-			// pwrite64(x0=fd, x1=src, x2=len, x3=offset) -> x0=bytes or -errno
+			// pwrite(x0=fd, x1=src, x2=len, x3=offset) -> x0=bytes or -errno
 			align 4
-		pwrite64: // advise:ignore posix-cruft
+		pwrite:
 			mov x16, dar.SYS_PWRITE
 			svc 0x80
 			b.cs .err
@@ -640,9 +640,9 @@ if_abi darwin
 			neg x0, x0
 			ret
 
-			// stat64(x0=path_cstr, x1=buf_144B) -> x0=0 or -errno
+			// stat(x0=path_cstr, x1=buf_144B) -> x0=0 or -errno
 			align 4
-		stat64: // advise:ignore posix-cruft
+		stat:
 			mov x16, dar.SYS_STAT64
 			svc 0x80
 			b.cs .err
@@ -651,9 +651,9 @@ if_abi darwin
 			neg x0, x0
 			ret
 
-			// fstat64(x0=fd, x1=buf_144B) -> x0=0 or -errno
+			// fstat(x0=fd, x1=buf_144B) -> x0=0 or -errno
 			align 4
-		fstat64: // advise:ignore posix-cruft
+		fstat:
 			mov x16, dar.SYS_FSTAT64
 			svc 0x80
 			b.cs .err
@@ -1643,9 +1643,9 @@ if_abi darwin
 			neg rax
 			ret
 
-			// pread64(rdi=fd, rsi=dst, rdx=len, rcx=offset) -> rax=bytes or -errno
+			// pread(rdi=fd, rsi=dst, rdx=len, rcx=offset) -> rax=bytes or -errno
 			align 16
-		pread64: // advise:ignore posix-cruft
+		pread:
 			mov r10, rcx
 			mov eax, 0x2000000 | dar.SYS_PREAD
 			syscall
@@ -1655,9 +1655,9 @@ if_abi darwin
 			neg rax
 			ret
 
-			// pwrite64(rdi=fd, rsi=src, rdx=len, rcx=offset) -> rax=bytes or -errno
+			// pwrite(rdi=fd, rsi=src, rdx=len, rcx=offset) -> rax=bytes or -errno
 			align 16
-		pwrite64: // advise:ignore posix-cruft
+		pwrite:
 			mov r10, rcx
 			mov eax, 0x2000000 | dar.SYS_PWRITE
 			syscall
@@ -1748,9 +1748,9 @@ if_abi darwin
 			neg rax
 			ret
 
-			// stat64(rdi=path_cstr, rsi=buf_144B) -> rax=0 or -errno
+			// stat(rdi=path_cstr, rsi=buf_144B) -> rax=0 or -errno
 			align 16
-		stat64: // advise:ignore posix-cruft
+		stat:
 			mov eax, 0x2000000 | dar.SYS_STAT64
 			syscall
 			jc .err
@@ -1759,9 +1759,9 @@ if_abi darwin
 			neg rax
 			ret
 
-			// fstat64(rdi=fd, rsi=buf_144B) -> rax=0 or -errno
+			// fstat(rdi=fd, rsi=buf_144B) -> rax=0 or -errno
 			align 16
-		fstat64: // advise:ignore posix-cruft
+		fstat:
 			mov eax, 0x2000000 | dar.SYS_FSTAT64
 			syscall
 			jc .err

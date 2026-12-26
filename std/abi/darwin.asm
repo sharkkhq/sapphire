@@ -71,7 +71,7 @@ NS_VISUAL_EFFECT_MATERIAL_HUD_WINDOW   = 13
 NS_VISUAL_EFFECT_MATERIAL_UNDER_WINDOW = 21
 
 // ---- AppKit NSEvent Types & Modifier Flags ----
-NS_EVENT_LEFT_MOUSE_DOWN               = 1 // advise:ignore enum-opportunity
+NS_EVENT_LEFT_MOUSE_DOWN               = 1
 NS_EVENT_LEFT_MOUSE_UP                 = 2
 NS_EVENT_RIGHT_MOUSE_DOWN              = 3
 NS_EVENT_RIGHT_MOUSE_UP                = 4
@@ -137,10 +137,10 @@ assert DarwinProcs.cg_image_create == 80
 assert DarwinProcs.default_run_loop_mode == 104
 
 // ---- Darwin / XNU BSD Syscall Numbers (AArch64: x16 = num, svc #0x80; carry flag C=1 -> errno in x0) ----
-SYS_EXIT            = 1 // advise:ignore enum-opportunity
+SYS_EXIT            = 1
 SYS_FORK            = 2
 SYS_IOCTL           = 54
-SYS_READ            = 3 // advise:ignore enum-opportunity
+SYS_READ            = 3
 SYS_WRITE           = 4
 SYS_OPEN            = 5
 SYS_CLOSE           = 6
@@ -168,7 +168,7 @@ SYS_BIND            = 104
 SYS_SETSOCKOPT      = 105
 SYS_LISTEN          = 106
 SYS_RENAME          = 128
-SYS_FLOCK           = 131 // advise:ignore enum-opportunity
+SYS_FLOCK           = 131
 SYS_MKFIFO          = 132
 SYS_SENDTO          = 133
 SYS_SHUTDOWN        = 134
@@ -192,7 +192,7 @@ SYS_OPENAT          = 463
 SYS_RENAMEAT        = 465
 SYS_FACCESSAT       = 466
 SYS_FSTATAT64       = 470
-SYS_UNLINKAT        = 472 // advise:ignore enum-opportunity
+SYS_UNLINKAT        = 472
 SYS_READLINKAT      = 473
 SYS_SYMLINKAT       = 474
 SYS_MKDIRAT         = 475

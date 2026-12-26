@@ -92,8 +92,8 @@ if_abi linux
 	alias close            = impl.close
 	alias read             = impl.read
 	alias write            = impl.write
-	alias pread            = impl.pread64
-	alias pwrite           = impl.pwrite64
+	alias pread            = impl.pread
+	alias pwrite           = impl.pwrite
 	alias seek             = impl.lseek
 	alias flush            = impl.fsync
 	alias fdatasync        = impl.fdatasync
@@ -154,8 +154,8 @@ elseif_abi darwin
 	alias close            = impl.close
 	alias read             = impl.read
 	alias write            = impl.write
-	alias pread            = impl.pread64
-	alias pwrite           = impl.pwrite64
+	alias pread            = impl.pread
+	alias pwrite           = impl.pwrite
 	alias seek             = impl.lseek
 	alias flush            = impl.fsync
 	alias fdatasync        = impl.fdatasync
@@ -192,8 +192,8 @@ elseif_abi darwin
 	alias readlinkat      = impl.readlinkat
 	alias symlinkat       = impl.symlinkat
 	alias mkfifo          = impl.mkfifo
-	alias stat64          = impl.stat64 // advise:ignore posix-cruft
-	alias fstat64         = impl.fstat64 // advise:ignore posix-cruft
+	alias stat            = impl.stat
+	alias fstat           = impl.fstat
 	alias getdirentries64 = impl.getdirentries64
 
 	region text, align=16

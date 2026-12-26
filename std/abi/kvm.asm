@@ -8,7 +8,7 @@ module_version 1, 0, 0
 // ---- KVM API Version & Extensions ----
 API_VERSION = 12
 
-CAP_IRQCHIP        = 0 // advise:ignore enum-opportunity
+CAP_IRQCHIP        = 0
 CAP_HLT            = 1
 CAP_USER_MEMORY    = 3
 CAP_SET_TSS_ADDR   = 4
@@ -22,7 +22,7 @@ CAP_SPLIT_IRQCHIP  = 121
 CAP_DIRTY_LOG_RING = 192
 
 // ---- Device / VM / vCPU Ioctl Numbers ----
-GET_API_VERSION        = 0xAE00 // advise:ignore enum-opportunity
+GET_API_VERSION        = 0xAE00
 CREATE_VM              = 0xAE01
 CHECK_EXTENSION        = 0xAE03
 GET_VCPU_MMAP_SIZE     = 0xAE04
@@ -53,14 +53,14 @@ ARM_PREFERRED_TARGET   = 0x8020AEAF
 CREATE_DEVICE          = 0xC00CAEE0
 
 // ---- Memory Slot Flags ----
-MEM_LOG_DIRTY_PAGES = 1 // advise:ignore enum-opportunity
+MEM_LOG_DIRTY_PAGES = 1
 MEM_READONLY        = 2
 
 // ---- IRQFD / IOEVENTFD Flags ----
-IRQFD_FLAG_DEASSIGN = 1 // advise:ignore enum-opportunity
+IRQFD_FLAG_DEASSIGN = 1
 IRQFD_FLAG_RESAMPLE = 2
 
-IOEVENTFD_FLAG_DATAMATCH = 1 // advise:ignore enum-opportunity
+IOEVENTFD_FLAG_DATAMATCH = 1
 IOEVENTFD_FLAG_PIO       = 2
 IOEVENTFD_FLAG_DEASSIGN  = 4
 
@@ -82,20 +82,20 @@ enum KvmExit
 	DIRTY_RING   = 31
 end
 
-EXIT_IO_IN  = 0 // advise:ignore enum-opportunity
+EXIT_IO_IN  = 0
 EXIT_IO_OUT = 1
 
-SYSTEM_EVENT_SHUTDOWN = 1 // advise:ignore enum-opportunity
+SYSTEM_EVENT_SHUTDOWN = 1
 SYSTEM_EVENT_RESET    = 2
 SYSTEM_EVENT_CRASH    = 3
 
 // ---- Device Types (ARM VGIC) ----
-DEV_TYPE_ARM_VGIC_V2  = 5 // advise:ignore enum-opportunity
+DEV_TYPE_ARM_VGIC_V2  = 5
 DEV_TYPE_ARM_VGIC_V3  = 7
 DEV_TYPE_ARM_VGIC_ITS = 8
 
 // ---- Guest Debug Flags ----
-GUESTDBG_ENABLE     = 1 // advise:ignore enum-opportunity
+GUESTDBG_ENABLE     = 1
 GUESTDBG_SINGLESTEP = 2
 
 // ---- ARM64 GET/SET_ONE_REG Canonical IDs ----

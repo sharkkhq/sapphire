@@ -1,7 +1,7 @@
 // examples/m4_os_stdlib_e2e.asm — Zero-C macOS ARM64 OS Stdlib Parity E2E Proof!
 // Built with ONLY `./sapphire build --target darwin_a64` + `sapphire_sign` (NO C, NO libc headers, NO codesign!).
 // Exercises LIVE on Apple M4:
-//   1. std/os/darwin_fs.asm   — mkdir, openat, pwrite64, pread64, lseek, fsync, stat64, file_size, ftruncate, rename, getdirentries64, unlink, rmdir
+//   1. std/os/darwin_fs.asm   — mkdir, openat, pwrite, pread, lseek, fsync, stat, file_size, ftruncate, rename, getdirentries64, unlink, rmdir
 //   2. std/os/darwin_proc.asm — pipe_create, fork (XNU x1!=0 normalization!), pipe IPC, wait4, exit status 42
 //   3. std/os/thread_darwin.asm + std/os/sync_darwin.asm — 4 real OS threads (pthread_create/join via LC_DYLD_CHAINED_FIXUPS),
 //      reusable Barrier (4 threads), and contended XNU ulock Mutex (4 x 10,000 = 40,000 exact increments!)
@@ -79,7 +79,7 @@ worker_fn:
 align 4
 _start:
     frame save x19..x24, x29, x30, locals(fds: u32[2], wstatus: u32, _p0: u32, dpos: u64, st: u8[144], rbuf: u8[32], dbuf: u8[512], tctx: ThrCtx, tids: u64[4]), align 16
-        // ---- 1. std/os/darwin_fs: mkdir, pwrite64, pread64, lseek, fsync, stat64, file_size, ftruncate, rename, getdirentries64, unlink, rmdir ----
+        // ---- 1. std/os/darwin_fs: mkdir, pwrite, pread, lseek, fsync, stat, file_size, ftruncate, rename, getdirentries64, unlink, rmdir ----
         // Clean any stale temp path first (ignore errors)
         adr x0, s_f2
         bl dfs.unlink
@@ -102,12 +102,12 @@ _start:
         b.lt .fail
         mov x19, x0                     // fd
 
-        // Write "WORLD!!!" at offset 8, then "HELLO___" at offset 0 via pwrite64
+        // Write "WORLD!!!" at offset 8, then "HELLO___" at offset 0 via pwrite
         mov x0, x19
         adr x1, s_hi8
         mov x2, 8
         mov x3, 8
-        bl dfs.pwrite64
+        bl dfs.pwrite
         cmp x0, 8
         b.ne .fail
 
@@ -115,7 +115,7 @@ _start:
         adr x1, s_lo8
         mov x2, 8
         mov x3, 0
-        bl dfs.pwrite64
+        bl dfs.pwrite
         cmp x0, 8
         b.ne .fail
 
@@ -123,12 +123,12 @@ _start:
         bl dfs.fsync
         cbnz x0, .fail
 
-        // pread64(fd, rbuf, 16, 0) -> "HELLO___WORLD!!!"
+        // pread(fd, rbuf, 16, 0) -> "HELLO___WORLD!!!"
         mov x0, x19
         add x1, sp, frame.rbuf
         mov x2, 16
         mov x3, 0
-        bl dfs.pread64
+        bl dfs.pread
         cmp x0, 16
         b.ne .fail
         ldr x9, [sp, frame.rbuf + 8]
@@ -137,7 +137,7 @@ _start:
         cmp x9, x11
         b.ne .fail
 
-        // lseek(fd, 0, SEEK_END) == 16 & fstat64 size == 16
+        // lseek(fd, 0, SEEK_END) == 16 & fstat size == 16
         mov x0, x19
         mov x1, 0
         mov x2, dar.SEEK_END
@@ -147,7 +147,7 @@ _start:
 
         mov x0, x19
         add x1, sp, frame.st
-        bl dfs.fstat64
+        bl dfs.fstat
         cbnz x0, .fail
         ldr x9, [sp, frame.st + dar.STAT64_OFF_SIZE]
         cmp x9, 16

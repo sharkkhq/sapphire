@@ -10,14 +10,14 @@ API_VERSION   = 0
 TYPE1_IOMMU   = 1
 TYPE1v2_IOMMU = 3
 
-GET_API_VERSION          = 0x3B64 // advise:ignore enum-opportunity
+GET_API_VERSION          = 0x3B64
 CHECK_EXTENSION          = 0x3B65
 SET_IOMMU                = 0x3B66
-GROUP_GET_STATUS         = 0x3B67 // advise:ignore enum-opportunity
+GROUP_GET_STATUS         = 0x3B67
 GROUP_SET_CONTAINER      = 0x3B68
 GROUP_UNSET_CONTAINER    = 0x3B69
 GROUP_GET_DEVICE_FD      = 0x3B6A
-DEVICE_GET_INFO          = 0x3B6B // advise:ignore enum-opportunity
+DEVICE_GET_INFO          = 0x3B6B
 DEVICE_GET_REGION_INFO   = 0x3B6C
 DEVICE_GET_IRQ_INFO      = 0x3B6D
 DEVICE_SET_IRQS          = 0x3B6E
@@ -31,7 +31,7 @@ DEVICE_DETACH_IOMMUFD_PT = 0x3B78
 GROUP_FLAGS_VIABLE        = 1 << 0
 GROUP_FLAGS_CONTAINER_SET = 1 << 1
 
-PCI_BAR0_REGION_INDEX   = 0 // advise:ignore enum-opportunity
+PCI_BAR0_REGION_INDEX   = 0
 PCI_BAR1_REGION_INDEX   = 1
 PCI_BAR2_REGION_INDEX   = 2
 PCI_BAR3_REGION_INDEX   = 3
@@ -41,7 +41,7 @@ PCI_ROM_REGION_INDEX    = 6
 PCI_CONFIG_REGION_INDEX = 7
 PCI_VGA_REGION_INDEX    = 8
 
-PCI_INTX_IRQ_INDEX = 0 // advise:ignore enum-opportunity
+PCI_INTX_IRQ_INDEX = 0
 PCI_MSI_IRQ_INDEX  = 1
 PCI_MSIX_IRQ_INDEX = 2
 
@@ -61,7 +61,7 @@ DMA_MAP_FLAG_READ  = 1 << 0
 DMA_MAP_FLAG_WRITE = 1 << 1
 
 // ---- Linux IOMMUFD Constants & Ioctls ----
-IOMMU_DESTROY          = 0x3B80 // advise:ignore enum-opportunity
+IOMMU_DESTROY          = 0x3B80
 IOMMU_IOAS_ALLOC       = 0x3B81
 IOMMU_IOAS_IOVA_RANGES = 0x3B84
 IOMMU_IOAS_MAP         = 0x3B85
@@ -88,7 +88,7 @@ USBDEVFS_RESET            = 0x00005514
 USBDEVFS_DISCONNECT       = 0x00005516
 USBDEVFS_CONNECT          = 0x00005517
 
-USBDEVFS_URB_TYPE_ISO       = 0 // advise:ignore enum-opportunity
+USBDEVFS_URB_TYPE_ISO       = 0
 USBDEVFS_URB_TYPE_INTERRUPT = 1
 USBDEVFS_URB_TYPE_CONTROL   = 2
 USBDEVFS_URB_TYPE_BULK      = 3

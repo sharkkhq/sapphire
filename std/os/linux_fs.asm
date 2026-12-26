@@ -137,8 +137,8 @@ contract write
 	stack_net 0
 end
 
-// hydro: function pread64(handle: i64, dst: *u8, len: usize, offset: u64): isize
-contract pread64
+// hydro: function pread(handle: i64, dst: *u8, len: usize, offset: u64): isize
+contract pread
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.t0, abi.syscall_clobbers, flags
@@ -146,8 +146,8 @@ contract pread64
 	stack_net 0
 end
 
-// hydro: function pwrite64(handle: i64, src: *const u8, len: usize, offset: u64): isize
-contract pwrite64
+// hydro: function pwrite(handle: i64, src: *const u8, len: usize, offset: u64): isize
+contract pwrite
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.t0, abi.syscall_clobbers, flags
@@ -596,8 +596,8 @@ write:
 		ret
 	end
 
-// pread64(arg0=fd, arg1=dst, arg2=len, arg3=off) -> ret0=bytes read or -errno
-pread64: // advise:ignore posix-cruft
+// pread(arg0=fd, arg1=dst, arg2=len, arg3=off) -> ret0=bytes read or -errno
+pread:
 	do
 		if_arch x86
 			mov r10, rcx
@@ -607,8 +607,8 @@ pread64: // advise:ignore posix-cruft
 		ret
 	end
 
-// pwrite64(arg0=fd, arg1=src, arg2=len, arg3=off) -> ret0=bytes written or -errno
-pwrite64: // advise:ignore posix-cruft
+// pwrite(arg0=fd, arg1=src, arg2=len, arg3=off) -> ret0=bytes written or -errno
+pwrite:
 	do
 		if_arch x86
 			mov r10, rcx
