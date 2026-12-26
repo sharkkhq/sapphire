@@ -6163,13 +6163,13 @@ end
 // @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=9cdf7247e57e470e194389f9aec46c2e0b6906ab411f7d06ff5be839fc3d53bb
 // @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=d16b93d3c1b79e3b13f5d4078d703da4c9f74879679d2d22c0d723b46561c961
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
-// @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=21998eae8f278f7cedd3a05a75bdb4138973534a0278b7a415c05cce1f60e7a4
+// @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=69e58f0f9c44e9ebc5a53256f283b3adc503ce73c6ff52065310ce843604ec4b
 // @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=e8666c27a62f06123a34ded376e519a151e4cb08e4af3580f3c1fb90de18bf92
 // @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=7522bf5ba963bd8be55e9a58071fea1483c583c27dd969b2da251a272f2c0a02
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
-// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
-// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
+// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf
+// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=628db788d8c11f549210582b009f6c081389a0365e03edff8a64ac95789c1186
 // @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=fbb4f62816f65cacfa438a6bdcee148ca5f5dee842b18079bb2812bf89ff1fde
 // @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=2647f6c7af7a97137b6295a8ae1d73b4766cbe3ec9d0f52deeaccce9104425ce
 // @hydro-input kind=asm path=std/os/poll.asm ver=1.0.0 blake3=4601bbb099fe0bd2d377ebd335305795f4fe252350cef84b198ae3ab949ab04a

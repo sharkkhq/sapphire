@@ -8043,8 +8043,8 @@ end
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=hydro path=memory.hydro ver=1.0.0 blake3=100d0108263cb45257206f1423e99df0ecb0a42cf58bee7939b5093b76260ba1
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
-// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
-// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
+// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf
+// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=628db788d8c11f549210582b009f6c081389a0365e03edff8a64ac95789c1186
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-input kind=asm path=wb/buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 // @hydro-input kind=asm path=wb/stdio.asm ver=1.0.0 blake3=5cee1b28161a1b400ecc9c59f8c86e5416a030421530d0cde73c6b68163d4169

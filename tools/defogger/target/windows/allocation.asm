@@ -3445,7 +3445,7 @@ end
 // @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=4fa2f8635f192c6bd7354ac4115c50f0fc2f61eddb08123f3045375388b9778b
 // @hydro-input kind=asm path=std/abi/pe64.asm ver=1.0.0 blake3=6578bf07305dd88fe3a280cb379abb746e2771584240ec3dd9d0357806bbcf9a
 // @hydro-input kind=asm path=std/abi/win32.asm ver=1.0.0 blake3=1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4
-// @hydro-input kind=asm path=std/ds/hashmap.asm ver=1.0.0 blake3=3318d482bc474150fec37d02143c458361e6beb85f16110b981a587c6ef27623
+// @hydro-input kind=asm path=std/ds/hashmap.asm ver=1.0.0 blake3=ed55c5e2ba3cd88b951a3a614273242571f9a71fb04e1452e420bf277faf70bc
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-input kind=asm path=tools/defogger/wb/buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 // @hydro-provenance-end
