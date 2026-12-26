@@ -336,6 +336,9 @@ ST_LINK_PLANS = st.ST_LINK_PLANS
 ST_LINK_LEN = st.ST_LINK_LEN
 ST_LINK_CAP = st.ST_LINK_CAP
 ST_LINK_REPORT_PATH = st.ST_LINK_REPORT_PATH
+ST_PROJ_DEFAULT = st.ST_PROJ_DEFAULT
+ST_TOOLS_HYDRO = st.ST_TOOLS_HYDRO
+ST_PROJ_MANIFEST = st.ST_PROJ_MANIFEST
 PM_DIR = st.PM_DIR
 PM_PATH = st.PM_PATH
 PM_SAPPHIRE = st.PM_SAPPHIRE
@@ -344,6 +347,7 @@ PM_PARENT = st.PM_PARENT
 PM_STATE = st.PM_STATE
 PM_FIRST = st.PM_FIRST
 PM_LIMIT = st.PM_LIMIT
+PM_ENTRY = st.PM_ENTRY
 PM_SIZE = st.PM_SIZE
 PM_ST_NEW = st.PM_ST_NEW
 PM_ST_LOADING = st.PM_ST_LOADING
@@ -1846,6 +1850,10 @@ align 4
 include once "cli.asm"
 align 4
 include once "toml.asm"
+align 4
+include once "host/plan.asm" as plan
+align 4
+include once "host/hydro_bridge.asm" as hydro_bridge
 align 4
 include once "lexer.asm"
 align 4

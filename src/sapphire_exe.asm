@@ -84,6 +84,8 @@ align 4
 include once "cli.asm"
 align 4
 include once "toml.asm"
+
+include once "host/hydro_bridge.asm" as hydro_bridge
 align 4
 include once "lexer.asm"
 align 4

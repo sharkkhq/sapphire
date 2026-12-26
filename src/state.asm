@@ -206,7 +206,7 @@ SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_siz
 OUT_INIT_CAP    = 512 * 1024        // 512 KiB initial output buffer (dedicated mmap, doubles on demand)
 
 // ---- Package Manifest & Link Plan Records ----
-// PkgManifest (64 bytes): one per declaring sapphire.toml scope (root or package dir)
+// PkgManifest (72 bytes): one per declaring sapphire.toml scope (root or package dir)
 struct PkgManifest
 	dir:           u64
 	manifest_path: u64
@@ -216,8 +216,9 @@ struct PkgManifest
 	state:         u64
 	first_binding: u64
 	binding_limit: u64
+	entry_rel:     u64
 end
-assert PkgManifest.SIZE == 64
+assert PkgManifest.SIZE == 72
 PM_DIR      = PkgManifest.dir
 PM_PATH     = PkgManifest.manifest_path
 PM_SAPPHIRE = PkgManifest.sapphire_rel
@@ -226,6 +227,7 @@ PM_PARENT   = PkgManifest.parent
 PM_STATE    = PkgManifest.state
 PM_FIRST    = PkgManifest.first_binding
 PM_LIMIT    = PkgManifest.binding_limit
+PM_ENTRY    = PkgManifest.entry_rel
 PM_SIZE     = PkgManifest.SIZE
 
 // LinkRoot (48 bytes): one entry-symbol root of a link plan
@@ -549,8 +551,11 @@ struct State
 	link_len:        u64
 	link_cap:        u64
 	link_report_path: u64
+	proj_default:    u64
+	tools_hydro:     u64
+	proj_manifest:   u64
 end
-assert State.SIZE == 1816
+assert State.SIZE == 1840
 assert (State.SIZE & 7) == 0
 assert State.lex_scratch1_cap + 8 == State.lex_scratch + 32
 
@@ -790,6 +795,9 @@ ST_LINK_PLANS      = State.link_plans
 ST_LINK_LEN        = State.link_len
 ST_LINK_CAP        = State.link_cap
 ST_LINK_REPORT_PATH = State.link_report_path
+ST_PROJ_DEFAULT    = State.proj_default
+ST_TOOLS_HYDRO     = State.tools_hydro
+ST_PROJ_MANIFEST   = State.proj_manifest
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
