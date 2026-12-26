@@ -33,3 +33,4 @@ tests/test_runner
 __pycache__/
 
 *.core
+.sapphire/

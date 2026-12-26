@@ -155,10 +155,17 @@ _bridge_key:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let source @ abi.s0, tool @ abi.s1, key @ abi.s2, data @ abi.s3, length @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(digest: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(payload: u8[72]), align 16
 			source = a0
 			tool = a1
 			key = a2
+			t0 = mem64[state + sapphire.ST_INC_LEN]
+			t1 = mem64[state + sapphire.ST_CLI_DEF_LEN]
+			t0 |= t1
+			if t0 ~= 0 then
+				r0 = 0
+				goto .bk_ret
+			end
 			invoke sys.read_file
 			if r0 == 0 then
 				goto .bk_ret
@@ -197,34 +204,24 @@ _bridge_key:
 				end
 				a2 += 1
 			end
-			a0 = data
-			a1 = length
-			addr_stack @a2, frame.digest
-			invoke cache._hash
+			// payload[0..32) = hydro executable content digest
 			a0 = tool
-			invoke sys.strlen
-			a0 := r0
-			a0 += 41
-			invoke sys.alloc
-			data = r0
-			a0 = tool
-			invoke sys.strlen
-			length = r0
-			a0 = data
-			a1 = tool
-			a2 = length
-			invoke cache._copy
+			addr_stack @a1, frame.payload
+			invoke cache._dependency
+			if r0 == 0 then
+				goto .bk_ret
+			end
+			// payload[32..40) = target ABI
 			t0 = mem64[state + sapphire.ST_ABI]
-			mem64[data + length] = t0
-			a0 = data
-			a0 += length
-			a0 += 8
-			addr_stack @a1, frame.digest
-			a2 = 32
-			invoke cache._copy
+			mem64[stack + frame.payload + 32] = t0
+			// payload[40..72) = source file content digest
 			a0 = data
 			a1 = length
-			a1 += 40
+			addr_stack @a2, frame.payload
+			a2 += 40
+			invoke cache._hash
+			addr_stack @a0, frame.payload
+			a1 = 72
 			a2 = key
 			invoke cache._hash
 			r0 = 1

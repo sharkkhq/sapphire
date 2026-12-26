@@ -253,4 +253,79 @@ p.wait(timeout=5)
 PYEOF
 pass "Warm serve diagnostic cache hits cleanly and invalidates immediately on edit"
 
+# ---------------------------------------------------------------------------
+# 9. Adversarial regressions: -D define invalidation & serve imported-file edit
+# ---------------------------------------------------------------------------
+cat > "$PROJ/def_test.asm" << 'EOF'
+import "std/host_exe.asm" as host
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=main)
+align 4
+main:
+	do
+		let r0 @ abi.ret0
+		r0 = VAL
+		ret
+	end
+align host.PAGE_SIZE
+text_end:
+	emit host.footer
+mem_end:
+EOF
+"$SAPPHIRE" build --cache-dir "$PCACHE" --target sysv_x64 -D VAL=11 "$PROJ/def_test.asm" -o "$PROJ/def11"
+"$SAPPHIRE" build --cache-dir "$PCACHE" --target sysv_x64 -D VAL=22 "$PROJ/def_test.asm" -o "$PROJ/def22"
+chmod +x "$PROJ/def11" "$PROJ/def22"
+set +e
+"$PROJ/def11"; rc11=$?
+"$PROJ/def22"; rc22=$?
+set -e
+[ "$rc11" -eq 11 ] || fail "-D VAL=11 expected 11, got $rc11"
+[ "$rc22" -eq 22 ] || fail "-D VAL=22 returned stale cached binary (got $rc22)"
+pass "CLI -D define change never returns stale cached binary"
+
+cat > "$PROJ/imp_dep.asm" << 'EOF'
+region text
+contract dep_fn
+	inputs none
+	outputs abi.ret0
+	clobbers abi.ret0
+	stack_max 0
+	stack_net 0
+end
+align 4
+dep_fn:
+	do
+		let r0 @ abi.ret0
+		r0 = 1
+		ret
+	end
+end
+EOF
+cat > "$PROJ/imp_root.asm" << 'EOF'
+import "imp_dep.asm" as dep
+emit dep.text
+EOF
+python3 - "$SAPPHIRE" "$PROJ/imp_root.asm" "$PROJ/imp_dep.asm" << 'PYEOF'
+import json, subprocess, sys
+sap, root, dep = sys.argv[1], sys.argv[2], sys.argv[3]
+p = subprocess.Popen([sap, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def rpc(rid, method, params):
+    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}) + "\n")
+    p.stdin.flush()
+    return json.loads(p.stdout.readline())
+
+r1 = rpc(1, "check", {"file": root, "targets": ["sysv_x64"], "contracts": True})
+assert r1["result"]["ok"] is True, r1
+with open(dep, "r") as f:
+    src = f.read()
+with open(dep, "w") as f:
+    f.write(src.replace("r0 = 1", "let bad @ abi.s0\n\t\tbad = 0\n\t\tr0 = 1"))
+r2 = rpc(2, "check", {"file": root, "targets": ["sysv_x64"], "contracts": True})
+assert r2["result"]["ok"] is False, f"warm serve returned stale result after imported file edit: {r2}"
+p.stdin.close()
+p.wait(timeout=5)
+PYEOF
+pass "Warm serve never returns stale diagnostics when an imported file is edited"
+
 echo "ALL MILESTONE 5 CHECKS PASSED ($PASS/$PASS)"

@@ -173,6 +173,13 @@ contract _serve_hash_cstr_arr
 	stack_net 0
 end
 
+contract _serve_has_external_deps
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
 contract _serve_diag_lookup
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -3124,6 +3131,89 @@ _serve_hash_cstr_arr:
 	end
 
 align 4
+// _serve_has_external_deps(arg0=buf, arg1=len) -> ret0=1 if source may reference external files (import/include/incbin), else 0
+_serve_has_external_deps:
+	do
+		let buf @ abi.arg0, len @ abi.arg1, i @ abi.arg2, rem @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		if buf == 0 then
+			r0 = 0
+			ret
+		end
+		i = 0
+		.shed_line:
+		while i <u len do
+			t0:32 = mem8[buf + i]
+			if t0:32 == ' ' then
+				i += 1
+				continue
+			end
+			if t0:32 == '\t' then
+				i += 1
+				continue
+			end
+			rem = len
+			rem -= i
+			if rem >=u 7 then
+				if t0:32 == 'i' then
+					rem = buf
+					rem += i
+					t1:32 = mem8[rem + 1]
+					if t1:32 == 'm' then
+						t1:32 = mem8[rem + 2]
+						if t1:32 == 'p' then
+							t1:32 = mem8[rem + 3]
+							if t1:32 == 'o' then
+								t1:32 = mem8[rem + 4]
+								if t1:32 == 'r' then
+									t1:32 = mem8[rem + 5]
+									if t1:32 == 't' then
+										t1:32 = mem8[rem + 6]
+										if t1:32 == ' ' then
+											r0 = 1
+											ret
+										end
+										if t1:32 == '\t' then
+											r0 = 1
+											ret
+										end
+										if t1:32 == '"' then
+											r0 = 1
+											ret
+										end
+									end
+								end
+							end
+						end
+					elseif t1:32 == 'n' then
+						t1:32 = mem8[rem + 2]
+						if t1:32 == 'c' then
+							t1:32 = mem8[rem + 3]
+							if t1:32 == 'l' then
+								r0 = 1
+								ret
+							end
+							if t1:32 == 'b' then
+								r0 = 1
+								ret
+							end
+						end
+					end
+				end
+			end
+			while i <u len do
+				t0:32 = mem8[buf + i]
+				i += 1
+				if t0:32 == '\n' then
+					goto .shed_line
+				end
+			end
+		end
+		r0 = 0
+		ret
+	end
+
+align 4
 // _serve_diag_lookup(arg0=ServeCtx*, arg1=ServeDiagKey*) -> ret0=ServeDiagEntry* or 0
 _serve_diag_lookup:
 	do
@@ -3439,7 +3529,7 @@ _op_check:
 				mem64[stack + frame.tmp_p] = r0
 				mem64[stack + frame.tmp_l] = r1
 
-				// Warm-session diagnostic cache lookup (when CACHEF_DISABLED == 0)
+				// Warm-session diagnostic cache lookup (when CACHEF_DISABLED == 0 and file is self-contained)
 				t0 = 0
 				mem64[stack + frame.cache_ok] = t0
 				t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
@@ -3447,8 +3537,18 @@ _op_check:
 				if t0 == 0 then
 					t1 = mem64[stack + frame.sctx]
 					if t1 ~= 0 then
-						t0 = 1
-						mem64[stack + frame.cache_ok] = t0
+						a0 = mem64[stack + frame.tmp_p]
+						a1 = mem64[stack + frame.tmp_l]
+						invoke _serve_has_external_deps
+						if r0 == 0 then
+							t0 = 1
+							mem64[stack + frame.cache_ok] = t0
+						end
+					end
+				end
+				t0 = mem64[stack + frame.cache_ok]
+				if t0 ~= 0 then
+					if t0 ~= 0 then
 						addr_stack @a2, frame.dkey
 						mem64[a2 + ServeDiagKey.flags] = flg
 						// path_hash = blake3(fpath)

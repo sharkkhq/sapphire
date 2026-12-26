@@ -571,6 +571,16 @@ _eligible:
 			t0 |= t1
 			t1 = mem64[state + st.ST_DEP_PATH]
 			t0 |= t1
+			t1 = mem64[state + st.ST_CLI_DEF_LEN]
+			t0 |= t1
+			t1 = mem64[state + st.ST_INC_LEN]
+			t0 |= t1
+			t1 = mem64[state + st.ST_CLI_PIN_LEN]
+			t0 |= t1
+			t1 = mem64[state + st.ST_EMBED_SRC]
+			t0 |= t1
+			t1 = mem64[state + st.ST_EXE_IS_LIB]
+			t0 |= t1
 			if t0 ~= 0 then
 				goto .elig_miss
 			end
@@ -654,34 +664,40 @@ try_load_image:
 				goto .load_ret
 			end
 			data = r0
-			end_p = r0
+			if r1 <u 24 then
+				goto .load_corrupt
+			end
+			end_p = data
 			end_p += r1
 			cur = data
 			cur += 24
-			if cur >u end_p then
-				goto .load_corrupt
-			end
 			count = mem64[data]
 			t0 = mem64[data + 16]
 			mem64[stack + frame.image_len] = t0
 			while count ~= 0 do
-				cur += 8
-				if cur >u end_p then
+				t1 = end_p
+				t1 -= cur
+				if t1 <u 8 then
 					goto .load_corrupt
 				end
+				cur += 8
 				t0 = mem64[cur - 8]
 				if t0 == 0 then
 					goto .load_corrupt
 				end
+				t1 = end_p
+				t1 -= cur
+				if t0 >u t1 then
+					goto .load_corrupt
+				end
 				cur += t0
-				if cur >u end_p then
+				t1 = end_p
+				t1 -= cur
+				if t1 <u 32 then
 					goto .load_corrupt
 				end
 				t1 = cur
 				cur += 32
-				if cur >u end_p then
-					goto .load_corrupt
-				end
 				a0 = cur
 				a0 -= 32
 				a0 -= t0

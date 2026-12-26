@@ -1275,6 +1275,31 @@ run_opt_stream:
 					invoke inline_tiny_callees
 					if r0 ~= 0 then
 						total += r0
+						// Recompute stream facts after inlining so newly introduced branches/high-regs are not skipped.
+						invoke opt_facts.analyze_stream_facts
+						t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+						t0 &= sapphire.CACHEF_FORCE_ALL_PASSES
+						if t0 == 0 then
+							skip = 0
+							t1 = mem64[state + sapphire.ST_OPT_LEVEL]
+							t0 = r0
+							t0 &= sapphire.OPTF_HAS_BRANCHES
+							if t0 == 0 then
+								skip |= sapphire.OPTSKIP_BRANCH_INV
+								if t1 >=u sapphire.OPT_LVL_MAX then
+									skip |= sapphire.OPTSKIP_JUMP_THREAD
+								end
+							end
+							t0 = r0
+							t0 &= sapphire.OPTF_HAS_HIGH_REGS
+							if t0 == 0 then
+								t1 = mem64[state + sapphire.ST_ARCH]
+								if t1 ~= sapphire.ARCH_AARCH64 then
+									skip |= sapphire.OPTSKIP_LOWREG
+								end
+							end
+							mem64[state + sapphire.ST_OPT_SKIPPED] = skip
+						end
 						goto .pass_lp
 					end
 				end
