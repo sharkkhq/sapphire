@@ -1978,7 +1978,7 @@ validate_root:
 				end
 			end
 			i = 0
-			while i <u i do
+			while i >=s 0 do
 				t0 = mem64[state + sapphire.ST_BIN_LEN]
 				if i >=u t0 then
 					break
@@ -1990,7 +1990,7 @@ validate_root:
 				if t0 ~= 0 then
 					j = i
 					j += 1
-					while j <u j do
+					while j >=s 0 do
 						t0 = mem64[state + sapphire.ST_BIN_LEN]
 						if j >=u t0 then
 							break

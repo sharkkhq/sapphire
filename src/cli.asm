@@ -769,6 +769,14 @@ apply_toml_defaults:
 			cfg = a1
 			bin = 0
 
+			movi @t0, VERB_RUN
+			if verb == t0 then
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == 0 then
+					addr.near @a0, str_host_abi
+					invoke parse_target
+				end
+			end
 			movi @t0, VERB_RUN | VERB_PLAN
 			t0 &= verb
 			if t0 ~= 0 then
@@ -1229,8 +1237,20 @@ apply_toml_defaults:
 				end
 			end
 
-			// 3b. Per-target default output `build/<abi>/<name>` for [bin.*] or conventional src/main.hydro
+			// 3b. Default hosted .hydro root to host ABI when no target was specified,
+			// and compute per-target default output `build/<abi>/<name>` for [bin.*] or .hydro entry
 			if verb == VERB_BUILD then
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == 0 then
+					a0 = mem64[cfg + CFG_IN]
+					if a0 ~= 0 then
+						invoke hydro_bridge.ends_with_hydro
+						if r0 ~= 0 then
+							addr.near @a0, str_host_abi
+							invoke parse_target
+						end
+					end
+				end
 				t0 = mem64[cfg + CFG_OUT]
 				if t0 == 0 then
 					out_p = 0

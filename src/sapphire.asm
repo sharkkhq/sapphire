@@ -1370,6 +1370,10 @@ host_main:
 			if verb == cli.VERB_BUILD then
 				goto .do_build_out
 			end
+			movi @t1, cli.VERB_RUN
+			if verb == t1 then
+				goto .do_build_out
+			end
 			if verb == cli.VERB_EXPAND then
 				goto .do_expand_out
 			end

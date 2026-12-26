@@ -1742,7 +1742,7 @@ _run_scaffold_project:
 .project_main: byte "main.hydro", 0
 .project_toml: byte "sapphire.toml", 0
 .project_header: byte "[project]\nname = ", 0
-.project_source: byte "export function main(): i64\n\treturn 0\nend\n", 0
+.project_source: byte "region text\n\nexport function main(): i64\n\treturn 0\nend\n\nend\n", 0
 .project_json: byte "{\"kind\":\"project\",\"name\":", 0
 .project_manifest: byte ",\"manifest\":", 0
 .project_entry: byte ",\"entry\":", 0

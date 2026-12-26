@@ -309,4 +309,125 @@ if (cd "$TMP/empty_arr" && "$SAPPHIRE" build --target sysv_x64 ok.asm -o out.bin
 fi
 ok "empty string and empty array in sapphire.toml rejected cleanly"
 
+echo "=== 6. Milestone 2 CLI: no-arg help, scoped help, new project, run, fmt, inspect plan, serve plan ==="
+# No-arg sapphire prints concise help on stdout and exits 0
+NOARG_OUT="$("$SAPPHIRE")"
+if ! printf '%s\n' "$NOARG_OUT" | grep -q "Usage: sapphire"; then
+	fail "no-arg sapphire did not print concise help on stdout"
+fi
+ok "no-arg sapphire prints concise help on stdout (exit 0)"
+
+# Scoped per-verb --help teaches that verb (not top-level catalog)
+BLD_HELP="$("$SAPPHIRE" build --help)"
+if ! printf '%s\n' "$BLD_HELP" | grep -q "Examples:"; then
+	fail "sapphire build --help missing Examples section: $BLD_HELP"
+fi
+if printf '%s\n' "$BLD_HELP" | grep -q "Core verbs:"; then
+	fail "sapphire build --help repeated top-level catalog instead of scoped help"
+fi
+RUN_HELP="$("$SAPPHIRE" run --help)"
+if ! printf '%s\n' "$RUN_HELP" | grep -q "sapphire run"; then
+	fail "sapphire run --help missing scoped run help"
+fi
+ok "scoped per-verb --help teaches build/run without repeating top-level catalog"
+
+# sapphire new project <name> + conventional src/main.hydro build & run
+(
+	cd "$TMP"
+	"$SAPPHIRE" new project hello_m2 >/dev/null
+)
+if [ ! -f "$TMP/hello_m2/sapphire.toml" ] || [ ! -f "$TMP/hello_m2/src/main.hydro" ]; then
+	fail "sapphire new project hello_m2 did not create manifest and src/main.hydro"
+fi
+if (cd "$TMP" && "$SAPPHIRE" new project hello_m2 >/dev/null 2>&1); then
+	fail "sapphire new project overwrote existing directory"
+fi
+(
+	cd "$TMP/hello_m2"
+	"$SAPPHIRE" build
+	"$SAPPHIRE" run
+)
+if [ ! -s "$TMP/hello_m2/build/sysv_x64/hello_m2" ]; then
+	fail "conventional src/main.hydro build did not emit build/sysv_x64/hello_m2"
+fi
+ok "sapphire new project + conventional src/main.hydro build & run work end-to-end"
+
+# sapphire run refuses non-host target and non-executable emit
+if (cd "$TMP/hello_m2" && "$SAPPHIRE" run -t aapcs64 >/dev/null 2>&1); then
+	fail "sapphire run accepted non-host target aapcs64 on sysv_x64"
+fi
+if (cd "$TMP/hello_m2" && "$SAPPHIRE" run --emit obj >/dev/null 2>&1); then
+	fail "sapphire run accepted non-executable --emit obj"
+fi
+ok "sapphire run refuses non-host targets and non-executable formats"
+
+# sapphire fmt alias
+cp "$TMP/fmtproj/badfmt.asm" "$TMP/fmtproj/badfmt2.asm"
+"$SAPPHIRE" fmt --diff --target sysv_x64 "$TMP/fmtproj/badfmt2.asm" >/dev/null
+"$SAPPHIRE" fmt --write --target sysv_x64 "$TMP/fmtproj/badfmt2.asm" >/dev/null
+"$SAPPHIRE" check --target sysv_x64 --profile strict "$TMP/fmtproj/badfmt2.asm" >/dev/null
+ok "sapphire fmt --diff / --write formats cleanly"
+
+# sapphire inspect plan (human + JSON) + serve plan parity + [project].default + multi-bin listing
+mkdir -p "$TMP/multi/src"
+printf 'nop\n' > "$TMP/multi/src/a.asm"
+printf 'nop\n' > "$TMP/multi/src/b.asm"
+cat > "$TMP/multi/sapphire.toml" <<'EOF'
+[project]
+name = "studio"
+default = "viewer"
+opt = "safe"
+
+[bin.viewer]
+entry = "src/a.asm"
+sidecar = true
+
+[bin.boot]
+entry = "src/b.asm"
+targets = ["sysv_x64"]
+out = "build/boot.bin"
+EOF
+PLAN_HUM="$(cd "$TMP/multi" && "$SAPPHIRE" inspect plan)"
+if ! printf '%s\n' "$PLAN_HUM" | grep -q "project.default"; then
+	fail "inspect plan did not report project.default origin: $PLAN_HUM"
+fi
+PLAN_CLI_JSON="$(cd "$TMP/multi" && "$SAPPHIRE" inspect plan boot --json)"
+if ! printf '%s\n' "$PLAN_CLI_JSON" | grep -q '"target_origin":"bin.boot"'; then
+	fail "inspect plan boot --json missing bin.boot target origin: $PLAN_CLI_JSON"
+fi
+PLAN_SRV_JSON="$(cd "$TMP/multi" && printf '{"jsonrpc":"2.0","id":1,"method":"plan","params":{"bin":"boot"}}\n' | "$SAPPHIRE" serve)"
+if ! printf '%s\n' "$PLAN_SRV_JSON" | grep -Fq "$PLAN_CLI_JSON"; then
+	fail "serve plan JSON did not match CLI inspect plan --json: srv=$PLAN_SRV_JSON cli=$PLAN_CLI_JSON"
+fi
+ok "sapphire inspect plan (human + JSON) matches sapphire serve plan RPC"
+
+# Multi-bin without default lists valid binary names
+mkdir -p "$TMP/ambig/src"
+printf 'nop\n' > "$TMP/ambig/src/a.asm"
+printf 'nop\n' > "$TMP/ambig/src/b.asm"
+cat > "$TMP/ambig/sapphire.toml" <<'EOF'
+[bin.alpha]
+entry = "src/a.asm"
+
+[bin.beta]
+entry = "src/b.asm"
+EOF
+AMBIG_ERR="$(cd "$TMP/ambig" && "$SAPPHIRE" build 2>&1 || true)"
+if ! printf '%s\n' "$AMBIG_ERR" | grep -q "alpha" || ! printf '%s\n' "$AMBIG_ERR" | grep -q "beta"; then
+	fail "ambiguous multi-bin build did not list available binaries: $AMBIG_ERR"
+fi
+ok "ambiguous multi-bin build refuses and lists valid [bin.*] names"
+
+# Negative manifest checks: invalid default, duplicate key, colliding outputs, [package].entry conflict
+neg_v2 "bad_default" $'[project]\ndefault = "missing"\n[bin.a]\nentry = "ok.asm"'
+neg_v2 "dup_key" $'[project]\nname = "a"\nname = "b"'
+neg_v2 "collide_out" $'[bin.a]\nentry = "ok.asm"\nout = "build/same.bin"\n[bin.b]\nentry = "ok.asm"\nout = "build/same.bin"'
+ok "invalid project.default, duplicate keys, and colliding outputs rejected cleanly"
+
+# Empty proof selection is NOT success
+if (cd "$TMP/v2proj" && "$SAPPHIRE" prove --target sysv_x64 --only nonexistent_symbol src/prove_ok.asm >/dev/null 2>&1); then
+	fail "sapphire prove succeeded on empty proof selection (--only nonexistent_symbol)"
+fi
+ok "sapphire prove rejects empty proof selection with non-zero exit"
+
 echo "PASS: test_cli_v2 ($PASS checks)"
