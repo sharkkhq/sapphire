@@ -4291,9 +4291,19 @@ _op_plan:
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ps @ abi.s0, pe @ abi.s1
 		assert_distinct r0, r1
-		frame save abi.lr, abi.s0, abi.s1, locals(cfg: u8[cli.CFG_SIZE], pl: u8[plan.BP_SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(cfg: u8[cli.CFG_SIZE], pl: u8[plan.BP_SIZE], sv_abi: u64, sv_abi_nm: u64, sv_arch: u64, sv_fmt: u64), align 16
 			ps = a0
 			pe = a1
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			t0 = mem64[state + sapphire.ST_ABI]
+			mem64[stack + frame.sv_abi] = t0
+			t0 = mem64[state + sapphire.ST_ABI_NAME]
+			mem64[stack + frame.sv_abi_nm] = t0
+			t0 = mem64[state + sapphire.ST_ARCH]
+			mem64[stack + frame.sv_arch] = t0
+			t0 = mem64[state + sapphire.ST_OUT_FMT]
+			mem64[stack + frame.sv_fmt] = t0
 
 			addr_stack @a2, frame.cfg
 			t0 = 0
@@ -4401,6 +4411,14 @@ _op_plan:
 			r0 = 0
 			r1 = 0
 			.opl_ret:
+			t0 = mem64[stack + frame.sv_abi]
+			mem64[state + sapphire.ST_ABI] = t0
+			t0 = mem64[stack + frame.sv_abi_nm]
+			mem64[state + sapphire.ST_ABI_NAME] = t0
+			t0 = mem64[stack + frame.sv_arch]
+			mem64[state + sapphire.ST_ARCH] = t0
+			t0 = mem64[stack + frame.sv_fmt]
+			mem64[state + sapphire.ST_OUT_FMT] = t0
 		end
 		ret
 	end

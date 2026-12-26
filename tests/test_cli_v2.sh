@@ -347,19 +347,41 @@ fi
 	"$SAPPHIRE" build
 	"$SAPPHIRE" run
 )
-if [ ! -s "$TMP/hello_m2/build/sysv_x64/hello_m2" ]; then
-	fail "conventional src/main.hydro build did not emit build/sysv_x64/hello_m2"
+# Dynamic host ABI detection (portable across sysv_x64, aapcs64, darwin_a64)
+HOST_ARCH="$(uname -m)"
+HOST_OS="$(uname -s)"
+if [ "$HOST_OS" = "Darwin" ] && [ "$HOST_ARCH" = "arm64" ]; then
+	HOST_ABI="darwin_a64"
+	FOREIGN_ABI="sysv_x64"
+elif [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; then
+	HOST_ABI="aapcs64"
+	FOREIGN_ABI="sysv_x64"
+else
+	HOST_ABI="sysv_x64"
+	FOREIGN_ABI="aapcs64"
+fi
+if [ ! -s "$TMP/hello_m2/build/$HOST_ABI/hello_m2" ]; then
+	fail "conventional src/main.hydro build did not emit build/$HOST_ABI/hello_m2"
 fi
 ok "sapphire new project + conventional src/main.hydro build & run work end-to-end"
 
-# sapphire run refuses non-host target and non-executable emit
-if (cd "$TMP/hello_m2" && "$SAPPHIRE" run -t aapcs64 >/dev/null 2>&1); then
-	fail "sapphire run accepted non-host target aapcs64 on sysv_x64"
+# sapphire run refuses non-host target, raw arch target, and non-executable emit
+if (cd "$TMP/hello_m2" && "$SAPPHIRE" run -t "$FOREIGN_ABI" >/dev/null 2>&1); then
+	fail "sapphire run accepted non-host target $FOREIGN_ABI on $HOST_ABI"
+fi
+if (cd "$TMP/hello_m2" && "$SAPPHIRE" run -t aarch64 >/dev/null 2>&1); then
+	fail "sapphire run accepted raw arch target -t aarch64"
 fi
 if (cd "$TMP/hello_m2" && "$SAPPHIRE" run --emit obj >/dev/null 2>&1); then
 	fail "sapphire run accepted non-executable --emit obj"
 fi
-ok "sapphire run refuses non-host targets and non-executable formats"
+ok "sapphire run refuses non-host targets, raw arch targets, and non-executable formats"
+
+# Argumentless fmt outside a project exits non-zero cleanly (no null deref)
+if (cd "$TMP" && "$SAPPHIRE" fmt >/dev/null 2>&1); then
+	fail "argumentless sapphire fmt outside a project should exit non-zero"
+fi
+ok "argumentless sapphire fmt without input fails cleanly (no crash)"
 
 # sapphire fmt alias
 cp "$TMP/fmtproj/badfmt.asm" "$TMP/fmtproj/badfmt2.asm"
@@ -418,11 +440,20 @@ if ! printf '%s\n' "$AMBIG_ERR" | grep -q "alpha" || ! printf '%s\n' "$AMBIG_ERR
 fi
 ok "ambiguous multi-bin build refuses and lists valid [bin.*] names"
 
-# Negative manifest checks: invalid default, duplicate key, colliding outputs, [package].entry conflict
+# Multi-RPC warm serve session: consecutive plan RPCs do not concatenate stale output or leak target
+MULTI_SRV="$(cd "$TMP/multi" && printf '{"jsonrpc":"2.0","id":1,"method":"plan","params":{"bin":"boot","target":"aapcs64"}}\n{"jsonrpc":"2.0","id":2,"method":"plan","params":{"bin":"boot"}}\n' | "$SAPPHIRE" serve)"
+SECOND_LINE="$(printf '%s\n' "$MULTI_SRV" | tail -n 1)"
+if ! printf '%s\n' "$SECOND_LINE" | grep -q '"target":"sysv_x64"'; then
+	fail "warm serve plan RPC leaked previous target or corrupted JSON: $SECOND_LINE"
+fi
+ok "warm serve consecutive plan RPCs isolate ST_OUT_LEN and ST_ABI"
+
+# Negative manifest checks: invalid default, duplicate key, colliding outputs (including non-final CSV target)
 neg_v2 "bad_default" $'[project]\ndefault = "missing"\n[bin.a]\nentry = "ok.asm"'
 neg_v2 "dup_key" $'[project]\nname = "a"\nname = "b"'
 neg_v2 "collide_out" $'[bin.a]\nentry = "ok.asm"\nout = "build/same.bin"\n[bin.b]\nentry = "ok.asm"\nout = "build/same.bin"'
-ok "invalid project.default, duplicate keys, and colliding outputs rejected cleanly"
+neg_v2 "collide_out_csv" $'[bin.a]\nentry = "ok.asm"\ntargets = ["sysv_x64", "aapcs64"]\nout = "build/same.bin"\n[bin.b]\nentry = "ok.asm"\ntargets = ["sysv_x64"]\nout = "build/same.bin"'
+ok "invalid project.default, duplicate keys, and colliding outputs (incl. non-final CSV target) rejected cleanly"
 
 # Empty proof selection is NOT success
 if (cd "$TMP/v2proj" && "$SAPPHIRE" prove --target sysv_x64 --only nonexistent_symbol src/prove_ok.asm >/dev/null 2>&1); then

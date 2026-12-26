@@ -395,6 +395,104 @@ check_hydro_companion_conflict:
 		ret
 	end
 
+contract check_hydro_vs_asm_conflict
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+// check_hydro_vs_asm_conflict(arg0=canon_hydro_path, arg1=inc_file, arg2=inc_line) -> ret0=1(ok)/0(conflict)
+// Symmetric check when a generated .asm companion was imported BEFORE its .hydro source.
+align 4
+check_hydro_vs_asm_conflict:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_path @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_apath @ abi.s3, s_idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_path = a0
+			s_file = a1
+			s_line = a2
+			a0 = s_path
+			invoke sys.strlen
+			if r0 <u 6 then
+				r0 = 1
+				goto .cha_ret
+			end
+			s_idx = r0
+			s_idx -= 6
+			a0 = s_idx
+			a0 += 5
+			invoke sys.alloc
+			s_apath = r0
+			a1 = 0
+			while a1 <u s_idx do
+				t0:32 = mem8[s_path + a1]
+				mem8[s_apath + a1] = t0:32
+				a1 += 1
+			end
+			a0 = s_apath
+			a0 += s_idx
+			t0 = '.'
+			mem8[a0] = t0:32
+			t0 = 'a'
+			mem8[a0 + 1] = t0:32
+			t0 = 's'
+			mem8[a0 + 2] = t0:32
+			t0 = 'm'
+			mem8[a0 + 3] = t0:32
+			t0 = 0
+			mem8[a0 + 4] = t0:32
+
+			s_idx = 0
+			.cha_mod_lp:
+			t0 = mem64[state + sapphire.ST_MOD_LEN]
+			if s_idx <s t0 then
+				t1 = mem64[state + sapphire.ST_MODS]
+				a0 = s_idx
+				t0 = sapphire.MOD_SIZE
+				a0 *= t0
+				t1 += a0
+				a1 = mem64[t1 + sapphire.MOD_NORM]
+				a0 = s_apath
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = s_apath
+					invoke sys.read_file
+					if r0 ~= 0 then
+						if r1 >=u 21 then
+							a1 = 0
+							addr.near @a2, _hb_gen_hdr
+							while a1 <u 21 do
+								t0:32 = mem8[r0 + a1]
+								t1:32 = mem8[a2 + a1]
+								if t0:32 ~= t1:32 then
+									break
+								end
+								a1 += 1
+							end
+							if a1 == 21 then
+								a0 = s_file
+								a1 = s_line
+								addr.near @a2, _hb_m_conflict
+								invoke sys.diag_err
+								r0 = 0
+								goto .cha_ret
+							end
+						end
+					end
+				end
+				s_idx += 1
+				goto .cha_mod_lp
+			end
+			r0 = 1
+			.cha_ret:
+		end
+		ret
+	end
+
 _hb_dot_hydro:    byte "./hydro", 0
 _hb_hydro:        byte "hydro", 0
 _hb_arg_compile:  byte "compile", 0

@@ -214,6 +214,25 @@ fi
 if ! grep -Fq "conflicting import" "$TMP/conflict/err.txt"; then
 	fail "missing conflict diagnostic: $(cat "$TMP/conflict/err.txt")"
 fi
-ok "generated .asm companion imported alongside .hydro source rejected at import site"
+# Reverse import order: generated .asm BEFORE .hydro must also be rejected!
+cat > "$TMP/conflict/rev.asm" <<'EOF'
+import "lib.asm" as alib
+import "lib.hydro" as hlib
+nop
+EOF
+if (cd "$TMP/conflict" && "$SAPPHIRE" build --target sysv_x64 rev.asm -o out.bin 2>"$TMP/conflict/rev_err.txt"); then
+	fail "accepted conflicting generated .asm companion imported BEFORE .hydro source"
+fi
+if ! grep -Fq "conflicting import" "$TMP/conflict/rev_err.txt"; then
+	fail "missing reverse-order conflict diagnostic: $(cat "$TMP/conflict/rev_err.txt")"
+fi
+ok "generated .asm companion imported alongside .hydro source rejected in both import orders"
+
+echo "=== 6. --deps depfile records .hydro inputs ==="
+"$SAPPHIRE" build --prune --target sysv_x64 --deps "$TMP/glyf.d" "$ROOT/tools/glyf/main.asm" -o "$TMP/glyf_dep"
+if ! grep -Fq "cli.hydro" "$TMP/glyf.d"; then
+	fail "--deps depfile missing cli.hydro: $(cat "$TMP/glyf.d")"
+fi
+ok "--deps depfile records imported .hydro source (cli.hydro)"
 
 echo "PASS: test_mixed_hydro ($PASS checks)"

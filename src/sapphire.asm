@@ -1019,12 +1019,16 @@ host_main:
 				movi @a0, cli.CFGF_FMT_ONLY
 				t1 |= a0
 				mem64[t0 + cli.CFG_FLAGS] = t1
-				movi @verb, cli.VERB_FIX
 			end
 
 			t1 = cli.VERB_FIX >> 16
 			t1 <<= 16
+			movi @a0, cli.VERB_FMT
 			if verb == t1 then
+				goto .do_fix_fmt
+			end
+			if verb == a0 then
+				.do_fix_fmt:
 				invoke toml.discover_and_load
 				if r0 == 0 then
 					goto .exit_err
@@ -1043,6 +1047,13 @@ host_main:
 				t1 = mem64[t0 + cli.CFG_FLAGS]
 				t1 &= cli.CFGF_FMT_ONLY
 				if t1 ~= 0 then
+					in_path = mem64[t0 + cli.CFG_IN]
+					if in_path == 0 then
+						a0 = 2
+						addr.near @a1, msg_fmt_no_in
+						invoke sys.write_cstr
+						goto .exit_usage
+					end
 					t1 = 1
 					mem64[state + ST_COLLECT_ADV] = t1
 					a0 = ADVF_FMT
@@ -1149,15 +1160,21 @@ host_main:
 					invoke sys.write_cstr
 					goto .exit_err
 				end
+				t0 = mem64[state + ST_ARCH]
+				t1 = HOST_ARCH_ID
+				if t0 ~= t1 then
+					a0 = 2
+					addr.near @a1, msg_run_nonhost
+					invoke sys.write_cstr
+					goto .exit_err
+				end
 				t0 = mem64[state + ST_ABI]
-				if t0 ~= 0 then
-					t1 = HOST_ABI_ID
-					if t0 ~= t1 then
-						a0 = 2
-						addr.near @a1, msg_run_nonhost
-						invoke sys.write_cstr
-						goto .exit_err
-					end
+				t1 = HOST_ABI_ID
+				if t0 ~= t1 then
+					a0 = 2
+					addr.near @a1, msg_run_nonhost
+					invoke sys.write_cstr
+					goto .exit_err
 				end
 				if out_path == 0 then
 					addr.near @out_path, str_run_default_out
@@ -1925,14 +1942,18 @@ msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advi
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:      byte "error: cannot write output file\n", 0
 msg_run_nonhost:    byte "error: sapphire run requires a host-target executable\n", 0
+msg_fmt_no_in:      byte "error: missing input file for fmt\n", 0
 str_run_default_out: byte "build/run.out", 0
 
 if_abi darwin_a64
 HOST_ABI_ID = ABI_DARWIN_A64
+HOST_ARCH_ID = ARCH_AARCH64
 elseif_arch aarch64
 HOST_ABI_ID = ABI_AAPCS64
+HOST_ARCH_ID = ARCH_AARCH64
 else
 HOST_ABI_ID = ABI_SYSV_X64
+HOST_ARCH_ID = ARCH_X86
 end
 
 contract _ensure_parent_dir

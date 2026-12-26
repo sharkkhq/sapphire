@@ -475,6 +475,13 @@ resolve_build_plan:
 				invoke _make_bin_origin
 				bin_org = r0
 				t0 = mem64[bin + toml.BT_ENTRY]
+				if t0 == 0 then
+					a0 = 2
+					addr.near @a1, _pl_err_no_entry
+					invoke sys.write_cstr
+					r0 = 2
+					goto .rpl_ret
+				end
 				mem64[pl + BP_ENTRY] = t0
 				addr.near @t0, _pl_org_proj_def
 				mem64[pl + BP_ENTRY_ORIGIN] = t0
@@ -492,6 +499,13 @@ resolve_build_plan:
 				invoke _make_bin_origin
 				bin_org = r0
 				t0 = mem64[bin + toml.BT_ENTRY]
+				if t0 == 0 then
+					a0 = 2
+					addr.near @a1, _pl_err_no_entry
+					invoke sys.write_cstr
+					r0 = 2
+					goto .rpl_ret
+				end
 				mem64[pl + BP_ENTRY] = t0
 				addr.near @t0, _pl_org_sole_bin
 				mem64[pl + BP_ENTRY_ORIGIN] = t0
@@ -627,7 +641,7 @@ resolve_build_plan:
 					addr.near @t0, _pl_org_proj
 					mem64[pl + BP_PRUNE_ORIGIN] = t0
 				else
-					t0 = 0
+					t0 = 1
 					mem64[pl + BP_PRUNE] = t0
 					addr.near @t0, _pl_org_builtin
 					mem64[pl + BP_PRUNE_ORIGIN] = t0
@@ -710,6 +724,8 @@ resolve_build_plan:
 				end
 			else
 				t0 = mem64[stack + frame.from_conv]
+				t1 = mem64[pl + BP_IS_HYDRO]
+				t0 |= t1
 				if t0 ~= 0 then
 					a0 = mem64[pl + BP_TARGET]
 					a1 = mem64[state + sapphire.ST_PROJ_NAME]
@@ -721,7 +737,14 @@ resolve_build_plan:
 					addr.near @t0, _pl_org_default
 					mem64[pl + BP_OUT_ORIGIN] = t0
 				else
-					addr.near @t0, _pl_default_aout
+					t0 = mem64[state + sapphire.ST_OUT_FMT]
+					if t0 == sapphire.FMT_OBJECT then
+						addr.near @t0, _pl_default_aobj
+					elseif t0 == sapphire.FMT_EXE then
+						addr.near @t0, _pl_default_aexe
+					else
+						addr.near @t0, _pl_default_abin
+					end
 					mem64[pl + BP_OUT_PATH] = t0
 					addr.near @t0, _pl_org_builtin
 					mem64[pl + BP_OUT_ORIGIN] = t0
@@ -773,6 +796,18 @@ _write_json_str:
 				elseif t0:32 == 10 then
 					a0 = fd
 					addr.near @a1, _pl_j_esc_n
+					invoke sys.write_cstr
+				elseif t0:32 == 9 then
+					a0 = fd
+					addr.near @a1, _pl_j_esc_t
+					invoke sys.write_cstr
+				elseif t0:32 == 13 then
+					a0 = fd
+					addr.near @a1, _pl_j_esc_r
+					invoke sys.write_cstr
+				elseif t0:32 <u 32 then
+					a0 = fd
+					addr.near @a1, _pl_j_esc_sp
 					invoke sys.write_cstr
 				else
 					mem8[stack + frame.ch] = t0:32
@@ -1164,6 +1199,27 @@ _buf_append_json_str:
 					addr.near @a3, _pl_j_esc_n
 					invoke sys.buf_append_cstr
 					pos = r0
+				elseif t0:32 == 9 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_j_esc_t
+					invoke sys.buf_append_cstr
+					pos = r0
+				elseif t0:32 == 13 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_j_esc_r
+					invoke sys.buf_append_cstr
+					pos = r0
+				elseif t0:32 <u 32 then
+					a0 = buf
+					a1 = pos
+					a2 = cap
+					addr.near @a3, _pl_j_esc_sp
+					invoke sys.buf_append_cstr
+					pos = r0
 				else
 					if pos <u cap then
 						mem8[buf + pos] = t0:32
@@ -1490,7 +1546,9 @@ _pl_build_pfx:      byte "build/", 0
 _pl_slash:          byte "/", 0
 _pl_conv_entry:     byte "src/main.hydro", 0
 _pl_main_nm:        byte "main", 0
-_pl_default_aout:   byte "a.out", 0
+_pl_default_abin:   byte "a.bin", 0
+_pl_default_aobj:   byte "a.o", 0
+_pl_default_aexe:   byte "a.exe", 0
 _pl_indent2:        byte "  ", 0
 _pl_nl:             byte "\n", 0
 _pl_true:           byte "true", 0
@@ -1520,6 +1578,9 @@ _pl_j_q:            byte "\"", 0
 _pl_j_esc_q:        byte "\\\"", 0
 _pl_j_esc_bs:       byte "\\\\", 0
 _pl_j_esc_n:        byte "\\n", 0
+_pl_j_esc_t:        byte "\\t", 0
+_pl_j_esc_r:        byte "\\r", 0
+_pl_j_esc_sp:       byte " ", 0
 _pl_j_k_man:        byte "{\"manifest\":", 0
 _pl_j_k_root:       byte ",\"root\":", 0
 _pl_j_k_bin:        byte ",\"bin\":", 0

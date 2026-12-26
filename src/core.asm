@@ -3278,6 +3278,11 @@ parse_include_ex:
 			a0 = s_norm
 			invoke hydro_bridge.ends_with_hydro
 			if r0 ~= 0 then
+				t0 = mem64[state + sapphire.ST_DEP_PATH]
+				if t0 ~= 0 then
+					a0 = s_norm
+					invoke sys.dep_record
+				end
 				t0 = mem64[s_args + PIA_IS_ROOT]
 				if t0 ~= 0 then
 					a0 = s_norm
@@ -3288,6 +3293,15 @@ parse_include_ex:
 					mem64[stack + frame.src_cap] = t0
 					addr.near @s_norm, _pi_m_hydro_root
 				else
+					a0 = s_norm
+					a1 = mem64[s_args + PIA_INC_FILE]
+					a2 = mem64[s_args + PIA_INC_LINE]
+					invoke hydro_bridge.check_hydro_vs_asm_conflict
+					if r0 == 0 then
+						r0 = 0
+						r1 = -1
+						goto .pi_ret
+					end
 					a0 = s_norm
 					a1 = mem64[s_args + PIA_INC_FILE]
 					a2 = mem64[s_args + PIA_INC_LINE]

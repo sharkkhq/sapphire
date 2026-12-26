@@ -372,7 +372,7 @@ err_pkg_add:       byte "duplicate package name in sapphire.toml", 0
 err_entry_escape:  byte "package entry path must stay inside its package directory", 0
 err_manifest_read: byte "cannot read package sapphire.toml", 0
 err_entry_mixed:   byte "[package].entry cannot be combined with legacy sapphire/hydro", 0
-err_duplicate_key: byte "duplicate key ", 0
+err_duplicate_key: byte "duplicate key '", 0
 err_default:       byte "[project].default references unknown binary '", 0
 err_collision:     byte "colliding output path '", 0
 s_quote:           byte "'", 0
@@ -1935,12 +1935,17 @@ _toml_target_contains:
 				a1 = endp
 				a1 -= key
 				if a0 == a1 then
-					a0 = start
-					a1 = key
-					a2 = cur
-					a2 -= start
-					invoke streq_n
-					if r0 ~= 0 then
+					a2 = 0
+					while a2 <u a0 do
+						t0:32 = mem8[start + a2]
+						a1:32 = mem8[key + a2]
+						if t0:32 ~= a1:32 then
+							break
+						end
+						a2 += 1
+					end
+					if a2 == a0 then
+						r0 = 1
 						goto .done
 					end
 				end
@@ -3383,6 +3388,18 @@ parse_v2_kv:
 					end
 					t0 = mem64[stack + frame.bit]
 					if t0 ~= 0 then
+						t1:32 = mem8[r0]
+						if t1:32 ~= '/' then
+							a1 := r0
+							a0 = mem64[ctx + TomlCtx.bdir]
+							if a0 ~= 0 then
+								invoke sys.path_join
+								a0 := r0
+								invoke sys.path_normalize
+							else
+								r0 := a1
+							end
+						end
 						mem64[state + sapphire.ST_TOOLS_HYDRO] = r0
 					end
 					r0 = 1
@@ -3960,6 +3977,9 @@ discover_and_load:
 						if a0 == 0 then
 							a0 = sapphire.PM_ST_NEW
 							mem64[t1 + sapphire.PM_STATE] = a0
+							t0 = 0
+							mem64[state + sapphire.ST_CONFIG_PATH] = t0
+							mem64[state + sapphire.ST_PROJ_MANIFEST] = t0
 						else
 							a0 = mem64[stack + frame.root_m]
 							invoke pkg_load_children
