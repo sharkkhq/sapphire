@@ -1682,7 +1682,7 @@ grow_sym_ht:
 			mem64[stack + frame.new_cap] = t1
 			a0 := t1
 			a0 <<= 3
-			invoke sys.alloc
+			invoke hsys.alloc
 			if r0 == 0 then
 				goto .ret
 			end
@@ -1778,7 +1778,7 @@ open_scope:
             end
             mem64[state + defs.State.scope_cap] = a0
             a0 <<= 3
-            invoke sys.alloc
+            invoke hsys.alloc
             s_new := r0
             a0 = mem64[state + defs.State.scope_starts]
             a1 = 0
@@ -1944,7 +1944,7 @@ alloc_type:
             if s_id >=u t1 then
                 a0 := s_line
                 addr.near @a1, m_ty_oom
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 goto .ret
             end
@@ -1959,7 +1959,7 @@ alloc_type:
                     a0 <<= 1
                     mem64[state + defs.State.type_page_cap] = a0
                     a0 <<= 3
-                    invoke sys.alloc
+                    invoke hsys.alloc
                     mem64[stack + frame.ndir] = r0
                     a0 = mem64[state + defs.State.types]
                     a1 = 0
@@ -1976,7 +1976,7 @@ alloc_type:
                     mem64[state + defs.State.types] = t1
                 end
                 movi @a0, defs.TYPE_PAGE_BYTES
-                invoke sys.alloc
+                invoke hsys.alloc
                 t1 = mem64[state + defs.State.types]
                 t0 = mem64[stack + frame.pidx]
                 t0 <<= 3
@@ -2051,7 +2051,7 @@ type_ht_insert:
 			t0 = mem64[state + defs.State.type_ht_ptr]
 			if t0 == 0 then
 				a0 = 1024
-				invoke sys.alloc
+				invoke hsys.alloc
 				if r0 == 0 then
 					goto .ret
 				end
@@ -2070,7 +2070,7 @@ type_ht_insert:
 					mem64[stack + frame.new_cap] = t1
 					a0 := t1
 					a0 <<= 2
-					invoke sys.alloc
+					invoke hsys.alloc
 					if r0 == 0 then
 						goto .ret
 					end
@@ -2234,14 +2234,14 @@ intern_array_type:
 			if s_cnt == 0 then
 				a0 := s_line
 				addr.near @a1, m_bad_arr_len
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				r0 = defs.TY_ID_ERROR
 				goto .ret
 			end
 			if s_cnt >u t0 then
 				a0 := s_line
 				addr.near @a1, m_bad_arr_len
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				r0 = defs.TY_ID_ERROR
 				goto .ret
 			end
@@ -2291,7 +2291,7 @@ intern_array_type:
 			if t0 >u a0 then
 				a0 := s_line
 				addr.near @a1, m_arr_ovf
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				r0 = defs.TY_ID_ERROR
 				goto .ret
 			end
@@ -2385,7 +2385,7 @@ intern_fn_type:
 			.probe_miss:
 			end
 			a0 = 24
-			invoke sys.alloc
+			invoke hsys.alloc
 			mem64[stack + frame.copy] = r0
 			if r0 ~= 0 then
 				a2 = 0
@@ -2433,7 +2433,7 @@ fn_sym_to_type:
 			if t0 ~= 0 then
 				a0 := s_line
 				addr.near @a1, m_fnptr_ret2
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				r0 = defs.TY_ID_ERROR
 				goto .ret
 			end
@@ -2442,7 +2442,7 @@ fn_sym_to_type:
 			if a0 == 0 then
 				a0 := s_line
 				addr.near @a1, m_fnptr_nosig
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				r0 = defs.TY_ID_ERROR
 				goto .ret
 			end
@@ -2452,7 +2452,7 @@ fn_sym_to_type:
 			if t0 ~= 0 then
 				a0 := s_line
 				addr.near @a1, m_fnptr_pin
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				r0 = defs.TY_ID_ERROR
 				goto .ret
 			end
@@ -2479,7 +2479,7 @@ fn_sym_to_type:
 					else
 						a0 := s_line
 						addr.near @a1, m_too_many_prm
-						invoke sys.diag_err
+						invoke hsys.diag_err
 						r0 = defs.TY_ID_ERROR
 						goto .ret
 					end
@@ -2513,7 +2513,7 @@ alloc_sym:
             if t0 >=u t1 then
                 a0 := s_line
                 addr.near @a1, m_sym_oom
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 goto .ret
             end
@@ -2529,7 +2529,7 @@ alloc_sym:
                     a0 <<= 1
                     mem64[state + defs.State.sym_page_cap] = a0
                     a0 <<= 3
-                    invoke sys.alloc
+                    invoke hsys.alloc
                     mem64[stack + frame.ndir] = r0
                     a0 = mem64[state + defs.State.syms]
                     a1 = 0
@@ -2546,7 +2546,7 @@ alloc_sym:
                     mem64[state + defs.State.syms] = t1
                 end
                 movi @a0, defs.SYM_PAGE_BYTES
-                invoke sys.alloc
+                invoke hsys.alloc
                 t1 = mem64[state + defs.State.syms]
                 t0 = mem64[stack + frame.pidx]
                 t0 <<= 3
@@ -2660,7 +2660,7 @@ lookup_sym:
                 a1 := s_len
                 a2 = mem64[s_sp + defs.Sym.name_ptr]
                 a3 := t1
-                invoke sys.streq_slice
+                invoke hsys.streq_slice
                 if r0 ~= 0 then
                     // If this hit is a scope-0 global and we are inside a namespace,
                     // check namespace siblings first so siblings shadow globals.
@@ -2726,7 +2726,7 @@ lookup_sym_in_scope:
                     a1 := s_len
                     a2 = mem64[s_sp + defs.Sym.name_ptr]
                     a3 := t1
-                    invoke sys.streq_slice
+                    invoke hsys.streq_slice
                     if r0 ~= 0 then
                         r0 := s_cur
                         goto .ret
@@ -2762,7 +2762,7 @@ lookup_field:
             a1 := s_len
             a2 = mem64[s_sp + defs.Sym.name_ptr]
             a3 = mem64[s_sp + defs.Sym.name_len]
-            invoke sys.streq_slice
+            invoke hsys.streq_slice
             if r0 ~= 0 then
                 r0 := s_cur
                 goto .ret
@@ -2800,7 +2800,7 @@ lookup_method:
             a1 := s_len
             a2 = mem64[s_sp + defs.Sym.name_ptr]
             a3 = mem64[s_sp + defs.Sym.name_len]
-            invoke sys.streq_slice
+            invoke hsys.streq_slice
             if r0 ~= 0 then
                 r0 := s_cur
                 goto .ret
@@ -2837,7 +2837,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u64
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U64
                     goto .ret
@@ -2845,7 +2845,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u32
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U32
                     goto .ret
@@ -2853,7 +2853,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u8
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U8
                     goto .ret
@@ -2861,7 +2861,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u16
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U16
                     goto .ret
@@ -2869,7 +2869,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_usize
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_USIZE
                     goto .ret
@@ -2877,7 +2877,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u32x2
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U32X2
                     goto .ret
@@ -2885,7 +2885,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u32x3
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U32X3
                     goto .ret
@@ -2893,7 +2893,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u32x4
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U32X4
                     goto .ret
@@ -2901,7 +2901,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u8x16
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U8X16
                     goto .ret
@@ -2909,7 +2909,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_u8x32
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_U8X32
                     goto .ret
@@ -2921,7 +2921,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_i64
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_I64
                     goto .ret
@@ -2929,7 +2929,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_i32
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_I32
                     goto .ret
@@ -2937,7 +2937,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_i8
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_I8
                     goto .ret
@@ -2945,7 +2945,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_i16
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_I16
                     goto .ret
@@ -2953,7 +2953,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_isize
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_ISIZE
                     goto .ret
@@ -2961,7 +2961,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_i32x2
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_I32X2
                     goto .ret
@@ -2969,7 +2969,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_i32x3
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_I32X3
                     goto .ret
@@ -2977,7 +2977,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_i32x4
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_I32X4
                     goto .ret
@@ -2989,7 +2989,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_bool
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_BOOL
                     goto .ret
@@ -3001,7 +3001,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_f64
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_F64
                     goto .ret
@@ -3009,7 +3009,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_f32
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_F32
                     goto .ret
@@ -3017,7 +3017,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_f32x2
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_F32X2
                     goto .ret
@@ -3025,7 +3025,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_f32x3
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_F32X3
                     goto .ret
@@ -3033,7 +3033,7 @@ resolve_prim_name:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, t_f32x4
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = defs.TY_ID_F32X4
                     goto .ret
@@ -3204,14 +3204,14 @@ integer_limit:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_max
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_maximum = 1
             else
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, s_min
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 == 0 then
                     goto .none
                 end
@@ -3561,7 +3561,7 @@ asm_syscall_check:
             a1 := s_p
             a1 -= s_start
             addr.near @a2, s_syscall_ident
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .yes
             end
@@ -3569,7 +3569,7 @@ asm_syscall_check:
             a1 := s_p
             a1 -= s_start
             addr.near @a2, s_svc_ident
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .yes
             end
@@ -3577,7 +3577,7 @@ asm_syscall_check:
             a1 := s_p
             a1 -= s_start
             addr.near @a2, s_sys_trap_ident
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .yes
             end
@@ -3656,7 +3656,7 @@ bounds_add:
                 s_cap := t1
                 a0 := t1
                 a0 <<= 3
-                invoke sys.alloc
+                invoke hsys.alloc
                 if r0 == 0 then
                     goto .ret
                 end
@@ -3736,7 +3736,7 @@ bounds_fact:
             a1 = mem64[r0 + defs.AstNode.len]
             a0 = mem64[r0 + defs.AstNode.ptr]
             addr.near @a2, s_len
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 == 0 then
                 goto .ret
             end
@@ -4159,11 +4159,11 @@ resolve_type:
                         if t0 == defs.TY_STRUCT then
                             a0 := s_line
                             addr.near @a1, m_agg_sig
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         elseif t0 == defs.TY_ARRAY then
                             a0 := s_line
                             addr.near @a1, m_agg_sig
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -4176,7 +4176,7 @@ resolve_type:
                 elseif t0 == 6 then
                     a0 := s_line
                     addr.near @a1, m_too_many_prm
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 7
                     mem64[stack + frame.fnc] = t0
                 end
@@ -4194,17 +4194,17 @@ resolve_type:
                             if t0 == defs.TY_STRUCT then
                                 a0 := s_line
                                 addr.near @a1, m_agg_sig
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             elseif t0 == defs.TY_ARRAY then
                                 a0 := s_line
                                 addr.near @a1, m_agg_sig
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             t1 = mem64[stack + frame.fnr]
                             if t1 == defs.TY_ID_U8X32 then
                                 a0 := s_line
                                 addr.near @a1, m_byte_vec_ret
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -4239,7 +4239,7 @@ resolve_type:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_unk_module
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     end
@@ -4251,7 +4251,7 @@ resolve_type:
                         if t0 ~= defs.SYMK_NAMESPACE then
                             a0 := s_line
                             addr.near @a1, m_unk_module
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                             goto .store
                         end
@@ -4270,7 +4270,7 @@ resolve_type:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, m_unk_module
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                             goto .store
                         end
@@ -4282,7 +4282,7 @@ resolve_type:
                             if t0 ~= defs.SYMK_NAMESPACE then
                                 a0 := s_line
                                 addr.near @a1, m_unk_module
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = defs.TY_ID_ERROR
                                 goto .store
                             end
@@ -4375,7 +4375,7 @@ resolve_type:
                     end
                     a0 := s_line
                     addr.near @a1, m_unk_type
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -4456,7 +4456,7 @@ resolve_type:
                 end
                 a0 := s_line
                 addr.near @a1, m_unk_type
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 s_res = defs.TY_ID_ERROR
                 goto .store
             end
@@ -4505,7 +4505,7 @@ resolve_type:
                 if s_res == defs.TY_ID_VOID then
                     a0 := s_line
                     addr.near @a1, m_unk_type
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -4546,7 +4546,7 @@ resolve_type:
 
             a0 := s_line
             addr.near @a1, m_unk_type
-            invoke sys.diag_err
+            invoke hsys.diag_err
             s_res = defs.TY_ID_ERROR
 
         .store:
@@ -4665,7 +4665,7 @@ eval_const_expr:
                             if a0 ~= 0 then
                                 a0:32 = mem32[s_np + defs.AstNode.line]
                                 addr.near @a1, m_const_cycle
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                                 r1 = 0
                                 goto .ret
@@ -4923,7 +4923,7 @@ eval_const_expr:
                 if t0 ~= defs.TY_STRUCT then
                     a0:32 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_bad_offsetof
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -4939,7 +4939,7 @@ eval_const_expr:
                 if r0 == 0 then
                     a0:32 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_unk_field
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -5319,7 +5319,7 @@ eval_const_expr:
         .err:
             a0:32 = mem32[s_np + defs.AstNode.line]
             addr.near @a1, m_not_const
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = 0
             r1 = 0
         .ret:
@@ -5584,7 +5584,7 @@ check_expr:
                             if t0 >u r0 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_int_range
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                         s_res := s_hint
@@ -5652,7 +5652,7 @@ check_expr:
                 if s_hint == 0 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_ambig_dot
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -5662,7 +5662,7 @@ check_expr:
                 if t0 ~= defs.TY_ENUM then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_ambig_dot
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -5673,7 +5673,7 @@ check_expr:
                 if r0 == 0 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_unk_variant
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -5691,7 +5691,7 @@ check_expr:
                 if s_hint == 0 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_rec_noty
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -5701,7 +5701,7 @@ check_expr:
                 if t0 ~= defs.TY_STRUCT then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_rec_noty
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -5727,7 +5727,7 @@ check_expr:
                     t1 = mem64[stack + frame.rt]
                     a0:32 = mem32[t1 + defs.AstNode.line]
                     addr.near @a1, m_unk_field
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 else
                     s_res := r0                         // field sym_id
                     // Check duplicate against earlier fields in this literal
@@ -5744,7 +5744,7 @@ check_expr:
                         t1 = mem64[stack + frame.rt]
                         a0:32 = mem32[t1 + defs.AstNode.line]
                         addr.near @a1, m_dup_rec_fld
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .rec_dup_ok
                     end
                     t0:32 = mem32[r0 + defs.AstNode.next]
@@ -5769,7 +5769,7 @@ check_expr:
                         t1 = mem64[stack + frame.rt]
                         a0:32 = mem32[t1 + defs.AstNode.line]
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     t0 = mem64[stack + frame.tmp1]
                     t0 += 1
@@ -5795,7 +5795,7 @@ check_expr:
                     if t1 >u 1 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_union_multi
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     // Always zero-init full union bytes before writing the 0 or 1 field
                     t0:32 = mem32[s_np + defs.AstNode.flags]
@@ -5812,13 +5812,13 @@ check_expr:
                     if t1 <u a0 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_rec_missing
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 else
                     if t1 == a0 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_rec_redund
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 s_res := s_hint
@@ -5833,7 +5833,7 @@ check_expr:
                 if r0 == 0 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_unk_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -5915,7 +5915,7 @@ check_expr:
                         if r0 ~= 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_uninit_use
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -5975,7 +5975,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_unk_ident
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                             goto .store
                         end
@@ -5992,7 +5992,7 @@ check_expr:
                         if t0 == defs.SYMK_PIN then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_addr_pin
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                             goto .store
                         end
@@ -6000,7 +6000,7 @@ check_expr:
                             if t0 ~= defs.SYMK_PARAM then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_bad_addr
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = defs.TY_ID_ERROR
                                 goto .store
                             end
@@ -6039,13 +6039,13 @@ check_expr:
                         if r0 == 2 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_addr_pin
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                             goto .store
                         elseif r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_addr
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                             goto .store
                         end
@@ -6077,7 +6077,7 @@ check_expr:
                     if r0 == 0 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_bad_deref
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     end
@@ -6096,7 +6096,7 @@ check_expr:
                         if r0 ~= defs.TY_ID_BOOL then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_unary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     s_res = defs.TY_ID_BOOL
@@ -6130,7 +6130,7 @@ check_expr:
                                         if t1 == defs.TY_UINT then
                                             a0 = mem64[stack + frame.line]
                                             addr.near @a1, m_int_range
-                                            invoke sys.diag_err
+                                            invoke hsys.diag_err
                                         end
                                         a0 = mem64[stack + frame.lt]
                                         addr.near @a1, s_max
@@ -6155,7 +6155,7 @@ check_expr:
                                     end
                                     a0 = mem64[stack + frame.line]
                                     addr.near @a1, m_int_range
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                         end
@@ -6171,7 +6171,7 @@ check_expr:
                         if t0 ~= defs.OP_NEG then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_unary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                         else
                             invoke mark_mod_uses_fp
@@ -6199,7 +6199,7 @@ check_expr:
                                     if t1 == defs.TY_ID_U8 then
                                         a0 = mem64[stack + frame.line]
                                         addr.near @a1, m_bad_byte_vec
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                         s_res = defs.TY_ID_ERROR
                                         goto .store
                                     end
@@ -6216,7 +6216,7 @@ check_expr:
                                     if t1 == defs.TY_ID_U8 then
                                         a0 = mem64[stack + frame.line]
                                         addr.near @a1, m_bad_byte_vec
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                         s_res = defs.TY_ID_ERROR
                                         goto .store
                                     end
@@ -6228,7 +6228,7 @@ check_expr:
                             end
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_unary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                         end
                     end
@@ -6254,7 +6254,7 @@ check_expr:
                         if r0 ~= defs.TY_ID_BOOL then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_binary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     a0:32 = mem32[s_np + defs.AstNode.b]
@@ -6264,7 +6264,7 @@ check_expr:
                         if r0 ~= defs.TY_ID_BOOL then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_binary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     s_res = defs.TY_ID_BOOL
@@ -6283,7 +6283,7 @@ check_expr:
                         if r0 ~= 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_ambig_op
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t0 = mem64[stack + frame.tmp1]
 
@@ -6393,7 +6393,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
 
@@ -6421,13 +6421,13 @@ check_expr:
                                 .cmp_bad_agg:
                                     a0 = mem64[stack + frame.line]
                                     addr.near @a1, m_bad_binary
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 elseif t0 == defs.TY_VEC then
                                     t0:32 = mem32[r0 + defs.TypeDesc.elem]
                                     if t0 == defs.TY_ID_U8 then
                                         a0 = mem64[stack + frame.line]
                                         addr.near @a1, m_bad_binary
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                             end
@@ -6446,7 +6446,7 @@ check_expr:
                                         if r0 == 0 then
                                             a0 = mem64[stack + frame.line]
                                             addr.near @a1, m_bad_binary
-                                            invoke sys.diag_err
+                                            invoke hsys.diag_err
                                         end
                                     end
                                 end
@@ -6507,7 +6507,7 @@ check_expr:
                     if t0 == defs.TY_ID_U8 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_bad_binary
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     end
@@ -6518,7 +6518,7 @@ check_expr:
                                 if t0 ~= defs.OP_DIV then
                                     a0 = mem64[stack + frame.line]
                                     addr.near @a1, m_bad_binary
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     s_res = defs.TY_ID_ERROR
                                     goto .store
                                 end
@@ -6560,7 +6560,7 @@ check_expr:
                         if t1 ~= t0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_binary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         goto .store
                     else
@@ -6593,7 +6593,7 @@ check_expr:
                         if t1 ~= t0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_binary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         goto .store
                     end
@@ -6669,7 +6669,7 @@ check_expr:
                 if s_res ~= t1 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_binary
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                 else
                     t0 = mem64[stack + frame.tmp1]
@@ -6686,7 +6686,7 @@ check_expr:
                                     if r0 == 0 then
                                         a0 = mem64[stack + frame.line]
                                         addr.near @a1, m_bad_binary
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                         s_res = defs.TY_ID_ERROR
                                     else
                                         invoke mark_mod_uses_fp
@@ -6701,7 +6701,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = defs.TY_ID_ERROR
                             end
                         end
@@ -6725,13 +6725,13 @@ check_expr:
                                 else
                                     a0 = mem64[stack + frame.line]
                                     addr.near @a1, m_bad_binary
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     s_res = defs.TY_ID_ERROR
                                 end
                             else
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = defs.TY_ID_ERROR
                             end
                         end
@@ -6787,7 +6787,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_cast
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                         else
                             a0 = mem64[stack + frame.lt]
@@ -6795,7 +6795,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_bad_cast
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = defs.TY_ID_ERROR
                             end
                         end
@@ -6862,7 +6862,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_unk_variant
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = 0
                             goto .store
                         end
@@ -6883,7 +6883,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_unk_member
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = 0
                             goto .store
                         end
@@ -6908,7 +6908,7 @@ check_expr:
                         end
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_unk_member
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     end
@@ -6933,7 +6933,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_unk_field
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = 0
                                 goto .store
                             end
@@ -6975,7 +6975,7 @@ check_expr:
                     a0 = mem64[s_np + defs.AstNode.ptr]
                     a1 = mem64[s_np + defs.AstNode.len]
                     addr.near @a2, s_len
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = 8
                         mem64[s_np + defs.AstNode.val] = t0
@@ -6985,7 +6985,7 @@ check_expr:
                     a0 = mem64[s_np + defs.AstNode.ptr]
                     a1 = mem64[s_np + defs.AstNode.len]
                     addr.near @a2, s_ptr
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = 0
                         mem64[s_np + defs.AstNode.val] = t0
@@ -7003,7 +7003,7 @@ check_expr:
                     end
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_unk_field
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -7013,7 +7013,7 @@ check_expr:
                     if t0 == defs.TY_ID_U8 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_bad_byte_vec
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     end
@@ -7169,14 +7169,14 @@ check_expr:
                 .bad_swz:
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_swizzle
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
                 if t0 ~= defs.TY_STRUCT then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_field
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -7187,7 +7187,7 @@ check_expr:
                 if r0 == 0 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_unk_field
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -7221,7 +7221,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_idx_ty
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -7258,7 +7258,7 @@ check_expr:
                     if r0 == 0 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_span_bounds
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     else
                         t0:32 = mem32[s_np + defs.AstNode.flags]
                         movi @t1, defs.NFLG_BOUND_PROVEN
@@ -7271,7 +7271,7 @@ check_expr:
                 end
                 a0 = mem64[stack + frame.line]
                 addr.near @a1, m_bad_index
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 s_res = defs.TY_ID_ERROR
                 goto .store
             end
@@ -7323,7 +7323,7 @@ check_expr:
                     if r0 == 0 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_span_type
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 if s_kind == defs.NK_SUBSPAN then
@@ -7336,7 +7336,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_span_type
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -7419,7 +7419,7 @@ check_expr:
             .bad_span:
                 a0 = mem64[stack + frame.line]
                 addr.near @a1, m_span_type
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 s_res = defs.TY_ID_ERROR
                 goto .store
             end
@@ -7441,11 +7441,11 @@ check_expr:
                         a0 = mem64[t1 + defs.AstNode.ptr]
                         a1 = mem64[t1 + defs.AstNode.len]
                         addr.near @a2, s_syscall_ident
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_syscalls_none
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     t1 = mem64[stack + frame.tmp1]
@@ -7458,13 +7458,13 @@ check_expr:
                         a0 = mem64[t1 + defs.AstNode.ptr]
                         a1 = mem64[t1 + defs.AstNode.len]
                         addr.near @a2, s_old
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             a0:32 = mem32[s_np + defs.AstNode.b]
                             if a0 == 0 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_contract
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = defs.TY_ID_ERROR
                                 goto .store
                             end
@@ -7473,7 +7473,7 @@ check_expr:
                             if t0 ~= 0 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_contract
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             a0:32 = mem32[s_np + defs.AstNode.b]
                             a1 := s_hint
@@ -7488,7 +7488,7 @@ check_expr:
                         a0 = mem64[t1 + defs.AstNode.ptr]
                         a1 = mem64[t1 + defs.AstNode.len]
                         addr.near @a2, s_no_uadd_ovf
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t1 = 2
                             goto .spec_bool_fn
@@ -7497,7 +7497,7 @@ check_expr:
                         a0 = mem64[t1 + defs.AstNode.ptr]
                         a1 = mem64[t1 + defs.AstNode.len]
                         addr.near @a2, s_no_sadd_ovf
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t1 = 2
                             goto .spec_bool_fn
@@ -7506,7 +7506,7 @@ check_expr:
                         a0 = mem64[t1 + defs.AstNode.ptr]
                         a1 = mem64[t1 + defs.AstNode.len]
                         addr.near @a2, s_no_umul_ovf
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t1 = 2
                             goto .spec_bool_fn
@@ -7515,7 +7515,7 @@ check_expr:
                         a0 = mem64[t1 + defs.AstNode.ptr]
                         a1 = mem64[t1 + defs.AstNode.len]
                         addr.near @a2, s_no_smul_ovf
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t1 = 2
                             goto .spec_bool_fn
@@ -7524,7 +7524,7 @@ check_expr:
                         a0 = mem64[t1 + defs.AstNode.ptr]
                         a1 = mem64[t1 + defs.AstNode.len]
                         addr.near @a2, s_in_range
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t1 = 3
                         .spec_bool_fn:
@@ -7532,7 +7532,7 @@ check_expr:
                             if a0 ~= t1 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_contract
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             t0:32 = mem32[s_np + defs.AstNode.b]
                             mem64[stack + frame.tmp2] = t0
@@ -7588,7 +7588,7 @@ check_expr:
                                     if t1 == 0 then
                                         a0 = mem64[stack + frame.line]
                                         addr.near @a1, m_ignore_ret2
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                             end
@@ -7596,7 +7596,7 @@ check_expr:
                         end
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_bad_callee
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     end
@@ -7681,7 +7681,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_unk_module
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = defs.TY_ID_ERROR
                                 goto .store
                             end
@@ -7704,7 +7704,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_unk_member
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                             goto .store
                         end
@@ -7716,7 +7716,7 @@ check_expr:
                             if t0 ~= defs.SYMK_FUNC then
                                 a0 = mem64[stack + frame.line]
                                 addr.near @a1, m_unk_member
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_res = defs.TY_ID_ERROR
                                 goto .store
                             end
@@ -7743,7 +7743,7 @@ check_expr:
                         end
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_bad_callee
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     elseif t0 == defs.SYMK_ENUM then
@@ -7756,7 +7756,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_unk_method
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_res = defs.TY_ID_ERROR
                             goto .store
                         end
@@ -7785,7 +7785,7 @@ check_expr:
                     if t0 ~= defs.TY_FN then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_bad_callee
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     end
@@ -7823,7 +7823,7 @@ check_expr:
                     if t0 ~= t1 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_bad_argc
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     t0 = 0
                     mem64[stack + frame.lt] = t0            // arg index i
@@ -7858,7 +7858,7 @@ check_expr:
                     if r0 == 0 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     else
                         a0 = mem64[stack + frame.rt]
                         a1 = mem64[stack + frame.tmp2]
@@ -7890,7 +7890,7 @@ check_expr:
                 if t0 ~= t1 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_argc
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
 
                 // Check each arg against param type
@@ -7932,7 +7932,7 @@ check_expr:
                 if r0 == 0 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 else
                     a0 = mem64[stack + frame.rt]
                     a1 = mem64[stack + frame.tmp2]
@@ -7956,7 +7956,7 @@ check_expr:
                     if t1 == 0 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_ignore_ret2
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         t0 = mem64[stack + frame.tmp1]
                     end
                 end
@@ -8028,7 +8028,7 @@ check_expr:
                     if t0 ~= defs.TY_ENUM then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_unk_method
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_res = defs.TY_ID_ERROR
                         goto .store
                     end
@@ -8040,7 +8040,7 @@ check_expr:
                 if r0 == 0 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_unk_method
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -8056,7 +8056,7 @@ check_expr:
                 if t0 == 0 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_argc
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_res = defs.TY_ID_ERROR
                     goto .store
                 end
@@ -8075,7 +8075,7 @@ check_expr:
                     if r0 == 0 then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     t0:32 = mem32[s_np + defs.AstNode.a] // arg0 = recv
                     mem64[stack + frame.tmp2] = t0
@@ -8090,11 +8090,11 @@ check_expr:
                         if r0 == 2 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_addr_pin
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         elseif r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_non_addr_recv
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         // Intern *T (or *const T if receiver chain traverses *const/readonly) and check compatibility
                         a0:32 = mem32[s_np + defs.AstNode.a]
@@ -8110,7 +8110,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         // Synthesize NK_UNARY(OP_ADDR, a=recv)
                         a0 = defs.NK_UNARY
@@ -8135,7 +8135,7 @@ check_expr:
                         if r0 == 0 then
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t0:32 = mem32[s_np + defs.AstNode.a] // arg0 = recv
                         mem64[stack + frame.tmp2] = t0
@@ -8163,7 +8163,7 @@ check_expr:
                 if t0 ~= t1 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_argc
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
 
                 // Check remaining explicit args (param 1.. vs arg 1..)
@@ -8226,7 +8226,7 @@ flow_ensure_cap:
 			end
 			a0 := s_ncap
 			a0 <<= 3
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_nptr := r0
 			s_optr = mem64[state + defs.State.flow_init_ptr]
 			t0 = 0
@@ -8374,7 +8374,7 @@ flow_snapshot:
 			end
 			a0 := s_words
 			a0 <<= 3
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_src = mem64[state + defs.State.flow_init_ptr]
 			t0 = 0
 			while t0 <u s_words do
@@ -8674,11 +8674,11 @@ check_old_expr:
 					if t0 == defs.SYMK_LOCAL then
 						a0 := s_line
 						addr.near @a1, m_old_local
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					elseif t1 == a0 then
 						a0 := s_line
 						addr.near @a1, m_old_local
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					end
 				end
 				goto .ret
@@ -8852,12 +8852,12 @@ check_stmt:
                         elseif r0 == defs.TY_ID_NIL then
                             a0 := s_line
                             addr.near @a1, m_nil_noty
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_tid = defs.TY_ID_ERROR
                         elseif r0 == defs.TY_ID_VOID then
                             a0 := s_line
                             addr.near @a1, m_void_val
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_tid = defs.TY_ID_ERROR
                         else
                             s_tid := r0
@@ -8869,7 +8869,7 @@ check_stmt:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         else
                             a0:32 = mem32[s_np + defs.AstNode.b]
                             a1 := s_tid
@@ -8882,7 +8882,7 @@ check_stmt:
                     if s_tid == 0 then
                         a0 := s_line
                         addr.near @a1, m_uninit_noty
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_tid = defs.TY_ID_ERROR
                     end
                 end
@@ -8895,7 +8895,7 @@ check_stmt:
                 if r0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_dup_local
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
 
                 a0 = defs.SYMK_LOCAL
@@ -8937,7 +8937,7 @@ check_stmt:
                 if a0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_destr_call
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
                 invoke parser.node_ptr
@@ -8946,7 +8946,7 @@ check_stmt:
                     if t0 ~= defs.NK_METHOD_CALL then
                         a0 := s_line
                         addr.near @a1, m_destr_call
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                 end
@@ -8990,7 +8990,7 @@ check_stmt:
                 if t0 == defs.TY_ID_VOID then
                     a0 := s_line
                     addr.near @a1, m_destr_ret2
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
 
                 // Binding 1: resolve optional type, check compatibility, bind unless "_"
@@ -9005,7 +9005,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 else
                     s_tid = mem64[stack + frame.tmp1]
@@ -9028,7 +9028,7 @@ check_stmt:
                     if r0 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_dup_local
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     a0 = defs.SYMK_LOCAL
                     a1 = mem64[state + defs.State.cur_scope]
@@ -9075,7 +9075,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 else
                     s_tid = mem64[stack + frame.tmp2]
@@ -9098,7 +9098,7 @@ check_stmt:
                     if r0 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_dup_local
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     a0 = defs.SYMK_LOCAL
                     a1 = mem64[state + defs.State.cur_scope]
@@ -9146,7 +9146,7 @@ check_stmt:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, m_unk_ident
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             goto .ret
                         end
                         mem64[stack + frame.tmp3] = r0
@@ -9162,7 +9162,7 @@ check_stmt:
                         if t0 ~= 0 then
                             a0 := s_line
                             addr.near @a1, m_readonly
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         a0 = mem64[stack + frame.tmp3]
                         invoke sym_ptr
@@ -9185,7 +9185,7 @@ check_stmt:
                             if t0 ~= defs.SYMK_PARAM then
                                 a0 := s_line
                                 addr.near @a1, m_not_lval
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                         a0:32 = mem32[s_np + defs.AstNode.a]
@@ -9199,7 +9199,7 @@ check_stmt:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         // Mark initialized (both SFLG_INIT and flow_init bitset)
                         a0 = mem64[stack + frame.tmp3]
@@ -9237,7 +9237,7 @@ check_stmt:
                         if t0 ~= 0 then
                             a0 := s_line
                             addr.near @a1, m_readonly
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t0 = mem64[stack + frame.tmp3]
                         if t0 == defs.SYMK_PIN then
@@ -9258,7 +9258,7 @@ check_stmt:
                             if t0 ~= defs.SYMK_PARAM then
                                 a0 := s_line
                                 addr.near @a1, m_not_lval
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -9274,13 +9274,13 @@ check_stmt:
                             if t0 == defs.TY_CONST_PTR then
                                 a0 := s_line
                                 addr.near @a1, m_const_write
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     else
                         a0 := s_line
                         addr.near @a1, m_not_lval
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 elseif t0 == defs.NK_INDEX then
                     mem64[stack + frame.tmp2] = t1
@@ -9296,7 +9296,7 @@ check_stmt:
                         if t0 ~= 0 then
                             a0 := s_line
                             addr.near @a1, m_not_lval
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     else
                         a0:32 = mem32[t1 + defs.AstNode.d]
@@ -9306,11 +9306,11 @@ check_stmt:
                             if t0 == defs.SYMK_CONST then
                                 a0 := s_line
                                 addr.near @a1, m_not_lval
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             elseif t0 == defs.SYMK_ENUM_VAR then
                                 a0 := s_line
                                 addr.near @a1, m_not_lval
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -9319,7 +9319,7 @@ check_stmt:
                 else
                     a0 := s_line
                     addr.near @a1, m_not_lval
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 goto .chk_lval_done
 
@@ -9353,7 +9353,7 @@ check_stmt:
                             .lvc_const:
                                 a0 := s_line
                                 addr.near @a1, m_const_write
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 break
                             elseif t0 == defs.TY_SPAN then
                                 break
@@ -9374,7 +9374,7 @@ check_stmt:
                             .lvc_not_lval:
                                 a0 := s_line
                                 addr.near @a1, m_not_lval
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 break
                             end
                             t0:32 = mem32[r0 + defs.Sym.flags]
@@ -9382,14 +9382,14 @@ check_stmt:
                             if t0 ~= 0 then
                                 a0 := s_line
                                 addr.near @a1, m_readonly
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                         break
                     else
                         a0 := s_line
                         addr.near @a1, m_not_lval
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         break
                     end
                 end
@@ -9427,7 +9427,7 @@ check_stmt:
                         if t0 == defs.TY_ID_U8 then
                             a0 := s_line
                             addr.near @a1, m_bad_byte_vec
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             goto .ret
                         end
                         // Allowed compound ops on TY_VEC: +=, -=, *=, /=
@@ -9438,7 +9438,7 @@ check_stmt:
                                     if t0 ~= defs.TK_SLASH_EQ then
                                         a0 := s_line
                                         addr.near @a1, m_bad_binary
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                             end
@@ -9468,7 +9468,7 @@ check_stmt:
                                 if t1 ~= t0 then
                                     a0 := s_line
                                     addr.near @a1, m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                         end
@@ -9481,7 +9481,7 @@ check_stmt:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 t0 = mem64[stack + frame.tmp1]
                 if t0 ~= defs.TK_EQ then
@@ -9495,7 +9495,7 @@ check_stmt:
                                 if r0 == 0 then
                                     a0 := s_line
                                     addr.near @a1, m_bad_binary
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 else
                                     invoke mark_mod_uses_fp
                                 end
@@ -9517,12 +9517,12 @@ check_stmt:
                                     else
                                         a0 := s_line
                                         addr.near @a1, m_bad_binary
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 else
                                     a0 := s_line
                                     addr.near @a1, m_bad_binary
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                         end
@@ -9538,7 +9538,7 @@ check_stmt:
                 if t0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_contract
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 t0:32 = mem32[s_np + defs.AstNode.op]
                 if t0 == defs.FNC_STACK_MAX then
@@ -9601,7 +9601,7 @@ check_stmt:
                     if t0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_misplaced_loop_spec
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     a1 = 0
@@ -9612,7 +9612,7 @@ check_stmt:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, m_contract
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 else
@@ -9624,7 +9624,7 @@ check_stmt:
                         if t0 == 0 then
                             a0 := s_line
                             addr.near @a1, m_misplaced_loop_spec
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t0:32 = mem32[s_np + defs.AstNode.op]
                     end
@@ -9650,12 +9650,12 @@ check_stmt:
                                         if t0 == defs.SYMK_PARAM then
                                             a0 := s_line
                                             addr.near @a1, m_result_param
-                                            invoke sys.diag_err
+                                            invoke hsys.diag_err
                                             goto .skip_bind_result
                                         elseif t0 == defs.SYMK_LOCAL then
                                             a0 := s_line
                                             addr.near @a1, m_result_param
-                                            invoke sys.diag_err
+                                            invoke hsys.diag_err
                                             goto .skip_bind_result
                                         end
                                     end
@@ -9691,7 +9691,7 @@ check_stmt:
                         if r0 ~= defs.TY_ID_BOOL then
                             a0 := s_line
                             addr.near @a1, m_contract
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     t1 = mem64[stack + frame.tmp1]
@@ -9725,7 +9725,7 @@ check_stmt:
                     if r0 ~= defs.TY_ID_BOOL then
                         a0 := s_line
                         addr.near @a1, m_cond_bool
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 invoke flow_snapshot
@@ -9737,7 +9737,7 @@ check_stmt:
                 if r1 ~= 0 then
                     a0 := r1
                     a0 <<= 3
-                    invoke sys.alloc
+                    invoke hsys.alloc
                     mem64[stack + frame.acc_p] = r0
                 end
                 t0 = 0
@@ -9827,7 +9827,7 @@ check_stmt:
                     if r0 ~= defs.TY_ID_BOOL then
                         a0 := s_line
                         addr.near @a1, m_cond_bool
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 invoke flow_snapshot
@@ -9922,7 +9922,7 @@ check_stmt:
                             if t0 ~= t1 then
                                 a0 := s_line
                                 addr.near @a1, m_for_int
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -9934,7 +9934,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_for_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
 
@@ -9979,7 +9979,7 @@ check_stmt:
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
                     addr.near @a2, s_len
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         a0:32 = mem32[s_np + defs.AstNode.b]
                         invoke parser.node_ptr
@@ -10017,7 +10017,7 @@ check_stmt:
                 if t0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_nested_defer
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
                 t0 = mem64[state + defs.State.cur_fn_node]
@@ -10082,7 +10082,7 @@ check_stmt:
                     if t0 <=u t1 then
                         a0 := s_line
                         addr.near @a1, m_defer_esc
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                 end
@@ -10090,7 +10090,7 @@ check_stmt:
                 if t0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_loop_ctrl
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 t0 = 1
                 mem64[state + defs.State.flow_term] = t0
@@ -10103,7 +10103,7 @@ check_stmt:
                 if t0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_defer_esc
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
                 t0 = 1
@@ -10125,7 +10125,7 @@ check_stmt:
                     if t1 ~= defs.TY_ID_VOID then
                         a0 := s_line
                         addr.near @a1, m_ret_arity
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     goto .ret
                 end
@@ -10134,13 +10134,13 @@ check_stmt:
                     if t0 == defs.TY_ID_VOID then
                         a0 := s_line
                         addr.near @a1, m_ret_arity
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     t0 = mem64[stack + frame.tmp2]
                     if t0 ~= defs.TY_ID_VOID then
                         a0 := s_line
                         addr.near @a1, m_ret_arity
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     a1 = mem64[stack + frame.tmp1]
@@ -10151,7 +10151,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     goto .ret
                 end
@@ -10160,7 +10160,7 @@ check_stmt:
                 if t0 == defs.TY_ID_VOID then
                     a0 := s_line
                     addr.near @a1, m_ret_arity
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 = mem64[stack + frame.tmp1]
@@ -10171,7 +10171,7 @@ check_stmt:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 = mem64[stack + frame.tmp2]
@@ -10182,7 +10182,7 @@ check_stmt:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 goto .ret
             end
@@ -10209,7 +10209,7 @@ check_stmt:
                         if t0 ~= defs.TY_ENUM then
                             a0 := s_line
                             addr.near @a1, m_bad_match
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -10223,7 +10223,7 @@ check_stmt:
                 if r1 ~= 0 then
                     a0 := r1
                     a0 <<= 3
-                    invoke sys.alloc
+                    invoke hsys.alloc
                     mem64[stack + frame.acc_p] = r0
                 end
 
@@ -10256,7 +10256,7 @@ check_stmt:
                     invoke parser.node_ptr
                     a0:32 = mem32[r0 + defs.AstNode.line]
                     addr.near @a1, m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 a0 = mem64[stack + frame.tmp2]
                 invoke eval_const_expr
@@ -10306,7 +10306,7 @@ check_stmt:
                         invoke parser.node_ptr
                         a0:32 = mem32[r0 + defs.AstNode.line]
                         addr.near @a1, m_dup_when
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .m_dup_ok
                     end
                     goto .m_dup_lbl
@@ -10395,7 +10395,7 @@ check_stmt:
                     if r0 ~= defs.TY_ID_BOOL then
                         a0 := s_line
                         addr.near @a1, m_cond_bool
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 a0:32 = mem32[s_np + defs.AstNode.a]
@@ -10455,7 +10455,7 @@ check_stmt:
                 if t1 >u 256 then
                     a0 := s_line
                     addr.near @a1, m_cfor_bound
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
 
@@ -10520,7 +10520,7 @@ check_stmt:
                     if r0 ~= defs.TY_ID_ERROR then
                         a0 := s_line
                         addr.near @a1, m_cond_bool
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     goto .ret
                 end
@@ -10530,7 +10530,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_cassert_fail
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 goto .ret
@@ -10573,7 +10573,7 @@ check_stmt:
                 if r0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_asm_pin
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 t0 = mem64[state + defs.State.cur_fn_syscalls_none]
                 if t0 ~= 0 then
@@ -10583,7 +10583,7 @@ check_stmt:
                     if r0 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_syscalls_none
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 // Check input bindings
@@ -10611,7 +10611,7 @@ check_stmt:
                         mem64[stack + frame.tmp2] = r0
                         a0 := s_line
                         addr.near @a1, m_asm_arg45
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = mem64[stack + frame.tmp2]
                     end
                 end
@@ -10621,7 +10621,7 @@ check_stmt:
                 if r0 == defs.TY_ID_VOID then
                     a0 := s_line
                     addr.near @a1, m_void_val
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 elseif r0 ~= defs.TY_ID_ERROR then
                     a0 := r0
                     invoke type_ptr
@@ -10634,7 +10634,7 @@ check_stmt:
                     .asm_in_bad:
                         a0 := s_line
                         addr.near @a1, m_agg_asm
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 goto .asm_in_loop
@@ -10665,7 +10665,7 @@ check_stmt:
                         mem64[stack + frame.tmp2] = r0
                         a0 := s_line
                         addr.near @a1, m_asm_arg45
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = mem64[stack + frame.tmp2]
                     end
                 end
@@ -10676,7 +10676,7 @@ check_stmt:
                     if t0 ~= defs.NK_IDENT then
                         a0 := s_line
                         addr.near @a1, m_not_lval
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     else
                         mem64[stack + frame.tmp2] = r0
                         a1 = mem64[r0 + defs.AstNode.len]
@@ -10685,7 +10685,7 @@ check_stmt:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, m_unk_ident
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         else
                             t1 = mem64[stack + frame.tmp2]
                             mem32[t1 + defs.AstNode.d] = r0:32
@@ -10707,7 +10707,7 @@ check_stmt:
                                 .asm_out_bad:
                                     a0 := s_line
                                     addr.near @a1, m_agg_asm
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                             r0 = mem64[stack + frame.tmp2]
@@ -10730,7 +10730,7 @@ check_stmt:
                                 if t1 ~= defs.SYMK_PARAM then
                                     a0 := s_line
                                     addr.near @a1, m_not_lval
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     goto .asm_out_loop
                                 end
                             end
@@ -10745,7 +10745,7 @@ check_stmt:
                             if t1 ~= 0 then
                                 a0 := s_line
                                 addr.near @a1, m_readonly
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             else
                                 t0 |= defs.SFLG_INIT
                                 mem32[r0 + defs.Sym.flags] = t0:32
@@ -10795,7 +10795,7 @@ check_stmt:
                     if r0 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_syscalls_none
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 t0 = 1
@@ -10833,7 +10833,7 @@ collect_types:
                 if t0 ~= 0 then
                     a0:32 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_nested_ns
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 else
                     a0 = mem64[s_np + defs.AstNode.ptr]
                     a1 = mem64[s_np + defs.AstNode.len]
@@ -10842,7 +10842,7 @@ collect_types:
                     if r0 ~= 0 then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_dup_top
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     a0 = defs.SYMK_NAMESPACE
                     a1 = 0
@@ -10871,7 +10871,7 @@ collect_types:
                     if r0 ~= defs.TY_ID_BOOL then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_cond_bool
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 a0:32 = mem32[s_np + defs.AstNode.a]
@@ -10964,7 +10964,7 @@ collect_types:
                         if r0 ~= 0 then
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_dup_top
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         else
                             a0 = defs.SYMK_MODULE
                             a1 = 0
@@ -11169,7 +11169,7 @@ collect_types:
                 if r0 ~= 0 then
                     a0:32 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_dup_top
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 else
                     a0 = defs.SYMK_SHADER
                     a1 = 0
@@ -11202,7 +11202,7 @@ collect_types:
                     if r0 ~= 0 then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_dup_top
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     else
                         a0 = defs.SYMK_SH_EMIT
                         a1 = 0
@@ -11331,7 +11331,7 @@ collect_decls:
                 if r0 == 0 then
                     a0:32 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_bad_enum_ty
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = defs.TY_ID_U32
                     mem64[stack + frame.fn_sym] = t0
                 end
@@ -11385,7 +11385,7 @@ collect_decls:
                 if r0 ~= 0 then
                     a0:32 = mem32[s_tmp + defs.AstNode.line]
                     addr.near @a1, m_dup_variant
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
 
                 // Allocate SYMK_ENUM_VAR
@@ -11453,7 +11453,7 @@ collect_decls:
                         if t0 ~= defs.TY_ENUM then
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_bad_method_ty
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_cur:32 = mem32[s_np + defs.AstNode.next]
                             goto .loop
                         end
@@ -11467,7 +11467,7 @@ collect_decls:
                     if r0 ~= 0 then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_dup_top
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     a0 = defs.SYMK_METHOD
                     movi @a1, SCOPE_CLOSED
@@ -11629,7 +11629,7 @@ layout_one_struct:
 				invoke parser.node_ptr
 				a0:32 = mem32[r0 + defs.AstNode.line]
 				addr.near @a1, m_struct_cycle
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				goto .ret
 			end
 			movi @t1, defs.SFLG_EVALUATING
@@ -11752,7 +11752,7 @@ layout_one_struct:
 			if r0 ~= 0 then
 				a0:32 = mem32[s_tmp + defs.AstNode.line]
 				addr.near @a1, m_dup_field
-				invoke sys.diag_err
+				invoke hsys.diag_err
 			end
 
 			// Allocate SYMK_FIELD symbol (scope = SCOPE_CLOSED so not in lexical scope)
@@ -11902,7 +11902,7 @@ layout_structs:
                 if r0 == 0 then
                     a0:32 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_unk_module
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 else
                     s_tmp := r0
                     a0 := r0
@@ -11911,7 +11911,7 @@ layout_structs:
                     if t0 ~= defs.SYMK_MODULE then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_unk_module
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     else
                         mem32[s_np + defs.AstNode.d] = s_tmp:32
                     end
@@ -11928,14 +11928,14 @@ layout_structs:
                         if r0 == 0 then
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_bad_pin_ty
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         else
                             a0 := s_tmp
                             invoke is_float_type
                             if r0 ~= 0 then
                                 a0:32 = mem32[s_np + defs.AstNode.line]
                                 addr.near @a1, m_bad_pin_ty
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -11977,7 +11977,7 @@ layout_structs:
                                         if t0 ~= defs.TY_FLOAT then
                                             a0:32 = mem32[s_np + defs.AstNode.line]
                                             addr.near @a1, m_agg_const
-                                            invoke sys.diag_err
+                                            invoke hsys.diag_err
                                             s_tmp = defs.TY_ID_ERROR
                                         end
                                     end
@@ -12010,7 +12010,7 @@ layout_structs:
                     if r0 == 0 then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .const_clear_eval
                     end
                     if s_tmp == defs.TY_ID_ERROR then
@@ -12070,7 +12070,7 @@ layout_structs:
                         if t0 ~= defs.TY_ID_ERROR then
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_not_const
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         goto .const_clear_eval
                     end
@@ -12150,7 +12150,7 @@ layout_structs:
                         end
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_not_const
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .const_clear_eval
                     elseif t0 == defs.TY_ID_UNTYPED_INT then
                         s_tmp = defs.TY_ID_UNTYPED_INT
@@ -12168,7 +12168,7 @@ layout_structs:
                             if t0 ~= defs.TY_ENUM then
                                 a0:32 = mem32[s_np + defs.AstNode.line]
                                 addr.near @a1, m_agg_const
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 s_tmp = defs.TY_ID_ERROR
                                 goto .const_clear_eval
                             end
@@ -12211,7 +12211,7 @@ layout_structs:
                     if r0 ~= defs.TY_ID_ERROR then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_cond_bool
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 else
                     a0:32 = mem32[s_np + defs.AstNode.a]
@@ -12220,7 +12220,7 @@ layout_structs:
                         if r0 == 0 then
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_cassert_fail
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -12232,7 +12232,7 @@ layout_structs:
                 if r0 == defs.TY_ID_U8X32 then
                     a0:32 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_byte_vec_ret
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 r0 = mem64[stack + frame.fsize]
                 if r0 ~= 0 then
@@ -12245,7 +12245,7 @@ layout_structs:
                     .bad_ret1_agg:
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_agg_sig
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     elseif t0 == defs.TY_FLOAT then
                         goto .mark_ret1_fp
                     elseif t0 == defs.TY_VEC then
@@ -12265,7 +12265,7 @@ layout_structs:
                 if r0 == defs.TY_ID_U8X32 then
                     a0:32 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_byte_vec_ret
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 r0 = mem64[stack + frame.falign]
                 if r0 ~= 0 then
@@ -12278,7 +12278,7 @@ layout_structs:
                     .bad_ret2_agg:
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_agg_sig
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     elseif t0 == defs.TY_FLOAT then
                         goto .mark_ret2_fp
                     elseif t0 == defs.TY_VEC then
@@ -12310,7 +12310,7 @@ layout_structs:
                         .span_ret2:
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_span_ret2
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     a0 = mem64[stack + frame.fsize]
@@ -12322,7 +12322,7 @@ layout_structs:
                             if a1 >u 8 then
                                 a0:32 = mem32[s_np + defs.AstNode.line]
                                 addr.near @a1, m_vec_ret2
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -12335,7 +12335,7 @@ layout_structs:
                             if a1 >u 8 then
                                 a0:32 = mem32[s_np + defs.AstNode.line]
                                 addr.near @a1, m_vec_ret2
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -12349,7 +12349,7 @@ layout_structs:
                     if r0 ~= defs.TY_ID_VOID then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_c_ret2
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     a0 = mem64[stack + frame.fsize]
                     if a0 ~= 0 then
@@ -12358,7 +12358,7 @@ layout_structs:
                         .span_c_ret:
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_span_c
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             goto .c_ret_done
                         end
                         a0 = mem64[stack + frame.fsize]
@@ -12372,7 +12372,7 @@ layout_structs:
                         .bad_c_ret_fp:
                             a0:32 = mem32[s_np + defs.AstNode.line]
                             addr.near @a1, m_c_float
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     .c_ret_done:
                     end
@@ -12404,7 +12404,7 @@ layout_structs:
                         if a1 ~= 0 then
                             a0:32 = mem32[s_tmp + defs.AstNode.line]
                             addr.near @a1, m_span_c
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         goto .prm_next
                     end
@@ -12419,7 +12419,7 @@ layout_structs:
                     .bad_prm_agg:
                         a0:32 = mem32[s_tmp + defs.AstNode.line]
                         addr.near @a1, m_agg_sig
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     elseif t0 == defs.TY_FLOAT then
                         goto .mark_prm_fp
                     elseif t0 == defs.TY_VEC then
@@ -12437,7 +12437,7 @@ layout_structs:
                         if t0 ~= 0 then
                             a0:32 = mem32[s_tmp + defs.AstNode.line]
                             addr.near @a1, m_c_float
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -12459,7 +12459,7 @@ layout_structs:
                     if t0 ~= 0 then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_too_many_prm
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 t0 = mem64[stack + frame.fsize]
@@ -12630,7 +12630,7 @@ check_bodies:
             if r0 ~= 0 then
                 a0:32 = mem32[s_tmp + defs.AstNode.line]
                 addr.near @a1, m_dup_local
-                invoke sys.diag_err
+                invoke hsys.diag_err
             end
             a0 = defs.SYMK_PARAM
             a1 = mem64[state + defs.State.cur_scope]
@@ -12690,7 +12690,7 @@ check_bodies:
                     .missing_asm:
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_asm_coverage
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
             end
@@ -12702,7 +12702,7 @@ check_bodies:
                     if t0 == 0 then
                         a0:32 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_missing_ret
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
             end
@@ -12738,7 +12738,7 @@ register_decl_sym:
                 if r0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_dup_top
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 a0 := s_kind
                 a1 = 0
@@ -12756,7 +12756,7 @@ register_decl_sym:
             if r0 ~= 0 then
                 a0 := s_line
                 addr.near @a1, m_dup_top
-                invoke sys.diag_err
+                invoke hsys.diag_err
             end
             a0 := s_kind
             movi @a1, SCOPE_CLOSED
@@ -12834,7 +12834,7 @@ check_ns_collisions:
                         a0:32 = mem32[r0 + defs.AstNode.line]
                     end
                     addr.near @a1, m_ns_collision
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
             end
             s_cur:32 = mem32[s_mp + defs.Sym.next_field]
@@ -12903,7 +12903,7 @@ check_type_exported:
                     if t0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_priv_export_ty
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
             end
@@ -12938,7 +12938,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_atomic_load_acq_u32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ATOMIC_LOAD_ACQ_U32
 					goto .ret
@@ -12946,7 +12946,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_atomic_load_acq_u64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ATOMIC_LOAD_ACQ_U64
 					goto .ret
@@ -12954,7 +12954,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_atomic_store_rel_u32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ATOMIC_STORE_REL_U32
 					goto .ret
@@ -12962,7 +12962,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_atomic_store_rel_u64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ATOMIC_STORE_REL_U64
 					goto .ret
@@ -12970,7 +12970,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_atomic_cas_u32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ATOMIC_CAS_U32
 					goto .ret
@@ -12978,7 +12978,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_atomic_cas_u64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ATOMIC_CAS_U64
 					goto .ret
@@ -12986,7 +12986,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_atomic_fetch_add_u32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ATOMIC_FETCH_ADD_U32
 					goto .ret
@@ -12994,7 +12994,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_atomic_fetch_add_u64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ATOMIC_FETCH_ADD_U64
 					goto .ret
@@ -13003,7 +13003,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_bswap16
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_BSWAP16
 					goto .ret
@@ -13011,7 +13011,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_bswap32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_BSWAP32
 					goto .ret
@@ -13019,7 +13019,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_bswap64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_BSWAP64
 					goto .ret
@@ -13028,7 +13028,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_clear_lowest_bit32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_CLEAR_LOWEST_BIT32
 					goto .ret
@@ -13036,7 +13036,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_clear_lowest_bit64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_CLEAR_LOWEST_BIT64
 					goto .ret
@@ -13044,7 +13044,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_clamp
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_VEC_CLAMP
 					goto .ret
@@ -13052,7 +13052,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_clz32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_CLZ32
 					goto .ret
@@ -13060,7 +13060,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_clz64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_CLZ64
 					goto .ret
@@ -13068,7 +13068,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_ctz32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_CTZ32
 					goto .ret
@@ -13076,7 +13076,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_ctz64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_CTZ64
 					goto .ret
@@ -13085,7 +13085,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_dot
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_VEC_DOT
 					goto .ret
@@ -13093,7 +13093,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_divmod_u64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_DIVMOD_U64
 					goto .ret
@@ -13101,7 +13101,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_divmod_i64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_DIVMOD_I64
 					goto .ret
@@ -13110,7 +13110,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_fence_r
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_FENCE_R
 					goto .ret
@@ -13118,7 +13118,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_fence_w
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_FENCE_W
 					goto .ret
@@ -13126,7 +13126,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_fence_rw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_FENCE_RW
 					goto .ret
@@ -13134,7 +13134,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_fence_io
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_FENCE_IO
 					goto .ret
@@ -13143,7 +13143,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_movemask
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MOVEMASK
 					goto .ret
@@ -13151,7 +13151,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_min
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_VEC_MIN
 					goto .ret
@@ -13159,7 +13159,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_max
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_VEC_MAX
 					goto .ret
@@ -13167,7 +13167,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mul_wide_u64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MUL_WIDE_U64
 					goto .ret
@@ -13175,7 +13175,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mul_wide_i64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MUL_WIDE_I64
 					goto .ret
@@ -13183,7 +13183,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mmio_read8
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MMIO_READ8
 					goto .ret
@@ -13191,7 +13191,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mmio_read16
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MMIO_READ16
 					goto .ret
@@ -13199,7 +13199,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mmio_read32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MMIO_READ32
 					goto .ret
@@ -13207,7 +13207,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mmio_read64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MMIO_READ64
 					goto .ret
@@ -13215,7 +13215,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mmio_write8
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MMIO_WRITE8
 					goto .ret
@@ -13223,7 +13223,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mmio_write16
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MMIO_WRITE16
 					goto .ret
@@ -13231,7 +13231,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mmio_write32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MMIO_WRITE32
 					goto .ret
@@ -13239,7 +13239,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_mmio_write64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_MMIO_WRITE64
 					goto .ret
@@ -13248,7 +13248,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_popcnt32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_POPCNT32
 					goto .ret
@@ -13256,7 +13256,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_popcnt64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_POPCNT64
 					goto .ret
@@ -13265,7 +13265,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_shuffle
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_SHUFFLE
 					goto .ret
@@ -13274,7 +13274,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_tbl
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_TBL
 					goto .ret
@@ -13283,7 +13283,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_rol32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ROL32
 					goto .ret
@@ -13291,7 +13291,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_rol64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ROL64
 					goto .ret
@@ -13299,7 +13299,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_ror32
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ROR32
 					goto .ret
@@ -13307,7 +13307,7 @@ lookup_intrinsic:
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_ror64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = defs.INTR_ROR64
 					goto .ret
@@ -13350,7 +13350,7 @@ check_intrinsic_call:
                     if t0 ~= t1 then
                         a0 := s_line
                         addr.near @a1, m_bad_argc
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -13366,7 +13366,7 @@ check_intrinsic_call:
                     else
                         a0 := s_line
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -13384,7 +13384,7 @@ check_intrinsic_call:
                         if r0 ~= t0 then
                             a0 := s_line
                             addr.near @a1, m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             goto .ret
                         end
@@ -13408,7 +13408,7 @@ check_intrinsic_call:
                     if t0 ~= t1 then
                         a0 := s_line
                         addr.near @a1, m_bad_argc
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -13427,7 +13427,7 @@ check_intrinsic_call:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -13438,7 +13438,7 @@ check_intrinsic_call:
                     if t0 == defs.TY_ID_U8 then
                         a0 := s_line
                         addr.near @a1, m_bad_byte_vec
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -13482,13 +13482,13 @@ check_intrinsic_call:
                                 if r0 ~= t1 then
                                     a0 := s_line
                                     addr.near @a1, m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             .vec_c1_ok:
                             else
                                 a0 := s_line
                                 addr.near @a1, m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -13523,7 +13523,7 @@ check_intrinsic_call:
                                 if r0 ~= t1 then
                                     a0 := s_line
                                     addr.near @a1, m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             .vec_c2_ok:
                             end
@@ -13738,7 +13738,7 @@ check_intrinsic_call:
             if t0 ~= t1 then
                 a0 := s_line
                 addr.near @a1, m_bad_argc
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 := s_ret
                 goto .ret
             end
@@ -13760,7 +13760,7 @@ check_intrinsic_call:
                     if r0 ~= t0 then
                         a0 := s_line
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
             else
@@ -13784,7 +13784,7 @@ check_intrinsic_call:
                             if r0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     elseif t0 == 101 then
@@ -13796,7 +13796,7 @@ check_intrinsic_call:
                             if t1 ~= defs.TY_PTR then
                                 a0 := s_line
                                 addr.near @a1, m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     else
@@ -13846,7 +13846,7 @@ check_intrinsic_call:
                     .bad_a0:
                         a0 := s_line
                         addr.near @a1, m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     .a0_ok:
                     end
                 end
@@ -13869,7 +13869,7 @@ check_intrinsic_call:
                 if r1 == 0 then
                     a0 := s_line
                     addr.near @a1, m_not_const
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 else
                     t0 = mem64[stack + frame.a1t]
                     if t0 == 200 then
@@ -13880,7 +13880,7 @@ check_intrinsic_call:
                     if r0 >=u t1 then
                         a0 := s_line
                         addr.near @a1, m_rot_range
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     else
                         mem64[s_np + defs.AstNode.val] = r0
                     end
@@ -13896,7 +13896,7 @@ check_intrinsic_call:
                 if r0 ~= t0 then
                     a0 := s_line
                     addr.near @a1, m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
             end
 
@@ -13917,7 +13917,7 @@ check_intrinsic_call:
                 if r0 ~= t0 then
                     a0 := s_line
                     addr.near @a1, m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
             end
 
@@ -13952,7 +13952,7 @@ check_vec_ctor:
             if t0 == 0 then
                 a0 := s_line
                 addr.near @a1, m_bad_argc
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 := s_vtid
                 goto .ret
             end
@@ -13987,7 +13987,7 @@ check_vec_ctor:
                         if r0 ~= t1 then
                             a0 := s_line
                             addr.near @a1, m_bad_vec_ctor
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     .ctor1_ok:
                     end
@@ -14014,7 +14014,7 @@ check_vec_ctor:
                         if t0 ~= t1 then
                             a0 := s_line
                             addr.near @a1, m_bad_vec_ctor
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             a0 = mem64[stack + frame.aty]
                             invoke type_ptr
                         end
@@ -14043,7 +14043,7 @@ check_vec_ctor:
                         if r0 ~= t1 then
                             a0 := s_line
                             addr.near @a1, m_bad_vec_ctor
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     .ctor_sc_ok:
                         s_lanes += 1
@@ -14057,7 +14057,7 @@ check_vec_ctor:
             if s_lanes ~= t0 then
                 a0 := s_line
                 addr.near @a1, m_bad_vec_ctor
-                invoke sys.diag_err
+                invoke hsys.diag_err
             end
             r0 := s_vtid
         .ret:

@@ -2213,7 +2213,7 @@ host_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, idx @ abi.s2, cur_arg @ abi.s3, root @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64, reproducible: u64, mt_old: u64, mt_new: u64, mt_cnt: u64, plan_paths: u64[4]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64, reproducible: u64, mt_old: u64, mt_new: u64, mt_cnt: u64, plan_paths: u64[4], fe_req: u8[defs.HydroCompileReq.SIZE], fe_res: u8[defs.HydroCompileRes.SIZE]), align 16
             s_argc = a0
             s_argv = a1
 
@@ -3112,56 +3112,51 @@ host_main:
             mem64[state + defs.State.src_ptr] = r0
             mem64[state + defs.State.src_len] = r1
 
-            // Stage 1: Lex
-            invoke lexer.tokenize
-            if r0 == 0 then
+            // Populate immutable frontend request from CLI state and invoke reusable frontend
+            t0 = mem64[state + defs.State.src_path]
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.src_path] = t0
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.src_ptr] = r0
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.src_len] = r1
+            t0 = mem64[state + defs.State.target_abi]
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.target_abi] = t0
+            t0 = mem64[state + defs.State.cmd_mode]
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.cmd_mode] = t0
+            t0 = mem64[state + defs.State.reproducible]
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.reproducible] = t0
+            t0 = mem64[state + defs.State.std_dir]
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.std_dir] = t0
+            t0 = mem64[state + defs.State.inc_dirs]
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.inc_dirs] = t0
+            t0 = mem64[state + defs.State.inc_len]
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.inc_len] = t0
+            t0 = mem64[state + defs.State.parent_depth]
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.parent_depth] = t0
+            t0 = 0
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.embedded_mode] = t0
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.diag_suppressed] = t0
+            t0 = mem64[state + defs.State.graph]
+            if t0 ~= 0 then
+                t0 = 1
+            end
+            mem64[stack + frame.fe_req + defs.HydroCompileReq.stop_after_sema] = t0
+
+            addr_stack @a0, frame.fe_req
+            addr_stack @a1, frame.fe_res
+            invoke frontend.compile_module
+            if r0 ~= 0 then
                 goto .fail_stage
             end
-            a0 = mem64[state + defs.State.err_cnt]
-            if a0 ~= 0 then
-                goto .fail_stage
-            end
+            root = mem64[stack + frame.fe_res + defs.HydroCompileRes.root_node]
 
             a0 = mem64[state + defs.State.cmd_mode]
             if a0 == defs.CMD_LEX then
-                invoke lexer.dump_tokens
                 invoke write_output
                 goto .done
             end
-
-            // Stage 2: Parse
-            invoke parser.module
-            root = r0
-            if root == 0 then
-                goto .fail_stage
-            end
-            a0 = mem64[state + defs.State.err_cnt]
-            if a0 ~= 0 then
-                goto .fail_stage
-            end
-            mem64[state + defs.State.root_node] = root
-
-            a0 = mem64[state + defs.State.cmd_mode]
             if a0 == defs.CMD_PARSE then
-                a0 = root
-                a1 = 0
-                invoke parser.dump_ast
                 invoke write_output
                 goto .done
             end
-
-            // Stage 3: Semantic Analysis
-            a0 = root
-            invoke sema.check
-            if r0 == 0 then
-                goto .fail_stage
-            end
-            a0 = mem64[state + defs.State.err_cnt]
-            if a0 ~= 0 then
-                goto .fail_stage
-            end
-
-            a0 = mem64[state + defs.State.cmd_mode]
             if a0 == defs.CMD_CHECK then
                 a0 = mem64[state + defs.State.json_mode]
                 if a0 ~= 0 then
@@ -3184,17 +3179,6 @@ host_main:
             if t0 ~= 0 then
                 invoke graph.run
                 goto .done
-            end
-
-            // Stage 4: Code Generation (Sapphire portable assembly)
-            a0 = root
-            invoke codegen.module
-            if r0 == 0 then
-                goto .fail_stage
-            end
-            a0 = mem64[state + defs.State.err_cnt]
-            if a0 ~= 0 then
-                goto .fail_stage
             end
 
             t0 = mem64[state + defs.State.plan_path]

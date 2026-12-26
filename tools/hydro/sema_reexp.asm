@@ -172,7 +172,7 @@ check_prior_reexp_collision:
 					a3 = mem64[t1 + defs.AstNode.len]
 					a0 := s_nptr
 					a1 := s_nlen
-					invoke sys.streq_slice
+					invoke hsys.streq_slice
 					if r0 ~= 0 then
 						r0 = mem64[stack + frame.np]
 						if r0 == 0 then

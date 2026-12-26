@@ -268,7 +268,7 @@ parse_escape:
 
             a0 := line
             addr.near @a1, .m_bad_esc
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = -1
             r1 := pos
             goto .ret
@@ -276,7 +276,7 @@ parse_escape:
         .unterm_esc:
             a0 := line
             addr.near @a1, .m_unterm_esc
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = -1
             r1 := pos
             goto .ret
@@ -284,7 +284,7 @@ parse_escape:
         .bad_hex:
             a0 := line
             addr.near @a1, .m_bad_hex
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = -1
             r1 := pos
         .ret:
@@ -590,13 +590,29 @@ grow_toks:
             t0 := a0
             t0 >>= 6
             if t0 ~= s_ncap then
+                t0 = mem64[state + defs.State.embedded_mode]
+                if t0 ~= 0 then
+                    t0 = 1
+                    mem64[state + defs.State.fatal_err] = t0
+                    t0 = mem64[state + defs.State.err_cnt]
+                    t0 += 1
+                    mem64[state + defs.State.err_cnt] = t0
+                    t0 = mem64[state + defs.State.last_err_msg]
+                    if t0 == 0 then
+                        addr.near @t0, .s_tok_oom
+                        mem64[state + defs.State.last_err_msg] = t0
+                        t0 = mem64[state + defs.State.src_path]
+                        mem64[state + defs.State.last_err_file] = t0
+                    end
+                    goto .gt_ret
+                end
                 a0 = 2
                 addr.near @a1, .s_tok_oom
-                invoke sys.write_cstr
+                invoke hsys.write_cstr
                 a0 = 2
-                invoke sys.exit
+                invoke hsys.exit
             end
-            invoke sys.mmap_anon
+            invoke hsys.mmap_anon
             s_new := r0
             // Copy s_cnt * 64 bytes
             a0 := s_new
@@ -615,7 +631,8 @@ grow_toks:
             a0 := s_old
             a1 := s_ocap
             a1 <<= 6
-            invoke sys.munmap_anon
+            invoke hsys.munmap_anon
+        .gt_ret:
         end
         ret
     end
@@ -655,7 +672,7 @@ tokenize:
                 a1 >>= 6
                 if a1 == t0 then
                     mem64[stack + frame.sp_k] = t0
-                    invoke sys.mmap_anon
+                    invoke hsys.mmap_anon
                     a1 = mem64[state + defs.State.toks]
                     a2 = mem64[state + defs.State.tok_cap]
                     mem64[state + defs.State.toks] = r0
@@ -665,7 +682,7 @@ tokenize:
                         a0 := a1
                         a1 := a2
                         a1 <<= 6
-                        invoke sys.munmap_anon
+                        invoke hsys.munmap_anon
                     end
                 end
             end
@@ -925,7 +942,7 @@ tokenize:
                 // Unexpected character
                 a0 := line
                 addr.near @a1, .m_bad_char
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 pos += 1
                 goto .loop
             end
@@ -1062,7 +1079,7 @@ tokenize:
             // Unterminated block comment
             a0 = mem64[stack + frame.sp_line]
             addr.near @a1, .m_unterm_bc
-            invoke sys.diag_err
+            invoke hsys.diag_err
             goto .eof
 
         // ---- Raw Payload [=[ ... ]=] or '[' ----
@@ -1232,7 +1249,7 @@ tokenize:
             // Unterminated raw block
             a0 = mem64[stack + frame.sp_line]
             addr.near @a1, .m_unterm_raw
-            invoke sys.diag_err
+            invoke hsys.diag_err
             goto .eof
 
         // ---- Identifiers & Keywords ----
@@ -1496,7 +1513,7 @@ tokenize:
             if a4 ~= 0 then
                 a0 = mem64[stack + frame.sp_line]
                 addr.near @a1, .m_bad_flt
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .loop
             end
             // Convert slice [sp_pos .. pos) to exact IEEE-754 f64 and f32 bits in a single pass
@@ -1600,7 +1617,7 @@ tokenize:
             if a4 ~= 0 then
                 a0 = mem64[stack + frame.sp_line]
                 addr.near @a1, .m_bad_num
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .loop
             end
 
@@ -1635,7 +1652,7 @@ tokenize:
                 pos += 1
                 a0 := line
                 addr.near @a1, .m_empty_ch
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .loop
             end
             if a0:32 == '\\' then
@@ -1662,7 +1679,7 @@ tokenize:
             if a0:32 ~= '\'' then
                 a0 := line
                 addr.near @a1, .m_unterm_ch
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .ch_skip
             end
             pos += 1
@@ -1681,7 +1698,7 @@ tokenize:
         .ch_unterm:
             a0 := line
             addr.near @a1, .m_unterm_ch
-            invoke sys.diag_err
+            invoke hsys.diag_err
             goto .loop
 
         .ch_skip:
@@ -1751,7 +1768,7 @@ tokenize:
         .str_unterm:
             a0 = mem64[stack + frame.sp_line]
             addr.near @a1, .m_unterm_str
-            invoke sys.diag_err
+            invoke hsys.diag_err
             goto .loop
 
         // ---- Emit Punctuator / Operator Shortcut ----
@@ -2121,48 +2138,48 @@ dump_tokens:
 
                 // <line>:<col> <KIND>
                 a0 = mem32[tp + defs.Token.line]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 a0 = ':'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem32[tp + defs.Token.col]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 a0 = ' '
-                invoke sys.out_ch
+                invoke hsys.out_ch
 
                 kind = mem32[tp + defs.Token.kind]
                 a0 := kind
                 invoke kind_name
                 a0 := r0
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
 
                 // Optional payload: integer value, quoted string, or raw lexeme
                 if kind == defs.TK_INT then
                     a0 = ' '
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = mem64[tp + defs.Token.val]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                 elseif kind == defs.TK_STR then
                     a0 = ' '
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = '"'
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = mem64[tp + defs.Token.ptr]
                     a1 = mem32[tp + defs.Token.len]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     a0 = '"'
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                 elseif kind ~= defs.TK_EOF then
                     a1 = mem32[tp + defs.Token.len]
                     if a1 ~= 0 then
                         a0 = ' '
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = mem64[tp + defs.Token.ptr]
                         a1 = mem32[tp + defs.Token.len]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                     end
                 end
 
-                invoke sys.out_nl
+                invoke hsys.out_nl
                 idx += 1
             end
         end

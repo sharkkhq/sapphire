@@ -1069,7 +1069,7 @@ func_body:
 				invoke emit_body
 				if target ~= 0 then
 					addr.near @a0, codegen.s_end_nl_col0
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 				end
 				target += 1
 			end
@@ -1215,7 +1215,7 @@ emit_body:
                     if a0 ~= 0 then
                         a1 := tmp
                         a1 <<= 5
-                        invoke sys.munmap_anon
+                        invoke hsys.munmap_anon
                     end
                     a0 := s_n
                     if a0 <u 512 then
@@ -1223,7 +1223,7 @@ emit_body:
                     end
                     mem64[state + defs.State.slot_scratch_cap] = a0
                     a0 <<= 5
-                    invoke sys.mmap_anon
+                    invoke hsys.mmap_anon
                     mem64[state + defs.State.slot_scratch] = r0
                 end
                 r0 = mem64[state + defs.State.slot_scratch]
@@ -1878,7 +1878,7 @@ emit_body:
             tmp &= defs.NFLG_EXPORT_C
             if tmp ~= 0 then
                 addr.near @a0, codegen.s_export_c_cmt
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
 
             // Issue #167: Emit // @hydro-local and // @loc provenance right before function label
@@ -1894,20 +1894,20 @@ emit_body:
 
             // align 4 + <name>:
             addr.near @a0, codegen.s_align4
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
             invoke emit_expr.sym_name
             addr.near @a0, codegen.s_colon_nl
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
 
             // do portable + register aliases
             addr.near @a0, codegen.s_fn_hdr_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             tmp = mem64[state + defs.State.target_abi]
             if tmp ~= defs.ABI_PORTABLE then
                 if tmp ~= defs.ABI_WIN64_X64 then
                     addr.near @a0, codegen.s_fn_hdr_a45
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
             end
 
@@ -1917,7 +1917,7 @@ emit_body:
             s_n |= tmp2
             if s_n ~= 0 then
                 addr.near @a0, codegen.s_let_rs_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 tmp = 0
                 mem64[stack + frame.tmp_val] = tmp
                 s_i = 0
@@ -1929,16 +1929,16 @@ emit_body:
                         tmp = mem64[stack + frame.tmp_val]
                         if tmp ~= 0 then
                             addr.near @a0, codegen.s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                         addr.near @a0, codegen.s_rs_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_i
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, codegen.s_at_abi_s
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_i
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp
                     end
@@ -1954,24 +1954,24 @@ emit_body:
                         tmp = mem64[stack + frame.tmp_val]
                         if tmp ~= 0 then
                             addr.near @a0, codegen.s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                         addr.near @a0, codegen.s_rs_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_i
                         a0 += codegen.GP_VOL_BASE
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, codegen.s_at_abi_arg
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_i
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp
                     end
                     s_n <<= 1
                     s_i += 1
                 end
-                invoke sys.out_nl
+                invoke hsys.out_nl
             end
 
             // Win64 guard-page stack probe for frames >= 4096 bytes (runs before s_get_arg4 while t0/t1 are free)
@@ -2032,31 +2032,31 @@ emit_body:
                     mem64[state + defs.State.next_lbl] = tmp
                     mem64[stack + frame.need_comma] = a0
                     addr.near @a0, codegen.s_w64_probe_1
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.tmp_val]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_w64_probe_2
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.need_comma]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_w64_probe_3
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.need_comma]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_w64_probe_4
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.tmp_val]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_w64_probe_5
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.need_comma]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_w64_probe_6
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.need_comma]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_w64_probe_7
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
             end
 
@@ -2065,16 +2065,16 @@ emit_body:
             tmp = mem64[stack + frame.argc]
             if tmp == 5 then
                 addr.near @a0, codegen.s_get_arg4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             elseif tmp >=u 6 then
                 addr.near @a0, codegen.s_get_arg45
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
 
             tmp = mem64[stack + frame.has_frame]
             if tmp ~= 0 then
                 addr.near @a0, codegen.s_frame_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
 
                 tmp = 0
                 mem64[stack + frame.need_comma] = tmp
@@ -2085,14 +2085,14 @@ emit_body:
                 tmp |= tmp2
                 if tmp ~= 0 then
                     addr.near @a0, codegen.s_save_pfx
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     tmp = 0
                     mem64[stack + frame.tmp_val] = tmp
 
                     tmp = mem64[stack + frame.has_calls]
                     if tmp ~= 0 then
                         addr.near @a0, codegen.s_abi_lr
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp
                     end
@@ -2106,12 +2106,12 @@ emit_body:
                             tmp = mem64[stack + frame.tmp_val]
                             if tmp ~= 0 then
                                 addr.near @a0, codegen.s_comma_sp
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             end
                             addr.near @a0, codegen.s_abi_s
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
-                            invoke sys.out_u64
+                            invoke hsys.out_u64
                             tmp = 1
                             mem64[stack + frame.tmp_val] = tmp
                         end
@@ -2140,10 +2140,10 @@ emit_body:
                     tmp = mem64[stack + frame.need_comma]
                     if tmp ~= 0 then
                         addr.near @a0, codegen.s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                     addr.near @a0, codegen.s_locals_pfx
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
 
                     tmp = 0
                     mem64[stack + frame.tmp_val] = tmp // loc_comma
@@ -2156,14 +2156,14 @@ emit_body:
                         tmp = mem64[stack + frame.tmp_val]
                         if tmp ~= 0 then
                             addr.near @a0, codegen.s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                         a0 = 101 // 'e'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_i
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, codegen.s_colon_u64
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp
                         s_i += 1
@@ -2180,14 +2180,14 @@ emit_body:
                         tmp = mem64[stack + frame.tmp_val]
                         if tmp ~= 0 then
                             addr.near @a0, codegen.s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                         addr.near @a0, codegen.s_defer_ret0_decl
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, codegen.s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, codegen.s_defer_ret1_decl
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp
                     end
@@ -2207,14 +2207,14 @@ emit_body:
                                 tmp = mem64[stack + frame.tmp_val]
                                 if tmp ~= 0 then
                                     addr.near @a0, codegen.s_comma_sp
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                 end
                                 a0 = 108 // 'l'
-                                invoke sys.out_ch
+                                invoke hsys.out_ch
                                 a0 := s_i
-                                invoke sys.out_u64
+                                invoke hsys.out_u64
                                 addr.near @a0, codegen.s_colon_u64
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 tmp2 = mem64[stack + frame.f_bytes]
                                 tmp2 += 8
                                 mem64[stack + frame.f_bytes] = tmp2
@@ -2244,20 +2244,20 @@ emit_body:
                                 tmp = mem64[stack + frame.tmp_val]
                                 if tmp ~= 0 then
                                     addr.near @a0, codegen.s_comma_sp
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                 end
                                 a0 = 108 // 'l'
-                                invoke sys.out_ch
+                                invoke hsys.out_ch
                                 a0 := s_i
-                                invoke sys.out_u64
+                                invoke hsys.out_u64
                                 addr.near @a0, codegen.s_colon_sp
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 addr.near @a0, codegen.s_u8_lbrack
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 a0 = mem64[stack + frame.need_comma]
-                                invoke sys.out_u64
+                                invoke hsys.out_u64
                                 a0 = 93 // ']'
-                                invoke sys.out_ch
+                                invoke hsys.out_ch
                                 tmp = mem64[stack + frame.f_bytes]
                                 tmp2 = mem64[stack + frame.need_comma]
                                 tmp += tmp2
@@ -2276,12 +2276,12 @@ emit_body:
                         tmp = mem64[stack + frame.tmp_val]
                         if tmp ~= 0 then
                             addr.near @a0, codegen.s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                         a0 = 118 // 'v'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_i
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         tmp = mem64[stack + frame.has_vec]
                         tmp &= 2
                         if tmp ~= 0 then
@@ -2289,7 +2289,7 @@ emit_body:
                         else
                             addr.near @a0, codegen.s_vspill_decl
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp
                         s_i += 1
@@ -2301,14 +2301,14 @@ emit_body:
                         tmp = mem64[stack + frame.tmp_val]
                         if tmp ~= 0 then
                             addr.near @a0, codegen.s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                         addr.near @a0, codegen.s_xargs_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_n
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         a0 = 93 // ']'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         tmp = s_n
                         tmp <<= 3
                         tmp2 = mem64[stack + frame.f_bytes]
@@ -2348,19 +2348,19 @@ emit_body:
                             tmp = mem64[stack + frame.tmp_val]
                             if tmp ~= 0 then
                                 addr.near @a0, codegen.s_comma_sp
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             end
                             addr.near @a0, codegen.s_fpad_pfx
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.need_comma]
-                            invoke sys.out_u64
+                            invoke hsys.out_u64
                             a0 = 93 // ']'
-                            invoke sys.out_ch
+                            invoke hsys.out_ch
                         end
                     end
 
                     addr.near @a0, codegen.s_rparen
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 // Reserve Win64 48B outargs (32B shadow + 16B stack args 5..6) when calling >=5-arg callees
                 tmp = mem32[s_np + defs.AstNode.flags]
@@ -2378,11 +2378,11 @@ emit_body:
 							mem64[stack + frame.f_bytes] = tmp
 						end
                         addr.near @a0, codegen.s_comma_outargs48
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                 end
                 addr.near @a0, codegen.s_comma_align16
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
 
             // Store incoming 5th/6th params (already captured in t0/t1) BEFORE params 0..3
@@ -2405,10 +2405,10 @@ emit_body:
                         tmp2 = mem64[stack + frame.argc]
                         if tmp2 <=u 6 then
                             addr.near @a0, codegen.s_t0_mov_t1
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         else
                             addr.near @a0, codegen.s_t0_ld64_t1
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                     elseif s_n >u 5 then
                         // Load extra param from caller pack pointer captured in t1
@@ -2417,20 +2417,20 @@ emit_body:
                         tmp <<= 3
                         mem64[stack + frame.xoff] = tmp
                         addr.near @a0, codegen.s_t0_ld64_t1_p
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.xoff]
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, codegen.s_rbrack_nl
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
 					tmp = mem64[stack + frame.p_idx]
 					if tmp ~= 0 then
 						addr.near @a0, codegen.s_st_l
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 						a0 = mem64[stack + frame.best_slot]
-						invoke sys.out_u64
+						invoke hsys.out_u64
 						addr.near @a0, codegen.s_span_arg_len
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 						goto .p45_next
 					end
                     a0 = mem64[stack + frame.best_score]
@@ -2445,10 +2445,10 @@ emit_body:
                             a2 := tmp2
                             invoke emit_vec.emit_vec_load_ptr
                             addr.near @a0, codegen.s_addr_l
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.best_slot]
-                            invoke sys.out_u64
-                            invoke sys.out_nl
+                            invoke hsys.out_u64
+                            invoke hsys.out_nl
                             a0 = 0
                             a1 = 0
                             a2 = mem64[stack + frame.tmp_val]
@@ -2509,15 +2509,15 @@ emit_body:
                         tmp2 = mem32[r0 + defs.TypeDesc.count]
                         mem64[stack + frame.tmp_val] = tmp2
                         addr.near @a0, codegen.s_t0_mov_a_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_n
-                        invoke sys.out_u64
-                        invoke sys.out_nl
+                        invoke hsys.out_u64
+                        invoke hsys.out_nl
                         addr.near @a0, codegen.s_addr_t1_l
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.best_slot]
-                        invoke sys.out_u64
-                        invoke sys.out_nl
+                        invoke hsys.out_u64
+                        invoke hsys.out_nl
                         a0 = 0
                         a1 = 0
                         a2 = mem64[stack + frame.tmp_val]
@@ -2542,15 +2542,15 @@ emit_body:
                             invoke emit_slots.is_u32_type
                             if r0 ~= 0 then
                                 addr.near @a0, codegen.s_rs_ind
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 a0 = mem64[stack + frame.tmp_val]
-                                invoke sys.out_u64
+                                invoke hsys.out_u64
                                 addr.near @a0, codegen.s_colon32_mov_a
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 a0 := s_n
-                                invoke sys.out_u64
+                                invoke hsys.out_u64
                                 addr.near @a0, codegen.s_zext32_rs_2
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             else
                                 a0 = mem64[stack + frame.best_slot]
                                 a1 := s_n
@@ -2565,17 +2565,17 @@ emit_body:
                             invoke emit_slots.is_u32_type
                             if r0 ~= 0 then
                                 addr.near @a0, codegen.s_t0_32_mov_a_pfx
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 a0 := s_n
-                                invoke sys.out_u64
+                                invoke hsys.out_u64
                                 addr.near @a0, codegen.s_zext32_rs_2
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             else
                                 addr.near @a0, codegen.s_t0_mov_a_pfx
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 a0 := s_n
-                                invoke sys.out_u64
-                                invoke sys.out_nl
+                                invoke hsys.out_u64
+                                invoke hsys.out_nl
                                 a0 = mem64[stack + frame.best_score]
                                 invoke emit_slots.normalize_t0
                             end
@@ -2595,16 +2595,16 @@ emit_body:
 					s_n += 1
 					if s_n <u 4 then
 						addr.near @a0, codegen.s_t0_mov_a_pfx
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 						a0 := s_n
-						invoke sys.out_u64
-						invoke sys.out_nl
+						invoke hsys.out_u64
+						invoke hsys.out_nl
 						addr.near @a0, codegen.s_st_l
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 						a0 = mem64[stack + frame.best_slot]
-						invoke sys.out_u64
+						invoke hsys.out_u64
 						addr.near @a0, codegen.s_span_arg_len
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 					end
 				end
                 a0 := s_i
@@ -2636,7 +2636,7 @@ emit_body:
 				if tmp ~= 0 then
 					a0 = mem32[s_np + defs.AstNode.line]
 					addr.near @a1, codegen.s_limit_calls
-					invoke sys.diag_err
+					invoke hsys.diag_err
 				end
 			end
 			tmp = mem64[state + defs.State.cur_fn_has_spills_max]
@@ -2650,7 +2650,7 @@ emit_body:
 				if tmp >u tmp2 then
 					a0 = mem32[s_np + defs.AstNode.line]
 					addr.near @a1, codegen.s_limit_spills
-					invoke sys.diag_err
+					invoke hsys.diag_err
 				end
 			end
 			tmp = mem64[state + defs.State.cur_fn_has_stack_max]
@@ -2665,7 +2665,7 @@ emit_body:
 					if r0 >u tmp then
 						a0 = mem32[s_np + defs.AstNode.line]
 						addr.near @a1, codegen.s_limit_stack
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					end
 				end
 			end
@@ -2677,16 +2677,16 @@ emit_body:
 
             // Emit shared return label epilogue
             addr.near @a0, codegen.s_fn_ftr_lbl_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem64[state + defs.State.cur_ret_lbl]
-            invoke sys.out_u64
+            invoke hsys.out_u64
             tmp = mem64[stack + frame.has_frame]
             if tmp ~= 0 then
                 addr.near @a0, codegen.s_fn_ftr_framed
             else
                 addr.near @a0, codegen.s_fn_ftr_frameless_tail
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
 
             // If function emitted any dense jump table, promote all local `.L<digits>` labels
             // in this function to non-dot `_L<digits>` labels so `cc_try_jumptable` proves 100%
@@ -2798,7 +2798,7 @@ import_decl:
             invoke parser.node_ptr
             s_np := r0
             addr.near @a0, codegen.s_import_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             s_ptr = mem64[s_np + defs.AstNode.ptr]
             s_len = mem64[s_np + defs.AstNode.len]
             a0 = mem64[state + defs.State.graph]
@@ -2815,51 +2815,51 @@ import_decl:
                 a0 -= 6
                 a1 = 6
                 addr.near @a2, codegen.s_hydro_ext
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     a0 := s_ptr
                     a1 := s_len
                     a1 -= 6
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     addr.near @a0, codegen.s_asm_ext
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     goto .path_done
                 end
             end
             a0 := s_ptr
             a1 := s_len
-            invoke sys.out_bytes
+            invoke hsys.out_bytes
         .path_done:
             addr.near @a0, codegen.s_import_as
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem32[s_np + defs.AstNode.a]
             if a0 ~= 0 then
                 invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
-                invoke sys.out_bytes
+                invoke hsys.out_bytes
             end
             s_ptr = mem64[s_np + defs.AstNode.val]
             if s_ptr ~= 0 then
                 addr.near @a0, codegen.s_import_req
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_ptr
                 a0 >>= 32
                 a0 &= 0xffff
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 a0 = '.'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 := s_ptr
                 a0 >>= 16
                 a0 &= 0xffff
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 a0 = '.'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 := s_ptr
                 a0 &= 0xffff
-                invoke sys.out_u64
+                invoke hsys.out_u64
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
 			a0 = mem32[s_np + defs.AstNode.flags]
 			a0 &= defs.NFLG_EXPORT
 			if a0 ~= 0 then
@@ -2885,20 +2885,20 @@ shader_emit_decl:
             invoke parser.node_ptr
             s_np := r0
             addr.near @a0, codegen.s_emit_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem64[s_np + defs.AstNode.ptr]
             a1 = mem64[s_np + defs.AstNode.len]
-            invoke sys.out_bytes
+            invoke hsys.out_bytes
             a0 = 46 // '.'
-            invoke sys.out_ch
+            invoke hsys.out_ch
             a0 = mem32[s_np + defs.AstNode.a]
             if a0 ~= 0 then
                 invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
-                invoke sys.out_bytes
+                invoke hsys.out_bytes
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
         end
         ret
     end
@@ -2932,14 +2932,14 @@ enum_decl:
             a0 &= defs.NFLG_EXPORT
             if a0 ~= 0 then
                 addr.near @a0, codegen.s_hydro_enum_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.d]
                 invoke emit_expr.sym_name
                 addr.near @a0, codegen.s_colon_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_vp
                 invoke emit_slots.hydro_type
-                invoke sys.out_nl
+                invoke hsys.out_nl
             end
 
             s_cur = mem32[s_np + defs.AstNode.b]
@@ -2950,28 +2950,28 @@ enum_decl:
                 a0 = mem32[s_np + defs.AstNode.d]
                 invoke emit_expr.sym_name
                 addr.near @a0, codegen.s_dunder
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_vp + defs.AstNode.ptr]
                 a1 = mem64[s_vp + defs.AstNode.len]
-                invoke sys.out_bytes
+                invoke hsys.out_bytes
                 addr.near @a0, codegen.s_sp_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_vp + defs.AstNode.val]
                 if s_signed == defs.TY_INT then
-                    invoke sys.out_i64
+                    invoke hsys.out_i64
                 else
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                 end
-                invoke sys.out_nl
+                invoke hsys.out_nl
                 s_cur = mem32[s_vp + defs.AstNode.next]
             end
             a0 = mem32[s_np + defs.AstNode.flags]
             a0 &= defs.NFLG_EXPORT
             if a0 ~= 0 then
                 addr.near @a0, codegen.s_hydro_end_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
         end
         ret
     end
@@ -3005,17 +3005,17 @@ region_p1:
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke emit_expr.sym_name
                     addr.near @a0, codegen.s_sp_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem32[s_sym + defs.Sym.type_id]
                     invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     a0 = mem64[s_sym + defs.Sym.val]
                     if kind == defs.TY_INT then
-                        invoke sys.out_i64
+                        invoke hsys.out_i64
                     else
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                     end
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 elseif kind == defs.NK_ENUM_DECL then
                     a0 := s_cur
                     invoke enum_decl
@@ -3078,8 +3078,8 @@ region_p2:
                 elseif kind == defs.NK_RAW_ASM then
                     a0 = mem64[s_np + defs.AstNode.ptr]
                     a1 = mem64[s_np + defs.AstNode.len]
-                    invoke sys.out_bytes
-                    invoke sys.out_nl
+                    invoke hsys.out_bytes
+                    invoke hsys.out_nl
                 elseif kind == defs.NK_EMIT_DECL then
                     a0 := s_cur
                     invoke shader_emit_decl
@@ -3088,10 +3088,10 @@ region_p2:
                     invoke sh.emit_artifact
                 elseif kind == defs.NK_REGION_ALIGN then
                     addr.near @a0, codegen.s_reg_align_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_np + defs.AstNode.val]
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                 elseif kind == defs.NK_NAMESPACE then
                     a0 = mem32[s_np + defs.AstNode.a]
                     invoke region_p2
@@ -3133,64 +3133,64 @@ region_decl:
 
             // region <name>[, exec|alloc|write|nobits|relro|allow_simd][, align=N][, requires=f1+f2]
             addr.near @a0, codegen.s_region_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem64[s_reg + defs.AstNode.ptr]
             a1 = mem64[s_reg + defs.AstNode.len]
-            invoke sys.out_bytes
+            invoke hsys.out_bytes
 
             s_attrs:32 = mem32[s_reg + defs.AstNode.op]
             t0 := s_attrs
             t0 &= defs.REG_ATTR_EXEC
             if t0 ~= 0 then
                 addr.near @a0, codegen.s_ra_exec
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             t0 := s_attrs
             t0 &= defs.REG_ATTR_ALLOC
             if t0 ~= 0 then
                 addr.near @a0, codegen.s_ra_alloc
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             t0 := s_attrs
             t0 &= defs.REG_ATTR_WRITE
             if t0 ~= 0 then
                 addr.near @a0, codegen.s_ra_write
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             t0 := s_attrs
             t0 &= defs.REG_ATTR_NOBITS
             if t0 ~= 0 then
                 addr.near @a0, codegen.s_ra_nobits
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             t0 := s_attrs
             t0 &= defs.REG_ATTR_RELRO
             if t0 ~= 0 then
                 addr.near @a0, codegen.s_ra_relro
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             t0 := s_attrs
             t0 &= defs.REG_ATTR_ALLOW_SIMD
             if t0 ~= 0 then
                 addr.near @a0, codegen.s_ra_allow_simd
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             t0 = mem64[s_reg + defs.AstNode.val]
             if t0 ~= 0 then
                 addr.near @a0, codegen.s_ra_align
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_reg + defs.AstNode.val]
-                invoke sys.out_u64
+                invoke hsys.out_u64
             end
             s_req:32 = mem32[s_reg + defs.AstNode.b]
             if s_req ~= 0 then
                 addr.near @a0, codegen.s_ra_req
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 s_first = 1
                 while s_req ~= 0 do
                     if s_first == 0 then
                         a0 = '+'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                     end
                     s_first = 0
                     a0 := s_req
@@ -3199,18 +3199,18 @@ region_decl:
                     s_req:32 = mem32[t0 + defs.AstNode.next]
                     a1 = mem64[t0 + defs.AstNode.len]
                     a0 = mem64[t0 + defs.AstNode.ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                 end
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
 
             // Pass 2: emit function bodies, raw asm, and emit directives inside region
             a0 = mem32[s_reg + defs.AstNode.a]
             invoke region_p2
 
             addr.near @a0, codegen.s_end_top
-            invoke sys.out_cstr
-            invoke sys.out_nl
+            invoke hsys.out_cstr
+            invoke hsys.out_nl
         end
         ret
     end
@@ -3801,39 +3801,39 @@ emit_jump_tables:
                 goto .done
             end
             addr.near @a0, codegen.s_align4
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             while s_cur ~= 0 do
                 a0 = mem64[s_cur + codegen.JtDesc.fn_sym_id]
                 invoke emit_expr.sym_name
                 addr.near @a0, codegen.s_jt_mid
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_cur + codegen.JtDesc.jt_id]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 addr.near @a0, codegen.s_colon_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
 
                 s_span = mem64[s_cur + codegen.JtDesc.span]
                 s_ent = mem64[s_cur + codegen.JtDesc.entries]
                 s_i = 0
                 while s_i <u s_span do
                     addr.near @a0, codegen.s_jt_dword
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_ent + s_i * 8]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_jt_minus
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_cur + codegen.JtDesc.fn_sym_id]
                     invoke emit_expr.sym_name
                     addr.near @a0, codegen.s_jt_mid
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_cur + codegen.JtDesc.jt_id]
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     s_i += 1
                 end
                 s_cur = mem64[s_cur + codegen.JtDesc.next]
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
             t0 = 0
             mem64[state + defs.State.jt_head] = t0
             mem64[state + defs.State.jt_tail] = t0
@@ -3871,17 +3871,17 @@ strings:
 						cbyte = mem64[stack + frame.wrap]
 						if cbyte == 1 then
 							addr.near @a0, codegen.s_region_rodata
-							invoke sys.out_cstr
+							invoke hsys.out_cstr
 							cbyte = 2
 							mem64[stack + frame.wrap] = cbyte
 						end
 
 						addr.near @a0, codegen.s_hstr_lbl
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 						a0 := s_id
-						invoke sys.out_u64
+						invoke hsys.out_u64
 						addr.near @a0, codegen.s_hstr_byte
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 
 						s_i = 0
 						while s_i <u s_len do
@@ -3911,14 +3911,14 @@ strings:
 							if a1 >u s_i then
 								mem64[stack + frame.run_end] = a1
 								a0 = 34 // '"'
-								invoke sys.out_ch
+								invoke hsys.out_ch
 								a0 := s_ptr
 								a0 += s_i
 								a1 = mem64[stack + frame.run_end]
 								a1 -= s_i
-								invoke sys.out_bytes
+								invoke hsys.out_bytes
 								addr.near @a0, codegen.s_quote_comma
-								invoke sys.out_cstr
+								invoke hsys.out_cstr
 								s_i = mem64[stack + frame.run_end]
 							else
 								cbyte = mem8[s_ptr + s_i]
@@ -3940,14 +3940,14 @@ strings:
 									end
 								end
 								a0 := cbyte
-								invoke sys.out_u64
+								invoke hsys.out_u64
 								addr.near @a0, codegen.s_comma_sp
-								invoke sys.out_cstr
+								invoke hsys.out_cstr
 								s_i += 1
 							end
 						end
 						addr.near @a0, codegen.s_zero_nl
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 					end
 				end
 				s_id += 1
@@ -3955,7 +3955,7 @@ strings:
 			cbyte = mem64[stack + frame.wrap]
 			if cbyte == 2 then
 				addr.near @a0, codegen.s_end_top
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 			end
 		end
 		ret
@@ -3989,23 +3989,23 @@ top_list:
                 elseif kind == defs.NK_MOD_VERSION then
                     s_sym = mem64[s_np + defs.AstNode.val]
                     addr.near @a0, codegen.s_mod_ver_pfx
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_sym
                     a0 >>= 32
                     a0 &= 0xffff
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_comma_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_sym
                     a0 >>= 16
                     a0 &= 0xffff
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_comma_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_sym
                     a0 &= 0xffff
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                 elseif kind == defs.NK_EMIT_DECL then
                     a0 := s_cur
                     invoke shader_emit_decl
@@ -4017,10 +4017,10 @@ top_list:
                     invoke sh.emit_artifact
                 elseif kind == defs.NK_REGION_ALIGN then
                     addr.near @a0, codegen.s_reg_align_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_np + defs.AstNode.val]
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                 elseif kind == defs.NK_REGION_DECL then
                     a0 := s_cur
                     invoke region_decl
@@ -4031,17 +4031,17 @@ top_list:
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke emit_expr.sym_name
                     addr.near @a0, codegen.s_sp_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem32[s_sym + defs.Sym.type_id]
                     invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     a0 = mem64[s_sym + defs.Sym.val]
                     if kind == defs.TY_INT then
-                        invoke sys.out_i64
+                        invoke hsys.out_i64
                     else
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                     end
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 elseif kind == defs.NK_ENUM_DECL then
                     a0 := s_cur
                     invoke enum_decl
@@ -4051,8 +4051,8 @@ top_list:
                 elseif kind == defs.NK_RAW_ASM then
                     a0 = mem64[s_np + defs.AstNode.ptr]
                     a1 = mem64[s_np + defs.AstNode.len]
-                    invoke sys.out_bytes
-                    invoke sys.out_nl
+                    invoke hsys.out_bytes
+                    invoke hsys.out_nl
                 elseif kind == defs.NK_FUNC_DECL then
                     body = mem32[s_np + defs.AstNode.c]
                     if body ~= 0 then
@@ -4098,7 +4098,7 @@ prov_hex32:
 			if s_p == 0 then
 				while s_i <u 64 do
 					a0 = '0'
-					invoke sys.out_ch
+					invoke hsys.out_ch
 					s_i += 1
 				end
 				goto .ret
@@ -4110,11 +4110,11 @@ prov_hex32:
 				t0 >>= 4
 				t0 &= 15
 				a0 = mem8[s_tbl + t0]
-				invoke sys.out_ch
+				invoke hsys.out_ch
 				t1 := s_b
 				t1 &= 15
 				a0 = mem8[s_tbl + t1]
-				invoke sys.out_ch
+				invoke hsys.out_ch
 				s_i += 1
 			end
 		.ret:
@@ -4482,7 +4482,7 @@ prov_canon_path:
 				a0 += 4
 			end
 			a0 += 1
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_i := r0
 			a0 := s_i
 			t0 = mem64[stack + frame.add_std]
@@ -4552,11 +4552,11 @@ emit_provenance:
 			t0 = mem64[state + defs.State.reproducible]
 			if t0 ~= 0 then
 				addr.near @a0, codegen.s_prov_canon_id
-				invoke sys.strlen
+				invoke hsys.strlen
 				a1 = r0
 				addr.near @a0, codegen.s_prov_canon_id
 				addr_stack @a2, frame.tool_dig
-				invoke sys.hash_blake3
+				invoke hsys.hash_blake3
 			else
 				t0 = mem64[state + defs.State.graph]
 				if t0 ~= 0 then
@@ -4569,15 +4569,15 @@ emit_provenance:
 				end
 				addr_stack @a0, frame.ebuf
 				a1 = 512
-				invoke sys.readlink_exe
+				invoke hsys.readlink_exe
 				if r0 ~= 0 then
 					addr_stack @a0, frame.ebuf
-					invoke sys.read_file
+					invoke hsys.read_file
 					if r0 ~= 0 then
 						a0 := r0
 						a1 := r1
 						addr_stack @a2, frame.tool_dig
-						invoke sys.hash_blake3
+						invoke hsys.hash_blake3
 					end
 				end
 			end
@@ -4585,27 +4585,27 @@ emit_provenance:
 		.tool_ready:
 			// Line 1: // @hydro-provenance v1
 			addr.near @a0, codegen.s_prov_hdr
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 
 			// Line 2: // @hydro-tool ver=M.m.p commit=dev blake3=<64hex> target=<abi>
 			addr.near @a0, codegen.s_prov_tool
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 			a0 = defs.HYDRO_VER_MAJOR
-			invoke sys.out_u64
+			invoke hsys.out_u64
 			a0 = '.'
-			invoke sys.out_ch
+			invoke hsys.out_ch
 			a0 = defs.HYDRO_VER_MINOR
-			invoke sys.out_u64
+			invoke hsys.out_u64
 			a0 = '.'
-			invoke sys.out_ch
+			invoke hsys.out_ch
 			a0 = defs.HYDRO_VER_PATCH
-			invoke sys.out_u64
+			invoke hsys.out_u64
 			addr.near @a0, codegen.s_prov_tool_mid
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 			addr_stack @a0, frame.tool_dig
 			invoke prov_hex32
 			addr.near @a0, codegen.s_prov_target
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 			t0 = mem64[state + defs.State.target_abi]
 			match t0
 			when defs.ABI_AAPCS64 then
@@ -4623,8 +4623,8 @@ emit_provenance:
 			else
 				addr.near @a0, codegen.s_prov_portable
 			end
-			invoke sys.out_cstr
-			invoke sys.out_nl
+			invoke hsys.out_cstr
+			invoke hsys.out_nl
 
 			// Prepare normalized std_dir, root_dir, and 8 KiB path scratch in arena
 			t0 = mem64[state + defs.State.graph]
@@ -4635,7 +4635,7 @@ emit_provenance:
 				end
 			end
 			movi @a0, 16384
-			invoke sys.alloc
+			invoke hsys.alloc
 			t0 = mem64[state + defs.State.graph]
 			if t0 ~= 0 then
 				mem64[t0 + defs.Graph.prov_scratch] = r0
@@ -4683,7 +4683,7 @@ emit_provenance:
 			a1 = mem64[state + defs.State.src_len]
 			if a0 ~= 0 then
 				addr_stack @a2, frame.root_dig
-				invoke sys.hash_blake3
+				invoke hsys.hash_blake3
 			end
 
 		.collect_inputs:
@@ -4692,7 +4692,7 @@ emit_provenance:
 			s_cnt += 1
 			a0 := s_cnt
 			a0 <<= 5
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_arr := r0
 
 			// Entry 0: root .hydro file
@@ -4814,7 +4814,7 @@ emit_provenance:
 					a1:32 = mem32[t1 + defs.ProvEntry.path_len]
 					a2 = mem64[s_cur + defs.ProvEntry.path_ptr]
 					a3:32 = mem32[s_cur + defs.ProvEntry.path_len]
-					invoke sys.streq_slice
+					invoke hsys.streq_slice
 					if r0 ~= 0 then
 						s_i += 1
 						continue
@@ -4822,48 +4822,48 @@ emit_provenance:
 				end
 
 				addr.near @a0, codegen.s_prov_input
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				t0:32 = mem32[s_cur + defs.ProvEntry.kind]
 				if t0 == defs.MOD_KIND_HYDRO then
 					addr.near @a0, codegen.s_prov_hydro
 				else
 					addr.near @a0, codegen.s_prov_asm
 				end
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				addr.near @a0, codegen.s_prov_path
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				a0 = mem64[s_cur + defs.ProvEntry.path_ptr]
 				a1:32 = mem32[s_cur + defs.ProvEntry.path_len]
-				invoke sys.out_bytes
+				invoke hsys.out_bytes
 				addr.near @a0, codegen.s_prov_ver
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				s_j = mem64[s_cur + defs.ProvEntry.packed_ver]
 				a0 := s_j
 				a0 >>= 32
 				a0 &= 0xffff
-				invoke sys.out_u64
+				invoke hsys.out_u64
 				a0 = '.'
-				invoke sys.out_ch
+				invoke hsys.out_ch
 				a0 := s_j
 				a0 >>= 16
 				a0 &= 0xffff
-				invoke sys.out_u64
+				invoke hsys.out_u64
 				a0 = '.'
-				invoke sys.out_ch
+				invoke hsys.out_ch
 				a0 := s_j
 				a0 &= 0xffff
-				invoke sys.out_u64
+				invoke hsys.out_u64
 				addr.near @a0, codegen.s_prov_blake3
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				a0 = mem64[s_cur + defs.ProvEntry.hash_ptr]
 				invoke prov_hex32
-				invoke sys.out_nl
+				invoke hsys.out_nl
 				s_i += 1
 			end
 
 			// Footer line: // @hydro-provenance-end
 			addr.near @a0, codegen.s_prov_end
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 		end
 		ret
 	end
@@ -4958,7 +4958,7 @@ _di_used_symbols:
 			s_buf := a0
 			s_len := a1
 			a0 = mem64[state + defs.State.sym_cnt]
-			invoke sys.alloc
+			invoke hsys.alloc
 			used := r0
 			s_pos = 0
 			t0 = 0

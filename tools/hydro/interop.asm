@@ -673,7 +673,7 @@ buf_has_hydro_prov:
                     a0 += s_off
                     a1 = 15
                     addr.near @a2, s_prov_marker
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         r0 = 1
                         goto .bhp_done
@@ -909,7 +909,7 @@ lookup_mod_cache:
 				a1 = mem64[t0 + defs.ModCacheEntry.path_len]
 				a2 := s_path
 				a3 := s_len
-				invoke sys.streq_slice
+				invoke hsys.streq_slice
 				if r0 ~= 0 then
 					r0 = mem64[stack + frame.ent]
 					goto .ret
@@ -955,7 +955,7 @@ mod_ht_insert:
 				s_mask -= 1
 				a0 := t0
 				a0 <<= 2
-				invoke sys.alloc
+				invoke hsys.alloc
 				s_ht := r0
 				mem64[state + defs.State.mod_ht_ptr] = s_ht
 				if s_ht == 0 then
@@ -1106,7 +1106,7 @@ imp_cache_lookup:
 						a1 := s_rlen
 						a2 := s_rptr
 						a3 := s_rlen
-						invoke sys.streq_slice
+						invoke hsys.streq_slice
 						if r0 ~= 0 then
 							if s_dlen == 0 then
 								goto .hit
@@ -1116,7 +1116,7 @@ imp_cache_lookup:
 							a1 := s_dlen
 							a2 := s_dptr
 							a3 := s_dlen
-							invoke sys.streq_slice
+							invoke hsys.streq_slice
 							if r0 ~= 0 then
 							.hit:
 								t0 = mem64[stack + frame.ent]
@@ -1158,7 +1158,7 @@ imp_cache_insert:
 			t0 = mem64[state + defs.State.imp_cache_ptr]
 			if t0 == 0 then
 				movi @a0, IMP_CACHE_INIT * 64
-				invoke sys.alloc
+				invoke hsys.alloc
 				if r0 == 0 then
 					goto .ret
 				end
@@ -1178,7 +1178,7 @@ imp_cache_insert:
 					mem64[stack + frame.new_cap] = t1
 					a0 := t1
 					a0 <<= 6
-					invoke sys.alloc
+					invoke hsys.alloc
 					if r0 == 0 then
 						goto .ret
 					end
@@ -1316,7 +1316,7 @@ is_root_self_import:
 			a0 := s_nbuf
 			a2 := s_path
 			a3 := s_len
-			invoke sys.streq_slice
+			invoke hsys.streq_slice
 		.ret:
 		end
 		ret
@@ -1366,7 +1366,7 @@ resolve_import_path:
 				s_src = mem64[state + defs.State.src_path]
 				if s_src ~= 0 then
 					a0 := s_src
-					invoke sys.strlen
+					invoke hsys.strlen
 					s_idx := r0
 					while s_idx >u 0 do
 						s_idx -= 1
@@ -1400,7 +1400,7 @@ resolve_import_path:
 				t0 = 0
 				mem8[r0] = t0
 				a0 := s_buf
-				invoke sys.file_exists
+				invoke hsys.file_exists
 				if r0 ~= 0 then
 					goto .found
 				end
@@ -1414,7 +1414,7 @@ resolve_import_path:
 				a0 := s_ptr
 				a1 = 4
 				addr.near @a2, s_std_pfx
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					// Reject any '..' path component after "std/"
 					s_idx = 4
@@ -1458,7 +1458,7 @@ resolve_import_path:
 					s_src = mem64[state + defs.State.std_dir]
 					if s_src ~= 0 then
 						a0 := s_src
-						invoke sys.strlen
+						invoke hsys.strlen
 						s_idx := r0
 						t0 := s_idx
 						t0 += s_len
@@ -1485,7 +1485,7 @@ resolve_import_path:
 							t0 = 0
 							mem8[r0] = t0
 							a0 := s_buf
-							invoke sys.file_exists
+							invoke hsys.file_exists
 							if r0 ~= 0 then
 								goto .found
 							end
@@ -1517,7 +1517,7 @@ resolve_import_path:
 			s_src = mem64[state + defs.State.src_path]
 			if s_src ~= 0 then
 				a0 := s_src
-				invoke sys.strlen
+				invoke hsys.strlen
 				s_idx := r0
 			.find_src_dir:
 				if s_idx == 0 then
@@ -1543,7 +1543,7 @@ resolve_import_path:
 						t0 = 0
 						mem8[r0] = t0
 						a0 := s_buf
-						invoke sys.file_exists
+						invoke hsys.file_exists
 						if r0 ~= 0 then
 							goto .found
 						end
@@ -1572,7 +1572,7 @@ resolve_import_path:
 			s_src = mem64[t0 + t1]
 			if s_src ~= 0 then
 				a0 := s_src
-				invoke sys.strlen
+				invoke hsys.strlen
 				t0 := r0
 				t1 := t0
 				t1 += s_len
@@ -1597,7 +1597,7 @@ resolve_import_path:
 					t0 = 0
 					mem8[r0] = t0
 					a0 := s_buf
-					invoke sys.file_exists
+					invoke hsys.file_exists
 					if r0 ~= 0 then
 						goto .found
 					end
@@ -1615,7 +1615,7 @@ resolve_import_path:
 			t0 = 0
 			mem8[r0] = t0
 			a0 := s_buf
-			invoke sys.file_exists
+			invoke hsys.file_exists
 			if r0 ~= 0 then
 				goto .found
 			end
@@ -1647,7 +1647,7 @@ resolve_import_path:
 						t0 = 0
 						mem8[r0] = t0
 						a0 := s_buf
-						invoke sys.file_exists
+						invoke hsys.file_exists
 						if r0 ~= 0 then
 							goto .found
 						end
@@ -1687,7 +1687,7 @@ resolve_import_path:
 				t0 = 0
 				mem8[r0] = t0
 				a0 := s_buf
-				invoke sys.file_exists
+				invoke hsys.file_exists
 				if r0 ~= 0 then
 					goto .found
 				end
@@ -1724,7 +1724,7 @@ resolve_import_path:
 			end
 			a0 := s_len
 			a0 += 1
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_ptr := r0
 			if s_ptr == 0 then
 				r0 = 0
@@ -1789,7 +1789,7 @@ add_sub_import:
                 goto .ret
             end
             a0 = 32
-            invoke sys.alloc
+            invoke hsys.alloc
             s_rec := r0
             mem64[s_rec + SubImport.ptr] = s_ptr
             mem64[s_rec + SubImport.len] = s_len
@@ -1830,7 +1830,7 @@ lookup_sub_import:
                 a1 := s_len
                 a2 = mem64[s_cur + SubImport.ptr]
                 a3 = mem64[s_cur + SubImport.len]
-                invoke sys.streq_slice
+                invoke hsys.streq_slice
                 if r0 ~= 0 then
                     r0 = mem64[s_cur + SubImport.mod]
                     goto .ret
@@ -1870,7 +1870,7 @@ lookup_asm_contract:
 				a1 := s_len
 				a2 = mem64[s_cur + SubImport.ptr]
 				a3 = mem64[s_cur + SubImport.len]
-				invoke sys.streq_slice
+				invoke hsys.streq_slice
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -1960,7 +1960,7 @@ parse_sig_type:
                         a0 := s_p
                         a1 = 5
                         addr.near @a2, s_const_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t0 := s_p
                             t0 += 5
@@ -1999,7 +1999,7 @@ parse_sig_type:
                 if s_const == 0 then
                     a0 := s_line
                     addr.near @a1, m_bad_sig
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 := s_p
                     goto .ret
@@ -2008,7 +2008,7 @@ parse_sig_type:
                 if s_const >u a0 then
                     a0 := s_line
                     addr.near @a1, m_sig_arr_ovf
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 := s_p
                     goto .ret
@@ -2046,7 +2046,7 @@ parse_sig_type:
                 if t0 >u a0 then
                     a0 := s_line
                     addr.near @a1, m_sig_arr_ovf
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 := s_p
                     goto .ret
@@ -2073,7 +2073,7 @@ parse_sig_type:
                     a0 := s_p
                     a1 = 5
                     addr.near @a2, s_const_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 := s_p
                         t0 += 5
@@ -2117,7 +2117,7 @@ parse_sig_type:
             if r0 == 0 then
                 a0 := s_line
                 addr.near @a1, m_sig_unk_type
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 r1 := s_p
                 goto .ret
@@ -2140,7 +2140,7 @@ parse_sig_type:
             a0 := s_start
             a1 := s_const
             addr.near @a2, s_function_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 a0 := s_p
                 a1 := s_end
@@ -2184,7 +2184,7 @@ parse_sig_type:
                         if t0 >=u 6 then
                             a0 := s_line
                             addr.near @a1, m_sig_too_many
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 := s_p
                             goto .ret
@@ -2323,7 +2323,7 @@ parse_sig_type:
                     end
                     a0 := s_line
                     addr.near @a1, m_sig_unk_type
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 := s_p
                     goto .ret
@@ -2392,7 +2392,7 @@ parse_sig_type:
 
             a0 := s_line
             addr.near @a1, m_sig_unk_type
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = 0
             r1 := s_p
         .ret:
@@ -2449,7 +2449,7 @@ parse_hydro_line:
             a0 := s_p
             a1 = 6
             addr.near @a2, s_hydro_pfx
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 == 0 then
                 goto .ret
             end
@@ -2468,7 +2468,7 @@ parse_hydro_line:
             a0 := s_p
             a1 = 8
             addr.near @a2, s_function_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 == 0 then
                 goto .ret
             end
@@ -2561,7 +2561,7 @@ parse_hydro_line:
                     if r0 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_dup_import_sym
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     goto .fn_name_ok
@@ -2576,7 +2576,7 @@ parse_hydro_line:
             if r0 ~= 0 then
                 a0 := s_line
                 addr.near @a1, m_dup_import_sym
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .ret
             end
         .fn_name_ok:
@@ -2730,7 +2730,7 @@ parse_hydro_line:
                 if t1 == 0 then
                     a0 := s_line
                     addr.near @a1, m_sig_too_many
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
             end
@@ -2929,7 +2929,7 @@ parse_hydro_line:
         .bad_sig:
             a0 := s_line
             addr.near @a1, m_bad_sig
-            invoke sys.diag_err
+            invoke hsys.diag_err
         .ret:
         end
         ret
@@ -3021,7 +3021,7 @@ is_volgp_clobber_tok:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, s_abi_volgp_tok
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
             end
         end
         ret
@@ -3063,7 +3063,7 @@ is_tight_clobber_tok:
                 a0 := s_ptr
                 a1 = 7
                 addr.near @a2, s_abi_arg_pfx
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem8[s_ptr + 7]
                     if t0 >=u '0' then
@@ -3076,7 +3076,7 @@ is_tight_clobber_tok:
                 a0 := s_ptr
                 a1 = 7
                 addr.near @a2, s_abi_ret_pfx
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem8[s_ptr + 7]
                     if t0 == '0' then
@@ -3095,7 +3095,7 @@ is_tight_clobber_tok:
                 a0 := s_ptr
                 a1 = 5
                 addr.near @a2, s_abi_t_pfx
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem8[s_ptr + 5]
                     if t0 == '0' then
@@ -3112,7 +3112,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_none_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3120,7 +3120,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_flags_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3128,7 +3128,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_x10_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3136,7 +3136,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_rax_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3144,7 +3144,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_rcx_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3152,7 +3152,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_rdx_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3166,7 +3166,7 @@ is_tight_clobber_tok:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, s_rsi_tok
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     goto .ret
                 end
@@ -3174,7 +3174,7 @@ is_tight_clobber_tok:
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, s_rdi_tok
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     goto .ret
                 end
@@ -3183,7 +3183,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r8_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3191,7 +3191,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r9_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3199,7 +3199,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r10_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
@@ -3207,7 +3207,7 @@ is_tight_clobber_tok:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r11_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
         .ret:
         end
         ret
@@ -3230,7 +3230,7 @@ is_fp_clobber_tok:
 
             // Exact `abi.volatile` (note: `abi.volatile_gp` is GP-only, must NOT match!)
             addr.near @a2, s_abi_vol_tok
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = 1
                 goto .ret
@@ -3241,7 +3241,7 @@ is_fp_clobber_tok:
                 a0 := s_ptr
                 a1 = 8
                 addr.near @a2, s_abi_farg_pfx
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = 1
                     goto .ret
@@ -3249,7 +3249,7 @@ is_fp_clobber_tok:
                 a0 := s_ptr
                 a1 = 8
                 addr.near @a2, s_abi_fret_pfx
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     r0 = 1
                     goto .ret
@@ -3451,7 +3451,7 @@ strip_line_comments:
 		.copy_inline:
 			a0 := s_end
 			a0 -= s_p
-			invoke sys.alloc
+			invoke hsys.alloc
 			if r0 == 0 then
 				r0 := s_p
 				r1 := s_end
@@ -3598,7 +3598,7 @@ push_hydro_line:
 				mem64[s_out + ScanOut.hlines_cap] = t1
 				a0 := t1
 				a0 <<= 5
-				invoke sys.alloc
+				invoke hsys.alloc
 				if r0 == 0 then
 					goto .ret
 				end
@@ -3657,7 +3657,7 @@ push_contract_span:
 				mem64[s_out + ScanOut.cspans_cap] = t1
 				a0 := t1
 				a0 <<= 5
-				invoke sys.alloc
+				invoke hsys.alloc
 				if r0 == 0 then
 					goto .ret
 				end
@@ -3894,7 +3894,7 @@ apply_contract_spans:
 				a0 = mem64[stack + frame.wstart]
 				a1 = 3
 				addr.near @a2, s_end_kw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					goto .span_loop
 				end
@@ -3929,7 +3929,7 @@ apply_contract_spans:
 				a0 = mem64[stack + frame.wstart]
 				a1 = 8
 				addr.near @a2, s_clobbers_kw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 == 0 then
 					goto .line_loop
 				end
@@ -3937,7 +3937,7 @@ apply_contract_spans:
 				a0 = mem64[stack + frame.wstart]
 				a1 = 7
 				addr.near @a2, s_outputs_kw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 == 0 then
 					goto .line_loop
 				end
@@ -3987,7 +3987,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_none_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							t0 = 8
 							goto .out_mark
@@ -3996,7 +3996,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_abi_ret0_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .out_ret0
 						end
@@ -4004,7 +4004,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_ret0_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .out_ret0
 						end
@@ -4012,7 +4012,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_rax_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .out_ret0
 						end
@@ -4020,7 +4020,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_x0_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 						.out_ret0:
 							t0 = 1
@@ -4030,7 +4030,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_abi_ret1_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .out_ret1
 						end
@@ -4038,7 +4038,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_ret1_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .out_ret1
 						end
@@ -4046,7 +4046,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_rdx_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .out_ret1
 						end
@@ -4054,7 +4054,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_x1_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 						.out_ret1:
 							t0 = 2
@@ -4064,7 +4064,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_xmm0_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .out_fp
 						end
@@ -4072,7 +4072,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_v0_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .out_fp
 						end
@@ -4080,7 +4080,7 @@ apply_contract_spans:
 						a1 := s_p
 						a1 -= a0
 						addr.near @a2, s_abi_fret0_tok
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 						.out_fp:
 							t0 = 16
@@ -4219,7 +4219,7 @@ apply_contract_spans:
 						a0 = 1
 					end
 					addr.near @a1, m_boundary
-					invoke sys.diag_err
+					invoke hsys.diag_err
 				end
 			end
 			goto .line_loop
@@ -4359,7 +4359,7 @@ is_asm_blk_open:
 					a0 := s_p
 					a1 := s_l
 					addr.near @a2, s_do_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						goto .yes
 					end
@@ -4367,7 +4367,7 @@ is_asm_blk_open:
 					a0 := s_p
 					a1 := s_l
 					addr.near @a2, s_dll_import_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						goto .yes
 					end
@@ -4377,7 +4377,7 @@ is_asm_blk_open:
 					a0 := s_p
 					a1 := s_l
 					addr.near @a2, s_contract_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						goto .yes
 					end
@@ -4387,7 +4387,7 @@ is_asm_blk_open:
 					a0 := s_p
 					a1 := s_l
 					addr.near @a2, s_region_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						goto .yes
 					end
@@ -4397,7 +4397,7 @@ is_asm_blk_open:
 					a0 := s_p
 					a1 := s_l
 					addr.near @a2, s_shader_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						goto .yes
 					end
@@ -4405,7 +4405,7 @@ is_asm_blk_open:
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_struct_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
@@ -4416,7 +4416,7 @@ is_asm_blk_open:
 					a0 := s_p
 					a1 := s_l
 					addr.near @a2, s_macro_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						goto .yes
 					end
@@ -4424,7 +4424,7 @@ is_asm_blk_open:
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_match_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
@@ -4436,7 +4436,7 @@ is_asm_blk_open:
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_enum_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
@@ -4447,7 +4447,7 @@ is_asm_blk_open:
 					a0 := s_p
 					a1 := s_l
 					addr.near @a2, s_bitfield_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						goto .yes
 					end
@@ -4457,7 +4457,7 @@ is_asm_blk_open:
 					a0 := s_p
 					a1 := s_l
 					addr.near @a2, s_if_const_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						goto .yes
 					end
@@ -4466,7 +4466,7 @@ is_asm_blk_open:
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_if_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
@@ -4474,14 +4474,14 @@ is_asm_blk_open:
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_if_abi_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_if_gpu_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
@@ -4489,7 +4489,7 @@ is_asm_blk_open:
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_if_arch_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
@@ -4501,7 +4501,7 @@ is_asm_blk_open:
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_frame_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
@@ -4513,7 +4513,7 @@ is_asm_blk_open:
 						a0 := s_p
 						a1 := s_l
 						addr.near @a2, s_while_kw
-						invoke sys.streq_cstr
+						invoke hsys.streq_cstr
 						if r0 ~= 0 then
 							goto .yes
 						end
@@ -4559,10 +4559,10 @@ alloc_asm_ctbl:
         frame save abi.lr, abi.s0, abi.s1, align 16
             s_mod := a0
             a0 = 32
-            invoke sys.alloc
+            invoke hsys.alloc
             s_hdr := r0
             movi @a0, ASM_CTBL_INIT * 32
-            invoke sys.alloc
+            invoke hsys.alloc
             t0 = 0
             mem64[s_hdr + AsmConstTbl.cnt] = t0
             movi @t0, ASM_CTBL_INIT
@@ -4603,7 +4603,7 @@ insert_asm_const:
                 mem64[stack + frame.new_cap] = t1
                 a0 := t1
                 a0 <<= 5
-                invoke sys.alloc
+                invoke hsys.alloc
                 mem64[stack + frame.new_sl] = r0
                 t0 = mem64[stack + frame.new_cap]
                 t0 -= 1
@@ -4695,7 +4695,7 @@ insert_asm_const:
             a0 := s_ptr
             a1 := s_len
             a3 = mem64[t0 + 8]
-            invoke sys.streq_slice
+            invoke hsys.streq_slice
             if r0 ~= 0 then
                 t0 = mem64[stack + frame.sl]
                 mem64[t0 + 16] = s_lo
@@ -4760,7 +4760,7 @@ lookup_asm_const:
             a0 := s_ptr
             a1 := s_len
             a3 = mem64[t0 + 8]
-            invoke sys.streq_slice
+            invoke hsys.streq_slice
             if r0 ~= 0 then
                 t0 = mem64[stack + frame.sl]
                 if s_out ~= 0 then
@@ -4884,7 +4884,7 @@ eval_asm_primary:
                             goto .ret
                         end
                         a0 = mem8[s_p]
-                        invoke lexer.hex_val
+                        invoke hlex.hex_val
                         if r0 <s 0 then
                             r0 = 0
                             goto .ret
@@ -4892,7 +4892,7 @@ eval_asm_primary:
                         s_lo := r0
                         s_lo <<= 4
                         a0 = mem8[s_p + 1]
-                        invoke lexer.hex_val
+                        invoke hlex.hex_val
                         if r0 <s 0 then
                             r0 = 0
                             goto .ret
@@ -4994,7 +4994,7 @@ eval_asm_primary:
                             continue
                         end
                         a0 := t0
-                        invoke lexer.hex_val
+                        invoke hlex.hex_val
                         if r0 <s 0 then
                             break
                         end
@@ -5196,7 +5196,7 @@ eval_asm_primary:
                             a0 = mem64[stack + frame.start2]
                             a1 = mem64[stack + frame.len2]
                             addr.near @a2, s_size_tok
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 t0:32 = mem32[s_lo + defs.TypeDesc.size]
                                 mem64[s_ctx + ExprCtx.cur] = s_p
@@ -5221,7 +5221,7 @@ eval_asm_primary:
                             a1 = mem64[stack + frame.len2]
                             a2 = mem64[s_hi + defs.Sym.name_ptr]
                             a3 = mem64[s_hi + defs.Sym.name_len]
-                            invoke sys.streq_slice
+                            invoke hsys.streq_slice
                             if r0 ~= 0 then
                                 t0:32 = mem32[s_hi + defs.Sym.slot]
                                 mem64[s_ctx + ExprCtx.cur] = s_p
@@ -5898,7 +5898,7 @@ parse_asm_field_type:
                     a0 := s_p
                     a1 = 5
                     addr.near @a2, s_const_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 := s_p
                         t0 += 5
@@ -6044,7 +6044,7 @@ parse_asm_field_type:
                     a0 := s_tmp
                     a1 := t0
                     addr.near @a2, s_ptr_ty
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         r0 = defs.TY_ID_U64
                     end
@@ -6052,14 +6052,14 @@ parse_asm_field_type:
                     a0 := s_tmp
                     a1 := t0
                     addr.near @a2, s_byte_ty
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         r0 = defs.TY_ID_U8
                     else
                         a0 := s_tmp
                         a1 = 4
                         addr.near @a2, s_word_ty
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             r0 = defs.TY_ID_U16
                         end
@@ -6068,14 +6068,14 @@ parse_asm_field_type:
                     a0 := s_tmp
                     a1 := t0
                     addr.near @a2, s_dword_ty
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         r0 = defs.TY_ID_U32
                     else
                         a0 := s_tmp
                         a1 = 5
                         addr.near @a2, s_qword_ty
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             r0 = defs.TY_ID_U64
                         end
@@ -6084,7 +6084,7 @@ parse_asm_field_type:
                     a0 := s_tmp
                     a1 := t0
                     addr.near @a2, s_c_long_ty
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = mem64[state + defs.State.target_abi]
                         if t0 == defs.ABI_WIN64_X64 then
@@ -6099,7 +6099,7 @@ parse_asm_field_type:
                     a0 := s_tmp
                     a1 := t0
                     addr.near @a2, s_c_ulong_ty
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = mem64[state + defs.State.target_abi]
                         if t0 == defs.ABI_WIN64_X64 then
@@ -6260,7 +6260,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_darwin
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6268,7 +6268,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_macos
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6276,7 +6276,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_darwin_a64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6284,7 +6284,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_macos_a64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6292,13 +6292,13 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_lp64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					goto .ret
 				elseif s_abi == defs.ABI_DARWIN_X64 then
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_darwin
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6306,7 +6306,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_macos
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6314,7 +6314,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_darwin_x64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6322,7 +6322,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_macos_x64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6330,13 +6330,13 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_lp64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					goto .ret
 				elseif s_abi == defs.ABI_WIN64_X64 then
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_win64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6344,7 +6344,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_windows
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6352,7 +6352,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_win64_x64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6360,7 +6360,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_win_x64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6368,13 +6368,13 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_llp64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					goto .ret
 				elseif s_abi == defs.ABI_WIN64_A64 then
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_win64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6382,7 +6382,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_windows
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6390,7 +6390,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_win64_a64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6398,7 +6398,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_win_a64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6406,7 +6406,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_win_arm64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6414,13 +6414,13 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_llp64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					goto .ret
 				end
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_linux
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6428,7 +6428,7 @@ eval_asm_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_sysv
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6436,7 +6436,7 @@ eval_asm_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_lp64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6445,7 +6445,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_aapcs64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6453,7 +6453,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_linux_a64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6461,13 +6461,13 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_sysv_a64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					goto .ret
 				end
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_sysv_x64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6475,7 +6475,7 @@ eval_asm_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_linux_x64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6483,7 +6483,7 @@ eval_asm_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_sysv_amd64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				goto .ret
 			elseif s_kind == 1 then
 				if s_abi == defs.ABI_AAPCS64 then
@@ -6495,7 +6495,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_aarch64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6503,7 +6503,7 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_arm64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 1
 						goto .ret
@@ -6511,13 +6511,13 @@ eval_asm_cond_pred:
 					a0 := s_p
 					a1 := s_len
 					addr.near @a2, s_pred_a64
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					goto .ret
 				end
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_x86
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6525,7 +6525,7 @@ eval_asm_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_x86_64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6533,7 +6533,7 @@ eval_asm_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_x64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6541,13 +6541,13 @@ eval_asm_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_amd64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				goto .ret
 			else
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_none_tok
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				goto .ret
 			end
 		.ret:
@@ -6596,7 +6596,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_win64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_WIN64_X64
 				goto .ret
@@ -6604,7 +6604,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_windows
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_WIN64_X64
 				goto .ret
@@ -6612,7 +6612,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_win64_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_WIN64_X64
 				goto .ret
@@ -6620,7 +6620,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_win_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_WIN64_X64
 				goto .ret
@@ -6628,7 +6628,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_llp64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_WIN64_X64
 				goto .ret
@@ -6637,7 +6637,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_win64_a64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_WIN64_A64
 				goto .ret
@@ -6645,7 +6645,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_win_a64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_WIN64_A64
 				goto .ret
@@ -6653,7 +6653,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_win_arm64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_WIN64_A64
 				goto .ret
@@ -6662,7 +6662,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_darwin
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_DARWIN_A64
 				goto .ret
@@ -6670,7 +6670,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_macos
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_DARWIN_A64
 				goto .ret
@@ -6678,7 +6678,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_darwin_a64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_DARWIN_A64
 				goto .ret
@@ -6686,7 +6686,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_macos_a64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_DARWIN_A64
 				goto .ret
@@ -6695,7 +6695,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_darwin_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_DARWIN_X64
 				goto .ret
@@ -6703,7 +6703,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_macos_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_DARWIN_X64
 				goto .ret
@@ -6712,7 +6712,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_aapcs64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_AAPCS64
 				goto .ret
@@ -6720,7 +6720,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_linux_a64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_AAPCS64
 				goto .ret
@@ -6728,7 +6728,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_sysv_a64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_AAPCS64
 				goto .ret
@@ -6737,7 +6737,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_linux
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_SYSV_X64
 				goto .ret
@@ -6745,7 +6745,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_sysv
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_SYSV_X64
 				goto .ret
@@ -6753,7 +6753,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_sysv_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_SYSV_X64
 				goto .ret
@@ -6761,7 +6761,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_linux_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_SYSV_X64
 				goto .ret
@@ -6769,7 +6769,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_sysv_amd64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_SYSV_X64
 				goto .ret
@@ -6777,7 +6777,7 @@ parse_abi_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_lp64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = defs.ABI_SYSV_X64
 				goto .ret
@@ -6829,7 +6829,7 @@ is_x86_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_x86
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6837,7 +6837,7 @@ is_x86_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_x86_64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6845,7 +6845,7 @@ is_x86_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_x64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6853,7 +6853,7 @@ is_x86_cond_pred:
 				a0 := s_p
 				a1 := s_len
 				addr.near @a2, s_pred_amd64
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = 1
 					goto .ret
@@ -6865,7 +6865,7 @@ is_x86_cond_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_sysv_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = 1
 				goto .ret
@@ -6873,7 +6873,7 @@ is_x86_cond_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_sysv
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = 1
 				goto .ret
@@ -6881,7 +6881,7 @@ is_x86_cond_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_linux_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = 1
 				goto .ret
@@ -6889,7 +6889,7 @@ is_x86_cond_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_sysv_amd64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = 1
 				goto .ret
@@ -6897,7 +6897,7 @@ is_x86_cond_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_win64_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = 1
 				goto .ret
@@ -6905,7 +6905,7 @@ is_x86_cond_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_win_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = 1
 				goto .ret
@@ -6913,7 +6913,7 @@ is_x86_cond_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_darwin_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = 1
 				goto .ret
@@ -6921,7 +6921,7 @@ is_x86_cond_pred:
 			a0 := s_p
 			a1 := s_len
 			addr.near @a2, s_pred_macos_x64
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				r0 = 1
 				goto .ret
@@ -6969,7 +6969,7 @@ step_asm_cond:
 			if t0 == 'i' then
 				if a1 == 6 then
 					addr.near @a2, s_if_abi_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						s_kind = 0
 						goto .do_if
@@ -6977,14 +6977,14 @@ step_asm_cond:
 					a0 = mem64[stack + frame.wstart]
 					a1 = mem64[stack + frame.wlen]
 					addr.near @a2, s_if_gpu_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						s_kind = 2
 						goto .do_if
 					end
 				elseif a1 == 7 then
 					addr.near @a2, s_if_arch_kw
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						s_kind = 1
 						goto .do_if
@@ -6997,13 +6997,13 @@ step_asm_cond:
 			// t0 == 'e'
 			if a1 == 4 then
 				addr.near @a2, s_else_kw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					goto .do_else
 				end
 			elseif a1 == 10 then
 				addr.near @a2, s_elseif_abi_kw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					s_kind = 0
 					goto .do_elseif
@@ -7011,14 +7011,14 @@ step_asm_cond:
 				a0 = mem64[stack + frame.wstart]
 				a1 = mem64[stack + frame.wlen]
 				addr.near @a2, s_elseif_gpu_kw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					s_kind = 2
 					goto .do_elseif
 				end
 			elseif a1 == 11 then
 				addr.near @a2, s_elseif_arch_kw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					s_kind = 1
 					goto .do_elseif
@@ -7298,7 +7298,7 @@ scan_asm_structs:
                 a0 := s_p
                 a1 = 6
                 addr.near @a2, s_hydro_pfx
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 == 0 then
                     goto .line_loop
                 end
@@ -7317,7 +7317,7 @@ scan_asm_structs:
                     a0 := s_p
                     a1 = 8
                     addr.near @a2, s_function_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = mem8[s_p + 8]
                         if t0 == ' ' then
@@ -7353,7 +7353,7 @@ scan_asm_structs:
                     a0 := s_p
                     a1 = 3
                     addr.near @a2, s_end_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = mem64[stack + frame.in_enum]
                         if t0 == 1 then
@@ -7374,7 +7374,7 @@ scan_asm_structs:
                     a0 := s_p
                     a1 = 4
                     addr.near @a2, s_enum_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = mem8[s_p + 4]
                         if t0 == ' ' then
@@ -7514,7 +7514,7 @@ scan_asm_structs:
                 a1 := t0
                 a1 -= a0
                 addr.near @a2, s_end_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem64[stack + frame.in_st]
                     t1 = mem64[stack + frame.st_bad]
@@ -7604,7 +7604,7 @@ scan_asm_structs:
                     a1 = mem64[t1 + defs.Sym.name_len]
                     a2 = mem64[stack + frame.wstart]
                     a3 = mem64[stack + frame.wlen]
-                    invoke sys.streq_slice
+                    invoke hsys.streq_slice
                     if r0 ~= 0 then
                         t0 = 1
                         mem64[stack + frame.st_bad] = t0
@@ -7666,7 +7666,7 @@ scan_asm_structs:
                         a0 := s_p
                         a1 = 6
                         addr.near @a2, s_hydro_pfx
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             s_p += 6
                             a0 := s_p
@@ -7787,7 +7787,7 @@ scan_asm_structs:
                     a0 := s_p
                     a1 = 3
                     addr.near @a2, s_end_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = mem64[stack + frame.in_enum]
                         if t0 == 2 then
@@ -7965,7 +7965,7 @@ scan_asm_structs:
             a1 = mem64[stack + frame.wlen]
             if a1 == 3 then
                 addr.near @a2, s_end_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem64[stack + frame.blk_depth]
                     if t0 == 1 then
@@ -8058,7 +8058,7 @@ scan_asm_structs:
                     if a1 == 6 then
                         a0 = mem64[stack + frame.wstart]
                         addr.near @a2, s_region_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t1 = 1
                             mem64[stack + frame.in_region] = t1
@@ -8078,7 +8078,7 @@ scan_asm_structs:
                             if a1 == 8 then
                                 a0 = mem64[stack + frame.wstart]
                                 addr.near @a2, s_contract_kw
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 ~= 0 then
                                     a3 = 0
                                     goto .start_cspan
@@ -8086,7 +8086,7 @@ scan_asm_structs:
                             elseif a1 == 10 then
                                 a0 = mem64[stack + frame.wstart]
                                 addr.near @a2, s_dll_import_kw
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 ~= 0 then
                                     a3 = 2
                                 .start_cspan:
@@ -8152,12 +8152,12 @@ scan_asm_structs:
                         a0 = mem64[stack + frame.wstart]
                         a1 = mem64[stack + frame.wlen]
                         addr.near @a2, s_struct_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 == 0 then
                             a0 = mem64[stack + frame.wstart]
                             a1 = mem64[stack + frame.wlen]
                             addr.near @a2, s_enum_kw
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                         end
                         if r0 ~= 0 then
                             t1 = 0
@@ -8188,12 +8188,12 @@ scan_asm_structs:
                                 a0 = mem64[stack + frame.wstart]
                                 a1 = mem64[stack + frame.wlen]
                                 addr.near @a2, s_import_kw
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 == 0 then
                                     a0 = mem64[stack + frame.wstart]
                                     a1 = mem64[stack + frame.wlen]
                                     addr.near @a2, s_include_kw
-                                    invoke sys.streq_cstr
+                                    invoke hsys.streq_cstr
                                 end
                                 if r0 ~= 0 then
                                     goto .parse_import
@@ -8201,7 +8201,7 @@ scan_asm_structs:
                                 a0 = mem64[stack + frame.wstart]
                                 a1 = mem64[stack + frame.wlen]
                                 addr.near @a2, s_alias_kw
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 ~= 0 then
                                     goto .parse_alias
                                 end
@@ -8233,7 +8233,7 @@ scan_asm_structs:
                         a0 = mem64[stack + frame.wstart]
                         a1 = mem64[stack + frame.wlen]
                         addr.near @a2, s_alias_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             goto .parse_alias
                         end
@@ -8259,12 +8259,12 @@ scan_asm_structs:
             a0 = mem64[stack + frame.wstart]
             a1 = mem64[stack + frame.wlen]
             addr.near @a2, s_import_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 == 0 then
                 a0 = mem64[stack + frame.wstart]
                 a1 = mem64[stack + frame.wlen]
                 addr.near @a2, s_include_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
             end
             if r0 ~= 0 then
             .parse_import:
@@ -8297,7 +8297,7 @@ scan_asm_structs:
                     a1 := s_p
                     a1 -= t1
                     addr.near @a2, s_once_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 == 0 then
                         goto .line_loop
                     end
@@ -8344,7 +8344,7 @@ scan_asm_structs:
                 a0 := s_p
                 a1 = 2
                 addr.near @a2, s_as_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 == 0 then
                     goto .line_loop
                 end
@@ -8436,7 +8436,7 @@ scan_asm_structs:
             a0 = mem64[stack + frame.wstart]
             a1 = mem64[stack + frame.wlen]
             addr.near @a2, s_alias_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
             .parse_alias:
                 if s_p >=u s_lend then
@@ -8571,7 +8571,7 @@ scan_asm_structs:
                             a1 = mem64[t0 + SubImport.len]
                             a2 = mem64[stack + frame.al_sub_ptr]
                             a3 = mem64[stack + frame.al_sub_len]
-                            invoke sys.streq_slice
+                            invoke hsys.streq_slice
                             if r0 ~= 0 then
                                 t0 = mem64[stack + frame.fsym]
                                 t0 = mem64[t0 + SubImport.mod]
@@ -8602,7 +8602,7 @@ scan_asm_structs:
                 end
 
                 a0 = AsmAlias.SIZE
-                invoke sys.alloc
+                invoke hsys.alloc
                 if r0 ~= 0 then
                     t0 = mem64[stack + frame.alias_head]
                     mem64[r0 + AsmAlias.next] = t0
@@ -8633,7 +8633,7 @@ scan_asm_structs:
             a0 = mem64[stack + frame.wstart]
             a1 = mem64[stack + frame.wlen]
             addr.near @a2, s_struct_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 // Must be followed by whitespace and identifier
                 if s_p >=u s_lend then
@@ -8698,7 +8698,7 @@ scan_asm_structs:
                         a0 := s_p
                         a1 = 6
                         addr.near @a2, s_packed_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             goto .st_layout_ok
                         end
@@ -8714,7 +8714,7 @@ scan_asm_structs:
                     a0 := s_p
                     a1 = 6
                     addr.near @a2, s_layout_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 == 0 then
                         t0 = 2
                         mem64[stack + frame.in_st] = t0
@@ -8759,7 +8759,7 @@ scan_asm_structs:
                         a0 := s_p
                         a1 = 3
                         addr.near @a2, s_abi_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t0 = 0
                             mem64[stack + frame.is_packed] = t0
@@ -8769,7 +8769,7 @@ scan_asm_structs:
                         a0 := s_p
                         a1 = 6
                         addr.near @a2, s_packed_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             goto .st_layout_ok
                         end
@@ -8855,7 +8855,7 @@ scan_asm_structs:
             a0 = mem64[stack + frame.wstart]
             a1 = mem64[stack + frame.wlen]
             addr.near @a2, s_enum_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 // Must be followed by whitespace and identifier, with no trailing tokens
                 if s_p >=u s_lend then
@@ -9093,7 +9093,7 @@ scan_asm_structs:
                         a1 := t0
                         a2 = mem64[stack + frame.en_nptr]
                         a3 := t0
-                        invoke sys.streq_slice
+                        invoke hsys.streq_slice
                         if r0 ~= 0 then
                             t0 = mem64[stack + frame.wstart]
                             t1 = mem64[stack + frame.en_nlen]
@@ -9224,7 +9224,7 @@ _mangle_ns_sym:
 			a0 := s_nlen
 			a0 += 2
 			a0 += s_ilen
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_buf := r0
 			if s_buf == 0 then
 				goto .ret
@@ -9422,7 +9422,7 @@ collect_hydro_exports:
                     // Build prefix "<alias>__" and clone all members of imported module into nested SYMK_MODULE
 					a0 = mem64[s_sym + defs.Sym.name_len]
 					a0 += 2
-					invoke sys.alloc
+					invoke hsys.alloc
 					mem64[stack + frame.prefix] = r0
 					a0 := r0
 					a1 = mem64[s_sym + defs.Sym.name_ptr]
@@ -9710,7 +9710,7 @@ load_hydro_import:
 
 			// Cache miss: read source file from disk now
 			a0 = mem64[stack + frame.rpath]
-			invoke sys.read_file
+			invoke hsys.read_file
 			if r0 == 0 then
 				r0 = 0
 				goto .ret
@@ -9730,7 +9730,7 @@ load_hydro_import:
 					mem64[state + defs.State.out_len] = t1
 				end
 			end
-			invoke sys.alloc
+			invoke hsys.alloc
 			mem64[stack + frame.hptr] = r0
 			a0 := s_buf
 			a1 := s_len
@@ -9742,7 +9742,7 @@ load_hydro_import:
 			t0 = mem64[state + defs.State.mod_cache]
 			if t0 == 0 then
 				movi @a0, MOD_CACHE_INIT * 64
-				invoke sys.alloc
+				invoke hsys.alloc
 				mem64[state + defs.State.mod_cache] = r0
 				movi @t0, MOD_CACHE_INIT
 				mem64[state + defs.State.mod_cache_cap] = t0
@@ -9756,7 +9756,7 @@ load_hydro_import:
 				mem64[state + defs.State.mod_cache_cap] = t0
 				a0 := t0
 				a0 <<= 6
-				invoke sys.alloc
+				invoke hsys.alloc
 				s_ent := r0
 				a0 = mem64[state + defs.State.mod_cache]
 				a1 = mem64[state + defs.State.mod_cache_cnt]
@@ -9872,7 +9872,7 @@ load_hydro_import:
 			mem64[r0] = t0
 
 			// Lex, parse (with body reclamation), and run interface passes (p1a -> p1_imports -> p1b -> p1c)
-			invoke lexer.tokenize
+			invoke hlex.tokenize
 			if r0 ~= 0 then
 				invoke parser.module
 				if r0 ~= 0 then
@@ -10051,18 +10051,18 @@ load_hydro_import:
 							mem64[t0 + defs.Graph.surface_start] = t1
 							mem64[stack + frame.sv_scnt] = a0
 							a0 = 0
-							invoke sys.out_ch
+							invoke hsys.out_ch
 							a0 = mem64[stack + frame.sv_scnt]
 							a1 := s_buf
 							a1 += s_len
 							a1 -= a0
-							invoke sys.out_bytes
+							invoke hsys.out_bytes
 							a0 = mem64[state + defs.State.root_node]
 							invoke parser.node_ptr
 							a0 := r0
 							a0 += defs.AstNode.flags
 							a1 = 4
-							invoke sys.out_bytes
+							invoke hsys.out_bytes
 							a0 = mem64[state + defs.State.out_buf]
 							a1 = mem64[state + defs.State.out_len]
 							a2 = mem64[stack + frame.hptr]
@@ -10266,7 +10266,7 @@ resolve_one_alias:
 			.cyclic:
 				a0:32 = mem32[s_cur + AsmAlias.line]
 				addr.near @a1, m_cyclic_alias
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				t0 = 3
 				mem32[s_cur + AsmAlias.state] = t0:32
 				r0 = 0
@@ -10310,7 +10310,7 @@ resolve_one_alias:
 					a1 = mem64[t0 + AsmAlias.pub_len]
 					a2 = mem64[s_cur + AsmAlias.tgt_ptr]
 					a3 = mem64[s_cur + AsmAlias.tgt_len]
-					invoke sys.streq_slice
+					invoke hsys.streq_slice
 					if r0 ~= 0 then
 						a0 = mem64[stack + frame.it]
 						a1 := s_head
@@ -10508,7 +10508,7 @@ resolve_one_alias:
 		.unresolved:
 			a0:32 = mem32[s_cur + AsmAlias.line]
 			addr.near @a1, m_unresolved_alias
-			invoke sys.diag_err
+			invoke hsys.diag_err
 			t0 = 3
 			mem32[s_cur + AsmAlias.state] = t0:32
 			r0 = 0
@@ -10695,12 +10695,12 @@ load_asm_import:
 					if t1 == 0 then
 						mem64[stack + frame.hptr] = r0
 						a0 = mem64[stack + frame.rpath]
-						invoke sys.read_file
+						invoke hsys.read_file
 						if r0 ~= 0 then
 							s_cur := r0
 							s_end := r1
 							a0 = 32
-							invoke sys.alloc
+							invoke hsys.alloc
 							if r0 ~= 0 then
 								s_lstart := r0
 								a0 := s_cur
@@ -10740,7 +10740,7 @@ load_asm_import:
 
 			// Cache miss: read .asm file from disk now
 			a0 = mem64[stack + frame.rpath]
-			invoke sys.read_file
+			invoke hsys.read_file
 			if r0 == 0 then
 				r0 = 0
 				goto .ret
@@ -10763,7 +10763,7 @@ load_asm_import:
 				mem64[stack + frame.hptr] = t0
 			else
 				a0 = 32
-				invoke sys.alloc
+				invoke hsys.alloc
 				mem64[stack + frame.hptr] = r0
 				a0 = mem64[stack + frame.buf_start]
 				a1 := s_end
@@ -10777,7 +10777,7 @@ load_asm_import:
 			t0 = mem64[state + defs.State.mod_cache]
 			if t0 == 0 then
 				movi @a0, MOD_CACHE_INIT * 64
-				invoke sys.alloc
+				invoke hsys.alloc
 				mem64[state + defs.State.mod_cache] = r0
 				movi @t0, MOD_CACHE_INIT
 				mem64[state + defs.State.mod_cache_cap] = t0
@@ -10791,7 +10791,7 @@ load_asm_import:
 				mem64[state + defs.State.mod_cache_cap] = t0
 				a0 := t0
 				a0 <<= 6
-				invoke sys.alloc
+				invoke hsys.alloc
 				s_lstart := r0
 				a0 = mem64[state + defs.State.mod_cache]
 				a1 = mem64[state + defs.State.mod_cache_cnt]
@@ -11266,7 +11266,7 @@ load_import:
 			if t0 == 0 then
 				a0 = mem64[state + defs.State.src_path]
 				if a0 ~= 0 then
-					invoke sys.strlen
+					invoke hsys.strlen
 					a1 := r0
 					a0 = mem64[state + defs.State.src_path]
 					a2 := s_line
@@ -11284,7 +11284,7 @@ load_import:
 				if r1 == 0 then
 					a0 := s_line
 					addr.near @a1, m_import_open
-					invoke sys.diag_err
+					invoke hsys.diag_err
 				end
 				goto .ret
 			end
@@ -11299,7 +11299,7 @@ load_import:
 				a0 -= 6
 				a1 = 6
 				addr.near @a2, s_hydro_ext
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					a0 := s_rpath
 					a1 := s_rlen
@@ -11309,7 +11309,7 @@ load_import:
 					if r0 == 0 then
 						a0 := s_line
 						addr.near @a1, m_import_open
-						invoke sys.diag_err
+						invoke hsys.diag_err
 						goto .ret
 					end
 					goto .chk_ver
@@ -11325,7 +11325,7 @@ load_import:
 			if r0 == 0 then
 				a0 := s_line
 				addr.near @a1, m_import_open
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				goto .ret
 			end
 
@@ -11361,7 +11361,7 @@ load_import:
 					invoke format_ver_err
 					a0 := s_line
 					addr_stack @a1, frame.err_buf
-					invoke sys.diag_err
+					invoke hsys.diag_err
 				end
 			end
 		.ret:

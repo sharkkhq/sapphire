@@ -91,11 +91,11 @@ emit_inl_store_t0:
 			if r0 == 3 then
 				s_val := r1
 				addr.near @a0, codegen.s_spill_e
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				a0 := s_val
-				invoke sys.out_u64
+				invoke hsys.out_u64
 				addr.near @a0, codegen.s_spill_e_end
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				r0 = 1
 			else
 				r0 = 0
@@ -1536,11 +1536,11 @@ bind_inline_args:
 					a1 := s_cur_d
 					invoke emit_expr.expr
 					addr.near @a0, codegen.s_spill_e
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					a0 := s_cur_d
-					invoke sys.out_u64
+					invoke hsys.out_u64
 					addr.near @a0, codegen.s_spill_e_end
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					t0 = 3
 					mem64[stack + frame.tmp_k] = t0
 					mem64[stack + frame.tmp_v] = s_cur_d

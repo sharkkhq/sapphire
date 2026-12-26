@@ -137,7 +137,7 @@ init_tables:
 		frame save abi.lr, abi.s0, align 16
 			// Output buffer (dedicated mmap, doubles on demand)
 			movi @a0, defs.OUT_INIT_CAP
-			invoke sys.mmap_anon
+			invoke hsys.mmap_anon
 			mem64[state + defs.State.out_buf] = r0
 			movi @t0, defs.OUT_INIT_CAP
 			mem64[state + defs.State.out_cap] = t0
@@ -146,7 +146,7 @@ init_tables:
 
 			// Token buffer (dedicated mmap, doubles on demand)
 			movi @a0, defs.TOK_INIT_CAP * defs.Token.SIZE
-			invoke sys.mmap_anon
+			invoke hsys.mmap_anon
 			mem64[state + defs.State.toks] = r0
 			movi @t0, defs.TOK_INIT_CAP
 			mem64[state + defs.State.tok_cap] = t0
@@ -249,7 +249,7 @@ alloc:
 			movi @t0, ~0x3fff
 			s_slab &= t0
 			sz := s_slab
-			invoke sys.mmap_anon
+			invoke hsys.mmap_anon
 			// Only replace active bump slab if the new slab has more remaining space
 			// than the current slab; otherwise return res directly as a dedicated slab.
 			t0 := s_slab
@@ -269,12 +269,30 @@ alloc:
 		ret
 	.oom_slow:
 		frame save abi.lr, align 16
-			sz = 2
-			addr.near @cur, .s_oom
-			invoke write_cstr
-			sz = 2
-			invoke sys.exit
+			cur = mem64[state + defs.State.embedded_mode]
+			if cur ~= 0 then
+				cur = 1
+				mem64[state + defs.State.fatal_err] = cur
+				cur = mem64[state + defs.State.err_cnt]
+				cur += 1
+				mem64[state + defs.State.err_cnt] = cur
+				cur = mem64[state + defs.State.last_err_msg]
+				if cur == 0 then
+					addr.near @cur, .s_oom
+					mem64[state + defs.State.last_err_msg] = cur
+					cur = mem64[state + defs.State.src_path]
+					mem64[state + defs.State.last_err_file] = cur
+				end
+				res = 0
+			else
+				sz = 2
+				addr.near @cur, .s_oom
+				invoke write_cstr
+				sz = 2
+				invoke hsys.exit
+			end
 		end
+		ret
 	end
 .s_oom: byte "fatal: out of arena memory\n", 0
 
@@ -334,7 +352,7 @@ write_cstr:
 			a2 = res
 			a0 = fd
 			a1 = str_p
-			invoke sys.write_fd
+			invoke hsys.write_fd
 		end
 		ret
 	end
@@ -382,7 +400,7 @@ write_u64_fd:
 			val = ptr
 			end_p -= ptr
 			rem = end_p
-			invoke sys.write_fd
+			invoke hsys.write_fd
 		end
 		ret
 	end
@@ -541,12 +559,17 @@ diag_err:
 			a2 = mem64[state + defs.State.err_cnt]
 			a2 += 1
 			mem64[state + defs.State.err_cnt] = a2
+			src_p = mem64[state + defs.State.src_path]
 			a2 = mem64[state + defs.State.last_err_msg]
 			if a2 == 0 then
 				mem64[state + defs.State.last_err_line] = line
 				mem64[state + defs.State.last_err_msg] = msg
+				mem64[state + defs.State.last_err_file] = src_p
 			end
-			src_p = mem64[state + defs.State.src_path]
+			a2 = mem64[state + defs.State.diag_suppressed]
+			if a2 ~= 0 then
+				goto .done
+			end
 			a0 = msg
 			invoke strlen
 			mlen := r0
@@ -630,17 +653,17 @@ diag_err:
 				a2 := a3
 				a2 -= a1
 				a0 = 2
-				invoke sys.write_fd
+				invoke hsys.write_fd
 				goto .done
 			.fallback_src:
 				a0 = 2
 				a1 = src_p
 				a2 = slen
-				invoke sys.write_fd
+				invoke hsys.write_fd
 				a0 = 2
 				addr.near @a1, .s_colon
 				a2 = 1
-				invoke sys.write_fd
+				invoke hsys.write_fd
 				addr_stack @end_p, frame.buf + 255
 				ptr := end_p
 				a1 := line
@@ -668,33 +691,33 @@ diag_err:
 				a1 := ptr
 				a2 := end_p
 				a2 -= ptr
-				invoke sys.write_fd
+				invoke hsys.write_fd
 				a0 = 2
 				addr.near @a1, .s_col_err
 				a2 = 9
-				invoke sys.write_fd
+				invoke hsys.write_fd
 				a0 = 2
 				a1 = msg
 				a2 = mlen
-				invoke sys.write_fd
+				invoke hsys.write_fd
 				a0 = 2
 				addr.near @a1, .s_nl
 				a2 = 1
-				invoke sys.write_fd
+				invoke hsys.write_fd
 			else
 				if mlen >u 248 then
 					a0 = 2
 					addr.near @a1, .s_err
 					a2 = 7
-					invoke sys.write_fd
+					invoke hsys.write_fd
 					a0 = 2
 					a1 = msg
 					a2 = mlen
-					invoke sys.write_fd
+					invoke hsys.write_fd
 					a0 = 2
 					addr.near @a1, .s_nl
 					a2 = 1
-					invoke sys.write_fd
+					invoke hsys.write_fd
 				else
 					addr_stack @a3, frame.buf
 					addr.near @a1, .s_err
@@ -722,7 +745,7 @@ diag_err:
 					a2 := a3
 					a2 -= a1
 					a0 = 2
-					invoke sys.write_fd
+					invoke hsys.write_fd
 				end
 			end
 		.done:
@@ -763,7 +786,7 @@ grow_out:
 			end
 			s_ncap = r0
 			a0 := s_ncap
-			invoke sys.mmap_anon
+			invoke hsys.mmap_anon
 			s_new := r0
 			// Copy s_len bytes from s_old to s_new
 			a0 := s_new
@@ -787,14 +810,30 @@ grow_out:
 			mem64[state + defs.State.out_cap] = s_ncap
 			a0 := s_old
 			a1 := s_ocap
-			invoke sys.munmap_anon
+			invoke hsys.munmap_anon
 			goto .ret
 		.ovf:
-			a0 = 2
-			addr.near @a1, .s_out_ovf
-			invoke write_cstr
-			a0 = 2
-			invoke sys.exit
+			t0 = mem64[state + defs.State.embedded_mode]
+			if t0 ~= 0 then
+				t0 = 1
+				mem64[state + defs.State.fatal_err] = t0
+				t0 = mem64[state + defs.State.err_cnt]
+				t0 += 1
+				mem64[state + defs.State.err_cnt] = t0
+				t0 = mem64[state + defs.State.last_err_msg]
+				if t0 == 0 then
+					addr.near @t0, .s_out_ovf
+					mem64[state + defs.State.last_err_msg] = t0
+					t0 = mem64[state + defs.State.src_path]
+					mem64[state + defs.State.last_err_file] = t0
+				end
+			else
+				a0 = 2
+				addr.near @a1, .s_out_ovf
+				invoke write_cstr
+				a0 = 2
+				invoke hsys.exit
+			end
 		.ret:
 		end
 		ret

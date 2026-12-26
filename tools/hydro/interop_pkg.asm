@@ -163,7 +163,7 @@ push_imp_frame:
 			sp_len := a1
 			sp_line := a2
 			a0 = ImpFrame.SIZE
-			invoke sys.alloc
+			invoke hsys.alloc
 			if r0 ~= 0 then
 				mem64[r0 + ImpFrame.path_ptr] = sp_ptr
 				mem64[r0 + ImpFrame.path_len] = sp_len
@@ -299,7 +299,7 @@ emit_cycle_err:
 			s_pos := r0
 			a0 := s_line
 			a1 := s_buf
-			invoke sys.diag_err
+			invoke hsys.diag_err
 		end
 		ret
 	end
@@ -397,7 +397,7 @@ pkg_diag_manifest:
 			invoke format_imp_chain
 			a0 = 0
 			addr_stack @a1, frame.ebuf
-			invoke sys.diag_err
+			invoke hsys.diag_err
 		end
 		ret
 	end
@@ -480,7 +480,7 @@ pkg_lookup_entry:
 				a1 := s_len
 				a2 = mem64[s_cur + PkgEntry.name_ptr]
 				a3 = mem64[s_cur + PkgEntry.name_len]
-				invoke sys.streq_slice
+				invoke hsys.streq_slice
 				if r0 ~= 0 then
 					r0 := s_cur
 					goto .ret
@@ -507,7 +507,7 @@ pkg_parse_manifest:
 			mem64[stack + frame.plen] = a3
 
 			a0 = PkgManifest.SIZE
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_man := r0
 			if s_man == 0 then
 				r0 = 0
@@ -529,7 +529,7 @@ pkg_parse_manifest:
 			mem64[s_man + PkgManifest.path_len] = t0
 
 			a0 = mem64[stack + frame.pptr]
-			invoke sys.read_file
+			invoke hsys.read_file
 			if r0 == 0 then
 				a0 = mem64[stack + frame.pptr]
 				a1 = mem64[stack + frame.plen]
@@ -640,7 +640,7 @@ pkg_parse_manifest:
 				a0 = mem64[stack + frame.kptr]
 				a1 = mem64[stack + frame.klen]
 				addr.near @a2, s_pkg_sec_pkg
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					t0 = mem64[stack + frame.seen]
 					t1 := t0
@@ -664,7 +664,7 @@ pkg_parse_manifest:
 				a0 = mem64[stack + frame.kptr]
 				a1 = mem64[stack + frame.klen]
 				addr.near @a2, s_pkg_sec_pkgs
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					t0 = mem64[stack + frame.seen]
 					t1 := t0
@@ -764,7 +764,7 @@ pkg_parse_manifest:
 				a0 = mem64[stack + frame.kptr]
 				a1 = mem64[stack + frame.klen]
 				addr.near @a2, s_pkg_k_hydro
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					t0 = mem64[s_man + PkgManifest.hydro_ptr]
 					if t0 ~= 0 then
@@ -814,7 +814,7 @@ pkg_parse_manifest:
 				a0 = mem64[stack + frame.kptr]
 				a1 = mem64[stack + frame.klen]
 				addr.near @a2, s_pkg_k_sapphire
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					t0 = mem64[s_man + PkgManifest.sapphire_ptr]
 					if t0 ~= 0 then
@@ -839,7 +839,7 @@ pkg_parse_manifest:
 			a0 = mem64[stack + frame.kptr]
 			a1 = mem64[stack + frame.klen]
 			addr.near @a2, s_pkg_k_std
-			invoke sys.streq_cstr
+			invoke hsys.streq_cstr
 			if r0 ~= 0 then
 				t0 = 1
 				mem64[s_man + PkgManifest.parsed_err] = t0
@@ -932,7 +932,7 @@ pkg_parse_manifest:
 
 			a0 = mem64[stack + frame.vlen]
 			a0 += 1
-			invoke sys.alloc
+			invoke hsys.alloc
 			if r0 == 0 then
 				goto .next_line
 			end
@@ -944,7 +944,7 @@ pkg_parse_manifest:
 			invoke interop.copy_bytes
 
 			a0 = PkgEntry.SIZE
-			invoke sys.alloc
+			invoke hsys.alloc
 			if r0 ~= 0 then
 				t0 = mem64[stack + frame.kptr]
 				mem64[r0 + PkgEntry.name_ptr] = t0
@@ -1031,7 +1031,7 @@ pkg_load_manifest_dir:
 				a1 := s_dlen
 				a2 = mem64[s_cur + PkgManifest.dir_ptr]
 				a3 = mem64[s_cur + PkgManifest.dir_len]
-				invoke sys.streq_slice
+				invoke hsys.streq_slice
 				if r0 ~= 0 then
 					t0 = mem64[s_cur + PkgManifest.path_ptr]
 					if t0 == 0 then
@@ -1069,12 +1069,12 @@ pkg_load_manifest_dir:
 
 			// Probe file_exists
 			addr_stack @a0, frame.tmp
-			invoke sys.file_exists
+			invoke hsys.file_exists
 			if r0 == 0 then
 				// Cache negative entry (path_ptr == 0)
 				a0 := s_dlen
 				a0 += 1
-				invoke sys.alloc
+				invoke hsys.alloc
 				s_pptr := r0
 				if s_pptr ~= 0 then
 					a0 := s_pptr
@@ -1083,7 +1083,7 @@ pkg_load_manifest_dir:
 					a2 += 1
 					invoke interop.copy_bytes
 					a0 = PkgManifest.SIZE
-					invoke sys.alloc
+					invoke hsys.alloc
 					if r0 ~= 0 then
 						t0 = 0
 						t1 = 0
@@ -1105,7 +1105,7 @@ pkg_load_manifest_dir:
 			// Allocate persistent copies of dir_ptr and path_ptr in arena
 			a0 := s_dlen
 			a0 += 1
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_cur := r0
 			if s_cur == 0 then
 				r0 = 0
@@ -1119,7 +1119,7 @@ pkg_load_manifest_dir:
 
 			a0 := s_plen
 			a0 += 1
-			invoke sys.alloc
+			invoke hsys.alloc
 			s_pptr := r0
 			if s_pptr == 0 then
 				r0 = 0
@@ -1415,7 +1415,7 @@ resolve_pkg_import:
 					a0 -= 6
 					a1 = 6
 					addr.near @a2, interop.s_hydro_ext
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 0
 						r1 = 0
@@ -1428,7 +1428,7 @@ resolve_pkg_import:
 					a0 -= 4
 					a1 = 4
 					addr.near @a2, s_pkg_asm_ext
-					invoke sys.streq_cstr
+					invoke hsys.streq_cstr
 					if r0 ~= 0 then
 						r0 = 0
 						r1 = 0
@@ -1492,7 +1492,7 @@ resolve_pkg_import:
 					invoke format_imp_chain
 					a0 = mem64[stack + frame.line]
 					addr_stack @a1, frame.ebuf
-					invoke sys.diag_err
+					invoke hsys.diag_err
 					r0 = 2
 					r1 = 0
 					goto .ret
@@ -1543,7 +1543,7 @@ resolve_pkg_import:
 					invoke format_imp_chain
 					a0 = mem64[stack + frame.line]
 					addr_stack @a1, frame.ebuf
-					invoke sys.diag_err
+					invoke hsys.diag_err
 					r0 = 2
 					r1 = 0
 					goto .ret
@@ -1579,7 +1579,7 @@ resolve_pkg_import:
 				mem64[stack + frame.epos] = t1
 
 				a0 := s_out
-				invoke sys.file_exists
+				invoke hsys.file_exists
 				if r0 ~= 0 then
 					r0 = 1
 					r1 = mem64[stack + frame.epos]
@@ -1638,7 +1638,7 @@ resolve_pkg_import:
 				invoke format_imp_chain
 				a0 = mem64[stack + frame.line]
 				addr_stack @a1, frame.ebuf
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				r0 = 2
 				r1 = 0
 				goto .ret
@@ -1667,7 +1667,7 @@ resolve_pkg_import:
 			if r0 ~= 0 then
 				a0 = mem64[stack + frame.line]
 				addr.near @a1, s_pkg_err_sub_dd
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				r0 = 2
 				r1 = 0
 				goto .ret
@@ -1709,7 +1709,7 @@ resolve_pkg_import:
 			mem64[stack + frame.epos] = t1
 
 			a0 := s_out
-			invoke sys.file_exists
+			invoke hsys.file_exists
 			if r0 ~= 0 then
 				r0 = 1
 				r1 = mem64[stack + frame.epos]

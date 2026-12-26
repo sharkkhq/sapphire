@@ -928,21 +928,21 @@ is_valid_mrt_fmt:
             s_p := a0
             s_l := a1
             addr.near @a2, s_mrt_rgba
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_mrt_r32u
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_mrt_rgba32f
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
         .ret:
         end
         ret
@@ -983,7 +983,7 @@ emit_scalar_binop_regs:
             a0 := s_dst
             invoke out_vreg
             addr.near @a0, s_eq_sp
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_lhs
             invoke out_vreg
             if s_op == defs.OP_ADD then
@@ -999,10 +999,10 @@ emit_scalar_binop_regs:
             else
                 addr.near @a0, s_sp_xor_sp
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_rhs
             invoke out_vreg
-            invoke sys.out_nl
+            invoke hsys.out_nl
             goto .ret
 
         .do_fp:
@@ -1013,14 +1013,14 @@ emit_scalar_binop_regs:
                 a0 = mem64[stack + frame.tv]
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_frcp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_rhs
                 invoke out_vreg
                 a0 = 41 // ')'
-                invoke sys.out_ch
-                invoke sys.out_nl
+                invoke hsys.out_ch
+                invoke hsys.out_nl
                 s_rhs = mem64[stack + frame.tv]
                 s_op = defs.OP_MUL
             end
@@ -1029,7 +1029,7 @@ emit_scalar_binop_regs:
             a0 := s_dst
             invoke out_vreg
             addr.near @a0, s_eq_sp
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_op == defs.OP_ADD then
                 addr.near @a0, s_fadd
             elseif s_op == defs.OP_SUB then
@@ -1037,16 +1037,16 @@ emit_scalar_binop_regs:
             else
                 addr.near @a0, s_fmul
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_lhs
             invoke out_vreg
             addr.near @a0, s_sh_comma
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_rhs
             invoke out_vreg
             a0 = 41 // ')'
-            invoke sys.out_ch
-            invoke sys.out_nl
+            invoke hsys.out_ch
+            invoke hsys.out_nl
         .ret:
         end
         ret
@@ -1315,7 +1315,7 @@ emit_poly_math_lane:
                 a0 = mem64[stack + frame.vmid]
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 t0 = mem64[stack + frame.ety]
                 if t0 == defs.TY_ID_U32 then
                     addr.near @a0, s_intr_maxu
@@ -1324,25 +1324,25 @@ emit_poly_math_lane:
                 else
                     addr.near @a0, s_intr_fmax
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = 40
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 := s_a
                 invoke out_vreg
                 addr.near @a0, s_sh_comma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_b
                 invoke out_vreg
                 a0 = 41
-                invoke sys.out_ch
-                invoke sys.out_nl
+                invoke hsys.out_ch
+                invoke hsys.out_nl
 
                 a0 = mem64[stack + frame.ind]
                 invoke out_indent
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 t0 = mem64[stack + frame.ety]
                 if t0 == defs.TY_ID_U32 then
                     addr.near @a0, s_intr_minu
@@ -1351,18 +1351,18 @@ emit_poly_math_lane:
                 else
                     addr.near @a0, s_intr_fmin
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = 40
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem64[stack + frame.vmid]
                 invoke out_vreg
                 addr.near @a0, s_sh_comma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_c
                 invoke out_vreg
                 a0 = 41
-                invoke sys.out_ch
-                invoke sys.out_nl
+                invoke hsys.out_ch
+                invoke hsys.out_nl
                 goto .ret
             elseif s_intr == SH_INTR_MIX then
                 // vMid = fsub(vB, vA); vDst = fma(vMid, vC, vA)
@@ -1378,42 +1378,42 @@ emit_poly_math_lane:
                 a0 = mem64[stack + frame.vmid]
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_fsub
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_b
                 invoke out_vreg
                 addr.near @a0, s_sh_comma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_a
                 invoke out_vreg
                 a0 = 41
-                invoke sys.out_ch
-                invoke sys.out_nl
+                invoke hsys.out_ch
+                invoke hsys.out_nl
 
                 a0 = mem64[stack + frame.ind]
                 invoke out_indent
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_intr_fma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = 40
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem64[stack + frame.vmid]
                 invoke out_vreg
                 addr.near @a0, s_sh_comma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_c
                 invoke out_vreg
                 addr.near @a0, s_sh_comma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_a
                 invoke out_vreg
                 a0 = 41
-                invoke sys.out_ch
-                invoke sys.out_nl
+                invoke hsys.out_ch
+                invoke hsys.out_nl
                 goto .ret
             end
 
@@ -1423,7 +1423,7 @@ emit_poly_math_lane:
             a0 := s_dst
             invoke out_vreg
             addr.near @a0, s_eq_sp
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
 
             if s_intr == SH_INTR_FSAT then
                 addr.near @a0, s_intr_fsat
@@ -1482,29 +1482,29 @@ emit_poly_math_lane:
             else
                 addr.near @a0, s_intr_sel
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = 40 // '('
-            invoke sys.out_ch
+            invoke hsys.out_ch
             a0 := s_a
             invoke out_vreg
 
             // Binary or ternary?
             if s_intr >=u SH_INTR_PACK_F16 then
                 addr.near @a0, s_sh_comma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_b
                 invoke out_vreg
                 if s_intr >=u SH_INTR_FMA then
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_c
                     invoke out_vreg
                 end
             end
 
             a0 = 41 // ')'
-            invoke sys.out_ch
-            invoke sys.out_nl
+            invoke hsys.out_ch
+            invoke hsys.out_nl
         .ret:
         end
         ret
@@ -1533,21 +1533,21 @@ is_sys_base:
             s_p := a0
             s_l := a1
             addr.near @a2, s_global_id
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_local_id
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_wg_id
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
         .ret:
         end
         ret
@@ -1587,133 +1587,133 @@ is_valid_target:
             s_p := a0
             s_l := a1
             addr.near @a2, s_tgt_adreno
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_rdna2
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_rdna3
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_spirv
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_ir
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_msl
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_xe
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_gen9
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_gen12
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_xe2
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_nv80
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_nv30
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_nv35
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_nv50
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_dxil
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_cpu
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_cpu_sse
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_cpu_avx
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 goto .ret
             end
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_tgt_cpu_neo
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
         .ret:
         end
         ret
@@ -1834,7 +1834,7 @@ lookup_sh_intrinsic:
 			if t0 == s_c0 then
 				a0 := s_p
 				a1 := s_l
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					r0 = mem64[s_cur + 8]
 					goto .ret
@@ -1876,7 +1876,7 @@ _lookup_mod_helper:
 						a1 = mem64[t0 + defs.Sym.name_len]
 						a2 := s_p
 						a3 := s_l
-						invoke sys.streq_slice
+						invoke hsys.streq_slice
 						if r0 ~= 0 then
 							r0 := s_i
 							goto .ret
@@ -1927,7 +1927,7 @@ is_shader_meta_field:
             a1 := s_l
             a2 := s_tb
             a2 += t0
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = 1
                 goto .ret
@@ -1948,7 +1948,7 @@ lookup_sh_semantic:
             s_p := a0
             s_l := a1
             addr.near @a2, s_sem_in_pos
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_IN_POS
                 goto .ret
@@ -1956,7 +1956,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_in_col
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_IN_COL
                 goto .ret
@@ -1964,7 +1964,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_in_uv
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_IN_UV
                 goto .ret
@@ -1972,7 +1972,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_inst_id
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_INSTANCE_ID
                 goto .ret
@@ -1980,7 +1980,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_prim_id
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_PRIM_ID
                 goto .ret
@@ -1988,7 +1988,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_vary
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_VARYINGS
                 goto .ret
@@ -1996,7 +1996,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_clip
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_CLIP_POS
                 goto .ret
@@ -2004,7 +2004,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_mrt0
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_MRT0
                 goto .ret
@@ -2012,7 +2012,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_mrt1
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_MRT1
                 goto .ret
@@ -2020,7 +2020,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_mrt2
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_MRT2
                 goto .ret
@@ -2028,7 +2028,7 @@ lookup_sh_semantic:
             a0 := s_p
             a1 := s_l
             addr.near @a2, s_sem_mrt3
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.SHSEM_MRT3
                 goto .ret
@@ -2192,14 +2192,14 @@ out_uniform_slot:
             s_off := a1
             a0 = mem64[s_sym + defs.Sym.name_ptr]
             a1 = mem64[s_sym + defs.Sym.name_len]
-            invoke sys.out_bytes
+            invoke hsys.out_bytes
             a0:32 = mem32[s_sym + defs.Sym.type_id]
             invoke sh_type_lanes
             if r0 >u 1 then
                 a0 = 95 // '_'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 := s_off
-                invoke sys.out_u64
+                invoke hsys.out_u64
             end
         end
         ret
@@ -2238,14 +2238,14 @@ emit_buf_stride_off:
 						a0 := s_v
 						invoke out_vreg
 						addr.near @a0, s_eq_sp
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 						a0 := s_v
 						invoke out_vreg
 						addr.near @a0, s_sp_shl_sp
-						invoke sys.out_cstr
+						invoke hsys.out_cstr
 						a0 := s_st
-						invoke sys.out_u64
-						invoke sys.out_nl
+						invoke hsys.out_u64
+						invoke hsys.out_nl
 					end
 					goto .do_extra
 				end
@@ -2255,23 +2255,23 @@ emit_buf_stride_off:
 			a0 := s_tm
 			invoke out_vreg
 			addr.near @a0, s_eq_sp
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 			a0 := s_st
-			invoke sys.out_u64
-			invoke sys.out_nl
+			invoke hsys.out_u64
+			invoke hsys.out_nl
 			a0 := s_ind
 			invoke out_indent
 			a0 := s_v
 			invoke out_vreg
 			addr.near @a0, s_eq_sp
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 			a0 := s_v
 			invoke out_vreg
 			addr.near @a0, s_sp_mul_sp
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 			a0 := s_tm
 			invoke out_vreg
-			invoke sys.out_nl
+			invoke hsys.out_nl
 		.do_extra:
 			if s_ex ~= 0 then
 				a0 := s_ind
@@ -2279,14 +2279,14 @@ emit_buf_stride_off:
 				a0 := s_v
 				invoke out_vreg
 				addr.near @a0, s_eq_sp
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				a0 := s_v
 				invoke out_vreg
 				addr.near @a0, s_sp_plus_sp
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				a0 := s_ex
-				invoke sys.out_u64
-				invoke sys.out_nl
+				invoke hsys.out_u64
+				invoke hsys.out_nl
 			end
 		end
 		ret
@@ -2369,9 +2369,9 @@ out_vreg:
         frame save abi.lr, abi.s0, align 16
             s_v := a0
             a0 = 118 // 'v'
-            invoke sys.out_ch
+            invoke hsys.out_ch
             a0 := s_v
-            invoke sys.out_u64
+            invoke hsys.out_u64
         end
         ret
     end
@@ -2384,7 +2384,7 @@ out_indent:
             s_n <<= 2
             while s_n >u 0 do
                 a0 = 32 // ' '
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 s_n -= 1
             end
         end
@@ -2408,7 +2408,7 @@ out_cmp_op:
             else
                 addr.near @a0, s_cmp_ne
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
         end
         ret
     end
@@ -2424,7 +2424,7 @@ out_cf_type:
             else
                 addr.near @a0, s_ty_u32
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
         end
         ret
     end
@@ -2457,7 +2457,7 @@ lookup_inline:
 			a1 := s_l
 			a2 = mem64[s_ep + ShInlineBind.name_ptr]
 			a3 = mem64[s_ep + ShInlineBind.name_len]
-			invoke sys.streq_slice
+			invoke hsys.streq_slice
 			if r0 ~= 0 then
 				r0 = 1
 				r1 = mem64[s_ep + ShInlineBind.vreg]
@@ -2490,7 +2490,7 @@ push_loc_sym:
 				end
 				a0 := s_cap
 				a0 <<= 2
-				invoke sys.alloc
+				invoke hsys.alloc
 				t0 = 0
 				while t0 <u s_cnt do
 					t1:32 = mem32[s_old + t0 * 4]
@@ -2535,7 +2535,7 @@ push_inline_bind:
 				mem64[stack + frame.ncap] = t1
 				a0 := t1
 				a0 <<= 5
-				invoke sys.alloc
+				invoke hsys.alloc
 				a1 = mem64[stack + frame.oldp]
 				a2 = mem64[stack + frame.cnt]
 				a2 <<= 2 // 4 qwords per 32B ShInlineBind
@@ -2806,7 +2806,7 @@ check_header:
 			.bad_loc:
 				a0 := s_line
 				addr.near @a1, m_bad_local_dim
-				invoke sys.diag_err
+				invoke hsys.diag_err
 			.loc_ok:
 				t0 = mem64[stack + frame.lx]
 				mem32[s_mp + defs.AstNode.a] = t0:32
@@ -2826,15 +2826,15 @@ check_header:
 					if r1 == 0 then
 						a0 := s_line
 						addr.near @a1, m_bad_max_vregs
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					elseif r0 == 0 then
 						a0 := s_line
 						addr.near @a1, m_bad_max_vregs
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					elseif r0 >u 128 then
 						a0 := s_line
 						addr.near @a1, m_bad_max_vregs
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					end
 					t0 = mem64[stack + frame.mv]
 					mem32[s_mp + defs.AstNode.d] = t0:32
@@ -2850,20 +2850,20 @@ check_header:
 					if r1 == 0 then
 						a0 := s_line
 						addr.near @a1, m_bad_shared
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					else
 						t0 := r0
 						t0 &= 3
 						if t0 ~= 0 then
 							a0 := s_line
 							addr.near @a1, m_bad_shared
-							invoke sys.diag_err
+							invoke hsys.diag_err
 						else
 							movi @t1, 32768
 							if r0 >u t1 then
 								a0 := s_line
 								addr.near @a1, m_bad_shared
-								invoke sys.diag_err
+								invoke hsys.diag_err
 							end
 						end
 					end
@@ -2888,11 +2888,11 @@ check_header:
 					if r1 == 0 then
 						a0 := s_line
 						addr.near @a1, m_bad_tex_slot
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					elseif r0 >u 15 then
 						a0 := s_line
 						addr.near @a1, m_bad_tex_slot
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					else
 						t0 = 1
 						t0 <<= r0
@@ -2902,7 +2902,7 @@ check_header:
 						if a0 ~= 0 then
 							a0 := s_line
 							addr.near @a1, m_dup_sh_slot
-							invoke sys.diag_err
+							invoke hsys.diag_err
 						else
 							t1 |= t0
 							mem64[stack + frame.tex_m] = t1
@@ -2915,7 +2915,7 @@ check_header:
 					if t1 ~= defs.SH_STAGE_FRAGMENT then
 						a0 := s_line
 						addr.near @a1, m_bad_sh_stage
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					end
 					a0 = mem64[s_bp + defs.AstNode.ptr]
 					a1 = mem64[s_bp + defs.AstNode.len]
@@ -2923,7 +2923,7 @@ check_header:
 					if r0 == 0 then
 						a0 := s_line
 						addr.near @a1, m_bad_mrt_fmt
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					end
 					a0:32 = mem32[s_bp + defs.AstNode.b]
 					invoke sema.eval_const_expr
@@ -2931,11 +2931,11 @@ check_header:
 					if r1 == 0 then
 						a0 := s_line
 						addr.near @a1, m_bad_buf_slot
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					elseif r0 >u 3 then
 						a0 := s_line
 						addr.near @a1, m_bad_buf_slot
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					else
 						t0 = 1
 						t0 <<= r0
@@ -2945,7 +2945,7 @@ check_header:
 						if a0 ~= 0 then
 							a0 := s_line
 							addr.near @a1, m_dup_sh_slot
-							invoke sys.diag_err
+							invoke hsys.diag_err
 						else
 							t1 |= t0
 							mem64[stack + frame.mrt_m] = t1
@@ -2970,7 +2970,7 @@ check_header:
 						if r0 == defs.SHSEM_NONE then
 							a0 := s_line
 							addr.near @a1, m_bad_sys_id
-							invoke sys.diag_err
+							invoke hsys.diag_err
 						else
 							// Stage & direction validation (t0 = sem, t1 = stage, a0 = bind_op)
 							t0 := r0
@@ -3023,7 +3023,7 @@ check_header:
 						.bad_io_stage:
 							a0 := s_line
 							addr.near @a1, m_bad_sh_stage
-							invoke sys.diag_err
+							invoke hsys.diag_err
 						.io_sem_done:
 						end
 					end
@@ -3040,7 +3040,7 @@ check_header:
 				if r0 == 0 then
 					a0 := s_line
 					addr.near @a1, m_bad_sh_ty
-					invoke sys.diag_err
+					invoke hsys.diag_err
 				end
 
 				a0:32 = mem32[s_bp + defs.AstNode.b]
@@ -3051,11 +3051,11 @@ check_header:
 					if r1 == 0 then
 						a0 := s_line
 						addr.near @a1, m_bad_uni_slot
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					elseif r0 >=u 64 then
 						a0 := s_line
 						addr.near @a1, m_bad_uni_slot
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					else
 						mem64[stack + frame.mv] = r0 // base slot
 						t1 = mem64[stack + frame.shb]
@@ -3064,7 +3064,7 @@ check_header:
 						if t0 >u 64 then
 							a0 := s_line
 							addr.near @a1, m_bad_uni_slot
-							invoke sys.diag_err
+							invoke hsys.diag_err
 						else
 							// Mark lanes bits [mv .. mv + shb - 1] in uni_m
 							a1 = 0
@@ -3083,7 +3083,7 @@ check_header:
 							if a0 ~= 0 then
 								a0 := s_line
 								addr.near @a1, m_dup_sh_slot
-								invoke sys.diag_err
+								invoke hsys.diag_err
 								goto .uni_m_done
 							end
 							t1 |= t0
@@ -3097,11 +3097,11 @@ check_header:
 					if r1 == 0 then
 						a0 := s_line
 						addr.near @a1, m_bad_buf_slot
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					elseif r0 >u 3 then
 						a0 := s_line
 						addr.near @a1, m_bad_buf_slot
-						invoke sys.diag_err
+						invoke hsys.diag_err
 					else
 						t0 = 1
 						t0 <<= r0
@@ -3111,7 +3111,7 @@ check_header:
 						if a0 ~= 0 then
 							a0 := s_line
 							addr.near @a1, m_dup_sh_slot
-							invoke sys.diag_err
+							invoke hsys.diag_err
 						else
 							t1 |= t0
 							mem64[stack + frame.buf_m] = t1
@@ -3141,7 +3141,7 @@ check_emit:
             if a0 == 0 then
                 a0 := s_line
                 addr.near @a1, m_unk_shader
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .chk_tgt
             end
             invoke parser.node_ptr
@@ -3151,7 +3151,7 @@ check_emit:
             if r0 == 0 then
                 a0 := s_line
                 addr.near @a1, m_unk_shader
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .chk_tgt
             end
             s_sid := r0
@@ -3161,7 +3161,7 @@ check_emit:
             if t0 ~= defs.SYMK_SHADER then
                 a0 := s_line
                 addr.near @a1, m_unk_shader
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .chk_tgt
             end
             mem32[s_np + defs.AstNode.d] = s_sid:32
@@ -3173,7 +3173,7 @@ check_emit:
                 if a0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_unk_sh_tgt
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 else
                     invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
@@ -3182,7 +3182,7 @@ check_emit:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_unk_sh_tgt
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
             end
@@ -3252,7 +3252,7 @@ check_expr:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_unk_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -3265,7 +3265,7 @@ check_expr:
                 if t0 == defs.SYMK_SH_BUFFER then
                     a0 := s_line
                     addr.near @a1, m_buf_noindex
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -3319,13 +3319,13 @@ check_expr:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_ty
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     goto .id_ok
                 end
                 a0 := s_line
                 addr.near @a1, m_bad_sh_expr
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 r1 = 0
                 goto .ret
@@ -3356,7 +3356,7 @@ check_expr:
                             if t0 ~= defs.SH_STAGE_COMPUTE then
                                 a0 := s_line
                                 addr.near @a1, m_bad_sh_stage
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             t0 = 1
                             mem32[s_np + defs.AstNode.op] = t0:32
@@ -3510,7 +3510,7 @@ check_expr:
                 end
                 a0 := s_line
                 addr.near @a1, m_bad_sys_id
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 r1 = 0
                 goto .ret
@@ -3541,7 +3541,7 @@ check_expr:
                             if t0 ~= 0 then
                                 a0 := s_line
                                 addr.near @a1, m_wo_read
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             t0:32 = mem32[s_tmp + defs.Sym.type_id]
                             mem64[stack + frame.lt] = t0
@@ -3558,7 +3558,7 @@ check_expr:
                                         if r0 ~= 0 then
                                             a0 := s_line
                                             addr.near @a1, sema.m_bad_idx_ty
-                                            invoke sys.diag_err
+                                            invoke hsys.diag_err
                                         end
                                     end
                                 end
@@ -3591,14 +3591,14 @@ check_expr:
                         if r1 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_idx_ty
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         else
                             t1 = mem64[stack + frame.maxt]
                             if r0 >=u t1 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_index
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                             end
                         end
@@ -3621,7 +3621,7 @@ check_expr:
                 end
                 a0 := s_line
                 addr.near @a1, sema.m_bad_index
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 r1 = 0
                 goto .ret
@@ -3678,7 +3678,7 @@ check_expr:
                 if t0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_bad_unary
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 r0 = 0
                 r1 = 1
@@ -3723,7 +3723,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_cast
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                                 r1 = mem64[stack + frame.ltmp]
                                 goto .ret
@@ -3739,7 +3739,7 @@ check_expr:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_bad_cast
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = mem64[stack + frame.ltmp]
                     goto .ret
@@ -3780,7 +3780,7 @@ check_expr:
                             if r0 ~= 0 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -3790,12 +3790,12 @@ check_expr:
                 if r1 == 0 then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_shift
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                 elseif r0 >u 31 then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_shift
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                 end
                 mem64[s_np + defs.AstNode.val] = r0
@@ -3827,7 +3827,7 @@ check_expr:
                         if t1 ~= 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_binary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     r0 = 0
@@ -3863,7 +3863,7 @@ check_expr:
                             end
                             a0 := s_line
                             addr.near @a1, sema.m_bad_binary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 2
                             goto .ret
@@ -3896,7 +3896,7 @@ check_expr:
                     if t0 ~= defs.TY_ID_BOOL then
                         a0 := s_line
                         addr.near @a1, sema.m_bad_binary
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         r1 = 2
                         goto .ret
@@ -3924,7 +3924,7 @@ check_expr:
                     end
                     a0 := s_line
                     addr.near @a1, sema.m_bad_binary
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 2
                     goto .ret
@@ -3948,7 +3948,7 @@ check_expr:
                 end
                 a0 := s_line
                 addr.near @a1, sema.m_bad_binary
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 r1 = 2
                 goto .ret
@@ -3961,7 +3961,7 @@ check_expr:
                     if r0 ~= defs.TY_ID_I32 then
                         a0 := s_line
                         addr.near @a1, sema.m_bad_binary
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         r1 = 2
                         goto .ret
@@ -4062,7 +4062,7 @@ check_expr:
                     if t0 ~= defs.NK_IDENT then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_call
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         r1 = 0
                         goto .ret
@@ -4073,7 +4073,7 @@ check_expr:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_call
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         r1 = 0
                         goto .ret
@@ -4086,7 +4086,7 @@ check_expr:
                         if t0 ~= defs.SYMK_NAMESPACE then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_call
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4099,7 +4099,7 @@ check_expr:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_call
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         r1 = 0
                         goto .ret
@@ -4109,7 +4109,7 @@ check_expr:
                 if t0 ~= defs.NK_IDENT then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_call
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -4129,7 +4129,7 @@ check_expr:
                         if t1 ~= 2 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4152,7 +4152,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
@@ -4166,7 +4166,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t0 = mem64[stack + frame.pcur]
                         r1 = mem64[stack + frame.rtmp]
@@ -4183,7 +4183,7 @@ check_expr:
                         if t1 ~= 2 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4204,7 +4204,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
@@ -4215,24 +4215,24 @@ check_expr:
                             if r1 == 0 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_sh_shift
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                             elseif r0 >u 31 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_sh_shift
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                             end
                         else
                             if r1 == 0 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_lane
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                             elseif r0 >u 3 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_lane
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                             end
                         end
@@ -4252,7 +4252,7 @@ check_expr:
                         if t1 ~= 3 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4268,7 +4268,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
@@ -4278,12 +4278,12 @@ check_expr:
                         if r1 == 0 then
                             a0 := s_line
                             addr.near @a1, m_bad_bfe
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         elseif r0 >u 31 then
                             a0 := s_line
                             addr.near @a1, m_bad_bfe
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         end
                         mem64[s_np + defs.AstNode.val] = r0
@@ -4294,12 +4294,12 @@ check_expr:
                         if r1 == 0 then
                             a0 := s_line
                             addr.near @a1, m_bad_bfe
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         elseif r0 >u 31 then
                             a0 := s_line
                             addr.near @a1, m_bad_bfe
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         end
                         r0 <<= 8
@@ -4317,7 +4317,7 @@ check_expr:
                             if t1 ~= 3 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_argc
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                                 r1 = 0
                                 goto .ret
@@ -4336,20 +4336,20 @@ check_expr:
                         if t0 ~= defs.NK_IDENT then
                             a0 := s_line
                             addr.near @a1, m_bad_sample_tex
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         else
                             a0:32 = mem32[r0 + defs.AstNode.d]
                             if a0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_sample_tex
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             else
                                 invoke sema.sym_ptr
                                 t0:32 = mem32[r0 + defs.Sym.kind]
                                 if t0 ~= defs.SYMK_SH_TEXTURE then
                                     a0 := s_line
                                     addr.near @a1, m_bad_sample_tex
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                         end
@@ -4363,7 +4363,7 @@ check_expr:
                             if r0 ~= defs.TY_ID_F32X2 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         else
                             a1 := r0
@@ -4372,7 +4372,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             a0 = mem64[stack + frame.acur]
                             invoke parser.node_ptr
@@ -4389,7 +4389,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                         r0 = defs.TY_ID_F32X4
@@ -4405,19 +4405,19 @@ check_expr:
                         if t0 ~= defs.SH_STAGE_FRAGMENT then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_stage
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t0 = mem64[s_ctx + ShSemaCtx.has_vary_in]
                         if t0 ~= 0 then
                             a0 := s_line
                             addr.near @a1, m_bary_conflict
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t1:32 = mem32[s_np + defs.AstNode.c]
                         if t1 ~= 1 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4427,12 +4427,12 @@ check_expr:
                         if r1 == 0 then
                             a0 := s_line
                             addr.near @a1, m_bad_bary_slot
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         elseif r0 >u 15 then
                             a0 := s_line
                             addr.near @a1, m_bad_bary_slot
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         end
                         mem64[s_np + defs.AstNode.val] = r0
@@ -4448,13 +4448,13 @@ check_expr:
                         if t0 ~= defs.SH_STAGE_FRAGMENT then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_stage
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t1:32 = mem32[s_np + defs.AstNode.c]
                         if t1 ~= 1 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4469,7 +4469,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         r0 = defs.TY_ID_F32
                         mem32[s_np + defs.AstNode.type_id] = r0:32
@@ -4481,7 +4481,7 @@ check_expr:
                         if t1 ~= 4 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4503,7 +4503,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             r1 = mem64[stack + frame.rtmp]
                             t0 = mem64[stack + frame.fn_sym]
@@ -4533,7 +4533,7 @@ check_expr:
                         if t1 ~= 1 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4554,7 +4554,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = defs.TY_ID_F32
                         else
                             a0 = mem64[stack + frame.lt]
@@ -4569,7 +4569,7 @@ check_expr:
                         if t1 ~= 1 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4584,7 +4584,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         r0 = defs.TY_ID_F32
                         mem32[s_np + defs.AstNode.type_id] = r0:32
@@ -4596,7 +4596,7 @@ check_expr:
                         if t1 ~= 2 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4612,7 +4612,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
@@ -4626,7 +4626,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         r0 = defs.TY_ID_U32
                         mem32[s_np + defs.AstNode.type_id] = r0:32
@@ -4642,7 +4642,7 @@ check_expr:
                         if t1 ~= 2 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4666,7 +4666,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         else
                             a0 := r0
@@ -4683,7 +4683,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             r0 = mem64[stack + frame.pcur]
                         end
@@ -4717,7 +4717,7 @@ check_expr:
                         if t1 ~= 3 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -4755,7 +4755,7 @@ check_expr:
                                 if r0 == 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                             a0 = mem64[stack + frame.rt]
@@ -4775,7 +4775,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         else
                             a0 := r0
@@ -4794,7 +4794,7 @@ check_expr:
                                 if r0 == 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             elseif t0 >=u SH_INTR_FMA then
                                 if t0 <=u SH_INTR_MIX then
@@ -4806,7 +4806,7 @@ check_expr:
                                     if r0 ~= defs.TY_ID_F32 then
                                         a0 := s_line
                                         addr.near @a1, sema.m_ty_mismatch
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                             end
@@ -4934,7 +4934,7 @@ check_expr:
                             if t1 ~= 2 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_argc
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                                 r1 = 0
                                 goto .ret
@@ -4960,7 +4960,7 @@ check_expr:
                                 if r0 ~= defs.TY_ID_F32X3 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 r0 = defs.TY_ID_F32X3
                             else
@@ -4969,7 +4969,7 @@ check_expr:
                                 if r0 ~= defs.TY_ID_F32 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 r0 = defs.TY_ID_F32
                             end
@@ -4988,7 +4988,7 @@ check_expr:
                             if t1 ~= 1 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_argc
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 r0 = 0
                                 r1 = 0
                                 goto .ret
@@ -5003,7 +5003,7 @@ check_expr:
                             if r0 ~= defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             t0 = mem64[stack + frame.fn_sym]
                             if t0 == SH_INTR_LENGTH then
@@ -5022,20 +5022,20 @@ check_expr:
                         if t0 ~= defs.SH_STAGE_COMPUTE then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_stage
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         else
                             t0 = mem64[s_ctx + ShSemaCtx.has_shared]
                             if t0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_sh_stage
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                         t1:32 = mem32[s_np + defs.AstNode.c]
                         if t1 ~= 1 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -5050,7 +5050,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         r0 = defs.TY_ID_U32
                         mem32[s_np + defs.AstNode.type_id] = r0:32
@@ -5064,7 +5064,7 @@ check_expr:
                         if t1 ~= 3 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -5080,7 +5080,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
@@ -5095,7 +5095,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
@@ -5104,7 +5104,7 @@ check_expr:
                         if r1 == 0 then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_expr
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                         end
                         mem64[s_np + defs.AstNode.val] = r0
@@ -5128,7 +5128,7 @@ check_expr:
                         if t1 ~= 2 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -5140,7 +5140,7 @@ check_expr:
                         if t0 ~= defs.NK_IDENT then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_call
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -5152,7 +5152,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_unk_ident
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -5165,7 +5165,7 @@ check_expr:
                         if t0 ~= defs.SYMK_SH_BUFFER then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_call
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         t1 = mem64[stack + frame.sv_pnode]
                         a0:32 = mem32[t1 + defs.AstNode.next]
@@ -5178,7 +5178,7 @@ check_expr:
                                     if r0 ~= 0 then
                                         a0 := s_line
                                         addr.near @a1, sema.m_ty_mismatch
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                             end
@@ -5199,7 +5199,7 @@ check_expr:
                         if t1 ~= a0 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_argc
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -5212,7 +5212,7 @@ check_expr:
                         if t0 ~= defs.NK_IDENT then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_call
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -5224,7 +5224,7 @@ check_expr:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_unk_ident
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             r0 = 0
                             r1 = 0
                             goto .ret
@@ -5239,7 +5239,7 @@ check_expr:
                         if t0 ~= defs.SYMK_SH_BUFFER then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_call
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         else
                             t1:32 = mem32[r0 + defs.Sym.type_id]
                             mem64[stack + frame.lt] = t1
@@ -5248,7 +5248,7 @@ check_expr:
                             if t0 ~= 0 then
                                 a0 := s_line
                                 addr.near @a1, m_ro_write
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                             // H5: validate buffer elem type matches atomic kind (f32 vs u32/i32)
                             t0 = mem64[stack + frame.fn_sym]
@@ -5257,14 +5257,14 @@ check_expr:
                                 if t1 ~= defs.TY_ID_F32 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             else
                                 if t1 ~= defs.TY_ID_U32 then
                                     if t1 ~= defs.TY_ID_I32 then
                                         a0 := s_line
                                         addr.near @a1, sema.m_ty_mismatch
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                             end
@@ -5282,7 +5282,7 @@ check_expr:
                                     if r0 ~= 0 then
                                         a0 := s_line
                                         addr.near @a1, sema.m_bad_idx_ty
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                             end
@@ -5305,7 +5305,7 @@ check_expr:
                             if r0 == 0 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_ty_mismatch
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                         t0 = mem64[stack + frame.fn_sym]
@@ -5327,7 +5327,7 @@ check_expr:
                                 if r0 == 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                         end
@@ -5382,7 +5382,7 @@ check_expr:
                                 if t0 ~= 0 then
                                     a0 := s_line
                                     addr.near @a1, m_bad_vec_ctor
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                             // Accumulate lane count
@@ -5416,11 +5416,11 @@ check_expr:
                             if t1 ~= 1 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_vec_ctor
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             elseif t0 ~= 1 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_vec_ctor
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                         r0 = mem64[stack + frame.lt]
@@ -5447,7 +5447,7 @@ check_expr:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_call
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -5462,7 +5462,7 @@ check_expr:
                     if t0 ~= defs.SYMK_IMPORT_FUNC then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_call
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         r1 = 0
                         goto .ret
@@ -5473,7 +5473,7 @@ check_expr:
                 if t0 >=u 16 then
                     a0 := s_line
                     addr.near @a1, m_sh_rec_call
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -5489,7 +5489,7 @@ check_expr:
                     if t1 == a1 then
                         a0 := s_line
                         addr.near @a1, m_sh_rec_call
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         r1 = 0
                         goto .ret
@@ -5502,7 +5502,7 @@ check_expr:
                 if t0 ~= defs.TY_ID_VOID then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_call
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -5515,7 +5515,7 @@ check_expr:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_call
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         r1 = 0
                         goto .ret
@@ -5529,7 +5529,7 @@ check_expr:
                 if t0 ~= t1 then
                     a0 := s_line
                     addr.near @a1, sema.m_bad_argc
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -5542,7 +5542,7 @@ check_expr:
                 if t0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_call
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     r1 = 0
                     goto .ret
@@ -5576,7 +5576,7 @@ check_expr:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_ty
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 1
                 end
                 mem64[stack + frame.sv_pnode] = r0 // param_lanes
@@ -5587,7 +5587,7 @@ check_expr:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
 
                 // H1: exact peak = cum_lanes + param_lanes + arg_temps
@@ -5740,7 +5740,7 @@ check_expr:
 
             a0 := s_line
             addr.near @a1, m_bad_sh_expr
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = 0
             r1 = 0
         .ret:
@@ -5780,7 +5780,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_ty
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 t0 = 0
@@ -5802,7 +5802,7 @@ check_stmt:
                     if t1 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_uninit_noty
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         t0 = defs.TY_ID_U32
                         mem64[stack + frame.tid] = t0
                     else
@@ -5815,7 +5815,7 @@ check_stmt:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, m_bad_sh_ty
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 else
@@ -5826,7 +5826,7 @@ check_stmt:
                         if r0 == 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_ty_mismatch
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -5839,7 +5839,7 @@ check_stmt:
                 if r0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_dup_local
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
 
@@ -5894,14 +5894,14 @@ check_stmt:
                 if t0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_bad_sh_stmt
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 if a0 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
                 a1 := s_ctx
@@ -5913,7 +5913,7 @@ check_stmt:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 a0 := s_ctx
                 a1 = mem64[stack + frame.tmp1]
@@ -5934,7 +5934,7 @@ check_stmt:
                     if t1 ~= defs.TK_EQ then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_stmt
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     a0:32 = mem32[s_tmp + defs.AstNode.a]
@@ -5943,7 +5943,7 @@ check_stmt:
                     if t1 ~= defs.NK_IDENT then
                         a0 := s_line
                         addr.near @a1, sema.m_not_lval
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     mem64[stack + frame.tmp2] = r0
@@ -5953,7 +5953,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_unk_ident
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     t1 = mem64[stack + frame.tmp2]
@@ -5964,7 +5964,7 @@ check_stmt:
                     if t1 ~= defs.SYMK_SH_BUFFER then
                         a0 := s_line
                         addr.near @a1, sema.m_not_lval
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     // Save element type before potentially calling diag_err (which clobbers r0)
@@ -5976,7 +5976,7 @@ check_stmt:
                     if t1 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_ro_write
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
 
                     // Check idx
@@ -5990,7 +5990,7 @@ check_stmt:
                                 if r0 ~= 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_bad_idx_ty
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                         end
@@ -6007,7 +6007,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
 
                     // Temps needed: max(1 + idx_temps, 1 + lanes + val_temps)
@@ -6043,14 +6043,14 @@ check_stmt:
                     if t0 ~= defs.NK_IDENT then
                         a0 := s_line
                         addr.near @a1, sema.m_not_lval
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     a0:32 = mem32[r0 + defs.AstNode.d]
                     if a0 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_not_lval
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     invoke sema.sym_ptr
@@ -6059,7 +6059,7 @@ check_stmt:
                         if t0 ~= defs.SYMK_SH_OUTPUT then
                             a0 := s_line
                             addr.near @a1, sema.m_not_lval
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             goto .ret
                         end
                     end
@@ -6070,7 +6070,7 @@ check_stmt:
                         if t0 ~= 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_readonly
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             goto .ret
                         end
                         t0 = mem64[s_ctx + ShSemaCtx.stmt_idx]
@@ -6100,7 +6100,7 @@ check_stmt:
                             if t1 >=u 4 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_swz_lhs
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 goto .ret
                             end
                             a0 = 1
@@ -6116,7 +6116,7 @@ check_stmt:
                             if a1 ~= 0 then
                                 a0 := s_line
                                 addr.near @a1, m_bad_swz_lhs
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                                 goto .ret
                             end
                             a4 |= a0
@@ -6128,13 +6128,13 @@ check_stmt:
                     if t1 == defs.TK_SHL_EQ then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_stmt
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     if t1 == defs.TK_SHR_EQ then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_stmt
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     a0:32 = mem32[s_np + defs.AstNode.b]
@@ -6161,7 +6161,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     // Check element type for /= and bitwise compound ops
                     t1:32 = mem32[s_np + defs.AstNode.op]
@@ -6176,25 +6176,25 @@ check_stmt:
                             if r0 ~= defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         elseif t1 == defs.TK_AMP_EQ then
                             if r0 == defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         elseif t1 == defs.TK_PIPE_EQ then
                             if r0 == defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         elseif t1 == defs.TK_CARET_EQ then
                             if r0 == defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -6220,7 +6220,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_unk_ident
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .ret
                     end
                     mem32[s_tmp + defs.AstNode.d] = r0:32
@@ -6231,7 +6231,7 @@ check_stmt:
                         if t0 ~= defs.SYMK_SH_OUTPUT then
                             a0 := s_line
                             addr.near @a1, sema.m_not_lval
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             goto .ret
                         end
                     else
@@ -6241,7 +6241,7 @@ check_stmt:
                         if t0 ~= 0 then
                             a0 := s_line
                             addr.near @a1, sema.m_readonly
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             goto .ret
                         end
                     end
@@ -6281,7 +6281,7 @@ check_stmt:
                         if r0 ~= defs.TY_ID_I32 then
                             a0 := s_line
                             addr.near @a1, sema.m_bad_binary
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     a0:32 = mem32[s_np + defs.AstNode.b]
@@ -6289,12 +6289,12 @@ check_stmt:
                     if r1 == 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_shift
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                     elseif r0 >u 31 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_shift
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                     end
                     mem64[s_np + defs.AstNode.val] = r0
@@ -6324,7 +6324,7 @@ check_stmt:
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, sema.m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     t1:32 = mem32[s_np + defs.AstNode.op]
                     if t1 ~= defs.TK_EQ then
@@ -6338,25 +6338,25 @@ check_stmt:
                             if r0 ~= defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         elseif t1 == defs.TK_AMP_EQ then
                             if r0 == defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         elseif t1 == defs.TK_PIPE_EQ then
                             if r0 == defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         elseif t1 == defs.TK_CARET_EQ then
                             if r0 == defs.TY_ID_F32 then
                                 a0 := s_line
                                 addr.near @a1, sema.m_bad_binary
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         end
                     end
@@ -6380,7 +6380,7 @@ check_stmt:
 
                 a0 := s_line
                 addr.near @a1, sema.m_not_lval
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .ret
             end
 
@@ -6394,7 +6394,7 @@ check_stmt:
                     if r0 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_cond
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 a0 := s_ctx
@@ -6437,7 +6437,7 @@ check_stmt:
                     if r0 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_sh_cond
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 a0 := s_ctx
@@ -6523,7 +6523,7 @@ check_stmt:
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_ty_mismatch
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = defs.TY_ID_U32
                 else
                     a0 := r0
@@ -6533,7 +6533,7 @@ check_stmt:
                     if r0 ~= defs.TY_ID_I32 then
                         a0 := s_line
                         addr.near @a1, sema.m_ty_mismatch
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = defs.TY_ID_U32
                     end
                 end
@@ -6645,7 +6645,7 @@ check_stmt:
                 if r1 == 0 then
                     a0 := s_line
                     addr.near @a1, sema.m_not_const
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
                 if r0 ~= 0 then
@@ -6691,19 +6691,19 @@ check_stmt:
                             a1 = mem64[r0 + defs.AstNode.len]
                             a0 = mem64[r0 + defs.AstNode.ptr]
                             addr.near @a2, s_barrier
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 t0 = mem64[s_ctx + ShSemaCtx.stage]
                                 if t0 ~= defs.SH_STAGE_COMPUTE then
                                     a0 := s_line
                                     addr.near @a1, m_bad_sh_stage
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 t0:32 = mem32[s_tmp + defs.AstNode.c]
                                 if t0 ~= 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_bad_argc
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 t0 = SH_STMT_BARRIER
                                 mem32[s_tmp + defs.AstNode.op] = t0:32
@@ -6713,19 +6713,19 @@ check_stmt:
                             a0 = mem64[t1 + defs.AstNode.ptr]
                             a1 = mem64[t1 + defs.AstNode.len]
                             addr.near @a2, s_stmt_disc
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 t0 = mem64[s_ctx + ShSemaCtx.stage]
                                 if t0 ~= defs.SH_STAGE_FRAGMENT then
                                     a0 := s_line
                                     addr.near @a1, m_bad_sh_stage
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 t0:32 = mem32[s_tmp + defs.AstNode.c]
                                 if t0 ~= 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_bad_argc
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 t0 = SH_STMT_DISCARD
                                 mem32[s_tmp + defs.AstNode.op] = t0:32
@@ -6735,19 +6735,19 @@ check_stmt:
                             a0 = mem64[t1 + defs.AstNode.ptr]
                             a1 = mem64[t1 + defs.AstNode.len]
                             addr.near @a2, s_stmt_epid
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 t0 = mem64[s_ctx + ShSemaCtx.stage]
                                 if t0 ~= defs.SH_STAGE_VERTEX then
                                     a0 := s_line
                                     addr.near @a1, m_bad_sh_stage
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 t0:32 = mem32[s_tmp + defs.AstNode.c]
                                 if t0 ~= 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_bad_argc
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 t0 = SH_STMT_EXP_PID
                                 mem32[s_tmp + defs.AstNode.op] = t0:32
@@ -6757,27 +6757,27 @@ check_stmt:
                             a0 = mem64[t1 + defs.AstNode.ptr]
                             a1 = mem64[t1 + defs.AstNode.len]
                             addr.near @a2, s_intr_stsh32
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 // H4: store_shared32 requires compute stage + shared=
                                 t0 = mem64[s_ctx + ShSemaCtx.stage]
                                 if t0 ~= defs.SH_STAGE_COMPUTE then
                                     a0 := s_line
                                     addr.near @a1, m_bad_sh_stage
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 else
                                     t0 = mem64[s_ctx + ShSemaCtx.has_shared]
                                     if t0 == 0 then
                                         a0 := s_line
                                         addr.near @a1, m_bad_sh_stage
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                                 t0:32 = mem32[s_tmp + defs.AstNode.c]
                                 if t0 ~= 2 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_bad_argc
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     goto .ret
                                 end
                                 a0:32 = mem32[s_tmp + defs.AstNode.b]
@@ -6792,7 +6792,7 @@ check_stmt:
                                             if r0 ~= 0 then
                                                 a0 := s_line
                                                 addr.near @a1, sema.m_ty_mismatch
-                                                invoke sys.diag_err
+                                                invoke hsys.diag_err
                                             end
                                         end
                                     end
@@ -6818,7 +6818,7 @@ check_stmt:
                                     if r0 == 0 then
                                         a0 := s_line
                                         addr.near @a1, sema.m_ty_mismatch
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                                 a0 := s_ctx
@@ -6833,13 +6833,13 @@ check_stmt:
                             a0 = mem64[t1 + defs.AstNode.ptr]
                             a1 = mem64[t1 + defs.AstNode.len]
                             addr.near @a2, s_intr_stbda
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 t0:32 = mem32[s_tmp + defs.AstNode.c]
                                 if t0 ~= 4 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_bad_argc
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     goto .ret
                                 end
                                 a0:32 = mem32[s_tmp + defs.AstNode.b]
@@ -6853,7 +6853,7 @@ check_stmt:
                                 if r0 == 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 a0 = mem64[stack + frame.tid]
                                 invoke parser.node_ptr
@@ -6872,7 +6872,7 @@ check_stmt:
                                 if r0 == 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 a0 = mem64[stack + frame.tid]
                                 invoke parser.node_ptr
@@ -6882,7 +6882,7 @@ check_stmt:
                                 if r1 == 0 then
                                     a0 := s_line
                                     addr.near @a1, m_bad_sh_expr
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     r0 = 0
                                 end
                                 mem64[s_tmp + defs.AstNode.val] = r0
@@ -6906,7 +6906,7 @@ check_stmt:
                                     if r0 == 0 then
                                         a0 := s_line
                                         addr.near @a1, sema.m_ty_mismatch
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                                 a0 := s_ctx
@@ -6921,13 +6921,13 @@ check_stmt:
                             a0 = mem64[t1 + defs.AstNode.ptr]
                             a1 = mem64[t1 + defs.AstNode.len]
                             addr.near @a2, s_intr_st16
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 t0:32 = mem32[s_tmp + defs.AstNode.c]
                                 if t0 ~= 3 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_bad_argc
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     goto .ret
                                 end
                                 a0:32 = mem32[s_tmp + defs.AstNode.b]
@@ -6937,7 +6937,7 @@ check_stmt:
                                 if t0 ~= defs.NK_IDENT then
                                     a0 := s_line
                                     addr.near @a1, m_bad_sh_call
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     goto .ret
                                 end
                                 mem64[stack + frame.itid] = r0
@@ -6947,7 +6947,7 @@ check_stmt:
                                 if r0 == 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_unk_ident
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                     goto .ret
                                 end
                                 t1 = mem64[stack + frame.itid]
@@ -6958,14 +6958,14 @@ check_stmt:
                                 if t0 ~= defs.SYMK_SH_BUFFER then
                                     a0 := s_line
                                     addr.near @a1, m_bad_sh_call
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 else
                                     t0:32 = mem32[r0 + defs.Sym.flags]
                                     t0 &= defs.SHB_READONLY
                                     if t0 ~= 0 then
                                         a0 := s_line
                                         addr.near @a1, m_ro_write
-                                        invoke sys.diag_err
+                                        invoke hsys.diag_err
                                     end
                                 end
                                 t1 = mem64[stack + frame.itid]
@@ -6980,7 +6980,7 @@ check_stmt:
                                             if r0 ~= 0 then
                                                 a0 := s_line
                                                 addr.near @a1, sema.m_ty_mismatch
-                                                invoke sys.diag_err
+                                                invoke hsys.diag_err
                                             end
                                         end
                                     end
@@ -7002,7 +7002,7 @@ check_stmt:
                                 if r0 == 0 then
                                     a0 := s_line
                                     addr.near @a1, sema.m_ty_mismatch
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 a0 := s_ctx
                                 a1 = mem64[stack + frame.tmp1]
@@ -7033,13 +7033,13 @@ check_stmt:
                 end
                 a0 := s_line
                 addr.near @a1, m_bad_sh_stmt
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .ret
             end
 
             a0 := s_line
             addr.near @a1, m_bad_sh_stmt
-            invoke sys.diag_err
+            invoke hsys.diag_err
         .ret:
         end
         ret
@@ -7174,7 +7174,7 @@ check_body:
                 if r0 ~= 0 then
                     a0:32 = mem32[s_bp + defs.AstNode.line]
                     addr.near @a1, m_dup_sh_bind
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 else
                     t0:32 = mem32[s_bp + defs.AstNode.op]
                     if t0 == defs.SHB_UNIFORM then
@@ -7215,7 +7215,7 @@ check_body:
                                 if r0 >u 16 then
                                     a0:32 = mem32[s_bp + defs.AstNode.line]
                                     addr.near @a1, m_vary_limit
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             elseif t0 == defs.SHSEM_MRT0 then
                                 t1 = 0
@@ -7232,7 +7232,7 @@ check_body:
                             else
                                 a0:32 = mem32[s_bp + defs.AstNode.line]
                                 addr.near @a1, m_bad_sys_id
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         elseif t1 == defs.SHB_INPUT then
                             if t0 == defs.SHSEM_VARYINGS then
@@ -7242,7 +7242,7 @@ check_body:
                                 if t0 ~= 0 then
                                     a0:32 = mem32[s_bp + defs.AstNode.line]
                                     addr.near @a1, m_dup_vary
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 else
                                     t0 = 1
                                     mem64[s_ctx + ShSemaCtx.has_vary_in] = t0
@@ -7255,7 +7255,7 @@ check_body:
                                 if r0 >u 16 then
                                     a0:32 = mem32[s_bp + defs.AstNode.line]
                                     addr.near @a1, m_vary_limit
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                                 t0:32 = mem32[s_np + defs.AstNode.op]
                                 if t0 == defs.SH_STAGE_VERTEX then
@@ -7278,7 +7278,7 @@ check_body:
                                 // H4: reject invalid input semantics
                                 a0:32 = mem32[s_bp + defs.AstNode.line]
                                 addr.near @a1, m_bad_sys_id
-                                invoke sys.diag_err
+                                invoke hsys.diag_err
                             end
                         else
                             t0 = mem64[s_bp + defs.AstNode.val]
@@ -7436,7 +7436,7 @@ check_body:
             if s_cur >u 128 then
                 a0 := s_line
                 addr.near @a1, m_vreg_limit
-                invoke sys.diag_err
+                invoke hsys.diag_err
             else
                 a0:32 = mem32[s_np + defs.AstNode.c]
                 if a0 ~= 0 then
@@ -7448,7 +7448,7 @@ check_body:
                         if s_cur >u t1 then
                             a0 := s_line
                             addr.near @a1, m_vreg_budget
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                 end
@@ -7509,13 +7509,13 @@ emit_vec_expr:
                     a0 += t0
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.src]
                     a1 = mem64[stack + frame.sem]
                     t0 = mem64[stack + frame.i]
                     a1 += t0
                     invoke out_uniform_slot
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                     t0 = mem64[stack + frame.i]
                     t0 += 1
                     mem64[stack + frame.i] = t0
@@ -7571,14 +7571,14 @@ emit_vec_expr:
                             a0 := s_tb
                             invoke out_vreg
                             addr.near @a0, s_eq_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_tb
                             invoke out_vreg
                             addr.near @a0, s_sp_plus_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = 4
-                            invoke sys.out_u64
-                            invoke sys.out_nl
+                            invoke hsys.out_u64
+                            invoke hsys.out_nl
                         end
                         a0 := s_ind
                         invoke out_indent
@@ -7587,22 +7587,22 @@ emit_vec_expr:
                         a0 += t0
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_load32
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t1 = mem64[stack + frame.acur]
                         a0:32 = mem32[t1 + defs.AstNode.a]
                         invoke parser.node_ptr
                         a1 = mem64[r0 + defs.AstNode.len]
                         a0 = mem64[r0 + defs.AstNode.ptr]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                         a0 = 91 // '['
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_tb
                         invoke out_vreg
                         a0 = 93 // ']'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         t0 = mem64[stack + frame.i]
                         t0 += 1
                         mem64[stack + frame.i] = t0
@@ -7657,7 +7657,7 @@ emit_vec_expr:
                         a0 += t0
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t0 = mem64[stack + frame.sem]
                         if t0 == defs.SHSEM_IN_POS then
                             addr.near @a0, s_sem_in_pos
@@ -7666,14 +7666,14 @@ emit_vec_expr:
                         else
                             addr.near @a0, s_sem_in_uv
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 46 // '.'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         addr.near @a1, s_sh_xyzw
                         t0 = mem64[stack + frame.i]
                         a0:32 = mem8[a1 + t0]
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         t0 = mem64[stack + frame.i]
                         t0 += 1
                         mem64[stack + frame.i] = t0
@@ -7702,12 +7702,12 @@ emit_vec_expr:
                     a0 += t0
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.src]
                     t0 = mem64[stack + frame.i]
                     a0 += t0
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 end
                 t0 = mem64[stack + frame.i]
                 t0 += 1
@@ -7737,14 +7737,14 @@ emit_vec_expr:
                     a0 := s_tb
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     t1 = mem64[stack + frame.op]
                     if t1 == defs.OP_BITNOT then
                         addr.near @a0, s_allones_nl
                     else
                         addr.near @a0, s_zero_nl
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 t0 = 0
                 mem64[stack + frame.i] = t0
@@ -7763,16 +7763,16 @@ emit_vec_expr:
                     a0 += t0
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_fneg
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_dst
                     t0 = mem64[stack + frame.i]
                     a0 += t0
                     invoke out_vreg
                     a0 = 41 // ')'
-                    invoke sys.out_ch
-                    invoke sys.out_nl
+                    invoke hsys.out_ch
+                    invoke hsys.out_nl
                 else
                     // vDst_i = s_tb (- or ^) vDst_i
                     a0 := s_ind
@@ -7782,7 +7782,7 @@ emit_vec_expr:
                     a0 += t0
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     invoke out_vreg
                     t1 = mem64[stack + frame.op]
@@ -7791,12 +7791,12 @@ emit_vec_expr:
                     else
                         addr.near @a0, s_sp_sub_sp
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_dst
                     t0 = mem64[stack + frame.i]
                     a0 += t0
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 end
                 t0 = mem64[stack + frame.i]
                 t0 += 1
@@ -7842,26 +7842,26 @@ emit_vec_expr:
                 a0 += t0
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 t1 = mem64[stack + frame.op]
                 if t1 == defs.OP_SHR then
                     t0 = mem64[stack + frame.ety]
                     if t0 == defs.TY_ID_I32 then
                         addr.near @a0, s_intr_shrs
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_dst
                         t0 = mem64[stack + frame.i]
                         a0 += t0
                         invoke out_vreg
                         addr.near @a0, s_sh_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         goto .ve_sh_next
                     end
                 end
@@ -7875,10 +7875,10 @@ emit_vec_expr:
                 else
                     addr.near @a0, s_sp_shr_sp
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 .ve_sh_next:
                 t0 = mem64[stack + frame.i]
                 t0 += 1
@@ -8017,14 +8017,14 @@ emit_vec_expr:
                         a0 = mem64[stack + frame.cur_tb]
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_frcp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         t0 = mem64[stack + frame.cur_tb]
                         mem64[stack + frame.v1] = t0
                         t0 = defs.OP_MUL
@@ -8142,7 +8142,7 @@ emit_vec_expr:
                 a0 += t0
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 t1 = mem64[stack + frame.sem]
                 if t1 == 4 then
                     // C8: emit 0.0 for float vectors, 0 for integer vectors
@@ -8152,7 +8152,7 @@ emit_vec_expr:
                     else
                         addr.near @a0, s_zero_nl
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 elseif t1 == 5 then
                     // C8: emit 1.0 for float vectors, 1 for integer vectors
                     t0 = mem64[stack + frame.ety]
@@ -8161,12 +8161,12 @@ emit_vec_expr:
                     else
                         addr.near @a0, s_one_nl
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     a0 = mem64[stack + frame.src]
                     a0 += t1
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 end
                 .ve_swz_nx:
                 t0 = mem64[stack + frame.i]
@@ -8216,43 +8216,43 @@ emit_vec_expr:
                     a0 := s_ind
                     invoke out_indent
                     a0 = 40 // '('
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 := s_dst
                     invoke out_vreg
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_dst
                     a0 += 1
                     invoke out_vreg
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_dst
                     a0 += 2
                     invoke out_vreg
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_dst
                     a0 += 3
                     invoke out_vreg
                     addr.near @a0, s_sh_samp_eq
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.src]
                     invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     invoke out_vreg
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     a0 += 1
                     invoke out_vreg
                     a0 = 41 // ')'
-                    invoke sys.out_ch
-                    invoke sys.out_nl
+                    invoke hsys.out_ch
+                    invoke hsys.out_nl
                     goto .ret
                 elseif t1 == SH_INTR_VEC_CTOR then
                     // Flatten scalar and sub-vector args into v(dst + i); 1-arg scalar splats across all lanes!
@@ -8279,10 +8279,10 @@ emit_vec_expr:
                             a0 += t0
                             invoke out_vreg
                             addr.near @a0, s_eq_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_dst
                             invoke out_vreg
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                             t0 = mem64[stack + frame.i]
                             t0 += 1
                             mem64[stack + frame.i] = t0
@@ -8439,18 +8439,18 @@ emit_vec_expr:
                         a0 = mem64[stack + frame.src]
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_zero_nl
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_ind
                         invoke out_indent
                         a0 = mem64[stack + frame.src]
                         a0 += 1
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_zero_nl
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t0 = mem64[stack + frame.src]
                         t0 += 2
                         mem64[stack + frame.src] = t0
@@ -9165,11 +9165,11 @@ emit_expr:
                     a0 := s_dst
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.v1]
                     a1 = mem64[stack + frame.v2]
                     invoke out_uniform_slot
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                     goto .ret
                 end
             end
@@ -9183,10 +9183,10 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 goto .ret
             end
 
@@ -9197,11 +9197,11 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_np + defs.AstNode.val]
                 a0:32 := a0:32
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 goto .ret
             end
 
@@ -9212,10 +9212,10 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_np + defs.AstNode.a]
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 goto .ret
             end
 
@@ -9235,10 +9235,10 @@ emit_expr:
                             a0 := s_dst
                             invoke out_vreg
                             addr.near @a0, s_eq_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.v1]
                             invoke out_vreg
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         end
                         goto .ret
                     end
@@ -9255,10 +9255,10 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_sem_inst_id
-                        invoke sys.out_cstr
-                        invoke sys.out_nl
+                        invoke hsys.out_cstr
+                        invoke hsys.out_nl
                         goto .ret
                     elseif t0 == defs.SHSEM_PRIM_ID then
                         a0 := s_ind
@@ -9266,10 +9266,10 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_sem_prim_id
-                        invoke sys.out_cstr
-                        invoke sys.out_nl
+                        invoke hsys.out_cstr
+                        invoke hsys.out_nl
                         goto .ret
                     end
                     goto .emit_slot_id
@@ -9287,10 +9287,10 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.v2]
                         invoke out_vreg
-                        invoke sys.out_nl
+                        invoke hsys.out_nl
                     end
                     goto .ret
                 end
@@ -9300,12 +9300,12 @@ emit_expr:
                     a0 := s_dst
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     t0 = mem64[stack + frame.v1]
                     a0 = mem64[t0 + defs.Sym.name_ptr]
                     a1 = mem64[t0 + defs.Sym.name_len]
-                    invoke sys.out_bytes
-                    invoke sys.out_nl
+                    invoke hsys.out_bytes
+                    invoke hsys.out_nl
                     goto .ret
                 end
                 // SYMK_CONST
@@ -9314,12 +9314,12 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 t0 = mem64[stack + frame.v1]
                 a0 = mem64[t0 + defs.Sym.val]
                 a0:32 := a0:32
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 goto .ret
             end
 
@@ -9357,22 +9357,22 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_load32
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t1 = mem64[stack + frame.acur]
                         a0:32 = mem32[t1 + defs.AstNode.a]
                         invoke parser.node_ptr
                         a1 = mem64[r0 + defs.AstNode.len]
                         a0 = mem64[r0 + defs.AstNode.ptr]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                         a0 = 91 // '['
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_dst
                         invoke out_vreg
                         a0 = 93 // ']'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         goto .ret
                     end
                     // C10: nested static struct field / inline helper struct field via try_static_vreg
@@ -9387,10 +9387,10 @@ emit_expr:
                             a0 := s_dst
                             invoke out_vreg
                             addr.near @a0, s_eq_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.v2]
                             invoke out_vreg
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         end
                     end
                     goto .ret
@@ -9406,14 +9406,14 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t0:32 = mem32[s_np + defs.AstNode.type_id]
                         if t0 == defs.TY_ID_F32 then
                             addr.near @a0, s_sh_f32_zero
                         else
                             addr.near @a0, s_zero_nl
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         goto .ret
                     elseif t0 == 5 then
                         // C8: emit 1.0 for float, 1 for integer
@@ -9422,14 +9422,14 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t0:32 = mem32[s_np + defs.AstNode.type_id]
                         if t0 == defs.TY_ID_F32 then
                             addr.near @a0, s_sh_f32_one
                         else
                             addr.near @a0, s_one_nl
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         goto .ret
                     end
                     // Direct 0-temp path for static base (local/output/varying/field) or vertex input (in_pos/col/uv)!
@@ -9446,10 +9446,10 @@ emit_expr:
                             a0 := s_dst
                             invoke out_vreg
                             addr.near @a0, s_eq_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.v1]
                             invoke out_vreg
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         end
                         goto .ret
                     end
@@ -9470,7 +9470,7 @@ emit_expr:
                                     a0 := s_dst
                                     invoke out_vreg
                                     addr.near @a0, s_eq_sp
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                     t0 = mem64[stack + frame.v1]
                                     if t0 == defs.SHSEM_IN_POS then
                                         addr.near @a0, s_sem_in_pos
@@ -9479,14 +9479,14 @@ emit_expr:
                                     else
                                         addr.near @a0, s_sem_in_uv
                                     end
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                     a0 = 46 // '.'
-                                    invoke sys.out_ch
+                                    invoke hsys.out_ch
                                     addr.near @a1, s_sh_xyzw
                                     t0 = mem64[stack + frame.v2]
                                     a0:32 = mem8[a1 + t0]
-                                    invoke sys.out_ch
-                                    invoke sys.out_nl
+                                    invoke hsys.out_ch
+                                    invoke hsys.out_nl
                                     goto .ret
                                 end
                             end
@@ -9504,12 +9504,12 @@ emit_expr:
                     a0 := s_dst
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     t0 = mem64[stack + frame.v2]
                     a0 += t0
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                     goto .ret
                 end
                 a0 := s_ind
@@ -9517,18 +9517,18 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
-                invoke sys.out_bytes
+                invoke hsys.out_bytes
                 a0 = 46 // '.'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
-                invoke sys.out_bytes
-                invoke sys.out_nl
+                invoke hsys.out_bytes
+                invoke hsys.out_nl
                 goto .ret
             end
 
@@ -9566,22 +9566,22 @@ emit_expr:
                     a0 := s_dst
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_load32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     t1 = mem64[stack + frame.acur]
                     a0:32 = mem32[t1 + defs.AstNode.a]
                     invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     a0 = 91 // '['
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 := s_dst
                     invoke out_vreg
                     a0 = 93 // ']'
-                    invoke sys.out_ch
-                    invoke sys.out_nl
+                    invoke hsys.out_ch
+                    invoke hsys.out_nl
                     goto .ret
                 end
                 // Static array index (e.g. local_arr[k] or inline param arr[k])
@@ -9596,10 +9596,10 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.v2]
                         invoke out_vreg
-                        invoke sys.out_nl
+                        invoke hsys.out_nl
                     end
                 end
                 goto .ret
@@ -9651,10 +9651,10 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[stack + frame.v2]
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 goto .ret
             .un_no_fold:
                 t1 = mem64[stack + frame.tid]
@@ -9679,7 +9679,7 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 t1 = mem64[stack + frame.op]
                 if t1 == defs.OP_BITNOT then
                     addr.near @a0, s_allones_nl
@@ -9688,14 +9688,14 @@ emit_expr:
                 else
                     addr.near @a0, s_zero_nl
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
 
                 a0 := s_ind
                 invoke out_indent
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_dst
                 invoke out_vreg
                 t1 = mem64[stack + frame.op]
@@ -9706,10 +9706,10 @@ emit_expr:
                 else
                     addr.near @a0, s_sp_sub_sp
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_tb
                 invoke out_vreg
-                invoke sys.out_nl
+                invoke hsys.out_nl
                 goto .ret
 
             .un_fneg:
@@ -9724,14 +9724,14 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_fneg
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_dst
                 invoke out_vreg
                 a0 = 41 // ')'
-                invoke sys.out_ch
-                invoke sys.out_nl
+                invoke hsys.out_ch
+                invoke hsys.out_nl
                 goto .ret
             end
 
@@ -9759,28 +9759,28 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_u32_to_f32
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_dst
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                     elseif r0 == defs.TY_ID_I32 then
                         a0 := s_ind
                         invoke out_indent
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_s32_to_f32
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_dst
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                     end
                 elseif r0 == defs.TY_ID_F32 then
                     if t1 == defs.TY_ID_U32 then
@@ -9789,28 +9789,28 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_f32_to_u32
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_dst
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                     elseif t1 == defs.TY_ID_I32 then
                         a0 := s_ind
                         invoke out_indent
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_f32_to_s32
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_dst
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                     end
                 end
                 goto .ret
@@ -9844,24 +9844,24 @@ emit_expr:
                 a0 := s_dst
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 t1 = mem64[stack + frame.op]
                 if t1 == defs.OP_SHR then
                     t0 = mem64[stack + frame.tid]
                     if t0 == defs.TY_ID_I32 then
                         addr.near @a0, s_intr_shrs
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_sh_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         goto .ret
                     end
                 end
@@ -9873,10 +9873,10 @@ emit_expr:
                 else
                     addr.near @a0, s_sp_shr_sp
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 goto .ret
 
             .emit_bin2:
@@ -9922,7 +9922,7 @@ emit_expr:
                             a0 := s_dst
                             invoke out_vreg
                             addr.near @a0, s_eq_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             t1 = mem64[stack + frame.op]
                             if t1 == defs.OP_ADD then
                                 addr.near @a0, s_fadd
@@ -9931,16 +9931,16 @@ emit_expr:
                             else
                                 addr.near @a0, s_fmul
                             end
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.v1]
                             invoke out_vreg
                             addr.near @a0, s_sh_comma
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.v2]
-                            invoke sys.out_u64
+                            invoke hsys.out_u64
                             a0 = 41 // ')'
-                            invoke sys.out_ch
-                            invoke sys.out_nl
+                            invoke hsys.out_ch
+                            invoke hsys.out_nl
                             goto .ret
                         end
                     end
@@ -9968,7 +9968,7 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         t1 = mem64[stack + frame.op]
@@ -9983,10 +9983,10 @@ emit_expr:
                         else
                             addr.near @a0, s_sp_or_sp
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.v2]
-                        invoke sys.out_u64
-                        invoke sys.out_nl
+                        invoke hsys.out_u64
+                        invoke hsys.out_nl
                         goto .ret
                     end
                 end
@@ -10018,20 +10018,20 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_cmp_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
                         invoke out_cf_type
                         a0 = 32 // ' '
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         a0 = mem64[stack + frame.op]
                         invoke out_cmp_op
                         a0 = mem64[stack + frame.v2]
                         invoke out_vreg
-                        invoke sys.out_nl
+                        invoke hsys.out_nl
                         goto .ret
                     end
                 end
@@ -10071,19 +10071,19 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t1 = mem64[stack + frame.op]
                         if t1 == SH_INTR_BARY then
                             addr.near @a0, s_sh_bary_p
                         else
                             addr.near @a0, s_sh_baryl_p
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         goto .ret
                     elseif t1 == SH_INTR_DDX then
                         goto .emit_deriv
@@ -10111,19 +10111,19 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t1 = mem64[stack + frame.op]
                         if t1 == SH_INTR_DDX then
                             addr.near @a0, s_sh_ddx_p
                         else
                             addr.near @a0, s_sh_ddy_p
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         goto .ret
                     elseif t1 == SH_INTR_FSAT then
                         // P5: forward static arg via try_static_vreg
@@ -10147,17 +10147,17 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_intr_fsat
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = 10
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         goto .ret
                     elseif t1 <=u SH_INTR_MAX_S32 then
                         // 2-arg binary: min_u32 / max_u32 / min_s32 / max_s32 (P5: forward static args!)
@@ -10207,7 +10207,7 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t1 = mem64[stack + frame.v2]
                         if t1 == SH_INTR_MIN_U32 then
                             addr.near @a0, s_intr_minu
@@ -10218,19 +10218,19 @@ emit_expr:
                         else
                             addr.near @a0, s_intr_maxs
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         addr.near @a0, s_sh_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.pcur]
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = 10
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         goto .ret
                     elseif t1 <=u SH_INTR_UNPACK_U4X8 then
                         // shr_s32(v, imm) / unpack_unorm4x8(v, lane)
@@ -10246,26 +10246,26 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t1 = mem64[stack + frame.v2]
                         if t1 == SH_INTR_SHR_S32 then
                             addr.near @a0, s_intr_shrs
                         else
                             addr.near @a0, s_intr_unp4
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_tb
                         invoke out_vreg
                         addr.near @a0, s_sh_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = 10
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         goto .ret
                     elseif t1 == SH_INTR_BFE_U32 then
                         // bfe_u32(v, off, width)
@@ -10281,28 +10281,28 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_intr_bfe
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_tb
                         invoke out_vreg
                         addr.near @a0, s_sh_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
                         a0 &= 31
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, s_sh_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
                         a0 >>= 8
                         a0 &= 31
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = 10
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         goto .ret
                     elseif t1 == SH_INTR_PACK_U4X8 then
                         // pack_unorm4x8(r, g, b, a) -> evaluate into s_tb..s_tb+3, emit vDst = pack_unorm4x8(v<s_tb>)
@@ -10340,17 +10340,17 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_intr_pk4
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_tb
                         invoke out_vreg
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = 10
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         goto .ret
                     elseif t1 <=u SH_INTR_F16_HI then
                         // Unary scalar math (16..29: fabs..flog2, f16_lo, f16_hi) — P5: forward static arg!
@@ -10422,25 +10422,25 @@ emit_expr:
                                     a0 := s_dst
                                     invoke out_vreg
                                     addr.near @a0, s_eq_sp
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                     t1 = mem64[stack + frame.v2]
                                     if t1 == SH_INTR_MIN then
                                         addr.near @a0, s_intr_fmin
                                     else
                                         addr.near @a0, s_intr_fmax
                                     end
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                     a0 = 40 // '('
-                                    invoke sys.out_ch
+                                    invoke hsys.out_ch
                                     a0 = mem64[stack + frame.v1]
                                     invoke out_vreg
                                     addr.near @a0, s_sh_comma
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                     a0 = mem64[stack + frame.pcur]
-                                    invoke sys.out_u64
+                                    invoke hsys.out_u64
                                     a0 = 41 // ')'
-                                    invoke sys.out_ch
-                                    invoke sys.out_nl
+                                    invoke hsys.out_ch
+                                    invoke hsys.out_nl
                                     goto .ret
                                 end
                             end
@@ -10515,16 +10515,16 @@ emit_expr:
                                         a0 := s_dst
                                         invoke out_vreg
                                         addr.near @a0, s_eq_sp
-                                        invoke sys.out_cstr
+                                        invoke hsys.out_cstr
                                         addr.near @a0, s_intr_fsat
-                                        invoke sys.out_cstr
+                                        invoke hsys.out_cstr
                                         a0 = 40 // '('
-                                        invoke sys.out_ch
+                                        invoke hsys.out_ch
                                         a0 = mem64[stack + frame.v1]
                                         invoke out_vreg
                                         a0 = 41 // ')'
-                                        invoke sys.out_ch
-                                        invoke sys.out_nl
+                                        invoke hsys.out_ch
+                                        invoke hsys.out_nl
                                         goto .ret
                                     end
                                 end
@@ -10747,14 +10747,14 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_ldsh32_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         a0 = 93 // ']'
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         goto .ret
                     elseif t1 == SH_INTR_LOAD32_BDA then
                         goto .emit_ld_bda
@@ -10806,25 +10806,25 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t0 = mem64[stack + frame.v2]
                         if t0 == SH_INTR_LOAD16_BDA then
                             addr.near @a0, s_ld16b_sp
                         else
                             addr.near @a0, s_ldbda_sp
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         addr.near @a0, s_sh_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.pcur]
                         invoke out_vreg
                         addr.near @a0, s_sh_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
-                        invoke sys.out_u64
-                        invoke sys.out_nl
+                        invoke hsys.out_u64
+                        invoke hsys.out_nl
                         goto .ret
                     elseif t1 == SH_INTR_LOAD16 then
                         a0:32 = mem32[s_np + defs.AstNode.b]
@@ -10851,21 +10851,21 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         addr.near @a0, s_ld16_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.pcur]
                         invoke parser.node_ptr
                         a1 = mem64[r0 + defs.AstNode.len]
                         a0 = mem64[r0 + defs.AstNode.ptr]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                         a0 = 91
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = mem64[stack + frame.v1]
                         invoke out_vreg
                         a0 = 93
-                        invoke sys.out_ch
-                        invoke sys.out_nl
+                        invoke hsys.out_ch
+                        invoke hsys.out_nl
                         goto .ret
                     elseif t1 >=u SH_INTR_ATOM_ADD32 then
                         // atomic_add32 / atomic_add_f32 / atomic_cas32(buf, idx, val_or_cmp [, val])
@@ -10886,11 +10886,11 @@ emit_expr:
                         a0 := s_tb
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_tb
                         invoke out_vreg
                         addr.near @a0, s_shl2_nl
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         // Arg 2 -> s_tb + 1
                         a0 = mem64[stack + frame.acur]
                         invoke parser.node_ptr
@@ -10921,7 +10921,7 @@ emit_expr:
                         a0 := s_dst
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         t0 = mem64[stack + frame.v2]
                         if t0 == SH_INTR_ATOM_ADD32 then
                             addr.near @a0, s_aadd32_sp
@@ -10930,30 +10930,30 @@ emit_expr:
                         else
                             addr.near @a0, s_acas32_sp
                         end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.pcur]
                         invoke parser.node_ptr
                         a1 = mem64[r0 + defs.AstNode.len]
                         a0 = mem64[r0 + defs.AstNode.ptr]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                         a0 = 91 // '['
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_tb
                         invoke out_vreg
                         addr.near @a0, s_rb_comma
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_tb
                         a0 += 1
                         invoke out_vreg
                         t0 = mem64[stack + frame.v2]
                         if t0 == SH_INTR_ATOM_CAS32 then
                             addr.near @a0, s_sh_comma
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_tb
                             a0 += 2
                             invoke out_vreg
                         end
-                        invoke sys.out_nl
+                        invoke hsys.out_nl
                         goto .ret
                     else
                         goto .ret
@@ -11077,18 +11077,18 @@ emit_expr:
                     a0 = mem64[stack + frame.v1]
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_zero_nl
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_ind
                     invoke out_indent
                     a0 = mem64[stack + frame.v1]
                     a0 += 1
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_zero_nl
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     t0 = mem64[stack + frame.v1]
                     t0 += 2
                     mem64[stack + frame.v1] = t0
@@ -11242,9 +11242,9 @@ emit_stmt:
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_one_nl
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 goto .ret
             end
@@ -11371,10 +11371,10 @@ emit_stmt:
                             a0 = mem64[stack + frame.body_tb]
                             invoke out_vreg
                             addr.near @a0, s_eq_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.vl_is_loc]
                             invoke out_vreg
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         end
                     else
                         a0 := t0
@@ -11457,36 +11457,36 @@ emit_stmt:
                         a0 := s_tb
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_tb
                         invoke out_vreg
                         addr.near @a0, s_sp_plus_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = 4
-                        invoke sys.out_u64
-                        invoke sys.out_nl
+                        invoke hsys.out_u64
+                        invoke hsys.out_nl
                     end
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_store32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0:32 = mem32[s_tmp + defs.AstNode.a]
                     invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     a0 = 91 // '['
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 := s_tb
                     invoke out_vreg
                     addr.near @a0, s_rb_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     a0 += 1
                     t0 = mem64[stack + frame.v2]
                     a0 += t0
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                     t0 = mem64[stack + frame.v2]
                     t0 += 1
                     mem64[stack + frame.v2] = t0
@@ -11541,11 +11541,11 @@ emit_stmt:
                         a0 += s_tmp
                         invoke out_vreg
                         addr.near @a0, s_eq_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_tb
                         a0 += s_tmp
                         invoke out_vreg
-                        invoke sys.out_nl
+                        invoke hsys.out_nl
                         s_tmp += 1
                         goto .asg_vec_cp
                     else
@@ -11589,25 +11589,25 @@ emit_stmt:
                     a0 += s_tmp
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     t1 = mem64[stack + frame.op]
                     if t1 == defs.TK_SHR_EQ then
                         t0 = mem64[stack + frame.ety]
                         if t0 == defs.TY_ID_I32 then
                             addr.near @a0, s_intr_shrs
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = 40 // '('
-                            invoke sys.out_ch
+                            invoke hsys.out_ch
                             a0 = mem64[stack + frame.v1]
                             a0 += s_tmp
                             invoke out_vreg
                             addr.near @a0, s_sh_comma
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[s_np + defs.AstNode.val]
-                            invoke sys.out_u64
+                            invoke hsys.out_u64
                             a0 = 41 // ')'
-                            invoke sys.out_ch
-                            invoke sys.out_nl
+                            invoke hsys.out_ch
+                            invoke hsys.out_nl
                             goto .asg_sh_nx
                         end
                     end
@@ -11620,10 +11620,10 @@ emit_stmt:
                     else
                         addr.near @a0, s_sp_shr_sp
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_np + defs.AstNode.val]
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     .asg_sh_nx:
                     s_tmp += 1
                     goto .asg_sh_lp
@@ -11677,14 +11677,14 @@ emit_stmt:
                             a0 := s_tb
                             invoke out_vreg
                             addr.near @a0, s_eq_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             addr.near @a0, s_frcp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_tb
                             invoke out_vreg
                             a0 = 41 // ')'
-                            invoke sys.out_ch
-                            invoke sys.out_nl
+                            invoke hsys.out_ch
+                            invoke hsys.out_nl
                             t0 = defs.TK_STAR_EQ
                             mem64[stack + frame.op] = t0
                         end
@@ -11777,12 +11777,12 @@ emit_stmt:
                             a0 := s_ind
                             invoke out_indent
                             addr.near @a0, s_if_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             t0 = mem64[stack + frame.cond_p]
                             a0 = mem64[t0 + defs.AstNode.val]
                             invoke out_cf_type
                             a0 = 32 // ' '
-                            invoke sys.out_ch
+                            invoke hsys.out_ch
                             a0 = mem64[stack + frame.v1]
                             invoke out_vreg
                             t0 = mem64[stack + frame.cond_p]
@@ -11791,7 +11791,7 @@ emit_stmt:
                             a0 = mem64[stack + frame.v2]
                             invoke out_vreg
                             addr.near @a0, s_sp_then
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             goto .if_hdr_done
                         end
                     end
@@ -11811,26 +11811,26 @@ emit_stmt:
                 a0 += 1
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_zero_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_if_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_ty_u32
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = 32
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 := s_tb
                 invoke out_vreg
                 addr.near @a0, s_cmp_ne
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_tb
                 a0 += 1
                 invoke out_vreg
                 addr.near @a0, s_sp_then
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 .if_hdr_done:
 
                 // Then body
@@ -11847,7 +11847,7 @@ emit_stmt:
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_else_ln
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
 
                     a0:32 = mem32[s_np + defs.AstNode.c]
                     invoke parser.node_ptr
@@ -11872,7 +11872,7 @@ emit_stmt:
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_end_ln
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 goto .ret
             end
 
@@ -11911,35 +11911,35 @@ emit_stmt:
                     a0 += 1
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_cmp_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_ty_u32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = 32
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     invoke out_vreg
                     addr.near @a0, s_cmp_eq
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     a0 += 1
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                     a0 := s_ind
                     invoke out_indent
                     a0 := s_tb
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     invoke out_vreg
                     addr.near @a0, s_sp_and_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     a0 += 1
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 end
                 a0 := s_ind
                 invoke out_indent
@@ -11947,26 +11947,26 @@ emit_stmt:
                 a0 += 1
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_zero_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_while_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_ty_u32
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = 32
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 := s_tb
                 invoke out_vreg
                 addr.near @a0, s_cmp_ne
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_tb
                 a0 += 1
                 invoke out_vreg
                 addr.near @a0, s_sp_do
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 // C4: advance ctx.inl_tbase across while body
                 t0 = mem64[s_ctx + ShEmitCtx.inl_tbase]
                 mem64[stack + frame.vl_is_loc] = t0
@@ -11981,20 +11981,20 @@ emit_stmt:
                     a0 += 1
                     invoke out_indent
                     addr.near @a0, s_if_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_ty_u32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = 32
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     invoke out_vreg
                     addr.near @a0, s_cmp_eq
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     a0 += 1
                     invoke out_vreg
                     addr.near @a0, s_sp_then
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0:32 = mem32[s_np + defs.AstNode.b]
                     a1 := s_ctx
                     a2 := s_tb
@@ -12006,7 +12006,7 @@ emit_stmt:
                     a0 += 1
                     invoke out_indent
                     addr.near @a0, s_end_ln
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     a0:32 = mem32[s_np + defs.AstNode.b]
                     a1 := s_ctx
@@ -12035,36 +12035,36 @@ emit_stmt:
                     a0 += 1
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_cmp_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_ty_u32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = 32
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     invoke out_vreg
                     addr.near @a0, s_cmp_eq
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     a0 += 1
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                     a0 := s_ind
                     a0 += 1
                     invoke out_indent
                     a0 := s_tb
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     invoke out_vreg
                     addr.near @a0, s_sp_and_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_tb
                     a0 += 1
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                     a0 := s_ind
                     a0 += 1
                     invoke out_indent
@@ -12072,14 +12072,14 @@ emit_stmt:
                     a0 += 1
                     invoke out_vreg
                     addr.near @a0, s_eq_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_zero_nl
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_end_ln
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 goto .ret
 
                 .wh_fast_cmp:
@@ -12189,12 +12189,12 @@ emit_stmt:
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_while_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 t0 = mem64[stack + frame.cond_p]
                 a0 = mem64[t0 + defs.AstNode.val]
                 invoke out_cf_type
                 a0 = 32 // ' '
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem64[stack + frame.v1]
                 invoke out_vreg
                 t0 = mem64[stack + frame.cond_p]
@@ -12203,7 +12203,7 @@ emit_stmt:
                 a0 = mem64[stack + frame.v2]
                 invoke out_vreg
                 addr.near @a0, s_sp_do
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
 
                 // C4: advance ctx.inl_tbase = max(ctx.inl_tbase, body_tb) across emit_block
                 t0 = mem64[s_ctx + ShEmitCtx.inl_tbase]
@@ -12305,7 +12305,7 @@ emit_stmt:
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_end_ln
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 goto .ret
             end
 
@@ -12371,19 +12371,19 @@ emit_stmt:
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_while_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_np + defs.AstNode.type_id]
                 invoke out_cf_type
                 a0 = 32
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem64[stack + frame.v1]
                 invoke out_vreg
                 addr.near @a0, s_cmp_lt
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[stack + frame.v2]
                 invoke out_vreg
                 addr.near @a0, s_sp_do
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 // C6: if inl_ret_done ~= 0, guard loop body with `if u32 v_done == v_zero then ... end`
                 t0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                 if t0 ~= 0 then
@@ -12391,20 +12391,20 @@ emit_stmt:
                     a0 += 1
                     invoke out_indent
                     addr.near @a0, s_if_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, s_ty_u32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = 32
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     invoke out_vreg
                     addr.near @a0, s_cmp_eq
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                     a0 += 1
                     invoke out_vreg
                     addr.near @a0, s_sp_then
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0:32 = mem32[s_np + defs.AstNode.c]
                     a1 := s_ctx
                     a2 = mem64[stack + frame.body_tb]
@@ -12415,7 +12415,7 @@ emit_stmt:
                     a0 += 1
                     invoke out_indent
                     addr.near @a0, s_end_ln
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     a0:32 = mem32[s_np + defs.AstNode.c]
                     a1 := s_ctx
@@ -12431,17 +12431,17 @@ emit_stmt:
                 a0 = mem64[stack + frame.v1]
                 invoke out_vreg
                 addr.near @a0, s_eq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[stack + frame.v1]
                 invoke out_vreg
                 addr.near @a0, s_sp_plus_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_one_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_end_ln
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 // C5: pop inline loop var i and restore inl_tbase
                 t1 = mem64[s_ctx + ShEmitCtx.in_inline]
                 if t1 ~= 0 then
@@ -12495,12 +12495,12 @@ emit_stmt:
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_disc_ln
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 elseif t1 == SH_STMT_EXP_PID then
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_epid_ln
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 elseif t1 == SH_STMT_STORE_SH32 then
                     // P5: forward static off & val args via try_static_vreg
                     mem64[stack + frame.body_tb] = s_tb
@@ -12547,14 +12547,14 @@ emit_stmt:
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_stsh32_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.v1]
                     invoke out_vreg
                     addr.near @a0, s_rb_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.v2]
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 elseif t1 == SH_STMT_STORE32_BDA then
                     mem64[stack + frame.body_tb] = s_tb
                     a0:32 = mem32[s_tmp + defs.AstNode.b]
@@ -12621,22 +12621,22 @@ emit_stmt:
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_stbda_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.v1]
                     invoke out_vreg
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.v2]
                     invoke out_vreg
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_tmp + defs.AstNode.val]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.body_tb]
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 elseif t1 == SH_STMT_STORE16 then
                     mem64[stack + frame.body_tb] = s_tb
                     a0:32 = mem32[s_tmp + defs.AstNode.b]
@@ -12684,21 +12684,21 @@ emit_stmt:
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_st16_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0:32 = mem32[s_tmp + defs.AstNode.b]
                     invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     a0 = 91
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = mem64[stack + frame.v1]
                     invoke out_vreg
                     addr.near @a0, s_rb_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.v2]
                     invoke out_vreg
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                 elseif t1 >=u SH_INTR_ATOM_ADD32 then
                     // H5: standalone atomic_*() expression statement (discard result into s_tb)
                     a0:32 = mem32[s_np + defs.AstNode.a]
@@ -12712,7 +12712,7 @@ emit_stmt:
                     a0 := s_ind
                     invoke out_indent
                     addr.near @a0, s_barrier_ln
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 goto .ret
             end
@@ -12768,20 +12768,20 @@ emit_block:
                             a0 := s_ind
                             invoke out_indent
                             addr.near @a0, s_if_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             addr.near @a0, s_ty_u32
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = 32 // ' '
-                            invoke sys.out_ch
+                            invoke hsys.out_ch
                             a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                             invoke out_vreg
                             addr.near @a0, s_cmp_eq
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[s_ctx + ShEmitCtx.inl_ret_done]
                             a0 += 1
                             invoke out_vreg
                             addr.near @a0, s_sp_then
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             s_ind += 1
                             s_gd += 1
                         end
@@ -12794,7 +12794,7 @@ emit_block:
                 a0 := s_ind
                 invoke out_indent
                 addr.near @a0, s_end_ln
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             t0 = mem64[stack + frame.sv_cnt]
             mem64[s_ctx + ShEmitCtx.inl_cnt] = t0
@@ -12822,40 +12822,40 @@ emit_decl:
             else
                 addr.near @a0, s_sh_hdr
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem64[s_np + defs.AstNode.ptr]
             a1 = mem64[s_np + defs.AstNode.len]
-            invoke sys.out_bytes
+            invoke hsys.out_bytes
             t0:32 = mem32[s_np + defs.AstNode.op]
             if t0 == defs.SH_STAGE_COMPUTE then
                 addr.near @a0, s_sh_loc
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_np + defs.AstNode.c]
                 invoke parser.node_ptr
                 s_mp := r0
                 a0:32 = mem32[s_mp + defs.AstNode.a]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 addr.near @a0, s_sh_comma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_mp + defs.AstNode.b]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 addr.near @a0, s_sh_comma
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_mp + defs.AstNode.c]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 a0 = 41 // ')'
-                invoke sys.out_ch
+                invoke hsys.out_ch
 
                 t0:32 = mem32[s_mp + defs.AstNode.flags]
                 t0 &= defs.SHM_HAS_SHARED
                 if t0 ~= 0 then
                     addr.near @a0, s_sh_shared
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0:32 = mem32[s_mp + defs.AstNode.op]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                 end
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
 
             // Emit buffer, uniform, texture, and mrt bindings
             s_cur:32 = mem32[s_np + defs.AstNode.a]
@@ -12872,76 +12872,76 @@ emit_decl:
                     continue
                 elseif t0 == defs.SHB_MRT then
                     addr.near @a0, s_sh_mrt
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_bp + defs.AstNode.val]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, s_sh_comma
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_bp + defs.AstNode.ptr]
                     a1 = mem64[s_bp + defs.AstNode.len]
-                    invoke sys.out_bytes
-                    invoke sys.out_nl
+                    invoke hsys.out_bytes
+                    invoke hsys.out_nl
                     s_cur:32 = mem32[s_bp + defs.AstNode.next]
                     continue
                 elseif t0 == defs.SHB_TEXTURE then
                     addr.near @a0, s_sh_tex
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_bp + defs.AstNode.ptr]
                     a1 = mem64[s_bp + defs.AstNode.len]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     addr.near @a0, s_sh_at
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_bp + defs.AstNode.val]
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                 elseif t0 == defs.SHB_UNIFORM then
                     a0:32 = mem32[s_bp + defs.AstNode.type_id]
                     invoke sh_type_lanes
                     if r0 <=u 1 then
                         addr.near @a0, s_sh_uni
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_bp + defs.AstNode.ptr]
                         a1 = mem64[s_bp + defs.AstNode.len]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                         addr.near @a0, s_sh_at
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_bp + defs.AstNode.val]
-                        invoke sys.out_u64
-                        invoke sys.out_nl
+                        invoke hsys.out_u64
+                        invoke hsys.out_nl
                     else
                         // Structured / vector / array uniform: emit `<name>_<k> @ <slot + k>`
                         s_mp := r0
                         s_ctx = 0
                         while s_ctx <u s_mp do
                             addr.near @a0, s_sh_uni
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[s_bp + defs.AstNode.ptr]
                             a1 = mem64[s_bp + defs.AstNode.len]
-                            invoke sys.out_bytes
+                            invoke hsys.out_bytes
                             a0 = 95 // '_'
-                            invoke sys.out_ch
+                            invoke hsys.out_ch
                             a0 := s_ctx
-                            invoke sys.out_u64
+                            invoke hsys.out_u64
                             addr.near @a0, s_sh_at
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[s_bp + defs.AstNode.val]
                             a0 += s_ctx
-                            invoke sys.out_u64
-                            invoke sys.out_nl
+                            invoke hsys.out_u64
+                            invoke hsys.out_nl
                             s_ctx += 1
                         end
                     end
                 else
                     addr.near @a0, s_sh_buf
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_bp + defs.AstNode.ptr]
                     a1 = mem64[s_bp + defs.AstNode.len]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     addr.near @a0, s_sh_at
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[s_bp + defs.AstNode.val]
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                 end
                 s_cur:32 = mem32[s_bp + defs.AstNode.next]
             end
@@ -12984,7 +12984,7 @@ emit_decl:
                                         a0 += s_ctx
                                         invoke out_vreg
                                         addr.near @a0, s_eq_sp
-                                        invoke sys.out_cstr
+                                        invoke hsys.out_cstr
                                         // Check if any higher bit > s_ctx is set in bary_used_mask
                                         a1 = 1
                                         a3 = 0
@@ -13003,12 +13003,12 @@ emit_decl:
                                         else
                                             addr.near @a0, s_sh_bary_p
                                         end
-                                        invoke sys.out_cstr
+                                        invoke hsys.out_cstr
                                         a0 := s_ctx
-                                        invoke sys.out_u64
+                                        invoke hsys.out_u64
                                         a0 = 41 // ')'
-                                        invoke sys.out_ch
-                                        invoke sys.out_nl
+                                        invoke hsys.out_ch
+                                        invoke hsys.out_nl
                                     end
                                     s_ctx += 1
                                 end
@@ -13041,7 +13041,7 @@ emit_decl:
             invoke emit_block
 
             addr.near @a0, s_sh_end_op
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
         end
         ret
     end
@@ -13059,35 +13059,35 @@ emit_artifact:
             if t0 ~= 0 then
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 := t0
-                invoke sys.out_bytes
+                invoke hsys.out_bytes
                 a0 = 58 // ':'
-                invoke sys.out_ch
-                invoke sys.out_nl
+                invoke hsys.out_ch
+                invoke hsys.out_nl
                 addr.near @a0, s_emit_ind
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
                 addr.near @a0, s_emit_bare
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             a0:32 = mem32[s_np + defs.AstNode.a]
             invoke parser.node_ptr
             a1 = mem64[r0 + defs.AstNode.len]
             a0 = mem64[r0 + defs.AstNode.ptr]
-            invoke sys.out_bytes
+            invoke hsys.out_bytes
             addr.near @a0, s_sp_as_sp
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             t0:32 = mem32[s_np + defs.AstNode.op]
             if t0 ~= 0 then
                 addr.near @a0, s_gpu_target
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke parser.node_ptr
                 a1 = mem64[r0 + defs.AstNode.len]
                 a0 = mem64[r0 + defs.AstNode.ptr]
-                invoke sys.out_bytes
+                invoke hsys.out_bytes
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
         end
         ret
     end

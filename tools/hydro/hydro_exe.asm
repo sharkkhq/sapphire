@@ -52,8 +52,10 @@ _start:
 
 align 4
 include once "os_ruby.asm" as sys
+include once "os_ruby.asm" as hsys
 align 4
 include once "lexer.asm"
+include once "lexer.asm" as hlex
 align 4
 include once "parser.asm"
 align 4
@@ -66,6 +68,8 @@ align 4
 include once "fmt.asm"
 align 4
 include once "emit.asm" as codegen
+align 4
+include once "frontend.asm"
 align 4
 include once "graph_exe.asm" as graph
 include once "main.asm"

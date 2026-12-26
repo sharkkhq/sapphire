@@ -178,11 +178,11 @@ emit_safe_ident:
 			goto .next
 		.escape:
 			addr.near @a0, s_escape
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 		.write:
 			a0 := name
 			a1 := length
-			invoke sys.out_bytes
+			invoke hsys.out_bytes
 		end
 		ret
 	end
@@ -281,22 +281,22 @@ struct_decl:
                 a0 &= defs.NFLG_EXPORT
                 if a0 ~= 0 then
                     addr.near @a0, s_hydro_union_pfx
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke emit_expr.sym_name
-                    invoke sys.out_nl
+                    invoke hsys.out_nl
                     s_cur = mem32[s_np + defs.AstNode.a]
                     while s_cur ~= 0 do
                         a0 := s_cur
                         invoke parser.node_ptr
                         s_fp := r0
                         addr.near @a0, s_hydro_ufld_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_fp + defs.AstNode.ptr]
                         a1 = mem64[s_fp + defs.AstNode.len]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                         addr.near @a0, s_colon_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem32[s_fp + defs.AstNode.type_id]
                         if a0 == 0 then
                             a0 = mem32[s_fp + defs.AstNode.a]
@@ -304,93 +304,93 @@ struct_decl:
                             a0 = mem32[r0 + defs.AstNode.type_id]
                         end
                         invoke emit_slots.hydro_type
-                        invoke sys.out_nl
+                        invoke hsys.out_nl
                         s_cur = mem32[s_fp + defs.AstNode.next]
                     end
                     addr.near @a0, s_hydro_end_nl
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 addr.near @a0, s_struct_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.d]
                 invoke emit_expr.sym_name
                 addr.near @a0, s_layout_c
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 s_cur = mem32[s_td + defs.TypeDesc.size]
                 s_fp = mem32[s_td + defs.TypeDesc.align]
                 if s_fp >=u 8 then
                     addr.near @a0, s_union_a64
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     if s_cur >u 8 then
                         addr.near @a0, s_union_r_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_cur
                         a0 -= 8
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, s_rbrack_nl0
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                 elseif s_fp >=u 4 then
                     addr.near @a0, s_union_a32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     if s_cur >u 4 then
                         addr.near @a0, s_union_r_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_cur
                         a0 -= 4
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, s_rbrack_nl0
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                 elseif s_fp >=u 2 then
                     addr.near @a0, s_union_a16
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     if s_cur >u 2 then
                         addr.near @a0, s_union_r_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_cur
                         a0 -= 2
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, s_rbrack_nl0
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                 else
                     if s_cur ~= 0 then
                         addr.near @a0, s_union_r_pfx
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_cur
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, s_rbrack_nl0
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                 end
                 addr.near @a0, s_end_top
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 addr.near @a0, s_assert_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.d]
                 invoke emit_expr.sym_name
                 addr.near @a0, s_dot_size_eq
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_td + defs.TypeDesc.size]
-                invoke sys.out_u64
-                invoke sys.out_nl
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
+                invoke hsys.out_nl
                 goto .struct_done
             end
 
             // struct <Name>[, layout=c]
             addr.near @a0, s_struct_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
             invoke emit_expr.sym_name
             a0 = mem32[s_np + defs.AstNode.flags]
             a0 &= defs.NFLG_PACKED
             if a0 ~= 0 then
-                invoke sys.out_nl
+                invoke hsys.out_nl
             else
                 addr.near @a0, s_layout_c
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
 
             // Fields (with lossless trailing `// hydro: <HydroType>` whenever Hydro type differs from Sapphire storage primitive)
@@ -400,18 +400,18 @@ struct_decl:
                 invoke parser.node_ptr
                 s_fp := r0
                 addr.near @a0, s_c_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_fp + defs.AstNode.ptr]
                 a1 = mem64[s_fp + defs.AstNode.len]
 				s_cur = mem32[s_np + defs.AstNode.flags]
 				s_cur &= defs.NFLG_EXPORT
 				if s_cur ~= 0 then
-					invoke sys.out_bytes
+					invoke hsys.out_bytes
 				else
 					invoke emit_safe_ident
 				end
                 addr.near @a0, s_colon_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_fp + defs.AstNode.type_id]
                 if a0 == 0 then
                     a0 = mem32[s_fp + defs.AstNode.a]
@@ -427,33 +427,33 @@ struct_decl:
                 if a1 == defs.TY_UINT then
                     if a0 == defs.TY_ID_USIZE then
                         addr.near @a0, s_hydro_cmt
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[stack + frame.ftid]
                         invoke emit_slots.hydro_type
                     end
                 elseif a1 ~= defs.TY_STRUCT then
                     addr.near @a0, s_hydro_cmt
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem64[stack + frame.ftid]
                     invoke emit_slots.hydro_type
                 end
-                invoke sys.out_nl
+                invoke hsys.out_nl
                 s_cur = mem32[s_fp + defs.AstNode.next]
             end
 
             addr.near @a0, s_end_top
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
 
             // assert <Name>.SIZE == <size>
             addr.near @a0, s_assert_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
             invoke emit_expr.sym_name
             addr.near @a0, s_dot_size_eq
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem32[s_td + defs.TypeDesc.size]
-            invoke sys.out_u64
-            invoke sys.out_nl
+            invoke hsys.out_u64
+            invoke hsys.out_nl
 
             // assert <Name>.<field> == <offset>
             s_cur = mem32[s_np + defs.AstNode.a]
@@ -462,28 +462,28 @@ struct_decl:
                 invoke parser.node_ptr
                 s_fp := r0
                 addr.near @a0, s_assert_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.d]
                 invoke emit_expr.sym_name
                 a0 = 46 // '.'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem64[s_fp + defs.AstNode.ptr]
                 a1 = mem64[s_fp + defs.AstNode.len]
 				s_cur = mem32[s_np + defs.AstNode.flags]
 				s_cur &= defs.NFLG_EXPORT
 				if s_cur ~= 0 then
-					invoke sys.out_bytes
+					invoke hsys.out_bytes
 				else
 					invoke emit_safe_ident
 				end
                 addr.near @a0, s_sp_eqeq_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_fp + defs.AstNode.val]
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 s_cur = mem32[s_fp + defs.AstNode.next]
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
         .struct_done:
         end
         ret
@@ -571,25 +571,25 @@ func_contract:
             a0 &= defs.NFLG_EXPORT
             if a0 ~= 0 then
                 addr.near @a0, s_hydro_fn_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_sym + defs.Sym.kind]
                 if a0 == defs.SYMK_METHOD then
                     a0 = mem32[s_sym + defs.Sym.slot]
                     invoke sema.sym_ptr
                     a1 = mem64[r0 + defs.Sym.name_len]
                     a0 = mem64[r0 + defs.Sym.name_ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     a0 = 46 // '.'
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a1 = mem64[s_sym + defs.Sym.name_len]
                     a0 = mem64[s_sym + defs.Sym.name_ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                 else
                     a0 := s_i
                     invoke emit_expr.sym_name
                 end
                 a0 = 40 // '('
-                invoke sys.out_ch
+                invoke hsys.out_ch
 
                 // Params
                 s_n = mem32[s_np + defs.AstNode.a]
@@ -597,47 +597,47 @@ func_contract:
                 while s_n ~= 0 do
                     if s_i ~= 0 then
                         addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                     a0 := s_n
                     invoke parser.node_ptr
                     s_n := r0
                     a1 = mem64[s_n + defs.AstNode.len]
                     a0 = mem64[s_n + defs.AstNode.ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     addr.near @a0, s_colon_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem32[s_n + defs.AstNode.type_id]
                     invoke emit_slots.hydro_type
                     s_n = mem32[s_n + defs.AstNode.next]
                     s_i = 1
                 end
                 a0 = 41 // ')'
-                invoke sys.out_ch
+                invoke hsys.out_ch
 
                 // Return type(s)
                 a0 = mem32[s_sym + defs.Sym.type_id]
                 s_n = mem32[s_sym + defs.Sym.ret2_type_id]
                 if a0 ~= defs.TY_ID_VOID then
                     addr.near @a0, s_colon_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     if s_n ~= 0 then
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 = mem32[s_sym + defs.Sym.type_id]
                         invoke emit_slots.hydro_type
                         addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_n
                         invoke emit_slots.hydro_type
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                     else
                         a0 = mem32[s_sym + defs.Sym.type_id]
                         invoke emit_slots.hydro_type
                     end
                 end
-                invoke sys.out_nl
+                invoke hsys.out_nl
                 s_i = mem32[s_np + defs.AstNode.d]
             end
 
@@ -677,25 +677,25 @@ func_contract:
                     // Portable tight GP: abi.volatile_gp on x86-64 (identical set),
                     // explicit physical x0..x5,x9,x10 on AArch64 (keeps tightness while lint-clean).
                     addr.near @a0, s_if_arch_x86
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     tmp = mem64[stack + frame.words]
                     if tmp >=u 5 then
                         addr.near @a0, s_if_abi_win64
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_i
                         a1 = 3
                         a2 = 3
 						a3 = mem64[stack + frame.words]
 						invoke emit_contract_blk
                         addr.near @a0, s_else_nl_col0
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_i
                         a1 = 3
                         a2 = 0
 						a3 = mem64[stack + frame.words]
 						invoke emit_contract_blk
                         addr.near @a0, s_end_nl_col0
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     else
                         a0 := s_i
                         a1 = 3
@@ -704,35 +704,35 @@ func_contract:
 						invoke emit_contract_blk
                     end
                     addr.near @a0, s_else_nl_col0
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
                     a1 = 4
                     a2 = 0
 					a3 = mem64[stack + frame.words]
 					invoke emit_contract_blk
                     addr.near @a0, s_end_nl_col0
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     goto .fc_done
                 end
                 tmp = mem64[stack + frame.words]
                 if tmp >=u 5 then
                     // Portable wide/FP with >=5 args: win64_x64 has only 4 GP arg regs
                     addr.near @a0, s_if_abi_win64
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
                     a1 := s_n
                     a2 = 3
 					a3 = mem64[stack + frame.words]
 					invoke emit_contract_blk
                     addr.near @a0, s_else_nl_col0
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
                     a1 := s_n
                     a2 = 0
 					a3 = mem64[stack + frame.words]
 					invoke emit_contract_blk
                     addr.near @a0, s_end_nl_col0
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     goto .fc_done
                 end
             else
@@ -783,23 +783,23 @@ emit_contract_blk:
             tmp &= 2
             if tmp ~= 0 then
                 addr.near @a0, s_c_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_contract_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_sid
             invoke emit_expr.sym_name
-            invoke sys.out_nl
+            invoke hsys.out_nl
 
             // inputs
             tmp := s_mode
             tmp &= 2
             if tmp ~= 0 then
                 addr.near @a0, s_c_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_inputs_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             tmp = mem64[stack + frame.words]
             tmp2 := s_mode
             tmp2 &= 1
@@ -817,30 +817,30 @@ emit_contract_blk:
                 tmp2 &= defs.SFLG_PIN_READ
                 if tmp2 == 0 then
                     addr.near @a0, s_none_nl
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     s_i = mem64[state + defs.State.pin_head]
                     if s_i == 0 then
                         addr.near @a0, s_none_nl
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     else
                         tmp = 0
                         while s_i ~= 0 do
                             if tmp ~= 0 then
                                 addr.near @a0, s_comma_sp
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             end
                             a0 := s_i
                             invoke sema.sym_ptr
                             a1 = mem64[r0 + defs.Sym.name_len]
                             a0 = mem64[r0 + defs.Sym.name_ptr]
-                            invoke sys.out_bytes
+                            invoke hsys.out_bytes
                             a0 := s_i
                             invoke sema.sym_ptr
                             s_i = mem64[r0 + defs.Sym.aux]
                             tmp = 1
                         end
-                        invoke sys.out_nl
+                        invoke hsys.out_nl
                     end
                 end
             else
@@ -848,12 +848,12 @@ emit_contract_blk:
                 while s_i <u tmp do
                     if s_i ~= 0 then
                         addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                     addr.near @a0, s_abi_arg
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     s_i += 1
                     tmp = mem64[stack + frame.words]
                     tmp2 := s_mode
@@ -873,18 +873,18 @@ emit_contract_blk:
                     s_i = mem64[state + defs.State.pin_head]
                     while s_i ~= 0 do
                         addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_i
                         invoke sema.sym_ptr
                         a1 = mem64[r0 + defs.Sym.name_len]
                         a0 = mem64[r0 + defs.Sym.name_ptr]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                         a0 := s_i
                         invoke sema.sym_ptr
                         s_i = mem64[r0 + defs.Sym.aux]
                     end
                 end
-                invoke sys.out_nl
+                invoke hsys.out_nl
             end
 
             // outputs
@@ -892,10 +892,10 @@ emit_contract_blk:
             tmp &= 2
             if tmp ~= 0 then
                 addr.near @a0, s_c_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_outputs_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             tmp = mem32[s_sym + defs.Sym.type_id]
             tmp2 = mem32[s_sym + defs.Sym.ret2_type_id]
             s_i = 0 // 1 if we emitted a return reg
@@ -903,7 +903,7 @@ emit_contract_blk:
                 s_i = 0
             elseif tmp2 ~= 0 then
                 addr.near @a0, s_ret01_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 s_i = 1
             else
                 a0 := tmp
@@ -923,7 +923,7 @@ emit_contract_blk:
                 else
                     addr.near @a0, s_ret0_pfx
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 s_i = 1
             end
             tmp2 = mem32[s_sym + defs.Sym.flags]
@@ -933,20 +933,20 @@ emit_contract_blk:
                 if tmp ~= 0 then
                     if s_i ~= 0 then
                         addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                     s_i = mem64[state + defs.State.pin_head]
                     tmp = 0
                     while s_i ~= 0 do
                         if tmp ~= 0 then
                             addr.near @a0, s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                         a0 := s_i
                         invoke sema.sym_ptr
                         a1 = mem64[r0 + defs.Sym.name_len]
                         a0 = mem64[r0 + defs.Sym.name_ptr]
-                        invoke sys.out_bytes
+                        invoke hsys.out_bytes
                         a0 := s_i
                         invoke sema.sym_ptr
                         s_i = mem64[r0 + defs.Sym.aux]
@@ -957,9 +957,9 @@ emit_contract_blk:
             end
             if s_i == 0 then
                 addr.near @a0, s_none_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
-                invoke sys.out_nl
+                invoke hsys.out_nl
             end
 
             // clobbers + stack_net 0 + end
@@ -967,7 +967,7 @@ emit_contract_blk:
             tmp &= 2
             if tmp ~= 0 then
                 addr.near @a0, s_c_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             if s_clob == 2 then
                 addr.near @a0, s_clobbers_fp_pfx
@@ -976,48 +976,48 @@ emit_contract_blk:
             else
                 addr.near @a0, s_clobbers_wide_pfx
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             tmp2 = mem32[s_sym + defs.Sym.flags]
             tmp2 &= defs.SFLG_PIN_WRITE
             if tmp2 ~= 0 then
                 s_i = mem64[state + defs.State.pin_head]
                 while s_i ~= 0 do
                     addr.near @a0, s_comma_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
                     invoke sema.sym_ptr
                     a1 = mem64[r0 + defs.Sym.name_len]
                     a0 = mem64[r0 + defs.Sym.name_ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     a0 := s_i
                     invoke sema.sym_ptr
                     s_i = mem64[r0 + defs.Sym.aux]
                 end
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
 
             tmp := s_mode
             tmp &= 2
             if tmp ~= 0 then
                 addr.near @a0, s_c_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
 			tmp = mem64[state + defs.State.cur_fn_has_stack_max]
 			if tmp ~= 0 then
 				addr.near @a0, s_stack_max
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				a0 = mem64[state + defs.State.cur_fn_stack_max]
-				invoke sys.out_u64
-				invoke sys.out_nl
+				invoke hsys.out_u64
+				invoke hsys.out_nl
 				tmp := s_mode
 				tmp &= 2
 				if tmp ~= 0 then
 					addr.near @a0, s_c_ind4
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 				end
 			end
             addr.near @a0, s_stack_net_0
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
 
             // Emit machine & effect contract clauses when declared
             tmp = mem64[state + defs.State.cur_fn_calls_none]
@@ -1026,10 +1026,10 @@ emit_contract_blk:
                 tmp &= 2
                 if tmp ~= 0 then
                     addr.near @a0, s_c_ind4
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 addr.near @a0, s_ct_calls_none
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             tmp = mem64[state + defs.State.cur_fn_allocs_none]
             if tmp ~= 0 then
@@ -1037,10 +1037,10 @@ emit_contract_blk:
                 tmp &= 2
                 if tmp ~= 0 then
                     addr.near @a0, s_c_ind4
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 addr.near @a0, s_ct_allocs_none
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             tmp = mem64[state + defs.State.cur_fn_syscalls_none]
             if tmp ~= 0 then
@@ -1048,10 +1048,10 @@ emit_contract_blk:
                 tmp &= 2
                 if tmp ~= 0 then
                     addr.near @a0, s_c_ind4
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 addr.near @a0, s_ct_syscalls_none
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             tmp = mem64[state + defs.State.cur_fn_has_spills_max]
             if tmp ~= 0 then
@@ -1059,13 +1059,13 @@ emit_contract_blk:
                 tmp &= 2
                 if tmp ~= 0 then
                     addr.near @a0, s_c_ind4
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 addr.near @a0, s_ct_spills
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[state + defs.State.cur_fn_spills_max]
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
             end
             tmp = mem64[state + defs.State.cur_fn_trusted]
             if tmp ~= 0 then
@@ -1073,10 +1073,10 @@ emit_contract_blk:
                 tmp &= 2
                 if tmp ~= 0 then
                     addr.near @a0, s_c_ind4
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 addr.near @a0, s_ct_trusted
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
 
             // Emit formal verification clauses (requires / ensures / reads / writes / disjoint)
@@ -1101,42 +1101,42 @@ emit_contract_blk:
                             tmp &= 2
                             if tmp ~= 0 then
                                 addr.near @a0, s_c_ind4
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             end
                             addr.near @a0, s_ct_requires
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             invoke parser.node_ptr
                             a0 = mem32[r0 + defs.AstNode.a]
                             a1 := s_clob
                             a2 = 0
                             invoke emit_spec_expr
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         elseif tmp2 == defs.FNC_ENSURES then
                             tmp := s_mode
                             tmp &= 2
                             if tmp ~= 0 then
                                 addr.near @a0, s_c_ind4
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             end
                             addr.near @a0, s_ct_ensures
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             invoke parser.node_ptr
                             a0 = mem32[r0 + defs.AstNode.a]
                             a1 := s_clob
                             a2 = 2
                             invoke emit_spec_expr
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         elseif tmp2 == defs.FNC_READS then
                             tmp := s_mode
                             tmp &= 2
                             if tmp ~= 0 then
                                 addr.near @a0, s_c_ind4
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             end
                             addr.near @a0, s_ct_reads
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             invoke parser.node_ptr
                             tmp = mem32[r0 + defs.AstNode.b]
@@ -1146,7 +1146,7 @@ emit_contract_blk:
                                 a2 = 0
                                 invoke emit_spec_expr
                                 addr.near @a0, s_comma_sp
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 a0 := s_i
                                 invoke parser.node_ptr
                                 a0 = mem32[r0 + defs.AstNode.b]
@@ -1157,16 +1157,16 @@ emit_contract_blk:
                                 a1 := s_clob
                                 invoke emit_spec_range
                             end
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         elseif tmp2 == defs.FNC_WRITES then
                             tmp := s_mode
                             tmp &= 2
                             if tmp ~= 0 then
                                 addr.near @a0, s_c_ind4
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             end
                             addr.near @a0, s_ct_writes
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             invoke parser.node_ptr
                             tmp = mem32[r0 + defs.AstNode.b]
@@ -1176,7 +1176,7 @@ emit_contract_blk:
                                 a2 = 0
                                 invoke emit_spec_expr
                                 addr.near @a0, s_comma_sp
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 a0 := s_i
                                 invoke parser.node_ptr
                                 a0 = mem32[r0 + defs.AstNode.b]
@@ -1187,16 +1187,16 @@ emit_contract_blk:
                                 a1 := s_clob
                                 invoke emit_spec_range
                             end
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         elseif tmp2 == defs.FNC_DISJOINT then
                             tmp := s_mode
                             tmp &= 2
                             if tmp ~= 0 then
                                 addr.near @a0, s_c_ind4
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             end
                             addr.near @a0, s_ct_disjoint
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             invoke parser.node_ptr
                             a0 = mem32[r0 + defs.AstNode.a]
@@ -1204,7 +1204,7 @@ emit_contract_blk:
                             a2 = 0
                             invoke emit_spec_expr
                             addr.near @a0, s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             invoke parser.node_ptr
                             a0 = mem32[r0 + defs.AstNode.b]
@@ -1212,7 +1212,7 @@ emit_contract_blk:
                             a2 = 0
                             invoke emit_spec_expr
                             addr.near @a0, s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             invoke parser.node_ptr
                             a0 = mem32[r0 + defs.AstNode.c]
@@ -1220,14 +1220,14 @@ emit_contract_blk:
                             a2 = 0
                             invoke emit_spec_expr
                             addr.near @a0, s_comma_sp
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             invoke parser.node_ptr
                             a0 = mem32[r0 + defs.AstNode.d]
                             a1 := s_clob
                             a2 = 0
                             invoke emit_spec_expr
-                            invoke sys.out_nl
+                            invoke hsys.out_nl
                         end
                         a0 := s_i
                         invoke parser.node_ptr
@@ -1240,10 +1240,10 @@ emit_contract_blk:
             tmp &= 2
             if tmp ~= 0 then
                 addr.near @a0, s_c_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_end_nl_col0
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
         end
         ret
     end
@@ -1328,7 +1328,7 @@ emit_spec_mem_pfx:
             else
                 addr.near @a0, s_spec_mem64
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
         end
         ret
     end
@@ -1352,34 +1352,34 @@ emit_spec_ext_pfx:
 			if t0 == defs.TY_INT then
 				if t1 == 1 then
 					addr.near @a0, s_spec_sext8
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					r0 = 1
 					goto .ret
 				elseif t1 == 2 then
 					addr.near @a0, s_spec_sext16
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					r0 = 1
 					goto .ret
 				elseif t1 == 4 then
 					addr.near @a0, s_spec_sext32
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					r0 = 1
 					goto .ret
 				end
 			elseif t0 == defs.TY_UINT then
 				if t1 == 1 then
 					addr.near @a0, s_spec_zext8
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					r0 = 1
 					goto .ret
 				elseif t1 == 2 then
 					addr.near @a0, s_spec_zext16
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					r0 = 1
 					goto .ret
 				elseif t1 == 4 then
 					addr.near @a0, s_spec_zext32
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					r0 = 1
 					goto .ret
 				end
@@ -1411,27 +1411,27 @@ emit_spec_arg_reg:
 				if s_w >=u 4 then
 					a0 := a1
 					addr.near @a1, m_spec_win64_arg
-					invoke sys.diag_err
+					invoke hsys.diag_err
 					goto .ret
 				end
 			end
 			if s_w >=u 6 then
 				a0 := a1
 				addr.near @a1, m_spec_unlowerable
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				goto .ret
 			end
 			if s_wrap ~= 0 then
 				addr.near @a0, s_spec_old_lp
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 			end
 			addr.near @a0, s_abi_arg
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 			a0 := s_w
-			invoke sys.out_u64
+			invoke hsys.out_u64
 			if s_wrap ~= 0 then
 				a0 = 41 // ')'
-				invoke sys.out_ch
+				invoke hsys.out_ch
 			end
 		.ret:
 		end
@@ -1466,7 +1466,7 @@ emit_spec_expr:
 
             if t0 == defs.NK_INT_LIT then
                 a0 = mem64[s_np + defs.AstNode.val]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 goto .ret
             end
             if t0 == defs.NK_BOOL_LIT then
@@ -1476,12 +1476,12 @@ emit_spec_expr:
                 else
                     addr.near @a0, s_spec_false
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 goto .ret
             end
             if t0 == defs.NK_NIL_LIT then
                 a0 = 0
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 goto .ret
             end
             if t0 == defs.NK_CAST then
@@ -1495,7 +1495,7 @@ emit_spec_expr:
                 t0 = mem64[stack + frame.wrap]
                 if t0 ~= 0 then
                     a0 = 41 // ')'
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                 end
                 goto .ret
             end
@@ -1504,7 +1504,7 @@ emit_spec_expr:
                 if s_aux == 0 then
                     a0 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_spec_unlowerable
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .ret
                 end
                 a0 := s_aux
@@ -1512,13 +1512,13 @@ emit_spec_expr:
                 t0 = mem32[r0 + defs.Sym.kind]
                 if t0 == defs.SYMK_CONST then
                     a0 = mem64[r0 + defs.Sym.val]
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     goto .ret
                 end
                 if t0 == defs.SYMK_PIN then
                     a1 = mem64[r0 + defs.Sym.name_len]
                     a0 = mem64[r0 + defs.Sym.name_ptr]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                     goto .ret
                 end
                 t1 = mem32[r0 + defs.Sym.slot]
@@ -1529,11 +1529,11 @@ emit_spec_expr:
                     invoke emit_spec_ext_pfx
                     mem64[stack + frame.wrap] = r0
                     addr.near @a0, s_ret0_pfx
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     t0 = mem64[stack + frame.wrap]
                     if t0 ~= 0 then
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                     end
                     goto .ret
                 end
@@ -1560,12 +1560,12 @@ emit_spec_expr:
                         t0 = mem64[stack + frame.wrap]
                         if t0 ~= 0 then
                             a0 = 41 // ')'
-                            invoke sys.out_ch
+                            invoke hsys.out_ch
                         end
                     else
                         a0 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_spec_unlowerable
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     goto .ret
                 end
@@ -1579,13 +1579,13 @@ emit_spec_expr:
                     invoke emit_spec_ext_pfx
                     mem64[stack + frame.wrap] = r0
                     addr.near @a0, s_abi_s
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_aux
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     t0 = mem64[stack + frame.wrap]
                     if t0 ~= 0 then
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                     end
                 elseif r0 <u GP_SLOT_LIMIT then
                     s_aux := r0
@@ -1600,7 +1600,7 @@ emit_spec_expr:
                     t0 = mem64[stack + frame.wrap]
                     if t0 ~= 0 then
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                     end
                 else
                     // Not in a GP register: allow param if slot table inactive or immutable span param
@@ -1621,7 +1621,7 @@ emit_spec_expr:
                             t0 = mem64[stack + frame.wrap]
                             if t0 ~= 0 then
                                 a0 = 41 // ')'
-                                invoke sys.out_ch
+                                invoke hsys.out_ch
                             end
                             goto .ret
                         end
@@ -1641,7 +1641,7 @@ emit_spec_expr:
                     end
                     a0 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_spec_unlowerable
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 goto .ret
             end
@@ -1652,7 +1652,7 @@ emit_spec_expr:
                 invoke emit_expr.try_eval_int_const
                 if r0 ~= 0 then
                     a0 := r1
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     goto .ret
                 end
                 a0 = mem32[s_np + defs.AstNode.a]
@@ -1685,7 +1685,7 @@ emit_spec_expr:
                     else
                         a0 = mem32[s_np + defs.AstNode.line]
                         addr.near @a1, m_spec_unlowerable
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     goto .ret
                 end
@@ -1705,16 +1705,16 @@ emit_spec_expr:
                     t1 = mem64[s_np + defs.AstNode.val]
                     if t1 ~= 0 then
                         addr.near @a0, s_spec_add
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem64[s_np + defs.AstNode.val]
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                     end
                     a0 = 93 // ']'
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     t0 = mem64[stack + frame.wrap]
                     if t0 ~= 0 then
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                     end
                     goto .ret
                 end
@@ -1732,7 +1732,7 @@ emit_spec_expr:
                 a2 := s_body
                 invoke emit_spec_expr
                 addr.near @a0, s_spec_add
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_fn
                 a2 := s_body
@@ -1743,16 +1743,16 @@ emit_spec_expr:
                 if t0 >u 1 then
                     s_aux := t0
                     addr.near @a0, s_spec_mul
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_aux
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                 end
                 a0 = 93 // ']'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 t0 = mem64[stack + frame.wrap]
                 if t0 ~= 0 then
                     a0 = 41 // ')'
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                 end
                 goto .ret
             end
@@ -1770,16 +1770,16 @@ emit_spec_expr:
                     a2 := s_body
                     invoke emit_spec_expr
                     a0 = 93 // ']'
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     t0 = mem64[stack + frame.wrap]
                     if t0 ~= 0 then
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                     end
                     goto .ret
                 end
                 a0 = 40 // '('
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 t1 = mem32[s_np + defs.AstNode.op]
                 if t1 == defs.OP_NOT then
                     a0 = 33 // '!'
@@ -1788,13 +1788,13 @@ emit_spec_expr:
                 else
                     a0 = 126 // '~'
                 end
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_fn
                 a2 := s_body
                 invoke emit_spec_expr
                 a0 = 41 // ')'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 goto .ret
             end
 
@@ -1830,24 +1830,24 @@ emit_spec_expr:
                     if s_aux ~= 0 then
                         addr.near @a0, s_spec_asr
                     .bin_fn:
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.a]
                         a1 := s_fn
                         a2 := s_body
                         invoke emit_spec_expr
                         addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 = mem32[s_np + defs.AstNode.b]
                         a1 := s_fn
                         a2 := s_body
                         invoke emit_spec_expr
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         goto .ret
                     end
                 end
                 a0 = 40 // '('
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_fn
                 a2 := s_body
@@ -1902,13 +1902,13 @@ emit_spec_expr:
                         addr.near @a0, s_spec_geu
                     end
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_fn
                 a2 := s_body
                 invoke emit_spec_expr
                 a0 = 41 // ')'
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 goto .ret
             end
 
@@ -1919,30 +1919,30 @@ emit_spec_expr:
                 a0 = mem64[s_aux + defs.AstNode.ptr]
                 a1 = mem64[s_aux + defs.AstNode.len]
                 addr.near @a2, s_spec_old
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     addr.near @a0, s_spec_old_lp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 = mem32[s_np + defs.AstNode.b]
                     a1 := s_fn
                     a2 = 0 // inside old(...), evaluate in entry state!
                     invoke emit_spec_expr
                     a0 = 41 // ')'
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     goto .ret
                 end
                 // Other spec builtins: no_uadd_ovf, no_sadd_ovf, no_umul_ovf, no_smul_ovf, in_range
                 a1 = mem64[s_aux + defs.AstNode.len]
                 a0 = mem64[s_aux + defs.AstNode.ptr]
-                invoke sys.out_bytes
+                invoke hsys.out_bytes
                 a0 = 40 // '('
-                invoke sys.out_ch
+                invoke hsys.out_ch
                 s_aux = mem32[s_np + defs.AstNode.b]
                 t1 = 0
                 while s_aux ~= 0 do
                     if t1 ~= 0 then
                         addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                     a0 := s_aux
                     a1 := s_fn
@@ -1954,7 +1954,7 @@ emit_spec_expr:
                     t1 = 1
                 end
                 a0 = 41 // ')'
-                invoke sys.out_ch
+                invoke hsys.out_ch
             end
         .ret:
         end
@@ -1994,21 +1994,21 @@ emit_spec_range:
                 a2 = 0
                 invoke emit_spec_expr
                 addr.near @a0, s_spec_add
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_np + defs.AstNode.b]
                 a1 := s_fn
                 a2 = 0
                 invoke emit_spec_expr
                 if s_sz >u 1 then
                     addr.near @a0, s_spec_mul
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_sz
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                 end
                 addr.near @a0, s_comma_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_sz
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 goto .ret
             end
             a0 = mem32[s_np + defs.AstNode.type_id]
@@ -2034,21 +2034,21 @@ emit_spec_range:
                     a2 = 0
                     invoke emit_spec_arg_reg
                     addr.near @a0, s_comma_sp
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     if s_esz >u 1 then
                         a0 = 40 // '('
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                         a0 := s_sz
                         a0 += 1
                         a1 = mem32[s_np + defs.AstNode.line]
                         a2 = 0
                         invoke emit_spec_arg_reg
                         addr.near @a0, s_spec_mul
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_esz
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         a0 = 41 // ')'
-                        invoke sys.out_ch
+                        invoke hsys.out_ch
                     else
                         a0 := s_sz
                         a0 += 1
@@ -2059,7 +2059,7 @@ emit_spec_range:
                 else
                     a0 = mem32[s_np + defs.AstNode.line]
                     addr.near @a1, m_spec_unlowerable
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 goto .ret
             end
@@ -2078,9 +2078,9 @@ emit_spec_range:
                 a2 = 0
                 invoke emit_spec_expr
                 addr.near @a0, s_comma_sp
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_sz
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 goto .ret
             end
             a0 := s_nid
@@ -2088,9 +2088,9 @@ emit_spec_range:
             a2 = 0
             invoke emit_spec_expr
             addr.near @a0, s_comma_sp
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = 8
-            invoke sys.out_u64
+            invoke hsys.out_u64
         .ret:
         end
         ret
@@ -2377,12 +2377,12 @@ emit_pin_decls:
                 invoke sema.sym_ptr
                 s_sym := r0
                 addr.near @a0, s_pin_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_sym + defs.Sym.name_ptr]
                 a1 = mem64[s_sym + defs.Sym.name_len]
-                invoke sys.out_bytes
+                invoke hsys.out_bytes
                 addr.near @a0, s_pin_at
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem32[s_sym + defs.Sym.node_id]
                 invoke parser.node_ptr
                 s_np := r0
@@ -2391,15 +2391,15 @@ emit_pin_decls:
                     invoke parser.node_ptr
                     a1 = mem64[r0 + defs.AstNode.len]
                     a0 = mem64[r0 + defs.AstNode.ptr]
-                    invoke sys.out_bytes
-                    invoke sys.out_nl
+                    invoke hsys.out_bytes
+                    invoke hsys.out_nl
                 else
                     addr.near @a0, s_pin_def6
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 s_cur = mem64[s_sym + defs.Sym.aux]
             end
-            invoke sys.out_nl
+            invoke hsys.out_nl
         .done:
         end
         ret
@@ -2425,51 +2425,51 @@ emit_cb_one:
             s_td := r0
             if s_mode ~= 0 then
                 addr.near @a0, s_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_contract_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             addr.near @a0, s_cb_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_tid
-            invoke sys.out_u64
-            invoke sys.out_nl
+            invoke hsys.out_u64
+            invoke hsys.out_nl
             if s_mode ~= 0 then
                 addr.near @a0, s_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_cb_kw
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_mode ~= 0 then
                 addr.near @a0, s_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_inputs_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_argc == 0 then
                 addr.near @a0, s_none_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
                 s_i = 0
                 while s_i <u s_argc do
                     if s_i ~= 0 then
                         addr.near @a0, s_comma_sp
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                     addr.near @a0, s_abi_arg
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     s_i += 1
                 end
-                invoke sys.out_nl
+                invoke hsys.out_nl
             end
             if s_mode ~= 0 then
                 addr.near @a0, s_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_outputs_pfx
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 = mem32[s_td + defs.TypeDesc.elem]
             if a0 == defs.TY_ID_VOID then
                 addr.near @a0, s_none_nl
@@ -2487,25 +2487,25 @@ emit_cb_one:
                     addr.near @a0, s_ret0_nl
                 end
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_mode ~= 0 then
                 addr.near @a0, s_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_clobbers_fp_line
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_mode ~= 0 then
                 addr.near @a0, s_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_stack_net_0
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_mode ~= 0 then
                 addr.near @a0, s_ind4
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
             addr.near @a0, s_end_nl_col0
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
         end
         ret
     end
@@ -2544,19 +2544,19 @@ emit_cb_contracts:
                     elseif a0 == defs.ABI_PORTABLE then
                         if s_argc >=u 5 then
                             addr.near @a0, s_if_abi_win64
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             a1 = 4
                             a2 = 1
                             invoke emit_cb_one
                             addr.near @a0, s_else_nl_col0
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_i
                             a1 := s_argc
                             a2 = 1
                             invoke emit_cb_one
                             addr.near @a0, s_end_nl_col0
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         else
                             a0 := s_i
                             a1 := s_argc
@@ -2573,7 +2573,7 @@ emit_cb_contracts:
                 s_i += 1
             end
             if s_any ~= 0 then
-                invoke sys.out_nl
+                invoke hsys.out_nl
             end
         end
         ret
@@ -2604,7 +2604,7 @@ module:
                 a0 += kind
                 kind = mem64[state + defs.State.out_cap]
                 if a0 >u kind then
-                    invoke sys.grow_out
+                    invoke hsys.grow_out
                 end
             end
             a0 := s_root
@@ -2614,7 +2614,7 @@ module:
             invoke emit_post.compute_wide_clobbers
 
             addr.near @a0, s_header
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
 
             invoke emit_pin_decls
             invoke emit_cb_contracts

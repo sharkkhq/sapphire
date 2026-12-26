@@ -23,45 +23,45 @@ emit_vec_load_ptr:
                 else
                     addr.near @a0, codegen.s_vec_ld32_1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             elseif s_n == 16 then
                 addr.near @a0, codegen.s_vec_ld16_a64
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_ld16_x86_t0
                 else
                     addr.near @a0, codegen.s_vec_ld16_x86_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_ld8_x86_t0
                 else
                     addr.near @a0, codegen.s_vec_ld8_x86_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             elseif s_n == 2 then
                 addr.near @a0, codegen.s_vec_ld8_t0
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_ld8_a64_t0
                 else
                     addr.near @a0, codegen.s_vec_ld8_a64_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_ld8_x86_t0
                 else
                     addr.near @a0, codegen.s_vec_ld8_x86_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             elseif s_n == 3 then
                 if s_t1 == 0 then
                     if s_v == 0 then
@@ -76,26 +76,26 @@ emit_vec_load_ptr:
                         addr.near @a0, codegen.s_vec_ld12_t1_1
                     end
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
                 addr.near @a0, codegen.s_vec_ld16_a64
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_ld16_x86_t0
                 else
                     addr.near @a0, codegen.s_vec_ld16_x86_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_ld8_x86_t0
                 else
                     addr.near @a0, codegen.s_vec_ld8_x86_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
         end
         ret
@@ -123,39 +123,39 @@ emit_vec_store_ptr:
                 else
                     addr.near @a0, codegen.s_vec_st32_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             elseif s_n == 16 then
                 addr.near @a0, codegen.s_vec_st16_a64
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_st16_x86_t0
                 else
                     addr.near @a0, codegen.s_vec_st16_x86_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 addr.near @a0, codegen.s_end_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             elseif s_n == 2 then
                 addr.near @a0, codegen.s_vec_st8_a64
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_st8_x86_t0
                 else
                     addr.near @a0, codegen.s_vec_st8_x86_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 addr.near @a0, codegen.s_end_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             elseif s_n == 3 then
                 if s_t1 == 0 then
                     if s_v == 0 then
@@ -170,23 +170,23 @@ emit_vec_store_ptr:
                         addr.near @a0, codegen.s_vec_st12_t1_1
                     end
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
                 addr.near @a0, codegen.s_vec_st16_a64
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 if s_t1 == 0 then
                     addr.near @a0, codegen.s_vec_st16_x86_t0
                 else
                     addr.near @a0, codegen.s_vec_st16_x86_t1
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_v
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 addr.near @a0, codegen.s_end_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
         end
         ret
@@ -209,7 +209,7 @@ emit_vec_splat_t0:
             else
                 addr.near @a0, codegen.s_vec_splat_1
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
         end
         ret
     end
@@ -230,18 +230,18 @@ emit_vec_extract_t0:
             s_ln := a0
             if s_ln == 0 then
                 addr.near @a0, codegen.s_vec_ext0_t0
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
                 addr.near @a0, codegen.s_vec_extk_a64
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_ln
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 addr.near @a0, codegen.s_vec_extk_x86
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_ln
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 addr.near @a0, codegen.s_vec_extk_end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
         end
         ret
@@ -275,39 +275,39 @@ emit_vec_alu:
                 else
                     addr.near @a0, codegen.s_vec_fdiv
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 goto .done
             end
             if s_op == defs.OP_ADD then
                 addr.near @a0, codegen.s_vec_iadd
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 goto .done
             elseif s_op == defs.OP_SUB then
                 addr.near @a0, codegen.s_vec_isub
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 goto .done
             elseif s_op == defs.OP_MUL then
                 addr.near @a0, codegen.s_vec_imul
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 goto .done
             end
             // Integer OP_DIV: non-trapping lane-wise via int_divmod (frame.v<vd> = lhs/out, frame.v<vd+1> = rhs)
             addr.near @a0, codegen.s_addr_t1_v
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_vd
-            invoke sys.out_u64
-            invoke sys.out_nl
+            invoke hsys.out_u64
+            invoke hsys.out_nl
             a0 = 0
             a1 = 1
             a2 := s_n
             invoke emit_vec_store_ptr
 
             addr.near @a0, codegen.s_addr_t1_v
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_vd
             a0 += 1
-            invoke sys.out_u64
-            invoke sys.out_nl
+            invoke hsys.out_u64
+            invoke hsys.out_nl
             a0 = 1
             a1 = 1
             a2 := s_n
@@ -317,21 +317,21 @@ emit_vec_alu:
             while s_i <u s_n do
                 // t0 = lhs[i]
                 addr.near @a0, codegen.s_addr_t1_v
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_vd
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 if s_i == 0 then
                     addr.near @a0, codegen.s_t0_ld32_t1
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     addr.near @a0, codegen.s_t0_ld32_t1_p
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
                     a0 <<= 2
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_rbrack_nl
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 if s_el == defs.TY_ID_I32 then
                     a0 = defs.TY_ID_I32
@@ -339,55 +339,55 @@ emit_vec_alu:
                 end
                 // t1 = rhs[i]
                 addr.near @a0, codegen.s_addr_t1_v
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_vd
                 a0 += 1
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 if s_i == 0 then
                     addr.near @a0, codegen.s_t1_ld32_t1
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     addr.near @a0, codegen.s_t1_ld32_t1_p
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
                     a0 <<= 2
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_rbrack_nl
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 if s_el == defs.TY_ID_I32 then
                     addr.near @a0, codegen.s_t1_sext32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 a0 = defs.OP_DIV
                 a1 := s_el
                 invoke emit_expr.int_divmod
                 // Store lane result t0:32 into frame.v<vd>[i]
                 addr.near @a0, codegen.s_addr_t1_v
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_vd
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 if s_i == 0 then
                     addr.near @a0, codegen.s_st_32
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     addr.near @a0, codegen.s_st32_off
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
                     a0 <<= 2
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_spill_e_end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 s_i += 1
             end
             addr.near @a0, codegen.s_addr_t0_v
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             a0 := s_vd
-            invoke sys.out_u64
-            invoke sys.out_nl
+            invoke hsys.out_u64
+            invoke hsys.out_nl
             a0 = 0
             a1 = 0
             a2 := s_n
@@ -428,7 +428,7 @@ emit_vec_minmax:
                     addr.near @a0, codegen.s_vec_umax
                 end
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
         end
         ret
     end
@@ -458,17 +458,17 @@ emit_vec_swizzle:
             if tmp == 0 then
                 // Pure lane permutation: NEON ins v2.s[i], v0.s[l_i] / SSE2 pshufd xmm0, xmm0, imm8
                 addr.near @a0, codegen.s_vec_swz_a64_p
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 tmp = 0
                 mem64[stack + frame.imm] = tmp
                 s_i = 0
                 while s_i <u s_n do
                     addr.near @a0, codegen.s_vec_swz_ins1
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_i
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_vec_swz_ins2
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     tmp := s_pk
                     if s_i == 0 then
                         tmp >>= 4
@@ -493,25 +493,25 @@ emit_vec_swizzle:
                     a0 |= tmp2
                     mem64[stack + frame.imm] = a0
                     a0 := tmp
-                    invoke sys.out_u64
+                    invoke hsys.out_u64
                     addr.near @a0, codegen.s_vec_swz_ins3
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     s_i += 1
                 end
                 addr.near @a0, codegen.s_vec_swz_x86
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[stack + frame.imm]
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 addr.near @a0, codegen.s_end_nl
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
                 // Contains '0' or '1' constant lanes: portable staging via frame.v<vd> -> frame.v<vd+1>
                 addr.near @a0, codegen.s_addr_t1_v
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_vd
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 a0 = 0
                 a1 = 1
                 a2 = 4
@@ -533,7 +533,7 @@ emit_vec_swizzle:
                     mem64[stack + frame.imm] = tmp
                     if tmp == 4 then
                         addr.near @a0, codegen.s_t0_zero
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     elseif tmp == 5 then
                         if s_el == defs.TY_ID_F32 then
                             a0 = 16256
@@ -545,50 +545,50 @@ emit_vec_swizzle:
                         end
                     else
                         addr.near @a0, codegen.s_addr_t1_v
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_vd
-                        invoke sys.out_u64
-                        invoke sys.out_nl
+                        invoke hsys.out_u64
+                        invoke hsys.out_nl
                         tmp = mem64[stack + frame.imm]
                         if tmp == 0 then
                             addr.near @a0, codegen.s_t0_ld32_t1
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         else
                             addr.near @a0, codegen.s_t0_ld32_t1_p
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 = mem64[stack + frame.imm]
                             a0 <<= 2
-                            invoke sys.out_u64
+                            invoke hsys.out_u64
                             addr.near @a0, codegen.s_rbrack_nl
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                         end
                     end
                     addr.near @a0, codegen.s_addr_t1_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
                     a0 += 1
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     if s_i == 0 then
                         addr.near @a0, codegen.s_st_32
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     else
                         addr.near @a0, codegen.s_st32_off
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                         a0 := s_i
                         a0 <<= 2
-                        invoke sys.out_u64
+                        invoke hsys.out_u64
                         addr.near @a0, codegen.s_spill_e_end
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     end
                     s_i += 1
                 end
                 addr.near @a0, codegen.s_addr_t0_v
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_vd
                 a0 += 1
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 a0 = 0
                 a1 = 0
                 a2 := s_n
@@ -619,7 +619,7 @@ emit_vec_eq:
             else
                 addr.near @a0, codegen.s_vec_ieq_a64
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_n == 2 then
                 addr.near @a0, codegen.s_vec_eq_a64_2
             elseif s_n == 3 then
@@ -627,13 +627,13 @@ emit_vec_eq:
             else
                 addr.near @a0, codegen.s_vec_eq_a64_4
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_el == defs.TY_ID_F32 then
                 addr.near @a0, codegen.s_vec_feq_x86
             else
                 addr.near @a0, codegen.s_vec_ieq_x86
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_n == 2 then
                 addr.near @a0, codegen.s_vec_eq_fin_2
             elseif s_n == 3 then
@@ -641,10 +641,10 @@ emit_vec_eq:
             else
                 addr.near @a0, codegen.s_vec_eq_fin_4
             end
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
             if s_neq ~= 0 then
                 addr.near @a0, codegen.s_bool_not
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             end
         end
         ret
@@ -678,7 +678,7 @@ emit_vec_dot:
                 else
                     addr.near @a0, codegen.s_vec_fdot_4
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
             else
                 if s_n == 2 then
                     addr.near @a0, codegen.s_vec_idot_2
@@ -687,7 +687,7 @@ emit_vec_dot:
                 else
                     addr.near @a0, codegen.s_vec_idot_4
                 end
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 if s_el == defs.TY_ID_I32 then
                     a0 = defs.TY_ID_I32
                     invoke emit_slots.normalize_t0
@@ -793,10 +793,10 @@ emit_simple_vec_rhs_v1:
                     invoke sema.sym_ptr
                     s_id = mem32[r0 + defs.Sym.slot]
                     addr.near @a0, codegen.s_addr_l
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_id
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 1
                     a1 = 0
                     a2 := s_lanes
@@ -857,10 +857,10 @@ vec_expr:
                 invoke sema.sym_ptr
                 s_aux = mem32[r0 + defs.Sym.slot]
                 addr.near @a0, codegen.s_addr_l
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_aux
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 a0 = 0
                 a1 = 0
                 a2 = mem64[stack + frame.lanes]
@@ -893,10 +893,10 @@ vec_expr:
                     else
                         addr.near @a0, codegen.s_vec_ineg
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     addr.near @a0, codegen.s_vec_not
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 end
                 goto .done
             end
@@ -1013,10 +1013,10 @@ vec_expr:
                     invoke emit_vec_splat_t0
                 end
                 addr.near @a0, codegen.s_addr_t1_v
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_vd
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 a0 = 0
                 a1 = 1
                 a2 = mem64[stack + frame.lanes]
@@ -1035,7 +1035,7 @@ vec_expr:
                     a2 += 1
                     invoke vec_expr
                     addr.near @a0, codegen.s_vec_mov_10
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                 else
                     kind := s_vd
                     kind += 1
@@ -1050,10 +1050,10 @@ vec_expr:
 
                 // Reload LHS from frame.v<vd> into v0
                 addr.near @a0, codegen.s_addr_t0_v
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 := s_vd
-                invoke sys.out_u64
-                invoke sys.out_nl
+                invoke hsys.out_u64
+                invoke hsys.out_nl
                 a0 = 0
                 a1 = 0
                 a2 = mem64[stack + frame.lanes]
@@ -1080,10 +1080,10 @@ vec_expr:
                     a2 := s_vd
                     invoke vec_expr
                     addr.near @a0, codegen.s_addr_t1_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 1
                     a2 = mem64[stack + frame.lanes]
@@ -1102,12 +1102,12 @@ vec_expr:
                     else
                         addr.near @a0, codegen.s_vec_shuffle_move16
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     addr.near @a0, codegen.s_addr_t0_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 0
                     a2 = mem64[stack + frame.lanes]
@@ -1118,7 +1118,7 @@ vec_expr:
                     else
                         addr.near @a0, codegen.s_vec_shuffle32
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     goto .done
                 elseif op == defs.INTR_VEC_CTOR then
                     kind = mem32[s_np + defs.AstNode.c]
@@ -1146,7 +1146,7 @@ vec_expr:
                                 else
                                     addr.near @a0, codegen.s_vec_bcast32
                                 end
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                             else
                                 a0 = 0
                                 invoke emit_vec_splat_t0
@@ -1174,17 +1174,17 @@ vec_expr:
                             a2 += 1
                             invoke vec_expr
                             addr.near @a0, codegen.s_addr_t1_v
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_vd
-                            invoke sys.out_u64
-                            invoke sys.out_nl
+                            invoke hsys.out_u64
+                            invoke hsys.out_nl
                             kind = mem64[stack + frame.off]
                             if kind ~= 0 then
                                 addr.near @a0, codegen.s_t1_add_imm
-                                invoke sys.out_cstr
+                                invoke hsys.out_cstr
                                 a0 = mem64[stack + frame.off]
-                                invoke sys.out_u64
-                                invoke sys.out_nl
+                                invoke hsys.out_u64
+                                invoke hsys.out_nl
                             end
                             a0 = 0
                             a1 = 1
@@ -1207,37 +1207,37 @@ vec_expr:
                             invoke emit_expr.expr
                             mem64[state + defs.State.cur_vdepth] = s_vd
                             addr.near @a0, codegen.s_addr_t1_v
-                            invoke sys.out_cstr
+                            invoke hsys.out_cstr
                             a0 := s_vd
-                            invoke sys.out_u64
-                            invoke sys.out_nl
+                            invoke hsys.out_u64
+                            invoke hsys.out_nl
                             kind = mem64[stack + frame.off]
                             op = mem64[stack + frame.el]
                             if op == defs.TY_ID_U8 then
                                 if kind == 0 then
                                     addr.near @a0, codegen.s_st_8
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                 else
                                     addr.near @a0, codegen.s_st8_off
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                     a0 = mem64[stack + frame.off]
-                                    invoke sys.out_u64
+                                    invoke hsys.out_u64
                                     addr.near @a0, codegen.s_spill_e_end
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                 end
                                 kind = mem64[stack + frame.off]
                                 kind += 1
                             else
                                 if kind == 0 then
                                     addr.near @a0, codegen.s_st_32
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                 else
                                     addr.near @a0, codegen.s_st32_off
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                     a0 = mem64[stack + frame.off]
-                                    invoke sys.out_u64
+                                    invoke hsys.out_u64
                                     addr.near @a0, codegen.s_spill_e_end
-                                    invoke sys.out_cstr
+                                    invoke hsys.out_cstr
                                 end
                                 kind = mem64[stack + frame.off]
                                 kind += 4
@@ -1249,10 +1249,10 @@ vec_expr:
                         s_aux = mem32[r0 + defs.AstNode.next]
                     end
                     addr.near @a0, codegen.s_addr_t0_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 0
                     a2 = mem64[stack + frame.lanes]
@@ -1292,10 +1292,10 @@ vec_expr:
                     a2 := s_vd
                     invoke vec_expr
                     addr.near @a0, codegen.s_addr_t1_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 1
                     a2 = mem64[stack + frame.lanes]
@@ -1310,13 +1310,13 @@ vec_expr:
                     a2 += 1
                     invoke vec_expr
                     addr.near @a0, codegen.s_vec_mov_10
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
 
                     addr.near @a0, codegen.s_addr_t0_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 0
                     a2 = mem64[stack + frame.lanes]
@@ -1339,10 +1339,10 @@ vec_expr:
                     a2 := s_vd
                     invoke vec_expr
                     addr.near @a0, codegen.s_addr_t1_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 1
                     a2 = mem64[stack + frame.lanes]
@@ -1363,7 +1363,7 @@ vec_expr:
                         a2 += 1
                         invoke vec_expr
                         addr.near @a0, codegen.s_vec_mov_10
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     else
                         kind := s_vd
                         kind += 1
@@ -1376,10 +1376,10 @@ vec_expr:
                         invoke emit_vec_splat_t0
                     end
                     addr.near @a0, codegen.s_addr_t0_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 0
                     a2 = mem64[stack + frame.lanes]
@@ -1388,10 +1388,10 @@ vec_expr:
                     a1 = mem64[stack + frame.el]
                     invoke emit_vec_minmax
                     addr.near @a0, codegen.s_addr_t1_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 1
                     a2 = mem64[stack + frame.lanes]
@@ -1412,7 +1412,7 @@ vec_expr:
                         a2 += 1
                         invoke vec_expr
                         addr.near @a0, codegen.s_vec_mov_10
-                        invoke sys.out_cstr
+                        invoke hsys.out_cstr
                     else
                         kind := s_vd
                         kind += 1
@@ -1425,10 +1425,10 @@ vec_expr:
                         invoke emit_vec_splat_t0
                     end
                     addr.near @a0, codegen.s_addr_t0_v
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     a0 := s_vd
-                    invoke sys.out_u64
-                    invoke sys.out_nl
+                    invoke hsys.out_u64
+                    invoke hsys.out_nl
                     a0 = 0
                     a1 = 0
                     a2 = mem64[stack + frame.lanes]
@@ -1449,7 +1449,7 @@ vec_expr:
                     else
                         addr.near @a0, codegen.s_vec_from_r01
                     end
-                    invoke sys.out_cstr
+                    invoke hsys.out_cstr
                     goto .done
                 end
             end

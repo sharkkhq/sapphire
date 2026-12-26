@@ -107,7 +107,7 @@ record_priv_sym:
 			s_line := a3
 			s_src := a4
 			a0 = PrivSym.SIZE
-			invoke sys.alloc
+			invoke hsys.alloc
 			if r0 ~= 0 then
 				mem64[r0 + PrivSym.mod_sym] = s_mod
 				mem64[r0 + PrivSym.name_ptr] = s_ptr
@@ -141,7 +141,7 @@ lookup_priv_sym:
 					a1 := s_len
 					a2 = mem64[s_cur + PrivSym.name_ptr]
 					a3 = mem64[s_cur + PrivSym.name_len]
-					invoke sys.streq_slice
+					invoke hsys.streq_slice
 					if r0 ~= 0 then
 						r0 = mem64[s_cur + PrivSym.line]
 						if r0 == 0 then
@@ -240,7 +240,7 @@ diag_reexp_missing:
 			invoke interop_pkg.format_imp_chain
 			a0 := s_line
 			addr_stack @a1, frame.ebuf
-			invoke sys.diag_err
+			invoke hsys.diag_err
 		end
 		ret
 	end
@@ -309,7 +309,7 @@ diag_reexp_private:
 			invoke interop_pkg.format_imp_chain
 			a0 := s_line
 			addr_stack @a1, frame.ebuf
-			invoke sys.diag_err
+			invoke hsys.diag_err
 		end
 		ret
 	end
@@ -372,7 +372,7 @@ diag_reexp_collision:
 			invoke interop_pkg.format_imp_chain
 			a0 := s_line
 			addr_stack @a1, frame.ebuf
-			invoke sys.diag_err
+			invoke hsys.diag_err
 		end
 		ret
 	end
@@ -424,7 +424,7 @@ lookup_mod_member_nested:
 				end
 				a0 := name
 				a1 := length
-				invoke sys.streq_slice
+				invoke hsys.streq_slice
 				if result ~= 0 then
 					break
 				end
@@ -517,7 +517,7 @@ clone_one_sym:
 				a0 += t1
 				mem64[stack + frame.nlen] = a0
 				a0 += 1
-				invoke sys.alloc
+				invoke hsys.alloc
 				if r0 == 0 then
 					r0 = 0
 					goto .ret
@@ -812,7 +812,7 @@ attach_asm_export_modules:
 			a1 := s_plen
 			a2 := s_pptr
 			a3 := s_plen
-			invoke sys.streq_slice
+			invoke hsys.streq_slice
 			if r0 == 0 then
 				goto .pop_loop
 			end
@@ -872,7 +872,7 @@ scan_asm_export_modules:
 				a0 := s_p
 				a1 = 24
 				addr.near @a2, s_reexp_exp_mod
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					a0 := s_p
 					a0 += 24
@@ -895,7 +895,7 @@ scan_asm_export_modules:
 						mem64[stack + frame.nptr] = a0
 						mem64[stack + frame.nlen] = t1
 						a0 = AsmExpMod.SIZE
-						invoke sys.alloc
+						invoke hsys.alloc
 						if r0 ~= 0 then
 							t0 = mem64[stack + frame.nptr]
 							mem64[r0 + AsmExpMod.name_ptr] = t0

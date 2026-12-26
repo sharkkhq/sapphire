@@ -255,7 +255,47 @@ struct State, layout=c
     bounds_env_ptr:       u64   // dynamic array of proven span bounds facts in sema
     bounds_env_len:       u64   // active count of proven span bounds facts
     bounds_env_cap:       u64   // allocated capacity of bounds_env_ptr
+    // ---- Milestone 1 (2.0 completion): In-process frontend & workspace ownership ----
+    host_state:           u64   // saved Sapphire State* when embedded (0 = standalone CLI)
+    embedded_mode:        u64   // 1 when invoked in-process (never call sys.exit)
+    slab_head:            u64   // tracked mmap_anon slab list head for clean teardown
+    last_err_file:        u64   // exact source file of first diagnostic (including imports)
+    fatal_err:            u64   // 1 on non-exiting OOM / overflow in embedded mode
+    diag_suppressed:      u64   // 1 to suppress raw stderr writes (host captures last_err_*)
 end
+
+// ---- In-Process Frontend Request / Result (caller-owned) ----
+struct HydroCompileReq, layout=c
+    src_path:       u64     // +0  source file path cstr
+    src_ptr:        u64     // +8  immutable source snapshot bytes
+    src_len:        u64     // +16 immutable source snapshot length
+    target_abi:     u64     // +24 defs.ABI_*
+    cmd_mode:       u64     // +32 defs.CMD_*
+    reproducible:   u64     // +40 1 = reproducible output
+    std_dir:        u64     // +48 stdlib dir cstr or 0
+    inc_dirs:       u64     // +56 pointer to array of include dir cstrs or 0
+    inc_len:        u64     // +64 number of include dirs
+    parent_depth:   u64     // +72 accessible parent directory depth
+    embedded_mode:  u64     // +80 1 = in-process embedded mode
+    diag_suppressed: u64    // +88 1 = capture diagnostics in result instead of fd 2
+    stop_after_sema: u64    // +96 1 = stop after sema (for graph/check/api callers)
+end
+assert HydroCompileReq.SIZE == 104
+
+struct HydroCompileRes, layout=c
+    ok:             u64     // +0  1 = success, 0 = error
+    root_node:      u64     // +8  parsed module root AstNode id
+    out_ptr:        u64     // +16 emitted output buffer pointer (or 0)
+    out_len:        u64     // +24 emitted output byte length
+    err_cnt:        u64     // +32 diagnostic error count
+    err_file:       u64     // +40 first error file cstr (or 0)
+    err_line:       u64     // +48 first error 1-based line
+    err_msg:        u64     // +56 first error message cstr (or 0)
+    mod_cache:      u64     // +64 ModCacheEntry* array for transitive dep extraction
+    mod_cache_cnt:  u64     // +72 number of ModCacheEntry items
+    fatal_err:      u64     // +80 1 if OOM/overflow occurred
+end
+assert HydroCompileRes.SIZE == 88
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
 struct Token, layout=c

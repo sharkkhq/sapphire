@@ -630,7 +630,7 @@ enter_depth:
             t0 = mem64[state + defs.State.parse_depth]
             if t0 >=u defs.MAX_PARSE_DEPTH then
                 addr.near @a1, m_depth
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 goto .ret
             end
@@ -668,7 +668,7 @@ alloc_node:
             if s_id >=u t1 then
                 a0 := s_line
                 addr.near @a1, m_node_oom
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 goto .ret
             end
@@ -683,7 +683,7 @@ alloc_node:
                     a0 <<= 1
                     mem64[state + defs.State.node_page_cap] = a0
                     a0 <<= 3
-                    invoke sys.alloc
+                    invoke hsys.alloc
                     s_dir := r0
                     a0 = mem64[state + defs.State.nodes]
                     a1 = 0
@@ -697,7 +697,7 @@ alloc_node:
                     mem64[state + defs.State.nodes] = s_dir
                 end
                 movi @a0, defs.NODE_PAGE_BYTES
-                invoke sys.alloc
+                invoke hsys.alloc
                 s_dir = mem64[state + defs.State.nodes]
                 t0 := s_pidx
                 t0 <<= 3
@@ -754,7 +754,7 @@ expect:
             invoke peek_line
             a0 := r0
             a1 := s_msg
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = 0
         .ret:
         end
@@ -778,7 +778,7 @@ expect_kw:
             invoke peek_line
             a0 := r0
             a1 := s_msg
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = 0
         .ret:
         end
@@ -975,7 +975,7 @@ type_expr:
                 if t0 >u 6 then
                     a0 := s_line
                     addr.near @a1, m_too_many_fnp
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 s_b = 0
                 invoke peek_kind
@@ -1091,7 +1091,7 @@ type_expr:
                     if r0 ~= defs.TK_IDENT then
                         a0 := s_line
                         addr.near @a1, m_exp_type
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -1144,7 +1144,7 @@ type_expr:
 
             a0 := s_line
             addr.near @a1, m_exp_type
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = 0
         .ret:
             s_nid := r0
@@ -1176,7 +1176,7 @@ primary:
                 if t0 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_int_ovf
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 invoke advance
                 a0 = defs.NK_INT_LIT
@@ -1281,7 +1281,7 @@ primary:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_ptr = 0
                     s_len = 0
                 end
@@ -1326,20 +1326,20 @@ primary:
                         if t0 ~= 0 then
                             a0 := s_line
                             addr.near @a1, m_int_ovf
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             invoke advance
                         elseif s_val == 0 then
                             invoke advance
                         else
                             a0 := s_line
                             addr.near @a1, m_exp_zero
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             invoke advance
                         end
                     else
                         a0 := s_line
                         addr.near @a1, m_exp_zero
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     t0 = defs.NFLG_ZERO_REST
                     mem64[stack + frame.rflags] = t0
@@ -1363,7 +1363,7 @@ primary:
                 else
                     a0 = mem64[stack + frame.fline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     invoke advance
                     goto .rec_done
                 end
@@ -1449,7 +1449,7 @@ primary:
                     a0 := s_ptr
                     a1 := s_len
                     addr.near @a2, s_sizeof
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                         invoke type_expr
@@ -1474,7 +1474,7 @@ primary:
                     a0 := s_ptr
                     a1 := s_len
                     addr.near @a2, s_alignof
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                         invoke type_expr
@@ -1499,7 +1499,7 @@ primary:
                     a0 := s_ptr
                     a1 := s_len
                     addr.near @a2, s_offsetof
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                         invoke type_expr
@@ -1519,7 +1519,7 @@ primary:
                         else
                             a0 := s_line
                             addr.near @a1, m_exp_ident
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             t0 = 0
                             mem64[stack + frame.fptr] = t0
                             mem64[stack + frame.flen] = t0
@@ -1563,7 +1563,7 @@ primary:
         .err:
             a0 := s_line
             addr.near @a1, m_exp_expr
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = 0
         .ret:
         end
@@ -1619,7 +1619,7 @@ postfix:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.fptr] = t0
                     mem64[stack + frame.flen] = t0
@@ -1658,7 +1658,7 @@ postfix:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.fptr] = t0
                     mem64[stack + frame.flen] = t0
@@ -1821,7 +1821,7 @@ postfix:
                             a1 = mem64[r0 + defs.AstNode.len]
                             a0 = mem64[r0 + defs.AstNode.ptr]
                             addr.near @a2, s_span
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 a0 := s_nid
                                 invoke node_ptr
@@ -2016,7 +2016,7 @@ parse_fn_contract:
             t1 += t0
             mem64[stack + frame.next] = t1
             addr.near @a2, s_stack_max
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_op = defs.FNC_STACK_MAX
             else
@@ -2025,7 +2025,7 @@ parse_fn_contract:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_spills
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     s_op = defs.FNC_SPILLS
                 else
@@ -2034,7 +2034,7 @@ parse_fn_contract:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_calls
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         s_op = defs.FNC_CALLS_NONE
                     else
@@ -2043,7 +2043,7 @@ parse_fn_contract:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_requires
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             s_op = defs.FNC_REQUIRES
                         else
@@ -2052,7 +2052,7 @@ parse_fn_contract:
                             a0 = mem64[t0 + defs.Token.ptr]
                             a1:32 = mem32[t0 + defs.Token.len]
                             addr.near @a2, s_ensures
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 s_op = defs.FNC_ENSURES
                             else
@@ -2061,7 +2061,7 @@ parse_fn_contract:
                                 a0 = mem64[t0 + defs.Token.ptr]
                                 a1:32 = mem32[t0 + defs.Token.len]
                                 addr.near @a2, s_writes
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 ~= 0 then
                                     s_op = defs.FNC_WRITES
                                 else
@@ -2070,7 +2070,7 @@ parse_fn_contract:
                                     a0 = mem64[t0 + defs.Token.ptr]
                                     a1:32 = mem32[t0 + defs.Token.len]
                                     addr.near @a2, s_reads
-                                    invoke sys.streq_cstr
+                                    invoke hsys.streq_cstr
                                     if r0 ~= 0 then
                                         s_op = defs.FNC_READS
                                     else
@@ -2079,7 +2079,7 @@ parse_fn_contract:
                                         a0 = mem64[t0 + defs.Token.ptr]
                                         a1:32 = mem32[t0 + defs.Token.len]
                                         addr.near @a2, s_disjoint
-                                        invoke sys.streq_cstr
+                                        invoke hsys.streq_cstr
                                         if r0 ~= 0 then
                                             s_op = defs.FNC_DISJOINT
                                         else
@@ -2088,7 +2088,7 @@ parse_fn_contract:
                                             a0 = mem64[t0 + defs.Token.ptr]
                                             a1:32 = mem32[t0 + defs.Token.len]
                                             addr.near @a2, s_allocations
-                                            invoke sys.streq_cstr
+                                            invoke hsys.streq_cstr
                                             if r0 ~= 0 then
                                                 s_op = defs.FNC_ALLOCS_NONE
                                             else
@@ -2097,7 +2097,7 @@ parse_fn_contract:
                                                 a0 = mem64[t0 + defs.Token.ptr]
                                                 a1:32 = mem32[t0 + defs.Token.len]
                                                 addr.near @a2, s_syscalls
-                                                invoke sys.streq_cstr
+                                                invoke hsys.streq_cstr
                                                 if r0 ~= 0 then
                                                     s_op = defs.FNC_SYSCALLS_NONE
                                                 else
@@ -2106,7 +2106,7 @@ parse_fn_contract:
                                                     a0 = mem64[t0 + defs.Token.ptr]
                                                     a1:32 = mem32[t0 + defs.Token.len]
                                                     addr.near @a2, s_trusted
-                                                    invoke sys.streq_cstr
+                                                    invoke hsys.streq_cstr
                                                     if r0 ~= 0 then
                                                         s_op = defs.FNC_TRUSTED
                                                     end
@@ -2145,7 +2145,7 @@ parse_fn_contract:
                 a0 = mem64[t1 + defs.Token.ptr]
                 a1:32 = mem32[t1 + defs.Token.len]
                 addr.near @a2, s_none
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 == 0 then
                     goto .none
                 end
@@ -2218,7 +2218,7 @@ parse_fn_contract:
                     if r0 ~= defs.TK_INT then
                         a0 := s_line
                         addr.near @a1, m_contract
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 := s_n
                         goto .ret
                     end
@@ -2724,7 +2724,7 @@ stmt:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -2755,7 +2755,7 @@ stmt:
                     else
                         a0 := s_line
                         addr.near @a1, m_exp_ident
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         t0 = 0
                         mem64[stack + frame.ptr2] = t0
                         mem64[stack + frame.len2] = t0
@@ -2892,7 +2892,7 @@ stmt:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -3133,7 +3133,7 @@ stmt:
                     else
                         a0 := s_line
                         addr.near @a1, m_exp_ident
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         t0 = 0
                         mem64[stack + frame.ptr] = t0
                         mem64[stack + frame.len] = t0
@@ -3184,7 +3184,7 @@ stmt:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_assert
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                         a0 = defs.TK_LPAREN
@@ -3211,7 +3211,7 @@ stmt:
                 end
                 a0 := s_line
                 addr.near @a1, m_exp_assert
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 goto .ret
             end
@@ -3226,7 +3226,7 @@ stmt:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_portable
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                         a0 := s_line
@@ -3259,7 +3259,7 @@ stmt:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_raw
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -3288,7 +3288,7 @@ stmt:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_defer_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     // Ensure next token does not start an assignment/call/field/index on a variable named `defer`
                     t0 = mem64[state + defs.State.tok_pos]
@@ -3363,7 +3363,7 @@ stmt:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_invariant
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     s_c = defs.FNC_INVARIANT
                 else
@@ -3372,7 +3372,7 @@ stmt:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_decreases
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         s_c = defs.FNC_DECREASES
                     else
@@ -3381,7 +3381,7 @@ stmt:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_assume
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             s_c = defs.FNC_ASSUME
                         end
@@ -3555,16 +3555,16 @@ _omit_body:
 			mem64[t0 + defs.Graph.surface_start] = t1
 			length -= start
 			a0 := length
-			invoke sys.out_u64
+			invoke hsys.out_u64
 			a0 = ':'
-			invoke sys.out_ch
+			invoke hsys.out_ch
 			a0 := start
 			a1 := length
-			invoke sys.out_bytes
+			invoke hsys.out_bytes
 			a0 := last
 			a0 += defs.Token.line
 			a1 = 8
-			invoke sys.out_bytes
+			invoke hsys.out_bytes
 		.done:
 		end
 		ret
@@ -3623,7 +3623,7 @@ func_decl:
                     else
                         a0 := s_line
                         addr.near @a1, m_exp_ident
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         t0 = 0
                         mem64[stack + frame.nptr] = t0
                         mem64[stack + frame.nlen] = t0
@@ -3632,7 +3632,7 @@ func_decl:
             else
                 a0 := s_line
                 addr.near @a1, m_exp_ident
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 t0 = 0
                 mem64[stack + frame.nptr] = t0
                 mem64[stack + frame.nlen] = t0
@@ -3669,7 +3669,7 @@ func_decl:
             else
                 a0 = mem64[stack + frame.pline]
                 addr.near @a1, m_exp_ident
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .param_done
             end
             a0 = defs.TK_COLON
@@ -3916,7 +3916,7 @@ shader_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_compute
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = defs.SH_STAGE_COMPUTE
                     mem64[stack + frame.stage] = t0
@@ -3928,7 +3928,7 @@ shader_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_vertex
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = defs.SH_STAGE_VERTEX
                     mem64[stack + frame.stage] = t0
@@ -3940,7 +3940,7 @@ shader_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_fragment
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = defs.SH_STAGE_FRAGMENT
                     mem64[stack + frame.stage] = t0
@@ -3950,7 +3950,7 @@ shader_decl:
             end
             a0 := s_line
             addr.near @a1, m_exp_compute
-            invoke sys.diag_err
+            invoke hsys.diag_err
         .got_stage:
 
             // Expect shader <name>
@@ -3966,7 +3966,7 @@ shader_decl:
             else
                 a0 := s_line
                 addr.near @a1, m_exp_ident
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 t0 = 0
                 mem64[stack + frame.nptr] = t0
                 mem64[stack + frame.nlen] = t0
@@ -4040,7 +4040,7 @@ shader_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_max_vregs
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     invoke advance
                     a0 = defs.TK_EQ
@@ -4064,7 +4064,7 @@ shader_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_shared
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     invoke advance
                     a0 = defs.TK_EQ
@@ -4086,7 +4086,7 @@ shader_decl:
             end
             a0 := s_line
             addr.near @a1, m_bad_sh_hdr
-            invoke sys.diag_err
+            invoke hsys.diag_err
             invoke advance
             goto .hdr_loop
 
@@ -4100,7 +4100,7 @@ shader_decl:
                     if t0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_exp_sh_loc
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
             end
@@ -4123,7 +4123,7 @@ shader_decl:
             a0 = mem64[t0 + defs.Token.ptr]
             a1:32 = mem32[t0 + defs.Token.len]
             addr.near @a2, s_uniform
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 invoke advance
                 t0 = defs.SHB_UNIFORM
@@ -4144,7 +4144,7 @@ shader_decl:
                 else
                     a0 = mem64[stack + frame.bline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.bptr] = t0
                     mem64[stack + frame.blen] = t0
@@ -4169,7 +4169,7 @@ shader_decl:
             a0 = mem64[t0 + defs.Token.ptr]
             a1:32 = mem32[t0 + defs.Token.len]
             addr.near @a2, s_texture
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 invoke advance
                 t0 = defs.SHB_TEXTURE
@@ -4189,7 +4189,7 @@ shader_decl:
                 else
                     a0 = mem64[stack + frame.bline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.bptr] = t0
                     mem64[stack + frame.blen] = t0
@@ -4204,19 +4204,19 @@ shader_decl:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_texture2d
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                     else
                         a0 = mem64[stack + frame.bline]
                         addr.near @a1, m_exp_tex2d
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         invoke advance
                     end
                 else
                     a0 = mem64[stack + frame.bline]
                     addr.near @a1, m_exp_tex2d
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 a0 = defs.TK_AT
                 addr.near @a1, m_exp_at
@@ -4233,7 +4233,7 @@ shader_decl:
             a0 = mem64[t0 + defs.Token.ptr]
             a1:32 = mem32[t0 + defs.Token.len]
             addr.near @a2, s_mrt
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 invoke advance
                 t0 = defs.SHB_MRT
@@ -4259,7 +4259,7 @@ shader_decl:
                 else
                     a0 = mem64[stack + frame.bline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.bptr] = t0
                     mem64[stack + frame.blen] = t0
@@ -4273,7 +4273,7 @@ shader_decl:
             a0 = mem64[t0 + defs.Token.ptr]
             a1:32 = mem32[t0 + defs.Token.len]
             addr.near @a2, s_input_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 t0 = defs.SHB_INPUT
                 goto .parse_io_bind
@@ -4285,7 +4285,7 @@ shader_decl:
             a0 = mem64[t0 + defs.Token.ptr]
             a1:32 = mem32[t0 + defs.Token.len]
             addr.near @a2, s_output_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 t0 = defs.SHB_OUTPUT
             .parse_io_bind:
@@ -4305,7 +4305,7 @@ shader_decl:
                 else
                     a0 = mem64[stack + frame.bline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.bptr] = t0
                     mem64[stack + frame.blen] = t0
@@ -4345,7 +4345,7 @@ shader_decl:
                 else
                     a0 = mem64[stack + frame.bline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.bslot] = t0
                 end
@@ -4358,7 +4358,7 @@ shader_decl:
             a0 = mem64[t0 + defs.Token.ptr]
             a1:32 = mem32[t0 + defs.Token.len]
             addr.near @a2, s_buffer
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 == 0 then
                 goto .bind_done
             end
@@ -4376,7 +4376,7 @@ shader_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_readonly
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = defs.SHB_READONLY
                     mem64[stack + frame.bflg] = t0
@@ -4387,7 +4387,7 @@ shader_decl:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_writeonly
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = defs.SHB_WRITEONLY
                         mem64[stack + frame.bflg] = t0
@@ -4409,7 +4409,7 @@ shader_decl:
             else
                 a0 = mem64[stack + frame.bline]
                 addr.near @a1, m_exp_ident
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 t0 = 0
                 mem64[stack + frame.bptr] = t0
                 mem64[stack + frame.blen] = t0
@@ -4535,7 +4535,7 @@ shader_emit_tail:
             else
                 a0 := s_line
                 addr.near @a1, m_exp_ident
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 t0 = 0
                 mem64[stack + frame.tptr] = t0
                 mem64[stack + frame.tlen] = t0
@@ -4547,11 +4547,11 @@ shader_emit_tail:
                 a0 = mem64[stack + frame.tptr]
                 a1 = mem64[stack + frame.tlen]
                 addr.near @a2, s_gpu
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 == 0 then
                     a0 := s_line
                     addr.near @a1, m_exp_target
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                 end
                 invoke cur_tok
                 t0 := r0
@@ -4560,7 +4560,7 @@ shader_emit_tail:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_target
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                         s_op = 1
@@ -4569,7 +4569,7 @@ shader_emit_tail:
                 end
                 a0 := s_line
                 addr.near @a1, m_exp_target
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .got_tgt
             end
 
@@ -4639,7 +4639,7 @@ parse_asm_role:
             a0 = mem64[t0 + defs.Token.ptr]
             a1:32 = mem32[t0 + defs.Token.len]
             addr.near @a2, s_abi_kw
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 == 0 then
                 goto .bad
             end
@@ -4660,7 +4660,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_arg0
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_ARG0
                 goto .ret
@@ -4668,7 +4668,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_arg1
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_ARG1
                 goto .ret
@@ -4676,7 +4676,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_arg2
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_ARG2
                 goto .ret
@@ -4684,7 +4684,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_arg3
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_ARG3
                 goto .ret
@@ -4692,7 +4692,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_arg4
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_ARG4
                 goto .ret
@@ -4700,7 +4700,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_arg5
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_ARG5
                 goto .ret
@@ -4708,7 +4708,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_ret0
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_RET0
                 goto .ret
@@ -4716,7 +4716,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_ret1
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_RET1
                 goto .ret
@@ -4724,7 +4724,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_t0
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_T0
                 goto .ret
@@ -4732,7 +4732,7 @@ parse_asm_role:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_r_t1
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 r0 = defs.ASM_ROLE_T1
                 goto .ret
@@ -4740,7 +4740,7 @@ parse_asm_role:
         .bad:
             a0 := s_line
             addr.near @a1, m_bad_asm_role
-            invoke sys.diag_err
+            invoke hsys.diag_err
             r0 = 0
         .ret:
         end
@@ -4758,63 +4758,63 @@ asm_target_name:
             a0 := s_ptr
             a1 := s_len
             addr.near @a2, s_x86_64
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_target = defs.ASM_TGT_X86_64
             else
                 a0 := s_ptr
                 a1 := s_len
                 addr.near @a2, s_x86
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     s_target = 9
                 else
                     a0 := s_ptr
                     a1 := s_len
                     addr.near @a2, s_aarch64
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         s_target = defs.ASM_TGT_AARCH64
                     else
                         a0 := s_ptr
                         a1 := s_len
                         addr.near @a2, s_sysv_x64
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             s_target = defs.ASM_TGT_SYSV_X64
                         else
                             a0 := s_ptr
                             a1 := s_len
                             addr.near @a2, s_win64_x64
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 s_target = defs.ASM_TGT_WIN64_X64
                             else
                                 a0 := s_ptr
                                 a1 := s_len
                                 addr.near @a2, s_darwin_x64
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 ~= 0 then
                                     s_target = defs.ASM_TGT_DARWIN_X64
                                 else
                                     a0 := s_ptr
                                     a1 := s_len
                                     addr.near @a2, s_aapcs64
-                                    invoke sys.streq_cstr
+                                    invoke hsys.streq_cstr
                                     if r0 ~= 0 then
                                         s_target = defs.ASM_TGT_AAPCS64
                                     else
                                         a0 := s_ptr
                                         a1 := s_len
                                         addr.near @a2, s_win64_a64
-                                        invoke sys.streq_cstr
+                                        invoke hsys.streq_cstr
                                         if r0 ~= 0 then
                                             s_target = defs.ASM_TGT_WIN64_A64
                                         else
                                             a0 := s_ptr
                                             a1 := s_len
                                             addr.near @a2, s_darwin_a64
-                                            invoke sys.streq_cstr
+                                            invoke hsys.streq_cstr
                                             if r0 ~= 0 then
                                                 s_target = defs.ASM_TGT_DARWIN_A64
                                             end
@@ -4885,7 +4885,7 @@ parse_asm_portable:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_memory
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     invoke advance
                     a0 = defs.TK_LPAREN
@@ -4896,7 +4896,7 @@ parse_asm_portable:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_none
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         t0 = defs.ASM_MEM_NONE
                         t1 = mem64[stack + frame.memory]
@@ -4909,7 +4909,7 @@ parse_asm_portable:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_read
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t0 = defs.ASM_MEM_READ
                             t1 = mem64[stack + frame.memory]
@@ -4922,7 +4922,7 @@ parse_asm_portable:
                             a0 = mem64[t0 + defs.Token.ptr]
                             a1:32 = mem32[t0 + defs.Token.len]
                             addr.near @a2, s_ra_write
-                            invoke sys.streq_cstr
+                            invoke hsys.streq_cstr
                             if r0 ~= 0 then
                                 t0 = defs.ASM_MEM_WRITE
                                 t1 = mem64[stack + frame.memory]
@@ -4935,7 +4935,7 @@ parse_asm_portable:
                                 a0 = mem64[t0 + defs.Token.ptr]
                                 a1:32 = mem32[t0 + defs.Token.len]
                                 addr.near @a2, s_rw
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 ~= 0 then
                                     t0 = defs.ASM_MEM_RW
                                     t1 = mem64[stack + frame.memory]
@@ -4945,7 +4945,7 @@ parse_asm_portable:
                                 else
                                     a0 := s_line
                                     addr.near @a1, m_bad_asm_clause
-                                    invoke sys.diag_err
+                                    invoke hsys.diag_err
                                 end
                             end
                         end
@@ -4961,7 +4961,7 @@ parse_asm_portable:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_r_vol
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     invoke advance
                     t0 = mem64[stack + frame.memory]
@@ -4974,7 +4974,7 @@ parse_asm_portable:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_out_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     invoke advance
                     t0 = 2
@@ -4986,7 +4986,7 @@ parse_asm_portable:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_clobber_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     invoke advance
                     a0 = defs.TK_LPAREN
@@ -5016,7 +5016,7 @@ parse_asm_portable:
                                 a0 = mem64[t0 + defs.Token.ptr]
                                 a1:32 = mem32[t0 + defs.Token.len]
                                 addr.near @a2, s_r_vol
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 ~= 0 then
                                     t1 = mem64[stack + frame.flags]
                                     t1 |= defs.NFLG_ASM_FP
@@ -5027,7 +5027,7 @@ parse_asm_portable:
                                     a0 = mem64[t0 + defs.Token.ptr]
                                     a1:32 = mem32[t0 + defs.Token.len]
                                     addr.near @a2, s_r_vol_gp
-                                    invoke sys.streq_cstr
+                                    invoke hsys.streq_cstr
                                     if r0 ~= 0 then
                                         t1 = mem64[stack + frame.flags]
                                         t1 |= defs.NFLG_ASM_WIDE
@@ -5054,7 +5054,7 @@ parse_asm_portable:
             end
             a0 := s_line
             addr.near @a1, m_bad_asm_clause
-            invoke sys.diag_err
+            invoke hsys.diag_err
             invoke advance
             goto .clause_next
 
@@ -5085,7 +5085,7 @@ parse_asm_portable:
             else
                 a0 := s_line
                 addr.near @a1, m_exp_ident
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 t0 = 0
                 mem64[stack + frame.bptr] = t0
                 mem64[stack + frame.blen] = t0
@@ -5186,7 +5186,7 @@ parse_asm_portable:
             else
                 a0 := s_line
                 addr.near @a1, m_exp_raw
-                invoke sys.diag_err
+                invoke hsys.diag_err
             end
 
             a0 = defs.NK_ASM_PORTABLE
@@ -5249,7 +5249,7 @@ top_decl:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_assert
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                         a0 = defs.TK_LPAREN
@@ -5283,7 +5283,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -5335,7 +5335,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -5371,7 +5371,7 @@ top_decl:
                 else
                     a0 = mem64[stack + frame.fline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     invoke advance
                     goto .enum_loop
                 end
@@ -5451,7 +5451,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -5466,7 +5466,7 @@ top_decl:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_packed
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t0 = mem64[stack + frame.sflg]
                             t0 |= defs.NFLG_PACKED
@@ -5475,13 +5475,13 @@ top_decl:
                         else
                             a0 := s_line
                             addr.near @a1, m_exp_packed
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             invoke advance
                         end
                     else
                         a0 := s_line
                         addr.near @a1, m_exp_packed
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                 end
                 s_a = 0
@@ -5510,7 +5510,7 @@ top_decl:
                 else
                     a0 = mem64[stack + frame.fline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     invoke advance
                     goto .field_loop
                 end
@@ -5580,11 +5580,11 @@ top_decl:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_abi_c
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 == 0 then
                         a0 := s_line
                         addr.near @a1, m_bad_export
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     end
                     invoke advance
                     a0 = defs.KW_FUNCTION
@@ -5651,7 +5651,7 @@ top_decl:
                         else
                             a0 := s_line
                             addr.near @a1, m_bad_export
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                     end
                     r0 := s_nid
@@ -5665,7 +5665,7 @@ top_decl:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_inline_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t0 = mem64[state + defs.State.tok_pos]
                             t0 += 1
@@ -5693,7 +5693,7 @@ top_decl:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_noinline_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             t0 = mem64[state + defs.State.tok_pos]
                             t0 += 1
@@ -5725,7 +5725,7 @@ top_decl:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_type_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             goto .exp_decl
                         end
@@ -5734,7 +5734,7 @@ top_decl:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_union_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             goto .exp_decl
                         end
@@ -5743,7 +5743,7 @@ top_decl:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_from_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             invoke advance
                             a0 := s_line
@@ -5753,7 +5753,7 @@ top_decl:
                     end
                     a0 := s_line
                     addr.near @a1, m_bad_export
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -5774,7 +5774,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -5796,7 +5796,7 @@ top_decl:
                         a0 = mem64[t0 + defs.Token.ptr]
                         a1:32 = mem32[t0 + defs.Token.len]
                         addr.near @a2, s_abi_kw
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             invoke advance
                             a0 = defs.TK_DOT
@@ -5809,7 +5809,7 @@ top_decl:
                                 a0 = mem64[t0 + defs.Token.ptr]
                                 a1:32 = mem32[t0 + defs.Token.len]
                                 addr.near @a2, s_s5_reg
-                                invoke sys.streq_cstr
+                                invoke hsys.streq_cstr
                                 if r0 ~= 0 then
                                     invoke advance
                                     goto .pin_done_spec
@@ -5817,7 +5817,7 @@ top_decl:
                             end
                             a0 := s_line
                             addr.near @a1, m_exp_abi_s5
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             goto .pin_done_spec
                         end
                     end
@@ -5833,7 +5833,7 @@ top_decl:
                     if t1 ~= defs.TK_IDENT then
                         a0 := s_line
                         addr.near @a1, m_exp_ident
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .pin_spec_end
                     end
                     invoke advance
@@ -5846,7 +5846,7 @@ top_decl:
                     if t1 ~= defs.TK_IDENT then
                         a0 := s_line
                         addr.near @a1, m_exp_ident
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         goto .pin_spec_end
                     end
                     t1 = mem64[t0 + defs.Token.ptr]
@@ -5918,27 +5918,27 @@ top_decl:
                     a0 = mem64[stack + frame.ptr]
                     a1 = mem64[stack + frame.len]
                     addr.near @a2, s_abi_c
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         s_a = defs.NFLG_EXTERN_C
                     else
                         a0 = mem64[stack + frame.ptr]
                         a1 = mem64[stack + frame.len]
                         addr.near @a2, s_abi_asm
-                        invoke sys.streq_cstr
+                        invoke hsys.streq_cstr
                         if r0 ~= 0 then
                             s_a = defs.NFLG_EXTERN_ASM
                         else
                             a0 := s_line
                             addr.near @a1, m_bad_extern
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             s_a = defs.NFLG_EXTERN_C
                         end
                     end
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_str
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     s_a = defs.NFLG_EXTERN_C
                 end
                 a0 = defs.KW_FUNCTION
@@ -5965,7 +5965,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_str
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -5985,7 +5985,7 @@ top_decl:
                     else
                         a0 := s_line
                         addr.near @a1, m_exp_ident
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         t0 = 0
                         mem64[stack + frame.fptr] = t0
                         mem64[stack + frame.flen] = t0
@@ -6005,7 +6005,7 @@ top_decl:
                     a0 = mem64[t0 + defs.Token.ptr]
                     a1:32 = mem32[t0 + defs.Token.len]
                     addr.near @a2, s_require_kw
-                    invoke sys.streq_cstr
+                    invoke hsys.streq_cstr
                     if r0 ~= 0 then
                         invoke advance
                         a0 := s_line
@@ -6058,7 +6058,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -6089,7 +6089,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.fptr] = t0
                     mem64[stack + frame.flen] = t0
@@ -6143,7 +6143,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -6173,7 +6173,7 @@ top_decl:
                     if t0 == defs.NK_MOD_VERSION then
                         a0:32 = mem32[r0 + defs.AstNode.line]
                         addr.near @a1, m_mv_in_reg
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     else
                         if s_a == 0 then
                             s_a := s_c
@@ -6236,7 +6236,7 @@ top_decl:
                 else
                     a0 := s_line
                     addr.near @a1, m_exp_raw
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
@@ -6273,7 +6273,7 @@ top_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_inline_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem64[state + defs.State.tok_pos]
                     t0 += 1
@@ -6301,7 +6301,7 @@ top_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_noinline_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem64[state + defs.State.tok_pos]
                     t0 += 1
@@ -6329,7 +6329,7 @@ top_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_mod_ver_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     invoke advance          // consume 'module_version'
                     s_a = 1
@@ -6341,7 +6341,7 @@ top_decl:
                     if t1 ~= defs.TK_INT then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6350,7 +6350,7 @@ top_decl:
                     if t1 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6359,7 +6359,7 @@ top_decl:
                     if t1 >u t0 then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6376,7 +6376,7 @@ top_decl:
                     if t1 ~= defs.TK_INT then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6385,7 +6385,7 @@ top_decl:
                     if t1 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6394,7 +6394,7 @@ top_decl:
                     if t1 >u t0 then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6411,7 +6411,7 @@ top_decl:
                     if t1 ~= defs.TK_INT then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6420,7 +6420,7 @@ top_decl:
                     if t1 ~= 0 then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6429,7 +6429,7 @@ top_decl:
                     if t1 >u t0 then
                         a0 := s_line
                         addr.near @a1, m_mv_int
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         r0 = 0
                         goto .ret
                     end
@@ -6452,7 +6452,7 @@ top_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_ns_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem64[state + defs.State.tok_pos]
                     t0 += 1
@@ -6537,7 +6537,7 @@ top_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_union_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem64[state + defs.State.tok_pos]
                     t0 += 1
@@ -6560,7 +6560,7 @@ top_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_type_kw
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     t0 = mem64[state + defs.State.tok_pos]
                     t0 += 2
@@ -6593,7 +6593,7 @@ top_decl:
                                     a0 = mem64[t0 + defs.Token.ptr]
                                     a1:32 = mem32[t0 + defs.Token.len]
                                     addr.near @a2, s_distinct
-                                    invoke sys.streq_cstr
+                                    invoke hsys.streq_cstr
                                     if r0 ~= 0 then
                                         invoke advance
                                         movi @t0, defs.NFLG_DISTINCT
@@ -6629,7 +6629,7 @@ top_decl:
                 a0 = mem64[t0 + defs.Token.ptr]
                 a1:32 = mem32[t0 + defs.Token.len]
                 addr.near @a2, s_align_dir
-                invoke sys.streq_cstr
+                invoke hsys.streq_cstr
                 if r0 ~= 0 then
                     invoke advance
                     invoke cur_tok
@@ -6642,13 +6642,13 @@ top_decl:
                         if t1 ~= 0 then
                             a0 := s_line
                             addr.near @a1, m_int_ovf
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                         end
                         invoke advance
                     else
                         a0 := s_line
                         addr.near @a1, m_bad_top
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         s_b = 1
                     end
                     a0 = defs.NK_REGION_ALIGN
@@ -6695,7 +6695,7 @@ top_decl:
                         else
                             a0 := s_line
                             addr.near @a1, m_exp_ident
-                            invoke sys.diag_err
+                            invoke hsys.diag_err
                             t0 = 0
                             mem64[stack + frame.fptr] = t0
                             mem64[stack + frame.flen] = t0
@@ -6716,7 +6716,7 @@ top_decl:
 
             a0 := s_line
             addr.near @a1, m_bad_top
-            invoke sys.diag_err
+            invoke hsys.diag_err
             invoke advance
             r0 = 0
         .ret:
@@ -6759,7 +6759,7 @@ parse_export_from:
 			else
 				a0 := s_line
 				addr.near @a1, m_exp_str
-				invoke sys.diag_err
+				invoke hsys.diag_err
 			end
 
 			// Optional `require M.m.p`
@@ -6770,7 +6770,7 @@ parse_export_from:
 				a0 = mem64[t0 + defs.Token.ptr]
 				a1:32 = mem32[t0 + defs.Token.len]
 				addr.near @a2, s_require_kw
-				invoke sys.streq_cstr
+				invoke hsys.streq_cstr
 				if r0 ~= 0 then
 					invoke advance
 					a0 := s_line
@@ -6795,7 +6795,7 @@ parse_export_from:
 				invoke cur_tok
 				a0:32 = mem32[r0 + defs.Token.line]
 				addr.near @a1, m_wildcard_reexp
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				invoke advance
 				goto .after_item
 			end
@@ -6835,7 +6835,7 @@ parse_export_from:
 				invoke cur_tok
 				a0:32 = mem32[r0 + defs.Token.line]
 				addr.near @a1, m_exp_ident
-				invoke sys.diag_err
+				invoke hsys.diag_err
 				invoke advance
 			end
 
@@ -6854,7 +6854,7 @@ parse_export_from:
 			invoke cur_tok
 			a0:32 = mem32[r0 + defs.Token.line]
 			addr.near @a1, m_exp_comma
-			invoke sys.diag_err
+			invoke hsys.diag_err
 			goto .items_done
 
 		.items_done:
@@ -6865,12 +6865,12 @@ parse_export_from:
 			if s_head == 0 then
 				a0 := s_line
 				addr.near @a1, m_empty_reexp
-				invoke sys.diag_err
+				invoke hsys.diag_err
 			end
 
 			// Allocate deterministic synthetic alias "__hydro_reexp_<seq>"
 			a0 = 40
-			invoke sys.alloc
+			invoke hsys.alloc
 			mem64[stack + frame.ap] = r0
 			if r0 ~= 0 then
 				a0 := r0
@@ -7040,7 +7040,7 @@ parse_region_attrs:
             if t1 ~= defs.TK_IDENT then
                 a0 = mem64[stack + frame.aline]
                 addr.near @a1, m_bad_reg_attr
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .done
             end
             t1 = mem64[t0 + defs.Token.ptr]
@@ -7052,7 +7052,7 @@ parse_region_attrs:
             a0 = mem64[stack + frame.ap]
             a1 = mem64[stack + frame.alen]
             addr.near @a2, s_ra_exec
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_flags |= defs.REG_ATTR_EXEC
                 goto .loop
@@ -7060,7 +7060,7 @@ parse_region_attrs:
             a0 = mem64[stack + frame.ap]
             a1 = mem64[stack + frame.alen]
             addr.near @a2, s_ra_alloc
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_flags |= defs.REG_ATTR_ALLOC
                 goto .loop
@@ -7068,7 +7068,7 @@ parse_region_attrs:
             a0 = mem64[stack + frame.ap]
             a1 = mem64[stack + frame.alen]
             addr.near @a2, s_ra_write
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_flags |= defs.REG_ATTR_WRITE
                 goto .loop
@@ -7076,7 +7076,7 @@ parse_region_attrs:
             a0 = mem64[stack + frame.ap]
             a1 = mem64[stack + frame.alen]
             addr.near @a2, s_ra_nobits
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_flags |= defs.REG_ATTR_NOBITS
                 goto .loop
@@ -7084,7 +7084,7 @@ parse_region_attrs:
             a0 = mem64[stack + frame.ap]
             a1 = mem64[stack + frame.alen]
             addr.near @a2, s_ra_relro
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_flags |= defs.REG_ATTR_RELRO
                 goto .loop
@@ -7092,7 +7092,7 @@ parse_region_attrs:
             a0 = mem64[stack + frame.ap]
             a1 = mem64[stack + frame.alen]
             addr.near @a2, s_ra_allow_simd
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 s_flags |= defs.REG_ATTR_ALLOW_SIMD
                 goto .loop
@@ -7100,7 +7100,7 @@ parse_region_attrs:
             a0 = mem64[stack + frame.ap]
             a1 = mem64[stack + frame.alen]
             addr.near @a2, s_ra_align
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 a0 = defs.TK_EQ
                 addr.near @a1, m_exp_eq
@@ -7114,7 +7114,7 @@ parse_region_attrs:
                     if t1 ~= 0 then
                         a0 = mem64[stack + frame.aline]
                         addr.near @a1, m_int_ovf
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                         invoke advance
                         goto .loop
                     end
@@ -7132,13 +7132,13 @@ parse_region_attrs:
                 end
                 a0 = mem64[stack + frame.aline]
                 addr.near @a1, m_bad_reg_align
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 goto .loop
             end
             a0 = mem64[stack + frame.ap]
             a1 = mem64[stack + frame.alen]
             addr.near @a2, s_ra_requires
-            invoke sys.streq_cstr
+            invoke hsys.streq_cstr
             if r0 ~= 0 then
                 a0 = defs.TK_EQ
                 addr.near @a1, m_exp_eq
@@ -7150,7 +7150,7 @@ parse_region_attrs:
                 if t1 ~= defs.TK_IDENT then
                     a0 = mem64[stack + frame.aline]
                     addr.near @a1, m_exp_ident
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     goto .loop
                 end
                 t1 = mem64[t0 + defs.Token.ptr]
@@ -7190,7 +7190,7 @@ parse_region_attrs:
             end
             a0 = mem64[stack + frame.aline]
             addr.near @a1, m_bad_reg_attr
-            invoke sys.diag_err
+            invoke hsys.diag_err
             goto .loop
         .done:
             mem64[s_nid] = s_flags
@@ -7217,7 +7217,7 @@ parse_require_ver:
             if r0 ~= defs.TK_CARET then
                 a0 := s_line
                 addr.near @a1, m_req_caret
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 goto .ret
             end
@@ -7244,7 +7244,7 @@ parse_require_ver:
                 if s_dot >=u a1 then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7254,7 +7254,7 @@ parse_require_ver:
                 if r1 == 0 then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7269,7 +7269,7 @@ parse_require_ver:
                 if r1 == 0 then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7281,7 +7281,7 @@ parse_require_ver:
                 if t1 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7290,7 +7290,7 @@ parse_require_ver:
                 if s_maj >u t1 then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7299,7 +7299,7 @@ parse_require_ver:
                 if r0 ~= defs.TK_DOT then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7310,7 +7310,7 @@ parse_require_ver:
                 if t1 ~= defs.TK_INT then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7319,7 +7319,7 @@ parse_require_ver:
                 if t1 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7328,7 +7328,7 @@ parse_require_ver:
                 if s_min >u t1 then
                     a0 := s_line
                     addr.near @a1, m_req_ver
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7336,7 +7336,7 @@ parse_require_ver:
             else
                 a0 := s_line
                 addr.near @a1, m_req_ver
-                invoke sys.diag_err
+                invoke hsys.diag_err
                 r0 = 0
                 goto .ret
             end
@@ -7351,7 +7351,7 @@ parse_require_ver:
                 if t1 ~= defs.TK_INT then
                     a0 := s_line
                     addr.near @a1, m_req_pat
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7360,7 +7360,7 @@ parse_require_ver:
                 if t1 ~= 0 then
                     a0 := s_line
                     addr.near @a1, m_req_pat
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7369,7 +7369,7 @@ parse_require_ver:
                 if s_pat >u t1 then
                     a0 := s_line
                     addr.near @a1, m_req_pat
-                    invoke sys.diag_err
+                    invoke hsys.diag_err
                     r0 = 0
                     goto .ret
                 end
@@ -7440,7 +7440,7 @@ module:
                         invoke node_ptr
                         a0:32 = mem32[r0 + defs.AstNode.line]
                         addr.near @a1, m_mv_dup
-                        invoke sys.diag_err
+                        invoke hsys.diag_err
                     else
                         a0 := s_decl
                         invoke node_ptr
@@ -7499,9 +7499,9 @@ emit_indent:
                 goto .done
             end
             a0 = 32
-            invoke sys.out_ch
+            invoke hsys.out_ch
             a0 = 32
-            invoke sys.out_ch
+            invoke hsys.out_ch
             s_n -= 1
             goto .loop
         .done:
@@ -7648,17 +7648,17 @@ dump_ast:
             a0 := s_kind
             invoke kind_name
             a0 := r0
-            invoke sys.out_cstr
+            invoke hsys.out_cstr
 
             // Print name slice if present (skip raw_asm body to keep dump compact)
             if s_kind ~= defs.NK_RAW_ASM then
                 t0 = mem64[s_ptr + defs.AstNode.len]
                 if t0 ~= 0 then
                     a0 = 32
-                    invoke sys.out_ch
+                    invoke hsys.out_ch
                     a0 = mem64[s_ptr + defs.AstNode.ptr]
                     a1 = mem64[s_ptr + defs.AstNode.len]
-                    invoke sys.out_bytes
+                    invoke hsys.out_bytes
                 end
             end
 
@@ -7672,23 +7672,23 @@ dump_ast:
             if s_kind == defs.NK_ASSIGN then
             .show_op:
                 addr.near @a0, k_op_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_ptr + defs.AstNode.op]
-                invoke sys.out_u64
+                invoke hsys.out_u64
             end
 
             if s_kind == defs.NK_FN_CONTRACT then
                 addr.near @a0, k_op_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_ptr + defs.AstNode.op]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 goto .show_val
             end
             if s_kind == defs.NK_ASM_TARGET then
                 addr.near @a0, k_op_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0:32 = mem32[s_ptr + defs.AstNode.op]
-                invoke sys.out_u64
+                invoke hsys.out_u64
                 goto .show_val
             end
 
@@ -7699,12 +7699,12 @@ dump_ast:
             if s_kind == defs.NK_BOOL_LIT then
             .show_val:
                 addr.near @a0, k_val_pfx
-                invoke sys.out_cstr
+                invoke hsys.out_cstr
                 a0 = mem64[s_ptr + defs.AstNode.val]
-                invoke sys.out_u64
+                invoke hsys.out_u64
             end
 
-            invoke sys.out_nl
+            invoke hsys.out_nl
 
             s_nind := s_ind
             s_nind += 1

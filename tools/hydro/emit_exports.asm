@@ -11,7 +11,7 @@ _name:
 		let symbol @ abi.arg0, length @ abi.arg1
 		length = mem64[symbol + defs.Sym.name_len]
 		symbol = mem64[symbol + defs.Sym.name_ptr]
-		tail_invoke sys.out_bytes
+		tail_invoke hsys.out_bytes
 	end
 
 contract _alias
@@ -30,33 +30,33 @@ _alias:
 			named := a2
 			method := a3
 			addr.near @a0, .prefix
-			invoke sys.out_cstr
+			invoke hsys.out_cstr
 			side = 0
 			while side <u 2 do
 				if side ~= 0 then
 					addr.near @a0, .equals
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					a0 := owner
 					invoke _name
 					a0 = '.'
-					invoke sys.out_ch
+					invoke hsys.out_ch
 				elseif named ~= 0 then
 					a0 := owner
 					invoke _name
 					addr.near @a0, codegen.s_dunder
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 				end
 				a0 := symbol
 				invoke _name
 				if method ~= 0 then
 					addr.near @a0, codegen.s_dunder
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 					a0 := method
 					invoke _name
 				end
 				side += 1
 			end
-			invoke sys.out_nl
+			invoke hsys.out_nl
 		end
 		ret
 	end
@@ -89,7 +89,7 @@ _module_path:
 					a2 := named
 					invoke _module_path
 					addr.near @a0, codegen.s_dunder
-					invoke sys.out_cstr
+					invoke hsys.out_cstr
 				end
 			end
 			a0 := symbol
@@ -117,12 +117,12 @@ _member:
 				goto .done
 			elseif kind == defs.SYMK_MODULE then
 				addr.near @a0, .module
-				invoke sys.out_cstr
+				invoke hsys.out_cstr
 				a0 := symbol
 				a1 := owner
 				a2 := named
 				invoke _module_path
-				invoke sys.out_nl
+				invoke hsys.out_nl
 			else
 				a3 = 0
 				invoke _alias
