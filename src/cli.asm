@@ -25,16 +25,22 @@ VERB_PROJECT      = 524288
 VERB_PROVE        = 1048576
 VERB_EXPORT       = 2097152
 VERB_HELP_ALL     = 4194304
+VERB_RUN = 8388608
+VERB_FMT = 16777216
+VERB_PLAN = 33554432
 
-VB_ALL      = 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
-VB_HELP     = 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
-VB_STD      = 215 | VERB_STATUS | VERB_UPDATE | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
+VB_BUILD = VERB_BUILD | VERB_RUN | VERB_PLAN
+
+VB_ALL      = VERB_RUN | VERB_FMT | VERB_PLAN | 31 | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
+VB_HELP     = VERB_RUN | VERB_FMT | VERB_PLAN | 991 | VERB_INSPECT | VERB_STATUS | VERB_UPDATE | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
+VB_STD      = VERB_PLAN | VERB_RUN | VERB_FMT | 215 | VERB_STATUS | VERB_UPDATE | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
 VB_ASM      = 23 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE | VERB_EXPORT
-VB_OUT      = 281 | VERB_EXPORT   // BUILD | DISASM | EXPAND | SIGN | EXPORT
+VB_COMPILE = VB_ASM | VERB_RUN | VERB_PLAN
+VB_OUT = VB_BUILD | 281 | VERB_EXPORT
 VB_REMAP    = 17    // BUILD | EXPAND
 VB_ADV      = 6 | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 VB_TOML     = VERB_VERSION | VERB_INSPECT | VERB_STATUS
-VB_JSON     = VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
+VB_JSON     = VERB_FMT | VERB_PLAN | VERB_CHECK | VERB_ADVISE | VERB_VERSION | VERB_TEST | VERB_API | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 VB_FILTER   = VERB_TEST | VERB_API
 VB_SRCROOT  = VERB_STATUS | VERB_UPDATE
 VB_MULTI    = VERB_QUERY | VERB_SCAFFOLD | VERB_SERVE | VERB_PROJECT | VERB_EXPORT
@@ -208,8 +214,10 @@ struct CliCfg
 	opt_header:    u64
 	opt_def:       u64
 	opt_emit_asm:  u64
+	run_argc: u64
+	run_argv: u64
 end
-assert CliCfg.SIZE == 248 + TARGET_COUNT * 8
+assert CliCfg.SIZE == 264 + TARGET_COUNT * 8
 
 CFG_IN          = CliCfg.in_path
 CFG_OUT         = CliCfg.out_path
@@ -243,6 +251,8 @@ CFG_TIMEOUT      = CliCfg.timeout_ms
 CFG_OPT_HEADER   = CliCfg.opt_header
 CFG_OPT_DEF      = CliCfg.opt_def
 CFG_OPT_EMIT_ASM = CliCfg.opt_emit_asm
+CFG_RUN_ARGC = CliCfg.run_argc
+CFG_RUN_ARGV = CliCfg.run_argv
 CFG_SIZE         = CliCfg.SIZE
 
 // ============================================================================
@@ -252,6 +262,12 @@ CFG_SIZE         = CliCfg.SIZE
 contract print_usage
 	inputs    abi.arg0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.syscall_clobbers, flags
+	stack_max 128
+	stack_net 0
+end
+contract print_verb_help
+	inputs abi.arg0, abi.arg1
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_max 128
 	stack_net 0
 end
@@ -412,6 +428,30 @@ print_usage:
 	end
 
 align 4
+// print_verb_help(arg0=fd, arg1=verb)
+print_verb_help:
+	do
+		let verb @ abi.arg1, base @ abi.arg2, row @ abi.t0, mask @ abi.t1
+		frame save abi.lr, align 16
+			addr.near @base, help_tbl
+			row = base
+			mask = mem64[row]
+			while mask ~= 0 do
+				mask &= verb
+				if mask ~= 0 then
+					break
+				end
+				row += 16
+				mask = mem64[row]
+			end
+			verb = mem64[row + 8]
+			verb += base
+			invoke sys.write_cstr
+		end
+		ret
+	end
+
+align 4
 // print_usage_all(arg0=fd)
 print_usage_all:
 	do
@@ -519,8 +559,9 @@ resolve_verb:
 					invoke sys.streq
 				end
 				if r0 ~= 0 then
-					r0 = VERB_HELP
-					r1 = 1
+					// Leave the help option for the grouped EXE help page.
+					r0 = VERB_SIGN
+					r1 = 0
 					goto .rv_ret
 				end
 				a0 = arg2s
@@ -536,12 +577,20 @@ resolve_verb:
 				goto .rv_ret
 			end
 
-			// `inspect <api|disasm|disassemble|abi|ident|symbol|state|scope>` vs legacy `inspect <file.exe>`
+			// `inspect <plan|api|disasm|disassemble|abi|ident|symbol|state|scope>` vs legacy `inspect <file.exe>`
 			a0 = arg1s
 			addr.near @a1, str_v_inspect
 			invoke sys.streq
 			if r0 ~= 0 then
 				if arg2s ~= 0 then
+					a0 = arg2s
+					addr.near @a1, str_v_plan
+					invoke sys.streq
+					if r0 ~= 0 then
+						movi @r0, VERB_PLAN
+						r1 = 1
+						goto .rv_ret
+					end
 					a0 = arg2s
 					addr.near @a1, str_v_api
 					invoke sys.streq
@@ -719,6 +768,30 @@ apply_toml_defaults:
 			verb = a0
 			cfg = a1
 			bin = 0
+
+			movi @t0, VERB_RUN | VERB_PLAN
+			t0 &= verb
+			if t0 ~= 0 then
+				verb = VERB_BUILD
+			end
+			movi @t0, VERB_FMT | VERB_PROVE
+			t0 &= verb
+			if t0 ~= 0 then
+				t0 = mem64[cfg + CFG_IN]
+				if t0 == 0 then
+					t0 = mem64[state + sapphire.ST_BIN_LEN]
+					if t0 == 1 then
+						t0 = mem64[state + sapphire.ST_BIN_TBL]
+						t0 = mem64[t0 + toml.BT_ENTRY]
+						mem64[cfg + CFG_IN] = t0
+					end
+				end
+			end
+
+			movi @t0, VERB_FMT
+			if verb == t0 then
+				movi @verb, VERB_FIX
+			end
 
 			// 1. Resolve [bin.<name>] for `sapphire build`
 			if verb == VERB_BUILD then
@@ -1652,7 +1725,7 @@ apply_asm_val_opt:
 			match oid
 				when OPT_TARGET then
 					t0 = mem64[cfg + CFG_VERB]
-					movi @a1, VERB_CHECK | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_SERVE | VERB_PROJECT | VERB_PROVE
+					movi @a1, VERB_CHECK | VERB_TEST | VERB_QUERY | VERB_SCAFFOLD | VERB_FIX | VERB_FMT | VERB_SERVE | VERB_PROJECT | VERB_PROVE
 					t0 &= a1
 					if t0 ~= 0 then
 						a0 = val
@@ -2126,7 +2199,7 @@ parse_verb_args:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let vbit @ abi.s0, argc @ abi.s1, argv @ abi.s2, cfg @ abi.s3, idx @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(after_dd: u64, cur_arg: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(after_dd: u64, cur_arg: u64, proof_symbol: u64), align 16
 			vbit = a0
 			argc = a1
 			argv = a2
@@ -2149,6 +2222,14 @@ parse_verb_args:
 			mem64[cfg + CFG_OPT_HEADER] = t0
 			mem64[cfg + CFG_OPT_DEF] = t0
 			mem64[cfg + CFG_OPT_EMIT_ASM] = t0
+			mem64[cfg + CFG_RUN_ARGC] = t0
+			mem64[cfg + CFG_RUN_ARGV] = t0
+			mem64[stack + frame.proof_symbol] = t0
+			movi @t1, VERB_FMT
+			if vbit == t1 then
+				movi @t1, CFGF_FMT_ONLY
+				mem64[cfg + CFG_FLAGS] = t1
+			end
 			movi @t1, 30000
 			mem64[cfg + CFG_TIMEOUT] = t1
 			mem64[cfg + CFG_VERB] = vbit
@@ -2211,6 +2292,18 @@ parse_verb_args:
 					if t1:32 == '-' then
 						t1:32 = mem8[t0 + 2]
 						if t1:32 == 0 then
+							movi @t1, VERB_RUN
+							if vbit == t1 then
+								idx += 1
+								t0 = argc
+								t0 -= idx
+								mem64[cfg + CFG_RUN_ARGC] = t0
+								t0 = idx
+								t0 <<= 3
+								t0 += argv
+								mem64[cfg + CFG_RUN_ARGV] = t0
+								goto .pva_done
+							end
 							t0 = 1
 							mem64[stack + frame.after_dd] = t0
 							idx += 1
@@ -2228,8 +2321,11 @@ parse_verb_args:
 						goto .pva_ret
 					end
 					if r0 == OPT_HELP then
-						r0 = PARSE_HELP
-						goto .pva_ret
+						a0 = 1
+						a1 = vbit
+						invoke print_verb_help
+						a0 = 0
+						invoke sys.exit
 					end
 					if r0 == OPT_HELP_ALL then
 						r0 = PARSE_HELP_ALL
@@ -2506,6 +2602,17 @@ parse_verb_args:
 			end
 			t1 = mem64[cfg + CFG_IN]
 			if t1 ~= 0 then
+				movi @t0, VERB_PROVE
+				if vbit == t0 then
+					t0 = mem64[stack + frame.proof_symbol]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.cur_arg]
+						mem64[stack + frame.proof_symbol] = t0
+						idx += 1
+						goto .pva_loop
+					end
+				end
+				.pva_extra:
 				a0 = 2
 				addr.near @a1, msg_extra_pos
 				invoke sys.write_cstr
@@ -2518,6 +2625,60 @@ parse_verb_args:
 			goto .pva_loop
 
 			.pva_done:
+			movi @t1, VERB_PROVE
+			if vbit == t1 then
+				// Defer narrowing until all --only flags and positionals are known.
+				a1 = mem64[stack + frame.proof_symbol]
+				if a1 == 0 then
+					a0 = mem64[cfg + CFG_IN]
+					if a0 == 0 then
+						goto .pva_prove_ok
+					end
+					t0 = mem8[a0]
+					if t0 == '-' then
+						t0 = mem8[a0 + 1]
+						if t0 == 0 then
+							goto .pva_prove_ok
+						end
+					end
+					invoke ends_with_asm
+					if r0 ~= 0 then
+						goto .pva_prove_ok
+					end
+					a0 = mem64[cfg + CFG_IN]
+					invoke sys.strlen
+					if r0 >=u 6 then
+						t0 = r0
+						t0 -= 6
+						a0 = mem64[cfg + CFG_IN]
+						a0 += t0
+						addr.near @a1, str_dot_hydro
+						invoke sys.streq
+						if r0 ~= 0 then
+							goto .pva_prove_ok
+						end
+					end
+					a0 = mem64[cfg + CFG_IN]
+					invoke sys.file_exists
+					if r0 ~= 0 then
+						goto .pva_prove_ok
+					end
+					a1 = mem64[cfg + CFG_IN]
+					t0 = 0
+					mem64[cfg + CFG_IN] = t0
+				end
+				t0 = mem64[state + sapphire.ST_ONLY_LEN]
+				if t0 ~= 0 then
+					goto .pva_extra
+				end
+				a0 = OPT_ONLY
+				a2 = cfg
+				invoke apply_extra_val_opt
+				goto .pva_ret
+				.pva_prove_ok:
+				r0 = PARSE_OK
+				goto .pva_ret
+			end
 			if vbit == VERB_VERSION then
 				r0 = PARSE_OK
 				goto .pva_ret
@@ -2555,7 +2716,9 @@ parse_verb_args:
 			end
 			t0 = mem64[cfg + CFG_IN]
 			if t0 == 0 then
-				if vbit == VERB_BUILD then
+				movi @t1, VB_BUILD | VERB_FMT
+				t1 &= vbit
+				if t1 ~= 0 then
 					r0 = PARSE_OK
 					goto .pva_ret
 				end
@@ -2599,6 +2762,10 @@ parse_verb_args:
 // CLI String & Descriptor Tables
 // ============================================================================
 
+str_v_run: byte "run", 0
+str_v_fmt: byte "fmt", 0
+str_v_plan: byte "plan", 0
+str_dot_hydro: byte ".hydro", 0
 str_v_build:    byte "build", 0
 str_v_check:    byte "check", 0
 str_v_advise:   byte "advise", 0
@@ -2770,15 +2937,88 @@ str_emit_exe_lib: byte "exe-lib", 0
 str_fmt_listing: byte "listing", 0
 str_fmt_asm:     byte "asm", 0
 
+align 8
+help_tbl:
+	qword VERB_BUILD, help_build - help_tbl
+	qword VERB_RUN, help_run - help_tbl
+	qword VERB_CHECK, help_check - help_tbl
+	qword VERB_PROVE, help_prove - help_tbl
+	qword VERB_FMT, help_fmt - help_tbl
+	qword VERB_FIX, help_fix - help_tbl
+	qword VERB_TEST, help_test - help_tbl
+	qword VERB_INSPECT | VERB_API | VERB_QUERY | VERB_DISASM, help_inspect - help_tbl
+	qword VERB_PLAN, help_plan - help_tbl
+	qword VERB_SCAFFOLD, help_new - help_tbl
+	qword VERB_SIGN | VERB_VERIFY | VERB_STATUS | VERB_UPDATE, help_exe - help_tbl
+	qword VERB_SERVE, help_serve - help_tbl
+	qword VERB_VERSION, help_version - help_tbl
+	qword 0, msg_usage - help_tbl
+
+help_build:
+	byte "Examples:\n  sapphire build app --debug\n  sapphire build src/main.asm -t sysv_x64 -o app\n\n"
+	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max]\n"
+	byte "Build a source file or a sapphire.toml target. --debug adds a .defogger sidecar.\n", 0
+help_run:
+	byte "Examples:\n  sapphire run\n  sapphire run app -- --verbose input.txt\n\n"
+	byte "Usage: sapphire run [bin|file] [--debug] [-- args...]\n"
+	byte "Build and run the program. Everything after -- goes to the program unchanged.\n", 0
+help_check:
+	byte "Examples:\n  sapphire check src/main.asm\n  sapphire check --profile strict --only add src/main.asm\n\n"
+	byte "Usage: sapphire check [--profile fast|strict|stdlib] [--contracts] [--prove] [--json] <file|->\n"
+	byte "Check contracts, lint and formatting. --prove also requests formal verification.\n", 0
+help_prove:
+	byte "Examples:\n  sapphire prove writer.put_byte\n  sapphire prove src/main.asm add --json\n\n"
+	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--json]\n"
+	byte "Select proofs by positional symbol or --only. No matching proofs is an error.\n", 0
+help_fmt:
+	byte "Examples:\n  sapphire fmt --diff src/main.asm\n  sapphire fmt --write src/main.asm\n\n"
+	byte "Usage: sapphire fmt [file] [--diff|--write] [--json]\n"
+	byte "Preview formatting only. Use --write to update the source.\n", 0
+help_fix:
+	byte "Examples:\n  sapphire fix --diff src/main.asm\n  sapphire fix --write --fix-contracts src/main.asm\n\n"
+	byte "Usage: sapphire fix <file> [--diff|--write] [--fmt-only] [--fix-contracts] [--json]\n"
+	byte "Preview proof-gated repairs. Only --write changes the file.\n", 0
+help_test:
+	byte "Examples:\n  sapphire test tests/\n  sapphire test tests/ -t sysv_x64,aapcs64 --json\n\n"
+	byte "Usage: sapphire test [path|dir] [--filter TEXT] [-t ABI,...] [--qemu PATH] [--json]\n"
+	byte "Run tests natively or with QEMU.\n", 0
+help_inspect:
+	byte "Examples:\n  sapphire inspect plan app\n  sapphire inspect api --search display_width\n\n"
+	byte "Usage: sapphire inspect <plan|api|abi|ident|symbol|state|scope|disasm> [args...]\n"
+	byte "Inspect build settings, APIs, ABI mappings, source or instructions.\n", 0
+help_plan:
+	byte "Examples:\n  sapphire inspect plan\n  sapphire inspect plan app --json\n\n"
+	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--json]\n"
+	byte "Show resolved build settings, inputs and outputs without running the program.\n", 0
+help_new:
+	byte "Examples:\n  sapphire new project hello\n  sapphire new routine add --in 2 --out 1\n\n"
+	byte "Usage: sapphire new <project|routine|struct|module|contract> [args...] [--json]\n"
+	byte "Create a project in a new directory or print a source template.\n", 0
+help_exe:
+	byte "Examples:\n  sapphire exe inspect app.exe\n  sapphire exe verify app.exe\n\n"
+	byte "Usage: sapphire exe <sign|verify|inspect|status|update> [options] <file>\n"
+	byte "Manage EXE1 packages and their signatures.\n", 0
+help_serve:
+	byte "Examples:\n  sapphire serve\n  sapphire serve --mcp\n\n"
+	byte "Usage: sapphire serve [--mcp]\nStart a JSON-RPC 2.0 or MCP server on standard input and output.\n", 0
+help_version:
+	byte "Examples:\n  sapphire version\n  sapphire version --json\n\n"
+	byte "Usage: sapphire version [--toml|--json]\nPrint toolchain and standard library versions.\n", 0
+
 msg_usage:
 	byte "Sapphire Assembly Toolchain\n"
 	byte "Usage: sapphire <verb> [options] [args...]\n\n"
 	byte "Core verbs:\n"
-	byte "  build [bin|file.asm]        Assemble a binary or [bin.<name>] target from sapphire.toml\n"
+	byte "  build [bin|file]            Build a source file or sapphire.toml target\n"
+	byte "  run [bin|file] [-- args...] Build and run, forwarding arguments after --\n"
+	byte "  prove [file] [symbol]       Verify matching proofs with an SMT solver\n"
+	byte "  fmt [file]                  Preview formatting or apply it with --write\n"
 	byte "  check [options] <file.asm>  Verify contracts, lint, formatting, or formal proofs (--prove)\n"
 	byte "  fix   [options] <file.asm>  Proof-gated transactional repair (--write, --diff, --fmt-only)\n"
 	byte "  test  [path|dir]            Run portable native/QEMU test suites\n"
 	byte "  inspect <subcmd> [args...]  Introspect: api | abi | ident | symbol | state | scope | disasm\n"
+	byte "  inspect plan [bin|file]     Show resolved build settings and outputs\n"
+	byte "  new project <name>          Create a project with src/main.hydro\n"
 	byte "  new <kind> [args...]        Scaffold: routine | struct | module | contract\n"
 	byte "  exe <subcmd> [args...]      EXE1 packages: sign | verify | inspect | status | update\n"
 	byte "  serve [--mcp]               Warm JSON-RPC 2.0 / MCP stdio server\n"
@@ -2793,7 +3033,7 @@ msg_usage:
 	byte "      --prove                 Run formal SMT proof checker (check)\n"
 	byte "      --write | --diff        Apply or preview repairs (fix)\n"
 	byte "      --json                  Emit structured JSON output\n"
-	byte "  -h, --help                  Show this concise reference\n"
+	byte "  -h, --help                  Show this reference or use sapphire <verb> --help\n"
 	byte "      --help-all              Show full legacy & advanced option catalog\n\n"
 	byte "Project manifest:\n"
 	byte "  Auto-discovers sapphire.toml upwards ([project], [check], [packages], [bin.<name>],\n"
@@ -2894,6 +3134,8 @@ msg_man_both:   byte "error: --write and --check cannot be used together\n", 0
 
 align 8
 verb_tbl:
+	qword str_v_run - verb_tbl, VERB_RUN
+	qword str_v_fmt - verb_tbl, VERB_FMT
 	qword str_v_build - verb_tbl,   VERB_BUILD
 	qword str_v_check - verb_tbl,   VERB_CHECK
 	qword str_v_advise - verb_tbl,  VERB_ADVISE
@@ -2948,20 +3190,20 @@ gpu_tbl:
 opt_tbl:
 	qword OPT_HELP,      'h', str_o_help - opt_tbl,      0,               VB_HELP
 	qword OPT_HELP_ALL,   0,  str_o_help_all - opt_tbl,  0,               VB_HELP
-	qword OPT_DEBUG,      0,  str_o_debug - opt_tbl,     0,               VERB_BUILD
+	qword OPT_DEBUG,      0,  str_o_debug - opt_tbl,     0,               VB_BUILD
 	qword OPT_PROVE,      0,  str_o_prove - opt_tbl,     0,               VERB_CHECK
 	qword OPT_FMT_ONLY,   0,  str_o_fmt_only - opt_tbl,  0,               VERB_FIX
 	qword OPT_PROFILE,    0,  str_o_profile - opt_tbl,   OF_VAL,          VERB_CHECK | VERB_ADVISE | VERB_FIX
 	qword OPT_TARGET,    't', str_o_target - opt_tbl,    OF_VAL,          VB_ALL
-	qword OPT_GPU,       'G', str_o_gpu - opt_tbl,       OF_VAL,          VB_ASM
-	qword OPT_EMIT,      'e', str_o_emit - opt_tbl,      OF_VAL,          VB_ASM
+	qword OPT_GPU,       'G', str_o_gpu - opt_tbl,       OF_VAL,          VB_COMPILE
+	qword OPT_EMIT,      'e', str_o_emit - opt_tbl,      OF_VAL,          VB_COMPILE
 	qword OPT_DLLEXPORT,  0,  str_o_dllexport - opt_tbl, 0,               VB_ASM
-	qword OPT_OPT,        0,  str_o_opt - opt_tbl,       OF_VAL,          VB_ASM
-	qword OPT_PRUNE,     'p', str_o_prune - opt_tbl,     0,               VB_ASM
-	qword OPT_NO_PRUNE,  'P', str_o_noprune - opt_tbl,   0,               VB_ASM
+	qword OPT_OPT,        0,  str_o_opt - opt_tbl,       OF_VAL,          VB_COMPILE
+	qword OPT_PRUNE,     'p', str_o_prune - opt_tbl,     0,               VB_COMPILE
+	qword OPT_NO_PRUNE,  'P', str_o_noprune - opt_tbl,   0,               VB_COMPILE
 	qword OPT_STD,       'S', str_o_std - opt_tbl,       OF_VAL,          VB_STD
-	qword OPT_INCLUDE,   'I', str_o_include - opt_tbl,   OF_VAL|OF_GLUED, VB_ASM
-	qword OPT_DEFINE,    'D', str_o_define - opt_tbl,    OF_VAL|OF_GLUED, VB_ASM
+	qword OPT_INCLUDE,   'I', str_o_include - opt_tbl,   OF_VAL|OF_GLUED, VB_COMPILE | VERB_FMT
+	qword OPT_DEFINE,    'D', str_o_define - opt_tbl,    OF_VAL|OF_GLUED, VB_COMPILE
 	qword OPT_OUTPUT,    'o', str_o_output - opt_tbl,    OF_VAL,          VB_OUT
 	qword OPT_DEFOGGER,  'g', str_o_defogger - opt_tbl,  OF_VAL,          VERB_BUILD
 	qword OPT_MAP,       'm', str_o_map - opt_tbl,       OF_VAL,          VERB_BUILD
@@ -2983,7 +3225,7 @@ opt_tbl:
 	qword OPT_NO_FMT,    0,   str_o_no_fmt - opt_tbl,    0,               VB_ADV
 	qword OPT_FIX,       0,   str_o_fix - opt_tbl,       0,               VERB_ADVISE
 	qword OPT_UNSAFE,    0,   str_o_unsafe - opt_tbl,    0,               VERB_ADVISE
-	qword OPT_DIFF,      0,   str_o_diff - opt_tbl,      0,               VERB_ADVISE | VERB_FIX | VERB_PROJECT
+	qword OPT_DIFF,      0,   str_o_diff - opt_tbl,      0,               VERB_ADVISE | VERB_FIX | VERB_PROJECT | VERB_FMT
 	qword OPT_ALL_FILES, 0,   str_o_all_files - opt_tbl, 0,               VERB_ADVISE
 	qword OPT_CHECK_UNEMITTED, 0, str_o_check_unemit - opt_tbl, 0,        VB_ADV
 	qword OPT_CONTRACT_STEPS, 0,  str_o_ct_steps - opt_tbl, OF_VAL,       VB_ADV
@@ -3011,7 +3253,7 @@ opt_tbl:
 	qword OPT_BITS,      'b', str_o_bits - opt_tbl,      OF_VAL,          VERB_DISASM
 	qword OPT_ORG,       'O', str_o_org - opt_tbl,       OF_VAL,          VERB_DISASM
 	qword OPT_TOML,             0,   str_o_toml - opt_tbl,       0,               VB_TOML
-	qword OPT_WRITE,            0,   str_o_write - opt_tbl,      0,               VERB_STD_MANIFEST | VERB_FIX | VERB_PROJECT
+	qword OPT_WRITE,            0,   str_o_write - opt_tbl,      0,               VERB_STD_MANIFEST | VERB_FIX | VERB_PROJECT | VERB_FMT
 	qword OPT_CHK_MAN,          0,   str_o_check - opt_tbl,      0,               VERB_STD_MANIFEST
 	qword OPT_KEY,              0,   str_o_key - opt_tbl,        OF_VAL,          VERB_SIGN
 	qword OPT_TRUST,            0,   str_o_trust - opt_tbl,      OF_VAL,          VERB_SIGN

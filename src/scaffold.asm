@@ -1,6 +1,7 @@
 // src/scaffold.asm — Deterministic invariant-preserving scaffolding (`sapphire scaffold`)
 // Portable across sysv_x64, aapcs64, and darwin_a64; 100% contract-verified.
 // Subcommands:
+//   sapphire new project <name> [--json]
 //   sapphire scaffold contract <file.asm> <sym> [--target <abi,...>] [--check-unemitted] [--std-pin] [--pin-safe] [--json]
 //   sapphire scaffold routine <name> [--in <0..6>] [--out <0..2>] [--save <0..5>] [--locals "<spec>"] [--hydro "<sig>"] [--pin-safe] [--json]
 //   sapphire scaffold struct <Name> --fields "a:u64,b:u32,c:u8[16]" [--layout c|packed] [--json]
@@ -49,6 +50,13 @@ contract _run_scaffold_contract
 	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+
+contract _run_scaffold_project
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_net 0
 end
 
@@ -1589,6 +1597,158 @@ _run_scaffold_contract:
 	end
 
 // ============================================================================
+// Create a project only in a fresh directory.
+// ============================================================================
+
+align 4
+_run_scaffold_project:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		let cfg @ abi.s0, name @ abi.s1, manifest @ abi.s2, entry @ abi.s3, path @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			cfg = a0
+			t0 = mem64[cfg + cli.CFG_POS_LEN]
+			if t0 ~= 2 then
+				a0 = 2
+				addr.near @a1, .project_usage
+				invoke sys.write_cstr
+				r0 = 2
+				goto .project_ret
+			end
+			t0 = mem64[cfg + cli.CFG_POS_ARGS]
+			name = mem64[t0 + 8]
+			path = name
+			a0 = name
+			invoke sys.is_valid_ident
+			if r0 == 0 then
+				addr.near @a1, .project_invalid
+				goto .project_error
+			end
+			a0 = name
+			invoke sys.mkdir_one
+			movi @t0, -17 // EEXIST on Linux and Darwin
+			if r0 == t0 then
+				addr.near @a1, .project_exists
+				goto .project_error
+			end
+			if r0 ~= 0 then
+				goto .project_io
+			end
+			a0 = name
+			addr.near @a1, .project_src
+			invoke sys.path_join
+			path = r0
+			a0 = path
+			invoke sys.mkdir_one
+			if r0 ~= 0 then
+				goto .project_io
+			end
+			a0 = path
+			addr.near @a1, .project_main
+			invoke sys.path_join
+			entry = r0
+			a0 = name
+			addr.near @a1, .project_toml
+			invoke sys.path_join
+			manifest = r0
+
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			addr.near @a0, .project_header
+			invoke sys.out_cstr
+			a0 = name
+			invoke sys.out_json_cstr
+			addr.near @a0, sc_s_nl
+			invoke sys.out_cstr
+			path = manifest
+			a0 = path
+			a1 = mem64[state + sapphire.ST_OUT_BUF]
+			a2 = mem64[state + sapphire.ST_OUT_LEN]
+			invoke sys.write_file
+			if r0 ~= 0 then
+				goto .project_io
+			end
+			path = entry
+			addr.near @a0, .project_source
+			invoke sys.strlen
+			a2 = r0
+			a0 = path
+			addr.near @a1, .project_source
+			invoke sys.write_file
+			if r0 ~= 0 then
+				goto .project_io
+			end
+
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_JSON
+			if t0 ~= 0 then
+				addr.near @a0, .project_json
+				invoke sys.out_cstr
+				a0 = name
+				invoke sys.out_json_cstr
+				addr.near @a0, .project_manifest
+				invoke sys.out_cstr
+				a0 = manifest
+				invoke sys.out_json_cstr
+				addr.near @a0, .project_entry
+				invoke sys.out_cstr
+				a0 = entry
+				invoke sys.out_json_cstr
+				addr.near @a0, sc_j_close
+				invoke sys.out_cstr
+			else
+				addr.near @a0, .project_created
+				invoke sys.out_cstr
+				a0 = manifest
+				invoke sys.out_cstr
+				addr.near @a0, sc_s_nl
+				invoke sys.out_cstr
+				addr.near @a0, .project_created
+				invoke sys.out_cstr
+				a0 = entry
+				invoke sys.out_cstr
+				addr.near @a0, sc_s_nl
+				invoke sys.out_cstr
+			end
+			a0 = 1
+			a1 = mem64[state + sapphire.ST_OUT_BUF]
+			a2 = mem64[state + sapphire.ST_OUT_LEN]
+			invoke sys.write_fd
+			r0 = 0
+			goto .project_ret
+			.project_io:
+			addr.near @a1, .project_failed
+			.project_error:
+			a0 = 2
+			invoke sys.write_cstr
+			a0 = 2
+			a1 = path
+			invoke sys.write_cstr
+			a0 = 2
+			addr.near @a1, sc_s_nl
+			invoke sys.write_cstr
+			r0 = 1
+			.project_ret:
+		end
+		ret
+	end
+.project_usage: byte "usage: sapphire new project <name> [--json]\n", 0
+.project_invalid: byte "error: invalid project name: ", 0
+.project_exists: byte "error: directory already exists: ", 0
+.project_failed: byte "error: cannot create: ", 0
+.project_src: byte "src", 0
+.project_main: byte "main.hydro", 0
+.project_toml: byte "sapphire.toml", 0
+.project_header: byte "[project]\nname = ", 0
+.project_source: byte "export function main(): i64\n\treturn 0\nend\n", 0
+.project_json: byte "{\"kind\":\"project\",\"name\":", 0
+.project_manifest: byte ",\"manifest\":", 0
+.project_entry: byte ",\"entry\":", 0
+.project_created: byte "Created ", 0
+
+// ============================================================================
 // Top-Level Dispatcher: `run_scaffold_cmd(CliCfg*) -> exit_code`
 // ============================================================================
 
@@ -1610,6 +1770,14 @@ run_scaffold_cmd:
 			t0 = mem64[cfg + cli.CFG_POS_ARGS]
 			sub = mem64[t0]
 
+			a0 = sub
+			addr.near @a1, sc_sub_project
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = cfg
+				invoke _run_scaffold_project
+				goto .rscf_ret
+			end
 			a0 = sub
 			addr.near @a1, sc_sub_routine
 			invoke sys.streq
@@ -1656,6 +1824,7 @@ run_scaffold_cmd:
 // String Literals
 // ============================================================================
 
+sc_sub_project: byte "project", 0
 sc_sub_routine:  byte "routine", 0
 sc_sub_struct:   byte "struct", 0
 sc_sub_module:   byte "module", 0
@@ -1721,7 +1890,7 @@ sc_s_mod_ver:    byte "\n\nmodule_version 1, 0, 0\n", 0
 sc_s_reg_open:   byte "\nregion ", 0
 sc_s_reg_close:  byte ", align=16\nend\n", 0
 
-sc_err_usage:    byte "usage: sapphire scaffold <contract|routine|struct|module> [args...] [--json]\n", 0
+sc_err_usage:    byte "usage: sapphire new <project|contract|routine|struct|module> [args...] [--json]\n", 0
 sc_err_bad_id:   byte "sapphire scaffold: reserved or invalid identifier: ", 0
 sc_err_rt_usage: byte "usage: sapphire scaffold routine <name> [--in <0..6>] [--out <0..2>] [--save <0..5>] [--locals \"...\"] [--hydro \"...\"] [--json]\n", 0
 sc_err_rt_in:    byte "sapphire scaffold routine: --in must be 0..6\n", 0
