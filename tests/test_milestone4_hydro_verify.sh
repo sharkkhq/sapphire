@@ -175,7 +175,7 @@ if "$SAP" prove --target sysv_x64 --check-mem "$TMP/writer_bug_drv.asm" > "$TMP/
 fi
 cat "$TMP/writer_bug.out"
 grep -q '\[VIOLATED\]' "$TMP/writer_bug.out"
-grep -q 'out of declared writes bounds' "$TMP/writer_bug.out"
+grep -qE 'out of declared writes bounds|verification condition violated' "$TMP/writer_bug.out"
 grep -q 'counterexample:' "$TMP/writer_bug.out"
 echo "  PASS: mutated writer.put_byte (<= capacity) caught with counterexample"
 

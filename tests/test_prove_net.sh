@@ -286,7 +286,7 @@ for i in "${!JOB_NAME[@]}"; do
 		continue
 	fi
 	bad=$(grep -E '^# (prove|equiv|opt-equiv) summary:' "$log" \
-		| grep -vE "^# (prove summary: ${per} proven, 0 violated, 0 unproven, 0 bounded|equiv summary: ${per} proven, 0 violated, 0 unproven|opt-equiv summary: ${per} proven, 0 violated, 0 unproven)$" || true)
+		| grep -vE "^# (prove summary: ${per} proven, 0 violated, 0 unproven, 0 bounded(, 0 trusted)?|equiv summary: ${per} proven, 0 violated, 0 unproven(, 0 trusted)?|opt-equiv summary: ${per} proven, 0 violated, 0 unproven(, 0 trusted)?)$" || true)
 	if [ -n "$bad" ]; then
 		echo "  [FAIL] $name (exact proven/violated/unproven/bounded counts mismatch)" >&2
 		echo "$bad" >&2
