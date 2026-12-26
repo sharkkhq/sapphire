@@ -6165,7 +6165,7 @@ end
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 // @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=69e58f0f9c44e9ebc5a53256f283b3adc503ce73c6ff52065310ce843604ec4b
 // @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=e8666c27a62f06123a34ded376e519a151e4cb08e4af3580f3c1fb90de18bf92
-// @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=77719237f76679d0a47515fa2f1793baec986b7cd06fb92c08b749773271b05c
+// @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=bcdad30adf16ae8ab1c546706112047c20f7f15f5e4130f142ca786a2d51a0c6
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf

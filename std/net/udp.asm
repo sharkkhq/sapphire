@@ -581,20 +581,22 @@ _os_is_darwin:
 			// @loc udp.hydro:55
 			r_s0 = 0
 			// @loc udp.hydro:56
-			let r @ abi.ret0
+			do
+				let r @ abi.ret0
 
-			if_abi darwin
-				movi @r, 1
-			else
-				movi @r, 0
+				if_abi darwin
+					movi @r, 1
+				else
+					movi @r, 0
+				end
+
 			end
-
-			t0 := r0
-			t0:32 := t0:32
-			r_s0 := t0
-			// @loc udp.hydro:63
-			r0 := r_s0
-			.L0:
+		t0 := r0
+		t0:32 := t0:32
+		r_s0 := t0
+		// @loc udp.hydro:63
+		r0 := r_s0
+		.L0:
 		end
 		ret
 	end
@@ -612,20 +614,22 @@ _os_sol_socket:
 			// @loc udp.hydro:67
 			r_s0 = 0
 			// @loc udp.hydro:68
-			let r @ abi.ret0
+			do
+				let r @ abi.ret0
 
-			if_abi linux
-				movi @r, 1
-			else
-				movi @r, 0xffff
+				if_abi linux
+					movi @r, 1
+				else
+					movi @r, 0xffff
+				end
+
 			end
-
-			t0 := r0
-			t0:32 := t0:32
-			r_s0 := t0
-			// @loc udp.hydro:75
-			r0 := r_s0
-			.L1:
+		t0 := r0
+		t0:32 := t0:32
+		r_s0 := t0
+		// @loc udp.hydro:75
+		r0 := r_s0
+		.L1:
 		end
 		ret
 	end
@@ -643,20 +647,22 @@ _os_so_reuseaddr:
 			// @loc udp.hydro:79
 			r_s0 = 0
 			// @loc udp.hydro:80
-			let r @ abi.ret0
+			do
+				let r @ abi.ret0
 
-			if_abi linux
-				movi @r, 2
-			else
-				movi @r, 0x0004
+				if_abi linux
+					movi @r, 2
+				else
+					movi @r, 0x0004
+				end
+
 			end
-
-			t0 := r0
-			t0:32 := t0:32
-			r_s0 := t0
-			// @loc udp.hydro:87
-			r0 := r_s0
-			.L2:
+		t0 := r0
+		t0:32 := t0:32
+		r_s0 := t0
+		// @loc udp.hydro:87
+		r0 := r_s0
+		.L2:
 		end
 		ret
 	end
@@ -674,20 +680,22 @@ _os_so_broadcast:
 			// @loc udp.hydro:91
 			r_s0 = 0
 			// @loc udp.hydro:92
-			let r @ abi.ret0
+			do
+				let r @ abi.ret0
 
-			if_abi linux
-				movi @r, 6
-			else
-				movi @r, 0x0020
+				if_abi linux
+					movi @r, 6
+				else
+					movi @r, 0x0020
+				end
+
 			end
-
-			t0 := r0
-			t0:32 := t0:32
-			r_s0 := t0
-			// @loc udp.hydro:99
-			r0 := r_s0
-			.L3:
+		t0 := r0
+		t0:32 := t0:32
+		r_s0 := t0
+		// @loc udp.hydro:99
+		r0 := r_s0
+		.L3:
 		end
 		ret
 	end
@@ -705,20 +713,22 @@ _os_so_rcvbuf:
 			// @loc udp.hydro:103
 			r_s0 = 0
 			// @loc udp.hydro:104
-			let r @ abi.ret0
+			do
+				let r @ abi.ret0
 
-			if_abi linux
-				movi @r, 8
-			else
-				movi @r, 0x1002
+				if_abi linux
+					movi @r, 8
+				else
+					movi @r, 0x1002
+				end
+
 			end
-
-			t0 := r0
-			t0:32 := t0:32
-			r_s0 := t0
-			// @loc udp.hydro:111
-			r0 := r_s0
-			.L4:
+		t0 := r0
+		t0:32 := t0:32
+		r_s0 := t0
+		// @loc udp.hydro:111
+		r0 := r_s0
+		.L4:
 		end
 		ret
 	end
@@ -736,20 +746,22 @@ _os_so_sndbuf:
 			// @loc udp.hydro:115
 			r_s0 = 0
 			// @loc udp.hydro:116
-			let r @ abi.ret0
+			do
+				let r @ abi.ret0
 
-			if_abi linux
-				movi @r, 7
-			else
-				movi @r, 0x1001
+				if_abi linux
+					movi @r, 7
+				else
+					movi @r, 0x1001
+				end
+
 			end
-
-			t0 := r0
-			t0:32 := t0:32
-			r_s0 := t0
-			// @loc udp.hydro:123
-			r0 := r_s0
-			.L5:
+		t0 := r0
+		t0:32 := t0:32
+		r_s0 := t0
+		// @loc udp.hydro:123
+		r0 := r_s0
+		.L5:
 		end
 		ret
 	end
@@ -767,21 +779,23 @@ _os_eagain:
 			// @loc udp.hydro:127
 			r_s0 = 0
 			// @loc udp.hydro:128
-			let r @ abi.ret0
+			do
+				let r @ abi.ret0
 
-			if_abi linux
-				movi @r, -11
-			elseif_abi darwin
-				movi @r, -35
-			else
-				movi @r, -10035
+				if_abi linux
+					movi @r, -11
+				elseif_abi darwin
+					movi @r, -35
+				else
+					movi @r, -10035
+				end
+
 			end
-
-			t0 := r0
-			r_s0 := t0
-			// @loc udp.hydro:137
-			r0 := r_s0
-			.L6:
+		t0 := r0
+		r_s0 := t0
+		// @loc udp.hydro:137
+		r0 := r_s0
+		.L6:
 		end
 		ret
 	end
@@ -799,22 +813,24 @@ _os_af_inet6:
 			// @loc udp.hydro:141
 			r_s0 = 0
 			// @loc udp.hydro:142
-			let r @ abi.ret0
+			do
+				let r @ abi.ret0
 
-			if_abi linux
-				movi @r, 10
-			elseif_abi darwin
-				movi @r, 30
-			else
-				movi @r, 23
+				if_abi linux
+					movi @r, 10
+				elseif_abi darwin
+					movi @r, 30
+				else
+					movi @r, 23
+				end
+
 			end
-
-			t0 := r0
-			t0:32 := t0:32
-			r_s0 := t0
-			// @loc udp.hydro:151
-			r0 := r_s0
-			.L7:
+		t0 := r0
+		t0:32 := t0:32
+		r_s0 := t0
+		// @loc udp.hydro:151
+		r0 := r_s0
+		.L7:
 		end
 		ret
 	end

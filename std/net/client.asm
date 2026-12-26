@@ -13812,12 +13812,12 @@ end
 // @hydro-input kind=asm path=std/net/http_chunked.asm ver=1.0.0 blake3=f650bfcd5df1b3b79ae54bec467ac0fbcef70acfe2d3e611b561bdd2a5fb8c9a
 // @hydro-input kind=asm path=std/net/http_util.asm ver=1.0.0 blake3=f1b378942dc089691228dfa0852be0b32f81e08899dd046133d6576e41c53d12
 // @hydro-input kind=asm path=std/net/qpack.asm ver=1.0.0 blake3=d62b14981103a977cdd466c16f338a80a432e08e5c21bdb009e12e0c26024936
-// @hydro-input kind=asm path=std/net/quic.asm ver=1.0.0 blake3=5dba84c32ab3c0ec1aac2e46b1f98ec5957b263eecb19457396c9b587d29e68a
-// @hydro-input kind=asm path=std/net/tls.asm ver=1.0.0 blake3=e8f37173ff9ddbbd04caeadc410721abad5569a6ee87d3e1804701f12d1b4d75
-// @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=77719237f76679d0a47515fa2f1793baec986b7cd06fb92c08b749773271b05c
+// @hydro-input kind=asm path=std/net/quic.asm ver=1.0.0 blake3=ad81c424bfe7455f20c961d25e83425fecda5985f47d3b21497942bcb7cc1e82
+// @hydro-input kind=asm path=std/net/tls.asm ver=1.0.0 blake3=d7c7bd60fe66b903c15cdd97214367f8f6d000fdd4a76ab1883ff2841422cb01
+// @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=bcdad30adf16ae8ab1c546706112047c20f7f15f5e4130f142ca786a2d51a0c6
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
-// @hydro-input kind=asm path=std/net/udp.asm ver=1.0.0 blake3=8152c98ddd82cad1acdd72e1b890d8ccbc178dc6ca62d915a76a557c640255e1
+// @hydro-input kind=asm path=std/net/udp.asm ver=1.0.0 blake3=e529a79bd4302843437b52175ed3b2c34f966a88dc73f5038b291f5da615eeb6
 // @hydro-input kind=asm path=std/net/url.asm ver=1.0.0 blake3=8f9c091dcfbf76fbae5315dd7f5092d325dde138e6386d285fc699da77a15369
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf
 // @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=628db788d8c11f549210582b009f6c081389a0365e03edff8a64ac95789c1186

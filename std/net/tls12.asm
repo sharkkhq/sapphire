@@ -1052,62 +1052,64 @@ _ct_eq:
 			r_s4 := a1
 			mem64[stack + frame.l2] = a2
 			// @loc tls12.hydro:290
+			do
 
-			// prove: secret_mem abi.arg0, abi.arg1
+				// prove: secret_mem abi.arg0, abi.arg1
 
-			// @loc tls12.hydro:293
-			t0 = 0
-			if r_s3 == t0 then
-				goto .L8
 			end
-			t0 = 0
-			if r_s4 ~= t0 then
-				goto .L7
-			end
-			.L8:
-			// @loc tls12.hydro:294
-			r0 = 0
-			goto .L6
-			.L7:
-			// @loc tls12.hydro:296
-			r_s1 = 0
-			// @loc tls12.hydro:297
-			r_s0 = 0
-			// @loc tls12.hydro:298
-			.L9:
-			t0 = mem64[stack + frame.l2]
-			if r_s0 >=u t0 then
-				goto .L10
-			end
-			// @loc tls12.hydro:299
-			t0 = mem8[r_s3 + r_s0]
-			mem64[stack + frame.e0] = t0
-			t0 = mem8[r_s4 + r_s0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			r_s2 := t0
-			// @loc tls12.hydro:300
-			t0 := r_s1
-			t0:32 |= r_s2:32
-			r_s1 := t0
-			// @loc tls12.hydro:301
-			r_s0 += 1
-			goto .L9
-			.L10:
-			// @loc tls12.hydro:303
-			t0 := r_s1
-			t1 = 0
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, eq
-			elseif_arch x86
-				cmp @t0, @t1
-				sete r10b
-				movzx @t0:32, r10b
-			end
-			r0 := t0
-			.L6:
+		// @loc tls12.hydro:293
+		t0 = 0
+		if r_s3 == t0 then
+			goto .L8
+		end
+		t0 = 0
+		if r_s4 ~= t0 then
+			goto .L7
+		end
+		.L8:
+		// @loc tls12.hydro:294
+		r0 = 0
+		goto .L6
+		.L7:
+		// @loc tls12.hydro:296
+		r_s1 = 0
+		// @loc tls12.hydro:297
+		r_s0 = 0
+		// @loc tls12.hydro:298
+		.L9:
+		t0 = mem64[stack + frame.l2]
+		if r_s0 >=u t0 then
+			goto .L10
+		end
+		// @loc tls12.hydro:299
+		t0 = mem8[r_s3 + r_s0]
+		mem64[stack + frame.e0] = t0
+		t0 = mem8[r_s4 + r_s0]
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		r_s2 := t0
+		// @loc tls12.hydro:300
+		t0 := r_s1
+		t0:32 |= r_s2:32
+		r_s1 := t0
+		// @loc tls12.hydro:301
+		r_s0 += 1
+		goto .L9
+		.L10:
+		// @loc tls12.hydro:303
+		t0 := r_s1
+		t1 = 0
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, eq
+		elseif_arch x86
+			cmp @t0, @t1
+			sete r10b
+			movzx @t0:32, r10b
+		end
+		r0 := t0
+		.L6:
 		end
 		ret
 	end

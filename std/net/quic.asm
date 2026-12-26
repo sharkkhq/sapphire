@@ -3871,114 +3871,116 @@ _build_nonce:
 			r_s2 := a1
 			r_s0 := a2
 			// @loc quic.hydro:670
+			do
 
-			// prove: secret_mem abi.arg0, abi.arg2
-			// prove: secret abi.arg1
+				// prove: secret_mem abi.arg0, abi.arg2
+				// prove: secret abi.arg1
 
-			// @loc quic.hydro:674
-			r_s1 = 0
-			// @loc quic.hydro:675
-			.L59:
-			if r_s1 >=u 12 then
-				goto .L60
 			end
-			// @loc quic.hydro:676
-			t0 = mem8[r_s3 + r_s1]
-			mem8[r_s0 + r_s1] = t0
-			// @loc quic.hydro:677
-			t0 := r_s1
-			t0 += 1
-			r_s1 := t0
-			goto .L59
-			.L60:
-			// @loc quic.hydro:679
-			t0 = mem8[r_s0 + 4]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 >>= 56
-			t0 &= 255
-			t0 = zext8(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			mem8[r_s0 + 4] = t0
-			// @loc quic.hydro:680
-			t0 = mem8[r_s0 + 5]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 >>= 48
-			t0 &= 255
-			t0 = zext8(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			mem8[r_s0 + 5] = t0
-			// @loc quic.hydro:681
-			t0 = mem8[r_s0 + 6]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 >>= 40
-			t0 &= 255
-			t0 = zext8(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			mem8[r_s0 + 6] = t0
-			// @loc quic.hydro:682
-			t0 = mem8[r_s0 + 7]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 >>= 32
-			t0 &= 255
-			t0 = zext8(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			mem8[r_s0 + 7] = t0
-			// @loc quic.hydro:683
-			t0 = mem8[r_s0 + 8]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 >>= 24
-			t0 &= 255
-			t0 = zext8(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			mem8[r_s0 + 8] = t0
-			// @loc quic.hydro:684
-			t0 = mem8[r_s0 + 9]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 >>= 16
-			t0 &= 255
-			t0 = zext8(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			mem8[r_s0 + 9] = t0
-			// @loc quic.hydro:685
-			t0 = mem8[r_s0 + 10]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 >>= 8
-			t0 &= 255
-			t0 = zext8(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			mem8[r_s0 + 10] = t0
-			// @loc quic.hydro:686
-			t0 = mem8[r_s0 + 11]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			t0 &= 255
-			t0 = zext8(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 ~= t1
-			mem8[r_s0 + 11] = t0
-			.L58:
+		// @loc quic.hydro:674
+		r_s1 = 0
+		// @loc quic.hydro:675
+		.L59:
+		if r_s1 >=u 12 then
+			goto .L60
+		end
+		// @loc quic.hydro:676
+		t0 = mem8[r_s3 + r_s1]
+		mem8[r_s0 + r_s1] = t0
+		// @loc quic.hydro:677
+		t0 := r_s1
+		t0 += 1
+		r_s1 := t0
+		goto .L59
+		.L60:
+		// @loc quic.hydro:679
+		t0 = mem8[r_s0 + 4]
+		mem64[stack + frame.e0] = t0
+		t0 := r_s2
+		t0 >>= 56
+		t0 &= 255
+		t0 = zext8(t0)
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		mem8[r_s0 + 4] = t0
+		// @loc quic.hydro:680
+		t0 = mem8[r_s0 + 5]
+		mem64[stack + frame.e0] = t0
+		t0 := r_s2
+		t0 >>= 48
+		t0 &= 255
+		t0 = zext8(t0)
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		mem8[r_s0 + 5] = t0
+		// @loc quic.hydro:681
+		t0 = mem8[r_s0 + 6]
+		mem64[stack + frame.e0] = t0
+		t0 := r_s2
+		t0 >>= 40
+		t0 &= 255
+		t0 = zext8(t0)
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		mem8[r_s0 + 6] = t0
+		// @loc quic.hydro:682
+		t0 = mem8[r_s0 + 7]
+		mem64[stack + frame.e0] = t0
+		t0 := r_s2
+		t0 >>= 32
+		t0 &= 255
+		t0 = zext8(t0)
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		mem8[r_s0 + 7] = t0
+		// @loc quic.hydro:683
+		t0 = mem8[r_s0 + 8]
+		mem64[stack + frame.e0] = t0
+		t0 := r_s2
+		t0 >>= 24
+		t0 &= 255
+		t0 = zext8(t0)
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		mem8[r_s0 + 8] = t0
+		// @loc quic.hydro:684
+		t0 = mem8[r_s0 + 9]
+		mem64[stack + frame.e0] = t0
+		t0 := r_s2
+		t0 >>= 16
+		t0 &= 255
+		t0 = zext8(t0)
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		mem8[r_s0 + 9] = t0
+		// @loc quic.hydro:685
+		t0 = mem8[r_s0 + 10]
+		mem64[stack + frame.e0] = t0
+		t0 := r_s2
+		t0 >>= 8
+		t0 &= 255
+		t0 = zext8(t0)
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		mem8[r_s0 + 10] = t0
+		// @loc quic.hydro:686
+		t0 = mem8[r_s0 + 11]
+		mem64[stack + frame.e0] = t0
+		t0 := r_s2
+		t0 &= 255
+		t0 = zext8(t0)
+		t1 := t0
+		t0 = mem64[stack + frame.e0]
+		t0 ~= t1
+		mem8[r_s0 + 11] = t0
+		.L58:
 		end
 		ret
 	end

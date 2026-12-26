@@ -689,24 +689,26 @@ _noise_sqrt:
 			// @loc noise.hydro:68
 			t0 := r_s1
 			a0 := t0
-			let v @ abi.arg0
-			let r @ abi.ret0
+			do
+				let v @ abi.arg0
+				let r @ abi.ret0
 
-			if_arch aarch64
-				fmov d0, @v
-				fsqrt d0, d0
-				fmov @r, d0
-			elseif_arch x86
-				movq xmm0, @v
-				sqrtsd xmm0, xmm0
-				movq @r, xmm0
+				if_arch aarch64
+					fmov d0, @v
+					fsqrt d0, d0
+					fmov @r, d0
+				elseif_arch x86
+					movq xmm0, @v
+					sqrtsd xmm0, xmm0
+					movq @r, xmm0
+				end
+
 			end
-
-			t0 := r0
-			r_s0 := t0
-			// @loc noise.hydro:79
-			r0 := r_s0
-			.L18:
+		t0 := r0
+		r_s0 := t0
+		// @loc noise.hydro:79
+		r0 := r_s0
+		.L18:
 		end
 		ret
 	end
