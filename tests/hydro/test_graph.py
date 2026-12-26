@@ -575,6 +575,176 @@ def check_inputs(root):
     assert 'cycl' in error and not (root / 'cycle/main.asm').exists(), error
 
 
+def check_shared_resolution(root):
+    # 1. Package [package].entry + relative paths + re-exports + target variants + mixed .asm/.hydro
+    app = root / 'app'
+    pkg = root / 'pkg_ent'
+    shared = root / 'shared'
+    write(app / 'sapphire.toml', '[packages]\npkgent = "../pkg_ent"\n')
+    write(pkg / 'sapphire.toml', '[package]\nentry = "src/entry.hydro"\n')
+    write(shared / 'util.hydro', '''region text
+\texport inline function add_base(x: i64): i64
+\t\treturn x + 10
+\tend
+end
+''')
+    write(pkg / 'src/sub/leaf.asm', '''// hydro: function seven(): i64
+contract seven
+\tinputs none
+\toutputs abi.ret0
+\tclobbers abi.ret0, flags
+\tstack_net 0
+end
+region text
+seven:
+\tdo
+\t\tlet r0 @ abi.ret0
+\t\tr0 = 7
+\t\tret
+\tend
+end
+''')
+    write(pkg / 'src/entry.hydro', '''import "./sub/leaf.asm" as leaf
+region text
+\texport noinline function combined(): i64
+\t\treturn leaf.seven() + 10
+\tend
+end
+''')
+    # Target-variant .asm modules (plat.asm + plat_abisysv_x64.asm + plat_abiaapcs64.asm)
+    for fname, val in [('plat.asm', 1), ('plat_abisysv_x64.asm', 20), ('plat_abiaapcs64.asm', 25)]:
+        write(app / fname, f'''// hydro: function tag(): i64
+contract tag
+\tinputs none
+\toutputs abi.ret0
+\tclobbers abi.ret0, flags
+\tstack_net 0
+end
+region text
+tag:
+\tdo
+\t\tlet r0 @ abi.ret0
+\t\tr0 = {val}
+\t\tret
+\tend
+end
+''')
+    write(app / 'main.asm', '''import "std/host_exe.asm" as host
+import "pkgent" as pe
+import "../pkg_ent/src/sub/leaf.asm" as leaf
+import "plat.asm" as plat
+
+region text
+entry_main:
+\tdo
+\t\tlet sv0 @ abi.s0, r0 @ abi.ret0
+\t\tframe save abi.lr, abi.s0, align 16
+\t\t\tinvoke pe.combined
+\t\t\tsv0 = r0
+\t\t\tinvoke plat.tag
+\t\t\tr0 += sv0
+\t\tend
+\t\tret
+\tend
+end
+
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=entry_main)
+emit text
+emit pe.text
+emit leaf.text
+emit plat.text
+align host.PAGE_SIZE
+text_end:
+\temit host.footer
+mem_end:
+''')
+    target = 'aapcs64' if platform.machine() == 'aarch64' else 'sysv_x64'
+    expected_rc = 17 + (25 if target == 'aapcs64' else 20)
+    exe = app / 'app_bin'
+    run(SAPPHIRE, 'build', app / 'main.asm', '-t', target, '-o', exe, cwd=app)
+    exe.chmod(0o755)
+    assert subprocess.run([exe]).returncode == expected_rc
+    # Also verify cross-ABI variant builds cleanly (distinct binary bytes from target variant).
+    other = 'sysv_x64' if target == 'aapcs64' else 'aapcs64'
+    exe_other = app / 'app_other'
+    run(SAPPHIRE, 'build', app / 'main.asm', '-t', other, '-o', exe_other, cwd=app)
+    assert exe_other.read_bytes() != exe.read_bytes()
+
+    # Verify standalone hydro graph build also resolves package + relative .hydro + re-exports.
+    hpkg = root / 'pkg_hydro'
+    write(hpkg / 'sapphire.toml', '[package]\nhydro = "src/reexp.hydro"\n')
+    write(hpkg / 'src/sub/hleaf.hydro', '''region text
+\texport noinline function seven(): i64
+\t\treturn 7
+\tend
+end
+''')
+    write(hpkg / 'src/reexp.hydro', '''export from "../../shared/util.hydro" { add_base }
+export import "./sub/hleaf.hydro" as hsub
+''')
+    hroot_dir = root / 'happ'
+    write(hroot_dir / 'sapphire.toml', '[packages]\npkgh = "../pkg_hydro"\n')
+    hroot = hroot_dir / 'hroot.hydro'
+    write(hroot, '''import "pkgh" as re
+import "../pkg_ent/src/entry.hydro" as pe
+region text
+\texport function main(argc: u64, argv: **const u8, envp: **const u8): i64
+\t\treturn pe.combined() + re.add_base(re.hsub.seven())
+\tend
+end
+''')
+    hout = root / 'hshared_out'
+    hplan = hout / 'graph.json'
+    hbin = hout / 'hroot_bin'
+    run(HYDRO, 'build', hroot, '-t', target, '--out-dir', hout, '--plan', hplan, '-o', hbin, cwd=hroot_dir)
+    assert subprocess.run([hbin]).returncode == 34
+
+    # 2. Order-independent cycle detection (.hydro <-> .hydro in both directions)
+    cyc = root / 'cycles'
+    write(cyc / 'a.hydro', 'import "b.hydro" as b\nexport const x: u64 = 1\n')
+    write(cyc / 'b.hydro', 'import "a.hydro" as a\nexport const y: u64 = 2\n')
+    for start in (cyc / 'a.hydro', cyc / 'b.hydro'):
+        err = run(HYDRO, 'compile', start, '--graph', '--out-dir', cyc / ('out_' + start.stem), success=False)
+        assert 'cycl' in err.lower(), err
+
+    # 3. Order-independent mixed .asm -> .hydro -> .asm cycle detection
+    mcyc = root / 'mixed_cycles'
+    write(mcyc / 'ok.asm', 'VAL = 1\n')
+    write(mcyc / 'loop.hydro', '''import "loop_asm.asm" as la
+region text
+\texport function f(): i64
+\t\treturn la.g()
+\tend
+end
+''')
+    write(mcyc / 'loop_asm.asm', '''// hydro: function g(): i64
+import "loop.hydro" as lh
+contract g
+\tinputs none
+\toutputs abi.ret0
+\tclobbers abi.ret0, flags
+\tstack_net 0
+end
+region text
+g:
+\tdo
+\t\tframe save abi.lr, align 16
+\t\t\tinvoke lh.f
+\t\tend
+\t\tret
+\tend
+end
+''')
+    write(mcyc / 'order1.asm', 'import "ok.asm" as ok\nimport "loop_asm.asm" as la\nnop\n')
+    write(mcyc / 'order2.asm', 'import "loop.hydro" as lh\nimport "ok.asm" as ok\nnop\n')
+    for entry in (mcyc / 'order1.asm', mcyc / 'order2.asm'):
+        err = run(SAPPHIRE, 'build', entry, '-t', target, '-o', mcyc / (entry.stem + '.bin'),
+                  cwd=mcyc, success=False)
+        assert 'cycl' in err.lower(), (entry.name, err)
+
+
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         check_default_cache(Path(directory))
@@ -587,3 +757,4 @@ if __name__ == '__main__':
         for abi in ('sysv_x64', 'aapcs64'):
             graph(Path(directory), abi)
         check_packages(Path(directory) / 'packages')
+        check_shared_resolution(Path(directory) / 'shared_res')

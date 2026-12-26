@@ -323,4 +323,142 @@ grep -q 'r0 += 2' "$TMP/cli_proj.asm"
 "$SAP" check --target sysv_x64,aapcs64 --lint --fmt "$TMP/cli_proj.asm" >/dev/null
 echo "  PASS: CLI sapphire project open/apply round-trip + dual-ABI proof"
 
+echo "=== 3. Milestone 1: Warm 'sapphire serve' Embedded Hydro Session (Zero External hydro) ==="
+mkdir -p "$TMP/iso_serve_bin" "$TMP/serve_hydro_proj"
+cp "$SAP" "$TMP/iso_serve_bin/sapphire"
+chmod +x "$TMP/iso_serve_bin/sapphire"
+ln -s "$ROOT/std" "$TMP/iso_serve_bin/std"
+python3 - "$TMP/iso_serve_bin/sapphire" "$TMP/serve_hydro_proj" <<'PY'
+import sys, os, json, subprocess
+
+ISO_SAP, PROJ = sys.argv[1], sys.argv[2]
+
+leaf_path = os.path.join(PROJ, "leaf.hydro")
+helper_path = os.path.join(PROJ, "helper.hydro")
+main_path = os.path.join(PROJ, "main.asm")
+
+leaf_good = """region text
+
+export inline function base(): i64
+\treturn 21
+end
+
+end
+"""
+
+leaf_bad = """region text
+
+export inline function base(): i64
+\treturn undefined_leaf_symbol
+end
+
+end
+"""
+
+helper_src = """import "leaf.hydro" as leaf
+
+region text
+
+export function answer(): i64
+\treturn leaf.base() + leaf.base()
+end
+
+end
+"""
+
+main_src = """import "helper.hydro" as helper
+
+contract call_helper
+\tinputs    none
+\toutputs   abi.ret0
+\tclobbers  abi.volatile_gp, flags
+\tstack_max 64
+\tstack_net 0
+end
+
+region text
+call_helper:
+\tdo
+\t\tframe save abi.lr, align 16
+\t\t\tinvoke helper.answer
+\t\tend
+\t\tret
+\tend
+end
+
+org 0x1000
+emit text
+emit helper.text
+"""
+
+open(leaf_path, "w").write(leaf_good)
+open(helper_path, "w").write(helper_src)
+open(main_path, "w").write(main_src)
+
+env = dict(os.environ)
+env["PATH"] = "/usr/bin:/bin"
+
+proc = subprocess.Popen(
+    [ISO_SAP, "serve"],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    cwd=PROJ,
+    env=env,
+    text=True,
+    bufsize=1,
+)
+
+req_id = 0
+def rpc(method, params=None):
+    global req_id
+    req_id += 1
+    msg = {"jsonrpc": "2.0", "id": req_id, "method": method}
+    if params is not None:
+        msg["params"] = params
+    proc.stdin.write(json.dumps(msg) + "\n")
+    proc.stdin.flush()
+    line = proc.stdout.readline()
+    assert line, f"Server EOF on {method}; stderr={proc.stderr.read()}"
+    resp = json.loads(line)
+    assert resp.get("id") == req_id, f"ID mismatch: {resp}"
+    return resp
+
+# (b) Alternating targets in one persistent session
+for tgt in ("sysv_x64", "aapcs64", "win64_x64", "sysv_x64"):
+    r = rpc("check", {"file": main_path, "targets": [tgt]})
+    res = r["result"]
+    assert res["ok"] is True and res["errors"] == 0, (tgt, res)
+print("  PASS: warm serve check across sysv_x64 -> aapcs64 -> win64_x64 -> sysv_x64 (0 errors)")
+
+# (c) Introduce error in leaf.hydro -> error JSON names leaf.hydro (not a synthetic buffer)
+open(leaf_path, "w").write(leaf_bad)
+r_err = rpc("check", {"file": main_path, "targets": ["sysv_x64"]})
+res_err = r_err["result"]
+assert res_err["ok"] is False and res_err["errors"] > 0, res_err
+raw_err = json.dumps(res_err)
+assert "leaf.hydro" in raw_err, f"Expected leaf.hydro in check error response: {raw_err}"
+assert "<synthetic>" not in raw_err and "<buffer>" not in raw_err, raw_err
+print("  PASS: warm serve check reports error naming leaf.hydro (no synthetic buffer)")
+
+# (d) Fix leaf.hydro -> fresh clean 0-error results across sysv_x64 & aapcs64 in same session
+open(leaf_path, "w").write(leaf_good)
+r_fix = rpc("check", {"file": main_path, "targets": ["sysv_x64", "aapcs64"]})
+res_fix = r_fix["result"]
+assert res_fix["ok"] is True and res_fix["errors"] == 0, res_fix
+print("  PASS: warm serve check recovers cleanly after fixing leaf.hydro (sysv_x64 + aapcs64)")
+
+# (e) plan RPC reports embedded hydro_frontend
+r_plan = rpc("plan", {"file": main_path})
+res_plan = r_plan["result"]
+assert res_plan.get("hydro_frontend") == "embedded", res_plan
+print("  PASS: warm serve plan RPC reports hydro_frontend=embedded")
+
+r_sh = rpc("shutdown")
+assert r_sh["result"]["shutdown"] is True
+proc.stdin.close()
+assert proc.wait(timeout=5) == 0
+print("  PASS: clean embedded-hydro server shutdown (rc=0)")
+PY
+
 echo "=== ALL SERVE & PROJECTION EDITING TESTS PASSED ==="
