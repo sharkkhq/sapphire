@@ -272,6 +272,13 @@ contract bind_mod_alias
 	stack_net 0
 end
 
+contract index_unit_mod_name
+	inputs    abi.arg0, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+	stack_max 224
+	stack_net 0
+end
+
 contract find_mod_by_canon_name
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -791,11 +798,26 @@ symbol_needs_reloc:
 is_directive:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let initial @ abi.arg2, base @ abi.arg3
 		let s_name @ abi.s0, s_tbl @ abi.s1, s_idx @ abi.s2
+		initial:32 = mem8[a0]
+		initial |= 32
+		initial -= 'a'
+		if initial >u 25 then
+			r0 = 0
+			ret
+		end
+		addr.near @base, _core_dir_tbl
+		initial <<= 1
+		a1:32 = mem16[base + initial]
+		if a1 == 0 then
+			r0 = 0
+			ret
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			s_name = a0
-			addr.near @s_tbl, _core_dir_tbl
-			s_idx = 0
+			s_tbl = base
+			s_idx = a1
 			a1 = mem64[s_tbl + s_idx]
 			while a1 ~= 0 do
 				a1 += s_tbl
@@ -859,13 +881,30 @@ _d_imp_sym:  byte "import_sym", 0
 _d_link:     byte "link", 0
 align 8
 _core_dir_tbl:
-	qword _d_bits - _core_dir_tbl, _d_org - _core_dir_tbl, _d_byte - _core_dir_tbl, _d_cstr - _core_dir_tbl, _d_word - _core_dir_tbl, _d_dword - _core_dir_tbl
-	qword _d_qword - _core_dir_tbl, _d_f32 - _core_dir_tbl, _d_f64 - _core_dir_tbl, _d_fill - _core_dir_tbl, _d_align - _core_dir_tbl, _d_padto - _core_dir_tbl, _d_reserve - _core_dir_tbl, _d_include - _core_dir_tbl
-	qword _d_import - _core_dir_tbl, _d_region - _core_dir_tbl, _d_emit - _core_dir_tbl
-	qword _d_struct - _core_dir_tbl, _d_enum - _core_dir_tbl, _d_bitfield - _core_dir_tbl, _d_assert - _core_dir_tbl, _d_contract - _core_dir_tbl, _d_frame - _core_dir_tbl, _d_shader - _core_dir_tbl
-	qword _d_if_arch - _core_dir_tbl, _d_eif_arch - _core_dir_tbl, _d_if_abi - _core_dir_tbl, _d_eif_abi - _core_dir_tbl, _d_if_gpu - _core_dir_tbl, _d_eif_gpu - _core_dir_tbl, _d_if_const - _core_dir_tbl, _d_eif_const - _core_dir_tbl
-	qword _d_export - _core_dir_tbl, _d_extern - _core_dir_tbl, _d_alias - _core_dir_tbl, _d_dll_imp - _core_dir_tbl, _d_pin - _core_dir_tbl, _d_mod_ver - _core_dir_tbl
-	qword _d_exe_kind - _core_dir_tbl, _d_lib_id - _core_dir_tbl, _d_imp_lib - _core_dir_tbl, _d_imp_sym - _core_dir_tbl, 0
+	word _dir_a - _core_dir_tbl, _dir_b - _core_dir_tbl, _dir_c - _core_dir_tbl, _dir_d - _core_dir_tbl
+	word _dir_e - _core_dir_tbl, _dir_f - _core_dir_tbl, 0, 0, _dir_i - _core_dir_tbl, 0, 0
+	word _dir_l - _core_dir_tbl, _dir_m - _core_dir_tbl, 0, _dir_o - _core_dir_tbl, _dir_p - _core_dir_tbl
+	word _dir_q - _core_dir_tbl, _dir_r - _core_dir_tbl, _dir_s - _core_dir_tbl, 0, 0, 0, _dir_w - _core_dir_tbl, 0, 0, 0
+align 8
+_dir_a: qword _d_align - _core_dir_tbl, _d_assert - _core_dir_tbl, _d_alias - _core_dir_tbl, 0
+_dir_b: qword _d_bits - _core_dir_tbl, _d_byte - _core_dir_tbl, _d_bitfield - _core_dir_tbl, 0
+_dir_c: qword _d_cstr - _core_dir_tbl, _d_contract - _core_dir_tbl, 0
+_dir_d: qword _d_dword - _core_dir_tbl, _d_dll_imp - _core_dir_tbl, 0
+_dir_e:
+	qword _d_emit - _core_dir_tbl, _d_enum - _core_dir_tbl, _d_export - _core_dir_tbl, _d_extern - _core_dir_tbl, _d_exe_kind - _core_dir_tbl
+	qword _d_eif_arch - _core_dir_tbl, _d_eif_abi - _core_dir_tbl, _d_eif_gpu - _core_dir_tbl, _d_eif_const - _core_dir_tbl, 0
+_dir_f: qword _d_f32 - _core_dir_tbl, _d_f64 - _core_dir_tbl, _d_fill - _core_dir_tbl, _d_frame - _core_dir_tbl, 0
+_dir_i:
+	qword _d_include - _core_dir_tbl, _d_import - _core_dir_tbl, _d_imp_lib - _core_dir_tbl, _d_imp_sym - _core_dir_tbl
+	qword _d_if_arch - _core_dir_tbl, _d_if_abi - _core_dir_tbl, _d_if_gpu - _core_dir_tbl, _d_if_const - _core_dir_tbl, 0
+_dir_l: qword _d_lib_id - _core_dir_tbl, 0
+_dir_m: qword _d_mod_ver - _core_dir_tbl, 0
+_dir_o: qword _d_org - _core_dir_tbl, 0
+_dir_p: qword _d_padto - _core_dir_tbl, _d_pin - _core_dir_tbl, 0
+_dir_q: qword _d_qword - _core_dir_tbl, 0
+_dir_r: qword _d_reserve - _core_dir_tbl, _d_region - _core_dir_tbl, 0
+_dir_s: qword _d_struct - _core_dir_tbl, _d_shader - _core_dir_tbl, 0
+_dir_w: qword _d_word - _core_dir_tbl, 0
 
 align 4
 // is_reserved(name) -> 1/0
@@ -893,6 +932,10 @@ is_reserved:
 // Module & Symbol Lookup Helpers
 // ============================================================================
 
+// Stored keys are caller + 1 (zero is empty). Reserve the last key for
+// unit names; hash it as caller 0xfffffffe so rehash needs no special case.
+UNIT_NAME_KEY = 0xffffffff
+
 // find_mod_alias(mod_idx, name) -> target_mid or -1
 find_mod_alias:
 	do
@@ -902,10 +945,25 @@ find_mod_alias:
 			r0 = -1
 			ret
 		end
-		a2 = mem64[state + sapphire.ST_MOD_LEN]
-		if a0 >=s a2 then
-			r0 = -1
-			ret
+		movi @a2, UNIT_NAME_KEY
+		if a0 == a2 then
+			a2 = mem64[state + sapphire.ST_OUT_BUF]
+			if a2 == 0 then
+				r0 = -1
+				ret
+			end
+			a2 = mem64[state + sapphire.ST_MOD_ALIAS_HT]
+			if a2 == 0 then
+				r0 = -1
+				ret
+			end
+			a0 -= 1
+		else
+			a2 = mem64[state + sapphire.ST_MOD_LEN]
+			if a0 >=s a2 then
+				r0 = -1
+				ret
+			end
 		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(h_sv: u64), align 16
 			s_name = a1
@@ -1003,6 +1061,11 @@ bind_mod_alias:
 				end
 				goto .bma_ret
 			end
+			movi @t0, UNIT_NAME_KEY
+			if s_cid == t0 then
+				s_cid -= 1
+				goto .bma_index
+			end
 			a0 = sapphire.MA_SIZE
 			invoke sys.alloc
 			mem64[r0 + sapphire.MA_NAME] = s_name
@@ -1013,6 +1076,7 @@ bind_mod_alias:
 			t0 = mem64[r0 + sapphire.MOD_ALIASES]
 			mem64[s_ht + sapphire.MA_NEXT] = t0
 			mem64[r0 + sapphire.MOD_ALIASES] = s_ht
+			.bma_index:
 			// Insert into ST_MOD_ALIAS_HT (guarded for compact difftest stubs; grows geometrically)
 			t0 = mem64[state + sapphire.ST_OUT_BUF]
 			if t0 ~= 0 then
@@ -1129,6 +1193,24 @@ bind_mod_alias:
 			.bma_ret:
 		end
 		ret
+	end
+
+// alloc_unique_mod_name guarantees uniqueness; repeated includes are idempotent.
+index_unit_mod_name:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, saved_id @ abi.t0, res @ abi.ret0
+		a1 = mem64[state + sapphire.ST_OUT_BUF]
+		if a1 == 0 then
+			ret
+		end
+		frame save abi.lr, align 16
+			saved_id = a0
+			invoke mod_ptr
+			a1 = mem64[res + sapphire.MOD_NAME]
+			a2 = saved_id
+		end
+		movi @a0, UNIT_NAME_KEY
+		tail_invoke bind_mod_alias
 	end
 
 // find_mod_by_canon_name(name) -> idx or -1
@@ -1324,6 +1406,16 @@ find_mod_in_scope:
 				goto .fms_ret
 			end
 			// 3b. Canonical names of include-unit modules
+			a0 = mem64[state + sapphire.ST_OUT_BUF]
+			if a0 ~= 0 then
+				a0 = mem64[state + sapphire.ST_MOD_ALIAS_HT]
+				if a0 ~= 0 then
+					movi @a0, UNIT_NAME_KEY
+					a1 = s_name
+					invoke find_mod_alias
+					goto .fms_ret
+				end
+			end
 			s_i = 0
 			while s_i <s s_len do
 				a0 = s_i
@@ -3113,6 +3205,8 @@ parse_include_ex:
 						t0 = mem64[s_tmp + sapphire.MOD_FLAGS]
 						t0 |= sapphire.MODF_UNIT
 						mem64[s_tmp + sapphire.MOD_FLAGS] = t0
+						a0 = s_mid
+						invoke index_unit_mod_name
 					end
 					t0 = mem64[s_args + PIA_IS_ROOT]
 					if t0 == 0 then
@@ -3221,6 +3315,10 @@ parse_include_ex:
 				end
 			end
 			mem64[r0 + sapphire.MOD_FLAGS] = t0
+			if t0 ~= 0 then
+				a0 = s_mid
+				invoke index_unit_mod_name
+			end
 
 			// Bind alias in caller's lexical scope
 			t0 = mem64[s_args + PIA_IS_ROOT]
