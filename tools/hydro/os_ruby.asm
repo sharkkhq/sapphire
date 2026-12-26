@@ -877,17 +877,18 @@ hash_blake3:
 				s_ptr := a0
 				s_len := a1
 				s_out := a2
+				// EXE1 is position-independent: resolve the target relative to code.
 				invoke cpu.has_avx2
-				t0 := r0
+				if r0 ~= 0 then
+					addr @t0, blake3.hash_avx2
+				else
+					addr @t0, blake3.hash
+				end
 				a0 := s_ptr
 				a1 := s_len
 				a2 := s_out
 				a3 = 32
-				if t0 ~= 0 then
-					invoke blake3.hash_avx2 // advise:ignore cpu-feature-mismatch
-				else
-					invoke blake3.hash
-				end
+				invoke_ind @t0 // advise:contract blake3.hash_avx2
 			end
 			ret
 		end

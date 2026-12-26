@@ -813,110 +813,109 @@ parse_iso8601:
 				// Optional timezone: Z / z / ±HH:MM / ±HHMM
 				if p <u endp then
 					t0 = mem8[p]
-					if t0 == 90 then // advise:ignore match-opportunity
-						p += 1
-					elseif t0 == 122 then
-						p += 1
-					elseif t0 == 43 then
-						// '+' offset
-						p += 1
-						t0 = endp
-						t0 -= p
-						if t0 <u 4 then
-							goto .fail
-						end
-						a0 := p
-						a1 = 2
-						invoke _parse_digits
-						if r1 == 0 then
-							goto .fail
-						end
-						if r0 >u 23 then
-							goto .fail
-						end
-						mem64[stack + frame.tz_ms] = r0
-						p += 2
-						if p <u endp then
-							t0 = mem8[p]
-							if t0 == 58 then
-								p += 1
+					match t0
+						when 90, 122 then
+							p += 1
+						when 43 then
+							// '+' offset
+							p += 1
+							t0 = endp
+							t0 -= p
+							if t0 <u 4 then
+								goto .fail
 							end
-						end
-						t0 = endp
-						t0 -= p
-						if t0 <u 2 then
-							goto .fail
-						end
-						a0 := p
-						a1 = 2
-						invoke _parse_digits
-						if r1 == 0 then
-							goto .fail
-						end
-						if r0 >u 59 then
-							goto .fail
-						end
-						p += 2
-						// tz_ms = (tz_hh * 60 + tz_mm) * 60000
-						t0 = mem64[stack + frame.tz_ms]
-						t1 = 60
-						t0 *= t1
-						t0 += r0
-						movi @t1, MS_PER_MIN
-						t0 *= t1
-						mem64[stack + frame.tz_ms] = t0
-					elseif t0 == 45 then
-						// '-' offset
-						p += 1
-						t0 = endp
-						t0 -= p
-						if t0 <u 4 then
-							goto .fail
-						end
-						a0 := p
-						a1 = 2
-						invoke _parse_digits
-						if r1 == 0 then
-							goto .fail
-						end
-						if r0 >u 23 then
-							goto .fail
-						end
-						mem64[stack + frame.tz_ms] = r0
-						p += 2
-						if p <u endp then
-							t0 = mem8[p]
-							if t0 == 58 then
-								p += 1
+							a0 := p
+							a1 = 2
+							invoke _parse_digits
+							if r1 == 0 then
+								goto .fail
 							end
-						end
-						t0 = endp
-						t0 -= p
-						if t0 <u 2 then
+							if r0 >u 23 then
+								goto .fail
+							end
+							mem64[stack + frame.tz_ms] = r0
+							p += 2
+							if p <u endp then
+								t0 = mem8[p]
+								if t0 == 58 then
+									p += 1
+								end
+							end
+							t0 = endp
+							t0 -= p
+							if t0 <u 2 then
+								goto .fail
+							end
+							a0 := p
+							a1 = 2
+							invoke _parse_digits
+							if r1 == 0 then
+								goto .fail
+							end
+							if r0 >u 59 then
+								goto .fail
+							end
+							p += 2
+							// tz_ms = (tz_hh * 60 + tz_mm) * 60000
+							t0 = mem64[stack + frame.tz_ms]
+							t1 = 60
+							t0 *= t1
+							t0 += r0
+							movi @t1, MS_PER_MIN
+							t0 *= t1
+							mem64[stack + frame.tz_ms] = t0
+						when 45 then
+							// '-' offset
+							p += 1
+							t0 = endp
+							t0 -= p
+							if t0 <u 4 then
+								goto .fail
+							end
+							a0 := p
+							a1 = 2
+							invoke _parse_digits
+							if r1 == 0 then
+								goto .fail
+							end
+							if r0 >u 23 then
+								goto .fail
+							end
+							mem64[stack + frame.tz_ms] = r0
+							p += 2
+							if p <u endp then
+								t0 = mem8[p]
+								if t0 == 58 then
+									p += 1
+								end
+							end
+							t0 = endp
+							t0 -= p
+							if t0 <u 2 then
+								goto .fail
+							end
+							a0 := p
+							a1 = 2
+							invoke _parse_digits
+							if r1 == 0 then
+								goto .fail
+							end
+							if r0 >u 59 then
+								goto .fail
+							end
+							p += 2
+							// tz_ms = -((tz_hh * 60 + tz_mm) * 60000)
+							t0 = mem64[stack + frame.tz_ms]
+							t1 = 60
+							t0 *= t1
+							t0 += r0
+							movi @t1, MS_PER_MIN
+							t0 *= t1
+							t1 = 0
+							t1 -= t0
+							mem64[stack + frame.tz_ms] = t1
+						else
 							goto .fail
-						end
-						a0 := p
-						a1 = 2
-						invoke _parse_digits
-						if r1 == 0 then
-							goto .fail
-						end
-						if r0 >u 59 then
-							goto .fail
-						end
-						p += 2
-						// tz_ms = -((tz_hh * 60 + tz_mm) * 60000)
-						t0 = mem64[stack + frame.tz_ms]
-						t1 = 60
-						t0 *= t1
-						t0 += r0
-						movi @t1, MS_PER_MIN
-						t0 *= t1
-						t1 = 0
-						t1 -= t0
-						mem64[stack + frame.tz_ms] = t1
-					else
-						goto .fail
 					end
 				end
 			end
@@ -1545,28 +1544,30 @@ parse_rfc2822:
 					end
 					// a1 must be 's' (115) or 'd' (100)
 					if a1 == 115 then
-						if a0 == 101 then // advise:ignore match-opportunity
-							movi @t0, -300
-						elseif a0 == 99 then
-							movi @t0, -360
-						elseif a0 == 109 then
-							movi @t0, -420
-						elseif a0 == 112 then
-							movi @t0, -480
-						else
-							goto .fail
+						match a0
+							when 101 then
+								movi @t0, -300
+							when 99 then
+								movi @t0, -360
+							when 109 then
+								movi @t0, -420
+							when 112 then
+								movi @t0, -480
+							else
+								goto .fail
 						end
 					elseif a1 == 100 then
-						if a0 == 101 then // advise:ignore match-opportunity
-							movi @t0, -240
-						elseif a0 == 99 then
-							movi @t0, -300
-						elseif a0 == 109 then
-							movi @t0, -360
-						elseif a0 == 112 then
-							movi @t0, -420
-						else
-							goto .fail
+						match a0
+							when 101 then
+								movi @t0, -240
+							when 99 then
+								movi @t0, -300
+							when 109 then
+								movi @t0, -360
+							when 112 then
+								movi @t0, -420
+							else
+								goto .fail
 						end
 					else
 						goto .fail

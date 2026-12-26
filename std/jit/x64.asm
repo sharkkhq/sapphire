@@ -26,7 +26,7 @@ enum Reg
 	R12 = 12
 	R13 = 13
 	R14 = 14
-	R15 = 15 // advise:ignore std-pin-safety
+	R15 = 15
 end
 
 enum Xmm

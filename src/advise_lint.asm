@@ -4094,12 +4094,14 @@ check_pin_safety:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, tok_p: u64, tok_n: u64, hit_reg: u64, k: u64, sbp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, tok_p: u64, tok_n: u64, hit_reg: u64, k: u64, sbp: u64, in_enum: u64), align 16
 			ctx = a0
 			file = a1
 			lines = a2
 			nlines = a3
 
+			t0 = 0
+			mem64[stack + frame.in_enum] = t0
 			i = 0
 			while i <s nlines do
 				t0 = i
@@ -4110,6 +4112,39 @@ check_pin_safety:
 				mem64[stack + frame.cptr] = r0
 				mem64[stack + frame.clen] = r1
 				if r1 == 0 then
+					i += 1
+					continue
+				end
+
+				// Track enum ... end blocks so enum member names (e.g. X28 = 28, R15 = 15) do not false-positive.
+				a0 := r0
+				a1 := r1
+				a2 = 0
+				invoke next_tok_span
+				if r1 == 0 then
+					i += 1
+					continue
+				end
+				t0 = mem64[stack + frame.in_enum]
+				if t0 ~= 0 then
+					a0 := r0
+					a1 := r1
+					addr.near @a2, kw_end
+					invoke tok_ieq
+					if r0 ~= 0 then
+						t0 = 0
+						mem64[stack + frame.in_enum] = t0
+					end
+					i += 1
+					continue
+				end
+				a0 := r0
+				a1 := r1
+				addr.near @a2, kw_enum
+				invoke tok_ieq
+				if r0 ~= 0 then
+					t0 = 1
+					mem64[stack + frame.in_enum] = t0
 					i += 1
 					continue
 				end

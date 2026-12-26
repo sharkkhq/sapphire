@@ -1582,6 +1582,11 @@ spawn_wait:
 align 4
 // hash_blake3(arg0=data, arg1=len, arg2=out32) — AVX2 8-chunk parallel on sysv_x64 (>=8 KiB), scalar fallback
 if_abi sysv_x64
+	import "std/arch/dispatch.asm" as dispatch
+	emit dispatch.text
+	align 8
+_hash_dispatch:
+	qword blake3.hash, blake3.hash_avx2, 0, 0
 hash_blake3:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -1593,17 +1598,14 @@ hash_blake3:
 				s_ptr := a0
 				s_len := a1
 				s_out := a2
-				invoke cpu.has_avx2
+				addr @a0, _hash_dispatch
+				invoke dispatch.select_host
 				t0 := r0
 				a0 := s_ptr
 				a1 := s_len
 				a2 := s_out
 				a3 = 32
-				if t0 ~= 0 then
-					invoke blake3.hash_avx2 // advise:ignore cpu-feature-mismatch
-				else
-					invoke blake3.hash
-				end
+				invoke_ind @t0 // advise:contract blake3.hash_avx2
 			end
 			ret
 		end

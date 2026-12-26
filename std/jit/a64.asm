@@ -39,7 +39,7 @@ enum Reg
 	X25 = 25
 	X26 = 26
 	X27 = 27
-	X28 = 28 // advise:ignore std-pin-safety
+	X28 = 28
 	X29 = 29
 	X30 = 30
 	XZR = 31

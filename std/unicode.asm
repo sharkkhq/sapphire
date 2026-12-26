@@ -2538,16 +2538,11 @@ unicode_is_id_continue: // advise:ignore prefix-stutter
 			end
 			a0 := cp
 			invoke unicode_general_category
-			if r0 == GC_MN then // advise:ignore match-opportunity
-				r0 = 1
-			elseif r0 == GC_MC then
-				r0 = 1
-			elseif r0 == GC_ND then
-				r0 = 1
-			elseif r0 == GC_PC then
-				r0 = 1
-			else
-				r0 = 0
+			match r0
+				when GC_MN, GC_MC, GC_ND, GC_PC then
+					r0 = 1
+				else
+					r0 = 0
 			end
 			.done:
 		end

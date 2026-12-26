@@ -347,7 +347,11 @@ _ff_norm_to_u64_round:
 			lsr @q, @e2, @sh
 		elseif_arch x86_64
 			mov @q, @e2
-			mov rcx, @sh // advise:ignore redundant-move
+			if_abi win64_x64 // count must reach cl; arg3 is r9, not rcx
+				mov rcx, @sh
+			else
+				// @sh is already rcx
+			end
 			shr @q, cl
 		end
 
@@ -359,7 +363,11 @@ _ff_norm_to_u64_round:
 			lsl @rem, @e2, @sh
 		elseif_arch x86_64
 			mov @rem, @e2
-			mov rcx, @sh // advise:ignore redundant-move
+			if_abi win64_x64 // count must reach cl; arg3 is r9, not rcx
+				mov rcx, @sh
+			else
+				// @sh is already rcx
+			end
 			shl @rem, cl
 		end
 
@@ -668,7 +676,11 @@ _ff_core:
 						if_arch aarch64
 							lsr @t0, @sv4, @a3
 						elseif_arch x86_64
-							mov rcx, @a3 // advise:ignore redundant-move
+							if_abi win64_x64 // count must reach cl; arg3 is r9, not rcx
+								mov rcx, @a3
+							else
+								// @a3 is already rcx
+							end
 							mov @t0, @sv4
 							shr @t0, cl
 						end
@@ -681,7 +693,11 @@ _ff_core:
 						if_arch aarch64
 							lsl @sv4, @sv4, @a3
 						elseif_arch x86_64
-							mov rcx, @a3 // advise:ignore redundant-move
+							if_abi win64_x64 // count must reach cl; arg3 is r9, not rcx
+								mov rcx, @a3
+							else
+								// @a3 is already rcx
+							end
 							shl @sv4, cl
 						end
 
@@ -1205,7 +1221,11 @@ _ff_ryu_pow5_table:
 			if_arch aarch64
 				lsr @t0, @t0, @a3
 			elseif_arch x86_64
-				mov rcx, @a3 // advise:ignore redundant-move
+				if_abi win64_x64 // count must reach cl; arg3 is r9, not rcx
+					mov rcx, @a3
+				else
+					// @a3 is already rcx
+				end
 				shr @t0, cl
 			end
 			t0 &= 3
@@ -1442,7 +1462,11 @@ _ff_ryu_d2d:
 					if_arch aarch64
 						lsl @t0, @t0, @a3
 					elseif_arch x86_64
-						mov rcx, @a3 // advise:ignore redundant-move
+						if_abi win64_x64 // count must reach cl; arg3 is r9, not rcx
+							mov rcx, @a3
+						else
+							// @a3 is already rcx
+						end
 						shl @t0, cl
 					end
 					t0 -= 1
@@ -2026,7 +2050,11 @@ write_f64_shortest:
 							lsr @t1, @a1, @a0
 						elseif_arch x86_64
 							mov @t1, @a1
-							mov rcx, @a0 // advise:ignore redundant-move
+							if_abi win64_x64 // count must reach cl; arg0 is already rcx on win64_x64
+								// no move needed
+							else
+								mov rcx, @a0
+							end
 							shr @t1, cl
 						end
 						movi @t0, 1000000

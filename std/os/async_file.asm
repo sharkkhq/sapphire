@@ -1805,8 +1805,7 @@ contract _darwin_detach_cb
 				align 16
 				_linux_abandon_exit:
 					mov r8, rdi
-					mov r9, rdi // advise:ignore address-arithmetic
-					add r9, rcx // r9 = op top
+					lea r9, [rdi + rcx] // r9 = op top
 					mov qword [r9 - 128], r8
 					mov qword [r9 - 120], rcx
 					mov qword [r9 - 112], rsi
