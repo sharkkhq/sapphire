@@ -21,8 +21,11 @@ struct Function, layout=c
 	stack_params: u64
 	assembly: u64
 	calls: u64
+	emitted_call: u64
+	spills: u64
 	frame_size: u64
 	locals_size: u64
+	scratch: u64
 	top: u64
 	limit: u64
 	deferred: u64
@@ -205,7 +208,8 @@ home:
 		ret
 	end
 
-// transfer(f, home, register, store): frame words are always full width.
+// transfer(f, home, register, mode): bit 0 stores; vector lanes use 32-bit frame accesses.
+LANE = 2
 contract transfer
 	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs abi.ret0
@@ -236,8 +240,30 @@ transfer:
 				goto .ok
 			end
 			a1 -= STACK_HOME
+			other = 8
+			if writing >=u LANE then
+				other = 4
+				writing &= 1
+			elseif writing ~= 0 then
+				// Count actual temporary saves, not writes to locals or the saved LR.
+				tmp = mem64[a0 + Function.scratch]
+				if a1 >=u tmp then
+					tmp = mem64[a0 + Function.limit]
+					if a1 <u tmp then
+						tmp = mem64[a0 + Function.spills]
+						tmp += 1
+						mem64[a0 + Function.spills] = tmp
+					end
+				end
+			end
 			tmp = mem64[a0 + Function.frame_size]
+			mem64[stack + frame.access + ext.EMA_WIDTH] = other
 			if a1 >=u tmp then
+				goto .bad
+			end
+			tmp -= a1
+			if tmp <u other then
+				.bad:
 				r0 = 0
 				goto .done
 			end
@@ -250,8 +276,6 @@ transfer:
 				other = 31
 			end
 			mem64[stack + frame.access + ext.EMA_BASE] = other
-			tmp = 8
-			mem64[stack + frame.access + ext.EMA_WIDTH] = tmp
 			tmp = -1
 			mem64[stack + frame.access + ext.EMA_IDX_REG] = tmp
 			tmp = 1
@@ -397,7 +421,9 @@ memory:
 			tmp = mem32[r0 + defs.TypeDesc.size]
 			other = mem32[r0 + defs.TypeDesc.kind]
 			if other >u defs.TY_CONST_PTR then
-				goto .bad
+				if other ~= defs.TY_FN then
+					goto .bad
+				end
 			end
 			if tmp == 0 then
 				goto .bad
@@ -553,6 +579,42 @@ address:
 			elseif tmp ~= defs.NK_FIELD then
 				if tmp ~= defs.NK_INDEX then
 					goto .bad
+				end
+				if spare <s 0 then
+					// An indexed base under a field or address-of still needs both temporaries.
+					spare = mem64[f + Function.first]
+					if spare == dst then
+						spare = mem64[f + Function.second]
+					end
+					line = mem64[f + Function.top]
+					tmp = mem64[f + Function.limit]
+					if line >=u tmp then
+						goto .bad
+					end
+					tmp = line
+					tmp += 8
+					mem64[f + Function.top] = tmp
+					a1 = line
+					a1 += STACK_HOME
+					a2 = spare
+					a3 = 1
+					invoke transfer
+					a0 = f
+					a1 = item
+					a2 = dst
+					a3 = spare
+					invoke address
+					mem64[f + Function.top] = line
+					if r0 == 0 then
+						goto .done
+					end
+					a0 = f
+					a1 = line
+					a1 += STACK_HOME
+					a2 = spare
+					a3 = 0
+					invoke transfer
+					goto .done
 				end
 			end
 			a1 = mem32[item + defs.AstNode.a]
@@ -1173,6 +1235,17 @@ condition:
 			end
 			a0 = f
 			a1 = mem32[item + defs.AstNode.a]
+			invoke vector_words
+			if r0 ~= 0 then
+				a0 = f
+				a1 = item
+				a2 = target
+				a3 = sense
+				invoke _vector_condition
+				goto .done
+			end
+			a0 = f
+			a1 = mem32[item + defs.AstNode.a]
 			invoke node
 			tmp = mem32[r0 + defs.AstNode.kind]
 			if tmp == defs.NK_IDENT then
@@ -1298,6 +1371,41 @@ condition:
 	end
 
 // The named branch operand owns its strings: Hydro pages are released before layout.
+contract function_name
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+function_name:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, sym @ abi.s1, name @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			f = a0
+			sym = a1
+			a0 = mem64[sym + defs.Sym.name_ptr]
+			a1 = mem64[sym + defs.Sym.name_len]
+			invoke sys.strndup
+			tmp = mem32[sym + defs.Sym.kind]
+			if tmp == defs.SYMK_METHOD then
+				name = r0
+				a0 = f
+				a1 = mem32[sym + defs.Sym.slot]
+				invoke symbol
+				a1 = mem64[r0 + defs.Sym.name_len]
+				a0 = mem64[r0 + defs.Sym.name_ptr]
+				invoke sys.strndup
+				a0 := r0
+				a1 = name
+				a2 = 1
+				invoke direct_lower.layout_name
+			end
+		end
+		ret
+	end
+
 contract _target
 	inputs abi.arg0, abi.arg1, state
 	outputs abi.ret0
@@ -1328,12 +1436,31 @@ _target:
 				a0 = mem64[r0 + defs.Sym.name_ptr]
 				invoke sys.strndup
 				module_name = r0
+			elseif tmp == defs.SYMK_METHOD then
+				a0 = f
+				a1 = mem32[sym + defs.Sym.slot]
+				invoke symbol
+				name = r0
+				a1 = mem32[name + defs.Sym.slot]
+				if a1 ~= 0 then
+					a0 = f
+					invoke symbol
+					a1 = mem64[r0 + defs.Sym.name_len]
+					a0 = mem64[r0 + defs.Sym.name_ptr]
+					invoke sys.strndup
+					module_name = r0
+				end
+				a0 = f
+				a1 = sym
+				invoke function_name
+				goto .named
 			elseif tmp ~= defs.SYMK_FUNC then
 				goto .bad
 			end
 			a0 = mem64[sym + defs.Sym.name_ptr]
 			a1 = mem64[sym + defs.Sym.name_len]
 			invoke sys.strndup
+			.named:
 			name = r0
 			a0 = sapphire.EXPR_SYM
 			if module_name ~= 0 then
@@ -2140,6 +2267,82 @@ _intrinsic:
 		ret
 	end
 
+// Planning and emission expand the same zero-argument leaf. Any call
+// (including a recursive edge) disqualifies the callee before traversal.
+contract inline_result
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+inline_result:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1, f @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			f = a0
+			tmp = mem32[a1 + defs.AstNode.b]
+			if tmp ~= 0 then
+				goto .ordinary
+			end
+			a1 = mem32[a1 + defs.AstNode.d]
+			if a1 == 0 then
+				goto .ordinary
+			end
+			invoke symbol
+			tmp = mem32[r0 + defs.Sym.flags]
+			tmp &= defs.SFLG_INLINE
+			if tmp == 0 then
+				goto .ordinary
+			end
+			a1 = mem32[r0 + defs.Sym.node_id]
+			if a1 == 0 then
+				goto .ordinary
+			end
+			a0 = f
+			invoke node
+			tmp = mem32[r0 + defs.AstNode.kind]
+			if tmp ~= defs.NK_FUNC_DECL then
+				goto .ordinary
+			end
+			tmp = mem32[r0 + defs.AstNode.flags]
+			tmp &= defs.NFLG_HAS_CALLS
+			other = mem32[r0 + defs.AstNode.a]
+			tmp |= other
+			a1 = mem32[r0 + defs.AstNode.c]
+			if tmp ~= 0 then
+				goto .ordinary
+			end
+			if a1 == 0 then
+				goto .ordinary
+			end
+			a0 = f
+			invoke node
+			a1 = mem32[r0 + defs.AstNode.a]
+			if a1 == 0 then
+				goto .ordinary
+			end
+			a0 = f
+			invoke node
+			tmp = mem32[r0 + defs.AstNode.kind]
+			if tmp ~= defs.NK_RETURN then
+				goto .ordinary
+			end
+			tmp = mem32[r0 + defs.AstNode.next]
+			other = mem32[r0 + defs.AstNode.b]
+			tmp |= other
+			if tmp ~= 0 then
+				goto .ordinary
+			end
+			r0 = mem32[r0 + defs.AstNode.a]
+			goto .done
+			.ordinary:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
 // Stage arguments left-to-right so nested invocations cannot overwrite them.
 contract _call
 	inputs abi.arg0, abi.arg1, abi.arg2, state
@@ -2162,59 +2365,6 @@ _call:
 			if tmp ~= 0 then
 				invoke _intrinsic
 				goto .done
-			end
-			// Direct zero-arg single-return inline expansion (e.g. cross-module export inline leaves)
-			tmp = mem32[item + defs.AstNode.kind]
-			if tmp == defs.NK_CALL then
-				if cur == 0 then
-					a1 = mem32[item + defs.AstNode.d]
-					if a1 ~= 0 then
-						a0 = f
-						invoke symbol
-						tmp = mem32[r0 + defs.Sym.flags]
-						tmp &= defs.SFLG_INLINE
-						if tmp ~= 0 then
-							a1 = mem32[r0 + defs.Sym.node_id]
-							if a1 ~= 0 then
-								a0 = f
-								invoke node
-								tmp = mem32[r0 + defs.AstNode.kind]
-								if tmp == defs.NK_FUNC_DECL then
-									other = mem32[r0 + defs.AstNode.a]
-									if other == 0 then
-										a1 = mem32[r0 + defs.AstNode.c]
-										if a1 ~= 0 then
-											a0 = f
-											invoke node
-											a1 = mem32[r0 + defs.AstNode.a]
-											if a1 ~= 0 then
-												a0 = f
-												invoke node
-												tmp = mem32[r0 + defs.AstNode.kind]
-												if tmp == defs.NK_RETURN then
-													other = mem32[r0 + defs.AstNode.next]
-													if other == 0 then
-														other = mem32[r0 + defs.AstNode.b]
-														if other == 0 then
-															a1 = mem32[r0 + defs.AstNode.a]
-															if a1 ~= 0 then
-																a0 = f
-																a2 = dst
-																a3 = mem64[f + Function.second]
-																invoke value
-																goto .done
-															end
-														end
-													end
-												end
-											end
-										end
-									end
-								end
-							end
-						end
-					end
-				end
 			end
 			tmp = mem64[f + Function.calls]
 			if tmp == 0 then
@@ -2372,6 +2522,8 @@ _call:
 				goto .words
 			end
 			.dispatch:
+			tmp = 1
+			mem64[f + Function.emitted_call] = tmp
 			a0 = f
 			a1 = mem64[stack + frame.target]
 			a2 = mem32[item + defs.AstNode.line]
@@ -2591,7 +2743,7 @@ _por: byte "por", 0
 _pxor: byte "pxor", 0
 
 contract _packed_op
-	inputs abi.arg0, abi.arg1, abi.arg2, state
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
 	stack_net 0
@@ -2604,7 +2756,7 @@ _packed_op:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			machine = mem64[a0 + Function.machine]
 			line = mem32[a1 + defs.AstNode.line]
-			tmp = mem32[a1 + defs.AstNode.op]
+			tmp = a3
 			other = mem32[a2 + defs.TypeDesc.elem]
 			arrangement = a64_enc.ARR_4S
 			if other == defs.TY_ID_F32 then
@@ -2618,6 +2770,12 @@ _packed_op:
 					when defs.OP_MUL then
 						addr.near @a1, ext.ext_mn_fmul
 						addr.near @a2, _mulps
+					when defs.INTR_VEC_MIN then
+						addr.near @a1, a64_simd.m_fmin
+						addr.near @a2, x86_simd.s_minps
+					when defs.INTR_VEC_MAX then
+						addr.near @a1, a64_simd.m_fmax
+						addr.near @a2, x86_simd.s_maxps
 					when defs.OP_DIV then
 						addr.near @a1, ext.ext_mn_fdiv
 						addr.near @a2, _divps
@@ -2632,6 +2790,23 @@ _packed_op:
 					when defs.OP_SUB then
 						addr.near @a1, ext.ext_mn_sub
 						addr.near @a2, _psubd
+					when defs.OP_MUL then
+						addr.near @a1, ext.ext_mn_mul
+						addr.near @a2, x86_simd.s_pmulld
+					when defs.INTR_VEC_MIN then
+						addr.near @a1, a64_simd.m_umin
+						addr.near @a2, x86_simd.s_pminud
+						if other == defs.TY_ID_I32 then
+							addr.near @a1, a64_simd.m_smin
+							addr.near @a2, x86_simd.s_pminsd
+						end
+					when defs.INTR_VEC_MAX then
+						addr.near @a1, a64_simd.m_umax
+						addr.near @a2, x86_simd.s_pmaxud
+						if other == defs.TY_ID_I32 then
+							addr.near @a1, a64_simd.m_smax
+							addr.near @a2, x86_simd.s_pmaxsd
+						end
 					when defs.OP_BITAND then
 						arrangement = a64_enc.ARR_16B
 						addr.near @a1, ext.ext_mn_and
@@ -2714,15 +2889,17 @@ _stage_vector:
 				if tmp == defs.INTR_VEC_CTOR then
 					cur = mem32[r0 + defs.AstNode.b]
 					tmp = mem32[r0 + defs.AstNode.c]
-					if tmp == count then
-						tmp = 0
-					elseif tmp ~= 1 then
+					if tmp == 1 then
+						goto .operand
+					elseif tmp ~= count then
 						goto .bad
 					end
+					tmp = 0
 					mem64[stack + frame.splat] = tmp
 					goto .lanes
 				end
 			end
+			.operand:
 			a0 = f
 			a1 = cur
 			invoke vector_words
@@ -2760,6 +2937,10 @@ _stage_vector:
 			invoke transfer
 			goto .done
 			.lanes:
+			// The individual lane writes materialize a single vector temporary.
+			tmp = mem64[f + Function.spills]
+			tmp += 1
+			mem64[f + Function.spills] = tmp
 			while index <u 4 do
 				if index >=u count then
 					a0 = f
@@ -2792,25 +2973,230 @@ _stage_vector:
 				end
 				.store:
 				a0 = f
-				a1 = mem64[f + Function.first]
-				a2 = index
-				a2 <<= 2
-				a2 += base
-				a2 += STACK_HOME
-				a3 = mem64[f + Function.line]
-				invoke stack_address
-				a0 = f
-				a1 = mem64[f + Function.first]
+				a1 = index
+				a1 <<= 2
+				a1 += base
+				a1 += STACK_HOME
 				a2 = mem64[f + Function.second]
-				a3 = 4
-				a4 = 1
-				invoke word_access
+				a3 = LANE | 1
+				invoke transfer
+				if r0 == 0 then
+					goto .done
+				end
 				index += 1
 			end
 			r0 = 1
 			goto .done
 			.bad:
 			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// Evaluate both vectors once. A mismatch in any declared lane ends the test.
+contract _vector_condition
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_vector_condition:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let f @ abi.s0, item @ abi.s1, base @ abi.s2, lanes @ abi.s3, mismatch @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(test: u64[4], target: u64, equal: u64, element: u64), align 16
+			f = a0
+			item = a1
+			mismatch = a2
+			mem64[stack + frame.target] = a2
+			tmp = mem32[item + defs.AstNode.op]
+			if tmp == defs.OP_NEQ then
+				a3 ^= 1
+			end
+			mem64[stack + frame.equal] = a3
+			base = mem64[f + Function.top]
+			tmp = base
+			tmp += 32
+			other = mem64[f + Function.limit]
+			if tmp >u other then
+				goto .bad
+			end
+			mem64[f + Function.top] = tmp
+			a1 = mem32[item + defs.AstNode.a]
+			invoke node
+			a1 = mem32[r0 + defs.AstNode.type_id]
+			a0 = f
+			invoke representation
+			lanes = mem32[r0 + defs.TypeDesc.count]
+			if lanes >u 4 then
+				goto .bad
+			end
+			tmp = mem32[r0 + defs.TypeDesc.elem]
+			mem64[stack + frame.element] = tmp
+			a0 = f
+			a1 = mem32[item + defs.AstNode.a]
+			a2 = base
+			a3 = lanes
+			invoke _stage_vector
+			if r0 == 0 then
+				goto .done
+			end
+			a0 = f
+			a1 = mem32[item + defs.AstNode.b]
+			a2 = base
+			a2 += 16
+			a3 = lanes
+			invoke _stage_vector
+			if r0 == 0 then
+				goto .done
+			end
+			tmp = mem64[stack + frame.equal]
+			if tmp ~= 0 then
+				a0 = mem64[f + Function.machine]
+				a1 = mem32[item + defs.AstNode.line]
+				invoke ext_emit.new_priv
+				mismatch = r0
+			end
+			item = base
+			item += STACK_HOME
+			while lanes ~= 0 do
+				a0 = f
+				a1 = item
+				a2 = mem64[f + Function.first]
+				a3 = LANE
+				invoke transfer
+				if r0 == 0 then
+					goto .done
+				end
+				a0 = f
+				a1 = item
+				a1 += 16
+				a2 = mem64[f + Function.second]
+				a3 = LANE
+				invoke transfer
+				if r0 == 0 then
+					goto .done
+				end
+				tmp = mem64[stack + frame.element]
+				if tmp == defs.TY_ID_F32 then
+					a0 = mem64[f + Function.machine]
+					a1 = mem64[f + Function.first]
+					a2 = a1
+					a3 = mem64[f + Function.second]
+					a4 = ext.FPOP_F32_CMP_EQ
+					a5 = mem64[f + Function.line]
+					invoke ext_emit.emit_fpop
+					tmp = ext.GK_NZ
+				else
+					tmp = mem64[f + Function.second]
+					mem64[stack + frame.test + ext.EG_RHS_VAL] = tmp
+					tmp = 1
+					mem64[stack + frame.test + ext.EG_RHS_REG] = tmp
+					tmp = ext.GK_CMP_EQ
+				end
+				addr_stack @a1, frame.test
+				mem64[a1 + ext.EG_KIND] = tmp
+				tmp = mem64[f + Function.first]
+				mem64[a1 + ext.EG_REG] = tmp
+				a0 = mem64[f + Function.machine]
+				a2 = mismatch
+				a3 = mem64[f + Function.line]
+				invoke ext_emit.emit_false_branch
+				item += 4
+				lanes -= 1
+			end
+			tmp = mem64[stack + frame.equal]
+			if tmp ~= 0 then
+				a0 = mem64[f + Function.machine]
+				a1 = mem64[stack + frame.target]
+				a2 = mem64[f + Function.line]
+				invoke ext_emit.emit_jump_priv
+				a0 = mem64[f + Function.machine]
+				a1 = mismatch
+				a2 = mem64[f + Function.line]
+				invoke ext_emit.place_priv
+			end
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+			mem64[f + Function.top] = base
+		end
+		ret
+	end
+
+// Sum only the declared lanes, in source order, after packed multiplication.
+contract _dot_sum
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_dot_sum:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, tmp @ abi.t0
+		let f @ abi.s0, offset @ abi.s1, dst @ abi.s2, spare @ abi.s3, remaining @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(element: u64), align 16
+			f = a0
+			offset = a1
+			dst = a2
+			remaining = mem32[a3 + defs.TypeDesc.count]
+			a1 = mem32[a3 + defs.TypeDesc.elem]
+			invoke representation
+			mem64[stack + frame.element] = r0
+			spare = mem64[f + Function.first]
+			if spare == dst then
+				spare = mem64[f + Function.second]
+			end
+			a0 = f
+			a1 = offset
+			a1 += STACK_HOME
+			a2 = dst
+			a3 = LANE
+			invoke transfer
+			if r0 == 0 then
+				goto .done
+			end
+			while remaining >u 1 do
+				offset += 4
+				a0 = f
+				a1 = offset
+				a1 += STACK_HOME
+				a2 = spare
+				a3 = LANE
+				invoke transfer
+				if r0 == 0 then
+					goto .done
+				end
+				tmp = mem64[stack + frame.element]
+				tmp = mem32[tmp + defs.TypeDesc.kind]
+				a0 = mem64[f + Function.machine]
+				if tmp == defs.TY_FLOAT then
+					a1 = dst
+					a2 = dst
+					a3 = spare
+					a4 = ext.FPOP_F32_ADD
+					a5 = mem64[f + Function.line]
+					invoke ext_emit.emit_fpop
+				else
+					a1 = sapphire.TOK_PLUS
+					a2 = dst
+					a3 = spare
+					a4 = mem64[f + Function.line]
+					invoke ext_emit.emit_alu_rr
+				end
+				remaining -= 1
+			end
+			a0 = f
+			a1 = mem64[stack + frame.element]
+			a2 = dst
+			a3 = mem64[f + Function.line]
+			invoke normalize
+			r0 = 1
 			.done:
 		end
 		ret
@@ -2825,9 +3211,9 @@ end
 align 4
 _vector:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, tmp @ abi.t0, other @ abi.t1
 		let f @ abi.s0, item @ abi.s1, base @ abi.s2, count @ abi.s3, dest @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(second: u64, type_info: u64, id: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(second: u64, type_info: u64, id: u64, rhs: u64, operation: u64), align 16
 			f = a0
 			mem64[stack + frame.id] = a1
 			dest = a2
@@ -2835,7 +3221,14 @@ _vector:
 			base = mem64[f + Function.top]
 			invoke node
 			item = r0
-			a1 = mem32[item + defs.AstNode.type_id]
+			tmp = mem32[item + defs.AstNode.op]
+			mem64[stack + frame.operation] = tmp
+			if tmp == defs.INTR_VEC_DOT then
+				a0 = f
+				a1 = mem32[item + defs.AstNode.b]
+				invoke node
+			end
+			a1 = mem32[r0 + defs.AstNode.type_id]
 			a0 = f
 			invoke representation
 			mem64[stack + frame.type_info] = r0
@@ -2850,6 +3243,47 @@ _vector:
 				invoke home
 				a1 = r0
 				goto .read
+			elseif tmp == defs.NK_INDEX then
+				.load:
+				a0 = f
+				a1 = item
+				a2 = mem64[stack + frame.second]
+				a3 = dest
+				invoke address
+				if r0 == 0 then
+					goto .done
+				end
+				a0 = f
+				a1 = mem64[stack + frame.second]
+				a2 = dest
+				a3 = 8
+				a4 = 0
+				invoke word_access
+				if count >u 2 then
+					a0 = f
+					a1 = mem64[stack + frame.second]
+					a2 = 8
+					a3 = mem64[f + Function.line]
+					invoke add_offset
+					a0 = f
+					a1 = mem64[stack + frame.second]
+					a2 = a1
+					a3 = count
+					a3 -= 2
+					a3 <<= 2
+					a4 = 0
+					invoke word_access
+				end
+				r0 = 1
+				goto .done
+			elseif tmp == defs.NK_FIELD then
+				other = mem32[item + defs.AstNode.op]
+				if other == 0 then
+					goto .load
+				end
+				goto .bad
+			elseif tmp == defs.NK_UNARY then
+				goto .load
 			elseif tmp == defs.NK_CALL then
 				other = mem32[item + defs.AstNode.op]
 				if other == defs.INTR_NONE then
@@ -2866,37 +3300,49 @@ _vector:
 					tmp = mem64[f + Function.roles]
 					a1 = mem8[tmp + sapphire.AR_RETURNS + 1]
 					goto .second
-				elseif other ~= defs.INTR_VEC_CTOR then
+				elseif other == defs.INTR_VEC_CTOR then
+					a1 = mem64[stack + frame.id]
+					tmp = 0
+				elseif other >=u defs.INTR_VEC_DOT then
+					if other >u defs.INTR_VEC_CLAMP then
+						goto .bad
+					end
+					a0 = f
+					a1 = mem32[item + defs.AstNode.b]
+					invoke node
+					tmp = mem32[r0 + defs.AstNode.next]
+					a1 = mem32[item + defs.AstNode.b]
+				else
 					goto .bad
 				end
-			elseif tmp ~= defs.NK_BINARY then
+			elseif tmp == defs.NK_BINARY then
+				a1 = mem32[item + defs.AstNode.a]
+				tmp = mem32[item + defs.AstNode.b]
+			else
 				goto .bad
 			end
+			mem64[stack + frame.rhs] = tmp
 			other = base
 			other += 16
-			if tmp == defs.NK_BINARY then
+			if tmp ~= 0 then
 				other += 16
 			end
-			a1 = mem64[f + Function.limit]
-			if other >u a1 then
+			tmp = mem64[f + Function.limit]
+			if other >u tmp then
 				goto .bad
 			end
 			mem64[f + Function.top] = other
 			a0 = f
-			a1 = mem64[stack + frame.id]
-			if tmp == defs.NK_BINARY then
-				a1 = mem32[item + defs.AstNode.a]
-			end
 			a2 = base
 			a3 = count
 			invoke _stage_vector
 			if r0 == 0 then
 				goto .done
 			end
-			tmp = mem32[item + defs.AstNode.kind]
-			if tmp == defs.NK_BINARY then
+			.next_operand:
+			a1 = mem64[stack + frame.rhs]
+			if a1 ~= 0 then
 				a0 = f
-				a1 = mem32[item + defs.AstNode.b]
 				a2 = base
 				a2 += 16
 				a3 = count
@@ -2918,6 +3364,12 @@ _vector:
 				a0 = f
 				a1 = item
 				a2 = mem64[stack + frame.type_info]
+				a3 = mem64[stack + frame.operation]
+				if a3 == defs.INTR_VEC_DOT then
+					a3 = defs.OP_MUL
+				elseif a3 == defs.INTR_VEC_CLAMP then
+					a3 = defs.INTR_VEC_MAX
+				end
 				invoke _packed_op
 				if r0 == 0 then
 					goto .done
@@ -2927,6 +3379,24 @@ _vector:
 				a2 = 0
 				a3 = 1
 				invoke _packed_access
+				tmp = mem64[stack + frame.operation]
+				if tmp == defs.INTR_VEC_DOT then
+					a0 = f
+					a1 = base
+					a2 = dest
+					a3 = mem64[stack + frame.type_info]
+					invoke _dot_sum
+					goto .done
+				elseif tmp == defs.INTR_VEC_CLAMP then
+					a0 = f
+					a1 = mem64[stack + frame.rhs]
+					invoke node
+					tmp = mem32[r0 + defs.AstNode.next]
+					mem64[stack + frame.rhs] = tmp
+					tmp = defs.INTR_VEC_MIN
+					mem64[stack + frame.operation] = tmp
+					goto .next_operand
+				end
 			end
 			a1 = base
 			a1 += STACK_HOME
@@ -3267,7 +3737,29 @@ value:
 			invoke representation
 			tmp = mem32[r0 + defs.TypeDesc.kind]
 			mem64[stack + frame.result_type] = r0
+			other = mem32[item + defs.AstNode.kind]
+			if other == defs.NK_CALL then
+				other = mem32[item + defs.AstNode.op]
+				if other == defs.INTR_VEC_DOT then
+					goto .vector
+				elseif other == defs.INTR_NONE then
+					a0 = f
+					a1 = item
+					invoke inline_result
+					if r0 ~= 0 then
+						a1 = r0
+						a0 = f
+						a2 = dst
+						a3 = spare
+						invoke value
+						goto .done
+					end
+					tmp = mem64[stack + frame.result_type]
+					tmp = mem32[tmp + defs.TypeDesc.kind]
+				end
+			end
 			if tmp == defs.TY_VEC then
+				.vector:
 				if spare <s 0 then
 					goto .preserve
 				end
@@ -3296,6 +3788,17 @@ value:
 			if spare <s 0 then
 				match tmp
 					when defs.NK_BINARY, defs.NK_INDEX, defs.NK_CALL, defs.NK_METHOD_CALL goto .preserve
+					when defs.NK_UNARY then
+						other = mem32[item + defs.AstNode.op]
+						if other == defs.OP_NOT then
+							goto .preserve
+						elseif other == defs.OP_NEG then
+							other = mem64[stack + frame.result_type]
+							other = mem32[other + defs.TypeDesc.kind]
+							if other == defs.TY_FLOAT then
+								goto .preserve
+							end
+						end
 				end
 			end
 			match tmp
