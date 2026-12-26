@@ -39,6 +39,7 @@ import "std/crypto/fe25519.asm" as fe
 import "std/crypto/sha512.asm" as s512
 import "std/crypto/ed25519.asm" as ed25519
 import "std/compress/lz4.asm" as lz4
+import "src/compiler/ir/builder.asm" as ir_builder
 include once "state.asm" as st
 
 // ---- Shared Compiler Constants & Struct Field Offsets (from src/state.asm) ----
@@ -2101,6 +2102,7 @@ emit exefmt.text
 emit exefmt.text_dep0
 emit exefmt.text_sig0
 emit exe_sign.text
+emit ir_builder.text
 align 4
 include once "macho_sign.asm"
 align 4

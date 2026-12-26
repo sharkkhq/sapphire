@@ -243,6 +243,51 @@ region text
 		local rlen, rst = writer.status(&w)
 		if rst ~= writer.OK or not check_str(&buf[0], rlen, "reset") then return 29 end
 
+		// 11. Explicit null/count-only put_byte (output == nil, capacity 0 and non-zero).
+		writer.init(&w, nil, 0)
+		writer.put_byte(&w, 65)
+		writer.put_byte(&w, 66)
+		local n0, st_n0 = writer.status(&w)
+		if st_n0 ~= writer.OK or n0 ~= 2 or w.capacity ~= 0 then return 33 end
+
+		writer.init(&w, nil, 1024)
+		writer.put_byte(&w, 67)
+		writer.put_byte(&w, 68)
+		writer.put_byte(&w, 69)
+		local n1, st_n1 = writer.status(&w)
+		if st_n1 ~= writer.OK or n1 ~= 3 or w.capacity ~= 0 then return 34 end
+
+		// 12. put_byte exact capacity, full buffer, truncation prefix & canary preservation.
+		fill_canary(&short_buf[0], 32, 0xDD)
+		writer.init(&w, &short_buf[0], 4)
+		writer.put_byte(&w, 65)
+		writer.put_byte(&w, 66)
+		writer.put_byte(&w, 67)
+		writer.put_byte(&w, 68)
+		local flen, fst = writer.status(&w)
+		if fst ~= writer.OK or flen ~= 4 then return 35 end
+		if not check_str(&short_buf[0], 4, "ABCD") then return 36 end
+		if not check_canary(&short_buf[0], 4, 32, 0xDD) then return 37 end
+		writer.put_byte(&w, 69)
+		writer.put_byte(&w, 70)
+		local tlen, tst = writer.status(&w)
+		if tst ~= writer.NO_SPACE or tlen ~= 6 then return 38 end
+		if not check_str(&short_buf[0], 4, "ABCD") then return 39 end
+		if not check_canary(&short_buf[0], 4, 32, 0xDD) then return 40 end
+
+		// 13. usize.max overflow edge case with non-nil buffer: no wrap, no OOB write.
+		fill_canary(&short_buf[0], 16, 0x7E)
+		writer.init(&w, &short_buf[0], 16)
+		w.length = max_len - 1
+		writer.put_byte(&w, 0x41)
+		if w.overflow or w.length ~= max_len then return 41 end
+		if not check_canary(&short_buf[0], 0, 16, 0x7E) then return 42 end
+		writer.put_byte(&w, 0x42)
+		if not w.overflow or w.length ~= max_len then return 43 end
+		local ovlen, ovst = writer.status(&w)
+		if ovst ~= writer.OVERFLOW or ovlen ~= 0 then return 44 end
+		if not check_canary(&short_buf[0], 0, 16, 0x7E) then return 45 end
+
 		return 0
 	end
 end
@@ -287,4 +332,105 @@ done
 
 run_x64 "$TMP/sysv_x64"
 run_a64 "$TMP/aapcs64"
-echo "PASS: tests/test_std_writer.sh (6-ABI check, 0-byte import, x64 + a64 runtime)"
+
+# Dual-spelling writer.put_byte 6-ABI codegen, contract & disassembly check:
+#   - direct: w.output[w.length] = value
+#   - local:  local output = w.output; output[w.length] = value
+# Set WRITER_STRICT_ZERO_SPILL=1 to enforce stack_max == 0 && spills == 0 on all 6 ABIs.
+WRITER_STRICT_ZERO_SPILL="${WRITER_STRICT_ZERO_SPILL:-0}"
+
+cat > "$TMP/pb_direct.hydro" <<'EOF'
+module_version 1, 0, 0
+export struct Writer
+	output: *u8
+	capacity: usize
+	length: usize
+	overflow: bool
+	invalid: bool
+end
+region text
+	export function put_byte(w: *Writer, value: u8)
+		if w == nil or w.overflow or w.invalid then return end
+		local max_len: usize = ~(0 as usize)
+		if w.length == max_len then
+			w.overflow = true
+			return
+		end
+		if w.output ~= nil and w.length < w.capacity then
+			w.output[w.length] = value
+		end
+		w.length += 1
+	end
+end
+EOF
+
+cat > "$TMP/pb_local.hydro" <<'EOF'
+module_version 1, 0, 0
+export struct Writer
+	output: *u8
+	capacity: usize
+	length: usize
+	overflow: bool
+	invalid: bool
+end
+region text
+	export function put_byte(w: *Writer, value: u8)
+		if w == nil or w.overflow or w.invalid then return end
+		local max_len: usize = ~(0 as usize)
+		if w.length == max_len then
+			w.overflow = true
+			return
+		end
+		if w.output ~= nil and w.length < w.capacity then
+			local output = w.output
+			output[w.length] = value
+		end
+		w.length += 1
+	end
+end
+EOF
+
+for kind in direct local; do
+	"$HYDRO" compile --reproducible "$TMP/pb_${kind}.hydro" -o "$TMP/pb_${kind}.asm"
+	sapphire_six_abi_check "$SAP" "$TMP/pb_${kind}.asm"
+	# Count stack spill slots in generated Hydro assembly (locals(...) or frame.e*)
+	spills="$(grep -c 'frame\.e[0-9]' "$TMP/pb_${kind}.asm" || true)"
+	calls="$(grep -cE '^[[:space:]]*(invoke|tail_invoke|invoke_ind|call|bl)[[:space:]]' "$TMP/pb_${kind}.asm" || true)"
+	stack_max="$(awk '/^contract put_byte/{in_c=1} in_c && /stack_max/{print $2; exit}' "$TMP/pb_${kind}.asm")"
+	stack_max="${stack_max:-0}"
+	if [ "$calls" -ne 0 ]; then
+		echo "FAIL: writer.put_byte ($kind) emitted $calls call(s), expected 0" >&2
+		exit 1
+	fi
+	if [ "$WRITER_STRICT_ZERO_SPILL" = "1" ] && { [ "$stack_max" -ne 0 ] || [ "$spills" -ne 0 ]; }; then
+		echo "FAIL: writer.put_byte ($kind) strict gate failed: stack_max=$stack_max spills=$spills" >&2
+		exit 1
+	fi
+	cat > "$TMP/pb_${kind}_emit.asm" <<EOF
+import "$TMP/pb_${kind}.asm" as pb
+emit pb.text
+EOF
+	for abi in $SIX_ABI_LIST; do
+		bin="$TMP/pb_${kind}_${abi}.bin"
+		"$SAP" build --target "$abi" --opt safe "$TMP/pb_${kind}_emit.asm" -o "$bin"
+		sz="$(wc -c < "$bin")"
+		if [ "$sz" -eq 0 ]; then
+			echo "FAIL: empty binary for writer.put_byte ($kind, $abi)" >&2
+			exit 1
+		fi
+		# Verify disassembly has zero call/bl instructions
+		case "$abi" in
+			*_x64) darch="x86_64" ;;
+			*)     darch="aarch64" ;;
+		esac
+		dis="$("$SAP" inspect disasm --arch "$darch" "$bin" 2>/dev/null || true)"
+		if printf '%s\n' "$dis" | grep -qE '^[0-9a-f]+:[[:space:]]+[0-9a-f ]+[[:space:]]+(call|bl|blr)\b'; then
+			echo "FAIL: disassembly of writer.put_byte ($kind, $abi) contains a call instruction" >&2
+			printf '%s\n' "$dis" >&2
+			exit 1
+		fi
+		echo "  put_byte[$kind/$abi]: bytes=$sz stack_max=$stack_max spills=$spills calls=0"
+	done
+done
+
+echo "PASS: tests/test_std_writer.sh (6-ABI check, 0-byte import, dual-spelling put_byte, x64 + a64 runtime)"

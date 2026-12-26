@@ -26,6 +26,7 @@ import "std/gpu/nvidia/sass64.asm" as gpu_sass64
 import "std/crypto/blake3.asm" as blake3
 import "std/abi/exe.asm" as exe
 import "std/compress/lz4.asm" as lz4
+import "src/compiler/ir/builder.asm" as ir_builder
 
 region text, exec, align=16
 _start:
@@ -126,6 +127,7 @@ emit gpu_sass.text
 emit gpu_sass64.text
 emit blake3.text
 emit lz4.text
+emit ir_builder.text
 align 4
 include once "macho_sign.asm"
 include once "ext.asm"
