@@ -13,8 +13,21 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_m3_lang.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Positive runtime suite (spans, bounds proofs, .max/.min, distinct types, contextual regs, machine contracts, target asm) ==="
+cat > "$TMP/span_mod.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+	export function sub_roundtrip(s: []const u8, lo: usize, hi: usize): []const u8
+		return s[lo ..< hi]
+	end
+end
+EOF
+"$HYDRO" compile "$TMP/span_mod.hydro" -o "$TMP/span_mod.asm"
+"$SAP" check --target sysv_x64,aapcs64 --check-unemitted --contracts "$TMP/span_mod.asm"
+
 cat > "$TMP/m3_ok.hydro" <<'EOF'
 module_version 1, 0, 0
+
+import "./span_mod.asm" as smod
 
 export type PhysAddr = distinct u64
 export type VirtAddr = distinct u64
@@ -81,17 +94,43 @@ region text
 		return out
 	end
 
-	// Target-specific exact asm arms
+	// Target-specific exact asm arms (ABI-correct across sysv_x64, darwin_x64, win64_x64, aarch64)
 	export function bswap_u32(v: u32): u32
 		local res: u32 = 0
-		asm x86_64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+		asm sysv_x64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
 			mov eax, edi
+			bswap eax
+		]=]
+		asm darwin_x64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+			mov eax, edi
+			bswap eax
+		]=]
+		asm win64_x64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+			mov eax, ecx
 			bswap eax
 		]=]
 		asm aarch64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
 			rev w0, w0
 		]=]
 		return res
+	end
+
+	export function empty_span(): []u8
+		return nil
+	end
+
+	export function two_asm_same_names(v: u64): u64
+		local mid: u64 = 0
+		local out: u64 = 0
+		asm portable (in(a = v @ abi.arg0), out(r = mid @ abi.ret0), memory(none)) [=[
+			r := a
+			r += 10
+		]=]
+		asm portable (in(a = mid @ abi.arg0), out(r = out @ abi.ret0), memory(none)) [=[
+			r := a
+			r += 5
+		]=]
+		return out
 	end
 
 	export function run_all(): u32
@@ -137,6 +176,17 @@ region text
 		// 5. Exact target asm arms
 		if bswap_u32(0x12345678) ~= 0x78563412 then return 18 end
 
+		// 6. nil span return, reversed subspan (no underflow), repeated asm binding names, exported span FFI round-trip
+		local es: []u8 = empty_span()
+		if es.ptr ~= nil or es.len ~= 0 then return 19 end
+		local rev_sub: []u8 = s[3 ..< 1]
+		if rev_sub.len ~= 0 then return 20 end
+		local rev_ptr: []u8 = make_sub(&buf[0], 3, 1)
+		if rev_ptr.len ~= 0 then return 21 end
+		if two_asm_same_names(7) ~= 22 then return 22 end
+		local rt: []const u8 = smod.sub_roundtrip(s, 1, 4)
+		if rt.len ~= 3 or sum_span(rt) ~= 45 then return 23 end
+
 		return 0
 	end
 end
@@ -147,6 +197,7 @@ EOF
 
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/host_exe.asm" as host
+import "./span_mod.asm" as smod
 import "./m3_ok.asm" as m3
 pin rt @ sysv_x64:r15, aapcs64:x28
 org host.ORG_BASE
@@ -159,6 +210,7 @@ main:
 		end
 		ret
 	end
+emit smod.text
 emit m3.text
 text_end:
 align host.PAGE_SIZE
@@ -166,16 +218,18 @@ data_start:
 data_end:
 EOF
 
-"$SAP" build --target sysv_x64 "$TMP/driver.asm" -o "$TMP/m3_x64"
-chmod +x "$TMP/m3_x64"
-"$TMP/m3_x64"
-echo "  PASS: sysv_x64 runtime (18/18 checks)"
+if [ "$X64_CAN_RUN" = "1" ]; then
+	"$SAP" build --target sysv_x64 "$TMP/driver.asm" -o "$TMP/m3_x64"
+	chmod +x "$TMP/m3_x64"
+	run_x64 "$TMP/m3_x64"
+	echo "  PASS: sysv_x64 runtime (23/23 checks)"
+fi
 
-if command -v qemu-aarch64 >/dev/null 2>&1; then
+if [ "$A64_CAN_RUN" = "1" ] || [ -n "$A64_QEMU" ]; then
 	"$SAP" build --target aapcs64 "$TMP/driver.asm" -o "$TMP/m3_a64"
 	chmod +x "$TMP/m3_a64"
-	qemu-aarch64 "$TMP/m3_a64"
-	echo "  PASS: aapcs64 runtime (18/18 checks)"
+	run_a64 "$TMP/m3_a64"
+	echo "  PASS: aapcs64 runtime (23/23 checks)"
 fi
 
 echo "=== 2. Negative compile-time rejection tests ==="
@@ -311,5 +365,161 @@ region text
 end
 EOF
 expect_hydro_fail "// hydro: vs contract return disagreement" "$TMP/neg_ffi.hydro" ""
+
+# 2i. Store through []const u8 rejected
+cat > "$TMP/neg_const_span_store.hydro" <<'EOF'
+region text
+	export function bad(s: []const u8, i: usize)
+		if i < s.len then
+			s[i] = 42
+		end
+	end
+end
+EOF
+expect_hydro_fail "store to []const u8" "$TMP/neg_const_span_store.hydro" ""
+
+# 2j. Aliased mutation invalidating span index bound
+cat > "$TMP/neg_aliased_idx.hydro" <<'EOF'
+region text
+	export function bad(s: []const u8, i: usize): u8
+		if i < s.len then
+			local p: *usize = &i
+			p[0] = 99
+			return s[i]
+		end
+		return 0
+	end
+end
+EOF
+expect_hydro_fail "aliased index mutation before span read" "$TMP/neg_aliased_idx.hydro" "bound\|span"
+
+# 2k. Loop backedge invalidating outer span index guard
+cat > "$TMP/neg_loop_backedge_idx.hydro" <<'EOF'
+region text
+	export function bad(s: []const u8, i: usize): u8
+		local acc: u8 = 0
+		if i < s.len then
+			while i < 10 do
+				acc += s[i]
+				i += 1
+			end
+		end
+		return acc
+	end
+end
+EOF
+expect_hydro_fail "loop backedge invalidating outer span guard" "$TMP/neg_loop_backedge_idx.hydro" "bound\|span"
+
+# 2l. 32-bit pinned register clobber in asm x86_64 (r15d)
+cat > "$TMP/neg_pin_r15d.hydro" <<'EOF'
+region text
+	export function bad(v: u64): u64
+		local res: u64 = 0
+		asm x86_64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+			xor r15d, r15d
+			mov rax, rdi
+		]=]
+		asm aarch64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+			mov x0, x0
+		]=]
+		return res
+	end
+end
+EOF
+expect_hydro_fail "pinned r15d clobber in asm x86_64" "$TMP/neg_pin_r15d.hydro" "pin\|r15"
+
+# 2m. 32-bit pinned register clobber in asm aarch64 (w28)
+cat > "$TMP/neg_pin_w28.hydro" <<'EOF'
+region text
+	export function bad(v: u64): u64
+		local res: u64 = 0
+		asm x86_64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+			mov rax, rdi
+		]=]
+		asm aarch64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+			mov w28, #0
+			mov x0, x0
+		]=]
+		return res
+	end
+end
+EOF
+expect_hydro_fail "pinned w28 clobber in asm aarch64" "$TMP/neg_pin_w28.hydro" "pin\|x28\|w28"
+
+# 2n. Target asm missing aarch64 arm
+cat > "$TMP/neg_asm_missing_a64.hydro" <<'EOF'
+region text
+	export function bad(v: u64): u64
+		local res: u64 = 0
+		asm x86_64 (in(x = v @ abi.arg0), out(r = res @ abi.ret0), memory(none)) [=[
+			mov rax, rdi
+		]=]
+		return res
+	end
+end
+EOF
+expect_hydro_fail "asm x86_64 missing aarch64 arm" "$TMP/neg_asm_missing_a64.hydro" ""
+
+# 2o. Out-of-range integer literal for distinct u8
+cat > "$TMP/neg_distinct_u8_range.hydro" <<'EOF'
+type Small = distinct u8
+region text
+	export function bad(): Small
+		return 256
+	end
+end
+EOF
+expect_hydro_fail "distinct u8 literal overflow (256)" "$TMP/neg_distinct_u8_range.hydro" ""
+
+# 2p. Distinct span alias in export "c" rejected
+cat > "$TMP/neg_distinct_c_span.hydro" <<'EOF'
+type Bytes = distinct []u8
+region text
+	export "c" function bad(b: Bytes): usize
+		return (b as []u8).len
+	end
+end
+EOF
+expect_hydro_fail "distinct span in export c" "$TMP/neg_distinct_c_span.hydro" "c\|span"
+
+# 2q. Span in multi-return rejected (exceeds 2 return regs)
+cat > "$TMP/neg_span_multiret.hydro" <<'EOF'
+region text
+	export function bad(s: []u8): ([]u8, u64)
+		return s, 0
+	end
+end
+EOF
+expect_hydro_fail "span in multi-return" "$TMP/neg_span_multiret.hydro" ""
+
+# 2r. Checked // hydro: 2-return vs 1-output contract mismatch
+cat > "$TMP/bad_ffi2.asm" <<'EOF'
+// hydro: function mismatch2(x: u64): (u64, u64)
+contract mismatch2
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.ret0, flags
+	stack_max 0
+	stack_net 0
+end
+region text
+align 4
+mismatch2:
+	do
+		abi.ret0 := abi.arg0
+		ret
+	end
+end
+EOF
+cat > "$TMP/neg_ffi2.hydro" <<EOF
+import "$TMP/bad_ffi2.asm" as bf2
+region text
+	export function use_it(x: u64): u64
+		local a, b = bf2.mismatch2(x)
+		return a + b
+	end
+end
+EOF
+expect_hydro_fail "// hydro: 2-return vs 1-output contract mismatch" "$TMP/neg_ffi2.hydro" ""
 
 echo "PASS: tests/hydro/test_milestone3_lang.sh"

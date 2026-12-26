@@ -1280,6 +1280,14 @@ calc_spill_expr:
 				invoke calc_spill_expr
 				s_max := r0
 				s_depth += 1
+				kind = mem32[s_np + defs.AstNode.kind]
+				if kind == defs.NK_SUBSPAN then
+					a0 = mem32[s_np + defs.AstNode.a]
+					invoke parser.node_ptr
+					a0 = mem32[r0 + defs.AstNode.type_id]
+					invoke emit_slots.is_span
+					s_depth += r0
+				end
 				a0 = mem32[s_np + defs.AstNode.b]
 				a1 := s_depth
 				invoke calc_spill_expr
@@ -6635,25 +6643,58 @@ expr:
 				invoke parser.node_ptr
 				a0 = mem32[r0 + defs.AstNode.type_id]
 				invoke emit_slots.repr_type
-				kind = mem32[r0 + defs.TypeDesc.kind]
+				s_aux2 = mem32[r0 + defs.TypeDesc.kind]
 				a0 := s_aux
 				a1 := s_depth
-				if kind == defs.TY_ARRAY then
+				if s_aux2 == defs.TY_ARRAY then
 					invoke addr_expr
 				else
 					invoke expr
 				end
 				a0 := s_depth
 				invoke emit_slots.emit_spill_e_t0
+				s_aux := s_depth
+				s_aux += 1
+				kind = mem32[s_np + defs.AstNode.kind]
+				if kind == defs.NK_SUBSPAN then
+					s_aux2 -= defs.TY_SPAN
+					if s_aux2 <=u 1 then
+						addr.near @a0, codegen.s_t0_mov_t1
+						invoke sys.out_cstr
+						a0 := s_aux
+						invoke emit_slots.emit_spill_e_t0
+						s_aux += 1
+					end
+				end
 				a0 = mem32[s_np + defs.AstNode.b]
-				a1 := s_depth
-				a1 += 1
+				a1 := s_aux
 				invoke expr
 				kind = mem32[s_np + defs.AstNode.kind]
 				if kind == defs.NK_SUBSPAN then
-					a0 := s_depth
-					a0 += 1
+					a0 := s_aux
 					invoke emit_slots.emit_spill_e_t0
+					a0 = mem32[s_np + defs.AstNode.c]
+					a1 := s_aux
+					a1 += 1
+					invoke expr
+					if s_aux2 <=u 1 then
+						a0 := s_depth
+						a0 += 1
+						invoke emit_slots.emit_reload_t1_e
+						addr.near @a0, codegen.s_span_clamp_hi
+						invoke sys.out_cstr
+					end
+					a0 := s_aux
+					invoke emit_slots.emit_reload_t1_e
+					addr.near @a0, codegen.s_span_clamp_lo
+					invoke sys.out_cstr
+					addr.near @a0, codegen.s_t0_sub_t1
+					invoke sys.out_cstr
+					// Reuse the low-bound slot for length while scaling the clamped offset.
+					a0 := s_aux
+					invoke emit_slots.emit_spill_e_t0
+					addr.near @a0, codegen.s_t0_mov_t1
+					invoke sys.out_cstr
 					a0 = mem32[s_np + defs.AstNode.type_id]
 					invoke emit_slots.repr_type
 					a0 = mem32[r0 + defs.TypeDesc.elem]
@@ -6668,17 +6709,9 @@ expr:
 					invoke emit_slots.emit_reload_t1_e
 					addr.near @a0, codegen.s_t0_add_t1
 					invoke sys.out_cstr
-					a0 := s_depth
-					invoke emit_slots.emit_spill_e_t0
-					a0 = mem32[s_np + defs.AstNode.c]
-					a1 := s_depth
-					a1 += 2
-					invoke expr
-					a0 := s_depth
-					a0 += 1
+					a0 := s_aux
 					invoke emit_slots.emit_reload_t1_e
-					addr.near @a0, codegen.s_t0_sub_t1
-					invoke sys.out_cstr
+					goto .done
 				end
 				addr.near @a0, codegen.s_t1_mov_t0
 				invoke sys.out_cstr
@@ -6690,7 +6723,9 @@ expr:
 			invoke emit_slots.is_span
 			if r0 ~= 0 then
 				kind = mem32[s_np + defs.AstNode.kind]
-				if kind == defs.NK_CALL then
+				if kind == defs.NK_NIL_LIT then
+					addr.near @a0, codegen.s_span_zero
+				elseif kind == defs.NK_CALL then
 					a0 := s_id
 					a1 := s_depth
 					a2 = mem64[state + defs.State.cur_vdepth]
@@ -8774,14 +8809,15 @@ emit_asm_portable:
                 end
             end
 
-            // Emit `let <alias> @ abi.<role>` for each in and out binding
+			addr.near @a0, codegen.s_asm_do
+			invoke sys.out_cstr
             s_cur = mem32[s_np + defs.AstNode.a]
             while s_cur ~= 0 do
                 a0 := s_cur
                 invoke parser.node_ptr
                 mem64[stack + frame.bnp] = r0
                 s_cur = mem32[r0 + defs.AstNode.next]
-                addr.near @a0, codegen.s_let_ind12
+				addr.near @a0, codegen.s_asm_let
                 invoke sys.out_cstr
                 tmp = mem64[stack + frame.bnp]
                 a0 = mem64[tmp + defs.AstNode.ptr]
@@ -8800,7 +8836,7 @@ emit_asm_portable:
                 invoke parser.node_ptr
                 mem64[stack + frame.bnp] = r0
                 s_cur = mem32[r0 + defs.AstNode.next]
-                addr.near @a0, codegen.s_let_ind12
+				addr.near @a0, codegen.s_asm_let
                 invoke sys.out_cstr
                 tmp = mem64[stack + frame.bnp]
                 a0 = mem64[tmp + defs.AstNode.ptr]
@@ -8836,6 +8872,8 @@ emit_asm_portable:
 				addr.near @a0, codegen.s_end_nl
 				invoke sys.out_cstr
 			end
+			addr.near @a0, codegen.s_end_nl
+			invoke sys.out_cstr
             // Store outputs back into their Hydro local/param slots.
             // Pass 0 stores any @ abi.t0 output first so `t0 := <role>` for other
             // outputs cannot clobber t0 before it is saved.

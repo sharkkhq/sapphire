@@ -1701,6 +1701,8 @@ emit_body:
 					if a0 == 0 then
 						a0 = mem32[tmp + codegen.SlotInfo.score]
 						if a0 >u 1 then
+							a0 = mem64[stack + frame.scalar_spills]
+							a0 += 1
 							mem64[stack + frame.scalar_spills] = a0
 						end
 					end
@@ -1977,9 +1979,16 @@ emit_body:
             if tmp ~= 0 then
                 tmp2 = mem64[stack + frame.n_spills]
                 tmp2 <<= 3
-                tmp = mem64[stack + frame.n_vspills]
-                tmp <<= 4
-                tmp2 += tmp
+				tmp = mem64[stack + frame.n_vspills]
+				tmp <<= 4
+				a0 = mem64[stack + frame.has_vec]
+				a0 &= 2
+				if a0 ~= 0 then
+					tmp <<= 1
+				end
+				tmp2 += tmp
+				// Seed the frame budget with the same spill bytes used by the probe.
+				mem64[stack + frame.f_bytes] = tmp2
                 tmp = mem64[stack + frame.xargs_n]
                 tmp <<= 3
                 tmp2 += tmp
@@ -2138,15 +2147,9 @@ emit_body:
 
                     tmp = 0
                     mem64[stack + frame.tmp_val] = tmp // loc_comma
-                    mem64[stack + frame.f_bytes] = tmp // total frame body bytes
 
                     // Emit the unpromoted e suffix (Tier 1, 8 B each)
                     s_n = mem64[stack + frame.n_spills]
-                    tmp := s_n
-                    tmp <<= 3
-                    tmp2 = mem64[stack + frame.f_bytes]
-                    tmp2 += tmp
-                    mem64[stack + frame.f_bytes] = tmp2
                     s_i = mem64[stack + frame.e_first]
                     s_n += s_i
                     while s_i <u s_n do
@@ -2268,16 +2271,6 @@ emit_body:
 
                     // Keep 16-byte slots in functions with no wide vectors.
                     s_n = mem64[stack + frame.n_vspills]
-                    tmp := s_n
-                    tmp <<= 4
-                    tmp2 = mem64[stack + frame.has_vec]
-                    tmp2 &= 2
-                    if tmp2 ~= 0 then
-                        tmp <<= 1
-                    end
-                    tmp2 = mem64[stack + frame.f_bytes]
-                    tmp2 += tmp
-                    mem64[stack + frame.f_bytes] = tmp2
                     s_i = 0
                     while s_i <u s_n do
                         tmp = mem64[stack + frame.tmp_val]
@@ -2649,12 +2642,10 @@ emit_body:
 			tmp = mem64[state + defs.State.cur_fn_has_spills_max]
 			if tmp ~= 0 then
 				tmp = mem64[stack + frame.scalar_spills]
-				if tmp ~= 0 then
-					a0 = mem32[s_np + defs.AstNode.line]
-					addr.near @a1, codegen.s_limit_scalar
-					invoke sys.diag_err
-				end
-				tmp = mem64[state + defs.State.cur_fn_e_spill_cnt]
+				tmp2 = mem64[state + defs.State.cur_fn_e_spill_cnt]
+				tmp += tmp2
+				tmp2 = mem64[stack + frame.n_vspills]
+				tmp += tmp2
 				tmp2 = mem64[state + defs.State.cur_fn_spills_max]
 				if tmp >u tmp2 then
 					a0 = mem32[s_np + defs.AstNode.line]

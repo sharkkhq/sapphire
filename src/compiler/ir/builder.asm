@@ -291,6 +291,12 @@ _alloc_stmt_slot:
 		t0 = mem64[stp + st.ST_ACT_REG]
 		if t0 >=s 0 then
 			// Append to active region's RG_STMTS
+			t1 = mem64[stp + st.ST_REG_LEN]
+			if t0 >=u t1 then
+				r0 = 0
+				r1 = -1
+				ret
+			end
 			a1 = st.RG_SIZE
 			a1 *= t0
 			t1 = mem64[stp + st.ST_REGIONS]
@@ -358,7 +364,7 @@ ir_emit_label:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let stp @ abi.s0, nptr @ abi.s1, nlen @ abi.s2, line @ abi.s3, sid @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stmt_p: u64), align 16
 			stp = a0
 			nptr = a1
 			nlen = a2
@@ -378,10 +384,26 @@ ir_emit_label:
 				r1 = -1
 				goto .iel_done
 			end
+			movi @t0, 0x7fffffff
+			if nlen >u t0 then
+				r0 = 0
+				r1 = -1
+				goto .iel_done
+			end
 
-			// Copy NUL-terminated label name into bump arena [ST_ARENA_CUR..ST_ARENA_END)
+			// Validate bump arena [ST_ARENA_CUR..ST_ARENA_END) before mutating state
 			a0 = mem64[stp + st.ST_ARENA_CUR]
 			a1 = mem64[stp + st.ST_ARENA_END]
+			if a0 == 0 then
+				r0 = 0
+				r1 = -1
+				goto .iel_done
+			end
+			if a0 >=u a1 then
+				r0 = 0
+				r1 = -1
+				goto .iel_done
+			end
 			t0 = nlen
 			t0 += 8
 			t0 &= -8
@@ -397,19 +419,8 @@ ir_emit_label:
 				r1 = -1
 				goto .iel_done
 			end
-			mem64[stp + st.ST_ARENA_CUR] = t1
-			a2 = 0
-			while a2 <u nlen do
-				t0:32 = mem8[nptr + a2]
-				mem8[a0 + a2] = t0:32
-				a2 += 1
-			end
-			t0 = 0
-			mem8[a0 + nlen] = t0:32
-			// Save copied name pointer in nptr
-			nptr = a0
 
-			// Allocate Symbol slot in ST_SYMS
+			// Validate Symbol slot availability before mutating state
 			t0 = mem64[stp + st.ST_SYM_LEN]
 			t1 = mem64[stp + st.ST_SYM_CAP]
 			if t1 == 0 then
@@ -426,10 +437,41 @@ ir_emit_label:
 				r1 = -1
 				goto .iel_done
 			end
-			sid = t0
+
+			// Allocate STMT_LABEL slot BEFORE mutating arena/symbol/scope/org state
+			a0 = stp
+			invoke _alloc_stmt_slot
+			if r0 == 0 then
+				r1 = -1
+				goto .iel_done
+			end
+			mem64[stack + frame.stmt_p] = r0
+
+			// Commit NUL-terminated label name into bump arena
+			a0 = mem64[stp + st.ST_ARENA_CUR]
+			t0 = nlen
+			t0 += 8
+			t0 &= -8
+			t1 = a0
+			t1 += t0
+			mem64[stp + st.ST_ARENA_CUR] = t1
+			a2 = 0
+			while a2 <u nlen do
+				t0:32 = mem8[nptr + a2]
+				mem8[a0 + a2] = t0:32
+				a2 += 1
+			end
+			t0 = 0
+			mem8[a0 + nlen] = t0:32
+			// Save copied name pointer in nptr
+			nptr = a0
+
+			// Commit Symbol slot in ST_SYMS
+			sid = mem64[stp + st.ST_SYM_LEN]
 			t1 = sid
 			t1 += 1
 			mem64[stp + st.ST_SYM_LEN] = t1
+			a1 = mem64[stp + st.ST_SYMS]
 			a0 = st.SM_SIZE
 			a0 *= sid
 			a0 += a1
@@ -438,7 +480,14 @@ ir_emit_label:
 			mem64[a0 + st.SM_NAME] = nptr
 			t0 = mem64[stp + st.ST_CUR_MOD]
 			mem64[a0 + st.SM_MOD] = t0
-			t0 = -1
+			t1:32 = mem8[nptr]
+			if t1:32 == 46 then
+				// Local .label preserves enclosing function scope
+				t0 = mem64[stp + st.ST_CUR_SCOPE]
+			else
+				t0 = -1
+				mem64[stp + st.ST_CUR_SCOPE] = sid
+			end
 			mem64[a0 + st.SM_PARENT] = t0
 			t0 = mem64[stp + st.ST_CUR_FILE]
 			mem64[a0 + st.SM_FILE] = t0
@@ -459,18 +508,12 @@ ir_emit_label:
 			t0 = mem64[stp + st.ST_ACT_REG]
 			mem64[a0 + st.SM_REG_IDX] = t0
 
-			// Advance scope & block org
-			mem64[stp + st.ST_CUR_SCOPE] = sid
+			// Block org
 			t0 = 1
 			mem64[stp + st.ST_ORG_BLOCKED] = t0
 
-			// Allocate STMT_LABEL slot and populate fields
-			a0 = stp
-			invoke _alloc_stmt_slot
-			if r0 == 0 then
-				r1 = -1
-				goto .iel_done
-			end
+			// Populate STMT_LABEL fields
+			r0 = mem64[stack + frame.stmt_p]
 			t0 = st.STMT_LABEL
 			mem32[r0 + st.SN_KIND] = t0:32
 			t0 = mem64[stp + st.ST_CUR_FILE]
@@ -478,7 +521,8 @@ ir_emit_label:
 			mem64[r0 + st.SN_LINE] = line
 			t0 = mem64[stp + st.ST_CUR_MOD]
 			mem64[r0 + st.SN_MOD] = t0
-			mem64[r0 + st.SN_SCOPE] = sid
+			t0 = mem64[stp + st.ST_CUR_SCOPE]
+			mem64[r0 + st.SN_SCOPE] = t0
 			t0 = mem64[stp + st.ST_DIS_BITS]
 			if t0 == 0 then
 				t0 = 64
@@ -538,15 +582,14 @@ ir_emit_align:
 				goto .iea_done
 			end
 
-			t0 = 1
-			mem64[stp + st.ST_ORG_BLOCKED] = t0
-
 			a0 = stp
 			invoke _alloc_stmt_slot
 			if r0 == 0 then
 				r1 = -1
 				goto .iea_done
 			end
+			t0 = 1
+			mem64[stp + st.ST_ORG_BLOCKED] = t0
 			t0 = st.STMT_ALIGN
 			mem32[r0 + st.SN_KIND] = t0:32
 			t0 = mem64[stp + st.ST_CUR_FILE]
@@ -644,9 +687,34 @@ ir_compute_cost_fact:
 			mem32[stack + frame.svgp] = t0:32
 			mem32[stack + frame.cflgs] = t0:32
 
-			// 1. Scan ST_STMTS for statements owned by fn_sym_idx (SN_SCOPE == fsid)
-			ptr = mem64[stp + st.ST_STMTS]
-			a3 = mem64[stp + st.ST_STMT_LEN]
+			// 1. Scan active region's RG_STMTS (when ST_ACT_REG >= 0) or flat ST_STMTS
+			t0 = mem64[stp + st.ST_ACT_REG]
+			if t0 >=s 0 then
+				t1 = mem64[stp + st.ST_REG_LEN]
+				if t0 >=u t1 then
+					r0 = 0
+					goto .icf_done
+				end
+				a0 = mem64[stp + st.ST_REGIONS]
+				if a0 == 0 then
+					r0 = 0
+					goto .icf_done
+				end
+				t1 = st.RG_SIZE
+				t1 *= t0
+				a0 += t1
+				ptr = mem64[a0 + st.RG_STMTS]
+				a3 = mem64[a0 + st.RG_STMT_LEN]
+			else
+				ptr = mem64[stp + st.ST_STMTS]
+				a3 = mem64[stp + st.ST_STMT_LEN]
+			end
+			if a3 ~= 0 then
+				if ptr == 0 then
+					r0 = 0
+					goto .icf_done
+				end
+			end
 			if ptr ~= 0 then
 				idx = 0
 				while idx <u a3 do
@@ -694,6 +762,12 @@ ir_compute_cost_fact:
 			// 2. Scan ST_FRAMES_BUF for RecFrame entries matching fsid (RF_SCOPE == fsid)
 			ptr = mem64[stp + st.ST_FRAMES_BUF]
 			a3 = mem64[stp + st.ST_FRAMES_LEN]
+			if a3 ~= 0 then
+				if ptr == 0 then
+					r0 = 0
+					goto .icf_done
+				end
+			end
 			if ptr ~= 0 then
 				idx = 0
 				while idx <u a3 do
@@ -714,6 +788,10 @@ ir_compute_cost_fact:
 						end
 
 						t0 = mem64[a1 + _RF_LOCSZ]
+						movi @t1, 0xffffffff
+						if t0 >u t1 then
+							t0 = t1
+						end
 						t1:32 = mem32[stack + frame.locs]
 						if t0 >u t1 then
 							mem32[stack + frame.locs] = t0:32
@@ -757,15 +835,6 @@ ir_compute_cost_fact:
 
 							t0 = mem64[a2 + st.CT_FLAGS]
 							t1 = t0
-							t1 &= st.CT_FLG_HAS_SMAX
-							if t1 ~= 0 then
-								t1 = mem64[stack + frame.spk]
-								if t1 == 0 then
-									t1 = mem64[a2 + st.CT_STACK_MAX]
-									mem64[stack + frame.spk] = t1
-								end
-							end
-							t1 = t0
 							t1 &= st.CT_FLG_HAS_SNET
 							if t1 ~= 0 then
 								t1 = mem64[a2 + st.CT_STACK_NET]
@@ -804,29 +873,19 @@ ir_compute_cost_fact:
 				mem32[stack + frame.cflgs] = t1:32
 			end
 
-			// Spill count = ceil(locals_bytes / 8)
+			// Deliberate local storage is distinct from spills; spill_count stays 0 without explicit spill provenance
 			t0:32 = mem32[stack + frame.locs]
 			mem32[outp + IrCostFact.locals_bytes] = t0:32
-			t1 = t0
-			t1 += 7
-			t1 >>= 3
-			mem32[outp + IrCostFact.spill_count] = t1:32
-			if t1 == 0 then
-				t0:32 = mem32[stack + frame.cflgs]
-				t0 |= IRCF_ZERO_SPILL
-				mem32[stack + frame.cflgs] = t0:32
-			end
+			t0 = 0
+			mem32[outp + IrCostFact.spill_count] = t0:32
+			t1:32 = mem32[stack + frame.cflgs]
+			t1 |= IRCF_ZERO_SPILL
+			mem32[stack + frame.cflgs] = t1:32
 
 			t0:32 = mem32[stack + frame.svgp]
 			mem32[outp + IrCostFact.saved_gp_count] = t0:32
 
-			// Classify spill reason
 			a0 = IrSpillReason.NONE
-			if t1 ~= 0 then
-				a0 = IrSpillReason.FRAME_LOCALS
-			elseif t0 ~= 0 then
-				a0 = IrSpillReason.CALLEE_SAVES
-			end
 			mem32[outp + IrCostFact.spill_reason] = a0:32
 
 			t0:32 = mem32[stack + frame.cflgs]

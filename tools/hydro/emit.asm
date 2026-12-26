@@ -1674,6 +1674,8 @@ s_ret0_pfx:       byte "abi.ret0", 0
 s_ret01_pfx:      byte "abi.ret0, abi.ret1", 0
 s_clobbers_wide_line:   byte "\tclobbers  abi.volatile_gp, flags", 10, 0
 s_clobbers_fp_line:     byte "\tclobbers  abi.volatile, flags", 10, 0
+s_span_clamp_hi: byte "\t\t\tif t0 >u t1 then",10,"\t\t\t\tt0 := t1",10,"\t\t\tend",10,0
+s_span_clamp_lo: byte "\t\t\tif t1 >u t0 then",10,"\t\t\t\tt1 := t0",10,"\t\t\tend",10,0
 s_span_load: byte "\t\t\tt1 = mem64[t0 + 8]",10,"\t\t\tt0 = mem64[t0]",10,0
 s_span_ret: byte "\t\t\tr0 := t0",10,"\t\t\tr1 := t1",10,0
 s_span_result: byte "\t\t\tt0 := r0",10,"\t\t\tt1 := r1",10,0
@@ -1704,8 +1706,7 @@ s_target_guards: byte "\t\t\tif_arch x86_64",10,0,"\t\t\tif_arch aarch64",10,0
 	byte "\t\t\tif_abi aapcs64",10,0,"\t\t\tif_abi win64_a64",10,0,"\t\t\tif_abi darwin_a64",10,0
 s_stack_max: byte "\tstack_max ", 0
 s_limit_stack: byte "stack_max violated: aligned frame including saved registers exceeds byte budget", 0
-s_limit_spills: byte "spills violated: expression temporaries exceed spill budget", 0
-s_limit_scalar: byte "spills violated: register exhaustion forced a scalar onto the stack", 0
+s_limit_spills: byte "spills violated: total spills exceed spill budget", 0
 s_limit_calls: byte "calls none violated: function performs a call", 0
 s_stack_net_0:          byte "\tstack_net 0", 10, 0
 s_if_arch_x86:         byte "if_arch x86", 10, 0
@@ -2212,7 +2213,8 @@ s_afa64_2:        byte ":", 10, "\t\t\t\tldaxr x1, [@t1]", 10, "\t\t\t\tadd x2, 
 s_afa64_3:        byte 10, "\t\t\t\tmov @t0, x1", 10, "\t\t\tend", 10, 0
 
 s_ind12:          byte "\t\t\t", 0
-s_let_ind12:      byte "\t\t\tlet ", 0
+s_asm_do: byte "\t\t\tdo", 10, 0
+s_asm_let: byte "\t\t\t\tlet ", 0
 s_sp_at_sp:       byte " @ ", 0
 s_t0_mov_pfx:     byte "\t\t\tt0 := ", 0
 s_reg_a0:         byte "a0", 0

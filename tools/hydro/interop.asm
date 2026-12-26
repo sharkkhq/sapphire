@@ -512,6 +512,15 @@ s_abi_farg_pfx:   byte "abi.farg", 0
 s_abi_fret_pfx:   byte "abi.fret", 0
 s_outputs_kw:     byte "outputs", 0
 s_none_tok:       byte "none", 0
+s_abi_ret0_tok:   byte "abi.ret0", 0
+s_abi_ret1_tok:   byte "abi.ret1", 0
+s_ret0_tok:       byte "ret0", 0
+s_ret1_tok:       byte "ret1", 0
+s_x1_tok:         byte "x1", 0
+s_x0_tok:         byte "x0", 0
+s_xmm0_tok:       byte "xmm0", 0
+s_v0_tok:         byte "v0", 0
+s_abi_fret0_tok:  byte "abi.fret0", 0
 s_size_tok:       byte "SIZE", 0
 s_count_tok:      byte "COUNT", 0
 s_flags_tok:      byte "flags", 0
@@ -1928,7 +1937,62 @@ parse_sig_type:
                 invoke skip_ws
                 s_p := r0
                 if s_start == 0 then
-                    r0 = 0
+                    if s_p >=u s_end then
+                        r0 = 0
+                        r1 := s_p
+                        goto .ret
+                    end
+                    t0 = mem8[s_p]
+                    if t0 ~= ']' then
+                        r0 = 0
+                        r1 := s_p
+                        goto .ret
+                    end
+                    s_p += 1
+                    a0 := s_p
+                    a1 := s_end
+                    invoke skip_ws
+                    s_p := r0
+                    s_const = 0
+                    t0 := s_p
+                    t0 += 5
+                    if t0 <=u s_end then
+                        a0 := s_p
+                        a1 = 5
+                        addr.near @a2, s_const_kw
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            t0 := s_p
+                            t0 += 5
+                            if t0 == s_end then
+                                s_const = 1
+                                s_p := t0
+                            else
+                                a0 = mem8[t0]
+                                invoke is_ident_cont
+                                if r0 == 0 then
+                                    s_const = 1
+                                    s_p += 5
+                                end
+                            end
+                        end
+                    end
+                    a0 := s_p
+                    a1 := s_end
+                    a2 := s_line
+                    a3 = mem64[stack + frame.allow_op]
+                    a4 = mem64[stack + frame.mod_sym]
+                    invoke parse_sig_type
+                    s_p := r1
+                    if r0 == 0 then
+                        r0 = 0
+                        r1 := s_p
+                        goto .ret
+                    end
+                    a0 := r0
+                    a1 := s_const
+                    a2 := s_line
+                    invoke sema.intern_span_type
                     r1 := s_p
                     goto .ret
                 end
@@ -3633,7 +3697,7 @@ apply_contract_spans:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(spans_ptr: u64, spans_cnt: u64, span_i: u64, cur_sym: u64, wstart: u64, wlen: u64, tstart: u64, in_blk_cmt: u64, flags: u64, first_line: u64, out_line: u64, ret_type: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(spans_ptr: u64, spans_cnt: u64, span_i: u64, cur_sym: u64, wstart: u64, wlen: u64, tstart: u64, in_blk_cmt: u64, flags: u64, first_line: u64, out_line: u64, ret_type: u64, out_mask: u64, ret2_type: u64), align 16
 			mem64[stack + frame.spans_ptr] = a0
 			mem64[stack + frame.spans_cnt] = a1
 			s_mod := a2
@@ -3879,6 +3943,8 @@ apply_contract_spans:
 				end
 				t0 = 1
 				mem64[stack + frame.out_line] = t0
+				t0 = 0
+				mem64[stack + frame.out_mask] = t0
 			else
 				goto .line_loop
 			end
@@ -3890,7 +3956,7 @@ apply_contract_spans:
 			invoke skip_ws
 			s_p := r0
 			if s_p >=u s_lend then
-				goto .line_loop
+				goto .tok_done
 			end
 			mem64[stack + frame.tstart] = s_p
 			while s_p <u s_lend do
@@ -3922,29 +3988,109 @@ apply_contract_spans:
 						a1 -= a0
 						addr.near @a2, s_none_kw
 						invoke sys.streq_cstr
-						t0 = mem64[stack + frame.ret_type]
 						if r0 ~= 0 then
-							if t0 ~= defs.TY_ID_VOID then
-								goto .boundary_err
-							end
-						else
-							if t0 == defs.TY_ID_VOID then
-								goto .boundary_err
-							end
+							t0 = 8
+							goto .out_mark
 						end
-						goto .boundary_done
-					.boundary_err:
-							a0 = mem64[stack + frame.cur_sym]
-							invoke sema.sym_ptr
-							a0:32 = mem32[r0 + defs.Sym.node_id]
-							invoke parser.node_ptr
-							a0:32 = mem32[r0 + defs.AstNode.line]
-							if a0 == 0 then
-								a0 = 1
-							end
-							addr.near @a1, m_boundary
-							invoke sys.diag_err
-						.boundary_done:
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_abi_ret0_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .out_ret0
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_ret0_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .out_ret0
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_rax_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .out_ret0
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_x0_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+						.out_ret0:
+							t0 = 1
+							goto .out_mark
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_abi_ret1_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .out_ret1
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_ret1_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .out_ret1
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_rdx_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .out_ret1
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_x1_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+						.out_ret1:
+							t0 = 2
+							goto .out_mark
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_xmm0_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .out_fp
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_v0_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+							goto .out_fp
+						end
+						a0 = mem64[stack + frame.tstart]
+						a1 := s_p
+						a1 -= a0
+						addr.near @a2, s_abi_fret0_tok
+						invoke sys.streq_cstr
+						if r0 ~= 0 then
+						.out_fp:
+							t0 = 16
+							goto .out_mark
+						end
+						t0 = 4
+					.out_mark:
+						t1 = mem64[stack + frame.out_mask]
+						t1 |= t0
+						mem64[stack + frame.out_mask] = t1
 					end
 				end
 				t0 = mem64[stack + frame.out_line]
@@ -4004,6 +4150,79 @@ apply_contract_spans:
 				end
 			end
 			goto .tok_loop
+
+		.tok_done:
+			t0 = mem64[stack + frame.out_line]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.cur_sym]
+				if a0 ~= 0 then
+					invoke sema.sym_ptr
+					t0:32 = mem32[r0 + defs.Sym.type_id]
+					mem64[stack + frame.ret_type] = t0
+					t0:32 = mem32[r0 + defs.Sym.ret2_type_id]
+					mem64[stack + frame.ret2_type] = t0
+					if t0 ~= 0 then
+						if t0 ~= defs.TY_ID_VOID then
+							goto .need_ret1
+						end
+					end
+					a0 = mem64[stack + frame.ret_type]
+					invoke sema.is_span_type
+					if r0 ~= 0 then
+					.need_ret1:
+						t0 = mem64[stack + frame.out_mask]
+						t1 = t0
+						t1 &= 1
+						if t1 == 0 then
+							goto .boundary_err
+						end
+						t1 = t0
+						t1 &= 2
+						if t1 == 0 then
+							t0 &= 16
+							if t0 == 0 then
+								goto .boundary_err
+							end
+							a0 = mem64[stack + frame.ret2_type]
+							invoke sema.unwrap_distinct
+							a0 := r0
+							invoke sema.is_float_type
+							if r0 == 0 then
+								goto .boundary_err
+							end
+						end
+					end
+					t0 = mem64[stack + frame.out_mask]
+					t1 = mem64[stack + frame.ret_type]
+					if t1 == defs.TY_ID_VOID then
+						if t0 ~= 8 then
+							goto .boundary_err
+						end
+					else
+						if t0 == 0 then
+							goto .boundary_err
+						end
+						t1 = t0
+						t1 &= 8
+						if t1 ~= 0 then
+							goto .boundary_err
+						end
+					end
+					goto .line_loop
+				.boundary_err:
+					a0 = mem64[stack + frame.cur_sym]
+					invoke sema.sym_ptr
+					a0:32 = mem32[r0 + defs.Sym.node_id]
+					invoke parser.node_ptr
+					a0:32 = mem32[r0 + defs.AstNode.line]
+					if a0 == 0 then
+						a0 = 1
+					end
+					addr.near @a1, m_boundary
+					invoke sys.diag_err
+				end
+			end
+			goto .line_loop
 
 		.finalize:
 			// Clear SFLG_WIDE_CLOBBERS on any imported func or method whose contracts were all tight

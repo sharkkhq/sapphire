@@ -350,6 +350,9 @@ export struct Writer
 end
 region text
 	export function put_byte(w: *Writer, value: u8)
+		stack_max 0
+		spills 0
+		calls none
 		if w == nil or w.overflow or w.invalid then return end
 		local max_len: usize = ~(0 as usize)
 		if w.length == max_len then
@@ -375,6 +378,9 @@ export struct Writer
 end
 region text
 	export function put_byte(w: *Writer, value: u8)
+		stack_max 0
+		spills 0
+		calls none
 		if w == nil or w.overflow or w.invalid then return end
 		local max_len: usize = ~(0 as usize)
 		if w.length == max_len then
@@ -396,8 +402,11 @@ for kind in direct local; do
 	# Count stack spill slots in generated Hydro assembly (locals(...) or frame.e*)
 	spills="$(grep -c 'frame\.e[0-9]' "$TMP/pb_${kind}.asm" || true)"
 	calls="$(grep -cE '^[[:space:]]*(invoke|tail_invoke|invoke_ind|call|bl)[[:space:]]' "$TMP/pb_${kind}.asm" || true)"
-	stack_max="$(awk '/^contract put_byte/{in_c=1} in_c && /stack_max/{print $2; exit}' "$TMP/pb_${kind}.asm")"
-	stack_max="${stack_max:-0}"
+	stack_max="$(awk '/^[[:space:]]*contract put_byte/{in_c=1} in_c && /stack_max/{print $2; exit}' "$TMP/pb_${kind}.asm")"
+	if [ -z "$stack_max" ]; then
+		echo "FAIL: writer.put_byte ($kind) missing stack_max in contract put_byte" >&2
+		exit 1
+	fi
 	if [ "$calls" -ne 0 ]; then
 		echo "FAIL: writer.put_byte ($kind) emitted $calls call(s), expected 0" >&2
 		exit 1
@@ -418,13 +427,16 @@ EOF
 			echo "FAIL: empty binary for writer.put_byte ($kind, $abi)" >&2
 			exit 1
 		fi
-		# Verify disassembly has zero call/bl instructions
-		case "$abi" in
-			*_x64) darch="x86_64" ;;
-			*)     darch="aarch64" ;;
-		esac
-		dis="$("$SAP" inspect disasm --arch "$darch" "$bin" 2>/dev/null || true)"
-		if printf '%s\n' "$dis" | grep -qE '^[0-9a-f]+:[[:space:]]+[0-9a-f ]+[[:space:]]+(call|bl|blr)\b'; then
+		# Verify disassembly has zero call/bl/blr instructions
+		if ! dis="$("$SAP" inspect disasm --target "$abi" "$bin")"; then
+			echo "FAIL: disassembly failed for writer.put_byte ($kind, $abi)" >&2
+			exit 1
+		fi
+		if [ -z "$dis" ]; then
+			echo "FAIL: empty disassembly for writer.put_byte ($kind, $abi)" >&2
+			exit 1
+		fi
+		if printf '%s\n' "$dis" | grep -qE '^[0-9a-f]+:[[:space:]]+(call|bl|blr)\b'; then
 			echo "FAIL: disassembly of writer.put_byte ($kind, $abi) contains a call instruction" >&2
 			printf '%s\n' "$dis" >&2
 			exit 1
