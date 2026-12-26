@@ -1,5 +1,213 @@
 // tools/hydro/emit_slots.asm — Tier-1 slot lookup, register load/store, width/type helpers, and slot analysis
+// Resolve nominal wrappers only at the representation boundary.
+contract repr_type
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+repr_type:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0
+		if a0 <u defs.TY_FIRST_USER then
+			tail_invoke sema.type_ptr
+		end
+		frame save abi.lr, align 16
+		.again:
+			invoke sema.type_ptr
+			kind = mem32[r0 + defs.TypeDesc.kind]
+			if kind == defs.TY_DISTINCT then
+				a0 = mem32[r0 + defs.TypeDesc.elem]
+				goto .again
+			end
+		end
+		ret
+	end
+
 // ---- Leaf Table Lookup Helpers ----
+
+contract emit_spill_e_t0
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+emit_spill_e_t0:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		addr.near @a1, codegen.s_rs_ind
+		addr.near @a2, codegen.s_spill_e
+		tail_invoke emit_e_transfer
+	end
+
+contract emit_reload_t0_e
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+emit_reload_t0_e:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		addr.near @a1, codegen.s_t0_mov_rs
+		addr.near @a2, codegen.s_reload_t0_e
+		tail_invoke emit_e_transfer
+	end
+
+contract emit_reload_t1_e
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+emit_reload_t1_e:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		addr.near @a1, codegen.s_t1_mov_rs
+		addr.near @a2, codegen.s_reload_t1_e
+		tail_invoke emit_e_transfer
+	end
+
+contract emit_reload_r0_e
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+emit_reload_r0_e:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		addr.near @a1, codegen.s_r0_mov_rs
+		addr.near @a2, codegen.s_reload_r0_e
+		tail_invoke emit_e_transfer
+	end
+
+contract count_e_spill
+	inputs state
+	outputs none
+	clobbers abi.t0, flags
+	stack_net 0
+end
+align 4
+count_e_spill:
+	do
+		let tmp @ abi.t0
+		tmp = mem64[state + defs.State.cur_fn_e_spill_cnt]
+		tmp += 1
+		mem64[state + defs.State.cur_fn_e_spill_cnt] = tmp
+		ret
+	end
+
+contract emit_e_transfer
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+emit_e_transfer:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, tmp @ abi.t0
+		let index @ abi.s0, store @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			index := a0
+			store = 0
+			addr.near @tmp, codegen.s_spill_e
+			if tmp == a2 then
+				store = 1
+			end
+			if index <u 8 then
+				tmp = mem64[state + defs.State.cur_fn_e_reg_tbl]
+				tmp = mem8[tmp + index]
+				if tmp ~= 255 then
+					index := tmp
+					a0 := a1
+					invoke sys.out_cstr
+					a0 := index
+					invoke sys.out_u64
+					if store ~= 0 then
+						addr.near @a0, codegen.s_mov_t0_nl
+						invoke sys.out_cstr
+					else
+						invoke sys.out_nl
+					end
+					goto .done
+				end
+			end
+			a0 := a2
+			invoke sys.out_cstr
+			a0 := index
+			invoke sys.out_u64
+			if store ~= 0 then
+				invoke count_e_spill
+				addr.near @a0, codegen.s_spill_e_end
+			else
+				addr.near @a0, codegen.s_rbrack_nl
+			end
+			invoke sys.out_cstr
+		.done:
+		end
+		ret
+	end
+
+contract is_span
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+is_span:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0
+		if a0 <u defs.TY_FIRST_USER then
+			r0 = 0
+			ret
+		end
+		frame save abi.lr, align 16
+			invoke repr_type
+			kind = mem32[r0 + defs.TypeDesc.kind]
+			kind -= defs.TY_SPAN
+			r0 = 0
+			if kind <=u 1 then
+				r0 = 1
+			end
+		end
+		ret
+	end
+
+// Count machine arguments without changing source arity or symbol slot IDs.
+contract param_words
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+param_words:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, cur @ abi.s0, words @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			cur = mem32[a0 + defs.AstNode.a]
+			words = 0
+			while cur ~= 0 do
+				a0 := cur
+				invoke parser.node_ptr
+				cur = mem32[r0 + defs.AstNode.next]
+				a0 = mem32[r0 + defs.AstNode.type_id]
+				invoke is_span
+				words += 1
+				words += r0
+			end
+			r0 := words
+		end
+		ret
+	end
 
 contract alloc_lbl
     inputs    state
@@ -1083,11 +1291,11 @@ normalize_rs:
 		let s_kind @ abi.s0, s_sz @ abi.s1, s_reg @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			s_reg := a1
-			invoke sema.type_ptr
+			invoke repr_type
 			s_kind = mem32[r0 + defs.TypeDesc.kind]
 			if s_kind == defs.TY_ENUM then
 				a0 = mem32[r0 + defs.TypeDesc.count]
-				invoke sema.type_ptr
+				invoke repr_type
 				s_kind = mem32[r0 + defs.TypeDesc.kind]
 			end
 			s_sz = mem32[r0 + defs.TypeDesc.size]
@@ -1184,7 +1392,7 @@ store_simple_rs:
 			s_rhs := a0
 			s_dst := a2
 			a0 := a1
-			invoke sema.type_ptr
+			invoke repr_type
 			kind = mem32[r0 + defs.TypeDesc.kind]
 			if kind == defs.TY_FLOAT then
 				r0 = 0
@@ -1519,12 +1727,12 @@ is_u32_type:
 				r0 = 0
 				goto .done
 			end
-			invoke sema.type_ptr
+			invoke repr_type
 			s_td := r0
 			kind = mem32[s_td + defs.TypeDesc.kind]
 			if kind == defs.TY_ENUM then
 				a0 = mem32[s_td + defs.TypeDesc.count]
-				invoke sema.type_ptr
+				invoke repr_type
 				s_td := r0
 				kind = mem32[s_td + defs.TypeDesc.kind]
 			end
@@ -1555,11 +1763,11 @@ normalize_t0:
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_kind @ abi.s0, s_sz @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
-            invoke sema.type_ptr
+            invoke repr_type
             s_kind = mem32[r0 + defs.TypeDesc.kind]
             if s_kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke sema.type_ptr
+                invoke repr_type
                 s_kind = mem32[r0 + defs.TypeDesc.kind]
             end
             s_sz = mem32[r0 + defs.TypeDesc.size]
@@ -1604,11 +1812,11 @@ load_typed_t0:
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_kind @ abi.s0, s_sz @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
-            invoke sema.type_ptr
+            invoke repr_type
             s_kind = mem32[r0 + defs.TypeDesc.kind]
             if s_kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke sema.type_ptr
+                invoke repr_type
                 s_kind = mem32[r0 + defs.TypeDesc.kind]
             end
             s_sz = mem32[r0 + defs.TypeDesc.size]
@@ -1662,7 +1870,7 @@ copy_agg_t1_t0:
         let a0 @ abi.arg0, r0 @ abi.ret0, tmp @ abi.t0, tmp2 @ abi.t1
         let s_sz @ abi.s0, s_off @ abi.s1, s_lbl @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            invoke sema.type_ptr
+            invoke repr_type
             s_sz = mem32[r0 + defs.TypeDesc.size]
             if s_sz == 0 then
                 goto .done
@@ -1873,7 +2081,7 @@ store_typed_t1_t0:
         let s_tid @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_tid := a0
-            invoke sema.type_ptr
+            invoke repr_type
             knd = mem32[r0 + defs.TypeDesc.kind]
             if knd == defs.TY_STRUCT then
                 a0 := s_tid
@@ -1950,11 +2158,11 @@ is_scalar_mem_type:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0
         frame save abi.lr, align 16
-            invoke sema.type_ptr
+            invoke repr_type
             kind = mem32[r0 + defs.TypeDesc.kind]
             if kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke sema.type_ptr
+                invoke repr_type
                 kind = mem32[r0 + defs.TypeDesc.kind]
             end
             if kind == defs.TY_STRUCT then
@@ -1962,6 +2170,10 @@ is_scalar_mem_type:
             elseif kind == defs.TY_ARRAY then
                 r0 = 0
             elseif kind == defs.TY_VEC then
+                r0 = 0
+            elseif kind == defs.TY_SPAN then
+                r0 = 0
+            elseif kind == defs.TY_CONST_SPAN then
                 r0 = 0
             elseif kind == defs.TY_VOID then
                 r0 = 0
@@ -2003,7 +2215,7 @@ get_ptr_reg:
                 if r0 == 2 then
                     s_sym := r1
                     a0 := s_tid
-                    invoke sema.type_ptr
+                    invoke repr_type
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind == defs.TY_PTR then
                         r0 := s_sym
@@ -2027,7 +2239,7 @@ get_ptr_reg:
                 end
             end
             a0 = mem32[s_sym + defs.Sym.type_id]
-            invoke sema.type_ptr
+            invoke repr_type
             kind = mem32[r0 + defs.TypeDesc.kind]
             if kind ~= defs.TY_PTR then
                 if kind ~= defs.TY_CONST_PTR then
@@ -2060,11 +2272,11 @@ emit_load_base_off:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_reg := a1
             s_disp := a2
-            invoke sema.type_ptr
+            invoke repr_type
             s_kind = mem32[r0 + defs.TypeDesc.kind]
             if s_kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke sema.type_ptr
+                invoke repr_type
                 s_kind = mem32[r0 + defs.TypeDesc.kind]
             end
             s_sz = mem32[r0 + defs.TypeDesc.size]
@@ -2129,11 +2341,11 @@ emit_load_base_off_t1:
 			s_reg := a0
 			s_disp := a1
 			a0 := a2
-			invoke sema.type_ptr
+			invoke repr_type
 			s_kind = mem32[r0 + defs.TypeDesc.kind]
 			if s_kind == defs.TY_ENUM then
 				a0 = mem32[r0 + defs.TypeDesc.count]
-				invoke sema.type_ptr
+				invoke repr_type
 				s_kind = mem32[r0 + defs.TypeDesc.kind]
 			end
 			s_sz = mem32[r0 + defs.TypeDesc.size]
@@ -2197,7 +2409,7 @@ emit_store_base_off:
         frame save abi.lr, abi.s0, abi.s1, align 16
             s_reg := a1
             s_disp := a2
-            invoke sema.type_ptr
+            invoke repr_type
             sz = mem32[r0 + defs.TypeDesc.size]
             match sz
             when 1 then
@@ -2361,11 +2573,11 @@ emit_load_base_idx:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_base := a1
             s_idx := a2
-            invoke sema.type_ptr
+            invoke repr_type
             s_kind = mem32[r0 + defs.TypeDesc.kind]
             if s_kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke sema.type_ptr
+                invoke repr_type
                 s_kind = mem32[r0 + defs.TypeDesc.kind]
             end
             s_sz = mem32[r0 + defs.TypeDesc.size]
@@ -2427,7 +2639,7 @@ emit_store_base_idx:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_base := a1
             s_idx := a2
-            invoke sema.type_ptr
+            invoke repr_type
             s_sz = mem32[r0 + defs.TypeDesc.size]
             match s_sz
             when 1 then
@@ -2504,9 +2716,13 @@ get_local_base_slot:
             s_slot = mem32[r0 + defs.Sym.slot]
         .chk_ty:
             a0 := s_tid
-            invoke sema.type_ptr
+            invoke repr_type
             t0 = mem32[r0 + defs.TypeDesc.kind]
-            if t0 == defs.TY_PTR then
+            if t0 == defs.TY_SPAN then
+                goto .chk_ptr
+            elseif t0 == defs.TY_CONST_SPAN then
+                goto .chk_ptr
+            elseif t0 == defs.TY_PTR then
                 goto .chk_ptr
             elseif t0 == defs.TY_CONST_PTR then
             .chk_ptr:
@@ -2546,7 +2762,7 @@ get_pow2_mul_shift:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_node := a0
             a0 := a1
-            invoke sema.type_ptr
+            invoke repr_type
             s_kind = mem32[r0 + defs.TypeDesc.kind]
             if s_kind ~= defs.TY_UINT then
                 if s_kind ~= defs.TY_INT then
@@ -2609,11 +2825,14 @@ sapphire_type:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_td @ abi.s0, s_kind @ abi.s1, s_sz @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-            invoke sema.type_ptr
+            invoke repr_type
             s_td := r0
             s_kind = mem32[s_td + defs.TypeDesc.kind]
             s_sz = mem32[s_td + defs.TypeDesc.size]
             match s_kind
+            when defs.TY_SPAN, defs.TY_CONST_SPAN then
+                addr.near @a0, codegen.s_span_ty
+                invoke sys.out_cstr
             when defs.TY_ARRAY then
                 a0 = mem32[s_td + defs.TypeDesc.elem]
                 invoke sapphire_type
@@ -2679,7 +2898,20 @@ hydro_type:
             s_td := r0
             s_kind = mem32[s_td + defs.TypeDesc.kind]
             s_sz = mem32[s_td + defs.TypeDesc.size]
-            if s_kind == defs.TY_BOOL then
+			if s_kind == defs.TY_DISTINCT then
+				a0 = mem32[s_td + defs.TypeDesc.sym_id]
+				invoke emit_expr.sym_name
+			elseif s_kind == defs.TY_SPAN then
+				addr.near @a0, codegen.s_span_prefix
+				invoke sys.out_cstr
+				a0 = mem32[s_td + defs.TypeDesc.elem]
+				invoke hydro_type
+			elseif s_kind == defs.TY_CONST_SPAN then
+				addr.near @a0, codegen.s_const_span_prefix
+				invoke sys.out_cstr
+				a0 = mem32[s_td + defs.TypeDesc.elem]
+				invoke hydro_type
+            elseif s_kind == defs.TY_BOOL then
                 addr.near @a0, codegen.s_hty_bool
                 invoke sys.out_cstr
             elseif s_kind == defs.TY_PTR then
@@ -2809,10 +3041,20 @@ hydro_type_nospace:
         let s_tid @ abi.s0, s_td @ abi.s1, s_kind @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             s_tid := a0
-            invoke sema.type_ptr
+            invoke repr_type
             s_td := r0
             s_kind = mem32[s_td + defs.TypeDesc.kind]
-            if s_kind == defs.TY_PTR then
+			if s_kind == defs.TY_SPAN then
+				addr.near @a0, codegen.s_span_prefix
+				invoke sys.out_cstr
+				a0 = mem32[s_td + defs.TypeDesc.elem]
+				invoke hydro_type_nospace
+			elseif s_kind == defs.TY_CONST_SPAN then
+				addr.near @a0, codegen.s_const_span_prefix_ns
+				invoke sys.out_cstr
+				a0 = mem32[s_td + defs.TypeDesc.elem]
+				invoke hydro_type_nospace
+            elseif s_kind == defs.TY_PTR then
                 a0 = 42 // '*'
                 invoke sys.out_ch
                 a0 = mem32[s_td + defs.TypeDesc.elem]
@@ -3179,11 +3421,11 @@ shift_t0:
             s_tid := a1
             s_amt := a2
             a0 := s_tid
-            invoke sema.type_ptr
+            invoke repr_type
             kind = mem32[r0 + defs.TypeDesc.kind]
             if kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke sema.type_ptr
+                invoke repr_type
                 kind = mem32[r0 + defs.TypeDesc.kind]
             end
             s_kind := kind
@@ -3261,11 +3503,11 @@ var_shift_t0_t1:
             end
 
             a0 := s_tid
-            invoke sema.type_ptr
+            invoke repr_type
             kind = mem32[r0 + defs.TypeDesc.kind]
             if kind == defs.TY_ENUM then
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke sema.type_ptr
+                invoke repr_type
                 kind = mem32[r0 + defs.TypeDesc.kind]
             end
             sz = mem32[r0 + defs.TypeDesc.size]
@@ -3356,7 +3598,7 @@ record_slot_decl:
 			mem32[s_ent + codegen.SlotInfo.sym_id] = tmp
 
 			a0 = mem32[s_sym + defs.Sym.type_id]
-			invoke sema.type_ptr
+			invoke repr_type
 			tmp = mem32[r0 + defs.TypeDesc.size]
 			mem32[s_ent + codegen.SlotInfo.size] = tmp
 
@@ -3465,7 +3707,7 @@ mark_addr_taken:
                     a0 := s_base
                     invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.type_id]
-                    invoke sema.type_ptr
+                    invoke repr_type
                     tmp = mem32[r0 + defs.TypeDesc.kind]
                     if tmp ~= defs.TY_PTR then
                         if tmp ~= defs.TY_CONST_PTR then
@@ -3482,7 +3724,7 @@ mark_addr_taken:
                     a0 := s_base
                     invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.type_id]
-                    invoke sema.type_ptr
+                    invoke repr_type
                     tmp = mem32[r0 + defs.TypeDesc.kind]
                     if tmp ~= defs.TY_PTR then
                         if tmp ~= defs.TY_CONST_PTR then
@@ -3946,7 +4188,10 @@ analyze_slots:
 				goto .done
 			end
 
-			if kind == defs.NK_ASM_PORTABLE then
+			if kind == defs.NK_ASM_TARGET then
+				goto .asm_bindings
+			elseif kind == defs.NK_ASM_PORTABLE then
+			.asm_bindings:
 				s_cur = mem32[s_np + defs.AstNode.a]
 				while s_cur ~= 0 do
 					a0 := s_cur
@@ -4027,7 +4272,18 @@ analyze_slots:
 				goto .done
 			end
 
-			if kind == defs.NK_INDEX then
+			if kind == defs.NK_SUBSPAN then
+				a0 = mem32[s_np + defs.AstNode.c]
+				a1 := s_tbl
+				a2 := s_cap
+				a3 := s_w
+				a4 = mem64[stack + frame.ctx]
+				invoke analyze_slots
+				goto .both_operands
+			elseif kind == defs.NK_SPAN_CTOR then
+				goto .both_operands
+			elseif kind == defs.NK_INDEX then
+			.both_operands:
 				a0 = mem32[s_np + defs.AstNode.a]
 				a1 := s_tbl
 				a2 := s_cap

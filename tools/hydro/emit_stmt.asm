@@ -24,19 +24,15 @@ record_init:
             tmp &= defs.NFLG_ZERO_REST
             if tmp ~= 0 then
                 a0 = mem32[s_np + defs.AstNode.type_id]
-                invoke sema.type_ptr
+                invoke emit_slots.repr_type
                 s_sz = mem32[r0 + defs.TypeDesc.size]
                 if s_sz ~= 0 then
                     if s_sz <=u 64 then
                         // Unrolled inline zero stores (zero branches, zero memset call)
                         addr.near @a0, codegen.s_t0_zero
                         invoke sys.out_cstr
-                        addr.near @a0, codegen.s_reload_t1_e
-                        invoke sys.out_cstr
                         a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, codegen.s_rbrack_nl
-                        invoke sys.out_cstr
+                        invoke emit_slots.emit_reload_t1_e
 
                         tmp = 0
                         mem64[stack + frame.off] = tmp
@@ -121,12 +117,8 @@ record_init:
                         mem64[stack + frame.lbl] = r0
                         addr.near @a0, codegen.s_a0_zero
                         invoke sys.out_cstr
-                        addr.near @a0, codegen.s_reload_t0_e
-                        invoke sys.out_cstr
                         a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, codegen.s_rbrack_nl
-                        invoke sys.out_cstr
+                        invoke emit_slots.emit_reload_t0_e
                         a0 := s_sz
                         invoke emit_slots.load_imm_t1
                         addr.near @a0, codegen.s_lbl_def
@@ -177,12 +169,8 @@ record_init:
                 tmp = mem32[r0 + defs.AstNode.kind]
                 if tmp == defs.NK_RECORD_LIT then
                     // Nested record literal: base + field_off -> frame.e<depth+1>
-                    addr.near @a0, codegen.s_reload_t0_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_rbrack_nl
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_reload_t0_e
                     s_sz = mem64[s_fp + defs.AstNode.val]
                     if s_sz ~= 0 then
                         tmp = 4095
@@ -199,13 +187,9 @@ record_init:
                             invoke sys.out_cstr
                         end
                     end
-                    addr.near @a0, codegen.s_spill_e
-                    invoke sys.out_cstr
                     a0 := s_depth
                     a0 += 1
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_spill_e_end
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_spill_e_t0
                     a0 = mem64[stack + frame.vnode]
                     a1 := s_depth
                     a1 += 1
@@ -220,12 +204,8 @@ record_init:
                         a1 += 1
                         a2 = 0
                         invoke emit_vec.vec_expr
-                        addr.near @a0, codegen.s_reload_t1_e
-                        invoke sys.out_cstr
                         a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, codegen.s_rbrack_nl
-                        invoke sys.out_cstr
+                        invoke emit_slots.emit_reload_t1_e
                         s_sz = mem64[s_fp + defs.AstNode.val]
                         if s_sz ~= 0 then
                             tmp = 4095
@@ -246,7 +226,7 @@ record_init:
                             end
                         end
                         a0 = mem32[s_fp + defs.AstNode.type_id]
-                        invoke sema.type_ptr
+                        invoke emit_slots.repr_type
                         a2 = mem32[r0 + defs.TypeDesc.count]
                         a0 = 0
                         a1 = 1
@@ -256,12 +236,8 @@ record_init:
                     a1 := s_depth
                     a1 += 1
                     invoke emit_expr.expr
-                    addr.near @a0, codegen.s_reload_t1_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_rbrack_nl
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_reload_t1_e
                     s_sz = mem64[s_fp + defs.AstNode.val]
                     if s_sz ~= 0 then
                         tmp = 4095
@@ -323,6 +299,39 @@ emit_defers_down_to:
         ret
     end
 
+contract store_span
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+store_span:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, slot @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			slot := a2
+			if a0 ~= 0 then
+				invoke emit_expr.expr
+			else
+				addr.near @a0, codegen.s_span_zero
+				invoke sys.out_cstr
+			end
+			a0 := slot
+			invoke sema.sym_ptr
+			slot = mem32[r0 + defs.Sym.slot]
+			a0 := slot
+			invoke emit_slots.store_slot_t0
+			addr.near @a0, codegen.s_st_l
+			invoke sys.out_cstr
+			a0 := slot
+			invoke sys.out_u64
+			addr.near @a0, codegen.s_span_length
+			invoke sys.out_cstr
+		end
+		ret
+	end
+
 contract stmt
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
@@ -345,6 +354,9 @@ stmt:
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
 
+            if kind == defs.NK_FN_CONTRACT then
+                goto .done
+            end
             if kind == defs.NK_BLOCK then
                 op = mem64[state + defs.State.defer_cnt]
                 mem64[stack + frame.old_dc] = op
@@ -418,6 +430,15 @@ stmt:
             end
 
             if kind == defs.NK_LOCAL then
+				a0 = mem32[s_np + defs.AstNode.type_id]
+				invoke emit_slots.is_span
+				if r0 ~= 0 then
+					a0 = mem32[s_np + defs.AstNode.b]
+					a1 := s_depth
+					a2 = mem32[s_np + defs.AstNode.d]
+					invoke store_span
+					goto .done
+				end
                 op = mem64[state + defs.State.inl_depth]
                 if op ~= 0 then
                     s_aux = mem32[s_np + defs.AstNode.b]
@@ -447,12 +468,8 @@ stmt:
                         a0 := s_aux2
                         invoke sys.out_u64
                         invoke sys.out_nl
-                        addr.near @a0, codegen.s_spill_e
-                        invoke sys.out_cstr
                         a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, codegen.s_spill_e_end
-                        invoke sys.out_cstr
+                        invoke emit_slots.emit_spill_e_t0
                         a0 := s_aux
                         a1 := s_depth
                         invoke record_init
@@ -477,7 +494,7 @@ stmt:
                         invoke sys.out_nl
                         op = mem64[stack + frame.lbl_h]
                         a0 = mem32[op + defs.Sym.type_id]
-                        invoke sema.type_ptr
+                        invoke emit_slots.repr_type
                         a2 = mem32[r0 + defs.TypeDesc.count]
                         a0 = 0
                         a1 = 1
@@ -557,7 +574,7 @@ stmt:
                     invoke emit_expr.expr
                     op = mem64[stack + frame.lbl_h]
                     a0 = mem32[op + defs.Sym.type_id]
-                    invoke sema.type_ptr
+                    invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     if kind == defs.TY_STRUCT then
                         goto .loc_copy_agg
@@ -603,7 +620,7 @@ stmt:
                     invoke sema.sym_ptr
                     mem64[stack + frame.lbl_h] = r0
                     a0 = mem32[r0 + defs.Sym.type_id]
-                    invoke sema.type_ptr
+                    invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     op = mem32[r0 + defs.TypeDesc.size]
                     if kind == defs.TY_INT then
@@ -645,7 +662,7 @@ stmt:
                         invoke sema.sym_ptr
                         mem64[stack + frame.lbl_h] = r0
                         a0 = mem32[r0 + defs.Sym.type_id]
-                        invoke sema.type_ptr
+                        invoke emit_slots.repr_type
                         kind = mem32[r0 + defs.TypeDesc.kind]
                         op = mem32[r0 + defs.TypeDesc.size]
                         if kind == defs.TY_INT then
@@ -687,6 +704,22 @@ stmt:
                 s_aux2 = mem32[s_np + defs.AstNode.b]  // rhs node id
                 s_aux3 = mem32[s_np + defs.AstNode.op] // TK_EQ or compound
 
+				a0 := s_aux
+				invoke parser.node_ptr
+				kind = mem32[r0 + defs.AstNode.kind]
+				if kind == defs.NK_IDENT then
+					a0 = mem32[r0 + defs.AstNode.type_id]
+					invoke emit_slots.is_span
+					if r0 ~= 0 then
+						a0 := s_aux
+						invoke parser.node_ptr
+						a2 = mem32[r0 + defs.AstNode.d]
+						a0 := s_aux2
+						a1 := s_depth
+						invoke store_span
+						goto .done
+					end
+				end
                 // Direct assignment to pinned global register (SYMK_PIN)
                 a0 := s_aux
                 invoke parser.node_ptr
@@ -706,12 +739,8 @@ stmt:
                                 a0 := s_aux2
                                 a1 := s_depth
                                 invoke emit_expr.expr
-                                addr.near @a0, codegen.s_spill_e
-                                invoke sys.out_cstr
                                 a0 := s_depth
-                                invoke sys.out_u64
-                                addr.near @a0, codegen.s_spill_e_end
-                                invoke sys.out_cstr
+                                invoke emit_slots.emit_spill_e_t0
                                 addr.near @a0, codegen.s_t0_eq_sp
                                 invoke sys.out_cstr
                                 op = mem64[stack + frame.lbl_h]
@@ -719,12 +748,8 @@ stmt:
                                 a1 = mem64[op + defs.Sym.name_len]
                                 invoke sys.out_bytes
                                 invoke sys.out_nl
-                                addr.near @a0, codegen.s_reload_t1_e
-                                invoke sys.out_cstr
                                 a0 := s_depth
-                                invoke sys.out_u64
-                                addr.near @a0, codegen.s_rbrack_nl
-                                invoke sys.out_cstr
+                                invoke emit_slots.emit_reload_t1_e
                                 a0 := s_aux3
                                 op = mem64[stack + frame.lbl_h]
                                 a1 = mem32[op + defs.Sym.type_id]
@@ -763,11 +788,11 @@ stmt:
                         mem64[stack + frame.lbl_c] = a0     // base node id
                         invoke parser.node_ptr
                         a0 = mem32[r0 + defs.AstNode.type_id]
-                        invoke sema.type_ptr
+                        invoke emit_slots.repr_type
                         kind = mem32[r0 + defs.TypeDesc.kind]
                         if kind == defs.TY_PTR then
                             a0 = mem32[r0 + defs.TypeDesc.elem]
-                            invoke sema.type_ptr
+                            invoke emit_slots.repr_type
                             kind = mem32[r0 + defs.TypeDesc.elem]
                             mem64[stack + frame.rk] = kind  // elem_tid
                             kind = mem32[r0 + defs.TypeDesc.count]
@@ -785,12 +810,8 @@ stmt:
                             invoke emit_expr.addr_expr
                         end
                         // Spill base vector address to frame.e<s_depth>
-                        addr.near @a0, codegen.s_spill_e
-                        invoke sys.out_cstr
                         a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, codegen.s_spill_e_end
-                        invoke sys.out_cstr
+                        invoke emit_slots.emit_spill_e_t0
 
                         op = mem64[stack + frame.lbl_h]
                         kind = mem64[op + defs.AstNode.val]
@@ -804,12 +825,8 @@ stmt:
                                 a1 := s_depth
                                 a1 += 1
                                 invoke emit_expr.expr
-                                addr.near @a0, codegen.s_reload_t1_e
-                                invoke sys.out_cstr
                                 a0 := s_depth
-                                invoke sys.out_u64
-                                addr.near @a0, codegen.s_rbrack_nl
-                                invoke sys.out_cstr
+                                invoke emit_slots.emit_reload_t1_e
                                 op = mem64[stack + frame.lbl_h]
                                 kind = mem64[op + defs.AstNode.val]
                                 kind >>= 4
@@ -849,48 +866,28 @@ stmt:
                                 a0 <<= 2
                                 invoke sys.out_u64
                                 invoke sys.out_nl
-                                addr.near @a0, codegen.s_spill_e
-                                invoke sys.out_cstr
                                 a0 := s_depth
-                                invoke sys.out_u64
-                                addr.near @a0, codegen.s_spill_e_end
-                                invoke sys.out_cstr
+                                invoke emit_slots.emit_spill_e_t0
                             end
                             a0 := s_aux2
                             a1 := s_depth
                             a1 += 1
                             invoke emit_expr.expr
-                            addr.near @a0, codegen.s_spill_e
-                            invoke sys.out_cstr
                             a0 := s_depth
                             a0 += 1
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_spill_e_end
-                            invoke sys.out_cstr
-                            addr.near @a0, codegen.s_reload_t0_e
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_spill_e_t0
                             a0 := s_depth
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_rbrack_nl
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_reload_t0_e
                             a0 = mem64[stack + frame.rk]
                             invoke emit_slots.load_typed_t0
-                            addr.near @a0, codegen.s_reload_t1_e
-                            invoke sys.out_cstr
                             a0 := s_depth
                             a0 += 1
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_rbrack_nl
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_reload_t1_e
                             a0 := s_aux3
                             a1 = mem64[stack + frame.rk]
                             invoke compound_op
-                            addr.near @a0, codegen.s_reload_t1_e
-                            invoke sys.out_cstr
                             a0 := s_depth
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_rbrack_nl
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_reload_t1_e
                             a0 = mem64[stack + frame.rk]
                             invoke emit_slots.store_typed_t1_t0
                             goto .done
@@ -973,12 +970,8 @@ stmt:
                         if s_aux3 <u kind then
                             a0 := s_aux3
                             invoke emit_vec.emit_vec_extract_t0
-                            addr.near @a0, codegen.s_reload_t1_e
-                            invoke sys.out_cstr
                             a0 := s_depth
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_rbrack_nl
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_reload_t1_e
                             op = mem64[stack + frame.lbl_h]
                             kind = mem64[op + defs.AstNode.val]
                             if s_aux3 == 0 then
@@ -1017,7 +1010,7 @@ stmt:
                 invoke sema.is_vec_type
                 if r0 ~= 0 then
                     a0 = mem64[stack + frame.lbl_h]
-                    invoke sema.type_ptr
+                    invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.elem]
                     mem64[stack + frame.rk] = kind          // elem_tid
                     kind = mem32[r0 + defs.TypeDesc.count]
@@ -1026,12 +1019,8 @@ stmt:
                     a0 := s_aux
                     a1 := s_depth
                     invoke emit_expr.addr_expr
-                    addr.near @a0, codegen.s_spill_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_spill_e_end
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_spill_e_t0
 
                     if s_aux3 == defs.TK_EQ then
                         a0 := s_aux2
@@ -1105,12 +1094,8 @@ stmt:
                         invoke emit_vec.emit_vec_alu
                     end
 
-                    addr.near @a0, codegen.s_reload_t1_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_rbrack_nl
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_reload_t1_e
                     a0 = 0
                     a1 = 1
                     a2 = mem64[stack + frame.rv]
@@ -1185,12 +1170,8 @@ stmt:
                             a0 = mem32[op + defs.Sym.slot]
                             invoke sys.out_u64
                             invoke sys.out_nl
-                            addr.near @a0, codegen.s_spill_e
-                            invoke sys.out_cstr
                             a0 := s_depth
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_spill_e_end
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_spill_e_t0
                             a0 := s_aux2
                             a1 := s_depth
                             invoke record_init
@@ -1251,7 +1232,7 @@ stmt:
                         end
                         op = mem64[stack + frame.lbl_h]
                         a0 = mem32[op + defs.Sym.type_id]
-                        invoke sema.type_ptr
+                        invoke emit_slots.repr_type
                         op = mem32[r0 + defs.TypeDesc.kind]
                         if op == defs.TY_STRUCT then
                             goto .ident_copy_agg
@@ -1334,7 +1315,7 @@ stmt:
                         if kind <u codegen.GP_SLOT_LIMIT then
                             op = mem64[stack + frame.lbl_h]
                             a0 = mem32[op + defs.Sym.type_id]
-                            invoke sema.type_ptr
+                            invoke emit_slots.repr_type
                             kind = mem32[r0 + defs.TypeDesc.kind]
                             if kind ~= defs.TY_FLOAT then
                                 // Constant shifts: r_sD <<= k / >>= k / >>>= k directly (width-masked 0..W-1)
@@ -1345,11 +1326,11 @@ stmt:
                                         mem64[stack + frame.rv] = r0
                                         op = mem64[stack + frame.lbl_h]
                                         a0 = mem32[op + defs.Sym.type_id]
-                                        invoke sema.type_ptr
+                                        invoke emit_slots.repr_type
                                         kind = mem32[r0 + defs.TypeDesc.kind]
                                         if kind == defs.TY_ENUM then
                                             a0 = mem32[r0 + defs.TypeDesc.count]
-                                            invoke sema.type_ptr
+                                            invoke emit_slots.repr_type
                                         end
                                         op = mem32[r0 + defs.TypeDesc.size]
                                         if op == 0 then
@@ -1397,11 +1378,11 @@ stmt:
                                         mem64[stack + frame.rv] = r0
                                         op = mem64[stack + frame.lbl_h]
                                         a0 = mem32[op + defs.Sym.type_id]
-                                        invoke sema.type_ptr
+                                        invoke emit_slots.repr_type
                                         kind = mem32[r0 + defs.TypeDesc.kind]
                                         if kind == defs.TY_ENUM then
                                             a0 = mem32[r0 + defs.TypeDesc.count]
-                                            invoke sema.type_ptr
+                                            invoke emit_slots.repr_type
                                             kind = mem32[r0 + defs.TypeDesc.kind]
                                         end
                                         mem64[stack + frame.rk] = kind
@@ -1509,11 +1490,11 @@ stmt:
                                     elseif s_aux3 == defs.TK_SLASH_EQ then
                                         op = mem64[stack + frame.lbl_h]
                                         a0 = mem32[op + defs.Sym.type_id]
-                                        invoke sema.type_ptr
+                                        invoke emit_slots.repr_type
                                         op = mem32[r0 + defs.TypeDesc.kind]
                                         if op == defs.TY_ENUM then
                                             a0 = mem32[r0 + defs.TypeDesc.count]
-                                            invoke sema.type_ptr
+                                            invoke emit_slots.repr_type
                                             op = mem32[r0 + defs.TypeDesc.kind]
                                         end
                                         kind = mem64[stack + frame.rv]
@@ -1712,7 +1693,7 @@ stmt:
                                 // Immediate RHS: skip integer small-imm fast path for float types
                                 op = mem64[stack + frame.lbl_h]
                                 a0 = mem32[op + defs.Sym.type_id]
-                                invoke sema.type_ptr
+                                invoke emit_slots.repr_type
                                 kind = mem32[r0 + defs.TypeDesc.kind]
                                 if kind == defs.TY_FLOAT then
                                     a0 = mem64[stack + frame.rv]
@@ -1789,11 +1770,11 @@ stmt:
                                 elseif s_aux3 == defs.TK_SLASH_EQ then
                                     op = mem64[stack + frame.lbl_h]
                                     a0 = mem32[op + defs.Sym.type_id]
-                                    invoke sema.type_ptr
+                                    invoke emit_slots.repr_type
                                     op = mem32[r0 + defs.TypeDesc.kind]
                                     if op == defs.TY_ENUM then
                                         a0 = mem32[r0 + defs.TypeDesc.count]
-                                        invoke sema.type_ptr
+                                        invoke emit_slots.repr_type
                                         op = mem32[r0 + defs.TypeDesc.kind]
                                     end
                                     kind = mem64[stack + frame.rv]
@@ -2159,7 +2140,7 @@ stmt:
                         // Opt 2b: Zero-spill compound assign on `r_sN.field`, `r_sN[k]`, `r_sN.*` (mirrors calc_spill_stmt)
                         if s_aux3 <=u defs.TK_SHR_EQ then
                             a0 = mem64[stack + frame.lbl_h]
-                            invoke sema.type_ptr
+                            invoke emit_slots.repr_type
                             kind = mem32[r0 + defs.TypeDesc.kind]
                             if kind ~= defs.TY_FLOAT then
                                 a0 := s_aux
@@ -2386,12 +2367,8 @@ stmt:
                     a0 := s_aux
                     a1 := s_depth
                     invoke emit_expr.addr_expr
-                    addr.near @a0, codegen.s_spill_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_spill_e_end
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_spill_e_t0
 
                     if s_aux3 == defs.TK_EQ then
                         a0 := s_aux2
@@ -2414,12 +2391,8 @@ stmt:
                             invoke emit_slots.get_const_shift
                             if r1 ~= 0 then
                                 mem64[stack + frame.rv] = r0
-                                addr.near @a0, codegen.s_reload_t0_e
-                                invoke sys.out_cstr
                                 a0 := s_depth
-                                invoke sys.out_u64
-                                addr.near @a0, codegen.s_rbrack_nl
-                                invoke sys.out_cstr
+                                invoke emit_slots.emit_reload_t0_e
                                 a0 = mem64[stack + frame.lbl_h]
                                 invoke emit_slots.load_typed_t0
                                 a2 = mem64[stack + frame.rv]
@@ -2433,12 +2406,8 @@ stmt:
                             invoke emit_slots.get_const_shift
                             if r1 ~= 0 then
                                 mem64[stack + frame.rv] = r0
-                                addr.near @a0, codegen.s_reload_t0_e
-                                invoke sys.out_cstr
                                 a0 := s_depth
-                                invoke sys.out_u64
-                                addr.near @a0, codegen.s_rbrack_nl
-                                invoke sys.out_cstr
+                                invoke emit_slots.emit_reload_t0_e
                                 a0 = mem64[stack + frame.lbl_h]
                                 invoke emit_slots.load_typed_t0
                                 a2 = mem64[stack + frame.rv]
@@ -2461,7 +2430,7 @@ stmt:
                             kind = mem64[stack + frame.rk]
                             if kind == 1 then
                                 a0 = mem64[stack + frame.lbl_h]
-                                invoke sema.type_ptr
+                                invoke emit_slots.repr_type
                                 kind = mem32[r0 + defs.TypeDesc.kind]
                                 if kind == defs.TY_FLOAT then
                                     a0 = mem64[stack + frame.rv]
@@ -2581,30 +2550,18 @@ stmt:
                             a1 := s_depth
                             a1 += 1
                             invoke emit_expr.expr
-                            addr.near @a0, codegen.s_spill_e
-                            invoke sys.out_cstr
                             a0 := s_depth
                             a0 += 1
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_spill_e_end
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_spill_e_t0
 
-                            addr.near @a0, codegen.s_reload_t0_e
-                            invoke sys.out_cstr
                             a0 := s_depth
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_rbrack_nl
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_reload_t0_e
                             a0 = mem64[stack + frame.lbl_h]
                             invoke emit_slots.load_typed_t0
 
-                            addr.near @a0, codegen.s_reload_t1_e
-                            invoke sys.out_cstr
                             a0 := s_depth
                             a0 += 1
-                            invoke sys.out_u64
-                            addr.near @a0, codegen.s_rbrack_nl
-                            invoke sys.out_cstr
+                            invoke emit_slots.emit_reload_t1_e
 
                             a0 := s_aux3
                             a1 = mem64[stack + frame.lbl_h]
@@ -2613,12 +2570,8 @@ stmt:
                     end
 
                 .mem_store:
-                    addr.near @a0, codegen.s_reload_t1_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_rbrack_nl
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_reload_t1_e
                     a0 = mem64[stack + frame.lbl_h]
                     invoke emit_slots.store_typed_t1_t0
                 end
@@ -2647,7 +2600,7 @@ stmt:
                             a0 = mem32[r0 + defs.AstNode.a]
                             invoke parser.node_ptr
                             a0 = mem32[r0 + defs.AstNode.type_id]
-                            invoke sema.type_ptr
+                            invoke emit_slots.repr_type
                             kind = mem32[r0 + defs.TypeDesc.kind]
                             if kind == defs.TY_FLOAT then
                                 s_aux2 = 1
@@ -2838,12 +2791,8 @@ stmt:
                     a0 = mem32[s_np + defs.AstNode.b]
                     a1 := s_depth
                     invoke emit_expr.expr
-                    addr.near @a0, codegen.s_spill_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_spill_e_end
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_spill_e_t0
                 end
 
                 op = mem64[state + defs.State.cur_brk_lbl]
@@ -2881,7 +2830,7 @@ stmt:
                         invoke sys.out_cstr
                     end
                     a0 := s_aux2
-                    invoke sema.type_ptr
+                    invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     a0 = defs.OP_GE
                     if kind == defs.TY_INT then
@@ -2897,12 +2846,8 @@ stmt:
                     invoke sys.out_cstr
                 else
                     // Reload hi into t1 and exit if loop var >= hi (signed or unsigned)
-                    addr.near @a0, codegen.s_reload_t1_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_rbrack_nl
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_reload_t1_e
 
                     a0 := s_aux
                     invoke emit_slots.get_slot_reg
@@ -2913,7 +2858,7 @@ stmt:
                         a0 = mem64[stack + frame.rk]
                         invoke sys.out_u64
                         a0 := s_aux2
-                        invoke sema.type_ptr
+                        invoke emit_slots.repr_type
                         kind = mem32[r0 + defs.TypeDesc.kind]
                         a0 = defs.OP_GE
                         if kind == defs.TY_INT then
@@ -2929,7 +2874,7 @@ stmt:
                         a0 := s_aux
                         invoke emit_slots.load_slot_t0
                         a0 := s_aux2
-                        invoke sema.type_ptr
+                        invoke emit_slots.repr_type
                         kind = mem32[r0 + defs.TypeDesc.kind]
                         if kind == defs.TY_INT then
                             addr.near @a0, codegen.s_if_ges_goto
@@ -3111,12 +3056,8 @@ stmt:
                             a1 := s_depth
                             invoke emit_expr.expr
                         end
-                        addr.near @a0, codegen.s_spill_e
-                        invoke sys.out_cstr
                         a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, codegen.s_spill_e_end
-                        invoke sys.out_cstr
+                        invoke emit_slots.emit_spill_e_t0
                         a0 := s_aux2
                         invoke parser.node_ptr
                         a0 = mem32[r0 + defs.AstNode.type_id]
@@ -3135,14 +3076,11 @@ stmt:
                             a1 += 1
                             invoke emit_expr.expr
                         end
-                        addr.near @a0, codegen.s_r1_mov_t0
-                        invoke sys.out_cstr
-                        addr.near @a0, codegen.s_reload_r0_e
-                        invoke sys.out_cstr
-                        a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, codegen.s_rbrack_nl
-                        invoke sys.out_cstr
+						// Consume the temporary before ret1 overwrites arg1 (A64) or arg2 (SysV).
+						a0 := s_depth
+						invoke emit_slots.emit_reload_r0_e
+						addr.near @a0, codegen.s_r1_mov_t0
+						invoke sys.out_cstr
                     else
                         a0 := s_aux
                         invoke parser.node_ptr
@@ -3169,7 +3107,7 @@ stmt:
                                         kind &= defs.SFLG_EXTERN_C | defs.SFLG_EXTERN_ASM
                                         if kind ~= 0 then
                                             a0 = mem64[stack + frame.rk]
-                                            invoke sema.type_ptr
+                                            invoke emit_slots.repr_type
                                             kind = mem32[r0 + defs.TypeDesc.kind]
                                             op = mem32[r0 + defs.TypeDesc.size]
                                             if kind == defs.TY_INT then
@@ -3204,7 +3142,7 @@ stmt:
                             a2 = 0
                             invoke emit_vec.vec_expr
                             a0 = mem64[stack + frame.rk]
-                            invoke sema.type_ptr
+                            invoke emit_slots.repr_type
                             kind = mem32[r0 + defs.TypeDesc.count]
                             if kind == 2 then
                                 addr.near @a0, codegen.s_vec_to_r0_lo
@@ -3214,6 +3152,16 @@ stmt:
                             invoke sys.out_cstr
                             goto .ret_val_done
                         end
+						a0 = mem64[stack + frame.rk]
+						invoke emit_slots.is_span
+						if r0 ~= 0 then
+							a0 := s_aux
+							a1 := s_depth
+							invoke emit_expr.expr
+							addr.near @a0, codegen.s_span_ret
+							invoke sys.out_cstr
+							goto .ret_val_done
+						end
                         // Direct simple returns: `return <imm>` or `return <r_sK>` without t0 bounce
                         a0 := s_aux
                         invoke emit_expr.classify_simple_rhs
@@ -3260,9 +3208,13 @@ stmt:
                         a0 := s_aux
                         invoke parser.node_ptr
                         a0 = mem32[r0 + defs.AstNode.type_id]
-                        invoke sema.type_ptr
+                        invoke emit_slots.repr_type
                         kind = mem32[r0 + defs.TypeDesc.kind]
-                        if kind == defs.TY_VEC then
+                        if kind == defs.TY_SPAN then
+                            mem64[stack + frame.rv] = kind
+                        elseif kind == defs.TY_CONST_SPAN then
+                            mem64[stack + frame.rv] = kind
+                        elseif kind == defs.TY_VEC then
                             kind = mem32[r0 + defs.TypeDesc.count]
                             if kind >=u 3 then
                                 op = 1
@@ -3313,6 +3265,12 @@ stmt:
             end
 
             if kind == defs.NK_MATCH then
+				// Dense matches rename .L labels across the function, including raw text.
+				op = mem64[state + defs.State.cur_fn_e_reg_tbl]
+				op = mem64[op + codegen.TempHomes.assembly]
+				if op ~= 0 then
+					goto .ordinary_match
+				end
                 // Opt 3: Dense integer match -> PC-relative i32 jump table in rodata
                 a0 := s_np
                 a1 := s_depth
@@ -3322,6 +3280,7 @@ stmt:
                     goto .done
                 end
 
+            .ordinary_match:
                 // Check if all arm patterns are within portable Sapphire `match` range (0..4095)
                 s_aux = mem32[s_np + defs.AstNode.b]    // cur NK_WHEN_ARM
                 s_aux3 = 0                              // arm_cnt
@@ -3486,12 +3445,8 @@ stmt:
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_depth
                 invoke emit_expr.expr
-                addr.near @a0, codegen.s_spill_e
-                invoke sys.out_cstr
                 a0 := s_depth
-                invoke sys.out_u64
-                addr.near @a0, codegen.s_spill_e_end
-                invoke sys.out_cstr
+                invoke emit_slots.emit_spill_e_t0
 
                 invoke emit_slots.alloc_lbl
                 mem64[stack + frame.lbl_e] = r0     // match end label
@@ -3507,12 +3462,8 @@ stmt:
                     mem64[stack + frame.lbl_h] = r0     // next arm label
 
                     // Load selector into t0
-                    addr.near @a0, codegen.s_reload_t0_e
-                    invoke sys.out_cstr
                     a0 := s_depth
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_rbrack_nl
-                    invoke sys.out_cstr
+                    invoke emit_slots.emit_reload_t0_e
 
                     // Check single-label vs multi-label arm
                     a0 := s_aux2
@@ -3635,7 +3586,27 @@ stmt:
                 goto .done
             end
 
-            if kind == defs.NK_ASM_PORTABLE then
+			if kind == defs.NK_ASM_TARGET then
+				op = mem64[state + defs.State.cur_fn_e_reg_tbl]
+				op = mem64[op + codegen.TempHomes.target]
+				kind = mem32[s_np + defs.AstNode.op]
+				if op == 0 then
+					goto .asm_bindings
+				elseif op == kind then
+					goto .asm_bindings
+				elseif op >=u defs.ASM_TGT_SYSV_X64 then
+					if op <u defs.ASM_TGT_AAPCS64 then
+						op = defs.ASM_TGT_X86_64
+					else
+						op = defs.ASM_TGT_AARCH64
+					end
+					if op == kind then
+						goto .asm_bindings
+					end
+				end
+				goto .done
+			elseif kind == defs.NK_ASM_PORTABLE then
+			.asm_bindings:
                 a0 := s_np
                 a1 := s_depth
                 invoke emit_expr.emit_asm_portable
@@ -4032,7 +4003,7 @@ compound_op:
             s_op := a0
             s_tid := a1
             a0 := s_tid
-            invoke sema.type_ptr
+            invoke emit_slots.repr_type
             kind = mem32[r0 + defs.TypeDesc.kind]
             if kind == defs.TY_FLOAT then
                 match s_op

@@ -957,19 +957,142 @@ peephole_fn_body:
 		ret
 	end
 
+// Mirror src/frames.asm: x64 pushes before aligning the body; A64 may split
+// the save area. Portable code must satisfy the largest applicable frame.
+contract frame_bytes
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+frame_bytes:
+	do
+		let body @ abi.arg0, mask @ abi.arg1, features @ abi.arg2, saves @ abi.arg3, target @ abi.arg4
+		let tmp @ abi.t0, arm @ abi.t1, result @ abi.ret0
+		saves = 0
+		while mask ~= 0 do
+			tmp := mask
+			tmp &= 1
+			tmp <<= 3
+			saves += tmp
+			mask >>= 1
+		end
+		target = mem64[state + defs.State.target_abi]
+		tmp := features
+		tmp &= defs.NFLG_HAS_CALLS
+		if tmp ~= 0 then
+			saves += 8
+		end
+		arm := body
+		arm += saves
+		if arm >u 504 then
+			arm += 15
+			arm -= saves
+			arm &= ~15
+			arm += saves
+		end
+		arm += 15
+		arm &= ~15
+		if target == defs.ABI_PORTABLE then
+			goto .windows
+		elseif target == defs.ABI_WIN64_X64 then
+		.windows:
+			if tmp ~= 0 then
+				features &= defs.NFLG_HAS_WIDE_CALL
+				if features == 0 then
+					body += 32
+				end
+			end
+		elseif target == defs.ABI_SYSV_X64 then
+			goto .x64
+		elseif target ~= defs.ABI_DARWIN_X64 then
+			result := arm
+			ret
+		end
+	.x64:
+		if tmp ~= 0 then
+			saves -= 8
+		end
+		body += 15
+		body &= ~15
+		saves &= ~15
+		body += saves
+		body += 8
+		if target == defs.ABI_PORTABLE then
+			if arm >u body then
+				body := arm
+			end
+		end
+		result := body
+		ret
+	end
+
+// Native guards cannot contain portable operations. Select the enclosing
+// function at assembly time when a target arm has operand transfers, so an
+// inactive arm never evaluates inputs or copies an undefined output.
 contract func_body
-    inputs    abi.arg0, state
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+func_body:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let node @ abi.s0, mode @ abi.s1, target @ abi.s2, last @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			node := a0
+			invoke parser.node_ptr
+			a0 = mem32[r0 + defs.AstNode.c]
+			invoke emit_expr.assembly_mode
+			mode := r0
+			if mode == 3 then
+				target = defs.ASM_TGT_SYSV_X64
+				last = defs.ASM_TGT_DARWIN_A64
+			elseif mode == 2 then
+				target = defs.ASM_TGT_X86_64
+				last = defs.ASM_TGT_AARCH64
+			else
+				target = 0
+				last = 0
+			end
+			while target <=u last do
+				if target ~= 0 then
+					a0 := target
+					invoke emit_expr.target_guard
+				end
+				a0 := node
+				a1 := mode
+				a2 := target
+				invoke emit_body
+				if target ~= 0 then
+					addr.near @a0, codegen.s_end_nl_col0
+					invoke sys.out_cstr
+				end
+				target += 1
+			end
+		end
+		ret
+	end
+
+contract emit_body
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-func_body:
+emit_body:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64, pin_sm: u64, used_sm: u64, used_vm: u64, vol_clob: u64, max_vol: u64, argc: u64, p_idx: u64, best_lo: u64, best_hi: u64, cand_m: u64, cand_min: u64, cand_reg: u64, cand_bit: u64, fn_out_start: u64, f_bytes: u64, body_start: u64, slot_ctx: u8[16], xargs_n: u64, xoff: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64, pin_sm: u64, used_sm: u64, used_vm: u64, vol_clob: u64, max_vol: u64, argc: u64, p_idx: u64, best_lo: u64, best_hi: u64, cand_m: u64, cand_min: u64, cand_reg: u64, cand_bit: u64, fn_out_start: u64, f_bytes: u64, body_start: u64, slot_ctx: u8[16], xargs_n: u64, xoff: u64, e_regs: codegen.TempHomes, e_first: u64, scalar_spills: u64), align 16
+			addr_stack @tmp, frame.e_regs
+			mem64[tmp + codegen.TempHomes.assembly] = a1
+			mem64[tmp + codegen.TempHomes.target] = a2
             s_id := a0
             invoke parser.node_ptr
             s_np := r0
@@ -977,6 +1100,8 @@ func_body:
             invoke sema.sym_ptr
             s_sym := r0
             mem64[state + defs.State.cur_fn_node] = s_id
+            a0 := s_np
+            invoke codegen.read_limits
             tmp = 0
             mem64[state + defs.State.cur_fn_xargs_max] = tmp
             tmp = mem64[state + defs.State.out_len]
@@ -1028,8 +1153,9 @@ func_body:
             mem64[stack + frame.has_calls] = tmp
 
             // M3B: parameter count and leaf volatile-GP eligibility/clobber mask
-            tmp = mem64[s_sym + defs.Sym.val]
-            mem64[stack + frame.argc] = tmp
+            a0 := s_np
+            invoke emit_slots.param_words
+            mem64[stack + frame.argc] = r0
             tmp = 0
             mem64[stack + frame.max_vol] = tmp
             tmp = 63
@@ -1050,9 +1176,8 @@ func_body:
             if tmp ~= 0 then
                 goto .no_vol_leaf
             end
-            a0 = mem32[s_np + defs.AstNode.c]
-            invoke emit_expr.ast_has_raw_asm
-            if r0 ~= 0 then
+            tmp = mem64[stack + frame.e_regs + codegen.TempHomes.assembly]
+            if tmp ~= 0 then
                 goto .no_vol_leaf
             end
             tmp = mem64[state + defs.State.target_abi]
@@ -1160,7 +1285,12 @@ func_body:
                 tmp = 0
                 tmp -= 1
                 mem64[stack + frame.best_slot] = tmp
-                tmp = 1
+				// A single-use parameter can stay in its incoming register for free.
+				tmp = 1
+				tmp2 = mem64[stack + frame.max_vol]
+				if tmp2 ~= 0 then
+					tmp = 0
+				end
                 mem64[stack + frame.best_score] = tmp
 
                 s_n = 0
@@ -1227,6 +1357,9 @@ func_body:
                     a0 := s_n
                     invoke parser.node_ptr
                     s_n = mem32[r0 + defs.AstNode.next]
+					a0 = mem32[r0 + defs.AstNode.type_id]
+					invoke emit_slots.is_span
+					s_i += r0
                     s_i += 1
                 end
 
@@ -1421,11 +1554,8 @@ func_body:
                 tmp = mem64[stack + frame.has_calls]
                 tmp2 = mem64[stack + frame.has_vec]
                 tmp |= tmp2
-                if tmp == 0 then
-                    a0 = mem32[s_np + defs.AstNode.c]
-                    invoke emit_expr.ast_has_raw_asm
-                    tmp := r0
-                end
+                tmp2 = mem64[stack + frame.e_regs + codegen.TempHomes.assembly]
+                tmp |= tmp2
                 if tmp == 0 then
                     s_i = 0
                     while s_i <u 4 do
@@ -1552,6 +1682,8 @@ func_body:
             tmp = mem64[stack + frame.n_slots]
             mem64[state + defs.State.slot_cap] = tmp
 
+            tmp = 0
+            mem64[stack + frame.scalar_spills] = tmp
             // Issue #212: Gate M6B INL_STMTS inlining by caller GP spill pressure & per-caller expansion budget
             a1 = 0
             s_i = 0
@@ -1564,6 +1696,14 @@ func_body:
                 tmp2 = mem32[tmp + codegen.SlotInfo.reg]
                 if tmp2 >=u codegen.SLOT_STACK_LIM then
                     tmp2 = mem32[tmp + codegen.SlotInfo.flags]
+					a0 := tmp2
+					a0 &= codegen.SLOT_FLG_NONSCALAR | codegen.SLOT_FLG_ADDR
+					if a0 == 0 then
+						a0 = mem32[tmp + codegen.SlotInfo.score]
+						if a0 >u 1 then
+							mem64[stack + frame.scalar_spills] = a0
+						end
+					end
                     if tmp2 == 0 then
                         a1 += 1
                     end
@@ -1590,8 +1730,62 @@ func_body:
                 mem64[stack + frame.n_spills] = tmp
             end
 
+			// Allocate a register prefix; remaining depths retain their original e<N> names.
+			addr_stack @a4, frame.e_regs
+			mem64[state + defs.State.cur_fn_e_reg_tbl] = a4
+			tmp = 0
+			mem64[state + defs.State.cur_fn_e_spill_cnt] = tmp
+			mem64[stack + frame.f_bytes] = tmp
+			tmp -= 1
+			mem64[a4] = tmp
+			a1 = mem64[stack + frame.used_vm]
+			tmp = mem64[stack + frame.vol_clob]
+			a1 |= tmp
+			tmp := a1
+			tmp <<= codegen.GP_VOL_BASE
+			tmp2 = mem64[stack + frame.used_sm]
+			tmp |= tmp2
+			mem64[state + defs.State.cur_fn_live_mask] = tmp
+			s_i = 0
+			s_n = mem64[stack + frame.n_spills]
+			// FP scratch takes e addresses; vector and inline paths also require memory.
+			tmp = mem32[s_sym + defs.Sym.flags]
+			tmp &= defs.SFLG_FP_CLOBBERS
+			tmp2 = mem64[stack + frame.has_vec]
+			tmp |= tmp2
+			if tmp == 0 then
+				a1 = mem64[state + defs.State.cur_fn_live_mask]
+				a1 >>= codegen.GP_VOL_BASE
+				a2 = 1
+				a3 = 0
+				while a3 <u 4 do
+					if s_i >=u s_n then
+						break
+					end
+					tmp = mem64[stack + frame.argc]
+					if a3 >=u tmp then
+						tmp := a1
+						tmp &= a2
+						if tmp == 0 then
+							tmp := a3
+							tmp += codegen.GP_VOL_BASE
+							mem8[a4 + s_i] = tmp
+							tmp = mem64[stack + frame.used_vm]
+							tmp |= a2
+							mem64[stack + frame.used_vm] = tmp
+							s_i += 1
+						end
+					end
+					a3 += 1
+					a2 <<= 1
+				end
+			end
+			mem64[stack + frame.e_first] = s_i
+			s_n -= s_i
+			mem64[stack + frame.n_spills] = s_n
+
             // Compute stack frame offsets in cache-hot 3-tier order matching locals(...) emission:
-            //   Tier 1: spill slots e0..e{n_spills-1} + defer slots dr0, dr1
+            //   Tier 1: stack-resident e slots + defer slots dr0, dr1
             //   Tier 2: stack-homed scalar locals (size <= 8), 8 B each
             //   Tier 3: stack-homed aggregate locals (size > 8, rounded to 8 B)
             //           followed by vector spill slots v0..v{n_vspills-1}
@@ -1859,7 +2053,7 @@ func_body:
 
             // Capture incoming 5th/6th+ params BEFORE frame shifts rsp (Win64 [rsp+40]/[rsp+48], SysV r8/r9, AArch64 x4/x5)
             // For >6 params, arg4 is p4 and arg5 is the pointer to the caller's p5..pN-1 pack.
-            tmp = mem64[s_sym + defs.Sym.val]
+            tmp = mem64[stack + frame.argc]
             if tmp == 5 then
                 addr.near @a0, codegen.s_get_arg4
                 invoke sys.out_cstr
@@ -1946,14 +2140,15 @@ func_body:
                     mem64[stack + frame.tmp_val] = tmp // loc_comma
                     mem64[stack + frame.f_bytes] = tmp // total frame body bytes
 
-                    // Emit exact spill slots e0..e{n_spills-1} (Tier 1, 8 B each)
+                    // Emit the unpromoted e suffix (Tier 1, 8 B each)
                     s_n = mem64[stack + frame.n_spills]
                     tmp := s_n
                     tmp <<= 3
                     tmp2 = mem64[stack + frame.f_bytes]
                     tmp2 += tmp
                     mem64[stack + frame.f_bytes] = tmp2
-                    s_i = 0
+                    s_i = mem64[stack + frame.e_first]
+                    s_n += s_i
                     while s_i <u s_n do
                         tmp = mem64[stack + frame.tmp_val]
                         if tmp ~= 0 then
@@ -2153,6 +2348,9 @@ func_body:
                         if tmp ~= 0 then
                             tmp2 = 4096
                             tmp2 -= tmp
+                            tmp = mem64[stack + frame.f_bytes]
+                            tmp += tmp2
+                            mem64[stack + frame.f_bytes] = tmp
                             mem64[stack + frame.need_comma] = tmp2
                             tmp = mem64[stack + frame.tmp_val]
                             if tmp ~= 0 then
@@ -2180,6 +2378,12 @@ func_body:
                         goto .emit_outargs48
                     elseif tmp2 == defs.ABI_WIN64_X64 then
                     .emit_outargs48:
+						// A save-only frame has no locals clause to account for outargs.
+						tmp = mem64[stack + frame.f_bytes]
+						if tmp == 0 then
+							tmp = 48
+							mem64[stack + frame.f_bytes] = tmp
+						end
                         addr.near @a0, codegen.s_comma_outargs48
                         invoke sys.out_cstr
                     end
@@ -2192,6 +2396,9 @@ func_body:
             s_i = mem32[s_np + defs.AstNode.a]
             s_n = 0
             while s_i ~= 0 do
+				tmp = 0
+				mem64[stack + frame.p_idx] = tmp
+			.wide_word:
                 if s_n >=u 4 then
                     a0 := s_i
                     invoke parser.node_ptr
@@ -2223,8 +2430,18 @@ func_body:
                         addr.near @a0, codegen.s_rbrack_nl
                         invoke sys.out_cstr
                     end
+					tmp = mem64[stack + frame.p_idx]
+					if tmp ~= 0 then
+						addr.near @a0, codegen.s_st_l
+						invoke sys.out_cstr
+						a0 = mem64[stack + frame.best_slot]
+						invoke sys.out_u64
+						addr.near @a0, codegen.s_span_arg_len
+						invoke sys.out_cstr
+						goto .p45_next
+					end
                     a0 = mem64[stack + frame.best_score]
-                    invoke sema.type_ptr
+                    invoke emit_slots.repr_type
                     tmp = mem32[r0 + defs.TypeDesc.kind]
                     tmp2 = mem32[r0 + defs.TypeDesc.count]
                     if tmp == defs.TY_VEC then
@@ -2252,6 +2469,18 @@ func_body:
                     invoke emit_slots.store_slot_t0
                 .p45_next:
                 end
+				tmp = mem64[stack + frame.p_idx]
+				if tmp == 0 then
+					a0 := s_i
+					invoke parser.node_ptr
+					a0 = mem32[r0 + defs.AstNode.type_id]
+					invoke emit_slots.is_span
+					if r0 ~= 0 then
+						mem64[stack + frame.p_idx] = r0
+						s_n += 1
+						goto .wide_word
+					end
+				end
                 a0 := s_i
                 invoke parser.node_ptr
                 s_i = mem32[r0 + defs.AstNode.next]
@@ -2279,7 +2508,7 @@ func_body:
                 mem64[stack + frame.best_slot] = tmp
                 mem64[stack + frame.best_score] = tmp2
                 a0 := tmp2
-                invoke sema.type_ptr
+                invoke emit_slots.repr_type
                 tmp = mem32[r0 + defs.TypeDesc.kind]
                 tmp2 = mem32[r0 + defs.TypeDesc.size]
                 if tmp == defs.TY_VEC then
@@ -2367,7 +2596,24 @@ func_body:
                 a1 := s_n
                 invoke emit_slots.store_slot_arg
             .p_next:
-
+				a0 = mem64[stack + frame.best_score]
+				invoke emit_slots.is_span
+				if r0 ~= 0 then
+					s_n += 1
+					if s_n <u 4 then
+						addr.near @a0, codegen.s_t0_mov_a_pfx
+						invoke sys.out_cstr
+						a0 := s_n
+						invoke sys.out_u64
+						invoke sys.out_nl
+						addr.near @a0, codegen.s_st_l
+						invoke sys.out_cstr
+						a0 = mem64[stack + frame.best_slot]
+						invoke sys.out_u64
+						addr.near @a0, codegen.s_span_arg_len
+						invoke sys.out_cstr
+					end
+				end
                 a0 := s_i
                 invoke parser.node_ptr
                 s_i = mem32[r0 + defs.AstNode.next]
@@ -2385,13 +2631,58 @@ func_body:
             invoke emit_stmt.stmt
 
             // Opt 5: Basic-block store-reload forwarding + unread frame.e<N> store deletion
-            a0 = mem64[stack + frame.body_start]
-            invoke peephole_fn_body
+			tmp = mem64[stack + frame.e_regs + codegen.TempHomes.assembly]
+			if tmp == 0 then
+				a0 = mem64[stack + frame.body_start]
+				invoke peephole_fn_body
+			end
 
+			tmp = mem64[state + defs.State.cur_fn_calls_none]
+			if tmp ~= 0 then
+				tmp = mem64[stack + frame.has_calls]
+				if tmp ~= 0 then
+					a0 = mem32[s_np + defs.AstNode.line]
+					addr.near @a1, codegen.s_limit_calls
+					invoke sys.diag_err
+				end
+			end
+			tmp = mem64[state + defs.State.cur_fn_has_spills_max]
+			if tmp ~= 0 then
+				tmp = mem64[stack + frame.scalar_spills]
+				if tmp ~= 0 then
+					a0 = mem32[s_np + defs.AstNode.line]
+					addr.near @a1, codegen.s_limit_scalar
+					invoke sys.diag_err
+				end
+				tmp = mem64[state + defs.State.cur_fn_e_spill_cnt]
+				tmp2 = mem64[state + defs.State.cur_fn_spills_max]
+				if tmp >u tmp2 then
+					a0 = mem32[s_np + defs.AstNode.line]
+					addr.near @a1, codegen.s_limit_spills
+					invoke sys.diag_err
+				end
+			end
+			tmp = mem64[state + defs.State.cur_fn_has_stack_max]
+			if tmp ~= 0 then
+				tmp = mem64[stack + frame.has_frame]
+				if tmp ~= 0 then
+					a0 = mem64[stack + frame.f_bytes]
+					a1 = mem64[stack + frame.used_sm]
+					a2 = mem32[s_np + defs.AstNode.flags]
+					invoke frame_bytes
+					tmp = mem64[state + defs.State.cur_fn_stack_max]
+					if r0 >u tmp then
+						a0 = mem32[s_np + defs.AstNode.line]
+						addr.near @a1, codegen.s_limit_stack
+						invoke sys.diag_err
+					end
+				end
+			end
             // Clear active slot table (reusable slot_scratch stays owned by State)
             tmp = 0
             mem64[state + defs.State.slot_reg_tbl] = tmp
             mem64[state + defs.State.slot_cap] = tmp
+            mem64[state + defs.State.cur_fn_e_reg_tbl] = tmp
 
             // Emit shared return label epilogue
             addr.near @a0, codegen.s_fn_ftr_lbl_pfx
@@ -2639,10 +2930,10 @@ enum_decl:
             invoke sema.sym_ptr
             s_sym := r0
             a0 = mem32[s_sym + defs.Sym.type_id]
-            invoke sema.type_ptr
+            invoke emit_slots.repr_type
             a0 = mem32[r0 + defs.TypeDesc.count]
             s_vp := a0
-            invoke sema.type_ptr
+            invoke emit_slots.repr_type
             s_signed = mem32[r0 + defs.TypeDesc.kind]
 
             // Exported enums emit `// hydro: enum <Name>: <IntType>` ... `// hydro: end`
@@ -2725,7 +3016,7 @@ region_p1:
                     addr.near @a0, codegen.s_sp_eq_sp
                     invoke sys.out_cstr
                     a0 = mem32[s_sym + defs.Sym.type_id]
-                    invoke sema.type_ptr
+                    invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     a0 = mem64[s_sym + defs.Sym.val]
                     if kind == defs.TY_INT then
@@ -3054,7 +3345,10 @@ ast_calls_wide:
                 goto .done
             end
 
-            if kind == defs.NK_ASM_PORTABLE then
+            if kind == defs.NK_ASM_TARGET then
+				goto .asm_bindings
+			elseif kind == defs.NK_ASM_PORTABLE then
+			.asm_bindings:
                 s_cur = mem32[s_np + defs.AstNode.a]
                 while s_cur ~= 0 do
                     a0 := s_cur
@@ -3307,7 +3601,10 @@ ast_calls_wide:
                 r0 |= s_acc
                 goto .done
             end
-            if kind == defs.NK_INDEX then
+            if kind == defs.NK_SPAN_CTOR then
+                goto .both_children
+            elseif kind == defs.NK_INDEX then
+            .both_children:
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_mask
                 invoke ast_calls_wide
@@ -3324,8 +3621,11 @@ ast_calls_wide:
                 goto .done
             end
 
-            // Nodes with .a, .b, and .c: NK_IF, NK_FOR_RANGE
-            if kind == defs.NK_IF then
+            // Nodes with .a, .b, and .c: NK_IF, NK_FOR_RANGE, NK_SUBSPAN
+            if kind == defs.NK_SUBSPAN then
+                goto .three_children
+            elseif kind == defs.NK_IF then
+            .three_children:
                 a0 = mem32[s_np + defs.AstNode.a]
                 a1 := s_mask
                 invoke ast_calls_wide
@@ -3397,6 +3697,41 @@ compute_wide_clobbers:
         let kind @ abi.t0, flg @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_cnt = mem64[state + defs.State.sym_cnt]
+			// The scalar inliner binds one word per formal. Preserve span ABI pairs.
+			s_id = 1
+			while s_id <u s_cnt do
+				a0 := s_id
+				s_id += 1
+				invoke sema.sym_ptr
+				s_sym := r0
+				kind = mem32[s_sym + defs.Sym.kind]
+				if kind ~= defs.SYMK_FUNC then
+					if kind ~= defs.SYMK_METHOD then
+						if kind ~= defs.SYMK_IMPORT_FUNC then
+							continue
+						end
+					end
+				end
+				a0 = mem32[s_sym + defs.Sym.node_id]
+				if a0 == 0 then
+					continue
+				end
+				invoke parser.node_ptr
+				a0 := r0
+				invoke emit_slots.param_words
+				kind = mem64[s_sym + defs.Sym.val]
+				if r0 == kind then
+					a0 = mem32[s_sym + defs.Sym.type_id]
+					invoke emit_slots.is_span
+					if r0 == 0 then
+						continue
+					end
+				end
+				flg = mem32[s_sym + defs.Sym.flags]
+				movi @kind, defs.SFLG_NOINLINE
+				flg |= kind
+				mem32[s_sym + defs.Sym.flags] = flg:32
+			end
             s_chg = 1
             while s_chg ~= 0 do
                 s_chg = 0
@@ -3707,7 +4042,7 @@ top_list:
                     addr.near @a0, codegen.s_sp_eq_sp
                     invoke sys.out_cstr
                     a0 = mem32[s_sym + defs.Sym.type_id]
-                    invoke sema.type_ptr
+                    invoke emit_slots.repr_type
                     kind = mem32[r0 + defs.TypeDesc.kind]
                     a0 = mem64[s_sym + defs.Sym.val]
                     if kind == defs.TY_INT then
