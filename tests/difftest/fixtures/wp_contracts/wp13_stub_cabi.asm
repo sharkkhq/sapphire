@@ -80,6 +80,13 @@ contract err_pin_alias_conflict
     stack_max 512
     stack_net 0
 end
+contract ct_ht_lookup
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 align 4
 abi_resolve_role:
 abi_resolve_role_for:
@@ -96,6 +103,7 @@ abi_phys_reg_name:
 pin_find:
 pin_active_reg:
 pin_find_by_reg:
+ct_ht_lookup:
     do
         let r0 @ abi.ret0
         r0 = 0

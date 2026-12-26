@@ -4195,17 +4195,9 @@ ct_ht_insert:
 					a0 += s_arr
 					t0 = mem64[a0 + sapphire.CT_MOD]
 					a1 = mem64[a0 + sapphire.CT_NAME]
-					movi @a2, 0x811c9dc5
-					movi @t1, 0x01000193
-					a2:32 ~= t0:32
-					a2:32 *= t1:32
-					t0:32 = mem8[a1]
-					while t0:32 ~= 0 do
-						a2:32 ~= t0:32
-						a2:32 *= t1:32
-						a1 += 1
-						t0:32 = mem8[a1]
-					end
+					a0 = t0
+					invoke core.sym_hash
+					a2 = r0
 					a2 &= s_mask
 					.chi_rhp:
 					t0:32 = mem32[s_ht + a2 * 4]
@@ -4218,6 +4210,7 @@ ct_ht_insert:
 					t0 += 1
 					mem32[s_ht + a2 * 4] = t0:32
 					s_i += 1
+					a3 = mem64[stack + frame.cnt]
 				end
 				goto .chi_done
 			end
@@ -4227,17 +4220,9 @@ ct_ht_insert:
 			a0 += s_arr
 			t0 = mem64[a0 + sapphire.CT_MOD]
 			a1 = mem64[a0 + sapphire.CT_NAME]
-			movi @a2, 0x811c9dc5
-			movi @t1, 0x01000193
-			a2:32 ~= t0:32
-			a2:32 *= t1:32
-			t0:32 = mem8[a1]
-			while t0:32 ~= 0 do
-				a2:32 ~= t0:32
-				a2:32 *= t1:32
-				a1 += 1
-				t0:32 = mem8[a1]
-			end
+			a0 = t0
+			invoke core.sym_hash
+			a2 = r0
 			a2 &= s_mask
 			.chi_p:
 			t0:32 = mem32[s_ht + a2 * 4]
@@ -4263,18 +4248,59 @@ ct_ht_lookup:
 		let res @ abi.ret0
 		assert_distinct mod, hash
 		assert_distinct name, hash
-		movi @hash, 0x811c9dc5
-		movi @t1, 0x01000193
-		hash:32 ~= mod:32
-		hash:32 *= t1:32
+		// Match core.sym_hash (page-safe address-independent 8-byte SWAR hash)
 		cur = name
+		movi @hash, 0x811c9dc5
+		hash:32 ~= mod:32
+		movi @t1, 0x9e3779b185ebca87
+		hash *= t1
+		.chl_words:
+		t1 = cur
+		t1 &= 4095
+		if t1 >u 4088 then
+			mask = 0
+			t0 = 0
+			repeat
+				t1:32 = mem8[cur + t0]
+				if t1 == 0 then
+					goto .chl_tail
+				end
+				mask >>= 8
+				t1 <<= 56
+				mask |= t1
+				t0 += 1
+			until t0 == 8
+		else
+			mask = mem64[cur]
+			t0 = mask
+			movi @t1, 0x0101010101010101
+			t0 -= t1
+			t1 = mask
+			t1 = ~t1
+			t0 &= t1
+			movi @t1, 0x8080808080808080
+			t0 &= t1
+			if t0 ~= 0 then
+				goto .chl_tail
+			end
+		end
+		hash ~= mask
+		movi @t1, 0x9e3779b185ebca87
+		hash *= t1
+		cur += 8
+		goto .chl_words
+		.chl_tail:
+		movi @t1, 0x9e3779b185ebca87
 		t0:32 = mem8[cur]
 		while t0:32 ~= 0 do
-			hash:32 ~= t0:32
-			hash:32 *= t1:32
+			hash ~= t0
+			hash *= t1
 			cur += 1
 			t0:32 = mem8[cur]
 		end
+		t1 = hash
+		t1 >>= 32
+		hash:32 ~= t1:32
 		ht = mem64[state + sapphire.ST_CT_HT]
 		mask = mem64[state + sapphire.ST_CT_HT_MASK]
 		hash &= mask

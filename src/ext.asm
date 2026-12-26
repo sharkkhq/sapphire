@@ -1365,28 +1365,36 @@ pop_loop:
 is_syntax_word:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		let name @ abi.s0, tbl @ abi.s1, ch0 @ abi.s2
+		let name @ abi.s0, tbl @ abi.s1, base @ abi.s2
+		a1:32 = mem8[a0]
+		a1 -= 'a'
+		if a1 >u 25 then
+			r0 = 0
+			ret
+		end
+		addr.near @a2, ext_sw_buckets
+		a1 <<= 3
+		a1 = mem64[a2 + a1]
+		if a1 == 0 then
+			r0 = 0
+			ret
+		end
+		a1 += a2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			name = a0
-			ch0:32 = mem8[name]
-			addr.near @tbl, ext_sw_tbl
+			tbl = a1
+			base = a2
 			a1 = mem64[tbl]
-			if a1 ~= 0 then
-				repeat
-					addr.near @a2, ext_sw_tbl
-					a1 += a2
-					a2:32 = mem8[a1]
-					if a2:32 == ch0:32 then
-						a0 = name
-						invoke sys.streq
-						if r0 ~= 0 then
-							r0 = 1
-							goto .ret
-						end
-					end
-					tbl += 8
-					a1 = mem64[tbl]
-				until a1 == 0
+			while a1 ~= 0 do
+				a1 += base
+				a0 = name
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ret
+				end
+				tbl += 8
+				a1 = mem64[tbl]
 			end
 			r0 = 0
 			.ret:
@@ -1554,7 +1562,54 @@ is_mech_kw:
 // find_alias(a0=ctx, a1=name) -> r0=reg_num or -1, r1=reg_other or -1
 find_alias:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		// Zero-frame leaf fast path: empty tables or exact interned-pointer hit without x86 WNAME tracking
+		a2 = mem64[a0 + EC_ALIAS_LEN]
+		if a2 == 0 then
+			t0 = mem64[a0 + EC_PORTABLE]
+			if t0 == 0 then
+				r0 = -1
+				r1 = -1
+				ret
+			end
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				t0 = mem64[state + sapphire.ST_PIN_LEN]
+				if t0 == 0 then
+					r0 = -1
+					r1 = -1
+					ret
+				end
+			end
+		else
+			t0 = mem64[a0 + EC_AL_WNAME]
+			a3 = 0
+			if t0 ~= 0 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 == sapphire.ARCH_X86 then
+					t0 = mem64[a0 + EC_AT_ABI]
+					if t0 == 0 then
+						a3 = 1
+					end
+				end
+			end
+			if a3 == 0 then
+				a3 = mem64[a0 + EC_ALIASES]
+				repeat
+					a2 -= 1
+					a4 = a2
+					a4 <<= 5
+					a4 += a3
+					t0 = mem64[a4]
+					if t0 == a1 then
+						r0 = mem64[a4 + 8]
+						r1 = mem64[a4 + 16]
+						ret
+					end
+				until a2 == 0
+			end
+		end
 		let ctx @ abi.s0, name @ abi.s1, idx @ abi.s2, aliases @ abi.s3, ch0 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			ctx = a0
@@ -2814,50 +2869,10 @@ al_find_contract:
 			if t0 ~= 0 then
 				cur = mem64[state + sapphire.ST_CT_HT]
 				if cur ~= 0 then
-					a2 = mem64[state + sapphire.ST_CT_HT_MASK]
-					movi @idx, 0x811c9dc5
-					movi @t1, 0x01000193
-					idx:32 ~= mod:32
-					idx:32 *= t1:32
-					a0 = name
-					t0:32 = mem8[a0]
-					while t0:32 ~= 0 do
-						idx:32 ~= t0:32
-						idx:32 *= t1:32
-						a0 += 1
-						t0:32 = mem8[a0]
-					end
-					idx &= a2
-					.afc_htp:
-					t0:32 = mem32[cur + idx * 4]
-					if t0:32 == 0 then
-						r0 = 0
-						goto .afc_ret
-					end
-					t0 -= 1
-					t1 = sapphire.CT_SIZE
-					t0 *= t1
-					t1 = mem64[state + sapphire.ST_CONTRACTS]
-					t0 += t1
-					t1 = mem64[t0 + sapphire.CT_MOD]
-					if t1 == mod then
-						a0 = mem64[t0 + sapphire.CT_NAME]
-						if a0 == name then
-							r0 = t0
-							goto .afc_ret
-						end
-						mem64[stack + frame.alias] = t0
-						a1 = name
-						invoke sys.streq
-						if r0 ~= 0 then
-							r0 = mem64[stack + frame.alias]
-							goto .afc_ret
-						end
-						a2 = mem64[state + sapphire.ST_CT_HT_MASK]
-					end
-					idx += 1
-					idx &= a2
-					goto .afc_htp
+					a0 = mod
+					a1 = name
+					invoke core_abi.ct_ht_lookup
+					goto .afc_ret
 				end
 			end
 			idx = 0
@@ -3604,6 +3619,17 @@ bitop_kind:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let name @ abi.s0, tbl @ abi.s1, base @ abi.s2
+		a1:32 = mem8[a0]
+		if a1 ~= 'b' then
+			if a1 ~= 'c' then
+				if a1 ~= 'p' then
+					if a1 ~= 'r' then
+						r0 = 0
+						ret
+					end
+				end
+			end
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			name = a0
 			addr.near @tbl, ext_bitop_tbl
@@ -3633,6 +3659,13 @@ fpop_kind:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let name @ abi.s0, tbl @ abi.s1, base @ abi.s2
+		a1:32 = mem8[a0]
+		if a1 ~= 'f' then
+			if a1 ~= 'i' then
+				r0 = 0
+				ret
+			end
+		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			name = a0
 			addr.near @tbl, ext_fpop_tbl
@@ -18800,6 +18833,33 @@ ext_sw_tbl:
 	qword ext_kw_clz32 - ext_sw_tbl, ext_kw_clz64 - ext_sw_tbl, ext_kw_ctz32 - ext_sw_tbl, ext_kw_ctz64 - ext_sw_tbl
 	qword ext_kw_popcnt32 - ext_sw_tbl, ext_kw_popcnt64 - ext_sw_tbl
 	qword ext_kw_rol32 - ext_sw_tbl, ext_kw_ror32 - ext_sw_tbl, ext_kw_rol64 - ext_sw_tbl, ext_kw_ror64 - ext_sw_tbl, 0
+
+align 8
+ext_sw_buckets:
+	qword _sw_a - ext_sw_buckets, _sw_b - ext_sw_buckets, _sw_c - ext_sw_buckets, _sw_d - ext_sw_buckets, _sw_e - ext_sw_buckets
+	qword _sw_f - ext_sw_buckets, _sw_g - ext_sw_buckets, 0, _sw_i - ext_sw_buckets, 0
+	qword 0, _sw_l - ext_sw_buckets, _sw_m - ext_sw_buckets, 0, 0
+	qword _sw_p - ext_sw_buckets, 0, _sw_r - ext_sw_buckets, _sw_s - ext_sw_buckets, _sw_t - ext_sw_buckets
+	qword _sw_u - ext_sw_buckets, 0, _sw_w - ext_sw_buckets, 0, 0, _sw_z - ext_sw_buckets
+_sw_a: qword ext_kw_assert_distinct - ext_sw_buckets, 0
+_sw_b: qword ext_kw_break - ext_sw_buckets, ext_kw_bswap16 - ext_sw_buckets, ext_kw_bswap32 - ext_sw_buckets, ext_kw_bswap64 - ext_sw_buckets, 0
+_sw_c: qword ext_kw_continue - ext_sw_buckets, ext_kw_clz32 - ext_sw_buckets, ext_kw_clz64 - ext_sw_buckets, ext_kw_ctz32 - ext_sw_buckets, ext_kw_ctz64 - ext_sw_buckets, 0
+_sw_d: qword ext_kw_do - ext_sw_buckets, 0
+_sw_e: qword ext_kw_end - ext_sw_buckets, ext_kw_elseif - ext_sw_buckets, ext_kw_else - ext_sw_buckets, 0
+_sw_f: qword ext_kw_flags - ext_sw_buckets, 0
+_sw_g: qword ext_kw_goto - ext_sw_buckets, 0
+_sw_i: qword ext_kw_if - ext_sw_buckets, ext_kw_invoke - ext_sw_buckets, 0
+_sw_l: qword ext_kw_let - ext_sw_buckets, 0
+_sw_m:
+	qword ext_kw_match - ext_sw_buckets, ext_kw_mem8 - ext_sw_buckets, ext_kw_mem16 - ext_sw_buckets, ext_kw_mem32 - ext_sw_buckets, ext_kw_mem64 - ext_sw_buckets
+	qword ext_kw_mmio8 - ext_sw_buckets, ext_kw_mmio16 - ext_sw_buckets, ext_kw_mmio32 - ext_sw_buckets, ext_kw_mmio64 - ext_sw_buckets, 0
+_sw_p: qword ext_kw_pin - ext_sw_buckets, ext_kw_popcnt32 - ext_sw_buckets, ext_kw_popcnt64 - ext_sw_buckets, 0
+_sw_r: qword ext_kw_repeat - ext_sw_buckets, ext_kw_rol32 - ext_sw_buckets, ext_kw_ror32 - ext_sw_buckets, ext_kw_rol64 - ext_sw_buckets, ext_kw_ror64 - ext_sw_buckets, 0
+_sw_s: qword ext_kw_smem8 - ext_sw_buckets, ext_kw_smem16 - ext_sw_buckets, ext_kw_smem32 - ext_sw_buckets, ext_kw_sext8 - ext_sw_buckets, ext_kw_sext16 - ext_sw_buckets, ext_kw_sext32 - ext_sw_buckets, 0
+_sw_t: qword ext_kw_then - ext_sw_buckets, 0
+_sw_u: qword ext_kw_until - ext_sw_buckets, 0
+_sw_w: qword ext_kw_while - ext_sw_buckets, ext_kw_when - ext_sw_buckets, 0
+_sw_z: qword ext_kw_zext8 - ext_sw_buckets, ext_kw_zext16 - ext_sw_buckets, 0
 
 align 8
 ext_bitop_tbl:

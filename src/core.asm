@@ -327,6 +327,22 @@ contract find_local_sym
 	stack_net 0
 end
 
+contract _symbol_slot
+	inputs    abi.arg0, abi.arg1, abi.arg3, state
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract sym_hash
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 contract resolve_alias_sym
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -1457,37 +1473,117 @@ find_mod_by_name:
 		ret
 	end
 
-// find_ordinary_sym(mod_idx, name) -> sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
+// Tail-enter one leaf for both symbol tables. A zero field requests just
+// the hash for insertion and growth.
 find_ordinary_sym:
 	do
-		let mod @ abi.arg0, name @ abi.arg1, res @ abi.ret0
-		let hash @ abi.arg2, ht @ abi.arg3, syms @ abi.arg4, cur @ abi.arg5
-		let sid @ abi.t0, tmp @ abi.t1
-		assert_distinct mod, hash
-		assert_distinct name, hash
+		let field @ abi.arg3
+		field = sapphire.SM_MOD
+		tail_invoke _symbol_slot
+	end
+
+find_local_sym:
+	do
+		let field @ abi.arg3
+		field = sapphire.SM_PARENT
+		tail_invoke _symbol_slot
+	end
+
+sym_hash:
+	do
+		let field @ abi.arg3
+		field = 0
+		tail_invoke _symbol_slot
+	end
+
+_symbol_slot:
+	do
+		let owner @ abi.arg0, name @ abi.arg1, hash @ abi.arg2, field @ abi.arg3
+		let cursor @ abi.arg4, chunk @ abi.arg5, scan @ abi.t0, tmp @ abi.t1, res @ abi.ret0
+		cursor = name
 		movi @hash, 0x811c9dc5
-		movi @ht, 0x01000193
-		hash:32 ~= mod:32
-		hash:32 *= ht:32
-		syms = name
-		sid:32 = mem8[syms]
-		while sid ~= 0 do
-			hash:32 ~= sid:32
-			hash:32 *= ht:32
-			syms += 1
-			sid:32 = mem8[syms]
+		hash:32 ~= owner:32
+		tmp = mem64[state + sapphire.ST_OUT_BUF]
+		if tmp == 0 then
+			movi @tmp, 0x01000193
+			hash:32 *= tmp:32
+			chunk:32 = mem8[cursor]
+			while chunk ~= 0 do
+				hash:32 ~= chunk:32
+				hash:32 *= tmp:32
+				cursor += 1
+				chunk:32 = mem8[cursor]
+			end
+			goto .hashed
 		end
-		movi @tmp, SYM_HT_MASK
-		ht = mem64[state + sapphire.ST_OUT_BUF]
-		if ht ~= 0 then
-			cur = mem64[state + sapphire.ST_SYM_HT_MASK]
-			if cur ~= 0 then
-				tmp = cur
+		movi @tmp, 0x9e3779b185ebca87
+		hash *= tmp
+		.words:
+		tmp = cursor
+		tmp &= 4095
+		if tmp >u 4088 then
+			// Keep chunk boundaries relative to the name, not the page.
+			chunk = 0
+			scan = 0
+			repeat
+				tmp:32 = mem8[cursor + scan]
+				if tmp == 0 then
+					goto .tail
+				end
+				chunk >>= 8
+				tmp <<= 56
+				chunk |= tmp
+				scan += 1
+			until scan == 8
+		else
+			chunk = mem64[cursor]
+			scan = chunk
+			movi @tmp, 0x0101010101010101
+			scan -= tmp
+			tmp = chunk
+			tmp = ~tmp
+			scan &= tmp
+			movi @tmp, 0x8080808080808080
+			scan &= tmp
+			if scan ~= 0 then
+				goto .tail
 			end
 		end
-		hash:32 &= tmp:32
+		hash ~= chunk
+		movi @tmp, 0x9e3779b185ebca87
+		hash *= tmp
+		cursor += 8
+		goto .words
+		.tail:
+		movi @tmp, 0x9e3779b185ebca87
+		chunk:32 = mem8[cursor]
+		while chunk ~= 0 do
+			hash ~= chunk
+			hash *= tmp
+			cursor += 1
+			chunk:32 = mem8[cursor]
+		end
+		tmp = hash
+		tmp >>= 32
+		hash:32 ~= tmp:32
+		.hashed:
+		if field == 0 then
+			res = hash
+			ret
+		end
+		let ht @ abi.arg3, mask @ abi.arg4, cur @ abi.arg5, sid @ abi.t0
+		mask = mem64[state + sapphire.ST_OUT_BUF]
+		if field == sapphire.SM_PARENT then
+			goto .local
+		end
+		if mask ~= 0 then
+			mask = mem64[state + sapphire.ST_SYM_HT_MASK]
+		end
+		if mask == 0 then
+			movi @mask, SYM_HT_MASK
+		end
+		hash &= mask
 		ht = mem64[state + sapphire.ST_SYM_HT]
-		syms = mem64[state + sapphire.ST_SYMS]
 		.fos_probe:
 		sid:32 = mem32[ht + hash * 4]
 		if sid == 0 then
@@ -1497,76 +1593,46 @@ find_ordinary_sym:
 		sid -= 1
 		cur = sid
 		cur <<= 7
-		cur += syms
+		tmp = mem64[state + sapphire.ST_SYMS]
+		cur += tmp
 		tmp = mem64[cur + sapphire.SM_MOD]
-		if tmp == mod then
+		if tmp == owner then
 			cur = mem64[cur + sapphire.SM_NAME]
 			if cur == name then
 				res = sid
 				ret
 			end
-			syms = name
+			sid = name
 			.fos_eq:
 			ht:32 = mem8[cur]
-			tmp:32 = mem8[syms]
+			tmp:32 = mem8[sid]
 			if ht:32 ~= tmp:32 then
 				ht = mem64[state + sapphire.ST_SYM_HT]
-				syms = mem64[state + sapphire.ST_SYMS]
 				goto .fos_nx
 			end
 			if ht:32 == 0 then
-				res = sid
+				ht = mem64[state + sapphire.ST_SYM_HT]
+				res:32 = mem32[ht + hash * 4]
+				res -= 1
 				ret
 			end
 			cur += 1
-			syms += 1
+			sid += 1
 			goto .fos_eq
 		end
 		.fos_nx:
-		hash:32 += 1
-		movi @tmp, SYM_HT_MASK
-		cur = mem64[state + sapphire.ST_OUT_BUF]
-		if cur ~= 0 then
-			sid = mem64[state + sapphire.ST_SYM_HT_MASK]
-			if sid ~= 0 then
-				tmp = sid
-			end
-		end
-		hash:32 &= tmp:32
+		hash += 1
+		hash &= mask
 		goto .fos_probe
-	end
-
-// find_local_sym(parent_sym, name) -> sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
-find_local_sym:
-	do
-		let par @ abi.arg0, name @ abi.arg1, res @ abi.ret0
-		let hash @ abi.arg2, ht @ abi.arg3, syms @ abi.arg4, cur @ abi.arg5
-		let sid @ abi.t0, tmp @ abi.t1
-		assert_distinct par, hash
-		assert_distinct name, hash
-		movi @hash, 0x811c9dc5
-		movi @ht, 0x01000193
-		hash:32 ~= par:32
-		hash:32 *= ht:32
-		syms = name
-		sid:32 = mem8[syms]
-		while sid ~= 0 do
-			hash:32 ~= sid:32
-			hash:32 *= ht:32
-			syms += 1
-			sid:32 = mem8[syms]
+		.local:
+		if mask ~= 0 then
+			mask = mem64[state + sapphire.ST_LOC_HT_MASK]
 		end
-		movi @tmp, SYM_HT_MASK
-		ht = mem64[state + sapphire.ST_OUT_BUF]
-		if ht ~= 0 then
-			cur = mem64[state + sapphire.ST_LOC_HT_MASK]
-			if cur ~= 0 then
-				tmp = cur
-			end
+		if mask == 0 then
+			movi @mask, SYM_HT_MASK
 		end
-		hash:32 &= tmp:32
+		hash &= mask
 		ht = mem64[state + sapphire.ST_LOC_HT]
-		syms = mem64[state + sapphire.ST_SYMS]
 		.fls_probe:
 		sid:32 = mem32[ht + hash * 4]
 		if sid == 0 then
@@ -1576,42 +1642,36 @@ find_local_sym:
 		sid -= 1
 		cur = sid
 		cur <<= 7
-		cur += syms
+		tmp = mem64[state + sapphire.ST_SYMS]
+		cur += tmp
 		tmp = mem64[cur + sapphire.SM_PARENT]
-		if tmp == par then
+		if tmp == owner then
 			cur = mem64[cur + sapphire.SM_NAME]
 			if cur == name then
 				res = sid
 				ret
 			end
-			syms = name
+			sid = name
 			.fls_eq:
 			ht:32 = mem8[cur]
-			tmp:32 = mem8[syms]
+			tmp:32 = mem8[sid]
 			if ht:32 ~= tmp:32 then
 				ht = mem64[state + sapphire.ST_LOC_HT]
-				syms = mem64[state + sapphire.ST_SYMS]
 				goto .fls_nx
 			end
 			if ht:32 == 0 then
-				res = sid
+				ht = mem64[state + sapphire.ST_LOC_HT]
+				res:32 = mem32[ht + hash * 4]
+				res -= 1
 				ret
 			end
 			cur += 1
-			syms += 1
+			sid += 1
 			goto .fls_eq
 		end
 		.fls_nx:
-		hash:32 += 1
-		movi @tmp, SYM_HT_MASK
-		cur = mem64[state + sapphire.ST_OUT_BUF]
-		if cur ~= 0 then
-			sid = mem64[state + sapphire.ST_LOC_HT_MASK]
-			if sid ~= 0 then
-				tmp = sid
-			end
-		end
-		hash:32 &= tmp:32
+		hash += 1
+		hash &= mask
 		goto .fls_probe
 	end
 
@@ -2537,18 +2597,13 @@ add_sym:
 												else
 													line = mem64[t0 + sapphire.SM_MOD]
 												end
-												movi @t0, 0x811c9dc5
-												movi @t1, 0x01000193
-												t0:32 ~= line:32
-												t0:32 *= t1:32
-												mod = name
-												parent:32 = mem8[mod]
-												while parent ~= 0 do
-													t0:32 ~= parent:32
-													t0:32 *= t1:32
-													mod += 1
-													parent:32 = mem8[mod]
-												end
+												mem64[stack + frame.sk] = kind
+												mem64[stack + frame.sf] = file
+												kind = line
+												invoke sym_hash
+												t0 = res
+												kind = mem64[stack + frame.sk]
+												file = mem64[stack + frame.sf]
 												t0:32 &= s_mask:32
 												.as_rhp:
 												parent:32 = mem32[file + t0 * 4]
@@ -2576,19 +2631,11 @@ add_sym:
 						file = mem64[state + sapphire.ST_SYM_HT]
 						line = mod
 					end
-					// Hash FNV-1a(line, name) using t0=hash, t1=prime, mod=ptr, parent=ch
-					movi @t0, 0x811c9dc5
-					movi @t1, 0x01000193
-					t0:32 ~= line:32
-					t0:32 *= t1:32
-					mod = name
-					parent:32 = mem8[mod]
-					while parent ~= 0 do
-						t0:32 ~= parent:32
-						t0:32 *= t1:32
-						mod += 1
-						parent:32 = mem8[mod]
-					end
+					mem64[stack + frame.sf] = file
+					kind = line
+					invoke sym_hash
+					file = mem64[stack + frame.sf]
+					t0 = res
 					t0:32 &= s_mask:32
 					.as_probe:
 					parent:32 = mem32[file + t0 * 4]

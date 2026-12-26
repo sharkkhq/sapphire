@@ -236,7 +236,7 @@ AO_SIZE_2 = 2 * a64_enc.AO_SIZE
 contract find_contract_for_sym
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
 	stack_max 112
 	stack_net 0
 end
@@ -618,51 +618,10 @@ find_contract_for_sym:
 			if t0 ~= 0 then
 				ct_len = mem64[state + sapphire.ST_CT_HT]
 				if ct_len ~= 0 then
-					idx = mem64[state + sapphire.ST_CT_HT_MASK]
-					movi @a0, 0x811c9dc5
-					movi @t1, 0x01000193
-					a0:32 ~= mod_idx:32
-					a0:32 *= t1:32
+					a0 = mod_idx
 					a1 = sym_name
-					t0:32 = mem8[a1]
-					while t0:32 ~= 0 do
-						a0:32 ~= t0:32
-						a0:32 *= t1:32
-						a1 += 1
-						t0:32 = mem8[a1]
-					end
-					a0 &= idx
-					.fcf_htp:
-					t0:32 = mem32[ct_len + a0 * 4]
-					if t0:32 == 0 then
-						r0 = 0
-						goto .fcf_done
-					end
-					t0 -= 1
-					t1 = sapphire.CT_SIZE
-					t0 *= t1
-					t0 += ct_arr
-					t1 = mem64[t0 + sapphire.CT_MOD]
-					if t1 == mod_idx then
-						a1 = mem64[t0 + sapphire.CT_NAME]
-						if a1 == sym_name then
-							r0 = t0
-							goto .fcf_done
-						end
-						mem64[stack + frame.cur_ct] = t0
-						t0 = a0
-						a0 = a1
-						a1 = sym_name
-						invoke sys.streq
-						if r0 ~= 0 then
-							r0 = mem64[stack + frame.cur_ct]
-							goto .fcf_done
-						end
-						a0 = t0
-					end
-					a0 += 1
-					a0 &= idx
-					goto .fcf_htp
+					invoke core_abi.ct_ht_lookup
+					goto .fcf_done
 				end
 			end
 			ct_len = mem64[state + sapphire.ST_CONTRACT_LEN]

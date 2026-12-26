@@ -7,6 +7,7 @@ preamble include once "tests/difftest/fixtures/wp20b_a64_enc_consts.asm" as a64_
 preamble include once "tests/difftest/fixtures/wp20b_x86_enc_consts.asm" as x86_enc
 preamble include once "src/sys.asm" as sys
 preamble include once "tests/difftest/fixtures/wp20b_core_stub.asm" as core
+preamble include once "tests/difftest/fixtures/wp20b_core_abi_stub.asm" as core_abi
 preamble include once "tests/difftest/fixtures/wp20b_advise_stub.asm" as advise
 preamble include once "tests/difftest/fixtures/wp20b_advise_fix_stub.asm" as advise_fix
 preamble include once "tests/difftest/fixtures/wp20a_advise_lint_stub.asm" as advise_lint
