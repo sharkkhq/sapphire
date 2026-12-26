@@ -139,20 +139,20 @@ assert rt["result"]["rolled_back"] is True and rt["result"]["committed"] is Fals
 assert open(trap_f).read() == trap_src
 print(f"  PASS: serve fix caller-trap rollback ({dt_tr:.2f}ms)")
 
-# 7. Projection Editing on a 17,000-line real file (copy of src/ext.asm) -> exact spans + round-trip idempotence!
-ext_copy = os.path.join(TMP, "ext_copy.asm")
-shutil.copyfile(os.path.join(ROOT, "src/ext.asm"), ext_copy)
+# 7. Projection Editing on a large real file (copy of src/compiler/syntax/ext_emit.asm) -> exact spans + round-trip idempotence!
+ext_copy = os.path.join(TMP, "ext_emit_copy.asm")
+shutil.copyfile(os.path.join(ROOT, "src/compiler/syntax/ext_emit.asm"), ext_copy)
 orig_ext = open(ext_copy, "rb").read()
-ro, dt_po = rpc("project.open", {"file": ext_copy, "symbol": "al_find_contract"})
+ro, dt_po = rpc("project.open", {"file": ext_copy, "symbol": "emit_bitop"})
 po = ro["result"]
-assert po["contract"].startswith("contract al_find_contract")
-assert po["body"].startswith("al_find_contract:")
+assert po["contract"].startswith("contract emit_bitop")
+assert po["body"].startswith("emit_bitop:")
 dist = abs(po["body_span"]["line"] - po["contract_span"]["line"])
 assert dist > 1000, f"Expected >1000 lines apart, got {dist}"
 # Lossless round-trip idempotence!
 ra, dt_pa = rpc("project.apply", {
     "file": ext_copy,
-    "symbol": "al_find_contract",
+    "symbol": "emit_bitop",
     "expected_file_hash": po["file_hash"],
     "view": po["view"],
     "write": True,
@@ -160,7 +160,7 @@ ra, dt_pa = rpc("project.apply", {
 assert ra["result"]["ok"] is True and ra["result"]["changed"] is False
 assert ra["result"]["file_hash"] == po["file_hash"]
 assert open(ext_copy, "rb").read() == orig_ext
-print(f"  PASS: 17,000L projection open ({dt_po:.2f}ms, contract<->body={dist}L apart) & lossless round-trip ({dt_pa:.2f}ms)")
+print(f"  PASS: large-file projection open ({dt_po:.2f}ms, contract<->body={dist}L apart) & lossless round-trip ({dt_pa:.2f}ms)")
 
 # 8. Projection Edit + In-Process Proof-Gated auto_fix + Stale-Hash Rejection + Proof-Gate Rollback!
 proj_f = os.path.join(TMP, "proj_mod.asm")

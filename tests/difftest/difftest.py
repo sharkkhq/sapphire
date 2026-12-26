@@ -1293,7 +1293,8 @@ def build_and_run(
     target_mod = "target_impl"
     if spec.source.startswith("src/"):
         stem = Path(spec.source).stem
-        if not re.search(rf'\bas\s+{re.escape(stem)}\b', impl_text):
+        code_only = re.sub(r"//.*", "", impl_text)
+        if not re.search(rf'\bas\s+{re.escape(stem)}\b', code_only):
             target_mod = stem
     driver_src = gen_driver_x64(spec, target_mod) if abi == "sysv_x64" else gen_driver_a64(spec, entry_label, target_mod)
     driver_path = stage_dir / f"driver_{abi}.asm"

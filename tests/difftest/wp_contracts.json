@@ -155,7 +155,7 @@
   },
   {
     "id": "wp13",
-    "label": "WP13 ext (120/120)",
+    "label": "WP13 ext (132/132)",
     "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",

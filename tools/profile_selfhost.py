@@ -74,7 +74,7 @@ def profile(directory):
                 if caller == 'core_emit.assemble_file':
                     family = 'symbols' if stride == offsets['SM_SIZE'] else 'flat'
                 else:
-                    family = {'core.add_stmt_region': 'regions', 'ext.record_port_check': 'checks'}[caller]
+                    family = {'core.add_stmt_region': 'regions', 'ext.record_port_check': 'checks', 'ext_native.record_port_check': 'checks'}[caller]
             entry = stats[family]
             entry.setdefault('copied_bytes', 0)
             entry.setdefault('retired_bytes', 0)
