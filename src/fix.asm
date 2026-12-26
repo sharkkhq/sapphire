@@ -33,8 +33,11 @@ struct FixVerifyRes, layout=c
 	edit_len: u64     // +56 length of edit_buf
 	edit_cnt: u64     // +64 count of Stage-B edits applied into edit_buf
 	has_weak: u64     // +72 1 if candidate edits touched a contract block (potential weakening)
+	err_file: u64     // +80 first diagnostic file cstr (or 0)
+	err_line: u64     // +88 first diagnostic 1-based line
+	err_msg:  u64     // +96 first diagnostic message cstr (or 0)
 end
-assert FixVerifyRes.SIZE == 80
+assert FixVerifyRes.SIZE == 104
 
 struct FixEvent, layout=c
 	rule:   u64       // +0  rule name cstr
@@ -2583,16 +2586,18 @@ _verify_buf_all:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let req @ abi.s0, buf @ abi.s1, blen @ abi.s2, mflg @ abi.s3, out @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(snap: u8[sapphire.ST_SIZE], ti: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, saved_edits: u64, saved_elen: u64, saved_weak: u64, tmp_nbuf: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(snap: u8[sapphire.ST_SIZE], ti: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64, saved_edits: u64, saved_elen: u64, saved_weak: u64, tmp_nbuf: u64, has_err_diag: u64, has_err_file: u64, err_file_buf: u8[256], err_msg_buf: u8[256]), align 16
 			req = a0
 			buf = a1
 			blen = a2
 			mflg = a3
 			out = a4
 
-			// Zero FixVerifyRes
+			// Zero FixVerifyRes & diagnostic capture flags
 			t0 = 0
 			t1 = 0
+			mem64[stack + frame.has_err_diag] = t0
+			mem64[stack + frame.has_err_file] = t0
 			while t0 <u FixVerifyRes.SIZE do
 				mem64[out + t0] = t1
 				t0 += 8
@@ -2772,6 +2777,45 @@ _verify_buf_all:
 			addr.near @a0, fix_s_dash
 			invoke core_emit.assemble_file
 			if r0 == 0 then
+				t0 = mem64[stack + frame.has_err_diag]
+				if t0 == 0 then
+					a4 = mem64[state + sapphire.ST_LAST_ERR_MSG]
+					if a4 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.has_err_diag] = t0
+						t0 = mem64[state + sapphire.ST_LAST_ERR_LINE]
+						mem64[out + FixVerifyRes.err_line] = t0
+						addr_stack @a5, frame.err_msg_buf
+						t0 = 0
+						while t0 <u 255 do
+							t1:32 = mem8[a4 + t0]
+							mem8[a5 + t0] = t1:32
+							if t1:32 == 0 then
+								break
+							end
+							t0 += 1
+						end
+						t1 = 0
+						mem8[a5 + t0] = t1:32
+						a4 = mem64[state + sapphire.ST_LAST_ERR_FILE]
+						if a4 ~= 0 then
+							t0 = 1
+							mem64[stack + frame.has_err_file] = t0
+							addr_stack @a5, frame.err_file_buf
+							t0 = 0
+							while t0 <u 255 do
+								t1:32 = mem8[a4 + t0]
+								mem8[a5 + t0] = t1:32
+								if t1:32 == 0 then
+									break
+								end
+								t0 += 1
+							end
+							t1 = 0
+							mem8[a5 + t0] = t1:32
+						end
+					end
+				end
 				t0 = mem64[state + sapphire.ST_ERR_COUNT]
 				if t0 == 0 then
 					t0 = 1
@@ -2902,6 +2946,46 @@ _verify_buf_all:
 			end
 			t0 = mem64[stack + frame.sv_ommap]
 			mem64[state + sapphire.ST_OUT_MMAP] = t0
+
+			// Copy captured diagnostic strings into caller arena (safe after release_compilation)
+			t0 = mem64[stack + frame.has_err_diag]
+			if t0 ~= 0 then
+				addr_stack @a0, frame.err_msg_buf
+				invoke sys.strlen
+				a5 = r0
+				a0 = a5
+				a0 += 1
+				invoke sys.alloc
+				addr_stack @a4, frame.err_msg_buf
+				t0 = 0
+				while t0 <u a5 do
+					t1:32 = mem8[a4 + t0]
+					mem8[r0 + t0] = t1:32
+					t0 += 1
+				end
+				t1 = 0
+				mem8[r0 + a5] = t1:32
+				mem64[out + FixVerifyRes.err_msg] = r0
+				t0 = mem64[stack + frame.has_err_file]
+				if t0 ~= 0 then
+					addr_stack @a0, frame.err_file_buf
+					invoke sys.strlen
+					a5 = r0
+					a0 = a5
+					a0 += 1
+					invoke sys.alloc
+					addr_stack @a4, frame.err_file_buf
+					t0 = 0
+					while t0 <u a5 do
+						t1:32 = mem8[a4 + t0]
+						mem8[r0 + t0] = t1:32
+						t0 += 1
+					end
+					t1 = 0
+					mem8[r0 + a5] = t1:32
+					mem64[out + FixVerifyRes.err_file] = r0
+				end
+			end
 
 			// Copy captured Stage-B candidate into caller arena & release temp mmap
 			a4 = mem64[stack + frame.saved_edits]

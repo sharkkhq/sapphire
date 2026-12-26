@@ -3362,7 +3362,8 @@ help_tbl:
 help_build:
 	byte "Examples:\n  sapphire build app --debug\n  sapphire build src/main.asm -t sysv_x64 -o app\n\n"
 	byte "Usage: sapphire build [bin|file] [-t ABI] [-o FILE] [--debug] [--opt none|safe|max] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes]\n"
-	byte "Build a source file or a sapphire.toml target. --debug adds a .defogger sidecar.\n", 0
+	byte "Build a source file or a sapphire.toml target. --debug adds a .defogger sidecar.\n"
+	byte "Hydro runs in-process by default. Set [tools].hydro only for a legacy external compiler.\n", 0
 help_run:
 	byte "Examples:\n  sapphire run\n  sapphire run app -- --verbose input.txt\n\n"
 	byte "Usage: sapphire run [bin|file] [--debug] [--no-cache] [--cache-dir DIR] [-j N] [--force-all-passes] [-- args...]\n"
@@ -3447,7 +3448,7 @@ msg_usage:
 msg_usage_all:
 	byte "Sapphire Assembly Toolchain (Full Reference)\n"
 	byte "Usage:\n"
-	byte "  sapphire build [options] <input.asm>\n"
+	byte "  sapphire build [options] <input.asm|input.hydro>\n"
 	byte "  sapphire check [options] <input.asm>\n"
 	byte "  sapphire advise [options] <input.asm>\n"
 	byte "  sapphire disassemble|disasm [options] <input.bin>\n"

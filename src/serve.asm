@@ -173,10 +173,17 @@ contract _serve_hash_cstr_arr
 	stack_net 0
 end
 
+contract _serve_read_check_source
+	inputs    abi.arg0, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _serve_has_external_deps
-	inputs    abi.arg0, abi.arg1
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -3131,86 +3138,69 @@ _serve_hash_cstr_arr:
 	end
 
 align 4
-// _serve_has_external_deps(arg0=buf, arg1=len) -> ret0=1 if source may reference external files (import/include/incbin), else 0
+// The buffer verifier expects assembly. Use the same wrapper as parse_include_ex
+// so each target imports and compiles the real Hydro module in its own trial.
+_serve_read_check_source:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, path @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			path = a0
+			invoke hydro_bridge.ends_with_hydro
+			if r0 == 0 then
+				a0 = path
+				invoke sys.read_file
+			else
+				a0 = path
+				invoke sys.file_exists
+				if r0 ~= 0 then
+					a0 = path
+					invoke sys.canon_path
+					a0 := r0
+					invoke hydro_bridge.synthesize_hydro_root
+				else
+					r1 = 0
+				end
+			end
+		end
+		ret
+	end
+
+align 4
+// _serve_has_external_deps(source, length, path) -> 1 for Hydro or possible file directives
 _serve_has_external_deps:
 	do
-		let buf @ abi.arg0, len @ abi.arg1, i @ abi.arg2, rem @ abi.arg3
+		let source @ abi.arg0, remaining @ abi.arg1, path @ abi.arg2
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		if buf == 0 then
-			r0 = 0
-			ret
-		end
-		i = 0
-		.shed_line:
-		while i <u len do
-			t0:32 = mem8[buf + i]
-			if t0:32 == ' ' then
-				i += 1
-				continue
-			end
-			if t0:32 == '\t' then
-				i += 1
-				continue
-			end
-			rem = len
-			rem -= i
-			if rem >=u 7 then
-				if t0:32 == 'i' then
-					rem = buf
-					rem += i
-					t1:32 = mem8[rem + 1]
-					if t1:32 == 'm' then
-						t1:32 = mem8[rem + 2]
-						if t1:32 == 'p' then
-							t1:32 = mem8[rem + 3]
-							if t1:32 == 'o' then
-								t1:32 = mem8[rem + 4]
-								if t1:32 == 'r' then
-									t1:32 = mem8[rem + 5]
-									if t1:32 == 't' then
-										t1:32 = mem8[rem + 6]
-										if t1:32 == ' ' then
-											r0 = 1
-											ret
-										end
-										if t1:32 == '\t' then
-											r0 = 1
-											ret
-										end
-										if t1:32 == '"' then
-											r0 = 1
-											ret
-										end
-									end
-								end
-							end
-						end
-					elseif t1:32 == 'n' then
-						t1:32 = mem8[rem + 2]
-						if t1:32 == 'c' then
-							t1:32 = mem8[rem + 3]
-							if t1:32 == 'l' then
-								r0 = 1
-								ret
-							end
-							if t1:32 == 'b' then
-								r0 = 1
-								ret
-							end
-						end
-					end
+		// Scan anywhere, including after labels and comments. A false positive
+		// only skips caching; missing a dependency can return stale diagnostics.
+		while remaining >=u 4 do
+			t0:32 = mem8[source]
+			t0 |= 32
+			if t0 == 'i' then
+				t0:32 = mem32[source]
+				movi @t1, 0x20202020
+				t0 |= t1
+				movi @t1, 0x6f706d69 // impo
+				if t0 == t1 then
+					r0 = 1
+					ret
+				end
+				movi @t1, 0x6c636e69 // incl
+				if t0 == t1 then
+					r0 = 1
+					ret
+				end
+				movi @t1, 0x62636e69 // incb
+				if t0 == t1 then
+					r0 = 1
+					ret
 				end
 			end
-			while i <u len do
-				t0:32 = mem8[buf + i]
-				i += 1
-				if t0:32 == '\n' then
-					goto .shed_line
-				end
-			end
+			source += 1
+			remaining -= 1
 		end
-		r0 = 0
-		ret
+		source = path
+		tail_invoke hydro_bridge.ends_with_hydro
 	end
 
 align 4
@@ -3382,30 +3372,31 @@ _op_check:
 			a0 := r0
 			a1 := r1
 			invoke _js_parse_str_arr
-			if r1 >u 0 then
-				mem64[stack + frame.tmp_p] = r0
-				mem64[stack + frame.tmp_l] = r1
+			if r1 == 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_target
+				invoke _js_find_key
 				a0 := r0
 				a1 := r1
-				invoke _serve_validate_targets
+				invoke _js_decode_str
 				if r0 == 0 then
-					movi @r0, -32002
-					addr.near @r1, srv_e_badtgt
-					goto .oc_ret
+					addr.near @r0, fix.fix_tgt_host
 				end
-				addr_stack @a3, frame.freq
-				t0 = mem64[stack + frame.tmp_p]
-				t1 = mem64[stack + frame.tmp_l]
-				mem64[a3 + fix.FixReq.targets_ptr] = t0
-				mem64[a3 + fix.FixReq.ntargets] = t1
-			else
-				addr_stack @a3, frame.freq
-				addr.near @t0, fix.fix_tgt_host
-				mem64[stack + frame.def_tgt] = t0
-				addr_stack @t0, frame.def_tgt
-				mem64[a3 + fix.FixReq.targets_ptr] = t0
-				t0 = 1
-				mem64[a3 + fix.FixReq.ntargets] = t0
+				mem64[stack + frame.def_tgt] = r0
+				addr_stack @r0, frame.def_tgt
+				r1 = 1
+			end
+			addr_stack @a3, frame.freq
+			mem64[a3 + fix.FixReq.targets_ptr] = r0
+			mem64[a3 + fix.FixReq.ntargets] = r1
+			a0 := r0
+			a1 := r1
+			invoke _serve_validate_targets
+			if r0 == 0 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_badtgt
+				goto .oc_ret
 			end
 
 			// Parse boolean flags into flg
@@ -3515,7 +3506,7 @@ _op_check:
 						goto .oc_ret
 					end
 					a0 = mem64[stack + frame.fpath]
-					invoke sys.read_file
+					invoke _serve_read_check_source
 					if r0 == 0 then
 						t0 = mem64[stack + frame.sv_op]
 						mem64[state + sapphire.ST_ONLY_SYMS] = t0
@@ -3539,6 +3530,7 @@ _op_check:
 					if t1 ~= 0 then
 						a0 = mem64[stack + frame.tmp_p]
 						a1 = mem64[stack + frame.tmp_l]
+						a2 = mem64[stack + frame.fpath]
 						invoke _serve_has_external_deps
 						if r0 == 0 then
 							t0 = 1
@@ -3664,6 +3656,28 @@ _op_check:
 				addr_stack @a2, frame.vres
 				a0 = mem64[a2 + fix.FixVerifyRes.proven]
 				invoke sys.out_dec
+				addr_stack @a2, frame.vres
+				t0 = mem64[a2 + fix.FixVerifyRes.err_msg]
+				if t0 ~= 0 then
+					t1 = mem64[a2 + fix.FixVerifyRes.err_file]
+					if t1 ~= 0 then
+						addr.near @a0, srv_chk_ef
+						invoke sys.out_cstr
+						addr_stack @a2, frame.vres
+						a0 = mem64[a2 + fix.FixVerifyRes.err_file]
+						invoke sys.out_json_cstr
+					end
+					addr.near @a0, srv_chk_el
+					invoke sys.out_cstr
+					addr_stack @a2, frame.vres
+					a0 = mem64[a2 + fix.FixVerifyRes.err_line]
+					invoke sys.out_dec
+					addr.near @a0, srv_chk_em
+					invoke sys.out_cstr
+					addr_stack @a2, frame.vres
+					a0 = mem64[a2 + fix.FixVerifyRes.err_msg]
+					invoke sys.out_json_cstr
+				end
 				a0 = '}'
 				invoke sys.out_push_byte
 
@@ -3719,7 +3733,7 @@ _op_check:
 					invoke fix._buf_append
 				end
 				a0 = mem64[stack + frame.fpath]
-				invoke sys.read_file
+				invoke _serve_read_check_source
 				if r0 == 0 then
 					t0 = 0
 					mem64[stack + frame.all_ok] = t0
@@ -6004,7 +6018,7 @@ srv_mcp_tools_list:
 	byte "{\"tools\":["
 	byte "{\"name\":\"sapphire_api\",\"description\":\"Search warm std/ API index (query/queries) and/or outline .asm files (file/files). Returns compact JSON.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"},\"queries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"filter\":{\"type\":\"string\"}}}},"
 	byte "{\"name\":\"sapphire_query\",\"description\":\"Query ABI register maps (abi), identifier legality (ident), symbol metadata (symbol), line register state (state), or legal identifiers in scope (scope).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"abi\",\"ident\",\"symbol\",\"state\",\"scope\"]},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"target\":{\"type\":\"string\"},\"names\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"name\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"line\":{\"type\":[\"integer\",\"string\"]},\"prefix\":{\"type\":\"string\"}},\"required\":[\"kind\"]}},"
-	byte "{\"name\":\"sapphire_check\",\"description\":\"Verify contracts and lint one or more .asm files (file/files or inline source) across one or more target ABIs in one call.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"source\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
+	byte "{\"name\":\"sapphire_check\",\"description\":\"Check .asm or .hydro files or inline assembly across one or more target ABIs.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"files\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"source\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
 	byte "{\"name\":\"sapphire_fix\",\"description\":\"Proof-gated transactional repair for .asm files (zero auto-weakening, idempotent, multi-ABI).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"write\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
 	byte "{\"name\":\"sapphire_project_open\",\"description\":\"Open a lossless editable routine/struct projection lens with BLAKE3 hashes, byte spans, and callees.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"}},\"required\":[\"file\",\"symbol\"]}},"
 	byte "{\"name\":\"sapphire_project_apply\",\"description\":\"Optimistic-locked, proof-gated splice of an edited routine/struct projection back into its canonical .asm file.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"expected_file_hash\":{\"type\":\"string\"},\"view\":{\"type\":\"string\"},\"contract\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"auto_fix\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"require_proof\":{\"type\":\"boolean\"},\"write\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}},\"required\":[\"file\",\"symbol\"]}},"
@@ -6030,6 +6044,9 @@ srv_chk_vio:     byte ",\"violations\":", 0
 srv_chk_unp:     byte ",\"unproven\":", 0
 srv_chk_fnd:     byte ",\"findings\":", 0
 srv_chk_prv:     byte ",\"proven\":", 0
+srv_chk_ef:      byte ",\"error_file\":", 0
+srv_chk_el:      byte ",\"error_line\":", 0
+srv_chk_em:      byte ",\"error_message\":", 0
 
 srv_pj_1:        byte "{\"file\":", 0
 srv_pj_sym:      byte ",\"symbol\":", 0
