@@ -6289,6 +6289,23 @@ _pc_prove_target:
 			a0 += ProveCtx.solver_proc
 			a1 = 0
 			invoke sys.solver_proc_close
+			// One verdict for both JSON and the process exit status.
+			pst = 1
+			t0 = mem64[pctx + ProveCtx.n_violated]
+			t1 = mem64[pctx + ProveCtx.n_unproven]
+			t0 |= t1
+			if t0 == 0 then
+				t0 = mem64[pctx + ProveCtx.n_proven]
+				t1 = mem64[pctx + ProveCtx.n_bounded]
+				t0 |= t1
+				if t0 == 0 then
+					a0 = 2
+					addr.near @a1, .pt_empty
+					invoke sys.write_cstr
+				else
+					pst = 0
+				end
+			end
 			t0 = mem64[pctx + ProveCtx.is_json]
 			if t0 ~= 0 then
 				a0 = 1
@@ -6312,10 +6329,7 @@ _pc_prove_target:
 				invoke sys.out_dec
 				addr.near @a0, .pt_j_sum5
 				invoke sys.out_cstr
-				t0 = mem64[pctx + ProveCtx.n_violated]
-				t1 = mem64[pctx + ProveCtx.n_unproven]
-				t0 |= t1
-				if t0 == 0 then
+				if pst == 0 then
 					addr.near @a0, .pt_true
 				else
 					addr.near @a0, .pt_false
@@ -6354,18 +6368,12 @@ _pc_prove_target:
 				invoke sys.write_fd
 			end
 
-			t0 = mem64[pctx + ProveCtx.n_violated]
-			t1 = mem64[pctx + ProveCtx.n_unproven]
-			t0 |= t1
-			if t0 ~= 0 then
-				r0 = 1
-			else
-				r0 = 0
-			end
+			r0 = pst
 			.pt_ret:
 		end
 		ret
 	end
+.pt_empty: byte "error: no proofs matched selection\n", 0
 .pt_tag_pr:  byte "[PROVEN  ] ", 0
 .pt_tag_vi:  byte "[VIOLATED] ", 0
 .pt_tag_un:  byte "[UNPROVEN] ", 0
