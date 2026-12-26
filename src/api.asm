@@ -16,8 +16,12 @@ enum ApiKind
 	PIN
 	BITFIELD
 	SHADER
+	FUNCTION
+	UNION
+	TYPE
+	CONST
 end
-assert ApiKind.COUNT == 10
+assert ApiKind.COUNT == 14
 
 struct ApiItem
 	kind:       u64     // +0   ApiKind.*
@@ -41,6 +45,7 @@ assert ApiItem.SIZE == 128
 
 AF_CALLBACK = 1
 AF_NORETURN = 2
+AF_HYDRO_SIGNATURE = 4
 
 struct ApiList
 	items: u64          // +0  ApiItem*
@@ -124,6 +129,33 @@ end
 contract _scan_source
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _scan_lines
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _hydro_keyword
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _hydro_decl
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _hydro_depth
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
 
@@ -604,14 +636,196 @@ _item_matches_filter:
 	end
 
 align 4
-// _scan_source(arg0=buf, arg1=len, arg2=ApiList*)
+// Match a table of (relative keyword offset, value) pairs.
+_hydro_keyword:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+		let first @ abi.s0, last @ abi.s1, table @ abi.s2, entry @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			first = a0
+			last = a1
+			table = a2
+			entry = table
+			.hk_next:
+			a2 = mem64[entry]
+			if a2 == 0 then
+				r0 = 0
+				r1 = 0
+			else
+				a2 += table
+				a0 = first
+				a1 = last
+				invoke _starts_kw
+				if r0 == 0 then
+					entry += 16
+					goto .hk_next
+				end
+				r1 = mem64[entry + 8]
+			end
+		end
+		ret
+	end
+
+align 4
+// Return (item, kind). Private functions still open a body but have no item.
+_hydro_decl:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let first @ abi.s0, last @ abi.s1, lst @ abi.s2, name_p @ abi.s3, kind @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(exported: u64), align 16
+			first = a0
+			last = a1
+			lst = a2
+			addr.near @a2, api_kw_export
+			invoke _starts_kw
+			mem64[stack + frame.exported] = r0
+			a0 := r0
+			if a0 == 0 then
+				a0 = first
+			end
+			a1 = last
+			addr.near @a2, api_h_decls
+			invoke _hydro_keyword
+			if r0 == 0 then
+				goto .hd_done
+			end
+			kind = r1
+			name_p = r0
+			if kind == ApiKind.FUNCTION then
+				t0 = mem64[stack + frame.exported]
+				if t0 == 0 then
+					r0 = 0
+					goto .hd_done
+				end
+			elseif kind == ApiKind.SHADER then
+				a0 = name_p
+				a1 = last
+				addr.near @a2, api_h_stages
+				invoke _hydro_keyword
+				if r0 == 0 then
+					goto .hd_done
+				end
+				name_p = r0
+			end
+			first = name_p
+			while first <u last do
+				a0:32 = mem8[first]
+				invoke sys.is_ident_char
+				if r0 == 0 then
+					break
+				end
+				first += 1
+			end
+			if first == name_p then
+				goto .hd_skip
+			end
+			if kind == ApiKind.CONST then
+				// Exclude const assert(...), const if and const for.
+				a0 = first
+				a1 = last
+				invoke _trim_slice
+				if r0 >=u last then
+					goto .hd_skip
+				end
+				t0:32 = mem8[r0]
+				if t0:32 ~= ':' then
+					if t0:32 ~= '=' then
+						goto .hd_skip
+					end
+				end
+			end
+			a0 = name_p
+			a1 = first
+			invoke _dup_slice
+			name_p = r0
+			a0 = lst
+			invoke _push_item
+			mem64[r0 + ApiItem.kind] = kind
+			mem64[r0 + ApiItem.name] = name_p
+			r1 = kind
+			goto .hd_done
+			.hd_skip:
+			r0 = 0
+			r1 = 0
+			.hd_done:
+		end
+		ret
+	end
+
+align 4
+// Count block tokens, including balanced one-line `if ... then ... end`.
+_hydro_depth:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, c @ abi.t0
+		let pos @ abi.s0, last @ abi.s1, depth @ abi.s2, first @ abi.s3, quote @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			pos = a0
+			last = a1
+			depth = a2
+			while pos <u last do
+				c:32 = mem8[pos]
+				if c:32 == '"' then
+					goto .hy_quote
+				elseif c:32 == '\'' then
+					.hy_quote:
+					quote = c
+					pos += 1
+					while pos <u last do
+						c:32 = mem8[pos]
+						pos += 1
+						if c == quote then
+							break
+						elseif c:32 == '\\' then
+							pos += 1
+						end
+					end
+					continue
+				end
+				first = pos
+				while pos <u last do
+					a0:32 = mem8[pos]
+					invoke sys.is_ident_char
+					if r0 == 0 then
+						break
+					end
+					pos += 1
+				end
+				if pos == first then
+					pos += 1
+					continue
+				end
+				a0 = first
+				a1 = pos
+				addr.near @a2, api_h_blocks
+				invoke _hydro_keyword
+				depth += r1
+				if depth == 0 then
+					break
+				end
+			end
+			r0 = depth
+		end
+		ret
+	end
+
+align 4
+// The server and std index always supply assembly sources.
 _scan_source:
+	do
+		let hydro_mode @ abi.arg3
+		hydro_mode = 0
+		tail_invoke _scan_lines
+	end
+
+align 4
+_scan_lines:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let cur @ abi.s0, endp @ abi.s1, lst @ abi.s2, lno @ abi.s3, mode @ abi.s4
-		// mode: 0=top, 1=in_contract, 2=in_struct, 3=in_enum
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_base: u64, lstart: u64, lend: u64, active_it: u64, pend_hydro: u64, pend_hoff: u64, p_raw: u64, p_end: u64, body_it: u64, body_depth: u64, body_saw_do: u64), align 16
+		// mode: 0=top, 1=contract, 2=fields, 3=enum, 4=Hydro body, 5=signature, 6=attributes
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hydro_mode: u64, signature: u64, parens: u64, src_base: u64, lstart: u64, lend: u64, active_it: u64, pend_hydro: u64, pend_hoff: u64, p_raw: u64, p_end: u64, body_it: u64, body_depth: u64, body_saw_do: u64), align 16
+			mem64[stack + frame.hydro_mode] = a3
 			mem64[stack + frame.src_base] = a0
 			cur = a0
 			endp = a0
@@ -665,6 +879,10 @@ _scan_source:
 					if t1 <u r1 then
 						t0:32 = mem8[t1]
 						if t0:32 == '/' then
+							t0 = mem64[stack + frame.hydro_mode]
+							if t0 ~= 0 then
+								continue
+							end
 							// Check for `// hydro:`
 							a0 := r0
 							a0 += 2
@@ -713,6 +931,54 @@ _scan_source:
 				mem64[stack + frame.p_raw] = r0
 				mem64[stack + frame.p_end] = r1
 				if r0 >=u r1 then
+					continue
+				end
+
+				if mode == 5 then
+					goto .hy_signature
+				elseif mode == 6 then
+					a0 := r0
+					a1 := r1
+					addr.near @a2, api_h_attrs
+					invoke _hydro_keyword
+					if r0 ~= 0 then
+						if r1 == ApiItem.smax_str then
+							a0 := r0
+							a1 = mem64[stack + frame.p_end]
+							invoke _dup_slice
+							t0 = mem64[stack + frame.active_it]
+							mem64[t0 + ApiItem.smax_str] = r0
+						end
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						invoke _dup_slice
+						a2 := r0
+						t0 = mem64[stack + frame.active_it]
+						a0 = mem64[t0 + ApiItem.extra]
+						addr.near @a1, api_s_space
+						invoke _join_cstr
+						t0 = mem64[stack + frame.active_it]
+						mem64[t0 + ApiItem.extra] = r0
+						continue
+					end
+					mode = 4
+				end
+				if mode == 4 then
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					a2 = mem64[stack + frame.body_depth]
+					invoke _hydro_depth
+					mem64[stack + frame.body_depth] = r0
+					if r0 == 0 then
+						mode = 0
+						a0 = mem64[stack + frame.active_it]
+						if a0 ~= 0 then
+							t0 = cur
+							t1 = mem64[stack + frame.src_base]
+							t0 -= t1
+							mem64[a0 + ApiItem.end_off] = t0
+						end
+					end
 					continue
 				end
 
@@ -853,6 +1119,76 @@ _scan_source:
 					mem64[lst + ApiList.ver] = r0
 					t0 = 0
 					mem64[stack + frame.pend_hydro] = t0
+					continue
+				end
+
+				t0 = mem64[stack + frame.hydro_mode]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					a2 = lst
+					invoke _hydro_decl
+					mem64[stack + frame.active_it] = r0
+					t0 = 1
+					mem64[stack + frame.body_depth] = t0
+					if r0 == 0 then
+						if r1 == ApiKind.FUNCTION then
+							mode = 4
+						end
+						continue
+					end
+					mem64[r0 + ApiItem.line] = lno
+					t0 = mem64[stack + frame.lstart]
+					t1 = mem64[stack + frame.src_base]
+					t0 -= t1
+					mem64[r0 + ApiItem.start_off] = t0
+					t0 = cur
+					t0 -= t1
+					mem64[r0 + ApiItem.end_off] = t0
+					if r1 == ApiKind.STRUCT then
+						mode = 2
+						continue
+					elseif r1 == ApiKind.UNION then
+						mode = 2
+						continue
+					elseif r1 == ApiKind.ENUM then
+						mode = 3
+						continue
+					end
+					t0 = mem64[stack + frame.p_raw]
+					mem64[stack + frame.signature] = t0
+					if r1 == ApiKind.SHADER then
+						mode = 4
+					elseif r1 == ApiKind.FUNCTION then
+						t0 = 0
+						mem64[stack + frame.parens] = t0
+						.hy_signature:
+						a0 = mem64[stack + frame.p_raw]
+						a1 = mem64[stack + frame.p_end]
+						t0 = mem64[stack + frame.parens]
+						while a0 <u a1 do
+							t1:32 = mem8[a0]
+							if t1:32 == '(' then
+								t0 += 1
+							elseif t1:32 == ')' then
+								t0 -= 1
+							end
+							a0 += 1
+						end
+						if t0 ~= 0 then
+							mem64[stack + frame.parens] = t0
+							mode = 5
+							continue
+						end
+						mode = 6
+					end
+					a0 = mem64[stack + frame.signature]
+					a1 = mem64[stack + frame.p_end]
+					invoke _dup_slice
+					t0 = mem64[stack + frame.active_it]
+					mem64[t0 + ApiItem.extra] = r0
+					t1 = AF_HYDRO_SIGNATURE
+					mem64[t0 + ApiItem.flags] = t1
 					continue
 				end
 
@@ -1383,6 +1719,20 @@ _emit_api_text:
 					continue
 				end
 
+				t0 = mem64[it + ApiItem.flags]
+				t0 &= AF_HYDRO_SIGNATURE
+				if t0 ~= 0 then
+					a0 = mem64[it + ApiItem.extra]
+					invoke sys.out_cstr
+					addr.near @a0, api_t_line
+					invoke sys.out_cstr
+					a0 = mem64[it + ApiItem.line]
+					invoke sys.out_dec
+					addr.near @a0, api_t_rp_nl
+					invoke sys.out_cstr
+					idx += 1
+					continue
+				end
 				t0 = mem64[it + ApiItem.kind]
 				match t0
 					when ApiKind.REGION then
@@ -1443,8 +1793,12 @@ _emit_api_text:
 						invoke sys.out_cstr
 						a0 = 10
 						invoke sys.out_push_byte
+					when ApiKind.UNION then
+						addr.near @a0, api_t_union
+						goto .api_fields
 					when ApiKind.STRUCT then
 						addr.near @a0, api_t_struct
+						.api_fields:
 						invoke sys.out_cstr
 						a0 = mem64[it + ApiItem.name]
 						invoke sys.out_cstr
@@ -1630,6 +1984,14 @@ _emit_api_json:
 						addr.near @a0, api_j_k_bf
 					when ApiKind.SHADER then
 						addr.near @a0, api_j_k_shd
+					when ApiKind.FUNCTION then
+						addr.near @a0, api_j_k_function
+					when ApiKind.UNION then
+						addr.near @a0, api_j_k_union
+					when ApiKind.TYPE then
+						addr.near @a0, api_j_k_type
+					when ApiKind.CONST then
+						addr.near @a0, api_j_k_const
 					else
 						addr.near @a0, api_j_k_ct
 				end
@@ -1670,7 +2032,12 @@ _emit_api_json:
 				end
 
 				t0 = mem64[it + ApiItem.kind]
+				t1 = mem64[it + ApiItem.flags]
+				t1 &= AF_HYDRO_SIGNATURE
 				if t0 == ApiKind.CONTRACT then
+					t1 = 1
+				end
+				if t1 ~= 0 then
 					a0 = mem64[it + ApiItem.extra]
 					if a0 ~= 0 then
 						addr.near @a0, api_j_hydro
@@ -1726,7 +2093,10 @@ _emit_api_json:
 						a0 = mem64[it + ApiItem.snet_str]
 						invoke sys.out_json_cstr
 					end
+				elseif t0 == ApiKind.UNION then
+					goto .api_json_fields
 				elseif t0 == ApiKind.STRUCT then
+					.api_json_fields:
 					a0 = mem64[it + ApiItem.extra]
 					if a0 ~= 0 then
 						addr.near @a0, api_j_fields
@@ -2490,7 +2860,7 @@ align 4
 // run_api_cmd(arg0=CliCfg*) -> ret0=exit_code
 run_api_cmd:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
 		let cfg @ abi.s0, in_p @ abi.s1, flt @ abi.s2, is_j @ abi.s3, res_p @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, src_l: u64, lst: u8[ApiList.SIZE]), align 16
@@ -2542,6 +2912,9 @@ run_api_cmd:
 			// Zero ApiList and scan source
 			mem64[stack + frame.src_p] = r0
 			mem64[stack + frame.src_l] = r1
+			a0 = res_p
+			invoke hydro_bridge.ends_with_hydro
+			a3 := r0
 			addr_stack @a2, frame.lst
 			t0 = 0
 			mem64[a2 + ApiList.items] = t0
@@ -2550,7 +2923,7 @@ run_api_cmd:
 			mem64[a2 + ApiList.ver] = t0
 			a0 = mem64[stack + frame.src_p]
 			a1 = mem64[stack + frame.src_l]
-			invoke _scan_source
+			invoke _scan_lines
 
 			a0 = in_p
 			addr_stack @a1, frame.lst
@@ -2837,6 +3210,44 @@ write_std_api_index:
 // String Literals
 // ============================================================================
 
+align 8
+api_h_decls:
+	qword api_kw_function - api_h_decls, ApiKind.FUNCTION
+	qword api_kw_struct - api_h_decls, ApiKind.STRUCT
+	qword api_kw_enum - api_h_decls, ApiKind.ENUM
+	qword api_kw_union - api_h_decls, ApiKind.UNION
+	qword api_kw_type - api_h_decls, ApiKind.TYPE
+	qword api_kw_const - api_h_decls, ApiKind.CONST
+	qword api_kw_shader - api_h_decls, ApiKind.SHADER
+	qword 0
+api_h_stages:
+	qword api_kw_compute - api_h_stages, ApiKind.SHADER
+	qword api_kw_vertex - api_h_stages, ApiKind.SHADER
+	qword api_kw_fragment - api_h_stages, ApiKind.SHADER
+	qword 0
+api_h_attrs:
+	qword api_kw_smax - api_h_attrs, ApiItem.smax_str
+	qword api_kw_calls - api_h_attrs, 0
+	qword api_kw_spills - api_h_attrs, 0
+	qword 0
+api_h_blocks:
+	qword api_kw_end - api_h_blocks, -1
+	qword api_kw_if - api_h_blocks, 1
+	qword api_kw_while - api_h_blocks, 1
+	qword api_kw_for - api_h_blocks, 1
+	qword api_kw_match - api_h_blocks, 1
+	qword 0
+api_kw_function: byte "function", 0
+api_kw_union: byte "union", 0
+api_kw_type: byte "type", 0
+api_kw_const: byte "const", 0
+api_kw_compute: byte "compute", 0
+api_kw_vertex: byte "vertex", 0
+api_kw_fragment: byte "fragment", 0
+api_kw_calls: byte "calls", 0
+api_kw_spills: byte "spills", 0
+api_kw_for: byte "for", 0
+api_s_space: byte " ", 0
 api_s_slash:     byte "/", 0
 api_s_nl:        byte "\n", 0
 api_s_comma_sp:  byte ", ", 0
@@ -2883,6 +3294,7 @@ api_t_import:    byte "import ", 0
 api_t_pin:       byte "pin ", 0
 api_t_bitfield:  byte "bitfield ", 0
 api_t_shader:    byte "shader ", 0
+api_t_union: byte "union ", 0
 api_t_struct:    byte "struct ", 0
 api_t_enum:      byte "enum ", 0
 api_t_lbr:       byte " { ", 0
@@ -2912,6 +3324,10 @@ api_j_k_imp:     byte "\"import\"", 0
 api_j_k_pin:     byte "\"pin\"", 0
 api_j_k_bf:      byte "\"bitfield\"", 0
 api_j_k_shd:     byte "\"shader\"", 0
+api_j_k_function: byte "\"function\"", 0
+api_j_k_union: byte "\"union\"", 0
+api_j_k_type: byte "\"type\"", 0
+api_j_k_const: byte "\"const\"", 0
 api_j_k_ct:      byte "\"contract\"", 0
 api_j_kind_c:    byte ",\"kind\":", 0
 api_j_srch_open: byte "{\"query\":", 0
