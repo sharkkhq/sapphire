@@ -2808,22 +2808,26 @@ import_decl:
                 invoke graph.emit_path
                 goto .path_done
             end
-            // Direct .hydro import emits `import "<stem>.asm" as <alias>` for Sapphire separate compilation
-            if s_len >=u 6 then
-                a0 := s_ptr
-                a0 += s_len
-                a0 -= 6
-                a1 = 6
-                addr.near @a2, codegen.s_hydro_ext
-                invoke hsys.streq_cstr
-                if r0 ~= 0 then
+            // Direct .hydro import emits `import "<stem>.asm" as <alias>` for standalone separate compilation.
+            // In embedded mode, Sapphire compiles `.hydro` imports directly in-process with no generated companion.
+            a0 = mem64[state + defs.State.embedded_mode]
+            if a0 == 0 then
+                if s_len >=u 6 then
                     a0 := s_ptr
-                    a1 := s_len
-                    a1 -= 6
-                    invoke hsys.out_bytes
-                    addr.near @a0, codegen.s_asm_ext
-                    invoke hsys.out_cstr
-                    goto .path_done
+                    a0 += s_len
+                    a0 -= 6
+                    a1 = 6
+                    addr.near @a2, codegen.s_hydro_ext
+                    invoke hsys.streq_cstr
+                    if r0 ~= 0 then
+                        a0 := s_ptr
+                        a1 := s_len
+                        a1 -= 6
+                        invoke hsys.out_bytes
+                        addr.near @a0, codegen.s_asm_ext
+                        invoke hsys.out_cstr
+                        goto .path_done
+                    end
                 end
             end
             a0 := s_ptr

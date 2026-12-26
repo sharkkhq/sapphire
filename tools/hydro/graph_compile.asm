@@ -3,18 +3,27 @@
 import "std/enc/codec.asm" as codec
 import "std/os/fs.asm" as osfs
 
-contract _frontend
-	inputs state, abi.arg0
-	outputs abi.ret0
-	clobbers abi.volatile_gp, flags
-	stack_net 0
+if_abi sysv_x64
+	contract _frontend
+		inputs state, abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, ymm0..ymm15, flags
+		stack_net 0
+	end
+else
+	contract _frontend
+		inputs state, abi.arg0
+		outputs abi.ret0
+		clobbers abi.volatile_gp, flags
+		stack_net 0
+	end
 end
 align 4
 _frontend:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, result @ abi.ret0, length @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1, item @ abi.s0, old @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(saved: u8[defs.State.SIZE], digest: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(saved: u8[defs.State.SIZE], digest: u8[32], req: u8[defs.HydroCompileReq.SIZE], res: u8[defs.HydroCompileRes.SIZE]), align 16
 			item := a0
 			addr_stack @old, frame.saved
 			a0 := old
@@ -75,21 +84,38 @@ _frontend:
 			if result == 0 then
 				goto .bad
 			end
-			invoke lexer.tokenize
-			if result == 0 then
+			addr_stack @a0, frame.req
+			t0 = mem64[item + graph.Unit.path]
+			mem64[a0 + defs.HydroCompileReq.src_path] = t0
+			t0 = mem64[state + defs.State.src_ptr]
+			mem64[a0 + defs.HydroCompileReq.src_ptr] = t0
+			t0 = mem64[state + defs.State.src_len]
+			mem64[a0 + defs.HydroCompileReq.src_len] = t0
+			t0 = mem64[state + defs.State.target_abi]
+			mem64[a0 + defs.HydroCompileReq.target_abi] = t0
+			t0 = defs.CMD_COMPILE
+			mem64[a0 + defs.HydroCompileReq.cmd_mode] = t0
+			t0 = mem64[state + defs.State.reproducible]
+			mem64[a0 + defs.HydroCompileReq.reproducible] = t0
+			t0 = mem64[state + defs.State.std_dir]
+			mem64[a0 + defs.HydroCompileReq.std_dir] = t0
+			t0 = mem64[state + defs.State.inc_dirs]
+			mem64[a0 + defs.HydroCompileReq.inc_dirs] = t0
+			t0 = mem64[state + defs.State.inc_len]
+			mem64[a0 + defs.HydroCompileReq.inc_len] = t0
+			t0 = mem64[state + defs.State.parent_depth]
+			mem64[a0 + defs.HydroCompileReq.parent_depth] = t0
+			t0 = 0
+			mem64[a0 + defs.HydroCompileReq.embedded_mode] = t0
+			mem64[a0 + defs.HydroCompileReq.diag_suppressed] = t0
+			t0 = 1
+			mem64[a0 + defs.HydroCompileReq.stop_after_sema] = t0
+			addr_stack @a1, frame.res
+			invoke frontend.compile_module
+			if result ~= 0 then
 				goto .bad
 			end
-			invoke parser.module
-			if result == 0 then
-				goto .bad
-			end
-			t0 = mem64[state + defs.State.err_cnt]
-			if t0 ~= 0 then
-				goto .bad
-			end
-			mem64[state + defs.State.root_node] = result
-			a0 := result
-			invoke sema.check
+			result = 1
 			goto .done
 		.bad:
 			result = 0

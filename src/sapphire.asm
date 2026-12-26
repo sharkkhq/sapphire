@@ -31,6 +31,7 @@ import "std/gpu/intel/eu_v2.asm" as gpu_eu2
 import "std/gpu/nvidia/sass.asm" as gpu_sass
 import "std/gpu/nvidia/sass64.asm" as gpu_sass64
 import "std/crypto/blake3.asm" as blake3
+import "std/enc/codec.asm" as codec
 import "std/abi/exe.asm" as exe
 import "std/exe/exe.asm" as exefmt
 import "std/exe/signer.asm" as exe_sign
@@ -2211,6 +2212,18 @@ include once "toml.asm"
 align 4
 include once "host/plan.asm" as plan
 align 4
+include once "tools/hydro/defs.asm" as defs
+include once "host/hydro_rt.asm" as hsys
+include once "host/hydro_rt.asm" as graph
+include once "host/hydro_rt.asm" as fmt
+include once "tools/hydro/fmt.asm" as hydro_fmt
+include once "tools/hydro/lexer.asm" as hlex
+include once "tools/hydro/parser.asm" as parser
+include once "tools/hydro/sema.asm" as sema
+include once "tools/hydro/interop.asm" as interop
+include once "tools/hydro/shader.asm" as sh
+include once "tools/hydro/emit.asm" as codegen
+include once "tools/hydro/frontend.asm" as hydro_fe
 include once "host/hydro_bridge.asm" as hydro_bridge
 include once "host/cache.asm" as cache
 include once "compiler/machine/parallel.asm" as parallel
@@ -2250,6 +2263,8 @@ emit gpu_eu2.text
 emit gpu_sass.text
 emit gpu_sass64.text
 emit blake3.text
+emit codec.text
+emit codec.rodata
 emit lz4.text
 emit crc.rodata
 emit crc.text

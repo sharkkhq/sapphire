@@ -9,6 +9,27 @@ contract _bridge_key
 	stack_net 0
 end
 
+contract _bridge_compiler_hash
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _bridge_copy
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _compile_embedded
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract ends_with_hydro
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -26,9 +47,9 @@ contract find_hydro_bin
 end
 
 contract compile_hydro_source
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
-	outputs   abi.ret0, abi.ret1
-	clobbers  abi.volatile_gp, flags
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0, abi.ret1
+	clobbers abi.volatile_gp, flags
 	stack_max 1024
 	stack_net 0
 end
@@ -204,10 +225,15 @@ _bridge_key:
 				end
 				a2 += 1
 			end
-			// payload[0..32) = hydro executable content digest
-			a0 = tool
-			addr_stack @a1, frame.payload
-			invoke cache._dependency
+			// payload[0..32) = embedded compiler or explicit external Hydro digest
+			if tool == 0 then
+				addr_stack @a0, frame.payload
+				invoke _bridge_compiler_hash
+			else
+				a0 = tool
+				addr_stack @a1, frame.payload
+				invoke cache._dependency
+			end
 			if r0 == 0 then
 				goto .bk_ret
 			end
@@ -231,6 +257,284 @@ _bridge_key:
 	end
 
 align 4
+_bridge_compiler_hash:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let out @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			out = a0
+			invoke sys.readlink_exe
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := r0
+			a1 = out
+			invoke cache._dependency
+		.done:
+		end
+		ret
+	end
+
+align 4
+// _bridge_copy(arg0=ptr, arg1=len) -> arena-owned NUL-terminated copy
+_bridge_copy:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		let source @ abi.s0, length @ abi.s1, out @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			source = a0
+			length = a1
+			if source == 0 then
+				r0 = 0
+				goto .done
+			end
+			a0 = length
+			a0 += 1
+			invoke sys.alloc
+			out = r0
+			a0 = out
+			a1 = source
+			a2 = length
+			while a2 >=u 8 do
+				t0 = mem64[a1]
+				mem64[a0] = t0
+				a0 += 8
+				a1 += 8
+				a2 -= 8
+			end
+			while a2 ~= 0 do
+				t0 = mem8[a1]
+				mem8[a0] = t0
+				a0 += 1
+				a1 += 1
+				a2 -= 1
+			end
+			t0 = 0
+			mem8[a0] = t0
+			r0 = out
+		.done:
+		end
+		ret
+	end
+
+align 4
+_compile_embedded:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let path @ abi.s0, file @ abi.s1, line @ abi.s2, workspace @ abi.s3, index @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(req: u8[defs.HydroCompileReq.SIZE], res: u8[defs.HydroCompileRes.SIZE], key: u8[32], cacheable: u64, output: u64, length: u64, err_file: u64, err_line: u64, err_msg: u64, saved: u64, vectors: u8[256]), align 16
+			if_arch aarch64
+				str x28, [sp, frame.saved]
+			elseif_arch x86
+				mov [rsp + frame.saved], r15
+			end
+			path = a0
+			file = a1
+			line = a2
+			t0 = 0
+			mem64[stack + frame.cacheable] = t0
+			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			t0 &= sapphire.CACHEF_DISABLED
+			if t0 == 0 then
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 ~= sapphire.FMT_EXE then
+					a0 = path
+					a1 = 0
+					addr_stack @a2, frame.key
+					invoke _bridge_key
+					mem64[stack + frame.cacheable] = r0
+					if r0 ~= 0 then
+						addr_stack @a0, frame.key
+						invoke cache.hydro_lookup
+						if r0 ~= 0 then
+							goto .done
+						end
+					end
+				end
+			end
+			a0 = path
+			invoke sys.read_file
+			if r0 == 0 then
+				a0 = file
+				a1 = line
+				addr.near @a2, _hb_m_read_fail
+				invoke sys.diag_err
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			mem64[stack + frame.req + defs.HydroCompileReq.src_ptr] = r0
+			mem64[stack + frame.req + defs.HydroCompileReq.src_len] = r1
+			a0 = state
+			invoke hsys.workspace_init
+			workspace = r0
+			if workspace == 0 then
+				a0 = file
+				a1 = line
+				addr.near @a2, _hb_m_compile_fail
+				invoke sys.diag_err
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			mem64[stack + frame.req + defs.HydroCompileReq.src_path] = path
+			t0 = defs.ABI_PORTABLE
+			mem64[stack + frame.req + defs.HydroCompileReq.target_abi] = t0
+			t0 = defs.CMD_COMPILE
+			mem64[stack + frame.req + defs.HydroCompileReq.cmd_mode] = t0
+			t0 = 1
+			mem64[stack + frame.req + defs.HydroCompileReq.reproducible] = t0
+			mem64[stack + frame.req + defs.HydroCompileReq.embedded_mode] = t0
+			mem64[stack + frame.req + defs.HydroCompileReq.diag_suppressed] = t0
+			t0 = 0
+			mem64[stack + frame.req + defs.HydroCompileReq.stop_after_sema] = t0
+			mem64[stack + frame.req + defs.HydroCompileReq.parent_depth] = t0
+			t0 = mem64[state + sapphire.ST_STD_DIR]
+			mem64[stack + frame.req + defs.HydroCompileReq.std_dir] = t0
+			t0 = mem64[state + sapphire.ST_INC_DIRS]
+			mem64[stack + frame.req + defs.HydroCompileReq.inc_dirs] = t0
+			t0 = mem64[state + sapphire.ST_INC_LEN]
+			mem64[stack + frame.req + defs.HydroCompileReq.inc_len] = t0
+			addr_stack @a0, frame.req
+			addr_stack @a1, frame.res
+			if_arch aarch64
+				mov x28, @workspace // advise:ignore pin-clobber
+			elseif_arch x86
+				movdqu oword [rsp + frame.vectors], xmm0
+				movdqu oword [rsp + frame.vectors + 16], xmm1
+				movdqu oword [rsp + frame.vectors + 32], xmm2
+				movdqu oword [rsp + frame.vectors + 48], xmm3
+				movdqu oword [rsp + frame.vectors + 64], xmm4
+				movdqu oword [rsp + frame.vectors + 80], xmm5
+				movdqu oword [rsp + frame.vectors + 96], xmm6
+				movdqu oword [rsp + frame.vectors + 112], xmm7
+				movdqu oword [rsp + frame.vectors + 128], xmm8
+				movdqu oword [rsp + frame.vectors + 144], xmm9
+				movdqu oword [rsp + frame.vectors + 160], xmm10
+				movdqu oword [rsp + frame.vectors + 176], xmm11
+				movdqu oword [rsp + frame.vectors + 192], xmm12
+				movdqu oword [rsp + frame.vectors + 208], xmm13
+				movdqu oword [rsp + frame.vectors + 224], xmm14
+				movdqu oword [rsp + frame.vectors + 240], xmm15
+				mov r15, @workspace // advise:ignore pin-clobber
+			end
+			t0 = mem8[path]
+			if t0 ~= '/' then
+				invoke hsys.parent_depth
+				mem64[stack + frame.req + defs.HydroCompileReq.parent_depth] = r0
+			end
+			addr_stack @a0, frame.req
+			addr_stack @a1, frame.res
+			invoke hydro_fe.compile_module
+			if_arch aarch64
+				ldr x28, [sp, frame.saved] // advise:ignore pin-clobber
+			elseif_arch x86
+				mov r15, [rsp + frame.saved] // advise:ignore pin-clobber
+				movdqu xmm0, oword [rsp + frame.vectors]
+				movdqu xmm1, oword [rsp + frame.vectors + 16]
+				movdqu xmm2, oword [rsp + frame.vectors + 32]
+				movdqu xmm3, oword [rsp + frame.vectors + 48]
+				movdqu xmm4, oword [rsp + frame.vectors + 64]
+				movdqu xmm5, oword [rsp + frame.vectors + 80]
+				movdqu xmm6, oword [rsp + frame.vectors + 96]
+				movdqu xmm7, oword [rsp + frame.vectors + 112]
+				movdqu xmm8, oword [rsp + frame.vectors + 128]
+				movdqu xmm9, oword [rsp + frame.vectors + 144]
+				movdqu xmm10, oword [rsp + frame.vectors + 160]
+				movdqu xmm11, oword [rsp + frame.vectors + 176]
+				movdqu xmm12, oword [rsp + frame.vectors + 192]
+				movdqu xmm13, oword [rsp + frame.vectors + 208]
+				movdqu xmm14, oword [rsp + frame.vectors + 224]
+				movdqu xmm15, oword [rsp + frame.vectors + 240]
+			end
+			t0 = mem64[stack + frame.res + defs.HydroCompileRes.ok]
+			if t0 == 0 then
+				t0 = mem64[stack + frame.res + defs.HydroCompileRes.err_msg]
+				if t0 == 0 then
+					mem64[stack + frame.err_msg] = t0
+					goto .destroy_error
+				end
+				a0 = t0
+				invoke sys.strlen
+				a1 = r0
+				a0 = mem64[stack + frame.res + defs.HydroCompileRes.err_msg]
+				invoke _bridge_copy
+				mem64[stack + frame.err_msg] = r0
+				a0 = mem64[stack + frame.res + defs.HydroCompileRes.err_file]
+				if a0 ~= 0 then
+					invoke sys.strlen
+					a1 = r0
+					a0 = mem64[stack + frame.res + defs.HydroCompileRes.err_file]
+					invoke _bridge_copy
+				else
+					r0 = file
+				end
+				mem64[stack + frame.err_file] = r0
+				t0 = mem64[stack + frame.res + defs.HydroCompileRes.err_line]
+				mem64[stack + frame.err_line] = t0
+			.destroy_error:
+				a0 = workspace
+				invoke hsys.workspace_destroy
+				t0 = mem64[stack + frame.err_msg]
+				if t0 == 0 then
+					a0 = file
+					a1 = line
+					addr.near @a2, _hb_m_compile_fail
+				else
+					a0 = mem64[stack + frame.err_file]
+					a1 = mem64[stack + frame.err_line]
+					a2 = t0
+				end
+				invoke sys.diag_err
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			t0 = mem64[stack + frame.res + defs.HydroCompileRes.out_ptr]
+			t1 = mem64[stack + frame.res + defs.HydroCompileRes.out_len]
+			mem64[stack + frame.length] = t1
+			a0 = t0
+			a1 = t1
+			invoke _bridge_copy
+			mem64[stack + frame.output] = r0
+			t0 = mem64[state + sapphire.ST_DEP_PATH]
+			if t0 ~= 0 then
+				index = 0
+				t0 = mem64[stack + frame.res + defs.HydroCompileRes.mod_cache_cnt]
+				while index <u t0 do
+					t0 = mem64[stack + frame.res + defs.HydroCompileRes.mod_cache]
+					t1 = index
+					t1 <<= 6
+					t0 += t1
+					t1 = mem64[t0 + defs.ModCacheEntry.hash_ptr]
+					if t1 ~= 0 then
+						a0 = mem64[t0 + defs.ModCacheEntry.path_ptr]
+						a1 = mem64[t0 + defs.ModCacheEntry.path_len]
+						invoke _bridge_copy
+						a0 := r0
+						invoke sys.dep_record
+					end
+					index += 1
+					t0 = mem64[stack + frame.res + defs.HydroCompileRes.mod_cache_cnt]
+				end
+			end
+			a0 = workspace
+			invoke hsys.workspace_destroy
+			t0 = mem64[stack + frame.cacheable]
+			if t0 ~= 0 then
+				addr_stack @a0, frame.key
+				a1 = mem64[stack + frame.output]
+				a2 = mem64[stack + frame.length]
+				invoke cache.hydro_store
+			end
+			r0 = mem64[stack + frame.output]
+			r1 = mem64[stack + frame.length]
+		.done:
+		end
+		ret
+	end
+
+align 4
 // compile_hydro_source(arg0=canon_path, arg1=inc_file, arg2=inc_line) -> (ret0=buf_ptr, ret1=buf_len)
 compile_hydro_source:
 	do
@@ -241,6 +545,14 @@ compile_hydro_source:
 			s_path = a0
 			s_file = a1
 			s_line = a2
+			t0 = mem64[state + sapphire.ST_TOOLS_HYDRO]
+			if t0 == 0 then
+				a0 = s_path
+				a1 = s_file
+				a2 = s_line
+				invoke _compile_embedded
+				goto .chs_ret
+			end
 
 			invoke find_hydro_bin
 			mem64[stack + frame.hydro_bin] = r0
@@ -621,6 +933,7 @@ _hb_arg_std:      byte "-S", 0
 _hb_arg_inc:      byte "-I", 0
 _hb_gen_hdr:      byte "// Generated by hydro", 0
 _hb_m_compile_fail: byte "hydro compilation failed", 0
+_hb_m_read_fail: byte "failed to read hydro source", 0
 _hb_m_conflict:   byte "conflicting import: generated .asm companion imported alongside its .hydro source", 0
 _hb_root_pre:     byte "import \"std/host_exe.asm\" as host\nimport \"", 0
 _hb_root_post:    byte "\" as app\norg host.ORG_BASE\nlink app.main as image\nemit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=mem_end)\nemit host.start_main(entry_fn=app.main)\nemit image.text\nemit image.rodata\ntext_end:\nalign host.PAGE_SIZE\ndata_start:\nemit image.data\ndata_end:\nemit image.bss\nmem_end:\nemit host.footer\n", 0
