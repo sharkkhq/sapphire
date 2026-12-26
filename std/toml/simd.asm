@@ -19,6 +19,7 @@ else
 end
 
 if_arch aarch64
+	// hydro: function index_structural_simd(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 	contract index_structural_simd
 		inputs    x0, x1, x2, x3
 		outputs   x0
@@ -26,6 +27,7 @@ if_arch aarch64
 		stack_max 192
 		stack_net 0
 	end
+	// hydro: function parse_doc_simd(src: *const u8, len: usize, tokens: *TomlToken, cap: u32, out: *TomlDoc): bool
 	contract parse_doc_simd
 		inputs    x0, x1, x2, x3, x4
 		outputs   x0
@@ -33,6 +35,7 @@ if_arch aarch64
 		stack_max 512
 		stack_net 0
 	end
+	// hydro: function validate_simd(src: *const u8, len: usize): bool
 	contract validate_simd
 		inputs    x0, x1
 		outputs   x0
@@ -49,6 +52,7 @@ elseif_arch x86_64
 			stack_max 192
 			stack_net 0
 		end
+		// hydro: function index_structural_simd(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 		contract index_structural_simd
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -56,6 +60,7 @@ elseif_arch x86_64
 			stack_max 256
 			stack_net 0
 		end
+		// hydro: function parse_doc_simd(src: *const u8, len: usize, tokens: *TomlToken, cap: u32, out: *TomlDoc): bool
 		contract parse_doc_simd
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -63,6 +68,7 @@ elseif_arch x86_64
 			stack_max 512
 			stack_net 0
 		end
+		// hydro: function validate_simd(src: *const u8, len: usize): bool
 		contract validate_simd
 			inputs    rcx, rdx
 			outputs   rax
@@ -77,6 +83,7 @@ elseif_arch x86_64
 			stack_max 224
 			stack_net 0
 		end
+		// hydro: function index_structural_avx2(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 		contract index_structural_avx2
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -84,6 +91,7 @@ elseif_arch x86_64
 			stack_max 288
 			stack_net 0
 		end
+		// hydro: function parse_doc_avx2(src: *const u8, len: usize, tokens: *TomlToken, cap: u32, out: *TomlDoc): bool
 		contract parse_doc_avx2
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -91,6 +99,7 @@ elseif_arch x86_64
 			stack_max 512
 			stack_net 0
 		end
+		// hydro: function validate_avx2(src: *const u8, len: usize): bool
 		contract validate_avx2
 			inputs    rcx, rdx
 			outputs   rax
@@ -99,6 +108,7 @@ elseif_arch x86_64
 			stack_net 0
 		end
 	else
+		// hydro: function index_structural_simd(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 		contract index_structural_simd
 			inputs    rdi, rsi, rdx, rcx
 			outputs   rax
@@ -106,6 +116,7 @@ elseif_arch x86_64
 			stack_max 192
 			stack_net 0
 		end
+		// hydro: function parse_doc_simd(src: *const u8, len: usize, tokens: *TomlToken, cap: u32, out: *TomlDoc): bool
 		contract parse_doc_simd
 			inputs    rdi, rsi, rdx, rcx, r8
 			outputs   rax
@@ -113,6 +124,7 @@ elseif_arch x86_64
 			stack_max 512
 			stack_net 0
 		end
+		// hydro: function validate_simd(src: *const u8, len: usize): bool
 		contract validate_simd
 			inputs    rdi, rsi
 			outputs   rax
@@ -120,6 +132,7 @@ elseif_arch x86_64
 			stack_max 608
 			stack_net 0
 		end
+		// hydro: function index_structural_avx2(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 		contract index_structural_avx2
 			inputs    rdi, rsi, rdx, rcx
 			outputs   rax
@@ -127,6 +140,7 @@ elseif_arch x86_64
 			stack_max 224
 			stack_net 0
 		end
+		// hydro: function parse_doc_avx2(src: *const u8, len: usize, tokens: *TomlToken, cap: u32, out: *TomlDoc): bool
 		contract parse_doc_avx2
 			inputs    rdi, rsi, rdx, rcx, r8
 			outputs   rax
@@ -134,6 +148,7 @@ elseif_arch x86_64
 			stack_max 512
 			stack_net 0
 		end
+		// hydro: function validate_avx2(src: *const u8, len: usize): bool
 		contract validate_avx2
 			inputs    rdi, rsi
 			outputs   rax

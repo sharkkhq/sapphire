@@ -22,6 +22,7 @@ else
 	import "std/scan.asm" as jscan
 	import "std/mem.asm" as jmem
 
+	// hydro: function json_index_structural(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 	contract json_index_structural
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		outputs   abi.ret0
@@ -47,6 +48,7 @@ else
 	end
 
 	if_arch aarch64
+		// hydro: function json_index_structural_simd(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 		contract json_index_structural_simd
 			inputs    x0, x1, x2, x3
 			outputs   x0
@@ -63,6 +65,7 @@ else
 			stack_net 0
 		end
 
+		// hydro: function writer_string_simd(w: *JsonWriter, ptr: *const u8, len: usize): bool
 		contract writer_string_simd
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
@@ -71,6 +74,7 @@ else
 			stack_net 0
 		end
 
+		// hydro: function validate_simd(src: *const u8, len: usize): bool
 		contract validate_simd
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
@@ -88,6 +92,7 @@ else
 				stack_net 0
 			end
 
+			// hydro: function json_index_structural_simd(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 			contract json_index_structural_simd
 				inputs    rcx, rdx, r8, r9
 				outputs   rax
@@ -104,6 +109,7 @@ else
 				stack_net 0
 			end
 
+			// hydro: function json_index_structural_avx2(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 			contract json_index_structural_avx2
 				inputs    rcx, rdx, r8, r9
 				outputs   rax
@@ -112,6 +118,7 @@ else
 				stack_net 0
 			end
 		else
+			// hydro: function json_index_structural_simd(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 			contract json_index_structural_simd
 				inputs    rdi, rsi, rdx, rcx
 				outputs   rax
@@ -120,6 +127,7 @@ else
 				stack_net 0
 			end
 
+			// hydro: function json_index_structural_avx2(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 			contract json_index_structural_avx2
 				inputs    rdi, rsi, rdx, rcx
 				outputs   rax
@@ -137,6 +145,7 @@ else
 			stack_net 0
 		end
 
+		// hydro: function writer_string_simd(w: *JsonWriter, ptr: *const u8, len: usize): bool
 		contract writer_string_simd
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
@@ -145,6 +154,7 @@ else
 			stack_net 0
 		end
 
+		// hydro: function validate_simd(src: *const u8, len: usize): bool
 		contract validate_simd
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
@@ -161,6 +171,7 @@ else
 			stack_net 0
 		end
 
+		// hydro: function writer_string_avx2(w: *JsonWriter, ptr: *const u8, len: usize): bool
 		contract writer_string_avx2
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
@@ -169,6 +180,7 @@ else
 			stack_net 0
 		end
 
+		// hydro: function validate_avx2(src: *const u8, len: usize): bool
 		contract validate_avx2
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0

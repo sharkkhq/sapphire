@@ -6,6 +6,7 @@ module_version 1, 0, 0
 import "types.asm" as tt
 
 
+// hydro: function init(p: *TomlParser, src: *const u8, len: usize)
 contract init
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	clobbers  abi.t0, flags
@@ -13,6 +14,7 @@ contract init
 	stack_net 0
 end
 
+// hydro: function next(p: *TomlParser, ev: *TomlEvent): i64
 contract next
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -21,6 +23,7 @@ contract next
 	stack_net 0
 end
 
+// hydro: function unescape(src: *const u8, len: usize, dst: *u8, cap: usize): (usize, bool)
 contract unescape
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
@@ -29,6 +32,7 @@ contract unescape
 	stack_net 0
 end
 
+// hydro: function parse_datetime(ptr: *const u8, len: usize, out: *TomlDateTime): bool
 contract parse_datetime
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0

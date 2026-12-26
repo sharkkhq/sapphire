@@ -8,6 +8,7 @@ import "events.asm" as ev
 import "std/parse.asm" as prs
 
 if_abi win64_x64
+	// hydro: function parse_doc(src: *const u8, len: usize, tokens: *TomlToken, cap: u32, out: *TomlDoc): bool
 	contract parse_doc
 		inputs    rcx, rdx, r8, r9
 		outputs   rax
@@ -16,6 +17,7 @@ if_abi win64_x64
 		stack_net 0
 	end
 else
+	// hydro: function parse_doc(src: *const u8, len: usize, tokens: *TomlToken, cap: u32, out: *TomlDoc): bool
 	contract parse_doc
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
@@ -25,6 +27,7 @@ else
 	end
 end
 
+// hydro: function validate(src: *const u8, len: usize): bool
 contract validate
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -33,6 +36,7 @@ contract validate
 	stack_net 0
 end
 
+// hydro: function first_child(doc: *const TomlDoc, tok_idx: u32): i64
 contract first_child
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -41,6 +45,7 @@ contract first_child
 	stack_net 0
 end
 
+// hydro: function next_sibling(doc: *const TomlDoc, tok_idx: u32): i64
 contract next_sibling
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -49,6 +54,7 @@ contract next_sibling
 	stack_net 0
 end
 
+// hydro: function table_get(doc: *const TomlDoc, tbl_idx: i32, key_ptr: *const u8, key_len: usize): i64
 contract table_get
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -57,6 +63,7 @@ contract table_get
 	stack_net 0
 end
 
+// hydro: function as_i64(doc: *const TomlDoc, tok_idx: u32): (i64, bool)
 contract as_i64
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
@@ -65,6 +72,7 @@ contract as_i64
 	stack_net 0
 end
 
+// hydro: function as_f64_bits(doc: *const TomlDoc, tok_idx: u32): (u64, bool)
 contract as_f64_bits
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
@@ -73,6 +81,7 @@ contract as_f64_bits
 	stack_net 0
 end
 
+// hydro: function as_bool(doc: *const TomlDoc, tok_idx: u32): (bool, bool)
 contract as_bool
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
@@ -81,6 +90,7 @@ contract as_bool
 	stack_net 0
 end
 
+// hydro: function as_datetime(doc: *const TomlDoc, tok_idx: u32, out: *TomlDateTime): bool
 contract as_datetime
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
@@ -89,6 +99,7 @@ contract as_datetime
 	stack_net 0
 end
 
+// hydro: function unescape_tok(doc: *const TomlDoc, tok_idx: u32, dst: *u8, cap: usize): (usize, bool)
 contract unescape_tok
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
@@ -97,6 +108,7 @@ contract unescape_tok
 	stack_net 0
 end
 
+// hydro: function index_structural(src: *const u8, len: usize, out_idx: *u32, out_cap: usize): i64
 contract index_structural
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0

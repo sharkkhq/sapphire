@@ -44,17 +44,17 @@ for path, names in [
 with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / 'standalone.hydro'
     source = r'''// export function commented()
-struct Point
+export struct Point
 	x: u64
 end
 export enum Mode: u8
 	On
 end
-union Value
+export union Value
 	point: Point
 end
-type Handle = distinct u64
-const LIMIT: u64 = 9
+export type Handle = distinct u64
+export const LIMIT: u64 = 9
 export const LABEL = "a\"b//c" // trailing comment
 region text
 	function hidden()
@@ -69,11 +69,24 @@ region text
 		return value
 	end
 end
-shader compute shade, local=(1, 1, 1)
+export shader compute shade, local=(1, 1, 1)
 end
-shader vertex transform
+export shader vertex transform
 end
-shader fragment color
+export shader fragment color
+end
+const PRIVATE = 1
+struct Hidden
+	value: u64
+end
+type Internal = u64
+enum Secret: u8
+	Off
+end
+union Storage
+	value: u64
+end
+shader vertex private_vertex
 end'''
     path.write_bytes(source.replace('\n', '\r\n').encode())
     expected = [
@@ -92,12 +105,74 @@ end'''
     assert items(path, '--filter', 'ScAlE') == [records[6]]
     assert items(path, '--filter', 'distinct') == [records[3]]
     assert items(path, '--filter', 'missing') == []
-    assert inspect(path, '--filter', 'compute').splitlines()[1:] == ['shader compute shade, local=(1, 1, 1) (:27)']
+    assert inspect(path, '--filter', 'compute').splitlines()[1:] == ['export shader compute shade, local=(1, 1, 1) (:27)']
     assert not path.with_suffix('.asm').exists()
 
+    for source in ['', '// export function commented()\n']:
+        path.write_text(source)
+        assert items(path) == []
+
+    path.write_text('export function broken(\n\ta: u64\n')
+    assert inspect(path).splitlines()[1:] == ['function broken (:1)']
+
+    # Export markers make premature body exits visible even with private items filtered.
+    path.write_text('''export function fields()
+	local value = s.end
+	export const INNER_FIELD = 1
+end
+export function cleanup()
+	defer do
+		release()
+	end
+	export const INNER_DEFER = 2
+	defer release()
+end
+export const AFTER = 3
+''')
+    assert [i['name'] for i in items(path)] == ['fields', 'cleanup', 'AFTER']
+
+    wrapped = path.with_suffix('.asm')
+    wrapped.write_text('''// hydro: function wrapped()
+if_arch x86
+elseif_arch aarch64
+else
+end
+if_abi sysv_x64
+elseif_abi aapcs64
+contract wrapped
+end
+end
+''')
+    assert items(wrapped)[0]['hydro'] == 'function wrapped()'
+
+main = next(i for i in items('tests/hydro/fixtures/e2e_suite.hydro') if i['name'] == 'hydro_main')
+assert main['kind'] == 'function' and main['hydro'] == 'export "c" function hydro_main(): u64'
+
+setup = {i['name']: i for i in items('std/bifrost/ergo_setup.hydro')}
+for name in ['RendererSetup.open', 'RendererSetup.close']:
+    assert setup[name]['kind'] == 'function' and setup[name]['hydro'].startswith(f'export function {name}(')
+assert setup['RendererSetup']['kind'] == 'struct'
+assert {'DEVICE', 'DEPTH', 'SWAPCHAIN', 'READY'}.isdisjoint(setup)
+
+arena = Path('std/alloc/arena.asm')
+signatures = [line.removeprefix('// hydro: ') for line in arena.read_text().splitlines() if line.startswith('// hydro: ')]
+assert len(signatures) == 7
+assert [(i['name'], i['hydro']) for i in items(arena) if i.get('hydro')] == [
+    (sig.split('(')[0].split()[1], sig) for sig in signatures]
+
 assembly = 'std/ds/writer.asm'
-baseline = subprocess.check_output(['./bootstrap/sapphire', 'inspect', 'api', assembly, '--json'], text=True)
-assert inspect(assembly, '--json') == baseline
+baseline = json.loads(subprocess.check_output(['./bootstrap/sapphire', 'inspect', 'api', assembly, '--json']))
+# Stage 0 omits annotations separated from a contract by if_arch.
+source = Path(assembly).read_bytes()
+lines = source.splitlines()
+for item in baseline['items']:
+    if item['kind'] != 'contract' or not lines[item['line'] - 2].startswith(b'if_arch '):
+        continue
+    annotation = lines[item['line'] - 3]
+    assert annotation.startswith(b'// hydro: ')
+    item['hydro'] = annotation.removeprefix(b'// hydro: ').decode()
+    item['start_off'] = source.index(annotation)
+assert json.loads(inspect(assembly, '--json')) == baseline
 assert any(i['kind'] == 'contract' and i['name'] == 'init' for i in items(assembly))
 print('Hydro API inspection and assembly compatibility passed')
 PY

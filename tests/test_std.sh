@@ -589,7 +589,7 @@ if grep -rnE '^\s*(import|include)\b' std/abi/ std/arch/ std/types.asm | grep -v
     echo "FAIL: Layer 0 module must not import or include other files"; exit 1
 fi
 # Layer 1 must have zero OS/Linux dependencies (genuinely freestanding)
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math/math.asm std/alloc/arena.asm std/algo.asm std/fmt.asm std/parse.asm std/json.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math/math.asm std/alloc/arena.asm std/algo.asm std/fmt.asm std/parse.asm std/json.asm std/json/ std/toml.asm std/toml/ std/unicode/props.asm std/unicode/props_data.inc; then
     echo "FAIL: Layer 1 module must be genuinely freestanding (no OS/syscall references)"; exit 1
 fi
 # Disassemble full x86-64 std/ output cleanly via sapphire disasm

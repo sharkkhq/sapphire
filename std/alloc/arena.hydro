@@ -1,6 +1,6 @@
 // std/alloc/arena.hydro — Layer 1: Freestanding caller-owned linear bump arena
 // Dependencies: Layer 0 (std/types.asm)
-// Regions: text (all 6 ABIs, zero spills, zero stack, pin-safe)
+// Regions: text (all 6 ABIs, leaf calls none, pin-safe)
 
 module_version 1, 0, 0
 

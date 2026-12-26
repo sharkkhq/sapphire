@@ -6035,7 +6035,7 @@ contract _hydro_cb_194
 		contract glb_resolve_accessor
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
-			clobbers  abi.volatile, flags
+			clobbers  abi.volatile_gp, flags
 			stack_net 0
 		end
 		contract glb_load_material
@@ -6059,7 +6059,7 @@ contract _hydro_cb_194
 		contract glb_node_is_child
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
-			clobbers  abi.volatile, flags
+			clobbers  abi.volatile_gp, flags
 			stack_net 0
 		end
 		contract glb_spawn_mesh
@@ -16941,9 +16941,9 @@ contract _hydro_cb_194
 		// @hydro-input kind=asm path=std/gpu/amd/pm4.asm ver=1.0.0 blake3=2f2d3fc61a95b63d0b5a4b81393454ddadb2fd067504014f54ccbcb10abcf372
 		// @hydro-input kind=asm path=std/gpu/amd/pm4_regs.asm ver=1.0.0 blake3=dec11032e60ad03c8a0e461f3aec958a16269b08138b614180a4bf308b1a9803
 		// @hydro-input kind=asm path=std/json.asm ver=1.0.0 blake3=a5b00994265b8b4c35597af0c4f0d9143c2d758a6ec915a2e743581636aa77b1
-		// @hydro-input kind=asm path=std/json/output.asm ver=1.0.0 blake3=4ac1fa1b554310c3d0b0c15e42587e46eb0a370189d91c6e51b61ae789ee6131
-		// @hydro-input kind=asm path=std/json/parse.asm ver=1.0.0 blake3=3ef291555a0fc837af68dc47d5257a99334a9c82e233faa1710bdf30b0923c6a
-		// @hydro-input kind=asm path=std/json/simd.asm ver=1.0.0 blake3=f33803e820edae47fc2628fd4116a9b082ed997d53b4deab31f1d792336607bc
+		// @hydro-input kind=asm path=std/json/output.asm ver=1.0.0 blake3=c882033141df4642c32223453331ecada9b1ba5275f136aa46ab3738ae4ad428
+		// @hydro-input kind=asm path=std/json/parse.asm ver=1.0.0 blake3=1d1025c5b98f5025e7f8377c8e70d363a4b451530869d0f961ca467e4d51b14e
+		// @hydro-input kind=asm path=std/json/simd.asm ver=1.0.0 blake3=118f80746602577e70e4b95a09608c7bc6c36eb9da7ca96b3ede55f744780000
 		// @hydro-input kind=asm path=std/json/types.asm ver=1.0.0 blake3=987521afb57fffa8448ced81fa1dc2d99e214c4e330a2a88aab31f7fa471c6e0
 		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 		// @hydro-input kind=asm path=std/parse.asm ver=1.0.0 blake3=ad85ce362eac360501f6b63fd1f71507a9a0229f1b7494430d144b539706ed32

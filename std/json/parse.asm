@@ -13,6 +13,7 @@ if_arch aarch64
 	// Machine-Checkable Contracts
 	// ============================================================================
 
+	// hydro: function scan_hex4(cur: *const u8, end: *const u8): (*const u8, u32)
 	contract scan_hex4
 		inputs    x0, x1
 		outputs   x0, x1
@@ -21,6 +22,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function scan_string(cur: *const u8, end: *const u8): (*const u8, *const u8)
 	contract scan_string
 		inputs    x0, x1
 		outputs   x0, x1, x2, x3
@@ -29,6 +31,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function scan_number(cur: *const u8, end: *const u8): *const u8
 	contract scan_number
 		inputs    x0, x1
 		outputs   x0
@@ -37,6 +40,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function skip_value(cur: *const u8, end: *const u8): *const u8
 	contract skip_value
 		inputs    x0, x1
 		outputs   x0
@@ -45,6 +49,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function validate(src: *const u8, len: usize): bool
 	contract validate
 		inputs    x0, x1
 		outputs   x0
@@ -53,6 +58,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function unescape_span(str_start: *const u8, str_end: *const u8, dst: *u8, dst_cap: usize): i64
 	contract unescape_span
 		inputs    x0, x1, x2, x3
 		outputs   x0
@@ -61,6 +67,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function string_equals_cstr(str_start: *const u8, str_end: *const u8, has_esc: bool, cstr: *const u8): bool
 	contract string_equals_cstr
 		inputs    x0, x1, x2, x3
 		outputs   x0
@@ -69,6 +76,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function read_bool(cur: *const u8, end: *const u8): (*const u8, bool)
 	contract read_bool
 		inputs    x0, x1
 		outputs   x0, x1
@@ -77,6 +85,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function read_u32(cur: *const u8, end: *const u8): (*const u8, u32)
 	contract read_u32
 		inputs    x0, x1
 		outputs   x0, x1
@@ -85,6 +94,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function read_i64(cur: *const u8, end: *const u8): (*const u8, i64)
 	contract read_i64
 		inputs    x0, x1
 		outputs   x0, x1
@@ -93,6 +103,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function object_begin(cur: *const u8, end: *const u8): (*const u8, bool)
 	contract object_begin
 		inputs    x0, x1
 		outputs   x0, x1
@@ -101,6 +112,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function object_key(cur: *const u8, end: *const u8): (*const u8, *const u8)
 	contract object_key
 		inputs    x0, x1
 		outputs   x0, x1, x2, x3
@@ -109,6 +121,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function object_step(cur: *const u8, end: *const u8): (*const u8, bool)
 	contract object_step
 		inputs    x0, x1
 		outputs   x0, x1
@@ -117,6 +130,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function array_begin(cur: *const u8, end: *const u8): (*const u8, bool)
 	contract array_begin
 		inputs    x0, x1
 		outputs   x0, x1
@@ -125,6 +139,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function array_step(cur: *const u8, end: *const u8): (*const u8, bool)
 	contract array_step
 		inputs    x0, x1
 		outputs   x0, x1
@@ -133,6 +148,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function parse(src: *const u8, len: usize, tokens: *JsonToken, cap: u32, out: *JsonDoc): bool
 	contract parse
 		inputs    x0, x1, x2, x3, x4
 		outputs   x0
@@ -141,6 +157,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function first_child(doc: *const JsonDoc, tok_idx: u32): i64
 	contract first_child
 		inputs    x0, x1
 		outputs   x0
@@ -149,6 +166,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function next(doc: *const JsonDoc, tok_idx: u32): i64
 	contract next
 		inputs    x0, x1
 		outputs   x0
@@ -157,6 +175,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function token_equals(doc: *const JsonDoc, tok_idx: u32, cstr: *const u8): bool
 	contract token_equals
 		inputs    x0, x1, x2
 		outputs   x0
@@ -165,6 +184,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function object_get(doc: *const JsonDoc, obj_tok_idx: u32, key_cstr: *const u8): i64
 	contract object_get
 		inputs    x0, x1, x2
 		outputs   x0
@@ -173,6 +193,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function array_get(doc: *const JsonDoc, arr_tok_idx: u32, index: u32): i64
 	contract array_get
 		inputs    x0, x1, x2
 		outputs   x0
@@ -181,6 +202,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function unescape(doc: *const JsonDoc, tok_idx: u32, dst: *u8, dst_cap: usize): i64
 	contract unescape
 		inputs    x0, x1, x2, x3
 		outputs   x0
@@ -189,6 +211,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function as_bool(doc: *const JsonDoc, tok_idx: u32): (bool, bool)
 	contract as_bool
 		inputs    x0, x1
 		outputs   x0, x1
@@ -197,6 +220,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function as_u32(doc: *const JsonDoc, tok_idx: u32): (bool, u32)
 	contract as_u32
 		inputs    x0, x1
 		outputs   x0, x1
@@ -205,6 +229,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function as_i64(doc: *const JsonDoc, tok_idx: u32): (bool, i64)
 	contract as_i64
 		inputs    x0, x1
 		outputs   x0, x1
@@ -213,6 +238,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function writer_init(w: *JsonWriter, buf: *u8, cap: usize)
 	contract writer_init
 		inputs    x0, x1, x2
 		outputs   none
@@ -221,6 +247,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function writer_raw(w: *JsonWriter, ptr: *const u8, len: usize): bool
 	contract writer_raw
 		inputs    x0, x1, x2
 		outputs   x0
@@ -229,6 +256,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function writer_string(w: *JsonWriter, ptr: *const u8, len: usize): bool
 	contract writer_string
 		inputs    x0, x1, x2
 		outputs   x0
@@ -237,6 +265,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function writer_u64(w: *JsonWriter, val: u64): bool
 	contract writer_u64
 		inputs    x0, x1
 		outputs   x0
@@ -245,6 +274,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function writer_i64(w: *JsonWriter, val: i64): bool
 	contract writer_i64
 		inputs    x0, x1
 		outputs   x0
@@ -253,6 +283,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function writer_bool(w: *JsonWriter, val: bool): bool
 	contract writer_bool
 		inputs    x0, x1
 		outputs   x0
@@ -261,6 +292,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function writer_null(w: *JsonWriter): bool
 	contract writer_null
 		inputs    x0
 		outputs   x0
@@ -269,6 +301,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function read_f32(cur: *const u8, end: *const u8): (*const u8, f32)
 	contract read_f32
 		inputs    x0, x1
 		outputs   x0, v0
@@ -277,6 +310,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function read_f64(cur: *const u8, end: *const u8): (*const u8, f64)
 	contract read_f64
 		inputs    x0, x1
 		outputs   x0, v0
@@ -285,6 +319,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function read_f32_array(cur: *const u8, end: *const u8, dst: *f32, min_cnt: usize, max_cnt: usize): (*const u8, usize)
 	contract read_f32_array
 		inputs    x0, x1, x2, x3, x4
 		outputs   x0, x1
@@ -293,6 +328,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function as_f32(doc: *const JsonDoc, tok_idx: u32): (bool, f32)
 	contract as_f32
 		inputs    x0, x1
 		outputs   x0, v0
@@ -301,6 +337,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function as_f64(doc: *const JsonDoc, tok_idx: u32): (bool, f64)
 	contract as_f64
 		inputs    x0, x1
 		outputs   x0, v0
@@ -309,6 +346,7 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function as_f32_array(doc: *const JsonDoc, arr_tok_idx: u32, dst: *f32, min_cnt: usize, max_cnt: usize): i64
 	contract as_f32_array
 		inputs    x0, x1, x2, x3, x4
 		outputs   x0
@@ -319,6 +357,7 @@ if_arch aarch64
 
 	if_abi none
 	else
+		// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 		contract read_f64_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -327,6 +366,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
+		// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract read_f32_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -335,6 +375,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
+		// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
 		contract as_f64_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -343,6 +384,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
+		// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
 		contract as_f32_bits
 			inputs    x0, x1
 			outputs   x0, x1
@@ -3232,6 +3274,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function scan_hex4(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract scan_hex4
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3239,6 +3282,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function scan_string(cur: *const u8, end: *const u8): (*const u8, *const u8)
 		contract scan_string
 			inputs    rcx, rdx
 			outputs   rax, rdx, rcx
@@ -3246,6 +3290,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function scan_number(cur: *const u8, end: *const u8): *const u8
 		contract scan_number
 			inputs    rcx, rdx
 			outputs   rax
@@ -3253,6 +3298,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function skip_value(cur: *const u8, end: *const u8): *const u8
 		contract skip_value
 			inputs    rcx, rdx
 			outputs   rax
@@ -3260,6 +3306,7 @@ if_arch x86_64
 			stack_max 256
 			stack_net 0
 		end
+		// hydro: function validate(src: *const u8, len: usize): bool
 		contract validate
 			inputs    rcx, rdx
 			outputs   rax
@@ -3267,6 +3314,7 @@ if_arch x86_64
 			stack_max 288
 			stack_net 0
 		end
+		// hydro: function unescape_span(str_start: *const u8, str_end: *const u8, dst: *u8, dst_cap: usize): i64
 		contract unescape_span
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -3274,6 +3322,7 @@ if_arch x86_64
 			stack_max 112
 			stack_net 0
 		end
+		// hydro: function string_equals_cstr(str_start: *const u8, str_end: *const u8, has_esc: bool, cstr: *const u8): bool
 		contract string_equals_cstr
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -3281,6 +3330,7 @@ if_arch x86_64
 			stack_max 192
 			stack_net 0
 		end
+		// hydro: function read_bool(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract read_bool
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3288,6 +3338,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function read_u32(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract read_u32
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3295,6 +3346,7 @@ if_arch x86_64
 			stack_max 96
 			stack_net 0
 		end
+		// hydro: function read_i64(cur: *const u8, end: *const u8): (*const u8, i64)
 		contract read_i64
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3302,6 +3354,7 @@ if_arch x86_64
 			stack_max 96
 			stack_net 0
 		end
+		// hydro: function object_begin(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract object_begin
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3309,6 +3362,7 @@ if_arch x86_64
 			stack_max 64
 			stack_net 0
 		end
+		// hydro: function object_key(cur: *const u8, end: *const u8): (*const u8, *const u8)
 		contract object_key
 			inputs    rcx, rdx
 			outputs   rax, rdx, rcx, r8
@@ -3316,6 +3370,7 @@ if_arch x86_64
 			stack_max 96
 			stack_net 0
 		end
+		// hydro: function object_step(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract object_step
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3323,6 +3378,7 @@ if_arch x86_64
 			stack_max 64
 			stack_net 0
 		end
+		// hydro: function array_begin(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract array_begin
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3330,6 +3386,7 @@ if_arch x86_64
 			stack_max 64
 			stack_net 0
 		end
+		// hydro: function array_step(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract array_step
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3337,6 +3394,7 @@ if_arch x86_64
 			stack_max 64
 			stack_net 0
 		end
+		// hydro: function parse(src: *const u8, len: usize, tokens: *JsonToken, cap: u32, out: *JsonDoc): bool
 		contract parse
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -3344,6 +3402,7 @@ if_arch x86_64
 			stack_max 800
 			stack_net 0
 		end
+		// hydro: function first_child(doc: *const JsonDoc, tok_idx: u32): i64
 		contract first_child
 			inputs    rcx, rdx
 			outputs   rax
@@ -3351,6 +3410,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function next(doc: *const JsonDoc, tok_idx: u32): i64
 		contract next
 			inputs    rcx, rdx
 			outputs   rax
@@ -3358,6 +3418,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function token_equals(doc: *const JsonDoc, tok_idx: u32, cstr: *const u8): bool
 		contract token_equals
 			inputs    rcx, rdx, r8
 			outputs   rax
@@ -3365,6 +3426,7 @@ if_arch x86_64
 			stack_max 256
 			stack_net 0
 		end
+		// hydro: function object_get(doc: *const JsonDoc, obj_tok_idx: u32, key_cstr: *const u8): i64
 		contract object_get
 			inputs    rcx, rdx, r8
 			outputs   rax
@@ -3372,6 +3434,7 @@ if_arch x86_64
 			stack_max 320
 			stack_net 0
 		end
+		// hydro: function array_get(doc: *const JsonDoc, arr_tok_idx: u32, index: u32): i64
 		contract array_get
 			inputs    rcx, rdx, r8
 			outputs   rax
@@ -3379,6 +3442,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function unescape(doc: *const JsonDoc, tok_idx: u32, dst: *u8, dst_cap: usize): i64
 		contract unescape
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -3386,6 +3450,7 @@ if_arch x86_64
 			stack_max 144
 			stack_net 0
 		end
+		// hydro: function as_bool(doc: *const JsonDoc, tok_idx: u32): (bool, bool)
 		contract as_bool
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3393,6 +3458,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function as_u32(doc: *const JsonDoc, tok_idx: u32): (bool, u32)
 		contract as_u32
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3400,6 +3466,7 @@ if_arch x86_64
 			stack_max 80
 			stack_net 0
 		end
+		// hydro: function as_i64(doc: *const JsonDoc, tok_idx: u32): (bool, i64)
 		contract as_i64
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3407,6 +3474,7 @@ if_arch x86_64
 			stack_max 80
 			stack_net 0
 		end
+		// hydro: function writer_init(w: *JsonWriter, buf: *u8, cap: usize)
 		contract writer_init
 			inputs    rcx, rdx, r8
 			outputs   none
@@ -3414,6 +3482,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function writer_raw(w: *JsonWriter, ptr: *const u8, len: usize): bool
 		contract writer_raw
 			inputs    rcx, rdx, r8
 			outputs   rax
@@ -3421,6 +3490,7 @@ if_arch x86_64
 			stack_max 32
 			stack_net 0
 		end
+		// hydro: function writer_string(w: *JsonWriter, ptr: *const u8, len: usize): bool
 		contract writer_string
 			inputs    rcx, rdx, r8
 			outputs   rax
@@ -3428,6 +3498,7 @@ if_arch x86_64
 			stack_max 96
 			stack_net 0
 		end
+		// hydro: function writer_u64(w: *JsonWriter, val: u64): bool
 		contract writer_u64
 			inputs    rcx, rdx
 			outputs   rax
@@ -3435,6 +3506,7 @@ if_arch x86_64
 			stack_max 128
 			stack_net 0
 		end
+		// hydro: function writer_i64(w: *JsonWriter, val: i64): bool
 		contract writer_i64
 			inputs    rcx, rdx
 			outputs   rax
@@ -3442,6 +3514,7 @@ if_arch x86_64
 			stack_max 144
 			stack_net 0
 		end
+		// hydro: function writer_bool(w: *JsonWriter, val: bool): bool
 		contract writer_bool
 			inputs    rcx, rdx
 			outputs   rax
@@ -3449,6 +3522,7 @@ if_arch x86_64
 			stack_max 96
 			stack_net 0
 		end
+		// hydro: function writer_null(w: *JsonWriter): bool
 		contract writer_null
 			inputs    rcx
 			outputs   rax
@@ -3456,6 +3530,7 @@ if_arch x86_64
 			stack_max 96
 			stack_net 0
 		end
+		// hydro: function read_f32(cur: *const u8, end: *const u8): (*const u8, f32)
 		contract read_f32
 			inputs    rcx, rdx
 			outputs   rax, xmm0
@@ -3463,6 +3538,7 @@ if_arch x86_64
 			stack_max 256
 			stack_net 0
 		end
+		// hydro: function read_f64(cur: *const u8, end: *const u8): (*const u8, f64)
 		contract read_f64
 			inputs    rcx, rdx
 			outputs   rax, xmm0
@@ -3470,6 +3546,7 @@ if_arch x86_64
 			stack_max 224
 			stack_net 0
 		end
+		// hydro: function read_f32_array(cur: *const u8, end: *const u8, dst: *f32, min_cnt: usize, max_cnt: usize): (*const u8, usize)
 		contract read_f32_array
 			inputs    rcx, rdx, r8, r9
 			outputs   rax, rdx
@@ -3477,6 +3554,7 @@ if_arch x86_64
 			stack_max 320
 			stack_net 0
 		end
+		// hydro: function as_f32(doc: *const JsonDoc, tok_idx: u32): (bool, f32)
 		contract as_f32
 			inputs    rcx, rdx
 			outputs   rax, xmm0
@@ -3484,6 +3562,7 @@ if_arch x86_64
 			stack_max 288
 			stack_net 0
 		end
+		// hydro: function as_f64(doc: *const JsonDoc, tok_idx: u32): (bool, f64)
 		contract as_f64
 			inputs    rcx, rdx
 			outputs   rax, xmm0
@@ -3491,6 +3570,7 @@ if_arch x86_64
 			stack_max 256
 			stack_net 0
 		end
+		// hydro: function as_f32_array(doc: *const JsonDoc, arr_tok_idx: u32, dst: *f32, min_cnt: usize, max_cnt: usize): i64
 		contract as_f32_array
 			inputs    rcx, rdx, r8, r9
 			outputs   rax
@@ -3498,6 +3578,7 @@ if_arch x86_64
 			stack_max 352
 			stack_net 0
 		end
+		// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 		contract read_f64_bits
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3505,6 +3586,7 @@ if_arch x86_64
 			stack_max 256
 			stack_net 0
 		end
+		// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract read_f32_bits
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3512,6 +3594,7 @@ if_arch x86_64
 			stack_max 288
 			stack_net 0
 		end
+		// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
 		contract as_f64_bits
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3519,6 +3602,7 @@ if_arch x86_64
 			stack_max 288
 			stack_net 0
 		end
+		// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
 		contract as_f32_bits
 			inputs    rcx, rdx
 			outputs   rax, rdx
@@ -3528,6 +3612,7 @@ if_arch x86_64
 		end
 	else
 
+		// hydro: function scan_hex4(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract scan_hex4
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3536,6 +3621,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function scan_string(cur: *const u8, end: *const u8): (*const u8, *const u8)
 		contract scan_string
 			inputs    rdi, rsi
 			outputs   rax, rdx, rcx
@@ -3544,6 +3630,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function scan_number(cur: *const u8, end: *const u8): *const u8
 		contract scan_number
 			inputs    rdi, rsi
 			outputs   rax
@@ -3552,6 +3639,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function skip_value(cur: *const u8, end: *const u8): *const u8
 		contract skip_value
 			inputs    rdi, rsi
 			outputs   rax
@@ -3560,6 +3648,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function validate(src: *const u8, len: usize): bool
 		contract validate
 			inputs    rdi, rsi
 			outputs   rax
@@ -3568,6 +3657,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function unescape_span(str_start: *const u8, str_end: *const u8, dst: *u8, dst_cap: usize): i64
 		contract unescape_span
 			inputs    rdi, rsi, rdx, rcx
 			outputs   rax
@@ -3576,6 +3666,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function string_equals_cstr(str_start: *const u8, str_end: *const u8, has_esc: bool, cstr: *const u8): bool
 		contract string_equals_cstr
 			inputs    rdi, rsi, rdx, rcx
 			outputs   rax
@@ -3584,6 +3675,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function read_bool(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract read_bool
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3592,6 +3684,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function read_u32(cur: *const u8, end: *const u8): (*const u8, u32)
 		contract read_u32
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3600,6 +3693,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function read_i64(cur: *const u8, end: *const u8): (*const u8, i64)
 		contract read_i64
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3608,6 +3702,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function object_begin(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract object_begin
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3616,6 +3711,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function object_key(cur: *const u8, end: *const u8): (*const u8, *const u8)
 		contract object_key
 			inputs    rdi, rsi
 			outputs   rax, rdx, rcx, r8
@@ -3624,6 +3720,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function object_step(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract object_step
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3632,6 +3729,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function array_begin(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract array_begin
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3640,6 +3738,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function array_step(cur: *const u8, end: *const u8): (*const u8, bool)
 		contract array_step
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3648,6 +3747,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function parse(src: *const u8, len: usize, tokens: *JsonToken, cap: u32, out: *JsonDoc): bool
 		contract parse
 			inputs    rdi, rsi, rdx, rcx, r8
 			outputs   rax
@@ -3656,6 +3756,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function first_child(doc: *const JsonDoc, tok_idx: u32): i64
 		contract first_child
 			inputs    rdi, rsi
 			outputs   rax
@@ -3664,6 +3765,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function next(doc: *const JsonDoc, tok_idx: u32): i64
 		contract next
 			inputs    rdi, rsi
 			outputs   rax
@@ -3672,6 +3774,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function token_equals(doc: *const JsonDoc, tok_idx: u32, cstr: *const u8): bool
 		contract token_equals
 			inputs    rdi, rsi, rdx
 			outputs   rax
@@ -3680,6 +3783,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function object_get(doc: *const JsonDoc, obj_tok_idx: u32, key_cstr: *const u8): i64
 		contract object_get
 			inputs    rdi, rsi, rdx
 			outputs   rax
@@ -3688,6 +3792,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function array_get(doc: *const JsonDoc, arr_tok_idx: u32, index: u32): i64
 		contract array_get
 			inputs    rdi, rsi, rdx
 			outputs   rax
@@ -3696,6 +3801,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function unescape(doc: *const JsonDoc, tok_idx: u32, dst: *u8, dst_cap: usize): i64
 		contract unescape
 			inputs    rdi, rsi, rdx, rcx
 			outputs   rax
@@ -3704,6 +3810,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function as_bool(doc: *const JsonDoc, tok_idx: u32): (bool, bool)
 		contract as_bool
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3712,6 +3819,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function as_u32(doc: *const JsonDoc, tok_idx: u32): (bool, u32)
 		contract as_u32
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3720,6 +3828,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function as_i64(doc: *const JsonDoc, tok_idx: u32): (bool, i64)
 		contract as_i64
 			inputs    rdi, rsi
 			outputs   rax, rdx
@@ -3728,6 +3837,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function writer_init(w: *JsonWriter, buf: *u8, cap: usize)
 		contract writer_init
 			inputs    rdi, rsi, rdx
 			outputs   none
@@ -3736,6 +3846,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function writer_raw(w: *JsonWriter, ptr: *const u8, len: usize): bool
 		contract writer_raw
 			inputs    rdi, rsi, rdx
 			outputs   rax
@@ -3744,6 +3855,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function writer_string(w: *JsonWriter, ptr: *const u8, len: usize): bool
 		contract writer_string
 			inputs    rdi, rsi, rdx
 			outputs   rax
@@ -3752,6 +3864,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function writer_u64(w: *JsonWriter, val: u64): bool
 		contract writer_u64
 			inputs    rdi, rsi
 			outputs   rax
@@ -3760,6 +3873,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function writer_i64(w: *JsonWriter, val: i64): bool
 		contract writer_i64
 			inputs    rdi, rsi
 			outputs   rax
@@ -3768,6 +3882,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function writer_bool(w: *JsonWriter, val: bool): bool
 		contract writer_bool
 			inputs    rdi, rsi
 			outputs   rax
@@ -3776,6 +3891,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function writer_null(w: *JsonWriter): bool
 		contract writer_null
 			inputs    rdi
 			outputs   rax
@@ -3784,6 +3900,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function read_f32(cur: *const u8, end: *const u8): (*const u8, f32)
 		contract read_f32
 			inputs    rdi, rsi
 			outputs   rax, xmm0
@@ -3792,6 +3909,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function read_f64(cur: *const u8, end: *const u8): (*const u8, f64)
 		contract read_f64
 			inputs    rdi, rsi
 			outputs   rax, xmm0
@@ -3800,6 +3918,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function read_f32_array(cur: *const u8, end: *const u8, dst: *f32, min_cnt: usize, max_cnt: usize): (*const u8, usize)
 		contract read_f32_array
 			inputs    rdi, rsi, rdx, rcx, r8
 			outputs   rax, rdx
@@ -3808,6 +3927,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function as_f32(doc: *const JsonDoc, tok_idx: u32): (bool, f32)
 		contract as_f32
 			inputs    rdi, rsi
 			outputs   rax, xmm0
@@ -3816,6 +3936,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function as_f64(doc: *const JsonDoc, tok_idx: u32): (bool, f64)
 		contract as_f64
 			inputs    rdi, rsi
 			outputs   rax, xmm0
@@ -3824,6 +3945,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
+		// hydro: function as_f32_array(doc: *const JsonDoc, arr_tok_idx: u32, dst: *f32, min_cnt: usize, max_cnt: usize): i64
 		contract as_f32_array
 			inputs    rdi, rsi, rdx, rcx, r8
 			outputs   rax
@@ -3834,6 +3956,7 @@ if_arch x86_64
 
 		if_abi none
 		else
+			// hydro: function read_f64_bits(cur: *const u8, end: *const u8): (*const u8, u64)
 			contract read_f64_bits
 				inputs    rdi, rsi
 				outputs   rax, rdx
@@ -3842,6 +3965,7 @@ if_arch x86_64
 				stack_net 0
 			end
 
+			// hydro: function read_f32_bits(cur: *const u8, end: *const u8): (*const u8, u32)
 			contract read_f32_bits
 				inputs    rdi, rsi
 				outputs   rax, rdx
@@ -3850,6 +3974,7 @@ if_arch x86_64
 				stack_net 0
 			end
 
+			// hydro: function as_f64_bits(doc: *const JsonDoc, tok_idx: u32): (u64, bool)
 			contract as_f64_bits
 				inputs    rdi, rsi
 				outputs   rax, rdx
@@ -3858,6 +3983,7 @@ if_arch x86_64
 				stack_net 0
 			end
 
+			// hydro: function as_f32_bits(doc: *const JsonDoc, tok_idx: u32): (u32, bool)
 			contract as_f32_bits
 				inputs    rdi, rsi
 				outputs   rax, rdx

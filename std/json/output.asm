@@ -21,6 +21,7 @@ else
 
 	import "std/fmt_float.asm" as ff
 
+	// hydro: function writer_f64_bits(w: *JsonWriter, bits: u64): bool
 	contract writer_f64_bits
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -29,6 +30,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function writer_f32_bits(w: *JsonWriter, bits: u32): bool
 	contract writer_f32_bits
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
@@ -393,6 +395,7 @@ end
 if_abi none
 else
 
+	// hydro: function writer_set_indent(w: *JsonWriter, spaces: u32)
 	contract writer_set_indent
 		inputs    abi.arg0, abi.arg1
 		outputs   none
@@ -401,6 +404,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function writer_object_begin(w: *JsonWriter): bool
 	contract writer_object_begin
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -409,6 +413,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function writer_object_end(w: *JsonWriter): bool
 	contract writer_object_end
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -417,6 +422,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function writer_array_begin(w: *JsonWriter): bool
 	contract writer_array_begin
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -425,6 +431,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function writer_array_end(w: *JsonWriter): bool
 	contract writer_array_end
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -433,6 +440,7 @@ else
 		stack_net 0
 	end
 
+	// hydro: function writer_key(w: *JsonWriter, key_ptr: *const u8, key_len: usize): bool
 	contract writer_key
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0

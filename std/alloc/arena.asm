@@ -507,6 +507,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/alloc/arena.hydro ver=1.0.0 blake3=cfbe8415124957f4cbf8bb4ea58fc6ac1b45aad8383114a3e7f0f0b3880c6191
+// @hydro-input kind=hydro path=std/alloc/arena.hydro ver=1.0.0 blake3=38dc9b3ec98a3014475a1dc6fc9edc2b5b84dcc1bf3bd6ecae0acbc00316519f
 // @hydro-input kind=asm path=std/types.asm ver=1.0.0 blake3=88545a4c10bc8c5a0106efcfbd6231d923760ec909065e79d01031337ac4b619
 // @hydro-provenance-end

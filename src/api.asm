@@ -667,7 +667,7 @@ _hydro_keyword:
 	end
 
 align 4
-// Return (item, kind). Private functions still open a body but have no item.
+// Return (item, kind). Private functions and shaders still open a body but have no item.
 _hydro_decl:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
@@ -682,6 +682,24 @@ _hydro_decl:
 			a0 := r0
 			if a0 == 0 then
 				a0 = first
+			elseif a0 <u last then
+				// Skip the ABI literal without moving the signature start.
+				t0:32 = mem8[a0]
+				if t0:32 == '"' then
+					a0 += 1
+					while a0 <u last do
+						t0:32 = mem8[a0]
+						a0 += 1
+						if t0:32 == '"' then
+							break
+						elseif t0:32 == '\\' then
+							a0 += 1
+						end
+					end
+					a1 = last
+					invoke _trim_slice
+					a0 := r0
+				end
 			end
 			a1 = last
 			addr.near @a2, api_h_decls
@@ -691,13 +709,12 @@ _hydro_decl:
 			end
 			kind = r1
 			name_p = r0
-			if kind == ApiKind.FUNCTION then
-				t0 = mem64[stack + frame.exported]
-				if t0 == 0 then
-					r0 = 0
-					goto .hd_done
-				end
-			elseif kind == ApiKind.SHADER then
+			t0 = mem64[stack + frame.exported]
+			if t0 == 0 then
+				r0 = 0
+				goto .hd_done
+			end
+			if kind == ApiKind.SHADER then
 				a0 = name_p
 				a1 = last
 				addr.near @a2, api_h_stages
@@ -710,6 +727,12 @@ _hydro_decl:
 			first = name_p
 			while first <u last do
 				a0:32 = mem8[first]
+				if kind == ApiKind.FUNCTION then
+					if a0:32 == '.' then
+						first += 1
+						continue
+					end
+				end
 				invoke sys.is_ident_char
 				if r0 == 0 then
 					break
@@ -782,6 +805,9 @@ _hydro_depth:
 					continue
 				end
 				first = pos
+				if c:32 == '.' then
+					pos += 1
+				end
 				while pos <u last do
 					a0:32 = mem8[pos]
 					invoke sys.is_ident_char
@@ -798,6 +824,21 @@ _hydro_depth:
 				a1 = pos
 				addr.near @a2, api_h_blocks
 				invoke _hydro_keyword
+				if r1 == 2 then
+					// Only block defer opens a scope; defer call() does not.
+					a0 = pos
+					a1 = last
+					invoke _trim_slice
+					a0 := r0
+					a1 = last
+					addr.near @a2, api_kw_do
+					invoke _starts_kw
+					if r0 ~= 0 then
+						depth += 1
+						pos = r0
+					end
+					continue
+				end
 				depth += r1
 				if depth == 0 then
 					break
@@ -1134,6 +1175,8 @@ _scan_lines:
 					if r0 == 0 then
 						if r1 == ApiKind.FUNCTION then
 							mode = 4
+						elseif r1 == ApiKind.SHADER then
+							mode = 4
 						end
 						continue
 					end
@@ -1230,9 +1273,19 @@ _scan_lines:
 					continue
 				end
 
-				// Non-contract declaration clears pending // hydro: annotation
-				t0 = 0
-				mem64[stack + frame.pend_hydro] = t0
+				// Generated contracts can be wrapped in target conditionals.
+				t0 = mem64[stack + frame.pend_hydro]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.p_raw]
+					a1 = mem64[stack + frame.p_end]
+					addr.near @a2, api_conditionals
+					invoke _hydro_keyword
+					if r0 ~= 0 then
+						continue
+					end
+					t0 = 0
+					mem64[stack + frame.pend_hydro] = t0
+				end
 
 				// 3. region <header>
 				a0 = mem64[stack + frame.p_raw]
@@ -1723,6 +1776,7 @@ _emit_api_text:
 				t0 &= AF_HYDRO_SIGNATURE
 				if t0 ~= 0 then
 					a0 = mem64[it + ApiItem.extra]
+					.api_signature:
 					invoke sys.out_cstr
 					addr.near @a0, api_t_line
 					invoke sys.out_cstr
@@ -1829,6 +1883,11 @@ _emit_api_text:
 						end
 						a0 = 10
 						invoke sys.out_push_byte
+					when ApiKind.FUNCTION then
+						addr.near @a0, api_t_function
+						invoke sys.out_cstr
+						a0 = mem64[it + ApiItem.name]
+						goto .api_signature
 					else
 						// ApiKind.CONTRACT
 						addr.near @a0, api_t_contract
@@ -3230,13 +3289,27 @@ api_h_attrs:
 	qword api_kw_calls - api_h_attrs, 0
 	qword api_kw_spills - api_h_attrs, 0
 	qword 0
+api_conditionals:
+	qword api_kw_ifarch - api_conditionals, 0
+	qword api_kw_elseifarch - api_conditionals, 0
+	qword api_kw_ifabi - api_conditionals, 0
+	qword api_kw_elseifabi - api_conditionals, 0
+	qword api_kw_else - api_conditionals, 0
+	qword api_kw_end - api_conditionals, 0
+	qword 0
 api_h_blocks:
+	qword api_kw_defer - api_h_blocks, 2
 	qword api_kw_end - api_h_blocks, -1
 	qword api_kw_if - api_h_blocks, 1
 	qword api_kw_while - api_h_blocks, 1
 	qword api_kw_for - api_h_blocks, 1
 	qword api_kw_match - api_h_blocks, 1
 	qword 0
+api_kw_elseifarch: byte "elseif_arch", 0
+api_kw_elseifabi: byte "elseif_abi", 0
+api_kw_else: byte "else", 0
+api_kw_defer: byte "defer", 0
+api_kw_do: byte "do", 0
 api_kw_function: byte "function", 0
 api_kw_union: byte "union", 0
 api_kw_type: byte "type", 0
@@ -3294,6 +3367,7 @@ api_t_import:    byte "import ", 0
 api_t_pin:       byte "pin ", 0
 api_t_bitfield:  byte "bitfield ", 0
 api_t_shader:    byte "shader ", 0
+api_t_function: byte "function ", 0
 api_t_union: byte "union ", 0
 api_t_struct:    byte "struct ", 0
 api_t_enum:      byte "enum ", 0

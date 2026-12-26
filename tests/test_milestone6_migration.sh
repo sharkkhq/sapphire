@@ -373,10 +373,18 @@ main:
 				r0 = 1
 				goto .done
 			end
+			if r0 == 0 then
+				r0 = 11
+				goto .done
+			end
 			a0 = pa
 			invoke arena.remaining
 			if r0 >u 224 then
 				r0 = 2
+				goto .done
+			end
+			if r0 <u 208 then
+				r0 = 12
 				goto .done
 			end
 			r0 = 0
@@ -407,7 +415,8 @@ region text
 		if not ok or p == nil then
 			return 1
 		end
-		if arena.remaining(&ar) > 104 then
+		local rem: usize = arena.remaining(&ar)
+		if rem > 104 or rem < 96 then
 			return 2
 		end
 		return 0
