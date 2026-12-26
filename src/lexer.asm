@@ -556,9 +556,7 @@ _lex_core:
 			while pos <s slen do
 				a0 = mem8[src + pos]
 				a1 = mem8[t1 + a0]
-				a2:32 = a1:32
-				a2:32 &= 48
-				if a2:32 == 0 then
+				if a1:32 <u 16 then
 					goto .dispatch
 				end
 				pos += 1
@@ -876,7 +874,10 @@ _lex_core:
 				a5 &= a0
 				a5 &= a3
 				if a5 ~= 0 then
-					break
+					a0 = ctz64(a5)
+					a0 >>= 3
+					pos += a0
+					goto .lc_eol
 				end
 				pos += 8
 			end
@@ -887,6 +888,7 @@ _lex_core:
 				end
 				pos += 1
 			end
+			.lc_eol:
 			a0 = mem64[state + sapphire.ST_COLLECT_ADV]
 			if a0 == 0 then
 				goto .loop
@@ -2514,7 +2516,14 @@ _lex_core:
 											t1 &= a0
 											t1 &= a3
 											if t1 ~= 0 then
-												break
+												a0 = ctz64(t1)
+												a0 >>= 3
+												pos += a0
+												pos += 1
+												a2 = mem64[stack + frame.sp_line]
+												a2 += 1
+												mem64[stack + frame.sp_line] = a2
+												goto .sk_bol
 											end
 											pos += 8
 										end

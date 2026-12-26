@@ -98,14 +98,34 @@ contract opt_a64_pass
 	stack_net 0
 end
 
-contract refine_opt_flag_liveness
+contract _opt_flag_returns
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _opt_reg_returns
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _prepare_opt_liveness
 	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 
-contract refine_opt_reg_liveness
+contract _refine_opt_liveness
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _refresh_opt_cfg
 	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
@@ -8103,42 +8123,24 @@ opt_a64_max_pass:
 // ============================================================================
 
 align 4
-// refine_opt_flag_liveness(arg0=AdviseCtx*) -> ret0=converged(1/0)
-// Soundly refines CF_LIVE_F for portable `ret` and `call`:
-// 1. Forward CFG BFS marks every statement reachable from ANY flag-preserving contract
-//    (`(CT_FLAGS & CT_FLG_CLOB_FLAGS) == 0`), handling inner labels & cross-routine gotos.
-// 2. Portable `ret` has in_f=0 ONLY when NOT reachable from any flag-preserving contract.
-// 3. Portable `call` propagates out_f from fallthrough `idx+1` unless direct callee's contract
-//    explicitly declares `CT_FLG_CLOB_FLAGS` (preserving live flags across flag-preserving calls!).
-// 4. Returns 0 if the monotone fixed-point did not converge (never under-approximates!).
-refine_opt_flag_liveness:
+// Mark returns reachable from flag-preserving contracts.
+_opt_flag_returns:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let u0 @ abi.arg1, u1 @ abi.arg2, u2 @ abi.arg3, u3 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1
-		let ctx @ abi.s0, cfg @ abi.s1, slen @ abi.s2, idx @ abi.s3, chg @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(all_f: u64, iter: u64, out_f: u64, fpres: u64, qbuf: u64, qhead: u64, qtail: u64, st_p: u64), align 16
+		let ctx @ abi.s0, cfg @ abi.s1, slen @ abi.s2, idx @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(fpres: u64, qbuf: u64, qhead: u64, qtail: u64), align 16
 			ctx = a0
+			mem64[stack + frame.qbuf] = a1
 			cfg = mem64[ctx + advise.AC_CFG]
 			slen = mem64[state + sapphire.ST_STMT_LEN]
-			t0 = mem64[state + sapphire.ST_ARCH]
-			if t0 == sapphire.ARCH_AARCH64 then
-				t1 = advise.AF_ALL
-			else
-				t1 = advise.XF_ALL
-			end
-			mem64[stack + frame.all_f] = t1
-
-			// Allocate fpres[slen] (u8, zeroed by sys.alloc) and BFS queue qbuf[slen] (u32)
+			// Allocate fpres[slen] (u8, zeroed by sys.alloc) and reuse the caller's queue
 			a0 = slen
 			a0 += 1
 			invoke sys.alloc
 			mem64[stack + frame.fpres] = r0
-			a0 = slen
-			a0 += 1
-			a0 <<= 2
-			invoke sys.alloc
-			mem64[stack + frame.qbuf] = r0
+
 			t0 = 0
 			mem64[stack + frame.qhead] = t0
 			mem64[stack + frame.qtail] = t0
@@ -8252,231 +8254,28 @@ refine_opt_flag_liveness:
 				t0 = mem64[stack + frame.qhead]
 				t1 = mem64[stack + frame.qtail]
 			end
-
-			// Reset CF_LIVE_F to 0 before monotone fixed-point recomputation
-			idx = 0
-			while idx <s slen do
-				t0 = idx
-				t1 = advise.CF_SIZE
-				t0 *= t1
-				t0 += cfg
-				t1 = 0
-				mem64[t0 + advise.CF_LIVE_F] = t1
-				idx += 1
-			end
-
-			// Monotone backward flag-liveness fixed point (converges in <= slen * 6 iterations;
-			// returns 0 without optimizing if somehow not converged).
-			t0 = 0
-			mem64[stack + frame.iter] = t0
-			chg = 1
-			while chg ~= 0 do
-				t0 = mem64[stack + frame.iter]
-				t1 = slen
-				t1 <<= 3
-				t1 += 128
-				if t0 >=s t1 then
-					break
-				end
-				t0 += 1
-				mem64[stack + frame.iter] = t0
-				chg = 0
-				idx = slen
-				while idx ~= 0 do
-					idx -= 1
-					t0 = idx
-					t1 = advise.CF_SIZE
-					t0 *= t1
-					t0 += cfg
-					u1 = mem64[t0 + advise.CF_META]
-					u2 = u1
-					u2 &= advise.CFM_PASSTHRU
-					if u2 ~= 0 then
-						u2 = mem64[t0 + advise.CF_SUCC0]
-						if u2 >=s 0 then
-							u3 = advise.CF_SIZE
-							u2 *= u3
-							u2 += cfg
-							u2:32 = mem32[u2 + advise.CF_LIVE_F]
-						else
-							u2 = mem64[stack + frame.all_f]
-						end
-						mem64[stack + frame.out_f] = u2
-					else
-						u2 = u1
-						u2 &= advise.CFM_ESCAPES
-						if u2 ~= 0 then
-							// Portable `ret`: flags dead on entry iff NOT reachable from a flag-preserving contract
-							u3 = u1
-							u3 &= advise.CFM_RET
-							if u3 ~= 0 then
-								u2 = mem64[stack + frame.fpres]
-								u2:32 = mem8[u2 + idx]
-								if u2:32 == 0 then
-									a0 = idx
-									invoke core.stmt_ptr
-									a0 := r0
-									invoke is_opt_sugar
-									t0 = idx
-									t1 = advise.CF_SIZE
-									t0 *= t1
-									t0 += cfg
-									if r0 ~= 0 then
-										u2 = 0
-										mem64[stack + frame.out_f] = u2
-										goto .rf_pack
-									end
-								end
-								u2 = mem64[stack + frame.all_f]
-								mem64[stack + frame.out_f] = u2
-								goto .rf_pack
-							end
-							// Portable `call`: propagate live_in_f from fallthrough idx+1 unless direct callee clobbers flags
-							u3 = u1
-							u3 &= advise.CFM_CALL
-							if u3 ~= 0 then
-								a0 = idx
-								invoke core.stmt_ptr
-								mem64[stack + frame.st_p] = r0
-								a0 := r0
-								invoke is_opt_sugar
-								t0 = idx
-								t1 = advise.CF_SIZE
-								t0 *= t1
-								t0 += cfg
-								if r0 ~= 0 then
-									// Compute out_f from fallthrough idx + 1
-									u2 = idx
-									u2 += 1
-									if u2 <s slen then
-										u3 = advise.CF_SIZE
-										u2 *= u3
-										u2 += cfg
-										u2:32 = mem32[u2 + advise.CF_LIVE_F]
-									else
-										u2 = mem64[stack + frame.all_f]
-									end
-									mem64[stack + frame.out_f] = u2
-									// If out_f != 0, check if direct callee contract kills flags (CT_FLG_CLOB_FLAGS)
-									if u2 ~= 0 then
-										a1 = mem64[t0 + advise.CF_BRTGT]
-										if a1 ~= 0 then
-											t1 = mem64[state + sapphire.ST_CT_HT]
-											if t1 ~= 0 then
-												a0 = mem64[stack + frame.st_p]
-												invoke advise.resolve_expr_to_label_sym
-												if r0 >=s 0 then
-													a0 := r0
-													invoke core.sym_ptr
-													a1 = mem64[r0 + sapphire.SM_NAME]
-													a0 = mem64[r0 + sapphire.SM_MOD]
-													invoke core_abi.ct_ht_lookup
-													if r0 ~= 0 then
-														t1 = mem64[r0 + sapphire.CT_FLAGS]
-														t1 &= sapphire.CT_FLG_CLOB_FLAGS
-														if t1 ~= 0 then
-															u2 = 0
-														else
-															u2 = mem64[stack + frame.out_f]
-														end
-													else
-														u2 = mem64[stack + frame.out_f]
-													end
-												else
-													u2 = mem64[stack + frame.out_f]
-												end
-											end
-										end
-										t0 = idx
-										t1 = advise.CF_SIZE
-										t0 *= t1
-										t0 += cfg
-									end
-									goto .rf_pack
-								end
-							end
-							u2 = mem64[stack + frame.all_f]
-							mem64[stack + frame.out_f] = u2
-						else
-							// normal insn
-							u2 = mem64[t0 + advise.CF_SUCC0]
-							if u2 >=s 0 then
-								u3 = advise.CF_SIZE
-								u2 *= u3
-								u2 += cfg
-								u3:32 = mem32[u2 + advise.CF_LIVE_F]
-								mem64[stack + frame.out_f] = u3
-							else
-								u3 = mem64[stack + frame.all_f]
-								mem64[stack + frame.out_f] = u3
-							end
-							u2 = u1
-							u2 &= advise.CFM_COND
-							if u2 ~= 0 then
-								u2 = mem64[t0 + advise.CF_SUCC1]
-								if u2 >=s 0 then
-									u3 = advise.CF_SIZE
-									u2 *= u3
-									u2 += cfg
-									u3:32 = mem32[u2 + advise.CF_LIVE_F]
-								else
-									u3 = mem64[stack + frame.all_f]
-								end
-								t1 = mem64[stack + frame.out_f]
-								t1 |= u3
-								mem64[stack + frame.out_f] = t1
-							end
-							// in_f = rflags | (out_f & ~kflags)
-							u2 = mem64[t0 + advise.CF_KFLAGS]
-							u2 = ~u2
-							u3 = mem64[stack + frame.out_f]
-							u2 &= u3
-							u3 = mem64[t0 + advise.CF_RFLAGS]
-							u2 |= u3
-						end
-					end
-					.rf_pack:
-					t1 = mem64[stack + frame.out_f]
-					t1 <<= 32
-					u2 |= t1
-					t1 = mem64[t0 + advise.CF_LIVE_F]
-					if t1 ~= u2 then
-						mem64[t0 + advise.CF_LIVE_F] = u2
-						chg = 1
-					end
-				end
-			end
-			if chg == 0 then
-				r0 = 1
-			else
-				r0 = 0
-			end
+			r0 = mem64[stack + frame.fpres]
 		end
 		ret
 	end
 
 align 4
-// refine_opt_reg_liveness(arg0=AdviseCtx*) -> ret0=converged(1/0)
-// Soundly refines CF_LIVE_R for portable `ret` and direct contracted `call`:
-// 1. Forward CFG BFS from every contracted routine unions `CT_OUT_MASK | base_ret_mask`
-//    into `rret[s]`; forward BFS from every uncontracted top-level label sets `rret[s] = all_r`.
-// 2. Portable `ret` has `in_r = rret[idx]` (100% sound across shared rets & uncontracted code).
-// 3. Portable direct `call foo` (contracted) has `in_r = foo.CT_IN_MASK | sp_bit | (out_r(idx+1) & ~foo.CT_OUT_MASK)`.
-// 4. Returns 0 if monotone fixed-point did not converge (never under-approximates!).
-refine_opt_reg_liveness:
+// Union the required return masks of all enclosing routines, including shared tails.
+_opt_reg_returns:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let u0 @ abi.arg1, u1 @ abi.arg2, u2 @ abi.arg3, u3 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1
-		let ctx @ abi.s0, cfg @ abi.s1, slen @ abi.s2, idx @ abi.s3, chg @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(all_r: u64, base_ret: u64, sp_bit: u64, rret: u64, qbuf: u64, qhead: u64, qtail: u64, iter: u64, out_r: u64, st_p: u64, seed_m: u64), align 16
+		let ctx @ abi.s0, cfg @ abi.s1, slen @ abi.s2, idx @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(all_r: u64, base_ret: u64, rret: u64, qbuf: u64, qhead: u64, qtail: u64, seed_m: u64), align 16
 			ctx = a0
+			mem64[stack + frame.qbuf] = a1
 			cfg = mem64[ctx + advise.AC_CFG]
 			slen = mem64[state + sapphire.ST_STMT_LEN]
 			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			if t0 == 0 then
-				r0 = 1
-				goto .ret                           // no contracts: keep build_cfg conservative CF_LIVE_R
+				r0 = 0
+				goto .ret
 			end
 
 			t0 = mem64[state + sapphire.ST_ARCH]
@@ -8485,8 +8284,6 @@ refine_opt_reg_liveness:
 				mem64[stack + frame.all_r] = t1
 				movi @t1, 0xFFFC0000                // x18..x30, sp
 				mem64[stack + frame.base_ret] = t1
-				movi @t1, 0x80000000                // bit 31 = sp
-				mem64[stack + frame.sp_bit] = t1
 			else
 				t1 = advise.XREG_ALL
 				mem64[stack + frame.all_r] = t1
@@ -8498,8 +8295,6 @@ refine_opt_reg_liveness:
 				t1 = mem64[r0 + sapphire.AP_SAVED_GP]
 				t1 |= 16                            // include the stack pointer
 				mem64[stack + frame.base_ret] = t1
-				t1 = 16                             // bit 4 = rsp
-				mem64[stack + frame.sp_bit] = t1
 			end
 
 			// Also union any active ST_PINS physical register bits into base_ret
@@ -8531,17 +8326,12 @@ refine_opt_reg_liveness:
 				end
 			end
 
-			// Allocate rret[slen] (u32, zeroed) & BFS queue qbuf[slen] (u32)
+			// Allocate rret[slen] (u32, zeroed)
 			a0 = slen
 			a0 += 1
 			a0 <<= 2
 			invoke sys.alloc
 			mem64[stack + frame.rret] = r0
-			a0 = slen
-			a0 += 1
-			a0 <<= 2
-			invoke sys.alloc
-			mem64[stack + frame.qbuf] = r0
 
 			// Phase A: For every top-level SYM_LABEL, seed its reachable CFG with:
 			//   contracted -> base_ret | ct.CT_OUT_MASK ; uncontracted -> all_r
@@ -8664,204 +8454,252 @@ refine_opt_reg_liveness:
 				end
 				idx += 1
 			end
+			r0 = mem64[stack + frame.rret]
+			.ret:
+		end
+		ret
+	end
 
-			// Reset CF_LIVE_R to 0 before monotone backward fixed-point
+align 4
+// Resolve each portable call once per CFG. Reuse the BFS queue as a call table:
+// 0 = conservative escape, -1 = portable without contract, otherwise ContractDecl*.
+// Other escapes have constant live-in and live-out, including shared returns.
+_prepare_opt_liveness:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, rec @ abi.s1, idx @ abi.s2, calls @ abi.s3, slen @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fpres: u64, rret: u64, stmt: u64), align 16
+			ctx = a0
+			rec = mem64[ctx + advise.AC_CFG]
+			slen = mem64[state + sapphire.ST_STMT_LEN]
+			a0 = slen
+			a0 <<= 3
+			invoke sys.alloc
+			calls = r0
+			a0 = ctx
+			a1 = calls
+			invoke _opt_flag_returns
+			mem64[stack + frame.fpres] = r0
+			a0 = ctx
+			a1 = calls
+			invoke _opt_reg_returns
+			mem64[stack + frame.rret] = r0
 			idx = 0
 			while idx <s slen do
-				t0 = idx
-				t1 = advise.CF_SIZE
-				t0 *= t1
-				t0 += cfg
-				t1 = 0
-				mem64[t0 + advise.CF_LIVE_R] = t1
+				t0 = mem64[rec + advise.CF_META]
+				t0 &= advise.CFM_CALL | advise.CFM_RET
+				if t0 == 0 then
+					goto .next
+				end
+				t0 = 0
+				mem64[calls + idx * 8] = t0
+				a0 = idx
+				invoke core.stmt_ptr
+				mem64[stack + frame.stmt] = r0
+				a0 := r0
+				invoke is_opt_sugar
+				if r0 == 0 then
+					goto .next
+				end
+				t0 = mem64[rec + advise.CF_META]
+				t0 &= advise.CFM_RET
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.fpres]
+					t1:32 = mem8[t0 + idx]
+					if t1 == 0 then
+						mem64[rec + advise.CF_LIVE_F] = t1
+					end
+					t0 = mem64[stack + frame.rret]
+					if t0 ~= 0 then
+						t1:32 = mem32[t0 + idx * 4]
+						if t1 ~= 0 then
+							mem32[rec + advise.CF_LIVE_R] = t1:32
+							mem32[rec + advise.CF_LIVE_R + 4] = t1:32
+						end
+					end
+					goto .next
+				end
+				t0 = -1
+				mem64[calls + idx * 8] = t0
+				a1 = mem64[rec + advise.CF_BRTGT]
+				if a1 == 0 then
+					goto .next
+				end
+				t0 = mem64[state + sapphire.ST_CT_HT]
+				if t0 == 0 then
+					goto .next
+				end
+				a0 = mem64[stack + frame.stmt]
+				invoke advise.resolve_expr_to_label_sym
+				if r0 >=s 0 then
+					a0 := r0
+					invoke core.sym_ptr
+					a1 = mem64[r0 + sapphire.SM_NAME]
+					a0 = mem64[r0 + sapphire.SM_MOD]
+					invoke core_abi.ct_ht_lookup
+					if r0 ~= 0 then
+						mem64[calls + idx * 8] = r0
+					end
+				end
+				.next:
+				rec += advise.CF_SIZE
 				idx += 1
 			end
+			r0 = calls
+		end
+		ret
+	end
 
-			// Phase B: Monotone backward GP register liveness fixed-point
-			t0 = 0
-			mem64[stack + frame.iter] = t0
-			chg = 1
-			while chg ~= 0 do
-				t0 = mem64[stack + frame.iter]
-				t1 = slen
-				t1 <<= 4
-				t1 += 128
-				if t0 >=s t1 then
-					break
+align 4
+// Solve flags and registers together from bottom. Only branch targets can
+// propagate a changed input to an already visited predecessor in reverse order.
+_refine_opt_liveness:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, out_f @ abi.arg2, out_r @ abi.arg3
+		let in_f @ abi.arg4, in_r @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+		let cfg @ abi.s0, rec @ abi.s1, idx @ abi.s2, calls @ abi.s3, slen @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(all_f: u64, all_r: u64, sp_bit: u64, changed: u64), align 16
+			cfg = mem64[a0 + advise.AC_CFG]
+			calls = a1
+			slen = mem64[state + sapphire.ST_STMT_LEN]
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				t0 = advise.AF_ALL
+				movi @t1, advise.AREG_ALL
+				movi @a0, 0x80000000
+			else
+				t0 = advise.XF_ALL
+				t1 = advise.XREG_ALL
+				a0 = 16
+			end
+			mem64[stack + frame.all_f] = t0
+			mem64[stack + frame.all_r] = t1
+			mem64[stack + frame.sp_bit] = a0
+			// Only target labels can be read before their first reverse visit.
+			// Keep the prepared escape masks; fallthrough inputs are overwritten.
+			rec = cfg
+			idx = 0
+			while idx <s slen do
+				t0 = mem64[rec + advise.CF_INBR]
+				if t0 ~= 0 then
+					t0 = 0
+					mem64[rec + advise.CF_LIVE_F] = t0
+					mem64[rec + advise.CF_LIVE_R] = t0
 				end
-				t0 += 1
-				mem64[stack + frame.iter] = t0
-				chg = 0
-				idx = slen
-				while idx ~= 0 do
-					idx -= 1
+				rec += advise.CF_SIZE
+				idx += 1
+			end
+			.again:
+			t0 = 0
+			mem64[stack + frame.changed] = t0
+			rec = advise.CF_SIZE
+			rec *= slen
+			rec += cfg
+			idx = slen
+			while idx ~= 0 do
+				idx -= 1
+				rec -= advise.CF_SIZE
+				a0 = mem64[rec + advise.CF_META]
+				t0 = a0
+				t0 &= advise.CFM_ESCAPES
+				if t0 ~= 0 then
+					a0 &= advise.CFM_CALL
+					if a0 == 0 then
+						goto .next
+					end
+					a1 = mem64[calls + idx * 8]
+					if a1 == 0 then
+						goto .next
+					end
 					t0 = idx
+					t0 += 1
+					if t0 <s slen then
+						out_f:32 = mem32[rec + advise.CF_SIZE + advise.CF_LIVE_F]
+						out_r:32 = mem32[rec + advise.CF_SIZE + advise.CF_LIVE_R]
+					else
+						out_f = mem64[stack + frame.all_f]
+						out_r = mem64[stack + frame.all_r]
+					end
+					if a1 <s 0 then
+						out_r = mem64[stack + frame.all_r]
+						in_r = out_r
+					else
+						t0 = mem64[a1 + sapphire.CT_FLAGS]
+						t0 &= sapphire.CT_FLG_CLOB_FLAGS
+						if t0 ~= 0 then
+							out_f = 0
+						end
+						in_r = mem64[a1 + sapphire.CT_OUT_MASK]
+						in_r = ~in_r
+						in_r &= out_r
+						t0 = mem64[a1 + sapphire.CT_IN_MASK]
+						in_r |= t0
+						t0 = mem64[stack + frame.sp_bit]
+						in_r |= t0
+					end
+					in_f = out_f
+					goto .store
+				end
+				t0 = mem64[rec + advise.CF_SUCC0]
+				if t0 >=s 0 then
 					t1 = advise.CF_SIZE
 					t0 *= t1
 					t0 += cfg
-					u1 = mem64[t0 + advise.CF_META]
-					u2 = u1
-					u2 &= advise.CFM_PASSTHRU
-					if u2 ~= 0 then
-						u2 = mem64[t0 + advise.CF_SUCC0]
-						if u2 >=s 0 then
-							u3 = advise.CF_SIZE
-							u2 *= u3
-							u2 += cfg
-							u2:32 = mem32[u2 + advise.CF_LIVE_R]
-						else
-							u2 = mem64[stack + frame.all_r]
-						end
-						mem64[stack + frame.out_r] = u2
-					else
-						u2 = u1
-						u2 &= advise.CFM_ESCAPES
-						if u2 ~= 0 then
-							// Portable `ret`: exact union of enclosing contracts' CT_OUT_MASK | base_ret
-							u3 = u1
-							u3 &= advise.CFM_RET
-							if u3 ~= 0 then
-								a0 = idx
-								invoke core.stmt_ptr
-								a0 := r0
-								invoke is_opt_sugar
-								t0 = idx
-								t1 = advise.CF_SIZE
-								t0 *= t1
-								t0 += cfg
-								if r0 ~= 0 then
-									u2 = mem64[stack + frame.rret]
-									u2:32 = mem32[u2 + idx * 4]
-									if u2:32 == 0 then
-										u2 = mem64[stack + frame.all_r]
-									end
-									mem64[stack + frame.out_r] = u2
-									goto .rr_pack
-								end
-								u2 = mem64[stack + frame.all_r]
-								mem64[stack + frame.out_r] = u2
-								goto .rr_pack
-							end
-							// Portable direct `call foo` (contracted): in_r = in_mask | sp | (out_r(idx+1) & ~out_mask)
-							u3 = u1
-							u3 &= advise.CFM_CALL
-							if u3 ~= 0 then
-								a0 = idx
-								invoke core.stmt_ptr
-								mem64[stack + frame.st_p] = r0
-								a0 := r0
-								invoke is_opt_sugar
-								t0 = idx
-								t1 = advise.CF_SIZE
-								t0 *= t1
-								t0 += cfg
-								if r0 ~= 0 then
-									a1 = mem64[t0 + advise.CF_BRTGT]
-									if a1 ~= 0 then
-										t1 = mem64[state + sapphire.ST_CT_HT]
-										if t1 ~= 0 then
-											a0 = mem64[stack + frame.st_p]
-											invoke advise.resolve_expr_to_label_sym
-											if r0 >=s 0 then
-												a0 := r0
-												invoke core.sym_ptr
-												a1 = mem64[r0 + sapphire.SM_NAME]
-												a0 = mem64[r0 + sapphire.SM_MOD]
-												invoke core_abi.ct_ht_lookup
-												if r0 ~= 0 then
-													mem64[stack + frame.seed_m] = r0 // ContractDecl*
-													// Compute out_r from fallthrough idx + 1
-													u2 = idx
-													u2 += 1
-													if u2 <s slen then
-														u3 = advise.CF_SIZE
-														u2 *= u3
-														u2 += cfg
-														u2:32 = mem32[u2 + advise.CF_LIVE_R]
-													else
-														u2 = mem64[stack + frame.all_r]
-													end
-													mem64[stack + frame.out_r] = u2
-													a0 = mem64[stack + frame.seed_m]
-													t1 = mem64[a0 + sapphire.CT_OUT_MASK]
-													t1 = ~t1
-													u2 &= t1
-													t1 = mem64[a0 + sapphire.CT_IN_MASK]
-													u2 |= t1
-													t1 = mem64[stack + frame.sp_bit]
-													u2 |= t1
-													t0 = idx
-													t1 = advise.CF_SIZE
-													t0 *= t1
-													t0 += cfg
-													goto .rr_pack
-												end
-											end
-										end
-									end
-									t0 = idx
-									t1 = advise.CF_SIZE
-									t0 *= t1
-									t0 += cfg
-								end
-							end
-							u2 = mem64[stack + frame.all_r]
-							mem64[stack + frame.out_r] = u2
-						else
-							// normal insn
-							u2 = mem64[t0 + advise.CF_SUCC0]
-							if u2 >=s 0 then
-								u3 = advise.CF_SIZE
-								u2 *= u3
-								u2 += cfg
-								u3:32 = mem32[u2 + advise.CF_LIVE_R]
-								mem64[stack + frame.out_r] = u3
-							else
-								u3 = mem64[stack + frame.all_r]
-								mem64[stack + frame.out_r] = u3
-							end
-							u2 = u1
-							u2 &= advise.CFM_COND
-							if u2 ~= 0 then
-								u2 = mem64[t0 + advise.CF_SUCC1]
-								if u2 >=s 0 then
-									u3 = advise.CF_SIZE
-									u2 *= u3
-									u2 += cfg
-									u3:32 = mem32[u2 + advise.CF_LIVE_R]
-								else
-									u3 = mem64[stack + frame.all_r]
-								end
-								t1 = mem64[stack + frame.out_r]
-								t1 |= u3
-								mem64[stack + frame.out_r] = t1
-							end
-							// in_r = rregs | (out_r & ~wregs)
-							u2 = mem64[t0 + advise.CF_WREGS]
-							u2 = ~u2
-							u3 = mem64[stack + frame.out_r]
-							u2 &= u3
-							u3 = mem64[t0 + advise.CF_RREGS]
-							u2 |= u3
-						end
-					end
-					.rr_pack:
-					t1 = mem64[stack + frame.out_r]
-					t1 <<= 32
-					u2 |= t1
-					t1 = mem64[t0 + advise.CF_LIVE_R]
-					if t1 ~= u2 then
-						mem64[t0 + advise.CF_LIVE_R] = u2
-						chg = 1
+					out_f:32 = mem32[t0 + advise.CF_LIVE_F]
+					out_r:32 = mem32[t0 + advise.CF_LIVE_R]
+				else
+					out_f = mem64[stack + frame.all_f]
+					out_r = mem64[stack + frame.all_r]
+				end
+				t0 = mem64[rec + advise.CF_SUCC1]
+				if t0 >=s 0 then
+					t1 = advise.CF_SIZE
+					t0 *= t1
+					t0 += cfg
+					t1:32 = mem32[t0 + advise.CF_LIVE_F]
+					out_f |= t1
+					t1:32 = mem32[t0 + advise.CF_LIVE_R]
+					out_r |= t1
+				end
+				a0 &= advise.CFM_PASSTHRU
+				if a0 ~= 0 then
+					in_f = out_f
+					in_r = out_r
+				else
+					in_f = mem64[rec + advise.CF_KFLAGS]
+					in_f = ~in_f
+					in_f &= out_f
+					t0 = mem64[rec + advise.CF_RFLAGS]
+					in_f |= t0
+					in_r = mem64[rec + advise.CF_WREGS]
+					in_r = ~in_r
+					in_r &= out_r
+					t0 = mem64[rec + advise.CF_RREGS]
+					in_r |= t0
+				end
+				.store:
+				t0 = mem64[rec + advise.CF_INBR]
+				if t0 ~= 0 then
+					t0:32 = mem32[rec + advise.CF_LIVE_F]
+					t1:32 = mem32[rec + advise.CF_LIVE_R]
+					t0 ^= in_f
+					t1 ^= in_r
+					t0 |= t1
+					if t0:32 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.changed] = t0
 					end
 				end
+				mem32[rec + advise.CF_LIVE_F] = in_f:32
+				mem32[rec + advise.CF_LIVE_F + 4] = out_f:32
+				mem32[rec + advise.CF_LIVE_R] = in_r:32
+				mem32[rec + advise.CF_LIVE_R + 4] = out_r:32
+				.next:
 			end
-			if chg == 0 then
-				r0 = 1
-			else
-				r0 = 0
+			t0 = mem64[stack + frame.changed]
+			if t0 ~= 0 then
+				goto .again
 			end
-			.ret:
 		end
 		ret
 	end
@@ -10888,12 +10726,132 @@ inline_tiny_callees:
 	end
 
 align 4
+// Reuse edges only if the rewritten instructions have the same control flow.
+// Deletions preserve indices; a deleted branch still requires a fresh graph.
+_refresh_opt_cfg:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, rec @ abi.s1, st @ abi.s2, idx @ abi.s3, slen @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meta: u64, target: u64, pending_call: u64), align 16
+			ctx = a0
+			t0 = 0
+			mem64[stack + frame.pending_call] = t0
+			rec = mem64[ctx + advise.AC_CFG]
+			st = mem64[state + sapphire.ST_STMTS]
+			slen = mem64[state + sapphire.ST_STMT_LEN]
+			idx = 0
+			while idx <s slen do
+				t0:32 = mem32[st + sapphire.SN_KIND]
+				if t0 == sapphire.STMT_ANCHOR then
+					t0 = mem64[rec + advise.CF_META]
+					if t0 == advise.CFM_PASSTHRU then
+						goto .next
+					end
+					if t0 ~= 0 then
+						goto .rebuild
+					end
+					mem64[rec + advise.CF_RFLAGS] = t0
+					mem64[rec + advise.CF_KFLAGS] = t0
+					mem64[rec + advise.CF_RREGS] = t0
+					mem64[rec + advise.CF_WREGS] = t0
+					t0 = advise.CFM_PASSTHRU
+					mem64[rec + advise.CF_META] = t0
+					// Only a deletion after a call can expose a new x86 call-to-next-PC.
+					a0 = mem64[stack + frame.pending_call]
+					if a0 ~= 0 then
+						a2 = a0
+						a2 -= 1
+						a0 = sapphire.SN_SIZE
+						a0 *= a2
+						t0 = mem64[state + sapphire.ST_STMTS]
+						a0 += t0
+						a1 = mem64[ctx + advise.AC_SYM2STMT]
+						t0 = 0
+						mem64[stack + frame.pending_call] = t0
+						invoke advise.is_fallthrough_call
+						if r0 ~= 0 then
+							goto .rebuild
+						end
+					end
+					goto .next
+				end
+				if t0 ~= sapphire.STMT_INSN then
+					goto .next
+				end
+				t0 = 0
+				mem64[stack + frame.pending_call] = t0
+				t0 = mem64[rec + advise.CF_META]
+				t1 = t0
+				t1 &= advise.CFM_CALL
+				if t1 ~= 0 then
+					t1 = mem64[state + sapphire.ST_ARCH]
+					if t1 == sapphire.ARCH_X86 then
+						t1 = idx
+						t1 += 1
+						mem64[stack + frame.pending_call] = t1
+					end
+					goto .next
+				end
+				t1 = t0
+				t1 &= advise.CFM_PASSTHRU | advise.CFM_RET
+				if t1 ~= 0 then
+					goto .next
+				end
+				mem64[stack + frame.meta] = t0
+				a0 = st
+				invoke is_opt_sugar
+				if r0 == 0 then
+					goto .next
+				end
+				t0 = mem64[rec + advise.CF_BRTGT]
+				mem64[stack + frame.target] = t0
+				t0 = 0
+				mem64[rec + advise.CF_RFLAGS] = t0
+				mem64[rec + advise.CF_KFLAGS] = t0
+				mem64[rec + advise.CF_RREGS] = t0
+				mem64[rec + advise.CF_WREGS] = t0
+				mem64[rec + advise.CF_META] = t0
+				mem64[rec + advise.CF_BRTGT] = t0
+				a0 = mem64[st + sapphire.SN_ARG1]
+				a1 = rec
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 == sapphire.ARCH_AARCH64 then
+					invoke advise.analyze_a64_cfg_entry
+				else
+					invoke advise.analyze_x86_cfg_entry
+				end
+				t0 = mem64[rec + advise.CF_META]
+				t1 = mem64[stack + frame.meta]
+				if t0 ~= t1 then
+					goto .rebuild
+				end
+				t0 = mem64[rec + advise.CF_BRTGT]
+				t1 = mem64[stack + frame.target]
+				if t0 ~= t1 then
+					goto .rebuild
+				end
+				.next:
+				rec += advise.CF_SIZE
+				st += sapphire.SN_SIZE
+				idx += 1
+			end
+			r0 = 1
+			goto .ret
+			.rebuild:
+			r0 = 0
+			.ret:
+		end
+		ret
+	end
+
+align 4
 // run_opt_stream() — run monotone fixed-point proven peephole loop over active ST_STMTS[0..ST_STMT_LEN)
 run_opt_stream:
 	do
-		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let ctx @ abi.s0, total @ abi.s1, sv_quiet @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ac: u8[advise.AC_SIZE], did_inline: u64), align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, total @ abi.s1, sv_quiet @ abi.s2, calls @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ac: u8[advise.AC_SIZE], did_inline: u64), align 16
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			if t0 <=s 0 then
 				goto .ret
@@ -10919,16 +10877,6 @@ run_opt_stream:
 			if t0 == 0 then
 				goto .done
 			end
-			a0 = ctx
-			invoke refine_opt_flag_liveness
-			if r0 == 0 then
-				goto .done
-			end
-			a0 = ctx
-			invoke refine_opt_reg_liveness
-			if r0 == 0 then
-				goto .done
-			end
 			// Once per stream under --opt max, inline tiny straight-line leaf callees (<= 8 insns)
 			// and rebuild CFG/liveness so all peepholes fold moves around the inlined body.
 			t0 = mem64[stack + frame.did_inline]
@@ -10946,6 +10894,13 @@ run_opt_stream:
 				end
 			end
 			a0 = ctx
+			invoke _prepare_opt_liveness
+			calls = r0
+			.refine:
+			a0 = ctx
+			a1 = calls
+			invoke _refine_opt_liveness
+			a0 = ctx
 			t0 = mem64[state + sapphire.ST_ARCH]
 			if t0 == sapphire.ARCH_AARCH64 then
 				invoke opt_a64_pass
@@ -10953,8 +10908,7 @@ run_opt_stream:
 				invoke opt_x64_pass
 			end
 			if r0 ~= 0 then
-				total += r0
-				goto .pass_lp
+				goto .refresh
 			end
 			// Run x86-64 CISC folding (M1-M3, S9-S11, S13-S17) & AArch64 addr/pre/post-index folding (A1, A2, A-addr-fold)
 			// under --opt safe & --opt max (M4 cmov & A3 csel remain gated on --opt max inside each pass)
@@ -10966,7 +10920,13 @@ run_opt_stream:
 				invoke opt_x64_max_pass
 			end
 			if r0 ~= 0 then
+				.refresh:
 				total += r0
+				a0 = ctx
+				invoke _refresh_opt_cfg
+				if r0 ~= 0 then
+					goto .refine
+				end
 				goto .pass_lp
 			end
 			// Invert branch-over-jmp (`jcc/b.cc .skip; jmp/b .tgt; .skip:` -> `j!cc/b.!cc .tgt`) under --opt safe & --opt max

@@ -459,6 +459,11 @@ exit:
 		end
 	end
 
+SYS_MADVISE_X64 = 28
+SYS_MADVISE_A64 = 233
+MADV_HUGEPAGE = 14
+HUGEPAGE_THRESH = 0x200000
+
 // mmap_anon(arg0=bytes) -> ret0=zeroed 16KiB-aligned anonymous RW mapping (fatals on failure)
 align 4
 mmap_anon:
@@ -519,22 +524,22 @@ mmap_anon:
 				cmp rax, -4096
 				ja .oom
 			end
-			movi @t0, 2097152
+			movi @t0, HUGEPAGE_THRESH
 			if s_sz >=u t0 then
 				if_abi darwin_a64
 				elseif_arch aarch64
 					str x0, [sp, frame.saved_ptr]
 					mov x1, @s_sz
-					mov x2, 14
-					mov x8, 233
+					mov x2, MADV_HUGEPAGE
+					mov x8, SYS_MADVISE_A64
 					svc 0
 					ldr x0, [sp, frame.saved_ptr]
 				elseif_arch x86
 					mov [rsp + frame.saved_ptr], rax
 					mov rdi, rax
 					mov rsi, @s_sz
-					mov edx, 14
-					mov eax, 28
+					mov edx, MADV_HUGEPAGE
+					mov eax, SYS_MADVISE_X64
 					syscall
 					mov rax, [rsp + frame.saved_ptr]
 				end
