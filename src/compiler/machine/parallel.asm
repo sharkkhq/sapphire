@@ -76,20 +76,11 @@ contract _collect
 	stack_net 0
 end
 
-if_arch aarch64
-	contract run_indexed_jobs
-		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.arg6, abi.arg7, state
-		outputs abi.ret0
-		clobbers abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract run_indexed_jobs
-		inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-		outputs abi.ret0
-		clobbers abi.volatile_gp, flags
-		stack_net 0
-	end
+contract run_jobs
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
 end
 
 align 4
@@ -356,54 +347,55 @@ _collect:
 // (count, requested_jobs, flags, worker, context, codes, buffers, lengths)
 // Return the first nonzero code in index order, independent of dispatch order.
 align 4
-run_indexed_jobs:
+// run_jobs(arg0=count, arg1=requested_jobs, arg2=flags, arg3=Jobs*) -> ret0=overall_rc
+run_jobs:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let jobs @ abi.s0, count @ abi.s1, sent @ abi.s2, active @ abi.s3, slot @ abi.s4
-		if_arch x86
-			t0 = mem64[stack + 8]
-			t1 = mem64[stack + 16]
-		else
-			let a6 @ abi.arg6, a7 @ abi.arg7
-			t0 = a6
-			t1 = a7
-		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(batch: u8[Jobs.SIZE], slots: u8[MAX_WORKERS * Slot.SIZE], reverse: u64, workers: u64, head: ptr), align 16
-			addr_stack @jobs, frame.batch
-			mem64[jobs + Jobs.buffers] = t0
-			mem64[jobs + Jobs.lengths] = t1
-			mem64[jobs + Jobs.codes] = a5
-			mem64[jobs + Jobs.context] = a4
-			mem64[jobs + Jobs.worker] = a3
+		let jobs @ abi.s0, count @ abi.s1, sent @ abi.s2, active @ abi.s3, head_i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slots: u8[MAX_WORKERS * Slot.SIZE], reverse: u64, workers: u64, tail_i: u64), align 16
 			count = a0
+			jobs = a3
 			a2 &= sapphire.CACHEF_SCHED_REVERSE
 			mem64[stack + frame.reverse] = a2
 			if count == 0 then
 				r0 = 0
-				goto .done
+				goto .rj_done
 			end
 			invoke effective_workers
 			mem64[stack + frame.workers] = r0
 			sent = 0
 			if r0 == 1 then
-				goto .serial
+				goto .rj_serial
 			end
 			active = 0
-			addr_stack @slot, frame.slots
-			mem64[stack + frame.head] = slot
+			head_i = 0
+			t0 = 0
+			mem64[stack + frame.tail_i] = t0
 			while sent <u count do
 				t0 = mem64[stack + frame.workers]
 				if active == t0 then
-					slot = mem64[stack + frame.head]
+					// Collect oldest active worker at slots[head_i]
+					a1 = head_i
+					t1 = Slot.SIZE
+					a1 *= t1
+					addr_stack @t1, frame.slots
+					a1 += t1
 					a0 = jobs
-					a1 = slot
 					invoke _collect
 					active -= 1
-					t0 = slot
-					t0 += Slot.SIZE
-					mem64[stack + frame.head] = t0
+					head_i += 1
+					t0 = mem64[stack + frame.workers]
+					if head_i == t0 then
+						head_i = 0
+					end
 				end
+				// Start next worker at slots[tail_i]
+				a1 = mem64[stack + frame.tail_i]
+				t1 = Slot.SIZE
+				a1 *= t1
+				addr_stack @t1, frame.slots
+				a1 += t1
 				t0 = mem64[stack + frame.reverse]
 				t1 = sent
 				if t0 ~= 0 then
@@ -411,44 +403,39 @@ run_indexed_jobs:
 					t1 -= sent
 					t1 -= 1
 				end
-				mem64[slot + Slot.index] = t1
+				mem64[a1 + Slot.index] = t1
 				a0 = jobs
-				a1 = slot
 				invoke _start_worker
 				if r0 ~= 0 then
 					break
 				end
 				active += 1
 				sent += 1
-				slot += Slot.SIZE
-				t0 = mem64[stack + frame.workers]
-				t1 = Slot.SIZE
-				t0 *= t1
-				addr_stack @t1, frame.slots
-				t0 += t1
-				if slot == t0 then
-					mem64[stack + frame.head] = t1
+				t0 = mem64[stack + frame.tail_i]
+				t0 += 1
+				t1 = mem64[stack + frame.workers]
+				if t0 == t1 then
+					t0 = 0
 				end
+				mem64[stack + frame.tail_i] = t0
 			end
 			while active ~= 0 do
-				slot = mem64[stack + frame.head]
+				a1 = head_i
+				t1 = Slot.SIZE
+				a1 *= t1
+				addr_stack @t1, frame.slots
+				a1 += t1
 				a0 = jobs
-				a1 = slot
 				invoke _collect
 				active -= 1
-				slot += Slot.SIZE
+				head_i += 1
 				t0 = mem64[stack + frame.workers]
-				t1 = Slot.SIZE
-				t0 *= t1
-				addr_stack @t1, frame.slots
-				t0 += t1
-				if slot == t0 then
-					slot = t1
+				if head_i == t0 then
+					head_i = 0
 				end
-				mem64[stack + frame.head] = slot
 			end
 			if sent <u count then
-				.serial:
+				.rj_serial:
 				a0 = jobs
 				a1 = sent
 				a2 = count
@@ -461,14 +448,13 @@ run_indexed_jobs:
 			end
 			t0 = mem64[jobs + Jobs.codes]
 			t1 = 0
+			r0 = 0
 			while t1 <u count do
-				r0 = mem64[t0 + t1 * 8]
-				if r0 ~= 0 then
-					break
-				end
+				a1 = mem64[t0 + t1 * 8]
+				r0 |= a1
 				t1 += 1
 			end
-			.done:
+			.rj_done:
 		end
 		ret
 	end

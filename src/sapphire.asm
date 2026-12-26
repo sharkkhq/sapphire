@@ -1270,139 +1270,12 @@ host_main:
 						mem64[r0 + t0] = t1
 						t0 += 8
 					end
-					t0 = 0
-					mem64[stack + frame.ti] = t0
-					mem64[stack + frame.overall_rc] = t0
-					t0 = mem64[state + ST_ADV_FLAGS]
-					movi @t1, ADVF_JSON
-					t0 &= t1
-					if t0 ~= 0 then
-						a0 = 1
-						addr.near @a1, msg_mat_json_open
-						invoke sys.write_cstr
-					end
-					.chk_mat_lp:
-					t0 = mem64[stack + frame.ti]
-					t1 = mem64[stack + frame.ntgts]
-					if t0 >=s t1 then
-						t0 = mem64[state + ST_ADV_FLAGS]
-						movi @t1, ADVF_JSON
-						t0 &= t1
-						if t0 ~= 0 then
-							a0 = 1
-							t1 = mem64[stack + frame.overall_rc]
-							if t1 == 0 then
-								addr.near @a1, msg_mat_json_ok
-							else
-								addr.near @a1, msg_mat_json_fail
-							end
-							invoke sys.write_cstr
-						end
-						a0 = mem64[stack + frame.overall_rc]
-						invoke sys.exit
-					end
-					// Preserve live growable OUT_BUF across State snapshot restore.
-					// If --emit exe replaced ST_OUT_BUF with a per-target arena buffer (now unmapped),
-					// reset ST_OUT_BUF back to the still-valid ST_OUT_MMAP mapping.
-					t0 = mem64[state + ST_OUT_BUF]
-					t1 = mem64[state + ST_OUT_MMAP]
-					if t0 == t1 then
-						mem64[stack + frame.sv_obuf] = t0
-						t0 = mem64[state + ST_OUT_CAP]
-						mem64[stack + frame.sv_ocap] = t0
-					else
-						mem64[stack + frame.sv_obuf] = t1
-						t0 = 0
-						mem64[stack + frame.sv_ocap] = t0
-					end
-					mem64[stack + frame.sv_ommap] = t1
-					a1 = mem64[stack + frame.snap]
-					t0 = 0
-					while t0 <u ST_SIZE do
-						t1 = mem64[a1 + t0]
-						mem64[state + t0] = t1
-						t0 += 8
-					end
-					t0 = mem64[stack + frame.sv_obuf]
-					mem64[state + ST_OUT_BUF] = t0
-					t0 = mem64[stack + frame.sv_ocap]
-					if t0 ~= 0 then
-						mem64[state + ST_OUT_CAP] = t0
-					end
-					t0 = mem64[stack + frame.sv_ommap]
-					mem64[state + ST_OUT_MMAP] = t0
-					// Start a fresh per-target slab chain & reset output length
-					t0 = 0
-					mem64[state + ST_OUT_LEN] = t0
-					mem64[state + ST_SLAB_HEAD] = t0
-					mem64[state + ST_ARENA_CUR] = t0
-					mem64[state + ST_ARENA_END] = t0
-					// Select target[ti] and print `# target: <canonical>\n` (or ',' separator in --json mode)
-					t0 = mem64[stack + frame.ti]
-					t0 <<= 3
-					t0 += cli.CFG_TARGETS
-					t1 = mem64[stack + frame.cfg]
-					a0 = mem64[t1 + t0]
-					invoke cli.parse_target
-					t0 = mem64[state + ST_ADV_FLAGS]
-					movi @t1, ADVF_JSON
-					t0 &= t1
-					if t0 == 0 then
-						a0 = 1
-						addr.near @a1, msg_mat_hdr
-						invoke sys.write_cstr
-						t0 = mem64[stack + frame.ti]
-						t0 <<= 3
-						t0 += cli.CFG_TARGETS
-						t1 = mem64[stack + frame.cfg]
-						a1 = mem64[t1 + t0]
-						a0 = 1
-						invoke sys.write_cstr
-						a0 = 1
-						addr.near @a1, msg_mat_nl
-						invoke sys.write_cstr
-					else
-						t0 = mem64[stack + frame.ti]
-						if t0 ~= 0 then
-							a0 = 1
-							addr.near @a1, msg_mat_comma
-							invoke sys.write_cstr
-						end
-					end
-
-					a0 = in_path
-					invoke core_emit.assemble_file
-					if r0 == 0 then
-						t0 = 1
-						mem64[stack + frame.overall_rc] = t0
-						t0 = mem64[state + ST_ADV_FLAGS]
-						movi @t1, ADVF_JSON
-						t0 &= t1
-						if t0 ~= 0 then
-							t0 = mem64[stack + frame.ti]
-							t0 <<= 3
-							t0 += cli.CFG_TARGETS
-							t1 = mem64[stack + frame.cfg]
-							a0 = mem64[t1 + t0]
-							invoke emit_json_asm_err
-						end
-					else
-						invoke advise.run_advise
-						t0 = mem64[stack + frame.overall_rc]
-						t0 |= r0
-						mem64[stack + frame.overall_rc] = t0
-						a2 = mem64[state + ST_OUT_LEN]
-						if a2 ~= 0 then
-							a0 = 1
-							a1 = mem64[state + ST_OUT_BUF]
-							invoke sys.write_fd
-						end
-					end
-					invoke storage.release_compilation
-					t0 = mem64[stack + frame.ti]
-					t0 += 1
-					mem64[stack + frame.ti] = t0
-					goto .chk_mat_lp
+					a0 = mem64[stack + frame.snap]
+					a1 = mem64[stack + frame.cfg]
+					a2 = in_path
+					invoke _run_check_matrix
+					a0 := r0
+					invoke sys.exit
 				end
 			end
 
@@ -1956,18 +1829,17 @@ msg_mat_comma:    byte ",", 0
 msg_mat_json_open: byte "{\"results\":[", 0
 msg_mat_json_ok:   byte "],\"ok\":true}\n", 0
 msg_mat_json_fail: byte "],\"ok\":false}\n", 0
-contract emit_json_asm_err
+contract format_json_asm_err
 	inputs    abi.arg0, state
-	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 
 align 4
-// emit_json_asm_err(arg0=target_cstr) — emits JSON assembly failure object to stdout
-emit_json_asm_err:
+// format_json_asm_err(arg0=target_cstr) — formats JSON assembly failure object into ST_OUT_BUF
+format_json_asm_err:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let t0 @ abi.t0
+		let a0 @ abi.arg0, t0 @ abi.t0
 		let tgt @ abi.s0, msg @ abi.s1, file @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			tgt = a0
@@ -1999,10 +1871,223 @@ emit_json_asm_err:
 			end
 			a0 = '}'
 			invoke sys.out_push_byte
+		end
+		ret
+	end
+
+contract emit_json_asm_err
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+	stack_net 0
+end
+
+align 4
+// emit_json_asm_err(arg0=target_cstr) — emits JSON assembly failure object to stdout
+emit_json_asm_err:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		frame save abi.lr, align 16
+			invoke format_json_asm_err
 			a0 = 1
 			a1 = mem64[state + ST_OUT_BUF]
 			a2 = mem64[state + ST_OUT_LEN]
 			invoke sys.write_fd
+		end
+		ret
+	end
+
+struct ChkMatCtx, layout=c
+	snap:    u64
+	cfg:     u64
+	in_path: u64
+end
+
+contract _chk_mat_worker
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+// _chk_mat_worker(arg0=idx, arg1=ChkMatCtx*, arg2=state) -> ret0=rc
+_chk_mat_worker:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let idx @ abi.s0, mctx @ abi.s1, rc @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sv_obuf: u64, sv_ocap: u64, sv_ommap: u64), align 16
+			idx = a0
+			mctx = a1
+			t0 = mem64[state + ST_OUT_BUF]
+			t1 = mem64[state + ST_OUT_MMAP]
+			if t0 == t1 then
+				mem64[stack + frame.sv_obuf] = t0
+				t0 = mem64[state + ST_OUT_CAP]
+				mem64[stack + frame.sv_ocap] = t0
+			else
+				mem64[stack + frame.sv_obuf] = t1
+				t0 = 0
+				mem64[stack + frame.sv_ocap] = t0
+			end
+			mem64[stack + frame.sv_ommap] = t1
+			a1 = mem64[mctx + ChkMatCtx.snap]
+			t0 = 0
+			while t0 <u ST_SIZE do
+				t1 = mem64[a1 + t0]
+				mem64[state + t0] = t1
+				t0 += 8
+			end
+			t0 = mem64[stack + frame.sv_obuf]
+			mem64[state + ST_OUT_BUF] = t0
+			t0 = mem64[stack + frame.sv_ocap]
+			if t0 ~= 0 then
+				mem64[state + ST_OUT_CAP] = t0
+			end
+			t0 = mem64[stack + frame.sv_ommap]
+			mem64[state + ST_OUT_MMAP] = t0
+			t0 = 0
+			mem64[state + ST_OUT_LEN] = t0
+			mem64[state + ST_SLAB_HEAD] = t0
+			mem64[state + ST_ARENA_CUR] = t0
+			mem64[state + ST_ARENA_END] = t0
+
+			t0 = idx
+			t0 <<= 3
+			t0 += cli.CFG_TARGETS
+			t1 = mem64[mctx + ChkMatCtx.cfg]
+			a0 = mem64[t1 + t0]
+			invoke cli.parse_target
+
+			a0 = mem64[mctx + ChkMatCtx.in_path]
+			invoke core_emit.assemble_file
+			if r0 == 0 then
+				rc = 1
+				t0 = mem64[state + ST_ADV_FLAGS]
+				movi @t1, ADVF_JSON
+				t0 &= t1
+				if t0 ~= 0 then
+					t0 = idx
+					t0 <<= 3
+					t0 += cli.CFG_TARGETS
+					t1 = mem64[mctx + ChkMatCtx.cfg]
+					a0 = mem64[t1 + t0]
+					invoke format_json_asm_err
+				end
+			else
+				invoke advise.run_advise
+				rc = r0
+			end
+			invoke storage.release_compilation
+			r0 = rc
+		end
+		ret
+	end
+
+contract _run_check_matrix
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+align 4
+// _run_check_matrix(arg0=snap, arg1=cfg, arg2=in_path) -> ret0=overall_rc
+_run_check_matrix:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ntgts @ abi.s0, cfg @ abi.s1, ti @ abi.s2, overall @ abi.s3, is_json @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mctx: u8[ChkMatCtx.SIZE], batch: u8[40], codes: u64, bufs: u64, lens: u64), align 16
+			cfg = a1
+			ntgts = mem64[cfg + cli.CFG_NTARGETS]
+			addr_stack @t0, frame.mctx
+			mem64[t0 + ChkMatCtx.snap] = a0
+			mem64[t0 + ChkMatCtx.cfg] = cfg
+			mem64[t0 + ChkMatCtx.in_path] = a2
+
+			a0 = ntgts
+			a0 <<= 3
+			invoke sys.alloc
+			mem64[stack + frame.codes] = r0
+			a0 = ntgts
+			a0 <<= 3
+			invoke sys.alloc
+			mem64[stack + frame.bufs] = r0
+			a0 = ntgts
+			a0 <<= 3
+			invoke sys.alloc
+			mem64[stack + frame.lens] = r0
+
+			addr_stack @a3, frame.batch
+			addr.near @t0, _chk_mat_worker
+			mem64[a3 + parallel.Jobs.worker] = t0
+			addr_stack @t0, frame.mctx
+			mem64[a3 + parallel.Jobs.context] = t0
+			t0 = mem64[stack + frame.codes]
+			mem64[a3 + parallel.Jobs.codes] = t0
+			t0 = mem64[stack + frame.bufs]
+			mem64[a3 + parallel.Jobs.buffers] = t0
+			t0 = mem64[stack + frame.lens]
+			mem64[a3 + parallel.Jobs.lengths] = t0
+
+			a0 = ntgts
+			a1 = mem64[state + ST_JOBS]
+			a2 = mem64[state + ST_CACHE_FLAGS]
+			invoke parallel.run_jobs
+			overall = r0
+
+			is_json = mem64[state + ST_ADV_FLAGS]
+			movi @t1, ADVF_JSON
+			is_json &= t1
+			if is_json ~= 0 then
+				a0 = 1
+				addr.near @a1, msg_mat_json_open
+				invoke sys.write_cstr
+			end
+
+			ti = 0
+			while ti <s ntgts do
+				if is_json == 0 then
+					a0 = 1
+					addr.near @a1, msg_mat_hdr
+					invoke sys.write_cstr
+					t0 = ti
+					t0 <<= 3
+					t0 += cli.CFG_TARGETS
+					a1 = mem64[cfg + t0]
+					a0 = 1
+					invoke sys.write_cstr
+					a0 = 1
+					addr.near @a1, msg_mat_nl
+					invoke sys.write_cstr
+				else
+					if ti ~= 0 then
+						a0 = 1
+						addr.near @a1, msg_mat_comma
+						invoke sys.write_cstr
+					end
+				end
+				t0 = mem64[stack + frame.lens]
+				a2 = mem64[t0 + ti * 8]
+				if a2 ~= 0 then
+					t0 = mem64[stack + frame.bufs]
+					a1 = mem64[t0 + ti * 8]
+					a0 = 1
+					invoke sys.write_fd
+				end
+				ti += 1
+			end
+
+			if is_json ~= 0 then
+				a0 = 1
+				if overall == 0 then
+					addr.near @a1, msg_mat_json_ok
+				else
+					addr.near @a1, msg_mat_json_fail
+				end
+				invoke sys.write_cstr
+			end
+			r0 = overall
 		end
 		ret
 	end
@@ -2128,6 +2213,7 @@ include once "host/plan.asm" as plan
 align 4
 include once "host/hydro_bridge.asm" as hydro_bridge
 include once "host/cache.asm" as cache
+include once "compiler/machine/parallel.asm" as parallel
 align 4
 include once "lexer.asm"
 align 4
