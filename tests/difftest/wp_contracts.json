@@ -87,7 +87,7 @@
   },
   {
     "id": "wp11",
-    "label": "WP11 core (57/57)",
+    "label": "WP11 core (60/60)",
     "env_overlay": "tests/difftest/fixtures/wp11_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -118,7 +118,7 @@
       }
     ],
     "expected": {
-      "core.": 57
+      "core.": 60
     },
     "seed_mode": "counts"
   },

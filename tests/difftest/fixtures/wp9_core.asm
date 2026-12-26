@@ -56,6 +56,14 @@ contract find_ordinary_sym
     stack_net 0
 end
 
+contract sym_hash
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract add_sym
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
     outputs   abi.ret0
@@ -461,5 +469,26 @@ resolve_sym:
         a1 = 0
         a2 = 0
         a3 = 0
+        ret
+    end
+
+align 4
+sym_hash:
+    do
+        let owner @ abi.arg0, name @ abi.arg1, hash @ abi.arg2, cur @ abi.arg4
+        let chr @ abi.arg5, tmp @ abi.t1, res @ abi.ret0
+        movi @hash, 0x811c9dc5
+        movi @tmp, 0x01000193
+        hash:32 ~= owner:32
+        hash:32 *= tmp:32
+        cur = name
+        chr:32 = mem8[cur]
+        while chr ~= 0 do
+            hash:32 ~= chr:32
+            hash:32 *= tmp:32
+            cur += 1
+            chr:32 = mem8[cur]
+        end
+        res := hash
         ret
     end

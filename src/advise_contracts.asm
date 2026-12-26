@@ -733,35 +733,53 @@ find_adv_annot_at:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let ign_arr @ abi.s0, ign_len @ abi.s1, idx @ abi.s2
-		let rec @ abi.s3, txt @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file: u64, line: u64, kw: u64, kw_len: u64), align 16
+		let ign_len @ abi.s0, rec @ abi.s1, txt @ abi.s2
+		// Leaf fast path: 99%+ of calls have no annotation on `line` -> zero stack frame.
+		if a0 == 0 then
+			r0 = 0
+			ret
+		end
+		t0 = mem64[state + sapphire.ST_ADV_IGNORES]
+		if t0 == 0 then
+			r0 = 0
+			ret
+		end
+		t1 = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
+		if t1 <=s 0 then
+			r0 = 0
+			ret
+		end
+		.faa_pre:
+		a5 = mem64[t0 + sapphire.AI_IGN_LINE]
+		if a5 == a1 then
+			goto .faa_slow
+		end
+		t0 += sapphire.AI_IGN_SIZE
+		t1 -= 1
+		if t1 ~= 0 then
+			goto .faa_pre
+		end
+		r0 = 0
+		ret
+		.faa_slow:
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(file: u64, line: u64, kw: u64, kw_len: u64), align 16
 			mem64[stack + frame.file] = a0
 			mem64[stack + frame.line] = a1
 			mem64[stack + frame.kw] = a2
 			mem64[stack + frame.kw_len] = a3
-			if a0 == 0 then
-				r0 = 0
-				goto .faa_done
-			end
-			ign_arr = mem64[state + sapphire.ST_ADV_IGNORES]
-			ign_len = mem64[state + sapphire.ST_ADV_IGNORE_LEN]
-			if ign_arr == 0 then
-				r0 = 0
-				goto .faa_done
-			end
-			idx = 0
-			while idx <s ign_len do
-				t0 = sapphire.AI_IGN_SIZE
-				rec = idx
-				rec *= t0
-				rec += ign_arr
+			rec = t0
+			ign_len = t1
+			while ign_len ~= 0 do
 				t0 = mem64[rec + sapphire.AI_IGN_LINE]
 				t1 = mem64[stack + frame.line]
 				if t0 == t1 then
 					a0 = mem64[rec + sapphire.AI_IGN_FILE]
 					a1 = mem64[stack + frame.file]
-					invoke sys.streq
+					if a0 == a1 then
+						r0 = 1
+					else
+						invoke sys.streq
+					end
 					if r0 ~= 0 then
 						txt = mem64[rec + sapphire.AI_IGN_TEXT]
 						// Skip leading spaces/tabs
@@ -808,7 +826,8 @@ find_adv_annot_at:
 					end
 				end
 				.faa_nx:
-				idx += 1
+				rec += sapphire.AI_IGN_SIZE
+				ign_len -= 1
 			end
 			r0 = 0
 			.faa_done:
@@ -2255,11 +2274,14 @@ check_unsp_x86_reads:
 			// not named as an operand (e.g. umulh with a factor in RAX).
 			if nops == 1 then
 				a0 = mem64[ins + x86_enc.XI_MNEM]
-				addr.near @a1, advise.m_mul
-				invoke sys.streq
-				if r0 ~= 0 then
-					acc = mem64[cst + advise.CS_UNSP_GP]
-					acc &= 1
+				t0:32 = mem8[a0]
+				if t0:32 == 'm' then
+					addr.near @a1, advise.m_mul
+					invoke sys.streq
+					if r0 ~= 0 then
+						acc = mem64[cst + advise.CS_UNSP_GP]
+						acc &= 1
+					end
 				end
 			end
 			// Skip op0 ONLY when op0 is XOP_REG and the instruction is pure write-only on op0
@@ -2581,70 +2603,92 @@ cstate_merge:
 			end
 			// Intersect dst->slots with src->slots
 			old_ns = mem32[dst + advise.CS_NSLOTS]
-			t0 = mem32[src + advise.CS_NSLOTS]
-			mem64[stack + frame.src_ns] = t0
-			t0 = dst
-			t0 += advise.CS_SLOTS
-			mem64[stack + frame.d_slots] = t0
-			t0 = src
-			t0 += advise.CS_SLOTS
-			mem64[stack + frame.s_slots] = t0
-			out_ns = 0
-			a0 = 0              // i
-			while a0 <s old_ns do
-				t0 = a0
-				t0 <<= 4
-				t1 = mem64[stack + frame.d_slots]
-				t0 += t1
-				a2 = mem64[t0]          // off_i
-				a3 = mem64[t0 + 8]      // reg_i
-				a1 = 0                  // j
-				a4 = mem64[stack + frame.src_ns]
-				while a1 <s a4 do
-					t0 = a1
-					t0 <<= 4
-					t1 = mem64[stack + frame.s_slots]
-					t0 += t1
-					a5 = mem64[t0]
-					if a5 == a2 then
-						a5 = mem64[t0 + 8]
-						if a5 == a3 then
-							t0 = out_ns
+			if old_ns ~= 0 then
+				t0 = mem32[src + advise.CS_NSLOTS]
+				if t0 == 0 then
+					mem32[dst + advise.CS_NSLOTS] = t0:32
+					changed = 1
+				else
+					mem64[stack + frame.src_ns] = t0
+					t0 = dst
+					t0 += advise.CS_SLOTS
+					mem64[stack + frame.d_slots] = t0
+					t0 = src
+					t0 += advise.CS_SLOTS
+					mem64[stack + frame.s_slots] = t0
+					out_ns = 0
+					a0 = 0              // i
+					while a0 <s old_ns do
+						t0 = a0
+						t0 <<= 4
+						t1 = mem64[stack + frame.d_slots]
+						t0 += t1
+						a2 = mem64[t0]          // off_i
+						a3 = mem64[t0 + 8]      // reg_i
+						a1 = 0                  // j
+						a4 = mem64[stack + frame.src_ns]
+						while a1 <s a4 do
+							t0 = a1
 							t0 <<= 4
-							t1 = mem64[stack + frame.d_slots]
+							t1 = mem64[stack + frame.s_slots]
 							t0 += t1
-							mem64[t0] = a2
-							mem64[t0 + 8] = a3
-							out_ns += 1
-							goto .csm_inx
+							a5 = mem64[t0]
+							if a5 == a2 then
+								a5 = mem64[t0 + 8]
+								if a5 == a3 then
+									t0 = out_ns
+									t0 <<= 4
+									t1 = mem64[stack + frame.d_slots]
+									t0 += t1
+									mem64[t0] = a2
+									mem64[t0 + 8] = a3
+									out_ns += 1
+									goto .csm_inx
+								end
+							end
+							a1 += 1
 						end
+						.csm_inx:
+						a0 += 1
 					end
-					a1 += 1
+					mem32[dst + advise.CS_NSLOTS] = out_ns:32
+					if out_ns ~= old_ns then
+						changed = 1
+					end
 				end
-				.csm_inx:
-				a0 += 1
 			end
-			mem32[dst + advise.CS_NSLOTS] = out_ns:32
-			if out_ns ~= old_ns then
-				changed = 1
-			end
-			// Intersect CS_REG_SYM[0..31]
+			// Intersect CS_REG_SYM[0..31] (4-wide zero-skip)
 			a2 = dst
 			a2 += advise.CS_REG_SYM
 			a3 = src
 			a3 += advise.CS_REG_SYM
-			a0 = 0
-			while a0 <s 32 do
-				t0 = mem64[a2 + a0 * 8]
-				if t0 ~= 0 then
-					t1 = mem64[a3 + a0 * 8]
-					if t0 ~= t1 then
-						t0 = 0
-						mem64[a2 + a0 * 8] = t0
-						changed = 1
+			a0 = 8
+			while a0 ~= 0 do
+				a4 = mem64[a2]
+				t0 = mem64[a2 + 8]
+				a4 |= t0
+				t0 = mem64[a2 + 16]
+				a4 |= t0
+				t0 = mem64[a2 + 24]
+				a4 |= t0
+				if a4 ~= 0 then
+					a1 = 0
+					while a1 <s 32 do
+						t0 = mem64[a2 + a1]
+						if t0 ~= 0 then
+							t1 = mem64[a3 + a1]
+							if t0 ~= t1 then
+								t0 = 0
+								mem64[a2 + a1] = t0
+								changed = 1
+							end
+						end
+						a1 += 8
 					end
 				end
-				a0 += 1
+				a2 += 32
+				a3 += 32
+				a0 -= 1
 			end
 			r0 = changed
 			r1 = 0
