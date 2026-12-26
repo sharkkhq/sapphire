@@ -143,7 +143,7 @@ struct ProveCtx
 	exits:        u64     // InEdge* (all ret states)
 	exit_len:     u64
 	exit_cap:     u64
-	assumes:      u64     // count of // prove: assume statements used
+	assumes:      u64     // bound assumptions and trusted calls
 	detail:       u64     // failure/unproven reason C string
 	cex:          u64     // concrete counterexample C string (or 0)
 	fail_line:    u64     // line of failing VC (or 0)
@@ -661,6 +661,54 @@ _pc_emit_and_pc:
 .pap_and: byte "(and pc_", 0
 .pap_not: byte "(not br_", 0
 .pap_br:  byte "br_", 0
+
+// Extend only the continuation. Earlier VCs retain their original path IDs.
+align 4
+contract _pc_assume
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+_pc_assume:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let is @ abi.s0, pred @ abi.s1, env @ abi.s2, sb @ abi.s3, prior @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			is = a0
+			pred = a1
+			env = a2
+			sb = mem64[is + verify_isa.IsaState.sb_defs]
+			prior = mem64[is + verify_isa.IsaState.path_cond]
+			addr.near @a1, .assume_prefix
+			invoke verify_isa._def_bool_open
+			mem64[is + verify_isa.IsaState.path_cond] = r0
+			if prior ~= 0 then
+				a0 = sb
+				addr.near @a1, .assume_and
+				invoke verify_expr.sb_puts
+				a0 = sb
+				a1 = prior
+				invoke verify_expr.sb_put_u64
+				a0 = sb
+				a1 = ' '
+				invoke verify_expr.sb_putc
+			end
+			a0 = sb
+			a1 = pred
+			a2 = env
+			invoke verify_expr.emit_smt_bool
+			if prior ~= 0 then
+				a0 = sb
+				a1 = ')'
+				invoke verify_expr.sb_putc
+			end
+			a0 = is
+			invoke verify_isa._def_close
+		end
+		ret
+	end
+.assume_prefix: byte "pc_", 0
+.assume_and: byte "(and pc_", 0
 
 align 4
 // _pc_merge_node(arg0=ProveCtx*, arg1=CfgNode*, arg2=IsaState*)
@@ -4132,6 +4180,13 @@ _pc_handle_call:
 				goto .hc_uncon
 			end
 			c_ct = r0
+			t0 = mem64[c_ct + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_TRUSTED
+			if t0 ~= 0 then
+				t0 = mem64[pctx + ProveCtx.assumes]
+				t0 += 1
+				mem64[pctx + ProveCtx.assumes] = t0
+			end
 			// Compute callee contract index c_ci = (c_ct - ST_CONTRACTS) / CT_SIZE
 			t0 = c_ct
 			t1 = mem64[state + sapphire.ST_CONTRACTS]
@@ -4674,34 +4729,10 @@ _pc_handle_call:
 						goto .hc_ret
 					end
 					mem64[stack + frame.err_p] = r0
-					a0 = mem64[stack + frame.sb]
-					addr.near @a1, .hc_asrt_o
-					invoke verify_expr.sb_puts
-					t0 = mem64[is + verify_isa.IsaState.path_cond]
-					if t0 ~= 0 then
-						a0 = mem64[stack + frame.sb]
-						addr.near @a1, .hc_imp
-						invoke verify_expr.sb_puts
-						a0 = mem64[stack + frame.sb]
-						a1 = mem64[is + verify_isa.IsaState.path_cond]
-						invoke verify_expr.sb_put_u64
-						a0 = mem64[stack + frame.sb]
-						a1 = ' '
-						invoke verify_expr.sb_putc
-					end
-					a0 = mem64[stack + frame.sb]
 					a1 = mem64[stack + frame.err_p]
+					a0 = is
 					addr_stack @a2, frame.env
-					invoke verify_expr.emit_smt_bool
-					t0 = mem64[is + verify_isa.IsaState.path_cond]
-					if t0 ~= 0 then
-						a0 = mem64[stack + frame.sb]
-						a1 = ')'
-						invoke verify_expr.sb_putc
-					end
-					a0 = mem64[stack + frame.sb]
-					addr.near @a1, .hc_asrt_c
-					invoke verify_expr.sb_puts
+					invoke _pc_assume
 				end
 			end
 			t0 = mem64[stack + frame.ci]
@@ -4725,8 +4756,6 @@ _pc_handle_call:
 .hc_dreg2:   byte " (_ BitVec 64))\n", 0
 .hc_dmem1:   byte "(declare-const ", 0
 .hc_dmem2:   byte " (Array (_ BitVec 64) (_ BitVec 8)))\n", 0
-.hc_asrt_o:  byte "(assert ", 0
-.hc_asrt_c:  byte ")\n", 0
 .hc_dj1:     byte "(let ((_b1 ", 0
 .hc_dj2:     byte ") (_l1 ", 0
 .hc_dj3:     byte ") (_b2 ", 0
@@ -4816,10 +4845,11 @@ _pc_prove_one:
 			t0 = mem64[cd + sapphire.CT_FLAGS]
 			t0 &= sapphire.CT_FLG_TRUSTED
 			if t0 ~= 0 then
-				addr.near @t0, .m_trusted
-				mem64[pctx + ProveCtx.detail] = t0
-				r0 = PST_TRUSTED
-				goto .po_ret
+				t0 = mem64[state + sapphire.ST_PROVE_ANNOT_LEN]
+				if t0 == 0 then
+					goto .po_trusted
+				end
+				goto .po_entry
 			end
 
 			t0 = mem64[cd + sapphire.CT_FLAGS]
@@ -4839,6 +4869,7 @@ _pc_prove_one:
 				goto .po_ret
 			end
 
+			.po_entry:
 			// Resolve routine entry statement (following aliases)
 			a0 = mem64[cd + sapphire.CT_MOD]
 			a1 = mem64[cd + sapphire.CT_NAME]
@@ -4878,6 +4909,15 @@ _pc_prove_one:
 
 			a0 = pctx
 			invoke _pc_bind_annots
+			t0 = mem64[cd + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_TRUSTED
+			if t0 ~= 0 then
+				.po_trusted:
+				addr.near @t0, .m_trusted
+				mem64[pctx + ProveCtx.detail] = t0
+				r0 = PST_TRUSTED
+				goto .po_ret
+			end
 			t0 = mem64[pctx + ProveCtx.image]
 			if t0 ~= 0 then
 				t0 = mem64[pctx + ProveCtx.has_loop]
@@ -5327,37 +5367,13 @@ _pc_prove_one:
 					if t0 >=u t1 then
 						goto .po_dec_snap
 					end
-					a0 = sb
-					addr.near @a1, .po_asrt_o
-					invoke verify_expr.sb_puts
-					t0 = mem64[is + verify_isa.IsaState.path_cond]
-					if t0 ~= 0 then
-						a0 = sb
-						addr.near @a1, .po_imp_pc
-						invoke verify_expr.sb_puts
-						a0 = sb
-						a1 = mem64[is + verify_isa.IsaState.path_cond]
-						invoke verify_expr.sb_put_u64
-						a0 = sb
-						a1 = ' '
-						invoke verify_expr.sb_putc
-					end
 					a1 = mem64[stack + frame.nd]
 					a1 = mem64[a1 + CfgNode.inv_arr]
 					t0 = mem64[stack + frame.ri]
 					a1 = mem64[a1 + t0 * 8]
-					a0 = sb
+					a0 = is
 					addr_stack @a2, frame.env
-					invoke verify_expr.emit_smt_bool
-					t0 = mem64[is + verify_isa.IsaState.path_cond]
-					if t0 ~= 0 then
-						a0 = sb
-						a1 = ')'
-						invoke verify_expr.sb_putc
-					end
-					a0 = sb
-					addr.near @a1, .po_asrt_c
-					invoke verify_expr.sb_puts
+					invoke _pc_assume
 					t0 = mem64[stack + frame.ri]
 					t0 += 1
 					mem64[stack + frame.ri] = t0
@@ -5501,34 +5517,10 @@ _pc_prove_one:
 				mem64[a0 + verify_expr.EmitEnv.cur_mem] = t0
 				t0 = 0
 				mem64[a0 + verify_expr.EmitEnv.old_mem] = t0
-				a0 = sb
-				addr.near @a1, .po_asrt_o
-				invoke verify_expr.sb_puts
-				t0 = mem64[is + verify_isa.IsaState.path_cond]
-				if t0 ~= 0 then
-					a0 = sb
-					addr.near @a1, .po_imp_pc
-					invoke verify_expr.sb_puts
-					a0 = sb
-					a1 = mem64[is + verify_isa.IsaState.path_cond]
-					invoke verify_expr.sb_put_u64
-					a0 = sb
-					a1 = ' '
-					invoke verify_expr.sb_putc
-				end
-				a0 = sb
 				a1 = mem64[stack + frame.err_p]
+				a0 = is
 				addr_stack @a2, frame.env
-				invoke verify_expr.emit_smt_bool
-				t0 = mem64[is + verify_isa.IsaState.path_cond]
-				if t0 ~= 0 then
-					a0 = sb
-					a1 = ')'
-					invoke verify_expr.sb_putc
-				end
-				a0 = sb
-				addr.near @a1, .po_asrt_c
-				invoke verify_expr.sb_puts
+				invoke _pc_assume
 			end
 			.po_an_next:
 			t0 = mem64[stack + frame.ai]
@@ -6261,6 +6253,17 @@ _pc_prove_target:
 			t0 = mem64[stack + frame.j]
 			mem64[state + sapphire.ST_ONLY_LEN] = t0
 			if r0 == 0 then
+				t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
+				t0 &= sapphire.PROVEF_PROFILE_VERIFIED
+				if t0 ~= 0 then
+					t0 = mem64[cfg + cli.CFG_FLAGS]
+					t0 &= cli.CFGF_JSON
+					if t0 ~= 0 then
+						a0 = 1
+						addr.near @a1, .pt_j_failed
+						invoke sys.write_cstr
+					end
+				end
 				r0 = 1
 				goto .pt_ret
 			end
@@ -6383,8 +6386,11 @@ _pc_prove_target:
 				mem64[pctx + ProveCtx.n_unproven] = t1
 			end
 			mem64[stack + frame.abi_failed] = t0
-			// Reuse structured prerequisite diagnostics instead of returning
-			// an empty routines array with a nonzero failure count.
+			ci = 0
+			goto .pt_ct_lp
+
+			// Emit remaining prerequisite failures after explicit boundaries.
+			.pt_abi:
 			ci = -1
 			t0 = 0
 			mem64[stack + frame.j] = t0
@@ -6400,6 +6406,12 @@ _pc_prove_target:
 				t1 = mem64[a0 + advise.AC_CT_ITEMS]
 				a1 += t1
 				pst = mem64[a1 + advise.CTI_STATUS]
+				if pst <s 0 then
+					goto .pt_abi_next
+				end
+				t0 = 0
+				mem64[pctx + ProveCtx.assumes] = t0
+				.pt_abi_item:
 				cd = mem64[a1 + advise.CTI_SYM]
 				t0 = mem64[a1 + advise.CTI_DETAIL]
 				mem64[pctx + ProveCtx.detail] = t0
@@ -6409,11 +6421,11 @@ _pc_prove_target:
 				mem64[pctx + ProveCtx.fail_line] = t0
 				goto .pt_print
 			end
-			ci = 0
+			goto .pt_summary
 			.pt_ct_lp:
 			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			if ci >=u t0 then
-				goto .pt_summary
+				goto .pt_abi
 			end
 			cd = sapphire.CT_SIZE
 			cd *= ci
@@ -6494,18 +6506,35 @@ _pc_prove_target:
 			a1 = ci
 			invoke _pc_prove_one
 			pst = r0
+			// A prerequisite failure owns the verdict and is already counted.
+			t0 = mem64[stack + frame.abi_failed]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.actx]
+				a1 = mem64[a0 + advise.AC_CT_ITEMS]
+				a2 = mem64[a0 + advise.AC_CT_LEN]
+				while a2 ~= 0 do
+					t0 = mem64[a1 + advise.CTI_SYM]
+					t1 = mem64[cd + sapphire.CT_NAME]
+					if t0 == t1 then
+						t0 = mem64[a1 + advise.CTI_FILE]
+						t1 = mem64[cd + sapphire.CT_FILE]
+						if t0 == t1 then
+							t0 = mem64[a1 + advise.CTI_LINE]
+							t1 = mem64[cd + sapphire.CT_LINE]
+							if t0 == t1 then
+								pst = mem64[a1 + advise.CTI_STATUS]
+								t0 = -1
+								mem64[a1 + advise.CTI_STATUS] = t0
+								goto .pt_abi_item
+							end
+						end
+					end
+					a1 += advise.CTI_SIZE
+					a2 -= 1
+				end
+			end
 			if pst == PST_EXCLUDED then
 				goto .pt_report
-			end
-			if pst ~= PST_TRUSTED then
-				t0 = mem64[pctx + ProveCtx.solver_path]
-				if t0 == 0 then
-					mem64[pctx + ProveCtx.cex] = t0
-					mem64[pctx + ProveCtx.obligation] = t0
-					addr.near @t0, .pt_unavailable
-					mem64[pctx + ProveCtx.detail] = t0
-					pst = PST_UNPROVEN
-				end
 			end
 
 			if pst == PST_TRUSTED then
@@ -6791,14 +6820,21 @@ _pc_prove_target:
 				invoke sys.out_cstr
 				a0 = mem64[pctx + ProveCtx.n_trusted]
 				invoke sys.out_dec
-				addr.near @a0, .pt_j_sum5
-				invoke sys.out_cstr
-				if pst == 0 then
-					addr.near @a0, .pt_true
+				t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
+				t0 &= sapphire.PROVEF_PROFILE_VERIFIED
+				if t0 ~= 0 then
+					addr.near @a0, .pt_rb
+					invoke sys.out_cstr
 				else
-					addr.near @a0, .pt_false
+					addr.near @a0, .pt_j_sum5
+					invoke sys.out_cstr
+					if pst == 0 then
+						addr.near @a0, .pt_true
+					else
+						addr.near @a0, .pt_false
+					end
+					invoke sys.out_cstr
 				end
-				invoke sys.out_cstr
 				addr.near @a0, .pt_j_end
 				invoke sys.out_cstr
 				a0 = 1
@@ -6866,7 +6902,6 @@ _pc_prove_target:
 .pt_sum4:    byte " unproven, ", 0
 .pt_sum_bd: byte " bounded, ", 0
 .pt_sum5: byte " trusted\n", 0
-.pt_unavailable: byte "solver unavailable", 0
 .pt_tag_ex: byte "[EXCLUDED] ", 0
 .pt_st_ex: byte "excluded", 0
 .pt_tag_tr: byte "[TRUSTED ] ", 0
@@ -6876,6 +6911,7 @@ _pc_prove_target:
 .pt_complete: byte "complete", 0
 .pt_assumed: byte "assumed", 0
 .pt_bounded: byte "bounded", 0
+.pt_j_failed: byte "null", 0
 .pt_j_open:  byte "{\"target\":\"", 0
 .pt_unk_abi: byte "unknown", 0
 .pt_translation: byte "# translation validation\n", 0
@@ -6941,6 +6977,22 @@ run_prove_cmd:
 				ti += 1
 			end
 
+			t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
+			t1 = t0
+			t1 &= sapphire.PROVEF_PROFILE_VERIFIED
+			if t1 ~= 0 then
+				t0 &= sapphire.PROVEF_EQUIV
+				t1 = mem64[cfg + cli.CFG_OPT_EQUIV]
+				t0 |= t1
+				if t0 ~= 0 then
+					a0 = 2
+					addr.near @a1, .rpc_conflict
+					invoke sys.write_cstr
+					r0 = 2
+					goto .rpc_ret
+				end
+			end
+
 			// Dispatch --equiv (cross-ABI equivalence) or --opt-equiv (optimizer translation validation)
 			t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
 			t0 &= sapphire.PROVEF_EQUIV
@@ -6980,6 +7032,14 @@ run_prove_cmd:
 				if t1 ~= 0 then
 					// Isolate the first matrix, retaining stdin and the original target scope.
 					rc = t0
+					ti = mem64[cfg + cli.CFG_FLAGS]
+					ti &= cli.CFGF_JSON
+					if ti ~= 0 then
+						a0 = 1
+						addr.near @a1, .rpc_proof
+						invoke sys.write_cstr
+						t0 = rc
+					end
 					t0 ^= sapphire.PROVEF_TRANS_VAL
 					mem64[cfg + cli.CFG_PROVE_FLAGS] = t0
 					t0:32 = mem8[in_p]
@@ -7001,8 +7061,14 @@ run_prove_cmd:
 					a0 = cfg
 					invoke prove_targets
 					mem64[cfg + cli.CFG_PROVE_FLAGS] = rc
-					if r0 ~= 0 then
-						goto .rpc_ret
+					rc = r0
+					if ti ~= 0 then
+						a0 = 1
+						addr.near @a1, .rpc_translation
+						invoke sys.write_cstr
+					end
+					if rc ~= 0 then
+						goto .rpc_verdict
 					end
 					invoke storage.release_compilation
 					a0 = mem64[stack + frame.snap]
@@ -7017,9 +7083,22 @@ run_prove_cmd:
 						mem64[state + t0] = t1
 						t0 += 8
 					end
+				else
+					ti = 0
 				end
 				a0 = cfg
 				invoke verify_equiv.run_trans_val_cmd
+				rc = r0
+				.rpc_verdict:
+				if ti ~= 0 then
+					a0 = 1
+					addr.near @a1, .rpc_fail
+					if rc == 0 then
+						addr.near @a1, .rpc_ok
+					end
+					invoke sys.write_cstr
+				end
+				r0 = rc
 			else
 				a0 = cfg
 				invoke prove_targets
@@ -7029,6 +7108,11 @@ run_prove_cmd:
 		ret
 	end
 .rpc_noin: byte "error: missing input file\n", 0
+.rpc_proof: byte "{\"proof\":[", 0
+.rpc_translation: byte "],\"translation\":[", 0
+.rpc_ok: byte "],\"ok\":true}\n", 0
+.rpc_fail: byte "],\"ok\":false}\n", 0
+.rpc_conflict: byte "error: --profile verified cannot be combined with --equiv or --opt-equiv\n", 0
 .rpc_width: byte "error: --prove requires a 64-bit ABI; use check --contracts for i386\n", 0
 
 align 4
@@ -7131,6 +7215,14 @@ prove_targets:
 				a0 = 1
 				addr.near @a1, .rpc_nl
 				invoke sys.write_cstr
+			elseif ti ~= 0 then
+				t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
+				t0 &= sapphire.PROVEF_PROFILE_VERIFIED
+				if t0 ~= 0 then
+					a0 = 1
+					addr.near @a1, .rpc_comma
+					invoke sys.write_cstr
+				end
 			end
 
 			a0 = cfg
@@ -7147,6 +7239,7 @@ prove_targets:
 		end
 		ret
 	end
+.rpc_comma: byte ",", 0
 .rpc_thdr: byte "# target: ", 0
 .rpc_nl:   byte "\n", 0
 align 4

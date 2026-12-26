@@ -1105,10 +1105,17 @@ parse_contract_decl:
 					a2 = mem64[args + CDA_SCOPE]
 					invoke core.eval_layout_int
 					if a2 ~= 0 then
-						mem64[ct + sapphire.CT_SPILLS_MAX] = r0
-						t0 = mem64[ct + sapphire.CT_FLAGS]
-						t0 |= sapphire.CT_FLG_HAS_SPILLS
-						mem64[ct + sapphire.CT_FLAGS] = t0
+						if r0 <s 0 then
+							a0 = mem64[args + CDA_FILE]
+							a1 = mem64[cur_tok + sapphire.TK_LINE]
+							addr.near @a2, .m_pc_spills
+							invoke sys.diag_err
+						else
+							mem64[ct + sapphire.CT_SPILLS_MAX] = r0
+							t0 = mem64[ct + sapphire.CT_FLAGS]
+							t0 |= sapphire.CT_FLG_HAS_SPILLS
+							mem64[ct + sapphire.CT_FLAGS] = t0
+						end
 					end
 				end
 				goto .pcd_eol
@@ -1267,6 +1274,7 @@ parse_contract_decl:
 .pc_spills: byte "spills", 0
 .pc_trusted: byte "trusted", 0
 .m_pc_effect: byte "effect clause expects 'none'", 0
+.m_pc_spills: byte "spills budget must be non-negative", 0
 .m_pc_args: byte "stack_args requires an i386 ABI and one nonnegative, word-aligned byte count", 0
 .pc_noreturn:  byte "noreturn", 0
 .pc_callback:  byte "callback", 0

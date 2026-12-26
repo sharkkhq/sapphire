@@ -2125,7 +2125,7 @@ _run_query_cost:
 					if t0 ~= 0 then
 						addr.near @a0, .qc_trusted
 					else
-						addr.near @a0, .qc_violated
+						addr.near @a0, .qc_unproven
 					end
 				else
 					a0 = mem64[stack + frame.cd]
@@ -2150,7 +2150,7 @@ _run_query_cost:
 					if t0 ~= 0 then
 						addr.near @a0, .qc_trusted
 					else
-						addr.near @a0, .qc_violated
+						addr.near @a0, .qc_unproven
 					end
 				else
 					a0 = mem64[stack + frame.cd]
@@ -2244,7 +2244,7 @@ _run_query_cost:
 					if t0 ~= 0 then
 						addr.near @a0, .qc_trusted
 					else
-						addr.near @a0, .qc_violated
+						addr.near @a0, .qc_unproven
 					end
 				else
 					a0 = mem64[stack + frame.cd]

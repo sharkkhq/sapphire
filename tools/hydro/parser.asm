@@ -3399,6 +3399,9 @@ stmt:
                         if t1 == defs.TK_EQ then
                             goto .not_prove_stmt
                         end
+                        if t1 == defs.TK_LPAREN then
+                            goto .not_prove_stmt
+                        end
                         if t1 == defs.TK_EOF then
                             goto .not_prove_stmt
                         end

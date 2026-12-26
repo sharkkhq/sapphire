@@ -48,6 +48,37 @@ alias buf_append_cstr      = sysc.buf_append_cstr
 alias buf_append_u64       = sysc.buf_append_u64
 alias hex_digits           = sysc.hex_digits
 
+contract native_envp
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.t0, flags
+	stack_net 0
+end
+
+native_envp:
+	do
+		let argc @ abi.arg0, argv @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		if argc <s 0 then
+			goto .invalid
+		end
+		if argv == 0 then
+			goto .invalid
+		end
+		t0 = mem64[argv + argc * 8]
+		if t0 ~= 0 then
+			goto .invalid
+		end
+		argc += 1
+		argc <<= 3
+		t0 = argv
+		t0 += argc
+		r0 = t0
+		ret
+		.invalid:
+		r0 = 0
+		ret
+	end
+
 contract exit
 	inputs    abi.arg0
 	clobbers  abi.ret0, abi.syscall_clobbers, flags

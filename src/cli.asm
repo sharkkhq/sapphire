@@ -475,11 +475,6 @@ resolve_verb:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			argc = a0
 			argv = a1
-			a0 = argc
-			a0 += 1
-			a0 <<= 3
-			a0 += argv
-			invoke capture_solver_env
 			arg1s = mem64[argv + 8]
 			arg2s = 0
 			if argc >=s 3 then
@@ -676,6 +671,9 @@ align 4
 capture_solver_env:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
+		if a0 == 0 then
+			ret
+		end
 		.cse_next:
 		a2 = mem64[a0]
 		if a2 == 0 then
@@ -693,8 +691,10 @@ capture_solver_env:
 				if a2:32 ~= 0 then
 					mem64[state + sapphire.ST_TOOLS_UNOWN] = a1
 				end
+				ret
 			end
-			ret
+			a0 += 8
+			goto .cse_next
 		end
 		a2:32 = mem8[a1]
 		if t1:32 ~= a2:32 then

@@ -724,6 +724,9 @@ m_asm_coverage: byte "missing target asm arm coverage", 0
 m_int_range: byte "integer literal out of range for target type", 0
 m_distinct: byte "distinct types require an explicit cast", 0
 m_contract: byte "invalid function contract", 0
+m_old_local: byte "old(...) may only reference parameters or entry memory", 0
+m_result_param: byte "parameter named 'result' conflicts with 'result' in ensures clause", 0
+m_misplaced_loop_spec: byte "invariant/decreases must appear at the start of a loop body", 0
 m_asm_pin: byte "asm payload clobbers a pinned register", 0
 m_syscalls_none: byte "syscalls none violated: function performs a syscall", 0
 s_old: byte "old", 0
@@ -7476,6 +7479,9 @@ check_expr:
                             a1 := s_hint
                             invoke check_expr
                             s_res := r0
+                            a0:32 = mem32[s_np + defs.AstNode.b]
+                            a1 = mem64[stack + frame.line]
+                            invoke check_old_expr
                             goto .store
                         end
                         t1 = mem64[stack + frame.tmp1]
@@ -7484,6 +7490,7 @@ check_expr:
                         addr.near @a2, s_no_uadd_ovf
                         invoke sys.streq_cstr
                         if r0 ~= 0 then
+                            t1 = 2
                             goto .spec_bool_fn
                         end
                         t1 = mem64[stack + frame.tmp1]
@@ -7492,6 +7499,7 @@ check_expr:
                         addr.near @a2, s_no_sadd_ovf
                         invoke sys.streq_cstr
                         if r0 ~= 0 then
+                            t1 = 2
                             goto .spec_bool_fn
                         end
                         t1 = mem64[stack + frame.tmp1]
@@ -7500,6 +7508,7 @@ check_expr:
                         addr.near @a2, s_no_umul_ovf
                         invoke sys.streq_cstr
                         if r0 ~= 0 then
+                            t1 = 2
                             goto .spec_bool_fn
                         end
                         t1 = mem64[stack + frame.tmp1]
@@ -7508,6 +7517,7 @@ check_expr:
                         addr.near @a2, s_no_smul_ovf
                         invoke sys.streq_cstr
                         if r0 ~= 0 then
+                            t1 = 2
                             goto .spec_bool_fn
                         end
                         t1 = mem64[stack + frame.tmp1]
@@ -7516,7 +7526,14 @@ check_expr:
                         addr.near @a2, s_in_range
                         invoke sys.streq_cstr
                         if r0 ~= 0 then
+                            t1 = 3
                         .spec_bool_fn:
+                            a0:32 = mem32[s_np + defs.AstNode.c]
+                            if a0 ~= t1 then
+                                a0 = mem64[stack + frame.line]
+                                addr.near @a1, m_contract
+                                invoke sys.diag_err
+                            end
                             t0:32 = mem32[s_np + defs.AstNode.b]
                             mem64[stack + frame.tmp2] = t0
                             while t0 ~= 0 do
@@ -8626,6 +8643,129 @@ block_has_top_break:
 		ret
 	end
 
+// check_old_expr(node_id: arg0, line: arg1): reject local/result refs inside old(...)
+contract check_old_expr
+	inputs abi.arg0, abi.arg1, state
+	outputs none
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+check_old_expr:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_np @ abi.s0, s_line @ abi.s1, s_cur @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			if a0 == 0 then
+				goto .ret
+			end
+			s_line := a1
+			invoke parser.node_ptr
+			s_np := r0
+			t0:32 = mem32[s_np + defs.AstNode.kind]
+			if t0 == defs.NK_IDENT then
+				a0:32 = mem32[s_np + defs.AstNode.d]
+				if a0 ~= 0 then
+					invoke sym_ptr
+					t0:32 = mem32[r0 + defs.Sym.kind]
+					t1:32 = mem32[r0 + defs.Sym.slot]
+					movi @a0, 0xffffffff
+					if t0 == defs.SYMK_LOCAL then
+						a0 := s_line
+						addr.near @a1, m_old_local
+						invoke sys.diag_err
+					elseif t1 == a0 then
+						a0 := s_line
+						addr.near @a1, m_old_local
+						invoke sys.diag_err
+					end
+				end
+				goto .ret
+			end
+			if t0 == defs.NK_UNARY then
+				goto .one
+			elseif t0 == defs.NK_CAST then
+				goto .one
+			elseif t0 == defs.NK_FIELD then
+			.one:
+				a0:32 = mem32[s_np + defs.AstNode.a]
+				a1 := s_line
+				invoke check_old_expr
+				goto .ret
+			end
+			if t0 == defs.NK_BINARY then
+				goto .two
+			elseif t0 == defs.NK_INDEX then
+			.two:
+				a0:32 = mem32[s_np + defs.AstNode.a]
+				a1 := s_line
+				invoke check_old_expr
+				a0:32 = mem32[s_np + defs.AstNode.b]
+				a1 := s_line
+				invoke check_old_expr
+				goto .ret
+			end
+			if t0 == defs.NK_CALL then
+				s_cur:32 = mem32[s_np + defs.AstNode.b]
+				while s_cur ~= 0 do
+					a0 := s_cur
+					a1 := s_line
+					invoke check_old_expr
+					a0 := s_cur
+					invoke parser.node_ptr
+					s_cur:32 = mem32[r0 + defs.AstNode.next]
+				end
+			end
+		.ret:
+		end
+		ret
+	end
+
+// mark_loop_specs(block_id: arg0): mark leading invariant/decreases nodes in a loop body
+contract mark_loop_specs
+	inputs abi.arg0, state
+	outputs none
+	clobbers abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+mark_loop_specs:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_cur @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			if a0 == 0 then
+				goto .ret
+			end
+			invoke parser.node_ptr
+			s_cur:32 = mem32[r0 + defs.AstNode.a]
+			while s_cur ~= 0 do
+				a0 := s_cur
+				invoke parser.node_ptr
+				t0:32 = mem32[r0 + defs.AstNode.kind]
+				if t0 ~= defs.NK_FN_CONTRACT then
+					break
+				end
+				t1:32 = mem32[r0 + defs.AstNode.op]
+				if t1 == defs.FNC_INVARIANT then
+					goto .mark
+				elseif t1 == defs.FNC_DECREASES then
+				.mark:
+					t0:32 = mem32[r0 + defs.AstNode.flags]
+					movi @t1, 0x40000000
+					t0 |= t1
+					mem32[r0 + defs.AstNode.flags] = t0:32
+				else
+					break
+				end
+				s_cur:32 = mem32[r0 + defs.AstNode.next]
+			end
+		.ret:
+		end
+		ret
+	end
+
 // check_block(block_id: arg0)
 check_block:
     do
@@ -9455,6 +9595,14 @@ check_stmt:
                         invoke check_expr
                     end
                 elseif t0 == defs.FNC_DECREASES then
+                    t0:32 = mem32[s_np + defs.AstNode.flags]
+                    movi @t1, 0x40000000
+                    t0 &= t1
+                    if t0 == 0 then
+                        a0 := s_line
+                        addr.near @a1, m_misplaced_loop_spec
+                        invoke sys.diag_err
+                    end
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     a1 = 0
                     invoke check_expr
@@ -9469,6 +9617,17 @@ check_stmt:
                     end
                 else
                     // FNC_REQUIRES, FNC_ENSURES, FNC_INVARIANT, FNC_ASSUME -> bool predicate
+                    if t0 == defs.FNC_INVARIANT then
+                        t0:32 = mem32[s_np + defs.AstNode.flags]
+                        movi @t1, 0x40000000
+                        t0 &= t1
+                        if t0 == 0 then
+                            a0 := s_line
+                            addr.near @a1, m_misplaced_loop_spec
+                            invoke sys.diag_err
+                        end
+                        t0:32 = mem32[s_np + defs.AstNode.op]
+                    end
                     t1 = 0
                     mem64[stack + frame.tmp1] = t1
                     if t0 == defs.FNC_ENSURES then
@@ -9484,28 +9643,43 @@ check_stmt:
                                     addr.near @a0, s_result
                                     a1 = 6
                                     invoke lookup_sym
-                                    if r0 == 0 then
-                                        invoke open_scope
-                                        t1 = 1
-                                        mem64[stack + frame.tmp1] = t1
-                                        a0 = defs.SYMK_PARAM
-                                        a1 = mem64[state + defs.State.cur_scope]
-                                        addr.near @a2, s_result
-                                        a3 = 6
-                                        a4 := s_line
-                                        invoke alloc_sym
-                                        if r0 ~= 0 then
-                                            a0 := r0
-                                            invoke sym_ptr
-                                            t0 = mem64[stack + frame.tmp2]
-                                            mem32[r0 + defs.Sym.type_id] = t0:32
-                                            t0 = 0
-                                            t0 -= 1
-                                            mem32[r0 + defs.Sym.slot] = t0:32
-                                            t0 = defs.SFLG_INIT
-                                            mem32[r0 + defs.Sym.flags] = t0:32
+                                    if r0 ~= 0 then
+                                        a0 := r0
+                                        invoke sym_ptr
+                                        t0:32 = mem32[r0 + defs.Sym.kind]
+                                        if t0 == defs.SYMK_PARAM then
+                                            a0 := s_line
+                                            addr.near @a1, m_result_param
+                                            invoke sys.diag_err
+                                            goto .skip_bind_result
+                                        elseif t0 == defs.SYMK_LOCAL then
+                                            a0 := s_line
+                                            addr.near @a1, m_result_param
+                                            invoke sys.diag_err
+                                            goto .skip_bind_result
                                         end
                                     end
+                                    invoke open_scope
+                                    t1 = 1
+                                    mem64[stack + frame.tmp1] = t1
+                                    a0 = defs.SYMK_PARAM
+                                    a1 = mem64[state + defs.State.cur_scope]
+                                    addr.near @a2, s_result
+                                    a3 = 6
+                                    a4 := s_line
+                                    invoke alloc_sym
+                                    if r0 ~= 0 then
+                                        a0 := r0
+                                        invoke sym_ptr
+                                        t0 = mem64[stack + frame.tmp2]
+                                        mem32[r0 + defs.Sym.type_id] = t0:32
+                                        t0 = 0
+                                        t0 -= 1
+                                        mem32[r0 + defs.Sym.slot] = t0:32
+                                        t0 = defs.SFLG_INIT
+                                        mem32[r0 + defs.Sym.flags] = t0:32
+                                    end
+                                .skip_bind_result:
                                 end
                             end
                         end
@@ -9574,6 +9748,8 @@ check_stmt:
                 a1 = 0
                 a2 := s_line
                 invoke bounds_fact
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                invoke mark_loop_specs
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke check_block
                 t0 = mem64[stack + frame.tmp4]
@@ -9668,6 +9844,8 @@ check_stmt:
                 a1 = 0
                 a2 := s_line
                 invoke bounds_fact
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                invoke mark_loop_specs
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke check_block
                 t0 = mem64[stack + frame.tmp4]
@@ -9815,6 +9993,8 @@ check_stmt:
                         end
                     end
                 end
+                a0:32 = mem32[s_np + defs.AstNode.c]
+                invoke mark_loop_specs
                 a0:32 = mem32[s_np + defs.AstNode.c]
                 invoke check_block
                 t0 = mem64[stack + frame.tmp4]

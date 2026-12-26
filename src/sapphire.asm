@@ -831,6 +831,9 @@ host_main:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64, sv_obuf: u64, sv_ocap: u64, sv_ommap: u64), align 16
 			s_argc = a0
 			s_argv = a1
+			invoke sys.native_envp
+			a0 := r0
+			invoke cli.capture_solver_env
 
 			if s_argc <s 2 then
 				a0 = 1
