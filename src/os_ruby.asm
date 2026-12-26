@@ -334,6 +334,7 @@ PM_PARENT = st.PM_PARENT
 PM_STATE = st.PM_STATE
 PM_FIRST = st.PM_FIRST
 PM_LIMIT = st.PM_LIMIT
+PM_ENTRY = st.PM_ENTRY
 PM_SIZE = st.PM_SIZE
 PM_ST_NEW = st.PM_ST_NEW
 PM_ST_LOADING = st.PM_ST_LOADING
@@ -1747,6 +1748,13 @@ contract _resolve_cap_path
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract mkdir_one
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
 end
@@ -3446,6 +3454,15 @@ out_shex:
 			a0 = saved
 			invoke out_hex
 		end
+		ret
+	end
+
+align 4
+// mkdir_one(arg0=path) -> ret0=-1 (unsupported in Ruby EXE1 sandbox)
+mkdir_one:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
 		ret
 	end
 
