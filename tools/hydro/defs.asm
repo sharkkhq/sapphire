@@ -240,6 +240,18 @@ struct State, layout=c
     imp_chain:       u64   // active import chain linked list head (for diagnostics)
     reexp_seq:       u64   // per-module counter for synthetic export-from import aliases
     priv_mods:       u64   // per-module private top-level symbol table (for export-from diagnostics)
+    // ---- Milestone 3: Live-value e<depth> allocator, machine contracts & span bounds ----
+    cur_fn_e_reg_tbl:     u64   // u8[64] mapping e<depth> -> reg_id (0..10) or 0xff (stack spill)
+    cur_fn_e_spill_cnt:   u64   // actual number of spilled e<depth> temps in current function
+    cur_fn_has_stack_max: u64   // 1 if function declared `stack_max <N>`
+    cur_fn_stack_max:     u64   // declared max stack bytes
+    cur_fn_has_spills_max: u64  // 1 if function declared `spills <N>`
+    cur_fn_spills_max:    u64   // declared max spill count
+    cur_fn_calls_none:    u64   // 1 if function declared `calls none`
+    cur_fn_live_mask:     u64   // bitmask of GP regs (0..10) occupied by promoted locals/params
+    bounds_env_ptr:       u64   // dynamic array of proven span bounds facts in sema
+    bounds_env_len:       u64   // active count of proven span bounds facts
+    bounds_env_cap:       u64   // allocated capacity of bounds_env_ptr
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
@@ -392,6 +404,8 @@ NFLG_NO_INLINE      = 1048576 // call site gated from auto-inlining by caller pr
 NFLG_INLINE         = 2097152 // explicit `inline function` modifier
 NFLG_NOINLINE       = 4194304 // explicit `noinline function` modifier (never inlined)
 NFLG_PAREN          = 8388608 // expression root was explicitly parenthesized
+NFLG_DISTINCT       = 16777216 // `type Name = distinct T` nominal type
+NFLG_BOUND_PROVEN   = 33554432 // span index proven in-bounds by sema
 
 // ---- Region Attribute Flags (stored in NK_REGION_DECL.op) ----
 REG_ATTR_ALLOC      = 1
@@ -431,6 +445,15 @@ NK_MOD_VERSION  = 23    // val = (1<<48) | (maj<<32) | (min<<16) | pat
 NK_PIN_DECL     = 24    // ptr/len = name, a = type_node, b = opt spec node (0=default), d = sym_id
 NK_TY_FN        = 25    // a = first param type_node (linked via .next), b = ret type_node (0=void), val = param count
 NK_REGION_ALIGN = 26    // val = alignment bytes (`align N` inside region)
+NK_TY_SPAN      = 27    // []T / []const T: a = elem type_node, flags & NFLG_CONST_PTR
+NK_FN_CONTRACT  = 28    // op = FNC_*, a = expr node (requires/ensures/writes), val = integer budget (stack_max/spills)
+
+FNC_STACK_MAX   = 1
+FNC_SPILLS      = 2
+FNC_CALLS_NONE  = 3
+FNC_REQUIRES    = 4
+FNC_ENSURES     = 5
+FNC_WRITES      = 6
 
 SH_STAGE_COMPUTE  = 0
 SH_STAGE_VERTEX   = 1
@@ -500,6 +523,25 @@ NK_RECORD_FIELD = 65    // ptr/len = field name, a = val expr, d = field sym_id,
 NK_FLOAT_LIT    = 66    // ptr/len = source slice, val = f64 IEEE-754 bits, a = f32 IEEE-754 bits
 NK_ASM_BIND     = 67    // op = 1(in)/2(out), ptr/len = asm alias name, a = expr/ident node, val = ASM_ROLE_*
 NK_DEFER        = 68    // a = deferred stmt or NK_BLOCK
+NK_SUBSPAN      = 69    // base[lo ..< hi]: a = base expr, b = lo expr, c = hi expr
+NK_SPAN_CTOR    = 70    // span(ptr, len): a = ptr expr, b = len expr
+NK_ASM_TARGET   = 71    // op = ASM_TGT_*, a = first in bind, b = first out bind, ptr/len = raw payload, flags = NFLG_ASM_*, val = ASM_MEM_*
+
+ASM_TGT_PORTABLE   = 0
+ASM_TGT_X86_64     = 1
+ASM_TGT_AARCH64    = 2
+ASM_TGT_SYSV_X64   = 3
+ASM_TGT_WIN64_X64  = 4
+ASM_TGT_DARWIN_X64 = 5
+ASM_TGT_AAPCS64    = 6
+ASM_TGT_WIN64_A64  = 7
+ASM_TGT_DARWIN_A64 = 8
+
+ASM_MEM_NONE       = 0
+ASM_MEM_READ       = 1
+ASM_MEM_WRITE      = 2
+ASM_MEM_RW         = 3
+ASM_MEM_VOLATILE   = 4
 
 // ---- Operator Constants (for NK_UNARY / NK_BINARY) ----
 OP_NONE         = 0
@@ -617,6 +659,9 @@ TY_UNTYPED_FLOAT = 12   // untyped float literal
 TY_VEC          = 13    // fixed 32-bit lane SIMD vector (f32x2..4, i32x2..4, u32x2..4)
 TY_FN           = 14    // typed function pointer (size=8, align=8, elem=ret_tid, count=argc, name_ptr=u32[6] param tids)
 TY_ERROR        = 15    // poison/error type sentinel (suppresses cascading diagnostics)
+TY_SPAN         = 16    // []T borrowed span (size=16, align=8, elem=elem_tid)
+TY_CONST_SPAN   = 17    // []const T borrowed span (size=16, align=8, elem=elem_tid)
+TY_DISTINCT     = 18    // type Name = distinct T (size=under.size, align=under.align, elem=under_tid, sym_id=owner)
 
 // Pre-populated primitive TypeDesc IDs (initialized by sema.init_types)
 TY_ID_VOID        = 0
@@ -711,6 +756,7 @@ SFLG_ROOT_MOD      = 131072 // SYMK_MODULE directly imported at root compilation
 SFLG_INLINE        = 262144 // explicit `inline function` modifier (generous inlining budget)
 SFLG_NOINLINE      = 524288 // explicit `noinline function` modifier (never inlined)
 SFLG_CLOBBER_PROVEN = 1048576 // imported .asm func/method clobbers proven by local contract or resolved alias target
+SFLG_DISTINCT       = 2097152 // SYMK_TYPE_ALIAS is a nominal `distinct` type
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.
