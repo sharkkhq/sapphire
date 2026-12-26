@@ -33292,7 +33292,7 @@ contract _hydro_cb_279
 				_hstr_25412:
 					byte "--command=", 0
 				_hstr_25498:
-					byte "0.29.0", 0
+					byte "0.30.0", 0
 				_hstr_25513:
 					byte "defogger ", 0
 				_hstr_25537:
@@ -33523,7 +33523,7 @@ contract _hydro_cb_279
 					byte "error: unknown subcommand or missing args", 10, 0
 				end
 				// @hydro-provenance v1
-				// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+				// @hydro-tool ver=0.4.0 commit=dev blake3=48bf3101a9130ee6a908b1eaee1393dff4b5d8ad1be9734a0183166dae7b13ae target=portable
 				// @hydro-input kind=asm path=analysis.asm ver=1.0.0 blake3=7048d0826e2596999497a950ef86dca553a65627b0c2d1eb6bf2b832bb891b1c
 				// @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 				// @hydro-input kind=asm path=config.asm ver=1.0.0 blake3=0fe34f5f76aade4c1eeaef58e48e6ff2e757674c268ab214189acd5af4d2b66b
@@ -33537,7 +33537,7 @@ contract _hydro_cb_279
 				// @hydro-input kind=asm path=remediate.asm ver=1.0.0 blake3=fcf8fd37c6ab11240f51e312a32504e964178b16b73537400d66bee7de7a929f
 				// @hydro-input kind=asm path=remote.asm ver=1.0.0 blake3=b228bcb25dc90d71402bcd46a7374c945e3b3228d95a7046308d2d19cf33893b
 				// @hydro-input kind=asm path=rewrite.asm ver=1.0.0 blake3=78adbfb67ce51c3b84c6f0246068651461d6e5a7db1b7ff23355db17fd8accc5
-				// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=de2904b192ad5a8d081d597f11f3c2ac5d0d9aa3ee4b659fd3cd5e91231be2d6
+				// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=6c406be3f9f3fe552229fa5fbe653e914c5cc1fa3fbb187d48988ca6f5d606d7
 				// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 				// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 				// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
