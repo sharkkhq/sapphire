@@ -74,16 +74,20 @@ if_arch x86
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0, abi.ret1
 		clobbers  abi.volatile_gp, flags
+		stack_max 0
 		stack_net 0
 		calls none
+		spills 0
 	end
 else
 	contract alloc
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0, abi.ret1
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_max 0
 		stack_net 0
 		calls none
+		spills 0
 	end
 end
 // hydro: function mark(a: *const types.Arena): usize
@@ -221,9 +225,9 @@ remaining:
 // @hydro-local alloc a *types.Arena arena.hydro 36 2 0 0 8 7
 // @hydro-local alloc size usize arena.hydro 36 2 1 0 8 7
 // @hydro-local alloc alignment usize arena.hydro 36 2 2 0 8 7
-// @hydro-local alloc mask u64 arena.hydro 41 2 3 0 8 6
-// @hydro-local alloc cur u64 arena.hydro 45 2 2 0 8 6
-// @hydro-local alloc next u64 arena.hydro 56 2 3 0 8 6
+// @hydro-local alloc mask u64 arena.hydro 43 2 3 0 8 6
+// @hydro-local alloc cur u64 arena.hydro 47 2 2 0 8 6
+// @hydro-local alloc next u64 arena.hydro 58 2 3 0 8 6
 // @loc arena.hydro:36
 align 4
 alloc:
@@ -232,104 +236,102 @@ alloc:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc arena.hydro:38
-			if r_s7 == 0 then
-				// @loc arena.hydro:39
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r0 = mem64[stack + frame.e0]
-				r1 := t0
-				goto .L3
-			end
+		// @loc arena.hydro:40
+		if r_s7 == 0 then
 			// @loc arena.hydro:41
-			t0 := r_s7
-			t0 -= 1
-			r_s8 := t0
-			// @loc arena.hydro:42
-			t0 := r_s7
-			t0 &= r_s8
-			if t0 ~= 0 then
-				// @loc arena.hydro:43
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r0 = mem64[stack + frame.e0]
-				r1 := t0
-				goto .L3
-			end
-			// @loc arena.hydro:45
-			t0 = mem64[r_s5]
-			r_s7 := t0
-			// @loc arena.hydro:46
-			movi @t0, 18446744073709551615
-			t0 -= r_s7
-			if r_s8 >u t0 then
-				// @loc arena.hydro:47
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r0 = mem64[stack + frame.e0]
-				r1 := t0
-				goto .L3
-			end
-			// @loc arena.hydro:49
-			r_s7 += r_s8
-			// @loc arena.hydro:50
-			t0 := r_s8
-			t0 = ~t0
-			r_s8 := t0
-			// @loc arena.hydro:51
-			r_s7 &= r_s8
-			// @loc arena.hydro:52
-			movi @t0, 18446744073709551615
-			t0 -= r_s7
-			r_s8 := t0
-			// @loc arena.hydro:53
-			t0 := r_s6
-			if t0 >u r_s8 then
-				// @loc arena.hydro:54
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r0 = mem64[stack + frame.e0]
-				r1 := t0
-				goto .L3
-			end
-			// @loc arena.hydro:56
-			t0 := r_s6
+			t0 = 0
 			t1 := t0
-			t0 := r_s7
-			t0 += t1
-			r_s8 := t0
-			// @loc arena.hydro:57
-			t0 = mem64[r_s5 + 8]
-			if r_s8 >u t0 then
-				// @loc arena.hydro:58
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r0 = mem64[stack + frame.e0]
-				r1 := t0
-				goto .L3
-			end
-			// @loc arena.hydro:60
-			t0 := r_s8
-			mem64[r_s5] = t0
-			// @loc arena.hydro:61
-			t0 := r_s7
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			r0 = mem64[stack + frame.e0]
+			t0 = 0
+			r0 := t1
 			r1 := t0
-			.L3:
+			goto .L3
 		end
+		// @loc arena.hydro:43
+		t0 := r_s7
+		t0 -= 1
+		r_s8 := t0
+		// @loc arena.hydro:44
+		t0 := r_s7
+		t0 &= r_s8
+		if t0 ~= 0 then
+			// @loc arena.hydro:45
+			t0 = 0
+			t1 := t0
+			t0 = 0
+			r0 := t1
+			r1 := t0
+			goto .L3
+		end
+		// @loc arena.hydro:47
+		t0 = mem64[r_s5]
+		r_s7 := t0
+		// @loc arena.hydro:48
+		movi @t0, 18446744073709551615
+		t0 -= r_s7
+		if r_s8 >u t0 then
+			// @loc arena.hydro:49
+			t0 = 0
+			t1 := t0
+			t0 = 0
+			r0 := t1
+			r1 := t0
+			goto .L3
+		end
+		// @loc arena.hydro:51
+		r_s7 += r_s8
+		// @loc arena.hydro:52
+		t0 := r_s8
+		t0 = ~t0
+		r_s8 := t0
+		// @loc arena.hydro:53
+		r_s7 &= r_s8
+		// @loc arena.hydro:54
+		movi @t0, 18446744073709551615
+		t0 -= r_s7
+		r_s8 := t0
+		// @loc arena.hydro:55
+		t0 := r_s6
+		if t0 >u r_s8 then
+			// @loc arena.hydro:56
+			t0 = 0
+			t1 := t0
+			t0 = 0
+			r0 := t1
+			r1 := t0
+			goto .L3
+		end
+		// @loc arena.hydro:58
+		t0 := r_s6
+		t1 := t0
+		t0 := r_s7
+		t0 += t1
+		r_s8 := t0
+		// @loc arena.hydro:59
+		t0 = mem64[r_s5 + 8]
+		if r_s8 >u t0 then
+			// @loc arena.hydro:60
+			t0 = 0
+			t1 := t0
+			t0 = 0
+			r0 := t1
+			r1 := t0
+			goto .L3
+		end
+		// @loc arena.hydro:62
+		t0 := r_s8
+		mem64[r_s5] = t0
+		// @loc arena.hydro:63
+		t0 := r_s7
+		t1 := t0
+		t0 = 1
+		r0 := t1
+		r1 := t0
+		.L3:
 		ret
 	end
 
-// @hydro-local mark a const*types.Arena arena.hydro 64 2 0 0 8 7
-// @loc arena.hydro:64
+// @hydro-local mark a const*types.Arena arena.hydro 66 2 0 0 8 7
+// @loc arena.hydro:66
 align 4
 mark:
 	do
@@ -337,7 +339,7 @@ mark:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc arena.hydro:68
+		// @loc arena.hydro:70
 		t0 = mem64[r_s5]
 		t1 = mem64[r_s5 + 16]
 		t0 -= t1
@@ -346,11 +348,11 @@ mark:
 		ret
 	end
 
-// @hydro-local rewind a *types.Arena arena.hydro 71 2 0 0 8 7
-// @hydro-local rewind saved_mark usize arena.hydro 71 2 1 0 8 7
-// @hydro-local rewind base u64 arena.hydro 75 2 3 0 8 6
-// @hydro-local rewind used u64 arena.hydro 76 2 2 0 8 6
-// @loc arena.hydro:71
+// @hydro-local rewind a *types.Arena arena.hydro 73 2 0 0 8 7
+// @hydro-local rewind saved_mark usize arena.hydro 73 2 1 0 8 7
+// @hydro-local rewind base u64 arena.hydro 77 2 3 0 8 6
+// @hydro-local rewind used u64 arena.hydro 78 2 2 0 8 6
+// @loc arena.hydro:73
 align 4
 rewind:
 	do
@@ -358,17 +360,17 @@ rewind:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc arena.hydro:75
+		// @loc arena.hydro:77
 		t0 = mem64[r_s5 + 16]
 		r_s8 := t0
-		// @loc arena.hydro:76
+		// @loc arena.hydro:78
 		t0 = mem64[r_s5]
 		t0 -= r_s8
 		r_s7 := t0
-		// @loc arena.hydro:77
+		// @loc arena.hydro:79
 		t0 := r_s6
 		if t0 <=u r_s7 then
-			// @loc arena.hydro:78
+			// @loc arena.hydro:80
 			t0 := r_s6
 			t1 := t0
 			t0 := r_s8
@@ -379,16 +381,16 @@ rewind:
 		ret
 	end
 
-// @hydro-local alloc_zeroed a *types.Arena arena.hydro 82 2 0 0 8 7
-// @hydro-local alloc_zeroed size usize arena.hydro 82 2 1 0 8 7
-// @hydro-local alloc_zeroed alignment usize arena.hydro 82 2 2 0 8 7
-// @hydro-local alloc_zeroed mask u64 arena.hydro 89 2 3 0 8 6
-// @hydro-local alloc_zeroed cur u64 arena.hydro 93 2 2 0 8 6
-// @hydro-local alloc_zeroed next u64 arena.hydro 104 2 3 0 8 6
-// @hydro-local alloc_zeroed p u64 arena.hydro 109 2 3 0 8 6
-// @hydro-local alloc_zeroed p64 *u64 arena.hydro 111 2 0 0 8 6
-// @hydro-local alloc_zeroed p8 *u8 arena.hydro 117 2 0 0 8 6
-// @loc arena.hydro:82
+// @hydro-local alloc_zeroed a *types.Arena arena.hydro 84 2 0 0 8 7
+// @hydro-local alloc_zeroed size usize arena.hydro 84 2 1 0 8 7
+// @hydro-local alloc_zeroed alignment usize arena.hydro 84 2 2 0 8 7
+// @hydro-local alloc_zeroed mask u64 arena.hydro 91 2 3 0 8 6
+// @hydro-local alloc_zeroed cur u64 arena.hydro 95 2 2 0 8 6
+// @hydro-local alloc_zeroed next u64 arena.hydro 106 2 3 0 8 6
+// @hydro-local alloc_zeroed p u64 arena.hydro 111 2 3 0 8 6
+// @hydro-local alloc_zeroed p64 *u64 arena.hydro 113 2 0 0 8 6
+// @hydro-local alloc_zeroed p8 *u8 arena.hydro 119 2 0 0 8 6
+// @loc arena.hydro:84
 align 4
 alloc_zeroed:
 	do
@@ -396,107 +398,107 @@ alloc_zeroed:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc arena.hydro:86
+		// @loc arena.hydro:88
 		if r_s7 == 0 then
-			// @loc arena.hydro:87
+			// @loc arena.hydro:89
 			r0 = 0
 			goto .L6
 		end
-		// @loc arena.hydro:89
+		// @loc arena.hydro:91
 		t0 := r_s7
 		t0 -= 1
 		r_s8 := t0
-		// @loc arena.hydro:90
+		// @loc arena.hydro:92
 		t0 := r_s7
 		t0 &= r_s8
 		if t0 ~= 0 then
-			// @loc arena.hydro:91
+			// @loc arena.hydro:93
 			r0 = 0
 			goto .L6
 		end
-		// @loc arena.hydro:93
+		// @loc arena.hydro:95
 		t0 = mem64[r_s5]
 		r_s7 := t0
-		// @loc arena.hydro:94
+		// @loc arena.hydro:96
 		movi @t0, 18446744073709551615
 		t0 -= r_s7
 		if r_s8 >u t0 then
-			// @loc arena.hydro:95
+			// @loc arena.hydro:97
 			r0 = 0
 			goto .L6
 		end
-		// @loc arena.hydro:97
+		// @loc arena.hydro:99
 		r_s7 += r_s8
-		// @loc arena.hydro:98
+		// @loc arena.hydro:100
 		t0 := r_s8
 		t0 = ~t0
 		r_s8 := t0
-		// @loc arena.hydro:99
+		// @loc arena.hydro:101
 		r_s7 &= r_s8
-		// @loc arena.hydro:100
+		// @loc arena.hydro:102
 		movi @t0, 18446744073709551615
 		t0 -= r_s7
 		r_s8 := t0
-		// @loc arena.hydro:101
+		// @loc arena.hydro:103
 		t0 := r_s6
 		if t0 >u r_s8 then
-			// @loc arena.hydro:102
+			// @loc arena.hydro:104
 			r0 = 0
 			goto .L6
 		end
-		// @loc arena.hydro:104
+		// @loc arena.hydro:106
 		t0 := r_s6
 		t1 := t0
 		t0 := r_s7
 		t0 += t1
 		r_s8 := t0
-		// @loc arena.hydro:105
+		// @loc arena.hydro:107
 		t0 = mem64[r_s5 + 8]
 		if r_s8 >u t0 then
-			// @loc arena.hydro:106
+			// @loc arena.hydro:108
 			r0 = 0
 			goto .L6
 		end
-		// @loc arena.hydro:108
+		// @loc arena.hydro:110
 		t0 := r_s8
 		mem64[r_s5] = t0
-		// @loc arena.hydro:109
+		// @loc arena.hydro:111
 		r_s8 := r_s7
-		// @loc arena.hydro:110
+		// @loc arena.hydro:112
 		.L7:
 		if r_s6 <u 8 then
 			goto .L8
 		end
-		// @loc arena.hydro:111
+		// @loc arena.hydro:113
 		t0 := r_s8
 		r_s5 := t0
-		// @loc arena.hydro:112
+		// @loc arena.hydro:114
 		t0 = 0
 		mem64[r_s5] = t0
-		// @loc arena.hydro:113
+		// @loc arena.hydro:115
 		r_s8 += 8
-		// @loc arena.hydro:114
+		// @loc arena.hydro:116
 		r_s6 -= 8
 		goto .L7
 		.L8:
-		// @loc arena.hydro:116
+		// @loc arena.hydro:118
 		.L9:
 		if r_s6 <=u 0 then
 			goto .L10
 		end
-		// @loc arena.hydro:117
+		// @loc arena.hydro:119
 		t0 := r_s8
 		r_s5 := t0
-		// @loc arena.hydro:118
+		// @loc arena.hydro:120
 		t0 = 0
 		mem8[r_s5] = t0
-		// @loc arena.hydro:119
+		// @loc arena.hydro:121
 		r_s8 += 1
-		// @loc arena.hydro:120
+		// @loc arena.hydro:122
 		r_s6 -= 1
 		goto .L9
 		.L10:
-		// @loc arena.hydro:122
+		// @loc arena.hydro:124
 		t0 := r_s7
 		r0 := t0
 		.L6:
@@ -507,6 +509,6 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/alloc/arena.hydro ver=1.0.0 blake3=38dc9b3ec98a3014475a1dc6fc9edc2b5b84dcc1bf3bd6ecae0acbc00316519f
+// @hydro-input kind=hydro path=std/alloc/arena.hydro ver=1.0.0 blake3=47d38a5ec7daa8cf91358998ac0484a0277618fb5d76916a90b681318bbbd8d5
 // @hydro-input kind=asm path=std/types.asm ver=1.0.0 blake3=88545a4c10bc8c5a0106efcfbd6231d923760ec909065e79d01031337ac4b619
 // @hydro-provenance-end

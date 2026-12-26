@@ -1024,7 +1024,7 @@ _mul_checked:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s8 @ abi.arg3
-		frame save abi.s0, locals(e0: u64), align 16
+		frame save abi.s0, align 16
 			r_s8 := a0
 			r_s0 := a1
 			// @loc metrics.hydro:299
@@ -1037,9 +1037,9 @@ _mul_checked:
 			.L23:
 			// @loc metrics.hydro:300
 			t0 = 0
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 1
-			r0 = mem64[stack + frame.e0]
+			r0 := t1
 			r1 := t0
 			goto .L21
 			.L22:
@@ -1061,18 +1061,18 @@ _mul_checked:
 			if r_s8 >u t0 then
 				// @loc metrics.hydro:303
 				t0 = 0
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = 0
-				r0 = mem64[stack + frame.e0]
+				r0 := t1
 				r1 := t0
 				goto .L21
 			end
 			// @loc metrics.hydro:305
 			t0 := r_s8
 			t0 *= r_s0
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 1
-			r0 = mem64[stack + frame.e0]
+			r0 := t1
 			r1 := t0
 			.L21:
 		end

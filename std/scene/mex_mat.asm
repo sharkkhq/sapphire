@@ -1274,7 +1274,7 @@ check_monotonic_table:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.s0, abi.s1, locals(e0: u64), align 16
+		frame save abi.s0, abi.s1, align 16
 			r_s1 := t0
 			t0 := t1
 			r_s0 := t0
@@ -1294,9 +1294,9 @@ check_monotonic_table:
 			.L38:
 			// @loc mex_mat.hydro:364
 			t0 = 0
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 0
-			r0 = mem64[stack + frame.e0]
+			r0 := t1
 			r1 := t0
 			goto .L36
 			.L37:
@@ -1316,18 +1316,18 @@ check_monotonic_table:
 			.L40:
 			// @loc mex_mat.hydro:368
 			t0 = 0
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 0
-			r0 = mem64[stack + frame.e0]
+			r0 := t1
 			r1 := t0
 			goto .L36
 			.L39:
 			// @loc mex_mat.hydro:370
 			t0 := r_s6
 			t0 += r_s8
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 1
-			r0 = mem64[stack + frame.e0]
+			r0 := t1
 			r1 := t0
 			.L36:
 		end

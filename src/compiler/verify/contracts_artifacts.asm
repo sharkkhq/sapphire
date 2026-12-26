@@ -9,8 +9,12 @@ struct Artifact
 	allocations: u64
 	seen: u64
 	pushes: u64
+	first_spill_off: u64
+	first_spill_mnem: u64
+	plan_ptr: u64
+	plan_mismatch: u64
 end
-assert Artifact.SIZE == 64
+assert Artifact.SIZE == 96
 AF_BYTES = Artifact.bytes
 AF_SAVES = Artifact.saves
 AF_SPILLS = Artifact.spills
@@ -19,7 +23,26 @@ AF_SYSCALLS = Artifact.syscalls
 AF_ALLOCS = Artifact.allocations
 AF_SEEN = Artifact.seen
 AF_PUSHES = Artifact.pushes
+AF_FIRST_SPILL_OFF = Artifact.first_spill_off
+AF_FIRST_SPILL_MNEM = Artifact.first_spill_mnem
+AF_PLAN_PTR = Artifact.plan_ptr
+AF_PLAN_MISMATCH = Artifact.plan_mismatch
 AF_SIZE = Artifact.SIZE
+
+contract spill_reason_name
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _art_note_spill
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
+end
 
 contract artifact_for
 	inputs abi.arg0, abi.arg1, state
@@ -40,9 +63,64 @@ contract measure
 	inputs state
 	outputs abi.ret0
 	clobbers abi.volatile_gp, flags
-	stack_max 704
+	stack_max 832
 	stack_net 0
 end
+
+spill_reason_name:
+	do
+		let rsn @ abi.arg0, r0 @ abi.ret0
+		match rsn
+			when 1 then
+				addr.near @r0, _art_sr_frame_locals
+			when 2 then
+				addr.near @r0, _art_sr_callee_saves
+			when 3 then
+				addr.near @r0, _art_sr_live_pressure
+			when 4 then
+				addr.near @r0, _art_sr_addr_taken
+			when 5 then
+				addr.near @r0, _art_sr_exact_barrier
+			when 6 then
+				addr.near @r0, _art_sr_fixed_reg
+			when 7 then
+				addr.near @r0, _art_sr_call_clobber
+			when 8 then
+				addr.near @r0, _art_sr_abi_stack_arg
+			else
+				addr.near @r0, _art_sr_none
+		end
+		ret
+	end
+
+// _art_note_spill(arg0=Artifact*, arg1=Stmt*, arg2=mnem_cstr, arg3=entry_stmt_idx)
+_art_note_spill:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let af @ abi.s0, st @ abi.s1
+		t0 = mem64[a0 + AF_FIRST_SPILL_MNEM]
+		if t0 ~= 0 then
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			af = a0
+			st = a1
+			mem64[af + AF_FIRST_SPILL_MNEM] = a2
+			t0 = mem64[st + sapphire.SN_OFFSET]
+			if a3 >=s 0 then
+				a0 = a3
+				invoke core.stmt_ptr
+				t1 = mem64[r0 + sapphire.SN_OFFSET]
+				t0 = mem64[st + sapphire.SN_OFFSET]
+				if t0 >=u t1 then
+					t0 -= t1
+				end
+			end
+			mem64[af + AF_FIRST_SPILL_OFF] = t0
+		end
+		ret
+	end
 
 artifact_for:
 	do
@@ -607,6 +685,11 @@ _art_ins:
 					if t0 >u t1 then
 						mem64[af + AF_SPILLS] = t0
 					end
+					a0 = af
+					a1 = st
+					a2 = mem64[stack + frame.mn]
+					a3 = mem64[sym2stmt + owner * 8]
+					invoke _art_note_spill
 				end
 				goto .ai_stack_done
 			end
@@ -694,6 +777,11 @@ _art_ins:
 							t0 = mem64[af + AF_SAVES]
 							t0 += 1
 							mem64[af + AF_SAVES] = t0
+							a0 = af
+							a1 = st
+							a2 = mem64[stack + frame.mn]
+							a3 = mem64[sym2stmt + owner * 8]
+							invoke _art_note_spill
 							goto .ai_stack_done
 						end
 					end
@@ -731,6 +819,11 @@ _art_ins:
 			t0 = mem64[af + AF_SPILLS]
 			t0 += 1
 			mem64[af + AF_SPILLS] = t0
+			a0 = af
+			a1 = st
+			a2 = mem64[stack + frame.mn]
+			a3 = mem64[sym2stmt + owner * 8]
+			invoke _art_note_spill
 			goto .ai_stack_done
 			.ai_a64_stack:
 			a0 = mem64[stack + frame.mn]
@@ -780,6 +873,11 @@ _art_ins:
 			t0 = mem64[af + AF_SPILLS]
 			t0 += 1
 			mem64[af + AF_SPILLS] = t0
+			a0 = af
+			a1 = st
+			a2 = mem64[stack + frame.mn]
+			a3 = mem64[sym2stmt + owner * 8]
+			invoke _art_note_spill
 			goto .ai_a64_second
 			.ai_a64_save:
 			t0 = mem64[af + AF_SAVES]
@@ -815,6 +913,11 @@ _art_ins:
 					t0 = mem64[af + AF_SPILLS]
 					t0 += 1
 					mem64[af + AF_SPILLS] = t0
+					a0 = af
+					a1 = st
+					a2 = mem64[stack + frame.mn]
+					a3 = mem64[sym2stmt + owner * 8]
+					invoke _art_note_spill
 					goto .ai_stack_done
 					.ai_a64_second_save:
 					t0 = mem64[af + AF_SAVES]
@@ -840,7 +943,8 @@ measure:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nstmt: u64, visited: u64, queue: u64, head: u64, tail: u64, generation: u64, changed: u64, af: u64, stmt: u64, control: u64, edge: u64, expr: u64, target: u64), align 16
 			t0 = mem64[state + sapphire.ST_SYM_LEN]
 			a0 = t0
-			a0 <<= 6
+			t1 = AF_SIZE
+			a0 *= t1
 			invoke sys.alloc
 			arr = r0
 			a0 = mem64[state + sapphire.ST_SYM_LEN]
@@ -910,7 +1014,8 @@ measure:
 				goto .am_next
 			end
 			t0 = current
-			t0 <<= 6
+			t1 = AF_SIZE
+			t0 *= t1
 			t0 += arr
 			mem64[stack + frame.af] = t0
 			t0 = current
@@ -1087,7 +1192,8 @@ measure:
 			if t0 <s 0 then
 				goto .am_edge_next
 			end
-			t0 <<= 6
+			t1 = AF_SIZE
+			t0 *= t1
 			a0 = arr
 			a0 += t0
 			a1 = mem64[idx + 8]
@@ -1144,6 +1250,55 @@ measure:
 			t0 = mem64[stack + frame.changed]
 			if t0 ~= 0 then
 				goto .am_fix
+			end
+			// Reconcile planned IR costs from State.ST_IR_PLANS with decoded Artifacts
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				edges = mem64[state + sapphire.ST_IR_PLANS]
+				current = mem64[state + sapphire.ST_IR_PLAN_LEN]
+				if edges ~= 0 then
+					idx = 0
+					while idx <u current do
+						t0 = ir_builder.IrPlannedCost.SIZE
+						t0 *= idx
+						t0 += edges
+						mem64[stack + frame.af] = t0
+						a0 = mem64[t0 + ir_builder.IrPlannedCost.mod_idx]
+						a1 = mem64[t0 + ir_builder.IrPlannedCost.sym_name]
+						if a1 ~= 0 then
+							invoke core.find_ordinary_sym
+							if r0 >=s 0 then
+								a0 := r0
+								invoke core.resolve_alias_sym
+								if r0 >=s 0 then
+									t0 = mem64[state + sapphire.ST_SYM_LEN]
+									if r0 <u t0 then
+										t1 = AF_SIZE
+										a2 := r0
+										a2 *= t1
+										a2 += arr
+										t0 = mem64[stack + frame.af]
+										mem64[a2 + AF_PLAN_PTR] = t0
+										a0 = mem64[a2 + AF_SPILLS]
+										a1 = mem64[t0 + ir_builder.IrPlannedCost.planned_spills]
+										if a0 >u a1 then
+											t1 = 1
+											mem64[a2 + AF_PLAN_MISMATCH] = t1
+										else
+											a0 = mem64[a2 + AF_CALLS]
+											a1 = mem64[t0 + ir_builder.IrPlannedCost.planned_calls]
+											if a0 >u a1 then
+												t1 = 1
+												mem64[a2 + AF_PLAN_MISMATCH] = t1
+											end
+										end
+									end
+								end
+							end
+						end
+						idx += 1
+					end
+				end
 			end
 			r0 = arr
 		end
@@ -1204,3 +1359,13 @@ _art_xread_tbl:
 	qword _art_cmp - _art_xread_tbl, _art_test - _art_xread_tbl, _art_bt - _art_xread_tbl, _art_lea - _art_xread_tbl
 	qword _art_push - _art_xread_tbl, _art_clflush - _art_xread_tbl, _art_prefetch - _art_xread_tbl, _art_prefetcht0 - _art_xread_tbl
 	qword _art_prefetcht1 - _art_xread_tbl, _art_prefetcht2 - _art_xread_tbl, _art_prefetchnta - _art_xread_tbl, _art_nop - _art_xread_tbl, 0
+_art_sr_none: byte "none", 0
+_art_sr_frame_locals: byte "frame_locals", 0
+_art_sr_callee_saves: byte "callee_saves", 0
+_art_sr_live_pressure: byte "live_pressure", 0
+_art_sr_addr_taken: byte "address_taken", 0
+_art_sr_exact_barrier: byte "exact_barrier", 0
+_art_sr_fixed_reg: byte "fixed_reg_conflict", 0
+_art_sr_call_clobber: byte "call_clobber", 0
+_art_sr_abi_stack_arg: byte "abi_stack_arg", 0
+align 4

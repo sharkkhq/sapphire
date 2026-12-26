@@ -1205,9 +1205,14 @@ run_opt_stream:
 				t0 = r0
 				t0 &= sapphire.OPTF_HAS_SUGAR
 				if t0 == 0 then
-					t0 = sapphire.OPTSKIP_CFG | sapphire.OPTSKIP_PEEPHOLE | sapphire.OPTSKIP_INLINE | sapphire.OPTSKIP_BRANCH_INV | sapphire.OPTSKIP_JUMP_THREAD | sapphire.OPTSKIP_LOWREG
+					t0 = sapphire.OPTSKIP_CFG | sapphire.OPTSKIP_PEEPHOLE | sapphire.OPTSKIP_INLINE | sapphire.OPTSKIP_BRANCH_INV | sapphire.OPTSKIP_JUMP_THREAD | sapphire.OPTSKIP_LOWREG | sapphire.OPTSKIP_MACHINE_REWRITE
 					mem64[state + sapphire.ST_OPT_SKIPPED] = t0
 					goto .ret
+				end
+				t0 = r0
+				t0 &= sapphire.OPTF_HAS_STACK_MEM
+				if t0 == 0 then
+					skip |= sapphire.OPTSKIP_MACHINE_REWRITE
 				end
 				t1 = mem64[state + sapphire.ST_OPT_LEVEL]
 				t0 = r0
@@ -1247,6 +1252,12 @@ run_opt_stream:
 			addr_stack @ctx, frame.ac
 			total = 0
 			t0 = skip
+			t0 &= sapphire.OPTSKIP_MACHINE_REWRITE
+			if t0 == 0 then
+				invoke ir_rewrite.rewrite_stmts
+				total += r0
+			end
+			t0 = skip
 			t0 &= sapphire.OPTSKIP_INLINE
 			mem64[stack + frame.did_inline] = t0
 			.pass_lp:
@@ -1281,6 +1292,11 @@ run_opt_stream:
 						t0 &= sapphire.CACHEF_FORCE_ALL_PASSES
 						if t0 == 0 then
 							skip = 0
+							t0 = r0
+							t0 &= sapphire.OPTF_HAS_STACK_MEM
+							if t0 == 0 then
+								skip |= sapphire.OPTSKIP_MACHINE_REWRITE
+							end
 							t1 = mem64[state + sapphire.ST_OPT_LEVEL]
 							t0 = r0
 							t0 &= sapphire.OPTF_HAS_BRANCHES

@@ -5898,9 +5898,9 @@ contract _hydro_cb_379
 		// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=33bf7ffc7e6ab5c1df26c3789dd4a2c265711ee857592de2bf2689de34392477
 		// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=50ba46a3c325ec00334088504c32c01f96215b719c602b7b0d3ac81d223360b0
 		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-		// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=fa1539f4b84432f25caf83204767a8dce2f51b33027d144e9848987f40e5eeb2
-		// @hydro-input kind=asm path=std/scene/mex_filter.asm ver=1.0.0 blake3=24ab31e72d97b379af21b7db5b75edfd40c13589e729b146cb367d3a64656840
-		// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=75e6602c687b81a406f5bdd3e77571b05e29ceeee17fedd5c83f599e4ff4f408
+		// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=7fa3e2f3e0f42875116336547f669e88b7109f042defac251a3f829dd74a3f09
+		// @hydro-input kind=asm path=std/scene/mex_filter.asm ver=1.0.0 blake3=a2f3e7ea2780643cb83bd3b2846e813175fa267cb481acdadb34743e59360044
+		// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=8919ee7455c86721bf83c450b488ba06015f51993cdf89f343eb369e0cd00001
 		// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=569151040f7179afe0525efbca2eeac7cac1aa3fdba99e9b0ac6e3be56aa0e74
 		// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=7dd116992b5fe4ac67262062f4323b4515eb6e83777568ec47ad197d39c977d8
 		// @hydro-provenance-end

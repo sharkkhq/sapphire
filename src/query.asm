@@ -1916,7 +1916,7 @@ _run_query_cost:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let cfg @ abi.s0, arr @ abi.s1, ctx @ abi.s2, idx @ abi.s3, count @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path: u64, json: u64, first: u64, cd: u64, af: u64, item: u64, status: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path: u64, json: u64, first: u64, cd: u64, af: u64, item: u64, status: u64, plan: u64, bviol: u64, sb: u64), align 16
 			cfg = a0
 			t0 = mem64[cfg + cli.CFG_FLAGS]
 			t0 &= cli.CFGF_JSON
@@ -2024,6 +2024,12 @@ _run_query_cost:
 				goto .qc_next
 			end
 			mem64[stack + frame.af] = r0
+			t0 = mem64[r0 + advise_contracts.AF_PLAN_PTR]
+			mem64[stack + frame.plan] = t0
+			a0 = mem64[stack + frame.cd]
+			a1 = mem64[stack + frame.af]
+			invoke advise_contracts.artifact_violated
+			mem64[stack + frame.bviol] = r0
 			t0 = 0
 			mem64[stack + frame.item] = t0
 			t0 = mem64[ctx + advise.AC_CT_ITEMS]
@@ -2165,15 +2171,139 @@ _run_query_cost:
 				invoke sys.out_json_cstr
 				addr.near @a0, .qc_j_budget
 				invoke sys.out_cstr
-				a0 = mem64[stack + frame.cd]
-				a1 = mem64[stack + frame.af]
-				invoke advise_contracts.artifact_violated
-				if r0 ~= 0 then
+				t0 = mem64[stack + frame.bviol]
+				if t0 ~= 0 then
 					addr.near @a0, .qc_violated
 				else
 					addr.near @a0, .qc_proven
 				end
 				invoke sys.out_json_cstr
+				addr.near @a0, .qc_j_pstack
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + ir_builder.IrPlannedCost.planned_stack]
+				else
+					a0 = 0
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_pspills
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + ir_builder.IrPlannedCost.planned_spills]
+				else
+					a0 = 0
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_sreason
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0:32 = mem32[t0 + ir_builder.IrPlannedCost.spill_reason]
+				else
+					a0 = 0
+				end
+				invoke advise_contracts.spill_reason_name
+				a0 := r0
+				invoke sys.out_json_cstr
+				addr.near @a0, .qc_j_lgp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0:32 = mem16[t0 + ir_builder.IrPlannedCost.max_live_gp]
+				else
+					a0 = 0
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_lfp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0:32 = mem16[t0 + ir_builder.IrPlannedCost.max_live_fp]
+				else
+					a0 = 0
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_lvec
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0:32 = mem16[t0 + ir_builder.IrPlannedCost.max_live_vec]
+				else
+					a0 = 0
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_fsinsn
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.af]
+				t1 = mem64[t0 + advise_contracts.AF_FIRST_SPILL_MNEM]
+				if t1 ~= 0 then
+					invoke advise.sb_begin
+					mem64[stack + frame.sb] = r0
+					t0 = mem64[stack + frame.af]
+					a0 = mem64[t0 + advise_contracts.AF_FIRST_SPILL_MNEM]
+					invoke advise.sb_cstr
+					addr.near @a0, .qc_t_at
+					invoke advise.sb_cstr
+					t0 = mem64[stack + frame.af]
+					a0 = mem64[t0 + advise_contracts.AF_FIRST_SPILL_OFF]
+					invoke advise.sb_u64
+					a0 = mem64[stack + frame.sb]
+					invoke advise.sb_end
+					a0 := r0
+				else
+					addr.near @a0, .qc_empty
+				end
+				invoke sys.out_json_cstr
+				addr.near @a0, .qc_j_ssrc
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a1 = mem64[t0 + ir_builder.IrPlannedCost.spill_file]
+					a2 = mem64[t0 + ir_builder.IrPlannedCost.spill_op]
+					if a1 ~= 0 then
+						invoke advise.sb_begin
+						mem64[stack + frame.sb] = r0
+						t0 = mem64[stack + frame.plan]
+						a0 = mem64[t0 + ir_builder.IrPlannedCost.spill_file]
+						invoke advise.sb_cstr
+						a0 = ':'
+						invoke advise.sb_ch
+						t0 = mem64[stack + frame.plan]
+						a0:32 = mem32[t0 + ir_builder.IrPlannedCost.spill_line]
+						invoke advise.sb_u64
+						t0 = mem64[stack + frame.plan]
+						t1 = mem64[t0 + ir_builder.IrPlannedCost.spill_op]
+						if t1 ~= 0 then
+							a0 = ' '
+							invoke advise.sb_ch
+							t0 = mem64[stack + frame.plan]
+							a0 = mem64[t0 + ir_builder.IrPlannedCost.spill_op]
+							invoke advise.sb_cstr
+						end
+						a0 = mem64[stack + frame.sb]
+						invoke advise.sb_end
+						a0 := r0
+					elseif a2 ~= 0 then
+						a0 = a2
+					else
+						addr.near @a0, .qc_empty
+					end
+				else
+					addr.near @a0, .qc_empty
+				end
+				invoke sys.out_json_cstr
+				addr.near @a0, .qc_j_prec
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.af]
+				t0 = mem64[t0 + advise_contracts.AF_PLAN_MISMATCH]
+				if t0 ~= 0 then
+					addr.near @a0, q_j_false
+				else
+					addr.near @a0, q_j_true
+				end
+				invoke sys.out_cstr
 				a0 = '}'
 				invoke sys.out_push_byte
 			else
@@ -2259,10 +2389,8 @@ _run_query_cost:
 				invoke sys.out_cstr
 				addr.near @a0, .qc_t_budget
 				invoke sys.out_cstr
-				a0 = mem64[stack + frame.cd]
-				a1 = mem64[stack + frame.af]
-				invoke advise_contracts.artifact_violated
-				if r0 ~= 0 then
+				t0 = mem64[stack + frame.bviol]
+				if t0 ~= 0 then
 					addr.near @a0, .qc_violated
 				else
 					addr.near @a0, .qc_proven
@@ -2270,6 +2398,116 @@ _run_query_cost:
 				invoke sys.out_cstr
 				a0 = 10
 				invoke sys.out_push_byte
+				// Concise indented explanation line when budget/contract violated or spills present with provenance
+				t0 = mem64[stack + frame.bviol]
+				t1 = mem64[stack + frame.status]
+				if t0 ~= 0 then
+					goto .qc_explain
+				end
+				if t1 == 1 then
+					goto .qc_explain
+				end
+				t0 = mem64[stack + frame.af]
+				t1 = mem64[t0 + advise_contracts.AF_SPILLS]
+				if t1 ~= 0 then
+					t1 = mem64[stack + frame.plan]
+					if t1 ~= 0 then
+						goto .qc_explain
+					end
+					t1 = mem64[t0 + advise_contracts.AF_FIRST_SPILL_MNEM]
+					if t1 ~= 0 then
+						goto .qc_explain
+					end
+				end
+				goto .qc_explain_done
+				.qc_explain:
+				addr.near @a0, .qc_t_cause
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0:32 = mem16[t0 + ir_builder.IrPlannedCost.max_live_gp]
+				else
+					a0 = 0
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_fp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0:32 = mem16[t0 + ir_builder.IrPlannedCost.max_live_fp]
+				else
+					a0 = 0
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_vec
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0:32 = mem16[t0 + ir_builder.IrPlannedCost.max_live_vec]
+				else
+					a0 = 0
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_rsn
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a0:32 = mem32[t0 + ir_builder.IrPlannedCost.spill_reason]
+				else
+					a0 = 0
+				end
+				invoke advise_contracts.spill_reason_name
+				a0 := r0
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.plan]
+				if t0 ~= 0 then
+					a1 = mem64[t0 + ir_builder.IrPlannedCost.spill_file]
+					a2 = mem64[t0 + ir_builder.IrPlannedCost.spill_op]
+					if a1 ~= 0 then
+						addr.near @a0, .qc_t_src
+						invoke sys.out_cstr
+						t0 = mem64[stack + frame.plan]
+						a0 = mem64[t0 + ir_builder.IrPlannedCost.spill_file]
+						invoke sys.out_cstr
+						a0 = ':'
+						invoke sys.out_push_byte
+						t0 = mem64[stack + frame.plan]
+						a0:32 = mem32[t0 + ir_builder.IrPlannedCost.spill_line]
+						invoke sys.out_dec
+						t0 = mem64[stack + frame.plan]
+						t1 = mem64[t0 + ir_builder.IrPlannedCost.spill_op]
+						if t1 ~= 0 then
+							a0 = ' '
+							invoke sys.out_push_byte
+							t0 = mem64[stack + frame.plan]
+							a0 = mem64[t0 + ir_builder.IrPlannedCost.spill_op]
+							invoke sys.out_cstr
+						end
+					elseif a2 ~= 0 then
+						addr.near @a0, .qc_t_src
+						invoke sys.out_cstr
+						t0 = mem64[stack + frame.plan]
+						a0 = mem64[t0 + ir_builder.IrPlannedCost.spill_op]
+						invoke sys.out_cstr
+					end
+				end
+				t0 = mem64[stack + frame.af]
+				t1 = mem64[t0 + advise_contracts.AF_FIRST_SPILL_MNEM]
+				if t1 ~= 0 then
+					addr.near @a0, .qc_t_insn
+					invoke sys.out_cstr
+					t0 = mem64[stack + frame.af]
+					a0 = mem64[t0 + advise_contracts.AF_FIRST_SPILL_MNEM]
+					invoke sys.out_cstr
+					addr.near @a0, .qc_t_at
+					invoke sys.out_cstr
+					t0 = mem64[stack + frame.af]
+					a0 = mem64[t0 + advise_contracts.AF_FIRST_SPILL_OFF]
+					invoke sys.out_dec
+				end
+				a0 = 10
+				invoke sys.out_push_byte
+				.qc_explain_done:
 			end
 			t0 = 1
 			mem64[stack + frame.first] = t0
@@ -2321,6 +2559,23 @@ _run_query_cost:
 .qc_j_abi: byte ",\"abi\":", 0
 .qc_j_abi_status: byte ",\"abi_status\":", 0
 .qc_j_budget: byte ",\"budget\":", 0
+.qc_j_pstack: byte ",\"planned_stack\":", 0
+.qc_j_pspills: byte ",\"planned_spills\":", 0
+.qc_j_sreason: byte ",\"spill_reason\":", 0
+.qc_j_lgp: byte ",\"live_gp\":", 0
+.qc_j_lfp: byte ",\"live_fp\":", 0
+.qc_j_lvec: byte ",\"live_vec\":", 0
+.qc_j_fsinsn: byte ",\"first_spill_insn\":", 0
+.qc_j_ssrc: byte ",\"spill_source\":", 0
+.qc_j_prec: byte ",\"plan_reconciled\":", 0
+.qc_empty: byte "", 0
+.qc_t_cause: byte "  cause: live=gp:", 0
+.qc_t_fp: byte "/fp:", 0
+.qc_t_vec: byte "/vec:", 0
+.qc_t_rsn: byte " reason=", 0
+.qc_t_src: byte " source=", 0
+.qc_t_insn: byte " insn=", 0
+.qc_t_at: byte " @ +", 0
 .qc_t_bytes: byte " ", 0
 .qc_t_peak: byte " ", 0
 .qc_t_net: byte " ", 0

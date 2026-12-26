@@ -443,6 +443,114 @@ EOF
 		fi
 		echo "  put_byte[$kind/$abi]: bytes=$sz stack_max=$stack_max spills=$spills calls=0"
 	done
+
+	# Direct .hydro lowering path: 0 stack bytes, 0 spills, 0 calls across all 6 ABIs
+	cat > "$TMP/pb_${kind}_direct_emit.asm" <<EOF
+import "$TMP/pb_${kind}.hydro" as pb
+emit pb.text
+EOF
+	for abi in $SIX_ABI_LIST; do
+		cost_json="$("$SAP" inspect cost put_byte --target "$abi" --json "$TMP/pb_${kind}_direct_emit.asm")"
+		python3 - "$cost_json" "$kind" "$abi" <<'PY'
+import json, sys
+data = json.loads(sys.argv[1])
+kind, abi = sys.argv[2], sys.argv[3]
+rows = [r for r in data.get("routines", []) if r.get("symbol") == "put_byte"]
+if not rows:
+    sys.exit(f"FAIL: direct put_byte ({kind}/{abi}) missing from inspect cost JSON: {data}")
+r = rows[0]
+assert r["code_bytes"] > 0, f"empty code_bytes for direct put_byte ({kind}/{abi}): {r}"
+assert r["stack_peak"] == 0, f"non-zero stack_peak for direct put_byte ({kind}/{abi}): {r}"
+assert r["spills"] == 0, f"non-zero spills for direct put_byte ({kind}/{abi}): {r}"
+assert r["calls"] == 0, f"non-zero calls for direct put_byte ({kind}/{abi}): {r}"
+assert r["budget"] == "proven", f"budget not proven for direct put_byte ({kind}/{abi}): {r}"
+assert r["abi_status"] == "proven", f"abi_status not proven for direct put_byte ({kind}/{abi}): {r}"
+PY
+		dbin="$TMP/pb_${kind}_direct_${abi}.bin"
+		"$SAP" build --target "$abi" --opt safe --no-cache "$TMP/pb_${kind}_direct_emit.asm" -o "$dbin"
+		dsz="$(wc -c < "$dbin")"
+		if [ "$dsz" -eq 0 ]; then
+			echo "FAIL: empty direct binary for writer.put_byte ($kind, $abi)" >&2
+			exit 1
+		fi
+		ddis="$("$SAP" inspect disasm --target "$abi" "$dbin")"
+		if [ -z "$ddis" ]; then
+			echo "FAIL: empty direct disassembly for writer.put_byte ($kind, $abi)" >&2
+			exit 1
+		fi
+		if printf '%s\n' "$ddis" | grep -qE '^[0-9a-f]+:[[:space:]]+(call|bl|blr)\b'; then
+			echo "FAIL: direct disassembly of writer.put_byte ($kind, $abi) contains a call" >&2
+			printf '%s\n' "$ddis" >&2
+			exit 1
+		fi
+		echo "  put_byte[direct-hydro/$kind/$abi]: bytes=$dsz stack_peak=0 spills=0 calls=0"
+	done
 done
 
-echo "PASS: tests/test_std_writer.sh (6-ABI check, 0-byte import, dual-spelling put_byte, x64 + a64 runtime)"
+# Runtime check of both direct .hydro put_byte spellings (x64 + a64)
+cat > "$TMP/pb_direct_rt.asm" <<EOF
+import "std/host_exe.asm" as host
+import "$TMP/pb_direct.hydro" as pbd
+import "$TMP/pb_local.hydro" as pbl
+pin rt @ sysv_x64:r15, aapcs64:x28
+org host.ORG_BASE
+emit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=data_end)
+emit host.start_main(entry_fn=main)
+main:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let pw @ abi.s0, pb @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(w: u8[32], buf: u8[8]), align 16
+			addr_stack @pw, frame.w
+			addr_stack @pb, frame.buf
+			// Init writer (output=pb, capacity=2, length=0, overflow=0, invalid=0)
+			mem64[pw] = pb
+			t0 = 2
+			mem64[pw + 8] = t0
+			t0 = 0
+			mem64[pw + 16] = t0
+			mem64[pw + 24] = t0
+			a0 = pw
+			a1 = 65
+			invoke pbd.put_byte
+			a0 = pw
+			a1 = 66
+			invoke pbl.put_byte
+			a0 = pw
+			a1 = 67
+			invoke pbd.put_byte
+			t0:32 = mem8[pb]
+			if t0:32 ~= 65 then
+				r0 = 1
+				goto .done
+			end
+			t0:32 = mem8[pb + 1]
+			if t0:32 ~= 66 then
+				r0 = 2
+				goto .done
+			end
+			t0 = mem64[pw + 16]
+			if t0 ~= 3 then
+				r0 = 3
+				goto .done
+			end
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+emit pbd.text
+emit pbl.text
+text_end:
+align host.PAGE_SIZE
+data_start:
+data_end:
+EOF
+for target in sysv_x64 aapcs64; do
+	"$SAP" build --target "$target" --opt safe --no-cache "$TMP/pb_direct_rt.asm" -o "$TMP/pb_direct_rt_$target"
+	chmod +x "$TMP/pb_direct_rt_$target"
+done
+run_x64 "$TMP/pb_direct_rt_sysv_x64"
+run_a64 "$TMP/pb_direct_rt_aapcs64"
+
+echo "PASS: tests/test_std_writer.sh (6-ABI check, 0-byte import, dual-spelling put_byte asm+direct-hydro, x64 + a64 runtime)"

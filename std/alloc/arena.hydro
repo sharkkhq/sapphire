@@ -34,6 +34,8 @@ region text
 	end
 
 	export function alloc(a: *types.Arena, size: usize, alignment: usize): (*u8, bool)
+		stack_max 0
+		spills 0
 		calls none
 		if alignment == 0 then
 			return nil, false

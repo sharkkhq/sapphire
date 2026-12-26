@@ -1,5 +1,5 @@
 // Scan the active stream, including native operands and potential inline bodies.
-COMMON_FACTS = sapphire.OPTF_HAS_SUGAR | sapphire.OPTF_HAS_CALLS | sapphire.OPTF_HAS_BRANCHES | sapphire.OPTF_HAS_LOOPS
+COMMON_FACTS = sapphire.OPTF_HAS_SUGAR | sapphire.OPTF_HAS_CALLS | sapphire.OPTF_HAS_BRANCHES | sapphire.OPTF_HAS_LOOPS | sapphire.OPTF_HAS_STACK_MEM
 
 contract analyze_stream_facts
 	inputs state
@@ -42,6 +42,28 @@ analyze_stream_facts:
 					goto .next
 				end
 				if arch == sapphire.ARCH_AARCH64 then
+					t0 = facts
+					t0 &= sapphire.OPTF_HAS_STACK_MEM
+					if t0 == 0 then
+						left = mem64[ins + a64_enc.AI_NOPS]
+						op = ins
+						op += a64_enc.AI_OPS
+						while left ~= 0 do
+							t0:32 = mem16[op + a64_enc.AO_KIND]
+							if t0 == a64_enc.AOP_MEM then
+								t1 = mem64[op + a64_enc.AO_B]
+								if t1 == 31 then
+									facts |= sapphire.OPTF_HAS_STACK_MEM
+									break
+								elseif t1 == 29 then
+									facts |= sapphire.OPTF_HAS_STACK_MEM
+									break
+								end
+							end
+							op += a64_enc.AO_SIZE
+							left -= 1
+						end
+					end
 					a0 = mem64[ins + a64_enc.AI_MNEM]
 					t0 = mem8[a0]
 					t0 |= 32
@@ -70,8 +92,9 @@ analyze_stream_facts:
 					goto .saturated
 				end
 				t0 = facts
-				t0 &= sapphire.OPTF_HAS_HIGH_REGS
-				if t0 == 0 then
+				t1 = sapphire.OPTF_HAS_HIGH_REGS | sapphire.OPTF_HAS_STACK_MEM
+				t0 &= t1
+				if t0 ~= t1 then
 					left = mem8[ins + x86_enc.XI_NOPS]
 					op = ins
 					op += x86_enc.XI_OPS
@@ -81,6 +104,14 @@ analyze_stream_facts:
 							t1 = mem8[op + x86_enc.XO_RNUM]
 						elseif t0 == x86_enc.XOP_MEM then
 							t1 = mem64[op + x86_enc.XO_BASE_NUM]
+							t0 = mem64[op + x86_enc.XO_BASE_CLS]
+							if t0 == x86_enc.XR_GP64 then
+								if t1 == 4 then
+									facts |= sapphire.OPTF_HAS_STACK_MEM
+								elseif t1 == 5 then
+									facts |= sapphire.OPTF_HAS_STACK_MEM
+								end
+							end
 							t0 = mem8[op + x86_enc.XO_IDX_NUM]
 							t1 |= t0
 						else
@@ -88,7 +119,6 @@ analyze_stream_facts:
 						end
 						if t1 >=u 8 then
 							facts |= sapphire.OPTF_HAS_HIGH_REGS
-							break
 						end
 						.advance:
 						op += x86_enc.XO_SIZE

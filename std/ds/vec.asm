@@ -869,58 +869,56 @@ get_u32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc vec.hydro:179
-			t0 := r_s5
-			if t0 == 0 then
-				goto .L29
-			end
-			movi @t0, 1152921504606846975
-			if r_s6 <=u t0 then
-				goto .L28
-			end
-			.L29:
-			// @loc vec.hydro:180
+		// @loc vec.hydro:179
+		t0 := r_s5
+		if t0 == 0 then
+			goto .L29
+		end
+		movi @t0, 1152921504606846975
+		if r_s6 <=u t0 then
+			goto .L28
+		end
+		.L29:
+		// @loc vec.hydro:180
+		t0 = 0
+		t1 := t0
+		t0 = 0
+		r0 := t1
+		r1 := t0
+		goto .L27
+		.L28:
+		// @loc vec.hydro:182
+		t0 := r_s6
+		t0 <<= 2
+		r_s8 := t0
+		// @loc vec.hydro:183
+		t0 := r_s8
+		t0 += 4
+		t1 = mem64[r_s5 + 16]
+		if t0 >u t1 then
+			// @loc vec.hydro:184
 			t0 = 0
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 0
-			r0 = mem64[stack + frame.e0]
+			r0 := t1
 			r1 := t0
 			goto .L27
-			.L28:
-			// @loc vec.hydro:182
-			t0 := r_s6
-			t0 <<= 2
-			r_s8 := t0
-			// @loc vec.hydro:183
-			t0 := r_s8
-			t0 += 4
-			t1 = mem64[r_s5 + 16]
-			if t0 >u t1 then
-				// @loc vec.hydro:184
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r0 = mem64[stack + frame.e0]
-				r1 := t0
-				goto .L27
-			end
-			// @loc vec.hydro:186
-			t0 = mem64[r_s5 + 8]
-			r_s7 := t0
-			// @loc vec.hydro:187
-			t0 := r_s8
-			t1 := r_s7
-			t0 += t1
-			r_s8 := t0
-			// @loc vec.hydro:188
-			t0 = mem32[r_s8]
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			r0 = mem64[stack + frame.e0]
-			r1 := t0
-			.L27:
 		end
+		// @loc vec.hydro:186
+		t0 = mem64[r_s5 + 8]
+		r_s7 := t0
+		// @loc vec.hydro:187
+		t0 := r_s8
+		t1 := r_s7
+		t0 += t1
+		r_s8 := t0
+		// @loc vec.hydro:188
+		t0 = mem32[r_s8]
+		t1 := t0
+		t0 = 1
+		r0 := t1
+		r1 := t0
+		.L27:
 		ret
 	end
 
@@ -937,58 +935,56 @@ get_u64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc vec.hydro:192
-			t0 := r_s5
-			if t0 == 0 then
-				goto .L32
-			end
-			movi @t0, 576460752303423487
-			if r_s6 <=u t0 then
-				goto .L31
-			end
-			.L32:
-			// @loc vec.hydro:193
+		// @loc vec.hydro:192
+		t0 := r_s5
+		if t0 == 0 then
+			goto .L32
+		end
+		movi @t0, 576460752303423487
+		if r_s6 <=u t0 then
+			goto .L31
+		end
+		.L32:
+		// @loc vec.hydro:193
+		t0 = 0
+		t1 := t0
+		t0 = 0
+		r0 := t1
+		r1 := t0
+		goto .L30
+		.L31:
+		// @loc vec.hydro:195
+		t0 := r_s6
+		t0 <<= 3
+		r_s8 := t0
+		// @loc vec.hydro:196
+		t0 := r_s8
+		t0 += 8
+		t1 = mem64[r_s5 + 16]
+		if t0 >u t1 then
+			// @loc vec.hydro:197
 			t0 = 0
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = 0
-			r0 = mem64[stack + frame.e0]
+			r0 := t1
 			r1 := t0
 			goto .L30
-			.L31:
-			// @loc vec.hydro:195
-			t0 := r_s6
-			t0 <<= 3
-			r_s8 := t0
-			// @loc vec.hydro:196
-			t0 := r_s8
-			t0 += 8
-			t1 = mem64[r_s5 + 16]
-			if t0 >u t1 then
-				// @loc vec.hydro:197
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r0 = mem64[stack + frame.e0]
-				r1 := t0
-				goto .L30
-			end
-			// @loc vec.hydro:199
-			t0 = mem64[r_s5 + 8]
-			r_s7 := t0
-			// @loc vec.hydro:200
-			t0 := r_s8
-			t1 := r_s7
-			t0 += t1
-			r_s8 := t0
-			// @loc vec.hydro:201
-			t0 = mem64[r_s8]
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			r0 = mem64[stack + frame.e0]
-			r1 := t0
-			.L30:
 		end
+		// @loc vec.hydro:199
+		t0 = mem64[r_s5 + 8]
+		r_s7 := t0
+		// @loc vec.hydro:200
+		t0 := r_s8
+		t1 := r_s7
+		t0 += t1
+		r_s8 := t0
+		// @loc vec.hydro:201
+		t0 = mem64[r_s8]
+		t1 := t0
+		t0 = 1
+		r0 := t1
+		r1 := t0
+		.L30:
 		ret
 	end
 

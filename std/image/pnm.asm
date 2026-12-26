@@ -1107,7 +1107,7 @@ contract _hydro_cb_45
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s8 @ abi.arg3
-							frame save abi.s0, abi.s1, locals(e0: u64), align 16
+							frame save abi.s0, abi.s1, align 16
 								r_s8 := a0
 								r_s0 := a1
 								// @loc pnm.hydro:121
@@ -1120,9 +1120,9 @@ contract _hydro_cb_45
 								.L17:
 								// @loc pnm.hydro:122
 								t0 = 0
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 = 1
-								r0 = mem64[stack + frame.e0]
+								r0 := t1
 								r1 := t0
 								goto .L15
 								.L16:
@@ -1148,18 +1148,18 @@ contract _hydro_cb_45
 								if r_s8 >u t0 then
 									// @loc pnm.hydro:126
 									t0 = 0
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = 0
-									r0 = mem64[stack + frame.e0]
+									r0 := t1
 									r1 := t0
 									goto .L15
 								end
 								// @loc pnm.hydro:128
 								t0 := r_s8
 								t0 *= r_s0
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 = 1
-								r0 = mem64[stack + frame.e0]
+								r0 := t1
 								r1 := t0
 								.L15:
 							end

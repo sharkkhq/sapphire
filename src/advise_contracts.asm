@@ -418,6 +418,22 @@ contract print_contract_line
 	stack_net 0
 end
 
+contract _cstr_contains
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _enrich_budget_detail
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
+
 contract verify_cb_store
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
@@ -2570,6 +2586,169 @@ cstate_merge:
 	end
 
 align 4
+// _cstr_contains(arg0=haystack, arg1=needle) -> ret0=1 if needle occurs in haystack
+_cstr_contains:
+	do
+		let hay @ abi.arg0, ndl @ abi.arg1, p @ abi.arg2, q @ abi.arg3
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		if hay == 0 then
+			r0 = 0
+			ret
+		end
+		if ndl == 0 then
+			r0 = 0
+			ret
+		end
+		t0:32 = mem8[ndl]
+		if t0 == 0 then
+			r0 = 1
+			ret
+		end
+		.cc_outer:
+		t0:32 = mem8[hay]
+		if t0 == 0 then
+			r0 = 0
+			ret
+		end
+		p = hay
+		q = ndl
+		.cc_inner:
+		t1:32 = mem8[q]
+		if t1 == 0 then
+			r0 = 1
+			ret
+		end
+		t0:32 = mem8[p]
+		if t0 ~= t1 then
+			hay += 1
+			goto .cc_outer
+		end
+		p += 1
+		q += 1
+		goto .cc_inner
+	end
+
+align 4
+// _enrich_budget_detail(arg0=detail_cstr, arg1=Artifact*) -> ret0=detail_cstr
+_enrich_budget_detail:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let det @ abi.s0, af @ abi.s1, plan @ abi.s2, mn @ abi.s3, sb @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			det = a0
+			af = a1
+			if det == 0 then
+				r0 = 0
+				goto .ebd_done
+			end
+			if af == 0 then
+				r0 = det
+				goto .ebd_done
+			end
+			a0 = det
+			addr.near @a1, d_s_art_spills
+			invoke _cstr_contains
+			if r0 == 0 then
+				a0 = det
+				addr.near @a1, d_s_ct_vsm2
+				invoke _cstr_contains
+				if r0 == 0 then
+					r0 = det
+					goto .ebd_done
+				end
+			end
+			plan = mem64[af + AF_PLAN_PTR]
+			mn = mem64[af + AF_FIRST_SPILL_MNEM]
+			if plan == 0 then
+				if mn == 0 then
+					r0 = det
+					goto .ebd_done
+				end
+			end
+			invoke advise.sb_begin
+			sb = r0
+			a0 = det
+			invoke advise.sb_cstr
+			addr.near @a0, d_s_bd_live
+			invoke advise.sb_cstr
+			if plan ~= 0 then
+				a0:32 = mem16[plan + ir_builder.IrPlannedCost.max_live_gp]
+			else
+				a0 = 0
+			end
+			invoke advise.sb_u64
+			addr.near @a0, d_s_bd_fp
+			invoke advise.sb_cstr
+			if plan ~= 0 then
+				a0:32 = mem16[plan + ir_builder.IrPlannedCost.max_live_fp]
+			else
+				a0 = 0
+			end
+			invoke advise.sb_u64
+			addr.near @a0, d_s_bd_vec
+			invoke advise.sb_cstr
+			if plan ~= 0 then
+				a0:32 = mem16[plan + ir_builder.IrPlannedCost.max_live_vec]
+			else
+				a0 = 0
+			end
+			invoke advise.sb_u64
+			addr.near @a0, d_s_bd_rsn
+			invoke advise.sb_cstr
+			if plan ~= 0 then
+				a0:32 = mem32[plan + ir_builder.IrPlannedCost.spill_reason]
+			else
+				a0 = 0
+			end
+			invoke spill_reason_name
+			a0 := r0
+			invoke advise.sb_cstr
+			if plan ~= 0 then
+				t0 = mem64[plan + ir_builder.IrPlannedCost.spill_file]
+				t1 = mem64[plan + ir_builder.IrPlannedCost.spill_op]
+				if t0 ~= 0 then
+					addr.near @a0, d_s_bd_src
+					invoke advise.sb_cstr
+					a0 = mem64[plan + ir_builder.IrPlannedCost.spill_file]
+					invoke advise.sb_cstr
+					a0 = ':'
+					invoke advise.sb_ch
+					a0:32 = mem32[plan + ir_builder.IrPlannedCost.spill_line]
+					invoke advise.sb_u64
+					t1 = mem64[plan + ir_builder.IrPlannedCost.spill_op]
+					if t1 ~= 0 then
+						a0 = ' '
+						invoke advise.sb_ch
+						a0 = mem64[plan + ir_builder.IrPlannedCost.spill_op]
+						invoke advise.sb_cstr
+					end
+				elseif t1 ~= 0 then
+					addr.near @a0, d_s_bd_src
+					invoke advise.sb_cstr
+					a0 = mem64[plan + ir_builder.IrPlannedCost.spill_op]
+					invoke advise.sb_cstr
+				end
+			end
+			if mn ~= 0 then
+				addr.near @a0, d_s_bd_insn
+				invoke advise.sb_cstr
+				a0 = mn
+				invoke advise.sb_cstr
+				addr.near @a0, d_s_bd_at
+				invoke advise.sb_cstr
+				a0 = mem64[af + AF_FIRST_SPILL_OFF]
+				invoke advise.sb_u64
+			end
+			a0 = ']'
+			invoke advise.sb_ch
+			a0 = sb
+			invoke advise.sb_end
+			.ebd_done:
+		end
+		ret
+	end
+
+align 4
 // print_contract_line(arg0=PrintContractLineArgs*)
 print_contract_line:
 	do
@@ -2594,6 +2773,14 @@ print_contract_line:
 					t1 += 1
 					mem64[ctx + advise.AC_CT_VIOL] = t1
 					st_code = 1
+					t0 = mem64[state + sapphire.ST_QUERY_LINE]
+					t1 = -3
+					if t0 == t1 then
+						a0 = mem64[args + PCLA_DETAIL]
+						a1 = mem64[state + sapphire.ST_QUERY_OUT]
+						invoke _enrich_budget_detail
+						mem64[args + PCLA_DETAIL] = r0
+					end
 				else
 					addr.near @t0, s_st_unpr
 					if status == t0 then
@@ -2739,6 +2926,13 @@ d_s_art_calls: byte " calls none", 0
 d_s_art_syscalls: byte " syscalls none", 0
 d_s_art_allocs: byte " allocations none", 0
 d_s_art_spills: byte " spills budget", 0
+d_s_bd_live: byte " [live=gp:", 0
+d_s_bd_fp:   byte "/fp:", 0
+d_s_bd_vec:  byte "/vec:", 0
+d_s_bd_rsn:  byte " reason=", 0
+d_s_bd_src:  byte " source=", 0
+d_s_bd_insn: byte " insn=", 0
+d_s_bd_at:   byte " @ +", 0
 s_st_prov:  byte "[PROVEN  ] ", 0
 s_st_viol:  byte "[VIOLATED] ", 0
 s_st_unpr:  byte "[UNPROVEN] ", 0
@@ -3246,6 +3440,11 @@ alias AF_SPILLS = contracts_artifacts.AF_SPILLS
 alias AF_CALLS = contracts_artifacts.AF_CALLS
 alias AF_SYSCALLS = contracts_artifacts.AF_SYSCALLS
 alias AF_ALLOCS = contracts_artifacts.AF_ALLOCS
+alias AF_FIRST_SPILL_OFF = contracts_artifacts.AF_FIRST_SPILL_OFF
+alias AF_FIRST_SPILL_MNEM = contracts_artifacts.AF_FIRST_SPILL_MNEM
+alias AF_PLAN_PTR = contracts_artifacts.AF_PLAN_PTR
+alias AF_PLAN_MISMATCH = contracts_artifacts.AF_PLAN_MISMATCH
+alias spill_reason_name = contracts_artifacts.spill_reason_name
 
 include once "compiler/verify/contracts_report.asm" as contracts_report
 alias cc_try_jumptable = contracts_report.cc_try_jumptable
@@ -3262,7 +3461,7 @@ check_contracts:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[CCC_SIZE], pcla: u8[120]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[CCC_SIZE], pcla: u8[120], sv_qout: u64, sv_qline: u64, cur_af: u64), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -4353,6 +4552,7 @@ check_contracts:
 			a0 = mem64[ccc + CCC_ARTIFACTS]
 			a1 = cd
 			invoke artifact_for
+			mem64[stack + frame.cur_af] = r0
 			a1 := r0
 			a0 = cd
 			invoke artifact_violated
@@ -4361,8 +4561,20 @@ check_contracts:
 				t0 = 13
 				mem64[ccc + CCC_VAL_ERR] = t0
 			end
+			t0 = mem64[state + sapphire.ST_QUERY_OUT]
+			mem64[stack + frame.sv_qout] = t0
+			t0 = mem64[state + sapphire.ST_QUERY_LINE]
+			mem64[stack + frame.sv_qline] = t0
+			t0 = mem64[stack + frame.cur_af]
+			mem64[state + sapphire.ST_QUERY_OUT] = t0
+			t0 = -3
+			mem64[state + sapphire.ST_QUERY_LINE] = t0
 			a0 = ccc
 			invoke cc_eval_and_report
+			t0 = mem64[stack + frame.sv_qout]
+			mem64[state + sapphire.ST_QUERY_OUT] = t0
+			t0 = mem64[stack + frame.sv_qline]
+			mem64[state + sapphire.ST_QUERY_LINE] = t0
 
 			.cc_next:
 			t0 = mem64[ccc + CCC_CI]

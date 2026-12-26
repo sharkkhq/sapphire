@@ -551,7 +551,62 @@ if [ "$A64_CAN_RUN" -eq 1 ] || [ -n "${A64_QEMU:-}" ]; then
 	"$SAP" build --target aapcs64 --prune --opt safe "$TMP/main.asm" -o "$TMP/aapcs64"
 	chmod +x "$TMP/aapcs64"
 	run_a64 "$TMP/aapcs64"
-	echo "PASS: tests/test_std_arena.sh (6-ABI check, 0-byte import, x64 + a64 runtime)"
+fi
+
+# 4. Direct .hydro path: arena.alloc must achieve 0 stack bytes, 0 spills, 0 calls across all 6 ABIs
+cat > "$TMP/arena_direct_emit.asm" <<'EOF'
+import "std/alloc/arena.hydro" as arena
+emit arena.text
+EOF
+
+for abi in $SIX_ABI_LIST; do
+	cost_json="$("$SAP" inspect cost alloc --target "$abi" --json "$TMP/arena_direct_emit.asm")"
+	python3 - "$cost_json" "$abi" <<'PY'
+import json, sys
+data = json.loads(sys.argv[1])
+abi = sys.argv[2]
+rows = [r for r in data.get("routines", []) if r.get("symbol") == "alloc"]
+if not rows:
+    sys.exit(f"FAIL: direct arena.alloc ({abi}) missing from inspect cost JSON: {data}")
+r = rows[0]
+assert r["code_bytes"] > 0, f"empty code_bytes for direct arena.alloc ({abi}): {r}"
+assert r["stack_peak"] == 0, f"non-zero stack_peak for direct arena.alloc ({abi}): {r}"
+assert r["spills"] == 0, f"non-zero spills for direct arena.alloc ({abi}): {r}"
+assert r["calls"] == 0, f"non-zero calls for direct arena.alloc ({abi}): {r}"
+assert r["budget"] == "proven", f"budget not proven for direct arena.alloc ({abi}): {r}"
+assert r["abi_status"] == "proven", f"abi_status not proven for direct arena.alloc ({abi}): {r}"
+PY
+	dbin="$TMP/arena_direct_${abi}.bin"
+	"$SAP" build --target "$abi" --opt safe --no-cache "$TMP/arena_direct_emit.asm" -o "$dbin"
+	dsz="$(wc -c < "$dbin")"
+	if [ "$dsz" -eq 0 ]; then
+		echo "FAIL: empty direct binary for arena ($abi)" >&2
+		exit 1
+	fi
+	ddis="$("$SAP" inspect disasm --target "$abi" "$dbin")"
+	if [ -z "$ddis" ]; then
+		echo "FAIL: empty direct disassembly for arena ($abi)" >&2
+		exit 1
+	fi
+	if printf '%s\n' "$ddis" | grep -qE '^[0-9a-f]+:[[:space:]]+(call|bl|blr)\b'; then
+		echo "FAIL: direct disassembly of arena ($abi) contains a call instruction" >&2
+		printf '%s\n' "$ddis" >&2
+		exit 1
+	fi
+	echo "  arena.alloc[direct-hydro/$abi]: bytes=$dsz stack_peak=0 spills=0 calls=0"
+done
+
+# 5. Direct .hydro runtime verification (sysv_x64 + aapcs64 via QEMU if available)
+sed 's|import "std/alloc/arena.asm" as arena|import "std/alloc/arena.hydro" as arena|' "$TMP/main.asm" > "$TMP/main_direct.asm"
+"$SAP" build --target sysv_x64 --prune --opt safe --no-cache "$TMP/main_direct.asm" -o "$TMP/sysv_x64_direct"
+chmod +x "$TMP/sysv_x64_direct"
+run_x64 "$TMP/sysv_x64_direct"
+
+if [ "$A64_CAN_RUN" -eq 1 ] || [ -n "${A64_QEMU:-}" ]; then
+	"$SAP" build --target aapcs64 --prune --opt safe --no-cache "$TMP/main_direct.asm" -o "$TMP/aapcs64_direct"
+	chmod +x "$TMP/aapcs64_direct"
+	run_a64 "$TMP/aapcs64_direct"
+	echo "PASS: tests/test_std_arena.sh (6-ABI check, 0-byte import, direct-hydro 6-ABI 0-stack/0-spill/0-call, x64 + a64 runtime)"
 else
-	echo "PASS: tests/test_std_arena.sh (6-ABI check, 0-byte import, x64 runtime; qemu-aarch64 unavailable)"
+	echo "PASS: tests/test_std_arena.sh (6-ABI check, 0-byte import, direct-hydro 6-ABI 0-stack/0-spill/0-call, x64 runtime; qemu-aarch64 unavailable)"
 fi
