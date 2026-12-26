@@ -45,7 +45,7 @@ contract _hydro_cb_45
 						storage: u8
 						bpc: u8
 						channels: u8
-						flags: u8
+						_h_flags: u8
 						dimension: u16
 						color_space: u16
 						width: u32
@@ -58,7 +58,7 @@ contract _hydro_cb_45
 					assert _SgiHeader.storage == 0
 					assert _SgiHeader.bpc == 1
 					assert _SgiHeader.channels == 2
-					assert _SgiHeader.flags == 3
+					assert _SgiHeader._h_flags == 3
 					assert _SgiHeader.dimension == 4
 					assert _SgiHeader.color_space == 6
 					assert _SgiHeader.width == 8
@@ -70,7 +70,7 @@ contract _hydro_cb_45
 					struct _SgiFmtInfo, layout=c
 						channels: u8
 						bpc: u8
-						flags: u8
+						_h_flags: u8
 						pad0: u8
 						color_space: u16
 						pad1: u16
@@ -78,7 +78,7 @@ contract _hydro_cb_45
 					assert _SgiFmtInfo.SIZE == 8
 					assert _SgiFmtInfo.channels == 0
 					assert _SgiFmtInfo.bpc == 1
-					assert _SgiFmtInfo.flags == 2
+					assert _SgiFmtInfo._h_flags == 2
 					assert _SgiFmtInfo.pad0 == 3
 					assert _SgiFmtInfo.color_space == 4
 					assert _SgiFmtInfo.pad1 == 6
@@ -750,28 +750,26 @@ contract _hydro_cb_45
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7 = zext16(r_s7)
-								// @loc sgi.hydro:92
-								t0 := r_s7
-								t0 >>= 8
-								t0 &= 255
-								t0 = zext16(t0)
-								mem8[r_s5 + r_s6] = t0
-								// @loc sgi.hydro:93
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 &= 255
-								t0 = zext16(t0)
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L3:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7 = zext16(r_s7)
+							// @loc sgi.hydro:92
+							t0 := r_s7
+							t0 >>= 8
+							t0 &= 255
+							t0 = zext16(t0)
+							mem8[r_s5 + r_s6] = t0
+							// @loc sgi.hydro:93
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 &= 255
+							t0 = zext16(t0)
+							t1 := r_s8
+							mem8[t1] = t0
+							.L3:
 							ret
 						end
 
@@ -785,48 +783,46 @@ contract _hydro_cb_45
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc sgi.hydro:97
-								t0 := r_s7
-								t0 >>= 24
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc sgi.hydro:98
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 16
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc sgi.hydro:99
-								t0 := r_s6
-								t0 += 2
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc sgi.hydro:100
-								t0 := r_s6
-								t0 += 3
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L4:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc sgi.hydro:97
+							t0 := r_s7
+							t0 >>= 24
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc sgi.hydro:98
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 16
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc sgi.hydro:99
+							t0 := r_s6
+							t0 += 2
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc sgi.hydro:100
+							t0 := r_s6
+							t0 += 3
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L4:
 							ret
 						end
 
@@ -840,48 +836,46 @@ contract _hydro_cb_45
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc sgi.hydro:104
-								t0 := r_s7
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc sgi.hydro:105
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc sgi.hydro:106
-								t0 := r_s6
-								t0 += 2
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 16
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc sgi.hydro:107
-								t0 := r_s6
-								t0 += 3
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 24
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L5:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc sgi.hydro:104
+							t0 := r_s7
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc sgi.hydro:105
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc sgi.hydro:106
+							t0 := r_s6
+							t0 += 2
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 16
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc sgi.hydro:107
+							t0 := r_s6
+							t0 += 3
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 24
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L5:
 							ret
 						end
 

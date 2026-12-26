@@ -304,21 +304,19 @@ _y4m_cells:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			r_s5:32 := a0:32
-			// @loc y4m.hydro:94
-			t0 := r_s5
-			t0 >>= 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s5
-			t0:32 &= 1
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0:32 += t1:32
-			r0 := t0
-			.L0:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		r_s5:32 := a0:32
+		// @loc y4m.hydro:94
+		t0 := r_s5
+		t0 >>= 1
+		r_s6 := t0
+		t0 := r_s5
+		t0:32 &= 1
+		t1 := t0
+		t0 := r_s6
+		t0:32 += t1:32
+		r0 := t0
+		.L0:
 		ret
 	end
 

@@ -1930,8 +1930,8 @@ _decode_string_ex:
 				movi @t0, 18446744073709551613
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L108
 			end
 			// @loc qpack.hydro:355
@@ -1960,8 +1960,8 @@ _decode_string_ex:
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L108
 			end
 			// @loc qpack.hydro:360
@@ -1975,8 +1975,8 @@ _decode_string_ex:
 				movi @t0, 18446744073709551613
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L108
 			end
 			// @loc qpack.hydro:364
@@ -2002,8 +2002,8 @@ _decode_string_ex:
 					t0 := r_s3
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L108
 				end
 				// @loc qpack.hydro:370
@@ -2011,8 +2011,8 @@ _decode_string_ex:
 				t0 += r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L108
 			end
 			// @loc qpack.hydro:372
@@ -2022,8 +2022,8 @@ _decode_string_ex:
 				movi @t0, 18446744073709551614
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L108
 			end
 			// @loc qpack.hydro:375
@@ -2042,8 +2042,8 @@ _decode_string_ex:
 			t0 += r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L108:
 		end
 		ret
@@ -2110,8 +2110,8 @@ _table_evict_to:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64, e1: u64), align 16
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e1: u64), align 16
 			// @loc qpack.hydro:402
 			.L111:
 			t0 = mem32[r_s5 + 36]
@@ -2132,13 +2132,13 @@ _table_evict_to:
 			// @loc qpack.hydro:404
 			t0 := r_s5
 			t0 += 56
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s8
 			t0 <<= 4
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
 			t0 = mem32[t0 + 4]
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s5
 			t0 += 56
 			mem64[stack + frame.e1] = t0
@@ -2148,7 +2148,7 @@ _table_evict_to:
 			t0 += t1
 			t0 = mem32[t0 + 12]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s7
 			t0 += t1
 			t0 += 32
 			r_s8 := t0
@@ -2868,8 +2868,8 @@ _find_static_exact:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L129
 				.L132:
 			end
@@ -2881,8 +2881,8 @@ _find_static_exact:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L129:
 		end
 		ret
@@ -2934,8 +2934,8 @@ _find_static_name:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L133
 				end
 			end
@@ -2947,8 +2947,8 @@ _find_static_name:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L133:
 		end
 		ret
@@ -3044,8 +3044,8 @@ _find_dyn_exact:
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L136
 				.L139:
 			end
@@ -3057,8 +3057,8 @@ _find_dyn_exact:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L136:
 		end
 		ret
@@ -3128,8 +3128,8 @@ _find_dyn_name:
 					t0 := r_s2
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L140
 				end
 			end
@@ -3141,8 +3141,8 @@ _find_dyn_name:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L140:
 		end
 		ret
@@ -7674,6 +7674,6 @@ _hstr_2918:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=4aa43ae2fbd64bd8c97146e522714b3c0e0b89f8cdeb211bd971dd7c57677dfb
+// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=fc6f873c1e67766b26e2091b675e299ebfbd27e80454c370fa98faa136707c7e
 // @hydro-input kind=hydro path=std/net/qpack.hydro ver=1.0.0 blake3=c438513b518f279ab97795124e03f642bba3dddef5ebfed887f9ec884aa69f47
 // @hydro-provenance-end

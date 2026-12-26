@@ -831,26 +831,24 @@ contract _hydro_cb_42
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								// @loc etc.hydro:85
-								t0 := r_s5
-								t0 &= 31
-								t0 = sext32(t0)
-								r_s8 := t0
-								// @loc etc.hydro:86
-								t0 := r_s8
-								t0 <<= 3
-								t0 = sext32(t0)
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 >>>= 2
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 |= t1
-								r0 := t0
-								.L9:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+							// @loc etc.hydro:85
+							t0 := r_s5
+							t0 &= 31
+							t0 = sext32(t0)
+							r_s8 := t0
+							// @loc etc.hydro:86
+							t0 := r_s8
+							t0 <<= 3
+							t0 = sext32(t0)
+							r_s6 := t0
+							t0 := r_s8
+							t0 >>>= 2
+							t1 := t0
+							t0 := r_s6
+							t0 |= t1
+							r0 := t0
+							.L9:
 							ret
 						end
 
@@ -863,26 +861,24 @@ contract _hydro_cb_42
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								// @loc etc.hydro:90
-								t0 := r_s5
-								t0 &= 63
-								t0 = sext32(t0)
-								r_s8 := t0
-								// @loc etc.hydro:91
-								t0 := r_s8
-								t0 <<= 2
-								t0 = sext32(t0)
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 >>>= 4
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 |= t1
-								r0 := t0
-								.L10:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+							// @loc etc.hydro:90
+							t0 := r_s5
+							t0 &= 63
+							t0 = sext32(t0)
+							r_s8 := t0
+							// @loc etc.hydro:91
+							t0 := r_s8
+							t0 <<= 2
+							t0 = sext32(t0)
+							r_s6 := t0
+							t0 := r_s8
+							t0 >>>= 4
+							t1 := t0
+							t0 := r_s6
+							t0 |= t1
+							r0 := t0
+							.L10:
 							ret
 						end
 
@@ -895,26 +891,24 @@ contract _hydro_cb_42
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								// @loc etc.hydro:95
-								t0 := r_s5
-								t0 &= 127
-								t0 = sext32(t0)
-								r_s8 := t0
-								// @loc etc.hydro:96
-								t0 := r_s8
-								t0 <<= 1
-								t0 = sext32(t0)
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 >>>= 6
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 |= t1
-								r0 := t0
-								.L11:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+							// @loc etc.hydro:95
+							t0 := r_s5
+							t0 &= 127
+							t0 = sext32(t0)
+							r_s8 := t0
+							// @loc etc.hydro:96
+							t0 := r_s8
+							t0 <<= 1
+							t0 = sext32(t0)
+							r_s6 := t0
+							t0 := r_s8
+							t0 >>>= 6
+							t1 := t0
+							t0 := r_s6
+							t0 |= t1
+							r0 := t0
+							.L11:
 							ret
 						end
 
@@ -926,93 +920,91 @@ contract _hydro_cb_42
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								// @loc etc.hydro:101
-								if r_s5 == 0 then
-									// @loc etc.hydro:102
-									t0 = 2
-									mem64[stack + frame.e0] = t0
-									t0 = 8
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							r_s5:32 := a0:32
+							// @loc etc.hydro:101
+							if r_s5 == 0 then
+								// @loc etc.hydro:102
+								t0 = 2
+								r_s6 := t0
+								t0 = 8
+								r0 := r_s6
+								r1 := t0
+								goto .L12
+							else
+								// @loc etc.hydro:103
+								if r_s5 == 1 then
+									// @loc etc.hydro:104
+									t0 = 5
+									r_s6 := t0
+									t0 = 17
+									r0 := r_s6
 									r1 := t0
-									r0 = mem64[stack + frame.e0]
 									goto .L12
 								else
-									// @loc etc.hydro:103
-									if r_s5 == 1 then
-										// @loc etc.hydro:104
-										t0 = 5
-										mem64[stack + frame.e0] = t0
-										t0 = 17
+									// @loc etc.hydro:105
+									if r_s5 == 2 then
+										// @loc etc.hydro:106
+										t0 = 9
+										r_s6 := t0
+										t0 = 29
+										r0 := r_s6
 										r1 := t0
-										r0 = mem64[stack + frame.e0]
 										goto .L12
 									else
-										// @loc etc.hydro:105
-										if r_s5 == 2 then
-											// @loc etc.hydro:106
-											t0 = 9
-											mem64[stack + frame.e0] = t0
-											t0 = 29
+										// @loc etc.hydro:107
+										if r_s5 == 3 then
+											// @loc etc.hydro:108
+											t0 = 13
+											r_s6 := t0
+											t0 = 42
+											r0 := r_s6
 											r1 := t0
-											r0 = mem64[stack + frame.e0]
 											goto .L12
 										else
-											// @loc etc.hydro:107
-											if r_s5 == 3 then
-												// @loc etc.hydro:108
-												t0 = 13
-												mem64[stack + frame.e0] = t0
-												t0 = 42
+											// @loc etc.hydro:109
+											if r_s5 == 4 then
+												// @loc etc.hydro:110
+												t0 = 18
+												r_s6 := t0
+												t0 = 60
+												r0 := r_s6
 												r1 := t0
-												r0 = mem64[stack + frame.e0]
 												goto .L12
 											else
-												// @loc etc.hydro:109
-												if r_s5 == 4 then
-													// @loc etc.hydro:110
-													t0 = 18
-													mem64[stack + frame.e0] = t0
-													t0 = 60
+												// @loc etc.hydro:111
+												if r_s5 == 5 then
+													// @loc etc.hydro:112
+													t0 = 24
+													r_s6 := t0
+													t0 = 80
+													r0 := r_s6
 													r1 := t0
-													r0 = mem64[stack + frame.e0]
 													goto .L12
 												else
-													// @loc etc.hydro:111
-													if r_s5 == 5 then
-														// @loc etc.hydro:112
-														t0 = 24
-														mem64[stack + frame.e0] = t0
-														t0 = 80
+													// @loc etc.hydro:113
+													if r_s5 == 6 then
+														// @loc etc.hydro:114
+														t0 = 33
+														r_s6 := t0
+														t0 = 106
+														r0 := r_s6
 														r1 := t0
-														r0 = mem64[stack + frame.e0]
 														goto .L12
-													else
-														// @loc etc.hydro:113
-														if r_s5 == 6 then
-															// @loc etc.hydro:114
-															t0 = 33
-															mem64[stack + frame.e0] = t0
-															t0 = 106
-															r1 := t0
-															r0 = mem64[stack + frame.e0]
-															goto .L12
-														end
 													end
 												end
 											end
 										end
 									end
 								end
-								// @loc etc.hydro:116
-								t0 = 47
-								mem64[stack + frame.e0] = t0
-								t0 = 183
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								.L12:
 							end
+							// @loc etc.hydro:116
+							t0 = 47
+							r_s6 := t0
+							t0 = 183
+							r0 := r_s6
+							r1 := t0
+							.L12:
 							ret
 						end
 

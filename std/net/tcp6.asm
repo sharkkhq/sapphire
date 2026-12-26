@@ -821,8 +821,8 @@ grow:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64, e1: u64), align 16
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e1: u64), align 16
 			r_s6:32 := a1:32
 			// @loc tcp6.hydro:150
 			t0 = mem16[r_s5 + 50]
@@ -853,14 +853,14 @@ grow:
 					// @loc tcp6.hydro:157
 					t0 := r_s5
 					t0 += 68
-					mem64[stack + frame.e0] = t0
+					r_s7 := t0
 					t0 = mem32[r_s5 + 60]
 					mem64[stack + frame.e1] = t0
-					t0 = mem64[stack + frame.e0]
+					t0 := r_s7
 					t0 = mem32[t0]
 					t1 = mem64[stack + frame.e1]
 					t0:32 -= t1:32
-					t1 = mem64[stack + frame.e0]
+					t1 := r_s7
 					mem32[t1] = t0
 					// @loc tcp6.hydro:158
 					t0 = mem32[r_s5 + 60]
@@ -871,10 +871,10 @@ grow:
 			end
 			// @loc tcp6.hydro:161
 			t0 = mem32[r_s5 + 60]
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 = 65535
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s7
 			if t0 >u t1 then
 				t0 = 65535
 				mem32[r_s5 + 60] = t0
@@ -1494,33 +1494,31 @@ same:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc tcp6.hydro:270
-			r_s8 = 0
-			// @loc tcp6.hydro:271
-			.L54:
-			if r_s8 >=u 16 then
-				goto .L55
-			end
-			// @loc tcp6.hydro:272
-			t0 = mem8[r_s5 + r_s8]
-			mem64[stack + frame.e0] = t0
-			t0 = mem8[r_s6 + r_s8]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 ~= t1 then
-				r0 = 0
-				goto .L53
-			end
-			// @loc tcp6.hydro:273
-			r_s8 += 1
-			goto .L54
-			.L55:
-			// @loc tcp6.hydro:275
-			r0 = 1
-			.L53:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc tcp6.hydro:270
+		r_s8 = 0
+		// @loc tcp6.hydro:271
+		.L54:
+		if r_s8 >=u 16 then
+			goto .L55
 		end
+		// @loc tcp6.hydro:272
+		t0 = mem8[r_s5 + r_s8]
+		r_s7 := t0
+		t0 = mem8[r_s6 + r_s8]
+		t1 := t0
+		t0 := r_s7
+		if t0 ~= t1 then
+			r0 = 0
+			goto .L53
+		end
+		// @loc tcp6.hydro:273
+		r_s8 += 1
+		goto .L54
+		.L55:
+		// @loc tcp6.hydro:275
+		r0 = 1
+		.L53:
 		ret
 	end
 

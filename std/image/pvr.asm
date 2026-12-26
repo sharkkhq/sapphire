@@ -87,7 +87,7 @@ contract _hydro_cb_43
 						num_faces: u32
 						mip_count: u32
 						metadata_size: u32
-						flags: u32
+						_h_flags: u32
 						color_space: u32
 						channel_type: u32
 						pixel_format: u32
@@ -110,7 +110,7 @@ contract _hydro_cb_43
 					assert _PvrHeader.num_faces == 16
 					assert _PvrHeader.mip_count == 20
 					assert _PvrHeader.metadata_size == 24
-					assert _PvrHeader.flags == 28
+					assert _PvrHeader._h_flags == 28
 					assert _PvrHeader.color_space == 32
 					assert _PvrHeader.channel_type == 36
 					assert _PvrHeader.pixel_format == 40
@@ -1053,8 +1053,8 @@ contract _hydro_cb_43
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								movi @t0, 18446744073709551611
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L22
 								.L23:
 								// @loc pvr.hydro:161
@@ -1062,8 +1062,8 @@ contract _hydro_cb_43
 								t0 *= r_s8
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L22:
 							end
 							ret
@@ -1793,306 +1793,304 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								// @loc pvr.hydro:350
-								if r_s5 == 1 then
-									movi @t0, 578721384203708274
-									mem64[stack + frame.e0] = t0
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							r_s5:32 := a0:32
+							// @loc pvr.hydro:350
+							if r_s5 == 1 then
+								movi @t0, 578721384203708274
+								r_s6 := t0
+								t0 = 1
+								r0 := r_s6
+								r1 := t0
+								goto .L47
+							else
+								// @loc pvr.hydro:351
+								if r_s5 == 2 then
+									movi @t0, 2260630272894834
+									r_s6 := t0
 									t0 = 1
+									r0 := r_s6
 									r1 := t0
-									r0 = mem64[stack + frame.e0]
 									goto .L47
 								else
-									// @loc pvr.hydro:351
-									if r_s5 == 2 then
-										movi @t0, 2260630272894834
-										mem64[stack + frame.e0] = t0
+									// @loc pvr.hydro:352
+									if r_s5 == 3 then
+										movi @t0, 578721384204756834
+										r_s6 := t0
 										t0 = 1
+										r0 := r_s6
 										r1 := t0
-										r0 = mem64[stack + frame.e0]
 										goto .L47
 									else
-										// @loc pvr.hydro:352
-										if r_s5 == 3 then
-											movi @t0, 578721384204756834
-											mem64[stack + frame.e0] = t0
+										// @loc pvr.hydro:353
+										if r_s5 == 4 then
+											movi @t0, 2260630273943394
+											r_s6 := t0
 											t0 = 1
+											r0 := r_s6
 											r1 := t0
-											r0 = mem64[stack + frame.e0]
 											goto .L47
 										else
-											// @loc pvr.hydro:353
-											if r_s5 == 4 then
-												movi @t0, 2260630273943394
-												mem64[stack + frame.e0] = t0
+											// @loc pvr.hydro:354
+											if r_s5 == 5 then
+												movi @t0, 34359738482
+												r_s6 := t0
 												t0 = 1
+												r0 := r_s6
 												r1 := t0
-												r0 = mem64[stack + frame.e0]
 												goto .L47
 											else
-												// @loc pvr.hydro:354
-												if r_s5 == 5 then
-													movi @t0, 34359738482
-													mem64[stack + frame.e0] = t0
+												// @loc pvr.hydro:355
+												if r_s5 == 6 then
+													movi @t0, 8830452785516
+													r_s6 := t0
 													t0 = 1
+													r0 := r_s6
 													r1 := t0
-													r0 = mem64[stack + frame.e0]
 													goto .L47
 												else
-													// @loc pvr.hydro:355
-													if r_s5 == 6 then
-														movi @t0, 8830452785516
-														mem64[stack + frame.e0] = t0
+													// @loc pvr.hydro:356
+													if r_s5 == 40 then
+														t0 = 6
+														r_s6 := t0
 														t0 = 1
+														r0 := r_s6
 														r1 := t0
-														r0 = mem64[stack + frame.e0]
 														goto .L47
 													else
-														// @loc pvr.hydro:356
-														if r_s5 == 40 then
-															t0 = 6
-															mem64[stack + frame.e0] = t0
+														// @loc pvr.hydro:357
+														if r_s5 == 32 then
+															t0 = 7
+															r_s6 := t0
 															t0 = 1
+															r0 := r_s6
 															r1 := t0
-															r0 = mem64[stack + frame.e0]
 															goto .L47
 														else
-															// @loc pvr.hydro:357
-															if r_s5 == 32 then
-																t0 = 7
-																mem64[stack + frame.e0] = t0
+															// @loc pvr.hydro:358
+															if r_s5 == 33 then
+																t0 = 9
+																r_s6 := t0
 																t0 = 1
+																r0 := r_s6
 																r1 := t0
-																r0 = mem64[stack + frame.e0]
 																goto .L47
 															else
-																// @loc pvr.hydro:358
-																if r_s5 == 33 then
-																	t0 = 9
-																	mem64[stack + frame.e0] = t0
+																// @loc pvr.hydro:359
+																if r_s5 == 34 then
+																	t0 = 11
+																	r_s6 := t0
 																	t0 = 1
+																	r0 := r_s6
 																	r1 := t0
-																	r0 = mem64[stack + frame.e0]
 																	goto .L47
 																else
-																	// @loc pvr.hydro:359
-																	if r_s5 == 34 then
-																		t0 = 11
-																		mem64[stack + frame.e0] = t0
+																	// @loc pvr.hydro:360
+																	if r_s5 == 35 then
+																		t0 = 12
+																		r_s6 := t0
 																		t0 = 1
+																		r0 := r_s6
 																		r1 := t0
-																		r0 = mem64[stack + frame.e0]
 																		goto .L47
 																	else
-																		// @loc pvr.hydro:360
-																		if r_s5 == 35 then
-																			t0 = 12
-																			mem64[stack + frame.e0] = t0
+																		// @loc pvr.hydro:361
+																		if r_s5 == 36 then
+																			t0 = 13
+																			r_s6 := t0
 																			t0 = 1
+																			r0 := r_s6
 																			r1 := t0
-																			r0 = mem64[stack + frame.e0]
 																			goto .L47
 																		else
-																			// @loc pvr.hydro:361
-																			if r_s5 == 36 then
-																				t0 = 13
-																				mem64[stack + frame.e0] = t0
+																			// @loc pvr.hydro:362
+																			if r_s5 == 37 then
+																				t0 = 14
+																				r_s6 := t0
 																				t0 = 1
+																				r0 := r_s6
 																				r1 := t0
-																				r0 = mem64[stack + frame.e0]
 																				goto .L47
 																			else
-																				// @loc pvr.hydro:362
-																				if r_s5 == 37 then
-																					t0 = 14
-																					mem64[stack + frame.e0] = t0
+																				// @loc pvr.hydro:363
+																				if r_s5 == 39 then
+																					t0 = 15
+																					r_s6 := t0
 																					t0 = 1
+																					r0 := r_s6
 																					r1 := t0
-																					r0 = mem64[stack + frame.e0]
 																					goto .L47
 																				else
-																					// @loc pvr.hydro:363
-																					if r_s5 == 39 then
-																						t0 = 15
-																						mem64[stack + frame.e0] = t0
+																					// @loc pvr.hydro:364
+																					if r_s5 == 41 then
+																						t0 = 22
+																						r_s6 := t0
 																						t0 = 1
+																						r0 := r_s6
 																						r1 := t0
-																						r0 = mem64[stack + frame.e0]
 																						goto .L47
 																					else
-																						// @loc pvr.hydro:364
-																						if r_s5 == 41 then
-																							t0 = 22
-																							mem64[stack + frame.e0] = t0
+																						// @loc pvr.hydro:365
+																						if r_s5 == 43 then
+																							t0 = 23
+																							r_s6 := t0
 																							t0 = 1
+																							r0 := r_s6
 																							r1 := t0
-																							r0 = mem64[stack + frame.e0]
 																							goto .L47
 																						else
-																							// @loc pvr.hydro:365
-																							if r_s5 == 43 then
-																								t0 = 23
-																								mem64[stack + frame.e0] = t0
+																							// @loc pvr.hydro:366
+																							if r_s5 == 42 then
+																								t0 = 24
+																								r_s6 := t0
 																								t0 = 1
+																								r0 := r_s6
 																								r1 := t0
-																								r0 = mem64[stack + frame.e0]
 																								goto .L47
 																							else
-																								// @loc pvr.hydro:366
-																								if r_s5 == 42 then
-																									t0 = 24
-																									mem64[stack + frame.e0] = t0
+																								// @loc pvr.hydro:367
+																								if r_s5 == 44 then
+																									t0 = 25
+																									r_s6 := t0
 																									t0 = 1
+																									r0 := r_s6
 																									r1 := t0
-																									r0 = mem64[stack + frame.e0]
 																									goto .L47
 																								else
-																									// @loc pvr.hydro:367
-																									if r_s5 == 44 then
-																										t0 = 25
-																										mem64[stack + frame.e0] = t0
+																									// @loc pvr.hydro:368
+																									if r_s5 == 45 then
+																										t0 = 26
+																										r_s6 := t0
 																										t0 = 1
+																										r0 := r_s6
 																										r1 := t0
-																										r0 = mem64[stack + frame.e0]
 																										goto .L47
 																									else
-																										// @loc pvr.hydro:368
-																										if r_s5 == 45 then
-																											t0 = 26
-																											mem64[stack + frame.e0] = t0
+																										// @loc pvr.hydro:369
+																										if r_s5 == 46 then
+																											t0 = 27
+																											r_s6 := t0
 																											t0 = 1
+																											r0 := r_s6
 																											r1 := t0
-																											r0 = mem64[stack + frame.e0]
 																											goto .L47
 																										else
-																											// @loc pvr.hydro:369
-																											if r_s5 == 46 then
-																												t0 = 27
-																												mem64[stack + frame.e0] = t0
+																											// @loc pvr.hydro:370
+																											if r_s5 == 47 then
+																												t0 = 28
+																												r_s6 := t0
 																												t0 = 1
+																												r0 := r_s6
 																												r1 := t0
-																												r0 = mem64[stack + frame.e0]
 																												goto .L47
 																											else
-																												// @loc pvr.hydro:370
-																												if r_s5 == 47 then
-																													t0 = 28
-																													mem64[stack + frame.e0] = t0
+																												// @loc pvr.hydro:371
+																												if r_s5 == 48 then
+																													t0 = 29
+																													r_s6 := t0
 																													t0 = 1
+																													r0 := r_s6
 																													r1 := t0
-																													r0 = mem64[stack + frame.e0]
 																													goto .L47
 																												else
-																													// @loc pvr.hydro:371
-																													if r_s5 == 48 then
-																														t0 = 29
-																														mem64[stack + frame.e0] = t0
+																													// @loc pvr.hydro:372
+																													if r_s5 == 49 then
+																														t0 = 30
+																														r_s6 := t0
 																														t0 = 1
+																														r0 := r_s6
 																														r1 := t0
-																														r0 = mem64[stack + frame.e0]
 																														goto .L47
 																													else
-																														// @loc pvr.hydro:372
-																														if r_s5 == 49 then
-																															t0 = 30
-																															mem64[stack + frame.e0] = t0
+																														// @loc pvr.hydro:373
+																														if r_s5 == 50 then
+																															t0 = 31
+																															r_s6 := t0
 																															t0 = 1
+																															r0 := r_s6
 																															r1 := t0
-																															r0 = mem64[stack + frame.e0]
 																															goto .L47
 																														else
-																															// @loc pvr.hydro:373
-																															if r_s5 == 50 then
-																																t0 = 31
-																																mem64[stack + frame.e0] = t0
+																															// @loc pvr.hydro:374
+																															if r_s5 == 51 then
+																																t0 = 32
+																																r_s6 := t0
 																																t0 = 1
+																																r0 := r_s6
 																																r1 := t0
-																																r0 = mem64[stack + frame.e0]
 																																goto .L47
 																															else
-																																// @loc pvr.hydro:374
-																																if r_s5 == 51 then
-																																	t0 = 32
-																																	mem64[stack + frame.e0] = t0
+																																// @loc pvr.hydro:375
+																																if r_s5 == 52 then
+																																	t0 = 33
+																																	r_s6 := t0
 																																	t0 = 1
+																																	r0 := r_s6
 																																	r1 := t0
-																																	r0 = mem64[stack + frame.e0]
 																																	goto .L47
 																																else
-																																	// @loc pvr.hydro:375
-																																	if r_s5 == 52 then
-																																		t0 = 33
-																																		mem64[stack + frame.e0] = t0
+																																	// @loc pvr.hydro:376
+																																	if r_s5 == 53 then
+																																		t0 = 34
+																																		r_s6 := t0
 																																		t0 = 1
+																																		r0 := r_s6
 																																		r1 := t0
-																																		r0 = mem64[stack + frame.e0]
 																																		goto .L47
 																																	else
-																																		// @loc pvr.hydro:376
-																																		if r_s5 == 53 then
-																																			t0 = 34
-																																			mem64[stack + frame.e0] = t0
+																																		// @loc pvr.hydro:377
+																																		if r_s5 == 54 then
+																																			t0 = 35
+																																			r_s6 := t0
 																																			t0 = 1
+																																			r0 := r_s6
 																																			r1 := t0
-																																			r0 = mem64[stack + frame.e0]
 																																			goto .L47
 																																		else
-																																			// @loc pvr.hydro:377
-																																			if r_s5 == 54 then
-																																				t0 = 35
-																																				mem64[stack + frame.e0] = t0
+																																			// @loc pvr.hydro:378
+																																			if r_s5 == 55 then
+																																				t0 = 36
+																																				r_s6 := t0
 																																				t0 = 1
+																																				r0 := r_s6
 																																				r1 := t0
-																																				r0 = mem64[stack + frame.e0]
 																																				goto .L47
 																																			else
-																																				// @loc pvr.hydro:378
-																																				if r_s5 == 55 then
-																																					t0 = 36
-																																					mem64[stack + frame.e0] = t0
+																																				// @loc pvr.hydro:379
+																																				if r_s5 == 56 then
+																																					t0 = 37
+																																					r_s6 := t0
 																																					t0 = 1
+																																					r0 := r_s6
 																																					r1 := t0
-																																					r0 = mem64[stack + frame.e0]
 																																					goto .L47
 																																				else
-																																					// @loc pvr.hydro:379
-																																					if r_s5 == 56 then
-																																						t0 = 37
-																																						mem64[stack + frame.e0] = t0
+																																					// @loc pvr.hydro:380
+																																					if r_s5 == 57 then
+																																						t0 = 38
+																																						r_s6 := t0
 																																						t0 = 1
+																																						r0 := r_s6
 																																						r1 := t0
-																																						r0 = mem64[stack + frame.e0]
 																																						goto .L47
 																																					else
-																																						// @loc pvr.hydro:380
-																																						if r_s5 == 57 then
-																																							t0 = 38
-																																							mem64[stack + frame.e0] = t0
+																																						// @loc pvr.hydro:381
+																																						if r_s5 == 58 then
+																																							t0 = 39
+																																							r_s6 := t0
 																																							t0 = 1
+																																							r0 := r_s6
 																																							r1 := t0
-																																							r0 = mem64[stack + frame.e0]
 																																							goto .L47
 																																						else
-																																							// @loc pvr.hydro:381
-																																							if r_s5 == 58 then
-																																								t0 = 39
-																																								mem64[stack + frame.e0] = t0
+																																							// @loc pvr.hydro:382
+																																							if r_s5 == 59 then
+																																								t0 = 40
+																																								r_s6 := t0
 																																								t0 = 1
+																																								r0 := r_s6
 																																								r1 := t0
-																																								r0 = mem64[stack + frame.e0]
 																																								goto .L47
-																																							else
-																																								// @loc pvr.hydro:382
-																																								if r_s5 == 59 then
-																																									t0 = 40
-																																									mem64[stack + frame.e0] = t0
-																																									t0 = 1
-																																									r1 := t0
-																																									r0 = mem64[stack + frame.e0]
-																																									goto .L47
-																																								end
 																																							end
 																																						end
 																																					end
@@ -2125,14 +2123,14 @@ contract _hydro_cb_43
 										end
 									end
 								end
-								// @loc pvr.hydro:384
-								t0 = 0
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								.L47:
 							end
+							// @loc pvr.hydro:384
+							t0 = 0
+							r_s6 := t0
+							t0 = 0
+							r0 := r_s6
+							r1 := t0
+							.L47:
 							ret
 						end
 
@@ -2226,8 +2224,8 @@ contract _hydro_cb_43
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										movi @t0, 18446744073709551611
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L48
 									end
 									// @loc pvr.hydro:396
@@ -2257,8 +2255,8 @@ contract _hydro_cb_43
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										movi @t0, 18446744073709551611
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L48
 									end
 									// @loc pvr.hydro:401
@@ -2266,8 +2264,8 @@ contract _hydro_cb_43
 									t0 *= r_s3
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L48
 								end
 								// @loc pvr.hydro:403
@@ -2296,8 +2294,8 @@ contract _hydro_cb_43
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551611
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L48
 								end
 								// @loc pvr.hydro:408
@@ -2327,8 +2325,8 @@ contract _hydro_cb_43
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551611
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L48
 								end
 								// @loc pvr.hydro:413
@@ -2336,8 +2334,8 @@ contract _hydro_cb_43
 								t0 *= r_s8
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L48:
 							end
 							ret
@@ -5057,10 +5055,10 @@ contract _hydro_cb_43
 					// @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-					// @hydro-input kind=asm path=std/image/etc.asm ver=1.0.0 blake3=d4a18c18d7b26fa96cc37b6cdfff1fb0209cd8af76a00603b38c1eec8e089aa4
+					// @hydro-input kind=asm path=std/image/etc.asm ver=1.0.0 blake3=0a1b83de48d540992a3f94afda34b621aab04ed33c57d1f2b6c05804c272e791
 					// @hydro-input kind=hydro path=std/image/pvr.hydro ver=1.0.0 blake3=2699d87f68dc9c27880eaa969a74109bd7a054652756875a03eae17183cc759b
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=27fc4cb512afb6a1a36c5e44a8f6986f64abf4ba868818c077b995e97351c85c
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=e956e5c34d6eac6d29f299a3b89a19f5c20ed3ddd065eb74547efae7a39286d6
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=33bf7ffc7e6ab5c1df26c3789dd4a2c265711ee857592de2bf2689de34392477
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=50ba46a3c325ec00334088504c32c01f96215b719c602b7b0d3ac81d223360b0
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end

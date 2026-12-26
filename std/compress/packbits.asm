@@ -139,8 +139,8 @@ decompress:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L2
 			end
 			// @loc packbits.hydro:40
@@ -166,8 +166,8 @@ decompress:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L2
 			.L3:
 			// @loc packbits.hydro:48
@@ -181,8 +181,8 @@ decompress:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L2
 			.L4:
 			// @loc packbits.hydro:52
@@ -220,8 +220,8 @@ decompress:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						movi @t0, 18446744073709551614
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L2
 					end
 					// @loc packbits.hydro:64
@@ -232,8 +232,8 @@ decompress:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						movi @t0, 18446744073709551613
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L2
 					end
 					// @loc packbits.hydro:67
@@ -273,8 +273,8 @@ decompress:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						movi @t0, 18446744073709551614
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L2
 					end
 					// @loc packbits.hydro:79
@@ -292,8 +292,8 @@ decompress:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						movi @t0, 18446744073709551613
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L2
 					end
 					// @loc packbits.hydro:84
@@ -324,8 +324,8 @@ decompress:
 			t0 := r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L2:
 		end
 		ret
@@ -359,8 +359,8 @@ compress:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L11
 			end
 			// @loc packbits.hydro:99
@@ -386,8 +386,8 @@ compress:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L11
 			.L12:
 			// @loc packbits.hydro:107
@@ -401,8 +401,8 @@ compress:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L11
 			.L13:
 			// @loc packbits.hydro:110
@@ -411,8 +411,8 @@ compress:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L11
 			end
 			// @loc packbits.hydro:114
@@ -464,8 +464,8 @@ compress:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551613
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L11
 				end
 				// @loc packbits.hydro:129
@@ -558,8 +558,8 @@ compress:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551613
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L11
 				end
 				// @loc packbits.hydro:154
@@ -599,8 +599,8 @@ compress:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L11:
 		end
 		ret

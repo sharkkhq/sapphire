@@ -51,6 +51,7 @@ if_arch x86
 		inputs    abi.arg0, abi.arg1
 		outputs   none
 		clobbers  abi.volatile_gp, flags
+		stack_max 0
 		stack_net 0
 	end
 else
@@ -58,6 +59,7 @@ else
 		inputs    abi.arg0, abi.arg1
 		outputs   none
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_max 0
 		stack_net 0
 	end
 end
@@ -254,7 +256,6 @@ append:
 
 // @hydro-local put_byte w *Writer writer.hydro 63 2 0 0 8 7
 // @hydro-local put_byte value u8 writer.hydro 63 2 1 0 1 7
-// @hydro-local put_byte max_len usize writer.hydro 65 2 3 0 8 6
 // @loc writer.hydro:63
 align 4
 put_byte:
@@ -262,69 +263,64 @@ put_byte:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			r_s6 = zext8(r_s6)
-			// @loc writer.hydro:64
-			if r_s5 == 0 then
-				goto .L7
-			end
-			t0 = mem8[r_s5 + 24]
-			if t0 ~= 0 then
-				goto .L7
-			end
-			t0 = mem8[r_s5 + 25]
-			if t0 == 0 then
-				goto .L6
-			end
-			.L7:
-			goto .L5
-			.L6:
-			// @loc writer.hydro:65
-			t0 = 0
-			t0 = ~t0
-			r_s8 := t0
-			// @loc writer.hydro:66
-			t0 = mem64[r_s5 + 16]
-			if t0 == r_s8 then
-				// @loc writer.hydro:67
-				t0 = 1
-				mem8[r_s5 + 24] = t0
-				// @loc writer.hydro:68
-				goto .L5
-			end
-			// @loc writer.hydro:70
-			t0 = mem64[r_s5]
-			if t0 == 0 then
-				goto .L8
-			end
-			t0 = mem64[r_s5 + 16]
-			t1 = mem64[r_s5 + 8]
-			if t0 >=u t1 then
-				goto .L8
-			end
-			// @loc writer.hydro:71
-			t0 = mem64[r_s5]
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[r_s5 + 16]
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s6
-			mem8[t1] = t0
-			.L8:
-			// @loc writer.hydro:73
-			t0 = mem64[r_s5 + 16]
-			t0 += 1
-			mem64[r_s5 + 16] = t0
-			.L5:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		r_s6 = zext8(r_s6)
+		// @loc writer.hydro:67
+		if r_s5 == 0 then
+			goto .L7
 		end
+		t0 = mem8[r_s5 + 24]
+		if t0 ~= 0 then
+			goto .L7
+		end
+		t0 = mem8[r_s5 + 25]
+		if t0 == 0 then
+			goto .L6
+		end
+		.L7:
+		goto .L5
+		.L6:
+		// @loc writer.hydro:68
+		t0 = mem64[r_s5 + 16]
+		movi @t1, 18446744073709551615
+		if t0 == t1 then
+			// @loc writer.hydro:69
+			t0 = 1
+			mem8[r_s5 + 24] = t0
+			// @loc writer.hydro:70
+			goto .L5
+		end
+		// @loc writer.hydro:72
+		t0 = mem64[r_s5]
+		if t0 == 0 then
+			goto .L8
+		end
+		t0 = mem64[r_s5 + 16]
+		t1 = mem64[r_s5 + 8]
+		if t0 >=u t1 then
+			goto .L8
+		end
+		// @loc writer.hydro:73
+		t0 = mem64[r_s5]
+		r_s7 := t0
+		t0 = mem64[r_s5 + 16]
+		t1 := r_s7
+		t0 += t1
+		t1 := t0
+		t0 := r_s6
+		mem8[t1] = t0
+		.L8:
+		// @loc writer.hydro:75
+		t0 = mem64[r_s5 + 16]
+		t0 += 1
+		mem64[r_s5 + 16] = t0
+		.L5:
 		ret
 	end
 
-// @hydro-local text w *Writer writer.hydro 76 1 0 0 8 7
-// @hydro-local text value const*u8 writer.hydro 76 1 1 0 8 7
-// @loc writer.hydro:76
+// @hydro-local text w *Writer writer.hydro 78 1 0 0 8 7
+// @hydro-local text value const*u8 writer.hydro 78 1 1 0 8 7
+// @loc writer.hydro:78
 align 4
 text:
 	do
@@ -335,7 +331,7 @@ text:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc writer.hydro:77
+			// @loc writer.hydro:79
 			if r_s0 == 0 then
 				goto .L11
 			end
@@ -350,15 +346,15 @@ text:
 			.L11:
 			goto .L9
 			.L10:
-			// @loc writer.hydro:78
+			// @loc writer.hydro:80
 			if r_s1 == 0 then
-				// @loc writer.hydro:79
+				// @loc writer.hydro:81
 				t0 = 1
 				mem8[r_s0 + 25] = t0
-				// @loc writer.hydro:80
+				// @loc writer.hydro:82
 				goto .L9
 			end
-			// @loc writer.hydro:82
+			// @loc writer.hydro:84
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -375,11 +371,11 @@ text:
 		ret
 	end
 
-// @hydro-local unsigned w *Writer writer.hydro 85 1 0 0 8 7
-// @hydro-local unsigned value u64 writer.hydro 85 1 1 0 8 7
-// @hydro-local unsigned digits [20]u8 writer.hydro 86 0 0 8 20 2
-// @hydro-local unsigned n usize writer.hydro 87 1 1 0 8 6
-// @loc writer.hydro:85
+// @hydro-local unsigned w *Writer writer.hydro 87 1 0 0 8 7
+// @hydro-local unsigned value u64 writer.hydro 87 1 1 0 8 7
+// @hydro-local unsigned digits [20]u8 writer.hydro 88 0 0 8 20 2
+// @hydro-local unsigned n usize writer.hydro 89 1 1 0 8 6
+// @loc writer.hydro:87
 align 4
 unsigned:
 	do
@@ -390,8 +386,8 @@ unsigned:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[24]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc writer.hydro:86
-			// @loc writer.hydro:87
+			// @loc writer.hydro:88
+			// @loc writer.hydro:89
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -402,7 +398,7 @@ unsigned:
 			a2 := r_s1
 			invoke fmt.u64_dec
 			r_s1 := r0
-			// @loc writer.hydro:88
+			// @loc writer.hydro:90
 			a0 := r_s0
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
@@ -417,11 +413,11 @@ unsigned:
 		ret
 	end
 
-// @hydro-local number w *Writer writer.hydro 91 1 0 0 8 7
-// @hydro-local number value i64 writer.hydro 91 1 1 0 8 7
-// @hydro-local number digits [20]u8 writer.hydro 92 0 0 8 20 2
-// @hydro-local number n usize writer.hydro 93 1 1 0 8 6
-// @loc writer.hydro:91
+// @hydro-local number w *Writer writer.hydro 93 1 0 0 8 7
+// @hydro-local number value i64 writer.hydro 93 1 1 0 8 7
+// @hydro-local number digits [20]u8 writer.hydro 94 0 0 8 20 2
+// @hydro-local number n usize writer.hydro 95 1 1 0 8 6
+// @loc writer.hydro:93
 align 4
 number:
 	do
@@ -432,8 +428,8 @@ number:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[24]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc writer.hydro:92
-			// @loc writer.hydro:93
+			// @loc writer.hydro:94
+			// @loc writer.hydro:95
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -444,7 +440,7 @@ number:
 			a2 := r_s1
 			invoke fmt.i64_dec
 			r_s1 := r0
-			// @loc writer.hydro:94
+			// @loc writer.hydro:96
 			a0 := r_s0
 			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
@@ -459,17 +455,17 @@ number:
 		ret
 	end
 
-// @hydro-local hex w *Writer writer.hydro 97 1 1 0 8 7
-// @hydro-local hex value u64 writer.hydro 97 1 0 0 8 7
-// @hydro-local hex min_digits u32 writer.hydro 97 1 3 0 4 7
-// @hydro-local hex uppercase bool writer.hydro 97 1 4 0 1 7
-// @hydro-local hex digits [16]u8 writer.hydro 99 0 0 16 16 2
-// @hydro-local hex n usize writer.hydro 100 1 2 0 8 6
-// @hydro-local hex i usize writer.hydro 102 1 0 0 8 6
-// @hydro-local hex padding usize writer.hydro 113 1 0 0 8 6
-// @hydro-local hex available usize writer.hydro 115 1 3 0 8 6
-// @hydro-local hex _ *u8 writer.hydro 117 0 0 8 8 2
-// @loc writer.hydro:97
+// @hydro-local hex w *Writer writer.hydro 99 1 1 0 8 7
+// @hydro-local hex value u64 writer.hydro 99 1 0 0 8 7
+// @hydro-local hex min_digits u32 writer.hydro 99 1 3 0 4 7
+// @hydro-local hex uppercase bool writer.hydro 99 1 4 0 1 7
+// @hydro-local hex digits [16]u8 writer.hydro 101 0 0 16 16 2
+// @hydro-local hex n usize writer.hydro 102 1 2 0 8 6
+// @hydro-local hex i usize writer.hydro 104 1 0 0 8 6
+// @hydro-local hex padding usize writer.hydro 115 1 0 0 8 6
+// @hydro-local hex available usize writer.hydro 117 1 3 0 8 6
+// @hydro-local hex _ *u8 writer.hydro 119 0 0 8 8 2
+// @loc writer.hydro:99
 align 4
 hex:
 	do
@@ -482,7 +478,7 @@ hex:
 			r_s0 := a1
 			r_s3:32 := a2:32
 			r_s4 := a3
-			// @loc writer.hydro:98
+			// @loc writer.hydro:100
 			if r_s1 == 0 then
 				goto .L16
 			end
@@ -497,8 +493,8 @@ hex:
 			.L16:
 			goto .L14
 			.L15:
-			// @loc writer.hydro:99
-			// @loc writer.hydro:100
+			// @loc writer.hydro:101
+			// @loc writer.hydro:102
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -509,16 +505,16 @@ hex:
 			a2 := r_s0
 			invoke fmt.u64_hex
 			r_s2 := r0
-			// @loc writer.hydro:101
+			// @loc writer.hydro:103
 			if r_s4 ~= 0 then
-				// @loc writer.hydro:102
+				// @loc writer.hydro:104
 				r_s0 = 0
-				// @loc writer.hydro:103
+				// @loc writer.hydro:105
 				.L17:
 				if r_s0 >=u r_s2 then
 					goto .L18
 				end
-				// @loc writer.hydro:104
+				// @loc writer.hydro:106
 				addr_stack @t1, frame.l4
 				t0 = mem8[t1 + r_s0]
 				if t0 >=u 97 then
@@ -534,15 +530,15 @@ hex:
 					t1 = mem64[stack + frame.e0]
 					mem8[t1] = t0
 				end
-				// @loc writer.hydro:105
+				// @loc writer.hydro:107
 				r_s0 += 1
 				goto .L17
 				.L18:
 			end
-			// @loc writer.hydro:108
+			// @loc writer.hydro:110
 			t0 := r_s3
 			if t0 >u r_s2 then
-				// @loc writer.hydro:109
+				// @loc writer.hydro:111
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -552,17 +548,17 @@ hex:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 >u t1 then
-					// @loc writer.hydro:110
+					// @loc writer.hydro:112
 					t0 = 1
 					mem8[r_s1 + 24] = t0
-					// @loc writer.hydro:111
+					// @loc writer.hydro:113
 					goto .L14
 				end
-				// @loc writer.hydro:113
+				// @loc writer.hydro:115
 				t0 := r_s3
 				t0 -= r_s2
 				r_s0 := t0
-				// @loc writer.hydro:114
+				// @loc writer.hydro:116
 				t0 = mem64[r_s1]
 				if t0 == 0 then
 					goto .L19
@@ -572,16 +568,16 @@ hex:
 				if t0 >=u t1 then
 					goto .L19
 				end
-				// @loc writer.hydro:115
+				// @loc writer.hydro:117
 				t0 = mem64[r_s1 + 8]
 				t1 = mem64[r_s1 + 16]
 				t0 -= t1
 				r_s3 := t0
-				// @loc writer.hydro:116
+				// @loc writer.hydro:118
 				if r_s3 >u r_s0 then
 					r_s3 := r_s0
 				end
-				// @loc writer.hydro:117
+				// @loc writer.hydro:119
 				t0 = mem64[r_s1]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s1 + 16]
@@ -594,13 +590,13 @@ hex:
 				t0 := r0
 				mem64[stack + frame.l9] = t0
 				.L19:
-				// @loc writer.hydro:119
+				// @loc writer.hydro:121
 				t0 = mem64[r_s1 + 16]
 				t1 := r_s0
 				t0 += t1
 				mem64[r_s1 + 16] = t0
 			end
-			// @loc writer.hydro:121
+			// @loc writer.hydro:123
 			a0 := r_s1
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
@@ -615,70 +611,68 @@ hex:
 		ret
 	end
 
-// @hydro-local status w const*Writer writer.hydro 124 2 0 0 8 7
-// @loc writer.hydro:124
+// @hydro-local status w const*Writer writer.hydro 126 2 0 0 8 7
+// @loc writer.hydro:126
 align 4
 status:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc writer.hydro:125
-			if r_s5 == 0 then
-				goto .L22
-			end
-			t0 = mem8[r_s5 + 25]
-			if t0 == 0 then
-				goto .L21
-			end
-			.L22:
-			// @loc writer.hydro:126
-			t0 = 0
-			mem64[stack + frame.e0] = t0
-			t0 = 3
-			r1 := t0
-			r0 = mem64[stack + frame.e0]
-			goto .L20
-			.L21:
-			// @loc writer.hydro:128
-			t0 = mem8[r_s5 + 24]
-			if t0 ~= 0 then
-				// @loc writer.hydro:129
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 2
-				r1 := t0
-				r0 = mem64[stack + frame.e0]
-				goto .L20
-			end
-			// @loc writer.hydro:131
-			t0 = mem64[r_s5]
-			if t0 == 0 then
-				goto .L23
-			end
-			t0 = mem64[r_s5 + 16]
-			t1 = mem64[r_s5 + 8]
-			if t0 <=u t1 then
-				goto .L23
-			end
-			// @loc writer.hydro:132
-			t0 = mem64[r_s5 + 16]
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			r1 := t0
-			r0 = mem64[stack + frame.e0]
-			goto .L20
-			.L23:
-			// @loc writer.hydro:134
-			t0 = mem64[r_s5 + 16]
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			r1 := t0
-			r0 = mem64[stack + frame.e0]
-			.L20:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc writer.hydro:127
+		if r_s5 == 0 then
+			goto .L22
 		end
+		t0 = mem8[r_s5 + 25]
+		if t0 == 0 then
+			goto .L21
+		end
+		.L22:
+		// @loc writer.hydro:128
+		t0 = 0
+		r_s6 := t0
+		t0 = 3
+		r0 := r_s6
+		r1 := t0
+		goto .L20
+		.L21:
+		// @loc writer.hydro:130
+		t0 = mem8[r_s5 + 24]
+		if t0 ~= 0 then
+			// @loc writer.hydro:131
+			t0 = 0
+			r_s6 := t0
+			t0 = 2
+			r0 := r_s6
+			r1 := t0
+			goto .L20
+		end
+		// @loc writer.hydro:133
+		t0 = mem64[r_s5]
+		if t0 == 0 then
+			goto .L23
+		end
+		t0 = mem64[r_s5 + 16]
+		t1 = mem64[r_s5 + 8]
+		if t0 <=u t1 then
+			goto .L23
+		end
+		// @loc writer.hydro:134
+		t0 = mem64[r_s5 + 16]
+		r_s6 := t0
+		t0 = 1
+		r0 := r_s6
+		r1 := t0
+		goto .L20
+		.L23:
+		// @loc writer.hydro:136
+		t0 = mem64[r_s5 + 16]
+		r_s6 := t0
+		t0 = 0
+		r0 := r_s6
+		r1 := t0
+		.L20:
 		ret
 	end
 
@@ -686,7 +680,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=hydro path=std/ds/writer.hydro ver=1.0.0 blake3=bb1505d84a4abcd8d00111376b637cbe9915d21d9cff9849a7a503526462b66d
+// @hydro-input kind=hydro path=std/ds/writer.hydro ver=1.0.0 blake3=3dafaffccd1db85934b5d3313b7e393667b3dd141e7a1889278b75f0c186c461
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3

@@ -2222,8 +2222,8 @@ _skip_json_str:
 			t0 := r_s7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L95
 			.L96:
 			// @loc mcp.hydro:338
@@ -2247,8 +2247,8 @@ _skip_json_str:
 					t0 := r_s8
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L95
 				end
 				// @loc mcp.hydro:343
@@ -2261,8 +2261,8 @@ _skip_json_str:
 					t0 += 1
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L95
 				else
 					// @loc mcp.hydro:346
@@ -2271,8 +2271,8 @@ _skip_json_str:
 						t0 := r_s8
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L95
 					else
 						// @loc mcp.hydro:349
@@ -2286,8 +2286,8 @@ _skip_json_str:
 			t0 := r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L95:
 		end
 		ret
@@ -2329,8 +2329,8 @@ _skip_json_val:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L100
 			end
 			// @loc mcp.hydro:359
@@ -2349,8 +2349,8 @@ _skip_json_val:
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l6]
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 			else
 				// @loc mcp.hydro:363
 				if r_s2 == 123 then
@@ -2392,8 +2392,8 @@ _skip_json_val:
 					t0 = mem64[stack + frame.l9]
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L100
 					.L105:
 					// @loc mcp.hydro:371
@@ -2437,16 +2437,16 @@ _skip_json_val:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L100
 				end
 				// @loc mcp.hydro:381
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L112
 				.L101:
 				// @loc mcp.hydro:383
@@ -2494,16 +2494,16 @@ _skip_json_val:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L100
 				end
 				// @loc mcp.hydro:388
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				.L112:
 			end
 			.L100:

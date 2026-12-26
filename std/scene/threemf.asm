@@ -1692,8 +1692,8 @@ _skip_until:
 					t0 += r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L74
 				end
 			end
@@ -1705,8 +1705,8 @@ _skip_until:
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L74:
 		end
 		ret
@@ -1765,8 +1765,8 @@ _skip_to_gt:
 					t0 += 1
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L79
 				end
 				.L84:
@@ -1779,8 +1779,8 @@ _skip_to_gt:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L79:
 		end
 		ret

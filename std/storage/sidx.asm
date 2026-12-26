@@ -247,24 +247,22 @@ align_up:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc sidx.hydro:136
-			t0 := r_s6
-			t0 -= 1
-			r_s8 := t0
-			// @loc sidx.hydro:137
-			t0 := r_s5
-			t0 += r_s8
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 = ~t0
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r0 := t0
-			.L0:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc sidx.hydro:136
+		t0 := r_s6
+		t0 -= 1
+		r_s8 := t0
+		// @loc sidx.hydro:137
+		t0 := r_s5
+		t0 += r_s8
+		r_s7 := t0
+		t0 := r_s8
+		t0 = ~t0
+		t1 := t0
+		t0 := r_s7
+		t0 &= t1
+		r0 := t0
+		.L0:
 		ret
 	end
 
@@ -3727,5 +3725,5 @@ end
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=hydro path=std/storage/sidx.hydro ver=1.0.0 blake3=23620e56440ba3352d4190adf64070582e4cb12fe05fa6c8a300dc484cb9e240
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=92c7e73756bd72a5ddcd2b69ec5fbfc1bbdd3d0d8d0528fed638831b59bb7886
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=7dd116992b5fe4ac67262062f4323b4515eb6e83777568ec47ad197d39c977d8
 // @hydro-provenance-end

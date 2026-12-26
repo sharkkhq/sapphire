@@ -5970,7 +5970,7 @@ end
 // @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=27fc4cb512afb6a1a36c5e44a8f6986f64abf4ba868818c077b995e97351c85c
+// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=33bf7ffc7e6ab5c1df26c3789dd4a2c265711ee857592de2bf2689de34392477
 // @hydro-input kind=hydro path=std/image/tex_mip.hydro ver=1.0.0 blake3=fe5da72e57a39a1a1f795e3a3bc3fac0ea5d164ae1e73967da21508984a73281
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-provenance-end

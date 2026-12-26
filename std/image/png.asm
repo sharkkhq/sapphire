@@ -170,18 +170,18 @@ contract _hydro_cb_46
 					assert _PngPixel.a == 12
 
 					struct _PassGeom, layout=c
-						x0: u32
+						_h_x0: u32
 						y0: u32
-						dx: u32
+						_h_dx: u32
 						dy: u32
 						pw: u32
 						ph: u32
 						stride: u64
 					end
 					assert _PassGeom.SIZE == 32
-					assert _PassGeom.x0 == 0
+					assert _PassGeom._h_x0 == 0
 					assert _PassGeom.y0 == 4
-					assert _PassGeom.dx == 8
+					assert _PassGeom._h_dx == 8
 					assert _PassGeom.dy == 12
 					assert _PassGeom.pw == 16
 					assert _PassGeom.ph == 20
@@ -800,48 +800,46 @@ contract _hydro_cb_46
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc png.hydro:132
-								t0 := r_s7
-								t0 >>= 24
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc png.hydro:133
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 16
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc png.hydro:134
-								t0 := r_s6
-								t0 += 2
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc png.hydro:135
-								t0 := r_s6
-								t0 += 3
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L2:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc png.hydro:132
+							t0 := r_s7
+							t0 >>= 24
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc png.hydro:133
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 16
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc png.hydro:134
+							t0 := r_s6
+							t0 += 2
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc png.hydro:135
+							t0 := r_s6
+							t0 += 3
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L2:
 							ret
 						end
 
@@ -855,26 +853,24 @@ contract _hydro_cb_46
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc png.hydro:139
-								t0 := r_s7
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc png.hydro:140
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L3:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc png.hydro:139
+							t0 := r_s7
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc png.hydro:140
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L3:
 							ret
 						end
 
@@ -1249,8 +1245,8 @@ contract _hydro_cb_46
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										movi @t0, 18446744073709551611
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L13
 									end
 									// @loc png.hydro:242
@@ -1266,8 +1262,8 @@ contract _hydro_cb_46
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										movi @t0, 18446744073709551611
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L13
 									end
 									// @loc png.hydro:246
@@ -1294,8 +1290,8 @@ contract _hydro_cb_46
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										movi @t0, 18446744073709551611
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L13
 									end
 									// @loc png.hydro:250
@@ -1303,8 +1299,8 @@ contract _hydro_cb_46
 									t0 *= r_s0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L13
 								end
 								// @loc png.hydro:253
@@ -1363,8 +1359,8 @@ contract _hydro_cb_46
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551611
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L13
 								end
 								// @loc png.hydro:264
@@ -1380,8 +1376,8 @@ contract _hydro_cb_46
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551611
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L13
 								end
 								// @loc png.hydro:268
@@ -1408,8 +1404,8 @@ contract _hydro_cb_46
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551611
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L13
 								end
 								// @loc png.hydro:272
@@ -1424,8 +1420,8 @@ contract _hydro_cb_46
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551611
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L13
 								end
 								// @loc png.hydro:276
@@ -1443,8 +1439,8 @@ contract _hydro_cb_46
 								t0 := r_s1
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L13:
 							end
 							ret
@@ -5391,8 +5387,8 @@ contract _hydro_cb_46
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551614
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L107
 								end
 								// @loc png.hydro:1231
@@ -5417,8 +5413,8 @@ contract _hydro_cb_46
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								movi @t0, 18446744073709551614
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L107
 								.L110:
 								// @loc png.hydro:1235
@@ -5456,8 +5452,8 @@ contract _hydro_cb_46
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										movi @t0, 18446744073709551614
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L107
 										.L112:
 										// @loc png.hydro:1244
@@ -5522,8 +5518,8 @@ contract _hydro_cb_46
 												t0 = 0
 												mem64[stack + frame.e0] = t0
 												movi @t0, 18446744073709551612
-												r1 := t0
 												r0 = mem64[stack + frame.e0]
+												r1 := t0
 												goto .L107
 											end
 											// @loc png.hydro:1260
@@ -5567,8 +5563,8 @@ contract _hydro_cb_46
 												t0 = 0
 												mem64[stack + frame.e0] = t0
 												movi @t0, 18446744073709551614
-												r1 := t0
 												r0 = mem64[stack + frame.e0]
+												r1 := t0
 												goto .L107
 												.L118:
 												// @loc png.hydro:1267
@@ -5588,8 +5584,8 @@ contract _hydro_cb_46
 														t0 = 0
 														mem64[stack + frame.e0] = t0
 														movi @t0, 18446744073709551612
-														r1 := t0
 														r0 = mem64[stack + frame.e0]
+														r1 := t0
 														goto .L107
 													end
 													// @loc png.hydro:1272
@@ -5632,8 +5628,8 @@ contract _hydro_cb_46
 								t0 := r_s1
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L107:
 							end
 							ret
@@ -6430,82 +6426,80 @@ contract _hydro_cb_46
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								// @loc png.hydro:1480
-								if r_s5 == 1 then
-									// @loc png.hydro:1481
-									t0 = 2054
-									mem64[stack + frame.e0] = t0
-									t0 = 4
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							r_s5:32 := a0:32
+							// @loc png.hydro:1480
+							if r_s5 == 1 then
+								// @loc png.hydro:1481
+								t0 = 2054
+								r_s6 := t0
+								t0 = 4
+								r0 := r_s6
+								r1 := t0
+								goto .L137
+							else
+								// @loc png.hydro:1482
+								if r_s5 == 2 then
+									// @loc png.hydro:1483
+									t0 = 2050
+									r_s6 := t0
+									t0 = 3
+									r0 := r_s6
 									r1 := t0
-									r0 = mem64[stack + frame.e0]
 									goto .L137
 								else
-									// @loc png.hydro:1482
-									if r_s5 == 2 then
-										// @loc png.hydro:1483
-										t0 = 2050
-										mem64[stack + frame.e0] = t0
-										t0 = 3
+									// @loc png.hydro:1484
+									if r_s5 == 5 then
+										// @loc png.hydro:1485
+										t0 = 2048
+										r_s6 := t0
+										t0 = 1
+										r0 := r_s6
 										r1 := t0
-										r0 = mem64[stack + frame.e0]
 										goto .L137
 									else
-										// @loc png.hydro:1484
-										if r_s5 == 5 then
-											// @loc png.hydro:1485
-											t0 = 2048
-											mem64[stack + frame.e0] = t0
-											t0 = 1
+										// @loc png.hydro:1486
+										if r_s5 == 6 then
+											// @loc png.hydro:1487
+											t0 = 2052
+											r_s6 := t0
+											t0 = 2
+											r0 := r_s6
 											r1 := t0
-											r0 = mem64[stack + frame.e0]
 											goto .L137
 										else
-											// @loc png.hydro:1486
-											if r_s5 == 6 then
-												// @loc png.hydro:1487
-												t0 = 2052
-												mem64[stack + frame.e0] = t0
-												t0 = 2
+											// @loc png.hydro:1488
+											if r_s5 == 7 then
+												// @loc png.hydro:1489
+												movi @t0, 69638
+												r_s6 := t0
+												t0 = 8
+												r0 := r_s6
 												r1 := t0
-												r0 = mem64[stack + frame.e0]
 												goto .L137
 											else
-												// @loc png.hydro:1488
-												if r_s5 == 7 then
-													// @loc png.hydro:1489
-													movi @t0, 69638
-													mem64[stack + frame.e0] = t0
-													t0 = 8
+												// @loc png.hydro:1490
+												if r_s5 == 8 then
+													// @loc png.hydro:1491
+													movi @t0, 69634
+													r_s6 := t0
+													t0 = 6
+													r0 := r_s6
 													r1 := t0
-													r0 = mem64[stack + frame.e0]
 													goto .L137
-												else
-													// @loc png.hydro:1490
-													if r_s5 == 8 then
-														// @loc png.hydro:1491
-														movi @t0, 69634
-														mem64[stack + frame.e0] = t0
-														t0 = 6
-														r1 := t0
-														r0 = mem64[stack + frame.e0]
-														goto .L137
-													end
 												end
 											end
 										end
 									end
 								end
-								// @loc png.hydro:1493
-								t0 = 0
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								.L137:
 							end
+							// @loc png.hydro:1493
+							t0 = 0
+							r_s6 := t0
+							t0 = 0
+							r0 := r_s6
+							r1 := t0
+							.L137:
 							ret
 						end
 
@@ -7254,7 +7248,7 @@ contract _hydro_cb_46
 					// @hydro-local encode_bound width u32 png.hydro 1626 2 3 0 4 7
 					// @hydro-local encode_bound height u32 png.hydro 1626 1 0 0 4 7
 					// @hydro-local encode_bound flags u32 png.hydro 1626 1 1 0 4 7
-					// @hydro-local encode_bound _unused_flags u32 png.hydro 1627 0 0 0 4 2
+					// @hydro-local encode_bound _unused_flags u32 png.hydro 1627 1 1 0 4 6
 					// @hydro-local encode_bound w64 u64 png.hydro 1634 2 3 0 8 6
 					// @hydro-local encode_bound h64 u64 png.hydro 1635 1 0 0 8 6
 					// @hydro-local encode_bound line_bytes u64 png.hydro 1640 2 3 0 8 6
@@ -7268,13 +7262,11 @@ contract _hydro_cb_46
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s8 @ abi.arg3
-							frame save abi.s0, abi.s1, locals(l3: u64), align 16
+							frame save abi.s0, abi.s1, align 16
 								r_s8:32 := a0:32
 								r_s0:32 := a1:32
 								r_s1:32 := a2:32
 								// @loc png.hydro:1627
-								t0 := r_s1
-								mem64[stack + frame.l3] = t0
 								// @loc png.hydro:1628
 								if r_s8 == 0 then
 									goto .L165

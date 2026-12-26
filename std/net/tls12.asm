@@ -1121,18 +1121,16 @@ _cptr_add:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		frame locals(e0: u64), align 16
-			// @loc tls12.hydro:307
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r0 := t0
-			.L11:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		// @loc tls12.hydro:307
+		t0 := r_s5
+		r_s7 := t0
+		t0 := r_s6
+		t1 := t0
+		t0 := r_s7
+		t0 += t1
+		r0 := t0
+		.L11:
 		ret
 	end
 
@@ -1145,18 +1143,16 @@ _mptr_add:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		frame locals(e0: u64), align 16
-			// @loc tls12.hydro:311
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			r0 := t0
-			.L12:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		// @loc tls12.hydro:311
+		t0 := r_s5
+		r_s7 := t0
+		t0 := r_s6
+		t1 := t0
+		t0 := r_s7
+		t0 += t1
+		r0 := t0
+		.L12:
 		ret
 	end
 
@@ -1284,28 +1280,26 @@ _wr_be16:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7 = zext16(r_s7)
-			// @loc tls12.hydro:336
-			t0 := r_s7
-			t0 >>= 8
-			t0 &= 255
-			t0 = zext16(t0)
-			mem8[r_s5 + r_s6] = t0
-			// @loc tls12.hydro:337
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 &= 255
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L16:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7 = zext16(r_s7)
+		// @loc tls12.hydro:336
+		t0 := r_s7
+		t0 >>= 8
+		t0 &= 255
+		t0 = zext16(t0)
+		mem8[r_s5 + r_s6] = t0
+		// @loc tls12.hydro:337
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 &= 255
+		t0 = zext16(t0)
+		t1 := r_s8
+		mem8[t1] = t0
+		.L16:
 		ret
 	end
 
@@ -1319,37 +1313,35 @@ _wr_be24:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7:32 := a2:32
-			// @loc tls12.hydro:341
-			t0 := r_s7
-			t0 >>= 16
-			t0:32 &= 255
-			mem8[r_s5 + r_s6] = t0
-			// @loc tls12.hydro:342
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 8
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:343
-			t0 := r_s6
-			t0 += 2
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L17:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7:32 := a2:32
+		// @loc tls12.hydro:341
+		t0 := r_s7
+		t0 >>= 16
+		t0:32 &= 255
+		mem8[r_s5 + r_s6] = t0
+		// @loc tls12.hydro:342
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 8
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:343
+		t0 := r_s6
+		t0 += 2
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		.L17:
 		ret
 	end
 
@@ -1363,48 +1355,46 @@ _wr_be32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7:32 := a2:32
-			// @loc tls12.hydro:347
-			t0 := r_s7
-			t0 >>= 24
-			t0:32 &= 255
-			mem8[r_s5 + r_s6] = t0
-			// @loc tls12.hydro:348
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 16
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:349
-			t0 := r_s6
-			t0 += 2
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 8
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:350
-			t0 := r_s6
-			t0 += 3
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L18:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7:32 := a2:32
+		// @loc tls12.hydro:347
+		t0 := r_s7
+		t0 >>= 24
+		t0:32 &= 255
+		mem8[r_s5 + r_s6] = t0
+		// @loc tls12.hydro:348
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 16
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:349
+		t0 := r_s6
+		t0 += 2
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 8
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:350
+		t0 := r_s6
+		t0 += 3
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		.L18:
 		ret
 	end
 
@@ -1418,96 +1408,94 @@ _wr_be64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			// @loc tls12.hydro:354
-			t0 := r_s6
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 56
-			t0 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:355
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 48
-			t0 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:356
-			t0 := r_s6
-			t0 += 2
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 40
-			t0 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:357
-			t0 := r_s6
-			t0 += 3
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 32
-			t0 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:358
-			t0 := r_s6
-			t0 += 4
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 24
-			t0 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:359
-			t0 := r_s6
-			t0 += 5
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 16
-			t0 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:360
-			t0 := r_s6
-			t0 += 6
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 8
-			t0 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc tls12.hydro:361
-			t0 := r_s6
-			t0 += 7
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L19:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc tls12.hydro:354
+		t0 := r_s6
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 56
+		t0 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:355
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 48
+		t0 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:356
+		t0 := r_s6
+		t0 += 2
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 40
+		t0 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:357
+		t0 := r_s6
+		t0 += 3
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 32
+		t0 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:358
+		t0 := r_s6
+		t0 += 4
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 24
+		t0 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:359
+		t0 := r_s6
+		t0 += 5
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 16
+		t0 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:360
+		t0 := r_s6
+		t0 += 6
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 8
+		t0 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc tls12.hydro:361
+		t0 := r_s6
+		t0 += 7
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		.L19:
 		ret
 	end
 
@@ -3666,8 +3654,8 @@ _seal_record:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L59
 			.L60:
 			// @loc tls12.hydro:667
@@ -3687,8 +3675,8 @@ _seal_record:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L59
 			.L62:
 			// @loc tls12.hydro:670
@@ -3698,8 +3686,8 @@ _seal_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L59
 			end
 			// @loc tls12.hydro:673
@@ -3716,8 +3704,8 @@ _seal_record:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L59
 			.L64:
 			// @loc tls12.hydro:676
@@ -3734,8 +3722,8 @@ _seal_record:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L59
 			.L65:
 			// @loc tls12.hydro:680
@@ -3748,8 +3736,8 @@ _seal_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L59
 			end
 			// @loc tls12.hydro:685
@@ -3861,8 +3849,8 @@ _seal_record:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L59
 				end
 				// @loc tls12.hydro:699
@@ -4068,8 +4056,8 @@ _seal_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L59
 				.L73:
 				// @loc tls12.hydro:731
@@ -4080,8 +4068,8 @@ _seal_record:
 				t0 = mem64[stack + frame.l10]
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 			else
 				// @loc tls12.hydro:734
 				t0 := r_s3
@@ -4109,8 +4097,8 @@ _seal_record:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L59
 				end
 				// @loc tls12.hydro:740
@@ -4325,8 +4313,8 @@ _seal_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L59
 				.L76:
 				// @loc tls12.hydro:770
@@ -4367,8 +4355,8 @@ _seal_record:
 				t0 = mem64[stack + frame.l17]
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 			end
 			.L59:
 		end
@@ -4440,8 +4428,8 @@ _open_record:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L77
 			.L78:
 			// @loc tls12.hydro:781
@@ -4462,8 +4450,8 @@ _open_record:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L77
 			.L80:
 			// @loc tls12.hydro:784
@@ -4480,8 +4468,8 @@ _open_record:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L77
 			.L82:
 			// @loc tls12.hydro:788
@@ -4494,8 +4482,8 @@ _open_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L77
 			end
 			// @loc tls12.hydro:792
@@ -4522,8 +4510,8 @@ _open_record:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L77
 				end
 				// @loc tls12.hydro:797
@@ -4537,8 +4525,8 @@ _open_record:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L77
 				end
 				// @loc tls12.hydro:802
@@ -4553,8 +4541,8 @@ _open_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L77
 			end
 			// @loc tls12.hydro:807
@@ -4564,8 +4552,8 @@ _open_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L77
 			end
 			// @loc tls12.hydro:811
@@ -4825,8 +4813,8 @@ _open_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L77
 				.L90:
 				// @loc tls12.hydro:847
@@ -4837,8 +4825,8 @@ _open_record:
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 			else
 				// @loc tls12.hydro:850
 				// @loc tls12.hydro:851
@@ -5014,8 +5002,8 @@ _open_record:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L77
 				.L92:
 				// @loc tls12.hydro:873
@@ -5026,8 +5014,8 @@ _open_record:
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 			end
 			.L77:
 		end
@@ -11826,8 +11814,8 @@ client_start:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L290
 			.L291:
 			// @loc tls12.hydro:2177
@@ -11844,8 +11832,8 @@ client_start:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L290
 			.L293:
 			// @loc tls12.hydro:2180
@@ -11908,8 +11896,8 @@ client_start:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L290
 			end
 			// @loc tls12.hydro:2198
@@ -12523,8 +12511,8 @@ client_start:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L290:
 		end
 		ret
@@ -13904,8 +13892,8 @@ write_app:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L341
 			end
 			// @loc tls12.hydro:2638
@@ -13915,8 +13903,8 @@ write_app:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L341
 			end
 			// @loc tls12.hydro:2641
@@ -13928,8 +13916,8 @@ write_app:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L341
 			end
 			// @loc tls12.hydro:2644
@@ -13960,8 +13948,8 @@ write_app:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L341:
 		end
 		ret
@@ -14099,8 +14087,8 @@ close_notify:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L345
 			end
 			// @loc tls12.hydro:2673
@@ -14110,8 +14098,8 @@ close_notify:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L345
 			end
 			// @loc tls12.hydro:2676
@@ -14123,8 +14111,8 @@ close_notify:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L345
 			end
 			// @loc tls12.hydro:2679
@@ -14183,8 +14171,8 @@ close_notify:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L345
 			.L346:
 			// @loc tls12.hydro:2686
@@ -14199,8 +14187,8 @@ close_notify:
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L345:
 		end
 		ret

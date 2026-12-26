@@ -548,8 +548,8 @@ _grow_bytes:
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L1
 			end
 			// @loc poly.hydro:72
@@ -559,8 +559,8 @@ _grow_bytes:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L1
 			end
 			// @loc poly.hydro:75
@@ -606,16 +606,16 @@ _grow_bytes:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L1
 			end
 			// @loc poly.hydro:90
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L1:
 		end
 		ret
@@ -629,34 +629,32 @@ up_init:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc poly.hydro:98
-			t0 := r_s5
-			if t0 == 0 then
-				// @loc poly.hydro:99
-				goto .L4
-			end
-			// @loc poly.hydro:101
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc poly.hydro:102
-			t0 := r_s5
-			t0 += 8
-			t1 := t0
-			t0 = 0
-			mem32[t1] = t0
-			// @loc poly.hydro:103
-			t0 := r_s5
-			t0 += 12
-			t1 := t0
-			t0 = 0
-			mem32[t1] = t0
-			.L4:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc poly.hydro:98
+		t0 := r_s5
+		if t0 == 0 then
+			// @loc poly.hydro:99
+			goto .L4
 		end
+		// @loc poly.hydro:101
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 0
+		t1 := r_s6
+		mem64[t1] = t0
+		// @loc poly.hydro:102
+		t0 := r_s5
+		t0 += 8
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		// @loc poly.hydro:103
+		t0 := r_s5
+		t0 += 12
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		.L4:
 		ret
 	end
 
@@ -3814,8 +3812,8 @@ up_sign_at_rat:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L141
 			.L142:
 			// @loc poly.hydro:568
@@ -3838,8 +3836,8 @@ up_sign_at_rat:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:570
@@ -3859,8 +3857,8 @@ up_sign_at_rat:
 			t0 = sext32(t0)
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:570
@@ -4992,8 +4990,8 @@ _sturm_var_at:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L175
 			.L178:
 			// @loc poly.hydro:744
@@ -5038,8 +5036,8 @@ _sturm_var_at:
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L175:
 		end
 		ret
@@ -5095,8 +5093,8 @@ sturm_count_open:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L180
 			.L181:
 			// @loc poly.hydro:766
@@ -5107,8 +5105,8 @@ sturm_count_open:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L180
 			end
 			// @loc poly.hydro:769
@@ -5129,8 +5127,8 @@ sturm_count_open:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L180
 			.L183:
 			// @loc poly.hydro:773
@@ -5139,8 +5137,8 @@ sturm_count_open:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L180
 			end
 			// @loc poly.hydro:776
@@ -5163,8 +5161,8 @@ sturm_count_open:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L180
 			.L184:
 			// @loc poly.hydro:782
@@ -5207,8 +5205,8 @@ sturm_count_open:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:781
@@ -5238,8 +5236,8 @@ sturm_count_open:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:781
@@ -5256,8 +5254,8 @@ sturm_count_open:
 			t0:32 -= r_s1:32
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:781
@@ -5285,26 +5283,24 @@ ra_poly:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc poly.hydro:807
-			t0 := r_s5
-			if t0 == 0 then
-				// @loc poly.hydro:808
-				t0 = 0
-				r0 := t0
-				goto .L187
-			end
-			// @loc poly.hydro:810
-			t0 := r_s5
-			t0 += 8
-			mem64[stack + frame.e0] = t0
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc poly.hydro:807
+		t0 := r_s5
+		if t0 == 0 then
+			// @loc poly.hydro:808
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			r0 := t0
-			.L187:
+			goto .L187
 		end
+		// @loc poly.hydro:810
+		t0 := r_s5
+		t0 += 8
+		r_s6 := t0
+		t0 = 0
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L187:
 		ret
 	end
 
@@ -5316,26 +5312,24 @@ ra_lo:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc poly.hydro:814
-			t0 := r_s5
-			if t0 == 0 then
-				// @loc poly.hydro:815
-				t0 = 0
-				r0 := t0
-				goto .L188
-			end
-			// @loc poly.hydro:817
-			t0 := r_s5
-			t0 += 24
-			mem64[stack + frame.e0] = t0
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc poly.hydro:814
+		t0 := r_s5
+		if t0 == 0 then
+			// @loc poly.hydro:815
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			r0 := t0
-			.L188:
+			goto .L188
 		end
+		// @loc poly.hydro:817
+		t0 := r_s5
+		t0 += 24
+		r_s6 := t0
+		t0 = 0
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L188:
 		ret
 	end
 
@@ -5347,26 +5341,24 @@ ra_hi:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc poly.hydro:821
-			t0 := r_s5
-			if t0 == 0 then
-				// @loc poly.hydro:822
-				t0 = 0
-				r0 := t0
-				goto .L189
-			end
-			// @loc poly.hydro:824
-			t0 := r_s5
-			t0 += 88
-			mem64[stack + frame.e0] = t0
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc poly.hydro:821
+		t0 := r_s5
+		if t0 == 0 then
+			// @loc poly.hydro:822
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			r0 := t0
-			.L189:
+			goto .L189
 		end
+		// @loc poly.hydro:824
+		t0 := r_s5
+		t0 += 88
+		r_s6 := t0
+		t0 = 0
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L189:
 		ret
 	end
 
@@ -5378,26 +5370,24 @@ ra_poly_c:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc poly.hydro:828
-			t0 := r_s5
-			if t0 == 0 then
-				// @loc poly.hydro:829
-				t0 = 0
-				r0 := t0
-				goto .L190
-			end
-			// @loc poly.hydro:831
-			t0 := r_s5
-			t0 += 8
-			mem64[stack + frame.e0] = t0
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc poly.hydro:828
+		t0 := r_s5
+		if t0 == 0 then
+			// @loc poly.hydro:829
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			r0 := t0
-			.L190:
+			goto .L190
 		end
+		// @loc poly.hydro:831
+		t0 := r_s5
+		t0 += 8
+		r_s6 := t0
+		t0 = 0
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L190:
 		ret
 	end
 
@@ -5409,26 +5399,24 @@ ra_lo_c:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc poly.hydro:835
-			t0 := r_s5
-			if t0 == 0 then
-				// @loc poly.hydro:836
-				t0 = 0
-				r0 := t0
-				goto .L191
-			end
-			// @loc poly.hydro:838
-			t0 := r_s5
-			t0 += 24
-			mem64[stack + frame.e0] = t0
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc poly.hydro:835
+		t0 := r_s5
+		if t0 == 0 then
+			// @loc poly.hydro:836
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			r0 := t0
-			.L191:
+			goto .L191
 		end
+		// @loc poly.hydro:838
+		t0 := r_s5
+		t0 += 24
+		r_s6 := t0
+		t0 = 0
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L191:
 		ret
 	end
 
@@ -5440,26 +5428,24 @@ ra_hi_c:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc poly.hydro:842
-			t0 := r_s5
-			if t0 == 0 then
-				// @loc poly.hydro:843
-				t0 = 0
-				r0 := t0
-				goto .L192
-			end
-			// @loc poly.hydro:845
-			t0 := r_s5
-			t0 += 88
-			mem64[stack + frame.e0] = t0
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc poly.hydro:842
+		t0 := r_s5
+		if t0 == 0 then
+			// @loc poly.hydro:843
 			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
 			r0 := t0
-			.L192:
+			goto .L192
 		end
+		// @loc poly.hydro:845
+		t0 := r_s5
+		t0 += 88
+		r_s6 := t0
+		t0 = 0
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L192:
 		ret
 	end
 
@@ -5885,8 +5871,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L208
 			.L209:
 			// @loc poly.hydro:902
@@ -5897,8 +5883,8 @@ ra_eval_poly_sign:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L208
 			end
 			// @loc poly.hydro:905
@@ -5920,8 +5906,8 @@ ra_eval_poly_sign:
 				t0 = sext32(t0)
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L208
 			end
 			// @loc poly.hydro:909
@@ -5948,8 +5934,8 @@ ra_eval_poly_sign:
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s4
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L208
 			end
 			// @loc poly.hydro:914
@@ -5995,8 +5981,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:917
@@ -6040,8 +6026,8 @@ ra_eval_poly_sign:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:917
@@ -6059,8 +6045,8 @@ ra_eval_poly_sign:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					mem64[stack + frame.dr0] = r0
 					mem64[stack + frame.dr1] = r1
 					// @loc poly.hydro:917
@@ -6093,8 +6079,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:917
@@ -6171,8 +6157,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:950
@@ -6227,8 +6213,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:950
@@ -6310,8 +6296,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:950
@@ -6375,8 +6361,8 @@ ra_eval_poly_sign:
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:950
@@ -6443,8 +6429,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:950
@@ -6499,8 +6485,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:950
@@ -6553,8 +6539,8 @@ ra_eval_poly_sign:
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l29]
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:950
@@ -6611,8 +6597,8 @@ ra_eval_poly_sign:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:950
@@ -6665,8 +6651,8 @@ ra_eval_poly_sign:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:950
@@ -6712,8 +6698,8 @@ ra_eval_poly_sign:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:950
@@ -6864,8 +6850,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L228
 			.L229:
 			// @loc poly.hydro:1003
@@ -6901,8 +6887,8 @@ ra_cmp:
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L228
 			.L231:
 			// @loc poly.hydro:1008
@@ -6931,8 +6917,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L228
 			.L232:
 			// @loc poly.hydro:1012
@@ -6943,8 +6929,8 @@ ra_cmp:
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L228
 				end
 				// @loc poly.hydro:1016
@@ -6963,16 +6949,16 @@ ra_cmp:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L228
 				.L233:
 				// @loc poly.hydro:1019
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L228
 			end
 			// @loc poly.hydro:1021
@@ -7001,8 +6987,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L228
 			.L235:
 			// @loc poly.hydro:1025
@@ -7013,8 +6999,8 @@ ra_cmp:
 					t0 = 1
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L228
 				end
 				// @loc poly.hydro:1029
@@ -7033,16 +7019,16 @@ ra_cmp:
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L228
 				.L236:
 				// @loc poly.hydro:1032
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L228
 			end
 			// @loc poly.hydro:1036
@@ -7100,8 +7086,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L228
 				.L238:
 				// @loc poly.hydro:1044
@@ -7110,8 +7096,8 @@ ra_cmp:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L228
 				end
 				// @loc poly.hydro:1047
@@ -7123,16 +7109,16 @@ ra_cmp:
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L228
 				end
 				// @loc poly.hydro:1050
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L228
 			else
 				// @loc poly.hydro:1051
@@ -7154,8 +7140,8 @@ ra_cmp:
 					t0 = sext32(t0)
 					mem64[stack + frame.e0] = t0
 					t0 := r_s4
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L228
 				end
 			end
@@ -7218,8 +7204,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1062
@@ -7258,8 +7244,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1062
@@ -7297,8 +7283,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1062
@@ -7339,8 +7325,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1062
@@ -7378,8 +7364,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1062
@@ -7445,8 +7431,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1089
@@ -7492,8 +7478,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1089
@@ -7521,8 +7507,8 @@ ra_cmp:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					mem64[stack + frame.dr0] = r0
 					mem64[stack + frame.dr1] = r1
 					// @loc poly.hydro:1089
@@ -7650,8 +7636,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1121
@@ -7745,8 +7731,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1121
@@ -7819,8 +7805,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1121
@@ -7878,8 +7864,8 @@ ra_cmp:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1121
@@ -7950,8 +7936,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1121
@@ -8009,8 +7995,8 @@ ra_cmp:
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1121
@@ -8081,8 +8067,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1121
@@ -8166,8 +8152,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1121
@@ -8237,8 +8223,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1121
@@ -8318,8 +8304,8 @@ ra_cmp:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					mem64[stack + frame.dr0] = r0
 					mem64[stack + frame.dr1] = r1
 					// @loc poly.hydro:1121
@@ -8392,8 +8378,8 @@ ra_cmp:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						mem64[stack + frame.dr0] = r0
 						mem64[stack + frame.dr1] = r1
 						// @loc poly.hydro:1121
@@ -8461,8 +8447,8 @@ ra_cmp:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						mem64[stack + frame.dr0] = r0
 						mem64[stack + frame.dr1] = r1
 						// @loc poly.hydro:1121
@@ -8538,8 +8524,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1121
@@ -8623,8 +8609,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1121
@@ -8694,8 +8680,8 @@ ra_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc poly.hydro:1121
@@ -8775,8 +8761,8 @@ ra_cmp:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					mem64[stack + frame.dr0] = r0
 					mem64[stack + frame.dr1] = r1
 					// @loc poly.hydro:1121
@@ -8849,8 +8835,8 @@ ra_cmp:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						mem64[stack + frame.dr0] = r0
 						mem64[stack + frame.dr1] = r1
 						// @loc poly.hydro:1121
@@ -8918,8 +8904,8 @@ ra_cmp:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						mem64[stack + frame.dr0] = r0
 						mem64[stack + frame.dr1] = r1
 						// @loc poly.hydro:1121
@@ -8982,8 +8968,8 @@ ra_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc poly.hydro:1121
@@ -11455,7 +11441,7 @@ end
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
 // @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=8269ea5cf1d541160c194fc21649d9390cb484eb10d4c237a9a1afc849f191e7
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
-// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=d671175671ce890751720a2177c3a72bbaba6fe12f8078b5314d0f4b1c4194aa
+// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=9e328ff20cd67188ce002af112ef1cdb0e2018d089135e4c816d0ce664d0be27
 // @hydro-input kind=hydro path=std/math/poly.hydro ver=1.0.0 blake3=06b2ccbabf10e658bcf03eed98bea05509db1ccd5bf8a32f78094188900eb888
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3

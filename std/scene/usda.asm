@@ -889,8 +889,8 @@ _skip_ws_comments:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L30
 			end
 			// @loc usda.hydro:141
@@ -987,8 +987,8 @@ _skip_ws_comments:
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L30
 			.L45:
 			goto .L46
@@ -997,8 +997,8 @@ _skip_ws_comments:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L30
 			.L46:
 			.L40:
@@ -1008,8 +1008,8 @@ _skip_ws_comments:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L30:
 		end
 		ret
@@ -1093,8 +1093,8 @@ _find_bracket:
 			t0 := r_s6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L47
 			.L54:
 			goto .L55
@@ -1201,8 +1201,8 @@ _find_bracket:
 				t0 := r_s6
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L47
 				.L66:
 				goto .L67
@@ -1223,8 +1223,8 @@ _find_bracket:
 							t0 := r_s8
 							mem64[stack + frame.e0] = t0
 							t0 = 1
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L47
 						end
 						// @loc usda.hydro:205
@@ -1244,8 +1244,8 @@ _find_bracket:
 			t0 := r_s6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L47:
 		end
 		ret
@@ -1797,8 +1797,8 @@ _parse_f64_point:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L98
 			end
 			// @loc usda.hydro:298
@@ -2052,8 +2052,8 @@ _parse_f64_point:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L98
 			end
 			// @loc usda.hydro:346
@@ -2156,8 +2156,8 @@ _parse_f64_point:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L98
 			end
 			.L115:
@@ -2188,8 +2188,8 @@ _parse_f64_point:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L98
 				.L124:
 			end
@@ -2242,8 +2242,8 @@ _parse_f64_point:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L98
 			end
 			// @loc usda.hydro:378
@@ -2505,8 +2505,8 @@ _parse_f64_point:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L98
 			.L132:
 			// @loc usda.hydro:404
@@ -2544,8 +2544,8 @@ _parse_f64_point:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L98:
 		end
 		ret

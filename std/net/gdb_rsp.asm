@@ -888,8 +888,8 @@ _parse_hex:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L33
 			end
 			// @loc gdb_rsp.hydro:157
@@ -914,8 +914,8 @@ _parse_hex:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L33
 			end
 			// @loc gdb_rsp.hydro:164
@@ -975,8 +975,8 @@ _parse_hex:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L33
 			end
 			// @loc gdb_rsp.hydro:170
@@ -996,8 +996,8 @@ _parse_hex:
 			t0 = 1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L33:
 		end
 		ret
@@ -1043,113 +1043,111 @@ _insert_bp:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc gdb_rsp.hydro:186
-			t0 = 0
-			if r_s5 == t0 then
-				// @loc gdb_rsp.hydro:187
-				r0 = 0
-				goto .L43
-			end
-			// @loc gdb_rsp.hydro:189
-			r_s8 = 0
-			// @loc gdb_rsp.hydro:190
-			.L44:
-			if r_s8 >=u 32 then
-				goto .L45
-			end
-			// @loc gdb_rsp.hydro:191
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc gdb_rsp.hydro:186
+		t0 = 0
+		if r_s5 == t0 then
+			// @loc gdb_rsp.hydro:187
+			r0 = 0
+			goto .L43
+		end
+		// @loc gdb_rsp.hydro:189
+		r_s8 = 0
+		// @loc gdb_rsp.hydro:190
+		.L44:
+		if r_s8 >=u 32 then
+			goto .L45
+		end
+		// @loc gdb_rsp.hydro:191
+		t0 := r_s5
+		t0 += 256
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 2
+		t1 := r_s7
+		t0 += t1
+		t0 = mem32[t0]
+		if t0 == 0 then
+			goto .L46
+		end
+		t0 := r_s5
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		t0 = mem64[t0]
+		if t0 ~= r_s6 then
+			goto .L46
+		end
+		// @loc gdb_rsp.hydro:192
+		r0 = 1
+		goto .L43
+		.L46:
+		// @loc gdb_rsp.hydro:194
+		r_s8:32 += 1
+		goto .L44
+		.L45:
+		// @loc gdb_rsp.hydro:196
+		t0 = mem32[r_s5 + 384]
+		if t0 >=u 32 then
+			// @loc gdb_rsp.hydro:197
+			r0 = 0
+			goto .L43
+		end
+		// @loc gdb_rsp.hydro:199
+		r_s8 = 0
+		// @loc gdb_rsp.hydro:200
+		.L47:
+		if r_s8 >=u 32 then
+			goto .L48
+		end
+		// @loc gdb_rsp.hydro:201
+		t0 := r_s5
+		t0 += 256
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 2
+		t1 := r_s7
+		t0 += t1
+		t0 = mem32[t0]
+		if t0 == 0 then
+			// @loc gdb_rsp.hydro:202
 			t0 := r_s5
-			t0 += 256
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem32[t0]
-			if t0 == 0 then
-				goto .L46
-			end
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s8
 			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
-			t0 = mem64[t0]
-			if t0 ~= r_s6 then
-				goto .L46
-			end
-			// @loc gdb_rsp.hydro:192
-			r0 = 1
-			goto .L43
-			.L46:
-			// @loc gdb_rsp.hydro:194
-			r_s8:32 += 1
-			goto .L44
-			.L45:
-			// @loc gdb_rsp.hydro:196
-			t0 = mem32[r_s5 + 384]
-			if t0 >=u 32 then
-				// @loc gdb_rsp.hydro:197
-				r0 = 0
-				goto .L43
-			end
-			// @loc gdb_rsp.hydro:199
-			r_s8 = 0
-			// @loc gdb_rsp.hydro:200
-			.L47:
-			if r_s8 >=u 32 then
-				goto .L48
-			end
-			// @loc gdb_rsp.hydro:201
+			t1 := t0
+			t0 := r_s6
+			mem64[t1] = t0
+			// @loc gdb_rsp.hydro:203
 			t0 := r_s5
 			t0 += 256
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s8
 			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
-			t0 = mem32[t0]
-			if t0 == 0 then
-				// @loc gdb_rsp.hydro:202
-				t0 := r_s5
-				mem64[stack + frame.e0] = t0
-				t0 := r_s8
-				t0 <<= 3
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				t1 := t0
-				t0 := r_s6
-				mem64[t1] = t0
-				// @loc gdb_rsp.hydro:203
-				t0 := r_s5
-				t0 += 256
-				mem64[stack + frame.e0] = t0
-				t0 := r_s8
-				t0 <<= 2
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				t1 := t0
-				t0 = 1
-				mem32[t1] = t0
-				// @loc gdb_rsp.hydro:204
-				t0 = mem32[r_s5 + 384]
-				t0:32 += 1
-				mem32[r_s5 + 384] = t0
-				// @loc gdb_rsp.hydro:205
-				r0 = 1
-				goto .L43
-			end
-			// @loc gdb_rsp.hydro:207
-			r_s8:32 += 1
-			goto .L47
-			.L48:
-			// @loc gdb_rsp.hydro:209
-			r0 = 0
-			.L43:
+			t1 := t0
+			t0 = 1
+			mem32[t1] = t0
+			// @loc gdb_rsp.hydro:204
+			t0 = mem32[r_s5 + 384]
+			t0:32 += 1
+			mem32[r_s5 + 384] = t0
+			// @loc gdb_rsp.hydro:205
+			r0 = 1
+			goto .L43
 		end
+		// @loc gdb_rsp.hydro:207
+		r_s8:32 += 1
+		goto .L47
+		.L48:
+		// @loc gdb_rsp.hydro:209
+		r0 = 0
+		.L43:
 		ret
 	end
 
@@ -1163,85 +1161,83 @@ _remove_bp:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc gdb_rsp.hydro:213
-			t0 = 0
-			if r_s5 == t0 then
-				// @loc gdb_rsp.hydro:214
-				r0 = 0
-				goto .L49
-			end
-			// @loc gdb_rsp.hydro:216
-			r_s8 = 0
-			// @loc gdb_rsp.hydro:217
-			.L50:
-			if r_s8 >=u 32 then
-				goto .L51
-			end
-			// @loc gdb_rsp.hydro:218
-			t0 := r_s5
-			t0 += 256
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem32[t0]
-			if t0 == 0 then
-				goto .L52
-			end
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			if t0 ~= r_s6 then
-				goto .L52
-			end
-			// @loc gdb_rsp.hydro:219
-			t0 := r_s5
-			t0 += 256
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem32[t1] = t0
-			// @loc gdb_rsp.hydro:220
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem64[t1] = t0
-			// @loc gdb_rsp.hydro:221
-			t0 = mem32[r_s5 + 384]
-			if t0 >u 0 then
-				// @loc gdb_rsp.hydro:222
-				t0 = mem32[r_s5 + 384]
-				t0:32 -= 1
-				mem32[r_s5 + 384] = t0
-			end
-			// @loc gdb_rsp.hydro:224
-			r0 = 1
-			goto .L49
-			.L52:
-			// @loc gdb_rsp.hydro:226
-			r_s8:32 += 1
-			goto .L50
-			.L51:
-			// @loc gdb_rsp.hydro:228
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc gdb_rsp.hydro:213
+		t0 = 0
+		if r_s5 == t0 then
+			// @loc gdb_rsp.hydro:214
 			r0 = 0
-			.L49:
+			goto .L49
 		end
+		// @loc gdb_rsp.hydro:216
+		r_s8 = 0
+		// @loc gdb_rsp.hydro:217
+		.L50:
+		if r_s8 >=u 32 then
+			goto .L51
+		end
+		// @loc gdb_rsp.hydro:218
+		t0 := r_s5
+		t0 += 256
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 2
+		t1 := r_s7
+		t0 += t1
+		t0 = mem32[t0]
+		if t0 == 0 then
+			goto .L52
+		end
+		t0 := r_s5
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		t0 = mem64[t0]
+		if t0 ~= r_s6 then
+			goto .L52
+		end
+		// @loc gdb_rsp.hydro:219
+		t0 := r_s5
+		t0 += 256
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 2
+		t1 := r_s7
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem32[t1] = t0
+		// @loc gdb_rsp.hydro:220
+		t0 := r_s5
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem64[t1] = t0
+		// @loc gdb_rsp.hydro:221
+		t0 = mem32[r_s5 + 384]
+		if t0 >u 0 then
+			// @loc gdb_rsp.hydro:222
+			t0 = mem32[r_s5 + 384]
+			t0:32 -= 1
+			mem32[r_s5 + 384] = t0
+		end
+		// @loc gdb_rsp.hydro:224
+		r0 = 1
+		goto .L49
+		.L52:
+		// @loc gdb_rsp.hydro:226
+		r_s8:32 += 1
+		goto .L50
+		.L51:
+		// @loc gdb_rsp.hydro:228
+		r0 = 0
+		.L49:
 		ret
 	end
 
@@ -1285,56 +1281,54 @@ has_breakpoint:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc gdb_rsp.hydro:239
-			t0 = 0
-			if r_s5 == t0 then
-				// @loc gdb_rsp.hydro:240
-				r0 = 0
-				goto .L54
-			end
-			// @loc gdb_rsp.hydro:242
-			r_s8 = 0
-			// @loc gdb_rsp.hydro:243
-			.L55:
-			if r_s8 >=u 32 then
-				goto .L56
-			end
-			// @loc gdb_rsp.hydro:244
-			t0 := r_s5
-			t0 += 256
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 2
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem32[t0]
-			if t0 == 0 then
-				goto .L57
-			end
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 3
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem64[t0]
-			if t0 ~= r_s6 then
-				goto .L57
-			end
-			// @loc gdb_rsp.hydro:245
-			r0 = 1
-			goto .L54
-			.L57:
-			// @loc gdb_rsp.hydro:247
-			r_s8:32 += 1
-			goto .L55
-			.L56:
-			// @loc gdb_rsp.hydro:249
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc gdb_rsp.hydro:239
+		t0 = 0
+		if r_s5 == t0 then
+			// @loc gdb_rsp.hydro:240
 			r0 = 0
-			.L54:
+			goto .L54
 		end
+		// @loc gdb_rsp.hydro:242
+		r_s8 = 0
+		// @loc gdb_rsp.hydro:243
+		.L55:
+		if r_s8 >=u 32 then
+			goto .L56
+		end
+		// @loc gdb_rsp.hydro:244
+		t0 := r_s5
+		t0 += 256
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 2
+		t1 := r_s7
+		t0 += t1
+		t0 = mem32[t0]
+		if t0 == 0 then
+			goto .L57
+		end
+		t0 := r_s5
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 3
+		t1 := r_s7
+		t0 += t1
+		t0 = mem64[t0]
+		if t0 ~= r_s6 then
+			goto .L57
+		end
+		// @loc gdb_rsp.hydro:245
+		r0 = 1
+		goto .L54
+		.L57:
+		// @loc gdb_rsp.hydro:247
+		r_s8:32 += 1
+		goto .L55
+		.L56:
+		// @loc gdb_rsp.hydro:249
+		r0 = 0
+		.L54:
 		ret
 	end
 

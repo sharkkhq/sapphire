@@ -301,15 +301,15 @@ assert _Canvas.w == 8
 assert _Canvas.h == 12
 
 struct _IRect, layout=c
-	x0: u64 // hydro: i64
+	_h_x0: u64 // hydro: i64
 	y0: u64 // hydro: i64
-	x1: u64 // hydro: i64
+	_h_x1: u64 // hydro: i64
 	y1: u64 // hydro: i64
 end
 assert _IRect.SIZE == 32
-assert _IRect.x0 == 0
+assert _IRect._h_x0 == 0
 assert _IRect.y0 == 8
-assert _IRect.x1 == 16
+assert _IRect._h_x1 == 16
 assert _IRect.y1 == 24
 
 struct _Resample, layout=c
@@ -322,7 +322,7 @@ struct _Resample, layout=c
 	dx0: u32
 	dy0: u32
 	dw: u32
-	dh: u32
+	_h_dh: u32
 	dst_u: u64
 	dst_w: u32
 	dst_h: u32
@@ -337,7 +337,7 @@ assert _Resample.sh == 24
 assert _Resample.dx0 == 28
 assert _Resample.dy0 == 32
 assert _Resample.dw == 36
-assert _Resample.dh == 40
+assert _Resample._h_dh == 40
 assert _Resample.dst_u == 48
 assert _Resample.dst_w == 56
 assert _Resample.dst_h == 60
@@ -3411,8 +3411,8 @@ _chamfer:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L49:
 		end
 		ret
@@ -3820,8 +3820,8 @@ _border_eval:
 			t0 = mem64[stack + frame.l9]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l10]
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L69:
 		end
 		ret

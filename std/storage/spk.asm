@@ -694,24 +694,22 @@ align_up:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc spk.hydro:285
-			t0 := r_s6
-			t0 -= 1
-			r_s8 := t0
-			// @loc spk.hydro:286
-			t0 := r_s5
-			t0 += r_s8
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 = ~t0
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r0 := t0
-			.L3:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc spk.hydro:285
+		t0 := r_s6
+		t0 -= 1
+		r_s8 := t0
+		// @loc spk.hydro:286
+		t0 := r_s5
+		t0 += r_s8
+		r_s7 := t0
+		t0 := r_s8
+		t0 = ~t0
+		t1 := t0
+		t0 := r_s7
+		t0 &= t1
+		r0 := t0
+		.L3:
 		ret
 	end
 
@@ -917,8 +915,8 @@ spk_normalize_path:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L8
 			.L9:
 			// @loc spk.hydro:343
@@ -933,8 +931,8 @@ spk_normalize_path:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551612
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L8
 			.L11:
 			// @loc spk.hydro:347
@@ -955,8 +953,8 @@ spk_normalize_path:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L8
 			end
 			// @loc spk.hydro:354
@@ -990,8 +988,8 @@ spk_normalize_path:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551615
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L8
 				end
 				// @loc spk.hydro:367
@@ -1006,8 +1004,8 @@ spk_normalize_path:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L8
 				.L16:
 				// @loc spk.hydro:370
@@ -1028,8 +1026,8 @@ spk_normalize_path:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L8
 				.L17:
 				// @loc spk.hydro:373
@@ -1060,8 +1058,8 @@ spk_normalize_path:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L8
 			end
 			// @loc spk.hydro:386
@@ -1076,8 +1074,8 @@ spk_normalize_path:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L8
 			.L18:
 			// @loc spk.hydro:389
@@ -1098,16 +1096,16 @@ spk_normalize_path:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L8
 			.L19:
 			// @loc spk.hydro:393
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L8:
 		end
 		ret
@@ -1316,8 +1314,8 @@ spk_norm_hash64:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L33
 			.L34:
 			// @loc spk.hydro:447
@@ -1350,8 +1348,8 @@ spk_norm_hash64:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L33
 			end
 			// @loc spk.hydro:459
@@ -1381,8 +1379,8 @@ spk_norm_hash64:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551615
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L33
 				end
 				// @loc spk.hydro:468
@@ -1396,8 +1394,8 @@ spk_norm_hash64:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L33
 				.L39:
 				// @loc spk.hydro:471
@@ -1411,8 +1409,8 @@ spk_norm_hash64:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L33
 				.L40:
 				// @loc spk.hydro:474
@@ -1473,8 +1471,8 @@ spk_norm_hash64:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L33
 			end
 			// @loc spk.hydro:493
@@ -1488,8 +1486,8 @@ spk_norm_hash64:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L33
 			.L42:
 			// @loc spk.hydro:496
@@ -1503,8 +1501,8 @@ spk_norm_hash64:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L33
 			.L43:
 			// @loc spk.hydro:499
@@ -1544,8 +1542,8 @@ spk_norm_hash64:
 			t0 := r0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L33:
 		end
 		ret
@@ -6574,8 +6572,8 @@ builder_find_dedup_blob:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L213
 			.L217:
 			.L216:
@@ -6589,8 +6587,8 @@ builder_find_dedup_blob:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L213:
 		end
 		ret
@@ -8422,8 +8420,8 @@ builder_find_ext_blob:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L250
 			.L253:
 			// @loc spk.hydro:1778
@@ -8436,8 +8434,8 @@ builder_find_ext_blob:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L250:
 		end
 		ret

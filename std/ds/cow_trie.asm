@@ -539,38 +539,36 @@ count:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		frame locals(e0: u64), align 16
-			r_s6:32 := a1:32
-			// @loc cow_trie.hydro:102
-			t0 := r_s5
-			if t0 == 0 then
-				goto .L16
-			end
-			if r_s6 == 0 then
-				goto .L16
-			end
-			t0 = mem32[r_s5 + 12]
-			if r_s6 <=u t0 then
-				goto .L15
-			end
-			.L16:
-			r0 = 0
-			goto .L14
-			.L15:
-			// @loc cow_trie.hydro:103
-			t0 = mem64[r_s5]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0:32 -= 1
-			t1 = 88
-			t0 *= t1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem32[t0 + 4]
-			r0 := t0
-			.L14:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		r_s6:32 := a1:32
+		// @loc cow_trie.hydro:102
+		t0 := r_s5
+		if t0 == 0 then
+			goto .L16
 		end
+		if r_s6 == 0 then
+			goto .L16
+		end
+		t0 = mem32[r_s5 + 12]
+		if r_s6 <=u t0 then
+			goto .L15
+		end
+		.L16:
+		r0 = 0
+		goto .L14
+		.L15:
+		// @loc cow_trie.hydro:103
+		t0 = mem64[r_s5]
+		r_s7 := t0
+		t0 := r_s6
+		t0:32 -= 1
+		t1 = 88
+		t0 *= t1
+		t1 := r_s7
+		t0 += t1
+		t0 = mem32[t0 + 4]
+		r0 := t0
+		.L14:
 		ret
 	end
 

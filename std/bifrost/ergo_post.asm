@@ -2321,25 +2321,23 @@ contract _hydro_cb_199
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-				frame locals(e0: u64), align 16
-					r_s6:32 := a1:32
-					// @loc ergo_post.hydro:459
-					t0 := r_s6
-					t0 += 2
-					mem64[stack + frame.e0] = t0
-					t0 = mem32[r_s5 + 360]
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					if t0 >u t1 then
-						movi @t0, 18446744073709551611
-						r0 := t0
-						goto .L29
-					end
-					// @loc ergo_post.hydro:460
-					r0 = 0
-					.L29:
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+				r_s6:32 := a1:32
+				// @loc ergo_post.hydro:459
+				t0 := r_s6
+				t0 += 2
+				r_s7 := t0
+				t0 = mem32[r_s5 + 360]
+				t1 := t0
+				t0 := r_s7
+				if t0 >u t1 then
+					movi @t0, 18446744073709551611
+					r0 := t0
+					goto .L29
 				end
+				// @loc ergo_post.hydro:460
+				r0 = 0
+				.L29:
 				ret
 			end
 
@@ -14503,7 +14501,7 @@ contract _hydro_cb_199
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=643c89a824c2c5621f66f3e187c01caa95c0aa0c83d881aa148d079481bc05a0
 		// @hydro-input kind=hydro path=std/bifrost/ergo_post.hydro ver=1.0.0 blake3=b4413e45d2ebba0529a5590e1957c41089336d216e3b5b061b1782611668b6c3
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=4baee736ab3a793817dfedfe2e5ce05e49103a01ecbbfbe1587b6b7b1d147f9d
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=316db318f913ff92fccbf6dab258e521d1ce6cb3457cbb2e03f85bd62520a810
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=903501921b936460ca3e6533e941a2b3e6f42de4631cfbbbfdfc82d1d93e4548
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=5ec0de777ff5c506d7a777c1d9f35815f0ebd9d0b3ee80b1b9639219fcca3086
 		// @hydro-input kind=asm path=std/gpu/amd/gfx.asm ver=1.0.0 blake3=9685644199f47dbce4cf880348865e10b30547a7fb8d2ab77fca34af6e7b0c00

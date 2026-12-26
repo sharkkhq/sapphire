@@ -336,8 +336,8 @@ run_a64 "$TMP/aapcs64"
 # Dual-spelling writer.put_byte 6-ABI codegen, contract & disassembly check:
 #   - direct: w.output[w.length] = value
 #   - local:  local output = w.output; output[w.length] = value
-# Set WRITER_STRICT_ZERO_SPILL=1 to enforce stack_max == 0 && spills == 0 on all 6 ABIs.
-WRITER_STRICT_ZERO_SPILL="${WRITER_STRICT_ZERO_SPILL:-0}"
+# Enforce stack_max == 0 && spills == 0 on all 6 ABIs by default (Milestone 3 gate).
+WRITER_STRICT_ZERO_SPILL="${WRITER_STRICT_ZERO_SPILL:-1}"
 
 cat > "$TMP/pb_direct.hydro" <<'EOF'
 module_version 1, 0, 0

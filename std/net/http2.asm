@@ -1015,28 +1015,26 @@ _write_be16:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7 = zext16(r_s7)
-			// @loc http2.hydro:213
-			t0 := r_s7
-			t0 >>= 8
-			t0 &= 255
-			t0 = zext16(t0)
-			mem8[r_s5 + r_s6] = t0
-			// @loc http2.hydro:214
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 &= 255
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L12:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7 = zext16(r_s7)
+		// @loc http2.hydro:213
+		t0 := r_s7
+		t0 >>= 8
+		t0 &= 255
+		t0 = zext16(t0)
+		mem8[r_s5 + r_s6] = t0
+		// @loc http2.hydro:214
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 &= 255
+		t0 = zext16(t0)
+		t1 := r_s8
+		mem8[t1] = t0
+		.L12:
 		ret
 	end
 
@@ -1050,48 +1048,46 @@ _write_be32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7:32 := a2:32
-			// @loc http2.hydro:218
-			t0 := r_s7
-			t0 >>= 24
-			t0:32 &= 255
-			mem8[r_s5 + r_s6] = t0
-			// @loc http2.hydro:219
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 16
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc http2.hydro:220
-			t0 := r_s6
-			t0 += 2
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 8
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc http2.hydro:221
-			t0 := r_s6
-			t0 += 3
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L13:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7:32 := a2:32
+		// @loc http2.hydro:218
+		t0 := r_s7
+		t0 >>= 24
+		t0:32 &= 255
+		mem8[r_s5 + r_s6] = t0
+		// @loc http2.hydro:219
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 16
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc http2.hydro:220
+		t0 := r_s6
+		t0 += 2
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 8
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc http2.hydro:221
+		t0 := r_s6
+		t0 += 3
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		.L13:
 		ret
 	end
 
@@ -1379,60 +1375,58 @@ _find_stream:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			r_s6:32 := a1:32
-			// @loc http2.hydro:288
-			if r_s6 == 0 then
-				// @loc http2.hydro:289
-				movi @t0, 18446744073709551615
-				r0 := t0
-				goto .L20
-			end
-			// @loc http2.hydro:291
-			r_s8 = 0
-			// @loc http2.hydro:292
-			.L21:
-			if r_s8 >=u 32 then
-				goto .L22
-			end
-			// @loc http2.hydro:293
-			t0 := r_s5
-			t0 += 120
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 5
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem32[t0]
-			if t0 ~= r_s6 then
-				goto .L23
-			end
-			t0 := r_s5
-			t0 += 120
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t0 <<= 5
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = mem32[t0 + 4]
-			if t0 == 0 then
-				goto .L23
-			end
-			// @loc http2.hydro:294
-			t0 := r_s8
-			r0 := t0
-			goto .L20
-			.L23:
-			// @loc http2.hydro:296
-			r_s8 += 1
-			goto .L21
-			.L22:
-			// @loc http2.hydro:298
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s6:32 := a1:32
+		// @loc http2.hydro:288
+		if r_s6 == 0 then
+			// @loc http2.hydro:289
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L20:
+			goto .L20
 		end
+		// @loc http2.hydro:291
+		r_s8 = 0
+		// @loc http2.hydro:292
+		.L21:
+		if r_s8 >=u 32 then
+			goto .L22
+		end
+		// @loc http2.hydro:293
+		t0 := r_s5
+		t0 += 120
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 5
+		t1 := r_s7
+		t0 += t1
+		t0 = mem32[t0]
+		if t0 ~= r_s6 then
+			goto .L23
+		end
+		t0 := r_s5
+		t0 += 120
+		r_s7 := t0
+		t0 := r_s8
+		t0 <<= 5
+		t1 := r_s7
+		t0 += t1
+		t0 = mem32[t0 + 4]
+		if t0 == 0 then
+			goto .L23
+		end
+		// @loc http2.hydro:294
+		t0 := r_s8
+		r0 := t0
+		goto .L20
+		.L23:
+		// @loc http2.hydro:296
+		r_s8 += 1
+		goto .L21
+		.L22:
+		// @loc http2.hydro:298
+		movi @t0, 18446744073709551615
+		r0 := t0
+		.L20:
 		ret
 	end
 
@@ -3204,8 +3198,8 @@ send_request:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L65
 			.L67:
 			// @loc http2.hydro:557
@@ -3223,8 +3217,8 @@ send_request:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L65
 			end
 			// @loc http2.hydro:562
@@ -3280,8 +3274,8 @@ send_request:
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551615
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L65
 				end
 				// @loc http2.hydro:572
@@ -3339,8 +3333,8 @@ send_request:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L65
 			end
 			// @loc http2.hydro:578
@@ -3397,8 +3391,8 @@ send_request:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L65
 			end
 			// @loc http2.hydro:583
@@ -3457,8 +3451,8 @@ send_request:
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551615
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L65
 				end
 				// @loc http2.hydro:589
@@ -3516,8 +3510,8 @@ send_request:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L65
 			end
 			// @loc http2.hydro:595
@@ -3600,8 +3594,8 @@ send_request:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L65
 			end
 			// @loc http2.hydro:603
@@ -3664,8 +3658,8 @@ send_request:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L65
 			end
 			// @loc http2.hydro:612
@@ -3689,8 +3683,8 @@ send_request:
 				t0 = mem64[stack + frame.l15]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L65
 			end
 			// @loc http2.hydro:618
@@ -3732,8 +3726,8 @@ send_request:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L65
 			end
 			// @loc http2.hydro:622
@@ -3743,8 +3737,8 @@ send_request:
 			t0 = mem64[stack + frame.l15]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L65:
 		end
 		ret
@@ -4923,8 +4917,8 @@ _finish_header_block:
 				end
 				invoke _emit_error
 				t0 := r0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L103
 			end
 			// @loc http2.hydro:824
@@ -5007,8 +5001,8 @@ _finish_header_block:
 				end
 				invoke _emit_error
 				t0 := r0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L103
 			end
 			// @loc http2.hydro:831
@@ -5153,8 +5147,8 @@ _finish_header_block:
 			end
 			invoke _emit_error
 			t0 := r0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L103
 			.L106:
 			// @loc http2.hydro:846
@@ -5268,8 +5262,8 @@ _finish_header_block:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L103:
 		end
 		ret
@@ -5373,8 +5367,8 @@ feed:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 			end
 			// @loc http2.hydro:877
@@ -5446,8 +5440,8 @@ feed:
 				end
 				invoke _emit_error
 				t0 := r0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 			end
 			// @loc http2.hydro:891
@@ -5475,8 +5469,8 @@ feed:
 			t0 = mem64[stack + frame.l10]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L107
 			.L108:
 			// @loc http2.hydro:900
@@ -5486,8 +5480,8 @@ feed:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 			end
 			// @loc http2.hydro:904
@@ -5533,8 +5527,8 @@ feed:
 				end
 				invoke _emit_error
 				t0 := r0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 			end
 			// @loc http2.hydro:914
@@ -5549,8 +5543,8 @@ feed:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 			end
 			// @loc http2.hydro:920
@@ -5585,8 +5579,8 @@ feed:
 				end
 				invoke _emit_error
 				t0 := r0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 				.L111:
 			end
@@ -5622,8 +5616,8 @@ feed:
 					end
 					invoke _emit_error
 					t0 := r0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L107
 				end
 				// @loc http2.hydro:933
@@ -5652,8 +5646,8 @@ feed:
 					end
 					invoke _emit_error
 					t0 := r0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L107
 				end
 				// @loc http2.hydro:937
@@ -5701,8 +5695,8 @@ feed:
 				end
 				invoke _emit_error
 				t0 := r0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 				.L113:
 				// @loc http2.hydro:941
@@ -5736,8 +5730,8 @@ feed:
 						end
 						invoke _emit_error
 						t0 := r0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 					end
 					// @loc http2.hydro:947
@@ -5770,8 +5764,8 @@ feed:
 						end
 						invoke _emit_error
 						t0 := r0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 					end
 				end
@@ -5835,8 +5829,8 @@ feed:
 					end
 					invoke _emit_error
 					t0 := r0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L107
 				end
 				.L115:
@@ -5905,8 +5899,8 @@ feed:
 				end
 				invoke _emit_error
 				t0 := r0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 				.L116:
 				// @loc http2.hydro:970
@@ -6112,8 +6106,8 @@ feed:
 				t0 = mem64[stack + frame.l16]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L107
 			else
 				// @loc http2.hydro:1006
@@ -6140,8 +6134,8 @@ feed:
 						end
 						invoke _emit_error
 						t0 := r0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 					end
 					// @loc http2.hydro:1010
@@ -6175,8 +6169,8 @@ feed:
 							end
 							invoke _emit_error
 							t0 := r0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						end
 						// @loc http2.hydro:1016
@@ -6214,8 +6208,8 @@ feed:
 							end
 							invoke _emit_error
 							t0 := r0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						end
 						// @loc http2.hydro:1023
@@ -6247,8 +6241,8 @@ feed:
 							end
 							invoke _emit_error
 							t0 := r0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						end
 						// @loc http2.hydro:1027
@@ -6278,8 +6272,8 @@ feed:
 						end
 						invoke _emit_error
 						t0 := r0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 					end
 					// @loc http2.hydro:1032
@@ -6309,8 +6303,8 @@ feed:
 						end
 						invoke _emit_error
 						t0 := r0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 					end
 					// @loc http2.hydro:1037
@@ -6354,8 +6348,8 @@ feed:
 							end
 							invoke _emit_error
 							t0 := r0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 							.L124:
 							// @loc http2.hydro:1044
@@ -6384,8 +6378,8 @@ feed:
 								end
 								invoke _emit_error
 								t0 := r0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L107
 							end
 							// @loc http2.hydro:1048
@@ -6410,8 +6404,8 @@ feed:
 							end
 							invoke _emit_error
 							t0 := r0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						end
 					else
@@ -6452,8 +6446,8 @@ feed:
 						end
 						invoke _emit_error
 						t0 := r0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 						.L126:
 					end
@@ -6509,8 +6503,8 @@ feed:
 						t0 = mem64[stack + frame.l16]
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 					end
 					// @loc http2.hydro:1076
@@ -6557,16 +6551,16 @@ feed:
 						t0 := r_s2
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l38]
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 					end
 					// @loc http2.hydro:1081
 					t0 = mem64[stack + frame.l16]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l38]
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L107
 				else
 					// @loc http2.hydro:1082
@@ -6601,8 +6595,8 @@ feed:
 						end
 						invoke _emit_error
 						t0 := r0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 						.L128:
 						// @loc http2.hydro:1087
@@ -6642,8 +6636,8 @@ feed:
 							end
 							invoke _emit_error
 							t0 := r0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						end
 						// @loc http2.hydro:1095
@@ -6676,8 +6670,8 @@ feed:
 							end
 							invoke _emit_error
 							t0 := r0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						end
 						// @loc http2.hydro:1100
@@ -6712,8 +6706,8 @@ feed:
 							t0 = mem64[stack + frame.l16]
 							mem64[stack + frame.e0] = t0
 							t0 = 0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						end
 						// @loc http2.hydro:1108
@@ -6764,16 +6758,16 @@ feed:
 							t0 := r_s2
 							mem64[stack + frame.e0] = t0
 							t0 = mem64[stack + frame.l41]
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						end
 						// @loc http2.hydro:1115
 						t0 = mem64[stack + frame.l16]
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l41]
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L107
 					else
 						// @loc http2.hydro:1116
@@ -6800,8 +6794,8 @@ feed:
 								end
 								invoke _emit_error
 								t0 := r0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L107
 							end
 							// @loc http2.hydro:1120
@@ -6825,8 +6819,8 @@ feed:
 								end
 								invoke _emit_error
 								t0 := r0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L107
 							end
 							// @loc http2.hydro:1123
@@ -6858,8 +6852,8 @@ feed:
 								end
 								invoke _emit_error
 								t0 := r0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L107
 							end
 							// @loc http2.hydro:1127
@@ -6869,8 +6863,8 @@ feed:
 							t0 = mem64[stack + frame.l16]
 							mem64[stack + frame.e0] = t0
 							t0 = 0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L107
 						else
 							// @loc http2.hydro:1129
@@ -6897,8 +6891,8 @@ feed:
 									end
 									invoke _emit_error
 									t0 := r0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L107
 								end
 								// @loc http2.hydro:1133
@@ -6922,8 +6916,8 @@ feed:
 									end
 									invoke _emit_error
 									t0 := r0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L107
 								end
 								// @loc http2.hydro:1137
@@ -6957,8 +6951,8 @@ feed:
 									end
 									invoke _emit_error
 									t0 := r0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L107
 								end
 								// @loc http2.hydro:1143
@@ -7001,8 +6995,8 @@ feed:
 								t0 = mem64[stack + frame.l16]
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L107
 							else
 								// @loc http2.hydro:1152
@@ -7029,8 +7023,8 @@ feed:
 										end
 										invoke _emit_error
 										t0 := r0
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L107
 									end
 									// @loc http2.hydro:1156
@@ -7059,8 +7053,8 @@ feed:
 											end
 											invoke _emit_error
 											t0 := r0
-											r1 := t0
 											r0 = mem64[stack + frame.e0]
+											r1 := t0
 											goto .L107
 										end
 										// @loc http2.hydro:1160
@@ -7073,8 +7067,8 @@ feed:
 										t0 = mem64[stack + frame.l16]
 										mem64[stack + frame.e0] = t0
 										t0 = 0
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L107
 									end
 									// @loc http2.hydro:1164
@@ -7114,8 +7108,8 @@ feed:
 										end
 										invoke _emit_error
 										t0 := r0
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L107
 									end
 									// @loc http2.hydro:1167
@@ -7152,8 +7146,8 @@ feed:
 											end
 											invoke _emit_error
 											t0 := r0
-											r1 := t0
 											r0 = mem64[stack + frame.e0]
+											r1 := t0
 											goto .L107
 										end
 									end
@@ -7218,8 +7212,8 @@ feed:
 												end
 												invoke _emit_error
 												t0 := r0
-												r1 := t0
 												r0 = mem64[stack + frame.e0]
+												r1 := t0
 												goto .L107
 											end
 										else
@@ -7255,8 +7249,8 @@ feed:
 														end
 														invoke _emit_error
 														t0 := r0
-														r1 := t0
 														r0 = mem64[stack + frame.e0]
+														r1 := t0
 														goto .L107
 													end
 													// @loc http2.hydro:1191
@@ -7326,8 +7320,8 @@ feed:
 														end
 														invoke _emit_error
 														t0 := r0
-														r1 := t0
 														r0 = mem64[stack + frame.e0]
+														r1 := t0
 														goto .L107
 													end
 													// @loc http2.hydro:1200
@@ -7384,8 +7378,8 @@ feed:
 														end
 														invoke _emit_error
 														t0 := r0
-														r1 := t0
 														r0 = mem64[stack + frame.e0]
+														r1 := t0
 														goto .L107
 														.L136:
 														// @loc http2.hydro:1209
@@ -7445,8 +7439,8 @@ feed:
 									t0 = mem64[stack + frame.l16]
 									mem64[stack + frame.e0] = t0
 									t0 := r_s2
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L107
 								else
 									// @loc http2.hydro:1221
@@ -7473,8 +7467,8 @@ feed:
 											end
 											invoke _emit_error
 											t0 := r0
-											r1 := t0
 											r0 = mem64[stack + frame.e0]
+											r1 := t0
 											goto .L107
 										end
 										// @loc http2.hydro:1225
@@ -7498,8 +7492,8 @@ feed:
 											end
 											invoke _emit_error
 											t0 := r0
-											r1 := t0
 											r0 = mem64[stack + frame.e0]
+											r1 := t0
 											goto .L107
 										end
 										// @loc http2.hydro:1228
@@ -7528,8 +7522,8 @@ feed:
 											t0 = mem64[stack + frame.l16]
 											mem64[stack + frame.e0] = t0
 											t0 = 0
-											r1 := t0
 											r0 = mem64[stack + frame.e0]
+											r1 := t0
 											goto .L107
 										end
 										// @loc http2.hydro:1234
@@ -7563,8 +7557,8 @@ feed:
 											end
 											invoke _emit_error
 											t0 := r0
-											r1 := t0
 											r0 = mem64[stack + frame.e0]
+											r1 := t0
 											goto .L107
 										end
 										// @loc http2.hydro:1240
@@ -7613,8 +7607,8 @@ feed:
 										t0 = mem64[stack + frame.l16]
 										mem64[stack + frame.e0] = t0
 										t0 := r_s2
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L107
 									else
 										// @loc http2.hydro:1248
@@ -7641,8 +7635,8 @@ feed:
 												end
 												invoke _emit_error
 												t0 := r0
-												r1 := t0
 												r0 = mem64[stack + frame.e0]
+												r1 := t0
 												goto .L107
 											end
 											// @loc http2.hydro:1252
@@ -7666,8 +7660,8 @@ feed:
 												end
 												invoke _emit_error
 												t0 := r0
-												r1 := t0
 												r0 = mem64[stack + frame.e0]
+												r1 := t0
 												goto .L107
 											end
 											// @loc http2.hydro:1255
@@ -7713,8 +7707,8 @@ feed:
 											t0 = mem64[stack + frame.l16]
 											mem64[stack + frame.e0] = t0
 											t0 = 0
-											r1 := t0
 											r0 = mem64[stack + frame.e0]
+											r1 := t0
 											goto .L107
 										else
 											// @loc http2.hydro:1266
@@ -7741,8 +7735,8 @@ feed:
 													end
 													invoke _emit_error
 													t0 := r0
-													r1 := t0
 													r0 = mem64[stack + frame.e0]
+													r1 := t0
 													goto .L107
 												end
 												// @loc http2.hydro:1270
@@ -7773,8 +7767,8 @@ feed:
 													end
 													invoke _emit_error
 													t0 := r0
-													r1 := t0
 													r0 = mem64[stack + frame.e0]
+													r1 := t0
 													goto .L107
 												end
 												// @loc http2.hydro:1274
@@ -7807,8 +7801,8 @@ feed:
 														end
 														invoke _emit_error
 														t0 := r0
-														r1 := t0
 														r0 = mem64[stack + frame.e0]
+														r1 := t0
 														goto .L107
 													end
 													// @loc http2.hydro:1278
@@ -7866,8 +7860,8 @@ feed:
 															end
 															invoke _emit_error
 															t0 := r0
-															r1 := t0
 															r0 = mem64[stack + frame.e0]
+															r1 := t0
 															goto .L107
 														end
 														// @loc http2.hydro:1285
@@ -7903,8 +7897,8 @@ feed:
 												t0 = mem64[stack + frame.l16]
 												mem64[stack + frame.e0] = t0
 												t0 = 0
-												r1 := t0
 												r0 = mem64[stack + frame.e0]
+												r1 := t0
 												goto .L107
 											end
 										end
@@ -7922,8 +7916,8 @@ feed:
 			t0 = mem64[stack + frame.l16]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L107:
 		end
 		ret
@@ -7973,6 +7967,6 @@ _hstr_3718:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=4aa43ae2fbd64bd8c97146e522714b3c0e0b89f8cdeb211bd971dd7c57677dfb
+// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=fc6f873c1e67766b26e2091b675e299ebfbd27e80454c370fa98faa136707c7e
 // @hydro-input kind=hydro path=std/net/http2.hydro ver=1.0.0 blake3=95e6176e67ed42fc2065e1417985562ac2472ddb4d66a95a08ba8603774b370e
 // @hydro-provenance-end

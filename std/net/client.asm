@@ -1238,8 +1238,8 @@ _parse_u32:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L30
 			.L31:
 			// @loc client.hydro:293
@@ -1266,8 +1266,8 @@ _parse_u32:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L30
 			.L35:
 			// @loc client.hydro:300
@@ -1289,8 +1289,8 @@ _parse_u32:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L30
 			end
 			// @loc client.hydro:304
@@ -1301,8 +1301,8 @@ _parse_u32:
 			t0:32 := r_s6:32
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L30:
 		end
 		ret
@@ -1764,8 +1764,8 @@ _build_authority:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L60
 			.L61:
 			// @loc client.hydro:364
@@ -1846,8 +1846,8 @@ _build_authority:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L60
 			.L66:
 			// @loc client.hydro:367
@@ -1865,8 +1865,8 @@ _build_authority:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L60
 			.L68:
 			.L65:
@@ -1874,8 +1874,8 @@ _build_authority:
 			t0 = mem64[stack + frame.l6]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L60:
 		end
 		ret
@@ -1930,8 +1930,8 @@ _build_target:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L69
 				.L70:
 			else
@@ -1965,8 +1965,8 @@ _build_target:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L69
 				.L71:
 			end
@@ -2003,8 +2003,8 @@ _build_target:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L69
 				.L73:
 				// @loc client.hydro:381
@@ -2032,8 +2032,8 @@ _build_target:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L69
 				.L75:
 			end
@@ -2041,8 +2041,8 @@ _build_target:
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L69:
 		end
 		ret
@@ -3519,8 +3519,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L123:
 			// @loc client.hydro:607
@@ -3539,8 +3539,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L124:
 			// @loc client.hydro:610
@@ -3613,16 +3613,16 @@ _connect_via_proxy:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L122
 				.L127:
 				// @loc client.hydro:621
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551607
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L122
 			end
 			// @loc client.hydro:623
@@ -3641,8 +3641,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551605
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L129:
 			// @loc client.hydro:626
@@ -3668,16 +3668,16 @@ _connect_via_proxy:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L122
 				.L130:
 				// @loc client.hydro:629
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551607
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L122
 			end
 			// @loc client.hydro:632
@@ -3689,8 +3689,8 @@ _connect_via_proxy:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L132:
 			// @loc client.hydro:637
@@ -3733,8 +3733,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L133:
 			// @loc client.hydro:639
@@ -3773,8 +3773,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L134:
 			// @loc client.hydro:640
@@ -3825,8 +3825,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L135:
 			// @loc client.hydro:641
@@ -3858,8 +3858,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L137:
 			// @loc client.hydro:642
@@ -3899,8 +3899,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L138:
 			// @loc client.hydro:643
@@ -3939,8 +3939,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L139:
 			// @loc client.hydro:644
@@ -3991,8 +3991,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L140:
 			// @loc client.hydro:645
@@ -4024,8 +4024,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L142:
 			// @loc client.hydro:646
@@ -4065,8 +4065,8 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L143:
 			// @loc client.hydro:648
@@ -4121,8 +4121,8 @@ _connect_via_proxy:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L122
 			end
 			// @loc client.hydro:655
@@ -4149,8 +4149,8 @@ _connect_via_proxy:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551607
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L122
 			end
 			// @loc client.hydro:662
@@ -4219,16 +4219,16 @@ _connect_via_proxy:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L122
 				.L146:
 				// @loc client.hydro:666
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551607
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L122
 			end
 			// @loc client.hydro:668
@@ -4290,16 +4290,16 @@ _connect_via_proxy:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551607
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L122
 			.L148:
 			// @loc client.hydro:679
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L122:
 		end
 		ret
@@ -7201,8 +7201,8 @@ _build_h2_extra_headers:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L239
 			.L251:
 			// @loc client.hydro:1072
@@ -7223,8 +7223,8 @@ _build_h2_extra_headers:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L239
 			.L253:
 			// @loc client.hydro:1075
@@ -7324,8 +7324,8 @@ _build_h2_extra_headers:
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L239:
 		end
 		ret
@@ -10492,8 +10492,8 @@ _resolve_redirect:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L328
 			end
 			// @loc client.hydro:1618
@@ -10550,16 +10550,16 @@ _resolve_redirect:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L328
 			.L332:
 			// @loc client.hydro:1622
 			t0 = mem64[stack + frame.l8]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L328
 			.L329:
 			// @loc client.hydro:1625
@@ -10600,8 +10600,8 @@ _resolve_redirect:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L328
 				.L334:
 			else
@@ -10628,8 +10628,8 @@ _resolve_redirect:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L328
 				.L335:
 			end
@@ -10655,16 +10655,16 @@ _resolve_redirect:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L328
 			.L336:
 			// @loc client.hydro:1632
 			t0 = mem64[stack + frame.l8]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L328
 			.L333:
 			// @loc client.hydro:1635
@@ -10693,8 +10693,8 @@ _resolve_redirect:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L328
 				.L337:
 			else
@@ -10721,8 +10721,8 @@ _resolve_redirect:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L328
 				.L338:
 			end
@@ -10766,8 +10766,8 @@ _resolve_redirect:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L328
 			.L339:
 			// @loc client.hydro:1642
@@ -10800,16 +10800,16 @@ _resolve_redirect:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L328
 				.L340:
 				// @loc client.hydro:1646
 				t0 = mem64[stack + frame.l8]
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L328
 			end
 			// @loc client.hydro:1650
@@ -10881,8 +10881,8 @@ _resolve_redirect:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L328
 					.L343:
 				else
@@ -10911,8 +10911,8 @@ _resolve_redirect:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L328
 					.L345:
 				end
@@ -10947,8 +10947,8 @@ _resolve_redirect:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L328
 				.L346:
 			end
@@ -10974,16 +10974,16 @@ _resolve_redirect:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L328
 			.L348:
 			// @loc client.hydro:1671
 			t0 = mem64[stack + frame.l8]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L328:
 		end
 		ret
@@ -13805,16 +13805,16 @@ end
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=69e58f0f9c44e9ebc5a53256f283b3adc503ce73c6ff52065310ce843604ec4b
 // @hydro-input kind=hydro path=std/net/client.hydro ver=1.0.0 blake3=66d43769005d4a428cfd1c1c63912eb3bb471829f0c533452f56f1738de0cab8
-// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=4aa43ae2fbd64bd8c97146e522714b3c0e0b89f8cdeb211bd971dd7c57677dfb
+// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=fc6f873c1e67766b26e2091b675e299ebfbd27e80454c370fa98faa136707c7e
 // @hydro-input kind=asm path=std/net/http.asm ver=1.0.0 blake3=715591a84587285c807a4a01fe3e011989b3bcd6a6dae1a0bedf0622f220678e
-// @hydro-input kind=asm path=std/net/http2.asm ver=1.0.0 blake3=e3062e064f3acaf1a1be2bf0cc16a63bbbbbf04933c4b2703046a72a75148dde
-// @hydro-input kind=asm path=std/net/http3.asm ver=1.0.0 blake3=8d62bddbcd989319d1fde89c9df355ec96c64f7b1cabb32e5b03bbb271429d73
+// @hydro-input kind=asm path=std/net/http2.asm ver=1.0.0 blake3=97c818de732594317971ecfe65c54f3a8ef2f7fb5bbe95f23ce387ee0f4305e4
+// @hydro-input kind=asm path=std/net/http3.asm ver=1.0.0 blake3=e515c9a76e58d49ac036763f9eefefa93ffa656b5ddf8734ee3295d51d718001
 // @hydro-input kind=asm path=std/net/http_chunked.asm ver=1.0.0 blake3=f650bfcd5df1b3b79ae54bec467ac0fbcef70acfe2d3e611b561bdd2a5fb8c9a
-// @hydro-input kind=asm path=std/net/http_util.asm ver=1.0.0 blake3=7d079135ae31d31c3b00cd1bf4052ebda3555abbf8507b0664aee2f89e7f0c8f
-// @hydro-input kind=asm path=std/net/qpack.asm ver=1.0.0 blake3=719d73e47e8c6497fd8d40abdb1982657aa9523b4582a55b0c208fe9d6402652
-// @hydro-input kind=asm path=std/net/quic.asm ver=1.0.0 blake3=2a07feaa0bf71395b499850e3c45b5e8085ee8ae1dbdbb0b1a0db6659ced7268
-// @hydro-input kind=asm path=std/net/tls.asm ver=1.0.0 blake3=38cfe99107ec1032ab88b3fd5212dfeaa274c6d882dd90cc4668355378ef6f3c
-// @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=af57196eda217be930b072ea408387f4d8796c4aeb41ea9deb0fc7d3a322124b
+// @hydro-input kind=asm path=std/net/http_util.asm ver=1.0.0 blake3=f1b378942dc089691228dfa0852be0b32f81e08899dd046133d6576e41c53d12
+// @hydro-input kind=asm path=std/net/qpack.asm ver=1.0.0 blake3=d62b14981103a977cdd466c16f338a80a432e08e5c21bdb009e12e0c26024936
+// @hydro-input kind=asm path=std/net/quic.asm ver=1.0.0 blake3=5dba84c32ab3c0ec1aac2e46b1f98ec5957b263eecb19457396c9b587d29e68a
+// @hydro-input kind=asm path=std/net/tls.asm ver=1.0.0 blake3=e8f37173ff9ddbbd04caeadc410721abad5569a6ee87d3e1804701f12d1b4d75
+// @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=77719237f76679d0a47515fa2f1793baec986b7cd06fb92c08b749773271b05c
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
 // @hydro-input kind=asm path=std/net/udp.asm ver=1.0.0 blake3=8152c98ddd82cad1acdd72e1b890d8ccbc178dc6ca62d915a76a557c640255e1

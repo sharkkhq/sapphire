@@ -174,8 +174,8 @@ sample:
 				t0 := r0
 				t0 = sext32(t0)
 				t0:32 := t0:32
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L1
 			end
 			// @loc glyf3_draw.hydro:34
@@ -222,8 +222,8 @@ sample:
 				t0:32 |= t1:32
 				mem64[stack + frame.e0] = t0
 				t0 = 255
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L1
 			end
 			// @loc glyf3_draw.hydro:40
@@ -341,8 +341,8 @@ sample:
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0:32 := r_s0:32
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L1:
 		end
 		ret
@@ -571,71 +571,69 @@ add_checked:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc glyf3_draw.hydro:79
-			t0 := r_s5
-			t0 += r_s6
-			r_s8 := t0
-			// @loc glyf3_draw.hydro:80
-			t0 := r_s8
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t1 = 0
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, ge
-			elseif_arch x86
-				cmp @t0, @t1
-				setge r10b
-				movzx @t0:32, r10b
-			end
-			if t0 == 0 then
-				goto .L11
-			end
-			t0 := r_s8
-			t1 := r_s5
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, ge
-			elseif_arch x86
-				cmp @t0, @t1
-				setge r10b
-				movzx @t0:32, r10b
-			end
-			.L11:
-			if t0 ~= 0 then
-				goto .L10
-			end
-			t0 := r_s6
-			t1 = 0
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lt
-			elseif_arch x86
-				cmp @t0, @t1
-				setl r10b
-				movzx @t0:32, r10b
-			end
-			if t0 == 0 then
-				goto .L12
-			end
-			t0 := r_s8
-			t1 := r_s5
-			if_arch aarch64
-				cmp @t0, @t1
-				cset @t0:32, lt
-			elseif_arch x86
-				cmp @t0, @t1
-				setl r10b
-				movzx @t0:32, r10b
-			end
-			.L12:
-			.L10:
-			r1 := t0
-			r0 = mem64[stack + frame.e0]
-			.L9:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc glyf3_draw.hydro:79
+		t0 := r_s5
+		t0 += r_s6
+		r_s8 := t0
+		// @loc glyf3_draw.hydro:80
+		t0 := r_s8
+		r_s7 := t0
+		t0 := r_s6
+		t1 = 0
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, ge
+		elseif_arch x86
+			cmp @t0, @t1
+			setge r10b
+			movzx @t0:32, r10b
 		end
+		if t0 == 0 then
+			goto .L11
+		end
+		t0 := r_s8
+		t1 := r_s5
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, ge
+		elseif_arch x86
+			cmp @t0, @t1
+			setge r10b
+			movzx @t0:32, r10b
+		end
+		.L11:
+		if t0 ~= 0 then
+			goto .L10
+		end
+		t0 := r_s6
+		t1 = 0
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, lt
+		elseif_arch x86
+			cmp @t0, @t1
+			setl r10b
+			movzx @t0:32, r10b
+		end
+		if t0 == 0 then
+			goto .L12
+		end
+		t0 := r_s8
+		t1 := r_s5
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, lt
+		elseif_arch x86
+			cmp @t0, @t1
+			setl r10b
+			movzx @t0:32, r10b
+		end
+		.L12:
+		.L10:
+		r0 := r_s7
+		r1 := t0
+		.L9:
 		ret
 	end
 
@@ -983,7 +981,7 @@ end
 // @hydro-input kind=asm path=std/draw2d/blit.asm ver=1.0.0 blake3=7df70a75ce071efbaa1640e1d454b98955bf0482d937320a9794fdb38fc14dce
 // @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
-// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=dc7ccafbab888c52b7d8df2c2abb871a8af9bc4899519009b1dffb9dda254fce
+// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=feebc09ea2de42822104ec0cc7af93b27d077babf7258ccd2a052c9ad3a47979
 // @hydro-input kind=hydro path=std/font/glyf3_draw.hydro ver=1.0.0 blake3=cd3e4ed54d1bca957ef3ac790bffd3ba3590fa89c878c4c6f3ed41d7996a287c
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-provenance-end

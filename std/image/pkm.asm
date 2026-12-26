@@ -764,93 +764,91 @@ contract _hydro_cb_42
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							frame locals(e0: u64), align 16
-								r_s5 = zext16(r_s5)
-								r_s6 = zext16(r_s6)
-								// @loc pkm.hydro:97
-								if r_s6 == 0 then
-									// @loc pkm.hydro:98
-									t0 = 40
-									mem64[stack + frame.e0] = t0
-									t0 = 8
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+							r_s5 = zext16(r_s5)
+							r_s6 = zext16(r_s6)
+							// @loc pkm.hydro:97
+							if r_s6 == 0 then
+								// @loc pkm.hydro:98
+								t0 = 40
+								r_s7 := t0
+								t0 = 8
+								r0 := r_s7
+								r1 := t0
+								goto .L19
+							end
+							// @loc pkm.hydro:100
+							t0 = 12592
+							if r_s5 == t0 then
+								// @loc pkm.hydro:101
+								t0 = 0
+								r_s7 := t0
+								t0 = 0
+								r0 := r_s7
+								r1 := t0
+								goto .L19
+							end
+							// @loc pkm.hydro:103
+							if r_s6 == 1 then
+								// @loc pkm.hydro:104
+								t0 = 41
+								r_s7 := t0
+								t0 = 8
+								r0 := r_s7
+								r1 := t0
+								goto .L19
+							else
+								// @loc pkm.hydro:105
+								if r_s6 == 3 then
+									// @loc pkm.hydro:106
+									t0 = 43
+									r_s7 := t0
+									t0 = 16
+									r0 := r_s7
 									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L19
-								end
-								// @loc pkm.hydro:100
-								t0 = 12592
-								if r_s5 == t0 then
-									// @loc pkm.hydro:101
-									t0 = 0
-									mem64[stack + frame.e0] = t0
-									t0 = 0
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L19
-								end
-								// @loc pkm.hydro:103
-								if r_s6 == 1 then
-									// @loc pkm.hydro:104
-									t0 = 41
-									mem64[stack + frame.e0] = t0
-									t0 = 8
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
 									goto .L19
 								else
-									// @loc pkm.hydro:105
-									if r_s6 == 3 then
-										// @loc pkm.hydro:106
-										t0 = 43
-										mem64[stack + frame.e0] = t0
-										t0 = 16
+									// @loc pkm.hydro:107
+									if r_s6 == 4 then
+										// @loc pkm.hydro:108
+										t0 = 42
+										r_s7 := t0
+										t0 = 8
+										r0 := r_s7
 										r1 := t0
-										r0 = mem64[stack + frame.e0]
 										goto .L19
 									else
-										// @loc pkm.hydro:107
-										if r_s6 == 4 then
-											// @loc pkm.hydro:108
-											t0 = 42
-											mem64[stack + frame.e0] = t0
+										// @loc pkm.hydro:109
+										if r_s6 == 5 then
+											// @loc pkm.hydro:110
+											t0 = 44
+											r_s7 := t0
 											t0 = 8
+											r0 := r_s7
 											r1 := t0
-											r0 = mem64[stack + frame.e0]
 											goto .L19
 										else
-											// @loc pkm.hydro:109
-											if r_s6 == 5 then
-												// @loc pkm.hydro:110
-												t0 = 44
-												mem64[stack + frame.e0] = t0
-												t0 = 8
+											// @loc pkm.hydro:111
+											if r_s6 == 6 then
+												// @loc pkm.hydro:112
+												t0 = 45
+												r_s7 := t0
+												t0 = 16
+												r0 := r_s7
 												r1 := t0
-												r0 = mem64[stack + frame.e0]
 												goto .L19
-											else
-												// @loc pkm.hydro:111
-												if r_s6 == 6 then
-													// @loc pkm.hydro:112
-													t0 = 45
-													mem64[stack + frame.e0] = t0
-													t0 = 16
-													r1 := t0
-													r0 = mem64[stack + frame.e0]
-													goto .L19
-												end
 											end
 										end
 									end
 								end
-								// @loc pkm.hydro:114
-								t0 = 0
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								.L19:
 							end
+							// @loc pkm.hydro:114
+							t0 = 0
+							r_s7 := t0
+							t0 = 0
+							r0 := r_s7
+							r1 := t0
+							.L19:
 							ret
 						end
 
@@ -862,82 +860,80 @@ contract _hydro_cb_42
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								// @loc pkm.hydro:118
-								if r_s5 == 40 then
-									// @loc pkm.hydro:119
-									t0 = 12592
-									mem64[stack + frame.e0] = t0
-									t0 = 0
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							r_s5:32 := a0:32
+							// @loc pkm.hydro:118
+							if r_s5 == 40 then
+								// @loc pkm.hydro:119
+								t0 = 12592
+								r_s6 := t0
+								t0 = 0
+								r0 := r_s6
+								r1 := t0
+								goto .L20
+							else
+								// @loc pkm.hydro:120
+								if r_s5 == 41 then
+									// @loc pkm.hydro:121
+									t0 = 12848
+									r_s6 := t0
+									t0 = 1
+									r0 := r_s6
 									r1 := t0
-									r0 = mem64[stack + frame.e0]
 									goto .L20
 								else
-									// @loc pkm.hydro:120
-									if r_s5 == 41 then
-										// @loc pkm.hydro:121
+									// @loc pkm.hydro:122
+									if r_s5 == 43 then
+										// @loc pkm.hydro:123
 										t0 = 12848
-										mem64[stack + frame.e0] = t0
-										t0 = 1
+										r_s6 := t0
+										t0 = 3
+										r0 := r_s6
 										r1 := t0
-										r0 = mem64[stack + frame.e0]
 										goto .L20
 									else
-										// @loc pkm.hydro:122
-										if r_s5 == 43 then
-											// @loc pkm.hydro:123
+										// @loc pkm.hydro:124
+										if r_s5 == 42 then
+											// @loc pkm.hydro:125
 											t0 = 12848
-											mem64[stack + frame.e0] = t0
-											t0 = 3
+											r_s6 := t0
+											t0 = 4
+											r0 := r_s6
 											r1 := t0
-											r0 = mem64[stack + frame.e0]
 											goto .L20
 										else
-											// @loc pkm.hydro:124
-											if r_s5 == 42 then
-												// @loc pkm.hydro:125
+											// @loc pkm.hydro:126
+											if r_s5 == 44 then
+												// @loc pkm.hydro:127
 												t0 = 12848
-												mem64[stack + frame.e0] = t0
-												t0 = 4
+												r_s6 := t0
+												t0 = 5
+												r0 := r_s6
 												r1 := t0
-												r0 = mem64[stack + frame.e0]
 												goto .L20
 											else
-												// @loc pkm.hydro:126
-												if r_s5 == 44 then
-													// @loc pkm.hydro:127
+												// @loc pkm.hydro:128
+												if r_s5 == 45 then
+													// @loc pkm.hydro:129
 													t0 = 12848
-													mem64[stack + frame.e0] = t0
-													t0 = 5
+													r_s6 := t0
+													t0 = 6
+													r0 := r_s6
 													r1 := t0
-													r0 = mem64[stack + frame.e0]
 													goto .L20
-												else
-													// @loc pkm.hydro:128
-													if r_s5 == 45 then
-														// @loc pkm.hydro:129
-														t0 = 12848
-														mem64[stack + frame.e0] = t0
-														t0 = 6
-														r1 := t0
-														r0 = mem64[stack + frame.e0]
-														goto .L20
-													end
 												end
 											end
 										end
 									end
 								end
-								// @loc pkm.hydro:131
-								t0 = 0
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								.L20:
 							end
+							// @loc pkm.hydro:131
+							t0 = 0
+							r_s6 := t0
+							t0 = 0
+							r0 := r_s6
+							r1 := t0
+							.L20:
 							ret
 						end
 
@@ -1731,7 +1727,7 @@ contract _hydro_cb_42
 					// @hydro-local encode_bound width u32 pkm.hydro 314 2 0 0 4 7
 					// @hydro-local encode_bound height u32 pkm.hydro 314 2 1 0 4 7
 					// @hydro-local encode_bound flags u32 pkm.hydro 314 2 2 0 4 7
-					// @hydro-local encode_bound _f u32 pkm.hydro 315 0 0 0 4 2
+					// @hydro-local encode_bound _f u32 pkm.hydro 315 2 3 0 4 6
 					// @hydro-local encode_bound nbx u64 pkm.hydro 319 2 3 0 8 6
 					// @hydro-local encode_bound nby u64 pkm.hydro 320 2 2 0 8 6
 					// @loc pkm.hydro:314
@@ -1742,51 +1738,48 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-							frame locals(l3: u64), align 16
-								r_s5:32 := a0:32
-								r_s6:32 := a1:32
-								r_s7:32 := a2:32
-								// @loc pkm.hydro:315
-								t0 := r_s7
-								mem64[stack + frame.l3] = t0
-								// @loc pkm.hydro:316
-								if r_s5 == 0 then
-									goto .L52
-								end
-								if r_s6 == 0 then
-									goto .L52
-								end
-								t0 = 65532
-								if r_s5 >u t0 then
-									goto .L52
-								end
-								t0 = 65532
-								if r_s6 <=u t0 then
-									goto .L51
-								end
-								.L52:
-								// @loc pkm.hydro:317
-								r0 = 0
-								goto .L50
-								.L51:
-								// @loc pkm.hydro:319
-								t0 := r_s5
-								t0 += 3
-								t0 >>= 2
-								r_s8 := t0
-								// @loc pkm.hydro:320
-								t0 := r_s6
-								t0 += 3
-								t0 >>= 2
-								r_s7 := t0
-								// @loc pkm.hydro:321
-								t0 := r_s8
-								t0 *= r_s7
-								t0 <<= 4
-								t0 += 16
-								r0 := t0
-								.L50:
+							r_s5:32 := a0:32
+							r_s6:32 := a1:32
+							r_s7:32 := a2:32
+							// @loc pkm.hydro:315
+							r_s8 := r_s7
+							// @loc pkm.hydro:316
+							if r_s5 == 0 then
+								goto .L52
 							end
+							if r_s6 == 0 then
+								goto .L52
+							end
+							t0 = 65532
+							if r_s5 >u t0 then
+								goto .L52
+							end
+							t0 = 65532
+							if r_s6 <=u t0 then
+								goto .L51
+							end
+							.L52:
+							// @loc pkm.hydro:317
+							r0 = 0
+							goto .L50
+							.L51:
+							// @loc pkm.hydro:319
+							t0 := r_s5
+							t0 += 3
+							t0 >>= 2
+							r_s8 := t0
+							// @loc pkm.hydro:320
+							t0 := r_s6
+							t0 += 3
+							t0 >>= 2
+							r_s7 := t0
+							// @loc pkm.hydro:321
+							t0 := r_s8
+							t0 *= r_s7
+							t0 <<= 4
+							t0 += 16
+							r0 := t0
+							.L50:
 							ret
 						end
 
@@ -2054,7 +2047,7 @@ contract _hydro_cb_42
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-					// @hydro-input kind=asm path=std/image/etc.asm ver=1.0.0 blake3=d4a18c18d7b26fa96cc37b6cdfff1fb0209cd8af76a00603b38c1eec8e089aa4
+					// @hydro-input kind=asm path=std/image/etc.asm ver=1.0.0 blake3=0a1b83de48d540992a3f94afda34b621aab04ed33c57d1f2b6c05804c272e791
 					// @hydro-input kind=hydro path=std/image/pkm.hydro ver=1.0.0 blake3=990afe9a7fe663437ac98866cdcda7206b5484fa87ae655f13be56eee2ec21e3
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

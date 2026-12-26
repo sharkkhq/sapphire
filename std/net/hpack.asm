@@ -683,153 +683,151 @@ _huff_len_info:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			r_s5:32 := a0:32
-			// @loc hpack.hydro:104
-			t0 := r_s5
-			if t0 >=u 21 then
-				goto _L28
-			end
-			addr @t1, _huff_len_info__jt_1
-			t0 = smem32[t1 + t0 * 4]
-			t1 += t0
-			if_arch x86
-				jmp @t1 // advise:jumptable _huff_len_info__jt_1
-			elseif_arch aarch64
-				br @t1 // advise:jumptable _huff_len_info__jt_1
-			end
-		_L7:
-			// @loc hpack.hydro:105
-			movi @t0, 692563476480
-			r0 := t0
-			goto _L6
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		r_s5:32 := a0:32
+		// @loc hpack.hydro:104
+		t0 := r_s5
+		if t0 >=u 21 then
 			goto _L28
-		_L8:
-			// @loc hpack.hydro:106
-			movi @t0, 45773613957140
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L9:
-			// @loc hpack.hydro:107
-			movi @t0, 160536213848156
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L10:
-			// @loc hpack.hydro:108
-			movi @t0, 299488069550328
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L11:
-			// @loc hpack.hydro:109
-			movi @t0, 325809776624632
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L12:
-			// @loc hpack.hydro:110
-			movi @t0, 347663643969530
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L13:
-			// @loc hpack.hydro:111
-			movi @t0, 360790137769978
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L14:
-			// @loc hpack.hydro:112
-			movi @t0, 369862182445048
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L15:
-			// @loc hpack.hydro:113
-			movi @t0, 395976657354748
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L16:
-			// @loc hpack.hydro:114
-			movi @t0, 404842543611900
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L17:
-			// @loc hpack.hydro:115
-			movi @t0, 418040978604016
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L18:
-			// @loc hpack.hydro:116
-			movi @t0, 431579789787110
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L19:
-			// @loc hpack.hydro:117
-			movi @t0, 467108834050012
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L20:
-			// @loc hpack.hydro:118
-			movi @t0, 525177867730898
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L21:
-			// @loc hpack.hydro:119
-			movi @t0, 639734313385944
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L22:
-			// @loc hpack.hydro:120
-			movi @t0, 766110513233898
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L23:
-			// @loc hpack.hydro:121
-			movi @t0, 818338406072300
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L24:
-			// @loc hpack.hydro:122
-			movi @t0, 836687613657056
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L25:
-			// @loc hpack.hydro:123
-			movi @t0, 902934330081246
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L26:
-			// @loc hpack.hydro:124
-			movi @t0, 987185616519138
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L27:
-			// @loc hpack.hydro:125
-			movi @t0, 1113013931212796
-			r0 := t0
-			goto _L6
-			goto _L28
-		_L28:
-			// @loc hpack.hydro:127
-			r0 = 0
-		_L6:
 		end
+		addr @t1, _huff_len_info__jt_1
+		t0 = smem32[t1 + t0 * 4]
+		t1 += t0
+		if_arch x86
+			jmp @t1 // advise:jumptable _huff_len_info__jt_1
+		elseif_arch aarch64
+			br @t1 // advise:jumptable _huff_len_info__jt_1
+		end
+	_L7:
+		// @loc hpack.hydro:105
+		movi @t0, 692563476480
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L8:
+		// @loc hpack.hydro:106
+		movi @t0, 45773613957140
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L9:
+		// @loc hpack.hydro:107
+		movi @t0, 160536213848156
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L10:
+		// @loc hpack.hydro:108
+		movi @t0, 299488069550328
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L11:
+		// @loc hpack.hydro:109
+		movi @t0, 325809776624632
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L12:
+		// @loc hpack.hydro:110
+		movi @t0, 347663643969530
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L13:
+		// @loc hpack.hydro:111
+		movi @t0, 360790137769978
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L14:
+		// @loc hpack.hydro:112
+		movi @t0, 369862182445048
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L15:
+		// @loc hpack.hydro:113
+		movi @t0, 395976657354748
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L16:
+		// @loc hpack.hydro:114
+		movi @t0, 404842543611900
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L17:
+		// @loc hpack.hydro:115
+		movi @t0, 418040978604016
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L18:
+		// @loc hpack.hydro:116
+		movi @t0, 431579789787110
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L19:
+		// @loc hpack.hydro:117
+		movi @t0, 467108834050012
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L20:
+		// @loc hpack.hydro:118
+		movi @t0, 525177867730898
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L21:
+		// @loc hpack.hydro:119
+		movi @t0, 639734313385944
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L22:
+		// @loc hpack.hydro:120
+		movi @t0, 766110513233898
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L23:
+		// @loc hpack.hydro:121
+		movi @t0, 818338406072300
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L24:
+		// @loc hpack.hydro:122
+		movi @t0, 836687613657056
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L25:
+		// @loc hpack.hydro:123
+		movi @t0, 902934330081246
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L26:
+		// @loc hpack.hydro:124
+		movi @t0, 987185616519138
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L27:
+		// @loc hpack.hydro:125
+		movi @t0, 1113013931212796
+		r0 := t0
+		goto _L6
+		goto _L28
+	_L28:
+		// @loc hpack.hydro:127
+		r0 = 0
+	_L6:
 		ret
 	end
 
@@ -1371,8 +1369,8 @@ _huff_encode_sym:
 			t0:32 += t1:32
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L97
 			.L100:
 			// @loc hpack.hydro:224
@@ -1383,8 +1381,8 @@ _huff_encode_sym:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L97:
 		end
 		ret
@@ -2099,8 +2097,8 @@ decode_int:
 			movi @t0, 18446744073709551615
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L127
 			.L128:
 			// @loc hpack.hydro:390
@@ -2109,8 +2107,8 @@ decode_int:
 				movi @t0, 18446744073709551613
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L127
 			end
 			// @loc hpack.hydro:393
@@ -2135,8 +2133,8 @@ decode_int:
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L127
 			end
 			// @loc hpack.hydro:398
@@ -2151,8 +2149,8 @@ decode_int:
 				movi @t0, 18446744073709551613
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L127
 			end
 			// @loc hpack.hydro:404
@@ -2171,8 +2169,8 @@ decode_int:
 				movi @t0, 18446744073709551612
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L127
 			end
 			// @loc hpack.hydro:411
@@ -2186,8 +2184,8 @@ decode_int:
 			movi @t0, 18446744073709551612
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L127
 			.L132:
 			// @loc hpack.hydro:414
@@ -2209,8 +2207,8 @@ decode_int:
 				movi @t0, 18446744073709551612
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L127
 			end
 			// @loc hpack.hydro:418
@@ -2224,8 +2222,8 @@ decode_int:
 				t0 := r_s7
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L127
 			end
 			// @loc hpack.hydro:422
@@ -2236,8 +2234,8 @@ decode_int:
 			movi @t0, 18446744073709551612
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L127:
 		end
 		ret
@@ -2909,8 +2907,8 @@ _table_evict_to:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64, e1: u64), align 16
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e1: u64), align 16
 			// @loc hpack.hydro:607
 			.L203:
 			t0 = mem32[r_s5 + 28]
@@ -2931,13 +2929,13 @@ _table_evict_to:
 			// @loc hpack.hydro:610
 			t0 := r_s5
 			t0 += 48
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s8
 			t0 <<= 4
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
 			t0 = mem32[t0 + 4]
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s5
 			t0 += 48
 			mem64[stack + frame.e1] = t0
@@ -2947,7 +2945,7 @@ _table_evict_to:
 			t0 += t1
 			t0 = mem32[t0 + 12]
 			t1 := t0
-			t0 = mem64[stack + frame.e0]
+			t0 := r_s7
 			t0 += t1
 			t0 += 32
 			r_s8 := t0
@@ -3646,8 +3644,8 @@ _table_find:
 						t0 := r_s0
 						mem64[stack + frame.e0] = t0
 						t0 = 1
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L219
 					end
 					// @loc hpack.hydro:747
@@ -3711,8 +3709,8 @@ _table_find:
 						t0 := r_s2
 						mem64[stack + frame.e0] = t0
 						t0 = 1
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L219
 					end
 					// @loc hpack.hydro:762
@@ -3730,8 +3728,8 @@ _table_find:
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L219:
 		end
 		ret
@@ -3924,8 +3922,8 @@ _decode_string:
 				movi @t0, 18446744073709551613
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L225
 			end
 			// @loc hpack.hydro:811
@@ -3955,8 +3953,8 @@ _decode_string:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L225
 			end
 			// @loc hpack.hydro:816
@@ -3973,8 +3971,8 @@ _decode_string:
 				movi @t0, 18446744073709551613
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L225
 			end
 			// @loc hpack.hydro:821
@@ -3997,8 +3995,8 @@ _decode_string:
 					t0 := r_s3
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L225
 				end
 				// @loc hpack.hydro:826
@@ -4006,8 +4004,8 @@ _decode_string:
 				t0 += r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L225
 			end
 			// @loc hpack.hydro:828
@@ -4017,8 +4015,8 @@ _decode_string:
 				movi @t0, 18446744073709551614
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L225
 			end
 			// @loc hpack.hydro:831
@@ -4037,8 +4035,8 @@ _decode_string:
 			t0 += r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L225:
 		end
 		ret
@@ -4635,8 +4633,8 @@ decode_block:
 					t0 = mem64[stack + frame.l12]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L233
 				end
 				// @loc hpack.hydro:941
@@ -4649,8 +4647,8 @@ decode_block:
 					movi @t0, 18446744073709551610
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L233
 				end
 				// @loc hpack.hydro:945
@@ -4672,8 +4670,8 @@ decode_block:
 				movi @t0, 18446744073709551610
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L233
 				.L236:
 				// @loc hpack.hydro:950
@@ -4683,8 +4681,8 @@ decode_block:
 					movi @t0, 18446744073709551614
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L233
 				end
 				// @loc hpack.hydro:953
@@ -4706,8 +4704,8 @@ decode_block:
 					movi @t0, 18446744073709551614
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L233
 				end
 				// @loc hpack.hydro:956
@@ -4836,8 +4834,8 @@ decode_block:
 						movi @t0, 18446744073709551608
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L233
 					end
 					// @loc hpack.hydro:978
@@ -4859,8 +4857,8 @@ decode_block:
 						t0 = mem64[stack + frame.l18]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L233
 					end
 					// @loc hpack.hydro:982
@@ -4894,8 +4892,8 @@ decode_block:
 						t0 = mem64[stack + frame.l20]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L233
 					end
 				else
@@ -4961,8 +4959,8 @@ decode_block:
 						t0 := r_s4
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L233
 					end
 					// @loc hpack.hydro:1008
@@ -4997,8 +4995,8 @@ decode_block:
 						movi @t0, 18446744073709551610
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L233
 						.L238:
 						// @loc hpack.hydro:1018
@@ -5014,8 +5012,8 @@ decode_block:
 							movi @t0, 18446744073709551614
 							mem64[stack + frame.e0] = t0
 							t0 := r_s0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L233
 						end
 						// @loc hpack.hydro:1021
@@ -5061,8 +5059,8 @@ decode_block:
 							t0 = mem64[stack + frame.l30]
 							mem64[stack + frame.e0] = t0
 							t0 := r_s0
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L233
 						end
 						// @loc hpack.hydro:1031
@@ -5100,8 +5098,8 @@ decode_block:
 						t0 = mem64[stack + frame.l33]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L233
 					end
 					// @loc hpack.hydro:1041
@@ -5117,8 +5115,8 @@ decode_block:
 						movi @t0, 18446744073709551614
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L233
 					end
 					// @loc hpack.hydro:1047
@@ -5212,8 +5210,8 @@ decode_block:
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L233:
 		end
 		ret

@@ -1038,21 +1038,19 @@ pack_handle:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		frame locals(e0: u64), align 16
-			r_s5:32 := a0:32
-			r_s6:32 := a1:32
-			// @loc ui2d.hydro:369
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0 <<= 32
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			r0 := t0
-			.L1:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		r_s5:32 := a0:32
+		r_s6:32 := a1:32
+		// @loc ui2d.hydro:369
+		t0 := r_s5
+		r_s7 := t0
+		t0 := r_s6
+		t0 <<= 32
+		t1 := t0
+		t0 := r_s7
+		t0 |= t1
+		r0 := t0
+		.L1:
 		ret
 	end
 
@@ -1809,8 +1807,8 @@ sincos_f32:
 			t0 = mem64[stack + frame.l9]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l10]
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L2:
 		end
 		ret
@@ -2381,90 +2379,88 @@ batch_joins_last:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc ui2d.hydro:442
-			t0 = mem32[r_s5 + 220]
-			if t0 == 0 then
-				r0 = 0
-				goto .L15
-			end
-			// @loc ui2d.hydro:443
-			t0 = mem64[r_s5 + 208]
-			mem64[stack + frame.e0] = t0
-			t0 = mem32[r_s5 + 220]
-			t0:32 -= 1
-			t0 <<= 5
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s8 := t0
-			// @loc ui2d.hydro:444
-			t0 = mem64[r_s8 + 24]
-			t1 = mem64[r_s5 + 264]
-			if t0 ~= t1 then
-				r0 = 0
-				goto .L15
-			end
-			// @loc ui2d.hydro:445
-			t0 := r_s8
-			t0 += 8
-			t0 = smem32[t0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s5
-			t0 += 272
-			t0 = smem32[t0]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 ~= t1 then
-				r0 = 0
-				goto .L15
-			end
-			// @loc ui2d.hydro:446
-			t0 := r_s8
-			t0 += 8
-			t0 = smem32[t0 + 4]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s5
-			t0 += 272
-			t0 = smem32[t0 + 4]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 ~= t1 then
-				r0 = 0
-				goto .L15
-			end
-			// @loc ui2d.hydro:447
-			t0 := r_s8
-			t0 += 8
-			t0 = mem32[t0 + 8]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s5
-			t0 += 272
-			t0 = mem32[t0 + 8]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 ~= t1 then
-				r0 = 0
-				goto .L15
-			end
-			// @loc ui2d.hydro:448
-			t0 := r_s8
-			t0 += 8
-			t0 = mem32[t0 + 12]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s5
-			t0 += 272
-			t0 = mem32[t0 + 12]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 ~= t1 then
-				r0 = 0
-				goto .L15
-			end
-			// @loc ui2d.hydro:449
-			r0 = 1
-			.L15:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc ui2d.hydro:442
+		t0 = mem32[r_s5 + 220]
+		if t0 == 0 then
+			r0 = 0
+			goto .L15
 		end
+		// @loc ui2d.hydro:443
+		t0 = mem64[r_s5 + 208]
+		r_s6 := t0
+		t0 = mem32[r_s5 + 220]
+		t0:32 -= 1
+		t0 <<= 5
+		t1 := r_s6
+		t0 += t1
+		r_s8 := t0
+		// @loc ui2d.hydro:444
+		t0 = mem64[r_s8 + 24]
+		t1 = mem64[r_s5 + 264]
+		if t0 ~= t1 then
+			r0 = 0
+			goto .L15
+		end
+		// @loc ui2d.hydro:445
+		t0 := r_s8
+		t0 += 8
+		t0 = smem32[t0]
+		r_s6 := t0
+		t0 := r_s5
+		t0 += 272
+		t0 = smem32[t0]
+		t1 := t0
+		t0 := r_s6
+		if t0 ~= t1 then
+			r0 = 0
+			goto .L15
+		end
+		// @loc ui2d.hydro:446
+		t0 := r_s8
+		t0 += 8
+		t0 = smem32[t0 + 4]
+		r_s6 := t0
+		t0 := r_s5
+		t0 += 272
+		t0 = smem32[t0 + 4]
+		t1 := t0
+		t0 := r_s6
+		if t0 ~= t1 then
+			r0 = 0
+			goto .L15
+		end
+		// @loc ui2d.hydro:447
+		t0 := r_s8
+		t0 += 8
+		t0 = mem32[t0 + 8]
+		r_s6 := t0
+		t0 := r_s5
+		t0 += 272
+		t0 = mem32[t0 + 8]
+		t1 := t0
+		t0 := r_s6
+		if t0 ~= t1 then
+			r0 = 0
+			goto .L15
+		end
+		// @loc ui2d.hydro:448
+		t0 := r_s8
+		t0 += 8
+		t0 = mem32[t0 + 12]
+		r_s6 := t0
+		t0 := r_s5
+		t0 += 272
+		t0 = mem32[t0 + 12]
+		t1 := t0
+		t0 := r_s6
+		if t0 ~= t1 then
+			r0 = 0
+			goto .L15
+		end
+		// @loc ui2d.hydro:449
+		r0 = 1
+		.L15:
 		ret
 	end
 
@@ -2609,8 +2605,8 @@ reserve_quad:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L23
 			end
 			// @loc ui2d.hydro:473
@@ -2631,8 +2627,8 @@ reserve_quad:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L23
 			.L24:
 			// @loc ui2d.hydro:476
@@ -2659,8 +2655,8 @@ reserve_quad:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551611
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L23
 			.L26:
 			// @loc ui2d.hydro:480
@@ -2690,8 +2686,8 @@ reserve_quad:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551611
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L23
 				end
 				// @loc ui2d.hydro:488
@@ -2817,8 +2813,8 @@ reserve_quad:
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L23:
 		end
 		ret
@@ -14468,8 +14464,8 @@ cell_span:
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L249:
 		end
 		ret

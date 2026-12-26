@@ -1421,8 +1421,8 @@ _parse_i64_dec:
 			t0 := r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L45
 			.L46:
 			// @loc http_util.hydro:227
@@ -1445,8 +1445,8 @@ _parse_i64_dec:
 				t0 := r_s8
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L45
 			end
 			// @loc http_util.hydro:237
@@ -1473,8 +1473,8 @@ _parse_i64_dec:
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L45
 			.L50:
 			// @loc http_util.hydro:244
@@ -1519,8 +1519,8 @@ _parse_i64_dec:
 			t0 := r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L45:
 		end
 		ret
@@ -1554,8 +1554,8 @@ _parse_u64_dec:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L52
 			.L53:
 			// @loc http_util.hydro:266
@@ -1582,8 +1582,8 @@ _parse_u64_dec:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L52
 			.L57:
 			// @loc http_util.hydro:273
@@ -1625,8 +1625,8 @@ _parse_u64_dec:
 			t0 := r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L52:
 		end
 		ret
@@ -1641,114 +1641,112 @@ _cookie_clear:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc http_util.hydro:291
-			r_s8 = 0
-			// @loc http_util.hydro:292
-			.L62:
-			if r_s8 >=u 64 then
-				goto .L63
-			end
-			// @loc http_util.hydro:293
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem8[t1] = t0
-			// @loc http_util.hydro:294
-			r_s8 += 1
-			goto .L62
-			.L63:
-			// @loc http_util.hydro:296
-			t0 = 0
-			mem64[r_s5 + 64] = t0
-			// @loc http_util.hydro:297
-			r_s8 = 0
-			// @loc http_util.hydro:298
-			.L64:
-			if r_s8 >=u 256 then
-				goto .L65
-			end
-			// @loc http_util.hydro:299
-			t0 := r_s5
-			t0 += 72
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem8[t1] = t0
-			// @loc http_util.hydro:300
-			r_s8 += 1
-			goto .L64
-			.L65:
-			// @loc http_util.hydro:302
-			t0 = 0
-			mem64[r_s5 + 328] = t0
-			// @loc http_util.hydro:303
-			r_s8 = 0
-			// @loc http_util.hydro:304
-			.L66:
-			if r_s8 >=u 128 then
-				goto .L67
-			end
-			// @loc http_util.hydro:305
-			t0 := r_s5
-			t0 += 336
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem8[t1] = t0
-			// @loc http_util.hydro:306
-			r_s8 += 1
-			goto .L66
-			.L67:
-			// @loc http_util.hydro:308
-			t0 = 0
-			mem64[r_s5 + 464] = t0
-			// @loc http_util.hydro:309
-			r_s8 = 0
-			// @loc http_util.hydro:310
-			.L68:
-			if r_s8 >=u 128 then
-				goto .L69
-			end
-			// @loc http_util.hydro:311
-			t0 := r_s5
-			t0 += 472
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem8[t1] = t0
-			// @loc http_util.hydro:312
-			r_s8 += 1
-			goto .L68
-			.L69:
-			// @loc http_util.hydro:314
-			t0 = 0
-			mem64[r_s5 + 600] = t0
-			// @loc http_util.hydro:315
-			t0 = 0
-			mem64[r_s5 + 608] = t0
-			// @loc http_util.hydro:316
-			t0 = 0
-			mem32[r_s5 + 616] = t0
-			// @loc http_util.hydro:317
-			t0 = 0
-			mem32[r_s5 + 620] = t0
-			.L61:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc http_util.hydro:291
+		r_s8 = 0
+		// @loc http_util.hydro:292
+		.L62:
+		if r_s8 >=u 64 then
+			goto .L63
 		end
+		// @loc http_util.hydro:293
+		t0 := r_s5
+		r_s6 := t0
+		t0 := r_s8
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem8[t1] = t0
+		// @loc http_util.hydro:294
+		r_s8 += 1
+		goto .L62
+		.L63:
+		// @loc http_util.hydro:296
+		t0 = 0
+		mem64[r_s5 + 64] = t0
+		// @loc http_util.hydro:297
+		r_s8 = 0
+		// @loc http_util.hydro:298
+		.L64:
+		if r_s8 >=u 256 then
+			goto .L65
+		end
+		// @loc http_util.hydro:299
+		t0 := r_s5
+		t0 += 72
+		r_s6 := t0
+		t0 := r_s8
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem8[t1] = t0
+		// @loc http_util.hydro:300
+		r_s8 += 1
+		goto .L64
+		.L65:
+		// @loc http_util.hydro:302
+		t0 = 0
+		mem64[r_s5 + 328] = t0
+		// @loc http_util.hydro:303
+		r_s8 = 0
+		// @loc http_util.hydro:304
+		.L66:
+		if r_s8 >=u 128 then
+			goto .L67
+		end
+		// @loc http_util.hydro:305
+		t0 := r_s5
+		t0 += 336
+		r_s6 := t0
+		t0 := r_s8
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem8[t1] = t0
+		// @loc http_util.hydro:306
+		r_s8 += 1
+		goto .L66
+		.L67:
+		// @loc http_util.hydro:308
+		t0 = 0
+		mem64[r_s5 + 464] = t0
+		// @loc http_util.hydro:309
+		r_s8 = 0
+		// @loc http_util.hydro:310
+		.L68:
+		if r_s8 >=u 128 then
+			goto .L69
+		end
+		// @loc http_util.hydro:311
+		t0 := r_s5
+		t0 += 472
+		r_s6 := t0
+		t0 := r_s8
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem8[t1] = t0
+		// @loc http_util.hydro:312
+		r_s8 += 1
+		goto .L68
+		.L69:
+		// @loc http_util.hydro:314
+		t0 = 0
+		mem64[r_s5 + 600] = t0
+		// @loc http_util.hydro:315
+		t0 = 0
+		mem64[r_s5 + 608] = t0
+		// @loc http_util.hydro:316
+		t0 = 0
+		mem32[r_s5 + 616] = t0
+		// @loc http_util.hydro:317
+		t0 = 0
+		mem32[r_s5 + 620] = t0
+		.L61:
 		ret
 	end
 
@@ -1762,8 +1760,8 @@ _cookie_copy:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64, e1: u64), align 16
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e1: u64), align 16
 			// @loc http_util.hydro:321
 			r_s8 = 0
 			// @loc http_util.hydro:322
@@ -1773,18 +1771,18 @@ _cookie_copy:
 			end
 			// @loc http_util.hydro:323
 			t0 := r_s5
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s6
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem8[t0]
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			mem8[t1] = t0
 			// @loc http_util.hydro:324
 			r_s8 += 1
@@ -1803,11 +1801,11 @@ _cookie_copy:
 			// @loc http_util.hydro:329
 			t0 := r_s5
 			t0 += 72
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s6
 			t0 += 72
 			mem64[stack + frame.e1] = t0
@@ -1815,7 +1813,7 @@ _cookie_copy:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem8[t0]
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			mem8[t1] = t0
 			// @loc http_util.hydro:330
 			r_s8 += 1
@@ -1834,11 +1832,11 @@ _cookie_copy:
 			// @loc http_util.hydro:335
 			t0 := r_s5
 			t0 += 336
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s6
 			t0 += 336
 			mem64[stack + frame.e1] = t0
@@ -1846,7 +1844,7 @@ _cookie_copy:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem8[t0]
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			mem8[t1] = t0
 			// @loc http_util.hydro:336
 			r_s8 += 1
@@ -1865,11 +1863,11 @@ _cookie_copy:
 			// @loc http_util.hydro:341
 			t0 := r_s5
 			t0 += 472
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			r_s7 := t0
 			t0 := r_s6
 			t0 += 472
 			mem64[stack + frame.e1] = t0
@@ -1877,7 +1875,7 @@ _cookie_copy:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem8[t0]
-			t1 = mem64[stack + frame.e0]
+			t1 := r_s7
 			mem8[t1] = t0
 			// @loc http_util.hydro:342
 			r_s8 += 1
@@ -4289,41 +4287,39 @@ _mp_append_byte:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		frame locals(e0: u64), align 16
-			r_s6 = zext8(r_s6)
-			// @loc http_util.hydro:860
-			t0 = mem64[r_s5]
-			if t0 == 0 then
-				goto .L204
-			end
-			t0 = mem64[r_s5 + 16]
-			t1 = mem64[r_s5 + 8]
-			if t0 <u t1 then
-				goto .L203
-			end
-			.L204:
-			// @loc http_util.hydro:861
-			r0 = 0
-			goto .L202
-			.L203:
-			// @loc http_util.hydro:863
-			t0 = mem64[r_s5]
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[r_s5 + 16]
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 := r_s6
-			mem8[t1] = t0
-			// @loc http_util.hydro:864
-			t0 = mem64[r_s5 + 16]
-			t0 += 1
-			mem64[r_s5 + 16] = t0
-			// @loc http_util.hydro:865
-			r0 = 1
-			.L202:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		r_s6 = zext8(r_s6)
+		// @loc http_util.hydro:860
+		t0 = mem64[r_s5]
+		if t0 == 0 then
+			goto .L204
 		end
+		t0 = mem64[r_s5 + 16]
+		t1 = mem64[r_s5 + 8]
+		if t0 <u t1 then
+			goto .L203
+		end
+		.L204:
+		// @loc http_util.hydro:861
+		r0 = 0
+		goto .L202
+		.L203:
+		// @loc http_util.hydro:863
+		t0 = mem64[r_s5]
+		r_s7 := t0
+		t0 = mem64[r_s5 + 16]
+		t1 := r_s7
+		t0 += t1
+		t1 := t0
+		t0 := r_s6
+		mem8[t1] = t0
+		// @loc http_util.hydro:864
+		t0 = mem64[r_s5 + 16]
+		t0 += 1
+		mem64[r_s5 + 16] = t0
+		// @loc http_util.hydro:865
+		r0 = 1
+		.L202:
 		ret
 	end
 

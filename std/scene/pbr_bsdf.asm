@@ -1075,8 +1075,8 @@ _sin_cos:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L11:
 		end
 		ret

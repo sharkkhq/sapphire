@@ -293,28 +293,26 @@ _write_be16:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7 = zext16(r_s7)
-			// @loc rfb.hydro:77
-			t0 := r_s7
-			t0 >>= 8
-			t0 &= 255
-			t0 = zext16(t0)
-			mem8[r_s5 + r_s6] = t0
-			// @loc rfb.hydro:78
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 &= 255
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L2:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7 = zext16(r_s7)
+		// @loc rfb.hydro:77
+		t0 := r_s7
+		t0 >>= 8
+		t0 &= 255
+		t0 = zext16(t0)
+		mem8[r_s5 + r_s6] = t0
+		// @loc rfb.hydro:78
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 &= 255
+		t0 = zext16(t0)
+		t1 := r_s8
+		mem8[t1] = t0
+		.L2:
 		ret
 	end
 
@@ -328,48 +326,46 @@ _write_be32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7:32 := a2:32
-			// @loc rfb.hydro:82
-			t0 := r_s7
-			t0 >>= 24
-			t0:32 &= 255
-			mem8[r_s5 + r_s6] = t0
-			// @loc rfb.hydro:83
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 16
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc rfb.hydro:84
-			t0 := r_s6
-			t0 += 2
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 8
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc rfb.hydro:85
-			t0 := r_s6
-			t0 += 3
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L3:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7:32 := a2:32
+		// @loc rfb.hydro:82
+		t0 := r_s7
+		t0 >>= 24
+		t0:32 &= 255
+		mem8[r_s5 + r_s6] = t0
+		// @loc rfb.hydro:83
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 16
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc rfb.hydro:84
+		t0 := r_s6
+		t0 += 2
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 8
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc rfb.hydro:85
+		t0 := r_s6
+		t0 += 3
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		.L3:
 		ret
 	end
 
@@ -691,8 +687,8 @@ _emit_fb_update:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L11
 			.L16:
 			// @loc rfb.hydro:155
@@ -866,8 +862,8 @@ _emit_fb_update:
 			t0 = 1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L11:
 		end
 		ret
@@ -1042,8 +1038,8 @@ feed_client:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L32
 			.L33:
 			// @loc rfb.hydro:220
@@ -1079,8 +1075,8 @@ feed_client:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L32
 			.L35:
 			// @loc rfb.hydro:229
@@ -1093,8 +1089,8 @@ feed_client:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L32
 				end
 				// @loc rfb.hydro:233
@@ -1122,8 +1118,8 @@ feed_client:
 				t0 = 12
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L32
 				.L37:
 				// @loc rfb.hydro:237
@@ -1142,8 +1138,8 @@ feed_client:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L32
 				.L39:
 				// @loc rfb.hydro:240
@@ -1167,8 +1163,8 @@ feed_client:
 				t0 = 12
 				mem64[stack + frame.e0] = t0
 				t0 = 2
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L32
 			end
 			// @loc rfb.hydro:246
@@ -1184,8 +1180,8 @@ feed_client:
 					t0 = 1
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L32
 				end
 				// @loc rfb.hydro:251
@@ -1204,8 +1200,8 @@ feed_client:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L32
 				.L41:
 				// @loc rfb.hydro:254
@@ -1220,8 +1216,8 @@ feed_client:
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 4
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L32
 			end
 			// @loc rfb.hydro:259
@@ -1243,8 +1239,8 @@ feed_client:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L32
 				.L43:
 				// @loc rfb.hydro:263
@@ -1300,8 +1296,8 @@ feed_client:
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 32
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L32
 			end
 			// @loc rfb.hydro:277
@@ -1733,8 +1729,8 @@ feed_client:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l10]
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L32:
 		end
 		ret

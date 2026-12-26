@@ -343,8 +343,8 @@ _parse_f64_line:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L5
 			end
 			// @loc obj.hydro:83
@@ -593,8 +593,8 @@ _parse_f64_line:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L5
 			end
 			// @loc obj.hydro:125
@@ -693,8 +693,8 @@ _parse_f64_line:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L5
 			end
 			.L22:
@@ -997,8 +997,8 @@ _parse_f64_line:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L5:
 		end
 		ret
@@ -1067,8 +1067,8 @@ _parse_face_vtx:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L38
 			.L42:
 			// @loc obj.hydro:184
@@ -1140,8 +1140,8 @@ _parse_face_vtx:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L38
 			.L48:
 			// @loc obj.hydro:199
@@ -1174,8 +1174,8 @@ _parse_face_vtx:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L38
 				end
 				// @loc obj.hydro:202
@@ -1195,8 +1195,8 @@ _parse_face_vtx:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L38
 				end
 				// @loc obj.hydro:205
@@ -1214,8 +1214,8 @@ _parse_face_vtx:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L38:
 		end
 		ret

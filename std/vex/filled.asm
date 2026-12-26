@@ -212,8 +212,8 @@ contract _hydro_cb_40
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L5
 				.L6:
 				// @loc filled.hydro:41
@@ -299,8 +299,8 @@ contract _hydro_cb_40
 					movzx @t0:32, r10b
 				end
 				.L7:
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				.L5:
 			end
 			ret

@@ -922,34 +922,32 @@ tile:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		frame locals(e0: u64), align 16
-			r_s6:32 := a1:32
-			// @loc glyf3.hydro:256
-			if r_s6 == 0 then
-				goto .L23
-			end
-			t0 = mem64[r_s5]
-			t0 = mem32[t0 + 36]
-			if r_s6 <=u t0 then
-				goto .L22
-			end
-			.L23:
-			r0 = 0
-			goto .L21
-			.L22:
-			// @loc glyf3.hydro:257
-			t0 = mem64[r_s5 + 8]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0:32 -= 1
-			t1 = 24
-			t0 *= t1
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			r0 := t0
-			.L21:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		r_s6:32 := a1:32
+		// @loc glyf3.hydro:256
+		if r_s6 == 0 then
+			goto .L23
 		end
+		t0 = mem64[r_s5]
+		t0 = mem32[t0 + 36]
+		if r_s6 <=u t0 then
+			goto .L22
+		end
+		.L23:
+		r0 = 0
+		goto .L21
+		.L22:
+		// @loc glyf3.hydro:257
+		t0 = mem64[r_s5 + 8]
+		r_s7 := t0
+		t0 := r_s6
+		t0:32 -= 1
+		t1 = 24
+		t0 *= t1
+		t1 := r_s7
+		t0 += t1
+		r0 := t0
+		.L21:
 		ret
 	end
 
@@ -1080,32 +1078,30 @@ glyph_metrics:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		frame locals(e0: u64), align 16
-			r_s6:32 := a1:32
-			// @loc glyf3.hydro:272
-			if r_s6 == 0 then
-				goto .L29
-			end
-			t0 = mem32[r_s5 + 48]
-			if r_s6 <=u t0 then
-				goto .L28
-			end
-			.L29:
-			r0 = 0
-			goto .L27
-			.L28:
-			// @loc glyf3.hydro:273
-			t0 = mem64[r_s5 + 40]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0:32 -= 1
-			t0 <<= 4
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			r0 := t0
-			.L27:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		r_s6:32 := a1:32
+		// @loc glyf3.hydro:272
+		if r_s6 == 0 then
+			goto .L29
 		end
+		t0 = mem32[r_s5 + 48]
+		if r_s6 <=u t0 then
+			goto .L28
+		end
+		.L29:
+		r0 = 0
+		goto .L27
+		.L28:
+		// @loc glyf3.hydro:273
+		t0 = mem64[r_s5 + 40]
+		r_s7 := t0
+		t0 := r_s6
+		t0:32 -= 1
+		t0 <<= 4
+		t1 := r_s7
+		t0 += t1
+		r0 := t0
+		.L27:
 		ret
 	end
 

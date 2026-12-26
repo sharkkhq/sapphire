@@ -863,28 +863,26 @@ _write_be16:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7 = zext16(r_s7)
-			// @loc stun.hydro:138
-			t0 := r_s7
-			t0 >>= 8
-			t0 &= 255
-			t0 = zext16(t0)
-			mem8[r_s5 + r_s6] = t0
-			// @loc stun.hydro:139
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 &= 255
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L2:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7 = zext16(r_s7)
+		// @loc stun.hydro:138
+		t0 := r_s7
+		t0 >>= 8
+		t0 &= 255
+		t0 = zext16(t0)
+		mem8[r_s5 + r_s6] = t0
+		// @loc stun.hydro:139
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 &= 255
+		t0 = zext16(t0)
+		t1 := r_s8
+		mem8[t1] = t0
+		.L2:
 		ret
 	end
 
@@ -898,48 +896,46 @@ _write_be32:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame locals(e0: u64), align 16
-			r_s7:32 := a2:32
-			// @loc stun.hydro:143
-			t0 := r_s7
-			t0 >>= 24
-			t0:32 &= 255
-			mem8[r_s5 + r_s6] = t0
-			// @loc stun.hydro:144
-			t0 := r_s6
-			t0 += 1
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 16
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc stun.hydro:145
-			t0 := r_s6
-			t0 += 2
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0 >>= 8
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			// @loc stun.hydro:146
-			t0 := r_s6
-			t0 += 3
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s7
-			t0:32 &= 255
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
-			.L3:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s7:32 := a2:32
+		// @loc stun.hydro:143
+		t0 := r_s7
+		t0 >>= 24
+		t0:32 &= 255
+		mem8[r_s5 + r_s6] = t0
+		// @loc stun.hydro:144
+		t0 := r_s6
+		t0 += 1
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 16
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc stun.hydro:145
+		t0 := r_s6
+		t0 += 2
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0 >>= 8
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		// @loc stun.hydro:146
+		t0 := r_s6
+		t0 += 3
+		t1 := r_s5
+		t0 += t1
+		r_s8 := t0
+		t0 := r_s7
+		t0:32 &= 255
+		t1 := r_s8
+		mem8[t1] = t0
+		.L3:
 		ret
 	end
 
@@ -970,42 +966,40 @@ _cookie_bytes:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc stun.hydro:155
-			t0 := r_s5
-			match t0
-				when 0 goto .L6
-				when 1 goto .L7
-				when 2 goto .L8
-				when 3 goto .L9
-				else goto .L10
-			end
-			.L6:
-			// @loc stun.hydro:156
-			r0 = 33
-			goto .L5
-			goto .L10
-			.L7:
-			// @loc stun.hydro:157
-			r0 = 18
-			goto .L5
-			goto .L10
-			.L8:
-			// @loc stun.hydro:158
-			r0 = 164
-			goto .L5
-			goto .L10
-			.L9:
-			// @loc stun.hydro:159
-			r0 = 66
-			goto .L5
-			goto .L10
-			.L10:
-			// @loc stun.hydro:161
-			r0 = 0
-			.L5:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc stun.hydro:155
+		t0 := r_s5
+		match t0
+			when 0 goto .L6
+			when 1 goto .L7
+			when 2 goto .L8
+			when 3 goto .L9
+			else goto .L10
 		end
+		.L6:
+		// @loc stun.hydro:156
+		r0 = 33
+		goto .L5
+		goto .L10
+		.L7:
+		// @loc stun.hydro:157
+		r0 = 18
+		goto .L5
+		goto .L10
+		.L8:
+		// @loc stun.hydro:158
+		r0 = 164
+		goto .L5
+		goto .L10
+		.L9:
+		// @loc stun.hydro:159
+		r0 = 66
+		goto .L5
+		goto .L10
+		.L10:
+		// @loc stun.hydro:161
+		r0 = 0
+		.L5:
 		ret
 	end
 
@@ -1589,46 +1583,44 @@ txid_equal:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc stun.hydro:291
-			if r_s5 == 0 then
-				goto .L42
-			end
-			if r_s6 ~= 0 then
-				goto .L41
-			end
-			.L42:
-			// @loc stun.hydro:292
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc stun.hydro:291
+		if r_s5 == 0 then
+			goto .L42
+		end
+		if r_s6 ~= 0 then
+			goto .L41
+		end
+		.L42:
+		// @loc stun.hydro:292
+		r0 = 0
+		goto .L40
+		.L41:
+		// @loc stun.hydro:294
+		r_s8 = 0
+		// @loc stun.hydro:295
+		.L43:
+		if r_s8 >=u 12 then
+			goto .L44
+		end
+		// @loc stun.hydro:296
+		t0 = mem8[r_s5 + r_s8]
+		r_s7 := t0
+		t0 = mem8[r_s6 + r_s8]
+		t1 := t0
+		t0 := r_s7
+		if t0 ~= t1 then
+			// @loc stun.hydro:297
 			r0 = 0
 			goto .L40
-			.L41:
-			// @loc stun.hydro:294
-			r_s8 = 0
-			// @loc stun.hydro:295
-			.L43:
-			if r_s8 >=u 12 then
-				goto .L44
-			end
-			// @loc stun.hydro:296
-			t0 = mem8[r_s5 + r_s8]
-			mem64[stack + frame.e0] = t0
-			t0 = mem8[r_s6 + r_s8]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			if t0 ~= t1 then
-				// @loc stun.hydro:297
-				r0 = 0
-				goto .L40
-			end
-			// @loc stun.hydro:299
-			r_s8 += 1
-			goto .L43
-			.L44:
-			// @loc stun.hydro:301
-			r0 = 1
-			.L40:
 		end
+		// @loc stun.hydro:299
+		r_s8 += 1
+		goto .L43
+		.L44:
+		// @loc stun.hydro:301
+		r0 = 1
+		.L40:
 		ret
 	end
 
@@ -3338,109 +3330,107 @@ _reset_message:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc stun.hydro:685
-			t0 = 0
-			mem8[r_s5 + 96] = t0
-			// @loc stun.hydro:686
-			t0 = 0
-			mem8[r_s5 + 97] = t0
-			// @loc stun.hydro:687
-			t0 = 0
-			mem8[r_s5 + 98] = t0
-			// @loc stun.hydro:688
-			t0 = 0
-			mem8[r_s5 + 99] = t0
-			// @loc stun.hydro:689
-			t0 = 0
-			mem8[r_s5 + 100] = t0
-			// @loc stun.hydro:690
-			t0 = 0
-			mem8[r_s5 + 101] = t0
-			// @loc stun.hydro:691
-			t0 = 0
-			mem8[r_s5 + 102] = t0
-			// @loc stun.hydro:692
-			t0 = 0
-			mem8[r_s5 + 103] = t0
-			// @loc stun.hydro:693
-			t0 = 0
-			mem8[r_s5 + 104] = t0
-			// @loc stun.hydro:694
-			t0 = 0
-			mem8[r_s5 + 105] = t0
-			// @loc stun.hydro:695
-			t0 = 0
-			mem64[r_s5 + 40] = t0
-			// @loc stun.hydro:696
-			t0 = 0
-			mem64[r_s5 + 48] = t0
-			// @loc stun.hydro:697
-			t0 = 0
-			mem64[r_s5 + 56] = t0
-			// @loc stun.hydro:698
-			t0 = 0
-			mem64[r_s5 + 64] = t0
-			// @loc stun.hydro:699
-			t0 = 0
-			mem64[r_s5 + 72] = t0
-			// @loc stun.hydro:700
-			t0 = 0
-			mem64[r_s5 + 80] = t0
-			// @loc stun.hydro:701
-			t0 = 0
-			mem32[r_s5 + 88] = t0
-			// @loc stun.hydro:702
-			t0 = 0
-			mem16[r_s5 + 92] = t0
-			// @loc stun.hydro:703
-			t0 = 0
-			mem16[r_s5 + 94] = t0
-			// @loc stun.hydro:704
-			t0 := r_s5
-			t0 += 20
-			t1 := t0
-			t0 = 0
-			mem8[t1] = t0
-			// @loc stun.hydro:705
-			t0 := r_s5
-			t0 += 20
-			t0 += 1
-			t1 := t0
-			t0 = 0
-			mem8[t1] = t0
-			// @loc stun.hydro:706
-			t0 := r_s5
-			t0 += 20
-			t0 += 2
-			t1 := t0
-			t0 = 0
-			mem16[t1] = t0
-			// @loc stun.hydro:707
-			r_s8 = 0
-			// @loc stun.hydro:708
-			.L111:
-			if r_s8 >=u 16 then
-				goto .L112
-			end
-			// @loc stun.hydro:709
-			t0 := r_s5
-			t0 += 20
-			t0 += 4
-			mem64[stack + frame.e0] = t0
-			t0 := r_s8
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			t1 := t0
-			t0 = 0
-			mem8[t1] = t0
-			// @loc stun.hydro:710
-			r_s8 += 1
-			goto .L111
-			.L112:
-			.L110:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		// @loc stun.hydro:685
+		t0 = 0
+		mem8[r_s5 + 96] = t0
+		// @loc stun.hydro:686
+		t0 = 0
+		mem8[r_s5 + 97] = t0
+		// @loc stun.hydro:687
+		t0 = 0
+		mem8[r_s5 + 98] = t0
+		// @loc stun.hydro:688
+		t0 = 0
+		mem8[r_s5 + 99] = t0
+		// @loc stun.hydro:689
+		t0 = 0
+		mem8[r_s5 + 100] = t0
+		// @loc stun.hydro:690
+		t0 = 0
+		mem8[r_s5 + 101] = t0
+		// @loc stun.hydro:691
+		t0 = 0
+		mem8[r_s5 + 102] = t0
+		// @loc stun.hydro:692
+		t0 = 0
+		mem8[r_s5 + 103] = t0
+		// @loc stun.hydro:693
+		t0 = 0
+		mem8[r_s5 + 104] = t0
+		// @loc stun.hydro:694
+		t0 = 0
+		mem8[r_s5 + 105] = t0
+		// @loc stun.hydro:695
+		t0 = 0
+		mem64[r_s5 + 40] = t0
+		// @loc stun.hydro:696
+		t0 = 0
+		mem64[r_s5 + 48] = t0
+		// @loc stun.hydro:697
+		t0 = 0
+		mem64[r_s5 + 56] = t0
+		// @loc stun.hydro:698
+		t0 = 0
+		mem64[r_s5 + 64] = t0
+		// @loc stun.hydro:699
+		t0 = 0
+		mem64[r_s5 + 72] = t0
+		// @loc stun.hydro:700
+		t0 = 0
+		mem64[r_s5 + 80] = t0
+		// @loc stun.hydro:701
+		t0 = 0
+		mem32[r_s5 + 88] = t0
+		// @loc stun.hydro:702
+		t0 = 0
+		mem16[r_s5 + 92] = t0
+		// @loc stun.hydro:703
+		t0 = 0
+		mem16[r_s5 + 94] = t0
+		// @loc stun.hydro:704
+		t0 := r_s5
+		t0 += 20
+		t1 := t0
+		t0 = 0
+		mem8[t1] = t0
+		// @loc stun.hydro:705
+		t0 := r_s5
+		t0 += 20
+		t0 += 1
+		t1 := t0
+		t0 = 0
+		mem8[t1] = t0
+		// @loc stun.hydro:706
+		t0 := r_s5
+		t0 += 20
+		t0 += 2
+		t1 := t0
+		t0 = 0
+		mem16[t1] = t0
+		// @loc stun.hydro:707
+		r_s8 = 0
+		// @loc stun.hydro:708
+		.L111:
+		if r_s8 >=u 16 then
+			goto .L112
 		end
+		// @loc stun.hydro:709
+		t0 := r_s5
+		t0 += 20
+		t0 += 4
+		r_s6 := t0
+		t0 := r_s8
+		t1 := r_s6
+		t0 += t1
+		t1 := t0
+		t0 = 0
+		mem8[t1] = t0
+		// @loc stun.hydro:710
+		r_s8 += 1
+		goto .L111
+		.L112:
+		.L110:
 		ret
 	end
 

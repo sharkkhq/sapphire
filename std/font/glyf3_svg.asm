@@ -479,39 +479,37 @@ link_bounds:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			r_s6:32 := a1:32
-			// @loc glyf3_svg.hydro:82
-			t0 = mem64[r_s5 + 136]
-			if t0 == 0 then
-				// @loc glyf3_svg.hydro:83
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r1 := t0
-				r0 = mem64[stack + frame.e0]
-				goto .L11
-			end
-			// @loc glyf3_svg.hydro:85
-			t0 = mem64[r_s5 + 136]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s6
-			t0:32 -= 1
-			t0 <<= 4
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			r_s8 := t0
-			// @loc glyf3_svg.hydro:86
-			t0 = mem32[r_s8 + 8]
-			mem64[stack + frame.e0] = t0
-			t0 = mem32[r_s8 + 8]
-			t1 = mem32[r_s8 + 12]
-			t0:32 += t1:32
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		r_s6:32 := a1:32
+		// @loc glyf3_svg.hydro:82
+		t0 = mem64[r_s5 + 136]
+		if t0 == 0 then
+			// @loc glyf3_svg.hydro:83
+			t0 = 0
+			r_s7 := t0
+			t0 = 0
+			r0 := r_s7
 			r1 := t0
-			r0 = mem64[stack + frame.e0]
-			.L11:
+			goto .L11
 		end
+		// @loc glyf3_svg.hydro:85
+		t0 = mem64[r_s5 + 136]
+		r_s7 := t0
+		t0 := r_s6
+		t0:32 -= 1
+		t0 <<= 4
+		t1 := r_s7
+		t0 += t1
+		r_s8 := t0
+		// @loc glyf3_svg.hydro:86
+		t0 = mem32[r_s8 + 8]
+		r_s7 := t0
+		t0 = mem32[r_s8 + 8]
+		t1 = mem32[r_s8 + 12]
+		t0:32 += t1:32
+		r0 := r_s7
+		r1 := t0
+		.L11:
 		ret
 	end
 
@@ -665,8 +663,8 @@ walk_outline:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L12
 			.L16:
 			// @loc glyf3_svg.hydro:110
@@ -691,8 +689,8 @@ walk_outline:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 6
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L12
 			end
 			// @loc glyf3_svg.hydro:115
@@ -745,8 +743,8 @@ walk_outline:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 5
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L12
 			end
 			// @loc glyf3_svg.hydro:118
@@ -768,8 +766,8 @@ walk_outline:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L12
 			end
 			goto .L20
@@ -803,8 +801,8 @@ walk_outline:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 5
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L12
 					end
 					// @loc glyf3_svg.hydro:131
@@ -868,8 +866,8 @@ walk_outline:
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L12:
 		end
 		ret
@@ -1417,8 +1415,8 @@ write_face:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L30
 			.L31:
 			// @loc glyf3_svg.hydro:246
@@ -1433,8 +1431,8 @@ write_face:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 4
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L30
 			.L33:
 			// @loc glyf3_svg.hydro:247
@@ -1469,8 +1467,8 @@ write_face:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L30
 			end
 			// @loc glyf3_svg.hydro:253
@@ -1485,8 +1483,8 @@ write_face:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 5
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L30
 			end
 			// @loc glyf3_svg.hydro:255
@@ -1494,8 +1492,8 @@ write_face:
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 = 5
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L30
 			end
 			// @loc glyf3_svg.hydro:256
@@ -1503,16 +1501,16 @@ write_face:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L30
 			end
 			// @loc glyf3_svg.hydro:257
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L30:
 		end
 		ret
@@ -1575,8 +1573,8 @@ write:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L35
 			end
 			// @loc glyf3_svg.hydro:266
@@ -1623,8 +1621,8 @@ write:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L35
 			.L36:
 			// @loc glyf3_svg.hydro:269
@@ -1632,8 +1630,8 @@ write:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 5
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L35
 			end
 			// @loc glyf3_svg.hydro:270
@@ -1672,8 +1670,8 @@ write:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L35:
 		end
 		ret
@@ -1711,10 +1709,10 @@ _hstr_1080:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/ds/writer.asm ver=1.0.0 blake3=ced0ffd829d4c8aabff958ef3e0a2c2c58a4b3043667397d48c6227414f44d1e
+// @hydro-input kind=asm path=std/ds/writer.asm ver=1.0.0 blake3=f78da76aa99f3570fa0436c0a13d20bd71b31dba6676942d457a0116e54a0692
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
-// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=dc7ccafbab888c52b7d8df2c2abb871a8af9bc4899519009b1dffb9dda254fce
+// @hydro-input kind=asm path=std/font/glyf3.asm ver=1.0.0 blake3=feebc09ea2de42822104ec0cc7af93b27d077babf7258ccd2a052c9ad3a47979
 // @hydro-input kind=hydro path=std/font/glyf3_svg.hydro ver=1.0.0 blake3=22e04e0a5a6687e8145bd8fba2d78e5186b64ea67249b8de24931e655a488a44
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3

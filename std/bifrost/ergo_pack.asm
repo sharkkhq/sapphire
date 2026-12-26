@@ -866,20 +866,18 @@ contract _hydro_cb_379
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s5 @ abi.arg0
-				frame locals(e0: u64), align 16
-					// @loc ergo_pack.hydro:138
-					t0 = mem8[r_s5]
-					mem64[stack + frame.e0] = t0
-					t0 = mem8[r_s5 + 1]
-					t0 <<= 8
-					t0 = zext16(t0)
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0 |= t1
-					r0 := t0
-					.L18:
-				end
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+				// @loc ergo_pack.hydro:138
+				t0 = mem8[r_s5]
+				r_s6 := t0
+				t0 = mem8[r_s5 + 1]
+				t0 <<= 8
+				t0 = zext16(t0)
+				t1 := t0
+				t0 := r_s6
+				t0 |= t1
+				r0 := t0
+				.L18:
 				ret
 			end
 
@@ -891,31 +889,29 @@ contract _hydro_cb_379
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s5 @ abi.arg0
-				frame locals(e0: u64), align 16
-					// @loc ergo_pack.hydro:142
-					t0 = mem8[r_s5]
-					mem64[stack + frame.e0] = t0
-					t0 = mem8[r_s5 + 1]
-					t0:32 <<= 8
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0:32 |= t1:32
-					mem64[stack + frame.e0] = t0
-					t0 = mem8[r_s5 + 2]
-					t0:32 <<= 16
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0:32 |= t1:32
-					mem64[stack + frame.e0] = t0
-					t0 = mem8[r_s5 + 3]
-					t0:32 <<= 24
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0:32 |= t1:32
-					r0 := t0
-					.L19:
-				end
+				let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+				// @loc ergo_pack.hydro:142
+				t0 = mem8[r_s5]
+				r_s6 := t0
+				t0 = mem8[r_s5 + 1]
+				t0:32 <<= 8
+				t1 := t0
+				t0 := r_s6
+				t0:32 |= t1:32
+				r_s6 := t0
+				t0 = mem8[r_s5 + 2]
+				t0:32 <<= 16
+				t1 := t0
+				t0 := r_s6
+				t0:32 |= t1:32
+				r_s6 := t0
+				t0 = mem8[r_s5 + 3]
+				t0:32 <<= 24
+				t1 := t0
+				t0 := r_s6
+				t0:32 |= t1:32
+				r0 := t0
+				.L19:
 				ret
 			end
 
@@ -2232,8 +2228,8 @@ contract _hydro_cb_379
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						movi @t0, 18446744073709551615
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L42
 					end
 					// @loc ergo_pack.hydro:315
@@ -2287,8 +2283,8 @@ contract _hydro_cb_379
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						movi @t0, 18446744073709551615
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L42
 					end
 					// @loc ergo_pack.hydro:325
@@ -2316,8 +2312,8 @@ contract _hydro_cb_379
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						movi @t0, 18446744073709551615
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L42
 					end
 					// @loc ergo_pack.hydro:331
@@ -2358,8 +2354,8 @@ contract _hydro_cb_379
 						t0 = 0
 						mem64[stack + frame.e1] = t0
 						movi @t0, 18446744073709551615
-						r1 := t0
 						r0 = mem64[stack + frame.e1]
+						r1 := t0
 						goto .L42
 					end
 					// @loc ergo_pack.hydro:339
@@ -2426,8 +2422,8 @@ contract _hydro_cb_379
 						t0 = 0
 						mem64[stack + frame.e1] = t0
 						movi @t0, 18446744073709551615
-						r1 := t0
 						r0 = mem64[stack + frame.e1]
+						r1 := t0
 						goto .L42
 					end
 					// @loc ergo_pack.hydro:348
@@ -2447,8 +2443,8 @@ contract _hydro_cb_379
 					t0 = mem64[stack + frame.l15]
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					.L42:
 				end
 				ret
@@ -5870,12 +5866,12 @@ contract _hydro_cb_379
 		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=fdfcaef78b7af4a81247a3597be7ab3dc90b911e33897b689abde8de42e09aba
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=05ba33e290d0647f3edd9b901f98c0753c44f1696b852641fccbf75ccbf0890d
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=643c89a824c2c5621f66f3e187c01caa95c0aa0c83d881aa148d079481bc05a0
-		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=36c204fe09252f9f03c43a365e9ee509a5fb004e93dbe19903496f5236db1b3b
+		// @hydro-input kind=asm path=std/bifrost/ergo_anim.asm ver=1.0.0 blake3=bd91c9e10a8f971c5db9e19628d5210d90d44953ad327a39a2094f49de9384e3
 		// @hydro-input kind=hydro path=std/bifrost/ergo_pack.hydro ver=1.0.0 blake3=091a8bb268d97b4dbffbcdff70933a2c49666e73f71298b8d0d10465a340265f
-		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=2982e6bf106231b6a9eb4655cdf26f414ca7be246e2b7ad881f3931cd3dde628
-		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=6a726c91dca04837ec09c408b4fa1d2e9978d8893e8cfd160b0990862598d8ed
+		// @hydro-input kind=asm path=std/bifrost/ergo_pack_tex.asm ver=1.0.0 blake3=7958379915e063eacddb6f4ae1cb3f5cc3e70f17ed93032c876bfabe9113e089
+		// @hydro-input kind=asm path=std/bifrost/ergo_post.asm ver=1.0.0 blake3=6a6528fe2c71b43eb1a143156ac3125e7f362f331781f0a4628e6ab23b7e2079
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=4baee736ab3a793817dfedfe2e5ce05e49103a01ecbbfbe1587b6b7b1d147f9d
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=316db318f913ff92fccbf6dab258e521d1ce6cb3457cbb2e03f85bd62520a810
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=903501921b936460ca3e6533e941a2b3e6f42de4631cfbbbfdfc82d1d93e4548
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=5ec0de777ff5c506d7a777c1d9f35815f0ebd9d0b3ee80b1b9639219fcca3086
 		// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
@@ -5899,12 +5895,12 @@ contract _hydro_cb_379
 		// @hydro-input kind=asm path=std/gpu/amd/pm4_regs.asm ver=1.0.0 blake3=dec11032e60ad03c8a0e461f3aec958a16269b08138b614180a4bf308b1a9803
 		// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 		// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-		// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=27fc4cb512afb6a1a36c5e44a8f6986f64abf4ba868818c077b995e97351c85c
-		// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=e956e5c34d6eac6d29f299a3b89a19f5c20ed3ddd065eb74547efae7a39286d6
+		// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=33bf7ffc7e6ab5c1df26c3789dd4a2c265711ee857592de2bf2689de34392477
+		// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=50ba46a3c325ec00334088504c32c01f96215b719c602b7b0d3ac81d223360b0
 		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-		// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=78ce5bb9f0195af054c8bafb3c04aa1bd10693fdb572505926281afe67ad6079
-		// @hydro-input kind=asm path=std/scene/mex_filter.asm ver=1.0.0 blake3=7083ad65c8823ab159060c161e8c9578911c0b6cc91dcdf3570f45d586fa3ca5
-		// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=cff21f23b67a9f1f63496f8c1f3be3ffad29ab7a481b7b463e25b92b47aae06c
-		// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=ca4d64973b8811dddd9732310f4edb0a2cae6eba918106e012ae7efd7555a938
-		// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=92c7e73756bd72a5ddcd2b69ec5fbfc1bbdd3d0d8d0528fed638831b59bb7886
+		// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=fa1539f4b84432f25caf83204767a8dce2f51b33027d144e9848987f40e5eeb2
+		// @hydro-input kind=asm path=std/scene/mex_filter.asm ver=1.0.0 blake3=24ab31e72d97b379af21b7db5b75edfd40c13589e729b146cb367d3a64656840
+		// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=75e6602c687b81a406f5bdd3e77571b05e29ceeee17fedd5c83f599e4ff4f408
+		// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=569151040f7179afe0525efbca2eeac7cac1aa3fdba99e9b0ac6e3be56aa0e74
+		// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=7dd116992b5fe4ac67262062f4323b4515eb6e83777568ec47ad197d39c977d8
 		// @hydro-provenance-end

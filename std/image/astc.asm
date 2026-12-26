@@ -1040,149 +1040,147 @@ contract _hydro_cb_42
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								// @loc astc.hydro:127
-								if r_s5 == 46 then
-									// @loc astc.hydro:128
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							r_s5:32 := a0:32
+							// @loc astc.hydro:127
+							if r_s5 == 46 then
+								// @loc astc.hydro:128
+								t0 = 4
+								r_s6 := t0
+								t0 = 4
+								r0 := r_s6
+								r1 := t0
+								goto .L52
+							else
+								// @loc astc.hydro:129
+								if r_s5 == 47 then
+									// @loc astc.hydro:130
+									t0 = 5
+									r_s6 := t0
 									t0 = 4
-									mem64[stack + frame.e0] = t0
-									t0 = 4
+									r0 := r_s6
 									r1 := t0
-									r0 = mem64[stack + frame.e0]
 									goto .L52
 								else
-									// @loc astc.hydro:129
-									if r_s5 == 47 then
-										// @loc astc.hydro:130
+									// @loc astc.hydro:131
+									if r_s5 == 48 then
+										// @loc astc.hydro:132
 										t0 = 5
-										mem64[stack + frame.e0] = t0
-										t0 = 4
+										r_s6 := t0
+										t0 = 5
+										r0 := r_s6
 										r1 := t0
-										r0 = mem64[stack + frame.e0]
 										goto .L52
 									else
-										// @loc astc.hydro:131
-										if r_s5 == 48 then
-											// @loc astc.hydro:132
+										// @loc astc.hydro:133
+										if r_s5 == 49 then
+											// @loc astc.hydro:134
+											t0 = 6
+											r_s6 := t0
 											t0 = 5
-											mem64[stack + frame.e0] = t0
-											t0 = 5
+											r0 := r_s6
 											r1 := t0
-											r0 = mem64[stack + frame.e0]
 											goto .L52
 										else
-											// @loc astc.hydro:133
-											if r_s5 == 49 then
-												// @loc astc.hydro:134
+											// @loc astc.hydro:135
+											if r_s5 == 50 then
+												// @loc astc.hydro:136
 												t0 = 6
-												mem64[stack + frame.e0] = t0
-												t0 = 5
+												r_s6 := t0
+												t0 = 6
+												r0 := r_s6
 												r1 := t0
-												r0 = mem64[stack + frame.e0]
 												goto .L52
 											else
-												// @loc astc.hydro:135
-												if r_s5 == 50 then
-													// @loc astc.hydro:136
-													t0 = 6
-													mem64[stack + frame.e0] = t0
-													t0 = 6
+												// @loc astc.hydro:137
+												if r_s5 == 51 then
+													// @loc astc.hydro:138
+													t0 = 8
+													r_s6 := t0
+													t0 = 5
+													r0 := r_s6
 													r1 := t0
-													r0 = mem64[stack + frame.e0]
 													goto .L52
 												else
-													// @loc astc.hydro:137
-													if r_s5 == 51 then
-														// @loc astc.hydro:138
+													// @loc astc.hydro:139
+													if r_s5 == 52 then
+														// @loc astc.hydro:140
 														t0 = 8
-														mem64[stack + frame.e0] = t0
-														t0 = 5
+														r_s6 := t0
+														t0 = 6
+														r0 := r_s6
 														r1 := t0
-														r0 = mem64[stack + frame.e0]
 														goto .L52
 													else
-														// @loc astc.hydro:139
-														if r_s5 == 52 then
-															// @loc astc.hydro:140
+														// @loc astc.hydro:141
+														if r_s5 == 53 then
+															// @loc astc.hydro:142
 															t0 = 8
-															mem64[stack + frame.e0] = t0
-															t0 = 6
+															r_s6 := t0
+															t0 = 8
+															r0 := r_s6
 															r1 := t0
-															r0 = mem64[stack + frame.e0]
 															goto .L52
 														else
-															// @loc astc.hydro:141
-															if r_s5 == 53 then
-																// @loc astc.hydro:142
-																t0 = 8
-																mem64[stack + frame.e0] = t0
-																t0 = 8
+															// @loc astc.hydro:143
+															if r_s5 == 54 then
+																// @loc astc.hydro:144
+																t0 = 10
+																r_s6 := t0
+																t0 = 5
+																r0 := r_s6
 																r1 := t0
-																r0 = mem64[stack + frame.e0]
 																goto .L52
 															else
-																// @loc astc.hydro:143
-																if r_s5 == 54 then
-																	// @loc astc.hydro:144
+																// @loc astc.hydro:145
+																if r_s5 == 55 then
+																	// @loc astc.hydro:146
 																	t0 = 10
-																	mem64[stack + frame.e0] = t0
-																	t0 = 5
+																	r_s6 := t0
+																	t0 = 6
+																	r0 := r_s6
 																	r1 := t0
-																	r0 = mem64[stack + frame.e0]
 																	goto .L52
 																else
-																	// @loc astc.hydro:145
-																	if r_s5 == 55 then
-																		// @loc astc.hydro:146
+																	// @loc astc.hydro:147
+																	if r_s5 == 56 then
+																		// @loc astc.hydro:148
 																		t0 = 10
-																		mem64[stack + frame.e0] = t0
-																		t0 = 6
+																		r_s6 := t0
+																		t0 = 8
+																		r0 := r_s6
 																		r1 := t0
-																		r0 = mem64[stack + frame.e0]
 																		goto .L52
 																	else
-																		// @loc astc.hydro:147
-																		if r_s5 == 56 then
-																			// @loc astc.hydro:148
+																		// @loc astc.hydro:149
+																		if r_s5 == 57 then
+																			// @loc astc.hydro:150
 																			t0 = 10
-																			mem64[stack + frame.e0] = t0
-																			t0 = 8
+																			r_s6 := t0
+																			t0 = 10
+																			r0 := r_s6
 																			r1 := t0
-																			r0 = mem64[stack + frame.e0]
 																			goto .L52
 																		else
-																			// @loc astc.hydro:149
-																			if r_s5 == 57 then
-																				// @loc astc.hydro:150
+																			// @loc astc.hydro:151
+																			if r_s5 == 58 then
+																				// @loc astc.hydro:152
+																				t0 = 12
+																				r_s6 := t0
 																				t0 = 10
-																				mem64[stack + frame.e0] = t0
-																				t0 = 10
+																				r0 := r_s6
 																				r1 := t0
-																				r0 = mem64[stack + frame.e0]
 																				goto .L52
 																			else
-																				// @loc astc.hydro:151
-																				if r_s5 == 58 then
-																					// @loc astc.hydro:152
+																				// @loc astc.hydro:153
+																				if r_s5 == 59 then
+																					// @loc astc.hydro:154
 																					t0 = 12
-																					mem64[stack + frame.e0] = t0
-																					t0 = 10
+																					r_s6 := t0
+																					t0 = 12
+																					r0 := r_s6
 																					r1 := t0
-																					r0 = mem64[stack + frame.e0]
 																					goto .L52
-																				else
-																					// @loc astc.hydro:153
-																					if r_s5 == 59 then
-																						// @loc astc.hydro:154
-																						t0 = 12
-																						mem64[stack + frame.e0] = t0
-																						t0 = 12
-																						r1 := t0
-																						r0 = mem64[stack + frame.e0]
-																						goto .L52
-																					end
 																				end
 																			end
 																		end
@@ -1196,14 +1194,14 @@ contract _hydro_cb_42
 										end
 									end
 								end
-								// @loc astc.hydro:156
-								t0 = 0
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								.L52:
 							end
+							// @loc astc.hydro:156
+							t0 = 0
+							r_s6 := t0
+							t0 = 0
+							r0 := r_s6
+							r1 := t0
+							.L52:
 							ret
 						end
 
@@ -2685,8 +2683,8 @@ contract _hydro_cb_42
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
 					// @hydro-input kind=hydro path=std/image/astc.hydro ver=1.0.0 blake3=53e5e6b46b607b68e26300c705fb7b64ca36edce1ba2aa5f54409b851b306cb5
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=27fc4cb512afb6a1a36c5e44a8f6986f64abf4ba868818c077b995e97351c85c
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=e956e5c34d6eac6d29f299a3b89a19f5c20ed3ddd065eb74547efae7a39286d6
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=33bf7ffc7e6ab5c1df26c3789dd4a2c265711ee857592de2bf2689de34392477
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=50ba46a3c325ec00334088504c32c01f96215b719c602b7b0d3ac81d223360b0
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end

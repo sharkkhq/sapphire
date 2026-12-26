@@ -61,9 +61,11 @@ region text
 	end
 
 	export function put_byte(w: *Writer, value: u8)
+		stack_max 0
+		spills 0
+		calls none
 		if w == nil or w.overflow or w.invalid then return end
-		local max_len: usize = ~(0 as usize)
-		if w.length == max_len then
+		if w.length == usize.max then
 			w.overflow = true
 			return
 		end

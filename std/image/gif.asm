@@ -568,26 +568,24 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc gif.hydro:103
-								t0 := r_s7
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc gif.hydro:104
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L1:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc gif.hydro:103
+							t0 := r_s7
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc gif.hydro:104
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L1:
 							ret
 						end
 
@@ -658,48 +656,46 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc gif.hydro:116
-								t0 := r_s7
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc gif.hydro:117
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc gif.hydro:118
-								t0 := r_s6
-								t0 += 2
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 16
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc gif.hydro:119
-								t0 := r_s6
-								t0 += 3
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 24
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L3:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc gif.hydro:116
+							t0 := r_s7
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc gif.hydro:117
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc gif.hydro:118
+							t0 := r_s6
+							t0 += 2
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 16
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc gif.hydro:119
+							t0 := r_s6
+							t0 += 3
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 24
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L3:
 							ret
 						end
 
@@ -863,31 +859,29 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								// @loc gif.hydro:165
-								t0 := r_s5
-								movi @t1, 2654435761
-								t0 *= t1
-								t0 >>= 20
-								r_s8 := t0
-								// @loc gif.hydro:166
-								t0 := r_s5
-								t1 := t0
-								t0 := r_s8
-								t0 ~= t1
-								mem64[stack + frame.e0] = t0
-								t0 = 4095
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 &= t1
-								r_s8 := t0
-								// @loc gif.hydro:167
-								t0:32 := r_s8:32
-								r0 := t0
-								.L14:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+							r_s5:32 := a0:32
+							// @loc gif.hydro:165
+							t0 := r_s5
+							movi @t1, 2654435761
+							t0 *= t1
+							t0 >>= 20
+							r_s8 := t0
+							// @loc gif.hydro:166
+							t0 := r_s5
+							t1 := t0
+							t0 := r_s8
+							t0 ~= t1
+							r_s6 := t0
+							t0 = 4095
+							t1 := t0
+							t0 := r_s6
+							t0 &= t1
+							r_s8 := t0
+							// @loc gif.hydro:167
+							t0:32 := r_s8:32
+							r0 := t0
+							.L14:
 							ret
 						end
 
@@ -3904,49 +3898,47 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								// @loc gif.hydro:903
-								if r_s5 == 1 then
-									// @loc gif.hydro:904
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							r_s5:32 := a0:32
+							// @loc gif.hydro:903
+							if r_s5 == 1 then
+								// @loc gif.hydro:904
+								t0 = 0
+								r_s6 := t0
+								t0 = 4
+								r0 := r_s6
+								r1 := t0
+								goto .L86
+							else
+								// @loc gif.hydro:905
+								if r_s5 == 2 then
+									// @loc gif.hydro:906
 									t0 = 0
-									mem64[stack + frame.e0] = t0
-									t0 = 4
+									r_s6 := t0
+									t0 = 3
+									r0 := r_s6
 									r1 := t0
-									r0 = mem64[stack + frame.e0]
 									goto .L86
 								else
-									// @loc gif.hydro:905
-									if r_s5 == 2 then
-										// @loc gif.hydro:906
+									// @loc gif.hydro:907
+									if r_s5 == 5 then
+										// @loc gif.hydro:908
 										t0 = 0
-										mem64[stack + frame.e0] = t0
-										t0 = 3
+										r_s6 := t0
+										t0 = 1
+										r0 := r_s6
 										r1 := t0
-										r0 = mem64[stack + frame.e0]
 										goto .L86
-									else
-										// @loc gif.hydro:907
-										if r_s5 == 5 then
-											// @loc gif.hydro:908
-											t0 = 0
-											mem64[stack + frame.e0] = t0
-											t0 = 1
-											r1 := t0
-											r0 = mem64[stack + frame.e0]
-											goto .L86
-										end
 									end
 								end
-								// @loc gif.hydro:910
-								t0 = 1
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								.L86:
 							end
+							// @loc gif.hydro:910
+							t0 = 1
+							r_s6 := t0
+							t0 = 0
+							r0 := r_s6
+							r1 := t0
+							.L86:
 							ret
 						end
 
@@ -4630,47 +4622,45 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								r_s6:32 := a1:32
-								// @loc gif.hydro:1045
-								if r_s5 == 0 then
-									goto .L103
-								end
-								if r_s6 == 0 then
-									goto .L103
-								end
-								t0 = 65535
-								if r_s5 >u t0 then
-									goto .L103
-								end
-								t0 = 65535
-								if r_s6 <=u t0 then
-									goto .L102
-								end
-								.L103:
-								// @loc gif.hydro:1046
-								r0 = 0
-								goto .L101
-								.L102:
-								// @loc gif.hydro:1048
-								t0 := r_s5
-								mem64[stack + frame.e0] = t0
-								t0 := r_s6
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 *= t1
-								r_s8 := t0
-								// @loc gif.hydro:1049
-								movi @t0, 65536
-								t0 += r_s8
-								r_s8 := t0
-								// @loc gif.hydro:1050
-								t0 := r_s8
-								r0 := t0
-								.L101:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s5:32 := a0:32
+							r_s6:32 := a1:32
+							// @loc gif.hydro:1045
+							if r_s5 == 0 then
+								goto .L103
 							end
+							if r_s6 == 0 then
+								goto .L103
+							end
+							t0 = 65535
+							if r_s5 >u t0 then
+								goto .L103
+							end
+							t0 = 65535
+							if r_s6 <=u t0 then
+								goto .L102
+							end
+							.L103:
+							// @loc gif.hydro:1046
+							r0 = 0
+							goto .L101
+							.L102:
+							// @loc gif.hydro:1048
+							t0 := r_s5
+							r_s7 := t0
+							t0 := r_s6
+							t1 := t0
+							t0 := r_s7
+							t0 *= t1
+							r_s8 := t0
+							// @loc gif.hydro:1049
+							movi @t0, 65536
+							t0 += r_s8
+							r_s8 := t0
+							// @loc gif.hydro:1050
+							t0 := r_s8
+							r0 := t0
+							.L101:
 							ret
 						end
 
@@ -5885,7 +5875,7 @@ contract _hydro_cb_44
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=7aac4047682d110e5290979f72e85ab830149e2f6f3ca16c268c61a2823b4408
+					// @hydro-input kind=asm path=std/compress/lzw.asm ver=1.0.0 blake3=0ae9e73d0e6f5b47e54caee708094bdf38000bd5c5f52bb67fd3aa5c2dedf8f5
 					// @hydro-input kind=hydro path=std/image/gif.hydro ver=1.0.0 blake3=f30882669160e4fc38fec218a8ccf76b67885061735ba425f860ca0f8d705866
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

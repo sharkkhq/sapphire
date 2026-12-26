@@ -491,7 +491,7 @@ _hstr_369:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-// @hydro-input kind=asm path=std/ds/writer.asm ver=1.0.0 blake3=ced0ffd829d4c8aabff958ef3e0a2c2c58a4b3043667397d48c6227414f44d1e
+// @hydro-input kind=asm path=std/ds/writer.asm ver=1.0.0 blake3=f78da76aa99f3570fa0436c0a13d20bd71b31dba6676942d457a0116e54a0692
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
 // @hydro-input kind=hydro path=std/font/glyf3_meta.hydro ver=1.0.0 blake3=8b472d5863aef12fdbbc99c8623e1f6fc20ea4667c3c815d0d095839d446864d

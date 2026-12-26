@@ -1784,8 +1784,8 @@ writer_finish:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L96
 			.L97:
 			// @loc riff.hydro:295
@@ -1805,8 +1805,8 @@ writer_finish:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L96
 			.L99:
 			// @loc riff.hydro:300
@@ -1820,8 +1820,8 @@ writer_finish:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551613
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L96
 			end
 			// @loc riff.hydro:305
@@ -1876,8 +1876,8 @@ writer_finish:
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L96:
 		end
 		ret

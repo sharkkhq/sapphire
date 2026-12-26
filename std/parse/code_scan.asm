@@ -1467,8 +1467,8 @@ _read_ident:
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L34
 			end
 			// @loc code_scan.hydro:221
@@ -1503,8 +1503,8 @@ _read_ident:
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L34
 			.L35:
 			// @loc code_scan.hydro:224
@@ -1572,8 +1572,8 @@ _read_ident:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 -= r_s1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L34:
 		end
 		ret
@@ -1609,8 +1609,8 @@ _read_js_ident:
 				t0 := r_s1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L46
 			end
 			// @loc code_scan.hydro:239
@@ -1645,8 +1645,8 @@ _read_js_ident:
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L46
 			.L47:
 			// @loc code_scan.hydro:242
@@ -1700,8 +1700,8 @@ _read_js_ident:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 -= r_s1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L46:
 		end
 		ret
@@ -8806,8 +8806,8 @@ _read_sh_ident:
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L515
 			end
 			// @loc code_scan.hydro:1431
@@ -8842,8 +8842,8 @@ _read_sh_ident:
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L515
 			.L516:
 			// @loc code_scan.hydro:1434
@@ -8915,8 +8915,8 @@ _read_sh_ident:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 -= r_s2
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L515:
 		end
 		ret

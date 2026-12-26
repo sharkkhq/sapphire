@@ -553,20 +553,18 @@ contract _hydro_cb_41
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							frame locals(e0: u64), align 16
-								r_s6:32 := a1:32
-								// @loc image.hydro:32
-								t0 := r_s5
-								mem64[stack + frame.e0] = t0
-								t0 := r_s6
-								t0 <<= 3
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								r0 := t0
-								.L7:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+							r_s6:32 := a1:32
+							// @loc image.hydro:32
+							t0 := r_s5
+							r_s7 := t0
+							t0 := r_s6
+							t0 <<= 3
+							t1 := t0
+							t0 := r_s7
+							t0 += t1
+							r0 := t0
+							.L7:
 							ret
 						end
 
@@ -2651,192 +2649,190 @@ contract _hydro_cb_41
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								// @loc image.hydro:475
-								t0 = 32
-								t0:32 := t0:32
-								if r_s5 <u t0 then
-									goto .L127
-								end
-								t0 = 46
-								t0:32 := t0:32
-								if r_s5 >u t0 then
-									goto .L127
-								end
-								// @loc image.hydro:476
-								t0 = 4
-								mem64[stack + frame.e0] = t0
-								t0 = 4
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								goto .L126
-								.L127:
-								// @loc image.hydro:478
-								t0 = 47
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:479
-									t0 = 5
-									mem64[stack + frame.e0] = t0
-									t0 = 4
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:481
-								t0 = 48
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:482
-									t0 = 5
-									mem64[stack + frame.e0] = t0
-									t0 = 5
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:484
-								t0 = 49
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:485
-									t0 = 6
-									mem64[stack + frame.e0] = t0
-									t0 = 5
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:487
-								t0 = 50
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:488
-									t0 = 6
-									mem64[stack + frame.e0] = t0
-									t0 = 6
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:490
-								t0 = 51
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:491
-									t0 = 8
-									mem64[stack + frame.e0] = t0
-									t0 = 5
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:493
-								t0 = 52
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:494
-									t0 = 8
-									mem64[stack + frame.e0] = t0
-									t0 = 6
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:496
-								t0 = 53
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:497
-									t0 = 8
-									mem64[stack + frame.e0] = t0
-									t0 = 8
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:499
-								t0 = 54
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:500
-									t0 = 10
-									mem64[stack + frame.e0] = t0
-									t0 = 5
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:502
-								t0 = 55
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:503
-									t0 = 10
-									mem64[stack + frame.e0] = t0
-									t0 = 6
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:505
-								t0 = 56
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:506
-									t0 = 10
-									mem64[stack + frame.e0] = t0
-									t0 = 8
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:508
-								t0 = 57
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:509
-									t0 = 10
-									mem64[stack + frame.e0] = t0
-									t0 = 10
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:511
-								t0 = 58
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:512
-									t0 = 12
-									mem64[stack + frame.e0] = t0
-									t0 = 10
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:514
-								t0 = 59
-								t0:32 := t0:32
-								if r_s5 == t0 then
-									// @loc image.hydro:515
-									t0 = 12
-									mem64[stack + frame.e0] = t0
-									t0 = 12
-									r1 := t0
-									r0 = mem64[stack + frame.e0]
-									goto .L126
-								end
-								// @loc image.hydro:517
-								t0 = 0
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								r1 := t0
-								r0 = mem64[stack + frame.e0]
-								.L126:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							r_s5:32 := a0:32
+							// @loc image.hydro:475
+							t0 = 32
+							t0:32 := t0:32
+							if r_s5 <u t0 then
+								goto .L127
 							end
+							t0 = 46
+							t0:32 := t0:32
+							if r_s5 >u t0 then
+								goto .L127
+							end
+							// @loc image.hydro:476
+							t0 = 4
+							r_s6 := t0
+							t0 = 4
+							r0 := r_s6
+							r1 := t0
+							goto .L126
+							.L127:
+							// @loc image.hydro:478
+							t0 = 47
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:479
+								t0 = 5
+								r_s6 := t0
+								t0 = 4
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:481
+							t0 = 48
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:482
+								t0 = 5
+								r_s6 := t0
+								t0 = 5
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:484
+							t0 = 49
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:485
+								t0 = 6
+								r_s6 := t0
+								t0 = 5
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:487
+							t0 = 50
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:488
+								t0 = 6
+								r_s6 := t0
+								t0 = 6
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:490
+							t0 = 51
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:491
+								t0 = 8
+								r_s6 := t0
+								t0 = 5
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:493
+							t0 = 52
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:494
+								t0 = 8
+								r_s6 := t0
+								t0 = 6
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:496
+							t0 = 53
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:497
+								t0 = 8
+								r_s6 := t0
+								t0 = 8
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:499
+							t0 = 54
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:500
+								t0 = 10
+								r_s6 := t0
+								t0 = 5
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:502
+							t0 = 55
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:503
+								t0 = 10
+								r_s6 := t0
+								t0 = 6
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:505
+							t0 = 56
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:506
+								t0 = 10
+								r_s6 := t0
+								t0 = 8
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:508
+							t0 = 57
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:509
+								t0 = 10
+								r_s6 := t0
+								t0 = 10
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:511
+							t0 = 58
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:512
+								t0 = 12
+								r_s6 := t0
+								t0 = 10
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:514
+							t0 = 59
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								// @loc image.hydro:515
+								t0 = 12
+								r_s6 := t0
+								t0 = 12
+								r0 := r_s6
+								r1 := t0
+								goto .L126
+							end
+							// @loc image.hydro:517
+							t0 = 0
+							r_s6 := t0
+							t0 = 0
+							r0 := r_s6
+							r1 := t0
+							.L126:
 							ret
 						end
 

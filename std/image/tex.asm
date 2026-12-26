@@ -697,30 +697,28 @@ _align_up_64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc tex.hydro:277
-			movi @t0, 18446744073709551552
-			if r_s5 >u t0 then
-				// @loc tex.hydro:278
-				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				r1 := t0
-				r0 = mem64[stack + frame.e0]
-				goto .L10
-			end
-			// @loc tex.hydro:280
-			t0 := r_s5
-			t0 += 63
-			movi @t1, 18446744073709551552
-			t0 &= t1
-			mem64[stack + frame.e0] = t0
-			t0 = 1
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc tex.hydro:277
+		movi @t0, 18446744073709551552
+		if r_s5 >u t0 then
+			// @loc tex.hydro:278
+			t0 = 0
+			r_s6 := t0
+			t0 = 0
+			r0 := r_s6
 			r1 := t0
-			r0 = mem64[stack + frame.e0]
-			.L10:
+			goto .L10
 		end
+		// @loc tex.hydro:280
+		t0 := r_s5
+		t0 += 63
+		movi @t1, 18446744073709551552
+		t0 &= t1
+		r_s6 := t0
+		t0 = 1
+		r0 := r_s6
+		r1 := t0
+		.L10:
 		ret
 	end
 

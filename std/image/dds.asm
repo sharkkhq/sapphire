@@ -1283,8 +1283,8 @@ contract _hydro_cb_44
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L25
 								end
 								// @loc dds.hydro:219
@@ -1331,8 +1331,8 @@ contract _hydro_cb_44
 								t0 := r_s7
 								mem64[stack + frame.e0] = t0
 								t0 := r_s6
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L25:
 							end
 							ret
@@ -7649,7 +7649,7 @@ contract _hydro_cb_44
 
 					// @hydro-local encode_bound width u32 dds.hydro 1469 2 0 0 4 7
 					// @hydro-local encode_bound height u32 dds.hydro 1469 2 1 0 4 7
-					// @hydro-local encode_bound flags u32 dds.hydro 1469 0 0 8 4 3
+					// @hydro-local encode_bound flags u32 dds.hydro 1469 2 2 0 4 7
 					// @hydro-local encode_bound prod u64 dds.hydro 1473 2 3 0 8 6
 					// @loc dds.hydro:1469
 					align 4
@@ -7658,12 +7658,11 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-							frame locals(e0: u64, l2: u64), align 16
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							frame locals(e0: u64), align 16
 								r_s5:32 := a0:32
 								r_s6:32 := a1:32
-								t0:32 := a2:32
-								mem64[stack + frame.l2] = t0
+								r_s7:32 := a2:32
 								// @loc dds.hydro:1470
 								if r_s5 == 0 then
 									goto .L205
@@ -8427,8 +8426,8 @@ contract _hydro_cb_44
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
 					// @hydro-input kind=hydro path=std/image/dds.hydro ver=1.0.0 blake3=124bac9af46f89758dd1ba1f731a9765eda0377b77a5a7dbe46f34effbaa9c9b
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=27fc4cb512afb6a1a36c5e44a8f6986f64abf4ba868818c077b995e97351c85c
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=e956e5c34d6eac6d29f299a3b89a19f5c20ed3ddd065eb74547efae7a39286d6
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=33bf7ffc7e6ab5c1df26c3789dd4a2c265711ee857592de2bf2689de34392477
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=50ba46a3c325ec00334088504c32c01f96215b719c602b7b0d3ac81d223360b0
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end

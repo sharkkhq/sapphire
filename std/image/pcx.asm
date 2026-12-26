@@ -58,7 +58,7 @@ contract _hydro_cb_44
 						channels: u8
 						bit_depth: u8
 						color_space: u16
-						flags: u8
+						_h_flags: u8
 						pad1: u8
 						pad2: u16
 					end
@@ -78,7 +78,7 @@ contract _hydro_cb_44
 					assert _PcxHeader.channels == 36
 					assert _PcxHeader.bit_depth == 37
 					assert _PcxHeader.color_space == 38
-					assert _PcxHeader.flags == 40
+					assert _PcxHeader._h_flags == 40
 					assert _PcxHeader.pad1 == 41
 					assert _PcxHeader.pad2 == 42
 
@@ -105,7 +105,7 @@ contract _hydro_cb_44
 						out_pos: u64
 						stride: u64
 						width: u64
-						bpl: u64
+						_h_bpl: u64
 						src_bpp: u64
 						plane_idx: u64
 					end
@@ -116,7 +116,7 @@ contract _hydro_cb_44
 					assert _PcxEncCtx.out_pos == 24
 					assert _PcxEncCtx.stride == 32
 					assert _PcxEncCtx.width == 40
-					assert _PcxEncCtx.bpl == 48
+					assert _PcxEncCtx._h_bpl == 48
 					assert _PcxEncCtx.src_bpp == 56
 					assert _PcxEncCtx.plane_idx == 64
 
@@ -513,28 +513,26 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7 = zext16(r_s7)
-								// @loc pcx.hydro:74
-								t0 := r_s7
-								t0 &= 255
-								t0 = zext16(t0)
-								mem8[r_s5 + r_s6] = t0
-								// @loc pcx.hydro:75
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0 &= 255
-								t0 = zext16(t0)
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L1:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7 = zext16(r_s7)
+							// @loc pcx.hydro:74
+							t0 := r_s7
+							t0 &= 255
+							t0 = zext16(t0)
+							mem8[r_s5 + r_s6] = t0
+							// @loc pcx.hydro:75
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0 &= 255
+							t0 = zext16(t0)
+							t1 := r_s8
+							mem8[t1] = t0
+							.L1:
 							ret
 						end
 
@@ -2537,32 +2535,30 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								// @loc pcx.hydro:475
-								t0 = mem64[r_s5 + 40]
-								if r_s7 >=u t0 then
-									// @loc pcx.hydro:476
-									r0 = 0
-									goto .L67
-								end
-								// @loc pcx.hydro:478
-								t0 = mem64[r_s5]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t1 = mem64[r_s5 + 56]
-								t0 *= t1
-								t1 := t0
-								t0 := r_s6
-								t0 += t1
-								t1 = mem64[r_s5 + 64]
-								t0 += t1
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
-								r0 := t0
-								.L67:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							// @loc pcx.hydro:475
+							t0 = mem64[r_s5 + 40]
+							if r_s7 >=u t0 then
+								// @loc pcx.hydro:476
+								r0 = 0
+								goto .L67
 							end
+							// @loc pcx.hydro:478
+							t0 = mem64[r_s5]
+							r_s8 := t0
+							t0 := r_s7
+							t1 = mem64[r_s5 + 56]
+							t0 *= t1
+							t1 := t0
+							t0 := r_s6
+							t0 += t1
+							t1 = mem64[r_s5 + 64]
+							t0 += t1
+							t1 := r_s8
+							t0 += t1
+							t0 = mem8[t0]
+							r0 := t0
+							.L67:
 							ret
 						end
 
@@ -3304,7 +3300,7 @@ contract _hydro_cb_44
 
 					// @hydro-local encode_bound width u32 pcx.hydro 615 2 0 0 4 7
 					// @hydro-local encode_bound height u32 pcx.hydro 615 2 1 0 4 7
-					// @hydro-local encode_bound flags u32 pcx.hydro 615 0 0 0 4 3
+					// @hydro-local encode_bound flags u32 pcx.hydro 615 2 2 0 4 7
 					// @hydro-local encode_bound bpl u64 pcx.hydro 622 2 3 0 8 6
 					// @hydro-local encode_bound worst_planes u64 pcx.hydro 623 2 2 0 8 6
 					// @hydro-local encode_bound per_row u64 pcx.hydro 624 2 3 0 8 6
@@ -3317,61 +3313,58 @@ contract _hydro_cb_44
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-							frame locals(l2: u64), align 16
-								r_s5:32 := a0:32
-								r_s6:32 := a1:32
-								t0:32 := a2:32
-								mem64[stack + frame.l2] = t0
-								// @loc pcx.hydro:616
-								if r_s5 == 0 then
-									goto .L98
-								end
-								if r_s6 ~= 0 then
-									goto .L97
-								end
-								.L98:
-								// @loc pcx.hydro:617
-								r0 = 0
-								goto .L96
-								.L97:
-								// @loc pcx.hydro:619
-								t0 = 65534
-								if r_s5 >u t0 then
-									goto .L100
-								end
-								movi @t0, 65536
-								if r_s6 <=u t0 then
-									goto .L99
-								end
-								.L100:
-								// @loc pcx.hydro:620
-								r0 = 0
-								goto .L96
-								.L99:
-								// @loc pcx.hydro:622
-								t0 := r_s5
-								t0 += 1
-								movi @t1, 18446744073709551614
-								t0 &= t1
-								r_s8 := t0
-								// @loc pcx.hydro:623
-								r_s7 = 4
-								// @loc pcx.hydro:624
-								t0 := r_s8
-								t0 *= r_s7
-								t0 <<= 1
-								r_s8 := t0
-								// @loc pcx.hydro:625
-								t0 := r_s6
-								t0 *= r_s8
-								t0 += 128
-								t0 += 769
-								r_s8 := t0
-								// @loc pcx.hydro:626
-								t0 := r_s8
-								r0 := t0
-								.L96:
+							r_s5:32 := a0:32
+							r_s6:32 := a1:32
+							r_s7:32 := a2:32
+							// @loc pcx.hydro:616
+							if r_s5 == 0 then
+								goto .L98
 							end
+							if r_s6 ~= 0 then
+								goto .L97
+							end
+							.L98:
+							// @loc pcx.hydro:617
+							r0 = 0
+							goto .L96
+							.L97:
+							// @loc pcx.hydro:619
+							t0 = 65534
+							if r_s5 >u t0 then
+								goto .L100
+							end
+							movi @t0, 65536
+							if r_s6 <=u t0 then
+								goto .L99
+							end
+							.L100:
+							// @loc pcx.hydro:620
+							r0 = 0
+							goto .L96
+							.L99:
+							// @loc pcx.hydro:622
+							t0 := r_s5
+							t0 += 1
+							movi @t1, 18446744073709551614
+							t0 &= t1
+							r_s8 := t0
+							// @loc pcx.hydro:623
+							r_s7 = 4
+							// @loc pcx.hydro:624
+							t0 := r_s8
+							t0 *= r_s7
+							t0 <<= 1
+							r_s8 := t0
+							// @loc pcx.hydro:625
+							t0 := r_s6
+							t0 *= r_s8
+							t0 += 128
+							t0 += 769
+							r_s8 := t0
+							// @loc pcx.hydro:626
+							t0 := r_s8
+							r0 := t0
+							.L96:
 							ret
 						end
 

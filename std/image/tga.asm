@@ -1491,8 +1491,8 @@ contract _hydro_cb_42
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551614
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L45
 								end
 								// @loc tga.hydro:271
@@ -1507,8 +1507,8 @@ contract _hydro_cb_42
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551614
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L45
 								end
 								// @loc tga.hydro:275
@@ -1538,8 +1538,8 @@ contract _hydro_cb_42
 								t0 := r_s3
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L45
 								.L46:
 								// @loc tga.hydro:279
@@ -1560,8 +1560,8 @@ contract _hydro_cb_42
 								t0:32 := r0:32
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L45
 								.L48:
 								// @loc tga.hydro:283
@@ -1599,8 +1599,8 @@ contract _hydro_cb_42
 								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L45:
 							end
 							ret

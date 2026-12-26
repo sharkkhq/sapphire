@@ -1977,16 +1977,16 @@ _resolve_versions:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L72
 			.L73:
 			// @loc tls.hydro:409
 			t0 := r_s7
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L72:
 		end
 		ret
@@ -6165,7 +6165,7 @@ end
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 // @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=69e58f0f9c44e9ebc5a53256f283b3adc503ce73c6ff52065310ce843604ec4b
 // @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=e8666c27a62f06123a34ded376e519a151e4cb08e4af3580f3c1fb90de18bf92
-// @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=af57196eda217be930b072ea408387f4d8796c4aeb41ea9deb0fc7d3a322124b
+// @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=77719237f76679d0a47515fa2f1793baec986b7cd06fb92c08b749773271b05c
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=496bb7fc02c73f1717fc1b6e18d39cc1fb57105c1972120ca3d252fefa037eaf

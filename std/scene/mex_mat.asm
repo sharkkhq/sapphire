@@ -423,20 +423,18 @@ align8_u64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc mex_mat.hydro:254
-			t0 := r_s5
-			t0 += 7
-			mem64[stack + frame.e0] = t0
-			t0 = 7
-			t0 = ~t0
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r0 := t0
-			.L1:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc mex_mat.hydro:254
+		t0 := r_s5
+		t0 += 7
+		r_s6 := t0
+		t0 = 7
+		t0 = ~t0
+		t1 := t0
+		t0 := r_s6
+		t0 &= t1
+		r0 := t0
+		.L1:
 		ret
 	end
 
@@ -448,20 +446,18 @@ align16_u64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc mex_mat.hydro:258
-			t0 := r_s5
-			t0 += 15
-			mem64[stack + frame.e0] = t0
-			t0 = 15
-			t0 = ~t0
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 &= t1
-			r0 := t0
-			.L2:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc mex_mat.hydro:258
+		t0 := r_s5
+		t0 += 15
+		r_s6 := t0
+		t0 = 15
+		t0 = ~t0
+		t1 := t0
+		t0 := r_s6
+		t0 &= t1
+		r0 := t0
+		.L2:
 		ret
 	end
 
@@ -1300,8 +1296,8 @@ check_monotonic_table:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L36
 			.L37:
 			// @loc mex_mat.hydro:366
@@ -1322,8 +1318,8 @@ check_monotonic_table:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L36
 			.L39:
 			// @loc mex_mat.hydro:370
@@ -1331,8 +1327,8 @@ check_monotonic_table:
 			t0 += r_s8
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L36:
 		end
 		ret
@@ -2318,8 +2314,8 @@ mex_build_mats:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L78
 			end
 			// @loc mex_mat.hydro:519
@@ -2437,8 +2433,8 @@ mex_build_mats:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551610
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L78
 			end
 			// @loc mex_mat.hydro:539
@@ -2655,16 +2651,16 @@ mex_build_mats:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L78
 			end
 			// @loc mex_mat.hydro:578
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L78:
 		end
 		ret

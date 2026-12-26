@@ -1122,8 +1122,8 @@ contract _hydro_cb_45
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 1
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L15
 								.L16:
 								// @loc pnm.hydro:124
@@ -1150,8 +1150,8 @@ contract _hydro_cb_45
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L15
 								end
 								// @loc pnm.hydro:128
@@ -1159,8 +1159,8 @@ contract _hydro_cb_45
 								t0 *= r_s0
 								mem64[stack + frame.e0] = t0
 								t0 = 1
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L15:
 							end
 							ret
@@ -1494,8 +1494,8 @@ contract _hydro_cb_45
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L40
 								end
 								// @loc pnm.hydro:186
@@ -1515,8 +1515,8 @@ contract _hydro_cb_45
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L40
 								.L41:
 								// @loc pnm.hydro:190
@@ -1557,8 +1557,8 @@ contract _hydro_cb_45
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L40
 								end
 								// @loc pnm.hydro:197
@@ -1571,8 +1571,8 @@ contract _hydro_cb_45
 								t0:32 := r_s1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L40:
 							end
 							ret
@@ -1610,8 +1610,8 @@ contract _hydro_cb_45
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L45
 								end
 								// @loc pnm.hydro:208
@@ -1631,8 +1631,8 @@ contract _hydro_cb_45
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L45
 								.L46:
 								// @loc pnm.hydro:212
@@ -1673,8 +1673,8 @@ contract _hydro_cb_45
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L45
 								end
 								// @loc pnm.hydro:219
@@ -1687,8 +1687,8 @@ contract _hydro_cb_45
 								t0:32 := r_s1:32
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L45:
 							end
 							ret
@@ -1718,8 +1718,8 @@ contract _hydro_cb_45
 									t0 := r_s0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551610
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L50
 								end
 								// @loc pnm.hydro:229
@@ -1756,8 +1756,8 @@ contract _hydro_cb_45
 										t0 := r_s0
 										mem64[stack + frame.e0] = t0
 										movi @t0, 18446744073709551610
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L50
 									end
 									// @loc pnm.hydro:239
@@ -1765,8 +1765,8 @@ contract _hydro_cb_45
 									t0 += 1
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L50
 								end
 								// @loc pnm.hydro:241
@@ -1786,8 +1786,8 @@ contract _hydro_cb_45
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
 								movi @t0, 18446744073709551614
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L50
 								.L53:
 								// @loc pnm.hydro:244
@@ -1795,8 +1795,8 @@ contract _hydro_cb_45
 								t0 += 1
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L50:
 							end
 							ret
@@ -1865,8 +1865,8 @@ contract _hydro_cb_45
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L54
 								.L58:
 								// @loc pnm.hydro:255
@@ -1908,8 +1908,8 @@ contract _hydro_cb_45
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L54
 								end
 								// @loc pnm.hydro:261
@@ -1924,16 +1924,16 @@ contract _hydro_cb_45
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L54
 								end
 								// @loc pnm.hydro:266
 								t0:32 := r_s2:32
 								mem64[stack + frame.e0] = t0
 								t0 = 1
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L54:
 							end
 							ret
@@ -3575,8 +3575,8 @@ contract _hydro_cb_45
 									t0 := r_s0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551610
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L119
 								end
 								// @loc pnm.hydro:480
@@ -3700,8 +3700,8 @@ contract _hydro_cb_45
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
 								movi @t0, 18446744073709551614
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L119
 								.L125:
 								// @loc pnm.hydro:515
@@ -3781,8 +3781,8 @@ contract _hydro_cb_45
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
 								movi @t0, 18446744073709551614
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L119
 								.L133:
 								.L127:
@@ -3795,8 +3795,8 @@ contract _hydro_cb_45
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L119:
 							end
 							ret

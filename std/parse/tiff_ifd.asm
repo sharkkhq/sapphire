@@ -1635,8 +1635,8 @@ _elem_offset:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L57
 			end
 			// @loc tiff_ifd.hydro:399
@@ -1659,8 +1659,8 @@ _elem_offset:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551614
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L57
 			end
 			// @loc tiff_ifd.hydro:402
@@ -1675,8 +1675,8 @@ _elem_offset:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551614
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L57
 			end
 			// @loc tiff_ifd.hydro:406
@@ -1698,8 +1698,8 @@ _elem_offset:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551614
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L57
 			.L58:
 			// @loc tiff_ifd.hydro:410
@@ -1714,16 +1714,16 @@ _elem_offset:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551614
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L57
 			end
 			// @loc tiff_ifd.hydro:414
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L57:
 		end
 		ret
@@ -1764,8 +1764,8 @@ read_u64:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L60
 			.L61:
 			// @loc tiff_ifd.hydro:422
@@ -1811,8 +1811,8 @@ read_u64:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					movi @t0, 18446744073709551615
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L60
 					.L68:
 					.L65:
@@ -1834,8 +1834,8 @@ read_u64:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L60
 			end
 			// @loc tiff_ifd.hydro:441
@@ -1849,8 +1849,8 @@ read_u64:
 				.L69:
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L60
 			else
 				// @loc tiff_ifd.hydro:443
@@ -1895,8 +1895,8 @@ read_u64:
 					.L70:
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L60
 				else
 					// @loc tiff_ifd.hydro:445
@@ -1911,8 +1911,8 @@ read_u64:
 						t0:32 := r0:32
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L60
 					end
 				end
@@ -1927,8 +1927,8 @@ read_u64:
 			t0 := r0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L60:
 		end
 		ret
@@ -1969,8 +1969,8 @@ read_i64:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L73
 			.L74:
 			// @loc tiff_ifd.hydro:456
@@ -2002,8 +2002,8 @@ read_i64:
 							t0 = 0
 							mem64[stack + frame.e0] = t0
 							movi @t0, 18446744073709551615
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L73
 						end
 					end
@@ -2025,8 +2025,8 @@ read_i64:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L73
 			end
 			// @loc tiff_ifd.hydro:475
@@ -2041,8 +2041,8 @@ read_i64:
 				t0 = sext8(t0)
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L73
 			else
 				// @loc tiff_ifd.hydro:477
@@ -2088,8 +2088,8 @@ read_i64:
 					t0 = sext16(t0)
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L73
 				else
 					// @loc tiff_ifd.hydro:479
@@ -2105,8 +2105,8 @@ read_i64:
 						t0 = sext32(t0)
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L73
 					end
 				end
@@ -2121,8 +2121,8 @@ read_i64:
 			t0 := r0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L73:
 		end
 		ret
@@ -2164,8 +2164,8 @@ read_rational:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L80
 			.L81:
 			// @loc tiff_ifd.hydro:490
@@ -2182,8 +2182,8 @@ read_rational:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551615
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L80
 			.L83:
 			// @loc tiff_ifd.hydro:495
@@ -2202,8 +2202,8 @@ read_rational:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L80
 			end
 			// @loc tiff_ifd.hydro:500
@@ -2232,8 +2232,8 @@ read_rational:
 			t0 |= r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L80:
 		end
 		ret

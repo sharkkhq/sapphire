@@ -445,21 +445,19 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							frame locals(e0: u64), align 16
-								// @loc ico.hydro:46
-								t0 = mem8[r_s5 + r_s6]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s6
-								t0 += 1
-								t0 = mem8[r_s5 + t0]
-								t0:32 <<= 8
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0:32 |= t1:32
-								r0 := t0
-								.L1:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+							// @loc ico.hydro:46
+							t0 = mem8[r_s5 + r_s6]
+							r_s7 := t0
+							t0 := r_s6
+							t0 += 1
+							t0 = mem8[r_s5 + t0]
+							t0:32 <<= 8
+							t1 := t0
+							t0 := r_s7
+							t0:32 |= t1:32
+							r0 := t0
+							.L1:
 							ret
 						end
 
@@ -530,26 +528,24 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc ico.hydro:58
-								t0 := r_s7
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc ico.hydro:59
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L3:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc ico.hydro:58
+							t0 := r_s7
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc ico.hydro:59
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L3:
 							ret
 						end
 
@@ -563,48 +559,46 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc ico.hydro:63
-								t0 := r_s7
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc ico.hydro:64
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc ico.hydro:65
-								t0 := r_s6
-								t0 += 2
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 16
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc ico.hydro:66
-								t0 := r_s6
-								t0 += 3
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 24
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L4:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc ico.hydro:63
+							t0 := r_s7
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc ico.hydro:64
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc ico.hydro:65
+							t0 := r_s6
+							t0 += 2
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 16
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc ico.hydro:66
+							t0 := r_s6
+							t0 += 3
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 24
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L4:
 							ret
 						end
 
@@ -1496,116 +1490,114 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							frame locals(e0: u64, e1: u64), align 16
-								// @loc ico.hydro:263
-								t0 = mem32[r_s6]
-								mem32[r_s5] = t0
-								// @loc ico.hydro:264
-								t0 = mem32[r_s6 + 4]
-								mem32[r_s5 + 4] = t0
-								// @loc ico.hydro:265
-								t0 = mem32[r_s6 + 8]
-								mem32[r_s5 + 8] = t0
-								// @loc ico.hydro:266
-								t0 = mem32[r_s6 + 12]
-								mem32[r_s5 + 12] = t0
-								// @loc ico.hydro:267
-								t0 = mem32[r_s6 + 16]
-								mem32[r_s5 + 16] = t0
-								// @loc ico.hydro:268
-								t0 = mem32[r_s6 + 20]
-								mem32[r_s5 + 20] = t0
-								// @loc ico.hydro:269
-								t0 = mem32[r_s6 + 24]
-								mem32[r_s5 + 24] = t0
-								// @loc ico.hydro:270
-								t0 = mem32[r_s6 + 28]
-								mem32[r_s5 + 28] = t0
-								// @loc ico.hydro:271
-								t0 = mem16[r_s6 + 32]
-								mem16[r_s5 + 32] = t0
-								// @loc ico.hydro:272
-								t0 = mem16[r_s6 + 34]
-								mem16[r_s5 + 34] = t0
-								// @loc ico.hydro:273
-								t0 = mem8[r_s6 + 36]
-								mem8[r_s5 + 36] = t0
-								// @loc ico.hydro:274
-								t0 = mem8[r_s6 + 37]
-								mem8[r_s5 + 37] = t0
-								// @loc ico.hydro:275
-								t0 = mem8[r_s6 + 38]
-								mem8[r_s5 + 38] = t0
-								// @loc ico.hydro:276
-								t0 = mem8[r_s6 + 39]
-								mem8[r_s5 + 39] = t0
-								// @loc ico.hydro:277
-								t0 := r_s5
-								t0 += 40
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s6
-								t0 += 40
-								t0 = mem8[t0]
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc ico.hydro:278
-								t0 := r_s5
-								t0 += 40
-								mem64[stack + frame.e0] = t0
-								t0 = 1
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s6
-								t0 += 40
-								t0 = mem8[t0 + 1]
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc ico.hydro:279
-								t0 := r_s5
-								t0 += 40
-								mem64[stack + frame.e0] = t0
-								t0 = 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s6
-								t0 += 40
-								t0 = mem8[t0 + 2]
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc ico.hydro:280
-								t0 := r_s5
-								t0 += 40
-								mem64[stack + frame.e0] = t0
-								t0 = 3
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s6
-								t0 += 40
-								t0 = mem8[t0 + 3]
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc ico.hydro:281
-								t0 = mem16[r_s6 + 44]
-								mem16[r_s5 + 44] = t0
-								// @loc ico.hydro:282
-								t0 = mem16[r_s6 + 46]
-								mem16[r_s5 + 46] = t0
-								// @loc ico.hydro:283
-								t0 = mem64[r_s6 + 48]
-								mem64[r_s5 + 48] = t0
-								// @loc ico.hydro:284
-								t0 = mem64[r_s6 + 56]
-								mem64[r_s5 + 56] = t0
-								.L25:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							// @loc ico.hydro:263
+							t0 = mem32[r_s6]
+							mem32[r_s5] = t0
+							// @loc ico.hydro:264
+							t0 = mem32[r_s6 + 4]
+							mem32[r_s5 + 4] = t0
+							// @loc ico.hydro:265
+							t0 = mem32[r_s6 + 8]
+							mem32[r_s5 + 8] = t0
+							// @loc ico.hydro:266
+							t0 = mem32[r_s6 + 12]
+							mem32[r_s5 + 12] = t0
+							// @loc ico.hydro:267
+							t0 = mem32[r_s6 + 16]
+							mem32[r_s5 + 16] = t0
+							// @loc ico.hydro:268
+							t0 = mem32[r_s6 + 20]
+							mem32[r_s5 + 20] = t0
+							// @loc ico.hydro:269
+							t0 = mem32[r_s6 + 24]
+							mem32[r_s5 + 24] = t0
+							// @loc ico.hydro:270
+							t0 = mem32[r_s6 + 28]
+							mem32[r_s5 + 28] = t0
+							// @loc ico.hydro:271
+							t0 = mem16[r_s6 + 32]
+							mem16[r_s5 + 32] = t0
+							// @loc ico.hydro:272
+							t0 = mem16[r_s6 + 34]
+							mem16[r_s5 + 34] = t0
+							// @loc ico.hydro:273
+							t0 = mem8[r_s6 + 36]
+							mem8[r_s5 + 36] = t0
+							// @loc ico.hydro:274
+							t0 = mem8[r_s6 + 37]
+							mem8[r_s5 + 37] = t0
+							// @loc ico.hydro:275
+							t0 = mem8[r_s6 + 38]
+							mem8[r_s5 + 38] = t0
+							// @loc ico.hydro:276
+							t0 = mem8[r_s6 + 39]
+							mem8[r_s5 + 39] = t0
+							// @loc ico.hydro:277
+							t0 := r_s5
+							t0 += 40
+							r_s7 := t0
+							t0 = 0
+							t1 := r_s7
+							t0 += t1
+							r_s7 := t0
+							t0 := r_s6
+							t0 += 40
+							t0 = mem8[t0]
+							t1 := r_s7
+							mem8[t1] = t0
+							// @loc ico.hydro:278
+							t0 := r_s5
+							t0 += 40
+							r_s7 := t0
+							t0 = 1
+							t1 := r_s7
+							t0 += t1
+							r_s7 := t0
+							t0 := r_s6
+							t0 += 40
+							t0 = mem8[t0 + 1]
+							t1 := r_s7
+							mem8[t1] = t0
+							// @loc ico.hydro:279
+							t0 := r_s5
+							t0 += 40
+							r_s7 := t0
+							t0 = 2
+							t1 := r_s7
+							t0 += t1
+							r_s7 := t0
+							t0 := r_s6
+							t0 += 40
+							t0 = mem8[t0 + 2]
+							t1 := r_s7
+							mem8[t1] = t0
+							// @loc ico.hydro:280
+							t0 := r_s5
+							t0 += 40
+							r_s7 := t0
+							t0 = 3
+							t1 := r_s7
+							t0 += t1
+							r_s7 := t0
+							t0 := r_s6
+							t0 += 40
+							t0 = mem8[t0 + 3]
+							t1 := r_s7
+							mem8[t1] = t0
+							// @loc ico.hydro:281
+							t0 = mem16[r_s6 + 44]
+							mem16[r_s5 + 44] = t0
+							// @loc ico.hydro:282
+							t0 = mem16[r_s6 + 46]
+							mem16[r_s5 + 46] = t0
+							// @loc ico.hydro:283
+							t0 = mem64[r_s6 + 48]
+							mem64[r_s5 + 48] = t0
+							// @loc ico.hydro:284
+							t0 = mem64[r_s6 + 56]
+							mem64[r_s5 + 56] = t0
+							.L25:
 							ret
 						end
 
@@ -3597,7 +3589,7 @@ contract _hydro_cb_44
 
 					// @hydro-local encode_bound width u32 ico.hydro 722 2 0 0 4 7
 					// @hydro-local encode_bound height u32 ico.hydro 722 2 1 0 4 7
-					// @hydro-local encode_bound flags u32 ico.hydro 722 0 0 0 4 3
+					// @hydro-local encode_bound flags u32 ico.hydro 722 2 2 0 4 7
 					// @hydro-local encode_bound w64 u64 ico.hydro 726 2 3 0 8 6
 					// @hydro-local encode_bound h64 u64 ico.hydro 727 2 2 0 8 6
 					// @hydro-local encode_bound xor_bytes u64 ico.hydro 728 2 1 0 8 6
@@ -3611,57 +3603,54 @@ contract _hydro_cb_44
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-							frame locals(l2: u64), align 16
-								r_s5:32 := a0:32
-								r_s6:32 := a1:32
-								t0:32 := a2:32
-								mem64[stack + frame.l2] = t0
-								// @loc ico.hydro:723
-								if r_s5 == 0 then
-									goto .L76
-								end
-								if r_s6 == 0 then
-									goto .L76
-								end
-								if r_s5 >u 256 then
-									goto .L76
-								end
-								if r_s6 <=u 256 then
-									goto .L75
-								end
-								.L76:
-								// @loc ico.hydro:724
-								r0 = 0
-								goto .L74
-								.L75:
-								// @loc ico.hydro:726
-								t0 := r_s5
-								r_s8 := t0
-								// @loc ico.hydro:727
-								t0 := r_s6
-								r_s7 := t0
-								// @loc ico.hydro:728
-								t0 := r_s8
-								t0 *= r_s7
-								t0 <<= 2
-								r_s6 := t0
-								// @loc ico.hydro:729
-								t0 := r_s8
-								t0 += 31
-								t0 >>= 5
-								t0 <<= 2
-								r_s8 := t0
-								// @loc ico.hydro:730
-								t0 := r_s8
-								t0 *= r_s7
-								r_s8 := t0
-								// @loc ico.hydro:731
-								t0 := r_s6
-								t0 += 62
-								t0 += r_s8
-								r0 := t0
-								.L74:
+							r_s5:32 := a0:32
+							r_s6:32 := a1:32
+							r_s7:32 := a2:32
+							// @loc ico.hydro:723
+							if r_s5 == 0 then
+								goto .L76
 							end
+							if r_s6 == 0 then
+								goto .L76
+							end
+							if r_s5 >u 256 then
+								goto .L76
+							end
+							if r_s6 <=u 256 then
+								goto .L75
+							end
+							.L76:
+							// @loc ico.hydro:724
+							r0 = 0
+							goto .L74
+							.L75:
+							// @loc ico.hydro:726
+							t0 := r_s5
+							r_s8 := t0
+							// @loc ico.hydro:727
+							t0 := r_s6
+							r_s7 := t0
+							// @loc ico.hydro:728
+							t0 := r_s8
+							t0 *= r_s7
+							t0 <<= 2
+							r_s6 := t0
+							// @loc ico.hydro:729
+							t0 := r_s8
+							t0 += 31
+							t0 >>= 5
+							t0 <<= 2
+							r_s8 := t0
+							// @loc ico.hydro:730
+							t0 := r_s8
+							t0 *= r_s7
+							r_s8 := t0
+							// @loc ico.hydro:731
+							t0 := r_s6
+							t0 += 62
+							t0 += r_s8
+							r0 := t0
+							.L74:
 							ret
 						end
 
@@ -3711,6 +3700,6 @@ contract _hydro_cb_44
 					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
 					// @hydro-input kind=hydro path=std/image/ico.hydro ver=1.0.0 blake3=5ff60af05bcc8fab980f18d468dd4ec0b79b8d110977e883cc6f4f7ff71a4914
-					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f47c0a279751a091113fe18951b5f16e760617a7989a1a3f9a2c89c275bd23ae
+					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f4112ecf4a1402305dabec73f3534df7d164606c194c90b93e269a6376d98837
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

@@ -1258,26 +1258,24 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc jpegls.hydro:105
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc jpegls.hydro:106
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L1:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc jpegls.hydro:105
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc jpegls.hydro:106
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L1:
 							ret
 						end
 
@@ -1291,26 +1289,24 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc jpegls.hydro:110
-								t0 := r_s7
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc jpegls.hydro:111
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L2:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc jpegls.hydro:110
+							t0 := r_s7
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc jpegls.hydro:111
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L2:
 							ret
 						end
 
@@ -1598,38 +1594,36 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								r_s5:32 := a0:32
-								r_s6:32 := a1:32
-								// @loc jpegls.hydro:189
-								if r_s5 == 0 then
-									goto .L20
-								end
-								if r_s6 ~= 0 then
-									goto .L19
-								end
-								.L20:
-								// @loc jpegls.hydro:190
-								r0 = 0
-								goto .L18
-								.L19:
-								// @loc jpegls.hydro:192
-								t0 := r_s5
-								mem64[stack + frame.e0] = t0
-								t0 := r_s6
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 *= t1
-								t0 <<= 2
-								r_s8 := t0
-								// @loc jpegls.hydro:193
-								t0 = 6400
-								t0 += r_s8
-								t0 += 8
-								r0 := t0
-								.L18:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s5:32 := a0:32
+							r_s6:32 := a1:32
+							// @loc jpegls.hydro:189
+							if r_s5 == 0 then
+								goto .L20
 							end
+							if r_s6 ~= 0 then
+								goto .L19
+							end
+							.L20:
+							// @loc jpegls.hydro:190
+							r0 = 0
+							goto .L18
+							.L19:
+							// @loc jpegls.hydro:192
+							t0 := r_s5
+							r_s7 := t0
+							t0 := r_s6
+							t1 := t0
+							t0 := r_s7
+							t0 *= t1
+							t0 <<= 2
+							r_s8 := t0
+							// @loc jpegls.hydro:193
+							t0 = 6400
+							t0 += r_s8
+							t0 += 8
+							r0 := t0
+							.L18:
 							ret
 						end
 
@@ -4040,161 +4034,159 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								// @loc jpegls.hydro:631
-								t0 = smem32[r_s5 + 5960]
-								t0 += 32
-								t0 = sext32(t0)
-								t0 >>>= 6
-								r_s7 := t0
-								// @loc jpegls.hydro:632
-								if r_s7 <s 2 then
-									// @loc jpegls.hydro:633
-									r_s7 = 2
-								end
-								// @loc jpegls.hydro:635
-								r_s8 = 0
-								// @loc jpegls.hydro:636
-								.L168:
-								if r_s8 >=u 367 then
-									goto .L169
-								end
-								// @loc jpegls.hydro:637
-								t0 := r_s5
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 := r_s7
-								mem32[t1] = t0
-								// @loc jpegls.hydro:638
-								t0 := r_s5
-								t1 = 4388
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 1
-								mem32[t1] = t0
-								// @loc jpegls.hydro:639
-								r_s8:32 += 1
-								goto .L168
-								.L169:
-								// @loc jpegls.hydro:641
-								r_s8 = 0
-								// @loc jpegls.hydro:642
-								.L170:
-								if r_s8 >=u 365 then
-									goto .L171
-								end
-								// @loc jpegls.hydro:643
-								t0 := r_s5
-								t0 += 1468
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem32[t1] = t0
-								// @loc jpegls.hydro:644
-								t0 := r_s5
-								t0 += 2928
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem32[t1] = t0
-								// @loc jpegls.hydro:645
-								r_s8:32 += 1
-								goto .L170
-								.L171:
-								// @loc jpegls.hydro:647
-								t0 := r_s5
-								t1 = 5856
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 = 0
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem32[t1] = t0
-								// @loc jpegls.hydro:648
-								t0 := r_s5
-								t1 = 5856
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 = 1
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem32[t1] = t0
-								// @loc jpegls.hydro:649
-								r_s8 = 0
-								// @loc jpegls.hydro:650
-								.L172:
-								if r_s8 >=u 4 then
-									goto .L173
-								end
-								// @loc jpegls.hydro:651
-								t0 := r_s5
-								t1 = 5864
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem32[t1] = t0
-								// @loc jpegls.hydro:652
-								t0 := r_s5
-								t1 = 5880
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem32[t1] = t0
-								// @loc jpegls.hydro:653
-								t0 := r_s5
-								t1 = 5896
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t0 <<= 2
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t1 := t0
-								t0 = 0
-								mem32[t1] = t0
-								// @loc jpegls.hydro:654
-								r_s8:32 += 1
-								goto .L172
-								.L173:
-								// @loc jpegls.hydro:656
-								t0 = 0
-								mem32[r_s5 + 6116] = t0
-								.L167:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							// @loc jpegls.hydro:631
+							t0 = smem32[r_s5 + 5960]
+							t0 += 32
+							t0 = sext32(t0)
+							t0 >>>= 6
+							r_s7 := t0
+							// @loc jpegls.hydro:632
+							if r_s7 <s 2 then
+								// @loc jpegls.hydro:633
+								r_s7 = 2
 							end
+							// @loc jpegls.hydro:635
+							r_s8 = 0
+							// @loc jpegls.hydro:636
+							.L168:
+							if r_s8 >=u 367 then
+								goto .L169
+							end
+							// @loc jpegls.hydro:637
+							t0 := r_s5
+							r_s6 := t0
+							t0 := r_s8
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 := r_s7
+							mem32[t1] = t0
+							// @loc jpegls.hydro:638
+							t0 := r_s5
+							t1 = 4388
+							t0 += t1
+							r_s6 := t0
+							t0 := r_s8
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 = 1
+							mem32[t1] = t0
+							// @loc jpegls.hydro:639
+							r_s8:32 += 1
+							goto .L168
+							.L169:
+							// @loc jpegls.hydro:641
+							r_s8 = 0
+							// @loc jpegls.hydro:642
+							.L170:
+							if r_s8 >=u 365 then
+								goto .L171
+							end
+							// @loc jpegls.hydro:643
+							t0 := r_s5
+							t0 += 1468
+							r_s6 := t0
+							t0 := r_s8
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 = 0
+							mem32[t1] = t0
+							// @loc jpegls.hydro:644
+							t0 := r_s5
+							t0 += 2928
+							r_s6 := t0
+							t0 := r_s8
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 = 0
+							mem32[t1] = t0
+							// @loc jpegls.hydro:645
+							r_s8:32 += 1
+							goto .L170
+							.L171:
+							// @loc jpegls.hydro:647
+							t0 := r_s5
+							t1 = 5856
+							t0 += t1
+							r_s6 := t0
+							t0 = 0
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 = 0
+							mem32[t1] = t0
+							// @loc jpegls.hydro:648
+							t0 := r_s5
+							t1 = 5856
+							t0 += t1
+							r_s6 := t0
+							t0 = 1
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 = 0
+							mem32[t1] = t0
+							// @loc jpegls.hydro:649
+							r_s8 = 0
+							// @loc jpegls.hydro:650
+							.L172:
+							if r_s8 >=u 4 then
+								goto .L173
+							end
+							// @loc jpegls.hydro:651
+							t0 := r_s5
+							t1 = 5864
+							t0 += t1
+							r_s6 := t0
+							t0 := r_s8
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 = 0
+							mem32[t1] = t0
+							// @loc jpegls.hydro:652
+							t0 := r_s5
+							t1 = 5880
+							t0 += t1
+							r_s6 := t0
+							t0 := r_s8
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 = 0
+							mem32[t1] = t0
+							// @loc jpegls.hydro:653
+							t0 := r_s5
+							t1 = 5896
+							t0 += t1
+							r_s6 := t0
+							t0 := r_s8
+							t0 <<= 2
+							t1 := r_s6
+							t0 += t1
+							t1 := t0
+							t0 = 0
+							mem32[t1] = t0
+							// @loc jpegls.hydro:654
+							r_s8:32 += 1
+							goto .L172
+							.L173:
+							// @loc jpegls.hydro:656
+							t0 = 0
+							mem32[r_s5 + 6116] = t0
+							.L167:
 							ret
 						end
 
@@ -4240,112 +4232,110 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								r_s6:32 := a1:32
-								// @loc jpegls.hydro:674
-								.L176:
-								t0 = mem32[r_s5 + 6040]
-								if t0 >=u r_s6 then
-									goto .L177
-								end
-								// @loc jpegls.hydro:675
-								t0 = mem32[r_s5 + 6048]
-								if t0 ~= 0 then
-									goto .L179
-								end
-								t0 = mem64[r_s5 + 6024]
-								t1 = mem64[r_s5 + 6032]
-								if t0 <u t1 then
-									goto .L178
-								end
-								.L179:
-								// @loc jpegls.hydro:676
-								movi @t0, 18446744073709551610
-								mem32[r_s5 + 6052] = t0
-								// @loc jpegls.hydro:677
-								movi @t0, 18446744073709551610
-								r0 := t0
-								goto .L175
-								.L178:
-								// @loc jpegls.hydro:679
-								t0 = mem64[r_s5 + 6056]
-								mem64[stack + frame.e0] = t0
-								t0 = mem64[r_s5 + 6024]
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
-								r_s8 := t0
-								// @loc jpegls.hydro:680
-								t0 = mem32[r_s5 + 6044]
-								if t0 ~= 0 then
-									// @loc jpegls.hydro:681
-									t0 := r_s8
-									t1 = 128
-									t0 &= t1
-									if t0 ~= 0 then
-										// @loc jpegls.hydro:682
-										t0 = 1
-										mem32[r_s5 + 6048] = t0
-										// @loc jpegls.hydro:683
-										movi @t0, 18446744073709551614
-										mem32[r_s5 + 6052] = t0
-										// @loc jpegls.hydro:684
-										movi @t0, 18446744073709551614
-										r0 := t0
-										goto .L175
-									end
-									// @loc jpegls.hydro:686
-									t0 = mem64[r_s5 + 6024]
-									t0 += 1
-									mem64[r_s5 + 6024] = t0
-									// @loc jpegls.hydro:687
-									t0 = mem64[r_s5 + 6016]
-									t0 <<= 7
-									mem64[stack + frame.e0] = t0
-									t0 := r_s8
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 |= t1
-									mem64[r_s5 + 6016] = t0
-									// @loc jpegls.hydro:688
-									t0 = mem32[r_s5 + 6040]
-									t0:32 += 7
-									mem32[r_s5 + 6040] = t0
-									// @loc jpegls.hydro:689
-									t0 = 0
-									mem32[r_s5 + 6044] = t0
-								else
-									// @loc jpegls.hydro:691
-									t0 = mem64[r_s5 + 6024]
-									t0 += 1
-									mem64[r_s5 + 6024] = t0
-									// @loc jpegls.hydro:692
-									t0 = mem64[r_s5 + 6016]
-									t0 <<= 8
-									mem64[stack + frame.e0] = t0
-									t0 := r_s8
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 |= t1
-									mem64[r_s5 + 6016] = t0
-									// @loc jpegls.hydro:693
-									t0 = mem32[r_s5 + 6040]
-									t0:32 += 8
-									mem32[r_s5 + 6040] = t0
-									// @loc jpegls.hydro:694
-									if r_s8 == 255 then
-										// @loc jpegls.hydro:695
-										t0 = 1
-										mem32[r_s5 + 6044] = t0
-									end
-								end
-								goto .L176
-								.L177:
-								// @loc jpegls.hydro:699
-								r0 = 0
-								.L175:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s6:32 := a1:32
+							// @loc jpegls.hydro:674
+							.L176:
+							t0 = mem32[r_s5 + 6040]
+							if t0 >=u r_s6 then
+								goto .L177
 							end
+							// @loc jpegls.hydro:675
+							t0 = mem32[r_s5 + 6048]
+							if t0 ~= 0 then
+								goto .L179
+							end
+							t0 = mem64[r_s5 + 6024]
+							t1 = mem64[r_s5 + 6032]
+							if t0 <u t1 then
+								goto .L178
+							end
+							.L179:
+							// @loc jpegls.hydro:676
+							movi @t0, 18446744073709551610
+							mem32[r_s5 + 6052] = t0
+							// @loc jpegls.hydro:677
+							movi @t0, 18446744073709551610
+							r0 := t0
+							goto .L175
+							.L178:
+							// @loc jpegls.hydro:679
+							t0 = mem64[r_s5 + 6056]
+							r_s7 := t0
+							t0 = mem64[r_s5 + 6024]
+							t1 := r_s7
+							t0 += t1
+							t0 = mem8[t0]
+							r_s8 := t0
+							// @loc jpegls.hydro:680
+							t0 = mem32[r_s5 + 6044]
+							if t0 ~= 0 then
+								// @loc jpegls.hydro:681
+								t0 := r_s8
+								t1 = 128
+								t0 &= t1
+								if t0 ~= 0 then
+									// @loc jpegls.hydro:682
+									t0 = 1
+									mem32[r_s5 + 6048] = t0
+									// @loc jpegls.hydro:683
+									movi @t0, 18446744073709551614
+									mem32[r_s5 + 6052] = t0
+									// @loc jpegls.hydro:684
+									movi @t0, 18446744073709551614
+									r0 := t0
+									goto .L175
+								end
+								// @loc jpegls.hydro:686
+								t0 = mem64[r_s5 + 6024]
+								t0 += 1
+								mem64[r_s5 + 6024] = t0
+								// @loc jpegls.hydro:687
+								t0 = mem64[r_s5 + 6016]
+								t0 <<= 7
+								r_s7 := t0
+								t0 := r_s8
+								t1 := t0
+								t0 := r_s7
+								t0 |= t1
+								mem64[r_s5 + 6016] = t0
+								// @loc jpegls.hydro:688
+								t0 = mem32[r_s5 + 6040]
+								t0:32 += 7
+								mem32[r_s5 + 6040] = t0
+								// @loc jpegls.hydro:689
+								t0 = 0
+								mem32[r_s5 + 6044] = t0
+							else
+								// @loc jpegls.hydro:691
+								t0 = mem64[r_s5 + 6024]
+								t0 += 1
+								mem64[r_s5 + 6024] = t0
+								// @loc jpegls.hydro:692
+								t0 = mem64[r_s5 + 6016]
+								t0 <<= 8
+								r_s7 := t0
+								t0 := r_s8
+								t1 := t0
+								t0 := r_s7
+								t0 |= t1
+								mem64[r_s5 + 6016] = t0
+								// @loc jpegls.hydro:693
+								t0 = mem32[r_s5 + 6040]
+								t0:32 += 8
+								mem32[r_s5 + 6040] = t0
+								// @loc jpegls.hydro:694
+								if r_s8 == 255 then
+									// @loc jpegls.hydro:695
+									t0 = 1
+									mem32[r_s5 + 6044] = t0
+								end
+							end
+							goto .L176
+							.L177:
+							// @loc jpegls.hydro:699
+							r0 = 0
+							.L175:
 							ret
 						end
 
@@ -5467,25 +5457,23 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s6:32 := a1:32
-								r_s7:32 := a2:32
-								// @loc jpegls.hydro:926
-								t0 := r_s6
-								mem64[stack + frame.e0] = t0
-								t0 = mem32[r_s5 + 5920]
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 *= t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								r0 := t0
-								.L203:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s6:32 := a1:32
+							r_s7:32 := a2:32
+							// @loc jpegls.hydro:926
+							t0 := r_s6
+							r_s8 := t0
+							t0 = mem32[r_s5 + 5920]
+							t1 := t0
+							t0 := r_s8
+							t0 *= t1
+							r_s8 := t0
+							t0 := r_s7
+							t1 := t0
+							t0 := r_s8
+							t0 += t1
+							r0 := t0
+							.L203:
 							ret
 						end
 
@@ -11052,42 +11040,40 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-							frame locals(e0: u64), align 16
-								r_s6 = zext8(r_s6)
-								// @loc jpegls.hydro:1702
-								r_s8 = 0
-								// @loc jpegls.hydro:1703
-								.L382:
-								t0 = mem32[r_s5 + 5932]
-								if r_s8 >=u t0 then
-									goto .L383
-								end
-								// @loc jpegls.hydro:1704
-								t0 := r_s5
-								t1 = 5912
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s8
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
-								if t0 == r_s6 then
-									// @loc jpegls.hydro:1705
-									t0 := r_s8
-									t0 = sext32(t0)
-									r0 := t0
-									goto .L381
-								end
-								// @loc jpegls.hydro:1707
-								r_s8:32 += 1
-								goto .L382
-								.L383:
-								// @loc jpegls.hydro:1709
-								movi @t0, 18446744073709551615
-								r0 := t0
-								.L381:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s6 = zext8(r_s6)
+							// @loc jpegls.hydro:1702
+							r_s8 = 0
+							// @loc jpegls.hydro:1703
+							.L382:
+							t0 = mem32[r_s5 + 5932]
+							if r_s8 >=u t0 then
+								goto .L383
 							end
+							// @loc jpegls.hydro:1704
+							t0 := r_s5
+							t1 = 5912
+							t0 += t1
+							r_s7 := t0
+							t0 := r_s8
+							t1 := r_s7
+							t0 += t1
+							t0 = mem8[t0]
+							if t0 == r_s6 then
+								// @loc jpegls.hydro:1705
+								t0 := r_s8
+								t0 = sext32(t0)
+								r0 := t0
+								goto .L381
+							end
+							// @loc jpegls.hydro:1707
+							r_s8:32 += 1
+							goto .L382
+							.L383:
+							// @loc jpegls.hydro:1709
+							movi @t0, 18446744073709551615
+							r0 := t0
+							.L381:
 							ret
 						end
 
@@ -13453,7 +13439,7 @@ contract _hydro_cb_43
 					// @hydro-local encode_bound width u32 jpegls.hydro 2217 2 0 0 4 7
 					// @hydro-local encode_bound height u32 jpegls.hydro 2217 2 1 0 4 7
 					// @hydro-local encode_bound flags u32 jpegls.hydro 2217 2 2 0 4 7
-					// @hydro-local encode_bound _unused_flags u32 jpegls.hydro 2221 0 0 8 4 2
+					// @hydro-local encode_bound _unused_flags u32 jpegls.hydro 2221 2 3 0 4 6
 					// @hydro-local encode_bound pixels u64 jpegls.hydro 2222 2 3 0 8 6
 					// @loc jpegls.hydro:2217
 					align 4
@@ -13463,7 +13449,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-							frame locals(e0: u64, l3: u64), align 16
+							frame locals(e0: u64), align 16
 								r_s5:32 := a0:32
 								r_s6:32 := a1:32
 								r_s7:32 := a2:32
@@ -13488,8 +13474,7 @@ contract _hydro_cb_43
 								goto .L489
 								.L490:
 								// @loc jpegls.hydro:2221
-								t0 := r_s7
-								mem64[stack + frame.l3] = t0
+								r_s8 := r_s7
 								// @loc jpegls.hydro:2222
 								t0 := r_s5
 								mem64[stack + frame.e0] = t0

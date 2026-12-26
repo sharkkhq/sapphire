@@ -3068,67 +3068,65 @@ _next_visit_mark:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc egraph.hydro:646
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc egraph.hydro:646
+		t0 := r_s5
+		t0 = mem32[t0 + 80]
+		movi @t1, 4294967295
+		if t0 == t1 then
+			// @loc egraph.hydro:647
 			t0 := r_s5
-			t0 = mem32[t0 + 80]
-			movi @t1, 4294967295
-			if t0 == t1 then
-				// @loc egraph.hydro:647
-				t0 := r_s5
-				t0 = mem64[t0 + 8]
-				r_s7 := t0
-				// @loc egraph.hydro:648
-				r_s8 = 0
-				// @loc egraph.hydro:649
-				.L82:
-				t0 := r_s5
-				t0 = mem32[t0 + 60]
-				if r_s8 >=u t0 then
-					goto .L83
-				end
-				// @loc egraph.hydro:650
-				t0 := r_s8
-				t1 = 72
-				t0 *= t1
-				t1 := r_s7
-				t0 += t1
-				t0 += 48
-				t1 := t0
-				t0 = 0
-				mem32[t1] = t0
-				// @loc egraph.hydro:651
-				t0 := r_s8
-				t0:32 += 1
-				r_s8 := t0
-				goto .L82
-				.L83:
-				// @loc egraph.hydro:653
-				t0 := r_s5
-				t0 += 80
-				t1 := t0
-				t0 = 1
-				mem32[t1] = t0
-				// @loc egraph.hydro:654
-				r0 = 1
-				goto .L81
+			t0 = mem64[t0 + 8]
+			r_s7 := t0
+			// @loc egraph.hydro:648
+			r_s8 = 0
+			// @loc egraph.hydro:649
+			.L82:
+			t0 := r_s5
+			t0 = mem32[t0 + 60]
+			if r_s8 >=u t0 then
+				goto .L83
 			end
-			// @loc egraph.hydro:656
+			// @loc egraph.hydro:650
+			t0 := r_s8
+			t1 = 72
+			t0 *= t1
+			t1 := r_s7
+			t0 += t1
+			t0 += 48
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc egraph.hydro:651
+			t0 := r_s8
+			t0:32 += 1
+			r_s8 := t0
+			goto .L82
+			.L83:
+			// @loc egraph.hydro:653
 			t0 := r_s5
 			t0 += 80
-			mem64[stack + frame.e0] = t0
-			t0 := r_s5
-			t0 = mem32[t0 + 80]
-			t0:32 += 1
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = 1
 			mem32[t1] = t0
-			// @loc egraph.hydro:657
-			t0 := r_s5
-			t0 = mem32[t0 + 80]
-			r0 := t0
-			.L81:
+			// @loc egraph.hydro:654
+			r0 = 1
+			goto .L81
 		end
+		// @loc egraph.hydro:656
+		t0 := r_s5
+		t0 += 80
+		r_s6 := t0
+		t0 := r_s5
+		t0 = mem32[t0 + 80]
+		t0:32 += 1
+		t1 := r_s6
+		mem32[t1] = t0
+		// @loc egraph.hydro:657
+		t0 := r_s5
+		t0 = mem32[t0 + 80]
+		r0 := t0
+		.L81:
 		ret
 	end
 
@@ -3142,67 +3140,65 @@ _next_edge_mark:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64), align 16
-			// @loc egraph.hydro:661
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		// @loc egraph.hydro:661
+		t0 := r_s5
+		t0 = mem32[t0 + 84]
+		movi @t1, 4294967295
+		if t0 == t1 then
+			// @loc egraph.hydro:662
 			t0 := r_s5
-			t0 = mem32[t0 + 84]
-			movi @t1, 4294967295
-			if t0 == t1 then
-				// @loc egraph.hydro:662
-				t0 := r_s5
-				t0 = mem64[t0 + 8]
-				r_s7 := t0
-				// @loc egraph.hydro:663
-				r_s8 = 0
-				// @loc egraph.hydro:664
-				.L85:
-				t0 := r_s5
-				t0 = mem32[t0 + 60]
-				if r_s8 >=u t0 then
-					goto .L86
-				end
-				// @loc egraph.hydro:665
-				t0 := r_s8
-				t1 = 72
-				t0 *= t1
-				t1 := r_s7
-				t0 += t1
-				t0 += 52
-				t1 := t0
-				t0 = 0
-				mem32[t1] = t0
-				// @loc egraph.hydro:666
-				t0 := r_s8
-				t0:32 += 1
-				r_s8 := t0
-				goto .L85
-				.L86:
-				// @loc egraph.hydro:668
-				t0 := r_s5
-				t0 += 84
-				t1 := t0
-				t0 = 1
-				mem32[t1] = t0
-				// @loc egraph.hydro:669
-				r0 = 1
-				goto .L84
+			t0 = mem64[t0 + 8]
+			r_s7 := t0
+			// @loc egraph.hydro:663
+			r_s8 = 0
+			// @loc egraph.hydro:664
+			.L85:
+			t0 := r_s5
+			t0 = mem32[t0 + 60]
+			if r_s8 >=u t0 then
+				goto .L86
 			end
-			// @loc egraph.hydro:671
+			// @loc egraph.hydro:665
+			t0 := r_s8
+			t1 = 72
+			t0 *= t1
+			t1 := r_s7
+			t0 += t1
+			t0 += 52
+			t1 := t0
+			t0 = 0
+			mem32[t1] = t0
+			// @loc egraph.hydro:666
+			t0 := r_s8
+			t0:32 += 1
+			r_s8 := t0
+			goto .L85
+			.L86:
+			// @loc egraph.hydro:668
 			t0 := r_s5
 			t0 += 84
-			mem64[stack + frame.e0] = t0
-			t0 := r_s5
-			t0 = mem32[t0 + 84]
-			t0:32 += 1
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = 1
 			mem32[t1] = t0
-			// @loc egraph.hydro:672
-			t0 := r_s5
-			t0 = mem32[t0 + 84]
-			r0 := t0
-			.L84:
+			// @loc egraph.hydro:669
+			r0 = 1
+			goto .L84
 		end
+		// @loc egraph.hydro:671
+		t0 := r_s5
+		t0 += 84
+		r_s6 := t0
+		t0 := r_s5
+		t0 = mem32[t0 + 84]
+		t0:32 += 1
+		t1 := r_s6
+		mem32[t1] = t0
+		// @loc egraph.hydro:672
+		t0 := r_s5
+		t0 = mem32[t0 + 84]
+		r0 := t0
+		.L84:
 		ret
 	end
 
@@ -5510,8 +5506,8 @@ explain:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L160
 			.L161:
 			// @loc egraph.hydro:1132
@@ -5530,8 +5526,8 @@ explain:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L160
 			.L163:
 			// @loc egraph.hydro:1135
@@ -5540,8 +5536,8 @@ explain:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L160
 			end
 			// @loc egraph.hydro:1138
@@ -5561,8 +5557,8 @@ explain:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L160
 			end
 			// @loc egraph.hydro:1141
@@ -5578,8 +5574,8 @@ explain:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L160
 			.L165:
 			// @loc egraph.hydro:1145
@@ -5614,8 +5610,8 @@ explain:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L160
 			end
 			// @loc egraph.hydro:1155
@@ -5689,8 +5685,8 @@ explain:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc egraph.hydro:1154
@@ -5743,8 +5739,8 @@ explain:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				mem64[stack + frame.dr0] = r0
 				mem64[stack + frame.dr1] = r1
 				// @loc egraph.hydro:1154
@@ -5831,8 +5827,8 @@ explain:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						mem64[stack + frame.dr0] = r0
 						mem64[stack + frame.dr1] = r1
 						// @loc egraph.hydro:1154
@@ -5914,8 +5910,8 @@ explain:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						mem64[stack + frame.dr0] = r0
 						mem64[stack + frame.dr1] = r1
 						// @loc egraph.hydro:1154
@@ -5998,8 +5994,8 @@ explain:
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									mem64[stack + frame.dr0] = r0
 									mem64[stack + frame.dr1] = r1
 									// @loc egraph.hydro:1154
@@ -6031,8 +6027,8 @@ explain:
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									mem64[stack + frame.dr0] = r0
 									mem64[stack + frame.dr1] = r1
 									// @loc egraph.hydro:1154
@@ -6086,8 +6082,8 @@ explain:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						mem64[stack + frame.dr0] = r0
 						mem64[stack + frame.dr1] = r1
 						// @loc egraph.hydro:1154
@@ -6116,8 +6112,8 @@ explain:
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc egraph.hydro:1154

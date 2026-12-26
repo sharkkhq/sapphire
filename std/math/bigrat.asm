@@ -1035,8 +1035,8 @@ _bi_norm:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame locals(e0: u64, e1: u64), align 16
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame locals(e1: u64), align 16
 			// @loc bigrat.hydro:100
 			t0 := r_s5
 			t0 = mem32[t0 + 16]
@@ -1094,9 +1094,9 @@ _bi_norm:
 						// @loc bigrat.hydro:112
 						t0 := r_s5
 						t0 += 8
-						mem64[stack + frame.e0] = t0
+						r_s6 := t0
 						t0 = mem32[r_s7]
-						t1 = mem64[stack + frame.e0]
+						t1 := r_s6
 						mem64[t1] = t0
 						// @loc bigrat.hydro:113
 						t0 := r_s5
@@ -1123,7 +1123,7 @@ _bi_norm:
 							// @loc bigrat.hydro:119
 							t0 := r_s5
 							t0 += 8
-							mem64[stack + frame.e0] = t0
+							r_s6 := t0
 							t0 = mem32[r_s7]
 							mem64[stack + frame.e1] = t0
 							t0 = mem32[r_s7 + 4]
@@ -1131,7 +1131,7 @@ _bi_norm:
 							t1 := t0
 							t0 = mem64[stack + frame.e1]
 							t0 |= t1
-							t1 = mem64[stack + frame.e0]
+							t1 := r_s6
 							mem64[t1] = t0
 							// @loc bigrat.hydro:120
 							t0 := r_s5
@@ -1762,25 +1762,23 @@ bi_neg:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc bigrat.hydro:261
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc bigrat.hydro:261
+		t0 := r_s5
+		t0 = smem32[t0 + 24]
+		if t0 ~= 0 then
+			// @loc bigrat.hydro:262
+			t0 := r_s5
+			t0 += 24
+			r_s6 := t0
 			t0 := r_s5
 			t0 = smem32[t0 + 24]
-			if t0 ~= 0 then
-				// @loc bigrat.hydro:262
-				t0 := r_s5
-				t0 += 24
-				mem64[stack + frame.e0] = t0
-				t0 := r_s5
-				t0 = smem32[t0 + 24]
-				t0 = -t0
-				t0 = sext32(t0)
-				t1 = mem64[stack + frame.e0]
-				mem32[t1] = t0
-			end
-			.L23:
+			t0 = -t0
+			t0 = sext32(t0)
+			t1 := r_s6
+			mem32[t1] = t0
 		end
+		.L23:
 		ret
 	end
 
@@ -6888,17 +6886,15 @@ br_den:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc bigrat.hydro:1090
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 = 32
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			r0 := t0
-			.L189:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc bigrat.hydro:1090
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 32
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L189:
 		ret
 	end
 
@@ -6926,17 +6922,15 @@ br_den_c:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc bigrat.hydro:1098
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 = 32
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			r0 := t0
-			.L191:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc bigrat.hydro:1098
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 32
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L191:
 		ret
 	end
 
@@ -8234,8 +8228,8 @@ br_cmp:
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L238
 			else
 				// @loc bigrat.hydro:1249
@@ -8244,8 +8238,8 @@ br_cmp:
 					t0 = 1
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L238
 				else
 					// @loc bigrat.hydro:1251
@@ -8254,8 +8248,8 @@ br_cmp:
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 1
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L238
 					end
 				end
@@ -8319,8 +8313,8 @@ br_cmp:
 						movi @t0, 18446744073709551615
 						mem64[stack + frame.e0] = t0
 						t0 = 1
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L238
 					else
 						// @loc bigrat.hydro:1267
@@ -8329,8 +8323,8 @@ br_cmp:
 							t0 = 1
 							mem64[stack + frame.e0] = t0
 							t0 = 1
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L238
 						end
 					end
@@ -8338,8 +8332,8 @@ br_cmp:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L238
 				else
 					// @loc bigrat.hydro:1272
@@ -8348,8 +8342,8 @@ br_cmp:
 						movi @t0, 18446744073709551615
 						mem64[stack + frame.e0] = t0
 						t0 = 1
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L238
 					else
 						// @loc bigrat.hydro:1274
@@ -8358,8 +8352,8 @@ br_cmp:
 							t0 = 1
 							mem64[stack + frame.e0] = t0
 							t0 = 1
-							r1 := t0
 							r0 = mem64[stack + frame.e0]
+							r1 := t0
 							goto .L238
 						end
 					end
@@ -8367,8 +8361,8 @@ br_cmp:
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L238
 				end
 			end
@@ -8409,8 +8403,8 @@ br_cmp:
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L238
 				else
 					// @loc bigrat.hydro:1286
@@ -8419,8 +8413,8 @@ br_cmp:
 						t0 = 1
 						mem64[stack + frame.e0] = t0
 						t0 = 1
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L238
 					end
 				end
@@ -8428,8 +8422,8 @@ br_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L238
 			else
 				// @loc bigrat.hydro:1291
@@ -8438,8 +8432,8 @@ br_cmp:
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 1
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L238
 				else
 					// @loc bigrat.hydro:1293
@@ -8448,8 +8442,8 @@ br_cmp:
 						t0 = 1
 						mem64[stack + frame.e0] = t0
 						t0 = 1
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L238
 					end
 				end
@@ -8457,8 +8451,8 @@ br_cmp:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L238
 			end
 			.L240:
@@ -8494,8 +8488,8 @@ br_cmp:
 				t0 = sext32(t0)
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L238
 			end
 			// @loc bigrat.hydro:1307
@@ -8534,8 +8528,8 @@ br_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc bigrat.hydro:1312
@@ -8562,8 +8556,8 @@ br_cmp:
 			t0 = sext32(t0)
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc bigrat.hydro:1312
@@ -12696,17 +12690,15 @@ dr_d:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc bigrat.hydro:1835
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 = 64
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			r0 := t0
-			.L350:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc bigrat.hydro:1835
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 64
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L350:
 		ret
 	end
 
@@ -12734,17 +12726,15 @@ dr_d_c:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(e0: u64), align 16
-			// @loc bigrat.hydro:1843
-			t0 := r_s5
-			mem64[stack + frame.e0] = t0
-			t0 = 64
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			r0 := t0
-			.L352:
-		end
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc bigrat.hydro:1843
+		t0 := r_s5
+		r_s6 := t0
+		t0 = 64
+		t1 := r_s6
+		t0 += t1
+		r0 := t0
+		.L352:
 		ret
 	end
 
@@ -13104,8 +13094,8 @@ dr_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L363
 			.L364:
 			// @loc bigrat.hydro:1894
@@ -13114,8 +13104,8 @@ dr_cmp:
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 = 1
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L363
 			end
 			// @loc bigrat.hydro:1897
@@ -13147,8 +13137,8 @@ dr_cmp:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L363
 			.L365:
 			// @loc bigrat.hydro:1902
@@ -13164,8 +13154,8 @@ dr_cmp:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			.L363:
 		end
 		ret

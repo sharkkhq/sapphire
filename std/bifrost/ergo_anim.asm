@@ -20388,8 +20388,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L355
 					.L356:
 					// @loc ergo_anim.hydro:1253
@@ -20398,8 +20398,8 @@ contract _hydro_cb_196
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L355
 					end
 					// @loc ergo_anim.hydro:1256
@@ -20442,8 +20442,8 @@ contract _hydro_cb_196
 					t0 = mem64[stack + frame.l5]
 					mem64[stack + frame.e0] = t0
 					t0 := r_s3
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					.L355:
 				end
 				ret
@@ -20509,8 +20509,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L363
 					.L364:
 					// @loc ergo_anim.hydro:1279
@@ -20567,8 +20567,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L363
 					.L368:
 					// @loc ergo_anim.hydro:1282
@@ -20616,8 +20616,8 @@ contract _hydro_cb_196
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L363
 					.L370:
 					// @loc ergo_anim.hydro:1285
@@ -20709,8 +20709,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L363
 					.L373:
 					// @loc ergo_anim.hydro:1289
@@ -20834,8 +20834,8 @@ contract _hydro_cb_196
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L363
 					end
 					// @loc ergo_anim.hydro:1306
@@ -20870,8 +20870,8 @@ contract _hydro_cb_196
 					t0 := r_s4
 					mem64[stack + frame.e0] = t0
 					t0 := r_s3
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					.L363:
 				end
 				ret
@@ -23430,8 +23430,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L427
 					.L428:
 					// @loc ergo_anim.hydro:1451
@@ -23443,8 +23443,8 @@ contract _hydro_cb_196
 						movi @t0, 18446744073709551611
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L427
 					end
 					// @loc ergo_anim.hydro:1455
@@ -23458,8 +23458,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L427
 					.L430:
 					// @loc ergo_anim.hydro:1458
@@ -23469,8 +23469,8 @@ contract _hydro_cb_196
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L427
 					end
 					// @loc ergo_anim.hydro:1462
@@ -23960,8 +23960,8 @@ contract _hydro_cb_196
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l3]
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					.L427:
 				end
 				ret
@@ -24036,8 +24036,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L437
 					.L438:
 					// @loc ergo_anim.hydro:1510
@@ -24065,8 +24065,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551611
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l2]
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L437
 					.L440:
 					// @loc ergo_anim.hydro:1516
@@ -24080,8 +24080,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L437
 					.L442:
 					// @loc ergo_anim.hydro:1519
@@ -24091,8 +24091,8 @@ contract _hydro_cb_196
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L437
 					end
 					// @loc ergo_anim.hydro:1523
@@ -24115,8 +24115,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L437
 					.L443:
 					// @loc ergo_anim.hydro:1527
@@ -25519,8 +25519,8 @@ contract _hydro_cb_196
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l2]
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					.L437:
 				end
 				ret
@@ -25584,8 +25584,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L451
 					.L452:
 					// @loc ergo_anim.hydro:1607
@@ -25597,8 +25597,8 @@ contract _hydro_cb_196
 						movi @t0, 18446744073709551611
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l3]
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L451
 					end
 					// @loc ergo_anim.hydro:1611
@@ -25612,8 +25612,8 @@ contract _hydro_cb_196
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					goto .L451
 					.L456:
 					// @loc ergo_anim.hydro:1614
@@ -25623,8 +25623,8 @@ contract _hydro_cb_196
 						t0 = 0
 						mem64[stack + frame.e0] = t0
 						t0 = 0
-						r1 := t0
 						r0 = mem64[stack + frame.e0]
+						r1 := t0
 						goto .L451
 					end
 					// @loc ergo_anim.hydro:1618
@@ -26007,8 +26007,8 @@ contract _hydro_cb_196
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l3]
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 					.L451:
 				end
 				ret
@@ -26025,7 +26025,7 @@ contract _hydro_cb_196
 		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=643c89a824c2c5621f66f3e187c01caa95c0aa0c83d881aa148d079481bc05a0
 		// @hydro-input kind=hydro path=std/bifrost/ergo_anim.hydro ver=1.0.0 blake3=313bdb1b1c8027eabe79fd5b84df76ecb61f69ae0e32059c32b8c16bcd5ac281
 		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=4baee736ab3a793817dfedfe2e5ce05e49103a01ecbbfbe1587b6b7b1d147f9d
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=316db318f913ff92fccbf6dab258e521d1ce6cb3457cbb2e03f85bd62520a810
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=903501921b936460ca3e6533e941a2b3e6f42de4631cfbbbfdfc82d1d93e4548
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=63be1f818537c9b45416d2a2f8555644ac8c1b24c6038fd28a5ce3c8118f19bb
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=5ec0de777ff5c506d7a777c1d9f35815f0ebd9d0b3ee80b1b9639219fcca3086
 		// @hydro-input kind=asm path=std/gpu/amd/gfx.asm ver=1.0.0 blake3=9685644199f47dbce4cf880348865e10b30547a7fb8d2ab77fca34af6e7b0c00

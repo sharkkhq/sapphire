@@ -870,28 +870,26 @@ contract _hydro_cb_45
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7 = zext16(r_s7)
-								// @loc fits.hydro:105
-								t0 := r_s7
-								t0 >>= 8
-								t0 &= 255
-								t0 = zext16(t0)
-								mem8[r_s5 + r_s6] = t0
-								// @loc fits.hydro:106
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 &= 255
-								t0 = zext16(t0)
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L6:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7 = zext16(r_s7)
+							// @loc fits.hydro:105
+							t0 := r_s7
+							t0 >>= 8
+							t0 &= 255
+							t0 = zext16(t0)
+							mem8[r_s5 + r_s6] = t0
+							// @loc fits.hydro:106
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 &= 255
+							t0 = zext16(t0)
+							t1 := r_s8
+							mem8[t1] = t0
+							.L6:
 							ret
 						end
 
@@ -905,48 +903,46 @@ contract _hydro_cb_45
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc fits.hydro:110
-								t0 := r_s7
-								t0 >>= 24
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc fits.hydro:111
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 16
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc fits.hydro:112
-								t0 := r_s6
-								t0 += 2
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc fits.hydro:113
-								t0 := r_s6
-								t0 += 3
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L7:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc fits.hydro:110
+							t0 := r_s7
+							t0 >>= 24
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc fits.hydro:111
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 16
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc fits.hydro:112
+							t0 := r_s6
+							t0 += 2
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc fits.hydro:113
+							t0 := r_s6
+							t0 += 3
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L7:
 							ret
 						end
 
@@ -1068,28 +1064,26 @@ contract _hydro_cb_45
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7 = zext16(r_s7)
-								// @loc fits.hydro:122
-								t0 := r_s7
-								t0 &= 255
-								t0 = zext16(t0)
-								mem8[r_s5 + r_s6] = t0
-								// @loc fits.hydro:123
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0 &= 255
-								t0 = zext16(t0)
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L11:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7 = zext16(r_s7)
+							// @loc fits.hydro:122
+							t0 := r_s7
+							t0 &= 255
+							t0 = zext16(t0)
+							mem8[r_s5 + r_s6] = t0
+							// @loc fits.hydro:123
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0 &= 255
+							t0 = zext16(t0)
+							t1 := r_s8
+							mem8[t1] = t0
+							.L11:
 							ret
 						end
 
@@ -1103,48 +1097,46 @@ contract _hydro_cb_45
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame locals(e0: u64), align 16
-								r_s7:32 := a2:32
-								// @loc fits.hydro:127
-								t0 := r_s7
-								t0:32 &= 255
-								mem8[r_s5 + r_s6] = t0
-								// @loc fits.hydro:128
-								t0 := r_s6
-								t0 += 1
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 8
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc fits.hydro:129
-								t0 := r_s6
-								t0 += 2
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 16
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								// @loc fits.hydro:130
-								t0 := r_s6
-								t0 += 3
-								t1 := r_s5
-								t0 += t1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s7
-								t0 >>= 24
-								t0:32 &= 255
-								t1 = mem64[stack + frame.e0]
-								mem8[t1] = t0
-								.L12:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+							r_s7:32 := a2:32
+							// @loc fits.hydro:127
+							t0 := r_s7
+							t0:32 &= 255
+							mem8[r_s5 + r_s6] = t0
+							// @loc fits.hydro:128
+							t0 := r_s6
+							t0 += 1
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 8
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc fits.hydro:129
+							t0 := r_s6
+							t0 += 2
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 16
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							// @loc fits.hydro:130
+							t0 := r_s6
+							t0 += 3
+							t1 := r_s5
+							t0 += t1
+							r_s8 := t0
+							t0 := r_s7
+							t0 >>= 24
+							t0:32 &= 255
+							t1 := r_s8
+							mem8[t1] = t0
+							.L12:
 							ret
 						end
 
@@ -6271,7 +6263,7 @@ contract _hydro_cb_45
 
 					// @hydro-local encode_bound width u32 fits.hydro 1009 2 3 0 4 7
 					// @hydro-local encode_bound height u32 fits.hydro 1009 1 0 0 4 7
-					// @hydro-local encode_bound flags u32 fits.hydro 1009 0 0 0 4 3
+					// @hydro-local encode_bound flags u32 fits.hydro 1009 1 1 0 4 7
 					// @hydro-local encode_bound w u64 fits.hydro 1013 2 3 0 8 6
 					// @hydro-local encode_bound h u64 fits.hydro 1014 1 0 0 8 6
 					// @hydro-local encode_bound px u64 fits.hydro 1018 2 3 0 8 6
@@ -6284,12 +6276,11 @@ contract _hydro_cb_45
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s0 @ abi.s0, r_s8 @ abi.arg3
-							frame save abi.s0, locals(l2: u64), align 16
+							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s8 @ abi.arg3
+							frame save abi.s0, abi.s1, align 16
 								r_s8:32 := a0:32
 								r_s0:32 := a1:32
-								t0:32 := a2:32
-								mem64[stack + frame.l2] = t0
+								r_s1:32 := a2:32
 								// @loc fits.hydro:1010
 								if r_s8 == 0 then
 									goto .L166

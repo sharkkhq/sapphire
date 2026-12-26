@@ -236,7 +236,7 @@ contract _hydro_cb_126
 					struct CanonicalRec, layout=c
 						name_ptr: u64 // hydro: *const u8
 						name_len: u32
-						flags: u8
+						_h_flags: u8
 						_pad0: u8
 						nominal_size: u16
 						data_ptr: u64 // hydro: *const u8
@@ -247,7 +247,7 @@ contract _hydro_cb_126
 					assert CanonicalRec.SIZE == 40
 					assert CanonicalRec.name_ptr == 0
 					assert CanonicalRec.name_len == 8
-					assert CanonicalRec.flags == 12
+					assert CanonicalRec._h_flags == 12
 					assert CanonicalRec._pad0 == 13
 					assert CanonicalRec.nominal_size == 14
 					assert CanonicalRec.data_ptr == 16
@@ -258,7 +258,7 @@ contract _hydro_cb_126
 					struct AliasRec, layout=c
 						alias_ptr: u64 // hydro: *const u8
 						alias_len: u32
-						flags: u8
+						_h_flags: u8
 						_pad0: u8[3] // hydro: [3]u8
 						target_ptr: u64 // hydro: *const u8
 						target_len: u32
@@ -268,7 +268,7 @@ contract _hydro_cb_126
 					assert AliasRec.SIZE == 40
 					assert AliasRec.alias_ptr == 0
 					assert AliasRec.alias_len == 8
-					assert AliasRec.flags == 12
+					assert AliasRec._h_flags == 12
 					assert AliasRec._pad0 == 13
 					assert AliasRec.target_ptr == 16
 					assert AliasRec.target_len == 24
@@ -278,7 +278,7 @@ contract _hydro_cb_126
 					struct PackRecord, layout=c
 						name_ptr: u64 // hydro: *const u8
 						name_len: u32
-						flags: u8
+						_h_flags: u8
 						_pad0: u8
 						nominal_size: u16
 						data_ptr: u64 // hydro: *const u8
@@ -289,7 +289,7 @@ contract _hydro_cb_126
 					assert PackRecord.SIZE == 40
 					assert PackRecord.name_ptr == 0
 					assert PackRecord.name_len == 8
-					assert PackRecord.flags == 12
+					assert PackRecord._h_flags == 12
 					assert PackRecord._pad0 == 13
 					assert PackRecord.nominal_size == 14
 					assert PackRecord.data_ptr == 16
@@ -1289,20 +1289,18 @@ contract _hydro_cb_126
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								// @loc vpk2.hydro:345
-								t0 = mem8[r_s5]
-								mem64[stack + frame.e0] = t0
-								t0 = mem8[r_s5 + 1]
-								t0 <<= 8
-								t0 = zext16(t0)
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 |= t1
-								r0 := t0
-								.L30:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							// @loc vpk2.hydro:345
+							t0 = mem8[r_s5]
+							r_s6 := t0
+							t0 = mem8[r_s5 + 1]
+							t0 <<= 8
+							t0 = zext16(t0)
+							t1 := t0
+							t0 := r_s6
+							t0 |= t1
+							r0 := t0
+							.L30:
 							ret
 						end
 
@@ -1314,31 +1312,29 @@ contract _hydro_cb_126
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							frame locals(e0: u64), align 16
-								// @loc vpk2.hydro:349
-								t0 = mem8[r_s5]
-								mem64[stack + frame.e0] = t0
-								t0 = mem8[r_s5 + 1]
-								t0:32 <<= 8
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0:32 |= t1:32
-								mem64[stack + frame.e0] = t0
-								t0 = mem8[r_s5 + 2]
-								t0:32 <<= 16
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0:32 |= t1:32
-								mem64[stack + frame.e0] = t0
-								t0 = mem8[r_s5 + 3]
-								t0:32 <<= 24
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0:32 |= t1:32
-								r0 := t0
-								.L31:
-							end
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							// @loc vpk2.hydro:349
+							t0 = mem8[r_s5]
+							r_s6 := t0
+							t0 = mem8[r_s5 + 1]
+							t0:32 <<= 8
+							t1 := t0
+							t0 := r_s6
+							t0:32 |= t1:32
+							r_s6 := t0
+							t0 = mem8[r_s5 + 2]
+							t0:32 <<= 16
+							t1 := t0
+							t0 := r_s6
+							t0:32 |= t1:32
+							r_s6 := t0
+							t0 = mem8[r_s5 + 3]
+							t0:32 <<= 24
+							t1 := t0
+							t0 := r_s6
+							t0:32 |= t1:32
+							r0 := t0
+							.L31:
 							ret
 						end
 
@@ -3091,8 +3087,8 @@ contract _hydro_cb_126
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L67
 								end
 								// @loc vpk2.hydro:661
@@ -3108,8 +3104,8 @@ contract _hydro_cb_126
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								goto .L67
 								.L68:
 								// @loc vpk2.hydro:663
@@ -3152,8 +3148,8 @@ contract _hydro_cb_126
 									t0 += t1
 									mem64[stack + frame.e0] = t0
 									t0 := r_s2
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L67
 								else
 									// @loc vpk2.hydro:672
@@ -3168,8 +3164,8 @@ contract _hydro_cb_126
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L67
 									goto .L73
 									.L71:
@@ -3187,8 +3183,8 @@ contract _hydro_cb_126
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										t0 = 0
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L67
 									end
 									goto .L75
@@ -3204,8 +3200,8 @@ contract _hydro_cb_126
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L67:
 							end
 							ret
@@ -3514,8 +3510,8 @@ contract _hydro_cb_126
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										t0 = 0
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L81
 									end
 									// @loc vpk2.hydro:732
@@ -3586,8 +3582,8 @@ contract _hydro_cb_126
 															t0 = 0
 															mem64[stack + frame.e0] = t0
 															t0 = 0
-															r1 := t0
 															r0 = mem64[stack + frame.e0]
+															r1 := t0
 															goto .L81
 														end
 														// @loc vpk2.hydro:750
@@ -3614,8 +3610,8 @@ contract _hydro_cb_126
 															t0 = 0
 															mem64[stack + frame.e0] = t0
 															t0 = 0
-															r1 := t0
 															r0 = mem64[stack + frame.e0]
+															r1 := t0
 															goto .L81
 														end
 														// @loc vpk2.hydro:755
@@ -3651,8 +3647,8 @@ contract _hydro_cb_126
 														t0 = 0
 														mem64[stack + frame.e0] = t0
 														t0 = 0
-														r1 := t0
 														r0 = mem64[stack + frame.e0]
+														r1 := t0
 														goto .L81
 														.L91:
 														// @loc vpk2.hydro:760
@@ -3669,8 +3665,8 @@ contract _hydro_cb_126
 														t0 = 0
 														mem64[stack + frame.e0] = t0
 														t0 = 0
-														r1 := t0
 														r0 = mem64[stack + frame.e0]
+														r1 := t0
 														goto .L81
 														.L93:
 														// @loc vpk2.hydro:761
@@ -3681,8 +3677,8 @@ contract _hydro_cb_126
 														t0 = 0
 														mem64[stack + frame.e0] = t0
 														t0 = 0
-														r1 := t0
 														r0 = mem64[stack + frame.e0]
+														r1 := t0
 														goto .L81
 														.L94:
 													end
@@ -3699,8 +3695,8 @@ contract _hydro_cb_126
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L81
 								end
 								// @loc vpk2.hydro:767
@@ -3720,8 +3716,8 @@ contract _hydro_cb_126
 								t0 = mem64[stack + frame.l4]
 								mem64[stack + frame.e0] = t0
 								t0 = 1
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L81:
 							end
 							ret
@@ -3769,8 +3765,8 @@ contract _hydro_cb_126
 									t0 := r_s4
 									mem64[stack + frame.e0] = t0
 									t0 = mem64[stack + frame.l6]
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L95
 								end
 								// @loc vpk2.hydro:779
@@ -3778,8 +3774,8 @@ contract _hydro_cb_126
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L95
 								end
 								// @loc vpk2.hydro:780
@@ -3791,8 +3787,8 @@ contract _hydro_cb_126
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
 								t0 = 1
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L95:
 							end
 							ret
@@ -4216,8 +4212,8 @@ contract _hydro_cb_126
 										movi @t0, 18446744073709551615
 										mem64[stack + frame.e0] = t0
 										t0 = 12
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L112
 									end
 									// @loc vpk2.hydro:852
@@ -4234,16 +4230,16 @@ contract _hydro_cb_126
 										movi @t0, 18446744073709551615
 										mem64[stack + frame.e0] = t0
 										t0 = 12
-										r1 := t0
 										r0 = mem64[stack + frame.e0]
+										r1 := t0
 										goto .L112
 									end
 									// @loc vpk2.hydro:853
 									t0 := r_s4
 									mem64[stack + frame.e0] = t0
 									t0 = 0
-									r1 := t0
 									r0 = mem64[stack + frame.e0]
+									r1 := t0
 									goto .L112
 								end
 								// @loc vpk2.hydro:855
@@ -4276,8 +4272,8 @@ contract _hydro_cb_126
 								movi @t0, 18446744073709551615
 								mem64[stack + frame.e0] = t0
 								t0 = 14
-								r1 := t0
 								r0 = mem64[stack + frame.e0]
+								r1 := t0
 								.L112:
 							end
 							ret
@@ -8325,7 +8321,7 @@ contract _hydro_cb_126
 					// @hydro-input kind=asm path=std/draw2d/color.asm ver=1.0.0 blake3=0273067f034fe51a21ab12a502c73ad0f612806e98d5aa4ff964e11a34224563
 					// @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
-					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f47c0a279751a091113fe18951b5f16e760617a7989a1a3f9a2c89c275bd23ae
+					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f4112ecf4a1402305dabec73f3534df7d164606c194c90b93e269a6376d98837
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/math/fixed.asm ver=1.0.0 blake3=2dbafb93351bd4e5a17905ab47b3b021c4c2df1a57ef83402aa73359bcd86451
 					// @hydro-input kind=asm path=std/vex/parse.asm ver=1.0.0 blake3=e78773b5b1a221705d59a4b4be06cad06ef9668d74c47cfc8585090079323869

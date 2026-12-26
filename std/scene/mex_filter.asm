@@ -527,8 +527,8 @@ mex_filter_decode:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551610
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L17
 			end
 			// @loc mex_filter.hydro:96
@@ -537,8 +537,8 @@ mex_filter_decode:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L17
 			end
 			// @loc mex_filter.hydro:99
@@ -587,8 +587,8 @@ mex_filter_decode:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L17
 			end
 			// @loc mex_filter.hydro:103
@@ -615,8 +615,8 @@ mex_filter_decode:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L20
 			.L19:
 			// @loc mex_filter.hydro:106
@@ -645,8 +645,8 @@ mex_filter_decode:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L22
 			.L21:
 			// @loc mex_filter.hydro:109
@@ -673,8 +673,8 @@ mex_filter_decode:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L24
 			.L23:
 			// @loc mex_filter.hydro:112
@@ -688,8 +688,8 @@ mex_filter_decode:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 			else
 				// @loc mex_filter.hydro:115
 				t0 := r_s0
@@ -712,8 +712,8 @@ mex_filter_decode:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 				else
 					// @loc mex_filter.hydro:119
 					a0 := r_s2
@@ -726,8 +726,8 @@ mex_filter_decode:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 				end
 			end
 			.L24:
@@ -1188,8 +1188,8 @@ mex_filter_encode:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551610
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L41
 			end
 			// @loc mex_filter.hydro:198
@@ -1198,8 +1198,8 @@ mex_filter_encode:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L41
 			end
 			// @loc mex_filter.hydro:201
@@ -1248,8 +1248,8 @@ mex_filter_encode:
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551615
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 				goto .L41
 			end
 			// @loc mex_filter.hydro:205
@@ -1276,8 +1276,8 @@ mex_filter_encode:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L44
 			.L43:
 			// @loc mex_filter.hydro:208
@@ -1306,8 +1306,8 @@ mex_filter_encode:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L46
 			.L45:
 			// @loc mex_filter.hydro:211
@@ -1334,8 +1334,8 @@ mex_filter_encode:
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
-			r1 := t0
 			r0 = mem64[stack + frame.e0]
+			r1 := t0
 			goto .L48
 			.L47:
 			// @loc mex_filter.hydro:214
@@ -1349,8 +1349,8 @@ mex_filter_encode:
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
-				r1 := t0
 				r0 = mem64[stack + frame.e0]
+				r1 := t0
 			else
 				// @loc mex_filter.hydro:217
 				t0 := r_s0
@@ -1373,8 +1373,8 @@ mex_filter_encode:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 				else
 					// @loc mex_filter.hydro:221
 					a0 := r_s2
@@ -1387,8 +1387,8 @@ mex_filter_encode:
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
-					r1 := t0
 					r0 = mem64[stack + frame.e0]
+					r1 := t0
 				end
 			end
 			.L48:
@@ -1411,7 +1411,7 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=5b3a127ee789c7424268bafe70c9ffbad9437cbf3587f31ee547329a9586d7bf
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=78ce5bb9f0195af054c8bafb3c04aa1bd10693fdb572505926281afe67ad6079
+// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=fa1539f4b84432f25caf83204767a8dce2f51b33027d144e9848987f40e5eeb2
 // @hydro-input kind=hydro path=std/scene/mex_filter.hydro ver=1.0.0 blake3=c14bbd9e28e6f8dba8f875a531e2cd347f3f245162676ccfaa956580198b8be6
-// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=cff21f23b67a9f1f63496f8c1f3be3ffad29ab7a481b7b463e25b92b47aae06c
+// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=75e6602c687b81a406f5bdd3e77571b05e29ceeee17fedd5c83f599e4ff4f408
 // @hydro-provenance-end
