@@ -27,6 +27,7 @@ import "std/crypto/blake3.asm" as blake3
 import "std/enc/codec.asm" as codec
 import "std/abi/exe.asm" as exe
 import "std/compress/lz4.asm" as lz4
+import "std/ir/semir.asm" as semir
 import "src/compiler/ir/builder.asm" as ir_builder
 
 region text, exec, align=16

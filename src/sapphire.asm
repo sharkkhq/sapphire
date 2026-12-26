@@ -40,6 +40,7 @@ import "std/crypto/fe25519.asm" as fe
 import "std/crypto/sha512.asm" as s512
 import "std/crypto/ed25519.asm" as ed25519
 import "std/compress/lz4.asm" as lz4
+import "std/ir/semir.asm" as semir
 import "src/compiler/ir/builder.asm" as ir_builder
 include once "state.asm" as st
 
