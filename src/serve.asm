@@ -173,6 +173,13 @@ contract _op_scaffold
 	stack_net 0
 end
 
+contract _op_plan
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _serve_exec_tool
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0, abi.ret1
@@ -4277,6 +4284,128 @@ _op_scaffold:
 	end
 
 align 4
+// _op_plan(arg0=ps, arg1=pe) -> ret0=code (0=ok), ret1=err_cstr
+_op_plan:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ps @ abi.s0, pe @ abi.s1
+		assert_distinct r0, r1
+		frame save abi.lr, abi.s0, abi.s1, locals(cfg: u8[cli.CFG_SIZE], pl: u8[plan.BP_SIZE]), align 16
+			ps = a0
+			pe = a1
+
+			addr_stack @a2, frame.cfg
+			t0 = 0
+			t1 = 0
+			while t0 <u cli.CFG_SIZE do
+				mem64[a2 + t0] = t1
+				t0 += 8
+			end
+			movi @t0, cli.CFGF_JSON | cli.CFGF_NO_STDOUT
+			mem64[a2 + cli.CFG_FLAGS] = t0
+			t0 = 1
+			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+
+			// Optional "file" or "name" or "bin" -> CFG_IN
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_file
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 == 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_name
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+			end
+			if r0 == 0 then
+				a0 = ps
+				a1 = pe
+				addr.near @a2, srv_k_bin
+				invoke _js_find_key
+				a0 := r0
+				a1 := r1
+				invoke _js_decode_str
+			end
+			if r0 ~= 0 then
+				addr_stack @a2, frame.cfg
+				mem64[a2 + cli.CFG_IN] = r0
+			end
+
+			// Optional "target" -> parse_target + CFGF_EXP_TARGET
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_target
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				a0 := r0
+				invoke cli.parse_target
+				if r0 == 0 then
+					movi @r0, -32002
+					addr.near @r1, srv_e_badtgt
+					goto .opl_ret
+				end
+				addr_stack @a2, frame.cfg
+				t0 = mem64[a2 + cli.CFG_FLAGS]
+				movi @t1, cli.CFGF_EXP_TARGET
+				t0 |= t1
+				mem64[a2 + cli.CFG_FLAGS] = t0
+			end
+
+			// Optional "out" -> CFG_OUT
+			a0 = ps
+			a1 = pe
+			addr.near @a2, srv_k_out
+			invoke _js_find_key
+			a0 := r0
+			a1 := r1
+			invoke _js_decode_str
+			if r0 ~= 0 then
+				addr_stack @a2, frame.cfg
+				mem64[a2 + cli.CFG_OUT] = r0
+			end
+
+			invoke toml.discover_and_load
+			if r0 == 0 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_planfail
+				goto .opl_ret
+			end
+			invoke toml.discover_std
+
+			movi @a0, cli.VERB_PLAN
+			addr_stack @a1, frame.cfg
+			addr_stack @a2, frame.pl
+			invoke plan.resolve_build_plan
+			if r0 ~= 0 then
+				movi @r0, -32002
+				addr.near @r1, srv_e_planfail
+				goto .opl_ret
+			end
+
+			a0 = mem64[state + sapphire.ST_OUT_BUF]
+			a1 = mem64[state + sapphire.ST_OUT_LEN]
+			a2 = mem64[state + sapphire.ST_OUT_CAP]
+			addr_stack @a3, frame.pl
+			invoke plan.append_plan_json
+			mem64[state + sapphire.ST_OUT_LEN] = r0
+			r0 = 0
+			r1 = 0
+			.opl_ret:
+		end
+		ret
+	end
+
+align 4
 // _serve_exec_tool(arg0=ServeCtx*, arg1=name_cstr, arg2=ps, arg3=pe) -> ret0=code (0=ok, -32601=unknown), ret1=err_cstr
 _serve_exec_tool:
 	do
@@ -4481,6 +4610,26 @@ _serve_exec_tool:
 				a0 = ps
 				a1 = pe
 				invoke _op_scaffold
+				goto .set_ret
+			end
+
+			// 8. sapphire_plan / plan
+			a0 = nm
+			addr.near @a1, srv_t_plan
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_plan
+				goto .set_ret
+			end
+			a0 = nm
+			addr.near @a1, srv_m_plan
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ps
+				a1 = pe
+				invoke _op_plan
 				goto .set_ret
 			end
 
@@ -5350,6 +5499,7 @@ srv_m_qsym:      byte "query.symbol", 0
 srv_m_qstate:    byte "query.state", 0
 srv_m_qscope:    byte "query.scope", 0
 srv_m_scaff:     byte "scaffold", 0
+srv_m_plan:      byte "plan", 0
 srv_m_tlist:     byte "tools/list", 0
 srv_m_tcall:     byte "tools/call", 0
 
@@ -5361,6 +5511,9 @@ srv_t_fix:       byte "sapphire_fix", 0
 srv_t_popen:     byte "sapphire_project_open", 0
 srv_t_papply:    byte "sapphire_project_apply", 0
 srv_t_scaff:     byte "sapphire_scaffold", 0
+srv_t_plan:      byte "sapphire_plan", 0
+srv_k_bin:       byte "bin", 0
+srv_e_planfail:  byte "plan resolution failed", 0
 
 srv_j_srchs:     byte "\"searches\":[", 0
 srv_j_outls:     byte "\"outlines\":[", 0
@@ -5385,7 +5538,8 @@ srv_mcp_tools_list:
 	byte "{\"name\":\"sapphire_fix\",\"description\":\"Proof-gated transactional repair for .asm files (zero auto-weakening, idempotent, multi-ABI).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"only\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"write\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}}}},"
 	byte "{\"name\":\"sapphire_project_open\",\"description\":\"Open a lossless editable routine/struct projection lens with BLAKE3 hashes, byte spans, and callees.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"}},\"required\":[\"file\",\"symbol\"]}},"
 	byte "{\"name\":\"sapphire_project_apply\",\"description\":\"Optimistic-locked, proof-gated splice of an edited routine/struct projection back into its canonical .asm file.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"expected_file_hash\":{\"type\":\"string\"},\"view\":{\"type\":\"string\"},\"contract\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"targets\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"auto_fix\":{\"type\":\"boolean\"},\"fix_contracts\":{\"type\":\"boolean\"},\"require_proof\":{\"type\":\"boolean\"},\"write\":{\"type\":\"boolean\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"},\"pin_safe\":{\"type\":\"boolean\"}},\"required\":[\"file\",\"symbol\"]}},"
-	byte "{\"name\":\"sapphire_scaffold\",\"description\":\"Generate contract-ready single-tab Sapphire boilerplate (routine, struct, module, or contract).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"routine\",\"struct\",\"module\",\"contract\"]},\"name\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"in\":{\"type\":[\"integer\",\"string\"]},\"out\":{\"type\":[\"integer\",\"string\"]},\"save\":{\"type\":[\"integer\",\"string\"]},\"locals\":{\"type\":\"string\"},\"hydro\":{\"type\":\"string\"},\"fields\":{\"type\":\"string\"},\"layout\":{\"type\":\"string\"},\"layer\":{\"type\":\"string\"},\"regions\":{\"type\":\"string\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"}},\"required\":[\"kind\"]}}"
+	byte "{\"name\":\"sapphire_scaffold\",\"description\":\"Generate contract-ready single-tab Sapphire boilerplate (routine, struct, module, or contract).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"kind\":{\"type\":\"string\",\"enum\":[\"routine\",\"struct\",\"module\",\"contract\"]},\"name\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"symbol\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"in\":{\"type\":[\"integer\",\"string\"]},\"out\":{\"type\":[\"integer\",\"string\"]},\"save\":{\"type\":[\"integer\",\"string\"]},\"locals\":{\"type\":\"string\"},\"hydro\":{\"type\":\"string\"},\"fields\":{\"type\":\"string\"},\"layout\":{\"type\":\"string\"},\"layer\":{\"type\":\"string\"},\"regions\":{\"type\":\"string\"},\"check_unemitted\":{\"type\":\"boolean\"},\"std_pin\":{\"type\":\"boolean\"}},\"required\":[\"kind\"]}},"
+	byte "{\"name\":\"sapphire_plan\",\"description\":\"Resolve the active project build plan and setting origins (same plan as sapphire inspect plan --json).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"bin\":{\"type\":\"string\"},\"file\":{\"type\":\"string\"},\"target\":{\"type\":\"string\"},\"out\":{\"type\":\"string\"}}}}"
 	byte "]}", 0
 
 srv_e_unktool:   byte "unknown tool", 0

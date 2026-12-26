@@ -2900,11 +2900,8 @@ parse_kv_line:
 							if res0 == 0 then
 								a0 = mem64[stack + frame.path]
 								a1 = mem64[stack + frame.lno]
-								a0 = mem64[stack + frame.path]
-								a1 = mem64[stack + frame.lno]
-								a2 = kstart
-								a3 = klen
-								invoke duplicate_key
+								addr.near @a2, err_pkg_add
+								invoke sys.diag_err
 								res0 = 0
 							else
 								res0 = 1

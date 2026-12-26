@@ -823,12 +823,10 @@ host_main:
 			s_argv = a1
 
 			if s_argc <s 2 then
-				a0 = 2
-				addr.near @a1, msg_missing_verb
-				invoke sys.write_cstr
-				a0 = 2
+				a0 = 1
 				invoke cli.print_usage
-				goto .exit_usage
+				a0 = 0
+				invoke sys.exit
 			end
 
 			a0 = s_argc
@@ -876,7 +874,8 @@ host_main:
 			invoke cli.parse_verb_args
 			if r0 == cli.PARSE_HELP then
 				a0 = 1
-				invoke cli.print_usage
+				a1 = verb
+				invoke cli.print_verb_help
 				a0 = 0
 				invoke sys.exit
 			end
@@ -977,6 +976,52 @@ host_main:
 				a0 := r0
 				invoke sys.exit
 			end
+			t1 = cli.VERB_PLAN >> 16
+			t1 <<= 16
+			if verb == t1 then
+				invoke toml.discover_and_load
+				if r0 == 0 then
+					goto .exit_err
+				end
+				invoke toml.discover_std
+				a0 = plan.BP_SIZE
+				invoke sys.alloc
+				in_path = r0
+				a0 = verb
+				a1 = mem64[stack + frame.cfg]
+				a2 = in_path
+				invoke plan.resolve_build_plan
+				if r0 == 2 then
+					goto .exit_usage
+				end
+				if r0 ~= 0 then
+					goto .exit_err
+				end
+				t0 = mem64[stack + frame.cfg]
+				t1 = mem64[t0 + cli.CFG_FLAGS]
+				t1 &= cli.CFGF_JSON
+				a0 = 1
+				a1 = in_path
+				if t1 ~= 0 then
+					invoke plan.print_plan_json
+				else
+					invoke plan.print_plan_human
+				end
+				a0 = 0
+				invoke sys.exit
+			end
+
+			t1 = cli.VERB_FMT >> 16
+			t1 <<= 16
+			if verb == t1 then
+				t0 = mem64[stack + frame.cfg]
+				t1 = mem64[t0 + cli.CFG_FLAGS]
+				movi @a0, cli.CFGF_FMT_ONLY
+				t1 |= a0
+				mem64[t0 + cli.CFG_FLAGS] = t1
+				movi @verb, cli.VERB_FIX
+			end
+
 			t1 = cli.VERB_FIX >> 16
 			t1 <<= 16
 			if verb == t1 then
@@ -1093,6 +1138,31 @@ host_main:
 			t0 = mem64[stack + frame.cfg]
 			in_path = mem64[t0 + cli.CFG_IN]
 			out_path = mem64[t0 + cli.CFG_OUT]
+
+			// Validate host executable requirement for `sapphire run`
+			movi @t1, cli.VERB_RUN
+			if verb == t1 then
+				t0 = mem64[state + ST_OUT_FMT]
+				if t0 ~= 0 then
+					a0 = 2
+					addr.near @a1, msg_run_nonhost
+					invoke sys.write_cstr
+					goto .exit_err
+				end
+				t0 = mem64[state + ST_ABI]
+				if t0 ~= 0 then
+					t1 = HOST_ABI_ID
+					if t0 ~= t1 then
+						a0 = 2
+						addr.near @a1, msg_run_nonhost
+						invoke sys.write_cstr
+						goto .exit_err
+					end
+				end
+				if out_path == 0 then
+					addr.near @out_path, str_run_default_out
+				end
+			end
 
 			// Route `sapphire check --prove` directly to verify.run_prove_cmd
 			if verb == cli.VERB_CHECK then
@@ -1356,6 +1426,8 @@ host_main:
 				goto .exit_err
 			end
 			a0 = out_path
+			invoke _ensure_parent_dir
+			a0 = out_path
 			a1 = mem64[state + ST_OUT_BUF]
 			a2 = mem64[state + ST_OUT_LEN]
 			invoke sys.write_file
@@ -1402,6 +1474,17 @@ host_main:
 				if r0 ~= 0 then
 					goto .write_err
 				end
+			end
+
+			movi @t1, cli.VERB_RUN
+			if verb == t1 then
+				a0 = out_path
+				invoke sys.chmod_exec
+				a0 = out_path
+				a1 = mem64[stack + frame.cfg]
+				invoke _exec_built_run
+				a0 := r0
+				invoke sys.exit
 			end
 
 			a0 = 0
@@ -1837,6 +1920,97 @@ msg_json_err_msg:  byte ",\"error_message\":", 0
 msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', 'expand', 'version', 'std-manifest', 'sign', 'verify', 'inspect', 'status', or 'update')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:      byte "error: cannot write output file\n", 0
+msg_run_nonhost:    byte "error: sapphire run requires a host-target executable\n", 0
+str_run_default_out: byte "build/run.out", 0
+
+if_abi darwin_a64
+HOST_ABI_ID = ABI_DARWIN_A64
+elseif_arch aarch64
+HOST_ABI_ID = ABI_AAPCS64
+else
+HOST_ABI_ID = ABI_SYSV_X64
+end
+
+contract _ensure_parent_dir
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+// _ensure_parent_dir(arg0=path): creates parent directory via sys.mkdir_p if path contains '/'
+align 4
+_ensure_parent_dir:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let path @ abi.s0, last @ abi.s1, i @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			path = a0
+			last = -1
+			i = 0
+			while i >=s 0 do
+				t0:32 = mem8[path + i]
+				if t0:32 == 0 then
+					break
+				end
+				if t0:32 == '/' then
+					last = i
+				end
+				i += 1
+			end
+			if last >s 0 then
+				a0 = path
+				a1 = last
+				invoke sys.strndup
+				a0 := r0
+				invoke sys.mkdir_p
+			end
+		end
+		ret
+	end
+
+contract _exec_built_run
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
+
+// _exec_built_run(arg0=out_path, arg1=cfg) -> ret0=child_exit_code
+align 4
+_exec_built_run:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let exe @ abi.s0, cfg @ abi.s1, rargc @ abi.s2, rargv @ abi.s3, cargv @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			cfg = a1
+			invoke sys.canon_path
+			exe = r0
+			rargc = mem64[cfg + cli.CFG_RUN_ARGC]
+			rargv = mem64[cfg + cli.CFG_RUN_ARGV]
+			a0 = rargc
+			a0 += 2
+			a0 <<= 3
+			invoke sys.alloc
+			cargv = r0
+			mem64[cargv] = exe
+			a1 = cargv
+			a1 += 8
+			t0 = 0
+			while t0 <u rargc do
+				t1 = mem64[rargv + t0 * 8]
+				mem64[a1 + t0 * 8] = t1
+				t0 += 1
+			end
+			t1 = 0
+			mem64[a1 + rargc * 8] = t1
+			a0 = exe
+			a1 = cargv
+			invoke sys.spawn_wait
+		end
+		ret
+	end
 msg_macho_sign_err: byte "error: --sign-macho requires an unsigned 64-bit Mach-O executable with __LINKEDIT and headerpad\n", 0
 
 align 4

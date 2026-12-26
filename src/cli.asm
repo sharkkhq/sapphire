@@ -761,7 +761,7 @@ align 4
 // Applies [bin.<name>] (for build), [project], [check] defaults from sapphire.toml, and --debug auto-sidecar.
 apply_toml_defaults:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let verb @ abi.s0, cfg @ abi.s1, bin @ abi.s2, out_p @ abi.s3, slen @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -793,36 +793,134 @@ apply_toml_defaults:
 				movi @verb, VERB_FIX
 			end
 
-			// 1. Resolve [bin.<name>] for `sapphire build`
+			// 1. Resolve [bin.<name>] / [project].default / conventional src/main.hydro
 			if verb == VERB_BUILD then
 				t0 = mem64[cfg + CFG_IN]
 				if t0 == 0 then
-					t1 = mem64[state + sapphire.ST_BIN_LEN]
-					if t1 == 1 then
-						bin = mem64[state + sapphire.ST_BIN_TBL]
-					else
-						a0 = 2
-						addr.near @a1, msg_missing_in
-						invoke sys.write_cstr
-						r0 = 2
-						goto .atd_ret
-					end
-				else
-					// Check if arg is an existing `.asm` file; if not, check [bin.<name>]
-					a0 = t0
-					invoke ends_with_asm
-					if r0 ~= 0 then
-						a0 = mem64[cfg + CFG_IN]
-						invoke sys.file_exists
-						if r0 == 0 then
-							a0 = mem64[cfg + CFG_IN]
-							invoke toml.find_bin
-							bin = r0
+					a0 = mem64[state + sapphire.ST_PROJ_DEFAULT]
+					if a0 ~= 0 then
+						invoke toml.find_bin
+						bin = r0
+						if bin == 0 then
+							a0 = 2
+							addr.near @a1, msg_bad_default
+							invoke sys.write_cstr
+							r0 = 1
+							goto .atd_ret
 						end
 					else
+						t1 = mem64[state + sapphire.ST_BIN_LEN]
+						if t1 == 1 then
+							bin = mem64[state + sapphire.ST_BIN_TBL]
+						elseif t1 >u 1 then
+							a0 = 2
+							addr.near @a1, msg_multi_bin
+							invoke sys.write_cstr
+							slen = 0
+							t1 = mem64[state + sapphire.ST_BIN_LEN]
+							while slen <u t1 do
+								a0 = slen
+								invoke toml.get_bin_at
+								if r0 ~= 0 then
+									out_p = mem64[r0 + toml.BT_NAME]
+									if out_p ~= 0 then
+										a0 = 2
+										addr.near @a1, msg_bin_indent
+										invoke sys.write_cstr
+										a0 = 2
+										a1 = out_p
+										invoke sys.write_cstr
+										a0 = 2
+										addr.near @a1, msg_nl
+										invoke sys.write_cstr
+									end
+								end
+								slen += 1
+								t1 = mem64[state + sapphire.ST_BIN_LEN]
+							end
+							r0 = 2
+							goto .atd_ret
+						else
+							// No [bin.*] declared: try conventional src/main.hydro
+							a0 = mem64[state + sapphire.ST_PROJ_ROOT]
+							if a0 ~= 0 then
+								addr.near @a1, str_conv_hydro
+								invoke sys.path_join
+								out_p = r0
+							else
+								addr.near @out_p, str_conv_hydro
+							end
+							a0 = out_p
+							invoke sys.file_exists
+							if r0 ~= 0 then
+								mem64[cfg + CFG_IN] = out_p
+							else
+								a0 = 2
+								addr.near @a1, msg_missing_in
+								invoke sys.write_cstr
+								r0 = 2
+								goto .atd_ret
+							end
+						end
+					end
+				else
+					// Existing file on disk (or '-') wins over [bin.<name>]
+					a0 = t0
+					invoke sys.file_exists
+					if r0 == 0 then
 						a0 = mem64[cfg + CFG_IN]
 						invoke toml.find_bin
 						bin = r0
+						if bin == 0 then
+							t1 = mem64[state + sapphire.ST_BIN_LEN]
+							if t1 >u 0 then
+								a0 = mem64[cfg + CFG_IN]
+								invoke ends_with_asm
+								if r0 == 0 then
+									a0 = mem64[cfg + CFG_IN]
+									invoke hydro_bridge.ends_with_hydro
+									if r0 == 0 then
+										t0 = mem64[cfg + CFG_IN]
+										t0:32 = mem8[t0]
+										if t0:32 ~= '-' then
+											a0 = 2
+											addr.near @a1, msg_unk_bin
+											invoke sys.write_cstr
+											a0 = 2
+											a1 = mem64[cfg + CFG_IN]
+											invoke sys.write_cstr
+											a0 = 2
+											addr.near @a1, msg_avail_bins
+											invoke sys.write_cstr
+											slen = 0
+											t1 = mem64[state + sapphire.ST_BIN_LEN]
+											while slen <u t1 do
+												a0 = slen
+												invoke toml.get_bin_at
+												if r0 ~= 0 then
+													out_p = mem64[r0 + toml.BT_NAME]
+													if out_p ~= 0 then
+														a0 = 2
+														addr.near @a1, msg_bin_indent
+														invoke sys.write_cstr
+														a0 = 2
+														a1 = out_p
+														invoke sys.write_cstr
+														a0 = 2
+														addr.near @a1, msg_nl
+														invoke sys.write_cstr
+													end
+												end
+												slen += 1
+												t1 = mem64[state + sapphire.ST_BIN_LEN]
+											end
+											r0 = 2
+											goto .atd_ret
+										end
+									end
+								end
+							end
+						end
 					end
 				end
 
@@ -1127,6 +1225,65 @@ apply_toml_defaults:
 					t1 = mem64[state + sapphire.ST_CHK_MAX_STEPS]
 					if t1 ~= 0 then
 						mem64[state + sapphire.ST_CONTRACT_STEPS] = t1
+					end
+				end
+			end
+
+			// 3b. Per-target default output `build/<abi>/<name>` for [bin.*] or conventional src/main.hydro
+			if verb == VERB_BUILD then
+				t0 = mem64[cfg + CFG_OUT]
+				if t0 == 0 then
+					out_p = 0
+					if bin ~= 0 then
+						out_p = mem64[bin + toml.BT_NAME]
+					else
+						a0 = mem64[cfg + CFG_IN]
+						if a0 ~= 0 then
+							invoke hydro_bridge.ends_with_hydro
+							if r0 ~= 0 then
+								out_p = mem64[state + sapphire.ST_PROJ_NAME]
+								if out_p == 0 then
+									addr.near @out_p, str_conv_main
+								end
+							end
+						end
+					end
+					if out_p ~= 0 then
+						t0 = mem64[state + sapphire.ST_ABI_NAME]
+						if t0 == 0 then
+							addr.near @t0, str_host_abi
+						end
+						slen = t0
+						a0 = slen
+						invoke sys.strlen
+						bin = r0
+						a0 = out_p
+						invoke sys.strlen
+						a0 := r0
+						a0 += bin
+						a0 += 16
+						invoke sys.alloc
+						mem64[cfg + CFG_OUT] = r0
+						a0 := r0
+						a1 = 0
+						a2 = -1
+						addr.near @a3, str_build_pfx
+						invoke sys.buf_append_cstr
+						a1 := r0
+						a0 = mem64[cfg + CFG_OUT]
+						a2 = -1
+						a3 = slen
+						invoke sys.buf_append_cstr
+						a1 := r0
+						a0 = mem64[cfg + CFG_OUT]
+						a2 = -1
+						addr.near @a3, str_slash_sep
+						invoke sys.buf_append_cstr
+						a1 := r0
+						a0 = mem64[cfg + CFG_OUT]
+						a2 = -1
+						a3 = out_p
+						invoke sys.buf_append_cstr
 					end
 				end
 			end
@@ -2812,6 +2969,24 @@ str_prof_fast:   byte "fast", 0
 str_prof_strict: byte "strict", 0
 str_prof_stdlib: byte "stdlib", 0
 str_def_bin:      byte "a.bin", 0
+str_conv_hydro:   byte "src/main.hydro", 0
+str_conv_main:    byte "main", 0
+str_build_pfx:    byte "build/", 0
+str_slash_sep:    byte "/", 0
+msg_bin_indent:   byte "  ", 0
+msg_nl:           byte "\n", 0
+msg_bad_default:  byte "error: [project].default references an unknown binary\n", 0
+msg_multi_bin:    byte "error: multiple binaries declared; specify one or set [project].default:\n", 0
+msg_unk_bin:      byte "error: unknown binary or missing file: ", 0
+msg_avail_bins:   byte "\nAvailable binaries:\n", 0
+str_host_abi:
+if_abi darwin_a64
+	byte "darwin_a64", 0
+elseif_arch aarch64
+	byte "aapcs64", 0
+else
+	byte "sysv_x64", 0
+end
 str_def_obj:      byte "a.o", 0
 str_def_exe:      byte "a.exe", 0
 str_dot_defogger: byte ".defogger", 0
