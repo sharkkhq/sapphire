@@ -149,10 +149,14 @@ struct ContractCheckCtx
 	unaligned_st:   u64         // first Stmt* calling with unaligned 16-byte stack depth
 	profile: u64
 	x86_gp: u64
+	artifacts: u64
+	artifact_bad: u64
 end
-assert ContractCheckCtx.SIZE == 1368
+assert ContractCheckCtx.SIZE == 1384
 CCC_PROFILE = ContractCheckCtx.profile
 CCC_X86_GP = ContractCheckCtx.x86_gp
+CCC_ARTIFACTS = ContractCheckCtx.artifacts
+CCC_ARTIFACT_BAD = ContractCheckCtx.artifact_bad
 CCC_CTX            = ContractCheckCtx.ctx
 CCC_CONTRACTS      = ContractCheckCtx.contracts
 CCC_CONTRACT_LEN   = ContractCheckCtx.contract_len
@@ -2730,6 +2734,11 @@ print_contract_line:
 	end
 
 d_s_ct_hdr: byte "# Sapphire Contract Verification\n", 0
+d_s_artifact: byte "artifact contract violated: ", 0
+d_s_art_calls: byte " calls none", 0
+d_s_art_syscalls: byte " syscalls none", 0
+d_s_art_allocs: byte " allocations none", 0
+d_s_art_spills: byte " spills budget", 0
 s_st_prov:  byte "[PROVEN  ] ", 0
 s_st_viol:  byte "[VIOLATED] ", 0
 s_st_unpr:  byte "[UNPROVEN] ", 0
@@ -3227,6 +3236,17 @@ alias cc_step_x86_ctrl = contracts_step_x86.cc_step_x86_ctrl
 alias cc_step_x86_mem = contracts_step_x86.cc_step_x86_mem
 alias cc_step_x86_gen = contracts_step_x86.cc_step_x86_gen
 
+include once "compiler/verify/contracts_artifacts.asm" as contracts_artifacts
+alias artifact_for = contracts_artifacts.artifact_for
+alias artifact_violated = contracts_artifacts.artifact_violated
+alias measure_artifacts = contracts_artifacts.measure
+alias AF_BYTES = contracts_artifacts.AF_BYTES
+alias AF_SAVES = contracts_artifacts.AF_SAVES
+alias AF_SPILLS = contracts_artifacts.AF_SPILLS
+alias AF_CALLS = contracts_artifacts.AF_CALLS
+alias AF_SYSCALLS = contracts_artifacts.AF_SYSCALLS
+alias AF_ALLOCS = contracts_artifacts.AF_ALLOCS
+
 include once "compiler/verify/contracts_report.asm" as contracts_report
 alias cc_try_jumptable = contracts_report.cc_try_jumptable
 alias cc_eval_and_report = contracts_report.cc_eval_and_report
@@ -3390,6 +3410,16 @@ check_contracts:
 			cur_idx += 1
 			goto .cc_ht_ins
 			.cc_ht_done:
+			invoke contracts_artifacts.measure
+			mem64[ccc + CCC_ARTIFACTS] = r0
+			t0 = mem64[state + sapphire.ST_QUERY_LINE]
+			t1 = -2
+			if t0 == t1 then
+				t1 = mem64[state + sapphire.ST_QUERY_OUT]
+				if t1 ~= 0 then
+					mem64[t1] = r0
+				end
+			end
 
 			t0 = 0
 			mem64[ccc + CCC_CI] = t0
@@ -4319,6 +4349,17 @@ check_contracts:
 				a0 = ccc
 				invoke cc_capture_query_state
 				goto .cc_next
+			end
+			a0 = mem64[ccc + CCC_ARTIFACTS]
+			a1 = cd
+			invoke artifact_for
+			a1 := r0
+			a0 = cd
+			invoke artifact_violated
+			mem64[ccc + CCC_ARTIFACT_BAD] = r0
+			if r0 ~= 0 then
+				t0 = 13
+				mem64[ccc + CCC_VAL_ERR] = t0
 			end
 			a0 = ccc
 			invoke cc_eval_and_report

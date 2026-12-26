@@ -1060,6 +1060,60 @@ parse_contract_decl:
 				goto .pcd_eol
 			end
 
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_calls
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				t0 = sapphire.CT_FLG_CALLS_NONE
+				goto .pcd_effect
+			end
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_allocations
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				t0 = sapphire.CT_FLG_ALLOCS_NONE
+				goto .pcd_effect
+			end
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_syscalls
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				t0 = sapphire.CT_FLG_SYSCALLS_NONE
+				goto .pcd_effect
+			end
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_trusted
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				t0 = mem64[ct + sapphire.CT_FLAGS]
+				t0 |= sapphire.CT_FLG_TRUSTED
+				mem64[ct + sapphire.CT_FLAGS] = t0
+				goto .pcd_eol
+			end
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_spills
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = toks
+				a1 = mem64[args + CDA_NTOKS]
+				a2 = pos_ptr
+				a3 = mem64[args + CDA_FILE]
+				invoke expr.parse
+				if r0 ~= 0 then
+					a0 := r0
+					a1 = mem64[args + CDA_MOD]
+					a2 = mem64[args + CDA_SCOPE]
+					invoke core.eval_layout_int
+					if a2 ~= 0 then
+						mem64[ct + sapphire.CT_SPILLS_MAX] = r0
+						t0 = mem64[ct + sapphire.CT_FLAGS]
+						t0 |= sapphire.CT_FLG_HAS_SPILLS
+						mem64[ct + sapphire.CT_FLAGS] = t0
+					end
+				end
+				goto .pcd_eol
+			end
+
 			// Formal verification clauses: requires, ensures, reads, writes, disjoint
 			a0 = mem64[cur_tok + sapphire.TK_TEXT]
 			addr.near @a1, .pc_requires
@@ -1115,6 +1169,41 @@ parse_contract_decl:
 				invoke _capture_prove_clause
 				goto .pcd_eol
 			end
+
+			.pcd_effect:
+			mem64[stack + frame.crla] = t0
+			t1 = mem64[pos_ptr]
+			a0 = mem64[args + CDA_NTOKS]
+			if t1 >=s a0 then
+				goto .pcd_effect_bad
+			end
+			a0 = toks
+			a1 = t1
+			invoke lexer.tok_ptr
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
+				goto .pcd_effect_bad
+			end
+			a0 = mem64[r0 + sapphire.TK_TEXT]
+			addr.near @a1, pc_none
+			invoke sys.strcaseeq
+			if r0 == 0 then
+				goto .pcd_effect_bad
+			end
+			t0 = mem64[pos_ptr]
+			t0 += 1
+			mem64[pos_ptr] = t0
+			t0 = mem64[ct + sapphire.CT_FLAGS]
+			t1 = mem64[stack + frame.crla]
+			t0 |= t1
+			mem64[ct + sapphire.CT_FLAGS] = t0
+			goto .pcd_eol
+			.pcd_effect_bad:
+			a0 = mem64[args + CDA_FILE]
+			a1 = mem64[cur_tok + sapphire.TK_LINE]
+			addr.near @a2, .m_pc_effect
+			invoke sys.diag_err
+			goto .pcd_skip
 
 			.pcd_int_cb:
 			a0 = mem64[args + CDA_FILE]
@@ -1172,6 +1261,12 @@ parse_contract_decl:
 .pc_stack_max: byte "stack_max", 0
 .pc_stack_net: byte "stack_net", 0
 .pc_stack_args: byte "stack_args", 0
+.pc_calls: byte "calls", 0
+.pc_allocations: byte "allocations", 0
+.pc_syscalls: byte "syscalls", 0
+.pc_spills: byte "spills", 0
+.pc_trusted: byte "trusted", 0
+.m_pc_effect: byte "effect clause expects 'none'", 0
 .m_pc_args: byte "stack_args requires an i386 ABI and one nonnegative, word-aligned byte count", 0
 .pc_noreturn:  byte "noreturn", 0
 .pc_callback:  byte "callback", 0

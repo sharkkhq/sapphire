@@ -11,6 +11,16 @@
 // Contracts
 // ============================================================================
 
+QMODE_COST = 6
+
+contract _run_query_cost
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_max 4096
+	stack_net 0
+end
+
 contract _abi_num_from_name
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -1898,6 +1908,435 @@ _run_query_scope:
 	end
 
 // ============================================================================
+// Subcommand 6: inspect cost [sym] <file> [--json]
+// ============================================================================
+
+_run_query_cost:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let cfg @ abi.s0, arr @ abi.s1, ctx @ abi.s2, idx @ abi.s3, count @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path: u64, json: u64, first: u64, cd: u64, af: u64, item: u64, status: u64), align 16
+			cfg = a0
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_JSON
+			mem64[stack + frame.json] = t0
+			count = mem64[cfg + cli.CFG_POS_LEN]
+			if count <u 2 then
+				goto .qc_usage
+			end
+			t0 = mem64[cfg + cli.CFG_POS_ARGS]
+			if count >=u 3 then
+				a0 = mem64[t0 + 8]
+				invoke cli.add_only_syms
+				t0 = mem64[cfg + cli.CFG_POS_ARGS]
+				a0 = mem64[t0 + 16]
+			else
+				a0 = mem64[t0 + 8]
+			end
+			mem64[stack + frame.path] = a0
+			invoke toml.discover_and_load
+			invoke toml.discover_std
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == 0 then
+				t1 = mem64[state + sapphire.ST_ARCH]
+				if t1 == sapphire.ARCH_AARCH64 then
+					t0 = sapphire.ABI_AAPCS64
+				else
+					t0 = sapphire.ABI_SYSV_X64
+				end
+				mem64[state + sapphire.ST_ABI] = t0
+			end
+			a0 = mem64[stack + frame.path]
+			invoke core_emit.assemble_file
+			if r0 == 0 then
+				r0 = 1
+				goto .qc_done
+			end
+			a0 = 8
+			invoke sys.alloc
+			mem64[state + sapphire.ST_QUERY_OUT] = r0
+			t0 = -2
+			mem64[state + sapphire.ST_QUERY_LINE] = t0
+			a0 = advise.AC_SIZE
+			invoke sys.alloc
+			ctx = r0
+			movi @a0, 65536
+			invoke sys.alloc
+			mem64[ctx + advise.AC_FINDINGS] = r0
+			t0 = 1024
+			mem64[ctx + advise.AC_FIND_CAP] = t0
+			movi @t0, sapphire.ADVF_JSON | sapphire.ADVF_CONTRACTS
+			mem64[state + sapphire.ST_ADV_FLAGS] = t0
+			a0 = ctx
+			invoke advise.build_cfg
+			a0 = ctx
+			invoke advise_contracts.check_contracts
+			t0 = mem64[state + sapphire.ST_QUERY_OUT]
+			arr = mem64[t0]
+			t0 = 0
+			mem64[state + sapphire.ST_QUERY_OUT] = t0
+			mem64[state + sapphire.ST_QUERY_LINE] = t0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			mem64[stack + frame.first] = t0
+			t0 = mem64[stack + frame.json]
+			if t0 ~= 0 then
+				addr.near @a0, .qc_json_open
+				invoke sys.out_cstr
+			else
+				addr.near @a0, .qc_header
+				invoke sys.out_cstr
+			end
+			idx = 0
+			.qc_loop:
+			count = mem64[state + sapphire.ST_CONTRACT_LEN]
+			if idx >=u count then
+				goto .qc_end
+			end
+			t0 = idx
+			t1 = sapphire.CT_SIZE
+			t0 *= t1
+			t1 = mem64[state + sapphire.ST_CONTRACTS]
+			t0 += t1
+			mem64[stack + frame.cd] = t0
+			t1 = mem64[t0 + sapphire.CT_FLAGS]
+			t1 &= sapphire.CT_FLG_CALLBACK
+			if t1 ~= 0 then
+				goto .qc_next
+			end
+			t0 = mem64[state + sapphire.ST_ONLY_LEN]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.cd]
+				a0 = mem64[a0 + sapphire.CT_MOD]
+				invoke core.mod_ptr
+				a0 = mem64[r0 + sapphire.MOD_NAME]
+				t0 = mem64[stack + frame.cd]
+				a1 = mem64[t0 + sapphire.CT_NAME]
+				invoke advise_contracts.sym_matches_only
+				if r0 == 0 then
+					goto .qc_next
+				end
+			end
+			a0 = arr
+			a1 = mem64[stack + frame.cd]
+			invoke advise_contracts.artifact_for
+			if r0 == 0 then
+				goto .qc_next
+			end
+			mem64[stack + frame.af] = r0
+			t0 = 0
+			mem64[stack + frame.item] = t0
+			t0 = mem64[ctx + advise.AC_CT_ITEMS]
+			t1 = mem64[ctx + advise.AC_CT_LEN]
+			count = 0
+			while count <u t1 do
+				a0 = count
+				a0 <<= 7
+				a0 += t0
+				a1 = mem64[a0 + advise.CTI_SYM]
+				a2 = mem64[stack + frame.cd]
+				a2 = mem64[a2 + sapphire.CT_NAME]
+				if a1 == a2 then
+					mem64[stack + frame.item] = a0
+					break
+				end
+				count += 1
+			end
+			t0 = mem64[stack + frame.item]
+			if t0 == 0 then
+				t0 = 2
+			else
+				t0 = mem64[t0 + advise.CTI_STATUS]
+			end
+			mem64[stack + frame.status] = t0
+			t0 = mem64[stack + frame.json]
+			if t0 ~= 0 then
+				t0 = mem64[stack + frame.first]
+				if t0 ~= 0 then
+					a0 = ','
+					invoke sys.out_push_byte
+				end
+				addr.near @a0, .qc_obj
+				invoke sys.out_cstr
+				a0 = mem64[state + sapphire.ST_ABI]
+				invoke core_abi.abi_canon_name
+				a0 := r0
+				invoke sys.out_json_cstr
+				addr.near @a0, .qc_j_sym
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.cd]
+				a0 = mem64[a0 + sapphire.CT_NAME]
+				invoke sys.out_json_cstr
+				addr.near @a0, .qc_j_bytes
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_BYTES]
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_peak
+				invoke sys.out_cstr
+				a0 = 0
+				t0 = mem64[stack + frame.item]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + advise.CTI_PEAK_STACK]
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_net
+				invoke sys.out_cstr
+				a0 = 0
+				t0 = mem64[stack + frame.item]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + advise.CTI_STACK_NET]
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_saves
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_SAVES]
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_spills
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_SPILLS]
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_calls
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_CALLS]
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_syscalls
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_SYSCALLS]
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_allocs
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_ALLOCS]
+				invoke sys.out_dec
+				addr.near @a0, .qc_j_abi
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.status]
+				if t0 == 1 then
+					addr.near @a0, .qc_violated
+				elseif t0 == 2 then
+					a0 = mem64[stack + frame.cd]
+					t0 = mem64[a0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_TRUSTED
+					if t0 ~= 0 then
+						addr.near @a0, .qc_trusted
+					else
+						addr.near @a0, .qc_violated
+					end
+				else
+					a0 = mem64[stack + frame.cd]
+					t0 = mem64[a0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_TRUSTED
+					if t0 ~= 0 then
+						addr.near @a0, .qc_trusted
+					else
+						addr.near @a0, .qc_proven
+					end
+				end
+				invoke sys.out_json_cstr
+				addr.near @a0, .qc_j_abi_status
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.status]
+				if t0 == 1 then
+					addr.near @a0, .qc_violated
+				elseif t0 == 2 then
+					a0 = mem64[stack + frame.cd]
+					t0 = mem64[a0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_TRUSTED
+					if t0 ~= 0 then
+						addr.near @a0, .qc_trusted
+					else
+						addr.near @a0, .qc_violated
+					end
+				else
+					a0 = mem64[stack + frame.cd]
+					t0 = mem64[a0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_TRUSTED
+					if t0 ~= 0 then
+						addr.near @a0, .qc_trusted
+					else
+						addr.near @a0, .qc_proven
+					end
+				end
+				invoke sys.out_json_cstr
+				addr.near @a0, .qc_j_budget
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.cd]
+				a1 = mem64[stack + frame.af]
+				invoke advise_contracts.artifact_violated
+				if r0 ~= 0 then
+					addr.near @a0, .qc_violated
+				else
+					addr.near @a0, .qc_proven
+				end
+				invoke sys.out_json_cstr
+				a0 = '}'
+				invoke sys.out_push_byte
+			else
+				a0 = mem64[state + sapphire.ST_ABI]
+				invoke core_abi.abi_canon_name
+				a0 := r0
+				invoke sys.out_cstr
+				a0 = ' '
+				invoke sys.out_push_byte
+				a0 = mem64[stack + frame.cd]
+				a0 = mem64[a0 + sapphire.CT_NAME]
+				invoke sys.out_cstr
+				addr.near @a0, .qc_t_bytes
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_BYTES]
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_peak
+				invoke sys.out_cstr
+				a0 = 0
+				t0 = mem64[stack + frame.item]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + advise.CTI_PEAK_STACK]
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_net
+				invoke sys.out_cstr
+				a0 = 0
+				t0 = mem64[stack + frame.item]
+				if t0 ~= 0 then
+					a0 = mem64[t0 + advise.CTI_STACK_NET]
+				end
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_saves
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_SAVES]
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_spills
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_SPILLS]
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_calls
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_CALLS]
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_syscalls
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_SYSCALLS]
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_allocs
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.af]
+				a0 = mem64[a0 + advise_contracts.AF_ALLOCS]
+				invoke sys.out_dec
+				addr.near @a0, .qc_t_abi
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.status]
+				if t0 == 1 then
+					addr.near @a0, .qc_violated
+				elseif t0 == 2 then
+					a0 = mem64[stack + frame.cd]
+					t0 = mem64[a0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_TRUSTED
+					if t0 ~= 0 then
+						addr.near @a0, .qc_trusted
+					else
+						addr.near @a0, .qc_violated
+					end
+				else
+					a0 = mem64[stack + frame.cd]
+					t0 = mem64[a0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_TRUSTED
+					if t0 ~= 0 then
+						addr.near @a0, .qc_trusted
+					else
+						addr.near @a0, .qc_proven
+					end
+				end
+				invoke sys.out_cstr
+				addr.near @a0, .qc_t_budget
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.cd]
+				a1 = mem64[stack + frame.af]
+				invoke advise_contracts.artifact_violated
+				if r0 ~= 0 then
+					addr.near @a0, .qc_violated
+				else
+					addr.near @a0, .qc_proven
+				end
+				invoke sys.out_cstr
+				a0 = 10
+				invoke sys.out_push_byte
+			end
+			t0 = 1
+			mem64[stack + frame.first] = t0
+			.qc_next:
+			idx += 1
+			goto .qc_loop
+			.qc_end:
+			t0 = mem64[stack + frame.json]
+			if t0 ~= 0 then
+				addr.near @a0, .qc_json_close
+				invoke sys.out_cstr
+			end
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			t0 &= cli.CFGF_NO_STDOUT
+			if t0 == 0 then
+				a2 = mem64[state + sapphire.ST_OUT_LEN]
+				if a2 ~= 0 then
+					a0 = 1
+					a1 = mem64[state + sapphire.ST_OUT_BUF]
+					invoke sys.write_fd
+				end
+			end
+			r0 = 0
+			goto .qc_done
+			.qc_usage:
+			a0 = 2
+			addr.near @a1, .qc_usage_msg
+			invoke sys.write_cstr
+			r0 = 2
+			.qc_done:
+		end
+		ret
+	end
+
+.qc_usage_msg: byte "usage: sapphire inspect cost [sym] <file> [--only sym] [--json]\n", 0
+.qc_header: byte "target routine code_bytes stack_peak stack_net saves spills calls syscalls allocations abi budget\n", 0
+.qc_json_open: byte "{\"routines\":[", 0
+.qc_json_close: byte "]}\n", 0
+.qc_obj: byte "{\"target\":", 0
+.qc_j_sym: byte ",\"symbol\":", 0
+.qc_j_bytes: byte ",\"code_bytes\":", 0
+.qc_j_peak: byte ",\"stack_peak\":", 0
+.qc_j_net: byte ",\"stack_net\":", 0
+.qc_j_saves: byte ",\"saves\":", 0
+.qc_j_spills: byte ",\"spills\":", 0
+.qc_j_calls: byte ",\"calls\":", 0
+.qc_j_syscalls: byte ",\"syscalls\":", 0
+.qc_j_allocs: byte ",\"allocations\":", 0
+.qc_j_abi: byte ",\"abi\":", 0
+.qc_j_abi_status: byte ",\"abi_status\":", 0
+.qc_j_budget: byte ",\"budget\":", 0
+.qc_t_bytes: byte " ", 0
+.qc_t_peak: byte " ", 0
+.qc_t_net: byte " ", 0
+.qc_t_saves: byte " ", 0
+.qc_t_spills: byte " ", 0
+.qc_t_calls: byte " ", 0
+.qc_t_syscalls: byte " ", 0
+.qc_t_allocs: byte " ", 0
+.qc_t_abi: byte " ", 0
+.qc_t_budget: byte " ", 0
+.qc_proven: byte "proven", 0
+.qc_violated: byte "violated", 0
+.qc_unproven: byte "unproven", 0
+.qc_trusted: byte "trusted", 0
+
+// ============================================================================
 // Top-Level Dispatcher: `run_query_cmd(CliCfg*) -> exit_code`
 // ============================================================================
 
@@ -1959,6 +2398,14 @@ run_query_cmd:
 				invoke _run_query_scope
 				goto .rqc_ret
 			end
+			a0 = sub
+			addr.near @a1, q_sub_cost
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = cfg
+				invoke _run_query_cost
+				goto .rqc_ret
+			end
 
 			a0 = 2
 			addr.near @a1, q_err_usage
@@ -1978,6 +2425,7 @@ q_sub_ident:  byte "ident", 0
 q_sub_symbol: byte "symbol", 0
 q_sub_state:  byte "state", 0
 q_sub_scope:  byte "scope", 0
+q_sub_cost:   byte "cost", 0
 
 q_s_x86_32:      byte "x86_32", 0
 q_s_x86_64:      byte "x86_64", 0
@@ -2151,7 +2599,7 @@ q_j_sc_k_cst:  byte ",\"kind\":\"const\",\"value\":", 0
 q_t_reg_tag:   byte " [region]\n", 0
 q_t_mod_tag:   byte " [module]\n", 0
 
-q_err_usage:       byte "usage: sapphire query <abi|ident|symbol|state|scope> [args...] [--target <ABI,...>] [--json]\n", 0
+q_err_usage:       byte "usage: sapphire query <abi|ident|symbol|state|scope|cost> [args...] [--target <ABI,...>] [--json]\n", 0
 q_err_ident_usage: byte "usage: sapphire query ident <name...> [--json]\n", 0
 q_err_sym_usage:   byte "usage: sapphire query symbol <file.asm> <sym> [--target <ABI>] [--check-unemitted] [--std-pin] [--json]\n", 0
 q_err_sym_nf:      byte "sapphire query symbol: symbol not found: ", 0

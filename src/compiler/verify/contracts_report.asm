@@ -462,6 +462,11 @@ cc_eval_and_report:
 			if t1 == 0 then
 				t1 = mem64[ccc + advise_contracts.CCC_VAL_ERR]
 				t0 |= t1
+			else
+				t1 = mem64[ccc + advise_contracts.CCC_VAL_ERR]
+				if t1 == 13 then
+					t0 |= t1
+				end
 			end
 			if t0 ~= 0 then
 				goto .cer_violated
@@ -875,6 +880,33 @@ cc_eval_and_report:
 					when 12 then
 						addr.near @a0, advise_contracts.d_s_ct_tail_footprint
 						invoke advise.sb_cstr
+					when 13 then
+						addr.near @a0, advise_contracts.d_s_artifact
+						invoke advise.sb_cstr
+						t0 = mem64[ccc + advise_contracts.CCC_ARTIFACT_BAD]
+						t0 &= 1
+						if t0 ~= 0 then
+							addr.near @a0, advise_contracts.d_s_art_calls
+							invoke advise.sb_cstr
+						end
+						t0 = mem64[ccc + advise_contracts.CCC_ARTIFACT_BAD]
+						t0 &= 2
+						if t0 ~= 0 then
+							addr.near @a0, advise_contracts.d_s_art_syscalls
+							invoke advise.sb_cstr
+						end
+						t0 = mem64[ccc + advise_contracts.CCC_ARTIFACT_BAD]
+						t0 &= 4
+						if t0 ~= 0 then
+							addr.near @a0, advise_contracts.d_s_art_allocs
+							invoke advise.sb_cstr
+						end
+						t0 = mem64[ccc + advise_contracts.CCC_ARTIFACT_BAD]
+						t0 &= 8
+						if t0 ~= 0 then
+							addr.near @a0, advise_contracts.d_s_art_spills
+							invoke advise.sb_cstr
+						end
 					else
 						addr.near @a0, advise_contracts.d_s_ct_cb_viol
 						invoke advise.sb_cstr

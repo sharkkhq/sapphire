@@ -4235,15 +4235,21 @@ spawn_pipe:
 
 align 4
 // find_solver(arg0=override_cstr_or_0) -> ret0=path_cstr_or_0
-// Resolves Unown exclusively by default (exe-relative then standard bin dirs);
+// Resolves manifest/tool override, environment, then executable-relative and standard bins.
 // honors explicit `--solver <path>` override (e.g. for Z3 comparison corpus).
 find_solver:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let dir @ abi.s0, cand @ abi.s1
+		let t0 @ abi.t0
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			if a0 ~= 0 then
 				r0 := a0
+				goto .fs_ret
+			end
+			t0 = mem64[state + sapphire.ST_TOOLS_UNOWN]
+			if t0 ~= 0 then
+				r0 = t0
 				goto .fs_ret
 			end
 			invoke readlink_exe

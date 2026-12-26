@@ -342,6 +342,7 @@ s_v_max:           byte "max", 0
 s_v_fast:          byte "fast", 0
 s_v_strict:        byte "strict", 0
 s_v_stdlib:        byte "stdlib", 0
+s_v_verified:       byte "verified", 0
 s_v_bin:           byte "bin", 0
 s_v_obj:           byte "obj", 0
 s_v_exe:           byte "exe", 0
@@ -3273,6 +3274,15 @@ parse_v2_kv:
 							r0 = 1
 							goto .v2_ret
 						end
+						a0 = mem64[stack + frame.tmp_s]
+						addr.near @a1, s_v_verified
+						invoke sys.streq
+						if r0 ~= 0 then
+							t0 = CHK_PROF_VERIFIED
+							mem64[state + sapphire.ST_CHK_PROFILE] = t0
+							r0 = 1
+							goto .v2_ret
+						end
 						addr.near @a2, err_val_enum
 						goto .v2_err
 					end
@@ -3369,6 +3379,10 @@ parse_v2_kv:
 						a1 = kstart
 						a2 = klen
 						invoke streq_n
+						if r0 ~= 0 then
+							t0 = 2
+							mem64[stack + frame.bit] = t0
+						end
 					end
 					if r0 == 0 then
 						addr.near @a0, s_k_sapphire
@@ -3388,7 +3402,7 @@ parse_v2_kv:
 						goto .v2_err
 					end
 					t0 = mem64[stack + frame.bit]
-					if t0 ~= 0 then
+					if t0 == 1 then
 						t1:32 = mem8[r0]
 						if t1:32 ~= '/' then
 							a1 := r0
@@ -3402,6 +3416,20 @@ parse_v2_kv:
 							end
 						end
 						mem64[state + sapphire.ST_TOOLS_HYDRO] = r0
+					elseif t0 == 2 then
+						t1:32 = mem8[r0]
+						if t1:32 ~= '/' then
+							a1 := r0
+							a0 = mem64[ctx + TomlCtx.bdir]
+							if a0 ~= 0 then
+								invoke sys.path_join
+								a0 := r0
+								invoke sys.path_normalize
+							else
+								r0 := a1
+							end
+						end
+						mem64[state + sapphire.ST_TOOLS_UNOWN] = r0
 					end
 					r0 = 1
 					goto .v2_ret

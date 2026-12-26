@@ -148,6 +148,7 @@ OPT_PROFILE          = 91
 OPT_CHECK_CT         = 92
 OPT_ALLOW_CONTRACT_VIOLATIONS = 93
 OPT_LINK_REPORT      = 94
+OPT_TRANS_VAL        = 95
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -278,7 +279,7 @@ contract print_usage_all
 	stack_net 0
 end
 contract resolve_verb
-	inputs    abi.arg0, abi.arg1
+	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_max 128
@@ -286,7 +287,7 @@ contract resolve_verb
 end
 contract apply_profile
 	inputs    abi.arg0, state
-	clobbers  abi.arg0, abi.t0, abi.t1, flags
+	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -474,6 +475,11 @@ resolve_verb:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			argc = a0
 			argv = a1
+			a0 = argc
+			a0 += 1
+			a0 <<= 3
+			a0 += argv
+			invoke capture_solver_env
 			arg1s = mem64[argv + 8]
 			arg2s = 0
 			if argc >=s 3 then
@@ -635,6 +641,11 @@ resolve_verb:
 						addr.near @a1, str_q_scope
 						invoke sys.streq
 					end
+					if r0 == 0 then
+						a0 = arg2s
+						addr.near @a1, str_q_cost
+						invoke sys.streq
+					end
 					if r0 ~= 0 then
 						// Keep argv[2] as pos_args[0] for query.run_query_cmd!
 						movi @r0, VERB_QUERY
@@ -655,11 +666,53 @@ resolve_verb:
 		ret
 	end
 
+contract capture_solver_env
+	inputs abi.arg0, state
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
 align 4
-// apply_profile(arg0=prof_id: 1=fast, 2=strict, 3=stdlib)
+capture_solver_env:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
+		.cse_next:
+		a2 = mem64[a0]
+		if a2 == 0 then
+			ret
+		end
+		a1 = a2
+		addr.near @t0, solver_env_key
+		.cse_key:
+		t1:32 = mem8[t0]
+		if t1:32 == 0 then
+			a2:32 = mem8[a1]
+			if a2:32 == '=' then
+				a1 += 1
+				a2:32 = mem8[a1]
+				if a2:32 ~= 0 then
+					mem64[state + sapphire.ST_TOOLS_UNOWN] = a1
+				end
+			end
+			ret
+		end
+		a2:32 = mem8[a1]
+		if t1:32 ~= a2:32 then
+			a0 += 8
+			goto .cse_next
+		end
+		t0 += 1
+		a1 += 1
+		goto .cse_key
+	end
+solver_env_key: byte "SAPPHIRE_SOLVER", 0
+
+align 4
+// apply_profile(arg0=prof_id: 1=fast, 2=strict, 3=stdlib, 4=verified)
 apply_profile:
 	do
 		let pid @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
+		mem64[state + sapphire.ST_CHK_PROFILE] = pid
 		t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 		if pid == toml.CHK_PROF_FAST then
 			t0 |= sapphire.ADVF_CONTRACTS
@@ -668,6 +721,9 @@ apply_profile:
 			t0 |= t1
 		elseif pid == toml.CHK_PROF_STDLIB then
 			movi @t1, sapphire.ADVF_CONTRACTS | sapphire.ADVF_LINT | sapphire.ADVF_FMT | sapphire.ADVF_PIN_SAFE | sapphire.ADVF_CHECK_UNEMITTED | sapphire.ADVF_STD_PIN
+			t0 |= t1
+		elseif pid == toml.CHK_PROF_VERIFIED then
+			movi @t1, sapphire.ADVF_STRICT | sapphire.ADVF_CONTRACTS
 			t0 |= t1
 		end
 		mem64[state + sapphire.ST_ADV_FLAGS] = t0
@@ -1154,6 +1210,15 @@ apply_toml_defaults:
 					a0 = mem64[state + sapphire.ST_CHK_PROFILE]
 					if a0 ~= 0 then
 						invoke apply_profile
+						if a0 == toml.CHK_PROF_VERIFIED then
+							t0 = mem64[cfg + CFG_FLAGS]
+							movi @t1, CFGF_PROVE
+							t0 |= t1
+							mem64[cfg + CFG_FLAGS] = t0
+							t0 = mem64[cfg + CFG_PROVE_FLAGS]
+							t0 |= sapphire.PROVEF_PROFILE_VERIFIED | sapphire.PROVEF_TRANS_VAL
+							mem64[cfg + CFG_PROVE_FLAGS] = t0
+						end
 					end
 				end
 
@@ -2295,10 +2360,26 @@ apply_extra_val_opt:
 								mem64[cfg + CFG_FLAGS] = t0
 								r0 = PARSE_OK
 							else
-								a0 = 2
-								addr.near @a1, msg_bad_profile
-								invoke sys.write_cstr
-								r0 = PARSE_ERR
+								a0 = val
+								addr.near @a1, str_prof_verified
+								invoke sys.streq
+								if r0 ~= 0 then
+									a0 = toml.CHK_PROF_VERIFIED
+									invoke apply_profile
+									t0 = mem64[cfg + CFG_FLAGS]
+									movi @a1, CFGF_EXP_PROFILE | CFGF_PROVE
+									t0 |= a1
+									mem64[cfg + CFG_FLAGS] = t0
+									t0 = mem64[cfg + CFG_PROVE_FLAGS]
+									t0 |= sapphire.PROVEF_PROFILE_VERIFIED | sapphire.PROVEF_TRANS_VAL
+									mem64[cfg + CFG_PROVE_FLAGS] = t0
+									r0 = PARSE_OK
+								else
+									a0 = 2
+									addr.near @a1, msg_bad_profile
+									invoke sys.write_cstr
+									r0 = PARSE_ERR
+								end
 							end
 						end
 					end
@@ -2527,6 +2608,17 @@ parse_verb_args:
 						goto .pva_loop
 					end
 					if r0 == OPT_PROVE then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_PROVE
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
+					if r0 == OPT_TRANS_VAL then
+						t0 = mem64[cfg + CFG_PROVE_FLAGS]
+						t0 |= sapphire.PROVEF_TRANS_VAL
+						mem64[cfg + CFG_PROVE_FLAGS] = t0
 						t0 = mem64[cfg + CFG_FLAGS]
 						movi @t1, CFGF_PROVE
 						t0 |= t1
@@ -2988,6 +3080,7 @@ str_q_ident:    byte "ident", 0
 str_q_symbol:   byte "symbol", 0
 str_q_state:    byte "state", 0
 str_q_scope:    byte "scope", 0
+str_q_cost:     byte "cost", 0
 
 str_o_help:     byte "--help", 0
 str_o_help_all: byte "--help-all", 0
@@ -2998,6 +3091,8 @@ str_o_profile:  byte "--profile", 0
 str_prof_fast:   byte "fast", 0
 str_prof_strict: byte "strict", 0
 str_prof_stdlib: byte "stdlib", 0
+str_prof_verified: byte "verified", 0
+str_o_trans_val: byte "--trans-val", 0
 str_def_bin:      byte "a.bin", 0
 str_conv_hydro:   byte "src/main.hydro", 0
 str_conv_main:    byte "main", 0
@@ -3169,11 +3264,11 @@ help_run:
 	byte "Build and run the program. Everything after -- goes to the program unchanged.\n", 0
 help_check:
 	byte "Examples:\n  sapphire check src/main.asm\n  sapphire check --profile strict --only add src/main.asm\n\n"
-	byte "Usage: sapphire check [--profile fast|strict|stdlib] [--contracts] [--prove] [--json] <file|->\n"
+	byte "Usage: sapphire check [--profile fast|strict|stdlib|verified] [--contracts] [--prove] [--trans-val] [--json] <file|->\n"
 	byte "Check contracts, lint and formatting. --prove also requests formal verification.\n", 0
 help_prove:
 	byte "Examples:\n  sapphire prove writer.put_byte\n  sapphire prove src/main.asm add --json\n\n"
-	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--json]\n"
+	byte "Usage: sapphire prove [file] [symbol] [--only SYMBOL] [-t ABI] [--trans-val] [--json]\n"
 	byte "Select proofs by positional symbol or --only. No matching proofs is an error.\n", 0
 help_fmt:
 	byte "Examples:\n  sapphire fmt --diff src/main.asm\n  sapphire fmt --write src/main.asm\n\n"
@@ -3189,8 +3284,8 @@ help_test:
 	byte "Run tests natively or with QEMU.\n", 0
 help_inspect:
 	byte "Examples:\n  sapphire inspect plan app\n  sapphire inspect api --search display_width\n\n"
-	byte "Usage: sapphire inspect <plan|api|abi|ident|symbol|state|scope|disasm> [args...]\n"
-	byte "Inspect build settings, APIs, ABI mappings, source or instructions.\n", 0
+	byte "Usage: sapphire inspect <plan|api|abi|ident|symbol|state|scope|cost|disasm> [args...]\n"
+	byte "Inspect build settings, APIs, ABI mappings, source, costs or instructions.\n", 0
 help_plan:
 	byte "Examples:\n  sapphire inspect plan\n  sapphire inspect plan app --json\n\n"
 	byte "Usage: sapphire inspect plan [bin|file] [-t ABI] [-o FILE] [--json]\n"
@@ -3221,7 +3316,7 @@ msg_usage:
 	byte "  check [options] <file.asm>  Verify contracts, lint, formatting, or formal proofs (--prove)\n"
 	byte "  fix   [options] <file.asm>  Proof-gated transactional repair (--write, --diff, --fmt-only)\n"
 	byte "  test  [path|dir]            Run portable native/QEMU test suites\n"
-	byte "  inspect <subcmd> [args...]  Introspect: api | abi | ident | symbol | state | scope | disasm\n"
+	byte "  inspect <subcmd> [args...]  Introspect: api | abi | ident | symbol | state | scope | cost | disasm\n"
 	byte "  inspect plan [bin|file]     Show resolved build settings and outputs\n"
 	byte "  new project <name>          Create a project with src/main.hydro\n"
 	byte "  new <kind> [args...]        Scaffold: routine | struct | module | contract\n"
@@ -3234,7 +3329,7 @@ msg_usage:
 	byte "      --debug                 Auto-emit <out>.defogger provenance sidecar (build)\n"
 	byte "      --opt <none|safe|max>   CFG-proven peephole & uArch optimizer (build)\n"
 	byte "  -G, --gpu <GPU>             GPU shader target (amd_rdna2/3, adreno_a7xx, apple_msl, ...)\n"
-	byte "      --profile <P>           Check/fix profile: fast | strict | stdlib\n"
+	byte "      --profile <P>           Check/fix profile: fast | strict | stdlib | verified\n"
 	byte "      --prove                 Run formal SMT proof checker (check)\n"
 	byte "      --write | --diff        Apply or preview repairs (fix)\n"
 	byte "      --json                  Emit structured JSON output\n"
@@ -3261,7 +3356,7 @@ msg_usage_all:
 	byte "  sapphire update <file-or-dir> [--dry-run] [--verify-contracts] [--out-dir <DIR>] [--source-root <DIR>] [--allow-major] [-S <DIR>]\n"
 	byte "  sapphire test [path|dir] [--target <ABI>[,<ABI>...]] [--filter <SUBSTR>] [--qemu <PATH>] [--keep-tmp] [--json]\n"
 	byte "  sapphire api [file.asm] [--filter <SUBSTR>] [--search <SUBSTR>] [--json] [-S <DIR>]\n"
-	byte "  sapphire query <abi|ident|symbol|state|scope> [args...] [--target <ABI,...>] [--json]\n"
+	byte "  sapphire query <abi|ident|symbol|state|scope|cost> [args...] [--target <ABI,...>] [--json]\n"
 	byte "  sapphire scaffold <contract|routine|struct|module> [args...] [--target <ABI,...>] [--json]\n"
 	byte "  sapphire fix [options] <input.asm>\n"
 	byte "  sapphire prove [options] <input.asm>\n"
@@ -3331,7 +3426,7 @@ msg_bad_target: byte "error: unknown target (use x86, aarch64, or an ABI from 's
 msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, or cpu_a64_neon)\n", 0
 msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', 'exe', or 'exe-lib')\n", 0
 msg_bad_opt_lvl: byte "error: invalid --opt level (expected 'none', 'safe', or 'max')\n", 0
-msg_bad_profile: byte "error: invalid --profile (expected 'fast', 'strict', or 'stdlib')\n", 0
+msg_bad_profile: byte "error: invalid --profile (expected 'fast', 'strict', 'stdlib', or 'verified')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
 msg_bits_a64:   byte "error: --bits is only valid for x86 targets\n", 0
@@ -3397,8 +3492,9 @@ opt_tbl:
 	qword OPT_HELP_ALL,   0,  str_o_help_all - opt_tbl,  0,               VB_HELP
 	qword OPT_DEBUG,      0,  str_o_debug - opt_tbl,     0,               VB_BUILD
 	qword OPT_PROVE,      0,  str_o_prove - opt_tbl,     0,               VERB_CHECK
+	qword OPT_TRANS_VAL,  0,  str_o_trans_val - opt_tbl, 0,               VERB_PROVE | VERB_CHECK
 	qword OPT_FMT_ONLY,   0,  str_o_fmt_only - opt_tbl,  0,               VERB_FIX
-	qword OPT_PROFILE,    0,  str_o_profile - opt_tbl,   OF_VAL,          VERB_CHECK | VERB_ADVISE | VERB_FIX
+	qword OPT_PROFILE,    0,  str_o_profile - opt_tbl,   OF_VAL,          VERB_CHECK | VERB_ADVISE | VERB_FIX | VERB_PROVE | VERB_PLAN
 	qword OPT_TARGET,    't', str_o_target - opt_tbl,    OF_VAL,          VB_ALL
 	qword OPT_GPU,       'G', str_o_gpu - opt_tbl,       OF_VAL,          VB_COMPILE
 	qword OPT_EMIT,      'e', str_o_emit - opt_tbl,      OF_VAL,          VB_COMPILE

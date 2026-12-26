@@ -1,7 +1,7 @@
 // Unified build plan resolver and serializer (CLI `inspect plan` & `serve` `plan`)
 // Pure portable Sapphire assembly (sysv_x64, aapcs64, darwin_a64), 100% contract-verified.
 
-// BuildPlan (144 bytes): resolved build settings and their exact origins
+// BuildPlan (152 bytes): resolved build settings and their exact origins
 struct BuildPlan
 	entry:          u64
 	entry_origin:   u64
@@ -21,8 +21,9 @@ struct BuildPlan
 	manifest_path:  u64
 	proj_root:      u64
 	is_hydro:       u64
+	profile:        u64
 end
-assert BuildPlan.SIZE == 144
+assert BuildPlan.SIZE == 152
 
 BP_ENTRY          = BuildPlan.entry
 BP_ENTRY_ORIGIN   = BuildPlan.entry_origin
@@ -42,6 +43,7 @@ BP_EMIT_ORIGIN    = BuildPlan.emit_origin
 BP_MANIFEST_PATH  = BuildPlan.manifest_path
 BP_PROJ_ROOT      = BuildPlan.proj_root
 BP_IS_HYDRO       = BuildPlan.is_hydro
+BP_PROFILE        = BuildPlan.profile
 BP_SIZE           = BuildPlan.SIZE
 
 // ============================================================================
@@ -751,6 +753,19 @@ resolve_build_plan:
 				end
 			end
 
+			t0 = mem64[state + sapphire.ST_CHK_PROFILE]
+			if t0 == toml.CHK_PROF_VERIFIED then
+				addr.near @t0, _pl_profile_verified
+			elseif t0 == toml.CHK_PROF_FAST then
+				addr.near @t0, _pl_profile_fast
+			elseif t0 == toml.CHK_PROF_STRICT then
+				addr.near @t0, _pl_profile_strict
+			elseif t0 == toml.CHK_PROF_STDLIB then
+				addr.near @t0, _pl_profile_stdlib
+			else
+				t0 = 0
+			end
+			mem64[pl + BP_PROFILE] = t0
 			r0 = 0
 			.rpl_ret:
 		end
@@ -878,6 +893,18 @@ print_plan_human:
 			addr.near @a1, _pl_h_close
 			invoke sys.write_cstr
 
+			t0 = mem64[pl + BP_PROFILE]
+			if t0 ~= 0 then
+				a0 = fd
+				addr.near @a1, _pl_h_profile
+				invoke sys.write_cstr
+				a0 = fd
+				a1 = mem64[pl + BP_PROFILE]
+				invoke sys.write_cstr
+				a0 = fd
+				addr.near @a1, _pl_nl
+				invoke sys.write_cstr
+			end
 			a0 = fd
 			addr.near @a1, _pl_h_target
 			invoke sys.write_cstr
@@ -1044,6 +1071,15 @@ print_plan_json:
 			a0 = fd
 			invoke sys.write_cstr
 
+			t0 = mem64[pl + BP_PROFILE]
+			if t0 ~= 0 then
+				a0 = fd
+				addr.near @a1, _pl_j_profile
+				invoke sys.write_cstr
+				a0 = fd
+				a1 = mem64[pl + BP_PROFILE]
+				invoke _write_json_str
+			end
 			a0 = fd
 			addr.near @a1, _pl_j_k_tgt
 			invoke sys.write_cstr
@@ -1341,6 +1377,21 @@ append_plan_json:
 			invoke sys.buf_append_cstr
 			pos = r0
 
+			t0 = mem64[pl + BP_PROFILE]
+			if t0 ~= 0 then
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				addr.near @a3, _pl_j_profile
+				invoke sys.buf_append_cstr
+				pos = r0
+				a0 = buf
+				a1 = pos
+				a2 = cap
+				a3 = mem64[pl + BP_PROFILE]
+				invoke _buf_append_json_str
+				pos = r0
+			end
 			a0 = buf
 			a1 = pos
 			a2 = cap
@@ -1529,6 +1580,12 @@ else
 	byte "sysv_x64", 0
 end
 _pl_opt_none:       byte "none", 0
+_pl_profile_verified: byte "verified", 0
+_pl_profile_fast: byte "fast", 0
+_pl_profile_strict: byte "strict", 0
+_pl_profile_stdlib: byte "stdlib", 0
+_pl_h_profile: byte "  profile: ", 0
+_pl_j_profile: byte ",\"profile\":", 0
 _pl_opt_safe:       byte "safe", 0
 _pl_opt_max:        byte "max", 0
 _pl_emit_bin:       byte "bin", 0
