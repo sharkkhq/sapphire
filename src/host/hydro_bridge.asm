@@ -183,6 +183,8 @@ _bridge_key:
 			t0 = mem64[state + sapphire.ST_INC_LEN]
 			t1 = mem64[state + sapphire.ST_CLI_DEF_LEN]
 			t0 |= t1
+			t1 = mem64[state + sapphire.ST_DEP_PATH]
+			t0 |= t1
 			if t0 ~= 0 then
 				r0 = 0
 				goto .bk_ret
@@ -193,31 +195,52 @@ _bridge_key:
 			end
 			data = r0
 			length = r1
+			// Only single-file self-contained .hydro modules (no `import` / `export from`)
+			// are eligible for single-file hydro/ cache reuse; imported .asm/.hydro/package
+			// files may change independently of the root .hydro bytes.
 			a0 = data
 			a1 = length
 			a2 = 0
 			while a2 <u a1 do
 				t0 = mem8[a0 + a2]
-				if t0 == '.' then
+				if t0 == 'i' then
 					t1 = a1
 					t1 -= a2
 					if t1 >=u 6 then
 						a3 = a0
 						a3 += a2
 						t0 = mem8[a3 + 1]
-						if t0 == 'h' then
+						if t0 == 'm' then
 							t0 = mem8[a3 + 2]
-							if t0 == 'y' then
+							if t0 == 'p' then
 								t0 = mem8[a3 + 3]
-								if t0 == 'd' then
+								if t0 == 'o' then
 									t0 = mem8[a3 + 4]
 									if t0 == 'r' then
 										t0 = mem8[a3 + 5]
-										if t0 == 'o' then
+										if t0 == 't' then
 											r0 = 0
 											goto .bk_ret
 										end
 									end
+								end
+							end
+						end
+					end
+				elseif t0 == 'f' then
+					t1 = a1
+					t1 -= a2
+					if t1 >=u 4 then
+						a3 = a0
+						a3 += a2
+						t0 = mem8[a3 + 1]
+						if t0 == 'r' then
+							t0 = mem8[a3 + 2]
+							if t0 == 'o' then
+								t0 = mem8[a3 + 3]
+								if t0 == 'm' then
+									r0 = 0
+									goto .bk_ret
 								end
 							end
 						end

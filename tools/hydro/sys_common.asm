@@ -250,6 +250,14 @@ alloc:
 			s_slab &= t0
 			sz := s_slab
 			invoke hsys.mmap_anon
+			if res == 0 then
+				cur = mem64[state + defs.State.fatal_err]
+				if cur == 0 then
+					cur = 1
+					mem64[state + defs.State.fatal_err] = cur
+				end
+				goto .alloc_ret
+			end
 			// Only replace active bump slab if the new slab has more remaining space
 			// than the current slab; otherwise return res directly as a dedicated slab.
 			t0 := s_slab
@@ -265,6 +273,7 @@ alloc:
 				mem64[state + defs.State.arena_cur] = cur
 				mem64[state + defs.State.arena_end] = endp
 			end
+		.alloc_ret:
 		end
 		ret
 	.oom_slow:
@@ -787,6 +796,9 @@ grow_out:
 			s_ncap = r0
 			a0 := s_ncap
 			invoke hsys.mmap_anon
+			if r0 == 0 then
+				goto .ovf
+			end
 			s_new := r0
 			// Copy s_len bytes from s_old to s_new
 			a0 := s_new

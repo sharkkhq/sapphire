@@ -3834,6 +3834,28 @@ _op_check:
 					addr_stack @a2, frame.vres
 					a0 = mem64[a2 + fix.FixVerifyRes.proven]
 					invoke sys.out_dec
+					addr_stack @a2, frame.vres
+					t0 = mem64[a2 + fix.FixVerifyRes.err_msg]
+					if t0 ~= 0 then
+						t1 = mem64[a2 + fix.FixVerifyRes.err_file]
+						if t1 ~= 0 then
+							addr.near @a0, srv_chk_ef
+							invoke sys.out_cstr
+							addr_stack @a2, frame.vres
+							a0 = mem64[a2 + fix.FixVerifyRes.err_file]
+							invoke sys.out_json_cstr
+						end
+						addr.near @a0, srv_chk_el
+						invoke sys.out_cstr
+						addr_stack @a2, frame.vres
+						a0 = mem64[a2 + fix.FixVerifyRes.err_line]
+						invoke sys.out_dec
+						addr.near @a0, srv_chk_em
+						invoke sys.out_cstr
+						addr_stack @a2, frame.vres
+						a0 = mem64[a2 + fix.FixVerifyRes.err_msg]
+						invoke sys.out_json_cstr
+					end
 					a0 = '}'
 					invoke sys.out_push_byte
 				end

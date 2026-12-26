@@ -30,6 +30,16 @@ chmod +x "$TMP/glyf_warm"
 "$TMP/glyf_warm" --help >/dev/null 2>&1 || true
 pass "GLYF cold, warm, and --no-cache builds are byte-identical"
 
+# Populate single-file hydro/ cache with a self-contained .hydro leaf (imported .hydro/.asm modules bypass single-file hydro/ cache for soundness)
+cat > "$TMP/leaf_cache.hydro" << 'EOF'
+region text
+export function main(): i64
+	return 0
+end
+end
+EOF
+"$SAPPHIRE" build --cache-dir "$CDIR" --target sysv_x64 "$TMP/leaf_cache.hydro" -o "$TMP/leaf_cache_bin"
+
 for sub in img frag dep fixup smap cost hydro; do
 	[ -d "$CDIR/$sub" ] || fail "missing separate cache subdir $sub"
 	cnt=$(find "$CDIR/$sub" -maxdepth 1 -type f | wc -l)

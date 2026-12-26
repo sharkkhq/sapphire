@@ -613,6 +613,9 @@ grow_toks:
                 invoke hsys.exit
             end
             invoke hsys.mmap_anon
+            if r0 == 0 then
+                goto .gt_ret
+            end
             s_new := r0
             // Copy s_cnt * 64 bytes
             a0 := s_new
@@ -673,16 +676,18 @@ tokenize:
                 if a1 == t0 then
                     mem64[stack + frame.sp_k] = t0
                     invoke hsys.mmap_anon
-                    a1 = mem64[state + defs.State.toks]
-                    a2 = mem64[state + defs.State.tok_cap]
-                    mem64[state + defs.State.toks] = r0
-                    t0 = mem64[stack + frame.sp_k]
-                    mem64[state + defs.State.tok_cap] = t0
-                    if a1 ~= 0 then
-                        a0 := a1
-                        a1 := a2
-                        a1 <<= 6
-                        invoke hsys.munmap_anon
+                    if r0 ~= 0 then
+                        a1 = mem64[state + defs.State.toks]
+                        a2 = mem64[state + defs.State.tok_cap]
+                        mem64[state + defs.State.toks] = r0
+                        t0 = mem64[stack + frame.sp_k]
+                        mem64[state + defs.State.tok_cap] = t0
+                        if a1 ~= 0 then
+                            a0 := a1
+                            a1 := a2
+                            a1 <<= 6
+                            invoke hsys.munmap_anon
+                        end
                     end
                 end
             end

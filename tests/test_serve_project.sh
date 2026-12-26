@@ -448,7 +448,19 @@ res_fix = r_fix["result"]
 assert res_fix["ok"] is True and res_fix["errors"] == 0, res_fix
 print("  PASS: warm serve check recovers cleanly after fixing leaf.hydro (sysv_x64 + aapcs64)")
 
-# (e) plan RPC reports embedded hydro_frontend
+# (e) direct .hydro root check + batch files:[...] check reports located error_file
+root_hydro = os.path.join(PROJ, "root_app.hydro")
+open(root_hydro, "w").write('import "leaf.hydro" as leaf\n\nregion text\n\nexport function main(): i64\n\treturn leaf.base()\nend\n\nend\n')
+r_h = rpc("check", {"file": root_hydro, "targets": ["sysv_x64"]})
+assert r_h["result"]["ok"] is True and r_h["result"]["errors"] == 0, r_h
+open(leaf_path, "w").write(leaf_bad)
+r_batch = rpc("check", {"files": [main_path], "targets": ["sysv_x64"]})
+res_b = r_batch["result"]
+assert res_b["ok"] is False and "leaf.hydro" in json.dumps(res_b), res_b
+open(leaf_path, "w").write(leaf_good)
+print("  PASS: direct .hydro root check & batch files:[...] check report located leaf.hydro error")
+
+# (f) plan RPC reports embedded hydro_frontend
 r_plan = rpc("plan", {"file": main_path})
 res_plan = r_plan["result"]
 assert res_plan.get("hydro_frontend") == "embedded", res_plan

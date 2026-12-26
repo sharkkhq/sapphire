@@ -669,4 +669,70 @@ if ! grep -Fq "bad_imp.hydro" "$TMP/locdiag/err.txt" || ! grep -Fq ":4:" "$TMP/l
 fi
 ok "located diagnostic reports exact imported .hydro filename and line number (bad_imp.hydro:4)"
 
+echo "=== 13. Warm-cache invalidation when .hydro imports an edited .asm file & --deps parity ==="
+mkdir -p "$TMP/asm_dep_cache" "$TMP/asm_dep_cdir"
+cat > "$TMP/asm_dep_cache/consts.asm" <<'EOF'
+VAL = 11
+EOF
+cat > "$TMP/asm_dep_cache/use_consts.hydro" <<'EOF'
+import "consts.asm" as c
+
+region text
+
+export function get_val(): i64
+	return c.VAL
+end
+
+end
+EOF
+cat > "$TMP/asm_dep_cache/main.asm" <<'EOF'
+import "std/host_exe.asm" as host
+import "use_consts.hydro" as uc
+
+region text
+entry_main:
+	do
+		frame save abi.lr, align 16
+			invoke uc.get_val
+		end
+		ret
+	end
+end
+
+org host.ORG_BASE
+emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)
+emit host.start_main(entry_fn=entry_main)
+emit text
+emit uc.text
+align host.PAGE_SIZE
+text_end:
+	emit host.footer
+mem_end:
+EOF
+(cd "$TMP/asm_dep_cache" && PATH=/usr/bin:/bin "$ISO_SAP" build --cache-dir "$TMP/asm_dep_cdir" --deps "$TMP/asm_dep_cache/warm.d" --target sysv_x64 main.asm -o "$TMP/asm_dep_cache/app1")
+chmod +x "$TMP/asm_dep_cache/app1"
+set +e
+"$TMP/asm_dep_cache/app1"
+RC1=$?
+set -e
+if [ "$RC1" -ne 11 ]; then
+	fail "initial .hydro->.asm import returned $RC1, expected 11"
+fi
+if ! grep -Fq "consts.asm" "$TMP/asm_dep_cache/warm.d"; then
+	fail "warm --deps missing transitive consts.asm: $(cat "$TMP/asm_dep_cache/warm.d")"
+fi
+cat > "$TMP/asm_dep_cache/consts.asm" <<'EOF'
+VAL = 29
+EOF
+(cd "$TMP/asm_dep_cache" && PATH=/usr/bin:/bin "$ISO_SAP" build --cache-dir "$TMP/asm_dep_cdir" --target sysv_x64 main.asm -o "$TMP/asm_dep_cache/app2")
+chmod +x "$TMP/asm_dep_cache/app2"
+set +e
+"$TMP/asm_dep_cache/app2"
+RC2=$?
+set -e
+if [ "$RC2" -ne 29 ]; then
+	fail "warm-cache rebuild after editing imported consts.asm returned $RC2, expected 29 (stale cache hit)"
+fi
+ok "warm cache invalidates when .asm imported by .hydro changes and --deps records transitive .asm"
+
 echo "PASS: test_mixed_hydro ($PASS checks)"
