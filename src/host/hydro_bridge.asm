@@ -1,2 +1,409 @@
 // Private Hydro compilation bridge for mixed .asm/.hydro builds
 // Pure portable Sapphire assembly (sysv_x64, aapcs64, darwin_a64).
+
+contract ends_with_hydro
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract find_hydro_bin
+	inputs    state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract compile_hydro_source
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
+
+contract synthesize_hydro_root
+	inputs    abi.arg0, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract check_hydro_companion_conflict
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+align 4
+// ends_with_hydro(arg0=cstr) -> ret0=1 if path ends with ".hydro", else 0
+ends_with_hydro:
+	do
+		let p @ abi.arg0, n @ abi.arg1, c @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0
+		if p == 0 then
+			r0 = 0
+			ret
+		end
+		n = 0
+		.ewh_len:
+		c:32 = mem8[p + n]
+		if c:32 ~= 0 then
+			n += 1
+			goto .ewh_len
+		end
+		if n <u 6 then
+			r0 = 0
+			ret
+		end
+		n -= 6
+		t0 = p
+		t0 += n
+		c:32 = mem8[t0]
+		if c:32 ~= '.' then
+			r0 = 0
+			ret
+		end
+		c:32 = mem8[t0 + 1]
+		if c:32 ~= 'h' then
+			r0 = 0
+			ret
+		end
+		c:32 = mem8[t0 + 2]
+		if c:32 ~= 'y' then
+			r0 = 0
+			ret
+		end
+		c:32 = mem8[t0 + 3]
+		if c:32 ~= 'd' then
+			r0 = 0
+			ret
+		end
+		c:32 = mem8[t0 + 4]
+		if c:32 ~= 'r' then
+			r0 = 0
+			ret
+		end
+		c:32 = mem8[t0 + 5]
+		if c:32 ~= 'o' then
+			r0 = 0
+			ret
+		end
+		r0 = 1
+		ret
+	end
+
+align 4
+// find_hydro_bin() -> ret0=cstr
+find_hydro_bin:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let s_cand @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			t0 = mem64[state + sapphire.ST_TOOLS_HYDRO]
+			if t0 ~= 0 then
+				r0 = t0
+				goto .fhb_ret
+			end
+			addr.near @a0, _hb_dot_hydro
+			invoke sys.file_exists
+			if r0 ~= 0 then
+				addr.near @r0, _hb_dot_hydro
+				goto .fhb_ret
+			end
+			invoke sys.readlink_exe
+			if r0 ~= 0 then
+				a0 := r0
+				invoke sys.path_dirname
+				if r0 ~= 0 then
+					a0 := r0
+					addr.near @a1, _hb_hydro
+					invoke sys.path_join
+					s_cand := r0
+					a0 := s_cand
+					invoke sys.file_exists
+					if r0 ~= 0 then
+						r0 := s_cand
+						goto .fhb_ret
+					end
+				end
+			end
+			addr.near @r0, _hb_hydro
+			.fhb_ret:
+		end
+		ret
+	end
+
+align 4
+// compile_hydro_source(arg0=canon_path, arg1=inc_file, arg2=inc_line) -> (ret0=buf_ptr, ret1=buf_len)
+compile_hydro_source:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let s_path @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_argv @ abi.s3, s_idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(spa: u8[sys.SPA_SIZE], out_buf: u64, out_len: u64, hydro_bin: u64), align 16
+			s_path = a0
+			s_file = a1
+			s_line = a2
+
+			invoke find_hydro_bin
+			mem64[stack + frame.hydro_bin] = r0
+
+			a0 = mem64[state + sapphire.ST_INC_LEN]
+			a0 <<= 1
+			a0 += 7
+			a0 <<= 3
+			invoke sys.alloc
+			s_argv = r0
+
+			t0 = mem64[stack + frame.hydro_bin]
+			mem64[s_argv] = t0
+			addr.near @t0, _hb_arg_compile
+			mem64[s_argv + 8] = t0
+			mem64[s_argv + 16] = s_path
+			addr.near @t0, _hb_arg_repro
+			mem64[s_argv + 24] = t0
+			s_idx = 4
+
+			t0 = mem64[state + sapphire.ST_STD_DIR]
+			if t0 ~= 0 then
+				addr.near @t1, _hb_arg_std
+				mem64[s_argv + s_idx * 8] = t1
+				s_idx += 1
+				mem64[s_argv + s_idx * 8] = t0
+				s_idx += 1
+			end
+
+			a1 = mem64[state + sapphire.ST_INC_LEN]
+			a2 = 0
+			while a2 <s a1 do
+				a0 = mem64[state + sapphire.ST_INC_DIRS]
+				t0 = mem64[a0 + a2 * 8]
+				addr.near @t1, _hb_arg_inc
+				mem64[s_argv + s_idx * 8] = t1
+				s_idx += 1
+				mem64[s_argv + s_idx * 8] = t0
+				s_idx += 1
+				a2 += 1
+			end
+			t0 = 0
+			mem64[s_argv + s_idx * 8] = t0
+
+			mem64[stack + frame.out_buf] = t0
+			mem64[stack + frame.out_len] = t0
+			t1 = mem64[stack + frame.hydro_bin]
+			mem64[stack + frame.spa + sys.SPA_EXE] = t1
+			mem64[stack + frame.spa + sys.SPA_ARGV] = s_argv
+			mem64[stack + frame.spa + sys.SPA_IN_BUF] = t0
+			mem64[stack + frame.spa + sys.SPA_IN_LEN] = t0
+			addr_stack @t1, frame.out_buf
+			mem64[stack + frame.spa + sys.SPA_OUT_BUF] = t1
+			addr_stack @t1, frame.out_len
+			mem64[stack + frame.spa + sys.SPA_OUT_LEN] = t1
+			mem64[stack + frame.spa + sys.SPA_TIMEOUT] = t0
+
+			addr_stack @a0, frame.spa
+			invoke sys.spawn_pipe
+			if r0 ~= 0 then
+				a0 = s_file
+				a1 = s_line
+				addr.near @a2, _hb_m_compile_fail
+				invoke sys.diag_err
+				r0 = 0
+				r1 = 0
+				goto .chs_ret
+			end
+			r0 = mem64[stack + frame.out_buf]
+			r1 = mem64[stack + frame.out_len]
+			if r0 == 0 then
+				a0 = s_file
+				a1 = s_line
+				addr.near @a2, _hb_m_compile_fail
+				invoke sys.diag_err
+				r0 = 0
+				r1 = 0
+			end
+			.chs_ret:
+		end
+		ret
+	end
+
+align 4
+// synthesize_hydro_root(arg0=canon_path) -> (ret0=buf_ptr, ret1=buf_len)
+synthesize_hydro_root:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let s_path @ abi.s0, s_buf @ abi.s1, s_cap @ abi.s2, s_pos @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_path = a0
+			invoke sys.strlen
+			s_cap = r0
+			s_cap += 512
+			a0 = s_cap
+			a0 += 1
+			invoke sys.alloc
+			s_buf = r0
+			s_pos = 0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = s_cap
+			addr.near @a3, _hb_root_pre
+			invoke sys.buf_append_cstr
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = s_cap
+			a3 = s_path
+			invoke sys.buf_append_cstr
+			s_pos = r0
+
+			a0 = s_buf
+			a1 = s_pos
+			a2 = s_cap
+			addr.near @a3, _hb_root_post
+			invoke sys.buf_append_cstr
+			s_pos = r0
+
+			r0 = s_buf
+			r1 = s_pos
+		end
+		ret
+	end
+
+align 4
+// check_hydro_companion_conflict(arg0=canon_asm_path, arg1=src_ptr, arg2=src_len, arg3=inc_file, arg4=inc_line) -> ret0=1(ok)/0(conflict)
+check_hydro_companion_conflict:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_path @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_hpath @ abi.s3, s_idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_path = a0
+			s_file = a3
+			s_line = a4
+
+			if a2 <u 21 then
+				r0 = 1
+				goto .chc_ret
+			end
+			addr.near @a0, _hb_gen_hdr
+			s_idx = 0
+			while s_idx <u 21 do
+				t0:32 = mem8[a1 + s_idx]
+				t1:32 = mem8[a0 + s_idx]
+				if t0:32 ~= t1:32 then
+					r0 = 1
+					goto .chc_ret
+				end
+				s_idx += 1
+			end
+
+			a0 = s_path
+			invoke sys.strlen
+			if r0 <u 4 then
+				r0 = 1
+				goto .chc_ret
+			end
+			s_idx = r0
+			s_idx -= 4
+			a0 = s_path
+			a0 += s_idx
+			t0:32 = mem8[a0]
+			if t0:32 ~= '.' then
+				r0 = 1
+				goto .chc_ret
+			end
+			t0:32 = mem8[a0 + 1]
+			if t0:32 ~= 'a' then
+				r0 = 1
+				goto .chc_ret
+			end
+			t0:32 = mem8[a0 + 2]
+			if t0:32 ~= 's' then
+				r0 = 1
+				goto .chc_ret
+			end
+			t0:32 = mem8[a0 + 3]
+			if t0:32 ~= 'm' then
+				r0 = 1
+				goto .chc_ret
+			end
+
+			a0 = s_idx
+			a0 += 7
+			invoke sys.alloc
+			s_hpath = r0
+			a1 = 0
+			while a1 <u s_idx do
+				t0:32 = mem8[s_path + a1]
+				mem8[s_hpath + a1] = t0
+				a1 += 1
+			end
+			a0 = s_hpath
+			a0 += s_idx
+			t0 = '.'
+			mem8[a0] = t0
+			t0 = 'h'
+			mem8[a0 + 1] = t0
+			t0 = 'y'
+			mem8[a0 + 2] = t0
+			t0 = 'd'
+			mem8[a0 + 3] = t0
+			t0 = 'r'
+			mem8[a0 + 4] = t0
+			t0 = 'o'
+			mem8[a0 + 5] = t0
+			t0 = 0
+			mem8[a0 + 6] = t0
+
+			s_idx = 0
+			.chc_mod_lp:
+			t0 = mem64[state + sapphire.ST_MOD_LEN]
+			if s_idx <s t0 then
+				t1 = mem64[state + sapphire.ST_MODS]
+				a0 = s_idx
+				t0 = sapphire.MOD_SIZE
+				a0 *= t0
+				t1 += a0
+				a1 = mem64[t1 + sapphire.MOD_NORM]
+				a0 = s_hpath
+				invoke sys.streq
+				if r0 ~= 0 then
+					a0 = s_file
+					a1 = s_line
+					addr.near @a2, _hb_m_conflict
+					invoke sys.diag_err
+					r0 = 0
+					goto .chc_ret
+				end
+				s_idx += 1
+				goto .chc_mod_lp
+			end
+			r0 = 1
+			.chc_ret:
+		end
+		ret
+	end
+
+_hb_dot_hydro:    byte "./hydro", 0
+_hb_hydro:        byte "hydro", 0
+_hb_arg_compile:  byte "compile", 0
+_hb_arg_repro:    byte "--reproducible", 0
+_hb_arg_std:      byte "-S", 0
+_hb_arg_inc:      byte "-I", 0
+_hb_gen_hdr:      byte "// Generated by hydro", 0
+_hb_m_compile_fail: byte "hydro compilation failed", 0
+_hb_m_conflict:   byte "conflicting import: generated .asm companion imported alongside its .hydro source", 0
+_hb_root_pre:     byte "import \"std/host_exe.asm\" as host\nimport \"", 0
+_hb_root_post:    byte "\" as app\norg host.ORG_BASE\nlink app.main as image\nemit host.header(entry=host._start, text_end=text_end, data_start=data_start, data_end=data_end, mem_end=mem_end)\nemit host.start_main(entry_fn=app.main)\nemit image.text\nemit image.rodata\ntext_end:\nalign host.PAGE_SIZE\ndata_start:\nemit image.data\ndata_end:\nemit image.bss\nmem_end:\nemit host.footer\n", 0
+align 4

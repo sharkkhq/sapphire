@@ -24,7 +24,7 @@ import "std/vex/filled.asm" as filled
 import "std/vex/geometry.asm" as geo
 import "std/font/glyf3_source.asm" as source
 import "std/font/sfnt.asm" as sfnt
-import "build/glyf/cli.asm" as cli
+import "cli.hydro" as cli
 
 org host.ORG_BASE
 emit host.header_wx(entry=host._start, text_end=text_end, mem_end=mem_end)

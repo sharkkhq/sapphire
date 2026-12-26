@@ -218,8 +218,6 @@ $(HYDRO_BIN) test-hydro advise-hydro: sapphire
 
 .PHONY: glyf
 glyf: sapphire $(HYDRO_BIN)
-	mkdir -p build/glyf
-	./$(HYDRO_BIN) compile tools/glyf/cli.hydro --reproducible -o build/glyf/cli.asm
 	./sapphire build --prune --target $(HOST_ABI) $(if $(filter darwin_a64,$(HOST_ABI)),--sign-macho) tools/glyf/main.asm -o $@
 	chmod +x $@
 

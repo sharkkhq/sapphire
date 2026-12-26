@@ -3274,34 +3274,84 @@ parse_include_ex:
 				goto .pi_mod_lp
 			end
 
-			// Read source file (temporary mmap when MOD_SRC is unused -> saves ~5+ MiB permanent arena RSS)
-			t0 = mem64[state + sapphire.ST_OUT_BUF]
-			a1 = 0
-			if t0 ~= 0 then
-				t0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
-				t1 = mem64[state + sapphire.ST_LIST_PATH]
-				t0 |= t1
-				t1 = mem64[state + sapphire.ST_COLLECT_ADV]
-				t0 |= t1
-				t1 = mem64[state + sapphire.ST_EMBED_SRC]
-				t0 |= t1
-				t1 = mem64[state + sapphire.ST_OUT_FMT]
-				if t1 == sapphire.FMT_EXE then
-					t0 |= 1
+			// Read source file (or compile/synthesize .hydro source via private bridge)
+			a0 = s_norm
+			invoke hydro_bridge.ends_with_hydro
+			if r0 ~= 0 then
+				t0 = mem64[s_args + PIA_IS_ROOT]
+				if t0 ~= 0 then
+					a0 = s_norm
+					invoke hydro_bridge.synthesize_hydro_root
+					mem64[stack + frame.src_ptr] = r0
+					mem64[stack + frame.src_len] = r1
+					t0 = 0
+					mem64[stack + frame.src_cap] = t0
+					addr.near @s_norm, _pi_m_hydro_root
+				else
+					a0 = s_norm
+					a1 = mem64[s_args + PIA_INC_FILE]
+					a2 = mem64[s_args + PIA_INC_LINE]
+					invoke hydro_bridge.compile_hydro_source
+					if r0 == 0 then
+						r0 = 0
+						r1 = -1
+						goto .pi_ret
+					end
+					mem64[stack + frame.src_ptr] = r0
+					mem64[stack + frame.src_len] = r1
+					t0 = 0
+					mem64[stack + frame.src_cap] = t0
 				end
+			else
+				// Temporary mmap when MOD_SRC is unused -> saves ~5+ MiB permanent arena RSS
+				t0 = mem64[state + sapphire.ST_OUT_BUF]
+				a1 = 0
+				if t0 ~= 0 then
+					t0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
+					t1 = mem64[state + sapphire.ST_LIST_PATH]
+					t0 |= t1
+					t1 = mem64[state + sapphire.ST_COLLECT_ADV]
+					t0 |= t1
+					t1 = mem64[state + sapphire.ST_EMBED_SRC]
+					t0 |= t1
+					t1 = mem64[state + sapphire.ST_OUT_FMT]
+					if t1 == sapphire.FMT_EXE then
+						t0 |= 1
+					end
+					if t0 == 0 then
+						a1 = 1
+					end
+				end
+				a0 = mem64[s_args + PIA_PATH]
+				invoke sys.read_file_ex
+				if r0 == 0 then
+					addr.near @a2, _pi_m_read
+					goto .pi_diag_fail
+				end
+				mem64[stack + frame.src_ptr] = r0
+				mem64[stack + frame.src_len] = r1
+				mem64[stack + frame.src_cap] = a3
+				t0 = mem64[s_args + PIA_IS_ROOT]
 				if t0 == 0 then
-					a1 = 1
+					a0 = s_norm
+					a1 = mem64[stack + frame.src_ptr]
+					a2 = mem64[stack + frame.src_len]
+					a3 = mem64[s_args + PIA_INC_FILE]
+					a4 = mem64[s_args + PIA_INC_LINE]
+					invoke hydro_bridge.check_hydro_companion_conflict
+					if r0 == 0 then
+						a1 = mem64[stack + frame.src_cap]
+						if a1 ~= 0 then
+							a0 = mem64[stack + frame.src_ptr]
+							movi @a2, sapphire.ST_LEX_SCRATCH
+							invoke storage.recycle_scratch
+						end
+						r0 = 0
+						r1 = -1
+						goto .pi_ret
+					end
 				end
 			end
-			a0 = mem64[s_args + PIA_PATH]
-			invoke sys.read_file_ex
-			if r0 == 0 then
-				addr.near @a2, _pi_m_read
-				goto .pi_diag_fail
-			end
-			mem64[stack + frame.src_ptr] = r0
-			mem64[stack + frame.src_len] = r1
-			mem64[stack + frame.src_cap] = a3
 
 			// Recursive parses retain module IDs. Grow before taking the new
 			// record's address and copy the existing records into the arena.
@@ -3496,6 +3546,7 @@ _pi_m_bad_mod: byte "invalid or reserved module name", 0
 _pi_m_read:    byte "cannot read source file", 0
 _pi_m_stdin:   byte "stdin", 0
 _pi_m_root:    byte "root", 0
+_pi_m_hydro_root: byte "<hydro-root>", 0
 align 4
 
 // ============================================================================
