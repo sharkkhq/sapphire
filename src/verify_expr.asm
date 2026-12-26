@@ -87,14 +87,20 @@ struct EmitEnv
 end
 assert EmitEnv.SIZE == 32
 
-// Module-private parser cursor/state (32 bytes)
+struct Binding
+	name: u64
+	reg: u64
+	next: u64
+end
+
 struct Parser
 	cur:    u64
 	mod_idx: u64
 	err:    u64
 	in_old: u64
+	bindings: u64
 end
-assert Parser.SIZE == 32
+assert Parser.SIZE == 40
 
 // ============================================================================
 // Contracts
@@ -1721,6 +1727,10 @@ _vx_parse_ident_atom:
 			t0 = mem64[sv_p + Parser.cur]
 			t1:32 = mem8[t0]
 			if t1:32 == ':' then
+				t1:32 = mem8[t0 + 1]
+				if t1:32 == '=' then
+					goto .ia_binding
+				end
 				t0 += 1
 				a0 = 0
 				mem64[stack + frame.acc] = a0
@@ -1769,6 +1779,26 @@ _vx_parse_ident_atom:
 						goto .err_suffix
 					end
 				end
+			end
+
+			.ia_binding:
+			sv_reg = mem64[sv_p + Parser.bindings]
+			while sv_reg ~= 0 do
+				a0 = sv_tok
+				a1 = mem64[sv_reg + Binding.name]
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = mem64[sv_reg + Binding.reg]
+					if sv_expl == 0 then
+						sv_wid = mem64[t0 + VExpr.op]
+					end
+					a0 = mem64[t0 + VExpr.val]
+					a1 = sv_wid
+					a2 = 0
+					invoke _vx_make_reg
+					goto .ia_ret
+				end
+				sv_reg = mem64[sv_reg + Binding.next]
 			end
 
 			// true / false
@@ -2961,6 +2991,7 @@ _vx_parse_list:
 			t0 = 0
 			mem64[r0 + Parser.err] = t0
 			mem64[r0 + Parser.in_old] = t0
+			mem64[r0 + Parser.bindings] = t0
 			mem64[stack + frame.i] = t0
 			.pl_lp:
 			t0 = mem64[stack + frame.i]
@@ -3042,6 +3073,7 @@ parse_pred:
 			t0 = 0
 			mem64[r0 + Parser.err] = t0
 			mem64[r0 + Parser.in_old] = t0
+			mem64[r0 + Parser.bindings] = t0
 			a0 = mem64[stack + frame.px]
 			invoke _vx_parse_impl
 			if r0 == 0 then
@@ -4090,6 +4122,113 @@ _vx_is_bool:
 			end
 			.ib_ret:
 		end
+		ret
+	end
+
+align 4
+contract cheap_predicate
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+// 1 true, 0 false, -1 residual. Register identity includes width and old().
+cheap_predicate:
+	do
+		let node @ abi.arg0, lhs @ abi.arg1, rhs @ abi.arg2, op @ abi.arg3
+		let result @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[node + VExpr.kind]
+		if t0 == VE_INT then
+			t0 = mem64[node + VExpr.val]
+			if t0 ~= 0 then
+				goto .yes
+			end
+			goto .no
+		end
+		if t0 ~= VE_BINARY then
+			goto .unknown
+		end
+		op = mem64[node + VExpr.op]
+		lhs = mem64[node + VExpr.a]
+		rhs = mem64[node + VExpr.b]
+		t0 = mem64[lhs + VExpr.kind]
+		t1 = mem64[rhs + VExpr.kind]
+		if t0 ~= t1 then
+			goto .unknown
+		end
+		if t0 == VE_REG then
+			t0 = mem64[lhs + VExpr.is_old]
+			t1 = mem64[rhs + VExpr.is_old]
+			if t0 ~= t1 then
+				goto .unknown
+			end
+			t0 = mem64[lhs + VExpr.op]
+			t1 = mem64[rhs + VExpr.op]
+			if t0 ~= t1 then
+				goto .unknown
+			end
+			t0 = mem64[lhs + VExpr.val]
+			t1 = mem64[rhs + VExpr.val]
+			if t0 ~= t1 then
+				goto .unknown
+			end
+		elseif t0 ~= VE_INT then
+			goto .unknown
+		end
+		lhs = mem64[lhs + VExpr.val]
+		rhs = mem64[rhs + VExpr.val]
+		match op
+			when VB_EQ then
+				if lhs == rhs then
+					goto .yes
+				end
+			when VB_NE then
+				if lhs ~= rhs then
+					goto .yes
+				end
+			when VB_ULT then
+				if lhs <u rhs then
+					goto .yes
+				end
+			when VB_ULE then
+				if lhs <=u rhs then
+					goto .yes
+				end
+			when VB_UGT then
+				if lhs >u rhs then
+					goto .yes
+				end
+			when VB_UGE then
+				if lhs >=u rhs then
+					goto .yes
+				end
+			when VB_SLT then
+				if lhs <s rhs then
+					goto .yes
+				end
+			when VB_SLE then
+				if lhs <=s rhs then
+					goto .yes
+				end
+			when VB_SGT then
+				if lhs >s rhs then
+					goto .yes
+				end
+			when VB_SGE then
+				if lhs >=s rhs then
+					goto .yes
+				end
+			else
+				goto .unknown
+		end
+		.no:
+		result = 0
+		ret
+		.yes:
+		result = 1
+		ret
+		.unknown:
+		result = -1
 		ret
 	end
 

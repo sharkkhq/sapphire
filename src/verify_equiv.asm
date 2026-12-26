@@ -327,6 +327,1123 @@ contract run_opt_equiv_cmd
 end
 
 // ============================================================================
+// Translation validation uses the ordinary proof matrix and VC reporter.
+contract run_trans_val_cmd
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+run_trans_val_cmd:
+	do
+		let t0 @ abi.t0
+		t0 = 1
+		mem64[state + sapphire.ST_EMBED_SRC] = t0
+		tail_invoke verify.prove_targets
+	end
+
+// The disassemblers expose text. Parse only that text, never the original
+// operands. Require a whole instruction at every reachable byte boundary.
+contract decode_stmt
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+decode_stmt:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let pc @ abi.s0, st @ abi.s1, width @ abi.s2, tokens @ abi.s3, count @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64, errors: u64, ins: u64), align 16
+			pc = a0
+			st = a1
+			width = mem64[st + sapphire.SN_SIZE_B]
+			t0:32 = mem32[st + sapphire.SN_KIND]
+			if width == 0 then
+				if t0 == sapphire.STMT_INSN then
+					goto .bad
+				end
+				goto .ok
+			end
+			if t0 ~= sapphire.STMT_INSN then
+				goto .bad
+			end
+			a2 = mem64[st + sapphire.SN_OFFSET]
+			t0 = mem64[pc + verify.ProveCtx.image_len]
+			if a2 >=u t0 then
+				goto .bad
+			end
+			t0 -= a2
+			if width >u t0 then
+				goto .bad
+			end
+			t0 = 0
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			mem64[stack + frame.pos] = t0
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			mem64[stack + frame.errors] = t0
+			a0 = mem64[pc + verify.ProveCtx.image]
+			a0 += a2
+			t0 = mem64[pc + verify.ProveCtx.arch]
+			if t0 == sapphire.ARCH_AARCH64 then
+				if width ~= 4 then
+					goto .bad
+				end
+				a0:32 = mem32[a0]
+				a1 = a2
+				invoke a64_dis.disasm_one
+			else
+				a1 = width
+				a3:32 = mem16[st + sapphire.SN_BITS]
+				if a3 ~= 64 then
+					goto .bad
+				end
+				invoke x86_dis.disasm_one
+				if r0 ~= width then
+					goto .bad
+				end
+			end
+			a0 = mem64[st + sapphire.SN_FILE]
+			a1 = mem64[state + sapphire.ST_OUT_BUF]
+			a2 = mem64[state + sapphire.ST_OUT_LEN]
+			invoke lexer.lex_source
+			tokens = r0
+			count = r1
+			if count <u 2 then
+				goto .bad
+			end
+			a0 = tokens
+			a1 = count
+			addr_stack @a2, frame.pos
+			a3 = mem64[st + sapphire.SN_FILE]
+			t0 = mem64[pc + verify.ProveCtx.arch]
+			if t0 == sapphire.ARCH_AARCH64 then
+				invoke a64_enc.parse_insn
+			else
+				a4 = 64
+				invoke x86_enc.parse_insn
+			end
+			if r0 == 0 then
+				goto .bad
+			end
+			mem64[stack + frame.ins] = r0
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			t1 = mem64[stack + frame.errors]
+			if t0 ~= t1 then
+				goto .bad
+			end
+			a0 = tokens
+			a1 = mem64[stack + frame.pos]
+			if a1 >=u count then
+				goto .bad
+			end
+			invoke lexer.tok_ptr
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_EOF then
+				if t0 ~= sapphire.TOK_NEWLINE then
+					goto .bad
+				end
+			end
+			t0 = mem64[stack + frame.ins]
+			mem64[st + sapphire.SN_ARG1] = t0
+			.ok:
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// Disassembly uses image-relative PCs. Resolve the decoded destination,
+// including branches past zero-byte labels, not the lowering's label operand.
+contract machine_target
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+machine_target:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let low @ abi.s0, high @ abi.s1, mid @ abi.s2, dest @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			if a1 == 0 then
+				goto .bad
+			end
+			t0 = a0
+			a0 = a1
+			a1 = mem64[t0 + sapphire.SN_MOD]
+			a2 = mem64[t0 + sapphire.SN_SCOPE]
+			invoke core.eval_layout_int
+			if a2 == 0 then
+				goto .bad
+			end
+			dest = r0
+			low = 0
+			high = mem64[state + sapphire.ST_STMT_LEN]
+			while low <u high do
+				mid = high
+				mid -= low
+				mid >>= 1
+				mid += low
+				a0 = mid
+				invoke core.stmt_ptr
+				t0 = mem64[r0 + sapphire.SN_OFFSET]
+				if t0 <u dest then
+					low = mid
+					low += 1
+				elseif t0 >u dest then
+					high = mid
+				else
+					r0 = mid
+					goto .done
+				end
+			end
+			.bad:
+			r0 = -1
+			.done:
+		end
+		ret
+	end
+
+// A separate SSA state, initialized at version zero. Only the name supply,
+// SMT buffer and byte-array primitives are shared with the decoded program.
+struct Source
+	isa: u8[verify_isa.IsaState.SIZE]
+	parser: u8[verify_expr.Parser.SIZE]
+	env: u8[verify_expr.EmitEnv.SIZE]
+	arm: u64
+	exits: u8[verify.CfgNode.SIZE]
+	returned: u64
+	division: u64
+end
+struct Arm
+	parent: u64
+	bindings: u64
+	pending: u8[verify.CfgNode.SIZE]
+	join: u8[verify.CfgNode.SIZE]
+end
+
+contract _source_value
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_source_value:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let src @ abi.s0, expr @ abi.s1, id @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			src = a0
+			expr = a1
+			invoke verify_isa._def_tmp_open
+			id = r0
+			a0 = mem64[src + verify_isa.IsaState.sb_defs]
+			a1 = expr
+			a2 = src
+			a2 += Source.env
+			invoke verify_expr.emit_smt_bv64
+			a0 = src
+			invoke verify_isa._def_close
+			r0 = id
+		end
+		ret
+	end
+
+contract _source_assign
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_source_assign:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let src @ abi.s0, parser @ abi.s1, dst @ abi.s2, op @ abi.s3, value @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			src = a0
+			parser = src
+			parser += Source.parser
+			a0 = parser
+			invoke verify_expr._vx_parse_primary
+			if r0 == 0 then
+				goto .bad
+			end
+			dst = r0
+			a0 = parser
+			invoke verify_expr._vx_skip_ws
+			t0 = mem64[parser + verify_expr.Parser.cur]
+			t1:32 = mem8[t0]
+			match t1
+				when ',' then
+					op = 0
+					goto .rhs
+				when '=' then
+					op = 0
+					goto .rhs
+				when ':' then
+					op = 0
+				when '+' then
+					op = verify_expr.VB_ADD
+				when '-' then
+					op = verify_expr.VB_SUB
+				when '*' then
+					op = verify_expr.VB_MUL
+				when '&' then
+					op = verify_expr.VB_AND
+				when '|' then
+					op = verify_expr.VB_OR
+				when '~' then
+					op = verify_expr.VB_XOR
+				when '<' then
+					t0 += 1
+					t1:32 = mem8[t0]
+					if t1 ~= '<' then
+						goto .bad
+					end
+					op = verify_expr.VB_SHL
+				when '>' then
+					t0 += 1
+					t1:32 = mem8[t0]
+					if t1 ~= '>' then
+						goto .bad
+					end
+					op = verify_expr.VB_LSHR
+					t1:32 = mem8[t0 + 1]
+					if t1 == '>' then
+						t0 += 1
+						op = verify_expr.VB_ASHR
+					elseif t1 == 's' then
+						t0 += 1
+						op = verify_expr.VB_ASHR
+					end
+				else
+					goto .bad
+			end
+			t0 += 1
+			t1:32 = mem8[t0]
+			if t1 ~= '=' then
+				goto .bad
+			end
+			.rhs:
+			t0 += 1
+			mem64[parser + verify_expr.Parser.cur] = t0
+			a0 = parser
+			invoke verify_expr._vx_parse_impl
+			if r0 == 0 then
+				goto .bad
+			end
+			value = r0
+			a0 = parser
+			invoke verify_expr._vx_skip_ws
+			t0 = mem64[parser + verify_expr.Parser.cur]
+			t1:32 = mem8[t0]
+			if t1 ~= 0 then
+				goto .bad
+			end
+			if op ~= 0 then
+				t0 = mem64[dst + verify_expr.VExpr.op]
+				if t0 == 32 then
+					if op >=u verify_expr.VB_SHL then
+						a0 = 31
+						invoke verify_expr._vx_make_int
+						a2 = r0
+						a1 = value
+						a0 = verify_expr.VB_AND
+						invoke verify_expr._vx_make_binary
+						value = r0
+					end
+					if op == verify_expr.VB_ASHR then
+						a0 = verify_expr.VU_SEXT32
+						a1 = dst
+						invoke verify_expr._vx_make_unary
+						a1 = r0
+						goto .binary
+					end
+				end
+				a1 = dst
+				.binary:
+				a0 = op
+				a2 = value
+				invoke verify_expr._vx_make_binary
+				value = r0
+			end
+			t0 = mem64[dst + verify_expr.VExpr.kind]
+			if t0 == verify_expr.VE_REG then
+				t1 = mem64[dst + verify_expr.VExpr.op]
+				if t1 == 32 then
+					a0 = verify_expr.VU_ZEXT32
+					a1 = value
+					invoke verify_expr._vx_make_unary
+					value = r0
+				end
+				a0 = src
+				a1 = value
+				invoke _source_value
+				a2 = r0
+				a0 = src
+				a1 = mem64[dst + verify_expr.VExpr.val]
+				invoke verify_isa._def_reg_from_tmp
+			elseif t0 == verify_expr.VE_MEM then
+				a0 = src
+				a1 = mem64[dst + verify_expr.VExpr.a]
+				invoke _source_value
+				op = r0
+				a0 = src
+				a1 = value
+				invoke _source_value
+				a2 = r0
+				a0 = src
+				a1 = op
+				a3 = mem64[dst + verify_expr.VExpr.op]
+				a4 = 0
+				invoke verify_isa._emit_mem_store
+			else
+				goto .bad
+			end
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+contract _source_let
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_source_let:
+	do
+		let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let parser @ abi.s0, binding @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			parser = a0
+			.next:
+			a0 = verify_expr.Binding.SIZE
+			invoke sys.alloc
+			binding = r0
+			a0 = parser
+			invoke verify_expr._vx_skip_ws
+			a0 = parser
+			invoke verify_expr._vx_read_ident
+			if r0 == 0 then
+				goto .bad
+			end
+			mem64[binding + verify_expr.Binding.name] = r0
+			a0 = parser
+			invoke verify_expr._vx_skip_ws
+			t0 = mem64[parser + verify_expr.Parser.cur]
+			t1:32 = mem8[t0]
+			if t1 ~= '@' then
+				goto .bad
+			end
+			t0 += 1
+			mem64[parser + verify_expr.Parser.cur] = t0
+			a0 = parser
+			invoke verify_expr._vx_parse_primary
+			if r0 == 0 then
+				goto .bad
+			end
+			t0 = mem64[r0 + verify_expr.VExpr.kind]
+			if t0 ~= verify_expr.VE_REG then
+				goto .bad
+			end
+			mem64[binding + verify_expr.Binding.reg] = r0
+			t0 = mem64[parser + verify_expr.Parser.bindings]
+			mem64[binding + verify_expr.Binding.next] = t0
+			mem64[parser + verify_expr.Parser.bindings] = binding
+			a0 = parser
+			invoke verify_expr._vx_skip_ws
+			t0 = mem64[parser + verify_expr.Parser.cur]
+			t1:32 = mem8[t0]
+			if t1 == ',' then
+				t0 += 1
+				mem64[parser + verify_expr.Parser.cur] = t0
+				goto .next
+			end
+			if t1 ~= 0 then
+				goto .bad
+			end
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// Split on the portable predicate, retaining the untaken edge for elseif/else.
+contract _source_if
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_source_if:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, r0 @ abi.ret0
+		let src @ abi.s0, parser @ abi.s1, cond @ abi.s2, id @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			src = a0
+			parser = src
+			parser += Source.parser
+			a0 = parser
+			invoke verify_expr._vx_parse_impl
+			if r0 == 0 then
+				goto .bad
+			end
+			cond = r0
+			// Predicate registers are normally zero-extended. Portable signed
+			// guards instead test bit 31 when comparing 32-bit operands.
+			t0 = mem64[cond + verify_expr.VExpr.kind]
+			if t0 ~= verify_expr.VE_BINARY then
+				goto .bad
+			end
+			t0 = mem64[cond + verify_expr.VExpr.op]
+			if t0 <u verify_expr.VB_EQ then
+				goto .bad
+			end
+			if t0 >u verify_expr.VB_SGE then
+				goto .bad
+			end
+			if t0 >=u verify_expr.VB_SLT then
+				a1 = mem64[cond + verify_expr.VExpr.a]
+				t0 = mem64[a1 + verify_expr.VExpr.op]
+				if t0 == 32 then
+					a0 = verify_expr.VU_SEXT32
+					invoke verify_expr._vx_make_unary
+					mem64[cond + verify_expr.VExpr.a] = r0
+					a1 = mem64[cond + verify_expr.VExpr.b]
+					a0 = verify_expr.VU_SEXT32
+					invoke verify_expr._vx_make_unary
+					mem64[cond + verify_expr.VExpr.b] = r0
+				end
+			end
+			a0 = parser
+			invoke verify_expr._vx_skip_ws
+			a0 = mem64[parser + verify_expr.Parser.cur]
+			addr.near @a1, .then
+			invoke sys.streq
+			if r0 == 0 then
+				goto .bad
+			end
+			a0 = src
+			addr.near @a1, .branch
+			invoke verify_isa._def_bool_open
+			id = r0
+			a0 = mem64[src + verify_isa.IsaState.sb_defs]
+			a1 = cond
+			a2 = src
+			a2 += Source.env
+			invoke verify_expr.emit_smt_bool
+			a0 = src
+			invoke verify_isa._def_close
+			a0 = src
+			a1 = mem64[src + verify_isa.IsaState.path_cond]
+			a2 = id
+			a3 = 1
+			invoke verify._pc_emit_and_pc
+			a2 = r0
+			a0 = mem64[src + Source.arm]
+			a0 += Arm.pending
+			a1 = src
+			invoke verify._pc_push_edge
+			a0 = src
+			a1 = mem64[src + verify_isa.IsaState.path_cond]
+			a2 = id
+			a3 = 0
+			invoke verify._pc_emit_and_pc
+			mem64[src + verify_isa.IsaState.path_cond] = r0
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+.then: byte "then", 0
+.branch: byte "br_", 0
+
+// Hydro pairs an x86 guarded div/idiv sequence with a three-operand
+// division. The latter names the portable operands; neither machine trace
+// supplies the reference result. SMT signed division wraps MIN / -1.
+contract _source_division
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_source_division:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let src @ abi.s0, parser @ abi.s1, op @ abi.s2, idx @ abi.s3, args @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(values: u64[3], zero: u64, quotient: u64), align 16
+			src = a0
+			parser = src
+			parser += Source.parser
+			op = a1
+			a0 = op
+			addr.near @a1, .signed
+			invoke sys.streq
+			if r0 ~= 0 then
+				op = verify_expr.VB_SDIV
+			else
+				a0 = op
+				addr.near @a1, .unsigned
+				invoke sys.streq
+				if r0 == 0 then
+					goto .bad
+				end
+				op = verify_expr.VB_UDIV
+			end
+			addr_stack @args, frame.values
+			idx = 0
+			while idx <u 3 do
+				a0 = parser
+				invoke verify_expr._vx_skip_ws
+				t0 = mem64[parser + verify_expr.Parser.cur]
+				t1:32 = mem8[t0]
+				if t1 ~= '@' then
+					goto .bad
+				end
+				t0 += 1
+				mem64[parser + verify_expr.Parser.cur] = t0
+				a0 = parser
+				invoke verify_expr._vx_parse_primary
+				if r0 == 0 then
+					goto .bad
+				end
+				t0 = mem64[r0 + verify_expr.VExpr.kind]
+				if t0 ~= verify_expr.VE_REG then
+					goto .bad
+				end
+				t0 = mem64[r0 + verify_expr.VExpr.op]
+				if t0 ~= 64 then
+					goto .bad
+				end
+				mem64[args + idx * 8] = r0
+				idx += 1
+				a0 = parser
+				invoke verify_expr._vx_skip_ws
+				t0 = mem64[parser + verify_expr.Parser.cur]
+				t1:32 = mem8[t0]
+				if idx <u 3 then
+					if t1 ~= ',' then
+						goto .bad
+					end
+					t0 += 1
+					mem64[parser + verify_expr.Parser.cur] = t0
+				elseif t1 ~= 0 then
+					goto .bad
+				end
+			end
+			a0 = op
+			a1 = mem64[args + 8]
+			a2 = mem64[args + 16]
+			invoke verify_expr._vx_make_binary
+			mem64[stack + frame.quotient] = r0
+			a0 = 0
+			invoke verify_expr._vx_make_int
+			mem64[stack + frame.zero] = r0
+			a2 = r0
+			a0 = verify_expr.VB_EQ
+			a1 = mem64[args + 16]
+			invoke verify_expr._vx_make_binary
+			a0 := r0
+			a1 = mem64[stack + frame.zero]
+			a2 = mem64[stack + frame.quotient]
+			invoke verify_expr._vx_make_ite
+			a1 = r0
+			a0 = src
+			invoke _source_value
+			a2 = r0
+			a0 = src
+			a1 = mem64[args]
+			a1 = mem64[a1 + verify_expr.VExpr.val]
+			invoke verify_isa._def_reg_from_tmp
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+.signed: byte "sdiv", 0
+.unsigned: byte "udiv", 0
+
+contract _source_line
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_source_line:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let src @ abi.s0, parser @ abi.s1, arm @ abi.s2, keyword @ abi.s3, pc @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(text: u64), align 16
+			src = a0
+			pc = a2
+			arm = mem64[src + Source.arm]
+			parser = src
+			parser += Source.parser
+			mem64[stack + frame.text] = a1
+			mem64[parser + verify_expr.Parser.cur] = a1
+			t0 = mem64[src + Source.division]
+			if t0 == 1 then
+				a0 = a1
+				addr.near @a1, .aarch64
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = 2
+					mem64[src + Source.division] = t0
+					goto .ok
+				end
+				a0 = mem64[stack + frame.text]
+				addr.near @a1, .finish
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .bad
+				end
+				goto .ok
+			elseif t0 == 3 then
+				a0 = a1
+				addr.near @a1, .finish
+				invoke sys.streq
+				if r0 == 0 then
+					goto .bad
+				end
+				t0 = 0
+				mem64[src + Source.division] = t0
+				goto .ok
+			end
+			t0 = mem64[src + verify_isa.IsaState.mem_ver]
+			mem64[src + Source.env + verify_expr.EmitEnv.cur_mem] = t0
+			a0 = parser
+			invoke verify_expr._vx_read_ident
+			if r0 == 0 then
+				goto .bad
+			end
+			keyword = r0
+			t0 = mem64[src + Source.division]
+			if t0 == 2 then
+				t0 = 3
+				mem64[src + Source.division] = t0
+				a0 = src
+				a1 = keyword
+				invoke _source_division
+				goto .done
+			end
+			a0 = keyword
+			addr.near @a1, .otherwise
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .finish_arm
+			end
+			a0 = keyword
+			addr.near @a1, .more
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .finish_arm
+			end
+			a0 = keyword
+			addr.near @a1, .finish
+			invoke sys.streq
+			if r0 ~= 0 then
+				if arm == 0 then
+					t0 = mem64[src + Source.returned]
+					if t0 == 0 then
+						goto .bad
+					end
+					a0 = pc
+					a1 = src
+					a1 += Source.exits
+					a2 = src
+					invoke verify._pc_merge_node
+					r0 = 2
+					goto .done
+				end
+				.finish_arm:
+				if arm == 0 then
+					goto .bad
+				end
+				t0 = mem64[arm + Arm.bindings]
+				mem64[parser + verify_expr.Parser.bindings] = t0
+				t0 = mem64[src + Source.returned]
+				if t0 == 0 then
+					a0 = arm
+					a0 += Arm.join
+					a1 = src
+					a2 = mem64[src + verify_isa.IsaState.path_cond]
+					invoke verify._pc_push_edge
+				end
+				t0 = mem64[arm + Arm.pending + verify.CfgNode.in_len]
+				if t0 ~= 0 then
+					a0 = pc
+					a1 = arm
+					a1 += Arm.pending
+					a2 = src
+					invoke verify._pc_merge_node
+					t0 = 0
+					mem64[arm + Arm.pending + verify.CfgNode.in_len] = t0
+					mem64[src + Source.returned] = t0
+					a0 = keyword
+					addr.near @a1, .otherwise
+					invoke sys.streq
+					if r0 ~= 0 then
+						goto .ok
+					end
+					a0 = keyword
+					addr.near @a1, .more
+					invoke sys.streq
+					if r0 ~= 0 then
+						t0 = mem64[src + verify_isa.IsaState.mem_ver]
+						mem64[src + Source.env + verify_expr.EmitEnv.cur_mem] = t0
+						goto .split
+					end
+					a0 = arm
+					a0 += Arm.join
+					a1 = src
+					a2 = mem64[src + verify_isa.IsaState.path_cond]
+					invoke verify._pc_push_edge
+				end
+				a0 = keyword
+				addr.near @a1, .finish
+				invoke sys.streq
+				if r0 == 0 then
+					goto .bad
+				end
+				t0 = mem64[arm + Arm.parent]
+				mem64[src + Source.arm] = t0
+				t0 = mem64[arm + Arm.join + verify.CfgNode.in_len]
+				if t0 ~= 0 then
+					t0 = 0
+					mem64[src + Source.returned] = t0
+					a0 = pc
+					a1 = arm
+					a1 += Arm.join
+					a2 = src
+					invoke verify._pc_merge_node
+				end
+				goto .ok
+			end
+			t0 = mem64[src + Source.returned]
+			if t0 ~= 0 then
+				goto .bad
+			end
+			a0 = mem64[stack + frame.text]
+			addr.near @a1, .x86
+			invoke sys.streq
+			if r0 ~= 0 then
+				mem64[src + Source.division] = r0
+				goto .ok
+			end
+			a0 = keyword
+			addr.near @a1, .bind
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = parser
+				invoke _source_let
+				goto .done
+			end
+			a0 = keyword
+			addr.near @a1, .test
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = Arm.SIZE
+				invoke sys.alloc
+				mem64[r0 + Arm.parent] = arm
+				t0 = mem64[parser + verify_expr.Parser.bindings]
+				mem64[r0 + Arm.bindings] = t0
+				mem64[src + Source.arm] = r0
+				.split:
+				a0 = src
+				invoke _source_if
+				goto .done
+			end
+			a0 = mem64[stack + frame.text]
+			addr.near @a1, .return
+			invoke sys.streq
+			if r0 ~= 0 then
+				mem64[src + Source.returned] = r0
+				a0 = src
+				a0 += Source.exits
+				a1 = src
+				a2 = mem64[src + verify_isa.IsaState.path_cond]
+				invoke verify._pc_push_edge
+				goto .ok
+			end
+			a0 = keyword
+			addr.near @a1, .movi
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = parser
+				invoke verify_expr._vx_skip_ws
+				t0 = mem64[parser + verify_expr.Parser.cur]
+				t1:32 = mem8[t0]
+				if t1 ~= '@' then
+					goto .bad
+				end
+				t0 += 1
+			else
+				t0 = mem64[stack + frame.text]
+			end
+			mem64[parser + verify_expr.Parser.cur] = t0
+			a0 = src
+			invoke _source_assign
+			goto .done
+			.ok:
+			r0 = 1
+			goto .done
+			.bad:
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+.x86: byte "if_arch x86", 0
+.aarch64: byte "elseif_arch aarch64", 0
+.movi: byte "movi", 0
+.bind: byte "let", 0
+.test: byte "if", 0
+.otherwise: byte "else", 0
+.more: byte "elseif", 0
+.finish: byte "end", 0
+.return: byte "ret", 0
+
+contract reference
+	inputs abi.arg0, abi.arg1, abi.arg2, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+reference:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+		let pc @ abi.s0, src @ abi.s1, lines @ abi.s2, line @ abi.s3, count @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(machine: u64, started: u64), align 16
+			pc = a0
+			mem64[stack + frame.machine] = a1
+			a0 = a2
+			invoke core.stmt_ptr
+			line = mem64[r0 + sapphire.SN_LINE]
+			a0 = Source.SIZE
+			invoke sys.alloc
+			src = r0
+			t0 = 0
+			mem64[stack + frame.started] = t0
+			t0 = mem64[stack + frame.machine]
+			t1 = mem64[t0 + verify_isa.IsaState.sb_defs]
+			mem64[src + verify_isa.IsaState.sb_defs] = t1
+			t1 = mem64[t0 + verify_isa.IsaState.next_id]
+			mem64[src + verify_isa.IsaState.next_id] = t1
+			mem64[src + Source.env + verify_expr.EmitEnv.cur_regs] = src
+			mem64[src + Source.env + verify_expr.EmitEnv.old_regs] = t0
+			t0 = mem64[pc + verify.ProveCtx.cd]
+			a0 = mem64[t0 + sapphire.CT_MOD]
+			mem64[src + Source.parser + verify_expr.Parser.mod_idx] = a0
+			invoke core.mod_ptr
+			lines = mem64[r0 + sapphire.MOD_SRC]
+			if lines == 0 then
+				goto .bad
+			end
+			t0 = mem64[pc + verify.ProveCtx.source_key]
+			if t0 ~= lines then
+				mem64[pc + verify.ProveCtx.source_key] = lines
+				a0 = lines
+				invoke sys.strlen
+				a1 = r0
+				a0 = lines
+				invoke advise_fix.split_lines
+				mem64[pc + verify.ProveCtx.source_count] = r1
+				a0 := r0
+				a1 := r1
+				invoke advise_lint.build_trimmed_lines
+				mem64[pc + verify.ProveCtx.source_lines] = r0
+			end
+			lines = mem64[pc + verify.ProveCtx.source_lines]
+			count = mem64[pc + verify.ProveCtx.source_count]
+			while line <u count do
+				t0 = line
+				t0 <<= 4
+				t0 += lines
+				line += 1
+				a1 = mem64[t0 + advise_fix.LS_LEN]
+				if a1 == 0 then
+					continue
+				end
+				a0 = mem64[t0 + advise_fix.LS_PTR]
+				invoke sys.strndup
+				t0 = mem64[stack + frame.started]
+				if t0 == 0 then
+					a0 := r0
+					addr.near @a1, .start
+					invoke sys.streq
+					if r0 == 0 then
+						goto .bad
+					end
+					mem64[stack + frame.started] = r0
+					continue
+				end
+				a1 = r0
+				a0 = src
+				a2 = pc
+				invoke _source_line
+				if r0 == 0 then
+					goto .bad
+				elseif r0 == 2 then
+					t0 = mem64[stack + frame.machine]
+					t1 = mem64[src + verify_isa.IsaState.next_id]
+					mem64[t0 + verify_isa.IsaState.next_id] = t1
+					mem64[pc + verify.ProveCtx.reference] = src
+					r0 = 1
+					goto .done
+				end
+			end
+			.bad:
+			mem64[pc + verify.ProveCtx.fail_line] = line
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+.start: byte "do", 0
+
+contract compare_exits
+	inputs abi.arg0, abi.arg1, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+compare_exits:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let pc @ abi.s0, is @ abi.s1, src @ abi.s2, sb @ abi.s3, reg @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(join: u8[verify.CfgNode.SIZE], saved: u64, outputs: u64, id: u64), align 16
+			pc = a0
+			is = a1
+			src = mem64[pc + verify.ProveCtx.reference]
+			sb = mem64[is + verify_isa.IsaState.sb_defs]
+			addr_stack @a1, frame.join
+			t0 = mem64[pc + verify.ProveCtx.exits]
+			mem64[a1 + verify.CfgNode.in_edges] = t0
+			t0 = mem64[pc + verify.ProveCtx.exit_len]
+			mem64[a1 + verify.CfgNode.in_len] = t0
+			a2 = is
+			invoke verify._pc_merge_node
+			a0 = is
+			addr.near @a1, .vc
+			invoke verify_isa._def_bool_open
+			mem64[stack + frame.id] = r0
+			a0 = sb
+			addr.near @a1, .both
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = mem64[src + verify_isa.IsaState.mem_ver]
+			a2 = mem64[is + verify_isa.IsaState.mem_ver]
+			invoke _ve_emit_eq_mem
+			a0 = mem64[pc + verify.ProveCtx.abi]
+			invoke _ve_abi_cs_mask
+			mem64[stack + frame.saved] = r0
+			t0 = mem64[pc + verify.ProveCtx.cd]
+			t0 = mem64[t0 + sapphire.CT_OUT_MASK]
+			mem64[stack + frame.outputs] = t0
+			reg = 0
+			.loop:
+			t0 = mem64[pc + verify.ProveCtx.nregs]
+			if reg >=u t0 then
+				goto .finish
+			end
+			a0 = mem64[stack + frame.outputs]
+			a1 = reg
+			invoke _ve_bit_test
+			if r0 ~= 0 then
+				a0 = sb
+				a1 = reg
+				a2 = mem64[src + reg * 8]
+				a3 = mem64[is + reg * 8]
+				invoke _ve_emit_eq_reg
+			end
+			a0 = mem64[stack + frame.saved]
+			a1 = reg
+			invoke _ve_bit_test
+			t0 = mem64[pc + verify.ProveCtx.sp_reg]
+			if reg == t0 then
+				t1 = mem64[pc + verify.ProveCtx.arch]
+				if t1 == sapphire.ARCH_X86 then
+					// The return-address slot belongs to the caller.
+					a0 = sb
+					addr.near @a1, .pop_return
+					invoke verify_expr.sb_puts
+					a0 = sb
+					a1 = reg
+					a2 = mem64[is + reg * 8]
+					invoke verify_expr.sb_put_reg_ssa
+					a0 = sb
+					a1 = ')'
+					invoke verify_expr.sb_putc
+					goto .next_reg
+				end
+				r0 = 1
+			end
+			if r0 ~= 0 then
+				a0 = sb
+				a1 = reg
+				a2 = 0
+				a3 = mem64[is + reg * 8]
+				invoke _ve_emit_eq_reg
+			end
+			.next_reg:
+			reg += 1
+			goto .loop
+			.finish:
+			a0 = sb
+			a1 = ')'
+			invoke verify_expr.sb_putc
+			a0 = is
+			invoke verify_isa._def_close
+			t0 = mem64[pc + verify.ProveCtx.cd]
+			a0 = pc
+			a1 = mem64[stack + frame.id]
+			a2 = mem64[t0 + sapphire.CT_LINE]
+			a3 = verify.VCK_TRANSLATION
+			a4 = mem64[t0 + sapphire.CT_FILE]
+			invoke verify._pc_push_vc
+		end
+		ret
+	end
+.vc: byte "vc_", 0
+.both: byte "(and", 0
+.pop_return: byte " (= (bvadd r4_0 #x0000000000000008) ", 0
+
+ve_trusted_reason: byte "explicit trusted assumption", 0
+ve_j_count: byte ",\"trusted\":", 0
+ve_t_count: byte " unproven, ", 0
+
 // ABI Register-Role Helpers
 // ============================================================================
 
@@ -3496,37 +4613,17 @@ _ve_build_and_solve:
 			a2 = mem64[t1 + verify_expr.StrBuf.len]
 			invoke sys.write_fd
 			.ve_bs_no_emit:
-			// Zero obligations => trivially proven
+			if s_sol == 0 then
+				addr.near @t0, .ve_m_noslv
+				mem64[stack + frame.detail] = t0
+				r0 = VE_PST_UNPROVEN
+				goto .ve_bs_store_fail
+			end
 			t0 = mem64[stack + frame.n_eq]
-			if t0 ~= 0 then
-				goto .ve_bs_solve
+			if t0 == 0 then
+				r0 = VE_PST_PROVEN
+				goto .ve_bs_store_ok
 			end
-			t0 = VE_PST_PROVEN
-			mem64[stack + frame.status] = t0
-			r0 = t0
-			goto .ve_bs_store_ok
-			.ve_bs_solve:
-			if s_sol ~= 0 then
-				goto .ve_bs_have_sol
-			end
-			t0 = mem64[s_cfg + cli.CFG_EMIT_SMT]
-			if t0 ~= 0 then
-				t1 = mem8[t0]
-				if t1 == '-' then
-					t0 = mem8[t0 + 1]
-					if t0 == 0 then
-						addr.near @t0, .ve_m_emit_only
-						mem64[stack + frame.detail] = t0
-						r0 = VE_PST_UNPROVEN
-						goto .ve_bs_store_fail
-					end
-				end
-			end
-			addr.near @t0, .ve_m_noslv
-			mem64[stack + frame.detail] = t0
-			r0 = VE_PST_UNPROVEN
-			goto .ve_bs_store_fail
-			.ve_bs_have_sol:
 			a0 = mem64[s_job + EquivJob.solver_proc]
 			a1 = s_sol
 			t1 = mem64[stack + frame.sb]
@@ -3543,6 +4640,9 @@ _ve_build_and_solve:
 			end
 			if r0 ~= VE_SOLVE_SAT then
 				addr.near @t0, .ve_m_unk
+				if r0 == verify.SOLVE_TIMEOUT then
+					addr.near @t0, .ve_m_timeout
+				end
 				mem64[stack + frame.detail] = t0
 				r0 = VE_PST_UNPROVEN
 				goto .ve_bs_store_fail
@@ -3627,9 +4727,9 @@ _ve_build_and_solve:
 .ve_s_fn:      byte "fn_", 0
 .ve_s_fc:      byte "fc_", 0
 .ve_s_fv:      byte "fv_", 0
-.ve_m_noslv:   byte "SMT solver (unown) not found; pass --solver <path>", 0
-.ve_m_emit_only: byte "SMT emitted without solver", 0
-.ve_m_unk:     byte "SMT solver returned unknown or timed out", 0
+.ve_m_noslv: byte "solver unavailable", 0
+.ve_m_timeout: byte "solver timeout", 0
+.ve_m_unk: byte "solver error", 0
 .ve_m_xabi_div: byte "cross-ABI divergence", 0
 .ve_m_opt_div: byte "optimizer semantic divergence", 0
 
@@ -3751,7 +4851,11 @@ _ve_report_job:
 				invoke sys.write_cstr
 				else
 					a0 = 1
-					addr.near @a1, .ve_t_unp
+					if t0 == verify.PST_TRUSTED then
+						addr.near @a1, .ve_t_trusted
+					else
+						addr.near @a1, .ve_t_unp
+					end
 					invoke sys.write_cstr
 					a0 = 1
 					a1 = mem64[stack + frame.sym]
@@ -3794,6 +4898,8 @@ _ve_report_job:
 				addr.near @a0, .ve_j_pr
 			elseif t0 == VE_PST_VIOLATED then
 				addr.near @a0, .ve_j_vi
+			elseif t0 == verify.PST_TRUSTED then
+				addr.near @a0, .ve_j_trusted
 			else
 				addr.near @a0, .ve_j_un
 			end
@@ -3840,6 +4946,8 @@ _ve_report_job:
 .ve_t_equiv:   byte "[EQUIV   ] ", 0
 .ve_t_prov:    byte "[PROVEN  ] ", 0
 .ve_t_viol:    byte "[VIOLATED] ", 0
+.ve_t_trusted: byte "[TRUSTED ] ", 0
+.ve_j_trusted: byte "trusted\",\"boundary\":\"trusted", 0
 .ve_t_unp:     byte "[UNPROVEN] ", 0
 .ve_t_lp:      byte " (", 0
 .ve_t_eqeq:    byte " == ", 0
@@ -3925,7 +5033,7 @@ run_equiv_cmd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_cfg @ abi.s0, s_in @ abi.s1, s_snap @ abi.s2, s_t0 @ abi.s3, s_t1 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(solver: u64, timeout: u64, is_json: u64, jobs_ptr: u64, jobs_len: u64, jobs_cap: u64, jidx: u64, cti: u64, cdptr: u64, jobptr: u64, actx: u64, sym2stmt: u64, abi_a_name: u64, abi_b_name: u64, json_first: u64, n_proven: u64, n_violated: u64, n_unproven: u64, slot: u64, slot_bit: u64, status: u64, sa_ptr: u64, sa: u8[SideArgs.SIZE], sproc: u8[sys.SP_SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(solver: u64, timeout: u64, is_json: u64, jobs_ptr: u64, jobs_len: u64, jobs_cap: u64, jidx: u64, cti: u64, cdptr: u64, jobptr: u64, actx: u64, sym2stmt: u64, abi_a_name: u64, abi_b_name: u64, json_first: u64, n_proven: u64, n_violated: u64, n_unproven: u64, n_trusted: u64, slot: u64, slot_bit: u64, status: u64, sa_ptr: u64, sa: u8[SideArgs.SIZE], sproc: u8[sys.SP_SIZE]), align 16
 			s_cfg = a0
 			t0 = mem64[s_cfg + cli.CFG_IN]
 			if t0 == 0 then
@@ -3974,7 +5082,7 @@ run_equiv_cmd:
 			addr_stack @a0, frame.sproc
 			invoke sys.solver_proc_init
 			a0 = mem64[s_cfg + cli.CFG_SOLVER]
-			invoke sys.find_solver
+			invoke verify.resolve_solver
 			mem64[stack + frame.solver] = r0
 			t0 = mem64[s_cfg + cli.CFG_TIMEOUT]
 			mem64[stack + frame.timeout] = t0
@@ -4007,6 +5115,7 @@ run_equiv_cmd:
 			mem64[stack + frame.n_proven] = t0
 			mem64[stack + frame.n_violated] = t0
 			mem64[stack + frame.n_unproven] = t0
+			mem64[stack + frame.n_trusted] = t0
 			mem64[stack + frame.jobs_ptr] = t0
 			mem64[stack + frame.jobs_len] = t0
 			mem64[stack + frame.jobs_cap] = t0
@@ -4130,6 +5239,11 @@ run_equiv_cmd:
 				t1 = 4
 				mem64[t0 + EquivJob.sp_reg_a] = t1
 			end
+			t1 = mem64[t0 + EquivJob.ct_flags_a]
+			t1 &= sapphire.CT_FLG_TRUSTED
+			if t1 ~= 0 then
+				goto .re_a_push
+			end
 			// Compute active canonical input slots
 			t0 = 0
 			mem64[stack + frame.slot] = t0
@@ -4237,6 +5351,11 @@ run_equiv_cmd:
 			if t1 ~= 0 then
 				goto .re_j_failed
 			end
+			t1 = mem64[t0 + EquivJob.ct_flags_a]
+			t1 &= sapphire.CT_FLG_TRUSTED
+			if t1 ~= 0 then
+				goto .re_trusted
+			end
 			a0 = mem64[t0 + EquivJob.mod_name]
 			a1 = mem64[t0 + EquivJob.sym_name]
 			invoke _ve_find_contract_by_mod_name
@@ -4252,6 +5371,12 @@ run_equiv_cmd:
 			t1 = mem64[state + sapphire.ST_CONTRACTS]
 			t0 += t1
 			mem64[stack + frame.cdptr] = t0
+			t1 = mem64[t0 + sapphire.CT_FLAGS]
+			t1 &= sapphire.CT_FLG_TRUSTED
+			if t1 ~= 0 then
+				t0 = mem64[stack + frame.jobptr]
+				goto .re_trusted
+			end
 			t0 = mem64[stack + frame.jobptr]
 			t1 = mem64[stack + frame.cti]
 			mem64[t0 + EquivJob.ct_idx_b] = t1
@@ -4310,6 +5435,15 @@ run_equiv_cmd:
 			t0 = mem64[stack + frame.jobptr]
 			mem64[t0 + EquivJob.status] = r0
 			goto .re_j_reported
+			.re_trusted:
+			t1 = verify.PST_TRUSTED
+			mem64[t0 + EquivJob.status] = t1
+			addr.near @t1, ve_trusted_reason
+			mem64[t0 + EquivJob.detail] = t1
+			t1 = mem64[stack + frame.n_trusted]
+			t1 += 1
+			mem64[stack + frame.n_trusted] = t1
+			goto .re_report
 			.re_j_failed:
 			t0 = mem64[stack + frame.jobptr]
 			t1 = VE_PST_UNPROVEN
@@ -4337,6 +5471,7 @@ run_equiv_cmd:
 					mem64[stack + frame.n_unproven] = t0
 				end
 			end
+			.re_report:
 			a0 = mem64[stack + frame.jobptr]
 			a1 = mem64[stack + frame.is_json]
 			addr_stack @a2, frame.json_first
@@ -4376,6 +5511,12 @@ run_equiv_cmd:
 			a1 = mem64[stack + frame.n_unproven]
 			invoke sys.write_dec
 			a0 = 1
+			addr.near @a1, ve_j_count
+			invoke sys.write_cstr
+			a0 = 1
+			a1 = mem64[stack + frame.n_trusted]
+			invoke sys.write_dec
+			a0 = 1
 			addr.near @a1, .re_j_sum4
 			invoke sys.write_cstr
 			t0 = mem64[stack + frame.n_violated]
@@ -4410,6 +5551,12 @@ run_equiv_cmd:
 			invoke sys.write_cstr
 			a0 = 1
 			a1 = mem64[stack + frame.n_unproven]
+			invoke sys.write_dec
+			a0 = 1
+			addr.near @a1, ve_t_count
+			invoke sys.write_cstr
+			a0 = 1
+			a1 = mem64[stack + frame.n_trusted]
 			invoke sys.write_dec
 			a0 = 1
 			addr.near @a1, .re_t_sum4
@@ -4454,7 +5601,7 @@ run_equiv_cmd:
 .re_t_sum1:    byte "# equiv summary: ", 0
 .re_t_sum2:    byte " proven, ", 0
 .re_t_sum3:    byte " violated, ", 0
-.re_t_sum4:    byte " unproven\n", 0
+.re_t_sum4: byte " trusted\n", 0
 
 align 4
 // run_opt_equiv_cmd(arg0=CliCfg*) -> ret0=exit_code
@@ -4463,7 +5610,7 @@ run_opt_equiv_cmd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_cfg @ abi.s0, s_in @ abi.s1, s_snap @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(solver: u64, timeout: u64, is_json: u64, opt_name: u64, opt_lvl: u64, jobs_ptr: u64, jobs_len: u64, jobs_cap: u64, jidx: u64, cti: u64, cdptr: u64, jobptr: u64, actx: u64, sym2stmt: u64, json_first: u64, n_proven: u64, n_violated: u64, n_unproven: u64, slot: u64, slot_bit: u64, ti: u64, ntgts: u64, target_ptr: u64, tgt_name: u64, asm_failed: u64, sa_ptr: u64, sa: u8[SideArgs.SIZE], sproc: u8[sys.SP_SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(solver: u64, timeout: u64, is_json: u64, opt_name: u64, opt_lvl: u64, jobs_ptr: u64, jobs_len: u64, jobs_cap: u64, jidx: u64, cti: u64, cdptr: u64, jobptr: u64, actx: u64, sym2stmt: u64, json_first: u64, n_proven: u64, n_violated: u64, n_unproven: u64, n_trusted: u64, slot: u64, slot_bit: u64, ti: u64, ntgts: u64, target_ptr: u64, tgt_name: u64, asm_failed: u64, sa_ptr: u64, sa: u8[SideArgs.SIZE], sproc: u8[sys.SP_SIZE]), align 16
 			s_cfg = a0
 			t0 = mem64[s_cfg + cli.CFG_IN]
 			if t0 == 0 then
@@ -4516,7 +5663,7 @@ run_opt_equiv_cmd:
 			addr_stack @a0, frame.sproc
 			invoke sys.solver_proc_init
 			a0 = mem64[s_cfg + cli.CFG_SOLVER]
-			invoke sys.find_solver
+			invoke verify.resolve_solver
 			mem64[stack + frame.solver] = r0
 			t0 = mem64[s_cfg + cli.CFG_TIMEOUT]
 			mem64[stack + frame.timeout] = t0
@@ -4537,6 +5684,7 @@ run_opt_equiv_cmd:
 			mem64[stack + frame.n_proven] = t1
 			mem64[stack + frame.n_violated] = t1
 			mem64[stack + frame.n_unproven] = t1
+			mem64[stack + frame.n_trusted] = t1
 			mem64[stack + frame.asm_failed] = t1
 			// JSON header
 			t0 = mem64[stack + frame.is_json]
@@ -4750,6 +5898,11 @@ run_opt_equiv_cmd:
 				t1 = 4
 				mem64[t0 + EquivJob.sp_reg_a] = t1
 			end
+			t1 = mem64[t0 + EquivJob.ct_flags_a]
+			t1 &= sapphire.CT_FLG_TRUSTED
+			if t1 ~= 0 then
+				goto .ro_a_push
+			end
 			t0 = mem64[stack + frame.jobptr]
 			t0 += EquivJob.smt
 			a0 = t0
@@ -4819,6 +5972,11 @@ run_opt_equiv_cmd:
 			if t1 ~= 0 then
 				goto .ro_j_failed
 			end
+			t1 = mem64[t0 + EquivJob.ct_flags_a]
+			t1 &= sapphire.CT_FLG_TRUSTED
+			if t1 ~= 0 then
+				goto .ro_trusted
+			end
 			a0 = mem64[t0 + EquivJob.mod_name]
 			a1 = mem64[t0 + EquivJob.sym_name]
 			invoke _ve_find_contract_by_mod_name
@@ -4834,6 +5992,12 @@ run_opt_equiv_cmd:
 			t1 = mem64[state + sapphire.ST_CONTRACTS]
 			t0 += t1
 			mem64[stack + frame.cdptr] = t0
+			t1 = mem64[t0 + sapphire.CT_FLAGS]
+			t1 &= sapphire.CT_FLG_TRUSTED
+			if t1 ~= 0 then
+				t0 = mem64[stack + frame.jobptr]
+				goto .ro_trusted
+			end
 			t0 = mem64[stack + frame.jobptr]
 			t1 = mem64[stack + frame.cti]
 			mem64[t0 + EquivJob.ct_idx_b] = t1
@@ -4892,6 +6056,15 @@ run_opt_equiv_cmd:
 			t0 = mem64[stack + frame.jobptr]
 			mem64[t0 + EquivJob.status] = r0
 			goto .ro_j_reported
+			.ro_trusted:
+			t1 = verify.PST_TRUSTED
+			mem64[t0 + EquivJob.status] = t1
+			addr.near @t1, ve_trusted_reason
+			mem64[t0 + EquivJob.detail] = t1
+			t1 = mem64[stack + frame.n_trusted]
+			t1 += 1
+			mem64[stack + frame.n_trusted] = t1
+			goto .ro_report
 			.ro_j_failed:
 			t0 = mem64[stack + frame.jobptr]
 			t1 = VE_PST_UNPROVEN
@@ -4919,6 +6092,7 @@ run_opt_equiv_cmd:
 					mem64[stack + frame.n_unproven] = t0
 				end
 			end
+			.ro_report:
 			a0 = mem64[stack + frame.jobptr]
 			a1 = mem64[stack + frame.is_json]
 			addr_stack @a2, frame.json_first
@@ -4963,6 +6137,12 @@ run_opt_equiv_cmd:
 			a1 = mem64[stack + frame.n_unproven]
 			invoke sys.write_dec
 			a0 = 1
+			addr.near @a1, ve_j_count
+			invoke sys.write_cstr
+			a0 = 1
+			a1 = mem64[stack + frame.n_trusted]
+			invoke sys.write_dec
+			a0 = 1
 			addr.near @a1, .ro_j_sum4
 			invoke sys.write_cstr
 			t0 = mem64[stack + frame.n_violated]
@@ -4999,6 +6179,12 @@ run_opt_equiv_cmd:
 			invoke sys.write_cstr
 			a0 = 1
 			a1 = mem64[stack + frame.n_unproven]
+			invoke sys.write_dec
+			a0 = 1
+			addr.near @a1, ve_t_count
+			invoke sys.write_cstr
+			a0 = 1
+			a1 = mem64[stack + frame.n_trusted]
 			invoke sys.write_dec
 			a0 = 1
 			addr.near @a1, .ro_t_sum4
@@ -5042,7 +6228,7 @@ run_opt_equiv_cmd:
 .ro_t_sum1:    byte "# opt-equiv summary: ", 0
 .ro_t_sum2:    byte " proven, ", 0
 .ro_t_sum3:    byte " violated, ", 0
-.ro_t_sum4:    byte " unproven\n", 0
+.ro_t_sum4: byte " trusted\n", 0
 
 align 4
 if_abi sysv_x64

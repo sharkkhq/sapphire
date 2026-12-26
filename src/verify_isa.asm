@@ -50,8 +50,11 @@ struct IsaState
 	step_kind:     u64      // output: STEP_*
 	err_msg:       u64      // output: C string reason on STEP_UNSUP
 	cur_st:        u64      // current Stmt*
+	zero_rdx: u64
+	cqo_rax: u64
+	cqo_rdx: u64
 end
-assert IsaState.SIZE == 424
+assert IsaState.SIZE == 448
 
 // ============================================================================
 // Contracts (100% dual-ABI verified on sysv_x64 & aapcs64)
@@ -3659,6 +3662,38 @@ step_x86:
 					goto .sx_unsup
 				end
 			end
+			// A full-width self-XOR defines a known zero SSA version, not
+			// a fact about subsequent writes to the physical register.
+			t0 = mem64[stack + frame.cc]
+			if t0 == 4 then
+				if bw <u 32 then
+					goto .logic_done
+				end
+				a0 = mem64[stack + frame.op0]
+				a1 = mem64[stack + frame.op1]
+				t0:32 = mem8[a0 + x86_enc.XO_KIND]
+				t1:32 = mem8[a1 + x86_enc.XO_KIND]
+				if t0 ~= x86_enc.XOP_REG then
+					goto .logic_done
+				end
+				if t1 ~= t0 then
+					goto .logic_done
+				end
+				t0:32 = mem8[a0 + x86_enc.XO_RCLS]
+				t1:32 = mem8[a1 + x86_enc.XO_RCLS]
+				if t0 ~= t1 then
+					goto .logic_done
+				end
+				t0:32 = mem8[a0 + x86_enc.XO_RNUM]
+				t1:32 = mem8[a1 + x86_enc.XO_RNUM]
+				if t0 == 2 then
+					if t1 == 2 then
+						t0 = mem64[is + 16]
+						mem64[is + IsaState.zero_rdx] = t0
+					end
+				end
+			end
+			.logic_done:
 			r0 = STEP_NEXT
 			goto .sx_ret
 
@@ -4044,6 +4079,81 @@ step_x86:
 				a1 = 2
 				invoke _def_tmp_reg
 				mem64[stack + frame.op2] = r0
+				// Exact narrowing only for proven zero/sign-extended dividends.
+				// A phi or intervening write has a different SSA id.
+				t0 = mem64[is + 16]
+				if t0 == 0 then
+					goto .wide_div
+				end
+				t1 = mem64[stack + frame.cc]
+				if t1 ~= 0 then
+					t1 = mem64[is + IsaState.zero_rdx]
+					if t0 ~= t1 then
+						goto .wide_div
+					end
+				else
+					t1 = mem64[is + IsaState.cqo_rdx]
+					if t0 ~= t1 then
+						goto .wide_div
+					end
+					t0 = mem64[is]
+					t1 = mem64[is + IsaState.cqo_rax]
+					if t0 ~= t1 then
+						goto .wide_div
+					end
+					t0 = mem64[is + IsaState.check_arith]
+					if t0 ~= 0 then
+						a0 = is
+						addr.near @a1, .xav_pfx
+						invoke _def_bool_open
+						mem64[stack + frame.res] = r0
+						a0 = mem64[is + IsaState.sb_defs]
+						addr.near @a1, .min_div
+						invoke verify_expr.sb_puts
+						a0 = mem64[is + IsaState.sb_defs]
+						a1 = mem64[stack + frame.lhs]
+						invoke _put_tmp
+						a0 = mem64[is + IsaState.sb_defs]
+						addr.near @a1, .minus_one
+						invoke verify_expr.sb_puts
+						a0 = mem64[is + IsaState.sb_defs]
+						a1 = mem64[stack + frame.rhs]
+						invoke _put_tmp
+						a0 = mem64[is + IsaState.sb_defs]
+						addr.near @a1, .xdiv_3
+						invoke verify_expr.sb_puts
+						a0 = is
+						invoke _def_close
+						a0 = is
+						a1 = mem64[stack + frame.res]
+						a2 = 2
+						invoke _record_arith_vc
+					end
+				end
+				t0 = mem64[stack + frame.cc]
+				if t0 ~= 0 then
+					addr.near @a1, verify_expr.vexpr_bv_udiv
+				else
+					addr.near @a1, verify_expr.vexpr_bv_sdiv
+				end
+				a0 = is
+				a2 = mem64[stack + frame.lhs]
+				a3 = mem64[stack + frame.rhs]
+				invoke _def_tmp_bin
+				mem64[stack + frame.res] = r0
+				t0 = mem64[stack + frame.cc]
+				if t0 ~= 0 then
+					addr.near @a1, verify_expr.vexpr_bv_urem
+				else
+					addr.near @a1, verify_expr.vexpr_bv_srem
+				end
+				a0 = is
+				a2 = mem64[stack + frame.lhs]
+				a3 = mem64[stack + frame.rhs]
+				invoke _def_tmp_bin
+				mem64[stack + frame.rem_id] = r0
+				goto .div_write
+				.wide_div:
 				// Quotient-overflow VC (x86 #DE): 128-bit quotient must fit in 64-bit unsigned (div) or signed (idiv)!
 				t0 = mem64[is + IsaState.check_arith]
 				if t0 ~= 0 then
@@ -4168,6 +4278,7 @@ step_x86:
 				invoke verify_expr.sb_puts
 				a0 = is
 				invoke _def_close
+				.div_write:
 				// Write rax=quot, rdx=rem, havoc undefined flags
 				a0 = is
 				a1 = 0
@@ -4204,6 +4315,10 @@ step_x86:
 				a0 = is
 				a1 = 2
 				invoke _def_reg_from_tmp
+				t0 = mem64[is]
+				mem64[is + IsaState.cqo_rax] = t0
+				t0 = mem64[is + 16]
+				mem64[is + IsaState.cqo_rdx] = t0
 				r0 = STEP_NEXT
 				goto .sx_ret
 			end
@@ -4750,6 +4865,8 @@ step_x86:
 .xav_pfx:    byte "avc_", 0
 .xav_ne0:    byte "(not (= ", 0
 .xav_zero_cl: byte " #x0000000000000000))", 0
+.min_div: byte "(not (and (= #x8000000000000000 ", 0
+.minus_one: byte ") (= #xffffffffffffffff ", 0
 .xdiv_u1:    byte "((_ extract 63 0) (bvudiv (concat ", 0
 .xdiv_s1:    byte "((_ extract 63 0) (bvsdiv (concat ", 0
 .xrem_u1:    byte "((_ extract 63 0) (bvurem (concat ", 0
