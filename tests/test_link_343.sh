@@ -129,7 +129,7 @@ emit image.text
 emit image.rodata
 ASM
 for tgt in sysv_x64 aapcs64; do
-	(cd "$D3" && "$SAPPHIRE" build --target "$tgt" main.asm -o "out_${tgt}.bin" --link-report "rep_${tgt}.txt")
+	(cd "$D3" && "$SAPPHIRE" build --target "$tgt" --no-prune main.asm -o "out_${tgt}.bin" --link-report "rep_${tgt}.txt")
 	(cd "$D3" && "$SAPPHIRE" build --target "$tgt" --prune main.asm -o "out_${tgt}_p.bin" --link-report "repp_${tgt}.txt")
 	for rep in "$D3/rep_${tgt}.txt" "$D3/repp_${tgt}.txt"; do
 		grep -Eq 'region q\.text .* status=explicit' "$rep" || fail "$tgt: nested parent q.text not explicit"
@@ -280,7 +280,7 @@ emit un.text
 link app.app_fn as image
 emit image.text
 ASM
-(cd "$D6" && "$SAPPHIRE" build --target sysv_x64 main.asm -o out.bin --link-report rep.txt)
+(cd "$D6" && "$SAPPHIRE" build --target sysv_x64 --no-prune main.asm -o out.bin --link-report rep.txt)
 [ "$(hex_of "$D6/out.bin")" = ee42 ] || fail "unrelated manual layout changed"
 grep -Fq "region app.text owner=app" "$D6/rep.txt" || fail "planned region missing in unrelated-layout test"
 if grep -q "region un\." "$D6/rep.txt"; then fail "unrelated manual region leaked into link report"; fi

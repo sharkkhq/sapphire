@@ -149,9 +149,9 @@ Pass `--gpu <target>` orthogonally alongside `--target` on `sapphire build`, `sa
 
 ## 8. Assembly-Time Dead-Routine Elimination (`--prune` / `--no-prune`)
 
-Pass `--prune` on `sapphire build` (or `sapphire check` / `sapphire advise` / `sapphire expand`) to prune unreachable routines from imported library regions at assembly time with **0 runtime cost** (default is `--no-prune`):
+`sapphire build` enables assembly-time dead-routine elimination by default to prune unreachable routines from imported library regions with **0 runtime cost** (pass `--no-prune` to disable, or set `prune = false` in `[project]` / `[bin.<name>]`; `check`, `advise`, `fix`, and `prove` remain unpruned by default unless `--prune` is explicitly passed on the CLI):
 
-- **Granularity & Soundness**: Root-module (`mod 0`) statements, unlabeled imported payload regions, `export`ed symbols, root `assert` targets, and `address=` region anchors are GC roots. Imported library regions are partitioned at top-level `SYM_LABEL` boundaries (attaching preceding `align` directives, keeping local/private labels inside their enclosing routine, and preserving fall-through edges whenever a chunk does not end in an unconditional terminator).
+- **Granularity & Soundness**: Root-module (`mod 0`) and `include`-unit (`MODF_UNIT`) statements, unlabeled imported payload regions, `export`ed symbols, root `assert` targets, and `address=` region anchors are GC roots. Auto-prune preserves standalone rootless `emit` payloads (even when preceded by layout-only `align`/label prefixes). Imported library regions are partitioned at top-level `SYM_LABEL` boundaries (attaching preceding `align` directives, keeping local/private labels inside their enclosing routine, tracing static `sym + imm` cross-label fixed-data offsets, keeping adjacent unlabeled data blocks atomic, and preserving fall-through edges whenever a chunk does not end in an unconditional terminator).
 - **Transitive Tracing**: Walks x86/AArch64 instruction operands, data tables (`qword`/`dword`), `SYM_ALIAS` chains, `SYM_CONST` expressions, and parameterized region bindings across both `--emit bin` and `--emit obj`.
 - **Full Auditability**: Compacts dead statements before layout and branch relaxation, and reports `gc: kept K/T imported routines, pruned P (S stmts)` in `--map`.
 

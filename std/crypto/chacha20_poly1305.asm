@@ -1781,8 +1781,9 @@ elseif_arch aarch64
 	align 16
 	_cc_asimd_const:
 		dword 0x61707865, 0x3320646e, 0x79622d32, 0x6b206574
-	_cc_asimd_inc0123:
+		// +16: counter increment (0, 1, 2, 3)
 		dword 0, 1, 2, 3
+		assert $ - _cc_asimd_const == 32
 
 		// stream_xor_asimd(params: *const StreamXorParams)
 		// Processes 4 ChaCha20 blocks (256 bytes) per 20-round iteration in transposed

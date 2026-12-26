@@ -268,8 +268,8 @@ end
 EOF
 
 for abi in sysv_x64 aapcs64; do
-	"$SAP" build --target "$abi" "$TMP/s1_light.asm" -o "$TMP/s1_light_${abi}"
-	"$SAP" build --target "$abi" "$TMP/s1_full.asm"  -o "$TMP/s1_full_${abi}"
+	"$SAP" build --target "$abi" --no-prune "$TMP/s1_light.asm" -o "$TMP/s1_light_${abi}"
+	"$SAP" build --target "$abi" --no-prune "$TMP/s1_full.asm"  -o "$TMP/s1_full_${abi}"
 	chmod +x "$TMP/s1_light_${abi}" "$TMP/s1_full_${abi}"
 	light_sz="$(wc -c < "$TMP/s1_light_${abi}")"
 	full_sz="$(wc -c < "$TMP/s1_full_${abi}")"

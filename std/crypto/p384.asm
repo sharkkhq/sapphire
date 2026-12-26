@@ -309,20 +309,23 @@ end
 region rodata, align=8
 
 // Prime modulus p = 2^384 - 2^128 - 2^96 + 2^32 - 1
-// Montgomery context layout at p384_p / p384_n:
-//   +0..+47:  mod (6 x u64)
-//   +48..+95: mont_one (R mod M, 6 x u64)
+// Montgomery context layout at p384_p / p384_n (152 contiguous bytes):
+//   +0..+47:   mod (6 x u64)
+//   +48..+95:  mont_one (R mod M, 6 x u64)
 //   +96..+103: m0inv (-M[0]^-1 mod 2^64)
+//   +104..+151: r2 (R^2 mod M, 6 x u64)
+// Kept unlabeled internally so dead-code pruning treats each block atomically.
 p384_p:
 	qword 0x00000000ffffffff, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
-	// R mod p = 2^384 mod p (Montgomery 1 mod p)
-p384_p_r:
+	// R mod p = 2^384 mod p (Montgomery 1 mod p, offset +48 from p384_p)
 	qword 0xffffffff00000001, 0x00000000ffffffff, 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
 	// -p[0]^-1 mod 2^64 (offset +96 from p384_p)
 	qword P384_P_M0INV
-	// R^2 mod p = 2^768 mod p
-p384_p_r2:
+	// R^2 mod p = 2^768 mod p (offset +104 from p384_p)
 	qword 0xfffffffe00000001, 0x0000000200000000, 0xfffffffe00000000, 0x0000000200000000, 0x0000000000000001, 0x0000000000000000
+	assert $ - p384_p == 152
+	p384_p_r = p384_p + 48
+	p384_p_r2 = p384_p + 104
 	// p - 2 (Fermat inversion exponent mod p)
 p384_p_m2:
 	qword 0x00000000fffffffd, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
@@ -336,17 +339,18 @@ p384_gx_mont:
 p384_gy_mont:
 	qword 0x23043dad4b03a4fe, 0xa1bfa8bf7bb4a9ac, 0x8bade7562e83b050, 0xc6c3521968f4ffd9, 0xdd8002263969a840, 0x2b78abc25a15c5e9
 
-	// Group order n
+	// Group order n (152 contiguous bytes)
 p384_n:
 	qword 0xecec196accc52973, 0x581a0db248b0a77a, 0xc7634d81f4372ddf, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
-	// R mod n = 2^384 mod n (Montgomery 1 mod n)
-p384_n_r:
+	// R mod n = 2^384 mod n (Montgomery 1 mod n, offset +48 from p384_n)
 	qword 0x1313e695333ad68d, 0xa7e5f24db74f5885, 0x389cb27e0bc8d220, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
 	// -n[0]^-1 mod 2^64 (offset +96 from p384_n)
 	qword P384_N_M0INV
-	// R^2 mod n = 2^768 mod n
-p384_n_r2:
+	// R^2 mod n = 2^768 mod n (offset +104 from p384_n)
 	qword 0x2d319b2419b409a9, 0xff3d81e5df1aa419, 0xbc3e483afcb82947, 0xd40d49174aab1cc5, 0x3fb05b7a28266895, 0x0c84ee012b39bf21
+	assert $ - p384_n == 152
+	p384_n_r = p384_n + 48
+	p384_n_r2 = p384_n + 104
 	// n - 2 (Fermat inversion exponent mod n)
 p384_n_m2:
 	qword 0xecec196accc52971, 0x581a0db248b0a77a, 0xc7634d81f4372ddf, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
@@ -354,7 +358,6 @@ p384_n_m2:
 	// Integer 1 (for converting out of Montgomery domain)
 p384_one:
 	qword 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
-
 end
 
 // ============================================================================

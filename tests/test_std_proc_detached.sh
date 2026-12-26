@@ -161,7 +161,7 @@ EOF
 done
 
 echo "=== Win64 x64 PE fixture build and section layout ==="
-"$SAPPHIRE" build --target win64_x64 tests/windows/detached.asm -o "$TMP/issue_291_win64_x64.exe"
+"$SAPPHIRE" build --target win64_x64 --no-prune tests/windows/detached.asm -o "$TMP/issue_291_win64_x64.exe"
 [ -s "$TMP/issue_291_win64_x64.exe" ]
 if command -v llvm-objdump >/dev/null; then
 	llvm-objdump -h "$TMP/issue_291_win64_x64.exe" | awk '/\.text/ {if ($4 != "0000000140001000") exit 1} /\.rdata/ {if ($4 != "0000000140003000") exit 1} /\.data/ {if ($4 != "0000000140004000") exit 1}'

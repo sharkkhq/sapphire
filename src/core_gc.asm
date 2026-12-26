@@ -2,16 +2,39 @@
 // Sound reachability pruning over imported library regions (zero runtime cost).
 // Runs after parsing and before layout/relaxation/emission for both raw and object.
 
-// GcCtx layout (64 bytes, passed explicitly as `ctx` to internal helpers)
+// GcCtx layout (64 bytes base; extended to 88 bytes inside run_gc)
 GC_CHUNKS     = 0       // Chunk* array
 GC_N_CHUNKS   = 8       // u64 count
 GC_CAP_CHUNKS = 16      // u64 capacity
 GC_SYM_CHUNK  = 24      // i32[ST_SYM_LEN] sym_idx -> chunk_idx (-1 if none)
 GC_CONST_VIS  = 32      // u8[ST_SYM_LEN] visited flags for SYM_CONST
-GC_WL         = 40      // u32[cap_chunks] BFS worklist
+GC_WL         = 40      // u32[cap_wl] BFS worklist
 GC_WL_HEAD    = 48      // u64
 GC_WL_TAIL    = 56      // u64
 GC_SIZE       = 64
+GC_ASRT_HEAD   = 64      // i32[n_chunks] head node index (-1 if none)
+GC_ASRT_NODES   = 72      // GcAsrtNode* array (16 bytes each: asrt_ptr: u64, next: i32, pad: i32)
+GC_ASRT_NODE_I  = 80      // u64 running write cursor into GC_ASRT_NODES
+GC_EX_SIZE      = 88
+
+// GcAsrtNode layout (16 bytes)
+GAN_PTR  = 0
+GAN_NEXT = 8
+GAN_SIZE = 16
+
+// IndexAsrtArgs layout (48 bytes): caller-owned args for index_stream_asserts(ctx*, args*)
+IAA_ARR      = 0
+IAA_CNT      = 8
+IAA_STMTS    = 16
+IAA_SLEN     = 24
+IAA_FIRST_CK = 32
+IAA_LAST_CK  = 40
+IAA_SIZE     = 48
+
+// StreamRange layout (16 bytes): [first_ck, last_ck) per partitioned stream
+SR_FIRST = 0
+SR_LAST  = 8
+SR_SIZE  = 16
 
 // Chunk layout (64 bytes = 1 << 6)
 CK_STMTS   = 0          // Stmt* base pointer
@@ -38,11 +61,17 @@ OCA_REG_IDX = 40
 OCA_HAS_LBL = 48
 OCA_SIZE    = 56
 
-contract open_chunk
-	inputs    abi.arg0, abi.arg1
+contract gc_is_unit_mod
+	inputs    abi.arg0, state
 	outputs   abi.ret0
-	clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+	clobbers  abi.arg1, abi.arg2, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+contract open_chunk
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract close_chunk
@@ -105,10 +134,38 @@ contract seed_root_asserts
 	stack_net 0
 end
 contract assert_owner_stmt
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.t0, abi.t1, flags
+	clobbers  abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+contract chunk_fixed_data_bytes
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_net 0
+end
+contract chunk_has_payload
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+contract mark_following_data_chunks
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract parse_add_expr
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract index_stream_asserts
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 contract scan_chunk_asserts
@@ -135,7 +192,7 @@ contract remap_mcases
 	stack_net 0
 end
 contract remap_asserts
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 128
@@ -156,6 +213,50 @@ contract write_align_stmt
 end
 
 align 4
+// gc_is_unit_mod(mod_id) -> 1 if root/include-unit module (MODF_UNIT), else 0
+gc_is_unit_mod:
+	do
+		let mid @ abi.arg0, mods @ abi.arg1, mlen @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		if mid == 0 then
+			res = 1
+			ret
+		end
+		t0 = state
+		if t0 == 0 then
+			res = 0
+			ret
+		end
+		t0 = mem64[state + sapphire.ST_OUT_BUF]
+		if t0 == 0 then
+			res = 0
+			ret
+		end
+		mods = mem64[state + sapphire.ST_MODS]
+		if mods == 0 then
+			res = 0
+			ret
+		end
+		mlen = mem64[state + sapphire.ST_MOD_LEN]
+		if mid >=u mlen then
+			res = 0
+			ret
+		end
+		t0 = sapphire.MOD_SIZE
+		t1 = mid
+		t1 *= t0
+		t1 += mods
+		t0 = mem64[t1 + sapphire.MOD_FLAGS]
+		t0 &= sapphire.MODF_UNIT
+		if t0 ~= 0 then
+			res = 1
+		else
+			res = 0
+		end
+		ret
+	end
+
+align 4
 // run_gc() — partition emitted streams, trace reachability from roots, compact dead chunks
 run_gc:
 	do
@@ -163,11 +264,39 @@ run_gc:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0
 		let ctx @ abi.s0, fmt @ abi.s1, idx @ abi.s2, lim @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total: u64, end_idx: u64, kept: u64, pruned: u64, link_i: u64, link_n: u64, root_i: u64, root_n: u64, roots_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total: u64, end_idx: u64, kept: u64, pruned: u64, link_i: u64, link_n: u64, root_i: u64, root_n: u64, roots_p: u64, sr_arr: u64, asrt_tot: u64, asrt_node_i: u64, iaa_arr: u64, iaa_cnt: u64, iaa_stmts: u64, iaa_slen: u64, iaa_first: u64, iaa_last: u64, node_p: u64, prunable: u64, has_real_root: u64, wl_snap: u64), align 16
 			t0 = 0
 			mem64[state + sapphire.ST_GC_KEPT] = t0
 			mem64[state + sapphire.ST_GC_PRUNED] = t0
 			mem64[state + sapphire.ST_GC_STMTS_RM] = t0
+			mem64[stack + frame.has_real_root] = t0
+
+			// Fast-path skip when zero imported (non-MODF_UNIT) modules exist
+			t0 = mem64[state + sapphire.ST_OUT_BUF]
+			if t0 ~= 0 then
+				cur = mem64[state + sapphire.ST_MODS]
+				if cur ~= 0 then
+					lim = mem64[state + sapphire.ST_MOD_LEN]
+					idx = 1
+					t1 = 0
+					while idx <u lim do
+						t0 = sapphire.MOD_SIZE
+						a0 = idx
+						a0 *= t0
+						a0 += cur
+						t0 = mem64[a0 + sapphire.MOD_FLAGS]
+						t0 &= sapphire.MODF_UNIT
+						if t0 == 0 then
+							t1 = 1
+							break
+						end
+						idx += 1
+					end
+					if t1 == 0 then
+						goto .gc_ret
+					end
+				end
+			end
 
 			// Count total emitted statements across raw or object streams
 			fmt = mem64[state + sapphire.ST_OUT_FMT]
@@ -190,25 +319,28 @@ run_gc:
 			end
 
 			if cur ~= 0 then
-				cur += 64               // chunk capacity = total_stmts + 64
+				// Dynamic initial chunk capacity (avoid multi-MiB over-allocation on large sources)
+				cur += 64
+				movi @t0, 2048
+				if cur >u t0 then
+					cur = t0
+				elseif cur <u 256 then
+					cur = 256
+				end
 				mem64[stack + frame.total] = cur
 
-				// Allocate GcCtx
-				a0 = GC_SIZE
+				// Allocate extended GcCtx (88 bytes; base [0..64) matches GC_SIZE)
+				a0 = GC_EX_SIZE
 				invoke sys.alloc
 				ctx = r0
 				cur = mem64[stack + frame.total]
 				mem64[ctx + GC_CAP_CHUNKS] = cur
 
-				// Allocate chunks[cap], wl[cap]
+				// Allocate initial chunks[cap] (GC_WL deferred until exact n_chunks is known)
 				a0 = cur
 				a0 <<= 6                // cap * 64
 				invoke sys.alloc
 				mem64[ctx + GC_CHUNKS] = r0
-				a0 = cur
-				a0 <<= 2                // cap * 4
-				invoke sys.alloc
-				mem64[ctx + GC_WL] = r0
 
 				// Allocate sym_to_chunk[ST_SYM_LEN] filled with -1, and const_vis[ST_SYM_LEN]
 				lim = mem64[state + sapphire.ST_SYM_LEN]
@@ -227,6 +359,18 @@ run_gc:
 				invoke sys.alloc
 				mem64[ctx + GC_CONST_VIS] = r0
 
+				// Allocate per-region StreamRange[] for object mode (records [first_ck, last_ck) per stream)
+				t0 = 0
+				mem64[stack + frame.sr_arr] = t0
+				if fmt ~= sapphire.FMT_RAW then
+					lim = mem64[state + sapphire.ST_REG_LEN]
+					a0 = lim
+					a0 += 1
+					a0 <<= 4            // SR_SIZE == 16
+					invoke sys.alloc
+					mem64[stack + frame.sr_arr] = r0
+				end
+
 				// 1. Partition emitted statement streams into atomic chunks
 				if fmt ~= sapphire.FMT_RAW then
 					idx = 0
@@ -239,10 +383,22 @@ run_gc:
 						if t0 ~= 0 then
 							a2 = mem64[cur + sapphire.RG_STMT_LEN]
 							if a2 ~= 0 then
+								t0 = mem64[ctx + GC_N_CHUNKS]
+								t1 = mem64[stack + frame.sr_arr]
+								a0 = idx
+								a0 <<= 4
+								a0 += t1
+								mem64[a0 + SR_FIRST] = t0
 								a0 = ctx
 								a1 = mem64[cur + sapphire.RG_STMTS]
 								a3 = idx
 								invoke partition_stream
+								t0 = mem64[ctx + GC_N_CHUNKS]
+								t1 = mem64[stack + frame.sr_arr]
+								a0 = idx
+								a0 <<= 4
+								a0 += t1
+								mem64[a0 + SR_LAST] = t0
 							end
 						end
 						idx += 1
@@ -255,8 +411,79 @@ run_gc:
 					invoke partition_stream
 				end
 
+				// Fast-path skip if no prunable imported chunk exists
+				idx = 0
+				lim = mem64[ctx + GC_N_CHUNKS]
+				cur = mem64[ctx + GC_CHUNKS]
+				t0 = 0
+				mem64[stack + frame.prunable] = t0
+				while idx <s lim do
+					t0 = idx
+					t0 <<= 6
+					t0 += cur
+					t1 = mem64[t0 + CK_FLAGS]
+					t1 &= CKF_ROOT
+					if t1 == 0 then
+						a0 = mem64[t0 + CK_MOD]
+						invoke gc_is_unit_mod
+						if r0 == 0 then
+							t0 = 1
+							mem64[stack + frame.prunable] = t0
+							break
+						end
+					end
+					idx += 1
+				end
+				t0 = mem64[stack + frame.prunable]
+				if t0 == 0 then
+					goto .gc_ret
+				end
+
+				// Allocate exact-sized BFS worklist wl[n_chunks] and assert bucket heads[n_chunks]
+				lim = mem64[ctx + GC_N_CHUNKS]
+				a0 = lim
+				a0 += 1
+				a0 <<= 2
+				invoke sys.alloc
+				mem64[ctx + GC_WL] = r0
+
+				a0 = lim
+				a0 += 1
+				a0 <<= 2
+				invoke sys.alloc
+				mem64[ctx + GC_ASRT_HEAD] = r0
+				t0 = 0
+				t1 = -1
+				while t0 <s lim do
+					mem32[r0 + t0 * 4] = t1:32
+					t0 += 1
+				end
+
+				// Count total asserts across active stream(s) to size GcAsrtNode[] once
+				cur = mem64[state + sapphire.ST_ASSERT_LEN]
+				if fmt ~= sapphire.FMT_RAW then
+					idx = 0
+					lim = mem64[state + sapphire.ST_REG_LEN]
+					while idx <s lim do
+						a0 = idx
+						invoke core.reg_ptr
+						t0 = mem64[r0 + sapphire.RG_EMITTED]
+						if t0 ~= 0 then
+							t1 = mem64[r0 + sapphire.RG_ASRT_LEN]
+							cur += t1
+						end
+						idx += 1
+					end
+				end
+				if cur ~= 0 then
+					a0 = cur
+					a0 <<= 4            // GAN_SIZE == 16
+					invoke sys.alloc
+					mem64[ctx + GC_ASRT_NODES] = r0
+				end
+
 				// 2. Seed GC roots
-				// 2a. Every root chunk (mod == 0 or unlabeled imported payload)
+				// 2a. Every root chunk (MODF_UNIT or unlabeled imported payload or parameterized template)
 				idx = 0
 				lim = mem64[ctx + GC_N_CHUNKS]
 				cur = mem64[ctx + GC_CHUNKS]
@@ -267,6 +494,12 @@ run_gc:
 					t1 = mem64[t0 + CK_FLAGS]
 					t1 &= CKF_ROOT
 					if t1 ~= 0 then
+						a0 = t0
+						invoke chunk_has_payload
+						if r0 ~= 0 then
+							t0 = 1
+							mem64[stack + frame.has_real_root] = t0
+						end
 						a0 = ctx
 						a1 = idx
 						invoke mark_chunk
@@ -288,6 +521,8 @@ run_gc:
 					invoke core.find_ordinary_sym
 					t0 = r0
 					if t0 >=s 0 then
+						t1 = 1
+						mem64[stack + frame.has_real_root] = t1
 						a0 = ctx
 						a1 = t0
 						invoke mark_sym
@@ -332,6 +567,8 @@ run_gc:
 				t0 += t1
 				a1 = mem64[t0 + sapphire.LR_SYM]
 				if a1 >=s 0 then
+					t0 = 1
+					mem64[stack + frame.has_real_root] = t0
 					a0 = ctx
 					invoke mark_sym
 				end
@@ -345,6 +582,10 @@ run_gc:
 				mem64[stack + frame.link_i] = t0
 				goto .gc_link_loop
 				.gc_link_done:
+
+				// Snapshot worklist before 2c/2d so any address=/assert reachability edge counts as a real root
+				t0 = mem64[ctx + GC_WL_TAIL]
+				mem64[stack + frame.wl_snap] = t0
 
 				// 2c. All address= region base expressions
 				idx = 0
@@ -364,12 +605,12 @@ run_gc:
 					idx += 1
 				end
 
-				// 2d. All root-module (mod == 0) asserts
-				a0 = ctx
-				a1 = mem64[state + sapphire.ST_ASSERTS]
-				a2 = mem64[state + sapphire.ST_ASSERT_LEN]
-				invoke seed_root_asserts
+				// 2d. Seed root asserts & bucket imported asserts by owning chunk in O(asserts * log(chunks))
 				if fmt ~= sapphire.FMT_RAW then
+					a0 = ctx
+					a1 = mem64[state + sapphire.ST_ASSERTS]
+					a2 = mem64[state + sapphire.ST_ASSERT_LEN]
+					invoke seed_root_asserts
 					idx = 0
 					lim = mem64[state + sapphire.ST_REG_LEN]
 					while idx <s lim do
@@ -378,23 +619,76 @@ run_gc:
 						cur = r0
 						t0 = mem64[cur + sapphire.RG_EMITTED]
 						if t0 ~= 0 then
-							a0 = ctx
-							a1 = mem64[cur + sapphire.RG_ASSERTS]
-							a2 = mem64[cur + sapphire.RG_ASRT_LEN]
-							invoke seed_root_asserts
+							t1 = mem64[cur + sapphire.RG_ASRT_LEN]
+							if t1 ~= 0 then
+								mem64[stack + frame.iaa_cnt] = t1
+								t0 = mem64[cur + sapphire.RG_ASSERTS]
+								mem64[stack + frame.iaa_arr] = t0
+								t0 = mem64[cur + sapphire.RG_STMTS]
+								mem64[stack + frame.iaa_stmts] = t0
+								t0 = mem64[cur + sapphire.RG_STMT_LEN]
+								mem64[stack + frame.iaa_slen] = t0
+								t1 = mem64[stack + frame.sr_arr]
+								a0 = idx
+								a0 <<= 4
+								a0 += t1
+								t0 = mem64[a0 + SR_FIRST]
+								mem64[stack + frame.iaa_first] = t0
+								t0 = mem64[a0 + SR_LAST]
+								mem64[stack + frame.iaa_last] = t0
+								a0 = ctx
+								addr_stack @a1, frame.iaa_arr
+								invoke index_stream_asserts
+							end
 						end
 						idx += 1
 					end
+				else
+					t1 = mem64[state + sapphire.ST_ASSERT_LEN]
+					if t1 ~= 0 then
+						mem64[stack + frame.iaa_cnt] = t1
+						t0 = mem64[state + sapphire.ST_ASSERTS]
+						mem64[stack + frame.iaa_arr] = t0
+						t0 = mem64[state + sapphire.ST_STMTS]
+						mem64[stack + frame.iaa_stmts] = t0
+						t0 = mem64[state + sapphire.ST_STMT_LEN]
+						mem64[stack + frame.iaa_slen] = t0
+						t0 = 0
+						mem64[stack + frame.iaa_first] = t0
+						t0 = mem64[ctx + GC_N_CHUNKS]
+						mem64[stack + frame.iaa_last] = t0
+						a0 = ctx
+						addr_stack @a1, frame.iaa_arr
+						invoke index_stream_asserts
+					end
 				end
 
-				// 3. Worklist BFS
-				idx = mem64[ctx + GC_WL_HEAD]
+				// 3. Worklist BFS (auto-prune ST_GC_ENABLED==2 preserves rootless standalone emits,
+				// even when preceded by layout-only align/label/anchor chunks).
+				// Guard ST_OUT_BUF != 0 so compact 248B difftest stubs never read ST_GC_ENABLED.
 				lim = mem64[ctx + GC_WL_TAIL]
+				t0 = mem64[stack + frame.wl_snap]
+				if lim >u t0 then
+					t0 = 1
+					mem64[stack + frame.has_real_root] = t0
+				end
+				t0 = mem64[state + sapphire.ST_OUT_BUF]
+				if t0 ~= 0 then
+					t0 = mem64[state + sapphire.ST_GC_ENABLED]
+					if t0 == 2 then
+						t0 = mem64[stack + frame.has_real_root]
+						if t0 == 0 then
+							goto .gc_ret
+						end
+					end
+				end
+				idx = mem64[ctx + GC_WL_HEAD]
 				while idx <s lim do
 					t0 = mem64[ctx + GC_WL]
 					cur:32 = mem32[t0 + idx * 4]    // c = wl[head++]
 					idx += 1
 					mem64[ctx + GC_WL_HEAD] = idx
+					mem64[stack + frame.root_i] = cur // save chunk idx for assert bucket lookup
 
 					t0 = mem64[ctx + GC_CHUNKS]
 					t1 = cur
@@ -427,12 +721,33 @@ run_gc:
 						idx += 1
 					end
 
-					// Walk any imported assert positioned inside or at the boundary of this live chunk
-					t0 = mem64[lim + CK_MOD]
-					if t0 ~= 0 then
+					// Walk any bucketed imported asserts owned by this live chunk (O(1) when bucket empty)
+					t0 = mem64[ctx + GC_ASRT_HEAD]
+					cur = mem64[stack + frame.root_i]
+					idx = smem32[t0 + cur * 4]
+					while idx >=s 0 do
+						t0 = mem64[ctx + GC_ASRT_NODES]
+						t1 = idx
+						t1 <<= 4
+						t0 += t1
+						mem64[stack + frame.node_p] = t0
+						t1 = mem64[t0 + GAN_PTR]
 						a0 = ctx
-						a1 = lim
-						invoke scan_chunk_asserts
+						a1 = mem64[t1 + sapphire.AS_LHS]
+						a2 = mem64[t1 + sapphire.AS_MOD]
+						a3 = mem64[t1 + sapphire.AS_SCOPE]
+						a4 = mem64[lim + CK_SRC_REG]
+						invoke walk_expr
+						t0 = mem64[stack + frame.node_p]
+						t1 = mem64[t0 + GAN_PTR]
+						a0 = ctx
+						a1 = mem64[t1 + sapphire.AS_RHS]
+						a2 = mem64[t1 + sapphire.AS_MOD]
+						a3 = mem64[t1 + sapphire.AS_SCOPE]
+						a4 = mem64[lim + CK_SRC_REG]
+						invoke walk_expr
+						t0 = mem64[stack + frame.node_p]
+						idx = smem32[t0 + GAN_NEXT]
 					end
 
 					idx = mem64[ctx + GC_WL_HEAD]
@@ -450,12 +765,15 @@ run_gc:
 					t0 = idx
 					t0 <<= 6
 					t0 += cur
-					t1 = mem64[t0 + CK_MOD]
-					if t1 ~= 0 then
-						t1 = mem64[t0 + CK_FLAGS]
-						a0 = t1
-						a0 &= CKF_ROOT
-						if a0 == 0 then
+					t1 = mem64[t0 + CK_FLAGS]
+					a0 = t1
+					a0 &= CKF_ROOT
+					if a0 == 0 then
+						mem64[stack + frame.root_i] = t1
+						a0 = mem64[t0 + CK_MOD]
+						invoke gc_is_unit_mod
+						if r0 == 0 then
+							t1 = mem64[stack + frame.root_i]
 							t1 &= CKF_ALIVE
 							if t1 ~= 0 then
 								a0 = mem64[stack + frame.kept]
@@ -502,6 +820,7 @@ run_gc:
 					end
 				end
 			end
+			.gc_ret:
 		end
 		ret
 	end
@@ -510,37 +829,72 @@ run_gc:
 // Chunk Partitioning & Fall-Through Detection
 // ============================================================================
 
-// open_chunk(ctx*, OpenChunkArgs*) -> chunk_idx
+// open_chunk(ctx*, OpenChunkArgs*) -> chunk_idx (doubles GC_CHUNKS when full)
 open_chunk:
 	do
-		let ctx @ abi.arg0, args @ abi.arg1
+		let ctx_in @ abi.arg0, args_in @ abi.arg1
 		let n @ abi.arg2, chunks @ abi.arg3, ck @ abi.arg4, val @ abi.arg5
-		let next_n @ abi.t0
+		let next_n @ abi.t0, cap @ abi.t1
 		let res @ abi.ret0
+		let s_ctx @ abi.s0, s_args @ abi.s1, s_n @ abi.s2, s_old @ abi.s3, s_ncap @ abi.s4
 		assert_distinct res, n
-		n = mem64[ctx + GC_N_CHUNKS]
-		chunks = mem64[ctx + GC_CHUNKS]
+		n = mem64[ctx_in + GC_N_CHUNKS]
+		cap = mem64[ctx_in + GC_CAP_CHUNKS]
+		if n >=u cap then
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				s_ctx = ctx_in
+				s_args = args_in
+				s_n = n
+				s_old = mem64[s_ctx + GC_CHUNKS]
+				s_ncap = cap
+				if s_ncap == 0 then
+					s_ncap = 256
+				else
+					s_ncap <<= 1
+				end
+				ctx_in = s_ncap
+				ctx_in <<= 6
+				invoke sys.alloc
+				chunks = s_old
+				ck = res
+				val = s_n
+				val <<= 3
+				while val ~= 0 do
+					next_n = mem64[chunks]
+					mem64[ck] = next_n
+					chunks += 8
+					ck += 8
+					val -= 1
+				end
+				mem64[s_ctx + GC_CHUNKS] = res
+				mem64[s_ctx + GC_CAP_CHUNKS] = s_ncap
+				ctx_in = s_ctx
+				args_in = s_args
+				n = s_n
+			end
+		end
+		chunks = mem64[ctx_in + GC_CHUNKS]
 		ck = n
 		ck <<= 6
 		ck += chunks
-		val = mem64[args + OCA_STMTS]
+		val = mem64[args_in + OCA_STMTS]
 		mem64[ck + CK_STMTS] = val
-		val = mem64[args + OCA_START]
+		val = mem64[args_in + OCA_START]
 		mem64[ck + CK_START] = val
 		mem64[ck + CK_END] = val
-		val = mem64[args + OCA_MOD]
+		val = mem64[args_in + OCA_MOD]
 		mem64[ck + CK_MOD] = val
-		val = mem64[args + OCA_SRC_REG]
+		val = mem64[args_in + OCA_SRC_REG]
 		mem64[ck + CK_SRC_REG] = val
-		val = mem64[args + OCA_FLAGS]
+		val = mem64[args_in + OCA_FLAGS]
 		mem64[ck + CK_FLAGS] = val
-		val = mem64[args + OCA_REG_IDX]
+		val = mem64[args_in + OCA_REG_IDX]
 		mem64[ck + CK_REG_IDX] = val
-		val = mem64[args + OCA_HAS_LBL]
+		val = mem64[args_in + OCA_HAS_LBL]
 		mem64[ck + CK_HAS_LBL] = val
 		next_n = n
 		next_n += 1
-		mem64[ctx + GC_N_CHUNKS] = next_n
+		mem64[ctx_in + GC_N_CHUNKS] = next_n
 		res = n
 		ret
 	end
@@ -598,15 +952,18 @@ partition_stream:
 				t3:32 = mem32[stmt_p + sapphire.SN_KIND]
 				t4 = 0                  // rec_sym = 0
 
-				if t0 == 0 then
-					// Root-module statement (mod == 0): always root chunk
+				a0 = t0
+				invoke gc_is_unit_mod
+				if r0 ~= 0 then
+					// Root or include-unit module statement (MODF_UNIT): always root chunk
 					t1 = -1
 					mem64[stack + frame.pending_align] = t1
 					t1 = 0              // need_open = 0
+					t0 = mem64[stack + frame.s_mod]
 					if cur_ck <s 0 then
 						t1 = 1
 					else
-						if cur_mod ~= 0 then
+						if cur_mod ~= t0 then
 							t1 = 1
 						end
 					end
@@ -618,7 +975,7 @@ partition_stream:
 						t0 = mem64[stack + frame.stmts]
 						mem64[stack + frame.oca_stmts] = t0
 						mem64[stack + frame.oca_start] = idx
-						t0 = 0
+						t0 = mem64[stack + frame.s_mod]
 						mem64[stack + frame.oca_mod] = t0
 						t0 = mem64[stack + frame.s_reg]
 						mem64[stack + frame.oca_src_reg] = t0
@@ -632,12 +989,15 @@ partition_stream:
 						addr_stack @a1, frame.oca_stmts
 						invoke open_chunk
 						cur_ck = r0
-						cur_mod = 0
+						cur_mod = mem64[stack + frame.s_mod]
 						t0 = mem64[stack + frame.s_reg]
 						mem64[stack + frame.cur_src_reg] = t0
 					end
 					t4 = 1
 				else
+					t0 = mem64[stack + frame.s_mod]
+					t3:32 = mem32[stmt_p + sapphire.SN_KIND]
+					t4 = 0
 					// Imported module statement
 					if t3 == sapphire.STMT_ALIGN then
 						// Case 1: STMT_ALIGN -> may belong to following top-level label
@@ -919,8 +1279,12 @@ partition_stream:
 				t0 = idx
 				t0 += 1
 				if t0 <s cur_ck then
-					t1 = mem64[stmt_p + CK_MOD]
-					if t1 ~= 0 then     // root does not fall into imported emit
+					a0 = mem64[stmt_p + CK_MOD]
+					invoke gc_is_unit_mod
+					if r0 == 0 then     // root / include-unit does not fall into imported emit
+						t0 = idx
+						t0 += 1
+						t1 = mem64[stmt_p + CK_MOD]
 						t3 = t0
 						t3 <<= 6
 						t3 += cur_mod   // Chunk* c+1
@@ -1238,6 +1602,521 @@ mark_sym:
 		ret
 	end
 
+// ParseAddExpr layout (64 bytes): caller-owned in/out record for parse_add_expr(expr*, pae*)
+PAE_HAS_SYM = 0
+PAE_SYM_IDX = 8
+PAE_DISP    = 16
+PAE_OK      = 24
+PAE_DEPTH   = 32
+PAE_MOD     = 40
+PAE_SCOPE   = 48
+PAE_SREG    = 56
+PAE_SIZE    = 64
+
+// chunk_fixed_data_bytes(Chunk*, start_sym_idx) -> exact byte count from start_sym (or chunk start if -1),
+// -1 if pure data with unknown size (interior align/padto/reserve or start_sym not found),
+// -2 if chunk contains STMT_INSN or STMT_EMIT_REG.
+chunk_fixed_data_bytes:
+	do
+		let ck_in @ abi.arg0, start_sym @ abi.arg1
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		let stmts @ abi.s0, cur_i @ abi.s1, end_i @ abi.s2, total @ abi.s3, cfl @ abi.s4
+		// cfl bit 0: seen_lbl, bit 1: counting (started past start_sym or start_sym < 0), bit 2: unknown_sz
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st_sym: u64, d_cnt: u64, d_i: u64, d_w: u64, d_arr: u64), align 16
+			stmts = mem64[ck_in + CK_STMTS]
+			cur_i = mem64[ck_in + CK_START]
+			end_i = mem64[ck_in + CK_END]
+			mem64[stack + frame.st_sym] = start_sym
+			total = 0
+			cfl = 0
+			if start_sym <s 0 then
+				cfl = 2
+			end
+			while cur_i <s end_i do
+				t0 = sapphire.SN_SIZE
+				t1 = cur_i
+				t1 *= t0
+				t1 += stmts
+				t0:32 = mem32[t1 + sapphire.SN_KIND]
+				if t0 == sapphire.STMT_INSN then
+					res = -2
+					goto .cfdb_ret
+				elseif t0 == sapphire.STMT_EMIT_REG then
+					res = -2
+					goto .cfdb_ret
+				elseif t0 == 0 then
+					cfl |= 1
+					t0 = mem64[stack + frame.st_sym]
+					if t0 >=s 0 then
+						t1 = mem64[t1 + sapphire.SN_ARG1]
+						if t1 == t0 then
+							cfl |= 2
+						end
+					end
+				elseif t0 == sapphire.STMT_ANCHOR then
+					// zero bytes
+				elseif t0 == sapphire.STMT_ALIGN then
+					t0 = cfl
+					t0 &= 3
+					if t0 == 3 then
+						// Interior alignment after counting began
+						cfl |= 4
+					end
+				elseif t0 == sapphire.STMT_FILL then
+					t0 = cfl
+					t0 &= 6
+					if t0 == 2 then
+						t0 = mem64[t1 + sapphire.SN_ARG1]
+						total += t0
+					end
+				elseif t0 == sapphire.STMT_DATA then
+					t0 = cfl
+					t0 &= 6
+					if t0 == 2 then
+						t0 = mem64[t1 + sapphire.SN_ARG1]
+						mem64[stack + frame.d_w] = t0
+						t0 = mem64[t1 + sapphire.SN_ARG2]
+						mem64[stack + frame.d_arr] = t0
+						t0 = mem64[t1 + sapphire.SN_ARG3]
+						mem64[stack + frame.d_cnt] = t0
+						t1 = 0
+						while t1 <s t0 do
+							mem64[stack + frame.d_i] = t1
+							t0 = sapphire.DI_SIZE
+							t1 *= t0
+							t0 = mem64[stack + frame.d_arr]
+							t1 += t0
+							t0 = mem64[t1 + sapphire.DI_KIND]
+							if t0 == 0 then
+								t0 = mem64[stack + frame.d_w]
+							else
+								t0 = mem64[t1 + sapphire.DI_LEN]
+							end
+							total += t0
+							t1 = mem64[stack + frame.d_i]
+							t1 += 1
+							t0 = mem64[stack + frame.d_cnt]
+						end
+					end
+				else
+					// STMT_PADTO / STMT_RESERVE
+					cfl |= 4
+				end
+				cur_i += 1
+			end
+			t0 = cfl
+			t0 &= 4
+			if t0 ~= 0 then
+				res = -1
+			else
+				t0 = cfl
+				t0 &= 2
+				if t0 == 0 then
+					res = -1
+				else
+					res = total
+				end
+			end
+			.cfdb_ret:
+		end
+		ret
+	end
+
+// chunk_has_payload(Chunk*) -> 1 if chunk holds any non-layout statement, else 0
+chunk_has_payload:
+	do
+		let ck @ abi.arg0, stmts @ abi.arg1, cur_i @ abi.arg2, end_i @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		stmts = mem64[ck + CK_STMTS]
+		cur_i = mem64[ck + CK_START]
+		end_i = mem64[ck + CK_END]
+		while cur_i <s end_i do
+			t0 = sapphire.SN_SIZE
+			t1 = cur_i
+			t1 *= t0
+			t1 += stmts
+			t0:32 = mem32[t1 + sapphire.SN_KIND]
+			if t0 ~= 0 then
+				if t0 ~= sapphire.STMT_ALIGN then
+					if t0 ~= sapphire.STMT_ANCHOR then
+						res = 1
+						ret
+					end
+				end
+			end
+			cur_i += 1
+		end
+		res = 0
+		ret
+	end
+
+// mark_following_data_chunks(ctx*, ck_idx, orig_mod, orig_sreg)
+mark_following_data_chunks:
+	do
+		let ctx_in @ abi.arg0, ck_in @ abi.arg1, mod_in @ abi.arg2, sreg_in @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
+		let ctx @ abi.s0, cur_i @ abi.s1, orig_mod @ abi.s2, orig_sreg @ abi.s3, n_ck @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = ctx_in
+			cur_i = ck_in
+			orig_mod = mod_in
+			orig_sreg = sreg_in
+			n_ck = mem64[ctx + GC_N_CHUNKS]
+			cur_i += 1
+			while cur_i <s n_ck do
+				t0 = mem64[ctx + GC_CHUNKS]
+				a0 = cur_i
+				a0 <<= 6
+				a0 += t0
+				t0 = mem64[a0 + CK_MOD]
+				if t0 ~= orig_mod then
+					break
+				end
+				t0 = mem64[a0 + CK_SRC_REG]
+				if t0 ~= orig_sreg then
+					break
+				end
+				a1 = -1
+				invoke chunk_fixed_data_bytes
+				t0 = -2
+				if r0 == t0 then
+					break
+				end
+				a0 = ctx
+				a1 = cur_i
+				invoke mark_chunk
+				cur_i += 1
+			end
+		end
+		ret
+	end
+
+// parse_add_expr(Expr*, pae*) — recursively normalize additive expression into base label + disp
+parse_add_expr:
+	do
+		let e_in @ abi.arg0, p_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let expr @ abi.s0, pae @ abi.s1, reg_p @ abi.s2, rp_i @ abi.s3, rp_len @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lh_has: u64, lh_sym: u64, lh_disp: u64, lh_ok: u64, lh_dep: u64, lh_mod: u64, lh_sc: u64, lh_sreg: u64, rh_has: u64, rh_sym: u64, rh_disp: u64, rh_ok: u64, rh_dep: u64, rh_mod: u64, rh_sc: u64, rh_sreg: u64, rp_arr: u64, rp_cur: u64, sym_i: u64), align 16
+			expr = e_in
+			pae = p_in
+			t0 = 0
+			mem64[pae + PAE_HAS_SYM] = t0
+			mem64[pae + PAE_SYM_IDX] = t0
+			mem64[pae + PAE_DISP] = t0
+			mem64[pae + PAE_OK] = t0
+			if expr == 0 then
+				goto .pae_ret
+			end
+			t0 = mem64[pae + PAE_DEPTH]
+			if t0 >=s 32 then
+				goto .pae_ret
+			end
+
+			t0:32 = mem32[expr + sapphire.EX_KIND]
+			if t0 == sapphire.EXPR_INT then
+				t1 = mem64[expr + sapphire.EX_HI]
+				if t1 == 0 then
+					t1 = mem64[expr + sapphire.EX_LO]
+					mem64[pae + PAE_DISP] = t1
+					t1 = 1
+					mem64[pae + PAE_OK] = t1
+				end
+				goto .pae_ret
+			elseif t0 == sapphire.EXPR_UNARY then
+				t1:32 = mem32[expr + sapphire.EX_OP]
+				if t1 == sapphire.TOK_PLUS then
+					a0 = mem64[expr + sapphire.EX_A]
+					a1 = pae
+					invoke parse_add_expr
+				elseif t1 == sapphire.TOK_MINUS then
+					a0 = mem64[expr + sapphire.EX_A]
+					a1 = pae
+					invoke parse_add_expr
+					t0 = mem64[pae + PAE_HAS_SYM]
+					t1 = mem64[pae + PAE_OK]
+					if t0 == 0 then
+						if t1 ~= 0 then
+							t0 = mem64[pae + PAE_DISP]
+							t1 = 0
+							t1 -= t0
+							mem64[pae + PAE_DISP] = t1
+						end
+					else
+						t0 = 0
+						mem64[pae + PAE_OK] = t0
+					end
+				end
+				goto .pae_ret
+			elseif t0 == sapphire.EXPR_BINARY then
+				t1:32 = mem32[expr + sapphire.EX_OP]
+				if t1 == sapphire.TOK_PLUS then
+					// Recurse on LHS and RHS
+				elseif t1 == sapphire.TOK_MINUS then
+					// Recurse on LHS and RHS
+				elseif t1 == sapphire.TOK_STAR then
+					// Recurse on LHS and RHS
+				else
+					goto .pae_ret
+				end
+				t0 = mem64[pae + PAE_DEPTH]
+				mem64[stack + frame.lh_dep] = t0
+				mem64[stack + frame.rh_dep] = t0
+				t0 = mem64[pae + PAE_MOD]
+				mem64[stack + frame.lh_mod] = t0
+				mem64[stack + frame.rh_mod] = t0
+				t0 = mem64[pae + PAE_SCOPE]
+				mem64[stack + frame.lh_sc] = t0
+				mem64[stack + frame.rh_sc] = t0
+				t0 = mem64[pae + PAE_SREG]
+				mem64[stack + frame.lh_sreg] = t0
+				mem64[stack + frame.rh_sreg] = t0
+				a0 = mem64[expr + sapphire.EX_A]
+				addr_stack @a1, frame.lh_has
+				invoke parse_add_expr
+				a0 = mem64[expr + sapphire.EX_B]
+				addr_stack @a1, frame.rh_has
+				invoke parse_add_expr
+
+				t1:32 = mem32[expr + sapphire.EX_OP]
+				if t1 == sapphire.TOK_PLUS then
+					t0 = mem64[stack + frame.lh_has]
+					t1 = mem64[stack + frame.rh_has]
+					if t0 == 0 then
+						if t1 == 0 then
+							t0 = mem64[stack + frame.lh_disp]
+							t1 = mem64[stack + frame.rh_disp]
+							t0 += t1
+							mem64[pae + PAE_DISP] = t0
+							t0 = mem64[stack + frame.lh_ok]
+							t1 = mem64[stack + frame.rh_ok]
+							t0 &= t1
+							mem64[pae + PAE_OK] = t0
+						elseif t1 == 1 then
+							t0 = 1
+							mem64[pae + PAE_HAS_SYM] = t0
+							t0 = mem64[stack + frame.rh_sym]
+							mem64[pae + PAE_SYM_IDX] = t0
+							t0 = mem64[stack + frame.lh_disp]
+							t1 = mem64[stack + frame.rh_disp]
+							t0 += t1
+							mem64[pae + PAE_DISP] = t0
+							t0 = mem64[stack + frame.lh_ok]
+							t1 = mem64[stack + frame.rh_ok]
+							t0 &= t1
+							mem64[pae + PAE_OK] = t0
+						else
+							t0 = 2
+							mem64[pae + PAE_HAS_SYM] = t0
+						end
+					elseif t0 == 1 then
+						if t1 == 0 then
+							t0 = 1
+							mem64[pae + PAE_HAS_SYM] = t0
+							t0 = mem64[stack + frame.lh_sym]
+							mem64[pae + PAE_SYM_IDX] = t0
+							t0 = mem64[stack + frame.lh_disp]
+							t1 = mem64[stack + frame.rh_disp]
+							t0 += t1
+							mem64[pae + PAE_DISP] = t0
+							t0 = mem64[stack + frame.lh_ok]
+							t1 = mem64[stack + frame.rh_ok]
+							t0 &= t1
+							mem64[pae + PAE_OK] = t0
+						else
+							t0 = 2
+							mem64[pae + PAE_HAS_SYM] = t0
+						end
+					else
+						t0 = 2
+						mem64[pae + PAE_HAS_SYM] = t0
+					end
+				elseif t1 == sapphire.TOK_MINUS then
+					t0 = mem64[stack + frame.lh_has]
+					t1 = mem64[stack + frame.rh_has]
+					if t0 == 0 then
+						if t1 == 0 then
+							t0 = mem64[stack + frame.lh_disp]
+							t1 = mem64[stack + frame.rh_disp]
+							t0 -= t1
+							mem64[pae + PAE_DISP] = t0
+							t0 = mem64[stack + frame.lh_ok]
+							t1 = mem64[stack + frame.rh_ok]
+							t0 &= t1
+							mem64[pae + PAE_OK] = t0
+						end
+					elseif t0 == 1 then
+						if t1 == 0 then
+							t0 = 1
+							mem64[pae + PAE_HAS_SYM] = t0
+							t0 = mem64[stack + frame.lh_sym]
+							mem64[pae + PAE_SYM_IDX] = t0
+							t0 = mem64[stack + frame.lh_disp]
+							t1 = mem64[stack + frame.rh_disp]
+							t0 -= t1
+							mem64[pae + PAE_DISP] = t0
+							t0 = mem64[stack + frame.lh_ok]
+							t1 = mem64[stack + frame.rh_ok]
+							t0 &= t1
+							mem64[pae + PAE_OK] = t0
+						end
+					end
+				else
+					// TOK_STAR
+					t0 = mem64[stack + frame.lh_has]
+					t1 = mem64[stack + frame.rh_has]
+					if t0 == 0 then
+						if t1 == 0 then
+							t0 = mem64[stack + frame.lh_ok]
+							t1 = mem64[stack + frame.rh_ok]
+							t0 &= t1
+							if t0 ~= 0 then
+								t0 = mem64[stack + frame.lh_disp]
+								t1 = mem64[stack + frame.rh_disp]
+								t0 *= t1
+								mem64[pae + PAE_DISP] = t0
+								t0 = 1
+								mem64[pae + PAE_OK] = t0
+							end
+						end
+					end
+				end
+				goto .pae_ret
+			elseif t0 == sapphire.EXPR_PRIV_SYM then
+				a0 = mem64[expr + sapphire.EX_LO]
+				goto .pae_sym
+			elseif t0 == sapphire.EXPR_LOCAL then
+				t0 = mem64[pae + PAE_SCOPE]
+				if t0 >=s 0 then
+					a0 = t0
+					a1 = mem64[expr + sapphire.EX_B]
+					invoke core.find_local_sym
+					if r0 >=s 0 then
+						a0 := r0
+						goto .pae_sym
+					end
+				end
+				goto .pae_ret
+			elseif t0 == sapphire.EXPR_QUAL then
+				a0 = mem64[pae + PAE_MOD]
+				a1 = mem64[expr + sapphire.EX_A]
+				invoke core.find_mod_in_scope
+				if r0 >=s 0 then
+					a0 := r0
+					a1 = mem64[expr + sapphire.EX_B]
+					invoke core.find_ordinary_sym
+				else
+					a0 = mem64[expr + sapphire.EX_A]
+					a1 = mem64[expr + sapphire.EX_B]
+					invoke sys.str_join_dot
+					a1 := r0
+					a0 = mem64[pae + PAE_MOD]
+					invoke core.find_ordinary_sym
+				end
+				if r0 >=s 0 then
+					a0 := r0
+					goto .pae_sym
+				end
+				goto .pae_ret
+			elseif t0 == sapphire.EXPR_SYM then
+				// Check enclosing region parameter bindings first (matches walk_expr shadowing)
+				a0 = mem64[pae + PAE_SREG]
+				if a0 >=s 0 then
+					invoke core.reg_ptr
+					reg_p = r0
+					rp_len = mem64[reg_p + sapphire.RG_PARAM_LEN]
+					if rp_len ~= 0 then
+						t0 = mem64[reg_p + sapphire.RG_PARAMS]
+						mem64[stack + frame.rp_arr] = t0
+						rp_i = 0
+						while rp_i <s rp_len do
+							t0 = sapphire.RP_SIZE
+							a0 = rp_i
+							a0 *= t0
+							t0 = mem64[stack + frame.rp_arr]
+							a0 += t0
+							mem64[stack + frame.rp_cur] = a0
+							a0 = mem64[a0 + sapphire.RP_NAME]
+							a1 = mem64[expr + sapphire.EX_B]
+							invoke sys.streq
+							if r0 ~= 0 then
+								t0 = mem64[pae + PAE_DEPTH]
+								t0 += 1
+								mem64[pae + PAE_DEPTH] = t0
+								t0 = mem64[stack + frame.rp_cur]
+								a0 = mem64[t0 + sapphire.RP_ARG]
+								if a0 ~= 0 then
+									t1 = mem64[t0 + sapphire.RP_ARG_MOD]
+									mem64[pae + PAE_MOD] = t1
+									t1 = mem64[t0 + sapphire.RP_ARG_SCOPE]
+									mem64[pae + PAE_SCOPE] = t1
+									t1 = mem64[t0 + sapphire.RP_ARG_REGION]
+									mem64[pae + PAE_SREG] = t1
+								else
+									a0 = mem64[t0 + sapphire.RP_DEFAULT]
+									t1 = mem64[reg_p + sapphire.RG_MOD]
+									mem64[pae + PAE_MOD] = t1
+									t1 = -1
+									mem64[pae + PAE_SCOPE] = t1
+								end
+								a1 = pae
+								invoke parse_add_expr
+								goto .pae_ret
+							end
+							rp_i += 1
+						end
+					end
+				end
+				a0 = mem64[pae + PAE_MOD]
+				a1 = mem64[expr + sapphire.EX_B]
+				invoke core.find_ordinary_sym
+				if r0 >=s 0 then
+					a0 := r0
+					goto .pae_sym
+				end
+				goto .pae_ret
+			else
+				goto .pae_ret
+			end
+
+			.pae_sym:
+			invoke core.resolve_alias_sym
+			if r0 >=s 0 then
+				mem64[stack + frame.sym_i] = r0
+				a0 := r0
+				invoke core.sym_ptr
+				reg_p = r0
+				t0 = mem64[reg_p + sapphire.SM_KIND]
+				if t0 == sapphire.SYM_CONST then
+					a0 = mem64[reg_p + sapphire.SM_ADDR]
+					if a0 ~= 0 then
+						t1 = mem64[pae + PAE_DEPTH]
+						t1 += 1
+						mem64[pae + PAE_DEPTH] = t1
+						t1 = mem64[reg_p + sapphire.SM_MOD]
+						mem64[pae + PAE_MOD] = t1
+						t1 = mem64[reg_p + sapphire.SM_PARENT]
+						mem64[pae + PAE_SCOPE] = t1
+						t1 = mem64[reg_p + sapphire.SM_REG_IDX]
+						mem64[pae + PAE_SREG] = t1
+						a1 = pae
+						invoke parse_add_expr
+					end
+				elseif t0 ~= sapphire.SYM_EXTERN then
+					if t0 ~= sapphire.SYM_ALIAS then
+						t1 = 1
+						mem64[pae + PAE_HAS_SYM] = t1
+						mem64[pae + PAE_OK] = t1
+						t1 = mem64[stack + frame.sym_i]
+						mem64[pae + PAE_SYM_IDX] = t1
+					end
+				end
+			end
+			.pae_ret:
+		end
+		ret
+	end
+
 // walk_expr(ctx*, Expr*, mod_id, scope, src_reg)
 walk_expr:
 	do
@@ -1249,7 +2128,7 @@ walk_expr:
 		if expr_in == 0 then
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_p: u64, rp_arr: u64, rp_len: u64, rp_i: u64, rp_cur: u64, hit: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_p: u64, rp_arr: u64, rp_len: u64, rp_i: u64, rp_cur: u64, hit: u64, off_rem: u64, ck_i: u64, orig_mod: u64, orig_sreg: u64, pae_has: u64, pae_sym: u64, pae_disp: u64, pae_ok: u64, pae_dep: u64, pae_mod: u64, pae_sc: u64, pae_sreg: u64), align 16
 			ctx = ctx_in
 			expr = expr_in
 			mod_id = mod_in
@@ -1292,6 +2171,166 @@ walk_expr:
 								a3 = scope
 								a4 = sreg
 								invoke walk_expr
+								// Static cross-label fixed-data offset reachability via unified additive normalizer
+								t0:32 = mem32[expr + sapphire.EX_OP]
+								if t0 == sapphire.TOK_PLUS then
+									t1 = 1
+								elseif t0 == sapphire.TOK_MINUS then
+									t1 = 1
+								else
+									t1 = 0
+								end
+								if t1 ~= 0 then
+									t0 = 0
+									mem64[stack + frame.pae_dep] = t0
+									mem64[stack + frame.pae_mod] = mod_id
+									mem64[stack + frame.pae_sc] = scope
+									mem64[stack + frame.pae_sreg] = sreg
+									a0 = expr
+									addr_stack @a1, frame.pae_has
+									invoke parse_add_expr
+									t0 = mem64[stack + frame.pae_has]
+									if t0 == 1 then
+										t1 = mem64[stack + frame.pae_sym]
+										t0 = mem64[ctx + GC_SYM_CHUNK]
+										t1 = smem32[t0 + t1 * 4]
+										if t1 >=s 0 then
+											t0 = mem64[ctx + GC_N_CHUNKS]
+											if t1 <s t0 then
+												mem64[stack + frame.ck_i] = t1
+												t0 = mem64[ctx + GC_CHUNKS]
+												a0 = t1
+												a0 <<= 6
+												a0 += t0
+												t1 = mem64[a0 + CK_MOD]
+												mem64[stack + frame.orig_mod] = t1
+												t1 = mem64[a0 + CK_SRC_REG]
+												mem64[stack + frame.orig_sreg] = t1
+												a1 = mem64[stack + frame.pae_sym]
+												invoke chunk_fixed_data_bytes
+												t0 = -2
+												if r0 == t0 then
+													// code chunk
+												elseif r0 <s 0 then
+													a0 = ctx
+													a1 = mem64[stack + frame.ck_i]
+													a2 = mem64[stack + frame.orig_mod]
+													a3 = mem64[stack + frame.orig_sreg]
+													invoke mark_following_data_chunks
+												else
+													t0 = mem64[stack + frame.pae_ok]
+													if t0 == 0 then
+														a0 = ctx
+														a1 = mem64[stack + frame.ck_i]
+														a2 = mem64[stack + frame.orig_mod]
+														a3 = mem64[stack + frame.orig_sreg]
+														invoke mark_following_data_chunks
+													else
+														t0 = mem64[stack + frame.pae_disp]
+														if t0 >s 0 then
+															mem64[stack + frame.off_rem] = t0
+															while r0 >=s 0 do
+																t0 = mem64[stack + frame.off_rem]
+																if t0 <u r0 then
+																	break
+																end
+																t0 -= r0
+																mem64[stack + frame.off_rem] = t0
+																t1 = mem64[stack + frame.ck_i]
+																t1 += 1
+																t0 = mem64[ctx + GC_N_CHUNKS]
+																if t1 >=s t0 then
+																	break
+																end
+																mem64[stack + frame.ck_i] = t1
+																t0 = mem64[ctx + GC_CHUNKS]
+																a0 = t1
+																a0 <<= 6
+																a0 += t0
+																a1 = mem64[a0 + CK_MOD]
+																a2 = mem64[stack + frame.orig_mod]
+																if a1 ~= a2 then
+																	break
+																end
+																a1 = mem64[a0 + CK_SRC_REG]
+																a2 = mem64[stack + frame.orig_sreg]
+																if a1 ~= a2 then
+																	break
+																end
+																a1 = -1
+																invoke chunk_fixed_data_bytes
+																t0 = -2
+																if r0 == t0 then
+																	break
+																end
+																mem64[stack + frame.hit] = r0
+																a0 = ctx
+																a1 = mem64[stack + frame.ck_i]
+																invoke mark_chunk
+																r0 = mem64[stack + frame.hit]
+																if r0 <s 0 then
+																	a0 = ctx
+																	a1 = mem64[stack + frame.ck_i]
+																	a2 = mem64[stack + frame.orig_mod]
+																	a3 = mem64[stack + frame.orig_sreg]
+																	invoke mark_following_data_chunks
+																	break
+																end
+															end
+														elseif t0 <s 0 then
+															t1 = 0
+															t1 -= t0
+															mem64[stack + frame.off_rem] = t1
+															while t1 ~= 0 do
+																t0 = mem64[stack + frame.ck_i]
+																if t0 <=s 0 then
+																	break
+																end
+																t0 -= 1
+																mem64[stack + frame.ck_i] = t0
+																t1 = mem64[ctx + GC_CHUNKS]
+																a0 = t0
+																a0 <<= 6
+																a0 += t1
+																a1 = mem64[a0 + CK_MOD]
+																a2 = mem64[stack + frame.orig_mod]
+																if a1 ~= a2 then
+																	break
+																end
+																a1 = mem64[a0 + CK_SRC_REG]
+																a2 = mem64[stack + frame.orig_sreg]
+																if a1 ~= a2 then
+																	break
+																end
+																a1 = -1
+																invoke chunk_fixed_data_bytes
+																t0 = -2
+																if r0 == t0 then
+																	break
+																end
+																mem64[stack + frame.hit] = r0
+																a0 = ctx
+																a1 = mem64[stack + frame.ck_i]
+																invoke mark_chunk
+																r0 = mem64[stack + frame.hit]
+																t1 = mem64[stack + frame.off_rem]
+																if r0 <s 0 then
+																	// Unknown-size preceding data chunk: keep earlier same-region data
+																	t1 = 1
+																elseif t1 <=u r0 then
+																	t1 = 0
+																else
+																	t1 -= r0
+																end
+																mem64[stack + frame.off_rem] = t1
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
 							else
 								if t0 == sapphire.EXPR_PRIV_SYM then
 									a0 = ctx
@@ -1573,14 +2612,15 @@ scan_stmt_refs:
 		ret
 	end
 
-// assert_owner_stmt(stmts, old_len, mod_idx, stmt_pos) -> owning stmt idx in [0, old_len) or -1
+// assert_owner_stmt(stmts, old_len, asrt_ptr) -> owning stmt idx in [0, old_len) or -1
 // A region-placed assert recorded at statement boundary `stmt_pos` belongs to its preceding statement
-// `stmt_pos - 1` when that statement is in the same module (e.g. `assert $ - tbl == 256` after a table
-// or routine), otherwise to `stmt_pos` when leading a module's emitted region.
+// `stmt_pos - 1` when that statement matches module and (when recorded in AS_OP>>8) enclosing source region,
+// otherwise to `stmt_pos` when leading a module's emitted region.
 assert_owner_stmt:
 	do
-		let stmts @ abi.arg0, old_len @ abi.arg1, mod_idx @ abi.arg2, pos @ abi.arg3
+		let stmts @ abi.arg0, old_len @ abi.arg1, asrt_p @ abi.arg2, pos @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+		pos = mem64[asrt_p + sapphire.AS_STMT]
 		if pos >s 0 then
 			if pos <=s old_len then
 				t0 = pos
@@ -1589,10 +2629,30 @@ assert_owner_stmt:
 				t0 *= t1
 				t0 += stmts
 				t1 = mem64[t0 + sapphire.SN_MOD]
-				if t1 == mod_idx then
-					res = pos
-					res -= 1
-					ret
+				t0 = mem64[asrt_p + sapphire.AS_MOD]
+				if t1 == t0 then
+					t0 = mem64[asrt_p + sapphire.AS_OP]
+					t0 >>>= 8
+					t0 -= 1
+					if t0 <s 0 then
+						res = pos
+						res -= 1
+						ret
+					end
+					t1 = sapphire.SN_SIZE
+					t0 = pos
+					t0 -= 1
+					t0 *= t1
+					t0 += stmts
+					t1 = mem64[t0 + sapphire.SN_SRC_REG]
+					t0 = mem64[asrt_p + sapphire.AS_OP]
+					t0 >>>= 8
+					t0 -= 1
+					if t1 == t0 then
+						res = pos
+						res -= 1
+						ret
+					end
 				end
 			end
 		end
@@ -1603,9 +2663,27 @@ assert_owner_stmt:
 				t0 *= t1
 				t0 += stmts
 				t1 = mem64[t0 + sapphire.SN_MOD]
-				if t1 == mod_idx then
-					res = pos
-					ret
+				t0 = mem64[asrt_p + sapphire.AS_MOD]
+				if t1 == t0 then
+					t0 = mem64[asrt_p + sapphire.AS_OP]
+					t0 >>>= 8
+					t0 -= 1
+					if t0 <s 0 then
+						res = pos
+						ret
+					end
+					t1 = sapphire.SN_SIZE
+					t0 = pos
+					t0 *= t1
+					t0 += stmts
+					t1 = mem64[t0 + sapphire.SN_SRC_REG]
+					t0 = mem64[asrt_p + sapphire.AS_OP]
+					t0 >>>= 8
+					t0 -= 1
+					if t1 == t0 then
+						res = pos
+						ret
+					end
 				end
 			end
 		end
@@ -1618,7 +2696,7 @@ seed_root_asserts:
 	do
 		let ctx_in @ abi.arg0, arr_in @ abi.arg1, cnt_in @ abi.arg2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0, t1 @ abi.t1
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let ctx @ abi.s0, arr @ abi.s1, cnt @ abi.s2, idx @ abi.s3, cur @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			ctx = ctx_in
@@ -1630,10 +2708,10 @@ seed_root_asserts:
 				cur <<= 6               // AS_SIZE == 64
 				cur += arr
 				t0 = mem64[cur + sapphire.AS_MOD]
-				t1 = 0
-				if t0 == 0 then
-					t1 = 1
-				else
+				a0 := t0
+				invoke gc_is_unit_mod
+				t1 = r0
+				if t1 == 0 then
 					t0 = mem64[cur + sapphire.AS_STMT]
 					if t0 <s 0 then
 						t1 = 1
@@ -1655,6 +2733,163 @@ seed_root_asserts:
 				end
 				idx += 1
 			end
+		end
+		ret
+	end
+
+// index_stream_asserts(ctx*, IndexAsrtArgs*)
+// Single pass over a stream's asserts: walks root/include-unit/unplaced asserts immediately
+// and buckets imported asserts into GC_ASRT_HEAD[chunk_idx] via binary search on chunks[first..last).
+index_stream_asserts:
+	do
+		let ctx_in @ abi.arg0, iaa_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let ctx @ abi.s0, iaa @ abi.s1, idx @ abi.s2, cur_as @ abi.s3, node_i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64, arr: u64, stmts: u64, slen: u64, first_ck: u64, last_ck: u64, lo: u64, hi: u64, owner: u64, chunks: u64), align 16
+			ctx = ctx_in
+			iaa = iaa_in
+			t0 = mem64[iaa + IAA_ARR]
+			mem64[stack + frame.arr] = t0
+			t0 = mem64[iaa + IAA_CNT]
+			mem64[stack + frame.cnt] = t0
+			t0 = mem64[iaa + IAA_STMTS]
+			mem64[stack + frame.stmts] = t0
+			t0 = mem64[iaa + IAA_SLEN]
+			mem64[stack + frame.slen] = t0
+			t0 = mem64[iaa + IAA_FIRST_CK]
+			mem64[stack + frame.first_ck] = t0
+			t0 = mem64[iaa + IAA_LAST_CK]
+			mem64[stack + frame.last_ck] = t0
+			t0 = mem64[ctx + GC_CHUNKS]
+			mem64[stack + frame.chunks] = t0
+			node_i = mem64[ctx + GC_ASRT_NODE_I]
+			idx = 0
+			t0 = mem64[stack + frame.cnt]
+			while idx <s t0 do
+				cur_as = idx
+				cur_as <<= 6            // AS_SIZE == 64
+				t1 = mem64[stack + frame.arr]
+				cur_as += t1
+				a0 = mem64[cur_as + sapphire.AS_MOD]
+				invoke gc_is_unit_mod
+				t1 = r0
+				if t1 == 0 then
+					t0 = mem64[cur_as + sapphire.AS_STMT]
+					if t0 <s 0 then
+						t1 = 1
+					end
+				end
+				if t1 ~= 0 then
+					a0 = ctx
+					a1 = mem64[cur_as + sapphire.AS_LHS]
+					a2 = mem64[cur_as + sapphire.AS_MOD]
+					a3 = mem64[cur_as + sapphire.AS_SCOPE]
+					a4 = -1
+					invoke walk_expr
+					a0 = ctx
+					a1 = mem64[cur_as + sapphire.AS_RHS]
+					a2 = mem64[cur_as + sapphire.AS_MOD]
+					a3 = mem64[cur_as + sapphire.AS_SCOPE]
+					a4 = -1
+					invoke walk_expr
+				else
+					// Imported placed assert: find owning statement, binary search chunk in [first_ck, last_ck)
+					a0 = mem64[stack + frame.stmts]
+					a1 = mem64[stack + frame.slen]
+					a2 = cur_as
+					invoke assert_owner_stmt
+					t0 = r0
+					mem64[stack + frame.owner] = t0
+					if t0 <s 0 then
+						// Unowned assert (e.g. assert-only imported region): keep its expressions as roots
+						a0 = ctx
+						a1 = mem64[cur_as + sapphire.AS_LHS]
+						a2 = mem64[cur_as + sapphire.AS_MOD]
+						a3 = mem64[cur_as + sapphire.AS_SCOPE]
+						a4 = -1
+						invoke walk_expr
+						a0 = ctx
+						a1 = mem64[cur_as + sapphire.AS_RHS]
+						a2 = mem64[cur_as + sapphire.AS_MOD]
+						a3 = mem64[cur_as + sapphire.AS_SCOPE]
+						a4 = -1
+						invoke walk_expr
+					else
+						t0 = mem64[stack + frame.first_ck]
+						t1 = mem64[stack + frame.last_ck]
+						if t0 <s t1 then
+							mem64[stack + frame.lo] = t0
+							mem64[stack + frame.hi] = t1
+							// Upper-bound binary search: rightmost chunk with CK_START <= owner
+							while t0 <s t1 do
+								a2 = t1
+								a2 -= t0
+								a2 >>= 1
+								a0 = t0
+								a0 += a2
+								a2 = a0
+								a2 <<= 6
+								a3 = mem64[stack + frame.chunks]
+								a2 += a3
+								a3 = mem64[a2 + CK_START]
+								a4 = mem64[stack + frame.owner]
+								if a3 <=s a4 then
+									a0 += 1
+									t0 = a0
+									mem64[stack + frame.lo] = t0
+								else
+									t1 = a0
+									mem64[stack + frame.hi] = t1
+								end
+							end
+							a0 = mem64[stack + frame.lo]
+							a1 = mem64[stack + frame.first_ck]
+							if a0 >s a1 then
+								a0 -= 1
+								// Skip any empty trailing chunks with CK_START == CK_END
+								.isa_skip_empty:
+								a2 = a0
+								a2 <<= 6
+								a3 = mem64[stack + frame.chunks]
+								a2 += a3
+								a3 = mem64[a2 + CK_START]
+								a4 = mem64[a2 + CK_END]
+								if a3 == a4 then
+									a1 = mem64[stack + frame.first_ck]
+									if a0 >s a1 then
+										a0 -= 1
+										goto .isa_skip_empty
+									end
+								end
+								t0 = mem64[stack + frame.owner]
+								if t0 >=s a3 then
+									if t0 <s a4 then
+										a3 = mem64[a2 + CK_MOD]
+										a4 = mem64[cur_as + sapphire.AS_MOD]
+										if a3 == a4 then
+											// Prepend node to GC_ASRT_HEAD[a0]
+											t0 = mem64[ctx + GC_ASRT_HEAD]
+											t1 = smem32[t0 + a0 * 4]
+											mem32[t0 + a0 * 4] = node_i:32
+											a2 = mem64[ctx + GC_ASRT_NODES]
+											a3 = node_i
+											a3 <<= 4
+											a2 += a3
+											mem64[a2 + GAN_PTR] = cur_as
+											mem32[a2 + GAN_NEXT] = t1:32
+											node_i += 1
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+				idx += 1
+				t0 = mem64[stack + frame.cnt]
+			end
+			mem64[ctx + GC_ASRT_NODE_I] = node_i
 		end
 		ret
 	end
@@ -1705,6 +2940,7 @@ scan_chunk_asserts:
 						mem64[stack + frame.cur_as] = t0
 						a0 = mem64[stack + frame.stmts]
 						a1 = mem64[stack + frame.slen]
+						a2 = t0
 						invoke assert_owner_stmt
 						t0 = mem64[stack + frame.ck_start]
 						if r0 >=s t0 then
@@ -2193,9 +3429,12 @@ remap_asserts:
 				a3 = mem64[src_p + sapphire.AS_STMT]
 				if a3 >=s 0 then
 					a2 = mem64[src_p + sapphire.AS_MOD]
-					if a2 ~= 0 then
+					a0 := a2
+					invoke gc_is_unit_mod
+					if r0 == 0 then
 						a0 = mem64[stack + frame.stmts]
 						a1 = mem64[stack + frame.old_len]
+						a2 = src_p
 						invoke assert_owner_stmt
 						if r0 >=s 0 then
 							t0 = mem64[stack + frame.o2n]

@@ -1175,10 +1175,12 @@ emit lib.text
 emit anon.text
 EOF
 
-"$KY" build --target sysv_x64 --map "$TMP/gc_x64_no.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_no.bin"
+"$KY" build --target sysv_x64 --no-prune --map "$TMP/gc_x64_no.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_no.bin"
+"$KY" build --target sysv_x64 "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_def.bin"
 "$KY" build --target sysv_x64 --prune --map "$TMP/gc_x64_yes.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_yes.bin"
 "$KY" build --target sysv_x64 --prune --no-prune "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_noprune.bin"
 cmp "$TMP/gc_x64_no.bin" "$TMP/gc_x64_noprune.bin"
+cmp "$TMP/gc_x64_yes.bin" "$TMP/gc_x64_def.bin"
 SZ_NO=$(wc -c < "$TMP/gc_x64_no.bin")
 SZ_YES=$(wc -c < "$TMP/gc_x64_yes.bin")
 test "$SZ_YES" -lt "$SZ_NO"
@@ -1223,7 +1225,7 @@ _start:
 emit lib.text
 EOF
 
-"$KY" build --target aapcs64 --map "$TMP/gc_a64_no.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_no.bin"
+"$KY" build --target aapcs64 --no-prune --map "$TMP/gc_a64_no.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_no.bin"
 "$KY" build --target aapcs64 --prune --map "$TMP/gc_a64_yes.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_yes.bin"
 test "$(wc -c < "$TMP/gc_a64_yes.bin")" -lt "$(wc -c < "$TMP/gc_a64_no.bin")"
 grep -q "^gc:         kept 4/6 imported routines, pruned 2 " "$TMP/gc_a64_yes.map"
@@ -1250,12 +1252,18 @@ int main(void) {
 }
 EOF
 
-"$KY" build --target sysv_x64 --emit obj "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_no.o"
+"$KY" build --target sysv_x64 --emit obj --no-prune "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_no.o"
 "$KY" build --target sysv_x64 --emit obj --prune "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_yes.o"
 test "$(wc -c < "$TMP/gc_obj_yes.o")" -lt "$(wc -c < "$TMP/gc_obj_no.o")"
 if command -v readelf >/dev/null 2>&1; then
-    ! readelf -s "$TMP/gc_obj_yes.o" | grep -q "dead_fn"
-    ! readelf -s "$TMP/gc_obj_yes.o" | grep -q "dead_helper"
+    if readelf -s "$TMP/gc_obj_yes.o" | grep -q "dead_fn"; then
+        echo "FAIL: dead_fn present in pruned ELF object"
+        exit 1
+    fi
+    if readelf -s "$TMP/gc_obj_yes.o" | grep -q "dead_helper"; then
+        echo "FAIL: dead_helper present in pruned ELF object"
+        exit 1
+    fi
 fi
 if [ "$(uname -m)" = "x86_64" ] && command -v cc >/dev/null 2>&1; then
     cc "$TMP/gc_unit/driver.c" "$TMP/gc_obj_yes.o" -o "$TMP/gc_x64_run"
@@ -1272,7 +1280,7 @@ emit lib.text
 end
 EOF
 
-"$KY" build --target aapcs64 --emit obj "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_no.o"
+"$KY" build --target aapcs64 --emit obj --no-prune "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_no.o"
 "$KY" build --target aapcs64 --emit obj --prune "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_yes.o"
 test "$(wc -c < "$TMP/gc_a64_yes.o")" -lt "$(wc -c < "$TMP/gc_a64_no.o")"
 if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 && command -v qemu-aarch64 >/dev/null 2>&1; then
@@ -1380,5 +1388,386 @@ if "$KY" build --target sysv_x64 --prune "$TMP/gc_asrt/use_bad.asm" -o "$TMP/gc_
     exit 1
 fi
 grep -q "assertion failed" "$TMP/gc_asrt/bad.err"
+
+# 11e. Default-prune policy: build auto-prunes imports, preserves include/MODF_UNIT,
+# respects [project]/[bin] prune = false (CLI --prune overrides), check/advise/fix stay unpruned,
+# and tools/hydro/hydro.asm builds & runs under default build.
+mkdir -p "$TMP/gc_def"
+cat > "$TMP/gc_def/unit_inc.asm" <<'EOF'
+inc_unused_pad:
+	fill 128, 0xCC
+EOF
+cat > "$TMP/gc_def/imp_lib.asm" <<'EOF'
+region text, align=4
+used_fn:
+	do
+		let r0 @ abi.ret0
+		r0 = 7
+		ret
+	end
+dead_fn:
+	fill 256, 0x90
+	do
+		let r0 @ abi.ret0
+		r0 = 99
+		ret
+	end
+end
+EOF
+cat > "$TMP/gc_def/app.asm" <<'EOF'
+import "imp_lib.asm" as lib
+org 0x400000
+_start:
+	do
+		invoke lib.used_fn
+		ret
+	end
+include "unit_inc.asm"
+emit lib.text
+EOF
+"$KY" build --target sysv_x64 --map "$TMP/gc_def/def.map" "$TMP/gc_def/app.asm" -o "$TMP/gc_def/def.bin"
+"$KY" build --target sysv_x64 --no-prune --map "$TMP/gc_def/np.map" "$TMP/gc_def/app.asm" -o "$TMP/gc_def/np.bin"
+grep -q "^gc:         kept 1/2 imported routines, pruned 1 " "$TMP/gc_def/def.map"
+test "$(wc -c < "$TMP/gc_def/def.bin")" -lt "$(wc -c < "$TMP/gc_def/np.bin")"
+grep -q "inc_unused_pad" "$TMP/gc_def/def.map"
+if grep -q "dead_fn" "$TMP/gc_def/def.map"; then
+	echo "FAIL: dead_fn survived default prune"
+	exit 1
+fi
+grep -q "dead_fn" "$TMP/gc_def/np.map"
+
+# [project] prune = false and [bin.<name>] prune = false disable default pruning; CLI --prune overrides
+cat > "$TMP/gc_def/sapphire.toml" <<'EOF'
+[project]
+name = "gc_def_proj"
+prune = false
+
+[bin.app]
+entry = "app.asm"
+out = "proj_app.bin"
+EOF
+KY_ABS="$(realpath "$KY")"
+(cd "$TMP/gc_def" && "$KY_ABS" build --target sysv_x64 app --map "$TMP/gc_def/proj_def.map")
+cmp "$TMP/gc_def/np.bin" "$TMP/gc_def/proj_app.bin"
+(cd "$TMP/gc_def" && "$KY_ABS" build --target sysv_x64 --prune app -o "$TMP/gc_def/proj_cli.bin")
+cmp "$TMP/gc_def/def.bin" "$TMP/gc_def/proj_cli.bin"
+
+cat > "$TMP/gc_def/sapphire.toml" <<'EOF'
+[project]
+name = "gc_def_bin"
+prune = true
+
+[bin.app]
+entry = "app.asm"
+out = "bin_app.bin"
+prune = false
+EOF
+(cd "$TMP/gc_def" && "$KY_ABS" build --target sysv_x64 app)
+cmp "$TMP/gc_def/np.bin" "$TMP/gc_def/bin_app.bin"
+(cd "$TMP/gc_def" && "$KY_ABS" build --target sysv_x64 --prune app -o "$TMP/gc_def/bin_cli.bin")
+cmp "$TMP/gc_def/def.bin" "$TMP/gc_def/bin_cli.bin"
+
+# check / advise / fix must NOT prune by default (dead imported routine with broken contract still checked)
+cat > "$TMP/gc_def/bad_imp.asm" <<'EOF'
+region text, align=4
+contract dead_bad
+	inputs none
+	outputs abi.ret0
+	clobbers abi.ret0, flags
+	stack_net 0
+end
+dead_bad:
+	do
+		let r0 @ abi.ret0
+		let sv0 @ abi.s0
+		sv0 = 1
+		r0 = sv0
+		ret
+	end
+end
+EOF
+cat > "$TMP/gc_def/chk_app.asm" <<'EOF'
+import "bad_imp.asm" as bad
+org 0x400000
+_start:
+	do
+		ret
+	end
+emit bad.text
+EOF
+cat > "$TMP/gc_def/sapphire.toml" <<'EOF'
+[project]
+name = "gc_def_audit"
+prune = true
+EOF
+# Run check / advise / fix / prove / check --prove INSIDE $TMP/gc_def with [project] prune = true
+if (cd "$TMP/gc_def" && "$KY_ABS" check --target sysv_x64 chk_app.asm) >"$TMP/gc_def/chk.out" 2>&1; then
+	echo "FAIL: check inherited [project] prune = true"
+	exit 1
+fi
+grep -q "dead_bad" "$TMP/gc_def/chk.out"
+(cd "$TMP/gc_def" && "$KY_ABS" advise --target sysv_x64 chk_app.asm) >"$TMP/gc_def/adv.out" 2>&1
+grep -q "dead_bad" "$TMP/gc_def/adv.out"
+if (cd "$TMP/gc_def" && "$KY_ABS" fix --target sysv_x64 chk_app.asm) >"$TMP/gc_def/fix.out" 2>&1; then
+	echo "FAIL: fix inherited [project] prune = true"
+	exit 1
+fi
+grep -q "1 violations" "$TMP/gc_def/fix.out"
+if (cd "$TMP/gc_def" && "$KY_ABS" prove --target sysv_x64 chk_app.asm) >"$TMP/gc_def/prv.out" 2>&1; then
+	echo "FAIL: prove inherited [project] prune = true"
+	exit 1
+fi
+grep -q "1 violated" "$TMP/gc_def/prv.out"
+if (cd "$TMP/gc_def" && "$KY_ABS" check --prove --target sysv_x64 chk_app.asm) >"$TMP/gc_def/cprv.out" 2>&1; then
+	echo "FAIL: check --prove inherited [project] prune = true"
+	exit 1
+fi
+grep -q "1 violated" "$TMP/gc_def/cprv.out"
+(cd "$TMP/gc_def" && "$KY_ABS" check --target sysv_x64 --prune chk_app.asm) >"$TMP/gc_def/chk_p.out" 2>&1
+grep -q "0 violated" "$TMP/gc_def/chk_p.out"
+
+# 11f. Adversarial soundness regressions (cross-label data offset, region-owned leading assert,
+# layout-only rootless emits, and P-256 Montgomery constant anchor isolation)
+mkdir -p "$TMP/gc_snd"
+cat > "$TMP/gc_snd/adj.asm" <<'EOF'
+region data
+base:
+	byte 11
+inside:
+	byte 22
+end
+EOF
+cat > "$TMP/gc_snd/use_adj.asm" <<'EOF'
+import "adj.asm" as lib
+org 0x400000
+qword lib.base + 1
+emit lib.data
+EOF
+cat > "$TMP/gc_snd/use_adj_sym.asm" <<'EOF'
+import "adj.asm" as lib
+org 0x400000
+qword 1 + lib.base
+emit lib.data
+EOF
+for tgt in sysv_x64 aapcs64; do
+	"$KY" build --target "$tgt" "$TMP/gc_snd/use_adj.asm" -o "$TMP/gc_snd/adj_def_${tgt}.bin"
+	"$KY" build --target "$tgt" --no-prune "$TMP/gc_snd/use_adj.asm" -o "$TMP/gc_snd/adj_np_${tgt}.bin"
+	cmp "$TMP/gc_snd/adj_def_${tgt}.bin" "$TMP/gc_snd/adj_np_${tgt}.bin"
+	"$KY" build --target "$tgt" "$TMP/gc_snd/use_adj_sym.asm" -o "$TMP/gc_snd/adjs_def_${tgt}.bin"
+	cmp "$TMP/gc_snd/adjs_def_${tgt}.bin" "$TMP/gc_snd/adj_np_${tgt}.bin"
+done
+
+cat > "$TMP/gc_snd/reg_asrt_lib.asm" <<'EOF'
+region first
+dead:
+	byte 1
+end
+region second
+	assert 1 == 2
+live:
+	byte 2
+end
+EOF
+cat > "$TMP/gc_snd/use_reg_asrt.asm" <<'EOF'
+import "reg_asrt_lib.asm" as lib
+org 0x400000
+qword lib.live
+emit lib.first
+emit lib.second
+EOF
+for tgt in sysv_x64 aapcs64; do
+	if "$KY" build --target "$tgt" "$TMP/gc_snd/use_reg_asrt.asm" -o "$TMP/gc_snd/ra_${tgt}.bin" 2>"$TMP/gc_snd/ra_${tgt}.err"; then
+		echo "FAIL: leading assert in live region second was dropped on $tgt"
+		exit 1
+	fi
+	grep -q "assertion failed" "$TMP/gc_snd/ra_${tgt}.err"
+done
+
+cat > "$TMP/gc_snd/crc_align.asm" <<'EOF'
+import "std/hash/crc32c.asm" as crc
+align 8
+emit crc.rodata
+EOF
+cat > "$TMP/gc_snd/crc_hdr.asm" <<'EOF'
+import "std/hash/crc32c.asm" as crc
+header:
+emit crc.rodata
+EOF
+cat > "$TMP/gc_snd/crc_np.asm" <<'EOF'
+import "std/hash/crc32c.asm" as crc
+emit crc.rodata
+EOF
+"$KY" build --target sysv_x64 --no-prune "$TMP/gc_snd/crc_np.asm" -o "$TMP/gc_snd/crc_np.bin"
+"$KY" build --target sysv_x64 "$TMP/gc_snd/crc_align.asm" -o "$TMP/gc_snd/crc_al.bin"
+"$KY" build --target sysv_x64 "$TMP/gc_snd/crc_hdr.asm" -o "$TMP/gc_snd/crc_hd.bin"
+cmp "$TMP/gc_snd/crc_np.bin" "$TMP/gc_snd/crc_al.bin"
+cmp "$TMP/gc_snd/crc_np.bin" "$TMP/gc_snd/crc_hd.bin"
+
+cat > "$TMP/gc_snd/ret_lib.asm" <<'EOF'
+region text
+fn:
+	do
+		ret
+	end
+end
+EOF
+cat > "$TMP/gc_snd/use_ret.asm" <<'EOF'
+import "ret_lib.asm" as lib
+org 0x400000
+start:
+emit lib.text
+EOF
+"$KY" build --target sysv_x64 --no-prune "$TMP/gc_snd/use_ret.asm" -o "$TMP/gc_snd/ret_np.bin"
+"$KY" build --target sysv_x64 "$TMP/gc_snd/use_ret.asm" -o "$TMP/gc_snd/ret_def.bin"
+cmp "$TMP/gc_snd/ret_np.bin" "$TMP/gc_snd/ret_def.bin"
+
+cat > "$TMP/gc_snd/p256_r.asm" <<'EOF'
+import "std/crypto/p256.asm" as p256
+org 0x400000
+_start:
+	do
+		let a0 @ abi.arg0
+		addr.near @a0, p256.p256_p_r
+		ret
+	end
+emit p256.rodata
+EOF
+"$KY" build --target sysv_x64 --map "$TMP/gc_snd/p256_r.map" "$TMP/gc_snd/p256_r.asm" -o "$TMP/gc_snd/p256_r.bin"
+if grep -q "p256_one" "$TMP/gc_snd/p256_r.map"; then
+	echo "FAIL: p256_one retained by p256_p_r"
+	exit 1
+fi
+if grep -q "p256_p_m2" "$TMP/gc_snd/p256_r.map"; then
+	echo "FAIL: p256_p_m2 retained by p256_p_r"
+	exit 1
+fi
+
+# Chained additive offsets, interior align, interior local label, and region param shadowing
+cat > "$TMP/gc_snd/chain.asm" <<'EOF'
+region data
+base:
+	byte 11
+mid:
+	byte 22
+last:
+	byte 33
+end
+region aligned_data
+al_base:
+	byte 11
+	align 4
+	byte 44
+middle:
+	byte 22
+end
+region local_data
+loc_base:
+	qword .inner + 8
+.inner:
+	qword 0x0102030405060708
+next_lbl:
+	byte 99
+end
+region ref(param)
+	qword param + 1
+end
+region shadow_data
+param:
+	byte 44
+end
+EOF
+cat > "$TMP/gc_snd/use_chain1.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+qword lib.base + 1 + 1
+emit lib.data
+EOF
+cat > "$TMP/gc_snd/use_chain2.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+qword lib.base + (1 + 1)
+emit lib.data
+EOF
+cat > "$TMP/gc_snd/use_aligned.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+qword lib.al_base + 5
+emit lib.aligned_data
+EOF
+cat > "$TMP/gc_snd/use_local.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+qword lib.loc_base
+emit lib.local_data
+EOF
+cat > "$TMP/gc_snd/use_param.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+emit lib.ref(param=lib.base)
+emit lib.data
+EOF
+cat > "$TMP/gc_snd/use_param_shadow.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+emit lib.ref(param=lib.base)
+emit lib.shadow_data
+emit lib.data
+EOF
+cat > "$TMP/gc_snd/use_neg_neg.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+qword lib.base - (-2)
+emit lib.data
+EOF
+cat > "$TMP/gc_snd/use_deep_chain.asm" <<EOF
+import "chain.asm" as lib
+org 0x400000
+qword lib.base$(printf ' + 0%.0s' $(seq 1 35)) + 2
+emit lib.data
+EOF
+cat > "$TMP/gc_snd/trail_lbl.asm" <<'EOF'
+region d
+base:
+	qword .inner
+.inner:
+next_lbl:
+	byte 99
+end
+EOF
+cat > "$TMP/gc_snd/use_trail_lbl.asm" <<'EOF'
+import "trail_lbl.asm" as lib
+org 0x400000
+qword lib.base
+emit lib.d
+EOF
+cat > "$TMP/gc_snd/use_neg_back.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+qword lib.last - 2
+emit lib.data
+EOF
+cat > "$TMP/gc_snd/use_neg_plus.asm" <<'EOF'
+import "chain.asm" as lib
+org 0x400000
+qword lib.last + (-2)
+emit lib.data
+EOF
+for tgt in sysv_x64 aapcs64; do
+	for f in use_chain1 use_chain2 use_aligned use_local use_neg_neg use_deep_chain use_trail_lbl use_neg_back use_neg_plus; do
+		"$KY" build --target "$tgt" "$TMP/gc_snd/${f}.asm" -o "$TMP/gc_snd/${f}_def_${tgt}.bin"
+		"$KY" build --target "$tgt" --no-prune "$TMP/gc_snd/${f}.asm" -o "$TMP/gc_snd/${f}_np_${tgt}.bin"
+		cmp "$TMP/gc_snd/${f}_def_${tgt}.bin" "$TMP/gc_snd/${f}_np_${tgt}.bin"
+	done
+	"$KY" build --target "$tgt" "$TMP/gc_snd/use_param.asm" -o "$TMP/gc_snd/up_def_${tgt}.bin"
+	"$KY" build --target "$tgt" "$TMP/gc_snd/use_param_shadow.asm" -o "$TMP/gc_snd/ups_def_${tgt}.bin"
+	test "$(od -An -tx1 "$TMP/gc_snd/up_def_${tgt}.bin" | tr -d ' \n')" = "09004000000000000b16"
+	cmp "$TMP/gc_snd/ups_def_${tgt}.bin" "$TMP/gc_snd/up_def_${tgt}.bin"
+done
+
+# Default-pruned tools/hydro/hydro.asm builds & runs `version` cleanly
+"$KY" build --target sysv_x64 --map "$TMP/gc_def/hydro.map" tools/hydro/hydro.asm -o "$TMP/gc_def/hydro_def"
+chmod +x "$TMP/gc_def/hydro_def"
+grep -q "^gc:         kept " "$TMP/gc_def/hydro.map"
+"$TMP/gc_def/hydro_def" version >/dev/null
 
 echo "PASS: --prune assembly-time dead-routine elimination verified (x86-64 + AArch64, raw + elf64-obj, fall-through, aliases, asserts, native E2E)"

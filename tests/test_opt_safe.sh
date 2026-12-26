@@ -1866,7 +1866,7 @@ mem_end:
 EOF
 
 for opt in none safe max; do
-	if "$SAP" build --target aapcs64 --opt "$opt" --list "$TMP/a64_275_${opt}.lst" "$TMP/a64_addr_275.asm" -o "$TMP/a64_275_${opt}" >/dev/null 2>&1; then
+	if "$SAP" build --target aapcs64 --no-prune --opt "$opt" --list "$TMP/a64_275_${opt}.lst" "$TMP/a64_addr_275.asm" -o "$TMP/a64_275_${opt}" >/dev/null 2>&1; then
 		chmod +x "$TMP/a64_275_${opt}"
 		ok "issue #275: AArch64 >1.5 MiB addr + std/draw2d/pixel builds cleanly under --opt $opt"
 	else

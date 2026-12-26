@@ -23,7 +23,14 @@ ST_GC_PRUNED   = 224
 ST_GC_STMTS_RM = 232
 ST_DEFOGGER_PATH = 240
 ST_ABI         = 136
+// Note: guarded behind ST_OUT_BUF != 0; never read on compact 248B wp7 stubs.
+ST_MODS        = 192
+ST_MOD_LEN     = 200
 ST_SIZE        = 248
+
+MOD_FLAGS      = 48
+MOD_SIZE       = 56
+MODF_UNIT      = 1
 
 // Compact RegRec (176 bytes)
 RG_ASSERTS    = 40

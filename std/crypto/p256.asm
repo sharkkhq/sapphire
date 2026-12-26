@@ -318,20 +318,23 @@ end
 region rodata, align=8
 
 // Prime modulus p = 2^256 - 2^224 + 2^192 + 2^96 - 1
-// Montgomery context layout at p256_p / p256_n:
-//   +0..+31:  mod (4 x u64)
-//   +32..+63: mont_one (R mod M, 4 x u64)
-//   +64..+71: m0inv (-M[0]^-1 mod 2^64)
+// Montgomery context layout at p256_p / p256_n (104 contiguous bytes):
+//   +0..+31:   mod (4 x u64)
+//   +32..+63:  mont_one (R mod M, 4 x u64)
+//   +64..+71:  m0inv (-M[0]^-1 mod 2^64)
+//   +72..+103: r2 (R^2 mod M, 4 x u64)
+// Kept unlabeled internally so dead-code pruning treats each block atomically.
 p256_p:
 	qword 0xffffffffffffffff, 0x00000000ffffffff, 0x0000000000000000, 0xffffffff00000001
-	// R mod p = 2^256 mod p (Montgomery 1 mod p)
-p256_p_r:
+	// R mod p = 2^256 mod p (Montgomery 1 mod p, offset +32 from p256_p)
 	qword 0x0000000000000001, 0xffffffff00000000, 0xffffffffffffffff, 0x00000000fffffffe
 	// -p[0]^-1 mod 2^64 (offset +64 from p256_p)
 	qword P256_P_M0INV
-	// R^2 mod p = 2^512 mod p
-p256_p_r2:
+	// R^2 mod p = 2^512 mod p (offset +72 from p256_p)
 	qword 0x0000000000000003, 0xfffffffbffffffff, 0xfffffffffffffffe, 0x00000004fffffffd
+	assert $ - p256_p == 104
+	p256_p_r = p256_p + 32
+	p256_p_r2 = p256_p + 72
 	// p - 2 (Fermat inversion exponent mod p)
 p256_p_m2:
 	qword 0xfffffffffffffffd, 0x00000000ffffffff, 0x0000000000000000, 0xffffffff00000001
@@ -345,17 +348,18 @@ p256_gx_mont:
 p256_gy_mont:
 	qword 0xddf25357ce95560a, 0x8b4ab8e4ba19e45c, 0xd2e88688dd21f325, 0x8571ff1825885d85
 
-	// Group order n
+	// Group order n (104 contiguous bytes)
 p256_n:
 	qword 0xf3b9cac2fc632551, 0xbce6faada7179e84, 0xffffffffffffffff, 0xffffffff00000000
-	// R mod n = 2^256 mod n (Montgomery 1 mod n)
-p256_n_r:
+	// R mod n = 2^256 mod n (Montgomery 1 mod n, offset +32 from p256_n)
 	qword 0x0c46353d039cdaaf, 0x4319055258e8617b, 0x0000000000000000, 0x00000000ffffffff
 	// -n[0]^-1 mod 2^64 (offset +64 from p256_n)
 	qword P256_N_M0INV
-	// R^2 mod n = 2^512 mod n
-p256_n_r2:
+	// R^2 mod n = 2^512 mod n (offset +72 from p256_n)
 	qword 0x83244c95be79eea2, 0x4699799c49bd6fa6, 0x2845b2392b6bec59, 0x66e12d94f3d95620
+	assert $ - p256_n == 104
+	p256_n_r = p256_n + 32
+	p256_n_r2 = p256_n + 72
 	// n - 2 (Fermat inversion exponent mod n)
 p256_n_m2:
 	qword 0xf3b9cac2fc63254f, 0xbce6faada7179e84, 0xffffffffffffffff, 0xffffffff00000000
@@ -363,7 +367,6 @@ p256_n_m2:
 	// Integer 1 (for converting out of Montgomery domain)
 p256_one:
 	qword 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
-
 end
 
 // ============================================================================

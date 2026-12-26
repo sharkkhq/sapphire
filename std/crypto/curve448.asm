@@ -312,17 +312,20 @@ end
 region rodata, align=8
 
 // Goldilocks prime p = 2^448 - 2^224 - 1
-// Montgomery context layout at _c448_p / _c448_l:
-//   +0..+55:   mod (7 x u64)
-//   +56..+111: mont_one (R mod M, 7 x u64)
+// Montgomery context layout at _c448_p / _c448_l (176 contiguous bytes):
+//   +0..+55:    mod (7 x u64)
+//   +56..+111:  mont_one (R mod M, 7 x u64)
 //   +112..+119: m0inv (-M[0]^-1 mod 2^64)
+//   +120..+175: r2 (R^2 mod M, 7 x u64)
+// Kept unlabeled internally so dead-code pruning treats each block atomically.
 _c448_p:
 	qword 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xfffffffeffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
-_c448_p_r:
 	qword 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000100000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
 	qword C448_P_M0INV
-_c448_p_r2:
 	qword 0x0000000000000002, 0x0000000000000000, 0x0000000000000000, 0x0000000300000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	assert $ - _c448_p == 176
+	_c448_p_r = _c448_p + 56
+	_c448_p_r2 = _c448_p + 120
 _c448_p_m2:
 	qword 0xfffffffffffffffd, 0xffffffffffffffff, 0xffffffffffffffff, 0xfffffffeffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
 _c448_p_m3d4:
@@ -336,14 +339,15 @@ _c448_bx_mont:
 _c448_by_mont:
 	qword 0x04ac119c79a99632, 0x5486da8e9ac23c21, 0xa98abb416ef259fc, 0x012232506ee00948, 0xe6acaf94714fa9dd, 0xf7687a33ab50a1f0, 0xd81f4fba18417765
 
-	// Ed448 subgroup order L
+	// Ed448 subgroup order L (176 contiguous bytes)
 _c448_l:
 	qword 0x2378c292ab5844f3, 0x216cc2728dc58f55, 0xc44edb49aed63690, 0xffffffff7cca23e9, 0xffffffffffffffff, 0xffffffffffffffff, 0x3fffffffffffffff
-_c448_l_r:
 	qword 0x721cf5b5529eec34, 0x7a4cf635c8e9c2ab, 0xeec492d944a725bf, 0x000000020cd77058, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
 	qword C448_L_M0INV
-_c448_l_r2:
 	qword 0xe3539257049b9b60, 0x7af32c4bc1b195d9, 0x0d66de2388ea1859, 0xae17cf725ee4d838, 0x1a9cc14ba3c47c44, 0x2052bcb7e4d070af, 0x3402a939f823b729
+	assert $ - _c448_l == 176
+	_c448_l_r = _c448_l + 56
+	_c448_l_r2 = _c448_l + 120
 _c448_l_r3:
 	qword 0x62db79e25f9b74ed, 0x32d533584f61d636, 0x3e0d0c8b5fa74964, 0x178769ed878dfcda, 0xe4c71af86754b842, 0xed66e7f42bab736d, 0x0d30a4f69d3af5f1
 

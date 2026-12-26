@@ -1066,14 +1066,20 @@ assemble_file:
 			if t0 <u 2 then
 				goto .cc_nx
 			end
-			t0 = mem64[state + sapphire.ST_GC_ENABLED]
+			t0 = mem64[state + sapphire.ST_GC_PRUNED]
 			if t0 ~= 0 then
 				t0 = mem64[p3 + sapphire.SM_MOD]
 				if t0 ~= 0 then
-					t0 = mem64[p3 + sapphire.SM_OBJ_META]
-					t0 &= 1
+					a0 := t0
+					invoke core.mod_ptr
+					t0 = mem64[r0 + sapphire.MOD_FLAGS]
+					t0 &= sapphire.MODF_UNIT
 					if t0 == 0 then
-						goto .cc_nx
+						t0 = mem64[p3 + sapphire.SM_OBJ_META]
+						t0 &= 1
+						if t0 == 0 then
+							goto .cc_nx
+						end
 					end
 				end
 			end
@@ -2430,14 +2436,20 @@ layout_and_emit_obj:
 			if t0 <u 2 then
 				goto .lo_cc_nx
 			end
-			t0 = mem64[state + sapphire.ST_GC_ENABLED]
+			t0 = mem64[state + sapphire.ST_GC_PRUNED]
 			if t0 ~= 0 then
 				t0 = mem64[p2 + sapphire.SM_MOD]
 				if t0 ~= 0 then
-					t0 = mem64[p2 + sapphire.SM_OBJ_META]
-					t0 &= 1
+					a0 := t0
+					invoke core.mod_ptr
+					t0 = mem64[r0 + sapphire.MOD_FLAGS]
+					t0 &= sapphire.MODF_UNIT
 					if t0 == 0 then
-						goto .lo_cc_nx
+						t0 = mem64[p2 + sapphire.SM_OBJ_META]
+						t0 &= 1
+						if t0 == 0 then
+							goto .lo_cc_nx
+						end
 					end
 				end
 			end
@@ -3179,6 +3191,11 @@ write_map_file:
 			invoke sys.out_dec
 
 			t0 = mem64[state + sapphire.ST_GC_ENABLED]
+			if t0 ~= 1 then
+				t0 = mem64[state + sapphire.ST_GC_KEPT]
+				t1 = mem64[state + sapphire.ST_GC_PRUNED]
+				t0 |= t1
+			end
 			if t0 ~= 0 then
 				addr.near @a0, .wm_s_gc1
 				invoke sys.out_cstr

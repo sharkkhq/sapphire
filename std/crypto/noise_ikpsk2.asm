@@ -6870,7 +6870,7 @@ end
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
 // @hydro-input kind=asm path=std/crypto/blake2s.asm ver=1.0.0 blake3=6a0de74b90b83f136ddf97a4bb976858f9b2d7670c6cf39751d5b3edd02e0c66
-// @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=965cefd22b3bae8ab582d048ca2ad873ec8a07f672ea0f13e2af77e61c365059
+// @hydro-input kind=asm path=std/crypto/chacha20_poly1305.asm ver=1.0.0 blake3=189eaac11e2b5311cb07f70369c8c8ca4a79156fd2aeca273e3759e5c3640ae0
 // @hydro-input kind=asm path=std/crypto/fe25519.asm ver=1.0.0 blake3=e2e13d65bc9201a094a6694acf071ffd40893f77efc3346be91b17e2860d2788
 // @hydro-input kind=hydro path=std/crypto/noise_ikpsk2.hydro ver=1.0.0 blake3=69c9f9f4e13e91fdd73b5e7083b19d91b2dec05c6cc2a9dc9e0007da1c92a35a
 // @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=9cdf7247e57e470e194389f9aec46c2e0b6906ab411f7d06ff5be839fc3d53bb

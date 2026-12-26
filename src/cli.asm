@@ -912,8 +912,9 @@ apply_toml_defaults:
 				end
 			end
 
-			// Never inherit [project] prune = true into check / advise / fix unless explicitly passed on CLI
-			movi @t1, VERB_CHECK | VERB_ADVISE | VERB_FIX
+			// Never inherit [project] prune into check / advise / fix / prove unless explicitly passed on CLI;
+			// otherwise default prune = true for `build` only.
+			movi @t1, VERB_CHECK | VERB_ADVISE | VERB_FIX | VERB_PROVE
 			t0 = verb
 			t0 &= t1
 			if t0 == 0 then
@@ -924,6 +925,13 @@ apply_toml_defaults:
 					t1 = mem64[state + sapphire.ST_PROJ_PRUNE]
 					if t1 ~= 0 then
 						t1 -= 1
+						mem64[state + sapphire.ST_GC_ENABLED] = t1
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_EXP_PRUNE
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+					elseif verb == VERB_BUILD then
+						t1 = 2
 						mem64[state + sapphire.ST_GC_ENABLED] = t1
 					end
 				end
@@ -2823,8 +2831,8 @@ msg_usage_all:
 	byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir|apple_msl|dxil|intel_gen9|intel_gen12|intel_xe|intel_xe2|nvidia_sm80|nvidia_sm50|nvidia_sm35|nvidia_sm30|cpu|cpu_x64_sse2|cpu_x64_avx2|cpu_a64_neon\n"
 	byte "  -e, --emit <bin|obj>        Output format (default: bin)\n"
 	byte "      --opt <none|safe|max>   CFG-proven peephole & uArch optimizer (default: none)\n"
-	byte "  -p, --prune                 Enable dead-code pruning\n"
-	byte "  -P, --no-prune              Disable dead-code pruning (default)\n"
+	byte "  -p, --prune                 Enable dead-code pruning (default for build)\n"
+	byte "  -P, --no-prune              Disable dead-code pruning\n"
 	byte "  -S, --std <DIR>             Override std library directory\n"
 	byte "  -I, --include <DIR>         Add include search directory (repeatable)\n"
 	byte "  -D, --define <NAME[=INT]>   Define preprocessor symbol (repeatable)\n"

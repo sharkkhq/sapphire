@@ -248,17 +248,20 @@ end
 region rodata, align=8
 
 // Prime modulus p = 2^521 - 1
-// Montgomery context layout at _p521_p / _p521_n:
-//   +0..+71:   mod (9 x u64)
-//   +72..+143: mont_one (R mod M, 9 x u64)
+// Montgomery context layout at _p521_p / _p521_n (224 contiguous bytes):
+//   +0..+71:    mod (9 x u64)
+//   +72..+143:  mont_one (R mod M, 9 x u64)
 //   +144..+151: m0inv (-M[0]^-1 mod 2^64)
+//   +152..+223: r2 (R^2 mod M, 9 x u64)
+// Kept unlabeled internally so dead-code pruning treats each block atomically.
 _p521_p:
 	qword 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x00000000000001ff
-_p521_p_r:
 	qword 0x0080000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
 	qword _P_M0INV
-_p521_p_r2:
 	qword 0x0000000000000000, 0x0000400000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+	assert $ - _p521_p == 224
+	_p521_p_r = _p521_p + 72
+	_p521_p_r2 = _p521_p + 152
 _p521_p_m2:
 	qword 0xfffffffffffffffd, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x00000000000001ff
 _p521_b_mont:
@@ -268,20 +271,20 @@ _p521_gx_mont:
 _p521_gy_mont:
 	qword 0x28460e4a5a9e268e, 0x20445f4a3b4fe8b3, 0xb09a9e3843513961, 0x2062a85c809fd683, 0x164bf7394caf7a13, 0x340bd7de8b939f33, 0xeccc7aa224abcda2, 0x022e452fda163e8d, 0x00000000000001e0
 
-	// Group order n
+	// Group order n (224 contiguous bytes)
 _p521_n:
 	qword 0xbb6fb71e91386409, 0x3bb5c9b8899c47ae, 0x7fcc0148f709a5d0, 0x51868783bf2f966b, 0xfffffffffffffffa, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x00000000000001ff
-_p521_n_r:
 	qword 0xfb80000000000000, 0x28a2482470b763cd, 0x17e2251b23bb31dc, 0xca4019ff5b847b2d, 0x02d73cbc3e206834, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
 	qword _N_M0INV
-_p521_n_r2:
 	qword 0x137cd04dcf15dd04, 0xf707badce5547ea3, 0x12a78d38794573ff, 0xd3721ef557f75e06, 0xdd6e23d82e49c7db, 0xcff3d142b7756e3e, 0x5bcc6d61a8e567bc, 0x2d8e03d1492d0d45, 0x000000000000003d
+	assert $ - _p521_n == 224
+	_p521_n_r = _p521_n + 72
+	_p521_n_r2 = _p521_n + 152
 _p521_n_m2:
 	qword 0xbb6fb71e91386407, 0x3bb5c9b8899c47ae, 0x7fcc0148f709a5d0, 0x51868783bf2f966b, 0xfffffffffffffffa, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x00000000000001ff
 
 _p521_one:
 	qword 0x0000000000000001, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
-
 end
 
 // ============================================================================

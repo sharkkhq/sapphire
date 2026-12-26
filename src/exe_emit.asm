@@ -2323,7 +2323,7 @@ build_dep0_payload:
 				a0 = s_cnt
 				invoke sys.alloc
 				mem64[stack + frame.surv_mods] = r0
-				t1 = mem64[state + sapphire.ST_GC_ENABLED]
+				t1 = mem64[state + sapphire.ST_GC_PRUNED]
 				if t1 == 0 then
 					t1 = 1
 				else
@@ -2334,7 +2334,7 @@ build_dep0_payload:
 					mem8[r0 + t0] = t1
 					t0 += 1
 				end
-				t1 = mem64[state + sapphire.ST_GC_ENABLED]
+				t1 = mem64[state + sapphire.ST_GC_PRUNED]
 				if t1 ~= 0 then
 					s_i = 0
 					t0 = mem64[state + sapphire.ST_STMT_LEN]
@@ -2475,7 +2475,7 @@ build_dep0_payload:
 				invoke blake3.hash
 
 				// Determine SURVIVED_PRUNE for this incbin
-				t0 = mem64[state + sapphire.ST_GC_ENABLED]
+				t0 = mem64[state + sapphire.ST_GC_PRUNED]
 				if t0 == 0 then
 					t0 = exe.DEP0_IN_F_SURVIVED_PRUNE
 					mem64[stack + frame.tmp_in + Dep0BuildInput.flags] = t0
@@ -2683,7 +2683,7 @@ build_dep0_payload:
 
 			// 7. Compute Dep0Header.flags (before optional src_capsule)
 			a0 = 0
-			t0 = mem64[state + sapphire.ST_GC_ENABLED]
+			t0 = mem64[state + sapphire.ST_GC_PRUNED]
 			if t0 ~= 0 then
 				a0 |= exe.DEP0_F_PRUNED
 			end
@@ -3698,10 +3698,20 @@ build_sym0_payload:
 					mem64[stack + frame.sym_p] = r0
 					t0 = mem64[r0 + sapphire.SM_ADDR_DEF]
 					if t0 == 0 then
-						t1 = mem64[state + sapphire.ST_GC_ENABLED]
+						t1 = mem64[state + sapphire.ST_GC_PRUNED]
 						if t1 ~= 0 then
-							s_i += 1
-							continue
+							t1 = mem64[r0 + sapphire.SM_MOD]
+							if t1 ~= 0 then
+								a0 := t1
+								invoke core.mod_ptr
+								t1 = mem64[r0 + sapphire.MOD_FLAGS]
+								t1 &= sapphire.MODF_UNIT
+								if t1 == 0 then
+									s_i += 1
+									continue
+								end
+								r0 = mem64[stack + frame.sym_p]
+							end
 						end
 						a0 = mem64[s_ptr + core.LS_FILE]
 						a1 = mem64[s_ptr + core.LS_LINE]

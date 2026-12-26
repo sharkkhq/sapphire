@@ -336,17 +336,20 @@ end
 region rodata, align=8
 
 // Prime modulus p = 2^256 - 2^32 - 977
-// Montgomery context layout at _secp_p / _secp_n:
-//   +0..+31:  mod (4 x u64)
-//   +32..+63: mont_one (R mod M, 4 x u64)
-//   +64..+71: m0inv (-M[0]^-1 mod 2^64)
+// Montgomery context layout at _secp_p / _secp_n (104 contiguous bytes):
+//   +0..+31:   mod (4 x u64)
+//   +32..+63:  mont_one (R mod M, 4 x u64)
+//   +64..+71:  m0inv (-M[0]^-1 mod 2^64)
+//   +72..+103: r2 (R^2 mod M, 4 x u64)
+// Kept unlabeled internally so dead-code pruning treats each block atomically.
 _secp_p:
 	qword 0xfffffffefffffc2f, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
-_secp_p_r:
 	qword 0x00000001000003d1, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
 	qword SECP_P_M0INV
-_secp_p_r2:
 	qword 0x000007a2000e90a1, 0x0000000000000001, 0x0000000000000000, 0x0000000000000000
+	assert $ - _secp_p == 104
+	_secp_p_r = _secp_p + 32
+	_secp_p_r2 = _secp_p + 72
 _secp_p_m2:
 	qword 0xfffffffefffffc2d, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff
 _secp_p_sqrt:
@@ -360,14 +363,15 @@ _secp_gx_mont:
 _secp_gy_mont:
 	qword 0xb15ea6d2d3dbabe2, 0x8dfc5d5d1f1dc64d, 0x70b6b59aac19c136, 0xcf3f851fd4a582d6
 
-	// Group order n
+	// Group order n (104 contiguous bytes)
 _secp_n:
 	qword 0xbfd25e8cd0364141, 0xbaaedce6af48a03b, 0xfffffffffffffffe, 0xffffffffffffffff
-_secp_n_r:
 	qword 0x402da1732fc9bebf, 0x4551231950b75fc4, 0x0000000000000001, 0x0000000000000000
 	qword SECP_N_M0INV
-_secp_n_r2:
 	qword 0x896cf21467d7d140, 0x741496c20e7cf878, 0xe697f5e45bcd07c6, 0x9d671cd581c69bc5
+	assert $ - _secp_n == 104
+	_secp_n_r = _secp_n + 32
+	_secp_n_r2 = _secp_n + 72
 _secp_n_m2:
 	qword 0xbfd25e8cd036413f, 0xbaaedce6af48a03b, 0xfffffffffffffffe, 0xffffffffffffffff
 

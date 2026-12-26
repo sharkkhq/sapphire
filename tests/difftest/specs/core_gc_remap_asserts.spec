@@ -14,7 +14,9 @@ arg o2n struct
 arg pfx struct
 arg stmts struct
 arg old_len u64
+aux st struct
+pin_state st
 compare ret0
 compare mem arr
 
-case mix_mod0_imp arr=u64(1),u64(0),u64(0),u64(0x11),zero(32),u64(0),u64(0),u64(0),u64(0x22),zero(32),u64(1),u64(0),u64(2),u64(0x33),zero(32) len=3 o2n=u64(-1),u64(0),u64(1) pfx=u64(0),u64(0),u64(1),u64(2) stmts=u64(0),u64(1),zero(104),u64(0),u64(1),zero(104),u64(0),u64(1),zero(104) old_len=3 expect ret0=2
+case mix_mod0_imp arr=u64(1),u64(0),u64(0),u64(0x11),zero(32),u64(0),u64(0),u64(0),u64(0x22),zero(32),u64(1),u64(0),u64(2),u64(0x33),zero(32) len=3 o2n=u64(-1),u64(0),u64(1) pfx=u64(0),u64(0),u64(1),u64(2) stmts=u64(0),u64(1),zero(104),u64(0),u64(1),zero(104),u64(0),u64(1),zero(104) old_len=3 st=zero(248) expect ret0=2

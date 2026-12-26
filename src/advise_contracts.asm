@@ -11297,11 +11297,19 @@ check_contracts:
 			end
 			t0 = mem64[r0 + sapphire.SM_ADDR_DEF]
 			if t0 == 0 then
-				t1 = mem64[state + sapphire.ST_GC_ENABLED]
+				t1 = mem64[state + sapphire.ST_GC_PRUNED]
 				if t1 ~= 0 then
 					t1 = mem64[r0 + sapphire.SM_MOD]
 					if t1 ~= 0 then
-						goto .cc_next
+						a0 := t1
+						invoke core.mod_ptr
+						t1 = mem64[r0 + sapphire.MOD_FLAGS]
+						t1 &= sapphire.MODF_UNIT
+						if t1 == 0 then
+							goto .cc_next
+						end
+						a0 = mem64[ccc + CCC_SYM_IDX]
+						invoke core.sym_ptr
 					end
 				end
 				t1 = mem64[r0 + sapphire.SM_REG_IDX]
