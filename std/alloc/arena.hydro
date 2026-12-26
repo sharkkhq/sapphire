@@ -1,0 +1,124 @@
+// std/alloc/arena.hydro — Layer 1: Freestanding caller-owned linear bump arena
+// Dependencies: Layer 0 (std/types.asm)
+// Regions: text (all 6 ABIs, zero spills, zero stack, pin-safe)
+
+module_version 1, 0, 0
+
+import "std/types.asm" as types
+
+const assert(sizeof(types.Arena) == 24)
+
+region text
+	export function init(a: *types.Arena, buf: *u8, size: usize)
+		stack_max 0
+		spills 0
+		calls none
+		local b: u64 = buf as u64
+		a.cur = b
+		a.endp = b + (size as u64)
+		a.base = b
+	end
+
+	export function reset(a: *types.Arena)
+		stack_max 0
+		spills 0
+		calls none
+		a.cur = a.base
+	end
+
+	export function remaining(a: *const types.Arena): usize
+		stack_max 0
+		spills 0
+		calls none
+		return (a.endp - a.cur) as usize
+	end
+
+	export function alloc(a: *types.Arena, size: usize, alignment: usize): (*u8, bool)
+		calls none
+		if alignment == 0 then
+			return nil, false
+		end
+		local mask: u64 = (alignment as u64) - 1
+		if ((alignment as u64) & mask) ~= 0 then
+			return nil, false
+		end
+		local cur: u64 = a.cur
+		if mask > u64.max - cur then
+			return nil, false
+		end
+		cur += mask
+		mask = ~mask
+		cur &= mask
+		mask = u64.max - cur
+		if (size as u64) > mask then
+			return nil, false
+		end
+		local next: u64 = cur + (size as u64)
+		if next > a.endp then
+			return nil, false
+		end
+		a.cur = next
+		return cur as *u8, true
+	end
+
+	export function mark(a: *const types.Arena): usize
+		stack_max 0
+		spills 0
+		calls none
+		return (a.cur - a.base) as usize
+	end
+
+	export function rewind(a: *types.Arena, saved_mark: usize)
+		stack_max 0
+		spills 0
+		calls none
+		local base: u64 = a.base
+		local used: u64 = a.cur - base
+		if (saved_mark as u64) <= used then
+			a.cur = base + (saved_mark as u64)
+		end
+	end
+
+	export function alloc_zeroed(a: *types.Arena, size: usize, alignment: usize): *u8
+		stack_max 0
+		spills 0
+		calls none
+		if alignment == 0 then
+			return nil
+		end
+		local mask: u64 = (alignment as u64) - 1
+		if ((alignment as u64) & mask) ~= 0 then
+			return nil
+		end
+		local cur: u64 = a.cur
+		if mask > u64.max - cur then
+			return nil
+		end
+		cur += mask
+		mask = ~mask
+		cur &= mask
+		mask = u64.max - cur
+		if (size as u64) > mask then
+			return nil
+		end
+		local next: u64 = cur + (size as u64)
+		if next > a.endp then
+			return nil
+		end
+		a.cur = next
+		local p: u64 = cur
+		while size >= 8 do
+			local p64 = p as *u64
+			p64[0] = 0
+			p += 8
+			size -= 8
+		end
+		while size > 0 do
+			local p8 = p as *u8
+			p8[0] = 0
+			p += 1
+			size -= 1
+		end
+		return cur as *u8
+	end
+end

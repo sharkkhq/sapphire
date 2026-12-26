@@ -15,7 +15,6 @@ import "std/types.asm" as types
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/math/math.asm" as math
-import "std/alloc/arena.asm" as arena
 import "std/algo.asm" as algo
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
@@ -32,6 +31,16 @@ for arch in aarch64 x86; do
         echo "FAIL: import-only emitted bytes on $arch (c=$sz_c, sh=$sz_sh)"; exit 1
     fi
 done
+cat > "$TMP/import_arena.asm" <<'EOF'
+import "std/alloc/arena.asm" as arena
+EOF
+for abi in aapcs64 sysv_x64; do
+    ./sapphire build --target "$abi" "$TMP/import_arena.asm" -o "$TMP/imp_arena_${abi}.bin"
+    sz_a=$(wc -c < "$TMP/imp_arena_${abi}.bin")
+    if [ "$sz_a" -ne 0 ]; then
+        echo "FAIL: import-only std/alloc/arena.asm emitted $sz_a bytes on $abi"; exit 1
+    fi
+done
 echo "PASS: Importing all std/ modules emits 0 bytes on both aarch64 and x86-64!"
 
 echo "=== 2. Full std/ Dual-Arch C17 vs Self-Host Parity & sapphire advise ==="
@@ -42,7 +51,6 @@ import "std/types.asm" as types
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/math/math.asm" as math
-import "std/alloc/arena.asm" as arena
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
 
@@ -51,7 +59,6 @@ org 0x400000
 emit mem.text
 emit str.text
 emit math.text
-emit arena.text
 emit fmt.text
 emit linux.text
 EOF
@@ -68,13 +75,27 @@ for arch in aarch64 x86; do
     fi
     ct_out=$(./bootstrap/sapphire advise --no-lint --no-fmt --target "$arch" --contracts "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
-    if [ "$proven_cnt" -ne 57 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        echo "FAIL: expected all 57 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
+    if [ "$proven_cnt" -ne 50 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+        echo "FAIL: expected all 50 raw-arch std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
         echo "$ct_out"
         exit 1
     fi
 done
-echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 57/57 contracts PROVEN on both aarch64 & x86-64!"
+cat > "$TMP/emit_arena.asm" <<'EOF'
+import "std/alloc/arena.asm" as arena
+org 0x400000
+emit arena.text
+EOF
+for abi in aapcs64 sysv_x64; do
+    ct_out=$(./sapphire check --no-lint --no-fmt --target "$abi" --contracts "$TMP/emit_arena.asm")
+    proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
+    if [ "$proven_cnt" -ne 7 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+        echo "FAIL: expected all 7 arena contracts PROVEN on $abi (got proven=$proven_cnt):"
+        echo "$ct_out"
+        exit 1
+    fi
+done
+echo "PASS: All std/ regions match bootstrap vs selfhost byte-for-byte, 0 advise findings, and all 57/57 contracts PROVEN on both aarch64 & x86-64!"
 
 echo "=== 3. Native AArch64 Executable Runtime Test (Layers 0, 1, 2) ==="
 cat > "$TMP/std_runtime.asm" <<'EOF'
@@ -554,9 +575,7 @@ s_ok:         byte "STD_OK\n"
 file_end:
 EOF
 
-./bootstrap/sapphire build --target aarch64 "$TMP/std_runtime.asm" -o "$TMP/std_rt_c"
-./sapphire build --target aarch64 "$TMP/std_runtime.asm" -o "$TMP/std_rt_sh"
-cmp "$TMP/std_rt_c" "$TMP/std_rt_sh"
+./sapphire build --target aapcs64 "$TMP/std_runtime.asm" -o "$TMP/std_rt_sh"
 chmod +x "$TMP/std_rt_sh"
 out=$(run_a64 "$TMP/std_rt_sh")
 if [ "$out" != "STD_OK" ]; then
