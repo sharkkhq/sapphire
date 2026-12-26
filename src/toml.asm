@@ -51,15 +51,16 @@ BT_SIDECAR = BinTarget.sidecar
 BT_EMIT    = BinTarget.emit
 BT_SIZE    = BinTarget.SIZE
 
-// Internal parser context passed to parse_v2_kv (40 bytes)
+// Internal parser context passed to parse_v2_kv (48 bytes)
 struct TomlCtx
-	path:    u64
-	lno:     u64
-	bdir:    u64
-	sec_id:  u64
-	cur_bin: u64
+	path:     u64
+	lno:      u64
+	bdir:     u64
+	sec_id:   u64
+	cur_bin:  u64
+	seen_mask: u64
 end
-assert TomlCtx.SIZE == 40
+assert TomlCtx.SIZE == 48
 
 // ============================================================================
 // Contracts
@@ -146,7 +147,7 @@ contract _toml_scan_str_swar
 end
 
 contract parse_section_line
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_max 320
@@ -164,6 +165,40 @@ contract find_bin
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 96
+	stack_net 0
+end
+contract get_bin_at
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, flags
+	stack_max 0
+	stack_net 0
+end
+contract key_bit
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+contract duplicate_key
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 320
+	stack_net 0
+end
+contract targets_overlap
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+contract validate_root
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 320
 	stack_net 0
 end
 contract parse_str_val
@@ -275,6 +310,7 @@ s_rel_up_std:      byte "../std", 0
 s_rel_share_std:   byte "../share/sapphire/std", 0
 
 s_k_name:          byte "name", 0
+s_k_default:        byte "default", 0
 s_k_targets:       byte "targets", 0
 s_k_opt:           byte "opt", 0
 s_k_prune:         byte "prune", 0
@@ -335,6 +371,12 @@ err_bin_dup:       byte "duplicate [bin.<name>] target in sapphire.toml", 0
 err_pkg_add:       byte "duplicate package name in sapphire.toml", 0
 err_entry_escape:  byte "package entry path must stay inside its package directory", 0
 err_manifest_read: byte "cannot read package sapphire.toml", 0
+err_entry_mixed:   byte "[package].entry cannot be combined with legacy sapphire/hydro", 0
+err_duplicate_key: byte "duplicate key ", 0
+err_default:       byte "[project].default references unknown binary '", 0
+err_collision:     byte "colliding output path '", 0
+s_quote:           byte "'", 0
+s_empty:           byte "", 0
 
 align 4
 
@@ -806,6 +848,7 @@ pkg_ensure_manifest:
 			t1 = 0
 			mem64[t0 + sapphire.PM_SAPPHIRE] = t1
 			mem64[t0 + sapphire.PM_HYDRO] = t1
+			mem64[t0 + sapphire.PM_ENTRY] = t1
 			mem64[t0 + sapphire.PM_PARENT] = parent
 			mem64[t0 + sapphire.PM_STATE] = t1
 			t1 = mem64[state + sapphire.ST_PKG_LEN]
@@ -1022,7 +1065,10 @@ resolve_package_ref:
 				t0 *= t1
 				t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
 				t0 += t1
-				t1 = mem64[t0 + sapphire.PM_SAPPHIRE]
+				t1 = mem64[t0 + sapphire.PM_ENTRY]
+				if t1 == 0 then
+					t1 = mem64[t0 + sapphire.PM_SAPPHIRE]
+				end
 				mem64[stack + frame.entry] = t1
 				t1 = mem64[t0 + sapphire.PM_PATH]
 				mem64[stack + frame.mpath] = t1
@@ -1672,6 +1718,316 @@ find_bin:
 		ret
 	end
 
+// get_bin_at(arg0=index) -> ret0=BinTarget* or 0
+get_bin_at:
+	do
+		let idx @ abi.arg0, count @ abi.arg1, table @ abi.arg2, result @ abi.ret0
+		count = mem64[state + sapphire.ST_BIN_LEN]
+		if idx <u count then
+			table = mem64[state + sapphire.ST_BIN_TBL]
+			count = BT_SIZE
+			idx *= count
+			idx += table
+			result := idx
+		else
+			result = 0
+		end
+		ret
+	end
+
+key_names:
+	qword s_k_name - key_names, s_k_default - key_names, s_k_targets - key_names
+	qword s_k_opt - key_names, s_k_prune - key_names, s_k_gpu - key_names
+	qword s_k_include - key_names, s_k_profile - key_names, s_k_fail_only - key_names
+	qword s_k_lint - key_names, s_k_fmt - key_names, s_k_pin_safe - key_names
+	qword s_k_max_steps - key_names, s_k_hydro - key_names, s_k_unown - key_names
+	qword s_k_sapphire - key_names, s_k_theme - key_names, s_k_fonts - key_names
+	qword s_k_notes - key_names, s_k_entry - key_names, s_k_out - key_names
+	qword s_k_sidecar - key_names, s_k_emit - key_names, 0
+
+// key_bit(arg0=section, arg1=key, arg2=len) -> ret0=bit (0 for an unknown key)
+key_bit:
+	do
+		let section @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let result @ abi.ret0, table @ abi.s0, index @ abi.s1, key @ abi.s2, len @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			if section == SEC_IGNORE then
+				result = 0
+				goto .done
+			end
+			key = a1
+			len = a2
+			addr.near @table, key_names
+			index = 0
+			while index <s 23 do
+				a0 = mem64[table + index * 8]
+				if a0 == 0 then
+					break
+				end
+				a0 += table
+				a1 = key
+				a2 = len
+				invoke streq_n
+				if result ~= 0 then
+					result = 1
+					result <<= index
+					goto .done
+				end
+				index += 1
+			end
+			result = 0
+			.done:
+		end
+		ret
+	end
+
+// duplicate_key(arg0=path, arg1=line, arg2=key, arg3=len)
+duplicate_key:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0
+		let path @ abi.s0, line @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			path = a0
+			line = a1
+			a0 = a2
+			a1 = a3
+			invoke sys.strndup
+			a3 = result
+			a0 = path
+			a1 = line
+			addr.near @a2, err_duplicate_key
+			invoke _toml_diag_quote
+		end
+		ret
+	end
+
+contract _toml_diag_quote
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+// _toml_diag_quote(arg0=path, arg1=line, arg2=prefix, arg3=value)
+_toml_diag_quote:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, result @ abi.ret0
+		let path @ abi.s0, line @ abi.s1, prefix @ abi.s2, value @ abi.s3, pos @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u64), align 16
+			path = a0
+			line = a1
+			prefix = a2
+			value = a3
+			a0 = prefix
+			invoke sys.strlen
+			pos = result
+			a0 = value
+			invoke sys.strlen
+			a0 := result
+			a0 += pos
+			a0 += 2
+			invoke sys.alloc
+			mem64[stack + frame.buf] = result
+			a0 := result
+			a1 = 0
+			a2 = -1
+			a3 = prefix
+			invoke sys.buf_append_cstr
+			pos = result
+			a0 = mem64[stack + frame.buf]
+			a1 = pos
+			a2 = -1
+			a3 = value
+			invoke sys.buf_append_cstr
+			pos = result
+			a0 = mem64[stack + frame.buf]
+			a1 = pos
+			a2 = -1
+			addr.near @a3, s_quote
+			invoke sys.buf_append_cstr
+			a0 = path
+			a1 = line
+			a2 = mem64[stack + frame.buf]
+			invoke sys.diag_err
+		end
+		ret
+	end
+
+// targets_overlap(arg0=csv, arg1=csv) -> ret0=1 if targets intersect (0 means any)
+targets_overlap:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let left @ abi.s0, right @ abi.s1, start @ abi.s2, endp @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			left = a0
+			right = a1
+			r0 = 1
+			if left == 0 then
+				goto .done
+			end
+			if right == 0 then
+				goto .done
+			end
+			start = left
+			endp = left
+			while endp ~= 0 do
+				t0 = mem8[endp]
+				if t0 == ',' then
+					goto .segment
+				end
+				if t0 == 0 then
+					goto .segment
+				end
+				endp += 1
+				continue
+				.segment:
+				a0 = right
+				a1 = start
+				a2 = endp
+				invoke _toml_target_contains
+				if r0 ~= 0 then
+					goto .done
+				end
+				t0 = mem8[endp]
+				if t0 == 0 then
+					break
+				end
+				endp += 1
+				start = endp
+			end
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+contract _toml_target_contains
+	inputs abi.arg0, abi.arg1, abi.arg2
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+_toml_target_contains:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+		let list @ abi.s0, key @ abi.s1, endp @ abi.s2, start @ abi.s3, cur @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			list = a0
+			key = a1
+			endp = a2
+			start = list
+			cur = list
+			while cur ~= 0 do
+				t0 = mem8[cur]
+				if t0 == ',' then
+					goto .segment
+				end
+				if t0 == 0 then
+					goto .segment
+				end
+				cur += 1
+				continue
+				.segment:
+				a0 = cur
+				a0 -= start
+				a1 = endp
+				a1 -= key
+				if a0 == a1 then
+					a0 = start
+					a1 = key
+					a2 = cur
+					a2 -= start
+					invoke streq_n
+					if r0 ~= 0 then
+						goto .done
+					end
+				end
+				t0 = mem8[cur]
+				if t0 == 0 then
+					break
+				end
+				cur += 1
+				start = cur
+			end
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// validate_root(arg0=path) -> ret0=1/0
+validate_root:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+		let path @ abi.s0, i @ abi.s1, j @ abi.s2, bin @ abi.s3, other @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(count: u64), align 16
+			path = a0
+			a0 = mem64[state + sapphire.ST_PROJ_DEFAULT]
+			if a0 ~= 0 then
+				invoke find_bin
+				if r0 == 0 then
+					a0 = path
+					a1 = 1
+					addr.near @a2, err_default
+					a3 = mem64[state + sapphire.ST_PROJ_DEFAULT]
+					invoke _toml_diag_quote
+					r0 = 0
+					goto .done
+				end
+			end
+			i = 0
+			while i <u i do
+				t0 = mem64[state + sapphire.ST_BIN_LEN]
+				if i >=u t0 then
+					break
+				end
+				a0 = i
+				invoke get_bin_at
+				bin = r0
+				t0 = mem64[bin + BT_OUT]
+				if t0 ~= 0 then
+					j = i
+					j += 1
+					while j <u j do
+						t0 = mem64[state + sapphire.ST_BIN_LEN]
+						if j >=u t0 then
+							break
+						end
+						a0 = j
+						invoke get_bin_at
+						other = r0
+						a0 = mem64[bin + BT_OUT]
+						a1 = mem64[other + BT_OUT]
+						if a1 ~= 0 then
+							invoke sys.streq
+							if r0 ~= 0 then
+								a0 = mem64[bin + BT_TARGETS]
+								a1 = mem64[other + BT_TARGETS]
+								invoke targets_overlap
+								if r0 ~= 0 then
+									a0 = path
+									a1 = 1
+									addr.near @a2, err_collision
+									a3 = mem64[bin + BT_OUT]
+									invoke _toml_diag_quote
+									r0 = 0
+									goto .done
+								end
+							end
+						end
+						j += 1
+					end
+				end
+				i += 1
+			end
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
 // parse_str_val(arg0=p, arg1=eol) -> ret0=cstr_or_0 (strndup'd double-quoted string; rejects ctrl chars, unterm, trailing garbage)
 parse_str_val:
 	do
@@ -2143,7 +2499,7 @@ apply_include_csv:
 // TOML Section & Key-Value Parsers
 // ============================================================================
 
-// parse_section_line(arg0=p, arg1=eol, arg2=seen_mask, arg3=path, arg4=line_no) -> ret0=SEC_* (or 0), ret1=BinTarget*_or_0
+// parse_section_line(arg0=p, arg1=eol, arg2=seen_mask, arg3=path, arg4=line_no, arg5=ctx) -> ret0=SEC_* (or 0), ret1=BinTarget*_or_0
 parse_section_line:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -2156,6 +2512,7 @@ parse_section_line:
 			mem64[stack + frame.path] = a3
 			mem64[stack + frame.lno] = a4
 			c = 0
+			mem64[a5 + TomlCtx.seen_mask] = c
 			t1 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
 			a5 = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
 			if t1 >=s a5 then
@@ -2543,8 +2900,11 @@ parse_kv_line:
 							if res0 == 0 then
 								a0 = mem64[stack + frame.path]
 								a1 = mem64[stack + frame.lno]
-								addr.near @a2, err_pkg_add
-								invoke sys.diag_err
+								a0 = mem64[stack + frame.path]
+								a1 = mem64[stack + frame.lno]
+								a2 = kstart
+								a3 = klen
+								invoke duplicate_key
 								res0 = 0
 							else
 								res0 = 1
@@ -2560,7 +2920,7 @@ parse_kv_line:
 // parse_v2_kv(arg0=p, arg1=eol, arg2=TomlCtx*) -> ret0=1/0
 parse_v2_kv:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let p @ abi.s0, eol @ abi.s1, kstart @ abi.s2, klen @ abi.s3, ctx @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_s: u64, bit: u64), align 16
@@ -2590,6 +2950,27 @@ parse_v2_kv:
 			klen = p
 			klen -= kstart
 
+			a0 = mem64[ctx + TomlCtx.sec_id]
+			a1 = kstart
+			a2 = klen
+			invoke key_bit
+			if r0 ~= 0 then
+				t0 = mem64[ctx + TomlCtx.seen_mask]
+				t1 = t0
+				t1 &= r0
+				if t1 ~= 0 then
+					a0 = mem64[ctx + TomlCtx.path]
+					a1 = mem64[ctx + TomlCtx.lno]
+					a2 = kstart
+					a3 = klen
+					invoke duplicate_key
+					r0 = 0
+					goto .v2_ret
+				end
+				t0 |= r0
+				mem64[ctx + TomlCtx.seen_mask] = t0
+			end
+
 			a0 = p
 			a1 = eol
 			invoke skip_ws
@@ -2611,7 +2992,7 @@ parse_v2_kv:
 			t0 = mem64[ctx + TomlCtx.sec_id]
 			match t0
 				when SEC_PACKAGE then
-					// [package] sapphire|hydro = "<entry file relative to package dir>"
+					// [package] entry|sapphire|hydro = "<entry file relative to package dir>"
 					addr.near @a0, s_k_sapphire
 					a1 = kstart
 					a2 = klen
@@ -2624,12 +3005,21 @@ parse_v2_kv:
 						a1 = kstart
 						a2 = klen
 						invoke streq_n
-						if r0 == 0 then
-							addr.near @a2, err_key_unknown
-							goto .v2_err
+						if r0 ~= 0 then
+							t0 = 1
+							mem64[stack + frame.bit] = t0
+						else
+							addr.near @a0, s_k_entry
+							a1 = kstart
+							a2 = klen
+							invoke streq_n
+							if r0 == 0 then
+								addr.near @a2, err_key_unknown
+								goto .v2_err
+							end
+							t0 = 2
+							mem64[stack + frame.bit] = t0
 						end
-						t0 = 1
-						mem64[stack + frame.bit] = t0
 					end
 					a0 = p
 					a1 = eol
@@ -2672,17 +3062,54 @@ parse_v2_kv:
 					t0 = mem64[state + sapphire.ST_PKG_MANIFESTS]
 					t1 += t0
 					t0 = mem64[stack + frame.bit]
-					if t0 == 0 then
+					if t0 == 2 then
+						t0 = mem64[t1 + sapphire.PM_SAPPHIRE]
+						if t0 ~= 0 then
+							addr.near @a2, err_entry_mixed
+							goto .v2_err
+						end
+						t0 = mem64[t1 + sapphire.PM_HYDRO]
+						if t0 ~= 0 then
+							addr.near @a2, err_entry_mixed
+							goto .v2_err
+						end
 						t0 = mem64[stack + frame.tmp_s]
-						mem64[t1 + sapphire.PM_SAPPHIRE] = t0
+						mem64[t1 + sapphire.PM_ENTRY] = t0
 					else
-						t0 = mem64[stack + frame.tmp_s]
-						mem64[t1 + sapphire.PM_HYDRO] = t0
+						t0 = mem64[t1 + sapphire.PM_ENTRY]
+						if t0 ~= 0 then
+							addr.near @a2, err_entry_mixed
+							goto .v2_err
+						end
+						t0 = mem64[stack + frame.bit]
+						if t0 == 0 then
+							t0 = mem64[stack + frame.tmp_s]
+							mem64[t1 + sapphire.PM_SAPPHIRE] = t0
+						else
+							t0 = mem64[stack + frame.tmp_s]
+							mem64[t1 + sapphire.PM_HYDRO] = t0
+						end
 					end
 					r0 = 1
 					goto .v2_ret
 
 				when SEC_PROJECT then
+					addr.near @a0, s_k_default
+					a1 = kstart
+					a2 = klen
+					invoke streq_n
+					if r0 ~= 0 then
+						a0 = p
+						a1 = eol
+						invoke parse_str_val
+						if r0 == 0 then
+							addr.near @a2, err_val_quote
+							goto .v2_err
+						end
+						mem64[state + sapphire.ST_PROJ_DEFAULT] = r0
+						r0 = 1
+						goto .v2_ret
+					end
 					addr.near @a0, s_k_name
 					a1 = kstart
 					a2 = klen
@@ -2929,7 +3356,12 @@ parse_v2_kv:
 					a1 = kstart
 					a2 = klen
 					invoke streq_n
-					if r0 == 0 then
+					if r0 ~= 0 then
+						t0 = 1
+						mem64[stack + frame.bit] = t0
+					else
+						t0 = 0
+						mem64[stack + frame.bit] = t0
 						addr.near @a0, s_k_unown
 						a1 = kstart
 						a2 = klen
@@ -2951,6 +3383,10 @@ parse_v2_kv:
 					if r0 == 0 then
 						addr.near @a2, err_val_quote
 						goto .v2_err
+					end
+					t0 = mem64[stack + frame.bit]
+					if t0 ~= 0 then
+						mem64[state + sapphire.ST_TOOLS_HYDRO] = r0
 					end
 					r0 = 1
 					goto .v2_ret
@@ -3216,7 +3652,7 @@ parse_v2_kv:
 // parse_toml(arg0=path_cstr, arg1=src_ptr, arg2=src_len, arg3=base_dir_cstr) -> ret0=1/0
 parse_toml:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let c @ abi.t0, t1 @ abi.t1, res @ abi.ret0, res1 @ abi.ret1
 		let cur @ abi.s0, src_end @ abi.s1, eol @ abi.s2, next_cur @ abi.s3, lno @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(path: u64, bdir: u64, cur_sec: u64, seen_secs: u64, cur_bin: u64, tctx: u8[TomlCtx.SIZE]), align 16
@@ -3292,6 +3728,7 @@ parse_toml:
 						a2 = mem64[stack + frame.seen_secs]
 						a3 = mem64[stack + frame.path]
 						a4 = lno
+						addr_stack @a5, frame.tctx
 						invoke parse_section_line
 						if res == 0 then
 							break
@@ -3364,6 +3801,25 @@ parse_toml:
 				cur = next_cur
 				lno += 1
 			end
+			if res ~= 0 then
+				t1 = mem64[state + sapphire.ST_CUR_PKG_MANIFEST]
+				if t1 >=s 0 then
+					c = mem64[state + sapphire.ST_PKG_MANIFEST_LEN]
+					if t1 <u c then
+						c = sapphire.PM_SIZE
+						c *= t1
+						t1 = mem64[state + sapphire.ST_PKG_MANIFESTS]
+						c += t1
+						t1 = mem64[c + sapphire.PM_PARENT]
+						if t1 >=s 0 then
+							goto .pt_ret
+						end
+					end
+				end
+				a0 = mem64[stack + frame.path]
+				invoke validate_root
+			end
+			.pt_ret:
 		end
 		ret
 	end
@@ -3460,6 +3916,7 @@ discover_and_load:
 						end
 						mem64[state + sapphire.ST_PROJ_ROOT] = cur
 						mem64[state + sapphire.ST_CONFIG_PATH] = cand
+						mem64[state + sapphire.ST_PROJ_MANIFEST] = cand
 						a0 = cur
 						invoke sys.canon_path
 						a0 := res0
