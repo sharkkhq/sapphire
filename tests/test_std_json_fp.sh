@@ -78,7 +78,7 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: sapphire check had VIOLATED or UNPROVEN"
     exit 1
 fi
-for sym in prs.scan_f64_bits prs.scan_f32_bits json.read_f64_bits json.read_f32_bits json.as_f64_bits json.as_f32_bits json.writer_f64_bits json.writer_f32_bits; do
+for sym in prs.scan_f64_bits prs.scan_f32_bits jparse.read_f64_bits jparse.read_f32_bits jparse.as_f64_bits jparse.as_f32_bits jout.writer_f64_bits jout.writer_f32_bits; do
     CNT=$(printf '%s\n' "$OUT" | grep -c "^\[PROVEN  \] ${sym} " || true)
     if [ "$CNT" -ne 2 ]; then
         printf '%s\n' "$OUT"
