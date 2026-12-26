@@ -465,6 +465,7 @@ grow_a64_insn:
 		ret
 	end
 
+include once "compiler/machine/opt_facts.asm" as opt_facts
 include once "compiler/machine/opt_x64.asm" as opt_x64
 alias opt_x64_pass = opt_x64.opt_x64_pass
 
@@ -1194,8 +1195,48 @@ align 4
 run_opt_stream:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let ctx @ abi.s0, total @ abi.s1, sv_quiet @ abi.s2, calls @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ac: u8[advise.AC_SIZE], did_inline: u64), align 16
+		let ctx @ abi.s0, total @ abi.s1, sv_quiet @ abi.s2, calls @ abi.s3, skip @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ac: u8[advise.AC_SIZE], did_inline: u64), align 16
+			invoke opt_facts.analyze_stream_facts
+			skip = 0
+			t0 = mem64[state + sapphire.ST_CACHE_FLAGS]
+			t0 &= sapphire.CACHEF_FORCE_ALL_PASSES
+			if t0 == 0 then
+				t0 = r0
+				t0 &= sapphire.OPTF_HAS_SUGAR
+				if t0 == 0 then
+					t0 = sapphire.OPTSKIP_CFG | sapphire.OPTSKIP_PEEPHOLE | sapphire.OPTSKIP_INLINE | sapphire.OPTSKIP_BRANCH_INV | sapphire.OPTSKIP_JUMP_THREAD | sapphire.OPTSKIP_LOWREG
+					mem64[state + sapphire.ST_OPT_SKIPPED] = t0
+					goto .ret
+				end
+				t1 = mem64[state + sapphire.ST_OPT_LEVEL]
+				t0 = r0
+				t0 &= sapphire.OPTF_HAS_CALLS
+				if t0 == 0 then
+					if t1 >=u sapphire.OPT_LVL_MAX then
+						skip |= sapphire.OPTSKIP_INLINE
+					end
+				end
+				t0 = r0
+				t0 &= sapphire.OPTF_HAS_BRANCHES
+				if t0 == 0 then
+					skip |= sapphire.OPTSKIP_BRANCH_INV
+					if t1 >=u sapphire.OPT_LVL_MAX then
+						skip |= sapphire.OPTSKIP_JUMP_THREAD
+					end
+				end
+				t0 = r0
+				t0 &= sapphire.OPTF_HAS_HIGH_REGS
+				if t0 == 0 then
+					t1 = mem64[state + sapphire.ST_ARCH]
+					if t1 ~= sapphire.ARCH_AARCH64 then
+						skip |= sapphire.OPTSKIP_LOWREG
+					end
+				end
+				t0 = mem64[state + sapphire.ST_OPT_SKIPPED]
+				t0 |= skip
+				mem64[state + sapphire.ST_OPT_SKIPPED] = t0
+			end
 			t0 = mem64[state + sapphire.ST_STMT_LEN]
 			if t0 <=s 0 then
 				goto .ret
@@ -1205,7 +1246,8 @@ run_opt_stream:
 			mem64[state + sapphire.ST_DIAG_QUIET] = t0
 			addr_stack @ctx, frame.ac
 			total = 0
-			t0 = 0
+			t0 = skip
+			t0 &= sapphire.OPTSKIP_INLINE
 			mem64[stack + frame.did_inline] = t0
 			.pass_lp:
 			// Zero AdviseCtx
@@ -1274,6 +1316,12 @@ run_opt_stream:
 				goto .pass_lp
 			end
 			// Invert branch-over-jmp (`jcc/b.cc .skip; jmp/b .tgt; .skip:` -> `j!cc/b.!cc .tgt`) under --opt safe & --opt max
+			// Both branch passes require the same fact.
+			t0 = skip
+			t0 &= sapphire.OPTSKIP_BRANCH_INV
+			if t0 ~= 0 then
+				goto .lowreg
+			end
 			a0 = ctx
 			invoke opt_invert_branch_over_jmp
 			if r0 ~= 0 then
@@ -1289,6 +1337,12 @@ run_opt_stream:
 					total += r0
 					goto .pass_lp
 				end
+			end
+			.lowreg:
+			t0 = skip
+			t0 &= sapphire.OPTSKIP_LOWREG
+			if t0 ~= 0 then
+				goto .done
 			end
 			// Final O(N) contract-preserving x86-64 REX-trimming pass (r10/r11 -> dead low volatile reg)
 			t0 = mem64[state + sapphire.ST_ARCH]
@@ -1318,6 +1372,9 @@ run_opt:
 			if t0 == 0 then
 				goto .ret
 			end
+			t0 = 0
+			mem64[state + sapphire.ST_OPT_SKIPPED] = t0
+			mem64[state + sapphire.ST_OPT_FACTS] = t0
 			t0 = mem64[state + sapphire.ST_OPT_LEVEL]
 			if t0 == 0 then
 				goto .ret
